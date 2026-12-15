@@ -397,6 +397,50 @@ def tr2():
 tr2.documents = lambda: [tr2_document(lv) for lv in CASES["TR2"]["setup"]["levels"]]
 
 
+def joule_density_per_tet(mesh, potential_v, sigma):
+    """sigma |grad phi|^2 on each tetrahedron of a P1 potential (W/m^3, the mesh in mm)."""
+    p = mesh.nodes[mesh.tets] * 1e-3
+    edges = p[:, 1:] - p[:, :1]
+    dphi = potential_v[mesh.tets[:, 1:]] - potential_v[mesh.tets[:, :1]]
+    grad = np.linalg.solve(edges, dphi[..., None])[..., 0]
+    return sigma * np.einsum("ij,ij->i", grad, grad)
+
+
+def tr3a_document():
+    s = CASES["TR3a"]["setup"]
+    conditions = [("potential", [LEFT], {"volts": 0.1}), ("potential", [RIGHT], {"volts": 0.0}),
+                  ("fixed_temperature", [LEFT, RIGHT], {"kelvin": 300.0})]
+    joule = study(STUDY, "joule", mesh=s["mesh"], electric_mesh=s["electric_mesh"])
+    return document("plate", s["material"], conditions, [joule])
+
+
+@case("TR3a")
+def tr3a():
+    """EJ1's bar: the Joule density is uniform, so the projection is exact before the rescale (J = 0, section
+    9.3): |relative_error_raw| at most 1e-12, every target tetrahedron's raw density within 1e-12 of
+    sigma (V / L)^2, the rescaled total equal to the source total to 1e-12 and to I^2 R to 1e-9."""
+    expect = CASES["TR3a"]["expect"]
+    rec = accepted(tr3a_document(), CASES["TR3a"]["setup"]["mesh"]["h_mm"])
+    check_shape(rec)
+    want = expect["transfers"]
+    assert [{k: t[k] for k in want[0]} for t in rec.transfers] == want, rec.transfers
+    t = rec.transfer("joule_w_m3")
+    raw = expect["raw_density"]
+    density = rec.transferred("joule_w_m3")
+    dens_err = float(np.max(np.abs(density / raw["sigma_V_over_L_squared_w_m3"] - 1.0)))
+    total_err = abs(t["total_target"] / t["total_source"] - 1.0)
+    p_err = abs(t["total_target"] / expect["closed_form"]["P_w"] - 1.0)
+    print(f"TR3a: relative_error_raw {t['relative_error_raw']:.3e}, densities within {dens_err:.3e}, rescaled "
+          f"total against the source {total_err:.3e} and against I^2 R {p_err:.3e}")
+    assert abs(t["relative_error_raw"]) <= raw["abs_relative_error_raw_max"], t
+    assert dens_err <= raw["each_target_tetrahedron_vs_sigma_V_over_L_squared_rel"], dens_err
+    assert total_err <= expect["rescaled_total_vs_source_total_rel"], total_err
+    assert p_err <= expect["rescaled_total_vs_I2R_rel"], p_err
+
+
+tr3a.documents = lambda: [tr3a_document()]
+
+
 @pytest.mark.parametrize("cid", sorted(CASES))
 def test_case(cid):
     RUNNERS[cid]()
