@@ -1,0 +1,289 @@
+# Copyright 2026 Yongha Kim (FieldAlgo)
+# SPDX-License-Identifier: Apache-2.0
+"""Periodic unit cells on P1 triangles: effective conductivity and plane stiffness, in SI units.
+
+The cell is the axis-aligned bounding box of the mesh nodes, which the triangles must fill.
+Every node on the right edge is tied to the node on the left edge with the same y, every node
+on the top edge to the bottom node with the same x, and the four corners to the lower-left
+corner (``periodic_node_map``). A mesh whose opposite boundary nodes do not pair up within
+1e-9 of the box diagonal is refused; ``mirror_quarter_cell`` builds a matching mesh from any
+mesh of a quarter cell by reflection, and structured meshes (``rectangle_mesh``,
+``layered_rectangle_mesh``) match as they are.
+
+Heat: for a macroscopic temperature gradient G the temperature is T = G . x + chi with chi
+periodic, int k (G + grad chi) . grad v = 0 for every periodic v. One solve per unit gradient
+(x, y) gives the effective conductivity K[i, j] = (x_i + chi_i)^T A (x_j + chi_j) / |Y| (A the P1
+stiffness), so that the mean heat flux is -K G. Elasticity: u = E x + u~ with u~ periodic, unit
+strains [eps_xx, eps_yy, gamma_xy] (Voigt, as galerkin.elasticity.constitutive_matrix), and
+C[I, J] = U_I^T A U_J / |Y|, so that the mean stress is C E. One node is held to remove the
+constant (translation) mode; every fluctuation is then shifted to zero area-weighted mean.
+NumPy values only. See docs/packages/galerkin/homogenization.md.
+"""
+from __future__ import annotations
+
+from collections.abc import Mapping
+from dataclasses import dataclass
+from types import MappingProxyType
+
+import numpy as np
+import scipy.sparse as sp
+from scipy.sparse.linalg import splu
+from scipy.spatial import cKDTree
+
+from .assembly import assemble_stiffness as _assemble_stiffness
+from .core.checks import one_of, refuse_live
+from .core.materials import region_index
+from .core.triangles import triangle_geometry, vector_strain
+from ._mechanics_kernels import PLANES, element_constitutive as _element_constitutive, vector_stiffness as _vector_stiffness
+from ._public import ResultSurface, refuse_text
+from .mesh import Mesh
+
+__all__ = ["periodic_node_map", "mirror_quarter_cell", "ConductivityHomogenizationResult",
+           "ElasticityHomogenizationResult", "homogenize_conductivity", "homogenize_elasticity"]
+
+#: pairing tolerance, as a fraction of the cell diagonal
+PAIR_TOLERANCE = 1e-9
+
+
+def _box(nodes):
+    lo, hi = nodes.min(axis=0), nodes.max(axis=0)
+    if np.any(hi - lo <= 0):
+        raise ValueError("the mesh nodes must span a box of positive size in every direction")
+    return lo, hi, float(np.linalg.norm(hi - lo))
+
+
+def periodic_node_map(mesh):
+    """(N,) index of the node each node is tied to (itself for the independent nodes).
+
+    The cell is the bounding box of mesh.nodes. Right-edge nodes map to the left-edge node
+    with the same y, top to bottom with the same x, every corner to the lower-left corner.
+    ValueError, with the number of unpaired nodes and the largest distance, when the opposite
+    edges do not hold matching nodes (tolerance 1e-9 of the box diagonal).
+    """
+    nodes = np.asarray(mesh.nodes, dtype=float)
+    if nodes.ndim != 2 or nodes.shape[1] != 2 or not np.all(np.isfinite(nodes)):
+        raise ValueError("mesh.nodes must be finite (N, 2) coordinates")
+    lo, hi, diag = _box(nodes)
+    tol = PAIR_TOLERANCE * diag
+    master = np.arange(len(nodes))
+    for axis in range(nodes.shape[1]):
+        low = np.flatnonzero(np.abs(nodes[:, axis] - lo[axis]) <= tol)
+        high = np.flatnonzero(np.abs(nodes[:, axis] - hi[axis]) <= tol)
+        other = [a for a in range(nodes.shape[1]) if a != axis]
+        tree = cKDTree(nodes[low][:, other])
+        dist, nearest = tree.query(nodes[high][:, other])
+        unpaired = dist > tol
+        back = cKDTree(nodes[high][:, other]).query(nodes[low][:, other])[0] > tol
+        if np.any(unpaired) or np.any(back) or len(low) != len(high):
+            far = float(max(dist.max(initial=0.0), 0.0))
+            raise ValueError(
+                f"the boundary nodes at the two cell faces normal to axis {axis} do not pair up: "
+                f"{int(unpaired.sum())} + {int(back.sum())} unpaired nodes ({len(low)} against {len(high)}), "
+                f"largest distance {far:.3g} m (tolerance {tol:.3g} m); mesh both faces alike, "
+                f"for example with mirror_quarter_cell")
+        master[high] = low[nearest]
+    for _ in range(nodes.shape[1] + 1):        # chains: a corner goes right -> left -> bottom
+        master = master[master]
+    if np.any(master[master] != master):
+        raise ValueError("periodic node map did not settle")
+    return master
+
+
+def mirror_quarter_cell(mesh):
+    """Mesh of the full cell from a mesh of its lower-left quarter, by reflection.
+
+    The quarter is the bounding box [x0, xm] x [y0, ym] of mesh.nodes; the result covers
+    [x0, 2 xm - x0] x [y0, 2 ym - y0], reflected about x = xm and y = ym, with the nodes on
+    the mirror lines merged (tolerance 1e-9 of the quarter's diagonal). Its opposite edges pair up
+    node for node. Regions and region names are copied; boundary tags are 'left', 'right',
+    'bottom' and 'top' of the full cell (node sets and edges). For microstructures symmetric about
+    both mirror lines.
+    """
+    if not isinstance(mesh, Mesh):
+        raise ValueError("mesh must be a galerkin.mesh.Mesh")
+    nodes = np.asarray(mesh.nodes, dtype=float)
+    lo, hi, diag = _box(nodes)
+    tol = PAIR_TOLERANCE * diag
+    tri = np.asarray(mesh.triangles)
+    regions = None if mesh.regions is None else np.asarray(mesh.regions)
+    for axis in (0, 1):
+        on_line = np.abs(nodes[:, axis] - hi[axis]) <= tol
+        mirrored = nodes.copy()
+        mirrored[:, axis] = 2 * hi[axis] - nodes[:, axis]
+        new_index = np.empty(len(nodes), dtype=int)
+        new_index[on_line] = np.flatnonzero(on_line)
+        fresh = np.flatnonzero(~on_line)
+        new_index[fresh] = len(nodes) + np.arange(len(fresh))
+        nodes = np.vstack([nodes, mirrored[fresh]])
+        tri = np.vstack([tri, new_index[tri]])
+        if regions is not None:
+            regions = np.concatenate([regions, regions])
+        lo[axis], hi[axis] = lo[axis], 2 * hi[axis] - lo[axis]
+    _, _, diag = _box(nodes)
+    tol = PAIR_TOLERANCE * diag
+    sides = {"left": (0, lo[0]), "right": (0, hi[0]), "bottom": (1, lo[1]), "top": (1, hi[1])}
+    boundary, edges = {}, {}
+    pairs = np.vstack([tri[:, [0, 1]], tri[:, [1, 2]], tri[:, [2, 0]]])
+    for name, (axis, value) in sides.items():
+        on = np.abs(nodes[:, axis] - value) <= tol
+        boundary[name] = np.flatnonzero(on)
+        edges[name] = np.unique(np.sort(pairs[on[pairs].all(axis=1)], axis=1), axis=0)
+    names = None if mesh.region_names is None else list(mesh.region_names)
+    return Mesh(nodes, tri, boundary, edges, regions, names)
+
+
+def _cell(mesh):
+    """Checked geometry, the periodic map and the reduction matrix P (N x N_independent)."""
+    p, t, area, _boundary, _count, _labels = triangle_geometry(mesh, counterclockwise=False)
+    lo, hi, _ = _box(p)
+    cell = float(np.prod(hi - lo))
+    covered = float(area.sum())
+    if abs(covered - cell) > 1e-9 * cell:
+        raise ValueError(f"the triangles cover {covered:.12g} m^2 of the {cell:.12g} m^2 cell: a unit cell "
+                         f"must be filled (give a void a small conductivity or stiffness)")
+    master = periodic_node_map(mesh)
+    independent, column = np.unique(master, return_inverse=True)
+    n = len(p)
+    reduce = sp.csr_array((np.ones(n), (np.arange(n), column)), shape=(n, len(independent)))
+    weight = np.zeros(n)
+    np.add.at(weight, t, np.repeat(area[:, None] / 3.0, 3, axis=1))
+    return p, t, area, cell, reduce, weight
+
+
+def _solve_periodic(stiffness, reduce, loads, components):
+    """Periodic fluctuations for the columns of ``loads`` (n*c, m) with ``components`` per node.
+
+    The first independent node's components are held at zero (constant mode).
+    """
+    if components == 1:
+        r = reduce
+    else:
+        r = sp.kron(reduce, sp.eye(components), format="csr")
+    a = (r.T @ stiffness @ r).tocsc()
+    free = np.arange(components, a.shape[0])
+    lu = splu(a[free][:, free].tocsc())
+    rhs = r.T @ loads
+    sol = np.zeros((a.shape[0], loads.shape[1]))
+    sol[free] = lu.solve(np.ascontiguousarray(rhs[free]))
+    return r @ sol, r
+
+
+def _conductivity_tensors(mesh, thermal_conductivity):
+    """(T, 2, 2) element conductivity from a scalar, a (2, 2) tensor or a region mapping of either."""
+    def one(value, label):
+        k = np.asarray(value, dtype=float)
+        if k.shape == ():
+            k = k * np.eye(2)
+        if k.shape != (2, 2) or not np.all(np.isfinite(k)):
+            raise ValueError(f"{label} must be a finite scalar or (2, 2) tensor in W/(m K)")
+        if np.max(np.abs(k - k.T)) > 1e-12 * np.max(np.abs(k)) or np.min(np.linalg.eigvalsh(k)) <= 0:
+            raise ValueError(f"{label} must be symmetric positive definite")
+        return k
+    cells = len(mesh.triangles)
+    if isinstance(thermal_conductivity, Mapping):
+        regions, names = region_index(mesh)
+        if set(thermal_conductivity) != set(names):
+            raise ValueError(f"thermal_conductivity needs exactly one entry per region {names}")
+        table = np.stack([one(thermal_conductivity[name], f"thermal_conductivity[{name!r}]") for name in names])
+        return table[regions]
+    return np.broadcast_to(one(thermal_conductivity, "thermal_conductivity"), (cells, 2, 2)).copy()
+
+
+def _element_gradients(p, t):
+    q = p[t]
+    inv = np.linalg.inv(q[:, 1:] - q[:, :1])
+    return np.stack([-inv.sum(axis=2), inv[:, :, 0], inv[:, :, 1]], axis=1)    # (T, 3 nodes, 2)
+
+
+@dataclass(frozen=True)
+class ConductivityHomogenizationResult(ResultSurface):
+    """Effective conductivity (2, 2) in W/(m K) of a periodic cell, and the two unit-gradient solutions.
+
+    ``temperature`` (2, N) in K is the periodic fluctuation chi for the macroscopic gradient
+    1 K/m along x (row 0) and along y (row 1), with zero area-weighted mean; ``heat_flux``
+    (2, T, 2) in W/m^2 is the element flux -k (G + grad chi) of the same two solutions, whose
+    area mean is -K G.
+    """
+    UNITS = MappingProxyType({"thermal_conductivity": "W/(m K)", "temperature": "K", "heat_flux": "W/m^2"})
+    BASIS = "planar"
+
+    thermal_conductivity: np.ndarray
+    temperature: np.ndarray
+    heat_flux: np.ndarray
+
+
+@dataclass(frozen=True)
+class ElasticityHomogenizationResult(ResultSurface):
+    """Effective plane stiffness (3, 3) in Pa on [eps_xx, eps_yy, gamma_xy], and the unit-strain solutions.
+
+    ``displacement`` (3, N, 2) in m is the periodic fluctuation for the unit macroscopic strains
+    eps_xx = 1, eps_yy = 1 and gamma_xy = 1 (rows), with zero area-weighted mean per component;
+    ``stress`` (3, T, 3) in Pa is the element stress [sigma_xx, sigma_yy, sigma_xy] of the same
+    solutions, whose area mean is the column of ``elasticity_tensor``.
+    """
+    UNITS = MappingProxyType({"elasticity_tensor": "Pa", "displacement": "m", "stress": "Pa"})
+    BASIS = "planar"
+
+    elasticity_tensor: np.ndarray
+    displacement: np.ndarray
+    stress: np.ndarray
+    plane: str
+
+
+def homogenize_conductivity(mesh, *, thermal_conductivity):
+    """Effective conductivity of the periodic cell spanned by ``mesh`` (P1 triangles).
+
+    thermal_conductivity: a scalar or a symmetric positive definite (2, 2) tensor in W/(m K), or
+    {region name: either} with one entry for every mesh.region_names entry. NumPy values only
+    (JAX and PyTorch values raise TypeError); a str raises TypeError.
+    """
+    refuse_text("thermal_conductivity", thermal_conductivity)
+    for v in (thermal_conductivity.values() if isinstance(thermal_conductivity, Mapping) else (thermal_conductivity,)):
+        refuse_live(v, "thermal_conductivity")
+    p, t, area, cell, reduce, weight = _cell(mesh)
+    k = _conductivity_tensors(mesh, thermal_conductivity)
+    stiffness = sp.csr_array(_assemble_stiffness(Mesh(p, t, {}), k))
+    linear = p.copy()                                                     # columns x and y
+    fluct, _ = _solve_periodic(stiffness, reduce, -(stiffness @ linear), 1)
+    fluct -= (weight @ fluct) / weight.sum()
+    total = linear + fluct
+    tensor = total.T @ (stiffness @ total) / cell
+    grads = _element_gradients(p, t)
+    grad_total = np.einsum("tnd,tnj->tjd", grads, total[t])               # (T, load, 2)
+    flux = -np.einsum("tde,tje->jtd", k, grad_total)
+    return ConductivityHomogenizationResult(thermal_conductivity=tensor, temperature=fluct.T.copy(),
+                                            heat_flux=flux)
+
+
+def homogenize_elasticity(mesh, *, youngs_modulus, poisson_ratio, plane):
+    """Effective plane stiffness of the periodic cell spanned by ``mesh`` (P1 triangles).
+
+    youngs_modulus (Pa) and poisson_ratio: scalars or {region name: value} mappings over
+    mesh.region_names, isotropic in each region; plane is 'strain' or 'stress'. NumPy values only
+    (JAX and PyTorch values raise TypeError); a str raises TypeError.
+    """
+    refuse_text("youngs_modulus", youngs_modulus)
+    refuse_text("poisson_ratio", poisson_ratio)
+    for name, value in (("youngs_modulus", youngs_modulus), ("poisson_ratio", poisson_ratio)):
+        for v in (value.values() if isinstance(value, Mapping) else (value,)):
+            refuse_live(v, name)
+    one_of(plane, PLANES, "plane")
+    p, t, area, cell, reduce, weight = _cell(mesh)
+    d = np.asarray(_element_constitutive(mesh, youngs_modulus, poisson_ratio, plane=plane), dtype=float)
+    b, dofs = vector_strain(p, t)
+    n = 2 * len(p)
+    stiffness = sp.csr_array(_vector_stiffness(np, b, dofs, d, area, n).to_scipy())
+    x, y = p[:, 0], p[:, 1]
+    zero = np.zeros_like(x)
+    linear = np.stack([np.column_stack([x, zero]).ravel(), np.column_stack([zero, y]).ravel(),
+                       np.column_stack([y / 2, x / 2]).ravel()], axis=1)    # (2N, 3)
+    fluct, _ = _solve_periodic(stiffness, reduce, -(stiffness @ linear), 2)
+    per_node = fluct.reshape(len(p), 2, 3)
+    per_node -= np.einsum("n,ncj->cj", weight, per_node)[None] / weight.sum()
+    fluct = per_node.reshape(n, 3)
+    total = linear + fluct
+    tensor = total.T @ (stiffness @ total) / cell
+    strain = np.einsum("tij,tjk->tik", b, total[dofs])                     # (T, 3 comps, 3 loads)
+    stress = np.einsum("tij,tjk->kti", d, strain) if d.ndim == 3 else np.einsum("ij,tjk->kti", d, strain)
+    return ElasticityHomogenizationResult(elasticity_tensor=tensor, displacement=per_node.transpose(2, 0, 1).copy(),
+                                          stress=stress, plane=plane)
