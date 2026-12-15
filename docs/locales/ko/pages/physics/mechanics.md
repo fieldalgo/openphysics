@@ -42,6 +42,7 @@
 - [2D 정상 Stokes(크리핑) 유동](../packages/galerkin/stokes.md)
 - [2D 정상 Navier–Stokes 유동](../packages/galerkin/navier_stokes.md)
 - [2D 평면 변형률 압전](../packages/galerkin/piezoelectric.md)
+- [2D 과도 Navier–Stokes 유동](../packages/galerkin/transient_navier_stokes.md)
 
 
 ## 검증 기록
