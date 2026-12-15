@@ -99,7 +99,8 @@ result.velocity[-1], result.pressure[-1], result.wall_force["y0"][-1]
 | 거부, Newton 실패 | 지정한 오류 | 통과 |
 
 쌍 `4 → 8`의 공간 차수와 벽 힘 차수는 한 코어에서 264초 걸렸습니다(2026-12-15).
-`OPENPHYSICS_NAVIER_STOKES3D_ORDER_GATES=1`일 때만 정의되며, pull request CI는 돌리지 않습니다.
+`OPENPHYSICS_NAVIER_STOKES3D_ORDER_GATES=1`일 때만 정의되며, pull request CI는 돌리지 않고 main 전용 job
+`galerkin-order-gates`([개발 안내](../../development.md))가 돌립니다.
 
 보고만 하기로 등록한 두 항목은 아직 재지 않았습니다.
 - Beltrami 사례의 운동 에너지 감쇠를 정확값 `exp(-2 nu d² t)`와 비교하는 것.

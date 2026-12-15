@@ -94,8 +94,8 @@ exact velocity on five faces and the exact traction on `z = 1`.
 | Refusals, Newton failure | named errors | pass |
 
 The spatial orders on the pair `4 → 8` and the wall-force order took 264 s on one core (2026-12-15).
-They are defined only with `OPENPHYSICS_NAVIER_STOKES3D_ORDER_GATES=1` and are not run by pull request
-CI.
+They are defined only with `OPENPHYSICS_NAVIER_STOKES3D_ORDER_GATES=1`; pull request CI does not run
+them, and the main-only job `galerkin-order-gates` ([development guide](../../development.md)) does.
 
 Two quantities were registered as reported only and are not measured yet: the kinetic-energy decay of
 the Beltrami case against the exact `exp(-2 nu d² t)`, and a size table of time and peak memory per

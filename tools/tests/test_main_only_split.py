@@ -624,7 +624,7 @@ def test_the_order_gates_run_tests_the_default_run_does_not_define():
     that exactly those tests ran; without the switch the default run (the pull request parts) does not
     collect them, and with it each is collected."""
     job = load("main-only.yml")["jobs"][ORDER_GATES_JOB]
-    assert job["timeout-minutes"] == 170 and "needs" not in job
+    assert job["timeout-minutes"] == 180 and "needs" not in job
     (step,) = [s for s in job["steps"] if "python -m pytest" in s.get("run", "")]
     nodes = order_gate_nodes(step)
     assert nodes and len(set(nodes)) == len(nodes), nodes
