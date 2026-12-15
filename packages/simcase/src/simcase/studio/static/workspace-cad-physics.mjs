@@ -10,7 +10,8 @@
 // cadOperationNotice. The replay and the history are composed by the caller, as for feature edits.
 import {allocateIds,cadSweepsNaming,conditionCategory,CAD_SWEEP_PARAMETERS,conditionValueFields,readCadDocument,reserveIds,validateCadDocument,CadDocumentError,
  CAD_CONDITION_FIELDS,CAD_CONDITION_OPTIONAL,cadCreatesBody,CAD_ELASTIC_PROPERTIES,CAD_MATERIAL_PROPERTIES,CAD_STUDY_KEYS,
- CAD_STUDY_OPTIONAL,cadAssemblyBodies,cadPartBodies,cadPartDocument,CAD_COUPLING_KEYS,CAD_COUPLING_DEFAULTS,cadIsTable} from './workspace-cad-schema.mjs';
+ CAD_STUDY_OPTIONAL,cadAssemblyBodies,cadPartBodies,cadPartDocument,CAD_COUPLING_KEYS,CAD_COUPLING_DEFAULTS,cadIsTable,
+ CAD_STUDY_MESH_KEYS,CAD_MESH_SETTING_KEYS} from './workspace-cad-schema.mjs';
 
 const fail=(code,path,message,params)=>{throw new CadDocumentError(code,path,message,params);};
 /** Refuse deleting what a sweep names (version 12 section 7): CAD_FEATURE_IN_USE at `path`, params
@@ -334,10 +335,11 @@ export function resolveConditionItem(doc,id,index,chosen){
 
 // ---- studies (version 10 section 5) -----------------------------------------------------------------
 /** The keys a study may hold, in the writers' order, and those of its time grid. */
-const STUDY_ORDER=['id','name','kind','initial_kelvin','time','reference_kelvin','heat','study','parameter','values','coupling'],TIME_ORDER=['end_s','steps','save_every'];
+const STUDY_ORDER=['id','name','kind','initial_kelvin','time','reference_kelvin','heat','study','parameter','values',
+ 'mesh','electric_mesh','heat_mesh','coupling'],TIME_ORDER=['end_s','steps','save_every'];
 /** A study's fields in the writers' order; a `save_every` of 1, its default, set by an operation is not
  * written (version 6 section 1), nor a coupling field set to its default, nor a coupling left empty
- * (version 14 section 7). */
+ * (version 14 section 7), nor empty mesh settings (version 15 section 7). */
 function studyOf(fields,setEvery,setCoupling=false){
  const out={};
  for(const k of STUDY_ORDER)if(fields[k]!==undefined&&fields[k]!==null)out[k]=fields[k];
@@ -361,6 +363,16 @@ function studyOf(fields,setEvery,setCoupling=false){
   for(const k of Object.keys(c))if(!order.includes(k)&&c[k]!==undefined)coupling[k]=c[k];
   if(setCoupling&&!Object.keys(coupling).length)delete out.coupling;else out.coupling=coupling;
  }
+ // mesh settings: h_mm, then curve_tolerance_mm, then any other (which the reader refuses); a field set
+ // to null is cleared, and settings left empty are not written (version 15 section 7)
+ for(const key of ['mesh','electric_mesh','heat_mesh']){
+  const m=out[key];
+  if(!isPlain(m))continue;
+  const settings={};
+  for(const k of CAD_MESH_SETTING_KEYS)if(m[k]!==undefined&&m[k]!==null)settings[k]=m[k];
+  for(const k of Object.keys(m))if(!CAD_MESH_SETTING_KEYS.includes(k)&&m[k]!==undefined)settings[k]=m[k];
+  if(Object.keys(settings).length)out[key]=settings;else delete out[key];
+ }
  for(const k of Object.keys(fields))if(!STUDY_ORDER.includes(k)&&fields[k]!==undefined)out[k]=fields[k];
  return out;
 }
@@ -370,9 +382,10 @@ function studyIndex(doc,id){
  return i;
 }
 /**
- * Add a study {name, kind, initial_kelvin?, time?, reference_kelvin?, heat?, coupling?} (section 5;
- * `reference_kelvin` and `heat` of version 11 section 5, `coupling` of version 14 section 5, whose
- * fields set to their defaults are not written). Its ID comes from next_id (prefix
+ * Add a study {name, kind, initial_kelvin?, time?, reference_kelvin?, heat?, mesh?, electric_mesh?,
+ * heat_mesh?, coupling?} (section 5; `reference_kelvin` and `heat` of version 11 section 5, the mesh
+ * settings of version 15 section 5, written even when equal to a run's and not at all when empty,
+ * `coupling` of version 14 section 5, whose fields set to their defaults are not written). Its ID comes from next_id (prefix
  * study) unless `id` gives one; it goes last. The fields are checked by the reader (a field of another
  * kind, or a Joule study with one of initial_kelvin and time, is refused there). Returns {doc, id}.
  */
@@ -384,11 +397,13 @@ export function addStudy(doc,{id:given,...fields}){
 }
 /**
  * Edit a study (section 7): `changes` maps `name`, `kind`, `initial_kelvin`, `time`, `reference_kelvin`,
- * `heat` or `coupling` (version 14) to a value, or any of the last five to null to clear them; a
- * coupling given here is written without its fields set to their defaults, and not at all when none is
- * left. Changing the kind keeps `id` and `name` and drops the fields the new kind does not take (and
- * the coupling fields it does not take); the new kind's fields come from `changes` or the study. Any
- * other key is CAD_SCHEMA with params {key}. The result is checked by the reader.
+ * `heat`, `mesh`, `electric_mesh`, `heat_mesh` (version 15) or `coupling` (version 14) to a value, or any
+ * but the first two to null to clear them; a coupling given here is written without its fields set to
+ * their defaults, and not at all when none is left; mesh settings left empty are not written. Changing
+ * the kind keeps `id` and `name` and drops the fields the new kind does not take (and the coupling fields
+ * it does not take; `mesh` stays unless the new kind is a sweep); setting `heat` drops `heat_mesh` unless
+ * `changes` gives it too (version 15 section 7). The new kind's fields come from `changes` or the study.
+ * Any other key is CAD_SCHEMA with params {key}. The result is checked by the reader.
  */
 export function editStudy(doc,id,changes){
  const i=studyIndex(doc,id),old=doc.studies[i];
@@ -397,13 +412,14 @@ export function editStudy(doc,id,changes){
  let fields={...old,...changes,id};
  const kind=fields.kind;
  if(Object.hasOwn(CAD_STUDY_KEYS,kind)&&kind!==old.kind){
-  const takes=[...CAD_STUDY_KEYS[kind],...(CAD_STUDY_OPTIONAL[kind]??[]),...(CAD_COUPLING_KEYS[kind]?['coupling']:[])];
+  const takes=[...CAD_STUDY_KEYS[kind],...(CAD_STUDY_OPTIONAL[kind]??[]),...CAD_STUDY_MESH_KEYS[kind],...(CAD_COUPLING_KEYS[kind]?['coupling']:[])];
   fields=Object.fromEntries(Object.entries(fields).filter(([k])=>takes.includes(k)));
   if(isPlain(fields.coupling)&&!Object.hasOwn(changes,'coupling')){
    const kept=Object.entries(fields.coupling).filter(([k])=>CAD_COUPLING_KEYS[kind].includes(k));
    fields.coupling=kept.length?Object.fromEntries(kept):undefined;
   }
  }
+ if(changes.heat!==undefined&&changes.heat!==null&&!Object.hasOwn(changes,'heat_mesh'))delete fields.heat_mesh;
  const study=studyOf(fields,Object.hasOwn(changes.time??{},'save_every'),Object.hasOwn(changes,'coupling'));
  if(JSON.stringify(study)===JSON.stringify(old))return doc;
  const studies=[...doc.studies];studies[i]=study;
