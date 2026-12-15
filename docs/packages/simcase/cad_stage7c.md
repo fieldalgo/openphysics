@@ -263,7 +263,8 @@ about 1.45 under load, and the margin on slower runners is unknown.
 A registered timing case meshes X3 at h 8 and fails when the worker's time exceeds 0.8 of that limit,
 16.75 s. The case runs on Linux, macOS and Windows in the CI workflow that runs CAD on those systems,
 so the margin is measured on each and drift is caught before the limit is reached. The threshold
-stays 16.75 s under section 3.6, so the case still guards X3's margin below version 7's limit.
+stays 16.75 s under section 3.6, so the case still guards X3's margin below version 7's limit. It is an
+absolute drift alarm: it does not follow the `--plc` limit.
 
 ### 3.5 One typical iteration count per study kind
 
@@ -294,7 +295,8 @@ costs only waiting time on the largest models.
 
 **What else it changes.**
 - A model whose free-form faces take 20 to 30 s, such as version 9's twenty-turn helix at 23 to 24 s,
-  is no longer refused by the timeout. It is not measured again.
+  is no longer refused by the timeout. Track E measures the helix at h 1 under the new
+  limit and records the result as a measurement, not as a new expectation.
 - The timing case of section 3.4 keeps its own threshold.
 - Track E reruns the F = 400 case on Linux, macOS and Windows.
 
@@ -304,7 +306,7 @@ costs only waiting time on the largest models.
 |---|---|
 | A — schema and editing | This page (EN and KO); the matching of section 1.2 and the statuses of 1.3 in `workspace-cad-assembly.mjs` (`cadContactNotice`), `replaceCadFile`, the notice's `contacts` list, the record readers' `unconfirmed_contacts` |
 | B — worker | The next protocol: the patch of each contact (section 1.1), in part document and assembly replies; the boundary-triangle count B of the replayed PLC (section 3.1) |
-| C — solve | The run request's unconfirmed pairs written to the record; the timing and memory columns of section 2 from recorded runs; the fit of `c_b` and the refitted factor (section 3.1); the 30 s wait for `--plc` (section 3.6) |
+| C — solve | The run request's unconfirmed pairs written to the record; the timing and memory columns of section 2 from recorded runs; the fit of `c_b` and the refitted factor (section 3.1); the 30 s wait for `--plc` (section 3.6; `plc_time_limit` in `cad_replay.py`, done by track B in `52efef34b`) |
 | D — Studio | The notice's rows and choices, the warning before a run, the record's key in the results; links to section 2 from the estimate |
 | E — acceptance | RC1 to RC10; the generator of section 2 and its inputs; X3a's expectation without the K2 floor (section 3.3); X3's timing case on three systems (section 3.4); the F = 400 case on three systems, and X3a's stated limit (section 3.6) |
 
