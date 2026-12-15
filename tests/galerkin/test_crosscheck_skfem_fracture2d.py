@@ -12,8 +12,12 @@ little-endian int64, then nodes as little-endian float64, in mesh order). The ro
 "upper" and "lower" sharing y = 0, meshed with candidate_order="canonical", the crack-face nodes duplicated
 for the lower region and moved by 1e-9 R or 1e-9 a, a thin notch. The canonical order makes the mesh
 independent of the CPU's SIMD level (measured at AVX-512, AVX2 and neither) and of Qhull's choice among
-cocircular points (argued, not measured on macOS or Windows). A platform that still meshes differently fails
-the hash check rather than comparing other meshes.
+cocircular points (argued, not measured on macOS or Windows). On Linux a platform that still meshes
+differently fails the hash check rather than comparing other meshes. On macOS and Windows (where the hash did
+not hold) the hash is replaced by the fingerprint stored in ``platform_values/fracture2d_meshes.json``: the
+triangles and regions exactly, the node coordinates to rounding (1e-12 of the mesh diagonal, see
+``tests/_support/platform_values.py``). A mesh that differs beyond rounding still fails there rather than
+comparing other meshes; the gate is unchanged.
 
 Threshold, fixed before the comparison: relative difference <= 1e-10 for J, K_I and K_II, a zero target (K_II
 in mode I and in the plate) measured against |K_I|.
@@ -27,6 +31,7 @@ import pytest
 import crosscheck
 from reference_loader import load_reference
 from galerkin import Mesh
+from platform_values import ON_LINUX, fingerprint, fingerprint_mismatches, read_fingerprints
 from galerkin.elasticity import solve_elasticity
 from galerkin.fracture import _kappa, _williams_displacement, crack_tip_integrals
 
@@ -34,6 +39,7 @@ HERE = Path(__file__).parent / "reference_values" / "scikit-fem"
 E, NU, K, SIGMA, NOTCH, TOL = 200e9, 0.3, 1e6, 100e6, 1e-9, 1e-12
 W, H, A = 1.0, 2.0, 0.2
 GATE = 1e-10
+FINGERPRINTS = Path(__file__).parent / "platform_values" / "fracture2d_meshes.json"
 MESH_ORDER = "canonical"   # registered with the record; the meshine default ("stable") gives other meshes
 
 
@@ -65,6 +71,14 @@ def _notched(upper, lower, h, on_slit, notch):
     exterior = unique[counts == 1]
     outer = exterior[np.abs(nodes[exterior].mean(axis=1)[:, 1]) > 2 * notch]
     return nodes, tris, regions, list(mesh.region_names), outer
+
+
+def mesh_fingerprint(built):
+    """Fingerprint of a notched mesh: triangles, regions and region names exactly, nodes to rounding."""
+    nodes, tris, regions, names, _ = built
+    length = float(np.linalg.norm(nodes.max(axis=0) - nodes.min(axis=0)))
+    return fingerprint({"triangles": np.asarray(tris), "regions": np.asarray(regions), "region_names": list(names)},
+                       {"nodes": nodes}, length)
 
 
 def _disc(R=1.0, h=1.0 / 64):
@@ -118,8 +132,13 @@ def test_stored_skfem_crack_tip_integrals(record_property):
     assert record["consumers"] == ["tests/galerkin/test_crosscheck_skfem_fracture2d.py"]
     disc, plate = _disc(), _plate()
     cases = inputs["cases"]
-    assert _mesh_hash(*disc[:2]) == cases["f1_mode_1"]["mesh_sha256"] == cases["f3_mixed"]["mesh_sha256"]
-    assert _mesh_hash(*plate[:2]) == cases["f4_center_crack"]["mesh_sha256"]
+    assert cases["f1_mode_1"]["mesh_sha256"] == cases["f3_mixed"]["mesh_sha256"]
+    stored = read_fingerprints(FINGERPRINTS)
+    if ON_LINUX:
+        assert _mesh_hash(*disc[:2]) == cases["f1_mode_1"]["mesh_sha256"]
+        assert _mesh_hash(*plate[:2]) == cases["f4_center_crack"]["mesh_sha256"]
+    for name, built in (("disc", disc), ("plate", plate)):
+        assert fingerprint_mismatches(mesh_fingerprint(built), stored[name]) == [], name
     stopwatch = crosscheck.Stopwatch()
     with stopwatch("openphysics"):
         ours = {"f1_mode_1": _boundary_layer(disc, K, 0.0), "f3_mixed": _boundary_layer(disc, K, K),

@@ -1268,6 +1268,19 @@ keeps its threshold, and nothing is skipped (`tests/_support/platform_values.py`
   `test_eddy_current3d_stranded::test_registered_meshes` (its written heights stay asserted on the
   platform's own meshes).
 
+- **Fingerprint.** Where the builder is deterministic and only floating point can differ (libm circles,
+  NumPy SIMD loops, the canonical meshine order), the test checks that the platform object is the
+  registered one to rounding and then runs its unchanged gates on it. The stored fingerprint holds every
+  integer array and name exactly (SHA-256) and each float array as four weighted sums, each the correctly
+  rounded exact sum (two-product splitting and `math.fsum`, so summation order and fused multiply-add
+  cannot differ by platform); they must agree within sum(|w|)·δ + ulp, δ = 1e-12 of the object's scale
+  (its diagonal for coordinates). Rounding differences are estimated at about 1e-14 of the diagonal; a
+  different mesh moves nodes by about the element size. Files: `tests/galerkin/platform_values/*.json`
+  (written by `generate_platform_fingerprints.py` there) and `tests/simcase/geometry3d_display_fingerprints.json`
+  (written by `tests/simcase/platform_values/generate_display_fingerprints.py`), each only after its object
+  reproduced the recorded hash on Linux. Tests: the scikit-fem fracture and curved P2 cross-checks,
+  `test_eddy_current_p2::test_holdout_h1`, and the display tests D6 and N2(i).
+
 ### CAD on macOS and Windows
 
 The `CAD on macOS and Windows` workflow (`.github/workflows/cad-platforms.yml`)
