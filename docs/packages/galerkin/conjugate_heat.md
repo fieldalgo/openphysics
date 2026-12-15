@@ -102,7 +102,8 @@ as the steady heat solver does, and the normalized free residual must be at most
 The criteria V1–V6 were registered on 2026-12-15 before any run. The scikit-fem values of V5 were stored before
 this engine computed that case. A criterion that was not met is recorded below with its numbers and is not
 asserted by the tests; no threshold was changed. Tests: `tests/galerkin/test_conjugate_heat_manufactured.py`,
-`_plates.py`, `_exponential.py`, `_balance.py`, `_chip.py` and `_skfem_values.py`, with the cases in
+`_plates.py`, `_exponential.py`, `_balance.py` and `_chip.py`, and
+`tests/galerkin/test_crosscheck_skfem_conjugate_heat.py` (stored scikit-fem values), with the cases in
 `tests/galerkin/conjugate_heat_cases.py`.
 
 | Case | Criterion | Measured |
