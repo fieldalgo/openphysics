@@ -2607,7 +2607,7 @@
    "rank": ["vector"],
    "domain": null,
    "band": null,
-   "places": ["api", "result"],
+   "places": ["document", "api", "result"],
    "qualifiers": {"role": ["initial", "prescribed"]},
    "description": {"en": "Nodal Cartesian velocity (solid or fluid).", "ko": "절점의 직교좌표계 속도(고체 또는 유체)."}
   },

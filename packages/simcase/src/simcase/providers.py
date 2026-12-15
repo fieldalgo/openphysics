@@ -290,6 +290,10 @@ _BUILTIN_MANIFEST = {
     "em.tm0_axisymmetric": {"field": "electromagnetics", "engine": "galerkin", "process": "in_process",
                             "ports": [_out("scattering_parameter", "scattering_parameter", "1", "scalar"),
                                       _out("magnetic_field", "magnetic_field", "A/m", "element")]},
+    # the velocity is saved at the P2 degrees of freedom (nodes, then edge midpoints), which no port location
+    # names; the pressure is a node field
+    "flow2d": {"field": "flow", "engine": "galerkin", "process": "in_process",
+               "ports": [_out("pressure", "pressure", "Pa", "node")]},
     "em.modes2d": {"field": "electromagnetics", "engine": "galerkin", "process": "in_process",
                    "ports": [_out("effective_index", "effective_index", "1", "scalar"),
                              {"name": "temperature", "direction": "input", "quantity": "temperature", "unit": "K",
