@@ -111,8 +111,8 @@ def _exterior_mask(triangles):
     return (counts[inverse.ravel()] == 1).reshape(-1, 3)
 
 
-def region_submesh(mesh, region_names, interface_tag="interface"):
-    """The mesh of the triangles in ``region_names`` (for example the fluid, to solve the flow on).
+def region_submesh(mesh, kept_regions, interface_tag="interface"):
+    """The mesh of the triangles in the regions named by ``kept_regions`` (for example the fluid, to solve the flow on).
 
     Nodes are renumbered in their original order. Every ``mesh.boundary_edges`` tag keeps the edges that are
     still on the exterior of the sub-mesh; the edges on its exterior that are interior to ``mesh`` (the
@@ -123,10 +123,10 @@ def region_submesh(mesh, region_names, interface_tag="interface"):
         raise ValueError("mesh must be a galerkin.mesh.Mesh")
     if mesh.regions is None or mesh.region_names is None:
         raise ValueError("region_submesh needs a mesh with named regions")
-    names = [region_names] if isinstance(region_names, str) else list(region_names)
+    names = [kept_regions] if isinstance(kept_regions, str) else list(kept_regions)
     unknown = [n for n in names if n not in mesh.region_names]
     if not names or unknown:
-        raise ValueError(f"region_names must name regions of the mesh {mesh.region_names}; unknown {unknown}")
+        raise ValueError(f"kept_regions must name regions of the mesh {mesh.region_names}; unknown {unknown}")
     if not isinstance(interface_tag, str) or interface_tag in mesh.boundary_edges:
         raise ValueError("interface_tag must be a str that is not already a boundary_edges tag")
     chosen = np.isin(mesh.regions, [mesh.region_names.index(n) for n in names])
@@ -150,11 +150,11 @@ def region_submesh(mesh, region_names, interface_tag="interface"):
     if len(interface):
         boundary_edges[interface_tag] = renumber[interface]
     boundary = {tag: np.unique(edges) for tag, edges in boundary_edges.items()}
-    kept_regions = sorted(set(mesh.regions[chosen].tolist()))
-    region_index = {old: new for new, old in enumerate(kept_regions)}
+    region_ids = sorted(set(mesh.regions[chosen].tolist()))
+    region_index = {old: new for new, old in enumerate(region_ids)}
     regions = np.array([region_index[r] for r in mesh.regions[chosen].tolist()], dtype=int)
     return Mesh(mesh.nodes[used].copy(), renumber[tri], boundary, boundary_edges, regions,
-                [mesh.region_names[r] for r in kept_regions])
+                [mesh.region_names[r] for r in region_ids])
 
 
 # -- inputs ----------------------------------------------------------------------------------

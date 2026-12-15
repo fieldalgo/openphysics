@@ -42,7 +42,7 @@ to the mesh by node coordinates (to `1e-12` of the mesh extent), and its velocit
 it. A nonzero velocity (above `1e-12` of the largest speed) at a dof shared with those triangles is refused: the
 fluid–solid interface must be a no-slip wall.
 
-**`region_submesh(mesh, region_names, interface_tag="interface")`** returns the mesh of the named regions, for
+**`region_submesh(mesh, kept_regions, interface_tag="interface")`** returns the mesh of the named regions, for
 solving the flow on the fluid alone. Exterior edge tags keep the edges that are still exterior. The edges between
 the kept regions and the rest are tagged `interface_tag`, so the flow can take a no-slip condition there:
 
