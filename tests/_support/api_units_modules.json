@@ -23,6 +23,7 @@
       "galerkin.navier_stokes",
       "galerkin.navier_stokes3d",
       "galerkin.transient_navier_stokes3d",
+      "galerkin.conjugate_heat3d",
       "galerkin.piezoelectric",
       "galerkin.mindlin_plate",
       "galerkin.laminated_plate",
