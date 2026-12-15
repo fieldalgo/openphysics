@@ -89,6 +89,7 @@
 - [CAD 문서 버전 11 계약(계획)](../packages/simcase/cad_document_v11.md)
 - [CAD 문서 버전 12 계약(계획)](../packages/simcase/cad_document_v12.md)
 - [CAD 문서 버전 13 계약(계획)](../packages/simcase/cad_document_v13.md)
+- [CAD 문서 버전 14 계약(계획)](../packages/simcase/cad_document_v14.md)
 - [Studio CAD 지원 범위와 한도](../packages/simcase/cad_support.md)
 
 ## SIPI 계약
