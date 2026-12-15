@@ -9,9 +9,9 @@ These tests are written before the implementation and fail until it exists; none
 expected failure. scikit-fem and scipy are imported only inside the functions that use them.
 
 A case's document is a version 15 part document. The record is read where contract version 15 section 10
-puts each value. ``Record`` is the one place that reads it, and the reads section 10 does not settle yet are
-its methods ``mesh`` and ``transferred`` (questions G1 and G2 to the contract's authors); they fail with that
-question until it is answered.
+puts each value (as amended at 5321b767d). ``Record`` is the one place that reads it, through
+its methods: the study's own mesh in the top-level ``field``, every other mesh in its ``meshes`` entry, the
+transferred maps on the target mesh.
 """
 import base64
 import copy
@@ -200,28 +200,46 @@ class Record:
         (key,) = [m["mesh_key"] for m in self.meshes if part in m["parts"]]
         return key
 
-    def mesh(self, part):
-        """The nodes, tetrahedra and regions of the mesh that holds ``part``."""
-        raise AssertionError("G1: contract version 15 section 10 does not yet say where a record keeps the "
-                             f"nodes and tetrahedra of each mesh (asked for the {part} mesh)")
+    def _field(self, part):
+        """The ``field`` block of ``part``'s mesh: the top-level one for the study's own mesh, else the one its
+        ``meshes`` entry adds (section 10, where each mesh lives)."""
+        key = self.mesh_key(part)
+        if key == self.record["mesh_key"]:
+            return self.record["field"]
+        (entry,) = [m for m in self.meshes if m["mesh_key"] == key]
+        return entry["field"]
 
-    def transferred(self, field):
-        """The transferred map on the target mesh: nodal for ``temperature``, per target tetrahedron (raw,
-        before the rescale) for a density."""
-        raise AssertionError("G2: contract version 15 section 10 does not yet say where a record keeps the "
-                             f"transferred {field} on the target mesh")
+    def mesh(self, part):
+        """The nodes (mm), tetrahedra and regions of the mesh that holds ``part``."""
+        f = self._field(part)
+        return Mesh(arr(f["nodes_m"], "<f8", 3) * 1e3, arr(f["tetrahedra"], "<u4", 4).astype(np.int64),
+                    arr(f["regions"], "<u4").astype(np.int64), f["region_names"], self.mesh_key(part))
+
+    def map(self, part, key, width=None):
+        """A map of ``part``'s mesh at the last time kept (a list holds one per saved time)."""
+        raw = self._field(part)[key]
+        return arr(raw[-1] if isinstance(raw, list) else raw, "<f8", width)
 
     def nodal(self, part, key):
         """A nodal map (``temperature_k``, ``potential_v``, ``displacement_m``) of ``part`` on its own mesh, at
         the last time."""
-        raise AssertionError("G1: contract version 15 section 10 does not yet say where a record keeps each "
-                             f"mesh's maps (asked for {key} of the {part} mesh)")
+        return self.map(part, key, 3 if key == "displacement_m" else None)
 
     def faces(self, part, face):
         """The boundary triangles of a face on ``part``'s mesh."""
-        raise AssertionError("G1: contract version 15 section 10 does not yet say where a record keeps each "
-                             f"mesh's boundary faces (asked for {face} on the {part} mesh)")
+        return arr(self._field(part)["boundary_faces"][face], "<u4", 3).astype(np.int64)
 
+    def transferred(self, field):
+        """The transferred map on the target mesh (section 10, the transferred values), of the last transfer:
+        for ``temperature`` the nodal ``temperature_k`` of the target mesh; for a density the raw density per
+        target tetrahedron, the kept rescaled one times total_raw / total_source of its body."""
+        t = self.transfer(field)
+        if field == "temperature":
+            return self.nodal(t["to"], "temperature_k")
+        mesh, rescaled = self.mesh(t["to"]), self.map(t["to"], field)
+        assert len(rescaled) == len(mesh.tets), (len(rescaled), len(mesh.tets))
+        factor = np.array([t["bodies"][b]["total_raw"] / t["bodies"][b]["total_source"] for b in mesh.names])
+        return rescaled * factor[mesh.regions]
 
 # ---- section 10 and section 9.4 ----------------------------------------------------------------------------
 
@@ -241,16 +259,26 @@ def check_shape(rec, repeated=False):
     assert meshes and len(meshes) >= 2, meshes
     order = [min(PARTS.index(p) for p in m["parts"]) for m in meshes]
     assert order == sorted(order), [m["parts"] for m in meshes]
-    for m in meshes:
-        assert set(m) == {"parts", "mesh_key", "settings", "nodes", "tetrahedra"}, sorted(m)
     own = "structure" if rec.kind == "thermo_structural" else "heat"
     assert rec.record["mesh_key"] == rec.mesh_key(own), (rec.record["mesh_key"], own)
+    for m in meshes:
+        extra = set() if m["mesh_key"] == rec.record["mesh_key"] else {"field", "surface"}
+        assert list(m) == ["parts", "mesh_key", "settings", "nodes", "tetrahedra", *sorted(extra, key="fs".index)], \
+            list(m)
+        mesh = rec.mesh(m["parts"][0])
+        assert (len(mesh.nodes), len(mesh.tets)) == (m["nodes"], m["tetrahedra"]), m["mesh_key"]
     assert rec.transfers, "a run with several meshes writes transfers"
     rank = [TRANSFER_ORDER.index((t["from"], t["to"], t["field"])) for t in rec.transfers]
     assert rank == sorted(set(rank)), [(t["from"], t["to"], t["field"]) for t in rec.transfers]
     for t in rec.transfers:
         keys = CONSERVATIVE_KEYS if t["method"] == "conservative" else INTERPOLATION_KEYS
-        keys = keys | ({"transfers_made"} if repeated else set())
+        if repeated:
+            keys = keys | {"transfers_made", "largest_outside_mm"}
+            if t["method"] == "conservative":
+                keys = keys | {"largest_relative_error_raw", "largest_relative_error"}
+                assert t["largest_relative_error_raw"] >= abs(t["relative_error_raw"]), t
+                assert t["largest_relative_error"] >= abs(t["relative_error"]), t
+            assert t["transfers_made"] >= 1 and t["largest_outside_mm"] >= t["max_outside_mm"], t
         assert set(t) == keys, (t["field"], sorted(set(t) ^ keys))
         assert t["method"] == ("interpolation" if t["field"] == "temperature" else "conservative"), t
         assert t["source_mesh_key"] == rec.mesh_key(t["from"]) and t["target_mesh_key"] == rec.mesh_key(t["to"])
