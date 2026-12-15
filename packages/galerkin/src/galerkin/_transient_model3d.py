@@ -5,8 +5,10 @@
 Backward Euler with the consistent P1 capacity, as ``galerkin._thermal3d._integrate``; k on each
 tetrahedron's mean nodal temperature (``galerkin._conductivity_law.ConductivityLaw``). Every interval is solved
 by Newton's method on the exact tangent M/dt + K(k) + (dk/dT / 4)(E T) x 1 + H from the previous
-state, through the shared loop (``galerkin._heat_newton``). One reference temperature (the first
-initial value) for the whole mesh; thermal contact and the coupled (Joule) step are not supported.
+state, through the shared loop (``galerkin._heat_newton``). Radiating faces (``galerkin._radiation3d``
+SurfaceRadiation3D, constant ambient), when given, enter the same Newton solve: their outward rate in the
+residual and the scale, 4 eps sigma T^3 in the tangent. One reference temperature (the first initial
+value) for the whole mesh; thermal contact and the coupled (Joule) step are not supported.
 ``galerkin._thermal3d.solve_transient_fields`` calls it; internal, consistent SI units.
 """
 import numpy as np
@@ -38,13 +40,14 @@ def refuse_out_of_range(law, cells, prescribed, initial):
 
 
 def integrate_model(mesh, law, times, steps, initial, free, fixed, mass, robin, outward, ambient, load_at,
-                    rate_fields):
+                    rate_fields, faces=None):
     """The histories of a transient solve with the conductivity law ``law``.
 
     ``robin``, ``outward`` and ``ambient`` are the boundary system for the reference initial[0];
     ``load_at(midpoint)`` the nodal source load of an interval. Returns the fields of
     TransientHeat3DResult, with ``thermal_conductivity`` (S, M) and ``newton_residuals`` (one tuple per
-    interval). A failed interval raises HeatNewtonError naming it.
+    interval), and ``outward_radiative_heat_rate`` (S - 1, N) when ``faces`` radiate. A failed interval
+    raises HeatNewtonError naming it.
     """
     n = mesh.num_nodes
     cells = np.asarray(mesh.tets)
@@ -67,7 +70,14 @@ def integrate_model(mesh, law, times, steps, initial, free, fixed, mass, robin, 
         k = law.values(temperature)
         slope = law.slopes(temperature)
         flow = np.einsum("tab,tb->ta", unit, temperature[cells])
-        return assemble(k[:, None, None] * unit + (slope / 4)[:, None, None] * flow[:, :, None] * np.ones((1, 1, 4)))
+        out = assemble(k[:, None, None] * unit + (slope / 4)[:, None, None] * flow[:, :, None] * np.ones((1, 1, 4)))
+        return out if faces is None else out + faces.tangent(temperature)
+
+    def radiated(u):
+        return 0.0 if faces is None else faces.outward(u + reference)
+
+    def radiated_magnitude(u):
+        return 0.0 if faces is None else faces.magnitude(u + reference)
 
     temperature = np.empty((len(times), n))
     temperature[0] = initial
@@ -77,7 +87,8 @@ def integrate_model(mesh, law, times, steps, initial, free, fixed, mass, robin, 
     stored[0] = (mass @ initial).sum()
     if not np.isfinite(stored[0]):
         raise ValueError("initial stored heat exceeds floating-point range")
-    histories = {name: np.empty((len(steps), n)) for name in rate_fields}
+    names = tuple(rate_fields) + (() if faces is None else ("outward_radiative_heat_rate",))
+    histories = {name: np.empty((len(steps), n)) for name in names}
     newton_residuals = []
     shifted = initial - reference
     for i, dt in enumerate(steps):
@@ -89,11 +100,11 @@ def integrate_model(mesh, law, times, steps, initial, free, fixed, mass, robin, 
         base = (mass / dt + robin).tocsr()
 
         def residual_of(u):
-            return mass @ ((u - previous) / dt) + conduction(u) @ u + robin @ u - rhs
+            return mass @ ((u - previous) / dt) + conduction(u) @ u + robin @ u - rhs + radiated(u)
 
         def scale_of(u):
             part = (absolute_mass @ np.abs((u - previous) / dt) + abs(conduction(u) + robin) @ np.abs(u)
-                    + np.abs(rhs))
+                    + np.abs(rhs) + radiated_magnitude(u))
             return max(float(np.max(part)), np.finfo(float).tiny)
 
         def solve_increment(tangent, residual):
@@ -111,20 +122,22 @@ def integrate_model(mesh, law, times, steps, initial, free, fixed, mass, robin, 
         delta = shifted - previous
         stiffness = conduction(shifted) + robin
         storage = (mass @ delta) / dt
-        residual = storage + stiffness @ shifted - rhs
+        radiative = radiated(shifted) + np.zeros(n)
+        residual = storage + stiffness @ shifted - rhs + radiative
         temperature[i + 1] = shifted + reference
         temperature[i + 1, fixed] = initial[fixed]
         conductivity[i + 1] = law.values(temperature[i + 1])
         stored[i + 1] = stored[i] + dt * storage.sum()
         convective = robin @ shifted - ambient
-        if not all(np.all(np.isfinite(a)) for a in (temperature[i + 1], stored[i + 1], residual, convective)):
+        if not all(np.all(np.isfinite(a)) for a in (temperature[i + 1], stored[i + 1], residual, convective,
+                                                     radiative)):
             raise ValueError(f"nonfinite transient heat solution on interval {i}")
         scale = scale_of(shifted)
         if len(free) and np.max(np.abs(residual[free])) > 1e-10 * scale:
             raise ValueError(f"transient heat solve failed the free residual tolerance on interval {i}")
         reaction = np.zeros(n)
         reaction[fixed] = residual[fixed]
-        for name, values in zip(rate_fields, (load, outward, convective, reaction, storage, residual)):
+        for name, values in zip(names, (load, outward, convective, reaction, storage, residual, radiative)):
             histories[name][i] = values
     for values in (times, temperature, stored, conductivity, *histories.values()):
         values.setflags(write=False)
