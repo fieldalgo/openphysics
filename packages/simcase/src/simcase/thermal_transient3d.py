@@ -9,10 +9,12 @@ The geometry, the mesh routes (``meshine.extrude`` for a lone slab ``layers`` co
 ``volumetric_heat_capacity`` come from ``materials.<m>``. The physics entry takes a uniform
 ``initial_temperature``, ``prescribed_temperature`` (constant, equal to the initial temperature),
 ``heat_source_density`` with an optional ``heat_source_window`` [t_on, t_off] whose ends are study
-times, ``inward_heat_flux`` and ``convection``; every other exterior face is insulated. The study is
-``{"type": "transient", "time": {"unit": "s", "values": [...]}}``. The solve is
-``galerkin.transient_heat3d.solve_transient_heat_3d``; the result (``thermal.transient3d-result-v2``)
-is saved as ``summary.json``, ``fields.npz``, ``model.json`` and ``log.txt``.
+times, ``inward_heat_flux``, ``convection`` and ``radiation`` (``{name: {"emissivity",
+"ambient_temperature"}}``, constants, as ``thermal.steady3d`` takes it); every other exterior face is
+insulated. The study is ``{"type": "transient", "time": {"unit": "s", "values": [...]}}``. The solve is
+``galerkin.transient_heat3d.solve_transient_heat_3d``; the result (``thermal.transient3d-result-v2``, or
+``thermal.transient3d-result-v3`` with a nonempty ``radiation``) is saved as ``summary.json``,
+``fields.npz``, ``model.json`` and ``log.txt``.
 See docs/packages/simcase/thermal_transient3d.md.
 """
 
@@ -29,19 +31,26 @@ from .registry import PhysicsKind, register
 
 PHYSICS = "thermal.transient3d"
 RESULT_FORMAT = "thermal.transient3d-result-v2"     # v2: outward_heat_rate_by_boundary splits shared nodes
+#: the format of a result with radiation: v2 plus the radiation inputs and the outward radiative heat rate
+RESULT_FORMAT_RADIATION = "thermal.transient3d-result-v3"
 FIELD_LAYOUT = "thermal3d-transient-p1-node-tet-regions-v1"
 ALLOWED_KEYS = frozenset({"type", "initial_temperature", "prescribed_temperature", "heat_source_density",
-                          "heat_source_window", "inward_heat_flux", "convection"})
+                          "heat_source_window", "inward_heat_flux", "convection", "radiation"})
 #: the most study times a document takes, and the most temperature values (times x nodes) a run holds
 MAXIMUM_TIMES = 200
 MAXIMUM_VALUES = 20_000_000
 NATURAL = thermal3d_natural.NATURAL
+#: the natural-condition maps of a document with a nonempty radiation, and the words a refusal uses for each
+NATURAL_RADIATING = {**NATURAL, "radiation": "Radiation"}
 REACTION_SIGN = ("reaction_heat_rate: heat the prescribed-temperature constraint injects into the body; "
                  "outward_reaction_heat_rate = -sum(reaction_heat_rate)")
 OUTWARD_SIGN = ("outward_*_heat_rate and outward_heat_rate_by_boundary: positive leaves the body; "
                 "generated_heat_rate: positive enters the body")
 BALANCE_EQUATION = ("heat_storage_rate = generated_heat_rate + sum(reaction_heat_rate) - outward_prescribed_heat_rate "
                     "- outward_convective_heat_rate; heat_rate_imbalance is the left side minus the right side")
+BALANCE_EQUATION_RADIATION = ("heat_storage_rate = generated_heat_rate + sum(reaction_heat_rate) - "
+                              "outward_prescribed_heat_rate - outward_convective_heat_rate - "
+                              "outward_radiative_heat_rate; heat_rate_imbalance is the left side minus the right side")
 STORED_HEAT_DEFINITION = "stored_heat = 1^T M T with the consistent P1 capacity matrix M; J, zero at 0 K"
 #: array name -> (registry quantity or None for a structural array, location, time axis, components)
 FIELDS = {
@@ -59,6 +68,7 @@ FIELDS = {
     "residual_heat_rate": ("residual_heat_rate", "nodes", "time[1:]", None),
     "prescribed_node_ids": (None, "prescribed_nodes", None, None),
     "prescribed_temperature": ("prescribed_temperature", "prescribed_nodes", None, None),
+    "outward_radiative_heat_rate": ("outward_radiative_heat_rate", "nodes", "time[1:]", None),   # with radiation only
 }
 RATES = ("generated_heat_rate", "reaction_heat_rate", "outward_prescribed_heat_rate",
          "outward_convective_heat_rate", "heat_storage_rate", "residual_heat_rate")
@@ -89,7 +99,22 @@ def _slots():
         out.append(e)
     out.append({"pattern": "physics.*{" + PHYSICS + "}.heat_source_window", "kind": "quantity", "quantity": "time",
                 "forms": ["SL"], "range": True})
+    # surface radiation, constants as thermal.steady3d takes them (an emissivity outside [0, 1] and an
+    # ambient temperature at or below 0 K are refused by the reader's quantity ranges)
+    p = "physics.*{" + PHYSICS + "}"
+    out += [{"pattern": f"{p}.radiation", "kind": "structural", "forms": ["OBJECT"]},
+            {"pattern": f"{p}.radiation.*", "kind": "structural", "forms": ["OBJECT"]},
+            {"pattern": f"{p}.radiation.*.emissivity", "kind": "quantity", "quantity": "emissivity",
+             "forms": ["BD", "AV"], "required": True},
+            {"pattern": f"{p}.radiation.*.ambient_temperature", "kind": "quantity", "quantity": "ambient_temperature",
+             "forms": ["QS", "AV"], "required": True}]
     return tuple(out)
+
+
+def natural_groups(p) -> dict:
+    """The natural-condition maps an SI physics entry is checked and tagged with: ``NATURAL``, plus
+    ``radiation`` when it is nonempty (an empty object is the same as an absent key)."""
+    return NATURAL_RADIATING if p.get("radiation") else NATURAL
 
 
 def _refuse_03(tree):
@@ -183,7 +208,7 @@ def validate_transient3d(doc) -> None:
             _refuse(f"Initial temperature {_authored(doc, f'{path}.initial_temperature', 'K')} differs from Fixed "
                     f"temperature {_authored(doc, where, 'K')} on {key}; at t = 0 they must agree.", where)
     named = set(prescribed)
-    for kind, label in NATURAL.items():
+    for kind, label in natural_groups(p).items():
         for key in p.get(kind) or {}:
             where = f"{path}.{kind}.{key}"
             _check_name(plan, comp, key, where, label)
@@ -251,7 +276,7 @@ def solver_inputs(doc, mesh, built):
         def source(midpoint):                               # every window end is a study time
             return on_value if on < midpoint < off else zero
     fixed, by_key = thermal3d.prescribed_nodes(doc, mesh, built)
-    solver_mesh, faces_of = thermal3d_natural.natural(doc, mesh, built)
+    solver_mesh, faces_of = thermal3d_natural.natural(doc, mesh, built, groups=natural_groups(p))
     flux = {k: float(v) for k, v in (p.get("inward_heat_flux") or {}).items()}
     conv = {k: (float(c["heat_transfer_coefficient"]), float(c["ambient_temperature"]))
             for k, c in (p.get("convection") or {}).items()}
@@ -260,6 +285,9 @@ def solver_inputs(doc, mesh, built):
               "initial_temperature": np.full(mesh.num_nodes, float(p["initial_temperature"])),
               "prescribed_temperature": fixed, "heat_source_density": source,
               "inward_heat_flux": flux or None, "convection": conv or None}
+    if p.get("radiation"):                      # absent or empty: galerkin is called as before
+        from .thermal_nonlinear import nonlinear_inputs
+        kwargs["radiation"] = nonlinear_inputs({"radiation": p["radiation"]})["radiation"]
     return solver_mesh, kwargs, by_key, faces_of
 
 
@@ -308,8 +336,12 @@ def _solve(doc, mesh, route, built, t_mesh, verbose):
     solver_mesh, kwargs, by_key, faces_of = solver_inputs(doc, mesh, built)
     t_mesh += time.perf_counter() - t0
     t0 = time.perf_counter()
+    from galerkin.thermal3d import HeatNewtonError
     try:
         solution = solve_transient_heat_3d(solver_mesh, **kwargs)
+    except HeatNewtonError as exc:
+        from .thermal_nonlinear import newton_refusal
+        raise newton_refusal(name, PHYSICS, exc) from exc
     except ValueError as exc:
         raise thermal3d.solver_refusal(name, PHYSICS, exc) from exc
     t_solve = time.perf_counter() - t0
@@ -322,8 +354,11 @@ def _solve(doc, mesh, route, built, t_mesh, verbose):
              ("heat_storage_rate", "generated_heat_rate", "reaction_heat_rate", "outward_prescribed_heat_rate",
               "outward_convective_heat_rate")]
     storage, generated, reaction, prescribed, convected = rates
+    imbalance = storage - generated - reaction + prescribed + convected
+    if "radiation" in kwargs:
+        imbalance = imbalance + np.asarray(solution.outward_radiative_heat_rate).sum(axis=1)
     check_transient_result(name, solution.time, solution.temperature, mesh.nodes,
-                           imbalance=storage - generated - reaction + prescribed + convected,
+                           imbalance=imbalance,
                            level_rate=capacity / np.diff(np.asarray(solution.time, dtype=float)) + convective + coupling)
     result = Transient3DRunResult(doc, mesh, solution, route, kwargs, by_key, faces_of,
                                   {"mesh": t_mesh, "solve": t_solve}, built)
@@ -345,8 +380,9 @@ def _solve(doc, mesh, route, built, t_mesh, verbose):
 NOT_FINITE = "the gross heat rate is not finite (inputs near the limits of a double)"
 
 
-def _terms(storage, generated, reaction, prescribed, convective):
-    return [np.asarray(a, dtype=float) for a in (storage, generated, reaction, prescribed, convective)]
+def _terms(storage, generated, reaction, prescribed, convective, radiative=None):
+    return [np.asarray(a, dtype=float) for a in (storage, generated, reaction, prescribed, convective)
+            + (() if radiative is None else (radiative,))]
 
 
 def _gross(terms) -> float:
@@ -357,23 +393,27 @@ def _gross(terms) -> float:
 
 
 def _relative(terms, gross):
-    s, g, r, p, c = (t.sum(axis=1) for t in terms)
+    s, g, r, p, c, *radiated = (t.sum(axis=1) for t in terms)
     imbalance = s - g - r + p + c
+    for rate in radiated:                               # the outward radiative rate, when given
+        imbalance = imbalance + rate
     if gross == 0.0:
         return np.zeros_like(imbalance)
     return np.abs(imbalance) / gross
 
 
-def largest_gross_heat_rate(storage, generated, reaction, prescribed, convective) -> float:
+def largest_gross_heat_rate(storage, generated, reaction, prescribed, convective, radiative=None) -> float:
     """D (W): per interval, the sum over nodes of |storage| + |generated| + |reaction| + |prescribed| +
-    |convective| (the per-node rates, shape (S-1, N)); the maximum over intervals. 0 for no interval;
-    ``ValueError`` when it is not finite (rates near the limits of a double, which no document reaches)."""
-    return _gross(_terms(storage, generated, reaction, prescribed, convective))
+    |convective| (+ |radiative| when the outward radiative rate is given; the per-node rates, shape
+    (S-1, N)); the maximum over intervals. 0 for no interval; ``ValueError`` when it is not finite (rates
+    near the limits of a double, which no document reaches)."""
+    return _gross(_terms(storage, generated, reaction, prescribed, convective, radiative))
 
 
-def relative_conservation_residual(storage, generated, reaction, prescribed, convective):
+def relative_conservation_residual(storage, generated, reaction, prescribed, convective, radiative=None):
     """The ledger's relative residual per interval, from the per-node rates (W, shape (S-1, N)) of the
-    five terms:
+    five terms, or six with ``radiative`` (the outward radiative rate, added to the imbalance and to D as the
+    convective rate is):
 
     - imbalance_k = storage - generated - reaction + prescribed + convective, each the interval's total
       over the nodes (the summary's ``heat_rate_imbalance``);
@@ -387,7 +427,7 @@ def relative_conservation_residual(storage, generated, reaction, prescribed, con
     On a correct solve the imbalance is the rounding of the conduction terms, while D falls as the steps
     get longer, so the key of a correct run grows with the step. A run-level scale also means that a
     large relative error on an interval whose own flows are small reads small."""
-    terms = _terms(storage, generated, reaction, prescribed, convective)
+    terms = _terms(storage, generated, reaction, prescribed, convective, radiative)
     return _relative(terms, _gross(terms))
 
 
@@ -409,7 +449,6 @@ class Transient3DRunResult:
     """The result of a ``thermal.transient3d`` run: the mesh (``galerkin.Mesh3D``, metres), the
     solution (``galerkin.transient_heat3d.TransientHeat3DResult``) and the route it was meshed on."""
 
-    result_format = RESULT_FORMAT
     #: how ``outward_heat_rate_by_boundary`` reads a fixed name that shares an edge (``thermal3d.heat_rates_by_name``)
     heat_rate_rule = thermal3d.HEAT_RATE_RULE
     field_layout = FIELD_LAYOUT
@@ -425,6 +464,15 @@ class Transient3DRunResult:
         self.timings = timings
         self.built = built
         self.log = []
+
+    @property
+    def radiating(self) -> bool:
+        """Whether the document gives a nonempty radiation (the result is then ``RESULT_FORMAT_RADIATION``)."""
+        return "radiation" in self.inputs
+
+    @property
+    def result_format(self):
+        return RESULT_FORMAT_RADIATION if self.radiating else RESULT_FORMAT
 
     @property
     def time(self):
@@ -463,13 +511,17 @@ class Transient3DRunResult:
         out.update({k: np.asarray(getattr(s, k), dtype=float) for k in RATES})
         out["prescribed_node_ids"] = np.array(sorted(fixed), dtype=np.int64)
         out["prescribed_temperature"] = np.array([fixed[k] for k in sorted(fixed)], dtype=float)
+        if self.radiating:
+            out["outward_radiative_heat_rate"] = np.asarray(s.outward_radiative_heat_rate, dtype=float)
         return out
 
     def outward_heat_rate_by_boundary(self) -> dict:
         """W per interval, positive out of the body: minus the reaction on the nodes of each
         ``prescribed_temperature`` key (keys that share nodes split them: ``thermal3d.heat_rates_by_name``), -q A on
-        each ``inward_heat_flux`` name and h (integral of T dA - T_a A) at the interval end on each
-        ``convection`` name."""
+        each ``inward_heat_flux`` name, h (integral of T dA - T_a A) at the interval end on each
+        ``convection`` name and emissivity sigma (integral of T^4 dA - T_a^4 A) at the interval end on each
+        ``radiation`` name (T the linear interpolant on each face, integrated exactly: A/15 times the sum of
+        the fourth-degree monomials of the three nodal temperatures)."""
         _name, p = next(iter(self.doc.si["physics"].items()))
         reaction = np.asarray(self.solution.reaction_heat_rate)
         T = np.asarray(self.solution.temperature)[1:]
@@ -481,6 +533,13 @@ class Transient3DRunResult:
             area = 0.5 * np.linalg.norm(np.cross(pts[:, 1] - pts[:, 0], pts[:, 2] - pts[:, 0]), axis=1)
             if kind == "inward_heat_flux":
                 rate = np.full(len(T), -float(p[kind][key]) * float(area.sum()))
+            elif kind == "radiation":
+                from scipy.constants import Stefan_Boltzmann
+                emissivity, ambient = (float(p[kind][key][k]) for k in ("emissivity", "ambient_temperature"))
+                a, b, c = (T[:, faces[:, i]] for i in range(3))             # (S-1, F) each
+                quartic = (a ** 4 + b ** 4 + c ** 4 + a ** 3 * (b + c) + b ** 3 * (a + c) + c ** 3 * (a + b)
+                           + a * a * b * b + a * a * c * c + b * b * c * c + a * b * c * (a + b + c)) / 15.0
+                rate = emissivity * Stefan_Boltzmann * (quartic @ area - ambient ** 4 * float(area.sum()))
             else:
                 h, ambient = (float(p[kind][key][k]) for k in ("heat_transfer_coefficient", "ambient_temperature"))
                 mean = T[:, faces].mean(axis=2)                         # (S-1, F)
@@ -507,6 +566,9 @@ class Transient3DRunResult:
         prescribed, convective = totals["outward_prescribed_heat_rate"], totals["outward_convective_heat_rate"]
         storage = totals["heat_storage_rate"]
         imbalance = storage - generated - reaction + prescribed + convective
+        radiative = np.asarray(s.outward_radiative_heat_rate).sum(axis=1) if self.radiating else None
+        if radiative is not None:
+            imbalance = imbalance + radiative
         T = np.asarray(s.temperature)
         regions_of = _node_regions(self.mesh)
 
@@ -546,6 +608,9 @@ class Transient3DRunResult:
                                                                     "heat_transfer_coefficient"),
                                     "ambient_temperature": vo(c["ambient_temperature"], "ambient_temperature")}
                                 for t, c in (p.get("convection") or {}).items()}
+        if self.radiating:
+            from .thermal_nonlinear import summary_inputs
+            result.update(summary_inputs({"radiation": p["radiation"]}, vo))
         default = f"physics.{name}.prescribed_temperature."
         result["insulated"] = sorted({d.path[len(default):] for d in doc.diagnostics
                                       if d.code == "I-DEFAULT-BOUNDARY" and str(d.path).startswith(default)})
@@ -557,21 +622,28 @@ class Transient3DRunResult:
         result["stored_heat"] = ta(s.stored_heat.tolist(), "stored_heat")
         result["generated_heat_rate"] = ta(generated.tolist(), "generated_heat_rate")
         result["heat_storage_rate"] = ta(storage.tolist(), "heat_storage_rate")
-        result["outward_heat_rate"] = ta((prescribed + convective - reaction).tolist(), "outward_heat_rate")
+        outward = prescribed + convective - reaction
+        if radiative is not None:
+            outward = outward + radiative
+        result["outward_heat_rate"] = ta(outward.tolist(), "outward_heat_rate")
         result["outward_heat_rate_by_boundary"] = {key: ta(np.asarray(v).tolist(), "outward_heat_rate")
                                                    for key, v in self.outward_heat_rate_by_boundary().items()}
         result["outward_reaction_heat_rate"] = ta((-reaction).tolist(), "outward_reaction_heat_rate")
         result["outward_prescribed_heat_rate"] = ta(prescribed.tolist(), "outward_prescribed_heat_rate")
         result["outward_convective_heat_rate"] = ta(convective.tolist(), "outward_convective_heat_rate")
+        if radiative is not None:
+            result["outward_radiative_heat_rate"] = ta(radiative.tolist(), "outward_radiative_heat_rate")
         result["heat_rate_imbalance"] = ta(imbalance.tolist(), "heat_rate_imbalance")
         terms = _terms(*(getattr(s, k) for k in ("heat_storage_rate", "generated_heat_rate", "reaction_heat_rate",
-                                                 "outward_prescribed_heat_rate", "outward_convective_heat_rate")))
+                                                 "outward_prescribed_heat_rate", "outward_convective_heat_rate")),
+                       s.outward_radiative_heat_rate if self.radiating else None)
         gross = _gross(terms)                           # D once for the key and its own entry
         result["relative_conservation_residual"] = ta(_relative(terms, gross).tolist(),
                                                       "relative_conservation_residual")
         result["largest_gross_heat_rate"] = vo(gross, "largest_gross_heat_rate")
         result.update({"reaction_sign": REACTION_SIGN, "outward_sign": OUTWARD_SIGN,
-                       "balance_equation": BALANCE_EQUATION, "stored_heat_definition": STORED_HEAT_DEFINITION,
+                       "balance_equation": BALANCE_EQUATION_RADIATION if self.radiating else BALANCE_EQUATION,
+                       "stored_heat_definition": STORED_HEAT_DEFINITION,
                        "save_fields": doc.si["results"]["save_fields"]})
         results_common.dumps_summary(result)            # finite JSON only
         return result
@@ -625,12 +697,14 @@ def summary_transient3d(doc) -> str:
     natural = thermal3d.plain(sorted(set(p.get("inward_heat_flux") or {}) | set(p.get("convection") or {})))
     out.append(f"  prescribed_temperature {temperatures}; inward_heat_flux or convection on {natural}; "
                "other exterior faces insulated")
+    if p.get("radiation"):
+        out.append(f"  radiation on {thermal3d.plain(p['radiation'])}")
     source = p.get("heat_source_density")
     window = p.get("heat_source_window")
     out.append("  no heat_source_density" if source is None else
                "  heat_source_density given" + ("" if window is None else f", on from {window[0]:.6g} s to "
                                                                           f"{window[1]:.6g} s"))
-    out.append(f"  result: {RESULT_FORMAT}; layout: {FIELD_LAYOUT}")
+    out.append(f"  result: {RESULT_FORMAT_RADIATION if p.get('radiation') else RESULT_FORMAT}; layout: {FIELD_LAYOUT}")
     return "\n".join(out)
 
 
