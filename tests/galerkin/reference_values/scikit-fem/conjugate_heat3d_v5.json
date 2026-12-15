@@ -160,7 +160,7 @@
  "values_sha256": "347388adc8f48b580755168832c059d8057a3889c3ddc9d77cd2864a79fdc056",
  "content_sha256": "149cf585d0a82e96683799e17f922f33685c31282e6361f38e36b4af0d98e120",
  "consumers": [
-  "tests/galerkin/test_conjugate_heat3d_skfem_values.py"
+  "tests/galerkin/test_crosscheck_skfem_conjugate_heat3d.py"
  ],
  "provenance_status": "complete",
  "not_recorded": {

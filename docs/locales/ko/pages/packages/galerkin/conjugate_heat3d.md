@@ -82,7 +82,8 @@ LU로 풀고, 정규화한 자유 잔차가 `1e-10` 이하여야 합니다.
 기준 V1–V7은 2026-12-15 열 풀이 실행 전에 등록했고, V5의 scikit-fem 값은 이 엔진이 그 사례를 풀기 전에 저장했습니다.
 충족하지 못한 기준은 숫자와 함께 기록하고 시험에서 단언하지 않습니다. 임계값은 바꾸지 않았습니다. 시험:
 `tests/galerkin/test_conjugate_heat3d_manufactured.py`, `_channels.py`, `_duct_flow.py`, `_balance.py`, `_chip.py`,
-`_skfem_values.py`, 사례는 `tests/galerkin/conjugate_heat3d_cases.py`.
+`tests/galerkin/test_crosscheck_skfem_conjugate_heat3d.py`(저장된 scikit-fem 값), 사례는
+`tests/galerkin/conjugate_heat3d_cases.py`.
 
 | 사례 | 기준 | 측정 |
 |---|---|---|
