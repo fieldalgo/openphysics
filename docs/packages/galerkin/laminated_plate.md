@@ -95,7 +95,9 @@ in P2: 27 unknowns per triangle. Membrane, coupling and bending energies
 ½∫ε⁰·Aε⁰ − ∫ε⁰·Bκ + ½∫κ·Dκ are integrated exactly; the thermal load
 ∫ε⁰(δu)·N_T − ∫κ(δβ)·M_T exactly for constant temperatures and with a seven-point degree-5
 rule for callables. The shared assembly lives in a private module that `galerkin.mindlin_plate`
-also uses; its results did not change (byte-identical on three representative solves).
+also uses; its results did not change (byte-identical on three representative solves). The
+shared solve later gained compensated-residual refinement ([Reissner–Mindlin plates](mindlin_plate.md#method)),
+which changed results by at most 1.4e-12 of a field in the cases checked.
 
 ## Validation
 
