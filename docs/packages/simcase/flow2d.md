@@ -1,0 +1,142 @@
+# Steady 2D flow documents (`flow.stokes2d`)
+
+[한국어](../../locales/ko/pages/packages/simcase/flow2d.md)
+
+`flow.stokes2d` solves steady creeping (Stokes) flow of an incompressible viscous fluid on the
+material regions of one version 1 component: `2d` (per metre of depth, with totals for the
+component's `depth`) or `axisymmetric` ((r, z), no swirl, totals over the full revolution). The
+solve is galerkin's [`solve_stokes`](../galerkin/stokes.md) on Taylor–Hood triangles: quadratic
+(P2) velocity and linear (P1) pressure. Inertia is absent: the model holds for Reynolds numbers
+well below 1.
+
+```json
+{
+  "openphysics": "0.3",
+  "name": "Creeping flow past a post in a channel",
+  "geometry": {"version": 1, "components": {"channel": {
+    "dimension": "2d", "length_unit": "mm", "depth": "1 mm",
+    "domain": {"xmin": 0, "xmax": 20, "ymin": 0, "ymax": 4},
+    "background": {"material": "glycerol"},
+    "features": [{"name": "post", "type": "circle", "cx": 6, "cy": 2, "r": 0.6, "material": null}]}}},
+  "materials": {"glycerol": {"dynamic_viscosity": "1.41 Pa s"}},
+  "physics": {"flow": {
+    "type": "flow.stokes2d",
+    "prescribed_velocity": {
+      "bottom": ["0 mm/s", "0 mm/s"], "top": ["0 mm/s", "0 mm/s"], "outer": ["0 mm/s", "0 mm/s"],
+      "left": ["1 mm/s", "0 mm/s"]},
+    "traction": {"right": ["0 Pa", "0 Pa"]}}},
+  "mesh": {"element_size": "0.5 mm"}
+}
+```
+
+This is `examples/simcase/flow_channel_post.json`; `examples/simcase/flow_pipe_axisymmetric.json` is
+a pipe on an axisymmetric component.
+
+## Shared corners: the order of `prescribed_velocity` decides
+
+**A point that two `prescribed_velocity` names both hold takes the value of the name written first
+in the document.** Such points are the corners where an inlet meets a wall and the two top corners of
+a driven lid. galerkin itself refuses two values at one point, so without this rule an inlet next to a
+wall could not be written. Write the walls first:
+
+```json
+"prescribed_velocity": {
+  "left": ["0 m/s", "0 m/s"], "right": ["0 m/s", "0 m/s"], "bottom": ["0 m/s", "0 m/s"],
+  "top": ["1 mm/s", "0 mm/s"]
+}
+```
+
+Here the lid's two corners are at rest (`[0, 0]`) and the rest of the lid moves at 1 mm/s. Written
+with `top` first, the corners move with the lid. The summary's `corner_points_taken_from` says, for
+each name, how many of its points took another name's value (`{"top": {"left": 1, "right": 1}}`).
+JSON objects keep their key order when simcase reads and writes them (`model.json` included).
+
+## Input
+
+- **Geometry**: one version 1 component, `2d` or `axisymmetric`, with a background material (the
+  fluid). A void feature (`material: null`) is an obstacle; its border is the boundary `outer`. The
+  mesh is the region mesh of the heat documents (`mesh.element_size`, `minimum_angle`, `controls`).
+- **Materials**: `dynamic_viscosity` (Pa s, > 0), per region.
+- **`prescribed_velocity`** (at least one name): `{boundary: vector}`, a constant `[x, y]` (on an
+  axisymmetric component `[r, z]`) in the mechanics vector form, `["1 mm/s", "0 mm/s"]` or
+  `{"unit": "mm/s", "values": [1, 0]}`. A wall is `[0, 0]`.
+- **`traction`**: `{boundary: vector}` in Pa, `sigma n` with `n` outward, constant. A pressure outlet
+  on a straight boundary is `-p n` written out (for `p = 2 Pa` on `right`, `["-2 Pa", "0 Pa"]`).
+- **`body_force_density`**: a constant vector in N/m³.
+- A boundary name is a side of the domain, a `boundary_tags` tag, `outer` or an exterior boundary
+  selection. A boundary that no key names is **stress-free** (traction 0), so fluid may cross it;
+  each one is reported as `I-DEFAULT-BOUNDARY` at `physics.<n>.traction.<boundary>`. Name the border
+  of an obstacle as a wall.
+- On an axisymmetric component the symmetry axis is not a boundary: galerkin sets `u_r = 0` on it,
+  and a name `axis` is refused.
+- The pressure has a zero mean (in the 2πr measure on an axisymmetric component) when every
+  exterior boundary but the axis has a prescribed velocity; otherwise the stress-free and traction
+  boundaries set it. The summary says which (`pressure_gauge`).
+
+## Corner triangles are split
+
+Taylor–Hood loses its inf-sup stability on a triangle whose three vertices all lie on
+prescribed-velocity boundaries, and galerkin refuses such a triangle. The mesher makes one where
+two prescribed boundaries meet (an inlet and a wall), and in a channel one element layer thick. For
+the shipped documents at ten element sizes from 1 mm to 0.2 mm, the solver refused 6 of 10 pipe
+meshes and 9 of 10 channel meshes before this step. So, before the solve, each such triangle is
+split at its centroid into three; the new node is interior and has no prescribed velocity, the
+triangles keep their region, and the boundary is unchanged. **The saved mesh (`node_coordinates`,
+`triangles`, `triangle_regions`) is the split mesh**; the summary's `split_corner_triangles` gives
+the count (0–2 for the shipped documents). The split is deterministic, and only this solve uses
+it: the document's region mesh, which other kinds read, is not changed.
+
+## Refusals
+
+Before the solve: no `prescribed_velocity` (`E-KEY-MISSING`); an unknown boundary name
+(`E-SELECTION-UNKNOWN`); the axis; a vector without exactly two entries (`E-VALUE-FORM`); one name in
+both keys; a viscosity ≤ 0 (`E-DOMAIN`) or missing (`E-PROPERTY-MISSING`); no background material; a
+flat geometry block; a study other than `{"type": "single"}`; `results.plots`. After meshing,
+galerkin's own refusals at `physics.<n>` (`E-CONTRACT`) in its words: a nonzero net flux through a
+boundary that is prescribed everywhere, a disconnected mesh.
+
+## Results
+
+`result_format` `flow.stokes2d-result-v1`, `field_layout` `flow2d-taylor-hood-p2p1-v1` (planar) or
+`flow-axisymmetric-taylor-hood-p2p1-v1`. `fields.npz`:
+
+| Array | Shape | Unit / meaning |
+|---|---|---|
+| `node_coordinates` | (N, 2) | m; (x, y), or (r, z) |
+| `triangles`, `triangle_regions` | (M, 3), (M,) | connectivity; region index (`region_names` in the summary) |
+| `edges` | (E, 2) | the node pairs of the P2 edge midpoints |
+| `velocity` | (N + E, 2) | m/s at the nodes, then the midpoints of `edges` |
+| `pressure` | (N,) | Pa at the nodes |
+
+The summary adds `pressure_gauge`, `corner_points_taken_from`, `split_corner_triangles`, the
+minimum and maximum pressure, the outward volumetric flow rate through every boundary tag
+(`volumetric_flow_rate_per_depth` in m²/s with `volumetric_flow_rate` for the depth; m³/s over the
+revolution on an axisymmetric component), the minimum and maximum wall shear stress along each
+prescribed-velocity name (`wall_shear_stress_range`, Pa), the viscous dissipation, and on an
+axisymmetric component the axial `reaction_force` per prescribed name. Studio does not open these
+documents (its heat routes answer `unsupported_physics`; its 3D run "does not take flow.stokes2d
+documents yet"), and `export_fields` refuses the layout by name.
+
+## Validation (2026-12-15)
+
+Registered before the implementation, with an addendum for the corner split;
+`tests/simcase/test_flow2d_stokes.py`.
+
+| Check | Result |
+|---|---|
+| F1: `run` against a direct galerkin call on the mesh `run` passed, with the test's own arguments and corner callbacks; SHA-256 of velocity and pressure | equal: the channel and the pipe |
+| F2: closed forms P2–P1 holds exactly, to 1e-10 of their scales: planar Couette with end tractions ±μU/H (velocity, pressure, flow rate UH/2, wall shear μU/H); hydrostatic box, planar and axisymmetric (zero-mean pressure −ρg(y − ȳ)); axisymmetric rigid translation; key order on a driven lid | met |
+| F3: each refusal above (the engine not called before the solve); a nonzero net flux through a closed boundary, real input | met |
+| F4: Studio routes and VTU export refuse as described | met |
+| F5: both shipped documents at ten sizes solve; the count equals the test's own count; none remains; region areas kept to 1e-12; Couette exact on a mesh with 16 split triangles | met; counts channel 2, 1, 2, 0, 2, 2, 2, 2, 2, 2 and pipe 0, 1, 1, 0, 1, 1, 1, 0, 0, 1 (1 mm to 0.2 mm) |
+
+Also checked: a JSON round trip (and `model.json`) keeps the key order, the corner counts and the
+result bit for bit; the split leaves the region mesh unsplit; two runs give the same split mesh.
+
+## Limits
+
+- Steady creeping flow only in this release (Navier–Stokes follows); no inlet profiles or
+  position-dependent values (constants only); no outlet backflow treatment.
+- P2 velocity on straight-sided triangles: a curved boundary is its polygon.
+- The wall shear is galerkin's value at the edge midpoints; the summary gives its range, not a force.
+- Not in Studio, multiphysics documents, the shape derivative or VTU export.

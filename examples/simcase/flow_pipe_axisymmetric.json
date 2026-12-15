@@ -1,0 +1,31 @@
+{
+  "openphysics": "0.3",
+  "name": "Creeping flow into a pipe (axisymmetric)",
+  "geometry": {
+    "version": 1,
+    "components": {
+      "pipe": {
+        "dimension": "axisymmetric",
+        "length_unit": "mm",
+        "domain": {"xmin": 0, "xmax": 2, "ymin": 0, "ymax": 20},
+        "background": {"material": "oil"}
+      }
+    }
+  },
+  "materials": {
+    "oil": {"dynamic_viscosity": "0.1 Pa s", "source": "document value"}
+  },
+  "physics": {
+    "flow": {
+      "type": "flow.stokes2d",
+      "prescribed_velocity": {
+        "right": ["0 mm/s", "0 mm/s"],
+        "bottom": ["0 mm/s", "1 mm/s"]
+      },
+      "traction": {"top": ["0 Pa", "0 Pa"]}
+    }
+  },
+  "mesh": {"element_size": "0.4 mm"},
+  "study": {"type": "single"},
+  "results": {"save_fields": true, "plots": false}
+}

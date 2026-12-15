@@ -31,7 +31,7 @@ from typing import Any, Callable
 #: provider ``openphysics-fem`` (``simcase.providers``) is these modules' kinds.
 BUILTIN_MODULES = ("electric_joule", "mechanics", "transient_thermal", "thermal", "thermal3d", "thermal_transient3d", "joule3d",
                    "mechanics3d", "cavity", "em_driven3d", "em_eddy_axisymmetric",
-                   "em_tm0_axisymmetric", "runner")
+                   "em_tm0_axisymmetric", "flow2d", "runner")
 
 
 @dataclass(frozen=True)
