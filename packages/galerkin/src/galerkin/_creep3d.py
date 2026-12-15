@@ -12,7 +12,6 @@ Constraints: prescribed displacement components with a value per time instant, a
 each a set of nodes whose one Cartesian component shares a single unknown (a face kept plane and
 free to move: its equation is the zero resultant of that component on the group).
 """
-from collections.abc import Mapping
 from dataclasses import dataclass
 
 import numpy as np
@@ -20,35 +19,21 @@ from scipy import sparse
 from scipy.sparse.linalg import spsolve
 
 from . import _anand, _creep
-from ._creep import CreepConvergenceError, CreepSolid, GarofaloCreep, array as _array, scalar as _scalar
+from ._creep import CreepConvergenceError, CreepSolid, GarofaloCreep
+from ._creep import array as _array
+from ._creep import scalar as _scalar
 from ._elasticity3d import applied_load, element_geometry
+from ._history3d import Constraints, strain_operator
 from .mesh3d import Mesh3D
 
 __all__ = []
 
-_SQ2 = np.sqrt(2.0)
 # A step also stops once its residual has fallen to rounding: 16 eps times the larger of the step's first
 # residual and the internal force of the total strain through the elastic stiffness (the size of the
 # rounding in B^T C (eps - eps_th - eps_in) V, which does not vanish at a stress-free state where the
 # internal force itself is rounding noise and the relative test cannot be met).
 _ROUNDING_FLOOR = 16.0 * np.finfo(float).eps
 _ONE = np.array([1.0, 1.0, 1.0, 0.0, 0.0, 0.0])
-
-
-def strain_operator(gradients):
-    """(T, 6, 12) Mandel strain of the twelve nodal displacement components of each tetrahedron."""
-    t = len(gradients)
-    b = np.zeros((t, 6, 12))
-    for a in range(4):
-        gx, gy, gz = gradients[:, a, 0], gradients[:, a, 1], gradients[:, a, 2]
-        c = 3 * a
-        b[:, 0, c] = gx
-        b[:, 1, c + 1] = gy
-        b[:, 2, c + 2] = gz
-        b[:, 3, c + 1], b[:, 3, c + 2] = gz / _SQ2, gy / _SQ2
-        b[:, 4, c], b[:, 4, c + 2] = gz / _SQ2, gx / _SQ2
-        b[:, 5, c], b[:, 5, c + 1] = gy / _SQ2, gx / _SQ2
-    return b
 
 
 @dataclass(frozen=True)
@@ -92,54 +77,9 @@ class _Model:
             self.s0 = _scalar(initial_resistance, "initial_resistance", positive=True)
         elif initial_resistance is not None:
             raise ValueError("initial_resistance belongs to an AnandLaw")
-        # prescribed components: {(node, component): (K,) values}
-        if not isinstance(prescribed, Mapping) or not prescribed:
-            raise ValueError("prescribed_displacement must map (node, component) to a value per time instant")
-        fixed, values = [], []
-        for key, value in prescribed.items():
-            if not isinstance(key, tuple) or len(key) != 2 or any(
-                    isinstance(i, (bool, np.bool_)) or not isinstance(i, (int, np.integer)) for i in key):
-                raise ValueError("prescribed_displacement keys must be integer (node, component) pairs")
-            node, axis = map(int, key)
-            if not 0 <= node < mesh.num_nodes or not 0 <= axis < 3:
-                raise ValueError("prescribed_displacement node or component is out of range")
-            series = _array(value, "prescribed_displacement", None)
-            if series.ndim == 0:
-                series = np.full(count, float(series))
-            if series.shape != (count,):
-                raise ValueError("each prescribed displacement is a scalar or one value per time instant")
-            fixed.append(3 * node + axis)
-            values.append(series)
-        self.fixed = np.array(fixed, dtype=int)
-        self.fixed_values = np.array(values).T                    # (K, F)
-        # unknowns: free dofs, with each tied group sharing one
-        master = np.full(n_dof, -1, dtype=int)
-        is_fixed = np.zeros(n_dof, dtype=bool)
-        is_fixed[self.fixed] = True
-        tied_dofs = []
-        for group in tied or ():
-            if not isinstance(group, tuple) or len(group) != 2:
-                raise ValueError("tied must be a sequence of (nodes, component) pairs")
-            nodes = np.unique(np.asarray(group[0], dtype=int))
-            axis = group[1]
-            if isinstance(axis, (bool, np.bool_)) or not isinstance(axis, (int, np.integer)) or not 0 <= axis < 3:
-                raise ValueError("a tied component is 0, 1 or 2")
-            if nodes.size < 2 or nodes.min() < 0 or nodes.max() >= mesh.num_nodes:
-                raise ValueError("a tied group holds at least two valid nodes")
-            dofs = 3 * nodes + int(axis)
-            if is_fixed[dofs].any() or (master[dofs] >= 0).any():
-                raise ValueError("a tied component may not also be prescribed or in another tied group")
-            master[dofs] = -2                                     # placeholder: numbered below
-            tied_dofs.append(dofs)
-        free = np.flatnonzero(~is_fixed & (master == -1))
-        master[free] = np.arange(free.size)
-        for k, dofs in enumerate(tied_dofs):
-            master[dofs] = free.size + k
-        self.unknowns = free.size + len(tied_dofs)
-        self.constrained = np.flatnonzero(is_fixed | (master >= free.size))
-        active = master >= 0
-        self.p = sparse.csr_matrix((np.ones(int(active.sum())), (np.flatnonzero(active), master[active])),
-                                   shape=(n_dof, self.unknowns))
+        c = Constraints(mesh, prescribed, tied, count)
+        self.fixed, self.fixed_values = c.fixed, c.fixed_values
+        self.unknowns, self.constrained, self.p = c.unknowns, c.constrained, c.p
         rows = np.repeat(self.dofs, 12, axis=1).ravel()
         cols = np.tile(self.dofs, (1, 12)).ravel()
         self.pattern = rows, cols
