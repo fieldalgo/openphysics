@@ -138,8 +138,9 @@ at each target tetrahedron's mean of the transferred nodal temperatures.
 ### 9.2 Interpolation
 
 Each target node is located in a source tetrahedron of the same body: the tetrahedron whose barycentric
-coordinates of the node are all at least −10⁻¹² (a node on a shared face or edge takes the first such
-tetrahedron in the source mesh's order, which gives the same value up to roundoff). Its value is the
+coordinates of the node are all at least −10⁻¹². A node on a shared face or edge lies in several; it takes
+the one whose smallest barycentric coordinate is largest, then the lowest index in the source mesh's
+order, so the choice is deterministic (all give the same value up to roundoff). Its value is the
 barycentric combination of that tetrahedron's nodal values (P1). Section 9.4 gives the rule for a node
 in no source tetrahedron.
 
