@@ -42,6 +42,10 @@ faces:
 | `normal` | the unit normal of the patch, outward from the first body |
 | `surface` | `plane`, `cylinder` or `other`, the kind of the two faces' common surface |
 
+A **patch** is the area where one face of the first body touches one face of the second. Two adjacent
+faces of a body that lie in one plane give two patches, and a face that a new part definition splits in
+two gives its pair a patch more, which section 1.3 treats as `changed`.
+
 Both requests move to protocol 10 (protocol 8 is the part reply of version 9 section 8, protocol 9 the
 assembly reply of version 13); a reply of an earlier protocol has no patch and Studio then matches by body IDs alone, as version
 13 does.
