@@ -1,0 +1,33 @@
+{
+  "openphysics": "0.3",
+  "name": "Lid-driven cavity at Re 100 (steady Navier-Stokes)",
+  "geometry": {
+    "version": 1,
+    "components": {
+      "cavity": {
+        "dimension": "2d",
+        "length_unit": "mm",
+        "depth": null,
+        "domain": {"xmin": 0, "xmax": 1, "ymin": 0, "ymax": 1},
+        "background": {"material": "water"}
+      }
+    }
+  },
+  "materials": {
+    "water": {"dynamic_viscosity": "1e-3 Pa s", "mass_density": "1000 kg/m^3", "source": "document value"}
+  },
+  "physics": {
+    "flow": {
+      "type": "flow.navier_stokes2d",
+      "prescribed_velocity": {
+        "left": ["0 m/s", "0 m/s"],
+        "right": ["0 m/s", "0 m/s"],
+        "bottom": ["0 m/s", "0 m/s"],
+        "top": ["0.1 m/s", "0 m/s"]
+      }
+    }
+  },
+  "mesh": {"element_size": "0.03125 mm"},
+  "study": {"type": "single"},
+  "results": {"save_fields": true, "plots": false}
+}
