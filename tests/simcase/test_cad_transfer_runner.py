@@ -217,6 +217,11 @@ class Record:
         raise AssertionError("G1: contract version 15 section 10 does not yet say where a record keeps each "
                              f"mesh's maps (asked for {key} of the {part} mesh)")
 
+    def faces(self, part, face):
+        """The boundary triangles of a face on ``part``'s mesh."""
+        raise AssertionError("G1: contract version 15 section 10 does not yet say where a record keeps each "
+                             f"mesh's boundary faces (asked for {face} on the {part} mesh)")
+
 
 # ---- section 10 and section 9.4 ----------------------------------------------------------------------------
 
@@ -691,6 +696,57 @@ def test_independent_integrations():
     source, target = meshes
     got = l1_exact(target, np.ones(len(target.tets)), source, np.zeros(len(source.tets)), check_every=1) * 1e9
     assert abs(got - 1.0) <= 1e-12, got
+
+
+# TR4's plate, heated face and run: contract version 15 section 13 names "a plate with a heated face"; until it
+# gives the dimensions and conditions (asked), the 20 x 10 x 5 mm plate with TE1's conditions (EL1's symmetry
+# planes, side/top held at 400 K) over 10 s of transient heat from 300 K in 10 steps.
+TR4_MATERIAL = {"thermal_conductivity": 10.0, "density": 2000.0, "specific_heat": 500.0, "young_modulus": 2e11,
+                "poisson_ratio": 0.3, "thermal_expansion": 1.2e-5}
+TR4_TIME = {"end_s": 10.0, "steps": 10}
+
+
+def tr4_document(level):
+    conditions = EL1_SUPPORTS + [("fixed_temperature", [f"{PLATE}/side/top"], {"kelvin": 400.0})]
+    heat = study("heat1", "transient_heat", initial_kelvin=300.0, time=dict(TR4_TIME),
+                 mesh={"h_mm": level["heat_h_mm"]})
+    thermo = study(STUDY, "thermo_structural", reference_kelvin=300.0, heat="heat1",
+                   mesh={"h_mm": level["structure_h_mm"]}, coupling={"thermoelastic": True})
+    return document("plate", TR4_MATERIAL, conditions, [heat, thermo])
+
+
+@case("TR4")
+def tr4():
+    """The coupled thermo-elastic plate on two meshes refined together (scheme B): the tip displacement (the
+    mean x displacement of side/right) and stored_j at four levels; the successive differences decreasing and
+    log2(D_2 / D_3) at least 0.75 (expected at least 1, section 9.3)."""
+    c = CASES["TR4"]
+    tips, stored = [], []
+    for level in c["setup"]["levels"]:
+        rec = accepted(tr4_document(level), level["heat_h_mm"])
+        check_shape(rec, repeated=True)
+        u = rec.nodal("structure", "displacement_m")
+        tips.append(face_mean(rec, "structure", f"{PLATE}/side/right", u)[0] * 1e3)
+        stored.append(sum(np.atleast_1d(b["stored_j"])[-1] for b in rec.heat["bodies"].values()))
+        print(f"TR4 heat h {level['heat_h_mm']} structure h {level['structure_h_mm']}: tip {tips[-1]:.9e} mm, "
+              f"stored {stored[-1]:.9e} J, transfers {[(t['field'], t['transfers_made']) for t in rec.transfers]}")
+    for name, x in (("tip displacement", tips), ("stored_j", stored)):
+        d = [abs(a - b) for a, b in pairwise(x)]
+        o = math.log2(d[1] / d[2])
+        print(f"TR4 {name}: differences {d}, order {o:.3f} (at least {c['expect']['order_min']})")
+        assert decreasing(d), (name, d)
+        assert o >= c["expect"]["order_min"], (name, o)
+
+
+def face_mean(rec, part, face, values):
+    """The area-weighted mean of a nodal map over a face of ``part``'s mesh."""
+    tris = rec.faces(part, face)
+    p = rec.mesh(part).nodes[tris]
+    a = 0.5 * np.linalg.norm(np.cross(p[:, 1] - p[:, 0], p[:, 2] - p[:, 0]), axis=1)
+    return (values[tris].mean(axis=1) * a[:, None]).sum(axis=0) / a.sum()
+
+
+tr4.documents = lambda: [tr4_document(lv) for lv in CASES["TR4"]["setup"]["levels"]]
 
 
 @pytest.mark.parametrize("cid", sorted(CASES))
