@@ -29,19 +29,20 @@ elsewhere. This section matches the touching pairs before and after a change by 
 
 ### 1.1 The patch of a contact (worker protocol 10)
 
-The worker's `contacts`, in the reply to a part document and to an assembly, give each touching pair
-the patch it touches over, in the order of protocol 9 (the pair in body order):
+The worker's `contacts`, in the reply to a part document and to an assembly, keep one entry per touching
+pair, in the order of protocol 9 (the pair in body order), with the keys of protocol 9 unchanged:
+`bodies`, the two qualified body IDs in body order, and `area_mm2`, the pair's whole contact area, among
+them. Each entry adds `patches`, the patches the pair touches over, in the order of the first body's
+faces:
 
-| Key | Meaning |
+| Key of a patch | Meaning |
 |---|---|
-| `bodies` | the two qualified body IDs, in body order (as before) |
-| `area_mm2` | the contact area (as before) |
+| `area_mm2` | the patch's contact area; the patches' areas sum to the entry's `area_mm2` |
 | `centroid_mm` | the area centroid of the patch, in the assembly's (or the part document's) coordinates |
 | `normal` | the unit normal of the patch, outward from the first body |
 | `surface` | `plane`, `cylinder` or `other`, the kind of the two faces' common surface |
 
-A pair that touches over several separate patches gives one entry per patch, in the order of the first
-body's faces. Both requests move to protocol 10 (protocol 8 is the part reply of version 9 section 8, protocol 9 the
+Both requests move to protocol 10 (protocol 8 is the part reply of version 9 section 8, protocol 9 the
 assembly reply of version 13); a reply of an earlier protocol has no patch and Studio then matches by body IDs alone, as version
 13 does.
 
