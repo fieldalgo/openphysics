@@ -104,14 +104,16 @@ def part_geometry(fixture):
 
 # ---- the document ------------------------------------------------------------------------------------------
 
-def study(sid, kind, *, mesh=None, electric_mesh=None, coupling=None, **keys):
-    """A study in the key order of contract version 15 section 5: its own keys, then ``mesh``, ``electric_mesh``,
-    then ``coupling``; an empty or absent mesh is not written."""
+def study(sid, kind, *, mesh=None, electric_mesh=None, heat_mesh=None, coupling=None, **keys):
+    """A study in the key order of contract version 15 section 5: its own keys, then ``mesh``, then
+    ``electric_mesh`` or ``heat_mesh``, then ``coupling``; an empty or absent mesh is not written."""
     out = {"id": sid, "name": sid, "kind": kind, **keys}
     if mesh:
         out["mesh"] = dict(mesh)
     if electric_mesh:
         out["electric_mesh"] = dict(electric_mesh)
+    if heat_mesh:
+        out["heat_mesh"] = dict(heat_mesh)
     if coupling:
         out["coupling"] = dict(coupling)
     return out
@@ -133,15 +135,10 @@ def document(fixture, material, conditions, studies, heat_source_density=None, v
             "studies": copy.deepcopy(studies)}
 
 
-def steady_heat_part(sid, mesh, faces_held):
-    """The steady heat study a ``thermo_structural`` study's ``heat`` names (TR1, TR2, TR6).
-
-    Contract version 15 section 5 gives the heat part of a ``thermo_structural`` study the mesh of the study its
-    ``heat`` names, and ``heat`` names only a ``transient_heat`` or ``joule`` study (version 11 section 5). Until
-    the contract says how a steady heat part takes its own mesh (question G6), it is a ``joule`` study whose
-    potential conditions hold every terminal face at 0 V, so that the Joule heat is identically 0 and the heat
-    solve is the steady one; ``faces_held`` are those faces."""
-    return study(sid, "joule", mesh=mesh), [("potential", faces_held, {"volts": 0.0})]
+def steady_heat_part(heat_mesh):
+    """The keys that give a ``thermo_structural`` study's own steady heat its own mesh (TR1, TR2, TR6): such a
+    study has no ``heat`` and takes ``heat_mesh`` (contract version 15 section 5)."""
+    return {"heat_mesh": dict(heat_mesh)}
 
 
 def run(doc, h_mm, curve_tolerance_mm=None):
@@ -335,10 +332,9 @@ def case(cid):
     return register
 
 
-# The plate's material (TR1, TR2): conductivity, the elastic constants of EL1, and an electrical conductivity
-# only because the steady heat part is a joule study at 0 V (steady_heat_part, question G6).
-PLATE_MATERIAL = {"thermal_conductivity": 10.0, "electrical_conductivity": 1e5, "young_modulus": 2e11,
-                  "poisson_ratio": 0.3, "thermal_expansion": 1.2e-5}
+# The plate's material (TR1, TR2): its conductivity and the elastic constants of EL1.
+PLATE_MATERIAL = {"thermal_conductivity": 10.0, "young_modulus": 2e11, "poisson_ratio": 0.3,
+                  "thermal_expansion": 1.2e-5}
 LEFT, RIGHT = f"{PLATE}/side/left", f"{PLATE}/side/right"
 EL1_SUPPORTS = [("symmetry", [f"{PLATE}/side/left"], {}), ("symmetry", [f"{PLATE}/side/bottom"], {}),
                 ("symmetry", [f"{PLATE}/start"], {})]
@@ -347,16 +343,15 @@ EL1_SUPPORTS = [("symmetry", [f"{PLATE}/side/left"], {}), ("symmetry", [f"{PLATE
 def plate_thermo_structural(heat_h_mm, structure_h_mm, held, heat_source_density=None):
     """TR1 and TR2: the plate, the faces of ``held`` ({face: kelvin}) held, the others insulated; a
     thermo_structural study (reference 300 K, EL1's symmetry planes) over a steady heat part on its own mesh."""
-    heat, potential = steady_heat_part("heat1", {"h_mm": heat_h_mm}, [LEFT, RIGHT])
-    conditions = [("fixed_temperature", [f], {"kelvin": k}) for f, k in held.items()] + EL1_SUPPORTS + potential
-    thermo = study(STUDY, "thermo_structural", reference_kelvin=300.0, heat="heat1",
-                   mesh={"h_mm": structure_h_mm})
-    return document("plate", PLATE_MATERIAL, conditions, [heat, thermo], heat_source_density)
+    conditions = [("fixed_temperature", [f], {"kelvin": k}) for f, k in held.items()] + EL1_SUPPORTS
+    thermo = study(STUDY, "thermo_structural", reference_kelvin=300.0, mesh={"h_mm": structure_h_mm},
+                   **steady_heat_part({"h_mm": heat_h_mm}))
+    return document("plate", PLATE_MATERIAL, conditions, [thermo], heat_source_density)
 
 
 def tr1_document():
     s = CASES["TR1"]["setup"]
-    return plate_thermo_structural(s["heat"]["mesh"]["h_mm"], s["structure"]["mesh"]["h_mm"],
+    return plate_thermo_structural(s["heat"]["heat_mesh"]["h_mm"], s["structure"]["mesh"]["h_mm"],
                                    {LEFT: 400.0, RIGHT: 300.0})
 
 
@@ -840,23 +835,23 @@ CYLINDER_MATERIAL = PLATE_MATERIAL
 
 
 def tr6_document():
-    """The cylinder, its start face held at 400 K and its end face at 300 K, fixed at its start face; the steady
-    heat part at h 2 mm with curve tolerance 0.1 mm, the structure at h 0.5 mm with 0.01 mm."""
+    """The cylinder, its start face held at 400 K and its end face at 300 K, fixed at its start face (E's choice;
+    the registration leaves them open); its steady heat on heat_mesh at h 2 mm with curve tolerance 0.1 mm, its
+    structure on mesh at h 0.5 mm with 0.01 mm."""
     s = CASES["TR6"]["setup"]
     start, end = f"{CYLINDER}/start", f"{CYLINDER}/end"
-    heat, potential = steady_heat_part("heat1", s["mesh_heat"], [start, end])
     conditions = [("fixed_temperature", [start], {"kelvin": 400.0}), ("fixed_temperature", [end], {"kelvin": 300.0}),
-                  ("fixed", [start], {})] + potential
-    thermo = study(STUDY, "thermo_structural", reference_kelvin=300.0, heat="heat1", mesh=s["mesh_structure"])
-    return document("cylinder", CYLINDER_MATERIAL, conditions, [heat, thermo])
+                  ("fixed", [start], {})]
+    thermo = study(STUDY, "thermo_structural", reference_kelvin=300.0, mesh=s["mesh"],
+                   **steady_heat_part(s["heat_mesh"]))
+    return document("cylinder", CYLINDER_MATERIAL, conditions, [thermo])
 
 
 def tr6_limit_mm(doc, heat_deviation_mm=None):
     s = CASES["TR6"]["setup"]
-    dev_heat = plc_deviation_mm(doc, s["mesh_heat"]["h_mm"], s["mesh_heat"]["curve_tolerance_mm"], "body3") \
+    dev_heat = plc_deviation_mm(doc, s["heat_mesh"]["h_mm"], s["heat_mesh"]["curve_tolerance_mm"], "body3") \
         if heat_deviation_mm is None else heat_deviation_mm
-    dev_structure = plc_deviation_mm(doc, s["mesh_structure"]["h_mm"], s["mesh_structure"]["curve_tolerance_mm"],
-                                     "body3")
+    dev_structure = plc_deviation_mm(doc, s["mesh"]["h_mm"], s["mesh"]["curve_tolerance_mm"], "body3")
     return outside_limit_mm(dev_heat, dev_structure, CYLINDER_DIAGONAL_MM), dev_heat, dev_structure
 
 
@@ -867,7 +862,7 @@ def tr6():
     expect = CASES["TR6"]["expect"]
     assert abs(max(1e-6 * CYLINDER_DIAGONAL_MM, 1e-6) - expect["contact_term_mm"]) <= 1e-18
     doc = tr6_document()
-    heat_mesh = CASES["TR6"]["setup"]["mesh_heat"]
+    heat_mesh = CASES["TR6"]["setup"]["heat_mesh"]
     rec = accepted(doc, heat_mesh["h_mm"], heat_mesh["curve_tolerance_mm"])
     check_shape(rec)
     t = rec.transfer("temperature")
@@ -895,7 +890,7 @@ def tr7():
     limit_mm the limit from the injected 0; the same run without the injection is TR6 (accepted)."""
     expect = CASES["TR7"]["expect"]
     doc = tr6_document()
-    heat_mesh = CASES["TR6"]["setup"]["mesh_heat"]
+    heat_mesh = CASES["TR6"]["setup"]["heat_mesh"]
     limit = tr6_limit_mm(doc, heat_deviation_mm=0.0)[0]
     with zero_heat_deviation():
         reply = run(doc, heat_mesh["h_mm"], heat_mesh["curve_tolerance_mm"])
@@ -1017,10 +1012,11 @@ tr9.documents = lambda: [tr9_document(r["relaxation"]) for r in CASES["TR9"]["se
 
 def test_runners_cover_the_corpus():
     """Without any implementation: every case of the corpus has its runner here, and every document the
-    runners build is a version 15 document whose studies keep section 5's key order (mesh, electric_mesh,
-    coupling, last) and give electric_mesh only to a joule study."""
+    runners build is a version 15 document whose studies keep section 5's key order (mesh, electric_mesh or
+    heat_mesh, coupling, last), give electric_mesh only to a joule study and heat_mesh only to a
+    thermo_structural study without heat."""
     assert sorted(RUNNERS) == sorted(CASES), (sorted(RUNNERS), sorted(CASES))
-    tail = ("mesh", "electric_mesh", "coupling")
+    tail = ("mesh", "electric_mesh", "heat_mesh", "coupling")
     for cid, f in RUNNERS.items():
         for doc in getattr(f, "documents", list)():
             assert doc["version"] == VERSION, cid
@@ -1028,6 +1024,8 @@ def test_runners_cover_the_corpus():
                 keys = [k for k in s if k in tail]
                 assert list(s)[len(s) - len(keys):] == keys == sorted(keys, key=tail.index), (cid, list(s))
                 assert "electric_mesh" not in s or s["kind"] == "joule", (cid, s["kind"])
+                assert "heat_mesh" not in s or (s["kind"] == "thermo_structural" and "heat" not in s), (cid, s)
+                assert not ("electric_mesh" in s and "heat_mesh" in s), (cid, list(s))
 
 
 @pytest.mark.parametrize("cid", sorted(CASES))
