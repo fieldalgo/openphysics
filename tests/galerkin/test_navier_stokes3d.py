@@ -14,6 +14,7 @@ import pytest
 
 import test_stokes3d as cases
 from galerkin import _stokes3d_adapter as adapter
+from galerkin import _navier_stokes3d_common as ns3d_common
 from galerkin import navier_stokes3d as ns3d
 from galerkin.mesh3d import Mesh3D, box_mesh
 from galerkin.navier_stokes import NavierStokesConvergenceError
@@ -202,7 +203,7 @@ def _system(n, rho):
     mesh = QuadraticMesh3D(cases.cube(n))
     velocity, _, _, force_ns, traction_z1 = manufactured_ns(rho)
     setup = common.Setup(mesh, 1.0, {t: velocity for t in cases.MANUFACTURED_WALLS}, {"z1": traction_z1}, force_ns)
-    return ns3d._System(setup, np.full(mesh.linear_mesh.num_tets, rho))
+    return ns3d_common.System(setup, np.full(mesh.linear_mesh.num_tets, rho))
 
 
 def _residual(system, u, p):
@@ -358,7 +359,7 @@ def test_v6_convection_skew_identity(record_property):
     mesh = result.mesh
     rho = 1.0
     setup = common.Setup(mesh, 0.01, None, None, None)
-    system = ns3d._System(setup, np.full(mesh.linear_mesh.num_tets, rho))
+    system = ns3d_common.System(setup, np.full(mesh.linear_mesh.num_tets, rho))
     w = result.velocity.ravel()
     boundary = np.unique(mesh.lift_faces(mesh.linear_mesh.outward_boundary_faces()))
     v = np.random.default_rng(21).standard_normal((mesh.num_nodes, 3))
