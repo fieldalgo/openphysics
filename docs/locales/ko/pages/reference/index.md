@@ -70,7 +70,7 @@
 - [3D 구성 요소의 과도 열(`thermal.transient3d`)](../packages/simcase/thermal_transient3d.md)
 - [3D 구성 요소의 과도 Joule 가열(`joule.transient3d`)](../packages/simcase/joule_transient3d.md)
 - [선형탄성·열탄성 문서](../packages/simcase/mechanics2d.md)
-- [정상 2D 유동 문서(`flow.stokes2d`)](../packages/simcase/flow2d.md)
+- [정상 2D 유동 문서(`flow.stokes2d`, `flow.navier_stokes2d`)](../packages/simcase/flow2d.md)
 - [지지된 3D 구성 요소의 고유진동수(`mechanics.modes3d`)](../packages/simcase/mechanics_modes3d.md)
 - [지지된 3D 구성 요소의 선형 좌굴(`mechanics.buckling3d`)](../packages/simcase/mechanics_buckling3d.md)
 - [지지된 3D 구성 요소의 조화 응답(`mechanics.harmonic3d`)](../packages/simcase/mechanics_harmonic3d.md)

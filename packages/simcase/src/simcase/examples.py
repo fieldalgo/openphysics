@@ -253,5 +253,6 @@ EXAMPLES.update(elastic_plate=ELASTIC_PLATE, thermoelastic_bar=THERMOELASTIC_BAR
 from .em_axisymmetric_examples import COIL_CYLINDER_IMPEDANCE, TM0_COAX_SLAB
 EXAMPLES.update(coil_cylinder_impedance=COIL_CYLINDER_IMPEDANCE, tm0_coax_slab=TM0_COAX_SLAB)
 
-from .flow_examples import FLOW_CHANNEL_POST, FLOW_PIPE_AXISYMMETRIC
-EXAMPLES.update(flow_channel_post=FLOW_CHANNEL_POST, flow_pipe_axisymmetric=FLOW_PIPE_AXISYMMETRIC)
+from .flow_examples import FLOW_CHANNEL_POST, FLOW_LID_CAVITY, FLOW_PIPE_AXISYMMETRIC
+EXAMPLES.update(flow_channel_post=FLOW_CHANNEL_POST, flow_pipe_axisymmetric=FLOW_PIPE_AXISYMMETRIC,
+                flow_lid_cavity=FLOW_LID_CAVITY)
