@@ -161,7 +161,9 @@ def transient_region_inputs(doc, mesh, region_materials, heat=None, origin=None,
         source = {r: float(source.get(r, 0.)) for r in mesh.region_names}
     else:
         source = float(source)
-    return {'conductivity': {r: float(heat.conductivity[m]) for r, m in region_materials.items()},
+    from .thermal_conductivity_table import conductivity_argument
+    # a constant k, or galerkin's k(T) model of a temperature_table (slots.MATERIAL_MODELS)
+    return {'conductivity': {r: conductivity_argument(heat.conductivity[m]) for r, m in region_materials.items()},
             'volumetric_heat_capacity': {r: float(heat.volumetric_heat_capacity[m])
                                          for r, m in region_materials.items()},
             'time_s': times, 'initial_temperature_k': initial.copy(), 'dirichlet': boundary,
@@ -220,10 +222,18 @@ class TransientRegionRunResult(TransientThermalRunResult):
         if not np.array_equal(times, np.asarray(doc.si['study']['time'])):
             raise ValueError('transient result time does not match the document')
         materials = doc.si['materials']
-        expected_k = {r: float(materials[m]['thermal_conductivity']) for r, m in self.region_materials.items()}
+        from .thermal_conductivity_table import describe, is_table
+        tables = {m: describe(materials[m]['thermal_conductivity']) for m in sorted(set(self.region_materials.values()))
+                  if is_table(materials[m].get('thermal_conductivity'))}
         expected_c = {r: float(materials[m]['volumetric_heat_capacity']) for r, m in self.region_materials.items()}
-        if (self.solution.thermal_conductivity != expected_k
-                or self.solution.volumetric_heat_capacity != expected_c):
+        if tables:
+            # galerkin returns the (Nt, M) history of k on the triangles when a model is given
+            k = np.asarray(self.solution.thermal_conductivity)
+            matches = k.shape == (len(self.solution.time), len(self.solution.triangles))
+        else:
+            expected_k = {r: float(materials[m]['thermal_conductivity']) for r, m in self.region_materials.items()}
+            matches = self.solution.thermal_conductivity == expected_k
+        if not matches or self.solution.volumetric_heat_capacity != expected_c:
             raise ValueError('transient result materials do not match the document')
         source = arrays[n('generated_heat_rate_per_depth')].sum(axis=1)
         storage = arrays[n('heat_storage_rate_per_depth')].sum(axis=1)
@@ -276,6 +286,9 @@ class TransientRegionRunResult(TransientThermalRunResult):
             'heat_content_definition': self._text(STORED_HEAT_DEFINITION_03),
             'quadratic_functional_definition': self._text(FUNCTIONAL_DEFINITION_03),
             'save_fields': doc.si['results']['save_fields']})
+        if tables:
+            result['thermal_conductivity_model'] = tables
+            result['newton_residuals'] = [[float(r) for r in step] for step in self.solution.newton_residuals]
         self._finish(result)
         results_common.dumps_summary(result)            # finite JSON only
         return result
@@ -326,7 +339,7 @@ class AxisymmetricTransientRegionRunResult(TransientRegionRunResult):
 
 
 def run_transient_region_thermal(doc, verbose=True, *, mesh_limits=None):
-    from galerkin.transient_heat import solve_transient_heat
+    from galerkin.transient_heat import HeatNewtonError, solve_transient_heat
     from .thermal import log_lines_03
     doc.validate()
     given, doc = doc, doc.copy()
@@ -347,7 +360,26 @@ def run_transient_region_thermal(doc, verbose=True, *, mesh_limits=None):
     try:
         solution = solve_transient_heat(mesh, **views.galerkin_heat_arguments(inputs),
                                         coordinate_system='axisymmetric' if axisymmetric else 'cartesian')
+    except HeatNewtonError as exc:
+        from .thermal_conductivity_table import range_refusal
+        from .thermal_nonlinear import newton_refusal
+        from .thermal_conductivity_table import is_table
+        materials = doc.si.get('materials') or {}
+        tables = any(is_table(r.get('thermal_conductivity')) for r in materials.values() if isinstance(r, dict))
+        raise (range_refusal(exc, region_materials, materials, mesh)
+               or newton_refusal(name, PHYSICS, exc, tables=tables)) from exc
     except (ValueError, RuntimeError) as exc:
+        from .thermal_conductivity_table import range_refusal
+        refusal = range_refusal(exc, region_materials, doc.si.get('materials') or {}, mesh)
+        if refusal is not None:
+            raise refusal from exc
+        newton = exc.__cause__ if isinstance(exc.__cause__, HeatNewtonError) else None
+        if newton is not None:          # galerkin wraps a step's Newton failure in its step error
+            from .thermal_conductivity_table import is_table
+            from .thermal_nonlinear import newton_refusal
+            tables = any(is_table(r.get('thermal_conductivity')) for r in (doc.si.get('materials') or {}).values()
+                         if isinstance(r, dict))
+            raise newton_refusal(name, PHYSICS, newton, tables=tables) from exc
         raise ValueError(f'physics.{name} ({PHYSICS}): {exc}') from exc
     solve_seconds = time.perf_counter()-started
     covered = covered_shapes(h, mesh)

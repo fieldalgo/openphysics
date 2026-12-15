@@ -260,7 +260,8 @@ def solver_inputs(doc, mesh, built):
     name, p = next(iter(doc.si["physics"].items()))
     materials = doc.si["materials"]
     table = thermal3d._region_materials(doc, mesh)
-    kappa = {r: float(materials[m]["thermal_conductivity"]) for r, m in table.items()}
+    from .thermal_conductivity_table import conductivity_argument
+    kappa = {r: conductivity_argument(materials[m]["thermal_conductivity"]) for r, m in table.items()}
     capacity = {r: float(materials[m]["volumetric_heat_capacity"]) for r, m in table.items()}
     source = p.get("heat_source_density")
     if isinstance(source, dict):
@@ -340,16 +341,31 @@ def _solve(doc, mesh, route, built, t_mesh, verbose):
     try:
         solution = solve_transient_heat_3d(solver_mesh, **kwargs)
     except HeatNewtonError as exc:
+        from .thermal_conductivity_table import is_table, range_refusal
         from .thermal_nonlinear import newton_refusal
-        raise newton_refusal(name, PHYSICS, exc) from exc
+        materials = doc.si.get("materials") or {}
+        tables = any(is_table(r.get("thermal_conductivity")) for r in materials.values() if isinstance(r, dict))
+        regions = thermal3d._region_materials(doc, solver_mesh)
+        raise (range_refusal(exc, regions, materials, solver_mesh)
+               or newton_refusal(name, PHYSICS, exc, tables=tables)) from exc
     except ValueError as exc:
-        raise thermal3d.solver_refusal(name, PHYSICS, exc) from exc
+        from .thermal_conductivity_table import range_refusal
+        refusal = range_refusal(exc, thermal3d._region_materials(doc, solver_mesh), doc.si.get("materials") or {},
+                                solver_mesh)
+        raise (refusal or thermal3d.solver_refusal(name, PHYSICS, exc)) from exc
     t_solve = time.perf_counter() - t0
     from galerkin.transient_heat3d import uniform_shift_terms
     from .transient_checks import check_transient_result
-    capacity, convective, coupling = uniform_shift_terms(
-        solver_mesh, **{k: kwargs[k] for k in ("thermal_conductivity", "volumetric_heat_capacity",
-                                               "prescribed_temperature", "convection")})
+    shift = {k: kwargs[k] for k in ("thermal_conductivity", "volumetric_heat_capacity", "prescribed_temperature",
+                                    "convection")}
+    # the level-error scale takes constant k: a temperature table's smallest k, which gives the smallest
+    # fixed coupling and so the strictest check
+    from .thermal_conductivity_table import is_table, table_arrays
+    k_of = {r: doc.si["materials"][m]["thermal_conductivity"]
+            for r, m in thermal3d._region_materials(doc, solver_mesh).items()}
+    shift["thermal_conductivity"] = {r: (float(table_arrays(k_of[r])[1].min()) if is_table(k_of.get(r)) else k)
+                                     for r, k in kwargs["thermal_conductivity"].items()}
+    capacity, convective, coupling = uniform_shift_terms(solver_mesh, **shift)
     rates = [np.asarray(getattr(solution, k)).sum(axis=1) for k in
              ("heat_storage_rate", "generated_heat_rate", "reaction_heat_rate", "outward_prescribed_heat_rate",
               "outward_convective_heat_rate")]
@@ -645,6 +661,12 @@ class Transient3DRunResult:
                        "balance_equation": BALANCE_EQUATION_RADIATION if self.radiating else BALANCE_EQUATION,
                        "stored_heat_definition": STORED_HEAT_DEFINITION,
                        "save_fields": doc.si["results"]["save_fields"]})
+        from .thermal_conductivity_table import describe, is_table
+        tables = {m: describe(materials[m]["thermal_conductivity"]) for m in sorted(set(table.values()))
+                  if is_table(materials[m].get("thermal_conductivity"))}
+        if tables:
+            result["thermal_conductivity_model"] = tables
+            result["newton_residuals"] = [[float(r) for r in step] for step in (s.newton_residuals or ())]
         results_common.dumps_summary(result)            # finite JSON only
         return result
 

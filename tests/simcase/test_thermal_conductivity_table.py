@@ -1,7 +1,8 @@
 # Copyright 2026 Yongha Kim (FieldAlgo)
 # SPDX-License-Identifier: Apache-2.0
 """A material's ``thermal_conductivity`` given as a ``temperature_table`` (k(T)) in ``thermal.steady2d``
-region documents and ``thermal.steady3d`` documents.
+region documents and ``thermal.steady3d`` documents (the transient kinds:
+``test_thermal_conductivity_table_transient.py``).
 
 Checks registered before the implementation (never loosened):
 
@@ -239,10 +240,11 @@ def test_k4_a_malformed_table_is_refused_before_the_solve(case, dim, monkeypatch
     assert any(c == code and p is not None and p.startswith(path) for c, p in codes), codes
 
 
-TRANSIENT_WORDS = ("a temperature table of thermal_conductivity is read by thermal.steady2d and thermal.steady3d")
+TABLE_WORDS = ("a temperature table of thermal_conductivity is read by thermal.steady2d, thermal.steady3d, "
+               "thermal.transient2d and thermal.transient3d (in 2D, region documents)")
 
 
-@pytest.mark.parametrize("example", ["transient_thermal_regions", "joule_temperature_regions",
+@pytest.mark.parametrize("example", ["joule_temperature_regions",
                                      "thermoelastic_regions"])
 def test_k4_kinds_that_take_a_constant_k_refuse_a_table_by_name(example, monkeypatch):
     _no_engine(monkeypatch)
@@ -251,7 +253,7 @@ def test_k4_kinds_that_take_a_constant_k_refuse_a_table_by_name(example, monkeyp
     doc["materials"][name]["thermal_conductivity"] = table([250, 900], [10, 12])
     exc = _refusal(doc)
     assert ("E-CONTRACT", f"materials.{name}.thermal_conductivity") in _codes(exc)
-    assert TRANSIENT_WORDS in str(exc)
+    assert TABLE_WORDS in str(exc)
 
 
 def test_k4_a_multiphysics_document_refuses_a_table_by_name():

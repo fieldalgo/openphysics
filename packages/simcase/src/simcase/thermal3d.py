@@ -1104,13 +1104,14 @@ def _solve(doc, mesh, route, built, t_mesh, verbose):
         solution = solve_steady_heat_3d(solver_mesh, **kwargs)
     except HeatNewtonError as exc:
         from .thermal_conductivity_table import is_table, range_refusal
-        refusal = range_refusal(exc, _region_materials(doc, solver_mesh), doc.si["materials"])
+        refusal = range_refusal(exc, _region_materials(doc, solver_mesh), doc.si["materials"], solver_mesh)
         tables = any(is_table(r.get("thermal_conductivity")) for r in (doc.si.get("materials") or {}).values()
                      if isinstance(r, dict))
         raise (refusal or newton_refusal(name, PHYSICS, exc, tables=tables)) from exc
     except ValueError as exc:
         from .thermal_conductivity_table import range_refusal
-        refusal = range_refusal(exc, _region_materials(doc, solver_mesh), doc.si.get("materials") or {})
+        refusal = range_refusal(exc, _region_materials(doc, solver_mesh), doc.si.get("materials") or {},
+                                solver_mesh)
         raise (refusal or solver_refusal(name, PHYSICS, exc)) from exc
     t_solve = time.perf_counter() - t0
     result = Thermal3DRunResult(doc, mesh, solution, route, kwargs, by_key,
