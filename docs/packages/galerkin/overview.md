@@ -31,6 +31,7 @@ references and fixed thresholds.
 | 3D steady Stokes flow on Taylor–Hood (P2–P1) tetrahedra: velocity, pressure, flow rates, wall shear and viscous dissipation; per-component prescribed velocity (slip walls), traction and region viscosity | `galerkin.stokes3d.solve_stokes_3d` | [Contract and validation](stokes3d.md) | — |
 | 2D steady incompressible Navier–Stokes flow on Taylor–Hood (P2–P1) triangles, per metre of depth: Picard then Newton with the exact Jacobian, the Stokes boundary conditions and results, residual history; continuation through an initial velocity | `galerkin.navier_stokes.solve_navier_stokes` | [Contract and validation](navier_stokes.md) | — |
 | 3D steady incompressible Navier–Stokes flow on Taylor–Hood (P2–P1) tetrahedra: Picard then Newton with the exact Jacobian, the 3D Stokes boundary conditions and results, residual history; continuation through an initial velocity | `galerkin.navier_stokes3d.solve_navier_stokes_3d` | [Contract and validation](navier_stokes3d.md) | — |
+| 3D steady conjugate heat transfer: advection–diffusion of heat through solid and fluid regions together on P1 or P2 tetrahedra, a given velocity (a 3D Navier–Stokes or Stokes result on the fluid sub-mesh, an array or a callable), SUPG or the plain Galerkin form, enthalpy flows and the heat-rate identities | `galerkin.conjugate_heat3d.solve_conjugate_heat_3d` | [Contract and validation](conjugate_heat3d.md) | — |
 | 2D plane-strain linear static piezoelectricity on P1 or P2 triangles, per metre of depth: displacement, potential, stress (with the out-of-plane `sigma_zz`), electric field and flux density, electrode charges and floating-electrode potentials; full Voigt `c^E`, `e`, `eps^S` inputs in the material (1, 3) plane | `galerkin.piezoelectric.solve_piezoelectric` | [Contract and validation](piezoelectric.md) | — |
 | 2D transient incompressible Navier–Stokes flow on Taylor–Hood (P2–P1) triangles, per metre of depth: BDF2 after one backward Euler step, Newton with the exact Jacobian in every step, time-dependent boundary data and loads | `galerkin.transient_navier_stokes.solve_transient_navier_stokes` | [Contract and validation](transient_navier_stokes.md) | — |
 | 2D planar time-harmonic eddy currents (magnetoquasistatic `A_z`, per metre of depth): the series impedance matrix `Z' = R' - i omega L'` of long conductors at each frequency (skin and proximity effects), conductor current density, loss and energy; flux walls or a return conductor | `galerkin.eddy_current.impedance_matrix`, `solve_eddy_current` | [Contract and validation](eddy_current.md) | — |
@@ -157,6 +158,7 @@ src/galerkin/
   transient_navier_stokes.py # 2D transient Navier–Stokes flow (BDF2, Newton per step)
   _stokes3d_common.py # The 3D Taylor–Hood Stokes system (quadrature, viscous and divergence matrices, loads, prescribed velocities, input checks, flow and shear summaries) behind stokes3d (package-private)
   navier_stokes3d.py # 3D steady Navier–Stokes flow (Taylor–Hood tetrahedra, Picard then Newton)
+  conjugate_heat3d.py # 3D steady conjugate heat transfer (advection–diffusion through solid and fluid, SUPG)
   piezoelectric.py  # 2D plane-strain linear static piezoelectricity (P1, P2)
   eddy_current.py   # 2D time-harmonic eddy currents and the series impedance matrix
   magnetostatics3d.py # 3D magnetostatics on Nedelec tetrahedra, tree-cotree gauge, inductance (internal)
@@ -388,6 +390,8 @@ project.
 
 [2D steady Navier–Stokes flow: solver, continuation, validation](navier_stokes.md).
 [3D steady Navier–Stokes flow: Taylor–Hood tetrahedra, Newton, validation](navier_stokes3d.md).
+
+[3D steady conjugate heat transfer: advection–diffusion, SUPG, validation](conjugate_heat3d.md).
 [2D plane-strain piezoelectricity: conventions, electrodes, validation](piezoelectric.md).
 
 [2D transient Navier–Stokes flow: BDF2, Newton per step, validation](transient_navier_stokes.md).
