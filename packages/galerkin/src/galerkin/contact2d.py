@@ -23,6 +23,11 @@ degrees of freedom is factored once; each iteration solves a dense Schur system 
 active multipliers. It stops when the active set repeats, and raises
 ``ContactConvergenceError`` after 50 iterations or when it revisits an earlier set.
 
+Coulomb friction (``solve_frictional_contact_2d``): tangential multipliers on the same slave
+nodes, load steps with slip measured from the previous step, and the two-dimensional
+Hueber-Stadler-Wohlmuth semismooth Newton method (active, stick and slip sets). The
+frictionless solve is unchanged by it.
+
 First-stage limits: every body must be held against rigid motion by its own
 ``prescribed_displacement`` (a body held only through contact is refused with a
 ValueError naming it); no friction, large deformation or large sliding, self contact,
@@ -50,7 +55,9 @@ from ._mechanics_kernels import (PLANES, body_load as _body_load, constitutive a
 from ._public import ResultSurface, refuse_tagged_text, refuse_text
 
 __all__ = ["ElasticBody2D", "RigidSurface2D", "ContactPair2D", "ContactSurface2DResult",
-           "FrictionlessContact2DResult", "ContactConvergenceError", "solve_frictionless_contact_2d"]
+           "FrictionlessContact2DResult", "ContactConvergenceError", "solve_frictionless_contact_2d",
+           "ContactLoadStep2D", "FrictionalContactSurface2DResult", "FrictionalContactStep2DResult",
+           "FrictionalContact2DResult", "solve_frictional_contact_2d"]
 
 #: active-set iterations before ContactConvergenceError
 MAX_ITERATIONS = 50
@@ -504,3 +511,357 @@ def _history(pairs, history):
     for active in history:
         out.append(tuple(tuple(int(v) for v in nodes[active[a:b]]) for a, b, nodes in bounds))
     return tuple(out)
+
+
+# ----------------------------------------------------------------------------- Coulomb friction
+
+@dataclass(frozen=True)
+class ContactLoadStep2D:
+    """One load step of a frictional solve: the bodies and contact pairs at that step.
+
+    Every step has the same meshes, materials, prescribed DOFs, pair structure and rigid
+    polyline nodes; the prescribed displacements, loads and rigid translations may change.
+    """
+    bodies: Any
+    contact_pairs: Any
+
+
+@dataclass(frozen=True)
+class FrictionalContactSurface2DResult(ResultSurface):
+    """The multipliers of one contact pair at one load step, at its slave nodes.
+
+    As ContactSurface2DResult, plus ``tangential_traction`` (Pa): the multiplier lambda_T of the
+    tangential traction on the slave body along each slave edge's tangent tau = (n_y, -n_x)
+    (``tangent`` is the node average, for orientation); ``weighted_slip_increment`` (m^2) and
+    ``slip_increment`` (m): the slave's tangential motion relative to the master in this step;
+    ``slip`` (m): its sum over the steps so far; ``state``: 0 open, 1 stick, 2 slip;
+    ``stick_width`` (m): the paired slave length of edges whose two nodes stick.
+    """
+    UNITS = MappingProxyType({"coordinates": "m", "contact_pressure": "Pa", "tangential_traction": "Pa",
+                              "weighted_gap": "m^2", "gap": "m", "weighted_slip_increment": "m^2",
+                              "slip_increment": "m", "slip": "m", "contact_force_per_depth": "N/m",
+                              "contact_width": "m", "stick_width": "m"})
+    BASIS = "planar"
+    PER_DEPTH_KIND = "forces"
+
+    nodes: np.ndarray
+    coordinates: np.ndarray
+    tangent: np.ndarray
+    contact_pressure: np.ndarray
+    tangential_traction: np.ndarray
+    weighted_gap: np.ndarray
+    gap: np.ndarray
+    weighted_slip_increment: np.ndarray
+    slip_increment: np.ndarray
+    slip: np.ndarray
+    state: np.ndarray
+    contact_force_per_depth: np.ndarray
+    contact_width: float
+    stick_width: float
+
+
+@dataclass(frozen=True)
+class FrictionalContactStep2DResult(ResultSurface):
+    """One load step: the fields of FrictionlessContact2DResult with FrictionalContactSurface2DResult
+    pairs; ``active_set_history`` holds per iteration, per pair, the (active, stick, slip) slave nodes."""
+    UNITS = FrictionlessContact2DResult.UNITS
+    BASIS = "planar"
+    PER_DEPTH_KIND = "forces"
+
+    displacement: tuple
+    strain: tuple
+    stress: tuple
+    applied_force_per_depth: tuple
+    reaction_force_per_depth: tuple
+    contact_force_per_depth: tuple
+    contact: tuple
+    active_set_history: tuple
+    iterations: int
+    complementarity_residual: float
+
+
+@dataclass(frozen=True)
+class FrictionalContact2DResult(ResultSurface):
+    """The load steps of a frictional solve (``steps``), the friction coefficient of each pair and the plane."""
+    UNITS = MappingProxyType({"friction_coefficient": "1"})
+    BASIS = "planar"
+
+    steps: tuple
+    friction_coefficient: tuple
+    plane: str
+
+
+def _assemble_tangential(pr, offsets, size, rows_of):
+    """Tangential coupling B_T (rows as _assemble_pair) and the rigid offset T0 of one pair.
+
+    (B_T u)_j + T0_j = int phi_j (u_slave - u_master) . tau ds, tau = (n_y, -n_x) per slave edge.
+    """
+    edges, normals = pr["edges"], pr["normals"]
+    t0 = np.zeros(len(rows_of))
+    rows, cols, vals = [], [], []
+    so = offsets[pr["si"]]
+    mo = None if pr["mi"] is None else offsets[pr["mi"]]
+    shift = None if pr["rigid"] is None else pr["rigid"].prescribed_displacement
+    for e, m, s0, s1, sc, sd, _, _ in pr["pieces"]:
+        i, j = edges[e]
+        tau = np.array([normals[e][1], -normals[e][0]])
+        q = s0 + (s1 - s0) * _GAUSS[0]
+        w = (s1 - s0) * _GAUSS[1]
+        length = pr["_length"][e]
+        ns = np.column_stack([1 - q / length, q / length])
+        r = (q - sc) / (sd - sc)
+        nm = np.column_stack([1 - r, r])
+        for a, node in enumerate((i, j)):
+            k = rows_of[int(node)]
+            phi = ns[:, a] * w
+            if shift is not None:
+                t0[k] -= phi.sum() * (shift @ tau)
+            for b2, snode in enumerate((i, j)):
+                c = (phi * ns[:, b2]).sum()
+                rows += [k, k]
+                cols += [so + 2 * snode, so + 2 * snode + 1]
+                vals += [c * tau[0], c * tau[1]]
+            if mo is not None:
+                for b2, mnode in enumerate(pr["medges"][m]):
+                    c = (phi * nm[:, b2]).sum()
+                    rows += [k, k]
+                    cols += [mo + 2 * mnode, mo + 2 * mnode + 1]
+                    vals += [-c * tau[0], -c * tau[1]]
+    return sp.csr_array((vals, (rows, cols)), shape=(len(rows_of), size)), t0
+
+
+def _friction_coefficients(value, count):
+    refuse_text("friction_coefficient", value)
+    _no_live("friction_coefficient", value)
+    mu = real_array(value, "friction_coefficient")
+    if mu.shape == ():
+        mu = np.full(count, float(mu))
+    if mu.shape != (count,) or np.any(mu < 0):
+        raise ValueError("friction_coefficient must be a scalar or one value per contact pair, each >= 0")
+    return mu
+
+
+def _step_system(index, step, plane):
+    """Bodies' systems and the pairs' mortar data of one load step."""
+    if not isinstance(step, ContactLoadStep2D):
+        raise ValueError(f"step {index}: must be a ContactLoadStep2D")
+    bodies, contact_pairs = tuple(step.bodies), tuple(step.contact_pairs)
+    if not bodies or not all(isinstance(b, ElasticBody2D) for b in bodies):
+        raise ValueError(f"step {index}: bodies must be a non-empty sequence of ElasticBody2D")
+    if not contact_pairs:
+        raise ValueError(f"step {index}: contact_pairs must name at least one ContactPair2D")
+    systems = [_body_system(i, b, plane) for i, b in enumerate(bodies)]
+    sizes = [2 * len(s["p"]) for s in systems]
+    offsets = np.concatenate([[0], np.cumsum(sizes)]).astype(int)
+    size = int(offsets[-1])
+    pairs = []
+    for k, pair in enumerate(contact_pairs):
+        pr = _pair(k, pair, bodies, systems)
+        xs = systems[pr["si"]]["p"]
+        pr["_length"] = np.linalg.norm(xs[pr["edges"][:, 1]] - xs[pr["edges"][:, 0]], axis=1)
+        nodes, keep, g0, weight, bn = _assemble_pair(pr, offsets, size)
+        bt, t0 = _assemble_tangential(pr, offsets, size, {int(v): r for r, v in enumerate(nodes)})
+        pr.update(nodes=nodes, keep=keep, g0=g0, weight=weight, B=bn, BT=bt, T0=t0)
+        pairs.append(pr)
+    return dict(bodies=bodies, systems=systems, sizes=sizes, offsets=offsets, size=size, pairs=pairs)
+
+
+def _same_structure(first, other, index):
+    """Refuse a step whose meshes, materials, prescribed DOFs or pair structure differ from step 0."""
+    if len(first["systems"]) != len(other["systems"]) or len(first["pairs"]) != len(other["pairs"]):
+        raise ValueError(f"step {index}: the number of bodies or contact pairs differs from step 0")
+    for a, b in zip(first["systems"], other["systems"]):
+        if (not np.array_equal(a["p"], b["p"]) or not np.array_equal(a["t"], b["t"]) or not np.array_equal(a["d"], b["d"])
+                or not np.array_equal(a["fixed"], b["fixed"])):
+            raise ValueError(f"step {index}: meshes, materials and prescribed DOFs must be those of step 0")
+    for a, b in zip(first["pairs"], other["pairs"]):
+        if (a["si"] != b["si"] or a["mi"] != b["mi"] or not np.array_equal(a["edges"], b["edges"])
+                or (a["medges"] is None) != (b["medges"] is None)
+                or (a["medges"] is not None and not np.array_equal(a["medges"], b["medges"]))
+                or (a["rigid"] is not None and not np.array_equal(a["rigid"].nodes, b["rigid"].nodes))):
+            raise ValueError(f"step {index}: contact pairs must have the structure of step 0")
+
+
+def solve_frictional_contact_2d(steps, *, plane, friction_coefficient):
+    """Solve small-strain Coulomb frictional contact of planar P1 elastic bodies over load steps.
+
+    steps: a sequence of ContactLoadStep2D (the load path; slip is measured from the previous
+    step's converged state, zero before the first). plane is 'stress' or 'strain'.
+    friction_coefficient: a scalar >= 0 or one value per contact pair. Returns a
+    FrictionalContact2DResult. Raises ContactConvergenceError when a step's active, stick and
+    slip sets do not settle within 50 iterations or revisit an earlier state, and ValueError for a
+    body not held against rigid motion by its own prescribed_displacement or for steps whose
+    meshes, materials, prescribed DOFs or pairs differ.
+    """
+    one_of(plane, PLANES, "plane")
+    steps = tuple(steps)
+    if not steps:
+        raise ValueError("steps must hold at least one ContactLoadStep2D")
+    data = [_step_system(i, s, plane) for i, s in enumerate(steps)]
+    for i, d in enumerate(data[1:], 1):
+        _same_structure(data[0], d, i)
+    first = data[0]
+    mu_pair = _friction_coefficients(friction_coefficient, len(first["pairs"]))
+    systems, size, offsets, sizes = first["systems"], first["size"], first["offsets"], first["sizes"]
+    K = sp.block_diag([s["k"] for s in systems], format="csr")
+    fixed = np.concatenate([s["fixed"] + o for s, o in zip(systems, offsets[:-1])]).astype(int)
+    free = np.setdiff1d(np.arange(size), fixed)
+    keep = [pr["keep"] for pr in first["pairs"]]
+    BN = sp.vstack([pr["B"][k] for pr, k in zip(first["pairs"], keep)], format="csr")
+    BT = sp.vstack([pr["BT"][k] for pr, k in zip(first["pairs"], keep)], format="csr")
+    weight = np.concatenate([pr["weight"][k] for pr, k in zip(first["pairs"], keep)])
+    mu = np.concatenate([np.full(int(k.sum()), m) for k, m in zip(keep, mu_pair)])
+    m = len(weight)
+    c = max(s["e_max"] for s in systems) / min(float(pr["_length"].min()) for pr in first["pairs"])
+    Kff = K[free][:, free].tocsc()
+    try:
+        lu = spla.splu(Kff)
+    except RuntimeError as exc:
+        raise ValueError("singular stiffness: a body is not held against rigid motion by its "
+                         "prescribed_displacement (contact-only support is not supported)") from exc
+    BNf, BNd, BTf, BTd = BN[:, free].tocsc(), BN[:, fixed], BT[:, free].tocsc(), BT[:, fixed]
+    cache_n, cache_t = {}, {}
+
+    def col(cache, B, j):
+        if j not in cache:
+            cache[j] = lu.solve(B[[j], :].toarray().ravel())
+        return cache[j]
+
+    s_prev = np.zeros(m)                      # weighted relative tangential displacement of the previous step
+    slip_total = np.zeros(m)
+    state = None
+    results = []
+    for index, d in enumerate(data):
+        f = np.concatenate([s["load"] for s in d["systems"]])
+        values = np.concatenate([s["values"] for s in d["systems"]])
+        G0 = np.concatenate([pr["g0"][k] for pr, k in zip(d["pairs"], keep)])
+        T0 = np.concatenate([pr["T0"][k] for pr, k in zip(d["pairs"], keep)])
+        u0 = lu.solve(f[free] - K[free][:, fixed] @ values)
+        gap0 = G0 + BNd @ values + BNf @ u0
+        slip0 = T0 + BTd @ values + BTf @ u0 - s_prev           # slip increment of the contact-free solution
+        if state is None:
+            active, stick, xi = G0 <= 0, G0 <= 0, np.zeros(m)
+        else:
+            active, stick, xi = state
+        seen, history = set(), []
+        for iteration in range(1, MAX_ITERATIONS + 1):
+            stick = active & stick
+            xi = np.where(active & ~stick, xi, 0.0)
+            seen.add((active.tobytes(), stick.tobytes(), xi.tobytes()))
+            a_idx, s_idx = np.flatnonzero(active), np.flatnonzero(stick)
+            l_idx = np.flatnonzero(active & ~stick)
+            history.append((active.copy(), stick.copy(), (active & ~stick).copy()))
+            lam_n, lam_t = np.zeros(m), np.zeros(m)
+            gap, dslip = gap0.copy(), slip0.copy()
+            if len(a_idx) or len(s_idx):
+                cols = []
+                for j in a_idx:
+                    v = col(cache_n, BNf, int(j))
+                    if not stick[j]:
+                        v = v - mu[j] * xi[j] * col(cache_t, BTf, int(j))
+                    cols.append(v)
+                cols += [col(cache_t, BTf, int(j)) for j in s_idx]
+                Y = np.column_stack(cols)
+                WN, WT = BNf @ Y, BTf @ Y
+                S = np.vstack([WN[a_idx], WT[s_idx]])
+                rhs = -np.concatenate([gap0[a_idx], slip0[s_idx]])
+                try:
+                    x = sla.solve(S, rhs)
+                except (sla.LinAlgError, ValueError) as exc:
+                    raise ValueError("singular active-set system: redundant contact constraints") from exc
+                lam_n[a_idx] = x[:len(a_idx)]
+                lam_t[s_idx] = x[len(a_idx):]
+                lam_t[l_idx] = -mu[l_idx] * xi[l_idx] * lam_n[l_idx]
+                gap, dslip = gap0 + WN @ x, slip0 + WT @ x
+            new_active = lam_n - c * gap > 0
+            bound = mu * (lam_n - c * gap)
+            trial = lam_t - c * dslip
+            new_stick = new_active & (np.abs(trial) < bound)
+            new_xi = np.where(new_active & ~new_stick, np.sign(c * dslip - lam_t), 0.0)
+            key = (new_active.tobytes(), new_stick.tobytes(), new_xi.tobytes())
+            if np.array_equal(new_active, active) and np.array_equal(new_stick, stick) and np.array_equal(new_xi, xi):
+                history.append(history[-1])                         # the confirming repeat, as in the frictionless history
+                break
+            if key in seen:
+                raise ContactConvergenceError(f"step {index}: active, stick and slip sets cycle",
+                                              _friction_history(first["pairs"], keep, history))
+            seen.add(key)
+            active, stick, xi = new_active, new_stick, new_xi
+        else:
+            raise ContactConvergenceError(f"step {index}: sets did not settle within {MAX_ITERATIONS} iterations",
+                                          _friction_history(first["pairs"], keep, history))
+        u = np.zeros(size)
+        u[fixed] = values
+        u[free] = u0 + (Y @ x if (len(a_idx) or len(s_idx)) else 0)
+        contact_force = BN.T @ lam_n + BT.T @ lam_t
+        residual = K @ u - f - contact_force
+        scale = max(np.linalg.norm(abs(K) @ abs(u) + abs(f) + abs(contact_force), np.inf), np.finfo(float).tiny)
+        if not np.all(np.isfinite(u)) or np.linalg.norm(residual[free], np.inf) > 1e-9 * scale:
+            raise ValueError(f"step {index}: frictional contact solve failed its free-DOF residual tolerance")
+        reaction = np.zeros(size)
+        reaction[fixed] = residual[fixed]
+        slip_total = slip_total + dslip / weight
+        codes = np.where(active, np.where(stick, 1, 2), 0)
+        results.append(_friction_step_result(d, keep, u, lam_n, lam_t, gap, dslip, slip_total, codes, weight,
+                                             f, reaction, contact_force, history, iteration))
+        s_prev = s_prev + dslip
+        state = (active, stick, xi)
+    return FrictionalContact2DResult(tuple(results), tuple(float(v) for v in mu_pair), plane)
+
+
+def _friction_step_result(d, keep, u, lam_n, lam_t, gap, dslip, slip_total, codes, weight, f, reaction,
+                          contact_force, history, iterations):
+    surfaces, start = [], 0
+    for pr, k in zip(d["pairs"], keep):
+        count = int(k.sum())
+        sl = slice(start, start + count)
+        start += count
+        nodes = pr["nodes"][k]
+        xs = d["systems"][pr["si"]]["p"]
+        tangent = np.zeros((len(nodes), 2))
+        where = {int(v): r for r, v in enumerate(nodes)}
+        paired = np.zeros(len(pr["edges"]))
+        for e, *_rest in pr["pieces"]:
+            paired[e] += _rest[2] - _rest[1]
+        for e, (i, j) in enumerate(pr["edges"]):
+            tau = np.array([pr["normals"][e][1], -pr["normals"][e][0]])
+            for v in (i, j):
+                if int(v) in where:
+                    tangent[where[int(v)]] += tau
+        tangent /= np.maximum(np.linalg.norm(tangent, axis=1), np.finfo(float).tiny)[:, None]
+        node_state = dict(zip(nodes.tolist(), codes[sl]))
+        pressure = dict(zip(nodes.tolist(), lam_n[sl]))
+        width = float(sum(paired[e] for e, (i, j) in enumerate(pr["edges"])
+                          if max(pressure.get(int(i), 0.), pressure.get(int(j), 0.)) > 0))
+        stick_w = float(sum(paired[e] for e, (i, j) in enumerate(pr["edges"])
+                            if node_state.get(int(i)) == 1 and node_state.get(int(j)) == 1))
+        so, n = d["offsets"][pr["si"]], d["sizes"][pr["si"]]
+        force = contact_force[so:so + n].reshape(-1, 2).sum(axis=0)
+        surfaces.append(FrictionalContactSurface2DResult(
+            nodes, xs[nodes], tangent, lam_n[sl], lam_t[sl], gap[sl], gap[sl] / weight[sl], dslip[sl],
+            dslip[sl] / weight[sl], slip_total[sl].copy(), codes[sl].astype(np.int8), force, width, stick_w))
+    disp, strain, stress, applied, react, cforce = [], [], [], [], [], []
+    for s, o, n in zip(d["systems"], d["offsets"][:-1], d["sizes"]):
+        ub = u[o:o + n]
+        eps = np.einsum("tij,tj->ti", s["b"], ub[s["dofs"]])
+        disp.append(ub.reshape(-1, 2))
+        strain.append(eps)
+        stress.append(_stress_of(np, s["d"], eps))
+        applied.append(f[o:o + n].reshape(-1, 2))
+        react.append(reaction[o:o + n].reshape(-1, 2))
+        cforce.append(contact_force[o:o + n].reshape(-1, 2))
+    comp = float(np.max(np.abs(lam_n * gap), initial=0.))
+    return FrictionalContactStep2DResult(tuple(disp), tuple(strain), tuple(stress), tuple(applied), tuple(react),
+                                         tuple(cforce), tuple(surfaces),
+                                         _friction_history(d["pairs"], keep, history), iterations, comp)
+
+
+def _friction_history(pairs, keep, history):
+    """Per iteration, per pair, the (active, stick, slip) slave node indices."""
+    bounds, start = [], 0
+    for pr, k in zip(pairs, keep):
+        count = int(k.sum())
+        bounds.append((start, start + count, pr["nodes"][k]))
+        start += count
+    return tuple(tuple(tuple(tuple(int(v) for v in nodes[part[a:b]]) for part in sets) for a, b, nodes in bounds)
+                 for sets in history)

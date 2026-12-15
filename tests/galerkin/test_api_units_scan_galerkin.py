@@ -232,6 +232,18 @@ def _rigid_surface_2d():
     return RigidSurface2D, dict(nodes=[[0.0, 1.0], [1.0, 1.0]], prescribed_displacement=(0.0, -1e-3))
 
 
+def _frictional_contact_2d():
+    from galerkin.contact2d import ContactLoadStep2D, ContactPair2D, RigidSurface2D, solve_frictional_contact_2d
+    _, kwargs = _contact_body_2d()
+    from galerkin.contact2d import ElasticBody2D
+    mesh = kwargs["mesh"]
+    fixed = {(int(node), axis): (0.0 if axis == 0 else -1e-4) for node in mesh.boundary["top"] for axis in range(2)}
+    body = ElasticBody2D(mesh, youngs_modulus=1e6, poisson_ratio=0.25, prescribed_displacement=fixed)
+    step = ContactLoadStep2D(bodies=[body], contact_pairs=[ContactPair2D((0, "bottom"),
+                                                                         RigidSurface2D([[-1.0, 0.0], [2.0, 0.0]]))])
+    return solve_frictional_contact_2d, dict(steps=[step], plane="strain", friction_coefficient=0.3)
+
+
 def _structural_harmonic_3d():
     from galerkin.structural_harmonic3d import solve_structural_harmonic_3d
     from galerkin.mesh3d import box_mesh
@@ -863,6 +875,7 @@ STRING_CASES = {"galerkin.thermal:solve_steady_heat": _steady_heat,
                 # frictionless contact 2D (2026-12-15): the body and rigid-surface records take the quantities
                 "galerkin.contact2d:ElasticBody2D": _contact_body_2d,
                 "galerkin.contact2d:RigidSurface2D": _rigid_surface_2d,
+                "galerkin.contact2d:solve_frictional_contact_2d": _frictional_contact_2d,
                 "galerkin.thermoelasticity:TemperatureSnapshot": _snapshot,
                 "galerkin.thermoelasticity:freeze_temperature": _freeze,
                 "galerkin.thermoelasticity:solve_thermoelasticity": _thermoelasticity,
