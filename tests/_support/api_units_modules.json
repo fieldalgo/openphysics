@@ -23,6 +23,7 @@
       "galerkin.piezoelectric",
       "galerkin.eddy_current_axisymmetric",
       "galerkin.transient_navier_stokes",
+      "galerkin.conjugate_heat",
       "galerkin.joule_heating",
       "galerkin.temperature_joule_heating",
       "galerkin.elasticity",
