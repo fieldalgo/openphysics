@@ -29,6 +29,16 @@ SI 단위: W/(m K), Pa, m. 강성 행렬은 Voigt [ε_xx, ε_yy, γ_xy](γ_xy = 
 | `plane_constitutive` | 등방 평면 강성 |
 | `voigt_reuss_plane_stiffness` | (⟨D⁻¹⟩⁻¹, ⟨D⟩) |
 | `equal_shear_plane_stiffness` | 두 상의 μ가 같을 때 Hill의 정확 강성 |
+| `laminate_conductivity_3d` | (3, 3): x 방향 직렬, y·z 방향 병렬 |
+| `isotropic_stiffness_3d` | (6, 6) 등방 강성 |
+| `laminate_stiffness_3d` | (6, 6): 층 경계에서 (σ_xx, σ_xz, σ_xy)와 (ε_yy, ε_zz, γ_yz) 연속 (정확) |
+| `cube_volume_fraction` | 정육면체 셀 안 정육면체 포함체의 (length[1]/length[0])³ |
+| `wiener_conductivity_bounds_3d` | 정육면체 포함체의 (1/⟨1/k⟩, ⟨k⟩) |
+| `voigt_reuss_stiffness_3d` | (⟨D⁻¹⟩⁻¹, ⟨D⟩), (6, 6) |
+| `equal_shear_stiffness_3d` | μ가 같은 두 상의 Hill 정확 (6, 6) 강성 |
+
+3D 강성 행렬은 Voigt [ε_xx, ε_yy, ε_zz, γ_yz, γ_xz, γ_xy](공학 전단)에 작용합니다. 3D 적층은 (xx, yy, xy)에서 평면 변형 적층으로
+줄어들며, 시험이 1e-14로 확인합니다.
 
 ## 유도
 
