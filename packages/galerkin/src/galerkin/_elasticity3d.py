@@ -8,7 +8,7 @@ from scipy import sparse
 from scipy.sparse.csgraph import connected_components
 from scipy.sparse.linalg import splu
 
-from .factorizations import note as _note
+from .core.factor_notes import note as _note
 from scipy.spatial import cKDTree
 
 from . import _spd_solve
