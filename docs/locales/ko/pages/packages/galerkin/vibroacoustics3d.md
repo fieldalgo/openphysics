@@ -52,6 +52,19 @@ N은 메시 공간의 절점 수입니다. `Mesh3D`면 꼭짓점(u와 p 모두 P
   `outward_normal_velocity`(m/s), `specific_acoustic_impedance`(Pa s/m, 0 아님). 태그 없는 유체 면은 강벽입니다.
 - 조건을 받는 면 태그는 모두 한 매질의 사면체 위에만 있어야 합니다. 구조 조건은 고체 면, 음향 조건은 유체 면.
 
+`solve_vibroacoustic_modes_3d(mesh, *, solid_region_names, mass_density, youngs_modulus,
+poisson_ratio, speed_of_sound, prescribed_displacement=None, prescribed_acoustic_pressure=None,
+mode_count=1)`은 다음의 감쇠 없는 연성 고유 진동수 중 가장 낮은 `mode_count`개를 돌려줍니다.
+
+K x = ω² M x, K = [[K_s, −S], [0, K_f]], M = [[M_s, 0], [Sᵀ, M_f]]
+
+결과는 `VibroacousticModes3DResult`입니다. `frequency`(M,) Hz 오름차순, 실수 오른쪽 고유벡터
+`displacement`(N, 3, M)와 `acoustic_pressure`(N, M)(모드마다 최대 |p|가 1 Pa, 압력이 없으면 최대 |u|가
+1 m), 그리고 `relative_residual`(M,)는 상쇄되지 않은 크기 ‖|K||x|‖ + ω²‖|M||x|‖에 대한 ‖Kx − ω²Mx‖입니다.
+펜슬은 대칭이 아니며, 질량 대각으로 균형을 맞추고 0 바로 아래 이동-역 Arnoldi로 풉니다.
+`prescribed_acoustic_pressure`는 0만 받습니다. 강벽과 고체로 둘러싸인 유체에는 0 Hz 모드(일정 압력과 그
+정적 처짐)가 있습니다.
+
 `ValueError`로 거부: `solid_region_names`의 모르는 이름이나 중복; 고체나 유체 사면체가 없음; 둘이 함께 가진
 면이 없음; 틀린 매질이나 두 매질에 걸친 태그; 0이 아닌 지정 변위나 고체 사면체가 없는 절점의 지정 변위;
 0 이하 주파수; 감쇠 없는 공진처럼 수치적으로 특이한 계("singular vibro-acoustic system"). 특이성 판정은
@@ -60,7 +73,7 @@ N은 메시 공간의 절점 수입니다. `Mesh3D`면 꼭짓점(u와 p 모두 P
 
 ## 검증
 
-V1–V6 기준은 연성 풀이를 쓰기 전에 등록했습니다. 등록이 재료, 메시, 주파수, 문턱을 고정합니다. 알루미늄
+V1–V6(강제 응답)과 M1–M3(연성 모드) 기준은 연성 풀이를 쓰기 전에 등록했습니다. 등록이 재료, 메시, 주파수, 문턱을 고정합니다. 알루미늄
 (E = 70 GPa, ν = 0.33, ρ = 2700 kg/m³), 고분자(3 GPa, 0.35, 1200 kg/m³), 물(1000 kg/m³, 1500 m/s)을
 씁니다. 오차는 꼭짓점에 대한 상대 최대 노름입니다. Linux 단일 스레드 실행 시간은 시험 파일마다 8 s 미만입니다.
 
@@ -75,6 +88,9 @@ V1–V6 기준은 연성 풀이를 쓰기 전에 등록했습니다. 등록이 �
 | V4 일률 수지: 공급(견인력, 체적력, 움직이는 면) = 흡수(임피던스) + Rayleigh 소산 | 이산 항등식 | 상대 ≤ 1e-9, V3(실수 Z)와 V1(a), P1·P2 | 충족. 유체 행의 결합 부호를 뒤집으면 불균형 2.0(판별력 있음) |
 | V5 극한: 밀도 1e-9 kg/m³ 유체; 모두 붙잡은 고체 | `solve_structural_harmonic_3d`; `solve_acoustic_pressure_3d` | ≤ 1e-6; ≤ 1e-9 | 충족: 1.2e-14; 3.9e-15 |
 | V6 거부, 이산 고유 진동수에서 V1(b) 계의 감쇠 없는 연성 공진 포함 | — | `ValueError` | 충족 |
+| M1 연성 모드, V1 상자, x = 0에서 고정된 막대, 강체 기둥 끝; nx = 24, 48, 96 | M k_P cos(k_P L_s) k sin(k L_f) + cos(k L_f) ω²ρ sin(k_P L_s)의 근: 741.558286, 1480.100982, 2206.456604, 2852.147429, 3226.041647 Hz | P1: 최대 오차(nx 96) ≤ 5e-3, 차수(48 → 96) ≥ 1.8; P2: ≤ 1e-4, 차수(24 → 48) ≥ 3.5 | 충족: P1 8.1e-4, 차수 2.01; P2 3.7e-7, 차수 4.06 |
+| M2 V3 형상의 연성 모드, 강벽, 고체 지지, 가장 낮은 여섯 | scikit-fem 펜슬(균형)의 조밀 고유값 풀이 | 상대 ≤ 1e-8 | 0이 아닌 다섯 모드 충족: ≤ 3.3e-11(P1, P2). 첫 모드는 0 Hz이며 비교 방법이 등록되지 않아, 첫 실행 뒤 두 값 모두 가장 큰 값의 1e-6 미만으로 정함(사후 해석) |
+| M3 돌려준 모든 쌍의 잔차(M1, M2) | — | ≤ 1e-8 | 충족 |
 
 **V1 참조.** M = λ + 2μ, k_P = ω/√(M/ρ_s), k = ω/c일 때 막대는 u = A cos k_P x + B sin k_P x, 기둥은
 p = C e^{ik(x−L_s)} + D e^{−ik(x−L_s)}이고, M u′(0) = −1 Pa, M u′(L_s) = −p(L_s), p′(L_s) = ω²ρ u(L_s),
@@ -102,7 +118,7 @@ p(0.5) = 1 Pa입니다. 형상, 하중, 지지가 구대칭이므로 해는 반�
 
 시험: `tests/galerkin/test_vibroacoustics3d_rod.py`(V1, V1(a)의 V4와 부호 시험, V6),
 `test_vibroacoustics3d_sphere.py`(V2), `test_crosscheck_skfem_vibroacoustics3d.py`(V3, V4),
-`test_vibroacoustics3d_limits.py`(V5); 메시와 닫힌 해는 `tests/galerkin/vibroacoustics3d_cases.py`.
+`test_vibroacoustics3d_limits.py`(V5), `test_vibroacoustics3d_modes.py`(M1–M3); 메시와 닫힌 해는 `tests/galerkin/vibroacoustics3d_cases.py`.
 
 ## 한계
 
