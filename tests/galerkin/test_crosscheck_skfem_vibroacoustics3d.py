@@ -153,7 +153,8 @@ def reference(sk, linear, order, acoustic):
         displacement.append(x[:vb.N][vector_dof])
         pressure.append(x[vb.N:][node_dof])
     matrices = dict(k_s=k_s, m_s=m_s, f_s=f_s, face_mass=face_mass.assemble(zb), one_vel=one_vel,
-                    vector_dof=vector_dof, node_dof=node_dof, n_u=vb.N, n_p=sb.N)
+                    vector_dof=vector_dof, node_dof=node_dof, n_u=vb.N, n_p=sb.N, k_f=k_f, m_f=m_f,
+                    coupling=coupling, u_free=u_free, p_free=p_free)
     return np.array(displacement), np.array(pressure), matrices
 
 
