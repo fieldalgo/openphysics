@@ -561,7 +561,9 @@ Added by the tracks as they land, in the order A, B, C, D.
   meshes; one more hole of one point gives 401 and is refused. Limitation: the replay for meshing of the
   F = 400 case takes 15.8 to 16.0 s on track B's machine and 12.2 s on track C's, little margin below the
   worker's 20 s timeout; on a slower machine a model with F ≤ 400 can still end in `CAD_WORKER`
-  `timeout`.
+  `timeout`. Since stage 7c the replay for meshing waits 30 s plus 3 s per MiB ([stage 7c section
+  3.6](cad_stage7c.md#36-the-replay-for-meshing-waits-30-s)): on CI the case took 21.7 s once, ended in
+  the 20 s timeout once, and took 21.8 s on macOS; Windows is not measured.
 - **Correction (stage 7b, contract version 14 section 9).** The model below undercounts the direct
   solver's fill on compact bodies: track B measured an electric run on a 10 mm cube with 354 692
   tetrahedra at a resident peak of 2302 MB against the model's 1302 MB (1.77 times). Since stage 7b every
