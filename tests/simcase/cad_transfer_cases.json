@@ -343,20 +343,20 @@
     "study": "thermo_structural with coupling.thermoelastic over a transient heat study",
     "levels": [
      {
-      "heat_h_mm": 2.8,
-      "structure_h_mm": 3.64
+      "heat_h_mm": 1,
+      "structure_h_mm": 1.3
      },
      {
-      "heat_h_mm": 1.4,
-      "structure_h_mm": 1.82
+      "heat_h_mm": 0.7071,
+      "structure_h_mm": 0.9192
      },
      {
-      "heat_h_mm": 0.7,
-      "structure_h_mm": 0.91
+      "heat_h_mm": 0.5,
+      "structure_h_mm": 0.65
      },
      {
-      "heat_h_mm": 0.35,
-      "structure_h_mm": 0.455
+      "heat_h_mm": 0.3536,
+      "structure_h_mm": 0.4597
      }
     ],
     "material": {
@@ -385,7 +385,12 @@
      "reference_kelvin": 293.15,
      "held": "the x = 0 face (fixed)",
      "free": "elsewhere"
-    }
+    },
+    "ratio": "sqrt(2)",
+    "preconditions": [
+     "the coarsest level's structural h at most half the plate's 5 mm thickness (2.5 mm)",
+     "the finest level under the 900 s study time limit"
+    ]
    },
    "expect": {
     "quantities": [
@@ -394,13 +399,16 @@
     ],
     "successive_differences": "D_k = |x_k - x_(k+1)|, k = 1, 2, 3",
     "decreasing": true,
-    "order": "log2(D_2 / D_3)",
+    "order": "log(D_2 / D_3) / log(r), r = sqrt(2)",
     "order_min": 0.75,
     "order_expected": 1,
     "x_k": "the area-weighted mean z displacement of the x = 20 mm face"
    },
    "contract": "v15 sections 9.3 and 13 (TR4)",
-   "status": "registered"
+   "status": "registered",
+   "notes": [
+    "Levels 2.8 / 1.4 / 0.7 / 0.35 (a22bf84ea) ran on track C's unmerged 9d003576e: x_k -3.864651622e-3, -4.751709732e-3, -5.718771175e-3, -6.002007124e-3 mm; stored_j 1374.102760, 1370.854081, 1369.570445, 1369.233131 J; D 8.871e-4, 9.671e-4, 2.832e-4 (not decreasing: the coarsest structure mesh, 3.64 mm, was coarser than the 5 mm plate). Replaced by the sqrt(2) levels; per the coordinator, their result is final."
+   ]
   },
   {
    "id": "TR5",
