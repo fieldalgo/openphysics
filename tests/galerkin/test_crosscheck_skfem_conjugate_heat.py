@@ -68,7 +68,7 @@ def stored():
 def test_the_record_and_mesh(stored):
     record = stored.record
     assert record["comparison"] == "same-discretization"
-    assert record["consumers"] == ["tests/galerkin/test_conjugate_heat_skfem_values.py"]
+    assert record["consumers"] == ["tests/galerkin/test_crosscheck_skfem_conjugate_heat.py"]
     assert canonical_sha256(v5_mesh()) == stored.inputs["mesh"]["canonical_sha256"]
 
 
