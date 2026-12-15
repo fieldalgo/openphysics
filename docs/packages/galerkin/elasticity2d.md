@@ -102,6 +102,10 @@ component 0 is x, component 1 is y. Nonzero values are supported. Indices must
 be integers (not booleans), and nodes must be on the geometric boundary,
 including hole boundaries. It does not depend on the names in `mesh.boundary`.
 Boundary node tags are merely a convenient way to construct the mapping.
+A key may also be `(boundary_edges tag, component)` with a scalar or a callback `(points) -> (Q,)`:
+every node of the tag's edges is then held at the value there (refused with `motion`).
+`element_order=2` (with optional `curved_edges`) solves with quadratic triangles, straight-sided or
+curved along circles; see [P2 plane elasticity](elasticity_p2.md).
 Without an applied traction mapping, the corresponding traction is zero on all
 unconstrained boundary components.
 Prescribing only x leaves the y traction zero there unless a boundary load is

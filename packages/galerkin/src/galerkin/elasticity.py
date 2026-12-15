@@ -17,6 +17,7 @@ gives the exact derivatives.
 """
 from __future__ import annotations
 
+from collections.abc import Mapping
 from dataclasses import dataclass
 from types import MappingProxyType
 
@@ -32,6 +33,8 @@ from ._mechanics_kernels import (PLANES, at_fixed as _at_fixed, body_load as _bo
                                  element_materials as _element_materials, stress_of as _stress_of,
                                  vector_stiffness as _vector_stiffness)
 from ._public import ResultSurface, refuse_tagged_text, refuse_text
+from . import _elasticity_p2
+from ._p2_boundary import expand_tags
 
 # Public names. The helpers lame, constitutive, element_materials, element_constitutive,
 # stiffness_and_stress, stress_of, body_load, check_solution, displacement, at_fixed and
@@ -81,12 +84,18 @@ class ElasticityResult(ResultSurface):
     plane: str
 
 
+def _element_order(value):
+    if isinstance(value, bool) or not isinstance(value, (int, np.integer)) or value not in (1, 2):
+        raise ValueError("element_order must be 1 (linear) or 2 (quadratic)")
+    return int(value)
+
+
 #: the quantity parameters of solve_elasticity, refused as text (SI numbers only)
 _QUANTITIES = ("youngs_modulus", "poisson_ratio", "prescribed_displacement", "body_force_density", "traction")
 
 
 def solve_elasticity(mesh, *, youngs_modulus, poisson_ratio, plane, prescribed_displacement,
-                     body_force_density=None, traction=None, motion=None):
+                     body_force_density=None, traction=None, motion=None, element_order=1, curved_edges=None):
     """Solve -div(sigma)=body_force_density with optional prescribed boundary traction.
 
     youngs_modulus, poisson_ratio, the prescribed displacements, body_force_density and
@@ -110,12 +119,38 @@ def solve_elasticity(mesh, *, youngs_modulus, poisson_ratio, plane, prescribed_d
     motion=galerkin.shape.MeshMotion(design_velocity=W, t=t) solves on the nodes X0 +
     t*W and every result carries the derivative with respect to the JAX
     or PyTorch scalar t (a shape derivative); see docs/packages/galerkin/shape_derivative.md.
+    prescribed_displacement may also map (tag of mesh.boundary_edges, component) to a scalar
+    or a callback (points (Q,2) m) -> (Q,) m: every node of the tag's edges (and, with
+    element_order=2, every edge unknown at its midpoint) is held at the value there. Tag
+    keys are refused with motion; a node given two different values is refused.
+    element_order: 1 (linear P1, the default, unchanged) or 2 (quadratic P2, NumPy values
+    only, refused with motion); the displacement is then the P2 field at the nodes, strain
+    and stress are taken at each triangle's (mapped) centroid, and the nodal forces split
+    each edge unknown's force half to each endpoint. curved_edges (element_order=2): {tag
+    of mesh.boundary_edges: (center, radius)} or "from-mesh", as for solve_electrostatics.
+    See docs/packages/galerkin/elasticity_p2.md.
     """
     for name, value in zip(_QUANTITIES, (youngs_modulus, poisson_ratio, prescribed_displacement,
                                          body_force_density, traction)):
         (refuse_tagged_text if name == "traction" else refuse_text)(name, value)
     young_modulus, dirichlet = youngs_modulus, prescribed_displacement
     body_force = (0., 0.) if body_force_density is None else body_force_density
+    if _element_order(element_order) == 2:
+        if motion is not None:
+            raise ValueError("motion is not supported with element_order=2")
+        one_of(plane, PLANES, "plane")
+        f = _elasticity_p2.solve(mesh, youngs_modulus=youngs_modulus, poisson_ratio=poisson_ratio, plane=plane,
+                                 prescribed=dirichlet, body_force=body_force, traction=traction,
+                                 curved_edges=curved_edges)
+        return ElasticityResult(f["displacement"], f["strain"], f["stress"], f["applied"], f["reaction"],
+                                f["residual"], plane)
+    if curved_edges is not None:
+        raise ValueError("curved_edges needs element_order=2")
+    if isinstance(dirichlet, Mapping) and any(isinstance(k, tuple) and len(k) == 2 and isinstance(k[0], str)
+                                              for k in dirichlet):
+        if motion is not None:
+            raise ValueError("prescribed_displacement tag keys are not supported with motion")
+        dirichlet = expand_tags(mesh, dirichlet, "prescribed_displacement", "vector")
     if motion is not None:
         from ._moving import solve_elasticity_moving
         return solve_elasticity_moving(mesh, motion, youngs_modulus=youngs_modulus, poisson_ratio=poisson_ratio,
