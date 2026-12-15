@@ -32,6 +32,7 @@
 | Taylor–Hood(P2–P1) 사면체 위 3D 과도 비압축성 Navier–Stokes 유동: 후진 Euler 한 단계 뒤 BDF2, 단계마다 정확 Jacobian Newton, 시간 의존 경계·하중, 일관 반력으로 구한 벽 힘 | `galerkin.transient_navier_stokes3d.solve_transient_navier_stokes_3d` | [계약과 검증](transient_navier_stokes3d.md) | — |
 | Taylor–Hood(P2–P1) 삼각형 위 2D 정상 비압축성 Navier–Stokes 유동, 깊이 1 m당: Picard 뒤 정확 Jacobian Newton, Stokes와 같은 경계·결과, 잔차 이력; 초기 속도로 이어 풀기 | `galerkin.navier_stokes.solve_navier_stokes` | [계약과 검증](navier_stokes.md) | — |
 | Taylor–Hood(P2–P1) 사면체 위 3D 정상 비압축성 Navier–Stokes 유동: Picard 뒤 정확 Jacobian Newton, 3D Stokes와 같은 경계·결과, 잔차 이력; 초기 속도로 이어 풀기 | `galerkin.navier_stokes3d.solve_navier_stokes_3d` | [계약과 검증](navier_stokes3d.md) | — |
+| 3D 정상 공액 열전달: P1·P2 사면체 위에서 고체와 유체 영역을 함께 지나는 열의 대류–확산, 주어진 속도(유체 부분 메시의 3D Navier–Stokes·Stokes 결과, 배열 또는 호출 가능 객체), SUPG 또는 순수 Galerkin 형식, 엔탈피 유량과 열률 항등식 | `galerkin.conjugate_heat3d.solve_conjugate_heat_3d` | [계약과 검증](conjugate_heat3d.md) | — |
 | P1·P2 삼각형 위 2D 평면 변형률 선형 정적 압전, 깊이 1 m당: 변위, 전위, 응력(평면 밖 `sigma_zz` 포함), 전기장과 전기 변위, 전극 전하와 부유 전극 전위; 재료 (1, 3) 평면의 전체 Voigt `c^E`, `e`, `eps^S` 입력 | `galerkin.piezoelectric.solve_piezoelectric` | [계약과 검증](piezoelectric.md) | — |
 | Taylor–Hood(P2–P1) 삼각형 위 2D 과도 비압축성 Navier–Stokes 유동, 깊이 1 m당: 후진 Euler 한 단계 뒤 BDF2, 단계마다 정확 Jacobian Newton, 시간 의존 경계·하중 | `galerkin.transient_navier_stokes.solve_transient_navier_stokes` | [계약과 검증](transient_navier_stokes.md) | — |
 | 2D 정상 공액 열전달, 깊이 1 m당: P1·P2 삼각형 위에서 고체와 유체 영역을 함께 지나는 열의 대류–확산, 주어진 속도(유체 부분 메시의 Navier–Stokes·Stokes 결과, 배열 또는 호출 가능 객체), SUPG 또는 순수 Galerkin 형식, 엔탈피 유량과 열률 항등식 | `galerkin.conjugate_heat.solve_conjugate_heat` | [계약과 검증](conjugate_heat.md) | — |
@@ -171,6 +172,7 @@ src/galerkin/
   navier_stokes3d.py # 3D steady Navier–Stokes flow (Taylor–Hood tetrahedra, Picard then Newton)
   _navier_stokes3d_common.py # The 3D Navier–Stokes system (convection and its Newton part, linear solves, residual, mass density) on the 3D Taylor–Hood system (package-private)
   transient_navier_stokes3d.py # 3D transient Navier–Stokes flow (Taylor–Hood tetrahedra, BDF2, Newton per step)
+  conjugate_heat3d.py # 3D steady conjugate heat transfer (advection–diffusion through solid and fluid, SUPG)
   piezoelectric.py  # 2D plane-strain linear static piezoelectricity (P1, P2)
   eddy_current.py   # 2D time-harmonic eddy currents and the series impedance matrix
   magnetostatics3d.py # 3D magnetostatics on Nedelec tetrahedra, tree-cotree gauge, inductance (internal)
@@ -378,6 +380,8 @@ Gmsh는 GPL-2.0-or-later의 별도 프로그램입니다. 이 엔진에 배포�
 [3D 정상 Navier–Stokes 유동: Taylor–Hood 사면체, Newton, 검증](navier_stokes3d.md).
 
 [3D 과도 Navier–Stokes 유동: BDF2, 단계별 Newton, 벽 힘, 검증](transient_navier_stokes3d.md).
+
+[3D 정상 공액 열전달: 대류–확산, SUPG, 검증](conjugate_heat3d.md).
 [2D 평면 변형률 압전: 규약, 전극, 검증](piezoelectric.md).
 
 [2D 과도 Navier–Stokes 유동: BDF2, 단계별 Newton, 검증](transient_navier_stokes.md).
