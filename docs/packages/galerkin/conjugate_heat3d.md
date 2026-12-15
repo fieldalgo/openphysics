@@ -101,10 +101,11 @@ tests; no threshold was changed. Tests: `tests/galerkin/test_conjugate_heat3d_ma
 | V2f V2d with the velocity of `solve_navier_stokes_3d` (Re 10) | P2 Nu within 1.5% of 3.091 | `-0.23%`: met (P1 `+1.25%`, reported) |
 | V3a every solve | both heat-rate identities to `1e-10` of the per-dof absolute sums | met (largest `1.3e-13`) |
 | V3b P1 on a Taylor–Hood velocity (V2f, V6) | divergence term `<= 1e-10` of the throughput; outlet − inlet enthalpy = chip heat + inlet reaction | `<= 1.6e-16`; `<= 3e-13`: met |
-| V3c P2 on the V6 velocity | divergence term `<= 1e-3` of the throughput on the finest mesh and shrinking | **not met (mesh refused, below)**; measured `1.65e-3`, `6.0e-4` on levels 0, 1 |
+| V3c P2 on the V6 velocity | divergence term `<= 1e-3` of the throughput on the finest mesh and shrinking | **not met (mesh refused, below)**; measured `1.65e-3`, `6.0e-4` on levels 0, 1; V6′ below |
 | V4 `u = 0`, and `rho_c = 0` under a velocity, against `solve_steady_heat_3d` (P1) and the quadratic steady solver (P2) | temperature and shared rates to `1e-12` | met (`<= 2.2e-14`) |
 | V5 scikit-fem 12.0.2, stored values of a blind solve of the same discretization (two regions, cell Pe up to 26) | `max |dT| / span <= 1e-9` for P1/P2 × none/SUPG | `5.0e-15`, `5.0e-15`, `1.4e-14`, `1.7e-14`: met |
 | V6 heated chip in a duct, Navier–Stokes flow at Re 20, box cells `(16, 4, 4) × 2^l`, `l = 0, 1, 2` | chip rise and outlet bulk differences shrink by `>= 2` (P1) / `>= 3` (P2); P1 and P2 chip rise within 2% on `l = 2` | **not met (mesh refused)**: the `l = 2` flow has 423,328 unknowns, above the 300,000 limit; chip rise P1 84.8, 125.9 K, P2 136.8, 149.5 K on `l = 0, 1` |
+| V6′ (registered after the V6 refusal, on a geometry not run before): chip 1 mm tall, box cells `(8, 2, 2) × 2^l`, `l = 0, 1, 2`; same criteria | as V6, and V3c on `l = 2` | P1 outlet bulk ratio 11.6: met; V3a, V3b: met; **not met**: chip rise ratio P1 0.53 (64.4, 100.7, 168.9 K), P2 1.33 (127.8, 178.5, 216.7 K); P2 bulk ratio 2.70 (23.77, 26.11, 25.24 K); P1 and P2 chip rise on `l = 2` 22% apart; V3c `2.18e-3` (`1.28e-2`, `4.5e-3`, `2.2e-3`) |
 
 V3a–V3b are checked on every solve above; V4 and V5 were also run with OpenBLAS's Haswell and SkylakeX kernels.
 V7 (the 3D slab against the 2D solver, auxiliary and not independent) is not a product test.
@@ -120,7 +121,7 @@ registered 4 mm duct is not thermally developed with walls this conductive: Nu f
 at 5 mm and `+0.05%` at 7 mm. An independent finite-difference solve of the fully developed cross-section gives
 `Nu_H1 = 3.6079`, confirming the reference and the Nusselt definition.
 
-**Not met: V6 and V3c (mesh refused).** As registered, a refused mesh is recorded and not replaced.
+**Not met: V6 and V3c (mesh refused), and V6′.** As registered, the refused V6 is recorded and not replaced. V6′ was registered afterwards on a geometry nobody had run (a 1 mm chip, so that its faces lie on cell faces at every level of the coarser cells; the original V6 levels 0 and 1 had already been measured and are the cells of V6′'s levels 1 and 2 for the 0.5 mm chip). On it the outlet bulk temperature agrees with the energy balance (about 24 K for 4 W over `rho_c U_m A` = 0.167 W/K), but the chip temperature rise is still far from converged on cells of 0.25 mm: it depends on the thermal boundary layer in the water, which these meshes do not resolve.
 
 **Decided after the results** (no threshold changed): two errors in the test helpers were fixed before their cases
 were recorded — the wall perimeter average counted the corner cells' diagonal edges (V2d first gave `-2.2%`), and
