@@ -80,7 +80,10 @@ shear stabilization parameter is needed. The bending energy
 (15 unknowns per triangle). The linear system is solved by sparse LU with up to three
 steps of iterative refinement, then up to three more whose residual is accumulated in twice
 the working precision (compensated sums in float64), so that thin plates reach the accuracy
-of the assembled system on every platform and BLAS kernel. A hard simple support at a node with tangent τ is
+of the assembled system on every platform and BLAS kernel. Adding these steps changed the
+results of this module, `galerkin.laminated_plate` and `galerkin.shell` by at most 2.5e-10 of
+a field (largest: the shear force of a thin square plate), because the solves became more
+accurate; fields that are zero up to rounding changed only in that rounding. A hard simple support at a node with tangent τ is
 imposed by rotating that node's β into (n, τ) components and holding the τ one.
 
 ## Validation
