@@ -37,9 +37,12 @@ result.newton_residuals                         # Newton 수렴 기록
 | 온도 | 방사율이 양수이면 모든 지정 온도(과도는 걸음마다)와 복사 절점의 초기 온도가 `> 0` K |
 
 주변은 표면만 바라보는 `T_amb`의 흑체 둘레입니다. 물체 표면 사이 형상 계수(view factor),
-참여 매질, 스펙트럼·방향 방사율은 없습니다. 과도 풀이의 복사 데이터는 시간에 따라 변하지 않습니다.
-면 사이에서 주고받는 복사(2D 평면 정상)는 `enclosure_radiation=`입니다:
-[면 사이 복사 교환](enclosure_radiation.md)을 보세요.
+참여 매질, 스펙트럼·방향 방사율은 없습니다. 과도 풀이에서 방사율은 상수이고 주변 온도는 시간에 따라
+바뀔 수 있습니다([시간 의존 주변 온도](#시간-의존-주변-온도)).
+면 사이에서 주고받는 복사는 정상 풀이(2D 평면과 3D)의 `enclosure_radiation=`입니다:
+[면 사이 복사 교환](enclosure_radiation.md)과 [3D 페이지](enclosure_radiation_3d.md)를 보세요. 과도 풀이
+`solve_transient_heat`와 `solve_transient_heat_3d`에는 이 인자가 없어서, 넘기면 Python의 `TypeError`
+(`unexpected keyword argument 'enclosure_radiation'`)가 납니다.
 
 결과에는 `outward_radiative_heat_rate`(축대칭, 회전 전체 W) 또는
 `outward_radiative_heat_rate_per_depth`(평면, W/m)가 더해집니다. `q_rad`의 일관 절점
