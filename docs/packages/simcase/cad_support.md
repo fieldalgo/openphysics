@@ -136,7 +136,10 @@ heat), 2.493 (transient heat, plus 8 × 10⁻⁶ per node and step beyond 10), 3
 1.85 times the expected tetrahedra and N is 0.35 T. Within the element limit only structural runs can
 reach 8,192 MB: refused before meshing above about 480,000 expected tetrahedra. The estimate route also
 gives the expected time, 2.2 + Σ k T / 1000 s with k = 0.169, 0.370, 0.281 and 0.282, plus 0.001 T /
-1000 s per transient step beyond 10. It is an estimate only; nothing is refused for it. Both models
+1000 s per transient step beyond 10. It is an estimate only; nothing is refused for it. When the typical time is
+over the 900 s limit (a run's `time_s`, or any point of a sweep), the estimate adds `warning`
+`time_over_limit` with `{time_s, limit_s}`, plus `iterations` for a coupled study and `points`, the sweep values
+concerned; the run can still be started (version 14 section 9). Both models
 are upper envelopes of measured runs (version 12 section 15).
 
 **Memory cap during the solve.** The memory model undercounts the direct solver's fill on compact bodies,
