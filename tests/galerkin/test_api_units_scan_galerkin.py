@@ -776,6 +776,12 @@ def _conjugate_heat():
                                       inward_heat_flux={"top": 1.0}, convection={"bottom": (1.0, 290.0)})
 
 
+def _navier_stokes_3d():
+    from galerkin.navier_stokes3d import solve_navier_stokes_3d
+    solve, arguments = _stokes_3d()
+    return solve_navier_stokes_3d, dict(arguments, mass_density=1e-6, initial_velocity=None)   # Stokes-like
+
+
 def _piezoelectric():
     import numpy as np
     from galerkin.mesh import Mesh
@@ -1140,6 +1146,8 @@ STRING_CASES = {"galerkin.thermal:solve_steady_heat": _steady_heat,
 
                 # 2D Navier–Stokes (2026-12-07)
                 "galerkin.navier_stokes:solve_navier_stokes": _navier_stokes,
+                # 3D Navier–Stokes (2026-12-15)
+                "galerkin.navier_stokes3d:solve_navier_stokes_3d": _navier_stokes_3d,
 
 
                 # 2D conjugate heat (2026-12-15)
