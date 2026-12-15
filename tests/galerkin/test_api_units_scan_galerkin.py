@@ -263,6 +263,19 @@ def _maxwell_scattering_3d():
                                       port_faces=["z0", "z1"])
 
 
+def _coax_modal():
+    from coax_meshes3d import coax, tem_mode
+    mesh, tri, layer = coax(.25e-3, 1e-3, 5e-3, 1, 12, 2)
+    return mesh, [tem_mode(mesh, tri, layer, 0, .25e-3), tem_mode(mesh, tri, layer, 2, .25e-3)]
+
+
+def _maxwell_modal_3d():
+    from galerkin.maxwell3d import solve_modal_ports_3d
+    mesh, modes = _coax_modal()
+    return solve_modal_ports_3d, dict(mesh=mesh, frequency=1e9, relative_permittivity=4.0, port_faces=["near", "far"],
+                                      modes=modes)
+
+
 def _acoustic_pressure_3d():
     from galerkin.acoustics3d import solve_acoustic_pressure_3d
     from galerkin.mesh3d import box_mesh
@@ -837,6 +850,8 @@ STRING_CASES = {"galerkin.thermal:solve_steady_heat": _steady_heat,
                 "galerkin.structural_modes3d:solve_structural_modes_3d": _structural_modes_3d,
                 "galerkin.maxwell3d:solve_time_harmonic_electric_field_3d": _maxwell_field_3d,
                 "galerkin.maxwell3d:scattering_matrix_3d": _maxwell_scattering_3d,
+                # modal (TEM) ports (2026-12-15)
+                "galerkin.maxwell3d:solve_modal_ports_3d": _maxwell_modal_3d,
                 "galerkin.acoustics3d:solve_acoustic_pressure_3d": _acoustic_pressure_3d,
                 "galerkin.acoustics3d:solve_acoustic_modes_3d": _acoustic_modes_3d,
                 "galerkin.acoustics3d:PMLBox": _pml_box,
