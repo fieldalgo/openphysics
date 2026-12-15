@@ -1,0 +1,201 @@
+# CAD stage 7c: contact pairs after a part is replaced, and the supported scale and accuracy
+
+**English** | [한국어](../../locales/ko/pages/packages/simcase/cad_stage7c.md)
+
+[Documentation home](../../README.md) · [Experimental workspace](workspace.md#dimensioned-cad-documents) · [Version 14](cad_document_v14.md) · [Version 13](cad_document_v13.md) · [CAD support](cad_support.md)
+
+**Status: planned contract (draft for review).** This page is the contract for stage 7c of Studio CAD.
+It has two parts, which the user chose from the stage 7 list: what happens to the contacts of an
+assembly when a part is replaced or a STEP file is imported again (section 1), and a published statement
+of the scale and accuracy the CAD studies support (section 2). Partial recomputation and field transfer
+between meshes are not in this stage. 7c lands after stage 7b (contract version 14). The tracks of
+section 3 implement it; the acceptance cases are registered apart from them. A later change may amend
+this page; the amending change edits this page, its Korean counterpart and the affected tests together.
+
+**No new document version.** Neither part changes the document's grammar: an interface is still
+`{"bodies": [a, b], "state": "separated"}` (version 6 section 5) between qualified bodies (version 13
+section 7), and the readers of version 14 read every document of this stage. What changes is the
+worker's reply (protocol 10, section 1.1), the editing operations and their notices (sections 1.2 to
+1.5), an optional key of the run record (section 1.6) and the documentation (section 2).
+
+## 1. Contact pairs after a part is replaced or imported again
+
+Version 13 keeps a body entry or an interface of an instance whose part definition is replaced when the
+new part definition has a body with the same ID, and drops it otherwise (version 13 section 6); after an
+edit Studio lists the pairs that appeared and the pairs that no longer touch, without blocking a run
+(version 13 section 7 and question Q6). Two cases are left: a body whose ID changes loses its
+`separated` state without notice, and a body that keeps its ID may now be another body touching
+elsewhere. This section matches the touching pairs before and after a change by their geometry.
+
+### 1.1 The patch of a contact (worker protocol 10)
+
+The worker's `contacts`, in the reply to a part document and to an assembly, give each touching pair
+the patch it touches over, in the order of protocol 9 (the pair in body order):
+
+| Key | Meaning |
+|---|---|
+| `bodies` | the two qualified body IDs, in body order (as before) |
+| `area_mm2` | the contact area (as before) |
+| `centroid_mm` | the area centroid of the patch, in the assembly's (or the part document's) coordinates |
+| `normal` | the unit normal of the patch, outward from the first body |
+| `surface` | `plane`, `cylinder` or `other`, the kind of the two faces' common surface |
+
+A pair that touches over several separate patches gives one entry per patch, in the order of the first
+body's faces. Both requests move to protocol 10; a reply of protocol 9 has no patch and Studio then
+matches by body IDs alone, as version 13 does.
+
+### 1.2 Which pairs match
+
+A patch after the change **matches** a patch before when all five hold:
+
+1. **The same instances.** Its bodies belong to the same two instances (or to the same instance, for a
+   pair inside one), whatever their body IDs. The change at hand concerns one instance or one part
+   definition; a pair cannot move between instances.
+2. **The same surface kind.** A contact cannot turn from a plane into a cylinder and still be the same
+   interface the user chose.
+3. **The centroids within `max(1e-3 × d, 1e-3 mm)`**, d the larger bounding-box diagonal of the two
+   bodies after the change. This is a thousand times the contact rule of version 6 (`1e-6 × d`), wide
+   enough for a patch that moved with a dimension edit's rounding, narrow enough that two patches of one
+   pair on a part of ordinary size do not swap.
+4. **The normals within 1e-3 rad**, or opposite within 1e-3 rad when the body order of the pair flipped.
+   A replaced part that touches on the same face keeps its normal to rounding; a face turned by more
+   than about 0.06 degree is a different contact.
+5. **The areas within a factor of 2** (`0.5 ≤ A_after / A_before ≤ 2`). A part made shorter or longer
+   keeps its contact with a smaller or larger patch; a patch that grew or shrank more than that is
+   treated as another contact, which the user confirms.
+
+These are starting values; the cases of section 1.7 test each side of each edge, and a value that
+has to move after testing moves in a change of its own, with its reason.
+
+A patch before with exactly one matching patch after, which matches no other patch before, is **matched**.
+Two or more candidates on either side make every patch involved **ambiguous**.
+
+### 1.3 What carries over
+
+The operation that made the change (section 1.4) applies the result in the same history entry. Each
+patch before and after gets one status:
+
+| Status | When | What happens to `interfaces` |
+|---|---|---|
+| `kept` | matched, the same two body IDs | nothing changes |
+| `remapped` | matched, a body ID changed | a `separated` entry is rewritten to the new IDs; a bonded pair has no entry |
+| `changed` | the same two body IDs touch, but over no matching patch | the entry stays as it is and is flagged |
+| `ambiguous` | two or more candidates | nothing is carried; an entry of the old IDs stays, with no effect (version 6), and is flagged |
+| `gone` | a patch before without a match | its entry, if any, stays with no effect (version 6) |
+| `appeared` | a patch after without a match | none; the pair is bonded (version 6 default) |
+
+A pair touching over several patches carries over when every patch of it is `kept` or `remapped` to one
+new pair; otherwise it is `changed` or `ambiguous` as a whole. `changed` and `ambiguous` pairs are
+**unconfirmed** until the user chooses their state (section 1.5). Bonded pairs carry nothing, since
+bonded is the default; they are listed all the same, so that the user sees the topology change.
+
+### 1.4 The operations
+
+- `replaceCadInstancePart(doc, id, part, references)` (version 13 section 8) applies section 1.3 to the
+  pairs of that instance, from the worker's replies before and after.
+- **New:** `replaceCadFile(doc, file, {name, text})` replaces the text of a STEP file kept in the document
+  (version 7 section 3) in one history entry: `name`, `sha256`, `bytes` and `text` of the entry change, its
+  ID and the imports that read it stay. A text that version 7 refuses (encoding, size) is refused the
+  same way, with `CAD_IMPORT`. The imported bodies keep their IDs, so their contacts are `kept`, `changed`
+  or `gone`; their face references (`<body>/<import>/face/<n>`) follow version 7 section 5 and version 4
+  section 6 through the change record (a face whose STEP number no longer resolves becomes `unresolved`
+  with the reason `deleted`; a feature whose edge no longer resolves refuses the edit, version 7
+  section 6). In an assembly the edit changes every instance of the part definition (version 13
+  section 6) and section 1.3 applies to each. There was no such operation before; adding a file and
+  imports is `addImport` (version 7).
+- The state of a pair is set with the existing `setInterfaceState(doc, a, b, state)` (version 6 section
+  7, `workspace-cad-physics.mjs`): `separated` or `bonded`, in a history entry of its own.
+
+### 1.5 What Studio shows
+
+The notice of the change (`cadOperationNotice`) replaces version 13's `contacts` `{appeared, lost}` by a
+list, one entry per pair after the change and per pair before that has none, in body order:
+
+```json
+{"contacts": [
+  {"before": "~inst4:body3|inst5:body2", "after": "~inst4:body7|inst5:body2", "status": "remapped",
+   "state": "separated", "area_before_mm2": 200.0, "area_after_mm2": 180.0}]}
+```
+
+`before` and `after` are contact tags (version 6), `null` where a side has none; `state` is the state the
+next run will use. Studio shows the list in the notice, puts `changed` and `ambiguous` rows first, and
+offers for each of them **Keep separated** and **Make bonded**, each a `setInterfaceState`; choosing
+either confirms the row. Confirmation is held by the session, not stored in the document: reopening the
+file shows no flags. An edit that brings a confirmed pair back into question flags it again.
+
+**Before a run.** While pairs are unconfirmed, Studio shows the warning `CAD_CONTACT_UNCONFIRMED`
+beside the estimate, `params` `{"pairs"}`, one `{"contact", "status", "state"}` per pair: the pair's tag,
+its status and the state the run will use, worded for example "ambiguous → bonded (default)". It does
+not block the run (question Q6 of version 13 and the user's warn-only rule).
+
+**Refusals.** Choosing a state for a pair that does not touch is refused by `setInterfaceState`'s
+callers with `CAD_ID_UNKNOWN`, `params` `{contact}`; nothing else in this section refuses.
+
+### 1.6 The record
+
+A run started with unconfirmed pairs writes, in its record, the optional top-level key
+`unconfirmed_contacts` after `versions`: the list of the warning's `pairs`. A record without it was run
+with every pair confirmed or before this stage. Readers accept it or its absence; it is not part of what
+a record means (comparison and reproduction ignore it, as `measured`), but it makes a result computed
+with an unconfirmed carry-over traceable.
+
+### 1.7 Registered cases
+
+Each rule has a case (track E), with the independent check named:
+
+| Case | Change | Expected |
+|---|---|---|
+| RC1 | replace a part by `duplicateCadPart`'s copy | every pair `kept`; the record equals the run before bit for bit, apart from `run` and `measured` |
+| RC2 | replace by a part 1 mm shorter | the pair `kept`, both areas listed, a `separated` pair stays separated |
+| RC3 | replace by a part whose touching body has another ID | `remapped`, `separated` carried to the new IDs |
+| RC4 | two symmetric candidate patches | `ambiguous`, nothing carried, the warning before a run, the record's `unconfirmed_contacts` |
+| RC5 | the same body ID now touches on another face | `changed`, flagged |
+| RC6 | the instance moved off the contact | `gone`, its entry stays with no effect |
+| RC7 | a new touching pair | `appeared`, bonded |
+| RC8 | `replaceCadFile` with the same text | every pair `kept` |
+| RC9 | a wall of two slab instances held at two temperatures, with a `separated` interface, through RC3's replacement | the series resistance equals both the run before the replacement and the closed form `R = Σ tᵢ/(kᵢ A) + R_c` (no `R_c` when bonded) |
+| RC10 | patches placed just inside and just outside each edge of section 1.2 (centroid, normal, area) | each pair matches inside and does not outside |
+
+## 2. The supported scale and accuracy
+
+**Where.** `cad_support.md` (EN and KO) gains a section **Supported scale and accuracy**. It is written
+by a script from the registered cases' records and the recorded runs, never by hand; the script is
+deterministic (the same inputs give the same bytes), and CI regenerates it and fails when the page
+differs. Each number on it comes from a record or a recorded-run file named with its commit; a value
+with no recorded source is not allowed.
+
+**What it states.**
+
+- **Per physics and study kind** (steady heat, transient heat, electric, Joule, coupled Joule,
+  structural, thermo-structural, coupled thermo-elastic, sweep) and **model type** (part document,
+  assembly): the registered cases; the independent reference of each (a closed form, scikit-fem, or
+  another named tool); the element sizes and the tetrahedra tested; the parts and instances tested; the
+  error against the reference at each size and the observed order; and the largest run measured (its
+  tetrahedra, wall time and peak memory). A cell without a registered case reads "no registered case",
+  never a number.
+- **The limits, as they are.** Version 13's limits for assemblies (64 instances, 32 part definitions,
+  256 bodies) and version 12's (600 000 tetrahedra, the memory limit, 900 s a study), with no new limit.
+- **The time and memory model, with what it does not promise.** The thresholds of version 12 before
+  solving; the advisory per-path terms and the coupled advisory sum (version 14 section 9), the latter
+  resting on lower bounds; the typical iteration counts and the cases they were measured on; the
+  memory cap during the solve: the watchdog on Linux with the `RLIMIT_AS` backstop, on macOS best effort
+  with its measured overshoot and no backstop, on Windows provisional and not yet run.
+- **Validity.** The shapes measured (the 4:2:1 plate, the 40:1 bar, the 10 mm cube), the platforms
+  measured, and the commit each number comes from.
+
+## 3. Who changes what
+
+| Track | Changes |
+|---|---|
+| A — schema and editing | This page (EN and KO); the matching of section 1.2 and the statuses of 1.3 in `workspace-cad-assembly.mjs` (`cadContactNotice`), `replaceCadFile`, the notice's `contacts` list, the record readers' `unconfirmed_contacts` |
+| B — worker | Protocol 10: the patch of each contact (section 1.1), in part document and assembly replies |
+| C — solve | The run request's unconfirmed pairs written to the record; the timing and memory columns of section 2 from recorded runs |
+| D — Studio | The notice's rows and choices, the warning before a run, the record's key in the results; links to section 2 from the estimate |
+| E — acceptance | RC1 to RC10; the generator of section 2 and its inputs |
+
+## 4. Questions for review
+
+All answered by the coordinator (2026-12-15): no new document version; the operation for a STEP file
+is new (`replaceCadFile`) and the state of a pair reuses `setInterfaceState`; the warning does not block
+and names the state a run will use, and the record keeps the unconfirmed pairs; the tolerances of
+section 1.2 are starting values; no new limits.
