@@ -15,7 +15,7 @@
 import {allocateIds,cadSweepsNaming,reserveIds,validateCadDocument,referenceFeature,fileDigest,isFileText,CadDocumentError,CAD_DOCUMENT_VERSION,CAD_FILE_LIMIT,cadCreatesBody,
  CAD_PATTERN_KEYS}
  from './workspace-cad-schema.mjs';
-import {keepBodiesConsistent,noteRemovals} from './workspace-cad-physics.mjs';
+import {keepBodiesConsistent,noteRemovals,cadOperationNotice,markCadOperationNotice} from './workspace-cad-physics.mjs';
 
 /** ID prefixes of the commands (section 2 of versions 4, 5, 7 and 8). */
 export const CAD_COMMAND_PREFIXES=Object.freeze({sketch:'sketch',extrude:'extrude',revolve:'revolve',hole:'hole',boolean:'boolean',split_side:'split',
@@ -451,8 +451,10 @@ export function addImport(doc,{name,text,solids}){
  * {file}. The same text and name return the input unchanged.
  *
  * `listed` is {before, after}: the --step-list replies of the old and the new text (version 7 section
- * 10), which a file that imports read needs. Each import must still read the same solid
- * (checkCadFileSolids); a refused replacement changes nothing and no item is remapped.
+ * 10), which a file that imports read needs. Each import keeps its solid or is remapped to it
+ * (resolveCadFileSolids): a remap rewrites the import's item and occurrence, its faces go unresolved
+ * (cadRemapEffects) and cadOperationNotice lists it under `remapped` [{import, from, to}]; a refused
+ * replacement changes nothing.
  */
 export function replaceCadFile(doc,file,{name,text,listed=null}={}){
  if(doc?.kind==='assembly')throw new CadDocumentError('CAD_SCHEMA','','An assembly replaces a part definition\'s file through editCadPart.',{file});
@@ -471,10 +473,19 @@ export function replaceCadFile(doc,file,{name,text,listed=null}={}){
  if(imports.length&&f.sha256!==sha256){
   if(!listed?.before?.solids||!listed?.after?.solids)
    throw new CadDocumentError('CAD_SCHEMA','','Replacing a file that imports read needs the solid lists of both texts.',{file});
-  const refused=checkCadFileSolids(imports,listed.before.solids,listed.after.solids);
+  const {remaps,refused}=resolveCadFileSolids(imports,listed.before.solids,listed.after.solids);
   if(refused)throw new CadDocumentError('CAD_IMPORT',`/commands/${doc.commands.indexOf(imports.find(c=>c.id===refused.import))}`,
    refused.reason==='item'?'The new file has no solid at an import\'s number: it numbers its solids differently.'
     :'Another solid is at an import\'s number in the new file: it numbers its solids differently.',refused);
+  if(remaps.length){
+   // a remap rewrites the import's item and occurrence in this same history entry
+   const by=new Map(remaps.map(r=>[r.import,r]));
+   const commands=doc.commands.map(c=>by.has(c.id)?{...c,item:by.get(c.id).to,occurrence:[...by.get(c.id).occurrence]}:c);
+   const moved=cadRemapEffects({...doc,commands},doc.commands.filter(c=>by.has(c.id)).map(c=>({id:c.id,body:c.body})));
+   const files=[...doc.files];files[at]={id:f.id,name,sha256,bytes,text};
+   return markCadOperationNotice(validateCadDocument({...moved,files}),
+    {...(cadOperationNotice(doc)??{}),remapped:remaps.map(r=>({import:r.import,from:r.from,to:r.to}))});
+  }
  }
  const files=[...doc.files];files[at]={id:f.id,name,sha256,bytes,text};
  return validateCadDocument({...doc,files});
@@ -493,26 +504,78 @@ function meets(s,old){
  return Math.abs(v-w)<=OTHER_CAD.volume_rel*Math.abs(w)&&c.every((x,i)=>Math.abs(x-d[i])<=OTHER_CAD.box_mm);
 }
 /**
- * Stage 7c section 1.4: whether each import, in command order, reads the same solid in the new file. The
- * old solid is the one at the import's item and occurrence in `before`. Null when every import does, else
- * the first refusal's params {reason, import, item, occurrence, candidates}: `item` when the new file has
- * no solid there, `renumbered` when another solid is there (other product names or face count, or a
- * volume and centroid that miss the old solid's while a solid of the new file of the same names and face
- * count meets them). `candidates` lists {item, occurrence} of the new file's solids with the old solid's
- * product names, in reader order. The same solid with changed measures is allowed.
+ * Stage 7c section 1.4 (cad_stage7c.md, with version 7 section 4): how each import, in command order,
+ * reads the new file. The old solid is the one at the import's item and occurrence in `before`. A solid
+ * is the same as the old one when its product names and face count are equal, and meets it when its
+ * volume and centroid are also within the tolerances for files from other CAD systems.
+ * - the same solid at the import's item: kept, even at a changed size, unless it misses the old
+ *   solid's measures while another same solid of the new file meets them;
+ * - renumbered (no solid there, or another): among the new file's solids with the same product names
+ *   and occurrence path, the only one, or the only one of several that meets the old solid, is taken:
+ *   a remap {import, from, to, occurrence};
+ * - otherwise the first refusal's params {reason: `item` | `renumbered`, import, item, occurrence,
+ *   candidates}, candidates the new file's solids with the old one's product names, in reader order.
+ * Returns {remaps, refused} (refused null when every import is kept or remapped).
  */
-export function checkCadFileSolids(imports,before,after){
+export function resolveCadFileSolids(imports,before,after){
+ const remaps=[];
  for(const c of imports){
   const old=solidAt(before,c.item,c.occurrence);
   if(!old)continue;      // the old text did not read it: the replay refuses it as before
   const now=solidAt(after,c.item,c.occurrence);
-  const params=reason=>({reason,import:c.id,item:c.item,occurrence:[...c.occurrence],
-   candidates:after.filter(s=>sameList(s.names,old.names)).map(s=>({item:s.item,occurrence:[...s.occurrence]}))});
-  if(!now)return params('item');
-  if(!kindOf(now,old))return params('renumbered');
-  if(!meets(now,old)&&after.some(s=>s!==now&&kindOf(s,old)&&meets(s,old)))return params('renumbered');
+  const kept=now&&kindOf(now,old)&&!(!meets(now,old)&&after.some(s=>s!==now&&kindOf(s,old)&&meets(s,old)));
+  if(kept)continue;
+  let pool=after.filter(s=>sameList(s.names,old.names)&&sameList(s.occurrence,c.occurrence));
+  if(pool.length>1)pool=pool.filter(s=>meets(s,old));
+  if(pool.length===1){
+   // the one candidate is the solid already at the number (only its face count differed): nothing to rewrite
+   if(pool[0].item!==c.item)remaps.push({import:c.id,from:c.item,to:pool[0].item,occurrence:[...pool[0].occurrence]});
+   continue;
+  }
+  return {remaps,refused:{reason:now?'renumbered':'item',import:c.id,item:c.item,occurrence:[...c.occurrence],
+   candidates:after.filter(s=>sameList(s.names,old.names)).map(s=>({item:s.item,occurrence:[...s.occurrence]}))}};
  }
- return null;
+ return {remaps,refused:null};
+}
+
+/** Every string under `value` with its JSON pointer below `path`. */
+function* strings(value,path){
+ if(typeof value==='string')yield [value,path];
+ else if(Array.isArray(value))for(let i=0;i<value.length;i++)yield* strings(value[i],`${path}/${i}`);
+ else if(value&&typeof value==='object')for(const [k,v] of Object.entries(value))yield* strings(v,`${path}/${k}`);
+}
+/**
+ * What a remap does to the references of the remapped imports (stage 7c section 1.4, limitation): their
+ * faces are numbered anew, so every condition face `<body>/<import>/face/<n>` of them (in an assembly,
+ * qualified by each instance in `owners`) becomes unresolved with the reason `deleted`, and a feature or
+ * workplane that names one refuses the replacement (CAD_REF_UNRESOLVED at that field, version 7
+ * section 6). `remapped` lists the commands' {id, body}. Returns the document with its conditions (and an
+ * assembly's constraints) carried so.
+ */
+export function cadRemapEffects(doc,remapped,{owners=null}={}){
+ const bare=remapped.map(c=>`${c.body}/${c.id}/face/`);
+ const prefixes=owners?owners.flatMap(o=>bare.map(p=>`${o}:${p}`)):bare;
+ const hit=ref=>typeof ref==='string'&&prefixes.some(p=>ref.startsWith(p));
+ if(!owners){
+  const ids=new Set(remapped.map(c=>c.id));
+  for(const [i,cmd] of (doc.commands??[]).entries()){
+   if(cmd.op==='import'&&ids.has(cmd.id))continue;
+   for(const [ref,path] of strings(cmd,`/commands/${i}`))if(bare.some(p=>ref.startsWith(p)))
+    throw new CadDocumentError('CAD_REF_UNRESOLVED',path,`${ref} no longer resolves: its import was remapped to another solid of the new file.`,{face:ref});
+  }
+  for(const [ref,path] of strings(doc.workplanes??[],'/workplanes'))if(bare.some(p=>ref.startsWith(p)))
+   throw new CadDocumentError('CAD_REF_UNRESOLVED',path,`${ref} no longer resolves: its import was remapped to another solid of the new file.`,{face:ref});
+ }
+ const carry=(list,isConstraint)=>(list??[]).map(c=>{
+  if(!Array.isArray(c.faces))return c;      // an assembly's fixed constraint names an instance, no face
+  const lost=c.faces.filter(hit);
+  const items=(c.unresolved??[]).map(u=>({...u,candidates:(u.candidates??[]).filter(r=>!hit(r))}));
+  if(!lost.length&&!(c.unresolved??[]).some(u=>(u.candidates??[]).some(hit)))return c;
+  // a constraint keeps its two faces and lists the unresolved ones; a condition gives them up
+  return isConstraint?{...c,unresolved:[...items,...lost.map(face=>({face,reason:'deleted',candidates:[]}))]}
+   :{...c,faces:c.faces.filter(r=>!hit(r)),unresolved:[...items,...lost.map(face=>({face,reason:'deleted',candidates:[]}))]};
+ });
+ return {...doc,conditions:carry(doc.conditions,false),...(owners?{constraints:carry(doc.constraints,true)}:{})};
 }
 
 /**

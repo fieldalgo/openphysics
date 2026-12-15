@@ -11,6 +11,7 @@ import {validateCadDocument,readCadDocument,cadQualified,cadPartDocument,cadPart
 import {changeCadUnit} from './workspace-cad-document.mjs';
 import {transferConditions,CadRefusal} from './workspace-cad-selection.mjs';
 import {cadOperationNotice,markCadOperationNotice} from './workspace-cad-physics.mjs';
+import {replaceCadFile,cadRemapEffects} from './workspace-cad-features.mjs';
 
 // ---- what an operation returns besides its document ------------------------------------------------
 // kept with cadOperationNotice's, so Studio reads one notice whichever module made the document
@@ -190,6 +191,27 @@ export function replaceCadInstancePart(doc,id,part,references=null){
  const out={...doc,instances:doc.instances.map(y=>y.id===id?{...y,part}:y),constraints,conditions,
   bodies:doc.bodies.filter(b=>keeps(b.body)),interfaces:doc.interfaces.filter(i=>i.bodies.every(keeps))};
  return withNotice(validateCadDocument(out),{unresolved,bodies:droppedBodies,interfaces:droppedInterfaces});
+}
+
+/**
+ * Replace the text of a part definition's STEP file (stage 7c section 1.4): the part edit
+ * `editCadPart(doc, part, d => replaceCadFile(d, file, entry))`, `file` the ID within that part
+ * definition. When the new text renumbers a solid and an import is remapped, every condition and
+ * constraint face of that import on each instance of the part (`<instance>:<body>/<import>/face/<n>`)
+ * becomes unresolved (`deleted`), and the notice lists `remapped` [{import, from, to}] beside the part
+ * edit's own keys.
+ */
+export function replaceCadPartFile(doc,part,file,entry){
+ assembly(doc);
+ let inner=null;
+ const next=editCadPart(doc,part,d=>(inner=replaceCadFile(d,file,entry)));
+ const remapped=cadOperationNotice(inner)?.remapped??[];
+ if(!remapped.length)return next;
+ const ids=new Set(remapped.map(r=>r.import));
+ const commands=partOf(doc,part).commands.filter(c=>ids.has(c.id)).map(c=>({id:c.id,body:c.body}));
+ const owners=doc.instances.filter(x=>x.part===part).map(x=>x.id);
+ const out=validateCadDocument(cadRemapEffects(next,commands,{owners}));
+ return markCadOperationNotice(out,{...(cadOperationNotice(next)??{}),remapped});
 }
 
 // ---- constraints that need no solve --------------------------------------------------------------------
