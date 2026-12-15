@@ -1024,6 +1024,19 @@ def _axisymmetric_tm0():
                                         electrical_conductivity=0.0, reference_impedance={"bottom": 50.0})
 
 
+def _axisymmetric_tm0_sweep():
+    import numpy as np
+    from galerkin.axisymmetric_tm0 import sweep_axisymmetric_tm0
+    target, kwargs = _axisymmetric_tm0()
+    kwargs["frequency"] = np.array([1e9, 2e9, 3e9])
+    return sweep_axisymmetric_tm0, kwargs
+
+
+def _axisymmetric_tm0_sweep_evaluate():
+    target, kwargs = _axisymmetric_tm0_sweep()
+    return target(**kwargs).evaluate, dict(frequency=2e9)
+
+
 def _reduced_problem():
     from galerkin.mesh import layered_rectangle_mesh
     from galerkin.reduced_basis import AffineSteadyHeat
@@ -1221,7 +1234,10 @@ STRING_CASES = {"galerkin.thermal:solve_steady_heat": _steady_heat,
                 # axisymmetric H_phi inductance (2026-12-07)
                 "galerkin.axisymmetric_inductance:solve_axisymmetric_inductance": _axisymmetric_inductance,
                 # axisymmetric TM0 (2026-12-07)
-                "galerkin.axisymmetric_tm0:solve_axisymmetric_tm0": _axisymmetric_tm0}
+                "galerkin.axisymmetric_tm0:solve_axisymmetric_tm0": _axisymmetric_tm0,
+                # reduced-model TM0 sweeps (2026-12-15)
+                "galerkin.axisymmetric_tm0:sweep_axisymmetric_tm0": _axisymmetric_tm0_sweep,
+                "galerkin.axisymmetric_tm0:AxisymmetricTM0SweepResult.evaluate": _axisymmetric_tm0_sweep_evaluate}
 
 
 @pytest.fixture(scope="module")
