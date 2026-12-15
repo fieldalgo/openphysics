@@ -421,7 +421,7 @@
    ],
    "setup": {
     "base": "TR6",
-    "injection": "the heat mesh's reported deviation_mm of the cylinder's curved face replaced by 0 in the test (contract text; see contract_gaps)"
+    "injection": "the heat mesh's reported deviation_mm of the cylinder's curved face replaced by 0 in cad_mesh's PLC reply, through the stable test hook track C provides there (used by no route)"
    },
    "expect": {
     "refused": {
@@ -444,9 +444,6 @@
     "without_injection": "accepted (TR6)"
    },
    "contract": "v15 sections 9.4, 11 and 13 (TR7)",
-   "contract_gaps": [
-    "The injection needs a named point in the implementation (track C), so the test does not reach into internals that may move."
-   ],
    "status": "registered"
   },
   {
