@@ -180,7 +180,8 @@ UNIT_TOKEN = re.compile(r"_(k|m|s|w|j|jk|pa|deg|m2|um|nm|hz|v|a|w_m2|w_mk|w_m3|w
                         r"per_m|db_cm|db_90deg)$")
 #: arrays without a registry quantity: connectivity, ids, region and edge tables, text and JSON
 #: blocks; the union of the per-family structural lists, closed
-STRUCTURAL = {"triangles", "tetrahedra", "regions", "region_names", "triangle_regions", "edges", "tet_edges",
+STRUCTURAL = {"triangles", "tetrahedra", "regions", "region_names", "triangle_regions", "tetrahedron_regions",
+              "edges", "tet_edges",
               "edge_orientation", "edge_signs", "pec_edge_ids", "wall_names", "prescribed_node_ids",
               "prescribed_components", "electric_prescribed_node_ids", "thermal_prescribed_node_ids", "field_layout",
               "result_format", "metadata_json", "field_representation", "mode_tracking_json", "open_boundary_json",
