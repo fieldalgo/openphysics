@@ -760,7 +760,44 @@ def _axisymmetric_tm0():
                                         electrical_conductivity=0.0, reference_impedance={"bottom": 50.0})
 
 
+def _reduced_problem():
+    from galerkin.mesh import layered_rectangle_mesh
+    from galerkin.reduced_basis import AffineSteadyHeat
+    mesh = layered_rectangle_mesh([0.5, 1.0], 0.5, 2, 1)
+    kwargs = dict(mesh=mesh, thermal_conductivity={"layer0": (1.0, 2.0), "layer1": 3.0},
+                  prescribed_temperature={int(i): 300.0 for i in mesh.boundary["left"]}, heat_source_density=5.0)
+    return AffineSteadyHeat, kwargs
+
+
+def _reduced_method(name):
+    def case():
+        cls, kwargs = _reduced_problem()
+        return getattr(cls(**kwargs), name), dict(thermal_conductivity={"layer0": 1.5})
+    return case
+
+
+def _reduce_steady_heat():
+    from galerkin.reduced_basis import reduce_steady_heat
+    cls, kwargs = _reduced_problem()
+    return reduce_steady_heat, dict(problem=cls(**kwargs), training=[[1.0], [2.0]], relative_tolerance=1e-6)
+
+
+def _reduced_model_method(name):
+    def case():
+        solve, kwargs = _reduce_steady_heat()
+        return getattr(solve(**kwargs), name), dict(thermal_conductivity={"layer0": 1.5})
+    return case
+
+
 STRING_CASES = {"galerkin.thermal:solve_steady_heat": _steady_heat,
+                # reduced-basis steady heat (2026-12-15)
+                "galerkin.reduced_basis:AffineSteadyHeat": _reduced_problem,
+                **{f"galerkin.reduced_basis:AffineSteadyHeat.{name}": _reduced_method(name)
+                   for name in ("parameter_values", "thermal_conductivity_table", "coercivity_lower_bound",
+                                "continuity_upper_bound", "free_temperature", "solve")},
+                "galerkin.reduced_basis:reduce_steady_heat": _reduce_steady_heat,
+                **{f"galerkin.reduced_basis:ReducedSteadyHeat.{name}": _reduced_model_method(name)
+                   for name in ("solve", "check")},
                 "galerkin.fracture:crack_tip_integrals": _crack_tip_integrals,
                 "galerkin.transient_heat:solve_transient_heat": _transient_heat,
                 "galerkin.thermal3d:solve_steady_heat_3d": _steady_heat_3d,
