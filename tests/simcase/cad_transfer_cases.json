@@ -222,16 +222,16 @@
     "study": "joule",
     "scheme_S": [
      {
-      "electric_h_mm": 1,
+      "electric_h_mm": 2,
+      "heat_h_mm": 2
+     },
+     {
+      "electric_h_mm": 2,
       "heat_h_mm": 1
      },
      {
-      "electric_h_mm": 1,
+      "electric_h_mm": 2,
       "heat_h_mm": 0.5
-     },
-     {
-      "electric_h_mm": 1,
-      "heat_h_mm": 0.25
      }
     ],
     "scheme_B": [
@@ -247,7 +247,8 @@
       "electric_h_mm": 0.5,
       "heat_h_mm": 0.35
      }
-    ]
+    ],
+    "thermal": "the outer face held at 300 K, the others insulated (sigma constant: the density does not depend on it)"
    },
    "expect": {
     "closed_form": {
