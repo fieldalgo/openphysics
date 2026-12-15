@@ -134,12 +134,24 @@
     "transferred_vs_scikit_fem": {
      "max": 1e-12,
      "base": "relative to the source field's largest absolute value"
+    },
+    "mesh_independent": {
+     "source_set_to_closed_form": "the transfer's error alone: each target node's transferred value with the source's nodal values replaced by the closed form",
+     "per_node_exactness": {
+      "formula": "value - T(x) = -(q / 2k) sum_i lambda_i (x_i - x)^2, lambda_i the node's barycentric coordinates in the source tetrahedron section 9.2 locates it in",
+      "max": 1e-12,
+      "base": "relative to the closed form's largest absolute value"
+     },
+     "p1_ceiling": {
+      "formula": "max |value - T(x)| <= max over source tetrahedra of (q / 2k) w^2 / 4, w the tetrahedron's extent in x"
+     }
     }
    },
    "contract": "v15 sections 5, 9.2 and 13 (TR2)",
    "status": "registered",
    "notes": [
-    "Prototype measurement (track F, claude/cad7d-transfer 8f17471, run exactly as registered): the nodal maximum error's order in the finest pair 1.501 against the bound 1.5, a margin of 0.001; the transferred-only order 1.54; per-node exactness to 7e-16. The bound stays (coordinator); not E's own run."
+    "Prototype measurement (track F, claude/cad7d-transfer 8f17471, run exactly as registered): the nodal maximum error's order in the finest pair 1.501 against the bound 1.5, a margin of 0.001; the transferred-only order 1.54; per-node exactness to 7e-16. The bound stays (coordinator); not E's own run.",
+    "The contract (0b7adac67) adds the two mesh-independent checks; the nodal maximum's order depends on the mesh sequence (1.12 on a 10 x 5 x 5 mm slab in F's run), and a change of the mesh sequence that brings it below 1.5 comes back as a decision, the levels unchanged."
    ]
   },
   {
