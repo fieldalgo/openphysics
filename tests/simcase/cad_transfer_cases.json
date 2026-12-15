@@ -414,12 +414,12 @@
    ],
    "setup": {
     "geometry": "a solid cylinder, radius 10 mm, length 20 mm",
-    "study": "thermo_structural",
-    "mesh_heat": {
+    "study": "thermo_structural without heat: heat on heat_mesh, structure on mesh",
+    "heat_mesh": {
      "h_mm": 2,
      "curve_tolerance_mm": 0.1
     },
-    "mesh_structure": {
+    "mesh": {
      "h_mm": 0.5,
      "curve_tolerance_mm": 0.01
     }
@@ -432,7 +432,7 @@
     "max_outside_mm_le_limit": true,
     "nodes_outside_by_construction": "the fine structural mesh puts its boundary nodes on the true cylinder, and the coarse heat mesh's chords lie inside the convex surface, so those nodes sit just outside it"
    },
-   "contract": "v15 sections 9.4 and 13 (TR6)",
+   "contract": "v15 sections 5, 9.4 and 13 (TR6)",
    "status": "registered"
   },
   {
