@@ -88,7 +88,8 @@ The mesh and the solve can run apart, for example the mesh in another process (S
   body of a model with this (CAD document version 6). A solve refused at the heat balance raises `ValueError` with a
   `balance_error` attribute, the normalized balance that failed ([galerkin's rule](../galerkin/thermal3d.md)).
 - `simcase.solve_transient_heat3d(mesh, time, initial_temperature, prescribed_temperature, thermal_conductivity,
-  volumetric_heat_capacity, heat_source_density=None, inward_heat_flux=None, convection=None)` solves transient heat
+  volumetric_heat_capacity, heat_source_density=None, inward_heat_flux=None, convection=None,
+  interval_iteration=None)` solves transient heat
   on that mesh by backward Euler on the times `time` (s), from an initial temperature per node (K; a fixed node starts
   at its fixed value, so a fixed face at another temperature than the rest is a step at the first time), with a
   conductivity (W/(m K)) and a volumetric heat capacity (J/(m³ K)) per region and the source, flux and convection of
@@ -98,8 +99,16 @@ The mesh and the solve can run apart, for example the mesh in another process (S
   temperature. It returns `(solution, solver_version, level_error)`: galerkin's transient solution, its version and
   the level error of each interval. A failed balance raises `ValueError` with `balance_error` (the worst level error
   over the largest temperature) and `interval` (the first interval over the bound). Studio's CAD transient and Joule
-  routes solve with this (CAD document version 10).
-- `simcase.solve_electric3d(mesh, prescribed_electric_potential, electrical_conductivity)` solves steady electric
+  routes solve with this (CAD document version 10). With `interval_iteration` (galerkin's callback, without
+  `heat_source_density`) each interval's source is chosen by the callback's attempts against the solve's own
+  factorizations, one per step size, as the coupled loops use it; the checks then run once, on the accepted
+  intervals.
+- `simcase.element_values(mesh, by_region, temperature)` gives a property per tetrahedron from `{region name: number,
+  None or TemperatureTable}`: a table evaluated at each tetrahedron's mean nodal temperature, a number as given,
+  None as NaN. A tetrahedron outside its region's table raises `TableRangeError` with the region name. Studio's
+  coupled CAD runs evaluate their temperature tables with it.
+- `simcase.solve_electric3d(mesh, prescribed_electric_potential, electrical_conductivity, element_conductivity=None)`
+  solves steady electric
   conduction on the regions of that mesh that have an electrical conductivity (S/m, constant per region; a region
   without one is an insulator), with a fixed potential (V) per boundary name and every other face, including every
   face between a conducting and an insulating region, insulating. It solves on the sub-mesh of the conducting
@@ -108,6 +117,9 @@ The mesh and the solve can run apart, for example the mesh in another process (S
   conductors), `current_density` and `joule_power_density` per tetrahedron (0 in insulators), `conducting`,
   `inward_current` per name, `inward_electric_power` and `joule_power`. No conducting region, or a fixed-potential
   face off the conductors, raises `ValueError`. Studio's CAD electric and Joule routes solve with this.
+  `element_conductivity` ((T,) S/m in tetrahedron order) gives each conducting tetrahedron its own conductivity, as a
+  temperature table evaluated at its mean temperature does; `electrical_conductivity` then only says which regions
+  conduct.
 - `simcase.solve_linear_elastic3d(mesh, prescribed_displacement, youngs_modulus, poisson_ratio, traction=None,
   temperature=None, stress_free_temperature=None, linear_expansion_coefficient=None)` solves static small-strain
   elasticity on that mesh: prescribed displacements (m) per `(node, component)`, Young's modulus (Pa) and Poisson's

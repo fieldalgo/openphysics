@@ -407,8 +407,7 @@ class _Elastic:
             self.loads_n[load["id"]] = [float(x) for x in total]
 
     def _element(self, laws, T, prop):
-        from simcase import TableRangeError
-        from simcase.coupled3d import element_values
+        from simcase import TableRangeError, element_values
         try:
             return element_values(self.mesh.galerkin, laws, T)
         except TableRangeError as exc:
@@ -630,7 +629,7 @@ def _solve_thermoelastic(mesh, inputs, heat_inputs, el, report):
     values, ev, joule_fixed, electric_step, last = {}, None, None, None, {}
     if "electric" in inputs:
         if study_runs.coupled_joule(heat_inputs):
-            from simcase.coupled3d import _electric, element_values
+            from simcase import TemperatureTable, element_values, solve_electric3d
             e = heat_inputs["electric"]
             laws = study_runs.laws_of(e["sigma"])
             _, electrodes = study_runs._electrode_faces(mesh, e)
@@ -638,7 +637,10 @@ def _solve_thermoelastic(mesh, inputs, heat_inputs, el, report):
 
             def electric_step(T):
                 sigma = element_values(galerkin, laws, T)
-                solved, version = _electric(galerkin, potentials, laws, sigma)
+                # the regions that conduct (a table: any positive value), the conductivity given per tetrahedron
+                plain = {r: (None if v is None else (float(v) if not isinstance(v, TemperatureTable) else 1.0))
+                         for r, v in laws.items()}
+                solved, version = solve_electric3d(galerkin, potentials, plain, element_conductivity=sigma)
                 last.update(electric=solved, sigma=sigma, version=version)
                 return (np.asarray(solved.joule_power_density, dtype=float), sigma,
                         lambda T_star: element_values(galerkin, laws, T_star))
@@ -686,10 +688,11 @@ def _solve_thermoelastic(mesh, inputs, heat_inputs, el, report):
 
     def heat_run(grid, initial_temperature, capacity, interval_iteration):
         # no table of E or alpha: the capacity is fixed, so one heat solve's factorization serves every iterate
-        from simcase.thermal_transient3d import _iterated_heat3d
-        _, version, level = _iterated_heat3d(
+        from simcase import solve_transient_heat3d
+        _, version, level = solve_transient_heat3d(
             mesh.galerkin, grid, initial_temperature, problem["prescribed"], problem["thermal_conductivity"], capacity,
-            interval_iteration, inward_heat_flux=problem["inward_heat_flux"], convection=problem["convection"])
+            inward_heat_flux=problem["inward_heat_flux"], convection=problem["convection"],
+            interval_iteration=interval_iteration)
         step.update(version=version)
         levels.extend(np.atleast_1d(level))
 
