@@ -343,20 +343,20 @@
     "study": "thermo_structural with coupling.thermoelastic over a transient heat study",
     "levels": [
      {
-      "heat_h_mm": 2,
-      "structure_h_mm": 2.6
+      "heat_h_mm": 2.8,
+      "structure_h_mm": 3.64
      },
      {
-      "heat_h_mm": 1,
-      "structure_h_mm": 1.3
+      "heat_h_mm": 1.4,
+      "structure_h_mm": 1.82
      },
      {
-      "heat_h_mm": 0.5,
-      "structure_h_mm": 0.65
+      "heat_h_mm": 0.7,
+      "structure_h_mm": 0.91
      },
      {
-      "heat_h_mm": 0.25,
-      "structure_h_mm": 0.325
+      "heat_h_mm": 0.35,
+      "structure_h_mm": 0.455
      }
     ],
     "material": {
