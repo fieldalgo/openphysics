@@ -580,8 +580,10 @@ Added by the tracks as they land, in the order A, B, C, D.
   the measured peaks (peak/term 0.63 to 0.83), and its run at h 0.29 mm ended in `CAD_RUN_TIMEOUT`); on the
   structural conjugate-gradient path `145 + 7.0 × T / 1000` MB. On the cube the direct term is 1.33 to
   1.52 times the measured peaks (peak/term 0.66 to 0.75) and the conjugate-gradient term 1.12 to 1.18
-  times (0.85 to 0.89). Inputs of the per-path term: after meshing (a mesh the server already has), the
-  real T and n and the path galerkin takes. Before meshing, T and N are those of the memory model below
+  times (0.85 to 0.89). Inputs of the per-path term: the estimate route answers before meshing (it does
+  not read the mesh cache), so only the form before meshing is computed; a route that answered from a
+  mesh would take the real T and n and the path galerkin takes, which no route does yet. Before
+  meshing, T and N are those of the memory model below
   (1.85 times the expected count, N = 0.35 T), and n is bounded by N for electric and by 3N for
   structural, since the held nodes are not known yet. The structural path is taken as direct when
   3N ≤ 10 000; above that, whether galerkin factors directly depends on the supports' reach, which is not
