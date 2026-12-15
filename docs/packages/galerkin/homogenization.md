@@ -5,8 +5,8 @@
 [galerkin overview](overview.md)
 
 `galerkin.homogenization` computes the effective (homogenized) thermal conductivity tensor and
-the effective plane stiffness of a periodic two-dimensional microstructure from one unit cell
-meshed with P1 triangles: laminated layers, fibre or via arrays in a cross-section, filled
+the effective stiffness of a periodic microstructure from one unit cell meshed with P1 triangles
+(plane stiffness) or P1 tetrahedra (full 3D stiffness): laminated layers, fibre or via arrays in a cross-section, filled
 composites. NumPy values only; numpy and scipy are the only dependencies.
 
 ```python
@@ -52,9 +52,19 @@ shifted to zero mean; the reduced system Pᵀ A P (P the tie matrix) is solved o
 for all load cases. The primal (temperature or displacement) formulation gives tensors at or
 above the exact ones on a given geometry: the energy error is positive.
 
-**Not covered.** Parallelogram and other non-rectangular cells, non-matching edges, voids,
-quadratic elements, three dimensions, coupled (thermoelastic, piezoelectric) homogenization,
-nonlinear materials, JAX or PyTorch values.
+**Three dimensions.** A `Mesh3D` of P1 tetrahedra is a box cell: the faces x1, y1, z1 are tied to
+x0, y0, z0 and the edges and corners to the lower corner by composition; `mirror_octant_cell`
+reflects a mesh of the lower octant about its three upper faces. `homogenize_conductivity` then
+gives a (3, 3) tensor (a scalar or (3, 3) conductivity per region), and `homogenize_elasticity`
+(without `plane`, which a 3D cell refuses) an `ElasticityHomogenization3DResult`: `elasticity_tensor`
+(6, 6) Pa on Voigt [ε_xx, ε_yy, ε_zz, γ_yz, γ_xz, γ_xy] (engineering shear), `displacement`
+(6, N, 3) m and `stress` (6, T, 6) Pa in the same order. The linear solve is a sparse direct LU,
+whose cost grows quickly: a 32³-cube cell (35 937 nodes, 107 811 elastic unknowns) took about
+21 minutes and 6 GB on one thread, 24³ about 3 minutes.
+
+**Not covered.** Parallelogram and other non-box cells, non-matching faces, voids, quadratic
+elements, coupled (thermoelastic, piezoelectric) homogenization, nonlinear materials, iterative
+solvers, JAX or PyTorch values.
 
 ## Validation
 
@@ -75,6 +85,25 @@ errors run with `OPENPHYSICS_HOMOGENIZATION_FULL=1`.
 | H8 | all of the above | symmetric ≤ 1e-12, mean flux = energy tensor ≤ 1e-11, periodic residual ≤ 1e-12, positive definite | ≤ 8.0e-14, ≤ 2.0e-13, ≤ 1.6e-15 |
 | H9 | f = 0.5, k = 10, h = 0.005 | tied values equal; net flux through left and right edges cancels to 1e-12 | 0; ≤ 1.5e-13 |
 | H10 | 40 × 40 grid; circle staircase and checkerboard (k = 1, 10), circle plane strain | against stored scikit-fem 12.0.2 values (its own periodic mesh and P1): ≤ 1e-10 | 1.9e-14, 5.1e-14, 8.7e-14 |
+
+### Three dimensions
+
+Criteria T1–T7, fixed before the first 3D result and judged once; tests in
+`tests/galerkin/test_homogenization3d.py` (n = 24 and 32 with `OPENPHYSICS_HOMOGENIZATION_FULL=1`,
+about 45 minutes on one thread).
+
+| | case | criterion | measured |
+|---|---|---|---|
+| T1 | one material (k = 3.7, an anisotropic tensor, E = 70 GPa, ν = 0.33): `box_mesh` and a mirrored octant with jittered interior nodes | ≤ 1e-12 | ≤ 4.0e-15 |
+| T2 | the H2 layers stacked along x, y, z and as 45° stripes in the xy plane (the planes x − y = c are faces of the Kuhn tetrahedra) | ≤ 1e-11 | ≤ 6.0e-15 |
+| T3 | the H5 circle cell (f = 0.3) extruded by one layer of prisms: the 3D solution is z-invariant | conductivity: in-plane block = 2D, K_zz = ⟨k⟩, couplings 0; stiffness: (xx, yy, xy) block = 2D plane strain; out-of-plane shear C44 = K_yy, C55 = K_xx, C45 = K_xy of the 2D conductivity solve with k = μ (mapping fixed before the result) — ≤ 1e-11 (1e-12 for K_zz and couplings) | 2.7e-14, 1.9e-15, 6.4e-15; 4.6e-14; 1.2e-14 |
+| T4 | centred cube inclusion (side 0.5), equal μ = 1 GPa, λ = 1 and 10 GPa, n = 8–32 | deviatoric part ≤ 1e-11; hydrostatic stiffness above Hill's value and decreasing over nested meshes; n = 32 within 5e-3 | ≤ 7.7e-13; +1.46e-2, +4.99e-3, +2.57e-3, +1.59e-3 |
+| T5 | same cube, k = 1, 10 and (3 GPa, 0.35)/(70 GPa, 0.22) | Wiener and Reuss/Voigt bounds; K_xx decreasing over n = 8, 16, 32 | margins ≥ 1.30e-2; 1.38224, 1.35859, 1.34956 |
+| T6 | all of the above | symmetric ≤ 1e-12, Hill–Mandel ≤ 1e-11, periodic residual ≤ 1e-12, n³ independent nodes | ≤ 4.6e-15, ≤ 5.4e-14, ≤ 4.6e-15; 8, 27, 512 |
+| T7 | 8³ Kuhn grid: cube (isotropic and anisotropic matrix), staircase sphere f = 0.2 in elasticity | against stored scikit-fem 12.0.2 values (its MeshTet P1 assembly, periodic tying written separately) ≤ 1e-10 | 2.9e-14, 1.0e-14, 5.5e-14 |
+
+All met. The T4 bulk error falls as h^1.65 between n = 16 and 32 (the cube's edges and corners are
+singular), not as h².
 
 **H3 exponent.** At a checkerboard corner the solution behaves as r^λ. Carrying (φ, k∂θφ)
 through the four quadrants with the transfer matrix [[c, s/(kλ)], [−kλs, c]]
