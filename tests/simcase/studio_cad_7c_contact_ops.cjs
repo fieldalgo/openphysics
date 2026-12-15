@@ -97,29 +97,57 @@ test('startCadRun sends the unconfirmed pairs, and nothing without them',async()
  assert.deepEqual(sent[0].unconfirmed_contacts,pairs);assert.equal('unconfirmed_contacts' in sent[1],false);
 });
 
-test('checkCadFileSolids: each import must still read the same solid (section 1.4)',async()=>{
+test('resolveCadFileSolids: kept, remapped, or refused (section 1.4)',async()=>{
  const F=await import(root+'workspace-cad-features.mjs');
  const imports=[{op:'import',id:'import2',item:204,occurrence:[0]},{op:'import',id:'import4',item:362,occurrence:[0]}];
  const a=[204,['Boxes'],6,1000,[5,5,5],[0]],b=[362,['Boxes'],6,1000,[15,5,5],[0]];
- const before=listing(a,b).solids,check=after=>F.checkCadFileSolids(imports,before,listing(...after).solids);
- assert.equal(check([a,b]),null,'the same file');
- // the same solids at a changed size: allowed
- assert.equal(check([[204,['Boxes'],6,1200,[5,5,6],[0]],[362,['Boxes'],6,1200,[15,5,6],[0]]]),null);
- // written again in the other order: 204 names no solid
- assert.deepEqual(check([[207,['Boxes'],6,1000,[15,5,5],[0]],[362,['Boxes'],6,1000,[5,5,5],[0]]]),
-  {reason:'item',import:'import2',item:204,occurrence:[0],candidates:[{item:207,occurrence:[0]},{item:362,occurrence:[0]}]});
- // another solid at 362 while the true one (at 400) meets the old measures: renumbered
- assert.equal(check([a,[362,['Boxes'],6,1000,[5,5,5],[1]],[362,['Boxes'],6,1000,[25,5,5],[0]],[400,['Boxes'],6,1000,[15,5,5],[0]]]).reason,'renumbered');
- // other product names or another face count at the number: renumbered
- assert.equal(check([a,[362,['Other'],6,1000,[15,5,5],[0]]]).reason,'renumbered');
- assert.deepEqual(check([a,[362,['Other'],6,1000,[15,5,5],[0]]]).candidates,[{item:204,occurrence:[0]}]);
- assert.equal(check([a,[362,['Boxes'],7,1000,[15,5,5],[0]]]).reason,'renumbered');
- // the tolerances for files from other CAD systems: volume relative 1e-5, centroid 1e-3 mm
- const near=(dv,dc)=>check([a,[362,['Boxes'],6,1000*(1+dv),[15+dc,5,5],[0]],[500,['Boxes'],6,1000,[15,5,5],[0]]]);
- assert.equal(near(0.9e-5,0),null,'within: the solid at the number meets the old one');
- assert.equal(near(1.1e-5,0).reason,'renumbered','beyond the volume tolerance while another meets');
- assert.equal(near(0,0.9e-3),null);
- assert.equal(near(0,1.1e-3).reason,'renumbered','beyond the centroid tolerance while another meets');
+ const before=listing(a,b).solids,run=after=>F.resolveCadFileSolids(imports,before,listing(...after).solids);
+ assert.deepEqual(run([a,b]),{remaps:[],refused:null},'the same file');
+ // the same solids at a changed size: kept, items unchanged
+ assert.deepEqual(run([[204,['Boxes'],6,1200,[5,5,6],[0]],[362,['Boxes'],6,1200,[15,5,6],[0]]]),{remaps:[],refused:null});
+ // written again in the other order: each import remapped to the solid that meets it (two same-named candidates)
+ assert.deepEqual(run([[207,['Boxes'],6,1000,[15,5,5],[0]],[362,['Boxes'],6,1000,[5,5,5],[0]]]),{refused:null,remaps:[
+  {import:'import2',from:204,to:362,occurrence:[0]},{import:'import4',from:362,to:207,occurrence:[0]}]});
+ // one same-named solid with the occurrence path: remapped to it even at a changed size
+ const one=F.resolveCadFileSolids([imports[0]],[before[0]],listing([300,['Boxes'],6,2000,[9,9,9],[0]],[301,['Boxes'],6,1000,[5,5,5],[1]]).solids);
+ assert.deepEqual(one,{refused:null,remaps:[{import:'import2',from:204,to:300,occurrence:[0]}]},'another occurrence is no candidate');
+ // RC13: two candidates, one meets the old solid: the tie-break takes it
+ assert.deepEqual(run([[210,['Boxes'],6,1000,[5,5,5],[0]],[211,['Boxes'],6,1000,[40,5,5],[0]],b]).remaps,[{import:'import2',from:204,to:210,occurrence:[0]}]);
+ // RC13b: two candidates and both meet, or neither: refused, both named; `item` as 204 names no solid
+ const both=run([[210,['Boxes'],6,1000,[5,5,5],[0]],[211,['Boxes'],6,1000,[5,5,5],[0]],b]);
+ assert.deepEqual(both.refused,{reason:'item',import:'import2',item:204,occurrence:[0],candidates:[{item:210,occurrence:[0]},{item:211,occurrence:[0]},{item:362,occurrence:[0]}]});
+ assert.equal(run([[210,['Boxes'],6,2000,[1,1,1],[0]],[211,['Boxes'],6,3000,[2,2,2],[0]],b]).refused.reason,'item');
+ // another solid at the number (other names), no same-named candidate with the path: renumbered, refused
+ const other=F.resolveCadFileSolids([imports[1]],[before[1]],listing(a,[362,['Other'],6,1000,[15,5,5],[0]]).solids);
+ assert.deepEqual(other,{remaps:[{import:'import4',from:362,to:204,occurrence:[0]}],refused:null},'the one same-named solid with the path is taken');
+ const none=F.resolveCadFileSolids([imports[1]],[before[1]],listing([362,['Other'],6,1000,[15,5,5],[0]]).solids);
+ assert.deepEqual(none.refused,{reason:'renumbered',import:'import4',item:362,occurrence:[0],candidates:[]});
+ // the tolerances for files from other CAD systems decide the tie-break: volume 1e-5, centroid 1e-3 mm
+ const tie=(dv,dc)=>run([[210,['Boxes'],6,1000*(1+dv),[5+dc,5,5],[0]],[211,['Boxes'],6,1000,[40,5,5],[0]],b]);
+ assert.equal(tie(0.9e-5,0).remaps[0].to,210);assert.equal(tie(1.1e-5,0).refused.reason,'item');
+ assert.equal(tie(0,0.9e-3).remaps[0].to,210);assert.equal(tie(0,1.1e-3).refused.reason,'item');
+ // the solid at the number missing the old measures while a same one meets them: renumbered, then remapped
+ assert.deepEqual(run([a,[362,['Boxes'],6,1000,[25,5,5],[0]],[400,['Boxes'],6,1000,[15,5,5],[0]]]).remaps,[{import:'import4',from:362,to:400,occurrence:[0]}]);
+});
+
+test('a remap rewrites the import in the same edit, unresolves its faces and lists it; features on its faces refuse',async()=>{
+ const F=await import(root+'workspace-cad-features.mjs'),S=await import(root+'workspace-cad-schema.mjs'),P=await import(root+'workspace-cad-physics.mjs');
+ const text='ISO-10303-21;\nEND-ISO-10303-21;\n',next='ISO-10303-21;\nHEADER;\nEND-ISO-10303-21;\n';
+ const doc=S.validateCadDocument({format:'openphysics-cad',version:13,name:'File',unit:'mm',next_id:5,
+  files:[{id:'file1',name:'a.step',...S.fileDigest(text),text}],workplanes:[],
+  commands:[{op:'import',id:'import2',file:'file1',body:'body3',item:1,occurrence:[]}],materials:[],bodies:[],interfaces:[],
+  conditions:[{id:'bc4',kind:'fixed_temperature',kelvin:300,faces:['body3/import2/face/7'],unresolved:[]}],studies:[]});
+ const listed={before:listing([1,['Slab'],6,1000,[5,5,5]]),after:listing([9,['Slab'],6,1000,[5,5,5]])};
+ const out=F.replaceCadFile(doc,'file1',{name:'b.step',text:next,listed});
+ assert.deepEqual(out.commands,[{op:'import',id:'import2',file:'file1',body:'body3',item:9,occurrence:[]}]);
+ assert.deepEqual(out.conditions[0].faces,[]);
+ assert.deepEqual(out.conditions[0].unresolved,[{face:'body3/import2/face/7',reason:'deleted',candidates:[]}]);
+ assert.deepEqual(P.cadOperationNotice(out).remapped,[{import:'import2',from:1,to:9}]);
+ // a fillet on the remapped import's edges refuses the replacement, as any edit whose edge no longer resolves
+ const filleted={...doc,next_id:7,commands:[...doc.commands,{op:'fillet',id:'fillet5',body:'body3',radius:1,
+  edges:[{id:'e6',faces:['body3/import2/face/7','body3/import2/face/8']}]}]};
+ assert.throws(()=>F.replaceCadFile(filleted,'file1',{name:'b.step',text:next,listed}),
+  e=>e.code==='CAD_REF_UNRESOLVED'&&e.path==='/commands/1/edges/0/faces/0'&&e.params.face==='body3/import2/face/7');
 });
 
 test('a refused replacement changes nothing and remaps no item',async()=>{
@@ -129,8 +157,10 @@ test('a refused replacement changes nothing and remaps no item',async()=>{
   files:[{id:'file1',name:'a.step',...S.fileDigest(text),text}],workplanes:[],
   commands:[{op:'import',id:'import2',file:'file1',body:'body3',item:1,occurrence:[]}],materials:[],bodies:[],interfaces:[],conditions:[],studies:[]});
  const copy=JSON.stringify(doc);
- assert.throws(()=>F.replaceCadFile(doc,'file1',{name:'b.step',text:next,listed:{before:SAME,after:listing([2,['Slab'],6,1000,[5,5,5]])}}),
-  e=>e.code==='CAD_IMPORT'&&e.params.reason==='item'&&e.params.import==='import2'&&JSON.stringify(e.params.candidates)==='[{"item":2,"occurrence":[]}]'&&e.path==='/commands/0');
+ // two same-named candidates, neither meeting the old solid
+ const after=listing([2,['Slab'],6,2000,[1,1,1]],[3,['Slab'],6,3000,[2,2,2]]);
+ assert.throws(()=>F.replaceCadFile(doc,'file1',{name:'b.step',text:next,listed:{before:SAME,after}}),
+  e=>e.code==='CAD_IMPORT'&&e.params.reason==='item'&&e.params.import==='import2'&&JSON.stringify(e.params.candidates)==='[{"item":2,"occurrence":[]},{"item":3,"occurrence":[]}]'&&e.path==='/commands/0');
  assert.equal(JSON.stringify(doc),copy);
 });
 
@@ -143,4 +173,45 @@ test('the refusal is worded in English and Korean with the candidates',async()=>
  assert.match(m.en,/the new file has no solid 204 at the placement import2 reads: it numbers its solids differently\. The file was not replaced; the new file has no solid of the same name\.$/);
  // the import's own refusal of version 7 keeps its words
  assert.match(K.cadRefusal({code:'CAD_IMPORT',params:{reason:'item',item:5},path:'/commands/0'},null).en,/^The import cannot be made.*the file has no solid 5 at that placement/);
+});
+
+test('in an assembly the remapped import\'s faces go unresolved on every instance, and the notice lists the remap',async()=>{
+ const F=await import(root+'workspace-cad-features.mjs'),S=await import(root+'workspace-cad-schema.mjs'),A=await import(root+'workspace-cad-assembly.mjs'),P=await import(root+'workspace-cad-physics.mjs');
+ const text='ISO-10303-21;\nEND-ISO-10303-21;\n',next='ISO-10303-21;\nHEADER;\nEND-ISO-10303-21;\n';
+ const part=S.validateCadDocument({format:'openphysics-cad',version:13,name:'Slab',unit:'mm',next_id:5,files:[{id:'file1',name:'a.step',...S.fileDigest(text),text}],workplanes:[],
+  commands:[{op:'import',id:'import2',file:'file1',body:'body3',item:1,occurrence:[]}],materials:[],bodies:[],interfaces:[],
+  conditions:[{id:'bc4',kind:'fixed_temperature',kelvin:300,faces:['body3/import2/face/7'],unresolved:[]}],studies:[]});
+ const doc=A.makeCadAssembly(part),pid=doc.parts[0].id,inst=doc.instances[0].id;
+ assert.deepEqual(doc.conditions[0].faces,[`${inst}:body3/import2/face/7`]);
+ const listed={before:listing([1,['Slab'],6,1000,[5,5,5]]),after:listing([9,['Slab'],6,1000,[5,5,5]])};
+ const out=A.replaceCadPartFile(doc,pid,'file1',{name:'b.step',text:next,listed});
+ assert.equal(out.parts[0].commands[0].item,9);
+ assert.deepEqual(out.conditions[0].faces,[]);
+ assert.deepEqual(out.conditions[0].unresolved,[{face:`${inst}:body3/import2/face/7`,reason:'deleted',candidates:[]}]);
+ assert.deepEqual(P.cadOperationNotice(out).remapped,[{import:'import2',from:1,to:9}]);
+ // without a remap it is the part edit alone
+ const same=A.replaceCadPartFile(doc,pid,'file1',{name:'b.step',text:next,listed:{before:listed.before,after:listed.before}});
+ assert.deepEqual(same.conditions,doc.conditions);assert.equal(P.cadOperationNotice(same)?.remapped,undefined);
+});
+
+test('runCadEdit: after the transfer a remapped import\'s faces are unresolved even where a number is reused',async()=>{
+ const F=await import(root+'workspace-cad-features.mjs'),S=await import(root+'workspace-cad-schema.mjs'),T=await import(root+'workspace-cad-tree.mjs');
+ const M=await import(root+'workspace-model3d-history.mjs'),P=await import(root+'workspace-cad-physics.mjs');
+ const text='ISO-10303-21;\nEND-ISO-10303-21;\n',next='ISO-10303-21;\nHEADER;\nEND-ISO-10303-21;\n';
+ const doc=S.validateCadDocument({format:'openphysics-cad',version:13,name:'File',unit:'mm',next_id:5,
+  files:[{id:'file1',name:'a.step',...S.fileDigest(text),text}],workplanes:[],
+  commands:[{op:'import',id:'import2',file:'file1',body:'body3',item:1,occurrence:[]}],materials:[],bodies:[],interfaces:[],
+  conditions:[{id:'bc4',kind:'fixed_temperature',kelvin:300,faces:['body3/import2/face/7'],unresolved:[]}],studies:[]});
+ const listed={before:listing([1,['Slab'],6,1000,[5,5,5]]),after:listing([9,['Slab'],6,1000,[5,5,5]])};
+ const candidate=F.replaceCadFile(doc,'file1',{name:'b.step',text:next,listed});
+ // both replies name face/7: a transfer by number alone would keep the condition on it
+ const table=n=>({ok:true,protocol:10,bodies:[{id:'body3',face_table:[{index:0,reference:`body3/import2/face/${n}`,sources:[]}]}]});
+ const h=new M.Model3dHistory(doc,undefined,null);
+ const out=await T.runCadEdit({history:h,doc,reply:table(7),request:async()=>table(7)},candidate);
+ assert.equal(out.status,'recorded');
+ assert.deepEqual(out.doc.conditions[0].faces,[]);
+ assert.deepEqual(out.doc.conditions[0].unresolved,[{face:'body3/import2/face/7',reason:'deleted',candidates:[]}]);
+ assert.deepEqual(P.cadOperationNotice(out.doc).remapped,[{import:'import2',from:1,to:9}]);
+ // one Undo restores the text and the import
+ h.undo();assert.equal(h.doc.commands[0].item,1);assert.equal(h.doc.files[0].text,text);
 });

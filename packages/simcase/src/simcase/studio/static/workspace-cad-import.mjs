@@ -187,14 +187,15 @@ export async function exportStepFile(doc,{request,save,say,refusal}){
  * The STEP files a document keeps, each with Replace… (cad_stage7c.md section 1.4): the chosen file is
  * decoded strictly as on import and given to replaceCadFile (`ops.replaceCadFile`); the edit is applied
  * with its contact pairs matched in the same history entry (apply(next, label, {contacts})). In an
- * assembly each part definition's files are listed and replaced through the part edit,
- * `ops.editCadPart(doc, part, d => ops.replaceCadFile(d, file, entry))`, and the match covers every
- * instance of that part definition. say({en, ko}) reports a refusal, worded by refusal(e, doc). Both texts
+ * assembly each part definition's files are listed and replaced through the part edit (track A's
+ * replaceCadPartFile: editCadPart with replaceCadFile, and a remapped import's faces unresolved on every
+ * instance), and the match covers every instance of that part definition. say({en, ko}) reports a refusal, worded by refusal(e, doc). Both texts
  * are listed first through request('/api/model3d/cad/step-list', {name, text}) (stage 7c section 1.4:
- * each import must still read the same solid); a refused listing or replacement changes nothing.
+ * each import keeps or is remapped to its solid); a refused listing or replacement changes nothing.
+ * `notice`, the document's cadOperationNotice, says each remap of the last replacement.
  * Returns the section, or null when the document keeps no file.
  */
-export function mountStepFiles(host,doc,{word,apply,ops,say=null,refusal,request=null}){
+export function mountStepFiles(host,doc,{word,apply,ops,say=null,refusal,request=null,notice=null}){
  const assembly=doc?.kind==='assembly';
  const files=assembly?(doc.parts??[]).flatMap(p=>(p.files??[]).map(f=>({...f,key:`${p.id}/${f.id}`,part:p.id})))
   :(doc?.files??[]).map(f=>({...f,key:f.id,part:null}));
@@ -204,7 +205,7 @@ export function mountStepFiles(host,doc,{word,apply,ops,say=null,refusal,request
  const ul=el('ul',{});
  for(const f of files){
   const pick=el('input',{type:'file',accept:'.step,.stp',hidden:true,dataset:{replaceFile:f.key}});
-  const able=typeof ops?.replaceCadFile==='function'&&(!assembly||typeof ops?.editCadPart==='function')&&typeof request==='function';
+  const able=typeof (assembly?ops?.replaceCadPartFile:ops?.replaceCadFile)==='function'&&typeof request==='function';
   const button=el('button',{type:'button',disabled:!able},word('Replace…','교체…'));
   button.onclick=()=>pick.click();
   pick.onchange=async()=>{
@@ -219,7 +220,7 @@ export function mountStepFiles(host,doc,{word,apply,ops,say=null,refusal,request
     const listed={before:await list(f.name,f.text),after:await list(chosen.name,text)};
     if(!root.isConnected)return;      // drawn again meanwhile: this panel's document is no longer the model's
     const entry={name:chosen.name,text,listed};
-    next=assembly?ops.editCadPart(doc,f.part,d=>ops.replaceCadFile(d,f.id,entry)):ops.replaceCadFile(doc,f.id,entry);
+    next=assembly?ops.replaceCadPartFile(doc,f.part,f.id,entry):ops.replaceCadFile(doc,f.id,entry);
    }catch(e){return say(refusal(e,doc));}
    if(next===doc||JSON.stringify(next)===JSON.stringify(doc))return;
    const scope=assembly?new Set((doc.instances??[]).filter(i=>i.part===f.part).map(i=>i.id)):null;
@@ -227,6 +228,13 @@ export function mountStepFiles(host,doc,{word,apply,ops,say=null,refusal,request
   };
   const name=el('span',{translate:false});name.textContent=`${assembly?`${f.part} · `:''}${f.id} · ${f.name} · ${f.bytes} B`;
   ul.append(el('li',{dataset:{file:f.key}},name,' ',button,pick));
+ }
+ // stage 7c section 1.4: the last replacement's remaps (cadOperationNotice's `remapped`)
+ for(const r of notice?.remapped??[]){
+  const p=el('p',{className:'cad-step-files-remapped',dataset:{import:r.import}});
+  p.textContent=word(`${r.import} now reads solid #${r.to} of the new file (was #${r.from}): its faces were numbered anew, so pick them again.`,
+   `${r.import}은(는) 이제 새 파일의 솔리드 #${r.to}을(를) 읽습니다(이전 #${r.from}). 면 번호가 새로 매겨졌으니 면을 다시 고르세요.`);
+  box.append(p);
  }
  const note=el('p',{role:'status',className:'cad-step-files-note'});
  say??=t=>{if(t)note.textContent=word(t.en,t.ko);};

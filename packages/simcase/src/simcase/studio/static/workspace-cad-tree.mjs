@@ -11,6 +11,8 @@
 // editFeature, moveFeature, deleteFeature}. Without them the tree is shown read-only.
 import {cadLabel,applyCadEdit} from './workspace-cad-history.mjs';
 import {transferThroughEdit} from './workspace-cad-changes.mjs';
+import {cadOperationNotice,markCadOperationNotice} from './workspace-cad-physics.mjs';
+import {cadRemapEffects} from './workspace-cad-features.mjs';
 import {CAD_REPLAY} from './workspace-cad-document.mjs';
 import {cadRefusal,cadText} from './workspace-cad-ko.mjs';
 import {repairLines} from './workspace-cad-import.mjs';
@@ -137,10 +139,17 @@ export function movesGeometry(before,after){
  */
 export async function runCadEdit({history,doc,reply,request,label=null,current=()=>true,contacts=null},candidate){
  if(candidate?.version>=5&&candidate.kind!=='assembly'&&movesGeometry(doc,candidate)){
+  const notice=cadOperationNotice(candidate);
   const moved=await transferThroughEdit(doc,reply,candidate,d=>request(CAD_REPLAY,{doc:d}));
   if(!current())return {status:'stale'};
   if(!moved.ok)return {status:'refused',ok:false,refused:moved.refused,code:moved.code,path:moved.path,params:moved.params};
   candidate=moved.doc;
+  // stage 7c section 1.4: the transfer carries conditions from the document before, by face number; a
+  // remapped import's faces are numbered anew, so they are unresolved again whatever their numbers
+  if(notice?.remapped?.length){
+   const ids=new Set(notice.remapped.map(r=>r.import));
+   candidate=markCadOperationNotice(cadRemapEffects(candidate,doc.commands.filter(c=>ids.has(c.id)).map(c=>({id:c.id,body:c.body}))),notice);
+  }
  }
  // stage 7c section 1.3 (cad_stage7c.md): a replacement carries the contact pairs over by their geometry,
  // from the reply on screen and the edit's replay, in the same history entry. `contacts` is

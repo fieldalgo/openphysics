@@ -59,7 +59,12 @@ const calls = {
   replaceFile: ({doc, part, file, name, text, listed}) => A.editCadPart(doc, part, d => F.replaceCadFile(d, file, {name, text, listed})),
   // a part document's file; a refusal comes back as {refused: {code, params}}
   replacePartFile: ({doc, file, name, text, listed}) => {
-    try { return {doc: F.replaceCadFile(doc, file, {name, text, listed})}; }
+    try { const d = F.replaceCadFile(doc, file, {name, text, listed}); return {doc: d, notice: P.cadOperationNotice(d) ?? {}}; }
+    catch (e) { return {refused: {code: e.code, params: e.params}}; }
+  },
+  // an assembly's part definition file (editCadPart with replaceCadFile, and the remap's effects)
+  replaceAssemblyFile: ({doc, part, file, name, text, listed}) => {
+    try { const d = A.replaceCadPartFile(doc, part, file, {name, text, listed}); return {doc: d, notice: P.cadOperationNotice(d) ?? {}}; }
     catch (e) { return {refused: {code: e.code, params: e.params}}; }
   },
   match: ({before, after, rb, ra, scope}) => {
@@ -467,40 +472,47 @@ def imported(text, listed):
                 materials=[], bodies=[], interfaces=[dict(bodies=["body3", "body5"], state="separated")], conditions=[], studies=[])
 
 
-def test_rc12_a_renumbered_file_is_refused_naming_the_true_solid(worker):
-    text, listed = two_boxes()
-    again, relisted = two_boxes(swap=True)          # the same parts written again in the other order
-    old = {s["item"]: s for s in listed["solids"]}
-    new = {s["item"]: s for s in relisted["solids"]}
-    assert set(old) != set(new)                     # numbered anew (204/362 -> 207/362 on the pinned writer)
-    doc = imported(text, listed)
-    out = studio("replacePartFile", doc=doc, file="file1", name="boxes-again.step", text=again,
-                 listed=dict(before=listed, after=relisted))
-    refused = out["refused"]
-    assert refused["code"] == "CAD_IMPORT" and refused["params"]["reason"] in ("item", "renumbered")
-    p = refused["params"]
-    cmd = next(c for c in doc["commands"] if c["id"] == p["import"])
-    assert (p["item"], p["occurrence"]) == (cmd["item"], cmd["occurrence"])
-    # the true solid: the new file's solid with the old one's volume and centroid
-    was = old[cmd["item"]]["measure"]
-    true = [s for s in relisted["solids"] if s["measure"]["volume"] == pytest.approx(was["volume"], rel=1e-12)
-            and s["measure"]["centroid"] == pytest.approx(was["centroid"], abs=1e-9)]
-    assert len(true) == 1
-    assert {"item": true[0]["item"], "occurrence": true[0]["occurrence"]} in p["candidates"]
-    assert all(s["names"] == old[cmd["item"]]["names"] for s in relisted["solids"]
-               if {"item": s["item"], "occurrence": s["occurrence"]} in p["candidates"])
-    # where the old number still names a solid, that solid is another one: renumbered
-    other = [c for c in doc["commands"] if c["item"] in new]
-    assert other, "the swapped file keeps one of the numbers"
-    later = studio("replacePartFile", doc={**doc, "commands": other}, file="file1", name="b.step", text=again,
-                   listed=dict(before=listed, after=relisted))
-    assert later["refused"]["params"]["reason"] == "renumbered"
-    # the missing number alone: refused as `item`
-    gone = [c for c in doc["commands"] if c["item"] not in new]
-    assert gone
-    missing = studio("replacePartFile", doc={**doc, "commands": gone, "interfaces": []}, file="file1", name="b.step", text=again,
-                     listed=dict(before=listed, after=relisted))
-    assert missing["refused"]["params"]["reason"] == "item" and missing["refused"]["params"]["import"] == gone[0]["id"]
+def renumbered(text, by=1000):
+    """The same file written again with every entity numbered `by` higher, as a writer that numbers anew
+    gives it (STEP instance names are file-local, ISO 10303-21)."""
+    import re
+    head, data, tail = text.partition("DATA;")
+    return head + data + re.sub(r"#(\d+)", lambda m: "#%d" % (int(m.group(1)) + by), tail)
+
+
+def test_rc12_a_renumbered_file_is_remapped_and_its_faces_go_unresolved(worker):
+    import hashlib
+    text, item, occurrence = step_text(box_part("p"))
+    again = renumbered(text)
+    listed = dict(before=step_list(text), after=step_list(again))
+    assert [s["item"] for s in listed["after"]["solids"]] == [item + 1000]
+    digest = dict(sha256=hashlib.sha256(text.encode()).hexdigest(), bytes=len(text.encode()))
+    before = wall()
+    before["parts"] = [dict(id="partdef1", name="Imported", next_id=10, files=[dict(id="file2", name="slab.step", **digest, text=text)],
+                            workplanes=[], commands=[dict(op="import", id="import3", file="file2", body="body4", item=item, occurrence=occurrence)])]
+    before["bodies"] = [dict(body="inst2:body4", material="mat5"), dict(body="inst3:body4", material="mat6")]
+    before["interfaces"] = [dict(bodies=["inst2:body4", "inst3:body4"], state="separated")]
+    before["conditions"] = []
+    rb = replay(before)
+    ref = next(f["reference"] for b in rb["bodies"] if b["id"] == "inst3:body4" for f in b["face_table"] if f.get("reference"))
+    before["conditions"] = [k("bc8", "fixed_temperature", kelvin=400, faces=[ref], unresolved=[])]
+    rb = replay(before)
+    out = studio("replaceAssemblyFile", doc=before, part="partdef1", file="file2", name="slab-again.step", text=again, listed=listed)
+    after = out["doc"]
+    assert after["parts"][0]["commands"][0]["item"] == item + 1000
+    assert out["notice"]["remapped"] == [{"import": "import3", "from": item, "to": item + 1000}]
+    # every face reference of the remapped import goes unresolved, for the user to pick again
+    assert after["conditions"][0]["faces"] == []
+    assert after["conditions"][0]["unresolved"] == [{"face": ref, "reason": "deleted", "candidates": []}]
+    ra = replay(after)
+    m = studio("match", before=before, after=after, rb=rb, ra=ra, scope=["inst2", "inst3"])
+    assert rows(m["contacts"]) == [("~inst2:body4|inst3:body4", "~inst2:body4|inst3:body4", "kept", "separated")]
+    # the user picks the face again: the same face under its new number
+    new_refs = [f["reference"] for b in ra["bodies"] if b["id"] == "inst3:body4" for f in b["face_table"] if f.get("reference")]
+    assert ref not in new_refs and len(new_refs) == len([f for b in rb["bodies"] if b["id"] == "inst3:body4" for f in b["face_table"]])
+    picked = studio("resolve", doc=after, id="bc8", index=0, faces=[new_refs[0]])
+    assert picked["conditions"][0]["faces"] == [new_refs[0]] and picked["conditions"][0]["unresolved"] == []
+    replay(picked)
 
 
 def test_rc12b_the_same_solids_at_a_changed_size_are_allowed_and_matched(worker):
