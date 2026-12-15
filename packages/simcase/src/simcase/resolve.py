@@ -85,6 +85,9 @@ class Resolution:
         self.estimates: dict[str, float] = {}
         self._document = None
         self.coupled_inputs = frozenset()
+        #: the views of one multiphysics document share this dict (geometry block as canonical JSON ->
+        #: its evaluated region complex), so a block they all read is evaluated once; None elsewhere
+        self.geometry_complexes = None
 
     @property
     def ok(self) -> bool:
@@ -111,10 +114,13 @@ def resolve_text(raw) -> Resolution:
     return _resolve(tree, result)
 
 
-def resolve_tree(obj, *, from_python: bool = True, coupled_inputs=frozenset()) -> Resolution:
-    """Resolve a Python object (``Document.from_dict``): floats are read through their ``repr``."""
+def resolve_tree(obj, *, from_python: bool = True, coupled_inputs=frozenset(),
+                 geometry_complexes: dict | None = None) -> Resolution:
+    """Resolve a Python object (``Document.from_dict``): floats are read through their ``repr``.
+    ``geometry_complexes`` is the region-complex cache the views of one multiphysics document share."""
     result = Resolution()
     result.coupled_inputs = coupled_inputs
+    result.geometry_complexes = geometry_complexes
     tree, found = reader.read_with_diagnostics(obj) if from_python else (obj, [])
     if found:
         result.diagnostics.extend(found)
