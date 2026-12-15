@@ -295,13 +295,13 @@ does not help.
 An address-space limit cannot hold the cap itself: the address space a solve reserves without touching
 grows with the solve, 1.1 to 2.4 times its resident growth (a structural plate at h 0.5: 1381 MB of
 address space against a resident peak of 513 MB), so a limit near the cap would refuse runs whose
-memory fits. A backstop bounds runaway allocation instead: on Linux `RLIMIT_AS` at three times the limit plus the address
-space the child holds before the solve plus 64 MB (`rlimit_as`; of the factor k each measured run needs in
+memory fits. A backstop bounds runaway allocation instead: on Linux `RLIMIT_AS` at three times the limit plus 64 MB plus the
+address space the child has reserved but not made resident (`VmSize` less `VmRSS`) when the cap applies, after the warm-up below (`rlimit_as`; of the factor k each measured run needs in
 place of 3, the largest is 2.247, on the 40:1 bar at 394 000 tetrahedra, and every other is at most
 1.90), on
-Windows a job object's limit on committed memory at three times the limit plus 512 MB (`job_object`; provisional, not
+Windows a job object's limit on committed memory at three times the limit plus 64 MB plus 512 MB for the commit the child holds on entry (`job_object`; provisional, not
 yet run on Windows); an allocation beyond it fails and the solve raises `MemoryError`. macOS has no
-backstop. The thresholds of version 12 before solving remain the first check.
+backstop: a `MemoryError` there, the watchdog not having fired, is the generic failure. The thresholds of version 12 before solving remain the first check.
 
 A run stopped this way is refused with `CAD_RESULT_LIMIT` `reason` `memory`, `params`
 `{"reason", "limit", "mechanism", "peak_mb"}` (`limit` the cap in MB, `mechanism` the one that fired:
