@@ -265,10 +265,10 @@ def shell(scaled):
                          fixed_nodes=[n_in, n_out], transfer_s=t1 - t0))
         print("shell", scaled, h, "done", flush=True)
     for a, b in zip(rows, rows[1:]):
-        ratio = (a["electric_tets"] / b["electric_tets"]) ** (-1 / 3)
+        ratio = (b["electric_tets"] / a["electric_tets"]) ** (1 / 3)   # h_a / h_b from the tetrahedron counts
         for key in ("source_vs_P", "volume_vs_exact"):
             b[f"order_{key}"] = math.log(abs(a[key]) / abs(b[key])) / math.log(2.0)
-            b[f"order_{key}_h_eff"] = math.log(abs(a[key]) / abs(b[key])) / math.log(1 / ratio)
+            b[f"order_{key}_h_eff"] = math.log(abs(a[key]) / abs(b[key])) / math.log(ratio)
     return rows
 
 
