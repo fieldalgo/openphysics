@@ -61,6 +61,20 @@ vertices and edge midpoints of a `QuadraticMesh3D` (P2 for both, straight-sided)
 - Every face tag that carries a condition must lie entirely on tetrahedra of one medium:
   structural conditions on solid faces, acoustic conditions on fluid faces.
 
+`solve_vibroacoustic_modes_3d(mesh, *, solid_region_names, mass_density, youngs_modulus,
+poisson_ratio, speed_of_sound, prescribed_displacement=None, prescribed_acoustic_pressure=None,
+mode_count=1)` returns the `mode_count` lowest undamped coupled eigenfrequencies of
+
+K x = ω² M x, K = [[K_s, −S], [0, K_f]], M = [[M_s, 0], [Sᵀ, M_f]],
+
+as a `VibroacousticModes3DResult`: `frequency` (M,) Hz ascending, the real right eigenvectors
+`displacement` (N, 3, M) and `acoustic_pressure` (N, M), each mode scaled so its largest |p| is
+1 Pa (or its largest |u| is 1 m when it has no pressure), and `relative_residual` (M,), the
+residual ‖Kx − ω²Mx‖ relative to the uncancelled magnitudes ‖|K||x|‖ + ω²‖|M||x|‖. The pencil is
+not symmetric; it is balanced by the mass diagonal and solved by shift-invert Arnoldi just below
+zero. `prescribed_acoustic_pressure` takes zeros only. A fluid enclosed by rigid walls and the solid
+has a 0 Hz mode: a constant pressure with its static deflection.
+
 Refused with `ValueError`: an unknown or repeated name in `solid_region_names`; no solid or no
 fluid tetrahedra; no shared face between them; a tag on the wrong medium or on both; a nonzero
 prescribed displacement or one on a node without a solid tetrahedron; a frequency ≤ 0; a
@@ -70,7 +84,7 @@ inverse one-norm estimate of `structural_harmonic3d`. A relative residual above 
 
 ## Validation
 
-Criteria V1–V6 were registered before the coupled solve was written. The registration fixes
+Criteria V1–V6 (forced response) and M1–M3 (coupled modes) were registered before the coupled solve was written. The registration fixes
 the materials, meshes, frequencies and thresholds. Aluminium (E = 70 GPa, ν = 0.33,
 ρ = 2700 kg/m³), polymer (3 GPa, 0.35, 1200 kg/m³) and water (1000 kg/m³, 1500 m/s) are used.
 Errors are relative max norms over vertices. Single-thread run times on Linux are below 8 s per
@@ -87,6 +101,9 @@ test file.
 | V4 power balance: supplied (traction, body force, moving face) = absorbed (impedance) + Rayleigh dissipation | discrete identity | relative ≤ 1e-9 on V3 (real Z) and V1(a), P1 and P2 | met. With the sign of the fluid row's coupling flipped the imbalance is 2.0 (the check discriminates) |
 | V5 limits: a fluid of 1e-9 kg/m³; a fully held solid | `solve_structural_harmonic_3d`; `solve_acoustic_pressure_3d` | ≤ 1e-6; ≤ 1e-9 | met: 1.2e-14; 3.9e-15 |
 | V6 refusals, including the undamped coupled resonance of the V1(b) system at a discrete eigenfrequency | — | `ValueError` | met |
+| M1 coupled modes, V1 box, rod clamped at x = 0, rigid column end; nx = 24, 48, 96 | roots of M k_P cos(k_P L_s) k sin(k L_f) + cos(k L_f) ω²ρ sin(k_P L_s): 741.558286, 1480.100982, 2206.456604, 2852.147429, 3226.041647 Hz | P1: max error (nx 96) ≤ 5e-3, order (48 → 96) ≥ 1.8; P2: ≤ 1e-4, order (24 → 48) ≥ 3.5 | met: P1 8.1e-4, order 2.01; P2 3.7e-7, order 4.06 |
+| M2 coupled modes on the V3 geometry, rigid-walled, solid supported, lowest six | dense eigensolve of a scikit-fem pencil (balanced) | relative ≤ 1e-8 | met for the five nonzero modes: ≤ 3.3e-11 (P1, P2). The first mode is at 0 Hz; how to compare it was not registered, and after the first run both values are required below 1e-6 of the largest (post hoc interpretation) |
+| M3 residual of every returned pair (M1, M2) | — | ≤ 1e-8 | met |
 
 **V1 reference.** With M = λ + 2μ, k_P = ω/√(M/ρ_s) and k = ω/c, the rod has
 u = A cos k_P x + B sin k_P x and the column p = C e^{ik(x−L_s)} + D e^{−ik(x−L_s)}, with
@@ -123,7 +140,7 @@ the tests, not asserted:
 
 Tests: `tests/galerkin/test_vibroacoustics3d_rod.py` (V1, V4 on V1(a) and its sign check, V6),
 `test_vibroacoustics3d_sphere.py` (V2), `test_crosscheck_skfem_vibroacoustics3d.py` (V3, V4),
-`test_vibroacoustics3d_limits.py` (V5); meshes and closed forms in
+`test_vibroacoustics3d_limits.py` (V5), `test_vibroacoustics3d_modes.py` (M1–M3); meshes and closed forms in
 `tests/galerkin/vibroacoustics3d_cases.py`.
 
 ## Limits
