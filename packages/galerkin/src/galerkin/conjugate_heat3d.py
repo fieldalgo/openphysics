@@ -107,8 +107,8 @@ def _exterior_mask(tets, num_nodes):
     return (counts[inverse] == 1).reshape(-1, 4)
 
 
-def region_submesh_3d(mesh, region_names, interface_tag="interface"):
-    """The Mesh3D of the tetrahedra in ``region_names`` (for example the fluid, to solve the flow on).
+def region_submesh_3d(mesh, kept_regions, interface_tag="interface"):
+    """The Mesh3D of the tetrahedra in the regions named by ``kept_regions`` (for example the fluid, to solve the flow on).
 
     Nodes are renumbered in their original order. Every ``mesh.tagged_faces`` tag keeps the faces still on the
     exterior of the sub-mesh; the faces on its exterior that are interior to ``mesh`` are tagged
@@ -119,10 +119,10 @@ def region_submesh_3d(mesh, region_names, interface_tag="interface"):
         raise ValueError("mesh must be a galerkin.Mesh3D")
     if mesh.regions is None or mesh.region_names is None:
         raise ValueError("region_submesh_3d needs a mesh with named regions")
-    names = [region_names] if isinstance(region_names, str) else list(region_names)
+    names = [kept_regions] if isinstance(kept_regions, str) else list(kept_regions)
     unknown = [n for n in names if n not in mesh.region_names]
     if not names or unknown:
-        raise ValueError(f"region_names must name regions of the mesh {mesh.region_names}; unknown {unknown}")
+        raise ValueError(f"kept_regions must name regions of the mesh {mesh.region_names}; unknown {unknown}")
     if not isinstance(interface_tag, str) or interface_tag in mesh.tagged_faces:
         raise ValueError("interface_tag must be a str that is not already a tagged_faces tag")
     chosen = np.isin(mesh.regions, [mesh.region_names.index(n) for n in names])
@@ -145,11 +145,11 @@ def region_submesh_3d(mesh, region_names, interface_tag="interface"):
     interface = faces[sub_exterior & ~parent_exterior]
     if len(interface):
         tagged[interface_tag] = renumber[interface]
-    kept_regions = sorted(set(mesh.regions[chosen].tolist()))
-    index = {old: new for new, old in enumerate(kept_regions)}
+    region_ids = sorted(set(mesh.regions[chosen].tolist()))
+    index = {old: new for new, old in enumerate(region_ids)}
     regions = np.array([index[r] for r in mesh.regions[chosen].tolist()], dtype=int)
     return Mesh3D(mesh.nodes[used].copy(), renumber[tets], regions=regions,
-                  region_names=[mesh.region_names[r] for r in kept_regions], tagged_faces=tagged)
+                  region_names=[mesh.region_names[r] for r in region_ids], tagged_faces=tagged)
 
 
 # -- inputs ----------------------------------------------------------------------------------

@@ -38,7 +38,7 @@ from galerkin.conjugate_heat3d import region_submesh_3d, solve_conjugate_heat_3d
 크기의 `1e-12`까지) 맞추고, 다른 사면체에서는 속도가 0입니다. 그 사면체들과 공유하는 절점에서 속도가 0이 아니면(가장
 큰 속력의 `1e-12` 초과) 거부합니다: 유체–고체 계면은 미끄럼 없는 벽이어야 합니다.
 
-**`region_submesh_3d(mesh, region_names, interface_tag="interface")`**는 이름 붙은 영역만의 `Mesh3D`를 돌려줍니다.
+**`region_submesh_3d(mesh, kept_regions, interface_tag="interface")`**는 이름 붙은 영역만의 `Mesh3D`를 돌려줍니다.
 유동을 유체에서만 풀 때 씁니다. 면 태그는 여전히 외부인 면을 유지하고, 남긴 영역과 나머지 사이의 면에는
 `interface_tag`를 붙여 유동이 그곳에 미끄럼 없음 조건을 받을 수 있게 합니다.
 
