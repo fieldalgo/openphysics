@@ -108,7 +108,7 @@ class Page {
       } else if (message.method === 'Runtime.exceptionThrown') report.exceptions.push(message.params.exceptionDetails?.exception?.description || message.params.exceptionDetails?.text);
       else if (message.method === 'Runtime.consoleAPICalled' && message.params.type === 'error') report.consoleErrors.push(message.params.args.map(a => a.value ?? a.description).join(' '));
       else if (message.method === 'Network.requestWillBeSent' || message.method === 'Page.fileChooserOpened') this.events.push(message);
-      else if (message.method === 'Browser.downloadWillBegin' || message.method === 'Browser.downloadProgress') this.downloads.push(message);
+      else if (message.method === 'Browser.downloadWillBegin' || message.method === 'Browser.downloadProgress') this.downloads.push({...message, at: Math.round(performance.now())});
       else if (message.method && this.onEvent) this.onEvent(message);
     });
   }
@@ -227,6 +227,8 @@ try {
     const page = new Page(target.webSocketDebuggerUrl); await page.ready;
     for (const domain of ['Runtime', 'Page', 'DOM', 'Accessibility', 'Network']) await page.call(domain + '.enable');
     await page.call('Browser.setDownloadBehavior', {behavior: 'allow', downloadPath: downloads, eventsEnabled: true});
+    // the browser's product and version, for a download it cancels (Windows: canceled while "Scanning for malware")
+    if (!report.browserVersion) { const {product, revision, userAgent} = await page.call('Browser.getVersion'); report.browserVersion = {product, revision, userAgent}; }
     await page.call('Page.addScriptToEvaluateOnNewDocument', {source: 'delete window.showSaveFilePicker;delete Window.prototype.showSaveFilePicker;'});
     await page.call('Page.setInterceptFileChooserDialog', {enabled: true});
     page.process = owned.at(-1);
@@ -260,7 +262,7 @@ try {
     // the browser's download events since the last download taken
     try {
       report.missingDownload = {after: report.stages.at(-1)?.name ?? null, downloads: Object.keys(await listDownloads()),
-        events: events().map(e => ({method: e.method, ...e.params})),
+        events: events().map(e => ({method: e.method, at: e.at, ...e.params})), browserVersion: report.browserVersion ?? null, now: Math.round(performance.now()),
         ...await page.eval("({status:document.getElementById('file-status')?.textContent??null,dialogs:[...document.querySelectorAll('dialog[open]')].map(d=>d.textContent.slice(0,600)),active:document.activeElement?.id||document.activeElement?.tagName||null})")};
       console.log('[project browser] missing download', JSON.stringify(report.missingDownload));
       await page.screenshot('missing-download'); await save();
