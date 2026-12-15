@@ -53,10 +53,11 @@ test('protocol 9 places each instance by its stored placement, qualifies every n
  const r=run(['--plc','--h-mm=2'],pair(undefined,undefined,[k('c5','fixed_temperature',{faces:[F('inst2','side/left')],kelvin:400,unresolved:[]}),
   k('c6','fixed_temperature',{faces:[F('inst3','side/bottom')],kelvin:300,unresolved:[]})]));
  assert.equal(r.ok,true,r.refused);
- assert.equal(r.protocol,9);assert.equal(r.kind,'assembly');
+ assert.equal(r.protocol,10);assert.equal(r.kind,'assembly');
  assert.deepEqual(r.bodies.map(b=>[b.id,b.instance,b.part]),[['inst2:body3','inst2','partdef1'],['inst3:body3','inst3','partdef1']]);
+ // protocol 10 (cad_stage7c.md section 1.1): the patch in the assembly's coordinates, outward from inst2
  assert.deepEqual(r.contacts,[{area_mm2:100,bodies:['inst2:body3','inst3:body3'],faces:[[F('inst2','side/right'),F('inst3','side/top')]],
-  tag:'~inst2:body3|inst3:body3'}]);
+  patches:[{area_mm2:100,centroid_mm:[10,5,5],normal:[1,0,0],surface:'plane'}],tag:'~inst2:body3|inst3:body3'}]);
  // the part definition's geometry and the placed one, exact for a turn of 90 degrees about z
  const top=row(r,'inst3:body3',F('inst3','side/top'));
  assert.deepEqual(top.geometry,{point_mm:[0,10,0],normal:[0,1,0]});
