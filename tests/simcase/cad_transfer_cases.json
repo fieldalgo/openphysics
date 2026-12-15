@@ -273,8 +273,9 @@
     },
     "rescaled_total_vs_source_total_rel": 1e-12,
     "outside": {
+     "nodes_outside_min_at": "scheme S's finest level (electric h 2, heat h 0.35), and at least once in the case",
      "nodes_outside_min": 1,
-     "max_outside_mm_le_limit": true,
+     "max_outside_mm_le_limit": "at every level",
      "recorded": "max_outside_mm"
     },
     "scheme_S": {
