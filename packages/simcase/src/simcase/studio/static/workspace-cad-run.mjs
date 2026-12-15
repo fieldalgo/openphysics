@@ -135,14 +135,50 @@ function estimateBase(a){
  return {en:`About ${n(a.tetrahedra)} tetrahedra, ${n(a.nodes)} nodes, ${n(a.memory_mb)} MB and ${n(a.time_s)} s${limits.en}.`,
   ko:`사면체 약 ${nk(a.tetrahedra)}개, 절점 ${nk(a.nodes)}개, ${nk(a.memory_mb)} MB, ${nk(a.time_s)}초${limits.ko}.`};
 }
-/** Ask the estimate route for a run of `doc` (study or null) at the settings: {words} or {refusal, words}. */
+/**
+ * The time warning of an estimate (cad_document_v14.md section 9, "Time warning"), or null: the typical time
+ * above the study time limit, `time_s` > `limits.time_s` for a run, or for a sweep any point whose `time_s`
+ * is above it (`values`: the sweep's values, one per point; `transient`: the count is per time step). {key: 'time_over_limit', params: {time_s,
+ * limit_s} plus `iterations` (a coupled study's typical count) and `points` (a sweep's values concerned),
+ * en, ko}. It names the time and the limit and suggests a coarser mesh; it never stops a run from starting,
+ * and a worst-case time above the limit gives none.
+ */
+export function estimateWarning(a,{values=null,transient=false}={}){
+ const limit=a?.limits?.time_s;if(!Number.isFinite(limit))return null;
+ const typical=(x)=>Number.isFinite(x?.coupling?.iterations)?x.coupling.iterations:null;
+ let params;
+ if(Array.isArray(a.points)){
+  const over=a.points.map((p,k)=>({p,k})).filter(({p})=>p?.ok!==false&&Number.isFinite(p?.time_s)&&p.time_s>limit);
+  if(!over.length)return null;
+  const its=over.map(({p})=>typical(p)).filter(x=>x!==null);
+  params={time_s:Math.max(...over.map(({p})=>p.time_s)),limit_s:limit,...(its.length?{iterations:Math.max(...its)}:{}),
+   points:over.map(({k})=>Array.isArray(values)&&k<values.length?values[k]:k+1)};
+ }else{
+  if(!(Number.isFinite(a.time_s)&&a.time_s>limit))return null;
+  params={time_s:a.time_s,limit_s:limit,...(typical(a)!==null?{iterations:typical(a)}:{})};
+ }
+ return {key:'time_over_limit',params,...timeOverLimitText(params,{transient})};
+}
+/** The words of the time_over_limit warning from its parameters, {en, ko} (`transient`: the count is per time step). */
+export function timeOverLimitText({time_s,limit_s,iterations,points},{transient=false}={}){
+ const it=Number.isFinite(iterations),pts=Array.isArray(points)&&points.length;
+ const list=pts?points.map(String).join(', '):'';
+ return {
+  en:`${pts?`At ${points.length===1?'point':'points'} ${list}, the`:'The'} typical time, about ${n(time_s)} s${pts&&points.length>1?' at most':''}${it?` (${iterations} iterations${transient?' per time step':''})`:''}, is over the study time limit of ${n(limit_s)} s. A coarser mesh shortens it. The run can still be started; it stops at the limit.`,
+  ko:`${pts?`점 ${list}에서 `:''}보통 시간 약 ${nk(time_s)}초${(()=>{const q=[...(pts&&points.length>1?['가장 긴 점']:[]),...(it?[`${transient?'시간 단계마다 ':''}반복 ${iterations}회 기준`]:[])];return q.length?`(${q.join(', ')})`:'';})()}가 연구 시간 한도 ${nk(limit_s)}초를 넘습니다. 메시를 더 성기게 하면 줄어듭니다. 실행은 그대로 시작할 수 있으며, 한도에 이르면 멈춥니다.`,
+ };
+}
+/** Ask the estimate route for a run of `doc` (study or null) at the settings: {words}, with `warning` when the
+ * typical time is over the limit (estimateWarning), or {refusal, words}. */
 export async function estimateCadRun({post,doc,study=null,settings}){
  try{
   const a=await post(CAD_ESTIMATE,{doc,...(study?{study:study.id??study}:{}),...settings});
   // the refusal the run would give before meshing comes as an answer with a code, as the runs route answers
   if(a?.code){const r={code:a.code,params:a.params??{},path:a.path??null};return {refusal:r,words:cadRefusal(r,doc)??{en:a.refused??a.code,ko:a.refused??a.code}};}
   const st=study&&typeof study==='object'?study:(doc?.studies??[]).find(x=>x.id===study);
-  return {answer:a,words:estimateText(a,{transient:st?.kind==='transient_heat'||!!st?.time||!!(doc?.studies??[]).find(x=>x.id===st?.heat)?.time})};
+  const transient=st?.kind==='transient_heat'||!!st?.time||!!(doc?.studies??[]).find(x=>x.id===st?.heat)?.time;
+  const warning=estimateWarning(a,{values:st?.kind==='sweep'&&Array.isArray(st.values)?st.values:null,transient});
+  return {answer:a,words:estimateText(a,{transient}),...(warning?{warning}:{})};
  }catch(e){
   const r={code:e.code??e.body?.code,params:e.params??e.body?.params??{},path:e.path??e.body?.path??null};
   return {refusal:r,words:cadRefusal(r,doc)??{en:String(e.message??e),ko:String(e.message??e)}};

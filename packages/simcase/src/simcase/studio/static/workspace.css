@@ -644,3 +644,5 @@ svg.m3-triad{position:absolute;left:8px;bottom:8px;width:56px;height:56px;max-wi
 #cad-mesh-form{margin-top:1.3rem}#cad-mesh-form label{display:grid;gap:.25rem;margin-bottom:.4rem}
 
 #cad-heat{margin-top:1.3rem}#cad-heat form label{display:grid;gap:.25rem;margin-bottom:.4rem}#cad-heat article{border-top:1px solid #d4d9e1;padding:.45rem 0}#cad-heat article p{margin:.35rem 0}#cad-heat article button{margin:.2rem .3rem .2rem 0}
+/* version 14 (cad_document_v14.md section 9): the time warning beside an estimate; it does not block the run */
+.cad-estimate-warning{color:var(--warning)}
