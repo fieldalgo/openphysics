@@ -1,0 +1,139 @@
+{
+ "schema": "openphysics.reference-values/1",
+ "case": "maxwell3d_sweep_coax_section",
+ "physics": "time-harmonic 3D Maxwell (E field, lowest-order Nedelec edges) in a coax with a dielectric section, driven through first-order TEM port conditions: the 2 x 2 S at 41 frequencies from 0.5 to 20 GHz, lossless and lossy",
+ "comparison": "same-discretization",
+ "role": "blind code-to-code value for the reduced-model frequency sweep and the direct modal-port solve: the same mesh, element family, port mode recipe, weak form and port terms solved by an independent scikit-fem assembly, stored before any engine value of these cases",
+ "references": [
+  {
+   "tool": "scikit-fem",
+   "version": "12.0.2",
+   "build": "PyPI wheel scikit-fem-12.0.2",
+   "modified": {
+    "value": false,
+    "description": "unmodified PyPI wheel"
+   },
+   "license": "BSD-3-Clause",
+   "source": "https://github.com/kinnala/scikit-fem",
+   "install": {
+    "kind": "pip",
+    "command": "python -m pip install scikit-fem==12.0.2",
+    "lock": "pinned requirements kept in the private research repository"
+   },
+   "settings": {
+    "element": "ElementTetN1 (lowest-order Nedelec) volume, FacetBasis intorder=2 port faces",
+    "port mode": "ElementTriP1 Laplace on the port annulus",
+    "linear solver": "scipy.sparse.linalg.splu (SuperLU), direct"
+   },
+   "discretization": {
+    "kind": "lowest-order Nedelec tetrahedra on the registered coax mesh",
+    "nr": 2,
+    "nt": 16,
+    "nz": 60
+   },
+   "arrays": [
+    "S_*",
+    "frequency_hz"
+   ],
+   "execution": "in-process",
+   "independence": {
+    "product_loaded": false,
+    "inputs_from_product": false,
+    "note": "mesh, port potential, assembly, port terms, solve and edge integrals are the generator's own; the product mesh is matched by the canonical hash"
+   }
+  }
+ ],
+ "generator": {
+  "path": "private research repository",
+  "sha256": "cac5ce70ad3384b5f31545c4d36f1769c415b253342272258ff2152f28d6be17",
+  "command": "python coax_section_skfem.py REF.npz REF_meta.json; python make_record.py REF.npz REF_meta.json PRODUCT_COMMIT RECORD_DIR",
+  "product_commit": "e584cc31dbcd64e96634ce9099db238ac0aee524",
+  "clean": true
+ },
+ "generated_utc": "2026-12-15T09:18:21Z",
+ "environment": {
+  "python": "3.13.18",
+  "numpy": "2.5.5",
+  "os": "Linux",
+  "cpu": "x86_64",
+  "dtype": "complex128",
+  "backend/device": "cpu, SciPy 1.18.1 SuperLU"
+ },
+ "cost": {
+  "compile_s": null,
+  "compute_s": null,
+  "wall_time_s": 30.4,
+  "peak_rss_mb": null,
+  "threads": null,
+  "not_measured": [
+   "compile time",
+   "compute time apart from wall time",
+   "peak memory",
+   "BLAS thread count"
+  ]
+ },
+ "inputs": {
+  "case": "3D coax two-port with a dielectric section and TEM port modes, direct sweep by an independent scikit-fem assembly",
+  "geometry": "coax inner radius 0.25e-3 m, outer radius 1e-3 m, length 15e-3 m along z; ports z = 0 and z = 15e-3; all other exterior faces perfect electric conductor",
+  "mesh": "nodes (r_i cos t_j, r_i sin t_j, z_k), r_i = a + (b - a) i/2, t_j = 2 pi j/16, z_k = L k/60, id k*48 + i*16 + j; annulus quads (i, j)-(i+1, j)-(i+1, j+1)-(i, j+1) split along (i, j)-(i+1, j+1); each prism with bottom ids v0 < v1 < v2 and top w = v + 48 split into (v0 v1 v2 w0), (v1 v2 w0 w1), (v2 w0 w1 w2); canonical SHA-256 (per tetrahedron the four vertices sorted by (x, y, z), 12 float64 per row, rows sorted, C order) 8dcb805dcf9206476cd9336bd6321b9dfad8fbf17ab1813d0976c299114640b6",
+  "mesh_size": {
+   "nodes": 2928,
+   "tets": 11520,
+   "edges": 16432,
+   "free_edges": 10640
+  },
+  "material": "C1: eps_r = 10 for tetrahedra with centroid z in (5e-3, 10e-3), 1 elsewhere; C2: 10 + 0.5i there; mu_r = 1",
+  "frequency_hz": "41 points, numpy.linspace(0.5e9, 20e9, 41), stored as the array frequency_hz",
+  "c_m_per_s": 299792458.0,
+  "time_convention": "exp(-i omega t)",
+  "port_mode": "P1 Laplace potential phi on the port annulus (1 on r = a, 0 on r = b); mode edge value phi(lower id) - phi(higher id) on the port's edges, 0 elsewhere; the same in both ports",
+  "weak_form": "int curl E . curl F - k0^2 eps_r E . F dV - i k0 sum_ports int E_t . F_t dS = -2 i k0 int_driven e_t . F_t dS; bilinear; E_t = 0 on the walls; the ports touch eps_r = 1",
+  "S": "S_qd = (e_q^T B_q x divided by e_q^T B_q e_q - delta_qd) sqrt(n_q divided by n_d), n_p = e_p^T B_p e_p",
+  "thresholds": {
+   "S_absolute_reduced_model": 1e-06,
+   "S_absolute_direct": 1e-09
+  }
+ },
+ "matched": [
+  "registered mesh (canonical SHA-256 matched by both sides)",
+  "registered port mode recipe, weak form, port terms and S normalization"
+ ],
+ "not_matched": [
+  "assembly, port potential solve, edge orientation inside the solver and linear solver are independent implementations"
+ ],
+ "reference_self_check": [
+  "edge orientation: L2 projection of grad z onto the edge space differs from z_hi - z_lo by 1.3e-18",
+  "C1: largest relative residual 1.1e-11, reciprocity 2.9e-15, 1 - column power sums in [5.33e-09, 1.20e-05]",
+  "C2: largest relative residual 1.2e-11, reciprocity 2.4e-15, 1 - column power sums in [2.40e-02, 3.69e-01]"
+ ],
+ "failed_or_discarded": [],
+ "not_run": [
+  "macOS and Windows",
+  "rounding floor over node and tetrahedron reorderings (not measured)",
+  "other mesh levels",
+  "edge integrals (only S is stored)"
+ ],
+ "payload": {
+  "file": "maxwell3d_sweep_coax_section.npz",
+  "format": "npz",
+  "file_sha256": "57eed0f7d3164b13016ec92ea3fbe6240f432c803b890273248e477a8eff2d88",
+  "arrays": [
+   "S_C1",
+   "S_C2",
+   "frequency_hz"
+  ]
+ },
+ "values_sha256": "56d868cc27018aab6cb3278ca389039c43e23f3c80c5b6759e10cff23bf70233",
+ "content_sha256": "421425650ed0f522880923cbf8ee3979f62f23ae24607adfa82604f5b9d2b8d9",
+ "consumers": [
+  "tests/galerkin/test_crosscheck_skfem_maxwell3d_sweep.py"
+ ],
+ "provenance_status": "complete",
+ "not_recorded": {
+  "cost.compile_s": "no compile step; source: generator output",
+  "cost.compute_s": "only wall time was recorded; source: generator output",
+  "cost.peak_rss_mb": "not measured; source: generator output",
+  "cost.threads": "BLAS threads left at the default and not logged; source: generator output"
+ },
+ "regeneration": []
+}

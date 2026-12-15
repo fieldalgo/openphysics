@@ -236,6 +236,45 @@ Validation (`tests/galerkin/test_maxwell3d_modal.py`,
 - **Port mode energy**: e B e of the coax mode tends to 2π / ln(b/a) on three refinements
   (6.5e-2, 1.8e-2, 4.7e-3).
 
+## Frequency sweeps by model reduction
+
+`sweep_scattering_3d(mesh, *, frequency, relative_permittivity, port_faces, modes=None,
+absorbing_faces=None, relative_tolerance=1e-8, iteration_limit=30)` returns S over many
+frequencies from a reduced model, on Whitney edges. `modes=None` takes rectangular TE10
+ports under the rules of `scattering_matrix_3d`, and every frequency must lie in every
+port's single-mode band. Given modes, it takes the TEM ports of `solve_modal_ports_3d`.
+`frequency` is a strictly increasing sequence of at least three values in Hz.
+
+The system is affine in the coefficient functions 1, −k0², −ik0 and −iβ_p(k0), where
+β_p = √(k0² − (π/a)²) for a TE10 port. At each sample frequency, one factorization gives
+the field and its k0-derivative for every drive (multipoint Hermite moment matching).
+Their real and imaginary parts form a real orthonormal basis V, and the reduced system is
+the congruence VᵀA(k0)V. This keeps it complex symmetric, so S = Sᵀ to rounding, and keeps
+the semidefinite structure of every term. The samples start at the two ends and the middle
+of the requested frequencies. The greedy then adds the frequency where the relative
+residual |b − AVy| / |b| of the reduced solution is largest, until that residual is at
+most `relative_tolerance` or `iteration_limit` samples have been factorized. The residual
+is an estimate, not a bound: the Helmholtz operator is indefinite.
+
+`ScatteringSweep3DResult` holds `frequency`, `scattering_parameter` (F, P, P) with the
+definition of the per-frequency solver, `relative_residual` (F,), `sample_frequency`,
+`basis_size`, `greedy_residuals` (the largest residual after each step) and `converged`.
+`result.evaluate(frequency=...)` returns S of the reduced model at other frequencies inside the
+swept band without a full solve.
+
+Validation (`tests/galerkin/test_maxwell3d_sweep.py`,
+`tests/galerkin/test_crosscheck_skfem_maxwell3d_sweep.py`):
+
+- **Waveguide with a dielectric slab** (ε_r 4, and 4 + 0.2i; m = 3; 41 frequencies in
+  7.6–14.9 GHz): max |S − S_direct| 5.6e-14 and 5.2e-14 against `scattering_matrix_3d` at
+  every frequency (criterion 1e-6), |S − Sᵀ| ≤ 1e-10, largest singular value ≤ 1 + 1e-8. The
+  reduced model adds no error against the closed-form slab cascade beyond the direct solve's
+  (criterion 1e-6).
+- **Coax with a dielectric section**, blind stored values from an independent scikit-fem
+  12.0.2 direct sweep (ε_r 10 and 10 + 0.5i, 41 frequencies in 0.5–20 GHz, resonances at
+  9.48 and 18.96 GHz): max |S − S_stored| 2.5e-12 and 4.0e-12 (criterion 1e-6); the direct
+  modal-port solve 1.4e-11 and 1.2e-11 (criterion 1e-9).
+
 ## Limits
 
 - Edge elements of order 1 and 2 on straight-sided tetrahedra only; no curved geometry.
@@ -250,3 +289,5 @@ Validation (`tests/galerkin/test_maxwell3d_modal.py`,
 - The absorbing condition is first order: no PML.
 - Material constants are constant per tetrahedron.
 - The direct solve limits the problem size.
+- `sweep_scattering_3d` takes frequency-independent materials and Whitney edges only; its
+  residual is an error estimate, not a guaranteed bound.

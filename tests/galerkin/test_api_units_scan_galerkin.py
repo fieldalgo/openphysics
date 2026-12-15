@@ -338,6 +338,19 @@ def _maxwell_modal_3d():
                                       modes=modes)
 
 
+def _maxwell_sweep_3d():
+    import numpy as np
+    from galerkin.maxwell3d import sweep_scattering_3d
+    from galerkin.mesh3d import box_mesh
+    return sweep_scattering_3d, dict(mesh=box_mesh(.02, .01, .04, 2, 1, 4), frequency=np.linspace(8e9, 14e9, 5),
+                                     relative_permittivity=1.0, port_faces=["z0", "z1"])
+
+
+def _maxwell_sweep_evaluate():
+    target, kwargs = _maxwell_sweep_3d()
+    return target(**kwargs).evaluate, dict(frequency=9e9)
+
+
 def _acoustic_pressure_3d():
     from galerkin.acoustics3d import solve_acoustic_pressure_3d
     from galerkin.mesh3d import box_mesh
@@ -1012,6 +1025,9 @@ STRING_CASES = {"galerkin.thermal:solve_steady_heat": _steady_heat,
                 "galerkin.maxwell3d:scattering_matrix_3d": _maxwell_scattering_3d,
                 # modal (TEM) ports (2026-12-15)
                 "galerkin.maxwell3d:solve_modal_ports_3d": _maxwell_modal_3d,
+                # reduced-model frequency sweeps (2026-12-15)
+                "galerkin.maxwell3d:sweep_scattering_3d": _maxwell_sweep_3d,
+                "galerkin.maxwell3d:ScatteringSweep3DResult.evaluate": _maxwell_sweep_evaluate,
                 "galerkin.acoustics3d:solve_acoustic_pressure_3d": _acoustic_pressure_3d,
                 "galerkin.acoustics3d:solve_acoustic_modes_3d": _acoustic_modes_3d,
                 "galerkin.acoustics3d:PMLBox": _pml_box,
