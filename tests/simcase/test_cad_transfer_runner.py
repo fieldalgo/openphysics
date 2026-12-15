@@ -749,6 +749,62 @@ def face_mean(rec, part, face, values):
 tr4.documents = lambda: [tr4_document(lv) for lv in CASES["TR4"]["setup"]["levels"]]
 
 
+def coupling_runner():
+    """The stage 7b runner, whose corpus holds CJ1 and CE7 (cad_coupling_cases.json)."""
+    import test_cad_coupling_runner
+    return test_cad_coupling_runner
+
+
+def tr5_run():
+    """CJ1's document, its first time level (50 steps to 1000 s), with the electric part at h 0.5 mm and the heat
+    part at h 0.7 mm; the 7b runner's model and record, and this runner's record."""
+    C = coupling_runner()
+    setup = CASES["TR5"]["setup"]
+    cj1 = C.CASES["CJ1"]
+    model = C.Model(cj1)
+    for step in cj1["steps"]:
+        if step["op"] in C.EDITS:
+            getattr(model, step["op"])(step)
+    (step,) = [s for s in cj1["steps"] if s["op"] == "converge_time"]
+    n, level = next(C.level_studies(step["study"]))
+    keys = {k: v for k, v in level.items() if k != "coupling"}
+    two = study(C.STUDY, keys.pop("kind"), mesh=setup["mesh"], electric_mesh=setup["electric_mesh"],
+                coupling=level.get("coupling"), **keys)
+    two.pop("id"), two.pop("name")
+    reply, doc = model.reply(two, step["h_mm"], version=VERSION)
+    assert reply.get("ok"), {k: reply.get(k) for k in ("code", "path", "params", "refused")}
+    return C, model, step, n, C.Record(reply["record"], doc), Record(reply["record"], doc)
+
+
+@case("TR5")
+def tr5():
+    """CJ1's coupled Joule bar on two meshes: no CAD_COUPLING; the iterations per interval recorded; the
+    rescaled Joule total of every iterate equal to the source total to 1e-12; and CJ1's own per-level checks,
+    the temperature within 1e-6 K of backward Euler's recursion included (both transfers exact, J = 0)."""
+    C, model, step, n, rec7b, rec = tr5_run()
+    check_shape(rec, repeated=True)
+    print(f"TR5: {n} steps, iterations per interval {rec.coupling['iterations']}, transfers "
+          f"{[(t['field'], t['transfers_made']) for t in rec.transfers]}")
+    t = rec.transfer("joule_w_m3")
+    bound = CASES["TR5"]["expect"]["rescaled_total_vs_source_total_rel_each_iterate"]
+    assert abs(t["relative_error"]) <= bound, t
+    for it in step["each_level"]:
+        if it["quantity"] == "temperature_k_in_body":
+            got, want = rec7b.temperature(step["time_s"]), it["values"][0]
+            err = float(np.max(np.abs(got - want)))
+            print(f"TR5: temperature within {err:.3e} K of backward Euler's {want} K (bound {it['tol']['abs']})")
+            assert err <= it["tol"]["abs"], err
+            continue
+        if it["quantity"] == "current_a":
+            it = dict(it, value=C.O.uniform_joule_current(dict(step["against_closed_form"]["params"],
+                                                                T=float(np.mean(rec7b.temperature(None))))))
+        if it["quantity"] == "balance_w":
+            it = dict(it, tol={"abs": it["tol"]["rel_of_power"] * abs(rec7b.electric["power_w"])})
+        C.check_item(model, rec7b, it, {})
+    raise AssertionError("G3: contract version 15 section 10 keeps the rescaled error of the last transfer only, "
+                         f"{t['relative_error']:.3e}; every iterate's is registered")
+
+
 @pytest.mark.parametrize("cid", sorted(CASES))
 def test_case(cid):
     RUNNERS[cid]()
