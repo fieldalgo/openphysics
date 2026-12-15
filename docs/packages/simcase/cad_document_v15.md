@@ -135,8 +135,11 @@ settings share one mesh, as in version 14; so does every part of a study without
 mesh is meshed and solved exactly as in version 14.
 
 **Before meshing.** The estimate (version 12 section 8, version 14 section 9) is made per mesh: each mesh
-has its own expected and calibrated tetrahedra and nodes, and the element limit (600 000 tetrahedra) and
-the memory thresholds of version 12 apply to each mesh's own parts. The estimate's `tetrahedra`, `nodes`
+has its own expected and calibrated tetrahedra and nodes, and the element limit (600 000 tetrahedra,
+judged on the expected count of version 6 section 8, as in version 12) and the memory thresholds of
+version 12 apply to each mesh's own parts. The `tetrahedra` the estimate reports are the calibrated count
+(up to 1.85 times the expected), not the count the limit compares, so a mesh within the limit can report
+more than 600 000. The estimate's `tetrahedra`, `nodes`
 and `memory_mb` are those of the largest mesh, and it adds `meshes`, one entry per mesh in the order of
 the parts (electric, heat, structure), `{"parts", "h_mm", "curve_tolerance_mm", "tetrahedra", "nodes"}`;
 an entry whose mesh has no curve tolerance (neither its study nor the run gives one) leaves out
