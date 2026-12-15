@@ -191,3 +191,17 @@ def test_a_refusal_lists_every_quadrature_point_beyond_the_limit_across_chunks()
         T.plan_transfer(src, tgt, outside_distance_limit=0.05)
     nodes_far = np.flatnonzero(tgt.nodes[:, 0] - 1.0 > 0.05)
     assert np.array_equal(p.value.nodes, nodes_far)        # the nodes' refusal comes first
+
+
+def test_a_uniform_field_comes_back_bit_for_bit():
+    """v0 + sum l_i (v_i - v0) returns a constant exactly at every node, outside nodes included (a
+    stress-free temperature must not gain a rounding-size thermal strain); the plain sum l_i v_i is an
+    ulp off it at some nodes for these values."""
+    src = box_mesh(1.0, 1.0, 1.0, 6, 5, 4)
+    tgt = box_mesh(1.05, 1.0, 1.0, 13, 11, 9)              # nodes up to 0.05 outside the source
+    plan = T.plan_transfer(src, tgt, outside_distance_limit=0.05 + 1e-12)
+    assert plan.nodes_outside > 0
+    for c in (300.0, 293.15, 1e5, -7.3, 0.1):
+        got = plan.interpolate(np.full(src.num_nodes, c)).values
+        assert np.array_equal(got, np.full(tgt.num_nodes, c)), c
+        assert np.array_equal(plan.interpolate(np.full((src.num_nodes, 3), c)).values, np.full((tgt.num_nodes, 3), c))
