@@ -121,7 +121,8 @@ SolidCore `solidcore-step`)의 것으로, 공개 표준에서 직접 작성했�
 
 바디는 그 경로를 따른 파일의 배치로 놓입니다. 가져오기는 `new` 피처입니다. `operation` 필드가 없고,
 바디가 그 전에 있어서는 안 됩니다. 고칠 수 있는 필드는 `item`과 `occurrence`(같은 파일의 다른 솔리드
-고르기)이고, `body`와 `file`은 고치지 않습니다.
+고르기)이고, `body`와 `file`은 고치지 않습니다. 7c 단계의 `replaceCadFile`도 새 글이 솔리드에 번호를 달리 매기면
+그것들을 고쳐 씁니다(다시 맞춤이며, 그 연산의 기록 항목에 남고 그 알림에 나열됨).
 
 **읽기.** 작업기는 커널의 공차 치유를 켜고 기본 검증 방식과 엄격도로 읽으며, 이 설정은 작업기에 고정되어
 같은 파일은 같은 바디를 줍니다. 재생은 고른 솔리드만 읽고(`step_import_selection_shared`), 작업기는
@@ -154,7 +155,7 @@ B-spline 곡선; SI 접두사가 붙은 미터 길이 단위와 변환 단위(�
 | `read` | 읽는 쪽이 파일을 거부함(문법, 지원하지 않는 구성, 읽기 한도) | `message` |
 | `empty` | 파일에 솔리드가 없음 | |
 | `item` | `item`과 `occurrence`가 파일의 어떤 솔리드도 가리키지 않음 | `item`, `occurrence`. `replaceCadFile`(7c 단계)에서는 `import`와 `candidates`도 |
-| `renumbered` | (7c 단계, `replaceCadFile`에서만) 새 파일에서 `item`과 `occurrence`에 있는 솔리드가 옛 파일의 것과 다른 솔리드임 | `import`, `item`, `occurrence`, `candidates` |
+| `renumbered` | (7c 단계, `replaceCadFile`에서만) 새 파일에서 `item`과 `occurrence`에 있는 솔리드가 옛 파일의 것과 다른 솔리드이고, 이름과 occurrence가 같아 다시 맞출 유일한 솔리드가 없음 | `import`, `item`, `occurrence`, `candidates` |
 | `open` | 읽은 솔리드가 닫히지 않음(빠진 면, 닫히지 않는 셸, 곡면 모델) | `faces`(읽은 면), `file_faces`(파일의 면), `message` |
 | `invalid` | 닫힌 솔리드가 유효성 검사를 통과하지 못하고 복구로도 올바르게 되지 않음 | `checks`(`structure`, `geometry`, `smlib` 중), `message` |
 | `encoding`, `size`, `hash` | 3절 | |

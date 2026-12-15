@@ -130,7 +130,9 @@ of the file:
 
 The body is placed by the file's placements along that path. An import is a `new` feature: no
 `operation` field, and the body must not exist before it. Its editable fields are `item` and
-`occurrence` (choosing another solid of the same file); `body` and `file` are not edited.
+`occurrence` (choosing another solid of the same file); `body` and `file` are not edited. Stage 7c's
+`replaceCadFile` also rewrites them when the new text numbers the solid differently (a remap, recorded in
+that operation's history entry and listed in its notice).
 
 **Reading.** The worker reads with the kernel's tolerance healing on and its default validation mode
 and rigor, fixed in the worker, so the same file gives the same body. A replay reads only the selected
@@ -171,7 +173,7 @@ millimetres.
 | `read` | the reader rejects the file (syntax, unsupported construct, a limit of the reader) | `message` |
 | `empty` | the file has no solid | |
 | `item` | `item` and `occurrence` name no solid of the file | `item`, `occurrence`; from `replaceCadFile` (stage 7c) also `import` and `candidates` |
-| `renumbered` | (stage 7c, `replaceCadFile` only) the new file's solid at `item` and `occurrence` is another solid than the old file's | `import`, `item`, `occurrence`, `candidates` |
+| `renumbered` | (stage 7c, `replaceCadFile` only) the new file's solid at `item` and `occurrence` is another solid than the old file's, and no unique solid with the same names and occurrence can be remapped to | `import`, `item`, `occurrence`, `candidates` |
 | `open` | the solid read is not closed (faces left out, a shell that does not close, a surface model) | `faces` (faces read), `file_faces` (faces in the file), `message` |
 | `invalid` | the closed solid fails the validity check, and repair does not make it valid | `checks` (from `structure`, `geometry`, `smlib`), `message` |
 | `encoding`, `size`, `hash` | section 3 | |
