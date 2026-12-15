@@ -86,6 +86,8 @@ references and fixed thresholds.
 
 A private first step of material nonlinearity, Garofalo creep at a material point with its
 consistent tangent, is documented in [creep](creep.md); no public solver uses it yet.
+Private 3D linear viscoelasticity (Prony series, WLF or Arrhenius time–temperature shift) is
+documented in [viscoelasticity](viscoelastic.md); no public solver uses it yet.
 
 Units follow each contract: SI metres, seconds and Kelvin for heat and
 mechanics; heat flow per depth W/m, mechanical force per depth N/m and physical
