@@ -94,9 +94,11 @@ parameters change.
   [selector rules](geometry_document.md#selector-rules-frozen) say. A named
   selection that selects nothing is refused unless it is `optional`. So is a
   `mesh.controls` selector that selects nothing (for example `"pin.boundary"` on a rect,
-  whose parts are `.left`, `.right`, `.bottom` and `.top`): the region kinds refuse it at
-  validation with `E-SELECTION-UNKNOWN` at `mesh.controls[i].select`, unless it names an
-  `optional` selection. Before, such a control was accepted and graded nothing.
+  whose parts are `.left`, `.right`, `.bottom` and `.top`): the region kinds and `em.modes2d`
+  refuse it at validation with `E-SELECTION-UNKNOWN` at `mesh.controls[i].select`, unless it
+  names an `optional` selection. Before, such a control was accepted and graded nothing
+  (`em.modes2d` refused a name that is none of the selectors, or a size on a boundary, only
+  when meshing, without a path).
 
 ### What it refuses
 
