@@ -88,10 +88,15 @@ patch before and after gets one status:
 | `kept` | matched, the same two body IDs | nothing changes |
 | `remapped` | matched, a body ID changed | a `separated` entry is rewritten to the new IDs; a bonded pair has no entry |
 | `changed` | the same two body IDs touch, but over no matching patch | the entry stays as it is and is flagged |
-| `ambiguous` | two or more candidates | nothing is carried; an entry of the old IDs stays, with no effect (version 6), and is flagged |
-| `gone` | a patch before without a match | its entry, if any, stays with no effect (version 6) |
+| `ambiguous` | two or more candidates | nothing is carried; an entry of the old IDs stays, with no effect (version 6), and is flagged; if an old ID no longer exists, the entry is dropped (below) |
+| `gone` | a patch before without a match | its entry, if any, stays with no effect (version 6); if an old ID no longer exists, the entry is dropped (below) |
 | `appeared` | a patch after without a match | none; the pair is bonded (version 6 default) |
-| `inert` | after a reopen, an entry whose two bodies do not touch (section 1.5) | the entry stays, with no effect, until removed |
+| `inert` | after a reopen, an entry whose two bodies exist and do not touch (section 1.5) | the entry stays, with no effect, until removed |
+
+An `interfaces` entry may only name bodies the document makes (version 13 refuses any other with
+`CAD_ID_UNKNOWN`). So when a body ID of an `ambiguous` or `gone` entry no longer exists after the
+change, the entry is **dropped**, as version 13 drops it, and listed in the notice's `interfaces`
+(dropped) key, its row keeping the status `ambiguous` or `gone`.
 
 A pair touching over several patches carries over when every patch of it is `kept` or `remapped` to one
 new pair; otherwise it is `changed` or `ambiguous` as a whole. `changed` and `ambiguous` pairs are
@@ -137,11 +142,17 @@ opening a document Studio derives again what the document shows, so that a reope
 warning silently: every `interfaces` entry whose two bodies do not touch in the worker's reply is
 listed with the status `inert` and flagged, and it is in the warning before a run (`state` `none`, since
 the entry has no effect). The user clears it with **Remove** (`setInterfaceState` with `bonded`, which
-deletes the entry) or by making the bodies touch again. This covers the `ambiguous` and `gone` rows,
+deletes the entry) or by making the bodies touch again. This covers the `ambiguous` and `gone` rows
 whose entries of the old IDs stay inert. It cannot cover a `changed` pair: its entry still applies to
 two bodies that touch, and the geometry they touched over before is gone with the session. This is a
 limitation of this stage; Studio asks the user to confirm every flagged row before saving, and says
 that an unconfirmed `changed` row is not flagged again after a reopen.
+
+A **dropped** entry (section 1.3) cannot be covered either. An `ambiguous` entry that was `separated`
+and is dropped loses that state for good: after the change it is warned in the notice and before every
+run of that session, but a reopen cannot derive it again, since the document no longer holds it. This
+is a limitation of this stage too; Studio's prompt to confirm before saving covers the dropped rows as
+well.
 
 **Before a run.** While pairs are unconfirmed, Studio shows the warning `CAD_CONTACT_UNCONFIRMED`
 beside the estimate, `params` `{"pairs"}`, one `{"contact", "status", "state"}` per pair: the pair's tag,
