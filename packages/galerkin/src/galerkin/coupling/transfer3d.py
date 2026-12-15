@@ -1,10 +1,10 @@
 # Copyright 2026 Yongha Kim (FieldAlgo)
 # SPDX-License-Identifier: Apache-2.0
-"""Field transfer between two tetrahedral meshes of the same bodies (CAD stage 7d prototype,
-cad_document_v15.md section 9).
+"""Field transfer between two tetrahedral meshes of the same bodies (cad_document_v15.md section 9).
 
-Internal module, consistent units: not part of galerkin's public API (the ``__all__`` of its
-public modules). Lengths are those of the meshes (metres in galerkin). A mesh's bodies are its
+Public API: :func:`interpolate_p1`, :func:`transfer_conservative`, :class:`TransferRefused` and the
+results :class:`Interpolated` and :class:`Conserved` (docs/packages/galerkin/coupling.md). The other
+names here are internal. Lengths are those of the meshes (metres in galerkin). A mesh's bodies are its
 tetrahedron regions (``Mesh3D.regions``; one body 0 without them), in the order of their indices.
 
 - :func:`locate` finds, for each point, the source tetrahedron that holds it and the point's
@@ -27,7 +27,8 @@ tetrahedron regions (``Mesh3D.regions``; one body 0 without them), in the order 
 Points of the target outside the source tetrahedra of their body (section 9.4) are refused
 (:class:`TransferRefused`, naming them with their bodies, distances and limits) unless they lie within
 the body's limit of that body's source boundary; such a point is evaluated at its nearest point of it.
-The limit is given per body (a mapping) or for all (a number); 0 refuses every point outside.
+The limit (``outside_distance_limit``) is given per body ({body index: length}, 0 for a body missing
+from it) or for all (a number); 0 refuses every point outside.
 """
 from dataclasses import dataclass
 
@@ -35,6 +36,8 @@ import numpy as np
 from scipy.spatial import cKDTree
 
 from ..mesh3d import Mesh3D
+
+__all__ = ["Conserved", "Interpolated", "TransferRefused", "interpolate_p1", "transfer_conservative"]
 
 #: a point is inside a tetrahedron when its smallest barycentric coordinate is at least -EPS
 EPS = 1e-12
@@ -289,6 +292,20 @@ class Source:
         return self._boundary[b]
 
 
+def _checked_limit(limit):
+    """``outside_distance_limit`` as given (a number, or {body index: number}), refused as TypeError when it
+    is text or not numeric and as ValueError when negative."""
+    def one(x):
+        if isinstance(x, (str, bytes)) or not isinstance(x, (int, float, np.integer, np.floating)) or isinstance(x, bool):
+            raise TypeError(f"outside_distance_limit takes a number or a dict of numbers per body index, got {x!r}")
+        if not x >= 0.0:
+            raise ValueError(f"outside_distance_limit must be at least 0, got {x!r}")
+        return float(x)
+    if isinstance(limit, dict):
+        return {int(b): one(v) for b, v in limit.items()}
+    return one(limit)
+
+
 def _limit_of(limit, b):
     if isinstance(limit, dict):
         return float(limit.get(b, 0.0))
@@ -347,10 +364,16 @@ class Interpolated:
     max_outside: float
 
 
-def interpolate_p1(source: Mesh3D, values, target: Mesh3D, *, limit=0.0, prepared: Source | None = None) -> Interpolated:
+def interpolate_p1(source_mesh: Mesh3D, values, target_mesh: Mesh3D, *, outside_distance_limit,
+                   prepared: Source | None = None) -> Interpolated:
     """The nodal P1 source field ``values`` ((Ns,) or (Ns, k)) at the target's nodes, each node located
-    among the source tetrahedra of its body (see the module)."""
-    return interpolate_points(source, values, target.nodes, bodies=node_bodies(target), limit=limit, prepared=prepared)
+    among the source tetrahedra of its body (see the module). ``outside_distance_limit``, in the meshes'
+    length unit (metres for galerkin meshes), is a number for every body or {body index: number}; a body
+    missing from the dict has limit 0. A node outside its body's source mesh within the limit takes the
+    value at its nearest boundary point; beyond it the call raises :class:`TransferRefused`."""
+    limit = _checked_limit(outside_distance_limit)
+    return interpolate_points(source_mesh, values, target_mesh.nodes, bodies=node_bodies(target_mesh), limit=limit,
+                              prepared=prepared)
 
 
 def interpolate_points(source: Mesh3D, values, points, *, bodies=None, limit=0.0,
@@ -395,21 +418,23 @@ class Conserved:
     max_outside: float
 
 
-def transfer_conservative(source: Mesh3D, density, target: Mesh3D, *, limit=0.0,
+def transfer_conservative(source_mesh: Mesh3D, density, target_mesh: Mesh3D, *, outside_distance_limit,
                           prepared: Source | None = None) -> Conserved:
     """The density ``density`` (one value per source tetrahedron) moved onto the target's tetrahedra
-    (see the module): the raw quadrature density, then each body rescaled by S_b / R_b."""
+    (see the module): the raw quadrature density, then each body rescaled by S_b / R_b.
+    ``outside_distance_limit`` as in :func:`interpolate_p1`, applied to the quadrature points."""
+    limit = _checked_limit(outside_distance_limit)
     density = np.asarray(density, dtype=float)
-    if density.shape != (len(source.tets),):
-        raise ValueError(f"a density has one value per source tetrahedron ({len(source.tets)}), got {density.shape}")
-    src = prepared or Source(source)
+    if density.shape != (len(source_mesh.tets),):
+        raise ValueError(f"a density has one value per source tetrahedron ({len(source_mesh.tets)}), got {density.shape}")
+    src = prepared or Source(source_mesh)
     pts, wts = RULE2
-    body = tet_bodies(target)
-    corner = target.nodes[target.tets]
-    raw = np.empty(len(target.tets))
+    body = tet_bodies(target_mesh)
+    corner = target_mesh.nodes[target_mesh.tets]
+    raw = np.empty(len(target_mesh.tets))
     outside, worst = 0, 0.0
     chunk = max(1, BLOCK // len(pts))
-    for s in range(0, len(target.tets), chunk):
+    for s in range(0, len(target_mesh.tets), chunk):
         x = np.einsum("qa,tab->tqb", pts, corner[s:s + chunk]).reshape(-1, 3)
         try:
             tet, _, dist = evaluate_at(src, x, np.repeat(body[s:s + chunk], len(pts)), limit=limit)
@@ -418,8 +443,8 @@ def transfer_conservative(source: Mesh3D, density, target: Mesh3D, *, limit=0.0,
         raw[s:s + chunk] = (density[tet].reshape(-1, len(pts)) * wts).sum(axis=1)
         outside += int((dist > 0).sum())
         worst = max(worst, float(dist.max()))
-    vs, vt = volumes(source), volumes(target)
-    sbody = tet_bodies(source)
+    vs, vt = volumes(source_mesh), volumes(target_mesh)
+    sbody = tet_bodies(source_mesh)
     out = np.empty_like(raw)
     per = {}
     for b in sorted(set(body.tolist())):

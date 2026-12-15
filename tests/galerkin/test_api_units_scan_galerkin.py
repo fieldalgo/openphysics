@@ -1066,6 +1066,25 @@ def _homogenize_elasticity():
                                        plane="strain")
 
 
+def _transfer_meshes():
+    from galerkin.mesh3d import box_mesh
+    return box_mesh(1.0, 1.0, 1.0, 2, 2, 2), box_mesh(1.0, 1.0, 1.0, 3, 3, 3)
+
+
+def _interpolate_p1():
+    from galerkin.coupling.transfer3d import interpolate_p1
+    source, target = _transfer_meshes()
+    return interpolate_p1, dict(source_mesh=source, values=source.nodes[:, 0], target_mesh=target,
+                                outside_distance_limit=0.0)
+
+
+def _transfer_conservative():
+    from galerkin.coupling.transfer3d import transfer_conservative
+    source, target = _transfer_meshes()
+    return transfer_conservative, dict(source_mesh=source, density=[1.0] * len(source.tets), target_mesh=target,
+                                       outside_distance_limit={0: 1e-6})
+
+
 STRING_CASES = {"galerkin.thermal:solve_steady_heat": _steady_heat,
                 # periodic unit-cell homogenization (2026-12-15)
                 "galerkin.homogenization:homogenize_conductivity": _homogenize_conductivity,
@@ -1078,6 +1097,9 @@ STRING_CASES = {"galerkin.thermal:solve_steady_heat": _steady_heat,
                 "galerkin.reduced_basis:reduce_steady_heat": _reduce_steady_heat,
                 **{f"galerkin.reduced_basis:ReducedSteadyHeat.{name}": _reduced_model_method(name)
                    for name in ("solve", "check")},
+                # CAD stage 7d: the field transfer between tetrahedral meshes (cad_document_v15.md section 9)
+                "galerkin.coupling.transfer3d:interpolate_p1": _interpolate_p1,
+                "galerkin.coupling.transfer3d:transfer_conservative": _transfer_conservative,
                 "galerkin.fracture:crack_tip_integrals": _crack_tip_integrals,
                 # adaptive 2D heat (2026-12-15)
                 "galerkin.adaptive:solve_steady_heat_adaptive": _steady_heat_adaptive,

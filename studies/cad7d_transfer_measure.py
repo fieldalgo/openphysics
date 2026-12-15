@@ -131,7 +131,7 @@ def interpolation(kind, hs_list):
     for hs in hs_list:
         src, tgt = MAKE[kind](hs), MAKE[kind](0.83 * hs)
         lim = limit(kind, hs, 0.83 * hs)
-        lin = T.interpolate_p1(src, linear(src.nodes), tgt, limit=lim)
+        lin = T.interpolate_p1(src, linear(src.nodes), tgt, outside_distance_limit=lim)
         # exactness holds where the node is inside the source; a node moved onto the boundary takes the
         # value at the boundary point, which the linear field gives there
         inside = np.ones(tgt.num_nodes, dtype=bool)
@@ -139,7 +139,7 @@ def interpolation(kind, hs_list):
             loc = T.locate(src, tgt.nodes)
             inside = loc.tet >= 0
         rel = float(np.abs(lin.values - linear(tgt.nodes))[inside].max() / np.abs(linear(tgt.nodes)).max())
-        smooth = T.interpolate_p1(src, u_field(src.nodes), tgt, limit=lim)
+        smooth = T.interpolate_p1(src, u_field(src.nodes), tgt, outside_distance_limit=lim)
         err = np.abs(smooth.values - u_field(tgt.nodes))
         rows.append(dict(h_source=hs, source_tets=len(src.tets), target_tets=len(tgt.tets),
                          linear_rel_inside=rel, nodal_max_error=float(err[inside].max()),
@@ -163,8 +163,8 @@ def conservative(kind, pairs):
         lim = limit(kind, hs, ht)
         c = src.nodes[src.tets].mean(axis=1)
         q_src = q_field(c)
-        out = T.transfer_conservative(src, q_src, tgt, limit=lim)
-        uniform = T.transfer_conservative(src, np.full(len(src.tets), 2.5), tgt, limit=lim)
+        out = T.transfer_conservative(src, q_src, tgt, outside_distance_limit=lim)
+        uniform = T.transfer_conservative(src, np.full(len(src.tets), 2.5), tgt, outside_distance_limit=lim)
         da, db = l1_distances(src, q_src, tgt, out.raw, lim)
         rows.append(dict(h_source=hs, h_target=ht, source_tets=len(src.tets), target_tets=len(tgt.tets),
                          l1_raw_vs_source=da, l1_raw_vs_q=db, relative_error_raw=out.relative_error_raw,
@@ -184,7 +184,7 @@ def outside(hs, ht):
     loc = T.locate(src, tgt.nodes)
     out = loc.tet < 0
     d = T.boundary_distance(src, tgt.nodes[out]) if out.any() else np.zeros(0)
-    conserved = T.transfer_conservative(src, np.ones(len(src.tets)), tgt, limit=lim)
+    conserved = T.transfer_conservative(src, np.ones(len(src.tets)), tgt, outside_distance_limit=lim)
     return dict(h_source=hs, h_target=ht, target_nodes=tgt.num_nodes, nodes_outside=int(out.sum()),
                 max_distance=float(d.max()) if d.size else 0.0, limit=lim,
                 dev_source=deviation("cylinder", hs), dev_target=deviation("cylinder", ht),
@@ -199,9 +199,9 @@ def timing(hs_list):
         prepared = T.Source(src)
         prepared.index(0)
         t1 = time.perf_counter()
-        T.interpolate_p1(src, u_field(src.nodes), tgt, prepared=prepared)
+        T.interpolate_p1(src, u_field(src.nodes), tgt, outside_distance_limit=0.0, prepared=prepared)
         t2 = time.perf_counter()
-        T.transfer_conservative(src, q_field(src.nodes[src.tets].mean(axis=1)), tgt, prepared=prepared)
+        T.transfer_conservative(src, q_field(src.nodes[src.tets].mean(axis=1)), tgt, outside_distance_limit=0.0, prepared=prepared)
         t3 = time.perf_counter()
         out.append(dict(h=h, source_tets=len(src.tets), target_tets=len(tgt.tets), target_nodes=tgt.num_nodes,
                         index_s=t1 - t0, interpolate_s=t2 - t1, conservative_s=t3 - t2,
