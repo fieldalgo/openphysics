@@ -1478,6 +1478,9 @@ export function cadRefusal({code, params = {}, path = null} = {}, doc = null) {
       if (ms && at) {
         if (ms[3]) return pair(`${capital(at.en)} must be a number.`, `${at.ko}${subject(at.ko)} 수여야 합니다.`);
         const st = doc?.studies?.[Number(ms[1])], who = cadPathSubject(doc, `/studies/${ms[1]}`) ?? {en: 'this study', ko: '이 스터디'};
+        if (st?.kind === 'sweep')
+          return pair(`A sweep takes no mesh settings; each point is meshed with the settings of the study it runs. Set them on that study.`,
+            `훑기에는 메시 설정을 쓰지 않습니다. 각 점은 실행하는 스터디의 설정으로 메시를 만듭니다. 그 스터디에서 정하세요.`);
         if (ms[2] === 'electric_mesh' && st && st.kind !== 'joule')
           return pair(`Only a Joule study takes an electric mesh; ${who.en} does not.`, `전기 메시는 줄 발열 스터디만 씁니다. ${who.ko}에는 쓸 수 없습니다.`);
         if (ms[2] === 'heat_mesh' && st && st.kind !== 'thermo_structural')
