@@ -128,7 +128,6 @@ def reference(sk, linear, order, acoustic):
     p_free = np.setdiff1d(fluid_dofs, known)
 
     # galerkin node -> scikit-fem scalar dof
-    nv = linear.num_nodes
     if order == 1:
         node_dof = sb.nodal_dofs[0]
         vector_dof = vb.nodal_dofs.T
