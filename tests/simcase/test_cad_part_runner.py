@@ -706,7 +706,8 @@ def replay_plc(run, step):
     face of the model (each face whose surface is not a plane) has an entry in the PLC's curved list. With
     time_limit "lifted" the worker runs without Studio's time limit: the step checks the sampling, not its
     time (a mesh step checks the route within its limits). With time_max_s (stage 7c, X3t) the replay, timed
-    around cad_replay.replay (the worker's --plc request and reading its reply), takes at most that many seconds."""
+    around cad_replay.replay (the worker's --plc request and reading its reply), takes at most that many seconds;
+    with sampling "not_checked" (X3t only) the step checks that time and no refusal, not the sampling."""
     expect = step["expect"]
     limit = cad_replay.time_limit
     if expect.get("time_limit") == "lifted":
@@ -719,6 +720,11 @@ def replay_plc(run, step):
     finally:
         cad_replay.time_limit = limit
     assert solid.get("ok"), {k: solid.get(k) for k in ("code", "params", "refused")}
+    if expect.get("sampling") == "not_checked":
+        # stage 7c (X3t): the timing case checks the replay's time only; the sampling stays X3b's check
+        print(f"{run.case['id']} replay h {step['h_mm']}: {seconds:.2f} s (sampling not checked)")
+        assert seconds <= expect["time_max_s"], ("replay time", round(seconds, 2), expect["time_max_s"])
+        return
     curved = {c["tag"] for c in solid["plc"]["curved"]}
     faces = [f for b in solid["bodies"] for f in b["face_table"] if f["surface"] != "plane"]
     missing = sorted(f["reference"] for f in faces if f["reference"] not in curved)
