@@ -3567,7 +3567,7 @@
    "rank": ["scalar"],
    "domain": {"min": "0"},
    "band": null,
-   "places": ["api"],
+   "places": ["document", "api"],
    "description": {"en": "Coefficient of the mass matrix in Rayleigh damping.", "ko": "레일리 감쇠에서 질량행렬에 곱하는 계수."}
   },
   "stiffness_proportional_damping_coefficient": {
@@ -3578,7 +3578,7 @@
    "rank": ["scalar"],
    "domain": {"min": "0"},
    "band": null,
-   "places": ["api"],
+   "places": ["document", "api"],
    "description": {"en": "Coefficient of the stiffness matrix in Rayleigh damping.", "ko": "레일리 감쇠에서 강성행렬에 곱하는 계수."}
   },
   "mass_normalized_displacement": {
