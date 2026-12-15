@@ -75,7 +75,8 @@ about 5.4 s at 16,908 unknowns (n = 8), and each step takes one to three solves.
 ## Validation
 
 The cases, criteria and their risks were registered before results on 2026-12-15. The tests are
-`tests/galerkin/test_transient_navier_stokes3d.py` and `test_transient_navier_stokes3d_time.py`. The main case is the time-dependent Beltrami
+`tests/galerkin/test_transient_navier_stokes3d.py`, `test_transient_navier_stokes3d_time.py` and
+`test_crosscheck_skfem_transient_navier_stokes3d.py`. The main case is the time-dependent Beltrami
 flow of Ethier and Steinman (1994) on `[-1, 1]³` (`a = pi/4`, `d = pi/2`, `rho = 10`, `mu = 1`,
 `T = 1`, no body force): `u = U(x) exp(-nu d² t)` and `p = -rho |U|²/2 exp(-2 nu d² t)`, with the
 exact velocity on five faces and the exact traction on `z = 1`.
@@ -89,6 +90,7 @@ exact velocity on five faces and the exact traction on `z = 1`.
 | A step's Jacobian against a central difference; every step's residual | `1e-10` | `3.4e-16`; pass |
 | Weak divergence of every step | `1e-12` | `1.2e-16` |
 | Wall force on the five prescribed faces against the exact `-∫ σ n` | pair `4 → 8` order `>= 1.8` | `4 → 8`: 3.49 (`2 → 4`, reported: 2.15; error at `n = 8`: `9.8e-4`) |
+| Impulsively started smooth-lid cavity, Re 100, unit cube `n = 4`, 20 steps of `0.05`, against an independent scikit-fem solve | velocity and vertex pressure at `t = 1` within `1e-10` | registered, not met: `4.3e-4` / `1.0e-3` against the first independent run, which under-integrated the convection term; post hoc, against the same tool's rerun with an exact rule: `4.0e-14` / `3.8e-14` |
 | Refusals, Newton failure | named errors | pass |
 
 The spatial orders on the pair `4 → 8` and the wall-force order took 264 s on one core (2026-12-15).
