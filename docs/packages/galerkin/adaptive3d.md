@@ -89,8 +89,21 @@ peak exp(-200 |x - c|²) on the unit cube; F, the Fichera domain with Q = 1 and 
 | X1 scikit-fem 12.0.2 solution on the uniform Kuhn Fichera meshes (cells 0.5, 0.25) | <= 1e-8 max\|u\| | met: 4.6e-15 (OpenBLAS Haswell and SkylakeX) |
 | X2 the same meshes: element terms and face jump integrals | <= 1e-10 max | met: 4.4e-16 and 4.3e-16 |
 
-The heavy rows (rates B, efficiency I, integration check C0, uniform slope B-E′, and X3 on F) are recorded
-in this section when run.
+Heavy rows (θ = 0.5, node_count_limit 2e5; slope = least-squares slope of log ||e|| against log N over the
+solves with N >= N_end / 30, at least 4 of them):
+
+| Criterion | Registered | Measured |
+|---|---|---|
+| B adaptive slope, E and P (optimal -1/3) | <= -0.30 | met: E -0.342, P -0.347 |
+| B-E′ uniform E slope (theory -2/9) | in [-0.26, -0.18] | registered, not decidable: the uniform rule (three sweeps per step until N >= 2e5) ends at N = 815425, leaving 2 meshes in the window (registered: 4). Reported after the result: their slope is -0.225 |
+| I efficiency eta / ‖e‖, N >= 1000 | in [0.5, 20], max/min over the window <= 2 | met: E 3.62–3.82, P 5.42–5.62; spread <= 1.03 |
+| C0 the exact-error integration (8 points per direction, three red levels) | changes ‖e‖ by <= 1e-3 | met: <= 1.5e-4 |
+| X3 F against scikit-fem's extrapolated J* (‖e‖² = J* − J_h, rows with J* − J_h >= 20 times its uncertainty) | slope <= -0.30, I in [0.5, 20] | met: -0.335, I 5.88–6.69 (15 of 20 solves usable) |
+| X4 scikit-fem's own adaptive sequence (report only) | — | identical to galerkin's: on these Kuhn meshes scikit-fem's longest-edge bisection chose the same edges, so the two loops built the same meshes (J_h equal to about 1e-12) |
+
+The estimate overestimates the energy error by a steady factor of about 3.6 (E), 5.5 (P) and 6 (F).
+Cost of the last E solve (232807 nodes, 1.25 million tetrahedra, one thread): refinement 1.8 s, assembly and
+solve 13.3 s, estimate 5.8 s; peak memory about 2 GB including the test's error integration.
 
 ## Limits
 
