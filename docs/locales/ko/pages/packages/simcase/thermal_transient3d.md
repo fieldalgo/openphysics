@@ -51,10 +51,11 @@ result.save("out/")                                   # summary.json, fields.npz
 | `physics.<name>.heat_source_window` | `["t_on", "t_off"]`, 예: `["1 s", "3 s"]`, t_on < t_off. 두 끝은 모두 study 시각이어야 합니다. 창 안의 구간에서만 열원이 켜집니다. 없으면 항상 켜져 있습니다 |
 | `physics.<name>.inward_heat_flux` | `{경계 이름: 열유속}`, W/m², 물체로 들어가면 양수, 상수 |
 | `physics.<name>.convection` | `{경계 이름: {"heat_transfer_coefficient": h, "ambient_temperature": T_a}}`, h ≥ 0, 상수 |
+| `physics.<name>.radiation` | `{경계 이름: {"emissivity": ε, "ambient_temperature": T_∞}}`, ε는 [0, 1]의 단위 없는 수, T_∞ > 0 K, 상수. 면이 면적당 ε σ (T⁴ − T_∞⁴)를 잃습니다([복사](#복사)) |
 | `study` | `{"type": "transient", "time": {"unit": "s", "values": [...]}}`. 음이 아닌 시각을 2개 이상 200개 이하로, 엄격히 증가하게 적습니다([2D 형식](thermal_transient2d.md)) |
 | `mesh.element_size` | 필수. [`thermal.steady3d`](thermal_steady3d.md#키)의 다른 메시 키도 받습니다 |
 
-세 조건 맵의 경계 이름은 [`thermal.steady3d`](thermal_steady3d.md#키)의 규칙을 따릅니다.
+네 조건 맵의 경계 이름은 [`thermal.steady3d`](thermal_steady3d.md#키)의 규칙을 따릅니다.
 
 - extrude 경로에서는 `z0`, `z1`, `left`, `right`, `bottom`, `top` 가운데 하나입니다.
 - meshloom 경로에서는 태그, 이름 붙은 경계 선택, 출처 이름, 특징 id 가운데 하나입니다.
@@ -131,6 +132,52 @@ Linux x86-64(Python 3.12.3, 2026-12-01)에서 실행마다 새 프로세스로, 
 온도 값 하나에 52 B(두 번째 52.6 B), S = 101에서 200 사이는 65 B입니다. 관찰값이지 한도가 아닙니다. 희소 분해는 그 위에 더해지며, 시각 한도가 아니라
 모든 메시 경로에서 `mesh.element_count_limit`만이 묶습니다.
 
+## 복사
+
+`radiation`은 [`thermal.steady3d`](thermal_steady3d.md#키)와 같은 꼴(상수만)이며 galerkin의
+[과도 3D 복사](../galerkin/thermal_radiation.md#과도-3d)에 그대로 넘깁니다. 후진 Euler 구간마다 이전
+상태에서 정확한 접선의 Newton 방법으로 풉니다.
+
+```json
+"radiation": {"z1": {"emissivity": 0.8, "ambient_temperature": "250 K"},
+              "left": {"emissivity": 0.4, "ambient_temperature": "320 K"}}
+```
+
+- 복사 이름은 대류 이름과 같은 선택 규칙과 거부를 따르고, 같은 방식으로 태그를 다시 붙입니다. 한 이름이
+  `convection`과 `radiation`에 모두 있으면 같은 면에서 둘 다 작용합니다.
+- 빈 객체는 키가 없는 것과 같습니다. 복사하는 면이 없고 결과 형식도 그대로입니다.
+- 비어 있지 않은 `radiation`이 있으면 결과는 `thermal.transient3d-result-v3`입니다. v2에 다음이 더해집니다:
+  되풀이한 `radiation` 입력, 구간별 `outward_radiative_heat_rate`(요약 합계와 (S − 1, N) 필드),
+  `outward_heat_rate`·`heat_rate_imbalance`·총열률 D·`balance_equation`의 복사 항,
+  `outward_heat_rate_by_boundary`의 복사 이름별 값(구간 끝에서 ε σ (∫T⁴ dA − T_∞⁴ A), 면의 선형 보간을 정확히 적분).
+- Newton 풀이가 수렴하지 않는 구간은 `physics.<n>`에서 `E-DOMAIN`으로 거부하며, galerkin의 사유와 반복 수를 적습니다.
+- 방사율과 주변 온도는 상수입니다. galerkin의 시간 의존 주변 온도(`callback(time)`)는 문서 꼴이 없습니다.
+- 이 종류가 받지 않는 것(`E-KEY-UNKNOWN`): `natural_convection`. 제공하지 않는 것: 온도 의존 열전도율과
+  복사를 함께 쓰는 것(galerkin이 과도 3D에서 거부), 면 사이 복사(`enclosure_radiation`, 정상만),
+  `thermal.transient2d`의 복사. Studio는 이 종류를 실행하지 않고, `simcase export`는 이 배치를 받지 않습니다.
+
+코드와 경로를 붙여 거부하는 것: 고정 온도 이름의 복사(`E-CONTRACT`, `… a radiation cannot act on a fully
+prescribed-temperature face`), 면을 고르지 않는 이름(`E-SELECTION-UNKNOWN`), [0, 1] 밖의 방사율이나 0 K 이하의
+주변 온도(`E-DOMAIN`, 그 값에서), 물리량이 아닌 주변 온도(`E-UNIT-UNKNOWN`).
+
+측정 전에 정한 검사(`tests/simcase/test_thermal_transient3d_radiation.py`,
+`tests/simcase/test_crosscheck_skfem_thermal_transient3d_radiation.py`. Linux x86-64, Python 3.12,
+2026-12-15). 측정 열은 관측값이고, 각 검사의 판정은 기준값입니다.
+
+| 검사 | 사례 | 기준 | 측정 |
+|---|---|---|---|
+| S1 | E1(extrude, `z1`·`left`에 복사, `z1`에 대류)과 카드 1(meshloom, `z1`·`x1`에 복사)을 `simcase.run`으로 푼 것과 `build_thermal3d_mesh` + `solve_transient_heat_3d`를 직접 부른 것 | 온도, 복사 열률, Newton 기록이 비트까지 같음 | 두 경로 모두 같음 |
+| S2 | `radiation` 없는 문서 여섯(E1, 유속·대류만 있는 E1, `convection: {}`인 E1, 창이 있는 카드 1, 유속·대류·창이 있는 카드 1, Studio 실행 기록 고정 문서)을 기준 커밋과 비교 | `summary.json`(시간 측정 제외), `fields.npz`의 모든 배열, `model.json`이 바이트까지 같음 | 같음, 모두 v2 그대로 |
+| S3 | 1 cm 정육면체, k = 1e6 W/(m K), ρc = 1e6 J/(m³ K), 여섯 면 모두 ε = 0.8로 300 K에, 1000 K에서 정확히 500 K까지, A/V = 6/변인 암시적 닫힌 해 t(T)와 비교, 같은 간격 25·50·100·199걸음(문서는 시각을 최대 200개 받음) | 199걸음 끝 오차 ≤ 낙차의 2e-3, 쌍마다 차수 ln(e_a/e_b)/ln(b/a) ≥ 0.9, 마지막 쌍(r = 199/100)의 1차 Richardson ≤ 2e-4 | 낙차의 1.525e-2, 7.744e-3, 3.904e-3, 1.970e-3; 차수 0.978, 0.988, 0.994; Richardson 1.7e-5 |
+| S4 | 중심층 열원이 늘 켜진 E1, 1e7 s까지 등비 40걸음, 같은 경계의 `thermal.steady3d` 문서와 비교 | max \|T − T_steady\| / max T_steady ≤ 1e-8 | 3.7e-16(1.1e-13 K) |
+| S5 | S1의 E1 | 모든 구간 `relative_conservation_residual` ≤ 1e-10 | 5.5e-16 |
+| S6 | 두 상자(k 2와 20 W/(m K)), meshloom 경로 1 mm: `x0` 고정, `x1`·`y1` 복사, `x1` 대류, `z0` 유속, 열원, 다섯 걸음. 같은 메시에서 scikit-fem 자체 P1 꼴과 Newton 반복과 비교 | 온도와 복사 열률 이력 상대 1e-9 | 1.0e-14, 3.9e-14 |
+| S7(보고만) | 4 mm 정육면체, `left` 1000 K 고정, `right`·`top`에 복사(0.9, 300 K), 20 s, h = 1, 0.5, 0.25 mm에 10, 40, 160걸음(Δt ∝ h²) | 없음 | 20 s의 저장 열 118.018, 117.783, 117.722 J(셋에서 차수 1.96); (4, 4, 2) mm의 온도 827.608, 825.698, 825.237 K(차수 2.05); 복사 에너지 21.598, 21.610, 21.606 J는 단조가 아님(차 1.1e-2 다음 −3.6e-3 J, 상대 5e-4) → 차수를 읽지 않음 |
+| S8 | 위의 거부와 `natural_convection` | 코드와 값의 경로 | 적은 대로 |
+
+등록하지 않고 코드와 함께 더한 것: `outward_heat_rate_by_boundary`의 복사 이름 값의 합이 절점 복사 열률
+합계와 1e-12 안에서 같음; `radiation: {}`은 키 없는 실행과 같음.
+
 ## 이미 있는 메시에서
 
 `simcase.solve_transient_thermal3d(doc, mesh, verbose=True)`는 `thermal.transient3d` 문서를
@@ -141,7 +188,8 @@ Linux x86-64(Python 3.12.3, 2026-12-01)에서 실행마다 새 프로세스로, 
 
 ## 결과
 
-`summary.json`의 `result_format`은 `thermal.transient3d-result-v2`(공유 모서리를 나누기 전은 v1), `field_layout`은
+`summary.json`의 `result_format`은 `thermal.transient3d-result-v2`(공유 모서리를 나누기 전은 v1, 비어 있지 않은
+[`radiation`](#복사)이 있으면 v3), `field_layout`은
 `thermal3d-transient-p1-node-tet-regions-v1`입니다. 형식 0.3 결과의 공통 봉투, `mesh_route`, 영역(재료,
 사면체, 부피), 재료, 메시 개수와 태그, 되풀이한 입력이 들어 있습니다. 이 종류의 키는 다음과 같습니다.
 
@@ -154,7 +202,7 @@ Linux x86-64(Python 3.12.3, 2026-12-01)에서 실행마다 새 프로세스로, 
 | `generated_heat_rate` | 구간 | W, 열원에서, 물체로 들어가면 양수 |
 | `heat_storage_rate` | 구간 | W |
 | `outward_heat_rate` | 구간 | 경계를 지나는 W: `outward_prescribed_heat_rate + outward_convective_heat_rate − Σ reaction` |
-| `outward_heat_rate_by_boundary` | 구간 | 세 조건 맵의 이름마다 `{이름: W}`. 고정 이름은 그 절점의 반력에 음수를 붙인 값(모서리를 공유하는 이름들은 [3D 정상 열](thermal_steady3d.md#고정-온도-이름별-열률)과 같이 나눔), 열유속 이름은 −q A, 대류 이름은 h(∫T dA − T_a A) |
+| `outward_heat_rate_by_boundary` | 구간 | 조건 맵의 이름마다 `{이름: W}`. 고정 이름은 그 절점의 반력에 음수를 붙인 값(모서리를 공유하는 이름들은 [3D 정상 열](thermal_steady3d.md#고정-온도-이름별-열률)과 같이 나눔), 열유속 이름은 −q A, 대류 이름은 h(∫T dA − T_a A), 복사 이름은 ε σ (∫T⁴ dA − T_∞⁴ A)(두 맵에 있는 이름은 둘을 더함) |
 | `outward_reaction_heat_rate`, `outward_prescribed_heat_rate`, `outward_convective_heat_rate` | 구간 | W, 합계 |
 | `heat_rate_imbalance` | 구간 | W, 장부 잔차: 저장 − 생성 − 반력 + 지정 + 대류 |
 | `relative_conservation_residual` | 구간 | \|imbalance\|를 실행의 가장 큰 총 열률 D로 나눈 값(아래) |
@@ -225,6 +273,7 @@ Linux x86-64(Python 3.12.3, 2026-12-01)에서 실행마다 새 프로세스로, 
 | `stored_heat` | (S,) | J | 영역 전체 |
 | `generated_heat_rate`, `reaction_heat_rate`, `outward_prescribed_heat_rate`, `outward_convective_heat_rate`, `heat_storage_rate`, `residual_heat_rate` | (S − 1, N) | W | 절점, 구간마다 |
 | `prescribed_node_ids`, `prescribed_temperature` | (P,) | —, K | 지정 절점 |
+| `outward_radiative_heat_rate` | (S − 1, N) | W | 절점, 구간별. `radiation`이 있을 때만 |
 
 `results.save_fields: false`이면 `fields.npz`를 저장하지 않습니다. `simcase export`는 아직 이 배치를 받지 않습니다.
 
@@ -337,6 +386,6 @@ Python 3.12.3, 2026-12-01) 가장 큰 값은 기본 커널과 numpy 기준선에
   Python 3.12.3, BLAS 스레드 하나)에서 관측한 값: 등비 시각 200개인 카드 1(TH4: 절점 1,551개, 간격 199개, 분해
   199번, 최대 4개 보관)의 최대 RSS는 130.1 MiB로, 실행 전 프로세스보다 31.6 MiB 많았습니다. 메모리와 시간은 어떤
   테스트도 확인하지 않으며 기계마다 다릅니다.
-- 고정 온도, 열유속, 대류, 물성은 시간에 따라 바뀌지 않습니다. 열원은 창에 따라 한 번 켜지고 꺼집니다. 복사와
-  결합은 없습니다. Studio의 3D 보기는 형상을 그리고 메시하지만 실행하지는 않고,
+- 고정 온도, 열유속, 대류, 물성은 시간에 따라 바뀌지 않습니다. 열원은 창에 따라 한 번 켜지고 꺼집니다. 복사는
+  주변으로의 복사만 받습니다([복사](#복사)). 면 사이 복사, 자연대류, 결합은 없습니다. Studio의 3D 보기는 형상을 그리고 메시하지만 실행하지는 않고,
   `simcase export`는 이 배치를 지원하지 않는다며 거부합니다.
