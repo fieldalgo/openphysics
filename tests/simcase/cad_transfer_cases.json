@@ -302,7 +302,7 @@
     "linux"
    ],
    "setup": {
-    "geometry": "a plate with a heated face (contract text)",
+    "geometry": "the 20 x 10 x 5 mm plate (x by y by z; fixture plate)",
     "study": "thermo_structural with coupling.thermoelastic over a transient heat study",
     "levels": [
      {
@@ -321,7 +321,34 @@
       "heat_h_mm": 0.25,
       "structure_h_mm": 0.325
      }
-    ]
+    ],
+    "material": {
+     "young_modulus": 200000000000.0,
+     "poisson_ratio": 0.3,
+     "thermal_expansion": 1.2e-05,
+     "thermal_conductivity": 50.0,
+     "density": 7850.0,
+     "specific_heat": 460.0
+    },
+    "heat": {
+     "study": "transient_heat",
+     "initial_kelvin": 293.15,
+     "held": {
+      "top face (z = 5 mm)": 393.15
+     },
+     "other_faces": "insulated",
+     "time": {
+      "end_s": 2.0,
+      "steps": 10
+     },
+     "why_2_s": "about one diffusion time across the 5 mm, rho c (5 mm)^2 / k = 1.8 s"
+    },
+    "structure": {
+     "study": "thermo_structural with heat naming the transient study and coupling.thermoelastic",
+     "reference_kelvin": 293.15,
+     "held": "the x = 0 face (fixed)",
+     "free": "elsewhere"
+    }
    },
    "expect": {
     "quantities": [
@@ -332,7 +359,8 @@
     "decreasing": true,
     "order": "log2(D_2 / D_3)",
     "order_min": 0.75,
-    "order_expected": 1
+    "order_expected": 1,
+    "x_k": "the area-weighted mean z displacement of the x = 20 mm face"
    },
    "contract": "v15 sections 9.3 and 13 (TR4)",
    "status": "registered"
