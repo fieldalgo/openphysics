@@ -184,7 +184,7 @@ Each rule has a case (track E), with the independent check named:
 | RC6 | the instance moved off the contact | `gone`, its entry stays with no effect |
 | RC7 | a new touching pair | `appeared`, bonded |
 | RC8 | `replaceCadFile` with the same text | every pair `kept` |
-| RC9 | a wall of two slab instances held at two temperatures, with a `separated` interface, through RC3's replacement | the series resistance equals both the run before the replacement and the closed form `R = Σ tᵢ/(kᵢ A) + R_c` (no `R_c` when bonded) |
+| RC9 | a wall of two slab instances held at two temperatures, run through RC3's replacement twice: (a) with the interface bonded, (b) with it `separated` | (a) the series resistance from the held faces' rates equals the run before the replacement and the closed form `R = Σ tᵢ/(kᵢ A)` (relative 1e-9; P1 reproduces one-dimensional conduction exactly); (b) a `separated` interface passes no heat (version 6 section 5): both held faces' rates and the interface's are 0 before and after, and the state is carried to the new IDs |
 | RC10 | patches placed just inside and just outside each edge of section 1.2 (centroid, normal, area) | each pair matches inside and does not outside |
 | RC11 | RC4's replacement, saved without confirming, then reopened | the entry of the old IDs listed `inert` and the warning before a run again; after **Remove**, no flag |
 
