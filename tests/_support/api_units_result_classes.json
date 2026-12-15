@@ -59,6 +59,7 @@
     {"module": "galerkin.elasticity", "class": "ElasticityResult", "reason": "returned by solve_elasticity"},
     {"module": "galerkin.homogenization", "class": "ConductivityHomogenizationResult", "reason": "returned by homogenize_conductivity"},
     {"module": "galerkin.homogenization", "class": "ElasticityHomogenizationResult", "reason": "returned by homogenize_elasticity"},
+    {"module": "galerkin.homogenization", "class": "ElasticityHomogenization3DResult", "reason": "returned by homogenize_elasticity on a Mesh3D"},
     {"module": "galerkin.fracture", "class": "CrackTipResult", "reason": "returned by crack_tip_integrals"},
     {"module": "galerkin.structural_harmonic3d", "class": "StructuralHarmonic3DResult", "reason": "returned by solve_structural_harmonic_3d"},
     {"module": "galerkin.structural_transient3d", "class": "StructuralTransient3DResult", "reason": "returned by solve_structural_transient_3d"},
