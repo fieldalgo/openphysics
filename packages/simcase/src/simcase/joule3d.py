@@ -1565,31 +1565,10 @@ def _conducting_faces(sub_tets, xyz, local, tagged_faces):
     return faces
 
 
-def solve_electric3d(mesh, prescribed_electric_potential, electrical_conductivity, element_conductivity=None):
-    """Steady electric conduction on the conducting regions of ``mesh`` (``mesh3d_from_mesher``, metres):
-    ``-div(sigma grad V) = 0`` with a constant ``electrical_conductivity`` (S/m) per region name, a region
-    without one (absent or None) an insulator that carries no current, and a fixed potential (V) per
-    boundary name of ``prescribed_electric_potential``; every other face, and every face between a
-    conducting and an insulating region, is insulating. Studio's CAD electric and Joule routes solve with
-    this.
-
-    The solve is galerkin's ``electric3d.solve_steady_electric_3d`` on the sub-mesh of the conducting
-    tetrahedra (built with ``galerkin.from_mesher``; a boundary name keeps its faces there), which checks
-    its free residual and its power balance at 1e-10 (``ValueError`` otherwise). Returns ``(solution,
-    solver_version)`` with ``solution`` an ``Electric3DSolution`` on the whole mesh. No conducting region,
-    or a fixed-potential name with a face outside the conducting tetrahedra, raises ``ValueError``.
-
-    ``element_conductivity`` ((T,) S/m in tetrahedron order, optional) gives each conducting tetrahedron
-    its own conductivity, as a temperature table evaluated at its mean temperature does
-    (cad_document_v14.md section 9); ``electrical_conductivity`` then only says which regions conduct."""
-    from galerkin import __version__ as solver_version, from_mesher
-    from galerkin.electric3d import solve_steady_electric_3d
-    names = list(mesh.region_names)
-    sigma = {r: electrical_conductivity.get(r) for r in names}
-    keep = np.array([sigma[names[int(r)]] is not None for r in np.asarray(mesh.regions)], dtype=bool)
-    if not keep.any():
-        raise ValueError("no region conducts: give at least one region an electrical conductivity")
-    tets = np.asarray(mesh.tets, dtype=np.int64)
+def _conducting_submesh(mesh, tets, keep, sigma, names, prescribed_electric_potential, from_mesher):
+    """``solve_electric3d``'s sub-mesh of the conducting tetrahedra ``keep``: ``(used, conducting_names,
+    sub)`` with ``used`` the mesh nodes it keeps (in its node order) and ``sub`` the galerkin mesh. Raises
+    ``ValueError`` for a fixed-potential name with a face outside the conducting tetrahedra."""
     used = np.unique(tets[keep])
     local = np.full(mesh.num_nodes, -1, dtype=np.int64)
     local[used] = np.arange(len(used))
@@ -1606,6 +1585,48 @@ def solve_electric3d(mesh, prescribed_electric_potential, electrical_conductivit
     faces = _conducting_faces(sub_tets, xyz, local, mesh.tagged_faces)
     sub = from_mesher(dict(nodes=xyz, tetrahedra=sub_tets,
                            regions=region_of[keep], region_names=conducting_names, boundary_faces=faces))
+    return used, conducting_names, sub
+
+
+def solve_electric3d(mesh, prescribed_electric_potential, electrical_conductivity, element_conductivity=None,
+                     cache=None):
+    """Steady electric conduction on the conducting regions of ``mesh`` (``mesh3d_from_mesher``, metres):
+    ``-div(sigma grad V) = 0`` with a constant ``electrical_conductivity`` (S/m) per region name, a region
+    without one (absent or None) an insulator that carries no current, and a fixed potential (V) per
+    boundary name of ``prescribed_electric_potential``; every other face, and every face between a
+    conducting and an insulating region, is insulating. Studio's CAD electric and Joule routes solve with
+    this.
+
+    The solve is galerkin's ``electric3d.solve_steady_electric_3d`` on the sub-mesh of the conducting
+    tetrahedra (built with ``galerkin.from_mesher``; a boundary name keeps its faces there), which checks
+    its free residual and its power balance at 1e-10 (``ValueError`` otherwise). Returns ``(solution,
+    solver_version)`` with ``solution`` an ``Electric3DSolution`` on the whole mesh. No conducting region,
+    or a fixed-potential name with a face outside the conducting tetrahedra, raises ``ValueError``.
+
+    ``element_conductivity`` ((T,) S/m in tetrahedron order, optional) gives each conducting tetrahedron
+    its own conductivity, as a temperature table evaluated at its mean temperature does
+    (cad_document_v14.md section 9); ``electrical_conductivity`` then only says which regions conduct.
+
+    ``cache`` (a dict, optional) keeps the conducting sub-mesh between calls: a coupled loop solves on one mesh
+    many times with new ``element_conductivity`` only. It is reused while the mesh object, the set of conducting
+    tetrahedra and the fixed-potential names are the same, and built again when any of them changes. The
+    caller owns it (one per run); the result is the same as without it."""
+    from galerkin import __version__ as solver_version, from_mesher
+    from galerkin.electric3d import solve_steady_electric_3d
+    names = list(mesh.region_names)
+    sigma = {r: electrical_conductivity.get(r) for r in names}
+    keep = np.array([sigma[names[int(r)]] is not None for r in np.asarray(mesh.regions)], dtype=bool)
+    if not keep.any():
+        raise ValueError("no region conducts: give at least one region an electrical conductivity")
+    tets = np.asarray(mesh.tets, dtype=np.int64)
+    key = (id(mesh), keep.tobytes(), tuple(sorted(prescribed_electric_potential)))
+    built = cache.get(key) if cache is not None else None
+    if built is None or built[0] is not mesh:
+        built = (mesh,) + _conducting_submesh(mesh, tets, keep, sigma, names, prescribed_electric_potential, from_mesher)
+        if cache is not None:
+            cache.clear()
+            cache[key] = built
+    _, used, conducting_names, sub = built
     # cad_document_v14.md section 9: with ``element_conductivity`` ((T,) S/m in tetrahedron order, from a
     # temperature table) the conducting tetrahedra take those values; the region mapping still says which
     # regions conduct
