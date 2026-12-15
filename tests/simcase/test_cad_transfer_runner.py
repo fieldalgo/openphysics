@@ -1030,22 +1030,89 @@ def tr6():
 tr6.documents = lambda: [tr6_document()]
 
 
+HEMISPHERE = "body3/revolve2/sketch1"
+# TR6b: the hemisphere of radius 5 mm spans 10 x 5 x 10 mm, so d = 15 mm (section 9.4)
+HEMISPHERE_DIAGONAL_MM = 15.0
+FIXTURES["hemisphere"] = _part([
+    {"op": "sketch", "id": "sketch1", "plane": "XY",
+     "points": [{"id": "o", "xy": [0.2, -0.1]}, {"id": "a", "xy": [5.3, 0.2]}, {"id": "b", "xy": [-0.2, 4.7]}],
+     "lines": [{"id": "base", "start": "o", "end": "a"}, {"id": "axis", "start": "b", "end": "o"}],
+     "arcs": [{"id": "dome", "center": "o", "start": "a", "end": "b"}], "circles": [],
+     "constraints": [{"id": "origin", "kind": "origin", "point": "o"},
+                     {"id": "r", "kind": "radius", "curve": "dome", "value": 5},
+                     {"id": "flat", "kind": "horizontal", "line": "base"},
+                     {"id": "up", "kind": "vertical", "line": "axis"}]},
+    {"op": "revolve", "id": "revolve2", "sketch": "sketch1", "body": "body3", "operation": "new", "axis": "y",
+     "angle": 360, "flip": False}])
+
+
+def tr6b_document():
+    """The hemisphere, its base held at 300 K under a uniform source of 1e6 W/m^3 and fixed there (E's choice;
+    the registration leaves the conditions open); its steady heat on heat_mesh at h 2 mm, its structure on
+    mesh at h 0.2 mm, neither with a curve tolerance."""
+    s = CASES["TR6b"]["setup"]
+    base = f"{HEMISPHERE}/side/base"
+    conditions = [("fixed_temperature", [base], {"kelvin": 300.0}), ("fixed", [base], {})]
+    thermo = study(STUDY, "thermo_structural", reference_kelvin=300.0, mesh=s["mesh"],
+                   **steady_heat_part(s["heat_mesh"]))
+    return document("hemisphere", PLATE_MATERIAL, conditions, [thermo], heat_source_density=1e6)
+
+
+@case("TR6b")
+def tr6b():
+    """Nodes of the fine structural mesh outside the coarse heat mesh's sphere, plain and with the structure
+    mesh's sphere bound read as 0: both accepted, nodes_outside above 0, max_outside_mm at most section 9.4's
+    limit from the runner's own depth bounds, and above the heat mesh's deviation_mm plus the contact term."""
+    expect, setup = CASES["TR6b"]["expect"], CASES["TR6b"]["setup"]
+    contact = max(1e-6 * HEMISPHERE_DIAGONAL_MM, 1e-6)
+    assert abs(contact - expect["contact_term_mm"]) <= 1e-18
+    doc = tr6b_document()
+    heat = depth_bounds(plc_of(doc, setup["heat_mesh"]["h_mm"], None), "body3")
+    structure = depth_bounds(plc_of(doc, setup["mesh"]["h_mm"], None), "body3")
+    (dome,) = [t for t, b in heat.items() if b["surface"] == "sphere"]
+    depth_heat = max(b["bound_mm"] for b in heat.values())
+    depth_structure = max(b["bound_mm"] for b in structure.values())
+    for name, depth_s in (("plain", depth_structure), ("structure bound 0", 0.0)):
+        if name == "plain":
+            reply = run(doc, setup["mesh"]["h_mm"])
+        else:
+            with zero_transfer_depth("structure") as changed:
+                reply = run(doc, setup["mesh"]["h_mm"])
+            assert changed, "the hook changed no value of the structure mesh"
+        assert reply.get("ok"), {k: reply.get(k) for k in ("code", "path", "params", "refused")}
+        rec = Record(reply["record"], doc)
+        check_shape(rec)
+        t = rec.transfer("temperature")
+        limit = outside_limit_mm(depth_heat, depth_s, HEMISPHERE_DIAGONAL_MM)
+        floor = heat[dome]["deviation_mm"] + contact
+        print(f"TR6b {name}: depth bounds {depth_heat:.6e} (heat, deviation {heat[dome]['deviation_mm']:.6e}) and "
+              f"{depth_s:.6e} mm (structure), limit {limit:.6e}; nodes outside {t['nodes_outside']}, "
+              f"max_outside_mm {t['max_outside_mm']:.6e} (deviation plus contact term {floor:.6e})")
+        assert (t["from"], t["to"]) == ("heat", "structure"), t
+        assert t["nodes_outside"] >= expect["nodes_outside_min"], t
+        assert t["max_outside_mm"] <= limit, (t["max_outside_mm"], limit)
+        assert t["max_outside_mm"] > floor, (t["max_outside_mm"], floor)
+
+
+tr6b.documents = lambda: [tr6b_document()]
+
+
 @contextlib.contextmanager
-def zero_heat_deviation():
-    """A context in which section 9.4's limit reads deviation_mm 0 for the cylinder's curved face on the heat mesh,
-    through track C's test hook (contract version 15 section 13, TR7): ``cad_mesh.TRANSFER_DEVIATION_HOOK``, None
-    by default and used by no route, a callable ``hook(mesh_role, {tag: deviation_mm}) -> {tag: deviation_mm}``
-    called once per mesh of a run with several meshes, in the parent process, where the limit reads the
-    deviations. mesh_role is the mesh's first part (electric, heat, structure). Meshing, the mesh key and every
-    check keep the PLC's own reply. Only the heat mesh's body3 entries are set to 0."""
+def zero_transfer_depth(role):
+    """A context in which section 9.4's limit reads 0 for body3's curved faces on the mesh whose first part is
+    ``role``, through track C's test hook (contract version 15 section 13, TR7 and TR6b):
+    ``cad_mesh.TRANSFER_DEVIATION_HOOK``, None by default and used by no route, a callable
+    ``hook(mesh_role, {tag: value_mm}) -> {tag: value_mm}`` called once per mesh of a run with several meshes, in
+    the parent process, where the limit reads its per-face values. mesh_role is the mesh's first part
+    (electric, heat, structure). Meshing, the mesh key and every check keep the PLC's own reply."""
     from simcase.studio import cad_mesh
     changed = []
 
-    def hook(mesh_role, deviations):
-        if mesh_role != "heat":
-            return deviations
-        out = dict(deviations)
-        for tag in deviations:
+    def hook(mesh_role, values):
+        if mesh_role != role:
+            return values
+        out = dict(values)
+        for tag in values:
             if "body3" in cad_mesh.tag_bodies(tag):
                 out[tag] = 0.0
                 changed.append(tag)
@@ -1058,6 +1125,11 @@ def zero_heat_deviation():
         yield changed
     finally:
         cad_mesh.TRANSFER_DEVIATION_HOOK = None
+
+
+def zero_heat_deviation():
+    """TR7's injection: the heat mesh's value for the cylinder's face, as the limit reads it, replaced by 0."""
+    return zero_transfer_depth("heat")
 
 
 @case("TR7")
