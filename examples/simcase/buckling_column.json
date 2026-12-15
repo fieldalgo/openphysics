@@ -1,0 +1,33 @@
+{
+  "openphysics": "0.3",
+  "name": "Steel column, linear buckling",
+  "geometry": {
+    "version": 1,
+    "components": {
+      "column": {
+        "dimension": "3d",
+        "length_unit": "mm",
+        "domain": {"xmin": 0, "xmax": 20, "ymin": 0, "ymax": 20, "zmin": 0, "zmax": 200},
+        "background": {"material": null},
+        "features": [
+          {"name": "column", "type": "layers", "z0": 0,
+           "layers": [{"name": "column", "thickness": 200, "material": "steel"}]}
+        ]
+      }
+    }
+  },
+  "materials": {
+    "steel": {"youngs_modulus": "200 GPa", "poisson_ratio": 0.3}
+  },
+  "physics": {
+    "buckling": {
+      "type": "mechanics.buckling3d",
+      "supports": {"z0": "fixed"},
+      "gauge_pressure": {"z1": "100 MPa"},
+      "mode_count": 2
+    }
+  },
+  "mesh": {"element_size": "5 mm"},
+  "study": {"type": "single"},
+  "results": {"save_fields": true, "plots": false}
+}

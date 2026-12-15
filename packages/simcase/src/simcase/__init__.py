@@ -32,7 +32,7 @@ __all__ = ["Document", "DocumentError", "FORMAT", "examples", "__version__",
            "build_thermal3d_mesh", "thermal3d_mesh_route", "thermal3d_takes_selections", "heat_rates_by_name", "mesh3d_from_mesher", "solve_fixed_temperature_heat3d", "solve_steady_heat3d", "solve_thermal3d", "build_joule3d_mesh", "solve_joule3d", "solve_transient_thermal3d", "solve_transient_heat3d", "solve_electric3d", "solve_linear_elastic3d",
            "TemperatureTable", "TableRangeError", "element_values", "record_factorizations", "CouplingError", "solve_joule3d_coupled", "solve_transient_joule3d_coupled",
            "CapacityError", "solve_transient_thermoelastic3d_coupled", "solve_thermoelastic3d", "thermoelastic3d_supports",
-           "check_thermoelastic3d_supports", "solve_elasticity3d", "elasticity3d_supports", "check_elasticity3d", "solve_modes3d", "modes3d_supports", "check_modes3d", "mesh3d_to_arrays", "mesh3d_from_arrays", "reader", "quantities",
+           "check_thermoelastic3d_supports", "solve_elasticity3d", "elasticity3d_supports", "check_elasticity3d", "solve_modes3d", "modes3d_supports", "check_modes3d", "solve_buckling3d", "buckling3d_supports", "check_buckling3d", "mesh3d_to_arrays", "mesh3d_from_arrays", "reader", "quantities",
            "providers", "multiphysics", "result_types", "sweep_point", "sweep_values", "export"]
 
 
@@ -92,6 +92,7 @@ def _import_runner() -> None:
     from .mechanics3d import check_thermoelastic3d_supports, solve_thermoelastic3d, thermoelastic3d_supports
     from .mechanics3d import check_elasticity3d, elasticity3d_supports, solve_elasticity3d
     from .mechanics3d import check_modes3d, modes3d_supports, solve_modes3d
+    from .mechanics3d import buckling3d_supports, check_buckling3d, solve_buckling3d
     from .mesh3d_arrays import mesh3d_from_arrays, mesh3d_to_arrays
     from . import export, multiphysics, providers, quantities, reader
     from .registry import result_types
