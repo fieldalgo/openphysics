@@ -100,6 +100,15 @@ python -m pytest -q tests/galerkin/test_heat_p2_curved.py tests/galerkin/test_he
 
 `element_order=1`의 태그 키는 펼친 절점 키와 비트까지 같습니다.
 
+### 독립 대조
+
+결과 전에 등록했고, 저장값은 이 경우의 galerkin 값보다 먼저 만들었습니다. scikit-fem 12.0.2
+(BSD-3-Clause) `MeshTri2` 등매개 P2로 같은 메시·곡선 사상·36점 Duffy 규칙·6점 변 규칙에서 H-1b를
+n = 2, 4, 8, 16, 곡선과 직선 변으로 풀었습니다(`tests/galerkin/test_crosscheck_skfem_heat_elasticity_p2_curved.py`,
+기록 `curved_p2_heat_xh_annulus.json`). 먼저 메시가 같은지(개수, 삼각형 배열 해시, 좌표 합) 보고,
+꼭짓점 온도는 가장 큰 값의 `1e-10` 이내, 에너지 `U^T (K + R) U`와 바깥 대류 열은 상대 `1e-10`
+이내: 모든 단계에서 충족, 최대 1.7e-14, 2.1e-15, 2.0e-14.
+
 ## 한계
 
 - **원만.** 원호만 곡선으로 만들고 다른 곡선은 다각형으로 남습니다.
