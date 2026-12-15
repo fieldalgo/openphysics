@@ -2,8 +2,9 @@
 # SPDX-License-Identifier: Apache-2.0
 """Curved shells as flat triangular facets in 3D: membrane, bending and transverse shear.
 
-Import this submodule explicitly; docs/packages/galerkin/shell.md holds the contract. Static, linear,
-isotropic, one layer. Each triangle carries a local frame (e1, e2, n): e1 along its first edge, n the
+Import this submodule explicitly; docs/packages/galerkin/shell.md holds the contract. Static, linear;
+solve_shell for one isotropic layer, solve_laminated_shell for a ply stack (galerkin.laminated_plate's plies)
+with temperature loads. Each triangle carries a local frame (e1, e2, n): e1 along its first edge, n the
 normal of its vertex order. Unknowns at every vertex and edge midpoint: the displacement u and the
 rotation vector theta, both in global axes. On a facet:
 
@@ -22,7 +23,7 @@ SI units, keyword-only registry names. JAX or PyTorch values raise TypeError.
 """
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from types import MappingProxyType
 
@@ -31,11 +32,13 @@ import scipy.sparse as sp
 from scipy.sparse.csgraph import connected_components
 
 from .core.checks import contains_live
+from . import _laminate_common
 from ._public import ResultSurface, refuse_text
+from .laminated_plate import IsotropicPly, OrthotropicPly
 from .mesh import ShellMesh
 from ._plate_common import MID_RULE, SEVEN_RULE, PlateGeometry, bending_operator, shear_operator, solve_refined
 
-__all__ = ["COMPONENTS", "planar_shell_mesh", "ShellResult", "solve_shell"]
+__all__ = ["COMPONENTS", "planar_shell_mesh", "ShellResult", "solve_shell", "solve_laminated_shell"]
 
 #: names of the held components: displacement and rotation in global axes
 COMPONENTS = ("ux", "uy", "uz", "rx", "ry", "rz")
@@ -342,36 +345,13 @@ def stiffness_matrix(mesh, *, youngs_modulus, poisson_ratio, thickness, shear_co
     return sp.csr_matrix((ke.ravel(), (rows, cols)), shape=(6 * geo.n_p2, 6 * geo.n_p2)), geo
 
 
-def solve_shell(mesh, *, youngs_modulus, poisson_ratio, thickness, shear_correction_factor=5.0 / 6.0,
-                gauge_pressure=None, traction=None, force=None, held=None, prescribed=None,
-                held_vertices=None) -> ShellResult:
-    """Solve the static shell on a ShellMesh; see the module docstring and docs/packages/galerkin/shell.md.
-
-    youngs_modulus (Pa), poisson_ratio, thickness (m) scalars; gauge_pressure (Pa) acts on the facets' n side
-    (traction -p n); traction (Pa = N/m^2 surface force density, global (3,) or callable(points (Q, 3)) -> (Q, 3));
-    force = {vertex: (Fx, Fy, Fz)} N; held = {tag: component names or "clamped"}; prescribed = {tag:
-    (displacement(points) -> (n, 3), rotation(points) -> (n, 3))}; held_vertices = {vertex: components}.
-    """
-    for name, value in zip(_QUANTITIES, (youngs_modulus, poisson_ratio, thickness, shear_correction_factor,
-                                         gauge_pressure, traction, force, prescribed)):
-        refuse_text(name, value)
-        inner = list(value.values()) if isinstance(value, Mapping) else [value]
-        if any(contains_live(v) for v in inner):
-            raise TypeError(f"{name}: solve_shell takes NumPy or Python numbers (no JAX or PyTorch values)")
-    if not isinstance(mesh, ShellMesh):
-        raise ValueError("solve_shell needs a galerkin.mesh.ShellMesh (see parametric_shell_mesh and planar_shell_mesh)")
-    e = _positive(youngs_modulus, "youngs_modulus")
-    nu = float(poisson_ratio)
-    if not -1.0 < nu < 0.5:
-        raise ValueError("poisson_ratio must lie in (-1, 0.5)")
-    h = _positive(thickness, "thickness")
-    k = _positive(shear_correction_factor, "shear_correction_factor")
-    geo = _ShellGeometry(mesh)
+def _solve(mesh, geo, ke, extra_load, gauge_pressure, traction, force, held, prescribed, held_vertices):
+    """Assemble ke (T, 36, 36), the loads and the constraints, and solve: x (6 (N + E),), the stiffness, the
+    vertex forces (N, 3), the reactions (N, 3) and the element dof map."""
     if gauge_pressure is not None:
         _orientation_check(geo)
     nn, ntri, npts = len(geo.nodes3), len(geo.tri), geo.n_p2
     ndof = 6 * npts
-    ke, tmap, bs, a_mat, d_mat, s_mat = _element_stiffness(geo, e, nu, h, k)
     gd = (6 * geo.p2[:, :, None] + np.arange(6)).reshape(ntri, 36)
     stiffness = sp.csr_matrix((ke.ravel(), (np.repeat(gd, 36, axis=1).ravel(), np.tile(gd, (1, 36)).ravel())),
                               shape=(ndof, ndof))
@@ -386,6 +366,8 @@ def solve_shell(mesh, *, youngs_modulus, poisson_ratio, thickness, shear_correct
     load = np.zeros(ndof)
     for c in range(3):
         load[6 * np.arange(nn) + c] = fv[:, c]
+    if extra_load is not None:
+        load = load + extra_load
 
     ties, fixed, _ = _constraint_rows(mesh, geo, held, prescribed, held_vertices)
     _check_rigid(geo, fixed)
@@ -424,6 +406,38 @@ def solve_shell(mesh, *, youngs_modulus, poisson_ratio, thickness, shear_correct
     for c in range(3):
         dofs = 6 * np.arange(nn) + c
         reaction[is_held[dofs], c] = residual[dofs[is_held[dofs]]]
+    return x, stiffness, fv, reaction, gd
+
+
+def solve_shell(mesh, *, youngs_modulus, poisson_ratio, thickness, shear_correction_factor=5.0 / 6.0,
+                gauge_pressure=None, traction=None, force=None, held=None, prescribed=None,
+                held_vertices=None) -> ShellResult:
+    """Solve the static shell on a ShellMesh; see the module docstring and docs/packages/galerkin/shell.md.
+
+    youngs_modulus (Pa), poisson_ratio, thickness (m) scalars; gauge_pressure (Pa) acts on the facets' n side
+    (traction -p n); traction (Pa = N/m^2 surface force density, global (3,) or callable(points (Q, 3)) -> (Q, 3));
+    force = {vertex: (Fx, Fy, Fz)} N; held = {tag: component names or "clamped"}; prescribed = {tag:
+    (displacement(points) -> (n, 3), rotation(points) -> (n, 3))}; held_vertices = {vertex: components}.
+    """
+    for name, value in zip(_QUANTITIES, (youngs_modulus, poisson_ratio, thickness, shear_correction_factor,
+                                         gauge_pressure, traction, force, prescribed)):
+        refuse_text(name, value)
+        inner = list(value.values()) if isinstance(value, Mapping) else [value]
+        if any(contains_live(v) for v in inner):
+            raise TypeError(f"{name}: solve_shell takes NumPy or Python numbers (no JAX or PyTorch values)")
+    if not isinstance(mesh, ShellMesh):
+        raise ValueError("solve_shell needs a galerkin.mesh.ShellMesh (see parametric_shell_mesh and planar_shell_mesh)")
+    e = _positive(youngs_modulus, "youngs_modulus")
+    nu = float(poisson_ratio)
+    if not -1.0 < nu < 0.5:
+        raise ValueError("poisson_ratio must lie in (-1, 0.5)")
+    h = _positive(thickness, "thickness")
+    k = _positive(shear_correction_factor, "shear_correction_factor")
+    geo = _ShellGeometry(mesh)
+    ke, tmap, bs, a_mat, d_mat, s_mat = _element_stiffness(geo, e, nu, h, k)
+    x, stiffness, fv, reaction, gd = _solve(mesh, geo, ke, None, gauge_pressure, traction, force, held, prescribed,
+                                            held_vertices)
+    npts = geo.n_p2
     u = x.reshape(npts, 6)
     xe = x[gd]                                                       # (T, 36)
     loc = np.einsum("tai,ti->ta", tmap, xe)                          # (T, 33)
@@ -436,6 +450,183 @@ def solve_shell(mesh, *, youngs_modulus, poisson_ratio, thickness, shear_correct
     energy = 0.5 * float(x @ (stiffness @ x))
     return ShellResult(u[:, :3].copy(), u[:, 3:].copy(), geo.edges.copy(), geo.frame.copy(), ev @ a_mat.T,
                        -kv @ d_mat.T, gamma @ s_mat.T, fv, reaction, energy)
+
+
+def _material_rotation(geo, material_axis):
+    """Per facet (T,) cosine and sine of the angle from e1 to the material axis projected on the facet."""
+    if isinstance(material_axis, (str, bytes)):
+        raise TypeError("material_axis: a (3,) direction in global axes")
+    a = np.asarray(material_axis, dtype=float)
+    if a.shape != (3,) or not np.all(np.isfinite(a)) or not np.linalg.norm(a) > 0.0:
+        raise ValueError("material_axis must be a finite, nonzero (3,) direction in global axes")
+    fr = geo.frame
+    n = fr[:, 2]
+    m = a - (n @ a)[:, None] * n
+    size = np.linalg.norm(m, axis=1)
+    if np.any(size < 1e-3 * np.linalg.norm(a)):
+        raise ValueError("material_axis is (nearly) normal to a facet, so the fibre direction is undefined there")
+    m = m / size[:, None]
+    return np.einsum("tc,tc->t", m, fr[:, 0]), np.einsum("tc,tc->t", m, fr[:, 1])
+
+
+def _facet_section(c, s, section):
+    """A, B, D, A_s (T, ...) and the thermal resultants per unit temperature (T, 3) in each facet's frame.
+
+    Material-axis strains are eps_m = T eps_f ([xx, yy, engineering xy]) and gamma_m = R gamma_f, so a stiffness
+    becomes T^T K T and a resultant T^T v."""
+    a, b, d, sm, _, thermal = section
+    tm = np.zeros((len(c), 3, 3))
+    tm[:, 0] = np.stack([c * c, s * s, c * s], 1)
+    tm[:, 1] = np.stack([s * s, c * c, -c * s], 1)
+    tm[:, 2] = np.stack([-2 * c * s, 2 * c * s, c * c - s * s], 1)
+    r = np.zeros((len(c), 2, 2))
+    r[:, 0] = np.stack([c, s], 1)
+    r[:, 1] = np.stack([-s, c], 1)
+    rot = lambda k: np.einsum("tia,ij,tjb->tab", tm, k, tm)     # noqa: E731
+    vec = lambda v: np.einsum("tia,i->ta", tm, v)               # noqa: E731
+    return (rot(a), rot(b), rot(d), np.einsum("tia,ij,tjb->tab", r, sm, r), tuple(vec(v) for v in thermal))
+
+
+def _laminate_element_stiffness(geo, a_t, b_t, d_t, s_t):
+    """(T, 36, 36) element stiffness of a laminated facet (per-facet A, B, D, A_s), the local map and the
+    shear operator. Energy 1/2 e.A e - e.B k + 1/2 k.D k + shear + drilling with modulus A_66 (G h)."""
+    ntri = len(geo.tri)
+    lam, wq = MID_RULE
+    bb = bending_operator(geo.p2_gradients(lam))                        # (T, Q, 3, 12)
+    area = geo.area[:, None, None]
+    kloc = np.zeros((ntri, 33, 33))
+    kloc[:, 3:15, 3:15] = np.einsum("q,tqai,tab,tqbj->tij", wq, bb, d_t, bb) * area
+    kloc[:, 15:27, 15:27] = np.einsum("q,tqai,tab,tqbj->tij", wq, bb, a_t, bb) * area
+    cross = -np.einsum("q,tqai,tab,tqbj->tij", wq, bb, b_t, bb) * area   # membrane rows, bending columns
+    kloc[:, 15:27, 3:15] = cross
+    kloc[:, 3:15, 15:27] = np.transpose(cross, (0, 2, 1))
+    nw = geo.whitney(lam)
+    mw = np.einsum("q,tqac,tcd,tqbd->tab", wq, nw, s_t, nw) * area
+    bs = shear_operator(geo)
+    kloc[:, :15, :15] += np.einsum("tai,tab,tbj->tij", bs, mw, bs)
+    l7, w7 = SEVEN_RULE
+    grads = geo.p2_gradients(l7)
+    nfun = np.concatenate([l7 * (2 * l7 - 1), 4 * l7[:, [1, 2, 0]] * l7[:, [2, 0, 1]]], axis=1)
+    bd = np.zeros((ntri, len(w7), 18))
+    bd[:, :, 12:] = nfun[None]
+    bd[:, :, :6] = 0.5 * grads[..., 1]
+    bd[:, :, 6:12] = -0.5 * grads[..., 0]
+    kloc[:, 15:, 15:] += np.einsum("q,tqi,tqj->tij", w7, bd, bd) * (a_t[:, 2, 2] * geo.area)[:, None, None]
+    tmap = _local_operator(geo)
+    return np.einsum("tai,tab,tbj->tij", tmap, kloc, tmap), tmap, bs
+
+
+def _temperature_at(geo, value, name, l7):
+    """(T, Q) values of a temperature field: a scalar, or callable(points (T Q, 3)) -> (T Q,)."""
+    ntri = len(geo.tri)
+    if callable(value):
+        pts = np.einsum("qa,tac->tqc", l7, geo.nodes3[geo.tri]).reshape(-1, 3)
+        v = np.asarray(value(pts), dtype=float)
+        if v.shape != (len(pts),) or not np.all(np.isfinite(v)):
+            raise ValueError(f"{name} callable must return finite values of shape (Q,) for (Q, 3) points")
+        return v.reshape(ntri, len(l7))
+    v = float(value)
+    if not np.isfinite(v):
+        raise ValueError(f"{name} must be finite")
+    return np.full((ntri, len(l7)), v)
+
+
+def _thermal(geo, tmap, gd, ndof, thermal_t, temperature_change, temperature_gradient):
+    """Global load of the thermal resultants (work e.N_T - k.M_T) and their centroid values (T, 3) each."""
+    n0, m0, ng, mg = thermal_t
+    callables = callable(temperature_change) or callable(temperature_gradient)
+    if callables:
+        l7, w7 = SEVEN_RULE
+    else:
+        l7, w7 = np.full((1, 3), 1.0 / 3.0), np.ones(1)
+    zero = 0.0
+    dt = _temperature_at(geo, zero if temperature_change is None else temperature_change, "temperature_change", l7)
+    dg = _temperature_at(geo, zero if temperature_gradient is None else temperature_gradient,
+                         "temperature_gradient", l7)
+    nt = dt[..., None] * n0[:, None, :] + dg[..., None] * ng[:, None, :]      # (T, Q, 3)
+    mt = dt[..., None] * m0[:, None, :] + dg[..., None] * mg[:, None, :]
+    bb = bending_operator(geo.p2_gradients(l7))                                # (T, Q, 3, 12)
+    floc = np.zeros((len(geo.tri), 33))
+    floc[:, 15:27] = np.einsum("q,tqai,tqa->ti", w7, bb, nt) * geo.area[:, None]
+    floc[:, 3:15] = -np.einsum("q,tqai,tqa->ti", w7, bb, mt) * geo.area[:, None]
+    load = np.zeros(ndof)
+    np.add.at(load, gd, np.einsum("tai,ta->ti", tmap, floc))
+    centroid = np.full((1, 3), 1.0 / 3.0)
+    tc = _temperature_at(geo, zero if temperature_change is None else temperature_change, "temperature_change",
+                         centroid)[:, 0]
+    gc = _temperature_at(geo, zero if temperature_gradient is None else temperature_gradient,
+                         "temperature_gradient", centroid)[:, 0]
+    return load, tc[:, None] * n0 + gc[:, None] * ng, tc[:, None] * m0 + gc[:, None] * mg
+
+
+_LAMINATE_QUANTITIES = ("shear_correction_factor", "gauge_pressure", "traction", "force", "prescribed",
+                        "temperature_change", "temperature_gradient")
+
+
+def laminate_stiffness_matrix(mesh, *, layers, material_axis, shear_correction_factor=5.0 / 6.0):
+    """The unconstrained laminated stiffness and the geometry; not in ``__all__`` (checks)."""
+    geo = _ShellGeometry(mesh)
+    c, s = _material_rotation(geo, material_axis)
+    a_t, b_t, d_t, s_t, _ = _facet_section(c, s, _layer_section(layers, shear_correction_factor))
+    ke, _, _ = _laminate_element_stiffness(geo, a_t, b_t, d_t, s_t)
+    gd = (6 * geo.p2[:, :, None] + np.arange(6)).reshape(len(geo.tri), 36)
+    return sp.csr_matrix((ke.ravel(), (np.repeat(gd, 36, axis=1).ravel(), np.tile(gd, (1, 36)).ravel())),
+                         shape=(6 * geo.n_p2, 6 * geo.n_p2)), geo
+
+
+def _layer_section(layers, shear_correction_factor):
+    if isinstance(layers, (str, bytes)) or not isinstance(layers, Sequence) or len(layers) == 0:
+        raise ValueError("layers must be a non-empty sequence of IsotropicPly or OrthotropicPly")
+    for ply in layers:
+        if not isinstance(ply, (IsotropicPly, OrthotropicPly)):
+            raise ValueError("layers must hold galerkin.laminated_plate.IsotropicPly or OrthotropicPly")
+    return _laminate_common.section(layers, _positive(shear_correction_factor, "shear_correction_factor"))
+
+
+def solve_laminated_shell(mesh, *, layers, material_axis, shear_correction_factor=5.0 / 6.0, gauge_pressure=None,
+                          traction=None, force=None, temperature_change=None, temperature_gradient=None, held=None,
+                          prescribed=None, held_vertices=None) -> ShellResult:
+    """Solve a laminated shell: plies (galerkin.laminated_plate IsotropicPly / OrthotropicPly, bottom to top,
+    the bottom on the facets' -n side) with each ply's rotation measured about n from ``material_axis``
+    projected on the facet. N = A e - B k - N_T, M = B e - D k - M_T, Q = A_s gamma in each facet's frame.
+    temperature_change (K) and temperature_gradient (K/m, through the thickness along n): scalars or
+    callable(points (Q, 3)) -> (Q,). Other inputs and the result as in solve_shell; strain_energy is the
+    mechanical quadratic form 1/2 x.K.x."""
+    for name, value in zip(_LAMINATE_QUANTITIES, (shear_correction_factor, gauge_pressure, traction, force,
+                                                  prescribed, temperature_change, temperature_gradient)):
+        refuse_text(name, value)
+        inner = list(value.values()) if isinstance(value, Mapping) else [value]
+        if any(contains_live(v) for v in inner):
+            raise TypeError(f"{name}: solve_laminated_shell takes NumPy or Python numbers (no JAX or PyTorch values)")
+    if contains_live(material_axis):
+        raise TypeError("material_axis: solve_laminated_shell takes NumPy or Python numbers (no JAX or PyTorch values)")
+    if not isinstance(mesh, ShellMesh):
+        raise ValueError("solve_laminated_shell needs a galerkin.mesh.ShellMesh")
+    section = _layer_section(layers, shear_correction_factor)
+    geo = _ShellGeometry(mesh)
+    c, s = _material_rotation(geo, material_axis)
+    a_t, b_t, d_t, s_t, thermal_t = _facet_section(c, s, section)
+    ke, tmap, bs = _laminate_element_stiffness(geo, a_t, b_t, d_t, s_t)
+    ntri, npts = len(geo.tri), geo.n_p2
+    gd = (6 * geo.p2[:, :, None] + np.arange(6)).reshape(ntri, 36)
+    extra, nt_c, mt_c = None, np.zeros((ntri, 3)), np.zeros((ntri, 3))
+    if temperature_change is not None or temperature_gradient is not None:
+        extra, nt_c, mt_c = _thermal(geo, tmap, gd, 6 * npts, thermal_t, temperature_change, temperature_gradient)
+    x, stiffness, fv, reaction, gd = _solve(mesh, geo, ke, extra, gauge_pressure, traction, force, held, prescribed,
+                                            held_vertices)
+    u = x.reshape(npts, 6)
+    loc = np.einsum("tai,ti->ta", tmap, x[gd])
+    centroid = np.full((1, 3), 1.0 / 3.0)
+    bc = bending_operator(geo.p2_gradients(centroid))[:, 0]
+    kv = np.einsum("tai,ti->ta", bc, loc[:, 3:15])
+    ev = np.einsum("tai,ti->ta", bc, loc[:, 15:27])
+    m_edge = np.einsum("tai,ti->ta", bs, loc[:, :15])
+    gamma = -np.einsum("ta,tac->tc", m_edge, geo.whitney(centroid)[:, 0])
+    mv = lambda k, v: np.einsum("tab,tb->ta", k, v)             # noqa: E731
+    energy = 0.5 * float(x @ (stiffness @ x))
+    return ShellResult(u[:, :3].copy(), u[:, 3:].copy(), geo.edges.copy(), geo.frame.copy(),
+                       mv(a_t, ev) - mv(b_t, kv) - nt_c, mv(b_t, ev) - mv(d_t, kv) - mt_c, mv(s_t, gamma), fv,
+                       reaction, energy)
 
 
 def tied_basis(geo):
