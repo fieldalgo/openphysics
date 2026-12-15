@@ -437,6 +437,7 @@ jobs:
           cp tests/simcase/test_reference_geometry3d_slice6.py tests/_support/reference_loader.py "$RUNNER_TEMP/g3d/"
           cp tests/simcase/test_geometry_curved3d.py tests/simcase/test_studio_model3d_check.py tests/simcase/test_studio_model3d_check_curved_w5.py "$RUNNER_TEMP/g3d/"
           cp tests/simcase/test_geometry_display3d_curved.py tests/simcase/test_geometry_display3d.py tests/simcase/geometry3d_display_digests.json tests/simcase/geometry3d_display_array_digests.json "$RUNNER_TEMP/g3d/"
+          cp tests/simcase/geometry3d_display_fingerprints.json tests/_support/platform_values.py "$RUNNER_TEMP/g3d/"
           mkdir -p "$RUNNER_TEMP/g3d/reference_values/skfem"
           cp tests/simcase/reference_values/skfem/c9_block_cavity.json tests/simcase/reference_values/skfem/heat_spreader_box_via.json "$RUNNER_TEMP/g3d/reference_values/skfem/"
           python -c "import meshloom, simcase, sys; assert meshloom.kernel_available(), meshloom.__file__; print(sys.version, meshloom.__file__, simcase.__file__)"
