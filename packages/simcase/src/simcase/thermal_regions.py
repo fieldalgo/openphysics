@@ -760,7 +760,9 @@ def region_inputs(doc, mesh, region_materials, heat=None, names=None):
     key = (lambda k: k) if names is None else (lambda k: names.get(k, k))      # noqa: E731
     if heat is None:
         raise TypeError('region_inputs takes the heat inputs of a format 0.3 document (views.region_heat_03)')
-    conductivity = {r: float(heat.conductivity[m]) for r, m in region_materials.items()}
+    from .thermal_conductivity_table import conductivity_argument
+    # a constant k, or galerkin's k(T) model of a temperature_table (thermal.steady2d only, slots.MATERIAL_MODELS)
+    conductivity = {r: conductivity_argument(heat.conductivity[m]) for r, m in region_materials.items()}
     source = heat.heat_source   # a Joule document has none (simcase.joule_regions)
     if isinstance(source, dict):
         dropped = set(source)-set(mesh.region_names)
@@ -957,7 +959,13 @@ class RegionThermalRunResult(ThermalRunResult):
         maps = results_common.field_maps(fields)
         del maps['field_time_axes']                      # a steady result has no time axis
         materials = doc.si['materials']
-        k = self.mesh.by_region({r: materials[m]['thermal_conductivity'] for r, m in self.region_materials.items()})
+        from .thermal_conductivity_table import describe, is_table
+        tables = {m: describe(materials[m]['thermal_conductivity']) for m in sorted(set(self.region_materials.values()))
+                  if is_table(materials[m].get('thermal_conductivity'))}
+        if tables:              # k(T): the per-triangle k the converged Newton solve used
+            k = np.asarray(self.solution.thermal_conductivity, dtype=float)
+        else:
+            k = self.mesh.by_region({r: materials[m]['thermal_conductivity'] for r, m in self.region_materials.items()})
         areas = self.mesh.areas()
         result = {'name': doc.si['name'], 'physics_name': name, 'physics_type': PHYSICS,
                   **results_common.envelope(doc, result_format=self.result_format, field_layout=self.field_layout,
@@ -992,6 +1000,9 @@ class RegionThermalRunResult(ThermalRunResult):
         result['prescribed_nodes'] = len(self.dirichlet_node_ids)
         result['minimum_thermal_conductivity'] = vo(k.min(), 'minimum_thermal_conductivity')
         result['maximum_thermal_conductivity'] = vo(k.max(), 'maximum_thermal_conductivity')
+        if tables:
+            result['thermal_conductivity_model'] = tables
+            result['newton_residuals'] = [float(v) for v in (self.solution.newton_residuals or ())]
         result['minimum_temperature'] = vo(self.solution.temperature.min(), 'minimum_temperature')
         result['maximum_temperature'] = vo(self.solution.temperature.max(), 'maximum_temperature')
         for key, value in self.diagnostics.items():
@@ -1115,8 +1126,16 @@ def run_region_thermal(doc, verbose=True, *, mesh_limits=None, prepared=None, el
         solution = solve_steady_heat(mesh, **views.galerkin_heat_arguments(kwargs),
                                      coordinate_system='axisymmetric' if axisymmetric else 'cartesian')
     except HeatNewtonError as exc:
-        raise newton_refusal(name, PHYSICS, exc) from exc
+        from .thermal_conductivity_table import is_table, range_refusal
+        refusal = range_refusal(exc, region_materials, doc.si['materials'])
+        tables = any(is_table(r.get('thermal_conductivity')) for r in (doc.si.get('materials') or {}).values()
+                     if isinstance(r, dict))
+        raise (refusal or newton_refusal(name, PHYSICS, exc, tables=tables)) from exc
     except (ValueError, RuntimeError) as exc:
+        from .thermal_conductivity_table import range_refusal
+        refusal = range_refusal(exc, region_materials, doc.si.get('materials') or {})
+        if refusal is not None:
+            raise refusal from exc
         raise ValueError(f'physics.{name} ({PHYSICS}): {exc}') from exc
     t_solve = time.perf_counter()-t0
     if doc.canonical_json(separators=(',', ':')) != calculation_json:

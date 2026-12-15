@@ -205,6 +205,8 @@ encoded cap으로 Python/solver peak memory를 제한했다고 볼 수 없습니
 `/api/thermal/validate`와 `/api/thermal/run`에서 Studio의 영역 경로를 따릅니다. 피처도 배경 재료도 없는 균질
 사각형을 버전 1로 쓴 문서는 읽을 때 평면 사각형 형식으로 컴파일되어 평면 사각형처럼 직사각형 경로를 따릅니다.
 영역 문서도 직사각형처럼 형식 0.3입니다. 형식 0.2 영역 문서는 이름으로 거절합니다(`invalid_document`, 경로 `openphysics`).
+`thermal_conductivity`가 [온도 표](thermal_conductivity_table.md#studio)인 재료도 정상·과도 영역 경로에서 이름으로
+거절합니다(`invalid_document`, 경로 `materials.<m>.thermal_conductivity`): 화면에 아직 k(T) 페이로드가 없습니다.
 버전 1 문서는 쓴 그대로 받습니다(검증 응답과 결과는 컴파일이 아니라 그 블록을 기록, 화면도 검증 전에 문서 종류를 같은
 규칙으로 정함). raw 형상
 한도에서는 피처를 도형으로 셉니다(경로 `geometry.components`). 메시는

@@ -226,6 +226,9 @@ homogeneous rectangle written as version 1 (no features, no background
 material) is compiled to the flat rectangle form at load and takes the rectangle
 path, as the flat rectangle does. Region documents are format 0.3, as rectangles are:
 a format 0.2 region document is refused by name (`invalid_document`, path `openphysics`).
+A material whose `thermal_conductivity` is a [temperature table](thermal_conductivity_table.md#studio)
+is refused by name too (`invalid_document`, path `materials.<m>.thermal_conductivity`), on the steady
+and transient region routes: the screens have no k(T) payload yet.
 A version 1 document is accepted as written (the validation echo and the
 result record its block, not a compilation; the page applies the same rule
 to pin the document family before it validates), its features count as shapes in

@@ -51,6 +51,7 @@ from fastapi.responses import JSONResponse, Response
 from simcase import Document, DocumentError, GeometryError, mesh3d_from_arrays, parse_geometry, reader
 from . import heat3d_slice, heat3d_transient, joule3d_runs, mesh3d_jobs, run_kinds
 from .bodies import RequestRefused, exact_json, read_envelope
+from .thermal_regions_api import TABLE_REFUSED, conductivity_table_path
 
 _log = logging.getLogger("simcase.studio")
 
@@ -192,6 +193,9 @@ def read_document(doc: dict) -> None:
         raise Refused(400, run_kinds.no_kind())
     if run_kinds.for_document(doc) is None:
         raise Refused(400, run_kinds.not_wired(kind), code="E-CONTRACT")
+    table = conductivity_table_path(doc)
+    if table is not None:                           # no Studio payload for k(T) yet; refused by name
+        raise Refused(400, table + TABLE_REFUSED, code="E-CONTRACT", path=table)
     if kind == heat3d_transient.PHYSICS:
         heat3d_transient.read(doc, Refused)         # Studio's guards and words, then the engine's reader
         return

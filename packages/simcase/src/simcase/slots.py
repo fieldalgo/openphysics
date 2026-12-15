@@ -92,15 +92,22 @@ NOT_READ_PROPERTIES = ("shear_modulus", "bulk_modulus", "elasticity_tensor", "me
                        "reference_resistivity")
 #: material properties of a record and their value forms
 MATERIAL_PROPERTIES = {
-    "thermal_conductivity": LENGTH, "volumetric_heat_capacity": LENGTH,
+    "thermal_conductivity": ("QS", "AV", "MODEL"), "volumetric_heat_capacity": LENGTH,
     "electrical_conductivity": ("QS", "AV", "MODEL"),
     "youngs_modulus": LENGTH, "poisson_ratio": ("BD", "AV"), "linear_expansion_coefficient": LENGTH,
     "mass_density": LENGTH, "refractive_index": ("BD", "NK", "MODEL"), "relative_permittivity": ("BD", "CX"),
     "relative_permeability": ("BD", "CX"),
 }
 
+#: the physics types that read a ``temperature_table`` of ``thermal_conductivity``
+THERMAL_CONDUCTIVITY_TABLE_TYPES = ["thermal.steady2d", "thermal.steady3d"]
 #: material properties whose model form only some physics types read (``model_types``)
 MATERIAL_MODELS = {
+    "thermal_conductivity": {
+        "model_types": THERMAL_CONDUCTIVITY_TABLE_TYPES,
+        "model_message": "a temperature table of thermal_conductivity is read by "
+                         + " and ".join(THERMAL_CONDUCTIVITY_TABLE_TYPES)
+                         + " (region documents); give one constant value such as \"2 W/(m K)\""},
     "electrical_conductivity": {
         "model_types": ["joule.temperature2d", "joule.steady3d", "joule.transient3d"],
         "model_message": "a conductivity model needs an evaluation temperature, which only joule.temperature2d, "
@@ -210,7 +217,17 @@ def _materials() -> list[dict]:
                   object_message="a reference medium other than vacuum (such as {\"air\": ...}) is not implemented "
                                  "in this release")]
     out += linear_resistivity_slots(f"{m}.electrical_conductivity")
+    out += temperature_table_slots(f"{m}.thermal_conductivity")
     return out
+
+
+def temperature_table_slots(m: str) -> list[dict]:
+    """The ``temperature_table`` model of ``thermal_conductivity`` at ``m``: two to
+    ``TEMPERATURE_TABLE_POINTS`` strictly increasing temperatures and as many conductivities, linear
+    between them (``materials.check_record_model`` checks the counts and the order)."""
+    return [_leaf(f"{m}.model", "enum", values=["temperature_table"], required=True),
+            _q(f"{m}.temperature", "temperature", ("TA",), required=True),
+            _q(f"{m}.values", "thermal_conductivity", ("TA",), required=True)]
 
 
 def linear_resistivity_slots(m: str) -> list[dict]:
