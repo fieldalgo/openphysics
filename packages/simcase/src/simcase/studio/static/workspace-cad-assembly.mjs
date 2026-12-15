@@ -583,9 +583,174 @@ export function editCadConstraint(doc,id,{offset},faceTables){
 
 // ---- contacts ------------------------------------------------------------------------------------------
 /**
- * The touching pairs that appeared and those lost between two worker replies (section 7), each a pair
- * of qualified body IDs in body order, the lists in that order too. A reply's `contacts` entries carry
- * `bodies` (protocol 5).
+ * The tolerances of stage 7c section 1.2 (docs/packages/simcase/cad_stage7c.md): a patch after a change
+ * matches a patch before when its centroid lies within max(centroid_rel × d, centroid_mm) (d the larger
+ * bounding-box diagonal of its two bodies after the change), its normal within normal_rad (opposite
+ * when the body order flipped) and its area within a factor area_ratio. Starting values: a value moves
+ * only in a change of its own, with its reason.
+ */
+export const CAD_CONTACT_MATCH=Object.freeze({centroid_rel:1e-3,centroid_mm:1e-3,normal_rad:1e-3,area_ratio:2});
+
+const contactTag=(a,b)=>`~${a}|${b}`;
+const vsub=(p,q)=>p.map((v,i)=>v-q[i]);
+const vdot=(p,q)=>p[0]*q[0]+p[1]*q[1]+p[2]*q[2];
+const vcross=(p,q)=>[p[1]*q[2]-p[2]*q[1],p[2]*q[0]-p[0]*q[2],p[0]*q[1]-p[1]*q[0]];
+const vnorm=p=>Math.hypot(p[0],p[1],p[2]);
+/** The angle between two directions, accurate near 0 and near π (atan2 of |u×v| and u·v). */
+const angleOf=(u,v)=>Math.atan2(vnorm(vcross(u,v)),vdot(u,v));
+const finite3=v=>Array.isArray(v)&&v.length===3&&v.every(Number.isFinite);
+
+/** The bounding-box diagonal of each body of a reply, by its ID (`measure.bbox`). */
+function diagonals(reply){
+ const out=new Map();
+ for(const b of reply?.bodies??[]){const box=b?.measure?.bbox;
+  if(finite3(box?.min)&&finite3(box?.max))out.set(b.id,vnorm(vsub(box.max,box.min)));}
+ return out;
+}
+/**
+ * The patches of a reply's touching pairs (section 1.1): one per entry of a pair's `patches` (protocol
+ * 10), each {pair, bodies, owners, area, centroid, normal, surface}; a pair of an earlier protocol has
+ * one patch with no geometry, matched by its body IDs alone (version 13).
+ */
+function patchesOf(reply){
+ const out=[];
+ (reply?.contacts??[]).forEach((c,k)=>{
+  const bodies=[...c.bodies],owners=bodies.map(b=>cadQualified(b)[0]??'');
+  const ps=Array.isArray(c.patches)?c.patches:null;
+  if(!ps){out.push({pair:k,bodies,owners,area:c.area_mm2,geometry:false});return;}
+  for(const p of ps)out.push({pair:k,bodies,owners,area:p.area_mm2,centroid:p.centroid_mm,normal:p.normal,surface:p.surface,geometry:true});
+ });
+ return out;
+}
+/**
+ * Whether patch q (after) matches patch p (before) under section 1.2, the diagonals of the bodies after
+ * the change in `d`. A cylinder's normal is its axis and matches up to sign; a patch with no normal (a
+ * closed curved patch) skips criterion 4, and matches only another with none. Patches without geometry
+ * (an earlier protocol) match when their body IDs are the same pair.
+ */
+export function cadContactPatchesMatch(p,q,d,tol=CAD_CONTACT_MATCH){
+ if(!p.geometry||!q.geometry)return p.bodies[0]===q.bodies[0]&&p.bodies[1]===q.bodies[1];
+ const same=p.owners[0]===q.owners[0]&&p.owners[1]===q.owners[1];
+ const flipped=p.owners[0]===q.owners[1]&&p.owners[1]===q.owners[0];
+ if(!same&&!flipped)return false;
+ if(p.surface!==q.surface)return false;
+ if(![p.centroid,q.centroid].every(finite3))return false;
+ if(!(p.area>0&&q.area>0))return false;
+ const size=Math.max(d.get(q.bodies[0])??0,d.get(q.bodies[1])??0);
+ if(!(vnorm(vsub(q.centroid,p.centroid))<=Math.max(tol.centroid_rel*size,tol.centroid_mm)))return false;
+ const ratio=q.area/p.area;
+ if(!(ratio>=1/tol.area_ratio&&ratio<=tol.area_ratio))return false;
+ // a curved patch whose mean normal cancels has none (section 1.1): criterion 4 does not apply to it
+ if(p.normal===null||q.normal===null)return p.normal===q.normal;
+ if(!finite3(p.normal)||!finite3(q.normal))return false;
+ const t=angleOf(p.normal,q.normal);
+ // a cylinder's normal is its axis, of either sign
+ if(p.surface==='cylinder')return Math.min(t,Math.PI-t)<=tol.normal_rad;
+ // within one instance both orders are possible: either reading may hold
+ return (same&&t<=tol.normal_rad)||(flipped&&Math.PI-t<=tol.normal_rad);
+}
+
+/**
+ * The contact pairs before and after a change (stage 7c sections 1.2 and 1.3), from the worker's replies
+ * before and after it. `scope` is the set of instances (assembly) the change concerns, or null for every
+ * pair (a part document, or a file every instance reads). Returns one row per pair after the change and
+ * per pair before that has none, in body order (after first, then before):
+ * {before, after, bodies_before, bodies_after, status, area_before_mm2, area_after_mm2}; `before`/`after`
+ * are contact tags or null. Statuses: kept, remapped, changed, ambiguous, gone, appeared.
+ */
+export function cadContactMatch(before,after,{scope=null,tolerances=CAD_CONTACT_MATCH}={}){
+ const inScope=p=>scope===null||p.owners.some(o=>scope.has(o));
+ const P=patchesOf(before).filter(inScope),Q=patchesOf(after).filter(inScope);
+ const pairsBefore=before?.contacts??[],pairsAfter=after?.contacts??[];
+ const d=diagonals(after);
+ const cand=P.map(p=>Q.flatMap((q,j)=>cadContactPatchesMatch(p,q,d,tolerances)?[j]:[]));
+ const back=Q.map(()=>[]);
+ cand.forEach((js,i)=>js.forEach(j=>back[j].push(i)));
+ // a patch is matched when it and its one candidate have exactly one candidate each
+ const partner=cand.map(js=>js.length===1&&back[js[0]].length===1?js[0]:null);
+ const ambiguousQ=back.map(is=>is.length>1||is.some(i=>cand[i].length>1));
+ // the same two body IDs whichever comes first
+ const key=b=>[...b].sort().join('|');
+ const area=(list,k)=>{const c=list[k];return Number.isFinite(c?.area_mm2)?c.area_mm2:null;};
+ const groups=patches=>{const m=new Map();patches.forEach((p,i)=>{if(!m.has(p.pair))m.set(p.pair,[]);m.get(p.pair).push(i);});
+  return [...m].sort((x,y)=>x[0]-y[0]);};
+ const byIdsBefore=new Map(pairsBefore.map((c,k)=>[key(c.bodies),k]));
+ const rows=[],usedBefore=new Set();
+ for(const [k,qs] of groups(Q)){
+  const bodies=[...pairsAfter[k].bodies],same=byIdsBefore.get(key(bodies));
+  const sources=[...new Set(qs.flatMap(j=>back[j].map(i=>P[i].pair)))].sort((x,y)=>x-y);
+  let status,from=null;
+  if(qs.some(j=>ambiguousQ[j])){status='ambiguous';from=same??sources[0]??null;}
+  else if(sources.length===1&&qs.every(j=>back[j].length===1)
+   &&P.every((p,i)=>p.pair!==sources[0]||(partner[i]!==null&&Q[partner[i]].pair===k))){
+   from=sources[0];status=key(pairsBefore[from].bodies)===key(bodies)?'kept':'remapped';
+  }
+  else if(same!==undefined){status='changed';from=same;}
+  // part of the pair matches a pair of other IDs: no single carry-over, the user chooses
+  else if(sources.length){status='ambiguous';from=sources[0];}
+  else status='appeared';
+  if(from!==null)usedBefore.add(from);
+  rows.push({before:from===null?null:contactTag(...pairsBefore[from].bodies),after:contactTag(...bodies),
+   bodies_before:from===null?null:[...pairsBefore[from].bodies],bodies_after:bodies,status,
+   area_before_mm2:from===null?null:area(pairsBefore,from),area_after_mm2:area(pairsAfter,k)});
+ }
+ for(const [k,ps] of groups(P)){
+  if(usedBefore.has(k))continue;
+  const status=ps.some(i=>cand[i].length)?'ambiguous':'gone';
+  rows.push({before:contactTag(...pairsBefore[k].bodies),after:null,bodies_before:[...pairsBefore[k].bodies],bodies_after:null,
+   status,area_before_mm2:area(pairsBefore,k),area_after_mm2:null});
+ }
+ return rows;
+}
+
+const samePair=(i,a,b)=>(i.bodies[0]===a&&i.bodies[1]===b)||(i.bodies[0]===b&&i.bodies[1]===a);
+/**
+ * Apply section 1.3 to `doc` (the document after the change) from the document before it and the two
+ * replies: a `separated` entry of a remapped pair is rewritten to the new IDs; every other entry stays as
+ * the change left it. Returns {doc, contacts}: the notice's list (section 1.5), each row with `state`, the
+ * state the next run will use (`none` for a pair that no longer touches).
+ */
+export function applyCadContactMatch(docBefore,doc,replyBefore,replyAfter,options={}){
+ const rows=cadContactMatch(replyBefore,replyAfter,options);
+ let out=doc;
+ for(const r of rows){
+  if(r.status!=='remapped')continue;
+  const was=docBefore.interfaces.some(i=>samePair(i,...r.bodies_before));
+  if(!was)continue;
+  const interfaces=out.interfaces.filter(i=>!samePair(i,...r.bodies_before));
+  const next={...out,interfaces};
+  out=interfaces.some(i=>samePair(i,...r.bodies_after))?next
+   :{...next,interfaces:[...interfaces,{bodies:[...r.bodies_after],state:'separated'}]};
+ }
+ if(out!==doc)out=validateCadDocument(out);
+ const state=r=>r.after===null?'none':out.interfaces.some(i=>samePair(i,...r.bodies_after))?'separated':'bonded';
+ const contacts=rows.map(r=>({before:r.before,after:r.after,status:r.status,state:state(r),
+  area_before_mm2:r.area_before_mm2,area_after_mm2:r.area_after_mm2}));
+ const notice=cadOperationNotice(doc);
+ return {doc:out===doc&&!contacts.length?doc:markCadOperationNotice(out===doc?{...doc}:out,{...(notice??{}),contacts}),contacts};
+}
+
+/**
+ * The flags a document carries after a change or a reopen (section 1.5): the notice's `changed` and
+ * `ambiguous` rows, and on a reopen (rows null) every `interfaces` entry whose two bodies do not touch in
+ * `reply`, as `inert` with state `none`. Each flag is {contact, status, state, bodies}.
+ */
+export function cadContactFlags(doc,reply,rows=null){
+ const flags=[];
+ for(const r of rows??[])if(r.status==='changed'||r.status==='ambiguous')
+  flags.push({contact:r.after??r.before,status:r.status,state:r.state});
+ const touching=new Set((reply?.contacts??[]).map(c=>[...c.bodies].sort().join('|')));
+ for(const i of doc.interfaces??[]){
+  if(touching.has([...i.bodies].sort().join('|')))continue;
+  const tag=contactTag(...i.bodies);
+  if(!flags.some(f=>f.contact===tag))flags.push({contact:tag,status:'inert',state:'none'});
+ }
+ return flags;
+}
+
+/**
+ * Version 13's view of two replies (section 7), kept for callers that read it: the touching pairs that
+ * appeared and those lost, each a pair of qualified body IDs in body order.
  */
 export function cadContactNotice(before,after){
  const pairs=reply=>new Map((reply?.contacts??[]).map(c=>{const b=[...c.bodies];return [b.join('|'),b];}));
