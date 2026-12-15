@@ -180,6 +180,7 @@ Python 3.12, 2026-12-15):
 | B0 | every emissivity 0; a constant model with radiation against the constant-k radiating solve | bit for bit; 1e-12 relative | bit for bit; 1.4e-16 (temperature), 6.6e-16 (radiative rate) |
 | B1 | lumped 1 cm cube, k(T) = 1e6 (1 + 1e-3 (T − 300 K)) W/(m K) (Bi ≤ 1.1e-7), ε = 0.8 to 300 K, 1000 K to the exact 500 K of the lumped closed form (Incropera & DeWitt §5.3), 50–400 steps | end error ≤ 2e-3 of the drop at 400 steps, order ≥ 0.9, Richardson ≤ 2e-4 | 7.74e-3, 3.90e-3, 1.96e-3, 9.82e-4; orders 0.988, 0.994, 0.997; 4.4e-6 |
 | B2 | manufactured slab T = 660 − 600 x + 200 (1 − e^(−t/1000 s)) φ(x/L), φ(u) = u(1 − u)², L = 0.1 m, k(T) = 5 (1 + 1e-3 (T − 300 K)), radiation ε = 0.7 on x1 to the matched constant 420.767 K, source per tetrahedron at its centroid and the interval midpoint; `box_mesh(0.1, 0.01, 0.01, nx, 1, 1)`, nx = 10, 20, 40 with 20, 80, 320 steps | max nodal error at 2000 s over the amplitude 25.62 K: decreasing, order ≥ 1.8, finest ≤ 1e-2 | 1.743e-2, 8.759e-3, 4.193e-3: decreasing and finest met; **order 0.99, 1.06: registered, not met** |
+| B2′ (registered retry) | the B2 case refined in x, y and z together: (nx, ny = nz) = (10, 1), (20, 2), (40, 4), (80, 8), h = 10 to 1.25 mm, with 20, 80, 320, 1280 steps | as B2 | 1.743e-2, 6.825e-3, 2.319e-3, 7.330e-4: decreasing and finest met; **orders 1.35, 1.56, 1.66: registered, not met** (the finest level, 6,561 nodes, took 460 s and 966 MiB; its row runs only with `OPENPHYSICS_RADIATION3D_KT_GATES=1`) |
 | B3 | box with fixed face, radiation, convection, flux, source; 40 geometric steps to 1e7 s against `solve_steady_heat_3d` with the same model | max nodal \|ΔT\| / max T_steady ≤ 1e-8 | 1.3e-16 |
 | B4 | the B3 run, every interval | \|storage − generated − reaction + prescribed + convective + radiative\| ≤ 1e-10 of the gross rate | 2.7e-16 |
 | B5 | a 1500 K body against a 300 K wall, ε = 1, dk/dT = 1e-2 W/(m K²), one 100 s interval | p_j = ln(r_(j+1)/r_j)/ln(r_j/r_(j−1)) over the triples with r_(j+1) > 16 ε_machine r_0: at least two, the last ≥ 1.8 | five counted (1.11, 1.36, 1.79, 1.87, 2.06); the last 2.06 |
@@ -193,7 +194,7 @@ quadratic solution, the largest nodal error on this one-cell-thick column is sti
 x1 end. The cause is that the registered refinement kept the cross-section at one cell, so the cells
 grow more anisotropic with nx, not k(T) or the radiation. Refined in all directions, the steady
 quadratic case reaches orders 1.33 and 1.56 (0.01 m section) and 1.66 and 1.72 (0.1 m cube): the
-largest nodal error of P1 tetrahedra is still before its asymptotic order there.
+largest nodal error of P1 tetrahedra is still before its asymptotic order there. The registered retry B2′ refines the transient case the same way: its orders rise (1.35, 1.56, 1.66) but stay below 1.8 down to h = 1.25 mm.
 
 ## Time-dependent ambient temperature
 
