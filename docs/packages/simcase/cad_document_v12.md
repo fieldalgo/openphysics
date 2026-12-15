@@ -580,7 +580,14 @@ Added by the tracks as they land, in the order A, B, C, D.
   the measured peaks (peak/term 0.63 to 0.83), and its run at h 0.29 mm ended in `CAD_RUN_TIMEOUT`); on the
   structural conjugate-gradient path `145 + 7.0 × T / 1000` MB. On the cube the direct term is 1.33 to
   1.52 times the measured peaks (peak/term 0.66 to 0.75) and the conjugate-gradient term 1.12 to 1.18
-  times (0.85 to 0.89).
+  times (0.85 to 0.89). Inputs of the per-path term: after meshing (a mesh the server already has), the
+  real T and n and the path galerkin takes. Before meshing, T and N are those of the memory model below
+  (1.85 times the expected count, N = 0.35 T), and n is bounded by N for electric and by 3N for
+  structural, since the held nodes are not known yet. The structural path is taken as direct when
+  3N ≤ 10 000; above that, whether galerkin factors directly depends on the supports' reach, which is not
+  known before meshing, so the estimate shows the larger of the direct and the conjugate-gradient terms.
+  That overstates the advice for a body that galerkin solves by conjugate gradients; the support reach
+  is not computed from the PLC.
 - **Memory model (track C).** Measured with the kernel 400c9e5d on an Intel processor (model 173,
   2.30 GHz): the plate, cylinder and stacked bond (h 2, 1 and 0.5 mm), the beam (h 4, 2 and 1 mm) and the
   bimetal strip (h 2, 1 and 0.5 mm), each as steady heat, transient heat (10 steps), electric and
