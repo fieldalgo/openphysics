@@ -330,6 +330,7 @@ class _Newton:
             increment[free] = lu.solve(-(residual[free] + k[free][:, fixed] @ increment[fixed]))
         except RuntimeError:
             return None, history, fractions
+        del lu, k, k_free                     # one factorization in memory at a time
         u = u_start + increment
         if not np.all(np.isfinite(u)) or not solid.jacobians_positive(u):
             return None, history, fractions
