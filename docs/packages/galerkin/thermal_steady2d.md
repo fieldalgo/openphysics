@@ -36,7 +36,8 @@ result = solve_steady_heat(
 | --- | --- |
 | mesh | `galerkin.mesh.Mesh`, reference coordinates `(N,2)` in m, integer triangles `(M,3)` |
 | thermal_conductivity | Required finite real scalar k>0, W/(m K), or `{region name: k}` piecewise constant on `mesh.region_names` ([multimaterial](multimaterial.md)); no tensors or k varying inside a region |
-| prescribed_temperature | Mapping integer node ID (exterior or interior) -> finite scalar temperature in K |
+| prescribed_temperature | Mapping integer node ID (exterior or interior) -> finite scalar temperature in K; also a `mesh.boundary_edges` tag -> scalar or callback `(points)` -> `(Q,)` K, which holds every node of the tag's edges (refused with `motion`) |
+| element_order, curved_edges | `1` (default, P1) or `2`: quadratic triangles, straight-sided or along circles curved (isoparametric); see [P2 steady heat](thermal_p2.md) |
 | heat_source_density | Finite real scalar Q, `{region name: Q}`, or callable `(Qpoints,2)` metre coordinates -> exactly `(Qpoints,)` W/m^3; or mesh-bound `ElementHeatSource(mesh, values)` for elementwise `(M,)` W/m^3; default `None`, no source |
 
 With the default insulated boundary, each connected component requires at least
