@@ -531,13 +531,14 @@
    },
    "expect": {
     "no_cad_coupling": true,
-    "iterations_per_interval": "recorded as measured; pinned by track E after the first run (expected near CJ1's 9)",
+    "iterations_per_interval": "pinned at 7 in every interval (measured on track C's 9d003576e and on part 2 of the 7d landing, b4f677be4 on main 0d6f53800)",
     "rescaled_total_vs_source_total_rel_each_iterate": 1e-12,
     "accuracy": {
      "against": "backward Euler's recursion (CJ1's closed form)",
      "bound": "CJ1's own items, its 1e-6 K against backward Euler's 474.59727008596076 K included",
      "why": "CJ1's fields are uniform, so both transfers are exact (J = 0); a transfer that converged to a wrong value shows here"
-    }
+    },
+    "iterations_per_interval_pinned": 7
    },
    "contract": "v15 sections 9.5 and 13 (TR5)",
    "status": "registered"
@@ -757,7 +758,8 @@
     },
     "relaxation_0_5": {
      "converges": true,
-     "iterations": "recorded as measured; pinned by track E after the first run (the mean model predicts about 20)"
+     "iterations": "pinned at 33 (measured on track C's 9d003576e and on part 2 of the 7d landing, b4f677be4 on main 0d6f53800)",
+     "iterations_pinned": 33
     },
     "independent_1d_check": "E's 1D finite-difference model of the bar with sigma per element at its mean T (not a registered expectation): at relaxation 1 a two-cycle between mean rises 7.62 and 2.47 K (change 7.91 K per iterate); at 0.5 converged in 21 iterations to a mean rise of 4.04 K"
    },
