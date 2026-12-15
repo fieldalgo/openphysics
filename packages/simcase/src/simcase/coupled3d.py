@@ -135,11 +135,13 @@ def has_table(by_region):
     return any(isinstance(v, TemperatureTable) for v in by_region.values())
 
 
-def _electric(mesh, potentials, conductivity, sigma):
+def _electric(mesh, potentials, conductivity, sigma, cache=None):
+    """``solve_electric3d`` with the per-tetrahedron ``sigma``; ``cache`` (a dict the caller keeps for one run)
+    keeps the conducting sub-mesh between the loop's iterations and intervals."""
     from .joule3d import solve_electric3d
     plain = {r: (None if v is None else (float(v) if not isinstance(v, TemperatureTable) else 1.0))
              for r, v in conductivity.items()}
-    return solve_electric3d(mesh, potentials, plain, element_conductivity=sigma)
+    return solve_electric3d(mesh, potentials, plain, element_conductivity=sigma, cache=cache)
 
 
 def solve_joule3d_coupled(mesh, prescribed_electric_potential, electrical_conductivity, heat, *, initial_temperature,
@@ -165,10 +167,12 @@ def solve_joule3d_coupled(mesh, prescribed_electric_potential, electrical_conduc
     base = heat.get("heat_source_density")
     base = np.zeros(mesh.num_tets) if base is None else np.asarray(base, dtype=float)
     changes, sigma_changes = [], []
+    cache = {}                                    # the conducting sub-mesh, kept for every iteration
     for k in range(1, int(iterations) + 1):
         sigma = element_values(mesh, electrical_conductivity, T)
         _enter(phase, "electric")
-        electric, electric_version = _electric(mesh, prescribed_electric_potential, electrical_conductivity, sigma)
+        electric, electric_version = _electric(mesh, prescribed_electric_potential, electrical_conductivity, sigma,
+                                               cache)
         source = base + np.asarray(electric.joule_power_density, dtype=float)
         _enter(phase, "heat")
         solved, heat_version = solve_steady_heat3d(heat_mesh or mesh, heat["prescribed"], heat["thermal_conductivity"],
@@ -211,6 +215,7 @@ def solve_transient_joule3d_coupled(mesh, times, initial_temperature, prescribed
     base = heat.get("heat_source_density")
     base = np.zeros(mesh.num_tets) if base is None else np.asarray(base, dtype=float)
     counts, last_changes, last_sigma, joules = [], [], [], []
+    cache = {}                                    # the conducting sub-mesh, kept for every interval and iteration
     state = {}
 
     def interval(index, start, attempt):
@@ -219,7 +224,8 @@ def solve_transient_joule3d_coupled(mesh, times, initial_temperature, prescribed
         for k in range(1, int(iterations) + 1):
             sigma = element_values(mesh, electrical_conductivity, T)
             _enter(phase, "electric")
-            electric, electric_version = _electric(mesh, prescribed_electric_potential, electrical_conductivity, sigma)
+            electric, electric_version = _electric(mesh, prescribed_electric_potential, electrical_conductivity,
+                                                   sigma, cache)
             joule = np.asarray(electric.joule_power_density, dtype=float)
             _enter(phase, "heat")
             trial = attempt(base + joule)

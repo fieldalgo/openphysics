@@ -636,9 +636,11 @@ def _solve_thermoelastic(mesh, inputs, heat_inputs, el, report):
             _, electrodes = study_runs._electrode_faces(mesh, e)
             galerkin, potentials = study_runs._electrodes(mesh, electrodes, e["potentials"])
 
+            electric_cache = {}                       # the conducting sub-mesh, kept for the whole run
+
             def electric_step(T):
                 sigma = element_values(galerkin, laws, T)
-                solved, version = _electric(galerkin, potentials, laws, sigma)
+                solved, version = _electric(galerkin, potentials, laws, sigma, electric_cache)
                 last.update(electric=solved, sigma=sigma, version=version)
                 return (np.asarray(solved.joule_power_density, dtype=float), sigma,
                         lambda T_star: element_values(galerkin, laws, T_star))
