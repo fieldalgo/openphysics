@@ -379,6 +379,10 @@ class _Elastic:
         self.alpha = study_runs.laws_of({b: s["bodies"][b]["alpha"] for b in bodies})
         self.nu = {b: s["bodies"][b]["nu"] for b in bodies}
         self.tabled = any(study_runs.is_table(s["bodies"][b][k]) for b in bodies for k in ("E", "alpha"))
+        # without a table of E the operator is the same at every temperature: one simcase.LinearElastic3D
+        # serves every solve of the run (its results are those of solve_linear_elastic3d, to the bit)
+        self.fixed_operator = not any(study_runs.is_table(s["bodies"][b]["E"]) for b in bodies)
+        self._operator = None
         self.prescribed, self.owner = {}, {}
         for sup in s["supports"]:
             for face, components in sup["faces"].items():
@@ -445,16 +449,27 @@ class _Elastic:
             solution, version = solve_linear_elastic3d(m.galerkin, self.prescribed, E, self.nu, traction=self.traction)
             return solution, version, None
         if not self.tabled:
-            solution, version = solve_linear_elastic3d(
-                m.galerkin, self.prescribed, {b: s["bodies"][b]["E"] for b in m.bodies}, self.nu,
-                traction=self.traction, temperature=T, stress_free_temperature=self.tref,
-                linear_expansion_coefficient={b: s["bodies"][b]["alpha"] for b in m.bodies})
+            E = {b: s["bodies"][b]["E"] for b in m.bodies}
+            alpha = {b: s["bodies"][b]["alpha"] for b in m.bodies}
+            solution, version = self._operator_for(E).solve(T, self.tref, alpha)
             return solution, version, None
         young, poisson, alpha, strain = self.values(T)
-        solution, version = solve_linear_elastic3d(m.galerkin, self.prescribed, young, self.nu, traction=self.traction,
-                                                   temperature=T, stress_free_temperature=self.tref,
-                                                   linear_expansion_coefficient=0.0, thermal_strain=strain)
+        if self.fixed_operator:           # a table of alpha only: E_e is the same array at every temperature
+            solution, version = self._operator_for(young).solve(T, self.tref, 0.0, thermal_strain=strain)
+        else:
+            solution, version = solve_linear_elastic3d(m.galerkin, self.prescribed, young, self.nu,
+                                                       traction=self.traction, temperature=T,
+                                                       stress_free_temperature=self.tref,
+                                                       linear_expansion_coefficient=0.0, thermal_strain=strain)
         return solution, version, (young, poisson, alpha, strain)
+
+    def _operator_for(self, young):
+        """The run's ``simcase.LinearElastic3D``, built at its first thermal solve with ``young``."""
+        if self._operator is None:
+            from simcase import LinearElastic3D
+            self._operator = LinearElastic3D(self.mesh.galerkin, self.prescribed, young, self.nu,
+                                             traction=self.traction)
+        return self._operator
 
 
 def _elastic_refusal(exc):
