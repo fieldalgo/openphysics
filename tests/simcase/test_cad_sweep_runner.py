@@ -14,12 +14,14 @@ not a pass. Steps that call Studio's modules need Node. Registered cases are not
 which checks the source build's notices and runs in tools/tests/test_cad_worker_linked_notices.py.
 """
 import base64
+import contextlib
 import copy
 import json
 import os
 import shutil
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 import numpy as np
@@ -176,7 +178,8 @@ def within(got, want, tol, scale=None):
 
 def run_step(model, step, results):
     jobs = Jobs()
-    reply, _ = model.reply(step["study"], step["h_mm"], jobs)
+    with replay_times(f"run h {step['h_mm']}"):
+        reply, _ = model.reply(step["study"], step["h_mm"], jobs)
     assert reply.get("ok"), {k: reply.get(k) for k in ("code", "path", "params", "refused")}
     record = reply["record"]
     results[step.get("label", "_last")] = record
@@ -225,8 +228,34 @@ def estimate_reply(model, study, h_mm):
     return r.json()
 
 
+@contextlib.contextmanager
+def replay_times(what):
+    """Output only (stage 7c, for LM5's F = 400 model on three systems): print the seconds of each replay for
+    meshing (cad_replay.replay with for_mesh, the worker's --plc request and the reading of its reply) made
+    inside the block, timed as the part runner's replay_plc step times X3t's. It asserts nothing."""
+    from simcase.studio import cad_replay
+    real, seconds = cad_replay.replay, []
+
+    def timed(doc, *args, **kwargs):
+        started = time.perf_counter()
+        try:
+            return real(doc, *args, **kwargs)
+        finally:
+            if kwargs.get("for_mesh"):
+                seconds.append(time.perf_counter() - started)
+    cad_replay.replay = timed
+    try:
+        yield
+    finally:
+        cad_replay.replay = real
+        for s in seconds:
+            print(f"{what}: replay for meshing {s:.2f} s")
+
+
 def estimate(model, step, results):
-    reply, want = estimate_reply(model, step["study"], step["h_mm"]), step["expect"]
+    with replay_times(f"estimate h {step['h_mm']}"):
+        reply = estimate_reply(model, step["study"], step["h_mm"])
+    want = step["expect"]
     print(f"estimate: {json.dumps(reply)}")
     if "label" in step:
         results[step["label"]] = reply
