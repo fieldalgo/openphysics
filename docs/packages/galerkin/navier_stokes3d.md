@@ -69,7 +69,8 @@ Systems above 300,000 unknowns are refused. If the step limit is reached, or the
 ## Validation
 
 The cases, criteria and measurement definitions were registered before any code or result on 2026-12-15.
-The tests are `tests/galerkin/test_navier_stokes3d.py`. Errors are relative (velocity L2, velocity H1
+The tests are `tests/galerkin/test_navier_stokes3d.py`, with the V1 orders in
+`test_navier_stokes3d_orders_manufactured.py` and `test_navier_stokes3d_orders_beltrami.py`. Errors are relative (velocity L2, velocity H1
 seminorm, pressure L2), measured with a collapsed 5×5×5 rule against the closed forms; orders are base-2
 logarithms of successive ratios.
 
