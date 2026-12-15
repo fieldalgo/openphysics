@@ -1,0 +1,101 @@
+# Copyright 2026 Yongha Kim (FieldAlgo)
+# SPDX-License-Identifier: Apache-2.0
+"""3D steady Navier-Stokes with solver="gmres": accuracy against the direct solve (K1 a, b), the injected
+discrimination (K4 b), the out-of-range paths (K6) and the structure (K7).
+
+The criteria were registered before any code or result; see docs/packages/galerkin/navier_stokes3d.md. The mesh
+(K2), Reynolds-number (K3, K4 a) and order (K1 c) checks are in test_navier_stokes3d_krylov_mesh.py,
+test_navier_stokes3d_krylov_reynolds.py, test_navier_stokes3d_krylov_pressure_mass.py,
+test_navier_stokes3d_krylov_orders.py and test_navier_stokes3d_krylov_orders_beltrami.py.
+"""
+import sys
+
+import numpy as np
+import pytest
+
+import test_navier_stokes3d as t
+from galerkin import _navier_stokes3d_krylov as kr
+from galerkin import navier_stokes3d as ns3d
+from galerkin.navier_stokes import NavierStokesConvergenceError
+from galerkin.navier_stokes3d import solve_navier_stokes_3d
+
+pytest.importorskip("pyamg")
+
+
+def _cases(**kwargs):
+    """K1 cases: name -> (result with kwargs, the same with the direct solver)."""
+    out = {}
+    out["M n4"] = (t.solve_m(4, 20.0, **kwargs)[0], t.solve_m(4, 20.0)[0])
+    out["B n4"] = (t.solve_b(4, 10.0, **kwargs)[0], t.solve_b(4, 10.0)[0])
+    for name in ("developing_duct", "lid_cavity"):
+        mesh = t.case_mesh(name)
+        out[name] = (_solve_case(name, mesh, **kwargs), t.solve_case(name, mesh))
+    for label, rho in (("P", 100.0), ("D", 100.0)):
+        mesh, base = t._stokes_pairs(rho)[label]
+        out[label] = (solve_navier_stokes_3d(mesh, mass_density=rho, **base, **kwargs),
+                      solve_navier_stokes_3d(mesh, mass_density=rho, **base))
+    return out
+
+
+def _solve_case(name, mesh, **kwargs):
+    if name == "developing_duct":
+        walls = {"x0": t._inflow, **{w: (0.0, 0.0, 0.0) for w in ("y0", "y1", "z0", "z1")}}
+        return solve_navier_stokes_3d(mesh, mass_density=1.0, dynamic_viscosity=0.02, prescribed_velocity=walls,
+                                      **kwargs)
+    walls = {w: t._lid if w == "y1" else (0.0, 0.0, 0.0) for w in t.ALL_FACES}
+    return solve_navier_stokes_3d(mesh, mass_density=1.0, dynamic_viscosity=0.01, prescribed_velocity=walls, **kwargs)
+
+
+def test_k1_gmres_matches_direct(record_property):
+    # Registered: final normalized residual <= 1e-10 and velocity, pressure within 1e-7 (max |diff| / max |direct|).
+    out = {}
+    for name, (gm, direct) in _cases(solver="gmres").items():
+        velocity = float(np.max(np.abs(gm.velocity - direct.velocity))/np.max(np.abs(direct.velocity)))
+        pressure = float(np.max(np.abs(gm.pressure - direct.pressure))/np.max(np.abs(direct.pressure)))
+        final = gm.newton_residuals[-1] if gm.newton_residuals else 0.0
+        out[name] = {"velocity": velocity, "pressure": pressure, "final_residual": final}
+    record_property("k1", out)
+    assert all(v["final_residual"] <= 1e-10 for v in out.values()), out
+    assert all(v["velocity"] <= 1e-7 and v["pressure"] <= 1e-7 for v in out.values()), out
+
+
+def test_k4b_identity_schur_hits_the_cap(record_property, monkeypatch):
+    # Discrimination: with S^-1 replaced by the identity the linear solves must reach the 1,000-iteration cap.
+    monkeypatch.setitem(kr.INJECT, "schur_identity", True)
+    with pytest.raises(NavierStokesConvergenceError, match="iterative linear solve") as info:
+        t.solve_m(8, 20.0, solver="gmres")
+    record_property("k4b", str(info.value))
+
+
+def test_k6_iteration_cap_raises_with_history(monkeypatch):
+    monkeypatch.setitem(kr.INJECT, "max_iterations", 10)
+    with pytest.raises(NavierStokesConvergenceError, match="solver=\"direct\"") as info:
+        t.solve_m(4, 20.0, solver="gmres")
+    assert isinstance(info.value.history, tuple)
+
+
+def test_k6_iterative_unknown_limit(monkeypatch):
+    assert ns3d.MAX_ITERATIVE_UNKNOWNS == 1_000_000
+    monkeypatch.setattr(ns3d, "MAX_ITERATIVE_UNKNOWNS", 10)
+    with pytest.raises(ValueError, match="iterative-solve limit"):
+        solve_navier_stokes_3d(t.cases.cube(2), mass_density=1.0, dynamic_viscosity=1.0, solver="gmres")
+
+
+def test_k7_refusals_and_determinism(monkeypatch):
+    mesh = t.cases.cube(2)
+    kwargs = dict(mass_density=1.0, dynamic_viscosity=1.0)
+    with pytest.raises(ValueError, match="solver must be"):
+        solve_navier_stokes_3d(mesh, **kwargs, solver="minres")
+    with pytest.raises(ValueError, match="gmres' only"):
+        solve_navier_stokes_3d(mesh, **kwargs, schur_complement="lsc")
+    with pytest.raises(ValueError, match="schur_complement must be"):
+        solve_navier_stokes_3d(mesh, **kwargs, solver="gmres", schur_complement="pcd")
+    first, _ = t.solve_m(2, 20.0, solver="gmres")
+    second, _ = t.solve_m(2, 20.0, solver="gmres")
+    assert np.array_equal(first.velocity, second.velocity) and np.array_equal(first.pressure, second.pressure)
+    third, _ = t.solve_m(2, 20.0, solver="gmres", schur_complement="pressure_mass")
+    assert third.newton_residuals[-1] <= 1e-10
+    monkeypatch.setitem(sys.modules, "pyamg", None)
+    from galerkin._amg import AMGUnavailableError
+    with pytest.raises(AMGUnavailableError, match="galerkin\\[amg\\]"):
+        t.solve_m(2, 20.0, solver="gmres")
