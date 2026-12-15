@@ -244,8 +244,22 @@ pub struct Study {
     pub study: Option<String>,
     pub parameter: Option<Value>,
     pub values: Option<Vec<f64>>,
+    /// The study's mesh settings, a joule study's electric part's and a thermo_structural study's own
+    /// heat part's (version 15 section 5).
+    pub mesh: Option<MeshSettings>,
+    pub electric_mesh: Option<MeshSettings>,
+    pub heat_mesh: Option<MeshSettings>,
     /// A joule or thermo_structural study's coupling (version 14 section 5).
     pub coupling: Option<Coupling>,
+}
+/// A study's mesh settings (version 15 section 5), checked by the raw pass before this is read; absent
+/// keys take the run's settings.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+#[allow(dead_code)]
+pub struct MeshSettings {
+    pub h_mm: Option<f64>,
+    pub curve_tolerance_mm: Option<f64>,
 }
 /// The coupling of a study (version 14 section 5), checked by the raw pass before this is read; absent
 /// keys take their defaults. The iteration count is a whole number that JSON may write with a fraction
