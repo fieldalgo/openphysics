@@ -425,6 +425,43 @@ export function editStudy(doc,id,changes){
  const studies=[...doc.studies];studies[i]=study;
  return validateCadDocument({...doc,studies});
 }
+/**
+ * The resolved mesh settings of each part a run of study `studyId` solves (version 15 sections 5 and 8),
+ * in the order electric, heat, structure: [{part, study, h_mm, curve_tolerance_mm, from}], `study` the
+ * study whose field applies (the named heat study for a thermo_structural study's heat, a joule study
+ * for its electric part), each value that study's field where given and else the run's (`run` is
+ * {h_mm, curve_tolerance_mm?}; a tolerance neither gives is null), and `from` {h_mm, curve_tolerance_mm}
+ * telling which ('study' or 'run'). A sweep resolves as the study it runs; without one, or with no
+ * study, the run is version 6's steady heat run on the run's settings. A study that does not exist is
+ * CAD_ID_UNKNOWN.
+ */
+export function cadResolvedMeshSettings(doc,studyId,run){
+ const entry=(part,study,key)=>{
+  const given=study?.[key]??{},out={part,study:study?.id??null};
+  const from={};
+  for(const k of ['h_mm','curve_tolerance_mm']){
+   const own=given[k]!==undefined&&given[k]!==null;
+   out[k]=own?given[k]:(run?.[k]??null);from[k]=own?'study':'run';
+  }
+  return {...out,from};
+ };
+ const find=id=>doc.studies[studyIndex(doc,id)];
+ if(studyId===undefined||studyId===null)return [entry('heat',null,'mesh')];
+ let x=find(studyId);
+ if(x.kind==='sweep'){
+  if(x.study===undefined)return [entry('heat',null,'mesh')];
+  x=find(x.study);
+ }
+ const heatParts=h=>h.kind==='joule'?[entry('electric',h,'electric_mesh'),entry('heat',h,'mesh')]:[entry('heat',h,'mesh')];
+ switch(x.kind){
+  case 'electric':return [entry('electric',x,'mesh')];
+  case 'transient_heat':case 'joule':return heatParts(x);
+  case 'structural':return [entry('structure',x,'mesh')];
+  case 'thermo_structural':
+   return [...(x.heat!==undefined?heatParts(find(x.heat)):[entry('heat',x,'heat_mesh')]),entry('structure',x,'mesh')];
+  default:return [];
+ }
+}
 /** Rename a study; names need not be unique (section 5). */
 export const renameStudy=(doc,id,name)=>editStudy(doc,id,{name});
 /** Delete a study (section 7); its saved runs become history (section 10). A study that the `heat` of
