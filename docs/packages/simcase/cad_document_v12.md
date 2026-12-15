@@ -593,6 +593,21 @@ Added by the tracks as they land, in the order A, B, C, D.
   known before meshing, so the estimate shows the larger of the direct and the conjugate-gradient terms.
   That overstates the advice for a body that galerkin solves by conjugate gradients; the support reach
   is not computed from the PLC.
+- **Correction (stage 7d): the structural fill on a cube.** The structural fill above, set on the slab,
+  undercounts a cube. With the direct path forced on a 10 mm cube, track B measured `F / n^1.65` of 1.98,
+  2.01, 2.08, 2.13 and 2.31 at about 16 000, 32 000, 44 000, 62 000 and 97 000 free unknowns, rising with
+  n (identical with the elastic factorization reused): the direct term fell 1.05 times short of the
+  resident peak at h 0.36 mm (2291 against 2415 MB) and 1.19 times at h 0.31 mm (4512 against 5350 MB),
+  while with the measured F the rest of the term held the peaks at 0.87 of it at most. Since stage 7d the
+  structural fill is therefore `F = max(1.62 × n^1.65, 0.94 × n^1.733)`: 0.94 is the largest measured
+  `F / n^1.733` over the cube and the slab (0.891, the cube at about 97 000) divided by 0.95, the same margin
+  as before, and the exponent is the fit over the cube's five points (0.867 × n^1.733). The larger of the
+  two keeps every earlier value (the new form exceeds the old above about 730 unknowns) and puts every
+  measured run, slab and cube, at or below 0.95 of the prediction. A fixed exponent of 1.65 would need a
+  coefficient that keeps rising with n (2.44 at 97 000 with the margin); the cube's three largest points fit
+  an exponent of 1.789, so beyond about 97 000 unknowns the fill is extrapolated. The term stays advice: it
+  refuses nothing, and the cube is still solved by conjugate gradients (reach at most √3), so the direct
+  term shows only where the estimate cannot tell the path (3N above 10 000) or on a direct fallback.
 - **Memory model (track C).** Measured with the kernel 400c9e5d on an Intel processor (model 173,
   2.30 GHz): the plate, cylinder and stacked bond (h 2, 1 and 0.5 mm), the beam (h 4, 2 and 1 mm) and the
   bimetal strip (h 2, 1 and 0.5 mm), each as steady heat, transient heat (10 steps), electric and
