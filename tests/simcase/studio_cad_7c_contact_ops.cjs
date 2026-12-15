@@ -234,3 +234,25 @@ test('runCadEdit: after the transfer a remapped import\'s faces are unresolved e
  h.undo();assert.equal(h.doc.commands[0].item,1);assert.equal(h.doc.files[0].text,text);
  assert.equal(h.text,JSON.stringify(doc));
 });
+
+test('kept unless: the solid at the number against a second same solid that meets the old one exactly',async()=>{
+ const F=await import(root+'workspace-cad-features.mjs');
+ const imports=[{op:'import',id:'import4',item:362,occurrence:[0]}];
+ const old=[362,['Boxes'],6,1000,[15,5,5],[0]],before=listing(old).solids;
+ // at 362 a solid of the same names and face count with the given measures; at 400 a solid that meets exactly
+ const run=(volume,centroid,other=[400,['Boxes'],6,1000,[15,5,5],[0]])=>
+  F.resolveCadFileSolids(imports,before,listing([362,['Boxes'],6,volume,centroid,[0]],other).solids);
+ const kept={remaps:[],refused:null},away={remaps:[{import:'import4',from:362,to:400,occurrence:[0]}],refused:null};
+ // volume relative 1e-5
+ assert.deepEqual(run(1000*(1+0.9e-5),[15,5,5]),kept);
+ assert.deepEqual(run(1000*(1+1.1e-5),[15,5,5]),away);
+ // centroid 1e-3 mm
+ assert.deepEqual(run(1000,[15+0.9e-3,5,5]),kept);
+ assert.deepEqual(run(1000,[15+1.1e-3,5,5]),away);
+ // both meet: kept
+ assert.deepEqual(run(1000,[15,5,5]),kept);
+ // neither meets: kept (a resized part)
+ assert.deepEqual(run(2000,[15,5,10],[400,['Boxes'],6,3000,[15,5,15],[0]]),kept);
+ // the other meets but has another face count: no same solid meets, kept
+ assert.deepEqual(run(2000,[15,5,10],[400,['Boxes'],7,1000,[15,5,5],[0]]),kept);
+});
