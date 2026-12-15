@@ -1289,6 +1289,10 @@ AXISYMMETRIC_EDDY_OUTPUT_ONLY = {"impedance": "Ohm"}
 AXISYMMETRIC_EDDY_DOCUMENT_MENUS = {"turn_count": ("1",)}
 
 
+# The registry addition of galerkin's 2D Coulomb friction contact (an api input and a result).
+FRICTION_MENUS = {"friction_coefficient": ("1",)}
+
+
 # The registry addition of galerkin's Garofalo creep law (material constants).
 CREEP_MENUS = {"creep_coefficient": ("1/s",), "creep_stress_scale": ("1/Pa", "1/MPa"),
                "creep_stress_exponent": ("1",), "activation_energy": ("J/mol", "kJ/mol")}
@@ -1367,7 +1371,7 @@ def test_r11_every_menu_equals_the_design_table():
               ACOUSTICS_PML_MENUS, STOKES3D_OUTPUT_ONLY,
               GALERKIN_PIEZO_OUTPUT_ONLY, NATURAL_CONVECTION_MENUS, GALERKIN_BUCKLING_MENUS,
               GALERKIN_BUCKLING_OUTPUT_ONLY, TM0_OUTPUT_ONLY, AXISYMMETRIC_EDDY_OUTPUT_ONLY, CREEP_MENUS,
-              AXISYMMETRIC_EDDY_DOCUMENT_MENUS)
+              AXISYMMETRIC_EDDY_DOCUMENT_MENUS, FRICTION_MENUS)
     assert set().union(*tables) == set(BASES) and sum(len(t) for t in tables) == len(BASES)
     for base, menu in {**DESIGN_MENUS, **PHASE2_MENUS, **PHASE3_MENUS, **PHASE3_L3_MENUS,
                        **PHASE3_L3_RADIUS_MENUS, **GROUP_INDEX_MENUS, **PML_SEARCH_MENUS, **MAGNETOSTATICS_MENUS,
@@ -1375,7 +1379,7 @@ def test_r11_every_menu_equals_the_design_table():
                        **STOKES_MENUS, **PIEZO_MENUS, **PERMANENT_MAGNET_MENUS, **ACOUSTICS_MENUS,
                        **FRACTURE_MENUS, **VIEW_FACTOR_MENUS, **ACOUSTICS_PML_MENUS,
                        **NATURAL_CONVECTION_MENUS, **GALERKIN_BUCKLING_MENUS, **CREEP_MENUS,
-                       **AXISYMMETRIC_EDDY_DOCUMENT_MENUS}.items():
+                       **AXISYMMETRIC_EDDY_DOCUMENT_MENUS, **FRICTION_MENUS}.items():
         want = menu + ((CANONICAL_ADDED[base],) if base in CANONICAL_ADDED else ())
         assert units.menu(base) == want, (base, units.menu(base), want)
     for base, unit in CANONICAL_ADDED.items():
@@ -1711,7 +1715,10 @@ def test_p2_names_are_legal_with_their_unit_and_places():
     # name) and simcase's axisymmetric eddy-current documents add turn_count (a document count): 378 and
     # 521 until then.
     assert (units.quantity("turn_count").kind, units.quantity("turn_count").places) == ("count", ("document",))
-    assert len(units._ENTRIES) == 380 and len(names) == 524
+    # galerkin's 2D Coulomb friction contact adds friction_coefficient (api and result): 380 and 524 until then.
+    assert (units.quantity("friction_coefficient").unit, units.quantity("friction_coefficient").places) == (
+        "1", ("api", "result"))
+    assert len(units._ENTRIES) == 381 and len(names) == 525
 
 
 P3_L2_NAMES = {  # name: (canonical unit, places) for every name L2 commit 5 of the galerkin step makes legal

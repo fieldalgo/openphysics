@@ -2389,6 +2389,18 @@
    "refused_aliases": ["poissons_ratio", "poisson"],
    "description": {"en": "Poisson's ratio nu.", "ko": "푸아송 비 nu."}
   },
+  "friction_coefficient": {
+   "dimension": {},
+   "unit": "1",
+   "menu": ["1"],
+   "kind": "ordinary",
+   "rank": ["scalar"],
+   "domain": {"min": "0"},
+   "band": {"range": ["0", "1.5"]},
+   "places": ["api", "result"],
+   "refused_aliases": ["mu", "coefficient_of_friction"],
+   "description": {"en": "Coulomb friction coefficient: the largest ratio of tangential to normal contact traction.", "ko": "Coulomb 마찰 계수: 접촉면 접선 견인과 법선 견인의 비의 최댓값."}
+  },
   "elasticity_tensor": {
    "dimension": {"M": 1, "L": -1, "T": -2},
    "unit": "Pa",

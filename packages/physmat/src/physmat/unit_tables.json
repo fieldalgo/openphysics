@@ -2768,6 +2768,7 @@
   "free_charge_per_depth": "free_charge_per_depth",
   "frequency": "frequency",
   "frequency_limit": "frequency_limit",
+  "friction_coefficient": "friction_coefficient",
   "gap": "gap",
   "gauge_pressure": "gauge_pressure",
   "generated_heat_rate": "heat_rate",
