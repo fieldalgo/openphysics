@@ -14,8 +14,8 @@ The criteria were fixed before the implementation (docs/packages/galerkin/reduce
 - R4 series conduction through three layers (exact in P1): the greedy with 1e-9 stops at N <= 3 and every node
   is within 1e-9 x 100 K of the analytical temperature, planar and 3D.
 R1 over every N, POD beside the greedy and the mesh sweep, R2 over every N of R1, and R6 (online speed) run
-only with OPENPHYSICS_REDUCED_BASIS_FULL=1 (defined only then, never skipped). R5 (pyMOR) compares with
-stored values in its own test.
+only with OPENPHYSICS_REDUCED_BASIS_FULL=1 (defined only then, never skipped). R5 (pyMOR) is
+test_crosscheck_pymor_reduced_basis.py.
 """
 import os
 import time

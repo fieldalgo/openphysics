@@ -87,7 +87,8 @@ largest nodal difference.
 
 The criteria were fixed before the implementation. The results below are from
 Linux, Python 3.12, NumPy 2.5.4 and SciPy 1.18.1. The tests are
-`tests/galerkin/test_reduced_basis.py`. Rows that run only with
+`tests/galerkin/test_reduced_basis.py` and
+`tests/galerkin/test_crosscheck_pymor_reduced_basis.py`. Rows that run only with
 `OPENPHYSICS_REDUCED_BASIS_FULL=1` say so.
 
 | | Case and criterion | Result |
@@ -98,7 +99,16 @@ Linux, Python 3.12, NumPy 2.5.4 and SciPy 1.18.1. The tests are
 | R3a | The affine system against the public `solve_steady_heat` (thermal block, 20 tables) and `solve_steady_heat_3d` (three-region box, 8³ cells, 20 tables): ≤ 1e-12 of max \|T\| | 9.8e-14 planar, 6.2e-14 3D. Pass |
 | R3b | A basis spanning the whole free space (16 × 16 thermal block, 225 unit vectors): ≤ 1e-10 of max \|T\| against the public solve, relative bound ≤ 1e-6 | 5.0e-15, bound 2.7e-12. Pass |
 | R4 | Series conduction through three layers (0.3, 0.5 and 0.2 m, k ∈ [0.1, 10]³, 300 K and 400 K at the ends; exact in P1), planar and 3D: the greedy with 1e-9 stops at N ≤ 3, and every node is within 1e-9 × 100 K of the analytical temperature at 50 test tables | N = 3 in both; 3.8e-11 K planar, 2.3e-11 K 3D. Pass |
+| R5 | pyMOR 2026.2.0 (BSD-2-Clause AND BSD-3-Clause), stored values from a separate process on the R1 operators. (a) POD singular values within 1e-8 for those ≥ 1e-6 of the largest. (b) Same basis: reduced solutions within 1e-10 and bounds within 1e-6. (c) pyMOR's own greedy: N within ±3, and its test error ≤ 1e-4 | (a) **registered, not met**: 5.1e-6 (below). (b) 1.4e-15 and 1.2e-7. Pass. (c) N 20 against 20, 1.8e-7. Pass |
 | R6 (FULL) | Online speed: 3D box, 30³ cells (29,791 nodes), 2 × 2 × 1 regions, k ∈ [0.1, 1]⁴, T = 0 at z = 0, Q = 1. Greedy with 1e-5 on 200 tables. The median of 5 public full solves over the median of 50 online solves ≥ 10 | N = 36; full 0.93 s, online 0.28 ms; ratio 3.3e3. Pass. Offline 226 s. Machine: Intel Xeon @ 2.30 GHz, 4 CPUs, Linux; OpenBLAS (SciPy wheel) at its default of 4 threads, no thread variables set. Other machines and operating systems were not measured |
+
+R5a in detail: the 16 singular values at or above 1.9e-4 of the largest agree with
+pyMOR's to within 6.3e-10. The four at 3.2e-6 to 6.0e-6 of the largest differ by
+9.1e-7 to 5.1e-6. Both sides compute the POD from the X Gram matrix of the
+snapshots (the method of snapshots). Its rounding moves a singular value σ_i by
+about ε (σ₁/σ_i)² relative, which is 2e-6 at σ_i = 1e-5 σ₁. The registered
+criterion is not asserted. The test prints it and, post hoc, asserts the values at
+or above 1e-4 of the largest within 1e-8.
 
 R1 with `OPENPHYSICS_REDUCED_BASIS_FULL=1`: the largest test error of the greedy
 basis falls from 8.4e-1 at N = 1 through 5.2e-2 (N = 9), 8.9e-4 (N = 14) and
@@ -107,6 +117,14 @@ basis falls from 8.4e-1 at N = 1 through 5.2e-2 (N = 9), 8.9e-4 (N = 14) and
 N = 20 on the 32 × 32, 64 × 64 and 128 × 128 meshes alike. R2 checked 3,998
 (table, N) points: the effectivity lies between 1.05 and 0.95 times γ/α. Offline time
 was 0.53 s on the 64 × 64 mesh.
+
+The stored pyMOR record is
+`tests/galerkin/reference_values/pymor/thermal_block_reduced_basis.json`. Its
+generator ran pyMOR in a separate environment and is kept in a private research
+repository. pyMOR's greedy stops on an absolute estimate, so the generator maps the
+relative tolerance 1e-5 to atol = 1e-5 × min ‖T_h‖_X over the training set. That is
+sufficient for every relative bound to be at most 1e-5; the record lists it under
+`not_matched`.
 
 ## Limits
 
@@ -118,6 +136,7 @@ was 0.53 s on the 64 × 64 mesh.
   Training tables should cover the range that later solves will use. Outside the
   training set the greedy promises nothing, only the bound.
 - POD singular values below about 1e-5 of the largest carry rounding of order
+  ε (σ₁/σ_i)² (R5a).
 - The offline stage solves directly (SciPy SuperLU), once per basis column (greedy)
   or once per training table (POD). For 3D meshes this sets the offline cost.
 - Verified on Linux only. macOS and Windows have not been run.
