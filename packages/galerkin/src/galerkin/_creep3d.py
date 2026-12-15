@@ -27,6 +27,11 @@ from .mesh3d import Mesh3D
 __all__ = []
 
 _SQ2 = np.sqrt(2.0)
+# A step also stops once its residual has fallen to rounding: 16 eps times the larger of the step's first
+# residual and the internal force of the total strain through the elastic stiffness (the size of the
+# rounding in B^T C (eps - eps_th - eps_in) V, which does not vanish at a stress-free state where the
+# internal force itself is rounding noise and the relative test cannot be met).
+_ROUNDING_FLOOR = 16.0 * np.finfo(float).eps
 _ONE = np.array([1.0, 1.0, 1.0, 0.0, 0.0, 0.0])
 
 
@@ -161,6 +166,10 @@ class _Model:
         np.add.at(force, self.dofs, f_el)
         return force
 
+    def strain_force(self, strain):
+        """Internal force of the total strain through the elastic stiffness: the scale of the rounding floor."""
+        return self.internal_force(strain @ self.elastic.elastic_tangent())
+
     def stiffness(self, tangent):
         k_el = np.einsum("tki,tkl,tlj->tij", self.b, tangent, self.b) * self.volumes[:, None, None]
         return sparse.csr_matrix((k_el.ravel(), self.pattern), shape=(self.n_dof, self.n_dof))
@@ -186,9 +195,14 @@ def solve_creep_history_3d(mesh, *, time, temperature, youngs_modulus, poisson_r
     an AnandLaw (with initial_resistance in Pa) or None (linear thermoelasticity); prescribed_displacement
     {(node, component): scalar or (K,) m}; tied [(nodes, component)]; body_force_density (3,) N/m^3 and
     traction {tag: (3,) Pa} scaled by load_factor (K,) (1 when omitted). The state at time[0] is the
-    elastic response to the loads there. Each later step is converged when the norm of the residual on
-    the unknowns is <= relative_tolerance times the norm of the internal force over all components; a
-    step that does not converge within max_iterations raises CreepConvergenceError (last_displacement).
+    elastic response to the loads there. Each step is converged when the norm of the residual on the
+    unknowns is <= relative_tolerance times the norm of the internal force over all components, or
+    <= 16 eps times max(norm of the step's first residual, norm of the internal force of the total strain
+    through the elastic stiffness) over all components. The second test is a rounding floor: at a
+    stress-free solution the internal force is rounding noise and the relative test cannot be met. It
+    can also end a step earlier than the relative test when relative_tolerance is set below rounding
+    (such as 1e-14). A step that meets neither within max_iterations raises CreepConvergenceError
+    (last_displacement).
     """
     if not isinstance(mesh, Mesh3D):
         raise TypeError("3D creep takes a galerkin.Mesh3D")
@@ -245,7 +259,8 @@ def solve_creep_history_3d(mesh, *, time, temperature, youngs_modulus, poisson_r
             residual = model.p.T @ (internal - external)
             norm = float(np.linalg.norm(residual))
             history.append(norm)
-            if norm <= relative_tolerance * float(np.linalg.norm(internal)) or norm == 0.0:
+            if norm <= relative_tolerance * float(np.linalg.norm(internal)) or norm <= _ROUNDING_FLOOR * history[0] \
+                    or norm <= _ROUNDING_FLOOR * float(np.linalg.norm(model.strain_force(eps))):
                 break
             if iteration == max_iterations:
                 raise CreepConvergenceError(f"global Newton: maximum iterations exceeded at step {k}", history,
