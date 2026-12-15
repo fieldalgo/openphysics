@@ -62,6 +62,7 @@ def fixture(tmp_path):
             {"id": "H1", "study": "steady_heat", "model": "part", "reference": {"kind": "closed_form"},
              "quantity": {"en": "heat rate", "ko": "열 흐름률"}, "unit": "W", "parts": 1, "instances": 1,
              "error_printed": False, "sizes": [{"h_mm": 1, "tetrahedra": 5000}, {"h_mm": 2, "tetrahedra": 700}],
+             "note": {"en": "its sizes are those of the heat runs it checks", "ko": "그 크기는 확인하는 열 실행의 것"},
              "source": "cases"},
             {"id": "SW9", "study": "sweep", "inner_study": "steady_heat", "model": "assembly",
              "reference": {"kind": "closed_form"}, "quantity": {"en": "heat rate", "ko": "열 흐름률"}, "unit": "W",
@@ -296,6 +297,7 @@ def broken(tmp_path, change):
     (lambda i: i["cases"][4]["sizes"][0].update(error=0.0, bound=1.0), "unknown bound, error"),
     (lambda i: i["cases"][0]["sizes"][0].pop("error"), "missing error"),
     (lambda i: i["sources"]["cases"].update(machine="Linux"), "\"en\" and \"ko\""),
+    (lambda i: i["cases"][4].update(note={"en": "x"}), "\"en\" and \"ko\""),
     (lambda i: i["runs"][3].update(shape={"en": "bar", "ko": "막대"}), "either a"),
     (lambda i: i["runs"][0].pop("shape"), "either a"),
     (lambda i: i["runs"][0].update(platform="bsd"), "is not one of"),
@@ -314,6 +316,17 @@ def test_the_page_says_under_which_study_a_case_of_several_studies_is_listed(tmp
     assert "under-report the studies a case records, never over-report them" in en
     assert "스윕은 스윕 아래에" in ko and "더 적지는 않습니다" in ko
     assert en.index(page.WORDS["en"]["cases_intro"]) < en.index("| Study | Model | Registered cases |")
+
+
+def test_a_case_note_is_listed_after_the_error_table(tmp_path):
+    inventory = page.check_inventory(fixture(tmp_path), tmp_path)
+    en, ko = page.render(inventory, "en"), page.render(inventory, "ko")
+    assert "Notes on cases:\n\n- H1: its sizes are those of the heat runs it checks\n" in en
+    assert "- H1: 그 크기는 확인하는 열 실행의 것\n" in ko
+    assert en.index("Notes on cases:") < en.index("### Largest run measured")
+    plain = copy.deepcopy(inventory)
+    del plain["cases"][4]["note"]
+    assert "Notes on cases:" not in page.render(plain, "en")
 
 
 def test_registered_cases_are_named_once_in_natural_order():

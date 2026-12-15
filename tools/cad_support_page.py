@@ -83,6 +83,7 @@ WORDS = {
         "platforms": "Platforms measured",
         "sources_head": ("Source", "File", "Commit", "Machine"),
         "not_printed": "passes; error not printed",
+        "notes": "Notes on cases:",
         "study": {"steady_heat": "Steady heat", "transient_heat": "Transient heat", "electric": "Electric",
                   "joule": "Joule heating", "coupled_joule": "Coupled Joule heating", "structural": "Structural",
                   "thermo_structural": "Thermo-structural", "coupled_thermoelastic": "Coupled thermo-elastic",
@@ -126,6 +127,7 @@ WORDS = {
         "platforms": "잰 플랫폼",
         "sources_head": ("출처", "파일", "커밋", "기계"),
         "not_printed": "통과; 오차는 출력하지 않음",
+        "notes": "사례에 대한 주석:",
         "study": {"steady_heat": "정상 열", "transient_heat": "과도 열", "electric": "전기",
                   "joule": "줄 열", "coupled_joule": "연성 줄 열", "structural": "구조",
                   "thermo_structural": "열-구조", "coupled_thermoelastic": "연성 열탄성", "sweep": "스윕"},
@@ -216,7 +218,9 @@ def check_inventory(inventory, root=ROOT):
     for i, case in enumerate(_list(inventory, "cases")):
         where = f"cases[{i}]"
         _keys(case, ("id", "study", "model", "reference", "quantity", "unit", "parts", "instances", "sizes", "source"),
-              ("inner_study", "error_printed"), where)
+              ("inner_study", "error_printed", "note"), where)
+        if "note" in case:
+            _words(case["note"], f"{where}.note")
         printed = case.get("error_printed", True)
         if printed is not True and printed is not False:
             raise InventoryError(f"{where}.error_printed: true or false")
@@ -414,6 +418,9 @@ def render(inventory, lang):
         rows.append((case["id"], study, w["model"][case["model"]], case["quantity"][lang],
                      errors, observed, label[case["source"]]))
     out += _table(w["errors_head"], rows) if rows else [w["none"]]
+    notes = [c for c in cases if "note" in c]
+    if notes:
+        out += ["", w["notes"], ""] + [f"- {c['id']}: {c['note'][lang]}" for c in notes]
 
     out += ["", f"### {w['largest']}", ""]
     rows = []
