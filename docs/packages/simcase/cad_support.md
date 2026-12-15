@@ -139,7 +139,14 @@ gives the expected time, 2.2 + Σ k T / 1000 s with k = 0.169, 0.370, 0.281 and 
 1000 s per transient step beyond 10. It is an estimate only; nothing is refused for it. When the typical time is
 over the 900 s limit (a run's `time_s`, or any point of a sweep), the estimate adds `warning`
 `time_over_limit` with `{time_s, limit_s}`, plus `iterations` for a coupled study and `points`, the sweep values
-concerned; the run can still be started (version 14 section 9). Both models
+concerned; the run can still be started (version 14 section 9).
+Beside `memory_mb` (the model above, which alone refuses), the estimate gives `memory_advice_mb`, advice
+only: the largest of the model, a term per solver path (on galerkin's direct path 145 + 3.0 T / 1000 +
+14 F / 10⁶ MB with the factor's entries F = c n^1.65, c 1.80 electric and 1.62 structural; on the
+structural conjugate-gradient path 145 + 7.0 T / 1000 MB) and, for a coupled study, 145 + 2.24 Σ k T / 1000
+MB over the parts it solves. Before meshing the free unknowns n are taken as N (electric) or 3N
+(structural), and a structural solve above 10,000 of them takes the larger of its two path terms, since its
+path depends on how far the body reaches from its supports (version 12 section 15, version 14 section 9). Both models
 are upper envelopes of measured runs (version 12 section 15).
 
 **Memory cap during the solve.** The memory model undercounts the direct solver's fill on compact bodies,
