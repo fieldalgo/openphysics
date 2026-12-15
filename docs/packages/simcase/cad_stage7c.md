@@ -9,7 +9,7 @@ It has two parts, which the user chose from the stage 7 list: what happens to th
 assembly when a part is replaced or a STEP file is imported again (section 1), and a published statement
 of the scale and accuracy the CAD studies support (section 2). Partial recomputation and field transfer
 between meshes are not in this stage. 7c lands after stage 7b (contract version 14). The tracks of
-section 3 implement it; the acceptance cases are registered apart from them. A later change may amend
+section 4 implement it; the acceptance cases are registered apart from them. A later change may amend
 this page; the amending change edits this page, its Korean counterpart and the affected tests together.
 
 **No new document version.** Neither part changes the document's grammar: an interface is still
@@ -197,17 +197,44 @@ with no recorded source is not allowed.
 - **Validity.** The shapes measured (the 4:2:1 plate, the 40:1 bar, the 10 mm cube), the platforms
   measured, and the commit each number comes from.
 
-## 3. Who changes what
+## 3. Estimates, the quality floor and the worker's time
+
+The user decided six open questions of stage 7 on 2026-12-15; they land in this stage. Each subsection
+states a decision and what it changes. None changes the document's grammar.
+
+### 3.1 A boundary term in the expected tetrahedra
+
+The expected tetrahedron count of version 6 section 8 (`6.3 × V / h³` for a uniform size) has no term
+for the surface. A curved face sampled finer than the size, by the curve tolerance, gets locked boundary
+triangles that the count does not expect. Track B measured this on X3 (NIST CTC-05, stage 7b) at the
+default 0.1 mm tolerance. The curved faces keep 40 000 to 45 000 boundary triangles at every size, with
+about 3.8 tetrahedra per boundary triangle. The meshed count is 1.88 times the expected count at h 8
+and 10.0 times at h 20.
+
+Since this stage the expected count is `6.3 × V / h³ + c_b × B`:
+
+- **B** is the number of boundary triangles of the replayed PLC. The worker reports it. The element
+  check already needs that PLC (version 12 section 8).
+- **`c_b`** is fitted by track C on the registered corpus with B's counts. The fit uses the coverage
+  rule: every measured run is at most 0.95 of the calibrated estimate. The factor of version 12's
+  calibrated estimate is refitted with it.
+- **Until it is fitted,** `c_b` is a placeholder in version 12 section 15. Track B's explanatory fit on
+  X3, `c_b` 3.7 to 3.9, is not adopted.
+
+The term raises the count that `CAD_MESH_LIMIT` `elements` compares with 600 000. A registered case
+that the new count would refuse is reported to the coordinator before the change lands.
+
+## 4. Who changes what
 
 | Track | Changes |
 |---|---|
 | A — schema and editing | This page (EN and KO); the matching of section 1.2 and the statuses of 1.3 in `workspace-cad-assembly.mjs` (`cadContactNotice`), `replaceCadFile`, the notice's `contacts` list, the record readers' `unconfirmed_contacts` |
-| B — worker | The next protocol: the patch of each contact (section 1.1), in part document and assembly replies |
-| C — solve | The run request's unconfirmed pairs written to the record; the timing and memory columns of section 2 from recorded runs |
+| B — worker | The next protocol: the patch of each contact (section 1.1), in part document and assembly replies; the boundary-triangle count B of the replayed PLC (section 3.1) |
+| C — solve | The run request's unconfirmed pairs written to the record; the timing and memory columns of section 2 from recorded runs; the fit of `c_b` and the refitted factor (section 3.1) |
 | D — Studio | The notice's rows and choices, the warning before a run, the record's key in the results; links to section 2 from the estimate |
 | E — acceptance | RC1 to RC10; the generator of section 2 and its inputs |
 
-## 4. Questions for review
+## 5. Questions for review
 
 All answered by the coordinator (2026-12-15): no new document version; the operation for a STEP file
 is new (`replaceCadFile`) and the state of a pair reuses `setInterfaceState`; the warning does not block
