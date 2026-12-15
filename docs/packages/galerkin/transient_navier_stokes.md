@@ -63,6 +63,7 @@ boundary.
 | Time orders on `n = 32`, `dt = T/8 ... T/128`, from the differences of successive halvings at `T` (the spatial error cancels) | last order `>= 1.8`, velocity and pressure | 2.05 (velocity), 2.00 (pressure); the errors against the exact solution level off at the spatial error, `5.24e-5` velocity L2 and `7.26e-4` pressure L2 (reported) |
 | A steady cavity solution (Re 100) as the initial velocity, 10 steps | stays within `1e-9` | pass |
 | Jacobian against a central difference; every step's residual | `1e-10` | pass |
+| Impulsively started lid-driven cavity, Re 100, `16 × 16`, 20 steps of `0.05`, against stored values of an independent scikit-fem solve on the same mesh (computed blind; Newton to `1e-12` on both sides; `tests/galerkin/test_crosscheck_skfem_transient_navier_stokes.py`) | velocity and vertex pressure at `t = 1` within `max(1e-10, 10 ×` the two round-off floors`)` = `1e-10` | velocity `5.22e-14`, pressure `9.11e-15` |
 | Refusals, Newton failure | named errors | pass |
 
 ## Limits
