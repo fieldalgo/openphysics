@@ -919,8 +919,10 @@ def tr4_document(level):
 def tr4():
     """The coupled thermo-elastic plate on two meshes refined together (scheme B): the tip displacement x_k (the
     area-weighted mean z displacement of the x = 20 mm face, side/right) and stored_j at four levels; the
-    successive differences decreasing and log2(D_2 / D_3) at least 0.75 (expected at least 1, section 9.3)."""
+    successive differences decreasing and log(D_2 / D_3) / log(r) at least 0.75, r the levels' ratio (expected at
+    least 1, section 9.3)."""
     c = CASES["TR4"]
+    assert c["setup"]["levels"][0]["structure_h_mm"] <= 2.5, "precondition: two elements through the 5 mm plate"
     tips, stored = [], []
     for level in c["setup"]["levels"]:
         rec = accepted(tr4_document(level), level["heat_h_mm"])
@@ -932,7 +934,8 @@ def tr4():
               f"stored {stored[-1]:.9e} J, transfers {[(t['field'], t['transfers_made']) for t in rec.transfers]}")
     for name, x in (("tip displacement", tips), ("stored_j", stored)):
         d = [abs(a - b) for a, b in pairwise(x)]
-        o = math.log2(d[1] / d[2])
+        hs = [lv["heat_h_mm"] for lv in c["setup"]["levels"]]
+        o = math.log(d[1] / d[2]) / math.log(hs[1] / hs[2])     # log(D_2 / D_3) / log(r), r the levels' ratio
         print(f"TR4 {name}: differences {d}, order {o:.3f} (at least {c['expect']['order_min']})")
         assert decreasing(d), (name, d)
         assert o >= c["expect"]["order_min"], (name, o)
