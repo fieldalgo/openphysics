@@ -322,6 +322,26 @@ def _thermoelasticity3d():
     )
 
 
+def _thermoelastic_operator3d():
+    import numpy as np
+    from galerkin import box_mesh
+    from galerkin.thermoelasticity3d import ThermoelasticOperator3D
+    mesh = box_mesh(1, 1, 1, 1, 1, 1)
+    return ThermoelasticOperator3D, dict(
+        mesh=mesh, youngs_modulus=3e9, poisson_ratio=0.25,
+        prescribed_displacement=dict.fromkeys(np.ndindex(mesh.num_nodes, 3), 0.0),
+        body_force_density=(0.0, 0.0, 0.0), traction={"x1": (0.0, 0.0, 0.0)},
+    )
+
+
+def _thermoelastic_operator3d_solve():
+    import numpy as np
+    build, kwargs = _thermoelastic_operator3d()
+    mesh = kwargs["mesh"]
+    return build(**kwargs).solve, dict(temperature=np.full(mesh.num_nodes, 310.0), stress_free_temperature=300.0,
+                                       linear_expansion_coefficient=2e-5)
+
+
 def _static_section_3d():
     solve, kwargs = _elasticity_3d()
     return solve(**kwargs).section_resultant, dict(position=[.5, 0., 0.], outward_normal=[1., 0., 0.],
@@ -850,6 +870,8 @@ STRING_CASES = {"galerkin.thermal:solve_steady_heat": _steady_heat,
                 "galerkin.thermoelasticity:freeze_temperature": _freeze,
                 "galerkin.thermoelasticity:solve_thermoelasticity": _thermoelasticity,
                 "galerkin.thermoelasticity3d:solve_thermoelasticity_3d": _thermoelasticity3d,
+                "galerkin.thermoelasticity3d:ThermoelasticOperator3D": _thermoelastic_operator3d,
+                "galerkin.thermoelasticity3d:ThermoelasticOperator3D.solve": _thermoelastic_operator3d_solve,
                 "galerkin.transient_thermoelasticity3d:solve_thermoelasticity_history_3d": _thermoelasticity_history_3d,
                 "galerkin.thermal_mechanical:solve_steady_thermoelasticity": _steady_thermoelasticity,
                 "galerkin.transient_thermal_mechanical:solve_transient_thermoelasticity": _transient_thermoelasticity,
