@@ -565,7 +565,8 @@ Added by the tracks as they land, in the order A, B, C, D.
   solver's fill on compact bodies: track B measured an electric run on a 10 mm cube with 354 692
   tetrahedra at a resident peak of 2302 MB against the model's 1302 MB (1.77 times). Since stage 7b every
   solve runs under a memory cap (version 14 section 9), refused with `CAD_RESULT_LIMIT`
-  `memory`; the thresholds below still refuse before solving. The estimate adds, as advice only, the
+  `memory`; the thresholds below still refuse before solving. The estimate adds, as advice only
+  (`memory_advice_mb`, version 14 section 9), the
   larger of the model below and a term per solver path: on a direct path (SuperLU)
   `145 + 3.0 × T / 1000 + 14 × F / 10⁶` MB with the factor's entries predicted after meshing as
   `F = c × n^1.65` (n the free unknowns, c 1.80 for electric and 1.62 for structural, each set by
