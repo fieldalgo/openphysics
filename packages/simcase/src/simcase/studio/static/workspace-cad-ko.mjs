@@ -461,6 +461,12 @@ export function cadPathSubject(doc, path) {
       const field = COUPLING_FIELDS[coupling[1]];
       return field ? {en: `the ${field[0]} of the coupling of ${it.en}`, ko: `${it.ko} 연성의 ${field[1]}`} : {en: `the coupling of ${it.en}`, ko: `${it.ko}의 연성`};
     }
+    // version 15: a study's mesh settings, or one of them (cad_document_v15.md section 5)
+    const mesh = /^\/studies\/\d+\/(mesh|electric_mesh|heat_mesh)(?:\/(\w+))?$/.exec(path ?? '');
+    if (mesh) {
+      const [me, mk] = MESH_KEYS[mesh[1]], field = MESH_FIELDS[mesh[2]];
+      return field ? {en: `the ${field[0]} of the ${me} of ${it.en}`, ko: `${it.ko} ${mk}의 ${field[1]}`} : {en: `the ${me} of ${it.en}`, ko: `${it.ko}의 ${mk}`};
+    }
     return it;
   }
   if (path === '/study') return {en: 'the study of the run', ko: '실행할 스터디'};
@@ -628,6 +634,13 @@ const COUPLING_FIELDS = {tolerance_k: ['temperature tolerance', '온도 허용 �
   iterations: ['iteration limit', '반복 한도', 'a whole number from 1 to 200', '1~200의 정수', 'a whole number'],
   relaxation: ['relaxation', '완화 계수', 'above 0 and at most 1', '0 초과 1 이하', 'a number'],
   thermoelastic: ['thermoelastic heat', '열탄성 발열', 'on or off', '켜기 또는 끄기', 'on or off (true or false)']};
+// version 15 (cad_document_v15.md sections 5 and 9): a study's mesh settings, their fields, and the parts of a
+// run whose fields move between meshes, with the field each moves
+const MESH_KEYS = {mesh: ['mesh', '메시'], electric_mesh: ['electric mesh', '전기 메시'], heat_mesh: ['heat mesh', '열 메시']};
+const MESH_FIELDS = {h_mm: ['element size', '요소 크기'], curve_tolerance_mm: ['curve tolerance', '곡선 허용 오차']};
+const MESH_PARTS = {electric: ['electric', '전기'], heat: ['heat', '열'], structure: ['structure', '구조']};
+const TRANSFER_FIELDS = {'heat>structure': ['temperature', '온도'], 'heat>electric': ['temperature', '온도'],
+  'electric>heat': ['Joule heat', '줄 발열'], 'structure>heat': ['thermoelastic heat', '열탄성 발열']};
 // version 11 (cad_document_v11.md section 9): a rigid motion that supports leave free, as params.free
 // gives it: a translation along an axis, a rotation about a line parallel to an axis, or another
 // combination. The rotation's point is shown in mm, to three significant digits.
@@ -1210,6 +1223,23 @@ export function cadRefusal({code, params = {}, path = null} = {}, doc = null) {
       return pair(`The solve reached ${t ?? 'a temperature'} in ${p.body}${range[0]}: the ${pe} of material ${p.material ?? ''}${m[0]} is not extrapolated. Extend the table to cover it (a last point with the same value holds it constant), or change the loads. Nothing was saved.`.replace(/ {2,}/g, ' '),
         `해석이 ${p.body}에서 ${t ?? '어떤 온도'}에 이르렀습니다${range[1]}. 재료 ${p.material ?? ''}${m[1]}의 ${pk}${subject(pk)} 외삽하지 않습니다. 표를 그 온도까지 늘리거나(같은 값의 마지막 점을 두면 일정하게 유지됩니다) 하중을 바꾸세요. 아무것도 저장하지 않았습니다.`.replace(/ {2,}/g, ' '), false);
     }
+    // version 15 (cad_document_v15.md section 9.4): a field could not be moved between two meshes of a run
+    case 'CAD_TRANSFER': {
+      const [fe, fk] = MESH_PARTS[p.from] ?? [String(p.from ?? 'one'), String(p.from ?? '한')], [te, tk] = MESH_PARTS[p.to] ?? [String(p.to ?? 'another'), String(p.to ?? '다른')];
+      if (p.reason === 'bodies') {
+        const b = Array.isArray(p.bodies) && p.bodies.length ? ` (${list(p.bodies)})` : '';
+        return pair(`The ${fe} mesh and the ${te} mesh of this run do not hold the same bodies${b}, so no field can move between them. Nothing was saved.`,
+          `이 실행의 ${fk} 메시와 ${tk} 메시가 같은 몸체를 담고 있지 않아${b.trim()} 둘 사이에 장을 옮길 수 없습니다. 아무것도 저장하지 않았습니다.`, false);
+      }
+      const [we, wk] = TRANSFER_FIELDS[`${p.from}>${p.to}`] ?? ['field', '장'];
+      const num = x => Number.isFinite(x) ? String(Number(Number(x).toPrecision(3))) : '?';
+      const at = Array.isArray(p.node_mm) && p.node_mm.length === 3 ? ` at (${p.node_mm.map(num).join(', ')}) mm` : '';
+      const atk = Array.isArray(p.node_mm) && p.node_mm.length === 3 ? `((${p.node_mm.map(num).join(', ')}) mm)` : '';
+      const dist = Number.isFinite(p.distance_mm) ? ` ${num(p.distance_mm)} mm` : '', lim = Number.isFinite(p.limit_mm) ? ` of ${num(p.limit_mm)} mm` : '', limk = Number.isFinite(p.limit_mm) ? ` ${num(p.limit_mm)} mm` : '';
+      const body = p.body ? ` of ${p.body}` : '', bodyk = p.body ? `${p.body}의 ` : '';
+      return pair(`Moving the ${we} from the ${fe} mesh to the ${te} mesh failed: a node${body}${at} lies${dist} outside the ${fe} mesh, beyond the limit${lim}. Give both parts the same mesh settings, or a finer curve tolerance on the coarser one. Nothing was saved.`,
+        `${fk} 메시에서 ${tk} 메시로 ${wk}${wk.endsWith('도') ? '를' : '을'} 옮기지 못했습니다. ${bodyk}절점${atk}이 ${fk} 메시 밖으로${dist} 떨어져 한도${limk}를 넘습니다. 두 부분에 같은 메시 설정을 주거나, 더 성긴 쪽의 곡선 허용 오차를 줄이세요. 아무것도 저장하지 않았습니다.`, false);
+    }
     case 'CAD_COUPLING': {
       const n = Number.isInteger(p.iterations) ? p.iterations : null;
       const parts = [[p.temperature_change_k, x => `temperature change ${fmt(x)} K`, x => `온도 변화 ${fmt(x)} K`],
@@ -1368,6 +1398,11 @@ export function cadRefusal({code, params = {}, path = null} = {}, doc = null) {
         const r = tr[2] === 'kelvin' ? ['from 1 to 5000 K', '1~5000 K'] : TABLE_RANGES[tr[1]];
         return pair(`${capital(at.en)} is outside its range: ${r[0]}.`, `${at.ko}이(가) 범위를 벗어났습니다: ${r[1]}.`);
       }
+      // version 15: a study's mesh setting, with the run request's range (version 9 section 7, version 12 section 8)
+      const mr = /^\/studies\/\d+\/(?:mesh|electric_mesh|heat_mesh)\/(h_mm|curve_tolerance_mm)$/.exec(path ?? '');
+      if (mr && at) return mr[1] === 'h_mm'
+        ? pair(`${capital(at.en)} must be above 0 mm.`, `${at.ko}${subject(at.ko)} 0 mm보다 커야 합니다.`)
+        : pair(`${capital(at.en)} must be above 0 mm and at most the element size of that mesh.`, `${at.ko}${subject(at.ko)} 0 mm보다 크고 그 메시의 요소 크기 이하여야 합니다.`);
       const cr = /^\/studies\/\d+\/coupling\/(\w+)$/.exec(path ?? '');
       if (cr && COUPLING_FIELDS[cr[1]]) return pair(`${capital(at.en)} is outside its range: ${COUPLING_FIELDS[cr[1]][2]}.`, `${at.ko}이(가) 범위를 벗어났습니다: ${COUPLING_FIELDS[cr[1]][3]}.`);
       // version 12: a sweep value, checked by the range of the field it is written to
@@ -1421,6 +1456,21 @@ export function cadRefusal({code, params = {}, path = null} = {}, doc = null) {
         const [pe, pk] = PROPERTIES[np[2]];
         return pair(`The ${pe} of ${at.en} must be a number: only the electrical conductivity, Young's modulus and thermal expansion take a table against temperature.`,
           `${at.ko}의 ${pk}${subject(pk)} 수여야 합니다. 온도에 대한 표는 전기 전도율, 영률, 열팽창 계수만 씁니다.`);
+      }
+      // version 15: a study's mesh settings (section 5)
+      const ms = /^\/studies\/(\d+)\/(mesh|electric_mesh|heat_mesh)(?:\/(\w+))?$/.exec(path ?? '');
+      if (ms && at) {
+        if (ms[3]) return pair(`${capital(at.en)} must be a number.`, `${at.ko}${subject(at.ko)} 수여야 합니다.`);
+        const st = doc?.studies?.[Number(ms[1])], who = cadPathSubject(doc, `/studies/${ms[1]}`) ?? {en: 'this study', ko: '이 스터디'};
+        if (ms[2] === 'electric_mesh' && st && st.kind !== 'joule')
+          return pair(`Only a Joule study takes an electric mesh; ${who.en} does not.`, `전기 메시는 줄 발열 스터디만 씁니다. ${who.ko}에는 쓸 수 없습니다.`);
+        if (ms[2] === 'heat_mesh' && st && st.kind !== 'thermo_structural')
+          return pair(`Only a thermo-structural study takes a heat mesh; ${who.en} does not.`, `열 메시는 열-구조 스터디만 씁니다. ${who.ko}에는 쓸 수 없습니다.`);
+        if (ms[2] === 'heat_mesh' && st?.heat)
+          return pair(`${capital(who.en)} takes its temperature from heat study ${st.heat}, which is meshed with its own settings: set the mesh there, not a heat mesh here.`,
+            `${who.ko}은(는) 열 스터디 ${st.heat}의 온도를 쓰고, 그 스터디는 자신의 설정으로 메시를 만듭니다. 여기에 열 메시를 두지 말고 그 스터디에서 메시를 정하세요.`);
+        return pair(`${capital(at.en)} takes only the element size (h_mm) and the curve tolerance (curve_tolerance_mm), in this order, as numbers.`,
+          `${at.ko}에는 요소 크기(h_mm)와 곡선 허용 오차(curve_tolerance_mm)만 이 순서로, 수로 씁니다.`);
       }
       const cs = /^\/studies\/(\d+)\/coupling(?:\/(\w+))?$/.exec(path ?? '');
       if (cs && at) {
