@@ -307,6 +307,15 @@ def test_the_inventory_rules(tmp_path, change, message):
         page.check_inventory(broken(tmp_path, change), tmp_path)
 
 
+def test_the_page_says_under_which_study_a_case_of_several_studies_is_listed(tmp_path):
+    inventory = page.check_inventory(fixture(tmp_path), tmp_path)
+    en, ko = page.render(inventory, "en"), page.render(inventory, "ko")
+    assert "a sweep under Sweep, and every other case under the most coupled study it records" in en
+    assert "under-report the studies a case records, never over-report them" in en
+    assert "스윕은 스윕 아래에" in ko and "더 적지는 않습니다" in ko
+    assert en.index(page.WORDS["en"]["cases_intro"]) < en.index("| Study | Model | Registered cases |")
+
+
 def test_registered_cases_are_named_once_in_natural_order():
     assert sorted(["AS30", "AS4", "AS4R", "AS10"], key=page.natural) == ["AS4", "AS4R", "AS10", "AS30"]
     assert page.registered_case("EL1.loads_n") == "EL1" and page.registered_case("B1") == "B1"

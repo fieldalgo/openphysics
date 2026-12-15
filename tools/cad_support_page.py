@@ -55,6 +55,11 @@ WORDS = {
                  "stated in [version 12 section 8](cad_document_v12.md#8-meshing-and-limits) and "
                  "version 14 section 9.",
         "cases": "Registered cases by study",
+        "cases_intro": "A case that records several studies is listed under one of them: a sweep under Sweep, and "
+                       "every other case under the most coupled study it records, in the order coupled "
+                       "thermo-elastic, coupled Joule heating, thermo-structural, Joule heating, structural, "
+                       "electric, transient heat, steady heat. The table can therefore under-report the studies a "
+                       "case records, never over-report them.",
         "cases_head": ("Study", "Model", "Registered cases", "References", "h (mm)", "Tetrahedra", "Parts / instances"),
         "none": "no registered case",
         "errors": "Error against the reference",
@@ -96,6 +101,10 @@ WORDS = {
                  "약속하지 않는 것은 [버전 12 8절](cad_document_v12.md#8-메시와-한도)과 "
                  "버전 14 9절에 있습니다.",
         "cases": "스터디별 등록 사례",
+        "cases_intro": "여러 스터디를 기록하는 사례는 그 가운데 하나 아래에 적습니다. 스윕은 스윕 아래에, 다른 모든 사례는 "
+                       "기록하는 스터디 가운데 가장 많이 연성된 것, 곧 연성 열탄성, 연성 줄 열, 열-구조, 줄 열, 구조, 전기, "
+                       "과도 열, 정상 열의 순서로 앞선 것 아래에 적습니다. 그래서 표는 사례가 기록하는 스터디를 덜 적을 수는 "
+                       "있어도 더 적지는 않습니다.",
         "cases_head": ("스터디", "모델", "등록 사례", "기준", "h (mm)", "사면체", "부품 / 인스턴스"),
         "none": "등록된 사례 없음",
         "errors": "기준에 대한 오차",
@@ -367,7 +376,7 @@ def render(inventory, lang):
     cases = sorted(inventory["cases"], key=lambda c: (STUDIES.index(c["study"]), MODELS.index(c["model"]),
                                                      natural(c["id"])))
     runs = inventory["runs"]
-    out = [HEADINGS[lang], "", w["intro"], "", f"### {w['cases']}", ""]
+    out = [HEADINGS[lang], "", w["intro"], "", f"### {w['cases']}", "", w["cases_intro"], ""]
 
     rows = []
     for study in STUDIES:
