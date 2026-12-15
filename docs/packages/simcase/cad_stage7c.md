@@ -322,11 +322,12 @@ costs only waiting time on the largest models.
 
 | Track | Changes |
 |---|---|
-| A — schema and editing | This page (EN and KO); the matching of section 1.2 and the statuses of 1.3 in `workspace-cad-assembly.mjs` (`cadContactNotice`), `replaceCadFile`, the notice's `contacts` list, the record readers' `unconfirmed_contacts` |
+| A — schema and editing | This page (EN and KO); the generator of section 2 (`tools/cad_support_page.py`) and its check |
+| F — contact pairs | Section 1 apart from the worker's patches: the matching of section 1.2 and the statuses of 1.3 in `workspace-cad-assembly.mjs` (`cadContactNotice`), `replaceCadFile`, the notice's `contacts` list and its dropped rows, the record readers' `unconfirmed_contacts`, Studio's rows, choices and warning before a run, the record's key in the results, and the cases RC1 to RC11 |
 | B — worker | Protocol 10: the patch of each contact (section 1.1), in part document and assembly replies; the boundary-triangle count B of the replayed PLC (section 3.1) |
 | C — solve | The run request's unconfirmed pairs written to the record; the timing and memory columns of section 2 from recorded runs; the fit of `c_b` and the refitted factor (section 3.1); the 30 s wait for `--plc` (section 3.6; `plc_time_limit` in `cad_replay.py`, done by track B in `52efef34b`) |
-| D — Studio | The notice's rows and choices, the warning before a run, the record's key in the results; links to section 2 from the estimate |
-| E — acceptance | RC1 to RC10; the generator of section 2 and its inputs; X3a's expectation without the K2 floor (section 3.3); X3's timing case on three systems (section 3.4); the F = 400 case on three systems, and X3a's stated limit (section 3.6) |
+| D — Studio | Links to section 2 from the estimate |
+| E — acceptance | Running F's cases RC1 to RC11 as acceptance; the inputs of section 2's generator (its inventory); X3a's expectation without the K2 floor (section 3.3); X3's timing case on three systems (section 3.4); the F = 400 case on three systems, and X3a's stated limit (section 3.6) |
 
 ## 5. Questions for review
 
