@@ -84,5 +84,8 @@ def test_a_selector_of_the_right_shape_reads_as_before(client, template):
 @pytest.mark.parametrize("select,shown", [({}, "{}"), ({"material": "x", "feature": True}, '{"material": "x", "feature": true}'),
                                           ({"between": [None]}, '{"between": [null]}')])
 def test_the_control_s_select_is_quoted_as_the_document_writes_it(client, template, select, shown):
+    # the reply's path names the entry (mesh.controls[i].select); its message starts with the select
+    # as the document writes it, once (it was "mesh.controls[0]: mesh.controls: select ...")
     found = messages(client, template, select)
-    assert any(f"mesh.controls: select {shown}: " in m for m in found), found
+    assert any(m.startswith(f"select {shown}: ") for m in found), found
+    assert not any("mesh.controls" in m for m in found), found
