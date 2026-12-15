@@ -87,7 +87,9 @@ and the drilling rotation in P2 with the Hughes–Brezzi term ½ ∫ G h (θ · 
 the bending element uses w only at vertices, so each midpoint's normal displacement (along
 the mean normal of its facets) is tied to the mean of its edge's vertices: a Lagrange
 multiplier per edge. Held components are eliminated, ties whose free part vanishes are
-dropped, and the saddle system is solved by LU with iterative refinement. Pressure and
+dropped, and the saddle system is solved by LU with iterative refinement (with a compensated
+residual, as in [Reissner–Mindlin plates](mindlin_plate.md#method); adding it changed shell
+results by at most 1.1e-11 of a field in the cases checked). Pressure and
 traction are lumped to the vertices with linear shape functions.
 
 ## Validation

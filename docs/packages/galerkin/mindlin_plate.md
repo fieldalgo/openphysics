@@ -78,7 +78,12 @@ constraint can be met exactly by the discrete fields: thin plates do not lock an
 shear stabilization parameter is needed. The bending energy
 ½∫D[(1 − ν)κ:κ + ν(tr κ)²] and the shear energy ½∫k G t |γ_h|² are integrated exactly
 (15 unknowns per triangle). The linear system is solved by sparse LU with up to three
-steps of iterative refinement. A hard simple support at a node with tangent τ is
+steps of iterative refinement, then up to three more whose residual is accumulated in twice
+the working precision (compensated sums in float64), so that thin plates reach the accuracy
+of the assembled system on every platform and BLAS kernel. Adding these steps changed the
+results of this module, `galerkin.laminated_plate` and `galerkin.shell` by at most 2.5e-10 of
+a field (largest: the shear force of a thin square plate), because the solves became more
+accurate; fields that are zero up to rounding changed only in that rounding. A hard simple support at a node with tangent τ is
 imposed by rotating that node's β into (n, τ) components and holding the τ one.
 
 ## Validation
@@ -94,7 +99,7 @@ Exact fields: `refsol.mindlin_plate`. Tests: `tests/galerkin/test_mindlin_plate*
 
 | Case | Reference | Result |
 |---|---|---|
-| Pure-bending patch (quadratic w, β = ∇w, all edges prescribed), a disturbed 4 × 4 mesh and a meshine mesh, t = 0.1 and 1e-3 | exact | w, β within 2.3e-11, M within 1.8e-10 (bounds 1e-10, 1e-9); Q within 4.5e-13 of max M at t = 0.1. **Registered, not met: Q 5.6e-9 and 2.0e-9 of max M at t = 1e-3 (bound 1e-9).** The first run, before iterative refinement was added, also had M at 1.07e-9 |
+| Pure-bending patch (quadratic w, β = ∇w, all edges prescribed), a disturbed 4 × 4 mesh and a meshine mesh, t = 0.1 and 1e-3 | exact | w, β within 2.3e-11, M within 1.8e-10 (bounds 1e-10, 1e-9); Q within 4.5e-13 of max M at t = 0.1. **Registered, not met: Q 5.6e-9 and 2.0e-9 of max M at t = 1e-3 (bound 1e-9).** The first run, before iterative refinement was added, also had M at 1.07e-9. Later, with OpenBLAS's Haswell kernels the working-precision refinement left β 1.10e-10 and M 1.4e-9 on the disturbed mesh at t = 1e-3 (2.3e-11 and 1.8e-10 with SkylakeX); the compensated residual gives β 1.0e-11, M 8.8e-11 and Q 2.9e-9 on every kernel (meshine mesh 1.4e-11, 1.3e-10, 3.0e-9) |
 | Unsupported stiffness, one and two triangles, 2 × 2, 4 × 4 and a meshine mesh, t = 0.1 and 0.01 | three rigid modes | exactly 3 eigenvalues below 1e-9 of the largest, spanning the rigid modes within 7.7e-10 rad; the next is at least 3.1e-7 of the largest |
 | Hard simply supported square, uniform p, t/a = 1e-1, 1e-2, 1e-3, 1e-4, n = 8 … 64 | exact Mindlin field w_K + M_K/(kGt) (Lévy series) | orders e_w 2.00, e_β 0.99, e_M 1.00 at every t; e_Q order 1.00 at t ≥ 1e-2 (0.89 at t ≤ 1e-3, reported); at n = 64 e_w = 3.2e-4 to 3.3e-4 and e_β = 4.8e-2 for every t (ratios 1.01 and 1.0002: no locking); Kirchhoff limit t = 1e-3, centre 3.4e-4 from Navier. Reaction balance ≤ 4.6e-11 for t ≥ 1e-3; **registered, not met: 6.8e-9 at t = 1e-4 (bound 1e-10)** |
 | Circular plate, uniform p, clamped, hard and soft simple support, t/R = 1e-1, 1e-2, 1e-3, meshine disks | closed forms | e_w order 1.83 (clamped) and 2.10 (both supports); centre error 2.5e-3 and 1.8e-4 (bounds 1.7 and 5e-3). **Post hoc:** the first run used the averaged chord tangent for the hard support everywhere; at t = 1e-3 it gave a centre error of 8.5e-3 and an erratic sequence (6.4e-2 on the size-0.1 mesh, whose inserted boundary vertices put that tangent up to 1.2e-2 rad off the circle). The recorded circle's tangent is now used; the row above is the rerun |
