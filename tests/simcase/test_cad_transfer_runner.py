@@ -987,6 +987,21 @@ def tr9():
 tr9.documents = lambda: [tr9_document(r["relaxation"]) for r in CASES["TR9"]["setup"]["runs"]]
 
 
+def test_runners_cover_the_corpus():
+    """Without any implementation: every case of the corpus has its runner here, and every document the
+    runners build is a version 15 document whose studies keep section 5's key order (mesh, electric_mesh,
+    coupling, last) and give electric_mesh only to a joule study."""
+    assert sorted(RUNNERS) == sorted(CASES), (sorted(RUNNERS), sorted(CASES))
+    tail = ("mesh", "electric_mesh", "coupling")
+    for cid, f in RUNNERS.items():
+        for doc in getattr(f, "documents", list)():
+            assert doc["version"] == VERSION, cid
+            for s in doc["studies"]:
+                keys = [k for k in s if k in tail]
+                assert list(s)[len(s) - len(keys):] == keys == sorted(keys, key=tail.index), (cid, list(s))
+                assert "electric_mesh" not in s or s["kind"] == "joule", (cid, s["kind"])
+
+
 @pytest.mark.parametrize("cid", sorted(CASES))
 def test_case(cid):
     RUNNERS[cid]()
