@@ -5,7 +5,8 @@
 `galerkin.shell.solve_shell`은 중립면을 3D 평면 삼각형으로 메시한 얇은 등방 쉘의 굽힘과
 면내 변형을 풉니다. 원통, 구, 지붕, 접힌 판 등입니다. 꼭짓점과 변 중점마다 전역 축의 변위와
 회전 벡터가 있습니다. 하중은 압력, 표면 견인력, 집중하중이고, 지지는 태그 붙은 변이나
-꼭짓점의 성분을 고정합니다.
+꼭짓점의 성분을 고정합니다. `solve_laminated_shell`은 대신 등방·직교 이방 층 적층과 온도 하중을
+받습니다([적층 쉘](#적층-쉘)).
 
 ```python
 import numpy as np
@@ -118,11 +119,67 @@ D = E h³/(12 (1 − ν²)) C, C는 평면 응력 행렬, k는 전단 보정 계
 막 에너지가 굽힘 경계층을 굳힙니다. ν = 0이면 중앙 오차가 3e-4–1.4e-3으로 떨어지므로, ν > 0의
 중앙 오차에는 등록 기준값이 무시한 축 구속의 w_∞ 영향도 들어 있습니다.
 
+## 적층 쉘
+
+`galerkin.shell.solve_laminated_shell(mesh, *, layers, material_axis, ...)`은
+[적층 판](laminated_plate.md)의 층(`IsotropicPly`, `OrthotropicPly`, 아래→위; 아래는 각 facet의 −n 쪽)과
+온도 하중을 받고, 나머지 입력과 결과는 `solve_shell`과 같습니다.
+
+```python
+import numpy as np
+from galerkin.laminated_plate import OrthotropicPly
+from galerkin.mesh import parametric_shell_mesh
+from galerkin.shell import solve_laminated_shell
+
+cfrp = dict(youngs_modulus=(140e9, 10e9), poisson_ratio=0.3, shear_modulus=(5e9, 5e9, 3.5e9),
+            linear_expansion_coefficient=(-0.5e-6, 30e-6))
+layers = [OrthotropicPly(thickness=0.25e-3, rotation=np.deg2rad(a), **cfrp) for a in (0, 90, 90, 0)]
+mesh = parametric_shell_mesh(lambda p: np.stack([p[:, 0], 0.1 * np.cos(p[:, 1]), 0.1 * np.sin(p[:, 1])], 1),
+                             u_range=(0.0, 0.2), v_range=(0.0, np.pi / 2), nx=32, ny=16)
+result = solve_laminated_shell(mesh, layers=layers, material_axis=(1.0, 0.0, 0.0), gauge_pressure=2e5,
+                               held={"left": ("ux", "ry", "rz"), "right": ("ux", "ry", "rz"),
+                                     "bottom": ("uz", "rx", "ry"), "top": ("uy", "rx", "rz")})
+```
+
+- `material_axis`: 전역 축의 방향. 각 facet에 투영한 방향이 섬유 각 0이고, 층의 `rotation`은 n 둘레로 여기서
+  잽니다. 법선이 축과 (거의) 나란한 facet은 거부합니다.
+- `temperature_change`(K)와 `temperature_gradient`(n 방향 두께 기울기, K/m): 스칼라 또는
+  `callable(points (Q, 3)) -> (Q,)`.
+- facet마다 그 좌표에서 N = A ε − B κ − N_T, M = B ε − D κ − M_T, Q = A_s γ이며, 적층의 A, B, D, A_s와
+  열 합력을 재료 축에서 facet 좌표로 돌립니다. drilling 계수는 facet의 A₆₆(등방 단층이면 G h)입니다.
+  `strain_energy`는 역학 이차형식 ½ xᵀKx입니다.
+
+### 적층 쉘 검증
+
+기준은 결과 전에 정했고 판정은 첫 실행 값입니다. 적층 판의 재료 M1(E1 = 25 E2, E2 = 1 MPa, …), k = 5/6.
+여기서 쓸 수 있는 허용 라이선스의 독립 적층 쉘 도구가 없어 기준은 정확해, `refsol.bimetal`,
+`galerkin.laminated_plate`입니다 — **적층 판은 검증되었지만 같은 저자의 것이므로 독립 기준이 아닙니다**.
+clamped 곡면 쉘의 온도 사례는 판정하지 않습니다: 정확해가 없고, 위의 평면 facet 경계층 한계가 결과를
+정할 것이기 때문입니다(결과 전에 적음). 테스트: `tests/galerkin/test_laminated_shell.py`.
+
+| 사례 | 기준 | 판정과 첫 실행 결과 |
+|---|---|---|
+| 자유 바이메탈(0.6 h 강 유사 위 0.4 h 알루미늄 유사, h = 0.01, a/h = 100, ΔT = 100 K), z = 0 평면과 공간에서 돌리고 옮긴 평면 | 같은 메시의 `galerkin.laminated_plate` | 충족: w, β, u 6.6e-11(z = 0, 한계 1e-9), 5.7e-10(회전, 한계 1e-8) 이내 |
+| [0/90] 단순지지(w, β·τ, u·τ 고정), 정현 압력, z = 0 | 같음 | **등록, 미충족: w 1.6e-5, β 1.7e-4, u 8.8e-4(한계 1e-9)**. 판에는 drilling 항이 없고, 쉘의 θ·n은 연속이지만 facet 면내 회전은 불연속이라 B가 굽힘과 늘음을 묶으면 벌칙이 막 강성을 더합니다. 사후: 차이가 drilling 계수에 비례(×1e-6에서 5e-11)하고 메시에 대해 3차로 줄어듦(n = 8, 16, 32에서 u 8.1e-3, 1.4e-3, 2.2e-4) |
+| 같은 사례, 회전 평면 | — | 해당 없음: 회전 평면 자신의 변을 따른 단순지지는 전역 성분 고정으로 쓸 수 없음 |
+| [30/−60/15] clamped, ΔT = 50 K와 1000 K/m, 두 평면 | 같음 | 해당 없음: 균일 열 합력은 완전 clamped 판에 하중을 주지 않아 두 해 모두 반올림(2e-20 미만)이고 상대 차이는 의미 없음 |
+| 등방 단층 대 `solve_shell`(Scordelis–Lo n = 8, 가변 압력 clamped 원통, 회전 평판) | 등방 쉘 | 곡면 두 사례 충족(모든 장 1.1e-11 이내, 한계 1e-10); **회전 평판 등록, 미충족**: 변위·회전·M·Q는 5.4e-12 이내지만 막력이 반올림 수준의 0(3e-12, M/h = 21 대비)이라 상대 차이(1.6)는 척도가 아님 |
+| 등방 단층 자유 열팽창(α ΔT = 1e-3, R/h = 100): 원통, 구 조각, 회전 평면 | 정확: u = α ΔT (x − x_A), θ = 0, N = M = Q = 0 | **등록, 미충족**: u 1.7e-10–2.3e-9, θ 1.6e-10–2.1e-9(한계 1e-10); N, M, Q 1.1e-11 이내(한계 1e-9). 반올림: 하중을 1e-15 바꾸면 거의 자유로운 이 쉘의 해가 4e-9 움직임(사후) |
+| [0/90/90/0] 자유 팽창, 재료 축 30°, 회전 평면 | 정확: u = ε_T x, ε_T = A⁻¹ N_T | **등록, 미충족**: u 4.0e-9, θ 4.3e-9(한계 1e-10); N, M 9e-12 이내 |
+| 회전 평면 자유 바이메탈 곡률, a/h = 100과 10 | Timoshenko(`refsol.bimetal`) | 평균 곡률 1.2e-11, 2.2e-13 이내(한계 1e-10); **등록, 미충족: 비틀림 κ_xy가 κ의 4.7e-11, 7.5e-12(한계 1e-12)** |
+| [0/90/90/0] 원통 내압, 양끝 대칭(R/h = 100), n_x = 32 | 막 상태 w = R ε_θ | **등록, 미충족: n_θ = 32에서 6.3e-3(한계 2e-3)**; n_θ = 8, 16에서 1.6e-2, 1.1e-2. 등록한 ε_θ = N_θ A₁₁/(A₁₁A₂₂ − A₁₂²)은 N_x = 0의 변형이며, u_x를 고정하면 ε_x = 0이고 w = pR²/A₂₂로 4e-4 차이(그것 대비 5.9e-3). 사후: n_x = 64에서 범위 0.998–1.0014, drilling 계수와 무관 |
+| [0/90], [30/−60/15], 바이메탈, 원통·구 4 × 4, h = 0.1과 0.01 | 강체 운동 여섯 | 충족: 0 고유값 정확히 여섯, 4.0e-8 rad 이내(한계 1e-6) |
+| 판·적층 판·1단계 쉘 결과 해시(5 + 3) | 이 변경 전 SHA-256 | 충족: 같음(층 산술을 비공개 모듈로 그대로 옮김) |
+| 상수 온도를 callable로 준 것 대 스칼라 경로 | 같음 | **등록, 미충족: 4.3e-9(한계 1e-13)**, 같은 반올림 민감도 |
+| 입력: facet 법선과 나란한 축, 빈 층·층 아닌 항목, 잘못된 온도 callable, 문자열, JAX·PyTorch 값 | 이유와 함께 거부 | 충족 |
+
 ## 한계
 
 - 평면 facet: 굽힘이 빨리 변하는 곳에서는 facet 각이 작아야 합니다. 경계층에서 facet 각을
   √(h/R)보다 충분히 작게 하십시오(R/h = 100 4분의 1 원통에서 n_θ = 32도 경계층에 5 %가 남음).
 - 아주 얇고 굽힘이 지배하는 쉘의 성긴 메시는 잠깁니다(위 반구). 답이 안정될 때까지 세분하십시오.
-- 등방, 두께 하나; 아직 적층·온도 하중 없음, 기하 비선형·좌굴·동역학 없음, 가지 친 곡면(세
-  facet이 공유하는 변) 없음.
+- 쉘 전체에 단면 하나, 층 응력 없음, 기하 비선형·좌굴·동역학 없음, 가지 친 곡면(세 facet이 공유하는 변) 없음.
+- drilling 벌칙(계수 G h 또는 A₆₆)은 성긴 메시에서 결합된 막 장을 굳힙니다(위 적층 사례 n = 16에서 면내
+  변위의 1.4e-3); 세분하면 약 3차로 사라집니다.
+- 거의 자유로운 얇은 쉘은 반올림에 민감합니다(R/h = 100에서 약 1e-9).
 - 반올림 오차는 Mindlin 판처럼 (폭/두께)²에 비례해 커집니다.

@@ -557,6 +557,19 @@ def _shell():
                              force={4: (0.0, 0.0, 1.0)}, held={"left": "clamped"})
 
 
+def _laminated_shell():
+    import numpy as np
+    from galerkin.laminated_plate import OrthotropicPly
+    from galerkin.mesh import parametric_shell_mesh
+    from galerkin.shell import solve_laminated_shell
+    mesh = parametric_shell_mesh(lambda p: np.stack([p[:, 0], np.cos(p[:, 1]), np.sin(p[:, 1])], 1),
+                                 u_range=(0.0, 1.0), v_range=(0.0, 1.0), nx=2, ny=2)
+    return solve_laminated_shell, dict(mesh=mesh, layers=[OrthotropicPly(**_ORTHO)], material_axis=(1.0, 0.0, 0.0),
+                                       shear_correction_factor=5 / 6, gauge_pressure=1.0, traction=(0.0, 0.0, -1.0),
+                                       force={4: (0.0, 0.0, 1.0)}, temperature_change=1.0, temperature_gradient=1.0,
+                                       held={"left": "clamped"})
+
+
 def _planar_shell_mesh():
     from galerkin.mesh import rectangle_mesh
     from galerkin.shell import planar_shell_mesh
@@ -943,6 +956,7 @@ STRING_CASES = {"galerkin.thermal:solve_steady_heat": _steady_heat,
                 # curved shell (2026-12-15)
                 "galerkin.shell:solve_shell": _shell,
                 "galerkin.shell:planar_shell_mesh": _planar_shell_mesh,
+                "galerkin.shell:solve_laminated_shell": _laminated_shell,
                 # 2D transient Navier–Stokes (2026-12-07)
                 "galerkin.transient_navier_stokes:solve_transient_navier_stokes": _transient_navier_stokes,
                 "galerkin.magnetostatics:incremental_inductance_matrix": _incremental_inductance,

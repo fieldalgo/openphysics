@@ -6,7 +6,8 @@
 mid-surface with flat triangles in 3D: cylinders, spheres, roofs, folded plates. Each
 vertex and edge midpoint carries a displacement and a rotation vector in global axes.
 Loads are pressure, a surface traction and point forces; supports hold components on
-tagged edges or vertices.
+tagged edges or vertices. `solve_laminated_shell` takes a stack of isotropic or orthotropic
+plies and temperature loads instead ([Laminated shells](#laminated-shells)).
 
 ```python
 import numpy as np
@@ -132,6 +133,65 @@ shell does not have; its membrane energy stiffens the bending layer. With ν = 0
 error falls to 3e-4 to 1.4e-3, so the ν > 0 centre error also contains the axial restraint's
 effect on w_∞ that the registered reference neglects.
 
+## Laminated shells
+
+`galerkin.shell.solve_laminated_shell(mesh, *, layers, material_axis, ...)` takes the plies of
+[laminated plates](laminated_plate.md) (`IsotropicPly`, `OrthotropicPly`, bottom to top; the bottom
+is on each facet's −n side) and a temperature load, with the other inputs and the result of
+`solve_shell`:
+
+```python
+import numpy as np
+from galerkin.laminated_plate import OrthotropicPly
+from galerkin.mesh import parametric_shell_mesh
+from galerkin.shell import solve_laminated_shell
+
+cfrp = dict(youngs_modulus=(140e9, 10e9), poisson_ratio=0.3, shear_modulus=(5e9, 5e9, 3.5e9),
+            linear_expansion_coefficient=(-0.5e-6, 30e-6))
+layers = [OrthotropicPly(thickness=0.25e-3, rotation=np.deg2rad(a), **cfrp) for a in (0, 90, 90, 0)]
+mesh = parametric_shell_mesh(lambda p: np.stack([p[:, 0], 0.1 * np.cos(p[:, 1]), 0.1 * np.sin(p[:, 1])], 1),
+                             u_range=(0.0, 0.2), v_range=(0.0, np.pi / 2), nx=32, ny=16)
+result = solve_laminated_shell(mesh, layers=layers, material_axis=(1.0, 0.0, 0.0), gauge_pressure=2e5,
+                               held={"left": ("ux", "ry", "rz"), "right": ("ux", "ry", "rz"),
+                                     "bottom": ("uz", "rx", "ry"), "top": ("uy", "rx", "rz")})
+```
+
+- `material_axis`: a direction in global axes. Projected on each facet it is the fibre angle
+  zero; each ply's `rotation` is measured from it about n. A facet whose normal is (nearly)
+  along the axis is refused.
+- `temperature_change` (K) and `temperature_gradient` (K/m through the thickness along n):
+  scalars or `callable(points (Q, 3)) -> (Q,)`.
+- Per facet, in its frame: N = A ε − B κ − N_T, M = B ε − D κ − M_T, Q = A_s γ, with the
+  laminate's A, B, D, A_s and thermal resultants turned from the material axis into the facet
+  frame. The drilling modulus is the facet's A₆₆ (G h for one isotropic ply). `strain_energy`
+  is the mechanical quadratic form ½ xᵀKx.
+
+### Validation of laminated shells
+
+Criteria fixed before results; verdicts from the first run. Material M1 of the laminated plate
+(E1 = 25 E2, E2 = 1 MPa, …), k = 5/6. There is no independent laminated-shell tool with a
+permissive license that could be used here, so the references are exact solutions,
+`refsol.bimetal` and `galerkin.laminated_plate` — **the laminated plate is validated but by the
+same author, so it is not an independent reference**. Clamped curved shells under temperature
+are not judged: no exact solution, and the flat-facet boundary-layer limit (above) would decide
+them (stated before the results). Tests: `tests/galerkin/test_laminated_shell.py`.
+
+| Case | Reference | Verdict and first-run result |
+|---|---|---|
+| Free bimetal (0.6 h steel-like on 0.4 h aluminium-like, h = 0.01, a/h = 100, ΔT = 100 K) on a plane in z = 0 and rotated and shifted in space | `galerkin.laminated_plate` on the same mesh | met: w, β, u within 6.6e-11 (z = 0, bound 1e-9) and 5.7e-10 (rotated, bound 1e-8) |
+| [0/90] simply supported (w, β·τ, u·τ held) under sine pressure, z = 0 | same | **registered, not met: w 1.6e-5, β 1.7e-4, u 8.8e-4 (bound 1e-9)**. The plate has no drilling term; the shell's θ·n is continuous while the facets' in-plane rotation is not, so the penalty adds membrane stiffness once B couples bending to stretching. Post hoc: the difference scales with the drilling modulus (5e-11 at ×1e-6) and falls at order 3 with the mesh (8.1e-3, 1.4e-3, 2.2e-4 for u at n = 8, 16, 32) |
+| Same, rotated plane | — | not applicable: a simple support along a rotated plane's own edges cannot be written with held global components |
+| [30/−60/15] clamped, ΔT = 50 K and 1000 K/m, both planes | same | not applicable: uniform thermal resultants give no load on a fully clamped plate, so both solutions are rounding (below 2e-20) and their relative difference has no meaning |
+| One isotropic ply against `solve_shell` (Scordelis–Lo n = 8, a clamped cylinder under varying pressure, a rotated plate) | the isotropic shell | met for the two curved cases (all fields within 1.1e-11, bound 1e-10); **rotated plate registered, not met**: displacement, rotations, M and Q within 5.4e-12, but its membrane forces are zero up to rounding (3e-12 against M/h = 21), so their relative difference (1.6) is not a measure |
+| Free thermal expansion of one isotropic ply (α ΔT = 1e-3, R/h = 100): cylinder, spherical patch, rotated plane | exact: u = α ΔT (x − x_A), θ = 0, N = M = Q = 0 | **registered, not met**: u 1.7e-10 to 2.3e-9, θ 1.6e-10 to 2.1e-9 (bounds 1e-10); N, M, Q within 1.1e-11 (bound 1e-9). Rounding: a 1e-15 change of the load moves this nearly free shell's solution by 4e-9 (post hoc) |
+| Free expansion of [0/90/90/0] with the material axis at 30° on the rotated plane | exact: u = ε_T x, ε_T = A⁻¹ N_T | **registered, not met**: u 4.0e-9, θ 4.3e-9 (bounds 1e-10); N, M within 9e-12 |
+| Free bimetal curvature on the rotated plane, a/h = 100 and 10 | Timoshenko (`refsol.bimetal`) | mean curvature within 1.2e-11 and 2.2e-13 (bound 1e-10); **registered, not met: twist κ_xy 4.7e-11 and 7.5e-12 of κ (bound 1e-12)** |
+| [0/90/90/0] cylinder under internal pressure, symmetric ends (R/h = 100), n_x = 32 | membrane state w = R ε_θ | **registered, not met: 6.3e-3 at n_θ = 32 (bound 2e-3)**; 1.6e-2, 1.1e-2 at n_θ = 8, 16. The registered ε_θ = N_θ A₁₁/(A₁₁A₂₂ − A₁₂²) is the N_x = 0 strain; with u_x held ε_x = 0 and w = pR²/A₂₂, 4e-4 away (5.9e-3 against it). Post hoc: at n_x = 64 the range is 0.998–1.0014, independent of the drilling modulus |
+| [0/90], [30/−60/15] and a bimetal on cylindrical and spherical 4 × 4 meshes, h = 0.1 and 0.01 | six rigid motions | met: exactly six zero eigenvalues, within 4.0e-8 rad (bound 1e-6) |
+| Plate, laminated-plate and stage-one shell result hashes (5 + 3) | SHA-256 before this change | met: unchanged (the ply arithmetic moved to a private module unchanged) |
+| A constant temperature as a callable against the scalar path | equal | **registered, not met: 4.3e-9 (bound 1e-13)**, the same rounding sensitivity |
+| Inputs: an axis along a facet normal, empty or non-ply layers, wrong temperature callables, text, JAX and PyTorch values | refused with a reason | met |
+
 ## Limits
 
 - Flat facets: a curved shell needs facets of small angle where bending varies quickly. Keep
@@ -139,6 +199,10 @@ effect on w_∞ that the registered reference neglects.
   R/h = 100 still leaves 5 % in the layer).
 - Coarse meshes of very thin, bending-dominated shells lock (hemisphere above); refine until
   the answer settles.
-- Isotropic, one thickness; no laminates or temperature loads yet, no geometric nonlinearity,
-  buckling or dynamics; no branched surfaces (an edge in three facets).
+- One section for the whole shell, no ply stresses, no geometric nonlinearity, buckling or
+  dynamics; no branched surfaces (an edge in three facets).
+- The drilling penalty (modulus G h, or A₆₆) stiffens coupled membrane fields on coarse meshes
+  (laminated shells: 1.4e-3 of the in-plane displacement at n = 16 in the case above); it
+  vanishes at order about 3 with refinement.
+- Nearly free thin shells are sensitive to rounding (about 1e-9 at R/h = 100).
 - Rounding grows like (span/thickness)², as in the Mindlin plate.

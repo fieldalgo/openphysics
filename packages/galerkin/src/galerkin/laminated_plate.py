@@ -34,6 +34,7 @@ import scipy.sparse as sp
 from scipy.sparse.csgraph import connected_components
 
 from .core.checks import contains_live
+from . import _laminate_common
 from ._public import ResultSurface, refuse_text
 from ._plate_common import (CORNER, MID_RULE, SEVEN_RULE, SUPPORTS, PlateGeometry, bending_operator,
                             plate_constraints, pressure_load, shear_operator, solve_refined, tag_edges)
@@ -120,40 +121,6 @@ class OrthotropicPly:
             _finite(self.rotation, "rotation")
 
 
-def _constants(ply):
-    """(E1, E2, nu12, G12, G13, G23, alpha1, alpha2, theta) of a ply."""
-    if isinstance(ply, IsotropicPly):
-        e, nu = float(ply.youngs_modulus), float(ply.poisson_ratio)
-        g = e / (2.0 * (1.0 + nu))
-        a = 0.0 if ply.linear_expansion_coefficient is None else float(ply.linear_expansion_coefficient)
-        return e, e, nu, g, g, g, a, a, 0.0
-    e1, e2 = (float(v) for v in ply.youngs_modulus)
-    g12, g13, g23 = (float(v) for v in ply.shear_modulus)
-    a1, a2 = (0.0, 0.0) if ply.linear_expansion_coefficient is None else \
-        (float(v) for v in ply.linear_expansion_coefficient)
-    theta = 0.0 if ply.rotation is None else float(ply.rotation)
-    return e1, e2, float(ply.poisson_ratio), g12, g13, g23, a1, a2, theta
-
-
-def _ply_matrices(ply):
-    """Qbar (3 x 3, engineering shear), Qbar_s (2 x 2, (xz, yz)) and alpha (3,) in plate axes."""
-    e1, e2, nu12, g12, g13, g23, a1, a2, theta = _constants(ply)
-    den = 1.0 - nu12 * nu12 * e2 / e1
-    q11, q22, q12, q66 = e1 / den, e2 / den, nu12 * e2 / den, g12
-    c, s = np.cos(theta), np.sin(theta)
-    c2, s2 = c * c, s * s
-    qb = np.empty((3, 3))
-    qb[0, 0] = q11 * c2 * c2 + 2 * (q12 + 2 * q66) * s2 * c2 + q22 * s2 * s2
-    qb[1, 1] = q11 * s2 * s2 + 2 * (q12 + 2 * q66) * s2 * c2 + q22 * c2 * c2
-    qb[0, 1] = qb[1, 0] = (q11 + q22 - 4 * q66) * s2 * c2 + q12 * (s2 * s2 + c2 * c2)
-    qb[0, 2] = qb[2, 0] = (q11 - q12 - 2 * q66) * c2 * c * s + (q12 - q22 + 2 * q66) * c * s2 * s
-    qb[1, 2] = qb[2, 1] = (q11 - q12 - 2 * q66) * c * s2 * s + (q12 - q22 + 2 * q66) * c2 * c * s
-    qb[2, 2] = (q11 + q22 - 2 * q12 - 2 * q66) * s2 * c2 + q66 * (s2 * s2 + c2 * c2)
-    qs = np.array([[g13 * c2 + g23 * s2, (g13 - g23) * c * s], [(g13 - g23) * c * s, g13 * s2 + g23 * c2]])
-    alpha = np.array([a1 * c2 + a2 * s2, a1 * s2 + a2 * c2, 2 * (a1 - a2) * c * s])
-    return qb, qs, alpha
-
-
 def _section(layers, shear_correction_factor):
     if isinstance(layers, (str, bytes)) or not isinstance(layers, Sequence) or len(layers) == 0:
         raise ValueError("layers must be a non-empty sequence of IsotropicPly or OrthotropicPly")
@@ -161,24 +128,7 @@ def _section(layers, shear_correction_factor):
         if not isinstance(ply, (IsotropicPly, OrthotropicPly)):
             raise ValueError("layers must hold IsotropicPly or OrthotropicPly")
     k = _positive(shear_correction_factor, "shear_correction_factor")
-    t = np.array([float(p.thickness) for p in layers])
-    h = float(t.sum())
-    z = -0.5 * h + np.concatenate([[0.0], np.cumsum(t)])
-    a, b, d, s = np.zeros((3, 3)), np.zeros((3, 3)), np.zeros((3, 3)), np.zeros((2, 2))
-    n0, m0, ng, mg = np.zeros(3), np.zeros(3), np.zeros(3), np.zeros(3)
-    for ply, z0, z1 in zip(layers, z[:-1], z[1:]):
-        qb, qs, alpha = _ply_matrices(ply)
-        p1, p2, p3 = z1 - z0, 0.5 * (z1 * z1 - z0 * z0), (z1 ** 3 - z0 ** 3) / 3.0
-        a += p1 * qb
-        b += p2 * qb
-        d += p3 * qb
-        s += p1 * qs
-        qa = qb @ alpha
-        n0 += p1 * qa
-        m0 += p2 * qa
-        ng += p2 * qa
-        mg += p3 * qa
-    return a, b, d, k * s, h, (n0, m0, ng, mg)
+    return _laminate_common.section(layers, k)
 
 
 @dataclass(frozen=True)
