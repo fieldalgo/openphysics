@@ -122,6 +122,27 @@ def test_a_document_without_files_keeps_the_20_s_limit():
     assert cad_replay.time_limit(document("é" * MIB)) == pytest.approx(20 + 3 * 2)   # UTF-8 bytes, not characters
 
 
+
+def test_the_replay_for_meshing_waits_30_s_and_every_other_request_20_s(monkeypatch):
+    """Stage 7c (user's approval): the --plc replay's base is 30 s, plus 3 s per MiB of file text; the plain
+    replay and the upgrade keep 20 s."""
+    assert cad_replay.plc_time_limit({"version": 6}) == 30
+    assert cad_replay.plc_time_limit(document("é" * MIB)) == pytest.approx(30 + 3 * 2)
+    seen = []
+
+    def slow(args, input, capture_output, timeout, check, env=None):
+        seen.append(("--plc" in args, timeout))
+        raise subprocess.TimeoutExpired(args, timeout)
+    monkeypatch.setattr(cad_replay.subprocess, "run", slow)
+    monkeypatch.setenv("OPENPHYSICS_CAD_WORKER", "/stub/worker")
+    doc = document("x" * 100)
+    for call in (lambda: cad_replay.replay(doc, for_mesh=True, h_mm=1.0), lambda: cad_replay.replay(doc),
+                 lambda: cad_replay.upgrade(doc)):
+        assert call()["params"] == {"reason": "timeout"}
+    small = 3 * 100 / (1024 * 1024)
+    assert seen == [(True, pytest.approx(30 + small)), (False, pytest.approx(20 + small)),
+                    (False, pytest.approx(20 + small))]
+
 @pytest.mark.parametrize("call", [lambda doc: cad_replay.replay(doc),
                                   lambda doc: cad_replay.replay(doc, for_mesh=True, h_mm=1.0),
                                   lambda doc: cad_replay.upgrade(doc)])
