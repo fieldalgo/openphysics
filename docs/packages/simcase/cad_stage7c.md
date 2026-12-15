@@ -135,7 +135,9 @@ bonded is the default; they are listed all the same, so that the user sees the t
     file meets them; then it is treated as renumbered (below).
   - **Renumbered** (no solid at that `item`, or another solid there): the operation looks among the
     new file's solids with the same product `names` and the same `occurrence` path. One such solid: the
-    import is **remapped** to it, even at a changed size. Several: the one that meets the old solid is
+    import is **remapped** to it, even at a changed size. That solid can be the one at the import's own
+    `item`, when it has the same names but another face count and nothing else qualifies: the import is
+    then remapped from that `item` to itself, and the notice lists it. Several: the one that meets the old solid is
     taken, when exactly one does. None, or several left: the replacement is refused with `CAD_IMPORT`,
     reason `item` (no solid at the old `item`) or `renumbered` (another solid there),
     `params` `{reason, import, item, occurrence, candidates}`, worded as the new file numbering its
@@ -149,7 +151,8 @@ bonded is the default; they are listed all the same, so that the user sees the t
   the new text makes.
 
   **Limitation.** Face references are STEP entity numbers too (version 7 section 5), and a remapped
-  import's faces are numbered anew. So every face reference of a remapped import
+  import's faces are numbered anew; so are those of a solid whose face count changed, even at the same
+  `item`, which is why that case is a remap to itself. So every face reference of a remapped import
   (`<body>/<import>/face/<n>`) becomes `unresolved` with the reason `deleted`, for the user to pick
   again (version 7 section 6, version 4 section 6), and a fillet or chamfer on that import's edges
   refuses the replacement as any edit whose edge no longer resolves does (version 7 section 6). A kept
