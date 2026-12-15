@@ -481,7 +481,7 @@
   },
   {
    "id": "TR9",
-   "title": "A diverging coupled Joule loop across meshes is refused; relaxation 0.5 converges",
+   "title": "A coupled Joule bar on two meshes with negative feedback diverges at relaxation 1 and converges at 0.5",
    "scheme": "single",
    "reference": [
     "closed_form"
@@ -490,8 +490,28 @@
     "linux"
    ],
    "setup": {
-    "study": "joule with a conductivity table rising steeply with temperature (contract text; see contract_gaps)",
-    "meshes": "electric and heat on different meshes",
+    "base": "EJ2's bar (EJ1's: L 20 mm, A 50 mm2, V 0.1 V), both terminal faces held at 300 K, k 10 W/(m K)",
+    "study": "coupled joule",
+    "electric_mesh": {
+     "h_mm": 0.5
+    },
+    "mesh": {
+     "h_mm": 0.65
+    },
+    "electrical_conductivity": {
+     "kelvin": [
+      300,
+      302.5,
+      306,
+      330
+     ],
+     "values": [
+      100000.0,
+      100000.0,
+      20000.0,
+      20000.0
+     ]
+    },
     "runs": [
      {
       "relaxation": 1
@@ -502,6 +522,17 @@
     ]
    },
    "expect": {
+    "derivation": {
+     "mean_rise_k_per_s_m": 8.333333333333334e-05,
+     "falling_slope_s_m_per_k": -22857.14285714286,
+     "loop_factor": "f' = mean rise per S/m x falling slope, about -1.9",
+     "fixed_point_rise_k": 4.51,
+     "two_cycle_rises_k": [
+      8.33,
+      1.67
+     ],
+     "note": "the run evaluates sigma per element at the element's mean T, and T is parabolic along the bar, so the real factor differs from this scalar model: the expectation is only the outcome at each relaxation, and the count is measured"
+    },
     "relaxation_1": {
      "refused": "CAD_COUPLING",
      "reason": "iterations",
@@ -510,13 +541,11 @@
     },
     "relaxation_0_5": {
      "converges": true,
-     "iterations": "recorded"
-    }
+     "iterations": "recorded as measured; pinned by track E after the first run (the mean model predicts about 20)"
+    },
+    "independent_1d_check": "E's 1D finite-difference model of the bar with sigma per element at its mean T (not a registered expectation): at relaxation 1 a two-cycle between mean rises 7.62 and 2.47 K (change 7.91 K per iterate); at 0.5 converged in 21 iterations to a mean rise of 4.04 K"
    },
    "contract": "v15 sections 9.5 and 13 (TR9); version 14 section 14",
-   "contract_gaps": [
-    "As written it cannot pass: a conductivity rising with temperature under a fixed voltage is positive feedback (loop factor f' > 0), so a loop that diverges at relaxation 1 has f' > 1 and relaxation omega gives (1 - omega) + omega f' > 1 for every omega in (0, 1]. Relaxation cures oscillation (f' < -1; converges at 0.5 iff -3 < f' < 1). Proposed: a conductivity falling steeply with temperature under a fixed voltage (or rising under a fixed current), the table derived so f'(T*) is about -2."
-   ],
    "status": "registered"
   }
  ]
