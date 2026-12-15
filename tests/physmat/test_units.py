@@ -1298,6 +1298,11 @@ CREEP_MENUS = {"creep_coefficient": ("1/s",), "creep_stress_scale": ("1/Pa", "1/
                "creep_stress_exponent": ("1",), "activation_energy": ("J/mol", "kJ/mol")}
 
 
+# The registry addition of galerkin.plasticity3d: the J2 yield stress and the linear hardening moduli (material constants).
+PLASTICITY_MENUS = {name: ("Pa", "kPa", "MPa", "GPa", "psi", "ksi")
+                    for name in ("yield_stress", "isotropic_hardening_modulus", "kinematic_hardening_modulus")}
+
+
 # The registry addition of refsol.buckling: column and plate geometry, the shear correction factor, the load ratio
 # and the critical loads (output).
 BUCKLING_MENUS = {"second_moment_of_area": ("mm^4", "cm^4", "m^4"), "cross_section_area": ("mm^2", "cm^2", "m^2"),
@@ -1379,7 +1384,7 @@ def test_r11_every_menu_equals_the_design_table():
               ACOUSTICS_PML_MENUS, STOKES3D_OUTPUT_ONLY,
               GALERKIN_PIEZO_OUTPUT_ONLY, NATURAL_CONVECTION_MENUS, GALERKIN_BUCKLING_MENUS,
               GALERKIN_BUCKLING_OUTPUT_ONLY, TM0_OUTPUT_ONLY, AXISYMMETRIC_EDDY_OUTPUT_ONLY, CREEP_MENUS,
-              AXISYMMETRIC_EDDY_DOCUMENT_MENUS, FRICTION_MENUS, PLATE_MENUS, PLATE_OUTPUT_ONLY)
+              AXISYMMETRIC_EDDY_DOCUMENT_MENUS, FRICTION_MENUS, PLATE_MENUS, PLATE_OUTPUT_ONLY, PLASTICITY_MENUS)
     assert set().union(*tables) == set(BASES) and sum(len(t) for t in tables) == len(BASES)
     for base, menu in {**DESIGN_MENUS, **PHASE2_MENUS, **PHASE3_MENUS, **PHASE3_L3_MENUS,
                        **PHASE3_L3_RADIUS_MENUS, **GROUP_INDEX_MENUS, **PML_SEARCH_MENUS, **MAGNETOSTATICS_MENUS,
@@ -1387,7 +1392,8 @@ def test_r11_every_menu_equals_the_design_table():
                        **STOKES_MENUS, **PIEZO_MENUS, **PERMANENT_MAGNET_MENUS, **ACOUSTICS_MENUS,
                        **FRACTURE_MENUS, **VIEW_FACTOR_MENUS, **ACOUSTICS_PML_MENUS,
                        **NATURAL_CONVECTION_MENUS, **GALERKIN_BUCKLING_MENUS, **CREEP_MENUS,
-                       **AXISYMMETRIC_EDDY_DOCUMENT_MENUS, **FRICTION_MENUS, **PLATE_MENUS}.items():
+                       **AXISYMMETRIC_EDDY_DOCUMENT_MENUS, **FRICTION_MENUS, **PLATE_MENUS,
+                       **PLASTICITY_MENUS}.items():
         want = menu + ((CANONICAL_ADDED[base],) if base in CANONICAL_ADDED else ())
         assert units.menu(base) == want, (base, units.menu(base), want)
     for base, unit in CANONICAL_ADDED.items():
@@ -1732,7 +1738,12 @@ def test_p2_names_are_legal_with_their_unit_and_places():
     assert units.quantity("rotation").places == ("document", "api", "result")
     # galerkin.laminated_plate adds the outputs extensional_stiffness, coupling_stiffness, bending_stiffness,
     # transverse_shear_stiffness and membrane_force_per_width: 385 and 529 until then.
-    assert len(units._ENTRIES) == 390 and len(names) == 534
+    # galerkin.plasticity3d adds yield_stress, isotropic_hardening_modulus and kinematic_hardening_modulus
+    # (material and api places): 390 and 534 until then.
+    for name in ("yield_stress", "isotropic_hardening_modulus", "kinematic_hardening_modulus"):
+        assert (units.quantity(name).unit, units.quantity(name).places) == ("Pa", ("material", "api"))
+    assert units.q("250 MPa", "yield_stress") == 2.5e8
+    assert len(units._ENTRIES) == 393 and len(names) == 537
 
 
 P3_L2_NAMES = {  # name: (canonical unit, places) for every name L2 commit 5 of the galerkin step makes legal
