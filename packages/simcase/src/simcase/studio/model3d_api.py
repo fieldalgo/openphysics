@@ -1230,14 +1230,25 @@ async def model3d_cad_mesh(request: Request):
 @router.post("/api/model3d/cad/heat")
 async def model3d_cad_heat(request: Request):
     from . import cad_heat
-    return await _cad_request(request, partial(cad_heat.run, jobs=jobs), optional=("h_mm", "conductivity", "heat_source_density", "curve_tolerance_mm"))
+    return await _cad_request(request, partial(_steady_heat, jobs=jobs),
+                              optional=("h_mm", "conductivity", "heat_source_density", "curve_tolerance_mm", "unconfirmed_contacts"))
+
+
+def _steady_heat(doc, *, jobs, unconfirmed_contacts=None, **settings):
+    """The synchronous steady run; a run started with unconfirmed contact pairs keeps them in its record
+    (cad_stage7c.md section 1.6)."""
+    from . import cad_heat, cad_runs
+    if unconfirmed_contacts is not None and not cad_runs.unconfirmed_pairs(unconfirmed_contacts):
+        return cad_runs._refused("CAD_SCHEMA", "unconfirmed_contacts lists {contact, status, state} pairs.")
+    return cad_runs.noted(cad_heat.run(doc, jobs=jobs, **settings), unconfirmed_contacts)
 
 
 @router.post("/api/model3d/cad/runs")
 async def model3d_cad_runs(request: Request):
     """A CAD study run as a job (cad_document_v10.md section 10): ``{doc, study, h_mm,
     curve_tolerance_mm}``, ``study`` optional (without it the version 6 steady heat run)."""
-    return await _cad_request(request, cad_run_jobs().start, optional=("study", "h_mm", "curve_tolerance_mm"))
+    return await _cad_request(request, cad_run_jobs().start,
+                              optional=("study", "h_mm", "curve_tolerance_mm", "unconfirmed_contacts"))
 
 
 @router.post("/api/model3d/cad/estimate")

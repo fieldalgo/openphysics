@@ -6,7 +6,7 @@
 // the same bytes.
 import {validateCadDocument,conditionCategory,CadDocumentError,CAD_SUPPORT_KINDS,CAD_THERMAL_KINDS} from './workspace-cad-schema.mjs';
 import {isCadDocument} from './workspace-cad-document.mjs';
-import {CAD_STUDY_VERSIONS,CAD_HEAT_V3_VERSIONS,cadResultName,cadMeasuredFactors} from './workspace-cad-heat-record.mjs';
+import {CAD_STUDY_VERSIONS,CAD_HEAT_V3_VERSIONS,cadResultName,cadMeasuredFactors,withoutUnconfirmed} from './workspace-cad-heat-record.mjs';
 
 const isObject=x=>x!==null&&typeof x==='object'&&!Array.isArray(x);
 const exactly=(o,keys)=>isObject(o)&&Object.keys(o).length===keys.length&&keys.every(k=>Object.hasOwn(o,k));
@@ -195,9 +195,12 @@ const isMeasured=(m,points)=>exactly(m,['elapsed_s','phases','max_rss_mb',...(is
  * the settings and the versions of the base study's records; the parameter as the sweep writes it and one
  * point per value, in order, each done (a mesh key, the mesh's counts and a summary of named finite
  * numbers), refused (a CAD_ code, a path or null, params or null) or cancelled; cancelled points come
- * last and at least one point is not; an optional well-formed `measured` with one entry per point.
+ * last and at least one point is not; an optional well-formed `measured` with one entry per point, and an
+ * optional `unconfirmed_contacts` (cad_stage7c.md section 1.6).
  */
 export function isCadSweepRecord(r){
+ // stage 7c section 1.6: an optional `unconfirmed_contacts` after `versions`, not part of what it means
+ r=withoutUnconfirmed(r);
  if(!isObject(r)||cadResultName(r.result)!=='cad-sweep-v2')return false;
  if(Object.hasOwn(r,'measured')){if(!isMeasured(r.measured,true)||r.measured.points.length!==r.values?.points?.length)return false;}
  const keys=['result','run','document','study','settings','versions','values',...(Object.hasOwn(r,'measured')?['measured']:[])];

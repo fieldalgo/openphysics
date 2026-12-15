@@ -54,13 +54,14 @@ const familyOf=name=>name.replace(/-v\d+$/,'');
 export const isStudyRecord=(r,study=null)=>!!r&&Object.values(RESULT_KINDS).map(familyOf).includes(cadResultFamily(r.result))&&(!study||cadResultFamily(r.result)===familyOf(RESULT_KINDS[study.kind]));
 
 /**
- * Start and follow one run. post(route, body) and get(route) answer JSON (the view's ctx.request and
+ * Start and follow one run (`unconfirmed`: the pairs of CAD_CONTACT_UNCONFIRMED, cad_stage7c.md section 1.5,
+ * sent as the request's unconfirmed_contacts). post(route, body) and get(route) answer JSON (the view's ctx.request and
  * ctx.get); onUpdate(state) is called with
  * {status: 'starting' | 'running' | 'done' | 'refused' | 'notice', progress?, record?, refusal?, words?}
  * on every change. Returns {cancel(), done: Promise of the last state}. A refusal of the start, of the
  * run, or a notice is worded from its code and params with the document it was started with.
  */
-export function startCadRun({post,get,doc,study=null,settings,onUpdate=()=>{},every=1000,wait=ms=>new Promise(r=>setTimeout(r,ms))}){
+export function startCadRun({post,get,doc,study=null,settings,unconfirmed=null,onUpdate=()=>{},every=1000,wait=ms=>new Promise(r=>setTimeout(r,ms))}){
  let id=null,stopped=false,cancelling=false,last={status:'starting'};
  const emit=s=>{last=s;onUpdate(s);return s;};
  const refusal=answer=>{
@@ -72,7 +73,8 @@ export function startCadRun({post,get,doc,study=null,settings,onUpdate=()=>{},ev
   emit(last);
   let start;
   // the request's envelope is the other CAD routes' ({doc, …}; coordination decision)
-  try{start=await post(CAD_RUNS,{doc,...(study?{study:study.id}:{}),...settings});}
+  // stage 7c section 1.6: the unconfirmed contact pairs the run uses, kept in its record
+  try{start=await post(CAD_RUNS,{doc,...(study?{study:study.id}:{}),...settings,...(unconfirmed?.length?{unconfirmed_contacts:unconfirmed}:{})});}
   catch(e){return emit({status:'refused',refusal:null,words:{en:e.message,ko:e.message}});}
   if(!start?.run)return refusal(start??{});
   id=start.run;
