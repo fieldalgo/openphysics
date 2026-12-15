@@ -56,18 +56,66 @@ def describe(value) -> dict:
                                                                                  "unit": "W/(m K)"}}
 
 
-def range_refusal(exc, region_materials: dict, materials: dict):
+#: galerkin's message when no halving of a Newton step keeps every node in a model's range (no radiation)
+_STEP_LEFT = "Newton step keeps a node outside a thermal conductivity model's range"
+
+
+def _step_refusal(exc, region_materials, materials, mesh):
+    """The refusal of a Newton step that no halving keeps in a table's range: galerkin does not name the
+    model, so the table material whose range the last accepted iterate is nearest to leaving is named."""
+    temperature = getattr(exc, "last_temperature", None)
+    elements = getattr(mesh, "triangles", None)
+    if elements is None:
+        elements = getattr(mesh, "tets", None)
+    regions, names = getattr(mesh, "regions", None), getattr(mesh, "region_names", None)
+    if temperature is None or elements is None or regions is None or names is None:
+        return None
+    temperature, elements, regions = np.asarray(temperature), np.asarray(elements), np.asarray(regions)
+    best = None
+    for index, region in enumerate(names):
+        material = region_materials.get(region)
+        value = materials.get(material, {}).get("thermal_conductivity") if material is not None else None
+        if not is_table(value):
+            continue
+        t, _k = table_arrays(value)
+        nodes = np.unique(elements[regions == index])
+        if nodes.size == 0:
+            continue
+        T = temperature[nodes]
+        margin = float(min(T.min() - t[0], t[-1] - T.max()))
+        if best is None or margin < best[0]:
+            best = (margin, material, region, float(T.min()), float(T.max()), t)
+    if best is None:
+        return None
+    _margin, material, region, low, high, t = best
+    from .diagnostics import DocumentError
+    where = f"materials.{material}.thermal_conductivity"
+    return DocumentError(f"{where}: the temperature table covers {t[0]:.6g} to {t[-1]:.6g} K and is not extrapolated; "
+                         f"a Newton step leaves it (the last accepted iterate is {low:.6g} to {high:.6g} K in region "
+                         f"{region!r}, the table region nearest to its range's end); extend the table",
+                         path=where, code="E-DOMAIN")
+
+
+def range_refusal(exc, region_materials: dict, materials: dict, mesh=None):
     """The refusal of a k(T) table the solve left (galerkin's ``MaterialStateError``, the cause of its
     ``HeatNewtonError``), or whose range a prescribed temperature lies outside (the engine's ``ValueError``
     before the solve): E-DOMAIN at ``materials.<m>.thermal_conductivity`` with the table's range and the
-    temperatures reached, or None when ``exc`` is not that."""
+    temperatures reached, or None when ``exc`` is not that. With ``mesh`` (its regions named as in
+    ``region_materials``), a Newton step that no halving keeps in range names a table too (``_step_refusal``)."""
     import re
     # galerkin's MaterialStateError (a ValueError) is not a public name: recognised by its class name
-    cause = next((e for e in (exc, exc.__cause__) if type(e).__name__ == "MaterialStateError"), None)
+    chain, link = [], exc
+    while link is not None and link not in chain:      # a transient engine wraps the step's error
+        chain.append(link)
+        link = link.__cause__
+    cause = next((e for e in chain if type(e).__name__ == "MaterialStateError"), None)
     # the engine's check before the solve: a prescribed temperature outside a model's range (a ValueError)
     prescribed = re.search(r"prescribed_temperature ([-+0-9.eE]+) K at node \d+ lies outside the range .* of thermal "
                            r"conductivity model '([^']+)'", str(exc)) if isinstance(exc, ValueError) else None
     if cause is None and prescribed is None:
+        left = next((e for e in chain if str(e).split(" on interval ")[0] == _STEP_LEFT), None)
+        if mesh is not None and left is not None:
+            return _step_refusal(left, region_materials, materials, mesh)
         return None
     text = str(cause if cause is not None else exc)
     found = re.search(r"model '([^']+)'", text)

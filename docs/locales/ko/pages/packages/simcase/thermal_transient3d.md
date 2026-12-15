@@ -43,7 +43,7 @@ result.save("out/")                                   # summary.json, fields.npz
 
 | 키 | 뜻 |
 |---|---|
-| `materials.<m>.thermal_conductivity` | 메시된 모든 영역의 재료에 필수, W/(m K) |
+| `materials.<m>.thermal_conductivity` | 메시된 모든 영역의 재료에 필수, W/(m K): 값 하나 또는 [온도 표](thermal_conductivity_table.md)(k(T), 구간마다 Newton) |
 | `materials.<m>.volumetric_heat_capacity` | 메시된 모든 영역의 재료에 필수, J/(m³ K) |
 | `physics.<name>.initial_temperature` | 필수. 모든 절점에 같은 온도 하나, 예: `"300 K"` |
 | `physics.<name>.prescribed_temperature` | `{경계 이름: 온도}`. 시간에 따라 바뀌지 않으며 `initial_temperature`와 같아야 합니다. 기본값 `{}` |

@@ -100,14 +100,16 @@ MATERIAL_PROPERTIES = {
 }
 
 #: the physics types that read a ``temperature_table`` of ``thermal_conductivity``
-THERMAL_CONDUCTIVITY_TABLE_TYPES = ["thermal.steady2d", "thermal.steady3d"]
+THERMAL_CONDUCTIVITY_TABLE_TYPES = ["thermal.steady2d", "thermal.steady3d", "thermal.transient2d",
+                                    "thermal.transient3d"]
 #: material properties whose model form only some physics types read (``model_types``)
 MATERIAL_MODELS = {
     "thermal_conductivity": {
         "model_types": THERMAL_CONDUCTIVITY_TABLE_TYPES,
         "model_message": "a temperature table of thermal_conductivity is read by "
-                         + " and ".join(THERMAL_CONDUCTIVITY_TABLE_TYPES)
-                         + " (region documents); give one constant value such as \"2 W/(m K)\""},
+                         + ", ".join(THERMAL_CONDUCTIVITY_TABLE_TYPES[:-1]) + " and "
+                         + THERMAL_CONDUCTIVITY_TABLE_TYPES[-1]
+                         + " (in 2D, region documents); give one constant value such as \"2 W/(m K)\""},
     "electrical_conductivity": {
         "model_types": ["joule.temperature2d", "joule.steady3d", "joule.transient3d"],
         "model_message": "a conductivity model needs an evaluation temperature, which only joule.temperature2d, "

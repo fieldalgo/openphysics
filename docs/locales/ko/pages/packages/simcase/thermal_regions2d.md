@@ -70,7 +70,7 @@ simcase run examples/simcase/thermal_regions.json -o heated_plate
   이름이 나옵니다. 자르고 남은 면적 0인 조각(도형이 영역이나 다른 도형에 바깥에서 닿기만 한 곳)은
   메시하지 않습니다.
 - `materials`: `{재료 이름: {...}}`. 사용하는 모든 재료에 `thermal_conductivity` > 0(`"45 W/(m K)"` 같은 값,
-  필수; 정상 열전도는 [온도 표](thermal_conductivity_table.md)도 읽음), `volumetric_heat_capacity` > 0(과도 열전도에 필수), 선택 `source` 메모. 표는 영역 기계·영역 전기
+  필수; 정상·과도 열전도는 [온도 표](thermal_conductivity_table.md)도 읽음), `volumetric_heat_capacity` > 0(과도 열전도에 필수), 선택 `source` 메모. 표는 영역 기계·영역 전기
   전도와 공유하므로 `youngs_modulus`, `poisson_ratio`, `linear_expansion_coefficient`,
   `electrical_conductivity`도 있으면 받아 검사합니다. 열이 읽지 않는 물성은 `I-UNUSED-PROPERTY`(검사만 하고
   쓰지 않음)로 알립니다. 사용하는 로컬 재료는 모두 여기 정의해야 합니다(`E-MATERIAL-UNKNOWN`,
@@ -311,7 +311,7 @@ Python 3.12 고정 환경에서 측정): 균일 가열 속찬 원통(반지름 3
 `study: {"type": "transient", "time": {"unit": "s", "values": [...]}}`, `initial_temperature`
 (`"300 K"` 같은 균일 값 또는 `affine` 객체), 변별 `prescribed_temperature`(값 하나 또는 요청
 시각마다 표본을 둔 tagged array, t0에서 초기장과 일치). 사용하는 모든 재료에
-`thermal_conductivity`와 `volumetric_heat_capacity`가 필요하고, `heat_source_density`는 값 하나
+`thermal_conductivity`(값 하나 또는 [온도 표](thermal_conductivity_table.md))와 `volumetric_heat_capacity`가 필요하고, `heat_source_density`는 값 하나
 또는 `{영역 이름: 값}`입니다. physics 수준의 `thermal_conductivity`나 `volumetric_heat_capacity`는
 거부합니다. 배포 예제는 `transient_thermal_regions`
 (`examples/simcase/transient_thermal_regions.json`)입니다.
