@@ -135,7 +135,12 @@ outside its body in the source mesh is accepted within the body's limit: the two
 of the body plus 10⁻⁶ of its bounding-box diagonal, at least 10⁻⁶ mm. Beyond the limit, or between
 meshes of different bodies, the run is refused with `CAD_TRANSFER` `outside` or `bodies`. The record
 adds `meshes` and `transfers`, and each target mesh keeps the field it received (version 15 sections 9
-and 10). A coupled loop across meshes is not implemented yet: it fails with the generic `CAD_HEAT`.
+and 10). A coupled loop on several meshes moves the fields at every iterate: the temperature from the
+heat mesh to the electric and structure meshes, the Joule and thermoelastic heat onto the heat mesh. The
+target points are located once per pair of meshes. Its temperature change is judged on the heat mesh, the
+conductivity change on the electric mesh and the displacement change on the structure's, and a coupled
+record's `transfers` entries add `transfers_made` and the largest values over the run (version 15
+section 9.5).
 
 ### Runs and their limits
 

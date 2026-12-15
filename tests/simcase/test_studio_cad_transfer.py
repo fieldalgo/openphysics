@@ -13,7 +13,7 @@ import pytest
 from simcase.studio import cad_mesh, cad_study
 
 from test_studio_cad_study import (A, FIXTURES, L, LEFT, POTENTIALS, RIGHT, SIGMA, START, V, document,  # noqa: F401
-                                   native, run)
+                                   material, native, run)
 from test_studio_cad_structure import AXIAL, unpack
 from test_studio_cad_structure import document as structure_document
 from test_studio_cad_structure import run as structure_run
@@ -202,6 +202,45 @@ def test_the_advice_of_several_meshes_counts_the_base_once():
     assert coupled == max(two, summed)
 
 
+CJ1_TABLE = {"kelvin": [250.0, 600.0], "values": [50000.0, 400000.0]}   # sigma = 1e5 (1 + 0.01 (T - 300))
+
+
+def test_a_coupled_joule_loop_transfers_at_every_iterate(native):
+    """TR5 on C's side: CJ1 (an insulated bar under 0.02 V with sigma(T), 50 steps to 1000 s) with the heat at
+    h 2 mm and the electric part at h 1 mm. Its fields are uniform, so both transfers are exact and the run
+    meets CJ1's backward Euler recursion to 1e-6 K; every iterate projects the Joule heat and interpolates the
+    temperature back (section 9.5), the Joule total kept to 1e-12."""
+    pots = [dict(c, volts=0.02 if c["volts"] else 0.0) for c in POTENTIALS]
+    study = dict(kind="joule", initial_kelvin=300.0, time=dict(end_s=1000.0, steps=50),
+                 coupling=dict(tolerance_k=1e-9), mesh=dict(h_mm=2.0), electric_mesh=dict(h_mm=1.0))
+    doc = document("plate", pots, study,
+                   materials=[material(electrical_conductivity=CJ1_TABLE, density=2000.0, specific_heat=500.0)])
+    reply = run(dict(doc, version=15))
+    assert reply["ok"], reply
+    record = reply["record"]
+    v = record["values"]
+    assert list(v) == ["electric", "heat", "coupling"]
+    kelvin = 474.59727008596076
+    body = v["heat"]["bodies"]["body3"]
+    assert body["maximum_k"][-1] == pytest.approx(kelvin, abs=1e-6)
+    assert body["minimum_k"][-1] == pytest.approx(kelvin, abs=1e-6)
+    sigma = 1e5 * (1 + 0.01 * (kelvin - 300.0))
+    assert v["electric"]["conditions"]["bc91"]["a"] == pytest.approx(sigma * 5e-5 * 0.02 / 0.02, rel=1e-8)
+    assert body["joule_w"][-1] == pytest.approx(v["electric"]["bodies"]["body3"]["joule_w"], rel=1e-12)
+    c = v["coupling"]
+    assert len(c["iterations"]) == 50 and max(c["temperature_change_k"]) <= 1e-9
+    assert [m["parts"] for m in record["meshes"]] == [["electric"], ["heat"]]
+    assert "field" in record["meshes"][0] and "potential_v" in record["meshes"][0]["field"]
+    joule, back = record["transfers"]
+    assert (joule["from"], joule["to"], joule["field"]) == ("electric", "heat", "joule_w_m3")
+    assert (back["from"], back["to"], back["field"]) == ("heat", "electric", "temperature")
+    iterates = sum(c["iterations"])
+    assert joule["transfers_made"] == iterates and back["transfers_made"] == 2 * iterates
+    assert joule["largest_relative_error"] <= 1e-12 and joule["largest_relative_error_raw"] <= 1e-12
+    assert back["largest_outside_mm"] <= 1e-9
+    assert record["field"]["joule_w_m3"]
+
+
 def test_a_plan_gives_the_functions_values_bit_for_bit():
     """TransferPlan3D locates once and reuses the locations: its interpolation and projection equal
     interpolate_nodal3d's and project_density3d's bit for bit, on every repeated use, with points outside
@@ -246,3 +285,59 @@ def test_a_plan_gives_the_functions_values_bit_for_bit():
     with pytest.raises(TransferRefused) as direct:
         interpolate_nodal3d(source, np.zeros(source.num_nodes), target, {"body3": 1e-9})
     assert caught.value.params == direct.value.params and caught.value.reason == "outside"
+
+
+def test_coupled_thermoelasticity_transfers_at_every_iterate(native):
+    """TR4 on C's side, with CE7's closed form: a free body (symmetry planes only) under coupled
+    thermo-elasticity, insulated with a uniform source, heats at q t / (rho c) with -1.8 W of thermoelastic
+    heat in every interval. Its fields are uniform, so with the heat at h 2 mm and the structure at h 1.3 mm
+    the transfers are exact and CE7's values hold; the temperature moves to the structure and the
+    thermoelastic heat back at every iterate."""
+    from test_studio_cad_thermoelastic import HEAT, SYNTHETIC, symmetry, v14
+    BOTTOM = "body3/extrude2/sketch1/side/bottom"
+    heat = dict(HEAT, mesh=dict(h_mm=2.0))
+    study = dict(kind="thermo_structural", reference_kelvin=300.0, heat="study98", mesh=dict(h_mm=1.3),
+                 coupling=dict(thermoelastic=True, tolerance_k=1e-9, relaxation=0.5))
+    doc = dict(v14([symmetry(81, LEFT, BOTTOM, START)], study, SYNTHETIC, source=3.8e6, also=[heat]), version=15)
+    reply = run(doc)
+    assert reply["ok"], reply
+    record = reply["record"]
+    v = record["values"]
+    assert record["result"] == "cad-structural-v3" and list(v) == ["heat", "coupling", "structure"]
+    body = v["heat"]["bodies"]["body3"]
+    assert body["maximum_k"][5] == pytest.approx(305.0, rel=1e-9) and body["minimum_k"][10] == pytest.approx(310.0, rel=1e-9)
+    assert body["thermoelastic_w"] == pytest.approx([-1.8] * 10, rel=1e-9)
+    assert body["stored_j"][10] - body["stored_j"][0] == pytest.approx(20.0, rel=1e-9)
+    corner = math.sqrt(20.0 ** 2 + 10.0 ** 2 + 5.0 ** 2)
+    assert v["structure"]["bodies"]["body3"]["max_displacement_mm"] == pytest.approx(0.01 * corner, rel=1e-9)
+    assert [m["parts"] for m in record["meshes"]] == [["heat"], ["structure"]]
+    heat_entry = record["meshes"][0]
+    assert len(heat_entry["field"]["temperature_k"]) == 11 and heat_entry["field"]["thermoelastic_w_m3"]
+    assert len(record["field"]["temperature_k"]) == 11
+    temperature, thermo = record["transfers"]
+    assert (temperature["from"], temperature["to"], temperature["method"]) == ("heat", "structure", "interpolation")
+    assert (thermo["from"], thermo["to"], thermo["field"]) == ("structure", "heat", "thermoelastic_w_m3")
+    assert thermo["largest_relative_error"] <= 1e-12 and temperature["transfers_made"] > thermo["transfers_made"] >= 10
+
+
+def test_a_steady_coupled_joule_loop_on_two_meshes(native):
+    """CJ2's bar (sigma falling with T, both ends held at 300 K) with the electric part at h 1 mm and the heat
+    at h 2 mm: the loop converges within its tolerances on each part's own mesh, the Joule heat the heat mesh
+    received is the electric part's to 1e-12 and leaves through the held ends; one iterate's transfers each."""
+    from test_studio_cad_coupling import ENDS, TABLE
+    study = dict(kind="joule", coupling=dict(tolerance_k=1e-9), mesh=dict(h_mm=2.0), electric_mesh=dict(h_mm=1.0))
+    doc = document("plate", copy.deepcopy(POTENTIALS) + copy.deepcopy(ENDS), study,
+                   materials=[material(electrical_conductivity=TABLE)])
+    reply = run(dict(doc, version=15))
+    assert reply["ok"], reply
+    record = reply["record"]
+    v = record["values"]
+    assert record["result"] == "cad-joule-v3" and list(v) == ["electric", "heat", "coupling"]
+    c = v["coupling"]
+    assert c["temperature_change_k"][-1] <= 1e-9 and c["conductivity_change_rel"][-1] <= 1e-8
+    power = v["electric"]["power_w"]
+    assert v["heat"]["bodies"]["body3"]["generated_w"] == pytest.approx(power, rel=1e-9)
+    assert sum(v["heat"]["outward_w"].values()) == pytest.approx(power, rel=1e-9)
+    joule, back = record["transfers"]
+    assert joule["transfers_made"] == c["iterations"] and back["transfers_made"] == 2 * c["iterations"]
+    assert abs(joule["largest_relative_error"]) <= 1e-12
