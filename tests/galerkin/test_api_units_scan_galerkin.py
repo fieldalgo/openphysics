@@ -135,6 +135,42 @@ def _capacitance_matrix_3d():
     return capacitance_matrix_3d, dict(mesh=mesh, relative_permittivity=2., conductors={"hot": bottom}, ground=top)
 
 
+def _open_shell_inputs():
+    """An icosahedral shell between radii 0.5 and 1 (one layer of prisms, three tetrahedra each)."""
+    import numpy as np
+    from galerkin import Mesh3D
+    g = (1 + 5 ** 0.5) / 2
+    ico = np.array([[-1, g, 0], [1, g, 0], [-1, -g, 0], [1, -g, 0], [0, -1, g], [0, 1, g], [0, -1, -g], [0, 1, -g],
+                    [g, 0, -1], [g, 0, 1], [-g, 0, -1], [-g, 0, 1]], dtype=float)
+    ico /= np.linalg.norm(ico, axis=1, keepdims=True)
+    tri = np.array([[0, 11, 5], [0, 5, 1], [0, 1, 7], [0, 7, 10], [0, 10, 11], [1, 5, 9], [5, 11, 4], [11, 10, 2],
+                    [10, 7, 6], [7, 1, 8], [3, 9, 4], [3, 4, 2], [3, 2, 6], [3, 6, 8], [3, 8, 9], [4, 9, 5],
+                    [2, 4, 11], [6, 2, 10], [8, 6, 7], [9, 8, 1]])
+    a, b, c = np.sort(tri, axis=1).T
+    o = 12
+    tets = np.vstack([np.c_[a + o, b + o, c + o, c], np.c_[a + o, b + o, b, c], np.c_[a + o, a, b, c]])
+    nodes = np.vstack([0.5 * ico, ico])
+    p = nodes[tets]
+    vol = np.einsum("ij,ij->i", p[:, 1] - p[:, 0], np.cross(p[:, 2] - p[:, 0], p[:, 3] - p[:, 0]))
+    tets[vol < 0] = tets[vol < 0][:, [0, 2, 1, 3]]
+    mesh = Mesh3D(nodes, tets, tagged_faces={"inner": tri[:, [0, 2, 1]], "outer": tri + o})
+    return mesh, np.arange(12)
+
+
+def _electrostatics_3d_open():
+    from galerkin.electrostatics3d_open import solve_electrostatics_3d_open
+    mesh, inner = _open_shell_inputs()
+    return solve_electrostatics_3d_open, dict(mesh=mesh, relative_permittivity=2., open_boundary="outer",
+                                              conductors={"hot": (inner, 1.)}, free_charge_density=1e-9)
+
+
+def _capacitance_matrix_3d_open():
+    from galerkin.electrostatics3d_open import capacitance_matrix_3d_open
+    mesh, inner = _open_shell_inputs()
+    return capacitance_matrix_3d_open, dict(mesh=mesh, relative_permittivity=2., open_boundary="outer",
+                                            conductors={"hot": inner})
+
+
 def _steady_joule_heat():
     from galerkin.electric import solve_steady_electric
     from galerkin.joule_heating import solve_steady_joule_heat
@@ -1035,6 +1071,8 @@ STRING_CASES = {"galerkin.thermal:solve_steady_heat": _steady_heat,
                 "galerkin.electric3d:solve_steady_electric_3d": _steady_electric_3d,
                 "galerkin.electrostatics3d:solve_electrostatics_3d": _electrostatics_3d,
                 "galerkin.electrostatics3d:capacitance_matrix_3d": _capacitance_matrix_3d,
+                "galerkin.electrostatics3d_open:solve_electrostatics_3d_open": _electrostatics_3d_open,
+                "galerkin.electrostatics3d_open:capacitance_matrix_3d_open": _capacitance_matrix_3d_open,
                 "galerkin.joule_heating:solve_steady_joule_heat": _steady_joule_heat,
                 "galerkin.temperature_joule_heating:solve_temperature_joule_heat": _temperature_joule_heat,
                 "galerkin.temperature_joule_heating:JouleConvergenceError": _convergence_error,
