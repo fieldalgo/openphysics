@@ -205,3 +205,32 @@ def test_a_uniform_field_comes_back_bit_for_bit():
         got = plan.interpolate(np.full(src.num_nodes, c)).values
         assert np.array_equal(got, np.full(tgt.num_nodes, c)), c
         assert np.array_equal(plan.interpolate(np.full((src.num_nodes, 3), c)).values, np.full((tgt.num_nodes, 3), c))
+
+
+def test_a_one_kind_plan_locates_and_refuses_as_its_one_shot_function():
+    """A target whose far face sticks out by 0.06: its nodes there are 0.06 outside, its quadrature
+    points, 0.212 * 0.138 (cell length times the rule's small weight) inside the face, about 0.031. With
+    a limit between the two, a
+    conserve-only plan is accepted as transfer_conservative is, an interpolate-only plan is refused as
+    interpolate_p1 is, and a plan for both is refused for the nodes."""
+    src = box_mesh(1.0, 1.0, 1.0, 3, 3, 3)
+    tgt = box_mesh(1.06, 1.0, 1.0, 5, 2, 2)
+    q = np.ones(len(src.tets))
+    lim = 0.045
+    conserve = T.plan_transfer(src, tgt, outside_distance_limit=lim, moves="conserve")
+    one_shot = T.transfer_conservative(src, q, tgt, outside_distance_limit=lim)
+    assert conserve.points_outside > 0 and conserve.max_outside_points <= lim
+    assert np.array_equal(conserve.conserve(q).density, one_shot.density)
+    with pytest.raises(T.TransferRefused) as a:
+        T.interpolate_p1(src, linear(src.nodes), tgt, outside_distance_limit=lim)
+    with pytest.raises(T.TransferRefused) as b:
+        T.plan_transfer(src, tgt, outside_distance_limit=lim, moves="interpolate")
+    with pytest.raises(T.TransferRefused) as c:
+        T.plan_transfer(src, tgt, outside_distance_limit=lim)
+    assert np.array_equal(a.value.nodes, b.value.nodes) and np.array_equal(a.value.nodes, c.value.nodes)
+    with pytest.raises(ValueError, match="moves='conserve'"):
+        conserve.interpolate(linear(src.nodes))
+    with pytest.raises(ValueError, match="moves='interpolate'"):
+        T.plan_transfer(src, tgt, outside_distance_limit=0.07, moves="interpolate").conserve(q)
+    with pytest.raises(ValueError):
+        T.plan_transfer(src, tgt, outside_distance_limit=lim, moves="nodal")
