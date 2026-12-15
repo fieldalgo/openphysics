@@ -416,11 +416,60 @@ def tr2():
         print(f"TR2 heat h {level['heat_h_mm']} structure h {level['structure_h_mm']}: error {errors[-1]:.4e} K, "
               f"against scikit-fem {diff:.3e} K (bound {bound:.1e} K)")
         assert diff <= bound, (diff, bound)
+        mesh_independent(c, source, target, got, t_source)
     o = order(errors, sizes)
     e = expect["nodal_max_error_vs_closed_form"]
     print(f"TR2 errors {errors}, order of the finest pair {o:.3f} (at least {e['order_finest_pair_min']})")
     assert decreasing(errors), errors
     assert o >= e["order_finest_pair_min"], o
+
+
+def locate(source, points_mm):
+    """Section 9.2's location of each point in the source mesh: among the tetrahedra whose barycentric
+    coordinates of it are all at least -1e-12, the one whose smallest coordinate is largest, then the lowest
+    index. Returns the tetrahedron and the barycentric coordinates of each point."""
+    from scipy.spatial import cKDTree
+    p = source.nodes[source.tets]
+    centre = p.mean(axis=1)
+    radius = float(np.max(np.linalg.norm(p - centre[:, None], axis=2)))
+    tree = cKDTree(centre)
+    tets, lams = np.empty(len(points_mm), np.int64), np.empty((len(points_mm), 4))
+    for j, x in enumerate(points_mm):
+        cand = np.array(sorted(tree.query_ball_point(x, radius * (1 + 1e-9))), np.int64)
+        lam = _barycentric(p[cand], np.broadcast_to(x, (len(cand), 1, 3)).copy())[:, 0]
+        low = lam.min(axis=1)
+        ok = np.flatnonzero(low >= -1e-12)
+        assert len(ok), f"target node {j} at {x} mm lies in no source tetrahedron"
+        best = ok[np.argmax(low[ok])]          # argmax keeps the first, the lowest index, on ties
+        tets[j], lams[j] = cand[best], lam[best]
+    return tets, lams
+
+
+def mesh_independent(c, source, target, got, t_source):
+    """TR2's two checks that do not depend on the mesh sequence (contract 0b7adac67), with the source's nodal
+    values set to the closed form: by linearity that value is the transferred one minus the P1 combination of
+    the source solve's own nodal error, sum lambda_i (T_h - T)(x_i), on the tetrahedron section 9.2 locates the
+    node in. (i) Its error equals -(q / 2k) sum lambda_i (x_i - x)^2 to 1e-12 of max |T|; (ii) its largest
+    absolute value is at most max over the source tetrahedra of (q / 2k) w^2 / 4, w the extent in x."""
+    q, k, L = c["setup"]["heat_source_density_w_m3"], c["setup"]["material"]["thermal_conductivity"], 0.02
+
+    def closed(x_m):
+        return 300.0 + q * x_m * (L - x_m) / (2.0 * k)
+
+    tets, lam = locate(source, target.nodes)
+    xs = source.nodes[source.tets[tets], 0] * 1e-3            # the located tetrahedra's vertices' x (m)
+    x = target.nodes[:, 0] * 1e-3
+    solve_error = np.einsum("ni,ni->n", lam, t_source[source.tets[tets]] - closed(xs))
+    err = (got - solve_error) - closed(x)
+    want = -(q / (2.0 * k)) * np.einsum("ni,ni->n", lam, (xs - x[:, None]) ** 2)
+    exact = float(np.max(np.abs(err - want)))
+    bound = c["expect"]["mesh_independent"]["per_node_exactness"]["max"] * float(np.max(np.abs(closed(x))))
+    w = np.ptp(source.nodes[source.tets, 0], axis=1) * 1e-3
+    ceiling = float(np.max(q / (2.0 * k) * w ** 2 / 4.0))
+    print(f"TR2 mesh-independent: per-node exactness {exact:.3e} K (bound {bound:.1e} K), largest error "
+          f"{float(np.max(np.abs(err))):.4e} K against the P1 ceiling {ceiling:.4e} K")
+    assert exact <= bound, (exact, bound)
+    assert float(np.max(np.abs(err))) <= ceiling, (float(np.max(np.abs(err))), ceiling)
 
 
 tr2.documents = lambda: [tr2_document(lv) for lv in CASES["TR2"]["setup"]["levels"]]
