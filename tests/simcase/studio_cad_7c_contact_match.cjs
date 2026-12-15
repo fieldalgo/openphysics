@@ -6,8 +6,8 @@
 // studio_cad_7c_contacts.cjs.
 const test=require('node:test'),assert=require('node:assert/strict');
 const root='../../packages/simcase/src/simcase/studio/static/';
-let A;
-test.before(async()=>{A=await import(root+'workspace-cad-assembly.mjs');});
+let A,S;
+test.before(async()=>{A=await import(root+'workspace-cad-assembly.mjs');S=await import(root+'workspace-cad-schema.mjs');});
 
 /** A reply of two boxes of diagonal `d` mm and the given pairs: [[a, b, [patch...]]]. */
 const box=(id,d)=>({id,measure:{bbox:{min:[0,0,0],max:[d/Math.sqrt(3),d/Math.sqrt(3),d/Math.sqrt(3)]}}});
@@ -127,7 +127,8 @@ test('a reply of an earlier protocol matches by body IDs alone (version 13)',()=
 
 // ---- section 1.3 applied to a document (applyCadContactMatch) -------------------------------------------
 const fs=require('node:fs'),path=require('node:path');
-const fixture=()=>JSON.parse(fs.readFileSync(path.join(__dirname,'cad_v13_assembly.json'),'utf8'));
+// the version 13 fixture read as the current version (readCadDocument upgrades it where the current one is newer)
+const fixture=()=>S.readCadDocument(JSON.parse(fs.readFileSync(path.join(__dirname,'cad_v13_assembly.json'),'utf8')));
 /** The fixture with partdef20: partdef1 whose body is body9 instead of body3. */
 function withRenamedPart(){
  const doc=fixture(),p=doc.parts.find(x=>x.id==='partdef1');

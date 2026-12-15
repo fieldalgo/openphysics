@@ -49,9 +49,13 @@ import * as A from '%(assembly)s';
 import * as F from '%(features)s';
 import * as P from '%(physics)s';
 import * as C from '%(contacts)s';
+import {readCadDocument} from '%(schema)s';
 let text = '';
 for await (const chunk of process.stdin) text += chunk;
-const {fn, args} = JSON.parse(text);
+const {fn, args: raw} = JSON.parse(text);
+// the documents written here at version 13, read as the current version (upgraded where it is newer)
+const current = d => d && typeof d === 'object' && d.format === 'openphysics-cad' ? readCadDocument(d) : d;
+const args = Object.fromEntries(Object.entries(raw).map(([k, v]) => [k, current(v)]));
 const calls = {
   // the operation's notice lives beside its document (a WeakMap): returned here, since JSON drops it
   replace: ({doc, instance, part}) => {const d = A.replaceCadInstancePart(doc, instance, part); return {doc: d, notice: P.cadOperationNotice(d) ?? {}};},
@@ -92,7 +96,7 @@ def studio(fn, **args):
     exe = shutil.which("node")
     assert exe is not None, "Node is needed to call Studio's modules"
     script = STUDIO % {name: (static_dir() / f"workspace-cad-{name}.mjs").as_uri()
-                       for name in ("assembly", "features", "physics", "contacts")}
+                       for name in ("assembly", "features", "physics", "contacts", "schema")}
     out = subprocess.run([exe, "--input-type=module", "-e", script], input=json.dumps(dict(fn=fn, args=args)),
                          capture_output=True, text=True)
     assert out.returncode == 0, out.stderr[-2000:]
