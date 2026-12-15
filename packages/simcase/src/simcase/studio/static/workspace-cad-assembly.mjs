@@ -726,8 +726,15 @@ export function applyCadContactMatch(docBefore,doc,replyBefore,replyAfter,option
  const state=r=>r.after===null?'none':out.interfaces.some(i=>samePair(i,...r.bodies_after))?'separated':'bonded';
  const contacts=rows.map(r=>({before:r.before,after:r.after,status:r.status,state:state(r),
   area_before_mm2:r.area_before_mm2,area_after_mm2:r.area_after_mm2}));
- const notice=cadOperationNotice(doc);
- return {doc:out===doc&&!contacts.length?doc:markCadOperationNotice(out===doc?{...doc}:out,{...(notice??{}),contacts}),contacts};
+ // section 1.3: `interfaces` lists only the entries dropped for good; one carried to a remapped pair's new
+ // IDs is not dropped, so the change's own notice (version 13's drop) no longer lists it
+ const carried=new Set(rows.filter(r=>r.status==='remapped').map(r=>[...r.bodies_before].sort().join('|')));
+ const notice={...(cadOperationNotice(doc)??{})};
+ if(Array.isArray(notice.interfaces)){
+  notice.interfaces=notice.interfaces.filter(b=>!carried.has([...b].sort().join('|')));
+  if(!notice.interfaces.length)delete notice.interfaces;
+ }
+ return {doc:out===doc&&!contacts.length?doc:markCadOperationNotice(out===doc?{...doc}:out,{...notice,contacts}),contacts};
 }
 
 /**
