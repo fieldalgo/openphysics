@@ -7,8 +7,12 @@ The record is an independent scikit-fem assembly of the same discrete problem (l
 magnet load int nu B_r . curl v, dipole wall data by 6-point edge integrals, tree-cotree gauge,
 direct solve). The mesh hash is asserted first, then galerkin solves the case and the volume-weighted
 mean B_z over the sphere tetrahedra is compared.
+
+On Linux the Gmsh mesh is built and pinned by its hash, as registered. Gmsh does not promise the same mesh on
+another OS, so on macOS and Windows the test solves on the registered mesh stored in
+``platform_values/magnet_sphere_s1.npz`` (asserted to hash to the same pin): it exercises the solver on the
+Linux mesh there, not that platform's Gmsh path, whose counts are recorded, not asserted. The gate is unchanged.
 """
-import hashlib
 from pathlib import Path
 
 import numpy as np
@@ -18,9 +22,16 @@ from reference_loader import load_reference
 from galerkin.core.tets import tet_gradients
 from galerkin.magnetostatics3d import solve_magnetostatics_3d
 from magnetostatics3d_cases import dipole_vector_potential, gmsh_command, magnet_spheres_mesh, sphere_moment
+from platform_values import registered_mesh3d
 
 HERE = Path(__file__).parent / "reference_values" / "scikit-fem"
 MESH_SHA256 = "1a0769f39718118a6adb5992804c82fa2e9a7c44715fe7bab5d7b53ed173a1b2"
+STORED_MESH = Path(__file__).parent / "platform_values" / "magnet_sphere_s1.npz"
+
+
+def magnet_sphere_mesh():
+    """The registered P1 sphere mesh (coarsest level): one sphere a = 0.1 in the box +-0.3, size 1.0."""
+    return magnet_spheres_mesh([(0, 0, 0)], 0.1, (-0.3, -0.3, -0.3), (0.3, 0.3, 0.3), 1.0)
 
 
 @pytest.mark.skipif(gmsh_command() is None, reason="gmshio or Gmsh not found")
@@ -31,10 +42,8 @@ def test_stored_skfem_magnet_sphere(record_property):
     assert record["consumers"] == ["tests/galerkin/test_crosscheck_skfem_magnets3d.py"]
     assert {v["name"]: v["unit"] for v in record["values"]}["mean_Bz"] == "T"
     a = 0.1
-    mesh = magnet_spheres_mesh([(0, 0, 0)], a, (-0.3, -0.3, -0.3), (0.3, 0.3, 0.3), 1.0)
-    digest = hashlib.sha256(np.ascontiguousarray(mesh.nodes, dtype="<f8").tobytes()
-                            + np.ascontiguousarray(mesh.tets, dtype="<i8").tobytes()).hexdigest()
-    assert digest == MESH_SHA256 and MESH_SHA256 in inputs["mesh"]
+    assert MESH_SHA256 in inputs["mesh"]
+    mesh = registered_mesh3d(magnet_sphere_mesh, MESH_SHA256, STORED_MESH, record_property, "s1")
     br = np.asarray(inputs["B_r_T"], dtype=float)
     assert float(inputs["mu_rec"]) == 1.0
     r = solve_magnetostatics_3d(mesh, current_density=np.zeros((mesh.num_tets, 3)),

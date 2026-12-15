@@ -15,6 +15,8 @@ with a kernel part whose measure is ten times the acceptance target is not accep
 projection pass brings it below the target; (iii) with no projection passes the solve falls back to
 the direct path, so the floor alone never accepts an unprojected residual.
 """
+from pathlib import Path
+
 import numpy as np
 import pytest
 
@@ -23,6 +25,7 @@ from galerkin import _spd_solve
 from galerkin.magnetostatics3d import curl_current_density, solve_magnetostatics_3d
 from magnetostatics3d_cases import (BOX_WALLS, disk_layer_mesh, mesh_sha256, solenoid_mesh,
                                     solenoid_winding_field, toroid_field, toroid_mesh)
+from platform_values import registered_mesh3d
 
 pytest.importorskip("pyamg")
 
@@ -49,11 +52,16 @@ def _compare(mesh, J, walls, sha):
     assert abs(h.magnetic_energy / d.magnetic_energy - 1) <= 1e-10
 
 
-def test_h2_solenoid_without_walls_s1():
-    """Fell back to the direct solve before the fix (stage 1). Judged: dB 1.2e-12, 67 iterations."""
-    mesh = solenoid_mesh(1.0)
-    _compare(mesh, curl_current_density(mesh, solenoid_winding_field), [],
-             "0acda3ed90f0f6f7bfe009344096fe8ea2ceb8c8f72a2d9c633fb10712378d59")
+def test_h2_solenoid_without_walls_s1(record_property):
+    """Fell back to the direct solve before the fix (stage 1). Judged: dB 1.2e-12, 67 iterations.
+
+    Pinned on Linux by its hash. On macOS and Windows the judged S1 mesh is read from
+    ``platform_values/solenoid_s1.npz`` (asserted to hash to the same pin), so the solvers run on the Linux
+    mesh there, not that platform's Gmsh path, whose counts are recorded, not asserted."""
+    sha = "0acda3ed90f0f6f7bfe009344096fe8ea2ceb8c8f72a2d9c633fb10712378d59"
+    mesh = registered_mesh3d(lambda: solenoid_mesh(1.0), sha,
+                             Path(__file__).parent / "platform_values" / "solenoid_s1.npz", record_property, "s1")
+    _compare(mesh, curl_current_density(mesh, solenoid_winding_field), [], sha)
 
 
 def test_h3c_toroid_without_walls_n18():
