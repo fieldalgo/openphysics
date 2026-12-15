@@ -427,3 +427,48 @@ def test_the_bound_of_each_kind_of_curved_face(monkeypatch):
     assert [bounds[f"a/{k}"] for k in ("plane", "cylinder", "cone")] == [0.01] * 3
     assert bounds["a/torus"] == bounds["a/other"] == bounds["a/bad"] == 0.01 * 1.10
     assert bounds["a/s"] == cad_mesh.sphere_bound_mm(points, tris)
+
+
+def _expected(doc, h, tol=None):
+    """The expected tetrahedra of version 6 section 8 at a mesh's settings: the count the element limit reads."""
+    prepared, refusal = cad_mesh.prepare(doc, h, tol)
+    assert refusal is None, refusal
+    expected, refusal = cad_mesh.limits_before_meshing(dict(prepared, doc=doc))
+    assert refusal is None, refusal
+    return expected
+
+
+@pytest.mark.parametrize("which", ["electric_mesh", "heat_mesh"])
+def test_the_element_limit_reads_each_auxiliary_meshs_expected_count(native, monkeypatch, which):
+    """Section 8 with version 12's element limit: an auxiliary mesh (a joule study's electric_mesh, a
+    thermo_structural study's heat_mesh) is refused with CAD_MESH_LIMIT elements by the estimate and by the run
+    when its expected count (version 6 section 8) is over the limit, and accepted when that count is under it
+    even though the estimate's reported tetrahedra (1.85 times it) are over. The limit is lowered for the
+    test so that a small mesh crosses it."""
+    if which == "electric_mesh":
+        fixed = [dict(id="bc94", kind="fixed_temperature", kelvin=300, faces=[LEFT, RIGHT])]
+        doc = dict(document("plate", POTENTIALS + fixed, dict(kind="joule", mesh=dict(h_mm=2.0),
+                                                                  electric_mesh=dict(h_mm=1.0))), version=15)
+        go, part = run, "electric"
+    else:
+        doc = _structure_doc(dict(kind="thermo_structural", reference_kelvin=300, mesh=dict(h_mm=2.0),
+                                  heat_mesh=dict(h_mm=1.0)), LINEAR + AXIAL)
+        go, part = structure_run, "heat"
+    aux, own = _expected(doc, 1.0), _expected(doc, 2.0)
+    assert own < aux
+    accepted = go(doc)
+    assert accepted["ok"], accepted
+    actual = next(m["tetrahedra"] for m in accepted["record"]["meshes"] if part in m["parts"])
+
+    monkeypatch.setattr(cad_mesh, "DEFAULT_ELEMENT_COUNT_LIMIT", math.ceil(aux) - 1)     # own < limit < aux
+    for reply in (cad_study.estimate(doc, "study99", 2.0, None), go(doc)):
+        assert reply.get("code") == "CAD_MESH_LIMIT", reply
+        assert reply["params"]["reason"] == "elements" and reply["params"]["estimate"] == math.ceil(aux)
+
+    limit = max(math.ceil(aux), actual) + 1                  # over the expected and the real count
+    monkeypatch.setattr(cad_mesh, "DEFAULT_ELEMENT_COUNT_LIMIT", limit)
+    estimate = cad_study.estimate(doc, "study99", 2.0, None)
+    assert estimate["ok"], estimate
+    reported = next(m["tetrahedra"] for m in estimate["meshes"] if part in m["parts"])
+    assert reported > limit                                  # the calibrated count, 1.85 times the expected
+    assert go(doc)["ok"]
