@@ -360,6 +360,7 @@ python -m physmat._unit_tables --write             # regenerate without reading 
 | `creep_stress_exponent` (Garofalo n) | 1 | `1` |
 | `activation_energy` (Arrhenius Q) | J/mol | `J/mol kJ/mol` |
 | `turn_count`(다발 코일의 감은 수, 0보다 큰 개수) | 1 | 맨 정수 |
+| `outside_distance_limit`([필드 전달](../galerkin/coupling.md#사면체-메시-사이-전달)에서 점이 자기 바디의 원본 메시 밖에 놓일 수 있는 거리, 0 이상) | m | `pm nm Angstrom um mm cm m km in mil` |
 | `propagation_loss` | dB/m | `dB/m dB/cm dB/mm` |
 | `relative_humidity` | 1 | 맨 숫자, `%` |
 

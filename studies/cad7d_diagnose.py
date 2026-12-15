@@ -159,8 +159,8 @@ def interp_level(src, tgt, length, h_s, h_t):
     prepared = T.Source(src)
     tet, bary, dist = T.evaluate_at(prepared, tgt.nodes, np.zeros(tgt.num_nodes, dtype=np.int64), limit=lim)
     solved = heat_solve(src, length)
-    moved = T.interpolate_p1(src, solved, tgt, limit=lim, prepared=prepared).values
-    alone = T.interpolate_p1(src, exact(src), tgt, limit=lim, prepared=prepared).values
+    moved = T.interpolate_p1(src, solved, tgt, outside_distance_limit=lim, prepared=prepared).values
+    alone = T.interpolate_p1(src, exact(src), tgt, outside_distance_limit=lim, prepared=prepared).values
     xs = src.nodes[src.tets[tet], 0]                   # (N, 4) source vertex abscissae
     xbar = (bary * xs).sum(axis=1)                     # the located point's abscissa (the node's if inside)
     closed = -(bary * (xs - xbar[:, None]) ** 2).sum(axis=1) + exact_x(xbar, length) - exact_x(tgt.nodes[:, 0], length)
@@ -282,9 +282,9 @@ def shell(scaled):
         q, n_in, n_out = electric(src)
         lim = max(curved_s.values()) + max(curved_t.values()) + max(1e-6 * d, 1e-6)
         t0 = time.perf_counter()
-        con = T.transfer_conservative(src, q, tgt, limit=lim)
+        con = T.transfer_conservative(src, q, tgt, outside_distance_limit=lim)
         t1 = time.perf_counter()
-        nodes = T.interpolate_p1(src, np.zeros(src.num_nodes), tgt, limit=lim)
+        nodes = T.interpolate_p1(src, np.zeros(src.num_nodes), tgt, outside_distance_limit=lim)
         _, vol = tet_gradients(src)
         rows.append(dict(h_electric=h, h_heat=0.7 * h, curve_tolerance_mm=tol, electric_tets=len(src.tets),
                          heat_tets=len(tgt.tets), mesh_volume=float(vol.sum()),
