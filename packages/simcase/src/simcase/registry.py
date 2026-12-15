@@ -30,8 +30,8 @@ from typing import Any, Callable
 #: lookup, not here: they import ``schema``, which uses this module. The built-in
 #: provider ``openphysics-fem`` (``simcase.providers``) is these modules' kinds.
 BUILTIN_MODULES = ("electric_joule", "mechanics", "transient_thermal", "thermal", "thermal3d", "thermal_transient3d", "joule3d",
-                   "mechanics3d", "mechanics_transient3d", "cavity", "em_driven3d", "em_eddy_axisymmetric",
-                   "em_tm0_axisymmetric", "flow2d", "runner")
+                   "mechanics3d", "piezoelectric3d", "mechanics_transient3d", "cavity", "em_driven3d",
+                   "em_eddy_axisymmetric", "em_tm0_axisymmetric", "flow2d", "runner")
 
 
 @dataclass(frozen=True)
