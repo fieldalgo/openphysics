@@ -29,6 +29,8 @@
   `3d` 구성 요소 하나, 재료별 E·ν, fixed·roller 지지, 하중의 가장 낮은 양의 하중 배수
 - [지지된 3D 구성 요소의 조화 응답(`mechanics.harmonic3d`)](../packages/simcase/mechanics_harmonic3d.md):
   `3d` 구성 요소 하나, 재료별 E·ν·밀도, fixed·roller 지지, 주어진 주파수의 같은 위상 하중, Rayleigh 감쇠
+- [3D 구성 요소의 음향–구조 연성 응답(`mechanics.vibroacoustic3d`)](../packages/simcase/mechanics_vibroacoustic3d.md):
+  고체와 유체 영역으로 된 `3d` 구성 요소 하나, 고체에 지지·하중, 유체에 음향 조건, 주어진 주파수의 같은 위상 구동
 - [지지된 3D 구성 요소의 과도 응답(`mechanics.transient3d`)](../packages/simcase/mechanics_transient3d.md):
   `3d` 구성 요소 하나, 재료별 E·ν·밀도, fixed·roller 지지, 정지에서의 계단 하중, Rayleigh 감쇠
 - [3D 구성 요소의 하중 아래 정적 응력(`mechanics.elasticity3d`)](../packages/simcase/mechanics_elasticity3d.md):

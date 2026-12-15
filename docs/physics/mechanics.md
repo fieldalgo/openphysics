@@ -36,6 +36,8 @@ Mechanics is linear and small-strain; heat-to-mechanics is one-way, with no mech
   one `3d` component, per-material E and ν, fixed and roller supports, the lowest positive load factors of its loads
 - [Harmonic response of a supported 3D component (`mechanics.harmonic3d`)](../packages/simcase/mechanics_harmonic3d.md):
   one `3d` component, per-material E, ν and density, fixed and roller supports, in-phase loads at given frequencies, Rayleigh damping
+- [Vibro-acoustic response of a 3D component (`mechanics.vibroacoustic3d`)](../packages/simcase/mechanics_vibroacoustic3d.md):
+  one `3d` component of solid and fluid regions, supports and loads on the solid, acoustic conditions on the fluid, in-phase drives at given frequencies
 - [Transient response of a supported 3D component (`mechanics.transient3d`)](../packages/simcase/mechanics_transient3d.md):
   one `3d` component, per-material E, ν and density, fixed and roller supports, step loads from rest, Rayleigh damping
 - [Static stress under loads on a 3D component (`mechanics.elasticity3d`)](../packages/simcase/mechanics_elasticity3d.md):
