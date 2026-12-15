@@ -272,6 +272,18 @@ is 6e-9 mm, so the threshold leaves a factor of about 170, and it equals the lim
 only decides whether the face is taken as the fitted sphere. A face whose fit fails takes the rule of a
 torus (`deviation_mm` times M), never `deviation_mm` alone.
 
+**The margin M for a torus or a free-form face is 1.10.** It is measured, not derived: track B's dense
+search over the registered corpora found the largest depth of a face at most 1.058 times its
+`deviation_mm` on a torus and 1.002 on a free-form face (per triangle, against that triangle's own
+sample, 1.066 and 1.039; the bound applies the face's largest value to all its triangles, so the per-face
+ratio is the one that counts). The dense maxima moved at most 0.23 % from a barycentric grid of 20 to one
+of 40 and refinement added at most 0.06 %, so the torus's largest true ratio is at most about 1.061. M =
+1.10 leaves 3.7 % beyond that for faces outside the corpora. The free-form search was coarser (a grid of
+8 and 8 refinements), and two requests of MQ7 at h 1 were not measured (the free-form search ran past
+3 000 s). A face deeper than M times its `deviation_mm` can refuse a run with `CAD_TRANSFER` `outside`
+(a refusal with its distance and limit in `params`, never a wrong value). Such a case comes back as a
+decision; M is not raised silently.
+
 These bounds are computed for the transfer only: `deviation_mm`, the PLC and every record are unchanged.
 A node beyond the limit refuses the run with
 `CAD_TRANSFER`, `params` `{"reason": "outside", "from", "to", "body", "node_mm", "distance_mm",
