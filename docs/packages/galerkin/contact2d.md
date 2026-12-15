@@ -218,3 +218,177 @@ quadrature and stiffness.
 `tests/galerkin/test_contact2d.py` runs the patch tests P1 to P4, a partial
 contact under a rigid circle (complementarity, equilibrium, the contact width
 growing with the indentation), the refusals and the convergence error.
+
+## Coulomb friction
+
+`galerkin.contact2d.solve_frictional_contact_2d` adds Coulomb friction (one friction
+coefficient for sticking and sliding) to the same discretisation. It solves a load
+path: `steps` is a sequence of
+`ContactLoadStep2D(bodies=[...], contact_pairs=[...])`. Every step must use the same
+meshes, materials, prescribed DOFs, pairs and rigid polyline nodes. Prescribed
+displacements, loads and rigid translations may change from step to step. The
+result depends on the path, because slip is measured from the previous step's
+converged state (from zero before the first step).
+
+```python
+from galerkin.contact2d import ContactLoadStep2D, solve_frictional_contact_2d
+
+steps = [ContactLoadStep2D(bodies=[block_pressed], contact_pairs=[pair]),
+         ContactLoadStep2D(bodies=[block_sheared], contact_pairs=[pair])]
+result = solve_frictional_contact_2d(steps, plane="strain", friction_coefficient=0.3)  # or one value per pair
+last = result.steps[-1].contact[0]
+last.tangential_traction    # Pa along each slave edge's tangent
+last.slip                   # m, accumulated
+last.state                  # 0 open, 1 stick, 2 slip
+```
+
+**Method.**
+
+- The tangential multipliers `λ_T,j` sit on the same slave nodes as the normal
+  ones. The tangential traction on the slave is `Σ λ_T,j φ_j` along each slave
+  edge's tangent `τ = (n_y, −n_x)`, where `n` is the outward normal. `tangent`
+  gives the node average of `τ`.
+- The weighted slip of the slave relative to the master in a step is
+  `Δs_j = ∫ φ_j Δ(u_s − u_m)·τ ds`. It uses the same pieces and the same exact
+  integration as the normal gap.
+- The Coulomb condition is applied per node: `|λ_T| ≤ μ λ_N`. A node that sticks
+  does not slip (`Δs = 0`); a node that slips has `λ_T = −μ λ_N sign(Δs)`, so
+  friction opposes the slip.
+- In each step the active, stick and slip sets are updated by the two-dimensional
+  semismooth Newton method of Hüeber, Stadler and Wohlmuth (2008):
+  - `A = {λ_N − c g > 0}`;
+  - stick `= {|λ_T − c Δs| < μ(λ_N − c g)}`;
+  - the rest of `A` slips in the direction `sign(c Δs − λ_T)`.
+
+  For given sets the system is linear (a dense, nonsymmetric Schur system on the
+  multipliers over the factored stiffness). A step ends when the sets and slip
+  directions repeat. `ContactConvergenceError` is raised after 50 iterations or
+  when an earlier state comes back.
+- The first step starts from the nodes that touch before deformation, all
+  sticking; later steps start from the previous step's state.
+- `solve_frictionless_contact_2d` is unchanged. Its results are bit-identical to
+  those before friction was added (checked by hashing every result array of the
+  validation cases above). With `friction_coefficient=0` the frictional solve gives
+  the frictionless solution to 1e-15.
+
+**Results.** `FrictionalContact2DResult` holds:
+
+- `steps`: one `FrictionalContactStep2DResult` per load step, with the fields of
+  `FrictionlessContact2DResult`;
+- `friction_coefficient` per pair;
+- `plane`.
+
+Each pair's `FrictionalContactSurface2DResult` adds these fields to the
+frictionless ones:
+
+- `tangential_traction` (Pa);
+- `weighted_slip_increment` (m²);
+- `slip_increment` and `slip` (m);
+- `state`;
+- `stick_width` (m).
+
+**Limits.**
+
+- Coulomb is enforced per node with standard multipliers (a weak form of the
+  pointwise law).
+- One coefficient covers sticking and sliding; friction does not depend on
+  velocity.
+- Small sliding only, and the pairing is fixed in the reference configuration.
+- No 3D.
+- A body held only through contact is refused, as without friction.
+
+### Validation of friction
+
+All criteria were fixed before any engine value of these cases existed. Two
+scikit-fem generators stored their values first, one of them written separately
+from the case definitions. The numbers are from Linux, Python 3.12, NumPy 2.5.4 and
+SciPy 1.18.1. The 1e-12-level checks give the same verdicts with OpenBLAS
+`OPENBLAS_CORETYPE=Haswell` and `SkylakeX`.
+
+**Inclined rigid line (exact, 1e-9).** The top edge of a block (6×3 cells) is moved
+vertically by 0.1 mm onto a rigid line inclined by θ. The exact uniform stress is
+applied on its sides. Material: E 1 GPa, ν 0.3, plane strain, μ 0.2.
+
+The state is uniform and exact. The block sticks while `G tan θ ≤ μ(λ + 2G)`,
+that is `tan θ* = 0.7` (θ* = 34.99°). Above that it slips uniformly by
+`s = D_t − sign(D_t) μ(λ+2G)|D_n|/G`.
+
+The textbook threshold `tan θ = μ` belongs to a block held only by gravity and
+contact. This first stage refuses such a body, so the test uses the
+displacement-driven block, whose threshold above is exact.
+
+| θ | Expected | Displacement | Stress | λ_N | λ_T | Slip | Force ratio |
+|---|---|---|---|---|---|---|---|
+| 33° | all stick | 7.4e-13 | 1.5e-12 | 3.9e-12 | 1.2e-12 | — | 0.1855 |
+| 37° | all slip | 5.8e-13 | 1.4e-12 | 4.0e-12 | 8.0e-13 | 4.5e-12 | μ to 1.4e-16 |
+
+**Cattaneo–Mindlin partial slip and Mindlin–Deresiewicz unloading (exact
+half-plane fields, mesh convergence).** Two identical bodies (E 1 GPa, ν 0.3) are
+used, so normal and tangential responses do not couple. The relative curvature is
+1/R = 0.1 1/m, the contact half-width a = 1 mm and μ = 0.3.
+
+The exact half-plane fields, superposed elliptic normal and shear loads, are
+prescribed on the outer edges. The upper body gets a rigid translation so that its
+centre stays stuck and touching. The lower block (16·2^k × 8·2^k cells) is the
+slave. The upper block (12·2^k × 6·2^k cells, nonmatching) has its bottom bent to
+the parabola `x²/(2R)`; it departs from the half-plane by at most 8e-4 a.
+
+The load steps are:
+
+1. Hertz contact;
+2. tangential load Q/μP = 0.25 (stick half-width c = 0.866a);
+3. Q/μP = 0.5 (c = 0.707a);
+4. back to Q/μP = 0.25 (the zone that does not slip during unloading,
+   c' = 0.935a).
+
+The theoretical order is 1 for the L2 errors of the pressure and the tangential
+traction, whose end points behave like square roots.
+
+| Criterion | Registered | Result |
+|---|---|---|
+| Stick half-width | within 1.5 h at k ≥ 1, steps 2–4 | **registered, not met**: 1.63 h at k = 4, step 3; all others ≤ 1.31 h |
+| Tangential traction L2 order, last two pairs | ≥ 0.85, steps 2–4 | **registered, not met**: step 2 0.794 / 0.235, step 3 1.277 / 0.394, step 4 1.221 / 0.724 |
+| Pressure L2 order, step 3 | ≥ 0.85 | 0.943 / 0.974 |
+| k = 4 tangential force Q; normal force P | Q within 1 % (steps 2–4); P within 0.5 % (steps 1–4) | Q at most 0.46 %; P at most 0.026 % |
+
+The tangential traction error at k = 4 is 13.9, 11.2 and 18.8 Pa·m^½ in steps 2–4.
+It stalls near the step-1 error of 12.2. Two facts about this were found after the
+results (post hoc):
+
+- **Step 1 is already wrong.** The exact traction there is zero, but on these
+  nonmatching meshes the stuck nodes carry a spurious friction traction. It
+  converges at order 0.98 and is carried along the load path.
+- **Matching meshes shrink the error.** With the upper mesh matching the lower one,
+  the stick half-width error at k = 4, step 3 falls from 1.63 h to 0.63 h.
+
+The stick zone always comes out slightly smaller than in theory.
+
+**scikit-fem, same meshes and discretisation (blind).** The incline at 37° and
+the Cattaneo–Mindlin path at k = 1 (four steps) match within:
+
+- displacement 7.0e-13;
+- λ_N 3.6e-12;
+- λ_T 7.2e-13.
+
+The active and stick sets are the same at every step. The criterion was 1e-8. The
+test `test_crosscheck_skfem_contact2d_friction.py` reads the stored record
+`reference_values/scikit-fem/contact2d_friction_mortar.json`. Limit: the method
+and the set rule are the same written formulas on both sides.
+
+**In every step of every run above:**
+
+- Each step ended within 11 iterations by a repeated state.
+- Normal multipliers were non-negative, with exactly zero on open nodes.
+- `|λ_T| ≤ μ λ_N` held at every node.
+- Slipping nodes were exactly on the bound.
+- Stick slip was at most 7.8e-17 of the largest displacement.
+- Dissipation was non-negative, to 3.0e-17.
+- Each body balanced to 3.3e-12 and each pair to 3.3e-16.
+
+`tests/galerkin/test_contact2d_friction.py` checks:
+
+- the incline (exact stick and slip, the full-slip ratio);
+- the μ = 0 path;
+- Coulomb admissibility, dissipation and gross slip on a block sheared step by step;
+- path dependence;
+- the refusals and the convergence error.
