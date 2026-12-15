@@ -6,9 +6,9 @@ the pinned worker (protocol 10 patches), Studio's own modules (replaceCadInstanc
 replaceCadFile, applyCadContactMatch, cadContactFlags, setInterfaceState, the session's warning) and the
 server's steady heat route, and judged against closed forms written here.
 
-RC10's edges are tested on hand-made patches in studio_cad_7c_contact_match.cjs (the normal's edge cannot
-be made with touching solids: both faces of a contact turn together); here they are tested again on the
-worker's patches where solids can place them, the centroid's and the area's.
+RC10's edges are tested on hand-made patches in studio_cad_7c_contact_match.cjs. The centroid's edge and the
+area's x0.5 edge are tested here again on the worker's patches. The normal's edge and the area's x2 edge use
+hand-made patches only: both faces of a contact turn together, and a patch cannot outgrow the smaller face.
 
 Needs OPENPHYSICS_CAD_WORKER, the compiled mesher (runs) and Node; without the worker or the mesher the
 tests are skipped, and a skip is not a pass.
@@ -388,7 +388,7 @@ def test_rc9_a_wall_through_the_replacement(native, state):
         assert 100.0 / held_rates(second)[0] == pytest.approx(100.0 / held_rates(first)[0], rel=1e-9)
     else:
         # no heat passes (version 6 section 5): the interface's rate is 0, the held faces' rates are rounding
-        # (below 1e-12 of the bonded wall's 100 / 60 W)
+        # (at most 1e-12 of the closed-form ΔT/R = 100 K / 60 K/W)
         for record in (first, second):
             assert record["values"]["interfaces"][next(iter(record["values"]["interfaces"]))]["w"] == 0.0
             assert all(abs(w) <= 1e-12 * 100.0 / 60.0 for w in held_rates(record))
@@ -414,7 +414,8 @@ def test_rc10_centroid_edge_on_the_worker(worker, inside):
 
 @pytest.mark.parametrize("inside", [True, False])
 def test_rc10_area_edge_on_the_worker(worker, inside):
-    # inst3's box narrowed in z about its middle: the patch keeps its centroid and its area is 10 (10 - 2a)
+    # the x0.5 edge: inst3's box narrowed in z about its middle, the patch keeps its centroid and its area is
+    # 10 (10 - 2a)
     a = 2.5 * (1 - 1e-3 if inside else 1 + 1e-3)
     before = wall(parts=[box_part("partdef20", h=10 - 2 * a, z0=a)])
     doc, contacts, dropped, rb, ra = replace(before, "partdef20")
