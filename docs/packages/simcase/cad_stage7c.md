@@ -126,8 +126,8 @@ bonded is the default; they are listed all the same, so that the user sees the t
   text, the operation lists the new file (`--step-list`, version 7 section 10) and, for each import that
   reads the file, in command order, compares the old file's solid at the import's `item` and
   `occurrence` with the new file's:
-  - **No solid there:** refused with `CAD_IMPORT` `item`, `params` `{reason, import, item, occurrence,
-    candidates}`, worded as the new file numbering its solids differently; `candidates` lists the
+  - **No solid there:** refused with `CAD_IMPORT` `item`,
+    `params` `{reason, import, item, occurrence, candidates}`, worded as the new file numbering its solids differently; `candidates` lists the
     `{item, occurrence}` of the new file's solids whose product `names` equal the old solid's.
   - **Another solid there:** refused with `CAD_IMPORT` `renumbered`, the same `params`. A solid is another
     when its product `names` or its face count differ from the old solid's, or when its volume and

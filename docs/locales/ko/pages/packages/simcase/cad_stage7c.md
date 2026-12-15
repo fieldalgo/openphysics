@@ -108,8 +108,8 @@
   `item`이 새 글에서 다른 솔리드를 가리키거나 아무것도 가리키지 않을 수 있습니다. 글을 바꾸기 전에 이 연산은 새
   파일을 나열하고(`--step-list`, 버전 7 10절), 그 파일을 읽는 가져오기마다 명령 순서로, 옛 파일에서 가져오기의 `item`과
   `occurrence`에 있는 솔리드를 새 파일의 것과 비교합니다:
-  - **그 자리에 솔리드가 없음:** `CAD_IMPORT` `item`으로 거부하며, `params`는 `{reason, import, item, occurrence,
-    candidates}`이고, 새 파일이 솔리드에 번호를 달리 매겼다고 알립니다. `candidates`는 제품 `names`가 옛 솔리드의
+  - **그 자리에 솔리드가 없음:** `CAD_IMPORT` `item`으로 거부하며,
+    `params`는 `{reason, import, item, occurrence, candidates}`이고, 새 파일이 솔리드에 번호를 달리 매겼다고 알립니다. `candidates`는 제품 `names`가 옛 솔리드의
     것과 같은 새 파일 솔리드의 `{item, occurrence}`를 나열합니다.
   - **그 자리에 다른 솔리드가 있음:** `CAD_IMPORT` `renumbered`로 거부하며, `params`는 같습니다. 제품 `names`나 면 수가
     옛 솔리드와 다르면, 또는 부피와 중심이 옛 솔리드의 것을 벗어나는데 이름과 면 수가 같은 새 파일의 다른 솔리드가
