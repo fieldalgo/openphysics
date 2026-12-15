@@ -94,6 +94,16 @@ over (16, 32). The cause was not investigated further.
 | G-7 `element_order=1` against the call without it | every result array equal | met |
 | G-10 refusals | raise | met: `motion`, JAX values, `element_order` 0, 3, `True`, `2.0`, `"2"`, `curved_edges` with order 1 or malformed, a component other than 0 or 1, unheld rigid modes, two values for one unknown |
 
+### Independent cross-check
+
+Registered before the results, with the stored values produced before any galerkin value of the case:
+scikit-fem 12.0.2 (BSD-3-Clause) `MeshTri2` isoparametric P2 solves of E-1 in plane strain on the same
+meshes, curved map, 36-point Duffy rule and 6-point edge rule, n = 2, 4, 8, 16, curved and straight-sided
+(`tests/galerkin/test_crosscheck_skfem_heat_elasticity_p2_curved.py`, record
+`curved_p2_elasticity_xe_lame.json`). The meshes match first, then vertex displacements within `1e-10`
+of their largest value and the energy `U^T K U` and mean inner radial displacement within `1e-10`
+relative: met at every level, at most 3.9e-13, 2.4e-13 and 9.5e-14.
+
 ## Limitations
 
 - **Circles only**, as for heat and electrostatics; other curves stay polygonal.

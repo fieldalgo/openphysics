@@ -107,6 +107,16 @@ the solve refuses it, so H-4's curved levels start at 4 (the gates use only the 
 
 Tag keys with `element_order=1` equal the node keys they expand to, bit for bit.
 
+### Independent cross-check
+
+Registered before the results, with the stored values produced before any galerkin value of the case:
+scikit-fem 12.0.2 (BSD-3-Clause) `MeshTri2` isoparametric P2 solves of H-1b on the same meshes, curved
+map, 36-point Duffy rule and 6-point edge rule, n = 2, 4, 8, 16, curved and straight-sided
+(`tests/galerkin/test_crosscheck_skfem_heat_elasticity_p2_curved.py`, record
+`curved_p2_heat_xh_annulus.json`). The meshes match first (counts, the triangle array's hash, coordinate
+sums), then vertex temperatures within `1e-10` of their largest value and the energy `U^T (K + R) U` and
+outer convection heat within `1e-10` relative: met at every level, at most 1.7e-14, 2.1e-15 and 2.0e-14.
+
 ## Limitations
 
 - **Circles only.** Only circular arcs are curved; other curves stay polygonal.
