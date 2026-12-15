@@ -55,7 +55,10 @@ class KelvinImage:
     ``"sphere"``); node_ids (M,), the node of the combined system for each image-mesh node: the sphere's own
     mesh node ids, then ``mesh.num_nodes + k`` for the image's interior nodes; layers, the number of
     concentric layers; center_node, the image-mesh index of the node at the centre (it stands for infinity);
-    max_dihedral_angle, degrees, the largest dihedral angle of the image tetrahedra.
+    max_dihedral_angle, degrees, the largest dihedral angle of the image tetrahedra. With a plane (a half
+    space): plane_nodes, the image-mesh indices of the image nodes on the plane, and plane_normal (3,), the unit
+    normal of the plane pointing into the half space; the image is a half ball whose flat faces are tagged
+    ``"plane"``. Both are None for a full sphere.
     """
     center: np.ndarray
     radius: float
@@ -65,6 +68,8 @@ class KelvinImage:
     layers: int
     center_node: int
     max_dihedral_angle: float
+    plane_nodes: np.ndarray = None
+    plane_normal: np.ndarray = None
 
 
 @dataclass(frozen=True)
@@ -175,6 +180,29 @@ def _fit_sphere(points):
     return center, radius
 
 
+def _fit_plane(points, center, radius):
+    """Unit normal and offset of the plane through ``points``; the sphere centre must lie on it."""
+    mean = points.mean(axis=0)
+    _, _, vt = np.linalg.svd(points - mean, full_matrices=False)
+    normal = vt[2]
+    if np.max(np.abs((points - mean) @ normal)) > SPHERE_TOLERANCE * radius:
+        raise ValueError(f"the plane's nodes must lie on one plane to {SPHERE_TOLERANCE:g} of the sphere radius")
+    if abs((center - mean) @ normal) > SPHERE_TOLERANCE * radius:
+        raise ValueError("the centre of the open boundary sphere must lie on the plane")
+    return normal
+
+
+def _check_hemisphere(faces, nodes, center, normal, radius):
+    """The open boundary of a half space: closed except along its rim, and the rim on the plane."""
+    edges = np.sort(np.concatenate([faces[:, [0, 1]], faces[:, [1, 2]], faces[:, [2, 0]]]), axis=1)
+    unique, counts = np.unique(edges, axis=0, return_counts=True)
+    if np.any(counts > 2) or not np.any(counts == 1):
+        raise ValueError("the open boundary of a half space must be a hemisphere whose rim lies on the plane")
+    rim = np.unique(unique[counts == 1])
+    if np.max(np.abs((nodes[rim] - center) @ normal)) > SPHERE_TOLERANCE * radius:
+        raise ValueError("the open boundary of a half space must be a hemisphere whose rim lies on the plane")
+
+
 def _check_closed(faces):
     edges = np.sort(np.concatenate([faces[:, [0, 1]], faces[:, [1, 2]], faces[:, [2, 0]]]), axis=1)
     _, counts = np.unique(edges, axis=0, return_counts=True)
@@ -199,7 +227,7 @@ def _dihedral_max(nodes, tets):
     return worst
 
 
-def kelvin_image_mesh(mesh: Mesh3D, open_boundary, *, image_layers=None) -> KelvinImage:
+def kelvin_image_mesh(mesh: Mesh3D, open_boundary, *, plane=None, image_layers=None) -> KelvinImage:
     """The Kelvin image ball of the exterior of the sphere ``open_boundary`` of ``mesh``.
 
     The sphere's triangles are copied at radii ``R (1 - k/L)``, ``k = 0 .. L-1``, toward its centre; the
@@ -207,13 +235,32 @@ def kelvin_image_mesh(mesh: Mesh3D, open_boundary, *, image_layers=None) -> Kelv
     quadrilateral face the diagonal joins the lower-index outer vertex to the higher-index inner one, so
     neighbouring prisms agree) and the innermost copy is joined to a centre node. ``image_layers`` is L,
     an integer >= 1; by default ``ceil(R / mean edge of the sphere)``. Returns a KelvinImage.
+
+    plane: for a half space, the face tag of the plane the mesh stands on; ``open_boundary`` is then a
+    hemisphere centred on that plane (its rim on the plane), and the image is a half ball. The copies are
+    scaled toward the centre, which lies on the plane, so the image keeps the plane: its flat faces are the
+    rim's copies and the centre node, tagged ``"plane"``.
     """
     if not isinstance(mesh, Mesh3D):
         raise TypeError("kelvin_image_mesh takes a galerkin.Mesh3D")
     faces, _ = _boundary_faces(mesh, open_boundary)
-    _check_closed(faces)
-    surface = np.unique(faces)
-    center, radius = _fit_sphere(mesh.nodes[surface])
+    normal = None
+    if plane is None:
+        _check_closed(faces)
+        surface = np.unique(faces)
+        center, radius = _fit_sphere(mesh.nodes[surface])
+    else:
+        plane_faces, _ = _boundary_faces(mesh, plane)
+        surface = np.unique(faces)
+        center, radius = _fit_sphere(mesh.nodes[surface])
+        normal = _fit_plane(mesh.nodes[np.unique(plane_faces)], center, radius)
+        side = (mesh.nodes[surface] - center) @ normal
+        if np.max(side) < -np.min(side):
+            normal = -normal
+            side = -side
+        if np.min(side) < -SPHERE_TOLERANCE * radius:
+            raise ValueError("the hemisphere must lie on one side of the plane")
+        _check_hemisphere(faces, mesh.nodes, center, normal, radius)
     edges = np.concatenate([faces[:, [0, 1]], faces[:, [1, 2]], faces[:, [2, 0]]])
     mean_edge = float(np.mean(np.linalg.norm(mesh.nodes[edges[:, 0]] - mesh.nodes[edges[:, 1]], axis=1)))
     if image_layers is None:
@@ -245,10 +292,34 @@ def kelvin_image_mesh(mesh: Mesh3D, open_boundary, *, image_layers=None) -> Kelv
     volume = np.einsum("ij,ij->i", p[:, 1] - p[:, 0], np.cross(p[:, 2] - p[:, 0], p[:, 3] - p[:, 0]))
     tets[volume < 0] = tets[volume < 0][:, [0, 2, 1, 3]]
     boundary_faces = local.copy()                                 # outward on the image ball as on the mesh
-    image = Mesh3D(nodes, tets, tagged_faces={"sphere": boundary_faces})
     node_ids = np.concatenate([surface, mesh.num_nodes + np.arange(len(nodes) - S)])
+    if normal is None:
+        image = Mesh3D(nodes, tets, tagged_faces={"sphere": boundary_faces})
+        return KelvinImage(readonly_copy(center), radius, readonly_copy(faces), image, readonly_copy(node_ids),
+                           layers, center_node, _dihedral_max(nodes, tets))
+    flat = _flat_faces(nodes, tets, boundary_faces)
+    image = Mesh3D(nodes, tets, tagged_faces={"sphere": boundary_faces, "plane": flat})
+    on_plane = np.flatnonzero(np.abs((nodes - center) @ normal) <= SPHERE_TOLERANCE * radius)
     return KelvinImage(readonly_copy(center), radius, readonly_copy(faces), image, readonly_copy(node_ids),
-                       layers, center_node, _dihedral_max(nodes, tets))
+                       layers, center_node, _dihedral_max(nodes, tets), readonly_copy(on_plane),
+                       readonly_copy(normal))
+
+
+def _flat_faces(nodes, tets, sphere_faces):
+    """The exterior faces of the image half ball other than the sphere's, wound outward."""
+    local = np.array([[1, 2, 3], [0, 3, 2], [0, 1, 3], [0, 2, 1]])
+    faces = tets[:, local].reshape(-1, 3)
+    owner = np.repeat(np.arange(len(tets)), 4)
+    _, inverse, counts = np.unique(np.sort(faces, axis=1), axis=0, return_inverse=True, return_counts=True)
+    once = counts[inverse.reshape(-1)] == 1
+    faces, owner = faces[once], owner[once]
+    sphere = {tuple(sorted(f)) for f in sphere_faces.tolist()}
+    keep = np.array([tuple(sorted(f)) not in sphere for f in faces.tolist()], dtype=bool)
+    faces, owner = faces[keep], owner[keep]
+    normal = np.cross(nodes[faces[:, 1]] - nodes[faces[:, 0]], nodes[faces[:, 2]] - nodes[faces[:, 0]])
+    inward = np.einsum("ij,ij->i", normal, nodes[faces[:, 0]] - nodes[tets[owner]].mean(axis=1)) < 0
+    faces[inward] = faces[inward][:, [0, 2, 1]]
+    return faces
 
 
 def _per_tet(mesh, value, label, scalar):
@@ -309,11 +380,22 @@ def _surface_mass_triplets(nodes, faces, coefficient):
     return rows, cols, local.reshape(-1)
 
 
-def _setup(mesh, relative_permittivity, open_boundary, image_layers, conductors, ground):
+PLANE_CONDITIONS = ("ground", "insulated")
+
+
+def _setup(mesh, relative_permittivity, open_boundary, image_layers, conductors, ground, plane=None,
+           plane_condition=None):
     """Everything shared by the solves of one mesh: the combined stiffness, the image, the Robin matrix."""
+    if plane is not None and plane_condition not in PLANE_CONDITIONS:
+        raise ValueError(f"plane_condition must be one of {PLANE_CONDITIONS} when a plane is given")
+    if plane is None and plane_condition is not None:
+        raise ValueError("plane_condition needs a plane")
     gradients, volumes = _geometry(mesh)
     eps_r = _permittivity(mesh, relative_permittivity)
-    image = kelvin_image_mesh(mesh, open_boundary, image_layers=image_layers)
+    if plane is None:
+        image = kelvin_image_mesh(mesh, open_boundary, image_layers=image_layers)
+    else:
+        image = kelvin_image_mesh(mesh, open_boundary, plane=plane, image_layers=image_layers)
     _, owner = _boundary_faces(mesh, open_boundary)
     outside = np.unique(eps_r[owner])
     if len(outside) != 1:
@@ -339,8 +421,13 @@ def _setup(mesh, relative_permittivity, open_boundary, image_layers, conductors,
         raise ValueError("assembled electrostatic stiffness exceeds floating-point range")
     if isinstance(conductors, Mapping) and INFINITY in conductors:
         raise ValueError(f"{INFINITY!r} names the charge at infinity; rename that conductor")
-    return {"gradients": gradients, "volumes": volumes, "eps_r": eps_r, "eps_out": eps_out, "image": image,
-            "K": K, "robin": robin, "n": n, "factors": {}}
+    shared = {"gradients": gradients, "volumes": volumes, "eps_r": eps_r, "eps_out": eps_out, "image": image,
+              "K": K, "robin": robin, "n": n, "factors": {}}
+    if plane is not None:
+        plane_faces, _ = _boundary_faces(mesh, plane)
+        shared["plane_condition"] = plane_condition
+        shared["plane_nodes"] = np.union1d(np.unique(plane_faces), image.node_ids[image.plane_nodes])
+    return shared
 
 
 def _symmetric_solve(K, load, fixed, values, cache):
@@ -374,8 +461,21 @@ def _solve(mesh, shared, conductors, ground, density):
     K, n, image = shared["K"], shared["n"], shared["image"]
     n_mesh = mesh.num_nodes
     sets = common.conductors(conductors, ground, n_mesh)
-    on_sphere = np.zeros(n_mesh, dtype=bool)
-    on_sphere[image.faces] = True
+    reported = {name: nodes for name, (nodes, _) in sets.items()}
+    if shared.get("plane_condition") == "ground":
+        plane_nodes = shared["plane_nodes"]
+        for name, (nodes, _) in sets.items():
+            if name != "ground" and np.isin(nodes, plane_nodes).any():
+                raise ValueError(f"conductor {name!r} has a node on the grounded plane")
+        held = np.union1d(sets["ground"][0], plane_nodes) if "ground" in sets else plane_nodes
+        sets["ground"] = (held, 0.0)
+        reported["ground"] = held[held < n_mesh]
+        on_sphere = np.zeros(n, dtype=bool)
+        on_sphere[image.faces] = True
+        on_sphere[plane_nodes] = False
+    else:
+        on_sphere = np.zeros(n_mesh, dtype=bool)
+        on_sphere[image.faces] = True
     prescribed = {int(node): volts for nodes, volts in sets.values() for node in nodes}
     if any(on_sphere[node] for node in prescribed):
         raise ValueError("a conductor or ground node lies on the open boundary; the boundary must be free")
@@ -412,7 +512,7 @@ def _solve(mesh, shared, conductors, ground, density):
     energy = 0.5 * (potential @ (residual + load))
     charge = {name: _number(np.sum(reaction[nodes])) for name, (nodes, _) in sets.items()}
     charge[INFINITY] = _number(infinity)
-    conductor_nodes = {name: readonly_copy(nodes) for name, (nodes, _) in sets.items()}
+    conductor_nodes = {name: readonly_copy(nodes) for name, nodes in reported.items()}
     return {"potential": potential, "electric": electric, "displacement": displacement, "energy": _number(energy),
             "load": load, "reaction": reaction, "residual": residual, "conductor_nodes": conductor_nodes,
             "charge": charge, "total": _number(np.sum(load))}
@@ -424,7 +524,8 @@ def _refuse_text(*pairs):
 
 
 def solve_electrostatics_3d_open(mesh: Mesh3D, *, relative_permittivity, conductors, open_boundary, ground=None,
-                                 free_charge_density=None, image_layers=None) -> OpenElectrostatics3DResult:
+                                 free_charge_density=None, image_layers=None, plane=None,
+                                 plane_condition=None) -> OpenElectrostatics3DResult:
     """Solve ``-div(eps0 eps_r grad V) = rho`` with P1 tetrahedra in metres and ``V -> 0`` at infinity.
 
     open_boundary: the name of a tagged boundary of ``mesh`` (``mesh.tagged_faces`` or ``mesh.boundary``)
@@ -436,10 +537,17 @@ def solve_electrostatics_3d_open(mesh: Mesh3D, *, relative_permittivity, conduct
     reference potential is needed. image_layers: see kelvin_image_mesh. Returns an
     OpenElectrostatics3DResult whose node arrays are on ``mesh`` and whose charges include
     ``charge["infinity"]``.
+
+    plane, plane_condition: a half space above an infinite plane. plane is the face tag of the mesh on the
+    plane (its nodes on one plane to 1e-8 R) and open_boundary is then a hemisphere centred on the plane;
+    plane_condition is ``"ground"`` (the whole plane at 0 V: its mesh nodes and the image's are held, and
+    their charge is ``charge["ground"]``, merged with the ground argument) or ``"insulated"`` (zero normal D
+    on the whole plane: a mirror plane). No conductor node may lie on a grounded plane.
     """
     _refuse_text(("relative_permittivity", relative_permittivity), ("conductors", conductors),
                  ("ground", ground), ("free_charge_density", free_charge_density))
-    shared = _setup(mesh, relative_permittivity, open_boundary, image_layers, conductors, ground)
+    shared = _setup(mesh, relative_permittivity, open_boundary, image_layers, conductors, ground, plane,
+                    plane_condition)
     density = _density(mesh, free_charge_density)
     raw = _solve(mesh, shared, conductors, ground, density)
     n_mesh = mesh.num_nodes
@@ -455,7 +563,7 @@ def solve_electrostatics_3d_open(mesh: Mesh3D, *, relative_permittivity, conduct
 
 
 def capacitance_matrix_3d_open(mesh: Mesh3D, *, relative_permittivity, conductors, open_boundary, ground=None,
-                               image_layers=None):
+                               image_layers=None, plane=None, plane_condition=None):
     """Maxwell capacitance matrix (F) of the named conductors in open space.
 
     conductors: ``{name: node ids}`` in matrix order; ground: optional node ids at 0 V; infinity is at 0 V
@@ -463,7 +571,8 @@ def capacitance_matrix_3d_open(mesh: Mesh3D, *, relative_permittivity, conductor
     at 0 V; entry (i, j) is the charge on conductor i. One stiffness and one factor serve every column. The
     energy route ``V_i^T K V_j`` (K including the exterior) must agree with the charge route to 1e-10 of
     the largest entry (ValueError otherwise); the charge matrix is then symmetrised and returned.
-    open_boundary, relative_permittivity, image_layers: as for solve_electrostatics_3d_open.
+    open_boundary, relative_permittivity, image_layers, plane, plane_condition: as for
+    solve_electrostatics_3d_open (a grounded plane is at 0 V in every column).
     """
     _refuse_text(("relative_permittivity", relative_permittivity), ("conductors", conductors),
                  ("ground", ground))
@@ -473,7 +582,8 @@ def capacitance_matrix_3d_open(mesh: Mesh3D, *, relative_permittivity, conductor
     for reserved in ("ground", INFINITY):
         if reserved in conductors:
             raise ValueError(f"{reserved!r} is reserved; rename that conductor")
-    shared = _setup(mesh, relative_permittivity, open_boundary, image_layers, conductors, ground)
+    shared = _setup(mesh, relative_permittivity, open_boundary, image_layers, conductors, ground, plane,
+                    plane_condition)
     density = np.zeros(mesh.num_tets)
     names = list(conductors)
     results = []

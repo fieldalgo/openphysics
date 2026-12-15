@@ -182,6 +182,8 @@ _ELECTROSTATICS = [
     ("electrostatics", "open_shell_capacitance_matrix", dict(position=(0.5, 0.75, 1.0),
                                                              relative_permittivity=(3.0, 2.0))),
     ("electrostatics", "two_sphere_capacitance_matrix", dict(position=(0.5, 0.25), length=1.0)),
+    ("electrostatics", "sphere_over_ground_plane_capacitance", dict(position=(0.5, 0.75))),
+    ("electrostatics", "disk_over_ground_plane_capacitance", dict(position=(0.5, 0.25))),
     # re-exported by refsol.electrostatics (their own module, metallic, is clean since L3 commit 12)
     ("metallic", "coax_potential", dict(_COAX, points=P2)),
     ("metallic", "coax_field_magnitude", dict(_COAX, points=P2)),

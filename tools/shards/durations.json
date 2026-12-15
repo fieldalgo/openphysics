@@ -146,6 +146,8 @@
   "tests/galerkin/test_electric_steady3d_material_law.py": 0.1,
   "tests/galerkin/test_electrostatics.py": 0.2,
   "tests/galerkin/test_electrostatics3d.py": 6.0,
+  "tests/galerkin/test_electrostatics3d_halfspace.py": 40.0,
+  "tests/galerkin/test_electrostatics3d_halfspace_heavy.py": 0.3,
   "tests/galerkin/test_electrostatics3d_main.py": 0.0,
   "tests/galerkin/test_electrostatics3d_open.py": 9.0,
   "tests/galerkin/test_electrostatics3d_open_heavy.py": 0.5,
