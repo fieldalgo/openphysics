@@ -43,6 +43,7 @@
       "galerkin.coupling",
       "galerkin.postprocess",
       "galerkin.mesh",
+      "galerkin.homogenization",
       "galerkin.mesh3d",
       "galerkin.quadratic_mesh3d",
       "galerkin.gmsh",

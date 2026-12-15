@@ -799,7 +799,23 @@ def _reduced_model_method(name):
     return case
 
 
+def _homogenize_conductivity():
+    from galerkin.homogenization import homogenize_conductivity
+    from galerkin.mesh import rectangle_mesh
+    return homogenize_conductivity, dict(mesh=rectangle_mesh(1.0, 1.0, 2, 2), thermal_conductivity=2.0)
+
+
+def _homogenize_elasticity():
+    from galerkin.homogenization import homogenize_elasticity
+    from galerkin.mesh import rectangle_mesh
+    return homogenize_elasticity, dict(mesh=rectangle_mesh(1.0, 1.0, 2, 2), youngs_modulus=70e9, poisson_ratio=0.3,
+                                       plane="strain")
+
+
 STRING_CASES = {"galerkin.thermal:solve_steady_heat": _steady_heat,
+                # periodic unit-cell homogenization (2026-12-15)
+                "galerkin.homogenization:homogenize_conductivity": _homogenize_conductivity,
+                "galerkin.homogenization:homogenize_elasticity": _homogenize_elasticity,
                 # reduced-basis steady heat (2026-12-15)
                 "galerkin.reduced_basis:AffineSteadyHeat": _reduced_problem,
                 **{f"galerkin.reduced_basis:AffineSteadyHeat.{name}": _reduced_method(name)
