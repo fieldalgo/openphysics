@@ -384,8 +384,16 @@ def p1_at(nodes_mm, tets, values, points_mm):
     basis = skfem.Basis(mesh, skfem.ElementTetP1())
     # in chunks: probes locates each point against every tetrahedron at once (points x tetrahedra x 3 floats)
     chunk = max(1, int(2e7 // max(len(tets), 1)))
-    return np.concatenate([basis.probes(np.ascontiguousarray(points_mm[a:a + chunk].T)) @ values
-                           for a in range(0, len(points_mm), chunk)])
+
+    def probe(points):
+        try:
+            return basis.probes(np.ascontiguousarray(points.T)) @ values
+        except ValueError:
+            # scikit-fem's batch location refused a chunk whose every point it locates on its own (TR2's finest
+            # level, a node on faces shared by several tetrahedra); evaluate that chunk point by point
+            return np.array([basis.probes(np.ascontiguousarray(p[:, None])) @ values for p in points]).ravel()
+
+    return np.concatenate([probe(points_mm[a:a + chunk]) for a in range(0, len(points_mm), chunk)])
 
 
 def tr2_document(level):
