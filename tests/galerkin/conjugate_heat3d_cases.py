@@ -431,28 +431,34 @@ def chip_inflow(p):
     return np.column_stack([u, 0 * u, 0 * u])
 
 
-def chip_mesh(level):
+def chip_mesh(level, cells=(16, 4, 4), height=None):
     """Cells (16, 4, 4) x 2^level over the duct; chip region where the centroid is in the chip block; tags inlet,
     outlet, walls (fluid exterior walls), chip_walls (the chip's exterior faces)."""
     n = 2**level
     L, H, W = CHIP["L"], CHIP["H"], CHIP["W"]
-    mesh = mapped(box_mesh(1.0, 1.0, 1.0, 16 * n, 4 * n, 4 * n), np.linspace(0, L, 16 * n + 1),
-                  np.linspace(0, H, 4 * n + 1), np.linspace(0, W, 4 * n + 1))
-    mesh = with_regions(mesh, lambda c: (c[:, 0] > CHIP["x0"]) & (c[:, 0] < CHIP["x1"]) & (c[:, 1] < CHIP["height"]),
+    top = CHIP["height"] if height is None else height
+    nx, ny, nz = (c * n for c in cells)
+    mesh = mapped(box_mesh(1.0, 1.0, 1.0, nx, ny, nz), np.linspace(0, L, nx + 1),
+                  np.linspace(0, H, ny + 1), np.linspace(0, W, nz + 1))
+    mesh = with_regions(mesh, lambda c: (c[:, 0] > CHIP["x0"]) & (c[:, 0] < CHIP["x1"]) & (c[:, 1] < top),
                         names=("chip", "fluid"))
     tol = 1e-9 * L
     return retag(mesh, {"inlet": lambda c: np.abs(c[:, 0]) < tol, "outlet": lambda c: np.abs(c[:, 0] - L) < tol,
                         "chip_walls": lambda c: (c[:, 0] > CHIP["x0"] - tol) & (c[:, 0] < CHIP["x1"] + tol)
-                        & (c[:, 1] < CHIP["height"] + tol),
+                        & (c[:, 1] < top + tol),
                         "walls": lambda c: np.ones(len(c), dtype=bool)})
 
 
-def chip_meshes(level):
+#: V6′ (registered after the V6 l = 2 flow was refused): chip 1 mm tall, cells (8, 2, 2) x 2^l
+CHIP_PRIME = dict(cells=(8, 2, 2), height=1e-3)
+
+
+def chip_meshes(level, prime=False):
     """(mesh, fluid sub-mesh, split count): the V6 mesh with rule R applied to the fluid tetrahedra whose four
     vertices lie on the fluid's inlet, walls or chip interface (the same tetrahedra split in the whole mesh, so the
     flow result's mesh stays a sub-mesh of it)."""
     from galerkin.conjugate_heat3d import region_submesh_3d
-    mesh = chip_mesh(level)
+    mesh = chip_mesh(level, **CHIP_PRIME) if prime else chip_mesh(level)
     fluid = region_submesh_3d(mesh, ["fluid"])
     is_fluid = mesh.regions == mesh.region_names.index("fluid")
     used = np.unique(mesh.tets[is_fluid])
