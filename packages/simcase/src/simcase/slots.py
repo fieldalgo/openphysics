@@ -97,6 +97,7 @@ MATERIAL_PROPERTIES = {
     "youngs_modulus": LENGTH, "poisson_ratio": ("BD", "AV"), "linear_expansion_coefficient": LENGTH,
     "mass_density": LENGTH, "refractive_index": ("BD", "NK", "MODEL"), "relative_permittivity": ("BD", "CX"),
     "relative_permeability": ("BD", "CX"), "dynamic_viscosity": LENGTH,
+    "speed_of_sound": LENGTH,
 }
 
 #: the physics types that read a ``temperature_table`` of ``thermal_conductivity``

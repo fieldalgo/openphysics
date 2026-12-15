@@ -1049,7 +1049,8 @@ def _refuse_03_elastic(tree):
     block with one ``3d`` component."""
     physics = tree.get("physics") if isinstance(tree, dict) else None
     entry = next(iter(physics.values()), None) if isinstance(physics, dict) and physics else None
-    kind = (entry.get("type") if isinstance(entry, dict) and entry.get("type") in (MODES, BUCKLING, HARMONIC, TRANSIENT)
+    kind = (entry.get("type") if isinstance(entry, dict)
+            and entry.get("type") in (MODES, BUCKLING, HARMONIC, TRANSIENT, VIBRO)
             else ELASTIC)
     g = tree.get("geometry") if isinstance(tree, dict) else None
     comps = g.get("components") if isinstance(g, dict) else None
@@ -1483,9 +1484,10 @@ def _slots_mechanics3d():
     for row in overrides:
         if row["pattern"] == "materials.*":
             row["reads"] = {**row["reads"], MODES: list(MODES_KEYS), BUCKLING: list(BUCKLING_KEYS),
-                            HARMONIC: list(HARMONIC_KEYS), TRANSIENT: list(TRANSIENT_KEYS)}
+                            HARMONIC: list(HARMONIC_KEYS), TRANSIENT: list(TRANSIENT_KEYS),
+                            VIBRO: list(dict.fromkeys(SOLID_KEYS + FLUID_KEYS))}
     return tuple([row for row in elastic if row["kind"] != "override"] + _slots_modes() + _slots_buckling()
-                 + _slots_harmonic() + _slots_transient() + overrides)
+                 + _slots_harmonic() + _slots_transient() + _slots_vibro() + overrides)
 
 
 def _type(doc):
@@ -2766,26 +2768,534 @@ def summary_transient3d(doc) -> str:
         f"  result: {RESULT_FORMAT_TRANSIENT}; layout: {FIELD_LAYOUT_TRANSIENT}"])
 
 
+# ============================================================================= mechanics.vibroacoustic3d
+
+VIBRO = "mechanics.vibroacoustic3d"
+RESULT_FORMAT_VIBRO = "mechanics.vibroacoustic3d-result-v1"
+FIELD_LAYOUT_VIBRO = "vibroacoustic3d-p1-node-tet-regions-v1"
+#: a solid material gives these; a fluid material gives FLUID_KEYS and none of the elastic keys
+SOLID_KEYS = MODES_KEYS
+FLUID_KEYS = ("speed_of_sound", "mass_density")
+ACOUSTIC_KEYS = ("prescribed_acoustic_pressure", "outward_normal_velocity", "specific_acoustic_impedance")
+#: the most coupled unknowns (3 per solid node + 1 per fluid node) the factored solve takes
+MAXIMUM_VIBRO_UNKNOWNS = MAXIMUM_FACTORED_UNKNOWNS
+VIBRO_FIELDS = {
+    "node_coordinates": ("node_coordinates", "nodes", ["x", "y", "z"]),
+    "tetrahedra": (None, "tetrahedron_connectivity", None),
+    "tetrahedron_regions": (None, "tetrahedra", None),
+    "frequency": ("frequency", "frequencies", None),
+    "displacement": ("displacement", "frequencies_nodes", ["x", "y", "z"]),
+    "acoustic_pressure": ("acoustic_pressure", "frequencies_nodes", None),
+    "relative_residual": ("relative_residual", "frequencies", None),
+    "prescribed_node_ids": (None, "prescribed_dofs", None),
+    "prescribed_components": (None, "prescribed_dofs", None),
+}
+
+
+def _slots_vibro():
+    p = "physics.*{" + VIBRO + "}"
+
+    def q(key, quantity, forms=("QS", "AV"), kind="quantity", **extra):
+        return {"pattern": f"{p}.{key}", "kind": kind, "quantity": quantity, "forms": list(forms), **extra}
+
+    def obj(key, **extra):
+        return {"pattern": f"{p}.{key}", "kind": "structural", "forms": ["OBJECT"], **extra}
+
+    def refused(key, message, code="E-CONTRACT"):
+        return {"pattern": f"{p}.{key}", "kind": "refused", "code": code, "message": message}
+
+    no_heat = f"{VIBRO} has no heat; use mechanics.thermoelastic3d"
+    out = [{"pattern": f"{p}.type", "kind": "enum", "values": [VIBRO], "required": True},
+           obj("supports", required=True),
+           {"pattern": f"{p}.supports.*", "kind": "enum", "values": list(SUPPORT_KINDS)},
+           obj("traction"), q("traction.*", "traction", ("SL", "TA")),
+           obj("gauge_pressure"), q("gauge_pressure.*", "gauge_pressure"),
+           q("body_force_density", "body_force_density", ("SL", "TA"), default=None,
+             default_reason="absent: no body force (no value is assumed)"),
+           q("frequency", "frequency", ("QS", "AV", "TA"), required=True),
+           q("mass_proportional_damping_coefficient", "mass_proportional_damping_coefficient", default=None,
+             default_reason="absent: no mass-proportional damping (alpha = 0)"),
+           q("stiffness_proportional_damping_coefficient", "stiffness_proportional_damping_coefficient",
+             default=None, default_reason="absent: no stiffness-proportional damping (beta = 0)"),
+           obj("prescribed_acoustic_pressure"), q("prescribed_acoustic_pressure.*", "prescribed_acoustic_pressure"),
+           obj("outward_normal_velocity"), q("outward_normal_velocity.*", "outward_normal_velocity"),
+           obj("specific_acoustic_impedance"), q("specific_acoustic_impedance.*", "specific_acoustic_impedance"),
+           refused("prescribed_displacement", f"{VIBRO} takes supports: {{boundary: \"fixed\" | \"roller\"}}; "
+                   "a harmonic support holds its components at zero"),
+           refused("gravitational_acceleration", "gravity is a static load; give a harmonic body force as "
+                   "body_force_density"),
+           refused("force", "point loads are not supported; give a traction on a boundary"),
+           refused("absolute_pressure", "an absolute pressure is not a load; give the gauge_pressure (the pressure "
+                   "above the surroundings)", "E-ABSOLUTE-AS-LOAD"),
+           refused("mode_count", f"{VIBRO} answers at the given frequencies; it has no mode count"),
+           refused("plane", f"{VIBRO} solves the 3d body; plane is a 2D key")]
+    out += [refused(key, f"{VIBRO} takes it from materials.<m>") for key in dict.fromkeys(SOLID_KEYS + FLUID_KEYS)]
+    out += [refused(key, no_heat) for key in ("stress_free_temperature", "prescribed_temperature",
+                                               "inward_heat_flux", "convection", "heat_source_density",
+                                               "linear_expansion_coefficient")]
+    return out
+
+
+def vibro_media(doc, plan=None) -> dict:
+    """{material name: "solid" | "fluid"} for the materials the meshed regions name: solid when it gives an
+    elastic key, fluid when it gives speed_of_sound; a material that gives both or neither is refused."""
+    materials = doc.si["materials"]
+    names = dict.fromkeys(plan.regions.values()) if plan is not None else dict.fromkeys(materials)
+    out = {}
+    for mname in names:
+        where = f"materials.{mname}"
+        if mname is None or mname not in materials:
+            _refuse(f"{where}: a meshed region names material {mname!r}, which materials does not give", where,
+                    "E-MATERIAL-UNKNOWN")
+        spec = materials[mname]
+        elastic = [k for k in ("youngs_modulus", "poisson_ratio") if k in spec]
+        fluid = "speed_of_sound" in spec
+        if elastic and fluid:
+            _refuse(f"{where}: {mname} gives {elastic[0]} and speed_of_sound; a {VIBRO} material is a solid "
+                    "(youngs_modulus, poisson_ratio, mass_density) or a fluid (speed_of_sound, mass_density)", where)
+        if not (elastic or fluid):
+            _refuse(f"{where}: {mname} is neither a solid (youngs_modulus, poisson_ratio, mass_density) nor a fluid "
+                    "(speed_of_sound, mass_density)", where, "E-PROPERTY-MISSING")
+        medium = "solid" if elastic else "fluid"
+        for key in SOLID_KEYS if medium == "solid" else FLUID_KEYS:
+            if key not in spec:
+                _refuse(f"{where}.{key}: {mname} is a {medium} and gives no {key.replace('_', ' ')}; {VIBRO} needs "
+                        f"{key} for every {medium} material", f"{where}.{key}", "E-PROPERTY-MISSING")
+        out[mname] = medium
+    return out
+
+
+def validate_vibroacoustic3d(doc) -> None:
+    if doc.si is None:
+        _refuse(f"{VIBRO} reads format 0.3 documents only (\"openphysics\": \"0.3\")", "openphysics", "E-FORMAT")
+    doc.sole_physics()
+    name, p = next(iter(doc.si["physics"].items()))
+    if not isinstance(name, str) or not name.isidentifier():
+        _refuse("physics: name must be an identifier", f"physics.{name}")
+    path = f"physics.{name}"
+    mesh = doc.si.get("mesh") or {}
+    if "element_size" not in mesh:
+        _refuse(f'mesh.element_size: required by {VIBRO} (for example "5 mm")', "mesh.element_size",
+                "E-KEY-MISSING")
+    for key in ("subdivision_count", "minimum_angle", "grading"):
+        if key in (doc.data.get("mesh") or {}):
+            _refuse(f"mesh.{key}: {VIBRO} does not take {key}", f"mesh.{key}", "E-KEY-UNKNOWN")
+    plan = t3._plan(doc)
+    comp = doc.component
+    media = vibro_media(doc, plan)
+    for medium in ("solid", "fluid"):
+        if medium not in media.values():
+            _refuse(f"materials: {VIBRO} needs a {medium} region; the meshed regions are all "
+                    f"{'fluid' if medium == 'solid' else 'solid'} ({sorted(media)})", "materials", "E-CONTRACT")
+    if not p.get("supports"):
+        _refuse(f"{path}.supports: give at least one support, such as {{\"z0\": \"fixed\"}}", f"{path}.supports",
+                "E-KEY-MISSING")
+    for key, need in _ELASTIC_BOUNDARY_KEYS + tuple((k, "An acoustic condition") for k in ACOUSTIC_KEYS):
+        for boundary in p.get(key) or {}:
+            _check_name(plan, comp, boundary, f"{path}.{key}.{boundary}", need)
+    traction = p.get("traction") or {}
+    for boundary, vector in traction.items():
+        _vector3(vector, f"{path}.traction.{boundary}", "traction")
+    for boundary in p.get("gauge_pressure") or {}:
+        if boundary in traction:
+            _refuse(f"{path}.gauge_pressure.{boundary}: {boundary!r} also has a traction; give that boundary one "
+                    "entry", f"{path}.gauge_pressure.{boundary}")
+    seen = {}
+    for key in ACOUSTIC_KEYS:
+        for boundary, value in (p.get(key) or {}).items():
+            where = f"{path}.{key}.{boundary}"
+            if boundary in seen:
+                _refuse(f"{where}: {boundary!r} also has {seen[boundary]}; give a fluid boundary one acoustic "
+                        "condition", where)
+            seen[boundary] = key
+            if key == "specific_acoustic_impedance" and not (value > 0 and math.isfinite(value)):
+                _refuse(f"{where}: a specific acoustic impedance is finite and above 0 (0 is a pressure-release "
+                        "face: give prescribed_acoustic_pressure 0 Pa)", where, "E-DOMAIN")
+    if p.get("body_force_density") is not None:
+        _vector3(p["body_force_density"], f"{path}.body_force_density", "body_force_density")
+    driven = (traction or p.get("gauge_pressure") or p.get("body_force_density") is not None
+              or p.get("outward_normal_velocity")
+              or any(float(v) != 0 for v in (p.get("prescribed_acoustic_pressure") or {}).values()))
+    if not driven:
+        _refuse(f"{path}: a vibro-acoustic response needs a drive: a traction, a gauge_pressure or a "
+                "body_force_density on the solid, or an outward_normal_velocity or a nonzero "
+                "prescribed_acoustic_pressure on the fluid", path, "E-KEY-MISSING")
+    where = f"{path}.frequency"
+    f = harmonic_frequencies(p)
+    if not 1 <= len(f) <= MAXIMUM_FREQUENCIES:
+        _refuse(f"{where}: give 1 to {MAXIMUM_FREQUENCIES} frequencies (found {len(f)})", where, "E-DOMAIN")
+    if any(not (v > 0 and math.isfinite(v)) for v in f):
+        _refuse(f"{where}: every frequency is finite and above 0 Hz (the fluid has no static response)", where,
+                "E-DOMAIN")
+    if len(set(f)) != len(f):
+        _refuse(f"{where}: each frequency once (a value is repeated)", where, "E-DOMAIN")
+    for key in DAMPING_KEYS:
+        if p.get(key) is not None and not (p[key] >= 0 and math.isfinite(p[key])):
+            _refuse(f"{path}.{key}: a damping coefficient is finite and at least 0", f"{path}.{key}", "E-DOMAIN")
+    if doc.si["study"] != {"type": "single"}:
+        _refuse(f'study: {VIBRO} supports only {{"type": "single"}} (list the frequencies in '
+                f'physics.<name>.frequency)', "study.type")
+    if doc.si["results"].get("plots"):
+        _refuse(f"results.plots: {VIBRO} is headless; plots=true is not supported", "results.plots")
+
+
+def _face_owner_medium(mesh, media_of_region):
+    """{sorted face triple: "solid" | "fluid"} for every exterior face, from the tetrahedron that owns it."""
+    tets = np.asarray(mesh.tets)
+    regions = np.asarray(mesh.regions)
+    medium = np.array([media_of_region[r] for r in mesh.region_names])[regions]
+    keys = np.sort(tets[:, [[0, 1, 2], [0, 1, 3], [0, 2, 3], [1, 2, 3]]], axis=2).reshape(-1, 3)
+    owner = np.repeat(medium, 4)
+    out = {}
+    for k, m in zip(map(tuple, keys.tolist()), owner.tolist()):
+        out.setdefault(k, m)
+    return out
+
+
+def _medium_faces(faces, owner, medium):
+    faces = np.asarray(faces, dtype=int).reshape(-1, 3)
+    keep = np.array([owner[tuple(sorted(f))] == medium for f in faces.tolist()], dtype=bool)
+    return faces[keep] if len(faces) else faces
+
+
+def vibro_inputs(doc, mesh, built):
+    """``(the mesh the tags are on, keyword arguments of galerkin.solve_vibroacoustic_3d, {support key:
+    [(node, component)]}, {support key: components})``. Each boundary name of a solid key takes its faces on
+    solid tetrahedra and each of a fluid key its faces on fluid tetrahedra, as a tag ``<medium>:<name>`` of a
+    shallow copy of the mesh; a name with no face in the key's medium is refused."""
+    name, p = next(iter(doc.si["physics"].items()))
+    path = f"physics.{name}"
+    materials = doc.si["materials"]
+    table = t3._region_materials(doc, mesh)
+    media = vibro_media(doc)
+    region_medium = {r: media[m] for r, m in table.items()}
+    owner = _face_owner_medium(mesh, region_medium)
+
+    def faces_of(key, boundary, medium):
+        where = f"{path}.{key}.{boundary}"
+        faces = thermal3d_natural.selection_faces(doc, mesh, built, boundary)
+        if not len(faces):
+            _refuse("selects no mesh face", where, "E-SELECTION-UNKNOWN")
+        mine = _medium_faces(faces, owner, medium)
+        if not len(mine):
+            _refuse(f"{where}: {boundary!r} has no face on a {medium} region; {key} acts on {medium} faces", where)
+        return mine
+
+    owned, by_key, axes = {}, {}, {}
+    for key, kind in p["supports"].items():
+        where = f"{path}.supports.{key}"
+        faces = faces_of("supports", key, "solid")
+        comps = (0, 1, 2) if kind == "fixed" else (_roller_axis(doc, mesh, faces, where, key),)
+        axes[key] = comps
+        mine = []
+        for node in np.unique(faces).tolist():
+            for c in comps:
+                if (node, c) not in owned:
+                    owned[(node, c)] = key
+                    mine.append((node, c))
+        by_key[key] = mine
+    extra, traction, used = {}, {}, {}
+    for key, vector in (p.get("traction") or {}).items():
+        faces = faces_of("traction", key, "solid")
+        extra[f"solid:{key}"] = faces
+        traction[f"solid:{key}"] = [float(v) for v in vector]
+        used[("traction", key)] = faces
+    for key, value in (p.get("gauge_pressure") or {}).items():
+        where = f"{path}.gauge_pressure.{key}"
+        faces = faces_of("gauge_pressure", key, "solid")
+        axis = plane_axis(mesh, faces)
+        signs = _outward_signs(mesh, faces, axis) if axis is not None else np.zeros(0)
+        if axis is None or not np.all(signs == signs[0]):
+            _refuse(f"{where}: a pressure needs one plane face normal to x, y or z; {key} is not one (give a "
+                    "traction)", where)
+        t = np.zeros(3)
+        t[axis] = -float(value) * signs[0]
+        extra[f"solid:{key}"] = faces
+        traction[f"solid:{key}"] = [float(v) for v in t]
+        used[("gauge_pressure", key)] = faces
+    acoustic = {k: {} for k in ACOUSTIC_KEYS}
+    for key in ACOUSTIC_KEYS:
+        for boundary, value in (p.get(key) or {}).items():
+            faces = faces_of(key, boundary, "fluid")
+            extra[f"fluid:{boundary}"] = faces
+            acoustic[key][f"fluid:{boundary}"] = float(value)
+            used[(key, boundary)] = faces
+    sets = {k: thermal3d_natural.face_keys(f) for k, f in used.items()}
+    loaded = list(used)
+    for i, a in enumerate(loaded):
+        for b in loaded[i + 1:]:
+            if sets[a] & sets[b]:
+                _refuse(f"{path}: {a[1]!r} and {b[1]!r} share mesh faces and both carry a load or an acoustic "
+                        "condition; give that face one entry", path)
+    load_mesh = copy.copy(mesh)
+    load_mesh.tagged_faces = _retagged(mesh.tagged_faces, extra)
+    load_mesh.boundary = {tag: np.unique(faces) for tag, faces in load_mesh.tagged_faces.items()}
+    body = p.get("body_force_density")
+    solid_regions = [r for r, m in region_medium.items() if m == "solid"]
+    fluid_regions = [r for r, m in region_medium.items() if m == "fluid"]
+    kwargs = {
+        "frequency": np.array(harmonic_frequencies(p), dtype=float),
+        "solid_region_names": solid_regions,
+        "mass_density": {r: float(materials[m]["mass_density"]) for r, m in table.items()},
+        "youngs_modulus": {r: float(materials[table[r]]["youngs_modulus"]) for r in solid_regions},
+        "poisson_ratio": {r: float(materials[table[r]]["poisson_ratio"]) for r in solid_regions},
+        "speed_of_sound": {r: float(materials[table[r]]["speed_of_sound"]) for r in fluid_regions},
+        "prescribed_displacement": {k: 0.0 for k in sorted(owned)},
+        "body_force_density": None if body is None else [float(v) for v in body],
+        "traction": dict(sorted(traction.items())) or None,
+    }
+    for key in DAMPING_KEYS:
+        kwargs[key] = None if p.get(key) is None else float(p[key])
+    for key in ACOUSTIC_KEYS:
+        kwargs[key] = dict(sorted(acoustic[key].items())) or None
+    return load_mesh, kwargs, by_key, axes
+
+
+def _check_vibro_size(doc, mesh):
+    tets = np.asarray(mesh.tets)
+    table = t3._region_materials(doc, mesh)
+    media = vibro_media(doc)
+    solid_region = np.array([media[table[r]] == "solid" for r in mesh.region_names])[np.asarray(mesh.regions)]
+    solid_nodes = np.unique(tets[solid_region]).size
+    fluid_nodes = np.unique(tets[~solid_region]).size
+    unknowns = 3 * solid_nodes + fluid_nodes
+    if unknowns > MAXIMUM_VIBRO_UNKNOWNS:
+        _refuse(f"mesh.element_size: {solid_nodes:,} solid nodes × 3 + {fluid_nodes:,} fluid nodes = {unknowns:,} "
+                f"coupled unknowns; the limit is {MAXIMUM_VIBRO_UNKNOWNS:,}. Use a larger mesh.element_size.",
+                "mesh.element_size", "E-MESH-COUNT")
+    name, p = next(iter(doc.si["physics"].items()))
+    values = len(harmonic_frequencies(p)) * 4 * int(mesh.num_nodes)
+    if values > MAXIMUM_HARMONIC_VALUES:
+        where = f"physics.{name}.frequency"
+        _refuse(f"{where}: {len(harmonic_frequencies(p))} frequencies on this mesh hold {values:,} complex values in "
+                f"the displacement and pressure arrays, above {MAXIMUM_HARMONIC_VALUES:,}; give fewer frequencies "
+                "or a coarser mesh", where, "E-DOMAIN")
+
+
+def run_vibroacoustic3d(doc, verbose=True):
+    doc.validate()
+    doc = doc.copy()
+    doc.validate()
+    t0 = time.perf_counter()
+    from .geometry_document import GeometryError
+    try:
+        mesh, route, built = t3.build(doc)
+    except GeometryError as exc:
+        raise DocumentError(str(exc), path=exc.path, code=exc.code) from exc
+    return _solve_vibro(doc, mesh, route, built, time.perf_counter() - t0, verbose)
+
+
+def solve_vibroacoustic3d(doc, mesh, verbose=True):
+    """Solve a ``mechanics.vibroacoustic3d`` document on an existing mesh (``build_thermal3d_mesh``'s result, or
+    its ``mesh3d_from_arrays`` read-back): ``simcase.run``'s result, bit for bit."""
+    doc, mesh, route, built = _accepted(doc, mesh, "solve_vibroacoustic3d", VIBRO)
+    return _solve_vibro(doc, mesh, route, built, 0.0, verbose)
+
+
+def check_vibroacoustic3d(document, mesh) -> None:
+    """Refuse a ``mechanics.vibroacoustic3d`` document on a mesh as ``run`` refuses it before the solve: the size
+    bounds and every support, load and acoustic condition with its medium."""
+    doc, mesh, _route, built = _accepted(document, mesh, "check_vibroacoustic3d", VIBRO)
+    _check_vibro_size(doc, mesh)
+    vibro_inputs(doc, mesh, built)
+
+
+def _solve_vibro(doc, mesh, route, built, t_mesh, verbose):
+    from galerkin.vibroacoustics3d import solve_vibroacoustic_3d
+    name, _p = doc.sole_physics()
+    path = f"physics.{name}"
+    doc.diagnostics.extend(t3.mesh_diagnostics(doc, mesh, route, built))
+    t0 = time.perf_counter()
+    _check_vibro_size(doc, mesh)
+    load_mesh, kwargs, supports, axes = vibro_inputs(doc, mesh, built)
+    t_mesh += time.perf_counter() - t0
+    t0 = time.perf_counter()
+    nonfinite = f"{path}: the vibro-acoustic solve is not finite; check the materials, the loads and the frequencies"
+    try:
+        response = solve_vibroacoustic_3d(load_mesh, **kwargs)
+    except ValueError as exc:
+        text = str(exc)
+        if "singular" in text:
+            _refuse(f"{path}.frequency: {text} (a coupled natural frequency without damping; move the frequency, "
+                    "give damping or an absorbing impedance)", f"{path}.frequency", "E-DOMAIN")
+        if "not finite" in text or "floating-point range" in text or "residual" in text:
+            _refuse(nonfinite, path, "E-DOMAIN")
+        raise DocumentError(f"{path}: the vibro-acoustic solve failed: {text}", path=path, code="E-CONTRACT") from exc
+    if not all(np.isfinite(np.asarray(a)).all() for a in (response.displacement, response.acoustic_pressure)):
+        _refuse(nonfinite, path, "E-DOMAIN")
+    t_solve = time.perf_counter() - t0
+    result = Vibroacoustic3DRunResult(doc, mesh, response, route, supports, {"mesh": t_mesh, "solve": t_solve},
+                                      built, axes)
+    printed = [doc.summary()] + [f"{f:.12g} Hz: max |u| {a:.6g} m, max |p| {b:.6g} Pa" for f, a, b in
+                                 zip(response.frequency, result.maximum_displacement_amplitude,
+                                     result.maximum_pressure_amplitude)]
+    from .thermal import log_lines_03
+    result.log = log_lines_03(doc, printed)
+    if verbose:
+        print("\n".join(printed))
+    result.summary()
+    return result
+
+
+class Vibroacoustic3DRunResult:
+    """The result of a ``mechanics.vibroacoustic3d`` run: the mesh, the coupled complex response at each frequency
+    (``galerkin.vibroacoustics3d.Vibroacoustic3DResult``) and the route."""
+
+    result_format = RESULT_FORMAT_VIBRO
+    field_layout = FIELD_LAYOUT_VIBRO
+    save = _SolidResult.save
+
+    def __init__(self, doc, mesh, response, route, supports, timings, built=None, axes=None):
+        self.doc = doc
+        self.mesh = mesh
+        self.response = response
+        self.route = route
+        self.supports = supports
+        self.axes = axes
+        self.timings = timings
+        self.built = built
+        self.log = []
+
+    @property
+    def frequency(self):
+        return self.response.frequency
+
+    @property
+    def displacement(self):
+        return self.response.displacement
+
+    @property
+    def acoustic_pressure(self):
+        return self.response.acoustic_pressure
+
+    @property
+    def relative_residual(self):
+        return self.response.relative_residual
+
+    @property
+    def maximum_displacement_amplitude(self) -> np.ndarray:
+        """m, per frequency: the largest |u| over the nodes, |u| = sqrt(sum_i |u_i|^2)."""
+        return np.sqrt((np.abs(np.asarray(self.response.displacement)) ** 2).sum(axis=2)).max(axis=1)
+
+    @property
+    def maximum_pressure_amplitude(self) -> np.ndarray:
+        """Pa, per frequency: the largest |p| over the nodes."""
+        return np.abs(np.asarray(self.response.acoustic_pressure)).max(axis=1)
+
+    def arrays(self) -> dict:
+        dofs = sorted(pair for pairs in self.supports.values() for pair in pairs)
+        r = self.response
+        return {"node_coordinates": np.asarray(self.mesh.nodes, dtype=float),
+                "tetrahedra": np.asarray(self.mesh.tets, dtype=np.int64),
+                "tetrahedron_regions": np.asarray(self.mesh.regions, dtype=np.int64),
+                "frequency": np.asarray(r.frequency, dtype=float),
+                "displacement": np.asarray(r.displacement, dtype=complex),
+                "acoustic_pressure": np.asarray(r.acoustic_pressure, dtype=complex),
+                "relative_residual": np.asarray(r.relative_residual, dtype=float),
+                "prescribed_node_ids": np.array([n for n, _ in dofs], dtype=np.int64),
+                "prescribed_components": np.array([c for _, c in dofs], dtype=np.int64)}
+
+    def summary(self) -> dict:
+        from . import results_common
+        vo = results_common.value_object
+        doc = self.doc
+        name, p = next(iter(doc.si["physics"].items()))
+        arrays = self.arrays()
+        fields = {k: {"quantity": VIBRO_FIELDS[k][0], "location": VIBRO_FIELDS[k][1], "shape": list(a.shape),
+                      "components": VIBRO_FIELDS[k][2]} for k, a in arrays.items()}
+        maps = results_common.field_maps(fields)
+        del maps["field_time_axes"]
+        materials = doc.si["materials"]
+        table = t3._region_materials(doc, self.mesh)
+        media = vibro_media(doc)
+        vol = self.mesh.volumes()
+        result = {"name": doc.si["name"], "physics_name": name, "physics_type": VIBRO,
+                  **results_common.envelope(doc, result_format=self.result_format, field_layout=self.field_layout,
+                                            timing_=results_common.timing(self.timings["mesh"],
+                                                                          self.timings["solve"])),
+                  **maps,
+                  "time_convention": results_common.TIME_CONVENTION,
+                  "mesh_route": self.route,
+                  "region_names": list(self.mesh.region_names),
+                  "regions": {r: {"material": table[r], "medium": media[table[r]],
+                                  "tetrahedra": int(np.sum(self.mesh.regions == i)),
+                                  "volume": vo(float(vol[self.mesh.regions == i].sum()), "volume")}
+                              for i, r in enumerate(self.mesh.region_names)},
+                  "materials": {m: {key: vo(v, key) if isinstance(v, (int, float)) and not isinstance(v, bool)
+                                    else copy.deepcopy(v) for key, v in spec.items()}
+                                for m, spec in materials.items()},
+                  "mesh": {"nodes": int(self.mesh.num_nodes), "tetrahedra": int(self.mesh.num_tets),
+                           "boundary_tags": sorted(self.mesh.tagged_faces)},
+                  "study": {"type": "single"}}
+        result["supports"] = dict(p["supports"])
+        for key in BUCKLING_LOADS + ACOUSTIC_KEYS:
+            if p.get(key) is not None:
+                result[key] = copy.deepcopy(p[key])
+        for key in DAMPING_KEYS:
+            result[key] = vo(0.0 if p.get(key) is None else float(p[key]), key)
+        u_amp = self.maximum_displacement_amplitude
+        u_node = np.sqrt((np.abs(np.asarray(self.response.displacement)) ** 2).sum(axis=2)).argmax(axis=1)
+        p_amp = self.maximum_pressure_amplitude
+        p_node = np.abs(np.asarray(self.response.acoustic_pressure)).argmax(axis=1)
+        result["frequencies"] = [
+            {"index": j + 1, "frequency": vo(float(f), "frequency"),
+             "maximum_displacement_amplitude": vo(float(u_amp[j]), "displacement"),
+             "maximum_displacement_node": int(u_node[j]),
+             "maximum_acoustic_pressure_amplitude": vo(float(p_amp[j]), "acoustic_pressure"),
+             "maximum_acoustic_pressure_node": int(p_node[j]),
+             "relative_residual": float(self.response.relative_residual[j])}
+            for j, f in enumerate(self.response.frequency)]
+        result["maximum_relative_residual"] = float(np.max(self.response.relative_residual))
+        results_common.dumps_summary(result)
+        return result
+
+
+def summary_vibroacoustic3d(doc) -> str:
+    doc.validate()
+    from .thermal import _authored
+    name, p = next(iter(doc.si["physics"].items()))
+    comp = doc.component
+    route = "meshine.extrude" if t3.is_extrude_route(comp) else "meshloom (experimental)"
+    loads = [key for key in BUCKLING_LOADS if p.get(key)]
+    fluid = [key for key in ACOUSTIC_KEYS if p.get(key)]
+    f = harmonic_frequencies(p)
+    damping = ", ".join(f"{key} {_authored(doc, f'physics.{name}.{key}')}" for key in DAMPING_KEYS
+                        if p.get(key) is not None) or "no damping"
+    media = vibro_media(doc)
+    return "\n".join([
+        f'{doc.si["name"]} (openphysics 0.3)',
+        f"  physics {name}: the coupled harmonic response of a solid and an acoustic fluid in one 3d component at "
+        f"{len(f)} frequency value(s); time convention exp(-i omega t)",
+        f"  component {comp.name}: {len(comp.features)} feature(s), mesh route {route}; element_size "
+        f"{_authored(doc, 'mesh.element_size')}; solid materials "
+        f"{[m for m, k in media.items() if k == 'solid']}, fluid materials {[m for m, k in media.items() if k == 'fluid']}",
+        f"  supports {dict(p.get('supports') or {})}; solid loads {', '.join(loads) or 'none'}; fluid conditions "
+        f"{', '.join(fluid) or 'none'}; {damping}; other solid faces free, other fluid faces rigid",
+        f"  result: {RESULT_FORMAT_VIBRO}; layout: {FIELD_LAYOUT_VIBRO}"])
+
+
 # ============================================================================= the kind mechanics3d
 
-def _by_type(elastic, modes, buckling, harmonic, transient):
+def _by_type(elastic, modes, buckling, harmonic, transient, vibro):
     def pick(doc, *args, **kwargs):
         kind = _type(doc)
-        fn = {MODES: modes, BUCKLING: buckling, HARMONIC: harmonic, TRANSIENT: transient}.get(kind, elastic)
+        fn = {MODES: modes, BUCKLING: buckling, HARMONIC: harmonic, TRANSIENT: transient,
+              VIBRO: vibro}.get(kind, elastic)
         return fn(doc, *args, **kwargs)
     return pick
 
 
 #: the static-stress and eigenfrequency kind of 3D solid mechanics
 KIND3D = register(PhysicsKind(
-    name=ELASTIC_KIND, types=frozenset({ELASTIC, MODES, BUCKLING, HARMONIC, TRANSIENT}), precedence=39,
+    name=ELASTIC_KIND, types=frozenset({ELASTIC, MODES, BUCKLING, HARMONIC, TRANSIENT, VIBRO}), precedence=39,
     validate=_by_type(validate_elasticity3d, validate_modes3d, validate_buckling3d, validate_harmonic3d,
-                      validate_transient3d),
-    run=_by_type(run_elasticity3d, run_modes3d, run_buckling3d, run_harmonic3d, run_transient3d),
+                      validate_transient3d, validate_vibroacoustic3d),
+    run=_by_type(run_elasticity3d, run_modes3d, run_buckling3d, run_harmonic3d, run_transient3d,
+                 run_vibroacoustic3d),
     summary=_by_type(summary_elasticity3d, summary_modes3d, summary_buckling3d, summary_harmonic3d,
-                     summary_transient3d),
+                     summary_transient3d, summary_vibroacoustic3d),
     result_types=(Elasticity3DRunResult, Modes3DRunResult, Buckling3DRunResult, Harmonic3DRunResult,
-                  Transient3DRunResult),
+                  Transient3DRunResult, Vibroacoustic3DRunResult),
     fresh_output=True,
     stage_refusal="{stage} is an EM 2D stage; use run(document) for 3D mechanics",
     slots=_slots_mechanics3d(), forms_03=frozenset({"v1"}), refuse_03=_refuse_03_elastic, geometry_3d=True))
