@@ -275,6 +275,32 @@ Validation (`tests/galerkin/test_maxwell3d_sweep.py`,
   9.48 and 18.96 GHz): max |S − S_stored| 2.5e-12 and 4.0e-12 (criterion 1e-6); the direct
   modal-port solve 1.4e-11 and 1.2e-11 (criterion 1e-9).
 
+The registered study (criteria fixed before the code; Linux x86_64, Python 3.13.18, NumPy 2.5.5,
+SciPy 1.18.1, 4 CPUs) ran six cases on 401 frequencies against the per-frequency solvers: the
+empty guide (W1), an ε_r 4 slab (W2), a 4 + 0.2i slab (W3) and an absorbing end (W4), all at
+m = 6, and the coax section with ε_r 10 (C1) and 10 + 0.5i (C2).
+
+| Criterion | Threshold | Result |
+|---|---|---|
+| max \|S − S_direct\| over 401 frequencies | 1e-6 | met: ≤ 1.8e-11 in every case |
+| \|S − Sᵀ\| | 1e-10 | met: ≤ 3.8e-14 |
+| largest singular value of S | 1 + 1e-8 | met in every case |
+| lossless TE10 energy, against the direct solve | 1e-6 | met: ≤ 6.3e-14 |
+| lossless coax C1: \|1 − Σ\|S\|²\| | 1e-8 | **registered, not met**: 1.2e-5, the same value as the direct solve and the independent scikit-fem sweep |
+| resonance of \|S11\| against the closed form, W2 | 5e-2 relative | met: 3.5e-3 |
+| resonances of C1 (9.48, 18.96 GHz) | 5e-3 relative | **registered, not met**: 8.0e-3 and 1.4e-2; the direct solve has its minimum at the same frequency (discretization, not reduction) |
+| closed form: reduced error minus direct error | 1e-6 | met: ≤ 3e-13 |
+| error decrease from the first to the last model | 4 decades | met for W2 (11.3); **registered, not met** for C1 (2.3: the three-sample model is already at 4e-9) |
+| residual at stop ≤ 1e-8 with the S criterion met | — | met in every case |
+| time, W2 at m = 8 (31,416 edges), 401 frequencies | ratio ≥ 5 | met: 92 s against 2,379 s (25.9) |
+
+The 1 − Σ|S|² of the lossless coax is power at the port faces outside the projected TEM mode: the
+discrete model does not conserve the projected power exactly, so the registered criterion assumed an
+identity that does not hold. The direct solves differ from the closed forms by 0.036 (W1), 0.14 (W2)
+and 0.18 (C1) at these meshes; that is discretization error, unchanged by the reduction. Peak memory of
+the m = 8 run was 1,144 MiB for the sweep and 1,023 MiB for the direct sweep, each in a fresh process;
+the cause of the difference was not measured.
+
 ## Limits
 
 - Edge elements of order 1 and 2 on straight-sided tetrahedra only; no curved geometry.
