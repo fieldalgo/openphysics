@@ -65,3 +65,20 @@ test('estimateCadRun returns the warning beside the words and is not a refusal',
  const tr=await R.estimateCadRun({post:async()=>({...answer,coupling:{iterations:9,iterations_worst:50,time_worst_s:6000}}),doc:tdoc,study:'study9',settings:{}});
  assert.match(tr.warning.en,/\(9 iterations per time step\)/);
 });
+
+test('the route\'s own warning is worded as given, and an answer with no warning key falls back to the numbers',async()=>{
+ const R=await import(base+'workspace-cad-run.mjs');
+ // the server decides: its params are used even where the numbers alone would say otherwise
+ const a={ok:true,tetrahedra:1,nodes:1,memory_mb:1,time_s:950,limits,coupling:{iterations:9,iterations_worst:50,time_worst_s:5000},
+  warning:{key:'time_over_limit',params:{time_s:950,limit_s:900,iterations:9}}};
+ const w=R.estimateWarning(a,{transient:true});
+ assert.deepEqual(w.params,{time_s:950,limit_s:900,iterations:9});
+ assert.equal(w.en,'The typical time, about 950 s (9 iterations per time step), is over the study time limit of 900 s. A coarser mesh shortens it. The run can still be started; it stops at the limit.');
+ const sweep={ok:true,limits,time_s:1900,points:[{ok:true,time_s:950},{ok:true,time_s:950}],warning:{key:'time_over_limit',params:{time_s:950,limit_s:900,points:[0.5,1]}}};
+ assert.match(R.estimateWarning(sweep).en,/^At points 0\.5, 1, the typical time, about 950 s at most,/);
+ // an unknown warning key is not worded as a time warning
+ assert.equal(R.estimateWarning({...a,warning:{key:'something_else',params:{}}}),null);
+ // no warning key: the rule from the numbers, as for a server before the route's warning
+ const {warning,...old}=a;
+ assert.deepEqual(R.estimateWarning(old).params,{time_s:950,limit_s:900,iterations:9});
+});
