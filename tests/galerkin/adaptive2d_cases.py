@@ -213,7 +213,7 @@ INITIAL_SIZE = {"L": 0.25, "P": 0.125, "W": 0.125, "S": 0.25}
 S_POLYGON = [(-1.0, -1.0), (1.0, -1.0), (1.0, 0.0), (0.0, 0.0), (0.0, 1.0), (-1.0, 1.0)]
 
 
-def mesher_for(name, size=None):
+def mesher_for(name, size=None, max_points=300_000):
     """mesher(size_fn) meshing the problem's polygon with meshine, all boundary edges tagged 'outer'."""
     from meshine import Domain, generate
     polygon = S_POLYGON if name == "S" else PROBLEMS[name].polygon
@@ -222,7 +222,7 @@ def mesher_for(name, size=None):
     def mesher(size_fn):
         domain = Domain(size=size)
         domain.add_region("body", polygon)
-        return generate(domain, "outer", size_fn=size_fn)
+        return generate(domain, "outer", size_fn=size_fn, max_points=max_points)
     return mesher
 
 
@@ -261,3 +261,26 @@ def energy_norm(result):
                         - (p[:, 2, 0] - p[:, 0, 0]) * (p[:, 1, 1] - p[:, 0, 1]))
     g = solution_gradient(result.mesh.nodes, result.mesh.triangles, result.temperature, result.edges, bary)
     return float(np.sqrt(np.sum(np.einsum("q,mqd->m", w, g ** 2) * area)))
+
+
+def window(rows):
+    """The rows with N >= N_end / 30 (the registered fit window)."""
+    n_end = rows[-1]["N"]
+    return [r for r in rows if r["N"] >= n_end / 30]
+
+
+def uniform(name, node_limit=100_000):
+    """Uniform meshes of size 0.25 * 2^-j (one solve each) until N >= node_limit: rows of N and error.
+
+    The rule reaches one mesh past node_limit (about 4e5 nodes on L), beyond meshine's default point cap,
+    which these meshes lift."""
+    from galerkin.adaptive import solve_steady_heat_adaptive
+    rows, j = [], 0
+    while True:
+        r = solve_steady_heat_adaptive(mesher_for(name, 0.25 * 2.0 ** -j, max_points=None), relative_tolerance=1e-6,
+                                       node_count_limit=10 ** 9, iteration_limit=1, **data_for(name))
+        error, _ = energy_error(PROBLEMS[name], r.mesh.nodes, r.mesh.triangles, r.temperature, None)
+        rows.append({"N": r.history[-1].degree_of_freedom_count, "error": error})
+        if rows[-1]["N"] >= node_limit:
+            return rows
+        j += 1
