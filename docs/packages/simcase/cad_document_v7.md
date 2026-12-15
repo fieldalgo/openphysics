@@ -366,7 +366,8 @@ replying with the worker's `--step-list` reply plus `sha256` and `bytes` of `tex
 Both take the Host and Origin checks of the other CAD routes. A document without its files' `text` is
 at most 131 072 bytes of JSON (the version 6 limit); a CAD request body (replay, mesh, heat, list,
 export) is at most 131 072 + 2 × 10 485 760 bytes, refused with HTTP 413 before it is parsed. Studio
-waits for the worker at most 20 s plus 3 s per MiB of file text in the request; past it the request is
+waits for the worker at most 20 s plus 3 s per MiB of file text in the request (the replay for meshing,
+the `--plc` request: 30 s plus 3 s per MiB since [stage 7c](cad_stage7c.md#36-the-replay-for-meshing-waits-30-s), with the user's approval); past it the request is
 refused with `CAD_WORKER` `params.reason` `timeout`. (A whole read takes about 1.4 s per MiB and a
 selected solid well under 1 s at 20 MiB on a 4-core Linux machine with the pinned kernel; a single dense
 solid near the limit may still time out, and is refused rather than waited for.)
