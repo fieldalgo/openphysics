@@ -946,6 +946,47 @@ def tr8():
         tr8_identity(runner, cid)
 
 
+def tr9_document(relaxation):
+    s = CASES["TR9"]["setup"]
+    material = {"thermal_conductivity": 10.0, "electrical_conductivity": s["electrical_conductivity"]}
+    conditions = [("potential", [LEFT], {"volts": 0.1}), ("potential", [RIGHT], {"volts": 0.0}),
+                  ("fixed_temperature", [LEFT, RIGHT], {"kelvin": 300.0})]
+    joule = study(STUDY, "joule", mesh=s["mesh"], electric_mesh=s["electric_mesh"],
+                  coupling={"relaxation": relaxation})
+    return document("plate", material, conditions, [joule])
+
+
+# contract version 14 section 5: the default coupling tolerance_k
+DEFAULT_TOLERANCE_K = 1e-6
+
+
+@case("TR9")
+def tr9():
+    """EJ2's bar on two meshes with a conductivity falling steeply with temperature (negative feedback): at
+    relaxation 1 refused with CAD_COUPLING iterations, the temperature change above the tolerance and the words
+    suggesting a lower relaxation; at 0.5 converged, its iteration count recorded as measured."""
+    s, expect = CASES["TR9"]["setup"], CASES["TR9"]["expect"]
+    (r1, r05) = (r["relaxation"] for r in s["runs"])
+    h = s["mesh"]["h_mm"]
+    reply = run(tr9_document(r1), h)
+    got = reply.get("params") or {}
+    print(f"TR9 relaxation {r1}: {reply.get('code')} {json.dumps(got)}; words: {reply.get('refused')}")
+    assert reply.get("ok") is False and reply.get("code") == expect["relaxation_1"]["refused"], reply
+    assert got.get("reason") == expect["relaxation_1"]["reason"], got
+    assert got["temperature_change_k"] > DEFAULT_TOLERANCE_K, got
+    assert "relaxation" in reply.get("refused", ""), reply.get("refused")
+    rec = accepted(tr9_document(r05), h)
+    check_shape(rec, repeated=True)
+    c = rec.coupling
+    print(f"TR9 relaxation {r05}: converged in {c['iterations']} iterations, last changes "
+          f"{c['temperature_change_k'][-1]:.3e} K and {c['conductivity_change_rel'][-1]:.3e}; transfers "
+          f"{[(t['field'], t['transfers_made']) for t in rec.transfers]}")
+    assert c["temperature_change_k"][-1] <= DEFAULT_TOLERANCE_K, c
+
+
+tr9.documents = lambda: [tr9_document(r["relaxation"]) for r in CASES["TR9"]["setup"]["runs"]]
+
+
 @pytest.mark.parametrize("cid", sorted(CASES))
 def test_case(cid):
     RUNNERS[cid]()
