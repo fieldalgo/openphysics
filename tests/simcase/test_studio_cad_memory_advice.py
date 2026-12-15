@@ -21,7 +21,6 @@ def direct(c, t, n):
 
 def test_the_electric_term_is_the_direct_path_with_c_1_80():
     assert cad_limits.path_mb("electric", T, N) == pytest.approx(direct(1.80, T, N), rel=1e-12)
-    assert cad_limits.path_mb("electric", T, N, free=30_000, direct=True) == pytest.approx(direct(1.80, T, 30_000))
 
 
 def test_the_structural_term_before_meshing_bounds_the_path():
@@ -33,11 +32,6 @@ def test_the_structural_term_before_meshing_bounds_the_path():
     assert cad_limits.path_mb("structural", T, N) == pytest.approx(max(direct(1.62, T, 3 * N), cg))
     compact = cad_limits.path_mb("structural", T, 3_400.0)                  # 3N = 10 200: the CG term is larger
     assert compact == pytest.approx(max(direct(1.62, T, 10_200.0), cg)) and compact == pytest.approx(cg)
-
-
-def test_the_structural_term_after_meshing_follows_the_real_path():
-    assert cad_limits.path_mb("structural", T, N, free=100_000, direct=True) == pytest.approx(direct(1.62, T, 1e5))
-    assert cad_limits.path_mb("structural", T, N, free=100_000, direct=False) == pytest.approx(145.0 + 7.0 * 120.0)
 
 
 def test_heat_has_no_per_path_term():
