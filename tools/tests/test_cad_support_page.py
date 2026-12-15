@@ -156,6 +156,7 @@ def test_the_largest_run_and_the_time_band(tmp_path):
     assert "| Steady heat | Part document | 40:1 bar | 394,000 | 80.0 | 3,562.0 | macOS | S3 |" in text
     assert "| Structural | Part document | 4:2:1 plate | 56,089 | 9.5 | 1,050.6 | Linux | S3 |" in text
     assert "| Sweep | Part document | SW2.q1 | 3,300 | 4.2 | 210.0 | Linux | S3 |" in text
+    assert "| Sweep | Part document | SW2 | closed form | 2 | 3,300 | 1 / 1 |" in text
     # 21.37 / 20 and 80 / 50; the structural run gives no estimate
     assert "| Steady heat | 2 | 1.07–1.60 |" in text
     assert "| Structural |" not in text.split("### Time model error")[1].split("### Limits")[0]
@@ -194,7 +195,7 @@ def test_every_number_in_the_tables_comes_from_the_inventory_or_is_derived_from_
             if not line.startswith("| ") or line.startswith("|---"):
                 continue
             line = re.sub(r"`[^`]*`", "", line)                          # source files and commits, verbatim
-            line = re.sub(r"\b(S\d+|B1|A3|S7|H1|SW9|SW2\.q1)(?![\w.])", "", line)  # source labels and case ids
+            line = re.sub(r"\b(S\d+|B1|A3|S7|H1|SW9|SW2\.q1|SW2)(?![\w.])", "", line)  # source labels and case ids
             line = re.sub(r"\d+ cores|\d+코어", "", line)                  # machine words, recorded text
             line = re.sub(r"4:2:1 (plate|판)|40:1 (bar|막대)", "", line)      # shape names, recorded words
             for token in re.findall(r"\d[\d,.]*(?:e-?\d+)?", line):
@@ -304,6 +305,11 @@ def broken(tmp_path, change):
 def test_the_inventory_rules(tmp_path, change, message):
     with pytest.raises(page.InventoryError, match=re.escape(message)):
         page.check_inventory(broken(tmp_path, change), tmp_path)
+
+
+def test_registered_cases_are_named_once_in_natural_order():
+    assert sorted(["AS30", "AS4", "AS4R", "AS10"], key=page.natural) == ["AS4", "AS4R", "AS10", "AS30"]
+    assert page.registered_case("EL1.loads_n") == "EL1" and page.registered_case("B1") == "B1"
 
 
 def test_numbers_as_text():
