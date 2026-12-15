@@ -66,6 +66,18 @@ def time_limit(doc):
     return 20 + 3 * _file_text_bytes(doc) / (1024 * 1024)
 
 
+#: s, the base of the limit on the worker's ``--plc`` replay (the replay for meshing), which samples every face
+#: of every body: 30 s, where the other worker requests keep 20 s (user's approval, stage 7c). Measured on the
+#: 400-face sweep model F = 400 (holes_f400): 16.4 to 21.8 s across the CI runner and macOS, one 20 s timeout.
+PLC_TIME_BASE_S = 30
+
+
+def plc_time_limit(doc):
+    """Seconds Studio waits for the worker's ``--plc`` replay of ``doc``: ``PLC_TIME_BASE_S`` plus 3 s per
+    MiB of file text."""
+    return PLC_TIME_BASE_S + 3 * _file_text_bytes(doc) / (1024 * 1024)
+
+
 def _encoded(doc):
     """(request bytes, None) or (None, refusal): the document as the worker reads it, after the
     section 10 limit on its JSON without the files' text."""
@@ -271,7 +283,8 @@ def replay(doc, *, for_mesh=False, h_mm=None, curve_tolerance_mm=None):
                 args.append(f"--h-mm={float(h_mm)!r}")
             if curve_tolerance_mm is not None:
                 args.append(f"--curve-tolerance-mm={float(curve_tolerance_mm)!r}")
-        job = subprocess.run(args, input=raw, capture_output=True, timeout=time_limit(doc), check=True,
+        job = subprocess.run(args, input=raw, capture_output=True,
+                             timeout=plc_time_limit(doc) if for_mesh else time_limit(doc), check=True,
                              env=worker_env())
         result = json.loads(job.stdout)
         if not result["ok"]:
