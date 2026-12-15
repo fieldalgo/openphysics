@@ -10,7 +10,7 @@ import scipy.sparse as sp
 from scipy.sparse.csgraph import connected_components
 from scipy.sparse.linalg import splu
 
-from .factorizations import note as _note
+from .core.factor_notes import note as _note
 
 from ._heat_kernels import source_load_3d as _source_load_3d
 from ._public import refuse_text
