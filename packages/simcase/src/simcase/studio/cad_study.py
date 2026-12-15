@@ -1109,6 +1109,8 @@ def solve(volume_mesh, inputs, report=None):
     if inputs["kind"] in STRUCTURAL_KINDS:
         from . import cad_structure
         return cad_structure.solve(volume_mesh, inputs, report)
+    if isinstance(volume_mesh, list):
+        return _solve_meshes(volume_mesh, inputs, report)
     mesh = Mesh(volume_mesh, inputs)
     kind = inputs["kind"]
     if kind == "joule" and coupled_joule(inputs):
@@ -1136,6 +1138,40 @@ def solve(volume_mesh, inputs, report=None):
         else dict(electric=out_values["electric"], heat=out_values["heat"])
     # a joule record's generated_w includes the body's joule_w: the Joule heat is part of its source
     return dict(solver_version=version, values=values, **_field_and_surface(mesh, inputs, electric, temperatures, saved))
+
+
+def _solve_meshes(volumes, inputs, report):
+    """A ``joule`` run whose electric part has its own mesh (cad_document_v15.md sections 8 to 10): the
+    electric solve on its mesh, the Joule heat projected onto the heat mesh (section 9.3), the heat solve
+    there; the record's top-level field is the heat mesh's, with the projected ``joule_w_m3``, and the
+    electric mesh's field and surface are its ``meshes`` entry's."""
+    from . import cad_transfer
+    if coupled_joule(inputs):
+        raise ValueError("a coupled joule run across meshes is not implemented yet")
+    meshes = cad_transfer.Meshes(volumes, inputs, Mesh)
+    emesh, hmesh = meshes.of("electric"), meshes.of("heat")
+    values = {}
+    report("electric")
+    try:
+        electric, version, values["electric"] = solve_electric(emesh, inputs)
+    except ValueError as exc:
+        return dict(ok=False, code="CAD_ELECTRIC", refused=f"The electric solve failed: {exc}",
+                    params=dict(reason="balance", error_rel=getattr(exc, "balance_error", None)))
+    try:
+        joule = meshes.project("electric", "heat", "joule_w_m3", np.asarray(electric.joule_power_density, dtype=float))
+    except cad_transfer.Refused as refused:
+        return refused.answer
+    report("heat")
+    try:
+        temperatures, version, values["heat"], saved = solve_heat(hmesh, inputs, joule,
+                                                                  report=lambda k: report("heat", k))
+    except ValueError as exc:
+        return heat_refusal(exc)
+    out = _field_and_surface(hmesh, inputs, None, temperatures, saved)
+    out["field"]["joule_w_m3"] = cad_replay._packed(joule, "<f8")
+    others = {str(meshes.index("electric")): _field_and_surface(emesh, inputs, electric, None, None)}
+    return dict(solver_version=version, values=values, **out, meshes=others,
+                transfers=meshes.transfers(transient(inputs["study"])))
 
 
 def heat_refusal(exc):
@@ -1184,9 +1220,8 @@ def _field_and_surface(mesh, inputs, electric, temperatures, saved):
 
 # ---- the record ------------------------------------------------------------------------------------------
 
-def record(run_id, model, study, built, solved, solid):
-    surface = cad_heat._surface(solved["surface"], solid, built["key"])
-    s = solved["surface"]
+def _record_surface(s, solid, key):
+    surface = cad_heat._surface(s, solid, key)
     for key in ("temperature", "potential", "displacement", "von_mises", "principal_max", "principal_min"):
         if key in s:
             surface[key] = s[key]
@@ -1195,15 +1230,93 @@ def record(run_id, model, study, built, solved, solid):
                        temperature_max=dict(value=s["temperature_range"][1], unit="K"))
     for key, value in s.get("stress_ranges", {}).items():
         surface[key] = dict(value=value, unit="Pa")
-    settings = dict(h_mm=built["settings"]["h_mm"],
-                    **({"curve_tolerance_mm": built["settings"]["curve_tolerance_mm"]}
-                       if "curve_tolerance_mm" in built["settings"] else {}))
+    return surface
+
+
+def _settings(built):
+    return dict(h_mm=built["settings"]["h_mm"],
+                **({"curve_tolerance_mm": built["settings"]["curve_tolerance_mm"]}
+                   if "curve_tolerance_mm" in built["settings"] else {}))
+
+
+def record(run_id, model, study, built, solved, solid, meshes=None):
+    """The run's record. ``meshes`` (``mesh_run``'s, several meshes, cad_document_v15.md section 10) adds
+    ``meshes`` after ``mesh``, each other mesh's entry with its ``field`` and ``surface`` (from the child's
+    ``meshes``), and ``transfers`` after ``versions``."""
+    surface = _record_surface(solved["surface"], solid, built["key"])
+    settings = _settings(built)
     adapter = STRUCTURAL_ADAPTER_VERSION if study["kind"] in STRUCTURAL_KINDS else ANALYSIS_ADAPTER_VERSION
     versions = dict(**built["versions"], galerkin=solved["solver_version"], analysis_adapter=adapter)
     from . import cad_assembly
-    return cad_assembly.with_instances(dict(result=solved.get("result", RESULTS[study["kind"]]), run=run_id, document=model, study=study["id"], settings=settings,
-                mesh_key=built["key"], mesh=built["stats"], versions=versions, values=solved["values"], maps="kept",
-                field=solved["field"], surface=surface))
+    out = dict(result=solved.get("result", RESULTS[study["kind"]]), run=run_id, document=model, study=study["id"],
+               settings=settings, mesh_key=built["key"], mesh=built["stats"])
+    if meshes:
+        maps = solved.get("meshes", {})
+        entries = []
+        for i, m in enumerate(meshes):
+            entry = dict(parts=m["parts"], mesh_key=m["built"]["key"], settings=_settings(m["built"]),
+                         nodes=m["built"]["stats"]["nodes"], tetrahedra=m["built"]["stats"]["tetrahedra"])
+            if not m["own"]:
+                got = maps[str(i)]
+                entry.update(field=got["field"], surface=_record_surface(got["surface"], m["prepared"]["solid"],
+                                                                         m["built"]["key"]))
+            entries.append(entry)
+        out["meshes"] = entries
+    out["versions"] = versions
+    if meshes:
+        out["transfers"] = solved.get("transfers", [])
+    out.update(values=solved["values"], maps="kept", field=solved["field"], surface=surface)
+    return cad_assembly.with_instances(out)
+
+
+def deviations(solid):
+    """{body: the largest ``deviation_mm`` of its curved faces} in a --plc reply (cad_document_v15.md section
+    9.4; a body without curved faces is left out, its deviation 0)."""
+    out = {}
+    for c in (solid.get("plc") or {}).get("curved", []):
+        for b in cad_mesh.tag_bodies(c["tag"]):
+            out[b] = max(out.get(b, 0.0), float(c["deviation_mm"]))
+    return out
+
+
+def mesh_run(checked, jobs):
+    """Mesh a checked run and check each mesh's limits: ``{"built", "meshes", "volume", "inputs"}`` or a
+    refusal. One mesh is version 14's (``volume`` its volume mesh, the limits of version 12). Several
+    (cad_document_v15.md section 8) are meshed in the order of the parts, each against its own parts' memory
+    and, holding the heat part, the transient history's size; ``volume`` is then the list of their volume
+    meshes and ``inputs["meshes"]`` tells the child which parts each holds, which is the study's own, and each
+    body's curve deviation in its PLC."""
+    from . import cad_limits, cad_parts
+    prepared, bonded, model = checked["prepared"], checked["bonded"], checked["model"]
+    meshes = checked.get("meshes") or []
+    if len(meshes) <= 1:
+        built = cad_mesh.mesh(dict(prepared, doc=model), jobs=jobs, solve=solve_profile(checked))
+        if not built["ok"]:
+            return built
+        nodes = len(cad_mesh.split_nodes(cad_mesh.unpack_mesh(built["volume_mesh"]), set(bonded))["nodes_m"])
+        refusal = limit_refusal(timed(checked), nodes) or memory_refusal(checked, built, nodes)
+        if refusal:
+            return refusal
+        return dict(built=built, meshes=None, volume=built["volume_mesh"], inputs=inputs_of(checked))
+    kinds, steps = solve_profile(checked)
+    done = []
+    for m in meshes:
+        mine = cad_parts.kinds_of(m["parts"], kinds)
+        built = cad_mesh.mesh(dict(m["prepared"], doc=model), jobs=jobs, solve=(mine, steps))
+        if not built["ok"]:
+            return built
+        nodes = len(cad_mesh.split_nodes(cad_mesh.unpack_mesh(built["volume_mesh"]), set(bonded))["nodes_m"])
+        refusal = (limit_refusal(timed(checked), nodes) if "heat" in m["parts"] else None) or \
+            cad_limits.after_meshing_refusal(mine, built["stats"]["tetrahedra"], nodes, steps)
+        if refusal:
+            return refusal
+        done.append(dict(parts=list(m["parts"]), settings=dict(m["settings"]), prepared=m["prepared"], built=built,
+                         own=m["prepared"] is prepared))
+    inputs = inputs_of(checked)
+    inputs["meshes"] = [dict(parts=m["parts"], own=m["own"], key=m["built"]["key"],
+                             deviation_mm=deviations(m["prepared"]["solid"])) for m in done]
+    own = next(m for m in done if m["own"])
+    return dict(built=own["built"], meshes=done, volume=[m["built"]["volume_mesh"] for m in done], inputs=inputs)
 
 
 def run(doc, study_id, h_mm=None, curve_tolerance_mm=None, *, jobs):
@@ -1217,15 +1330,11 @@ def run(doc, study_id, h_mm=None, curve_tolerance_mm=None, *, jobs):
     checked = check(doc, study_id, h_mm, curve_tolerance_mm)
     if "refusal" in checked:
         return checked["refusal"]
-    prepared, study, bonded = checked["prepared"], checked["study"], checked["bonded"]
-    built = cad_mesh.mesh(dict(prepared, doc=checked["model"]), jobs=jobs, solve=solve_profile(checked))
-    if not built["ok"]:
-        return built
-    inputs = inputs_of(checked)
-    nodes = len(cad_mesh.split_nodes(cad_mesh.unpack_mesh(built["volume_mesh"]), set(bonded))["nodes_m"])
-    refusal = limit_refusal(timed(checked), nodes) or memory_refusal(checked, built, nodes)
-    if refusal:
-        return refusal
+    prepared, study = checked["prepared"], checked["study"]
+    meshed = mesh_run(checked, jobs)
+    if not meshed.get("ok", True):
+        return meshed
+    built, inputs = meshed["built"], meshed["inputs"]
     run_id = uuid.uuid4().hex
     if not jobs.claim_slot(run_id):
         return _refused("CAD_HEAT_BUSY", "A 3D computation is running. Try again when it finishes.")
@@ -1238,7 +1347,7 @@ def run(doc, study_id, h_mm=None, curve_tolerance_mm=None, *, jobs):
                                 stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                                 env={**os.environ, "PYTHONPATH": os.pathsep.join(sys.path)})
         try:
-            stdout, stderr = proc.communicate(json.dumps([built["volume_mesh"], inputs]).encode(), timeout=TIME_LIMIT_S)
+            stdout, stderr = proc.communicate(json.dumps([meshed["volume"], inputs]).encode(), timeout=TIME_LIMIT_S)
         except subprocess.TimeoutExpired:
             proc.kill()
             proc.communicate()
@@ -1252,7 +1361,7 @@ def run(doc, study_id, h_mm=None, curve_tolerance_mm=None, *, jobs):
         child = solved.pop("measured", None)
         if "refused" in solved:
             return solved
-        out = record(run_id, doc, study, built, solved, prepared["solid"])
+        out = record(run_id, doc, study, built, solved, prepared["solid"], meshed["meshes"])
         out["measured"] = cad_measured.measured(t0, child_start, child)
         return dict(ok=True, record=out)
     except subprocess.TimeoutExpired:

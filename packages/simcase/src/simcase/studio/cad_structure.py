@@ -558,43 +558,63 @@ def _range(exc, inputs, prop=None):
 
 
 def solve(volume_mesh, inputs, report):
-    """``{solver_version, values, field, surface}`` of a structural study, or a refusal."""
+    """``{solver_version, values, field, surface}`` of a structural study, or a refusal. ``volume_mesh`` is a
+    list on several meshes (cad_document_v15.md sections 8 to 10): each part solves on its own mesh, the
+    Joule heat is projected onto the heat mesh and the temperature interpolated onto the structure's."""
     from simcase import TableRangeError
-    mesh = study_runs.Mesh(volume_mesh, inputs)
+    from . import cad_transfer
+    if isinstance(volume_mesh, list):
+        meshes = cad_transfer.Meshes(volume_mesh, inputs, study_runs.Mesh)
+        mesh, hmesh = meshes.of("structure"), meshes.of("heat")
+        emesh = meshes.of("electric") if "electric" in inputs else hmesh
+    else:
+        meshes = None
+        mesh = hmesh = emesh = study_runs.Mesh(volume_mesh, inputs)
     s = inputs["structure"]
     el = _Elastic(mesh, s)
     values, temperature, load_time, version, coupled = {}, None, None, None, False
-    electric = None
-    if inputs["kind"] == "thermo_structural":
-        report("heat")
-        hv = inputs["heat_study"]
-        heat_inputs = dict(inputs, study=hv, kind=hv["kind"])
-        if thermoelastic(inputs["study"], hv if hv["kind"] != "steady_heat" else None):
-            return _solve_thermoelastic(mesh, inputs, heat_inputs, el, report)
-        if study_runs.coupled_joule(heat_inputs):
-            run = study_runs.solve_transient_coupled_joule if study_runs.transient(hv) else study_runs.solve_coupled_joule
-            got = run(mesh, heat_inputs, report, keep=True)
-            if "refused" in got:
-                return got
-            values, version, coupled = got["values"], got["version"], True
-            temps = got["temperatures"]
-        else:
-            joule = None
-            if "electric" in inputs:
+    electric, heat_temperature = None, None
+    try:
+        if inputs["kind"] == "thermo_structural":
+            report("heat")
+            hv = inputs["heat_study"]
+            heat_inputs = dict(inputs, study=hv, kind=hv["kind"])
+            if thermoelastic(inputs["study"], hv if hv["kind"] != "steady_heat" else None):
+                if meshes is not None:
+                    raise ValueError("coupled thermo-elasticity across meshes is not implemented yet")
+                return _solve_thermoelastic(mesh, inputs, heat_inputs, el, report)
+            if study_runs.coupled_joule(heat_inputs):
+                if emesh is not hmesh:
+                    raise ValueError("a coupled joule loop across meshes is not implemented yet")
+                run = study_runs.solve_transient_coupled_joule if study_runs.transient(hv) else study_runs.solve_coupled_joule
+                got = run(hmesh, heat_inputs, report, keep=True)
+                if "refused" in got:
+                    return got
+                values, version, coupled = got["values"], got["version"], True
+                temps = got["temperatures"]
+            else:
+                joule = None
+                if "electric" in inputs:
+                    try:
+                        electric, _, values["electric"] = study_runs.solve_electric(emesh, heat_inputs)
+                    except ValueError as exc:
+                        return dict(ok=False, code="CAD_ELECTRIC", refused=f"The electric solve failed: {exc}",
+                                    params=dict(reason="balance", error_rel=getattr(exc, "balance_error", None)))
+                    joule = electric.joule_power_density
+                    if emesh is not hmesh:
+                        joule = meshes.project("electric", "heat", "joule_w_m3", np.asarray(joule, dtype=float))
                 try:
-                    electric, _, values["electric"] = study_runs.solve_electric(mesh, heat_inputs)
+                    temps, version, values["heat"], saved = study_runs.solve_heat(hmesh, heat_inputs, joule,
+                                                                                  report=lambda k: report("heat", k))
                 except ValueError as exc:
-                    return dict(ok=False, code="CAD_ELECTRIC", refused=f"The electric solve failed: {exc}",
-                                params=dict(reason="balance", error_rel=getattr(exc, "balance_error", None)))
-                joule = electric.joule_power_density
-            try:
-                temps, version, values["heat"], saved = study_runs.solve_heat(mesh, heat_inputs, joule,
-                                                                              report=lambda k: report("heat", k))
-            except ValueError as exc:
-                return study_runs.heat_refusal(exc)
-        temperature = np.asarray(temps[-1], dtype=float)
-        if study_runs.transient(hv):
-            load_time = float(study_runs.times_of(hv)[0][-1])
+                    return study_runs.heat_refusal(exc)
+            temperature = heat_temperature = np.asarray(temps[-1], dtype=float)
+            if hmesh is not mesh:
+                temperature = meshes.interpolate("heat", "structure", heat_temperature)
+            if study_runs.transient(hv):
+                load_time = float(study_runs.times_of(hv)[0][-1])
+    except cad_transfer.Refused as refused:
+        return refused.answer
     report("structure")
     try:
         solution, version, element = el.solve(temperature)
@@ -613,6 +633,22 @@ def solve(volume_mesh, inputs, report):
     result = dict(solver_version=version, values=values, field=out["field"], surface=out["surface"])
     if v3:
         result["result"] = "cad-structural-v3"
+    if meshes is not None:
+        # each other mesh keeps its geometry and its parts' fields; a target keeps what it received
+        # (cad_document_v15.md section 10): the heat mesh the projected Joule heat, the structure's (the
+        # top-level field) the interpolated temperature
+        others = {}
+        projected = electric is not None and emesh is not hmesh
+        if hmesh is not mesh:
+            others[str(meshes.index("heat"))] = study_runs._field_and_surface(hmesh, inputs, None, [heat_temperature],
+                                                                             None)
+        heat_field = result["field"] if hmesh is mesh else others[str(meshes.index("heat"))]["field"]
+        if projected:
+            heat_field["joule_w_m3"] = cad_replay._packed(joule, "<f8")
+            if emesh is not mesh:
+                others[str(meshes.index("electric"))] = study_runs._field_and_surface(emesh, inputs, electric, None,
+                                                                                     None)
+        result.update(meshes=others, transfers=meshes.transfers(study_runs.transient(inputs["heat_study"])))
     return result
 
 

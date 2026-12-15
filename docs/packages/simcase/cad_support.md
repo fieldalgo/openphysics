@@ -128,6 +128,15 @@ adds, for each mesh, the largest of its parts' terms above the base. `time_s` co
 each mesh, and a coupled study repeats only the solve terms. Transfer time is not modelled (version 15
 section 8).
 
+**Field transfer.** Between two meshes the server moves the temperature by P1 interpolation
+(heat to structure, heat to electric) and the Joule heat by a conservative projection rescaled per body
+(electric to heat), through simcase's `interpolate_nodal3d` and `project_density3d`. A target point
+outside its body in the source mesh is accepted within the body's limit: the two meshes' curve deviations
+of the body plus 10⁻⁶ of its bounding-box diagonal, at least 10⁻⁶ mm. Beyond the limit, or between
+meshes of different bodies, the run is refused with `CAD_TRANSFER` `outside` or `bodies`. The record
+adds `meshes` and `transfers`, and each target mesh keeps the field it received (version 15 sections 9
+and 10). A coupled loop across meshes is not implemented yet: it fails with the generic `CAD_HEAT`.
+
 ### Runs and their limits
 
 | Limit | Value | Refusal |
