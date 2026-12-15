@@ -141,6 +141,7 @@ def test_k2prime_iterations_from_n4_to_n8_reported(case, record_property):
     # Registered gate it(8)/it(4) <= 1.3: not met (module docstring); reported.
     it = _ratios(case, (4, 8), record_property, f"k2p_{case}")
     record_property(f"k2p_{case}_ratio", it[8]/it[4])
+    assert it[8]/it[4] <= 1.3, it                              # as registered; fails (not for landing)
 
 
 def test_k2prime_one_inner_iteration_reported(record_property, monkeypatch):
@@ -182,7 +183,7 @@ if t.HEAVY:
         assert gm[0] >= 2.8 and gm[1] >= 1.8 and gm[2] >= 1.8 and np.max(np.abs(gm - direct)) <= 0.01, (gm, direct)
 
     def test_k4prime_inner_n8_reported(record_property):
-        _check(8, record_property, assert_gate=False)
+        _check(8, record_property)                             # as registered; fails (not for landing)
 
     @pytest.mark.parametrize("n", [16, 24])
     def test_k5prime_size_time_and_accuracy(n, record_property):

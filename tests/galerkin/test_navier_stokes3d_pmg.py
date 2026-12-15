@@ -36,6 +36,7 @@ def test_k2prime_pmg_iterations_from_n4_to_n8_reported(case, record_property):
     # Registered gate it(8)/it(4) <= 1.3 for both cases: not met (the manufactured case, 1.304); reported.
     it = _ratios(case, (4, 8), record_property, f"k2p_pmg_{case}")
     record_property(f"k2p_pmg_{case}_ratio", it[8]/it[4])
+    assert it[8]/it[4] <= 1.3, it                              # as registered; fails for "m" (not for landing)
 
 
 def test_k2prime_pmg_smoothing_only_breaks_the_gate(record_property, monkeypatch):
@@ -55,6 +56,7 @@ if t.HEAVY:
         # Registered gates it(8)/it(4) <= 1.3 and it(16)/it(8) <= 1.2: not met; reported.
         it = _ratios(case, (4, 8, 16), record_property, f"k2p_pmg_{case}_n16")
         record_property(f"k2p_pmg_{case}_n16_ratios", (it[8]/it[4], it[16]/it[8]))
+        assert it[8]/it[4] <= 1.3 and it[16]/it[8] <= 1.2, it  # as registered; fails (not for landing)
 
     def test_k1prime_pmg(record_property):
         out = k1prime(record_property, "k1p_pmg")
@@ -71,7 +73,7 @@ if t.HEAVY:
 
     def test_k4prime_pmg_n16_reported(record_property):
         # Registered gate at Re 400: not met at n = 16 (0.528 against 0.5); reported.
-        _check(16, record_property, assert_gate=False)
+        _check(16, record_property)                            # as registered; fails (not for landing)
 
     @pytest.mark.parametrize("n", [16, 24])
     def test_k5prime_pmg_size_time_and_accuracy(n, record_property):
