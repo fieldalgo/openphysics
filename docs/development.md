@@ -449,7 +449,8 @@ ten test files it brings that the table did not list from local one-thread times
 `tests/galerkin/test_magnetostatics3d_derivatives.py` the longest at 720 seconds (about 12 minutes with JAX and
 PyTorch, which the source parts install), until a CI run measures them. The planar contact test files (six, each under a second) enter the same way (1002 test files). The three axisymmetric TM0 sweep test files enter the
 same way at their local one-thread times on an otherwise idle machine (27.3, 46.9 and 79.8 seconds; 1011 test
-files, 856.7 minutes).
+files, 856.7 minutes). The 18 other test files the batch of 2026-12-15h adds enter the same way (0.5 to 70.5 seconds;
+1035 test files, 865.1 minutes).
 `tests/galerkin/test_transient_heat3d_factorizations.py` is taken only from the four runs after its
 fixture stopped collecting garbage after every factorization (30.8 s; 1464.8 s in the two runs
 before, when the collections grew with the objects of the tests before it in its part). Before it, the files of two series were missing and
