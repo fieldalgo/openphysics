@@ -130,6 +130,24 @@ test('resolveCadFileSolids: kept, remapped, or refused (section 1.4)',async()=>{
  assert.deepEqual(run([a,[362,['Boxes'],6,1000,[25,5,5],[0]],[400,['Boxes'],6,1000,[15,5,5],[0]]]).remaps,[{import:'import4',from:362,to:400,occurrence:[0]}]);
 });
 
+test('the solid at the number with another face count and no other candidate: a remap from N to N',async()=>{
+ const F=await import(root+'workspace-cad-features.mjs'),S=await import(root+'workspace-cad-schema.mjs'),P=await import(root+'workspace-cad-physics.mjs');
+ const imports=[{op:'import',id:'import2',item:250,occurrence:[0]}];
+ const before=listing([250,['Slab'],6,1000,[5,5,5],[0]]).solids;
+ assert.deepEqual(F.resolveCadFileSolids(imports,before,listing([250,['Slab'],7,874,[5,5,5],[0]]).solids),
+  {refused:null,remaps:[{import:'import2',from:250,to:250,occurrence:[0]}]});
+ // the document: the item stays, the faces go unresolved, the notice lists the remap
+ const text='ISO-10303-21;\nEND-ISO-10303-21;\n',next='ISO-10303-21;\nHEADER;\nEND-ISO-10303-21;\n';
+ const doc=S.validateCadDocument({format:'openphysics-cad',version:13,name:'File',unit:'mm',next_id:5,
+  files:[{id:'file1',name:'a.step',...S.fileDigest(text),text}],workplanes:[],
+  commands:[{op:'import',id:'import2',file:'file1',body:'body3',item:250,occurrence:[0]}],materials:[],bodies:[],interfaces:[],
+  conditions:[{id:'bc4',kind:'fixed_temperature',kelvin:300,faces:['body3/import2/face/7'],unresolved:[]}],studies:[]});
+ const out=F.replaceCadFile(doc,'file1',{name:'b.step',text:next,listed:{before:{ok:true,solids:before},after:listing([250,['Slab'],7,874,[5,5,5],[0]])}});
+ assert.equal(out.commands[0].item,250);
+ assert.deepEqual(out.conditions[0],{...doc.conditions[0],faces:[],unresolved:[{face:'body3/import2/face/7',reason:'deleted',candidates:[]}]});
+ assert.deepEqual(P.cadOperationNotice(out).remapped,[{import:'import2',from:250,to:250}]);
+});
+
 test('a remap rewrites the import in the same edit, unresolves its faces and lists it; features on its faces refuse',async()=>{
  const F=await import(root+'workspace-cad-features.mjs'),S=await import(root+'workspace-cad-schema.mjs'),P=await import(root+'workspace-cad-physics.mjs');
  const text='ISO-10303-21;\nEND-ISO-10303-21;\n',next='ISO-10303-21;\nHEADER;\nEND-ISO-10303-21;\n';

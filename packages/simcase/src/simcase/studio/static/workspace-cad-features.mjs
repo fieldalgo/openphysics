@@ -512,7 +512,8 @@ function meets(s,old){
  *   solid's measures while another same solid of the new file meets them;
  * - renumbered (no solid there, or another): among the new file's solids with the same product names
  *   and occurrence path, the only one, or the only one of several that meets the old solid, is taken:
- *   a remap {import, from, to, occurrence};
+ *   a remap {import, from, to, occurrence} (from equal to to when the only candidate is the solid at the
+ *   number, another solid by its face count: its faces may be numbered anew, so it is remapped too);
  * - otherwise the first refusal's params {reason: `item` | `renumbered`, import, item, occurrence,
  *   candidates}, candidates the new file's solids with the old one's product names, in reader order.
  * Returns {remaps, refused} (refused null when every import is kept or remapped).
@@ -528,8 +529,9 @@ export function resolveCadFileSolids(imports,before,after){
   let pool=after.filter(s=>sameList(s.names,old.names)&&sameList(s.occurrence,c.occurrence));
   if(pool.length>1)pool=pool.filter(s=>meets(s,old));
   if(pool.length===1){
-   // the one candidate is the solid already at the number (only its face count differed): nothing to rewrite
-   if(pool[0].item!==c.item)remaps.push({import:c.id,from:c.item,to:pool[0].item,occurrence:[...pool[0].occurrence]});
+   // the one candidate may be the solid already at the number, with another face count (a hole added):
+   // a remap from N to N, since its faces may be numbered anew all the same
+   remaps.push({import:c.id,from:c.item,to:pool[0].item,occurrence:[...pool[0].occurrence]});
    continue;
   }
   return {remaps,refused:{reason:now?'renumbered':'item',import:c.id,item:c.item,occurrence:[...c.occurrence],

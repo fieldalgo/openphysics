@@ -232,8 +232,11 @@ export function mountStepFiles(host,doc,{word,apply,ops,say=null,refusal,request
  // stage 7c section 1.4: the last replacement's remaps (cadOperationNotice's `remapped`)
  for(const r of notice?.remapped??[]){
   const p=el('p',{className:'cad-step-files-remapped',dataset:{import:r.import}});
-  p.textContent=word(`${r.import} now reads solid #${r.to} of the new file (was #${r.from}): its faces were numbered anew, so pick them again.`,
-   `${r.import}은(는) 이제 새 파일의 솔리드 #${r.to}을(를) 읽습니다(이전 #${r.from}). 면 번호가 새로 매겨졌으니 면을 다시 고르세요.`);
+  p.textContent=r.from===r.to
+   ?word(`${r.import} still reads solid #${r.to}, but its face count changed: its faces were numbered anew, so pick them again.`,
+    `${r.import}은(는) 여전히 솔리드 #${r.to}을(를) 읽지만 면 개수가 바뀌었습니다. 면 번호가 새로 매겨졌으니 면을 다시 고르세요.`)
+   :word(`${r.import} now reads solid #${r.to} of the new file (was #${r.from}): its faces were numbered anew, so pick them again.`,
+    `${r.import}은(는) 이제 새 파일의 솔리드 #${r.to}을(를) 읽습니다(이전 #${r.from}). 면 번호가 새로 매겨졌으니 면을 다시 고르세요.`);
   box.append(p);
  }
  const note=el('p',{role:'status',className:'cad-step-files-note'});

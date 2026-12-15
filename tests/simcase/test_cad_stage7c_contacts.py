@@ -535,6 +535,53 @@ def test_rc12_the_same_boxes_written_in_the_other_order_are_remapped(worker):
     assert rows(m["contacts"]) == [("~body3|body5", "~body3|body5", "kept", "separated")]
 
 
+def test_a_solid_at_the_number_with_another_face_count_is_remapped_to_itself(worker):
+    """The same product names at the import's number, but a hole added (7 faces instead of 6) and no other
+    candidate: another solid by section 1.4, renumbered, and its one candidate is itself. It is remapped
+    from N to N, so that its faces, which may be numbered anew, keep no condition by number."""
+    import hashlib
+    k_ = k
+    box = box_part("p")["commands"]
+    hole = {"op": "sketch", "id": "sketch20", "plane": "XY", "points": [{"id": "hc", "xy": [5.1, 5]}], "lines": [], "arcs": [],
+            "circles": [{"id": "hr", "center": "hc", "r": 2.2}],
+            "constraints": [k_("hx", "coordinate", point="hc", axis="x", value=5), k_("hy", "coordinate", point="hc", axis="y", value=5),
+                            k_("hrr", "radius", curve="hr", value=2)]}
+    cut = {"op": "extrude", "id": "extrude21", "sketch": "sketch20", "body": "body3", "operation": "cut", "depth": 10, "flip": False}
+    from simcase.studio import cad_replay
+    def written(cmds):
+        d = dict(format="openphysics-cad", version=13, name="Slab", unit="mm", next_id=100, files=[], workplanes=[], commands=cmds,
+                 materials=[], bodies=[], interfaces=[], conditions=[], studies=[])
+        out = cad_replay.step_export(d)
+        assert out.get("ok"), out
+        return out["text"]
+    holed = written(box + [hole, cut])
+    new = step_list(holed)
+    (solid,) = new["solids"]
+    plain = written(box)
+    # the plain box numbered so that its solid sits at the holed one's number
+    plain = renumbered(plain, solid["item"] - step_list(plain)["solids"][0]["item"])
+    old = step_list(plain)
+    assert old["solids"][0]["item"] == solid["item"] and old["solids"][0]["faces"] == 6 and solid["faces"] == 7
+    raw = plain.encode()
+    doc = dict(format="openphysics-cad", version=13, name="Slab", unit="mm", next_id=20,
+               files=[dict(id="file1", name="slab.step", sha256=hashlib.sha256(raw).hexdigest(), bytes=len(raw), text=plain)], workplanes=[],
+               commands=[dict(op="import", id="import2", file="file1", body="body3", item=solid["item"], occurrence=solid["occurrence"])],
+               materials=[], bodies=[], interfaces=[], conditions=[], studies=[])
+    rb = replay(doc)
+    refs = [f["reference"] for f in rb["bodies"][0]["face_table"] if f.get("reference")]
+    doc["conditions"] = [k("bc5", "fixed_temperature", kelvin=300, faces=refs, unresolved=[])]
+    replay(doc)
+    out = studio("replacePartFile", doc=doc, file="file1", name="slab-holed.step", text=holed, listed=dict(before=old, after=new))
+    after = out["doc"]
+    assert out["notice"]["remapped"] == [{"import": "import2", "from": solid["item"], "to": solid["item"]}]
+    assert after["commands"][0]["item"] == solid["item"]
+    # no condition stays on a face by its number
+    c = after["conditions"][0]
+    assert c["faces"] == [] and [u["face"] for u in c["unresolved"]] == refs and all(u["reason"] == "deleted" for u in c["unresolved"])
+    new_refs = [f["reference"] for f in replay(after)["bodies"][0]["face_table"] if f.get("reference")]
+    assert len(new_refs) == 7 and set(refs) & set(new_refs), "numbers are reused: by number alone a condition would land on them"
+
+
 def test_rc13_two_candidates_one_meeting_the_old_solid_is_taken(worker):
     text, listed = two_boxes()
     again = renumbered(text)
