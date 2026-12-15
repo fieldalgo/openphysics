@@ -4,6 +4,7 @@
 from collections.abc import Mapping
 from dataclasses import dataclass
 from types import MappingProxyType
+import weakref
 
 import numpy as np
 
@@ -61,7 +62,11 @@ class IntervalTrial:
     read-only, for the heat source density the trial was given. Return the trial to accept as the
     interval's step; its source is the interval's generated heat."""
 
-    __slots__ = ("temperature", "_step", "_interval")
+    __slots__ = ("temperature", "__weakref__")
+
+
+#: each issued IntervalTrial's ``(step, interval)``, kept only as long as the trial itself
+_ISSUED = weakref.WeakKeyDictionary()
 
 
 def _trial(temperature, step, interval):
@@ -69,7 +74,8 @@ def _trial(temperature, step, interval):
     trial = object.__new__(IntervalTrial)
     temperature = np.array(temperature, dtype=float)
     temperature.flags.writeable = False
-    trial.temperature, trial._step, trial._interval = temperature, step, interval
+    trial.temperature = temperature
+    _ISSUED[trial] = (step, interval)
     return trial
 
 
@@ -177,9 +183,10 @@ def _iterated(mesh, thermal_conductivity, volumetric_heat_capacity, time, initia
         start = np.array(previous_temperature, dtype=float)
         start.flags.writeable = False
         accepted = callback(index, start, attempt)
-        if not isinstance(accepted, IntervalTrial) or accepted._interval != index:
+        issued = _ISSUED.get(accepted) if isinstance(accepted, IntervalTrial) else None
+        if issued is None or issued[1] != index:
             raise ValueError(f"interval_iteration must return a trial of interval {index}")
-        return accepted._step
+        return issued[0]
 
     fields = solve_transient_fields(
         mesh, thermal_conductivity=thermal_conductivity, volumetric_heat_capacity=volumetric_heat_capacity,
