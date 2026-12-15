@@ -87,7 +87,7 @@ _V1_FEATURE_TYPES = ["rect", "circle", "polygon", "trapezoid", "segment", "path"
                      "layers", "ellipse"]
 _RESERVED = "reserved for a later version"
 #: registry properties a material record may name that no physics of this release reads
-NOT_READ_PROPERTIES = ("shear_modulus", "bulk_modulus", "elasticity_tensor", "mean_linear_expansion_coefficient",
+NOT_READ_PROPERTIES = ("shear_modulus", "bulk_modulus", "mean_linear_expansion_coefficient",
                        "volumetric_expansion_coefficient", "specific_heat_capacity", "loss_tangent",
                        "reference_resistivity")
 #: material properties of a record and their value forms
@@ -95,10 +95,24 @@ MATERIAL_PROPERTIES = {
     "thermal_conductivity": ("QS", "AV", "MODEL"), "volumetric_heat_capacity": LENGTH,
     "electrical_conductivity": ("QS", "AV", "MODEL"),
     "youngs_modulus": LENGTH, "poisson_ratio": ("BD", "AV"), "linear_expansion_coefficient": LENGTH,
-    "mass_density": LENGTH, "refractive_index": ("BD", "NK", "MODEL"), "relative_permittivity": ("BD", "CX"),
+    "mass_density": LENGTH, "refractive_index": ("BD", "NK", "MODEL"), "relative_permittivity": ("BD", "CX", "TA"),
     "relative_permeability": ("BD", "CX"), "dynamic_viscosity": LENGTH,
-    "speed_of_sound": LENGTH,
+    "speed_of_sound": LENGTH, "elasticity_tensor": ("TA",), "piezoelectric_stress_coefficient": ("TA",),
 }
+
+#: material properties only some physics types read (``read_types``); for any other type they are refused as
+#: properties this release does not read (the message of ``NOT_READ_PROPERTIES``)
+MATERIAL_READERS = {
+    name: {"read_types": ["piezoelectric.static3d"],
+           "unread_message": f"{name} is a registry property that this release does not read; give the property the "
+                             "physics reads"}
+    for name in ("elasticity_tensor", "piezoelectric_stress_coefficient")}
+
+#: material properties whose tagged-array (tensor) form only some physics types read (``array_types``)
+MATERIAL_ARRAYS = {
+    name: {"array_types": ["piezoelectric.static3d"],
+           "array_message": f"{name} as an array (a tensor) is read by piezoelectric.static3d only; give one number"}
+    for name in ("relative_permittivity",)}
 
 #: the physics types that read a ``temperature_table`` of ``thermal_conductivity``
 THERMAL_CONDUCTIVITY_TABLE_TYPES = ["thermal.steady2d", "thermal.steady3d", "thermal.transient2d",
@@ -203,7 +217,8 @@ def _materials() -> list[dict]:
            _obj(m), _leaf(f"{m}.source", "string"),
            _refused(f"{m}.base", "E-KEY-UNKNOWN", "material overrides (base) are not supported in this release; "
                                                   "write the whole record")]
-    out += [_q(f"{m}.{name}", name, forms, kind="material_property", **MATERIAL_MODELS.get(name, {}))
+    out += [_q(f"{m}.{name}", name, forms, kind="material_property", **MATERIAL_MODELS.get(name, {}),
+               **MATERIAL_ARRAYS.get(name, {}), **MATERIAL_READERS.get(name, {}))
             for name, forms in MATERIAL_PROPERTIES.items()]
     out += [_refused(f"{m}.{name}", "E-CONTRACT", f"{name} is a registry property that this release does not read; "
                                                   "give the property the physics reads") for name in NOT_READ_PROPERTIES]

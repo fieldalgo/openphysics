@@ -62,7 +62,8 @@ def test_the_frozen_table_equals_its_generator():
                               "mechanics3d": ["mechanics.buckling3d", "mechanics.elasticity3d", "mechanics.harmonic3d",
                                               "mechanics.modes3d", "mechanics.transient3d",
                                               "mechanics.vibroacoustic3d"],
-                              "mechanics.transient_thermoelastic3d": ["mechanics.transient_thermoelastic3d"]}
+                              "mechanics.transient_thermoelastic3d": ["mechanics.transient_thermoelastic3d"],
+                              "piezoelectric3d": ["piezoelectric.static3d"]}
     patterns = [(e["pattern"], e.get("physics_kind") or "", e["kind"]) for e in table["slots"]]
     assert patterns == sorted(patterns)
 

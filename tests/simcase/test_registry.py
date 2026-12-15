@@ -28,8 +28,15 @@ BUILTIN = {
     "em.tm0_axisymmetric": {"em.tm0_axisymmetric"},
     "flow2d": {"flow.stokes2d", "flow.navier_stokes2d"},
     "mechanics.transient_thermoelastic3d": {"mechanics.transient_thermoelastic3d"},
+    "piezoelectric3d": {"piezoelectric.static3d"},
     "em.modes2d": {"em.modes2d"},
 }
+
+
+def test_builtin_kinds_have_distinct_precedences():
+    # registry.kinds() sorts by precedence alone; a tie would leave the order to import order
+    precedences = [k.precedence for k in registry.kinds()]
+    assert len(set(precedences)) == len(precedences), precedences
 
 
 def test_builtin_kinds_claim_each_type_once_in_precedence_order():
@@ -54,6 +61,7 @@ def test_stage_refusals_keep_their_messages():
         "mechanics.thermoelastic3d": "{stage} is an EM 2D stage; use run(document) for mechanics.thermoelastic3d",
         "mechanics3d": "{stage} is an EM 2D stage; use run(document) for 3D mechanics",
         "em.cavity3d": "{stage} is a 2D stage; use run(document) for em.cavity3d",
+        "piezoelectric3d": "{stage} is an EM 2D stage; use run(document) for piezoelectric.static3d",
         "em.driven3d": "{stage} is a 2D stage; use run(document) for em.driven3d",
         "em.eddy_current_axisymmetric": "{stage} is an EM 2D stage; use run(document) for em.eddy_current_axisymmetric",
         "em.tm0_axisymmetric": "{stage} is an EM 2D stage; use run(document) for em.tm0_axisymmetric",
@@ -67,7 +75,7 @@ def test_stage_refusals_keep_their_messages():
         "thermal.transient3d", "joule3d",
         "mechanics.thermoelastic3d", "mechanics3d", "em.driven3d", "em.eddy_current_axisymmetric",
         "em.tm0_axisymmetric", "flow2d",
-        "mechanics.transient_thermoelastic3d"]
+        "mechanics.transient_thermoelastic3d", "piezoelectric3d"]
 
 
 @pytest.mark.parametrize("types, kind", [
@@ -124,12 +132,12 @@ CAVITY_BOX_02 = {
 
 
 def test_unknown_type_error_lists_every_registered_type():
-    # a type no kind claims is refused at its own path, naming the twenty-six types this release reads
+    # a type no kind claims is refused at its own path, naming the twenty-seven types this release reads
     # (until units batch C11a the format 0.2 reader named them; a 0.2 document is refused by name now)
     data = copy.deepcopy(examples.EXAMPLES["cavity_box"])
     data["physics"]["em1"]["type"] = "no.such.type"
     listed = sorted(registry.physics_types())
-    assert len(listed) == 26
+    assert len(listed) == 27
     with pytest.raises(DocumentError) as error:
         Document.from_dict(data)
     assert [(d.code, d.path) for d in error.value.diagnostics] == [("E-VALUE-FORM", "physics.em1.type")]
