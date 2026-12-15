@@ -13,7 +13,9 @@ J_h = J* - C N^(-2/3) over its last 5 solves. Pre-registered criteria:
   equal scikit-fem's to 1e-10 of the largest value.
 X3 (the heavy row, OPENPHYSICS_GALERKIN_ADAPTIVE3D_HEAVY=1): galerkin's adaptive sequence on the same problem,
 ||e||^2 = J* - J_h on the solves where J* - J_h >= 20 times the stored uncertainty of J*: slope of log ||e||
-against log N over N >= N_end / 30 (at least 4 solves) <= -0.30 and eta / ||e|| in [0.5, 20].
+against log N over N >= N_end / 30 (at least 4 solves) <= -0.30 and eta / ||e|| in [0.5, 20]. Measured -0.335 and
+5.88-6.69 (15 of 20 solves usable): met. Reported: scikit-fem's own sequence built the same meshes as galerkin's
+(its longest-edge bisection chose the same edges on these Kuhn meshes), so J_h agrees to about 1e-12.
 """
 import os
 from pathlib import Path
