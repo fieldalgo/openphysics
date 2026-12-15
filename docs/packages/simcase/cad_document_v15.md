@@ -265,7 +265,10 @@ in `bodies`, `{"<body>": {"total_source", "total_raw", "total_target"}}`. An int
 totals. `nodes_outside` counts the target nodes (and quadrature points) that took the rule of section 9.4,
 and `max_outside_mm` is their largest distance (0 when none). A transient or coupled run gives one entry
 per field for the last transfer of the run, with `transfers_made` the number of transfers of that field
-over the run, and the largest `max_outside_mm` and `|relative_error_raw|` over all of them.
+over the run and, over all of them, `largest_outside_mm` (the largest `max_outside_mm`) and, for a
+conservative entry, `largest_relative_error_raw` and `largest_relative_error` (the largest absolute
+values of `relative_error_raw` and `relative_error`), so that every iterate's totals are bounded by the
+record (TR5).
 
 Readers accept both keys or their absence; comparison (version 10 section 10) compares runs with equal
 `meshes` and treats a different `meshes` as a different mesh.
