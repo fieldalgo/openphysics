@@ -195,6 +195,12 @@ dev_source와 dev_target은 각 메시 PLC에서 그 바디 굽은 면의 가장
 `structure`)입니다. 맨 위의 `mesh_key`, `settings`, `mesh`는 스터디 자신의 부분(`thermo_structural` 실행의 구조,
 `joule` 실행의 열)의 것입니다. 각 결과 맵은 그것을 계산하는 부분의 메시 위에 있으며 `mesh_key`로 그 메시를 밝힙니다.
 
+**각 메시가 어디에 있는가.** 맨 위의 `field`와 `surface`(버전 10 10절, 버전 11)는 스터디 자신의 메시, 곧 그 절점,
+사면체, 영역, `boundary_faces`, 그리고 그 부분들의 장을 버전 14와 정확히 같게 지킵니다. 다른 모든 메시의 `meshes`
+항목은 `tetrahedra` 뒤에 `field`와 `surface`를 더하며, 맨 위의 것과 같은 꼴로 그 메시의 기하와 그 위 부분들의 장을
+담습니다(예를 들어 `joule` 실행의 전기 메시, `potential_v`와 `current_density_a_m2`와 함께). 스터디 자신의 메시 항목에는
+어느 것도 없으므로 어떤 기하도 두 번 쓰지 않습니다. 메시가 하나인 기록은 버전 14의 배치를 비트까지 지킵니다(TR8).
+
 또한 `versions` 뒤에 키 `transfers`를 씁니다. 9.1절의 순서로 옮긴 장마다 항목 하나입니다:
 
 ```json
