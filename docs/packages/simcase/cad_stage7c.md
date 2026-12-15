@@ -179,7 +179,7 @@ Each rule has a case (track E), with the independent check named:
 
 | Case | Change | Expected |
 |---|---|---|
-| RC1 | replace a part by `duplicateCadPart`'s copy | every pair `kept`; every key of the record except `run`, `measured`, `document` and `instances` equals the run before bit for bit; `document` equals it except the replaced part definition's entry and the IDs that entry carries; `instances` (version 13 section 10) equals it except the replaced instance's `part` ID |
+| RC1 | replace a part by `duplicateCadPart`'s copy; the condition whose face reference the replacement leaves unresolved (version 13 section 6) is resolved again onto the copy's face before the second run | every pair `kept`; every key of the record except `run`, `measured`, `document` and `instances` equals the run before bit for bit; `document` equals it except the replaced part definition's entry and the IDs that entry carries; `instances` (version 13 section 10) equals it except the replaced instance's `part` ID |
 | RC2 | replace by a part 1 mm shorter | the pair `kept`, both areas listed, a `separated` pair stays separated |
 | RC3 | replace by a part whose touching body has another ID | `remapped`, `separated` carried to the new IDs |
 | RC4 | two symmetric candidate patches | `ambiguous`, nothing carried, the warning before a run, the record's `unconfirmed_contacts` |
@@ -188,7 +188,7 @@ Each rule has a case (track E), with the independent check named:
 | RC7 | a new touching pair | `appeared`, bonded |
 | RC8 | `replaceCadFile` with the same text | every pair `kept` |
 | RC9 | a wall of two slab instances held at two temperatures, run through RC3's replacement twice: (a) with the interface bonded, (b) with it `separated` | (a) the series resistance from the held faces' rates equals the run before the replacement and the closed form `R = Σ tᵢ/(kᵢ A)` (relative 1e-9; P1 reproduces one-dimensional conduction exactly); (b) a `separated` interface passes no heat (version 6 section 5): before and after, the interface's rate is exactly 0 and each held face's rate has an absolute value at most 1e-12 times the bonded case's rate, and the state is carried to the new IDs |
-| RC10 | patches placed just inside and just outside each edge of section 1.2 (centroid, normal, area) | each pair matches inside and does not outside |
+| RC10 | patches placed just inside and just outside each edge of section 1.2 (centroid, normal, area): the normal edge and the upper area edge (a factor 2) on hand-made patches only, since touching solids cannot place a normal just past 1e-3 rad; the centroid edge and the lower area edge (a factor 0.5) on hand-made patches and on the worker's patches | each pair matches inside and does not outside |
 | RC11 | RC4's replacement, saved without confirming, then reopened | the entry of the old IDs listed `inert` and the warning before a run again; after **Remove**, no flag |
 
 ## 2. The supported scale and accuracy
