@@ -45,3 +45,26 @@ test('a before-only ambiguous row is listed flagged, with no pair after it',asyn
  const rows=C.contactRows(s);
  assert.deepEqual(rows.map(r=>[r.tag,r.status,r.flagged]),[['~inst4:body3|inst5:body3','ambiguous',true]]);
 });
+
+test('a dropped separated entry of an ambiguous pair stays flagged for the session, and the save prompt names it',async()=>{
+ const C=await import(root+'workspace-cad-contacts.mjs');
+ const s=C.createCadContactSession(),doc={...fixture(),interfaces:[]};
+ assert.equal(C.contactSavePrompt(s),null,'nothing flagged: no prompt');
+ s.afterMatch([{before:'~inst4:body3|inst5:body3',after:null,status:'ambiguous',state:'none',area_before_mm2:100,area_after_mm2:null}],doc,[['inst4:body3','inst5:body3']]);
+ assert.equal(s.rows()[0].dropped,true);
+ s.refresh(doc,reply([]));
+ assert.deepEqual(s.flags(),[{contact:'~inst4:body3|inst5:body3',status:'ambiguous',state:'none'}],'still warned before every run');
+ const p=C.contactSavePrompt(s);
+ assert.match(p.en,/~inst4:body3\|inst5:body3 ambiguous → no effect \(separated entry dropped\)/);
+ assert.match(p.en,/not flagged again after the document is reopened\. Save anyway\?$/);
+ assert.match(p.ko,/분리 항목 삭제됨/);
+ // a reopen cannot derive it again: the document no longer holds the entry
+ s.reopen(doc,reply([]));assert.deepEqual(s.flags(),[]);
+});
+
+test('Results says which unconfirmed pairs a run used, and nothing for a run without them',async()=>{
+ const C=await import(root+'workspace-cad-contacts.mjs');
+ const t=C.unconfirmedRunText({versions:{},unconfirmed_contacts:[{contact:'~a|b',status:'ambiguous',state:'bonded'}]});
+ assert.deepEqual(t,{en:'Run with contacts not confirmed: ~a|b ambiguous → bonded (default).',ko:'확인하지 않은 접촉으로 실행함: ~a|b 모호함 → 접합(기본값).'});
+ assert.equal(C.unconfirmedRunText({versions:{}}),null);
+});
