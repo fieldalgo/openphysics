@@ -6,9 +6,11 @@ Pre-registered (before any result; docs/packages/galerkin/adaptive3d.md), theta 
 - default: the edge problem E, node_count_limit 1e4: eta / ||grad(u - T_h)|| in [0.5, 20] for N >= 1000.
 - B: slope of log ||e|| against log N over the solves with N >= N_end / 30 (at least 4) <= -0.30 for E and
   P (optimal -1/3). B-E': the uniform E sequence (three bisection sweeps per step from cell 0.5 until
-  N >= 2e5) has slope in [-0.26, -0.18] (theory -2/9).
+  N >= 2e5) has slope in [-0.26, -0.18] (theory -2/9). Registered, not decidable as run: that sequence ends at
+  N = 815425 and its window holds 2 meshes (registered: at least 4); the slope over them is -0.225, reported.
 - I: eta / ||e|| in [0.5, 20] for N >= 1000 and max/min over the fit window <= 2.
 - C0: at the last solve, the 8-point rule (and three red levels on E) changes ||e|| by <= 1e-3.
+Measured (Linux, one thread): B E -0.342, P -0.347; I E 3.62-3.82, P 5.42-5.62, spread <= 1.03; C0 <= 1.5e-4; met.
 The heavy rows are defined only when OPENPHYSICS_GALERKIN_ADAPTIVE3D_HEAVY=1.
 """
 import os
@@ -66,6 +68,9 @@ if HEAVY:
             for _ in range(3):
                 state.refine(np.arange(len(state.tets)))
         fit = window(rows)
-        slope = fit_slope([r["N"] for r in fit], [r["error"] for r in fit])
-        record_property("adaptive3d_uniform_E", f"slope {slope:.4f} over {len(fit)} meshes")
-        assert -0.26 <= slope <= -0.18, slope
+        two = fit_slope([r["N"] for r in fit], [r["error"] for r in fit])
+        record_property("adaptive3d_uniform_E", f"{len(fit)} meshes in the window, slope over them {two:.4f}")
+        # registered, not decidable: the rule (N >= 2e5) ends at N = 815425 and the window N >= N_end/30 holds 2
+        # meshes, fewer than the registered 4; the slope over them (-0.225) is reported, not asserted
+        if len(fit) >= 4:
+            assert -0.26 <= two <= -0.18, two
