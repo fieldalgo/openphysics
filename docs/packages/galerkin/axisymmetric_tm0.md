@@ -247,7 +247,8 @@ the per-frequency solver), `relative_residual`, `sample_frequency`, `basis_size`
 are not part of the sweep result.
 
 Validation (`tests/galerkin/test_axisymmetric_tm0_sweep.py`,
-`tests/galerkin/test_crosscheck_skfem_axisymmetric_tm0_sweep.py`):
+`tests/galerkin/test_crosscheck_skfem_axisymmetric_tm0_sweep.py`,
+`tests/galerkin/test_crosscheck_skfem_axisymmetric_tm0_sweep_lossy.py`):
 
 - Level 1 meshes, 41 frequencies: coax with an ε_r 4 section (1–80 GHz), the same with σ = 0.5 S/m, the
   via into a radial line (1–40 GHz) and the open coax on a flange (10–120 GHz) agree with the
@@ -255,10 +256,22 @@ Validation (`tests/galerkin/test_axisymmetric_tm0_sweep.py`,
   the lossless closed cases, |1 − Σ|S|²| ≤ 1e-8.
 - Blind stored values from an independent scikit-fem 12.0.2 axisymmetric Nédélec sweep of the level-2
   coax section (41 frequencies): the reduced model 1.6e-9 and 1.3e-9 (criterion 1e-6). The public direct
-  solve differs by 1.4e-9 and 1.1e-9; the registered 1e-9 is **not met** and is reported, not asserted
-  (the public solver goes through the a–φ gauge, the generator solves for the edge values directly).
+  solve differs by 4.0e-9 and 3.5e-9 over the 41 frequencies (1.4e-9 and 1.1e-9 at the three the test
+  solves); the registered 1e-9 is **not met** and is reported, not asserted (the public solver goes through
+  the a–φ gauge, the generator solves for the edge values directly; the cause of the difference was not
+  measured).
 - The conducting case stops with its residual estimate at 1.9e-8, above the default tolerance, and reports
   `converged = False`; its S is within 1.3e-9 of the stored values.
+- Level 2 meshes, 401 frequencies, against the per-frequency solver at every frequency: coax section
+  7.0e-9 (11 samples, basis 22), the same with σ = 0.5 S/m 6.5e-9, a radial step in the coax (1–120 GHz)
+  1.6e-9, the via into a radial line 7.0e-10, the open coax on a flange 2.9e-10, the via over 10 MHz–1 GHz
+  4.4e-11 (3 samples). Largest singular value 1 + 3.5e-13, |1 − Σ|S|²| ≤ 7.0e-13 on the lossless closed
+  cases, and the three |S11| minima of the ε_r 4 section found on the reduced model within a relative
+  5.5e-5 of βd = nπ. The open flange at level 2 also stops unconverged, with its residual estimate at
+  1.2e-6.
+- Run time and memory (open flange, level 3, 99,776 triangles, 401 frequencies, one run each in a fresh
+  process, one thread): reduced model 1151 s and peak 1130 MiB, per-frequency solver 3070 s and 5821 MiB,
+  a ratio of 2.7; the registered ratio of at least 5 is **not met**. The two agree within 1.2e-8.
 
 ## Platform limits
 
