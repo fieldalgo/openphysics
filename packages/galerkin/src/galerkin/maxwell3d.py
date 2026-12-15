@@ -29,6 +29,13 @@ per edge, two per face); its face integrals with sin use the collapsed 6 x 6 Gau
 results have the same fields for both orders: the edge line integrals are the means of each edge's two
 coefficients for order 2.
 
+Modal (TEM) ports, ``solve_modal_ports_3d``: the caller gives each port's tangential mode as edge line
+integrals e_p (lowest order only) instead of a rectangle. The port medium is the uniform real eps_r of
+the tetrahedra touching the port face and beta_p = k0 sqrt(eps_r); the condition, load and projection
+use the exact tangential face mass B_p (``tangential_face_mass_3d``): P_q = e_q^T B_q x / e_q^T B_q e_q,
+and S_qd = (P_q - delta_qd) sqrt(beta_q n_q / (beta_d n_d)) with n_p = e_p^T B_p e_p (power waves).
+The curl-curl and mass matrices are assembled once for all frequencies.
+
 A port's frequency must lie in its single-mode band pi/a < k0 < min(2 pi/a, pi/b), so k0 never reaches
 the low-frequency limit where the gradient null space of curl curl makes the system singular; no gauge
 stabilization is used. Tetrahedra touching a port or absorbing face must be vacuum (eps_r = 1).
@@ -52,8 +59,9 @@ from ._cavity_common import wall_mass as _wall_mass
 from ._nedelec2_3d import Nedelec2Space3D as _Nedelec2Space3D
 from .mesh3d import Mesh3D
 
-__all__ = ["TimeHarmonicElectricField3DResult", "ScatteringMatrix3DResult",
-           "solve_time_harmonic_electric_field_3d", "scattering_matrix_3d"]
+__all__ = ["TimeHarmonicElectricField3DResult", "ScatteringMatrix3DResult", "ModalPorts3DResult",
+           "solve_time_harmonic_electric_field_3d", "scattering_matrix_3d", "solve_modal_ports_3d",
+           "tangential_face_mass_3d"]
 
 _FACE_EDGES = ((0, 1), (0, 2), (1, 2))
 _A1 = (6.0 - np.sqrt(15.0)) / 21.0
@@ -405,3 +413,171 @@ def scattering_matrix_3d(mesh, *, frequency, relative_permittivity, port_faces, 
     matrix = np.column_stack([_solve_port(size, geometry, betas, modes, free, lu, d)[1] for d in range(len(ports))])
     matrix.flags.writeable = False
     return ScatteringMatrix3DResult(scattering_parameter=matrix)
+
+
+@dataclass(frozen=True, eq=False)
+class ModalPorts3DResult(ResultSurface):
+    """Fields and scattering matrices of a modal-port solve over frequencies (exp(-i omega t)).
+
+    frequency: (F,) Hz; scattering_parameter: (F, P, P), S[f, q, d] the mode amplitude at port q for unit
+    incidence at port d, power-normalized; electric_field_line_integral: (F, E, P) V, the line integral of
+    E along each edge (``galerkin.core.spaces.EdgeSpace3D(mesh).edges``, low to high node id) for the drive
+    at port d whose incident tangential field has the given mode's line integrals in volts;
+    relative_residual: (F, P), |A x - b| / |b| of each drive over the unconstrained edges.
+    """
+
+    frequency: np.ndarray
+    scattering_parameter: np.ndarray
+    electric_field_line_integral: np.ndarray
+    relative_residual: np.ndarray
+
+    BASIS = "3d"
+    UNITS = MappingProxyType({"frequency": "Hz", "scattering_parameter": "1",
+                              "electric_field_line_integral": "V", "relative_residual": "1"})
+
+
+def _checked_mesh(mesh):
+    if not isinstance(mesh, Mesh3D):
+        raise TypeError("3D Maxwell takes a galerkin.Mesh3D")
+    mesh.check()
+    return mesh
+
+
+def tangential_face_mass_3d(mesh, tags):
+    """Exact tangential Whitney face mass int W_e,t . W_f,t dS over the exterior faces of ``tags``.
+
+    mesh: a galerkin.Mesh3D with tagged faces; tags: a list or tuple of exterior face tags. Returns a
+    (E, E) scipy.sparse CSR matrix on ``galerkin.core.spaces.EdgeSpace3D(mesh).edges`` (dimensionless:
+    the Whitney functions carry 1/m and the area m^2).
+    """
+    mesh = _checked_mesh(mesh)
+    names = _tags(mesh, tags, "tags")
+    if not names:
+        raise ValueError("tags is empty")
+    faces = np.concatenate([np.asarray(mesh.tagged_faces[t], dtype=int) for t in names])
+    return _wall_mass(_EdgeSpace3D(mesh), faces).tocsr()
+
+
+def _frequencies(value):
+    refuse_text("frequency", value)
+    refuse_live(value, "frequency")
+    if np.ndim(value) == 0:
+        return np.array([_frequency(value)])
+    values = list(np.asarray(value, dtype=object).ravel()) if np.ndim(value) == 1 else None
+    if values is None or not values:
+        raise ValueError("frequency must be a number or a nonempty 1-D sequence")
+    out = np.array([_frequency(v) for v in values])
+    if np.any(np.diff(out) <= 0.0):
+        raise ValueError("frequencies must be strictly increasing")
+    return out
+
+
+def _modes(value, ports, mesh, space):
+    refuse_text("modes", value)
+    refuse_live(value, "modes")
+    if any(isinstance(x, (bool, np.bool_)) for x in np.asarray(value, dtype=object).flat):
+        raise TypeError("modes must hold real numbers, not booleans")
+    try:
+        modes = np.array(value, dtype=float)
+    except (TypeError, ValueError) as exc:
+        raise TypeError("modes must be a real (P, E) array") from exc
+    if modes.shape != (len(ports), space.num_edges):
+        raise ValueError(f"modes must have shape (len(port_faces), num_edges) = ({len(ports)}, {space.num_edges}); "
+                         f"got {modes.shape}")
+    if not np.all(np.isfinite(modes)):
+        raise ValueError("modes must be finite")
+    for row, tag in zip(modes, ports):
+        faces = np.asarray(mesh.tagged_faces[tag], dtype=int)
+        pairs = np.concatenate([faces[:, list(e)] for e in _FACE_EDGES])
+        support = np.zeros(space.num_edges, dtype=bool)
+        support[_edge_ids(space, np.sort(pairs, axis=1))] = True
+        if np.any(row[~support] != 0.0):
+            raise ValueError(f"the mode of port {tag!r} is nonzero on edges off its face")
+    modes.flags.writeable = False
+    return modes
+
+
+def _port_permittivity(mesh, eps, tag):
+    values = np.unique(eps[_touching_tets(mesh, mesh.tagged_faces[tag])])
+    if len(values) != 1 or values[0].imag != 0.0 or values[0].real <= 0.0:
+        raise ValueError(f"the tetrahedra touching modal port {tag!r} must share one real positive "
+                         f"relative_permittivity; got {values.tolist()}")
+    return float(values[0].real)
+
+
+def solve_modal_ports_3d(mesh, *, frequency, relative_permittivity, port_faces, modes, absorbing_faces=None):
+    """Drive each port in turn with its caller-supplied TEM mode (exp(-i omega t), Whitney edges).
+
+    frequency: Hz, a number > 0 or a strictly increasing 1-D sequence; relative_permittivity: a real or
+    complex number with Im >= 0, or {region name: value}; port_faces: the exterior face tags of the ports,
+    in scattering-matrix order; modes: (len(port_faces), num_edges) real array, row p the line integrals of
+    port p's tangential mode field on the edges of ``EdgeSpace3D(mesh).edges`` (low to high node id), zero
+    off the port's faces; absorbing_faces: face tags with the first-order absorbing condition. Other exterior
+    faces are perfect conductors. Each port's medium is the uniform real permittivity of the tetrahedra
+    touching it, beta = k0 sqrt(eps_r). The curl-curl and mass matrices are assembled once; each frequency
+    is one factorization shared by all drives. Returns a ModalPorts3DResult.
+    """
+    mesh = _checked_mesh(mesh)
+    frequencies = _frequencies(frequency)
+    eps = _permittivity(mesh, relative_permittivity)
+    ports = _tags(mesh, port_faces, "port_faces")
+    absorbing = _tags(mesh, absorbing_faces, "absorbing_faces")
+    if not ports:
+        raise ValueError("at least one port is needed to drive the field (port_faces is empty)")
+    clash = set(ports) & set(absorbing)
+    if clash:
+        raise ValueError(f"face tags {sorted(clash)} are given more than one boundary condition")
+    for tag in absorbing:
+        if np.any(eps[_touching_tets(mesh, mesh.tagged_faces[tag])] != 1.0):
+            raise ValueError(f"the tetrahedra touching face tag {tag!r} must be vacuum (relative_permittivity 1)")
+    space = _EdgeSpace3D(mesh)
+    shape = _modes(modes, ports, mesh, space)
+    port_eps = np.array([_port_permittivity(mesh, eps, tag) for tag in ports])
+    loads = [_wall_mass(space, np.asarray(mesh.tagged_faces[tag], dtype=int)).tocsr() for tag in ports]
+    norms = np.array([float(e @ (b @ e)) for e, b in zip(shape, loads)])
+    if not np.all(np.isfinite(norms)) or np.any(norms <= 0.0):
+        raise ValueError("every port mode must have a positive tangential norm on its face")
+    drives = [b @ e for b, e in zip(loads, shape)]
+    stiffness = _assemble_curlcurl_3d(space, 1.0).astype(complex)
+    mass = _assemble_edge_mass_3d(space, eps.real).astype(complex)
+    if np.any(eps.imag != 0.0):
+        mass = mass + 1j * _assemble_edge_mass_3d(space, eps.imag)
+    absorber = None
+    for tag in absorbing:
+        term = _wall_mass(space, np.asarray(mesh.tagged_faces[tag], dtype=int))
+        absorber = term if absorber is None else absorber + term
+    fixed = np.zeros(space.num_edges, dtype=bool)
+    pec = _pec_faces(mesh, ports, absorbing)
+    if len(pec):
+        fixed[_edge_ids(space, np.sort(np.concatenate([pec[:, list(e)] for e in _FACE_EDGES]), axis=1))] = True
+    free = np.flatnonzero(~fixed)
+    count = len(ports)
+    s_all = np.zeros((len(frequencies), count, count), dtype=complex)
+    fields = np.zeros((len(frequencies), space.num_edges, count), dtype=complex)
+    residuals = np.zeros((len(frequencies), count))
+    for n, f in enumerate(frequencies):
+        k0 = 2.0 * np.pi * f / _C0
+        betas = k0 * np.sqrt(port_eps)
+        system = stiffness - k0 * k0 * mass
+        if absorber is not None:
+            system = system - 1j * k0 * absorber
+        for beta, b in zip(betas, loads):
+            system = system - 1j * beta * b
+        system = system.tocsr()
+        lu = _factor(system, free)
+        for d in range(count):
+            rhs = -2j * betas[d] * drives[d]
+            x = np.zeros(space.num_edges, dtype=complex)
+            sol = lu.solve(rhs[free].astype(complex))
+            if not np.all(np.isfinite(sol)):
+                raise ValueError("singular Maxwell system: the frequency is a resonance of the structure")
+            x[free] = sol
+            residuals[n, d] = np.linalg.norm((system @ x - rhs)[free]) / np.linalg.norm(rhs[free])
+            fields[n, :, d] = x
+            for q in range(count):
+                amplitude = shape[q] @ (loads[q] @ x) / norms[q] - (q == d)
+                s_all[n, q, d] = amplitude * np.sqrt(betas[q] * norms[q] / (betas[d] * norms[d]))
+    for array in (frequencies, s_all, fields, residuals):
+        array.flags.writeable = False
+    return ModalPorts3DResult(frequency=frequencies, scattering_parameter=s_all,
+                              electric_field_line_integral=fields, relative_residual=residuals)

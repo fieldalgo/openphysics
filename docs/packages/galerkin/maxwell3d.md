@@ -192,12 +192,58 @@ factorization takes about 90 s and 3.7 GB.
 - **Energy, lossy section:** the balance against the absorbed power differs by 3.4e-3,
   2.0e-4 and 1.2e-5 (orders 4.10, 4.03).
 
+## Modal (TEM) ports
+
+`solve_modal_ports_3d(mesh, *, frequency, relative_permittivity, port_faces, modes,
+absorbing_faces=None)` drives each port in turn with a TEM mode that the caller
+supplies, on Whitney edges (order 1 only). A port is any set of tagged exterior faces;
+it need not be a rectangle or perpendicular to an axis.
+
+- `modes` is a real (P, E) array. Row p holds the line integrals of port p's tangential
+  mode field along the edges of `EdgeSpace3D(mesh)`, from the lower to the higher node
+  id, and is zero off the port's faces. For a coaxial port this is the edge difference
+  φ(lower) − φ(higher) of a 2D Laplace potential on the port face.
+- The port medium is the permittivity of the tetrahedra touching the port. It must be
+  one real positive value; vacuum is not required. β_p = k0 √ε_r.
+- `frequency` is a number or a strictly increasing 1-D sequence in Hz. The curl-curl and
+  mass matrices are assembled once; each frequency is one factorization shared by all
+  drives.
+
+With B_p the exact tangential face mass of port p (`tangential_face_mass_3d(mesh, tags)`,
+the same matrix as the conductor-wall terms) and n_p = e_pᵀB_p e_p, the port condition
+is n×∇×E = −iβ_p E_t + 2iβ_p e_d,t at the driven port d, and
+
+P_q = e_qᵀB_q x / n_q,  S_qd = (P_q − δ_qd) √(β_q n_q / (β_d n_d)).
+
+S is normalized to power waves, so the scale of a mode does not change S; its sign sets
+the port's reference direction. The result `ModalPorts3DResult` holds `frequency`
+(F,), `scattering_parameter` (F, P, P), `electric_field_line_integral` (F, E, P) in V for
+an incident tangential field whose edge line integrals are the given mode in volts, and
+`relative_residual` (F, P). Complex amplitudes follow exp(−iωt): a matched line of length
+L gives S21 = exp(+iβL). A caller on exp(+jωt) takes the complex conjugate of the field
+and S (real ε_r).
+
+Validation (`tests/galerkin/test_maxwell3d_modal.py`,
+`tests/galerkin/test_crosscheck_skfem_maxwell3d_modal.py`):
+
+- **Analytic coax line** (inner radius 0.25 mm, outer 1 mm, length 5 mm, ε_r 4, 1 GHz):
+  |S21 − exp(iβL)| is 4.39e-3, 1.68e-3 and 5.24e-4 on three refinements (criterion: decreasing,
+  < 0.02 on the finest); |S11| < 0.02, reciprocity and residual ≤ 1e-8.
+- **Independent scikit-fem 12.0.2 assembly**, stored values, same mesh (canonical hash) and
+  the generator's own Laplace port mode, ε_r 4 with and without a lossy 2.2 + 0.05i slab,
+  1 and 3 GHz: max |ΔS| 2.3e-13, 7.6e-14, 3.5e-13 and 2.8e-13; edge integrals 4.6e-12 of
+  the largest (criterion 1e-9).
+- **Port mode energy**: e B e of the coax mode tends to 2π / ln(b/a) on three refinements
+  (6.5e-2, 1.8e-2, 4.7e-3).
+
 ## Limits
 
 - Edge elements of order 1 and 2 on straight-sided tetrahedra only; no curved geometry.
 - μ_r = 1 only. No magnetic materials.
-- Ports carry the TE10 mode of rectangular guides only. The field direction is
-  inferred from the geometry, and there is no explicit polarization input.
+- `port_faces` ports of the order-1 and order-2 solvers carry the TE10 mode of rectangular
+  guides only; the field direction is inferred from the geometry. Modal ports carry a
+  caller-supplied TEM mode (β = k0 √ε_r) on Whitney edges only; dispersive modes and
+  order 2 are not offered.
 - The port condition is first order. Higher modes reaching a port are absorbed with
   the TE10 β, so ports must be far enough from discontinuities for those modes to have
   decayed.
