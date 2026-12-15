@@ -137,7 +137,10 @@
     }
    },
    "contract": "v15 sections 5, 9.2 and 13 (TR2)",
-   "status": "registered"
+   "status": "registered",
+   "notes": [
+    "Prototype measurement (track F, claude/cad7d-transfer 8f17471, run exactly as registered): the nodal maximum error's order in the finest pair 1.501 against the bound 1.5, a margin of 0.001; the transferred-only order 1.54; per-node exactness to 7e-16. The bound stays (coordinator); not E's own run."
+   ]
   },
   {
    "id": "TR3a",
