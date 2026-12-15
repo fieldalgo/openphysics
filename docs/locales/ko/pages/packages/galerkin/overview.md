@@ -26,6 +26,7 @@
 | 2D 선형 정자기, 평면 `A_z`(깊이 1 m당)와 축대칭 `A_phi`(전체 회전): `B`, `H`, 에너지, 에너지·쇄교 자속 두 경로로 확인한 인덕턴스 행렬; 자속 벽, 자기 벽, 영역별 `mu_r`; Newton으로 푸는 비선형 B-H 곡선과 증분 인덕턴스 | `galerkin.magnetostatics.solve_magnetostatics`, `inductance_matrix`, `incremental_inductance_matrix` | [계약과 검증](magnetostatics.md) | — |
 | Taylor–Hood(P2–P1) 삼각형 위 2D 정상 Stokes 유동, 깊이 1 m당: 속도, 압력, 유량, 벽 전단, 점성 소산; 속도 고정, traction(무응력, 압력 출구), 영역 점도 | `galerkin.stokes.solve_stokes` | [계약과 검증](stokes.md) | — |
 | Taylor–Hood(P2–P1) 사면체 위 3D 정상 Stokes 유동: 속도, 압력, 유량, 벽 전단, 점성 소산; 성분별 속도 고정(slip 벽), traction, 영역 점도 | `galerkin.stokes3d.solve_stokes_3d` | [계약과 검증](stokes3d.md) | — |
+| Taylor–Hood(P2–P1) 사면체 위 3D 과도 비압축성 Navier–Stokes 유동: 후진 Euler 한 단계 뒤 BDF2, 단계마다 정확 Jacobian Newton, 시간 의존 경계·하중, 일관 반력으로 구한 벽 힘 | `galerkin.transient_navier_stokes3d.solve_transient_navier_stokes_3d` | [계약과 검증](transient_navier_stokes3d.md) | — |
 | Taylor–Hood(P2–P1) 삼각형 위 2D 정상 비압축성 Navier–Stokes 유동, 깊이 1 m당: Picard 뒤 정확 Jacobian Newton, Stokes와 같은 경계·결과, 잔차 이력; 초기 속도로 이어 풀기 | `galerkin.navier_stokes.solve_navier_stokes` | [계약과 검증](navier_stokes.md) | — |
 | Taylor–Hood(P2–P1) 사면체 위 3D 정상 비압축성 Navier–Stokes 유동: Picard 뒤 정확 Jacobian Newton, 3D Stokes와 같은 경계·결과, 잔차 이력; 초기 속도로 이어 풀기 | `galerkin.navier_stokes3d.solve_navier_stokes_3d` | [계약과 검증](navier_stokes3d.md) | — |
 | P1·P2 삼각형 위 2D 평면 변형률 선형 정적 압전, 깊이 1 m당: 변위, 전위, 응력(평면 밖 `sigma_zz` 포함), 전기장과 전기 변위, 전극 전하와 부유 전극 전위; 재료 (1, 3) 평면의 전체 Voigt `c^E`, `e`, `eps^S` 입력 | `galerkin.piezoelectric.solve_piezoelectric` | [계약과 검증](piezoelectric.md) | — |
@@ -149,6 +150,7 @@ src/galerkin/
   _stokes3d_common.py # The 3D Taylor–Hood Stokes system (quadrature, viscous and divergence matrices, loads, prescribed velocities, input checks, flow and shear summaries) behind stokes3d (package-private)
   navier_stokes3d.py # 3D steady Navier–Stokes flow (Taylor–Hood tetrahedra, Picard then Newton)
   _navier_stokes3d_common.py # The 3D Navier–Stokes system (convection and its Newton part, linear solves, residual, mass density) on the 3D Taylor–Hood system (package-private)
+  transient_navier_stokes3d.py # 3D transient Navier–Stokes flow (Taylor–Hood tetrahedra, BDF2, Newton per step)
   piezoelectric.py  # 2D plane-strain linear static piezoelectricity (P1, P2)
   eddy_current.py   # 2D time-harmonic eddy currents and the series impedance matrix
   magnetostatics3d.py # 3D magnetostatics on Nedelec tetrahedra, tree-cotree gauge, inductance (internal)
@@ -354,6 +356,8 @@ Gmsh는 GPL-2.0-or-later의 별도 프로그램입니다. 이 엔진에 배포�
 
 [2D 정상 Navier–Stokes 유동: 풀이, 이어 풀기, 검증](navier_stokes.md).
 [3D 정상 Navier–Stokes 유동: Taylor–Hood 사면체, Newton, 검증](navier_stokes3d.md).
+
+[3D 과도 Navier–Stokes 유동: BDF2, 단계별 Newton, 벽 힘, 검증](transient_navier_stokes3d.md).
 [2D 평면 변형률 압전: 규약, 전극, 검증](piezoelectric.md).
 
 [2D 과도 Navier–Stokes 유동: BDF2, 단계별 Newton, 검증](transient_navier_stokes.md).

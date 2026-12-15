@@ -560,6 +560,14 @@ def _navier_stokes_3d():
     return solve_navier_stokes_3d, dict(arguments, mass_density=1e-6, initial_velocity=None)   # Stokes-like
 
 
+def _transient_navier_stokes_3d():
+    import numpy as np
+    from galerkin.transient_navier_stokes3d import solve_transient_navier_stokes_3d
+    solve, arguments = _stokes_3d()
+    return solve_transient_navier_stokes_3d, dict(arguments, mass_density=1e-6, time=np.array([0.0, 0.1, 0.2]),
+                                                  initial_velocity=lambda x: np.zeros((len(x), 3)))
+
+
 def _piezoelectric():
     import numpy as np
     from galerkin.mesh import Mesh
@@ -881,6 +889,8 @@ STRING_CASES = {"galerkin.thermal:solve_steady_heat": _steady_heat,
                 "galerkin.navier_stokes:solve_navier_stokes": _navier_stokes,
                 # 3D Navier–Stokes (2026-12-15)
                 "galerkin.navier_stokes3d:solve_navier_stokes_3d": _navier_stokes_3d,
+                # 3D transient Navier–Stokes (2026-12-15)
+                "galerkin.transient_navier_stokes3d:solve_transient_navier_stokes_3d": _transient_navier_stokes_3d,
 
 
                 # 2D piezoelectricity (2026-12-07)
