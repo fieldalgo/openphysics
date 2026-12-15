@@ -42,15 +42,21 @@ def fixture(tmp_path):
                     "limits": {"path": "limits.py", "commit": "abcdef1"}},
         "cases": [
             {"id": "B1", "study": "steady_heat", "model": "part", "reference": {"kind": "closed_form"},
-             "quantity": {"en": "heat rate", "ko": "열 흐름률"}, "parts": 1, "instances": 1,
-             "sizes": [{"h_mm": 1, "tetrahedra": 8000, "error": 1e-3}, {"h_mm": 2, "tetrahedra": 1000, "error": 4e-3}],
+             "quantity": {"en": "heat rate", "ko": "열 흐름률"}, "unit": "W", "parts": 1, "instances": 1,
+             "sizes": [{"h_mm": 1, "tetrahedra": 8000, "error": 1e-3, "bound": 5e-3},
+                       {"h_mm": 2, "tetrahedra": 1000, "error": 4e-3, "bound": 1e-2}],
              "source": "cases"},
             {"id": "A3", "study": "steady_heat", "model": "assembly", "reference": {"kind": "scikit_fem"},
-             "quantity": {"en": "interface temperature", "ko": "경계면 온도"}, "parts": 2, "instances": 5,
-             "sizes": [{"h_mm": 0.5, "tetrahedra": 120000, "error": 2.5e-4}], "source": "cases"},
+             "quantity": {"en": "interface temperature", "ko": "경계면 온도"}, "unit": "K", "parts": 2, "instances": 5,
+             "sizes": [{"h_mm": 0.5, "tetrahedra": 120000, "error": 2.5e-4, "bound": 1e-3}], "source": "cases"},
             {"id": "S7", "study": "structural", "model": "part", "reference": {"kind": "tool", "tool": "CalculiX"},
-             "quantity": {"en": "tip deflection", "ko": "끝 처짐"}, "parts": 1, "instances": 1,
-             "sizes": [{"h_mm": 4, "tetrahedra": 900, "error": 0.0}, {"h_mm": 2, "tetrahedra": 7100, "error": 0.0}],
+             "quantity": {"en": "tip deflection", "ko": "끝 처짐"}, "unit": "mm", "parts": 1, "instances": 1,
+             "sizes": [{"h_mm": 4, "tetrahedra": 900, "error": 0.0, "bound": 1e-9},
+                       {"h_mm": 2, "tetrahedra": 7100, "error": 0.0, "bound": 1e-9}],
+             "source": "cases"},
+            {"id": "SW2.q1", "study": "sweep", "inner_study": "electric", "model": "part",
+             "reference": {"kind": "closed_form"}, "quantity": {"en": "resistance ratio", "ko": "저항 비"}, "unit": "",
+             "parts": 1, "instances": 1, "sizes": [{"h_mm": 2, "tetrahedra": 3300, "error": 3e-6, "bound": 1e-4}],
              "source": "cases"},
         ],
         "runs": [
@@ -62,6 +68,8 @@ def fixture(tmp_path):
              "estimate_time_s": 50.0, "source": "runs"},
             {"study": "structural", "model": "part", "shape": {"en": "4:2:1 plate", "ko": "4:2:1 판"},
              "platform": "linux", "tetrahedra": 56089, "wall_s": 9.5, "peak_mb": 1050.6, "source": "runs"},
+            {"study": "sweep", "model": "part", "case": "SW2.q1", "platform": "linux", "tetrahedra": 3300,
+             "wall_s": 4.25, "peak_mb": 210.0, "source": "runs"},
         ],
         "limits": [{"name": "tetrahedra", "value": 600000, "source": "limits"},
                    {"name": "instances", "value": 64, "source": "limits"}],
@@ -91,7 +99,7 @@ def test_every_study_and_model_has_a_row_and_an_empty_one_says_no_registered_cas
                 if line.startswith("| ") and not line.startswith(f"| {page.WORDS[lang]['cases_head'][0]} ")]
         assert len(rows) == len(page.STUDIES) * len(page.MODELS)
         empty = [r for r in rows if page.WORDS[lang]["none"] in r]
-        assert len(empty) == len(rows) - 3      # steady heat part and assembly, structural part
+        assert len(empty) == len(rows) - 4      # steady heat part and assembly, structural part, sweep part
         for row in empty:
             assert not re.search(r"\d", row.replace(page.WORDS[lang]["none"], "")), row
 
@@ -112,10 +120,14 @@ def test_errors_run_coarsest_first_with_the_observed_order(tmp_path):
     inventory = page.check_inventory(fixture(tmp_path), tmp_path)
     text = page.render(inventory, "en")
     # 4e-3 at h 2 and 1e-3 at h 1: order ln 4 / ln 2 = 2
-    assert "| B1 | Steady heat | Part document | heat rate | 2: 4.00e-3; 1: 1.00e-3 | 2.00 | S1 |" in text
-    assert "| A3 | Steady heat | Assembly | interface temperature | 0.5: 2.50e-4 | — | S1 |" in text
+    assert ("| B1 | Steady heat | Part document | heat rate | 2: 4.00e-3 / 1.00e-2 W; 1: 1.00e-3 / 5.00e-3 W "
+            "| 2.00 | S1 |") in text
+    assert "| A3 | Steady heat | Assembly | interface temperature | 0.5: 2.50e-4 / 1.00e-3 K | — | S1 |" in text
     # an exact case has no order
-    assert "| S7 | Structural | Part document | tip deflection | 4: 0; 2: 0 | — | S1 |" in text
+    assert "| S7 | Structural | Part document | tip deflection | 4: 0 / 1.00e-9 mm; 2: 0 / 1.00e-9 mm | — | S1 |" in text
+    # a sweep names its inner study; a quantity without unit has none
+    assert "| SW2.q1 | Sweep (Electric) | Part document | resistance ratio | 2: 3.00e-6 / 1.00e-4 | — | S1 |" in text
+    assert "| SW2.q1 | 스윕 (전기) | 부품 문서 | 저항 비 | 2: 3.00e-6 / 1.00e-4 | — | S1 |" in page.render(inventory, "ko")
 
 
 def test_observed_order_matches_the_closed_form():
@@ -130,6 +142,7 @@ def test_the_largest_run_and_the_time_band(tmp_path):
     text = page.render(inventory, "en")
     assert "| Steady heat | Part document | 40:1 bar | 394,000 | 80.0 | 3,562.0 | macOS | S3 |" in text
     assert "| Structural | Part document | 4:2:1 plate | 56,089 | 9.5 | 1,050.6 | Linux | S3 |" in text
+    assert "| Sweep | Part document | SW2.q1 | 3,300 | 4.2 | 210.0 | Linux | S3 |" in text
     # 21.37 / 20 and 80 / 50; the structural run gives no estimate
     assert "| Steady heat | 2 | 1.07–1.60 |" in text
     assert "| Structural |" not in text.split("### Time model error")[1].split("### Limits")[0]
@@ -146,7 +159,8 @@ def test_every_number_in_the_tables_comes_from_the_inventory_or_is_derived_from_
     for case in inventory["cases"]:
         allowed |= {page.plain(case["parts"]), page.plain(case["instances"])}
         for size in case["sizes"]:
-            allowed |= {page.plain(size["h_mm"]), page.whole(size["tetrahedra"]), page.error_text(size["error"])}
+            allowed |= {page.plain(size["h_mm"]), page.whole(size["tetrahedra"]), page.error_text(size["error"]),
+                        page.error_text(size["bound"])}
         allowed |= {f"{p:.2f}" for p in page.orders(case["sizes"])[1] if p is not None}
     ratios = {}
     for run in inventory["runs"]:
@@ -163,7 +177,7 @@ def test_every_number_in_the_tables_comes_from_the_inventory_or_is_derived_from_
             if not line.startswith("| ") or line.startswith("|---"):
                 continue
             line = re.sub(r"`[^`]*`", "", line)                          # source files and commits, verbatim
-            line = re.sub(r"\b(S\d+|B1|A3|S7)\b", "", line)              # source labels and case ids
+            line = re.sub(r"\b(S\d+|B1|A3|S7|SW2\.q1)(?![\w.])", "", line)  # source labels and case ids
             line = re.sub(r"4:2:1 (plate|판)|40:1 (bar|막대)", "", line)      # shape names, recorded words
             for token in re.findall(r"\d[\d,.]*(?:e-?\d+)?", line):
                 assert token in allowed, (lang, line, token)
@@ -251,6 +265,15 @@ def broken(tmp_path, change):
     (lambda i: i["cases"][0]["sizes"][0].update(h_mm=2), "h_mm repeated"),
     (lambda i: i["cases"][0].update(order=2.0), "unknown order"),
     (lambda i: i["runs"][0].update(wall_s=True), "finite"),
+    (lambda i: i["cases"][0]["sizes"][0].pop("bound"), "missing bound"),
+    (lambda i: i["cases"][0]["sizes"][0].update(bound=0), "not positive"),
+    (lambda i: i["cases"][0].update(unit=" W"), "unit symbol"),
+    (lambda i: i["cases"][0].update(inner_study="electric"), "exactly when study is sweep"),
+    (lambda i: i["cases"][3].pop("inner_study"), "exactly when study is sweep"),
+    (lambda i: i["cases"][3].update(inner_study="sweep"), "is not one of"),
+    (lambda i: i["runs"][3].update(case="Z9"), "is not a case"),
+    (lambda i: i["runs"][3].update(shape={"en": "bar", "ko": "막대"}), "either a"),
+    (lambda i: i["runs"][0].pop("shape"), "either a"),
     (lambda i: i["runs"][0].update(platform="bsd"), "is not one of"),
     (lambda i: i["runs"][0].pop("source"), "missing source"),
     (lambda i: i["limits"].append({"name": "tetrahedra", "value": 1, "source": "limits"}), "repeated"),
