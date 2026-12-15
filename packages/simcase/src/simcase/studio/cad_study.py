@@ -370,7 +370,8 @@ def estimate(doc, study=None, h_mm=None, curve_tolerance_mm=None):
     """``POST /api/model3d/cad/estimate`` (cad_document_v12.md section 8): the calibrated estimate before
     meshing, ``{ok, tetrahedra, nodes, memory_mb, time_s, limits}``, or the refusal the run would give
     before meshing. A sweep gives one entry per point in ``points`` (an estimate or that point's
-    refusal) and ``time_s`` the sum over the points that are not refused."""
+    refusal) and ``time_s`` the sum over the points that are not refused. When the typical time is over the
+    limit, ``warning`` (``time_warning``) follows ``limits``; it never stops the run (v14 section 9)."""
     from . import cad_sweep
     entry = find_study(doc, study) if study is not None and isinstance(doc, dict) else None
     if entry is not None and entry["kind"] == "sweep":
@@ -391,8 +392,43 @@ def estimate(doc, study=None, h_mm=None, curve_tolerance_mm=None):
             out["time_worst_s"] = _tenths(sum(p["coupling"]["time_worst_s"] if "coupling" in p else p["time_s"]
                                               for p in points if p["ok"]))
         out["limits"] = _limits()
-        return out
-    return _estimate_one(doc, study, h_mm, curve_tolerance_mm)
+        return _with_time_warning(out, entry["values"])
+    return _with_time_warning(_estimate_one(doc, study, h_mm, curve_tolerance_mm))
+
+
+def time_warning(out, values=None):
+    """The time warning of an estimate (cad_document_v14.md section 9, "Time warning"), or None: ``{key
+    "time_over_limit", params {time_s, limit_s}}`` when the typical time is over the study time limit, a run's
+    ``time_s`` or, for a sweep, any point's (the sweep's sum has no limit). ``params`` adds ``iterations``, the
+    typical count, for a coupled study (a sweep: the largest of its points over the limit) and, for a sweep,
+    ``points``, the sweep values of the points over the limit; ``time_s`` is then the largest of theirs.
+    A worst-case time over the limit gives none; nothing is refused for its time."""
+    if not out.get("ok"):
+        return None
+    limit = out["limits"]["time_s"]
+    if "points" in out:
+        over = [(k, p) for k, p in enumerate(out["points"]) if p.get("ok") and p["time_s"] > limit]
+        if not over:
+            return None
+        params = dict(time_s=max(p["time_s"] for _, p in over), limit_s=limit)
+        counts = [p["coupling"]["iterations"] for _, p in over if "coupling" in p]
+        if counts:
+            params["iterations"] = max(counts)
+        params["points"] = [values[k] for k, _ in over]
+    else:
+        if not out["time_s"] > limit:
+            return None
+        params = dict(time_s=out["time_s"], limit_s=limit)
+        if "coupling" in out:
+            params["iterations"] = out["coupling"]["iterations"]
+    return dict(key="time_over_limit", params=params)
+
+
+def _with_time_warning(out, values=None):
+    warning = time_warning(out, values)
+    if warning is not None:
+        out["warning"] = warning             # after limits: an estimate under the limit keeps its keys
+    return out
 
 
 def _tenths(x):
