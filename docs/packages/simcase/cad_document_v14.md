@@ -352,10 +352,11 @@ and `k_e` the electric part's (3.262, coupled `joule`), each 0 for a part the ru
 factor 2.24 makes every measured coupled run at most 0.95 of the sum: track B on the plate, at commit
 77c0695c5 (steel free to expand, coupled thermo-elastic: 1050.6, 1377.6 and at least 4436.2 MB at h
 0.46, 0.41 and 0.31 mm, 56 089, 77 663 and 175 442 tetrahedra, 1.60, 1.48 and at least 1.19 times
-the uncoupled run; CJ1, coupled Joule: 404.7, 525.8 and at least 1394.4 MB, 1.42, 1.46 and at least
-1.68 times), where the runs at h 0.31 stopped at the time limit and their sampled peaks are lower
-bounds; the largest ratio to the sum is 0.945 (steel at h 0.31). The factor thus rests on a lower bound:
-it is refitted upward, by the same rule, if a complete run at h 0.31 needs it. The figure refuses nothing: the
+the uncoupled run; CJ1, coupled Joule: 404.7, 525.8 and 1361.1 MB, 1.42, 1.46 and 1.64 times, the
+run at h 0.31 complete, 90 iterations in 1840.2 s, its peak read as `VmHWM`, 0.57 of the sum), where
+the steel run at h 0.31 stopped at the time limit and its sampled peak is a lower bound; the largest
+ratio to the sum is 0.945 (steel at h 0.31). The factor thus rests on a lower bound: it is refitted
+upward, by the same rule, if the complete steel run at h 0.31 needs it. The figure refuses nothing: the
 thresholds before solving stay those of version 12, and the memory cap above holds the run.
 
 The time model of version 12 is multiplied by the
