@@ -296,8 +296,9 @@ An address-space limit cannot hold the cap itself: the address space a solve res
 grows with the solve, 1.1 to 2.4 times its resident growth (a structural plate at h 0.5: 1381 MB of
 address space against a resident peak of 513 MB), so a limit near the cap would refuse runs whose
 memory fits. A backstop bounds runaway allocation instead: on Linux `RLIMIT_AS` at three times the limit plus the address
-space the child holds before the solve plus 64 MB (`rlimit_as`; the largest ratio measured of the
-address space the solve adds to its resident peak is 2.14, on the 40:1 bar at 394 000 tetrahedra), on
+space the child holds before the solve plus 64 MB (`rlimit_as`; of the factor k each measured run needs in
+place of 3, the largest is 2.247, on the 40:1 bar at 394 000 tetrahedra, and every other is at most
+1.90), on
 Windows a job object's limit on committed memory at three times the limit plus 512 MB (`job_object`; provisional, not
 yet run on Windows); an allocation beyond it fails and the solve raises `MemoryError`. macOS has no
 backstop. The thresholds of version 12 before solving remain the first check.
