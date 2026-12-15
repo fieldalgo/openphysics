@@ -267,9 +267,10 @@ entries) of the face's bound, by its `surface` (0 for a body without curved face
 
 **When a sphere's fit fails.** The fit fails when the face has fewer than four vertices not on one plane,
 or when its residual r is above 1e-6 mm. The largest vertex offset measured on the corpora's sphere faces
-is 6e-9 mm (track B), and track F's fits of those faces left residuals of about 1e-14 R, so the threshold
-leaves a factor of about 170 over the worst offset, and it equals the limit's own smallest slack
-(1e-6 mm). The residual is added to the bound, so the bound does not rest on the threshold; the threshold
+is 6e-9 mm (track B), and track F's fits of sphere faces of radius 2 to 10 mm left residuals of at most
+2.1e-14 mm (4.3e-15 R), seam vertices included. The threshold leaves a factor of about 170 over the worst
+offset and equals the limit's own smallest slack (1e-6 mm), while a cylinder or torus face fitted as a
+sphere leaves 0.02 R to 0.3 R, many decades above it. The residual is added to the bound, so the bound does not rest on the threshold; the threshold
 only decides whether the face is taken as the fitted sphere. A face whose fit fails takes the rule of a
 torus (`deviation_mm` times M), never `deviation_mm` alone.
 
