@@ -1019,14 +1019,51 @@ def _heat_problem(mesh, inputs, base):
     return problem, start
 
 
-def solve_coupled_joule(mesh, inputs, report, keep=False):
+class _Loop:
+    """The transfers of a coupled joule loop across meshes (cad_document_v15.md section 9.5): the heat mesh's
+    temperature onto the electric mesh, the Joule heat onto the heat mesh, the last kept."""
+
+    def __init__(self, meshes):
+        self.meshes, self.joule = meshes, None
+
+    def to_electric(self, T):
+        return self.meshes.interpolate("heat", "electric", np.asarray(T, dtype=float))
+
+    def to_heat(self, q):
+        self.joule = self.meshes.project("electric", "heat", "joule_w_m3", q)
+        return self.joule
+
+
+def _loop_meshes(mesh, meshes):
+    """``(electric mesh, transfer or None)`` of a coupled joule loop on the heat mesh ``mesh``."""
+    if meshes is None or not meshes.differ("electric", "heat"):
+        return mesh, None
+    return meshes.of("electric"), _Loop(meshes)
+
+
+def _with_meshes(out, mesh, emesh, meshes, inputs, electric, loop):
+    """A record's parts on several meshes: the heat mesh's field keeps the Joule heat it received, the
+    electric mesh's entry its own fields (cad_document_v15.md section 10)."""
+    if loop is None:
+        return out
+    out["field"]["joule_w_m3"] = cad_replay._packed(loop.joule, "<f8")
+    out["meshes"] = {str(meshes.index("electric")): _field_and_surface(emesh, inputs, electric, None, None)}
+    out["transfers"] = meshes.transfers(True)
+    return out
+
+
+def solve_coupled_joule(mesh, inputs, report, keep=False, meshes=None):
     """A steady joule study with a conductivity table (cad_document_v14.md section 9): the Picard loop, then
-    the values of the converged state, the electric solve at sigma(T_k) and the T* it gives."""
+    the values of the converged state, the electric solve at sigma(T_k) and the T* it gives. With ``meshes``
+    (cad_transfer.Meshes) whose electric mesh is not ``mesh``, the loop transfers at every iterate
+    (cad_document_v15.md section 9.5); ``mesh`` is the heat mesh."""
     from simcase import CouplingError, TableRangeError, solve_joule3d_coupled
+    from . import cad_transfer
     e = inputs["electric"]
     laws = laws_of(e["sigma"])
-    _, electrodes = _electrode_faces(mesh, e)
-    galerkin, potentials = _electrodes(mesh, electrodes, e["potentials"])
+    emesh, loop = _loop_meshes(mesh, meshes)
+    _, electrodes = _electrode_faces(emesh, e)
+    galerkin, potentials = _electrodes(emesh, electrodes, e["potentials"])
     base = _sources(mesh, inputs, None)
     problem, start = _heat_problem(mesh, inputs, base)
     c = coupling_of(inputs["study"])
@@ -1035,7 +1072,9 @@ def solve_coupled_joule(mesh, inputs, report, keep=False):
         electric, solved, history, versions, sigma = solve_joule3d_coupled(
             galerkin, potentials, laws, problem, initial_temperature=start, tolerance_k=c["tolerance_k"],
             iterations=c["iterations"], relaxation=c["relaxation"], heat_mesh=mesh.galerkin,
-            phase=lambda name: report(name, timing_only=True))
+            phase=lambda name: report(name, timing_only=True), transfer=loop)
+    except cad_transfer.Refused as refused:
+        return refused.answer
     except TableRangeError as exc:
         return range_refusal(exc, e["materials"], "electrical_conductivity")
     except CouplingError as exc:
@@ -1046,28 +1085,32 @@ def solve_coupled_joule(mesh, inputs, report, keep=False):
         return dict(ok=False, code="CAD_ELECTRIC", refused=f"The electric solve failed: {exc}",
                     params=dict(reason="balance", error_rel=getattr(exc, "balance_error", None)))
     electric_version = versions["electric"]
-    _, _, ev = solve_electric(mesh, inputs, element_sigma=sigma, solved=(electric, electric_version))
+    _, _, ev = solve_electric(emesh, inputs, element_sigma=sigma, solved=(electric, electric_version))
     T = np.asarray(solved.temperature)
-    q = base + np.asarray(electric.joule_power_density, dtype=float)
+    q = base + (np.asarray(electric.joule_power_density, dtype=float) if loop is None else loop.joule)
     hv = _steady_values(mesh, inputs, T, q)
     values = dict(electric=ev, heat=hv, coupling=dict(iterations=history["iterations"],
                                                       temperature_change_k=history["temperature_change_k"],
                                                       conductivity_change_rel=history["conductivity_change_rel"]))
     if keep:
-        return dict(values=values, temperatures=[T], saved=None, electric=electric, version=versions["heat"])
+        return dict(values=values, temperatures=[T], saved=None, electric=electric, version=versions["heat"],
+                    joule=None if loop is None else loop.joule)
+    out = _field_and_surface(mesh, inputs, electric if loop is None else None, [T], None)
     return dict(result="cad-joule-v3", solver_version=versions["heat"], values=values,
-                **_field_and_surface(mesh, inputs, electric, [T], None))
+                **_with_meshes(out, mesh, emesh, meshes, inputs, electric, loop))
 
 
-def solve_transient_coupled_joule(mesh, inputs, report, keep=False):
+def solve_transient_coupled_joule(mesh, inputs, report, keep=False, meshes=None):
     """A transient joule study with a conductivity table (cad_document_v14.md section 9): one Picard loop per
     interval; the electric part is the last interval's, the heat part gives the Joule heat per interval
-    (section 10)."""
+    (section 10). ``meshes`` as for ``solve_coupled_joule``."""
     from simcase import CouplingError, TableRangeError, solve_transient_joule3d_coupled
+    from . import cad_transfer
     e, study = inputs["electric"], inputs["study"]
     laws = laws_of(e["sigma"])
-    _, electrodes = _electrode_faces(mesh, e)
-    galerkin, potentials = _electrodes(mesh, electrodes, e["potentials"])
+    emesh, loop = _loop_meshes(mesh, meshes)
+    _, electrodes = _electrode_faces(emesh, e)
+    galerkin, potentials = _electrodes(emesh, electrodes, e["potentials"])
     base = _sources(mesh, inputs, None)
     problem, _ = _heat_problem(mesh, inputs, base)
     problem["volumetric_heat_capacity"] = {b: inputs["capacity"][b] for b in mesh.bodies}
@@ -1081,7 +1124,9 @@ def solve_transient_coupled_joule(mesh, inputs, report, keep=False):
         T, joule, electric, history, levels, versions, sigma = solve_transient_joule3d_coupled(
             galerkin, times, initial, potentials, laws, problem, tolerance_k=c["tolerance_k"],
             iterations=c["iterations"], relaxation=c["relaxation"], heat_mesh=mesh.galerkin,
-            report=lambda k: report("heat", k), phase=lambda name: report(name, timing_only=True))
+            report=lambda k: report("heat", k), phase=lambda name: report(name, timing_only=True), transfer=loop)
+    except cad_transfer.Refused as refused:
+        return refused.answer
     except TableRangeError as exc:
         return range_refusal(exc, e["materials"], "electrical_conductivity")
     except CouplingError as exc:
@@ -1091,15 +1136,16 @@ def solve_transient_coupled_joule(mesh, inputs, report, keep=False):
             return heat_refusal(exc)
         return dict(ok=False, code="CAD_ELECTRIC", refused=f"The electric solve failed: {exc}",
                     params=dict(reason="balance", error_rel=getattr(exc, "balance_error", None)))
-    _, _, ev = solve_electric(mesh, inputs, element_sigma=sigma, solved=(electric, versions["electric"]))
+    _, _, ev = solve_electric(emesh, inputs, element_sigma=sigma, solved=(electric, versions["electric"]))
     capacity = {b: inputs["capacity"][b] for b in mesh.bodies}
     hv = _transient_values(mesh, inputs, times, T, base, capacity, levels, joule=joule)
     values = dict(electric=ev, heat=hv, coupling=history)
     if keep:
         return dict(values=values, temperatures=[T[i] for i in saved], saved=saved, electric=electric,
-                    version=versions["heat"])
+                    version=versions["heat"], joule=None if loop is None else loop.joule)
+    out = _field_and_surface(mesh, inputs, electric if loop is None else None, [T[i] for i in saved], saved)
     return dict(result="cad-joule-v3", solver_version=versions["heat"], values=values,
-                **_field_and_surface(mesh, inputs, electric, [T[i] for i in saved], saved))
+                **_with_meshes(out, mesh, emesh, meshes, inputs, electric, loop))
 
 
 def solve(volume_mesh, inputs, report=None):
@@ -1146,10 +1192,11 @@ def _solve_meshes(volumes, inputs, report):
     there; the record's top-level field is the heat mesh's, with the projected ``joule_w_m3``, and the
     electric mesh's field and surface are its ``meshes`` entry's."""
     from . import cad_transfer
-    if coupled_joule(inputs):
-        raise ValueError("a coupled joule run across meshes is not implemented yet")
     meshes = cad_transfer.Meshes(volumes, inputs, Mesh)
     emesh, hmesh = meshes.of("electric"), meshes.of("heat")
+    if coupled_joule(inputs):
+        run = solve_transient_coupled_joule if transient(inputs["study"]) else solve_coupled_joule
+        return run(hmesh, inputs, report, meshes=meshes)
     values = {}
     report("electric")
     try:
