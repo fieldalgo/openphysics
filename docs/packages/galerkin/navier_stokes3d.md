@@ -105,6 +105,34 @@ its history, a restart from a converged velocity, and the read-only result.
 The square duct is report-only: its discrete cross-section flow is not exactly unidirectional, so the
 convective term is not zero. Its flow rate moves by 3.2e-7 relative at rho = 100 on n = 8.
 
+## Rows CI does not run
+
+The rows below are defined only when `OPENPHYSICS_NS3D_HEAVY=1` is set, and no CI job sets it. They were run
+locally on 2026-12-15 (Linux, Python 3.12, one BLAS thread, each row in its own process).
+
+| Row | Gate | Measured |
+|---|---|---|
+| V1 orders to n = 16, M rho = 1 | finest pair (8 → 16) `>= 2.8 / 1.8 / 1.8` | 3.03 / 1.98 / 2.92 |
+| V1 orders to n = 16, M rho = 20 | same | 3.03 / 1.98 / 2.93 |
+| V1 orders to n = 16, B rho = 1 | same | 3.00 / 2.00 / 2.09 |
+| V1 orders to n = 16, B rho = 10 | same | 3.53 / 2.43 / 2.06 |
+| V5 square duct, n = 8 | reported | as in the table above |
+
+Size and time of the manufactured case at rho = 20 (4 nonlinear steps each):
+
+| n | Unknowns | Wall time | Peak memory (RSS) |
+|---|---|---|---|
+| 4 | 2,984 | 2 s | 0.15 GiB |
+| 8 | 16,908 | 33 s | 0.44 GiB |
+| 12 | 51,280 | 6.2 min | 2.0 GiB |
+| 16 | 115,700 | 49 min | 9.2 GiB |
+
+At rho = 10 the Beltrami velocity orders stay above the nominal 3 and 2 through n = 16, so the convective
+case is not yet in its asymptotic range at these meshes. The gates hold all the same.
+
+The direct factorization sets the practical size: about 10 GiB at 116,000 unknowns. Beyond that, memory runs out
+well before the 300,000-unknown limit.
+
 ## Limits
 
 - Steady flow only; no turbulence model and no backflow stabilization at traction boundaries.
