@@ -1,0 +1,523 @@
+{
+ "format": "openphysics-cad-transfer-acceptance",
+ "version": 1,
+ "registered": "2026-12-15",
+ "registered_against": "claude/cad7d-contract 902e2a9bf (docs/packages/simcase/cad_document_v15.md, sections 9, 10 and 13)",
+ "page": "docs/packages/simcase/cad_transfer_acceptance.md",
+ "about": "CAD stage 7d (version 15): studies on different meshes and field transfer. Registered before implementation. Every expected order and limit comes from the contract (sections 9.2 to 9.4): each order bound is three quarters of its expected order (section 13). Each case names its refinement scheme (S: source fixed, target refined; B: both refined at a fixed ratio), its references and the systems it runs on. contract_gaps records what the contract text leaves open or makes unreachable, reported to the coordinator; an expectation changes only in a commit of its own once the contract answers.",
+ "references": {
+  "closed_form": "a closed form written in the corpus and recomputed by test_cad_transfer_corpus.py",
+  "scikit_fem": "scikit-fem 12.0.2 (BSD-3-Clause) evaluating the source P1 field at the target nodes on the source mesh; imported lazily inside the test that uses it",
+  "intersection": "the exact integral over the intersections of target and source tetrahedra, from scipy's HalfspaceIntersection and ConvexHull (BSD-3-Clause); test-only, imported lazily; independent of the transfer's quadrature",
+  "source_mesh": "the source mesh's own integrals (the source total S_b)",
+  "levels": "the run's own levels (successive differences), no external reference",
+  "version_14": "the same documents' version 14 records (bit identity apart from record.document.version)"
+ },
+ "platforms": {
+  "linux": "Linux (validate.yml)",
+  "macos": "macOS arm64 (CAD on macOS and Windows)",
+  "windows": "Windows (CAD on macOS and Windows)"
+ },
+ "order_bound_rule": {
+  "fraction_of_expected": 0.75
+ },
+ "cases": [
+  {
+   "id": "TR1",
+   "title": "A linear temperature moves to a finer structural mesh exactly",
+   "scheme": "single",
+   "reference": [
+    "closed_form"
+   ],
+   "platforms": [
+    "linux",
+    "macos",
+    "windows"
+   ],
+   "setup": {
+    "geometry": "the 20 x 10 x 5 mm plate (fixture plate, as EJ1 and CJ1)",
+    "material": {
+     "thermal_conductivity": 10.0,
+     "young_modulus": 200000000000.0,
+     "poisson_ratio": 0.3,
+     "thermal_expansion": 1.2e-05
+    },
+    "heat": {
+     "study": "steady heat",
+     "held": {
+      "side/left (x = 0)": 400.0,
+      "side/right (x = 20 mm)": 300.0
+     },
+     "other_faces": "insulated",
+     "mesh": {
+      "h_mm": 2
+     }
+    },
+    "structure": {
+     "study": "thermo_structural",
+     "reference_kelvin": 300.0,
+     "supports": "the three symmetry planes of EL1",
+     "mesh": {
+      "h_mm": 1.3
+     }
+    }
+   },
+   "expect": {
+    "field": "T(x) = 400 - 5 x/mm K",
+    "transferred_vs_closed_form": {
+     "rel_to": "max |T| = 400 K",
+     "max": 1e-12
+    },
+    "transfers": [
+     {
+      "from": "heat",
+      "to": "structure",
+      "field": "temperature",
+      "method": "interpolation",
+      "nodes_outside": 0,
+      "max_outside_mm": 0
+     }
+    ]
+   },
+   "contract": "v15 sections 9.2 and 13 (TR1)",
+   "status": "registered"
+  },
+  {
+   "id": "TR2",
+   "title": "A smooth temperature moves to a finer mesh at order 2",
+   "scheme": "B (both refined at the fixed ratio 0.65)",
+   "reference": [
+    "closed_form",
+    "scikit_fem"
+   ],
+   "platforms": [
+    "linux"
+   ],
+   "setup": {
+    "geometry": "a box",
+    "temperature": "a product of sines imposed through a heat source and held faces that give it exactly (contract text; see contract_gaps)",
+    "levels": [
+     {
+      "heat_h_mm": 2,
+      "structure_h_mm": 1.3
+     },
+     {
+      "heat_h_mm": 1,
+      "structure_h_mm": 0.65
+     },
+     {
+      "heat_h_mm": 0.5,
+      "structure_h_mm": 0.325
+     },
+     {
+      "heat_h_mm": 0.25,
+      "structure_h_mm": 0.1625
+     }
+    ]
+   },
+   "expect": {
+    "nodal_max_error_vs_closed_form": {
+     "decreasing": true,
+     "order_finest_pair_min": 1.5,
+     "order_expected": 2
+    },
+    "transferred_vs_scikit_fem": {
+     "max": 1e-12,
+     "base": "see contract_gaps 2"
+    }
+   },
+   "contract": "v15 sections 9.2 and 13 (TR2)",
+   "contract_gaps": [
+    "The contract's product-of-sines temperature needs a spatially varying heat source, which a document cannot state (heat_source_density is uniform, versions 12 to 14). Proposed to the coordinator: a uniform source in a slab held on its two x faces, T = T0 + q x (L - x) / (2 k), quadratic, with the same orders.",
+    "The 1e-12 against scikit-fem's evaluation needs its base: proposed relative to max |T_source|."
+   ],
+   "status": "registered"
+  },
+  {
+   "id": "TR3a",
+   "title": "A uniform Joule density moves exactly and keeps its total",
+   "scheme": "S (source fixed)",
+   "reference": [
+    "closed_form",
+    "source_mesh"
+   ],
+   "platforms": [
+    "linux",
+    "macos",
+    "windows"
+   ],
+   "setup": {
+    "geometry": "the 20 x 10 x 5 mm plate (fixture plate, as EJ1 and CJ1), EJ1's bar",
+    "material": {
+     "thermal_conductivity": 10.0,
+     "electrical_conductivity": 100000.0
+    },
+    "potential": {
+     "side/left": 0.1,
+     "side/right": 0.0
+    },
+    "thermal": "side/left and side/right held at 300 K, others insulated",
+    "study": "joule",
+    "mesh": {
+     "h_mm": 0.65
+    },
+    "electric_mesh": {
+     "h_mm": 0.5
+    }
+   },
+   "expect": {
+    "closed_form": {
+     "R_ohm": 0.004,
+     "I_a": 25.0,
+     "P_w": 2.5000000000000004
+    },
+    "raw_density": {
+     "exact": "to roundoff (J = 0, section 9.3)",
+     "max": "see contract_gaps"
+    },
+    "rescaled_total_vs_source_total_rel": 1e-12,
+    "rescaled_total_vs_I2R_rel": 1e-09,
+    "transfers": [
+     {
+      "from": "electric",
+      "to": "heat",
+      "field": "joule_w_m3",
+      "method": "conservative"
+     }
+    ]
+   },
+   "contract": "v15 sections 9.3 and 13 (TR3a)",
+   "contract_gaps": [
+    "'Exact to roundoff' needs a number: proposed |relative_error_raw| <= 1e-12 and every raw target density within 1e-12 relative of sigma (V/L)^2."
+   ],
+   "status": "registered"
+  },
+  {
+   "id": "TR3b",
+   "title": "A non-uniform Joule density on a coaxial shell: totals exact, local order 1",
+   "scheme": "S and B",
+   "reference": [
+    "closed_form",
+    "source_mesh",
+    "intersection"
+   ],
+   "platforms": [
+    "linux"
+   ],
+   "setup": {
+    "geometry": "a coaxial cylindrical shell, radii a = 5 and b = 10 mm, length 10 mm",
+    "material": {
+     "electrical_conductivity": 100000.0,
+     "thermal_conductivity": 10.0
+    },
+    "potential": {
+     "inner face (r = a)": 0.01,
+     "outer face (r = b)": 0.0
+    },
+    "study": "joule",
+    "scheme_S": [
+     {
+      "electric_h_mm": 1,
+      "heat_h_mm": 1
+     },
+     {
+      "electric_h_mm": 1,
+      "heat_h_mm": 0.5
+     },
+     {
+      "electric_h_mm": 1,
+      "heat_h_mm": 0.25
+     }
+    ],
+    "scheme_B": [
+     {
+      "electric_h_mm": 2,
+      "heat_h_mm": 1.4
+     },
+     {
+      "electric_h_mm": 1,
+      "heat_h_mm": 0.7
+     },
+     {
+      "electric_h_mm": 0.5,
+      "heat_h_mm": 0.35
+     }
+    ]
+   },
+   "expect": {
+    "closed_form": {
+     "q_w_m3": "sigma (V / ln(b/a))^2 / r^2",
+     "P_w": 0.9064720283654387
+    },
+    "rescaled_total_vs_source_total_rel": 1e-12,
+    "source_total_vs_P": {
+     "decreasing": true,
+     "order_finest_pair_min": 1.5,
+     "order_expected": 2,
+     "scheme": "see contract_gaps 1"
+    },
+    "outside": {
+     "nodes_outside_min": 1,
+     "max_outside_mm_le_limit": true,
+     "recorded": "max_outside_mm"
+    },
+    "scheme_S": {
+     "l1_raw_vs_source": {
+      "decreasing": true,
+      "order_finest_pair_min": 0.75,
+      "order_expected": 1,
+      "reference": "intersection"
+     },
+     "raw_total_relative_error": {
+      "decreasing": true,
+      "order": "at most 1, faster allowed"
+     }
+    },
+    "scheme_B": {
+     "l1_raw_vs_closed_form": {
+      "decreasing": true,
+      "order_finest_pair_min": 0.75,
+      "order_expected": 1
+     }
+    }
+   },
+   "contract": "v15 sections 9.3, 9.4 and 13 (TR3b)",
+   "contract_gaps": [
+    "'At every level ... the source total against P decreasing' cannot hold in scheme S, whose electric mesh is fixed (one source total): it applies to scheme B.",
+    "Scheme S's L1 distance needs its domain where the meshes cover different volumes on the curved faces: proposed over the target mesh, with the source density 0 outside the source mesh."
+   ],
+   "status": "registered"
+  },
+  {
+   "id": "TR4",
+   "title": "A coupled thermo-elastic plate on two meshes converges at order 1",
+   "scheme": "B (both refined at the fixed ratio 1.3)",
+   "reference": [
+    "levels"
+   ],
+   "platforms": [
+    "linux"
+   ],
+   "setup": {
+    "geometry": "a plate with a heated face (contract text)",
+    "study": "thermo_structural with coupling.thermoelastic over a transient heat study",
+    "levels": [
+     {
+      "heat_h_mm": 2,
+      "structure_h_mm": 2.6
+     },
+     {
+      "heat_h_mm": 1,
+      "structure_h_mm": 1.3
+     },
+     {
+      "heat_h_mm": 0.5,
+      "structure_h_mm": 0.65
+     },
+     {
+      "heat_h_mm": 0.25,
+      "structure_h_mm": 0.325
+     }
+    ]
+   },
+   "expect": {
+    "quantities": [
+     "tip displacement",
+     "stored_j"
+    ],
+    "successive_differences": "d_k = x_k - x_(k+1), k = 1, 2, 3",
+    "decreasing": true,
+    "order": "log2(d_2 / d_3)",
+    "order_min": 0.75,
+    "order_expected": 1
+   },
+   "contract": "v15 sections 9.3 and 13 (TR4)",
+   "contract_gaps": [
+    "d_k can change sign: proposed |d_k| decreasing and log2(|d_2| / |d_3|)."
+   ],
+   "status": "registered"
+  },
+  {
+   "id": "TR5",
+   "title": "CJ1's coupled Joule bar on two meshes converges",
+   "scheme": "single",
+   "reference": [
+    "source_mesh"
+   ],
+   "platforms": [
+    "linux"
+   ],
+   "setup": {
+    "base": "CJ1 (version 14 corpus)",
+    "electric_mesh": {
+     "h_mm": 0.5
+    },
+    "mesh": {
+     "h_mm": 0.7
+    },
+    "against": "CJ1 on one mesh"
+   },
+   "expect": {
+    "no_cad_coupling": true,
+    "iterations_per_interval": "recorded as measured; pinned by track E after the first run (expected near CJ1's 9)",
+    "rescaled_total_vs_source_total_rel_each_iterate": 1e-12
+   },
+   "contract": "v15 sections 9.5 and 13 (TR5)",
+   "contract_gaps": [
+    "No accuracy expectation: CJ1's bar carries a uniform current (J = 0) and a uniform temperature, so the transfers are exact; proposed: the temperature against CJ1's backward Euler recursion within CJ1's registered bound."
+   ],
+   "status": "registered"
+  },
+  {
+   "id": "TR6",
+   "title": "Nodes of a finer mesh outside a coarser cylinder's mesh are accepted within the limit",
+   "scheme": "single",
+   "reference": [
+    "closed_form"
+   ],
+   "platforms": [
+    "linux",
+    "macos",
+    "windows"
+   ],
+   "setup": {
+    "geometry": "a solid cylinder, radius 10 mm, length 20 mm",
+    "study": "thermo_structural",
+    "mesh_heat": {
+     "h_mm": 2,
+     "curve_tolerance_mm": 0.1
+    },
+    "mesh_structure": {
+     "h_mm": 0.5,
+     "curve_tolerance_mm": 0.01
+    }
+   },
+   "expect": {
+    "accepted": true,
+    "nodes_outside_min": 1,
+    "limit_mm": "dev_heat + dev_structure + max(1e-6 d, 1e-6 mm), d = 20 sqrt(3) mm",
+    "contact_term_mm": 3.464101615137754e-05,
+    "max_outside_mm_le_limit": true
+   },
+   "contract": "v15 sections 9.4 and 13 (TR6)",
+   "status": "registered"
+  },
+  {
+   "id": "TR7",
+   "title": "Fault injection: a zero deviation refuses with CAD_TRANSFER outside",
+   "scheme": "single",
+   "reference": [
+    "closed_form"
+   ],
+   "platforms": [
+    "linux",
+    "macos",
+    "windows"
+   ],
+   "setup": {
+    "base": "TR6",
+    "injection": "the heat mesh's reported deviation_mm of the cylinder's curved face replaced by 0 in the test (contract text; see contract_gaps)"
+   },
+   "expect": {
+    "refused": {
+     "code": "CAD_TRANSFER",
+     "params": {
+      "reason": "outside",
+      "keys": [
+       "reason",
+       "from",
+       "to",
+       "body",
+       "node_mm",
+       "distance_mm",
+       "limit_mm"
+      ]
+     }
+    },
+    "distance_mm_gt_limit_mm": true,
+    "limit_mm": "0 + dev_structure + max(1e-6 d, 1e-6 mm)",
+    "without_injection": "accepted (TR6)"
+   },
+   "contract": "v15 sections 9.4, 11 and 13 (TR7)",
+   "contract_gaps": [
+    "The injection needs a named point in the implementation (track C), so the test does not reach into internals that may move."
+   ],
+   "status": "registered"
+  },
+  {
+   "id": "TR8",
+   "title": "Version 15 documents without mesh give version 14's records to the bit",
+   "scheme": "single",
+   "reference": [
+    "version_14"
+   ],
+   "platforms": [
+    "linux",
+    "macos",
+    "windows"
+   ],
+   "setup": {
+    "documents": [
+     "CJ1 (7b)",
+     "CE7 (7b)",
+     "TE1 (6b)"
+    ],
+    "change": "version 14 -> 15 only"
+   },
+   "expect": {
+    "records_equal_apart_from": [
+     "run",
+     "measured",
+     "document.version"
+    ],
+    "mesh_key_equal": true,
+    "no_keys": [
+     "meshes",
+     "transfers"
+    ]
+   },
+   "contract": "v15 sections 10, 12 and 13 (TR8)",
+   "status": "registered"
+  },
+  {
+   "id": "TR9",
+   "title": "A diverging coupled Joule loop across meshes is refused; relaxation 0.5 converges",
+   "scheme": "single",
+   "reference": [
+    "closed_form"
+   ],
+   "platforms": [
+    "linux"
+   ],
+   "setup": {
+    "study": "joule with a conductivity table rising steeply with temperature (contract text; see contract_gaps)",
+    "meshes": "electric and heat on different meshes",
+    "runs": [
+     {
+      "relaxation": 1
+     },
+     {
+      "relaxation": 0.5
+     }
+    ]
+   },
+   "expect": {
+    "relaxation_1": {
+     "refused": "CAD_COUPLING",
+     "reason": "iterations",
+     "temperature_change_k_gt_tolerance_k": true,
+     "words_suggest_lower_relaxation": true
+    },
+    "relaxation_0_5": {
+     "converges": true,
+     "iterations": "recorded"
+    }
+   },
+   "contract": "v15 sections 9.5 and 13 (TR9); version 14 section 14",
+   "contract_gaps": [
+    "As written it cannot pass: a conductivity rising with temperature under a fixed voltage is positive feedback (loop factor f' > 0), so a loop that diverges at relaxation 1 has f' > 1 and relaxation omega gives (1 - omega) + omega f' > 1 for every omega in (0, 1]. Relaxation cures oscillation (f' < -1; converges at 0.5 iff -3 < f' < 1). Proposed: a conductivity falling steeply with temperature under a fixed voltage (or rising under a fixed current), the table derived so f'(T*) is about -2."
+   ],
+   "status": "registered"
+  }
+ ]
+}
