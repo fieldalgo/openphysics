@@ -10,13 +10,13 @@ This page fixes the acceptance criteria and the case corpus for the first part o
 
 The corpus was registered on 2026-12-15 against `claude/cad7d-contract` at `902e2a9bf` (cad_document_v15.md sections 9, 10 and 13), before any implementation. Every expected order and limit comes from the contract (sections 9.2 to 9.4), and each order bound is three quarters of its expected order (section 13); no number is fitted. Each case names its refinement scheme (S: source fixed, target refined; B: both refined at a fixed ratio), its references and the systems it runs on. Gaps E found in that text were reported to the coordinator; the contract answered every one at `266e7712d`, and each case was amended in a commit of its own, so the *Contract gaps* column is now empty. The levels E measured above the element limit, TR4's setup, the record's maps and `heat_mesh` came at `5321b767d`, and each case was amended again in its own commit.
 
-The corpus is [`tests/simcase/cad_transfer_cases.json`](../../../tests/simcase/cad_transfer_cases.json) with 10 cases (TR1 to TR9, TR3 as TR3a and TR3b). [`test_cad_transfer_corpus.py`](../../../tests/simcase/test_cad_transfer_corpus.py) checks, without any implementation, each case's shape, the order-bound rule and the closed forms, recomputed apart. Registered cases are not run by anything yet.
+The corpus is [`tests/simcase/cad_transfer_cases.json`](../../../tests/simcase/cad_transfer_cases.json) with 10 cases (TR1 to TR9, TR3 as TR3a and TR3b). [`test_cad_transfer_corpus.py`](../../../tests/simcase/test_cad_transfer_corpus.py) checks, without any implementation, each case's shape, the order-bound rule and the closed forms, recomputed apart. [`test_cad_transfer_runner.py`](../../../tests/simcase/test_cad_transfer_runner.py) runs every case through Studio's study runs and reads the record where section 10 puts each value; it is written before the implementation, fails until it lands, and is not yet in any CI list.
 
 ## References
 
 - Closed forms: written in the corpus and recomputed by its test.
 - scikit-fem 12.0.2 (BSD-3-Clause): evaluates the source P1 field at the target nodes on the source mesh; imported lazily inside the tests that use it.
-- Exact intersection: the integral over the intersections of target and source tetrahedra with scipy's `HalfspaceIntersection` and `ConvexHull` (BSD-3-Clause); test-only, imported lazily; independent of the transfer's quadrature.
+- Exact intersection: the integral over the intersections of target and source tetrahedra (BSD-3-Clause scipy, test-only, imported lazily; independent of the transfer's quadrature). Each intersection's vertices are enumerated and scipy's `ConvexHull` gives its volume; every 101st cut pair is recomputed by scipy's `HalfspaceIntersection` and must agree within 1e-9 of the tetrahedron's volume.
 - Gmsh is not used (GPL, a separate process).
 
 ## Cases
