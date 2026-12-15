@@ -141,6 +141,37 @@ its history, a restart from a converged velocity, and the read-only result.
 The square duct is report-only: its discrete cross-section flow is not exactly unidirectional, so the
 convective term is not zero. Its flow rate moves by 3.2e-7 relative at rho = 100 on n = 8.
 
+## Velocity-block variants tried after the single V-cycle
+
+The single smoothed-aggregation V-cycle on the P2 velocity block let the GMRES iteration counts grow with the mesh
+(G2 above). Two stronger velocity blocks were then registered and tried, with flexible GMRES outside. Both stay
+internal test hooks (`galerkin._navier_stokes3d_krylov.INJECT["method"]`) because neither met the registered
+mesh-independence gate; `solver="gmres"` keeps the single V-cycle, bit for bit.
+
+- **Inner GMRES** (`"inner"`): `F^-1` by right-preconditioned GMRES on `F` (the same V-cycle as preconditioner) to a
+  relative residual of `1e-2` or 30 iterations. The first registration named SciPy's `gmres` for this inner solve;
+  its tolerance bounds the left-preconditioned residual, not the stated relative residual. That was corrected
+  before any verdict, after a disclosed debug run, and the SciPy form is kept as a reported row.
+- **P2 → P1 two-level** (`"p_multigrid"`): two block Gauss-Seidel sweeps, the coarse correction on the P1 vertex
+  velocities (P2 interpolation `P`, one V-cycle on `P^T F P`), two sweeps back. Tried after the inner variant missed
+  the gate, with the same criteria.
+
+The measure: outer iterations to solve the first Newton system (at the direct Stokes solution) to `1e-6`.
+
+| Check | Gate | Inner GMRES | P2 → P1 two-level |
+|---|---|---|---|
+| K2' it(8)/it(4) | `<= 1.3`, manufactured and Beltrami | **not met**: 84/29 = 2.90, 55/29 = 1.90 | **not met**: 30/23 = 1.304, 35/32 = 1.09 |
+| K2' it(16)/it(8) (switch row) | `<= 1.2` | not run | **not met**: 49/30 = 1.63, 65/35 = 1.86 |
+| K2' discrimination | a weaker velocity block must break the n = 4 → 8 gate | one inner iteration: 79/37 = 2.14 (manufactured); the Beltrami case ended at the 1,000-iteration cap (1.78e-6 > 1e-6) | smoothing only: 1.74, 1.83: met |
+| K1' against direct (six cases) | `<= 1e-7`; orders within 0.01 | met: 3.6e-9; 1.4e-8 | met: 1.1e-9; 9e-9 |
+| K4' lid cavity Re 400, LSC against pressure mass | `it_lsc <= 0.5 it_pm` | n = 8: **not met**, 48 against 77 (0.62) | n = 8: met, 46 against 146 (0.32); n = 16: **not met**, 76 against 144 (0.528) |
+| K5' size, manufactured rho = 20 | n = 16 `<= 3 GiB, 20 min`; n = 24 `<= 8 GiB, 120 min` | not run | met: 2.2 GiB, 2.7 min; 7.2 GiB, 12.6 min |
+
+The cavity ladder reached Re 400 in every run. At Re 200 and 300 the two-level counts were 36 against 71 and 41
+against 95 (n = 8), 63 against 79 and 69 against 107 (n = 16). The rows beyond K2' at n = 4, 8 are defined only with
+`OPENPHYSICS_NS3D_HEAVY=1` (`tests/galerkin/test_navier_stokes3d_fgmres.py`, `test_navier_stokes3d_pmg.py`); the
+n = 24 memory was measured again alone because the first chained run's peak was masked by an earlier row's.
+
 ## Rows CI does not run
 
 The rows below are defined only when `OPENPHYSICS_NS3D_HEAVY=1` is set, and no CI job sets it. They were run
