@@ -21,6 +21,7 @@
       "galerkin.navier_stokes",
       "galerkin.piezoelectric",
       "galerkin.mindlin_plate",
+      "galerkin.laminated_plate",
       "galerkin.eddy_current_axisymmetric",
       "galerkin.transient_navier_stokes",
       "galerkin.joule_heating",

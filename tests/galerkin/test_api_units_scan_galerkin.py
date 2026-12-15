@@ -531,6 +531,36 @@ def _mindlin_plate():
                                      prescribed={"right": (lambda p: 0.0 * p[:, 0], lambda p: 0.0 * p)})
 
 
+_ORTHO = dict(thickness=0.05, youngs_modulus=(25e6, 1e6), poisson_ratio=0.25, shear_modulus=(5e5, 5e5, 2e5),
+              linear_expansion_coefficient=(1e-6, 3e-6), rotation=0.0)
+
+
+def _laminated_plate():
+    from galerkin.laminated_plate import OrthotropicPly, solve_laminated_plate
+    from galerkin.mesh import rectangle_mesh
+    layers = [OrthotropicPly(**_ORTHO), OrthotropicPly(**{**_ORTHO, "rotation": 1.5707963267948966})]
+    sides = ("left", "right", "bottom", "top")
+    return solve_laminated_plate, dict(mesh=rectangle_mesh(1.0, 1.0, 2, 2), layers=layers, shear_correction_factor=5 / 6,
+                                       gauge_pressure=1.0, force={4: 1.0}, temperature_change=1.0,
+                                       temperature_gradient=1.0, supports={s: "simply_supported" for s in sides},
+                                       membrane_supports={s: "tangential" for s in sides})
+
+
+def _laminate_stiffness():
+    from galerkin.laminated_plate import OrthotropicPly, laminate_stiffness
+    return laminate_stiffness, dict(layers=[OrthotropicPly(**_ORTHO)], shear_correction_factor=5 / 6)
+
+
+def _orthotropic_ply():
+    from galerkin.laminated_plate import OrthotropicPly
+    return OrthotropicPly, dict(_ORTHO)
+
+
+def _isotropic_ply():
+    from galerkin.laminated_plate import IsotropicPly
+    return IsotropicPly, dict(thickness=0.1, youngs_modulus=1e6, poisson_ratio=0.3, linear_expansion_coefficient=1e-5)
+
+
 def _magnetic_force():
     import numpy as np
     from galerkin.mesh import disk_mesh
@@ -888,6 +918,11 @@ STRING_CASES = {"galerkin.thermal:solve_steady_heat": _steady_heat,
                 "galerkin.piezoelectric:solve_piezoelectric": _piezoelectric,
                 # Reissner-Mindlin plate (2026-12-15)
                 "galerkin.mindlin_plate:solve_mindlin_plate": _mindlin_plate,
+                # laminated plate (2026-12-15)
+                "galerkin.laminated_plate:solve_laminated_plate": _laminated_plate,
+                "galerkin.laminated_plate:laminate_stiffness": _laminate_stiffness,
+                "galerkin.laminated_plate:OrthotropicPly": _orthotropic_ply,
+                "galerkin.laminated_plate:IsotropicPly": _isotropic_ply,
                 # 2D transient Navier–Stokes (2026-12-07)
                 "galerkin.transient_navier_stokes:solve_transient_navier_stokes": _transient_navier_stokes,
                 "galerkin.magnetostatics:incremental_inductance_matrix": _incremental_inductance,
