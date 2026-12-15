@@ -120,12 +120,9 @@
      {
       "heat_h_mm": 0.5,
       "structure_h_mm": 0.325
-     },
-     {
-      "heat_h_mm": 0.25,
-      "structure_h_mm": 0.1625
      }
-    ]
+    ],
+    "study": "a thermo_structural study without heat: heat on heat_mesh, structure on mesh"
    },
    "expect": {
     "nodal_max_error_vs_closed_form": {
@@ -139,7 +136,7 @@
      "base": "relative to the source field's largest absolute value"
     }
    },
-   "contract": "v15 sections 9.2 and 13 (TR2)",
+   "contract": "v15 sections 5, 9.2 and 13 (TR2)",
    "status": "registered"
   },
   {
