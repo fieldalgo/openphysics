@@ -55,6 +55,11 @@ WORDS = {
                  "stated in [version 12 section 8](cad_document_v12.md#8-meshing-and-limits) and "
                  "version 14 section 9.",
         "cases": "Registered cases by study",
+        "cases_intro": "A case that records several studies is listed under one of them: a sweep under Sweep, and "
+                       "every other case under the most coupled study it records, in the order coupled "
+                       "thermo-elastic, coupled Joule heating, thermo-structural, Joule heating, structural, "
+                       "electric, transient heat, steady heat. The table can therefore under-report the studies a "
+                       "case records, never over-report them.",
         "cases_head": ("Study", "Model", "Registered cases", "References", "h (mm)", "Tetrahedra", "Parts / instances"),
         "none": "no registered case",
         "errors": "Error against the reference",
@@ -78,6 +83,7 @@ WORDS = {
         "platforms": "Platforms measured",
         "sources_head": ("Source", "File", "Commit", "Machine"),
         "not_printed": "passes; error not printed",
+        "notes": "Notes on cases:",
         "study": {"steady_heat": "Steady heat", "transient_heat": "Transient heat", "electric": "Electric",
                   "joule": "Joule heating", "coupled_joule": "Coupled Joule heating", "structural": "Structural",
                   "thermo_structural": "Thermo-structural", "coupled_thermoelastic": "Coupled thermo-elastic",
@@ -96,6 +102,10 @@ WORDS = {
                  "약속하지 않는 것은 [버전 12 8절](cad_document_v12.md#8-메시와-한도)과 "
                  "버전 14 9절에 있습니다.",
         "cases": "스터디별 등록 사례",
+        "cases_intro": "여러 스터디를 기록하는 사례는 그 가운데 하나 아래에 적습니다. 스윕은 스윕 아래에, 다른 모든 사례는 "
+                       "기록하는 스터디 가운데 가장 많이 연성된 것, 곧 연성 열탄성, 연성 줄 열, 열-구조, 줄 열, 구조, 전기, "
+                       "과도 열, 정상 열의 순서로 앞선 것 아래에 적습니다. 그래서 표는 사례가 기록하는 스터디를 덜 적을 수는 "
+                       "있어도 더 적지는 않습니다.",
         "cases_head": ("스터디", "모델", "등록 사례", "기준", "h (mm)", "사면체", "부품 / 인스턴스"),
         "none": "등록된 사례 없음",
         "errors": "기준에 대한 오차",
@@ -117,6 +127,7 @@ WORDS = {
         "platforms": "잰 플랫폼",
         "sources_head": ("출처", "파일", "커밋", "기계"),
         "not_printed": "통과; 오차는 출력하지 않음",
+        "notes": "사례에 대한 주석:",
         "study": {"steady_heat": "정상 열", "transient_heat": "과도 열", "electric": "전기",
                   "joule": "줄 열", "coupled_joule": "연성 줄 열", "structural": "구조",
                   "thermo_structural": "열-구조", "coupled_thermoelastic": "연성 열탄성", "sweep": "스윕"},
@@ -207,7 +218,9 @@ def check_inventory(inventory, root=ROOT):
     for i, case in enumerate(_list(inventory, "cases")):
         where = f"cases[{i}]"
         _keys(case, ("id", "study", "model", "reference", "quantity", "unit", "parts", "instances", "sizes", "source"),
-              ("inner_study", "error_printed"), where)
+              ("inner_study", "error_printed", "note"), where)
+        if "note" in case:
+            _words(case["note"], f"{where}.note")
         printed = case.get("error_printed", True)
         if printed is not True and printed is not False:
             raise InventoryError(f"{where}.error_printed: true or false")
@@ -367,7 +380,7 @@ def render(inventory, lang):
     cases = sorted(inventory["cases"], key=lambda c: (STUDIES.index(c["study"]), MODELS.index(c["model"]),
                                                      natural(c["id"])))
     runs = inventory["runs"]
-    out = [HEADINGS[lang], "", w["intro"], "", f"### {w['cases']}", ""]
+    out = [HEADINGS[lang], "", w["intro"], "", f"### {w['cases']}", "", w["cases_intro"], ""]
 
     rows = []
     for study in STUDIES:
@@ -405,6 +418,9 @@ def render(inventory, lang):
         rows.append((case["id"], study, w["model"][case["model"]], case["quantity"][lang],
                      errors, observed, label[case["source"]]))
     out += _table(w["errors_head"], rows) if rows else [w["none"]]
+    notes = [c for c in cases if "note" in c]
+    if notes:
+        out += ["", w["notes"], ""] + [f"- {c['id']}: {c['note'][lang]}" for c in notes]
 
     out += ["", f"### {w['largest']}", ""]
     rows = []
