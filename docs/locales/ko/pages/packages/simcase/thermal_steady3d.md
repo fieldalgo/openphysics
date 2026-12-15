@@ -95,6 +95,10 @@ result.save("out/")                               # summary.json, fields.npz, mo
   사면체마다 물성값을 줍니다. 표는 각 사면체의 절점 평균 온도에서 계산하고, 수는 그대로, None은 NaN입니다.
   표 범위를 벗어난 사면체는 영역 이름과 함께 `TableRangeError`를 냅니다. Studio의 결합 CAD 실행이 온도 표를
   이것으로 계산합니다.
+- `simcase.record_factorizations(on_factor=None)`는 안에서 실행한 풀이가 만드는 희소 직접 분해를 모두 기록하는 문맥
+  관리자입니다(galerkin의 [`factorizations.record_factorizations`](../galerkin/elasticity3d.md)). 기록 목록
+  `{"rows", "nnz"}`(`nnz`는 SuperLU가 센 저장 항 수)를 내주고, 기록마다 `on_factor(rows, nnz)`를 부릅니다. 블록
+  밖에서는 아무것도 기록하지 않고 풀이도 그대로입니다. Studio의 CAD 실행이 `measured.factors`를 이것으로 잽니다.
 - `simcase.solve_electric3d(mesh, prescribed_electric_potential, electrical_conductivity, element_conductivity=None)`는
   그 메시에서 전기전도도
   (S/m, 영역별 상수)가 있는 영역의 정상 전기전도를 풉니다. 전도도가 없는 영역은 절연체입니다. 경계 이름별 고정 전위(V)를

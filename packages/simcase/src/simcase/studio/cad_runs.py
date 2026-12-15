@@ -362,7 +362,7 @@ def _child():
             say(dict(phase=phase, interval=interval))
 
     say(dict(phase="mesh", interval=0))
-    from galerkin.factorizations import record_factorizations
+    from simcase import record_factorizations
     try:
         with record_factorizations(on_factor=clock.factored):
             answer = cad_study.solve(volume_mesh, inputs, report=report)
