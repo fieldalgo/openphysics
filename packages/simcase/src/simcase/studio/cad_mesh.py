@@ -690,13 +690,13 @@ def run_settings(h_mm, curve_tolerance_mm=None):
 
 
 #: test hook (cad_document_v15.md section 13, TR7): None, or ``hook(solid, settings) -> solid`` applied to every
-#: cad_document_v15.md section 13, TR7: a test hook on the curve deviations that section 9.4's transfer limit
-#: reads, ``TRANSFER_DEVIATION_HOOK(mesh_role, {tag: deviation_mm}) -> {tag: deviation_mm}``, called once per
+#: cad_document_v15.md section 13, TR7 and TR6b: a test hook on the per-face depth bounds that section 9.4's
+#: transfer limit reads, ``TRANSFER_DEPTH_HOOK(mesh_role, {tag: bound_mm}) -> {tag: bound_mm}``, called once per
 #: mesh of a run on several meshes, with the mesh's first part (``"electric"``, ``"heat"`` or ``"structure"``)
-#: and its PLC's curved tags, when the limit's deviations are read, and only there: the mesh, its key and its
-#: checks keep the PLC's own reply. No route sets it; a test sets it to inject a fault, such as the heat
-#: mesh's deviation replaced by 0.
-TRANSFER_DEVIATION_HOOK = None
+#: and its PLC's curved tags, when the limit's bounds are computed, and only there: the mesh, its key, its
+#: checks and ``deviation_mm`` keep the PLC's own reply. No route sets it; a test sets it to inject a fault,
+#: such as the heat mesh's cylinder bound replaced by 0.
+TRANSFER_DEPTH_HOOK = None
 
 
 def _replay_plc(doc, settings):
@@ -705,12 +705,88 @@ def _replay_plc(doc, settings):
                              curve_tolerance_mm=settings.get("curve_tolerance_mm"))
 
 
-def transfer_deviations(solid, mesh_role):
-    """{tag: deviation_mm} of a --plc reply's curved faces as section 9.4's transfer limit reads them,
-    through ``TRANSFER_DEVIATION_HOOK`` when a test sets it."""
-    out = {c["tag"]: float(c["deviation_mm"]) for c in (solid.get("plc") or {}).get("curved", [])}
-    if TRANSFER_DEVIATION_HOOK is not None:
-        out = {t: float(v) for t, v in TRANSFER_DEVIATION_HOOK(mesh_role, dict(out)).items()}
+#: cad_document_v15.md section 9.4: a torus's or a free-form face's bound is its deviation_mm times this margin
+#: (empirical: the registered corpora measured at most 1.058 on a torus, 1.002 on a free-form face)
+DEPTH_MARGIN = 1.10
+#: a sphere face's fit is taken when its residual (the largest vertex offset from the fitted sphere) is at most
+#: this, in mm
+SPHERE_FIT_MM = 1e-6
+
+
+def _closest_on_triangles(p, a, b, c):
+    """The point of each triangle (a, b, c) nearest the point p (all (n, 3)): Ericson's regions, in closed form."""
+    ab, ac, ap = b - a, c - a, p - a
+    d1, d2 = (ab * ap).sum(1), (ac * ap).sum(1)
+    bp = p - b
+    d3, d4 = (ab * bp).sum(1), (ac * bp).sum(1)
+    cp = p - c
+    d5, d6 = (ab * cp).sum(1), (ac * cp).sum(1)
+    va, vb, vc = d3 * d6 - d5 * d4, d5 * d2 - d1 * d6, d1 * d4 - d3 * d2
+    out = np.empty_like(p)
+    done = np.zeros(len(p), dtype=bool)
+
+    def take(mask, value):
+        mask = mask & ~done
+        out[mask] = value[mask]
+        done[mask] = True
+
+    take((d1 <= 0) & (d2 <= 0), a)
+    take((d3 >= 0) & (d4 <= d3), b)
+    with np.errstate(divide="ignore", invalid="ignore"):
+        take((vc <= 0) & (d1 >= 0) & (d3 <= 0), a + (d1 / (d1 - d3))[:, None] * ab)
+        take((d6 >= 0) & (d5 <= d6), c)
+        take((vb <= 0) & (d2 >= 0) & (d6 <= 0), a + (d2 / (d2 - d6))[:, None] * ac)
+        take((va <= 0) & (d4 - d3 >= 0) & (d5 - d6 >= 0), b + ((d4 - d3) / ((d4 - d3) + (d5 - d6)))[:, None] * (c - b))
+        denom = 1.0 / (va + vb + vc)
+        take(np.ones(len(p), dtype=bool), a + (vb * denom)[:, None] * ab + (vc * denom)[:, None] * ac)
+    return out
+
+
+def sphere_bound_mm(points, triangles):
+    """Section 9.4's exact bound of a sphere face from its PLC vertices and triangles (mm), or None when the
+    fit fails: fewer than four vertices off one plane, or a residual above SPHERE_FIT_MM."""
+    v = points[np.unique(triangles)]
+    if len(v) < 4:
+        return None
+    centred = v - v.mean(axis=0)
+    s = np.linalg.svd(centred, compute_uv=False)
+    if s[2] <= 1e-12 * s[0]:
+        return None
+    a = np.c_[2.0 * v, np.ones(len(v))]
+    sol, *_ = np.linalg.lstsq(a, (v * v).sum(axis=1), rcond=None)
+    c = sol[:3]
+    radius = math.sqrt(sol[3] + c @ c)
+    residual = float(np.abs(np.linalg.norm(v - c, axis=1) - radius).max())
+    if residual > SPHERE_FIT_MM:
+        return None
+    t = points[triangles]
+    near = _closest_on_triangles(np.repeat(c[None], len(t), axis=0), t[:, 0], t[:, 1], t[:, 2])
+    return float((radius - np.linalg.norm(near - c, axis=1)).max()) + residual
+
+
+def face_bounds(solid):
+    """{tag: bound_mm} of a --plc reply's curved faces (section 9.4), by their ``surface``."""
+    plc = Plc(solid)
+    out = {}
+    for entry in plc.curved_entries:
+        tag, deviation, kind = entry["tag"], float(entry["deviation_mm"]), entry.get("surface", "other")
+        if kind in ("plane", "cylinder", "cone"):
+            out[tag] = deviation
+            continue
+        bound = None
+        if kind == "sphere":
+            triangles = np.concatenate([plc.triangles[i] for i in plc.tag_facets.get(tag, [])] or [np.empty((0, 3), int)])
+            bound = sphere_bound_mm(np.asarray(plc.points, dtype=float), triangles) if len(triangles) else None
+        out[tag] = bound if bound is not None else deviation * DEPTH_MARGIN
+    return out
+
+
+def transfer_depths(solid, mesh_role):
+    """{tag: bound_mm} of a --plc reply's curved faces as section 9.4's transfer limit reads them
+    (``face_bounds``), through ``TRANSFER_DEPTH_HOOK`` when a test sets it."""
+    out = face_bounds(solid)
+    if TRANSFER_DEPTH_HOOK is not None:
+        out = {t: float(v) for t, v in TRANSFER_DEPTH_HOOK(mesh_role, dict(out)).items()}
     return out
 
 
