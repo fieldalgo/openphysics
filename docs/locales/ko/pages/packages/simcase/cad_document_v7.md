@@ -153,7 +153,8 @@ B-spline 곡선; SI 접두사가 붙은 미터 길이 단위와 변환 단위(�
 |---|---|---|
 | `read` | 읽는 쪽이 파일을 거부함(문법, 지원하지 않는 구성, 읽기 한도) | `message` |
 | `empty` | 파일에 솔리드가 없음 | |
-| `item` | `item`과 `occurrence`가 파일의 어떤 솔리드도 가리키지 않음 | `item`, `occurrence` |
+| `item` | `item`과 `occurrence`가 파일의 어떤 솔리드도 가리키지 않음 | `item`, `occurrence`. `replaceCadFile`(7c 단계)에서는 `import`와 `candidates`도 |
+| `renumbered` | (7c 단계, `replaceCadFile`에서만) 새 파일에서 `item`과 `occurrence`에 있는 솔리드가 옛 파일의 것과 다른 솔리드임 | `import`, `item`, `occurrence`, `candidates` |
 | `open` | 읽은 솔리드가 닫히지 않음(빠진 면, 닫히지 않는 셸, 곡면 모델) | `faces`(읽은 면), `file_faces`(파일의 면), `message` |
 | `invalid` | 닫힌 솔리드가 유효성 검사를 통과하지 못하고 복구로도 올바르게 되지 않음 | `checks`(`structure`, `geometry`, `smlib` 중), `message` |
 | `encoding`, `size`, `hash` | 3절 | |
@@ -341,7 +342,7 @@ HTTP 413으로 거부합니다. Studio는 작업기를 최대 20초 + 요청의 
 
 | 코드 | 뜻 |
 |---|---|
-| `CAD_IMPORT` | 쓸 수 없는 파일이나 가져오기. `params.reason` `encoding`, `size`, `hash`, `read`, `empty`, `item`, `open`, `invalid`(3·4절) |
+| `CAD_IMPORT` | 쓸 수 없는 파일이나 가져오기. `params.reason` `encoding`, `size`, `hash`, `read`, `empty`, `item`, `open`, `invalid`, 그리고 7c 단계의 `replaceCadFile`에서 `renumbered`(3·4절) |
 | `CAD_EDGE` | 두 면이 공유하는 모서리가 없거나 떨어진 사슬 여럿이거나, 모서리가 피처의 바디 위에 없는 모서리 항목. `params.reason` `none`, `several`, `body` |
 | `CAD_FILLET` | 커널이 거부한 필렛. `params.reason` `too_large`, `kernel`, `empty`, `disconnected` |
 | `CAD_CHAMFER` | 커널이 거부한 모따기. `params.reason` `kernel`, `empty`, `disconnected` |
