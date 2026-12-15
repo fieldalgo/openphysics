@@ -226,6 +226,40 @@ Refusals are tested:
 - a region table does not match the mesh; a reference impedance names an unknown port or is not > 0;
 - the open boundary does not lie on a circle centred on the axis.
 
+## Frequency sweeps by model reduction
+
+`sweep_axisymmetric_tm0(mesh, *, frequency, ports, ..., relative_tolerance=1e-8, iteration_limit=30)`
+takes the inputs of `solve_axisymmetric_tm0` and returns S over many frequencies from a reduced model.
+`frequency` is a strictly increasing array of at least three values, each admissible for the ports.
+
+Every term of the kernel operator is a fixed matrix times a scalar function of ω: the curl part, −ω² ε0
+times the permittivity mass, iω times the conductivity mass, the coaxial and radial port terms (iω/Z0 and
+the Hankel ratios) and the degree-wise open-boundary terms. Each sample frequency is one full solve by the
+public solver's path, tree-cotree gauge included. The real and imaginary parts of the drives' edge
+solutions form a real orthonormal basis, and the reduced system is its congruence projection, so S = Sᵀ to
+rounding. The samples start at both ends and the middle and are added where the relative residual of the
+reduced solution is largest, until it is at most `relative_tolerance` or `iteration_limit` samples are
+solved. Unlike the 3D sweep, no derivative moments are used. The residual is an estimate, not a bound.
+
+`AxisymmetricTM0SweepResult` holds `frequency`, `scattering_parameter` (with `reference_impedance` as in
+the per-frequency solver), `relative_residual`, `sample_frequency`, `basis_size`, `greedy_residuals` and
+`converged`; `evaluate(frequency=...)` gives S of the reduced model inside the band. Fields and powers
+are not part of the sweep result.
+
+Validation (`tests/galerkin/test_axisymmetric_tm0_sweep.py`,
+`tests/galerkin/test_crosscheck_skfem_axisymmetric_tm0_sweep.py`):
+
+- Level 1 meshes, 41 frequencies: coax with an ε_r 4 section (1–80 GHz), the same with σ = 0.5 S/m, the
+  via into a radial line (1–40 GHz) and the open coax on a flange (10–120 GHz) agree with the
+  per-frequency solver within 1e-6, with |S − Sᵀ| ≤ 1e-10, the largest singular value ≤ 1 + 1e-8 and, on
+  the lossless closed cases, |1 − Σ|S|²| ≤ 1e-8.
+- Blind stored values from an independent scikit-fem 12.0.2 axisymmetric Nédélec sweep of the level-2
+  coax section (41 frequencies): the reduced model 1.6e-9 and 1.3e-9 (criterion 1e-6). The public direct
+  solve differs by 1.4e-9 and 1.1e-9; the registered 1e-9 is **not met** and is reported, not asserted
+  (the public solver goes through the a–φ gauge, the generator solves for the edge values directly).
+- The conducting case stops with its residual estimate at 1.9e-8, above the default tolerance, and reports
+  `converged = False`; its S is within 1.3e-9 of the stored values.
+
 ## Platform limits
 
 Recorded from the report-only platform run 49356487510 (main `edf38e58d`); the threshold is unchanged and the
