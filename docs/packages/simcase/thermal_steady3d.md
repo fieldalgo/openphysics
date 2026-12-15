@@ -123,21 +123,16 @@ The mesh and the solve can run apart, for example the mesh in another process (S
   rigidly by its supports, has no scale and is refused for its rounding. A failure raises `ValueError` with
   `balance_error`. Returns `(solution, solver_version)`: galerkin's `Elasticity3DResult`. Studio's CAD structural
   routes solve with this (CAD document version 11).
-- `simcase.interpolate_nodal3d(source, values, target, limits_m)` and
-  `simcase.project_density3d(source, density, target, limits_m)` move a field between two meshes of the same
-  bodies (`region_names` equal, else `TransferRefused` with `reason` `bodies`). The first gives the nodal P1
-  field `values` of `source` at the nodes of `target`, each node located in its own body, as
-  `v₀ + Σᵢ₌₁..₃ λᵢ (vᵢ − v₀)` in the tetrahedron that holds it, so that a uniform field comes back exactly, and
-  returns `Interpolation(values, nodes_outside, max_outside_m)`. The second moves a density that is constant per
-  source tetrahedron (W/m³) onto the target tetrahedra with a degree-2 rule, then rescales each body to its
-  source total, and returns `Projection(raw, density, bodies, total_source, total_raw, total_target,
-  relative_error_raw, relative_error, points_outside, max_outside_m)`. `limits_m` gives each body's limit in
-  metres; a point outside its body by more than the limit raises `TransferRefused` with `reason` `outside`,
-  `body`, `point_m`, `distance_m` and `limit_m`, and one within it takes the value at the nearest boundary
-  point. `simcase.TransferPlan3D(source, target, limits_m)` does the same repeatedly between the same two
-  meshes: its `interpolate(values)` and `project(density)` return what the two functions return, bit for bit,
-  and locate the target points only on their first use. Studio's CAD runs on several meshes move every field
-  through a plan per pair of meshes (CAD document version 15 section 9).
+- `simcase.interpolate_nodal3d(source, values, target, *, outside_distance_limit)`,
+  `simcase.project_density3d(source, density, target, *, outside_distance_limit)` and
+  `simcase.plan_transfer3d(source, target, *, outside_distance_limit)` move a field between two meshes of the
+  same bodies. They are galerkin's public field transfer ([`galerkin.coupling.transfer3d`](../galerkin/coupling.md))
+  under simcase's names: `interpolate_p1` (returns `Interpolated`, a uniform field exactly), `transfer_conservative`
+  (returns `Conserved`, rescaled per body) and `plan_transfer` (locates the target points once; its
+  `interpolate(values)` and `conserve(density)` give the same values bit for bit). `outside_distance_limit` is a
+  number or a length per body index; a point beyond it raises galerkin's `TransferRefused`, which simcase
+  exports as is. Studio's CAD runs on several meshes move every field through one plan per pair of meshes (CAD
+  document version 15 section 9).
 - `simcase.solve_thermal3d(doc, mesh, verbose=True)` solves a `thermal.steady3d` document on
   that mesh and returns the result `simcase.run` returns, bit for bit (nodes, tetrahedra,
   temperature, reaction heat rate and every summary value), with no mesh time. `run` itself

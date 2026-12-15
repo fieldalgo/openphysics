@@ -29,7 +29,7 @@ __all__ = ["Document", "DocumentError", "FORMAT", "examples", "__version__",
            "run", "RunResult", "ElectricJouleRunResult", "JouleConvergenceError", "MechanicsRunResult", "CavityRunResult", "ThermalRunResult", "TransientThermalRunResult", "SubspaceSweepResult", "VectorField", "ModeTrackingError", "ModeSelectionError",
            "MeshLimitError", "check_mesh_limits", "RegionComplexity", "region_complexity", "has_region_geometry", "void_area",
            "GeometryError", "parse_geometry", "evaluate_geometry", "build_mesh3d", "Mesh3DResult", "display_complex3d", "point_cap", "DEFAULT_ELEMENT_COUNT_LIMIT", "TETRAHEDRA_PER_VOLUME", "display_shapes3d", "Display3D", "estimate_mesh3d", "Mesh3DEstimate", "mesh3d_route",
-           "build_thermal3d_mesh", "thermal3d_mesh_route", "thermal3d_takes_selections", "heat_rates_by_name", "mesh3d_from_mesher", "solve_fixed_temperature_heat3d", "solve_steady_heat3d", "solve_thermal3d", "build_joule3d_mesh", "solve_joule3d", "solve_transient_thermal3d", "solve_transient_heat3d", "solve_electric3d", "solve_linear_elastic3d", "TransferPlan3D", "TransferRefused", "interpolate_nodal3d", "project_density3d",
+           "build_thermal3d_mesh", "thermal3d_mesh_route", "thermal3d_takes_selections", "heat_rates_by_name", "mesh3d_from_mesher", "solve_fixed_temperature_heat3d", "solve_steady_heat3d", "solve_thermal3d", "build_joule3d_mesh", "solve_joule3d", "solve_transient_thermal3d", "solve_transient_heat3d", "solve_electric3d", "solve_linear_elastic3d", "TransferRefused", "interpolate_nodal3d", "plan_transfer3d", "project_density3d",
            "TemperatureTable", "TableRangeError", "CouplingError", "solve_joule3d_coupled", "solve_transient_joule3d_coupled",
            "CapacityError", "solve_transient_thermoelastic3d_coupled", "solve_thermoelastic3d", "thermoelastic3d_supports",
            "check_thermoelastic3d_supports", "solve_elasticity3d", "elasticity3d_supports", "check_elasticity3d", "solve_modes3d", "modes3d_supports", "check_modes3d", "mesh3d_to_arrays", "mesh3d_from_arrays", "reader", "quantities",
@@ -82,7 +82,7 @@ def _import_runner() -> None:
     from .thermal3d import solve_steady_heat3d
     from .thermal3d import solve_thermal3d, thermal3d_mesh_route, thermal3d_takes_selections
     from .joule3d import build_joule3d_mesh, solve_joule3d
-    from .transfer3d import TransferPlan3D, TransferRefused, interpolate_nodal3d, project_density3d
+    from .transfer3d import TransferRefused, interpolate_nodal3d, plan_transfer3d, project_density3d
     from .structure3d import solve_linear_elastic3d
     from .thermal_transient3d import solve_transient_heat3d, solve_transient_thermal3d
     from .joule3d import solve_electric3d
