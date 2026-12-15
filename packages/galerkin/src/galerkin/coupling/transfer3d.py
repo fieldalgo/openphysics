@@ -391,7 +391,9 @@ def interpolate_points(source: Mesh3D, values, points, *, bodies=None, limit=0.0
 def _interpolated(source: Mesh3D, values, tet, bary, dist) -> Interpolated:
     values = np.asarray(values, dtype=float)
     corner = values[source.tets[tet]]
-    out = np.einsum("na,na...->n...", bary, corner)
+    # v0 + sum_i l_i (v_i - v0), i = 1..3: the P1 interpolant (sum l_i = 1) in a form that returns a
+    # uniform field exactly (each difference is 0), where sum_i l_i v_i can be an ulp off it
+    out = corner[:, 0] + np.einsum("na,na...->n...", bary[:, 1:], corner[:, 1:] - corner[:, :1])
     outside = dist > 0
     return Interpolated(out, int(outside.sum()), float(dist.max()) if len(dist) else 0.0)
 
