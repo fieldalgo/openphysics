@@ -153,7 +153,9 @@ rc.selection_edges(mesh, "wall")     # 경계 선택의 변
 
 - `select`는 선언된 선택 이름이거나, 영역 선택자(영역 이름, 피처 id, `{"feature": ..}`, `{"material": ..}`)이거나,
   그것도 아니면 경계 선택자(태그, `core.boundary` 같은 출처 이름, `{"of": ..}`, `{"between": ..}`)입니다. 어느 것도
-  아닌 이름은 읽을 때 거부됩니다.
+  아닌 이름은 읽을 때 `mesh.controls[i].select`의 `E-SELECTION-UNKNOWN`으로 거부되고, 메시지는 문서에 쓴 그대로의
+  선택자를 한 번 적습니다: `mesh.controls[i].select: select "<name>": '<name>' is not a selection, a region or a
+  feature id`.
 - `circle_segment_count: n`(정수, 8 이상)은 선택된 곡선이 놓인 원, 또는 선택된 셀을 둘러싸는 원마다 평면 블록
   규칙 대신 꼭짓점 수를 정합니다. 잘린 원의 원호는 `n`의 제 몫을 가집니다. `n`에서 현이 이웃 곡선을 가로지르는
   온전한 원은 여유에 필요한 수로 올리고, 러너에 준 문서의 진단에 `mesh.controls`의 `I-MESH-CONTROL-RAISED`로

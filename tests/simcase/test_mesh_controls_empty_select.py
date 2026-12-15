@@ -124,3 +124,16 @@ def test_a_3d_element_size_on_an_optional_empty_selection_passes():
     plain = copy.deepcopy(data)
     del plain["mesh"]["controls"]
     assert len(build_mesh3d(data).mesh.nodes) == len(build_mesh3d(plain).mesh.nodes)
+
+
+@pytest.mark.parametrize("select,words", [
+    ("nothing", "select \"nothing\": 'nothing' is not a selection, a region or a feature id"),
+    ({"feature": "zzz"}, "select {\"feature\": \"zzz\"}: no feature 'zzz'"),
+])
+def test_an_unknown_select_names_its_path_once(select, words):
+    # the entry's path was written three times: "mesh.controls[0].select: mesh.controls[0]: mesh.controls:
+    # select ..."; it is now written once, before the select as the document writes it
+    err = refused(pin(select))
+    assert (err.code, err.path) == ("E-SELECTION-UNKNOWN", "mesh.controls[0].select")
+    assert str(err) == f"mesh.controls[0].select: {words} (E-SELECTION-UNKNOWN)"
+    assert str(err).count("mesh.controls") == 1
