@@ -1123,6 +1123,21 @@ try {
     };
     const steady = await run('study93', 1), transient = await run('study96', 2);
     await tab.screenshot({path: join(out, 'tj-coupled.png')});
+    // the time warning (section 9): at 0.6 mm only the worst time is over 900 s (no warning); at 0.4 mm the
+    // typical time is, and the warning shows beside the estimate while Run stays enabled
+    const warnAt = async h => {
+      await tab.fill('#cad-mesh-form [name=mesh-size-mm]', String(h)).catch(() => {}); await tab.waitForTimeout(500);
+      await tab.click('#cad-study-estimate').catch(() => {});
+      await tab.waitForFunction(h => (document.querySelector('#cad-study-estimate-text')?.textContent ?? '').length > 0
+        && document.querySelector('#cad-mesh-form [name=mesh-size-mm]')?.value === String(h), h, {timeout: 60000}).catch(() => {});
+      await tab.waitForTimeout(500);
+      return tab.evaluate(() => ({words: document.querySelector('#cad-study-estimate-text')?.textContent ?? '',
+        warning: document.querySelector('#cad-study-estimate-warning')?.textContent ?? null,
+        key: document.querySelector('#cad-study-estimate-warning')?.dataset.key ?? null,
+        run: !(document.querySelector('#cad-study-run-button')?.disabled ?? true)}));
+    };
+    const under = await warnAt(0.6), over = await warnAt(0.4);
+    if (over.warning) await tab.screenshot({path: join(out, 'tj-time-warning.png')});
     await tab.close();
     const mohm = t => { const m = /: ([\d.]+) mΩ/.exec(t ?? ''); return m ? Number(m[1]) : NaN; };
     check('TJ version 14: coupled Joule runs, steady converged with its history, transient per step, resistance above 4 mΩ',
@@ -1134,8 +1149,11 @@ try {
       && transient.history === 4 && transient.heads.some(h => /\|Joule heat over the step$/.test(h))
       && mohm(transient.resistance) > 4 && mohm(transient.resistance) < mohm(steady.resistance)
       && /The time is for a typical 8 iterations; at the limit of 50 iterations, about [\d,]+ s\.$/.test(estimates.study93 ?? '')
-      && /The time is for a typical 9 iterations per time step; at the limit of 50 iterations, about [\d,]+ s\.$/.test(estimates.study96 ?? ''),
-      {steady, transient, estimates, expected: {uniform_300K_mohm: 0.02 / (1e5 * 5e-5) * 1e3}});
+      && /The time is for a typical 9 iterations per time step; at the limit of 50 iterations, about [\d,]+ s\.$/.test(estimates.study96 ?? '')
+      && under.warning === null && /about [\d,]+ s\.$/.test(under.words) && under.run
+      && over.key === 'time_over_limit' && over.run
+      && /^The typical time, about [\d,]+ s \(9 iterations per time step\), is over the study time limit of 900 s\. A coarser mesh shortens it\. The run can still be started; it stops at the limit\.$/.test(over.warning ?? ''),
+      {steady, transient, estimates, under, over, expected: {uniform_300K_mohm: 0.02 / (1e5 * 5e-5) * 1e3}});
   }
 
   // ---- TS: version 14 coupled thermo-elasticity, a real run ----
