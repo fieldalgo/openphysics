@@ -212,7 +212,9 @@ keys are those of [format 0.3](document_format.md); lengths are quantity strings
   a feature id, `{"feature": ..}`, `{"material": ..}`) or, failing that, a
   boundary selector (a tag, a provenance name such as `core.boundary`,
   `{"of": ..}`, `{"between": ..}`). A name that is none of these is refused at
-  load.
+  load, with `E-SELECTION-UNKNOWN` at `mesh.controls[i].select` and the select as the
+  document writes it: `mesh.controls[i].select: select "<name>": '<name>' is not a selection,
+  a region or a feature id`.
 - `circle_segment_count: n` (an integer, at least 8) sets the vertex count of
   every circle that the selected curves lie on, or that bounds a selected cell,
   in place of the flat-block rule. A cut circle's arcs take their share of `n`. A
