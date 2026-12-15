@@ -186,8 +186,8 @@ def test_a_fake_provider_adds_a_kind_a_document_runs_on(fresh):
     assert [k.name for k in registry.kinds()] == ["electric_joule", "mechanics", "thermal.transient2d",
                                                   "thermal.steady2d", "thermal.steady3d", "thermal.transient3d", "joule3d", "mechanics.thermoelastic3d",
                                                   "mechanics3d", "em.cavity3d", "em.driven3d",
-                                                  "em.eddy_current_axisymmetric", "em.tm0_axisymmetric", "flow2d",
-                                                  "test.echo",
+                                                  "em.eddy_current_axisymmetric", "em.tm0_axisymmetric",
+                                                  "mechanics.transient_thermoelastic3d", "flow2d", "test.echo",
                                                   "em.modes2d"]
     doc = Document.from_dict(_echo_document())
     assert doc.summary() == "echo count 2"
