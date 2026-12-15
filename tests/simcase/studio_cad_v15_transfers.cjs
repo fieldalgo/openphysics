@@ -93,3 +93,34 @@ test('the compare panel: runs on different meshes compare their summaries, not t
  assert.ok(w.en&&w.ko&&!/undefined/.test(w.en+w.ko));
  assert.equal(C.compareRuns(a,structuredClone(a)).fields,true);
 });
+
+// real runs of track C's implementation (5b31bc562), recorded by track E (track A's fixtures)
+const real=name=>JSON.parse(require('node:fs').readFileSync(require('node:path').join(__dirname,'data','cad_v15_records',name+'.json'),'utf8')).record;
+
+test('a real joule run (TR3b, scheme S): its meshes, its Joule heat transfer, the electric mesh’s potential',async()=>{
+ const T=await import(base+'workspace-cad-transfers.mjs');
+ const r=real('TR3b_S_e2_h1.4');
+ assert.deepEqual(T.recordMeshes(r).map(m=>[m.parts.join(),m.h_mm,m.nodes,m.tetrahedra,m.own]),[['electric',2,572,1833,false],['heat',1.4,1413,5177,true]]);
+ const [x,...rest]=T.transferRows(r);assert.equal(rest.length,0);
+ assert.equal(x.words.en,'Joule heat, electric mesh → heat mesh (conservative projection)');
+ assert.equal(x.nodes_outside,0);assert.equal(x.transfers_made,null);
+ assert.equal(x.total_target,r.transfers[0].total_target);assert.equal(x.relative_error_raw,r.transfers[0].relative_error_raw);
+ assert.deepEqual(x.bodies.map(b=>b.body),Object.keys(r.transfers[0].bodies));
+ assert.deepEqual(T.otherMeshMaps(r).map(m=>m.key),['0:potential']);
+ const s=T.otherMeshSurface(r,'0:potential');
+ assert.equal(s.temperature,r.meshes[0].surface.potential);assert.equal(s.positions,r.meshes[0].surface.positions);
+ assert.equal(s.temperature_min.unit,'V');
+});
+
+test('a real coupled thermo-elastic run (TR4): both transfers over the run, the heat mesh’s temperature at each saved time',async()=>{
+ const T=await import(base+'workspace-cad-transfers.mjs');
+ const r=real('TR4_h1_s1.3');
+ assert.deepEqual(T.recordMeshes(r).map(m=>[m.parts.join(),m.own]),[['heat',false],['structure',true]]);
+ const [a,b]=T.transferRows(r);
+ assert.deepEqual([a.field,a.method,a.transfers_made],['temperature','interpolation',r.transfers[0].transfers_made]);
+ assert.deepEqual([b.field,b.method,b.transfers_made],['thermoelastic_w_m3','conservative',r.transfers[1].transfers_made]);
+ assert.equal(b.largest_relative_error_raw,r.transfers[1].largest_relative_error_raw);
+ const maps=T.otherMeshMaps(r),saved=r.meshes[0].field.saved_s;
+ assert.equal(maps.length,saved.length);
+ assert.equal(T.otherMeshSurface(r,maps.at(-1).key).temperature,r.meshes[0].surface.temperature.at(-1));
+});
