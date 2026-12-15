@@ -182,3 +182,43 @@ export async function exportStepFile(doc,{request,save,say,refusal}){
  if(!reply?.ok)return say(refusal({code:reply?.code,params:reply?.params,path:reply?.path,message:reply?.refused},doc));
  save(exportFileName(doc),reply.text);
 }
+
+/**
+ * The STEP files a document keeps, each with Replace… (cad_stage7c.md section 1.4): the chosen file is
+ * decoded strictly as on import and given to track A's replaceCadFile (`ops.replaceCadFile`); the edit is
+ * applied with its contact pairs matched in the same history entry (apply(next, label, {contacts})). In an
+ * assembly each part definition's files are listed, named `<part>:<file>`, and the match covers every
+ * instance of that part definition. say({en, ko}) reports a refusal, worded by refusal(e, doc).
+ * Returns the section, or null when the document keeps no file.
+ */
+export function mountStepFiles(host,doc,{word,apply,ops,say=null,refusal}){
+ const assembly=doc?.kind==='assembly';
+ const files=assembly?(doc.parts??[]).flatMap(p=>(p.files??[]).map(f=>({...f,key:`${p.id}:${f.id}`,part:p.id})))
+  :(doc?.files??[]).map(f=>({...f,key:f.id,part:null}));
+ if(!files.length)return null;
+ const el=(tag,props={},...children)=>{const n=document.createElement(tag);for(const [k,v] of Object.entries(props)){if(k==='dataset')Object.assign(n.dataset,v);else if(k in n)n[k]=v;else n.setAttribute(k,v);}n.append(...children);return n;};
+ const box=el('section',{id:'cad-step-files'},el('h3',{},word('STEP files','STEP 파일')));
+ const ul=el('ul',{});
+ for(const f of files){
+  const pick=el('input',{type:'file',accept:'.step,.stp',hidden:true,dataset:{replaceFile:f.key}});
+  const button=el('button',{type:'button',disabled:typeof ops?.replaceCadFile!=='function'},word('Replace…','교체…'));
+  button.onclick=()=>pick.click();
+  pick.onchange=async()=>{
+   const chosen=pick.files?.[0];pick.value='';if(!chosen)return;
+   let next;
+   try{
+    const text=decodeStepFile(new Uint8Array(await chosen.arrayBuffer()));
+    next=ops.replaceCadFile(doc,f.key,{name:chosen.name,text});
+   }catch(e){return say(refusal(e,doc));}
+   if(next===doc)return;
+   const scope=assembly?new Set((doc.instances??[]).filter(i=>i.part===f.part).map(i=>i.id)):null;
+   apply(next,{en:`Replace ${f.name} by ${chosen.name}`,ko:`${f.name}을(를) ${chosen.name}(으)로 교체`},{contacts:{scope}});
+  };
+  const name=el('span',{translate:false});name.textContent=`${f.key} · ${f.name} · ${f.bytes} B`;
+  ul.append(el('li',{dataset:{file:f.key}},name,' ',button,pick));
+ }
+ const note=el('p',{role:'status',className:'cad-step-files-note'});
+ say??=t=>{if(t)note.textContent=word(t.en,t.ko);};
+ box.append(ul,note);host.append(box);
+ return box;
+}
