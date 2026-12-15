@@ -75,6 +75,19 @@ pub struct Piece {
     pub other: usize,
     /// The exact area of the piece (mm²).
     pub area: f64,
+    /// Protocol 10 (stage 7c section 1.1), on the first body's pieces only: the area centroid, the
+    /// normal (a plane's outward normal; a cylinder's axis, either sign; otherwise the area-weighted
+    /// mean outward normal, `None` where it nearly cancels) and the kind of the common surface.
+    pub patch: Option<Patch>,
+}
+
+/// The patch of a contact piece (stage 7c section 1.1), in the model's coordinates.
+#[derive(Clone, Debug)]
+pub struct Patch {
+    pub centroid: Vec3,
+    pub normal: Option<Vec3>,
+    /// `plane`, `cylinder` or `other`.
+    pub surface: &'static str,
 }
 
 /// A pair of touching bodies (positions in the model's body list, a before b).
@@ -276,7 +289,7 @@ pub fn face_starts(body: &kernel::Body) -> Result<Vec<Option<Vec3>>, String> {
 /// The pieces of `a`'s faces that lie on `b`'s boundary facing `b`: imprint `a` with `b`, then
 /// classify an interior point of each piece against `b`. When the faces coincide completely
 /// SMLib's imprint cuts nothing and returns no body; the faces of `a` itself are classified.
-fn pieces(a: &kernel::Body, b: &kernel::Body) -> Result<Vec<Piece>, String> {
+fn pieces(a: &kernel::Body, b: &kernel::Body, with_patch: bool) -> Result<Vec<Piece>, String> {
     let (sa, sb) = (a.smlib().map_err(|e| e.to_string())?, b.smlib().map_err(|e| e.to_string())?);
     let cut = sa.imprint(&sb).map_err(|e| e.to_string())?;
     let cut = match cut {
@@ -284,6 +297,7 @@ fn pieces(a: &kernel::Body, b: &kernel::Body) -> Result<Vec<Piece>, String> {
         None => a.clone(),
     };
     let points = face_points_by(&cut, true)?;
+    let mut mesh = None;
     let at: Vec<(usize, Vec3)> = points.iter().enumerate().filter_map(|(f, p)| p.map(|p| (f, p))).collect();
     let classes = b.classify_points(&at.iter().map(|(_, p)| *p).collect::<Vec<_>>()).map_err(|e| e.to_string())?;
     let tol = (a.size().max(b.size()) * 1e-6).max(1e-6);
@@ -303,9 +317,70 @@ fn pieces(a: &kernel::Body, b: &kernel::Body) -> Result<Vec<Piece>, String> {
             continue;
         }
         let area = cut.face_area(f).map_err(|e| e.to_string())?.ok_or("a contact piece has no area")?;
-        out.push(Piece { face, other, area });
+        let patch = if with_patch { Some(patch(&cut, f, na.expect("checked above"), &mut mesh)?) } else { None };
+        out.push(Piece { face, other, area, patch });
     }
     Ok(out)
+}
+
+/// The patch of face `f` of the imprinted body `cut` (stage 7c section 1.1); `na` its outward normal at
+/// an interior point. The centroid is exact (`faces::exact_measure`) where the kernel measures the face,
+/// else the area centroid of its fine tessellation (`mesh`, made once per imprinted body when needed).
+fn patch(cut: &kernel::Body, f: usize, na: Vec3, mesh: &mut Option<Vec<(f64, Vec3, Vec3)>>) -> Result<Patch, String> {
+    use kernel::{FaceSurface as S, FaceSurfaceKind as K};
+    let kind = kernel::face_surface_kind(cut, f);
+    let surface = match kind {
+        K::Analytic(S::Plane { .. }) => "plane",
+        K::Analytic(S::Cylinder { .. }) => "cylinder",
+        _ => "other",
+    };
+    // per face of `cut`: the tessellation's area, area moment and summed normal (as the kernel winds
+    // its triangles, outward), made once per imprinted body when a patch needs them
+    let tessellated = |mesh: &mut Option<Vec<(f64, Vec3, Vec3)>>| -> Result<(f64, Vec3, Vec3), String> {
+        if mesh.is_none() {
+            let chord = (cut.size() * 1e-4).max(1e-5);
+            let m = cut.mesh(&kernel::MeshTolerance::chord(chord)).map_err(|e| e.to_string())?;
+            let zero = Vec3::new(0., 0., 0.);
+            let mut sums = vec![(0., zero, zero); cut.face_count()];
+            for (t, &face) in m.triangles.iter().zip(&m.tri_face) {
+                let p = |i: u32| m.positions[i as usize];
+                let (a, b, c) = (p(t[0]), p(t[1]), p(t[2]));
+                let (u, v) = (add(b, scale(a, -1.)), add(c, scale(a, -1.)));
+                let n = Vec3::new(u.y * v.z - u.z * v.y, u.z * v.x - u.x * v.z, u.x * v.y - u.y * v.x);
+                let area = 0.5 * dot(n, n).sqrt();
+                let s = &mut sums[face as usize];
+                s.0 += area;
+                s.1 = add(s.1, scale(add(add(a, b), c), area / 3.));
+                s.2 = add(s.2, scale(n, 0.5));
+            }
+            *mesh = Some(sums);
+        }
+        let (total, moment, sum) = mesh.as_ref().expect("made above")[f];
+        if !(total > 0.) {
+            return Err("a contact piece has no triangles".into());
+        }
+        Ok((total, scale(moment, 1. / total), sum))
+    };
+    let centroid = match super::faces::exact_measure(cut, f) {
+        Ok((_, c)) => Vec3::new(c[0], c[1], c[2]),
+        Err(_) => tessellated(mesh)?.1,
+    };
+    let normal = match kind {
+        K::Analytic(S::Plane { .. }) => Some(scale(na, 1. / dot(na, na).sqrt())),
+        K::Analytic(S::Cylinder { axis, .. }) => {
+            let a = axis.vec();
+            Some(scale(a, 1. / dot(a, a).sqrt()))
+        }
+        _ => {
+            // The mean outward normal over the tessellation's triangles, as the kernel winds them
+            // (outward); a closed or nearly closed patch has none.
+            let (area, _, sum) = tessellated(mesh)?;
+            let n = scale(sum, 1. / area);
+            let length = dot(n, n).sqrt();
+            (length >= 1e-6).then(|| scale(n, 1. / length))
+        }
+    };
+    Ok(Patch { centroid, normal, surface })
 }
 
 /// The touching and overlapping pairs of `bodies` (in the order of their `new` features).
@@ -331,7 +406,7 @@ pub fn meeting(bodies: &[&kernel::Body]) -> Result<Meeting, Error> {
                     // imprint below still finds a contact or reports that it cannot.
                 }
             }
-            let both = pieces(a, b).and_then(|pa| pieces(b, a).map(|pb| (pa, pb)));
+            let both = pieces(a, b, true).and_then(|pa| pieces(b, a, false).map(|pb| (pa, pb)));
             match both {
                 Ok((pa, pb)) if pa.is_empty() && pb.is_empty() => {}
                 Ok((pa, pb)) => {
@@ -351,7 +426,9 @@ pub fn tag(a: &str, b: &str) -> String {
 }
 
 /// Protocol 5 `contacts`: for each touching pair its bodies, tag, exact area and the face pairs
-/// that meet in it, named by `name(body position, kernel face)`.
+/// that meet in it, named by `name(body position, kernel face)`. Protocol 10 (stage 7c section 1.1)
+/// adds `patches`, one per piece of the first body in the order of its faces: area, centroid, normal
+/// (null where a curved patch's mean normal cancels) and surface kind.
 pub fn contacts_json(meeting: &Meeting, ids: &[&str], name: &dyn Fn(usize, usize) -> String) -> Value {
     Value::Array(
         meeting
@@ -362,7 +439,18 @@ pub fn contacts_json(meeting: &Meeting, ids: &[&str], name: &dyn Fn(usize, usize
                 faces.sort();
                 faces.dedup();
                 let faces: Vec<_> = faces.iter().map(|&(fa, fb)| json!([name(c.a, fa), name(c.b, fb)])).collect();
-                json!({"bodies":[ids[c.a], ids[c.b]],"tag":tag(ids[c.a], ids[c.b]),"area_mm2":c.area,"faces":faces})
+                let mut order: Vec<&Piece> = c.pieces_a.iter().collect();
+                order.sort_by_key(|p| p.face);
+                let patches: Vec<_> = order
+                    .iter()
+                    .filter_map(|p| p.patch.as_ref().map(|q| (p.area, q)))
+                    .map(|(area, q)| {
+                        json!({"area_mm2": area, "centroid_mm": [q.centroid.x, q.centroid.y, q.centroid.z],
+                            "normal": q.normal.map(|n| [n.x, n.y, n.z]), "surface": q.surface})
+                    })
+                    .collect();
+                json!({"bodies":[ids[c.a], ids[c.b]],"tag":tag(ids[c.a], ids[c.b]),"area_mm2":c.area,"faces":faces,
+                    "patches":patches})
             })
             .collect(),
     )

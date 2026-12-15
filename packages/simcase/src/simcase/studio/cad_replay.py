@@ -15,9 +15,10 @@ import numpy as np
 from simcase import reader
 
 REVISION = "021f71592a29056834e713a49926b41980b15825"
-PROTOCOL = 8  # cad_document_v9.md section 8
-#: the reply protocol of an assembly document (cad_document_v13.md section 9); a part document's stays PROTOCOL
-ASSEMBLY_PROTOCOL = 9
+PROTOCOL = 10  # cad_stage7c.md section 1.1 (8 from cad_document_v9.md section 8)
+#: the reply protocol of an assembly document: 9 from cad_document_v13.md section 9, the same as a part
+#: document's from cad_stage7c.md section 1.1 (the patch of each contact)
+ASSEMBLY_PROTOCOL = PROTOCOL
 
 
 def reply_protocol(doc):
@@ -298,7 +299,8 @@ def replay(doc, *, for_mesh=False, h_mm=None, curve_tolerance_mm=None):
 
 # ---- STEP files (cad_document_v7.md sections 3, 4, 9 and 10) ------------------------------------------
 
-STEP_PROTOCOL = PROTOCOL
+#: the STEP requests keep protocol 8 (cad_document_v9.md section 8): stage 7c changed only the model replies
+STEP_PROTOCOL = 8
 #: section 3: a C0 control character other than TAB, LF and CR (DEL is allowed); the JSON writers of
 #: JavaScript and Python escape these differently, which would break byte stability
 _CONTROL = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f]")

@@ -16,8 +16,9 @@ use serde_json::{Map, Value, json};
 use solidcraft_kernel as kernel;
 use std::collections::{HashMap, HashSet};
 
-/// The reply protocol of an assembly (version 13 section 9); a part document's stays 8.
-pub const PROTOCOL: u32 = 9;
+/// The reply protocol of an assembly: 9 from version 13 section 9, 10 from stage 7c section 1.1 (the
+/// patch of each contact), the same as a part document's.
+pub const PROTOCOL: u32 = super::PROTOCOL;
 /// The placement check's tolerances (version 13 section 5): of the model size, and in radians.
 const PLACEMENT_REL: f64 = 1e-9;
 const PLACEMENT_RAD: f64 = 1e-9;
