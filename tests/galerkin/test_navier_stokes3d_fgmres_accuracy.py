@@ -8,9 +8,16 @@ within 1e-7 of the direct solution on six cases. Registered before any code or r
 import numpy as np
 import pytest
 
+from galerkin import _navier_stokes3d_krylov as kr
 from test_navier_stokes3d_krylov import _cases
 
 pytest.importorskip("pyamg")
+
+
+@pytest.fixture(autouse=True)
+def _inner_velocity_solve(monkeypatch):
+    """The inner velocity solve with flexible GMRES (the method these rows were registered for)."""
+    monkeypatch.setitem(kr.INJECT, "method", "inner")
 
 
 def test_k1prime_gmres_matches_direct(record_property):

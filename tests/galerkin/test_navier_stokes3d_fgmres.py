@@ -9,6 +9,12 @@ FGMRES iterations to solve one Jacobian system to a relative residual of 1e-6, t
 direct Stokes solution u_S (J = A + C(u_S) + N(u_S), right side f + C(u_S) u_S), for the manufactured case at
 rho = 20 and the Beltrami case at rho = 10. Gates: it(8)/it(4) <= 1.3 and it(16)/it(8) <= 1.2. Discrimination: with
 one inner iteration the gate it(8)/it(4) <= 1.3 must break for at least one case.
+
+First-run verdicts (2026-12-15), kept: K2' registered, not met: it(8)/it(4) = 84/29 = 2.90 (manufactured) and 55/29 =
+1.90 (Beltrami). The discrimination row broke the gate for the manufactured case (79/37 = 2.14) and ended in an
+exception for the Beltrami case (the outer solve reached its 1,000-iteration cap at 1.78e-6 > 1e-6). The inner method
+is therefore not the default (solver="gmres" keeps the single V-cycle) and these rows report without asserting the
+gates; the P2 to P1 method that followed is in test_navier_stokes3d_pmg.py.
 """
 import numpy as np
 import pytest
@@ -20,6 +26,12 @@ from galerkin import navier_stokes3d as ns3d
 from galerkin.quadratic_mesh3d import QuadraticMesh3D
 
 pytest.importorskip("pyamg")
+
+
+@pytest.fixture(autouse=True)
+def _inner_velocity_solve(monkeypatch):
+    """The inner velocity solve with flexible GMRES (the method these rows were registered for)."""
+    monkeypatch.setitem(kr.INJECT, "method", "inner")
 
 ETA = 1e-6
 
@@ -58,27 +70,39 @@ def _ratios(case, levels, record_property, label):
 
 
 @pytest.mark.parametrize("case", ["m", "b"])
-def test_k2prime_iterations_from_n4_to_n8(case, record_property):
+def test_k2prime_iterations_from_n4_to_n8_reported(case, record_property):
+    # Registered gate it(8)/it(4) <= 1.3: not met (module docstring); reported.
     it = _ratios(case, (4, 8), record_property, f"k2p_{case}")
-    assert it[8]/it[4] <= 1.3, it
+    record_property(f"k2p_{case}_ratio", it[8]/it[4])
 
 
-def test_k2prime_one_inner_iteration_breaks_the_gate(record_property, monkeypatch):
-    # Discrimination: one inner iteration must break it(8)/it(4) <= 1.3 for at least one case.
+def test_k2prime_one_inner_iteration_reported(record_property, monkeypatch):
+    # Discrimination row (one inner iteration), reported: a linear stall is recorded with its numbers.
     monkeypatch.setitem(kr.INJECT, "inner_max", 1)
     ratios = {}
     for case in ("m", "b"):
-        it = _ratios(case, (4, 8), record_property, f"k2p_discrimination_{case}")
-        ratios[case] = it[8]/it[4]
+        try:
+            it = _ratios(case, (4, 8), record_property, f"k2p_discrimination_{case}")
+            ratios[case] = it[8]/it[4]
+        except kr.LinearStall as exc:
+            ratios[case] = {"stall": str(exc)}
     record_property("k2p_discrimination_ratios", ratios)
-    assert max(ratios.values()) > 1.3, ratios
+
+
+def test_k2prime_as_first_written_reported(record_property, monkeypatch):
+    # Report only (registration-3 addendum 1): the inner solve as first written, SciPy's left-preconditioned GMRES
+    # (its rtol bounds the preconditioned residual), on the same measure.
+    monkeypatch.setitem(kr.INJECT, "inner", "scipy_left")
+    for case in ("m", "b"):
+        _ratios(case, (4, 8), record_property, f"k2p_scipy_left_{case}")
 
 
 if t.HEAVY:
     @pytest.mark.parametrize("case", ["m", "b"])
-    def test_k2prime_iterations_to_n16(case, record_property):
+    def test_k2prime_iterations_to_n16_reported(case, record_property):
+        # Not run for the inner method (its n = 4 -> 8 gate was not met); defined for the record.
         it = _ratios(case, (4, 8, 16), record_property, f"k2p_{case}_n16")
-        assert it[8]/it[4] <= 1.3 and it[16]/it[8] <= 1.2, it
+        record_property(f"k2p_{case}_n16_ratios", (it[8]/it[4], it[16]/it[8]))
 
     @pytest.mark.parametrize("n", [16, 24])
     def test_k5prime_size_time_and_accuracy(n, record_property):

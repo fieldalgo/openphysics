@@ -12,8 +12,9 @@ recomputed at the end.
 
 P = [[F^, B^T], [0, -S^]] (block upper triangular): p = -S^-1 r_p, then u = F^-1 (r_u - B^T p).
 
-- F^-1: an inner GMRES on F (scipy, restart INNER_MAX, one cycle, zero start) to the relative residual
-  INNER_TOLERANCE, preconditioned by one V-cycle of PyAMG smoothed aggregation on the whole velocity block F
+- F^-1: an inner right-preconditioned GMRES on F (fgmres below with a fixed preconditioner, restart and cap
+  INNER_MAX, zero start) to the relative residual INNER_TOLERANCE, preconditioned by one V-cycle of PyAMG smoothed
+  aggregation on the whole velocity block F
   (convection and the Newton part included), built on every velocity component in node-major 3 x 3 blocks with the
   prescribed rows and columns replaced by the identity, the three translations as near-null space; every option
   explicit, no random number. The inner solve varies with its right side, which the flexible outer method allows.
@@ -38,9 +39,25 @@ MAX_ITERATIONS = 1000
 INNER_TOLERANCE = 1e-2
 INNER_MAX = 30
 
-#: test hooks for the registered checks: an identity S^-1, an iteration cap, the inner iteration limit, and the
-#: earlier single-V-cycle method ("single_vcycle") instead of the inner solve with FGMRES ("inner")
-INJECT = {"schur_identity": False, "max_iterations": MAX_ITERATIONS, "inner_max": INNER_MAX, "method": "inner"}
+#: test hooks for the registered checks: an identity S^-1, an iteration cap, the inner iteration limit, the
+#: earlier single-V-cycle method ("single_vcycle") instead of the inner solve with FGMRES ("inner"), and the inner
+#: solve as first written ("scipy_left": SciPy's left-preconditioned GMRES, reported only)
+INJECT = {"schur_identity": False, "max_iterations": MAX_ITERATIONS, "inner_max": INNER_MAX,
+          "method": "single_vcycle", "inner": "right", "coarse": True}
+SMOOTHING_SWEEPS = 2
+
+
+def p2_to_p1_prolongation(problem):
+    """P (3 n2 x 3 n_v): P1 vertex velocities interpolated to the P2 nodes (vertices identity, edge midpoints the
+    mean of their two vertices), node-major per component."""
+    mesh = problem.mesh
+    nv, n2 = problem.nv, problem.n2
+    edges = np.asarray(mesh.edges)
+    rows = np.concatenate([np.arange(nv), nv + np.arange(len(edges)), nv + np.arange(len(edges))])
+    cols = np.concatenate([np.arange(nv), edges[:, 0], edges[:, 1]])
+    vals = np.concatenate([np.ones(nv), np.full(len(edges), 0.5), np.full(len(edges), 0.5)])
+    scalar = sp.csr_matrix((vals, (rows, cols)), shape=(n2, nv))
+    return sp.kron(scalar, sp.eye(3), format="csr")
 
 
 def fgmres(apply, precondition, b, rtol, restart, cap):
@@ -202,20 +219,30 @@ class Krylov:
             return np.asarray(cycle @ r)[free]
 
         inner = LinearOperator((nu, nu), matvec=vcycle, dtype=float)
+        if INJECT["method"] == "p_multigrid":
+            pmg = self._p_multigrid(full)
         self.inner_iterations = 0
 
         def velocity(r_u):
             if INJECT["method"] == "single_vcycle":
                 return vcycle(r_u)
-            counter = [0]
-
-            def tick(_):
-                counter[0] += 1
-
+            if INJECT["method"] == "p_multigrid":
+                r = np.zeros(n3)
+                r[free] = r_u
+                return pmg(r)[free]
             limit = INJECT["inner_max"]
-            z, _ = gmres(F, r_u, M=inner, x0=np.zeros(nu), rtol=INNER_TOLERANCE, atol=0.0, restart=limit,
-                         maxiter=1, callback=tick, callback_type="pr_norm")
-            self.inner_iterations += counter[0]
+            if INJECT["inner"] == "scipy_left":
+                counter = [0]
+
+                def tick(_):
+                    counter[0] += 1
+
+                z, _ = gmres(F, r_u, M=inner, x0=np.zeros(nu), rtol=INNER_TOLERANCE, atol=0.0, restart=limit,
+                             maxiter=1, callback=tick, callback_type="pr_norm")
+                self.inner_iterations += counter[0]
+                return z
+            z, count = fgmres(lambda v: F @ v, vcycle, r_u, INNER_TOLERANCE, limit, limit)
+            self.inner_iterations += count
             return z
 
         def precondition(y):
@@ -256,6 +283,27 @@ class Krylov:
         if not np.all(np.isfinite(x)) or residual > eta:
             raise LinearStall(count[0], residual, eta)
         return self._finish(u, x, nu, count[0])
+
+    def _p_multigrid(self, full):
+        """z = F^-1 r by one two-level cycle: block Gauss-Seidel (SMOOTHING_SWEEPS forward), the P1 vertex coarse
+        correction with one smoothed-aggregation V-cycle on P^T F P, block Gauss-Seidel (backward)."""
+        relax = self.pyamg.relaxation.relaxation.block_gauss_seidel
+        P = p2_to_p1_prolongation(self.problem)
+        csr = full.tocsr()
+        coarse = (P.T @ csr @ P).tobsr(blocksize=(3, 3))
+        near_null = np.kron(np.ones((self.problem.nv, 1)), np.eye(3))
+        cycle = self.pyamg.smoothed_aggregation_solver(coarse, B=near_null, BH=near_null.copy(),
+                                                       **AMG_SETUP).aspreconditioner(cycle='V')
+
+        def apply(r):
+            z = np.zeros_like(r)
+            relax(full, z, r, iterations=SMOOTHING_SWEEPS, sweep='forward', blocksize=3)
+            if INJECT["coarse"]:
+                z = z + P @ np.asarray(cycle @ (P.T @ (r - csr @ z)))
+            relax(full, z, r, iterations=SMOOTHING_SWEEPS, sweep='backward', blocksize=3)
+            return z
+
+        return apply
 
     def _finish(self, u, x, nu, iterations):
         u[self.free] = x[:nu]
