@@ -444,7 +444,10 @@ list, 92 files (83 new), the same way (932 test files, 815.2 minutes, 45.3 per p
 part 10 had taken 79.8 minutes (76.2 of tests), 20.8 of them in `tests/simcase/test_em_tm0_axisymmetric_document.py`,
 which the table counted as the median, 3 seconds. Replaying that run's per-file source times, the parts the old
 table assigns take 19.5 to 78.7 minutes and those of the new table 30.3 to 59.9. The test files that run did not
-collect (CAD files added to main after it) are still counted as the median.
+collect (CAD files added to main after it) are still counted as the median. The batch of 2026-12-15 adds the
+ten test files it brings that the table did not list from local one-thread times (942 test files, 832.7 minutes),
+`tests/galerkin/test_magnetostatics3d_derivatives.py` the longest at 720 seconds (about 12 minutes with JAX and
+PyTorch, which the source parts install), until a CI run measures them.
 `tests/galerkin/test_transient_heat3d_factorizations.py` is taken only from the four runs after its
 fixture stopped collecting garbage after every factorization (30.8 s; 1464.8 s in the two runs
 before, when the collections grew with the objects of the tests before it in its part). Before it, the files of two series were missing and
