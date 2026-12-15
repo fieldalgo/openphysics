@@ -1287,6 +1287,12 @@ NATURAL_CONVECTION_MENUS = {"natural_convection_exponent": BARE}
 AXISYMMETRIC_EDDY_OUTPUT_ONLY = {"impedance": "Ohm"}
 # The registry addition of simcase's axisymmetric eddy-current documents: the turns of a stranded coil.
 AXISYMMETRIC_EDDY_DOCUMENT_MENUS = {"turn_count": ("1",)}
+# The registry addition of galerkin.adaptive: the node limit and marking fraction of the adaptive loop, and the
+# per-solve record and estimate it returns (output only).
+ADAPTIVE_MENUS = {"node_count_limit": ("1",), "marking_fraction": ("1",)}
+ADAPTIVE_OUTPUT_ONLY = {"relative_error_estimate": "1", "error_indicator_share": "1", "mesh_node_count": "1",
+                        "degree_of_freedom_count": "1", "marked_element_count": "1", "mesh_wall_time": "s",
+                        "solve_wall_time": "s", "estimate_wall_time": "s"}
 
 
 # The registry addition of galerkin's 2D Coulomb friction contact (an api input and a result).
@@ -1384,7 +1390,8 @@ def test_r11_every_menu_equals_the_design_table():
               ACOUSTICS_PML_MENUS, STOKES3D_OUTPUT_ONLY,
               GALERKIN_PIEZO_OUTPUT_ONLY, NATURAL_CONVECTION_MENUS, GALERKIN_BUCKLING_MENUS,
               GALERKIN_BUCKLING_OUTPUT_ONLY, TM0_OUTPUT_ONLY, AXISYMMETRIC_EDDY_OUTPUT_ONLY, CREEP_MENUS,
-              AXISYMMETRIC_EDDY_DOCUMENT_MENUS, FRICTION_MENUS, PLATE_MENUS, PLATE_OUTPUT_ONLY, PLASTICITY_MENUS)
+              AXISYMMETRIC_EDDY_DOCUMENT_MENUS, FRICTION_MENUS, PLATE_MENUS, PLATE_OUTPUT_ONLY, PLASTICITY_MENUS,
+              ADAPTIVE_MENUS, ADAPTIVE_OUTPUT_ONLY)
     assert set().union(*tables) == set(BASES) and sum(len(t) for t in tables) == len(BASES)
     for base, menu in {**DESIGN_MENUS, **PHASE2_MENUS, **PHASE3_MENUS, **PHASE3_L3_MENUS,
                        **PHASE3_L3_RADIUS_MENUS, **GROUP_INDEX_MENUS, **PML_SEARCH_MENUS, **MAGNETOSTATICS_MENUS,
@@ -1393,7 +1400,7 @@ def test_r11_every_menu_equals_the_design_table():
                        **FRACTURE_MENUS, **VIEW_FACTOR_MENUS, **ACOUSTICS_PML_MENUS,
                        **NATURAL_CONVECTION_MENUS, **GALERKIN_BUCKLING_MENUS, **CREEP_MENUS,
                        **AXISYMMETRIC_EDDY_DOCUMENT_MENUS, **FRICTION_MENUS, **PLATE_MENUS,
-                       **PLASTICITY_MENUS}.items():
+                       **PLASTICITY_MENUS, **ADAPTIVE_MENUS}.items():
         want = menu + ((CANONICAL_ADDED[base],) if base in CANONICAL_ADDED else ())
         assert units.menu(base) == want, (base, units.menu(base), want)
     for base, unit in CANONICAL_ADDED.items():
@@ -1405,7 +1412,7 @@ def test_r11_every_menu_equals_the_design_table():
                        **GALERKIN_STOKES_OUTPUT_ONLY, **PIEZO_OUTPUT_ONLY, **PERMANENT_MAGNET_OUTPUT_ONLY,
                        **FRACTURE_OUTPUT_ONLY, **VIEW_FACTOR_OUTPUT_ONLY, **STOKES3D_OUTPUT_ONLY,
                        **GALERKIN_PIEZO_OUTPUT_ONLY, **GALERKIN_BUCKLING_OUTPUT_ONLY, **TM0_OUTPUT_ONLY, **AXISYMMETRIC_EDDY_OUTPUT_ONLY,
-                       **PLATE_OUTPUT_ONLY}.items():
+                       **PLATE_OUTPUT_ONLY, **ADAPTIVE_OUTPUT_ONLY}.items():
         assert units.menu(base) == (unit,), (base, units.menu(base), unit)
         assert units.quantity(base).places == ("result",) or base in OUTPUT_AND_API, base
 
@@ -1743,7 +1750,11 @@ def test_p2_names_are_legal_with_their_unit_and_places():
     for name in ("yield_stress", "isotropic_hardening_modulus", "kinematic_hardening_modulus"):
         assert (units.quantity(name).unit, units.quantity(name).places) == ("Pa", ("material", "api"))
     assert units.q("250 MPa", "yield_stress") == 2.5e8
-    assert len(units._ENTRIES) == 393 and len(names) == 537
+    # galerkin.adaptive adds node_count_limit and marking_fraction (api) and the 8 bases of ADAPTIVE_OUTPUT_ONLY:
+    # 393 and 537 until then.
+    for name in ADAPTIVE_MENUS:
+        assert units.quantity(name).places == ("document", "api"), name
+    assert len(units._ENTRIES) == 403 and len(names) == 547
 
 
 P3_L2_NAMES = {  # name: (canonical unit, places) for every name L2 commit 5 of the galerkin step makes legal
