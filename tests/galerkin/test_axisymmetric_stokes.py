@@ -17,6 +17,7 @@ import pytest
 
 import axisymmetric_stokes_cases as ac
 import stokes_cases as sc
+import galerkin._navier_stokes_common as ns_common
 import galerkin.navier_stokes as ns
 import galerkin._stokes_common as common
 from galerkin.navier_stokes import solve_navier_stokes
@@ -265,7 +266,7 @@ def test_a5_newton_quadratic_convergence(monkeypatch, record_property):
     monkeypatch.setattr(ns, "_PICARD_STEPS", 0)
     problem, u, pressure, multiplier, _reaction, history = _manufactured_problem(32)
     mf = ac.manufactured(1.0)
-    start = ns._NavierStokes(problem.mesh, 1.0, 0.05, {t: mf[0] for t in A3_WALLS}, {"top": mf[4]}, mf[3], True)
+    start = ns_common.NavierStokes(problem.mesh, 1.0, 0.05, {t: mf[0] for t in A3_WALLS}, {"top": mf[4]}, mf[3], True)
     u0, p0, m0, _ = start.solve()
     fixed = np.concatenate([start.fixed, start.fixed + start.n2, start.axis_radial])
     free = np.setdiff1d(np.arange(2 * start.n2), fixed)
