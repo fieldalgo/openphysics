@@ -79,10 +79,13 @@ export function createCadHeatControls(){
    const ask=element('button',word('Estimate size','크기 추정'));ask.type='button';ask.id='cad-study-estimate';ask.disabled=busy||isChecking();
    const out=element('p','');out.id='cad-study-estimate-text';out.setAttribute('role','status');
    if(same&&estimate.words){cadText(out,estimate.words);out.dataset.refused=String(!!estimate.refusal);}
+   // version 14 (cad_document_v14.md section 9): the time warning, beside the estimate; it does not block the run
+   const warn=same&&estimate.warning?element('p',''):null;
+   if(warn){warn.id='cad-study-estimate-warning';warn.className='cad-estimate-warning';warn.dataset.key=estimate.warning.key;cadText(warn,estimate.warning);}
    ask.onclick=async()=>{ask.disabled=true;const settings=runSettings(),ran=doc;
     const r=await estimateCadRun({post:ctx.request,doc:ran,study,settings});
     estimate={doc:ran,key:JSON.stringify([study?.id??null,settings]),...r};ctx.render();};
-   box.append(ask,out);
+   box.append(ask,out);if(warn)box.append(warn);
   }
   return box;
  }

@@ -524,6 +524,13 @@ the colours compare between times.
 **Estimate.** Before a coupled run, the estimate's time is for a typical number of iterations (8 for a steady coupled Joule run, 5 for another steady run, per time step 6 for a transient thermo-elastic run and 9 for a transient coupled Joule run or a thermo-elastic run whose heat study is one; the route gives the count), and Studio adds the time at the study's iteration
 limit; a sweep with a coupled point gives that worst time for all its points.
 
+**Time warning.** Nothing is refused for its estimated time. When the typical time is over the study
+time limit (900 s), Studio shows a warning under the estimate: it names that time, the limit and, for a
+coupled study, the typical iteration count, and suggests a coarser mesh. For a sweep it names the points
+whose time is over the limit; the time of all the points together is not limited. The warning does not
+disable *Run*: a run that takes longer stops at the limit. A worst-case time over the limit is only in
+the estimate's words.
+
 **Refusals.** Studio words each new refusal from its code and parameters in English and Korean.
 
 - **Tables.** A table that is not a number or `kelvin` then `values` of 2 to 64 points, a point that is
