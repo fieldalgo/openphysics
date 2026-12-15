@@ -39,9 +39,10 @@ jobs:
           grep -iE '^(numpy|scipy|array-api-compat|pytest|pyyaml)==' tools/requirements-py312-linux.txt > "$RUNNER_TEMP/req.txt"
           cat "$RUNNER_TEMP/req.txt"
           python -m pip install -r "$RUNNER_TEMP/req.txt"
-          python -m pip install --no-deps --no-build-isolation -e packages/galerkin
+          python -m pip install --no-deps -e packages/galerkin
           python -m pip freeze
       - name: Runtime and BLAS
+        if: always()
         run: |
           mkdir -p .validation
           uname -a; sysctl -n machdep.cpu.brand_string 2>/dev/null || lscpu | grep 'Model name'
@@ -49,6 +50,7 @@ jobs:
           python -c "import numpy; numpy.show_config()"
           python -c "import scipy; scipy.show_config()"
       - name: Step-0 residual history
+        if: always()
         run: python .github/diag/creep3d_step0.py tests/galerkin 2>&1 | tee .validation/step0.txt
       - name: The four tests and the whole creep3d file
         if: always()
