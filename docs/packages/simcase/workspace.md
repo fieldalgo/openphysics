@@ -584,9 +584,10 @@ history entry. Changed and ambiguous rows come first, each with *Keep separated*
 opening a document, an interface entry whose bodies no longer touch is listed as inert, with *Remove*.
 While any row is unconfirmed, the study panel and the steady heat run show `CAD_CONTACT_UNCONFIRMED`,
 naming the state each pair will use; it never blocks the run, and the run's record keeps the pairs in
-`unconfirmed_contacts`, which Results shows. Saving with unconfirmed rows asks first. Limitations: the
-flags are kept for the session only, so a reopen cannot flag an unconfirmed changed row or a dropped
-`separated` entry again, and Undo does not bring back the flags of an earlier step; the browser check
+`unconfirmed_contacts`, which Results shows. Saving with unconfirmed rows asks first. Each step's flags
+are kept in its history entry, so Undo and Redo bring them back with the document. Limitations: the
+flags are not stored in the document, so a reopen cannot flag an unconfirmed changed row or a dropped
+`separated` entry again; the browser check
 does not drive the prompt before saving (a native dialog); these steps have been run on Linux only, not
 on macOS or Windows.
 

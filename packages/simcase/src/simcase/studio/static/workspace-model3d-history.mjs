@@ -22,10 +22,14 @@ const hasFiles=doc=>Array.isArray(doc?.files)&&doc.files.some(f=>typeof f?.text=
  * An entry is stored with each file's text replaced by a mark naming its sha256, and the texts are
  * kept once in a table, so N entries of a document with a 10 MiB file hold one copy of it. `items`
  * gives the entries' full texts; `stored` what is kept.
+ *
+ * Each entry also holds the view's state of that step (`state`, null until set; not part of the
+ * document): CAD stage 7c keeps the contact flags of the session there, so that Undo and Redo bring
+ * them back with the document (cad_stage7c.md section 1.5).
  */
 export class Model3dHistory{
  constructor(doc,limit=100,label=null){
-  this.texts=new Map();this.stored=[this.#pack(doc)];this.labels=[label];this.at=0;this.limit=limit;this.revision=++revisionClock;
+  this.texts=new Map();this.stored=[this.#pack(doc)];this.labels=[label];this.states=[null];this.at=0;this.limit=limit;this.revision=++revisionClock;
  }
  /** An entry as stored: the JSON with each file text as a mark; the texts go to the table. */
  #pack(doc){
@@ -62,11 +66,16 @@ export class Model3dHistory{
  record(doc,label=null){
   const stored=this.#pack(doc);
   if(stored===this.stored[this.at]){this.#prune();return false;}
-  this.stored=this.stored.slice(0,this.at+1);this.labels=this.labels.slice(0,this.at+1);this.stored.push(stored);this.labels.push(label);
-  if(this.stored.length>this.limit){this.stored.shift();this.labels.shift();}
+  this.stored=this.stored.slice(0,this.at+1);this.labels=this.labels.slice(0,this.at+1);this.states=this.states.slice(0,this.at+1);
+  this.stored.push(stored);this.labels.push(label);this.states.push(null);
+  if(this.stored.length>this.limit){this.stored.shift();this.labels.shift();this.states.shift();}
   this.#prune();
   this.at=this.stored.length-1;this.revision=++revisionClock;return true;
  }
+ /** The view's state of the current entry (null when none was set), and setting it; the document and
+  * the revision do not change. */
+ get state(){return this.states[this.at]??null;}
+ setState(state){this.states[this.at]=state??null;}
  get canUndo(){return this.at>0;}
  get canRedo(){return this.at<this.stored.length-1;}
  /** The label of the entry Undo takes back, and of the entry Redo applies again (null when none). */
