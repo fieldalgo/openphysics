@@ -1417,7 +1417,7 @@ export function cadRefusal({code, params = {}, path = null} = {}, doc = null) {
       // version 15: a study's mesh setting, with the run request's range (version 9 section 7, version 12 section 8)
       const mr = /^\/studies\/\d+\/(?:mesh|electric_mesh|heat_mesh)\/(h_mm|curve_tolerance_mm)$/.exec(path ?? '');
       if (mr && at) return mr[1] === 'h_mm'
-        ? pair(`${capital(at.en)} must be above 0 mm.`, `${at.ko}${subject(at.ko)} 0 mm보다 커야 합니다.`)
+        ? pair(`${capital(at.en)} must be above 0 mm and at least the curve tolerance that mesh uses (its own, or the run's).`, `${at.ko}${subject(at.ko)} 0 mm보다 크고 그 메시가 쓰는 곡선 허용 오차(자신의 값 또는 실행의 값) 이상이어야 합니다.`)
         : pair(`${capital(at.en)} must be above 0 mm and at most the element size of that mesh.`, `${at.ko}${subject(at.ko)} 0 mm보다 크고 그 메시의 요소 크기 이하여야 합니다.`);
       const cr = /^\/studies\/\d+\/coupling\/(\w+)$/.exec(path ?? '');
       if (cr && COUPLING_FIELDS[cr[1]]) return pair(`${capital(at.en)} is outside its range: ${COUPLING_FIELDS[cr[1]][2]}.`, `${at.ko}이(가) 범위를 벗어났습니다: ${COUPLING_FIELDS[cr[1]][3]}.`);
