@@ -89,6 +89,15 @@ Kirsch 판에서는 이 단계들에서 두 풀이 모두 아직 점근 차수 �
 | G-7 `element_order=1`과 인자 없는 호출 | 모든 결과 배열이 같음 | 충족 |
 | G-10 거부 | 예외 | 충족: `motion`, JAX 값, `element_order` 0, 3, `True`, `2.0`, `"2"`, 1차에서의 `curved_edges`나 잘못된 형식, 0·1 밖 성분, 막지 않은 강체 운동, 한 미지수의 두 값 |
 
+### 독립 대조
+
+결과 전에 등록했고, 저장값은 이 경우의 galerkin 값보다 먼저 만들었습니다. scikit-fem 12.0.2
+(BSD-3-Clause) `MeshTri2` 등매개 P2로 같은 메시·곡선 사상·36점 Duffy 규칙·6점 변 규칙에서 평면변형률
+E-1을 n = 2, 4, 8, 16, 곡선과 직선 변으로 풀었습니다(`tests/galerkin/test_crosscheck_skfem_heat_elasticity_p2_curved.py`,
+기록 `curved_p2_elasticity_xe_lame.json`). 먼저 메시가 같은지 보고, 꼭짓점 변위는 가장 큰 값의
+`1e-10` 이내, 에너지 `U^T K U`와 안쪽 평균 반지름 변위는 상대 `1e-10` 이내: 모든 단계에서 충족,
+최대 3.9e-13, 2.4e-13, 9.5e-14.
+
 ## 한계
 
 - **원만.** 열·정전기처럼 다른 곡선은 다각형으로 남습니다.
