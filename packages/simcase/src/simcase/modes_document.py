@@ -270,9 +270,11 @@ def validate_03(doc):
     _default_boundaries(doc, name, a)
     if "version" in doc.data["geometry"]:
         # a version 1 block's region view is made (and its segments checked) at load; it is kept
-        # on the document and meshed by build_mesh
-        from .thermal_regions import handoff_03
-        handoff_03(doc)
+        # on the document and meshed by build_mesh. Its mesh.controls selectors are checked as
+        # the region kinds check them: one that selects nothing is refused here, not left to grade
+        # nothing (or to fail without a path) when meshing.
+        from .thermal_regions import handoff_03, mesh_controls_03
+        mesh_controls_03(doc, handoff_03(doc))
 
 
 def _geometry(doc, base, block):

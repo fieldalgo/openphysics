@@ -70,8 +70,10 @@ domain, namer, materials = rc.to_domain(size)   # meshine 넘기기, size는 µm
 - **선택과 `boundary_tags`**는 계약의 [선택자 규칙](geometry_document.md#선택자-규칙동결)대로 해석합니다.
   아무것도 고르지 않는 이름 있는 선택은 `optional`이 아니면 거부합니다. 아무것도 고르지 않는
   `mesh.controls` 선택자도 마찬가지입니다(예: 부분이 `.left`, `.right`, `.bottom`, `.top`인 rect의
-  `"pin.boundary"`). 영역 종류가 검증에서 `mesh.controls[i].select`의 `E-SELECTION-UNKNOWN`으로
-  거부하며, `optional` 선택을 가리키면 통과합니다. 전에는 이런 제어를 받아들이고 아무것도 조정하지 않았습니다.
+  `"pin.boundary"`). 영역 종류와 `em.modes2d`가 검증에서 `mesh.controls[i].select`의
+  `E-SELECTION-UNKNOWN`으로 거부하며, `optional` 선택을 가리키면 통과합니다. 전에는 이런 제어를
+  받아들이고 아무것도 조정하지 않았습니다(`em.modes2d`는 어느 선택자도 아닌 이름이나 경계에 준 크기를
+  메싱할 때에야 경로 없이 거부했습니다).
 
 ### 거부하는 것
 
