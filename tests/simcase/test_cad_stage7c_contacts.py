@@ -515,6 +515,35 @@ def test_rc12_a_renumbered_file_is_remapped_and_its_faces_go_unresolved(worker):
     replay(picked)
 
 
+def test_rc13_two_candidates_one_meeting_the_old_solid_is_taken(worker):
+    text, listed = two_boxes()
+    again = renumbered(text)
+    relisted = step_list(again)
+    assert len([s for s in relisted["solids"] if s["names"] == listed["solids"][0]["names"]]) == 2
+    doc = imported(text, listed)
+    out = studio("replacePartFile", doc=doc, file="file1", name="boxes-again.step", text=again, listed=dict(before=listed, after=relisted))
+    a, b = listed["solids"]
+    assert out["notice"]["remapped"] == [{"import": "import2", "from": a["item"], "to": a["item"] + 1000},
+                                          {"import": "import4", "from": b["item"], "to": b["item"] + 1000}]
+    assert [c["item"] for c in out["doc"]["commands"]] == [a["item"] + 1000, b["item"] + 1000]
+    rb, ra = replay(doc), replay(out["doc"])
+    m = studio("match", before=doc, after=out["doc"], rb=rb, ra=ra, scope=None)
+    assert rows(m["contacts"]) == [("~body3|body5", "~body3|body5", "kept", "separated")]
+
+
+def test_rc13b_two_candidates_neither_meeting_is_refused_naming_both(worker):
+    text, listed = two_boxes()
+    taller, _ = two_boxes(h=12)
+    again = renumbered(taller)
+    relisted = step_list(again)
+    doc = imported(text, listed)
+    out = studio("replacePartFile", doc=doc, file="file1", name="boxes-again.step", text=again, listed=dict(before=listed, after=relisted))
+    p = out["refused"]["params"]
+    assert out["refused"]["code"] == "CAD_IMPORT" and p["reason"] == "item" and p["import"] == "import2"
+    assert p["candidates"] == [{"item": s["item"], "occurrence": s["occurrence"]} for s in relisted["solids"]]
+    assert len(p["candidates"]) == 2
+
+
 def test_rc12b_the_same_solids_at_a_changed_size_are_allowed_and_matched(worker):
     text, listed = two_boxes()
     taller, relisted = two_boxes(h=12)               # both 12 mm tall: the same numbers, names and face counts
