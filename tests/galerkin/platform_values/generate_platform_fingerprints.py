@@ -27,11 +27,10 @@ def check(name, got, registered):
 
 def fracture():
     import test_crosscheck_skfem_fracture2d as F
-    from reference_loader import load_reference
-    cases = load_reference(F.HERE / "fracture2d_crack_tip_integrals.json").inputs["cases"]
+    registered = F.registered_mesh_hashes()
     out = {}
-    for name, built, case in (("disc", F._disc(), "f1_mode_1"), ("plate", F._plate(), "f4_center_crack")):
-        check(f"fracture {name}", F._mesh_hash(*built[:2]), cases[case]["mesh_sha256"])
+    for name, built in (("disc", F._disc()), ("plate", F._plate())):
+        check(f"fracture {name}", F._mesh_hash(*built[:2]), registered[name])
         out[name] = F.mesh_fingerprint(built)
     return F.FINGERPRINTS, out
 
