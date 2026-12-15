@@ -373,7 +373,8 @@ worst case is the time for the study's `iterations`. Whether the typical count s
 material, its table or the relaxation is open (a question for the user). The estimate of a coupled study keeps `time_s` (the typical time) and
 adds, after it, `"coupling": {"iterations", "iterations_worst", "time_worst_s"}`. A study iterates, and so has the
 key, when it uses a table or has `coupling.thermoelastic` over a transient heat study (even without a
-table); the estimate of any other study has no such key, byte for byte that of version 13. A sweep's estimate gives each point the same,
+table); the estimate of any other study has no such key and is byte for byte that of version 13, apart
+from the `warning` of the time warning below when its typical time is over the limit. A sweep's estimate gives each point the same,
 and `time_worst_s` beside the sweep's `time_s` when any point is coupled. Neither refuses a run (the element and memory limits of version 12 do).
 
 **Time warning.** Nothing is refused for its estimated time (a decision of the user, stage 7b). Studio
@@ -385,6 +386,12 @@ count of section 9, for a coupled study, and `points`, the values of the points 
 it names the typical time and the limit and suggests a coarser mesh. It does not stop the run from being
 started: a run that takes longer is stopped by `CAD_RUN_TIMEOUT` as in version 12. A worst-case time
 (`time_worst_s`) above the limit is shown in the estimate's words without a warning.
+
+The estimate route gives the warning itself: an estimate over the limit has the key `warning` after
+`limits`, `{"key": "time_over_limit", "params": {...}}`, the object Studio shows; an estimate under the
+limit has no such key. For a sweep, `params.time_s` is the largest `time_s` among the points over the
+limit and `iterations` the largest typical count among them. Studio shows the route's `warning`, and
+derives the same object from the estimate by this rule when a server of an earlier stage gives none.
 
 ## 10. Results
 
