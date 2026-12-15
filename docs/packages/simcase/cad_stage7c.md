@@ -39,7 +39,7 @@ faces:
 |---|---|
 | `area_mm2` | the patch's contact area; the patches' areas sum to the entry's `area_mm2` |
 | `centroid_mm` | the area centroid of the patch, in the assembly's (or the part document's) coordinates |
-| `normal` | the unit normal of the patch, outward from the first body |
+| `normal` | a unit vector: for a `plane` patch its normal, outward from the first body; for a `cylinder` patch the cylinder's axis (its sign carries no meaning); for an `other` patch the area-weighted mean outward normal, normalized, or `null` when that mean is shorter than 1e-6 (a closed ring) |
 | `surface` | `plane`, `cylinder` or `other`, the kind of the two faces' common surface |
 
 A **patch** is the area where one face of the first body touches one face of the second. Two adjacent
@@ -65,7 +65,9 @@ A patch after the change **matches** a patch before when all five hold:
    pair on a part of ordinary size do not swap.
 4. **The normals within 1e-3 rad**, or opposite within 1e-3 rad when the body order of the pair flipped.
    A replaced part that touches on the same face keeps its normal to rounding; a face turned by more
-   than about 0.06 degree is a different contact.
+   than about 0.06 degree is a different contact. Two `cylinder` axes are compared up to sign. A patch
+   whose `normal` is `null` (before or after) skips this criterion only: it must still meet 1 to 3 and
+   5, and the rule of uniqueness below applies to it as to any patch.
 5. **The areas within a factor of 2** (`0.5 ≤ A_after / A_before ≤ 2`). A part made shorter or longer
    keeps its contact with a smaller or larger patch; a patch that grew or shrank more than that is
    treated as another contact, which the user confirms.
