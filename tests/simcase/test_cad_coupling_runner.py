@@ -562,11 +562,11 @@ def version_identity(model, step, results):
 
 
 VALIDATE = """
-import {validateCadDocument} from '%s';
+import {readCadDocument} from '%s';
 let text = '';
 for await (const chunk of process.stdin) text += chunk;
 let out;
-try { validateCadDocument(JSON.parse(text).doc); out = {ok: true}; }
+try { readCadDocument(JSON.parse(text).doc); out = {ok: true}; }
 catch (e) { out = {ok: false, code: e.code, path: e.path}; }
 process.stdout.write(JSON.stringify(out));
 """
