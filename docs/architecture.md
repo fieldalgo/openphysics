@@ -113,7 +113,8 @@ inputs), `_bh_laws` (the B-H laws of `FrohlichBH` and `BHCurve`, which
 the 2D and 3D magnetostatic solves read), `_magnetostatics3d_common` (the Whitney integrals and curls,
 flux walls, tree-cotree gauge, permeability and current load of the 3D magnetostatic and eddy-current solvers), `_stokes_common` (the Taylor–Hood Stokes
 system, planar and axisymmetric, its input checks and boundary summaries, shared by the Stokes and Navier–Stokes
-solvers), `_flow_coordinates` (the `coordinate_system` argument of those two solvers), `_heat_kernels`
+solvers), `_navier_stokes_common` (the Navier–Stokes system on top of it: mass density, convection, its
+Newton part and the residual), `_flow_coordinates` (the `coordinate_system` argument of those two solvers), `_heat_kernels`
 (the heat solvers' boundary system, 3D source load and face map), `_mechanics_kernels`
 (the elasticity and thermoelasticity helpers and the temperature-snapshot hashes),
 `_moving` (the moving-mesh solves behind `motion=`), `_public` (the public APIs'
