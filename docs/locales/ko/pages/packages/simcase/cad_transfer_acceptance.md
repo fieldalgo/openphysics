@@ -10,13 +10,13 @@
 
 이 모음은 2026-12-15에 `claude/cad7d-contract` `902e2a9bf`(cad_document_v15.md 9, 10, 13절)에 대해 구현 전에 등록했습니다. 모든 기대 차수와 한도는 계약에서 나오며(9.2–9.4절), 차수 하한은 기대 차수의 4분의 3입니다(13절). 맞춘 수치는 없습니다. 사례마다 세분 방식(S: 원천 고정, 표적 세분; B: 고정 비율로 둘 다 세분), 기준, 실행 시스템을 적습니다. E가 찾은 계약 글의 빈틈은 조정에 보고했고, 계약이 `266e7712d`에서 모두 답해 사례마다 자체 커밋으로 고쳤으므로 '계약 빈틈' 열은 이제 비어 있습니다. E가 잰 요소 한도 초과 수준, TR4의 설정, 기록의 맵과 `heat_mesh`는 `5321b767d`에서 왔고, 사례마다 다시 자체 커밋으로 고쳤습니다.
 
-모음은 [`tests/simcase/cad_transfer_cases.json`](../../../../../../tests/simcase/cad_transfer_cases.json)이며 사례 10개(TR1–TR9, TR3은 TR3a와 TR3b)입니다. [`test_cad_transfer_corpus.py`](../../../../../../tests/simcase/test_cad_transfer_corpus.py)는 구현 없이 사례의 모양, 차수 하한 규칙, 닫힌 꼴을 따로 다시 셉니다. 등록된 사례는 아직 아무것도 실행하지 않습니다.
+모음은 [`tests/simcase/cad_transfer_cases.json`](../../../../../../tests/simcase/cad_transfer_cases.json)이며 사례 10개(TR1–TR9, TR3은 TR3a와 TR3b)입니다. [`test_cad_transfer_corpus.py`](../../../../../../tests/simcase/test_cad_transfer_corpus.py)는 구현 없이 사례의 모양, 차수 하한 규칙, 닫힌 꼴을 따로 다시 셉니다. [`test_cad_transfer_runner.py`](../../../../../../tests/simcase/test_cad_transfer_runner.py)는 모든 사례를 Studio의 스터디 실행으로 돌리고 10절이 정한 자리에서 기록을 읽습니다. 구현보다 먼저 썼으므로 구현이 들어올 때까지 실패하며, 아직 어떤 CI 목록에도 없습니다.
 
 ## 기준
 
 - 닫힌 꼴: 모음에 적고 모음 시험이 다시 셈.
 - scikit-fem 12.0.2(BSD-3-Clause): 원천 메시에서 P1 장을 표적 절점에서 평가; 쓰는 시험 안에서만 늦게 불러옴.
-- 정확한 교집합: scipy의 `HalfspaceIntersection`과 `ConvexHull`(BSD-3-Clause)로 표적과 원천 사면체의 교집합에서 적분; 시험 전용, 늦게 불러옴; 전달의 구적과 독립.
+- 정확한 교집합: 표적과 원천 사면체의 교집합에서 적분(BSD-3-Clause scipy, 시험 전용, 늦게 불러옴; 전달의 구적과 독립). 교집합마다 꼭짓점을 열거해 scipy `ConvexHull`로 부피를 구하고, 잘린 쌍 101개마다 하나를 scipy `HalfspaceIntersection`으로 다시 구해 사면체 부피의 1e-9 안에서 맞아야 함.
 - Gmsh는 쓰지 않음(GPL, 별도 프로세스).
 
 ## 사례
