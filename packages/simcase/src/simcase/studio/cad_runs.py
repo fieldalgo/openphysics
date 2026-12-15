@@ -184,19 +184,14 @@ class CadRuns:
             self._finish(run, _refused("CAD_HEAT", f"The study run failed ({type(exc).__name__})."))
 
     def _solve(self, run, doc, checked, t0=None):
-        prepared, study, bonded, model = checked["prepared"], checked["study"], checked["bonded"], checked["model"]
-        built = cad_mesh.mesh(dict(prepared, doc=model), jobs=self.jobs, solve=cad_study.solve_profile(checked))
-        if not built["ok"]:
-            return built
+        prepared, study = checked["prepared"], checked["study"]
+        meshed = cad_study.mesh_run(checked, self.jobs)
+        if not meshed.get("ok", True):
+            return meshed
         if run.cancelled:
             return _refused("CAD_RUN_CANCELLED", "Run cancelled; nothing kept.")
-        inputs = cad_study.inputs_of(checked)
-        nodes = len(cad_mesh.split_nodes(cad_mesh.unpack_mesh(built["volume_mesh"]), set(bonded))["nodes_m"])
-        refusal = cad_study.limit_refusal(cad_study.timed(checked), nodes) or \
-            cad_study.memory_refusal(checked, built, nodes)
-        if refusal:
-            return refusal
-        payload = json.dumps([built["volume_mesh"], cad_study.plain(inputs)]).encode()
+        built, inputs = meshed["built"], meshed["inputs"]
+        payload = json.dumps([meshed["volume"], cad_study.plain(inputs)]).encode()
         if not self.jobs.claim_slot(run.id):
             return _refused("CAD_HEAT_BUSY", "A 3D computation is running. Try again when it finishes.")
         try:
@@ -242,7 +237,7 @@ class CadRuns:
             child = answer.pop("measured", None)
             if "refused" in answer:
                 return answer
-            record = cad_study.record(run.id, doc, study, built, answer, prepared["solid"])
+            record = cad_study.record(run.id, doc, study, built, answer, prepared["solid"], meshed["meshes"])
             record["measured"] = cad_measured.measured(run.t0 if t0 is None else t0, child_start, child)
             return dict(ok=True, record=record)
         finally:

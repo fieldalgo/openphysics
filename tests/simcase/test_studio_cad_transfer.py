@@ -5,15 +5,20 @@ the test hook of TR7, the resolved settings per part, the meshes and transfers o
 worker and the compiled mesher."""
 import copy
 import json
+import math
 
+import numpy as np
 import pytest
 
 from simcase.studio import cad_mesh, cad_study
 
-from test_studio_cad_study import FIXTURES, LEFT, RIGHT, native  # noqa: F401
-from test_studio_cad_structure import AXIAL
+from test_studio_cad_study import (A, FIXTURES, L, LEFT, POTENTIALS, RIGHT, SIGMA, START, V, document,  # noqa: F401
+                                   native, run)
+from test_studio_cad_structure import AXIAL, unpack
 from test_studio_cad_structure import document as structure_document
 from test_studio_cad_structure import run as structure_run
+
+END = "body3/extrude2/sketch1/end"
 
 
 def cylinder():
@@ -95,6 +100,90 @@ def test_a_curve_tolerance_above_the_resolved_size_is_refused(native, heat_mesh,
     study = dict(kind="thermo_structural", reference_kelvin=300, heat_mesh=heat_mesh)
     reply = cad_study.estimate(_structure_doc(study, LINEAR + AXIAL), "study99", 2.0, run_tol)
     assert reply.get("code") == "CAD_RANGE" and reply["path"] == path, reply
+
+
+def test_a_linear_temperature_crosses_to_a_finer_structure_mesh(native):
+    """TR1 on C's side: P1 interpolation reproduces the linear field at every structure node; one
+    ``interpolation`` entry, no node outside; ``meshes`` after ``mesh`` and ``transfers`` after ``versions``."""
+    study = dict(kind="thermo_structural", reference_kelvin=300, mesh=dict(h_mm=1.3), heat_mesh=dict(h_mm=2.0))
+    reply = structure_run(_structure_doc(study, LINEAR + AXIAL))
+    assert reply["ok"], reply
+    record = reply["record"]
+    keys = list(record)
+    assert keys.index("meshes") == keys.index("mesh") + 1 and keys.index("transfers") == keys.index("versions") + 1
+    meshes = record["meshes"]
+    assert [m["parts"] for m in meshes] == [["heat"], ["structure"]]
+    assert "field" in meshes[0] and "field" not in meshes[1]
+    nodes, T = unpack(record["field"]["nodes_m"], "<f8", 3), unpack(record["field"]["temperature_k"], "<f8")
+    exact = 300.0 + 100.0 * nodes[:, 0] / nodes[:, 0].max()
+    assert np.abs(T - exact).max() <= 1e-12 * 400.0
+    [transfer] = record["transfers"]
+    assert transfer["from"] == "heat" and transfer["to"] == "structure" and transfer["field"] == "temperature"
+    assert transfer["method"] == "interpolation" and transfer["nodes_outside"] == 0
+    assert "transfers_made" not in transfer
+
+
+def test_a_uniform_joule_heat_crosses_to_the_heat_mesh_exactly(native):
+    """TR3a on C's side: the plate under a voltage, electric at h 1 and heat at h 2 mm; the uniform Joule
+    density moves with a raw error at most 1e-12 and the rescaled total equals the source's and I² R."""
+    fixed = [dict(id="bc94", kind="fixed_temperature", kelvin=300, faces=[LEFT, RIGHT])]
+    study = dict(kind="joule", mesh=dict(h_mm=2.0), electric_mesh=dict(h_mm=1.0))
+    reply = run(dict(document("plate", POTENTIALS + fixed, study), version=15))
+    assert reply["ok"], reply
+    record = reply["record"]
+    [transfer] = record["transfers"]
+    assert (transfer["from"], transfer["to"], transfer["field"], transfer["method"]) == (
+        "electric", "heat", "joule_w_m3", "conservative")
+    power = SIGMA * A * V ** 2 / L
+    assert abs(transfer["relative_error_raw"]) <= 1e-12
+    assert transfer["total_target"] == pytest.approx(transfer["total_source"], rel=1e-12)
+    assert transfer["total_source"] == pytest.approx(power, rel=1e-9)
+    density = unpack(record["field"]["joule_w_m3"], "<f8")
+    assert np.abs(density - SIGMA * (V / L) ** 2).max() <= 1e-12 * SIGMA * (V / L) ** 2
+    assert record["values"]["heat"]["bodies"]["body3"]["generated_w"] == pytest.approx(power, rel=1e-9)
+
+
+def test_nodes_outside_within_the_limit_are_accepted(native, monkeypatch):
+    """TR6 on C's side: the cylinder's heat at h 2 mm (tolerance 0.1) and its structure at h 1 mm (0.01). The
+    structure's nodes on the true surface lie outside the coarse heat mesh's chords, within section 9.4's
+    limit, the two PLCs' deviations plus the contact rule."""
+    conditions = [dict(id="bc70", kind="fixed_temperature", kelvin=300, faces=[START]),
+                  dict(id="bc71", kind="fixed_temperature", kelvin=400, faces=[END]),
+                  dict(id="bc81", kind="fixed", faces=[START])]
+    study = dict(kind="thermo_structural", reference_kelvin=300, mesh=dict(h_mm=1.0, curve_tolerance_mm=0.01),
+                 heat_mesh=dict(h_mm=2.0, curve_tolerance_mm=0.1))
+    doc = _structure_doc(study, conditions)
+    base = cylinder()
+    doc.update(commands=base["commands"], workplanes=base["workplanes"])
+    reported = {}
+
+    def seen(solid, settings):
+        reported[settings["h_mm"]] = max(c["deviation_mm"] for c in solid["plc"]["curved"])
+        return solid
+
+    monkeypatch.setattr(cad_mesh, "PLC_REPLY_HOOK", seen)            # observes, returns the reply unchanged
+    reply = structure_run(doc)
+    assert reply["ok"], reply
+    [transfer] = reply["record"]["transfers"]
+    limit = reported[2.0] + reported[1.0] + max(1e-6 * math.hypot(10.0, 10.0, 10.0), 1e-6)
+    assert transfer["nodes_outside"] > 0 and 0 < transfer["max_outside_mm"] <= limit
+
+
+def test_meshes_with_other_bodies_are_refused():
+    """Section 9.4: a transfer between meshes whose bodies differ is CAD_TRANSFER ``bodies``, before any point
+    is located."""
+    from simcase import TransferRefused, interpolate_nodal3d
+    from galerkin.mesh3d import box_mesh
+
+    def body(name, n):
+        m = box_mesh(1.0, 1.0, 1.0, n, n, n)
+        m.regions, m.region_names = np.zeros(m.num_tets, dtype=np.int64), [name]
+        return m
+
+    a, b = body("body3", 2), body("other", 3)
+    with pytest.raises(TransferRefused) as caught:
+        interpolate_nodal3d(a, np.zeros(a.num_nodes), b, {})
+    assert caught.value.reason == "bodies"
 
 
 def test_the_advice_of_several_meshes_counts_the_base_once():
