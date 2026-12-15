@@ -13,7 +13,7 @@ import {recordMaps,mapSurface} from './workspace-cad-study-results.mjs';
 const PART={electric:['electric','전기'],heat:['heat','열'],structure:['structure','구조']};
 const FIELD={temperature:['temperature','온도'],joule_w_m3:['Joule heat','줄 발열'],thermoelastic_w_m3:['thermoelastic heat','열탄성 발열']};
 const METHOD={interpolation:['interpolation','보간'],conservative:['conservative projection','보존 투영']};
-const g=x=>Number.isFinite(x)?String(Number(x.toPrecision(6))).replace('-','−'):'—';
+const g=x=>Number.isFinite(x)?String(Number(x.toPrecision(6))).replaceAll('-','−'):'—';
 /** The words of a list of parts: "heat and structure" / "열·구조". */
 export const partsText=parts=>({en:(parts??[]).map(p=>(PART[p]??[p,p])[0]).join(' and '),ko:(parts??[]).map(p=>(PART[p]??[p,p])[1]).join('·')});
 
