@@ -76,7 +76,10 @@ result.velocity[-1], result.pressure[-1], result.wall_force["y0"][-1]
 
 ## 검증
 
-사례, 기준, 위험은 2026-12-15 결과 전에 등록했습니다. 시험은 `tests/galerkin/test_transient_navier_stokes3d.py`와 `test_transient_navier_stokes3d_time.py`에 있습니다.
+사례, 기준, 위험은 2026-12-15 결과 전에 등록했습니다. 시험은 다음 세 파일에 있습니다.
+- `tests/galerkin/test_transient_navier_stokes3d.py`
+- `test_transient_navier_stokes3d_time.py`
+- `test_crosscheck_skfem_transient_navier_stokes3d.py`
 
 주 사례는 Ethier–Steinman(1994)의 시간 의존 Beltrami 유동입니다.
 - 영역은 `[-1, 1]³`이고 `a = pi/4`, `d = pi/2`, `rho = 10`, `mu = 1`, `T = 1`이며 체적력은 없습니다.
@@ -92,6 +95,7 @@ result.velocity[-1], result.pressure[-1], result.wall_force["y0"][-1]
 | 한 단계 Jacobian 대 중앙 차분; 단계마다 잔차 | `1e-10` | `3.4e-16`; 통과 |
 | 단계마다 약발산 | `1e-12` | `1.2e-16` |
 | 지정 다섯 면의 벽 힘 대 정확 `-∫ σ n` | 쌍 `4 → 8` 차수 `>= 1.8` | `4 → 8`: 3.49(`2 → 4` 보고: 2.15; `n = 8` 오차 `9.8e-4`) |
+| 충격 출발 매끈한 덮개 공동, Re 100, 단위 정육면체 `n = 4`, `0.05` 간격 20단계, 독립 scikit-fem 풀이와 비교 | `t = 1`의 속도·꼭짓점 압력이 `1e-10` 안 | 등록 미충족: 대류항을 덜 적분한 첫 독립 실행과 `4.3e-4` / `1.0e-3`. 사후: 같은 도구를 정확한 규칙으로 다시 돌린 값과 `4.0e-14` / `3.8e-14` |
 | 거부, Newton 실패 | 지정한 오류 | 통과 |
 
 쌍 `4 → 8`의 공간 차수와 벽 힘 차수는 한 코어에서 264초 걸렸습니다(2026-12-15).
