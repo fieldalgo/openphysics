@@ -777,7 +777,8 @@ def tr3b_document(level):
 
 
 def tr3b_level(level):
-    """One level: the run, its section 10 checks, the rescaled total and the nodes outside within the limit."""
+    """One level: the run, its section 10 checks, the rescaled total, and any node or quadrature point outside
+    within the limit (whether there are any is judged by the case, at scheme S's finest level)."""
     expect = CASES["TR3b"]["expect"]
     doc = tr3b_document(level)
     rec = accepted(doc, level["heat_h_mm"])
@@ -790,7 +791,6 @@ def tr3b_level(level):
           f"/ raw {t['total_raw']:.9f} / {t['total_target']:.9f} W, nodes outside {t['nodes_outside']}, "
           f"max_outside_mm {t['max_outside_mm']:.3e} (limit {limit:.3e})")
     assert total_err <= expect["rescaled_total_vs_source_total_rel"], total_err
-    assert t["nodes_outside"] >= expect["outside"]["nodes_outside_min"], t
     assert t["max_outside_mm"] <= limit, (t["max_outside_mm"], limit)
     return rec, t
 
@@ -824,6 +824,8 @@ def tr3b():
     assert decreasing(l1s), l1s
     assert o >= e["order_finest_pair_min"], o
     assert decreasing(raws), raws
+    print(f"TR3b S finest level: nodes outside {t['nodes_outside']}")
+    assert t["nodes_outside"] >= expect["outside"]["nodes_outside_min"], t
 
     def q(points_mm):
         r2 = (points_mm[..., 0] ** 2 + points_mm[..., 2] ** 2) * 1e-6
