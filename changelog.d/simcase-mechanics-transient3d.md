@@ -1,0 +1,9 @@
+# Added
+
+## English
+
+- `simcase`: **`mechanics.transient3d`, the transient response of a supported 3d component.** A fifth type of the kind `mechanics3d` integrates the motion of one `3d` component from rest under step loads (constant from the first study time on), with optional Rayleigh damping, through `galerkin.structural_transient3d.solve_structural_transient_3d` (average-acceleration Newmark): the geometry, mesh routes, supports and loads of `mechanics.elasticity3d`, the materials of `mechanics.modes3d`, a transient study of 2 to 2001 strictly increasing times, the 100,000-unknown factored bound and a bound of 50,000,000 values on the returned arrays. A run equals the direct engine call bit for bit; every time is kept: displacement, velocity, acceleration, applied and reaction forces, stress and the kinetic, strain, dissipated energy and external work. On the example plate the largest displacement under the suddenly applied load is 2.024 times the static one. `simcase.solve_transient3d`, `transient3d_supports` and `check_transient3d` work on an existing mesh. Example `examples/simcase/transient_plate.json`. [3D transient response](docs/packages/simcase/mechanics_transient3d.md).
+
+## 한국어
+
+- `simcase`: **`mechanics.transient3d`, 지지된 3d 구성 요소의 과도 응답.** 종류 `mechanics3d`의 다섯 번째 형식으로, `3d` 구성 요소 하나의 운동을 정지에서 계단 하중(첫 연구 시각부터 일정) 아래 선택적 Rayleigh 감쇠와 함께 `galerkin.structural_transient3d.solve_structural_transient_3d`(평균 가속도 Newmark)로 적분합니다. 형상·메시 경로·지지·하중은 `mechanics.elasticity3d`, 재료는 `mechanics.modes3d`와 같고, 연구는 엄격히 증가하는 시각 2–2001개의 transient, 크기 상한은 인수분해 미지수 100,000개와 돌려줄 배열의 값 50,000,000개입니다. 실행은 엔진 직접 호출과 비트까지 같고, 모든 시각의 변위·속도·가속도·가한 힘·반력·응력과 운동·변형·소산 에너지·외부 일을 남깁니다. 예제 판에서 갑자기 준 하중 아래 가장 큰 변위는 정적 값의 2.024배입니다. `simcase.solve_transient3d`, `transient3d_supports`, `check_transient3d`는 기존 메시에서 동작합니다. 예제 `examples/simcase/transient_plate.json`. [3D 과도 응답](packages/simcase/mechanics_transient3d.md).
