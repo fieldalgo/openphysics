@@ -36,6 +36,15 @@ use the exact tangential face mass B_p (``tangential_face_mass_3d``): P_q = e_q^
 and S_qd = (P_q - delta_qd) sqrt(beta_q n_q / (beta_d n_d)) with n_p = e_p^T B_p e_p (power waves).
 The curl-curl and mass matrices are assembled once for all frequencies.
 
+Frequency sweeps by model reduction, ``sweep_scattering_3d``: the system is affine in the coefficient
+functions {1, -k0^2, -i k0, -i beta_p(k0)}. At each sample frequency one factorization gives the field and
+its k0-derivative for every drive (multipoint Hermite moment matching); their real and imaginary parts
+form a real orthonormal basis V, and the reduced system is the congruence V^T A(k0) V, which keeps it
+complex symmetric (S = S^T) and keeps the semidefinite structure of the terms. Samples are added
+greedily where the relative residual |b - A V y| / |b| of the reduced solution is largest on the
+requested frequencies, until it is at most ``relative_tolerance``. The residual is an estimate, not a
+bound: the Helmholtz operator is indefinite.
+
 A port's frequency must lie in its single-mode band pi/a < k0 < min(2 pi/a, pi/b), so k0 never reaches
 the low-frequency limit where the gradient null space of curl curl makes the system singular; no gauge
 stabilization is used. Tetrahedra touching a port or absorbing face must be vacuum (eps_r = 1).
@@ -60,8 +69,8 @@ from ._nedelec2_3d import Nedelec2Space3D as _Nedelec2Space3D
 from .mesh3d import Mesh3D
 
 __all__ = ["TimeHarmonicElectricField3DResult", "ScatteringMatrix3DResult", "ModalPorts3DResult",
-           "solve_time_harmonic_electric_field_3d", "scattering_matrix_3d", "solve_modal_ports_3d",
-           "tangential_face_mass_3d"]
+           "ScatteringSweep3DResult", "solve_time_harmonic_electric_field_3d", "scattering_matrix_3d",
+           "solve_modal_ports_3d", "sweep_scattering_3d", "tangential_face_mass_3d"]
 
 _FACE_EDGES = ((0, 1), (0, 2), (1, 2))
 _A1 = (6.0 - np.sqrt(15.0)) / 21.0
@@ -581,3 +590,272 @@ def solve_modal_ports_3d(mesh, *, frequency, relative_permittivity, port_faces, 
         array.flags.writeable = False
     return ModalPorts3DResult(frequency=frequencies, scattering_parameter=s_all,
                               electric_field_line_integral=fields, relative_residual=residuals)
+
+
+_SWEEP_DEPENDENT = 1e-10   # a snapshot is dropped when orthogonalization leaves less than this share of its norm
+
+
+@dataclass(frozen=True, eq=False)
+class ScatteringSweep3DResult(ResultSurface):
+    """Scattering matrices of a reduced-model frequency sweep (exp(-i omega t)).
+
+    frequency: (F,) Hz, the requested frequencies; scattering_parameter: (F, P, P), S[f, q, d] with the
+    definition of ``scattering_matrix_3d`` (TE10 ports) or ``solve_modal_ports_3d`` (modal ports);
+    relative_residual: (F,), the largest relative residual |b - A x| / |b| of the drives' reduced
+    solutions over the unconstrained edges (an estimate of the reduction error, not a bound);
+    sample_frequency: (J,) Hz, the frequencies at which full systems were factorized, in the order added;
+    basis_size: the number of real basis vectors; greedy_residuals: (J - 2,), the largest relative
+    residual over the requested frequencies after each greedy step (the first after the three starting
+    samples); converged: whether that residual reached ``relative_tolerance``.
+    """
+
+    frequency: np.ndarray
+    scattering_parameter: np.ndarray
+    relative_residual: np.ndarray
+    sample_frequency: np.ndarray
+    basis_size: int
+    greedy_residuals: np.ndarray
+    converged: bool
+
+    BASIS = "3d"
+    UNITS = MappingProxyType({"frequency": "Hz", "scattering_parameter": "1", "relative_residual": "1",
+                              "sample_frequency": "Hz"})
+
+    def evaluate(self, *, frequency):
+        """S of the reduced model, (F, P, P), at frequencies (Hz) inside the swept band; no full solve."""
+        values = _frequencies(frequency)
+        if values.min() < self.frequency[0] or values.max() > self.frequency[-1]:
+            raise ValueError(f"frequencies must lie inside the swept band [{self.frequency[0]!r}, "
+                             f"{self.frequency[-1]!r}] Hz")
+        model = self.__dict__["_model"]
+        out = np.array([_reduced_scattering(model, 2.0 * np.pi * f / _C0)[0] for f in values])
+        out.flags.writeable = False
+        return out
+
+
+def _sweep_problem(mesh, frequencies, relative_permittivity, port_faces, modes, absorbing_faces):
+    """Affine terms, loads, outputs and coefficient functions of the driven problem over a band."""
+    eps = _permittivity(mesh, relative_permittivity)
+    ports = _tags(mesh, port_faces, "port_faces")
+    absorbing = _tags(mesh, absorbing_faces, "absorbing_faces")
+    if not ports:
+        raise ValueError("at least one port is needed to drive the field (port_faces is empty)")
+    clash = set(ports) & set(absorbing)
+    if clash:
+        raise ValueError(f"face tags {sorted(clash)} are given more than one boundary condition")
+    for tag in absorbing:
+        if np.any(eps[_touching_tets(mesh, mesh.tagged_faces[tag])] != 1.0):
+            raise ValueError(f"the tetrahedra touching face tag {tag!r} must be vacuum (relative_permittivity 1)")
+    space = _EdgeSpace3D(mesh)
+    k_band = 2.0 * np.pi * frequencies / _C0
+    linear = None                    # the matrix multiplying -i k0
+    for tag in absorbing:
+        term = _wall_mass(space, np.asarray(mesh.tagged_faces[tag], dtype=int))
+        linear = term if linear is None else linear + term
+    dispersive = []                  # (matrix, cutoff) multiplying -i sqrt(k0^2 - cutoff^2)
+    if modes is None:
+        geometry = [_port(mesh, tag) for tag in ports]
+        for tag, port in zip(ports, geometry):
+            cutoff, next_cutoff = np.pi / port.a, min(2.0 * np.pi / port.a, np.pi / port.b)
+            if not (cutoff < k_band.min() and k_band.max() < next_cutoff):
+                raise ValueError(f"the frequencies must lie inside the single-mode (TE10 only) band of port {tag!r}: "
+                                 f"{cutoff * _C0 / (2 * np.pi)!r} Hz < f < {next_cutoff * _C0 / (2 * np.pi)!r} Hz")
+            if np.any(eps[_touching_tets(mesh, mesh.tagged_faces[tag])] != 1.0):
+                raise ValueError(f"the tetrahedra touching face tag {tag!r} must be vacuum (relative_permittivity 1)")
+            dispersive.append((_wall_mass(space, port.faces), cutoff))
+        loads = [_mode_vector(space, port) for port in geometry]
+        outputs, scales = loads, np.array([0.5 * port.a * port.b for port in geometry])
+        weight = np.ones((len(ports), len(ports)))
+        load_beta = [(None, port_cutoff) for _, port_cutoff in dispersive]
+    else:
+        shape = _modes(modes, ports, mesh, space)
+        port_eps = np.array([_port_permittivity(mesh, eps, tag) for tag in ports])
+        masses = [_wall_mass(space, np.asarray(mesh.tagged_faces[tag], dtype=int)).tocsr() for tag in ports]
+        scales = np.array([float(e @ (b @ e)) for e, b in zip(shape, masses)])
+        if not np.all(np.isfinite(scales)) or np.any(scales <= 0.0):
+            raise ValueError("every port mode must have a positive tangential norm on its face")
+        for root, b in zip(np.sqrt(port_eps), masses):
+            linear = root * b if linear is None else linear + root * b
+        loads = outputs = [b @ e for b, e in zip(masses, shape)]
+        roots = np.sqrt(port_eps)
+        weight = np.sqrt(roots[:, None] * scales[:, None] / (roots[None, :] * scales[None, :]))
+        load_beta = [(root, None) for root in roots]
+    fixed = np.zeros(space.num_edges, dtype=bool)
+    pec = _pec_faces(mesh, ports, absorbing)
+    if len(pec):
+        fixed[_edge_ids(space, np.sort(np.concatenate([pec[:, list(e)] for e in _FACE_EDGES]), axis=1))] = True
+    stiffness = _assemble_curlcurl_3d(space, 1.0).tocsr()
+    mass = _assemble_edge_mass_3d(space, eps.real).astype(complex)
+    if np.any(eps.imag != 0.0):
+        mass = mass + 1j * _assemble_edge_mass_3d(space, eps.imag)
+    return dict(space=space, free=np.flatnonzero(~fixed), stiffness=stiffness, mass=mass.tocsr(),
+                linear=None if linear is None else linear.tocsr(),
+                dispersive=[(m.tocsr(), c) for m, c in dispersive], loads=np.array(loads), outputs=np.array(outputs),
+                scales=scales, weight=weight, load_beta=load_beta)
+
+
+def _beta(load_beta, k):
+    root, cutoff = load_beta
+    return k * root if cutoff is None else np.sqrt(k * k - cutoff * cutoff)
+
+
+def _beta_derivative(load_beta, k):
+    root, cutoff = load_beta
+    return root if cutoff is None else k / np.sqrt(k * k - cutoff * cutoff)
+
+
+def _terms(problem, k):
+    """[(matrix, coefficient, d coefficient / dk)] of A(k)."""
+    out = [(problem["stiffness"], 1.0, 0.0), (problem["mass"], -k * k, -2.0 * k)]
+    if problem["linear"] is not None:
+        out.append((problem["linear"], -1j * k, -1j))
+    for matrix, cutoff in problem["dispersive"]:
+        beta = np.sqrt(k * k - cutoff * cutoff)
+        out.append((matrix, -1j * beta, -1j * k / beta))
+    return out
+
+
+def _snapshots(problem, k):
+    """Fields and k-derivatives of every drive at one sample, from one factorization."""
+    free = problem["free"]
+    terms = _terms(problem, k)
+    system = terms[0][0] * terms[0][1]
+    for matrix, coefficient, _ in terms[1:]:
+        system = system + coefficient * matrix
+    lu = _factor(system.tocsr(), free)
+    out = []
+    for d, load in enumerate(problem["loads"]):
+        beta, slope = _beta(problem["load_beta"][d], k), _beta_derivative(problem["load_beta"][d], k)
+        rhs = -2j * beta * load
+        x = np.zeros(len(load), dtype=complex)
+        x[free] = lu.solve(rhs[free].astype(complex))
+        derivative_rhs = -2j * slope * load
+        for matrix, _, coefficient_slope in terms:
+            if coefficient_slope != 0.0:
+                derivative_rhs = derivative_rhs - coefficient_slope * (matrix @ x)
+        dx = np.zeros(len(load), dtype=complex)
+        dx[free] = lu.solve(derivative_rhs[free])
+        if not (np.all(np.isfinite(x)) and np.all(np.isfinite(dx))):
+            raise ValueError("singular Maxwell system: the frequency is a resonance of the structure")
+        out += [x, dx]
+    return out
+
+
+def _extend_basis(basis, vectors, free):
+    """Append the real and imaginary parts of ``vectors``, orthonormalized twice; return the new columns."""
+    added = []
+    for vector in vectors:
+        for part in (vector.real, vector.imag):
+            v = np.zeros(len(part))
+            v[free] = part[free]
+            norm0 = np.linalg.norm(v)
+            if norm0 == 0.0:
+                continue
+            for _ in range(2):
+                if basis.shape[1]:
+                    v = v - basis @ (basis.T @ v)
+                if added:
+                    stack = np.column_stack(added)
+                    v = v - stack @ (stack.T @ v)
+            norm = np.linalg.norm(v)
+            if norm > _SWEEP_DEPENDENT * norm0:
+                added.append(v / norm)
+    return np.column_stack(added) if added else np.zeros((basis.shape[0], 0))
+
+
+def _reduced_scattering(model, k):
+    """(S (P, P), y (N, P), coefficients, betas) of the reduced model at wavenumber k."""
+    coefficients = [1.0, -k * k] + ([-1j * k] if model["linear"] else []) + [
+        -1j * np.sqrt(k * k - c * c) for c in model["cutoffs"]]
+    system = sum(c * r for c, r in zip(coefficients, model["reduced"]))
+    betas = np.array([_beta(lb, k) for lb in model["load_beta"]])
+    y = np.linalg.solve(system, (-2j * betas[:, None] * model["loads"]).T)
+    count = len(betas)
+    amplitude = (model["outputs"] @ y) / model["scales"][:, None] - np.eye(count)
+    return amplitude * model["weight"], y, coefficients, betas
+
+
+def sweep_scattering_3d(mesh, *, frequency, relative_permittivity, port_faces, modes=None, absorbing_faces=None,
+                        relative_tolerance=1e-8, iteration_limit=30):
+    """Scattering matrices over many frequencies from a reduced model (exp(-i omega t), Whitney edges).
+
+    frequency: a strictly increasing 1-D sequence of at least three frequencies in Hz; relative_permittivity
+    as for ``scattering_matrix_3d`` (a number or {region name: value}, frequency independent); port_faces:
+    the port face tags in S order; modes: None for rectangular TE10 ports (the rules of
+    ``scattering_matrix_3d``; every frequency inside every port's single-mode band), or the (P, E) TEM
+    modes of ``solve_modal_ports_3d``; absorbing_faces: face tags with the first-order absorbing condition.
+    relative_tolerance (> 0): the greedy stops when the largest relative residual over the requested
+    frequencies is at most this; iteration_limit (>= 3): the most sample frequencies (full factorizations).
+    Returns a ScatteringSweep3DResult; ``converged`` is False when the limit stopped the greedy.
+    """
+    mesh = _checked_mesh(mesh)
+    frequencies = _frequencies(frequency)
+    if len(frequencies) < 3:
+        raise ValueError("a sweep needs at least three frequencies")
+    refuse_text("relative_tolerance", relative_tolerance)
+    refuse_live(relative_tolerance, "relative_tolerance")
+    if isinstance(relative_tolerance, (bool, np.bool_)) or not isinstance(relative_tolerance, (int, float, np.integer,
+                                                                                              np.floating)):
+        raise TypeError("relative_tolerance must be a real number")
+    tolerance = float(relative_tolerance)
+    if not (np.isfinite(tolerance) and tolerance > 0.0):
+        raise ValueError("relative_tolerance must be a finite number > 0")
+    refuse_text("iteration_limit", iteration_limit)
+    if isinstance(iteration_limit, (bool, np.bool_)) or not isinstance(iteration_limit, (int, np.integer)):
+        raise TypeError("iteration_limit must be an integer")
+    if iteration_limit < 3:
+        raise ValueError("iteration_limit must be at least 3 (the starting samples)")
+    problem = _sweep_problem(mesh, frequencies, relative_permittivity, port_faces, modes, absorbing_faces)
+    free, ks = problem["free"], 2.0 * np.pi * frequencies / _C0
+    count = len(problem["loads"])
+    matrices = [problem["stiffness"], problem["mass"]] + ([problem["linear"]] if problem["linear"] is not None
+                                                          else []) + [m for m, _ in problem["dispersive"]]
+    loads_free = problem["loads"][:, free]
+    load_norm = np.linalg.norm(loads_free, axis=1)
+    basis = np.zeros((problem["space"].num_edges, 0))
+    images = [np.zeros((len(free), 0), dtype=complex) for _ in matrices]     # rows: free edges
+    reduced = [np.zeros((0, 0), dtype=complex) for _ in matrices]
+    chosen = [0, len(ks) // 2, len(ks) - 1]
+    order = list(chosen)
+    history = []
+    while True:
+        for j in order:
+            new = _extend_basis(basis, _snapshots(problem, ks[j]), free)
+            if not new.shape[1]:
+                continue
+            for n, matrix in enumerate(matrices):
+                image_new = matrix @ new
+                cross = basis.T @ image_new
+                block = new.T @ image_new
+                lower = new.T @ (matrix @ basis) if basis.shape[1] else np.zeros((new.shape[1], 0))
+                reduced[n] = np.block([[reduced[n], cross], [lower, block]])
+                images[n] = np.hstack([images[n], image_new[free]])
+            basis = np.hstack([basis, new])
+        order = []
+        model = dict(reduced=[r.copy() for r in reduced], loads=problem["loads"] @ basis,
+                     outputs=problem["outputs"] @ basis, scales=problem["scales"], weight=problem["weight"],
+                     load_beta=problem["load_beta"], linear=problem["linear"] is not None,
+                     cutoffs=[c for _, c in problem["dispersive"]])
+        s_all = np.zeros((len(ks), count, count), dtype=complex)
+        residual = np.zeros(len(ks))
+        for f, k in enumerate(ks):
+            s_all[f], y, coefficients, betas = _reduced_scattering(model, k)
+            image = sum(c * (im @ y) for c, im in zip(coefficients, images))     # (free, P)
+            r = image - (-2j * betas[None, :] * loads_free.T)
+            residual[f] = float(np.max(np.linalg.norm(r, axis=0) / (2.0 * np.abs(betas) * load_norm)))
+        history.append(float(residual.max()))
+        worst = int(np.argmax(residual))
+        if residual[worst] <= tolerance or len(chosen) >= iteration_limit or worst in chosen:
+            break
+        chosen.append(worst)
+        order = [worst]
+    sample = frequencies[np.array(chosen)]
+    for array in (frequencies, s_all, residual, sample):
+        array.flags.writeable = False
+    greedy = np.array(history)
+    greedy.flags.writeable = False
+    result = ScatteringSweep3DResult(frequency=frequencies, scattering_parameter=s_all, relative_residual=residual,
+                                     sample_frequency=sample, basis_size=int(basis.shape[1]), greedy_residuals=greedy,
+                                     converged=bool(residual.max() <= tolerance))
+    object.__setattr__(result, "_model", model)
+    return result
