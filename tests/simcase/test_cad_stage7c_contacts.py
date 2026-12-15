@@ -380,10 +380,11 @@ def test_rc9_a_wall_through_the_replacement(native, state):
     if state == "bonded":
         r_closed = 0.01 / (10.0 * 1e-4) + 0.01 / (2.0 * 1e-4)
         for record in (first, second):
-            q_in, q_out = held_rates(record)
-            # the hot side's held face takes heat in (negative outward rate), the cold side gives it out
-            assert q_in == pytest.approx(-q_out, rel=1e-9)
-            assert 100.0 / q_in == pytest.approx(r_closed, rel=1e-9)
+            q_cold, q_hot = held_rates(record)
+            # outward rates: the cold side's held face (bc7, 300 K) gives the heat out (positive), the hot
+            # side's (bc8, 400 K) takes it in (negative)
+            assert q_cold == pytest.approx(-q_hot, rel=1e-9)
+            assert 100.0 / q_cold == pytest.approx(r_closed, rel=1e-9)
         assert 100.0 / held_rates(second)[0] == pytest.approx(100.0 / held_rates(first)[0], rel=1e-9)
     else:
         # no heat passes (version 6 section 5): the interface's rate is 0, the held faces' rates are rounding
