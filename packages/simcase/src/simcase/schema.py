@@ -329,11 +329,30 @@ class Document:
         return _pick(self.geometry_model, None)
 
     def complex(self):
-        """The region complex of a version 1 document, evaluated once and kept."""
+        """The region complex of a version 1 document, evaluated once and kept. The views of one
+        multiphysics document share it: a view whose geometry block is the same as one already
+        evaluated takes that complex (``Resolution.geometry_complexes``)."""
         if self.geometry_complex is None:
-            from .geometry_engine import evaluate
-            self.geometry_complex = evaluate(self.geometry_model)
+            shared, key = self._shared_complexes()
+            if shared is not None and key in shared:
+                self.geometry_complex = shared[key]
+            else:
+                from .geometry_engine import evaluate
+                self.geometry_complex = evaluate(self.geometry_model)
+                if shared is not None:
+                    shared[key] = self.geometry_complex
         return self.geometry_complex
+
+    def _shared_complexes(self):
+        """``(cache, key)`` of the complexes shared by the views of one multiphysics document, or
+        ``(None, None)``. A region hand-off reads the cache of the document it was made from."""
+        owner = getattr(self, "source", None)
+        owner = owner if isinstance(owner, Document) else self
+        shared = getattr(getattr(owner, "_resolution", None), "geometry_complexes", None)
+        if shared is None or self.geometry_model is not owner.geometry_model:
+            return None, None
+        from .reader import dumps
+        return shared, dumps(owner.data["geometry"], sort_keys=True)
 
     def _pm_per_unit(self):
         """Grid points per length unit of the version 1 component (its ``length_unit``), exactly."""
