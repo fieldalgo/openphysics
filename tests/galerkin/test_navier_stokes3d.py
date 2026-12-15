@@ -3,8 +3,9 @@
 """3D steady Navier-Stokes on Taylor-Hood tetrahedra: solve_navier_stokes_3d against closed forms.
 
 The cases (M manufactured, B steady Beltrami, P extruded plane Poiseuille, D square duct), gates and measurement
-definitions were registered before any code or result; see docs/packages/galerkin/navier_stokes3d.md. The rows
-at n = 16 and the size table are defined only when OPENPHYSICS_NS3D_HEAVY=1 (CI does not run them).
+definitions were registered before any code or result; see docs/packages/galerkin/navier_stokes3d.md. The V1 order
+rows are in test_navier_stokes3d_orders_manufactured.py and test_navier_stokes3d_orders_beltrami.py. The duct row at
+n = 8, the rows at n = 16 and the size table are defined only when OPENPHYSICS_NS3D_HEAVY=1 (CI does not run them).
 """
 import os
 
@@ -136,7 +137,9 @@ def test_reference_formulas_by_finite_differences():
 
 # -- V1: convergence orders ----------------------------------------------------------------------------------
 
-def _orders(solver, rho, levels, record_property, label):
+def orders_case(solver, rho, levels, record_property, label):
+    """The registered V1 check: relative errors at each level and the finest-pair orders against 2.8 / 1.8 / 1.8.
+    The V1 rows are in test_navier_stokes3d_orders_manufactured.py and test_navier_stokes3d_orders_beltrami.py."""
     rows = []
     for n in levels:
         result, exact = solver(n, rho)
@@ -147,23 +150,6 @@ def _orders(solver, rho, levels, record_property, label):
     ou, og, op = (cases.orders(errs[:, k]) for k in range(3))
     record_property(label + "_orders", (ou.tolist(), og.tolist(), op.tolist()))
     assert ou[-1] >= 2.8 and og[-1] >= 1.8 and op[-1] >= 1.8, (ou, og, op)
-
-
-@pytest.mark.parametrize("rho", [1.0, 20.0])
-def test_v1_manufactured_orders(rho, record_property):
-    _orders(solve_m, rho, (2, 4, 8), record_property, f"v1_m_rho{rho:g}")
-
-
-@pytest.mark.parametrize("rho", [1.0, 10.0])
-def test_v1_beltrami_orders(rho, record_property):
-    _orders(solve_b, rho, (2, 4, 8), record_property, f"v1_b_rho{rho:g}")
-
-
-if HEAVY:
-    @pytest.mark.parametrize("case,rho", [("m", 1.0), ("m", 20.0), ("b", 1.0), ("b", 10.0)])
-    def test_v1_orders_to_n16(case, rho, record_property):
-        # Registered: the same gates on the finest pair 8 -> 16.
-        _orders(solve_m if case == "m" else solve_b, rho, (2, 4, 8, 16), record_property, f"v1_{case}_rho{rho:g}_n16")
 
 
 # -- V2: Re -> 0 ----------------------------------------------------------------------------------------------
@@ -300,20 +286,29 @@ def test_v5a_extruded_plane_poiseuille_is_exact(rho, record_property):
     assert velocity <= 1e-10 and pressure <= 1e-10
 
 
-def test_v5b_duct_reported(record_property):
+def _duct_report(n, record_property):
     # Reported only: the duct flow rate against the series and against 3D Stokes on the same mesh.
     exact = cases.duct_flow_rate(1.0)
     out = {}
-    for n in (4, 8):
-        mesh, kwargs = cases.duct_mesh(n, 1.0), _stokes_pairs(0.0)["D"][1]
-        st = solve_stokes_3d(mesh, **kwargs)
-        for rho in (1.0, 100.0):
-            ns = solve_navier_stokes_3d(mesh, mass_density=rho, **kwargs)
-            q = ns.volumetric_flow_rate["x1"]
-            out[f"n{n}_rho{rho:g}"] = {"flow_vs_series": (q - exact)/exact,
-                                        "flow_vs_stokes": (q - st.volumetric_flow_rate["x1"])/exact,
-                                        "iterations": ns.iteration_count}
-    record_property("v5b", out)
+    mesh, kwargs = cases.duct_mesh(n, 1.0), _stokes_pairs(0.0)["D"][1]
+    st = solve_stokes_3d(mesh, **kwargs)
+    for rho in (1.0, 100.0):
+        ns = solve_navier_stokes_3d(mesh, mass_density=rho, **kwargs)
+        q = ns.volumetric_flow_rate["x1"]
+        out[f"n{n}_rho{rho:g}"] = {"flow_vs_series": (q - exact)/exact,
+                                    "flow_vs_stokes": (q - st.volumetric_flow_rate["x1"])/exact,
+                                    "iterations": ns.iteration_count}
+    record_property(f"v5b_n{n}", out)
+
+
+def test_v5b_duct_reported(record_property):
+    _duct_report(4, record_property)
+
+
+if HEAVY:
+    def test_v5b_duct_reported_n8(record_property):
+        # The registered n = 8 row of the report-only duct check (defined with OPENPHYSICS_NS3D_HEAVY=1).
+        _duct_report(8, record_property)
 
 
 # -- X1, X2: the cases of the stored scikit-fem comparison (test_crosscheck_skfem_navier_stokes3d.py) ---------
@@ -381,7 +376,8 @@ def test_v6_convection_skew_identity(record_property):
     w_q = np.einsum("qn,tnd->tqd", values, W)
     jw = weights[None, :]*6*volumes[:, None]
     right = float(-0.5*rho*np.sum(jw*div_w*np.sum(v_q**2, axis=2)))
-    scale = float(rho*np.sum(jw*np.linalg.norm(w_q, axis=2)*np.linalg.norm(gv, axis=(2, 3))*np.linalg.norm(v_q, axis=2)))
+    scale = float(rho*np.sum(jw*np.linalg.norm(w_q, axis=2)*np.linalg.norm(gv, axis=(2, 3))
+                             *np.linalg.norm(v_q, axis=2)))
     record_property("v6_skew", {"left": left, "right": right, "relative": abs(left - right)/scale})
     assert abs(left - right) <= 1e-12*scale
 
