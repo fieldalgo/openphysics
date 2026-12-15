@@ -61,6 +61,8 @@ __all__ = ["ElasticBody2D", "RigidSurface2D", "ContactPair2D", "ContactSurface2D
 
 #: active-set iterations before ContactConvergenceError
 MAX_ITERATIONS = 50
+#: the multiplier spaces of solve_frictional_contact_2d
+MULTIPLIERS = ("standard", "dual")
 _GAUSS = (np.array([(1 - np.sqrt(.6)) / 2, .5, (1 + np.sqrt(.6)) / 2]), np.array([5., 8., 5.]) / 18)
 
 
@@ -582,13 +584,15 @@ class FrictionalContactStep2DResult(ResultSurface):
 
 @dataclass(frozen=True)
 class FrictionalContact2DResult(ResultSurface):
-    """The load steps of a frictional solve (``steps``), the friction coefficient of each pair and the plane."""
+    """The load steps of a frictional solve (``steps``), the friction coefficient of each pair, the plane
+    and the multiplier space ('standard' or 'dual')."""
     UNITS = MappingProxyType({"friction_coefficient": "1"})
     BASIS = "planar"
 
     steps: tuple
     friction_coefficient: tuple
     plane: str
+    multipliers: str = "standard"
 
 
 def _assemble_tangential(pr, offsets, size, rows_of):
@@ -682,7 +686,7 @@ def _same_structure(first, other, index):
             raise ValueError(f"step {index}: contact pairs must have the structure of step 0")
 
 
-def solve_frictional_contact_2d(steps, *, plane, friction_coefficient):
+def solve_frictional_contact_2d(steps, *, plane, friction_coefficient, multipliers="standard"):
     """Solve small-strain Coulomb frictional contact of planar P1 elastic bodies over load steps.
 
     steps: a sequence of ContactLoadStep2D (the load path; slip is measured from the previous
@@ -692,12 +696,21 @@ def solve_frictional_contact_2d(steps, *, plane, friction_coefficient):
     slip sets do not settle within 50 iterations or revisit an earlier state, and ValueError for a
     body not held against rigid motion by its own prescribed_displacement or for steps whose
     meshes, materials, prescribed DOFs or pairs differ.
+
+    multipliers: 'standard' (P1 multipliers, the default) or 'dual' (biorthogonal multipliers
+    psi_a = 2 N_a - N_b on each slave edge, which make the slave mass matrix diagonal so that
+    the nodal contact and Coulomb conditions are the consistent nodal form). The dual basis
+    is not modified at the ends of a contact boundary or at prescribed nodes.
     """
     one_of(plane, PLANES, "plane")
+    one_of(multipliers, MULTIPLIERS, "multipliers")
     steps = tuple(steps)
     if not steps:
         raise ValueError("steps must hold at least one ContactLoadStep2D")
     data = [_step_system(i, s, plane) for i, s in enumerate(steps)]
+    if multipliers == "dual":
+        for d in data:
+            _use_dual_multipliers(d)
     for i, d in enumerate(data[1:], 1):
         _same_structure(data[0], d, i)
     first = data[0]
@@ -806,7 +819,7 @@ def solve_frictional_contact_2d(steps, *, plane, friction_coefficient):
                                              f, reaction, contact_force, history, iteration))
         s_prev = s_prev + dslip
         state = (active, stick, xi)
-    return FrictionalContact2DResult(tuple(results), tuple(float(v) for v in mu_pair), plane)
+    return FrictionalContact2DResult(tuple(results), tuple(float(v) for v in mu_pair), plane, multipliers)
 
 
 def _friction_step_result(d, keep, u, lam_n, lam_t, gap, dslip, slip_total, codes, weight, f, reaction,
@@ -865,3 +878,62 @@ def _friction_history(pairs, keep, history):
         start += count
     return tuple(tuple(tuple(tuple(int(v) for v in nodes[part[a:b]]) for part in sets) for a, b, nodes in bounds)
                  for sets in history)
+
+
+# ----------------------------------------------------------------------------- dual multipliers
+
+def _assemble_dual(pr, offsets, size):
+    """Normal and tangential mortar data of one pair with dual test functions psi_a = 2 N_a - N_b.
+
+    Returns (g0, B_N, B_T, T0) with the rows of _assemble_pair (its node order); the nodal
+    weights int N_j ds and the row selection stay those of the standard assembly.
+    """
+    edges, normals = pr["edges"], pr["normals"]
+    row = {int(v): r for r, v in enumerate(pr["nodes"])}
+    g0, t0 = np.zeros(len(row)), np.zeros(len(row))
+    rn, cn, vn, vt = [], [], [], []
+    so = offsets[pr["si"]]
+    mo = None if pr["mi"] is None else offsets[pr["mi"]]
+    shift = None if pr["rigid"] is None else pr["rigid"].prescribed_displacement
+    for e, m, s0, s1, sc, sd, gc, gd in pr["pieces"]:
+        i, j = edges[e]
+        n = normals[e]
+        tau = np.array([n[1], -n[0]])
+        q = s0 + (s1 - s0) * _GAUSS[0]
+        w = (s1 - s0) * _GAUSS[1]
+        length = pr["_length"][e]
+        ns = np.column_stack([1 - q / length, q / length])
+        psi = np.column_stack([2 * ns[:, 0] - ns[:, 1], 2 * ns[:, 1] - ns[:, 0]])
+        r = (q - sc) / (sd - sc)
+        nm = np.column_stack([1 - r, r])
+        gap = gc + r * (gd - gc)
+        if shift is not None:
+            gap = gap + shift @ n
+        for a, node in enumerate((i, j)):
+            k = row[int(node)]
+            phi = psi[:, a] * w
+            g0[k] += phi @ gap
+            if shift is not None:
+                t0[k] -= phi.sum() * (shift @ tau)
+            for b2, snode in enumerate((i, j)):
+                c = (phi * ns[:, b2]).sum()
+                rn += [k, k]
+                cn += [so + 2 * snode, so + 2 * snode + 1]
+                vn += [-c * n[0], -c * n[1]]
+                vt += [c * tau[0], c * tau[1]]
+            if mo is not None:
+                for b2, mnode in enumerate(pr["medges"][m]):
+                    c = (phi * nm[:, b2]).sum()
+                    rn += [k, k]
+                    cn += [mo + 2 * mnode, mo + 2 * mnode + 1]
+                    vn += [c * n[0], c * n[1]]
+                    vt += [-c * tau[0], -c * tau[1]]
+    shape = (len(row), size)
+    return g0, sp.csr_array((vn, (rn, cn)), shape=shape), sp.csr_array((vt, (rn, cn)), shape=shape), t0
+
+
+def _use_dual_multipliers(step_data):
+    """Replace the standard mortar data of every pair of one load step by the dual one (in place)."""
+    for pr in step_data["pairs"]:
+        g0, bn, bt, t0 = _assemble_dual(pr, step_data["offsets"], step_data["size"])
+        pr.update(g0=g0, B=bn, BT=bt, T0=t0)

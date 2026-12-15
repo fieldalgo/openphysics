@@ -392,3 +392,79 @@ and the set rule are the same written formulas on both sides.
 - Coulomb admissibility, dissipation and gross slip on a block sheared step by step;
 - path dependence;
 - the refusals and the convergence error.
+
+## Dual multipliers for friction
+
+`solve_frictional_contact_2d(..., multipliers="dual")` replaces the standard P1
+multipliers by dual (biorthogonal) ones. On each slave edge with linear shape
+functions N₁ and N₂ the test functions are ψ₁ = 2N₁ − N₂ and ψ₂ = 2N₂ − N₁. Then
+`∫ ψ_a N_b ds = δ_ab ∫ N_b ds`, so the slave mass matrix is diagonal, and the
+nodal normal and Coulomb conditions are the consistent nodal form of the
+continuous ones (Wohlmuth; Hüeber and Wohlmuth; Hüeber, Stadler and Wohlmuth).
+Because ψ₁ + ψ₂ = 1, a constant pressure is still reproduced exactly.
+
+Everything else is unchanged:
+
+- the pieces and their exact integration;
+- the set rule, `c`, the start state and the stopping and errors;
+- the result fields (nodal multipliers, gaps and slips divided by `∫ N_j`).
+
+The default is `multipliers="standard"`, and its results are bit-identical to
+those before this option existed. `FrictionalContact2DResult.multipliers` records
+the choice. For frictionless contact with dual multipliers, pass
+`friction_coefficient=0`.
+
+**Limits.**
+
+- The dual basis is not modified at the ends of a contact boundary, at corner
+  points or at nodes with prescribed displacements. There ψ keeps the element
+  formula above.
+- On a slave edge that the master covers only in part, biorthogonality holds on
+  the whole edge, not on the covered part.
+- The nodal multipliers are the results. Between nodes, the dual sum Σ λ_j ψ_j can
+  be negative even when every λ_j is positive. The error measures below use the P1
+  interpolant of the nodal multipliers.
+
+### Validation of the dual multipliers
+
+All criteria below were fixed before any engine value of the dual option existed.
+The scikit-fem values were stored first. The numbers are from Linux, Python 3.12,
+NumPy 2.5.4 and SciPy 1.18.1. The 1e-12-level checks give the same verdicts with
+OpenBLAS Haswell and SkylakeX.
+
+| Check | Registered | Result |
+|---|---|---|
+| Default unchanged | hashes of every result array equal before and after (6 frictional and 9 frictionless cases) | met |
+| Patch tests P1–P4 (nonmatching, two materials, rotated, rigid line), μ = 0 | 1e-9 | met; largest 2.2e-13 |
+| Exact Hertz, rigid parabola, k = 0..4 | as the frictionless H: orders ≥ 0.85 / 1.35 / 0.85, width ≤ 3 h, k = 4 p_max 1 %, force 0.5 % | met: H1 0.987 / 0.994, L2 1.928 / 1.965, pressure 1.004 / 0.999; width 2 h; p_max 0.028 %, force 0.022 % |
+| Inclined rigid line, 33° stick and 37° slip | 1e-9; full-slip ratio 1e-10 | met; largest 1.7e-12; ratio μ to 1.4e-16 |
+| M1 stick half-width (Cattaneo–Mindlin, nonmatching) | ≤ 1.5 h, k ≥ 1, steps 2–4 | **met** (the standard multipliers reached 1.63 h): largest 0.93 h |
+| M2 tangential traction L2 order, last two pairs | ≥ 0.85, steps 2–4 | **registered, not met**: step 2 1.005 / 0.619, step 3 0.633 / 1.233, step 4 1.134 / 1.110 |
+| M3 pressure order (step 3) | ≥ 0.85 | met: 0.905 / 1.013 |
+| M4 k = 4 forces | Q 1 %, P 0.5 % | met: Q ≤ 0.40 %, P ≤ 0.016 % |
+| scikit-fem, same meshes and discretisation (incline 37°, Cattaneo–Mindlin k = 1, patch) | 1e-8, same sets | met: displacement ≤ 7.7e-13, multipliers ≤ 1.9e-12, same sets and iteration counts |
+| Every step: termination, complementarity, Coulomb, dissipation, equilibrium | as for the standard multipliers | met: ≤ 8 iterations; stick slip ≤ 4.1e-17 max\|u\|, dissipation ≤ 2.0e-17, balance ≤ 3.3e-12 |
+
+The following were recorded, not judged; each expectation was written before the
+results.
+
+- **Spurious traction at Q = 0.** On the nonmatching meshes, the step-1 friction
+  traction at k = 4 is 3.64 Pa·m^½ with dual multipliers, against 12.2 with the
+  standard ones. It converges at order 0.97–0.99. That meets the written
+  expectation of being smaller, but not of an order of at least 1.
+- **Matching-mesh control.** The stick half-widths on nonmatching meshes with
+  dual multipliers equal those on matching meshes at k = 2–4, except at k = 3,
+  step 3, where they differ by half an element (0.5 h). The written expectation
+  was a difference of at most 0.5 h; that one case sits exactly at the limit,
+  0.5 h + 4e-16 in floating point. On matching meshes, the traction error falls from 6.0
+  (standard) to 1.9 (dual) in step 1 at k = 4.
+- **Iterations.** At most 8, against at most 11 with the standard multipliers.
+- **Stick zone.** It is still slightly smaller than theory, by 0.020a to 0.029a at
+  k = 4, against 0.029a to 0.051a with the standard multipliers.
+
+The traction order criterion M2 remains not met in steps 2 and 3. The stick–slip
+boundary falls between nodes and moves by a node from one level to the next,
+which makes the observed orders uneven, although the k = 4 errors are 2.1 to 2.6
+times smaller than with the standard multipliers. Tests:
+`tests/galerkin/test_contact2d_friction_dual.py` (default unchanged, exact patch,
+exact incline) and `test_crosscheck_skfem_contact2d_friction_dual.py`.
