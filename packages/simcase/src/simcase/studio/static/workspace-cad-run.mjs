@@ -141,9 +141,17 @@ function estimateBase(a){
  * is above it (`values`: the sweep's values, one per point; `transient`: the count is per time step). {key: 'time_over_limit', params: {time_s,
  * limit_s} plus `iterations` (a coupled study's typical count) and `points` (a sweep's values concerned),
  * en, ko}. It names the time and the limit and suggests a coarser mesh; it never stops a run from starting,
- * and a worst-case time above the limit gives none.
+ * and a worst-case time above the limit gives none. The route's `warning` ({key, params}), when the answer
+ * has one, is used as given; an answer without it gets the same rule from its numbers.
  */
 export function estimateWarning(a,{values=null,transient=false}={}){
+ // the estimate route's own warning (track C, f39970756): its key and params, worded here
+ const w=a?.warning;
+ if(w&&typeof w==='object'){
+  if(w.key!=='time_over_limit'||!Number.isFinite(w.params?.time_s)||!Number.isFinite(w.params?.limit_s))return null;
+  return {key:w.key,params:w.params,...timeOverLimitText(w.params,{transient})};
+ }
+ // an answer without `warning` (a server before it): the same rule, from the numbers
  const limit=a?.limits?.time_s;if(!Number.isFinite(limit))return null;
  const typical=(x)=>Number.isFinite(x?.coupling?.iterations)?x.coupling.iterations:null;
  let params;
