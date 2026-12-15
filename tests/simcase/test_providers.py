@@ -187,7 +187,7 @@ def test_a_fake_provider_adds_a_kind_a_document_runs_on(fresh):
                                                   "thermal.steady2d", "thermal.steady3d", "thermal.transient3d", "joule3d", "mechanics.thermoelastic3d",
                                                   "mechanics3d", "em.cavity3d", "em.driven3d",
                                                   "em.eddy_current_axisymmetric", "em.tm0_axisymmetric",
-                                                  "flow2d", "mechanics.transient_thermoelastic3d", "test.echo",
+                                                  "flow2d", "mechanics.transient_thermoelastic3d", "piezoelectric3d", "test.echo",
                                                   "em.modes2d"]
     doc = Document.from_dict(_echo_document())
     assert doc.summary() == "echo count 2"
