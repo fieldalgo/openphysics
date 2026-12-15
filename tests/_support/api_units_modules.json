@@ -115,6 +115,7 @@
       "galerkin.core.checks",
       "galerkin.core.constraints",
       "galerkin.core.eigen",
+      "galerkin.core.factor_notes",
       "galerkin.core.forms",
       "galerkin.core.kernels",
       "galerkin.core.live",

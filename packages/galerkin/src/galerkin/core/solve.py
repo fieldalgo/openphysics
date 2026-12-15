@@ -32,7 +32,7 @@ import numpy as np
 import scipy.sparse as sp
 from scipy.sparse.linalg import splu
 
-from ..factorizations import note as _note
+from .factor_notes import note as _note
 
 from .backend import Backend, backend_of, lift, live_namespace, scatter_add
 from .sparse import CooMatrix

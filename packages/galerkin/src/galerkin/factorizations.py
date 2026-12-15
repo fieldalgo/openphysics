@@ -14,32 +14,13 @@ system at or below 10,000 free unknowns solved without a factor object) and iter
 """
 from contextlib import contextmanager
 
-__all__ = ["record_factorizations"]
+from .core.factor_notes import recording
 
-_active = []
+__all__ = ["record_factorizations"]
 
 
 @contextmanager
 def record_factorizations(on_factor=None):
     """Note every factorization made inside the block (the module's docstring); yields the list of notes."""
-    if on_factor is not None and not callable(on_factor):
-        raise TypeError("on_factor must be callable")
-    notes = []
-    recorder = (notes, on_factor)
-    _active.append(recorder)
-    try:
+    with recording(on_factor) as notes:
         yield notes
-    finally:
-        # by identity: two recorders with equal (empty) notes compare equal
-        del _active[next(i for i, r in enumerate(_active) if r is recorder)]
-
-
-def note(lu):
-    """``lu`` unchanged, noted by every active recorder (internal: called where galerkin factors)."""
-    if _active and lu is not None:
-        rows, nnz = int(lu.shape[0]), int(lu.nnz)
-        for notes, on_factor in _active:
-            notes.append({"rows": rows, "nnz": nnz})
-            if on_factor is not None:
-                on_factor(rows, nnz)
-    return lu
