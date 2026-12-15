@@ -114,7 +114,8 @@ const n=x=>Number(x).toLocaleString('en-US',{maximumFractionDigits:0}),nk=x=>Num
  */
 export function estimateText(a,{transient=false}={}){
  if(!a)return null;
- const words=estimateBase(a);if(!words)return null;
+ const base=estimateBase(a);if(!base)return null;
+ const advice=adviceText(a),words=advice?{en:`${base.en} ${advice.en}`,ko:`${base.ko} ${advice.ko}`}:base;
  // version 14 (cad_document_v14.md section 9, track C's names): a coupled study's time_s is the typical
  // time; `coupling` gives the typical and worst iteration counts and the worst time (a sweep: time_worst_s)
  const c=a.coupling,worst=Number.isFinite(c?.time_worst_s)?c.time_worst_s:Number.isFinite(a.time_worst_s)?a.time_worst_s:null;
@@ -123,6 +124,24 @@ export function estimateText(a,{transient=false}={}){
    ko:`${words.ko} 시간은 보통 반복 ${c.iterations}회${transient?'(시간 단계마다)':''} 기준입니다. 한도인 반복 ${nk(c.iterations_worst)}회이면 약 ${nk(worst)}초입니다.`};
  if(worst!==null)return {en:`${words.en} Coupled points take longer if they iterate to their limit: about ${n(worst)} s in all.`,ko:`${words.ko} 연성 점이 반복 한도까지 가면 더 걸립니다: 모두 약 ${nk(worst)}초.`};
  return words;
+}
+/**
+ * The advisory memory of an estimate (cad_document_v14.md section 9, track C's `memory_advice_mb` after
+ * `memory_mb`, a run's and each sweep point's), {en, ko}, or null when it is not above `memory_mb`: the memory
+ * the solve may reach by the per-path and coupled terms. It is advice only; the refusal before solving uses
+ * `memory_mb`.
+ */
+function adviceText(a){
+ const pts=Array.isArray(a.points)?a.points.filter(p=>p?.ok!==false):null;
+ const items=pts??[a];
+ const over=items.filter(p=>Number.isFinite(p?.memory_advice_mb)&&Number.isFinite(p?.memory_mb)&&p.memory_advice_mb>p.memory_mb);
+ if(!over.length)return null;
+ const most=Math.max(...over.map(p=>p.memory_advice_mb));
+ return pts
+  ?{en:`While solving, a point may use up to about ${n(most)} MB (advice only; each point is refused on the figure above).`,
+   ko:`풀이 중에는 점 하나가 약 ${nk(most)} MB까지 쓸 수 있습니다(참고용이며, 거부는 위 수치로 합니다).`}
+  :{en:`While solving it may use up to about ${n(most)} MB (advice only; the run is refused on the ${n(a.memory_mb)} MB above).`,
+   ko:`풀이 중에는 약 ${nk(most)} MB까지 쓸 수 있습니다(참고용이며, 거부는 위의 ${nk(a.memory_mb)} MB로 합니다).`};
 }
 function estimateBase(a){
  const lim=a.limits??{},limits=Number.isFinite(lim.tetrahedra)?{en:` (limits ${n(lim.tetrahedra)} tetrahedra, ${n(lim.memory_mb)} MB, ${n(lim.time_s)} s)`,ko:`(한도 사면체 ${nk(lim.tetrahedra)}개, ${nk(lim.memory_mb)} MB, ${nk(lim.time_s)}초)`}:{en:'',ko:''};
