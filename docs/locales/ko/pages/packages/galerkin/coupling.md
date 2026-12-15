@@ -49,6 +49,43 @@ same = transfer(temperature, mesh)     # identity on the same mesh
 항등입니다. 다른 메시는 `ValueError`를 냅니다. 메시 사이의 보간·평균·투영은 없습니다. 격자와 메시
 사이의 보존 투영은 둘째 커널과 함께 계획되어 있고 아직 없습니다.
 
+## 사면체 메시 사이 전달
+
+`galerkin.coupling.transfer3d`는 같은 바디들을 따로 메시한 두 사면체 메시(`Mesh3D`) 사이에서 스칼라
+장을 옮깁니다. 물리마다 따로 메시하는 연성 해석용입니다(CAD 문서 버전 15, 9절). 공개 이름은
+`interpolate_p1`, `transfer_conservative`, `TransferRefused`, `Interpolated`, `Conserved`입니다.
+
+```python
+import numpy as np
+from galerkin.coupling.transfer3d import interpolate_p1, transfer_conservative
+from galerkin.mesh3d import box_mesh
+
+coarse, fine = box_mesh(.02, .01, .005, 4, 2, 1), box_mesh(.02, .01, .005, 8, 4, 2)  # metres
+temperature = interpolate_p1(coarse, 300. + 100. * coarse.nodes[:, 0], fine,
+                             outside_distance_limit=0.)
+power = transfer_conservative(fine, np.full(len(fine.tets), 2e6), coarse,
+                              outside_distance_limit=0.)
+temperature.values, power.density, power.relative_error  # relative_error ~ 1e-16
+```
+
+- 메시의 바디는 사면체 영역(`Mesh3D.regions`, 없으면 바디 0)이고 두 메시는 같은 번호를 씁니다.
+  대상 절점이나 구적점은 자기 바디의 원본 사면체 사이에서 찾습니다. 여러 바디에 걸친 절점은 가장
+  낮은 번호를 따릅니다. 여러 사면체가 공유하는 면이나 변 위의 점은 가장 깊이 들어간 사면체를,
+  같으면 가장 낮은 사면체 번호를 택하므로 결과가 탐색 순서에 따라 달라지지 않습니다.
+- `interpolate_p1(source_mesh, values, target_mesh, *, outside_distance_limit)`는 절점 P1 장 `values`를 대상
+  절점에서 계산합니다. 선형 장은 반올림 오차까지 그대로 재현합니다.
+- `transfer_conservative(source_mesh, density, target_mesh, *, outside_distance_limit)`는 원본 사면체마다 값
+  하나인 밀도(호출자 단위의 아무 부피당 양)를 옮깁니다. 대상 사면체마다 2차 4점 규칙으로 원시
+  밀도를 얻고, 바디마다 S_b / R_b(원본 총량 / 원시 총량)로 다시 맞춰 바디별 총량을 반올림 오차까지
+  지킵니다. `Conserved`는 원시·보정 밀도, 바디별(`bodies`, 번호별)·전체 총량, 원본 총량에 대한 두
+  상대 오차를 돌려줍니다.
+- `outside_distance_limit`(메시 단위의 길이, galerkin 메시는 미터. 숫자 하나 또는
+  `{바디 번호: 숫자}`, 빠진 바디는 0)는 다른 현으로 메시한 곡면처럼 점이 자기 바디의 원본 메시 밖에
+  놓일 수 있는 거리를 제한합니다. 한도 안의 점은 그 바디 원본 경계의 가장 가까운 점을 택하고,
+  `nodes_outside`나 `points_outside`와 `max_outside`가 이를 알립니다. 한도를 넘는 점이 있으면
+  `TransferRefused`를 내고, 그런 점마다 바디, 거리, 한도를 적습니다. 문자열이나 음수 한도는 거부합니다.
+- 스칼라 장만 다룹니다. 벡터·텐서 전달과 서로 다른 바디 사이 전달은 없습니다.
+
 ## 한 방향 체인
 
 `OneWayChain(error)`는 한 방향 workflow의 단계를 차례로 실행합니다.
@@ -69,7 +106,8 @@ chain.completed  # ("heat", "mechanics")
 ## 한계
 
 - 2D P1 삼각형 메시만 다룹니다. 3D 메시(`Mesh3D`)와 변(Nédélec) 장은 이 층의 field가 아닙니다.
-- 같은 메시만 다룹니다. 메시↔메시, 격자↔메시 전달은 없습니다.
+- `Field`와 `transfer`는 같은 메시만 다룹니다. 사면체 메시 사이는 위의 `transfer3d`를 씁니다.
+  격자↔메시 전달은 없습니다.
 - NumPy만 다룹니다. 미분은 field를 건너가지 않습니다.
 - 한 방향만 다룹니다. 일반 고정점 드라이버는 없습니다.
 
