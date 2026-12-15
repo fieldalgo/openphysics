@@ -2,6 +2,9 @@
   "schema": "openphysics.api-units-result-classes/1",
   "description": "Result and record classes that galerkin, refsol and physmat return from solvers and reference functions, and that users do not construct. The public-API units scan (tests/_support/api_scan.py) does not scan their constructors (P3-3's constructor clause excludes them); it still scans their public methods. Their field names are check P3-11's job (result surface), which lands later. The list is closed: an entry needs a reason, and a test fails when an entry is not a class defined in its module. physmat's Material and Property are not on it: their constructor arguments are handled in L1 commit 3.",
   "entries": [
+    {"module": "galerkin.coupling.transfer3d", "class": "Interpolated", "reason": "returned by interpolate_p1"},
+    {"module": "galerkin.coupling.transfer3d", "class": "Conserved", "reason": "returned by transfer_conservative"},
+    {"module": "galerkin.coupling.transfer3d", "class": "TransferRefused", "reason": "raised by interpolate_p1 and transfer_conservative (an exception users catch, not build)"},
     {"module": "galerkin.thermal", "class": "SteadyHeatResult", "reason": "the common base of the two steady heat results (no constructor of its own)"},
     {"module": "galerkin.thermal", "class": "PlanarSteadyHeatResult", "reason": "returned by solve_steady_heat (cartesian)"},
     {"module": "galerkin.thermal", "class": "AxisymmetricSteadyHeatResult", "reason": "returned by solve_steady_heat (axisymmetric)"},

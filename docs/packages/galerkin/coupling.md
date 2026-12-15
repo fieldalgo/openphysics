@@ -57,6 +57,55 @@ location and unit: the identity on the same mesh. A different mesh raises
 meshes. Conservative projection between a grid and a mesh is planned together
 with a second kernel and does not exist yet.
 
+## Transfer between tetrahedral meshes
+
+`galerkin.coupling.transfer3d` moves a scalar field between two independent
+tetrahedral meshes (`Mesh3D`) of the same bodies, for a coupled study whose
+physics are meshed separately (CAD document version 15, section 9). Its public
+names are `interpolate_p1`, `transfer_conservative`, `TransferRefused`,
+`Interpolated` and `Conserved`.
+
+```python
+import numpy as np
+from galerkin.coupling.transfer3d import interpolate_p1, transfer_conservative
+from galerkin.mesh3d import box_mesh
+
+coarse, fine = box_mesh(.02, .01, .005, 4, 2, 1), box_mesh(.02, .01, .005, 8, 4, 2)  # metres
+temperature = interpolate_p1(coarse, 300. + 100. * coarse.nodes[:, 0], fine,
+                             outside_distance_limit=0.)
+power = transfer_conservative(fine, np.full(len(fine.tets), 2e6), coarse,
+                              outside_distance_limit=0.)
+temperature.values, power.density, power.relative_error  # relative_error ~ 1e-16
+```
+
+- A mesh's bodies are its tetrahedron regions (`Mesh3D.regions`, body 0 when it
+  has none); both meshes number them alike. Each target node or quadrature
+  point is located among the source tetrahedra of its own body; a node shared
+  by several bodies takes the lowest index. A point on a face or edge shared by
+  several tetrahedra takes the one where it lies deepest, ties going to the
+  lowest tetrahedron index, so the result does not depend on search order.
+- `interpolate_p1(source_mesh, values, target_mesh, *, outside_distance_limit)` evaluates
+  the nodal P1 field `values` at the target nodes. It reproduces any linear
+  field to rounding.
+- `transfer_conservative(source_mesh, density, target_mesh, *, outside_distance_limit)`
+  moves a density with one value per source tetrahedron (any per-volume
+  quantity, in the caller's unit). A degree-2, four-point rule on each target
+  tetrahedron gives the raw density; each body is then rescaled by
+  S_b / R_b, the source total over the raw total, so per-body totals are kept
+  to rounding. `Conserved` returns the raw and rescaled densities, the totals
+  per body (`bodies`, by index) and overall, and both relative errors against
+  the source total.
+- `outside_distance_limit` (a length in the meshes' unit, metres for galerkin
+  meshes; one number, or `{body index: number}` with 0 for a missing body)
+  bounds how far a point may lie outside its body's source mesh, as curved faces
+  meshed with different chords do. A point within the limit takes its nearest
+  point on that body's source boundary; `nodes_outside` or `points_outside`
+  and `max_outside` report them. Any point beyond raises `TransferRefused`,
+  which lists every such point with its body, distance and limit. A string, or
+  a negative limit, is refused.
+- Scalar fields only; no vector or tensor transfer, no transfer between
+  different bodies.
+
 ## One-way chain
 
 `OneWayChain(error)` runs the stages of a one-way workflow in order:
@@ -80,7 +129,8 @@ own loop.
 
 - 2D P1 triangle meshes only; 3D meshes (`Mesh3D`) and edge (Nédélec) fields
   are not fields of this layer.
-- Same mesh only; no mesh-to-mesh or grid-to-mesh transfer.
+- `Field` and `transfer` work on the same mesh only; between tetrahedral
+  meshes use `transfer3d` above. There is no grid-to-mesh transfer.
 - NumPy only; derivatives do not cross a field.
 - One-way only; no general fixed-point driver.
 
