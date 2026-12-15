@@ -265,6 +265,13 @@ entries) of the face's bound, by its `surface` (0 for a body without curved face
   fails (below) takes the rule of a torus.
 - **`torus` and `other` (free-form):** the face's `deviation_mm` times the margin M below.
 
+**When a sphere's fit fails.** The fit fails when the face has fewer than four vertices not on one plane,
+or when its residual r is above 1e-6 mm. The largest vertex offset measured on the corpora's sphere faces
+is 6e-9 mm, so the threshold leaves a factor of about 170, and it equals the limit's own smallest slack
+(1e-6 mm). The residual is added to the bound, so the bound does not rest on the threshold; the threshold
+only decides whether the face is taken as the fitted sphere. A face whose fit fails takes the rule of a
+torus (`deviation_mm` times M), never `deviation_mm` alone.
+
 These bounds are computed for the transfer only: `deviation_mm`, the PLC and every record are unchanged.
 A node beyond the limit refuses the run with
 `CAD_TRANSFER`, `params` `{"reason": "outside", "from", "to", "body", "node_mm", "distance_mm",
