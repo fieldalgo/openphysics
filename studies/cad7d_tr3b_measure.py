@@ -61,9 +61,22 @@ def shell(h):
     return Mesh3D(mesh.nodes, mesh.tets)          # one body
 
 
+def side_deviation(r, h):
+    """The largest distance of the side triangles from the exact cylinder, at their centroids and edge
+    midpoints, as the worker measures deviation_mm (cad_document_v6.md). The triangles join staggered
+    rings, so they sag deeper than the sagitta of the polygonal circle."""
+    side = builder.cylinder_side((0.0, 0.0), r, [0.0, LEN], h)
+    tri = np.asarray(side["points"])[np.asarray(side["triangles"])]
+    worst = 0.0
+    for w in ((1 / 3, 1 / 3, 1 / 3), (0.5, 0.5, 0.0), (0.0, 0.5, 0.5), (0.5, 0.0, 0.5)):
+        x = np.einsum("j,tjk->tk", np.array(w), tri)
+        worst = max(worst, float(np.abs(r - np.hypot(x[:, 0], x[:, 1])).max()))
+    return worst
+
+
 def deviation(h):
-    """The largest chord deviation of the two polygonal circles (the inner one's, of fewer points per mm)."""
-    return max(r * (1 - math.cos(math.pi / builder.circle_segments(r, h))) for r in (A, B))
+    """The larger deviation of the two cylinder sides."""
+    return max(side_deviation(r, h) for r in (A, B))
 
 
 def limit(hs, ht):
