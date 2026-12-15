@@ -3,7 +3,8 @@
 // CAD document version 15 section 7: addStudy and editStudy take `mesh`, a joule study's `electric_mesh`
 // and a thermo_structural study's `heat_mesh`, writing them in the order of section 5 and leaving out
 // empty settings; editStudy clears any of them with null; a kind change keeps `mesh` and drops the other
-// keys a new kind does not take; setting `heat` drops `heat_mesh`; a unit change leaves them unchanged.
+// keys a new kind does not take; setting `heat` drops `heat_mesh`; a unit change leaves them unchanged;
+// cadResolvedMeshSettings gives each part's settings, from its study or the run (sections 5 and 8).
 const test=require('node:test'),assert=require('node:assert/strict');
 const fs=require('node:fs'),path=require('node:path');
 const root='../../packages/simcase/src/simcase/studio/static/';
@@ -96,4 +97,28 @@ test('a unit change leaves the mesh settings unchanged',()=>{
  const next=D.changeCadUnit(doc,doc.unit==='mm'?'in':'mm');
  assert.notEqual(next.unit,doc.unit);
  assert.deepEqual(next.studies,doc.studies,'h_mm and curve_tolerance_mm are millimetres in every unit');
+});
+
+test('each part resolves its settings from its study, else from the run (sections 5 and 8)',()=>{
+ let doc=base();
+ const heat=P.addStudy(doc,{name:'Heater',kind:'joule',mesh:{h_mm:1},electric_mesh:{h_mm:0.5,curve_tolerance_mm:0.02}});doc=heat.doc;
+ const own=P.addStudy(doc,{name:'Bracket',kind:'thermo_structural',reference_kelvin:300,mesh:{h_mm:1.3},heat_mesh:{curve_tolerance_mm:0.05}});doc=own.doc;
+ const over=P.addStudy(doc,{name:'Over',kind:'thermo_structural',reference_kelvin:300,heat:heat.id});doc=over.doc;
+ const field=P.addStudy(doc,{name:'Field',kind:'electric'});doc=field.doc;
+ const sweep=P.addStudy(doc,{name:'Sweep',kind:'sweep',study:own.id,parameter:{kind:'material',material:'mat0',key:'thermal_conductivity'},values:[10,20]});doc=sweep.doc;
+ const run={h_mm:2,curve_tolerance_mm:0.1};
+ const R=id=>P.cadResolvedMeshSettings(doc,id,run);
+ assert.deepEqual(R(heat.id),[
+  {part:'electric',study:heat.id,h_mm:0.5,curve_tolerance_mm:0.02,from:{h_mm:'study',curve_tolerance_mm:'study'}},
+  {part:'heat',study:heat.id,h_mm:1,curve_tolerance_mm:0.1,from:{h_mm:'study',curve_tolerance_mm:'run'}}]);
+ assert.deepEqual(R(own.id),[
+  {part:'heat',study:own.id,h_mm:2,curve_tolerance_mm:0.05,from:{h_mm:'run',curve_tolerance_mm:'study'}},
+  {part:'structure',study:own.id,h_mm:1.3,curve_tolerance_mm:0.1,from:{h_mm:'study',curve_tolerance_mm:'run'}}]);
+ assert.deepEqual(R(over.id).map(p=>[p.part,p.study,p.h_mm]),[['electric',heat.id,0.5],['heat',heat.id,1],['structure',over.id,2]],
+  'the named heat study\'s settings mesh its parts');
+ assert.deepEqual(R(field.id),[{part:'electric',study:field.id,h_mm:2,curve_tolerance_mm:0.1,from:{h_mm:'run',curve_tolerance_mm:'run'}}]);
+ assert.deepEqual(R(sweep.id),R(own.id),'a sweep resolves as the study it runs');
+ assert.deepEqual(P.cadResolvedMeshSettings(doc,null,{h_mm:2}),
+  [{part:'heat',study:null,h_mm:2,curve_tolerance_mm:null,from:{h_mm:'run',curve_tolerance_mm:'run'}}],'the run without a study');
+ assert.throws(()=>P.cadResolvedMeshSettings(doc,'study999',run),e=>e.code==='CAD_ID_UNKNOWN');
 });
