@@ -49,6 +49,7 @@ import {createModel3dView} from './workspace-model3d-view.mjs';
 import {model3dSaveText,MODEL3D_KEEP_TEXT,model3dSessionSaveNotice} from './workspace-model3d-save.mjs';
 import {CAD_BLANK,CAD_CARD,blankCadDocument,isCadDocument,rectangleDocument,replayCad} from './workspace-cad-document.mjs';
 import {importStepFile,exportStepFile} from './workspace-cad-import.mjs';
+import {contactSavePrompt} from './workspace-cad-contacts.mjs';
 import * as cadFeatureOps from './workspace-cad-features.mjs';
 import {cadRefusal} from './workspace-cad-ko.mjs';
 import {BLANK3D,blankDocument} from './workspace-sketch-solid.mjs';
@@ -2463,8 +2464,16 @@ async function saveMultiphysicsSession({saveAs=false,keepSelected=false}={}){
 }
 // File › Save (and the ribbon's Save) and File › Save As: the session file of the open model.
 // Save writes the file Save As chose; without one it asks, as Save As does. Resolves when done.
+// CAD stage 7c (cad_stage7c.md section 1.5): with contact pairs unconfirmed, Studio asks before saving,
+// since a reopen cannot flag a changed row or a dropped separated entry again. True: go on saving.
+function contactsConfirmed(){
+ const asked=contactSavePrompt();
+ if(!asked)return true;
+ return globalThis.confirm(document.documentElement.lang==='ko'?asked.ko:asked.en);
+}
 function saveSessionFile({saveAs=false,keepSelected=false}={}){
  if(savingFile){notice('A save is already in progress.');return Promise.resolve();}
+ if(m3View.active()&&!contactsConfirmed()){notice('Session not saved: nothing was written.');return Promise.resolve();}
  if(m3View.active()){try{if(m3View.drafts())throw new Error(m3View.blockText());
   // S16: over 16 MiB Save asks first; Keep writes the maps that fit and names the runs without them
   const out=model3dSaveText(m3View.document(),m3View.records(),{shown:m3View.shownRun(),keep:keepSelected,named:keepSelected?m3Slot().askedMapless:null});
@@ -2488,6 +2497,7 @@ function saveProjectFile({saveAs=false,keep=[]}={}){
 }
 function saveProject({saveAs,keep}){
  const models=projectModels();if(!models.length){notice('Nothing to save yet: choose a model first.');return Promise.resolve({written:false});}
+ if(!contactsConfirmed()){notice('Project not saved: nothing was written.');return Promise.resolve({written:false});}
  const parts=[];let noRun='';
  for(const m of models){
   if(m.kind==='workspace'){

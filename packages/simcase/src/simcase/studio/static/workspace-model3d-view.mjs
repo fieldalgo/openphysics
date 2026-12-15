@@ -94,7 +94,7 @@ export function createModel3dView(ctx){
    // stage 7c section 1.5: a document opened (a new history) lists its inert entries again; a change's rows
    // flag its changed and ambiguous pairs; every answer reads the states again
    if(!edit&&contactsHistory!==h){contactsHistory=h;cadContacts.reopen(doc,cadResult);}
-   else{if(answer.contacts)cadContacts.afterMatch(answer.contacts,doc);cadContacts.refresh(doc,cadResult);}
+   else{if(answer.contacts)cadContacts.afterMatch(answer.contacts,doc,cadAssembly.cadAssemblyNotice(doc)?.interfaces);cadContacts.refresh(doc,cadResult);}
   // the refused document goes along: its path names a command the model on screen may not have
   }else{cadMessage=answer.refused;cadCode=answer.code;cadRefused={code:answer.code,params:answer.params??{},path:answer.path??null,doc:edit?candidate:null};}
   checking=false;ctx.onHistory();if(shown)ctx.render();
@@ -137,6 +137,7 @@ export function createModel3dView(ctx){
  // ---- the document and the check ----
  async function runCheck(){
   if(isCadDocument(doc)){cadDrafts.clear();cadResult=null;return checkCad(doc);}
+  cadContacts.clear();contactsHistory=null;      // stage 7c: the contact flags belong to a CAD document
   const id=++request,asked=doc;checking=true;renderDock();
   let reply;
   try{reply=await ctx.request('/api/model3d/check',{doc,component:componentName(doc)});}

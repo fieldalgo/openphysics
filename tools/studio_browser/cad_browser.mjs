@@ -26,8 +26,8 @@
 // CC stage 7c (cad_stage7c.md sections 1.4 and 1.5): the contact rows of a change mounted with a session
 //    holding an ambiguous and an appeared row: the flagged row comes first with Keep separated and Make
 //    bonded, the warning names the state the run uses, Make bonded hands apply setInterfaceState's
-//    document and confirms the row; Replace… on a kept STEP file hands apply replaceCadFile's document
-//    with the contacts matched over every instance of the part definition.
+//    document and confirms the row; Replace… on a part definition's STEP file hands apply the part edit
+//    (editCadPart with replaceCadFile) with the contacts matched over every instance of the part.
 // R  a real version 6 steady heat run in the Studio page: two 10 W/(m·K) boxes in series along x
 //    (20 and 10 mm long, 10 × 5 mm section, bonded over 50 mm²) opened from a session file, 300 K and
 //    320 K on the outer ends. One-dimensional conduction gives 10 · 50e-6 · 20 / 0.03 = 1/3 W and
@@ -346,15 +346,17 @@ try {
     host.querySelector('[data-contact-bonded]').click();
     const afterChoice = {flags: s.flags(), label: applied[0]?.label?.en, interfaces: applied[0]?.next?.interfaces};
     // Replace… on a kept STEP file: the chosen file goes to replaceCadFile, applied with its contacts matched
-    const ops = {replaceCadFile: (d, file, entry) => ({...d, replaced: {file, name: entry.name, text: entry.text}})};
+    // an assembly replaces a part definition's file through editCadPart (section 1.4)
+    const ops = {replaceCadFile: (d, file, entry) => ({...d, replaced: {file, name: entry.name, text: entry.text}}),
+      editCadPart: (d, part, operation) => ({...d, edited: {part, ...operation({files: d.parts[0].files}).replaced}})};
     I.mountStepFiles(host, doc, {word: en => en, apply: (next, label, options) => applied.push({next, label, options}), ops, refusal: e => ({en: e.message, ko: e.message})});
     return {rows, warning, afterChoice, files: [...host.querySelectorAll('#cad-step-files li')].map(li => li.dataset.file)};
   });
-  await page.setInputFiles('#v7c-check input[data-replace-file="partdef1:file2"]', {name: 'slab2.step', mimeType: 'application/step', buffer: Buffer.from('ISO-10303-21;\nEND-ISO-10303-21;\n')});
+  await page.setInputFiles('#v7c-check input[data-replace-file="partdef1/file2"]', {name: 'slab2.step', mimeType: 'application/step', buffer: Buffer.from('ISO-10303-21;\nEND-ISO-10303-21;\n')});
   await page.waitForFunction(() => window.__v7cApplied.length === 2, null, {timeout: 10000}).catch(() => {});
   const replaced = await page.evaluate(() => {
     const last = window.__v7cApplied[1];
-    return last ? {replaced: last.next.replaced, label: last.label.en, scope: [...(last.options?.contacts?.scope ?? [])]} : null;
+    return last ? {replaced: last.next.edited, label: last.label.en, scope: [...(last.options?.contacts?.scope ?? [])]} : null;
   });
   await page.screenshot({path: join(out, 'contact-rows.png')});
   check('CC stage 7c: flagged rows first with their choices, the warning names the state, Make bonded confirms, Replace… a STEP file',
@@ -362,8 +364,8 @@ try {
     && /~inst4:body3\|inst5:body3 ambiguous → separated/.test(contacts.warning)
     && contacts.afterChoice.flags.length === 0 && contacts.afterChoice.label === 'Make ~inst4:body3|inst5:body3 bonded'
     && JSON.stringify(contacts.afterChoice.interfaces) === '[]'
-    && JSON.stringify(contacts.files) === '["partdef1:file2"]'
-    && replaced?.replaced?.file === 'partdef1:file2' && replaced.replaced.name === 'slab2.step'
+    && JSON.stringify(contacts.files) === '["partdef1/file2"]'
+    && replaced?.replaced?.part === 'partdef1' && replaced.replaced.file === 'file2' && replaced.replaced.name === 'slab2.step'
     && replaced.replaced.text === 'ISO-10303-21;\nEND-ISO-10303-21;\n' && replaced.label === 'Replace slab.step by slab2.step'
     && JSON.stringify(replaced.scope) === '["inst4","inst5"]', {...contacts, replaced});
   await page.evaluate(() => document.querySelector('#v7c-check')?.remove());
