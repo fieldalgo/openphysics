@@ -365,6 +365,19 @@ exceeded it. With the measured factors of that run (SuperLU's entries) the summe
 the peak; where the remaining memory goes was not measured. The figure refuses nothing: the
 thresholds before solving stay those of version 12, and the memory cap above holds the run.
 
+**Results kept per saved interval.** A coupled thermo-elastic run keeps the converged structure result of
+every saved interval until it ends, so its peak grows with the number it saves; the factor 2.49 was
+fitted on runs saving 10 intervals. For a `thermo_structural` study with `coupling.thermoelastic` the
+coupled sum therefore adds `0.34 × T / 1000 × max(0, n − 10)` MB, with n the number of saved intervals
+(the saved times after the initial one) and T the structure's tetrahedra. The coefficient is track B's
+measurement of one run, steel free to expand at h 0.31 mm (175 442 tetrahedra, `save_every` 1, at commit
+af0e60790): 59.4 MB kept per saved interval, 0.339 MB per 1000 tetrahedra, rounded up. The other parts of
+that peak did not grow: one structure solve's rise held at 3.2 to 3.5 GB, the heat factorization at
+471 MB, and the allocator's free space varied between 95 and 187 MB without a trend. It rests on one mesh
+with `save_every` not varied, so beyond 10 intervals the term is extrapolated (50 intervals at 175 000
+tetrahedra would add about 2.4 GB). The term only adds: no estimate decreases, and like the rest of the
+coupled sum it refuses nothing.
+
 **The advice in the estimate.** Every estimate that is not a refusal, a run's and each sweep point's,
 has the key `memory_advice_mb` right after `memory_mb`: the largest of `memory_mb`, the per-path term
 of version 12 section 15 and, for an estimate with `coupling`, the coupled sum above, in MB rounded up
