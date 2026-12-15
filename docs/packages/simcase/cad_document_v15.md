@@ -17,7 +17,8 @@ Version 15 extends [version 14](cad_document_v14.md). Where this page does not r
 version 14 section applies unchanged, and through it versions 13 to 4. Version 15 adds:
 
 - **a mesh per study**: a study may state its own mesh settings, `mesh` (and a `joule` study
-  `electric_mesh` for its electric part), so that two studies of one run, or two parts of one study,
+  `electric_mesh` for its electric part, a `thermo_structural` study without `heat` `heat_mesh` for
+  its heat part), so that two studies of one run, or two parts of one study,
   mesh at different sizes (section 5);
 - **field transfer** between those meshes: interpolation for temperature, a conservative projection for
   heat sources (section 9);
@@ -29,20 +30,26 @@ Not in this version (section 15): non-matching meshes of the parts of one assemb
 across the parts' interfaces (Q2); an exact (supermesh) conservative projection (Q3); partial recompute
 (Q5); transfer of fields to a mesh of another document or run; higher-order interpolation.
 
-**Why a new version.** A version 14 reader refuses the unknown keys `mesh` and `electric_mesh` with
+**Why a new version.** A version 14 reader refuses the unknown keys `mesh`, `electric_mesh` and `heat_mesh` with
 `CAD_SCHEMA`, and a run of a study with its own mesh means more than a version 14 run of the same
 document. So a document with them cannot be a version 14 file. A version 15 file is refused by version 14
 readers with `CAD_VERSION_NEWER`. The upgrade from version 14 changes only the version; a document
-without `mesh` or `electric_mesh` means what it meant before and gives the same records (section 10).
+without `mesh`, `electric_mesh` or `heat_mesh` means what it meant before and gives the same records (section 10).
 
 ## 1. Document
 
 The document shape of version 14, part document or assembly, with `version` 15. A study may carry
-`mesh`, and a `joule` study also `electric_mesh` (section 5):
+`mesh`, a `joule` study also `electric_mesh`, and a `thermo_structural` study without `heat` also
+`heat_mesh` (section 5):
 
 ```json
 {"id": "study7", "name": "Heater", "kind": "joule", "mesh": {"h_mm": 1},
  "electric_mesh": {"h_mm": 0.5, "curve_tolerance_mm": 0.02}}
+```
+
+```json
+{"id": "study8", "name": "Bracket", "kind": "thermo_structural", "mesh": {"h_mm": 1.3},
+ "heat_mesh": {"h_mm": 2}}
 ```
 
 ```json
@@ -68,20 +75,25 @@ Unchanged.
 Every study kind takes an optional `mesh` object `{"h_mm"?, "curve_tolerance_mm"?}`,
 the mesh settings of the study's own part: the heat of a heat study, the structure of a `structural` or
 `thermo_structural` study, the electric potential of an `electric` study, the heat of a `joule` study. A
-`joule` study also takes `electric_mesh`, of the same shape, for its electric part. Each field is
-optional; a field left out takes the run's setting, and an empty object is not written. The keys come
-after the study's other keys and before `coupling`, in the order `mesh`, `electric_mesh`. A sweep
-(version 12) takes neither; each point is meshed with the swept study's settings.
+`joule` study also takes `electric_mesh`, of the same shape, for its electric part. A
+`thermo_structural` study without `heat` (which solves its own steady heat, version 11 section 5) also
+takes `heat_mesh`, of the same shape, for that heat part; one with `heat` does not, since the named heat
+study has its own `mesh`. Each field is optional; a field left out takes the run's setting, and an empty
+object is not written. The keys come after the study's other keys and before `coupling`, in the order
+`mesh`, then `electric_mesh` or `heat_mesh` (a study takes at most one of the two). A sweep (version 12)
+takes none of them; each point is meshed with the swept study's settings.
 
 A part's **resolved settings** are its study's field where given, else the run's `h_mm` and
 `curve_tolerance_mm`. A `thermo_structural` study's heat part is its `heat` study, meshed with that
-study's resolved settings; a `joule` heat study's electric part likewise.
+study's resolved settings, or, without `heat`, its own steady heat, meshed with its `heat_mesh`; a
+`joule` heat study's electric part is meshed with that study's `electric_mesh`.
 
-**Refusals.** With M the path `/studies/<i>/mesh` or `/studies/<i>/electric_mesh`, the first fault, in
-this order:
+**Refusals.** With M the path `/studies/<i>/mesh`, `/studies/<i>/electric_mesh` or
+`/studies/<i>/heat_mesh`, the first fault, in this order:
 
-1. `CAD_SCHEMA` at M: `electric_mesh` on a study that is not `joule`, a value that is not an object, an
-   unknown key, or keys out of order;
+1. `CAD_SCHEMA` at M: `electric_mesh` on a study that is not `joule`, `heat_mesh` on a study that is not
+   `thermo_structural` or beside `heat`, a value that is not an object, an unknown key, or keys out of
+   order;
 2. `CAD_SCHEMA` at `M/<key>`: a value that is not a finite number;
 3. `CAD_RANGE` at `M/<key>`: a value the run request refuses for the same setting (version 9 section 7
    and version 12 section 8), with the same range.
@@ -94,17 +106,18 @@ Unchanged.
 
 ## 7. Editing operations and undo
 
-- `addStudy` and `editStudy` take `mesh`, and on a `joule` study `electric_mesh`, written in the order
-  of section 5; a field equal to the run's setting is still written (the run's settings are not part of
-  the document), and an empty object is removed. `editStudy` clears either with null. Changing the kind
-  keeps `mesh` and drops `electric_mesh` from a kind that does not take it.
-- A unit change leaves `mesh` and `electric_mesh` unchanged.
+- `addStudy` and `editStudy` take `mesh`, on a `joule` study `electric_mesh`, and on a
+  `thermo_structural` study without `heat` `heat_mesh`, written in the order of section 5; a field equal
+  to the run's setting is still written (the run's settings are not part of the document), and an empty
+  object is removed. `editStudy` clears any of them with null. Changing the kind keeps `mesh` and drops
+  `electric_mesh` or `heat_mesh` from a kind that does not take it; setting `heat` drops `heat_mesh`.
+- A unit change leaves `mesh`, `electric_mesh` and `heat_mesh` unchanged.
 
 ## 8. Meshing
 
 Each distinct pair of resolved settings in a run gives one mesh, keyed as version 13 section 9 says (the
 key covers the geometry and the settings, not the document's version). Parts with equal resolved
-settings share one mesh, as in version 14; so does every part of a study without `mesh`. A run with one
+settings share one mesh, as in version 14; so does every part of a study without `mesh`, `electric_mesh` or `heat_mesh`. A run with one
 mesh is meshed and solved exactly as in version 14.
 
 **Before meshing.** The estimate (version 12 section 8, version 14 section 9) is made per mesh: each mesh
@@ -284,7 +297,7 @@ It comes with the solve, after meshing, before the solve of the receiving part.
 ## 12. Compatibility
 
 A version 14 document upgrades by changing only the version and gives the same records. A version 15
-document without `mesh` and `electric_mesh` downgrades to version 14 by changing the version; one with
+document without `mesh`, `electric_mesh` and `heat_mesh` downgrades to version 14 by changing the version; one with
 them does not downgrade.
 
 ## 13. Registered cases
@@ -299,13 +312,13 @@ exactly (N1 measured the effect).
 
 | Case | Run | Expected |
 |---|---|---|
-| TR1 | a box, `thermo_structural` over a steady heat study held to give a linear T, heat at h 2 mm and structure at h 1.3 mm | every transferred nodal temperature equals the linear field at the target node to relative 1e-12 (P1 reproduces it, section 9.2); the record's `transfers` has one `interpolation` entry, `nodes_outside` 0 |
-| TR2 | a slab (length L along x) with a uniform heat source q (`heat_source_density`, the only kind a document can state, versions 12 to 14), held at T₀ on both x faces and insulated elsewhere, so that `T = T₀ + q x (L − x) / (2 k)`, quadratic in x; heat at h 2, 1 and 0.5 mm, structure at 0.65 times each (1.3, 0.65 and 0.325 mm, finer than the heat: the case interpolates onto a finer target) | the nodal maximum error of the transferred temperature against the closed form (the source solve's own error included, of the same order 2) decreasing, of order at least 1.5 (expected 2, section 9.2) between the two finest levels; at each level the transferred values equal scikit-fem's P1 evaluation of the source field at the target nodes to 1e-12 relative to the source field's largest absolute value |
+| TR1 | a box held to give a linear T, a `thermo_structural` study without `heat`, its heat on `heat_mesh` at h 2 mm and its structure on `mesh` at h 1.3 mm | every transferred nodal temperature equals the linear field at the target node to relative 1e-12 (P1 reproduces it, section 9.2); the record's `transfers` has one `interpolation` entry, `nodes_outside` 0 |
+| TR2 | a slab (length L along x) with a uniform heat source q (`heat_source_density`, the only kind a document can state, versions 12 to 14), held at T₀ on both x faces and insulated elsewhere, so that `T = T₀ + q x (L − x) / (2 k)`, quadratic in x; a `thermo_structural` study without `heat`, its heat on `heat_mesh` at h 2, 1 and 0.5 mm and its structure on `mesh` at 0.65 times each (1.3, 0.65 and 0.325 mm, finer than the heat: the case interpolates onto a finer target) | the nodal maximum error of the transferred temperature against the closed form (the source solve's own error included, of the same order 2) decreasing, of order at least 1.5 (expected 2, section 9.2) between the two finest levels; at each level the transferred values equal scikit-fem's P1 evaluation of the source field at the target nodes to 1e-12 relative to the source field's largest absolute value |
 | TR3a | EJ1's bar with a voltage across it, `joule`, electric at h 0.5 mm and heat at 0.65 mm | the Joule density is uniform (section 9.3: J = 0), so the absolute value of `relative_error_raw` is at most 1e-12 and the raw density of every target tetrahedron is within 1e-12 relative of `σ (V / L)²`; the rescaled total Joule heat equal to the source total to relative 1e-12 and to `I² R` (closed form) to the solve's own tolerance (EJ2's 1e-9) |
 | TR3b | a coaxial cylindrical shell (radii a = 5 and b = 10 mm, length L = 10 mm, conductivity σ) with a voltage V between its inner and outer faces and its outer face held at 300 K (the Joule density does not depend on it while σ is constant), `joule`, in two schemes (section 9.3): S, electric fixed at h 2 mm and heat at 2, 1 and 0.5 mm (h_t ≤ h_s, halving); B, electric at h 2, 1 and 0.5 mm and heat at 0.7 times each. The density `q = σ (V / ln(b/a))² / r²` is not uniform and the total is `P = 2 π σ L V² / ln(b/a)` (closed form) | at every level the rescaled total equal to the source total to relative 1e-12; the curved inner and outer faces give target nodes outside the source mesh, all within section 9.4's limit, with `max_outside_mm` recorded. Scheme S: the L1 distance between the raw target density and the source density decreasing, of order at least 0.75 in h_t (expected 1), integrated over the target mesh, exactly over the intersections of target and source tetrahedra (scipy's `HalfspaceIntersection` and `ConvexHull`, BSD-3-Clause, an integration independent of the transfer's quadrature), with the source density counted as 0 where a target tetrahedron sticks out of the source mesh, so that the distance also measures the curved faces' mismatch; the raw total's relative error decreasing (at most order 1, faster allowed). Scheme B: the source total against P decreasing, of order at least 1.5 (expected 2: the power is the potential's energy, whose error is the square of P1's order-1 energy-norm error, and the inscribed faces' volume errs at order 2; scheme S keeps the electric mesh fixed, so its source total does not change); the L1 distance between the raw target density and the closed-form q decreasing, of order at least 0.75 (expected 1); with the source fixed this distance would not converge (section 9.3), so scheme S does not judge it |
 | TR4 | a 20 × 10 × 5 mm steel plate (x × y × z; E 2e11 Pa, ν 0.3, α 1.2e-5 1/K, k 50 W/(m K), ρ 7850 kg/m³, c 460 J/(kg K)), at 293.15 K initially, its top face (z = 5 mm) held at 393.15 K and its other faces insulated, a transient heat study of 10 steps to 2 s (about one diffusion time across the 5 mm, ρ c (5 mm)² / k ≈ 1.8 s); the structure held on its x = 0 face and free elsewhere, `reference_kelvin` 293.15, the tip displacement x_k the area-weighted mean z displacement of its x = 20 mm face; `thermo_structural` with `coupling.thermoelastic` over that heat study, on two meshes refined together (scheme B, section 9.3): heat at h 2, 1, 0.5 and 0.25 mm and structure at 1.3 times each | the tip displacement x_k and `stored_j` at the four levels; the absolute successive differences D_k, the absolute value of x_k − x_(k+1), decreasing and the order log₂(D₂ / D₃) of the finest pair at least 0.75 (expected at least 1: the run's slowest error is the projection's order 1 in h, section 9.3, the interpolation and the P1 solves converging at order 2 in these quantities). The order is taken from the run's own levels, without a reference, because a one-mesh reference on any of the levels' meshes would bias the finest difference towards 0 and inflate the order, and one finer than every level (h 0.125 mm) costs more than the case is worth |
 | TR5 | CJ1 (version 14) at its first time level only (50 steps to 1000 s), with electric at h 0.5 mm and heat at 0.7 mm, against CJ1 on one mesh; the full level set at these sizes is much heavier than the case needs | converges (no `CAD_COUPLING`); the iteration count per interval is recorded as measured, and track E pins it after the first run (the transfers add an error that does not change the loop's contraction, so the count is expected near CJ1's 9); the rescaled Joule total of every iterate equal to the source total to 1e-12; and the two-mesh run's results judged by CJ1's own items, including its 1e-6 K against backward Euler's recursion, 474.59727008596076 K (CJ1's fields are uniform, so both transfers are exact, section 9.3: J = 0, and a transfer that converged to a wrong value would show there) |
-| TR6 | a cylinder (radius 10 mm) in a `thermo_structural` run, heat at h 2 mm with curve tolerance 0.1 mm and structure at h 0.5 mm with 0.01 mm | accepted; `nodes_outside` above 0 and `max_outside_mm` at most the limit of section 9.4 computed from the two PLCs' `deviation_mm`. `nodes_outside` is above 0 by construction: the fine structural mesh puts its boundary nodes on the true cylinder, and the coarse heat mesh's chords lie inside a convex surface, so those nodes sit just outside it |
+| TR6 | a cylinder (radius 10 mm), a `thermo_structural` study without `heat`, its heat on `heat_mesh` at h 2 mm with curve tolerance 0.1 mm and its structure on `mesh` at h 0.5 mm with 0.01 mm | accepted; `nodes_outside` above 0 and `max_outside_mm` at most the limit of section 9.4 computed from the two PLCs' `deviation_mm`. `nodes_outside` is above 0 by construction: the fine structural mesh puts its boundary nodes on the true cylinder, and the coarse heat mesh's chords lie inside a convex surface, so those nodes sit just outside it |
 | TR7 | **fault injection**: TR6's run with the heat mesh's reported `deviation_mm` for the cylinder's face replaced by 0 in `cad_mesh`'s PLC reply (a stable test hook that track C provides there, used by no route), so that the limit of section 9.4 falls below the distance of the nodes outside. No unmodified document reaches this refusal: with honest PLCs every node outside lies within the two meshes' deviations by construction, and the case exists to prove that the refusal and its parameters work | refused with `CAD_TRANSFER` `outside`; `distance_mm` above `limit_mm`, `limit_mm` the limit computed from the injected value; the same run without the injection accepted (TR6) |
 | TR8 | the corpus's version 14 coupled and one-way runs (CJ1, CE7, TE1) as version 15 documents without `mesh` | records bit-identical to version 14's, `mesh_key` included, apart from `record.document.version`; no `meshes`, no `transfers` |
 | TR9 | EJ2's bar (EJ1's, L 20 mm, V 0.1 V, both terminal faces held at 300 K, k 10 W/(m K)) as a coupled `joule` study, electric at h 0.5 mm and heat at 0.65 mm, with a conductivity falling steeply with temperature under the fixed voltage (negative feedback): `{"kelvin": [300, 302.5, 306, 330], "values": [1e5, 1e5, 2e4, 2e4]}`; run at `relaxation` 1, then 0.5. Derivation from the bar's closed form: the mean temperature rise is `σ V² / (12 k)`, 8.333e-5 K per S/m, so the fixed-point map on the mean has the slope f' = −8.333e-5 × 22 857 ≈ −1.9 on the table's falling segment, where its fixed point lies (a rise of 4.51 K, σ ≈ 5.4e4 S/m). With relaxation ω the iteration's factor is `(1 − ω) + ω f'`: −1.9 at ω = 1, which diverges and settles into a two-cycle between the plateaus (rises of 8.33 and 1.67 K), and −0.45 at ω = 0.5, which converges. A rising σ under a fixed voltage (positive feedback, f' > 0) could not show this: if it diverges at ω = 1 it does at every ω in (0, 1] | at relaxation 1: refused with `CAD_COUPLING` `iterations`, `temperature_change_k` above `tolerance_k` (the change between iterates stays of the order of the plateaus' 6.7 K), the divergence diagnosed; at 0.5: converges, its iteration count recorded as measured and pinned by track E (the mean model predicts about 20 at the default 10⁻⁶ K); the refusal's words suggest a lower relaxation (version 14 section 14) |
@@ -316,7 +329,7 @@ Each case's tolerance not given above is the corpus's for its physics. Platforms
 
 | Track | Changes |
 |---|---|
-| A — schema and editing | This page (EN and KO); the readers of `mesh` and `electric_mesh` (JS, Rust, Python) and the version 15 bump; `addStudy`/`editStudy`; the record readers of `meshes` and `transfers` |
+| A — schema and editing | This page (EN and KO); the readers of `mesh`, `electric_mesh` and `heat_mesh` (JS, Rust, Python) and the version 15 bump; `addStudy`/`editStudy`; the record readers of `meshes` and `transfers` |
 | B — worker | Nothing new: each mesh's PLC already reports `deviation_mm` (version 9 section 7) |
 | C — solve | Meshing per resolved settings; the transfers of section 9 (interpolation, conservative projection, the outside rule) and `CAD_TRANSFER`; the estimate's `meshes`; the records' `meshes` and `transfers` (track F prototypes the transfer functions) |
 | D — Studio | Mesh settings per study in the study panel; the estimate's meshes; the transfers in the results |
