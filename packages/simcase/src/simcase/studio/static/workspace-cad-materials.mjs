@@ -16,6 +16,7 @@ import {mountExportMenu} from './workspace-cad-export.mjs';
 import {measuredText,cadResultFamily} from './workspace-cad-run.mjs';
 import {mountCoupledResults} from './workspace-cad-coupled-results.mjs';
 import {isTable,mountTableEditor,TABLE_UNITS} from './workspace-cad-tables.mjs';
+import {unconfirmedRunText} from './workspace-cad-contacts.mjs';
 
 // ---- bodies -----------------------------------------------------------------------------------------
 
@@ -513,6 +514,9 @@ function resultsSection(doc,{word,records,settings,state={},runPoint=null,runnin
    table(word('Bodies','바디'),[word('Body','바디'),word('Generated','발생 열'),word('Volume','부피'),word('Temperature','온도')],
     rows.bodies.map(r=>[idText(r.body),w(r.generated_w),`${Number(r.volume_mm3.toPrecision(6))} mm³`,`${Number(r.minimum_k.toPrecision(6))}–${Number(r.maximum_k.toPrecision(6))} K`])),
    el('p',{id:'cad-results-balance'},word('Balance','수지')+` ${Number((rows.balance_w??0).toPrecision(3))} W`));
+  // stage 7c section 1.6: a run started with unconfirmed contact pairs says so
+  const unconfirmed=unconfirmedRunText(current.record);
+  if(unconfirmed){const p=el('p',{className:'cad-run-unconfirmed'});cadText(p,unconfirmed);box.append(p);}
   // version 12: the current steady run's exports
   if(doc.version>=12)mountExportMenu(box,current.record,{word});
  }
@@ -543,6 +547,8 @@ function resultsSection(doc,{word,records,settings,state={},runPoint=null,runnin
    const d=el('details',{dataset:{run:r.run??'',current:String(st.current)}},head);d.open=k===studies.length-1;
    // version 12: the measured cost, shown only (it is not part of what the run means)
    const cost=measuredText(r);if(cost){const p=el('p',{className:'cad-run-measured'});cadText(p,cost);d.append(p);}
+   // stage 7c section 1.6: the unconfirmed contact pairs the run used
+   const unconfirmed=unconfirmedRunText(r);if(unconfirmed){const p=el('p',{className:'cad-run-unconfirmed'});cadText(p,unconfirmed);d.append(p);}
    // version 12 (cad_document_v12.md sections 9 and 10): the exports and the comparison with an
    // earlier run of the same study come first, so that the run's maps stay last
    if(doc.version>=12&&cadResultName(r.result)!=='cad-sweep-v2'){mountExportMenu(d,r,{word});state.compare??={};mountCompare(d,records,r,state.compare,{word});}
