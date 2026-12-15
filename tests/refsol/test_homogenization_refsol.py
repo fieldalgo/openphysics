@@ -121,3 +121,34 @@ def test_refusals():
         h.plane_constitutive(youngs_modulus=1.0, poisson_ratio=0.3, plane="axisymmetric")
     with pytest.raises(TypeError):
         h.checkerboard_conductivity(thermal_conductivity=("1 W/(m K)", 2.0))
+
+
+# ------------------------------------------------------------------------------------------- 3D
+def test_laminate_3d_reduces_to_plane_strain_and_limits():
+    kw = dict(youngs_modulus=[1e9, 10e9, 3e9], poisson_ratio=[0.3, 0.25, 0.4], thickness=[0.2, 0.5, 0.3])
+    c = h.laminate_stiffness_3d(**kw)
+    assert np.max(np.abs(c - c.T)) <= 1e-14 * np.max(np.abs(c))
+    idx = [0, 1, 5]                                    # (xx, yy, xy) with eps_zz = 0: the plane strain laminate
+    assert np.allclose(c[np.ix_(idx, idx)], h.laminate_plane_stiffness(**kw, plane="strain"), rtol=1e-14, atol=0)
+    one = h.laminate_stiffness_3d(youngs_modulus=[7e9, 7e9], poisson_ratio=[0.3, 0.3], thickness=[1, 2])
+    assert np.allclose(one, h.isotropic_stiffness_3d(youngs_modulus=7e9, poisson_ratio=0.3), rtol=1e-14)
+    k = h.laminate_conductivity_3d(thermal_conductivity=[1.0, 10.0, 3.0], thickness=[0.2, 0.5, 0.3])
+    assert k[1, 1] == k[2, 2] and k[0, 0] < k[1, 1]
+
+
+def test_equal_shear_3d_and_bounds():
+    mu = 1e9
+    e_nu = [(mu * (3 * lam + 2 * mu) / (lam + mu), lam / (2 * (lam + mu))) for lam in (1e9, 10e9)]
+    kw = dict(youngs_modulus=(e_nu[0][0], e_nu[1][0]), poisson_ratio=(e_nu[0][1], e_nu[1][1]), length=(1.0, 0.5))
+    c = h.equal_shear_stiffness_3d(**kw)
+    reuss, voigt = h.voigt_reuss_stiffness_3d(**kw)
+    scale = np.linalg.norm(c)
+    assert np.linalg.eigvalsh(c - reuss).min() > -1e-14 * scale and np.linalg.eigvalsh(voigt - c).min() > -1e-14 * scale
+    assert np.allclose(c[3:, 3:], mu * np.eye(3), rtol=1e-14)
+    assert h.cube_volume_fraction(length=(2.0, 1.0)) == 0.125
+    lo, hi = h.wiener_conductivity_bounds_3d(thermal_conductivity=(1.0, 10.0), length=(1.0, 0.5))
+    assert lo == pytest.approx(1 / (0.875 + 0.0125)) and hi == pytest.approx(0.875 + 1.25)
+    with pytest.raises(ValueError, match="shear modulus"):
+        h.equal_shear_stiffness_3d(youngs_modulus=(3e9, 70e9), poisson_ratio=(0.35, 0.22), length=(1.0, 0.5))
+    with pytest.raises(ValueError, match="inside the cell"):
+        h.cube_volume_fraction(length=(1.0, 1.0))

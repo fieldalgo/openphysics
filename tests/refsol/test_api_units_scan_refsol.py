@@ -482,6 +482,14 @@ _HOMOGENIZATION = [
     ("homogenization", "plane_constitutive", dict(youngs_modulus=70e9, poisson_ratio=0.33, plane="stress")),
     ("homogenization", "voigt_reuss_plane_stiffness", dict(_CELL, **_EPAIR, plane="strain")),
     ("homogenization", "equal_shear_plane_stiffness", dict(_CELL, **_EQUAL_SHEAR, plane="strain")),
+    ("homogenization", "laminate_conductivity_3d", dict(thermal_conductivity=[1.0, 10.0], thickness=[0.2, 0.8])),
+    ("homogenization", "isotropic_stiffness_3d", dict(youngs_modulus=70e9, poisson_ratio=0.33)),
+    ("homogenization", "laminate_stiffness_3d", dict(youngs_modulus=[1e9, 10e9], poisson_ratio=[0.3, 0.25],
+                                                      thickness=[0.2, 0.8])),
+    ("homogenization", "cube_volume_fraction", dict(length=(1.0, 0.5))),
+    ("homogenization", "wiener_conductivity_bounds_3d", dict(thermal_conductivity=(1.0, 10.0), length=(1.0, 0.5))),
+    ("homogenization", "voigt_reuss_stiffness_3d", dict(**_EPAIR, length=(1.0, 0.5))),
+    ("homogenization", "equal_shear_stiffness_3d", dict(**_EQUAL_SHEAR, length=(1.0, 0.5))),
 ]
 STRING_CASES = {f"refsol.{module}:{name}": _case(module, name, **kwargs)
                 for module, name, kwargs in _HEAT + _JOULE + _MECHANICS + _ELECTROSTATICS + _EM_PLANAR + _EM_FIBER

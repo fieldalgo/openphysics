@@ -28,6 +28,11 @@ exact result, a rigorous bound or a converged series:
     lambda* = <lambda / (lambda + 2 mu)> / <1 / (lambda + 2 mu)> for any microstructure
     (plane stress: lambda replaced by 2 lambda mu / (lambda + 2 mu)).
 
+Three dimensions (the ``_3d`` functions): laminates stacked along x, with the continuous components
+(sigma_xx, sigma_xz, sigma_xy) and (eps_yy, eps_zz, gamma_yz); a cube inclusion of side ``length[1]``
+in a cubic cell of side ``length[0]`` for the Wiener, Voigt/Reuss and equal-shear values. 3D stiffness
+matrices act on Voigt [eps_xx, eps_yy, eps_zz, gamma_yz, gamma_xz, gamma_xy] (engineering shear).
+
 SI units: W/(m K), Pa, m. Stiffness matrices act on Voigt [eps_xx, eps_yy, gamma_xy]
 (gamma_xy = 2 eps_xy), as galerkin.elasticity.constitutive_matrix. A two-phase quantity is a pair
 (matrix, inclusion) for the circular-inclusion functions and (phase 1, phase 2) for the
@@ -43,7 +48,9 @@ from ._checks import pair, refuse_text
 __all__ = ["laminate_conductivity", "laminate_plane_stiffness", "checkerboard_conductivity",
            "circle_area_fraction", "wiener_conductivity_bounds", "hashin_shtrikman_conductivity_bounds",
            "rayleigh_square_array_conductivity", "perrins_square_array_conductivity",
-           "plane_constitutive", "voigt_reuss_plane_stiffness", "equal_shear_plane_stiffness"]
+           "plane_constitutive", "voigt_reuss_plane_stiffness", "equal_shear_plane_stiffness",
+           "laminate_conductivity_3d", "isotropic_stiffness_3d", "laminate_stiffness_3d", "cube_volume_fraction",
+           "wiener_conductivity_bounds_3d", "voigt_reuss_stiffness_3d", "equal_shear_stiffness_3d"]
 
 PLANES = ("strain", "stress")
 
@@ -255,3 +262,108 @@ def equal_shear_plane_stiffness(*, youngs_modulus, poisson_ratio, radius, length
     lam = np.array([lm, li])
     lam_star = np.sum(w * lam / (lam + 2 * mu)) / np.sum(w / (lam + 2 * mu))
     return np.array([[lam_star + 2 * mu, lam_star, 0.0], [lam_star, lam_star + 2 * mu, 0.0], [0.0, 0.0, mu]])
+
+
+# ----------------------------------------------------------------------------- three dimensions
+
+def laminate_conductivity_3d(*, thermal_conductivity, thickness):
+    """(3, 3) effective conductivity of layers stacked along x: diag(1/<1/k>, <k>, <k>), W/(m K)."""
+    k2 = laminate_conductivity(thermal_conductivity=thermal_conductivity, thickness=thickness)
+    return np.diag([k2[0, 0], k2[1, 1], k2[1, 1]])
+
+
+def isotropic_stiffness_3d(*, youngs_modulus, poisson_ratio):
+    """(6, 6) isotropic stiffness on [eps_xx, eps_yy, eps_zz, gamma_yz, gamma_xz, gamma_xy], Pa (scalars)."""
+    refuse_text(youngs_modulus=youngs_modulus, poisson_ratio=poisson_ratio)
+    e, nu = float(youngs_modulus), float(poisson_ratio)
+    if not (np.isfinite(e) and e > 0 and -1.0 < nu < 0.5):
+        raise ValueError("require youngs_modulus > 0 and -1 < poisson_ratio < 0.5")
+    lam, mu = e * nu / ((1 + nu) * (1 - 2 * nu)), e / (2 * (1 + nu))
+    return _lame_stiffness_3d(lam, mu)
+
+
+def _lame_stiffness_3d(lam, mu):
+    c = np.zeros((6, 6))
+    c[:3, :3] = lam
+    c[range(3), range(3)] += 2 * mu
+    c[range(3, 6), range(3, 6)] = mu
+    return c
+
+
+def _laminate(ds, f, n, t):
+    """Effective stiffness of layers with continuous stress components n and strain components t."""
+    size = len(n) + len(t)
+    inv_nn = np.zeros((len(n), len(n)))
+    inv_nt = np.zeros((len(n), len(t)))
+    for fi, d in zip(f, ds):
+        a = np.linalg.inv(d[np.ix_(n, n)])
+        inv_nn += fi * a
+        inv_nt += fi * a @ d[np.ix_(n, t)]
+    a_n = np.linalg.inv(inv_nn)
+    c = np.zeros((size, size))
+    c[np.ix_(n, n)] = a_n
+    c[np.ix_(n, t)] = a_n @ inv_nt
+    for fi, d in zip(f, ds):
+        a = np.linalg.inv(d[np.ix_(n, n)])
+        dtn, dnt, dtt = d[np.ix_(t, n)], d[np.ix_(n, t)], d[np.ix_(t, t)]
+        c[np.ix_(t, n)] += fi * dtn @ a @ a_n
+        c[np.ix_(t, t)] += fi * (dtn @ a @ (a_n @ inv_nt - dnt) + dtt)
+    return c
+
+
+def laminate_stiffness_3d(*, youngs_modulus, poisson_ratio, thickness):
+    """(6, 6) effective stiffness of isotropic layers stacked along x, Pa.
+
+    Continuous across the interfaces: the tractions (sigma_xx, sigma_xz, sigma_xy) and the in-plane strains
+    (eps_yy, eps_zz, gamma_yz); the same algebra as laminate_plane_stiffness.
+    """
+    refuse_text(youngs_modulus=youngs_modulus, poisson_ratio=poisson_ratio, thickness=thickness)
+    f, e, nu = _layers(thickness, ("youngs_modulus", youngs_modulus), ("poisson_ratio", poisson_ratio))
+    ds = [isotropic_stiffness_3d(youngs_modulus=ei, poisson_ratio=nui) for ei, nui in zip(e, nu)]
+    return _laminate(ds, f, [0, 4, 5], [1, 2, 3])
+
+
+def cube_volume_fraction(*, length):
+    """(length[1] / length[0])^3: a cube inclusion of side length[1] in a cubic cell of side length[0]."""
+    refuse_text(length=length)
+    cell, side = (float(v) for v in _positive(pair(length, "length"), "length"))
+    if not side < cell:
+        raise ValueError("the inclusion must lie inside the cell: length[1] < length[0]")
+    return (side / cell) ** 3
+
+
+def wiener_conductivity_bounds_3d(*, thermal_conductivity, length):
+    """(lower, upper) = (1/<1/k>, <k>) for a cube inclusion (matrix, inclusion pair), W/(m K)."""
+    refuse_text(thermal_conductivity=thermal_conductivity)
+    km, ki = _positive(pair(thermal_conductivity, "thermal_conductivity"), "thermal_conductivity")
+    f = cube_volume_fraction(length=length)
+    return 1.0 / ((1 - f) / km + f / ki), (1 - f) * km + f * ki
+
+
+def _two_phase_3d(youngs_modulus, poisson_ratio, length):
+    refuse_text(youngs_modulus=youngs_modulus, poisson_ratio=poisson_ratio)
+    e, nu = pair(youngs_modulus, "youngs_modulus"), pair(poisson_ratio, "poisson_ratio")
+    ds = [isotropic_stiffness_3d(youngs_modulus=e[i], poisson_ratio=nu[i]) for i in (0, 1)]
+    return ds, cube_volume_fraction(length=length)
+
+
+def voigt_reuss_stiffness_3d(*, youngs_modulus, poisson_ratio, length):
+    """(reuss, voigt): <D^-1>^-1 and <D> (6, 6), Pa, for a cube inclusion (matrix, inclusion pairs)."""
+    (dm, di), f = _two_phase_3d(youngs_modulus, poisson_ratio, length)
+    return np.linalg.inv((1 - f) * np.linalg.inv(dm) + f * np.linalg.inv(di)), (1 - f) * dm + f * di
+
+
+def equal_shear_stiffness_3d(*, youngs_modulus, poisson_ratio, length):
+    """(6, 6) exact stiffness when both phases share the shear modulus (Hill), Pa; any microstructure.
+
+    lambda* = <lambda / (lambda + 2 mu)> / <1 / (lambda + 2 mu)>, C* = lambda* I (x) I + 2 mu I4.
+    ValueError when the two shear moduli differ by more than 1e-12 relative.
+    """
+    (dm, di), f = _two_phase_3d(youngs_modulus, poisson_ratio, length)
+    mm, mi = dm[3, 3], di[3, 3]
+    if abs(mm - mi) > 1e-12 * max(mm, mi):
+        raise ValueError("the two phases must share the shear modulus")
+    lam = np.array([dm[0, 1], di[0, 1]])
+    w = np.array([1 - f, f])
+    lam_star = np.sum(w * lam / (lam + 2 * mm)) / np.sum(w / (lam + 2 * mm))
+    return _lame_stiffness_3d(lam_star, mm)
