@@ -93,6 +93,74 @@ def memory_mb(kinds, tetrahedra, nodes, steps=0):
     return peak
 
 
+#: cad_document_v12.md section 15 (correction of stage 7b) and v14 section 9: the advisory memory, never a refusal.
+#: The direct solver's fill (SuperLU's factor entries) is predicted as F = c * n_free ** FILL_EXPONENT, with c set
+#: by the most compact body measured so that every measured run is at or below 0.95 of the prediction (electric:
+#: a 10 mm cube, largest F / n^1.65 1.708; structural: an 18 x 18 x 5 mm slab held on one edge, 1.531)
+FILL_EXPONENT = 1.65
+FILL_COEFFICIENTS = {"electric": 1.80, "structural": 1.62}
+#: MB on a direct path: ADVICE_BASE_MB + DIRECT_SLOPE * T / 1000 + FACTOR_MB_PER_ENTRY * F
+ADVICE_BASE_MB = 145.0
+DIRECT_SLOPE = 3.0
+FACTOR_MB_PER_ENTRY = 14e-6
+#: MB on the structural conjugate-gradient path: ADVICE_BASE_MB + CG_SLOPE * T / 1000
+CG_SLOPE = 7.0
+#: galerkin solves the 3D elastic equilibrium iteratively only above this many free components
+ITERATIVE_ABOVE = 10_000
+#: v14 section 9: a coupled run holds its parts at once: ADVICE_BASE_MB + COUPLED_FACTOR * sum(SLOPES) * T / 1000
+#: over the parts it solves (every measured coupled run at most 0.95 of it)
+COUPLED_FACTOR = 2.24
+
+
+def direct_mb(kind, tetrahedra, free):
+    """The per-path term on galerkin's direct path (SuperLU) for ``free`` unknowns, in MB."""
+    fill = FILL_COEFFICIENTS[kind] * float(free) ** FILL_EXPONENT
+    return ADVICE_BASE_MB + DIRECT_SLOPE * tetrahedra / 1000.0 + FACTOR_MB_PER_ENTRY * fill
+
+
+def cg_mb(tetrahedra):
+    """The per-path term on the structural conjugate-gradient path, in MB."""
+    return ADVICE_BASE_MB + CG_SLOPE * tetrahedra / 1000.0
+
+
+def path_mb(kind, tetrahedra, nodes, free=None, direct=None):
+    """The per-path term of one solve in MB, or None for a kind without one (heat). ``free`` and ``direct``
+    are the solve's free unknowns and whether galerkin factors it, known after meshing; before meshing (None)
+    the free unknowns are bounded by the nodes (electric) or three times them (structural), and a structural
+    solve above ``ITERATIVE_ABOVE`` of them takes the larger of the direct and conjugate-gradient terms, its
+    path depending on the support reach, which is not known before meshing."""
+    if kind == "electric":
+        return direct_mb(kind, tetrahedra, nodes if free is None else free)
+    if kind != "structural":
+        return None
+    if free is not None:
+        return direct_mb(kind, tetrahedra, free) if direct else cg_mb(tetrahedra)
+    free = 3.0 * nodes
+    if free <= ITERATIVE_ABOVE:
+        return direct_mb(kind, tetrahedra, free)
+    return max(direct_mb(kind, tetrahedra, free), cg_mb(tetrahedra))
+
+
+def coupled_mb(kinds, tetrahedra):
+    """v14 section 9: a coupled run's parts held at once, in MB."""
+    return ADVICE_BASE_MB + COUPLED_FACTOR * sum(SLOPES[k] for k in kinds) * tetrahedra / 1000.0
+
+
+def advice_mb(kinds, tetrahedra, nodes, steps=0, coupled=False, paths=None):
+    """The advisory memory of a run in MB (v12 section 15, v14 section 9): the largest of ``memory_mb``, the
+    per-path term of each of its solves (``path_mb``; ``paths`` ``{kind: (free, direct)}`` after meshing) and,
+    for a coupled run, ``coupled_mb``. Advice only: nothing is refused for it."""
+    values = [memory_mb(kinds, tetrahedra, nodes, steps)]
+    for kind in kinds:
+        free, direct = (paths or {}).get(kind, (None, None))
+        term = path_mb(kind, tetrahedra, nodes, free, direct)
+        if term is not None:
+            values.append(term)
+    if coupled:
+        values.append(coupled_mb(kinds, tetrahedra))
+    return max(values)
+
+
 def before_meshing(estimate):
     """``(tetrahedra, nodes)`` for the memory model from the expected tetrahedron count."""
     tetrahedra = ESTIMATE_FACTOR * float(estimate)
