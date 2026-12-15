@@ -151,6 +151,17 @@ def test_measured_charges_the_initial_structure_to_the_structure_phase(native):
     assert factors["heat"]["max_nnz"] != factors["structure"]["max_nnz"], factors     # 3 unknowns a node against 1
 
 
+def test_a_coupled_run_without_a_modulus_table_factors_its_structure_once(native):
+    """Without a table of E the elastic operator is the same at every temperature: the run's every structure
+    solve (the initial one, every iterate of every interval) uses one simcase.LinearElastic3D, one factorization
+    (the records are those of a solve per call, byte for byte: tests/simcase/test_mesh_level_elastic.py)."""
+    study = dict(kind="thermo_structural", reference_kelvin=300.0, heat="study98", coupling=dict(thermoelastic=True))
+    reply = run(v14([dict(id="bc81", kind="fixed", faces=ALL)], study, SYNTHETIC, source=3.8e6, also=[HEAT]))
+    assert reply["ok"], reply
+    factors = reply["record"]["measured"]["factors"]
+    assert factors["structure"]["count"] == 1 and sum(reply["record"]["values"]["coupling"]["iterations"]) > 1
+
+
 def test_thermoelastic_coupling_over_a_steady_heat_solve_is_the_uncoupled_record(native):
     """CE10: no change of strain in time, no thermoelastic heat: the version 13 record."""
     conditions = [dict(id="bc80", kind="fixed_temperature", kelvin=400.0, faces=[LEFT]), symmetry(81, LEFT, BOTTOM, START)]
