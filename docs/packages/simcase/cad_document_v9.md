@@ -549,6 +549,9 @@ derivation.
   h 2 and 1), the 132 without a cone or a thin wall are byte-identical. The wall is then one
   tetrahedron thick (aspect about h/t = 5), so the acceptance case K6 checks conduction across it
   against an independent reference (1789.4 W, tolerance 0.05).
+- **X3 and the K2 floor (stage 7c section 3.3, user's decision).** The K2 floor of `V / h³` at least 1e-6
+  is not applied to X3 (NIST CTC-05). Its smallest `V / h³` is recorded per size: 1e-6 is met at h 8
+  and is 9.6e-7 at h 10. A 0.205 mm feature beside its curved faces sits at the floor.
 
 ## 8. Worker protocol 8
 
