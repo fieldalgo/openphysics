@@ -1,0 +1,9 @@
+# Added
+
+## English
+
+- `simcase`: **`piezoelectric.static3d`, static piezoelectricity of a supported 3d component** (the kind `piezoelectric3d`). Materials give the full `elasticity_tensor` (36 values), `piezoelectric_stress_coefficient` (18) and `relative_permittivity` (a number or 9 values) in the mesh axes; the physics entry gives fixed and roller supports, `electric_potential` electrodes, `floating_electrodes`, traction, gauge pressure, surface charge and a body force. The run solves `galerkin.piezoelectric3d.solve_piezoelectric_3d` on P1 tetrahedra and saves displacement, potential, stress, field, flux density, reactions and electrode charges. `simcase.solve_piezoelectric3d`, `piezoelectric3d_supports`, `check_piezoelectric3d`; example `examples/simcase/piezoelectric_bimorph.json`. `elasticity_tensor` and `piezoelectric_stress_coefficient` are now read material properties, `relative_permittivity` takes a 9-value array for this type only, and physmat places `surface_charge_density` in documents. [Static piezoelectricity of a 3D component](docs/packages/simcase/piezoelectric_static3d.md).
+
+## 한국어
+
+- `simcase`: **지지된 3d 구성 요소의 정적 압전 `piezoelectric.static3d`**(kind `piezoelectric3d`). 재료는 메시 축의 전체 `elasticity_tensor`(값 36개), `piezoelectric_stress_coefficient`(18개), `relative_permittivity`(수 또는 9개)를 주고, physics 항목은 fixed·roller 지지, `electric_potential` 전극, `floating_electrodes`, 견인력, 게이지 압력, 면전하, 체적력을 줍니다. 실행은 P1 사면체에서 `galerkin.piezoelectric3d.solve_piezoelectric_3d`를 풀고 변위, 전위, 응력, 전기장, 전기 변위, 반력, 전극 전하를 저장합니다. `simcase.solve_piezoelectric3d`, `piezoelectric3d_supports`, `check_piezoelectric3d`; 예제 `examples/simcase/piezoelectric_bimorph.json`. `elasticity_tensor`와 `piezoelectric_stress_coefficient`는 이제 읽는 재료 속성이고, `relative_permittivity`는 이 타입에서만 값 9개 배열을 받으며, physmat은 `surface_charge_density`를 문서에 둡니다. [3D 구성 요소의 정적 압전](packages/simcase/piezoelectric_static3d.md).

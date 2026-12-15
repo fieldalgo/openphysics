@@ -72,6 +72,7 @@
 - [지지된 3D 구성 요소의 선형 좌굴(`mechanics.buckling3d`)](../packages/simcase/mechanics_buckling3d.md)
 - [지지된 3D 구성 요소의 조화 응답(`mechanics.harmonic3d`)](../packages/simcase/mechanics_harmonic3d.md)
 - [지지된 3D 구성 요소의 과도 응답(`mechanics.transient3d`)](../packages/simcase/mechanics_transient3d.md)
+- [지지된 3D 구성 요소의 정적 압전(`piezoelectric.static3d`)](../packages/simcase/piezoelectric_static3d.md)
 - [3D 구성 요소의 하중 아래 정적 응력(`mechanics.elasticity3d`)](../packages/simcase/mechanics_elasticity3d.md)
 - [3D 구성 요소의 정상 열 후 열응력(`mechanics.thermoelastic3d`)](../packages/simcase/mechanics_thermoelastic3d.md)
 - [직사각형의 headless 정상 열전도](../packages/simcase/thermal_steady2d.md)

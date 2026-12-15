@@ -31,6 +31,8 @@
   `3d` 구성 요소 하나, 재료별 E·ν·밀도, fixed·roller 지지, 주어진 주파수의 같은 위상 하중, Rayleigh 감쇠
 - [지지된 3D 구성 요소의 과도 응답(`mechanics.transient3d`)](../packages/simcase/mechanics_transient3d.md):
   `3d` 구성 요소 하나, 재료별 E·ν·밀도, fixed·roller 지지, 정지에서의 계단 하중, Rayleigh 감쇠
+- [지지된 3D 구성 요소의 정적 압전(`piezoelectric.static3d`)](../packages/simcase/piezoelectric_static3d.md):
+  `3d` 구성 요소 하나, 재료별 전체 압전 텐서, fixed·roller 지지, 전압 전극과 부유 전극
 - [3D 구성 요소의 하중 아래 정적 응력(`mechanics.elasticity3d`)](../packages/simcase/mechanics_elasticity3d.md):
   `3d` 구성 요소 하나, 재료별 E·ν, fixed·roller 지지, 견인력, 게이지 압력, 체적력
 - [3D 구성 요소의 정상 열 후 열응력(`mechanics.thermoelastic3d`)](../packages/simcase/mechanics_thermoelastic3d.md):

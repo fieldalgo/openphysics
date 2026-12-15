@@ -38,6 +38,8 @@ Mechanics is linear and small-strain; heat-to-mechanics is one-way, with no mech
   one `3d` component, per-material E, ν and density, fixed and roller supports, in-phase loads at given frequencies, Rayleigh damping
 - [Transient response of a supported 3D component (`mechanics.transient3d`)](../packages/simcase/mechanics_transient3d.md):
   one `3d` component, per-material E, ν and density, fixed and roller supports, step loads from rest, Rayleigh damping
+- [Static piezoelectricity of a supported 3D component (`piezoelectric.static3d`)](../packages/simcase/piezoelectric_static3d.md):
+  one `3d` component, full piezoelectric tensors per material, fixed and roller supports, voltage and floating electrodes
 - [Static stress under loads on a 3D component (`mechanics.elasticity3d`)](../packages/simcase/mechanics_elasticity3d.md):
   one `3d` component, per-material E and ν, fixed and roller supports, traction, gauge pressure and a body force
 - [Steady heat, then thermal stress, on a 3D component (`mechanics.thermoelastic3d`)](../packages/simcase/mechanics_thermoelastic3d.md):

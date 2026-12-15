@@ -23,6 +23,7 @@ BUILTIN = {
     "mechanics3d": {"mechanics.elasticity3d", "mechanics.modes3d", "mechanics.buckling3d",
                     "mechanics.harmonic3d", "mechanics.transient3d"},
     "em.cavity3d": {"em.cavity3d"},
+    "piezoelectric3d": {"piezoelectric.static3d"},
     "em.driven3d": {"em.driven3d"},
     "em.eddy_current_axisymmetric": {"em.eddy_current_axisymmetric"},
     "em.tm0_axisymmetric": {"em.tm0_axisymmetric"},
@@ -52,6 +53,7 @@ def test_stage_refusals_keep_their_messages():
         "mechanics.thermoelastic3d": "{stage} is an EM 2D stage; use run(document) for mechanics.thermoelastic3d",
         "mechanics3d": "{stage} is an EM 2D stage; use run(document) for 3D mechanics",
         "em.cavity3d": "{stage} is a 2D stage; use run(document) for em.cavity3d",
+        "piezoelectric3d": "{stage} is an EM 2D stage; use run(document) for piezoelectric.static3d",
         "em.driven3d": "{stage} is a 2D stage; use run(document) for em.driven3d",
         "em.eddy_current_axisymmetric": "{stage} is an EM 2D stage; use run(document) for em.eddy_current_axisymmetric",
         "em.tm0_axisymmetric": "{stage} is an EM 2D stage; use run(document) for em.tm0_axisymmetric",
@@ -60,7 +62,7 @@ def test_stage_refusals_keep_their_messages():
     assert [k.name for k in registry.kinds() if k.fresh_output] == [
         "electric_joule", "mechanics", "thermal.transient2d", "thermal.steady2d", "thermal.steady3d",
         "thermal.transient3d", "joule3d",
-        "mechanics.thermoelastic3d", "mechanics3d", "em.driven3d", "em.eddy_current_axisymmetric",
+        "mechanics.thermoelastic3d", "mechanics3d", "piezoelectric3d", "em.driven3d", "em.eddy_current_axisymmetric",
         "em.tm0_axisymmetric"]
 
 
@@ -118,12 +120,12 @@ CAVITY_BOX_02 = {
 
 
 def test_unknown_type_error_lists_every_registered_type():
-    # a type no kind claims is refused at its own path, naming the twenty-two types this release reads
+    # a type no kind claims is refused at its own path, naming the twenty-three types this release reads
     # (until units batch C11a the format 0.2 reader named them; a 0.2 document is refused by name now)
     data = copy.deepcopy(examples.EXAMPLES["cavity_box"])
     data["physics"]["em1"]["type"] = "no.such.type"
     listed = sorted(registry.physics_types())
-    assert len(listed) == 22
+    assert len(listed) == 23
     with pytest.raises(DocumentError) as error:
         Document.from_dict(data)
     assert [(d.code, d.path) for d in error.value.diagnostics] == [("E-VALUE-FORM", "physics.em1.type")]

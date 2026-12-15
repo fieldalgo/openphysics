@@ -127,6 +127,7 @@ VTU에는 기록 절점(미터) 위의 사면체, 정수 cell data `regions`(각
 | 지지된 3D 구성 요소의 선형 좌굴 (`mechanics.buckling3d`, `buckling3d-p1-node-regions-v1`) | 아직 내보내지 않음(지원하지 않는 layout으로 거절); `fields.npz`를 읽음([배열](../packages/simcase/mechanics_buckling3d.md#결과)) |
 | 지지된 3D 구성 요소의 조화 응답 (`mechanics.harmonic3d`, `harmonic3d-p1-node-tet-regions-v1`) | 아직 내보내지 않음(지원하지 않는 layout으로 거절); `fields.npz`를 읽음([배열](../packages/simcase/mechanics_harmonic3d.md#결과)) |
 | 지지된 3D 구성 요소의 과도 응답 (`mechanics.transient3d`, `transient3d-p1-node-tet-regions-v1`) | 아직 내보내지 않음(지원하지 않는 layout으로 거절); `fields.npz`를 읽음([배열](../packages/simcase/mechanics_transient3d.md#결과)) |
+| 지지된 3D 구성 요소의 정적 압전 (`piezoelectric.static3d`, `piezoelectric3d-p1-node-tet-regions-v1`) | 아직 내보내지 않음(지원하지 않는 layout으로 거절); `fields.npz`를 읽음([배열](../packages/simcase/piezoelectric_static3d.md#결과)) |
 | 3D 구성 요소의 하중 아래 정적 응력 (`mechanics.elasticity3d`, `elasticity3d-p1-node-tet-regions-v1`) | 아직 내보내지 않음(지원하지 않는 layout으로 거절); `fields.npz`를 읽음([배열](../packages/simcase/mechanics_elasticity3d.md#결과)) |
 | 3D 구성 요소의 정상 열 후 열응력 (`mechanics.thermoelastic3d`, `thermoelastic3d-p1-node-tet-regions-v1`) | 아직 내보내지 않음(지원하지 않는 layout으로 거절); `fields.npz`를 읽음([배열](../packages/simcase/mechanics_thermoelastic3d.md#결과)) |
 | 3D 구성 요소의 과도 Joule 가열 (`joule.transient3d`, `joule3d-p1-node-tet-regions-history-v1`) | 아직 내보내지 않음(지원하지 않는 layout으로 거절); `fields.npz`를 읽음([배열](../packages/simcase/joule_transient3d.md#결과)) |
