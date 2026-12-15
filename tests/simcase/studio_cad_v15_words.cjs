@@ -35,7 +35,7 @@ test('CAD_SCHEMA at a mesh: the kind that takes it, heat_mesh beside heat, the k
 });
 
 test('CAD_RANGE at a mesh field: the run request\'s range',()=>{
- assert.match(both(R('CAD_RANGE',{},'/studies/0/mesh/h_mm'),'h').en,/^The element size of the mesh of study study7 \(Heater\) must be above 0 mm\./);
+ assert.match(both(R('CAD_RANGE',{},'/studies/0/mesh/h_mm'),'h').en,/^The element size of the mesh of study study7 \(Heater\) must be above 0 mm and at least the curve tolerance that mesh uses \(its own, or the run's\)\./);
  const tol=both(R('CAD_RANGE',{},'/studies/3/heat_mesh/curve_tolerance_mm'),'tol');
  assert.match(tol.en,/^The curve tolerance of the heat mesh of study study11 \(Quench\) must be above 0 mm and at most the element size of that mesh\./);
  assert.match(tol.ko,/0 mm보다 크고 그 메시의 요소 크기 이하여야 합니다/);
