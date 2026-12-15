@@ -1233,6 +1233,15 @@ export function cadRefusal({code, params = {}, path = null} = {}, doc = null) {
     case 'CAD_RESULT_LIMIT': {
       const n = x => Number(x).toLocaleString('en-US'), nk = x => Number(x).toLocaleString('ko-KR');
       const has = Number.isFinite(p.values) && Number.isFinite(p.limit);
+      // version 14 (cad_document_v14.md section 9): the solve child reached the memory cap while solving
+      // ({limit, mechanism, peak_mb}; mechanism and peak_mb null for the listed OpenBLAS abort), no record saved
+      if (p.reason === 'memory' && Object.hasOwn(p, 'mechanism')) {
+        const lim = Number.isFinite(p.limit), peak = Number.isFinite(p.peak_mb);
+        const at = lim ? ` (limit ${n(p.limit)} MB${peak ? `, peak ${n(Math.round(p.peak_mb))} MB` : ''})` : '';
+        const atk = lim ? `(한도 ${nk(p.limit)} MB${peak ? `, 최고 ${nk(Math.round(p.peak_mb))} MB` : ''})` : '';
+        return pair(`The solve was stopped: it reached the memory the server allows for one run${at}. Nothing was saved. Use a larger mesh size.`,
+          `풀이를 멈췄습니다. 서버가 실행 하나에 허용하는 메모리에 닿았습니다${atk}. 아무것도 저장하지 않았습니다. 메시 크기를 키우세요.`, false);
+      }
       // version 12: the memory of the solve, from the mesh, in MB
       if (p.reason === 'memory')
         return pair(`The mesh is made, but solving it would need more memory than the server allows for one run${has ? ` (${n(p.values)} MB, limit ${n(p.limit)} MB)` : ''}. Use a larger mesh size.`,
