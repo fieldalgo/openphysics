@@ -287,8 +287,28 @@
       "domain": "the target mesh; the source density counted as 0 where a target tetrahedron sticks out of the source mesh, so the distance also measures the curved faces' mismatch"
      },
      "raw_total_relative_error": {
-      "decreasing": true,
-      "order": "at most 1, faster allowed"
+      "bounded_by": "L1/S + G at every scheme S level",
+      "G": "sum over the body's curved faces f of q_f A_f (d_f,s + d_f,t) / S: q_f the largest source density among source tetrahedra with a vertex on f (sigma |grad phi|^2 per electric tetrahedron, from the record; the closed form a cross-check only), A_f the face table's area_mm2, d_f the section 9.4 depth bound in each mesh",
+      "L1": "the scheme S L1 distance already computed (exact intersections)",
+      "why": "with the source fixed the raw total tends to the source density's integral over the true body, not to S (section 9.3); the geometry part does not vanish",
+      "measured_by_e": {
+       "heat_h_mm": [
+        1.4,
+        0.7,
+        0.35
+       ],
+       "relative_error_raw": [
+        0.003658,
+        0.003765,
+        0.004162
+       ],
+       "bound_closed_form_q": [
+        0.148,
+        0.093,
+        0.067
+       ],
+       "note": "against track C's unmerged 9cc583b11"
+      }
      }
     },
     "scheme_B": {
