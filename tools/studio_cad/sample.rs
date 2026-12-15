@@ -2210,9 +2210,14 @@ fn solid_angle(a: Vec3, b: Vec3, c: Vec3) -> f64 {
     2. * det.atan2(div)
 }
 
-/// The face of `body` nearest each point within `tol`, as [`kernel::Body::face_at`] answers one
-/// point (the least exact distance, the first face on a tie), from one query of the kernel's
-/// distances for all the points; each point alone when the body has no such form.
+/// The face of `body` nearest each point within `tol`, from one query of the kernel's distances
+/// for all the points (each point alone, as [`kernel::Body::face_at`] answers it, when the body has
+/// no such form). The kernel reads a distance below its own tolerance as 0, so a point near the
+/// edge where two faces meet at a small angle is at 0 from both: NIST CTC-05's torus face 4480
+/// (3.71 mm², beside torus 4448) had its interior point 0.6 µm from 4448's surface, within `tol`,
+/// and was named 4448, so the PLC listed no face 4480. Faces within `tol` are therefore ranked by
+/// the distance from their exact analytic surface (`surface_distance`), then by the kernel's
+/// distance, then by order; a free-form face keeps the kernel's distance.
 fn faces_at(body: &kernel::Body, points: &[Option<Vec3>], tol: f64) -> Vec<Option<usize>> {
     let one = |p: Option<Vec3>| p.and_then(|p| body.face_at(p, tol));
     let at: Vec<(usize, Vec3)> = points.iter().enumerate().filter_map(|(k, p)| p.filter(|p| p.is_finite()).map(|p| (k, p))).collect();
@@ -2222,18 +2227,38 @@ fn faces_at(body: &kernel::Body, points: &[Option<Vec3>], tol: f64) -> Vec<Optio
     });
     let Some(dists) = batch else { return points.iter().map(|p| one(*p)).collect() };
     let mut out = vec![None; points.len()];
-    for (j, &(k, _)) in at.iter().enumerate() {
-        out[k] = dists
+    for (j, &(k, p)) in at.iter().enumerate() {
+        let near: Vec<(f64, usize)> = dists
             .iter()
             .enumerate()
             .filter_map(|(f, row)| {
                 let d = row.get(j).copied().flatten()?;
                 (d <= tol).then_some((d, f))
             })
-            .min_by(|a, b| a.0.total_cmp(&b.0))
-            .map(|(_, f)| f);
+            .collect();
+        out[k] = match near.len() {
+            0 | 1 => near.first().map(|&(_, f)| f),
+            _ => near
+                .iter()
+                .map(|&(d, f)| (surface_distance(body, f, p).unwrap_or(d), d, f))
+                .min_by(|a, b| a.0.total_cmp(&b.0).then(a.1.total_cmp(&b.1)).then(a.2.cmp(&b.2)))
+                .map(|(_, _, f)| f),
+        };
     }
     out
+}
+
+/// The distance from `p` to the exact surface of face `face` of `body` (unbounded, not the face),
+/// for a plane and the analytic curved kinds; `None` for a free-form face.
+fn surface_distance(body: &kernel::Body, face: usize, p: Vec3) -> Option<f64> {
+    use kernel::{FaceSurface as S, FaceSurfaceKind as K};
+    if let K::Analytic(S::Plane { normal, point }) = kernel::face_surface_kind(body, face) {
+        return Some(dot(p - point, normal.vec()).abs());
+    }
+    match Surf::of(body, 0, face)? {
+        Surf::Other { .. } | Surf::Plane { .. } => None,
+        sf => sf.project(&[], p).map(|(q, _)| len(q - p)),
+    }
 }
 
 /// Each body's facets, in facet order, with the sign each is counted with: a contact facet
