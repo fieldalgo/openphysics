@@ -6,7 +6,8 @@
 // changes and deletes studies. A kind change keeps the study's ID and name and drops the fields the new
 // kind does not take; the panel keeps the dropped values for the session (section 7), not the document.
 import {cadRefusal,cadText} from './workspace-cad-ko.mjs';
-import {CAD_STUDY_LIMIT,CAD_STEP_LIMIT,CAD_SAVED_LIMIT,cadSavedTimes} from './workspace-cad-schema.mjs';
+import {CAD_STUDY_LIMIT,CAD_STEP_LIMIT,CAD_SAVED_LIMIT,cadSavedTimes,CAD_STUDY_MESH_KEYS} from './workspace-cad-schema.mjs';
+import {cadResolvedMeshSettings} from './workspace-cad-physics.mjs';
 import {mountSweepEditor,newSweepFields,sweepText} from './workspace-cad-parameter-sweeps.mjs';
 
 export const STUDY_KINDS=Object.freeze({transient_heat:['Transient heat','과도 열'],electric:['Electric conduction','전기 전도'],joule:['Joule heating','줄 발열'],
@@ -193,15 +194,65 @@ export function couplingNotices(doc,study){
 }
 
 /** A study's `time` as written: save_every only when it differs from its default of 1 (section 1). */
+// version 15 (cad_document_v15.md section 5): a study's own mesh settings
+/** The mesh settings a study of `kind` takes from version 15 on, in the writers' order; a thermo-structural
+ * study with a heat study takes no heat mesh (its heat study is meshed with its own settings). */
+export function meshKeysOf(kind,{version=15,heat=null}={}){
+ if(version<15)return [];
+ return (CAD_STUDY_MESH_KEYS[kind]??[]).filter(k=>!(k==='heat_mesh'&&heat));
+}
+export const MESH_LEGENDS=Object.freeze({mesh:['Mesh','메시'],electric_mesh:['Electric mesh','전기 메시'],heat_mesh:['Heat mesh','열 메시']});
+/** The mesh settings the panel writes from its two fields (numbers, or undefined when empty): null when both
+ * are empty (section 5: an empty object is not written). */
+export function meshOf({h_mm,curve_tolerance_mm}={}){
+ const m={};
+ if(h_mm!==undefined)m.h_mm=h_mm;
+ if(curve_tolerance_mm!==undefined)m.curve_tolerance_mm=curve_tolerance_mm;
+ return Object.keys(m).length?m:null;
+}
+/** Studio's check of a study's mesh settings before the edit, as the reader words it (section 5): a refusal or null. */
+export function meshProblem(study,index){
+ for(const key of ['mesh','electric_mesh','heat_mesh']){
+  const m=study?.[key];if(!m)continue;
+  const at=f=>`/studies/${index}/${key}/${f}`;
+  for(const f of ['h_mm','curve_tolerance_mm'])if(Object.hasOwn(m,f)&&!Number.isFinite(m[f]))return {code:'CAD_SCHEMA',path:at(f),params:{}};
+  if(Object.hasOwn(m,'h_mm')&&!(m.h_mm>0))return {code:'CAD_RANGE',path:at('h_mm'),params:{}};
+  const t=m.curve_tolerance_mm;
+  if(Object.hasOwn(m,'curve_tolerance_mm')&&!(t>0&&(!Object.hasOwn(m,'h_mm')||t<=m.h_mm)))return {code:'CAD_RANGE',path:at('curve_tolerance_mm'),params:{}};
+ }
+ return null;
+}
+const MESH_PART_WORDS={electric:['Electric','전기'],heat:['Heat','열'],structure:['Structure','구조']};
+const mm=(x,locale)=>`${Number(x).toLocaleString(locale,{maximumSignificantDigits:6})} mm`;
+/**
+ * The resolved mesh settings of each part of a run of `study` (track A's cadResolvedMeshSettings, version 15
+ * section 5) in words, {en, ko}, or null for a document before version 15: "Meshes: Electric h 0.5 mm
+ * (study) · Heat h 1 mm (run) · Structure h 2 mm, curve tolerance 0.05 mm (study study3)". A field from
+ * another study (a thermo-structural study's heat study) names it.
+ */
+export function resolvedMeshText(doc,study,run){
+ if(!doc||doc.version<15||!study)return null;
+ const others=(doc.studies??[]).map(x=>x.id===study.id?study:x),parts=cadResolvedMeshSettings({...doc,studies:others},study.id,run??{});
+ const src=(p,f,ko)=>p.from[f]==='run'?(ko?'실행':'run'):p.study&&p.study!==study.id?(ko?`스터디 ${p.study}`:`study ${p.study}`):(ko?'스터디':'study');
+ const one=(p,ko)=>{
+  const loc=ko?'ko-KR':'en-US',[pe,pk]=MESH_PART_WORDS[p.part]??[p.part,p.part];
+  const h=Number.isFinite(p.h_mm)?`h ${mm(p.h_mm,loc)} (${src(p,'h_mm',ko)})`:(ko?'h 실행 설정':'h the run\'s');
+  const t=Number.isFinite(p.curve_tolerance_mm)?(ko?`, 곡선 허용 오차 ${mm(p.curve_tolerance_mm,loc)} (${src(p,'curve_tolerance_mm',ko)})`:`, curve tolerance ${mm(p.curve_tolerance_mm,loc)} (${src(p,'curve_tolerance_mm',ko)})`):'';
+  return `${ko?pk:pe} ${h}${t}`;
+ };
+ return {en:`Meshes: ${parts.map(p=>one(p,false)).join(' · ')}`,ko:`메시: ${parts.map(p=>one(p,true)).join(' · ')}`};
+}
+
 export const writtenTime=({end_s,steps,save_every})=>save_every!==undefined&&save_every!==1?{end_s,steps,save_every}:{end_s,steps};
 
 /**
  * Mount the studies panel in `host`. state keeps the selected study and, per study ID, the values a
  * kind change dropped. options: word, ops (track A's study operations: addStudy(doc, {name, kind}),
  * editStudy(doc, id, set), deleteStudy(doc, id); null: read-only), apply(next, label), nodes (the
- * node count of the model's mesh when one is shown, for the size preview), onSelect(id).
+ * node count of the model's mesh when one is shown, for the size preview), run (the run's mesh settings
+ * {h_mm, curve_tolerance_mm?}, version 15: what an empty mesh field takes), onSelect(id).
  */
-export function mountStudiesPanel(host,doc,state,{word,ops,apply,nodes=null,separated=[],onSelect=()=>{}}){
+export function mountStudiesPanel(host,doc,state,{word,ops,apply,nodes=null,separated=[],run:runMesh=null,onSelect=()=>{}}){
  state.kept??={};
  const el=(tag,props={},...children)=>{const n=document.createElement(tag);for(const [k,v] of Object.entries(props)){if(k==='dataset')Object.assign(n.dataset,v);else if(k in n)n[k]=v;else n.setAttribute(k,v);}n.append(...children);return n;};
  const studies=doc.studies??[];
@@ -290,12 +341,28 @@ export function mountStudiesPanel(host,doc,state,{word,ops,apply,nodes=null,sepa
    el('p',{className:'cad-coupling-help'},word('Empty fields take their defaults: 1e-6 K, 50 iterations, relaxation 1.','빈 칸은 기본값을 씁니다: 1e-6 K, 반복 50회, 완화 계수 1.')),couplingNote);
   const couplingFields=()=>({thermoelastic:thermoelastic.checked,tolerance_k:tolerance.value===''?undefined:tolerance.valueAsNumber,
    iterations:iterations.value===''?undefined:iterations.valueAsNumber,relaxation:relaxation.value===''?undefined:relaxation.valueAsNumber});
+  // version 15: the study's own mesh settings; an empty field takes the run's setting (section 5)
+  const meshBoxes={},meshInputs={};
+  for(const key of ['mesh','electric_mesh','heat_mesh']){
+   const m=s[key]??kept[key]??{},id=key.replace('_mesh','');
+   const runH=Number.isFinite(runMesh?.h_mm)?String(runMesh.h_mm):'',runT=Number.isFinite(runMesh?.curve_tolerance_mm)?String(runMesh.curve_tolerance_mm):'';
+   const h=el('input',{type:'number',step:'any',id:`cad-mesh-${id}-h`,value:m.h_mm===undefined?'':String(m.h_mm),placeholder:runH?word(`run: ${runH}`,`실행: ${runH}`):''});
+   const t=el('input',{type:'number',step:'any',id:`cad-mesh-${id}-tolerance`,value:m.curve_tolerance_mm===undefined?'':String(m.curve_tolerance_mm),placeholder:runT?word(`run: ${runT}`,`실행: ${runT}`):''});
+   const [le,lk]=MESH_LEGENDS[key];
+   meshInputs[key]={h,t};
+   meshBoxes[key]=el('fieldset',{className:'cad-study-mesh',id:`cad-study-${key.replace('_','-')}`},el('legend',{},word(le,lk)),
+    L(word('Element size (mm)','요소 크기 (mm)'),h),' ',L(word('Curve tolerance (mm)','곡선 허용 오차 (mm)'),t));
+  }
+  const meshHelp=el('p',{className:'cad-mesh-help'},word('Empty fields take the run\'s mesh settings.','빈 칸은 실행의 메시 설정을 씁니다.'));
+  const meshLine=el('p',{id:'cad-study-meshes'});
+  const meshFields=key=>{const {h,t}=meshInputs[key];return meshOf({h_mm:h.value===''?undefined:h.valueAsNumber,curve_tolerance_mm:t.value===''?undefined:t.valueAsNumber});};
   const size=el('p',{id:'cad-study-size'});
   const draft=()=>{
    const k=kindSel.value,transient=k==='transient_heat'||(k==='joule'&&timed.checked);
    const d={id:s.id,name:name.value,kind:k};
    if(transient)Object.assign(d,{initial_kelvin:initial.valueAsNumber,time:{end_s:end.valueAsNumber,steps:steps.valueAsNumber,save_every:every.valueAsNumber}});
    if(k==='thermo_structural'){d.reference_kelvin=reference.valueAsNumber;if(heat.value)d.heat=heat.value;}
+   for(const key of meshKeysOf(k,{version:doc.version,heat:d.heat})){const m=meshFields(key);if(m)d[key]=m;}
    if(doc.version>=14){const cp=couplingOf(k,couplingFields());if(cp)d.coupling=cp;}
    return d;
   };
@@ -305,17 +372,22 @@ export function mountStudiesPanel(host,doc,state,{word,ops,apply,nodes=null,sepa
    overlap.hidden=!separated.length||!['structural','thermo_structural'].includes(k);
    couplingBox.hidden=doc.version<14||!COUPLING_KINDS[k];thermoLabel.hidden=k!=='thermo_structural';
    couplingNote.replaceChildren();for(const t of couplingNotices(doc,d)){const p=el('p',{});cadText(p,t);couplingNote.append(p);}
+   const takes=meshKeysOf(k,{version:doc.version,heat:d.heat});
+   for(const [key,b] of Object.entries(meshBoxes))b.hidden=!takes.includes(key);
+   meshHelp.hidden=!takes.length;
+   const resolved=meshProblem(d,index)?null:(()=>{try{return resolvedMeshText(doc,d,runMesh);}catch{return null;}})();
+   if(resolved)cadText(meshLine,resolved);else meshLine.textContent='';
    const sz=runSize(d,nodes),words=runSizeText(sz,doc);
    if(words)cadText(size,words);
    else if(sz)cadText(size,{en:`About ${sz.record.toLocaleString('en-US')} saved values on the current mesh.`,ko:`지금 메시에서 저장할 값은 약 ${sz.record.toLocaleString('ko-KR')}개입니다.`});
    else size.textContent='';
   };
-  for(const input of [name,kindSel,timed,initial,end,steps,every,reference,heat,tolerance,iterations,relaxation])input.addEventListener('input',sync);
+  for(const input of [name,kindSel,timed,initial,end,steps,every,reference,heat,tolerance,iterations,relaxation,...Object.values(meshInputs).flatMap(x=>[x.h,x.t])])input.addEventListener('input',sync);
   thermoelastic.addEventListener('change',sync);heat.addEventListener('change',sync);
   kindSel.addEventListener('change',sync);timed.addEventListener('change',sync);
   const go=el('button',{type:'submit'},word('Apply','적용'));
   form.onsubmit=e=>{e.preventDefault();
-   const d=draft(),problem=studyProblem(d,index)??couplingProblem(d.coupling,index);
+   const d=draft(),problem=studyProblem(d,index)??meshProblem(d,index)??couplingProblem(d.coupling,index);
    if(problem){say(cadRefusal(problem,doc));return;}
    const keys=[];
    let set={};
@@ -334,6 +406,11 @@ export function mountStudiesPanel(host,doc,state,{word,ops,apply,nodes=null,sepa
     // null clears heat: the steady heat then loads the study
     if((d.heat??null)!==((Object.hasOwn(set,'heat')?set.heat:s.heat)??null)){set.heat=d.heat??null;keys.push('heat');}
    }
+   // version 15: each mesh setting as written; null clears it (a kind change or `heat` drops the ones the
+   // study no longer takes in track A's editStudy)
+   if(doc.version>=15)for(const key of meshKeysOf(d.kind,{version:doc.version,heat:d.heat})){
+    if(JSON.stringify(d[key]??null)!==JSON.stringify(s[key]??null)){set[key]=d[key]??null;keys.push(MESH_LEGENDS[key][0].toLowerCase());}
+   }
    // version 14: the coupling as written; null clears it (a kind that takes none, or every field at its default)
    if(doc.version>=14&&JSON.stringify(d.coupling??null)!==JSON.stringify(s.coupling??null)){set.coupling=d.coupling??null;keys.push('coupling');}
    if(!keys.length)return;
@@ -341,7 +418,7 @@ export function mountStudiesPanel(host,doc,state,{word,ops,apply,nodes=null,sepa
   };
   const del=el('button',{type:'button',id:'cad-study-delete'},word('Delete study','스터디 삭제'));
   del.onclick=()=>run(()=>ops.deleteStudy(doc,s.id),label(`Delete study ${s.name}`,`스터디 ${s.name} 삭제`));
-  form.append(L(word('Name','이름'),name),' ',L(word('Kind','종류'),kindSel),' ',timedLabel,timeBox,heatBox,couplingBox,overlap,size,el('p',{},go,' ',del));
+  form.append(L(word('Name','이름'),name),' ',L(word('Kind','종류'),kindSel),' ',timedLabel,timeBox,heatBox,meshBoxes.mesh,meshBoxes.electric_mesh,meshBoxes.heat_mesh,meshHelp,meshLine,couplingBox,overlap,size,el('p',{},go,' ',del));
   box.append(form);sync();
  }
  box.append(note);
