@@ -284,16 +284,46 @@ def electric_refusal(doc, solid, bonded):
 
 
 def check(doc, study_id, h_mm=None, curve_tolerance_mm=None):
-    """Section 9 up to step 6: ``(prepared, model, study, bonded)`` or a refusal (``refusal`` key); a
-    structural study's answer (cad_document_v11.md section 9) also has ``heat`` and ``axes``."""
+    """Section 9 up to step 6: ``(prepared, model, study, bonded, meshes)`` or a refusal (``refusal`` key); a
+    structural study's answer (cad_document_v11.md section 9) also has ``heat`` and ``axes``.
+
+    ``meshes`` (cad_document_v15.md sections 5 and 8) lists the run's meshes in the order of its parts,
+    ``{"parts", "settings", "prepared"}``, one per distinct resolved settings; ``prepared`` is that of the
+    study's own part (its checks are made on it), and each other mesh is prepared after them. A run whose
+    parts all resolve to the run's settings has one mesh, version 14's."""
+    from . import cad_parts
     study = find_study(doc, study_id)
     if study is None:
         return dict(refusal=dict(ok=False, code="CAD_ID_UNKNOWN", path="/study",
                                  refused=f"The document has no study {study_id}."))
+    parts, refusal = cad_parts.resolved(doc, study, h_mm, curve_tolerance_mm)
+    if refusal and refusal["code"] != "CAD_MESH_SIZE":
+        return dict(refusal=refusal)
+    if parts is None:            # the run's own settings: refused where version 14 refuses them
+        meshes, settings = None, dict(h_mm=h_mm, curve_tolerance_mm=curve_tolerance_mm)
+    else:
+        meshes = cad_parts.meshes_of(parts)
+        own = cad_parts.own_part(study)
+        primary = next(m for m in meshes if own in m["parts"])
+        settings = dict(h_mm=primary["settings"]["h_mm"],
+                        curve_tolerance_mm=primary["settings"].get("curve_tolerance_mm"))
     if study["kind"] in STRUCTURAL_KINDS:
         from . import cad_structure
-        return cad_structure.check(doc, study, h_mm, curve_tolerance_mm)
-    return check_study(doc, study, h_mm, curve_tolerance_mm)
+        checked = cad_structure.check(doc, study, settings["h_mm"], settings["curve_tolerance_mm"])
+    else:
+        checked = check_study(doc, study, settings["h_mm"], settings["curve_tolerance_mm"])
+    if "refusal" in checked or meshes is None:
+        return checked
+    for m in meshes:
+        if m is primary:
+            m["prepared"] = checked["prepared"]
+            continue
+        m["prepared"], refusal = cad_mesh.prepare(doc, m["settings"]["h_mm"], m["settings"].get("curve_tolerance_mm"),
+                                                  model=checked["model"])
+        if refusal:
+            return dict(refusal=refusal)
+    checked["meshes"] = meshes
+    return checked
 
 
 STRUCTURAL_KINDS = ("structural", "thermo_structural")
@@ -454,6 +484,8 @@ def _estimate_one(doc, study_id, h_mm, curve_tolerance_mm):
             kinds, steps = solve_profile(checked)
     if "refusal" in checked:
         return checked["refusal"]
+    if len(checked.get("meshes") or ()) > 1:
+        return _estimate_meshes(checked, kinds, steps)
     expected, refusal = cad_mesh.limits_before_meshing(dict(checked["prepared"], doc=checked["model"]),
                                                        (kinds, steps))
     if refusal:
@@ -472,6 +504,48 @@ def _estimate_one(doc, study_id, h_mm, curve_tolerance_mm):
         typical, worst = counts
         out["time_s"] = _tenths(_iterated(once, typical))
         out["coupling"] = dict(iterations=typical, iterations_worst=worst, time_worst_s=_tenths(_iterated(once, worst)))
+    out["limits"] = _limits()
+    return out
+
+
+def _estimate_meshes(checked, kinds, steps):
+    """The estimate of a run on several meshes (cad_document_v15.md section 8): each mesh's expected tetrahedra
+    and nodes, and the element and memory limits of each mesh's own parts, in the order of the meshes; the
+    largest mesh's ``tetrahedra``, ``nodes`` and ``memory_mb``; ``memory_advice_mb`` and ``time_s`` over the
+    meshes; ``meshes`` one entry per mesh ``{"parts", "h_mm", "curve_tolerance_mm"?, "tetrahedra", "nodes"}``."""
+    from . import cad_limits, cad_parts
+    entries = []
+    for m in checked["meshes"]:
+        mine = cad_parts.kinds_of(m["parts"], kinds)
+        expected, refusal = cad_mesh.limits_before_meshing(dict(m["prepared"], doc=checked["model"]), (mine, steps))
+        if refusal:
+            return refusal
+        tetrahedra, nodes = cad_limits.before_meshing(expected)
+        entries.append(dict(parts=list(m["parts"]), settings=m["settings"], kinds=mine, tetrahedra=tetrahedra,
+                            nodes=nodes))
+    largest = max(entries, key=lambda e: e["tetrahedra"])
+    counts = coupled_iterations(checked)
+    advice = cad_limits.advice_meshes([(e["kinds"], e["tetrahedra"], e["nodes"]) for e in entries], steps,
+                                      coupled=counts is not None)
+    # each mesh adds its base (one more replay and meshing) and its parts' terms; a coupled run repeats the
+    # solve terms, as with one mesh
+    once = sum(cad_limits.time_s(e["kinds"], e["tetrahedra"], steps) for e in entries)
+    bases = len(entries) * cad_limits.TIME_BASE_S
+    out = dict(ok=True, tetrahedra=math.ceil(largest["tetrahedra"]), nodes=math.ceil(largest["nodes"]),
+               memory_mb=math.ceil(cad_limits.memory_mb(largest["kinds"], largest["tetrahedra"], largest["nodes"],
+                                                        steps)),
+               memory_advice_mb=math.ceil(advice))
+    if counts is None:
+        out["time_s"] = _tenths(once)
+    else:
+        typical, worst = counts
+        out["time_s"] = _tenths(bases + typical * (once - bases))
+        out["coupling"] = dict(iterations=typical, iterations_worst=worst,
+                               time_worst_s=_tenths(bases + worst * (once - bases)))
+    out["meshes"] = [dict(parts=e["parts"], h_mm=e["settings"]["h_mm"],
+                          **({"curve_tolerance_mm": e["settings"]["curve_tolerance_mm"]}
+                             if "curve_tolerance_mm" in e["settings"] else {}),
+                          tetrahedra=math.ceil(e["tetrahedra"]), nodes=math.ceil(e["nodes"])) for e in entries]
     out["limits"] = _limits()
     return out
 

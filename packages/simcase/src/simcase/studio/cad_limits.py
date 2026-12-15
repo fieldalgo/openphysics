@@ -159,6 +159,20 @@ def advice_mb(kinds, tetrahedra, nodes, steps=0, coupled=False):
     return max(values)
 
 
+def advice_meshes(meshes, steps=0, coupled=False):
+    """The advisory memory of a run on several meshes (cad_document_v15.md section 8), in MB: ``meshes`` each
+    mesh's ``(kinds, tetrahedra, nodes)``. Parts on one mesh are solved in turn on the same arrays and take the
+    largest of their terms, as ``advice_mb`` does; a run holds its meshes at once, so the meshes' terms above
+    the base add, the base counted once (one process). The largest of that, the largest mesh's ``memory_mb``
+    and, for a coupled run, the coupled sum with each part's slope times its own mesh's tetrahedra."""
+    total = ADVICE_BASE_MB + sum(advice_mb(kinds, t, n, steps) - ADVICE_BASE_MB for kinds, t, n in meshes)
+    values = [total, max(memory_mb(kinds, t, n, steps) for kinds, t, n in meshes)]
+    if coupled:
+        values.append(ADVICE_BASE_MB + COUPLED_FACTOR * sum(SLOPES[k] * t for kinds, t, _ in meshes
+                                                            for k in kinds) / 1000.0)
+    return max(values)
+
+
 def before_meshing(estimate):
     """``(tetrahedra, nodes)`` for the memory model from the expected tetrahedron count."""
     tetrahedra = ESTIMATE_FACTOR * float(estimate)
