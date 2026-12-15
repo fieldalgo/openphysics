@@ -527,7 +527,8 @@ limit; a sweep with a coupled point gives that worst time for all its points.
 **Time warning.** Nothing is refused for its estimated time. When the typical time is over the study
 time limit (900 s), Studio shows a warning under the estimate: it names that time, the limit and, for a
 coupled study, the typical iteration count, and suggests a coarser mesh. For a sweep it names the points
-whose time is over the limit; the time of all the points together is not limited. The warning does not
+whose time is over the limit and gives the longest of their times; the time of all the points together
+is not limited. The warning does not
 disable *Run*: a run that takes longer stops at the limit. A worst-case time over the limit is only in
 the estimate's words.
 
