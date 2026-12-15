@@ -315,6 +315,16 @@ key, when it uses a table or has `coupling.thermoelastic` over a transient heat 
 table); the estimate of any other study has no such key, byte for byte that of version 13. A sweep's estimate gives each point the same,
 and `time_worst_s` beside the sweep's `time_s` when any point is coupled. Neither refuses a run (the element and memory limits of version 12 do).
 
+**Time warning.** Nothing is refused for its estimated time (a decision of the user, stage 7b). Studio
+warns instead, beside the estimate it shows before a run is started, when the typical time exceeds the
+study time limit: a run's `time_s` above `limits.time_s` (900 s), or, for a sweep, any point whose
+`time_s` is above it (a sweep as a whole has no time limit, version 12 section 9). The warning has the
+wording key `time_over_limit` and the parameters `{"time_s", "limit_s"}`, plus `iterations`, the typical
+count of section 9, for a coupled study, and `points`, the values of the points concerned, for a sweep;
+it names the typical time and the limit and suggests a coarser mesh. It does not stop the run from being
+started: a run that takes longer is stopped by `CAD_RUN_TIMEOUT` as in version 12. A worst-case time
+(`time_worst_s`) above the limit is shown in the estimate's words without a warning.
+
 ## 10. Results
 
 **Records.** A run of a document without a table gives exactly the record of version 13: the same
