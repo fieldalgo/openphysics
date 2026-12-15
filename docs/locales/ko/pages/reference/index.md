@@ -90,6 +90,7 @@
 - [CAD 문서 버전 12 계약(계획)](../packages/simcase/cad_document_v12.md)
 - [CAD 문서 버전 13 계약(계획)](../packages/simcase/cad_document_v13.md)
 - [CAD 문서 버전 14 계약(계획)](../packages/simcase/cad_document_v14.md)
+- [CAD 7c단계 계약: 부품을 바꾼 뒤의 접촉, 지원하는 규모와 정확도(계획)](../packages/simcase/cad_stage7c.md)
 - [Studio CAD 지원 범위와 한도](../packages/simcase/cad_support.md)
 
 ## SIPI 계약
