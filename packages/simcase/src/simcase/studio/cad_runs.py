@@ -366,8 +366,10 @@ def _child():
     try:
         with record_factorizations(on_factor=clock.factored):
             answer = cad_study.solve(volume_mesh, inputs, report=report)
-    except MemoryError:
-        answer = cad_memory.refusal(limit if limit is not None else cad_limits.limit_mb(), cad_memory.resident_peak_mb())
+    except MemoryError as exc:
+        # the backstop's refusal; without a backstop (macOS) the watchdog did not fire: the generic failure
+        answer = (cad_memory.memory_error_refusal(limit if limit is not None else cad_limits.limit_mb())
+                  or dict(ok=False, code="CAD_HEAT", refused=f"The solve ran out of memory: {exc!r}"))
     except (ArithmeticError, RuntimeError, ValueError) as exc:
         answer = dict(ok=False, code="CAD_HEAT", refused=str(exc))
     answer["measured"] = cad_measured.child_measured(clock)
