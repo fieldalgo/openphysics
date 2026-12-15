@@ -1117,11 +1117,25 @@ def run(doc, study_id, h_mm=None, curve_tolerance_mm=None, *, jobs):
     if not jobs.claim_slot(run_id):
         return _refused("CAD_HEAT_BUSY", "A 3D computation is running. Try again when it finishes.")
     try:
+        from . import cad_limits, cad_memory
         child_start = time.perf_counter()
-        job = subprocess.run([sys.executable, "-m", __spec__.name], capture_output=True, check=True, timeout=TIME_LIMIT_S,
-                             input=json.dumps([built["volume_mesh"], inputs]).encode(),
-                             env={**os.environ, "PYTHONPATH": os.pathsep.join(sys.path)})
-        solved = json.loads(job.stdout)
+        # the solve child runs under the study memory limit (cad_memory): a factorization that outgrows it is
+        # stopped and answered with CAD_RESULT_LIMIT memory
+        proc = cad_memory.popen([sys.executable, "-m", __spec__.name], cad_limits.limit_mb(), stdin=subprocess.PIPE,
+                                stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                                env={**os.environ, "PYTHONPATH": os.pathsep.join(sys.path)})
+        try:
+            stdout, stderr = proc.communicate(json.dumps([built["volume_mesh"], inputs]).encode(), timeout=TIME_LIMIT_S)
+        except subprocess.TimeoutExpired:
+            proc.kill()
+            proc.communicate()
+            raise
+        if proc.returncode:
+            failure = cad_memory.child_failure(proc.returncode, stderr, cad_limits.limit_mb())
+            if failure is not None:
+                return failure
+            raise subprocess.CalledProcessError(proc.returncode, proc.args, stdout, stderr)
+        solved = json.loads(stdout)
         child = solved.pop("measured", None)
         if "refused" in solved:
             return solved
@@ -1136,20 +1150,30 @@ def run(doc, study_id, h_mm=None, curve_tolerance_mm=None, *, jobs):
         jobs.release_slot(run_id)
 
 
-def _reply(volume_mesh, inputs, clock=None):
-    from . import cad_measured
+def _reply(volume_mesh, inputs, clock=None, limit_mb=None):
+    from . import cad_measured, cad_memory
     clock = clock or cad_measured.Clock()
     from galerkin.factorizations import record_factorizations
     try:
         with record_factorizations(on_factor=clock.factored):
             answer = solve(volume_mesh, inputs, report=lambda phase, interval=0, timing_only=False: clock.enter(phase))
+    except MemoryError:
+        answer = cad_memory.refusal(limit_mb if limit_mb is not None else cad_limits_mb(), cad_memory.resident_peak_mb())
     except (ArithmeticError, RuntimeError, ValueError) as exc:
         answer = dict(ok=False, code="CAD_HEAT", refused=str(exc))
     answer["measured"] = cad_measured.child_measured(clock)
     return answer
 
 
+def cad_limits_mb():
+    from . import cad_limits
+    return cad_limits.limit_mb()
+
+
 if __name__ == "__main__":
-    from . import cad_measured as _measured
+    from . import cad_measured as _measured, cad_memory as _memory
     _clock = _measured.Clock()
-    print(json.dumps(_reply(*json.load(sys.stdin), clock=_clock), separators=(",", ":"), allow_nan=False))
+    _limit = _memory.enter_child(_memory.emit_refusal_line(int(os.environ.get(_memory.CAP_ENV) or 0),
+                                                          measured=lambda: _measured.child_measured(_clock)))
+    print(json.dumps(_reply(*json.load(sys.stdin), clock=_clock, limit_mb=_limit), separators=(",", ":"),
+                     allow_nan=False))

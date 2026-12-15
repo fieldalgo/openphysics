@@ -17,11 +17,12 @@ import json
 import os
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 import uuid
 
-from . import cad_heat, cad_measured, cad_mesh, cad_study, cad_sweep
+from . import cad_heat, cad_limits, cad_measured, cad_memory, cad_mesh, cad_study, cad_sweep
 
 #: the server's time limit for a study run (section 10; the synchronous steady route keeps 180 s)
 TIME_LIMIT_S = 900
@@ -169,8 +170,11 @@ class CadRuns:
                 if run.cancelled:
                     return _refused("CAD_RUN_CANCELLED", "Run cancelled; nothing kept.")
                 child_start = time.perf_counter()
-                run.process = subprocess.Popen([sys.executable, "-m", __spec__.name], stdin=subprocess.PIPE,
-                                               stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                # the solve child runs under the study memory limit (cad_memory); its stderr goes to a file
+                # (read only when it ends without answering), so that it cannot block on a full pipe
+                errors = tempfile.TemporaryFile()
+                run.process = cad_memory.popen([sys.executable, "-m", __spec__.name], cad_limits.limit_mb(),
+                                               stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=errors,
                                                env={**os.environ, "PYTHONPATH": os.pathsep.join(sys.path)})
             proc = run.process
             feeder = threading.Thread(target=self._feed, args=(proc, payload), daemon=True)
@@ -196,6 +200,10 @@ class CadRuns:
             if answer is None:
                 if time.monotonic() - run.started >= TIME_LIMIT_S:
                     return _refused("CAD_RUN_TIMEOUT", "The study run exceeded its time limit.")
+                errors.seek(0)
+                failure = cad_memory.child_failure(proc.returncode, errors.read(), cad_limits.limit_mb())
+                if failure is not None:
+                    return failure
                 return _refused("CAD_HEAT", "The study worker did not finish.")
             child = answer.pop("measured", None)
             if "refused" in answer:
@@ -338,6 +346,8 @@ def _sweep_measured(t0, points):
 
 def _child():
     clock = cad_measured.Clock()
+    limit = cad_memory.enter_child(cad_memory.emit_refusal_line(int(os.environ.get(cad_memory.CAP_ENV) or 0),
+                                                               measured=lambda: cad_measured.child_measured(clock)))
     volume_mesh, inputs = json.load(sys.stdin)
 
     def say(message):
@@ -356,6 +366,8 @@ def _child():
     try:
         with record_factorizations(on_factor=clock.factored):
             answer = cad_study.solve(volume_mesh, inputs, report=report)
+    except MemoryError:
+        answer = cad_memory.refusal(limit if limit is not None else cad_limits.limit_mb(), cad_memory.resident_peak_mb())
     except (ArithmeticError, RuntimeError, ValueError) as exc:
         answer = dict(ok=False, code="CAD_HEAT", refused=str(exc))
     answer["measured"] = cad_measured.child_measured(clock)
