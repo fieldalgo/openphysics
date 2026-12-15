@@ -207,24 +207,31 @@ class Boundary:
     def nearest(self, points):
         """Exact distance from each point to the boundary, the nearest boundary point and its face.
         The k nearest centroids give an upper bound d; every face closer than d has its centroid within
-        d + the largest centroid-to-vertex distance, and those are all checked."""
+        d + the largest centroid-to-vertex distance, and those are all checked. Ties: the nearest, then
+        the lowest face index."""
         points = np.asarray(points, dtype=float).reshape(-1, 3)
         dist = np.empty(len(points))
         near = np.empty_like(points)
         face = np.empty(len(points), dtype=np.int64)
         k = min(8, len(self.faces))
-        _, idx = self.tree.query(points, k=k)
-        idx = idx.reshape(len(points), -1)
-        for i, p in enumerate(points):
-            cand = idx[i]
-            q = _closest_on_triangles(np.repeat(p[None], len(cand), 0), *self.tri[cand].transpose(1, 0, 2))
-            d = np.linalg.norm(q - p, axis=1)
-            bound = float(d.min())
-            more = np.array(self.tree.query_ball_point(p, bound + self.radius), dtype=np.int64)
-            q = _closest_on_triangles(np.repeat(p[None], len(more), 0), *self.tri[more].transpose(1, 0, 2))
-            d = np.linalg.norm(q - p, axis=1)
-            j = int(np.lexsort((more, d))[0])                    # the nearest, then the lowest face index
-            dist[i], near[i], face[i] = d[j], q[j], more[j]
+        for s in range(0, len(points), 8192):
+            p = points[s:s + 8192]
+            _, idx = self.tree.query(p, k=k)
+            idx = idx.reshape(len(p), -1)
+            rep = np.repeat(np.arange(len(p)), idx.shape[1])
+            q = _closest_on_triangles(p[rep], *self.tri[idx.ravel()].transpose(1, 0, 2))
+            bound = np.linalg.norm(q - p[rep], axis=1).reshape(len(p), -1).min(axis=1)
+            lists = self.tree.query_ball_point(p, bound + self.radius)
+            n = np.fromiter((len(x) for x in lists), dtype=np.int64, count=len(p))
+            cand = np.fromiter((j for x in lists for j in x), dtype=np.int64, count=int(n.sum()))
+            rep = np.repeat(np.arange(len(p)), n)
+            q = _closest_on_triangles(p[rep], *self.tri[cand].transpose(1, 0, 2))
+            d = np.linalg.norm(q - p[rep], axis=1)
+            order = np.lexsort((cand, d, rep))
+            head = np.ones(order.size, dtype=bool)
+            head[1:] = rep[order][1:] != rep[order][:-1]
+            pick = order[head]
+            dist[s:s + len(p)], near[s:s + len(p)], face[s:s + len(p)] = d[pick], q[pick], cand[pick]
         return dist, near, face
 
 
