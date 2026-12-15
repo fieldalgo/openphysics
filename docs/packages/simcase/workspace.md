@@ -495,6 +495,16 @@ CAD document version 15 ([contract](cad_document_v15.md)) lets a study state its
 that two studies of one run, or two parts of one study, mesh at different sizes, and moves fields between
 those meshes. Studio's support for it is being added; this section grows with it.
 
+**Mesh settings of a study.** The study editor has a *Mesh* fieldset for every study kind except a sweep
+(whose points use the settings of the study they run), an *Electric mesh* for a Joule study's electric
+part, and a *Heat mesh* for a thermo-structural study without a heat study (one with a heat study takes
+its heat study's settings). Each has the element size and the curve tolerance; an empty field takes the
+run's mesh setting, shown as its placeholder. Apply writes the fields given and clears a fieldset left
+empty; a kind change, or choosing a heat study, drops the settings the study no longer takes. Under the
+fieldsets, a line gives the settings each part of a run will mesh with and where each comes from, for
+example "Meshes: Electric h 0.5 mm (study) · Heat h 1 mm (study), curve tolerance 0.1 mm (run)"; a part
+meshed with another study's settings names that study.
+
 **Refusals.** Studio words the version 15 refusals from their code, parameters and path in English and
 Korean:
 
