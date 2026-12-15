@@ -28,6 +28,9 @@
 //    bonded, the warning names the state the run uses, Make bonded hands apply setInterfaceState's
 //    document and confirms the row; Replace… on a part definition's STEP file hands apply the part edit
 //    (editCadPart with replaceCadFile) with the contacts matched over every instance of the part.
+// CU stage 7c on the real worker: a part document importing two touching boxes from one STEP file; Replace…
+//    with the second box moved 2 mm along the contact flags the pair changed; Undo takes the flag back
+//    with the file, and Redo brings it back (the flags live in the history entry).
 // R  a real version 6 steady heat run in the Studio page: two 10 W/(m·K) boxes in series along x
 //    (20 and 10 mm long, 10 × 5 mm section, bonded over 50 mm²) opened from a session file, 300 K and
 //    320 K on the outer ends. One-dimensional conduction gives 10 · 50e-6 · 20 / 0.03 = 1/3 W and
@@ -897,6 +900,58 @@ try {
     check('W2 version 12: a sweep cancelled during its second point keeps the finished point, the running one cancelled',
       result.midCancel.kept && result.midCancel.statuses.join() === 'done,cancelled' && /over 2 values: 1 done, 1 cancelled\./.test(result.midCancel.head),
       result.midCancel);
+  }
+
+  // ---- CU: stage 7c, a real Replace… of a STEP file, then Undo and Redo of its contact flags ----
+  {
+    const tab = await browser.newPage({viewport: {width: 1440, height: 900}});
+    tab.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
+    tab.on('pageerror', e => errors.push(String(e)));
+    await tab.goto(base + '/workspace?fresh=1&lang=en'); await tab.waitForTimeout(800);
+    // two 10 mm boxes, the second at x 10..20 and y y0..y0+10: touching over the plane x = 10
+    const k = (id, kind, f) => ({id, kind, ...f});
+    const rect = (sid, p, x0, y0) => ({op: 'sketch', id: sid, plane: 'XY',
+      points: [[p + 'a', x0, y0], [p + 'b', x0 + 10, y0], [p + 'c', x0 + 10, y0 + 10], [p + 'd', x0, y0 + 10]].map(([id, x, y]) => ({id, xy: [x, y]})),
+      lines: [[p + '1', p + 'a', p + 'b'], [p + '2', p + 'b', p + 'c'], [p + '3', p + 'c', p + 'd'], [p + '4', p + 'd', p + 'a']].map(([id, start, end]) => ({id, start, end})),
+      arcs: [], circles: [], constraints: [k(p + 'x', 'coordinate', {point: p + 'a', axis: 'x', value: x0}), k(p + 'y', 'coordinate', {point: p + 'a', axis: 'y', value: y0}),
+        k(p + 'h1', 'horizontal', {line: p + '1'}), k(p + 'v1', 'vertical', {line: p + '2'}), k(p + 'h2', 'horizontal', {line: p + '3'}), k(p + 'v2', 'vertical', {line: p + '4'}),
+        k(p + 'w', 'length', {line: p + '1', value: 10}), k(p + 'h', 'length', {line: p + '2', value: 10})]});
+    const boxes = y0 => ({format: 'openphysics-cad', version: 13, name: 'Boxes', unit: 'mm', next_id: 100, files: [], workplanes: [],
+      commands: [rect('sketch1', 'a', 0, 0), {op: 'extrude', id: 'extrude2', sketch: 'sketch1', body: 'body3', operation: 'new', depth: 10, flip: false},
+        rect('sketch4', 'b', 10, y0), {op: 'extrude', id: 'extrude5', sketch: 'sketch4', body: 'body6', operation: 'new', depth: 10, flip: false}],
+      materials: [], bodies: [], interfaces: [], conditions: [], studies: []});
+    const exported = async y0 => (await (await tab.request.post(base + '/api/model3d/cad/step-export', {data: {doc: boxes(y0)}})).json()).text;
+    const [before, after] = [await exported(3), await exported(5)];
+    const listed = (await (await tab.request.post(base + '/api/model3d/cad/step-list', {data: {name: 'boxes.step', text: before ?? ''}})).json()).solids ?? [];
+    const digest = await tab.evaluate(async text => {
+      const bytes = new TextEncoder().encode(text), hash = await crypto.subtle.digest('SHA-256', bytes);
+      return {sha256: [...new Uint8Array(hash)].map(b => b.toString(16).padStart(2, '0')).join(''), bytes: bytes.length};
+    }, before);
+    const doc = {format: 'openphysics-cad', version: 13, name: 'Imported boxes', unit: 'mm', next_id: 20,
+      files: [{id: 'file1', name: 'boxes.step', ...digest, text: before}], workplanes: [],
+      commands: listed.map((x, i) => ({op: 'import', id: `import${2 + 2 * i}`, file: 'file1', body: `body${3 + 2 * i}`, item: x.item, occurrence: x.occurrence})),
+      materials: [], bodies: [], interfaces: [{bodies: ['body3', 'body5'], state: 'separated'}], conditions: [], studies: []};
+    await tab.setInputFiles('#session-file', {name: 'boxes.json', mimeType: 'application/json',
+      buffer: Buffer.from(JSON.stringify({format: 'openphysics-studio-session', version: 1, application: 'model3d', document: doc}))});
+    const opened = await tab.waitForSelector('#cad-step-files', {timeout: 60000}).then(() => true).catch(() => false);
+    const settle = async () => { await tab.waitForTimeout(300);
+      await tab.waitForFunction(() => document.querySelector('#mp-messages')?.dataset.m3State === 'checked', null, {timeout: 60000}).catch(() => {});
+      await tab.waitForTimeout(300); };
+    const flagged = () => tab.evaluate(() => [...document.querySelectorAll('#cad-contact-rows li[data-flagged="true"]')].map(li => [li.dataset.contact, li.dataset.status]));
+    const result = {opened, listed: listed.length, open: await flagged()};
+    await tab.setInputFiles('#cad-step-files input[data-replace-file="file1"]', {name: 'boxes-moved.step', mimeType: 'application/step', buffer: Buffer.from(after)});
+    await settle();
+    result.replaced = await flagged();
+    result.undoTitle = await tab.getAttribute('#undo-edit', 'title');
+    await tab.click('#undo-edit'); await settle();
+    result.undone = await flagged();
+    await tab.click('#redo-edit'); await settle();
+    result.redone = await flagged();
+    await tab.close();
+    check('CU stage 7c: Replace… of a STEP file flags the changed pair; Undo takes the flag back with the file, Redo restores it',
+      opened && result.listed === 2 && result.open.length === 0
+      && JSON.stringify(result.replaced) === '[["~body3|body5","changed"]]' && /Replace boxes\.step by boxes-moved\.step/.test(result.undoTitle ?? '')
+      && result.undone.length === 0 && JSON.stringify(result.redone) === '[["~body3|body5","changed"]]', result);
   }
 
   // ---- AS: a version 13 assembly on the stage 7a worker and server ----

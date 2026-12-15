@@ -93,10 +93,17 @@ export function createModel3dView(ctx){
    cadResult=answer.reply;
    // stage 7c section 1.5: a document opened (a new history) lists its inert entries again; a change's rows
    // flag its changed and ambiguous pairs; every answer reads the states again
+   // the flags of each step live in its history entry: Undo and Redo restore them with the document
    if(!edit&&contactsHistory!==h){contactsHistory=h;cadContacts.reopen(doc,cadResult);}
-   else{if(answer.contacts)cadContacts.afterMatch(answer.contacts,doc,cadAssembly.cadAssemblyNotice(doc)?.interfaces);cadContacts.refresh(doc,cadResult);}
+   else{
+    if(edit&&answer.contacts)cadContacts.afterMatch(answer.contacts,doc,cadAssembly.cadAssemblyNotice(doc)?.interfaces);
+    else if(!edit&&h.state?.contacts)cadContacts.restore(h.state.contacts);
+    cadContacts.refresh(doc,cadResult);
+   }
+   h.setState({...(h.state??{}),contacts:cadContacts.snapshot()});
   // the refused document goes along: its path names a command the model on screen may not have
-  }else{cadMessage=answer.refused;cadCode=answer.code;cadRefused={code:answer.code,params:answer.params??{},path:answer.path??null,doc:edit?candidate:null};}
+  }else{if(edit&&h.state?.contacts)cadContacts.restore(h.state.contacts);      // a refused choice confirms nothing
+   cadMessage=answer.refused;cadCode=answer.code;cadRefused={code:answer.code,params:answer.params??{},path:answer.path??null,doc:edit?candidate:null};}
   checking=false;ctx.onHistory();if(shown)ctx.render();
  }
  const currentComponent=()=>doc.geometry.components[componentName(doc)];
