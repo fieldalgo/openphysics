@@ -427,6 +427,12 @@ Stage 5a. The [version 7 contract](cad_document_v7.md) fixes how Studio reads an
 
 **STEP files in session files.** A model whose document or runs hold STEP files is saved as a model3d session of version 3. It holds each file's text once, in a top-level `texts` table keyed by the text's SHA-256, in the order the texts first appear (the document, then the runs). The document and each run keep their file entries without `text`. Reading puts every text back, so each document and record is restored exactly. The table must hold only texts whose SHA-256 is their key, every one of them used, and only in a CAD session; otherwise the file is refused, for example *The model3d session holds a file text that no document uses (SHA-256 …).* Browser recovery and the 16 MiB size question of File › Save count each text once. A session without STEP files is written as before, byte for byte. Studio builds before version 7 refuse version 3 as newer than they read.
 
+**Memory during the solve.** Every solve runs under the study memory limit (8192 MB by default). If a
+solve reaches it, the run stops, nothing is saved, and Studio says so with the limit and the solve's
+peak memory, and suggests a larger mesh size; in a sweep only that point is refused. The cap is best
+effort: it is checked every 20 ms, so a fast-growing solve can pass the limit by up to about a fifth of
+its peak before it is stopped.
+
 **Refusals.** Studio words each new refusal from its code and parameters in English and Korean. The CAD kernel's own English text, when a refusal carries one, stays in the log and the details view.
 
 - **File checks.** A file that is not UTF-8 text with only CR, LF and TAB as control characters is refused before any request; Studio does not convert files. So is a file that would take the model's files past 10 MiB together.
