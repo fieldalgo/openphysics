@@ -343,23 +343,26 @@ when E has no table), and its maps one displacement field per saved time. The me
 12 and its thresholds before solving are unchanged.
 
 **Advisory memory of a coupled run.** A coupled run holds its parts at once, where version 12 takes a
-study as the larger of its parts, so the version 12 model reports 1.23 to 2.56 times less than a
+study as the larger of its parts, so the version 12 model reports 1.23 to 2.84 times less than a
 coupled run's measured peak. The estimate route therefore shows, as advice only, for a study whose
 estimate has `coupling`: the largest of the version 12 estimate, the per-path terms (version 12 section
-15) and the coupled sum `145 + 2.24 × (k_h + k_s + k_e) × T / 1000` MB, with `k_h` the heat part's
+15) and the coupled sum `145 + 2.49 × (k_h + k_s + k_e) × T / 1000` MB, with `k_h` the heat part's
 slope of version 12 (2.493 transient, 1.851 steady), `k_s` the structure's (9.061, whenever the run
 solves a structure, any `thermo_structural`) and `k_e` the electric part's (3.262, whenever the run
 solves an electric part, a `joule` heat study coupled or not, also under a coupled thermo-elastic
 study), each 0 for a part the run does not solve. Counting every part the run solves is the
 conservative reading: a thermo-elastic run over a Joule heat study was not measured. The
-factor 2.24 makes every measured coupled run at most 0.95 of the sum: track B on the plate, at commit
-77c0695c5 (steel free to expand, coupled thermo-elastic: 1050.6, 1377.6 and at least 4436.2 MB at h
-0.46, 0.41 and 0.31 mm, 56 089, 77 663 and 175 442 tetrahedra, 1.60, 1.48 and at least 1.19 times
-the uncoupled run; CJ1, coupled Joule: 404.7, 525.8 and 1361.1 MB, 1.42, 1.46 and 1.64 times, the
-run at h 0.31 complete, 90 iterations in 1840.2 s, its peak read as `VmHWM`, 0.57 of the sum), where
-the steel run at h 0.31 stopped at the time limit and its sampled peak is a lower bound; the largest
-ratio to the sum is 0.945 (steel at h 0.31). The factor thus rests on a lower bound: it is refitted
-upward, by the same rule, if the complete steel run at h 0.31 needs it. The figure refuses nothing: the
+factor 2.49 makes every measured coupled run at most 0.95 of the sum: track B on the plate, at commit
+77c0695c5 (steel free to expand, coupled thermo-elastic: 1050.6, 1377.6 and 4918.0 MB at h 0.46,
+0.41 and 0.31 mm, 56 089, 77 663 and 175 442 tetrahedra, 1.60, 1.48 and 1.32 times the uncoupled run,
+the run at h 0.31 complete, 60 iterations in 5583 s; CJ1, coupled Joule: 404.7, 525.8 and 1361.1 MB,
+1.42, 1.46 and 1.64 times, the run at h 0.31 complete, 90 iterations in 1840.2 s; the peaks at h 0.31
+read as `VmHWM`). The largest ratio to the sum is 0.947, steel at h 0.31, which sets the factor (2.48
+would give 0.951); every other run is at most 0.60. Stage 7b first set 2.24 on a lower bound of that run
+(4436.2 MB, sampled before it stopped at the time limit) and refitted it upward when the complete run
+exceeded it. With the measured factors of that run (SuperLU's entries) the summed model of the parts,
+`145 + 3.0 × T / 1000 + 14 × F / 10⁶` over the structure's and the heat's F, gives 4826.2 MB, 0.98 of
+the peak; where the remaining memory goes was not measured. The figure refuses nothing: the
 thresholds before solving stay those of version 12, and the memory cap above holds the run.
 
 **The advice in the estimate.** Every estimate that is not a refusal, a run's and each sweep point's,
