@@ -309,3 +309,12 @@ values (skipped where the libraries are absent; the backend CI job runs them).
   `effective_area(..., include_longitudinal=True)`. Studio shows that effective
   area, not these kernels. The simcase normalisations (`"peak"`) are reproduced here
   for comparison only.
+
+## Platform limits
+
+Recorded from the report-only platform run 49356487510 (main `edf38e58d`); the threshold is unchanged and the
+test stays as it is, so on the platforms named below it fails in report-only runs.
+`tests/galerkin/test_waveguide_public_frames.py::test_cross_frame_against_simcase_micrometre_kernel_frame[pml_leaky_slab]`
+asserts that the public frame's effective indices agree with the simcase micrometre kernel frame within 1e-12
+relative (margin = difference / 1e-12 <= 1). Largest index margin: Linux 0.859; macOS-15 1.455 (the fifth
+mode). The other three cases and Windows-2022 met it in that run.

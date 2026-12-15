@@ -142,3 +142,11 @@ OPENPHYSICS_REQUIRE_CROSSCHECK=1 python -m pytest -q tests/sipi/test_conductor.p
 
 [Shared-mesh frequency-line input](line_model.md) combines this extraction with
 the other material/conductor components and saves the complete input as JSON.
+
+## Platform limits
+
+Recorded from the report-only platform run 49356487510 (main `edf38e58d`); the threshold is unchanged and the
+test stays as it is, so on the platforms named below it fails in report-only runs.
+`tests/sipi/test_conductor.py::test_coupled_resistance_refinement_and_return_currents` asserts that the
+coupled resistance changes by less than 0.05 of its largest entry between the coarse and the fine refinement.
+Measured ratio: Linux 0.0408; macOS-15 0.05015 (1.916 / 38.21). Windows-2022 met it in that run.

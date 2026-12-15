@@ -315,3 +315,11 @@ Timoshenko 바이메탈 식(보 이론)과 1.3 % 이내이며 2 %로 검사한�
 없다(Python [과도](../galerkin/transient_thermal_mechanical.md)·[처방 온도](../galerkin/prescribed_temperature_thermoelasticity.md)
 흐름은 Python 전용). 구조적으로 유효한 모델도 수치적으로 실패할 수 있다(비압축성에 가까운 평면변형률,
 극단적 종횡비). 입력 검증 통과는 정확도 보증이 아니다.
+
+## 플랫폼 한계
+
+보고 전용 플랫폼 실행 49356487510(main `edf38e58d`)에서 기록했습니다. 문턱은 바꾸지 않았고 시험도 그대로라서, 아래에 적은 플랫폼은 보고 전용 실행에서 실패로 남습니다.
+`tests/simcase/test_mechanics_regions.py::test_r4_lame_thick_cylinder_converges_at_second_order`는 Lamé 두꺼운
+원통에서 이웃 수준 사이 수렴 차수가 1.8 이상이라고 단언합니다. 측정 차수(괄호는 세 수준의 오차): Linux 2.215, 1.892(1.441e-2, 3.103e-3, 8.364e-4),
+Windows-2022 1.763, 1.937(1.045e-2, 3.079e-3, 8.043e-4), macOS-15 1.738, 1.880(1.042e-2, 3.123e-3, 8.484e-4).
+가장 거친 수준의 오차가 플랫폼마다 다르고(그곳의 영역 메시가 다름), 첫 차수가 Windows와 macOS에서 1.8 아래입니다.

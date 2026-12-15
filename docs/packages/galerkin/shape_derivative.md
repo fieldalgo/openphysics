@@ -659,3 +659,12 @@ extrapolated difference for every case (plain difference: 7.1e-9 to 1.5e-6); the
 criterion is unchanged. This deviation is recorded here. W3's
 stored value was measured before the registration (it records that measurement;
 the independent check with a criterion fixed beforehand is W2).
+
+## Platform limits
+
+Recorded from the report-only platform run 49356487510 (main `edf38e58d`); the threshold is unchanged and the
+test stays as it is, so on the platforms named below it fails in report-only runs.
+`tests/galerkin/test_shape_derivative_3d.py::test_review_a_clustered_root_never_admits_an_inverted_step`
+asserts that the admissible interval of a uniform contraction whose volumes all vanish at t = 1e-3 (a triple
+root) ends in (1e-3 (1 - 1e-4), 1e-3]. Measured end: Linux 9.99996e-4; macOS-15 1.0000034e-3, past the root by
+3.4e-9 relative. Windows-2022 met it in that run.

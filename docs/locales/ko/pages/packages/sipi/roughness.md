@@ -115,3 +115,10 @@ a=.5 mm, b=2 mm, 방사 셀 64/128/256, 각방향 256에서 거친 R·내부 L �
 ```sh
 OPENPHYSICS_REQUIRE_CROSSCHECK=1 python -m pytest -q tests/sipi/test_roughness.py tests/sipi/test_conductor.py tests/sipi/test_line_model.py
 ```
+
+## 플랫폼 한계
+
+보고 전용 플랫폼 실행 49356487510(main `edf38e58d`)에서 기록했습니다. 문턱은 바꾸지 않았고 시험도 그대로라서, 아래에 적은 플랫폼은 보고 전용 실행에서 실패로 남습니다.
+`tests/sipi/test_roughness.py::test_coupled_r_and_internal_l_refinement`는 거친 면의 결합 저항과 내부 인덕턴스가 거친 세분과 고운 세분
+사이에서 최대 성분의 0.05보다 덜 바뀐다고 단언합니다. 저항의 측정 비: Linux 0.0408, macOS-15 0.05015(3.556 / 70.91). 그 실행에서 Windows-2022는
+충족했습니다.
