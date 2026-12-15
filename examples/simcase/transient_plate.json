@@ -1,0 +1,70 @@
+{
+  "openphysics": "0.3",
+  "name": "Aluminium cantilever plate, transient response to a step load",
+  "geometry": {
+    "version": 1,
+    "components": {
+      "plate": {
+        "dimension": "3d",
+        "length_unit": "mm",
+        "domain": {
+          "xmin": 0,
+          "xmax": 100,
+          "ymin": 0,
+          "ymax": 20,
+          "zmin": 0,
+          "zmax": 5
+        },
+        "background": {
+          "material": null
+        },
+        "features": [
+          {
+            "name": "plate",
+            "type": "layers",
+            "z0": 0,
+            "layers": [
+              {
+                "name": "plate",
+                "thickness": 5,
+                "material": "aluminium"
+              }
+            ]
+          }
+        ]
+      }
+    }
+  },
+  "materials": {
+    "aluminium": {
+      "youngs_modulus": "70 GPa",
+      "poisson_ratio": 0.33,
+      "mass_density": "2700 kg/m^3"
+    }
+  },
+  "physics": {
+    "response": {
+      "type": "mechanics.transient3d",
+      "supports": {
+        "left": "fixed"
+      },
+      "gauge_pressure": {
+        "z1": "1 kPa"
+      }
+    }
+  },
+  "mesh": {
+    "element_size": "2.5 mm"
+  },
+  "study": {
+    "type": "transient",
+    "time": {
+      "unit": "us",
+      "values": [0, 45, 90, 135, 180, 225, 270, 315, 360, 405, 450, 495, 540, 585, 630, 675, 720, 765, 810, 855, 900, 945, 990, 1035, 1080, 1125, 1170, 1215, 1260, 1305, 1350, 1395, 1440, 1485, 1530, 1575, 1620, 1665, 1710, 1755, 1800, 1845, 1890, 1935, 1980, 2025, 2070, 2115, 2160, 2205, 2250, 2295, 2340, 2385, 2430, 2475, 2520, 2565, 2610, 2655, 2700, 2745, 2790, 2835, 2880, 2925, 2970, 3015, 3060, 3105, 3150, 3195, 3240, 3285, 3330, 3375, 3420, 3465, 3510, 3555, 3600]
+    }
+  },
+  "results": {
+    "save_fields": true,
+    "plots": false
+  }
+}

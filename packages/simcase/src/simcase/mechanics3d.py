@@ -1045,11 +1045,11 @@ def _slots_elastic():
 
 
 def _refuse_03_elastic(tree):
-    """A mechanics.elasticity3d, mechanics.modes3d, mechanics.buckling3d or mechanics.harmonic3d document has a
-    version 1 block with one ``3d`` component."""
+    """A mechanics.elasticity3d, .modes3d, .buckling3d, .harmonic3d or .transient3d document has a version 1
+    block with one ``3d`` component."""
     physics = tree.get("physics") if isinstance(tree, dict) else None
     entry = next(iter(physics.values()), None) if isinstance(physics, dict) and physics else None
-    kind = (entry.get("type") if isinstance(entry, dict) and entry.get("type") in (MODES, BUCKLING, HARMONIC)
+    kind = (entry.get("type") if isinstance(entry, dict) and entry.get("type") in (MODES, BUCKLING, HARMONIC, TRANSIENT)
             else ELASTIC)
     g = tree.get("geometry") if isinstance(tree, dict) else None
     comps = g.get("components") if isinstance(g, dict) else None
@@ -1483,9 +1483,9 @@ def _slots_mechanics3d():
     for row in overrides:
         if row["pattern"] == "materials.*":
             row["reads"] = {**row["reads"], MODES: list(MODES_KEYS), BUCKLING: list(BUCKLING_KEYS),
-                            HARMONIC: list(HARMONIC_KEYS)}
+                            HARMONIC: list(HARMONIC_KEYS), TRANSIENT: list(TRANSIENT_KEYS)}
     return tuple([row for row in elastic if row["kind"] != "override"] + _slots_modes() + _slots_buckling()
-                 + _slots_harmonic() + overrides)
+                 + _slots_harmonic() + _slots_transient() + overrides)
 
 
 def _type(doc):
@@ -2406,23 +2406,386 @@ def summary_harmonic3d(doc) -> str:
         f"  result: {RESULT_FORMAT_HARMONIC}; layout: {FIELD_LAYOUT_HARMONIC}"])
 
 
+# ============================================================================= mechanics.transient3d
+
+TRANSIENT = "mechanics.transient3d"
+RESULT_FORMAT_TRANSIENT = "mechanics.transient3d-result-v1"
+FIELD_LAYOUT_TRANSIENT = "transient3d-p1-node-tet-regions-v1"
+TRANSIENT_KEYS = MODES_KEYS
+#: the most study times one document asks
+MAXIMUM_TRANSIENT_TIMES = 2001
+#: the doubles the per-time arrays may hold, S (15N + 9T): about 400 MB at 8 bytes each
+MAXIMUM_TRANSIENT_VALUES = 50_000_000
+TRANSIENT_ENERGIES = ("kinetic_energy", "strain_energy", "dissipated_energy", "external_work")
+TRANSIENT_FIELDS = {
+    "node_coordinates": ("node_coordinates", "nodes", ["x", "y", "z"]),
+    "tetrahedra": (None, "tetrahedron_connectivity", None),
+    "tetrahedron_regions": (None, "tetrahedra", None),
+    "time": ("time", "times", None),
+    "displacement": ("displacement", "times_nodes", ["x", "y", "z"]),
+    "velocity": ("velocity", "times_nodes", ["x", "y", "z"]),
+    "acceleration": ("acceleration", "times_nodes", ["x", "y", "z"]),
+    "applied_force": ("applied_force", "times_nodes", ["x", "y", "z"]),
+    "reaction_force": ("reaction_force", "times_nodes", ["x", "y", "z"]),
+    "stress": ("stress", "times_tetrahedra", list(_T)),
+    **{key: (key, "times", None) for key in TRANSIENT_ENERGIES},
+    "prescribed_node_ids": (None, "prescribed_dofs", None),
+    "prescribed_components": (None, "prescribed_dofs", None),
+}
+
+
+def _slots_transient():
+    p = "physics.*{" + TRANSIENT + "}"
+
+    def q(key, quantity, forms=("QS", "AV"), kind="quantity", **extra):
+        return {"pattern": f"{p}.{key}", "kind": kind, "quantity": quantity, "forms": list(forms), **extra}
+
+    def obj(key, **extra):
+        return {"pattern": f"{p}.{key}", "kind": "structural", "forms": ["OBJECT"], **extra}
+
+    def refused(key, message, code="E-CONTRACT"):
+        return {"pattern": f"{p}.{key}", "kind": "refused", "code": code, "message": message}
+
+    no_heat = f"{TRANSIENT} has no heat; use mechanics.thermoelastic3d"
+    at_rest = f"{TRANSIENT} starts at rest (zero displacement and velocity); a given initial state is not taken yet"
+    out = [{"pattern": f"{p}.type", "kind": "enum", "values": [TRANSIENT], "required": True},
+           obj("supports", required=True),
+           {"pattern": f"{p}.supports.*", "kind": "enum", "values": list(SUPPORT_KINDS)},
+           obj("traction"), q("traction.*", "traction", ("SL", "TA")),
+           obj("gauge_pressure"), q("gauge_pressure.*", "gauge_pressure"),
+           q("body_force_density", "body_force_density", ("SL", "TA"), default=None,
+             default_reason="absent: no body force (no value is assumed)"),
+           q("mass_proportional_damping_coefficient", "mass_proportional_damping_coefficient", default=None,
+             default_reason="absent: no mass-proportional damping (alpha = 0)"),
+           q("stiffness_proportional_damping_coefficient", "stiffness_proportional_damping_coefficient",
+             default=None, default_reason="absent: no stiffness-proportional damping (beta = 0)"),
+           refused("initial_displacement", at_rest),
+           refused("initial_velocity", at_rest),
+           refused("prescribed_displacement", f"{TRANSIENT} takes supports: {{boundary: \"fixed\" | \"roller\"}}; "
+                   "a transient support holds its components at zero"),
+           refused("gravitational_acceleration", "gravity needs a body force here; give the weight as "
+                   "body_force_density"),
+           refused("force", "point loads are not supported; give a traction on a boundary"),
+           refused("absolute_pressure", "an absolute pressure is not a load; give the gauge_pressure (the pressure "
+                   "above the surroundings)", "E-ABSOLUTE-AS-LOAD"),
+           refused("mode_count", f"{TRANSIENT} integrates in time; mode_count belongs to mechanics.modes3d"),
+           refused("frequency", f"{TRANSIENT} integrates in time over study.time; frequency belongs to "
+                   "mechanics.harmonic3d"),
+           refused("plane", f"{TRANSIENT} solves the 3d body; plane is a 2D key")]
+    out += [refused(key, f"{TRANSIENT} takes it from materials.<m>") for key in TRANSIENT_KEYS]
+    out += [refused(key, no_heat) for key in ("stress_free_temperature", "prescribed_temperature",
+                                               "inward_heat_flux", "convection", "heat_source_density",
+                                               "linear_expansion_coefficient")]
+    return out
+
+
+def transient_times(doc) -> list:
+    """The study times in s: 2 to ``MAXIMUM_TRANSIENT_TIMES``, strictly increasing."""
+    from .transient_thermal_contract import study_times_03
+    times = study_times_03(doc)
+    if len(times) > MAXIMUM_TRANSIENT_TIMES:
+        _refuse(f"study.time: {len(times)} times; {TRANSIENT} takes at most {MAXIMUM_TRANSIENT_TIMES}", "study.time",
+                "E-DOMAIN")
+    return [float(t) for t in times]
+
+
+def validate_transient3d(doc) -> None:
+    if doc.si is None:
+        _refuse(f"{TRANSIENT} reads format 0.3 documents only (\"openphysics\": \"0.3\")", "openphysics", "E-FORMAT")
+    doc.sole_physics()
+    name, p = next(iter(doc.si["physics"].items()))
+    if not isinstance(name, str) or not name.isidentifier():
+        _refuse("physics: name must be an identifier", f"physics.{name}")
+    path = f"physics.{name}"
+    mesh = doc.si.get("mesh") or {}
+    if "element_size" not in mesh:
+        _refuse(f'mesh.element_size: required by {TRANSIENT} (for example "0.5 mm")', "mesh.element_size",
+                "E-KEY-MISSING")
+    for key in ("subdivision_count", "minimum_angle", "grading"):
+        if key in (doc.data.get("mesh") or {}):
+            _refuse(f"mesh.{key}: {TRANSIENT} does not take {key}", f"mesh.{key}", "E-KEY-UNKNOWN")
+    plan = t3._plan(doc)
+    comp = doc.component
+    check_materials(doc, plan, TRANSIENT_KEYS, TRANSIENT)
+    if not p.get("supports"):
+        _refuse(f"{path}.supports: give at least one support, such as {{\"z0\": \"fixed\"}}", f"{path}.supports",
+                "E-KEY-MISSING")
+    for key, need in _ELASTIC_BOUNDARY_KEYS:
+        for boundary in p.get(key) or {}:
+            _check_name(plan, comp, boundary, f"{path}.{key}.{boundary}", need)
+    traction = p.get("traction") or {}
+    for boundary, vector in traction.items():
+        _vector3(vector, f"{path}.traction.{boundary}", "traction")
+    for boundary in p.get("gauge_pressure") or {}:
+        if boundary in traction:
+            _refuse(f"{path}.gauge_pressure.{boundary}: {boundary!r} also has a traction; give that boundary one "
+                    "entry", f"{path}.gauge_pressure.{boundary}")
+    if p.get("body_force_density") is not None:
+        _vector3(p["body_force_density"], f"{path}.body_force_density", "body_force_density")
+    if not (traction or p.get("gauge_pressure") or p.get("body_force_density") is not None):
+        _refuse(f"{path}: a transient response needs a load: give a traction, a gauge_pressure or a "
+                "body_force_density (each acts from the first study time on, a step load)", path, "E-KEY-MISSING")
+    for key in DAMPING_KEYS:
+        if p.get(key) is not None and not (p[key] >= 0 and math.isfinite(p[key])):
+            _refuse(f"{path}.{key}: a damping coefficient is finite and at least 0", f"{path}.{key}", "E-DOMAIN")
+    named = [k for key in ("supports",) + LOAD_KEYS for k in p.get(key) or {}]
+    support_notes(doc, plan, comp, named, path)
+    if doc.si["study"].get("type") != "transient":
+        _refuse(f'study.type: {TRANSIENT} takes {{"type": "transient", "time": {{"unit": "s", "values": [...]}}}}',
+                "study.type")
+    transient_times(doc)
+    if doc.si["results"].get("plots"):
+        _refuse(f"results.plots: {TRANSIENT} is headless; plots=true is not supported", "results.plots")
+
+
+def transient_inputs(doc, mesh, fixed):
+    """The keyword arguments of ``galerkin.solve_structural_transient_3d`` besides the traction."""
+    _name, p = next(iter(doc.si["physics"].items()))
+    materials = doc.si["materials"]
+    table = t3._region_materials(doc, mesh)
+    kwargs = elastic_inputs(doc, mesh, fixed)
+    kwargs["mass_density"] = {r: float(materials[m]["mass_density"]) for r, m in table.items()}
+    kwargs["time"] = np.array(transient_times(doc), dtype=float)
+    for key in DAMPING_KEYS:
+        kwargs[key] = None if p.get(key) is None else float(p[key])
+    return kwargs
+
+
+def _check_transient_size(doc, mesh):
+    s = len(transient_times(doc))
+    values = s * (15 * int(mesh.num_nodes) + 9 * int(mesh.num_tets))
+    if values > MAXIMUM_TRANSIENT_VALUES:
+        _refuse(f"study.time: {s} times on this mesh hold {values:,} values in the displacement, velocity, "
+                f"acceleration, force and stress arrays, above {MAXIMUM_TRANSIENT_VALUES:,}; give fewer study times or "
+                "a coarser mesh", "study.time", "E-DOMAIN")
+
+
+def run_transient3d(doc, verbose=True):
+    doc.validate()
+    doc = doc.copy()
+    doc.validate()
+    t0 = time.perf_counter()
+    from .geometry_document import GeometryError
+    try:
+        mesh, route, built = t3.build(doc)
+    except GeometryError as exc:
+        raise DocumentError(str(exc), path=exc.path, code=exc.code) from exc
+    return _solve_transient(doc, mesh, route, built, time.perf_counter() - t0, verbose)
+
+
+def solve_transient3d(doc, mesh, verbose=True):
+    """Solve a ``mechanics.transient3d`` document on an existing mesh (``build_thermal3d_mesh``'s result, or its
+    ``mesh3d_from_arrays`` read-back): ``simcase.run``'s result, bit for bit."""
+    doc, mesh, route, built = _accepted(doc, mesh, "solve_transient3d", TRANSIENT)
+    return _solve_transient(doc, mesh, route, built, 0.0, verbose)
+
+
+def transient3d_supports(document, mesh) -> dict:
+    """The displacement components each support of a ``mechanics.transient3d`` document holds on a mesh, as
+    ``elasticity3d_supports`` gives them."""
+    doc, mesh, _route, built = _accepted(document, mesh, "transient3d_supports", TRANSIENT)
+    _fixed, _by_key, axes = support_inputs(doc, mesh, built)
+    return {key: tuple("xyz"[c] for c in comps) for key, comps in axes.items()}
+
+
+def check_transient3d(document, mesh) -> None:
+    """Refuse a ``mechanics.transient3d`` document on a mesh as ``run`` refuses it before the solve: the size
+    bounds, the supports, a free motion and the loads."""
+    doc, mesh, route, built = _accepted(document, mesh, "check_transient3d", TRANSIENT)
+    check_size(mesh, _modes_bound())
+    _check_transient_size(doc, mesh)
+    fixed, supports, _axes = support_inputs(doc, mesh, built)
+    check_rigid_motions(doc, mesh, fixed, route)
+    _load_inputs(doc, mesh, built, fixed, supports)
+
+
+def _solve_transient(doc, mesh, route, built, t_mesh, verbose):
+    from galerkin.structural_transient3d import solve_structural_transient_3d
+    name, _p = doc.sole_physics()
+    path = f"physics.{name}"
+    doc.diagnostics.extend(t3.mesh_diagnostics(doc, mesh, route, built))
+    t0 = time.perf_counter()
+    check_size(mesh, _modes_bound())
+    _check_transient_size(doc, mesh)
+    fixed, supports, axes = support_inputs(doc, mesh, built)
+    check_rigid_motions(doc, mesh, fixed, route)
+    traction, load_mesh = _load_inputs(doc, mesh, built, fixed, supports)
+    kwargs = transient_inputs(doc, mesh, fixed)
+    t_mesh += time.perf_counter() - t0
+    t0 = time.perf_counter()
+    try:
+        history = solve_structural_transient_3d(load_mesh, traction=traction or None, **kwargs)
+    except ValueError as exc:
+        text = str(exc)
+        if "floating-point range" in text or "nonfinite" in text or "not finite" in text:
+            _refuse(f"{path}: {text}; check the materials, the loads, the study times and the damping", path,
+                    "E-DOMAIN")
+        if text.startswith("time must"):
+            _refuse(f"study.time: {text}", "study.time", "E-DOMAIN")
+        raise DocumentError(f"{path}: the transient solve failed: {text}", path=path, code="E-CONTRACT") from exc
+    t_solve = time.perf_counter() - t0
+    result = Transient3DRunResult(doc, mesh, history, route, supports, {"mesh": t_mesh, "solve": t_solve}, built,
+                                  axes)
+    amplitude = result.maximum_displacement_magnitude
+    printed = [doc.summary(), f"{len(history.time)} times, {history.time[0]:.12g} to {history.time[-1]:.12g} s; "
+               f"largest |u| {float(np.max(amplitude)):.6g} m at {float(history.time[int(np.argmax(amplitude))]):.12g} s"]
+    from .thermal import log_lines_03
+    result.log = log_lines_03(doc, printed)
+    if verbose:
+        print("\n".join(printed))
+    result.summary()
+    return result
+
+
+class Transient3DRunResult:
+    """The result of a ``mechanics.transient3d`` run: the mesh, the response at every study time
+    (``StructuralTransient3DResult``) and the route."""
+
+    result_format = RESULT_FORMAT_TRANSIENT
+    field_layout = FIELD_LAYOUT_TRANSIENT
+    save = _SolidResult.save
+
+    def __init__(self, doc, mesh, history, route, supports, timings, built=None, axes=None):
+        self.doc = doc
+        self.mesh = mesh
+        self.history = history
+        self.route = route
+        self.supports = supports
+        self.axes = axes
+        self.timings = timings
+        self.built = built
+        self.log = []
+
+    def __getattr__(self, name):
+        if name in ("time", "displacement", "velocity", "acceleration", "stress", "applied_force",
+                    "reaction_force") + TRANSIENT_ENERGIES:
+            return getattr(self.__dict__["history"], name)
+        raise AttributeError(name)
+
+    @property
+    def maximum_displacement_magnitude(self) -> np.ndarray:
+        """m, per study time: the largest |u| over the nodes."""
+        return np.linalg.norm(np.asarray(self.history.displacement, dtype=float), axis=2).max(axis=1)
+
+    def reaction_force_by_support(self) -> dict:
+        """N, per support in document order: (S, 3), the sum of the reactions on the components it holds."""
+        reaction = np.asarray(self.history.reaction_force, dtype=float)
+        out = {}
+        for key, pairs in self.supports.items():
+            total = np.zeros((reaction.shape[0], 3))
+            for node, c in pairs:
+                total[:, c] += reaction[:, node, c]
+            out[key] = total
+        return out
+
+    def arrays(self) -> dict:
+        dofs = sorted(pair for pairs in self.supports.values() for pair in pairs)
+        h = self.history
+        s = len(h.time)
+        out = {"node_coordinates": np.asarray(self.mesh.nodes, dtype=float),
+               "tetrahedra": np.asarray(self.mesh.tets, dtype=np.int64),
+               "tetrahedron_regions": np.asarray(self.mesh.regions, dtype=np.int64),
+               "time": np.asarray(h.time, dtype=float)}
+        for key in ("displacement", "velocity", "acceleration", "applied_force", "reaction_force"):
+            out[key] = np.asarray(getattr(h, key), dtype=float)
+        out["stress"] = np.asarray(h.stress, dtype=float).reshape(s, -1, 9)
+        for key in TRANSIENT_ENERGIES:
+            out[key] = np.asarray(getattr(h, key), dtype=float)
+        out["prescribed_node_ids"] = np.array([n for n, _ in dofs], dtype=np.int64)
+        out["prescribed_components"] = np.array([c for _, c in dofs], dtype=np.int64)
+        return out
+
+    def summary(self) -> dict:
+        from . import results_common
+        vo = results_common.value_object
+        ta = results_common.tagged_array
+        doc = self.doc
+        name, p = next(iter(doc.si["physics"].items()))
+        arrays = self.arrays()
+        fields = {k: {"quantity": TRANSIENT_FIELDS[k][0], "location": TRANSIENT_FIELDS[k][1], "shape": list(a.shape),
+                      "components": TRANSIENT_FIELDS[k][2]} for k, a in arrays.items()}
+        maps = results_common.field_maps(fields)
+        del maps["field_time_axes"]
+        materials = doc.si["materials"]
+        table = t3._region_materials(doc, self.mesh)
+        vol = self.mesh.volumes()
+        h = self.history
+        result = {"name": doc.si["name"], "physics_name": name, "physics_type": TRANSIENT,
+                  **results_common.envelope(doc, result_format=self.result_format, field_layout=self.field_layout,
+                                            timing_=results_common.timing(self.timings["mesh"],
+                                                                          self.timings["solve"])),
+                  **maps,
+                  "mesh_route": self.route,
+                  "region_names": list(self.mesh.region_names),
+                  "regions": {r: {"material": table[r], "tetrahedra": int(np.sum(self.mesh.regions == i)),
+                                  "volume": vo(float(vol[self.mesh.regions == i].sum()), "volume")}
+                              for i, r in enumerate(self.mesh.region_names)},
+                  "materials": {m: {key: vo(v, key) if isinstance(v, (int, float)) and not isinstance(v, bool)
+                                    else copy.deepcopy(v) for key, v in spec.items()}
+                                for m, spec in materials.items()},
+                  "mesh": {"nodes": int(self.mesh.num_nodes), "tetrahedra": int(self.mesh.num_tets),
+                           "boundary_tags": sorted(self.mesh.tagged_faces)},
+                  "study": {"type": "transient", "time": ta(np.asarray(h.time, dtype=float).tolist(), "time")},
+                  "time_integration": "average-acceleration Newmark (gamma 1/2, beta 1/4), from rest"}
+        result["supports"] = dict(p["supports"])
+        for key in BUCKLING_LOADS:
+            if p.get(key) is not None:
+                result[key] = copy.deepcopy(p[key])
+        for key in DAMPING_KEYS:
+            result[key] = vo(0.0 if p.get(key) is None else float(p[key]), key)
+        magnitude = self.maximum_displacement_magnitude
+        node = np.linalg.norm(np.asarray(h.displacement, dtype=float), axis=2).argmax(axis=1)
+        result["maximum_displacement_magnitude"] = ta(magnitude.tolist(), "displacement")
+        result["maximum_displacement_node"] = [int(n) for n in node]
+        result["reaction_force_by_support"] = {key: {"unit": "N", "values": force.tolist()}
+                                               for key, force in self.reaction_force_by_support().items()}
+        for key in TRANSIENT_ENERGIES:
+            result[key] = ta(np.asarray(getattr(h, key), dtype=float).tolist(), key)
+        results_common.dumps_summary(result)
+        return result
+
+
+def summary_transient3d(doc) -> str:
+    doc.validate()
+    from .thermal import _authored
+    name, p = next(iter(doc.si["physics"].items()))
+    comp = doc.component
+    route = "meshine.extrude" if t3.is_extrude_route(comp) else "meshloom (experimental)"
+    loads = [key for key in BUCKLING_LOADS if p.get(key)]
+    times = transient_times(doc)
+    damping = ", ".join(f"{key} {_authored(doc, f'physics.{name}.{key}')}" for key in DAMPING_KEYS
+                        if p.get(key) is not None) or "no damping"
+    return "\n".join([
+        f'{doc.si["name"]} (openphysics 0.3)',
+        f"  physics {name}: the transient response of a supported 3d component from rest, {len(times)} study times "
+        f"from {times[0]:.12g} to {times[-1]:.12g} s (average-acceleration Newmark)",
+        f"  component {comp.name}: {len(comp.features)} feature(s), mesh route {route}; element_size "
+        f"{_authored(doc, 'mesh.element_size')}",
+        f"  supports {dict(p.get('supports') or {})}; loads {', '.join(loads)} (constant from the first time on); "
+        f"{damping}; other exterior faces free",
+        f"  result: {RESULT_FORMAT_TRANSIENT}; layout: {FIELD_LAYOUT_TRANSIENT}"])
+
+
 # ============================================================================= the kind mechanics3d
 
-def _by_type(elastic, modes, buckling, harmonic):
+def _by_type(elastic, modes, buckling, harmonic, transient):
     def pick(doc, *args, **kwargs):
         kind = _type(doc)
-        fn = {MODES: modes, BUCKLING: buckling, HARMONIC: harmonic}.get(kind, elastic)
+        fn = {MODES: modes, BUCKLING: buckling, HARMONIC: harmonic, TRANSIENT: transient}.get(kind, elastic)
         return fn(doc, *args, **kwargs)
     return pick
 
 
 #: the static-stress and eigenfrequency kind of 3D solid mechanics
 KIND3D = register(PhysicsKind(
-    name=ELASTIC_KIND, types=frozenset({ELASTIC, MODES, BUCKLING, HARMONIC}), precedence=39,
-    validate=_by_type(validate_elasticity3d, validate_modes3d, validate_buckling3d, validate_harmonic3d),
-    run=_by_type(run_elasticity3d, run_modes3d, run_buckling3d, run_harmonic3d),
-    summary=_by_type(summary_elasticity3d, summary_modes3d, summary_buckling3d, summary_harmonic3d),
-    result_types=(Elasticity3DRunResult, Modes3DRunResult, Buckling3DRunResult, Harmonic3DRunResult),
+    name=ELASTIC_KIND, types=frozenset({ELASTIC, MODES, BUCKLING, HARMONIC, TRANSIENT}), precedence=39,
+    validate=_by_type(validate_elasticity3d, validate_modes3d, validate_buckling3d, validate_harmonic3d,
+                      validate_transient3d),
+    run=_by_type(run_elasticity3d, run_modes3d, run_buckling3d, run_harmonic3d, run_transient3d),
+    summary=_by_type(summary_elasticity3d, summary_modes3d, summary_buckling3d, summary_harmonic3d,
+                     summary_transient3d),
+    result_types=(Elasticity3DRunResult, Modes3DRunResult, Buckling3DRunResult, Harmonic3DRunResult,
+                  Transient3DRunResult),
     fresh_output=True,
     stage_refusal="{stage} is an EM 2D stage; use run(document) for 3D mechanics",
     slots=_slots_mechanics3d(), forms_03=frozenset({"v1"}), refuse_03=_refuse_03_elastic, geometry_3d=True))
