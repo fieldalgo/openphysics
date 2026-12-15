@@ -2,9 +2,9 @@
  "format": "openphysics-cad-transfer-acceptance",
  "version": 1,
  "registered": "2026-12-15",
- "registered_against": "claude/cad7d-contract 902e2a9bf (docs/packages/simcase/cad_document_v15.md, sections 9, 10 and 13)",
+ "registered_against": "claude/cad7d-contract 902e2a9bf (docs/packages/simcase/cad_document_v15.md, sections 9, 10 and 13); amended against 266e7712d, which closed the gaps E reported",
  "page": "docs/packages/simcase/cad_transfer_acceptance.md",
- "about": "CAD stage 7d (version 15): studies on different meshes and field transfer. Registered before implementation. Every expected order and limit comes from the contract (sections 9.2 to 9.4): each order bound is three quarters of its expected order (section 13). Each case names its refinement scheme (S: source fixed, target refined; B: both refined at a fixed ratio), its references and the systems it runs on. contract_gaps records what the contract text leaves open or makes unreachable, reported to the coordinator; an expectation changes only in a commit of its own once the contract answers.",
+ "about": "CAD stage 7d (version 15): studies on different meshes and field transfer. Registered before implementation. Every expected order and limit comes from the contract (sections 9.2 to 9.4): each order bound is three quarters of its expected order (section 13). Each case names its refinement scheme (S: source fixed, target refined; B: both refined at a fixed ratio), its references and the systems it runs on. contract_gaps recorded what the contract text left open or made unreachable; the contract answered every one at 266e7712d, and each case was amended in a commit of its own.",
  "references": {
   "closed_form": "a closed form written in the corpus and recomputed by test_cad_transfer_corpus.py",
   "scikit_fem": "scikit-fem 12.0.2 (BSD-3-Clause) evaluating the source P1 field at the target nodes on the source mesh; imported lazily inside the test that uses it",
@@ -402,7 +402,8 @@
     "nodes_outside_min": 1,
     "limit_mm": "dev_heat + dev_structure + max(1e-6 d, 1e-6 mm), d = 20 sqrt(3) mm",
     "contact_term_mm": 3.464101615137754e-05,
-    "max_outside_mm_le_limit": true
+    "max_outside_mm_le_limit": true,
+    "nodes_outside_by_construction": "the fine structural mesh puts its boundary nodes on the true cylinder, and the coarse heat mesh's chords lie inside the convex surface, so those nodes sit just outside it"
    },
    "contract": "v15 sections 9.4 and 13 (TR6)",
    "status": "registered"
