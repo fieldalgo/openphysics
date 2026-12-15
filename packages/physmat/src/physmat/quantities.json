@@ -411,6 +411,17 @@
    "places": ["document", "api"],
    "description": {"en": "Distance over which a refinement grades out.", "ko": "세분화가 원래 크기로 돌아가는 거리."}
   },
+  "outside_distance_limit": {
+   "dimension": {"L": 1},
+   "unit": "m",
+   "menu": ["pm", "nm", "Angstrom", "um", "mm", "cm", "m", "km", "in", "mil"],
+   "kind": "ordinary",
+   "rank": ["scalar"],
+   "domain": {"min": "0"},
+   "band": null,
+   "places": ["api"],
+   "description": {"en": "Largest distance a point of a field transfer's target mesh may lie outside the source mesh of its body (cad_document_v15.md section 9.4).", "ko": "필드 전달에서 대상 메시의 점이 그 바디의 원본 메시 밖에 놓일 수 있는 가장 큰 거리(cad_document_v15.md 9.4절)."}
+  },
   "element_growth_rate": {
    "dimension": {},
    "unit": "1",

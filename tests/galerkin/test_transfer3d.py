@@ -65,7 +65,7 @@ def test_a_point_on_shared_faces_and_edges_goes_to_the_lowest_holder_of_greatest
 
 def test_p1_interpolation_reproduces_a_linear_field_to_1e_12(meshes):
     src, tgt = meshes
-    got = T.interpolate_p1(src, linear(src.nodes), tgt)
+    got = T.interpolate_p1(src, linear(src.nodes), tgt, outside_distance_limit=0.0)
     want = linear(tgt.nodes)
     assert np.abs(got.values - want).max() <= 1e-12 * np.abs(want).max()
     assert got.nodes_outside == 0 and got.max_outside == 0.0
@@ -84,7 +84,7 @@ def test_a_node_is_located_in_its_own_body_and_an_interface_node_in_the_first(me
 def test_a_uniform_density_moves_exactly_and_each_body_keeps_its_total(meshes):
     src, tgt = (two_bodies(m) for m in meshes)
     q = np.where(T.tet_bodies(src) == 0, 3.0, 7.0)
-    out = T.transfer_conservative(src, q, tgt)
+    out = T.transfer_conservative(src, q, tgt, outside_distance_limit=0.0)
     want = np.where(T.tet_bodies(tgt) == 0, 3.0, 7.0)
     assert np.abs(out.raw - want).max() <= 1e-14 * 7 and np.abs(out.density - want).max() <= 1e-14 * 7
     vol = L[0] * L[1] * L[2]
@@ -98,7 +98,7 @@ def test_a_varying_density_keeps_each_body_total_after_the_rescale_and_reports_t
     src, tgt = (two_bodies(m) for m in meshes)
     centroid = src.nodes[src.tets].mean(axis=1)
     q = 1.0 + centroid[:, 0] ** 2 + np.where(T.tet_bodies(src) == 0, 0.0, 5.0)
-    out = T.transfer_conservative(src, q, tgt)
+    out = T.transfer_conservative(src, q, tgt, outside_distance_limit=0.0)
     vs, vt = T.volumes(src), T.volumes(tgt)
     for b in (0, 1):
         s = float(vs[T.tet_bodies(src) == b] @ q[T.tet_bodies(src) == b])
@@ -118,18 +118,18 @@ def test_points_outside_are_refused_beyond_the_body_limit_and_moved_within_it(me
     out = np.array([[1.1, 0.2, 0.1], [0.5, 0.25, 0.15], [0.5, -0.05, 0.35]])
     target = Mesh3D(np.vstack([out, out[0] + [0, 0, 1e-3]]), np.array([[0, 1, 2, 3]]))
     with pytest.raises(T.TransferRefused) as e:
-        T.interpolate_p1(src, f, target)
+        T.interpolate_p1(src, f, target, outside_distance_limit=0.0)
     assert list(e.value.nodes) == [0, 2, 3] and list(e.value.bodies) == [0, 0, 0]
     assert e.value.distances[:2] == pytest.approx([0.1, np.hypot(0.05, 0.05)], abs=1e-15)
     assert list(e.value.limits) == [0.0, 0.0, 0.0]
     assert np.allclose(e.value.points[0], out[0])
     # within reach (a per-body limit): the value at the nearest boundary point
-    got = T.interpolate_p1(src, f, target, limit={0: 0.1 + 1e-12})
+    got = T.interpolate_p1(src, f, target, outside_distance_limit={0: 0.1 + 1e-12})
     near = np.array([[1.0, 0.2, 0.1], [0.5, 0.25, 0.15], [0.5, 0.0, 0.3], [1.0, 0.2, 0.101]])
     assert got.values == pytest.approx(linear(near), abs=1e-14)
     assert got.nodes_outside == 3 and got.max_outside == pytest.approx(0.1, abs=1e-15)
     with pytest.raises(T.TransferRefused) as e:
-        T.interpolate_p1(src, f, target, limit=0.0999)
+        T.interpolate_p1(src, f, target, outside_distance_limit=0.0999)
     assert list(e.value.nodes) == [0, 3]
 
 
@@ -138,3 +138,18 @@ def test_boundary_distance_is_exact_to_faces_edges_and_corners(meshes):
     p = np.array([[0.5, 0.25, 0.15], [-0.2, 0.25, 0.15], [1.3, 0.9, 0.15], [-0.3, -0.4, -1.2]])
     want = [0.15, 0.2, np.hypot(0.3, 0.4), np.sqrt(0.3 ** 2 + 0.4 ** 2 + 1.2 ** 2)]
     assert T.boundary_distance(src, p) == pytest.approx(want, abs=1e-15)
+
+
+def test_the_outside_distance_limit_refuses_text_and_negative_values(meshes):
+    src, tgt = meshes
+    f = linear(src.nodes)
+    for bad in ("0.1", b"0.1", None, True, {0: "0.1"}):
+        with pytest.raises(TypeError):
+            T.interpolate_p1(src, f, tgt, outside_distance_limit=bad)
+        with pytest.raises(TypeError):
+            T.transfer_conservative(src, np.ones(len(src.tets)), tgt, outside_distance_limit=bad)
+    for bad in (-1e-9, {0: -1.0}, float("nan")):
+        with pytest.raises(ValueError):
+            T.interpolate_p1(src, f, tgt, outside_distance_limit=bad)
+    with pytest.raises(TypeError):
+        T.interpolate_p1(src, f, tgt)    # keyword-only and required: no silent default
