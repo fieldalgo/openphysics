@@ -373,7 +373,8 @@ def interpolate_p1(source_mesh: Mesh3D, values, target_mesh: Mesh3D, *, outside_
     missing from the dict has limit 0. A node outside its body's source mesh within the limit takes the
     value at its nearest boundary point; beyond it the call raises :class:`TransferRefused`. A one-shot
     :meth:`TransferPlan.interpolate`."""
-    plan = TransferPlan(source_mesh, target_mesh, _checked_limit(outside_distance_limit), prepared)
+    plan = TransferPlan(source_mesh, target_mesh, _checked_limit(outside_distance_limit), prepared,
+                        moves="interpolate")
     return plan.interpolate(values)
 
 
@@ -432,7 +433,8 @@ def transfer_conservative(source_mesh: Mesh3D, density, target_mesh: Mesh3D, *, 
     (see the module): the raw quadrature density, then each body rescaled by S_b / R_b.
     ``outside_distance_limit`` as in :func:`interpolate_p1`, applied to the quadrature points. A one-shot
     :meth:`TransferPlan.conserve`."""
-    plan = TransferPlan(source_mesh, target_mesh, _checked_limit(outside_distance_limit), prepared)
+    plan = TransferPlan(source_mesh, target_mesh, _checked_limit(outside_distance_limit), prepared,
+                        moves="conserve")
     return plan.conserve(density)
 
 
@@ -443,21 +445,32 @@ class TransferPlan:
     :func:`transfer_conservative`. Build it with :func:`plan_transfer`.
 
     ``nodes_outside`` and ``max_outside`` count the target nodes that took the rule of section 9.4 and
-    their largest distance; ``points_outside`` and ``max_outside_points`` the same for the quadrature
-    points of the conservative transfer."""
+    their largest distance (a plan that interpolates); ``points_outside`` and ``max_outside_points`` the
+    same for the quadrature points (a plan that conserves). ``moves`` is what the plan was made for."""
 
     def __init__(self, source_mesh: Mesh3D, target_mesh: Mesh3D, limit, prepared: Source | None = None, *,
-                 locate=False):
+                 moves="both", locate=False):
+        if moves not in MOVES:
+            raise ValueError(f"moves is one of {MOVES}, got {moves!r}")
         self.source_mesh, self.target_mesh = source_mesh, target_mesh
+        self.moves = moves
         self._limit = limit
         self._source = prepared or Source(source_mesh)
         self._nodes = None
         self._points = None
-        if locate:                  # plan_transfer: both now, the nodes' refusal first
-            self._located_nodes()
-            self._located_points()
+        if locate:                  # plan_transfer: what it moves now, the nodes' refusal first
+            if moves in ("interpolate", "both"):
+                self._located_nodes()
+            if moves in ("conserve", "both"):
+                self._located_points()
+
+    def _allows(self, kind):
+        if self.moves not in (kind, "both"):
+            raise ValueError(f"this plan was made with moves={self.moves!r}; it does not {kind} "
+                             f"(plan_transfer(..., moves={kind!r} or 'both'))")
 
     def _located_nodes(self):
+        self._allows("interpolate")
         if self._nodes is None:
             self._nodes = evaluate_at(self._source, self.target_mesh.nodes, node_bodies(self.target_mesh),
                                       limit=self._limit)
@@ -466,6 +479,7 @@ class TransferPlan:
     def _located_points(self):
         """The source tetrahedron of each quadrature point ((T, 4)) and the points' distances outside;
         every point beyond its body's limit in one refusal, indexed among all quadrature points."""
+        self._allows("conserve")
         if self._points is None:
             pts, _ = RULE2
             body = tet_bodies(self.target_mesh)
@@ -540,12 +554,19 @@ class TransferPlan:
                          float(dist.max()) if len(dist) else 0.0)
 
 
-def plan_transfer(source_mesh: Mesh3D, target_mesh: Mesh3D, *, outside_distance_limit,
+#: what a TransferPlan moves: nodal fields, densities, or both
+MOVES = ("interpolate", "conserve", "both")
+
+
+def plan_transfer(source_mesh: Mesh3D, target_mesh: Mesh3D, *, outside_distance_limit, moves="both",
                   prepared: Source | None = None) -> TransferPlan:
-    """Locate the target's nodes and quadrature points in the source once (``outside_distance_limit`` as
-    in :func:`interpolate_p1`). Raises :class:`TransferRefused` here: listing every target node beyond its
-    body's limit when there is any (indices among the nodes), else every quadrature point beyond it
-    (indices among the 4 T quadrature points, tetrahedron t's being 4 t to 4 t + 3). The plan then moves
-    nodal fields (:meth:`TransferPlan.interpolate`) and densities (:meth:`TransferPlan.conserve`) without
-    searching again."""
-    return TransferPlan(source_mesh, target_mesh, _checked_limit(outside_distance_limit), prepared, locate=True)
+    """Locate in the source, once, what the plan moves (``outside_distance_limit`` as in
+    :func:`interpolate_p1`): ``moves="interpolate"`` the target's nodes, for nodal fields
+    (:meth:`TransferPlan.interpolate`); ``"conserve"`` its quadrature points, for densities
+    (:meth:`TransferPlan.conserve`); ``"both"`` (the default) both. Each method then moves any number of
+    fields without searching again; the other method of a one-kind plan raises ValueError. Raises
+    :class:`TransferRefused` here, as the one-shot function of the same kind would: every target node beyond
+    its body's limit (indices among the nodes), or every quadrature point beyond it (indices among the 4 T
+    quadrature points, tetrahedron t's being 4 t to 4 t + 3); with ``"both"`` the nodes' refusal first."""
+    return TransferPlan(source_mesh, target_mesh, _checked_limit(outside_distance_limit), prepared, moves=moves,
+                        locate=True)
