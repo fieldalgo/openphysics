@@ -82,6 +82,7 @@ component is refused by name.
 | `physics.<name>.convection` | `{boundary: {"heat_transfer_coefficient": "20 W/(m^2 K)", "ambient_temperature": "300 K"}}` |
 | `physics.<name>.heat_source_density` | one value, or `{region: value}` over the meshed regions; absent: no source |
 | `physics.<name>.supports` | required: `{boundary: "fixed" \| "roller"}` |
+| `physics.<name>.element_order` | `1` (linear tetrahedra; the default when absent) or `2` (ten-node tetrahedra): [element order](#element-order) |
 | `mesh.element_size` | required, as for `thermal.steady3d` |
 
 Every used material gives all four constants; a missing one is `E-PROPERTY-MISSING`, for
@@ -314,6 +315,35 @@ current run.
 `tests/simcase/test_mechanics_thermoelastic3d.py` (TS1) checks the split against an independent dense
 computation.
 
+## Element order
+
+`element_order: 2` solves both stages on ten-node tetrahedra: the same mesh, lifted once to galerkin's
+straight-sided `QuadraticMesh3D` (the mesh nodes, then one node per edge). The heat stage is
+`galerkin.solve_steady_heat_3d(..., element_order=2)`; the solid is `galerkin.solve_thermoelasticity_3d` on the
+`QuadraticMesh3D` with the temperature of every ten-node dof, so the thermal strain varies quadratically inside a
+tetrahedron. Absent or `1`, the run is the linear one, unchanged to the bit.
+
+- **Every dof of a face is held.** A fixed temperature holds every vertex and edge node of its faces, and a
+  support every vertex and edge node of its faces in the components it holds. Holding only the vertices, as a
+  linear run does, would leave the edge nodes between them free.
+- The rigid-motion rule, the temperature of each body and the other checks before the solve are the linear run's,
+  on the same faces.
+- **Reaction per support and heat rate per name** follow the [linear rule](#reaction-force-per-support) on the
+  ten-node reaction: a support (or name) that shares no held dof with another gets the reaction summed over the
+  dofs of its faces; supports that share dofs are read through the consistent boundary traction, now the six-node
+  field on their faces whose boundary mass matrix gives the reaction. The sum over the supports is the total, and
+  the key order changes no bit.
+- **Results**: layout `thermoelastic3d-p2-node-tet-regions-v1`. The node arrays of `fields.npz` (`node_coordinates`,
+  `temperature`, the heat rates, `displacement`, the forces, `thermal_prescribed_node_ids`) hold every ten-node dof;
+  `tetrahedra` is (T, 10), vertices first, then the edges (v0 v1), (v1 v2), (v2 v0), (v0 v3), (v1 v3), (v2 v3);
+  `strain` and `stress` are galerkin's volume means per tetrahedron and `heat_flux` is −k grad T at each centroid.
+  The summary adds `element_order` (echoed whenever the document gives it, `1` included) and `mesh.quadratic_nodes`;
+  `minimum_temperature` and `maximum_temperature` are over every dof.
+- **Size**: counted in ten-node unknowns, 3 × every dof, by the [rule of the linear bounds](#limitations) on the
+  compact cube solved with ten-node tetrahedra (Limitations). A ten-node mesh has about seven to eight times the
+  dofs of its vertices, so a mesh that runs at `1` can be refused at `2`: "mesh.element_size: 120,983 ten-node dofs × 3 = 362,949 displacement unknowns at element_order 2; the limit
+  is 340,000. Use a larger mesh.element_size or element_order 1; …" (the 10 mm cube at 0.4 mm).
+
 ## Run
 
 The runner meshes once. It resolves the supports and checks the rigid-motion rule, then solves
@@ -386,6 +416,56 @@ Export to other formats refuses this layout as unsupported; read `fields.npz`.
 The errors are normalized as in the galerkin powered-bar test: by \|σ_zz\| = 2.8 MPa, by the
 peak axial displacement, and by the end force.
 
+### Ten-node tetrahedra (element_order 2)
+
+Registered before the implementation (2026-12-15); `tests/simcase/test_mechanics_thermoelastic3d_p2.py` and
+`tests/simcase/test_crosscheck_skfem_thermoelastic3d_p2.py` hold them, and `studies/thermoelastic3d_p2.py` the
+three too large for a test file. A registered gate that was not met is printed by the test with its value, not
+asserted, and listed below with its number.
+
+**Case L** (closed form). A box of layers along z, 2 mm wide: L1 one steel layer (k 50 W/(m K), E 200 GPa,
+ν 0.3, α 12 ppm/K) 4 mm tall with a uniform source of 2e8 W/m³; L3 three 1 mm layers (E 170, 5 and 120 GPa,
+ν 0.28, 0.35 and 0.34, α 2.6, 50 and 17 ppm/K, k 150, 0.3 and 400 W/(m K)) with 5e7 W/m³ in the middle one.
+T = 300 K on z0, convection 2000 W/(m² K) to 300 K on z1, stress free at 300 K, rollers on x0, x1, y0, y1 and z0.
+Then θ = T − 300 K is piecewise quadratic in z, u_x = u_y = 0, σ_xx = σ_yy = −Eαθ/(1 − ν), σ_zz = 0,
+u_z = ∫ αθ(1 + ν)/(1 − ν) dz, and x0 carries F = −∫σ_xx dA. Both routes, element_size 1, 0.7, 0.5, 0.35 and
+0.25 mm. e_T and e_u are the largest nodal errors over every dof (relative to the largest rise and |u_z|); e_σ is
+the volume-weighted L2 error of each tetrahedron's stress against the exact volume mean; slopes are least squares
+over the five sizes.
+
+| Check | Gate | Measured |
+|---|---|---|
+| TQ0: element_order absent or `1` against main before the option (TS1, XS4, TS6 on two routes, L1 at 0.5 mm) | every `fields.npz` array and `summary.json` identical (timings and the echoed key aside) | identical |
+| TQ1: TS2 (three routes) and TS6 (two routes) at `2` | TS2's and TS6's gates | met |
+| TQ2 (L1) and TQ3 (L3), P2 | e_T ≤ 1e-9 and the centroid flux within 1e-8 at every size | ≤ 1.7e-12, ≤ 5.4e-12 |
+| | e_σ(0.25 mm) ≤ 1e-2 (L3 2e-2) | L1 1.1e-4, 9.3e-5; L3 1.5e-3, 1.5e-3 |
+| | slope e_σ ≥ 1.7 | L1 2.08 (extrude), **1.54 (meshloom, not met)**; L3 2.08, 2.35 |
+| | e_u(0.25 mm) ≤ 1e-3 | L1 1.4e-5, 2.2e-5; **L3 1.49e-3, 2.05e-3 (not met)** |
+| | slope e_u ≥ 2.5 | L1 2.91, **2.26 (meshloom, not met)**; L3 2.94, 2.76 |
+| | e_F(0.25 mm) ≤ 1e-2 | ≤ 3.6e-12 |
+| TQ2 and TQ3, P1 | slope e_σ ≥ 0.8 | L1 0.97, **0.72 (meshloom, not met)**; L3 **0.75 (extrude, not met)**, 0.98 |
+| | slope e_u ≥ 1.7 | L1 2.02, **1.62 (meshloom, not met)**; L3 1.78, 1.84 |
+| TQ2 and TQ3 | e_σ P2 ≤ e_σ P1 / 5 at 0.25 mm | met: L1 1.1e-4 against 2.9e-2 and 9.3e-5 against 2.0e-2; L3 1.5e-3 against 5.0e-2 and 4.3e-2 |
+| TQ4: scikit-fem `ElementTetP2` heat and `ElementVector(ElementTetP2)` solid on the same mesh (card 1 at 40 µm, the powered bar at 25 mm, L3 at 0.5 mm; card 2 at 0.1 m in the study) | T and u at every dof, volume-mean stress, each support's reaction, each name's heat rate, convective and flux rates ≤ 1e-9 | ≤ 2.3e-11 (card 2 ≤ 1.3e-11) |
+| TQ5: case P at `2`, h 0.25 and 0.125 m | pad.z0 F0/2 within 1e-12 F0, sum 0, key order changes no bit | met |
+| TQ6: the run against galerkin called directly, and on the mesh and its read-back | identical bytes | identical |
+| TQ7: element_order 0, 3, 1.5, "2", true; a mesh over the ten-node bound | refused at the path before meshing; `E-MESH-COUNT` before any solve | met |
+| TQ8 (study): TS5's strip | P2 curvature error at 0.4 mm ≤ 10.05 % (half P1's) | 1.23 % (P1 20.07 %); 1.07 % at 0.2 mm |
+
+- The meshloom route does not halve its tetrahedra between the sizes (1,646 to 10,872 dofs at P2 for L1 over
+  the five), so its slopes rest on an irregular ladder; the errors at the finest size meet their gates in L1.
+- In L3 the stiff copper and silicon sit on a soft middle layer: the displacement error at 0.25 mm is 1.5e-3 and
+  2.0e-3 of the largest |u_z|, above the registered 1e-3, while it falls at the registered rate (slopes 2.94 and
+  2.76).
+- The first run of TQ5 found the per-support split depending on the key order in the last bits (the faces were
+  assembled in the order the supports listed them); they are now taken in a fixed order, and TQ5 was met.
+- Discriminating power, registered as fault injections run once at the verdict and not committed: each of four
+  temporary defects failed registered gates. Supports holding only the vertices of their faces failed TQ1 (TS6),
+  TQ2, TQ3, TQ4, TQ5 and TQ6; fixed temperatures holding only the vertices were refused by the galerkin entry in
+  every run; a solid taking the vertex temperatures only (a thermal strain linear per tetrahedron) failed TQ2, TQ3
+  and TQ4; per-support forces read from vertex-lumped reactions with the linear boundary mass failed TQ4 on card 1,
+  where supports share held dofs.
+
 **TS5 (study, recorded only, no gate).** `tests/simcase/test_mechanics_thermoelastic3d_study.py`
 models a quarter of a three-layer strip with ν = 0 at ΔT = 50 K:
 - layers of 0.3, 0.4 and 0.3 mm with E = 200, 70 and 120 GPa and α = 12, 23 and 17 ppm/K;
@@ -445,8 +525,25 @@ XS1–XS3 have no flux, so their values did not change.
 
 - P1 (linear) tetrahedra are stiff in bending and lock in thin layers. TS5 still misses the
   strip curvature by 3 % with three to four elements through each layer. Check bending-dominated
-  results by mesh refinement. A layer thinner than the mesh is noted as `I-THIN-LAYER` on every route, as
+  results by mesh refinement, or with `element_order: 2`, which misses it by 1.23 % on the coarsest mesh
+  (TQ8). A layer thinner than the mesh is noted as `I-THIN-LAYER` on every route, as
   `thermal.steady3d` notes it.
+- Ten-node tetrahedra are straight-sided: a curved face is the polygonal face of the mesh at either order.
+- **No curved closed-form check.** A thick cylinder or sphere with a radial temperature would need supports
+  that hold its in-plane rigid motions. This kind takes one `3d` component, meshloom cylinders stay whole
+  circles, and rollers exist only on plane faces normal to x, y or z, so a hollow cylinder leaves two
+  translations and a rotation free and is refused by the rigid-motion rule. The closed forms are layered boxes;
+  curved geometry is checked only against scikit-fem on the same mesh (card 1's via and card 2's cylinder).
+- **Size at element_order 2**: the bounds are set by the rule of the linear ones on the same compact cube
+  at element_order 2 (`studies/thermoelastic3d_p2.py cube`, one fresh process per point, VmHWM, one BLAS thread,
+  this 4-core 15 GiB Linux container, 2026-12-15; other test processes shared the machine for part of the ladder,
+  which can lengthen the times, not the memory). Every elastic system factored, the points passed up to 76,386
+  ten-node unknowns (16,307 tetrahedra, 2,953 MiB, elastic solve 151 s) and 96,066 used 4,222 MiB: the
+  **factored bound is 76,000** (rounded down). With the iteration alone the memory stayed far below the line
+  (1,477 MiB and 359 s at 362,949 unknowns, the last point run), so the **size bound is 340,000**, the linear
+  kind's, which the rule never exceeds. Up to 76,000 unknowns a run solves as at element_order 1 (the iteration
+  where it is entered, else the factorization); above it the iteration alone, refused in the words of the linear
+  kind with "ten-node dofs" and "element_order 2" when it does not solve the model.
 - No loads yet: no traction, pressure, body force or prescribed nonzero displacement. Only the
   thermal strain loads the body, and supports hold only zero displacement.
 - Rollers only on plane faces normal to x, y or z; no inclined or curved rollers, no springs, no
