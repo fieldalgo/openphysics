@@ -83,6 +83,7 @@
       "refsol.elasticity_traction",
       "refsol.electrostatics",
       "refsol.fiber",
+      "refsol.homogenization",
       "refsol.joule_slab",
       "refsol.lossy_slab",
       "refsol.magnetostatics",
