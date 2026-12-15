@@ -254,16 +254,16 @@ match.
 
 ### 3.4 X3's worker time is a registered timing case
 
-The worker's limit for X3 stays at 20 s plus 3 s per MiB of file text (version 7), 20.94 s for X3's
-326 817-byte file. After track B's speed fixes (stage 7b, `f833b67b0` and `4a9583e07`), X3's replay for
+Version 7's worker limit, 20 s plus 3 s per MiB of file text, is 20.94 s for X3's 326 817-byte file.
+The timing case measures X3's margin against it. Section 3.6 raises the limit of the replay for meshing
+alone, which for X3 becomes 30.94 s. After track B's speed fixes (stage 7b, `f833b67b0` and `4a9583e07`), X3's replay for
 meshing at h 8 takes 13.9 to 14.4 s under load and 8.2 s idle on track B's machine. That is a margin of
 about 1.45 under load, and the margin on slower runners is unknown.
 
 A registered timing case meshes X3 at h 8 and fails when the worker's time exceeds 0.8 of that limit,
 16.75 s. The case runs on Linux, macOS and Windows in the CI workflow that runs CAD on those systems,
 so the margin is measured on each and drift is caught before the limit is reached. The threshold
-stays 16.75 s when section 3.6 raises the limit of the replay for meshing: the case guards X3's margin
-below the limit of version 7.
+stays 16.75 s under section 3.6, so the case still guards X3's margin below version 7's limit.
 
 ### 3.5 One typical iteration count per study kind
 
@@ -275,15 +275,38 @@ Predicting the count from the material would need the restraint, which the estim
 before solving, and the restraint alone changes the count threefold. The worst case at the iteration
 limit is already shown beside the typical time, and the time only warns.
 
+### 3.6 The replay for meshing waits 30 s
+
+This is a looser limit, with the user's approval. The bound on F stays at 400 (version 9 section 7,
+version 12 section 8). Studio now waits up to 30 s plus 3 s per MiB of file text for the worker's
+replay for meshing (`--plc`). Every other worker request keeps version 7's 20 s plus 3 s per MiB.
+
+**Why.** The F = 400 case's replay for meshing has little margin below 20 s, and it has failed on CI:
+- It took 21.7 s on one CI run, which still passed.
+- It ended in the 20 s timeout on another (the installed-tests job, run 49247285607).
+- It took 21.8 s on macOS.
+- After track B's speed fix (`4a0a33f4b`) it takes 16.4 to 17.8 s in the coordinator's container and
+  9.5 s in track B's.
+- It is not measured on Windows.
+
+Lowering F would refuse models that have meshed since stage 5d. Raising the wait only for this request
+costs only waiting time on the largest models.
+
+**What else it changes.**
+- A model whose free-form faces take 20 to 30 s, such as version 9's twenty-turn helix at 23 to 24 s,
+  is no longer refused by the timeout. It is not measured again.
+- The timing case of section 3.4 keeps its own threshold.
+- Track E reruns the F = 400 case on Linux, macOS and Windows.
+
 ## 4. Who changes what
 
 | Track | Changes |
 |---|---|
 | A — schema and editing | This page (EN and KO); the matching of section 1.2 and the statuses of 1.3 in `workspace-cad-assembly.mjs` (`cadContactNotice`), `replaceCadFile`, the notice's `contacts` list, the record readers' `unconfirmed_contacts` |
 | B — worker | The next protocol: the patch of each contact (section 1.1), in part document and assembly replies; the boundary-triangle count B of the replayed PLC (section 3.1) |
-| C — solve | The run request's unconfirmed pairs written to the record; the timing and memory columns of section 2 from recorded runs; the fit of `c_b` and the refitted factor (section 3.1) |
+| C — solve | The run request's unconfirmed pairs written to the record; the timing and memory columns of section 2 from recorded runs; the fit of `c_b` and the refitted factor (section 3.1); the 30 s wait for `--plc` (section 3.6) |
 | D — Studio | The notice's rows and choices, the warning before a run, the record's key in the results; links to section 2 from the estimate |
-| E — acceptance | RC1 to RC10; the generator of section 2 and its inputs; X3a's expectation without the K2 floor (section 3.3); X3's timing case on three systems (section 3.4) |
+| E — acceptance | RC1 to RC10; the generator of section 2 and its inputs; X3a's expectation without the K2 floor (section 3.3); X3's timing case on three systems (section 3.4); the F = 400 case on three systems, and X3a's stated limit (section 3.6) |
 
 ## 5. Questions for review
 
