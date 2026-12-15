@@ -211,6 +211,12 @@ class Record:
         raise AssertionError("G2: contract version 15 section 10 does not yet say where a record keeps the "
                              f"transferred {field} on the target mesh")
 
+    def nodal(self, part, key):
+        """A nodal map (``temperature_k``, ``potential_v``, ``displacement_m``) of ``part`` on its own mesh, at
+        the last time."""
+        raise AssertionError("G1: contract version 15 section 10 does not yet say where a record keeps each "
+                             f"mesh's maps (asked for {key} of the {part} mesh)")
+
 
 # ---- section 10 and section 9.4 ----------------------------------------------------------------------------
 
@@ -340,6 +346,55 @@ def tr1():
 
 
 tr1.documents = lambda: [tr1_document()]
+
+
+def p1_at(nodes_mm, tets, values, points_mm):
+    """scikit-fem's P1 evaluation of a nodal field of a tetrahedral mesh at points (the independent reference
+    of TR2; scikit-fem 12.0.2, BSD-3-Clause)."""
+    import skfem
+    mesh = skfem.MeshTet(np.ascontiguousarray(nodes_mm.T), np.ascontiguousarray(tets.T))
+    basis = skfem.Basis(mesh, skfem.ElementTetP1())
+    return basis.probes(np.ascontiguousarray(points_mm.T)) @ values
+
+
+def tr2_document(level):
+    s = CASES["TR2"]["setup"]
+    return plate_thermo_structural(level["heat_h_mm"], level["structure_h_mm"], {LEFT: 300.0, RIGHT: 300.0},
+                                   s["heat_source_density_w_m3"])
+
+
+@case("TR2")
+def tr2():
+    """A quadratic temperature (a uniform source q between two faces held at 300 K) moves to a finer mesh: the
+    nodal maximum error against T = 300 + q x (L - x) / (2 k) decreasing, of order at least 1.5 between the two
+    finest levels (section 9.2); at each level the transferred values equal scikit-fem's P1 evaluation of the
+    source field at the target nodes to 1e-12 of the source field's largest absolute value."""
+    c = CASES["TR2"]
+    q, k, L = c["setup"]["heat_source_density_w_m3"], c["setup"]["material"]["thermal_conductivity"], 0.02
+    expect, errors, sizes = c["expect"], [], []
+    for level in c["setup"]["levels"]:
+        rec = accepted(tr2_document(level), level["heat_h_mm"])
+        check_shape(rec)
+        source, target = rec.mesh("heat"), rec.mesh("structure")
+        t_source = rec.nodal("heat", "temperature_k")
+        got = rec.transferred("temperature")
+        x = target.nodes[:, 0] * 1e-3
+        errors.append(float(np.max(np.abs(got - (300.0 + q * x * (L - x) / (2.0 * k))))))
+        sizes.append(level["heat_h_mm"])
+        ref = p1_at(source.nodes, source.tets, t_source, target.nodes)
+        diff = float(np.max(np.abs(got - ref)))
+        bound = expect["transferred_vs_scikit_fem"]["max"] * float(np.max(np.abs(t_source)))
+        print(f"TR2 heat h {level['heat_h_mm']} structure h {level['structure_h_mm']}: error {errors[-1]:.4e} K, "
+              f"against scikit-fem {diff:.3e} K (bound {bound:.1e} K)")
+        assert diff <= bound, (diff, bound)
+    o = order(errors, sizes)
+    e = expect["nodal_max_error_vs_closed_form"]
+    print(f"TR2 errors {errors}, order of the finest pair {o:.3f} (at least {e['order_finest_pair_min']})")
+    assert decreasing(errors), errors
+    assert o >= e["order_finest_pair_min"], o
+
+
+tr2.documents = lambda: [tr2_document(lv) for lv in CASES["TR2"]["setup"]["levels"]]
 
 
 @pytest.mark.parametrize("cid", sorted(CASES))
