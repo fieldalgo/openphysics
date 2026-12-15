@@ -4,6 +4,7 @@
   "entries": [
     {"module": "galerkin.coupling.transfer3d", "class": "Interpolated", "reason": "returned by interpolate_p1"},
     {"module": "galerkin.coupling.transfer3d", "class": "Conserved", "reason": "returned by transfer_conservative"},
+    {"module": "galerkin.coupling.transfer3d", "class": "TransferPlan", "reason": "returned by plan_transfer (users build it through plan_transfer, not its constructor)"},
     {"module": "galerkin.coupling.transfer3d", "class": "TransferRefused", "reason": "raised by interpolate_p1 and transfer_conservative (an exception users catch, not build)"},
     {"module": "galerkin.thermal", "class": "SteadyHeatResult", "reason": "the common base of the two steady heat results (no constructor of its own)"},
     {"module": "galerkin.thermal", "class": "PlanarSteadyHeatResult", "reason": "returned by solve_steady_heat (cartesian)"},

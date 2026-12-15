@@ -153,3 +153,41 @@ def test_the_outside_distance_limit_refuses_text_and_negative_values(meshes):
             T.interpolate_p1(src, f, tgt, outside_distance_limit=bad)
     with pytest.raises(TypeError):
         T.interpolate_p1(src, f, tgt)    # keyword-only and required: no silent default
+
+
+def test_a_plan_moves_fields_as_the_one_shot_functions_do_bit_for_bit(meshes):
+    """plan_transfer locates once; every interpolate and conserve after it equals interpolate_p1 and
+    transfer_conservative exactly (no tolerance), for several fields on one plan and on two bodies."""
+    src, tgt = meshes
+    src, tgt = two_bodies(src), two_bodies(tgt)
+    rng = np.random.default_rng(7)
+    plan = T.plan_transfer(src, tgt, outside_distance_limit={0: 0.0, 1: 0.0})
+    for _ in range(3):
+        v, q = rng.normal(size=(src.num_nodes, 2)), rng.uniform(1.0, 2.0, len(src.tets))
+        a, b = plan.interpolate(v), T.interpolate_p1(src, v, tgt, outside_distance_limit={0: 0.0, 1: 0.0})
+        assert np.array_equal(a.values, b.values) and (a.nodes_outside, a.max_outside) == (b.nodes_outside, b.max_outside)
+        c, d = plan.conserve(q), T.transfer_conservative(src, q, tgt, outside_distance_limit={0: 0.0, 1: 0.0})
+        assert np.array_equal(c.raw, d.raw) and np.array_equal(c.density, d.density) and c.bodies == d.bodies
+        assert (c.total_target, c.relative_error, c.points_outside) == (d.total_target, d.relative_error, d.points_outside)
+    assert (plan.nodes_outside, plan.max_outside, plan.points_outside, plan.max_outside_points) == (0, 0.0, 0, 0.0)
+
+
+def test_a_refusal_lists_every_quadrature_point_beyond_the_limit_across_chunks():
+    """A target sticking out of the source by 0.1 along its whole far face: every quadrature point
+    beyond the limit is refused, also past the first block of target tetrahedra the search works in, with
+    its index among all 4 T quadrature points."""
+    src = box_mesh(1.0, 1.0, 1.0, 2, 2, 2)
+    tgt = box_mesh(1.1, 1.0, 1.0, 44, 20, 20)             # 105,600 tetrahedra: 7 blocks of 16,384
+    assert len(tgt.tets) > 4 * T.BLOCK // 4
+    corner = tgt.nodes[tgt.tets]
+    x = np.einsum("qa,tab->tqb", T.RULE2[0], corner).reshape(-1, 3)
+    far = np.flatnonzero(x[:, 0] - 1.0 > 0.05)
+    assert far.max() >= T.BLOCK                            # beyond the first block
+    with pytest.raises(T.TransferRefused) as e:
+        T.transfer_conservative(src, np.ones(len(src.tets)), tgt, outside_distance_limit=0.05)
+    assert np.array_equal(e.value.nodes, far)
+    assert e.value.distances == pytest.approx(x[far, 0] - 1.0, abs=1e-14)
+    with pytest.raises(T.TransferRefused) as p:
+        T.plan_transfer(src, tgt, outside_distance_limit=0.05)
+    nodes_far = np.flatnonzero(tgt.nodes[:, 0] - 1.0 > 0.05)
+    assert np.array_equal(p.value.nodes, nodes_far)        # the nodes' refusal comes first

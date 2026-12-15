@@ -37,7 +37,8 @@ from scipy.spatial import cKDTree
 
 from ..mesh3d import Mesh3D
 
-__all__ = ["Conserved", "Interpolated", "TransferRefused", "interpolate_p1", "transfer_conservative"]
+__all__ = ["Conserved", "Interpolated", "TransferPlan", "TransferRefused", "interpolate_p1", "plan_transfer",
+           "transfer_conservative"]
 
 #: a point is inside a tetrahedron when its smallest barycentric coordinate is at least -EPS
 EPS = 1e-12
@@ -370,10 +371,10 @@ def interpolate_p1(source_mesh: Mesh3D, values, target_mesh: Mesh3D, *, outside_
     among the source tetrahedra of its body (see the module). ``outside_distance_limit``, in the meshes'
     length unit (metres for galerkin meshes), is a number for every body or {body index: number}; a body
     missing from the dict has limit 0. A node outside its body's source mesh within the limit takes the
-    value at its nearest boundary point; beyond it the call raises :class:`TransferRefused`."""
-    limit = _checked_limit(outside_distance_limit)
-    return interpolate_points(source_mesh, values, target_mesh.nodes, bodies=node_bodies(target_mesh), limit=limit,
-                              prepared=prepared)
+    value at its nearest boundary point; beyond it the call raises :class:`TransferRefused`. A one-shot
+    :meth:`TransferPlan.interpolate`."""
+    plan = TransferPlan(source_mesh, target_mesh, _checked_limit(outside_distance_limit), prepared)
+    return plan.interpolate(values)
 
 
 def interpolate_points(source: Mesh3D, values, points, *, bodies=None, limit=0.0,
@@ -384,6 +385,11 @@ def interpolate_points(source: Mesh3D, values, points, *, bodies=None, limit=0.0
     bodies = np.zeros(len(points), dtype=np.int64) if bodies is None else np.asarray(bodies, dtype=np.int64)
     src = prepared or Source(source)
     tet, bary, dist = evaluate_at(src, points, bodies, limit=limit)
+    return _interpolated(source, values, tet, bary, dist)
+
+
+def _interpolated(source: Mesh3D, values, tet, bary, dist) -> Interpolated:
+    values = np.asarray(values, dtype=float)
     corner = values[source.tets[tet]]
     out = np.einsum("na,na...->n...", bary, corner)
     outside = dist > 0
@@ -422,40 +428,122 @@ def transfer_conservative(source_mesh: Mesh3D, density, target_mesh: Mesh3D, *, 
                           prepared: Source | None = None) -> Conserved:
     """The density ``density`` (one value per source tetrahedron) moved onto the target's tetrahedra
     (see the module): the raw quadrature density, then each body rescaled by S_b / R_b.
-    ``outside_distance_limit`` as in :func:`interpolate_p1`, applied to the quadrature points."""
-    limit = _checked_limit(outside_distance_limit)
-    density = np.asarray(density, dtype=float)
-    if density.shape != (len(source_mesh.tets),):
-        raise ValueError(f"a density has one value per source tetrahedron ({len(source_mesh.tets)}), got {density.shape}")
-    src = prepared or Source(source_mesh)
-    pts, wts = RULE2
-    body = tet_bodies(target_mesh)
-    corner = target_mesh.nodes[target_mesh.tets]
-    raw = np.empty(len(target_mesh.tets))
-    outside, worst = 0, 0.0
-    chunk = max(1, BLOCK // len(pts))
-    for s in range(0, len(target_mesh.tets), chunk):
-        x = np.einsum("qa,tab->tqb", pts, corner[s:s + chunk]).reshape(-1, 3)
-        try:
-            tet, _, dist = evaluate_at(src, x, np.repeat(body[s:s + chunk], len(pts)), limit=limit)
-        except TransferRefused as e:
-            raise TransferRefused(s * len(pts) + e.nodes, e.bodies, e.distances, e.limits, e.points) from None
-        raw[s:s + chunk] = (density[tet].reshape(-1, len(pts)) * wts).sum(axis=1)
-        outside += int((dist > 0).sum())
-        worst = max(worst, float(dist.max()))
-    vs, vt = volumes(source_mesh), volumes(target_mesh)
-    sbody = tet_bodies(source_mesh)
-    out = np.empty_like(raw)
-    per = {}
-    for b in sorted(set(body.tolist())):
-        sb = float(vs[sbody == b] @ density[sbody == b])
-        mask = body == b
-        rb = float(vt[mask] @ raw[mask])
-        scale = sb / rb if rb != 0.0 else (1.0 if sb == 0.0 else np.nan)
-        out[mask] = raw[mask] * scale
-        per[b] = {"total_source": sb, "total_raw": rb, "total_target": float(vt[mask] @ out[mask])}
-    ts = sum(v["total_source"] for v in per.values())
-    tr = sum(v["total_raw"] for v in per.values())
-    tt = sum(v["total_target"] for v in per.values())
-    rel = (lambda x: (x - ts) / ts if ts != 0.0 else 0.0)
-    return Conserved(raw, out, per, ts, tr, tt, rel(tr), rel(tt), outside, worst)
+    ``outside_distance_limit`` as in :func:`interpolate_p1`, applied to the quadrature points. A one-shot
+    :meth:`TransferPlan.conserve`."""
+    plan = TransferPlan(source_mesh, target_mesh, _checked_limit(outside_distance_limit), prepared)
+    return plan.conserve(density)
+
+
+class TransferPlan:
+    """The location of one target mesh's nodes and quadrature points in one source mesh (sections 9.2
+    to 9.4), made once and reused: :meth:`interpolate` and :meth:`conserve` then move any number of fields
+    without searching again, with results bit-identical to :func:`interpolate_p1` and
+    :func:`transfer_conservative`. Build it with :func:`plan_transfer`.
+
+    ``nodes_outside`` and ``max_outside`` count the target nodes that took the rule of section 9.4 and
+    their largest distance; ``points_outside`` and ``max_outside_points`` the same for the quadrature
+    points of the conservative transfer."""
+
+    def __init__(self, source_mesh: Mesh3D, target_mesh: Mesh3D, limit, prepared: Source | None = None, *,
+                 locate=False):
+        self.source_mesh, self.target_mesh = source_mesh, target_mesh
+        self._limit = limit
+        self._source = prepared or Source(source_mesh)
+        self._nodes = None
+        self._points = None
+        if locate:                  # plan_transfer: both now, the nodes' refusal first
+            self._located_nodes()
+            self._located_points()
+
+    def _located_nodes(self):
+        if self._nodes is None:
+            self._nodes = evaluate_at(self._source, self.target_mesh.nodes, node_bodies(self.target_mesh),
+                                      limit=self._limit)
+        return self._nodes
+
+    def _located_points(self):
+        """The source tetrahedron of each quadrature point ((T, 4)) and the points' distances outside;
+        every point beyond its body's limit in one refusal, indexed among all quadrature points."""
+        if self._points is None:
+            pts, _ = RULE2
+            body = tet_bodies(self.target_mesh)
+            corner = self.target_mesh.nodes[self.target_mesh.tets]
+            tets = np.empty((len(self.target_mesh.tets), len(pts)), dtype=np.int64)
+            dist = np.zeros(tets.size)
+            refused = []
+            chunk = max(1, BLOCK // len(pts))
+            for s in range(0, len(self.target_mesh.tets), chunk):
+                x = np.einsum("qa,tab->tqb", pts, corner[s:s + chunk]).reshape(-1, 3)
+                try:
+                    tet, _, d = evaluate_at(self._source, x, np.repeat(body[s:s + chunk], len(pts)), limit=self._limit)
+                except TransferRefused as e:
+                    refused.append((s * len(pts) + e.nodes, e.bodies, e.distances, e.limits, e.points))
+                    continue
+                tets[s:s + chunk] = tet.reshape(-1, len(pts))
+                dist[s * len(pts):s * len(pts) + len(d)] = d
+            if refused:
+                raise TransferRefused(*(np.concatenate([r[i] for r in refused]) for i in range(5)))
+            self._points = (tets, dist)
+        return self._points
+
+    @property
+    def nodes_outside(self) -> int:
+        return int((self._located_nodes()[2] > 0).sum())
+
+    @property
+    def max_outside(self) -> float:
+        d = self._located_nodes()[2]
+        return float(d.max()) if len(d) else 0.0
+
+    @property
+    def points_outside(self) -> int:
+        return int((self._located_points()[1] > 0).sum())
+
+    @property
+    def max_outside_points(self) -> float:
+        d = self._located_points()[1]
+        return float(d.max()) if len(d) else 0.0
+
+    def interpolate(self, values) -> Interpolated:
+        """The nodal P1 source field ``values`` ((Ns,) or (Ns, k)) at the target's nodes (section 9.2)."""
+        tet, bary, dist = self._located_nodes()
+        return _interpolated(self.source_mesh, values, tet, bary, dist)
+
+    def conserve(self, density) -> Conserved:
+        """The density ``density`` (one value per source tetrahedron) on the target's tetrahedra
+        (section 9.3): the raw quadrature density, then each body rescaled by S_b / R_b."""
+        source, target = self.source_mesh, self.target_mesh
+        density = np.asarray(density, dtype=float)
+        if density.shape != (len(source.tets),):
+            raise ValueError(f"a density has one value per source tetrahedron ({len(source.tets)}), got {density.shape}")
+        tets, dist = self._located_points()
+        _, wts = RULE2
+        raw = (density[tets] * wts).sum(axis=1)
+        vs, vt = volumes(source), volumes(target)
+        body, sbody = tet_bodies(target), tet_bodies(source)
+        out = np.empty_like(raw)
+        per = {}
+        for b in sorted(set(body.tolist())):
+            sb = float(vs[sbody == b] @ density[sbody == b])
+            mask = body == b
+            rb = float(vt[mask] @ raw[mask])
+            scale = sb / rb if rb != 0.0 else (1.0 if sb == 0.0 else np.nan)
+            out[mask] = raw[mask] * scale
+            per[b] = {"total_source": sb, "total_raw": rb, "total_target": float(vt[mask] @ out[mask])}
+        ts = sum(v["total_source"] for v in per.values())
+        tr = sum(v["total_raw"] for v in per.values())
+        tt = sum(v["total_target"] for v in per.values())
+        rel = (lambda x: (x - ts) / ts if ts != 0.0 else 0.0)
+        return Conserved(raw, out, per, ts, tr, tt, rel(tr), rel(tt), int((dist > 0).sum()),
+                         float(dist.max()) if len(dist) else 0.0)
+
+
+def plan_transfer(source_mesh: Mesh3D, target_mesh: Mesh3D, *, outside_distance_limit,
+                  prepared: Source | None = None) -> TransferPlan:
+    """Locate the target's nodes and quadrature points in the source once (``outside_distance_limit`` as
+    in :func:`interpolate_p1`). Raises :class:`TransferRefused` here: listing every target node beyond its
+    body's limit when there is any (indices among the nodes), else every quadrature point beyond it
+    (indices among the 4 T quadrature points, tetrahedron t's being 4 t to 4 t + 3). The plan then moves
+    nodal fields (:meth:`TransferPlan.interpolate`) and densities (:meth:`TransferPlan.conserve`) without
+    searching again."""
+    return TransferPlan(source_mesh, target_mesh, _checked_limit(outside_distance_limit), prepared, locate=True)

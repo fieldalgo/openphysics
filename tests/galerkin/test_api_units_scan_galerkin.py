@@ -1078,6 +1078,12 @@ def _interpolate_p1():
                                 outside_distance_limit=0.0)
 
 
+def _plan_transfer():
+    from galerkin.coupling.transfer3d import plan_transfer
+    source, target = _transfer_meshes()
+    return plan_transfer, dict(source_mesh=source, target_mesh=target, outside_distance_limit=0.0)
+
+
 def _transfer_conservative():
     from galerkin.coupling.transfer3d import transfer_conservative
     source, target = _transfer_meshes()
@@ -1100,6 +1106,7 @@ STRING_CASES = {"galerkin.thermal:solve_steady_heat": _steady_heat,
                 # CAD stage 7d: the field transfer between tetrahedral meshes (cad_document_v15.md section 9)
                 "galerkin.coupling.transfer3d:interpolate_p1": _interpolate_p1,
                 "galerkin.coupling.transfer3d:transfer_conservative": _transfer_conservative,
+                "galerkin.coupling.transfer3d:plan_transfer": _plan_transfer,
                 "galerkin.fracture:crack_tip_integrals": _crack_tip_integrals,
                 # adaptive 2D heat (2026-12-15)
                 "galerkin.adaptive:solve_steady_heat_adaptive": _steady_heat_adaptive,
