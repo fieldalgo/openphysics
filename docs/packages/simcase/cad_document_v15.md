@@ -169,12 +169,22 @@ integral of the source density over body b's source tetrahedra and R_b that of t
 target tetrahedra, so that the **rescaled** total of each body equals the source total to roundoff.
 
 **Expected accuracy.** The quadrature samples a piecewise-constant source, which jumps across source
-faces; a target tetrahedron cut by such a face has a local error of the order of the jump, on a fraction
-of the volume of order h (the cut tetrahedra lie within a band of width h around the source faces). So
-the raw local error in the L1 norm is of order 1 in the element size, and the raw total's relative error
-`(R_b − S_b) / S_b` is of order h. The rescale makes the totals exact and does not change the local order.
-The record keeps the raw error, the honest measure of the quadrature, besides the rescaled one, which is
-roundoff by construction (section 10).
+faces. For a smooth physical density q the jump between neighbouring source tetrahedra is J ≈ h_s ‖∇q‖
+(h_s and h_t the source and target element sizes), and it is 0 where q is uniform. A target tetrahedron
+cut by a source face errs by at most about J times its volume. The cut tetrahedra lie in a band of width
+h_t around the source faces, whose area per unit volume is of order 1/h_s, so for h_t ≤ h_s they fill a
+fraction of order h_t / h_s of the body. Hence, per refinement scheme:
+
+| Measure | Source fixed, target refined (h_t → 0) | Both refined at a fixed ratio (h → 0) |
+|---|---|---|
+| L1 distance between the raw target density and the source density | ≈ J h_t / h_s = h_t ‖∇q‖: order 1 in h_t | order 1 in h |
+| raw total's relative error `(R_b − S_b) / S_b` | at most of order h_t (the L1 bound); signed errors can cancel, so it can fall faster | at most of order h, likewise |
+| L1 distance between the raw target density and the closed-form q | does not converge: the source's own error (its P0 and gradient errors, of order h_s) remains | order 1 in h |
+
+A uniform q has J = 0, and the raw density is exact to roundoff in both schemes. The rescale makes the
+totals exact and does not change the local order. The record keeps the raw error, the honest measure of
+the quadrature, besides the rescaled one, which is roundoff by construction (section 10). Each case of
+section 13 names its scheme.
 
 ### 9.4 Target nodes outside the source mesh
 
