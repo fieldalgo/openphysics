@@ -769,6 +769,60 @@ def heat_rates_by_name(points, faces_by_key, nodes_by_key, reaction) -> dict:
     return {key: (out[key] if series else float(out[key][0])) for key in nodes}
 
 
+#: a straight six-node triangle per unit area: the integrals of phi_i phi_j (vertices, then the edges
+#: (v0 v1), (v1 v2), (v2 v0)) and of phi_i, the ten-node face of ``galerkin.QuadraticMesh3D``
+FACE_MASS_P2 = np.array([[6, -1, -1, 0, -4, 0], [-1, 6, -1, 0, 0, -4], [-1, -1, 6, -4, 0, 0],
+                         [0, 0, -4, 32, 16, 16], [-4, 0, 0, 16, 32, 16], [0, -4, 0, 16, 16, 32]]) / 180.0
+FACE_LOAD_P2 = np.array([0.0, 0.0, 0.0, 1 / 3, 1 / 3, 1 / 3])
+
+
+def heat_rates_by_name_p2(points, faces_by_key, reaction) -> dict:
+    """``heat_rates_by_name`` on ten-node tetrahedra: ``faces_by_key`` holds (F, 6) six-node faces (three
+    vertices, then the nodes of edges (v0 v1), (v1 v2), (v2 v0)) numbered as ``points`` and ``reaction``
+    (every ten-node dof). A name that shares no dof with another gets the reaction summed over the dofs of
+    its faces; names that share dofs are read through the consistent boundary flux, the six-node field q
+    on their faces whose boundary mass matrix gives the reaction (M q = r), integrated over each name's
+    faces. As on linear tetrahedra the result does not depend on the order of the names and the names of
+    one group sum to its reaction (the six basis functions sum to one)."""
+    reaction = np.asarray(reaction, dtype=float)
+    points = np.asarray(points, dtype=float)
+
+    def unique_faces(f):
+        f = np.asarray(f, dtype=int).reshape(-1, 6)
+        _, first = np.unique(np.sort(f[:, :3], axis=1), axis=0, return_index=True)
+        return f[first]                     # one row per triangle, ordered by its sorted vertices
+
+    def areas(f):
+        p = points[f[:, :3]]
+        return 0.5 * np.linalg.norm(np.cross(p[:, 1] - p[:, 0], p[:, 2] - p[:, 0]), axis=1)
+
+    faces = {k: unique_faces(v) for k, v in faces_by_key.items()}
+    nodes = {k: np.unique(f) for k, f in faces.items()}
+    count = np.zeros(len(reaction), dtype=int)
+    for v in nodes.values():
+        count[v] += 1
+    out = {}
+    shared = [k for k, v in nodes.items() if np.any(count[v] > 1)]
+    for key, v in nodes.items():
+        if key not in shared:
+            out[key] = float(reaction[v].sum())
+    if shared:
+        from scipy.sparse import coo_matrix
+        from scipy.sparse.linalg import spsolve
+        tri = unique_faces(np.concatenate([faces[k] for k in shared]))
+        ids, local = np.unique(tri, return_inverse=True)
+        local = local.reshape(-1, 6)
+        mass = coo_matrix(((areas(tri)[:, None, None] * FACE_MASS_P2[None]).ravel(),
+                           (np.repeat(local, 6, axis=1).ravel(), np.tile(local, (1, 6)).ravel())),
+                          shape=(len(ids), len(ids))).tocsc()
+        q = np.zeros(len(reaction))
+        q[ids] = spsolve(mass, reaction[ids])
+        for key in shared:
+            f = faces[key]
+            out[key] = float((areas(f) * (q[f] @ FACE_LOAD_P2)).sum())
+    return {key: out[key] for key in faces}
+
+
 def mesh3d_from_mesher(arrays):
     """The ``galerkin`` 3D mesh of a mesher's arrays: ``nodes`` (metres), ``tetrahedra``, ``regions``,
     ``region_names`` and ``boundary_faces`` ({name: triangles}), as ``meshloom.generate3d`` returns them.
