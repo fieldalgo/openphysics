@@ -252,6 +252,19 @@ on correctness, so applying it would refuse working sizes for a 4 % shortfall. T
 each X3 size is recorded instead (version 9 section 7). Track E amends the case X3a's expectation to
 match.
 
+### 3.4 X3's worker time is a registered timing case
+
+The worker's limit for X3 stays at 20 s plus 3 s per MiB of file text (version 7), 20.94 s for X3's
+326 817-byte file. After track B's speed fixes (stage 7b, `f833b67b0` and `4a9583e07`), X3's replay for
+meshing at h 8 takes 13.9 to 14.4 s under load and 8.2 s idle on track B's machine. That is a margin of
+about 1.45 under load, and the margin on slower runners is unknown.
+
+A registered timing case meshes X3 at h 8 and fails when the worker's time exceeds 0.8 of that limit,
+16.75 s. The case runs on Linux, macOS and Windows in the CI workflow that runs CAD on those systems,
+so the margin is measured on each and drift is caught before the limit is reached. The threshold
+stays 16.75 s when section 3.6 raises the limit of the replay for meshing: the case guards X3's margin
+below the limit of version 7.
+
 ## 4. Who changes what
 
 | Track | Changes |
@@ -260,7 +273,7 @@ match.
 | B — worker | The next protocol: the patch of each contact (section 1.1), in part document and assembly replies; the boundary-triangle count B of the replayed PLC (section 3.1) |
 | C — solve | The run request's unconfirmed pairs written to the record; the timing and memory columns of section 2 from recorded runs; the fit of `c_b` and the refitted factor (section 3.1) |
 | D — Studio | The notice's rows and choices, the warning before a run, the record's key in the results; links to section 2 from the estimate |
-| E — acceptance | RC1 to RC10; the generator of section 2 and its inputs; X3a's expectation without the K2 floor (section 3.3) |
+| E — acceptance | RC1 to RC10; the generator of section 2 and its inputs; X3a's expectation without the K2 floor (section 3.3); X3's timing case on three systems (section 3.4) |
 
 ## 5. Questions for review
 
