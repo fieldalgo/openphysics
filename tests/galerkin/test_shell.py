@@ -5,7 +5,9 @@
 Criteria fixed before results (docs/packages/galerkin/shell.md, "Validation"). Every row runs by default
 (about 20 s). Registered clauses that were not met (the patch test's interior midpoint displacement, the
 clamped cylinder under pressure, the pressurized sphere) are recorded in the document with their numbers and
-are not asserted here. Tests marked "post hoc" were written after the first results.
+are not asserted here. Every other assertion is a criterion met in the first run, on the registered mesh
+(one diagonal direction per cell); it runs here on the current mesh (alternating diagonals, a post hoc
+change), where it is met as well. Tests marked "post hoc" were written after the first results.
 """
 import numpy as np
 import pytest

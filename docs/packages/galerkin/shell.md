@@ -96,27 +96,32 @@ reported, not asserted, that stays as registered; "post hoc" marks a change made
 first result. The benchmark values below are the widely quoted ones of the two sources named;
 **the original papers were not checked for this work**. Tests: `tests/galerkin/test_shell.py`.
 
-| Case | Reference | Result |
-|---|---|---|
-| Flat square in z = 0, hard simple support, and the same square rotated and shifted in space, clamped, t = 0.1 and 1e-3, n = 16 | `galerkin.mindlin_plate` on the same mesh | w and β within 2.0e-14 (t = 0.1) and 6.2e-10 (t = 1e-3); bounds 1e-10 and 1e-7; in-plane displacement exactly zero |
-| Unsupported stiffness, flat, cylindrical and spherical 4 × 4 meshes, h = 0.1 and 0.01 | six rigid motions | exactly six eigenvalues below 1e-9 of the largest, spanning the rigid motions within 8.6e-9 rad |
-| Patch on a disturbed flat 4 × 4 mesh: constant membrane strain, constant curvature, drilling equal to the in-plane rotation, all boundary points prescribed | exact | vertex displacement 2.5e-15, midpoint in-plane displacement and rotations ≤ 7.8e-11, N 2.9e-14, M 8.1e-10; **registered, not met: the displacement at all points within 1e-10 — the interior midpoints' normal displacement is the vertex mean by construction (2.0e-2 of the largest displacement for a quadratic w)**; the registered criterion contradicted the registered tie |
-| Cylinder R = 1, h = 0.01, length 2, ν = 0.3, internal pressure, clamped ends (quarter model) | Donnell's edge solution w_∞[1 − e^(−λx)(cos λx + sin λx)], w_∞ = (1 − ν²) p R²/(E h) | **registered, not met**: centre 5.0e-3 (bound 5e-3); boundary-layer profile 1.0e-1 (bound 2e-2) at n_x = 128, n_θ = 16; its order in n_x is about 0 (bound 1.5) because the error is set by n_θ (below) |
-| Sphere R = 1, h = 0.01, external pressure, octant on a (θ, φ) grid | membrane solution u_r = −p R² (1 − ν)/(2 E h) | **registered, not met**: 1.10, 0.30, 7.4e-2 at n = 8, 16, 32 (bound 1e-2 at n = 32), order 2.0 (bound 1.5) |
-| Scordelis–Lo roof (R = 25, L = 50, 40°, h = 0.25, E = 4.32e8, ν = 0, self-weight 90) | 0.3024: T. Belytschko et al., *Comput. Methods Appl. Mech. Engrg.* 51 (1985) 221–258; R. H. MacNeal and R. L. Harder, *Finite Elem. Anal. Des.* 1 (1985) 3–20 quote 0.3086 | 0.3139, 0.3049, 0.3020, 0.3014 at n = 4–32; 3.3e-3 from 0.3024 (bound 2e-2), 2.3e-2 from 0.3086 |
-| Pinched cylinder with end diaphragms (R = 300, L = 600, h = 3, E = 3e6, ν = 0.3, P = 1) | 1.8248e-5 (MacNeal and Harder) | 1.217e-5, 1.811e-5, 1.912e-5, 1.889e-5; 3.5e-2 at n = 32 (bound 5e-2) |
-| Pinched hemisphere with an 18° hole (R = 10, h = 0.04, E = 6.825e7, ν = 0.3, loads ±2) | 0.094 (MacNeal and Harder) | 0.0230, 0.0687, 0.0913, 0.0935; 5.5e-3 at n = 32 (bound 3e-2) |
-| Same hemisphere, h = 0.04 and 0.004 with the load scaled by h³ (report) | equal values when nothing locks | h = 0.004: 0.0030, 0.0252, 0.0771 at n = 8, 16, 32 against 0.0687, 0.0913, 0.0935: **membrane locking on coarse meshes of very thin shells** |
-| Five representative plate and laminated-plate solves | SHA-256 of their result arrays before this module | unchanged |
+The verdict is that of the first run, on the registered mesh (one diagonal direction in every
+cell of `parametric_shell_mesh`). The last column reruns the same criteria after the post hoc
+change to alternating diagonals (below), which is the mesh the module now builds; no verdict
+changed. Flat meshes come from `rectangle_mesh` and are the same in both runs.
 
-**Post hoc: cell diagonals.** The first results used one diagonal direction in every cell
-of `parametric_shell_mesh`. On the cylinder with symmetric ends (exact answer w = w_∞
-everywhere), w/w_∞ then ranged 0.75–1.24 (n_x = 32, n_θ = 8), unchanged by the drilling
+| Case | Reference | Verdict and first-run result | Post hoc (alternating diagonals) |
+|---|---|---|---|
+| Flat square in z = 0, hard simple support, and the same square rotated and shifted in space, clamped, t = 0.1 and 1e-3, n = 16 | `galerkin.mindlin_plate` on the same mesh | met: w and β within 2.0e-14 (t = 0.1) and 6.2e-10 (t = 1e-3); bounds 1e-10 and 1e-7; in-plane displacement exactly zero | same |
+| Unsupported stiffness, flat, cylindrical and spherical 4 × 4 meshes, h = 0.1 and 0.01 | six rigid motions | met: exactly six eigenvalues below 1e-9 of the largest, spanning the rigid motions within 7.7e-9 rad (bound 1e-6) | met, 8.6e-9 rad |
+| Patch on a disturbed flat 4 × 4 mesh: constant membrane strain, constant curvature, drilling equal to the in-plane rotation, all boundary points prescribed | exact | **registered, not met: the displacement at all points within 1e-10 — 2.0e-2**: the interior midpoints' normal displacement is the vertex mean by construction (the registered criterion contradicts the registered tie). Vertex displacement 2.5e-15, rotations ≤ 7.8e-11, N 2.9e-14, M 8.1e-10 | same |
+| Cylinder R = 1, h = 0.01, length 2, ν = 0.3, internal pressure, clamped ends (quarter model) | Donnell's edge solution w_∞[1 − e^(−λx)(cos λx + sin λx)], w_∞ = (1 − ν²) p R²/(E h) | **registered, not met** at n_x = 128, n_θ = 16: centre 4.5e-2 (bound 5e-3), boundary-layer profile 1.06e-1 (bound 2e-2), order in n_x 0.01 (bound 1.5) | not met: centre 5.0e-3, layer 1.05e-1, order −0.004 |
+| Sphere R = 1, h = 0.01, external pressure, octant on a (θ, φ) grid | membrane solution u_r = −p R² (1 − ν)/(2 E h) | **registered, not met**: 1.11, 0.45, 1.1e-1 at n = 8, 16, 32 (bound 1e-2 at n = 32), order 2.0 (bound 1.5) | not met: 1.10, 0.30, 7.4e-2, order 2.0 |
+| Scordelis–Lo roof (R = 25, L = 50, 40°, h = 0.25, E = 4.32e8, ν = 0, self-weight 90) | 0.3024: T. Belytschko et al., *Comput. Methods Appl. Mech. Engrg.* 51 (1985) 221–258; R. H. MacNeal and R. L. Harder, *Finite Elem. Anal. Des.* 1 (1985) 3–20 quote 0.3086 | met: 0.3287, 0.3086, 0.3030, 0.3017 at n = 4–32; 2.5e-3 from 0.3024 (bound 2e-2), 2.3e-2 from 0.3086 | met: 0.3139, 0.3049, 0.3020, 0.3014; 3.3e-3 |
+| Pinched cylinder with end diaphragms (R = 300, L = 600, h = 3, E = 3e6, ν = 0.3, P = 1) | 1.8248e-5 (MacNeal and Harder) | met: 1.221e-5, 1.808e-5, 1.905e-5, 1.880e-5; 3.0e-2 at n = 32 (bound 5e-2) | met: 1.217e-5, 1.811e-5, 1.912e-5, 1.889e-5; 3.5e-2 |
+| Pinched hemisphere with an 18° hole (R = 10, h = 0.04, E = 6.825e7, ν = 0.3, loads ±2) | 0.094 (MacNeal and Harder) | met: 0.0229, 0.0717, 0.0920, 0.0936; 4.6e-3 at n = 32 (bound 3e-2) | met: 0.0230, 0.0687, 0.0913, 0.0935; 5.5e-3 |
+| Same hemisphere, h = 0.04 and 0.004 with the load scaled by h³ (report) | equal values when nothing locks | h = 0.004: 0.0031, 0.0281, 0.0793 at n = 8, 16, 32 against 0.0717, 0.0920, 0.0936: **membrane locking on coarse meshes of very thin shells** | 0.0030, 0.0252, 0.0771 against 0.0687, 0.0913, 0.0935 |
+| Five representative plate and laminated-plate solves | SHA-256 of their result arrays before this module | met: unchanged | same |
+
+**Post hoc: cell diagonals (a change after the results; reason: a spurious circumferential
+wave).** On the cylinder with symmetric ends (exact answer w = w_∞ everywhere), the
+registered mesh gave w/w_∞ from 0.75 to 1.24 (n_x = 32, n_θ = 8), unchanged by the drilling
 modulus (×1e-4) or the shear correction factor (×120): a soft circumferential bending wave
 excited through the one-sided diagonals. With alternating diagonals the range is
-0.993–0.997, and the registered rows moved: cylinder centre 4.5e-2 → 5.0e-3, sphere
-1.1e-1 → 7.4e-2, Scordelis–Lo 0.3017 → 0.3014, pinched cylinder 1.880e-5 → 1.889e-5,
-hemisphere 0.0936 → 0.0935. The criteria did not change.
+0.993–0.997, so `parametric_shell_mesh` now alternates them. The tests assert only the
+criteria met in the first run, on the current mesh, plus two rows marked post hoc (the exact
+parts of the patch test and the uniform cylinder above). The criteria did not change.
 
 **Why the cylinder's boundary layer misses (diagnosis after the results).** The remaining
 layer error falls like the facet angle, not the axial mesh (0.113, 0.105, 0.053 for
