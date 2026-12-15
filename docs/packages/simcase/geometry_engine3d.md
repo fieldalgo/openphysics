@@ -1264,3 +1264,16 @@ value), and a quantity gates a tier only if 3 e_R is at most the design value.
   diagnostic structure, not a persisted format.
 - Python: the complex is built in pure Python with exact rationals. A component with many
   prisms builds an arrangement that grows with the number of distinct planes and edges.
+
+## Platform limits
+
+Recorded from the report-only platform run 49446883313 and, after the fact, from the diagnostic run 49458319049,
+which saved the drawn arrays of each platform; the test and what it compares are unchanged, so on macOS and
+Windows it fails in report-only runs. N2's array comparison
+(`tests/simcase/test_geometry_display3d_fixes.py::test_n2_documents_without_a_raised_circle_draw_their_recorded_arrays`)
+draws 28 documents without `OPENPHYSICS_GEOMETRY3D_FULL`. On macOS-15, 10 of them draw different triangles from
+Linux's (`vias-4`, `vias-10` and G1c seeds 8, 56, 72, 104, 144, 160, 168, 176); on Windows-2022, 9 (`vias-4`,
+`vias-10` and seeds 8, 16, 56, 104, 160, 168, 176). In each of them the vertex and triangle counts equal Linux's,
+the vertices differ by at most 4.8e-7 pm (8.9e-17 of the domain diagonal, the last bits of the coordinates),
+and the triangles differ on some faces (37 faces on macOS, 85 on Windows). Four more documents (seed 48 on
+macOS; seeds 72, 96 and 128 on Windows) differ only in those last bits, with the same triangles.
