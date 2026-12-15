@@ -100,7 +100,9 @@
   `kept`, `changed`, `gone`이 됩니다. 그 면 참조(`<body>/<import>/face/<n>`)는 변경 기록을 거쳐 버전 7 5절과 버전 4
   6절을 따릅니다(STEP 번호가 더는 풀리지 않는 면은 이유 `deleted`로 `unresolved`가 되고, 모서리가 더는 풀리지 않는
   피처는 편집을 거부합니다, 버전 7 6절). 조립체에서는 편집이 그 부품 정의의 모든 인스턴스를 바꾸며(버전 13 6절)
-  각각에 1.3절을 적용합니다. 전에는 이런 연산이 없었고, 파일과 가져오기를 더하는 것은 `addImport`(버전 7)입니다.
+  각각에 1.3절을 적용합니다. 파일 ID는 부품 정의에 속하므로, 조립체에서는 이 연산이 버전 13 8절의 부품 편집
+  `editCadPart(doc, part, (d) => replaceCadFile(d, file, {name, text}))`을 거치며, `file`은 그 부품 정의 안의 ID입니다.
+  부품으로 한정한 파일 ID는 없습니다. 전에는 이런 연산이 없었고, 파일과 가져오기를 더하는 것은 `addImport`(버전 7)입니다.
 - 쌍의 상태는 기존의 `setInterfaceState(doc, a, b, state)`(버전 6 7절, `workspace-cad-physics.mjs`)로 정합니다.
   `separated`나 `bonded`이며, 따로 기록 항목 하나를 둡니다.
 
