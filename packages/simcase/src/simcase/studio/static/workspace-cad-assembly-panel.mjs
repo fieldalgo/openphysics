@@ -88,9 +88,11 @@ export function mountAssemblyPanels(host,doc,{word,apply,ops=null,state,selectio
  const refuse=e=>{const t=cadRefusal({code:e.code,params:e.params,path:e.path},doc);if(t)words(t);else note.textContent=String(e.message??e);note.dataset.code=e.code??'';};
  const has=name=>typeof ops?.[name]==='function';
  // same(): said when the operation leaves the document as it was (a move the constraints undo)
- const run=(name,make,label,same=null)=>{if(!has(name))return;let next;try{next=make();}catch(e){refuse(e);return;}
+ // options: passed to apply (stage 7c: {contacts: {scope}} for a replacement, whose contacts are matched)
+ const run=(name,make,label,same=null,options=undefined)=>{if(!has(name))return;let next;try{next=make();}catch(e){refuse(e);return;}
   if(next&&typeof next==='object'&&'doc' in next&&!('format' in next))next=next.doc;   // an operation that answers {doc, id}
-  if(next===doc||JSON.stringify(next)===JSON.stringify(doc)){same?.();return;}apply(next,label);};
+  if(next===doc||JSON.stringify(next)===JSON.stringify(doc)){same?.();return;}
+  if(options)apply(next,label,options);else apply(next,label);};
  const rows=instanceRows(doc);
  if(!rows.some(r=>r.id===state.selected))state.selected=rows[0]?.id??null;
 
@@ -147,7 +149,9 @@ export function mountAssemblyPanels(host,doc,{word,apply,ops=null,state,selectio
    // drawn again meanwhile (another edit, Undo): this panel's document is no longer the model's
    if(!root.isConnected)return;
    replace.disabled=false;
-   run('replaceCadInstancePart',()=>ops.replaceCadInstancePart(doc,inst.id,part,refs),ASSEMBLY_LABELS.replace(inst.id,part));};
+   // stage 7c section 1.4: the pairs of the instance are matched by their geometry in the same history entry
+   run('replaceCadInstancePart',()=>ops.replaceCadInstancePart(doc,inst.id,part,refs),ASSEMBLY_LABELS.replace(inst.id,part),null,
+    {contacts:{scope:new Set([inst.id])}});};
   const dup=el('button',{type:'button',id:'cad-part-duplicate'},word('Duplicate its part (edit this instance apart)','부품 복제(이 인스턴스만 따로 편집)'));
   dup.disabled=!has('duplicateCadPart');dup.onclick=()=>run('duplicateCadPart',()=>ops.duplicateCadPart(doc,inst.part),ASSEMBLY_LABELS.duplicate(inst.part));
   const shared=(doc.instances??[]).filter(i=>i.part===inst.part).map(i=>i.id);

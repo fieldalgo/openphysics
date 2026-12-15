@@ -23,6 +23,11 @@
 //    deleting a material in use and a thermal kind on a covered face are refused in words; Replace
 //    names the condition the face left; a pair whose contact is unknown reads so, and its bodies'
 //    faces read cover unknown; the current run's tables and an earlier run with what changed.
+// CC stage 7c (cad_stage7c.md sections 1.4 and 1.5): the contact rows of a change mounted with a session
+//    holding an ambiguous and an appeared row: the flagged row comes first with Keep separated and Make
+//    bonded, the warning names the state the run uses, Make bonded hands apply setInterfaceState's
+//    document and confirms the row; Replace… on a kept STEP file hands apply replaceCadFile's document
+//    with the contacts matched over every instance of the part definition.
 // R  a real version 6 steady heat run in the Studio page: two 10 W/(m·K) boxes in series along x
 //    (20 and 10 mm long, 10 × 5 mm section, bonded over 50 mm²) opened from a session file, 300 K and
 //    320 K on the outer ends. One-dimensional conduction gives 10 · 50e-6 · 20 / 0.03 = 1/3 W and
@@ -296,6 +301,51 @@ try {
     && JSON.stringify(physics.covered) === '["covered","partly"]'
     && physics.unknown.contact === 'unknown' && physics.unknown.choosable && JSON.stringify(physics.unknown.cover) === '["unknown","unknown","unknown"]', physics);
   await page.evaluate(() => document.querySelector('#v6-check')?.remove());
+
+  // ---- CC: stage 7c contact rows, the warning before a run and Replace of a STEP file ----
+  const contacts = await page.evaluate(async () => {
+    const C = await import('/workspace-assets/workspace-cad-contacts.mjs');
+    const I = await import('/workspace-assets/workspace-cad-import.mjs');
+    const s = C.createCadContactSession();
+    const doc = {format: 'openphysics-cad', version: 13, kind: 'assembly', name: 'Wall', unit: 'mm', next_id: 30,
+      parts: [{id: 'partdef1', name: 'Slab', next_id: 9, files: [{id: 'file2', name: 'slab.step', sha256: '0'.repeat(64), bytes: 10, text: 'ISO-10303'}], workplanes: [], commands: []}],
+      instances: [{id: 'inst4', part: 'partdef1'}, {id: 'inst5', part: 'partdef1'}], constraints: [], materials: [], bodies: [],
+      interfaces: [{bodies: ['inst4:body3', 'inst5:body3'], state: 'separated'}], conditions: [], studies: []};
+    s.afterMatch([
+      {before: null, after: '~inst3:body3|inst4:body3', status: 'appeared', state: 'bonded', area_before_mm2: null, area_after_mm2: 50},
+      {before: '~inst4:body3|inst5:body3', after: '~inst4:body3|inst5:body3', status: 'ambiguous', state: 'separated', area_before_mm2: 100, area_after_mm2: 100}], doc);
+    const host = document.createElement('div'); host.id = 'v7c-check';
+    host.style.cssText = 'position:fixed;inset:20px;overflow:auto;background:#fff;z-index:9999;padding:8px';
+    document.body.append(host);
+    const applied = window.__v7cApplied = [];
+    const setState = (d, a, b, state) => ({...d, interfaces: state === 'separated' ? [{bodies: [a, b], state}] : []});
+    C.mountContactRows(host, doc, {word: en => en, apply: (next, label, options) => applied.push({next, label, options}), setState, session: s});
+    const rows = [...host.querySelectorAll('#cad-contact-rows li')].map(li => [li.dataset.contact, li.dataset.status, li.dataset.flagged]);
+    const warning = C.cadContactWarningText(C.cadContactWarning(s.flags())).en;
+    host.querySelector('[data-contact-bonded]').click();
+    const afterChoice = {flags: s.flags(), label: applied[0]?.label?.en, interfaces: applied[0]?.next?.interfaces};
+    // Replace… on a kept STEP file: the chosen file goes to replaceCadFile, applied with its contacts matched
+    const ops = {replaceCadFile: (d, file, entry) => ({...d, replaced: {file, name: entry.name, text: entry.text}})};
+    I.mountStepFiles(host, doc, {word: en => en, apply: (next, label, options) => applied.push({next, label, options}), ops, refusal: e => ({en: e.message, ko: e.message})});
+    return {rows, warning, afterChoice, files: [...host.querySelectorAll('#cad-step-files li')].map(li => li.dataset.file)};
+  });
+  await page.setInputFiles('#v7c-check input[data-replace-file="partdef1:file2"]', {name: 'slab2.step', mimeType: 'application/step', buffer: Buffer.from('ISO-10303-21;\nEND-ISO-10303-21;\n')});
+  await page.waitForFunction(() => window.__v7cApplied.length === 2, null, {timeout: 10000}).catch(() => {});
+  const replaced = await page.evaluate(() => {
+    const last = window.__v7cApplied[1];
+    return last ? {replaced: last.next.replaced, label: last.label.en, scope: [...(last.options?.contacts?.scope ?? [])]} : null;
+  });
+  await page.screenshot({path: join(out, 'contact-rows.png')});
+  check('CC stage 7c: flagged rows first with their choices, the warning names the state, Make bonded confirms, Replace… a STEP file',
+    JSON.stringify(contacts.rows) === JSON.stringify([['~inst4:body3|inst5:body3', 'ambiguous', 'true'], ['~inst3:body3|inst4:body3', 'appeared', 'false']])
+    && /~inst4:body3\|inst5:body3 ambiguous → separated/.test(contacts.warning)
+    && contacts.afterChoice.flags.length === 0 && contacts.afterChoice.label === 'Make ~inst4:body3|inst5:body3 bonded'
+    && JSON.stringify(contacts.afterChoice.interfaces) === '[]'
+    && JSON.stringify(contacts.files) === '["partdef1:file2"]'
+    && replaced?.replaced?.file === 'partdef1:file2' && replaced.replaced.name === 'slab2.step'
+    && replaced.replaced.text === 'ISO-10303-21;\nEND-ISO-10303-21;\n' && replaced.label === 'Replace slab.step by slab2.step'
+    && JSON.stringify(replaced.scope) === '["inst4","inst5"]', {...contacts, replaced});
+  await page.evaluate(() => document.querySelector('#v7c-check')?.remove());
 
   // ---- R: a real version 6 run and its Results ----
   {

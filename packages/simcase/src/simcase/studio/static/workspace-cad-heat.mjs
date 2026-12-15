@@ -11,6 +11,7 @@ import {cadRefusal,cadText} from './workspace-cad-ko.mjs';
 import {bodyRows,runStatus} from './workspace-cad-materials.mjs';
 import {startCadRun,isStudyRecord,estimateCadRun} from './workspace-cad-run.mjs';
 import {studyText} from './workspace-cad-studies.mjs';
+import {cadContacts,cadContactWarning,cadContactWarningText} from './workspace-cad-contacts.mjs';
 
 const element=(tag,text)=>{const el=document.createElement(tag);el.textContent=text;return el;};
 const format=n=>Number(n.toPrecision(9)).toString();
@@ -40,7 +41,9 @@ export function createCadHeatControls(){
  function startJob(ctx,ran,study,records,settings){
   if(job||records.length>=MAX_RUNS)return false;
   jobNotice=null;
-  job=startCadRun({post:ctx.request,get:ctx.get,doc:ran,study,settings,onUpdate:st=>{
+  // stage 7c section 1.5: the unconfirmed pairs go with the run; the warning never blocks it
+  const unconfirmed=ran===active?cadContacts.flags():null;
+  job=startCadRun({post:ctx.request,get:ctx.get,doc:ran,study,settings,unconfirmed,onUpdate:st=>{
    jobState=st;
    if(st.status==='done'){
     if(isStudyRecord(st.record,study)){records.push(st.record);shown=records.length-1;ctx.onHistory();}
@@ -73,6 +76,9 @@ export function createCadHeatControls(){
   };
   if(records.length>=MAX_RUNS)say.textContent=word('Run history is full. Recompute a saved run.','결과 이력이 가득 찼습니다. 저장된 결과를 재계산하세요.');
   box.append(line,start,say);
+  // stage 7c section 1.5: CAD_CONTACT_UNCONFIRMED beside the estimate, naming the state each pair will use
+  const warning=cadContactWarning(cadContacts.flags());
+  if(warning){const w=element('p','');w.id='cad-contact-unconfirmed';w.dataset.code=warning.code;cadText(w,cadContactWarningText(warning));box.append(w);}
   // version 12 (cad_document_v12.md section 8): the calibrated size, memory and time before a run
   if(doc.version>=12){
    const key=JSON.stringify([study?.id??null,runSettings()]),same=estimate&&estimate.doc===doc&&estimate.key===key;

@@ -1,0 +1,47 @@
+// Copyright 2026 Yongha Kim (FieldAlgo)
+// SPDX-License-Identifier: Apache-2.0
+// CAD stage 7c in Studio (docs/packages/simcase/cad_stage7c.md section 1.5): the session's contact rows and
+// flags, the warning before a run (CAD_CONTACT_UNCONFIRMED, which never blocks), and the rows' choices.
+const test=require('node:test'),assert=require('node:assert/strict');
+const fs=require('node:fs'),path=require('node:path');
+const root='../../packages/simcase/src/simcase/studio/static/';
+const fixture=()=>JSON.parse(fs.readFileSync(path.join(__dirname,'cad_v13_assembly.json'),'utf8'));
+const box=(id,d=100)=>({id,measure:{bbox:{min:[0,0,0],max:[d/Math.sqrt(3),d/Math.sqrt(3),d/Math.sqrt(3)]}}});
+const reply=pairs=>({ok:true,protocol:10,bodies:[...new Set(pairs.flatMap(([a,b])=>[a,b]))].map(id=>box(id)),
+ contacts:pairs.map(([a,b,ps])=>({bodies:[a,b],tag:`~${a}|${b}`,area_mm2:ps.reduce((s,p)=>s+p.area_mm2,0),faces:[],patches:ps}))});
+const patch={area_mm2:100,centroid_mm:[5,5,10],normal:[0,0,1],surface:'plane'};
+
+test('the session flags changed and ambiguous rows until confirmed, and inert entries after a reopen',async()=>{
+ const C=await import(root+'workspace-cad-contacts.mjs');
+ const s=C.createCadContactSession(),doc=fixture();
+ s.afterMatch([{before:'~inst4:body3|inst5:body3',after:'~inst4:body3|inst5:body3',status:'changed',state:'separated',area_before_mm2:100,area_after_mm2:90},
+  {before:null,after:'~inst3:body3|inst4:body3',status:'appeared',state:'bonded',area_before_mm2:null,area_after_mm2:50}],doc);
+ assert.deepEqual(s.flags(),[{contact:'~inst4:body3|inst5:body3',status:'changed',state:'separated'}]);
+ const w=C.cadContactWarning(s.flags());
+ assert.deepEqual(w,{code:'CAD_CONTACT_UNCONFIRMED',params:{pairs:[{contact:'~inst4:body3|inst5:body3',status:'changed',state:'separated'}]}});
+ assert.match(C.cadContactWarningText(w).en,/~inst4:body3\|inst5:body3 changed → separated/);
+ assert.match(C.cadContactWarningText(w).ko,/바뀜 → 분리/);
+ // the rows: flagged first
+ assert.deepEqual(C.contactRows(s).map(r=>[r.tag,r.flagged]),[['~inst4:body3|inst5:body3',true],['~inst3:body3|inst4:body3',false]]);
+ s.confirm('~inst4:body3|inst5:body3');assert.deepEqual(s.flags(),[]);assert.equal(C.cadContactWarning(s.flags()),null);
+ // a later change that brings it back into question flags it again
+ s.afterMatch([{before:'~inst4:body3|inst5:body3',after:'~inst4:body3|inst5:body3',status:'ambiguous',state:'separated',area_before_mm2:100,area_after_mm2:100}],doc);
+ assert.equal(s.flags()[0].status,'ambiguous');
+ // a reopen: only the entries whose bodies do not touch, inert, state none
+ s.reopen(doc,reply([]));
+ assert.deepEqual(s.flags(),[{contact:'~inst4:body3|inst5:body3',status:'inert',state:'none'}]);
+ assert.match(C.cadContactWarningText(C.cadContactWarning(s.flags())).en,/inert → no effect/);
+ // Remove (setInterfaceState bonded deletes the entry): refresh drops the flag
+ s.refresh({...doc,interfaces:[]},reply([]));assert.deepEqual(s.flags(),[]);
+ // or the bodies touch again
+ s.reopen(doc,reply([]));s.refresh(doc,reply([['inst4:body3','inst5:body3',[patch]]]));assert.deepEqual(s.flags(),[]);
+});
+
+
+test('a before-only ambiguous row is listed flagged, with no pair after it',async()=>{
+ const C=await import(root+'workspace-cad-contacts.mjs');
+ const s=C.createCadContactSession(),doc=fixture();
+ s.afterMatch([{before:'~inst4:body3|inst5:body3',after:null,status:'ambiguous',state:'none',area_before_mm2:100,area_after_mm2:null}],doc);
+ const rows=C.contactRows(s);
+ assert.deepEqual(rows.map(r=>[r.tag,r.status,r.flagged]),[['~inst4:body3|inst5:body3','ambiguous',true]]);
+});
