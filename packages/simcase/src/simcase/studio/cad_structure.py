@@ -579,18 +579,14 @@ def solve(volume_mesh, inputs, report):
             hv = inputs["heat_study"]
             heat_inputs = dict(inputs, study=hv, kind=hv["kind"])
             if thermoelastic(inputs["study"], hv if hv["kind"] != "steady_heat" else None):
-                if meshes is not None:
-                    raise ValueError("coupled thermo-elasticity across meshes is not implemented yet")
-                return _solve_thermoelastic(mesh, inputs, heat_inputs, el, report)
+                return _solve_thermoelastic(mesh, inputs, heat_inputs, el, report, meshes)
             if study_runs.coupled_joule(heat_inputs):
-                if emesh is not hmesh:
-                    raise ValueError("a coupled joule loop across meshes is not implemented yet")
                 run = study_runs.solve_transient_coupled_joule if study_runs.transient(hv) else study_runs.solve_coupled_joule
-                got = run(hmesh, heat_inputs, report, keep=True)
+                got = run(hmesh, heat_inputs, report, keep=True, meshes=meshes)
                 if "refused" in got:
                     return got
                 values, version, coupled = got["values"], got["version"], True
-                temps = got["temperatures"]
+                temps, electric, joule = got["temperatures"], got["electric"], got["joule"]
             else:
                 joule = None
                 if "electric" in inputs:
@@ -647,58 +643,87 @@ def solve(volume_mesh, inputs, report):
             if emesh is not mesh:
                 others[str(meshes.index("electric"))] = study_runs._field_and_surface(emesh, inputs, electric, None,
                                                                                      None)
-        result.update(meshes=others, transfers=meshes.transfers(study_runs.transient(inputs["heat_study"])))
+        result.update(meshes=others, transfers=meshes.transfers(study_runs.transient(inputs["heat_study"]) or coupled))
     return result
 
 
-def _solve_thermoelastic(mesh, inputs, heat_inputs, el, report):
+def _solve_thermoelastic(mesh, inputs, heat_inputs, el, report, meshes=None):
     """Coupled thermo-elasticity over a transient heat study (section 9): per interval the staggered loop of
     ``simcase.solve_transient_thermoelastic3d_coupled``, with the electric solve first under a coupled
-    joule heat study; the record ``cad-structural-v3`` with the structure at every saved time."""
+    joule heat study; the record ``cad-structural-v3`` with the structure at every saved time.
+
+    With ``meshes`` (cad_transfer.Meshes, cad_document_v15.md section 9.5) each part solves on its own mesh
+    and every iterate moves the fields between them: the temperature from the heat mesh to the structure's
+    (and the electric mesh's), the thermoelastic and Joule heat onto the heat mesh. The loop's temperature
+    and its convergence are the heat mesh's; the structure's tolerance is judged on its own mesh."""
+    import copy
     from simcase import (CapacityError, CouplingError, TableRangeError, solve_transient_heat3d,
                          solve_transient_thermoelastic3d_coupled)
+    from . import cad_transfer
     hv = heat_inputs["study"]
     s = inputs["structure"]
     t0 = float(s["reference_kelvin"])
-    base = study_runs._sources(mesh, heat_inputs, None)
-    problem, _ = study_runs._heat_problem(mesh, heat_inputs, base)
+    hmesh = mesh if meshes is None else meshes.of("heat")
+    emesh = hmesh if meshes is None or "electric" not in inputs else meshes.of("electric")
+    apart = hmesh is not mesh
+    across = emesh is not hmesh
+    hel = el if not apart else copy.copy(el)          # the element values of E and alpha on the heat mesh
+    if apart:
+        hel.mesh = hmesh
+
+    def on_structure(T):
+        return meshes.interpolate("heat", "structure", T) if apart else T
+
+    def on_electric(T):
+        return meshes.interpolate("heat", "electric", T) if across else T
+
+    base = study_runs._sources(hmesh, heat_inputs, None)
+    problem, _ = study_runs._heat_problem(hmesh, heat_inputs, base)
     values, ev, joule_fixed, electric_step, last = {}, None, None, None, {}
     if "electric" in inputs:
         if study_runs.coupled_joule(heat_inputs):
             from simcase import TemperatureTable, element_values, solve_electric3d
             e = heat_inputs["electric"]
             laws = study_runs.laws_of(e["sigma"])
-            _, electrodes = study_runs._electrode_faces(mesh, e)
-            galerkin, potentials = study_runs._electrodes(mesh, electrodes, e["potentials"])
+            _, electrodes = study_runs._electrode_faces(emesh, e)
+            galerkin, potentials = study_runs._electrodes(emesh, electrodes, e["potentials"])
 
             def electric_step(T):
-                sigma = element_values(galerkin, laws, T)
+                sigma = element_values(galerkin, laws, on_electric(T))
                 # the regions that conduct (a table: any positive value), the conductivity given per tetrahedron
                 plain = {r: (None if v is None else (float(v) if not isinstance(v, TemperatureTable) else 1.0))
                          for r, v in laws.items()}
                 solved, version = solve_electric3d(galerkin, potentials, plain, element_conductivity=sigma)
-                last.update(electric=solved, sigma=sigma, version=version)
-                return (np.asarray(solved.joule_power_density, dtype=float), sigma,
-                        lambda T_star: element_values(galerkin, laws, T_star))
+                joule = np.asarray(solved.joule_power_density, dtype=float)
+                if across:
+                    joule = meshes.project("electric", "heat", "joule_w_m3", joule)
+                last.update(electric=solved, sigma=sigma, version=version, joule=joule)
+                return joule, sigma, lambda T_star: element_values(galerkin, laws, on_electric(T_star))
         else:
             try:
-                solved, version, ev = study_runs.solve_electric(mesh, heat_inputs)
+                solved, version, ev = study_runs.solve_electric(emesh, heat_inputs)
             except ValueError as exc:
                 return dict(ok=False, code="CAD_ELECTRIC", refused=f"The electric solve failed: {exc}",
                             params=dict(reason="balance", error_rel=getattr(exc, "balance_error", None)))
             last.update(electric=solved)
             joule_fixed = np.asarray(solved.joule_power_density, dtype=float)
+            if across:
+                try:
+                    joule_fixed = meshes.project("electric", "heat", "joule_w_m3", joule_fixed)
+                except cad_transfer.Refused as refused:
+                    return refused.answer
+            last.update(joule=joule_fixed)
     q = base if joule_fixed is None else base + joule_fixed
     times, saved = study_runs.times_of(hv)
-    initial = np.full(len(mesh.nodes), float(hv["initial_kelvin"]))
+    initial = np.full(len(hmesh.nodes), float(hv["initial_kelvin"]))
     for node, kelvin in problem["prescribed"].items():
         initial[node] = kelvin
-    rho_c = np.array([inputs["capacity"][mesh.bodies[r]] for r in mesh.regions], dtype=float)
+    rho_c = np.array([inputs["capacity"][hmesh.bodies[r]] for r in hmesh.regions], dtype=float)
     step = {}
 
     def heat_step(previous, a, b, source, capacity):
         solved, version, level = solve_transient_heat3d(
-            mesh.galerkin, [a, b], previous, problem["prescribed"], problem["thermal_conductivity"], capacity,
+            hmesh.galerkin, [a, b], previous, problem["prescribed"], problem["thermal_conductivity"], capacity,
             heat_source_density=source if source.any() else None, inward_heat_flux=problem["inward_heat_flux"],
             convection=problem["convection"])
         step.update(version=version, level=level)
@@ -707,13 +732,22 @@ def _solve_thermoelastic(mesh, inputs, heat_inputs, el, report):
     elastic_version = {}
 
     def elastic(T):
-        solution, version, element = el.solve(T)
+        solution, version, element = el.solve(on_structure(T))
         elastic_version["v"] = version
         return solution, np.trace(np.asarray(solution.strain, dtype=float), axis1=1, axis2=2)
 
     def moduli(T):
-        young, poisson, alpha, _ = el.values(T)
+        young, poisson, alpha, _ = hel.values(T)
         return alpha, young * alpha / (1.0 - 2.0 * poisson)
+
+    thermo_heat = None
+    if apart:
+        def thermo_heat(T, trace_k, trace_prev, dt):
+            # the structure's thermoelastic heat at its own beta and strain, moved onto the heat mesh
+            young, poisson, alpha, _ = el.values(on_structure(T))
+            beta = young * alpha / (1.0 - 2.0 * poisson)
+            density = -t0 * np.nan_to_num(beta) * np.nan_to_num(trace_k - trace_prev) / dt
+            return meshes.project("structure", "heat", "thermoelastic_w_m3", density)
 
     levels = []
 
@@ -726,7 +760,7 @@ def _solve_thermoelastic(mesh, inputs, heat_inputs, el, report):
         # no table of E or alpha: the capacity is fixed, so one heat solve's factorization serves every iterate
         from simcase import solve_transient_heat3d
         _, version, level = solve_transient_heat3d(
-            mesh.galerkin, grid, initial_temperature, problem["prescribed"], problem["thermal_conductivity"], capacity,
+            hmesh.galerkin, grid, initial_temperature, problem["prescribed"], problem["thermal_conductivity"], capacity,
             inward_heat_flux=problem["inward_heat_flux"], convection=problem["convection"],
             interval_iteration=interval_iteration)
         step.update(version=version)
@@ -735,17 +769,19 @@ def _solve_thermoelastic(mesh, inputs, heat_inputs, el, report):
     c = study_runs.coupling_of(inputs["study"])
     try:
         T, structures, thermo, capacities, joules, history = solve_transient_thermoelastic3d_coupled(
-            mesh.galerkin, times, initial, heat_step=heat_step, elastic=elastic, moduli=moduli, rho_c=rho_c,
+            hmesh.galerkin, times, initial, heat_step=heat_step, elastic=elastic, moduli=moduli, rho_c=rho_c,
             reference_kelvin=t0, base_source=q, electric=electric_step, tolerance_k=c["tolerance_k"],
             iterations=c["iterations"], relaxation=c["relaxation"], report=interval_done,
             heat_run=None if el.tabled else heat_run, phase=lambda name: report(name, timing_only=True),
-            keep=set(saved) | {len(times) - 1})
+            keep=set(saved) | {len(times) - 1}, thermo_heat=thermo_heat)
+    except cad_transfer.Refused as refused:
+        return refused.answer
     except TableRangeError as exc:
         prop = getattr(exc, "property", None) or "electrical_conductivity"
         materials = s["materials"]
         return study_runs.range_refusal(exc, materials, prop)
     except CapacityError as exc:
-        body = mesh.bodies[int(mesh.regions[exc.element])]
+        body = hmesh.bodies[int(hmesh.regions[exc.element])]
         params = dict(reason="capacity", body=body, material=s["materials"][body], property="specific_heat",
                       capacity_j_m3_k=float(exc.capacity_j_m3_k))
         if any(study_runs.is_table(s["bodies"][body][k]) for k in ("E", "alpha")):
@@ -760,11 +796,11 @@ def _solve_thermoelastic(mesh, inputs, heat_inputs, el, report):
         if getattr(exc, "bodies", None) is not None or hasattr(exc, "balance_error") and not hasattr(exc, "interval"):
             return _elastic_refusal(exc)
         return study_runs.heat_refusal(exc)
-    capacity = {b: inputs["capacity"][b] for b in mesh.bodies}
+    capacity = {b: inputs["capacity"][b] for b in hmesh.bodies}
     if electric_step is not None:
-        _, _, ev = study_runs.solve_electric(mesh, heat_inputs, element_sigma=last["sigma"],
+        _, _, ev = study_runs.solve_electric(emesh, heat_inputs, element_sigma=last["sigma"],
                                              solved=(last["electric"], last["version"]))
-    hv_values = study_runs._transient_values(mesh, heat_inputs, times, T, q, capacity, np.array(levels),
+    hv_values = study_runs._transient_values(hmesh, heat_inputs, times, T, q, capacity, np.array(levels),
                                              joule=joules, thermo=thermo, element_capacity=capacities)
     if ev is not None:
         values["electric"] = ev
@@ -772,16 +808,36 @@ def _solve_thermoelastic(mesh, inputs, heat_inputs, el, report):
     values["coupling"] = history
     end = len(times) - 1
     report("structure")
-    element = el.values(T[end]) if el.tabled else None
-    structure, _, _, _ = _structure_values(mesh, inputs, el, structures[end], T[end], element, float(times[end]))
-    structure.update(_thermal_strain(el, T[end], element))
+    try:
+        on = {i: on_structure(T[i]) for i in sorted(set(saved) | {end})}
+    except cad_transfer.Refused as refused:
+        return refused.answer
+    element = el.values(on[end]) if el.tabled else None
+    structure, _, _, _ = _structure_values(mesh, inputs, el, structures[end], on[end], element, float(times[end]))
+    structure.update(_thermal_strain(el, on[end], element))
     values["structure"] = structure
     maps = []
     for i in saved:
-        e = el.values(T[i]) if el.tabled else None
-        _, u, vm, principal = _structure_values(mesh, inputs, el, structures[i], T[i], e, float(times[i]))
+        e = el.values(on[i]) if el.tabled else None
+        _, u, vm, principal = _structure_values(mesh, inputs, el, structures[i], on[i], e, float(times[i]))
         maps.append((u, vm, principal))
-    out = study_runs._field_and_surface(mesh, heat_inputs, None, [T[i] for i in saved], saved)
+    out = study_runs._field_and_surface(mesh, heat_inputs, None, [on[i] for i in saved], saved)
     _maps(mesh, inputs, out, maps)
-    return dict(result="cad-structural-v3", solver_version=step["version"], values=values, field=out["field"],
-                surface=out["surface"])
+    result = dict(result="cad-structural-v3", solver_version=step["version"], values=values, field=out["field"],
+                  surface=out["surface"])
+    if meshes is not None:
+        # each other mesh keeps its geometry and its parts' fields; the heat mesh keeps the heat it received
+        # (cad_document_v15.md section 10), the structure's (the top-level field) the interpolated temperature
+        others = {}
+        if apart:
+            entry = study_runs._field_and_surface(hmesh, heat_inputs, None, [T[i] for i in saved], saved)
+            entry["field"]["thermoelastic_w_m3"] = cad_replay._packed(thermo[-1], "<f8")
+            others[str(meshes.index("heat"))] = entry
+        heat_field = result["field"] if not apart else others[str(meshes.index("heat"))]["field"]
+        if across:
+            heat_field["joule_w_m3"] = cad_replay._packed(last["joule"], "<f8")
+            if emesh is not mesh:
+                others[str(meshes.index("electric"))] = study_runs._field_and_surface(emesh, inputs, last["electric"],
+                                                                                     None, None)
+        result.update(meshes=others, transfers=meshes.transfers(True))
+    return result
