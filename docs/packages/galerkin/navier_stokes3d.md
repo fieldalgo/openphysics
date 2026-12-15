@@ -37,6 +37,8 @@ those of [`solve_stokes_3d`](stokes3d.md), with the same boundary handling, refu
 |---|---|
 | `mass_density` | `rho` in kg/m³: a scalar `>= 0` or `{region: rho}`. `0` gives Stokes flow. |
 | `initial_velocity` | `None`, which starts from the Stokes solution, or an `(N + E, 3)` array at the P2 nodes, like `NavierStokes3DResult.velocity`. An example is the solution at a lower Reynolds number. Values at prescribed components are replaced by the prescribed ones. |
+| `solver` | `"direct"` (the default): sparse LU, up to 300,000 unknowns. `"gmres"`: block-preconditioned GMRES, up to 1,000,000 unknowns; needs the optional PyAMG extra (`pip install "galerkin[amg]"`), otherwise `AMGUnavailableError`. |
+| `schur_complement` | With `"gmres"` only: `"lsc"` (the default when `None`) or `"pressure_mass"`. Refused with `"direct"`. |
 
 `traction` is `sigma n`, which is the do-nothing condition of the convective form. There is no
 backflow stabilization, so an outlet with inflow through it may not converge.
@@ -66,6 +68,24 @@ Systems above 300,000 unknowns are refused. If the step limit is reached, or the
 (5 consecutive Newton steps each reducing it by less than 0.9), the solver raises
 `galerkin.navier_stokes.NavierStokesConvergenceError`, whose `history` holds the residuals.
 
+### Iterative solver (GMRES)
+
+With `solver="gmres"` the nonlinear iteration and its stopping rule are unchanged; each linear system
+`K = [[F, B^T], [B, 0]]` is solved by right-preconditioned GMRES (restart 50, so the GMRES residual is the true
+residual), at most 1,000 iterations per linear system. The preconditioner is block upper triangular,
+`P = [[F^, B^T], [0, -S^]]`:
+
+- `F^-1`: one V-cycle of PyAMG smoothed aggregation on the whole velocity block (convection and the Newton part
+  included), in 3 × 3 node blocks with the three translations as near-null space; every option is fixed and no
+  random number is drawn, so results are reproducible bit for bit.
+- `S^-1`: `"lsc"`, the scaled least-squares commutator `(B D^-1 B^T)^-1 (B D^-1 F D^-1 B^T) (B D^-1 B^T)^-1` with
+  `D` the diagonal of the velocity mass (the pressure Laplacian `B D^-1 B^T` by sparse LU, vertex sized), or
+  `"pressure_mass"`, the lumped pressure mass over the viscosity.
+
+Each linear system is solved to a relative residual of `max(1e-12, min(1e-4, 1e-2 r))`, `r` the nonlinear residual
+before the step (inexact Newton; `1e-8` for the Stokes start). A linear system that does not reach it within 1,000
+iterations raises `NavierStokesConvergenceError`. The iterative solver is validated up to Re = 100.
+
 ## Validation
 
 The cases, criteria and measurement definitions were registered before any code or result on 2026-12-15.
@@ -89,6 +109,14 @@ logarithms of successive ratios.
 | | smooth-lid cavity, Re 100, zero-mean pressure | same | 1.1e-11 / 6.8e-12 |
 | V5 exact flow | plane Poiseuille extruded (box 2 × 1 × 0.5, slip side walls), rho = 1, 100 | within `1e-10` of the peak velocity and pressure drop | 2.4e-15 / 5.6e-16 |
 | | square duct, n = 4, 8, rho = 1, 100 | reported: flow rate against the series and 3D Stokes | n = 8: −3.6e-4 vs series; −3.2e-7 vs Stokes at rho = 100 |
+| G1 iterative, accuracy | `solver="gmres"` against `"direct"`: M n = 4, B n = 4, developing duct, lid cavity, plane Poiseuille, duct n = 4 | final residual `<= 1e-10`; velocity and pressure within `1e-7` | met: 1.7e-10 at most |
+| G1 orders | M rho = 20, B rho = 10, n = 2, 4, 8 with `"gmres"` | the V1 gates; within 0.01 of the direct orders | met: within 6e-9 |
+| G2 mesh independence | mean GMRES iterations per linear solve (Stokes start excluded), M rho = 20 and B rho = 10, n = 4, 8 | `it(8)/it(4) <= 1.5` | **registered, not met**: 84.8/46.0 = 1.84 (M), 67.0/40.3 = 1.66 (B) |
+| G3 Reynolds number | lid cavity n = 8, Re = 1, 10, 50, 100 (continuation), `"lsc"` | `it(100)/it(1) <= 3.0` | met: 69.8/84.7 = 0.82 |
+| G4 discrimination | the same ladder with `"pressure_mass"` | at Re 100, `it_lsc <= 0.5 it_pressure_mass` | **registered, not met**: 69.8 against 65.3 |
+| | M n = 8 with `S^-1` replaced by the identity | the 1,000-iteration cap is reached | met: raises at 1,000 |
+| G6 out of range | iteration cap lowered to 10; unknown limit | the convergence error with history; the refusal | met |
+| G7 structure | refusals, two runs, no PyAMG | refused; bit-identical; `AMGUnavailableError` | met |
 | V6 identities | M n = 4, rho = 20 | weak divergence `<= 1e-12` | 1.0e-16 |
 | | smooth-lid cavity (Re 100) | `v^T C(w) v = -1/2 int rho (div w) |v|²` for `v` zero on the boundary, within `1e-12` | 5.6e-18 |
 
@@ -97,6 +125,14 @@ assembly with scikit-fem's own forms, Picard then Newton to a normalized residua
 solver existed. Its author also wrote this solver, so the comparison is blind by order, not by person. The cavity
 difference sits above the rounding floor (2.8e-15) because this solver stops at a residual of 1.7e-12, one Newton
 step before the stored solve.
+
+The GMRES rows are in `test_navier_stokes3d_krylov.py`, `_krylov_mesh.py`, `_krylov_reynolds.py`,
+`_krylov_pressure_mass.py`, `_krylov_orders.py` and `_krylov_orders_beltrami.py`. The two unmet gates are reported there without being
+asserted. A post hoc diagnosis, not part of the registered checks: with the velocity block solved exactly, the
+manufactured counts are 18.8 at n = 4 and 24.8 at n = 8 (1.32), so the single smoothed-aggregation V-cycle on the
+P2 velocity block causes most of the growth. In this Reynolds range the pressure-mass approximation did not
+degrade (69 iterations at Re 1, 65 at Re 100), so LSC showed no advantage. The direct solver's results are
+unchanged by the `solver` option (identical bytes on six cases).
 
 The tests also check the refusals (P1–P1, negative or text density, wrong `initial_velocity`, more than
 300,000 unknowns, net flux through an enclosed boundary, locked tetrahedra), the convergence error with
@@ -117,26 +153,34 @@ locally on 2026-12-15 (Linux, Python 3.12, one BLAS thread, each row in its own 
 | V1 orders to n = 16, B rho = 1 | same | 3.00 / 2.00 / 2.09 |
 | V1 orders to n = 16, B rho = 10 | same | 3.53 / 2.43 / 2.06 |
 | V5 square duct, n = 8 | reported | as in the table above |
+| G2 to n = 16, `"gmres"` | `it(16)/it(8) <= 1.3` | **registered, not met**: 124.8/84.8 = 1.47 (M), 124.3/67.0 = 1.86 (B) |
+| G5 size, `"gmres"`, n = 16 | peak memory `<= 3.0 GiB`, wall time `<= 20 min` | met: 2.2 GiB, 3.6 min |
+| G5 size, `"gmres"`, n = 24 | `<= 8 GiB`, `<= 120 min` | met: 7.2 GiB, 16.4 min; orders 16 → 24 (reported): 3.02 / 1.99 / 2.90 |
+| G6 lid cavity Re 200, `"gmres"` | reported (outside the validated range) | converged; 63.6 GMRES iterations per linear solve |
 
 Size and time of the manufactured case at rho = 20 (4 nonlinear steps each):
 
-| n | Unknowns | Wall time | Peak memory (RSS) |
-|---|---|---|---|
-| 4 | 2,984 | 2 s | 0.15 GiB |
-| 8 | 16,908 | 33 s | 0.44 GiB |
-| 12 | 51,280 | 6.2 min | 2.0 GiB |
-| 16 | 115,700 | 49 min | 9.2 GiB |
+| n | Unknowns | Direct: wall time | Direct: peak memory | GMRES (`"lsc"`): wall time | GMRES: peak memory | GMRES: mean iterations |
+|---|---|---|---|---|---|---|
+| 4 | 2,984 | 2 s | 0.15 GiB | 3 s | 0.16 GiB | 46 |
+| 8 | 16,908 | 33 s | 0.44 GiB | 25 s | 0.44 GiB | 85 |
+| 12 | 51,280 | 6.2 min | 2.0 GiB | — | — | — |
+| 16 | 115,700 | 49 min | 9.2 GiB | 3.6 min | 2.2 GiB | 125 |
+| 24 | 373,084 | — (above the limit) | — | 16.4 min | 7.2 GiB | 198 |
 
 At rho = 10 the Beltrami velocity orders stay above the nominal 3 and 2 through n = 16, so the convective
 case is not yet in its asymptotic range at these meshes. The gates hold all the same.
 
-The direct factorization sets the practical size: about 10 GiB at 116,000 unknowns. Beyond that, memory runs out
-well before the 300,000-unknown limit.
+The direct factorization sets the practical size of `"direct"`: about 10 GiB at 116,000 unknowns. Beyond that,
+memory runs out well before the 300,000-unknown limit. `"gmres"` solves n = 24 (373,084 unknowns) in 7.2 GiB.
+Its iteration counts grow with the mesh (above), so its time grows faster than the unknowns.
 
 ## Limits
 
 - Steady flow only; no turbulence model and no backflow stabilization at traction boundaries.
 - Straight tetrahedra; the convective rule is exact only for affine elements.
-- Direct sparse LU only: memory grows quickly with the mesh. Above 300,000 unknowns the solver refuses.
+- `"direct"`: memory grows quickly with the mesh; above 300,000 unknowns the solver refuses. `"gmres"`: the
+  iteration count grows with the mesh (the registered mesh-independence gate is not met), it is validated up to
+  Re = 100, and it refuses above 1,000,000 unknowns.
 - Newton from the Stokes start can fail at high Reynolds number: continue in Reynolds number through
   `initial_velocity`.

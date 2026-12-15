@@ -23,6 +23,7 @@ from types import MappingProxyType
 import numpy as np
 
 from . import _navier_stokes3d_common as ns_common
+from . import _navier_stokes3d_krylov as _krylov
 from . import _stokes3d_common as common
 from ._public import ResultSurface, refuse_text
 from .navier_stokes import NavierStokesConvergenceError
@@ -31,16 +32,20 @@ from .quadratic_mesh3d import QuadraticMesh3D
 __all__ = ["NavierStokes3DResult", "solve_navier_stokes_3d"]
 
 MAX_UNKNOWNS = 300_000
+MAX_ITERATIVE_UNKNOWNS = 1_000_000
 _PICARD_STEPS = 5               # at most; Picard stops earlier once the update is below _PICARD_UPDATE
 _PICARD_UPDATE = 1e-2           # relative (max norm) velocity update that ends the Picard phase
 _NEWTON_STEPS = 25              # at most
 _TOLERANCE = 1e-10              # normalized residual
 _STAGNATION = (5, 0.9)          # this many consecutive Newton steps each reducing the residual by less than this
+_START_FORCING = 1e-8        # relative residual of the iterative Stokes start
+_SCHUR = ("lsc", "pressure_mass")
 
 
 #: test hook for the registered discrimination check: False drops the Newton part from the Jacobian
 INJECT = {"newton_part": True}
-#: the last solve's number of Picard steps (read by tests)
+#: the last solve's number of Picard steps and, with solver="gmres", the GMRES iterations of the start and of every
+#: later linear solve (read by tests)
 LAST = {}
 
 
@@ -71,12 +76,34 @@ class NavierStokes3DResult(ResultSurface):
                               "wall_shear_stress": "Pa", "viscous_dissipation": "W", "iteration_count": "1"})
 
 
-def _iterate(system, initial_velocity):
-    """Picard then Newton; the velocity, pressure, multiplier and residual history."""
+def _forcing(r):
+    """The relative residual asked of an iterative linear solve after a nonlinear residual r (inexact Newton)."""
+    return max(1e-12, min(1e-4, 1e-2*r))
+
+
+def _iterate(system, initial_velocity, krylov=None):
+    """Picard then Newton; the velocity, pressure, multiplier and residual history. ``krylov`` (solver="gmres")
+    replaces the direct linear solves; their GMRES iteration counts go to LAST."""
     setup, problem = system.setup, system.problem
     A, load = problem.A, setup.load
+    history = []
+    iterations = []
+
+    def solve(matrix, rhs, eta):
+        if krylov is None:
+            return system.solve(matrix, rhs)
+        try:
+            u, pressure, multiplier, count = krylov.solve(matrix, rhs, eta)
+        except _krylov.LinearStall as exc:
+            raise NavierStokesConvergenceError(
+                f"the iterative linear solve did not converge: {exc}; use solver=\"direct\" or raise the Reynolds "
+                "number gradually through initial_velocity", history) from exc
+        iterations.append(count)
+        return u, pressure, multiplier
+
     if initial_velocity is None:
-        u, pressure, multiplier = system.solve(A, load)
+        u, pressure, multiplier = solve(A, load, _START_FORCING)
+        LAST["gmres_start_iterations"] = iterations.pop() if iterations else None
     else:
         start = np.asarray(initial_velocity, dtype=float)
         if start.shape != (system.n2, 3) or not np.all(np.isfinite(start)):
@@ -85,13 +112,14 @@ def _iterate(system, initial_velocity):
         u = start.ravel().copy()
         u[setup.keys] = setup.u[setup.keys]                    # the prescribed values replace the start's
         pressure, multiplier = np.zeros(system.nv), 0.0
-    history = []
+        LAST["gmres_start_iterations"] = None
+    LAST["gmres_iterations"] = iterations
     r = system.residual(u, pressure, multiplier)
     if initial_velocity is None and r <= _TOLERANCE:
         LAST["picard_steps"] = 0
         return u, pressure, history
     for _ in range(_PICARD_STEPS):
-        u_next, pressure, multiplier = system.solve(A + system.oseen(u), load)
+        u_next, pressure, multiplier = solve(A + system.oseen(u), load, _forcing(r))
         update = np.max(np.abs(u_next - u))/max(np.max(np.abs(u_next)), np.finfo(float).tiny)
         u = u_next
         r = system.residual(u, pressure, multiplier)
@@ -106,7 +134,7 @@ def _iterate(system, initial_velocity):
         C = system.oseen(u)
         jacobian = A + C + system.newton_part(u) if INJECT["newton_part"] else A + C
         rhs = load + C @ u if INJECT["newton_part"] else load
-        u, pressure, multiplier = system.solve(jacobian, rhs)
+        u, pressure, multiplier = solve(jacobian, rhs, _forcing(r))
         r_next = system.residual(u, pressure, multiplier)
         history.append(r_next)
         slow = slow + 1 if r_next > _STAGNATION[1]*r else 0
@@ -123,8 +151,8 @@ def _iterate(system, initial_velocity):
 
 
 def solve_navier_stokes_3d(mesh, *, mass_density, dynamic_viscosity, prescribed_velocity=None, traction=None,
-                           body_force_density=None, initial_velocity=None,
-                           element_order=2) -> NavierStokes3DResult:
+                           body_force_density=None, initial_velocity=None, element_order=2, solver="direct",
+                           schur_complement=None) -> NavierStokes3DResult:
     """Steady incompressible Navier-Stokes flow on a Mesh3D (lifted to P2) or a QuadraticMesh3D, in SI.
 
     mass_density: rho >= 0 in kg/m^3, or {region: rho} (0 is Stokes flow).
@@ -133,10 +161,19 @@ def solve_navier_stokes_3d(mesh, *, mass_density, dynamic_viscosity, prescribed_
     initial_velocity: None (start from the Stokes solution) or an (N + E, 3) array at the P2 nodes, as
         NavierStokes3DResult.velocity (for example the solution at a lower Reynolds number); its values at
         prescribed components are replaced by the prescribed ones.
+    solver: "direct" (sparse LU, the default; up to 300,000 unknowns) or "gmres" (right-preconditioned GMRES with a
+        block upper-triangular preconditioner, a smoothed-aggregation V-cycle on the velocity block; up to 1,000,000
+        unknowns; needs the optional PyAMG extra, galerkin[amg]). Every linear solve of "gmres" stops at a relative
+        residual tied to the nonlinear one (inexact Newton); the nonlinear stopping rule is the same for both.
+    schur_complement: with "gmres", the pressure Schur-complement approximation: "lsc" (least-squares commutator,
+        the default when None) or "pressure_mass" (the pressure mass over the viscosity, which degrades as the
+        Reynolds number grows). Refused with "direct".
 
     Returns a NavierStokes3DResult. Raises galerkin.navier_stokes.NavierStokesConvergenceError when Picard then
-    Newton do not reach a normalized residual of 1e-10. Refuses what solve_stokes_3d refuses (direct solve), a
-    negative mass density, and an initial_velocity of the wrong shape.
+    Newton do not reach a normalized residual of 1e-10, or when a "gmres" linear solve does not reach its tolerance
+    in 1,000 iterations (validated for Reynolds numbers up to about 100). Refuses what solve_stokes_3d refuses (direct
+    solve), a negative mass density, an initial_velocity of the wrong shape, an unknown solver or Schur complement,
+    and more unknowns than the solver's limit; raises galerkin's AMGUnavailableError for "gmres" without PyAMG.
     """
     for name, value in (("mass_density", mass_density), ("dynamic_viscosity", dynamic_viscosity),
                         ("prescribed_velocity", prescribed_velocity), ("traction", traction),
@@ -146,14 +183,25 @@ def solve_navier_stokes_3d(mesh, *, mass_density, dynamic_viscosity, prescribed_
     if element_order != 2 or isinstance(element_order, (bool, np.bool_)):
         raise ValueError("element_order must be 2 (Taylor-Hood P2 velocity, P1 pressure): equal-order P1-P1 "
                          "fails the discrete inf-sup condition")
+    if not isinstance(solver, str) or solver not in ("direct", "gmres"):
+        raise ValueError(f"solver must be 'direct' or 'gmres', not {solver!r}")
+    if schur_complement is not None:
+        if solver == "direct":
+            raise ValueError("schur_complement applies to solver='gmres' only")
+        if not isinstance(schur_complement, str) or schur_complement not in _SCHUR:
+            raise ValueError(f"schur_complement must be 'lsc' or 'pressure_mass', not {schur_complement!r}")
     mesh = common.quadratic(mesh, "solve_navier_stokes_3d")
     unknowns = 3*mesh.num_nodes + mesh.linear_mesh.num_nodes
-    if unknowns > MAX_UNKNOWNS:
+    if solver == "direct" and unknowns > MAX_UNKNOWNS:
         raise ValueError(f"the system has {unknowns} unknowns, above the direct-solve limit of {MAX_UNKNOWNS}")
+    if solver == "gmres" and unknowns > MAX_ITERATIVE_UNKNOWNS:
+        raise ValueError(f"the system has {unknowns} unknowns, above the iterative-solve limit of "
+                         f"{MAX_ITERATIVE_UNKNOWNS}")
     density = ns_common.density(mesh, mass_density)
     setup = common.Setup(mesh, dynamic_viscosity, prescribed_velocity, traction, body_force_density)
     system = ns_common.System(setup, density)
-    u, pressure, history = _iterate(system, initial_velocity)
+    krylov = None if solver == "direct" else _krylov.Krylov(system, schur_complement or "lsc")
+    u, pressure, history = _iterate(system, initial_velocity, krylov)
     pressure = np.array(pressure)
     velocity, flow, shear, dissipation = common.summaries(system.problem, mesh, u, pressure)
     for array in (velocity, pressure, *shear.values()):
