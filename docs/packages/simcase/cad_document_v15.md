@@ -399,7 +399,7 @@ exactly (N1 measured the effect).
 | TR8 | the corpus's version 14 coupled and one-way runs (CJ1, CE7, TE1) as version 15 documents without `mesh` | records bit-identical to version 14's, `mesh_key` included, apart from `record.document.version`; no `meshes`, no `transfers` |
 | TR9 | EJ2's bar (EJ1's, L 20 mm, V 0.1 V, both terminal faces held at 300 K, k 10 W/(m K)) as a coupled `joule` study, electric at h 0.5 mm and heat at 0.65 mm, with a conductivity falling steeply with temperature under the fixed voltage (negative feedback): `{"kelvin": [300, 302.5, 306, 330], "values": [1e5, 1e5, 2e4, 2e4]}`; run at `relaxation` 1, then 0.5. Derivation from the bar's closed form: the mean temperature rise is `σ V² / (12 k)`, 8.333e-5 K per S/m, so the fixed-point map on the mean has the slope f' = −8.333e-5 × 22 857 ≈ −1.9 on the table's falling segment, where its fixed point lies (a rise of 4.51 K, σ ≈ 5.4e4 S/m). With relaxation ω the iteration's factor is `(1 − ω) + ω f'`: −1.9 at ω = 1, which diverges and settles into a two-cycle between the plateaus (rises of 8.33 and 1.67 K), and −0.45 at ω = 0.5, which converges. A rising σ under a fixed voltage (positive feedback, f' > 0) could not show this: if it diverges at ω = 1 it does at every ω in (0, 1] | at relaxation 1: refused with `CAD_COUPLING` `iterations`, `temperature_change_k` above `tolerance_k` (the change between iterates stays of the order of the plateaus' 6.7 K), the divergence diagnosed; at 0.5: converges, its iteration count recorded as measured and pinned by track E (the mean model predicts about 20 at the default 10⁻⁶ K); the refusal's words suggest a lower relaxation (version 14 section 14) |
 
-Each case's tolerance not given above is the corpus's for its physics. Platforms: Linux runs every case; macOS and Windows run TR1, TR3a, TR6, TR7 and TR8; the multi-level and iterative cases (TR2, TR3b, TR4, TR5 and TR9) run on Linux only.
+Each case's tolerance not given above is the corpus's for its physics. Platforms: Linux runs every case; macOS and Windows run TR1, TR3a, TR6, TR7 and TR8; the multi-level and iterative cases (TR2, TR3b, TR4, TR5 and TR9) and TR6b (about 182 000 tetrahedra) run on Linux only.
 
 ## 14. Who changes what
 
@@ -409,7 +409,7 @@ Each case's tolerance not given above is the corpus's for its physics. Platforms
 | B — worker | Nothing new: each mesh's PLC already reports `deviation_mm` (version 9 section 7) |
 | C — solve | Meshing per resolved settings; the transfers of section 9 (interpolation, conservative projection, the outside rule) and `CAD_TRANSFER`; the estimate's `meshes`; the records' `meshes` and `transfers` (track F prototypes the transfer functions) |
 | D — Studio | Mesh settings per study in the study panel; the estimate's meshes; the transfers in the results |
-| E — acceptance | TR1 to TR9 |
+| E — acceptance | TR1 to TR9, with TR6b |
 
 ## 15. Questions for review
 
