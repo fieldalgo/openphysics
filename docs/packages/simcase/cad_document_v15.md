@@ -4,14 +4,13 @@
 
 [Documentation home](../../README.md) · [Experimental workspace](workspace.md#dimensioned-cad-documents) · [Version 14](cad_document_v14.md) · [Version 13](cad_document_v13.md) · [Version 12](cad_document_v12.md)
 
-**Status: planned contract (first draft, drafted ahead of the user's answers).** This page is the
+**Status: planned contract (second draft for review, with the user's answers to Q1 to Q5).** This page is the
 contract for stage 7d of Studio CAD, first part: studies that use different meshes, and the transfer of
 fields between those meshes. Partial recompute of large models is a separate contract (stage 7d-2,
 question Q5). Studio and the CAD worker do not read or write version 15 yet, and implementation starts
 after version 14 lands. The tracks of section 14 implement it, and the acceptance cases of section 13 are
-registered apart from them. The questions of section 15 are marked **(user)** and are **pending the
-user's answers**: this draft follows the recommendation given for each, and a different answer amends
-the sections it names. A later change may amend this page. The amending change must edit this page, its
+registered apart from them. The questions of section 15 were the user's, answered on 2026-12-15. A
+later change may amend this page. The amending change must edit this page, its
 Korean counterpart and the affected tests together.
 
 Version 15 extends [version 14](cad_document_v14.md). Where this page does not restate a rule, the
@@ -66,7 +65,7 @@ Unchanged.
 
 ## 5. Studies
 
-**(Q1, pending.)** Every study kind takes an optional `mesh` object `{"h_mm"?, "curve_tolerance_mm"?}`,
+Every study kind takes an optional `mesh` object `{"h_mm"?, "curve_tolerance_mm"?}`,
 the mesh settings of the study's own part: the heat of a heat study, the structure of a `structural` or
 `thermo_structural` study, the electric potential of an `electric` study, the heat of a `joule` study. A
 `joule` study also takes `electric_mesh`, of the same shape, for its electric part. Each field is
@@ -178,7 +177,7 @@ boundary triangles of that body), when its distance to that point is at most
 
 with dev_source and dev_target the largest `deviation_mm` of that body's curved faces in each mesh's
 PLC (version 9 section 7; 0 for a body without curved faces) and d the body's bounding-box diagonal (the
-contact rule of version 6). **(Q4, pending.)** A node beyond the limit refuses the run with
+contact rule of version 6). A node beyond the limit refuses the run with
 `CAD_TRANSFER`, `params` `{"reason": "outside", "from", "to", "body", "node_mm", "distance_mm",
 "limit_mm"}`: the parts as section 10 names them, the body, the node's coordinates, its distance and the
 limit. A conservative projection's quadrature point outside the source mesh follows the same rule. Two
@@ -278,20 +277,21 @@ Each case's tolerance not given above is the corpus's for its physics.
 
 ## 15. Questions for review
 
-All five are for the user **(user)** and **pending**; the draft follows each recommendation.
+All five were for the user **(user)**, who answered them on 2026-12-15 with the recommendation given for each.
 
 - **Q1 How a study states its mesh.** (a) An optional `mesh` per study in the document (version 15),
   so that a result can be reproduced from the document alone; (b) per-study settings in the run request
-  only, keeping version 14 documents. *Recommendation:* (a). Sections 1, 5, 7 and 12 follow it.
+  only, keeping version 14 documents. *Answer (user):* (a). Sections 1, 5, 7 and 12 follow it.
 - **Q2 Non-matching meshes of the parts of an assembly.** They need the parts' interface coupled
   (mortar or similar), and then the conserved quantities across that interface, not only field
-  transfer. *Recommendation:* later, as its own sub-stage; in this version an assembly's parts share each
+  transfer. *Answer (user):* later, as its own sub-stage; in this version an assembly's parts share each
   study's conforming mesh (per-part sizes inside it remain possible).
 - **Q3 The conservative projection.** (a) Quadrature with a per-body rescale, exact totals, local error
   of order h, reported (section 9.3); (b) an exact supermesh intersection, locally conservative, at a
-  much higher cost. *Recommendation:* (a); (b) only if a case shows a local error that matters.
+  much higher cost. *Answer (user):* (a), the local error reported before the rescale (section 10); (b)
+  only if a case shows a local error that matters.
 - **Q4 The outside limit.** The sum of the two meshes' recorded curve deviations plus the contact rule
-  (section 9.4), refusing beyond. *Recommendation:* yes; a larger fixed tolerance would hide geometry
+  (section 9.4), refusing beyond. *Answer (user):* yes; a larger fixed tolerance would hide geometry
   errors.
-- **Q5 Partial recompute of large models.** *Recommendation:* a separate stage 7d-2 contract after the
+- **Q5 Partial recompute of large models.** *Answer (user):* a separate stage 7d-2 contract after the
   transfer lands, since it reuses the transfer.
