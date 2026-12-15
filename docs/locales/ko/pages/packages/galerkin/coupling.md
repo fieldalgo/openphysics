@@ -53,7 +53,8 @@ same = transfer(temperature, mesh)     # identity on the same mesh
 
 `galerkin.coupling.transfer3d`는 같은 바디들을 따로 메시한 두 사면체 메시(`Mesh3D`) 사이에서 스칼라
 장을 옮깁니다. 물리마다 따로 메시하는 연성 해석용입니다(CAD 문서 버전 15, 9절). 공개 이름은
-`interpolate_p1`, `transfer_conservative`, `TransferRefused`, `Interpolated`, `Conserved`입니다.
+`interpolate_p1`, `transfer_conservative`, `plan_transfer`, `TransferPlan`, `TransferRefused`,
+`Interpolated`, `Conserved`입니다.
 
 ```python
 import numpy as np
@@ -84,6 +85,12 @@ temperature.values, power.density, power.relative_error  # relative_error ~ 1e-1
   놓일 수 있는 거리를 제한합니다. 한도 안의 점은 그 바디 원본 경계의 가장 가까운 점을 택하고,
   `nodes_outside`나 `points_outside`와 `max_outside`가 이를 알립니다. 한도를 넘는 점이 있으면
   `TransferRefused`를 내고, 그런 점마다 바디, 거리, 한도를 적습니다. 문자열이나 음수 한도는 거부합니다.
+- `plan_transfer(source_mesh, target_mesh, *, outside_distance_limit)`는 대상의 절점과 구적점을 한
+  번 찾아 `TransferPlan`을 돌려줍니다. 그 `interpolate(values)`와 `conserve(density)`는 다시 찾지 않고
+  여러 장(연성 반복의 각 회차)을 옮기며, 결과는 한 번 쓰는 계획인 `interpolate_p1`, `transfer_conservative`와
+  비트까지 같습니다. 계획의 `nodes_outside`, `max_outside`, `points_outside`, `max_outside_points`가 밖의
+  점을 알립니다. `plan_transfer`는 옮기기 전에 거부합니다. 한도를 넘는 절점이 있으면 그 절점 전부를,
+  없으면 구적점 전부를 적습니다(4 T개 구적점 가운데 번호, 사면체 t의 것은 4 t부터 4 t + 3).
 - 스칼라 장만 다룹니다. 벡터·텐서 전달과 서로 다른 바디 사이 전달은 없습니다.
 
 ## 한 방향 체인
