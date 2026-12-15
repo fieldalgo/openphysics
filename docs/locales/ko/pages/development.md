@@ -1016,6 +1016,14 @@ notices, slow 연구.
   기록된 해시를 재현한 뒤에만 썼습니다. 대상 시험: scikit-fem 파괴·곡선 P2 교차 검증,
   `test_eddy_current_p2::test_holdout_h1`, 표시 시험 D6과 N2(i).
 
+- **새 파일이 필요 없는 고정 둘.** 축대칭 Stokes A4 교차 검증은 메시의 (r, z) 키를 기록에 이미 있는
+  키와 1e-12 안에서 비교합니다. 이는 기록 자체의 반올림 격자 한 칸입니다.
+  `test_mesh_controls_empty_select::test_a_select_that_names_something_is_graded_as_before`의 주장은
+  선택이 자기 대상을 세분한다는 것입니다. 그 플랫폼에서는 제어가 없을 때의 절점 수에 대한 절점 수의
+  비(둘 다 그 플랫폼에서 메시 생성)가 시험이 배제하는 결과(제어 무시, 다른 대상 세분)보다 Linux 비에
+  log상 더 가까운지를 단언합니다. Delaunay 세분의 정확한 절점 수는 플랫폼 사이에서 지켜지는 성질이
+  아니기 때문입니다.
+
 ### macOS·Windows의 CAD
 
 `CAD on macOS and Windows` 워크플로(`.github/workflows/cad-platforms.yml`)는
