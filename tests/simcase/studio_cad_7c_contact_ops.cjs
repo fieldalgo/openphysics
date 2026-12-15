@@ -13,7 +13,7 @@ const SAME=listing([1,['Slab'],6,1000,[5,5,5]]);
 test('replaceCadFile: the entry keeps its ID and imports; name, sha256, bytes and text change',async()=>{
  const F=await import(root+'workspace-cad-features.mjs'),S=await import(root+'workspace-cad-schema.mjs');
  const text='ISO-10303-21;\nEND-ISO-10303-21;\n';
- const doc=S.validateCadDocument({format:'openphysics-cad',version:13,name:'File',unit:'mm',next_id:5,
+ const doc=S.readCadDocument({format:'openphysics-cad',version:13,name:'File',unit:'mm',next_id:5,
   files:[{id:'file1',name:'a.step',...S.fileDigest(text),text}],workplanes:[],
   commands:[{op:'import',id:'import2',file:'file1',body:'body3',item:1,occurrence:[]}],materials:[],bodies:[],interfaces:[],conditions:[],studies:[]});
  const next='ISO-10303-21;\nHEADER;\nEND-ISO-10303-21;\n';
@@ -30,9 +30,9 @@ test('replaceCadFile: the entry keeps its ID and imports; name, sha256, bytes an
 test('replaceCadFile in an assembly goes through editCadPart; the file ID is the part definition\'s own',async()=>{
  const F=await import(root+'workspace-cad-features.mjs'),S=await import(root+'workspace-cad-schema.mjs'),A=await import(root+'workspace-cad-assembly.mjs');
  const text='ISO-10303-21;\nEND-ISO-10303-21;\n',next='ISO-10303-21;\nHEADER;\nEND-ISO-10303-21;\n';
- const part={format:'openphysics-cad',version:13,name:'Slab',unit:'mm',next_id:5,files:[{id:'file1',name:'a.step',...S.fileDigest(text),text}],workplanes:[],
-  commands:[{op:'import',id:'import2',file:'file1',body:'body3',item:1,occurrence:[]}],materials:[],bodies:[],interfaces:[],conditions:[],studies:[]};
- const doc=A.makeCadAssembly(S.validateCadDocument(part));
+ const part=S.readCadDocument({format:'openphysics-cad',version:13,name:'Slab',unit:'mm',next_id:5,files:[{id:'file1',name:'a.step',...S.fileDigest(text),text}],workplanes:[],
+  commands:[{op:'import',id:'import2',file:'file1',body:'body3',item:1,occurrence:[]}],materials:[],bodies:[],interfaces:[],conditions:[],studies:[]});
+ const doc=A.makeCadAssembly(part);
  const pid=doc.parts[0].id;
  assert.throws(()=>F.replaceCadFile(doc,'file1',{name:'b.step',text:next}),e=>e.code==='CAD_SCHEMA');
  const out=A.editCadPart(doc,pid,d=>F.replaceCadFile(d,'file1',{name:'b.step',text:next,listed:{before:SAME,after:SAME}}));
@@ -54,7 +54,8 @@ test('a record reader accepts unconfirmed_contacts right after versions, and onl
 
 // ---- one history entry (section 1.3: "in the same history entry") -----------------------------------------
 const fs=require('node:fs'),path=require('node:path');
-const fixture=()=>JSON.parse(fs.readFileSync(path.join(__dirname,'cad_v13_assembly.json'),'utf8'));
+// the version 13 fixture read as the current version (readCadDocument upgrades it where the current one is newer)
+const fixture=async()=>(await import(root+'workspace-cad-schema.mjs')).readCadDocument(JSON.parse(fs.readFileSync(path.join(__dirname,'cad_v13_assembly.json'),'utf8')));
 const box=(id,d=100)=>({id,measure:{bbox:{min:[0,0,0],max:[d/Math.sqrt(3),d/Math.sqrt(3),d/Math.sqrt(3)]}}});
 const reply=pairs=>({ok:true,protocol:10,bodies:[...new Set(pairs.flatMap(([a,b])=>[a,b]))].map(id=>box(id)),
  contacts:pairs.map(([a,b,ps])=>({bodies:[a,b],tag:`~${a}|${b}`,area_mm2:ps.reduce((s,p)=>s+p.area_mm2,0),faces:[],patches:ps}))});
@@ -63,7 +64,7 @@ const patch={area_mm2:100,centroid_mm:[5,5,10],normal:[0,0,1],surface:'plane'};
 test('runCadEdit with contacts: a replacement and its carried-over entry are one history entry',async()=>{
  const A=await import(root+'workspace-cad-assembly.mjs'),T=await import(root+'workspace-cad-tree.mjs');
  const M=await import(root+'workspace-model3d.mjs'),H=await import(root+'workspace-cad-history.mjs');
- const doc=fixture(),p=doc.parts.find(x=>x.id==='partdef1');
+ const doc=await fixture(),p=doc.parts.find(x=>x.id==='partdef1');
  doc.parts.push({...JSON.parse(JSON.stringify(p).replaceAll('"body3"','"body9"')),id:'partdef20',name:'Renamed'});
  const h=new M.Model3dHistory(doc,undefined,H.OPEN_LABEL);
  const before=reply([['inst4:body3','inst5:body3',[patch]]]),after=reply([['inst4:body3','inst5:body9',[patch]]]);
@@ -81,7 +82,7 @@ test('runCadEdit with contacts: a replacement and its carried-over entry are one
 
 test('applyCadEdit without finish records the candidate as before',async()=>{
  const M=await import(root+'workspace-model3d.mjs'),H=await import(root+'workspace-cad-history.mjs');
- const doc=fixture(),h=new M.Model3dHistory(doc,undefined,H.OPEN_LABEL);
+ const doc=await fixture(),h=new M.Model3dHistory(doc,undefined,H.OPEN_LABEL);
  const next={...doc,name:'Renamed'};
  const out=await H.applyCadEdit(h,async()=>({ok:true}),next);
  assert.equal(out.status,'recorded');assert.equal(h.doc.name,'Renamed');
@@ -138,7 +139,7 @@ test('the solid at the number with another face count and no other candidate: a 
   {refused:null,remaps:[{import:'import2',from:250,to:250,occurrence:[0]}]});
  // the document: the item stays, the faces go unresolved, the notice lists the remap
  const text='ISO-10303-21;\nEND-ISO-10303-21;\n',next='ISO-10303-21;\nHEADER;\nEND-ISO-10303-21;\n';
- const doc=S.validateCadDocument({format:'openphysics-cad',version:13,name:'File',unit:'mm',next_id:5,
+ const doc=S.readCadDocument({format:'openphysics-cad',version:13,name:'File',unit:'mm',next_id:5,
   files:[{id:'file1',name:'a.step',...S.fileDigest(text),text}],workplanes:[],
   commands:[{op:'import',id:'import2',file:'file1',body:'body3',item:250,occurrence:[0]}],materials:[],bodies:[],interfaces:[],
   conditions:[{id:'bc4',kind:'fixed_temperature',kelvin:300,faces:['body3/import2/face/7'],unresolved:[]}],studies:[]});
@@ -151,7 +152,7 @@ test('the solid at the number with another face count and no other candidate: a 
 test('a remap rewrites the import in the same edit, unresolves its faces and lists it; features on its faces refuse',async()=>{
  const F=await import(root+'workspace-cad-features.mjs'),S=await import(root+'workspace-cad-schema.mjs'),P=await import(root+'workspace-cad-physics.mjs');
  const text='ISO-10303-21;\nEND-ISO-10303-21;\n',next='ISO-10303-21;\nHEADER;\nEND-ISO-10303-21;\n';
- const doc=S.validateCadDocument({format:'openphysics-cad',version:13,name:'File',unit:'mm',next_id:5,
+ const doc=S.readCadDocument({format:'openphysics-cad',version:13,name:'File',unit:'mm',next_id:5,
   files:[{id:'file1',name:'a.step',...S.fileDigest(text),text}],workplanes:[],
   commands:[{op:'import',id:'import2',file:'file1',body:'body3',item:1,occurrence:[]}],materials:[],bodies:[],interfaces:[],
   conditions:[{id:'bc4',kind:'fixed_temperature',kelvin:300,faces:['body3/import2/face/7'],unresolved:[]}],studies:[]});
@@ -171,7 +172,7 @@ test('a remap rewrites the import in the same edit, unresolves its faces and lis
 test('a refused replacement changes nothing and remaps no item',async()=>{
  const F=await import(root+'workspace-cad-features.mjs'),S=await import(root+'workspace-cad-schema.mjs');
  const text='ISO-10303-21;\nEND-ISO-10303-21;\n',next='ISO-10303-21;\nHEADER;\nEND-ISO-10303-21;\n';
- const doc=S.validateCadDocument({format:'openphysics-cad',version:13,name:'File',unit:'mm',next_id:5,
+ const doc=S.readCadDocument({format:'openphysics-cad',version:13,name:'File',unit:'mm',next_id:5,
   files:[{id:'file1',name:'a.step',...S.fileDigest(text),text}],workplanes:[],
   commands:[{op:'import',id:'import2',file:'file1',body:'body3',item:1,occurrence:[]}],materials:[],bodies:[],interfaces:[],conditions:[],studies:[]});
  const copy=JSON.stringify(doc);
@@ -196,7 +197,7 @@ test('the refusal is worded in English and Korean with the candidates',async()=>
 test('in an assembly the remapped import\'s faces go unresolved on every instance, and the notice lists the remap',async()=>{
  const F=await import(root+'workspace-cad-features.mjs'),S=await import(root+'workspace-cad-schema.mjs'),A=await import(root+'workspace-cad-assembly.mjs'),P=await import(root+'workspace-cad-physics.mjs');
  const text='ISO-10303-21;\nEND-ISO-10303-21;\n',next='ISO-10303-21;\nHEADER;\nEND-ISO-10303-21;\n';
- const part=S.validateCadDocument({format:'openphysics-cad',version:13,name:'Slab',unit:'mm',next_id:5,files:[{id:'file1',name:'a.step',...S.fileDigest(text),text}],workplanes:[],
+ const part=S.readCadDocument({format:'openphysics-cad',version:13,name:'Slab',unit:'mm',next_id:5,files:[{id:'file1',name:'a.step',...S.fileDigest(text),text}],workplanes:[],
   commands:[{op:'import',id:'import2',file:'file1',body:'body3',item:1,occurrence:[]}],materials:[],bodies:[],interfaces:[],
   conditions:[{id:'bc4',kind:'fixed_temperature',kelvin:300,faces:['body3/import2/face/7'],unresolved:[]}],studies:[]});
  const doc=A.makeCadAssembly(part),pid=doc.parts[0].id,inst=doc.instances[0].id;
@@ -216,7 +217,7 @@ test('runCadEdit: after the transfer a remapped import\'s faces are unresolved e
  const F=await import(root+'workspace-cad-features.mjs'),S=await import(root+'workspace-cad-schema.mjs'),T=await import(root+'workspace-cad-tree.mjs');
  const M=await import(root+'workspace-model3d-history.mjs'),P=await import(root+'workspace-cad-physics.mjs');
  const text='ISO-10303-21;\nEND-ISO-10303-21;\n',next='ISO-10303-21;\nHEADER;\nEND-ISO-10303-21;\n';
- const doc=S.validateCadDocument({format:'openphysics-cad',version:13,name:'File',unit:'mm',next_id:5,
+ const doc=S.readCadDocument({format:'openphysics-cad',version:13,name:'File',unit:'mm',next_id:5,
   files:[{id:'file1',name:'a.step',...S.fileDigest(text),text}],workplanes:[],
   commands:[{op:'import',id:'import2',file:'file1',body:'body3',item:1,occurrence:[]}],materials:[],bodies:[],interfaces:[],
   conditions:[{id:'bc4',kind:'fixed_temperature',kelvin:300,faces:['body3/import2/face/7'],unresolved:[]}],studies:[]});
