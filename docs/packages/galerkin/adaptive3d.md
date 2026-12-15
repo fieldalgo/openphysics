@@ -84,6 +84,7 @@ peak exp(-200 |x - c|²) on the unit cube; F, the Fichera domain with Q = 1 and 
 |---|---|---|
 | A patch, T = 1 + 2x − 3y + 4z | eta_rel <= 1e-10, nodal error <= 1e-12 max\|T\| | met: 0 and 0 |
 | U three bisection sweeps of box_mesh(n) give box_mesh(2n)'s tetrahedra | identical sets | registered, not met: the same nodes and tetrahedra congruent to box_mesh(2n)'s, but arranged as the reflected Kuhn triangulation (the registration's expectation was wrong; in 2D, bisection of the "criss" triangulation likewise gives "union jack") |
+| U′ (**post hoc**, written after U failed; U's verdict stands): after one or two rounds of three sweeps, the finer grid's nodes, 8^k times the tetrahedra, each congruent to the finer Kuhn simplex (mirror images included), volume exactly h³/6 (integer grid coordinates, integer determinant ±1), validate() clean | all hold (box_mesh n = 1, 2; Fichera 0.5 → 0.25) | holds in all 5 cases: every determinant is exactly ±1 (`test_adaptive3d_uniform_posthoc.py`) |
 | Q conformity and shape (every mesh of the default runs) | validate() clean, no hanging node, volume to 1e-14, signatures in the Kuhn family | met; 3 shape classes |
 | E determinism, Fichera, 3e4 nodes | same SHA-256 in two runs and a subprocess | met |
 | X1 scikit-fem 12.0.2 solution on the uniform Kuhn Fichera meshes (cells 0.5, 0.25) | <= 1e-8 max\|u\| | met: 4.6e-15 (OpenBLAS Haswell and SkylakeX) |
