@@ -158,6 +158,28 @@ see the loss. Each face reaction is now within 7e-15 of the series resistance's 
 `TypeError`; the one derivative path is a shape derivative, `motion=MeshMotion(...)` with a
 JAX or PyTorch t ([shape derivatives](shape_derivative.md#3d-steady-heat)).
 
+### Ten-node tetrahedra (`element_order=2`)
+
+`solve_steady_heat_3d(mesh, ..., element_order=2)` solves on the straight-sided ten-node space of
+the mesh (`QuadraticMesh3D`: the mesh nodes, then one node per edge). The mesh must pass
+`Mesh3D.check`. It takes `thermal_conductivity` and `heat_source_density` (constants, region tables
+or per-tetrahedron values), `inward_heat_flux`, `convection` and `preconditioner`. A face tag in
+`prescribed_temperature` fixes every vertex and edge node of its faces; an integer key is one
+ten-node dof. A P1-style dict of vertices that names both ends of an exterior edge is refused, since
+it would leave the node between them free. Motion, thermal contact, radiation, natural convection,
+enclosure radiation, a conductivity model and JAX or PyTorch values are refused by name, for example
+"solve_steady_heat_3d: element_order=2 does not take radiation".
+
+The result is a `QuadraticSteadyHeat3DResult`. Its `SteadyHeat3DResult` fields are on the mesh
+nodes: the vertex temperatures, and the nodal rates lumped by giving half of each edge dof's value
+to each end, which keeps every total. `prescribed_node_ids` lists the fixed vertices. The same
+quantities on every dof are `full_temperature` and the `full_*` rates, with `prescribed_dof_ids`
+and `quadratic_mesh`. `heat_flux` is −k grad T at each tetrahedron's centroid. The public entry
+returns the arrays of the internal solve (`galerkin._thermal3d_p2.solve_steady_heat`) to the bit
+(`tests/galerkin/test_thermal3d_p2_public.py`), and a temperature quadratic in z is reproduced at
+every dof within 1e-12 of its rise. The iteration, accuracy and order of that solve are described
+[below](#iteration-for-the-ten-node-solve) and in `tests/galerkin/test_thermal3d_p2_*.py`.
+
 ## Linear solve
 
 A model with more than 10,000 free temperature unknowns and no thermal contact is solved by an
@@ -311,7 +333,8 @@ Windows ARM64. macOS and Windows were not run.
 ### Iteration for the ten-node solve
 
 The internal ten-node (P2) solve, `galerkin._thermal3d_p2.solve_steady_heat(..., preconditioner=None)`,
-keeps the direct solve at every size by default. `"diagonal"` or `"amg"` take the P1 iteration above
+keeps the direct solve at every size by default; the public `element_order=2` passes the
+`preconditioner` of `solve_steady_heat_3d` (default `"diagonal"`). `"diagonal"` or `"amg"` take the P1 iteration above
 10,000 free unknowns (correction limit 1e-10; `"amg"` builds one smoothed-aggregation hierarchy on the
 P2 matrix with a constant near-null vector). A result that is not accepted, or that the residual or
 heat-balance check refuses (including a balance accepted only by the rounding floor), goes to the direct
