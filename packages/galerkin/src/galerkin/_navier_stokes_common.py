@@ -1,0 +1,67 @@
+# Copyright 2026 Yongha Kim (FieldAlgo)
+# SPDX-License-Identifier: Apache-2.0
+"""The 2D Taylor–Hood Navier–Stokes system behind galerkin.navier_stokes and galerkin.transient_navier_stokes:
+the Stokes system of galerkin._stokes_common with the mass density, the convection operator C(w), its Newton
+part and the normalized residual.
+
+Package-private: both solvers import it so that neither reads the other's private names. Moved unchanged
+from galerkin.navier_stokes.
+"""
+import numpy as np
+import scipy.sparse as sp
+
+from . import _stokes_common as _stokes
+from .core.materials import region_property
+
+
+class NavierStokes(_stokes.Stokes):
+    def __init__(self, mesh, density, viscosity, prescribed, traction, force, axisymmetric=False):
+        super().__init__(mesh, viscosity, prescribed, traction, force, axisymmetric)
+        rho = region_property(mesh, density, "mass_density")
+        rho = np.broadcast_to(np.asarray(rho, dtype=float), (len(self.t),)).copy()
+        if np.any(rho < 0):
+            raise ValueError("mass_density must be >= 0 (0 is Stokes flow)")
+        self.rho = rho
+        self.weights_rho = self.weights * rho[:, None]                   # (T, Q)
+
+    def _fields(self, u):
+        """Velocity (T, Q, 2) and its gradient (T, Q, 2, 2) [component, derivative] at the quadrature points."""
+        cells = self.space.cells
+        uc = np.stack([u[:self.n2][cells], u[self.n2:][cells]], axis=-1)   # (T, 6, 2)
+        w = np.einsum("qi,tic->tqc", self.p2_values, uc)
+        grad = np.einsum("tqid,tic->tqcd", self.gradients, uc)
+        return w, grad
+
+    def _matrix(self, blocks):
+        cells, n2 = self.space.cells, self.n2
+        rows, cols, vals = [], [], []
+        for (c, d), block in blocks.items():
+            rows.append((np.repeat(cells, 6, axis=1) + c * n2).ravel())
+            cols.append((np.tile(cells, (1, 6)) + d * n2).ravel())
+            vals.append(block.ravel())
+        return sp.csr_matrix((np.concatenate(vals), (np.concatenate(rows), np.concatenate(cols))), (2 * n2, 2 * n2))
+
+    def oseen(self, u):
+        """C(w) with w = u: entries int rho N_i (w . grad N_j), the same on both velocity components."""
+        w, _grad = self._fields(u)
+        local = np.einsum("tq,qi,tqd,tqjd->tij", self.weights_rho, self.p2_values, w, self.gradients)
+        return self._matrix({(0, 0): local, (1, 1): local})
+
+    def newton_part(self, u):
+        """N(u): the derivative of c(w; u, v) in w at w = u, entries int rho N_i N_j du_c/dx_d."""
+        _w, grad = self._fields(u)
+        nn = np.einsum("tq,qi,qj->tqij", self.weights_rho, self.p2_values, self.p2_values)
+        return self._matrix({(c, d): np.einsum("tqij,tq->tij", nn, grad[..., c, d]) for c in range(2) for d in range(2)})
+
+    def residual(self, u, pressure, multiplier, gauge, free):
+        """The normalized residual of the nonlinear system at the free velocity dofs, continuity and gauge."""
+        C = self.oseen(u)
+        momentum = self.A @ u + C @ u + self.B.T @ pressure - self.load
+        scale = (abs(self.A) @ np.abs(u) + abs(C) @ np.abs(u) + abs(self.B.T) @ np.abs(pressure) + np.abs(self.load))
+        parts = [momentum[free], self.B @ u + (multiplier * self.mean if gauge else 0.0)]
+        scales = [scale[free], abs(self.B) @ np.abs(u) + (abs(multiplier) * self.mean if gauge else 0.0)]
+        if gauge:
+            parts.append(np.array([self.mean @ pressure]))
+            scales.append(np.array([self.mean @ np.abs(pressure)]))
+        bound = max(max(float(np.max(s)) if len(s) else 0.0 for s in scales), np.finfo(float).tiny)
+        return max(float(np.max(np.abs(r))) if len(r) else 0.0 for r in parts) / bound

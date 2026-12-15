@@ -16,6 +16,7 @@ import pytest
 
 import navier_stokes_cases as cases
 import stokes_cases as sc
+import galerkin._navier_stokes_common as ns_common
 import galerkin.navier_stokes as ns
 from galerkin.navier_stokes import NavierStokesConvergenceError, _solve, solve_navier_stokes
 from galerkin.stokes import solve_stokes
@@ -141,7 +142,7 @@ def _newton_from_stokes(monkeypatch):
     monkeypatch.setattr(ns, "_PICARD_STEPS", 0)
     from galerkin.stokes import _Stokes  # noqa: F401  (the start is the Stokes solution, as registered)
     problem, u, pressure, multiplier, _r, history = _kovasznay_problem(32, 40)
-    start = ns._NavierStokes(problem.mesh, 1.0, 1.0 / 40, {t: cases.kovasznay(40)[0] for t in WALLS}, None, None)
+    start = ns_common.NavierStokes(problem.mesh, 1.0, 1.0 / 40, {t: cases.kovasznay(40)[0] for t in WALLS}, None, None)
     u0, p0, m0, _ = start.solve()
     fixed = np.concatenate([start.fixed, start.fixed + start.n2])
     free = np.setdiff1d(np.arange(2 * start.n2), fixed)
