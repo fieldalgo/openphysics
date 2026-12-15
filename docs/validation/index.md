@@ -30,6 +30,7 @@ records and plans do not establish a current pass; resource observations are not
 - [CAD transient heat and Joule heating acceptance (pre-registration)](../packages/simcase/cad_physics_acceptance.md)
 - [CAD linear structures and thermal stress acceptance (pre-registration)](../packages/simcase/cad_structure_acceptance.md)
 - [CAD parameter sweeps, comparison and export acceptance (pre-registration)](../packages/simcase/cad_sweep_acceptance.md)
+- [CAD studies on different meshes and field transfer acceptance (pre-registration)](../packages/simcase/cad_transfer_acceptance.md)
 - [Independent steady boundary headless acceptance](../packages/simcase/steady_boundary_independent_validation.md)
 - [Independent steady thermal Studio validation](../packages/simcase/studio_thermal_independent_validation.md)
 - [Transient Studio independent acceptance](../packages/simcase/studio_transient_thermal_independent_validation.md)
