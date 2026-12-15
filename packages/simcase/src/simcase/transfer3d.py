@@ -28,8 +28,9 @@ def project_density3d(source, density, target, *, outside_distance_limit):
     return transfer_conservative(source, density, target, outside_distance_limit=outside_distance_limit)
 
 
-def plan_transfer3d(source, target, *, outside_distance_limit):
-    """galerkin's ``plan_transfer``: the target's nodes and quadrature points located in ``source`` once;
-    its ``interpolate(values)`` and ``conserve(density)`` are ``interpolate_nodal3d`` and ``project_density3d``
-    bit for bit. Raises ``TransferRefused`` here."""
-    return plan_transfer(source, target, outside_distance_limit=outside_distance_limit)
+def plan_transfer3d(source, target, *, outside_distance_limit, moves="both"):
+    """galerkin's ``plan_transfer``: what the plan moves (``moves`` ``"interpolate"``, the target's nodes;
+    ``"conserve"``, its quadrature points; ``"both"``) located in ``source`` once; its ``interpolate(values)``
+    and ``conserve(density)`` are ``interpolate_nodal3d`` and ``project_density3d`` bit for bit, and a
+    one-kind plan refuses exactly as that function would. Raises ``TransferRefused`` here."""
+    return plan_transfer(source, target, outside_distance_limit=outside_distance_limit, moves=moves)

@@ -142,11 +142,12 @@ The mesh and the solve can run apart, for example the mesh in another process (S
   routes solve with this (CAD document version 11).
 - `simcase.interpolate_nodal3d(source, values, target, *, outside_distance_limit)`,
   `simcase.project_density3d(source, density, target, *, outside_distance_limit)` and
-  `simcase.plan_transfer3d(source, target, *, outside_distance_limit)` move a field between two meshes of the
+  `simcase.plan_transfer3d(source, target, *, outside_distance_limit, moves="both")` move a field between two meshes of the
   same bodies. They are galerkin's public field transfer ([`galerkin.coupling.transfer3d`](../galerkin/coupling.md))
   under simcase's names: `interpolate_p1` (returns `Interpolated`, a uniform field exactly), `transfer_conservative`
-  (returns `Conserved`, rescaled per body) and `plan_transfer` (locates the target points once; its
-  `interpolate(values)` and `conserve(density)` give the same values bit for bit). `outside_distance_limit` is a
+  (returns `Conserved`, rescaled per body) and `plan_transfer` (locates once what it moves, `moves` `"interpolate"`, `"conserve"` or `"both"`; its
+  `interpolate(values)` and `conserve(density)` give the same values bit for bit, and a one-kind plan refuses
+  exactly as that function would). `outside_distance_limit` is a
   number or a length per body index; a point beyond it raises galerkin's `TransferRefused`, which simcase
   exports as is. Studio's CAD runs on several meshes move every field through one plan per pair of meshes (CAD
   document version 15 section 9).
