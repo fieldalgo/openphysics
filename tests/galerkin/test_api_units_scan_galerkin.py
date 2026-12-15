@@ -259,6 +259,16 @@ def _rigid_surface_3d():
                                 prescribed_displacement=(0.0, 0.0, -1e-3))
 
 
+def _neo_hookean_3d():
+    from galerkin.hyperelasticity3d import solve_neo_hookean_3d
+    from galerkin.mesh3d import box_mesh
+    mesh = box_mesh(1, 1, 1, 1, 1, 1)
+    fixed = {(node, axis): 0.0 for node in mesh.boundary["x0"] for axis in range(3)}
+    return solve_neo_hookean_3d, dict(mesh=mesh, youngs_modulus=1e6, poisson_ratio=0.25,
+                                      prescribed_displacement=fixed, body_force_density=(0., -1e3, 0.),
+                                      traction={"x1": (1e3, 0., 0.)}, load_steps=1)
+
+
 def _structural_harmonic_3d():
     from galerkin.structural_harmonic3d import solve_structural_harmonic_3d
     from galerkin.mesh3d import box_mesh
@@ -992,6 +1002,7 @@ STRING_CASES = {"galerkin.thermal:solve_steady_heat": _steady_heat,
                 # frictionless contact 3D (2026-12-15): the same records for tetrahedral bodies and triangulated surfaces
                 "galerkin.contact3d:ElasticBody3D": _contact_body_3d,
                 "galerkin.contact3d:RigidSurface3D": _rigid_surface_3d,
+                "galerkin.hyperelasticity3d:solve_neo_hookean_3d": _neo_hookean_3d,
                 "galerkin.thermoelasticity:TemperatureSnapshot": _snapshot,
                 "galerkin.thermoelasticity:freeze_temperature": _freeze,
                 "galerkin.thermoelasticity:solve_thermoelasticity": _thermoelasticity,
