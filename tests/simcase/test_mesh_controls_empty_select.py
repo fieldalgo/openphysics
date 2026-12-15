@@ -12,9 +12,16 @@ resolves to no curve. Such a control was accepted and graded nothing: the mesh w
 (c) an empty named selection marked ``optional`` still passes, as it does under ``selections``;
 (d) a 3D ``element_size`` control on an empty region selection is refused with ``E-CONTRACT`` at
     ``mesh.controls[i]``, as the 3D distance grading already was.
+
+(b) pins Linux's node counts. A Delaunay refinement's exact node count is not a cross-platform property, so
+on macOS and Windows (b) asserts what it claims instead: the select grades its own target. With N(none) the
+same document meshed there with no control (1,102 nodes on Linux), r = N(select) / N(none) must lie nearer, in
+log, to its Linux ratio than to either outcome (b) excludes: the control ignored (r = 1) or the other target
+graded (pin.right 9157/1102 against pin 44424/1102), that is |ln(r / r_Linux)| < ln(44424/9157)/2.
 """
 import copy
 import json
+import math
 from pathlib import Path
 
 import pytest
@@ -23,6 +30,7 @@ import simcase
 from simcase import Document, DocumentError, run
 from simcase.geometry_document import GeometryError
 from simcase.geometry_engine3d import build_mesh3d
+from platform_values import ON_LINUX
 
 GRADING = {"near": "0.01 mm", "far": "0.1 mm", "refinement_distance": "0.2 mm"}
 CARD = Path(simcase.__file__).parent / "studio" / "static" / "model3d-layer-stack-3d.json"
@@ -70,10 +78,27 @@ def test_an_empty_size_control_is_refused_too():
     assert (err.code, err.path) == ("E-SELECTION-UNKNOWN", "mesh.controls[0].select")
 
 
+GRADED = {"pin.right": 9_157, "pin": 44_424}      # Linux node counts with the control
+UNGRADED = 1_102                                    # Linux node count with no control
+
+
 @pytest.mark.parametrize("select,nodes", [("pin.right", 9_157), ("pin", 44_424)])
-def test_a_select_that_names_something_is_graded_as_before(select, nodes):
+def test_a_select_that_names_something_is_graded_as_before(select, nodes, record_property):
     result = run(Document.from_dict(pin(select)), verbose=False)
-    assert len(result.node_coordinates) == nodes
+    if ON_LINUX:
+        assert len(result.node_coordinates) == nodes
+        return
+    plain = len(run(Document.from_dict(pin("none", selections={"none": {"boundary": "pin.boundary",
+                                                                         "optional": True}})),
+                    verbose=False).node_coordinates)
+    ratio = len(result.node_coordinates) / plain
+    linux = {k: v / UNGRADED for k, v in GRADED.items()}
+    distance = abs(math.log(ratio / linux[select]))
+    nearest_wrong = min(abs(math.log(wrong / linux[select])) for wrong in [1.0] + [v for k, v in linux.items()
+                                                                                    if k != select])
+    record_property("grading_ratio", json.dumps({"nodes": len(result.node_coordinates), "no_control": plain,
+                                                 "ratio": ratio, "linux_ratio": linux[select]}))
+    assert distance < nearest_wrong / 2, (ratio, linux[select], distance, nearest_wrong / 2)
 
 
 def test_an_optional_empty_named_selection_still_passes():

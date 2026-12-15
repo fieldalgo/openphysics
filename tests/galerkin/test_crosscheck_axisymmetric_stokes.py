@@ -11,6 +11,12 @@ its canonical SHA-256; values are compared at (r, z) keys rounded to 1e-12. Thre
 round-off floors before the comparison: 1e-10 for every quantity, max |difference| / max |stored| for velocity
 (every P2 location) and pressure (vertices), relative difference for the drag F_z = -reaction_force["sphere"]
 (the fluid's +z force on the sphere) and for u_z on the axis at z = +1.5 and -1.5.
+
+On macOS and Windows libm's sin and cos can change the last bits of the mesh nodes, and so the canonical
+SHA-256 and the rounded keys. There the hash and the exact key equality are replaced by: the same rows (the
+builder's connectivity is integer and fixed), and every (r, z) key within 1e-12 of the stored one, one step of
+the record's own 1e-12 rounding grid (a sub-grid difference moves a rounded key by at most one step). Linux
+keeps both; the 1e-10 threshold is unchanged.
 """
 import hashlib
 from pathlib import Path
@@ -19,6 +25,7 @@ import numpy as np
 import pytest
 
 import axisymmetric_stokes_cases as ac
+from platform_values import ON_LINUX
 import stokes_cases as sc
 from reference_loader import load_reference
 from galerkin.navier_stokes import solve_navier_stokes
@@ -26,6 +33,7 @@ from galerkin.stokes import solve_stokes
 
 HERE = Path(__file__).parent / "reference_values" / "scikit-fem"
 THRESHOLD = 1e-10
+KEY_GRID = 1e-12        # the record rounds (r, z) to 1e-12
 
 
 def _canonical_sha256(mesh):
@@ -57,12 +65,20 @@ def test_a4_blind_retry_matches_stored_values(case, record_property):
     assert record["comparison"] == "same-discretization"
     assert float(inputs["comparison_threshold"]) == THRESHOLD and int(inputs["fz_sign_convention"]) == 1
     mesh = ac.sphere_mesh(8, 16)
-    assert _canonical_sha256(mesh) == inputs["mesh"]["canonical_sha256"]
+    if ON_LINUX:
+        assert _canonical_sha256(mesh) == inputs["mesh"]["canonical_sha256"]
     result = _solve(case, mesh, inputs)
     ours_u = _rows(sc.p2_points(mesh, result.edges), result.velocity)
     ours_p = _rows(mesh.nodes, result.pressure)
     stored_u, stored_p = np.asarray(arrays[f"{case}_velocity"]), np.asarray(arrays[f"{case}_pressure"])
-    assert np.array_equal(ours_u[:, :2], stored_u[:, :2]) and np.array_equal(ours_p[:, :2], stored_p[:, :2])
+    if ON_LINUX:
+        assert np.array_equal(ours_u[:, :2], stored_u[:, :2]) and np.array_equal(ours_p[:, :2], stored_p[:, :2])
+    else:
+        assert ours_u.shape == stored_u.shape and ours_p.shape == stored_p.shape
+        keys = max(float(np.max(np.abs(ours_u[:, :2] - stored_u[:, :2]))),
+                   float(np.max(np.abs(ours_p[:, :2] - stored_p[:, :2]))))
+        record_property(f"a4_key_difference_{case}", keys)
+        assert keys <= KEY_GRID, keys
     rel = lambda a, b: float(np.max(np.abs(a - b)) / np.max(np.abs(b)))                    # noqa: E731
     axis = {z: ours_u[(ours_u[:, 0] == 0.0) & (ours_u[:, 1] == z)][0, 3] for z in (1.5, -1.5)}
     stored_axis = np.asarray(arrays[f"{case}_uz_axis"])

@@ -1281,6 +1281,14 @@ keeps its threshold, and nothing is skipped (`tests/_support/platform_values.py`
   reproduced the recorded hash on Linux. Tests: the scikit-fem fracture and curved P2 cross-checks,
   `test_eddy_current_p2::test_holdout_h1`, and the display tests D6 and N2(i).
 
+- **Two pins that need no new file.** The axisymmetric Stokes A4 cross-check compares its mesh's
+  (r, z) keys with the ones already in its record, within 1e-12, one step of the record's own rounding grid.
+  `test_mesh_controls_empty_select::test_a_select_that_names_something_is_graded_as_before` claims that a
+  select grades its own target; there it asserts that the node count over the count with no control (both
+  meshed on that platform) lies nearer, in log, to its Linux ratio than to the outcomes the test excludes
+  (the control ignored, or the other target graded), since a Delaunay refinement's exact node count is not
+  a cross-platform property.
+
 ### CAD on macOS and Windows
 
 The `CAD on macOS and Windows` workflow (`.github/workflows/cad-platforms.yml`)
