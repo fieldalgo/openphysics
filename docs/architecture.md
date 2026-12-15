@@ -109,7 +109,7 @@ heat-to-mechanics workflows), `_cavity_common` (the two box cavities), `_electro
 (the 2D and 3D electrostatic solvers' conductor, gauge and permittivity inputs), `_p2_geometry` (the P2
 triangle space and its straight-sided or curved geometry, shared by every 2D P2 solve), `_electrostatics_p2` (the P2
 basis and element integrals of the 2D electrostatic, magnetostatic, eddy-current and Stokes solvers), `_p2_boundary`
-(the edge rule and essential data of the 2D P2 heat and elasticity solves), `_heat_p2` (the P2 steady heat body),
+(the edge rule and essential data of the 2D P2 heat and elasticity solves), `_heat_p2` (the P2 steady heat body), `_elasticity_p2` (the P2 plane elasticity body),
 `_magnetostatics_common` (the 2D magnetostatic and eddy-current solvers' permeability, conductor and flux-wall
 inputs), `_bh_laws` (the B-H laws of `FrohlichBH` and `BHCurve`, which
 the 2D and 3D magnetostatic solves read), `_magnetostatics3d_common` (the Whitney integrals and curls,
