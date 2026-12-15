@@ -192,6 +192,37 @@ def solve_linear_elastic3d(mesh, prescribed_displacement, youngs_modulus, poisso
     return solution, solver_version
 
 
+class LinearElastic3D:
+    """One elastic problem of ``solve_linear_elastic3d`` (mesh, supports, moduli and traction) solved at several
+    temperatures: ``solve(temperature, stress_free_temperature, linear_expansion_coefficient, thermal_strain=None)``
+    returns what ``solve_linear_elastic3d`` returns for the same arguments, to the bit, with the same errors
+    (those of the supports and the operator come at the first solve, before the temperature's). The supports
+    are checked and galerkin's operator (``ThermoelasticOperator3D``) is built once, at the first solve, and
+    reused: only the temperature or the thermal strain may differ between solves."""
+
+    def __init__(self, mesh, prescribed_displacement, youngs_modulus, poisson_ratio, traction=None):
+        self.mesh = mesh
+        self.prescribed = {(int(n), int(c)): float(v) for (n, c), v in prescribed_displacement.items()}
+        self.youngs_modulus, self.poisson_ratio, self.traction = youngs_modulus, poisson_ratio, traction
+        self._operator = None
+
+    def solve(self, temperature, stress_free_temperature, linear_expansion_coefficient, thermal_strain=None):
+        from galerkin import __version__ as solver_version
+        if self._operator is None:
+            from galerkin.thermoelasticity3d import ThermoelasticOperator3D
+            _check_supports(self.mesh, self.prescribed)
+            self._operator = ThermoelasticOperator3D(
+                self.mesh, youngs_modulus=self.youngs_modulus, poisson_ratio=self.poisson_ratio,
+                prescribed_displacement=self.prescribed, traction=self.traction or None)
+        extra = {} if thermal_strain is None else dict(thermal_strain=np.asarray(thermal_strain, dtype=float))
+        solution = self._operator.solve(temperature=np.asarray(temperature, dtype=float),
+                                        stress_free_temperature=float(stress_free_temperature),
+                                        linear_expansion_coefficient=linear_expansion_coefficient, **extra)
+        check_solution(self.mesh, solution, self.youngs_modulus, self.poisson_ratio, temperature,
+                       stress_free_temperature, linear_expansion_coefficient, thermal_strain)
+        return solution, solver_version
+
+
 def work_terms(mesh, solution, youngs_modulus, poisson_ratio, temperature=None, stress_free_temperature=None,
                linear_expansion_coefficient=None, thermal_strain=None):
     """``(load_work, stress_work, force_sum (3,), force_scale, work_scale, thermal_force, thermal_work)`` of a

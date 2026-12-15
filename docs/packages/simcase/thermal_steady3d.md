@@ -123,6 +123,12 @@ The mesh and the solve can run apart, for example the mesh in another process (S
   rigidly by its supports, has no scale and is refused for its rounding. A failure raises `ValueError` with
   `balance_error`. Returns `(solution, solver_version)`: galerkin's `Elasticity3DResult`. Studio's CAD structural
   routes solve with this (CAD document version 11).
+- `simcase.LinearElastic3D(mesh, prescribed_displacement, youngs_modulus, poisson_ratio, traction=None)` is one
+  such elastic problem solved at several temperatures: `solve(temperature, stress_free_temperature,
+  linear_expansion_coefficient, thermal_strain=None)` returns what `solve_linear_elastic3d` returns for the same
+  arguments, byte for byte, with the same checks. The supports are checked and galerkin's
+  `ThermoelasticOperator3D` is built at the first solve and reused, so only the temperature or the thermal strain
+  may change between solves. Studio's coupled thermo-elastic runs use it when Young's modulus has no table.
 - `simcase.solve_thermal3d(doc, mesh, verbose=True)` solves a `thermal.steady3d` document on
   that mesh and returns the result `simcase.run` returns, bit for bit (nodes, tetrahedra,
   temperature, reaction heat rate and every summary value), with no mesh time. `run` itself

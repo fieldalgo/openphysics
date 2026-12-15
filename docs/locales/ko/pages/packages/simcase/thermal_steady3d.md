@@ -107,6 +107,12 @@ result.save("out/")                               # summary.json, fields.npz, mo
   내력과 일을 더합니다(자유 열팽창에도 척도가 있도록). 열 변형률 없이 정확한 일이 0인 해(지지가 바디를 강체로
   옮기는 경우)는 척도가 없어 반올림 때문에 거부됩니다. 실패하면 `balance_error`를 가진 `ValueError`를 던집니다. `(solution, solver_version)`을 돌려주며 해는 galerkin의 `Elasticity3DResult`입니다.
   Studio의 CAD 구조 경로가 이 함수로 풉니다(CAD 문서 버전 11).
+- `simcase.LinearElastic3D(mesh, prescribed_displacement, youngs_modulus, poisson_ratio, traction=None)`는 그런
+  탄성 문제 하나를 여러 온도에서 풉니다. `solve(temperature, stress_free_temperature,
+  linear_expansion_coefficient, thermal_strain=None)`는 같은 인수의 `solve_linear_elastic3d`와 바이트까지 같은
+  결과를 같은 검사와 함께 돌려줍니다. 지지 검사와 galerkin의 `ThermoelasticOperator3D`는 첫 풀이에서 한 번
+  만들고 다시 쓰므로, 풀이 사이에는 온도나 열 변형률만 바뀔 수 있습니다. Studio의 결합 열탄성 실행은 영률에
+  표가 없을 때 이것을 씁니다.
 - `simcase.solve_thermal3d(doc, mesh, verbose=True)`는 `thermal.steady3d` 문서를 그 메시에서 풀고,
   `simcase.run`이 주는 결과를 비트까지 같게(노드, 사면체, 온도, 반작용 열유량, 요약 값 전부) 메시 시간 없이
   돌려줍니다. 이제 `run` 자체가 메시 단계 다음에 이 풀이를 돌립니다. 다른 경로나 다른 구성 요소의 메시는

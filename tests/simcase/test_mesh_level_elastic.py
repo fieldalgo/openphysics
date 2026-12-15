@@ -173,3 +173,32 @@ def test_the_reduced_support_check_names_the_same_motions_as_the_full_svd():
         reduced = structure3d.free_motions(nodes, dofs, members, centre)
         assert len(reduced) == len(full) == 6 - rank
         assert [(m["kind"], m.get("axis")) for m in reduced] == [(m["kind"], m.get("axis")) for m in full]
+
+
+def test_one_elastic_problem_at_several_temperatures_is_the_one_call_solve_to_the_bit(bar):
+    """simcase.LinearElastic3D: its operator is built once and each solve equals solve_linear_elastic3d with
+    the same arguments, byte for byte (a nonuniform temperature, two materials, a traction, a thermal strain per
+    tetrahedron); a rigid support is refused at the first solve as the one-call solve refuses it."""
+    g, faces, mesh = bar
+    held = {(int(n), c): 0.0 for n in on(faces, "x0") for c in range(3)}
+    E2, NU2, A2 = {"a": 200e9, "b": 70e9}, {"a": 0.3, "b": 0.33}, {"a": 12e-6, "b": 23e-6}
+    traction = {"y1": np.array([0, 1e6, 2e5])}
+    problem = simcase.LinearElastic3D(mesh, held, E2, NU2, traction=traction)
+    for k in range(3):
+        T = 300 + (100 + 50 * k) * g[:, 0] / SIZE[0] + 20 * k * g[:, 1] / SIZE[1]
+        got, version = problem.solve(T, 293.15, A2)
+        want, same = simcase.solve_linear_elastic3d(mesh, held, E2, NU2, traction=traction, temperature=T,
+                                                    stress_free_temperature=293.15, linear_expansion_coefficient=A2)
+        assert version == same
+        for key in ("displacement", "strain", "stress", "applied_force", "reaction_force", "residual_force"):
+            assert np.asarray(getattr(got, key)).tobytes() == np.asarray(getattr(want, key)).tobytes(), key
+    strain = np.linspace(1e-5, 4e-4, len(mesh.tets))
+    got, _ = problem.solve(T, 293.15, 0.0, thermal_strain=strain)
+    want, _ = simcase.solve_linear_elastic3d(mesh, held, E2, NU2, traction=traction, temperature=T,
+                                             stress_free_temperature=293.15, linear_expansion_coefficient=0.0,
+                                             thermal_strain=strain)
+    assert np.asarray(got.displacement).tobytes() == np.asarray(want.displacement).tobytes()
+    loose = simcase.LinearElastic3D(mesh, {(int(n), 0): 0.0 for n in on(faces, "x0")}, E, NU)
+    with pytest.raises(ValueError) as caught:
+        loose.solve(T, 293.15, ALPHA)
+    assert caught.value.free
