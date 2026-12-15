@@ -51,7 +51,8 @@
       "galerkin.material_cavity",
       "galerkin.panel_electrostatics",
       "galerkin.axisymmetric_inductance",
-      "galerkin.axisymmetric_tm0"
+      "galerkin.axisymmetric_tm0",
+      "galerkin.reduced_basis"
     ],
     "refsol": [
       "refsol",
