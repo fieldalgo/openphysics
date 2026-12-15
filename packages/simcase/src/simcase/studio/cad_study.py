@@ -1316,13 +1316,14 @@ def record(run_id, model, study, built, solved, solid, meshes=None):
     return cad_assembly.with_instances(out)
 
 
-def deviations(solid):
-    """{body: the largest ``deviation_mm`` of its curved faces} in a --plc reply (cad_document_v15.md section
-    9.4; a body without curved faces is left out, its deviation 0)."""
+def deviations(solid, mesh_role):
+    """{body: the largest ``deviation_mm`` of its curved faces} in a --plc reply as section 9.4's limit reads
+    it (cad_document_v15.md; ``cad_mesh.transfer_deviations``, its test hook included); a body without curved
+    faces is left out, its deviation 0."""
     out = {}
-    for c in (solid.get("plc") or {}).get("curved", []):
-        for b in cad_mesh.tag_bodies(c["tag"]):
-            out[b] = max(out.get(b, 0.0), float(c["deviation_mm"]))
+    for tag, deviation in cad_mesh.transfer_deviations(solid, mesh_role).items():
+        for b in cad_mesh.tag_bodies(tag):
+            out[b] = max(out.get(b, 0.0), deviation)
     return out
 
 
@@ -1361,7 +1362,7 @@ def mesh_run(checked, jobs):
                          own=m["prepared"] is prepared))
     inputs = inputs_of(checked)
     inputs["meshes"] = [dict(parts=m["parts"], own=m["own"], key=m["built"]["key"],
-                             deviation_mm=deviations(m["prepared"]["solid"])) for m in done]
+                             deviation_mm=deviations(m["prepared"]["solid"], m["parts"][0])) for m in done]
     own = next(m for m in done if m["own"])
     return dict(built=own["built"], meshes=done, volume=[m["built"]["volume_mesh"] for m in done], inputs=inputs)
 
