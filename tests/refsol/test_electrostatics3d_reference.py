@@ -113,3 +113,27 @@ def test_two_spheres_far_apart_tend_to_isolated_spheres_and_refuse_overlap():
     assert abs(C[0, 1] + 0.3 * 0.2 / 1e4) < 1e-8
     with pytest.raises(ValueError):
         es.two_sphere_capacitance_matrix(position=(0.5, 0.5), length=0.9)
+
+
+def test_sphere_over_ground_plane_matches_the_recorded_routes():
+    # first independent run (standard library and NumPy, three routes agreeing to 3e-16), units of 4 pi eps0
+    for (a, h), value in {(0.5, 0.75): 0.7676852544181265, (0.5, 1.0): 0.6705299065392152}.items():
+        C = es.sphere_over_ground_plane_capacitance(position=(a, h)) / (4 * np.pi * epsilon_0)
+        assert abs(C / value - 1) <= GATE
+    with pytest.raises(ValueError):
+        es.sphere_over_ground_plane_capacitance(position=(0.5, 0.4))
+
+
+def test_disk_over_ground_plane_limits_and_recorded_value():
+    unit = 4 * np.pi * epsilon_0
+    # recorded first run (Nystrom 200/400/800 agreeing to 8e-15); Bempp-cl image screens agree to 1.5e-4
+    assert abs(es.disk_over_ground_plane_capacitance(position=(0.5, 0.25)) / unit / 0.5795738606506114 - 1) <= 1e-12
+    # far from the plane: an isolated disk 8 eps0 a with its image correction (1/pi)/(1 - (1/pi)/d), d = 2h / a ...
+    far = es.disk_over_ground_plane_capacitance(position=(0.5, 500.0)) / unit
+    single = 0.5 * 2 / np.pi
+    assert abs(far / (single / (1 - single / 1000.0)) - 1) < 1e-6
+    # close to the plane: Kirchhoff's plate plus fringe, 2 eps (pi a^2 / d + a (ln(16 pi a / d) - 1)), d = 2h
+    a, h = 0.5, 0.005
+    d = 2 * h
+    kirchhoff = 2 * epsilon_0 * (np.pi * a * a / d + a * (np.log(16 * np.pi * a / d) - 1))
+    assert abs(es.disk_over_ground_plane_capacitance(position=(a, h)) / kirchhoff - 1) < 1e-3

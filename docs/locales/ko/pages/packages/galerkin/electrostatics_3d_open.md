@@ -13,10 +13,10 @@ from galerkin.electrostatics3d_open import (solve_electrostatics_3d_open, capaci
                                             kelvin_image_mesh)
 
 solve_electrostatics_3d_open(mesh, *, relative_permittivity, conductors, open_boundary, ground=None,
-                             free_charge_density=None, image_layers=None)
+                             free_charge_density=None, image_layers=None, plane=None, plane_condition=None)
 capacitance_matrix_3d_open(mesh, *, relative_permittivity, conductors, open_boundary, ground=None,
-                           image_layers=None)
-kelvin_image_mesh(mesh, open_boundary, *, image_layers=None)
+                           image_layers=None, plane=None, plane_condition=None)
+kelvin_image_mesh(mesh, open_boundary, *, plane=None, image_layers=None)
 ```
 
 `relative_permittivity`, `conductors`, `ground`, `free_charge_density`는 `solve_electrostatics_3d`와
@@ -140,10 +140,59 @@ Bempp-cl 값은 급수와 `2.1e-4` 안에서 맞습니다. 오차는 기준값 �
 `image_layers`를 반으로 줄이면 오차는 1 % 정도 늘고 시간은 대부분 줄어듭니다. 속도가 중요하면 이
 값을 넘기십시오. 기본값은 바꾸지 않았습니다.
 
+## 평면 위의 반공간
+
+`plane`(한 평면 위에 놓인 메시의 면 태그)과 `plane_condition`을 주면 개방 공간은 무한 평면 위의 반공간이 됩니다.
+평면은 전체가 접지(`"ground"`)이거나 전체가 절연(`"insulated"`, 법선 D가 0인 거울면)입니다. 메시는 평면 위에
+서 있고, 평면에 중심을 둔 반구 `open_boundary`에서 끝납니다.
+
+```python
+C = capacitance_matrix_3d_open(mesh, relative_permittivity=1.0, conductors={"pad": pad_nodes},
+                               open_boundary="outer", plane="plane", plane_condition="ground")
+```
+
+- **방법.** 평면에 대한 반사로 반공간을 전 공간으로 바꾸며, 반사된 전위는 홀(접지 평면) 또는 짝(절연)입니다.
+  평면에 중심을 둔 Kelvin 변환은 평면과 홀짝성을 보존하므로 위의 에너지 항등식이 반쪽씩 성립합니다. 상은
+  반구의 삼각형으로 만든 반쪽 공이며, 그 평평한 면(태그 `"plane"`, `KelvinImage.plane_nodes`, `plane_normal`)이
+  평면 위에 놓입니다. 접지 평면은 메시와 상의 평면 노드를 0 V로 고정하고, 절연 평면은 아무것도 더하지
+  않습니다(자연 조건).
+- **입력 확인.** 평면 노드가 한 평면 위에, 구의 중심이 그 평면 위에, 반구가 한쪽에 있고 그 테두리가 평면
+  위에 있어야 합니다(모두 `1e-8 R`). 접지 평면 위에는 도체 노드가 있으면 안 됩니다.
+- **전하.** `charge["ground"]`는 메시와 상의 고정된 평면 노드 반력을 모두 더한 값이며, `charge["ground"]`,
+  도체·자유 전하, `charge["infinity"]`의 합은 0입니다. 접지 평면 위에서는 `charge["ground"]`의 메시 부분만
+  물리적 전하(반구 안쪽 평면의 전하)입니다. 상의 반력과 무한원 항은 Kelvin 가중치가 붙은 값(상 전하는 물리
+  전하에 `R / |x - c|`를 곱한 것)이라 먼 평면의 전하를 물리적으로 나누지 않습니다. 접지 평면 전체의 물리적
+  전하는 도체·자유 전하 합의 음수입니다. 절연 평면에서는 전 공간과 같이 무한원 전하가 순 전하의 음수입니다.
+
+### 검증 (반공간)
+
+이 단계의 첫 실행 전에 등록한 기준입니다. 기준값은 엔진과 독립입니다: 접지 평면 위 구는 refsol의 영상 급수
+(`sphere_over_ground_plane_capacitance`, 두 구 급수와 대조), 절연 평면은 두 구 급수의 `C_aa + C_ab`, 접지
+평면 위 원판은 Love 적분방정식(`disk_over_ground_plane_capacitance`; Bempp-cl 영상 스크린과 1.5e-4 일치), 접지
+평면 위 두 구는 저장한 Bempp-cl 0.4.2 값(구와 그 영상 위 P0 단층, Richardson 외삽:
+`C / (4 pi eps0) = [[0.421025, -0.074207], [-0.074207, 0.421025]]`).
+
+| Id | 경우 | 기준 | 측정값 | 판정 |
+|---|---|---|---|---|
+| H0 | 모든 풀이와 상 반쪽 공 | 균형 1e-10; 반구와 평면으로 둘러싸인 유효 반쪽 공 | 균형 최대 4e-15; 유효, 평면 노드 9e-16 R 이내, 이면각 최대 135도 | 충족 |
+| H1 | 반쪽 메시와 그 거울 대칭 전체 메시(C21) | 절연 `C = C_full / 2`, 접지 `C` = 거울 도체 -1 V인 전 공간 전하, 1e-10 | 마지막 비트까지 같음(전위 2.4e-15 이내) | 충족 |
+| H2 | 높이 0.75의 구 a = 0.5, 접지 평면, R = 1.5, h = 0.2, 0.1, 0.07 | h = 0.1 < 1.5e-2, 감소, 차수(0.1에서 0.07) > 1.2 | 2.48e-2, 6.58e-3, 2.75e-3; 차수 2.45 | 충족 |
+| H3 | 같은 구, 절연 평면 | h = 0.1 < 1.5e-2, 감소 | 9.04e-3, 2.43e-3, 1.01e-3 | 충족 |
+| H4 | 높이 1.0의 구 a = 0.5, R = 1.6, h = 0.1, 접지 | < 1.5e-2; `|charge["infinity"]| < 2e-2 |C|` | 4.75e-3; 0.279 | 첫째 충족; 둘째 registered, not met (잘못된 전제: 접지 평면 위에서 무한원 항은 물리 전하가 아님, 위 참조) |
+| H5 | 반구도 접지한 H2 메시 | 개방 오차 < 절단 오차의 0.1 | 절단 +39 %, +35 %, +35 % | 충족 |
+| H6 | (±0.45, 0, 0.6)의 구 a = 0.3 두 개, 접지 평면, R = 1.5, h = 0.1, 0.07, Bempp-cl 대비 | h = 0.1 각 성분 < 2e-2; 대칭 5e-3; C12 < 0; 양의 정부호; 감소 | 2.03e-2, 8.01e-3; 6.1e-4 | h = 0.1 수준: registered, not met; 나머지 충족 |
+| H7 | 높이 0.25의 원판 a = 0.5, 접지 평면, R = 1.2, h = 0.1, 0.07, 0.05, Love 대비 | 감소, 차수(0.07에서 0.05) > 0.5, h = 0.05 < 5e-2 (h = 0.1은 기록만) | 1.12e-1, 7.46e-2, 5.18e-2; 차수 1.08 | h = 0.05 수준: registered, not met; 감소·차수 충족 |
+| H8 | 복소 유전율 2 (1 + 0.1 i), 접지 | C가 eps 배로 1e-12 안, Im C >= 0 | 1.4e-17 | 충족 |
+| H9 | 전 공간 경로 | 이 변경 전과 출력이 비트 단위로 같음(OpenBLAS 커널별) | 같음(SkylakeX, Haswell) | 충족 |
+| H10 | 거부 | 각각 예외 | 예 | 충족 |
+
+`tests/galerkin/test_electrostatics3d_halfspace.py`는 기본 실행에서 H0–H3, H5, H8, H10을 돌립니다(약 40 s).
+`test_electrostatics3d_halfspace_heavy.py`는 H2 차수, H4, H6, H7을 `OPENPHYSICS_OPEN3D_HEAVY=1`에서 돌립니다.
+
 ## 한계
 
-- 개방 경계는 구면이어야 하고 바깥은 균질하며 전하가 없어야 합니다. 층진 바깥(무한대까지 이어지는
-  기판)이나 바깥을 지나는 접지 평면(축대칭 해석의 반공간 형태)은 제공하지 않습니다.
+- 개방 경계는 구면이거나, 평면 위에서는 반구면이어야 하고, 바깥은 균질하며 전하가 없어야 합니다. 층진
+  바깥(무한대까지 이어지는 기판)은 제공하지 않으며, 평면은 전체가 접지이거나 전체가 절연이어야 합니다.
 - 구 바깥의 전위는 계산하지 않습니다. 상 메시 위의 상 함수 `w`를 돌려주며(`image_potential`,
   `image.mesh`), 위 변환으로 `u`를 얻습니다.
 - P1만 지원합니다. 구면과 곡면 도체는 다면체로 근사되어 `O(h^2)` 기하 오차가 더해집니다.

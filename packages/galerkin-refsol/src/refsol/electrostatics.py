@@ -12,7 +12,8 @@
   Maxwell matrix of an inner sphere and a middle sphere against a grounded outer sphere
 - 3D in open space (zero potential at infinity), in F: an inner sphere and a thick spherical shell
   around it, and two spheres outside each other (the bispherical series, checked against the
-  image-charge recursion)
+  image-charge recursion); a sphere and a coaxial disk over a grounded plane (the classical image series,
+  Love's integral equation)
 
 SI throughout, keyword-only registry names; a str for a quantity raises TypeError.
 The radii are the pair ``position`` (inner, outer) and the layers give one
@@ -36,7 +37,8 @@ from .metallic import coax_field_magnitude, coax_potential
 
 __all__ = ["coax_capacitance", "two_layer_plate_capacitance", "concentric_sphere_capacitance",
            "layered_plate_capacitance", "two_shell_capacitance_matrix", "open_shell_capacitance_matrix",
-           "two_sphere_capacitance_matrix", "coax_potential",
+           "two_sphere_capacitance_matrix", "sphere_over_ground_plane_capacitance",
+           "disk_over_ground_plane_capacitance", "coax_potential",
            "coax_field_magnitude", "epsilon_0"]
 
 
@@ -197,3 +199,57 @@ def two_sphere_capacitance_matrix(*, position, length, relative_permittivity=1.0
     if np.max(np.abs(series - images)) > 1e-12 * max(series[0, 0], series[1, 1]):
         raise ValueError("the bispherical series and the image recursion disagree; refusing the value")
     return 4.0 * np.pi * epsilon_0 * relative_permittivity * series
+
+
+def sphere_over_ground_plane_capacitance(*, position, relative_permittivity=1.0):
+    """Capacitance (F) of a sphere over an infinite grounded plane.
+
+    position: (a, h), the radius and the height of the centre above the plane, 0 < a < h (m).
+    C = 4 pi eps a sinh(alpha) sum_{n>=1} 1/sinh(n alpha), cosh(alpha) = h/a (the image series), checked
+    against two_sphere_capacitance_matrix at distance 2h (C_aa - C_ab) to 1e-12 (ValueError otherwise).
+    """
+    refuse_text(position=position, relative_permittivity=relative_permittivity)
+    a, h = pair(position, "position")
+    if not 0.0 < a < h:
+        raise ValueError("position must be (radius, centre height) with 0 < radius < height")
+    alpha = np.arccosh(h / a)
+    n = np.arange(1, 200000, dtype=float)
+    with np.errstate(over="ignore"):
+        series = a * np.sinh(alpha) * np.sum(1.0 / np.sinh(n * alpha))
+    pair_matrix = _two_sphere_series(a, a, 2 * h)
+    if abs(series - (pair_matrix[0, 0] - pair_matrix[0, 1])) > 1e-12 * series:
+        raise ValueError("the image series and the two-sphere series disagree; refusing the value")
+    return 4.0 * np.pi * epsilon_0 * relative_permittivity * series
+
+
+def _love(a, h, nodes):
+    k = 2.0 * h / a
+    x, w = np.polynomial.legendre.leggauss(nodes)
+    kernel = k / (k * k + (x[:, None] - x[None, :]) ** 2) / np.pi
+    f = np.linalg.solve(np.eye(nodes) - kernel * w[None, :], np.ones(nodes))
+    return a / np.pi * np.dot(w, f)
+
+
+def disk_over_ground_plane_capacitance(*, position, relative_permittivity=1.0):
+    """Capacitance (F) of a thin disk parallel to an infinite grounded plane, centred over it.
+
+    position: (a, h), the disk radius and its height above the plane (m). By the image method the disk and
+    its image at -V form Love's capacitor at distance d = 2h: f(x) - (1/pi) int_{-1}^{1} k f(t) /
+    (k^2 + (x - t)^2) dt = 1, k = d/a, and C = Q/V = 4 eps a int f. Solved by Gauss-Legendre Nystrom,
+    doubling the nodes from 400 until two successive values agree to 1e-10 (ValueError beyond 6400 nodes; a
+    disk much closer to the plane than a/1000 needs more).
+    """
+    refuse_text(position=position, relative_permittivity=relative_permittivity)
+    a, h = pair(position, "position")
+    if not (a > 0 and h > 0):
+        raise ValueError("position must be (radius, height) > 0")
+    nodes, coarse = 400, _love(a, h, 400)
+    while True:
+        nodes *= 2
+        fine = _love(a, h, nodes)
+        if abs(coarse - fine) <= 1e-10 * fine:
+            break
+        if nodes >= 6400:
+            raise ValueError("Love's equation did not converge at 6400 nodes; refusing the value")
+        coarse = fine
+    return 4.0 * np.pi * epsilon_0 * relative_permittivity * fine

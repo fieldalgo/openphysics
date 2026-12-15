@@ -14,10 +14,10 @@ from galerkin.electrostatics3d_open import (solve_electrostatics_3d_open, capaci
                                             kelvin_image_mesh)
 
 solve_electrostatics_3d_open(mesh, *, relative_permittivity, conductors, open_boundary, ground=None,
-                             free_charge_density=None, image_layers=None)
+                             free_charge_density=None, image_layers=None, plane=None, plane_condition=None)
 capacitance_matrix_3d_open(mesh, *, relative_permittivity, conductors, open_boundary, ground=None,
-                           image_layers=None)
-kelvin_image_mesh(mesh, open_boundary, *, image_layers=None)
+                           image_layers=None, plane=None, plane_condition=None)
+kelvin_image_mesh(mesh, open_boundary, *, plane=None, image_layers=None)
 ```
 
 `relative_permittivity`, `conductors`, `ground` and `free_charge_density` are those of
@@ -148,11 +148,63 @@ factor's fill grows with it. Measured afterwards (not a registered criterion), o
 Halving `image_layers` costs about 1 % of the error and saves most of the time; pass it when speed
 matters. The default is unchanged.
 
+## Half space over a plane
+
+With `plane` (a face tag of the mesh on one plane) and `plane_condition`, the open space is the half space above
+an infinite plane, which is either grounded everywhere (`"ground"`) or insulated everywhere (`"insulated"`, zero
+normal D: a mirror plane). The mesh stands on the plane and ends on a hemisphere `open_boundary` centred on it.
+
+```python
+C = capacitance_matrix_3d_open(mesh, relative_permittivity=1.0, conductors={"pad": pad_nodes},
+                               open_boundary="outer", plane="plane", plane_condition="ground")
+```
+
+- **Method.** Reflection in the plane turns the half space into all space, with the reflected potential odd
+  (grounded plane) or even (insulated). A Kelvin transform centred on the plane keeps the plane and the parity, so
+  the energy identity above holds half by half: the image is a half ball built from the hemisphere's triangles,
+  its flat faces (tagged `"plane"`, `KelvinImage.plane_nodes`, `plane_normal`) lying on the plane. A grounded
+  plane holds the mesh's plane nodes and the image's at 0 V; an insulated plane adds nothing (natural condition).
+- **Checks on input.** The plane's nodes lie on one plane, the sphere's centre on it, the hemisphere on one side
+  with its rim on the plane, all to `1e-8 R`; no conductor node on a grounded plane.
+- **Charges.** `charge["ground"]` sums the reactions of every held plane node, the mesh's and the image's, and
+  `charge["ground"]`, the conductor and free charges and `charge["infinity"]` sum to zero. Over a grounded plane
+  only the mesh part of `charge["ground"]` is a physical charge (on the plane inside the hemisphere): the image's
+  reactions and the infinity term are Kelvin-weighted (an image charge is the physical one times `R / |x - c|`),
+  so they do not split the far plane charge physically. The physical charge of the whole grounded plane is minus
+  the conductor and free charges. Over an insulated plane the infinity charge is, as in all space, minus the net
+  charge.
+
+### Validation (half space)
+
+Criteria registered before the first run of this stage; references independent of the engine: refsol's image
+series for a sphere over a grounded plane (`sphere_over_ground_plane_capacitance`, checked against the two-sphere
+series), `C_aa + C_ab` of the two-sphere series for an insulated plane, Love's integral equation for a disk over a
+grounded plane (`disk_over_ground_plane_capacitance`; Bempp-cl image screens agree to 1.5e-4), and stored
+Bempp-cl 0.4.2 values for two spheres over a grounded plane (P0 single layer on the spheres and their images,
+Richardson extrapolated: `C / (4 pi eps0) = [[0.421025, -0.074207], [-0.074207, 0.421025]]`).
+
+| Id | Case | Criterion | Measured | Verdict |
+|---|---|---|---|---|
+| H0 | every solve and image half ball | balance to 1e-10; valid half ball bounded by the hemisphere and the plane | balance at most 4e-15; valid, plane nodes within 9e-16 R, dihedral at most 135 deg | met |
+| H1 | half mesh vs its mirrored full mesh (C21) | insulated `C = C_full / 2`, grounded `C` = full-space charge with the mirror at -1 V, to 1e-10 | equal to the last bit (potentials within 2.4e-15) | met |
+| H2 | sphere a = 0.5 at height 0.75 over a grounded plane, R = 1.5, h = 0.2, 0.1, 0.07 | h = 0.1 < 1.5e-2, decreasing, order (0.1 to 0.07) > 1.2 | 2.48e-2, 6.58e-3, 2.75e-3; order 2.45 | met |
+| H3 | the same over an insulated plane | h = 0.1 < 1.5e-2, decreasing | 9.04e-3, 2.43e-3, 1.01e-3 | met |
+| H4 | sphere a = 0.5 at height 1.0, R = 1.6, h = 0.1, grounded | < 1.5e-2; `|charge["infinity"]| < 2e-2 |C|` | 4.75e-3; 0.279 | first met; second registered, not met (wrong premise: the infinity term is not a physical charge over a grounded plane, see above) |
+| H5 | H2 meshes with the hemisphere grounded too | open error < 0.1 of the truncated error | truncated +39 %, +35 %, +35 % | met |
+| H6 | two spheres a = 0.3 at (±0.45, 0, 0.6) over a grounded plane, R = 1.5, h = 0.1, 0.07, vs Bempp-cl | h = 0.1 each entry < 2e-2; symmetric to 5e-3; C12 < 0; positive definite; decreasing | 2.03e-2, 8.01e-3; 6.1e-4 | level at h = 0.1: registered, not met; the rest met |
+| H7 | disk a = 0.5 at height 0.25 over a grounded plane, R = 1.2, h = 0.1, 0.07, 0.05, vs Love | decreasing, order (0.07 to 0.05) > 0.5, h = 0.05 < 5e-2 (h = 0.1 recorded only) | 1.12e-1, 7.46e-2, 5.18e-2; order 1.08 | level at h = 0.05: registered, not met; decreasing and order met |
+| H8 | complex permittivity 2 (1 + 0.1 i), grounded | C scales by eps to 1e-12, Im C >= 0 | 1.4e-17 | met |
+| H9 | the full-sphere path | outputs bit-identical to before this change, per OpenBLAS kernel | identical (SkylakeX and Haswell) | met |
+| H10 | refusals | each raises | yes | met |
+
+`tests/galerkin/test_electrostatics3d_halfspace.py` runs H0–H3, H5, H8 and H10 by default (about 40 s);
+`test_electrostatics3d_halfspace_heavy.py` holds H2's order, H4, H6 and H7 under `OPENPHYSICS_OPEN3D_HEAVY=1`.
+
 ## Limitations
 
-- The open boundary must be a sphere, with a homogeneous, charge-free exterior. A layered exterior
-  (a substrate reaching infinity) or a ground plane through the exterior (the half-space forms of
-  the axisymmetric solver) are not offered.
+- The open boundary must be a sphere or, over a plane, a hemisphere, with a homogeneous, charge-free exterior.
+  A layered exterior (a substrate reaching infinity) is not offered, and the plane must be entirely grounded or
+  entirely insulated.
 - The potential outside the sphere is not evaluated; the image function `w` on the image mesh is
   returned (`image_potential`, with `image.mesh`), from which `u` follows by the transform above.
 - P1 only; the sphere and curved conductors are faceted, which adds an `O(h^2)` geometric error.
