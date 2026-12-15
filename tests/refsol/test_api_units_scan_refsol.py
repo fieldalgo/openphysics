@@ -466,10 +466,27 @@ _STOKES3D = [
     ("stokes3d", "beltrami_flow", dict(points=[[0.0, 0.0, 0.0]], length=0.02, characteristic_velocity=0.3,
                                        dynamic_viscosity=1.5e-3, mass_density=998.0)),
 ]
+_CELL = dict(radius=0.3, length=1.0)
+_EPAIR = dict(youngs_modulus=(3e9, 70e9), poisson_ratio=(0.35, 0.22))
+_EQUAL_SHEAR = dict(youngs_modulus=(2.5e9, 2.9166666666666665e9), poisson_ratio=(0.25, 0.4583333333333333))
+_HOMOGENIZATION = [
+    ("homogenization", "laminate_conductivity", dict(thermal_conductivity=[1.0, 10.0], thickness=[0.2, 0.8])),
+    ("homogenization", "laminate_plane_stiffness", dict(youngs_modulus=[1e9, 10e9], poisson_ratio=[0.3, 0.25],
+                                                         thickness=[0.2, 0.8], plane="strain")),
+    ("homogenization", "checkerboard_conductivity", dict(thermal_conductivity=(1.0, 10.0))),
+    ("homogenization", "circle_area_fraction", _CELL),
+    ("homogenization", "wiener_conductivity_bounds", dict(_CELL, thermal_conductivity=(1.0, 10.0))),
+    ("homogenization", "hashin_shtrikman_conductivity_bounds", dict(_CELL, thermal_conductivity=(1.0, 10.0))),
+    ("homogenization", "rayleigh_square_array_conductivity", dict(_CELL, thermal_conductivity=(1.0, 10.0))),
+    ("homogenization", "perrins_square_array_conductivity", dict(_CELL, thermal_conductivity=(1.0, 10.0))),
+    ("homogenization", "plane_constitutive", dict(youngs_modulus=70e9, poisson_ratio=0.33, plane="stress")),
+    ("homogenization", "voigt_reuss_plane_stiffness", dict(_CELL, **_EPAIR, plane="strain")),
+    ("homogenization", "equal_shear_plane_stiffness", dict(_CELL, **_EQUAL_SHEAR, plane="strain")),
+]
 STRING_CASES = {f"refsol.{module}:{name}": _case(module, name, **kwargs)
                 for module, name, kwargs in _HEAT + _JOULE + _MECHANICS + _ELECTROSTATICS + _EM_PLANAR + _EM_FIBER
                 + _EM_SCATTERING + _EM_CAVITY + _MAGNETOSTATICS + _EDDY + _NONLINEAR + _BUCKLING + _STOKES + _PIEZO
-                + _MAGNET + _ACOUSTICS + _VIEW + _ELASTICITY3D + _EDDY3D + _STOKES3D
+                + _MAGNET + _ACOUSTICS + _VIEW + _ELASTICITY3D + _EDDY3D + _STOKES3D + _HOMOGENIZATION
                 + _TM0 + _EDDYAX}
 
 
