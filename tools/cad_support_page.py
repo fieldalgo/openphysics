@@ -55,7 +55,7 @@ WORDS = {
                  "stated in [version 12 section 8](cad_document_v12.md#8-meshing-and-limits) and "
                  "[version 14 section 9](cad_document_v14.md).",
         "cases": "Registered cases by study",
-        "cases_head": ("Study", "Model", "Cases", "References", "h (mm)", "Tetrahedra", "Parts / instances"),
+        "cases_head": ("Study", "Model", "Registered cases", "References", "h (mm)", "Tetrahedra", "Parts / instances"),
         "none": "no registered case",
         "errors": "Error against the reference",
         "errors_intro": "Each case's error against its reference at each size, coarsest first, beside the bound "
@@ -96,7 +96,7 @@ WORDS = {
                  "약속하지 않는 것은 [버전 12 8절](cad_document_v12.md#8-메시와-한도)과 "
                  "[버전 14 9절](cad_document_v14.md)에 있습니다.",
         "cases": "스터디별 등록 사례",
-        "cases_head": ("스터디", "모델", "사례", "기준", "h (mm)", "사면체", "부품 / 인스턴스"),
+        "cases_head": ("스터디", "모델", "등록 사례", "기준", "h (mm)", "사면체", "부품 / 인스턴스"),
         "none": "등록된 사례 없음",
         "errors": "기준에 대한 오차",
         "errors_intro": "사례마다 크기별(거친 것부터) 기준에 대한 오차와 사례가 단언하는 한계를 양의 단위로 나란히 "
@@ -334,6 +334,16 @@ def orders(sizes):
     return ordered, found
 
 
+def natural(text):
+    """A sort key that orders the numbers inside an id by value (AS4 before AS30)."""
+    return [(0, int(part), "") if part.isdigit() else (1, 0, part) for part in re.findall(r"\d+|\D+", text)]
+
+
+def registered_case(entry_id):
+    """The registered case an entry belongs to: its id before the first "." (EL1.loads_n is EL1's)."""
+    return entry_id.split(".", 1)[0]
+
+
 def span(values, text):
     lo, hi = min(values), max(values)
     return text(lo) if lo == hi else f"{text(lo)}–{text(hi)}"
@@ -354,7 +364,8 @@ def render(inventory, lang):
     w = WORDS[lang]
     keys = sorted(inventory["sources"])
     label = {key: f"S{i}" for i, key in enumerate(keys, 1)}
-    cases = sorted(inventory["cases"], key=lambda c: (STUDIES.index(c["study"]), MODELS.index(c["model"]), c["id"]))
+    cases = sorted(inventory["cases"], key=lambda c: (STUDIES.index(c["study"]), MODELS.index(c["model"]),
+                                                     natural(c["id"])))
     runs = inventory["runs"]
     out = [HEADINGS[lang], "", w["intro"], "", f"### {w['cases']}", ""]
 
@@ -371,7 +382,8 @@ def render(inventory, lang):
             tets = [s["tetrahedra"] for c in group for s in c["sizes"]]
             parts = span([c["parts"] for c in group], whole)
             instances = span([c["instances"] for c in group], whole)
-            rows.append((*names, ", ".join(c["id"] for c in group), ", ".join(references), span(hs, plain),
+            registered = sorted({registered_case(c["id"]) for c in group}, key=natural)
+            rows.append((*names, ", ".join(registered), ", ".join(references), span(hs, plain),
                          span(tets, whole), f"{parts} / {instances}"))
     out += _table(w["cases_head"], rows)
 
