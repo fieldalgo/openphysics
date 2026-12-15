@@ -1,11 +1,12 @@
 # Copyright 2026 Yongha Kim (FieldAlgo)
 # SPDX-License-Identifier: Apache-2.0
 """The solve child's side of a run on several meshes (cad_document_v15.md sections 9 and 10): each part's
-mesh, the limit of section 9.4 between two meshes, the transfers through simcase's ``interpolate_nodal3d`` and
-``project_density3d``, their ``transfers`` entries and the refusal ``CAD_TRANSFER``."""
+mesh, the limit of section 9.4 between two meshes, the transfers through simcase's ``plan_transfer3d`` (galerkin's
+``coupling.transfer3d``, with bodies as region indices and lengths in metres), their ``transfers`` entries
+and the refusal ``CAD_TRANSFER``."""
 import numpy as np
 
-from simcase import TransferPlan3D, TransferRefused
+from simcase import TransferRefused, plan_transfer3d
 
 #: the contact rule of version 6: a relative 1e-6 of the body's bounding-box diagonal, at least 1e-6 mm
 RELATIVE_SLACK, ABSOLUTE_SLACK_MM = 1e-6, 1e-6
@@ -46,8 +47,9 @@ class Meshes:
         return self.index(a) != self.index(b)
 
     def limits_m(self, source, target):
-        """{body: metres}: section 9.4's limit between the meshes of parts ``source`` and ``target``, the two
-        meshes' curve deviations of the body plus the contact rule on the source body's bounding box."""
+        """{body index: metres}: section 9.4's limit between the meshes of parts ``source`` and ``target``,
+        the two meshes' curve deviations of the body plus the contact rule on the source body's bounding
+        box."""
         src, tgt = self.entries[self.index(source)], self.entries[self.index(target)]
         mesh = self.of(source)
         out = {}
@@ -56,28 +58,37 @@ class Meshes:
             diagonal = float(np.linalg.norm(np.ptp(nodes, axis=0))) if len(nodes) else 0.0
             limit_mm = (src["deviation_mm"].get(body, 0.0) + tgt["deviation_mm"].get(body, 0.0)
                         + max(RELATIVE_SLACK * diagonal, ABSOLUTE_SLACK_MM))
-            out[body] = limit_mm / 1000.0
+            out[i] = limit_mm / 1000.0
         return out
 
-    def _refused(self, exc, source, target):
-        if exc.reason == "bodies":
-            return Refused(dict(ok=False, code="CAD_TRANSFER", refused="The meshes of the run do not hold the same "
-                                "bodies.", params=dict(reason="bodies", **{"from": source}, to=target,
-                                                       bodies=list(exc.bodies))))
+    def _outside(self, exc, source, target):
+        """CAD_TRANSFER ``outside`` for galerkin's refusal: its first point (in point order)."""
+        body = self.of(source).bodies[int(exc.bodies[0])]
+        distance_mm, limit_mm = float(exc.distances[0]) * 1000.0, float(exc.limits[0]) * 1000.0
         return Refused(dict(ok=False, code="CAD_TRANSFER", refused=f"A point of the {target} mesh lies "
-                            f"{exc.distance_m * 1000.0:.6g} mm outside body {exc.body} of the {source} mesh, beyond "
-                            f"the limit of {exc.limit_m * 1000.0:.6g} mm; check the geometry or the curve tolerances.",
-                            params=dict(reason="outside", **{"from": source}, to=target, body=exc.body,
-                                        node_mm=[x * 1000.0 for x in exc.point_m],
-                                        distance_mm=exc.distance_m * 1000.0, limit_mm=exc.limit_m * 1000.0)))
+                            f"{distance_mm:.6g} mm outside body {body} of the {source} mesh, beyond the limit of "
+                            f"{limit_mm:.6g} mm; check the geometry or the curve tolerances.",
+                            params=dict(reason="outside", **{"from": source}, to=target, body=body,
+                                        node_mm=[float(x) * 1000.0 for x in exc.points[0]],
+                                        distance_mm=distance_mm, limit_mm=limit_mm)))
 
     def _plan(self, source, target):
-        """The ``TransferPlan3D`` between two parts' meshes, made once: a coupled loop moves fields between
-        the same meshes at every iterate and locates the points only once."""
+        """The ``plan_transfer3d`` between two parts' meshes, made once (a coupled loop moves fields between
+        the same meshes at every iterate); CAD_TRANSFER ``bodies`` when the meshes do not hold the same
+        bodies, in the same order (section 9.4)."""
         key = (self.index(source), self.index(target))
         if key not in self.plans:
-            self.plans[key] = TransferPlan3D(self.of(source).galerkin, self.of(target).galerkin,
-                                             self.limits_m(source, target))
+            a, b = list(self.of(source).bodies), list(self.of(target).bodies)
+            if a != b:
+                only = sorted(set(a) ^ set(b)) or sorted(set(a))
+                raise Refused(dict(ok=False, code="CAD_TRANSFER", refused="The meshes of the run do not hold the "
+                                   "same bodies.", params=dict(reason="bodies", **{"from": source}, to=target,
+                                                               bodies=only)))
+            try:
+                self.plans[key] = plan_transfer3d(self.of(source).galerkin, self.of(target).galerkin,
+                                                 outside_distance_limit=self.limits_m(source, target))
+            except TransferRefused as exc:
+                raise self._outside(exc, source, target) from None
         return self.plans[key]
 
     def interpolate(self, source, target, values):
@@ -85,21 +96,23 @@ class Meshes:
         try:
             got = self._plan(source, target).interpolate(values)
         except TransferRefused as exc:
-            raise self._refused(exc, source, target) from None
-        self._note(source, target, "temperature", "interpolation", got.nodes_outside, got.max_outside_m)
+            raise self._outside(exc, source, target) from None
+        self._note(source, target, "temperature", "interpolation", got.nodes_outside, got.max_outside)
         return got.values
 
     def project(self, source, target, field, density):
         """The density per tetrahedron of part ``source``'s mesh on part ``target``'s (section 9.3), rescaled
         per body; ``field`` its record name (``joule_w_m3``, ``thermoelastic_w_m3``)."""
         try:
-            got = self._plan(source, target).project(density)
+            got = self._plan(source, target).conserve(density)
         except TransferRefused as exc:
-            raise self._refused(exc, source, target) from None
-        totals = dict(total_source=got.total_source, total_raw=got.total_raw, total_target=got.total_target,
-                      relative_error_raw=got.relative_error_raw, relative_error=got.relative_error,
-                      bodies=got.bodies)
-        self._note(source, target, field, "conservative", got.points_outside, got.max_outside_m, totals)
+            raise self._outside(exc, source, target) from None
+        names = self.of(target).bodies
+        totals = dict(total_source=float(got.total_source), total_raw=float(got.total_raw),
+                      total_target=float(got.total_target), relative_error_raw=float(got.relative_error_raw),
+                      relative_error=float(got.relative_error),
+                      bodies={names[b]: {k: float(v) for k, v in entry.items()} for b, entry in sorted(got.bodies.items())})
+        self._note(source, target, field, "conservative", got.points_outside, got.max_outside, totals)
         return got.density
 
     def _note(self, source, target, field, method, outside, max_outside_m, totals=None):
