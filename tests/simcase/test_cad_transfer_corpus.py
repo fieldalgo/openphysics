@@ -19,7 +19,7 @@ PAGES = [ROOT / "docs/packages/simcase/cad_transfer_acceptance.md",
 
 
 def test_the_cases_are_tr1_to_tr9():
-    assert list(CASES) == ["TR1", "TR2", "TR3a", "TR3b", "TR4", "TR5", "TR6", "TR7", "TR8", "TR9"]
+    assert list(CASES) == ["TR1", "TR2", "TR3a", "TR3b", "TR4", "TR5", "TR6", "TR6b", "TR7", "TR8", "TR9"]
 
 
 @pytest.mark.parametrize("cid", sorted(CASES))
@@ -94,6 +94,12 @@ def test_tr3b_power_is_the_integral_of_its_density():
     q = lambda r: sigma * (volts / math.log(b / a)) ** 2 / r ** 2
     integral, _ = quad(lambda r: q(r) * 2 * math.pi * r * length, a, b, epsabs=0, epsrel=1e-13)
     assert CASES["TR3b"]["expect"]["closed_form"]["P_w"] == pytest.approx(integral, rel=1e-12)
+
+
+def test_tr6b_contact_term_is_the_contact_rule_on_the_hemisphere_box():
+    # the hemisphere of radius 5 mm spans 10 x 5 x 10 mm, so d = 15 mm
+    assert CASES["TR6b"]["expect"]["contact_term_mm"] == pytest.approx(max(1e-6 * math.sqrt(10**2 + 5**2 + 10**2), 1e-6),
+                                                                      rel=1e-15)
 
 
 def test_tr6_contact_term_is_the_contact_rule_on_the_cylinder_box():
