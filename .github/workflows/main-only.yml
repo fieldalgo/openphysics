@@ -1677,10 +1677,64 @@ jobs:
           path: ${{ runner.temp }}/caps-out/
           if-no-files-found: warn
 
+  galerkin-order-gates:
+    # Registered order tests of the galerkin solvers that take too long for a pull request part, each
+    # defined only when its switch is set, so the default run (the source and installed parts) does not
+    # define them: the spatial orders of 2D transient Navier-Stokes
+    # (tests/galerkin/test_transient_navier_stokes_solver.py, OPENPHYSICS_NAVIER_STOKES_ORDER_GATES=1;
+    # n = 8 ... 64 with 8 ... 181 steps, about 58 min on one core locally, 2026-12-15, n = 64 almost all
+    # of it; the file's other tests run in the pull request parts). The tests run from the checkout: the
+    # root conftest.py puts each package's src/ first on sys.path, and none of them needs meshloom.
+    # Adding a test: its switch in the step's env and its node id in NODES; the JUnit check then
+    # requires exactly the listed tests to have run. The 150-minute limit is the one-core time of the
+    # tests listed (about 63 min with setup) times 2.3, the slowdown validate.yml records for some solves
+    # on an EPYC 7763 runner (linux-py312-tests); raise it with each test added.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 150
+    env:
+      OPENBLAS_NUM_THREADS: "1"
+      OMP_NUM_THREADS: "1"
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: "3.12.14"
+      - name: Install the pinned environment and the packages
+        run: |
+          python -m pip install -r tools/requirements-py312-linux.txt
+          python -m pip install --no-deps --no-build-isolation \
+            packages/galerkin packages/galerkin-refsol packages/meshine \
+            packages/gmshio packages/physmat packages/simcase packages/sipi
+          python -m pip check
+      - name: Run the registered order tests, and check that they ran
+        env:
+          OPENPHYSICS_NAVIER_STOKES_ORDER_GATES: "1"
+        run: |
+          NODES=(
+            "tests/galerkin/test_transient_navier_stokes_solver.py::test_spatial_orders_with_dt_tied_to_h"
+          )
+          mkdir -p "$RUNNER_TEMP/orders-out"
+          python -m pytest -q -ra -s -p no:cacheprovider -o junit_family=legacy "${NODES[@]}" --junitxml="$RUNNER_TEMP/orders-out/galerkin-order-gates.xml"
+          python - "$RUNNER_TEMP/orders-out/galerkin-order-gates.xml" "${NODES[@]}" <<'PY'
+          import sys, xml.etree.ElementTree as ET
+          suite = ET.parse(sys.argv[1]).getroot().find("testsuite")
+          counts = {k: int(suite.get(k)) for k in ("skipped", "failures", "errors")}
+          assert counts == {"skipped": 0, "failures": 0, "errors": 0}, counts
+          names = sorted(c.get("name", "") for c in suite.iter("testcase"))
+          assert names == sorted(node.split("::")[-1] for node in sys.argv[2:]), names
+          print(suite.get("tests"), "tests; the listed order tests ran")
+          PY
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        if: always()
+        with:
+          name: galerkin-order-gates
+          path: ${{ runner.temp }}/orders-out/
+          if-no-files-found: warn
+
   gate:
     # Fails unless every other job of this file succeeded: a skipped or cancelled job fails it too, so
     # the calling job's result is success only when all of them ran and passed.
-    needs: [meshloom-v26-wheel, meshloom-v26, meshloom-v26-compare, geometry3d-full-g1-boxes, geometry3d-full-g1p-prisms-1, geometry3d-full-g1p-prisms-2, geometry3d-full-footprint, geometry3d-full-curved-builders, geometry3d-full-g1c-curved, geometry3d-full-rings-gaps, geometry3d-full-rings-reproduction, geometry3d-full-surface-spheres, geometry3d-full-surface-hold-out, geometry3d-full-surface-rest, geometry3d-full-cavity, geometry3d-full-estimate, geometry3d-full-grading, geometry3d-full-count-transient, heat3d-solver-gates, heat3d-solver-hard, elastic3d-solver-gates, elastic3d-amg-gates, electrostatics3d-gates, studio-mesh3d-w8, studio-stress3d-caps]
+    needs: [meshloom-v26-wheel, meshloom-v26, meshloom-v26-compare, geometry3d-full-g1-boxes, geometry3d-full-g1p-prisms-1, geometry3d-full-g1p-prisms-2, geometry3d-full-footprint, geometry3d-full-curved-builders, geometry3d-full-g1c-curved, geometry3d-full-rings-gaps, geometry3d-full-rings-reproduction, geometry3d-full-surface-spheres, geometry3d-full-surface-hold-out, geometry3d-full-surface-rest, geometry3d-full-cavity, geometry3d-full-estimate, geometry3d-full-grading, geometry3d-full-count-transient, heat3d-solver-gates, heat3d-solver-hard, elastic3d-solver-gates, elastic3d-amg-gates, electrostatics3d-gates, studio-mesh3d-w8, studio-stress3d-caps, galerkin-order-gates]
     if: ${{ always() }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -1713,7 +1767,8 @@ jobs:
             ${{ needs.electrostatics3d-gates.result }}
             ${{ needs.studio-mesh3d-w8.result }}
             ${{ needs.studio-stress3d-caps.result }}
+            ${{ needs.galerkin-order-gates.result }}
         run: |
           echo "$RESULTS"
           for result in $RESULTS; do test "$result" = success; done
-          test "$(echo $RESULTS | wc -w)" -eq 25
+          test "$(echo $RESULTS | wc -w)" -eq 26

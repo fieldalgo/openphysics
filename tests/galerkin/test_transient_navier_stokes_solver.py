@@ -13,6 +13,8 @@ boundary, zero-mean pressure):
 5. refusals.
 Comparisons are direct and relative (no pytest.approx).
 """
+import os
+
 import numpy as np
 import pytest
 
@@ -24,6 +26,7 @@ from galerkin.transient_navier_stokes import (TransientNavierStokesConvergenceEr
                                               solve_transient_navier_stokes)
 
 NU, T = 0.1, 1.0
+ORDER_GATES = os.environ.get("OPENPHYSICS_NAVIER_STOKES_ORDER_GATES") == "1"
 WALLS = nc.WALLS
 
 
@@ -59,18 +62,22 @@ def _relative(a, b):
     return float(np.max(np.abs(np.asarray(a) - np.asarray(b))) / np.max(np.abs(np.asarray(b))))
 
 
-@pytest.mark.slow
-def test_spatial_orders_with_dt_tied_to_h(record_property):
-    errors = []
-    for n in (8, 16, 32, 64):
-        steps = round(8 * (n / 8) ** 1.5)
-        mesh, result = _run(n, steps)
-        u, grad, p = taylor_green(T)
-        errors.append(nc.errors(mesh, result.edges, result.velocity[-1], result.pressure[-1], u, grad, p, True))
-    rates = np.log2(np.array(errors[:-1]) / np.array(errors[1:]))
-    record_property("spatial", {"steps": [round(8 * (n / 8) ** 1.5) for n in (8, 16, 32, 64)], "errors": errors,
-                                "rates": rates.tolist()})
-    assert rates[-1, 0] >= 2.8 and rates[-1, 1] >= 1.8 and rates[-1, 2] >= 1.8, rates
+# Registered criterion 1 takes about an hour on one core (n = 64 with 181 steps is almost all of it), so it is
+# defined only with OPENPHYSICS_NAVIER_STOKES_ORDER_GATES=1: the main-only job galerkin-order-gates runs it on
+# main pushes and manual dispatch, inside the required tests gate; the pull request parts do not define it.
+if ORDER_GATES:
+    @pytest.mark.slow
+    def test_spatial_orders_with_dt_tied_to_h(record_property):
+        errors = []
+        for n in (8, 16, 32, 64):
+            steps = round(8 * (n / 8) ** 1.5)
+            mesh, result = _run(n, steps)
+            u, grad, p = taylor_green(T)
+            errors.append(nc.errors(mesh, result.edges, result.velocity[-1], result.pressure[-1], u, grad, p, True))
+        rates = np.log2(np.array(errors[:-1]) / np.array(errors[1:]))
+        record_property("spatial", {"steps": [round(8 * (n / 8) ** 1.5) for n in (8, 16, 32, 64)], "errors": errors,
+                                    "rates": rates.tolist()})
+        assert rates[-1, 0] >= 2.8 and rates[-1, 1] >= 1.8 and rates[-1, 2] >= 1.8, rates
 
 
 @pytest.mark.slow
