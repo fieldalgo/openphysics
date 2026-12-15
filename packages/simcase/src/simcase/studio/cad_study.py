@@ -1316,14 +1316,14 @@ def record(run_id, model, study, built, solved, solid, meshes=None):
     return cad_assembly.with_instances(out)
 
 
-def deviations(solid, mesh_role):
-    """{body: the largest ``deviation_mm`` of its curved faces} in a --plc reply as section 9.4's limit reads
-    it (cad_document_v15.md; ``cad_mesh.transfer_deviations``, its test hook included); a body without curved
-    faces is left out, its deviation 0."""
+def depths(solid, mesh_role):
+    """{body: its depth bound in mm} (cad_document_v15.md section 9.4): the largest over the body's curved
+    faces of each face's bound (``cad_mesh.transfer_depths``, its test hook included); a body without curved
+    faces is left out, its depth 0."""
     out = {}
-    for tag, deviation in cad_mesh.transfer_deviations(solid, mesh_role).items():
+    for tag, bound in cad_mesh.transfer_depths(solid, mesh_role).items():
         for b in cad_mesh.tag_bodies(tag):
-            out[b] = max(out.get(b, 0.0), deviation)
+            out[b] = max(out.get(b, 0.0), bound)
     return out
 
 
@@ -1333,7 +1333,7 @@ def mesh_run(checked, jobs):
     (cad_document_v15.md section 8) are meshed in the order of the parts, each against its own parts' memory
     and, holding the heat part, the transient history's size; ``volume`` is then the list of their volume
     meshes and ``inputs["meshes"]`` tells the child which parts each holds, which is the study's own, and each
-    body's curve deviation in its PLC."""
+    body's depth bound in its PLC (section 9.4)."""
     from . import cad_limits, cad_parts
     prepared, bonded, model = checked["prepared"], checked["bonded"], checked["model"]
     meshes = checked.get("meshes") or []
@@ -1362,7 +1362,7 @@ def mesh_run(checked, jobs):
                          own=m["prepared"] is prepared))
     inputs = inputs_of(checked)
     inputs["meshes"] = [dict(parts=m["parts"], own=m["own"], key=m["built"]["key"],
-                             deviation_mm=deviations(m["prepared"]["solid"], m["parts"][0])) for m in done]
+                             depth_mm=depths(m["prepared"]["solid"], m["parts"][0])) for m in done]
     own = next(m for m in done if m["own"])
     return dict(built=own["built"], meshes=done, volume=[m["built"]["volume_mesh"] for m in done], inputs=inputs)
 
