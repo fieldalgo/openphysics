@@ -101,6 +101,10 @@ result.velocity[-1], result.pressure[-1], result.wall_force["y0"][-1]
 쌍 `4 → 8`의 공간 차수와 벽 힘 차수는 한 코어에서 264초 걸렸습니다(2026-12-15).
 `OPENPHYSICS_NAVIER_STOKES3D_ORDER_GATES=1`일 때만 정의되며, pull request CI는 돌리지 않습니다.
 
+보고만 하기로 등록한 두 항목은 아직 재지 않았습니다.
+- Beltrami 사례의 운동 에너지 감쇠를 정확값 `exp(-2 nu d² t)`와 비교하는 것.
+- `n = 2, 4, 8`에서 단계당 시간과 최대 메모리 크기 표. 풀이 절에는 풀이 한 번의 시간만 있습니다.
+
 등록한 3D Taylor–Green 감쇠 검사는 해당 없음입니다. 3D Taylor–Green 와류는 Navier–Stokes 방정식의 정확해가 아니기 때문입니다.
 대신 위의 시간 의존 Beltrami 유동이 3D 정확해의 감쇠를 검사합니다.
 
