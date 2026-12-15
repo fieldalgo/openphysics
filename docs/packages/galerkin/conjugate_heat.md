@@ -1,0 +1,166 @@
+# 2D steady conjugate heat transfer (advection–diffusion)
+
+**English** | [한국어](../../locales/ko/pages/packages/galerkin/conjugate_heat.md)
+
+`galerkin.conjugate_heat` solves steady heat transport through solid and fluid regions together, in 2D, per
+metre of depth, in SI units. The fluid carries heat with a given velocity, and every region conducts:
+
+```text
+rho_c u . grad T - div(k grad T) = Q
+```
+
+The temperature `T` is one continuous field over the whole mesh, so at a fluid–solid interface temperature and
+normal heat flux are continuous without any interface data. The coupling is one-way: the velocity is given (for
+example a [`galerkin.navier_stokes`](navier_stokes.md) result) and does not depend on the temperature, so there
+is no buoyancy.
+
+```python
+from galerkin.conjugate_heat import region_submesh, solve_conjugate_heat
+```
+
+## Inputs
+
+| Argument | Meaning |
+|---|---|
+| `thermal_conductivity` | `k` in W/(m K), `> 0`: a scalar or a region table. |
+| `volumetric_heat_capacity` | `rho_c` in J/(m³ K), `>= 0`: a scalar or a region table. `0` is fine in a solid, where the velocity is zero anyway. |
+| `prescribed_velocity` | The flow field everywhere, in m/s (not boundary values, as it is in `galerkin.stokes`). One of: a planar `StokesResult` or `NavierStokesResult` solved on the mesh or on a sub-mesh of it; a `(N + E, 2)` array at the P2 degrees of freedom of the mesh (the nodes, then the edge midpoints in the order of `edges`); a callable `(x, y) -> (..., 2)`; a constant 2-vector. |
+| `prescribed_temperature` | `{boundary tag: K}` fixes every temperature dof on the tag's exterior edges (P2 midpoints included); `{dof index: K}` fixes one node, or with `element_order=2` a midpoint `N + e`. With `element_order=2`, naming both ends of an exterior edge by index and not its midpoint is refused. |
+| `heat_source_density` | `Q` in W/m³: a scalar, a region table or a callback `(Q, 2) positions -> (Q,)`; `None` is 0. |
+| `inward_heat_flux` | `{tag: q}` in W/m², positive into the body. Scalars. |
+| `convection` | `{tag: (h, ambient_temperature)}`, `h >= 0` in W/(m² K). Scalars. |
+| `element_order` | `1` (P1 temperature, the default) or `2` (P2). |
+| `stabilization` | `"supg"` (the default) or `"none"`. |
+
+Exterior edges with no tag have zero conductive flux. That is an insulated wall, and at an outlet it is the
+usual outflow condition (heat leaves only with the flow). Every connected part of the mesh needs a prescribed
+temperature or a positive convection coefficient.
+
+**The velocity field.** Inside every triangle the velocity is the quadratic (P2) field of its values at the six
+P2 points: a callable is evaluated there, and an array is gathered. A flow result solved on a sub-mesh is matched
+to the mesh by node coordinates (to `1e-12` of the mesh extent), and its velocity is zero in the triangles outside
+it. A nonzero velocity (above `1e-12` of the largest speed) at a dof shared with those triangles is refused: the
+fluid–solid interface must be a no-slip wall.
+
+**`region_submesh(mesh, region_names, interface_tag="interface")`** returns the mesh of the named regions, for
+solving the flow on the fluid alone. Exterior edge tags keep the edges that are still exterior. The edges between
+the kept regions and the rest are tagged `interface_tag`, so the flow can take a no-slip condition there:
+
+```python
+fluid = region_submesh(mesh, ["fluid"])
+flow = solve_navier_stokes(fluid, mass_density=1000.0, dynamic_viscosity=1e-3,
+                           prescribed_velocity={"inlet": inflow, "walls": (0.0, 0.0), "interface": (0.0, 0.0)})
+heat = solve_conjugate_heat(mesh, thermal_conductivity={"fluid": 0.6, "chip": 150.0},
+                            volumetric_heat_capacity={"fluid": 4.18e6, "chip": 0.0}, prescribed_velocity=flow,
+                            prescribed_temperature={"inlet": 300.0}, heat_source_density={"fluid": 0.0, "chip": 1e8})
+```
+
+## Results
+
+`ConjugateHeatResult` uses the names of [`galerkin.thermal`](thermal_steady2d.md) where they mean the same thing.
+Heat rates are per dof, in W/m.
+
+- `temperature` (K, at the temperature dofs); `edges` (P2: the node pairs of the midpoints; `None` for P1);
+  `element_order`, `stabilization`.
+- `heat_flux` (M, 2): the conductive flux `-k grad T` at each triangle's centroid, W/m².
+- `generated_heat_rate_per_depth` (the source load), `residual_heat_rate_per_depth`, `reaction_heat_rate_per_depth`
+  (the heat the prescribed temperature injects), `outward_prescribed_heat_rate_per_depth`,
+  `ambient_convective_heat_rate_per_depth` and `outward_convective_heat_rate_per_depth`, as in the steady heat
+  result.
+- `advective_heat_rate_per_depth`: the rows of the advection and SUPG terms. They sum to `int rho_c u . grad T`,
+  so `sum(generated) + sum(reaction) - sum(outward_prescribed) - sum(outward_convective) = sum(advective)`.
+- `outward_enthalpy_flow_per_depth`: `{tag: int rho_c T u . n}` over each `boundary_edges` tag;
+  `exterior_enthalpy_outflow_per_depth` over the whole exterior.
+- `velocity_divergence_heat_rate_per_depth` (`-int rho_c T div u`) and `interior_jump_heat_rate_per_depth`
+  (`int [rho_c u . n] T` over interior edges, nonzero only where `rho_c` or the velocity jumps): the sum of the
+  advective rates is the exterior outflow plus these two.
+- `peclet_number` (M,): the cell Péclet number `rho_c |u_K| h_K / (2 k)` at each centroid.
+
+With a linear (P1) temperature and a Taylor–Hood velocity on the fluid, the divergence term vanishes to rounding,
+because the P1 temperature is in the pressure space: inflow enthalpy, wall heat and sources equal the outflow
+enthalpy exactly. A P2 temperature leaves a small reported divergence term (V3c below).
+
+## Discretization
+
+The Galerkin form is `int rho_c (u . grad T) phi + int k grad T . grad phi` plus the boundary terms. With
+`stabilization="supg"`, each triangle `K` adds
+
+```text
+tau_K int_K (u . grad phi_i) (rho_c u . grad T - k lap T - Q)
+```
+
+with `u_K` the velocity at the centroid, `h_K = 2 |u_K| / sum_a |u_K . grad lambda_a|` the streamline length,
+`Pe_K = rho_c |u_K| h_K / (2 p k)` (`p` the element order) and `tau_K = h_K / (2 p |u_K|) (coth Pe_K - 1/Pe_K)`.
+`lap T` is zero for P1 and the element Laplacian for P2, so the P2 form is consistent. `tau_K` is zero where
+`u_K = 0` or `rho_c = 0`, so without flow the result is exactly the Galerkin one. Volume integrals use the 6×6
+Gauss–Duffy rule and edge integrals five-point Gauss–Legendre; both are exact for these integrands. The
+nonsymmetric system is solved by sparse LU for the rise over one anchor temperature (the mean prescribed value),
+as the steady heat solver does, and the normalized free residual must be at most `1e-10`.
+
+## Validation
+
+The criteria V1–V6 were registered on 2026-12-15 before any run. The scikit-fem values of V5 were stored before
+this engine computed that case. A criterion that was not met is recorded below with its numbers and is not
+asserted by the tests; no threshold was changed. Tests: `tests/galerkin/test_conjugate_heat_manufactured.py`,
+`_plates.py`, `_exponential.py`, `_balance.py`, `_chip.py` and `_skfem_values.py`, with the cases in
+`tests/galerkin/conjugate_heat_cases.py`.
+
+| Case | Criterion | Measured |
+|---|---|---|
+| V1 manufactured solution, unit square, `U = 0, 1, 100`, `n = 8 … 64` | L2 / H1 orders of the last pair: P1 `>= 1.9 / 0.95` (`U = 100` SUPG `1.5 / 0.9`, none `1.8 / 0.9`), P2 `>= 2.9 / 1.9` (`U = 100` SUPG `2.5 / 1.8`, none `2.8 / 1.8`) | met in every case; e.g. `U = 100` SUPG P1 1.94 / 1.00, P2 3.00 / 2.00 |
+| V1e `U = 0`: SUPG equals none | bitwise | met |
+| V2a uniform wall flux between plates, exact quartic profile, `ny = 8, 16, 32` | nodal order P1 `>= 1.9`, P2 `>= 2.9`; Nusselt number at mid-length within `1e-3` (P1) / `1e-5` (P2) of 140/17 | P1 none 1.97, P2 none 2.95, P2 SUPG 3.11; Nu `8.0e-4` (P1), `4.2e-6` (P2); **P1 SUPG order 1.22: not met** |
+| V2b the same with solid walls (k 200), exact linear solid field | as V2a, and the interface error at the same orders | P1 none 1.94 (interface 2.47), P2 none 2.96 (3.83), P2 SUPG 2.93 (3.91); Nu as V2a; **P1 SUPG 1.22: not met** |
+| V2b with the velocity of `solve_navier_stokes` on the fluid (do-nothing outlet) | temperatures equal those with the exact profile to `1e-8` of the span | **not met: 1.3e-2** |
+| V2c 1D exponential, Pe = 10 | nodal order P1 `>= 1.9` (none and SUPG), P2 none `>= 2.9` | 1.98, 1.97, 2.97 |
+| V2c-2 P1 SUPG at Pe 1 to 200, `nx = 4, 8, 20` | nodally exact (`<= 1e-9`) and `0 <= T <= 1` | **not met**: errors `3.1e-5` (Pe 1) to `0.23` (Pe 200); undershoot to `-0.18` |
+| V2c-3 no stabilization, Pe 200, cell Pe 12.5 | oscillates: `min T < -1e-2` | `-1.80` |
+| V2c-4 P2 SUPG at the V2c-2 points | measured only | errors `1.1e-6` (Pe 1) to `0.22`; undershoot to `-0.053` |
+| V3a every solve | both heat-rate identities to `1e-10` of the sum of absolute terms | met (largest `7e-12`) |
+| V3b P1 with a Taylor–Hood velocity | divergence term `<= 1e-10` of the throughput; outflow − inflow enthalpy = source + inlet reaction to `1e-10` | met (`<= 3e-12`, `<= 5e-13`) |
+| V3c P2 with the V6 Navier–Stokes velocity | divergence term `<= 1e-3` of the throughput on the finest mesh and shrinking | `6.7e-4, 1.3e-4, 1.9e-5`: met |
+| V4 `u = 0`, and `rho_c = 0` under a velocity, against `solve_steady_heat` (two regions, source, flux, convection) | temperature and every shared rate to `1e-12` | met (`<= 4.7e-14`) |
+| V5 scikit-fem 12.0.2, stored values of a blind solve of the same discretization (two regions, velocity at the P2 dofs, cell Pe up to 5.8) | `max |dT| / span <= 1e-9` for P1/P2 × none/SUPG | `4.7e-15`, `6.4e-15`, `8.3e-14`, `8.9e-14` |
+| V6 heated chip in a water channel, Navier–Stokes flow at Re 50, `h = 1, 0.5, 0.25` mm | successive differences shrink by `>= 2` (P1) / `>= 3` (P2) for the chip temperature rise and the outlet bulk temperature | chip P1 160.8, 199.0, 209.1 K (ratio 3.8); P2 207.5, 211.3, 211.9 K (6.1); bulk P2 8.06, 7.74, 7.67 K (4.8); P1 bulk equal to rounding: met |
+| V6 P1 and P2 chip temperature rise on the finest mesh | within 1% | **not met: 1.31%** |
+
+**Not met: P1 SUPG order (V2a, V2b).** SUPG on linear elements drops `-k lap T` from its residual. The exact
+quartic profile has `lap T != 0`, and at cell Péclet numbers near 3 that inconsistency costs an order. With P2,
+where `lap T` is kept, the order is met.
+
+**Not met: Navier–Stokes velocity equals the exact profile (V2b).** In the symmetric-gradient form of
+`galerkin.navier_stokes`, the do-nothing outlet condition `sigma n = 0` does not admit Poiseuille flow: the
+shear `mu du/dy` is not zero there. The flow near the outlet deviates, and the temperatures differ by `1.3e-2` of
+the span. A post hoc check (added after the results) gives the outlet the traction of Poiseuille flow; the
+temperatures then agree to `4e-14`.
+
+**Not met: P1 SUPG nodally exact (V2c-2).** The registration expected the 1D argument (SUPG with this `tau` is
+nodally exact in 1D) to carry over. On `rectangle_mesh` it holds in the interior rows, but the rows of the
+insulated top and bottom edges are one-sided. The field becomes `y`-dependent there, with the largest error at
+the outflow corners. A polynomial solution in the discrete space is reproduced to `1e-15` with the same insulated
+edges at any Péclet number, so the scheme is consistent; the deviation belongs to the exponential layer.
+
+**Mesh diagonals (V2b, V6).** The V2b and V6 meshes split each cell along the diagonal chosen before the first run so that no fluid triangle has all three vertices on the inlet or a no-slip wall; `solve_navier_stokes` refuses such a triangle (Taylor–Hood corner rule), so the flow routes of V2b and V6 cannot run with the default diagonal of every cell. With the default diagonal, the exact-profile V2b case (post hoc, not part of the verdict) gives the P2 nodal order 2.82 without stabilization, below the registered 2.9 (2.96 with the chosen diagonals); the other V2b verdicts are the same (P1 none 1.94, P1 SUPG 1.22, P2 SUPG 2.92; Nusselt numbers unchanged).
+
+**Not met: P1 and P2 within 1% (V6).** The P1 chip temperature rise is still converging from below (ratio 3.8);
+1.31% remains on the 0.25 mm mesh.
+
+**Clarifications made after the results** (no threshold changed): the scale of the second V3a identity is the sum
+of the absolute per-dof advective rates plus the absolute exterior, divergence and jump terms. Summing the
+advective rates before taking the absolute value makes the scale itself rounding when every term is near zero
+(V1, where the velocity is tangential on the boundary). The solve for the rise over an anchor temperature was
+adopted after the first V2b measurement showed a P2 balance of `4e-10` from rounding of absolute temperatures
+near 300 K; it brought every V3a value below `1e-11`.
+
+## Limits
+
+- Steady, planar 2D, one-way coupling: no buoyancy (Boussinesq), no axisymmetric form, no time dependence,
+  radiation or `k(T)`; NumPy only, no derivatives; straight-sided triangles.
+- Without stabilization the solution oscillates once the cell Péclet number exceeds about 1 near a layer
+  (V2c-3: `-1.80` at cell Pe 12.5).
+- SUPG adds streamline diffusion only. It does not remove crosswind over- and undershoot at sharp layers, P2 SUPG
+  is not monotone, and P1 SUPG loses an order where the solution has curvature at cell Péclet numbers above 1
+  (V2a, V2c-2, V2c-4).
+- Boundary data are scalars per tag (no callbacks).
+- The isothermal-wall Nusselt number 7.54 is not checked: conduction along the channel changes the limit with the
+  Péclet number, which needs a Péclet-dependent reference.
