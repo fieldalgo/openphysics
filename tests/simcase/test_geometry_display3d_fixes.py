@@ -45,6 +45,8 @@ if not meshloom.kernel_available():
     pytest.skip("meshloom's compiled kernel is not built in this environment", allow_module_level=True)
 
 import test_geometry_curved3d as C  # noqa: E402
+import test_geometry_display3d_curved as D_curved  # noqa: E402
+from platform_values import ON_LINUX  # noqa: E402
 from simcase import display_shapes3d, parse_geometry  # noqa: E402
 
 PM_PER_MM = 10 ** 9
@@ -889,6 +891,7 @@ def _raised(D):
 def test_n2_documents_without_a_raised_circle_draw_their_recorded_arrays():
     import json as _json
     recorded = _json.loads(ARRAY_DIGESTS.read_text(encoding="utf-8"))
+    prints = D_curved.read_fingerprints(D_curved.FINGERPRINTS)["n2"]
     docs = {f"d7-{k}": nested_doc(*c) for k, c in enumerate(nested_cases()) if FULL or k % 8 == 0}
     docs.update({f"vias-{k}": via_doc(k) for k in (4, 10, 20)})
     docs.update({f"g1c-{s}": C.g1c_doc(s)[0] for s in SEEDS})
@@ -898,7 +901,9 @@ def test_n2_documents_without_a_raised_circle_draw_their_recorded_arrays():
         if _raised(D):
             continue
         compared += 1
-        if _arrays_digest(D) != recorded[key]:
+        if ON_LINUX and _arrays_digest(D) != recorded[key]:
+            differ.append(key)
+        if D_curved.fingerprints_differ(D, prints[key], measures=False):
             differ.append(key)
     assert compared >= (28 if FULL else 20) and not differ, (compared, differ)
 
