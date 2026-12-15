@@ -805,6 +805,55 @@ def tr5():
                          f"{t['relative_error']:.3e}; every iterate's is registered")
 
 
+# TR6: the cylinder's bounding box is 20 x 20 x 20 mm, so d = 20 sqrt(3) mm (section 9.4).
+CYLINDER_DIAGONAL_MM = 20.0 * math.sqrt(3.0)
+CYLINDER = "body3/extrude2/sketch1"
+CYLINDER_MATERIAL = PLATE_MATERIAL
+
+
+def tr6_document():
+    """The cylinder, its start face held at 400 K and its end face at 300 K, fixed at its start face; the steady
+    heat part at h 2 mm with curve tolerance 0.1 mm, the structure at h 0.5 mm with 0.01 mm."""
+    s = CASES["TR6"]["setup"]
+    start, end = f"{CYLINDER}/start", f"{CYLINDER}/end"
+    heat, potential = steady_heat_part("heat1", s["mesh_heat"], [start, end])
+    conditions = [("fixed_temperature", [start], {"kelvin": 400.0}), ("fixed_temperature", [end], {"kelvin": 300.0}),
+                  ("fixed", [start], {})] + potential
+    thermo = study(STUDY, "thermo_structural", reference_kelvin=300.0, heat="heat1", mesh=s["mesh_structure"])
+    return document("cylinder", CYLINDER_MATERIAL, conditions, [heat, thermo])
+
+
+def tr6_limit_mm(doc, heat_deviation_mm=None):
+    s = CASES["TR6"]["setup"]
+    dev_heat = plc_deviation_mm(doc, s["mesh_heat"]["h_mm"], s["mesh_heat"]["curve_tolerance_mm"], "body3") \
+        if heat_deviation_mm is None else heat_deviation_mm
+    dev_structure = plc_deviation_mm(doc, s["mesh_structure"]["h_mm"], s["mesh_structure"]["curve_tolerance_mm"],
+                                     "body3")
+    return outside_limit_mm(dev_heat, dev_structure, CYLINDER_DIAGONAL_MM), dev_heat, dev_structure
+
+
+@case("TR6")
+def tr6():
+    """Nodes of the fine structural mesh outside the coarse heat mesh's cylinder: accepted, nodes_outside above
+    0, max_outside_mm at most section 9.4's limit from the two PLCs' deviation_mm."""
+    expect = CASES["TR6"]["expect"]
+    assert abs(max(1e-6 * CYLINDER_DIAGONAL_MM, 1e-6) - expect["contact_term_mm"]) <= 1e-18
+    doc = tr6_document()
+    heat_mesh = CASES["TR6"]["setup"]["mesh_heat"]
+    rec = accepted(doc, heat_mesh["h_mm"], heat_mesh["curve_tolerance_mm"])
+    check_shape(rec)
+    t = rec.transfer("temperature")
+    limit, dev_heat, dev_structure = tr6_limit_mm(doc)
+    print(f"TR6: deviations {dev_heat:.6e} (heat) and {dev_structure:.6e} mm (structure), limit {limit:.6e} mm; "
+          f"nodes outside {t['nodes_outside']}, max_outside_mm {t['max_outside_mm']:.6e}")
+    assert (t["from"], t["to"], t["method"]) == ("heat", "structure", "interpolation"), t
+    assert t["nodes_outside"] >= expect["nodes_outside_min"], t
+    assert t["max_outside_mm"] <= limit, (t["max_outside_mm"], limit)
+
+
+tr6.documents = lambda: [tr6_document()]
+
+
 @pytest.mark.parametrize("cid", sorted(CASES))
 def test_case(cid):
     RUNNERS[cid]()
