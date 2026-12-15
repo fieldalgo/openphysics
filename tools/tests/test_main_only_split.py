@@ -32,6 +32,7 @@ import os
 import re
 import shlex
 import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -60,7 +61,8 @@ FAMILY_SWITCH = {"geometry3d-full-": "OPENPHYSICS_GEOMETRY3D_FULL",
 
 def switch_of(family):
     return next(value for prefix, value in FAMILY_SWITCH.items() if family.startswith(prefix))
-OTHER_MAIN_ONLY = ["meshloom-v26-wheel", "meshloom-v26", "meshloom-v26-compare", "studio-mesh3d-w8", "studio-stress3d-caps"]
+OTHER_MAIN_ONLY = ["meshloom-v26-wheel", "meshloom-v26", "meshloom-v26-compare", "studio-mesh3d-w8", "studio-stress3d-caps",
+                   "galerkin-order-gates"]
 # What geometry3d-full ran before the split: each test file and the pytest flags it ran with (the
 # --junitxml path aside), and the "check that it ran" assertion lines of its JUnit checks.
 BEFORE_FILES = {
@@ -604,3 +606,45 @@ def test_a_lazily_imported_helper_left_out_of_a_family_fails(monkeypatch):
                                                                               "geometry3d_slice2_digests.json"})
     with pytest.raises(AssertionError, match="test_geometry_engine3d_footprint.py"):
         check(main_only, load("validate.yml"), load("validate-main-only.yml"))
+
+
+ORDER_GATES_JOB = "galerkin-order-gates"
+SWITCH_READ = re.compile(r'os\.environ\.get\("(OPENPHYSICS_[A-Z0-9_]+)"\) == "1"')
+
+
+def order_gate_nodes(step):
+    """The node ids of the NODES=( ... ) array in galerkin-order-gates' run step."""
+    block = re.search(r"NODES=\(\n(.*?)\n\s*\)", step["run"], re.S)
+    assert block, step["run"]
+    return shlex.split(block.group(1))
+
+
+def test_the_order_gates_run_tests_the_default_run_does_not_define():
+    """galerkin-order-gates runs each listed node with its file's switch set, from the checkout, and checks
+    that exactly those tests ran; without the switch the default run (the pull request parts) does not
+    collect them, and with it each is collected."""
+    job = load("main-only.yml")["jobs"][ORDER_GATES_JOB]
+    assert job["timeout-minutes"] == 150 and "needs" not in job
+    (step,) = [s for s in job["steps"] if "python -m pytest" in s.get("run", "")]
+    nodes = order_gate_nodes(step)
+    assert nodes and len(set(nodes)) == len(nodes), nodes
+    assert '"${NODES[@]}"' in step["run"] and COUNTS_LINE in assertion_lines(step["run"])
+    names_line = 'assert names == sorted(node.split("::")[-1] for node in sys.argv[2:]), names'
+    assert names_line in assertion_lines(step["run"])
+    switches = set()
+    for node in nodes:
+        path, name = node.split("::")
+        text = (ROOT / path).read_text(encoding="utf-8")
+        found = set(SWITCH_READ.findall(text))
+        assert len(found) == 1, (path, found)
+        switches |= found
+        assert f"def {name}(" in text, node
+    assert all(step.get("env", {}).get(s) == "1" for s in switches), (switches, step.get("env"))
+    clean = {k: v for k, v in os.environ.items() if not k.startswith("OPENPHYSICS_")}
+    for env, expected in ((clean, set()), ({**clean, **{s: "1" for s in switches}}, set(nodes))):
+        out = subprocess.run([sys.executable, "-m", "pytest", "--collect-only", "-q", "-p", "no:cacheprovider",
+                              *sorted({n.split("::")[0] for n in nodes})],
+                             cwd=ROOT, env=env, capture_output=True, text=True)
+        collected = {line.strip() for line in out.stdout.splitlines() if "::" in line}
+        assert out.returncode == 0 and collected, out.stdout + out.stderr
+        assert {n for n in nodes if n in collected} == expected, (expected, sorted(collected))
