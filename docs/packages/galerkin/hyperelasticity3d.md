@@ -103,7 +103,7 @@ Tests: `tests/galerkin/test_hyperelasticity3d.py` and
 | | Check | Criterion | Measured |
 |---|---|---|---|
 | H1 | simple shear (gamma = 0.5), uniaxial stress by a dead traction of 4e5 Pa (stretches from scalar root finding), uniform compression to 0.8; `box_mesh(1, 1, 1, 3, 3, 3)`, P1 and P2 | displacement, P, S, sigma, energy ≤ 1e-10 relative | ≤ 5.3e-15 |
-| H2 | manufactured solution `u = 0.1 (sin(pi Y) Z, sin(pi Z) X, sin(pi X) Y)`, `E = 1`, body force by a complex-step derivative of P | last two refinements: P1 (n = 4..32) L2 ≥ 1.85, H1 ≥ 0.90; P2 (n = 2..16) L2 ≥ 2.80, H1 ≥ 1.85 | P1 n = 4, 8, 16: L2 1.98, 1.99; H1 0.98, 1.00. P1 n = 32 and P2: not yet measured at this commit |
+| H2 | manufactured solution `u = 0.1 (sin(pi Y) Z, sin(pi Z) X, sin(pi X) Y)`, `E = 1`, body force by a complex-step derivative of P | last two refinements: P1 (n = 4..32) L2 ≥ 1.85, H1 ≥ 0.90; P2 (n = 2..16) L2 ≥ 2.80, H1 ≥ 1.85 | P1 L2 1.994, 1.998, H1 0.996, 0.999; P2 L2 2.987, 2.996, H1 1.986, 1.996 |
 | H3 | cantilever `box_mesh(1, 0.2, 0.2, 10, 2, 2)` under eps (traction, body force), against `solve_elasticity_3d` | d(1e-4) ≤ 1e-3; d(1e-2)/d(1e-3), d(1e-3)/d(1e-4) in [8, 12.5] | P1 1.27e-4, ratios 9.90, 9.99; P2 2.46e-4, 9.81, 9.98 |
 | H4a | assembled tangent against central differences (h = 1e-6), five directions, P1 and P2 | ≤ 1e-6; symmetry ≤ 1e-12 | ≤ 1.15e-10; ≤ 9.8e-17 |
 | H4b | P against dW/dF and A against dP/dF at 20 random F | ≤ 1e-7 | 3.9e-10, 1.4e-10 |
@@ -119,6 +119,8 @@ to 2.73, all with full steps). The registered cut at 1e-12 sits at the floor: th
 and two P2 pairs that end at 1.0e-12 to 1.5e-12 give 1.00 to 1.40 and fail it. The criterion is kept as
 registered; a post hoc test checks the pairs that end above 1e-10.
 
+H7 (reported, no criterion) is the locking table under Limits.
+
 H5 independence: the scikit-fem script imports no openphysics package and has its own forms,
 bases, assembly, Newton iteration and load stepping; only the mesh arrays come from `box_mesh`,
 and the same author wrote both sides. The values were stored before the solver was written.
@@ -128,9 +130,18 @@ and the same author wrote both sides. The values were stored before the solver w
 - **Volumetric locking.** Linear tetrahedra become too stiff as the Poisson ratio approaches
   0.5, and in bending on coarse meshes (the H5 cantilever: P1 tip 0.208 m, P2 0.369 m). Prefer
   ten-node tetrahedra; a mixed u–p formulation for nearly incompressible rubber is not provided.
+  H7, mean vertical displacement (m) of the tip face of the H4c cantilever:
+
+  | nu | P1 10×2×2 | P1 20×4×4 | P2 10×2×2 | P2 20×4×4 |
+  |---|---|---|---|---|
+  | 0.30 | −0.202 | −0.297 | −0.355 | −0.357 |
+  | 0.45 | −0.127 | −0.234 | −0.345 | −0.351 |
+  | 0.49 | −0.052 | −0.123 | −0.337 | −0.347 |
 - Dead loads only; no follower pressure, contact, dynamics, thermal expansion, interfaces or
   path following through limit points. Other hyperelastic laws (Mooney–Rivlin, Ogden) are not
   provided.
 - JAX and PyTorch values are refused (TypeError); there are no derivatives with respect to the inputs.
-- One sparse LU factorization per Newton update: H2's P1 n = 16 mesh (14,739 unknowns) takes 13 s
-  for four load steps on one core.
+- One sparse LU factorization (SuperLU) per Newton update, on a 4-core Linux machine: H2's
+  P1 n = 16 (14,739 unknowns) takes 13 s for four load steps, P1 n = 32 (107,811) 26 min and
+  P2 n = 16 (107,811) 52 min; the H7 P2 20×4×4 cantilever (9,963) about 1 min for five steps.
+  Large meshes are slow; there is no iterative solver.
