@@ -84,7 +84,7 @@
   },
   {
    "id": "TR2",
-   "title": "A smooth temperature moves to a finer mesh at order 2",
+   "title": "A quadratic temperature moves to a finer mesh at order 2",
    "scheme": "B (both refined at the fixed ratio 0.65)",
    "reference": [
     "closed_form",
@@ -94,8 +94,20 @@
     "linux"
    ],
    "setup": {
-    "geometry": "a box",
-    "temperature": "a product of sines imposed through a heat source and held faces that give it exactly (contract text; see contract_gaps)",
+    "geometry": "the 20 x 10 x 5 mm plate as a slab along x (L 20 mm)",
+    "material": {
+     "thermal_conductivity": 10.0,
+     "young_modulus": 200000000000.0,
+     "poisson_ratio": 0.3,
+     "thermal_expansion": 1.2e-05
+    },
+    "heat_source_density_w_m3": 10000000.0,
+    "held": {
+     "side/left (x = 0)": 300.0,
+     "side/right (x = 20 mm)": 300.0
+    },
+    "other_faces": "insulated",
+    "closed_form": "T = 300 + q x (L - x) / (2 k) K, peak 350 K at x = 10 mm",
     "levels": [
      {
       "heat_h_mm": 2,
@@ -119,18 +131,15 @@
     "nodal_max_error_vs_closed_form": {
      "decreasing": true,
      "order_finest_pair_min": 1.5,
-     "order_expected": 2
+     "order_expected": 2,
+     "note": "the source solve's own error included, of the same order 2"
     },
     "transferred_vs_scikit_fem": {
      "max": 1e-12,
-     "base": "see contract_gaps 2"
+     "base": "relative to the source field's largest absolute value"
     }
    },
    "contract": "v15 sections 9.2 and 13 (TR2)",
-   "contract_gaps": [
-    "The contract's product-of-sines temperature needs a spatially varying heat source, which a document cannot state (heat_source_density is uniform, versions 12 to 14). Proposed to the coordinator: a uniform source in a slab held on its two x faces, T = T0 + q x (L - x) / (2 k), quadratic, with the same orders.",
-    "The 1e-12 against scikit-fem's evaluation needs its base: proposed relative to max |T_source|."
-   ],
    "status": "registered"
   },
   {

@@ -123,3 +123,11 @@ def test_tr9_table_gives_an_oscillating_loop_factor():
     assert table["kelvin"][1] < 300 + rise < table["kelvin"][2] and rise == pytest.approx(d["fixed_point_rise_k"], abs=0.01)
     hi, lo = per * table["values"][0], per * table["values"][2]
     assert [round(hi, 2), round(lo, 2)] == d["two_cycle_rises_k"] and 300 + hi > table["kelvin"][2] and 300 + lo < table["kelvin"][1]
+
+
+def test_tr2_slab_closed_form():
+    """-k T'' = q with T(0) = T(L) = 300 K: T = 300 + q x (L - x) / (2 k), peak q L^2 / (8 k) at the middle."""
+    s = CASES["TR2"]["setup"]
+    q, k, length = s["heat_source_density_w_m3"], s["material"]["thermal_conductivity"], 0.02
+    assert 300 + q * length ** 2 / (8 * k) == pytest.approx(350.0, rel=1e-15)
+    assert s["held"] == {"side/left (x = 0)": 300.0, "side/right (x = 20 mm)": 300.0}
