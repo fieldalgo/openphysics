@@ -1416,7 +1416,7 @@ def test_harmonic_phasors_and_static_mechanics_summaries():
     for name in ("maximum_stress", "minimum_stress", "maximum_displacement", "prescribed_displacement"):
         assert not units.quantity(name).complex
     for name in ("mass_proportional_damping_coefficient", "stiffness_proportional_damping_coefficient"):
-        assert units.quantity(name).places == ("api",)
+        assert units.quantity(name).places == ("document", "api", "result")  # mechanics.harmonic3d
         assert convert(f"-1 {units.quantity(name).unit}", name).error.code == "E-DOMAIN"
 
 
