@@ -9,7 +9,6 @@ transmission-line cascade of the TE10 mode through a full-cross-section dielectr
 same thresholds. The timing row (M9) runs only with OPENPHYSICS_SWEEP_FULL=1.
 """
 import os
-import resource
 import time
 
 import numpy as np
@@ -17,6 +16,7 @@ import pytest
 
 from galerkin.mesh3d import Mesh3D, box_mesh
 from galerkin.maxwell3d import ScatteringSweep3DResult, scattering_matrix_3d, sweep_scattering_3d
+from process_memory import peak_rss_bytes
 
 A, B, L = .02, .01, .04
 C0 = 299792458.0
@@ -128,10 +128,10 @@ if os.environ.get("OPENPHYSICS_SWEEP_FULL") == "1":
         start = time.perf_counter()
         sweep = sweep_scattering_3d(mesh, frequency=grid, **kw)
         reduced = time.perf_counter() - start
-        rss = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
+        rss = peak_rss_bytes()
         start = time.perf_counter()
         direct = np.array([scattering_matrix_3d(mesh, frequency=f, **kw).scattering_parameter for f in grid])
         full = time.perf_counter() - start
         print(f"reduced {reduced:.1f} s, direct {full:.1f} s, ratio {full / reduced:.1f}, "
-              f"max |dS| {np.max(abs(sweep.scattering_parameter - direct)):.2e}, peak RSS after reduced {rss // 1024} MiB")
+              f"max |dS| {np.max(abs(sweep.scattering_parameter - direct)):.2e}, peak RSS after reduced {rss // 2**20} MiB")
         assert full / reduced >= 5
