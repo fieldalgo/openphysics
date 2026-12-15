@@ -795,11 +795,32 @@ def tr3b_level(level):
     return rec, t
 
 
+def geometry_term(rec, level, source_density):
+    """Section 9.3's geometry term of scheme S's raw-total bound (contract 27ecea897): G = sum over the body's
+    curved faces f of q_f A_f (d_f,s + d_f,t) / S, q_f the largest source density among the source tetrahedra
+    with a vertex on f (read from the record), A_f the face table's area_mm2, d_f the section 9.4 depth bound
+    of f in each mesh; S the source total."""
+    from simcase.studio import cad_replay
+    doc, t = rec.doc, rec.transfer("joule_w_m3")
+    source = rec.mesh("electric")
+    depth_s = depth_bounds(plc_of(doc, level["electric_h_mm"], None), "body3")
+    depth_t = depth_bounds(plc_of(doc, level["heat_h_mm"], None), "body3")
+    solid = cad_replay.replay(doc)
+    assert solid["ok"], solid
+    area = {f["reference"]: f["area_mm2"] for b in solid["bodies"] for f in b["face_table"]}
+    g = 0.0
+    for tag in depth_s:
+        on_face = np.isin(source.tets, np.unique(rec.faces("electric", tag))).any(axis=1)
+        q_f = float(source_density[on_face].max())
+        g += q_f * area[tag] * 1e-6 * (depth_s[tag]["bound_mm"] + depth_t[tag]["bound_mm"]) * 1e-3
+    return g / t["total_source"]
+
+
 @case("TR3b")
 def tr3b():
     """The coaxial shell's Joule density q = sigma (V / ln(b/a))^2 / r^2 in two schemes (section 9.3). Scheme S,
     the electric mesh fixed: the L1 distance between the raw target density and the source density, exactly
-    over the intersections, of order at least 0.75 in h_t, and the raw total's error decreasing. Scheme B, both
+    over the intersections, of order at least 0.75 in h_t, and the raw total's error at most L1/S + G. Scheme B, both
     refined: the source total against P of order at least 1.5, and the L1 distance between the raw target
     density and the closed form of order at least 0.75."""
     c = CASES["TR3b"]
@@ -808,7 +829,7 @@ def tr3b():
     p_closed = expect["closed_form"]["P_w"]
     assert abs(2 * math.pi * sigma * 0.01 * v * v / math.log(b / a) / p_closed - 1.0) <= 1e-14
 
-    l1s, raws, sizes = [], [], []
+    l1s, raws, bounds, sizes = [], [], [], []
     for level in setup["scheme_S"]:
         rec, t = tr3b_level(level)
         source = rec.mesh("electric")
@@ -816,14 +837,17 @@ def tr3b():
         l1s.append(l1_exact(rec.mesh("heat"), rec.transferred("joule_w_m3"), source, src))
         raws.append(abs(t["relative_error_raw"]))
         sizes.append(level["heat_h_mm"])
+        g = geometry_term(rec, level, src)
+        bounds.append(l1s[-1] / t["total_source"] + g)
         print(f"TR3b S heat h {level['heat_h_mm']}: L1 against the source {l1s[-1]:.6e} W, |relative_error_raw| "
-              f"{raws[-1]:.3e}")
+              f"{raws[-1]:.3e} against L1/S + G = {l1s[-1] / t['total_source']:.4e} + {g:.4e}")
     e = expect["scheme_S"]["l1_raw_vs_source"]
     o = order(l1s, sizes)
-    print(f"TR3b S: L1 {l1s}, order {o:.3f} (at least {e['order_finest_pair_min']}); raw errors {raws}")
+    print(f"TR3b S: L1 {l1s}, order {o:.3f} (at least {e['order_finest_pair_min']}); raw errors {raws}, "
+          f"bounds {bounds}")
     assert decreasing(l1s), l1s
     assert o >= e["order_finest_pair_min"], o
-    assert decreasing(raws), raws
+    assert all(r <= bd for r, bd in zip(raws, bounds)), (raws, bounds)
     print(f"TR3b S finest level: nodes outside {t['nodes_outside']}")
     assert t["nodes_outside"] >= expect["outside"]["nodes_outside_min"], t
 
