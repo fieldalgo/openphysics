@@ -15,7 +15,7 @@ this page; the amending change edits this page, its Korean counterpart and the a
 **No new document version.** Neither part changes the document's grammar: an interface is still
 `{"bodies": [a, b], "state": "separated"}` (version 6 section 5) between qualified bodies (version 13
 section 7), and the readers of version 14 read every document of this stage. What changes is the
-worker's reply (protocol 10, section 1.1), the editing operations and their notices (sections 1.2 to
+worker's reply (the next worker protocol, section 1.1), the editing operations and their notices (sections 1.2 to
 1.5), an optional key of the run record (section 1.6) and the documentation (section 2).
 
 ## 1. Contact pairs after a part is replaced or imported again
@@ -27,7 +27,7 @@ edit Studio lists the pairs that appeared and the pairs that no longer touch, wi
 `separated` state without notice, and a body that keeps its ID may now be another body touching
 elsewhere. This section matches the touching pairs before and after a change by their geometry.
 
-### 1.1 The patch of a contact (worker protocol 10)
+### 1.1 The patch of a contact (the next worker protocol)
 
 The worker's `contacts`, in the reply to a part document and to an assembly, give each touching pair
 the patch it touches over, in the order of protocol 9 (the pair in body order):
@@ -41,8 +41,9 @@ the patch it touches over, in the order of protocol 9 (the pair in body order):
 | `surface` | `plane`, `cylinder` or `other`, the kind of the two faces' common surface |
 
 A pair that touches over several separate patches gives one entry per patch, in the order of the first
-body's faces. Both requests move to protocol 10; a reply of protocol 9 has no patch and Studio then
-matches by body IDs alone, as version 13 does.
+body's faces. Both requests move to the next protocol number, which track B chooses when it builds this
+part; a reply of an earlier protocol has no patch and Studio then matches by body IDs alone, as version
+13 does.
 
 ### 1.2 Which pairs match
 
@@ -83,6 +84,7 @@ patch before and after gets one status:
 | `ambiguous` | two or more candidates | nothing is carried; an entry of the old IDs stays, with no effect (version 6), and is flagged |
 | `gone` | a patch before without a match | its entry, if any, stays with no effect (version 6) |
 | `appeared` | a patch after without a match | none; the pair is bonded (version 6 default) |
+| `inert` | after a reopen, an entry whose two bodies do not touch (section 1.5) | the entry stays, with no effect, until removed |
 
 A pair touching over several patches carries over when every patch of it is `kept` or `remapped` to one
 new pair; otherwise it is `changed` or `ambiguous` as a whole. `changed` and `ambiguous` pairs are
@@ -120,8 +122,19 @@ list, one entry per pair after the change and per pair before that has none, in 
 `before` and `after` are contact tags (version 6), `null` where a side has none; `state` is the state the
 next run will use. Studio shows the list in the notice, puts `changed` and `ambiguous` rows first, and
 offers for each of them **Keep separated** and **Make bonded**, each a `setInterfaceState`; choosing
-either confirms the row. Confirmation is held by the session, not stored in the document: reopening the
-file shows no flags. An edit that brings a confirmed pair back into question flags it again.
+either confirms the row. Once the user has chosen with `setInterfaceState`, the stored state is explicit
+and needs no flag. An edit that brings a confirmed pair back into question flags it again.
+
+**After a reopen.** The flags are not stored in the document (that would change its grammar), so on
+opening a document Studio derives again what the document shows, so that a reopen never drops a
+warning silently: every `interfaces` entry whose two bodies do not touch in the worker's reply is
+listed with the status `inert` and flagged, and it is in the warning before a run (`state` `none`, since
+the entry has no effect). The user clears it with **Remove** (`setInterfaceState` with `bonded`, which
+deletes the entry) or by making the bodies touch again. This covers the `ambiguous` and `gone` rows,
+whose entries of the old IDs stay inert. It cannot cover a `changed` pair: its entry still applies to
+two bodies that touch, and the geometry they touched over before is gone with the session. This is a
+limitation of this stage; Studio asks the user to confirm every flagged row before saving, and says
+that an unconfirmed `changed` row is not flagged again after a reopen.
 
 **Before a run.** While pairs are unconfirmed, Studio shows the warning `CAD_CONTACT_UNCONFIRMED`
 beside the estimate, `params` `{"pairs"}`, one `{"contact", "status", "state"}` per pair: the pair's tag,
@@ -155,6 +168,7 @@ Each rule has a case (track E), with the independent check named:
 | RC8 | `replaceCadFile` with the same text | every pair `kept` |
 | RC9 | a wall of two slab instances held at two temperatures, with a `separated` interface, through RC3's replacement | the series resistance equals both the run before the replacement and the closed form `R = Σ tᵢ/(kᵢ A) + R_c` (no `R_c` when bonded) |
 | RC10 | patches placed just inside and just outside each edge of section 1.2 (centroid, normal, area) | each pair matches inside and does not outside |
+| RC11 | RC4's replacement, saved without confirming, then reopened | the entry of the old IDs listed `inert` and the warning before a run again; after **Remove**, no flag |
 
 ## 2. The supported scale and accuracy
 
@@ -188,7 +202,7 @@ with no recorded source is not allowed.
 | Track | Changes |
 |---|---|
 | A — schema and editing | This page (EN and KO); the matching of section 1.2 and the statuses of 1.3 in `workspace-cad-assembly.mjs` (`cadContactNotice`), `replaceCadFile`, the notice's `contacts` list, the record readers' `unconfirmed_contacts` |
-| B — worker | Protocol 10: the patch of each contact (section 1.1), in part document and assembly replies |
+| B — worker | The next protocol: the patch of each contact (section 1.1), in part document and assembly replies |
 | C — solve | The run request's unconfirmed pairs written to the record; the timing and memory columns of section 2 from recorded runs |
 | D — Studio | The notice's rows and choices, the warning before a run, the record's key in the results; links to section 2 from the estimate |
 | E — acceptance | RC1 to RC10; the generator of section 2 and its inputs |
