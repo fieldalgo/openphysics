@@ -1351,6 +1351,11 @@ GALERKIN_BUCKLING_MENUS = {"prestress_displacement": ("pm", "nm", "um", "mm", "m
 GALERKIN_BUCKLING_OUTPUT_ONLY = {"load_factor": "1", "buckling_displacement": "1"}
 
 
+# The registry addition of galerkin.coupling.transfer3d (CAD stage 7d): the outside distance limit of a field
+# transfer between tetrahedral meshes (cad_document_v15.md section 9.4), an api length.
+TRANSFER_MENUS = {"outside_distance_limit": L_MENU}
+
+
 TM0_OUTPUT_ONLY = {"input_impedance": "Ohm", "propagation_constant": "1/m", "incident_power": "W",
                    "radiated_power": "W"}
 
@@ -1367,7 +1372,7 @@ def test_r11_every_menu_equals_the_design_table():
               ACOUSTICS_PML_MENUS, STOKES3D_OUTPUT_ONLY,
               GALERKIN_PIEZO_OUTPUT_ONLY, NATURAL_CONVECTION_MENUS, GALERKIN_BUCKLING_MENUS,
               GALERKIN_BUCKLING_OUTPUT_ONLY, TM0_OUTPUT_ONLY, AXISYMMETRIC_EDDY_OUTPUT_ONLY, CREEP_MENUS,
-              AXISYMMETRIC_EDDY_DOCUMENT_MENUS)
+              AXISYMMETRIC_EDDY_DOCUMENT_MENUS, TRANSFER_MENUS)
     assert set().union(*tables) == set(BASES) and sum(len(t) for t in tables) == len(BASES)
     for base, menu in {**DESIGN_MENUS, **PHASE2_MENUS, **PHASE3_MENUS, **PHASE3_L3_MENUS,
                        **PHASE3_L3_RADIUS_MENUS, **GROUP_INDEX_MENUS, **PML_SEARCH_MENUS, **MAGNETOSTATICS_MENUS,
@@ -1375,7 +1380,7 @@ def test_r11_every_menu_equals_the_design_table():
                        **STOKES_MENUS, **PIEZO_MENUS, **PERMANENT_MAGNET_MENUS, **ACOUSTICS_MENUS,
                        **FRACTURE_MENUS, **VIEW_FACTOR_MENUS, **ACOUSTICS_PML_MENUS,
                        **NATURAL_CONVECTION_MENUS, **GALERKIN_BUCKLING_MENUS, **CREEP_MENUS,
-                       **AXISYMMETRIC_EDDY_DOCUMENT_MENUS}.items():
+                       **AXISYMMETRIC_EDDY_DOCUMENT_MENUS, **TRANSFER_MENUS}.items():
         want = menu + ((CANONICAL_ADDED[base],) if base in CANONICAL_ADDED else ())
         assert units.menu(base) == want, (base, units.menu(base), want)
     for base, unit in CANONICAL_ADDED.items():
@@ -1711,7 +1716,10 @@ def test_p2_names_are_legal_with_their_unit_and_places():
     # name) and simcase's axisymmetric eddy-current documents add turn_count (a document count): 378 and
     # 521 until then.
     assert (units.quantity("turn_count").kind, units.quantity("turn_count").places) == ("count", ("document",))
-    assert len(units._ENTRIES) == 380 and len(names) == 524
+    # galerkin.coupling.transfer3d adds outside_distance_limit (an api length): 380 and 524 until then.
+    assert (units.quantity("outside_distance_limit").unit, units.quantity("outside_distance_limit").places) == \
+        ("m", ("api",))
+    assert len(units._ENTRIES) == 381 and len(names) == 525
 
 
 P3_L2_NAMES = {  # name: (canonical unit, places) for every name L2 commit 5 of the galerkin step makes legal

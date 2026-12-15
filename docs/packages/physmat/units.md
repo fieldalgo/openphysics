@@ -412,6 +412,7 @@ Selected menus:
 | `creep_stress_exponent` (Garofalo n) | 1 | `1` |
 | `activation_energy` (Arrhenius Q) | J/mol | `J/mol kJ/mol` |
 | `turn_count` (turns of a stranded coil; a count > 0) | 1 | a bare whole number |
+| `outside_distance_limit` (how far a point may lie outside its body's source mesh in a [field transfer](../galerkin/coupling.md#transfer-between-tetrahedral-meshes); at least 0) | m | `pm nm Angstrom um mm cm m km in mil` |
 | `propagation_loss` | dB/m | `dB/m dB/cm dB/mm` |
 | `relative_humidity` | 1 | a bare number, `%` |
 

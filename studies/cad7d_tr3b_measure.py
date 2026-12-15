@@ -139,9 +139,9 @@ def level(hs, ht, cache):
     tgt = shell(ht)
     lim = limit(hs, ht)
     t0 = time.perf_counter()
-    out = T.transfer_conservative(src, q, tgt, limit=lim)
+    out = T.transfer_conservative(src, q, tgt, outside_distance_limit=lim)
     t1 = time.perf_counter()
-    nodes = T.interpolate_p1(src, np.zeros(src.num_nodes), tgt, limit=lim)
+    nodes = T.interpolate_p1(src, np.zeros(src.num_nodes), tgt, outside_distance_limit=lim)
     d_src, d_exact = l1(src, q, tgt, out.raw)
     return dict(h_electric=hs, h_heat=ht, electric_tets=len(src.tets), heat_tets=len(tgt.tets),
                 source_total=out.total_source, source_vs_P=(out.total_source - P) / P,
