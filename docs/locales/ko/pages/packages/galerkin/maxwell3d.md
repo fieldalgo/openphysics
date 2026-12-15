@@ -218,6 +218,37 @@ P_q = e_qᵀB_q x / n_q,  S_qd = (P_q − δ_qd) √(β_q n_q / (β_d n_d))
 - **포트 모드 에너지**: 동축 모드의 e B e가 세 단계 세분에서 2π / ln(b/a)로 수렴(6.5e-2, 1.8e-2,
   4.7e-3).
 
+## 모델 축소로 하는 주파수 스윕
+
+`sweep_scattering_3d(mesh, *, frequency, relative_permittivity, port_faces, modes=None,
+absorbing_faces=None, relative_tolerance=1e-8, iteration_limit=30)`는 Whitney 변에서 축소 모델로 여러
+주파수의 S를 돌려줍니다. `modes=None`이면 `scattering_matrix_3d`의 규칙을 따르는 직사각 TE10 포트를 받고,
+모든 주파수가 모든 포트의 단일 모드 대역 안에 있어야 합니다. 모드를 주면 `solve_modal_ports_3d`의 TEM
+포트를 받습니다. `frequency`는 Hz 단위의 증가하는 수열이며 값이 세 개 이상이어야 합니다.
+
+계는 계수 함수 1, −k0², −ik0, −iβ_p(k0)에 대해 아핀입니다. TE10 포트에서 β_p = √(k0² − (π/a)²)입니다.
+표본 주파수마다 인수분해 한 번으로 모든 구동의 장과 그 k0 미분을 구합니다(다점 Hermite 모멘트 정합).
+이들의 실부와 허부로 실수 정규직교 기저 V를 만들고, 축소 계는 합동 변환 VᵀA(k0)V입니다. 그래서 축소 계는
+복소 대칭이므로 반올림 수준에서 S = Sᵀ이고, 각 항의 반정치 구조도 유지됩니다. 표본은 요청한 주파수의 양끝과
+가운데에서 시작합니다. 이어서 축소 해의 상대 잔차 |b − AVy| / |b|가 가장 큰 주파수를 탐욕적으로 더하며,
+그 잔차가 `relative_tolerance` 이하가 되거나 `iteration_limit`개 표본을 인수분해하면 멈춥니다. 잔차는
+추정값이지 한계가 아닙니다. Helmholtz 연산자가 부정치이기 때문입니다.
+
+`ScatteringSweep3DResult`에는 `frequency`, 주파수별 풀이와 같은 정의의 `scattering_parameter` (F, P, P),
+`relative_residual` (F,), `sample_frequency`, `basis_size`, `greedy_residuals`(각 단계 뒤 가장 큰 잔차),
+`converged`가 있습니다. `result.evaluate(frequency=...)`는 전체 풀이 없이 스윕한 대역 안의 다른 주파수에서 축소
+모델의 S를 돌려줍니다.
+
+검증(`tests/galerkin/test_maxwell3d_sweep.py`,
+`tests/galerkin/test_crosscheck_skfem_maxwell3d_sweep.py`):
+
+- **유전체 판이 있는 도파관**(ε_r 4와 4 + 0.2i, m = 3, 7.6–14.9 GHz 41개 주파수): 모든 주파수에서
+  `scattering_matrix_3d` 대비 최대 |S − S_direct| 5.6e-14와 5.2e-14(기준 1e-6), |S − Sᵀ| ≤ 1e-10, 최대 특이값
+  ≤ 1 + 1e-8. 판의 닫힌 꼴 종속 대비 축소 모델은 직접 풀이의 오차에 오차를 더하지 않습니다(기준 1e-6).
+- **유전체 단면이 있는 동축**, 독립 scikit-fem 12.0.2 직접 스윕의 맹검 저장값(ε_r 10과 10 + 0.5i,
+  0.5–20 GHz 41개 주파수, 공진 9.48·18.96 GHz): 최대 |S − S_stored| 2.5e-12와 4.0e-12(기준 1e-6),
+  직접 모드 포트 풀이 1.4e-11과 1.2e-11(기준 1e-9).
+
 ## 한계
 
 - 곧은 변 사면체의 1차·2차 모서리 요소만 있고 곡면 기하는 없습니다.
@@ -225,6 +256,8 @@ P_q = e_qᵀB_q x / n_q,  S_qd = (P_q − δ_qd) √(β_q n_q / (β_d n_d))
 - 1차·2차 풀이의 `port_faces` 포트는 직사각 도파관의 TE10 모드만 다루며, 장 방향은 기하에서
   추론합니다. 모드 포트는 호출자가 준 TEM 모드(β = k0 √ε_r)를 Whitney 변에서만 다루며, 분산 모드와
   2차는 제공하지 않습니다.
+- `sweep_scattering_3d`는 주파수에 무관한 재료와 Whitney 변만 받으며, 그 잔차는 보장된 한계가 아니라
+  오차 추정값입니다.
 - 포트 조건은 1차입니다. 포트에 닿는 고차 모드도 TE10의 β로 흡수하므로, 포트는 그
   모드가 감쇠할 만큼 불연속에서 떨어져 있어야 합니다.
 - 흡수 조건은 1차이고 PML은 없습니다.
