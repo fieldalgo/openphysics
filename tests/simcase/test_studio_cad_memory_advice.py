@@ -40,11 +40,11 @@ def test_heat_has_no_per_path_term():
 
 def test_the_coupled_sum_counts_every_part_the_run_solves():
     assert cad_limits.coupled_mb(["electric", "transient_heat"], T) == pytest.approx(
-        145.0 + 2.24 * (3.262 + 2.493) * 120.0)
+        145.0 + 2.49 * (3.262 + 2.493) * 120.0)
     assert cad_limits.coupled_mb(["steady_heat", "structural"], T) == pytest.approx(
-        145.0 + 2.24 * (1.851 + 9.061) * 120.0)
+        145.0 + 2.49 * (1.851 + 9.061) * 120.0)
     assert cad_limits.coupled_mb(["electric", "transient_heat", "structural"], T) == pytest.approx(
-        145.0 + 2.24 * (3.262 + 2.493 + 9.061) * 120.0)
+        145.0 + 2.49 * (3.262 + 2.493 + 9.061) * 120.0)
 
 
 def test_the_advice_is_the_largest_and_never_below_the_model():
