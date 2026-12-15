@@ -503,6 +503,21 @@ instances, and `fixed` the selected instance. The solve's diagnostics are shown 
 faces to confirm after a part edit or a replacement are listed with their reason and candidates, each resolved
 by *Use the selected face*; Studio never chooses a face for the user.
 
+**Contacts after a replacement (stage 7c).** *Replace part*, and *Replace…* beside each STEP file the
+model keeps (in an assembly, through the part edit of that part definition), match the touching pairs
+before and after by their geometry: the worker gives the patch of each contact (worker protocol 10), and
+each pair is listed as kept, remapped, changed, ambiguous, appeared or gone, with the state the next run
+will use and both areas. A remapped pair keeps its `separated` state under its new body IDs, in the same
+history entry. Changed and ambiguous rows come first, each with *Keep separated* and *Make bonded*; on
+opening a document, an interface entry whose bodies no longer touch is listed as inert, with *Remove*.
+While any row is unconfirmed, the study panel and the steady heat run show `CAD_CONTACT_UNCONFIRMED`,
+naming the state each pair will use; it never blocks the run, and the run's record keeps the pairs in
+`unconfirmed_contacts`, which Results shows. Saving with unconfirmed rows asks first. Limitations: the
+flags are kept for the session only, so a reopen cannot flag an unconfirmed changed row or a dropped
+`separated` entry again, and Undo does not bring back the flags of an earlier step; the browser check
+does not drive the prompt before saving (a native dialog); these steps have been run on Linux only, not
+on macOS or Windows.
+
 **Result names.** Runs save the result names of version 13 (`cad-steady-heat-v4`, `cad-transient-heat-v2`,
 `cad-electric-v2`, `cad-joule-v2`, `cad-structural-v2`, `cad-sweep-v2`). Runs saved under the earlier
 names have the same shape and open, show and export as before, and a run of an earlier name compares
