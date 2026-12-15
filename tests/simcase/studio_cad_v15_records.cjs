@@ -6,14 +6,15 @@
 // totals and outside nodes. The records are real runs of track C's implementation (5b31bc562), recorded by
 // track E: TR3b scheme S's first level (a joule run, electric h 2 and heat h 1.4, one conservative
 // transfer) and TR4's first level (a coupled thermo-elastic run over transient heat, heat h 1 and
-// structure h 1.3, both transfers repeated).
+// structure h 1.3, both transfers repeated), and TR1's run on one mesh (a version 15 document without
+// mesh settings), whose record has neither key.
 const test=require('node:test'),assert=require('node:assert/strict');
 const fs=require('node:fs'),path=require('node:path');
 const root='../../packages/simcase/src/simcase/studio/static/';
 let R;
 test.before(async()=>{R=await import(root+'workspace-cad-heat-record.mjs');});
 const load=name=>JSON.parse(fs.readFileSync(path.join(__dirname,'data','cad_v15_records',name+'.json'),'utf8')).record;
-const joule=()=>load('TR3b_S_e2_h1.4'),thermo=()=>load('TR4_h1_s1.3');
+const joule=()=>load('TR3b_S_e2_h1.4'),thermo=()=>load('TR4_h1_s1.3'),one=()=>load('TR1_one_mesh');
 
 test('real records of runs on several meshes are read, each by its own reader',()=>{
  const j=joule(),t=thermo();
@@ -52,4 +53,13 @@ test('the shape of meshes and transfers is checked (section 10)',()=>{
  refused(thermo,r=>{delete r.meshes[0].field.thermoelastic_w_m3;},T,'the heat mesh keeps the thermoelastic heat it received');
  refused(thermo,r=>{r.meshes[0].field.saved_s.pop();},T,'one saved time per saved temperature');
  refused(thermo,r=>{r.meshes[0].parts=['heat','structure'];},T,'a part on two meshes');
+});
+
+test('a run on one mesh keeps version 14\'s layout and reads as before',()=>{
+ const r=one();
+ assert.equal(r.document.version,15);
+ assert.equal(Object.hasOwn(r,'meshes')||Object.hasOwn(r,'transfers'),false);
+ assert.equal(R.isCadStructuralRecord(r),true);
+ // the keys of several meshes on a run of one are refused
+ assert.equal(R.isCadStructuralRecord({...r,meshes:[],transfers:[]}),false);
 });
