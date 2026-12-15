@@ -498,8 +498,8 @@ those meshes. Studio's support for it is being added; this section grows with it
 **Refusals.** Studio words the version 15 refusals from their code, parameters and path in English and
 Korean:
 
-- a study's `mesh`, `electric_mesh` or `heat_mesh` that a study of its kind does not take (an electric
-  mesh outside a Joule study, a heat mesh outside a thermo-structural study, or beside its heat study,
+- a study's `mesh`, `electric_mesh` or `heat_mesh` that a study of its kind does not take (any of them on a
+  sweep, whose points use the settings of the study they run, an electric mesh outside a Joule study, a heat mesh outside a thermo-structural study, or beside its heat study,
   which is meshed with its own settings), keys other than the element size and the curve tolerance, a
   value that is not a number, or a value out of the run's range (an element size above 0 mm, a curve
   tolerance above 0 mm and at most the element size of that mesh);
