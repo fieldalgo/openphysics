@@ -585,11 +585,14 @@ opening a document, an interface entry whose bodies no longer touch is listed as
 While any row is unconfirmed, the study panel and the steady heat run show `CAD_CONTACT_UNCONFIRMED`,
 naming the state each pair will use; it never blocks the run, and the run's record keeps the pairs in
 `unconfirmed_contacts`, which Results shows. Saving with unconfirmed rows asks first. Before *Replace…*
-changes a file, Studio lists both texts and checks that every import still reads the same solid: a file
-whose solids are numbered differently (the same parts written again, for example) is refused in words
-that name the new file's solids of the same name, and nothing changes; the same solid at a changed size
-is accepted. To use a renumbered file, choose each import's solid again; its face references then go
-unresolved, since they are STEP numbers too. Each step's flags
+changes a file, Studio lists both texts and checks that every import still reads its solid. The same
+solid at the import's number is kept, even at a changed size. When the new file numbers its solids
+differently (the same parts written again, for example), an import is remapped, in the same history
+entry, to the new file's solid with the same product names and placement, or, among several, to the
+one whose volume and centroid match the old solid's; Studio says which number each import now reads.
+A remapped import's faces are numbered anew, so its conditions list them to pick again, and a fillet or
+chamfer on its edges refuses the replacement. A file whose solids cannot be told apart that way is
+refused in words that name the new file's solids of the same name, and nothing changes. Each step's flags
 are kept in its history entry, so Undo and Redo bring them back with the document. Limitations: the
 flags are not stored in the document, so a reopen cannot flag an unconfirmed changed row or a dropped
 `separated` entry again; the browser check
