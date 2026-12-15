@@ -1,0 +1,3721 @@
+{
+ "schema": "cad-support-inventory-1",
+ "sources": {
+  "e-linux": {
+   "path": "tests/simcase/data/cad_support_measurements.json",
+   "commit": "f7f4455e0"
+  },
+  "v12": {
+   "path": "docs/packages/simcase/cad_document_v12.md",
+   "commit": "9199d4c7c"
+  },
+  "v13": {
+   "path": "docs/packages/simcase/cad_document_v13.md",
+   "commit": "9199d4c7c"
+  }
+ },
+ "cases": [
+  {
+   "id": "TH2.balance",
+   "study": "transient_heat",
+   "model": "part",
+   "reference": {
+    "kind": "closed_form"
+   },
+   "quantity": {
+    "en": "heat balance, relative to the stored change",
+    "ko": "열 수지(저장 변화 대비)"
+   },
+   "unit": "",
+   "parts": 1,
+   "instances": 1,
+   "sizes": [
+    {
+     "h_mm": 2.0,
+     "tetrahedra": 1017,
+     "error": 1.48e-15,
+     "bound": 1e-09
+    }
+   ],
+   "source": "e-linux"
+  },
+  {
+   "id": "TH4.balance",
+   "study": "transient_heat",
+   "model": "part",
+   "reference": {
+    "kind": "closed_form"
+   },
+   "quantity": {
+    "en": "heat balance, relative to the stored change",
+    "ko": "열 수지(저장 변화 대비)"
+   },
+   "unit": "",
+   "parts": 1,
+   "instances": 1,
+   "sizes": [
+    {
+     "h_mm": 1.0,
+     "tetrahedra": 6623,
+     "error": 6.716e-15,
+     "bound": 1e-09
+    }
+   ],
+   "source": "e-linux"
+  },
+  {
+   "id": "TH4.mean_temperature_k",
+   "study": "transient_heat",
+   "model": "part",
+   "reference": {
+    "kind": "closed_form"
+   },
+   "quantity": {
+    "en": "mean temperature",
+    "ko": "평균 온도"
+   },
+   "unit": "K",
+   "parts": 1,
+   "instances": 1,
+   "sizes": [
+    {
+     "h_mm": 1.0,
+     "tetrahedra": 6623,
+     "error": 0.10489,
+     "bound": 0.2256
+    }
+   ],
+   "source": "e-linux"
+  },
+  {
+   "id": "TH4.mesh_area",
+   "study": "transient_heat",
+   "model": "part",
+   "reference": {
+    "kind": "closed_form"
+   },
+   "quantity": {
+    "en": "mesh area",
+    "ko": "메시 면적"
+   },
+   "unit": "mm2",
+   "parts": 1,
+   "instances": 1,
+   "sizes": [
+    {
+     "h_mm": 1.0,
+     "tetrahedra": 6623,
+     "error": 0.5577,
+     "bound": 1.2403
+    }
+   ],
+   "source": "e-linux"
+  },
+  {
+   "id": "TH4.mesh_volume",
+   "study": "transient_heat",
+   "model": "part",
+   "reference": {
+    "kind": "closed_form"
+   },
+   "quantity": {
+    "en": "mesh volume",
+    "ko": "메시 부피"
+   },
+   "unit": "mm3",
+   "parts": 1,
+   "instances": 1,
+   "sizes": [
+    {
+     "h_mm": 1.0,
+     "tetrahedra": 6623,
+     "error": 1.5389,
+     "bound": 3.1004
+    }
+   ],
+   "source": "e-linux"
+  },
+  {
+   "id": "EJ1.conditions_a",
+   "study": "electric",
+   "model": "part",
+   "reference": {
+    "kind": "closed_form"
+   },
+   "quantity": {
+    "en": "current through a held face",
+    "ko": "고정 면을 지나는 전류"
+   },
+   "unit": "A",
+   "parts": 1,
+   "instances": 1,
+   "sizes": [
+    {
+     "h_mm": 2.0,
+     "tetrahedra": 1017,
+     "error": 1.35e-13,
+     "bound": 2.5e-08
+    }
+   ],
+   "source": "e-linux"
+  },
+  {
+   "id": "EJ1.potential_nodal_max_error_v",
+   "study": "electric",
+   "model": "part",
+   "reference": {
+    "kind": "closed_form"
+   },
+   "quantity": {
+    "en": "nodal potential",
+    "ko": "절점 전위"
+   },
+   "unit": "V",
+   "parts": 1,
+   "instances": 1,
+   "sizes": [
+    {
+     "h_mm": 2.0,
+     "tetrahedra": 1017,
+     "error": 1.4572e-16,
+     "bound": 1e-09
+    }
+   ],
+   "source": "e-linux"
+  },
+  {
+   "id": "EJ1.power_w",
+   "study": "electric",
+   "model": "part",
+   "reference": {
+    "kind": "closed_form"
+   },
+   "quantity": {
+    "en": "Joule power",
+    "ko": "Joule 전력"
+   },
+   "unit": "W",
+   "parts": 1,
+   "instances": 1,
+   "sizes": [
+    {
+     "h_mm": 2.0,
+     "tetrahedra": 1017,
+     "error": 5.7732e-15,
+     "bound": 2.5e-09
+    }
+   ],
+   "source": "e-linux"
+  },
+  {
+   "id": "EJ3.balance",
+   "study": "joule",
+   "model": "part",
+   "reference": {
+    "kind": "closed_form"
+   },
+   "quantity": {
+    "en": "heat balance, relative to the stored change",
+    "ko": "열 수지(저장 변화 대비)"
+   },
+   "unit": "",
+   "parts": 1,
+   "instances": 1,
+   "sizes": [
+    {
+     "h_mm": 2.0,
+     "tetrahedra": 1017,
+     "error": 5.684e-15,
+     "bound": 1e-09
+    }
+   ],
+   "source": "e-linux"
+  },
+  {
+   "id": "EJ3.stored_j",
+   "study": "joule",
+   "model": "part",
+   "reference": {
+    "kind": "closed_form"
+   },
+   "quantity": {
+    "en": "stored heat",
+    "ko": "저장 열"
+   },
+   "unit": "J",
+   "parts": 1,
+   "instances": 1,
+   "sizes": [
+    {
+     "h_mm": 2.0,
+     "tetrahedra": 1017,
+     "error": 5.862e-14,
+     "bound": 1e-08
+    }
+   ],
+   "source": "e-linux"
+  },
+  {
+   "id": "EJ3.temperature_k_in_body",
+   "study": "joule",
+   "model": "part",
+   "reference": {
+    "kind": "closed_form"
+   },
+   "quantity": {
+    "en": "temperature in the body",
+    "ko": "몸체 안 온도"
+   },
+   "unit": "K",
+   "parts": 1,
+   "instances": 1,
+   "sizes": [
+    {
+     "h_mm": 2.0,
+     "tetrahedra": 1017,
+     "error": 0.0,
+     "bound": 3.025e-07
+    }
+   ],
+   "source": "e-linux"
+  },
+  {
+   "id": "EJ4.conditions_a",
+   "study": "electric",
+   "model": "part",
+   "reference": {
+    "kind": "closed_form"
+   },
+   "quantity": {
+    "en": "current through a held face",
+    "ko": "고정 면을 지나는 전류"
+   },
+   "unit": "A",
+   "parts": 1,
+   "instances": 1,
+   "sizes": [
+    {
+     "h_mm": 1.0,
+     "tetrahedra": 6623,
+     "error": 0.015389,
+     "bound": 0.031004
+    }
+   ],
+   "source": "e-linux"
+  },
+  {
+   "id": "EJ5.conditions_a",
+   "study": "electric",
+   "model": "part",
+   "reference": {
+    "kind": "closed_form"
+   },
+   "quantity": {
+    "en": "current through a held face",
+    "ko": "고정 면을 지나는 전류"
+   },
+   "unit": "A",
+   "parts": 1,
+   "instances": 1,
+   "sizes": [
+    {
+     "h_mm": 2.0,
+     "tetrahedra": 1978,
+     "error": 1.7764e-15,
+     "bound": 1.3333e-08
+    }
+   ],
+   "source": "e-linux"
+  },
+  {
+   "id": "EJ5.interfaces_a",
+   "study": "electric",
+   "model": "part",
+   "reference": {
+    "kind": "closed_form"
+   },
+   "quantity": {
+    "en": "current through an interface",
+    "ko": "경계면 전류"
+   },
+   "unit": "A",
+   "parts": 1,
+   "instances": 1,
+   "sizes": [
+    {
+     "h_mm": 2.0,
+     "tetrahedra": 1978,
+     "error": 1.7764e-15,
+     "bound": 1.3333e-08
+    }
+   ],
+   "source": "e-linux"
+  },
+  {
+   "id": "EJ5.potential_v_on_contact",
+   "study": "electric",
+   "model": "part",
+   "reference": {
+    "kind": "closed_form"
+   },
+   "quantity": {
+    "en": "potential on a contact",
+    "ko": "접촉면 전위"
+   },
+   "unit": "V",
+   "parts": 1,
+   "instances": 1,
+   "sizes": [
+    {
+     "h_mm": 2.0,
+     "tetrahedra": 1978,
+     "error": 4.3368e-18,
+     "bound": 1e-11
+    }
+   ],
+   "source": "e-linux"
+  },
+  {
+   "id": "EJ5.power_w",
+   "study": "electric",
+   "model": "part",
+   "reference": {
+    "kind": "closed_form"
+   },
+   "quantity": {
+    "en": "Joule power",
+    "ko": "Joule 전력"
+   },
+   "unit": "W",
+   "parts": 1,
+   "instances": 1,
+   "sizes": [
+    {
+     "h_mm": 2.0,
+     "tetrahedra": 1978,
+     "error": 2.7756e-17,
+     "bound": 1.3333e-10
+    }
+   ],
+   "source": "e-linux"
+  },
+  {
+   "id": "TH1b.balance",
+   "study": "transient_heat",
+   "model": "part",
+   "reference": {
+    "kind": "closed_form"
+   },
+   "quantity": {
+    "en": "heat balance, relative to the stored change",
+    "ko": "열 수지(저장 변화 대비)"
+   },
+   "unit": "",
+   "parts": 1,
+   "instances": 1,
+   "sizes": [
+    {
+     "h_mm": 1.0,
+     "tetrahedra": 6401,
+     "error": 2.169e-15,
+     "bound": 1e-09
+    }
+   ],
+   "source": "e-linux"
+  },
+  {
+   "id": "TH1c.stored_j",
+   "study": "transient_heat",
+   "model": "part",
+   "reference": {
+    "kind": "closed_form"
+   },
+   "quantity": {
+    "en": "stored heat",
+    "ko": "저장 열"
+   },
+   "unit": "J",
+   "parts": 1,
+   "instances": 1,
+   "sizes": [
+    {
+     "h_mm": 0.25,
+     "tetrahedra": 318822,
+     "error": 0.013602,
+     "bound": 0.15228
+    }
+   ],
+   "source": "e-linux"
+  },
+  {
+   "id": "TH1c.temperature_k_on_faces",
+   "study": "transient_heat",
+   "model": "part",
+   "reference": {
+    "kind": "closed_form"
+   },
+   "quantity": {
+    "en": "temperature on faces",
+    "ko": "면 온도"
+   },
+   "unit": "K",
+   "parts": 1,
+   "instances": 1,
+   "sizes": [
+    {
+     "h_mm": 0.25,
+     "tetrahedra": 318822,
+     "error": 0.096894,
+     "bound": 0.18642
+    }
+   ],
+   "source": "e-linux"
+  },
+  {
+   "id": "TH3c.stored_j",
+   "study": "transient_heat",
+   "model": "part",
+   "reference": {
+    "kind": "closed_form"
+   },
+   "quantity": {
+    "en": "stored heat",
+    "ko": "저장 열"
+   },
+   "unit": "J",
+   "parts": 1,
+   "instances": 1,
+   "sizes": [
+    {
+     "h_mm": 0.25,
+     "tetrahedra": 318822,
+     "error": 0.0016116,
+     "bound": 0.034628
+    }
+   ],
+   "source": "e-linux"
+  },
+  {
+   "id": "TH2b.balance",
+   "study": "transient_heat",
+   "model": "part",
+   "reference": {
+    "kind": "closed_form"
+   },
+   "quantity": {
+    "en": "heat balance, relative to the stored change",
+    "ko": "열 수지(저장 변화 대비)"
+   },
+   "unit": "",
+   "parts": 1,
+   "instances": 1,
+   "sizes": [
+    {
+     "h_mm": 2.0,
+     "tetrahedra": 1017,
+     "error": 4.83e-15,
+     "bound": 1e-09
+    }
+   ],
+   "source": "e-linux"
+  },
+  {
+   "id": "TH4b.balance",
+   "study": "transient_heat",
+   "model": "part",
+   "reference": {
+    "kind": "closed_form"
+   },
+   "quantity": {
+    "en": "heat balance, relative to the stored change",
+    "ko": "열 수지(저장 변화 대비)"
+   },
+   "unit": "",
+   "parts": 1,
+   "instances": 1,
+   "sizes": [
+    {
+     "h_mm": 1.0,
+     "tetrahedra": 6623,
+     "error": 7.562e-15,
+     "bound": 1e-09
+    }
+   ],
+   "source": "e-linux"
+  },
+  {
+   "id": "TH4b.mean_temperature_k",
+   "study": "transient_heat",
+   "model": "part",
+   "reference": {
+    "kind": "closed_form"
+   },
+   "quantity": {
+    "en": "mean temperature",
+    "ko": "평균 온도"
+   },
+   "unit": "K",
+   "parts": 1,
+   "instances": 1,
+   "sizes": [
+    {
+     "h_mm": 1.0,
+     "tetrahedra": 6623,
+     "error": 0.178,
+     "bound": 0.37183
+    }
+   ],
+   "source": "e-linux"
+  },
+  {
+   "id": "TH4b.mesh_area",
+   "study": "transient_heat",
+   "model": "part",
+   "reference": {
+    "kind": "closed_form"
+   },
+   "quantity": {
+    "en": "mesh area",
+    "ko": "메시 면적"
+   },
+   "unit": "mm2",
+   "parts": 1,
+   "instances": 1,
+   "sizes": [
+    {
+     "h_mm": 1.0,
+     "tetrahedra": 6623,
+     "error": 0.5577,
+     "bound": 1.2403
+    }
+   ],
+   "source": "e-linux"
+  },
+  {
+   "id": "TH4b.mesh_volume",
+   "study": "transient_heat",
+   "model": "part",
+   "reference": {
+    "kind": "closed_form"
+   },
+   "quantity": {
+    "en": "mesh volume",
+    "ko": "메시 부피"
+   },
+   "unit": "mm3",
+   "parts": 1,
+   "instances": 1,
+   "sizes": [
+    {
+     "h_mm": 1.0,
+     "tetrahedra": 6623,
+     "error": 1.5389,
+     "bound": 3.1004
+    }
+   ],
+   "source": "e-linux"
+  },
+  {
+   "id": "TH1d.stored_j",
+   "study": "transient_heat",
+   "model": "part",
+   "reference": {
+    "kind": "closed_form"
+   },
+   "quantity": {
+    "en": "stored heat",
+    "ko": "저장 열"
+   },
+   "unit": "J",
+   "parts": 1,
+   "instances": 1,
+   "sizes": [
+    {
+     "h_mm": 0.25,
+     "tetrahedra": 318822,
+     "error": 0.013602,
+     "bound": 0.35924
+    }
+   ],
+   "source": "e-linux"
+  },
+  {
+   "id": "TH1d.temperature_k_on_faces",
+   "study": "transient_heat",
+   "model": "part",
+   "reference": {
+    "kind": "closed_form"
+   },
+   "quantity": {
+    "en": "temperature on faces",
+    "ko": "면 온도"
+   },
+   "unit": "K",
+   "parts": 1,
+   "instances": 1,
+   "sizes": [
+    {
+     "h_mm": 0.25,
+     "tetrahedra": 318822,
+     "error": 0.096894,
+     "bound": 0.27503
+    }
+   ],
+   "source": "e-linux"
+  },
+  {
+   "id": "TH3d.stored_j",
+   "study": "transient_heat",
+   "model": "part",
+   "reference": {
+    "kind": "closed_form"
+   },
+   "quantity": {
+    "en": "stored heat",
+    "ko": "저장 열"
+   },
+   "unit": "J",
+   "parts": 1,
+   "instances": 1,
+   "sizes": [
+    {
+     "h_mm": 0.25,
+     "tetrahedra": 318822,
+     "error": 0.0016116,
+     "bound": 0.086968
+    }
+   ],
+   "source": "e-linux"
+  },
+  {
+   "id": "EL1.displacement_nodal_max_error_mm",
+   "study": "structural",
+   "model": "part",
+   "reference": {
+    "kind": "closed_form"
+   },
+   "quantity": {
+    "en": "nodal displacement",
+    "ko": "절점 변위"
+   },
+   "unit": "mm",
+   "parts": 1,
+   "instances": 1,
+   "sizes": [
+    {
+     "h_mm": 2.0,
+     "tetrahedra": 1017,
+     "error": 6.0986e-20,
+     "bound": 2e-14
+    }
+   ],
+   "source": "e-linux"
+  },
+  {
+   "id": "EL1.face_mean_displacement_mm",
+   "study": "structural",
+   "model": "part",
+   "reference": {
+    "kind": "closed_form"
+   },
+   "quantity": {
+    "en": "mean face displacement",
+    "ko": "면 평균 변위"
+   },
+   "unit": "mm",
+   "parts": 1,
+   "instances": 1,
+   "sizes": [
+    {
+     "h_mm": 2.0,
+     "tetrahedra": 1017,
+     "error": 2.4286e-17,
+     "bound": 2e-11
+    }
+   ],
+   "source": "e-linux"
+  },
+  {
+   "id": "EL1.load_work_j",
+   "study": "structural",
+   "model": "part",
+   "reference": {
+    "kind": "closed_form"
+   },
+   "quantity": {
+    "en": "work of the loads",
+    "ko": "하중의 일"
+   },
+   "unit": "J",
+   "parts": 1,
+   "instances": 1,
+   "sizes": [
+    {
+     "h_mm": 2.0,
+     "tetrahedra": 1017,
+     "error": 2.2204e-16,
+     "bound": 2e-10
+    }
+   ],
+   "source": "e-linux"
+  },
+  {
+   "id": "EL1.loads_n",
+   "study": "structural",
+   "model": "part",
+   "reference": {
+    "kind": "closed_form"
+   },
+   "quantity": {
+    "en": "applied load",
+    "ko": "가한 하중"
+   },
+   "unit": "N",
+   "parts": 1,
+   "instances": 1,
+   "sizes": [
+    {
+     "h_mm": 2.0,
+     "tetrahedra": 1017,
+     "error": 0.0,
+     "bound": 1e-05
+    }
+   ],
+   "source": "e-linux"
+  },
+  {
+   "id": "EL1.principal_stress_pa",
+   "study": "structural",
+   "model": "part",
+   "reference": {
+    "kind": "closed_form"
+   },
+   "quantity": {
+    "en": "principal stress",
+    "ko": "주응력"
+   },
+   "unit": "Pa",
+   "parts": 1,
+   "instances": 1,
+   "sizes": [
+    {
+     "h_mm": 2.0,
+     "tetrahedra": 1017,
+     "error": 3.01e-06,
+     "bound": 0.2
+    }
+   ],
+   "source": "e-linux"
+  },
+  {
+   "id": "EL1.reactions_n",
+   "study": "structural",
+   "model": "part",
+   "reference": {
+    "kind": "closed_form"
+   },
+   "quantity": {
+    "en": "reaction force",
+    "ko": "반력"
+   },
+   "unit": "N",
+   "parts": 1,
+   "instances": 1,
+   "sizes": [
+    {
+     "h_mm": 2.0,
+     "tetrahedra": 1017,
+     "error": 9.0949e-12,
+     "bound": 1e-05
+    }
+   ],
+   "source": "e-linux"
+  },
+  {
+   "id": "EL1.strain_energy_j",
+   "study": "structural",
+   "model": "part",
+   "reference": {
+    "kind": "closed_form"
+   },
+   "quantity": {
+    "en": "strain energy",
+    "ko": "변형 에너지"
+   },
+   "unit": "J",
+   "parts": 1,
+   "instances": 1,
+   "sizes": [
+    {
+     "h_mm": 2.0,
+     "tetrahedra": 1017,
+     "error": 2.3592e-16,
+     "bound": 1e-10
+    }
+   ],
+   "source": "e-linux"
+  },
+  {
+   "id": "EL1.von_mises_pa",
+   "study": "structural",
+   "model": "part",
+   "reference": {
+    "kind": "closed_form"
+   },
+   "quantity": {
+    "en": "von Mises stress",
+    "ko": "von Mises 응력"
+   },
+   "unit": "Pa",
+   "parts": 1,
+   "instances": 1,
+   "sizes": [
+    {
+     "h_mm": 2.0,
+     "tetrahedra": 1017,
+     "error": 3.2485e-06,
+     "bound": 0.2
+    }
+   ],
+   "source": "e-linux"
+  },
+  {
+   "id": "EL2.displacement_nodal_max_error_mm",
+   "study": "structural",
+   "model": "part",
+   "reference": {
+    "kind": "closed_form"
+   },
+   "quantity": {
+    "en": "nodal displacement",
+    "ko": "절점 변위"
+   },
+   "unit": "mm",
+   "parts": 1,
+   "instances": 1,
+   "sizes": [
+    {
+     "h_mm": 1.0,
+     "tetrahedra": 6401,
+     "error": 3.7778e-19,
+     "bound": 6e-15
+    }
+   ],
+   "source": "e-linux"
+  },
+  {
+   "id": "EL2.principal_stress_pa",
+   "study": "structural",
+   "model": "part",
+   "reference": {
+    "kind": "closed_form"
+   },
+   "quantity": {
+    "en": "principal stress",
+    "ko": "주응력"
+   },
+   "unit": "Pa",
+   "parts": 1,
+   "instances": 1,
+   "sizes": [
+    {
+     "h_mm": 1.0,
+     "tetrahedra": 6401,
+     "error": 3.2783e-06,
+     "bound": 0.042308
+    }
+   ],
+   "source": "e-linux"
+  },
+  {
+   "id": "EL2.von_mises_pa",
+   "study": "structural",
+   "model": "part",
+   "reference": {
+    "kind": "closed_form"
+   },
+   "quantity": {
+    "en": "von Mises stress",
+    "ko": "von Mises 응력"
+   },
+   "unit": "Pa",
+   "parts": 1,
+   "instances": 1,
+   "sizes": [
+    {
+     "h_mm": 1.0,
+     "tetrahedra": 6401,
+     "error": 2.3618e-06,
+     "bound": 0.057048
+    }
+   ],
+   "source": "e-linux"
+  },
+  {
+   "id": "TE1.displacement_nodal_max_error_mm",
+   "study": "thermo_structural",
+   "model": "part",
+   "reference": {
+    "kind": "closed_form"
+   },
+   "quantity": {
+    "en": "nodal displacement",
+    "ko": "절점 변위"
+   },
+   "unit": "mm",
+   "parts": 1,
+   "instances": 1,
+   "sizes": [
+    {
+     "h_mm": 2.0,
+     "tetrahedra": 1017,
+     "error": 7.1151e-20,
+     "bound": 2.4e-14
+    }
+   ],
+   "source": "e-linux"
+  },
+  {
+   "id": "TE1.face_mean_displacement_mm",
+   "study": "thermo_structural",
+   "model": "part",
+   "reference": {
+    "kind": "closed_form"
+   },
+   "quantity": {
+    "en": "mean face displacement",
+    "ko": "면 평균 변위"
+   },
+   "unit": "mm",
+   "parts": 1,
+   "instances": 1,
+   "sizes": [
+    {
+     "h_mm": 2.0,
+     "tetrahedra": 1017,
+     "error": 2.0817e-17,
+     "bound": 2.4e-11
+    }
+   ],
+   "source": "e-linux"
+  },
+  {
+   "id": "TE1.reactions_n",
+   "study": "thermo_structural",
+   "model": "part",
+   "reference": {
+    "kind": "closed_form"
+   },
+   "quantity": {
+    "en": "reaction force",
+    "ko": "반력"
+   },
+   "unit": "N",
+   "parts": 1,
+   "instances": 1,
+   "sizes": [
+    {
+     "h_mm": 2.0,
+     "tetrahedra": 1017,
+     "error": 2.5295e-12,
+     "bound": 1.2e-05
+    }
+   ],
+   "source": "e-linux"
+  },
+  {
+   "id": "TE1.von_mises_pa",
+   "study": "thermo_structural",
+   "model": "part",
+   "reference": {
+    "kind": "closed_form"
+   },
+   "quantity": {
+    "en": "von Mises stress",
+    "ko": "von Mises 응력"
+   },
+   "unit": "Pa",
+   "parts": 1,
+   "instances": 1,
+   "sizes": [
+    {
+     "h_mm": 2.0,
+     "tetrahedra": 1017,
+     "error": 3.887e-06,
+     "bound": 0.24
+    }
+   ],
+   "source": "e-linux"
+  },
+  {
+   "id": "TE2.displacement_nodal_max_error_mm",
+   "study": "thermo_structural",
+   "model": "part",
+   "reference": {
+    "kind": "closed_form"
+   },
+   "quantity": {
+    "en": "nodal displacement",
+    "ko": "절점 변위"
+   },
+   "unit": "mm",
+   "parts": 1,
+   "instances": 1,
+   "sizes": [
+    {
+     "h_mm": 2.0,
+     "tetrahedra": 1017,
+     "error": 3.7269e-20,
+     "bound": 1.56e-14
+    }
+   ],
+   "source": "e-linux"
+  },
+  {
+   "id": "TE2.principal_stress_pa",
+   "study": "thermo_structural",
+   "model": "part",
+   "reference": {
+    "kind": "closed_form"
+   },
+   "quantity": {
+    "en": "principal stress",
+    "ko": "주응력"
+   },
+   "unit": "Pa",
+   "parts": 1,
+   "instances": 1,
+   "sizes": [
+    {
+     "h_mm": 2.0,
+     "tetrahedra": 1017,
+     "error": 2.9935e-06,
+     "bound": 0.24
+    }
+   ],
+   "source": "e-linux"
+  },
+  {
+   "id": "TE2.reactions_n",
+   "study": "thermo_structural",
+   "model": "part",
+   "reference": {
+    "kind": "closed_form"
+   },
+   "quantity": {
+    "en": "reaction force",
+    "ko": "반력"
+   },
+   "unit": "N",
+   "parts": 1,
+   "instances": 1,
+   "sizes": [
+    {
+     "h_mm": 2.0,
+     "tetrahedra": 1017,
+     "error": 5.457e-12,
+     "bound": 1.2e-05
+    }
+   ],
+   "source": "e-linux"
+  },
+  {
+   "id": "TE3.overlap_mm",
+   "study": "thermo_structural",
+   "model": "part",
+   "reference": {
+    "kind": "closed_form"
+   },
+   "quantity": {
+    "en": "overlap",
+    "ko": "겹침"
+   },
+   "unit": "mm",
+   "parts": 1,
+   "instances": 1,
+   "sizes": [
+    {
+     "h_mm": 2.0,
+     "tetrahedra": 1978,
+     "error": 1.5613e-17,
+     "bound": 1.2e-11
+    }
+   ],
+   "source": "e-linux"
+  },
+  {
+   "id": "TE3.von_mises_pa",
+   "study": "thermo_structural",
+   "model": "part",
+   "reference": {
+    "kind": "closed_form"
+   },
+   "quantity": {
+    "en": "von Mises stress",
+    "ko": "von Mises 응력"
+   },
+   "unit": "Pa",
+   "parts": 1,
+   "instances": 1,
+   "sizes": [
+    {
+     "h_mm": 2.0,
+     "tetrahedra": 1978,
+     "error": 3.9901e-06,
+     "bound": 0.24
+    }
+   ],
+   "source": "e-linux"
+  },
+  {
+   "id": "EL3.face_mean_displacement_mm",
+   "study": "structural",
+   "model": "part",
+   "reference": {
+    "kind": "closed_form"
+   },
+   "quantity": {
+    "en": "mean face displacement",
+    "ko": "면 평균 변위"
+   },
+   "unit": "%",
+   "parts": 1,
+   "instances": 1,
+   "sizes": [
+    {
+     "h_mm": 1.0,
+     "tetrahedra": 55829,
+     "error": 2.367,
+     "bound": 4.756
+    }
+   ],
+   "source": "e-linux"
+  },
+  {
+   "id": "EL4.face_mean_displacement_mm",
+   "study": "structural",
+   "model": "part",
+   "reference": {
+    "kind": "closed_form"
+   },
+   "quantity": {
+    "en": "mean face displacement",
+    "ko": "면 평균 변위"
+   },
+   "unit": "%",
+   "parts": 1,
+   "instances": 1,
+   "sizes": [
+    {
+     "h_mm": 1.0,
+     "tetrahedra": 30199,
+     "error": 2.294,
+     "bound": 4.609
+    }
+   ],
+   "source": "e-linux"
+  },
+  {
+   "id": "EL5.radial_displacement_max_error_mm",
+   "study": "structural",
+   "model": "part",
+   "reference": {
+    "kind": "closed_form"
+   },
+   "quantity": {
+    "en": "radial displacement",
+    "ko": "반경 변위"
+   },
+   "unit": "%",
+   "parts": 1,
+   "instances": 1,
+   "sizes": [
+    {
+     "h_mm": 0.5,
+     "tetrahedra": 33887,
+     "error": 0.312,
+     "bound": 0.623
+    }
+   ],
+   "source": "e-linux"
+  },
+  {
+   "id": "EL5.radial_displacement_mean_mm",
+   "study": "structural",
+   "model": "part",
+   "reference": {
+    "kind": "closed_form"
+   },
+   "quantity": {
+    "en": "mean radial displacement",
+    "ko": "평균 반경 변위"
+   },
+   "unit": "%",
+   "parts": 1,
+   "instances": 1,
+   "sizes": [
+    {
+     "h_mm": 0.5,
+     "tetrahedra": 33887,
+     "error": 0.151,
+     "bound": 0.301
+    }
+   ],
+   "source": "e-linux"
+  },
+  {
+   "id": "EL6.radial_displacement_max_error_mm",
+   "study": "structural",
+   "model": "part",
+   "reference": {
+    "kind": "closed_form"
+   },
+   "quantity": {
+    "en": "radial displacement",
+    "ko": "반경 변위"
+   },
+   "unit": "%",
+   "parts": 1,
+   "instances": 1,
+   "sizes": [
+    {
+     "h_mm": 0.5,
+     "tetrahedra": 33887,
+     "error": 2.219,
+     "bound": 4.439
+    }
+   ],
+   "source": "e-linux"
+  },
+  {
+   "id": "EL6.radial_displacement_mean_mm",
+   "study": "structural",
+   "model": "part",
+   "reference": {
+    "kind": "closed_form"
+   },
+   "quantity": {
+    "en": "mean radial displacement",
+    "ko": "평균 반경 변위"
+   },
+   "unit": "%",
+   "parts": 1,
+   "instances": 1,
+   "sizes": [
+    {
+     "h_mm": 0.5,
+     "tetrahedra": 33887,
+     "error": 1.008,
+     "bound": 2.016
+    }
+   ],
+   "source": "e-linux"
+  },
+  {
+   "id": "EL7.face_mean_displacement_mm",
+   "study": "structural",
+   "model": "part",
+   "reference": {
+    "kind": "closed_form"
+   },
+   "quantity": {
+    "en": "mean face displacement",
+    "ko": "면 평균 변위"
+   },
+   "unit": "%",
+   "parts": 1,
+   "instances": 1,
+   "sizes": [
+    {
+     "h_mm": 0.25,
+     "tetrahedra": 71294,
+     "error": 0.04,
+     "bound": 0.173
+    }
+   ],
+   "source": "e-linux"
+  },
+  {
+   "id": "TE4.face_mean_displacement_mm",
+   "study": "thermo_structural",
+   "model": "part",
+   "reference": {
+    "kind": "closed_form"
+   },
+   "quantity": {
+    "en": "mean face displacement",
+    "ko": "면 평균 변위"
+   },
+   "unit": "%",
+   "parts": 1,
+   "instances": 1,
+   "sizes": [
+    {
+     "h_mm": 0.5,
+     "tetrahedra": 112363,
+     "error": 2.634,
+     "bound": 5.334
+    }
+   ],
+   "source": "e-linux"
+  },
+  {
+   "id": "RS1.face_mean_displacement_mm",
+   "study": "structural",
+   "model": "part",
+   "reference": {
+    "kind": "closed_form"
+   },
+   "quantity": {
+    "en": "mean face displacement",
+    "ko": "면 평균 변위"
+   },
+   "unit": "mm",
+   "parts": 1,
+   "instances": 1,
+   "sizes": [
+    {
+     "h_mm": 2.0,
+     "tetrahedra": 1017,
+     "error": 2.4286e-17,
+     "bound": 2e-11
+    }
+   ],
+   "source": "e-linux"
+  },
+  {
+   "id": "SW4.load_work_j",
+   "study": "sweep",
+   "inner_study": "structural",
+   "model": "part",
+   "reference": {
+    "kind": "closed_form"
+   },
+   "quantity": {
+    "en": "work of the loads",
+    "ko": "하중의 일"
+   },
+   "unit": "J",
+   "parts": 1,
+   "instances": 1,
+   "sizes": [
+    {
+     "h_mm": 2.0,
+     "tetrahedra": 1017,
+     "error": 8.882e-16,
+     "bound": 8e-10
+    }
+   ],
+   "source": "e-linux"
+  },
+  {
+   "id": "SW4.max_displacement_mm",
+   "study": "sweep",
+   "inner_study": "structural",
+   "model": "part",
+   "reference": {
+    "kind": "closed_form"
+   },
+   "quantity": {
+    "en": "largest displacement",
+    "ko": "최대 변위"
+   },
+   "unit": "mm",
+   "parts": 1,
+   "instances": 1,
+   "sizes": [
+    {
+     "h_mm": 2.0,
+     "tetrahedra": 1017,
+     "error": 1.527e-16,
+     "bound": 8.112e-11
+    }
+   ],
+   "source": "e-linux"
+  },
+  {
+   "id": "SW8.conditions_a",
+   "study": "sweep",
+   "inner_study": "electric",
+   "model": "part",
+   "reference": {
+    "kind": "closed_form"
+   },
+   "quantity": {
+    "en": "current through a held face",
+    "ko": "고정 면을 지나는 전류"
+   },
+   "unit": "A",
+   "parts": 1,
+   "instances": 1,
+   "sizes": [
+    {
+     "h_mm": 2.0,
+     "tetrahedra": 1017,
+     "error": 1.137e-13,
+     "bound": 5e-08
+    }
+   ],
+   "source": "e-linux"
+  },
+  {
+   "id": "SW8.power_w",
+   "study": "sweep",
+   "inner_study": "electric",
+   "model": "part",
+   "reference": {
+    "kind": "closed_form"
+   },
+   "quantity": {
+    "en": "Joule power",
+    "ko": "Joule 전력"
+   },
+   "unit": "W",
+   "parts": 1,
+   "instances": 1,
+   "sizes": [
+    {
+     "h_mm": 2.0,
+     "tetrahedra": 1017,
+     "error": 5.773e-15,
+     "bound": 2.5e-09
+    }
+   ],
+   "source": "e-linux"
+  },
+  {
+   "id": "SW8.resistance_ohm",
+   "study": "sweep",
+   "inner_study": "electric",
+   "model": "part",
+   "reference": {
+    "kind": "closed_form"
+   },
+   "quantity": {
+    "en": "resistance",
+    "ko": "저항"
+   },
+   "unit": "ohm",
+   "parts": 1,
+   "instances": 1,
+   "sizes": [
+    {
+     "h_mm": 2.0,
+     "tetrahedra": 1017,
+     "error": 9.541e-18,
+     "bound": 4e-12
+    }
+   ],
+   "source": "e-linux"
+  },
+  {
+   "id": "SW7.conditions_w",
+   "study": "sweep",
+   "inner_study": "transient_heat",
+   "model": "part",
+   "reference": {
+    "kind": "closed_form"
+   },
+   "quantity": {
+    "en": "heat rate through a held face",
+    "ko": "고정 면을 지나는 열 흐름률"
+   },
+   "unit": "W",
+   "parts": 1,
+   "instances": 1,
+   "sizes": [
+    {
+     "h_mm": 2.0,
+     "tetrahedra": 1017,
+     "error": 2.842e-14,
+     "bound": 9.433e-08
+    }
+   ],
+   "source": "e-linux"
+  },
+  {
+   "id": "CP2.difference_load_work_j",
+   "study": "structural",
+   "model": "part",
+   "reference": {
+    "kind": "closed_form"
+   },
+   "quantity": {
+    "en": "difference in work of the loads",
+    "ko": "차이: 하중의 일"
+   },
+   "unit": "J",
+   "parts": 1,
+   "instances": 1,
+   "sizes": [
+    {
+     "h_mm": 2.0,
+     "tetrahedra": 1017,
+     "error": 2.22e-16,
+     "bound": 2e-10
+    }
+   ],
+   "source": "e-linux"
+  },
+  {
+   "id": "CP2.difference_max_displacement_mm",
+   "study": "structural",
+   "model": "part",
+   "reference": {
+    "kind": "closed_form"
+   },
+   "quantity": {
+    "en": "difference in largest displacement",
+    "ko": "차이: 최대 변위"
+   },
+   "unit": "mm",
+   "parts": 1,
+   "instances": 1,
+   "sizes": [
+    {
+     "h_mm": 2.0,
+     "tetrahedra": 1017,
+     "error": 3.816e-17,
+     "bound": 2.028e-11
+    }
+   ],
+   "source": "e-linux"
+  },
+  {
+   "id": "CP2.difference_max_von_mises_pa",
+   "study": "structural",
+   "model": "part",
+   "reference": {
+    "kind": "closed_form"
+   },
+   "quantity": {
+    "en": "difference in largest von Mises stress",
+    "ko": "차이: 최대 von Mises 응력"
+   },
+   "unit": "Pa",
+   "parts": 1,
+   "instances": 1,
+   "sizes": [
+    {
+     "h_mm": 2.0,
+     "tetrahedra": 1017,
+     "error": 0.0,
+     "bound": 0.2
+    }
+   ],
+   "source": "e-linux"
+  },
+  {
+   "id": "CP2.difference_reactions_n",
+   "study": "structural",
+   "model": "part",
+   "reference": {
+    "kind": "closed_form"
+   },
+   "quantity": {
+    "en": "difference in reaction force",
+    "ko": "차이: 반력"
+   },
+   "unit": "N",
+   "parts": 1,
+   "instances": 1,
+   "sizes": [
+    {
+     "h_mm": 2.0,
+     "tetrahedra": 1017,
+     "error": 0.0,
+     "bound": 1e-05
+    }
+   ],
+   "source": "e-linux"
+  },
+  {
+   "id": "AS2.face_area_mm2",
+   "study": "steady_heat",
+   "model": "assembly",
+   "reference": {
+    "kind": "closed_form"
+   },
+   "quantity": {
+    "en": "face area",
+    "ko": "면 면적"
+   },
+   "unit": "mm2",
+   "parts": 1,
+   "instances": 2,
+   "sizes": [
+    {
+     "h_mm": 2.0,
+     "tetrahedra": 2085,
+     "error": 2.842e-14,
+     "bound": 1e-07
+    }
+   ],
+   "source": "e-linux"
+  },
+  {
+   "id": "AS2.face_centroid_mm",
+   "study": "steady_heat",
+   "model": "assembly",
+   "reference": {
+    "kind": "closed_form"
+   },
+   "quantity": {
+    "en": "face centroid",
+    "ko": "면 중심"
+   },
+   "unit": "mm",
+   "parts": 1,
+   "instances": 2,
+   "sizes": [
+    {
+     "h_mm": 2.0,
+     "tetrahedra": 2085,
+     "error": 2.132e-14,
+     "bound": 1e-09
+    }
+   ],
+   "source": "e-linux"
+  },
+  {
+   "id": "AS2.face_normal",
+   "study": "steady_heat",
+   "model": "assembly",
+   "reference": {
+    "kind": "closed_form"
+   },
+   "quantity": {
+    "en": "face normal",
+    "ko": "면 법선"
+   },
+   "unit": "",
+   "parts": 1,
+   "instances": 2,
+   "sizes": [
+    {
+     "h_mm": 2.0,
+     "tetrahedra": 2085,
+     "error": 7.272e-15,
+     "bound": 1e-12
+    }
+   ],
+   "source": "e-linux"
+  },
+  {
+   "id": "AS3.conditions_w",
+   "study": "structural",
+   "model": "assembly",
+   "reference": {
+    "kind": "closed_form"
+   },
+   "quantity": {
+    "en": "heat rate through a held face",
+    "ko": "고정 면을 지나는 열 흐름률"
+   },
+   "unit": "W",
+   "parts": 1,
+   "instances": 2,
+   "sizes": [
+    {
+     "h_mm": 2.0,
+     "tetrahedra": 2034,
+     "error": 1.609e-14,
+     "bound": 2e-09
+    }
+   ],
+   "source": "e-linux"
+  },
+  {
+   "id": "AS3.load_work_j",
+   "study": "structural",
+   "model": "assembly",
+   "reference": {
+    "kind": "closed_form"
+   },
+   "quantity": {
+    "en": "work of the loads",
+    "ko": "하중의 일"
+   },
+   "unit": "J",
+   "parts": 1,
+   "instances": 2,
+   "sizes": [
+    {
+     "h_mm": 2.0,
+     "tetrahedra": 2034,
+     "error": 5.204e-18,
+     "bound": 1.25e-11
+    }
+   ],
+   "source": "e-linux"
+  },
+  {
+   "id": "AS3.max_displacement_mm",
+   "study": "structural",
+   "model": "assembly",
+   "reference": {
+    "kind": "closed_form"
+   },
+   "quantity": {
+    "en": "largest displacement",
+    "ko": "최대 변위"
+   },
+   "unit": "mm",
+   "parts": 1,
+   "instances": 2,
+   "sizes": [
+    {
+     "h_mm": 2.0,
+     "tetrahedra": 2034,
+     "error": 0.0,
+     "bound": 1.25e-15
+    }
+   ],
+   "source": "e-linux"
+  },
+  {
+   "id": "AS3.max_von_mises_pa",
+   "study": "structural",
+   "model": "assembly",
+   "reference": {
+    "kind": "closed_form"
+   },
+   "quantity": {
+    "en": "largest von Mises stress",
+    "ko": "최대 von Mises 응력"
+   },
+   "unit": "Pa",
+   "parts": 1,
+   "instances": 2,
+   "sizes": [
+    {
+     "h_mm": 2.0,
+     "tetrahedra": 2034,
+     "error": 1.565e-07,
+     "bound": 0.05
+    }
+   ],
+   "source": "e-linux"
+  },
+  {
+   "id": "AS3.maximum_k",
+   "study": "structural",
+   "model": "assembly",
+   "reference": {
+    "kind": "closed_form"
+   },
+   "quantity": {
+    "en": "largest temperature",
+    "ko": "최고 온도"
+   },
+   "unit": "K",
+   "parts": 1,
+   "instances": 2,
+   "sizes": [
+    {
+     "h_mm": 2.0,
+     "tetrahedra": 2034,
+     "error": 0.0,
+     "bound": 5e-09
+    }
+   ],
+   "source": "e-linux"
+  },
+  {
+   "id": "AS3.minimum_k",
+   "study": "structural",
+   "model": "assembly",
+   "reference": {
+    "kind": "closed_form"
+   },
+   "quantity": {
+    "en": "smallest temperature",
+    "ko": "최저 온도"
+   },
+   "unit": "K",
+   "parts": 1,
+   "instances": 2,
+   "sizes": [
+    {
+     "h_mm": 2.0,
+     "tetrahedra": 2034,
+     "error": 0.0,
+     "bound": 5e-09
+    }
+   ],
+   "source": "e-linux"
+  },
+  {
+   "id": "AS4.balance_w",
+   "study": "steady_heat",
+   "model": "assembly",
+   "reference": {
+    "kind": "closed_form"
+   },
+   "quantity": {
+    "en": "heat balance",
+    "ko": "열 수지"
+   },
+   "unit": "W",
+   "parts": 1,
+   "instances": 2,
+   "sizes": [
+    {
+     "h_mm": 2.0,
+     "tetrahedra": 1978,
+     "error": 3.553e-14,
+     "bound": 3.2e-08
+    }
+   ],
+   "source": "e-linux"
+  },
+  {
+   "id": "AS4.conditions_w",
+   "study": "steady_heat",
+   "model": "assembly",
+   "reference": {
+    "kind": "closed_form"
+   },
+   "quantity": {
+    "en": "heat rate through a held face",
+    "ko": "고정 면을 지나는 열 흐름률"
+   },
+   "unit": "W",
+   "parts": 1,
+   "instances": 2,
+   "sizes": [
+    {
+     "h_mm": 2.0,
+     "tetrahedra": 1978,
+     "error": 2.842e-14,
+     "bound": 3.2e-08
+    }
+   ],
+   "source": "e-linux"
+  },
+  {
+   "id": "AS4.interfaces_w",
+   "study": "steady_heat",
+   "model": "assembly",
+   "reference": {
+    "kind": "closed_form"
+   },
+   "quantity": {
+    "en": "heat rate through an interface",
+    "ko": "경계면 열 흐름률"
+   },
+   "unit": "W",
+   "parts": 1,
+   "instances": 2,
+   "sizes": [
+    {
+     "h_mm": 2.0,
+     "tetrahedra": 1978,
+     "error": 0.0,
+     "bound": 3.2e-08
+    }
+   ],
+   "source": "e-linux"
+  },
+  {
+   "id": "AS4.maximum_k",
+   "study": "steady_heat",
+   "model": "assembly",
+   "reference": {
+    "kind": "closed_form"
+   },
+   "quantity": {
+    "en": "largest temperature",
+    "ko": "최고 온도"
+   },
+   "unit": "K",
+   "parts": 1,
+   "instances": 2,
+   "sizes": [
+    {
+     "h_mm": 2.0,
+     "tetrahedra": 1978,
+     "error": 0.0,
+     "bound": 3.2e-07
+    }
+   ],
+   "source": "e-linux"
+  },
+  {
+   "id": "AS4.minimum_k",
+   "study": "steady_heat",
+   "model": "assembly",
+   "reference": {
+    "kind": "closed_form"
+   },
+   "quantity": {
+    "en": "smallest temperature",
+    "ko": "최저 온도"
+   },
+   "unit": "K",
+   "parts": 1,
+   "instances": 2,
+   "sizes": [
+    {
+     "h_mm": 2.0,
+     "tetrahedra": 1978,
+     "error": 5.684e-14,
+     "bound": 3.2e-07
+    }
+   ],
+   "source": "e-linux"
+  },
+  {
+   "id": "AS4R.balance_w",
+   "study": "steady_heat",
+   "model": "assembly",
+   "reference": {
+    "kind": "closed_form"
+   },
+   "quantity": {
+    "en": "heat balance",
+    "ko": "열 수지"
+   },
+   "unit": "W",
+   "parts": 1,
+   "instances": 2,
+   "sizes": [
+    {
+     "h_mm": 2.0,
+     "tetrahedra": 2072,
+     "error": 2.842e-14,
+     "bound": 3.2e-08
+    }
+   ],
+   "source": "e-linux"
+  },
+  {
+   "id": "AS4R.conditions_w",
+   "study": "steady_heat",
+   "model": "assembly",
+   "reference": {
+    "kind": "closed_form"
+   },
+   "quantity": {
+    "en": "heat rate through a held face",
+    "ko": "고정 면을 지나는 열 흐름률"
+   },
+   "unit": "W",
+   "parts": 1,
+   "instances": 2,
+   "sizes": [
+    {
+     "h_mm": 2.0,
+     "tetrahedra": 2072,
+     "error": 3.553e-14,
+     "bound": 3.2e-08
+    }
+   ],
+   "source": "e-linux"
+  },
+  {
+   "id": "AS4R.interfaces_w",
+   "study": "steady_heat",
+   "model": "assembly",
+   "reference": {
+    "kind": "closed_form"
+   },
+   "quantity": {
+    "en": "heat rate through an interface",
+    "ko": "경계면 열 흐름률"
+   },
+   "unit": "W",
+   "parts": 1,
+   "instances": 2,
+   "sizes": [
+    {
+     "h_mm": 2.0,
+     "tetrahedra": 2072,
+     "error": 0.0,
+     "bound": 3.2e-08
+    }
+   ],
+   "source": "e-linux"
+  },
+  {
+   "id": "AS4R.maximum_k",
+   "study": "steady_heat",
+   "model": "assembly",
+   "reference": {
+    "kind": "closed_form"
+   },
+   "quantity": {
+    "en": "largest temperature",
+    "ko": "최고 온도"
+   },
+   "unit": "K",
+   "parts": 1,
+   "instances": 2,
+   "sizes": [
+    {
+     "h_mm": 2.0,
+     "tetrahedra": 2072,
+     "error": 0.0,
+     "bound": 3.2e-07
+    }
+   ],
+   "source": "e-linux"
+  },
+  {
+   "id": "AS4R.minimum_k",
+   "study": "steady_heat",
+   "model": "assembly",
+   "reference": {
+    "kind": "closed_form"
+   },
+   "quantity": {
+    "en": "smallest temperature",
+    "ko": "최저 온도"
+   },
+   "unit": "K",
+   "parts": 1,
+   "instances": 2,
+   "sizes": [
+    {
+     "h_mm": 2.0,
+     "tetrahedra": 2072,
+     "error": 5.684e-14,
+     "bound": 3.2e-07
+    }
+   ],
+   "source": "e-linux"
+  },
+  {
+   "id": "AS5.conditions_w",
+   "study": "steady_heat",
+   "model": "assembly",
+   "reference": {
+    "kind": "closed_form"
+   },
+   "quantity": {
+    "en": "heat rate through a held face",
+    "ko": "고정 면을 지나는 열 흐름률"
+   },
+   "unit": "W",
+   "parts": 1,
+   "instances": 2,
+   "sizes": [
+    {
+     "h_mm": 2.0,
+     "tetrahedra": 1978,
+     "error": 3.153e-14,
+     "bound": 3.2e-08
+    }
+   ],
+   "source": "e-linux"
+  },
+  {
+   "id": "AS6.conditions_a",
+   "study": "electric",
+   "model": "assembly",
+   "reference": {
+    "kind": "closed_form"
+   },
+   "quantity": {
+    "en": "current through a held face",
+    "ko": "고정 면을 지나는 전류"
+   },
+   "unit": "A",
+   "parts": 1,
+   "instances": 2,
+   "sizes": [
+    {
+     "h_mm": 2.0,
+     "tetrahedra": 1990,
+     "error": 2.203e-13,
+     "bound": 2e-08
+    }
+   ],
+   "source": "e-linux"
+  },
+  {
+   "id": "AS6.interfaces_a",
+   "study": "electric",
+   "model": "assembly",
+   "reference": {
+    "kind": "closed_form"
+   },
+   "quantity": {
+    "en": "current through an interface",
+    "ko": "경계면 전류"
+   },
+   "unit": "A",
+   "parts": 1,
+   "instances": 2,
+   "sizes": [
+    {
+     "h_mm": 2.0,
+     "tetrahedra": 1990,
+     "error": 2.593e-13,
+     "bound": 2e-08
+    }
+   ],
+   "source": "e-linux"
+  },
+  {
+   "id": "AS6.power_w",
+   "study": "electric",
+   "model": "assembly",
+   "reference": {
+    "kind": "closed_form"
+   },
+   "quantity": {
+    "en": "Joule power",
+    "ko": "Joule 전력"
+   },
+   "unit": "W",
+   "parts": 1,
+   "instances": 2,
+   "sizes": [
+    {
+     "h_mm": 2.0,
+     "tetrahedra": 1990,
+     "error": 2.198e-14,
+     "bound": 2e-09
+    }
+   ],
+   "source": "e-linux"
+  },
+  {
+   "id": "AS6.resistance_ohm",
+   "study": "electric",
+   "model": "assembly",
+   "reference": {
+    "kind": "closed_form"
+   },
+   "quantity": {
+    "en": "resistance",
+    "ko": "저항"
+   },
+   "unit": "ohm",
+   "parts": 1,
+   "instances": 2,
+   "sizes": [
+    {
+     "h_mm": 2.0,
+     "tetrahedra": 1990,
+     "error": 5.551e-17,
+     "bound": 5e-12
+    }
+   ],
+   "source": "e-linux"
+  },
+  {
+   "id": "AS29.conditions_a",
+   "study": "electric",
+   "model": "assembly",
+   "reference": {
+    "kind": "closed_form"
+   },
+   "quantity": {
+    "en": "current through a held face",
+    "ko": "고정 면을 지나는 전류"
+   },
+   "unit": "A",
+   "parts": 1,
+   "instances": 2,
+   "sizes": [
+    {
+     "h_mm": 2.0,
+     "tetrahedra": 1978,
+     "error": 6.821e-13,
+     "bound": 5e-07
+    }
+   ],
+   "source": "e-linux"
+  },
+  {
+   "id": "AS29.interfaces_a",
+   "study": "electric",
+   "model": "assembly",
+   "reference": {
+    "kind": "closed_form"
+   },
+   "quantity": {
+    "en": "current through an interface",
+    "ko": "경계면 전류"
+   },
+   "unit": "A",
+   "parts": 1,
+   "instances": 2,
+   "sizes": [
+    {
+     "h_mm": 2.0,
+     "tetrahedra": 1978,
+     "error": 1.998e-15,
+     "bound": 5e-08
+    }
+   ],
+   "source": "e-linux"
+  },
+  {
+   "id": "AS29.power_w",
+   "study": "electric",
+   "model": "assembly",
+   "reference": {
+    "kind": "closed_form"
+   },
+   "quantity": {
+    "en": "Joule power",
+    "ko": "Joule 전력"
+   },
+   "unit": "W",
+   "parts": 1,
+   "instances": 2,
+   "sizes": [
+    {
+     "h_mm": 2.0,
+     "tetrahedra": 1978,
+     "error": 3.411e-13,
+     "bound": 5e-07
+    }
+   ],
+   "source": "e-linux"
+  },
+  {
+   "id": "AS29.resistance_ohm",
+   "study": "electric",
+   "model": "assembly",
+   "reference": {
+    "kind": "closed_form"
+   },
+   "quantity": {
+    "en": "resistance",
+    "ko": "저항"
+   },
+   "unit": "ohm",
+   "parts": 1,
+   "instances": 2,
+   "sizes": [
+    {
+     "h_mm": 2.0,
+     "tetrahedra": 1978,
+     "error": 1.301e-18,
+     "bound": 2e-12
+    }
+   ],
+   "source": "e-linux"
+  },
+  {
+   "id": "AS30.balance_w",
+   "study": "steady_heat",
+   "model": "assembly",
+   "reference": {
+    "kind": "closed_form"
+   },
+   "quantity": {
+    "en": "heat balance",
+    "ko": "열 수지"
+   },
+   "unit": "W",
+   "parts": 1,
+   "instances": 2,
+   "sizes": [
+    {
+     "h_mm": 2.0,
+     "tetrahedra": 1978,
+     "error": 5.596e-14,
+     "bound": 1.25e-08
+    }
+   ],
+   "source": "e-linux"
+  },
+  {
+   "id": "AS30.conditions_w",
+   "study": "steady_heat",
+   "model": "assembly",
+   "reference": {
+    "kind": "closed_form"
+   },
+   "quantity": {
+    "en": "heat rate through a held face",
+    "ko": "고정 면을 지나는 열 흐름률"
+   },
+   "unit": "W",
+   "parts": 1,
+   "instances": 2,
+   "sizes": [
+    {
+     "h_mm": 2.0,
+     "tetrahedra": 1978,
+     "error": 4.441e-14,
+     "bound": 1.25e-08
+    }
+   ],
+   "source": "e-linux"
+  },
+  {
+   "id": "AS30.interfaces_w",
+   "study": "steady_heat",
+   "model": "assembly",
+   "reference": {
+    "kind": "closed_form"
+   },
+   "quantity": {
+    "en": "heat rate through an interface",
+    "ko": "경계면 열 흐름률"
+   },
+   "unit": "W",
+   "parts": 1,
+   "instances": 2,
+   "sizes": [
+    {
+     "h_mm": 2.0,
+     "tetrahedra": 1978,
+     "error": 1.993e-14,
+     "bound": 1.25e-08
+    }
+   ],
+   "source": "e-linux"
+  },
+  {
+   "id": "AS7.load_work_j",
+   "study": "structural",
+   "model": "assembly",
+   "reference": {
+    "kind": "closed_form"
+   },
+   "quantity": {
+    "en": "work of the loads",
+    "ko": "하중의 일"
+   },
+   "unit": "J",
+   "parts": 1,
+   "instances": 2,
+   "sizes": [
+    {
+     "h_mm": 2.0,
+     "tetrahedra": 1990,
+     "error": 1.776e-15,
+     "bound": 6e-10
+    }
+   ],
+   "source": "e-linux"
+  },
+  {
+   "id": "AS7.max_displacement_mm",
+   "study": "structural",
+   "model": "assembly",
+   "reference": {
+    "kind": "closed_form"
+   },
+   "quantity": {
+    "en": "largest displacement",
+    "ko": "최대 변위"
+   },
+   "unit": "mm",
+   "parts": 1,
+   "instances": 2,
+   "sizes": [
+    {
+     "h_mm": 2.0,
+     "tetrahedra": 1990,
+     "error": 5.551e-17,
+     "bound": 6.009e-11
+    }
+   ],
+   "source": "e-linux"
+  },
+  {
+   "id": "AS7.max_von_mises_pa",
+   "study": "structural",
+   "model": "assembly",
+   "reference": {
+    "kind": "closed_form"
+   },
+   "quantity": {
+    "en": "largest von Mises stress",
+    "ko": "최대 von Mises 응력"
+   },
+   "unit": "Pa",
+   "parts": 1,
+   "instances": 2,
+   "sizes": [
+    {
+     "h_mm": 2.0,
+     "tetrahedra": 1990,
+     "error": 5.424e-06,
+     "bound": 0.2
+    }
+   ],
+   "source": "e-linux"
+  },
+  {
+   "id": "AS7.reactions_n",
+   "study": "structural",
+   "model": "assembly",
+   "reference": {
+    "kind": "closed_form"
+   },
+   "quantity": {
+    "en": "reaction force",
+    "ko": "반력"
+   },
+   "unit": "N",
+   "parts": 1,
+   "instances": 2,
+   "sizes": [
+    {
+     "h_mm": 2.0,
+     "tetrahedra": 1990,
+     "error": 3.274e-11,
+     "bound": 1e-05
+    }
+   ],
+   "source": "e-linux"
+  },
+  {
+   "id": "AS8.conditions_w",
+   "study": "steady_heat",
+   "model": "assembly",
+   "reference": {
+    "kind": "closed_form"
+   },
+   "quantity": {
+    "en": "heat rate through a held face",
+    "ko": "고정 면을 지나는 열 흐름률"
+   },
+   "unit": "W",
+   "parts": 1,
+   "instances": 2,
+   "sizes": [
+    {
+     "h_mm": 2.0,
+     "tetrahedra": 3848,
+     "error": 2.132e-14,
+     "bound": 6.4e-08
+    }
+   ],
+   "source": "e-linux"
+  },
+  {
+   "id": "AS8.interfaces_w",
+   "study": "steady_heat",
+   "model": "assembly",
+   "reference": {
+    "kind": "closed_form"
+   },
+   "quantity": {
+    "en": "heat rate through an interface",
+    "ko": "경계면 열 흐름률"
+   },
+   "unit": "W",
+   "parts": 1,
+   "instances": 2,
+   "sizes": [
+    {
+     "h_mm": 2.0,
+     "tetrahedra": 3848,
+     "error": 0.0,
+     "bound": 6.4e-08
+    }
+   ],
+   "source": "e-linux"
+  },
+  {
+   "id": "AS8.minimum_k",
+   "study": "steady_heat",
+   "model": "assembly",
+   "reference": {
+    "kind": "closed_form"
+   },
+   "quantity": {
+    "en": "smallest temperature",
+    "ko": "최저 온도"
+   },
+   "unit": "K",
+   "parts": 1,
+   "instances": 2,
+   "sizes": [
+    {
+     "h_mm": 2.0,
+     "tetrahedra": 3848,
+     "error": 5.684e-14,
+     "bound": 3.2e-07
+    }
+   ],
+   "source": "e-linux"
+  },
+  {
+   "id": "CJ1.current_a",
+   "study": "coupled_joule",
+   "model": "part",
+   "reference": {
+    "kind": "closed_form"
+   },
+   "quantity": {
+    "en": "current",
+    "ko": "전류"
+   },
+   "unit": "A",
+   "parts": 1,
+   "instances": 1,
+   "sizes": [
+    {
+     "h_mm": 2.0,
+     "tetrahedra": 1017,
+     "error": 4.2355e-11,
+     "bound": 1.3626e-07
+    }
+   ],
+   "source": "e-linux"
+  },
+  {
+   "id": "CT1.displacement_nodal_max_error_mm",
+   "study": "thermo_structural",
+   "model": "part",
+   "reference": {
+    "kind": "closed_form"
+   },
+   "quantity": {
+    "en": "nodal displacement",
+    "ko": "절점 변위"
+   },
+   "unit": "mm",
+   "parts": 1,
+   "instances": 1,
+   "sizes": [
+    {
+     "h_mm": 2.0,
+     "tetrahedra": 1017,
+     "error": 6.7763e-20,
+     "bound": 2.7333e-14
+    }
+   ],
+   "source": "e-linux"
+  },
+  {
+   "id": "CT1.face_mean_displacement_mm",
+   "study": "thermo_structural",
+   "model": "part",
+   "reference": {
+    "kind": "closed_form"
+   },
+   "quantity": {
+    "en": "mean face displacement",
+    "ko": "면 평균 변위"
+   },
+   "unit": "mm",
+   "parts": 1,
+   "instances": 1,
+   "sizes": [
+    {
+     "h_mm": 2.0,
+     "tetrahedra": 1017,
+     "error": 2.4286e-17,
+     "bound": 2.7333e-11
+    }
+   ],
+   "source": "e-linux"
+  },
+  {
+   "id": "CT1.thermal_strain_extremes",
+   "study": "thermo_structural",
+   "model": "part",
+   "reference": {
+    "kind": "closed_form"
+   },
+   "quantity": {
+    "en": "thermal strain extremes",
+    "ko": "열 변형률 극값"
+   },
+   "unit": "",
+   "parts": 1,
+   "instances": 1,
+   "sizes": [
+    {
+     "h_mm": 2.0,
+     "tetrahedra": 1017,
+     "error": 0.0,
+     "bound": 1.3667e-12
+    }
+   ],
+   "source": "e-linux"
+  },
+  {
+   "id": "CT1.von_mises_pa",
+   "study": "thermo_structural",
+   "model": "part",
+   "reference": {
+    "kind": "closed_form"
+   },
+   "quantity": {
+    "en": "von Mises stress",
+    "ko": "von Mises 응력"
+   },
+   "unit": "Pa",
+   "parts": 1,
+   "instances": 1,
+   "sizes": [
+    {
+     "h_mm": 2.0,
+     "tetrahedra": 1017,
+     "error": 4.1877e-06,
+     "bound": 0.27333
+    }
+   ],
+   "source": "e-linux"
+  },
+  {
+   "id": "CT2.principal_stress_pa",
+   "study": "thermo_structural",
+   "model": "part",
+   "reference": {
+    "kind": "closed_form"
+   },
+   "quantity": {
+    "en": "principal stress",
+    "ko": "주응력"
+   },
+   "unit": "Pa",
+   "parts": 1,
+   "instances": 1,
+   "sizes": [
+    {
+     "h_mm": 2.0,
+     "tetrahedra": 1017,
+     "error": 2.2198e-06,
+     "bound": 0.246
+    }
+   ],
+   "source": "e-linux"
+  },
+  {
+   "id": "CT2.reactions_n",
+   "study": "thermo_structural",
+   "model": "part",
+   "reference": {
+    "kind": "closed_form"
+   },
+   "quantity": {
+    "en": "reaction force",
+    "ko": "반력"
+   },
+   "unit": "N",
+   "parts": 1,
+   "instances": 1,
+   "sizes": [
+    {
+     "h_mm": 2.0,
+     "tetrahedra": 1017,
+     "error": 5.457e-12,
+     "bound": 1.23e-05
+    }
+   ],
+   "source": "e-linux"
+  },
+  {
+   "id": "CT2.thermal_strain_extremes",
+   "study": "thermo_structural",
+   "model": "part",
+   "reference": {
+    "kind": "closed_form"
+   },
+   "quantity": {
+    "en": "thermal strain extremes",
+    "ko": "열 변형률 극값"
+   },
+   "unit": "",
+   "parts": 1,
+   "instances": 1,
+   "sizes": [
+    {
+     "h_mm": 2.0,
+     "tetrahedra": 1017,
+     "error": 0.0,
+     "bound": 1.3667e-12
+    }
+   ],
+   "source": "e-linux"
+  },
+  {
+   "id": "CT2.von_mises_pa",
+   "study": "thermo_structural",
+   "model": "part",
+   "reference": {
+    "kind": "closed_form"
+   },
+   "quantity": {
+    "en": "von Mises stress",
+    "ko": "von Mises 응력"
+   },
+   "unit": "Pa",
+   "parts": 1,
+   "instances": 1,
+   "sizes": [
+    {
+     "h_mm": 2.0,
+     "tetrahedra": 1017,
+     "error": 2.2352e-06,
+     "bound": 0.246
+    }
+   ],
+   "source": "e-linux"
+  },
+  {
+   "id": "CE7.face_mean_displacement_mm",
+   "study": "coupled_thermoelastic",
+   "model": "part",
+   "reference": {
+    "kind": "closed_form"
+   },
+   "quantity": {
+    "en": "mean face displacement",
+    "ko": "면 평균 변위"
+   },
+   "unit": "mm",
+   "parts": 1,
+   "instances": 1,
+   "sizes": [
+    {
+     "h_mm": 2.0,
+     "tetrahedra": 1017,
+     "error": 3.1241e-12,
+     "bound": 2e-10
+    }
+   ],
+   "source": "e-linux"
+  },
+  {
+   "id": "CE7.stored_j",
+   "study": "coupled_thermoelastic",
+   "model": "part",
+   "reference": {
+    "kind": "closed_form"
+   },
+   "quantity": {
+    "en": "stored heat",
+    "ko": "저장 열"
+   },
+   "unit": "J",
+   "parts": 1,
+   "instances": 1,
+   "sizes": [
+    {
+     "h_mm": 2.0,
+     "tetrahedra": 1017,
+     "error": 3.8654e-10,
+     "bound": 2e-08
+    }
+   ],
+   "source": "e-linux"
+  },
+  {
+   "id": "CE7.temperature_k_in_body",
+   "study": "coupled_thermoelastic",
+   "model": "part",
+   "reference": {
+    "kind": "closed_form"
+   },
+   "quantity": {
+    "en": "temperature in the body",
+    "ko": "몸체 안 온도"
+   },
+   "unit": "K",
+   "parts": 1,
+   "instances": 1,
+   "sizes": [
+    {
+     "h_mm": 2.0,
+     "tetrahedra": 1017,
+     "error": 1.9332e-10,
+     "bound": 3.1e-07
+    }
+   ],
+   "source": "e-linux"
+  },
+  {
+   "id": "CE7.thermoelastic_w_each_interval",
+   "study": "coupled_thermoelastic",
+   "model": "part",
+   "reference": {
+    "kind": "closed_form"
+   },
+   "quantity": {
+    "en": "thermoelastic heat per interval",
+    "ko": "구간별 열탄성 열"
+   },
+   "unit": "W",
+   "parts": 1,
+   "instances": 1,
+   "sizes": [
+    {
+     "h_mm": 2.0,
+     "tetrahedra": 1017,
+     "error": 7.0292e-11,
+     "bound": 1.8e-09
+    }
+   ],
+   "source": "e-linux"
+  },
+  {
+   "id": "CE7.von_mises_pa",
+   "study": "coupled_thermoelastic",
+   "model": "part",
+   "reference": {
+    "kind": "closed_form"
+   },
+   "quantity": {
+    "en": "von Mises stress",
+    "ko": "von Mises 응력"
+   },
+   "unit": "Pa",
+   "parts": 1,
+   "instances": 1,
+   "sizes": [
+    {
+     "h_mm": 2.0,
+     "tetrahedra": 1017,
+     "error": 1.4776e-07,
+     "bound": 0.01
+    }
+   ],
+   "source": "e-linux"
+  },
+  {
+   "id": "CE9.principal_stress_pa",
+   "study": "coupled_thermoelastic",
+   "model": "part",
+   "reference": {
+    "kind": "closed_form"
+   },
+   "quantity": {
+    "en": "principal stress",
+    "ko": "주응력"
+   },
+   "unit": "Pa",
+   "parts": 1,
+   "instances": 1,
+   "sizes": [
+    {
+     "h_mm": 2.0,
+     "tetrahedra": 1017,
+     "error": 5.9605e-08,
+     "bound": 0.038
+    }
+   ],
+   "source": "e-linux"
+  },
+  {
+   "id": "CE9.stored_j",
+   "study": "coupled_thermoelastic",
+   "model": "part",
+   "reference": {
+    "kind": "closed_form"
+   },
+   "quantity": {
+    "en": "stored heat",
+    "ko": "저장 열"
+   },
+   "unit": "J",
+   "parts": 1,
+   "instances": 1,
+   "sizes": [
+    {
+     "h_mm": 2.0,
+     "tetrahedra": 1017,
+     "error": 0.0,
+     "bound": 3.8e-08
+    }
+   ],
+   "source": "e-linux"
+  },
+  {
+   "id": "CE9.temperature_k_in_body",
+   "study": "coupled_thermoelastic",
+   "model": "part",
+   "reference": {
+    "kind": "closed_form"
+   },
+   "quantity": {
+    "en": "temperature in the body",
+    "ko": "몸체 안 온도"
+   },
+   "unit": "K",
+   "parts": 1,
+   "instances": 1,
+   "sizes": [
+    {
+     "h_mm": 2.0,
+     "tetrahedra": 1017,
+     "error": 0.0,
+     "bound": 3.19e-07
+    }
+   ],
+   "source": "e-linux"
+  },
+  {
+   "id": "CE9.thermoelastic_w_each_interval",
+   "study": "coupled_thermoelastic",
+   "model": "part",
+   "reference": {
+    "kind": "closed_form"
+   },
+   "quantity": {
+    "en": "thermoelastic heat per interval",
+    "ko": "구간별 열탄성 열"
+   },
+   "unit": "W",
+   "parts": 1,
+   "instances": 1,
+   "sizes": [
+    {
+     "h_mm": 2.0,
+     "tetrahedra": 1017,
+     "error": 4.0676e-31,
+     "bound": 3.8e-09
+    }
+   ],
+   "source": "e-linux"
+  },
+  {
+   "id": "CE8.face_mean_displacement_mm",
+   "study": "coupled_thermoelastic",
+   "model": "part",
+   "reference": {
+    "kind": "closed_form"
+   },
+   "quantity": {
+    "en": "mean face displacement",
+    "ko": "면 평균 변위"
+   },
+   "unit": "mm",
+   "parts": 1,
+   "instances": 1,
+   "sizes": [
+    {
+     "h_mm": 0.25,
+     "tetrahedra": 8199,
+     "error": 9.6583e-06,
+     "bound": 0.00011796
+    }
+   ],
+   "source": "e-linux"
+  },
+  {
+   "id": "CE8.temperature_k_on_faces",
+   "study": "coupled_thermoelastic",
+   "model": "part",
+   "reference": {
+    "kind": "closed_form"
+   },
+   "quantity": {
+    "en": "temperature on faces",
+    "ko": "면 온도"
+   },
+   "unit": "K",
+   "parts": 1,
+   "instances": 1,
+   "sizes": [
+    {
+     "h_mm": 0.25,
+     "tetrahedra": 8199,
+     "error": 0.0066196,
+     "bound": 0.028955
+    }
+   ],
+   "source": "e-linux"
+  },
+  {
+   "id": "CA1.current_a",
+   "study": "coupled_joule",
+   "model": "assembly",
+   "reference": {
+    "kind": "closed_form"
+   },
+   "quantity": {
+    "en": "current",
+    "ko": "전류"
+   },
+   "unit": "A",
+   "parts": 1,
+   "instances": 2,
+   "sizes": [
+    {
+     "h_mm": 2.0,
+     "tetrahedra": 1990,
+     "error": 2.7674e-11,
+     "bound": 1.366e-07
+    }
+   ],
+   "source": "e-linux"
+  },
+  {
+   "id": "CA1.interface_current_a",
+   "study": "coupled_joule",
+   "model": "assembly",
+   "reference": {
+    "kind": "closed_form"
+   },
+   "quantity": {
+    "en": "current through the contact",
+    "ko": "접촉면 전류"
+   },
+   "unit": "A",
+   "parts": 1,
+   "instances": 2,
+   "sizes": [
+    {
+     "h_mm": 2.0,
+     "tetrahedra": 1990,
+     "error": 2.7773e-11,
+     "bound": 1.366e-07
+    }
+   ],
+   "source": "e-linux"
+  },
+  {
+   "id": "CA1.interface_w",
+   "study": "coupled_joule",
+   "model": "assembly",
+   "reference": {
+    "kind": "closed_form"
+   },
+   "quantity": {
+    "en": "heat at the contact",
+    "ko": "접촉면 열"
+   },
+   "unit": "W",
+   "parts": 1,
+   "instances": 2,
+   "sizes": [
+    {
+     "h_mm": 2.0,
+     "tetrahedra": 1990,
+     "error": 1.3354e-14,
+     "bound": 8e-10
+    }
+   ],
+   "source": "e-linux"
+  },
+  {
+   "id": "CA1.temperature_k_in_body",
+   "study": "coupled_joule",
+   "model": "assembly",
+   "reference": {
+    "kind": "closed_form"
+   },
+   "quantity": {
+    "en": "temperature in the body",
+    "ko": "몸체 안 온도"
+   },
+   "unit": "K",
+   "parts": 1,
+   "instances": 2,
+   "sizes": [
+    {
+     "h_mm": 2.0,
+     "tetrahedra": 1990,
+     "error": 2.857e-10,
+     "bound": 1e-06
+    }
+   ],
+   "source": "e-linux"
+  },
+  {
+   "id": "C3F.current_a",
+   "study": "coupled_thermoelastic",
+   "model": "part",
+   "reference": {
+    "kind": "closed_form"
+   },
+   "quantity": {
+    "en": "current",
+    "ko": "전류"
+   },
+   "unit": "A",
+   "parts": 1,
+   "instances": 1,
+   "sizes": [
+    {
+     "h_mm": 2.0,
+     "tetrahedra": 1017,
+     "error": 3.8526e-11,
+     "bound": 8.254e-08
+    }
+   ],
+   "source": "e-linux"
+  },
+  {
+   "id": "C3F.principal_stress_pa",
+   "study": "coupled_thermoelastic",
+   "model": "part",
+   "reference": {
+    "kind": "closed_form"
+   },
+   "quantity": {
+    "en": "principal stress",
+    "ko": "주응력"
+   },
+   "unit": "Pa",
+   "parts": 1,
+   "instances": 1,
+   "sizes": [
+    {
+     "h_mm": 2.0,
+     "tetrahedra": 1017,
+     "error": 0.00051415,
+     "bound": 130.16
+    }
+   ],
+   "source": "e-linux"
+  },
+  {
+   "id": "C3F.temperature_k_in_body",
+   "study": "coupled_thermoelastic",
+   "model": "part",
+   "reference": {
+    "kind": "closed_form"
+   },
+   "quantity": {
+    "en": "temperature in the body",
+    "ko": "몸체 안 온도"
+   },
+   "unit": "K",
+   "parts": 1,
+   "instances": 1,
+   "sizes": [
+    {
+     "h_mm": 2.0,
+     "tetrahedra": 1017,
+     "error": 2.5705e-10,
+     "bound": 1e-06
+    }
+   ],
+   "source": "e-linux"
+  },
+  {
+   "id": "C3F.thermoelastic_w_each_interval",
+   "study": "coupled_thermoelastic",
+   "model": "part",
+   "reference": {
+    "kind": "closed_form"
+   },
+   "quantity": {
+    "en": "thermoelastic heat per interval",
+    "ko": "구간별 열탄성 열"
+   },
+   "unit": "W",
+   "parts": 1,
+   "instances": 1,
+   "sizes": [
+    {
+     "h_mm": 2.0,
+     "tetrahedra": 1017,
+     "error": 7.3956e-32,
+     "bound": 2e-10
+    }
+   ],
+   "source": "e-linux"
+  }
+ ],
+ "runs": [
+  {
+   "study": "transient_heat",
+   "model": "part",
+   "case": "TH2.balance",
+   "platform": "linux",
+   "tetrahedra": 1017,
+   "wall_s": 2.261,
+   "peak_mb": 124.4,
+   "source": "e-linux"
+  },
+  {
+   "study": "transient_heat",
+   "model": "part",
+   "case": "TH4.balance",
+   "platform": "linux",
+   "tetrahedra": 6623,
+   "wall_s": 5.165,
+   "peak_mb": 143.4,
+   "source": "e-linux"
+  },
+  {
+   "study": "electric",
+   "model": "part",
+   "case": "EJ1.conditions_a",
+   "platform": "linux",
+   "tetrahedra": 1017,
+   "wall_s": 2.128,
+   "peak_mb": 117.8,
+   "source": "e-linux"
+  },
+  {
+   "study": "joule",
+   "model": "part",
+   "case": "EJ3.balance",
+   "platform": "linux",
+   "tetrahedra": 1017,
+   "wall_s": 2.21,
+   "peak_mb": 118.1,
+   "source": "e-linux"
+  },
+  {
+   "study": "electric",
+   "model": "part",
+   "case": "EJ4.conditions_a",
+   "platform": "linux",
+   "tetrahedra": 6623,
+   "wall_s": 3.203,
+   "peak_mb": 129.0,
+   "source": "e-linux"
+  },
+  {
+   "study": "electric",
+   "model": "part",
+   "case": "EJ5.conditions_a",
+   "platform": "linux",
+   "tetrahedra": 1978,
+   "wall_s": 2.215,
+   "peak_mb": 119.6,
+   "source": "e-linux"
+  },
+  {
+   "study": "transient_heat",
+   "model": "part",
+   "case": "TH1b.balance",
+   "platform": "linux",
+   "tetrahedra": 6401,
+   "wall_s": 3.402,
+   "peak_mb": 129.8,
+   "source": "e-linux"
+  },
+  {
+   "study": "transient_heat",
+   "model": "part",
+   "case": "TH1c.stored_j",
+   "platform": "linux",
+   "tetrahedra": 318822,
+   "wall_s": 323.16,
+   "peak_mb": 1555.3,
+   "source": "e-linux"
+  },
+  {
+   "study": "transient_heat",
+   "model": "part",
+   "case": "TH3c.stored_j",
+   "platform": "linux",
+   "tetrahedra": 318822,
+   "wall_s": 323.898,
+   "peak_mb": 1595.8,
+   "source": "e-linux"
+  },
+  {
+   "study": "transient_heat",
+   "model": "part",
+   "case": "TH2b.balance",
+   "platform": "linux",
+   "tetrahedra": 1017,
+   "wall_s": 2.069,
+   "peak_mb": 118.6,
+   "source": "e-linux"
+  },
+  {
+   "study": "transient_heat",
+   "model": "part",
+   "case": "TH4b.balance",
+   "platform": "linux",
+   "tetrahedra": 6623,
+   "wall_s": 4.253,
+   "peak_mb": 134.1,
+   "source": "e-linux"
+  },
+  {
+   "study": "transient_heat",
+   "model": "part",
+   "case": "TH1d.stored_j",
+   "platform": "linux",
+   "tetrahedra": 318822,
+   "wall_s": 308.886,
+   "peak_mb": 1539.3,
+   "source": "e-linux"
+  },
+  {
+   "study": "transient_heat",
+   "model": "part",
+   "case": "TH3d.stored_j",
+   "platform": "linux",
+   "tetrahedra": 318822,
+   "wall_s": 313.222,
+   "peak_mb": 1595.9,
+   "source": "e-linux"
+  },
+  {
+   "study": "structural",
+   "model": "part",
+   "case": "EL1.displacement_nodal_max_error_mm",
+   "platform": "linux",
+   "tetrahedra": 1017,
+   "wall_s": 1.862,
+   "peak_mb": 121.9,
+   "source": "e-linux"
+  },
+  {
+   "study": "structural",
+   "model": "part",
+   "case": "EL2.displacement_nodal_max_error_mm",
+   "platform": "linux",
+   "tetrahedra": 6401,
+   "wall_s": 2.62,
+   "peak_mb": 159.9,
+   "source": "e-linux"
+  },
+  {
+   "study": "thermo_structural",
+   "model": "part",
+   "case": "TE1.displacement_nodal_max_error_mm",
+   "platform": "linux",
+   "tetrahedra": 1017,
+   "wall_s": 1.882,
+   "peak_mb": 123.6,
+   "source": "e-linux"
+  },
+  {
+   "study": "thermo_structural",
+   "model": "part",
+   "case": "TE2.displacement_nodal_max_error_mm",
+   "platform": "linux",
+   "tetrahedra": 1017,
+   "wall_s": 1.799,
+   "peak_mb": 123.6,
+   "source": "e-linux"
+  },
+  {
+   "study": "thermo_structural",
+   "model": "part",
+   "case": "TE3.overlap_mm",
+   "platform": "linux",
+   "tetrahedra": 1978,
+   "wall_s": 1.9,
+   "peak_mb": 129.6,
+   "source": "e-linux"
+  },
+  {
+   "study": "structural",
+   "model": "part",
+   "case": "EL3.face_mean_displacement_mm",
+   "platform": "linux",
+   "tetrahedra": 55829,
+   "wall_s": 13.208,
+   "peak_mb": 470.5,
+   "source": "e-linux"
+  },
+  {
+   "study": "structural",
+   "model": "part",
+   "case": "EL4.face_mean_displacement_mm",
+   "platform": "linux",
+   "tetrahedra": 30199,
+   "wall_s": 7.314,
+   "peak_mb": 304.0,
+   "source": "e-linux"
+  },
+  {
+   "study": "structural",
+   "model": "part",
+   "case": "EL5.radial_displacement_max_error_mm",
+   "platform": "linux",
+   "tetrahedra": 33887,
+   "wall_s": 7.168,
+   "peak_mb": 328.6,
+   "source": "e-linux"
+  },
+  {
+   "study": "structural",
+   "model": "part",
+   "case": "EL6.radial_displacement_max_error_mm",
+   "platform": "linux",
+   "tetrahedra": 33887,
+   "wall_s": 9.662,
+   "peak_mb": 393.7,
+   "source": "e-linux"
+  },
+  {
+   "study": "structural",
+   "model": "part",
+   "case": "EL7.face_mean_displacement_mm",
+   "platform": "linux",
+   "tetrahedra": 71294,
+   "wall_s": 17.856,
+   "peak_mb": 637.0,
+   "source": "e-linux"
+  },
+  {
+   "study": "thermo_structural",
+   "model": "part",
+   "case": "TE4.face_mean_displacement_mm",
+   "platform": "linux",
+   "tetrahedra": 112363,
+   "wall_s": 29.8,
+   "peak_mb": 1108.0,
+   "source": "e-linux"
+  },
+  {
+   "study": "structural",
+   "model": "part",
+   "case": "RS1.face_mean_displacement_mm",
+   "platform": "linux",
+   "tetrahedra": 1017,
+   "wall_s": 1.735,
+   "peak_mb": 122.1,
+   "source": "e-linux"
+  },
+  {
+   "study": "sweep",
+   "model": "part",
+   "case": "SW4.load_work_j",
+   "platform": "linux",
+   "tetrahedra": 1017,
+   "wall_s": 3.657,
+   "peak_mb": 122.1,
+   "source": "e-linux"
+  },
+  {
+   "study": "sweep",
+   "model": "part",
+   "case": "SW8.conditions_a",
+   "platform": "linux",
+   "tetrahedra": 1017,
+   "wall_s": 3.826,
+   "peak_mb": 117.9,
+   "source": "e-linux"
+  },
+  {
+   "study": "sweep",
+   "model": "part",
+   "case": "SW7.conditions_w",
+   "platform": "linux",
+   "tetrahedra": 1017,
+   "wall_s": 3.925,
+   "peak_mb": 117.5,
+   "source": "e-linux"
+  },
+  {
+   "study": "structural",
+   "model": "part",
+   "case": "CP2.difference_load_work_j",
+   "platform": "linux",
+   "tetrahedra": 1017,
+   "wall_s": 1.727,
+   "peak_mb": 122.2,
+   "source": "e-linux"
+  },
+  {
+   "study": "steady_heat",
+   "model": "assembly",
+   "case": "AS2.face_area_mm2",
+   "platform": "linux",
+   "tetrahedra": 2085,
+   "wall_s": 1.915,
+   "peak_mb": 118.3,
+   "source": "e-linux"
+  },
+  {
+   "study": "structural",
+   "model": "assembly",
+   "case": "AS3.conditions_w",
+   "platform": "linux",
+   "tetrahedra": 2034,
+   "wall_s": 2.005,
+   "peak_mb": 128.4,
+   "source": "e-linux"
+  },
+  {
+   "study": "steady_heat",
+   "model": "assembly",
+   "case": "AS4.balance_w",
+   "platform": "linux",
+   "tetrahedra": 1978,
+   "wall_s": 1.982,
+   "peak_mb": 117.8,
+   "source": "e-linux"
+  },
+  {
+   "study": "steady_heat",
+   "model": "assembly",
+   "case": "AS4R.balance_w",
+   "platform": "linux",
+   "tetrahedra": 2072,
+   "wall_s": 1.885,
+   "peak_mb": 117.9,
+   "source": "e-linux"
+  },
+  {
+   "study": "steady_heat",
+   "model": "assembly",
+   "case": "AS5.conditions_w",
+   "platform": "linux",
+   "tetrahedra": 1978,
+   "wall_s": 1.767,
+   "peak_mb": 118.0,
+   "source": "e-linux"
+  },
+  {
+   "study": "electric",
+   "model": "assembly",
+   "case": "AS6.conditions_a",
+   "platform": "linux",
+   "tetrahedra": 1990,
+   "wall_s": 2.205,
+   "peak_mb": 120.2,
+   "source": "e-linux"
+  },
+  {
+   "study": "electric",
+   "model": "assembly",
+   "case": "AS29.conditions_a",
+   "platform": "linux",
+   "tetrahedra": 1978,
+   "wall_s": 2.073,
+   "peak_mb": 120.0,
+   "source": "e-linux"
+  },
+  {
+   "study": "steady_heat",
+   "model": "assembly",
+   "case": "AS30.balance_w",
+   "platform": "linux",
+   "tetrahedra": 1978,
+   "wall_s": 2.024,
+   "peak_mb": 118.1,
+   "source": "e-linux"
+  },
+  {
+   "study": "structural",
+   "model": "assembly",
+   "case": "AS7.load_work_j",
+   "platform": "linux",
+   "tetrahedra": 1990,
+   "wall_s": 2.142,
+   "peak_mb": 128.2,
+   "source": "e-linux"
+  },
+  {
+   "study": "steady_heat",
+   "model": "assembly",
+   "case": "AS8.conditions_w",
+   "platform": "linux",
+   "tetrahedra": 3848,
+   "wall_s": 2.145,
+   "peak_mb": 119.2,
+   "source": "e-linux"
+  },
+  {
+   "study": "coupled_joule",
+   "model": "part",
+   "case": "CJ1.current_a",
+   "platform": "linux",
+   "tetrahedra": 1017,
+   "wall_s": 171.989,
+   "peak_mb": 134.1,
+   "source": "e-linux"
+  },
+  {
+   "study": "thermo_structural",
+   "model": "part",
+   "case": "CT1.displacement_nodal_max_error_mm",
+   "platform": "linux",
+   "tetrahedra": 1017,
+   "wall_s": 1.839,
+   "peak_mb": 123.7,
+   "source": "e-linux"
+  },
+  {
+   "study": "thermo_structural",
+   "model": "part",
+   "case": "CT2.principal_stress_pa",
+   "platform": "linux",
+   "tetrahedra": 1017,
+   "wall_s": 1.861,
+   "peak_mb": 123.7,
+   "source": "e-linux"
+  },
+  {
+   "study": "coupled_thermoelastic",
+   "model": "part",
+   "case": "CE7.face_mean_displacement_mm",
+   "platform": "linux",
+   "tetrahedra": 1017,
+   "wall_s": 3.583,
+   "peak_mb": 130.8,
+   "source": "e-linux"
+  },
+  {
+   "study": "coupled_thermoelastic",
+   "model": "part",
+   "case": "CE9.principal_stress_pa",
+   "platform": "linux",
+   "tetrahedra": 1017,
+   "wall_s": 2.193,
+   "peak_mb": 130.9,
+   "source": "e-linux"
+  },
+  {
+   "study": "coupled_thermoelastic",
+   "model": "part",
+   "case": "CE8.face_mean_displacement_mm",
+   "platform": "linux",
+   "tetrahedra": 8199,
+   "wall_s": 436.589,
+   "peak_mb": 494.9,
+   "source": "e-linux"
+  },
+  {
+   "study": "coupled_joule",
+   "model": "assembly",
+   "case": "CA1.current_a",
+   "platform": "linux",
+   "tetrahedra": 1990,
+   "wall_s": 97.453,
+   "peak_mb": 129.0,
+   "source": "e-linux"
+  },
+  {
+   "study": "coupled_thermoelastic",
+   "model": "part",
+   "case": "C3F.current_a",
+   "platform": "linux",
+   "tetrahedra": 1017,
+   "wall_s": 51.736,
+   "peak_mb": 167.8,
+   "source": "e-linux"
+  }
+ ],
+ "limits": [
+  {
+   "name": "instances",
+   "value": 64,
+   "source": "v13"
+  },
+  {
+   "name": "part_definitions",
+   "value": 32,
+   "source": "v13"
+  },
+  {
+   "name": "bodies",
+   "value": 256,
+   "source": "v13"
+  },
+  {
+   "name": "tetrahedra",
+   "value": 600000,
+   "source": "v12"
+  },
+  {
+   "name": "memory_mb",
+   "value": 8192,
+   "source": "v12"
+  },
+  {
+   "name": "study_time_s",
+   "value": 900,
+   "source": "v12"
+  }
+ ]
+}
