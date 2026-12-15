@@ -3,7 +3,11 @@
  "sources": {
   "e-linux": {
    "path": "tests/simcase/data/cad_support_measurements.json",
-   "commit": "f7f4455e0"
+   "commit": "f7f4455e0",
+   "machine": {
+    "en": "Linux, 4 cores",
+    "ko": "Linux, 4코어"
+   }
   },
   "v12": {
    "path": "docs/packages/simcase/cad_document_v12.md",
@@ -15,6 +19,774 @@
   }
  },
  "cases": [
+  {
+   "id": "S4-A7.checks",
+   "study": "steady_heat",
+   "model": "part",
+   "reference": {
+    "kind": "closed_form"
+   },
+   "quantity": {
+    "en": "A unit change mm → m → mm leaves the mesh measures and the heat rate",
+    "ko": "단위를 mm → m → mm로 바꿔도 메시 측정값과 열량이 그대로다"
+   },
+   "unit": "",
+   "parts": 1,
+   "instances": 1,
+   "error_printed": false,
+   "sizes": [
+    {
+     "h_mm": 2.0,
+     "tetrahedra": 1017
+    }
+   ],
+   "source": "e-linux"
+  },
+  {
+   "id": "S4-A9.checks",
+   "study": "steady_heat",
+   "model": "part",
+   "reference": {
+    "kind": "closed_form"
+   },
+   "quantity": {
+    "en": "A box with a closed cavity meshes the solid only",
+    "ko": "닫힌 공동이 있는 상자는 고체만 메시된다"
+   },
+   "unit": "",
+   "parts": 1,
+   "instances": 1,
+   "error_printed": false,
+   "sizes": [
+    {
+     "h_mm": 2.0,
+     "tetrahedra": 6094
+    }
+   ],
+   "source": "e-linux"
+  },
+  {
+   "id": "S4-A10.checks",
+   "study": "steady_heat",
+   "model": "part",
+   "reference": {
+    "kind": "closed_form"
+   },
+   "quantity": {
+    "en": "A closed cavity enclosed by two bonded bodies meshes the solid only and carries the series field exactly",
+    "ko": "접합된 두 바디가 감싼 닫힌 공동은 고체만 메시되고 직렬 장을 정확히 나른다"
+   },
+   "unit": "",
+   "parts": 1,
+   "instances": 1,
+   "error_printed": false,
+   "sizes": [
+    {
+     "h_mm": 2.0,
+     "tetrahedra": 6594
+    }
+   ],
+   "source": "e-linux"
+  },
+  {
+   "id": "S4-H1.checks",
+   "study": "steady_heat",
+   "model": "part",
+   "reference": {
+    "kind": "closed_form"
+   },
+   "quantity": {
+    "en": "Version 4 plates keep their rates (5 mm → 8 W, 8 mm → 5 W) and get the pinned run material",
+    "ko": "버전 4 판이 열량을 지키고(5 mm → 8 W, 8 mm → 5 W) 고정된 실행 재료를 받는다"
+   },
+   "unit": "",
+   "parts": 1,
+   "instances": 1,
+   "error_printed": false,
+   "sizes": [
+    {
+     "h_mm": 2.0,
+     "tetrahedra": 1515
+    }
+   ],
+   "source": "e-linux"
+  },
+  {
+   "id": "S4-H2.checks",
+   "study": "steady_heat",
+   "model": "part",
+   "reference": {
+    "kind": "closed_form"
+   },
+   "quantity": {
+    "en": "Hollow cylinder: Q = 2πkLΔT/ln(r2/r1) and the logarithmic profile",
+    "ko": "속 빈 원통: Q = 2πkLΔT/ln(r2/r1)과 로그 분포"
+   },
+   "unit": "",
+   "parts": 1,
+   "instances": 1,
+   "error_printed": false,
+   "sizes": [
+    {
+     "h_mm": 1.0,
+     "tetrahedra": 6572
+    }
+   ],
+   "source": "e-linux"
+  },
+  {
+   "id": "S4-H3.checks",
+   "study": "steady_heat",
+   "model": "part",
+   "reference": {
+    "kind": "closed_form"
+   },
+   "quantity": {
+    "en": "Solid cylinder with a body source: T(r) = Ts + q(R² − r²)/(4k), generated = outflow",
+    "ko": "바디 열원이 있는 꽉 찬 원통: T(r) = Ts + q(R² − r²)/(4k), 발생 열 = 유출 열"
+   },
+   "unit": "",
+   "parts": 1,
+   "instances": 1,
+   "error_printed": false,
+   "sizes": [
+    {
+     "h_mm": 0.5,
+     "tetrahedra": 7398
+    }
+   ],
+   "source": "e-linux"
+  },
+  {
+   "id": "S4-H4.checks",
+   "study": "steady_heat",
+   "model": "part",
+   "reference": {
+    "kind": "closed_form"
+   },
+   "quantity": {
+    "en": "Spherical shell: Q = 4πkΔT/(1/r1 − 1/r2)",
+    "ko": "구껍질: Q = 4πkΔT/(1/r1 − 1/r2)"
+   },
+   "unit": "",
+   "parts": 1,
+   "instances": 1,
+   "error_printed": false,
+   "sizes": [
+    {
+     "h_mm": 1.0,
+     "tetrahedra": 28104
+    }
+   ],
+   "source": "e-linux"
+  },
+  {
+   "id": "S4-B1.checks",
+   "study": "steady_heat",
+   "model": "part",
+   "reference": {
+    "kind": "closed_form"
+   },
+   "quantity": {
+    "en": "Series walls bonded (k1 ≠ k2): one heat rate, interface temperature and flux continuous",
+    "ko": "접합된 직렬 벽(k1 ≠ k2): 열량 하나, 경계면 온도와 열유속 연속"
+   },
+   "unit": "",
+   "parts": 1,
+   "instances": 1,
+   "error_printed": false,
+   "sizes": [
+    {
+     "h_mm": 2.0,
+     "tetrahedra": 1978
+    }
+   ],
+   "source": "e-linux"
+  },
+  {
+   "id": "S4-B2.checks",
+   "study": "steady_heat",
+   "model": "part",
+   "reference": {
+    "kind": "closed_form"
+   },
+   "quantity": {
+    "en": "Concentric cylindrical walls bonded",
+    "ko": "접합된 동심 원통 벽"
+   },
+   "unit": "",
+   "parts": 1,
+   "instances": 1,
+   "error_printed": false,
+   "sizes": [
+    {
+     "h_mm": 1.0,
+     "tetrahedra": 15972
+    }
+   ],
+   "source": "e-linux"
+  },
+  {
+   "id": "S4-B3.checks",
+   "study": "steady_heat",
+   "model": "part",
+   "reference": {
+    "kind": "closed_form"
+   },
+   "quantity": {
+    "en": "Separated interface with both bodies anchored: no heat crosses it",
+    "ko": "두 바디가 모두 고정된 분리 경계면: 열이 건너지 않는다"
+   },
+   "unit": "",
+   "parts": 1,
+   "instances": 1,
+   "error_printed": false,
+   "sizes": [
+    {
+     "h_mm": 2.0,
+     "tetrahedra": 1978
+    }
+   ],
+   "source": "e-linux"
+  },
+  {
+   "id": "S4-B5.checks",
+   "study": "steady_heat",
+   "model": "part",
+   "reference": {
+    "kind": "closed_form"
+   },
+   "quantity": {
+    "en": "A source in one bonded body leaves through the other",
+    "ko": "접합된 한 바디의 열원이 다른 바디로 나간다"
+   },
+   "unit": "",
+   "parts": 1,
+   "instances": 1,
+   "error_printed": false,
+   "sizes": [
+    {
+     "h_mm": 1.0,
+     "tetrahedra": 12660
+    }
+   ],
+   "source": "e-linux"
+  },
+  {
+   "id": "S4-C1.checks",
+   "study": "steady_heat",
+   "model": "part",
+   "reference": {
+    "kind": "closed_form"
+   },
+   "quantity": {
+    "en": "Convection on one face: Q = AΔT/(L/k + 1/h)",
+    "ko": "한 면의 대류: Q = AΔT/(L/k + 1/h)"
+   },
+   "unit": "",
+   "parts": 1,
+   "instances": 1,
+   "error_printed": false,
+   "sizes": [
+    {
+     "h_mm": 2.0,
+     "tetrahedra": 1017
+    }
+   ],
+   "source": "e-linux"
+  },
+  {
+   "id": "S4-C2.checks",
+   "study": "steady_heat",
+   "model": "part",
+   "reference": {
+    "kind": "closed_form"
+   },
+   "quantity": {
+    "en": "Prescribed inward flux on one face",
+    "ko": "한 면에 주어진 유입 열유속"
+   },
+   "unit": "",
+   "parts": 1,
+   "instances": 1,
+   "error_printed": false,
+   "sizes": [
+    {
+     "h_mm": 2.0,
+     "tetrahedra": 1017
+    }
+   ],
+   "source": "e-linux"
+  },
+  {
+   "id": "S4-C3.checks",
+   "study": "steady_heat",
+   "model": "part",
+   "reference": {
+    "kind": "closed_form"
+   },
+   "quantity": {
+    "en": "Flux in and convection out, no fixed temperature: convection anchors the solve",
+    "ko": "열유속 유입과 대류 유출, 고정 온도 없음: 대류가 해를 고정한다"
+   },
+   "unit": "",
+   "parts": 1,
+   "instances": 1,
+   "error_printed": false,
+   "sizes": [
+    {
+     "h_mm": 2.0,
+     "tetrahedra": 1017
+    }
+   ],
+   "source": "e-linux"
+  },
+  {
+   "id": "S4-C5.checks",
+   "study": "steady_heat",
+   "model": "part",
+   "reference": {
+    "kind": "closed_form"
+   },
+   "quantity": {
+    "en": "Convection on a curved face",
+    "ko": "곡면의 대류"
+   },
+   "unit": "",
+   "parts": 1,
+   "instances": 1,
+   "error_printed": false,
+   "sizes": [
+    {
+     "h_mm": 1.0,
+     "tetrahedra": 6572
+    }
+   ],
+   "source": "e-linux"
+  },
+  {
+   "id": "S4-N1.checks",
+   "study": "steady_heat",
+   "model": "part",
+   "reference": {
+    "kind": "closed_form"
+   },
+   "quantity": {
+    "en": "P1 convergence on the hollow cylinder at h = 2, 1, 0.5 and 0.25 mm",
+    "ko": "속 빈 원통의 P1 수렴, h = 2, 1, 0.5, 0.25 mm"
+   },
+   "unit": "",
+   "parts": 1,
+   "instances": 1,
+   "error_printed": false,
+   "sizes": [
+    {
+     "h_mm": 2.0,
+     "tetrahedra": 1474
+    },
+    {
+     "h_mm": 1.0,
+     "tetrahedra": 7511
+    },
+    {
+     "h_mm": 0.5,
+     "tetrahedra": 41086
+    },
+    {
+     "h_mm": 0.25,
+     "tetrahedra": 275838
+    }
+   ],
+   "source": "e-linux"
+  },
+  {
+   "id": "S4-N2.checks",
+   "study": "steady_heat",
+   "model": "part",
+   "reference": {
+    "kind": "closed_form"
+   },
+   "quantity": {
+    "en": "P1 convergence of the source cylinder at h, h/2, h/4",
+    "ko": "열원 원통에서 h, h/2, h/4의 P1 수렴"
+   },
+   "unit": "",
+   "parts": 1,
+   "instances": 1,
+   "error_printed": false,
+   "sizes": [
+    {
+     "h_mm": 1.0,
+     "tetrahedra": 1335
+    },
+    {
+     "h_mm": 0.5,
+     "tetrahedra": 7398
+    },
+    {
+     "h_mm": 0.25,
+     "tetrahedra": 52753
+    }
+   ],
+   "source": "e-linux"
+  },
+  {
+   "id": "S4-K1.checks",
+   "study": "steady_heat",
+   "model": "part",
+   "reference": {
+    "kind": "closed_form"
+   },
+   "quantity": {
+    "en": "A material change reuses the mesh and makes a new result",
+    "ko": "재료만 바꾸면 메시를 재사용하고 새 결과를 만든다"
+   },
+   "unit": "",
+   "parts": 1,
+   "instances": 1,
+   "error_printed": false,
+   "sizes": [
+    {
+     "h_mm": 2.0,
+     "tetrahedra": 1017
+    }
+   ],
+   "source": "e-linux"
+  },
+  {
+   "id": "S4-K3.checks",
+   "study": "steady_heat",
+   "model": "part",
+   "reference": {
+    "kind": "closed_form"
+   },
+   "quantity": {
+    "en": "A condition-only change reuses the mesh",
+    "ko": "조건만 바꾸면 메시를 재사용한다"
+   },
+   "unit": "",
+   "parts": 1,
+   "instances": 1,
+   "error_printed": false,
+   "sizes": [
+    {
+     "h_mm": 1.0,
+     "tetrahedra": 6572
+    }
+   ],
+   "source": "e-linux"
+  },
+  {
+   "id": "S4-X1.checks",
+   "study": "steady_heat",
+   "model": "part",
+   "reference": {
+    "kind": "scikit_fem"
+   },
+   "quantity": {
+    "en": "Plate with an off-centre hole, convection on top: against a stored independent reference",
+    "ko": "편심 구멍과 윗면 대류가 있는 판: 저장된 독립 참조와 비교"
+   },
+   "unit": "",
+   "parts": 1,
+   "instances": 1,
+   "error_printed": false,
+   "sizes": [
+    {
+     "h_mm": 1.0,
+     "tetrahedra": 26846
+    }
+   ],
+   "source": "e-linux"
+  },
+  {
+   "id": "S5-X4.checks",
+   "study": "steady_heat",
+   "model": "part",
+   "reference": {
+    "kind": "closed_form"
+   },
+   "quantity": {
+    "en": "An external part meshes within the chord bound and conserves heat",
+    "ko": "외부 부품이 현 한도 안에서 메시되고 열량을 보존한다"
+   },
+   "unit": "",
+   "parts": 1,
+   "instances": 1,
+   "error_printed": false,
+   "sizes": [
+    {
+     "h_mm": 1.0,
+     "tetrahedra": 41767
+    }
+   ],
+   "source": "e-linux"
+  },
+  {
+   "id": "S5-P1.checks",
+   "study": "steady_heat",
+   "model": "part",
+   "reference": {
+    "kind": "closed_form"
+   },
+   "quantity": {
+    "en": "A box on an inclined plane meshes and carries the exact linear field",
+    "ko": "기울어진 평면 위 상자가 메시되고 정확한 선형 장을 나른다"
+   },
+   "unit": "",
+   "parts": 1,
+   "instances": 1,
+   "error_printed": false,
+   "sizes": [
+    {
+     "h_mm": 2.0,
+     "tetrahedra": 1192
+    }
+   ],
+   "source": "e-linux"
+  },
+  {
+   "id": "S5-P2.checks",
+   "study": "steady_heat",
+   "model": "part",
+   "reference": {
+    "kind": "closed_form"
+   },
+   "quantity": {
+    "en": "Convection on an inclined face",
+    "ko": "기울어진 면의 대류"
+   },
+   "unit": "",
+   "parts": 1,
+   "instances": 1,
+   "error_printed": false,
+   "sizes": [
+    {
+     "h_mm": 2.0,
+     "tetrahedra": 1192
+    }
+   ],
+   "source": "e-linux"
+  },
+  {
+   "id": "S5-H1.checks",
+   "study": "steady_heat",
+   "model": "part",
+   "reference": {
+    "kind": "closed_form"
+   },
+   "quantity": {
+    "en": "An imported box with its four edges along z bevelled carries the exact slab field",
+    "ko": "z 방향 모서리 넷을 모딴 가져온 상자가 정확한 평판 장을 나른다"
+   },
+   "unit": "",
+   "parts": 1,
+   "instances": 1,
+   "error_printed": false,
+   "sizes": [
+    {
+     "h_mm": 2.0,
+     "tetrahedra": 1158
+    }
+   ],
+   "source": "e-linux"
+  },
+  {
+   "id": "S5-H2.checks",
+   "study": "steady_heat",
+   "model": "part",
+   "reference": {
+    "kind": "closed_form"
+   },
+   "quantity": {
+    "en": "A round-tripped ring takes conditions on its cylindrical walls",
+    "ko": "왕복한 고리의 원통 벽에 조건을 준다"
+   },
+   "unit": "",
+   "parts": 1,
+   "instances": 1,
+   "error_printed": false,
+   "sizes": [
+    {
+     "h_mm": 1.0,
+     "tetrahedra": 6573
+    }
+   ],
+   "source": "e-linux"
+  },
+  {
+   "id": "S5-H3.checks",
+   "study": "steady_heat",
+   "model": "part",
+   "reference": {
+    "kind": "closed_form"
+   },
+   "quantity": {
+    "en": "A round-tripped plate's hole edge can be rounded and its wall heated",
+    "ko": "왕복한 판의 구멍 모서리를 둥글리고 벽을 데운다"
+   },
+   "unit": "",
+   "parts": 1,
+   "instances": 1,
+   "error_printed": false,
+   "sizes": [
+    {
+     "h_mm": 1.0,
+     "tetrahedra": 27331
+    }
+   ],
+   "source": "e-linux"
+  },
+  {
+   "id": "S5-H4.checks",
+   "study": "steady_heat",
+   "model": "part",
+   "reference": {
+    "kind": "closed_form"
+   },
+   "quantity": {
+    "en": "Convergence on a round-tripped ring",
+    "ko": "왕복한 고리의 수렴"
+   },
+   "unit": "",
+   "parts": 1,
+   "instances": 1,
+   "error_printed": false,
+   "sizes": [
+    {
+     "h_mm": 2.0,
+     "tetrahedra": 1269
+    },
+    {
+     "h_mm": 1.0,
+     "tetrahedra": 6573
+    },
+    {
+     "h_mm": 0.5,
+     "tetrahedra": 37295
+    }
+   ],
+   "source": "e-linux"
+  },
+  {
+   "id": "S5-W2.checks",
+   "study": "steady_heat",
+   "model": "part",
+   "reference": {
+    "kind": "closed_form"
+   },
+   "quantity": {
+    "en": "A condition on a group holds on all its faces",
+    "ko": "묶음에 건 조건은 묶음의 모든 면에 걸린다"
+   },
+   "unit": "",
+   "parts": 1,
+   "instances": 1,
+   "error_printed": false,
+   "sizes": [
+    {
+     "h_mm": 1.0,
+     "tetrahedra": 4213
+    }
+   ],
+   "source": "e-linux"
+  },
+  {
+   "id": "S5-A1.checks",
+   "study": "steady_heat",
+   "model": "part",
+   "reference": {
+    "kind": "closed_form"
+   },
+   "quantity": {
+    "en": "Heat along a slab with patterned slots is exact",
+    "ko": "패턴한 홈이 난 판의 길이 방향 열은 정확하다"
+   },
+   "unit": "",
+   "parts": 1,
+   "instances": 1,
+   "error_printed": false,
+   "sizes": [
+    {
+     "h_mm": 2.0,
+     "tetrahedra": 5135
+    }
+   ],
+   "source": "e-linux"
+  },
+  {
+   "id": "S5-A2.checks",
+   "study": "steady_heat",
+   "model": "part",
+   "reference": {
+    "kind": "scikit_fem"
+   },
+   "quantity": {
+    "en": "A patterned pin-fin heat sink against an independent solve",
+    "ko": "패턴한 핀 방열판을 독립 계산과 비교한다"
+   },
+   "unit": "",
+   "parts": 1,
+   "instances": 1,
+   "error_printed": false,
+   "sizes": [
+    {
+     "h_mm": 1.0,
+     "tetrahedra": 9744
+    },
+    {
+     "h_mm": 0.5,
+     "tetrahedra": 51833
+    }
+   ],
+   "source": "e-linux"
+  },
+  {
+   "id": "S5-A3.checks",
+   "study": "steady_heat",
+   "model": "part",
+   "reference": {
+    "kind": "closed_form"
+   },
+   "quantity": {
+    "en": "Heat through a shelled tube's wall",
+    "ko": "셸한 관의 벽을 지나는 열"
+   },
+   "unit": "",
+   "parts": 1,
+   "instances": 1,
+   "error_printed": false,
+   "sizes": [
+    {
+     "h_mm": 1.0,
+     "tetrahedra": 2148
+    }
+   ],
+   "source": "e-linux"
+  },
+  {
+   "id": "S5-K6.checks",
+   "study": "steady_heat",
+   "model": "part",
+   "reference": {
+    "kind": "closed_form"
+   },
+   "quantity": {
+    "en": "Heat through a wall five times thinner than the size",
+    "ko": "크기보다 다섯 배 얇은 벽을 지나는 열"
+   },
+   "unit": "",
+   "parts": 1,
+   "instances": 1,
+   "error_printed": false,
+   "sizes": [
+    {
+     "h_mm": 1.0,
+     "tetrahedra": 5268
+    }
+   ],
+   "source": "e-linux"
+  },
   {
    "id": "TH2.balance",
    "study": "transient_heat",
@@ -208,6 +980,37 @@
    "source": "e-linux"
   },
   {
+   "id": "EJ2.checks",
+   "study": "joule",
+   "model": "part",
+   "reference": {
+    "kind": "closed_form"
+   },
+   "quantity": {
+    "en": "Steady Joule heating in the bar gives a quadratic temperature",
+    "ko": "막대의 정상 줄 발열은 2차식 온도를 준다"
+   },
+   "unit": "",
+   "parts": 1,
+   "instances": 1,
+   "error_printed": false,
+   "sizes": [
+    {
+     "h_mm": 2.0,
+     "tetrahedra": 1017
+    },
+    {
+     "h_mm": 1.0,
+     "tetrahedra": 6401
+    },
+    {
+     "h_mm": 0.5,
+     "tetrahedra": 43127
+    }
+   ],
+   "source": "e-linux"
+  },
+  {
    "id": "EJ3.balance",
    "study": "joule",
    "model": "part",
@@ -395,6 +1198,52 @@
      "tetrahedra": 1978,
      "error": 2.7756e-17,
      "bound": 1.3333e-10
+    }
+   ],
+   "source": "e-linux"
+  },
+  {
+   "id": "EJ6.checks",
+   "study": "electric",
+   "model": "part",
+   "reference": {
+    "kind": "closed_form"
+   },
+   "quantity": {
+    "en": "Changing the shape invalidates the result and the rerun follows the new shape",
+    "ko": "모양을 바꾸면 결과가 무효가 되고 다시 풀면 새 모양을 따른다"
+   },
+   "unit": "",
+   "parts": 1,
+   "instances": 1,
+   "error_printed": false,
+   "sizes": [
+    {
+     "h_mm": 2.0,
+     "tetrahedra": 1858
+    }
+   ],
+   "source": "e-linux"
+  },
+  {
+   "id": "IV1.checks",
+   "study": "joule",
+   "model": "part",
+   "reference": {
+    "kind": "closed_form"
+   },
+   "quantity": {
+    "en": "An independent P1 assembly on the route's own mesh gives the same discrete solution",
+    "ko": "경로 자신의 메시에서 독립 P1 조립이 같은 이산 해를 준다"
+   },
+   "unit": "",
+   "parts": 1,
+   "instances": 1,
+   "error_printed": false,
+   "sizes": [
+    {
+     "h_mm": 2.0,
+     "tetrahedra": 1017
     }
    ],
    "source": "e-linux"
@@ -1360,6 +2209,56 @@
    "source": "e-linux"
   },
   {
+   "id": "TE5.checks",
+   "study": "thermo_structural",
+   "model": "part",
+   "reference": {
+    "kind": "closed_form"
+   },
+   "quantity": {
+    "en": "The 6a slab's transient temperature loads a laterally held slab",
+    "ko": "6a 평판의 과도 온도가 옆을 잡은 평판에 하중을 건다"
+   },
+   "unit": "",
+   "parts": 1,
+   "instances": 1,
+   "error_printed": false,
+   "sizes": [
+    {
+     "h_mm": 1.0,
+     "tetrahedra": 6401
+    },
+    {
+     "h_mm": 0.5,
+     "tetrahedra": 43127
+    }
+   ],
+   "source": "e-linux"
+  },
+  {
+   "id": "IV2.checks",
+   "study": "structural",
+   "model": "part",
+   "reference": {
+    "kind": "closed_form"
+   },
+   "quantity": {
+    "en": "The independent elastic solver on the route's own mesh gives the same displacements",
+    "ko": "경로 자신의 메시에서 독립 탄성 해석기가 같은 변위를 준다"
+   },
+   "unit": "",
+   "parts": 1,
+   "instances": 1,
+   "error_printed": false,
+   "sizes": [
+    {
+     "h_mm": 1.0,
+     "tetrahedra": 17850
+    }
+   ],
+   "source": "e-linux"
+  },
+  {
    "id": "RS1.face_mean_displacement_mm",
    "study": "structural",
    "model": "part",
@@ -1379,6 +2278,78 @@
      "tetrahedra": 1017,
      "error": 2.4286e-17,
      "bound": 2e-11
+    }
+   ],
+   "source": "e-linux"
+  },
+  {
+   "id": "SW1.checks",
+   "study": "sweep",
+   "inner_study": "electric",
+   "model": "part",
+   "reference": {
+    "kind": "closed_form"
+   },
+   "quantity": {
+    "en": "A bar's resistance swept over its length: R = L / (sigma A) at every point",
+    "ko": "길이로 훑은 막대 저항: 모든 점에서 R = L/(σA)"
+   },
+   "unit": "",
+   "parts": 1,
+   "instances": 1,
+   "error_printed": false,
+   "sizes": [
+    {
+     "h_mm": 2.0,
+     "tetrahedra": 1955
+    }
+   ],
+   "source": "e-linux"
+  },
+  {
+   "id": "SW2.checks",
+   "study": "sweep",
+   "inner_study": "steady_heat",
+   "model": "part",
+   "reference": {
+    "kind": "closed_form"
+   },
+   "quantity": {
+    "en": "Heat through a slab swept over its thickness: k A dT / t, the steady heat run swept",
+    "ko": "두께로 훑은 평판 통과 열: kAΔT/t, 정상 열 실행을 훑음"
+   },
+   "unit": "",
+   "parts": 1,
+   "instances": 1,
+   "error_printed": false,
+   "sizes": [
+    {
+     "h_mm": 2.0,
+     "tetrahedra": 1858
+    }
+   ],
+   "source": "e-linux"
+  },
+  {
+   "id": "SW3.checks",
+   "study": "sweep",
+   "inner_study": "structural",
+   "model": "part",
+   "reference": {
+    "kind": "closed_form"
+   },
+   "quantity": {
+    "en": "A bar's extension swept over its length: delta = F L / (E A)",
+    "ko": "길이로 훑은 막대 늘음: δ = FL/(EA)"
+   },
+   "unit": "",
+   "parts": 1,
+   "instances": 1,
+   "error_printed": false,
+   "sizes": [
+    {
+     "h_mm": 2.0,
+     "tetrahedra": 1955
     }
    ],
    "source": "e-linux"
@@ -2470,6 +3441,29 @@
    "source": "e-linux"
   },
   {
+   "id": "AS18.checks",
+   "study": "steady_heat",
+   "model": "assembly",
+   "reference": {
+    "kind": "closed_form"
+   },
+   "quantity": {
+    "en": "A gap or a penetration of 1e-9 mm is a contact: AS4's 32 W",
+    "ko": "1e-9 mm 틈이나 관입은 접촉: AS4의 32 W"
+   },
+   "unit": "",
+   "parts": 1,
+   "instances": 2,
+   "error_printed": false,
+   "sizes": [
+    {
+     "h_mm": 2.0,
+     "tetrahedra": 2080
+    }
+   ],
+   "source": "e-linux"
+  },
+  {
    "id": "AS8.conditions_w",
    "study": "steady_heat",
    "model": "assembly",
@@ -2542,6 +3536,53 @@
    "source": "e-linux"
   },
   {
+   "id": "AS13.checks",
+   "study": "steady_heat",
+   "model": "assembly",
+   "reference": {
+    "kind": "closed_form"
+   },
+   "quantity": {
+    "en": "Reruns give the same record; a moved instance gives another mesh key",
+    "ko": "재실행은 같은 기록; 옮긴 인스턴스는 다른 메시 키"
+   },
+   "unit": "",
+   "parts": 1,
+   "instances": 2,
+   "error_printed": false,
+   "sizes": [
+    {
+     "h_mm": 2.0,
+     "tetrahedra": 1978
+    }
+   ],
+   "source": "e-linux"
+  },
+  {
+   "id": "AS14.checks",
+   "study": "sweep",
+   "inner_study": "steady_heat",
+   "model": "assembly",
+   "reference": {
+    "kind": "closed_form"
+   },
+   "quantity": {
+    "en": "A sweep of the part's width changes both instances",
+    "ko": "부품 width 훑기는 두 인스턴스를 함께 바꾼다"
+   },
+   "unit": "",
+   "parts": 1,
+   "instances": 2,
+   "error_printed": false,
+   "sizes": [
+    {
+     "h_mm": 2.0,
+     "tetrahedra": 3848
+    }
+   ],
+   "source": "e-linux"
+  },
+  {
    "id": "CJ1.current_a",
    "study": "coupled_joule",
    "model": "part",
@@ -2561,6 +3602,37 @@
      "tetrahedra": 1017,
      "error": 4.2355e-11,
      "bound": 1.3626e-07
+    }
+   ],
+   "source": "e-linux"
+  },
+  {
+   "id": "CJ2.checks",
+   "study": "coupled_joule",
+   "model": "part",
+   "reference": {
+    "kind": "closed_form"
+   },
+   "quantity": {
+    "en": "A steady bar held at both ends with a linear sigma(T): R2's first integral, second order in h",
+    "ko": "양 끝을 잡은 σ(T) 선형 정상 막대: R2의 1차 적분, h 2차"
+   },
+   "unit": "",
+   "parts": 1,
+   "instances": 1,
+   "error_printed": false,
+   "sizes": [
+    {
+     "h_mm": 2.0,
+     "tetrahedra": 1017
+    },
+    {
+     "h_mm": 1.0,
+     "tetrahedra": 6401
+    },
+    {
+     "h_mm": 0.5,
+     "tetrahedra": 43127
     }
    ],
    "source": "e-linux"
@@ -2753,6 +3825,37 @@
      "tetrahedra": 1017,
      "error": 2.2352e-06,
      "bound": 0.246
+    }
+   ],
+   "source": "e-linux"
+  },
+  {
+   "id": "CT3.checks",
+   "study": "thermo_structural",
+   "model": "part",
+   "reference": {
+    "kind": "closed_form"
+   },
+   "quantity": {
+    "en": "A clamped bar with a linear temperature and E(T): N from int dx / E(T(x)), second order in h",
+    "ko": "선형 온도와 E(T)의 고정 막대: ∫dx/E(T(x))로 정해지는 N, h 2차"
+   },
+   "unit": "",
+   "parts": 1,
+   "instances": 1,
+   "error_printed": false,
+   "sizes": [
+    {
+     "h_mm": 2.0,
+     "tetrahedra": 1017
+    },
+    {
+     "h_mm": 1.0,
+     "tetrahedra": 6401
+    },
+    {
+     "h_mm": 0.5,
+     "tetrahedra": 43127
     }
    ],
    "source": "e-linux"
@@ -3216,6 +4319,326 @@
  ],
  "runs": [
   {
+   "study": "steady_heat",
+   "model": "part",
+   "case": "S4-A7.checks",
+   "platform": "linux",
+   "tetrahedra": 1017,
+   "wall_s": 1.909,
+   "peak_mb": 117.0,
+   "source": "e-linux"
+  },
+  {
+   "study": "steady_heat",
+   "model": "part",
+   "case": "S4-A9.checks",
+   "platform": "linux",
+   "tetrahedra": 6094,
+   "wall_s": 1.011,
+   "peak_mb": 122.1,
+   "source": "e-linux"
+  },
+  {
+   "study": "steady_heat",
+   "model": "part",
+   "case": "S4-A10.checks",
+   "platform": "linux",
+   "tetrahedra": 6594,
+   "wall_s": 1.043,
+   "peak_mb": 122.4,
+   "source": "e-linux"
+  },
+  {
+   "study": "steady_heat",
+   "model": "part",
+   "case": "S4-H1.checks",
+   "platform": "linux",
+   "tetrahedra": 1515,
+   "wall_s": 1.908,
+   "peak_mb": 117.1,
+   "source": "e-linux"
+  },
+  {
+   "study": "steady_heat",
+   "model": "part",
+   "case": "S4-H2.checks",
+   "platform": "linux",
+   "tetrahedra": 6572,
+   "wall_s": 2.777,
+   "peak_mb": 122.8,
+   "source": "e-linux"
+  },
+  {
+   "study": "steady_heat",
+   "model": "part",
+   "case": "S4-H3.checks",
+   "platform": "linux",
+   "tetrahedra": 7398,
+   "wall_s": 2.933,
+   "peak_mb": 123.3,
+   "source": "e-linux"
+  },
+  {
+   "study": "steady_heat",
+   "model": "part",
+   "case": "S4-H4.checks",
+   "platform": "linux",
+   "tetrahedra": 28104,
+   "wall_s": 5.395,
+   "peak_mb": 148.9,
+   "source": "e-linux"
+  },
+  {
+   "study": "steady_heat",
+   "model": "part",
+   "case": "S4-B1.checks",
+   "platform": "linux",
+   "tetrahedra": 1978,
+   "wall_s": 1.913,
+   "peak_mb": 117.9,
+   "source": "e-linux"
+  },
+  {
+   "study": "steady_heat",
+   "model": "part",
+   "case": "S4-B2.checks",
+   "platform": "linux",
+   "tetrahedra": 15972,
+   "wall_s": 4.524,
+   "peak_mb": 134.8,
+   "source": "e-linux"
+  },
+  {
+   "study": "steady_heat",
+   "model": "part",
+   "case": "S4-B3.checks",
+   "platform": "linux",
+   "tetrahedra": 1978,
+   "wall_s": 2.022,
+   "peak_mb": 118.0,
+   "source": "e-linux"
+  },
+  {
+   "study": "steady_heat",
+   "model": "part",
+   "case": "S4-B5.checks",
+   "platform": "linux",
+   "tetrahedra": 12660,
+   "wall_s": 3.749,
+   "peak_mb": 131.7,
+   "source": "e-linux"
+  },
+  {
+   "study": "steady_heat",
+   "model": "part",
+   "case": "S4-C1.checks",
+   "platform": "linux",
+   "tetrahedra": 1017,
+   "wall_s": 1.915,
+   "peak_mb": 116.7,
+   "source": "e-linux"
+  },
+  {
+   "study": "steady_heat",
+   "model": "part",
+   "case": "S4-C2.checks",
+   "platform": "linux",
+   "tetrahedra": 1017,
+   "wall_s": 1.843,
+   "peak_mb": 116.7,
+   "source": "e-linux"
+  },
+  {
+   "study": "steady_heat",
+   "model": "part",
+   "case": "S4-C3.checks",
+   "platform": "linux",
+   "tetrahedra": 1017,
+   "wall_s": 1.77,
+   "peak_mb": 116.9,
+   "source": "e-linux"
+  },
+  {
+   "study": "steady_heat",
+   "model": "part",
+   "case": "S4-C5.checks",
+   "platform": "linux",
+   "tetrahedra": 6572,
+   "wall_s": 2.842,
+   "peak_mb": 123.2,
+   "source": "e-linux"
+  },
+  {
+   "study": "steady_heat",
+   "model": "part",
+   "case": "S4-N1.checks",
+   "platform": "linux",
+   "tetrahedra": 275838,
+   "wall_s": 45.722,
+   "peak_mb": 446.3,
+   "source": "e-linux"
+  },
+  {
+   "study": "steady_heat",
+   "model": "part",
+   "case": "S4-N2.checks",
+   "platform": "linux",
+   "tetrahedra": 52753,
+   "wall_s": 9.551,
+   "peak_mb": 213.9,
+   "source": "e-linux"
+  },
+  {
+   "study": "steady_heat",
+   "model": "part",
+   "case": "S4-K1.checks",
+   "platform": "linux",
+   "tetrahedra": 1017,
+   "wall_s": 1.704,
+   "peak_mb": 116.9,
+   "source": "e-linux"
+  },
+  {
+   "study": "steady_heat",
+   "model": "part",
+   "case": "S4-K3.checks",
+   "platform": "linux",
+   "tetrahedra": 6572,
+   "wall_s": 2.733,
+   "peak_mb": 124.0,
+   "source": "e-linux"
+  },
+  {
+   "study": "steady_heat",
+   "model": "part",
+   "case": "S4-X1.checks",
+   "platform": "linux",
+   "tetrahedra": 26846,
+   "wall_s": 5.655,
+   "peak_mb": 153.3,
+   "source": "e-linux"
+  },
+  {
+   "study": "steady_heat",
+   "model": "part",
+   "case": "S5-X4.checks",
+   "platform": "linux",
+   "tetrahedra": 41767,
+   "wall_s": 2.305,
+   "peak_mb": 169.1,
+   "source": "e-linux"
+  },
+  {
+   "study": "steady_heat",
+   "model": "part",
+   "case": "S5-P1.checks",
+   "platform": "linux",
+   "tetrahedra": 1192,
+   "wall_s": 0.85,
+   "peak_mb": 117.3,
+   "source": "e-linux"
+  },
+  {
+   "study": "steady_heat",
+   "model": "part",
+   "case": "S5-P2.checks",
+   "platform": "linux",
+   "tetrahedra": 1192,
+   "wall_s": 1.861,
+   "peak_mb": 117.2,
+   "source": "e-linux"
+  },
+  {
+   "study": "steady_heat",
+   "model": "part",
+   "case": "S5-H1.checks",
+   "platform": "linux",
+   "tetrahedra": 1158,
+   "wall_s": 1.938,
+   "peak_mb": 117.2,
+   "source": "e-linux"
+  },
+  {
+   "study": "steady_heat",
+   "model": "part",
+   "case": "S5-H2.checks",
+   "platform": "linux",
+   "tetrahedra": 6573,
+   "wall_s": 2.934,
+   "peak_mb": 122.7,
+   "source": "e-linux"
+  },
+  {
+   "study": "steady_heat",
+   "model": "part",
+   "case": "S5-H3.checks",
+   "platform": "linux",
+   "tetrahedra": 27331,
+   "wall_s": 5.929,
+   "peak_mb": 152.8,
+   "source": "e-linux"
+  },
+  {
+   "study": "steady_heat",
+   "model": "part",
+   "case": "S5-H4.checks",
+   "platform": "linux",
+   "tetrahedra": 37295,
+   "wall_s": 8.689,
+   "peak_mb": 160.5,
+   "source": "e-linux"
+  },
+  {
+   "study": "steady_heat",
+   "model": "part",
+   "case": "S5-W2.checks",
+   "platform": "linux",
+   "tetrahedra": 4213,
+   "wall_s": 2.326,
+   "peak_mb": 119.8,
+   "source": "e-linux"
+  },
+  {
+   "study": "steady_heat",
+   "model": "part",
+   "case": "S5-A1.checks",
+   "platform": "linux",
+   "tetrahedra": 5135,
+   "wall_s": 2.363,
+   "peak_mb": 121.2,
+   "source": "e-linux"
+  },
+  {
+   "study": "steady_heat",
+   "model": "part",
+   "case": "S5-A2.checks",
+   "platform": "linux",
+   "tetrahedra": 51833,
+   "wall_s": 9.673,
+   "peak_mb": 182.3,
+   "source": "e-linux"
+  },
+  {
+   "study": "steady_heat",
+   "model": "part",
+   "case": "S5-A3.checks",
+   "platform": "linux",
+   "tetrahedra": 2148,
+   "wall_s": 2.013,
+   "peak_mb": 118.1,
+   "source": "e-linux"
+  },
+  {
+   "study": "steady_heat",
+   "model": "part",
+   "case": "S5-K6.checks",
+   "platform": "linux",
+   "tetrahedra": 5268,
+   "wall_s": 2.268,
+   "peak_mb": 122.0,
+   "source": "e-linux"
+  },
+  {
    "study": "transient_heat",
    "model": "part",
    "case": "TH2.balance",
@@ -3248,6 +4671,16 @@
   {
    "study": "joule",
    "model": "part",
+   "case": "EJ2.checks",
+   "platform": "linux",
+   "tetrahedra": 43127,
+   "wall_s": 11.5,
+   "peak_mb": 224.3,
+   "source": "e-linux"
+  },
+  {
+   "study": "joule",
+   "model": "part",
    "case": "EJ3.balance",
    "platform": "linux",
    "tetrahedra": 1017,
@@ -3273,6 +4706,26 @@
    "tetrahedra": 1978,
    "wall_s": 2.215,
    "peak_mb": 119.6,
+   "source": "e-linux"
+  },
+  {
+   "study": "electric",
+   "model": "part",
+   "case": "EJ6.checks",
+   "platform": "linux",
+   "tetrahedra": 1858,
+   "wall_s": 2.021,
+   "peak_mb": 119.7,
+   "source": "e-linux"
+  },
+  {
+   "study": "joule",
+   "model": "part",
+   "case": "IV1.checks",
+   "platform": "linux",
+   "tetrahedra": 1017,
+   "wall_s": 1.784,
+   "peak_mb": 118.0,
    "source": "e-linux"
   },
   {
@@ -3456,6 +4909,26 @@
    "source": "e-linux"
   },
   {
+   "study": "thermo_structural",
+   "model": "part",
+   "case": "TE5.checks",
+   "platform": "linux",
+   "tetrahedra": 43127,
+   "wall_s": 15.839,
+   "peak_mb": 403.9,
+   "source": "e-linux"
+  },
+  {
+   "study": "structural",
+   "model": "part",
+   "case": "IV2.checks",
+   "platform": "linux",
+   "tetrahedra": 17850,
+   "wall_s": 5.351,
+   "peak_mb": 243.1,
+   "source": "e-linux"
+  },
+  {
    "study": "structural",
    "model": "part",
    "case": "RS1.face_mean_displacement_mm",
@@ -3463,6 +4936,36 @@
    "tetrahedra": 1017,
    "wall_s": 1.735,
    "peak_mb": 122.1,
+   "source": "e-linux"
+  },
+  {
+   "study": "sweep",
+   "model": "part",
+   "case": "SW1.checks",
+   "platform": "linux",
+   "tetrahedra": 1955,
+   "wall_s": 6.083,
+   "peak_mb": 120.3,
+   "source": "e-linux"
+  },
+  {
+   "study": "sweep",
+   "model": "part",
+   "case": "SW2.checks",
+   "platform": "linux",
+   "tetrahedra": 1858,
+   "wall_s": 5.761,
+   "peak_mb": 117.8,
+   "source": "e-linux"
+  },
+  {
+   "study": "sweep",
+   "model": "part",
+   "case": "SW3.checks",
+   "platform": "linux",
+   "tetrahedra": 1955,
+   "wall_s": 5.735,
+   "peak_mb": 127.8,
    "source": "e-linux"
   },
   {
@@ -3598,10 +5101,40 @@
   {
    "study": "steady_heat",
    "model": "assembly",
+   "case": "AS18.checks",
+   "platform": "linux",
+   "tetrahedra": 2080,
+   "wall_s": 1.981,
+   "peak_mb": 118.2,
+   "source": "e-linux"
+  },
+  {
+   "study": "steady_heat",
+   "model": "assembly",
    "case": "AS8.conditions_w",
    "platform": "linux",
    "tetrahedra": 3848,
    "wall_s": 2.145,
+   "peak_mb": 119.2,
+   "source": "e-linux"
+  },
+  {
+   "study": "steady_heat",
+   "model": "assembly",
+   "case": "AS13.checks",
+   "platform": "linux",
+   "tetrahedra": 1978,
+   "wall_s": 1.999,
+   "peak_mb": 118.1,
+   "source": "e-linux"
+  },
+  {
+   "study": "sweep",
+   "model": "assembly",
+   "case": "AS14.checks",
+   "platform": "linux",
+   "tetrahedra": 3848,
+   "wall_s": 4.005,
    "peak_mb": 119.2,
    "source": "e-linux"
   },
@@ -3613,6 +5146,16 @@
    "tetrahedra": 1017,
    "wall_s": 171.989,
    "peak_mb": 134.1,
+   "source": "e-linux"
+  },
+  {
+   "study": "coupled_joule",
+   "model": "part",
+   "case": "CJ2.checks",
+   "platform": "linux",
+   "tetrahedra": 43127,
+   "wall_s": 47.193,
+   "peak_mb": 241.4,
    "source": "e-linux"
   },
   {
@@ -3633,6 +5176,16 @@
    "tetrahedra": 1017,
    "wall_s": 1.861,
    "peak_mb": 123.7,
+   "source": "e-linux"
+  },
+  {
+   "study": "thermo_structural",
+   "model": "part",
+   "case": "CT3.checks",
+   "platform": "linux",
+   "tetrahedra": 43127,
+   "wall_s": 9.281,
+   "peak_mb": 391.6,
    "source": "e-linux"
   },
   {
