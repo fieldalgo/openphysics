@@ -1,0 +1,2829 @@
+{
+ "about": "Measurements behind cad_support_inventory.json (CAD stage 7c section 2). Each wired case of the physics corpora was run through its own runner's run_case, one Python process per case, one case at a time; captured: every mesh (tetrahedra), every record's measured (elapsed_s, phases, max_rss_mb) and the runner's printed error/bound lines. Only printed pairs are used; a case whose runner does not print its error is not in the inventory.",
+ "commit": "f7f4455e0",
+ "tree": "claude/cad-batch-7b (package code equal to claude/cad7b-integ-rehearsal-16 ce163e2ee)",
+ "os": "Linux (container), x86_64",
+ "cores": 4,
+ "memory_gb": 15,
+ "date": "2026-12-15",
+ "cases": [
+  {
+   "runner": "test_cad_physics_runner",
+   "case": "TH2",
+   "passed": true,
+   "meshes": [
+    {
+     "tetrahedra": 1017,
+     "nodes": 349,
+     "reused": false
+    },
+    {
+     "tetrahedra": 1017,
+     "nodes": 349,
+     "reused": true
+    },
+    {
+     "tetrahedra": 1017,
+     "nodes": 349,
+     "reused": true
+    },
+    {
+     "tetrahedra": 1017,
+     "nodes": 349,
+     "reused": true
+    }
+   ],
+   "records": [
+    {
+     "result": "cad-transient-heat-v2",
+     "tetrahedra": 1017,
+     "nodes": 349,
+     "measured": {
+      "elapsed_s": 2.261,
+      "phases": {
+       "mesh": 0.938,
+       "heat": 0.518
+      },
+      "max_rss_mb": 118.0
+     }
+    },
+    {
+     "result": "cad-transient-heat-v2",
+     "tetrahedra": 1017,
+     "nodes": 349,
+     "measured": {
+      "elapsed_s": 1.369,
+      "phases": {
+       "mesh": 0.028,
+       "heat": 0.48
+      },
+      "max_rss_mb": 118.9
+     }
+    },
+    {
+     "result": "cad-transient-heat-v2",
+     "tetrahedra": 1017,
+     "nodes": 349,
+     "measured": {
+      "elapsed_s": 1.464,
+      "phases": {
+       "mesh": 0.032,
+       "heat": 0.613
+      },
+      "max_rss_mb": 120.8
+     }
+    },
+    {
+     "result": "cad-transient-heat-v2",
+     "tetrahedra": 1017,
+     "nodes": 349,
+     "measured": {
+      "elapsed_s": 1.921,
+      "phases": {
+       "mesh": 0.028,
+       "heat": 1.063
+      },
+      "max_rss_mb": 124.4
+     }
+    }
+   ],
+   "printed": [
+    "balance: 8.247e-16 of the stored change (bound 1e-09)",
+    "balance: 1.153e-15 of the stored change (bound 1e-09)",
+    "balance: 9.873e-16 of the stored change (bound 1e-09)",
+    "balance: 1.480e-15 of the stored change (bound 1e-09)",
+    "   finest error 7.8438e-02 bound 2.7806e-01",
+    "   finest error 9.5318e-02 bound 3.3754e-01",
+    "   finest error 7.0262e-02 bound 2.4869e-01"
+   ]
+  },
+  {
+   "runner": "test_cad_physics_runner",
+   "case": "TH4",
+   "passed": true,
+   "meshes": [
+    {
+     "tetrahedra": 6623,
+     "nodes": 1812,
+     "reused": false
+    }
+   ],
+   "records": [
+    {
+     "result": "cad-transient-heat-v2",
+     "tetrahedra": 6623,
+     "nodes": 1812,
+     "measured": {
+      "elapsed_s": 5.165,
+      "phases": {
+       "mesh": 1.811,
+       "heat": 2.544
+      },
+      "max_rss_mb": 143.4
+     }
+    }
+   ],
+   "printed": [
+    "balance: 6.716e-15 of the stored change (bound 1e-09)",
+    "mesh volume: error 1.5389e+00 bound 3.1004e+00 mm3",
+    "mesh area: error 5.5770e-01 bound 1.2403e+00 mm2",
+    "mean_temperature_k at 166.66666666666666: error 1.4237e-01 bound 3.0629e-01",
+    "mesh volume: error 1.5389e+00 bound 3.1004e+00 mm3",
+    "mesh area: error 5.5770e-01 bound 1.2403e+00 mm2",
+    "mean_temperature_k at 333.3333333333333: error 1.0489e-01 bound 2.2560e-01"
+   ]
+  },
+  {
+   "runner": "test_cad_physics_runner",
+   "case": "EJ1",
+   "passed": true,
+   "meshes": [
+    {
+     "tetrahedra": 1017,
+     "nodes": 349,
+     "reused": false
+    }
+   ],
+   "records": [
+    {
+     "result": "cad-electric-v2",
+     "tetrahedra": 1017,
+     "nodes": 349,
+     "measured": {
+      "elapsed_s": 2.128,
+      "phases": {
+       "mesh": 1.001,
+       "electric": 0.189
+      },
+      "max_rss_mb": 117.8
+     }
+    }
+   ],
+   "printed": [
+    "conditions_a at : error 5.6843e-14 bound 2.5000e-08",
+    "conditions_a at : error 1.3500e-13 bound 2.5000e-08",
+    "power_w at : error 5.7732e-15 bound 2.5000e-09",
+    "potential_nodal_max_error_v: error 1.4572e-16 bound 1.0000e-09"
+   ]
+  },
+  {
+   "runner": "test_cad_physics_runner",
+   "case": "EJ3",
+   "passed": true,
+   "meshes": [
+    {
+     "tetrahedra": 1017,
+     "nodes": 349,
+     "reused": false
+    }
+   ],
+   "records": [
+    {
+     "result": "cad-joule-v2",
+     "tetrahedra": 1017,
+     "nodes": 349,
+     "measured": {
+      "elapsed_s": 2.21,
+      "phases": {
+       "mesh": 1.073,
+       "electric": 0.137,
+       "heat": 0.123
+      },
+      "max_rss_mb": 118.1
+     }
+    }
+   ],
+   "printed": [
+    "balance: 5.684e-15 of the stored change (bound 1e-09)",
+    "temperature_k_in_body at 1.0: error 0.0000e+00 bound 3.0250e-07",
+    "temperature_k_in_body at 2.0: error 0.0000e+00 bound 3.0500e-07",
+    "temperature_k_in_body at 4.0: error 0.0000e+00 bound 3.1000e-07",
+    "stored_j at 4.0: error 5.8620e-14 bound 1.0000e-08"
+   ]
+  },
+  {
+   "runner": "test_cad_physics_runner",
+   "case": "EJ4",
+   "passed": true,
+   "meshes": [
+    {
+     "tetrahedra": 6623,
+     "nodes": 1812,
+     "reused": false
+    }
+   ],
+   "records": [
+    {
+     "result": "cad-electric-v2",
+     "tetrahedra": 6623,
+     "nodes": 1812,
+     "measured": {
+      "elapsed_s": 3.203,
+      "phases": {
+       "mesh": 1.784,
+       "electric": 0.594
+      },
+      "max_rss_mb": 129.0
+     }
+    }
+   ],
+   "printed": [
+    "conditions_a at : error 0.0000e+00 bound 7.8386e-09",
+    "conditions_a at : error 1.5389e-02 bound 3.1004e-02"
+   ]
+  },
+  {
+   "runner": "test_cad_physics_runner",
+   "case": "EJ5",
+   "passed": true,
+   "meshes": [
+    {
+     "tetrahedra": 1978,
+     "nodes": 579,
+     "reused": false
+    }
+   ],
+   "records": [
+    {
+     "result": "cad-electric-v2",
+     "tetrahedra": 1978,
+     "nodes": 579,
+     "measured": {
+      "elapsed_s": 2.215,
+      "phases": {
+       "mesh": 1.182,
+       "electric": 0.208
+      },
+      "max_rss_mb": 119.6
+     }
+    }
+   ],
+   "printed": [
+    "conditions_a at : error 1.7764e-15 bound 1.3333e-08",
+    "interfaces_a at : error 1.7764e-15 bound 1.3333e-08",
+    "potential_v_on_contact at : error 4.3368e-18 bound 1.0000e-11",
+    "power_w at : error 2.7756e-17 bound 1.3333e-10"
+   ]
+  },
+  {
+   "runner": "test_cad_physics_runner",
+   "case": "TH1b",
+   "passed": true,
+   "meshes": [
+    {
+     "tetrahedra": 6401,
+     "nodes": 1694,
+     "reused": false
+    },
+    {
+     "tetrahedra": 6401,
+     "nodes": 1694,
+     "reused": true
+    },
+    {
+     "tetrahedra": 6401,
+     "nodes": 1694,
+     "reused": true
+    },
+    {
+     "tetrahedra": 6401,
+     "nodes": 1694,
+     "reused": true
+    },
+    {
+     "tetrahedra": 6401,
+     "nodes": 1694,
+     "reused": true
+    },
+    {
+     "tetrahedra": 6401,
+     "nodes": 1694,
+     "reused": true
+    },
+    {
+     "tetrahedra": 6401,
+     "nodes": 1694,
+     "reused": true
+    },
+    {
+     "tetrahedra": 6401,
+     "nodes": 1694,
+     "reused": true
+    },
+    {
+     "tetrahedra": 6401,
+     "nodes": 1694,
+     "reused": true
+    },
+    {
+     "tetrahedra": 6401,
+     "nodes": 1694,
+     "reused": true
+    },
+    {
+     "tetrahedra": 6401,
+     "nodes": 1694,
+     "reused": true
+    },
+    {
+     "tetrahedra": 6401,
+     "nodes": 1694,
+     "reused": true
+    }
+   ],
+   "records": [
+    {
+     "result": "cad-transient-heat-v2",
+     "tetrahedra": 6401,
+     "nodes": 1694,
+     "measured": {
+      "elapsed_s": 3.402,
+      "phases": {
+       "mesh": 1.801,
+       "heat": 0.642
+      },
+      "max_rss_mb": 125.8
+     }
+    },
+    {
+     "result": "cad-transient-heat-v2",
+     "tetrahedra": 6401,
+     "nodes": 1694,
+     "measured": {
+      "elapsed_s": 1.725,
+      "phases": {
+       "mesh": 0.096,
+       "heat": 0.751
+      },
+      "max_rss_mb": 126.2
+     }
+    },
+    {
+     "result": "cad-transient-heat-v2",
+     "tetrahedra": 6401,
+     "nodes": 1694,
+     "measured": {
+      "elapsed_s": 1.797,
+      "phases": {
+       "mesh": 0.093,
+       "heat": 0.854
+      },
+      "max_rss_mb": 127.8
+     }
+    },
+    {
+     "result": "cad-transient-heat-v2",
+     "tetrahedra": 6401,
+     "nodes": 1694,
+     "measured": {
+      "elapsed_s": 2.127,
+      "phases": {
+       "mesh": 0.094,
+       "heat": 1.174
+      },
+      "max_rss_mb": 128.8
+     }
+    },
+    {
+     "result": "cad-transient-heat-v2",
+     "tetrahedra": 6401,
+     "nodes": 1694,
+     "measured": {
+      "elapsed_s": 1.564,
+      "phases": {
+       "mesh": 0.086,
+       "heat": 0.633
+      },
+      "max_rss_mb": 126.4
+     }
+    },
+    {
+     "result": "cad-transient-heat-v2",
+     "tetrahedra": 6401,
+     "nodes": 1694,
+     "measured": {
+      "elapsed_s": 1.905,
+      "phases": {
+       "mesh": 0.112,
+       "heat": 0.776
+      },
+      "max_rss_mb": 126.5
+     }
+    },
+    {
+     "result": "cad-transient-heat-v2",
+     "tetrahedra": 6401,
+     "nodes": 1694,
+     "measured": {
+      "elapsed_s": 1.732,
+      "phases": {
+       "mesh": 0.092,
+       "heat": 0.826
+      },
+      "max_rss_mb": 127.6
+     }
+    },
+    {
+     "result": "cad-transient-heat-v2",
+     "tetrahedra": 6401,
+     "nodes": 1694,
+     "measured": {
+      "elapsed_s": 2.133,
+      "phases": {
+       "mesh": 0.082,
+       "heat": 1.211
+      },
+      "max_rss_mb": 129.7
+     }
+    },
+    {
+     "result": "cad-transient-heat-v2",
+     "tetrahedra": 6401,
+     "nodes": 1694,
+     "measured": {
+      "elapsed_s": 1.539,
+      "phases": {
+       "mesh": 0.087,
+       "heat": 0.653
+      },
+      "max_rss_mb": 125.6
+     }
+    },
+    {
+     "result": "cad-transient-heat-v2",
+     "tetrahedra": 6401,
+     "nodes": 1694,
+     "measured": {
+      "elapsed_s": 1.682,
+      "phases": {
+       "mesh": 0.085,
+       "heat": 0.779
+      },
+      "max_rss_mb": 126.6
+     }
+    },
+    {
+     "result": "cad-transient-heat-v2",
+     "tetrahedra": 6401,
+     "nodes": 1694,
+     "measured": {
+      "elapsed_s": 1.841,
+      "phases": {
+       "mesh": 0.084,
+       "heat": 0.868
+      },
+      "max_rss_mb": 127.8
+     }
+    },
+    {
+     "result": "cad-transient-heat-v2",
+     "tetrahedra": 6401,
+     "nodes": 1694,
+     "measured": {
+      "elapsed_s": 2.172,
+      "phases": {
+       "mesh": 0.092,
+       "heat": 1.167
+      },
+      "max_rss_mb": 129.8
+     }
+    }
+   ],
+   "printed": [
+    "balance: 1.680e-15 of the stored change (bound 1e-09)",
+    "balance: 1.841e-15 of the stored change (bound 1e-09)",
+    "balance: 1.837e-15 of the stored change (bound 1e-09)",
+    "balance: 2.169e-15 of the stored change (bound 1e-09)",
+    "balance: 6.854e-16 of the stored change (bound 1e-09)",
+    "balance: 1.467e-15 of the stored change (bound 1e-09)",
+    "balance: 9.922e-16 of the stored change (bound 1e-09)",
+    "balance: 1.043e-15 of the stored change (bound 1e-09)",
+    "balance: 6.799e-16 of the stored change (bound 1e-09)",
+    "balance: 8.447e-16 of the stored change (bound 1e-09)",
+    "balance: 1.516e-15 of the stored change (bound 1e-09)",
+    "balance: 1.177e-15 of the stored change (bound 1e-09)"
+   ]
+  },
+  {
+   "runner": "test_cad_physics_runner",
+   "case": "TH1c",
+   "passed": true,
+   "meshes": [
+    {
+     "tetrahedra": 6401,
+     "nodes": 1694,
+     "reused": false
+    },
+    {
+     "tetrahedra": 43127,
+     "nodes": 9444,
+     "reused": false
+    },
+    {
+     "tetrahedra": 318822,
+     "nodes": 62011,
+     "reused": false
+    }
+   ],
+   "records": [
+    {
+     "result": "cad-transient-heat-v2",
+     "tetrahedra": 6401,
+     "nodes": 1694,
+     "measured": {
+      "elapsed_s": 4.08,
+      "phases": {
+       "mesh": 2.041,
+       "heat": 1.04
+      },
+      "max_rss_mb": 128.1
+     }
+    },
+    {
+     "result": "cad-transient-heat-v2",
+     "tetrahedra": 43127,
+     "nodes": 9444,
+     "measured": {
+      "elapsed_s": 15.254,
+      "phases": {
+       "mesh": 6.622,
+       "heat": 7.738
+      },
+      "max_rss_mb": 209.4
+     }
+    },
+    {
+     "result": "cad-transient-heat-v2",
+     "tetrahedra": 318822,
+     "nodes": 62011,
+     "measured": {
+      "elapsed_s": 323.16,
+      "phases": {
+       "mesh": 43.339,
+       "heat": 278.862
+      },
+      "max_rss_mb": 1555.3
+     }
+    }
+   ],
+   "printed": [
+    "balance: 1.836e-15 of the stored change (bound 1e-09)",
+    "balance: 2.147e-15 of the stored change (bound 1e-09)",
+    "balance: 2.355e-15 of the stored change (bound 1e-09)",
+    "temperature_k_on_faces: h order 2.558 (min 1.5), finest error 9.6894e-02 bound 1.8642e-01",
+    "stored_j: h order 2.093 (min 1.5), finest error 1.3602e-02 bound 1.5228e-01"
+   ]
+  },
+  {
+   "runner": "test_cad_physics_runner",
+   "case": "TH3c",
+   "passed": true,
+   "meshes": [
+    {
+     "tetrahedra": 6401,
+     "nodes": 1694,
+     "reused": false
+    },
+    {
+     "tetrahedra": 43127,
+     "nodes": 9444,
+     "reused": false
+    },
+    {
+     "tetrahedra": 318822,
+     "nodes": 62011,
+     "reused": false
+    }
+   ],
+   "records": [
+    {
+     "result": "cad-transient-heat-v2",
+     "tetrahedra": 6401,
+     "nodes": 1694,
+     "measured": {
+      "elapsed_s": 3.411,
+      "phases": {
+       "mesh": 1.709,
+       "heat": 0.897
+      },
+      "max_rss_mb": 128.5
+     }
+    },
+    {
+     "result": "cad-transient-heat-v2",
+     "tetrahedra": 43127,
+     "nodes": 9444,
+     "measured": {
+      "elapsed_s": 14.9,
+      "phases": {
+       "mesh": 6.536,
+       "heat": 7.527
+      },
+      "max_rss_mb": 211.6
+     }
+    },
+    {
+     "result": "cad-transient-heat-v2",
+     "tetrahedra": 318822,
+     "nodes": 62011,
+     "measured": {
+      "elapsed_s": 323.898,
+      "phases": {
+       "mesh": 42.81,
+       "heat": 280.078
+      },
+      "max_rss_mb": 1595.8
+     }
+    }
+   ],
+   "printed": [
+    "balance: 9.213e-15 of the stored change (bound 1e-09)",
+    "balance: 6.590e-15 of the stored change (bound 1e-09)",
+    "balance: 6.766e-15 of the stored change (bound 1e-09)",
+    "stored_j: h order 2.088 (min 1.5), finest error 1.6116e-03 bound 3.4628e-02"
+   ]
+  },
+  {
+   "runner": "test_cad_physics_runner",
+   "case": "TH2b",
+   "passed": true,
+   "meshes": [
+    {
+     "tetrahedra": 1017,
+     "nodes": 349,
+     "reused": false
+    },
+    {
+     "tetrahedra": 1017,
+     "nodes": 349,
+     "reused": true
+    },
+    {
+     "tetrahedra": 1017,
+     "nodes": 349,
+     "reused": true
+    },
+    {
+     "tetrahedra": 1017,
+     "nodes": 349,
+     "reused": true
+    }
+   ],
+   "records": [
+    {
+     "result": "cad-transient-heat-v2",
+     "tetrahedra": 1017,
+     "nodes": 349,
+     "measured": {
+      "elapsed_s": 2.069,
+      "phases": {
+       "mesh": 1.045,
+       "heat": 0.224
+      },
+      "max_rss_mb": 117.6
+     }
+    },
+    {
+     "result": "cad-transient-heat-v2",
+     "tetrahedra": 1017,
+     "nodes": 349,
+     "measured": {
+      "elapsed_s": 1.098,
+      "phases": {
+       "mesh": 0.029,
+       "heat": 0.263
+      },
+      "max_rss_mb": 117.7
+     }
+    },
+    {
+     "result": "cad-transient-heat-v2",
+     "tetrahedra": 1017,
+     "nodes": 349,
+     "measured": {
+      "elapsed_s": 1.163,
+      "phases": {
+       "mesh": 0.03,
+       "heat": 0.307
+      },
+      "max_rss_mb": 118.1
+     }
+    },
+    {
+     "result": "cad-transient-heat-v2",
+     "tetrahedra": 1017,
+     "nodes": 349,
+     "measured": {
+      "elapsed_s": 1.325,
+      "phases": {
+       "mesh": 0.028,
+       "heat": 0.433
+      },
+      "max_rss_mb": 118.6
+     }
+    }
+   ],
+   "printed": [
+    "balance: 4.830e-15 of the stored change (bound 1e-09)",
+    "balance: 9.930e-16 of the stored change (bound 1e-09)",
+    "balance: 1.402e-15 of the stored change (bound 1e-09)",
+    "balance: 1.070e-15 of the stored change (bound 1e-09)",
+    "   finest error 1.9741e-01 bound 5.1648e-01",
+    "   finest error 2.3996e-01 bound 6.2722e-01",
+    "   finest error 1.7717e-01 bound 4.6251e-01"
+   ]
+  },
+  {
+   "runner": "test_cad_physics_runner",
+   "case": "TH4b",
+   "passed": true,
+   "meshes": [
+    {
+     "tetrahedra": 6623,
+     "nodes": 1812,
+     "reused": false
+    }
+   ],
+   "records": [
+    {
+     "result": "cad-transient-heat-v2",
+     "tetrahedra": 6623,
+     "nodes": 1812,
+     "measured": {
+      "elapsed_s": 4.253,
+      "phases": {
+       "mesh": 1.795,
+       "heat": 1.596
+      },
+      "max_rss_mb": 134.1
+     }
+    }
+   ],
+   "printed": [
+    "balance: 7.562e-15 of the stored change (bound 1e-09)",
+    "mesh volume: error 1.5389e+00 bound 3.1004e+00 mm3",
+    "mesh area: error 5.5770e-01 bound 1.2403e+00 mm2",
+    "mean_temperature_k at 166.66666666666666: error 2.4131e-01 bound 5.0428e-01",
+    "mesh volume: error 1.5389e+00 bound 3.1004e+00 mm3",
+    "mesh area: error 5.5770e-01 bound 1.2403e+00 mm2",
+    "mean_temperature_k at 333.3333333333333: error 1.7800e-01 bound 3.7183e-01"
+   ]
+  },
+  {
+   "runner": "test_cad_physics_runner",
+   "case": "TH1d",
+   "passed": true,
+   "meshes": [
+    {
+     "tetrahedra": 6401,
+     "nodes": 1694,
+     "reused": false
+    },
+    {
+     "tetrahedra": 43127,
+     "nodes": 9444,
+     "reused": false
+    },
+    {
+     "tetrahedra": 318822,
+     "nodes": 62011,
+     "reused": false
+    }
+   ],
+   "records": [
+    {
+     "result": "cad-transient-heat-v2",
+     "tetrahedra": 6401,
+     "nodes": 1694,
+     "measured": {
+      "elapsed_s": 3.612,
+      "phases": {
+       "mesh": 1.779,
+       "heat": 0.952
+      },
+      "max_rss_mb": 128.3
+     }
+    },
+    {
+     "result": "cad-transient-heat-v2",
+     "tetrahedra": 43127,
+     "nodes": 9444,
+     "measured": {
+      "elapsed_s": 14.732,
+      "phases": {
+       "mesh": 6.487,
+       "heat": 7.379
+      },
+      "max_rss_mb": 209.1
+     }
+    },
+    {
+     "result": "cad-transient-heat-v2",
+     "tetrahedra": 318822,
+     "nodes": 62011,
+     "measured": {
+      "elapsed_s": 308.886,
+      "phases": {
+       "mesh": 41.137,
+       "heat": 266.774
+      },
+      "max_rss_mb": 1539.3
+     }
+    }
+   ],
+   "printed": [
+    "balance: 1.836e-15 of the stored change (bound 1e-09)",
+    "balance: 2.147e-15 of the stored change (bound 1e-09)",
+    "balance: 2.355e-15 of the stored change (bound 1e-09)",
+    "temperature_k_on_faces: h order 2.558 (min 1.5), finest error 9.6894e-02 bound 2.7503e-01",
+    "stored_j: h order 2.093 (min 1.5), finest error 1.3602e-02 bound 3.5924e-01"
+   ]
+  },
+  {
+   "runner": "test_cad_physics_runner",
+   "case": "TH3d",
+   "passed": true,
+   "meshes": [
+    {
+     "tetrahedra": 6401,
+     "nodes": 1694,
+     "reused": false
+    },
+    {
+     "tetrahedra": 43127,
+     "nodes": 9444,
+     "reused": false
+    },
+    {
+     "tetrahedra": 318822,
+     "nodes": 62011,
+     "reused": false
+    }
+   ],
+   "records": [
+    {
+     "result": "cad-transient-heat-v2",
+     "tetrahedra": 6401,
+     "nodes": 1694,
+     "measured": {
+      "elapsed_s": 3.274,
+      "phases": {
+       "mesh": 1.689,
+       "heat": 0.848
+      },
+      "max_rss_mb": 128.6
+     }
+    },
+    {
+     "result": "cad-transient-heat-v2",
+     "tetrahedra": 43127,
+     "nodes": 9444,
+     "measured": {
+      "elapsed_s": 14.643,
+      "phases": {
+       "mesh": 6.531,
+       "heat": 7.293
+      },
+      "max_rss_mb": 212.4
+     }
+    },
+    {
+     "result": "cad-transient-heat-v2",
+     "tetrahedra": 318822,
+     "nodes": 62011,
+     "measured": {
+      "elapsed_s": 313.222,
+      "phases": {
+       "mesh": 40.483,
+       "heat": 271.877
+      },
+      "max_rss_mb": 1595.9
+     }
+    }
+   ],
+   "printed": [
+    "balance: 9.213e-15 of the stored change (bound 1e-09)",
+    "balance: 6.590e-15 of the stored change (bound 1e-09)",
+    "balance: 6.766e-15 of the stored change (bound 1e-09)",
+    "stored_j: h order 2.088 (min 1.5), finest error 1.6116e-03 bound 8.6968e-02"
+   ]
+  },
+  {
+   "runner": "test_cad_structure_runner",
+   "case": "EL1",
+   "passed": true,
+   "meshes": [
+    {
+     "tetrahedra": 1017,
+     "nodes": 349,
+     "reused": false
+    }
+   ],
+   "records": [
+    {
+     "result": "cad-structural-v2",
+     "tetrahedra": 1017,
+     "nodes": 349,
+     "measured": {
+      "elapsed_s": 1.862,
+      "phases": {
+       "mesh": 0.984,
+       "structure": 0.03
+      },
+      "max_rss_mb": 121.9
+     }
+    }
+   ],
+   "printed": [
+    "displacement_nodal_max_error_mm: error 6.0986e-20 bound 2.0000e-14",
+    "face_mean_displacement_mm: error 2.4286e-17 bound 2.0000e-11",
+    "principal_stress_pa: error 3.0100e-06 bound 2.0000e-01",
+    "von_mises_pa: error 3.2485e-06 bound 2.0000e-01",
+    "reactions_n: error 9.0949e-12 bound 1.0000e-05",
+    "loads_n: error 0.0000e+00 bound 1.0000e-05",
+    "load_work_j: error 2.2204e-16 bound 2.0000e-10",
+    "strain_energy_j: error 2.3592e-16 bound 1.0000e-10"
+   ]
+  },
+  {
+   "runner": "test_cad_structure_runner",
+   "case": "EL2",
+   "passed": true,
+   "meshes": [
+    {
+     "tetrahedra": 6401,
+     "nodes": 1694,
+     "reused": false
+    }
+   ],
+   "records": [
+    {
+     "result": "cad-structural-v2",
+     "tetrahedra": 6401,
+     "nodes": 1694,
+     "measured": {
+      "elapsed_s": 2.62,
+      "phases": {
+       "mesh": 1.74,
+       "structure": 0.153
+      },
+      "max_rss_mb": 159.9
+     }
+    }
+   ],
+   "printed": [
+    "displacement_nodal_max_error_mm: error 3.7778e-19 bound 6.0000e-15",
+    "principal_stress_pa: error 3.2783e-06 bound 4.2308e-02",
+    "von_mises_pa: error 2.3618e-06 bound 5.7048e-02"
+   ]
+  },
+  {
+   "runner": "test_cad_structure_runner",
+   "case": "TE1",
+   "passed": true,
+   "meshes": [
+    {
+     "tetrahedra": 1017,
+     "nodes": 349,
+     "reused": false
+    }
+   ],
+   "records": [
+    {
+     "result": "cad-structural-v2",
+     "tetrahedra": 1017,
+     "nodes": 349,
+     "measured": {
+      "elapsed_s": 1.882,
+      "phases": {
+       "mesh": 1.013,
+       "heat": 0.015,
+       "structure": 0.059
+      },
+      "max_rss_mb": 123.6
+     }
+    }
+   ],
+   "printed": [
+    "displacement_nodal_max_error_mm: error 7.1151e-20 bound 2.4000e-14",
+    "face_mean_displacement_mm: error 2.0817e-17 bound 2.4000e-11",
+    "von_mises_pa: error 3.8870e-06 bound 2.4000e-01",
+    "reactions_n: error 2.5295e-12 bound 1.2000e-05"
+   ]
+  },
+  {
+   "runner": "test_cad_structure_runner",
+   "case": "TE2",
+   "passed": true,
+   "meshes": [
+    {
+     "tetrahedra": 1017,
+     "nodes": 349,
+     "reused": false
+    }
+   ],
+   "records": [
+    {
+     "result": "cad-structural-v2",
+     "tetrahedra": 1017,
+     "nodes": 349,
+     "measured": {
+      "elapsed_s": 1.799,
+      "phases": {
+       "mesh": 0.923,
+       "heat": 0.015,
+       "structure": 0.028
+      },
+      "max_rss_mb": 123.6
+     }
+    }
+   ],
+   "printed": [
+    "displacement_nodal_max_error_mm: error 3.7269e-20 bound 1.5600e-14",
+    "principal_stress_pa: error 2.9935e-06 bound 2.4000e-01",
+    "reactions_n: error 1.8190e-12 bound 1.2000e-05",
+    "reactions_n: error 5.4570e-12 bound 1.2000e-05"
+   ]
+  },
+  {
+   "runner": "test_cad_structure_runner",
+   "case": "TE3",
+   "passed": true,
+   "meshes": [
+    {
+     "tetrahedra": 1978,
+     "nodes": 579,
+     "reused": false
+    }
+   ],
+   "records": [
+    {
+     "result": "cad-structural-v2",
+     "tetrahedra": 1978,
+     "nodes": 579,
+     "measured": {
+      "elapsed_s": 1.9,
+      "phases": {
+       "mesh": 1.075,
+       "heat": 0.019,
+       "structure": 0.071
+      },
+      "max_rss_mb": 129.6
+     }
+    }
+   ],
+   "printed": [
+    "overlap_mm: error 1.5613e-17 bound 1.2000e-11",
+    "von_mises_pa: error 3.9901e-06 bound 2.4000e-01"
+   ]
+  },
+  {
+   "runner": "test_cad_structure_runner",
+   "case": "EL3",
+   "passed": true,
+   "meshes": [
+    {
+     "tetrahedra": 1734,
+     "nodes": 585,
+     "reused": false
+    },
+    {
+     "tetrahedra": 8260,
+     "nodes": 2244,
+     "reused": false
+    },
+    {
+     "tetrahedra": 55829,
+     "nodes": 12675,
+     "reused": false
+    }
+   ],
+   "records": [
+    {
+     "result": "cad-structural-v2",
+     "tetrahedra": 1734,
+     "nodes": 585,
+     "measured": {
+      "elapsed_s": 2.013,
+      "phases": {
+       "mesh": 1.151,
+       "structure": 0.038
+      },
+      "max_rss_mb": 126.5
+     }
+    },
+    {
+     "result": "cad-structural-v2",
+     "tetrahedra": 8260,
+     "nodes": 2244,
+     "measured": {
+      "elapsed_s": 3.377,
+      "phases": {
+       "mesh": 2.375,
+       "structure": 0.168
+      },
+      "max_rss_mb": 166.8
+     }
+    },
+    {
+     "result": "cad-structural-v2",
+     "tetrahedra": 55829,
+     "nodes": 12675,
+     "measured": {
+      "elapsed_s": 13.208,
+      "phases": {
+       "mesh": 9.649,
+       "structure": 2.698
+      },
+      "max_rss_mb": 470.5
+     }
+    }
+   ],
+   "printed": [
+    "face_mean_displacement_mm: values -0.1594987, -0.1837863, -0.1954546, errors 20.328%, 8.196%, 2.367%, order 1.792 (min 1.5), finest 2.367% bound 4.756%"
+   ]
+  },
+  {
+   "runner": "test_cad_structure_runner",
+   "case": "EL4",
+   "passed": true,
+   "meshes": [
+    {
+     "tetrahedra": 1086,
+     "nodes": 400,
+     "reused": false
+    },
+    {
+     "tetrahedra": 4854,
+     "nodes": 1501,
+     "reused": false
+    },
+    {
+     "tetrahedra": 30199,
+     "nodes": 7510,
+     "reused": false
+    }
+   ],
+   "records": [
+    {
+     "result": "cad-structural-v2",
+     "tetrahedra": 1086,
+     "nodes": 400,
+     "measured": {
+      "elapsed_s": 1.866,
+      "phases": {
+       "mesh": 0.949,
+       "structure": 0.029
+      },
+      "max_rss_mb": 122.4
+     }
+    },
+    {
+     "result": "cad-structural-v2",
+     "tetrahedra": 4854,
+     "nodes": 1501,
+     "measured": {
+      "elapsed_s": 2.675,
+      "phases": {
+       "mesh": 1.703,
+       "structure": 0.095
+      },
+      "max_rss_mb": 146.4
+     }
+    },
+    {
+     "result": "cad-structural-v2",
+     "tetrahedra": 30199,
+     "nodes": 7510,
+     "measured": {
+      "elapsed_s": 7.314,
+      "phases": {
+       "mesh": 5.537,
+       "structure": 0.946
+      },
+      "max_rss_mb": 304.0
+     }
+    }
+   ],
+   "printed": [
+    "face_mean_displacement_mm: values -0.167771, -0.186528, -0.1956017, errors 16.196%, 6.826%, 2.294%, order 1.573 (min 1.5), finest 2.294% bound 4.609%"
+   ]
+  },
+  {
+   "runner": "test_cad_structure_runner",
+   "case": "EL5",
+   "passed": true,
+   "meshes": [
+    {
+     "tetrahedra": 805,
+     "nodes": 282,
+     "reused": false
+    },
+    {
+     "tetrahedra": 5088,
+     "nodes": 1339,
+     "reused": false
+    },
+    {
+     "tetrahedra": 33887,
+     "nodes": 7480,
+     "reused": false
+    },
+    {
+     "tetrahedra": 805,
+     "nodes": 282,
+     "reused": true
+    },
+    {
+     "tetrahedra": 5088,
+     "nodes": 1339,
+     "reused": true
+    },
+    {
+     "tetrahedra": 33887,
+     "nodes": 7480,
+     "reused": true
+    }
+   ],
+   "records": [
+    {
+     "result": "cad-structural-v2",
+     "tetrahedra": 805,
+     "nodes": 282,
+     "measured": {
+      "elapsed_s": 2.044,
+      "phases": {
+       "mesh": 1.091,
+       "structure": 0.025
+      },
+      "max_rss_mb": 120.9
+     }
+    },
+    {
+     "result": "cad-structural-v2",
+     "tetrahedra": 5088,
+     "nodes": 1339,
+     "measured": {
+      "elapsed_s": 2.681,
+      "phases": {
+       "mesh": 1.647,
+       "structure": 0.132
+      },
+      "max_rss_mb": 149.6
+     }
+    },
+    {
+     "result": "cad-structural-v2",
+     "tetrahedra": 33887,
+     "nodes": 7480,
+     "measured": {
+      "elapsed_s": 7.168,
+      "phases": {
+       "mesh": 4.96,
+       "structure": 1.374
+      },
+      "max_rss_mb": 326.9
+     }
+    },
+    {
+     "result": "cad-structural-v2",
+     "tetrahedra": 805,
+     "nodes": 282,
+     "measured": {
+      "elapsed_s": 0.893,
+      "phases": {
+       "mesh": 0.052,
+       "structure": 0.023
+      },
+      "max_rss_mb": 121.1
+     }
+    },
+    {
+     "result": "cad-structural-v2",
+     "tetrahedra": 5088,
+     "nodes": 1339,
+     "measured": {
+      "elapsed_s": 1.01,
+      "phases": {
+       "mesh": 0.109,
+       "structure": 0.123
+      },
+      "max_rss_mb": 149.6
+     }
+    },
+    {
+     "result": "cad-structural-v2",
+     "tetrahedra": 33887,
+     "nodes": 7480,
+     "measured": {
+      "elapsed_s": 2.853,
+      "phases": {
+       "mesh": 0.486,
+       "structure": 1.462
+      },
+      "max_rss_mb": 328.6
+     }
+    }
+   ],
+   "printed": [
+    "radial_displacement_mean_mm: values 0.01415844, 0.0144129, 0.01447816, errors 2.356%, 0.601%, 0.151%, order 1.996 (min 1.5), finest 0.151% bound 0.301%",
+    "radial_displacement_max_error_mm: values 0.0005843058, 0.0001814392, 4.518878e-05, errors 4.030%, 1.251%, 0.312%, order 2.005 (min 1.5), finest 0.312% bound 0.623%"
+   ]
+  },
+  {
+   "runner": "test_cad_structure_runner",
+   "case": "EL6",
+   "passed": true,
+   "meshes": [
+    {
+     "tetrahedra": 805,
+     "nodes": 282,
+     "reused": false
+    },
+    {
+     "tetrahedra": 5088,
+     "nodes": 1339,
+     "reused": false
+    },
+    {
+     "tetrahedra": 33887,
+     "nodes": 7480,
+     "reused": false
+    },
+    {
+     "tetrahedra": 805,
+     "nodes": 282,
+     "reused": true
+    },
+    {
+     "tetrahedra": 5088,
+     "nodes": 1339,
+     "reused": true
+    },
+    {
+     "tetrahedra": 33887,
+     "nodes": 7480,
+     "reused": true
+    }
+   ],
+   "records": [
+    {
+     "result": "cad-structural-v2",
+     "tetrahedra": 805,
+     "nodes": 282,
+     "measured": {
+      "elapsed_s": 1.811,
+      "phases": {
+       "mesh": 0.981,
+       "structure": 0.023
+      },
+      "max_rss_mb": 121.1
+     }
+    },
+    {
+     "result": "cad-structural-v2",
+     "tetrahedra": 5088,
+     "nodes": 1339,
+     "measured": {
+      "elapsed_s": 2.3,
+      "phases": {
+       "mesh": 1.453,
+       "structure": 0.122
+      },
+      "max_rss_mb": 150.0
+     }
+    },
+    {
+     "result": "cad-structural-v2",
+     "tetrahedra": 33887,
+     "nodes": 7480,
+     "measured": {
+      "elapsed_s": 9.662,
+      "phases": {
+       "mesh": 4.804,
+       "structure": 4.086
+      },
+      "max_rss_mb": 390.8
+     }
+    },
+    {
+     "result": "cad-structural-v2",
+     "tetrahedra": 805,
+     "nodes": 282,
+     "measured": {
+      "elapsed_s": 0.807,
+      "phases": {
+       "mesh": 0.051,
+       "structure": 0.022
+      },
+      "max_rss_mb": 121.3
+     }
+    },
+    {
+     "result": "cad-structural-v2",
+     "tetrahedra": 5088,
+     "nodes": 1339,
+     "measured": {
+      "elapsed_s": 0.966,
+      "phases": {
+       "mesh": 0.103,
+       "structure": 0.127
+      },
+      "max_rss_mb": 150.1
+     }
+    },
+    {
+     "result": "cad-structural-v2",
+     "tetrahedra": 33887,
+     "nodes": 7480,
+     "measured": {
+      "elapsed_s": 6.172,
+      "phases": {
+       "mesh": 0.482,
+       "structure": 4.849
+      },
+      "max_rss_mb": 393.7
+     }
+    }
+   ],
+   "printed": [
+    "radial_displacement_mean_mm: values 0.01402996, 0.0149459, 0.01529422, errors 9.191%, 3.263%, 1.008%, order 1.694 (min 1.5), finest 1.008% bound 2.016%",
+    "radial_displacement_max_error_mm: values 0.002317131, 0.001026477, 0.0003428992, errors 14.998%, 6.644%, 2.219%, order 1.582 (min 1.5), finest 2.219% bound 4.439%"
+   ]
+  },
+  {
+   "runner": "test_cad_structure_runner",
+   "case": "EL7",
+   "passed": true,
+   "meshes": [
+    {
+     "tetrahedra": 2104,
+     "nodes": 752,
+     "reused": false
+    },
+    {
+     "tetrahedra": 11858,
+     "nodes": 3416,
+     "reused": false
+    },
+    {
+     "tetrahedra": 71294,
+     "nodes": 17447,
+     "reused": false
+    }
+   ],
+   "records": [
+    {
+     "result": "cad-structural-v2",
+     "tetrahedra": 2104,
+     "nodes": 752,
+     "measured": {
+      "elapsed_s": 2.255,
+      "phases": {
+       "mesh": 1.376,
+       "structure": 0.047
+      },
+      "max_rss_mb": 128.8
+     }
+    },
+    {
+     "result": "cad-structural-v2",
+     "tetrahedra": 11858,
+     "nodes": 3416,
+     "measured": {
+      "elapsed_s": 4.007,
+      "phases": {
+       "mesh": 2.945,
+       "structure": 0.308
+      },
+      "max_rss_mb": 194.9
+     }
+    },
+    {
+     "result": "cad-structural-v2",
+     "tetrahedra": 71294,
+     "nodes": 17447,
+     "measured": {
+      "elapsed_s": 17.856,
+      "phases": {
+       "mesh": 12.373,
+       "structure": 4.644
+      },
+      "max_rss_mb": 637.0
+     }
+    }
+   ],
+   "printed": [
+    "face_mean_displacement_mm: values 0.01220913, 0.01227702, 0.01229537, errors 0.741%, 0.189%, 0.040%, order 1.887 (min 1.5), finest 0.040% bound 0.173%"
+   ]
+  },
+  {
+   "runner": "test_cad_structure_runner",
+   "case": "TE4",
+   "passed": true,
+   "meshes": [
+    {
+     "tetrahedra": 3494,
+     "nodes": 998,
+     "reused": false
+    },
+    {
+     "tetrahedra": 17850,
+     "nodes": 4334,
+     "reused": false
+    },
+    {
+     "tetrahedra": 112363,
+     "nodes": 24298,
+     "reused": false
+    }
+   ],
+   "records": [
+    {
+     "result": "cad-structural-v2",
+     "tetrahedra": 3494,
+     "nodes": 998,
+     "measured": {
+      "elapsed_s": 2.529,
+      "phases": {
+       "mesh": 1.56,
+       "heat": 0.028,
+       "structure": 0.111
+      },
+      "max_rss_mb": 139.1
+     }
+    },
+    {
+     "result": "cad-structural-v2",
+     "tetrahedra": 17850,
+     "nodes": 4334,
+     "measured": {
+      "elapsed_s": 5.439,
+      "phases": {
+       "mesh": 3.965,
+       "heat": 0.147,
+       "structure": 0.493
+      },
+      "max_rss_mb": 243.3
+     }
+    },
+    {
+     "result": "cad-structural-v2",
+     "tetrahedra": 112363,
+     "nodes": 24298,
+     "measured": {
+      "elapsed_s": 29.8,
+      "phases": {
+       "mesh": 18.16,
+       "heat": 0.494,
+       "structure": 10.224
+      },
+      "max_rss_mb": 1108.0
+     }
+    }
+   ],
+   "printed": [
+    "face_mean_displacement_mm: values -0.4754931, -0.6215504, -0.6739128, errors 31.301%, 10.199%, 2.634%, order 1.953 (min 1.5), finest 2.634% bound 5.334%"
+   ]
+  },
+  {
+   "runner": "test_cad_structure_runner",
+   "case": "RS1",
+   "passed": true,
+   "meshes": [
+    {
+     "tetrahedra": 1017,
+     "nodes": 349,
+     "reused": false
+    },
+    {
+     "tetrahedra": 1017,
+     "nodes": 349,
+     "reused": true
+    }
+   ],
+   "records": [
+    {
+     "result": "cad-structural-v2",
+     "tetrahedra": 1017,
+     "nodes": 349,
+     "measured": {
+      "elapsed_s": 1.735,
+      "phases": {
+       "mesh": 0.971,
+       "structure": 0.024
+      },
+      "max_rss_mb": 122.0
+     }
+    },
+    {
+     "result": "cad-structural-v2",
+     "tetrahedra": 1017,
+     "nodes": 349,
+     "measured": {
+      "elapsed_s": 0.773,
+      "phases": {
+       "mesh": 0.029,
+       "structure": 0.024
+      },
+      "max_rss_mb": 122.1
+     }
+    }
+   ],
+   "printed": [
+    "face_mean_displacement_mm: error 2.4286e-17 bound 2.0000e-11",
+    "face_mean_displacement_mm: error 4.8572e-17 bound 4.0000e-11"
+   ]
+  },
+  {
+   "runner": "test_cad_coupling_runner",
+   "case": "CJ1",
+   "passed": true,
+   "meshes": [
+    {
+     "tetrahedra": 1017,
+     "nodes": 349,
+     "reused": false
+    },
+    {
+     "tetrahedra": 1017,
+     "nodes": 349,
+     "reused": true
+    },
+    {
+     "tetrahedra": 1017,
+     "nodes": 349,
+     "reused": true
+    },
+    {
+     "tetrahedra": 1017,
+     "nodes": 349,
+     "reused": true
+    }
+   ],
+   "records": [
+    {
+     "result": "cad-joule-v3",
+     "tetrahedra": 1017,
+     "nodes": 349,
+     "measured": {
+      "elapsed_s": 30.977,
+      "phases": {
+       "mesh": 1.024,
+       "electric": 28.93,
+       "heat": 0.267
+      },
+      "max_rss_mb": 120.8
+     }
+    },
+    {
+     "result": "cad-joule-v3",
+     "tetrahedra": 1017,
+     "nodes": 349,
+     "measured": {
+      "elapsed_s": 51.23,
+      "phases": {
+       "mesh": 0.028,
+       "electric": 49.934,
+       "heat": 0.479
+      },
+      "max_rss_mb": 122.0
+     }
+    },
+    {
+     "result": "cad-joule-v3",
+     "tetrahedra": 1017,
+     "nodes": 349,
+     "measured": {
+      "elapsed_s": 85.059,
+      "phases": {
+       "mesh": 0.027,
+       "electric": 83.384,
+       "heat": 0.819
+      },
+      "max_rss_mb": 125.9
+     }
+    },
+    {
+     "result": "cad-joule-v3",
+     "tetrahedra": 1017,
+     "nodes": 349,
+     "measured": {
+      "elapsed_s": 171.989,
+      "phases": {
+       "mesh": 0.028,
+       "electric": 169.512,
+       "heat": 1.616
+      },
+      "max_rss_mb": 134.1
+     }
+    }
+   ],
+   "printed": [
+    "current_a: error 1.7192e-11 bound 1.3730e-07",
+    "balance_w: 3.439e-14 bound 2.746e-10",
+    "current_a: error 1.3509e-11 bound 1.3660e-07",
+    "balance_w: 3.209e-14 bound 2.732e-10",
+    "current_a: error 4.2355e-11 bound 1.3626e-07",
+    "balance_w: 2.853e-14 bound 2.725e-10",
+    "current_a: error 1.3323e-12 bound 1.3608e-07",
+    "balance_w: 5.046e-14 bound 2.722e-10"
+   ]
+  },
+  {
+   "runner": "test_cad_coupling_runner",
+   "case": "CT1",
+   "passed": true,
+   "meshes": [
+    {
+     "tetrahedra": 1017,
+     "nodes": 349,
+     "reused": false
+    }
+   ],
+   "records": [
+    {
+     "result": "cad-structural-v3",
+     "tetrahedra": 1017,
+     "nodes": 349,
+     "measured": {
+      "elapsed_s": 1.839,
+      "phases": {
+       "mesh": 0.981,
+       "heat": 0.014,
+       "structure": 0.06
+      },
+      "max_rss_mb": 123.7
+     }
+    }
+   ],
+   "printed": [
+    "displacement_nodal_max_error_mm: error 6.7763e-20 bound 2.7333e-14",
+    "face_mean_displacement_mm: error 2.4286e-17 bound 2.7333e-11",
+    "face_mean_displacement_mm: error 6.9389e-18 bound 1.3667e-11",
+    "thermal_strain_extremes: error 0.0000e+00 bound 1.3667e-12",
+    "von_mises_pa: error 4.1877e-06 bound 2.7333e-01"
+   ]
+  },
+  {
+   "runner": "test_cad_coupling_runner",
+   "case": "CT2",
+   "passed": true,
+   "meshes": [
+    {
+     "tetrahedra": 1017,
+     "nodes": 349,
+     "reused": false
+    }
+   ],
+   "records": [
+    {
+     "result": "cad-structural-v3",
+     "tetrahedra": 1017,
+     "nodes": 349,
+     "measured": {
+      "elapsed_s": 1.861,
+      "phases": {
+       "mesh": 0.955,
+       "heat": 0.015,
+       "structure": 0.067
+      },
+      "max_rss_mb": 123.7
+     }
+    }
+   ],
+   "printed": [
+    "principal_stress_pa: error 2.2198e-06 bound 2.4600e-01",
+    "von_mises_pa: error 2.2352e-06 bound 2.4600e-01",
+    "reactions_n: error 5.4570e-12 bound 1.2300e-05",
+    "reactions_n: error 0.0000e+00 bound 1.2300e-05",
+    "thermal_strain_extremes: error 0.0000e+00 bound 1.3667e-12"
+   ]
+  },
+  {
+   "runner": "test_cad_coupling_runner",
+   "case": "CE7",
+   "passed": true,
+   "meshes": [
+    {
+     "tetrahedra": 1017,
+     "nodes": 349,
+     "reused": false
+    },
+    {
+     "tetrahedra": 1017,
+     "nodes": 349,
+     "reused": true
+    }
+   ],
+   "records": [
+    {
+     "result": "cad-structural-v3",
+     "tetrahedra": 1017,
+     "nodes": 349,
+     "measured": {
+      "elapsed_s": 3.583,
+      "phases": {
+       "mesh": 1.028,
+       "heat": 0.15,
+       "structure": 1.577
+      },
+      "max_rss_mb": 130.8
+     }
+    },
+    {
+     "result": "cad-structural-v2",
+     "tetrahedra": 1017,
+     "nodes": 349,
+     "measured": {
+      "elapsed_s": 1.045,
+      "phases": {
+       "mesh": 0.03,
+       "heat": 0.131,
+       "structure": 0.065
+      },
+      "max_rss_mb": 123.4
+     }
+    }
+   ],
+   "printed": [
+    "temperature_k_in_body at 5.0 s: error 1.0544e-10 bound 3.0500e-07",
+    "temperature_k_in_body at 10.0 s: error 1.9332e-10 bound 3.1000e-07",
+    "thermoelastic_w_each_interval: error 7.0292e-11 bound 1.8000e-09",
+    "stored_j at 10.0 s: error 3.8654e-10 bound 2.0000e-08",
+    "balance_w: 7.150e-14 bound 3.800e-09",
+    "face_mean_displacement_mm at 10.0 s: error 3.1241e-12 bound 2.0000e-10",
+    "von_mises_pa at 10.0 s: error 1.4776e-07 bound 1.0000e-02"
+   ]
+  },
+  {
+   "runner": "test_cad_coupling_runner",
+   "case": "CE9",
+   "passed": true,
+   "meshes": [
+    {
+     "tetrahedra": 1017,
+     "nodes": 349,
+     "reused": false
+    }
+   ],
+   "records": [
+    {
+     "result": "cad-structural-v3",
+     "tetrahedra": 1017,
+     "nodes": 349,
+     "measured": {
+      "elapsed_s": 2.193,
+      "phases": {
+       "mesh": 0.985,
+       "heat": 0.085,
+       "structure": 0.316
+      },
+      "max_rss_mb": 130.9
+     }
+    }
+   ],
+   "printed": [
+    "temperature_k_in_body at 10.0 s: error 0.0000e+00 bound 3.1900e-07",
+    "thermoelastic_w_each_interval: error 4.0676e-31 bound 3.8000e-09",
+    "stored_j at 10.0 s: error 0.0000e+00 bound 3.8000e-08",
+    "principal_stress_pa at 10.0 s: error 5.9605e-08 bound 3.8000e-02"
+   ]
+  },
+  {
+   "runner": "test_cad_coupling_runner",
+   "case": "CE8",
+   "passed": true,
+   "meshes": [
+    {
+     "tetrahedra": 198,
+     "nodes": 86,
+     "reused": false
+    },
+    {
+     "tetrahedra": 1277,
+     "nodes": 396,
+     "reused": false
+    },
+    {
+     "tetrahedra": 8199,
+     "nodes": 2063,
+     "reused": false
+    }
+   ],
+   "records": [
+    {
+     "result": "cad-structural-v3",
+     "tetrahedra": 198,
+     "nodes": 86,
+     "measured": {
+      "elapsed_s": 12.92,
+      "phases": {
+       "mesh": 0.821,
+       "heat": 0.497,
+       "structure": 10.76
+      },
+      "max_rss_mb": 126.9
+     }
+    },
+    {
+     "result": "cad-structural-v3",
+     "tetrahedra": 1277,
+     "nodes": 396,
+     "measured": {
+      "elapsed_s": 49.579,
+      "phases": {
+       "mesh": 1.049,
+       "heat": 1.632,
+       "structure": 46.084
+      },
+      "max_rss_mb": 177.5
+     }
+    },
+    {
+     "result": "cad-structural-v3",
+     "tetrahedra": 8199,
+     "nodes": 2063,
+     "measured": {
+      "elapsed_s": 436.589,
+      "phases": {
+       "mesh": 2.17,
+       "heat": 9.476,
+       "structure": 424.14
+      },
+      "max_rss_mb": 494.9
+     }
+    }
+   ],
+   "printed": [
+    "balance_w: 7.441e-14 bound 6.217e-10",
+    "balance_w: 6.595e-14 bound 9.542e-10",
+    "balance_w: 5.794e-14 bound 1.202e-09",
+    "temperature_k_on_faces: h order 3.774 (min 1.5), finest error 6.6196e-03 bound 2.8955e-02; wrong capacities {'rho_c': 301.5031118984665, 'rho_c_eps': 303.9319618278091}",
+    "face_mean_displacement_mm: h order 2.933 (min 1.5), finest error 9.6583e-06 bound 1.1796e-04; wrong capacities {'rho_c': 301.5031118984665, 'rho_c_eps': 303.9319618278091}"
+   ]
+  },
+  {
+   "runner": "test_cad_coupling_runner",
+   "case": "CA1",
+   "passed": true,
+   "meshes": [
+    {
+     "tetrahedra": 1990,
+     "nodes": 654,
+     "reused": false
+    }
+   ],
+   "records": [
+    {
+     "result": "cad-joule-v3",
+     "tetrahedra": 1990,
+     "nodes": 654,
+     "measured": {
+      "elapsed_s": 97.453,
+      "phases": {
+       "mesh": 1.21,
+       "electric": 94.639,
+       "heat": 0.801
+      },
+      "max_rss_mb": 129.0
+     }
+    }
+   ],
+   "printed": [
+    "temperature_k_in_body at 1000.0 s: error 2.8570e-10 bound 1.0000e-06",
+    "current_a: error 2.7674e-11 bound 1.3660e-07",
+    "interface_current_a: error 2.7773e-11 bound 1.3660e-07",
+    "interface_w: error 1.3354e-14 bound 8.0000e-10"
+   ]
+  },
+  {
+   "runner": "test_cad_coupling_runner",
+   "case": "C3F",
+   "passed": true,
+   "meshes": [
+    {
+     "tetrahedra": 1017,
+     "nodes": 349,
+     "reused": false
+    }
+   ],
+   "records": [
+    {
+     "result": "cad-structural-v3",
+     "tetrahedra": 1017,
+     "nodes": 349,
+     "measured": {
+      "elapsed_s": 51.736,
+      "phases": {
+       "mesh": 0.911,
+       "heat": 0.388,
+       "electric": 41.204,
+       "structure": 8.476
+      },
+      "max_rss_mb": 167.8
+     }
+    }
+   ],
+   "printed": [
+    "temperature_k_in_body at 1000.0 s: error 2.5705e-10 bound 1.0000e-06",
+    "current_a: error 3.8526e-11 bound 8.2540e-08",
+    "thermoelastic_w_each_interval: error 7.3956e-32 bound 2.0000e-10",
+    "principal_stress_pa at 1000.0 s: error 5.1415e-04 bound 1.3016e+02"
+   ]
+  },
+  {
+   "runner": "test_cad_assembly_runner",
+   "case": "AS2",
+   "passed": true,
+   "meshes": [
+    {
+     "tetrahedra": 2085,
+     "nodes": 710,
+     "reused": false
+    }
+   ],
+   "records": [
+    {
+     "result": "cad-steady-heat-v4",
+     "tetrahedra": 2085,
+     "nodes": 710,
+     "measured": {
+      "elapsed_s": 1.915,
+      "phases": {
+       "mesh": 1.064,
+       "heat": 0.035
+      },
+      "max_rss_mb": 118.3
+     }
+    }
+   ],
+   "printed": [
+    "face_normal inst2:body3/extrude2/sketch1/side/right: error 7.272e-15 bound 1.000e-12",
+    "face_centroid_mm inst2:body3/extrude2/sketch1/side/right: error 2.132e-14 bound 1.000e-09",
+    "face_area_mm2 inst2:body3/extrude2/sketch1/side/right: error 7.105e-15 bound 5.000e-08",
+    "face_normal inst2:body3/extrude2/sketch1/side/top: error 4.745e-15 bound 1.000e-12",
+    "face_centroid_mm inst2:body3/extrude2/sketch1/side/top: error 7.105e-15 bound 1.000e-09",
+    "face_area_mm2 inst2:body3/extrude2/sketch1/side/top: error 2.842e-14 bound 1.000e-07",
+    "face_normal inst1:body3/extrude2/sketch1/side/right: error 0.000e+00 bound 0.000e+00"
+   ]
+  },
+  {
+   "runner": "test_cad_assembly_runner",
+   "case": "AS3",
+   "passed": true,
+   "meshes": [
+    {
+     "tetrahedra": 2034,
+     "nodes": 698,
+     "reused": false
+    },
+    {
+     "tetrahedra": 2034,
+     "nodes": 698,
+     "reused": true
+    }
+   ],
+   "records": [
+    {
+     "result": "cad-steady-heat-v4",
+     "tetrahedra": 2034,
+     "nodes": 698,
+     "measured": {
+      "elapsed_s": 2.005,
+      "phases": {
+       "mesh": 1.134,
+       "heat": 0.035
+      },
+      "max_rss_mb": 118.3
+     }
+    },
+    {
+     "result": "cad-structural-v2",
+     "tetrahedra": 2034,
+     "nodes": 698,
+     "measured": {
+      "elapsed_s": 0.888,
+      "phases": {
+       "mesh": 0.048,
+       "structure": 0.043
+      },
+      "max_rss_mb": 128.4
+     }
+    }
+   ],
+   "printed": [
+    "bodies/inst2:body3/maximum_k: 305.0 error 0.000e+00 bound 5.000e-09",
+    "bodies/inst2:body3/minimum_k: 300.0 error 0.000e+00 bound 5.000e-09",
+    "conditions_w@inst2:body3/extrude2/sketch1/start: 2.0000000000000107 error 1.066e-14 bound 2.000e-09",
+    "conditions_w@inst2:body3/extrude2/sketch1/end: -2.0000000000000004 error 4.441e-16 bound 2.000e-09",
+    "conditions_w@inst1:body3/extrude2/sketch1/start: 1.6086090792732932e-14 error 1.609e-14 bound 2.000e-09",
+    "load_work_j: 0.012499999999999995 error 5.204e-18 bound 1.250e-11",
+    "bodies/inst2:body3/max_von_mises_pa: 50000000.00000016 error 1.565e-07 bound 5.000e-02",
+    "bodies/inst1:body3/max_displacement_mm: 0.0 error 0.000e+00 bound 1.250e-15",
+    "bodies/inst1:body3/max_von_mises_pa: 0.0 error 0.000e+00 bound 5.000e-05"
+   ]
+  },
+  {
+   "runner": "test_cad_assembly_runner",
+   "case": "AS4",
+   "passed": true,
+   "meshes": [
+    {
+     "tetrahedra": 1978,
+     "nodes": 579,
+     "reused": false
+    }
+   ],
+   "records": [
+    {
+     "result": "cad-steady-heat-v4",
+     "tetrahedra": 1978,
+     "nodes": 579,
+     "measured": {
+      "elapsed_s": 1.982,
+      "phases": {
+       "mesh": 1.134,
+       "heat": 0.033
+      },
+      "max_rss_mb": 117.8
+     }
+    }
+   ],
+   "printed": [
+    "conditions_w@inst1:body3/extrude2/sketch1/start: -31.999999999999993 error 7.105e-15 bound 3.200e-08",
+    "conditions_w@inst2:body3/extrude2/sketch1/end: 32.00000000000003 error 2.842e-14 bound 3.200e-08",
+    "interfaces_w/~inst1:body3|inst2:body3: 32.0 error 0.000e+00 bound 3.200e-08",
+    "bodies/inst1:body3/minimum_k: 319.99999999999994 error 5.684e-14 bound 3.200e-07",
+    "bodies/inst2:body3/maximum_k: 320.0 error 0.000e+00 bound 3.200e-07",
+    "balance_w: 3.552713678800501e-14 error 3.553e-14 bound 3.200e-08"
+   ]
+  },
+  {
+   "runner": "test_cad_assembly_runner",
+   "case": "AS4R",
+   "passed": true,
+   "meshes": [
+    {
+     "tetrahedra": 2072,
+     "nodes": 600,
+     "reused": false
+    }
+   ],
+   "records": [
+    {
+     "result": "cad-steady-heat-v4",
+     "tetrahedra": 2072,
+     "nodes": 600,
+     "measured": {
+      "elapsed_s": 1.885,
+      "phases": {
+       "mesh": 1.13,
+       "heat": 0.033
+      },
+      "max_rss_mb": 117.9
+     }
+    }
+   ],
+   "printed": [
+    "conditions_w@inst1:body3/extrude2/sketch1/start: -32.00000000000001 error 7.105e-15 bound 3.200e-08",
+    "conditions_w@inst2:body3/extrude2/sketch1/end: 32.000000000000036 error 3.553e-14 bound 3.200e-08",
+    "interfaces_w/~inst1:body3|inst2:body3: 32.0 error 0.000e+00 bound 3.200e-08",
+    "bodies/inst1:body3/minimum_k: 319.99999999999994 error 5.684e-14 bound 3.200e-07",
+    "bodies/inst2:body3/maximum_k: 320.0 error 0.000e+00 bound 3.200e-07",
+    "balance_w: 2.842170943040401e-14 error 2.842e-14 bound 3.200e-08"
+   ]
+  },
+  {
+   "runner": "test_cad_assembly_runner",
+   "case": "AS5",
+   "passed": true,
+   "meshes": [
+    {
+     "tetrahedra": 1978,
+     "nodes": 579,
+     "reused": false
+    }
+   ],
+   "records": [
+    {
+     "result": "cad-steady-heat-v4",
+     "tetrahedra": 1978,
+     "nodes": 579,
+     "measured": {
+      "elapsed_s": 1.767,
+      "phases": {
+       "mesh": 1.023,
+       "heat": 0.032
+      },
+      "max_rss_mb": 118.0
+     }
+    }
+   ],
+   "printed": [
+    "conditions_w@inst1:body3/extrude2/sketch1/start: 7.641456911677835e-15 error 7.641e-15 bound 3.200e-08",
+    "conditions_w@inst2:body3/extrude2/sketch1/end: 3.15338033463064e-14 error 3.153e-14 bound 3.200e-08"
+   ]
+  },
+  {
+   "runner": "test_cad_assembly_runner",
+   "case": "AS6",
+   "passed": true,
+   "meshes": [
+    {
+     "tetrahedra": 1990,
+     "nodes": 654,
+     "reused": false
+    }
+   ],
+   "records": [
+    {
+     "result": "cad-electric-v2",
+     "tetrahedra": 1990,
+     "nodes": 654,
+     "measured": {
+      "elapsed_s": 2.205,
+      "phases": {
+       "mesh": 1.146,
+       "electric": 0.201
+      },
+      "max_rss_mb": 120.2
+     }
+    }
+   ],
+   "printed": [
+    "resistance_ohm: 0.005000000000000056 error 5.551e-17 bound 5.000e-12",
+    "conditions_a@inst1:body3/extrude2/sketch1/side/left: 19.99999999999978 error 2.203e-13 bound 2.000e-08",
+    "power_w: 1.999999999999978 error 2.198e-14 bound 2.000e-09",
+    "interfaces_a/~inst1:body3|inst2:body3: 19.99999999999974 error 2.593e-13 bound 2.000e-08",
+    "bodies/inst1:body3/minimum_v: 0.020000000000000892 error 8.916e-16 bound 1.000e-10",
+    "bodies/inst2:body3/maximum_v: 0.020000000000001017 error 1.017e-15 bound 1.000e-10"
+   ]
+  },
+  {
+   "runner": "test_cad_assembly_runner",
+   "case": "AS29",
+   "passed": true,
+   "meshes": [
+    {
+     "tetrahedra": 1978,
+     "nodes": 579,
+     "reused": false
+    }
+   ],
+   "records": [
+    {
+     "result": "cad-electric-v2",
+     "tetrahedra": 1978,
+     "nodes": 579,
+     "measured": {
+      "elapsed_s": 2.073,
+      "phases": {
+       "mesh": 1.154,
+       "electric": 0.193
+      },
+      "max_rss_mb": 120.0
+     }
+    }
+   ],
+   "printed": [
+    "resistance_ohm: 0.0020000000000000013 error 1.301e-18 bound 2.000e-12",
+    "conditions_a@inst1:body3/extrude2/sketch1/side/left: 499.99999999999966 error 3.411e-13 bound 5.000e-07",
+    "conditions_a@inst1:body3/extrude2/sketch1/side/right: -500.0000000000007 error 6.821e-13 bound 5.000e-07",
+    "power_w: 499.99999999999966 error 3.411e-13 bound 5.000e-07",
+    "interfaces_a/~inst1:body3|inst2:body3: -1.9984014443252818e-15 error 1.998e-15 bound 5.000e-08",
+    "balance_a: 9.663381206337363e-13 bound 5.000e-07"
+   ]
+  },
+  {
+   "runner": "test_cad_assembly_runner",
+   "case": "AS30",
+   "passed": true,
+   "meshes": [
+    {
+     "tetrahedra": 1978,
+     "nodes": 579,
+     "reused": false
+    }
+   ],
+   "records": [
+    {
+     "result": "cad-steady-heat-v4",
+     "tetrahedra": 1978,
+     "nodes": 579,
+     "measured": {
+      "elapsed_s": 2.024,
+      "phases": {
+       "mesh": 1.204,
+       "heat": 0.035
+      },
+      "max_rss_mb": 118.1
+     }
+    }
+   ],
+   "printed": [
+    "conditions_w@inst1:body3/extrude2/sketch1/side/left: -12.500000000000044 error 4.441e-14 bound 1.250e-08",
+    "conditions_w@inst1:body3/extrude2/sketch1/side/right: 12.49999999999999 error 1.066e-14 bound 1.250e-08",
+    "interfaces_w/~inst1:body3|inst2:body3: 1.992850329202156e-14 error 1.993e-14 bound 1.250e-08",
+    "balance_w: -5.595524044110789e-14 error 5.596e-14 bound 1.250e-08"
+   ]
+  },
+  {
+   "runner": "test_cad_assembly_runner",
+   "case": "AS7",
+   "passed": true,
+   "meshes": [
+    {
+     "tetrahedra": 1990,
+     "nodes": 654,
+     "reused": false
+    }
+   ],
+   "records": [
+    {
+     "result": "cad-structural-v2",
+     "tetrahedra": 1990,
+     "nodes": 654,
+     "measured": {
+      "elapsed_s": 2.142,
+      "phases": {
+       "mesh": 1.235,
+       "structure": 0.045
+      },
+      "max_rss_mb": 128.2
+     }
+    }
+   ],
+   "printed": [
+    "load_work_j: 0.6000000000000019 error 1.776e-15 bound 6.000e-10",
+    "strain energy 0.300000000000002 error 1.943e-15",
+    "max_displacement_mm: 0.060093676872030447 error 5.551e-17 bound 6.009e-11",
+    "bodies/inst1:body3/max_von_mises_pa: 200000000.00000358 error 3.576e-06 bound 2.000e-01",
+    "bodies/inst2:body3/max_von_mises_pa: 200000000.00000542 error 5.424e-06 bound 2.000e-01",
+    "reactions_n@inst1:body3/extrude2/sketch1/side/left/x: -9999.999999999967 error 3.274e-11 bound 1.000e-05"
+   ]
+  },
+  {
+   "runner": "test_cad_assembly_runner",
+   "case": "AS8",
+   "passed": true,
+   "meshes": [
+    {
+     "tetrahedra": 3848,
+     "nodes": 1076,
+     "reused": false
+    }
+   ],
+   "records": [
+    {
+     "result": "cad-steady-heat-v4",
+     "tetrahedra": 3848,
+     "nodes": 1076,
+     "measured": {
+      "elapsed_s": 2.145,
+      "phases": {
+       "mesh": 1.361,
+       "heat": 0.051
+      },
+      "max_rss_mb": 119.2
+     }
+    }
+   ],
+   "printed": [
+    "volume inst1:body3: 2000.0 error 0.000e+00",
+    "volume inst2:body3: 2000.0 error 0.000e+00",
+    "conditions_w@inst1:body3/extrude2/sketch1/start: -63.99999999999998 error 2.132e-14 bound 6.400e-08",
+    "interfaces_w/~inst1:body3|inst2:body3: 64.0 error 0.000e+00 bound 6.400e-08",
+    "bodies/inst1:body3/minimum_k: 319.99999999999994 error 5.684e-14 bound 3.200e-07"
+   ]
+  },
+  {
+   "runner": "test_cad_sweep_runner",
+   "case": "SW4",
+   "passed": true,
+   "meshes": [
+    {
+     "tetrahedra": 1017,
+     "nodes": 349,
+     "reused": false
+    },
+    {
+     "tetrahedra": 1017,
+     "nodes": 349,
+     "reused": true
+    },
+    {
+     "tetrahedra": 1017,
+     "nodes": 349,
+     "reused": true
+    },
+    {
+     "tetrahedra": 1017,
+     "nodes": 349,
+     "reused": true
+    },
+    {
+     "tetrahedra": 1017,
+     "nodes": 349,
+     "reused": true
+    },
+    {
+     "tetrahedra": 1017,
+     "nodes": 349,
+     "reused": true
+    }
+   ],
+   "records": [
+    {
+     "result": "cad-sweep-v2",
+     "tetrahedra": null,
+     "nodes": null,
+     "measured": {
+      "elapsed_s": 3.657,
+      "phases": {
+       "mesh": 1.101,
+       "structure": 0.081
+      },
+      "max_rss_mb": 122.1,
+      "points": [
+       {
+        "elapsed_s": 1.866,
+        "phases": {
+         "mesh": 1.04,
+         "structure": 0.028
+        },
+        "max_rss_mb": 122.1
+       },
+       {
+        "elapsed_s": 0.885,
+        "phases": {
+         "mesh": 0.031,
+         "structure": 0.027
+        },
+        "max_rss_mb": 121.9
+       },
+       {
+        "elapsed_s": 0.895,
+        "phases": {
+         "mesh": 0.03,
+         "structure": 0.026
+        },
+        "max_rss_mb": 122.1
+       }
+      ]
+     }
+    },
+    {
+     "result": "cad-structural-v2",
+     "tetrahedra": 1017,
+     "nodes": 349,
+     "measured": {
+      "elapsed_s": 0.891,
+      "phases": {
+       "mesh": 0.031,
+       "structure": 0.028
+      },
+      "max_rss_mb": 122.1
+     }
+    },
+    {
+     "result": "cad-structural-v2",
+     "tetrahedra": 1017,
+     "nodes": 349,
+     "measured": {
+      "elapsed_s": 0.861,
+      "phases": {
+       "mesh": 0.032,
+       "structure": 0.026
+      },
+      "max_rss_mb": 122.1
+     }
+    },
+    {
+     "result": "cad-structural-v2",
+     "tetrahedra": 1017,
+     "nodes": 349,
+     "measured": {
+      "elapsed_s": 0.8,
+      "phases": {
+       "mesh": 0.031,
+       "structure": 0.025
+      },
+      "max_rss_mb": 121.9
+     }
+    }
+   ],
+   "printed": [
+    "  load_work_j: 0.8000000000000009 error 8.882e-16 bound 8.000e-10",
+    "  bodies/body3/max_displacement_mm: 0.08111719916269314 error 1.527e-16 bound 8.112e-11",
+    "  load_work_j: 0.40000000000000047 error 4.441e-16 bound 4.000e-10",
+    "  bodies/body3/max_displacement_mm: 0.04055859958134657 error 7.633e-17 bound 4.056e-11",
+    "  load_work_j: 0.20000000000000023 error 2.220e-16 bound 2.000e-10",
+    "  bodies/body3/max_displacement_mm: 0.020279299790673284 error 3.816e-17 bound 2.028e-11"
+   ]
+  },
+  {
+   "runner": "test_cad_sweep_runner",
+   "case": "SW8",
+   "passed": true,
+   "meshes": [
+    {
+     "tetrahedra": 1017,
+     "nodes": 349,
+     "reused": false
+    },
+    {
+     "tetrahedra": 1017,
+     "nodes": 349,
+     "reused": true
+    },
+    {
+     "tetrahedra": 1017,
+     "nodes": 349,
+     "reused": true
+    },
+    {
+     "tetrahedra": 1017,
+     "nodes": 349,
+     "reused": true
+    },
+    {
+     "tetrahedra": 1017,
+     "nodes": 349,
+     "reused": true
+    },
+    {
+     "tetrahedra": 1017,
+     "nodes": 349,
+     "reused": true
+    }
+   ],
+   "records": [
+    {
+     "result": "cad-sweep-v2",
+     "tetrahedra": null,
+     "nodes": null,
+     "measured": {
+      "elapsed_s": 3.826,
+      "phases": {
+       "mesh": 1.062,
+       "electric": 0.37
+      },
+      "max_rss_mb": 117.9,
+      "points": [
+       {
+        "elapsed_s": 1.959,
+        "phases": {
+         "mesh": 1.005,
+         "electric": 0.127
+        },
+        "max_rss_mb": 117.6
+       },
+       {
+        "elapsed_s": 0.974,
+        "phases": {
+         "mesh": 0.028,
+         "electric": 0.125
+        },
+        "max_rss_mb": 117.8
+       },
+       {
+        "elapsed_s": 0.881,
+        "phases": {
+         "mesh": 0.029,
+         "electric": 0.118
+        },
+        "max_rss_mb": 117.9
+       }
+      ]
+     }
+    },
+    {
+     "result": "cad-electric-v2",
+     "tetrahedra": 1017,
+     "nodes": 349,
+     "measured": {
+      "elapsed_s": 0.953,
+      "phases": {
+       "mesh": 0.027,
+       "electric": 0.133
+      },
+      "max_rss_mb": 117.7
+     }
+    },
+    {
+     "result": "cad-electric-v2",
+     "tetrahedra": 1017,
+     "nodes": 349,
+     "measured": {
+      "elapsed_s": 0.957,
+      "phases": {
+       "mesh": 0.029,
+       "electric": 0.124
+      },
+      "max_rss_mb": 117.7
+     }
+    },
+    {
+     "result": "cad-electric-v2",
+     "tetrahedra": 1017,
+     "nodes": 349,
+     "measured": {
+      "elapsed_s": 0.962,
+      "phases": {
+       "mesh": 0.027,
+       "electric": 0.127
+      },
+      "max_rss_mb": 117.5
+     }
+    }
+   ],
+   "printed": [
+    "  resistance_ohm: 0.00400000000000001 error 9.541e-18 bound 4.000e-12",
+    "  conditions_a@body3/extrude2/sketch1/side/left: 12.499999999999972 error 2.842e-14 bound 1.250e-08",
+    "  power_w: 0.6249999999999987 error 1.443e-15 bound 6.250e-10",
+    "  resistance_ohm: 0.00400000000000001 error 9.541e-18 bound 4.000e-12",
+    "  conditions_a@body3/extrude2/sketch1/side/left: 24.999999999999943 error 5.684e-14 bound 2.500e-08",
+    "  power_w: 2.4999999999999947 error 5.773e-15 bound 2.500e-09",
+    "  resistance_ohm: 0.00400000000000001 error 9.541e-18 bound 4.000e-12",
+    "  conditions_a@body3/extrude2/sketch1/side/left: 49.999999999999886 error 1.137e-13 bound 5.000e-08",
+    "  power_w: 9.999999999999979 error 2.309e-14 bound 1.000e-08"
+   ]
+  },
+  {
+   "runner": "test_cad_sweep_runner",
+   "case": "SW7",
+   "passed": true,
+   "meshes": [
+    {
+     "tetrahedra": 1017,
+     "nodes": 349,
+     "reused": false
+    },
+    {
+     "tetrahedra": 1017,
+     "nodes": 349,
+     "reused": true
+    },
+    {
+     "tetrahedra": 1017,
+     "nodes": 349,
+     "reused": true
+    },
+    {
+     "tetrahedra": 1017,
+     "nodes": 349,
+     "reused": true
+    },
+    {
+     "tetrahedra": 1017,
+     "nodes": 349,
+     "reused": true
+    },
+    {
+     "tetrahedra": 1017,
+     "nodes": 349,
+     "reused": true
+    }
+   ],
+   "records": [
+    {
+     "result": "cad-sweep-v2",
+     "tetrahedra": null,
+     "nodes": null,
+     "measured": {
+      "elapsed_s": 3.925,
+      "phases": {
+       "mesh": 1.057,
+       "heat": 0.413
+      },
+      "max_rss_mb": 117.5,
+      "points": [
+       {
+        "elapsed_s": 1.946,
+        "phases": {
+         "mesh": 1.0,
+         "heat": 0.136
+        },
+        "max_rss_mb": 117.4
+       },
+       {
+        "elapsed_s": 0.99,
+        "phases": {
+         "mesh": 0.029,
+         "heat": 0.139
+        },
+        "max_rss_mb": 117.4
+       },
+       {
+        "elapsed_s": 0.977,
+        "phases": {
+         "mesh": 0.028,
+         "heat": 0.138
+        },
+        "max_rss_mb": 117.5
+       }
+      ]
+     }
+    },
+    {
+     "result": "cad-transient-heat-v2",
+     "tetrahedra": 1017,
+     "nodes": 349,
+     "measured": {
+      "elapsed_s": 0.955,
+      "phases": {
+       "mesh": 0.028,
+       "heat": 0.134
+      },
+      "max_rss_mb": 117.4
+     }
+    },
+    {
+     "result": "cad-transient-heat-v2",
+     "tetrahedra": 1017,
+     "nodes": 349,
+     "measured": {
+      "elapsed_s": 0.969,
+      "phases": {
+       "mesh": 0.028,
+       "heat": 0.137
+      },
+      "max_rss_mb": 117.2
+     }
+    },
+    {
+     "result": "cad-transient-heat-v2",
+     "tetrahedra": 1017,
+     "nodes": 349,
+     "measured": {
+      "elapsed_s": 0.983,
+      "phases": {
+       "mesh": 0.028,
+       "heat": 0.137
+      },
+      "max_rss_mb": 117.4
+     }
+    }
+   ],
+   "printed": [
+    "  linear conditions_w@body3/extrude2/sketch1/start at 350.0: -23.582422810256876 against -23.582422810256876, error 0.000e+00 bound 2.358e-08",
+    "  linear conditions_w@body3/extrude2/sketch1/start at 400.0: -47.16484562051376 against -47.16484562051375, error 7.105e-15 bound 4.716e-08",
+    "  linear conditions_w@body3/extrude2/sketch1/start at 500.0: -94.32969124102753 against -94.3296912410275, error 2.842e-14 bound 9.433e-08"
+   ]
+  },
+  {
+   "runner": "test_cad_sweep_runner",
+   "case": "CP2",
+   "passed": true,
+   "meshes": [
+    {
+     "tetrahedra": 1017,
+     "nodes": 349,
+     "reused": false
+    },
+    {
+     "tetrahedra": 1017,
+     "nodes": 349,
+     "reused": true
+    }
+   ],
+   "records": [
+    {
+     "result": "cad-structural-v2",
+     "tetrahedra": 1017,
+     "nodes": 349,
+     "measured": {
+      "elapsed_s": 1.727,
+      "phases": {
+       "mesh": 0.965,
+       "structure": 0.024
+      },
+      "max_rss_mb": 122.1
+     }
+    },
+    {
+     "result": "cad-structural-v2",
+     "tetrahedra": 1017,
+     "nodes": 349,
+     "measured": {
+      "elapsed_s": 0.812,
+      "phases": {
+       "mesh": 0.03,
+       "structure": 0.026
+      },
+      "max_rss_mb": 122.2
+     }
+    }
+   ],
+   "printed": [
+    "difference bodies/body3/max_displacement_mm: 0.020279299790673284 error 3.816e-17 bound 2.028e-11",
+    "difference load_work_j: 0.20000000000000023 error 2.220e-16 bound 2.000e-10",
+    "difference loads_n@body3/extrude2/sketch1/side/right/x: 0 error 0.000e+00 bound 0.000e+00",
+    "difference reactions_n@body3/extrude2/sketch1/side/left/x: 0 error 0.000e+00 bound 1.000e-05",
+    "difference bodies/body3/max_von_mises_pa: 0 error 0.000e+00 bound 2.000e-01",
+    "displacement difference against a: error 0.000e+00 bound 2.000e-17"
+   ]
+  }
+ ]
+}
