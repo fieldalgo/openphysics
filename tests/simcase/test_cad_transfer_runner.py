@@ -260,9 +260,8 @@ def check_shape(rec, repeated=False):
     own = "structure" if rec.kind == "thermo_structural" else "heat"
     assert rec.record["mesh_key"] == rec.mesh_key(own), (rec.record["mesh_key"], own)
     for m in meshes:
-        extra = set() if m["mesh_key"] == rec.record["mesh_key"] else {"field", "surface"}
-        assert list(m) == ["parts", "mesh_key", "settings", "nodes", "tetrahedra", *sorted(extra, key="fs".index)], \
-            list(m)
+        extra = [] if m["mesh_key"] == rec.record["mesh_key"] else ["field", "surface"]
+        assert list(m) == ["parts", "mesh_key", "settings", "nodes", "tetrahedra", *extra], list(m)
         mesh = rec.mesh(m["parts"][0])
         assert (len(mesh.nodes), len(mesh.tets)) == (m["nodes"], m["tetrahedra"]), m["mesh_key"]
     assert rec.transfers, "a run with several meshes writes transfers"
