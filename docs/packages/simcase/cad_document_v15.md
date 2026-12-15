@@ -231,6 +231,21 @@ example a `joule` run's electric mesh, with `potential_v` and `current_density_a
 mesh's entry has neither, so no geometry is written twice. A record with one mesh keeps version 14's
 layout to the bit (TR8).
 
+**The transferred values.** So that a transfer can be checked from the record alone, the target mesh's
+`field` keeps what it received:
+
+- an interpolation keeps the transferred nodal `temperature_k` on the target mesh: on the structure mesh
+  of a `thermo_structural` run (the temperature its stresses were computed with) and on the electric
+  mesh of a coupled `joule` run;
+- a conservative projection keeps the **rescaled** density on the target mesh, one number per target
+  tetrahedron: `joule_w_m3` or `thermoelastic_w_m3` on the heat mesh. The raw density is not written
+  twice: in each body b it is `raw = rescaled × R_b / S_b`, with R_b the body's `total_raw` and S_b its
+  `total_source` in the transfer's `bodies`, exact up to roundoff, since the rescale multiplied by
+  `S_b / R_b` (section 9.3).
+
+In a transient or coupled run these maps are those of the last transfer, the one its `transfers` entry
+describes.
+
 It also writes, after `versions`, the key `transfers`: one entry per field moved, in the order of section
 9.1:
 
