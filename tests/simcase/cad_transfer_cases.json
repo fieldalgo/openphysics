@@ -442,7 +442,7 @@
    "expect": {
     "accepted": true,
     "nodes_outside_min": 1,
-    "limit_mm": "dev_heat + dev_structure + max(1e-6 d, 1e-6 mm), d = 20 sqrt(3) mm",
+    "limit_mm": "depth_heat + depth_structure + max(1e-6 d, 1e-6 mm), d = 20 sqrt(3) mm; for a cylinder the depth bound is the face's deviation_mm (section 9.4)",
     "contact_term_mm": 3.464101615137754e-05,
     "max_outside_mm_le_limit": true,
     "nodes_outside_by_construction": "the fine structural mesh puts its boundary nodes on the true cylinder, and the coarse heat mesh's chords lie inside the convex surface, so those nodes sit just outside it"
@@ -483,7 +483,7 @@
      }
     },
     "distance_mm_gt_limit_mm": true,
-    "limit_mm": "0 + dev_structure + max(1e-6 d, 1e-6 mm)",
+    "limit_mm": "0 + depth_structure + max(1e-6 d, 1e-6 mm), the cylinder's depth bound being its deviation_mm (section 9.4)",
     "without_injection": "accepted (TR6)"
    },
    "contract": "v15 sections 9.4, 11 and 13 (TR7)",
