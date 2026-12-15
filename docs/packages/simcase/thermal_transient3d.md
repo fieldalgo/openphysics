@@ -45,7 +45,7 @@ result.save("out/")                                   # summary.json, fields.npz
 
 | Key | Meaning |
 |---|---|
-| `materials.<m>.thermal_conductivity` | required for every meshed region's material, W/(m K) |
+| `materials.<m>.thermal_conductivity` | required for every meshed region's material, W/(m K): one value, or a [temperature table](thermal_conductivity_table.md) (k(T), Newton on each interval) |
 | `materials.<m>.volumetric_heat_capacity` | required for every meshed region's material, J/(m³ K) |
 | `physics.<name>.initial_temperature` | required; one temperature for every node, such as `"300 K"` |
 | `physics.<name>.prescribed_temperature` | `{boundary name: temperature}`, constant in time; it must equal `initial_temperature`. Default `{}` |

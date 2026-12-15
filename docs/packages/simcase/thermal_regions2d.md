@@ -77,7 +77,7 @@ simcase run examples/simcase/thermal_regions.json -o heated_plate
   run log names it. Zero-area pieces left by clipping (where a shape only touches
   the domain or another shape from outside) are not meshed.
 - `materials`: `{material name: {...}}` with `thermal_conductivity` > 0 (such as
-  `"45 W/(m K)"`, required for every material used; steady heat also reads a
+  `"45 W/(m K)"`, required for every material used; steady and transient heat also read a
   [temperature table](thermal_conductivity_table.md)), `volumetric_heat_capacity` > 0
   (required by transient heat) and an optional `source` note. The table is shared with
   region mechanics and region electric conduction, so `youngs_modulus`, `poisson_ratio`,
@@ -415,7 +415,8 @@ steady region documents, with the transient time contract of
 `initial_temperature` (a uniform quantity such as `"300 K"`, or an `affine` object)
 and `prescribed_temperature` per side (a quantity, or a tagged array sampled at the
 requested times, agreeing with the initial field at t0). Every used material needs
-`thermal_conductivity` and `volumetric_heat_capacity`; `heat_source_density` is a
+`thermal_conductivity` (one value, or a [temperature table](thermal_conductivity_table.md)) and
+`volumetric_heat_capacity`; `heat_source_density` is a
 quantity or a `{region name: quantity}` map. Physics-level `thermal_conductivity` or
 `volumetric_heat_capacity` is refused. The shipped example is
 `transient_thermal_regions` (`examples/simcase/transient_thermal_regions.json`).
