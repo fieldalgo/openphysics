@@ -105,3 +105,21 @@ def test_the_pages_list_every_case():
         text = page.read_text(encoding="utf-8")
         for cid in CASES:
             assert f"| {cid} |" in text, (page.name, cid)
+
+
+def test_tr9_table_gives_an_oscillating_loop_factor():
+    """The bar held at both ends: mean rise = sigma V^2 / (12 k); on the table's falling segment the fixed-point
+    map's slope is f' = (mean rise per S/m) x (d sigma / dT), about -1.9: diverging at relaxation 1, contracting at
+    0.5 ((1 - w) + w f'); the fixed point lies on that segment."""
+    c = CASES["TR9"]
+    table, d = c["setup"]["electrical_conductivity"], c["expect"]["derivation"]
+    per = 0.1 ** 2 / (12 * 10.0)
+    slope = (table["values"][2] - table["values"][1]) / (table["kelvin"][2] - table["kelvin"][1])
+    assert d["mean_rise_k_per_s_m"] == pytest.approx(per) and d["falling_slope_s_m_per_k"] == pytest.approx(slope)
+    f = per * slope
+    assert abs(f) > 1 and abs(0.5 + 0.5 * f) < 1
+    # fixed point: rise = per * sigma(300 + rise) on the falling segment
+    rise = (per * (table["values"][1] - slope * table["kelvin"][1] + slope * 300)) / (1 - per * slope)
+    assert table["kelvin"][1] < 300 + rise < table["kelvin"][2] and rise == pytest.approx(d["fixed_point_rise_k"], abs=0.01)
+    hi, lo = per * table["values"][0], per * table["values"][2]
+    assert [round(hi, 2), round(lo, 2)] == d["two_cycle_rises_k"] and 300 + hi > table["kelvin"][2] and 300 + lo < table["kelvin"][1]
