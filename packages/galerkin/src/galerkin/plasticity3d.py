@@ -12,7 +12,9 @@ Each integration point is updated by the backward Euler radial return, closed fo
 hardening, and the global system is solved at every load factor by Newton's method with the
 consistent (algorithmic) tangent. Linear tetrahedra (``Mesh3D``) take one point; straight-sided
 ten-node tetrahedra (``QuadraticMesh3D``) take the positive four-point degree-two rule with a
-state per point. See docs/packages/galerkin/plasticity3d.md.
+state per point. With curved_faces, the edge midpoints of tagged faces move onto spheres and those
+elements use the isoparametric (curved) map, a three-dimensional counterpart of the curved-edge
+triangles of galerkin's two-dimensional P2 solvers. See docs/packages/galerkin/plasticity3d.md.
 """
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
@@ -27,6 +29,7 @@ from ._public import ResultSurface, refuse_text
 from ._quadratic_bulk3d import tet10_basis
 from .buckling3d import RULE14
 from .core.checks import refuse_live
+from .core.quadrature import triangle_symmetric_rule
 from .mesh3d import Mesh3D
 from .quadratic_mesh3d import QuadraticMesh3D
 
@@ -34,7 +37,7 @@ __all__ = ["J2Plasticity3DResult", "PlasticityConvergenceError", "solve_j2_plast
 
 _GAUSS2 = (1 - 1 / np.sqrt(5)) / 4 + np.eye(4) / np.sqrt(5)
 _, _D2 = tet10_basis(_GAUSS2)
-_N14, _ = tet10_basis(RULE14[0])
+_N14, _D14 = tet10_basis(RULE14[0])
 _BODY_WEIGHTS = np.repeat([-1 / 20, 1 / 5], [4, 6])
 _CHUNK = 512
 _ARMIJO = 1e-4
@@ -70,7 +73,8 @@ class J2Plasticity3DResult(ResultSurface):
     Per-element fields are (T, ...) arrays: constant on linear tetrahedra, the means of the four
     integration points on ten-node tetrahedra. strain is the total small strain, plastic_strain
     and back_stress the plastic state, equivalent_plastic_strain the accumulated
-    sqrt(2/3) |d eps_p|, von_mises_stress sqrt(3/2) |dev(sigma)| (of the mean stress). Force
+    sqrt(2/3) |d eps_p|, von_mises_stress sqrt(3/2) |dev(sigma)| (of the mean stress); on curved
+    elements the means are |det J|-weighted. geometry_nodes (N, 3) are the node coordinates used. Force
     arrays are (N, 3) in N: applied_force is the given load at load factor 1, residual_force is
     internal minus applied force at the last factor, reaction_force the support force on the
     prescribed components. History arrays have one entry per converged load factor, halved
@@ -92,13 +96,15 @@ class J2Plasticity3DResult(ResultSurface):
     equivalent_plastic_strain_history: np.ndarray
     reaction_force_history: np.ndarray
     residual_history: tuple
+    geometry_nodes: np.ndarray
 
     BASIS = "3d"
     UNITS = MappingProxyType({
         "displacement": "m", "strain": "1", "stress": "Pa", "plastic_strain": "1", "back_stress": "Pa",
         "equivalent_plastic_strain": "1", "von_mises_stress": "Pa", "applied_force": "N", "reaction_force": "N",
         "residual_force": "N", "load_factor": "1", "displacement_history": "m",
-        "equivalent_plastic_strain_history": "1", "reaction_force_history": "N", "residual_history": "N"})
+        "equivalent_plastic_strain_history": "1", "reaction_force_history": "N", "residual_history": "N",
+        "geometry_nodes": "m"})
 
 
 @dataclass(frozen=True)
@@ -147,11 +153,70 @@ def _nonnegative(mesh, value, name):
     return values
 
 
+#: tolerance on the distance of a curved face's vertices from its sphere, relative to the radius
+CURVE_TOLERANCE = 1e-8
+_FACE_EDGES = ((0, 1), (1, 2), (2, 0))       # a lifted face lists corners 0, 1, 2 then the midpoints of these edges
+
+
+def _curved_nodes(mesh, curved_faces):
+    """(N, 3) node coordinates with the edge midpoints of the tagged faces moved onto their spheres."""
+    if not isinstance(curved_faces, Mapping) or not curved_faces:
+        raise ValueError("curved_faces must map exterior face tags to (center, radius) spheres")
+    nodes = np.array(mesh.nodes, dtype=float)
+    moved = {}
+    for tag, spec in curved_faces.items():
+        if not isinstance(tag, str) or tag not in mesh.tagged_faces or not len(mesh.tagged_faces[tag]):
+            raise ValueError(f"curved_faces tag {tag!r} is not a nonempty exterior face tag of the mesh")
+        try:
+            center, radius = spec
+            center = np.asarray(center, dtype=float).reshape(3)
+            radius = float(radius)
+        except (TypeError, ValueError):
+            raise ValueError(f"curved_faces[{tag!r}] must be (center (3,), radius) in metres") from None
+        if not np.all(np.isfinite(center)) or not np.isfinite(radius) or not radius > 0:
+            raise ValueError(f"curved_faces[{tag!r}] needs a finite center and a radius > 0")
+        faces = np.asarray(mesh.tagged_faces[tag])
+        corners = nodes[faces[:, :3]] - center
+        if np.max(np.abs(np.linalg.norm(corners, axis=-1) - radius)) > CURVE_TOLERANCE * radius:
+            raise ValueError(f"the vertices of curved_faces[{tag!r}] must lie on its sphere")
+        for k, (i, j) in enumerate(_FACE_EDGES):
+            mid = (corners[:, i] + corners[:, j]) / 2
+            length = np.linalg.norm(mid, axis=1)
+            if np.any(length <= 1e-3 * radius):
+                raise ValueError(f"an edge of curved_faces[{tag!r}] spans half its sphere or more")
+            points = center + radius * mid / length[:, None]
+            for node, point in zip(faces[:, 3 + k], points):
+                node = int(node)
+                if node in moved and np.max(np.abs(moved[node] - point)) > CURVE_TOLERANCE * radius:
+                    raise ValueError("an edge midpoint is listed on two different spheres")
+                moved[node] = point
+    for node, point in moved.items():
+        nodes[node] = point
+    return nodes
+
+
+def _reference_derivatives(derivatives):
+    """(Q, 10, 3) derivatives with respect to (xi1, xi2, xi3) from those with respect to the barycentrics."""
+    return derivatives[:, :, 1:] - derivatives[:, :, :1]
+
+
+def _iso_geometry(element_nodes, derivatives):
+    """Basis gradients (T, Q, 10, 3) and |det J| (T, Q) of the quadratic map of element nodes (T, 10, 3)."""
+    reference = _reference_derivatives(derivatives)
+    jacobian = np.einsum("tka,qkb->tqab", element_nodes, reference)
+    det = np.linalg.det(jacobian)
+    if not np.all(det > 0):
+        raise ValueError("a curved face folds its tetrahedron (refine the mesh at the curved face or check "
+                         "curved_faces)")
+    grad = np.einsum("qkb,tqba->tqka", reference, np.linalg.inv(jacobian))
+    return grad, det
+
+
 class _Body:
     """Reference geometry, integration points, material constants and loads of one mesh."""
 
     def __init__(self, mesh, youngs_modulus, poisson_ratio, yield_stress, h_iso, h_kin, body_force_density,
-                 traction):
+                 traction, curved_faces=None):
         if isinstance(mesh, QuadraticMesh3D):
             linear, self.order = mesh.linear_mesh, 2
         elif isinstance(mesh, Mesh3D):
@@ -171,9 +236,17 @@ class _Body:
         self.tets = mesh.tets
         self.corners = linear.tets
         self.nodes = mesh.nodes
+        self.curved = curved_faces is not None
+        if self.curved and self.order != 2:
+            raise ValueError("curved_faces needs a QuadraticMesh3D")
+        self.geometry = _curved_nodes(mesh, curved_faces) if self.curved else mesh.nodes
         if self.order == 1:
             self.grad = gradients[:, None]
             self.weights = np.ones(1)
+        elif self.curved:
+            self.grad, det = _iso_geometry(self.geometry[self.tets], _D2)
+            self.weights = np.full(4, 0.25)
+            self.point_weights = det / 6 * self.weights          # the reference tetrahedron has volume 1/6
         else:
             self.grad = np.einsum("qak,tkj->tqaj", _D2, gradients)
             self.weights = np.full(4, 0.25)
@@ -190,6 +263,8 @@ class _Body:
         return _State(np.zeros(shape + (3, 3)), np.zeros(shape + (3, 3)), np.zeros(shape))
 
     def _load(self, linear, body_force_density, traction):
+        if self.curved:
+            return self._curved_load(linear, body_force_density, traction)
         load = np.zeros((len(self.nodes), 3))
         if body_force_density is not None:
             if callable(body_force_density):
@@ -217,6 +292,62 @@ class _Body:
             raise ValueError("the mechanical load exceeds floating-point range")
         return load.ravel()
 
+    def _curved_load(self, linear, body_force_density, traction):
+        """Loads on the isoparametric geometry: the 14-point rule in the volume (exact for N |det J| of
+        degree 5), Dunavant's degree-6 rule on every traction face through its six-node surface map."""
+        load = np.zeros((len(self.nodes), 3))
+        if body_force_density is not None:
+            if callable(body_force_density):
+                field = body_force_density
+            else:
+                body = _elasticity3d.load_vector(body_force_density, "body_force_density")
+                field = lambda points: np.broadcast_to(body, points.shape)  # noqa: E731
+            _, det = _iso_geometry(self.geometry[self.tets], _D14)
+            points = np.einsum("qk,tkd->tqd", _N14, self.geometry[self.tets])
+            count = points.shape[0] * points.shape[1]
+            values = np.asarray(field(points.reshape(-1, 3).copy()))
+            if values.dtype.kind not in "iuf" or values.shape != (count, 3) or not np.all(np.isfinite(values)):
+                raise ValueError(f"a body force callback must return finite real values of shape ({count}, 3) "
+                                 "in N/m^3")
+            values = values.astype(float).reshape(points.shape)
+            local = np.einsum("tq,q,qa,tqd->tad", det / 6, RULE14[1], _N14, values)
+            np.add.at(load, self.tets, local)
+        if traction is not None:
+            if not isinstance(traction, Mapping):
+                raise ValueError("traction must map exterior face tags to Cartesian vectors")
+            bary, weights = triangle_symmetric_rule(_elasticity3d.TRACTION_RULE_DEGREE)
+            lam = bary
+            shape = np.concatenate([lam * (2 * lam - 1), 4 * np.stack([lam[:, i] * lam[:, j] for i, j in _FACE_EDGES],
+                                                                     axis=1)], axis=1)
+            # derivatives with respect to (u, v), lambda = (1 - u - v, u, v)
+            dlam = np.array([[-1.0, -1.0], [1.0, 0.0], [0.0, 1.0]])
+            dshape = np.concatenate([(4 * lam - 1)[:, :, None] * dlam[None],
+                                     np.stack([4 * (lam[:, j, None] * dlam[i] + lam[:, i, None] * dlam[j])
+                                               for i, j in _FACE_EDGES], axis=1)], axis=1)       # (Q, 6, 2)
+            for tag, value in traction.items():
+                _elasticity3d.traction_geometry(linear, tag)                  # checks the tag
+                faces = np.asarray(self.mesh.tagged_faces[tag])
+                x = self.geometry[faces]                                          # (F, 6, 3)
+                points = np.einsum("qk,fkd->fqd", shape, x)
+                tangents = np.einsum("qkb,fkd->fqbd", dshape, x)
+                normal_area = np.cross(tangents[:, :, 0], tangents[:, :, 1])     # outward for outward-wound faces
+                jac = np.linalg.norm(normal_area, axis=-1)
+                if callable(value):
+                    count = points.shape[0] * points.shape[1]
+                    values = np.asarray(value(points.reshape(-1, 3).copy(),
+                                              (normal_area / jac[..., None]).reshape(-1, 3).copy()))
+                    if values.dtype.kind not in "iuf" or values.shape != (count, 3) or not np.all(np.isfinite(values)):
+                        raise ValueError(f"a traction callback must return finite real values of shape ({count}, 3) "
+                                         "in Pa")
+                    values = values.astype(float).reshape(points.shape)
+                else:
+                    values = np.broadcast_to(_elasticity3d.load_vector(value, "traction"), points.shape)
+                local = np.einsum("fq,q,qa,fqd->fad", jac / 2, weights, shape, values)
+                np.add.at(load, faces, local)
+        if not np.isfinite(load).all():
+            raise ValueError("the mechanical load exceeds floating-point range")
+        return load.ravel()
+
     def _callable_body(self, field):
         bary, weights = RULE14
         shape = bary if self.order == 1 else _N14
@@ -240,6 +371,18 @@ class _Body:
         grad = np.einsum("tai,tqaj->tqij", local - local[:, :1], self.grad[part])
         return (grad + np.swapaxes(grad, -1, -2)) / 2
 
+    def _weight(self, part):
+        if self.curved:
+            return self.point_weights[part]
+        return self.volumes[part, None] * self.weights
+
+    def mean(self, values, part=slice(None)):
+        """Element means (t, ...) of point values (t, Q, ...): equal weights, or |det J| on curved elements."""
+        if not self.curved:
+            return values @ self.weights
+        w = self.point_weights[part]
+        return np.einsum("tq,tq...->t...", w / w.sum(axis=1, keepdims=True), values)
+
     def _material(self, part):
         return (self.bulk[part], self.shear[part], self.yield_stress[part], self.h_iso[part], self.h_kin[part])
 
@@ -257,7 +400,7 @@ class _Body:
             active_count += int(active.sum())
             for store, value in zip(parts_state, (new.plastic_strain, new.back_stress, new.equivalent)):
                 store.append(value)
-            w = self.volumes[part, None] * self.weights
+            w = self._weight(part)
             local = np.einsum("tq,tqij,tqaj->tai", w, stress, self.grad[part])
             np.add.at(force, self.dofs[part], local.reshape(len(local), -1))
             # the internal force of the total strain through the elastic stiffness: the size of the rounding
@@ -284,6 +427,15 @@ class _Body:
         """Per-element means of strain, stress, plastic strain, back stress and equivalent plastic strain."""
         q = self.weights
         out = {name: [] for name in ("strain", "stress", "plastic", "back", "ep")}
+        if self.curved:
+            for part in self._parts():
+                eps = self.strain(u, part)
+                old = _State(state.plastic_strain[part], state.back_stress[part], state.equivalent[part])
+                stress, _, _, _ = _return_map(eps, old, *self._material(part), tangent=False)
+                for name, value in (("strain", eps), ("stress", stress), ("plastic", old.plastic_strain),
+                                    ("back", old.back_stress), ("ep", old.equivalent)):
+                    out[name].append(self.mean(value, part))
+            return {name: np.concatenate(value) for name, value in out.items()}
         for part in self._parts():
             eps = self.strain(u, part)
             old = _State(state.plastic_strain[part], state.back_stress[part], state.equivalent[part])
@@ -376,7 +528,8 @@ class _Newton:
 
 def solve_j2_plasticity_3d(mesh, *, youngs_modulus, poisson_ratio, yield_stress, isotropic_hardening_modulus=None,
                            kinematic_hardening_modulus=None, prescribed_displacement, load_factors,
-                           body_force_density=None, traction=None, relative_tolerance=1e-10, iteration_limit=25):
+                           body_force_density=None, traction=None, curved_faces=None, relative_tolerance=1e-10,
+                           iteration_limit=25):
     """Quasistatic small-strain J2 plasticity along a load-factor path, in metres and SI units.
 
     mesh is a Mesh3D (linear tetrahedra) or a straight-sided QuadraticMesh3D. E (Pa) and the
@@ -398,6 +551,12 @@ def solve_j2_plasticity_3d(mesh, *, youngs_modulus, poisson_ratio, yield_stress,
     first fraction 1, 1/2, ..., 1/256 that lowers the free-residual norm by 1e-4 times the
     fraction. An increment that fails, or does not converge in iteration_limit updates, is
     halved, at most 8 times in a row (STEP_CUT_LIMIT); then PlasticityConvergenceError is raised.
+    curved_faces maps exterior face tags of a QuadraticMesh3D to spheres (center (3,), radius) in
+    metres; the vertices of those faces must lie on their sphere (to 1e-8 of the radius), and the
+    midpoints of their edges move onto it. Elements touching them use the isoparametric map: per
+    integration point Jacobians in the volume, the six-node surface map for tractions, and
+    |det J|-weighted element means. A map that folds an element is refused (ValueError). The
+    result's geometry_nodes are the node coordinates used (mesh.nodes when nothing is curved).
     Each disconnected part must have its six rigid modes held. JAX and PyTorch values are
     refused (TypeError).
     """
@@ -406,6 +565,7 @@ def solve_j2_plasticity_3d(mesh, *, youngs_modulus, poisson_ratio, yield_stress,
                         ("kinematic_hardening_modulus", kinematic_hardening_modulus),
                         ("prescribed_displacement", prescribed_displacement), ("load_factors", load_factors),
                         ("body_force_density", body_force_density), ("traction", traction),
+                        ("curved_faces", curved_faces),
                         ("relative_tolerance", relative_tolerance), ("iteration_limit", iteration_limit)):
         refuse_text(name, value)
         if not callable(value):
@@ -413,7 +573,7 @@ def solve_j2_plasticity_3d(mesh, *, youngs_modulus, poisson_ratio, yield_stress,
     body = _Body(mesh, youngs_modulus, poisson_ratio, yield_stress,
                  0.0 if isotropic_hardening_modulus is None else isotropic_hardening_modulus,
                  0.0 if kinematic_hardening_modulus is None else kinematic_hardening_modulus,
-                 body_force_density, traction)
+                 body_force_density, traction, curved_faces)
     fixed_map = _elasticity3d.constrained_dofs(mesh, prescribed_displacement)
     fixed = np.array(sorted(fixed_map), dtype=int)
     values = np.array([fixed_map[d] for d in fixed], dtype=float)
@@ -445,7 +605,7 @@ def solve_j2_plasticity_3d(mesh, *, youngs_modulus, poisson_ratio, yield_stress,
             reaction[fixed] = (force - s * body.applied)[fixed]
             factors.append(s)
             displacements.append(u.reshape(-1, 3).copy())
-            plastic.append(state.equivalent @ body.weights)
+            plastic.append(body.mean(state.equivalent))
             reactions.append(reaction.reshape(-1, 3))
             residuals.append(tuple(history))
     force, _, _ = body.internal(u, state)
@@ -462,4 +622,5 @@ def solve_j2_plasticity_3d(mesh, *, youngs_modulus, poisson_ratio, yield_stress,
         applied_force=body.applied.reshape(-1, 3), reaction_force=reaction.reshape(-1, 3),
         residual_force=residual.reshape(-1, 3), load_factor=np.array(factors),
         displacement_history=np.array(displacements), equivalent_plastic_strain_history=np.array(plastic),
-        reaction_force_history=np.array(reactions), residual_history=tuple(residuals))
+        reaction_force_history=np.array(reactions), residual_history=tuple(residuals),
+        geometry_nodes=np.array(body.geometry, dtype=float))
