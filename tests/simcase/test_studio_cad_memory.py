@@ -294,11 +294,18 @@ def test_a_memory_error_is_the_backstops_refusal_and_the_generic_failure_without
 
 @pytest.mark.slow
 def test_the_watchdog_refuses_a_job_route_run_whose_solve_outgrows_the_limit(native, monkeypatch, record_property):
-    """Through the job route: a 10 mm electric cube at h 0.31 mm, whose resident peak (about 930 MB, the
-    direct solver's fill on a compact body) is above what the version 12 model gives (about 706 MB). The
-    calibrated checks before and after meshing (which, at 1.85 times the expected tetrahedra, would refuse it
-    first at an 800 MB limit) are replaced here, in this test only, so that the solve child runs; at 800 MB
-    the watchdog (threshold 760 MB) refuses it with no record. The overshoot past the limit is recorded."""
+    """Through the job route: a 10 mm electric cube at h 0.31 mm (172,127 tetrahedra, one SuperLU
+    factorization of 42.65 million entries), whose resident peak is above what the version 12 model gives
+    (about 706 MB). Since the electric sub-mesh is built with array operations that peak is about 800 MB
+    (798 to 812 MB measured on Linux; about 930 MB before). During the factorization the resident memory
+    rises at about 30 MB/s from about 320 MB to about 675 MB, and only short allocation spikes (11 to 35 ms,
+    up to about 130 MB) reach the peak. The calibrated checks before and after meshing (which, at 1.85 times
+    the expected tetrahedra, would refuse it first) are replaced here, in this test only, so that the solve
+    child runs. At a 640 MB limit the watchdog (threshold 608 MB) refuses it with no record: the resident
+    memory stays above 608 MB for the last 2.7 to 3.1 s of the factorization, more than a hundred polls, so the
+    refusal does not depend on a poll landing in a spike. At the 800 MB limit used before, only a spike
+    crossed the 760 MB threshold, and a run whose polls missed it finished. The overshoot past the limit is
+    recorded."""
     import copy as _copy
     from simcase.studio import cad_limits, cad_runs
     from test_studio_cad_study import FIXTURES, LEFT, RIGHT, document
@@ -317,13 +324,14 @@ def test_the_watchdog_refuses_a_job_route_run_whose_solve_outgrows_the_limit(nat
                                   dict(id="bc92", kind="potential", volts=0.0, faces=[RIGHT])], dict(kind="electric"))
     finally:
         del FIXTURES["cube10"]
-    monkeypatch.setenv(cad_limits.LIMIT_VARIABLE, "800")
+    limit = 640
+    monkeypatch.setenv(cad_limits.LIMIT_VARIABLE, str(limit))
     monkeypatch.setattr(cad_limits, "before_meshing_refusal", lambda *a, **k: None)
     monkeypatch.setattr(cad_limits, "after_meshing_refusal", lambda *a, **k: None)
     runs = cad_runs.CadRuns(Jobs())
     view = finish(runs, runs.start(doc, "study99", 0.31), timeout=1800)
     assert view["status"] == "refused" and "record" not in view, {k: v for k, v in view.items() if k != "record"}
     p = view["params"]
-    assert p["reason"] == "memory" and p["limit"] == 800
-    assert p["mechanism"] == cad_memory.WATCHDOGS[cad_memory.backend()] and p["peak_mb"] > cad_memory.threshold_mb(800)
-    record_property("overshoot_mb", round(p["peak_mb"] - 800, 1))
+    assert p["reason"] == "memory" and p["limit"] == limit
+    assert p["mechanism"] == cad_memory.WATCHDOGS[cad_memory.backend()] and p["peak_mb"] > cad_memory.threshold_mb(limit)
+    record_property("overshoot_mb", round(p["peak_mb"] - limit, 1))
