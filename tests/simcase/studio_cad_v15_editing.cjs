@@ -5,6 +5,7 @@
 // empty settings; editStudy clears any of them with null; a kind change keeps `mesh` and drops the other
 // keys a new kind does not take; setting `heat` drops `heat_mesh`; a unit change leaves them unchanged;
 // cadResolvedMeshSettings gives each part's settings, from its study or the run (sections 5 and 8).
+// compareCadRecords compares fields only between runs with equal `meshes` (section 10).
 const test=require('node:test'),assert=require('node:assert/strict');
 const fs=require('node:fs'),path=require('node:path');
 const root='../../packages/simcase/src/simcase/studio/static/';
@@ -121,4 +122,20 @@ test('each part resolves its settings from its study, else from the run (section
  assert.deepEqual(P.cadResolvedMeshSettings(doc,null,{h_mm:2}),
   [{part:'heat',study:null,h_mm:2,curve_tolerance_mm:null,from:{h_mm:'run',curve_tolerance_mm:'run'}}],'the run without a study');
  assert.throws(()=>P.cadResolvedMeshSettings(doc,'study999',run),e=>e.code==='CAD_ID_UNKNOWN');
+});
+
+test('two runs compare their fields only with equal meshes (section 10)',async()=>{
+ const M=await import(root+'workspace-cad-summary.mjs');
+ const r=JSON.parse(fs.readFileSync(path.join(__dirname,'cad_study_records.json'),'utf8')).records.joule;
+ const entry=(parts,key)=>({parts,mesh_key:key,settings:{h_mm:1},nodes:10,tetrahedra:20});
+ const on=meshes=>({...structuredClone(r),meshes});
+ const two=[entry(['electric'],'e1'),entry(['heat'],r.mesh_key)];
+ assert.ok(M.compareCadRecords(on(two),on(structuredClone(two)),{fields:true}).fields,'equal meshes compare their fields');
+ const refused=(a,b)=>assert.throws(()=>M.compareCadRecords(a,b,{fields:true}),e=>e.code==='CAD_COMPARE'&&e.params.reason==='mesh');
+ refused(on(two),on([entry(['electric'],'e2'),entry(['heat'],r.mesh_key)]));
+ refused(on(two),r);
+ refused(r,on(two));
+ refused(on(two),on([entry(['electric','heat'],r.mesh_key)]));
+ // the summaries still compare, whatever the meshes
+ assert.ok(M.compareCadRecords(on(two),r).summary.length);
 });
