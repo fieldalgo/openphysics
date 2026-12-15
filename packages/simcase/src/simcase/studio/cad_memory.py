@@ -89,10 +89,7 @@ def backstop_mb(limit_mb, platform=None, unbacked=0.0):
 def refusal(limit_mb, peak_mb=None, mechanism=None):
     """CAD_RESULT_LIMIT ``memory`` of a solve stopped at its limit (no record): ``params`` ``{reason, limit,
     mechanism, peak_mb}``, ``limit`` the study limit in MB, ``mechanism`` what stopped it (``WATCHDOGS`` or
-    ``BACKSTOPS``; by default this system's backstop, which is what raises MemoryError), ``peak_mb`` the child's
-    resident peak in MB when known (``resident_peak_mb``), else None."""
-    kind = backend()
-    mechanism = mechanism or BACKSTOPS.get(kind) or WATCHDOGS.get(kind)
+    ``BACKSTOPS``), ``peak_mb`` the child's resident peak in MB when known (``resident_peak_mb``), else None."""
     return dict(ok=False, code="CAD_RESULT_LIMIT",
                 params=dict(reason="memory", limit=int(limit_mb), mechanism=mechanism,
                             peak_mb=None if peak_mb is None else round(float(peak_mb), 1)),
@@ -196,19 +193,29 @@ def enter_child(on_exceed, warm=True, watch=True, backstop=True):
     return limit
 
 
-#: what OpenBLAS prints before it exits the process on a failed buffer allocation
-BLAS_ALLOCATION_FAILURE = b"OpenBLAS error: Memory allocation still failed"
+#: the line OpenBLAS prints before it exits the process on a failed buffer allocation (v14 section 9)
+BLAS_ALLOCATION_FAILURE = b"OpenBLAS error: Memory allocation still failed after 10 retries, giving up."
+
+
+def memory_error_refusal(limit_mb, platform=None):
+    """The refusal for a MemoryError raised in a solve child: the backstop made the allocation fail, so its
+    ``mechanism`` is this system's backstop (``BACKSTOPS``) and ``peak_mb`` the resident peak. None where the
+    system has no backstop (macOS): the watchdog did not fire, so the MemoryError stays the generic failure."""
+    mechanism = BACKSTOPS.get(backend(platform))
+    if mechanism is None:
+        return None
+    return refusal(limit_mb, resident_peak_mb(), mechanism)
 
 
 def child_failure(returncode, stderr, limit_mb):
     """The refusal for a capped child (``limit_mb`` set) that ended without answering because its BLAS could not
-    allocate under the backstop: exit code 1 and the message OpenBLAS prints before exiting on its stderr;
+    allocate under the backstop: exit code 1 and a line of its stderr that is exactly the one OpenBLAS prints
+    before exiting (``BLAS_ALLOCATION_FAILURE``, surrounding whitespace aside);
     ``mechanism`` and ``peak_mb`` are None (cad_document_v14.md section 9). None for any other failure, which
     stays an error."""
-    if limit_mb and returncode == 1 and BLAS_ALLOCATION_FAILURE in (stderr or b""):
-        answer = refusal(limit_mb)
-        answer["params"]["mechanism"] = None      # the child ended: what stopped it and its peak are unknown
-        return answer
+    if limit_mb and returncode == 1 and any(line.strip() == BLAS_ALLOCATION_FAILURE
+                                            for line in (stderr or b"").splitlines()):
+        return refusal(limit_mb)          # the child ended: what stopped it and its peak are unknown (null)
     return None
 
 
