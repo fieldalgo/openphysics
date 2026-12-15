@@ -15,8 +15,8 @@ Geometries: a unit box and a cylinder (radius 0.5, height 1), meshed by meshloom
   move exactly.
 - Points outside (section 9.4): for the cylinder at a coarse source against a fine target, how many
   target nodes and quadrature points lie outside the source and how far, against the contract's limit
-  dev_source + dev_target + max(1e-6 d, 1e-6 mm), the deviations being the chord sagittas of the two
-  polygonal circles (lengths here in the meshes' own unit, taken as mm for the 1e-6 mm term).
+  dev_source + dev_target + max(1e-6 d, 1e-6 mm), the deviations being the side triangles' largest
+  distances from the exact cylinder at centroids and edge midpoints (lengths here in the meshes' own unit, taken as mm for the 1e-6 mm term).
 - With --timing, the time and peak memory (resource ru_maxrss, the whole process) of an interpolation
   and a conservative transfer at about 100k and 300k target tetrahedra.
 
@@ -67,12 +67,22 @@ def cylinder(h):
 MAKE = {"box": box, "cylinder": cylinder}
 
 
+def side_deviation(r, h):
+    """The largest distance of the side triangles from the exact cylinder, at their centroids and edge
+    midpoints, as the worker measures deviation_mm (cad_document_v6.md). The triangles join staggered
+    rings, so they sag deeper than the sagitta of the polygonal circle."""
+    side = builder.cylinder_side((0.0, 0.0), r, [0.0, 1.0], h)
+    tri = np.asarray(side["points"])[np.asarray(side["triangles"])]
+    worst = 0.0
+    for w in ((1 / 3, 1 / 3, 1 / 3), (0.5, 0.5, 0.0), (0.0, 0.5, 0.5), (0.5, 0.0, 0.5)):
+        x = np.einsum("j,tjk->tk", np.array(w), tri)
+        worst = max(worst, float(np.abs(r - np.hypot(x[:, 0], x[:, 1])).max()))
+    return worst
+
+
 def deviation(kind, h):
-    """The largest chord deviation of the mesh's curved faces: the sagitta of the polygonal circle."""
-    if kind != "cylinder":
-        return 0.0
-    m = builder.circle_segments(0.5, h)
-    return 0.5 * (1 - math.cos(math.pi / m))
+    """The largest deviation of the mesh's curved faces from the exact surface."""
+    return side_deviation(0.5, h) if kind == "cylinder" else 0.0
 
 
 def limit(kind, hs, ht):
