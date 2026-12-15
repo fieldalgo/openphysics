@@ -173,7 +173,7 @@ export function createCadPanel({ops=null,physics=null,assembly=null}={}){
   mountAssemblyPanels(tree,doc,{word,apply,ops:assembly,state:assemblyState,selection,faceTables:reply??null,notice:assembly?.cadAssemblyNotice?.(doc)??null,onSelect:()=>ctx.render(),request:ctx.request});
   // stage 7c section 1.5: the contact rows of the last replacement, flagged rows first, with their choices
   mountContactRows(tree,doc,{word,apply,setState:physics?.setInterfaceState});
-  if(reply)mountStepFiles(tree,doc,{word,apply,ops:{replaceCadFile:ops?.replaceCadFile,editCadPart:assembly?.editCadPart},refusal:(e,d)=>cadRefusal({code:e.code,params:e.params,path:e.path},d)??{en:String(e.message??e),ko:String(e.message??e)}});
+  if(reply)mountStepFiles(tree,doc,{word,apply,ops:{replaceCadFile:ops?.replaceCadFile,editCadPart:assembly?.editCadPart},refusal:(e,d)=>cadRefusal({code:e.code,params:e.params,path:e.path},d)??{en:String(e.message??e),ko:String(e.message??e)},request:ctx.request});
   // the unit of every part, placement and offset at once (track A's changeCadUnit takes an assembly)
   if(reply)unitSelect(inspector,doc,drafts,apply,word);
   if(reply?.display){
@@ -336,7 +336,7 @@ export function createCadPanel({ops=null,physics=null,assembly=null}={}){
   if(doc.version>=6&&reply){
    // stage 7c section 1.5: the contact rows of the last STEP file replacement, flagged rows first
    mountContactRows(inspector,doc,{word,apply,setState:physics?.setInterfaceState});
-   mountStepFiles(inspector,doc,{word,apply,ops,refusal:(e,d)=>cadRefusal({code:e.code,params:e.params,path:e.path},d)??{en:String(e.message??e),ko:String(e.message??e)}});
+   mountStepFiles(inspector,doc,{word,apply,ops,refusal:(e,d)=>cadRefusal({code:e.code,params:e.params,path:e.path},d)??{en:String(e.message??e),ko:String(e.message??e)},request:ctx.request});
    // the notice of a physics edit shows while its document is the current one
    const shownNotice=physicsNotice&&JSON.stringify(physicsNotice.doc)===JSON.stringify(doc)?physicsNotice.notice:null;
    mountPhysicsPanels(inspector,doc,reply,{word,apply,ops:physics,state:physicsState,records,settings:mesh.settings(),

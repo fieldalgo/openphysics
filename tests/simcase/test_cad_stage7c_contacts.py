@@ -56,7 +56,12 @@ const calls = {
   // the operation's notice lives beside its document (a WeakMap): returned here, since JSON drops it
   replace: ({doc, instance, part}) => {const d = A.replaceCadInstancePart(doc, instance, part); return {doc: d, notice: P.cadOperationNotice(d) ?? {}};},
   duplicate: ({doc, part}) => A.duplicateCadPart(doc, part),
-  replaceFile: ({doc, part, file, name, text}) => A.editCadPart(doc, part, d => F.replaceCadFile(d, file, {name, text})),
+  replaceFile: ({doc, part, file, name, text, listed}) => A.editCadPart(doc, part, d => F.replaceCadFile(d, file, {name, text, listed})),
+  // a part document's file; a refusal comes back as {refused: {code, params}}
+  replacePartFile: ({doc, file, name, text, listed}) => {
+    try { return {doc: F.replaceCadFile(doc, file, {name, text, listed})}; }
+    catch (e) { return {refused: {code: e.code, params: e.params}}; }
+  },
   match: ({before, after, rb, ra, scope}) => {
     const r = A.applyCadContactMatch(before, after, rb, ra, {scope: scope ? new Set(scope) : null});
     return {doc: r.doc, contacts: r.contacts, notice: P.cadOperationNotice(r.doc) ?? {}};
@@ -281,6 +286,13 @@ def step_text(part):
     return out["text"], solid["item"], solid["occurrence"]
 
 
+def step_list(text):
+    from simcase.studio import cad_replay
+    out = cad_replay.step_list("file.step", text)
+    assert out.get("ok"), out
+    return out
+
+
 def test_rc8_replacing_a_step_file_by_the_same_text_keeps_every_pair(worker):
     from simcase.studio.cad_export import js_json  # noqa: F401  (the server's package is importable)
     import hashlib
@@ -294,7 +306,8 @@ def test_rc8_replacing_a_step_file_by_the_same_text_keeps_every_pair(worker):
     before["interfaces"] = [dict(bodies=["inst2:body4", "inst3:body4"], state="separated")]
     before["conditions"] = []
     rb = replay(before)
-    after = studio("replaceFile", doc=before, part="partdef1", file="file2", name="slab-again.step", text=text)
+    listed = dict(before=step_list(text), after=step_list(text))
+    after = studio("replaceFile", doc=before, part="partdef1", file="file2", name="slab-again.step", text=text, listed=listed)
     assert after["parts"][0]["files"][0] == dict(id="file2", name="slab-again.step", **digest, text=text)
     ra = replay(after)
     out = studio("match", before=before, after=after, rb=rb, ra=ra, scope=["inst2", "inst3"])
@@ -423,3 +436,87 @@ def test_rc10_area_edge_on_the_worker(worker, inside):
     assert p["area_mm2"] == pytest.approx(10 * (10 - 2 * a), rel=1e-12)
     assert p["centroid_mm"] == pytest.approx([10, 5, 5], abs=1e-12)
     assert rows(contacts)[0][2] == ("kept" if inside else "changed")
+
+
+# ---- RC12 and RC12b: a replacement file must still give each import its solid ------------------------------
+
+def two_boxes(swap=False, h=10):
+    """The STEP text of two boxes, body3 at x 0..10 and body6 at x 10..20 (both h tall), written in that order
+    or the other (the same parts, numbered anew), and its solid list."""
+    from simcase.studio import cad_replay
+    a, b = (0, 0, 10, 10, h, 0, "body3"), (10, 0, 10, 10, h, 0, "body6")
+    first, second = (b, a) if swap else (a, b)
+    p = box_part("p", w=first[2], d=first[3], h=first[4], x0=first[0], y0=first[1], body=first[6], more=[second])
+    doc = dict(format="openphysics-cad", version=13, name="Boxes", unit="mm", next_id=100, files=[], workplanes=p["workplanes"],
+               commands=p["commands"], materials=[], bodies=[], interfaces=[], conditions=[], studies=[])
+    out = cad_replay.step_export(doc)
+    assert out.get("ok"), out
+    return out["text"], step_list(out["text"])
+
+
+def imported(text, listed):
+    """A part document importing both solids of `text` (body3 from the first, body5 from the second listed),
+    with a separated interface between them."""
+    import hashlib
+    raw = text.encode()
+    a, b = listed["solids"]
+    return dict(format="openphysics-cad", version=13, name="Imported", unit="mm", next_id=20,
+                files=[dict(id="file1", name="boxes.step", sha256=hashlib.sha256(raw).hexdigest(), bytes=len(raw), text=text)],
+                workplanes=[], commands=[dict(op="import", id="import2", file="file1", body="body3", item=a["item"], occurrence=a["occurrence"]),
+                                         dict(op="import", id="import4", file="file1", body="body5", item=b["item"], occurrence=b["occurrence"])],
+                materials=[], bodies=[], interfaces=[dict(bodies=["body3", "body5"], state="separated")], conditions=[], studies=[])
+
+
+def test_rc12_a_renumbered_file_is_refused_naming_the_true_solid(worker):
+    text, listed = two_boxes()
+    again, relisted = two_boxes(swap=True)          # the same parts written again in the other order
+    old = {s["item"]: s for s in listed["solids"]}
+    new = {s["item"]: s for s in relisted["solids"]}
+    assert set(old) != set(new)                     # numbered anew (204/362 -> 207/362 on the pinned writer)
+    doc = imported(text, listed)
+    out = studio("replacePartFile", doc=doc, file="file1", name="boxes-again.step", text=again,
+                 listed=dict(before=listed, after=relisted))
+    refused = out["refused"]
+    assert refused["code"] == "CAD_IMPORT" and refused["params"]["reason"] in ("item", "renumbered")
+    p = refused["params"]
+    cmd = next(c for c in doc["commands"] if c["id"] == p["import"])
+    assert (p["item"], p["occurrence"]) == (cmd["item"], cmd["occurrence"])
+    # the true solid: the new file's solid with the old one's volume and centroid
+    was = old[cmd["item"]]["measure"]
+    true = [s for s in relisted["solids"] if s["measure"]["volume"] == pytest.approx(was["volume"], rel=1e-12)
+            and s["measure"]["centroid"] == pytest.approx(was["centroid"], abs=1e-9)]
+    assert len(true) == 1
+    assert {"item": true[0]["item"], "occurrence": true[0]["occurrence"]} in p["candidates"]
+    assert all(s["names"] == old[cmd["item"]]["names"] for s in relisted["solids"]
+               if {"item": s["item"], "occurrence": s["occurrence"]} in p["candidates"])
+    # where the old number still names a solid, that solid is another one: renumbered
+    other = [c for c in doc["commands"] if c["item"] in new]
+    assert other, "the swapped file keeps one of the numbers"
+    later = studio("replacePartFile", doc={**doc, "commands": other}, file="file1", name="b.step", text=again,
+                   listed=dict(before=listed, after=relisted))
+    assert later["refused"]["params"]["reason"] == "renumbered"
+    # the missing number alone: refused as `item`
+    gone = [c for c in doc["commands"] if c["item"] not in new]
+    assert gone
+    missing = studio("replacePartFile", doc={**doc, "commands": gone, "interfaces": []}, file="file1", name="b.step", text=again,
+                     listed=dict(before=listed, after=relisted))
+    assert missing["refused"]["params"]["reason"] == "item" and missing["refused"]["params"]["import"] == gone[0]["id"]
+
+
+def test_rc12b_the_same_solids_at_a_changed_size_are_allowed_and_matched(worker):
+    text, listed = two_boxes()
+    taller, relisted = two_boxes(h=12)               # both 12 mm tall: the same numbers, names and face counts
+    assert [s["item"] for s in listed["solids"]] == [s["item"] for s in relisted["solids"]]
+    assert [s["measure"]["volume"] for s in relisted["solids"]] == pytest.approx([1200, 1200], rel=1e-12)
+    before = imported(text, listed)
+    rb = replay(before)
+    out = studio("replacePartFile", doc=before, file="file1", name="boxes-taller.step", text=taller,
+                 listed=dict(before=listed, after=relisted))
+    after = out["doc"]
+    assert [c for c in after["commands"]] == before["commands"] and after["files"][0]["id"] == "file1"
+    ra = replay(after)
+    m = studio("match", before=before, after=after, rb=rb, ra=ra, scope=None)
+    # the patch grew to 120 mm² and its centroid rose 1 mm, past the centroid tolerance: changed (section 1.3)
+    assert rows(m["contacts"]) == [("~body3|body5", "~body3|body5", "changed", "separated")]
+    assert m["contacts"][0]["area_after_mm2"] == pytest.approx(120, rel=1e-12)
+    assert m["doc"]["interfaces"] == before["interfaces"]
