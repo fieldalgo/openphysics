@@ -100,6 +100,20 @@ study's resolved settings, or, without `heat`, its own steady heat, meshed with 
 
 Studio and the worker give the same code and path.
 
+**At run time.** A document fixes only the fields it states, so a run also checks each part's resolved
+settings: before meshing, in a run and in the estimate route (which answers with the refusal the run
+would give), each part's resolved `curve_tolerance_mm` must be at most its resolved `h_mm`, the run
+request's rule. Otherwise the run is refused with `CAD_RANGE` and the run request's words, at the study
+field that makes the pair wrong: `/studies/<i>/<key>/curve_tolerance_mm` when the study gives the
+tolerance and the run gives `h_mm`, `/studies/<i>/<key>/h_mm` when the study gives `h_mm` and the run
+gives the tolerance. `<key>` is the field the part resolves from (`mesh`, `electric_mesh` or
+`heat_mesh`), and for a `thermo_structural` study with `heat` the named heat study's own index and field.
+A pair taken wholly from the study is refused by the reader as above; one taken wholly from the run keeps
+the run request's refusal. The first faulty part in the order electric, heat, structure is reported. The
+check comes before the estimate's element limit (version 12 section 8), as the run request's own
+settings are checked before it, so a faulty pair whose mesh would also be over the limit is refused with
+`CAD_RANGE`, not `CAD_MESH_LIMIT`.
+
 ## 6. Conditions
 
 Unchanged.
