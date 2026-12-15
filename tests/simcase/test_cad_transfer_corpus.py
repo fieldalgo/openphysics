@@ -64,8 +64,8 @@ def test_the_refinement_levels_keep_their_ratio():
         assert [lv["heat_h_mm"] for lv in levels] == heat
         assert all(lv[key] == pytest.approx(ratio * lv["heat_h_mm"], rel=1e-12) for lv in levels)
     b = CASES["TR3b"]["setup"]
-    assert [lv["heat_h_mm"] for lv in b["scheme_S"]] == [1, 0.5, 0.25]
-    assert {lv["electric_h_mm"] for lv in b["scheme_S"]} == {1}
+    assert [lv["heat_h_mm"] for lv in b["scheme_S"]] == [2, 1, 0.5]
+    assert {lv["electric_h_mm"] for lv in b["scheme_S"]} == {2}
     assert all(lv["heat_h_mm"] == pytest.approx(0.7 * lv["electric_h_mm"]) for lv in b["scheme_B"])
 
 
