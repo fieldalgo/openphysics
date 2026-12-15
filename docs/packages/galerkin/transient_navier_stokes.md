@@ -1,0 +1,75 @@
+# 2D transient Navier–Stokes flow (Taylor–Hood, BDF2)
+
+**English** | [한국어](../../locales/ko/pages/packages/galerkin/transient_navier_stokes.md)
+
+`galerkin.transient_navier_stokes` solves transient incompressible Navier–Stokes flow in 2D, per
+metre of depth, in SI units. It uses the space discretization of
+[`galerkin.navier_stokes`](navier_stokes.md): Taylor–Hood P2 velocity and P1 pressure, the
+convective form, and the Stokes boundary conditions and pressure gauge.
+
+```text
+rho du/dt + rho (u . grad) u - div(2 mu eps(u)) + grad p = f,     div u = 0
+```
+
+```python
+from galerkin.transient_navier_stokes import solve_transient_navier_stokes
+```
+
+## Inputs
+
+| Argument | Meaning |
+|---|---|
+| `mass_density`, `dynamic_viscosity`, `element_order` | as in [`solve_navier_stokes`](navier_stokes.md) |
+| `time` | `(S+1,)` instants in s: strictly increasing, uniformly spaced (to `1e-12` relative), `S >= 1` |
+| `initial_velocity` | a `(N + E, 2)` array at the P2 degrees of freedom (as the result's `velocity[0]`), or a callback `(x, y) -> (..., 2)` interpolated there. It is used as given, not projected onto discretely divergence-free fields. |
+| `prescribed_velocity`, `traction`, `body_force_density` | as in [`solve_stokes`](stokes.md), but every callback takes `(x, y, t)`. Constants stay constant in time. |
+
+## Results
+
+`TransientNavierStokesResult` has these fields:
+
+- `time` `(S+1,)`.
+- `velocity` `(S+1, N+E, 2)`; `velocity[0]` is the initial velocity as used.
+- `edges`.
+- `pressure` `(S, N)`, where **`pressure[k]` is the pressure at `time[k+1]`**. No pressure is defined at
+  `time[0]`, because only a velocity is given there.
+- `newton_residuals` `(S,)`: the final normalized residual of every step.
+- `iteration_count`: the number of Newton solves over all steps.
+
+## Solver
+
+Time is integrated by BDF2, `rho (3 u^{n+1} - 4 u^n + u^{n-1}) / (2 dt)`, after one backward Euler
+start step. The start step's local error is `O(dt²)`, so the global order stays 2.
+
+Every step is solved by Newton's method with the exact Jacobian, which includes the mass term. The
+start value is the extrapolation `2 u^n - u^{n-1}` (`u^0` for the first step). Only the velocity is
+extrapolated; every Newton solve computes the pressure afresh. Every step takes at least one Newton
+solve and stops at a normalized residual of `1e-10`, with at most 10 solves; otherwise
+`TransientNavierStokesConvergenceError` gives the `time_index` of the step and its residuals.
+
+Because the initial velocity is not projected, the pressure of the first steps can carry an
+initial layer.
+
+## Validation
+
+The cases, criteria and their risks were registered before results on 2026-12-07. The tests are
+`tests/galerkin/test_transient_navier_stokes_solver.py`. The main case is the Taylor–Green vortex on
+`[0, pi]²` (`rho = 1`, `nu = 0.1`, `T = 1`), with the exact time-dependent velocity on the whole
+boundary.
+
+| Case | Criterion | Measured |
+|---|---|---|
+| Spatial orders, `n = 8 ... 64` with `dt = T / round(8 (n/8)^(3/2))` (8, 23, 64, 181 steps), so that the `dt²` time error falls like `h³` | last orders velocity L2 `>= 2.8`, H1 `>= 1.8`, pressure L2 `>= 1.8` at `T` | 2.99 / 2.00 / 2.01 (errors at `n = 64`: `6.59e-6`, `7.27e-4`, `1.80e-4`) |
+| Time orders on `n = 32`, `dt = T/8 ... T/128`, from the differences of successive halvings at `T` (the spatial error cancels) | last order `>= 1.8`, velocity and pressure | 2.05 (velocity), 2.00 (pressure); the errors against the exact solution level off at the spatial error, `5.24e-5` velocity L2 and `7.26e-4` pressure L2 (reported) |
+| A steady cavity solution (Re 100) as the initial velocity, 10 steps | stays within `1e-9` | pass |
+| Jacobian against a central difference; every step's residual | `1e-10` | pass |
+| Refusals, Newton failure | named errors | pass |
+
+## Limits
+
+- Uniform time steps only: no variable-step BDF2 and no adaptive steps.
+- No projection or splitting method, and no stabilization. Each step is a full coupled Newton
+  solve.
+- The initial velocity is not made discretely divergence-free.
+- Every step is stored; there is no output interval.
+- Straight-sided triangles; NumPy only, no derivatives.
