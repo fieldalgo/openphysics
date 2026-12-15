@@ -225,3 +225,12 @@ Refusals are tested:
 - a coaxial port reaches the axis;
 - a region table does not match the mesh; a reference impedance names an unknown port or is not > 0;
 - the open boundary does not lie on a circle centred on the axis.
+
+## Platform limits
+
+Recorded from the report-only platform run 49356487510 (main `edf38e58d`); the threshold is unchanged and the
+test stays as it is, so on the platforms named below it fails in report-only runs.
+`tests/galerkin/test_axisymmetric_tm0_lowfreq.py::test_l1_static_field_on_the_axis_patch[1.0]` asserts that
+the static field on the axis patch is within 2(kl)^2 + 1e-8 of (0, -1), kl = 2.096e-11 at 1 Hz, so about
+1.0e-8. Measured largest difference: Linux 3.6e-15; macOS-15 2.033e-8. Windows-2022 met it in that run. The
+higher frequencies of the same test met it on both.

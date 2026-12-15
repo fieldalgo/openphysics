@@ -273,3 +273,10 @@ TE에 적용되지 않습니다(`H_z != 0`): Faraday 경로와의 측정 차이 
   모두로 저장된 삼각형 중심 장에서 중심 규칙으로 합한 값이며, 이는
   `effective_area(..., include_longitudinal=True)`로 수렴합니다. Studio는 이 커널이 아니라
   그 유효 면적을 보여 줍니다. simcase 정규화(`"peak"`)는 비교를 위해 재현했을 뿐입니다.
+
+## 플랫폼 한계
+
+보고 전용 플랫폼 실행 49356487510(main `edf38e58d`)에서 기록했습니다. 문턱은 바꾸지 않았고 시험도 그대로라서, 아래에 적은 플랫폼은 보고 전용 실행에서 실패로 남습니다.
+`tests/galerkin/test_waveguide_public_frames.py::test_cross_frame_against_simcase_micrometre_kernel_frame[pml_leaky_slab]`는
+공개 틀의 유효 굴절률이 simcase 마이크로미터 커널 틀과 상대 1e-12 안에서 같다고 단언합니다(여유 = 차이 / 1e-12 <= 1). 최대 굴절률 여유: Linux 0.859,
+macOS-15 1.455(다섯째 모드). 다른 세 경우와 Windows-2022는 그 실행에서 충족했습니다.
