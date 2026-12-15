@@ -95,6 +95,20 @@ def conductivity_table_path(raw):
     return None
 
 
+#: the refusal of a nonempty enclosure_radiation (no Studio payload yet)
+ENCLOSURE_REFUSED = (": Studio has no payload for radiation exchange between surfaces yet; run the document with "
+                     "simcase")
+
+
+def enclosure_path(raw):
+    """``physics.<n>.enclosure_radiation`` of the first physics entry that gives a nonempty one, else None."""
+    physics = raw.get("physics") if isinstance(raw, dict) else None
+    for name, entry in (physics.items() if isinstance(physics, dict) else ()):
+        if isinstance(entry, dict) and entry.get("enclosure_radiation"):
+            return f"physics.{name}.enclosure_radiation"
+    return None
+
+
 def raw_preflight(raw, kind, limits):
     """Event-loop checks of a raw region document; the transient time count, else None."""
     if kind == common.KIND:
@@ -121,6 +135,9 @@ def raw_preflight(raw, kind, limits):
     table = conductivity_table_path(raw)
     if table is not None:
         raise common.ThermalAPIError("invalid_document", table + TABLE_REFUSED, path=table)
+    enclosure = enclosure_path(raw)
+    if enclosure is not None:
+        raise common.ThermalAPIError("invalid_document", enclosure + ENCLOSURE_REFUSED, path=enclosure)
     mesh = raw.get("mesh")
     if isinstance(mesh, dict) and "subdivision_count" in mesh:
         raise common.ThermalAPIError("invalid_document", SUBDIVISIONS, path="mesh.subdivision_count")

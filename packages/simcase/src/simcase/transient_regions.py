@@ -47,8 +47,11 @@ def validate_transient_region_thermal_03(doc):
     """thermal.transient2d on regions and axisymmetric regions, format 0.3: today's contract on
     SI values. Flux and convection on regions are not supported yet (refused by name)."""
     from fractions import Fraction
+    from .thermal_nonlinear import refuse_enclosure
+    name_, p_ = next(iter(doc.si['physics'].items()))
+    refuse_enclosure(p_, f'physics.{name_}', _refuse, 'the transient solve does not take it')
     name, p, where = _region_entry_03(doc, 'transient heat', {'type', 'initial_temperature', 'prescribed_temperature',
-                                                              'heat_source_density'})
+                                                              'heat_source_density', 'enclosure_radiation'})
     region_mesh_settings_03(doc)
     times = study_times_03(doc)
     h = handoff_03(doc)

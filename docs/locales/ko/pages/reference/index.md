@@ -65,6 +65,7 @@
 - [재료 영역이 있는 열전도 문서](../packages/simcase/thermal_regions2d.md)
 - [3D 구성 요소의 정상 열(`thermal.steady3d`)](../packages/simcase/thermal_steady3d.md)
 - [열 문서의 온도 의존 열전도도(`temperature_table`)](../packages/simcase/thermal_conductivity_table.md)
+- [열 문서의 면 사이 복사 교환(`enclosure_radiation`)](../packages/simcase/thermal_enclosure_radiation.md)
 - [3D 구성 요소의 정상 Joule 가열(`joule.steady3d`)](../packages/simcase/joule_steady3d.md)
 - [3D 구성 요소의 과도 열(`thermal.transient3d`)](../packages/simcase/thermal_transient3d.md)
 - [3D 구성 요소의 과도 Joule 가열(`joule.transient3d`)](../packages/simcase/joule_transient3d.md)

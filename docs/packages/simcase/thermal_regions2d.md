@@ -250,6 +250,10 @@ document stays refused by Studio. An empty object is the same as no key. `export
 `layout '<layout>' holds radiation and natural convection heat rates; its VTU export is not supported yet:
 read them from fields.npz`.
 
+A planar steady region document also takes `enclosure_radiation`: listed boundaries (such as the
+boundary of a void feature) exchange radiation with each other and the surroundings, with galerkin's view
+factors; see [radiation exchange between surfaces](thermal_enclosure_radiation.md).
+
 ## Named boundaries
 
 A document with a [version 1 geometry block](geometry_document.md) may give
