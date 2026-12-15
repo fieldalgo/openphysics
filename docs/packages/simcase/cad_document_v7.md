@@ -170,7 +170,8 @@ millimetres.
 |---|---|---|
 | `read` | the reader rejects the file (syntax, unsupported construct, a limit of the reader) | `message` |
 | `empty` | the file has no solid | |
-| `item` | `item` and `occurrence` name no solid of the file | `item`, `occurrence` |
+| `item` | `item` and `occurrence` name no solid of the file | `item`, `occurrence`; from `replaceCadFile` (stage 7c) also `import` and `candidates` |
+| `renumbered` | (stage 7c, `replaceCadFile` only) the new file's solid at `item` and `occurrence` is another solid than the old file's | `import`, `item`, `occurrence`, `candidates` |
 | `open` | the solid read is not closed (faces left out, a shell that does not close, a surface model) | `faces` (faces read), `file_faces` (faces in the file), `message` |
 | `invalid` | the closed solid fails the validity check, and repair does not make it valid | `checks` (from `structure`, `geometry`, `smlib`), `message` |
 | `encoding`, `size`, `hash` | section 3 | |
@@ -378,7 +379,7 @@ The version 6 codes apply. New codes:
 
 | Code | Meaning |
 |---|---|
-| `CAD_IMPORT` | a file or an import that cannot be used; `params.reason` `encoding`, `size`, `hash`, `read`, `empty`, `item`, `open` or `invalid` (sections 3 and 4) |
+| `CAD_IMPORT` | a file or an import that cannot be used; `params.reason` `encoding`, `size`, `hash`, `read`, `empty`, `item`, `open`, `invalid` or, from stage 7c's `replaceCadFile`, `renumbered` (sections 3 and 4) |
 | `CAD_EDGE` | an edge entry whose faces share no edge or several separate chains, or whose edge is not on the feature's body; `params.reason` `none`, `several` or `body` |
 | `CAD_FILLET` | a fillet that the kernel refuses; `params.reason` `too_large`, `kernel`, `empty` or `disconnected` |
 | `CAD_CHAMFER` | a chamfer that the kernel refuses; `params.reason` `kernel`, `empty` or `disconnected` |
