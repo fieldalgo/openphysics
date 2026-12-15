@@ -1289,6 +1289,19 @@ def _refuse_03_elastic(tree):
         return (f"geometry.components.{cname}.dimension",
                 f"{kind} takes a 3d component; 2d regions take mechanics.elasticity2d" if kind == ELASTIC
                 else f"{kind} takes a 3d component")
+    if kind == BUCKLING:
+        (name, entry), = ((k, v) for k, v in physics.items())
+        heat = [key for key in BUCKLING_HEAT_KEYS if entry.get(key) not in (None, {}, [])]
+        if "stress_free_temperature" in entry and not heat:
+            return (f"physics.{name}.stress_free_temperature",
+                    f"physics.{name}.stress_free_temperature: {BUCKLING}: a thermal prestress needs a temperature "
+                    "field besides stress_free_temperature; give "
+                    "prescribed_temperature, inward_heat_flux, convection or heat_source_density", "E-CONTRACT")
+        if heat and "stress_free_temperature" not in entry:
+            return (f"physics.{name}.{heat[0]}",
+                    f"physics.{name}.{heat[0]}: {BUCKLING}: {heat[0]} gives a thermal prestress, which needs "
+                    "stress_free_temperature (the "
+                    "temperature at which the body is free of thermal strain)", "E-KEY-MISSING")
     return None
 
 
@@ -1710,7 +1723,8 @@ def _slots_mechanics3d():
     overrides = [row for row in elastic if row["kind"] == "override"]
     for row in overrides:
         if row["pattern"] == "materials.*":
-            row["reads"] = {**row["reads"], MODES: list(MODES_KEYS), BUCKLING: list(BUCKLING_KEYS),
+            row["reads"] = {**row["reads"], MODES: list(MODES_KEYS),
+                            BUCKLING: list(BUCKLING_KEYS + BUCKLING_THERMAL_MATERIAL_KEYS),
                             HARMONIC: list(HARMONIC_KEYS), TRANSIENT: list(TRANSIENT_KEYS)}
     return tuple([row for row in elastic if row["kind"] != "override"] + _slots_modes() + _slots_buckling()
                  + _slots_harmonic() + _slots_transient() + overrides)
@@ -1755,9 +1769,9 @@ def validate_modes3d(doc) -> None:
         _refuse(f"results.plots: {MODES} is headless; plots=true is not supported", "results.plots")
 
 
-def _check_mode_count(doc, mesh, fixed):
+def _check_mode_count(doc, mesh, fixed, quadratic=None):
     name, p = next(iter(doc.si["physics"].items()))
-    free = 3 * int(mesh.num_nodes) - len(fixed)
+    free = 3 * int(mesh.num_nodes if quadratic is None else quadratic.num_nodes) - len(fixed)
     count = int(p["mode_count"])
     if count > free:
         where = f"physics.{name}.mode_count"
@@ -1968,8 +1982,15 @@ RESULT_FORMAT_BUCKLING = "mechanics.buckling3d-result-v1"
 FIELD_LAYOUT_BUCKLING = "buckling3d-p1-node-regions-v1"
 BUCKLING_KEYS = ELASTIC_KEYS
 BUCKLING_LOADS = ("traction", "gauge_pressure", "body_force_density")
-NO_LOAD = (f"a buckling study needs a load: give a traction, a gauge_pressure or a body_force_density (each load "
-           "factor multiplies them all)")
+NO_LOAD = ("a buckling study needs a load: give a traction, a gauge_pressure, a body_force_density or a thermal "
+           "prestress (stress_free_temperature with prescribed_temperature, inward_heat_flux, convection or "
+           "heat_source_density); each load factor multiplies them all")
+#: the keys of a thermal prestress besides stress_free_temperature: the steady heat of mechanics.thermoelastic3d
+BUCKLING_HEAT_KEYS = ("prescribed_temperature", "inward_heat_flux", "convection", "heat_source_density")
+BUCKLING_THERMAL_MATERIAL_KEYS = ("thermal_conductivity", "linear_expansion_coefficient")
+FIELD_LAYOUT_BUCKLING_P2 = "buckling3d-p2-node-regions-v1"
+LOAD_FACTOR_SCOPE = ("a load factor multiplies every mechanical load and the temperature rise T - "
+                     "stress_free_temperature together")
 BUCKLING_FIELDS = {
     "node_coordinates": ("node_coordinates", "nodes", ["x", "y", "z"]),
     "tetrahedra": (None, "tetrahedron_connectivity", None),
@@ -1977,6 +1998,7 @@ BUCKLING_FIELDS = {
     "load_factor": ("load_factor", "modes", None),
     "buckling_displacement": ("buckling_displacement", "modes_nodes", ["x", "y", "z"]),
     "relative_residual": ("relative_residual", "modes", None),
+    "temperature": ("temperature", "nodes", None),
     "prescribed_node_ids": (None, "prescribed_dofs", None),
     "prescribed_components": (None, "prescribed_dofs", None),
 }
@@ -1994,8 +2016,6 @@ def _slots_buckling():
     def refused(key, message, code="E-CONTRACT"):
         return {"pattern": f"{p}.{key}", "kind": "refused", "code": code, "message": message}
 
-    no_heat = (f"{BUCKLING} takes no thermal prestress yet (a temperature field needs a coupled heat solve); "
-               "give mechanical loads")
     out = [{"pattern": f"{p}.type", "kind": "enum", "values": [BUCKLING], "required": True},
            obj("supports", required=True),
            {"pattern": f"{p}.supports.*", "kind": "enum", "values": list(SUPPORT_KINDS)},
@@ -2014,9 +2034,19 @@ def _slots_buckling():
                    "above the surroundings)", "E-ABSOLUTE-AS-LOAD"),
            refused("plane", f"{BUCKLING} solves the 3d body; plane is a 2D key")]
     out += [refused(key, f"{BUCKLING} takes it from materials.<m>") for key in BUCKLING_KEYS + ("mass_density",)]
-    out += [refused(key, no_heat) for key in ("stress_free_temperature", "prescribed_temperature",
-                                               "inward_heat_flux", "convection", "heat_source_density",
-                                               "linear_expansion_coefficient")]
+    out += [q("stress_free_temperature", "stress_free_temperature"),
+            obj("prescribed_temperature"), q("prescribed_temperature.*", "prescribed_temperature"),
+            obj("inward_heat_flux"), q("inward_heat_flux.*", "inward_heat_flux"),
+            obj("convection"), obj("convection.*"),
+            q("convection.*.heat_transfer_coefficient", "heat_transfer_coefficient", required=True),
+            q("convection.*.ambient_temperature", "ambient_temperature", required=True),
+            q("heat_source_density", "heat_source_density", ("QS", "AV", "OBJECT")),
+            q("heat_source_density.*", "heat_source_density"),
+            {"pattern": f"{p}.element_order", "kind": "enum", "values": list(ELEMENT_ORDERS)},
+            refused("linear_expansion_coefficient", f"{BUCKLING} takes linear_expansion_coefficient from "
+                    "materials.<m> (a thermal prestress reads it there)"),
+            refused("outward_heat_flux", "inputs are inward_: write inward_heat_flux (positive into the body, so "
+                    "an outward value is written negated, such as \"-2 W/m^2\")", "E-KEY-UNKNOWN")]
     return out
 
 
@@ -2053,8 +2083,11 @@ def validate_buckling3d(doc) -> None:
                     "entry", f"{path}.gauge_pressure.{boundary}")
     if p.get("body_force_density") is not None:
         _vector3(p["body_force_density"], f"{path}.body_force_density", "body_force_density")
-    if not (traction or p.get("gauge_pressure") or p.get("body_force_density") is not None):
+    thermal = buckling_thermal(doc)
+    if not (traction or p.get("gauge_pressure") or p.get("body_force_density") is not None or thermal):
         _refuse(f"{path}: {NO_LOAD}", path, "E-KEY-MISSING")
+    if thermal:
+        _validate_heat_keys(doc, p, path, plan, comp, BUCKLING)
     count = p["mode_count"]
     if count < 1:
         _refuse(f"{path}.mode_count: a search returns at least one mode", f"{path}.mode_count", "E-DOMAIN")
@@ -2066,6 +2099,46 @@ def validate_buckling3d(doc) -> None:
         _refuse(f'study: {BUCKLING} supports only {{"type": "single"}}', "study.type")
     if doc.si["results"].get("plots"):
         _refuse(f"results.plots: {BUCKLING} is headless; plots=true is not supported", "results.plots")
+
+
+def buckling_thermal(doc) -> bool:
+    """Whether a ``mechanics.buckling3d`` document gives a thermal prestress (``stress_free_temperature``)."""
+    _name, p = next(iter(doc.si["physics"].items()))
+    return "stress_free_temperature" in p
+
+
+def _validate_heat_keys(doc, p, path, plan, comp, kind):
+    """The heat checks of ``validate_mechanics3d`` for another type that takes its steady heat keys."""
+    from physmat.units import Diagnostic
+    check_materials(doc, plan, BUCKLING_THERMAL_MATERIAL_KEYS, kind)
+    for key, need in _BOUNDARY_KEYS[:3]:
+        for boundary in p.get(key) or {}:
+            _check_name(plan, comp, boundary, f"{path}.{key}.{boundary}", need)
+    prescribed = p.get("prescribed_temperature") or {}
+    for natural, label in NATURAL.items():
+        for key in p.get(natural) or {}:
+            if key in prescribed:
+                where = f"{path}.{natural}.{key}"
+                _refuse(f"{where}: {key} has a fixed temperature; a {label.lower()} cannot act on a fully "
+                        "prescribed-temperature face", where)
+    anchored = any(float(c["heat_transfer_coefficient"]) > 0 for c in (p.get("convection") or {}).values())
+    if not prescribed and not anchored:
+        _refuse(f"{path}.prescribed_temperature: steady heat needs a prescribed temperature on an outer face or a "
+                "positive convection coefficient", f"{path}.prescribed_temperature", "E-KEY-MISSING")
+    source = p.get("heat_source_density")
+    if isinstance(source, dict):
+        for region in source:
+            if region not in plan.regions:
+                _refuse(f"{path}.heat_source_density.{region}: no meshed region of that name; expected one of "
+                        f"{sorted(plan.regions)}", f"{path}.heat_source_density.{region}", "E-SELECTION-UNKNOWN")
+    named = [k for key in ("prescribed_temperature", "inward_heat_flux", "convection") for k in p.get(key) or {}]
+    for tag, (free, total) in sorted(t3.default_boundaries(plan, comp, named, path).items()):
+        if free == total:
+            _default(doc, Diagnostic, f"{path}.inward_heat_flux.{tag}", f"boundary {tag!r} has no thermal condition: "
+                     "it is insulated")
+        elif free:
+            _default(doc, Diagnostic, f"{path}.inward_heat_flux.{tag}", f"boundary {tag!r} is partly insulated: "
+                     f"{free} of {total} faces have no thermal condition")
 
 
 def buckling_inputs(doc, mesh, fixed):
@@ -2118,21 +2191,59 @@ def check_buckling3d(document, mesh) -> None:
 def _solve_buckling(doc, mesh, route, built, t_mesh, verbose):
     from galerkin.buckling3d import solve_linear_buckling_3d
     name, _p = doc.sole_physics()
+    p = doc.si["physics"][name]
     path = f"physics.{name}"
     doc.diagnostics.extend(t3.mesh_diagnostics(doc, mesh, route, built))
     t0 = time.perf_counter()
-    check_size(mesh, _modes_bound())
+    quadratic = None
+    if element_order(doc) == 2:
+        from galerkin import QuadraticMesh3D
+        quadratic = QuadraticMesh3D(mesh)
+        check_size(mesh, min(MAXIMUM_UNKNOWNS_P2, MAXIMUM_FACTORED_UNKNOWNS_P2), quadratic=quadratic)
+    else:
+        check_size(mesh, _modes_bound())
     fixed, supports, axes = support_inputs(doc, mesh, built)
     check_rigid_motions(doc, mesh, fixed, route)
     traction, load_mesh = _load_inputs(doc, mesh, built, fixed, supports)
-    _check_mode_count(doc, mesh, fixed)
+    if quadratic is not None:              # every ten-node dof of a support's faces (stage-1 lifting)
+        fixed, supports, axes = support_inputs(doc, mesh, built, quadratic)
+    _check_mode_count(doc, mesh, fixed, quadratic)
     kwargs = buckling_inputs(doc, mesh, fixed)
+    thermal = buckling_thermal(doc)
+    if thermal:
+        heat_mesh, heat_kwargs, _by_key = heat_inputs(doc, mesh, built)
+        check_anchors(doc, heat_mesh, route, heat_kwargs)
+        if quadratic is not None:
+            heat_kwargs = heat_inputs_p2(doc, mesh, built, quadratic, heat_kwargs)
     t_mesh += time.perf_counter() - t0
     t0 = time.perf_counter()
+    heat = None
+    if thermal:
+        from galerkin.thermal3d import solve_steady_heat_3d
+        try:
+            heat = solve_steady_heat_3d(heat_mesh, **heat_kwargs)
+        except ValueError as exc:
+            raise DocumentError(f"{path}: the steady heat solve failed: {exc}", path=path, code="E-CONTRACT") from exc
+        temperature = np.asarray(heat.temperature if quadratic is None else heat.full_temperature)
+        if not np.isfinite(temperature).all():
+            _refuse(f"{path}: the steady temperature is not finite; check the heat flux, sources and convection", path,
+                    "E-DOMAIN")
+        if float(temperature.min()) < 0:
+            _refuse(f"{path}: the steady temperature falls to {float(temperature.min()):.6g} K, below 0 K; check the "
+                    "heat flux, sources and convection", path, "E-DOMAIN")
+        materials = doc.si["materials"]
+        table = t3._region_materials(doc, mesh)
+        kwargs.update(temperature=temperature, stress_free_temperature=float(p["stress_free_temperature"]),
+                      linear_expansion_coefficient={r: float(materials[m]["linear_expansion_coefficient"])
+                                                    for r, m in table.items()})
+    solve_mesh = load_mesh
+    if quadratic is not None:
+        from galerkin import QuadraticMesh3D
+        solve_mesh = QuadraticMesh3D(load_mesh)
     nonfinite = (f"{path}: the buckling solve is not finite; check youngs_modulus, the traction, the gauge_pressure "
                  "and the body_force_density")
     try:
-        buckling = solve_linear_buckling_3d(load_mesh, traction=traction or None, **kwargs)
+        buckling = solve_linear_buckling_3d(solve_mesh, traction=traction or None, **kwargs)
     except ValueError as exc:
         text = str(exc)
         if "nonfinite" in text or "floating-point range" in text or "not finite" in text:
@@ -2146,7 +2257,7 @@ def _solve_buckling(doc, mesh, route, built, t_mesh, verbose):
         _refuse(nonfinite, path, "E-DOMAIN")
     t_solve = time.perf_counter() - t0
     result = Buckling3DRunResult(doc, mesh, buckling, route, supports, {"mesh": t_mesh, "solve": t_solve}, built,
-                                 axes)
+                                 axes, quadratic=quadratic, heat=heat)
     printed = [doc.summary(), "load factors " + ", ".join(f"{f:.12g}" for f in buckling.load_factor)]
     from .thermal import log_lines_03
     result.log = log_lines_03(doc, printed)
@@ -2161,12 +2272,14 @@ class Buckling3DRunResult:
     (``LinearBuckling3DResult``) and the route."""
 
     result_format = RESULT_FORMAT_BUCKLING
-    field_layout = FIELD_LAYOUT_BUCKLING
     save = _SolidResult.save
 
-    def __init__(self, doc, mesh, buckling, route, supports, timings, built=None, axes=None):
+    def __init__(self, doc, mesh, buckling, route, supports, timings, built=None, axes=None, quadratic=None,
+                 heat=None):
         self.doc = doc
         self.mesh = mesh
+        self.quadratic = quadratic
+        self.heat = heat
         self.buckling = buckling
         self.route = route
         self.supports = supports
@@ -2174,6 +2287,21 @@ class Buckling3DRunResult:
         self.timings = timings
         self.built = built
         self.log = []
+
+    @property
+    def field_layout(self):
+        return FIELD_LAYOUT_BUCKLING if self.quadratic is None else FIELD_LAYOUT_BUCKLING_P2
+
+    @property
+    def node_coordinates(self):
+        return self.mesh.nodes if self.quadratic is None else self.quadratic.nodes
+
+    @property
+    def temperature(self):
+        """K at every node (every ten-node dof at element_order 2) of the thermal prestress; None without one."""
+        if self.heat is None:
+            return None
+        return self.heat.temperature if self.quadratic is None else self.heat.full_temperature
 
     @property
     def load_factor(self):
@@ -2189,14 +2317,18 @@ class Buckling3DRunResult:
 
     def arrays(self) -> dict:
         dofs = sorted(pair for pairs in self.supports.values() for pair in pairs)
-        return {"node_coordinates": np.asarray(self.mesh.nodes, dtype=float),
-                "tetrahedra": np.asarray(self.mesh.tets, dtype=np.int64),
-                "tetrahedron_regions": np.asarray(self.mesh.regions, dtype=np.int64),
-                "load_factor": np.asarray(self.buckling.load_factor, dtype=float),
-                "buckling_displacement": np.asarray(self.buckling.buckling_displacement, dtype=float),
-                "relative_residual": np.asarray(self.buckling.relative_residual, dtype=float),
-                "prescribed_node_ids": np.array([n for n, _ in dofs], dtype=np.int64),
-                "prescribed_components": np.array([c for _, c in dofs], dtype=np.int64)}
+        tets = self.mesh.tets if self.quadratic is None else self.quadratic.tets
+        out = {"node_coordinates": np.asarray(self.node_coordinates, dtype=float),
+               "tetrahedra": np.asarray(tets, dtype=np.int64),
+               "tetrahedron_regions": np.asarray(self.mesh.regions, dtype=np.int64),
+               "load_factor": np.asarray(self.buckling.load_factor, dtype=float),
+               "buckling_displacement": np.asarray(self.buckling.buckling_displacement, dtype=float),
+               "relative_residual": np.asarray(self.buckling.relative_residual, dtype=float),
+               "prescribed_node_ids": np.array([n for n, _ in dofs], dtype=np.int64),
+               "prescribed_components": np.array([c for _, c in dofs], dtype=np.int64)}
+        if self.heat is not None:
+            out["temperature"] = np.asarray(self.temperature, dtype=float)
+        return out
 
     def summary(self) -> dict:
         from . import results_common
@@ -2231,6 +2363,29 @@ class Buckling3DRunResult:
         for key in BUCKLING_LOADS:
             if p.get(key) is not None:
                 result[key] = copy.deepcopy(p[key])
+        if "element_order" in p:
+            result["element_order"] = int(p["element_order"])
+        if self.quadratic is not None:
+            result["mesh"]["quadratic_nodes"] = int(self.quadratic.num_nodes)
+        if self.heat is not None:
+            result["stress_free_temperature"] = vo(p["stress_free_temperature"], "stress_free_temperature")
+            result["prescribed_temperature"] = {t: vo(v, "prescribed_temperature")
+                                                for t, v in (p.get("prescribed_temperature") or {}).items()}
+            result["inward_heat_flux"] = {t: vo(v, "inward_heat_flux")
+                                          for t, v in (p.get("inward_heat_flux") or {}).items()}
+            result["convection"] = {t: {"heat_transfer_coefficient": vo(c["heat_transfer_coefficient"],
+                                                                        "heat_transfer_coefficient"),
+                                        "ambient_temperature": vo(c["ambient_temperature"], "ambient_temperature")}
+                                    for t, c in (p.get("convection") or {}).items()}
+            source = p.get("heat_source_density")
+            if isinstance(source, dict):
+                result["heat_source_density"] = {r: vo(v, "heat_source_density") for r, v in source.items()}
+            elif source is not None:
+                result["heat_source_density"] = vo(source, "heat_source_density")
+            temperature = np.asarray(self.temperature)
+            result["minimum_temperature"] = vo(float(temperature.min()), "minimum_temperature")
+            result["maximum_temperature"] = vo(float(temperature.max()), "maximum_temperature")
+            result["load_factor_scope"] = LOAD_FACTOR_SCOPE
         result["mode_count"] = int(p["mode_count"])
         result["modes"] = [{"index": i + 1, "load_factor": vo(float(f), "load_factor"),
                             "relative_residual": float(r)}
@@ -2247,15 +2402,21 @@ def summary_buckling3d(doc) -> str:
     comp = doc.component
     route = "meshine.extrude" if t3.is_extrude_route(comp) else "meshloom (experimental)"
     loads = [key for key in BUCKLING_LOADS if p.get(key)]
+    free_at = (_authored(doc, f"physics.{name}.stress_free_temperature", "K") if "stress_free_temperature" in p
+               else None)
     return "\n".join([
         f'{doc.si["name"]} (openphysics 0.3)',
         f"  physics {name}: the lowest {p['mode_count']} positive linear buckling load factors of a supported 3d "
         "component",
         f"  component {comp.name}: {len(comp.features)} feature(s), mesh route {route}; element_size "
         f"{_authored(doc, 'mesh.element_size')}",
-        f"  supports {dict(p.get('supports') or {})}; loads {', '.join(loads)} (a load factor multiplies them all); "
-        "other exterior faces free",
-        f"  result: {RESULT_FORMAT_BUCKLING}; layout: {FIELD_LAYOUT_BUCKLING}"])
+        f"  supports {dict(p.get('supports') or {})}; loads {', '.join(loads) if loads else 'none'} (a load factor "
+        "multiplies them all); other exterior faces free"]
+        + ([f"  thermal prestress: steady heat, stress free at {free_at}; the load factor also multiplies the "
+            "temperature rise"] if free_at else [])
+        + (["  element_order 2 (ten-node tetrahedra)"] if p.get("element_order") == 2 else [])
+        + [f"  result: {RESULT_FORMAT_BUCKLING}; layout: "
+           f"{FIELD_LAYOUT_BUCKLING_P2 if p.get('element_order') == 2 else FIELD_LAYOUT_BUCKLING}"])
 
 
 # ============================================================================= mechanics.harmonic3d
