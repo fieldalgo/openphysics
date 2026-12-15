@@ -179,7 +179,7 @@ Each rule has a case (track E), with the independent check named:
 
 | Case | Change | Expected |
 |---|---|---|
-| RC1 | replace a part by `duplicateCadPart`'s copy | every pair `kept`; every key of the record except `run`, `measured` and `document` equals the run before bit for bit, and `document` equals it except the replaced part definition's entry and the IDs that entry carries |
+| RC1 | replace a part by `duplicateCadPart`'s copy | every pair `kept`; every key of the record except `run`, `measured`, `document` and `instances` equals the run before bit for bit; `document` equals it except the replaced part definition's entry and the IDs that entry carries; `instances` (version 13 section 10) equals it except the replaced instance's `part` ID |
 | RC2 | replace by a part 1 mm shorter | the pair `kept`, both areas listed, a `separated` pair stays separated |
 | RC3 | replace by a part whose touching body has another ID | `remapped`, `separated` carried to the new IDs |
 | RC4 | two symmetric candidate patches | `ambiguous`, nothing carried, the warning before a run, the record's `unconfirmed_contacts` |
