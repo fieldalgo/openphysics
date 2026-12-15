@@ -344,7 +344,8 @@
    "title": "CJ1's coupled Joule bar on two meshes converges",
    "scheme": "single",
    "reference": [
-    "source_mesh"
+    "source_mesh",
+    "closed_form"
    ],
    "platforms": [
     "linux"
@@ -362,12 +363,14 @@
    "expect": {
     "no_cad_coupling": true,
     "iterations_per_interval": "recorded as measured; pinned by track E after the first run (expected near CJ1's 9)",
-    "rescaled_total_vs_source_total_rel_each_iterate": 1e-12
+    "rescaled_total_vs_source_total_rel_each_iterate": 1e-12,
+    "accuracy": {
+     "against": "backward Euler's recursion (CJ1's closed form)",
+     "bound": "CJ1's own registered bound",
+     "why": "CJ1's fields are uniform, so both transfers are exact (J = 0); a transfer that converged to a wrong value shows here"
+    }
    },
    "contract": "v15 sections 9.5 and 13 (TR5)",
-   "contract_gaps": [
-    "No accuracy expectation: CJ1's bar carries a uniform current (J = 0) and a uniform temperature, so the transfers are exact; proposed: the temperature against CJ1's backward Euler recursion within CJ1's registered bound."
-   ],
    "status": "registered"
   },
   {
