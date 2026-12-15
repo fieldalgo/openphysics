@@ -1044,11 +1044,11 @@ def _slots_elastic():
 
 
 def _refuse_03_elastic(tree):
-    """A mechanics.elasticity3d or mechanics.modes3d document has a version 1 block with one ``3d``
-    component."""
+    """A mechanics.elasticity3d, mechanics.modes3d or mechanics.buckling3d document has a version 1 block
+    with one ``3d`` component."""
     physics = tree.get("physics") if isinstance(tree, dict) else None
     entry = next(iter(physics.values()), None) if isinstance(physics, dict) and physics else None
-    kind = "mechanics.modes3d" if isinstance(entry, dict) and entry.get("type") == "mechanics.modes3d" else ELASTIC
+    kind = entry.get("type") if isinstance(entry, dict) and entry.get("type") in (MODES, BUCKLING) else ELASTIC
     g = tree.get("geometry") if isinstance(tree, dict) else None
     comps = g.get("components") if isinstance(g, dict) else None
     if not isinstance(comps, dict) or len(comps) != 1:
@@ -1480,8 +1480,9 @@ def _slots_mechanics3d():
     overrides = [row for row in elastic if row["kind"] == "override"]
     for row in overrides:
         if row["pattern"] == "materials.*":
-            row["reads"] = {**row["reads"], MODES: list(MODES_KEYS)}
-    return tuple([row for row in elastic if row["kind"] != "override"] + _slots_modes() + overrides)
+            row["reads"] = {**row["reads"], MODES: list(MODES_KEYS), BUCKLING: list(BUCKLING_KEYS)}
+    return tuple([row for row in elastic if row["kind"] != "override"] + _slots_modes() + _slots_buckling()
+                 + overrides)
 
 
 def _type(doc):
@@ -1729,20 +1730,319 @@ def summary_modes3d(doc) -> str:
         f"  result: {RESULT_FORMAT_MODES}; layout: {FIELD_LAYOUT_MODES}"])
 
 
+# ============================================================================= mechanics.buckling3d
+
+BUCKLING = "mechanics.buckling3d"
+RESULT_FORMAT_BUCKLING = "mechanics.buckling3d-result-v1"
+FIELD_LAYOUT_BUCKLING = "buckling3d-p1-node-regions-v1"
+BUCKLING_KEYS = ELASTIC_KEYS
+BUCKLING_LOADS = ("traction", "gauge_pressure", "body_force_density")
+NO_LOAD = (f"a buckling study needs a load: give a traction, a gauge_pressure or a body_force_density (each load "
+           "factor multiplies them all)")
+BUCKLING_FIELDS = {
+    "node_coordinates": ("node_coordinates", "nodes", ["x", "y", "z"]),
+    "tetrahedra": (None, "tetrahedron_connectivity", None),
+    "tetrahedron_regions": (None, "tetrahedra", None),
+    "load_factor": ("load_factor", "modes", None),
+    "buckling_displacement": ("buckling_displacement", "modes_nodes", ["x", "y", "z"]),
+    "relative_residual": ("relative_residual", "modes", None),
+    "prescribed_node_ids": (None, "prescribed_dofs", None),
+    "prescribed_components": (None, "prescribed_dofs", None),
+}
+
+
+def _slots_buckling():
+    p = "physics.*{" + BUCKLING + "}"
+
+    def q(key, quantity, forms=("QS", "AV"), kind="quantity", **extra):
+        return {"pattern": f"{p}.{key}", "kind": kind, "quantity": quantity, "forms": list(forms), **extra}
+
+    def obj(key, **extra):
+        return {"pattern": f"{p}.{key}", "kind": "structural", "forms": ["OBJECT"], **extra}
+
+    def refused(key, message, code="E-CONTRACT"):
+        return {"pattern": f"{p}.{key}", "kind": "refused", "code": code, "message": message}
+
+    no_heat = (f"{BUCKLING} takes no thermal prestress yet (a temperature field needs a coupled heat solve); "
+               "give mechanical loads")
+    out = [{"pattern": f"{p}.type", "kind": "enum", "values": [BUCKLING], "required": True},
+           obj("supports", required=True),
+           {"pattern": f"{p}.supports.*", "kind": "enum", "values": list(SUPPORT_KINDS)},
+           obj("traction"), q("traction.*", "traction", ("SL", "TA")),
+           obj("gauge_pressure"), q("gauge_pressure.*", "gauge_pressure"),
+           q("body_force_density", "body_force_density", ("SL", "TA"), default=None,
+             default_reason="absent: no body force (no value is assumed)"),
+           {"pattern": f"{p}.mode_count", "kind": "quantity", "quantity": "mode_count", "forms": ["BC"],
+            "required": True},
+           refused("prescribed_displacement", f"{BUCKLING} takes supports: {{boundary: \"fixed\" | \"roller\"}}; "
+                   "a buckling support holds its components at zero"),
+           refused("gravitational_acceleration", "gravity needs mass_density, which this type does not read; give "
+                   "the weight as body_force_density"),
+           refused("force", "point loads are not supported; give a traction on a boundary"),
+           refused("absolute_pressure", "an absolute pressure is not a load; give the gauge_pressure (the pressure "
+                   "above the surroundings)", "E-ABSOLUTE-AS-LOAD"),
+           refused("plane", f"{BUCKLING} solves the 3d body; plane is a 2D key")]
+    out += [refused(key, f"{BUCKLING} takes it from materials.<m>") for key in BUCKLING_KEYS + ("mass_density",)]
+    out += [refused(key, no_heat) for key in ("stress_free_temperature", "prescribed_temperature",
+                                               "inward_heat_flux", "convection", "heat_source_density",
+                                               "linear_expansion_coefficient")]
+    return out
+
+
+def validate_buckling3d(doc) -> None:
+    if doc.si is None:
+        _refuse(f"{BUCKLING} reads format 0.3 documents only (\"openphysics\": \"0.3\")", "openphysics", "E-FORMAT")
+    doc.sole_physics()
+    name, p = next(iter(doc.si["physics"].items()))
+    if not isinstance(name, str) or not name.isidentifier():
+        _refuse("physics: name must be an identifier", f"physics.{name}")
+    path = f"physics.{name}"
+    mesh = doc.si.get("mesh") or {}
+    if "element_size" not in mesh:
+        _refuse(f'mesh.element_size: required by {BUCKLING} (for example "0.5 mm")', "mesh.element_size",
+                "E-KEY-MISSING")
+    for key in ("subdivision_count", "minimum_angle", "grading"):
+        if key in (doc.data.get("mesh") or {}):
+            _refuse(f"mesh.{key}: {BUCKLING} does not take {key}", f"mesh.{key}", "E-KEY-UNKNOWN")
+    plan = t3._plan(doc)
+    comp = doc.component
+    check_materials(doc, plan, BUCKLING_KEYS, BUCKLING)
+    if not p.get("supports"):
+        _refuse(f"{path}.supports: give at least one support, such as {{\"z0\": \"fixed\"}}", f"{path}.supports",
+                "E-KEY-MISSING")
+    for key, need in _ELASTIC_BOUNDARY_KEYS:
+        for boundary in p.get(key) or {}:
+            _check_name(plan, comp, boundary, f"{path}.{key}.{boundary}", need)
+    traction = p.get("traction") or {}
+    for boundary, vector in traction.items():
+        _vector3(vector, f"{path}.traction.{boundary}", "traction")
+    for boundary in p.get("gauge_pressure") or {}:
+        if boundary in traction:
+            _refuse(f"{path}.gauge_pressure.{boundary}: {boundary!r} also has a traction; give that boundary one "
+                    "entry", f"{path}.gauge_pressure.{boundary}")
+    if p.get("body_force_density") is not None:
+        _vector3(p["body_force_density"], f"{path}.body_force_density", "body_force_density")
+    if not (traction or p.get("gauge_pressure") or p.get("body_force_density") is not None):
+        _refuse(f"{path}: {NO_LOAD}", path, "E-KEY-MISSING")
+    count = p["mode_count"]
+    if count < 1:
+        _refuse(f"{path}.mode_count: a search returns at least one mode", f"{path}.mode_count", "E-DOMAIN")
+    if count > MAXIMUM_MODES:
+        _refuse(f"{path}.mode_count: at most {MAXIMUM_MODES} modes", f"{path}.mode_count", "E-DOMAIN")
+    named = [k for key in ("supports",) + LOAD_KEYS for k in p.get(key) or {}]
+    support_notes(doc, plan, comp, named, path)
+    if doc.si["study"] != {"type": "single"}:
+        _refuse(f'study: {BUCKLING} supports only {{"type": "single"}}', "study.type")
+    if doc.si["results"].get("plots"):
+        _refuse(f"results.plots: {BUCKLING} is headless; plots=true is not supported", "results.plots")
+
+
+def buckling_inputs(doc, mesh, fixed):
+    """The keyword arguments of ``galerkin.solve_linear_buckling_3d`` besides the traction."""
+    _name, p = next(iter(doc.si["physics"].items()))
+    kwargs = elastic_inputs(doc, mesh, fixed)
+    kwargs["mode_count"] = int(p["mode_count"])
+    return kwargs
+
+
+def run_buckling3d(doc, verbose=True):
+    doc.validate()
+    doc = doc.copy()
+    doc.validate()
+    t0 = time.perf_counter()
+    from .geometry_document import GeometryError
+    try:
+        mesh, route, built = t3.build(doc)
+    except GeometryError as exc:
+        raise DocumentError(str(exc), path=exc.path, code=exc.code) from exc
+    return _solve_buckling(doc, mesh, route, built, time.perf_counter() - t0, verbose)
+
+
+def solve_buckling3d(doc, mesh, verbose=True):
+    """Solve a ``mechanics.buckling3d`` document on an existing mesh (``build_thermal3d_mesh``'s result, or its
+    ``mesh3d_from_arrays`` read-back): ``simcase.run``'s result, bit for bit, with no mesh time."""
+    doc, mesh, route, built = _accepted(doc, mesh, "solve_buckling3d", BUCKLING)
+    return _solve_buckling(doc, mesh, route, built, 0.0, verbose)
+
+
+def buckling3d_supports(document, mesh) -> dict:
+    """The displacement components each support of a ``mechanics.buckling3d`` document holds on a mesh, as
+    ``elasticity3d_supports`` gives them."""
+    doc, mesh, _route, built = _accepted(document, mesh, "buckling3d_supports", BUCKLING)
+    _fixed, _by_key, axes = support_inputs(doc, mesh, built)
+    return {key: tuple("xyz"[c] for c in comps) for key, comps in axes.items()}
+
+
+def check_buckling3d(document, mesh) -> None:
+    """Refuse a ``mechanics.buckling3d`` document on a mesh as ``run`` refuses it before the solve: the size
+    bound, the supports, a free motion, the loads, and a mode count above the free displacement components."""
+    doc, mesh, route, built = _accepted(document, mesh, "check_buckling3d", BUCKLING)
+    check_size(mesh, _modes_bound())
+    fixed, supports, _axes = support_inputs(doc, mesh, built)
+    check_rigid_motions(doc, mesh, fixed, route)
+    _load_inputs(doc, mesh, built, fixed, supports)
+    _check_mode_count(doc, mesh, fixed)
+
+
+def _solve_buckling(doc, mesh, route, built, t_mesh, verbose):
+    from galerkin.buckling3d import solve_linear_buckling_3d
+    name, _p = doc.sole_physics()
+    path = f"physics.{name}"
+    doc.diagnostics.extend(t3.mesh_diagnostics(doc, mesh, route, built))
+    t0 = time.perf_counter()
+    check_size(mesh, _modes_bound())
+    fixed, supports, axes = support_inputs(doc, mesh, built)
+    check_rigid_motions(doc, mesh, fixed, route)
+    traction, load_mesh = _load_inputs(doc, mesh, built, fixed, supports)
+    _check_mode_count(doc, mesh, fixed)
+    kwargs = buckling_inputs(doc, mesh, fixed)
+    t_mesh += time.perf_counter() - t0
+    t0 = time.perf_counter()
+    nonfinite = (f"{path}: the buckling solve is not finite; check youngs_modulus, the traction, the gauge_pressure "
+                 "and the body_force_density")
+    try:
+        buckling = solve_linear_buckling_3d(load_mesh, traction=traction or None, **kwargs)
+    except ValueError as exc:
+        text = str(exc)
+        if "nonfinite" in text or "floating-point range" in text or "not finite" in text:
+            _refuse(nonfinite, path, "E-DOMAIN")
+        if "positive load factor" in text:
+            _refuse(f"{path}.mode_count: {text}", f"{path}.mode_count", "E-DOMAIN")
+        if "prestress is zero" in text:
+            _refuse(f"{path}: {text}", path, "E-DOMAIN")
+        raise DocumentError(f"{path}: the buckling solve failed: {text}", path=path, code="E-CONTRACT") from exc
+    if not (np.isfinite(buckling.load_factor).all() and np.isfinite(buckling.buckling_displacement).all()):
+        _refuse(nonfinite, path, "E-DOMAIN")
+    t_solve = time.perf_counter() - t0
+    result = Buckling3DRunResult(doc, mesh, buckling, route, supports, {"mesh": t_mesh, "solve": t_solve}, built,
+                                 axes)
+    printed = [doc.summary(), "load factors " + ", ".join(f"{f:.12g}" for f in buckling.load_factor)]
+    from .thermal import log_lines_03
+    result.log = log_lines_03(doc, printed)
+    if verbose:
+        print("\n".join(printed))
+    result.summary()
+    return result
+
+
+class Buckling3DRunResult:
+    """The result of a ``mechanics.buckling3d`` run: the mesh, the load factors and modes
+    (``LinearBuckling3DResult``) and the route."""
+
+    result_format = RESULT_FORMAT_BUCKLING
+    field_layout = FIELD_LAYOUT_BUCKLING
+    save = _SolidResult.save
+
+    def __init__(self, doc, mesh, buckling, route, supports, timings, built=None, axes=None):
+        self.doc = doc
+        self.mesh = mesh
+        self.buckling = buckling
+        self.route = route
+        self.supports = supports
+        self.axes = axes
+        self.timings = timings
+        self.built = built
+        self.log = []
+
+    @property
+    def load_factor(self):
+        return self.buckling.load_factor
+
+    @property
+    def buckling_displacement(self):
+        return self.buckling.buckling_displacement
+
+    @property
+    def relative_residual(self):
+        return self.buckling.relative_residual
+
+    def arrays(self) -> dict:
+        dofs = sorted(pair for pairs in self.supports.values() for pair in pairs)
+        return {"node_coordinates": np.asarray(self.mesh.nodes, dtype=float),
+                "tetrahedra": np.asarray(self.mesh.tets, dtype=np.int64),
+                "tetrahedron_regions": np.asarray(self.mesh.regions, dtype=np.int64),
+                "load_factor": np.asarray(self.buckling.load_factor, dtype=float),
+                "buckling_displacement": np.asarray(self.buckling.buckling_displacement, dtype=float),
+                "relative_residual": np.asarray(self.buckling.relative_residual, dtype=float),
+                "prescribed_node_ids": np.array([n for n, _ in dofs], dtype=np.int64),
+                "prescribed_components": np.array([c for _, c in dofs], dtype=np.int64)}
+
+    def summary(self) -> dict:
+        from . import results_common
+        vo = results_common.value_object
+        doc = self.doc
+        name, p = next(iter(doc.si["physics"].items()))
+        arrays = self.arrays()
+        fields = {k: {"quantity": BUCKLING_FIELDS[k][0], "location": BUCKLING_FIELDS[k][1], "shape": list(a.shape),
+                      "components": BUCKLING_FIELDS[k][2]} for k, a in arrays.items()}
+        maps = results_common.field_maps(fields)
+        del maps["field_time_axes"]
+        materials = doc.si["materials"]
+        table = t3._region_materials(doc, self.mesh)
+        vol = self.mesh.volumes()
+        result = {"name": doc.si["name"], "physics_name": name, "physics_type": BUCKLING,
+                  **results_common.envelope(doc, result_format=self.result_format, field_layout=self.field_layout,
+                                            timing_=results_common.timing(self.timings["mesh"],
+                                                                          self.timings["solve"])),
+                  **maps,
+                  "mesh_route": self.route,
+                  "region_names": list(self.mesh.region_names),
+                  "regions": {r: {"material": table[r], "tetrahedra": int(np.sum(self.mesh.regions == i)),
+                                  "volume": vo(float(vol[self.mesh.regions == i].sum()), "volume")}
+                              for i, r in enumerate(self.mesh.region_names)},
+                  "materials": {m: {key: vo(v, key) if isinstance(v, (int, float)) and not isinstance(v, bool)
+                                    else copy.deepcopy(v) for key, v in spec.items()}
+                                for m, spec in materials.items()},
+                  "mesh": {"nodes": int(self.mesh.num_nodes), "tetrahedra": int(self.mesh.num_tets),
+                           "boundary_tags": sorted(self.mesh.tagged_faces)},
+                  "study": {"type": "single"}}
+        result["supports"] = dict(p["supports"])
+        for key in BUCKLING_LOADS:
+            if p.get(key) is not None:
+                result[key] = copy.deepcopy(p[key])
+        result["mode_count"] = int(p["mode_count"])
+        result["modes"] = [{"index": i + 1, "load_factor": vo(float(f), "load_factor"),
+                            "relative_residual": float(r)}
+                           for i, (f, r) in enumerate(zip(self.buckling.load_factor, self.buckling.relative_residual))]
+        result["maximum_relative_residual"] = float(np.max(self.buckling.relative_residual))
+        results_common.dumps_summary(result)
+        return result
+
+
+def summary_buckling3d(doc) -> str:
+    doc.validate()
+    from .thermal import _authored
+    name, p = next(iter(doc.si["physics"].items()))
+    comp = doc.component
+    route = "meshine.extrude" if t3.is_extrude_route(comp) else "meshloom (experimental)"
+    loads = [key for key in BUCKLING_LOADS if p.get(key)]
+    return "\n".join([
+        f'{doc.si["name"]} (openphysics 0.3)',
+        f"  physics {name}: the lowest {p['mode_count']} positive linear buckling load factors of a supported 3d "
+        "component",
+        f"  component {comp.name}: {len(comp.features)} feature(s), mesh route {route}; element_size "
+        f"{_authored(doc, 'mesh.element_size')}",
+        f"  supports {dict(p.get('supports') or {})}; loads {', '.join(loads)} (a load factor multiplies them all); "
+        "other exterior faces free",
+        f"  result: {RESULT_FORMAT_BUCKLING}; layout: {FIELD_LAYOUT_BUCKLING}"])
+
+
 # ============================================================================= the kind mechanics3d
 
-def _by_type(elastic, modes):
+def _by_type(elastic, modes, buckling):
     def pick(doc, *args, **kwargs):
-        return (modes if _type(doc) == MODES else elastic)(doc, *args, **kwargs)
+        kind = _type(doc)
+        return (modes if kind == MODES else buckling if kind == BUCKLING else elastic)(doc, *args, **kwargs)
     return pick
 
 
 #: the static-stress and eigenfrequency kind of 3D solid mechanics
 KIND3D = register(PhysicsKind(
-    name=ELASTIC_KIND, types=frozenset({ELASTIC, MODES}), precedence=39,
-    validate=_by_type(validate_elasticity3d, validate_modes3d), run=_by_type(run_elasticity3d, run_modes3d),
-    summary=_by_type(summary_elasticity3d, summary_modes3d),
-    result_types=(Elasticity3DRunResult, Modes3DRunResult), fresh_output=True,
+    name=ELASTIC_KIND, types=frozenset({ELASTIC, MODES, BUCKLING}), precedence=39,
+    validate=_by_type(validate_elasticity3d, validate_modes3d, validate_buckling3d),
+    run=_by_type(run_elasticity3d, run_modes3d, run_buckling3d),
+    summary=_by_type(summary_elasticity3d, summary_modes3d, summary_buckling3d),
+    result_types=(Elasticity3DRunResult, Modes3DRunResult, Buckling3DRunResult), fresh_output=True,
     stage_refusal="{stage} is an EM 2D stage; use run(document) for 3D mechanics",
     slots=_slots_mechanics3d(), forms_03=frozenset({"v1"}), refuse_03=_refuse_03_elastic, geometry_3d=True))
 #: both kinds of this module, for the built-in provider
