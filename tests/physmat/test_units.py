@@ -1361,8 +1361,10 @@ TM0_OUTPUT_ONLY = {"input_impedance": "Ohm", "propagation_constant": "1/m", "inc
 
 # The registry addition of galerkin.mindlin_plate: the plate outputs (all output-only places).
 PLATE_MENUS = {"deflection": ("pm", "nm", "um", "mm", "m", "in", "mil"),
-               "shear_force_per_width": ("N/m", "N/mm", "kN/m")}
-PLATE_OUTPUT_ONLY = {"moment_per_width": "N", "transverse_shear_strain": "1"}
+               "shear_force_per_width": ("N/m", "N/mm", "kN/m"),
+               "membrane_force_per_width": ("N/m", "N/mm", "kN/m")}
+PLATE_OUTPUT_ONLY = {"moment_per_width": "N", "transverse_shear_strain": "1", "extensional_stiffness": "N/m",
+                     "coupling_stiffness": "N", "bending_stiffness": "N m", "transverse_shear_stiffness": "N/m"}
 
 
 def test_r11_every_menu_equals_the_design_table():
@@ -1728,7 +1730,9 @@ def test_p2_names_are_legal_with_their_unit_and_places():
     # galerkin.mindlin_plate adds the plate outputs deflection, moment_per_width, shear_force_per_width and
     # transverse_shear_strain (PLATE_MENUS, PLATE_OUTPUT_ONLY) and the result place of rotation: 381 and 525 until then.
     assert units.quantity("rotation").places == ("document", "api", "result")
-    assert len(units._ENTRIES) == 385 and len(names) == 529
+    # galerkin.laminated_plate adds the outputs extensional_stiffness, coupling_stiffness, bending_stiffness,
+    # transverse_shear_stiffness and membrane_force_per_width: 385 and 529 until then.
+    assert len(units._ENTRIES) == 390 and len(names) == 534
 
 
 P3_L2_NAMES = {  # name: (canonical unit, places) for every name L2 commit 5 of the galerkin step makes legal
