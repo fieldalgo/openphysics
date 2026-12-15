@@ -2,7 +2,7 @@
  "format": "openphysics-cad-transfer-acceptance",
  "version": 1,
  "registered": "2026-12-15",
- "registered_against": "claude/cad7d-contract 902e2a9bf (docs/packages/simcase/cad_document_v15.md, sections 9, 10 and 13); amended against 266e7712d, which closed the gaps E reported",
+ "registered_against": "claude/cad7d-contract 902e2a9bf (docs/packages/simcase/cad_document_v15.md, sections 9, 10 and 13); amended against 266e7712d, which closed the gaps E reported; amended against 5321b767d (heat_mesh, the record's meshes and transferred maps, TR2's and TR3b's levels, TR4's setup)",
  "page": "docs/packages/simcase/cad_transfer_acceptance.md",
  "about": "CAD stage 7d (version 15): studies on different meshes and field transfer. Registered before implementation. Every expected order and limit comes from the contract (sections 9.2 to 9.4): each order bound is three quarters of its expected order (section 13). Each case names its refinement scheme (S: source fixed, target refined; B: both refined at a fixed ratio), its references and the systems it runs on. contract_gaps recorded what the contract text left open or made unreachable; the contract answered every one at 266e7712d, and each case was amended in a commit of its own.",
  "references": {
