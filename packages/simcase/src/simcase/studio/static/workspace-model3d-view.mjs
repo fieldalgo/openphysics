@@ -16,6 +16,7 @@ import {createCadPanel} from './workspace-cad-panel.mjs';
 import * as cadFeatures from './workspace-cad-features.mjs';
 import * as cadPhysics from './workspace-cad-physics.mjs';
 import * as cadAssembly from './workspace-cad-assembly.mjs';
+import {cadContacts} from './workspace-cad-contacts.mjs';
 import {treeOperations,runCadEdit} from './workspace-cad-tree.mjs';
 import {BLANK3D} from './workspace-sketch-solid.mjs';
 import {mountSketch,newSketch} from './workspace-sketch-plane.mjs';
@@ -66,17 +67,20 @@ export function createModel3dView(ctx){
  let viewer=null,canvas3d=null,sketch=null,pullMode=false,cancelPull=null;
  // version 13: the assembly operations of track A (workspace-cad-assembly.mjs)
  const cadPanel=createCadPanel({ops:treeOperations(cadFeatures),physics:cadPhysics,assembly:cadAssembly}),cadDrafts=new Map();
+ let contactsHistory=null;        // stage 7c: the history whose contact flags cadContacts holds
  let cadResult=null,cadMessage='',cadCode=null,cadRefused=null;      // cadRefused: {code, params, path, doc} of the last refusal (doc: the refused edit's document)
  // A CAD edit (edit: its label, or null for the label read from the change) is recorded only after its
  // replay succeeds, as one history entry; a check replays the current document. Either answer is
  // tagged with the document revision it was asked at: an answer for another revision, or one
  // overtaken by a newer request (a draft, Undo, Redo, another edit), changes nothing.
- async function checkCad(candidate,edit=false,label=null){
+ async function checkCad(candidate,edit=false,label=null,{contacts=null}={}){
   const id=++request,h=history,current=()=>request===id&&history===h;
   checking=true;cadMessage='';cadCode=null;cadRefused=null;ctx.onHistory();if(shown&&cadResult)ctx.render();
   // An edit goes through Studio's one entry point (runCadEdit): a version 5 edit that moves geometry
   // carries the conditions across first, then the transferred document is replayed and recorded.
-  const answer=edit?await runCadEdit({history:h,doc,reply:cadResult,request:ctx.request,label,current},candidate)
+  // stage 7c section 1.3: a replacement's contacts are matched from the reply on screen and the edit's replay
+  const answer=edit?await runCadEdit({history:h,doc,reply:cadResult,request:ctx.request,label,current,
+    contacts:contacts&&{match:cadAssembly.applyCadContactMatch,scope:contacts.scope??null}},candidate)
    :await checkCadAt(h,ctx.request,{current});
   if(edit&&answer.doc)candidate=answer.doc;
   if(answer.status==='stale')return;
@@ -87,6 +91,10 @@ export function createModel3dView(ctx){
     if(answer.reply.stage==='sketch'&&pendingDepth!==undefined)cadDrafts.set('new-depth',pendingDepth);
    }
    cadResult=answer.reply;
+   // stage 7c section 1.5: a document opened (a new history) lists its inert entries again; a change's rows
+   // flag its changed and ambiguous pairs; every answer reads the states again
+   if(!edit&&contactsHistory!==h){contactsHistory=h;cadContacts.reopen(doc,cadResult);}
+   else{if(answer.contacts)cadContacts.afterMatch(answer.contacts,doc);cadContacts.refresh(doc,cadResult);}
   // the refused document goes along: its path names a command the model on screen may not have
   }else{cadMessage=answer.refused;cadCode=answer.code;cadRefused={code:answer.code,params:answer.params??{},path:answer.path??null,doc:edit?candidate:null};}
   checking=false;ctx.onHistory();if(shown)ctx.render();
@@ -1328,7 +1336,7 @@ export function createModel3dView(ctx){
    const toolbar=document.querySelector('.workspace > .toolbar');if(toolbar)toolbar.style.display='none';
    document.querySelector('.workspace > .note').textContent='';
    for(const id of ['run-model3d','run-optical','run-heat','run-joule','run-multiphysics','run-multiphysics-reason','add-physics','add-coupling','run-options','run-baseline-option'])if($(id))$(id).hidden=true;
-   cadPanel.render(ctx,doc,cadResult,cadMessage,(next,label=null)=>checkCad(next,true,label),cadDrafts,(key,raw,previous)=>{
+   cadPanel.render(ctx,doc,cadResult,cadMessage,(next,label=null,options={})=>checkCad(next,true,label,options),cadDrafts,(key,raw,previous)=>{
     ++request;checking=false;
     if(raw===previous||(raw!==''&&typeof previous==='number'&&Number(raw)===previous))cadDrafts.delete(key);else cadDrafts.set(key,raw);
     ctx.onDraft?.();

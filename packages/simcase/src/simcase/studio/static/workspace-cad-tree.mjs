@@ -113,6 +113,8 @@ export function treeOperations(features){
   ...(features.offsetFaceDrag?{offsetFaceDrag:(doc,face,distance)=>features.offsetFaceDrag(doc,face,distance)}:{}),
   // version 8 (cad_document_v8.md section 3): a workplane added with the first feature that names it
   ...(features.addWorkplane?{addWorkplane:(doc,plane)=>features.addWorkplane(doc,plane)}:{}),
+  // stage 7c (cad_stage7c.md section 1.4): the text of a kept STEP file replaced
+  ...(features.replaceCadFile?{replaceCadFile:(doc,file,entry)=>features.replaceCadFile(doc,file,entry)}:{}),
  });
 }
 

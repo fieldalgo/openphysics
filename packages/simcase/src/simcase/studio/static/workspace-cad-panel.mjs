@@ -21,6 +21,8 @@ import {mountStudiesPanel} from './workspace-cad-studies.mjs';
 import {changedShape,mountShapeEditor,previewCandidate,previewFaces} from './workspace-cad-shapes.mjs';
 import {mountSweepEditor} from './workspace-cad-sweeps.mjs';
 import {mountAssemblyPanels} from './workspace-cad-assembly-panel.mjs';
+import {mountContactRows} from './workspace-cad-contacts.mjs';
+import {mountStepFiles} from './workspace-cad-import.mjs';
 
 /** The panel of a CAD document. ops: the feature tree's document operations (track A's
  * workspace-cad-features.mjs); without them the version 5 tree is read-only. physics: the version 6
@@ -169,6 +171,9 @@ export function createCadPanel({ops=null,physics=null,assembly=null}={}){
   tree.replaceChildren();inspector.replaceChildren();host.replaceChildren();
   // the instance tree, placements and constraints; the face tables of the last reply feed the solve
   mountAssemblyPanels(tree,doc,{word,apply,ops:assembly,state:assemblyState,selection,faceTables:reply??null,notice:assembly?.cadAssemblyNotice?.(doc)??null,onSelect:()=>ctx.render(),request:ctx.request});
+  // stage 7c section 1.5: the contact rows of the last replacement, flagged rows first, with their choices
+  mountContactRows(tree,doc,{word,apply,setState:physics?.setInterfaceState});
+  if(reply)mountStepFiles(tree,doc,{word,apply,ops,refusal:(e,d)=>cadRefusal({code:e.code,params:e.params,path:e.path},d)??{en:String(e.message??e),ko:String(e.message??e)}});
   // the unit of every part, placement and offset at once (track A's changeCadUnit takes an assembly)
   if(reply)unitSelect(inspector,doc,drafts,apply,word);
   if(reply?.display){
@@ -329,6 +334,9 @@ export function createCadPanel({ops=null,physics=null,assembly=null}={}){
    }
   }
   if(doc.version>=6&&reply){
+   // stage 7c section 1.5: the contact rows of the last STEP file replacement, flagged rows first
+   mountContactRows(inspector,doc,{word,apply,setState:physics?.setInterfaceState});
+   mountStepFiles(inspector,doc,{word,apply,ops,refusal:(e,d)=>cadRefusal({code:e.code,params:e.params,path:e.path},d)??{en:String(e.message??e),ko:String(e.message??e)}});
    // the notice of a physics edit shows while its document is the current one
    const shownNotice=physicsNotice&&JSON.stringify(physicsNotice.doc)===JSON.stringify(doc)?physicsNotice.notice:null;
    mountPhysicsPanels(inspector,doc,reply,{word,apply,ops:physics,state:physicsState,records,settings:mesh.settings(),
