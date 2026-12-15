@@ -258,12 +258,6 @@
      "P_w": 0.9064720283654387
     },
     "rescaled_total_vs_source_total_rel": 1e-12,
-    "source_total_vs_P": {
-     "decreasing": true,
-     "order_finest_pair_min": 1.5,
-     "order_expected": 2,
-     "scheme": "see contract_gaps 1"
-    },
     "outside": {
      "nodes_outside_min": 1,
      "max_outside_mm_le_limit": true,
@@ -274,7 +268,8 @@
       "decreasing": true,
       "order_finest_pair_min": 0.75,
       "order_expected": 1,
-      "reference": "intersection"
+      "reference": "intersection",
+      "domain": "the target mesh; the source density counted as 0 where a target tetrahedron sticks out of the source mesh, so the distance also measures the curved faces' mismatch"
      },
      "raw_total_relative_error": {
       "decreasing": true,
@@ -282,6 +277,12 @@
      }
     },
     "scheme_B": {
+     "source_total_vs_P": {
+      "decreasing": true,
+      "order_finest_pair_min": 1.5,
+      "order_expected": 2,
+      "note": "scheme S keeps the electric mesh fixed, so its source total does not change"
+     },
      "l1_raw_vs_closed_form": {
       "decreasing": true,
       "order_finest_pair_min": 0.75,
@@ -290,10 +291,6 @@
     }
    },
    "contract": "v15 sections 9.3, 9.4 and 13 (TR3b)",
-   "contract_gaps": [
-    "'At every level ... the source total against P decreasing' cannot hold in scheme S, whose electric mesh is fixed (one source total): it applies to scheme B.",
-    "Scheme S's L1 distance needs its domain where the meshes cover different volumes on the curved faces: proposed over the target mesh, with the source density 0 outside the source mesh."
-   ],
    "status": "registered"
   },
   {
