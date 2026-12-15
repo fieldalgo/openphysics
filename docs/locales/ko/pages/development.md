@@ -1004,6 +1004,18 @@ notices, slow 연구.
   `test_magnetostatics3d_hx_floor::test_h2_solenoid_without_walls_s1`,
   `test_eddy_current3d_stranded::test_registered_meshes`(적힌 높이는 그 플랫폼 메시에서 그대로 단언).
 
+- **지문.** 생성기가 결정적이고 부동소수점만 다를 수 있는 곳(libm 원, NumPy SIMD 루프, meshine
+  canonical 순서)에서는 그 플랫폼의 객체가 반올림 수준에서 등록한 객체와 같은지 확인한 뒤 그대로인
+  관문을 돌립니다. 저장한 지문은 정수 배열과 이름을 모두 정확히(SHA-256) 담고, 실수 배열마다 가중합
+  넷을 담습니다. 각 가중합은 정확한 합을 올바르게 반올림한 값이라(두 곱 분할과 `math.fsum`) 더하는
+  순서나 FMA가 플랫폼마다 달라질 수 없습니다. 가중합은 sum(|w|)·δ + ulp 안에서 같아야 하며, δ는 그
+  객체 척도(좌표는 대각선)의 1e-12입니다. 반올림 차이는 대각선의 1e-14 정도 이하로 추정하고, 다른
+  메시는 절점을 요소 크기 정도 옮깁니다. 파일: `tests/galerkin/platform_values/*.json`(거기의
+  `generate_platform_fingerprints.py`가 씀)과 `tests/simcase/geometry3d_display_fingerprints.json`
+  (`tests/simcase/platform_values/generate_display_fingerprints.py`가 씀). 둘 다 객체가 Linux에서
+  기록된 해시를 재현한 뒤에만 썼습니다. 대상 시험: scikit-fem 파괴·곡선 P2 교차 검증,
+  `test_eddy_current_p2::test_holdout_h1`, 표시 시험 D6과 N2(i).
+
 ### macOS·Windows의 CAD
 
 `CAD on macOS and Windows` 워크플로(`.github/workflows/cad-platforms.yml`)는

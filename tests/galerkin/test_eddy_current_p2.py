@@ -19,6 +19,7 @@ area after the solve with that rule through their own code path (the registered 
 rule, so C1/C2 check the constraint algebra and the curved measure, not a second quadrature).
 """
 import json
+from pathlib import Path
 
 import mpmath
 import numpy as np
@@ -33,6 +34,7 @@ from galerkin.eddy_current import impedance_matrix, solve_eddy_current
 from galerkin.magnetostatics import solve_magnetostatics
 from galerkin.mesh import Mesh, disk_mesh
 from test_magnetostatics_solver import grid
+from platform_values import ON_LINUX, fingerprint, fingerprint_mismatches, read_fingerprints
 
 MM = 1e-3
 SIGMA = 5.8e7
@@ -412,6 +414,16 @@ HOLDOUT_SHA = {
     "H2-48": "ed9c56ec3174ee030773ee2555550d3b0e4dab1d57d469c55431a075d7d0d5f4",
 }
 B_H1 = 2.5*MM
+#: macOS and Windows: the H1 meshes' fingerprints (libm can change the last bits of the disk nodes there, and so
+#: the digest); triangles and regions exactly, nodes to rounding (tests/_support/platform_values.py). Linux keeps
+#: the digests; the gates are unchanged.
+HOLDOUT_FINGERPRINTS = Path(__file__).parent / "platform_values" / "eddy_current_p2_holdout_meshes.json"
+
+
+def holdout_fingerprint(mesh):
+    nodes = np.asarray(mesh.nodes, dtype=float)
+    return fingerprint({"triangles": np.asarray(mesh.triangles), "regions": np.asarray(mesh.regions)},
+                       {"nodes": nodes}, float(np.linalg.norm(nodes.max(axis=0) - nodes.min(axis=0))))
 
 
 def test_holdout_h1(record_property):
@@ -422,9 +434,12 @@ def test_holdout_h1(record_property):
     ref = e1_reference(f, b=B_H1)
     errs_r, errs_x, sizes, c1 = [], [], [], []
     pr = mesh = None
+    stored = read_fingerprints(HOLDOUT_FINGERPRINTS)
     for k in (2, 4, 8):
         raw = disk_mesh([A_WIRE, B_H1], [2*k, 3*k], 32*k, ["core", "air"])
-        assert digest(raw) == HOLDOUT_SHA[f"H1-{k}"]
+        if ON_LINUX:
+            assert digest(raw) == HOLDOUT_SHA[f"H1-{k}"]
+        assert fingerprint_mismatches(holdout_fingerprint(raw), stored[f"H1-{k}"]) == [], k
         mesh = coax(A_WIRE, B_H1, [2*k, 3*k], 32*k)
         pr = problem(mesh, 2, curved(b=B_H1))
         z = impedance(pr, f)

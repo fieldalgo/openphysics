@@ -23,6 +23,11 @@ Registered, not met (recorded here with their numbers, not asserted; the gates a
   registered, not met: X-1 1.38e-10 > 1e-10 and X-2 2.3e-9 V > 1e-10 V. This is the only (case, map, n)
   outside the gates; C-2 curved n = 4 gives 2.3e-15 and 7.4e-12 V, and straight-sided triangles
   (polynomial integrand) agree to rounding at every level.
+On macOS and Windows the curved midpoints (libm) can differ from Linux in the last bits, which changes the
+``%.12e`` text that H-can and H-ord hash. There the two hashes are replaced by the fingerprint of the same
+geometric element nodes stored in ``platform_values/electrostatics_p2_curved_nodes.json``: shapes exactly,
+coordinates to rounding (1e-12 of the mesh diagonal, see ``tests/_support/platform_values.py``); H-ord's
+reordering is an integer permutation of the same array. Linux keeps both hashes; X-1 and X-2 are unchanged.
 The inner-conductor charge over eps0 is reported. The planar case C-1 is the coax 1..3 (``annulus_mesh(1, 3, n,
 4n)``), C-2 the axisymmetric spherical capacitor 1..3 (the half annulus of
 ``test_electrostatics_p2_curved_patch.sphere_capacitor``).
@@ -39,6 +44,7 @@ import crosscheck
 from reference_loader import load_reference
 from galerkin import annulus_mesh, solve_electrostatics
 from galerkin import _electrostatics_p2 as p2
+from platform_values import ON_LINUX, fingerprint, fingerprint_mismatches, read_fingerprints
 from test_electrostatics_p2_curved_patch import sphere_capacitor
 
 HERE = Path(__file__).parent / "reference_values" / "scikit-fem"
@@ -54,6 +60,7 @@ MISSES = {("c2", "curved", 2)}
 #: galerkin's element order (counter-clockwise) back to the registered polar rule's: vertices 0, 2, 1 and the
 #: midpoints of the edges (0,2), (2,1), (1,0), that is local columns 0, 2, 1, 5, 4, 3
 REGISTERED_ORDER = [0, 2, 1, 5, 4, 3]
+FINGERPRINTS = Path(__file__).parent / "platform_values" / "electrostatics_p2_curved_nodes.json"
 
 
 def mesh_of(case, n):
@@ -81,6 +88,12 @@ def h_can(X):
     return hashlib.sha256("\n".join(sorted(rows)).encode()).hexdigest()
 
 
+def nodes_fingerprint(X):
+    """Fingerprint of the geometric element nodes: the shape exactly, the coordinates to rounding."""
+    points = X.reshape(-1, 2)
+    return fingerprint({}, {"X": X}, float(np.linalg.norm(points.max(axis=0) - points.min(axis=0))))
+
+
 def solve(case, mesh, curved):
     result = solve_electrostatics(
         mesh, relative_permittivity=1.0, conductors={"inner": (mesh.boundary["inner"], 1.0)},
@@ -100,6 +113,7 @@ def test_stored_skfem_curved_p2(case, record_property):
     assert list(inputs["levels_n"]) == list(LEVELS)
     measured = {}
     stopwatch = crosscheck.Stopwatch()
+    stored_x = read_fingerprints(FINGERPRINTS)[case]
     for kind in ("curved", "straight"):
         stored_c = np.asarray(ref.arrays[f"capacitance_over_eps0_{kind}"])
         stored_q = np.asarray(ref.arrays[f"inner_charge_over_eps0_{kind}"])
@@ -107,9 +121,11 @@ def test_stored_skfem_curved_p2(case, record_property):
         for k, n in enumerate(LEVELS):
             mesh = mesh_of(case, n)
             X = geometry(mesh, kind == "curved")
-            hashes = inputs["mesh_hashes"][kind][f"n{n:02d}"]
-            assert h_can(X) == hashes["H_can"], (kind, n)
-            assert h_ord(X[:, REGISTERED_ORDER]) == hashes["H_ord"], (kind, n)
+            if ON_LINUX:
+                hashes = inputs["mesh_hashes"][kind][f"n{n:02d}"]
+                assert h_can(X) == hashes["H_can"], (kind, n)
+                assert h_ord(X[:, REGISTERED_ORDER]) == hashes["H_ord"], (kind, n)
+            assert fingerprint_mismatches(nodes_fingerprint(X), stored_x[f"{kind}_n{n:02d}"]) == [], (kind, n)
             with stopwatch("openphysics"):
                 c, q, potential = solve(case, mesh, kind == "curved")
             stored_v = np.asarray(ref.arrays[f"vertex_potential_{kind}_n{n:02d}"])
