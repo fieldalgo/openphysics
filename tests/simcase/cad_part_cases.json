@@ -25101,7 +25101,8 @@
    "criteria": [
     17
    ],
-   "status": "registered",
+   "status": "wired",
+   "runner": "pytest:tests/simcase/test_cad_part_runner.py::test_case[X3t]",
    "title": "CTC-05's replay for meshing at h 8 stays under 16.75 s",
    "start": "nist_ctc_05",
    "needs": [
@@ -25139,7 +25140,7 @@
      }
     }
    ],
-   "expect_text": "X3's part (NIST CTC-05, the closed solid #6534) replayed for meshing, the worker's --plc request, at h = 8 mm with the default tolerance, timed around cad_replay.replay (the worker's run and the reading of its reply): the replay is not refused and takes at most 16.75 s. The step does not check the sampling (sampling not_checked); that is X3b's check. 16.75 s is 0.8 of version 7's worker limit for this file (20 s plus 3 s per MiB of file text, 20.94 s), written as an absolute number: a drift alarm on X3's margin (stage 7c section 3.4). It does not follow the --plc limit, which stage 7c raises to 30 s plus 3 s per MiB (30.935 s for this file, section 3.6): the raised limit does not loosen it. The case runs on Linux, macOS and Windows (the workflow CAD on macOS and Windows), so the margin is measured on each. Registered on measurements of the --plc replay at h 8: 5.96 s idle on Linux (track E, claude/cad7c-worker 52efef34b, 2026-12-15), 8.2 s idle and 13.9 to 14.4 s under load on track B's machine. Registered before it was run in a test (stage 7c)."
+   "expect_text": "X3's part (NIST CTC-05, the closed solid #6534) replayed for meshing, the worker's --plc request, at h = 8 mm with the default tolerance, timed around cad_replay.replay (the worker's run and the reading of its reply): the replay is not refused and takes at most 16.75 s. The step does not check the sampling (sampling not_checked); that is X3b's check. 16.75 s is 0.8 of version 7's worker limit for this file (20 s plus 3 s per MiB of file text, 20.94 s), written as an absolute number: a drift alarm on X3's margin (stage 7c section 3.4). It does not follow the --plc limit, which stage 7c raises to 30 s plus 3 s per MiB (30.935 s for this file, section 3.6): the raised limit does not loosen it. The case runs on Linux, macOS and Windows (the workflow CAD on macOS and Windows), so the margin is measured on each. Registered on measurements of the --plc replay at h 8: 5.96 s idle on Linux (track E, claude/cad7c-worker 52efef34b, 2026-12-15), 8.2 s idle and 13.9 to 14.4 s under load on track B's machine. Registered before it was run in a test (stage 7c). Wired (2026-12-15) on claude/cad7c-acceptance (main 9199d4c7c's package code; the worker built from claude/cad7c-worker 52efef34b, whose worker code is main's), idle Linux: the replay took 6.13 and 6.38 s in two runs."
   },
   {
    "id": "MQ5b",
