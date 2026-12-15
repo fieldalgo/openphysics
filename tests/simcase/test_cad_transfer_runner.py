@@ -216,6 +216,9 @@ class Record:
 
 INTERPOLATION_KEYS = {"from", "to", "field", "method", "source_mesh_key", "target_mesh_key", "nodes_outside",
                       "max_outside_mm"}
+# section 9.1: the fields that move, in the order of its table (and of section 10's transfers)
+TRANSFER_ORDER = [("heat", "structure", "temperature"), ("structure", "heat", "thermoelastic_w_m3"),
+                  ("electric", "heat", "joule_w_m3"), ("heat", "electric", "temperature")]
 CONSERVATIVE_KEYS = INTERPOLATION_KEYS | {"total_source", "total_raw", "total_target", "relative_error_raw",
                                           "relative_error", "bodies"}
 
@@ -232,6 +235,8 @@ def check_shape(rec, repeated=False):
     own = "structure" if rec.kind == "thermo_structural" else "heat"
     assert rec.record["mesh_key"] == rec.mesh_key(own), (rec.record["mesh_key"], own)
     assert rec.transfers, "a run with several meshes writes transfers"
+    rank = [TRANSFER_ORDER.index((t["from"], t["to"], t["field"])) for t in rec.transfers]
+    assert rank == sorted(set(rank)), [(t["from"], t["to"], t["field"]) for t in rec.transfers]
     for t in rec.transfers:
         keys = CONSERVATIVE_KEYS if t["method"] == "conservative" else INTERPOLATION_KEYS
         keys = keys | ({"transfers_made"} if repeated else set())
