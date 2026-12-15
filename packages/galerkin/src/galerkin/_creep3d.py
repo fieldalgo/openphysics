@@ -27,6 +27,9 @@ from .mesh3d import Mesh3D
 __all__ = []
 
 _SQ2 = np.sqrt(2.0)
+# A step also stops once its residual has fallen to rounding relative to the step's first residual: at a
+# stress-free solution the internal force is itself rounding noise, so the relative test cannot be met.
+_ROUNDING_FLOOR = 16.0 * np.finfo(float).eps
 _ONE = np.array([1.0, 1.0, 1.0, 0.0, 0.0, 0.0])
 
 
@@ -186,9 +189,11 @@ def solve_creep_history_3d(mesh, *, time, temperature, youngs_modulus, poisson_r
     an AnandLaw (with initial_resistance in Pa) or None (linear thermoelasticity); prescribed_displacement
     {(node, component): scalar or (K,) m}; tied [(nodes, component)]; body_force_density (3,) N/m^3 and
     traction {tag: (3,) Pa} scaled by load_factor (K,) (1 when omitted). The state at time[0] is the
-    elastic response to the loads there. Each later step is converged when the norm of the residual on
-    the unknowns is <= relative_tolerance times the norm of the internal force over all components; a
-    step that does not converge within max_iterations raises CreepConvergenceError (last_displacement).
+    elastic response to the loads there. Each step is converged when the norm of the residual on the
+    unknowns is <= relative_tolerance times the norm of the internal force over all components, or
+    <= 16 eps times the residual norm at the step's first iteration (a rounding floor: at a stress-free
+    solution the internal force is rounding noise and the relative test cannot be met); a step that does
+    not converge within max_iterations raises CreepConvergenceError (last_displacement).
     """
     if not isinstance(mesh, Mesh3D):
         raise TypeError("3D creep takes a galerkin.Mesh3D")
@@ -245,7 +250,7 @@ def solve_creep_history_3d(mesh, *, time, temperature, youngs_modulus, poisson_r
             residual = model.p.T @ (internal - external)
             norm = float(np.linalg.norm(residual))
             history.append(norm)
-            if norm <= relative_tolerance * float(np.linalg.norm(internal)) or norm == 0.0:
+            if norm <= relative_tolerance * float(np.linalg.norm(internal)) or norm <= _ROUNDING_FLOOR * history[0]:
                 break
             if iteration == max_iterations:
                 raise CreepConvergenceError(f"global Newton: maximum iterations exceeded at step {k}", history,
