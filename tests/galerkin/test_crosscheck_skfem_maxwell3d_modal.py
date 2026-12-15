@@ -20,10 +20,33 @@ A, B, LENGTH = .25e-3, 1e-3, 6e-3
 C0 = 299792458.0
 
 
+def same_mesh(mesh, ref):
+    """The recipe's mesh: the same canonical SHA-256 as the record, or the same connectivity with every node
+    within 4 ulp (4 machine epsilon, as contact2d's same_mesh) of the coordinates the record stores. The record
+    keeps each edge's endpoints (lower node id first), so the edges, keyed by those endpoints, must be the
+    record's and cover every node. The nodes are r cos t, r sin t: the system's cos and sin may differ from the
+    generator's in the last bits (Windows), which changes the SHA-256 and nothing else."""
+    from galerkin.core.spaces import EdgeSpace3D
+    if canonical_sha256(mesh) == ref.inputs["mesh"].rsplit(" ", 1)[-1]:
+        return True
+    edges = EdgeSpace3D(mesh).edges
+    lower, upper = np.asarray(ref.arrays["edge_lower_endpoint"]), np.asarray(ref.arrays["edge_upper_endpoint"])
+    if len(edges) != len(lower) or np.unique(edges).size != len(mesh.nodes):
+        return False
+    stored = {tuple(np.round(np.concatenate([lo, hi]), 12)): n for n, (lo, hi) in enumerate(zip(lower, upper))}
+    mine = [tuple(np.round(np.concatenate([mesh.nodes[a], mesh.nodes[b]]), 12)) for a, b in edges]
+    if len(stored) != len(lower) or set(mine) != set(stored):
+        return False
+    order = np.array([stored[k] for k in mine])
+    ours = np.concatenate([mesh.nodes[edges[:, 0]], mesh.nodes[edges[:, 1]]], axis=1)
+    theirs = np.concatenate([lower[order], upper[order]], axis=1)
+    return bool(np.abs(ours - theirs).max() <= 4 * np.finfo(float).eps)
+
+
 def test_stored_modal_coax_record_matches_the_mesh_recipe_and_the_analytic_line():
     ref = load_reference(HERE / "maxwell3d_modal_tem_coax.json")
     mesh, _, _ = coax(A, B, LENGTH, 2, 16, 6)
-    assert canonical_sha256(mesh) == ref.inputs["mesh"].rsplit(" ", 1)[-1]
+    assert same_mesh(mesh, ref)
     assert len(ref.arrays["edge_integral"]) == ref.inputs["mesh_size"]["edges"]
     for f in ref.inputs["frequency_hz"]:
         s = np.asarray(ref.arrays[f"S_uniform_{f / 1e9:g}GHz"])
@@ -45,7 +68,7 @@ def test_modal_ports_against_stored_scikit_fem():
     limits = ref.inputs["thresholds"]
     for case, regions, eps in (("uniform", None, 4.0), ("slab", _slab, {"host": 4.0, "slab": 2.2 + 0.05j})):
         mesh, tri, layer = coax(A, B, LENGTH, 2, 16, 6, regions=regions)
-        assert canonical_sha256(mesh) == ref.inputs["mesh"].rsplit(" ", 1)[-1]
+        assert same_mesh(mesh, ref)
         modes = [tem_mode(mesh, tri, layer, 0, A), tem_mode(mesh, tri, layer, 6, A)]
         res = solve_modal_ports_3d(mesh, frequency=ref.inputs["frequency_hz"], relative_permittivity=eps,
                                    port_faces=["near", "far"], modes=modes)
