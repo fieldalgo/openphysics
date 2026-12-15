@@ -212,7 +212,7 @@ with no recorded source is not allowed.
   256 bodies) and version 12's (600 000 tetrahedra, the memory limit, 900 s a study), with no new limit.
 - **The time and memory model, with what it does not promise.** The thresholds of version 12 before
   solving; the advisory per-path terms and the coupled advisory sum (version 14 section 9), the latter
-  resting on lower bounds; the typical iteration counts and the cases they were measured on; the
+  with the runs that set its factor; the typical iteration counts and the cases they were measured on; the
   memory cap during the solve: the watchdog on Linux with the `RLIMIT_AS` backstop, on macOS best effort
   with its measured overshoot and no backstop, on Windows provisional and not yet run; and, per study
   kind, the time model's measured error band, the recorded wall time over the estimate's `time_s`
