@@ -78,3 +78,18 @@ test('a run on one mesh: no meshes, no transfers, no other maps',async()=>{
  const r=joule();delete r.meshes;delete r.transfers;
  assert.deepEqual(T.recordMeshes(r),[]);assert.deepEqual(T.transferRows(r),[]);assert.deepEqual(T.otherMeshMaps(r),[]);
 });
+
+test('the compare panel: runs on different meshes compare their summaries, not their maps',async()=>{
+ const C=await import(base+'workspace-cad-compare.mjs'),K=await import(base+'workspace-cad-ko.mjs');
+ const fs=require('node:fs'),path=require('node:path');
+ const r=JSON.parse(fs.readFileSync(path.join(__dirname,'cad_study_records.json'),'utf8')).records.joule;
+ const entry=(parts,key)=>({parts,mesh_key:key,settings:{h_mm:1},nodes:10,tetrahedra:20});
+ const a={...structuredClone(r),meshes:[entry(['electric'],'e1'),entry(['heat'],r.mesh_key)]};
+ const b={...structuredClone(r),meshes:[entry(['electric'],'e2'),entry(['heat'],r.mesh_key)]};
+ const c=C.compareRuns(a,b);
+ assert.equal(c.fields,false);assert.equal(c.refusal.code,'CAD_COMPARE');assert.equal(c.refusal.params.reason,'mesh');
+ assert.ok(c.rows.length,'the summary rows still show');
+ const w=K.cadRefusal(c.refusal,b.document);
+ assert.ok(w.en&&w.ko&&!/undefined/.test(w.en+w.ko));
+ assert.equal(C.compareRuns(a,structuredClone(a)).fields,true);
+});
