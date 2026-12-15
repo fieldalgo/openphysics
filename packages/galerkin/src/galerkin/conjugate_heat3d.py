@@ -108,7 +108,8 @@ def _exterior_mask(tets, num_nodes):
 
 
 def region_submesh_3d(mesh, kept_regions, interface_tag="interface"):
-    """The Mesh3D of the tetrahedra in the regions named by ``kept_regions`` (for example the fluid, to solve the flow on).
+    """The Mesh3D of the tetrahedra in the regions named by ``kept_regions`` (for example the fluid, to solve the
+    flow on).
 
     Nodes are renumbered in their original order. Every ``mesh.tagged_faces`` tag keeps the faces still on the
     exterior of the sub-mesh; the faces on its exterior that are interior to ``mesh`` are tagged
