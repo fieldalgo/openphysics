@@ -83,3 +83,33 @@ def test_complex_permittivity_gives_a_loss_and_bad_input_is_refused():
         es.layered_plate_capacitance(thickness=(0.1,), relative_permittivity=(1.0,), length=(1.0, 0.0))
     with pytest.raises(TypeError, match="length"):
         es.layered_plate_capacitance(thickness=(0.1,), relative_permittivity=(1.0,), length=("1 m", 1.0))
+
+
+def test_open_shell_matrix_is_the_gap_plus_the_isolated_shell():
+    eps1, eps2 = 3.0, 2.0
+    C = es.open_shell_capacitance_matrix(position=(0.5, 0.75, 1.0), relative_permittivity=(eps1, eps2))
+    gap = 1.0 / _elastance_sphere(0.5, 0.75, eps1)
+    outside, _ = quad(lambda r: 1.0 / (4 * np.pi * epsilon_0 * eps2 * r ** 2), 1.0, np.inf, epsabs=0, epsrel=1e-13)
+    assert np.allclose(C, [[gap, -gap], [-gap, gap + 1.0 / outside]], rtol=GATE, atol=0)
+
+
+# The two-sphere values of a first, independent run (standard-library image recursion and bispherical
+# series, agreeing to 6e-16), in units of 4 pi eps0: (a, b, d) -> [C_aa, C_ab, C_bb].
+TWO_SPHERES = {(0.5, 0.5, 1.5): (0.5731437209705649, -0.19454153344756137, 0.5731437209705649),
+               (0.5, 0.25, 1.0): (0.5819690317166891, -0.15299186686347493, 0.30129081941265434)}
+
+
+@pytest.mark.parametrize("key", sorted(TWO_SPHERES))
+def test_two_spheres_match_the_recorded_routes(key):
+    a, b, d = key
+    C = es.two_sphere_capacitance_matrix(position=(a, b), length=d) / (4 * np.pi * epsilon_0)
+    caa, cab, cbb = TWO_SPHERES[key]
+    assert np.allclose(C, [[caa, cab], [cab, cbb]], rtol=0, atol=GATE * caa)
+
+
+def test_two_spheres_far_apart_tend_to_isolated_spheres_and_refuse_overlap():
+    C = es.two_sphere_capacitance_matrix(position=(0.3, 0.2), length=1e4) / (4 * np.pi * epsilon_0)
+    assert abs(C[0, 0] - 0.3) < 1e-4 and abs(C[1, 1] - 0.2) < 1e-4
+    assert abs(C[0, 1] + 0.3 * 0.2 / 1e4) < 1e-8
+    with pytest.raises(ValueError):
+        es.two_sphere_capacitance_matrix(position=(0.5, 0.5), length=0.9)
