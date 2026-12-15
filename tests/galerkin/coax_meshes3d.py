@@ -41,7 +41,7 @@ def coax(a, b, length, nr, nt, nz, regions=None):
     plain = Mesh3D(nodes, tets)
     faces = plain.outward_boundary_faces()
     height = nodes[faces, 2]
-    near, far = np.all(height == 0.0, axis=1), np.all(height == length, axis=1)
+    near, far = np.all(height == z[0], axis=1), np.all(height == z[-1], axis=1)
     tagged = {"near": faces[near], "far": faces[far], "wall": faces[~(near | far)]}
     if regions is None:
         mesh = Mesh3D(nodes, plain.tets, tagged_faces=tagged)
