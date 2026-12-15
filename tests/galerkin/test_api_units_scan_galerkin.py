@@ -574,6 +574,15 @@ def _navier_stokes():
     return solve_navier_stokes, dict(arguments, mass_density=1e-6, initial_velocity=None)   # Stokes-like: converges
 
 
+def _conjugate_heat():
+    from galerkin.conjugate_heat import solve_conjugate_heat
+    from galerkin.mesh import rectangle_mesh
+    return solve_conjugate_heat, dict(mesh=rectangle_mesh(1.0, 1.0, 2, 2), thermal_conductivity=1.0,
+                                      volumetric_heat_capacity=1.0, prescribed_velocity=(1.0, 0.0),
+                                      prescribed_temperature={"left": 300.0}, heat_source_density=1.0,
+                                      inward_heat_flux={"top": 1.0}, convection={"bottom": (1.0, 290.0)})
+
+
 def _piezoelectric():
     import numpy as np
     from galerkin.mesh import Mesh
@@ -895,6 +904,10 @@ STRING_CASES = {"galerkin.thermal:solve_steady_heat": _steady_heat,
 
                 # 2D Navier–Stokes (2026-12-07)
                 "galerkin.navier_stokes:solve_navier_stokes": _navier_stokes,
+
+
+                # 2D conjugate heat (2026-12-15)
+                "galerkin.conjugate_heat:solve_conjugate_heat": _conjugate_heat,
 
 
                 # 2D piezoelectricity (2026-12-07)
