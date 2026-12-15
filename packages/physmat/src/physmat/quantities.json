@@ -4154,6 +4154,116 @@
    "places": ["document", "api"],
    "description": {"en": "Largest estimated element count accepted before meshing.", "ko": "메시 생성 전에 받는 최대 추정 요소 수."}
   },
+  "node_count_limit": {
+   "dimension": {},
+   "unit": "1",
+   "menu": ["1"],
+   "kind": "count",
+   "rank": ["scalar"],
+   "domain": {"min": "0"},
+   "band": null,
+   "places": ["document", "api"],
+   "description": {"en": "Largest node count of a mesh before an adaptive loop stops.", "ko": "적응 반복을 멈추는 메시의 최대 노드 수."}
+  },
+  "marking_fraction": {
+   "dimension": {},
+   "unit": "1",
+   "menu": ["1"],
+   "kind": "ordinary",
+   "rank": ["scalar"],
+   "domain": {"min_exclusive": "0", "max": "1"},
+   "band": null,
+   "places": ["document", "api"],
+   "description": {"en": "Share of the squared error estimate that Doerfler marking covers.", "ko": "Dörfler 표시가 덮는 오차 추정 제곱합의 비율."}
+  },
+  "relative_error_estimate": {
+   "dimension": {},
+   "unit": "1",
+   "menu": ["1"],
+   "kind": "ordinary",
+   "rank": ["scalar"],
+   "domain": {"min": "0"},
+   "band": null,
+   "places": ["result"],
+   "description": {"en": "Estimated error over the energy norm of the solution (output).", "ko": "해의 에너지 노름에 대한 추정 오차(출력)."}
+  },
+  "error_indicator_share": {
+   "dimension": {},
+   "unit": "1",
+   "menu": ["1"],
+   "kind": "ordinary",
+   "rank": ["scalar"],
+   "domain": {"min": "0", "max": "1"},
+   "band": null,
+   "places": ["result"],
+   "description": {"en": "An element's squared error indicator over their sum (output).", "ko": "요소 오차 지표 제곱의 합에 대한 비율(출력)."}
+  },
+  "mesh_node_count": {
+   "dimension": {},
+   "unit": "1",
+   "menu": ["1"],
+   "kind": "count",
+   "rank": ["scalar"],
+   "domain": {"min": "0"},
+   "band": null,
+   "places": ["result"],
+   "description": {"en": "Number of mesh nodes (output).", "ko": "메시 노드 수(출력)."}
+  },
+  "degree_of_freedom_count": {
+   "dimension": {},
+   "unit": "1",
+   "menu": ["1"],
+   "kind": "count",
+   "rank": ["scalar"],
+   "domain": {"min": "0"},
+   "band": null,
+   "places": ["result"],
+   "description": {"en": "Number of unknowns including prescribed ones (output).", "ko": "고정값을 포함한 미지수 수(출력)."}
+  },
+  "marked_element_count": {
+   "dimension": {},
+   "unit": "1",
+   "menu": ["1"],
+   "kind": "count",
+   "rank": ["scalar"],
+   "domain": {"min": "0"},
+   "band": null,
+   "places": ["result"],
+   "description": {"en": "Number of elements marked for refinement (output).", "ko": "세분 대상으로 표시한 요소 수(출력)."}
+  },
+  "mesh_wall_time": {
+   "dimension": {"T": 1},
+   "unit": "s",
+   "menu": ["s"],
+   "kind": "ordinary",
+   "rank": ["scalar"],
+   "domain": {"min": "0"},
+   "band": null,
+   "places": ["result"],
+   "description": {"en": "Wall-clock time spent meshing (output).", "ko": "메시 생성에 든 벽시계 시간(출력)."}
+  },
+  "solve_wall_time": {
+   "dimension": {"T": 1},
+   "unit": "s",
+   "menu": ["s"],
+   "kind": "ordinary",
+   "rank": ["scalar"],
+   "domain": {"min": "0"},
+   "band": null,
+   "places": ["result"],
+   "description": {"en": "Wall-clock time spent assembling and solving (output).", "ko": "조립·풀이에 든 벽시계 시간(출력)."}
+  },
+  "estimate_wall_time": {
+   "dimension": {"T": 1},
+   "unit": "s",
+   "menu": ["s"],
+   "kind": "ordinary",
+   "rank": ["scalar"],
+   "domain": {"min": "0"},
+   "band": null,
+   "places": ["result"],
+   "description": {"en": "Wall-clock time spent on the error estimate (output).", "ko": "오차 추정에 든 벽시계 시간(출력)."}
+  },
   "mode_index": {
    "dimension": {},
    "unit": "1",
