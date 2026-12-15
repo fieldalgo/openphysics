@@ -58,11 +58,17 @@ def test_every_order_bound_is_three_quarters_of_the_expected_order():
 
 
 def test_the_refinement_levels_keep_their_ratio():
-    for cid, key, ratio, heat in (("TR2", "structure_h_mm", 0.65, [2, 1, 0.5]),
-                                  ("TR4", "structure_h_mm", 1.3, [2.8, 1.4, 0.7, 0.35])):
+    for cid, key, ratio, heat, rel in (("TR2", "structure_h_mm", 0.65, [2, 1, 0.5], 1e-12),
+                                       ("TR4", "structure_h_mm", 1.3, [1, 0.7071, 0.5, 0.3536], 1e-4)):
         levels = CASES[cid]["setup"]["levels"]
         assert [lv["heat_h_mm"] for lv in levels] == heat
-        assert all(lv[key] == pytest.approx(ratio * lv["heat_h_mm"], rel=1e-12) for lv in levels)
+        assert all(lv[key] == pytest.approx(ratio * lv["heat_h_mm"], rel=rel) for lv in levels)
+    # TR4: heat h at the fixed ratio sqrt(2), written to 4 decimals (each rounded by at most 5e-5 mm, so a ratio
+    # of two such values is within 5e-5 / 0.3536 + 5e-5 / 0.5 < 2.5e-4 of sqrt(2)); the coarsest structure h at
+    # most half the plate's 5 mm thickness
+    tr4 = [lv["heat_h_mm"] for lv in CASES["TR4"]["setup"]["levels"]]
+    assert all(a / b == pytest.approx(math.sqrt(2), rel=2.5e-4) for a, b in zip(tr4, tr4[1:]))
+    assert CASES["TR4"]["setup"]["levels"][0]["structure_h_mm"] <= 2.5
     b = CASES["TR3b"]["setup"]
     assert [lv["heat_h_mm"] for lv in b["scheme_S"]] == [1.4, 0.7, 0.35]
     assert {lv["electric_h_mm"] for lv in b["scheme_S"]} == {2}
