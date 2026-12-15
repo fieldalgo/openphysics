@@ -165,7 +165,8 @@ which the server computes before meshing. A point whose geometry does not change
 the others; the server may mesh it once and reuse the mesh, and each point still reports its mesh key.
 
 **Before meshing.** The expected tetrahedron count of version 6 section 8 is not the count meshing
-gives: on the registered corpus meshing gave 0.79 to 1.85 times it (section 15). Version 12 keeps that estimate for
+gives: on the registered corpus meshing gave 0.79 to 1.85 times it (section 15). Since stage 7c it adds
+a boundary term, `c_b × B` ([stage 7c section 3.1](cad_stage7c.md#31-a-boundary-term-in-the-expected-tetrahedra)). Version 12 keeps that estimate for
 `CAD_MESH_LIMIT` (`reason` `elements` or `time`, versions 6 and 9) and adds a **calibrated estimate**: the
 expected tetrahedra times a factor that track C fits on the registered corpus (the largest ratio of
 meshed to expected count, stated in section 15), the nodes from it, and the expected peak memory of the
@@ -628,3 +629,7 @@ Added by the tracks as they land, in the order A, B, C, D.
   runs, which took 0.56 to 0.67 of it. All 78 runs are at or below the model
   (`tests/simcase/data/cad_time_calibration.json`, commit 2484fdec9). Not measured above 112 414
   tetrahedra or 100 steps, or on another processor.
+- **Boundary term of the expected count (stage 7c section 3.1).** `c_b` in `6.3 × V / h³ + c_b × B`:
+  not yet fitted. Track C fits it on the registered corpus with the worker's B, so that every measured
+  run is at most 0.95 of the calibrated estimate, and refits the factor above with it. Until then the
+  expected count is that of version 6 alone.
