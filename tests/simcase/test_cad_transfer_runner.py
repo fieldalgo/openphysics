@@ -937,31 +937,32 @@ tr6.documents = lambda: [tr6_document()]
 
 @contextlib.contextmanager
 def zero_heat_deviation():
-    """A context in which cad_mesh's PLC reply of the heat mesh reports deviation_mm 0 for the cylinder's curved
-    face, through track C's test hook (contract version 15 section 13, TR7): ``cad_mesh.PLC_REPLY_HOOK``, None by
-    default and used by no route, a callable ``hook(solid, settings) -> solid`` applied to every --plc replay in
-    cad_mesh.prepare before the mesh key and meshing. Only the reply with the heat mesh's settings (TR6's
-    heat_mesh, h 2 mm and curve tolerance 0.1 mm) is changed, and only its curved entries of body3."""
+    """A context in which section 9.4's limit reads deviation_mm 0 for the cylinder's curved face on the heat mesh,
+    through track C's test hook (contract version 15 section 13, TR7): ``cad_mesh.TRANSFER_DEVIATION_HOOK``, None
+    by default and used by no route, a callable ``hook(mesh_role, {tag: deviation_mm}) -> {tag: deviation_mm}``
+    called once per mesh of a run with several meshes, in the parent process, where the limit reads the
+    deviations. mesh_role is the mesh's first part (electric, heat, structure). Meshing, the mesh key and every
+    check keep the PLC's own reply. Only the heat mesh's body3 entries are set to 0."""
     from simcase.studio import cad_mesh
-    heat = CASES["TR6"]["setup"]["heat_mesh"]
     changed = []
 
-    def hook(solid, settings):
-        if settings.get("h_mm") != heat["h_mm"] or settings.get("curve_tolerance_mm") != heat["curve_tolerance_mm"]:
-            return solid
-        out = copy.deepcopy(solid)
-        for c in out["plc"].get("curved", []):
-            if "body3" in cad_mesh.tag_bodies(c["tag"]):
-                c["deviation_mm"] = 0.0
-                changed.append(c["tag"])
+    def hook(mesh_role, deviations):
+        if mesh_role != "heat":
+            return deviations
+        out = dict(deviations)
+        for tag in deviations:
+            if "body3" in cad_mesh.tag_bodies(tag):
+                out[tag] = 0.0
+                changed.append(tag)
         return out
 
-    assert getattr(cad_mesh, "PLC_REPLY_HOOK", "absent") is None, "track C's hook is absent or already set"
-    cad_mesh.PLC_REPLY_HOOK = hook
+    assert getattr(cad_mesh, "TRANSFER_DEVIATION_HOOK", "absent") is None, \
+        "track C's hook is absent or already set"
+    cad_mesh.TRANSFER_DEVIATION_HOOK = hook
     try:
         yield changed
     finally:
-        cad_mesh.PLC_REPLY_HOOK = None
+        cad_mesh.TRANSFER_DEVIATION_HOOK = None
 
 
 @case("TR7")
