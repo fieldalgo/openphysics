@@ -217,11 +217,16 @@ def test_rc1_the_duplicate_part_keeps_every_pair_and_the_run(native):
 
 
 def test_rc2_a_part_1_mm_shorter_keeps_the_pair_and_its_separated_state(worker):
-    before = wall(parts=[box_part("partdef20", w=9)])
+    # 1 mm shorter along y, in the contact's plane, about the patch's middle: the patch is y 0.5..9.5, its area
+    # 90 mm² instead of 100 and its centroid unchanged (a shift along the length would move it past the
+    # tolerance and make the pair changed)
+    before = wall(parts=[box_part("partdef20", d=9, y0=0.5)])
     doc, contacts, dropped, rb, ra = replace(before, "partdef20")
     assert rows(contacts) == [(T23, T23, "kept", "separated")]
     assert contacts[0]["area_before_mm2"] == pytest.approx(100, rel=1e-12)
-    assert contacts[0]["area_after_mm2"] == pytest.approx(100, rel=1e-12)
+    assert contacts[0]["area_after_mm2"] == pytest.approx(90, rel=1e-12)
+    (p,) = ra["contacts"][0]["patches"]
+    assert p["centroid_mm"] == pytest.approx([10, 5, 5], abs=1e-12)
     assert doc["interfaces"] == [dict(bodies=["inst2:body3", "inst3:body3"], state="separated")]
 
 
