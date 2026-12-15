@@ -178,9 +178,22 @@ it only reads `element_geometry` and `applied_load`.
   per node and instant.
 - **Equilibrium.** Each step solves equilibrium by full Newton with the consistent
   tangent and a sparse direct solve. A step converges when the residual norm on the
-  unknowns is ≤ 1e-10 times the norm of the internal force. Otherwise the step
-  raises `CreepConvergenceError` with `last_displacement`. There is no automatic
-  step cutting.
+  unknowns is ≤ 1e-10 times the norm of the internal force (`relative_tolerance`), or
+  ≤ 16 eps · max(‖r₀‖, ‖f_ε‖). Here r₀ is the residual at the step's first iteration
+  and f_ε = Σ Bᵀ C ε V is the internal force of the total strain through the elastic
+  stiffness. The second test is a rounding floor. The rounding in the internal force
+  Bᵀ C (ε − ε_th − ε_in) V scales with ‖C ε‖, which does not vanish at a stress-free
+  state. At a stress-free solution, for example a bar whose prescribed end follows its
+  free thermal expansion, the internal force is itself rounding noise, so the relative
+  test cannot be met. Without the floor such a step stopped only if rounding happened
+  to give an exact zero residual: it did on Linux with OpenBLAS but not on macOS with
+  Accelerate, where the step ran to `max_iterations`.
+  The floor can also end a step earlier than the relative test when
+  `relative_tolerance` is set below rounding. The B5 check asks for 1e-14: the floor
+  ends 4 of its 5 steps. The result changes by 9.9e-16 relative in displacement and
+  3.5e-15 in stress, within B5's 1e-12. A step
+  that meets neither test within `max_iterations` raises `CreepConvergenceError` with
+  `last_displacement`. There is no automatic step cutting.
 - **Constraints.** Prescribed displacement components take a value per instant.
   `tied` groups share one unknown for one Cartesian component. This keeps a face
   plane, and the face's equation is a zero resultant.
