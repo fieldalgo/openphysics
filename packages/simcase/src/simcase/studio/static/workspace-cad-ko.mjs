@@ -765,6 +765,13 @@ const HOLE_REASONS = {
 };
 const KEPT = ['The last valid model is kept.', '마지막으로 유효한 모델을 유지합니다.'];
 const mib = b => `${Number((b / 1048576).toPrecision(3))} MiB`;
+// stage 7c section 1.4: the new file's solids of the same product names, for the user to choose from
+const replaceCandidates = p => {
+  const list = (p.candidates ?? []).map(c => `#${c.item}${c.occurrence?.length ? ' [' + c.occurrence.join('.') + ']' : ''}`).join(', ');
+  return list ? [`The file was not replaced; solids of the same name in the new file: ${list}. Choose the import's solid again to use it`,
+    `파일을 바꾸지 않았습니다. 새 파일에서 이름이 같은 솔리드: ${list}. 쓰려면 가져오기의 솔리드를 다시 고르세요`]
+    : ['The file was not replaced; the new file has no solid of the same name', '파일을 바꾸지 않았습니다. 새 파일에는 이름이 같은 솔리드가 없습니다'];
+};
 // CAD_IMPORT reasons (cad_document_v7.md sections 3 and 4); params.message stays in the details view
 const IMPORT_REASONS = {
   encoding: () => ['it is not a text file in UTF-8 with only CR, LF and TAB as control characters, as STEP files are. Studio does not convert files',
@@ -776,7 +783,13 @@ const IMPORT_REASONS = {
   read: () => ['the STEP reader cannot read the file (its syntax, a construct this version does not support, or a limit of the reader)',
     'STEP 읽기가 이 파일을 읽지 못합니다(문법, 이 버전이 지원하지 않는 구성, 읽기 한도)'],
   empty: () => ['the file holds no solid', '파일에 솔리드가 없습니다'],
-  item: p => [`the file has no solid ${p.item ?? ''} at that placement`.replace(/ {2,}/g, ' '), `파일의 그 배치에 솔리드 ${p.item ?? ''}이(가) 없습니다`.replace(/ {2,}/g, ' ')],
+  item: p => p.import
+    // stage 7c section 1.4: a replaced file that numbers its solids differently
+    ? [`the new file has no solid ${p.item} at the placement ${p.import} reads: it numbers its solids differently. ${replaceCandidates(p)[0]}`,
+      `새 파일에는 ${p.import}이(가) 읽는 배치에 솔리드 ${p.item}이(가) 없습니다. 파일이 솔리드 번호를 다르게 매깁니다. ${replaceCandidates(p)[1]}`]
+    : [`the file has no solid ${p.item ?? ''} at that placement`.replace(/ {2,}/g, ' '), `파일의 그 배치에 솔리드 ${p.item ?? ''}이(가) 없습니다`.replace(/ {2,}/g, ' ')],
+  renumbered: p => [`another solid is at number ${p.item} in the new file, not the one ${p.import} reads: it numbers its solids differently. ${replaceCandidates(p)[0]}`,
+    `새 파일의 ${p.item}번은 ${p.import}이(가) 읽는 솔리드가 아닌 다른 솔리드입니다. 파일이 솔리드 번호를 다르게 매깁니다. ${replaceCandidates(p)[1]}`],
   open: p => [`the solid is not closed${Number.isInteger(p.faces) && Number.isInteger(p.file_faces) ? ` (${p.faces} of its ${p.file_faces} faces were read)` : ''}. A surface model or a shell with gaps cannot become a body`,
     `솔리드가 닫혀 있지 않습니다${Number.isInteger(p.faces) && Number.isInteger(p.file_faces) ? `(면 ${p.file_faces}개 중 ${p.faces}개를 읽음)` : ''}. 곡면 모델이나 틈이 있는 셸은 바디가 될 수 없습니다`],
   invalid: p => [`the solid fails the validity check${p.checks?.length ? ' (' + list(p.checks) + ')' : ''}, and repair does not make it valid`,
@@ -971,6 +984,9 @@ export function cadRefusal({code, params = {}, path = null} = {}, doc = null) {
       const [en, ko] = IMPORT_REASONS[p.reason]?.(p, doc) ?? [`the reason is ${p.reason ?? 'unknown'}`, `이유: ${p.reason ?? '알 수 없음'}`];
       // a file that cannot be added changes nothing; an import that cannot be made keeps the last model
       const adding = ['encoding', 'size'].includes(p.reason);
+      // stage 7c section 1.4: a replacement refused because its imports would read other solids
+      if (p.import && ['item', 'renumbered'].includes(p.reason))
+        return pair(`This STEP file cannot replace the old one: ${en}.`, `이 STEP 파일로 이전 파일을 바꿀 수 없습니다: ${ko}.`, false);
       return pair(`${adding ? 'This STEP file cannot be added' : `The import cannot be made${where[0]}`}: ${en}.`,
         `${adding ? '이 STEP 파일을 더할 수 없습니다' : `가져오기를 할 수 없습니다${where[1]}`}: ${ko}.`, !adding);
     }

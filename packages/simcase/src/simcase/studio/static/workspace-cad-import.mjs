@@ -189,20 +189,22 @@ export async function exportStepFile(doc,{request,save,say,refusal}){
  * with its contact pairs matched in the same history entry (apply(next, label, {contacts})). In an
  * assembly each part definition's files are listed and replaced through the part edit,
  * `ops.editCadPart(doc, part, d => ops.replaceCadFile(d, file, entry))`, and the match covers every
- * instance of that part definition. say({en, ko}) reports a refusal, worded by refusal(e, doc).
+ * instance of that part definition. say({en, ko}) reports a refusal, worded by refusal(e, doc). Both texts
+ * are listed first through request('/api/model3d/cad/step-list', {name, text}) (stage 7c section 1.4:
+ * each import must still read the same solid); a refused listing or replacement changes nothing.
  * Returns the section, or null when the document keeps no file.
  */
-export function mountStepFiles(host,doc,{word,apply,ops,say=null,refusal}){
+export function mountStepFiles(host,doc,{word,apply,ops,say=null,refusal,request=null}){
  const assembly=doc?.kind==='assembly';
  const files=assembly?(doc.parts??[]).flatMap(p=>(p.files??[]).map(f=>({...f,key:`${p.id}/${f.id}`,part:p.id})))
   :(doc?.files??[]).map(f=>({...f,key:f.id,part:null}));
  if(!files.length)return null;
  const el=(tag,props={},...children)=>{const n=document.createElement(tag);for(const [k,v] of Object.entries(props)){if(k==='dataset')Object.assign(n.dataset,v);else if(k in n)n[k]=v;else n.setAttribute(k,v);}n.append(...children);return n;};
- const box=el('section',{id:'cad-step-files'},el('h3',{},word('STEP files','STEP 파일')));
+ const box=el('section',{id:'cad-step-files'},el('h3',{},word('STEP files','STEP 파일'))),root=box;
  const ul=el('ul',{});
  for(const f of files){
   const pick=el('input',{type:'file',accept:'.step,.stp',hidden:true,dataset:{replaceFile:f.key}});
-  const able=typeof ops?.replaceCadFile==='function'&&(!assembly||typeof ops?.editCadPart==='function');
+  const able=typeof ops?.replaceCadFile==='function'&&(!assembly||typeof ops?.editCadPart==='function')&&typeof request==='function';
   const button=el('button',{type:'button',disabled:!able},word('Replace…','교체…'));
   button.onclick=()=>pick.click();
   pick.onchange=async()=>{
@@ -210,7 +212,13 @@ export function mountStepFiles(host,doc,{word,apply,ops,say=null,refusal}){
    let next;
    try{
     const text=decodeStepFile(new Uint8Array(await chosen.arrayBuffer()));
-    const entry={name:chosen.name,text};
+    // the solid lists of the old and the new text, which the replacement compares import by import
+    const list=async(n,t)=>{const r=await request('/api/model3d/cad/step-list',{name:n,text:t});
+     if(!r?.ok)throw Object.assign(new Error(r?.refused??'The STEP file cannot be listed.'),{code:r?.code??null,params:r?.params??null,path:r?.path??null});
+     return r;};
+    const listed={before:await list(f.name,f.text),after:await list(chosen.name,text)};
+    if(!root.isConnected)return;      // drawn again meanwhile: this panel's document is no longer the model's
+    const entry={name:chosen.name,text,listed};
     next=assembly?ops.editCadPart(doc,f.part,d=>ops.replaceCadFile(d,f.id,entry)):ops.replaceCadFile(doc,f.id,entry);
    }catch(e){return say(refusal(e,doc));}
    if(next===doc||JSON.stringify(next)===JSON.stringify(doc))return;
