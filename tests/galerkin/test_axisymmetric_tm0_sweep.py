@@ -7,7 +7,6 @@ The reference is the public per-frequency solver on the same mesh and frequencie
 the same thresholds. The timing row runs only with OPENPHYSICS_SWEEP_FULL=1.
 """
 import os
-import resource
 import time
 
 import numpy as np
@@ -15,6 +14,7 @@ import pytest
 
 import test_axisymmetric_tm0_solver as tm
 from galerkin.axisymmetric_tm0 import AxisymmetricTM0SweepResult, solve_axisymmetric_tm0, sweep_axisymmetric_tm0
+from process_memory import peak_rss_bytes
 
 MM = tm.MM
 
@@ -102,10 +102,10 @@ if os.environ.get("OPENPHYSICS_SWEEP_FULL") == "1":
         start = time.perf_counter()
         sweep = sweep_axisymmetric_tm0(mesh, frequency=grid, **kw)
         reduced = time.perf_counter() - start
-        rss = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
+        rss = peak_rss_bytes()
         start = time.perf_counter()
         direct = solve_axisymmetric_tm0(mesh, frequency=grid, **kw).scattering_parameter
         full = time.perf_counter() - start
         print(f"reduced {reduced:.1f} s, direct {full:.1f} s, ratio {full/reduced:.1f}, "
-              f"max |dS| {np.max(abs(sweep.scattering_parameter - direct)):.2e}, peak RSS after reduced {rss//1024} MiB")
+              f"max |dS| {np.max(abs(sweep.scattering_parameter - direct)):.2e}, peak RSS after reduced {rss // 2**20} MiB")
         assert full/reduced >= 5
