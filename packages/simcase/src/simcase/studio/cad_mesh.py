@@ -690,19 +690,28 @@ def run_settings(h_mm, curve_tolerance_mm=None):
 
 
 #: test hook (cad_document_v15.md section 13, TR7): None, or ``hook(solid, settings) -> solid`` applied to every
-#: --plc replay reply before its mesh key and meshing (``settings`` the part's resolved ``h_mm`` and
-#: ``curve_tolerance_mm``). No route sets it; a test sets it to inject a fault into a reply, such as a curved
-#: face's ``deviation_mm`` replaced by 0.
-PLC_REPLY_HOOK = None
+#: cad_document_v15.md section 13, TR7: a test hook on the curve deviations that section 9.4's transfer limit
+#: reads, ``TRANSFER_DEVIATION_HOOK(mesh_role, {tag: deviation_mm}) -> {tag: deviation_mm}``, called once per
+#: mesh of a run on several meshes, with the mesh's first part (``"electric"``, ``"heat"`` or ``"structure"``)
+#: and its PLC's curved tags, when the limit's deviations are read, and only there: the mesh, its key and its
+#: checks keep the PLC's own reply. No route sets it; a test sets it to inject a fault, such as the heat
+#: mesh's deviation replaced by 0.
+TRANSFER_DEVIATION_HOOK = None
 
 
 def _replay_plc(doc, settings):
     """The worker's --plc replay with the run's sizes (cad_document_v6.md section 8)."""
-    solid = cad_replay.replay(doc, for_mesh=True, h_mm=settings["h_mm"],
-                              curve_tolerance_mm=settings.get("curve_tolerance_mm"))
-    if PLC_REPLY_HOOK is not None and solid.get("ok"):
-        solid = PLC_REPLY_HOOK(solid, dict(settings))
-    return solid
+    return cad_replay.replay(doc, for_mesh=True, h_mm=settings["h_mm"],
+                             curve_tolerance_mm=settings.get("curve_tolerance_mm"))
+
+
+def transfer_deviations(solid, mesh_role):
+    """{tag: deviation_mm} of a --plc reply's curved faces as section 9.4's transfer limit reads them,
+    through ``TRANSFER_DEVIATION_HOOK`` when a test sets it."""
+    out = {c["tag"]: float(c["deviation_mm"]) for c in (solid.get("plc") or {}).get("curved", [])}
+    if TRANSFER_DEVIATION_HOOK is not None:
+        out = {t: float(v) for t, v in TRANSFER_DEVIATION_HOOK(mesh_role, dict(out)).items()}
+    return out
 
 
 def faces_of_solid(solid):
