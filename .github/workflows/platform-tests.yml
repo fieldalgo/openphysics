@@ -1,111 +1,61 @@
-# Report-only run of the non-slow source suite on macOS and Windows.
-#
-# The required validation (validate.yml) runs the whole source suite on Linux only;
-# on macOS and Windows it checks installed packages and their consumers
-# (platform-install.yml), which is installed acceptance, not a regression run. This
-# workflow runs the non-slow source suite (-m "not slow") on macos-15 and
-# windows-2022 once a week and on manual dispatch, with the same pins as validate.yml,
-# to find out which tests do not hold there (for example assertions that compare
-# mesh coordinate hashes, or long double ranges).
-#
-# Not a required check: it is not triggered by pushes or pull requests, never gates
-# a PR or main, and its own concurrency group never cancels or queues behind the
-# main validation. A failure here is a report to read, not a verdict on the commit.
-# Until a run has been read, every non-Linux result stays unverified in the docs.
-#
-# Eight parts per platform (matrix `part`), assigned by tools/shards/openphysics_shard.py
-# as for latest-deps.yml (-m "not slow" --shard k/8). Results: the JUnit file of each
-# part in the artifact platform-tests-<os>-<k>-of-8.
+# Diagnostic, not for landing: step-0 Newton residuals of the 3D creep bar cases on macOS (and Linux
+# for comparison). Replaces the report-only platform suite on this branch only.
 name: Platform tests (report only)
 
 on:
-  schedule:
-    # Weekly, Saturday 18:23 UTC: 03:23 KST Sunday, 10:23/11:23 Pacific; off the :00/:30
-    # minutes and outside the 06-09 Pacific peak.
-    - cron: "23 18 * * 6"
   workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: platform-tests
+  group: platform-tests-diag
   cancel-in-progress: false
 
 jobs:
-  platform-tests:
-    name: non-slow suite on ${{ matrix.os }} (${{ matrix.part }}/8)
+  creep3d-diag:
+    name: creep3d step-0 diagnostic on ${{ matrix.os }}
     runs-on: ${{ matrix.os }}
-    # latest-deps.yml's Linux parts take about 10-32 min of tests each; hosted macOS and
-    # Windows runners have been up to about 1.5 times slower in platform-install.yml. The
-    # limit only stops hung parts; a part stopped by it shows as cancelled.
-    timeout-minutes: 90
+    timeout-minutes: 40
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-15, windows-2022]
-        part: [1, 2, 3, 4, 5, 6, 7, 8]
+        os: [macos-15, ubuntu-24.04]
     defaults:
       run:
         shell: bash
     env:
-      MPLBACKEND: Agg
       OPENBLAS_NUM_THREADS: "1"
       OMP_NUM_THREADS: "1"
       MKL_NUM_THREADS: "1"
       PYTHONUTF8: "1"
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
-      # 3.12.10, the version platform-install.yml uses on macOS and Windows (validate.yml
-      # uses 3.12.14 on Linux).
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
         with:
           python-version: "3.12.10"
-      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
-        with:
-          node-version: "24.19.0"
-      # meshloom's compiled kernel: the toolchain pinned in packages/meshloom/rust-toolchain.toml.
-      - name: Install the Rust toolchain
-        run: rustup toolchain install 1.97.0 --profile minimal --component rust-src --no-self-update
-      - name: Install pinned validation environment
-        id: install
+      - name: Install pinned numpy/scipy and galerkin
         run: |
-          python -m pip install -r tools/requirements-py312-linux.txt
-          # The pinned array libraries. torch is the CPU build: from the PyTorch CPU index
-          # on Windows (a +cpu local version, as on Linux) and from PyPI on macOS (CPU only).
-          if [ "$RUNNER_OS" = "Windows" ]; then
-            python -m pip install --index-url https://download.pytorch.org/whl/cpu torch==2.14.1+cpu
-          else
-            python -m pip install torch==2.14.1
-          fi
-          grep -v '^torch==' tools/requirements-py312-linux-backends.txt > "$RUNNER_TEMP/backends.txt"
-          python -m pip install -r "$RUNNER_TEMP/backends.txt"
-          python -m pip install --no-deps --no-build-isolation \
-            -e packages/galerkin -e packages/galerkin-refsol -e packages/meshine \
-            -e packages/meshloom \
-            -e packages/gmshio -e packages/physmat -e packages/simcase -e packages/sipi
-          python -m pip check
-          python -m pip freeze >> "$GITHUB_STEP_SUMMARY"
-      - name: Record CPU model and BLAS kernel
-        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+          grep -iE '^(numpy|scipy|array-api-compat|pytest|pyyaml)==' tools/requirements-py312-linux.txt > "$RUNNER_TEMP/req.txt"
+          cat "$RUNNER_TEMP/req.txt"
+          python -m pip install -r "$RUNNER_TEMP/req.txt"
+          python -m pip install --no-deps --no-build-isolation -e packages/galerkin
+          python -m pip freeze
+      - name: Runtime and BLAS
         run: |
           mkdir -p .validation
-          python tools/report_numeric_runtime.py --json .validation/numeric-runtime.json
-      - name: Fetch pinned RII database
-        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
-        run: python tools/fetch_rii.py "$RUNNER_TEMP/rii"
-      - name: Run part ${{ matrix.part }} of 8 of the non-slow source suite
-        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
-        env:
-          PHYSMAT_RII_PATH: ${{ runner.temp }}/rii/database
-          OPENPHYSICS_REQUIRE_CROSSCHECK: "1"
-          OPENPHYSICS_CROSSCHECK_DIR: .validation/crosscheck
-          PYTHONPATH: ${{ github.workspace }}/tools/shards
-        run: python -m pytest -q -ra -m "not slow" -p openphysics_shard --shard ${{ matrix.part }}/8 --junitxml=.validation/platform-tests-${{ matrix.part }}.xml
+          uname -a; sysctl -n machdep.cpu.brand_string 2>/dev/null || lscpu | grep 'Model name'
+          python -c "import platform,numpy,scipy;print(platform.platform(),platform.machine(),numpy.__version__,scipy.__version__)"
+          python -c "import numpy; numpy.show_config()"
+          python -c "import scipy; scipy.show_config()"
+      - name: Step-0 residual history
+        run: python .github/diag/creep3d_step0.py tests/galerkin 2>&1 | tee .validation/step0.txt
+      - name: The four tests and the whole creep3d file
+        if: always()
+        run: python -m pytest -q -ra -p no:cacheprovider tests/galerkin/test_creep3d.py --junitxml=.validation/creep3d.xml
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         if: always()
         with:
-          name: platform-tests-${{ matrix.os }}-${{ matrix.part }}-of-8
+          name: creep3d-diag-${{ matrix.os }}
           path: .validation/
           include-hidden-files: true
-          if-no-files-found: warn
