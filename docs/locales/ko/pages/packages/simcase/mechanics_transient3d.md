@@ -1,0 +1,124 @@
+# 지지된 3D 구성 요소의 과도 응답(`mechanics.transient3d`)
+
+[English](../../../../../packages/simcase/mechanics_transient3d.md) | **한국어**
+
+[문서 홈](../../index.md)
+
+`mechanics.transient3d`는 버전 1 형상 블록의 지지된 `3d` 구성 요소 하나의 운동을 정지 상태에서 시작해 첫 연구 시각부터
+작용하는 하중 아래에서 시간 적분합니다: 선형 사면체 위에서 선택적 Rayleigh 감쇠 C = αM + βK와 함께
+M a + C v + K u = f. 종류 `mechanics3d`의 다섯 번째 형식이며 [`mechanics.elasticity3d`](mechanics_elasticity3d.md),
+[`mechanics.modes3d`](mechanics_modes3d.md), [`mechanics.buckling3d`](mechanics_buckling3d.md),
+[`mechanics.harmonic3d`](mechanics_harmonic3d.md)와 나란히 있습니다. 형상, 메시 경로, 경계 이름, 지지, 하중은
+`mechanics.elasticity3d`와 같고, 재료는 `mechanics.modes3d`와 같습니다. 풀이는
+[`galerkin.structural_transient3d.solve_structural_transient_3d`](../galerkin/structural_transient3d.md)입니다. Studio는 이
+형식을 열지 않습니다.
+
+**시간 적분.** 엔진은 평균 가속도 Newmark 방법(γ = 1/2, β = 1/4, 사다리꼴 규칙)을 쓰며, 연산자 M + hC + h²K
+(h = Δt/2)로 중점 속도를 풉니다. 무조건 안정이고 수치 감쇠를 더하지 않으며, 주기를 늘립니다(ωΔt가 작을수록 덜).
+감쇠가 없으면 이산 에너지를 보존합니다: 운동 에너지와 변형 에너지의 합이 외부 일과 같고, 엔진은 외부 일을 간격마다
+끝점 하중의 평균과 중점 속도로 쌓습니다. 연구 시각은 간격이 고르지 않아도 되며, 간격이 고르면 한 번 인수분해합니다.
+
+예제 [`examples/simcase/transient_plate.json`](../../../../../../examples/simcase/transient_plate.json)은 조화 예제의 판(100 × 20 ×
+5 mm 알루미늄, 한 끝 고정)의 윗면에 t = 0에 갑자기 1 kPa 압력을 주고 감쇠 없이 45 µs 간격 81개 시각(0–3.6 ms, 첫 모드의
+약 두 주기, 주기당 약 40 단계)에서 풉니다:
+
+```json
+{
+  "physics": {"response": {"type": "mechanics.transient3d", "supports": {"left": "fixed"},
+                           "gauge_pressure": {"z1": "1 kPa"}}},
+  "study": {"type": "transient", "time": {"unit": "us", "values": [0, 45, 90]}}
+}
+```
+
+(형상, 재료, 메시는 [조화 예제](mechanics_harmonic3d.md)와 같습니다. 여기에는 시각 셋만 보였고 파일에는 0부터 3600 µs까지
+81개가 모두 있습니다.)
+
+```python
+from simcase import Document, run
+result = run(Document.load("examples/simcase/transient_plate.json"))
+result.time                             # (81,) s
+result.displacement                     # (81, N, 3) m; velocity, acceleration, applied_force, reaction_force도
+result.maximum_displacement_magnitude   # (81,) m, 시각마다 절점 가운데 가장 큰 |u|
+result.external_work                    # (81,) J; kinetic_energy, strain_energy, dissipated_energy도
+```
+
+## 키
+
+| 키 | 뜻 |
+|---|---|
+| `materials.<m>.youngs_modulus`, `.poisson_ratio`, `.mass_density` | `mechanics.modes3d`와 같음 |
+| `physics.<name>.supports` | 필수: `{boundary: "fixed" \| "roller"}` |
+| `physics.<name>.traction`, `.gauge_pressure`, `.body_force_density` | 하중, `mechanics.elasticity3d`와 같고 첫 연구 시각부터 일정(계단 하중); 적어도 하나 필요 |
+| `physics.<name>.mass_proportional_damping_coefficient` | α ≥ 0 (1/s); 없으면 0 |
+| `physics.<name>.stiffness_proportional_damping_coefficient` | β ≥ 0 (s); 없으면 0 |
+| `study` | 필수: `{"type": "transient", "time": {"unit": …, "values": [...]}}`, 엄격히 증가하는 시각 2–2001개 |
+| `mesh.element_size` | 필수 |
+
+하중이 없는 문서는 풀이 전에 거부됩니다(`physics.<name>`의 `E-KEY-MISSING`: "a transient response needs a load: …
+(each acts from the first study time on, a step load)"). transient가 아닌 연구는 `study.type`에서, 시각이 둘보다 적으면
+`study.time`에서, 앞보다 크지 않은 시각은 그 항목(`study.time.values[i]`)에서, 2001개 초과는 `study.time`의
+`E-DOMAIN`으로 거부합니다. 음의 감쇠 계수는 그 키의 `E-DOMAIN`이고, 밀도 없는 재료는 `mechanics.modes3d`처럼
+거부합니다. `initial_displacement`, `initial_velocity`는 이름으로 거부하고(운동은 정지에서 시작), `prescribed_displacement`,
+`gravitational_acceleration`, `force`, `absolute_pressure`, `mode_count`, `frequency`, `plane`, 물리 항목에 둔 재료 키,
+모든 열 키도 그렇습니다.
+
+## 지지와 실행
+
+지지, 그 거부, 강체 운동 규칙, 하중 검사는 [`mechanics.elasticity3d`](mechanics_elasticity3d.md#지지)와 같습니다. 풀이 전에
+러너는 인수분해하는 3D 역학 형식의 크기 상한(변위 미지수 100,000개, `E-MESH-COUNT`)과 돌려줄 배열의 상한을 확인합니다:
+값 S × (15N + 9T)개(S 연구 시각, N 절점, T 사면체)가 50,000,000개(약 400 MB) 이하. 넘으면 `study.time`에서 그 수와
+함께 거부합니다. 그다음 영역별 E·ν·ρ, `prescribed_displacement = {(node, component): 0.0}`, 면 견인(게이지 압력 p는
+−p n), 체적력, 초 단위 연구 시각, α·β로 엔진을 부르고 모든 시각을 남깁니다. 실행과 이 직접 호출은 바이트까지 같은
+배열을 줍니다. `simcase.solve_transient3d(doc, mesh)`는 기존 메시나 그 읽어 들인 메시에서 풀고,
+`simcase.transient3d_supports`와 `simcase.check_transient3d`는 다른 도우미와 같은 꼴입니다. 부동소수 범위를 넘는 값에
+대한 엔진 거부는 엔진 문장과 함께 `physics.<name>`의 `E-DOMAIN`, 그 밖은 그곳의 `E-CONTRACT`입니다.
+
+## 결과
+
+결과 형식은 `mechanics.transient3d-result-v1`, 배치는 `transient3d-p1-node-tet-regions-v1`입니다. `fields.npz`에는
+메시, `time`(S,), `displacement`·`velocity`·`acceleration`·`applied_force`·`reaction_force`(S, N, 3),
+`stress`(S, T, 9), `kinetic_energy`·`strain_energy`·`dissipated_energy`·`external_work`(S,), 잡힌 성분이 있습니다.
+`summary.json`에는 3D 역학 종류의 봉투, 필드 지도, 경로, 영역, 재료, 메시, 되풀이한 지지, 준 그대로의 하중(SI), 두
+감쇠 계수, `time_integration`, 그리고 시각마다 `maximum_displacement_magnitude`와 `maximum_displacement_node`,
+`reaction_force_by_support`(지지마다 (S, 3) N), 네 에너지가 있습니다. 다른 형식으로 내보내기는 이 배치를 지원하지
+않는다고 거부합니다. `fields.npz`를 읽으십시오.
+
+## 검증
+
+`tests/simcase/test_mechanics_transient3d.py`에 구현 전에 정한 검사(2026-12-15)가 있습니다. 이 형식은 자기 물리를
+더하지 않으므로 검사는 문서에서 엔진까지의 연결을 봅니다. 엔진의 물리는 엔진 시험이 확인합니다
+([과도 응답](../galerkin/structural_transient3d.md)). Linux에서 2026-12-15에 측정:
+
+| 검사 | 사례 | 문턱 | 측정 |
+|---|---|---|---|
+| T1 | 예제를 `simcase.run`으로, 시험이 메시에서 만든 인자로 직접 부른 엔진과 비교; `mesh3d_from_arrays` 읽어 들인 메시에서 `solve_transient3d`도 | 시각·변위·속도·가속도·응력·반력·에너지 SHA-256 같음 | 같음 |
+| T2 | 하중 × 2; 몸체를 m와 mm로; 시각을 ms와 µs로 | 1e-12 안에서 ×2; 1e-10 안에서 같음; 1e-12 안에서 같음 | 통과 |
+| T3 | 감쇠 키를 뺀 것과 0을 준 것 | 비트 같음 | 같음 |
+| T4 | 거부 키, transient가 아닌 연구, 시각 하나, 되풀이·감소 시각, 2002개, 하중 없음, 밀도 없음, 음의 감쇠, 배열 상한, 강체 운동, 잡힌 성분의 하중 | 코드와 경로, 풀이 전, 경로 한 번 | 모두 |
+| T5 | 엔진의 부동소수 범위 거부 | 엔진 문장과 함께 `physics.<name>`의 `E-DOMAIN` | 통과 |
+| T6, T7 | 읽어 들인 메시에서 도우미, 다른 형식 거부; 저장 파일 | 정확 | 모두 |
+
+**T5는 대역을 씁니다.** 시험은 엔진을 그 부동소수 범위 문장을 내는 대역으로 바꿉니다. 실제로 넘치는 입력은 단언하지
+않습니다.
+
+**기록만(판정 아님).** 예제에서, 실행 전에 정한 것:
+
+| 양 | 기대(실행 전에 적음) | 측정 |
+|---|---|---|
+| 실행 전체의 가장 큰 \|u\|를 정적 가장 큰 \|u\|(같은 메시·하중의 `mechanics.elasticity3d`)로 나눈 값 | 갑자기 준 하중이면 약 2, 모드가 여럿이고 주기당 40 단계면 1.9–2.05 | 2.0241, t = 0.9 ms(첫 주기 1.79 ms의 절반) |
+| 감쇠 없을 때 시간 전체의 max \|K + U − W\| / max W | 반올림 수준, 약 1e-12 이하 | 2.24e-11 — 실행 전에 적은 기대보다 큼; 기록, 판정 아님 |
+
+에너지 균형은 가장 큰 일의 2.2e-11까지 맞고, 실행 전에 적은 1e-12까지는 맞지 않습니다. 확인하지 않은 가능한 원인: 에너지를
+80 단계에 걸쳐 쌓고 비교가 W 크기의 수를 빼므로 W의 반올림이 더해집니다. 엔진 자신의 에너지 검사는 엔진 시험에 있습니다.
+
+## 한계
+
+- **선형 사면체는 굽힘에서 뻣뻣합니다**(`mechanics.modes3d`와 같음): 가는 부재의 주기가 짧게 나옵니다. 두께 방향으로
+  메시를 줄이십시오.
+- 계단 하중만: 모든 하중이 첫 연구 시각부터 일정합니다. 시간에 따라 변하는 하중(엔진은 받음)은 아직 받지 않습니다.
+- 운동은 정지에서 시작합니다. 주어진 처음 변위나 속도는 아직 받지 않습니다.
+- Rayleigh 감쇠만. 지지는 그 성분을 0으로 잡습니다. 소변형률, 상수 등방 재료, 모든 계면 접합.
+- 모든 연구 시각을 위의 배열 상한 안에서 남깁니다. 보고 싶은 주기를 풀 수 있게 시각을 고르십시오(ωΔt가 작지 않으면
+  주기가 늘어납니다).
+- 헤드리스 전용: Studio의 validate는 답하고 Studio의 mesh·run은 `mechanics.modes3d`처럼 거부하며, 결과를 다른 형식으로
+  내보내지 않습니다.
