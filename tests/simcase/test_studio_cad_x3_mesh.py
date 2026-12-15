@@ -34,7 +34,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from simcase.studio import cad_mesh
+from simcase.studio import cad_mesh, cad_replay
 
 HERE = Path(__file__).parent
 ROOT = HERE.parents[1]
@@ -70,6 +70,24 @@ def x3_document():
                         "occurrence": [0]}]
     doc["next_id"] = 4
     return doc
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize("h", [8.0, 10.0, 20.0])
+def test_every_face_of_x3_is_in_its_plc_under_its_own_name(worker, h):
+    """Torus face 4480 (3.71 mm²) meets torus 4448 at a small angle; the kernel's interior point of
+    4480 was 0.6 µm from 4448's surface, which the kernel reads as distance 0, and the face was named
+    4448: the PLC had no facet tagged 4480 and 148 curved entries for 146 curved faces."""
+    doc = x3_document()
+    faces = cad_replay.faces_of(cad_replay.replay(copy.deepcopy(doc)))
+    plc = cad_replay.replay(doc, for_mesh=True, h_mm=h)["plc"]
+    assert {f["reference"] for f in faces} == set(plc["tags"])
+    surface = {f["reference"]: f["surface"] for f in faces}
+    # a tilted planar face sampled into triangles is listed too, as a plane (14 of them at h 20)
+    curved = {c["tag"]: c["surface"] for c in plc["curved"]}
+    assert {t: surface[t] for t in curved} == curved
+    assert {t for t, s in surface.items() if s != "plane"} <= set(curved)
+    assert curved["body3/import2/face/4480"] == "torus"
 
 
 @pytest.mark.slow
