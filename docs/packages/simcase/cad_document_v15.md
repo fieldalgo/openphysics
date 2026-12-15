@@ -138,10 +138,28 @@ mesh is meshed and solved exactly as in version 14.
 has its own expected and calibrated tetrahedra and nodes, and the element limit (600 000 tetrahedra) and
 the memory thresholds of version 12 apply to each mesh's own parts. The estimate's `tetrahedra`, `nodes`
 and `memory_mb` are those of the largest mesh, and it adds `meshes`, one entry per mesh in the order of
-the parts (electric, heat, structure), `{"parts", "h_mm", "curve_tolerance_mm", "tetrahedra", "nodes"}`.
-`memory_advice_mb` (version 14 section 9) sums each part's term with its own mesh's T, since a run holds
-its meshes at once; the coupled sum uses each part's slope times its own mesh's T. `time_s` adds the
-meshing and solve time of each mesh. An estimate with one mesh has no `meshes` and is that of version 14.
+the parts (electric, heat, structure), `{"parts", "h_mm", "curve_tolerance_mm", "tetrahedra", "nodes"}`;
+an entry whose mesh has no curve tolerance (neither its study nor the run gives one) leaves out
+`curve_tolerance_mm`, as a record's `settings` does.
+
+- **`memory_advice_mb`** (version 14 section 9) is the largest of `memory_mb`, the coupled sum and
+  `145 + Σ over the meshes of (the largest over that mesh's parts of (term_p − 145))`. Here term_p is
+  the larger of version 12's value for part p's kind and p's per-path term (version 12 section 15), both
+  with the T and N of p's mesh. The 145 MB base is counted once, since a run is one process. Parts on one
+  mesh are solved in turn on the same arrays and take the largest, as in versions 12 and 14; parts on
+  different meshes add, since a run holds its meshes at once. The coupled sum is version 14's,
+  `145 + 2.49 × Σ_p k_p × T_p / 1000`, with T_p the tetrahedra of p's mesh.
+- **`time_s`** is `Σ over the meshes of (2.2 + version 12's terms for the parts on that mesh)`. The base
+  of 2.2 s is counted per mesh, since each mesh is one more replay and meshing. A coupled study's total is
+  multiplied by its iteration count as in version 14.
+- **Transfer time is not modelled.** Measured by track F on box meshes on one thread, a conservative
+  transfer took 3.3 s at 139 000 → 188 000 tetrahedra and 10.7 s at 399 000 → 530 000, and an
+  interpolation 0.17 s and 0.58 s. A coupled run multiplies this by its number of transfers. This is not
+  below the estimate's resolution (0.1 s). For a `joule` run at those sizes it is about 4 to 5 % of the
+  modelled time, inside the time model's measured error band (stage 7c section 2: structural 0.92 to
+  1.15 times the estimate, steady heat 1.30 to 1.62).
+
+An estimate with one mesh has no `meshes` and is that of version 14: each sum above then has one term.
 
 ## 9. Field transfer
 
