@@ -135,8 +135,15 @@ def interpolation(kind, hs_list):
                          linear_rel_inside=rel, nodal_max_error=float(err[inside].max()),
                          nodes_outside=lin.nodes_outside, max_outside=lin.max_outside, limit=lim))
     for a, b in zip(rows, rows[1:]):
-        b["order"] = math.log(a["nodal_max_error"] / b["nodal_max_error"]) / math.log(a["h_source"] / b["h_source"])
+        b["order"] = order(a["nodal_max_error"], b["nodal_max_error"], a["h_source"], b["h_source"])
     return rows
+
+
+def order(ea, eb, ha, hb):
+    """Observed order between two levels; None when an error is zero (identical meshes transfer exactly)."""
+    if ea <= 0.0 or eb <= 0.0:
+        return None
+    return math.log(ea / eb) / math.log(ha / hb)
 
 
 def conservative(kind, pairs):
@@ -157,7 +164,7 @@ def conservative(kind, pairs):
     for a, b in zip(rows, rows[1:]):
         hk = "h_target" if a["h_source"] == b["h_source"] else "h_source"
         for key in ("l1_raw_vs_source", "l1_raw_vs_q"):
-            b[f"order_{key}"] = math.log(a[key] / b[key]) / math.log(a[hk] / b[hk])
+            b[f"order_{key}"] = order(a[key], b[key], a[hk], b[hk])
     return rows
 
 
@@ -198,13 +205,21 @@ def main():
     ap.add_argument("--json")
     args = ap.parse_args()
     out = {}
+
+    def keep(key, value):
+        out[key] = value
+        print(key, "done", flush=True)
+        if args.json:
+            with open(args.json, "w") as f:
+                json.dump(out, f, indent=1)
+
     for kind in ("box", "cylinder"):
-        out[f"{kind}_interpolation"] = interpolation(kind, [0.2, 0.1, 0.05])
-        out[f"{kind}_conservative_target_refined"] = conservative(kind, [(0.1, 0.1), (0.1, 0.05), (0.1, 0.025)])
-        out[f"{kind}_conservative_both_refined"] = conservative(kind, [(0.2, 0.166), (0.1, 0.083), (0.05, 0.0415)])
-    out["cylinder_outside"] = [outside(0.2, 0.05), outside(0.1, 0.025)]
+        keep(f"{kind}_interpolation", interpolation(kind, [0.2, 0.1, 0.05]))
+        keep(f"{kind}_conservative_target_refined", conservative(kind, [(0.1, 0.1), (0.1, 0.05), (0.1, 0.025)]))
+        keep(f"{kind}_conservative_both_refined", conservative(kind, [(0.2, 0.166), (0.1, 0.083), (0.05, 0.0415)]))
+    keep("cylinder_outside", [outside(0.2, 0.05), outside(0.1, 0.025)])
     if args.timing:
-        out["timing"] = timing([0.03, 0.021])
+        keep("timing", timing([0.03, 0.021]))
     text = json.dumps(out, indent=1)
     print(text)
     if args.json:
