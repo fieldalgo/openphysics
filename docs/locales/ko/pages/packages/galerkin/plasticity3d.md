@@ -1,0 +1,102 @@
+# 3D J2(von Mises) 소성
+
+[English](../../../../../packages/galerkin/plasticity3d.md)
+
+`galerkin.plasticity3d.solve_j2_plasticity_3d`는 소변형 탄소성 고체를 하중 계수 경로를 따라 풉니다. 항복을 넘는
+부하, 제하, 역하중을 따라가고, 끝에는 잔류 응력과 소성 변형이 남습니다. 리드프레임, 클립, 패드, 볼트 머리, 압입 끼워
+맞춤처럼 항복을 넘는 금속 부품에 씁니다.
+
+```python
+from galerkin.mesh3d import box_mesh
+from galerkin.plasticity3d import solve_j2_plasticity_3d
+
+mesh = box_mesh(1.0, 0.1, 0.1, 20, 2, 2)
+clamp = {(int(n), c): 0.0 for n in mesh.boundary["x0"] for c in range(3)}
+result = solve_j2_plasticity_3d(
+    mesh, youngs_modulus=200e9, poisson_ratio=0.3, yield_stress=250e6,
+    isotropic_hardening_modulus=10e9, kinematic_hardening_modulus=5e9,
+    prescribed_displacement=clamp, traction={"x1": (0.0, -3e7, 0.0)},
+    load_factors=[0.25, 0.5, 0.75, 1.0, 0.5, 0.0])      # 부하 뒤 제하
+result.equivalent_plastic_strain     # (T,) 누적 소성 변형률
+result.displacement                  # (N, 3) m, 제하 뒤 남은 영구 변형
+result.stress                        # (T, 3, 3) Pa, 잔류 응력
+```
+
+## 모델
+
+등방 선형 탄성(E, nu), 선형 등방 경화 `H_iso`와 선형(Prager) 운동 경화 `H_kin`을 갖는 von Mises 항복 함수,
+결합 흐름 법칙입니다.
+
+    f = |dev(sigma) - alpha| - sqrt(2/3) (sigma_y + H_iso ep)
+    d eps_p = dgamma n,   d alpha = (2/3) H_kin dgamma n,   d ep = sqrt(2/3) dgamma,   n = (dev(sigma) - alpha)/|.|
+
+단축 응력에서는 이중 선형 법칙입니다. 기울기 E 뒤 `E H/(E + H)`(`H = H_iso + H_kin`)이고, 항복은
+`|sigma - H_kin eps_p| = sigma_y + H_iso ep`입니다. `H_iso = H_kin = 0`(기본값)이면 완전 소성입니다. 각 값은
+E, nu처럼 스칼라 또는 영역 이름 매핑입니다.
+
+- **적분.** 적분점마다 후진 Euler radial return을 합니다. 선형 경화라 닫힌 꼴 `dgamma = f_trial / (2G + (2/3)(H_iso + H_kin))`
+  입니다. 일관 접선은 `K 1⊗1 + 2G theta P_dev - 2G thetabar n⊗n`, `theta = 1 - 2G dgamma/|xi_trial|`,
+  `thetabar = 1/(1 + (H_iso + H_kin)/(3G)) - (1 - theta)`(Simo, Hughes, Computational Inelasticity, 1998, 3.3절)이며 대칭입니다.
+- **요소.** `Mesh3D`는 적분점 하나인 선형 사면체, 곧은 변 `QuadraticMesh3D`는 양의 가중치 4점 2차 규칙과 점마다 소성 상태를
+  갖는 10절점 사면체입니다.
+- **하중.** 지정 변위, 체적력, 표면력을 `solve_elasticity_3d`처럼(벡터 또는 callable) 받고 모두 하중 계수를 곱합니다.
+  `load_factors`는 무부하 상태 다음의 경로이며, 줄어들거나 부호가 바뀌어도 됩니다.
+- **Newton 반복.** 하중 계수마다 지정 증분을 접선으로 펼친 뒤 일관 접선과 SciPy 희소 LU로 Newton 반복을 합니다. 수렴은
+  자유 잔차 노름이 내력·작용력 노름 중 큰 값의 `relative_tolerance`(1e-10)배 이하, 그 값·첫 잔차·전 변형률의 탄성력
+  (단축 제하로 응력이 0이 된 상태처럼 응력 없는 소성 상태의 반올림) 중 가장 큰 값의 16 eps배 이하, 또는 첫 잔차보다
+  1e-9배 이상 작고 더는 절반으로 줄지 않을 때입니다. 갱신은 잔차 노름을 줄이는 첫 비율 1, 1/2, ..., 1/256을 쓰고, 실패한
+  증분은 8번까지 반으로 나눈 뒤 `PlasticityConvergenceError`가 마지막 수렴 상태를 담아 냅니다.
+
+## 결과
+
+`J2Plasticity3DResult`(`.units`가 각 단위를 줍니다):
+
+| 필드 | 모양 | 단위 |
+|---|---|---|
+| `displacement` | (N, 3) | m |
+| `strain`, `stress`, `plastic_strain`, `back_stress` | (T, 3, 3) | 1, Pa, 1, Pa |
+| `equivalent_plastic_strain`, `von_mises_stress` | (T,) | 1, Pa |
+| `applied_force`, `reaction_force`, `residual_force` | (N, 3) | N |
+| `load_factor`, `displacement_history`, `equivalent_plastic_strain_history`, `reaction_force_history` | (K,), (K, N, 3), (K, T), (K, N, 3) | 1, m, 1, N |
+| `residual_history` | 튜플 K개 | N |
+
+요소 값은 선형 사면체에서 상수, 10절점 사면체에서 네 점의 평균입니다(`von_mises_stress`는 평균 응력의 값).
+`applied_force`는 하중 계수 1의 하중, `reaction_force`는 지정 성분의 지지력(그 성분의 내력 빼기 하중 계수 곱하기
+`applied_force`)입니다. 이력에는 나눈 증분도 들어갑니다.
+
+## 검증
+
+Q1–Q6 기준은 해법을 쓰기 전에 등록했습니다(E = 200 GPa, nu = 0.3, sigma_y = 250 MPa; 적힌 곳은 경화 H_iso = 10 GPa,
+H_kin = 5 GPa). 시험: `tests/galerkin/test_plasticity3d.py`, `tests/galerkin/test_crosscheck_skfem_plasticity3d.py`.
+
+| | 검사 | 기준 | 측정 | |
+|---|---|---|---|---|
+| Q1 | 단축 응력(변위 제어, 0 → 4 eps_y → 0 → −4 eps_y → 0), 순수 전단(0 → 4 gamma_y → 0 → −4 gamma_y), 균일 압축; P1·P2, 경화 있음·없음, 스칼라 return mapping과 비교 | 변위, 응력, 소성 변형률, 배응력, 반력 ≤ 1e-10 | ≤ 4.7e-15; 압축은 소성 변형률 정확히 0 | 충족 |
+| Q2 | Hill의 내압 두꺼운 구, a = 0.1 m, b = 0.2 m, 완전 소성, 소성 반경 1.2a와 1.5a의 압력; 안·바깥 면 평균 반경 변위 | n = 16에서 P1 ≤ 1e-2, P2 ≤ 2e-3; n = 4, 8, 16으로 감소 | n = 16에서 P1 1.2e-2–3.0e-2, P2 5.1e-3–6.0e-3; 높은 압력의 u(a)는 n = 4, 8, 16에서 P1 0.19, 0.083, 0.030, P2 0.070, 0.020, 0.0055(모든 오차가 감소) | **등록 기준 미충족**(n = 16 한계); 감소: 충족 |
+| Q3a | 알고리즘 접선 대 응력 중앙 차분, 탄성 10·소성 10 상태, 경화 있음·없음 | ≤ 1e-6 | ≤ 3.7e-8 | 충족 |
+| Q3b | 구(n = 4) 부분 소성 상태에서 조립 접선 대 중앙 차분 | ≤ 1e-6; 대칭 ≤ 1e-12 | ≤ 5.6e-9; ≤ 1.3e-16 | 충족 |
+| Q3c | 구 n = 8 Newton: e_k ≤ 1e-3, e_(k+1) ≥ 1e-10인 쌍 | 90 % 이상이 ln비 ≥ 1.8, 쌍 10개 이상 | 모든 쌍 ≥ 1.88이나 쌍이 5개(P1), 6개(P2) | **등록 기준 미충족**(개수) |
+| Q4a | 균일 단축, 4 eps_y까지 1단계 대 64단계 | ≤ 1e-12 | ≤ 1.8e-15 | 충족 |
+| Q4b | 구 P1 n = 8, p0까지 10단계 대 80단계 | u(a) ≤ 1e-3 | 6.5e-4 | 충족 |
+| Q5 | 경화 있는 구 n = 8, p0까지 부하 뒤 제하, 저장한 scikit-fem 12.0.2 값과 비교(같은 메시·P2 규칙) | 변위, 소성 변형률, 반력 ≤ 1e-8 | P1 ≤ 3.1e-15, P2 ≤ 1.0e-14 | 충족 |
+
+Q2: 처음 제안의 두꺼운 원통 대신 구를 썼습니다. 압축성 von Mises 재료에서 내압 두꺼운 원통(평면 변형)은 닫힌 꼴이
+없고, 두꺼운 구는 Poisson 비와 무관하게 닫힌 꼴이 있습니다(Hill, The Mathematical Theory of Plasticity, 1950). 소성
+영역에서 `sigma_theta - sigma_r = sigma_y`, `p = 2 sigma_y ln(c/a) + (2 sigma_y/3)(1 - c^3/b^3)`, 소성 반경 c 바깥은
+Lamé 해이고, 안쪽 변위는 소성 흐름이 체적을 바꾸지 않으므로 탄성 체적 변화에서 나옵니다. 사후 진단(기준 아님): 같은 메시를 탄성 범위(p = 0.5 p_y, Lamé)에서
+풀면 n = 16에서 0.88 %(P1), 0.53 %(P2)이며, 면 근사 메시의 안쪽 면 넓이(n = 16에서 0.33 % 작음)와 함께 2차로 줄어듭니다.
+소성에서 P2 오차는 이 기하 오차이고, P1은 체적 불변 소성 흐름에서 선형 사면체가 잠기는 만큼 비슷한 크기를 더합니다.
+항복한 요소 중심의 최대 반경은 0.148 m(c = 0.15 m)까지 갑니다. 등록 한계는 면 근사를 감안하지 않았고 그대로 둡니다.
+P2 n = 16 행(미지수 55,539개, 하중 계수 20개)은 한 기계에서 89분 걸렸고, 등록 행은 `OPENPHYSICS_PLASTICITY3D_GATES=1`일
+때만 돕니다.
+
+Q3c: 구간 안의 쌍은 모두 2차입니다(1.88–2.53). Newton이 대개 한 번에 1e-3 위에서 1e-10 아래로 넘어가 등록 구간에는
+쌍이 5개, 6개뿐입니다. n = 4에서 비 조건을 시험합니다.
+
+## 한계
+
+- 소변형만 다룹니다. 큰 회전은 없습니다(큰 탄성 변형은 `galerkin.hyperelasticity3d`). 선형 경화만 있고 속도 의존,
+  온도, 손상, 접촉은 없습니다.
+- 소성 흐름(체적 불변)이 지배하면 선형 사면체가 잠깁니다. 10절점 사면체를 쓰십시오. 곡면을 곧은 변 메시로 나누면
+  기하 오차도 생깁니다(Q2).
+- Newton 갱신마다 희소 LU를 한 번 합니다. JAX와 PyTorch 값은 거부합니다(TypeError).

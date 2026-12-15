@@ -2815,12 +2815,14 @@
   "inward_electric_power": "electric_power",
   "inward_electric_power_per_depth": "electric_power_per_depth",
   "inward_heat_flux": "heat_flux",
+  "isotropic_hardening_modulus": "isotropic_hardening_modulus",
   "iteration_count": "iteration_count",
   "iteration_limit": "iteration_limit",
   "j_integral": "j_integral",
   "joule_power": "joule_power",
   "joule_power_density": "joule_power_density",
   "joule_power_per_depth": "joule_power_per_depth",
+  "kinematic_hardening_modulus": "kinematic_hardening_modulus",
   "kinetic_energy": "kinetic_energy",
   "largest_gross_heat_rate": "largest_gross_heat_rate",
   "layer_division_count": "layer_division_count",
@@ -3150,6 +3152,7 @@
   "wall_velocity": "wall_velocity",
   "wavelength_step": "wavelength_step",
   "wavenumber_squared": "wavenumber_squared",
+  "yield_stress": "yield_stress",
   "youngs_modulus": "youngs_modulus"
  },
  "name_overrides": {

@@ -2462,6 +2462,42 @@
    "hint": false,
    "description": {"en": "Molar activation energy Q of an Arrhenius factor exp(-Q/(R T)).", "ko": "Arrhenius 인자 exp(-Q/(R T))의 몰 활성화 에너지 Q."}
   },
+  "yield_stress": {
+   "dimension": {"M": 1, "L": -1, "T": -2},
+   "unit": "Pa",
+   "menu": ["Pa", "kPa", "MPa", "GPa", "psi", "ksi"],
+   "kind": "ordinary",
+   "rank": ["scalar"],
+   "domain": {"min_exclusive": "0"},
+   "band": null,
+   "places": ["material", "api"],
+   "hint": false,
+   "description": {"en": "Initial uniaxial yield stress of a von Mises (J2) plastic material.", "ko": "von Mises(J2) 소성 재료의 초기 단축 항복 응력."}
+  },
+  "isotropic_hardening_modulus": {
+   "dimension": {"M": 1, "L": -1, "T": -2},
+   "unit": "Pa",
+   "menu": ["Pa", "kPa", "MPa", "GPa", "psi", "ksi"],
+   "kind": "ordinary",
+   "rank": ["scalar"],
+   "domain": {"min": "0"},
+   "band": null,
+   "places": ["material", "api"],
+   "hint": false,
+   "description": {"en": "Slope of the yield stress against the equivalent plastic strain (linear isotropic hardening).", "ko": "등가 소성 변형률에 대한 항복 응력의 기울기(선형 등방 경화)."}
+  },
+  "kinematic_hardening_modulus": {
+   "dimension": {"M": 1, "L": -1, "T": -2},
+   "unit": "Pa",
+   "menu": ["Pa", "kPa", "MPa", "GPa", "psi", "ksi"],
+   "kind": "ordinary",
+   "rank": ["scalar"],
+   "domain": {"min": "0"},
+   "band": null,
+   "places": ["material", "api"],
+   "hint": false,
+   "description": {"en": "Linear (Prager) kinematic hardening modulus: the back stress grows by 2/3 of it times the plastic strain increment.", "ko": "선형(Prager) 운동 경화 계수: 배응력은 소성 변형률 증분에 이 값의 2/3를 곱한 만큼 커진다."}
+  },
   "mean_linear_expansion_coefficient": {
    "dimension": {"Theta": -1},
    "unit": "1/K",
