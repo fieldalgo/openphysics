@@ -1,0 +1,83 @@
+# Static piezoelectricity of a supported 3D component (`piezoelectric.static3d`)
+
+**English** | [한국어](../../locales/ko/pages/packages/simcase/piezoelectric_static3d.md)
+
+[Documentation home](../../README.md)
+
+`piezoelectric.static3d` solves linear static piezoelectricity on one supported `3d` component of a version 1
+geometry block, on linear tetrahedra. It is the type of the kind `piezoelectric3d`. Geometry, mesh routes,
+boundary names, supports (`"fixed"`, `"roller"`) and the mechanical loads are those of
+[`mechanics.elasticity3d`](mechanics_elasticity3d.md). The solve is
+[`galerkin.piezoelectric3d.solve_piezoelectric_3d`](../galerkin/piezoelectric3d.md). Studio does not open this
+type.
+
+The example [`examples/simcase/piezoelectric_bimorph.json`](../../../examples/simcase/piezoelectric_bimorph.json)
+is a 20 × 4 × 1 mm series PZT-4 bimorph: two 0.5 mm layers poled in opposite directions (the upper layer's `e`
+is negated), clamped at `x = 0`, with 0 V on the bottom face and 100 V on the top face.
+
+## Keys
+
+`materials.<m>` gives the full e-form constants **in the mesh axes**:
+
+| Key | Form | Meaning |
+|---|---|---|
+| `elasticity_tensor` | tagged array of 36 values, a pressure unit | `c^E`, Voigt `(xx, yy, zz, yz, xz, xy)`, row-major, engineering shear |
+| `piezoelectric_stress_coefficient` | tagged array of 18 values, C/m² | `e` (3 × 6), row-major |
+| `relative_permittivity` | a number, or a tagged array of 9 values (no unit) | `eps^S / eps0` (3 × 3), row-major |
+
+`c^E` and `eps^S` must be symmetric and positive definite. A crystal or a ceramic poled along another axis is
+given by its rotated tensors. Only this type reads `relative_permittivity` as an array; other types refuse it
+(`E-VALUE-FORM`).
+
+`physics.<n>`:
+
+| Key | Meaning |
+|---|---|
+| `type` | `"piezoelectric.static3d"` |
+| `supports` | `{boundary: "fixed" \| "roller"}`, required; the supports must hold the body against every rigid motion |
+| `electric_potential` | `{boundary: voltage}`, at least one: an electrode at a prescribed potential |
+| `floating_electrodes` | `[boundary, ...]`: open-circuit electrodes, one shared unknown potential each, zero total charge |
+| `traction`, `gauge_pressure`, `body_force_density` | the mechanical loads of `mechanics.elasticity3d` |
+| `surface_charge_density` | `{boundary: C/m²}` on boundaries that are not electrodes |
+
+An electrode is one boundary, named after it. Two electrodes may not share mesh nodes (adjacent boundaries).
+Other exterior faces are traction free with zero normal `D`. Refused by name: `prescribed_displacement`,
+`prescribed_electric_potential`, `frequency`, `mode_count`, the isotropic `youngs_modulus`,
+`poisson_ratio` and `mass_density` on the entry, the heat keys and `plane`. `study` is `{"type": "single"}`
+and `results.plots` is `false`.
+
+## Results
+
+Result format `piezoelectric.static3d-result-v1`, layout `piezoelectric3d-p1-node-tet-regions-v1`.
+`fields.npz` holds `node_coordinates`, `tetrahedra`, `tetrahedron_regions`, `displacement` (N, 3) m,
+`electric_potential` (N,) V, `stress` (T, 9) Pa, `electric_field` (T, 3) V/m, `electric_flux_density`
+(T, 3) C/m², `reaction_force` (N, 3) N and the prescribed degrees of freedom. `summary.json` gives each
+electrode's charge (`electrode_charge`, C) and potential (`electrode_potential`, V, the solved one for a
+floating electrode), the largest displacement and its node, and each support's reaction. Python:
+`simcase.solve_piezoelectric3d(document, mesh)` solves on an existing mesh (bit for bit `simcase.run`'s result),
+`piezoelectric3d_supports` and `check_piezoelectric3d` check a document on a mesh without solving.
+
+## Validation
+
+Checks registered before implementation (2026-12-15), in `tests/simcase/test_piezoelectric3d.py`:
+
+| Row | Check | Result |
+|---|---|---|
+| D1 | the example through `run` against the engine called directly with arguments the test builds (SHA-256 of displacement, potential, stress, flux density, charges), also on the mesh read-back | identical |
+| D2 | the body in metres vs millimetres `<= 1e-10`; other unit spellings (`"0.1 kV"`, tensors in MPa) bit for bit; voltage and traction × 2 double the fields `<= 1e-12` | met |
+| D3 | refusals with their code and path before any solve: keys by name, tensors with the wrong number of values, non-symmetric or indefinite tensors, a missing tensor, a permittivity array for another type, no supports, no voltage electrode, an unknown boundary, a boundary both at a voltage and floating, surface charge on an electrode, plots, a rigid motion | met |
+| D4 | a laterally rolled 1 × 1 × 0.5 mm plate through the document path against `refsol.thickness_mode` (exact in P1) | `<= 1e-10`, met |
+| D5 | saved arrays and summary units | met |
+
+**Report only** (not a judgement): the example's tip deflection against the 1D series-bimorph beam formula
+`|delta| = (3/2) |d31| V L² / t²` (Smits, Dalke and Cooney, *Sensors and Actuators A* 28 (1991) 41–61), with
+`d31 = (e s^E)_31`: 7.43 µm. The 3d model gives 4.50 µm at `element_size` 0.5 mm (ratio 0.61) and 5.92 µm at
+0.25 mm (0.80). The difference comes from the plate's width (4 mm, not a beam in plane stress), the clamped
+end and the stiffness of linear tetrahedra in bending, which decreases with refinement.
+
+## Limits
+
+- Static, linear, P1 tetrahedra only; no modes or harmonic response in documents yet (the engine has them).
+- The coupled system is factored, so the mesh is bounded at 100,000 displacement unknowns
+  (`E-MESH-COUNT`).
+- An electrode is one boundary; an electrode inside the body (between layers) is not available.

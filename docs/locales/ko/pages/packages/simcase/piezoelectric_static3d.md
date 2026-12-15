@@ -1,0 +1,78 @@
+# 지지된 3D 구성 요소의 정적 압전 (`piezoelectric.static3d`)
+
+[English](../../../../../packages/simcase/piezoelectric_static3d.md) | **한국어**
+
+[문서 홈](../../index.md)
+
+`piezoelectric.static3d`는 버전 1 기하 블록의 지지된 `3d` 구성 요소 하나에서 선형 정적 압전을 선형 사면체로
+풉니다. kind `piezoelectric3d`의 타입입니다. 기하, 메시 경로, 경계 이름, 지지(`"fixed"`, `"roller"`)와 기계
+하중은 [`mechanics.elasticity3d`](mechanics_elasticity3d.md)와 같습니다. 풀이는
+[`galerkin.piezoelectric3d.solve_piezoelectric_3d`](../galerkin/piezoelectric3d.md)입니다. Studio는 이 타입을
+열지 않습니다.
+
+예제 [`examples/simcase/piezoelectric_bimorph.json`](../../../../../../examples/simcase/piezoelectric_bimorph.json)은
+20 × 4 × 1 mm 직렬 PZT-4 바이모프입니다: 반대 방향으로 분극한 0.5 mm 층 둘(윗층의 `e` 부호를 뒤집음), `x = 0`
+고정, 아랫면 0 V, 윗면 100 V.
+
+## 키
+
+`materials.<m>`은 **메시 축의** 전체 e 꼴 상수를 줍니다:
+
+| 키 | 꼴 | 뜻 |
+|---|---|---|
+| `elasticity_tensor` | 값 36개의 태그 배열, 압력 단위 | `c^E`, Voigt `(xx, yy, zz, yz, xz, xy)`, 행 우선, 공학 전단 |
+| `piezoelectric_stress_coefficient` | 값 18개의 태그 배열, C/m² | `e`(3 × 6), 행 우선 |
+| `relative_permittivity` | 수, 또는 값 9개의 태그 배열(단위 없음) | `eps^S / eps0`(3 × 3), 행 우선 |
+
+`c^E`와 `eps^S`는 대칭 양정치여야 합니다. 결정이나 다른 축으로 분극한 세라믹은 회전한 텐서로 줍니다.
+`relative_permittivity`를 배열로 읽는 타입은 이것뿐이며, 다른 타입은 거절합니다(`E-VALUE-FORM`).
+
+`physics.<n>`:
+
+| 키 | 뜻 |
+|---|---|
+| `type` | `"piezoelectric.static3d"` |
+| `supports` | `{경계: "fixed" \| "roller"}`, 필수; 지지가 모든 강체 운동을 막아야 함 |
+| `electric_potential` | `{경계: 전압}`, 하나 이상: 지정 전위 전극 |
+| `floating_electrodes` | `[경계, ...]`: 개방 전극, 각자 공유 미지 전위 하나, 총 전하 0 |
+| `traction`, `gauge_pressure`, `body_force_density` | `mechanics.elasticity3d`의 기계 하중 |
+| `surface_charge_density` | 전극이 아닌 경계에 `{경계: C/m²}` |
+
+전극은 경계 하나이며 그 이름을 씁니다. 두 전극은 메시 절점을 나눌 수 없습니다(이웃한 경계). 그 밖의 바깥
+면은 견인력이 없고 법선 `D`가 0입니다. 이름으로 거절: `prescribed_displacement`,
+`prescribed_electric_potential`, `frequency`, `mode_count`, 항목의 등방 `youngs_modulus`·`poisson_ratio`·
+`mass_density`, 열 키, `plane`. `study`는 `{"type": "single"}`, `results.plots`는 `false`입니다.
+
+## 결과
+
+결과 형식 `piezoelectric.static3d-result-v1`, 배치 `piezoelectric3d-p1-node-tet-regions-v1`. `fields.npz`에
+`node_coordinates`, `tetrahedra`, `tetrahedron_regions`, `displacement`(N, 3) m, `electric_potential`(N,) V,
+`stress`(T, 9) Pa, `electric_field`(T, 3) V/m, `electric_flux_density`(T, 3) C/m², `reaction_force`(N, 3) N,
+지정 자유도가 있습니다. `summary.json`은 전극마다 전하(`electrode_charge`, C)와 전위(`electrode_potential`, V;
+부유 전극은 푼 전위), 가장 큰 변위와 그 절점, 지지마다의 반력을 줍니다. Python:
+`simcase.solve_piezoelectric3d(document, mesh)`는 기존 메시에서 풀고(`simcase.run`의 결과와 비트 단위로 같음),
+`piezoelectric3d_supports`와 `check_piezoelectric3d`는 풀지 않고 메시 위의 문서를 확인합니다.
+
+## 검증
+
+구현 전에 등록한 확인(2026-12-15), `tests/simcase/test_piezoelectric3d.py`:
+
+| 행 | 확인 | 결과 |
+|---|---|---|
+| D1 | `run`을 거친 예제를 시험이 직접 만든 인수로 부른 엔진과 비교(변위·전위·응력·전기 변위·전하의 SHA-256), 메시 다시 읽기에서도 | 같음 |
+| D2 | 미터와 밀리미터의 같은 물체 `<= 1e-10`; 다른 단위 표기(`"0.1 kV"`, MPa 텐서) 비트 단위; 전압과 견인력 × 2이면 장 × 2 `<= 1e-12` | 충족 |
+| D3 | 풀이 전 코드와 경로로 거절: 이름으로 거절하는 키, 값 개수가 틀린 텐서, 비대칭·부정치 텐서, 빠진 텐서, 다른 타입의 유전율 배열, 지지 없음, 전압 전극 없음, 모르는 경계, 전압과 부유를 함께 받은 경계, 전극 위 면전하, plots, 강체 운동 | 충족 |
+| D4 | 옆이 롤러인 1 × 1 × 0.5 mm 판을 문서 경로로 풀어 `refsol.thickness_mode`와 비교(P1에서 정확) | `<= 1e-10`, 충족 |
+| D5 | 저장 배열과 요약 단위 | 충족 |
+
+**보고만**(판정 아님): 예제의 끝단 처짐을 1D 직렬 바이모프 보 식
+`|delta| = (3/2) |d31| V L² / t²`(Smits, Dalke, Cooney, *Sensors and Actuators A* 28 (1991) 41–61),
+`d31 = (e s^E)_31`과 비교: 7.43 µm. 3d 모델은 `element_size` 0.5 mm에서 4.50 µm(비 0.61), 0.25 mm에서 5.92 µm
+(0.80)입니다. 차이는 판의 너비(4 mm, 평면 응력 보가 아님), 고정단, 굽힘에서 선형 사면체의 강성에서 오며,
+마지막은 세분할수록 줄어듭니다.
+
+## 한계
+
+- 정적, 선형, P1 사면체만; 문서에서는 아직 모드와 조화 응답이 없습니다(엔진에는 있음).
+- 결합 계를 분해하므로 메시는 변위 미지수 100,000개까지입니다(`E-MESH-COUNT`).
+- 전극은 경계 하나입니다. 물체 안(층 사이)의 전극은 쓸 수 없습니다.
