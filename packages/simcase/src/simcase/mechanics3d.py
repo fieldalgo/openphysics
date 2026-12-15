@@ -37,7 +37,11 @@ from .registry import PhysicsKind, register
 PHYSICS = "mechanics.thermoelastic3d"
 RESULT_FORMAT_03 = "mechanics.thermoelastic3d-result-v3"     # v2: shared heat nodes split; v3: shared support pairs
 FIELD_LAYOUT_03 = "thermoelastic3d-p1-node-tet-regions-v1"
+#: element_order 2: node arrays over every ten-node dof, ``tetrahedra`` (T, 10)
+FIELD_LAYOUT_P2 = "thermoelastic3d-p2-node-tet-regions-v1"
 SUPPORT_KINDS = ("fixed", "roller")
+#: ``physics.<name>.element_order``: 1 (linear tetrahedra, the default when absent) or 2 (ten-node tetrahedra)
+ELEMENT_ORDERS = (1, 2)
 MATERIAL_KEYS = ("thermal_conductivity", "youngs_modulus", "poisson_ratio", "linear_expansion_coefficient")
 #: a roller face's triangle normals and node coordinates must agree within this fraction of the extent
 PLANE_TOLERANCE = 1e-9
@@ -52,6 +56,10 @@ MAXIMUM_UNKNOWNS = 340_000
 #: entered, else the factorization); above it they pass ``direct_fallback=False``. It is also the size bound of
 #: mechanics.modes3d, whose eigenvalue solve factors
 MAXIMUM_FACTORED_UNKNOWNS = 100_000
+#: the same two bounds at element_order 2, counted in ten-node displacement unknowns (3 x every dof), set by the
+#: rule above on the compact cube solved with ten-node tetrahedra (docs, Limitations)
+MAXIMUM_UNKNOWNS_P2 = 340_000
+MAXIMUM_FACTORED_UNKNOWNS_P2 = 76_000
 RESIDUAL_TOLERANCE = 1e-8           # the backstop: max free residual / the thermal load's nodal force scale
 REACTION_SIGN = ("reaction_force: force the support exerts on the body, positive along each axis; a prescribed "
                  "(node, component) that two supports hold is split between them by the consistent boundary traction")
@@ -114,6 +122,7 @@ def _slots():
            q("convection.*.ambient_temperature", "ambient_temperature", required=True),
            obj("supports", required=True),
            {"pattern": f"{p}.supports.*", "kind": "enum", "values": list(SUPPORT_KINDS)},
+           {"pattern": f"{p}.element_order", "kind": "enum", "values": list(ELEMENT_ORDERS)},
            refused("prescribed_displacement", f"{PHYSICS} takes supports: {{boundary: \"fixed\" | \"roller\"}}; "
                    "a prescribed nonzero displacement is not taken yet"),
            refused("traction", not_yet), refused("gauge_pressure", not_yet),
@@ -328,10 +337,11 @@ def _roller_axis(doc, mesh, faces, where, key):
     return axis
 
 
-def support_inputs(doc, mesh, built):
+def support_inputs(doc, mesh, built, quadratic=None):
     """``(prescribed_displacement {(node, component): 0.0} sorted, {support key: [(node, component)]},
     {support key: the components it holds})``: each (node, component) belongs to the first support in
-    document order that holds it."""
+    document order that holds it. With ``quadratic`` (the ``galerkin.QuadraticMesh3D`` of ``mesh``) the
+    nodes are every ten-node dof of the support's faces: its vertices and the nodes of its edges."""
     name, p = next(iter(doc.si["physics"].items()))
     owned, by_key, axes = {}, {}, {}
     for key, kind in p["supports"].items():
@@ -339,7 +349,7 @@ def support_inputs(doc, mesh, built):
         faces = thermal3d_natural.selection_faces(doc, mesh, built, key)
         if not len(faces):
             _refuse("selects no mesh face", where, "E-SELECTION-UNKNOWN")
-        nodes = np.unique(faces).tolist()
+        nodes = np.unique(faces if quadratic is None else lift_faces(quadratic, faces)).tolist()
         comps = (0, 1, 2) if kind == "fixed" else (_roller_axis(doc, mesh, faces, where, key),)
         axes[key] = comps
         mine = []
@@ -350,6 +360,32 @@ def support_inputs(doc, mesh, built):
                     mine.append((node, c))
         by_key[key] = mine
     return {k: 0.0 for k in sorted(owned)}, by_key, axes
+
+
+def lift_faces(quadratic, faces):
+    """(F, 6) ten-node faces of the (F, 3) mesh triangles ``faces``: the vertices, then the nodes of the edges
+    (v0 v1), (v1 v2), (v2 v0)."""
+    return np.asarray(quadratic.lift_faces(np.asarray(faces, dtype=np.int64).reshape(-1, 3)), dtype=np.int64)
+
+
+def element_order(doc) -> int:
+    """``physics.<name>.element_order``: 1 when absent."""
+    _name, p = next(iter(doc.si["physics"].items()))
+    return int(p.get("element_order", 1))
+
+
+def support_forces_p2(points, faces_by_key, axes, reaction) -> dict:
+    """``support_forces`` on ten-node tetrahedra: ``faces_by_key`` holds (F, 6) six-node faces and ``reaction``
+    every ten-node dof; each component is read by ``thermal3d.heat_rates_by_name_p2``."""
+    reaction = np.asarray(reaction, dtype=float)
+    out = {key: np.zeros(3) for key in axes}
+    for c in range(3):
+        keys = [key for key, comps in axes.items() if c in comps]
+        if keys:
+            for key, value in t3.heat_rates_by_name_p2(points, {k: faces_by_key[k] for k in keys},
+                                                       reaction[:, c]).items():
+                out[key][c] = value
+    return out
 
 
 def support_forces(points, faces_by_key, axes, reaction) -> dict:
@@ -610,9 +646,19 @@ def _check_solved(name, solid, fixed, scale):
                 f"physics.{name}")
 
 
-def check_size(mesh, bound=None):
+def check_size(mesh, bound=None, quadratic=None):
     """Refuse, before any solve and on every route, a mesh whose elastic system has more displacement
-    unknowns than ``bound`` (``MAXIMUM_UNKNOWNS`` when not given)."""
+    unknowns than ``bound`` (``MAXIMUM_UNKNOWNS`` when not given; ``MAXIMUM_UNKNOWNS_P2`` with
+    ``quadratic``, whose unknowns are three per ten-node dof)."""
+    if quadratic is not None:
+        bound = MAXIMUM_UNKNOWNS_P2 if bound is None else bound
+        n = int(quadratic.num_nodes)
+        if 3 * n > bound:
+            _refuse(f"mesh.element_size: {n:,} ten-node dofs × 3 = {3 * n:,} displacement unknowns at "
+                    f"element_order 2; the limit is {bound:,}. Use a larger mesh.element_size or element_order 1; "
+                    "the elastic solve's memory and time grow quickly with size and depend on shape.",
+                    "mesh.element_size", "E-MESH-COUNT")
+        return
     bound = MAXIMUM_UNKNOWNS if bound is None else bound
     n = int(mesh.num_nodes)
     if 3 * n > bound:
@@ -643,10 +689,38 @@ def _refuse_unsolved(mesh, exc):
         "every support, make the iteration slow.", path="mesh.element_size", code="E-MESH-COUNT") from exc
 
 
+def _refuse_unsolved_p2(quadratic, exc):
+    """``_refuse_unsolved`` at element_order 2, counted in ten-node dofs."""
+    n = int(quadratic.num_nodes)
+    raise DocumentError(
+        f"mesh.element_size: {n:,} ten-node dofs × 3 = {3 * n:,} displacement unknowns at element_order 2 are "
+        f"above {MAXIMUM_FACTORED_UNKNOWNS_P2:,}, where the elastic system is solved by iteration alone, and the "
+        "iteration did not solve this model. Use a larger mesh.element_size or element_order 1; very thin or soft "
+        "layers, and parts far from every support, make the iteration slow.", path="mesh.element_size",
+        code="E-MESH-COUNT") from exc
+
+
+def heat_inputs_p2(doc, mesh, built, quadratic, heat_kwargs):
+    """The P1 heat keyword arguments ``heat_kwargs`` (``heat_inputs``) at element_order 2: each
+    ``prescribed_temperature`` name fixes every ten-node dof of its faces (vertices and edge nodes) at its
+    temperature, read from the P1 inputs, which have already refused two names that fix a shared node at
+    different temperatures."""
+    fixed = heat_kwargs["prescribed_temperature"]
+    dofs = {}
+    for key, faces in t3.prescribed_faces(doc, mesh, built).items():
+        faces = np.asarray(faces, dtype=np.int64).reshape(-1, 3)
+        value = fixed[int(faces[0, 0])]
+        for dof in np.unique(lift_faces(quadratic, faces)).tolist():
+            dofs.setdefault(dof, value)
+    return {**heat_kwargs, "prescribed_temperature": dict(sorted(dofs.items())), "element_order": 2}
+
+
 def _solve(doc, mesh, route, built, t_mesh, verbose):
     from galerkin.thermal3d import solve_steady_heat_3d
     from galerkin.thermoelasticity3d import solve_thermoelasticity_3d
     name, _p = doc.sole_physics()
+    if element_order(doc) == 2:
+        return _solve_p2(doc, mesh, route, built, t_mesh, verbose)
     doc.diagnostics.extend(t3.mesh_diagnostics(doc, mesh, route, built))   # as the 3D heat kinds: I-THIN-LAYER too
     t0 = time.perf_counter()
     check_size(mesh)
@@ -708,6 +782,83 @@ def _solve(doc, mesh, route, built, t_mesh, verbose):
     return result
 
 
+def _solve_p2(doc, mesh, route, built, t_mesh, verbose):
+    """``_solve`` at element_order 2: one ``QuadraticMesh3D`` of the mesh for the heat and the solid; the fixed
+    temperatures and the supports hold every ten-node dof of their faces; the solid takes the temperature of
+    every dof."""
+    from galerkin import QuadraticMesh3D
+    from galerkin.thermal3d import solve_steady_heat_3d
+    from galerkin.thermoelasticity3d import solve_thermoelasticity_3d
+    name, _p = doc.sole_physics()
+    doc.diagnostics.extend(t3.mesh_diagnostics(doc, mesh, route, built))
+    t0 = time.perf_counter()
+    quadratic = QuadraticMesh3D(mesh)
+    check_size(mesh, quadratic=quadratic)
+    linear_fixed, _supports, _axes = support_inputs(doc, mesh, built)
+    check_rigid_motions(doc, mesh, linear_fixed, route)          # the rank is that of the vertex pairs
+    fixed, supports, axes = support_inputs(doc, mesh, built, quadratic)
+    heat_mesh, heat_kwargs, by_key = heat_inputs(doc, mesh, built)
+    check_anchors(doc, heat_mesh, route, heat_kwargs)
+    heat_kwargs = heat_inputs_p2(doc, mesh, built, quadratic, heat_kwargs)
+    mech_kwargs = mechanics_inputs(doc, mesh, fixed)
+    t_mesh += time.perf_counter() - t0
+    t0 = time.perf_counter()
+    try:
+        heat = solve_steady_heat_3d(heat_mesh, **heat_kwargs)
+    except ValueError as exc:
+        raise DocumentError(f"physics.{name}: the steady heat solve failed: {exc}", path=f"physics.{name}",
+                            code="E-CONTRACT") from exc
+    if not np.array_equal(heat.quadratic_mesh.nodes, quadratic.nodes):
+        raise RuntimeError("the heat solve's ten-node space differs from the solid's")
+    temperature = np.asarray(heat.full_temperature)
+    if not np.isfinite(temperature).all():
+        _refuse(f"physics.{name}: the steady temperature is not finite; check the heat flux, sources and convection",
+                f"physics.{name}", "E-DOMAIN")
+    coldest = float(np.min(temperature))
+    if coldest < 0:
+        _refuse(f"physics.{name}: the steady temperature falls to {coldest:.6g} K, below 0 K; check the heat flux, "
+                "sources and convection", f"physics.{name}", "E-DOMAIN")
+    nonfinite = (f"physics.{name}: the thermal strain or the elastic solve is not finite; check "
+                 "linear_expansion_coefficient, youngs_modulus and the temperatures")
+    with np.errstate(over="ignore", invalid="ignore"):
+        strain = load_scale(mesh, heat.temperature, mech_kwargs)
+    if not np.isfinite(strain):
+        _refuse(nonfinite, f"physics.{name}", "E-DOMAIN")
+    try:
+        solid = solve_thermoelasticity_3d(quadratic, temperature=temperature,
+                                          direct_fallback=3 * quadratic.num_nodes <= MAXIMUM_FACTORED_UNKNOWNS_P2,
+                                          **mech_kwargs)
+    except ValueError as exc:
+        if "direct_fallback is off" in str(exc):
+            _refuse_unsolved_p2(quadratic, exc)
+        if "nonfinite" in str(exc) or "floating-point range" in str(exc):
+            _refuse(nonfinite, f"physics.{name}", "E-DOMAIN")
+        raise DocumentError(f"physics.{name}: the elastic solve failed: {exc}", path=f"physics.{name}",
+                            code="E-CONTRACT") from exc
+    with np.errstate(over="ignore", invalid="ignore"):
+        finite = (np.isfinite(np.asarray(solid.displacement)).all() and np.isfinite(np.asarray(solid.stress)).all()
+                  and np.isfinite(np.asarray(solid.strain)).all() and np.isfinite(von_mises(np.asarray(solid.stress))).all()
+                  and np.isfinite(np.asarray(solid.reaction_force)).all())
+    if not finite:
+        _refuse(nonfinite, f"physics.{name}", "E-DOMAIN")
+    t_solve = time.perf_counter() - t0
+    _check_solved(name, solid, fixed, load_scale(mesh, heat.temperature, mech_kwargs))
+    result = Mechanics3DP2RunResult(doc, mesh, heat, solid, route, heat_kwargs, by_key, supports,
+                                    {"mesh": t_mesh, "solve": t_solve}, built, axes, quadratic)
+    i = result.maximum_displacement_node
+    printed = [doc.summary(),
+               f"element_order 2: {quadratic.num_nodes} ten-node dofs",
+               f"temperature: {temperature.min():.12g} K to {temperature.max():.12g} K",
+               f"maximum_displacement {result.maximum_displacement:.12g} m at node {i}; "
+               f"maximum_von_mises_stress {float(result.von_mises_stress.max(initial=0.0)):.12g} Pa"]
+    from .thermal import log_lines_03
+    result.log = log_lines_03(doc, printed)
+    if verbose:
+        print("\n".join(printed))
+    result.summary()
+    return result
+
+
 # ----------------------------------------------------------------------------- the result
 
 class _SolidResult:
@@ -763,7 +914,7 @@ class _SolidResult:
         i = self.maximum_displacement_node
         result["maximum_displacement"] = vo(self.maximum_displacement, "maximum_displacement")
         result["maximum_displacement_node"] = i
-        result["maximum_displacement_position"] = ta(self.mesh.nodes[i], "position")
+        result["maximum_displacement_position"] = ta(self.node_coordinates[i], "position")
         vm = self.von_mises_stress
         result["maximum_von_mises_stress_by_region"] = {
             r: vo(float(vm[self.mesh.regions == j].max(initial=0.0)), "maximum_von_mises_stress")
@@ -771,7 +922,7 @@ class _SolidResult:
         result["reaction_force_by_support"] = {key: ta(v, "reaction_force")
                                                for key, v in self.reaction_force_by_support().items()}
         solid_reaction = np.asarray(self.solid.reaction_force)
-        free = np.ones((self.mesh.num_nodes, 3), dtype=bool)
+        free = np.ones((len(self.node_coordinates), 3), dtype=bool)
         free[arrays["prescribed_node_ids"], arrays["prescribed_components"]] = False
         residual = np.asarray(self.solid.residual_force)
         result["reaction_force"] = ta(solid_reaction.sum(axis=0), "reaction_force")
@@ -930,6 +1081,8 @@ class Mechanics3DRunResult(_SolidResult):
                                     "ambient_temperature": vo(c["ambient_temperature"], "ambient_temperature")}
                                 for t, c in (p.get("convection") or {}).items()}
         result["supports"] = dict(p["supports"])
+        if "element_order" in p:
+            result["element_order"] = int(p["element_order"])
         result["thermal_prescribed_nodes"] = len(arrays["thermal_prescribed_node_ids"])
         result["prescribed_dofs"] = len(arrays["prescribed_components"])
         result["reaction_heat_rate_by_boundary"] = {key: vo(v, "reaction_heat_rate")
@@ -948,6 +1101,81 @@ class Mechanics3DRunResult(_SolidResult):
         self._solid_summary(result, arrays)
         results_common.dumps_summary(result)            # finite JSON only
         return result
+
+class Mechanics3DP2RunResult(Mechanics3DRunResult):
+    """A ``mechanics.thermoelastic3d`` run at element_order 2. ``quadratic`` is the ``galerkin.QuadraticMesh3D``
+    both solves use; the node arrays (``node_coordinates``, ``temperature``, the heat rates, ``displacement``
+    and the forces) hold every ten-node dof (the mesh nodes, then one node per edge), ``tetrahedra`` is
+    (T, 10), and ``heat`` is galerkin's ``QuadraticSteadyHeat3DResult``. The per-support forces and the
+    per-name heat rates read the ten-node reaction by the six-node rule (``support_forces_p2``,
+    ``thermal3d.heat_rates_by_name_p2``)."""
+
+    field_layout = FIELD_LAYOUT_P2
+
+    def __init__(self, doc, mesh, heat, solid, route, heat_inputs_, by_key, supports, timings, built, axes,
+                 quadratic):
+        super().__init__(doc, mesh, heat, solid, route, heat_inputs_, by_key, supports, timings, built, axes)
+        self.quadratic = quadratic
+
+    @property
+    def node_coordinates(self):
+        return self.quadratic.nodes
+
+    @property
+    def tetrahedra(self):
+        return self.quadratic.tets
+
+    @property
+    def temperature(self):
+        return self.heat.full_temperature
+
+    def _faces(self, keys):
+        return {key: lift_faces(self.quadratic, thermal3d_natural.selection_faces(self.doc, self.mesh, self.built,
+                                                                                    key)) for key in keys}
+
+    def reaction_force_by_support(self) -> dict:
+        if getattr(self, "_support_forces", None) is None:
+            self._support_forces = support_forces_p2(self.quadratic.nodes, self._faces(self.axes), self.axes,
+                                                     self.solid.reaction_force)
+        return {key: force.copy() for key, force in self._support_forces.items()}
+
+    def heat_rates_by_boundary(self) -> dict:
+        if getattr(self, "_heat_rates", None) is None:
+            faces = {key: lift_faces(self.quadratic, f) for key, f in
+                     t3.prescribed_faces(self.doc, self.mesh, self.built).items()}
+            self._heat_rates = t3.heat_rates_by_name_p2(self.quadratic.nodes, faces,
+                                                        self.heat.full_reaction_heat_rate)
+        return dict(self._heat_rates)
+
+    def _optional(self, name):
+        a = getattr(self.heat, "full_" + name)
+        return np.zeros(self.quadratic.num_nodes) if a is None else np.asarray(a, dtype=float)
+
+    def arrays(self) -> dict:
+        out = super().arrays()
+        fixed = self.heat_inputs["prescribed_temperature"]
+        heat = self.heat
+        out.update({"node_coordinates": np.asarray(self.quadratic.nodes, dtype=float),
+                    "tetrahedra": np.asarray(self.quadratic.tets, dtype=np.int64),
+                    "temperature": np.asarray(heat.full_temperature, dtype=float),
+                    "generated_heat_rate": np.asarray(heat.full_generated_heat_rate, dtype=float),
+                    "reaction_heat_rate": np.asarray(heat.full_reaction_heat_rate, dtype=float),
+                    "residual_heat_rate": np.asarray(heat.full_residual_heat_rate, dtype=float),
+                    "thermal_prescribed_node_ids": np.array(sorted(fixed), dtype=np.int64),
+                    "prescribed_temperature": np.array([fixed[k] for k in sorted(fixed)], dtype=float)})
+        return out
+
+    def summary(self) -> dict:
+        result = super().summary()
+        result["element_order"] = 2
+        result["mesh"]["quadratic_nodes"] = int(self.quadratic.num_nodes)
+        temperature = np.asarray(self.heat.full_temperature)
+        from . import results_common
+        result["minimum_temperature"] = results_common.value_object(temperature.min(), "minimum_temperature")
+        result["maximum_temperature"] = results_common.value_object(temperature.max(), "maximum_temperature")
+        results_common.dumps_summary(result)
+        return result
+
 
 def summary_mechanics3d(doc) -> str:
     doc.validate()
