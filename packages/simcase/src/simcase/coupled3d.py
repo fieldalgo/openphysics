@@ -328,6 +328,7 @@ def solve_transient_thermoelastic3d_coupled(mesh, times, initial_temperature, *,
     base = np.zeros(mesh.num_tets) if base_source is None else np.asarray(base_source, dtype=float)
     rho_c = np.asarray(rho_c, dtype=float)
     T_prev = np.asarray(initial_temperature, dtype=float).copy()
+    _enter(phase, "structure")          # the structure at the initial temperature is a structure solve too
     solution, trace_prev = elastic(T_prev)
     kept = (lambda s: True) if keep is None else (lambda s: s in keep)
     temperatures, structures, sources, capacities, joules = [T_prev], [solution if kept(0) else None], [], [], []
