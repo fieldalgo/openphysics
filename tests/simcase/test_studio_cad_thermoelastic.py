@@ -139,6 +139,18 @@ def test_a_held_body_heats_with_the_capacity_at_constant_strain(native):
     assert s["max_principal_pa"] == pytest.approx(-3.8e7, abs=0.038)
 
 
+def test_measured_charges_the_initial_structure_to_the_structure_phase(native):
+    """cad_document_v14.md section 10, measured.factors: in a coupled thermo-elastic run the structure at the
+    initial temperature, solved before the first interval, is a structure solve, not the heat phase's (the heat
+    of a run without a table is factored once)."""
+    study = dict(kind="thermo_structural", reference_kelvin=300.0, heat="study98", coupling=dict(thermoelastic=True))
+    reply = run(v14([dict(id="bc81", kind="fixed", faces=ALL)], study, SYNTHETIC, source=3.8e6, also=[HEAT]))
+    assert reply["ok"], reply
+    factors = reply["record"]["measured"]["factors"]
+    assert factors["heat"]["count"] == 1 and factors["structure"]["count"] >= 1, factors
+    assert factors["heat"]["max_nnz"] != factors["structure"]["max_nnz"], factors     # 3 unknowns a node against 1
+
+
 def test_thermoelastic_coupling_over_a_steady_heat_solve_is_the_uncoupled_record(native):
     """CE10: no change of strain in time, no thermoelastic heat: the version 13 record."""
     conditions = [dict(id="bc80", kind="fixed_temperature", kelvin=400.0, faces=[LEFT]), symmetry(81, LEFT, BOTTOM, START)]
