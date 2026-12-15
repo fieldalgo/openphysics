@@ -53,7 +53,7 @@ WORDS = {
                  "model's band are computed from those numbers. A study with no registered case says so. The "
                  "limits before solving, the memory cap during the solve and what they do not promise are "
                  "stated in [version 12 section 8](cad_document_v12.md#8-meshing-and-limits) and "
-                 "[version 14 section 9](cad_document_v14.md).",
+                 "version 14 section 9.",
         "cases": "Registered cases by study",
         "cases_head": ("Study", "Model", "Registered cases", "References", "h (mm)", "Tetrahedra", "Parts / instances"),
         "none": "no registered case",
@@ -68,7 +68,7 @@ WORDS = {
         "no_run": "no recorded run",
         "band": "Time model error",
         "band_intro": "Recorded wall time over the estimate's time, per study, over the recorded runs that give "
-                      "both ([stage 7c section 3.2](cad_stage7c.md#32-the-time-model-keeps-its-coefficients)).",
+                      "both (stage 7c section 3.2).",
         "band_head": ("Study", "Runs", "Wall time / estimate"),
         "no_band": "no recorded run with an estimate",
         "limits": "Limits",
@@ -94,7 +94,7 @@ WORDS = {
                  "마지막 표에 커밋과 함께 적습니다. 관측 차수와 시간 모형의 범위는 그 수에서 계산합니다. 등록된 "
                  "사례가 없는 스터디는 그렇다고 적습니다. 풀기 전의 한도, 풀이 중 메모리 상한, 그리고 그것들이 "
                  "약속하지 않는 것은 [버전 12 8절](cad_document_v12.md#8-메시와-한도)과 "
-                 "[버전 14 9절](cad_document_v14.md)에 있습니다.",
+                 "버전 14 9절에 있습니다.",
         "cases": "스터디별 등록 사례",
         "cases_head": ("스터디", "모델", "등록 사례", "기준", "h (mm)", "사면체", "부품 / 인스턴스"),
         "none": "등록된 사례 없음",
@@ -107,7 +107,7 @@ WORDS = {
         "no_run": "기록된 실행 없음",
         "band": "시간 모형의 오차",
         "band_intro": "스터디마다, 둘 다 주는 기록된 실행에서 기록된 벽시계 시간을 추정 시간으로 나눈 값입니다"
-                      "([7c단계 3.2절](cad_stage7c.md#32-시간-모형은-계수를-유지)).",
+                      "(7c단계 3.2절).",
         "band_head": ("스터디", "실행", "벽시계 시간 / 추정"),
         "no_band": "추정이 있는 기록된 실행 없음",
         "limits": "한도",
