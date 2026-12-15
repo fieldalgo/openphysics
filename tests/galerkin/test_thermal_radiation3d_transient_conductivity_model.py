@@ -24,14 +24,16 @@ Checks fixed before measuring (docs/packages/galerkin/thermal_radiation.md#trans
   and z together, (nx, ny = nz) = (10, 1), (20, 2), (40, 4), (80, 8) with 20, 80, 320, 1280 steps: decreasing,
   order >= 1.8 per pair, finest <= 1e-2. Registered, not met: the order clause (1.35, 1.56, 1.66, measured
   2026-12-15); the rows gate the decreasing and finest clauses and print the orders. The finest level takes
-  about 460 s, so its row is defined only with OPENPHYSICS_RADIATION3D_KT_GATES=1 (as registered).
+  about 460 s, so its row is defined only with OPENPHYSICS_RADIATION3D_KT_GATES=1 (as registered); no CI
+  job sets that variable, so CI does not run it.
 - B3: 40 geometric steps to 1e7 s against galerkin.thermal3d.solve_steady_heat_3d with the same model and
   boundaries: max nodal |T - T_steady| / max |T_steady| <= 1e-8.
 - B4: the B3 run's balance per interval, storage - generated - reaction + prescribed + convective +
   radiative, <= 1e-10 of the interval's gross rate (sum over nodes of the absolute terms).
 - B5: a strongly nonlinear interval (1500 K body, emissivity 1, dk/dT = 1e-2 W/(m K^2)): from its Newton
   residuals r_j, p_j = ln(r_{j+1}/r_j)/ln(r_j/r_{j-1}), counting the triples with r_{j+1} > 16 eps r_0; at
-  least two counted, and the last counted p_j >= 1.8 (amendment 2 of the registration).
+  least two counted, and the last counted p_j >= 1.8 (amendment 2 of the registration, read after the
+  results: the exclusion and last-pair rule are stricter than the first reading, and B5 still meets them).
 - B7: refusals: thermal contact with a model and radiation, a callable ambient with a model, a callable
   emissivity, an initial temperature outside the model's range, a radiating node at 0 K.
 - Fault injections (each must make its gate fail): F1 the dk/dT term dropped from the tangent (B5);
