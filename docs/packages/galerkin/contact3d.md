@@ -122,6 +122,18 @@ It also has `contact`, one `ContactSurface3DResult` per pair, and:
   than the contact patch resolves it with one or a few nodes.
 - With `linear_solver="direct"` the memory of the factorization grows fast in 3D:
   about 1.8 GB for 45,000 free unknowns on the machine of the validation below.
+- **The peak contact pressure converges slowly** (post hoc measurement, not a
+  registered criterion). On the Hertz case H of the validation below, run after its
+  result with `linear_solver="amg"` on the same engine, the error of the largest
+  multiplier was 6.7 % at N = 24, 5.8 % at N = 30 and 5.0 % at N = 36, observed
+  orders 0.66, 0.71 and 0.75, while the force error was 0.38 % and 0.25 % and the
+  δ error 0.05 % and 0.04 % at N = 30 and 36. The active set settled in 12 and 15
+  iterations, more than the 10 of the registered levels; the convergence checks
+  (settled set, nonnegative multipliers, complementarity, equilibrium) held. One
+  thread took 1,169 s and 1.4 GB at N = 30, and 3,937 s and 3.1 GB at N = 36.
+  Extrapolating, 3 % would need about N = 60 to 72; at N = 72 the stored Schur
+  columns alone would take about 15 GB. Judge accuracy by the force, the approach
+  or the pressure L2 error, and refine locally if the peak value itself matters.
 
 ## Validation
 
