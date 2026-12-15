@@ -1247,6 +1247,27 @@ Until a run of it has been read, the full suite on macOS and Windows stays
 `platform-install.yml` only. The slow studies, the preflight groups, the
 distribution builds and the Studio Node checks do not run in this workflow.
 
+#### Tests pinned by a Linux hash
+
+Some tests pin a mesh or a drawing by the SHA-256 of its arrays as Linux makes them. On Linux
+(`sys.platform == "linux"`) every such pin stays as registered. On macOS and Windows the same builder may
+give another mesh (Gmsh) or the same mesh with other last bits (libm, NumPy SIMD loops), so there those
+tests replace only the pin, by a comparison fixed before any platform result; every value gate after it
+keeps its threshold, and nothing is skipped (`tests/_support/platform_values.py`):
+
+- **Stored mesh.** A same-discretization comparison, or a solver-against-solver gate judged on one mesh,
+  needs the registered mesh itself. The registered Gmsh meshes are stored in
+  `tests/galerkin/platform_values/*.npz`, written by `generate_platform_meshes.py` there on Linux only after
+  each reproduced the SHA-256 its test pins. On macOS and Windows the tests assert that the stored file
+  hashes to the same pin and solve on it: they exercise the solver on the Linux mesh there, **not** that
+  platform's Gmsh path. The platform's own mesh is still built and its node and tetrahedron counts are
+  recorded in the JUnit properties, not asserted. On Linux the tests also assert that the generated mesh
+  equals the stored file. Tests: the scikit-fem cross-checks of the nonlinear toroid core and the magnet
+  sphere, `test_eddy_current3d_hx_judged::test_wire_three_skin_depths`,
+  `test_magnetostatics3d_hx_floor::test_h2_solenoid_without_walls_s1` and
+  `test_eddy_current3d_stranded::test_registered_meshes` (its written heights stay asserted on the
+  platform's own meshes).
+
 ### CAD on macOS and Windows
 
 The `CAD on macOS and Windows` workflow (`.github/workflows/cad-platforms.yml`)

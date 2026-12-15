@@ -6,7 +6,15 @@ Registration of 2026-12-07 with its erratum (the smallest mesh size is the
 written number, 0.003125 s for S1 and 0.00125 s for S2, not the "min(...)" formula). Full series
 and verdicts in docs/packages/galerkin/eddy_current_3d.md (stranded coils); the criterion not met
 is asserted in test_eddy_current3d_stranded_registered.py, kept out of batches.
+
+The registered meshes are pinned on Linux by their counts and SHA-256. Gmsh does not promise the same mesh on
+another OS (macOS gives other counts), so on macOS and Windows ``test_registered_meshes`` asserts the counts and
+hashes on the registered meshes stored in ``platform_values/`` and the written heights on the platform's own
+meshes, whose counts are recorded, not asserted.
 """
+import json
+from pathlib import Path
+
 import numpy as np
 import pytest
 from scipy.constants import mu_0
@@ -19,11 +27,13 @@ from magnetostatics3d_cases import (SOLENOID, TRANSFORMER, gmsh_command, mesh_sh
                                     transformer_mesh, transformer_mutual_per_length,
                                     transformer_self_inductance_per_length, transformer_winding_field,
                                     wire_impedance_per_length)
+from platform_values import ON_LINUX, load_mesh3d
 
 needs_gmsh = pytest.mark.skipif(gmsh_command() is None, reason="gmshio or Gmsh not found")
 S = (1.0, 0.8, 0.63, 0.5)
 S1_SHA256 = "0acda3ed90f0f6f7bfe009344096fe8ea2ceb8c8f72a2d9c633fb10712378d59"
 S2_SHA256 = "33b0571a15b37915f119db9c03ecf56d842d91c816314cfb715b2d2fa5965b28"
+STORED = Path(__file__).parent / "platform_values"
 
 
 def _omega(delta, sigma):
@@ -77,12 +87,17 @@ def _structural(res):
 
 
 @needs_gmsh
-def test_registered_meshes():
+def test_registered_meshes(record_property):
     """The registered mesh rule at s = 1: smallest size (and layer height) 0.003125 m for S1 and
     0.00125 m for S2, the hashes sent before any solve (S1 13,392 tetrahedra, S2 19,320)."""
     m1, m2 = solenoid_mesh(1.0), transformer_mesh(1.0)
     assert _height(m1) == pytest.approx(0.003125, rel=1e-12, abs=0)
     assert _height(m2) == pytest.approx(0.00125, rel=1e-12, abs=0)
+    if not ON_LINUX:
+        record_property("platform_gmsh_meshes", json.dumps({
+            "S1": [int(len(m1.nodes)), int(m1.num_tets), mesh_sha256(m1) == S1_SHA256],
+            "S2": [int(len(m2.nodes)), int(m2.num_tets), mesh_sha256(m2) == S2_SHA256]}))
+        m1, m2 = load_mesh3d(STORED / "solenoid_s1.npz"), load_mesh3d(STORED / "transformer_s2.npz")
     assert (m1.num_tets, m2.num_tets) == (13392, 19320)
     assert (mesh_sha256(m1), mesh_sha256(m2)) == (S1_SHA256, S2_SHA256)
 

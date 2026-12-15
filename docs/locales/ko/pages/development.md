@@ -985,6 +985,25 @@ notices, slow 연구.
 상태**입니다. 그 두 플랫폼에서 검증된 것은 `platform-install.yml`의 설치 수용뿐입니다. slow 연구,
 사전 검사 묶음, 배포물 빌드, Studio Node 검사는 이 워크플로에서 돌지 않습니다.
 
+#### Linux 해시로 고정한 시험
+
+어떤 시험은 메시나 그림을 Linux가 만든 배열의 SHA-256으로 고정합니다. Linux(`sys.platform ==
+"linux"`)에서는 그런 고정을 모두 등록한 그대로 둡니다. macOS와 Windows에서는 같은 생성기가 다른
+메시(Gmsh)나 마지막 비트만 다른 같은 메시(libm, NumPy SIMD 루프)를 줄 수 있어서, 그 시험들은 고정
+하나만 플랫폼 결과를 보기 전에 정한 비교로 바꿉니다. 그 뒤의 값 관문은 문턱을 모두 그대로 두고,
+건너뛰는 시험은 없습니다(`tests/_support/platform_values.py`).
+
+- **저장한 메시.** 같은 이산화 비교나 한 메시에서 판정한 계산기 대 계산기 관문은 등록한 메시 자체가
+  있어야 합니다. 등록한 Gmsh 메시는 `tests/galerkin/platform_values/*.npz`에 있고, 거기의
+  `generate_platform_meshes.py`가 Linux에서 시험이 고정한 SHA-256을 그대로 재현한 뒤에만 썼습니다.
+  macOS와 Windows에서 시험은 저장 파일이 같은 고정값으로 해시되는지 확인하고 그 메시에서 풉니다. 즉
+  그 플랫폼에서는 Linux 메시로 계산기를 시험하며, 그 플랫폼의 Gmsh 경로를 시험하는 것은 **아닙니다**.
+  그 플랫폼이 만든 메시도 여전히 만들어 절점·사면체 수를 JUnit 속성에 기록하되 단언하지 않습니다.
+  Linux에서는 생성한 메시가 저장 파일과 같은지도 단언합니다. 대상 시험: 비선형 토로이드 코어와
+  자석 구의 scikit-fem 교차 검증, `test_eddy_current3d_hx_judged::test_wire_three_skin_depths`,
+  `test_magnetostatics3d_hx_floor::test_h2_solenoid_without_walls_s1`,
+  `test_eddy_current3d_stranded::test_registered_meshes`(적힌 높이는 그 플랫폼 메시에서 그대로 단언).
+
 ### macOS·Windows의 CAD
 
 `CAD on macOS and Windows` 워크플로(`.github/workflows/cad-platforms.yml`)는
