@@ -15,6 +15,7 @@ import {mountCompare} from './workspace-cad-compare.mjs';
 import {mountExportMenu} from './workspace-cad-export.mjs';
 import {measuredText,cadResultFamily} from './workspace-cad-run.mjs';
 import {mountCoupledResults} from './workspace-cad-coupled-results.mjs';
+import {mountTransfers} from './workspace-cad-transfers.mjs';
 import {isTable,mountTableEditor,TABLE_UNITS} from './workspace-cad-tables.mjs';
 
 // ---- bodies -----------------------------------------------------------------------------------------
@@ -551,6 +552,8 @@ function resultsSection(doc,{word,records,settings,state={},runPoint=null,runnin
    else mountStudyResults(d,r,state.studyResults,{word});
    // version 14: the coupled solve's history, the thermoelastic heat and the thermal strain
    if(doc.version>=14||/-v3$/.test(r.result??''))mountCoupledResults(d,r,{word});
+   // version 15: the meshes of a run on several meshes, the transfers between them and their maps
+   state.transfers??={};mountTransfers(d,r,state.transfers,{word});
    box.append(d);
   });
  }
