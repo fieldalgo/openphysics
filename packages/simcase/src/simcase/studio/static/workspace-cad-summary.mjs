@@ -117,8 +117,13 @@ const subtract=(a,b)=>{const x=packed(a),y=packed(b);return x.length===y.length?
  * and null otherwise; with `fields`, also `{fields}`: per field array present in both, the differences
  * b − a (a Float64Array, or one per saved time). Refused with CAD_COMPARE and params.reason `kind`
  * (another result type, study kind or sweep parameter), `maps` (a record without maps) or `mesh` (another
- * mesh key, or other nodes or tetrahedra).
+ * mesh key, or other nodes or tetrahedra, or other `meshes`: version 15 section 10 compares runs with equal
+ * `meshes` and treats a different `meshes` as a different mesh, each entry's parts and mesh key; a record
+ * without `meshes`, a run on one mesh, has none).
  */
+/** A record's meshes as version 15 section 10 compares them: each entry's parts and mesh key, in order; none
+ * for a run on one mesh. */
+const meshesOf=r=>(Array.isArray(r.meshes)?r.meshes:[]).map(m=>[m.parts,m.mesh_key]);
 export function compareCadRecords(a,b,{fields=false}={}){
  const refuse=(reason,message)=>{throw new CadDocumentError('CAD_COMPARE','',message,{reason});};
  // a record of an earlier result name compares as one of its new name (version 13 section 10)
@@ -134,7 +139,8 @@ export function compareCadRecords(a,b,{fields=false}={}){
  });
  if(!fields)return {summary};
  if(a.maps!=='kept'||b.maps!=='kept')refuse('maps','A run without saved fields has no field to compare.');
- if(a.mesh_key!==b.mesh_key||a.field.nodes_m!==b.field.nodes_m||a.field.tetrahedra!==b.field.tetrahedra)
+ if(a.mesh_key!==b.mesh_key||a.field.nodes_m!==b.field.nodes_m||a.field.tetrahedra!==b.field.tetrahedra
+  ||JSON.stringify(meshesOf(a))!==JSON.stringify(meshesOf(b)))
   refuse('mesh','These runs have different meshes; only their summaries compare.');
  const out={};
  for(const key of FIELD_ARRAYS){
