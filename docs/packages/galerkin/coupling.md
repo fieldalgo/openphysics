@@ -62,8 +62,8 @@ with a second kernel and does not exist yet.
 `galerkin.coupling.transfer3d` moves a scalar field between two independent
 tetrahedral meshes (`Mesh3D`) of the same bodies, for a coupled study whose
 physics are meshed separately (CAD document version 15, section 9). Its public
-names are `interpolate_p1`, `transfer_conservative`, `TransferRefused`,
-`Interpolated` and `Conserved`.
+names are `interpolate_p1`, `transfer_conservative`, `plan_transfer`,
+`TransferPlan`, `TransferRefused`, `Interpolated` and `Conserved`.
 
 ```python
 import numpy as np
@@ -103,6 +103,16 @@ temperature.values, power.density, power.relative_error  # relative_error ~ 1e-1
   and `max_outside` report them. Any point beyond raises `TransferRefused`,
   which lists every such point with its body, distance and limit. A string, or
   a negative limit, is refused.
+- `plan_transfer(source_mesh, target_mesh, *, outside_distance_limit)` locates
+  the target's nodes and quadrature points once and returns a `TransferPlan`;
+  its `interpolate(values)` and `conserve(density)` then move any number of
+  fields without searching again (a coupled loop's iterates), bit for bit as
+  `interpolate_p1` and `transfer_conservative` would, which are one-shot plans.
+  The plan's `nodes_outside`, `max_outside`, `points_outside` and
+  `max_outside_points` report the points outside. `plan_transfer` refuses
+  before moving anything: every node beyond the limit if there is one, else
+  every quadrature point (indexed among all 4 T of them, tetrahedron t's
+  being 4 t to 4 t + 3).
 - Scalar fields only; no vector or tensor transfer, no transfer between
   different bodies.
 
