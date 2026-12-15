@@ -232,6 +232,9 @@ def validate_transient_rectangle_03(doc):
     from .steady_boundary_contract import _temperatures_03, natural_conditions_03, rectangle_03
     name, p = rectangle_03(doc, "transient heat", ("thermal_conductivity", "volumetric_heat_capacity"))
     where = f"physics.{name}"
+    from .steady_boundary_contract import _refuse
+    from .thermal_nonlinear import refuse_enclosure
+    refuse_enclosure(p, where, _refuse, "the transient solve does not take it")
     times = study_times_03(doc)
     grid = views.rectangle_mesh(doc, "difference")
     (origin_x, origin_y), (lx, ly) = grid.origin, grid.lengths

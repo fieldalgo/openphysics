@@ -12,7 +12,8 @@ refused with E-DOMAIN at ``physics.<name>``.
 from .diagnostics import DocumentError
 
 #: the steady natural keys besides inward_heat_flux, with the words of their refusals
-NATURAL_KEYS = {"convection": "Convection", "radiation": "Radiation", "natural_convection": "Natural convection"}
+NATURAL_KEYS = {"convection": "Convection", "radiation": "Radiation", "natural_convection": "Natural convection",
+                "enclosure_radiation": "Radiation exchange"}
 
 
 def has_nonlinear(p) -> bool:
@@ -42,6 +43,36 @@ def anchoring(p) -> bool:
             or any(float(c["emissivity"]) > 0 for c in (p.get("radiation") or {}).values()))
 
 
+#: radiation exchange between surfaces (galerkin's ``enclosure_radiation``): the kinds that read it
+ENCLOSURE = "enclosure_radiation"
+ENCLOSURE_TYPES = "thermal.steady2d (planar region documents) and thermal.steady3d"
+
+
+def enclosure_inputs(p) -> dict:
+    """galerkin's ``enclosure_radiation={tag: (emissivity, ambient K)}`` of an SI physics entry, or {} when the
+    key is absent or empty (an empty object names no boundary, as for ``radiation``)."""
+    return {key: (float(c["emissivity"]), float(c["ambient_temperature"]))
+            for key, c in (p.get(ENCLOSURE) or {}).items()}
+
+
+def refuse_enclosure(p, path, refuse, reason) -> None:
+    """Refuse a nonempty ``enclosure_radiation`` by name where it is not read (E-CONTRACT at the key)."""
+    if p.get(ENCLOSURE):
+        refuse(f"{path}.{ENCLOSURE}: radiation exchange between surfaces is read by {ENCLOSURE_TYPES}; {reason}",
+               f"{path}.{ENCLOSURE}", "E-CONTRACT")
+
+
+def check_enclosure(p, path, refuse) -> None:
+    """One radiation model per boundary: a name in both ``radiation`` and ``enclosure_radiation`` is refused
+    (E-CONTRACT at the enclosure entry)."""
+    both = [k for k in (p.get(ENCLOSURE) or {}) if k in (p.get("radiation") or {})]
+    if both:
+        where = f"{path}.{ENCLOSURE}.{both[0]}"
+        refuse(f"{where}: {both[0]} also has a radiation entry; a boundary takes one radiation model, radiation "
+               "(to the surroundings only) or enclosure_radiation (with the other listed boundaries and the "
+               "surroundings)", where, "E-CONTRACT")
+
+
 def natural_coefficient(c) -> tuple:
     """galerkin's (h0, ambient, n) of a natural_convection entry in SI: h0 = h_ref / dT_ref**n, so that
     h_ref (|dT| / dT_ref)^n = h0 |dT|^n; with dT_ref = 1 K, h0 is h_ref exactly."""
@@ -59,6 +90,8 @@ def nonlinear_inputs(p) -> dict:
                             for key, c in p["radiation"].items()}
     if p.get("natural_convection"):
         out["natural_convection"] = {key: natural_coefficient(c) for key, c in p["natural_convection"].items()}
+    if p.get(ENCLOSURE):
+        out[ENCLOSURE] = enclosure_inputs(p)
     return out
 
 
@@ -89,6 +122,10 @@ def summary_inputs(p, vo) -> dict:
                                                          "temperature_difference"),
                   "exponent": vo(c["exponent"], "natural_convection_exponent")}
             for tag, c in p["natural_convection"].items()}
+    if p.get(ENCLOSURE):
+        out[ENCLOSURE] = {tag: {"emissivity": vo(c["emissivity"], "emissivity"),
+                                "ambient_temperature": vo(c["ambient_temperature"], "ambient_temperature")}
+                          for tag, c in p[ENCLOSURE].items()}
     return out
 
 

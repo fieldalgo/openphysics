@@ -232,6 +232,11 @@ def heat_slots(physics_type, *, transient=False):
                   default_reason="the coefficient is given at a 1 K temperature difference"),
                 q("natural_convection.*.exponent", "natural_convection_exponent", ("BD", "AV"), default=0.25,
                   default_reason="laminar natural convection, h ~ dT^(1/4)")]
+    # radiation exchange between surfaces: read by steady planar region documents; every other heat entry
+    # reads it only to refuse it by name (thermal_nonlinear.refuse_enclosure)
+    out += [obj("enclosure_radiation"), obj("enclosure_radiation.*"),
+            q("enclosure_radiation.*.emissivity", "emissivity", ("BD", "AV"), required=True),
+            q("enclosure_radiation.*.ambient_temperature", "ambient_temperature", required=True)]
     if transient:
         out += [q("volumetric_heat_capacity", "volumetric_heat_capacity", kind="material_property"),
                 q("initial_temperature", "initial_temperature", ("QS", "AV", "OBJECT"), required=True),
@@ -368,6 +373,9 @@ def validate_steady_rectangle_03(doc):
     """thermal.steady2d on a rectangle, format 0.3: the checks of today's contract on SI values."""
     name, p = rectangle_03(doc, "steady heat", ("thermal_conductivity", "prescribed_temperature"))
     path = "physics." + name
+    from .thermal_nonlinear import refuse_enclosure
+    refuse_enclosure(p, path, _refuse, "a rectangle document has no empty space between surfaces; write the "
+                                       "geometry as regions")
     if doc.si["study"] != {"type": "single"}:
         _refuse('thermal.steady2d supports only study {"type": "single"}')
     prescribed = {tag: float(v) for tag, v in _temperatures_03(p, path).items()}

@@ -138,7 +138,9 @@ def _entry(doc):
     for key in ("thermal_conductivity", "volumetric_heat_capacity"):
         if key in p:
             _refuse(f"{path}.{key}: {PHYSICS} takes {key} from materials.<m>", f"{path}.{key}")
-    extra = sorted(set(p) - ALLOWED_KEYS)
+    from .thermal_nonlinear import ENCLOSURE, refuse_enclosure
+    refuse_enclosure(p, path, _refuse, "the transient solve does not take it")
+    extra = sorted(set(p) - ALLOWED_KEYS - {ENCLOSURE})          # an empty object is an absent key
     if extra:
         _refuse(f"{PHYSICS} does not take {extra[0]}; it takes "
                 f"{', '.join(sorted(ALLOWED_KEYS - {'type'}))}", f"{path}.{extra[0]}", "E-KEY-UNKNOWN")

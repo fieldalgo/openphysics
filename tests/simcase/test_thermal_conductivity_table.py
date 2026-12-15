@@ -338,3 +338,21 @@ def test_k5_a_newton_non_convergence_is_the_nonlinear_heat_refusal(dim, monkeypa
     words = str(exc)
     assert "does not converge" in words and "2 Newton iterations" in words
     assert "check the thermal_conductivity tables" in words
+
+
+@pytest.mark.parametrize("dim", ["2d", "3d"])
+def test_post_hoc_a_newton_step_that_leaves_the_table_names_the_material(dim, monkeypatch):
+    """Post hoc (added with the transient kinds, not a registered check): galerkin's message when no
+    halving keeps a Newton step inside a table names no model; the refusal names the table material whose
+    range the last accepted iterate is nearest to leaving. A real steady run leaves a table through the
+    named-model path (K5 above), so a stand-in engine raises this one with a last iterate of 304.5 K."""
+    def stand_in(mesh, *args, **kwargs):
+        raise HeatNewtonError("Newton step keeps a node outside a thermal conductivity model's range", [1.0, 0.5],
+                              temperature=np.full(mesh.num_nodes, 304.5))
+    module, name = (galerkin.thermal, "solve_steady_heat") if dim == "2d" else (galerkin.thermal3d,
+                                                                               "solve_steady_heat_3d")
+    monkeypatch.setattr(module, name, stand_in)
+    exc = _refusal(heated(dim, table([290, 305], [10, 10.6])))
+    assert ("E-DOMAIN", "materials.slab.thermal_conductivity") in _codes(exc)
+    assert ("the temperature table covers 290 to 305 K and is not extrapolated; a Newton step leaves it (the last "
+            "accepted iterate is 304.5 to 304.5 K") in str(exc)

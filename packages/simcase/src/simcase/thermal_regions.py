@@ -467,8 +467,11 @@ def sides_03(p, name, allowed=SIDES, names=(set(), set(), set()), transient=Fals
     _named_sides_03(robin, set(allowed) | tags | outside, f'{path}.convection', inside)
     _named_sides_03(radiation, set(allowed) | tags | outside, f'{path}.radiation', inside)
     _named_sides_03(natural, set(allowed) | tags | outside, f'{path}.natural_convection', inside)
-    from .thermal_nonlinear import anchoring, check_values, has_nonlinear
+    enclosure = p.get('enclosure_radiation', {})
+    _named_sides_03(enclosure, set(allowed) | tags | outside, f'{path}.enclosure_radiation', inside)
+    from .thermal_nonlinear import anchoring, check_enclosure, check_values, has_nonlinear
     check_values(p, path, _refuse)
+    check_enclosure(p, path, _refuse)
     if not prescribed and has_nonlinear(p) and not anchoring(p):
         _refuse('a steady region document requires a prescribed-temperature anchor, a positive convection or '
                 'natural_convection coefficient or a positive radiation emissivity; pure Neumann is unsupported',
@@ -476,7 +479,7 @@ def sides_03(p, name, allowed=SIDES, names=(set(), set(), set()), transient=Fals
     if not prescribed and not has_nonlinear(p) and not any(c['heat_transfer_coefficient'] > 0 for c in robin.values()):
         _refuse('a steady region document requires a prescribed-temperature or positive-convection anchor; pure '
                 'Neumann is unsupported', f'{path}.prescribed_temperature', 'E-KEY-MISSING')
-    overlap = sorted(set(prescribed) & (set(flux) | set(robin) | set(radiation) | set(natural)))
+    overlap = sorted(set(prescribed) & (set(flux) | set(robin) | set(radiation) | set(natural) | set(enclosure)))
     if overlap:
         _refuse(f'{path}: natural condition overlaps a fully prescribed-temperature side', f'{path}.{overlap[0]}')
 
@@ -485,7 +488,7 @@ def default_boundaries_03(doc, name, p, sides):
     """``I-DEFAULT-BOUNDARY`` for each exterior side that no condition names: it is insulated."""
     from physmat.units import Diagnostic
     named = (set(p.get('prescribed_temperature', {})) | set(p.get('inward_heat_flux', {})) | set(p.get('convection', {}))
-             | set(p.get('radiation', {})) | set(p.get('natural_convection', {})))
+             | set(p.get('radiation', {})) | set(p.get('natural_convection', {})) | set(p.get('enclosure_radiation', {})))
     for side in sides:
         if side not in named:
             where = f'physics.{name}.inward_heat_flux.{side}'
@@ -557,9 +560,13 @@ def validate_region_thermal_03(doc):
     """thermal.steady2d on regions and axisymmetric regions, format 0.3."""
     name, p, path = _region_entry_03(doc, 'steady heat', {'type', 'heat_source_density', 'prescribed_temperature',
                                                           'inward_heat_flux', 'convection', 'radiation',
-                                                          'natural_convection'})
+                                                          'natural_convection', 'enclosure_radiation'})
     region_mesh_settings_03(doc)
     h = handoff_03(doc)
+    if is_axisymmetric(h):
+        from .thermal_nonlinear import refuse_enclosure
+        refuse_enclosure(p, path, _refuse, "an axisymmetric component has no view factors between surfaces of "
+                                           "revolution here")
     names = region_geometry_03(doc, h)
     mesh_controls_03(doc, h)
     region_materials_table_03(doc, h, ('thermal_conductivity',), 'steady heat')
@@ -777,7 +784,8 @@ def region_inputs(doc, mesh, region_materials, heat=None, names=None):
                                 ('outward_flux_w_m2', mesh.boundary_edges, heat.outward_flux),
                                 ('convection', mesh.boundary_edges, heat.convection),
                                 ('radiation', mesh.boundary_edges, heat.radiation or {}),
-                                ('natural_convection', mesh.boundary_edges, heat.natural_convection or {})):
+                                ('natural_convection', mesh.boundary_edges, heat.natural_convection or {}),
+                                ('enclosure_radiation', mesh.boundary_edges, heat.enclosure_radiation or {})):
         for tag in given:
             if tag not in table:
                 raise DocumentError(f'{path}.{key(label)}.{tag}: no mesh edge lies on {tag!r} (a side or boundary '
@@ -806,7 +814,7 @@ def region_inputs(doc, mesh, region_materials, heat=None, names=None):
                             'surrounded by void); give one of its boundaries a temperature or a convection')
     out = dict(conductivity=conductivity, dirichlet=dict(sorted(prescribed.items())),
                heat_source=source, outward_flux=flux, convection=convection)
-    for name_ in ('radiation', 'natural_convection'):       # steady only; absent keys change no call
+    for name_ in ('radiation', 'natural_convection', 'enclosure_radiation'):   # steady only; absent: no change
         if getattr(heat, name_, None):
             out[name_] = dict(getattr(heat, name_))
     return out
@@ -1146,7 +1154,8 @@ def run_region_thermal(doc, verbose=True, *, mesh_limits=None, prepared=None, el
     load = views.heat_field(solution, 'generated_heat_rate_per_depth')
     reaction = views.heat_field(solution, 'reaction_heat_rate_per_depth')
     from .thermal_nonlinear import NONLINEAR_RATES
-    nonlinear = {field: views.heat_field(solution, field + '_per_depth') for key, field in NONLINEAR_RATES
+    rates = (*NONLINEAR_RATES, ('enclosure_radiation', 'outward_enclosure_radiative_heat_rate'))
+    nonlinear = {field: views.heat_field(solution, field + '_per_depth') for key, field in rates
                  if doc.si['physics'][name].get(key)}
     source_heat = float(load.sum())
     outward = float(G.sum())+float(C.sum())-float(reaction.sum())+sum(float(a.sum()) for a in nonlinear.values())

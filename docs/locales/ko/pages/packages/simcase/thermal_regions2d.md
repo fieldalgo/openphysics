@@ -203,6 +203,9 @@ SI 절점·연결·영역·경계 태그와 정상·과도 해석 필드가 동�
 `export_fields`는 배치를 이름을 밝혀 거부합니다: `layout '<layout>' holds radiation and natural convection heat
 rates; its VTU export is not supported yet: read them from fields.npz`.
 
+평면 정상 영역 문서는 `enclosure_radiation`도 받습니다. 나열한 경계(빈 공간 피처의 경계 등)가 galerkin의 시야
+인자로 서로, 그리고 주변과 복사를 주고받습니다. [면 사이 복사 교환](thermal_enclosure_radiation.md)을 보세요.
+
 ## 이름 붙은 경계
 
 [버전 1 형상 블록](geometry_document.md)을 가진 문서는 `prescribed_temperature`·`inward_heat_flux`·`convection`

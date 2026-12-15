@@ -136,6 +136,10 @@ The transient kinds (K3 is registered for the steady kinds only):
 Recorded: 2D example 8 intervals, at most 6 residual entries, last residuals ≤ 1.6e-16; 3D slab 4
 intervals, at most 7 entries, last residuals ≤ 1.3e-16.
 
+Post hoc (not registered): the refusal of a Newton step that leaves a table names the material in the
+steady kinds too; a real steady run leaves a table through the named-model path, so a stand-in engine
+raises galerkin's step message there (2D and 3D).
+
 ## Limits
 
 - An axisymmetric region document runs with a table (the same engine call with
