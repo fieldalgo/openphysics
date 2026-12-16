@@ -1,0 +1,114 @@
+# 정상 3D 유동 문서(`flow.stokes3d`, `flow.navier_stokes3d`)
+
+[English original](../../../../../packages/simcase/flow3d.md)
+
+`flow.stokes3d`는 차원 `3d`인 버전 1 구성 요소 하나에서 비압축성 점성 유체의 정상 크리핑(Stokes) 유동을 풉니다.
+풀이는 galerkin의 [`solve_stokes_3d`](../galerkin/stokes3d.md)이며, Taylor–Hood 사면체(2차 P2 속도, 1차 P1 압력)를
+희소 LU로 풉니다. 관성이 없으므로 레이놀즈 수가 1보다 훨씬 작을 때 맞습니다. `flow.navier_stokes3d`는 관성을
+더합니다(아래).
+
+```json
+{
+  "openphysics": "0.3",
+  "name": "Creeping flow in a square duct (3D)",
+  "geometry": {"version": 1, "components": {"duct": {
+    "dimension": "3d", "length_unit": "mm",
+    "domain": {"xmin": 0, "xmax": 1, "ymin": 0, "ymax": 1, "zmin": 0, "zmax": 6},
+    "background": {"material": null},
+    "features": [{"name": "fluid", "type": "layers", "z0": 0,
+                  "layers": [{"name": "fluid", "thickness": 6, "material": "water"}]}]}}},
+  "materials": {"water": {"dynamic_viscosity": "1e-3 Pa s"}},
+  "physics": {"flow": {
+    "type": "flow.stokes3d",
+    "prescribed_velocity": {
+      "z0": ["0 m/s", "0 m/s", "1 mm/s"],
+      "left": ["0 m/s", "0 m/s", "0 m/s"], "right": ["0 m/s", "0 m/s", "0 m/s"],
+      "bottom": ["0 m/s", "0 m/s", "0 m/s"], "top": ["0 m/s", "0 m/s", "0 m/s"]},
+    "traction": {"z1": ["0 Pa", "0 Pa", "0 Pa"]}}},
+  "mesh": {"element_size": "0.25 mm"}
+}
+```
+
+이 문서는 `examples/simcase/flow_duct_stokes3d.json`입니다.
+
+## Navier–Stokes(`flow.navier_stokes3d`)
+
+`flow.navier_stokes3d`는 같은 문서에 `"type": "flow.navier_stokes3d"`와 유체 재료마다 `mass_density`(kg/m³, > 0)를
+받아, galerkin의 [`solve_navier_stokes_3d`](../galerkin/navier_stokes3d.md)로 관성이 있는 정상 유동을 풉니다. Stokes
+유동에서 Picard 단계로 시작해 정규화 잔차 1e-10까지 Newton 단계를 밟고, 모든 선형계는 희소 LU로 풉니다. 요약에
+`newton_residuals`(모든 단계)와 `iteration_count`가 더해지며, Stokes 시작값이 이미 푼 유동은 단계를 밟지 않습니다.
+수렴하지 않는 반복은 물리 항목에서 `E-DOMAIN`으로 단계 수와 함께 거부합니다. 속도나 밀도를 낮추거나 점도를
+높이십시오. 문서에서 낮은 레이놀즈 수의 해로 이어 풀 수는 없습니다. `examples/simcase/flow_duct_navier_stokes3d.json`은
+같은 덕트(길이 8 mm)의 Re = ρUa/μ = 10 입구 유동입니다.
+
+## 입력
+
+- 형상: 차원 `3d`인 버전 1 구성 요소 하나를 `thermal.steady3d`의 경로로 메시합니다. 판 층만 가진 `layers` 특징
+  하나는 meshine.extrude 경로(면 이름 `left`, `right`, `bottom`, `top`, `z0`, `z1`), 그 밖은 meshloom 경로입니다.
+  `mesh.element_size`가 필요합니다. 유체는 메시된 모든 영역을 채웁니다.
+- 재료: 메시된 영역의 재료마다 `dynamic_viscosity`(Pa s, > 0), `flow.navier_stokes3d`는 `mass_density`(kg/m³, > 0)도.
+- `prescribed_velocity` `{경계: [ux, uy, uz]}`, 하나 이상. 벽은 `[0, 0, 0]` m/s입니다. 세 성분을 모두 지정합니다.
+  미끄럼(자유) 성분은 문서로 받지 않습니다.
+- `traction` `{경계: [tx, ty, tz]}`: 경계의 응력 σn(n은 유체 바깥쪽). 계기 압력 p의 압력 출구는 견인력 −p n으로
+  풀어 씁니다.
+- `body_force_density` `[fx, fy, fz]` N/m³, 상수(중력은 ρg로 풀어 씀).
+- 경계 이름은 3D 역학 형식이 받는 것과 같습니다: extrude 면, 면 태그, 선택, 빌더 부품. 한 이름이
+  `prescribed_velocity`와 `traction`에 함께 있거나 두 이름이 메시 면을 나누면 거부합니다.
+- 어떤 이름도 덮지 않는 바깥 면은 응력 없는 면(견인력 0)이라 유체가 지나갈 수 있습니다. 그런 경계마다
+  `I-DEFAULT-BOUNDARY`로 알립니다.
+- 연구는 `{"type": "single"}`, `results.plots`는 false입니다.
+
+## 공유 모서리: `prescribed_velocity`의 순서가 정함
+
+두 `prescribed_velocity` 이름이 함께 갖는 점(입구가 벽과 만나는 모서리)은 문서에서 먼저 적힌 이름의 값을 받습니다.
+galerkin은 값이 둘인 점을 거부합니다. 뒤의 이름은 그 점에서 앞 이름의 값을 돌려주는 함수로 galerkin에 넘깁니다.
+요약은 이름마다 앞 이름에서 받은 점의 수를 셉니다(`corner_points_taken_from`). 함께 싣는 덕트는 입구를 먼저 적어,
+입구가 유량 U a² 전부를 나르고 입구 쪽 벽 모서리는 입구와 함께 움직입니다.
+
+## 모서리 사면체는 나눕니다
+
+네 꼭짓점이 모두 지정 속도를 가진 사면체에서 Taylor–Hood는 inf-sup 안정성을 잃고 galerkin이 그 사면체를 거부합니다.
+지정 경계가 만나는 곳에 생깁니다. 이 종류는 풀기 전에 그런 사면체를 중심에서 넷으로 나눕니다. 면은 나뉘지 않고(메시는
+들어맞는 채로) 새 절점은 내부이며 영역은 유지됩니다. 요약이 개수를 주고(`split_corner_tetrahedra`) 결과의 메시는 나눈
+메시입니다. 나눔은 결정적입니다.
+
+## 거부
+
+- `2d`나 `axisymmetric` 구성 요소(`flow.stokes2d`, `flow.navier_stokes2d`가 받음).
+- `element_order`, `solver`, `schur_complement`, `initial_velocity`: 문서는 Taylor–Hood를 Stokes 유동에서 시작해 희소
+  LU로 풉니다. galerkin의 반복 풀이기는 라이브러리 옵션으로 남습니다. 역학 키 `supports`와 `gauge_pressure`도 이름으로
+  거부합니다.
+- galerkin의 직접 풀이 한도 300,000 미지수(P2 절점당 3, 꼭짓점당 1)를 넘는 메시: 풀기 전에 `mesh.element_size`에서
+  `E-MESH-COUNT`.
+- 메시 뒤 galerkin 자체의 거부(모든 면이 지정일 때 0이 아닌 순 유량)는 물리 항목에서 `E-CONTRACT`로, galerkin의
+  문장으로 알립니다.
+
+## 결과
+
+`flow.stokes3d-result-v1` 또는 `flow.navier_stokes3d-result-v1`, 필드 배치 `flow3d-taylor-hood-p2p1-v1`:
+`node_coordinates` (N, 3), `tetrahedra` (M, 4), `tetrahedron_regions` (M,), `edges` (E, 2), 꼭짓점 다음 모서리
+중점의 `velocity` (N + E, 3) m/s, 꼭짓점의 `pressure` (N,) Pa. 요약은 이름 붙은 경계마다 바깥 방향 체적 유량(m³/s),
+점성 소산(W), 지정 속도 경계마다 벽 전단 응력 크기의 범위, 압력 범위와 그 기준(모든 면이 지정 속도면 평균 0,
+아니면 견인력 경계가 정함), 모서리 개수, Navier–Stokes에서는 잔차와 단계 수를 줍니다. `save`는 `summary.json`,
+`model.json`, `log.txt`, `fields.npz`를 새 디렉터리에만 씁니다.
+
+## 검증(2026-12-16)
+
+`tests/simcase/test_flow3d.py`, 기준은 구현 전에 등록했습니다:
+
+- 함께 싣는 두 덕트를 `run`으로 푼 결과가 `run`이 푼 메시에서 galerkin을 직접 부른 결과와 비트 단위로 같습니다
+  (SHA-256, 두 형식).
+- 요소가 정확히 표현하고 대류가 사라지는 닫힌 해, 두 형식 모두: 끝 견인력이 있는 Couette 유동, 윗면이 응력 없는
+  정수압 상자, 모든 면을 지정한 강체 병진. 각 척도의 1e-9 안(병진 속도는 1e-10).
+- 정사각 덕트(한 변 a, 균일 입구 U, 응력 없는 출구)의 발달 유동을 급수해 Q = k a⁴ G/μ, k = 0.0351443와 비교:
+  2 mm ≤ z ≤ 4 mm의 최소제곱 압력 기울기. h = 0.25 mm에서 상대 오차 1.32e-3(등록 ≤ 2e-2), 출구 유량은 입구 유량과 1e-9 안. 등록한 더 고운 단계 h = 0.125 mm(미지수 165,700개, 느린 단계)는 판정하지 못했습니다: 희소 LU가 11 GiB를 넘게 써서 16 GiB 기계에서 메모리 부족으로 멈췄습니다.
+- Re 10 Navier–Stokes 덕트를 같은 기준과 3 mm ≤ z ≤ 6 mm에서 비교. h = 0.25 mm에서 상대 오차 1.32e-3(등록 ≤ 2e-2), 비선형 4단계. 발달 구간은 대류가 없으므로 이
+  검사는 발달 극한을 봅니다. 관성이 있는 입구 유동은 galerkin 직접 호출 비교로만 봅니다.
+- 코드와 경로로 본 거부(엔진은 부르지 않음), 저장.
+
+## 한계
+
+- 정상, 층류, 비압축성, 뉴턴 유체. 경계 자료와 체적력은 상수.
+- 희소 LU만: 크기에 따라 메모리가 빨리 늘어납니다(h = 0.125 mm 덕트, 미지수 165,700개는 11 GiB 넘게 씀). galerkin의
+  반복 풀이기는 문서로 닿지 않습니다.
+- 미끄럼(자유) 속도 성분, 유출 안정화(역류가 있는 응력 없는 출구는 적힌 대로 풂), 레이놀즈 수 연속법은 없습니다.

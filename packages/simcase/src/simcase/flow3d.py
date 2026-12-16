@@ -1,0 +1,601 @@
+# Copyright 2026 Yongha Kim (FieldAlgo)
+# SPDX-License-Identifier: Apache-2.0
+
+"""``flow.stokes3d`` and ``flow.navier_stokes3d``: steady flow of an incompressible viscous fluid in a ``3d``
+component, creeping (Stokes) or with inertia (Navier–Stokes).
+
+A format 0.3 document with one version 1 component of dimension ``3d``, meshed by ``mesh.element_size`` on the
+route of ``thermal.steady3d`` (``thermal3d.build``: meshine.extrude for a lone slab ``layers`` feature, meshloom
+otherwise), is solved with ``galerkin.stokes3d.solve_stokes_3d`` or ``galerkin.navier_stokes3d.solve_navier_stokes_3d``
+on Taylor–Hood tetrahedra (P2 velocity, P1 pressure), by sparse LU (galerkin's ``solver="direct"``).
+``flow.navier_stokes3d`` also reads ``mass_density`` (kg/m^3, > 0) and starts its Picard/Newton iteration from the
+Stokes flow; a non-converging iteration is refused, ``E-DOMAIN`` at the physics entry, with galerkin's steps.
+
+The fluid fills every meshed region. Materials give ``dynamic_viscosity`` (Pa s), per region. The physics entry gives
+``prescribed_velocity`` (at least one boundary; a constant [x, y, z] vector), ``traction`` (sigma n with n outward,
+a constant vector; a pressure outlet is -p n written out) and ``body_force_density`` (a constant vector). An exterior
+face named by neither is stress-free (traction 0), reported as ``I-DEFAULT-BOUNDARY``. A boundary name is what the
+3D mechanics types take: an extrude side (left, right, bottom, top, z0, z1), a tag, a selection or a builder part.
+
+Shared points: a P2 point that two ``prescribed_velocity`` names both hold (an edge where an inlet meets a wall) takes
+the value of the name written first in the document. The later name is handed to galerkin as a callback that returns
+the earlier value at those points; the summary counts the points each name took from another
+(``corner_points_taken_from``).
+
+Corner tetrahedra: Taylor–Hood loses its inf-sup stability on a tetrahedron whose four vertices all carry a prescribed
+velocity, and galerkin refuses it; the mesher makes one where prescribed boundaries meet. Each is split at its
+centroid into four (conforming: no face is split, the new node is interior) for this kind's solve only.
+
+Not exposed: galerkin's iterative solvers, ``initial_velocity``, a free (``None``) component and P1–P1; the keys
+``element_order``, ``solver``, ``schur_complement`` and ``initial_velocity`` are refused by name. See
+docs/packages/simcase/flow3d.md.
+"""
+
+from __future__ import annotations
+
+import copy
+import time
+from dataclasses import dataclass
+from pathlib import Path
+
+import numpy as np
+
+from . import mechanics3d as m3, results_common, thermal3d as t3, thermal3d_natural
+from .diagnostics import DocumentError
+from .registry import PhysicsKind, register
+from .schema import Document
+
+STOKES = "flow.stokes3d"
+NAVIER_STOKES = "flow.navier_stokes3d"
+TYPES = (STOKES, NAVIER_STOKES)
+KIND_NAME = "flow3d"
+RESULT_FORMATS = {STOKES: "flow.stokes3d-result-v1", NAVIER_STOKES: "flow.navier_stokes3d-result-v1"}
+FIELD_LAYOUT = "flow3d-taylor-hood-p2p1-v1"
+#: the boundary data of a flow entry, in the order they are read
+BOUNDARY_KEYS = ("prescribed_velocity", "traction")
+#: the material properties each type reads
+MATERIAL_KEYS = {STOKES: ("dynamic_viscosity",), NAVIER_STOKES: ("dynamic_viscosity", "mass_density")}
+_WORDS = {"dynamic_viscosity": "dynamic viscosity", "mass_density": "mass density"}
+#: galerkin's direct-solve limit (velocity and pressure unknowns), checked before the solve
+MAXIMUM_UNKNOWNS = 300_000
+
+
+def _refuse(message, path=None, code="E-CONTRACT"):
+    raise DocumentError(message, path=path, code=code)
+
+
+# ----------------------------------------------------------------------------- slots
+
+def _entry_slots(type_name):
+    p = "physics.*{" + type_name + "}"
+
+    def refused(key, message):
+        return {"pattern": f"{p}.{key}", "kind": "refused", "code": "E-CONTRACT", "message": message}
+
+    out = [{"pattern": f"{p}.type", "kind": "enum", "values": [type_name], "required": True},
+           {"pattern": f"{p}.prescribed_velocity", "kind": "structural", "forms": ["OBJECT"], "required": True},
+           {"pattern": f"{p}.prescribed_velocity.*", "kind": "quantity", "quantity": "velocity",
+            "forms": ["SL", "TA"]},
+           {"pattern": f"{p}.traction", "kind": "structural", "forms": ["OBJECT"]},
+           {"pattern": f"{p}.traction.*", "kind": "quantity", "quantity": "traction", "forms": ["SL", "TA"]},
+           {"pattern": f"{p}.body_force_density", "kind": "quantity", "quantity": "body_force_density",
+            "forms": ["SL", "TA"], "default": None,
+            "default_reason": "absent: no body force (no value is assumed)"},
+           refused("element_order", f"{type_name} is Taylor–Hood (P2 velocity, P1 pressure) only; element_order is "
+                   "not read"),
+           refused("solver", f"{type_name} solves by sparse LU; galerkin's iterative solvers are not taken by a "
+                   "document"),
+           refused("schur_complement", f"{type_name} solves by sparse LU; a Schur-complement choice is not read"),
+           refused("initial_velocity", f"{type_name} starts from the Stokes flow; initial_velocity is not read"),
+           refused("supports", f"{type_name} holds the fluid by prescribed_velocity (a wall is [0, 0, 0] m/s)"),
+           refused("gauge_pressure", f"{type_name} takes a pressure as a traction: -p n written out")]
+    out += [refused(key, f"{type_name} takes it from materials.<m>") for key in MATERIAL_KEYS[NAVIER_STOKES]]
+    return out
+
+
+def flow3d_slots():
+    """The physics slots of the 3D flow types (``simcase.slots``), data only."""
+    out = []
+    for type_name in TYPES:
+        out += _entry_slots(type_name)
+    results = {"save_fields": True, "plots": False}
+    out += [{"pattern": "materials.*", "kind": "override", "library": "none",
+             "reads": {t: list(MATERIAL_KEYS[t]) for t in TYPES}},
+            {"pattern": "name", "kind": "override", "default": "untitled",
+             "default_reason": "structural default: the document has no name"},
+            {"pattern": "results", "kind": "override", "default": results,
+             "default_reason": "structural default of flow documents"},
+            {"pattern": "results.save_fields", "kind": "override", "default": True,
+             "default_reason": "structural default of flow documents"},
+            {"pattern": "results.plots", "kind": "override", "default": False,
+             "default_reason": "structural default of flow documents (headless)"},
+            {"pattern": "study", "kind": "override", "default": {"type": "single"},
+             "default_reason": "structural default: one steady solve"}]
+    return tuple(out)
+
+
+def _refuse_03(tree):
+    """A 3D flow document has a version 1 block with one ``3d`` component."""
+    g = tree.get("geometry") if isinstance(tree, dict) else None
+    comps = g.get("components") if isinstance(g, dict) else None
+    if not isinstance(comps, dict) or len(comps) != 1:
+        return ("geometry", "3D flow takes a version 1 geometry block with exactly one component, of dimension 3d")
+    (cname, comp), = comps.items()
+    if not isinstance(comp, dict) or comp.get("dimension") != "3d":
+        return (f"geometry.components.{cname}.dimension",
+                "3D flow takes a 3d component; 2d and axisymmetric regions take flow.stokes2d or flow.navier_stokes2d")
+    return None
+
+
+# ----------------------------------------------------------------------------- validation
+
+def _entry(doc):
+    doc.sole_physics()
+    name, p = next(iter(doc.si["physics"].items()))
+    if not isinstance(name, str) or not name.isidentifier():
+        _refuse("physics: name must be an identifier", f"physics.{name}")
+    return name, p, f"physics.{name}"
+
+
+def _check_materials(doc, plan, kind):
+    materials = doc.si.get("materials") or {}
+    for region, mname in plan.regions.items():
+        where = f"materials.{mname}"
+        if mname is None or mname not in materials:
+            _refuse(f"{where}: region {region!r} names material {mname!r}, which materials does not give", where,
+                    "E-MATERIAL-UNKNOWN")
+        for key in MATERIAL_KEYS[kind]:
+            if key not in materials[mname]:
+                _refuse(f"{where}.{key}: {mname} gives no {_WORDS[key]}; {kind} needs {key} for every material",
+                        f"{where}.{key}", "E-PROPERTY-MISSING")
+            value = materials[mname][key]
+            if isinstance(value, complex) or not np.isfinite(float(value)) or float(value) <= 0:
+                _refuse(f"{where}.{key}: the {_WORDS[key]} must be a finite real number > 0", f"{where}.{key}",
+                        "E-DOMAIN")
+
+
+def validate(doc) -> None:
+    from physmat.units import Diagnostic
+    if doc.si is None:
+        _refuse('3D flow reads format 0.3 documents only ("openphysics": "0.3")', "openphysics", "E-FORMAT")
+    name, p, path = _entry(doc)
+    kind = p["type"]
+    mesh = doc.si.get("mesh") or {}
+    if "element_size" not in mesh:
+        _refuse(f'mesh.element_size: required by {kind} (for example "0.5 mm")', "mesh.element_size", "E-KEY-MISSING")
+    for key in ("subdivision_count", "minimum_angle", "grading"):
+        if key in (doc.data.get("mesh") or {}):
+            _refuse(f"mesh.{key}: {kind} does not take {key}", f"mesh.{key}", "E-KEY-UNKNOWN")
+    plan = t3._plan(doc, kind)
+    comp = doc.component
+    _check_materials(doc, plan, kind)
+    if not p.get("prescribed_velocity"):
+        _refuse(f"{path}.prescribed_velocity: name at least one boundary with a prescribed velocity (a wall is "
+                "[0, 0, 0] m/s); without one the flow's rigid motion is not fixed", f"{path}.prescribed_velocity",
+                "E-KEY-MISSING")
+    owner = {}
+    for key in BOUNDARY_KEYS:
+        for boundary, value in (p.get(key) or {}).items():
+            at = f"{path}.{key}.{boundary}"
+            m3._check_name(plan, comp, boundary, at, "A prescribed velocity" if key == "prescribed_velocity"
+                           else "A traction")
+            if boundary in owner:
+                _refuse(f"{at}: {boundary!r} is also in {owner[boundary]}; give each boundary one condition", at)
+            owner[boundary] = key
+            _vector3(value, at, key)
+    if p.get("body_force_density") is not None:
+        _vector3(p["body_force_density"], f"{path}.body_force_density", "body_force_density")
+    for tag, (free, total) in sorted(t3.default_boundaries(plan, comp, list(owner), path).items()):
+        if free:
+            where = f"{path}.traction.{tag}"
+            text = (f"boundary {tag!r} has no condition: it is stress-free (traction 0 Pa), so fluid may cross it; "
+                    "give a wall prescribed_velocity [0, 0, 0] m/s") if free == total else (
+                    f"boundary {tag!r} is partly stress-free: {free} of {total} faces have no condition")
+            found = Diagnostic("I-DEFAULT-BOUNDARY", where, text)
+            if not any(d.code == found.code and d.path == found.path for d in doc.diagnostics):
+                doc.diagnostics.append(found)
+    if doc.si["study"] != {"type": "single"}:
+        _refuse(f'study: {kind} supports only {{"type": "single"}}', "study.type")
+    if doc.si["results"].get("plots"):
+        _refuse(f"results.plots: {kind} is headless; set results.plots to false", "results.plots")
+
+
+def _vector3(value, at, key):
+    if isinstance(value, (int, float)) or len(value) != 3:
+        _refuse(f"{at}: {key} is a global [x, y, z] vector of three entries", at, "E-VALUE-FORM")
+    out = tuple(float(v) for v in value)
+    if not all(np.isfinite(out)):
+        _refuse(f"{at}: {key} must be finite", at, "E-DOMAIN")
+    return out
+
+
+# ----------------------------------------------------------------------------- mesh and solver inputs
+
+def tagged_mesh(doc, mesh, built):
+    """``(mesh, {key: tag})``: ``mesh`` with each boundary name of the entry as a face tag (a name that is not a face
+    tag of the mesh is added as ``selection:<name>``, taken out of the tags it overlaps, so every exterior face keeps
+    exactly one tag). Refused: a name that selects no mesh face, two names that share a mesh triangle."""
+    name, p, path = _entry(doc)
+    faces_of, tag_of, extra = {}, {}, {}
+    for key in BOUNDARY_KEYS:
+        for boundary in p.get(key) or {}:
+            faces = thermal3d_natural.selection_faces(doc, mesh, built, boundary)
+            if not len(faces):
+                _refuse("selects no mesh face", f"{path}.{key}.{boundary}", "E-SELECTION-UNKNOWN")
+            faces_of[(key, boundary)] = faces
+    seen = {}
+    for (key, boundary), faces in faces_of.items():
+        for face in thermal3d_natural.face_keys(faces):
+            if face in seen:
+                other = seen[face]
+                at = f"{path}.{key}.{boundary}"
+                _refuse(f"{at}: {boundary!r} shares mesh faces with {other!r}; give each face one condition", at)
+            seen[face] = boundary
+    for (key, boundary), faces in faces_of.items():
+        tagged = mesh.tagged_faces.get(boundary)
+        if tagged is not None and thermal3d_natural.face_keys(tagged) == thermal3d_natural.face_keys(faces):
+            tag_of[boundary] = boundary
+        else:
+            tag_of[boundary] = f"selection:{boundary}"
+            extra[tag_of[boundary]] = faces
+    if extra:
+        mesh = copy.copy(mesh)
+        mesh.tagged_faces = m3._retagged(mesh.tagged_faces, extra)
+        mesh.boundary = {tag: np.unique(f) for tag, f in mesh.tagged_faces.items()}
+    return mesh, tag_of
+
+
+def split_corner_tetrahedra(mesh, tags):
+    """``(mesh, count)``: a copy of ``mesh`` in which each tetrahedron whose four vertices all lie on faces of ``tags``
+    (the prescribed-velocity tags) is split at its centroid into four, or ``mesh`` itself and 0.
+
+    Conforming: the four new tetrahedra keep the old faces, the new node is interior (no tag holds it), the region is
+    kept and the face tags are unchanged. Deterministic: tetrahedra in index order, each new node appended after the
+    mesh's nodes, the four new tetrahedra (the old one with vertex k replaced by the centroid, k = 0..3) appended in
+    that order. Only this kind's solve uses the split mesh."""
+    from galerkin.mesh3d import Mesh3D
+    held = set()
+    for tag in tags:
+        held.update(np.asarray(mesh.tagged_faces[tag], dtype=int).ravel().tolist())
+    tets = np.asarray(mesh.tets, dtype=int)
+    if not held:
+        return mesh, 0
+    mask = np.zeros(len(mesh.nodes), dtype=bool)
+    mask[sorted(held)] = True
+    corner = np.flatnonzero(mask[tets].all(axis=1))
+    if not len(corner):
+        return mesh, 0
+    nodes = np.asarray(mesh.nodes, dtype=float)
+    regions = np.asarray(mesh.regions)
+    keep = np.ones(len(tets), dtype=bool)
+    keep[corner] = False
+    added_nodes, added_tets, added_regions = [], [], []
+    for k, i in enumerate(corner.tolist()):
+        t = tets[i]
+        centre = len(nodes) + k
+        added_nodes.append(nodes[t].sum(axis=0) / 4.0)
+        for j in range(4):
+            new = t.copy()
+            new[j] = centre
+            added_tets.append(new)
+        added_regions += [regions[i]] * 4
+    split = Mesh3D(np.concatenate([nodes, np.array(added_nodes)]),
+                   np.concatenate([tets[keep], np.array(added_tets, dtype=int)]),
+                   regions=np.concatenate([regions[keep], np.array(added_regions, dtype=regions.dtype)]),
+                   region_names=list(mesh.region_names),
+                   tagged_faces={k: np.array(v, copy=True) for k, v in mesh.tagged_faces.items()})
+    return split, int(len(corner))
+
+
+def corner_rule(quadratic, prescribed):
+    """``({tag: velocity or callback}, {tag: {earlier tag: points}})``: a P2 point two tags hold keeps the value of the
+    tag written first. A tag sharing no point is handed on as its constant. ``quadratic`` is the
+    ``galerkin.QuadraticMesh3D`` the solve runs on."""
+    points_of = quadratic.nodes
+    claimed = {}                  # (x, y, z) -> (tag, value) of the first tag holding the point
+    out, taken = {}, {}
+    for tag, value in prescribed.items():
+        dofs = np.unique(np.asarray(quadratic.tagged_faces[tag]))        # six-node faces
+        points = [tuple(pt) for pt in np.asarray(points_of[dofs], dtype=float).tolist()]
+        earlier = {pt: claimed[pt] for pt in points if pt in claimed}
+        if earlier:
+            counts = {}
+            for owner, _v in earlier.values():
+                counts[owner] = counts.get(owner, 0) + 1
+            taken[tag] = counts
+            out[tag] = _callback(value, {pt: v for pt, (_o, v) in earlier.items()})
+        else:
+            out[tag] = value
+        for pt in points:
+            claimed.setdefault(pt, (tag, value))
+    return out, taken
+
+
+def _callback(value, override):
+    def velocity(points):
+        points = np.asarray(points, dtype=float).reshape(-1, 3)
+        out = np.empty((len(points), 3))
+        out[...] = value
+        for i, pt in enumerate(points.tolist()):
+            hit = override.get(tuple(pt))
+            if hit is not None:
+                out[i] = hit
+        return out
+    return velocity
+
+
+def solver_arguments(doc, quadratic, region_materials, tag_of):
+    """``(keyword arguments of the galerkin solve, corner points taken)`` of a validated document on the
+    ``galerkin.QuadraticMesh3D`` the solve runs on."""
+    _name, p, _path = _entry(doc)
+    materials = doc.si.get("materials") or {}
+    prescribed, taken = corner_rule(quadratic, {tag_of[b]: tuple(float(c) for c in v)
+                                                for b, v in p["prescribed_velocity"].items()})
+    traction = {tag_of[b]: tuple(float(c) for c in v) for b, v in (p.get("traction") or {}).items()}
+    body = p.get("body_force_density")
+    kwargs = {"dynamic_viscosity": {r: float(materials[m]["dynamic_viscosity"]) for r, m in region_materials.items()},
+              **({"mass_density": {r: float(materials[m]["mass_density"]) for r, m in region_materials.items()}}
+                 if p["type"] == NAVIER_STOKES else {}),
+              "prescribed_velocity": prescribed, "traction": traction or None,
+              "body_force_density": None if body is None else tuple(float(c) for c in body)}
+    return kwargs, taken
+
+
+def solve(doc, quadratic, kwargs):
+    """galerkin's solve of the document's type with ``kwargs`` (``solver_arguments``)."""
+    if _entry(doc)[1]["type"] == NAVIER_STOKES:
+        from galerkin.navier_stokes3d import solve_navier_stokes_3d
+        return solve_navier_stokes_3d(quadratic, **kwargs)
+    from galerkin.stokes3d import solve_stokes_3d
+    return solve_stokes_3d(quadratic, **kwargs)
+
+
+def check_size(mesh, quadratic):
+    unknowns = 3 * int(quadratic.num_nodes) + int(mesh.num_nodes)
+    if unknowns > MAXIMUM_UNKNOWNS:
+        _refuse(f"mesh.element_size: {int(quadratic.num_nodes):,} P2 velocity nodes × 3 + {int(mesh.num_nodes):,} "
+                f"pressure nodes = {unknowns:,} unknowns; the direct solve's limit is {MAXIMUM_UNKNOWNS:,}. Use a "
+                "larger mesh.element_size.", "mesh.element_size", "E-MESH-COUNT")
+
+
+def prepare(doc, mesh, route, built):
+    """``(solve mesh (Mesh3D), its QuadraticMesh3D, region materials, kwargs, corner points taken, split count)``
+    of a validated document on its built mesh: everything ``run`` hands to galerkin."""
+    from galerkin import QuadraticMesh3D
+    name, p, _path = _entry(doc)
+    tagged, tag_of = tagged_mesh(doc, mesh, built)
+    solve_mesh, split = split_corner_tetrahedra(tagged, [tag_of[b] for b in p["prescribed_velocity"]])
+    quadratic = QuadraticMesh3D(solve_mesh)
+    check_size(solve_mesh, quadratic)
+    region_materials = t3._region_materials(doc, mesh)
+    kwargs, taken = solver_arguments(doc, quadratic, region_materials, tag_of)
+    return solve_mesh, quadratic, region_materials, kwargs, taken, split, tag_of
+
+
+def run(doc, verbose=True):
+    doc.validate()
+    doc = doc.copy()
+    doc.validate()
+    name, p, path = _entry(doc)
+    t0 = time.perf_counter()
+    from .geometry_document import GeometryError
+    try:
+        mesh, route, built = t3.build(doc)
+    except GeometryError as exc:
+        raise DocumentError(str(exc), path=exc.path, code=exc.code) from exc
+    doc.diagnostics.extend(t3.mesh_diagnostics(doc, mesh, route, built))
+    solve_mesh, quadratic, region_materials, kwargs, taken, split, tag_of = prepare(doc, mesh, route, built)
+    t_mesh = time.perf_counter() - t0
+    start = time.perf_counter()
+    from galerkin.navier_stokes import NavierStokesConvergenceError
+    try:
+        solved = solve(doc, quadratic, kwargs)
+    except NavierStokesConvergenceError as exc:
+        history = getattr(exc, "history", ())
+        last = f"; last normalized residual {history[-1]:.3g}" if history else ""
+        raise DocumentError(f"{path}: the Navier–Stokes iteration does not converge ({exc}; {len(history)} steps"
+                            f"{last}); the Reynolds number may be too high for a start from the Stokes flow: lower the "
+                            "velocity or the density, or raise the viscosity", path=path, code="E-DOMAIN") from exc
+    except ValueError as exc:
+        raise DocumentError(f"{path}: {exc}", path=path, code="E-CONTRACT") from exc
+    result = Flow3DRunResult(doc, solve_mesh, route, region_materials, kwargs, taken, solved,
+                             {"mesh": t_mesh, "solve": time.perf_counter() - start}, [], split, tag_of)
+    from .thermal import log_lines_03
+    printed = [doc.summary(), *result.result_lines()]
+    result.log = log_lines_03(doc, printed)
+    if verbose:
+        print("\n".join(printed))
+    result.summary()
+    return result
+
+
+# ----------------------------------------------------------------------------- results
+
+@dataclass
+class Flow3DRunResult:
+    """A 3D flow result in SI: ``solved`` is galerkin's Stokes3DResult (or NavierStokes3DResult); ``mesh`` is the
+    ``galerkin.Mesh3D`` it was solved on (after ``split_corner_tetrahedra``, with the boundary names as face tags)."""
+    doc: Document
+    mesh: object
+    route: str
+    region_materials: dict
+    solver_arguments: dict
+    corner_points_taken_from: dict
+    solved: object
+    timings: dict
+    log: list
+    #: tetrahedra split at their centroid before the solve (``split_corner_tetrahedra``)
+    split_corner_tetrahedra: int = 0
+    #: boundary name -> the face tag galerkin was given
+    tag_of: dict = None
+
+    @property
+    def physics_type(self) -> str:
+        return _entry(self.doc)[1]["type"]
+
+    @property
+    def result_format(self) -> str:
+        return RESULT_FORMATS[self.physics_type]
+
+    @property
+    def field_layout(self) -> str:
+        return FIELD_LAYOUT
+
+    @property
+    def velocity(self) -> np.ndarray:
+        """(N + E, 3) m/s at the P2 nodes: the vertices, then the midpoints of ``edges``."""
+        return np.asarray(self.solved.velocity)
+
+    @property
+    def edges(self) -> np.ndarray:
+        return np.asarray(self.solved.edges)
+
+    @property
+    def pressure(self) -> np.ndarray:
+        """(N,) Pa at the vertices."""
+        return np.asarray(self.solved.pressure)
+
+    @property
+    def node_coordinates(self) -> np.ndarray:
+        return np.asarray(self.mesh.nodes, dtype=float)
+
+    def _by_name(self, values) -> dict:
+        return {b: values[t] for b, t in self.tag_of.items() if t in values}
+
+    @property
+    def volumetric_flow_rate(self) -> dict:
+        """{boundary name: outward m^3/s} for every name of the entry."""
+        return {b: float(v) for b, v in self._by_name(self.solved.volumetric_flow_rate).items()}
+
+    @property
+    def pressure_gauge(self) -> str:
+        """"zero mean" when every exterior face carries a prescribed velocity (galerkin then fixes the mean pressure),
+        else "set by the traction boundaries" (a stress-free face is one)."""
+        held = set()
+        for tag in self.solver_arguments["prescribed_velocity"]:
+            held |= thermal3d_natural.face_keys(np.asarray(self.mesh.tagged_faces[tag]))
+        exterior = thermal3d_natural.face_keys(np.asarray(self.mesh.boundary_faces()))
+        return "zero mean" if exterior <= held else "set by the traction boundaries"
+
+    def result_lines(self) -> list:
+        speed = np.linalg.norm(self.velocity, axis=1)
+        lines = [f"mesh: {len(self.mesh.nodes)} nodes, {len(self.mesh.tets)} tetrahedra, {len(self.edges)} edges "
+                 f"(P2 velocity, P1 pressure); {self.split_corner_tetrahedra} corner tetrahedra split",
+                 f"velocity magnitude up to {float(speed.max()):.8g} m/s; pressure {float(self.pressure.min()):.8g} "
+                 f"to {float(self.pressure.max()):.8g} Pa ({self.pressure_gauge})",
+                 "outward volumetric flow rate: " + ", ".join(f"{b} {v:.8g} m^3/s"
+                                                              for b, v in self.volumetric_flow_rate.items())]
+        if self.physics_type == NAVIER_STOKES:
+            history = self.solved.newton_residuals
+            lines.append(f"nonlinear steps: {int(self.solved.iteration_count)}" + (
+                f"; last normalized residual {float(history[-1]):.3g}" if history else
+                " (the Stokes start already meets the tolerance)"))
+        return lines
+
+    def arrays(self) -> dict:
+        return {"node_coordinates": self.node_coordinates,
+                "tetrahedra": np.asarray(self.mesh.tets, dtype=np.int64),
+                "tetrahedron_regions": np.asarray(self.mesh.regions, dtype=np.int64),
+                "edges": np.asarray(self.edges, dtype=np.int64),
+                "velocity": self.velocity, "pressure": self.pressure}
+
+    def field_specs(self) -> dict:
+        comps = ["x", "y", "z"]
+        n, m, e = len(self.mesh.nodes), len(self.mesh.tets), len(self.edges)
+        return {"node_coordinates": {"quantity": "node_coordinates", "location": "nodes", "shape": [n, 3],
+                                     "components": comps},
+                "tetrahedra": {"quantity": None, "location": "tetrahedron_connectivity", "shape": [m, 4]},
+                "tetrahedron_regions": {"quantity": None, "location": "tetrahedra", "shape": [m]},
+                "edges": {"quantity": None, "location": "edge_connectivity", "shape": [e, 2]},
+                "velocity": {"quantity": "velocity", "location": "p2_nodes_then_edge_midpoints", "shape": [n + e, 3],
+                             "components": comps},
+                "pressure": {"quantity": "pressure", "location": "nodes", "shape": [n]}}
+
+    def summary(self) -> dict:
+        vo = results_common.value_object
+        doc = self.doc
+        name, p, _path = _entry(doc)
+        s = self.solved
+        maps = results_common.field_maps(self.field_specs())
+        out = {"name": doc.si["name"], "physics_name": name, "physics_type": self.physics_type,
+               **results_common.envelope(doc, result_format=self.result_format, field_layout=self.field_layout,
+                                         timing_=results_common.timing(self.timings["mesh"], self.timings["solve"])),
+               **maps,
+               "mesh_route": self.route,
+               "region_names": list(self.mesh.region_names),
+               "regions": {r: {"material": self.region_materials[r],
+                               "tetrahedra": int(np.sum(np.asarray(self.mesh.regions) == i))}
+                           for i, r in enumerate(self.mesh.region_names)},
+               "mesh": {"nodes": int(len(self.mesh.nodes)), "tetrahedra": int(len(self.mesh.tets)),
+                        "edges": int(len(self.edges)), "boundary_tags": sorted(self.mesh.tagged_faces)},
+               "pressure_gauge": self.pressure_gauge,
+               "corner_points_taken_from": self.corner_points_taken_from,
+               "split_corner_tetrahedra": self.split_corner_tetrahedra,
+               "other_boundaries": "stress-free (traction 0)",
+               "minimum_pressure": vo(float(self.pressure.min()), "pressure"),
+               "maximum_pressure": vo(float(self.pressure.max()), "pressure"),
+               "volumetric_flow_rate": {b: vo(v, "volumetric_flow_rate")
+                                        for b, v in self.volumetric_flow_rate.items()},
+               "viscous_dissipation": vo(float(s.viscous_dissipation), "viscous_dissipation")}
+        shear = self._by_name(s.wall_shear_stress)
+        out["wall_shear_stress_range"] = {
+            b: {"minimum": vo(float(np.min(np.linalg.norm(v, axis=1))), "wall_shear_stress"),
+                "maximum": vo(float(np.max(np.linalg.norm(v, axis=1))), "wall_shear_stress")}
+            for b, v in shear.items() if b in p["prescribed_velocity"] and len(v)}
+        if self.physics_type == NAVIER_STOKES:
+            out["newton_residuals"] = [float(r) for r in s.newton_residuals]
+            out["iteration_count"] = int(s.iteration_count)
+        out["save_fields"] = doc.si["results"]["save_fields"]
+        results_common.dumps_summary(out)
+        return out
+
+    def save(self, outdir) -> Path:
+        """Write a result without overwriting or mixing earlier result files."""
+        outdir = Path(outdir)
+        reserved = ("summary.json", "model.json", "log.txt", "fields.npz")
+        existing = [n for n in reserved if (outdir / n).exists() or (outdir / n).is_symlink()]
+        if existing:
+            raise FileExistsError(f"{self.physics_type} output already contains result paths: {', '.join(existing)}; "
+                                  "choose a fresh output directory")
+        outdir.mkdir(parents=True, exist_ok=True)
+        summary = self.summary()
+        (outdir / "summary.json").write_text(results_common.dumps_summary(summary), encoding="utf-8")
+        (outdir / "log.txt").write_text("\n".join(self.log) + "\n", encoding="utf-8")
+        results_common.write_model_json(self.doc, outdir / "model.json")
+        if self.doc.si["results"]["save_fields"]:
+            np.savez_compressed(outdir / "fields.npz", **self.arrays(), result_format=np.array(self.result_format),
+                                field_layout=np.array(self.field_layout),
+                                metadata_json=results_common.metadata_json(summary))
+        return outdir
+
+
+def summary_text(doc) -> str:
+    doc.validate()
+    from .thermal import _authored
+    name, p, path = _entry(doc)
+    kind = p["type"]
+    comp = doc.component
+    route = "meshine.extrude" if t3.is_extrude_route(comp) else "meshloom"
+    loads = ["prescribed velocity " + ", ".join(f"{t} {_authored(doc, f'{path}.prescribed_velocity.{t}')}"
+                                                for t in p["prescribed_velocity"])]
+    if p.get("traction"):
+        loads.append("traction " + ", ".join(f"{t} {_authored(doc, f'{path}.traction.{t}')}" for t in p["traction"]))
+    if p.get("body_force_density") is not None:
+        loads.append(f"body_force_density {_authored(doc, f'{path}.body_force_density')}")
+    return "\n".join([
+        f"{doc.si['name']} (openphysics 0.3)",
+        f"  physics {name}: {kind}, steady {'Navier–Stokes' if kind == NAVIER_STOKES else 'creeping'} flow in a 3d "
+        "component, Taylor–Hood P2–P1 tetrahedra, direct solve",
+        f"  component {comp.name}: {len(comp.features)} feature(s), mesh route {route}; element_size "
+        f"{_authored(doc, 'mesh.element_size')}",
+        f"  {'; '.join(loads)}; other exterior faces stress-free; a point two prescribed_velocity names hold takes the "
+        "first name's value",
+        "  output: velocity (m/s, P2), pressure (Pa, P1), flow rate per boundary, wall shear, dissipation"])
+
+
+#: the kind this module registers; the built-in provider openphysics-fem reads it here
+KIND = register(PhysicsKind(
+    name=KIND_NAME, types=frozenset(TYPES), precedence=51,
+    validate=validate, run=run, summary=summary_text, result_types=(Flow3DRunResult,), fresh_output=True,
+    stage_refusal="{stage} is not a flow stage; use run(document) for 3D flow", slots=flow3d_slots(),
+    forms_03=frozenset({"v1"}), refuse_03=_refuse_03, geometry_3d=True))
