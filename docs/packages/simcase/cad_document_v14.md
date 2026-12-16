@@ -427,14 +427,17 @@ tetrahedron, once per operator; factorization 9.9e-12 × F^1.56 s; back-substitu
 factor entry plus 0.4 to 0.6 µs per tetrahedron. The model takes the upper ends. It holds only where the
 factorization is kept (no table on E, the direct path); the conjugate-gradient path and a table on E keep
 version 12's term. The estimate runs before meshing, where the path is known to be direct only when
-3N ≤ 10 000 (version 12 section 15). Where the path is not known, the structure part is the larger of
-this model and version 12's structural term times I, as the memory advice takes the larger of the two
-paths. Version 12's term times I counts a solve per iteration of every interval, so for a transient study
-it can be larger than the earlier rule of version 12's term times the per-interval count. The effect on
-the estimate therefore depends on the run: it lowers the time of a steady run and of a run whose path is
-known to be direct; it can raise the time of a transient run, since it counts the solves the run
-actually makes; and it changes little for a large run whose path is not known before meshing. The time
-only warns.
+3N ≤ 10 000 (version 12 section 15), with N the nodes of the structure's mesh; the model takes the place
+of the structural term only there. Where the path is not known (3N above 10 000), the structure part keeps
+the rule of the conjugate-gradient path, version 12's structural term times the iteration count of this
+section (the typical or worst count per interval, not I). Above 10 000 free unknowns galerkin factors only
+a body that reaches far from its supports or has a spring interface, which is not known before meshing,
+and there the model's factorization term (F^1.56, fitted on the cube and the plate) grows faster than
+any run measured at those sizes. The model's effect on the estimate is therefore one-sided: it lowers the
+time of a run whose path is known to be direct and whose E has no table, and leaves every other run's
+time as version 14 gave it before the model. A body that galerkin factors above 10 000 free unknowns is
+timed by version 12's term as before; that it is not timed by this model is a limit of the estimate, not
+measured here. The time only warns.
 
 **Time warning.** Nothing is refused for its estimated time (a decision of the user, stage 7b). Studio
 warns instead, beside the estimate it shows before a run is started, when the typical time exceeds the
