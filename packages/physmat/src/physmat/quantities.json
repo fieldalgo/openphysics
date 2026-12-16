@@ -3592,6 +3592,39 @@
    "places": ["document", "api", "result"],
    "description": {"en": "Coefficient of the stiffness matrix in Rayleigh damping.", "ko": "레일리 감쇠에서 강성행렬에 곱하는 계수."}
   },
+  "modal_damping_ratio": {
+   "dimension": {},
+   "unit": "1",
+   "menu": ["1"],
+   "kind": "ordinary",
+   "rank": ["scalar"],
+   "domain": {"min_exclusive": "0"},
+   "band": null,
+   "places": ["api", "result"],
+   "description": {"en": "Fraction of critical damping of each structural mode (one value or one per mode).", "ko": "각 구조 모드의 임계 감쇠 대비 비율(한 값 또는 모드마다 한 값)."}
+  },
+  "excitation_direction": {
+   "dimension": {},
+   "unit": "1",
+   "menu": ["1"],
+   "kind": "ordinary",
+   "rank": ["vector"],
+   "domain": null,
+   "band": null,
+   "places": ["api"],
+   "description": {"en": "Cartesian direction of a uniform base excitation; normalized to unit length.", "ko": "균일 기저 가진의 직교좌표 방향. 단위 길이로 정규화됨."}
+  },
+  "base_acceleration_spectral_density": {
+   "dimension": {"L": 2, "T": -3},
+   "unit": "m^2/s^3",
+   "menu": ["m^2/s^3"],
+   "kind": "ordinary",
+   "rank": ["scalar"],
+   "domain": {"min_exclusive": "0"},
+   "band": null,
+   "places": ["api", "result"],
+   "description": {"en": "One-sided power spectral density of the base acceleration, (m/s^2)^2/Hz.", "ko": "기저 가속도의 단측 파워 스펙트럼 밀도, (m/s^2)^2/Hz."}
+  },
   "mass_normalized_displacement": {
    "dimension": {"M": -0.5},
    "unit": "1/kg^(1/2)",

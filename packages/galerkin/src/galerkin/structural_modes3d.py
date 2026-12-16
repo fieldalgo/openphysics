@@ -5,14 +5,11 @@ from dataclasses import dataclass
 from types import MappingProxyType
 
 import numpy as np
-from scipy import linalg, sparse
-from scipy.sparse.linalg import eigsh
 
-from . import _elasticity3d
+from . import _elasticity3d, _structural_eigen
 from ._public import ResultSurface, refuse_text
 from ._tetra_materials import region_property
 from .core.checks import positive_integer
-from .core.eigen import arpack_rng
 
 __all__ = ["StructuralModes3DResult", "solve_structural_modes_3d"]
 
@@ -28,44 +25,6 @@ class StructuralModes3DResult(ResultSurface):
     BASIS = "3d"
     UNITS = MappingProxyType({"frequency": "Hz", "mass_normalized_displacement": "1/kg^(1/2)",
                               "relative_residual": "1"})
-
-
-def _solve_block(stiffness, mass, count):
-    size = stiffness.shape[0]
-    # Use a direct symmetric solver for tiny pencils or a requested full spectrum.
-    if size <= 96 or count == size:
-        values, vectors = linalg.eigh(stiffness.toarray(), mass.toarray(),
-                                      subset_by_index=(0, count - 1))
-    else:
-        values, vectors = eigsh(stiffness, k=count, M=mass, sigma=0.0, which="LM",
-                                v0=np.random.default_rng(0).standard_normal(size),
-                                **arpack_rng("eigsh"))
-    order = np.argsort(values)
-    values, vectors = values[order], vectors[:, order]
-    return values, vectors
-
-
-def _lowest_modes(stiffness, mass, count):
-    # Separate uncoupled blocks before using Lanczos: a single starting vector
-    # can miss copies of an exactly repeated eigenvalue on identical solids.
-    graph = stiffness.astype(bool) + mass.astype(bool)
-    blocks, labels = sparse.csgraph.connected_components(graph, directed=False)
-    if blocks == 1:
-        return _solve_block(stiffness, mass, count)
-    ordering = np.argsort(labels, kind="stable")
-    groups = np.split(ordering, np.flatnonzero(np.diff(labels[ordering])) + 1)
-    solutions = []
-    candidates = []
-    for block, dofs in enumerate(groups):
-        values, vectors = _solve_block(stiffness[dofs][:, dofs], mass[dofs][:, dofs],
-                                       min(count, len(dofs)))
-        solutions.append(vectors)
-        candidates.extend((value, block, mode) for mode, value in enumerate(values))
-    lowest = sorted(candidates)[:count]
-    vectors = np.zeros((len(labels), count))
-    for column, (_, block, mode) in enumerate(lowest):
-        vectors[groups[block], column] = solutions[block][:, mode]
-    return np.array([value for value, _, _ in lowest]), vectors
 
 
 def solve_structural_modes_3d(mesh, *, youngs_modulus, poisson_ratio, mass_density,
@@ -91,7 +50,7 @@ def solve_structural_modes_3d(mesh, *, youngs_modulus, poisson_ratio, mass_densi
     stiffness = _elasticity3d.stiffness_matrix(mesh, gradients, volumes, shear, lame)[free][:, free]
     mass = _elasticity3d.mass_matrix(mesh, density)[free][:, free]
 
-    values, vectors = _lowest_modes(stiffness, mass, count)
+    values, vectors = _structural_eigen.lowest_modes(stiffness, mass, count)
     if not np.all(np.isfinite(values) & (values > 0)):
         raise ValueError("expected finite positive eigenvalues for a supported solid")
 

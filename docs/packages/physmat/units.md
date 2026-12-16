@@ -413,6 +413,9 @@ Selected menus:
 | `activation_energy` (Arrhenius Q) | J/mol | `J/mol kJ/mol` |
 | `turn_count` (turns of a stranded coil; a count > 0) | 1 | a bare whole number |
 | `outside_distance_limit` (how far a point may lie outside its body's source mesh in a [field transfer](../galerkin/coupling.md#transfer-between-tetrahedral-meshes); at least 0) | m | `pm nm Angstrom um mm cm m km in mil` |
+| `base_acceleration_spectral_density` (one-sided base-acceleration PSD, (m/s²)²/Hz, of [random vibration](../galerkin/random_vibration3d.md); > 0) | m^2/s^3 | `m^2/s^3` |
+| `modal_damping_ratio` (fraction of critical damping per structural mode; > 0) | 1 | `1` |
+| `excitation_direction` (direction of a uniform base excitation; normalized) | 1 | `1` |
 | `propagation_loss` | dB/m | `dB/m dB/cm dB/mm` |
 | `relative_humidity` | 1 | a bare number, `%` |
 
