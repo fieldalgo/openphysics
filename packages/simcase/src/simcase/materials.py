@@ -4,7 +4,8 @@
 """Material references of a format 0.3 document (rule 2.6).
 
 A material reference is a local name, which resolves only to its record in ``materials``, or
-``physmat:<Name>``, matched exactly against ``physmat.names()`` (no case folding, no aliases). Which library references a document may use is its kind's
+``physmat:<Name>``, matched exactly against ``physmat.names()`` and ``physmat.thermomechanical_names()``
+(no case folding, no aliases); a thermal and mechanical record has no optical model (``is_thermomechanical``). Which library references a document may use is its kind's
 policy: ``any``, ``vacuum`` (only ``physmat:vacuum``) or ``none``. A local name is any
 non-empty string without ``:``. ``check_record_model`` checks the Sellmeier model form of
 ``refractive_index`` beyond what each of its values checks on its own.
@@ -38,13 +39,26 @@ def _fold(text: str) -> str:
     return "".join(ch for ch in text.lower() if ch.isalnum())
 
 
+def library_names() -> list[str]:
+    """Every name a ``physmat:`` reference may take: the optical records, then the thermal and mechanical ones."""
+    return physmat.names() + physmat.thermomechanical_names()
+
+
+def is_thermomechanical(name: str) -> bool:
+    """True for a library name of the thermal and mechanical records (no optical model)."""
+    return name in physmat.thermomechanical_names()
+
+
 def _folded_library_name(name: str) -> str | None:
     """The library name ``name`` matches when case, spaces and punctuation are ignored, or through one of the
-    record's other names (``aliases``). physmat.material matches exactly; this is simcase's own suggestion."""
+    record's other names (``aliases``). physmat.material matches exactly; this is simcase's own suggestion.
+    An optical record is preferred; a thermal and mechanical record is tried when none matches."""
     key, found = _fold(name), None
     for library_name in physmat.names():
         if key in {_fold(n) for n in (library_name, *physmat.material(library_name).aliases)}:
             found = library_name                       # the last record wins, as physmat's folded look-up did
+    if found is None:
+        found = next((n for n in physmat.thermomechanical_names() if _fold(n) == key), None)
     return found
 
 
@@ -55,7 +69,7 @@ def _library_hints(name: str) -> list[str]:
         hints.append(folded)                           # case and the library's own aliases
     if name.lower() == "air":
         hints += ["vacuum", "standard_air"]
-    hints += difflib.get_close_matches(name, physmat.names(), n=2, cutoff=0.6)
+    hints += difflib.get_close_matches(name, library_names(), n=2, cutoff=0.6)
     return list(dict.fromkeys(hints))
 
 
@@ -71,12 +85,13 @@ def resolve_reference(ref, local: dict, path: str, policy: str) -> tuple[tuple |
         return None, [Diagnostic("E-VALUE-FORM", path, "a material reference is a local name or \"physmat:<Name>\"")]
     if ref.startswith(LIBRARY_PREFIX):
         name = ref[len(LIBRARY_PREFIX):]
-        if name not in physmat.names():
+        if name not in library_names():
             hints = _library_hints(name)
             msg = f'"{ref}" is not a physmat library material; names are matched exactly, without aliases.'
             if hints:
                 msg += " Did you mean " + " or ".join(f'"{LIBRARY_PREFIX}{h}"' for h in hints) + "?"
             msg += f" Library names: {' '.join(physmat.names())}."
+            msg += f" Thermal and mechanical: {' '.join(physmat.thermomechanical_names())}."
             return None, [Diagnostic("E-LIBRARY-UNKNOWN", path, msg, suggestions=_ref_suggestions(hints))]
         if policy == "none":
             return None, [Diagnostic("E-CONTRACT", path,
@@ -91,7 +106,7 @@ def resolve_reference(ref, local: dict, path: str, policy: str) -> tuple[tuple |
         return ("local", ref), []
     msg = f'material "{ref}" has no record in materials; a bare name is local only.'
     hints = [] if policy == "none" else _library_hints(ref)
-    if ref in physmat.names() and ref not in hints:
+    if ref in library_names() and ref not in hints:
         hints.insert(0, ref)
     if hints and policy != "none":
         msg += " For the library material write " + " or ".join(f'"{LIBRARY_PREFIX}{h}"' for h in hints) + "."
@@ -111,6 +126,16 @@ def library_constant(name: str, key: str) -> float | None:
     if prop is None or prop.unit != unit or isinstance(prop.value, bool) or not isinstance(prop.value, (int, float)):
         return None
     return float(prop.value)
+
+
+def library_value_note(name: str, key: str) -> str:
+    """How the summary describes a constant library value: an optical record's 300 K handbook value, or a
+    thermal and mechanical record's sourced constant with its reference temperature and relative uncertainty."""
+    if not is_thermomechanical(name):
+        return "physmat, constant 300 K handbook value"
+    prop = physmat.material(name).properties[_LIBRARY_PROPERTY[key][0]]
+    return (f"physmat, constant at {prop.reference_temperature:g} K, relative uncertainty "
+            f"{prop.relative_uncertainty:.1%}")
 
 
 def library_property_note(name: str, key: str) -> str:
