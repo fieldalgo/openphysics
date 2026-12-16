@@ -141,6 +141,7 @@ ROWS_7D = [
 #: (typical before, typical after, worst before, worst after). It changes only where the structure's 3N is at
 #: most 10 000 (the path known to be direct); CE8 at h 0.25 and TR4's three finer levels keep version 14's.
 #: Before is version 14's rule on this branch's parent (the fill and saved-interval changes do not touch time).
+#: After also caps the typical count at the study's iterations (v14 section 9): CR4's row, iterations 1.
 COUPLED_TIMES = {
     ('CE7#5:run', 2): (7.9, 5.6, 49.7, 29.9),
     ('CE9#3:run', 2): (7.9, 5.6, 49.7, 29.9),
@@ -148,7 +149,7 @@ COUPLED_TIMES = {
     ('CE8#7:converge_space', 0.5): (10.6, 8.5, 71.4, 54.3),
     ('CE8#7:converge_space', 0.25): (68.7, 68.7, 555.7, 555.7),
     ('C3F#4:run', 2): (15.7, 13.2, 76.8, 62.9),
-    ('CR4#13:refused', 1): (3.3, 3.0, 2.4, 2.4),
+    ('CR4#13:refused', 1): (3.3, 2.4, 2.4, 2.4),
     ('CR6#5:refused', 2): (7.9, 5.6, 49.7, 29.9),
     ('TR4 h1', None): (39.3, 31.0, 294.9, 224.0),
     ('TR4 h0.7071', None): (103.0, 103.0, 825.9, 825.9),
