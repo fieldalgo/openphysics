@@ -156,7 +156,8 @@ an entry whose mesh has no curve tolerance (neither its study nor the run gives 
   "Results kept per saved interval"), with T the tetrahedra of the structure's mesh.
 - **`time_s`** is `Σ over the meshes of (2.2 + version 12's terms for the parts on that mesh)`. The base
   of 2.2 s is counted per mesh, since each mesh is one more replay and meshing. For a coupled study only
-  the solve terms are multiplied by its iteration count, as version 14's estimate does, and each mesh's
+  the solve terms are multiplied by its iteration count (the typical count at most the study's
+  `iterations`), as version 14's estimate does, and each mesh's
   2.2 s is counted once. Where version 14 times the structure with its factorization kept (section 9,
   "The structure's time when its factorization is kept"), that structure part takes the place of the
   structural term times the iteration count where it applies (3N ≤ 10 000), with T, N and F those of the
