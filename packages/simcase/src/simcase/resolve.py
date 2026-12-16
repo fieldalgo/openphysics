@@ -847,7 +847,7 @@ class _Walker:
                     self.extend(from_exception(exc), ["geometry"])
 
     def materials(self) -> None:
-        from .materials import datum_diagnostic, resolve_reference
+        from .materials import datum_diagnostic, is_thermomechanical, resolve_reference
         policy = self.table.policy()
         local = self.tree.get("materials") if isinstance(self.tree.get("materials"), dict) else {}
         for path, value in self.refs:
@@ -855,6 +855,11 @@ class _Walker:
             target, found = resolve_reference(value, local, where, policy.get("library", "none"))
             self.extend(found, path)
             if target is None:
+                continue
+            if target[0] == "library" and is_thermomechanical(target[1]) and not policy.get("library_properties"):
+                self.add(Diagnostic("E-CONTRACT", where, f'{where}: "physmat:{target[1]}" is a thermal and '
+                                    "mechanical record without an optical model, and this physics reads no "
+                                    "library property; write a local record in materials"), path)
                 continue
             self.r.refs[where] = target
             if target[0] == "library":

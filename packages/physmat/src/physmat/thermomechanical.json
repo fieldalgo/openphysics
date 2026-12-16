@@ -1,0 +1,8 @@
+{"format": 1, "reference_temperature": 293.15,
+ "tolerances": {
+  "R": {"density": 0.005, "thermal_conductivity": 0.02, "specific_heat": 0.01},
+  "M": {"density": 0.01, "thermal_conductivity": 0.10, "specific_heat": 0.03, "youngs_modulus": 0.05, "poisson_ratio": 0.02, "thermal_expansion": 0.05},
+  "A": {"density": 0.02, "thermal_conductivity": 0.15, "specific_heat": 0.05, "youngs_modulus": 0.15, "poisson_ratio": 0.03, "thermal_expansion": 0.10},
+  "C": {"density": 0.02, "thermal_conductivity": 0.15, "specific_heat": 0.05, "youngs_modulus": 0.10, "poisson_ratio": 0.03, "thermal_expansion": 0.15},
+  "G": {"density": 0.05, "thermal_conductivity": 0.30, "specific_heat": 0.15, "youngs_modulus": 0.30, "poisson_ratio": 0.05, "thermal_expansion": 0.30}},
+ "materials": []}

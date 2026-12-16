@@ -1,0 +1,150 @@
+# Copyright 2026 Yongha Kim (FieldAlgo)
+# SPDX-License-Identifier: Apache-2.0
+"""The sourced thermal and mechanical records (physmat.thermomechanical_names()).
+
+T1 units closure, T2 provenance and the two-source acceptance rule recomputed from the
+stored numbers (independently of the loader), T3 the 19 earlier records unchanged
+(library_properties_64dd918.json, written from main 64dd918 before this change), T4
+disjoint names. The simcase document checks are tests/simcase/test_physmat_thermomechanical.py.
+"""
+import json
+from importlib import resources
+from pathlib import Path
+
+import pytest
+
+import physmat
+from physmat.units import q, quantity
+
+KEYS = {"density": ("mass_density", "kg/m^3"), "thermal_conductivity": ("thermal_conductivity", "W/(m K)"),
+        "specific_heat": ("specific_heat_capacity", "J/(kg K)"), "youngs_modulus": ("youngs_modulus", "Pa"),
+        "poisson_ratio": ("poisson_ratio", "-"), "thermal_expansion": ("linear_expansion_coefficient", "1/K")}
+
+# The pre-registered tolerances, written here again so that the test does not read them from the data file.
+TOLERANCE = {
+    "R": {"density": 0.005, "thermal_conductivity": 0.02, "specific_heat": 0.01},
+    "M": {"density": 0.01, "thermal_conductivity": 0.10, "specific_heat": 0.03, "youngs_modulus": 0.05,
+          "poisson_ratio": 0.02, "thermal_expansion": 0.05},
+    "A": {"density": 0.02, "thermal_conductivity": 0.15, "specific_heat": 0.05, "youngs_modulus": 0.15,
+          "poisson_ratio": 0.03, "thermal_expansion": 0.10},
+    "C": {"density": 0.02, "thermal_conductivity": 0.15, "specific_heat": 0.05, "youngs_modulus": 0.10,
+          "poisson_ratio": 0.03, "thermal_expansion": 0.15},
+    "G": {"density": 0.05, "thermal_conductivity": 0.30, "specific_heat": 0.15, "youngs_modulus": 0.30,
+          "poisson_ratio": 0.05, "thermal_expansion": 0.30},
+}
+
+NAMES = ["copper", "aluminum", "aluminum_6061_t6", "gold", "silver", "nickel", "tin", "sac305",
+         "stainless_steel_304", "structural_steel", "ti6al4v", "silicon", "fused_silica", "alumina_96",
+         "aluminum_nitride", "silicon_carbide", "fr4_in_plane", "fr4_through_thickness", "polyimide",
+         "epoxy_mold_compound_generic", "underfill_generic", "dry_air", "liquid_water"]
+FLUIDS = {"dry_air", "liquid_water"}
+
+
+def _raw():
+    text = resources.files("physmat").joinpath("thermomechanical.json").read_text(encoding="utf-8")
+    return json.loads(text)
+
+
+def _values():
+    for record in _raw()["materials"]:
+        for key, entry in record["properties"].items():
+            yield record, key, entry
+
+
+def test_the_registered_materials_in_order_with_their_classes():
+    raw = _raw()
+    assert physmat.thermomechanical_names() == NAMES
+    assert raw["reference_temperature"] == 293.15 and raw["tolerances"] == TOLERANCE
+    for record in raw["materials"]:
+        assert record["class"] == ("R" if record["name"] in FLUIDS else record["class"])
+        assert record["class"] in TOLERANCE and record["description"]
+        allowed = set(TOLERANCE[record["class"]])
+        assert set(record["properties"]) <= allowed and set(record.get("not_entered", {})) <= allowed
+        assert not set(record["properties"]) & set(record.get("not_entered", {}))
+
+
+def test_t1_units_close_on_the_registry_and_values_lie_in_its_bands():
+    for record, key, entry in _values():
+        name, unit = KEYS[key]
+        assert entry["unit"] == unit, (record["name"], key)
+        if unit == "-":
+            assert quantity(name).unit == "1"
+            si = q(float(entry["value"]), name)
+        else:
+            assert q(f"1 {unit}", name) == 1.0
+            si = q(f"{float(entry['value'])!r} {unit}", name)
+        assert si == float(entry["value"])                 # the stored number is already SI
+        band = quantity(name).band or {}
+        lo, hi = band.get("abs_range") or band.get("range")
+        assert float(lo) <= abs(si) <= float(hi), (record["name"], key, si)
+
+
+def test_t2_every_value_has_its_sources_and_meets_the_two_source_rule():
+    counted = {"entered": 0, "wide": 0}
+    for record, key, entry in _values():
+        where = (record["name"], key)
+        for field in ("source", "condition"):
+            assert isinstance(entry[field], str) and entry[field].strip(), where
+        second = entry["second"]
+        for field in ("source", "condition"):
+            assert isinstance(second[field], str) and second[field].strip(), where
+        assert second["source"] != entry["source"], where
+        a, b = float(entry["value"]), float(second["value"])
+        s = abs(a - b) if key == "poisson_ratio" else abs(a - b) / ((a + b) / 2)
+        tol = TOLERANCE[record["class"]][key]
+        assert s <= 2 * tol, (where, s, tol)               # rule 3: nothing beyond twice the tolerance enters
+        prop = physmat.material(record["name"]).properties[key]
+        stated = entry.get("stated_relative_uncertainty") or 0.0
+        expected = max(s / a if key == "poisson_ratio" else s, stated)
+        assert prop.relative_uncertainty == pytest.approx(expected, rel=1e-12) and prop.relative_uncertainty > 0, where
+        assert ("(wide:" in prop.cross_check) is (s > tol), where
+        counted["wide" if s > tol else "entered"] += 1
+        assert prop.value == a and prop.unit == entry["unit"] and prop.reference_temperature == 293.15
+        assert prop.source.startswith(entry["source"]) and prop.condition == entry["condition"]
+        assert prop(temperature=293.15) == a
+    for record in _raw()["materials"]:
+        for key, why in record.get("not_entered", {}).items():
+            assert why["reason"].strip() and key not in physmat.material(record["name"]).properties
+    print("entered", counted)
+
+
+def test_t3_the_earlier_records_are_unchanged():
+    snapshot = json.loads(Path(__file__).with_name("library_properties_64dd918.json").read_text(encoding="utf-8"))
+    assert physmat.names() == snapshot["names"]
+    for name, props in snapshot["properties"].items():
+        material = physmat.material(name)
+        assert sorted(material.properties) == sorted(props), name
+        for key, want in props.items():
+            prop = material.properties[key]
+            assert (prop.unit, prop.source) == (want["unit"], want["source"]), (name, key)
+            if "value" in want:
+                assert prop.value == want["value"], (name, key)
+            else:
+                for temperature, value in want["model_at"].items():
+                    assert float(prop(temperature=float(temperature))) == value, (name, key, temperature)
+            assert prop.reference_temperature is None and prop.cross_check == "" and prop.relative_uncertainty is None
+
+
+def test_t4_names_are_disjoint_and_exact():
+    assert not set(physmat.names()) & set(physmat.thermomechanical_names())
+    for name in physmat.thermomechanical_names():
+        material = physmat.material(name)
+        assert material.name == name and material.optical is None and material.description
+        assert material.datum_temperature is None and not material.datum_assumed
+        with pytest.raises(ValueError, match="no optical model"):
+            material.refractive_index(vacuum_wavelength=1.55e-6)
+    with pytest.raises(KeyError, match="thermal and mechanical"):
+        physmat.material("Copper")                          # exact names, no case folding
+
+
+def test_fluids_are_thermal_only_and_solids_carry_what_their_sources_support():
+    for name in FLUIDS:
+        assert set(physmat.material(name).properties) <= {"density", "thermal_conductivity", "specific_heat"}
+    for record in _raw()["materials"]:
+        entered = set(record["properties"]) | set(record.get("not_entered", {}))
+        assert entered == set(TOLERANCE[record["class"]]), record["name"]   # every property is decided
+
+
+def test_property_refuses_a_text_reference_temperature():
+    with pytest.raises(TypeError, match="SI numbers only"):
+        physmat.Property(1.0, "-", reference_temperature="293 K")

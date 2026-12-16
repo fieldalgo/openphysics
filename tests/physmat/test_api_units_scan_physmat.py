@@ -47,6 +47,8 @@ STRING_CASES = {
         lambda: (_material("Cu").property, {"key": "thermal_conductivity", "temperature": 300.0}),
     "physmat._material:Property.__call__":
         lambda: (_material("Cu").properties["thermal_conductivity"], {"temperature": 77.0}),
+    "physmat._material:Property":
+        lambda: (__import__("physmat").Property, {"value": 1.0, "unit": "-", "reference_temperature": 293.15}),
     "physmat._api:ciddor_air": lambda: (__import__("physmat").ciddor_air, _air()),
     "physmat._api:metal_thermal_conductivity":
         lambda: (__import__("physmat").metal_thermal_conductivity,
@@ -124,7 +126,7 @@ def test_physmat_allowlist_is_empty_and_its_clauses_apply(rules):
 def test_deferred_entries_name_their_closing_condition(rules):
     deferred = {e.name for e in rules.structural.values() if e.category == api_scan.DEFERRED}
     assert deferred == {"properties", "aliases", "datum_temperature", "datum_assumed", "value", "unit",
-                        "valid_vacuum_wavelength"}
+                        "valid_vacuum_wavelength", "condition", "cross_check", "relative_uncertainty", "description"}
     for name in deferred | {"optical", "metal"}:
         e = rules.structural[name]
         # unit also covers galerkin.coupling's Field(..., unit=...) (L2 commit 8; spec 1.2 F4 defers its quantity=)

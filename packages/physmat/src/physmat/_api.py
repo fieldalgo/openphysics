@@ -8,7 +8,9 @@ refuses a ``str`` ("SI numbers only"). Each function converts its SI values to t
 of a kernel of ``physmat.kernels`` (micrometres, degrees Celsius, ppm) with the decimal
 rule of ``physmat._si`` and builds or calls that kernel unchanged:
 
-- ``material(name)``, ``names()``: the built-in library, exact names;
+- ``material(name)``, ``names()``, ``thermomechanical_names()``: the built-in library, exact
+  names (``names()`` lists the optical records, ``thermomechanical_names()`` the sourced
+  thermal and mechanical records; ``material`` finds both);
 - ``ciddor_air(...)``: moist air at chosen conditions (kelvin, pascal, mole fraction);
 - ``metal_thermal_conductivity(metal, ...)``: the Hust and Lankford (1984) equation;
 - ``constant_model(...)`` and ``sellmeier_model(...)``: optical models of the two forms a
@@ -20,25 +22,33 @@ from __future__ import annotations
 import math
 from fractions import Fraction
 
-from . import _si, air, library, thermal
+from . import _si, _thermomechanical, air, library, thermal
 from ._material import Material
 from .dispersion import Constant, OutOfRange, Sellmeier
 
 
 def names() -> list[str]:
-    """The names of the built-in materials (``physmat.material`` takes exactly these)."""
+    """The names of the built-in optical materials (``physmat.material`` takes exactly these, and the
+    names of ``thermomechanical_names()``)."""
     return library.names()
+
+
+def thermomechanical_names() -> list[str]:
+    """The names of the built-in thermal and mechanical materials: no optical model; density, thermal
+    conductivity, specific heat, Young's modulus, Poisson's ratio and thermal expansion as constants at
+    293.15 K, each with its source, condition, relative uncertainty and an independent cross-check."""
+    return _thermomechanical.names()
 
 
 def material(name: str) -> Material:
     """The built-in material ``name``, matched exactly (no case folding, no aliases)."""
     if not isinstance(name, str):
         raise TypeError(f"a material name is a str, not {type(name).__name__}")
-    try:
-        return library.BY_NAME[name]
-    except KeyError:
+    found = library.BY_NAME.get(name) or _thermomechanical.BY_NAME.get(name)
+    if found is None:
         raise KeyError(f"unknown material {name!r}; names are exact (no case folding, no aliases); "
-                       f"available: {library.names()}") from None
+                       f"available: {library.names()}; thermal and mechanical: {_thermomechanical.names()}")
+    return found
 
 
 def ciddor_air(*, temperature, absolute_pressure, relative_humidity, co2_mole_fraction, vapor_pressure=None,
