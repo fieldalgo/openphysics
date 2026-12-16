@@ -57,6 +57,7 @@ def test_the_frozen_table_equals_its_generator():
                               "em.tm0_axisymmetric": ["em.tm0_axisymmetric"],
                               "flow2d": ["flow.navier_stokes2d", "flow.stokes2d"],
                               "em.electrostatics2d": ["em.electrostatics2d"],
+                              "em.magnetostatics2d": ["em.magnetostatics2d"],
                               "thermal.steady3d": ["thermal.steady3d"],
                               "thermal.transient3d": ["thermal.transient3d"], "joule3d": ["joule.steady3d", "joule.transient3d"],
                               "mechanics.thermoelastic3d": ["mechanics.thermoelastic3d"],

@@ -1,0 +1,39 @@
+{
+  "openphysics": "0.3",
+  "name": "Go and return busbars in a flux-wall box",
+  "geometry": {
+    "version": 1,
+    "components": {
+      "busbars": {
+        "dimension": "2d",
+        "length_unit": "mm",
+        "depth": "100 mm",
+        "domain": {"xmin": 0, "xmax": 20, "ymin": 0, "ymax": 10},
+        "background": {"material": "air"},
+        "features": [
+          {"name": "go", "type": "rect", "x": 6, "y": 4, "w": 3, "h": 2, "material": "copper"},
+          {"name": "return", "type": "rect", "x": 11, "y": 4, "w": 3, "h": 2, "material": "copper"}
+        ]
+      }
+    }
+  },
+  "materials": {
+    "air": {"relative_permeability": 1},
+    "copper": {"relative_permeability": 1, "source": "document value (nonmagnetic)"}
+  },
+  "physics": {
+    "field": {
+      "type": "em.magnetostatics2d",
+      "conductors": {
+        "go": {"region": "go", "current": "100 A"},
+        "return": {"region": "return", "current": "-100 A"}
+      },
+      "prescribed_magnetic_vector_potential": {
+        "left": "0 Wb/m", "right": "0 Wb/m", "bottom": "0 Wb/m", "top": "0 Wb/m"
+      }
+    }
+  },
+  "mesh": {"element_size": "0.5 mm"},
+  "study": {"type": "single"},
+  "results": {"save_fields": true, "plots": false}
+}

@@ -1,0 +1,115 @@
+# 2D magnetostatics documents (`em.magnetostatics2d`)
+
+[한국어](../../locales/ko/pages/packages/simcase/em_magnetostatics2d.md)
+
+`em.magnetostatics2d` solves the magnetic field of conductors carrying steady currents in linear
+magnetic media, on the material regions of one version 1 component: `2d` (the out-of-plane vector
+potential A_z, per metre of depth, with totals for the component's `depth`) or `axisymmetric` (the
+azimuthal A_phi on (r, z), totals over the full revolution). The solve is galerkin's
+[`solve_magnetostatics`](../galerkin/magnetostatics.md) on linear (P1) triangles.
+
+```json
+{
+  "openphysics": "0.3",
+  "name": "Go and return busbars in a flux-wall box",
+  "geometry": {"version": 1, "components": {"busbars": {
+    "dimension": "2d", "length_unit": "mm", "depth": "100 mm",
+    "domain": {"xmin": 0, "xmax": 20, "ymin": 0, "ymax": 10},
+    "background": {"material": "air"},
+    "features": [
+      {"name": "go", "type": "rect", "x": 6, "y": 4, "w": 3, "h": 2, "material": "copper"},
+      {"name": "return", "type": "rect", "x": 11, "y": 4, "w": 3, "h": 2, "material": "copper"}]}}},
+  "materials": {"air": {"relative_permeability": 1}, "copper": {"relative_permeability": 1}},
+  "physics": {"field": {
+    "type": "em.magnetostatics2d",
+    "conductors": {"go": {"region": "go", "current": "100 A"},
+                   "return": {"region": "return", "current": "-100 A"}},
+    "prescribed_magnetic_vector_potential": {
+      "left": "0 Wb/m", "right": "0 Wb/m", "bottom": "0 Wb/m", "top": "0 Wb/m"}}},
+  "mesh": {"element_size": "0.5 mm"}
+}
+```
+
+This is `examples/simcase/em_magnetostatics_busbar_pair.json`;
+`examples/simcase/em_magnetostatics_solenoid_axisymmetric.json` is a section of a long solenoid on an
+axisymmetric component (a winding shell from r = 2 mm to 2.5 mm carrying 1 A, every exterior
+boundary natural).
+
+## Input
+
+- **Geometry**: one version 1 component, `2d` or `axisymmetric`, with a background material. The
+  mesh is the region mesh of the heat documents (`mesh.element_size`, `minimum_angle`, `controls`).
+- **Materials**: local records or `"physmat:vacuum"`. `relative_permeability`, real and > 0, per
+  region; default 1. A complex permeability is refused: this is a linear, lossless solve.
+- **`conductors`**: `{name: {"region": <material region>, "current": <amperes>}}`. The total
+  current flows through the region's cross-section, spread uniformly (one turn): out of the plane
+  (+z) on a planar component, azimuthal (+φ) on an axisymmetric one. Two conductors may not share a
+  region. A region is a feature name or `background`.
+- **`prescribed_magnetic_vector_potential`**: `{boundary: Wb/m}`. A constant A is a flux wall (zero
+  normal B). A planar document needs at least one name: it fixes the potential. On an axisymmetric
+  component A_phi = 0 on the axis fixes it, so the key may be left out.
+- A boundary no name holds is **natural** (zero tangential H, a magnetic wall); each one is reported
+  as `I-DEFAULT-BOUNDARY` at `physics.<n>.prescribed_magnetic_vector_potential.<boundary>`.
+- On an axisymmetric component the symmetry axis is not a boundary (galerkin holds A_phi = 0 there),
+  and a name `axis` is refused.
+
+## Shared nodes: the order of `prescribed_magnetic_vector_potential` decides
+
+**A node that two names both hold takes the value of the name written first in the document.**
+galerkin refuses two different values at one node; the later name is handed to it as a callback
+that returns the earlier value at the shared nodes. The summary's `corner_nodes_taken_from` counts
+them per name.
+
+## Not taken in documents
+
+Refused by name (`E-CONTRACT`): `current_density`, `magnetic_material` (B–H curves),
+`permanent_magnet`, `element_order` (P1 only), `reference_magnetic_vector_potential`,
+`inductance_matrix`. Use `galerkin.magnetostatics` directly for them.
+
+## Refusals
+
+Before the solve: a planar document without `prescribed_magnetic_vector_potential`
+(`E-KEY-MISSING`); an unknown boundary name or conductor region (`E-SELECTION-UNKNOWN`); a region two
+conductors share; the axis; an interior selection; a complex (`E-VALUE-FORM`) or non-positive
+(`E-DOMAIN`) permeability; a material that is neither local nor `"physmat:vacuum"`; a void
+background; a flat geometry block; a study other than `{"type": "single"}`; `results.plots`. After
+meshing: a name with no mesh edge, a conductor region with no triangle (`E-SELECTION-UNKNOWN`), and
+galerkin's own refusals at `physics.<n>` (`E-CONTRACT`) in its words (for example an axisymmetric
+part that touches neither the axis nor a prescribed boundary).
+
+## Results
+
+`result_format` `em.magnetostatics2d-result-v1`, `field_layout` `em-magnetostatics2d-p1-v1` (planar)
+or `em-magnetostatics-axisymmetric-p1-v1`. `fields.npz`:
+
+| Array | Shape | Unit / meaning |
+|---|---|---|
+| `node_coordinates` | (N, 2) | m; (x, y), or (r, z) |
+| `triangles`, `triangle_regions` | (M, 3), (M,) | connectivity; region index (`region_names` in the summary) |
+| `magnetic_vector_potential` | (N,) | Wb/m at the nodes: A_z, or A_phi |
+| `magnetic_flux_density` | (M, 2) | T per triangle, (x, y) or (r, z) |
+| `magnetic_field` | (M, 2) | A/m per triangle |
+| `relative_permeability` | (M,) | per triangle |
+| `current_density` | (M,) | A/m² per triangle (J_z, or J_phi) |
+
+The summary gives each conductor's region and current, `corner_nodes_taken_from`, the largest |B|,
+the magnetic energy, and per conductor the flux linkage (one turn, `int J_unit A` with the
+conductor's 1 A uniform density) and the secant inductance (flux linkage over current; conductors
+with zero current are left out): `magnetic_energy_per_depth` (J/m), `flux_linkage_per_depth`
+(Wb/m), `secant_inductance_per_depth` (H/m), with `magnetic_energy`, `flux_linkage` and
+`secant_inductance` for the component's depth on a planar component; the totals over the
+revolution on an axisymmetric one. Studio does not open these documents.
+
+## Validation (2026-12-16)
+
+Registered before the implementation; `tests/simcase/test_em_magnetostatics2d.py`.
+
+| Check | Result |
+|---|---|
+| M1: `run` against a direct galerkin call on the mesh `run` passed, with the test's own arguments (its own corner callbacks); SHA-256 of A, B, H, μr, J and the flux linkages | equal: both shipped documents |
+| M2: closed forms P1 holds exactly, to 1e-10 of their scales: a planar uniform field (A linear in x, B = (0, −A0/W), energy B² W H / (2 μ0 μr), depth total); two permeability layers along x (H_y continuous); the shared corner, both key orders | met |
+| M3: long solenoid (shell a = 2 mm < r < b = 2.5 mm, L = 10 mm, 1 A, r ≤ 4 mm, natural boundaries) against B_z = μ0 I / L inside and the closed-form flux linkage: at h = 0.05 mm both within 1e-3; order of the flux-linkage error ≥ 1.8 | met: mean B_z inside 4.7e-4, 1.5e-4, 3.5e-5; flux linkage 2.5e-3, 7.9e-4, 1.8e-4 at 0.2, 0.1, 0.05 mm (order 2.14 over the last pair) |
+| M4: each refusal above, by code and path, the engine not called | met |
+| M5: `save` writes `summary.json`, `model.json`, `log.txt`, `fields.npz`, and refuses a second save into the same directory | met |
+
+Not verified: Studio, VTU export, installed wheels, macOS and Windows.
