@@ -1,0 +1,31 @@
+{
+  "openphysics": "0.3",
+  "name": "Rigid-walled air box, acoustic modes",
+  "geometry": {
+    "version": 1,
+    "components": {
+      "box": {
+        "dimension": "3d",
+        "length_unit": "mm",
+        "domain": {"xmin": 0, "xmax": 500, "ymin": 0, "ymax": 400, "zmin": 0, "zmax": 300},
+        "background": {"material": null},
+        "features": [
+          {"name": "stack", "type": "layers", "z0": 0,
+           "layers": [{"name": "air", "thickness": 300, "material": "air"}]}
+        ]
+      }
+    }
+  },
+  "materials": {
+    "air": {"speed_of_sound": "343 m/s", "mass_density": "1.2 kg/m^3"}
+  },
+  "physics": {
+    "modes": {
+      "type": "acoustics.modes3d",
+      "mode_count": 7
+    }
+  },
+  "mesh": {"element_size": "50 mm"},
+  "study": {"type": "single"},
+  "results": {"save_fields": true, "plots": false}
+}
