@@ -111,6 +111,14 @@ ITERATIVE_ABOVE = 10_000
 #: over the parts it solves (every measured coupled run at most 0.95 of it; 2.49 since a steel run at h 0.31 mm
 #: peaked at 4918 MB, 1.05 times the earlier 2.24)
 COUPLED_FACTOR = 2.49
+#: v14 section 9, "Results kept per saved interval": a coupled thermo-elastic run's coupled sum adds
+#: (KEPT_PER_INTERVAL * max(0, n - KEPT_FREE) + KEPT_PER_STEP * max(0, N - KEPT_FREE)) * T / 1000 MB, n its saved
+#: intervals, N its steps and T the structure's tetrahedra (h 0.31 mm without the elastic factorization kept:
+#: 0.339 MB per 1000 tetrahedra per saved interval; h 0.6 mm with it kept: 0.173 per kept result, 0.017 per step)
+KEPT_PER_INTERVAL = 0.34
+KEPT_PER_STEP = 0.02
+#: the saved intervals and steps the factor 2.49 was fitted on, which the coupled sum already includes
+KEPT_FREE = 10
 
 
 def direct_mb(kind, tetrahedra, free):
@@ -139,37 +147,51 @@ def path_mb(kind, tetrahedra, nodes):
     return max(direct_mb(kind, tetrahedra, free), cg_mb(tetrahedra))
 
 
-def coupled_mb(kinds, tetrahedra):
-    """v14 section 9: a coupled run's parts held at once, in MB."""
-    return ADVICE_BASE_MB + COUPLED_FACTOR * sum(SLOPES[k] for k in kinds) * tetrahedra / 1000.0
+def kept_mb(saved_intervals, steps, tetrahedra):
+    """v14 section 9, "Results kept per saved interval": what a coupled thermo-elastic run keeps beyond the
+    10 saved intervals and 10 steps the coupled sum was fitted on, in MB, for ``saved_intervals`` (the saved
+    times after the initial one), ``steps`` and the structure's ``tetrahedra``. It only adds."""
+    return (KEPT_PER_INTERVAL * max(0, int(saved_intervals) - KEPT_FREE)
+            + KEPT_PER_STEP * max(0, int(steps) - KEPT_FREE)) * tetrahedra / 1000.0
 
 
-def advice_mb(kinds, tetrahedra, nodes, steps=0, coupled=False):
+def coupled_mb(kinds, tetrahedra, kept=None):
+    """v14 section 9: a coupled run's parts held at once, in MB; ``kept`` ``(saved intervals, steps)`` of a
+    coupled thermo-elastic run adds ``kept_mb`` on these tetrahedra (the structure's)."""
+    value = ADVICE_BASE_MB + COUPLED_FACTOR * sum(SLOPES[k] for k in kinds) * tetrahedra / 1000.0
+    return value + (kept_mb(*kept, tetrahedra) if kept is not None else 0.0)
+
+
+def advice_mb(kinds, tetrahedra, nodes, steps=0, coupled=False, kept=None):
     """The advisory memory of a run before meshing in MB (v12 section 15, v14 section 9): the largest of
     ``memory_mb``, the per-path term of each of its solves (``path_mb``) and, for a coupled run,
-    ``coupled_mb``. Advice only: nothing is refused for it. The estimate route never has a mesh, so the
-    after-meshing form of the per-path term (the real free unknowns and path) is not computed."""
+    ``coupled_mb`` (with ``kept``, a coupled thermo-elastic run's ``(saved intervals, steps)``). Advice only:
+    nothing is refused for it. The estimate route never has a mesh, so the after-meshing form of the per-path
+    term (the real free unknowns and path) is not computed."""
     values = [memory_mb(kinds, tetrahedra, nodes, steps)]
     for kind in kinds:
         term = path_mb(kind, tetrahedra, nodes)
         if term is not None:
             values.append(term)
     if coupled:
-        values.append(coupled_mb(kinds, tetrahedra))
+        values.append(coupled_mb(kinds, tetrahedra, kept))
     return max(values)
 
 
-def advice_meshes(meshes, steps=0, coupled=False):
+def advice_meshes(meshes, steps=0, coupled=False, kept=None):
     """The advisory memory of a run on several meshes (cad_document_v15.md section 8), in MB: ``meshes`` each
     mesh's ``(kinds, tetrahedra, nodes)``. Parts on one mesh are solved in turn on the same arrays and take the
     largest of their terms, as ``advice_mb`` does; a run holds its meshes at once, so the meshes' terms above
     the base add, the base counted once (one process). The largest of that, the largest mesh's ``memory_mb``
-    and, for a coupled run, the coupled sum with each part's slope times its own mesh's tetrahedra."""
+    and, for a coupled run, the coupled sum with each part's slope times its own mesh's tetrahedra (with
+    ``kept``, ``kept_mb`` on the structure's mesh)."""
     total = ADVICE_BASE_MB + sum(advice_mb(kinds, t, n, steps) - ADVICE_BASE_MB for kinds, t, n in meshes)
     values = [total, max(memory_mb(kinds, t, n, steps) for kinds, t, n in meshes)]
     if coupled:
-        values.append(ADVICE_BASE_MB + COUPLED_FACTOR * sum(SLOPES[k] * t for kinds, t, _ in meshes
-                                                            for k in kinds) / 1000.0)
+        held = ADVICE_BASE_MB + COUPLED_FACTOR * sum(SLOPES[k] * t for kinds, t, _ in meshes for k in kinds) / 1000.0
+        if kept is not None:
+            held += sum(kept_mb(*kept, t) for kinds, t, _ in meshes if "structural" in kinds)
+        values.append(held)
     return max(values)
 
 

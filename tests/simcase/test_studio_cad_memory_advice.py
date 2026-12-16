@@ -81,3 +81,45 @@ def test_a_coupled_estimate_takes_the_coupled_sum():
     n = cad_limits.NODES_PER_TETRAHEDRON * t
     assert out["memory_advice_mb"] == math.ceil(cad_limits.advice_mb(kinds, t, n, steps, coupled=True))
     assert out["memory_advice_mb"] >= math.ceil(cad_limits.coupled_mb(kinds, t))
+
+
+def test_a_coupled_thermoelastic_run_adds_what_it_keeps_per_saved_interval():
+    """v14 section 9, "Results kept per saved interval": (0.34 max(0, n - 10) + 0.02 max(0, N - 10)) T / 1000
+    MB, nothing up to 10 saved intervals and 10 steps (every run the factor 2.49 was fitted on); the
+    contract's example, 50 saved intervals of 50 steps at 175 000 tetrahedra, adds about 2.5 GB, and saving
+    every step 0.36 MB per 1000 tetrahedra per step."""
+    assert cad_limits.kept_mb(10, 10, 175_000.0) == 0.0 and cad_limits.kept_mb(3, 7, 175_000.0) == 0.0
+    assert cad_limits.kept_mb(50, 50, 175_000.0) == pytest.approx((0.34 * 40 + 0.02 * 40) * 175.0)   # 2520 MB
+    assert cad_limits.kept_mb(11, 11, 1000.0) == pytest.approx(0.36)
+    assert cad_limits.kept_mb(10, 60, 1000.0) == pytest.approx(0.02 * 50)    # few saved of many steps
+    kinds = ["transient_heat", "structural"]
+    assert cad_limits.coupled_mb(kinds, T, (50, 50)) == pytest.approx(
+        cad_limits.coupled_mb(kinds, T) + cad_limits.kept_mb(50, 50, T))
+    assert cad_limits.advice_mb(kinds, T, N, 50, coupled=True, kept=(50, 50)) >= cad_limits.coupled_mb(kinds, T, (50, 50))
+    # on several meshes the kept results are the structure's: on its mesh's tetrahedra only
+    meshes = [(["transient_heat"], 2 * T, 2 * N), (["structural"], T, N)]
+    plain = cad_limits.advice_meshes(meshes, 50, coupled=True)
+    kept = cad_limits.advice_meshes(meshes, 50, coupled=True, kept=(50, 50))
+    assert kept == pytest.approx(max(plain, kept)) and kept - plain <= cad_limits.kept_mb(50, 50, T) + 1e-9
+
+
+@pytest.mark.parametrize("steps, every, adds", [(10, 1, False), (10, 2, False), (50, 1, True), (50, 5, True), (60, 60, True)])
+def test_the_estimate_of_a_coupled_thermoelastic_study_keeps_its_saved_intervals(native, steps, every, adds):
+    """The estimate route: the coupled sum of a thermo_structural study with coupling.thermoelastic over a
+    transient heat study adds kept_mb for its saved intervals and steps; at most 10 steps adds nothing, and
+    more steps add their per-step part even when few are saved (50 steps saving every 5: 10 saved)."""
+    import test_studio_cad_thermoelastic as te
+    heat = dict(te.HEAT, time=dict(end_s=10.0, steps=steps, save_every=every))
+    study = dict(kind="thermo_structural", reference_kelvin=300.0, heat="study98", coupling=dict(thermoelastic=True))
+    doc = te.v14([te.symmetry(81, te.LEFT, te.BOTTOM, te.START)], study, te.SYNTHETIC, source=3.8e6, also=[heat])
+    out = cad_study.estimate(doc, "study99", 2.0)
+    assert "coupling" in out, out
+    expected, (kinds, nsteps) = expected_of(doc, "study99", 2.0)
+    t = cad_limits.ESTIMATE_FACTOR * expected
+    n = cad_limits.NODES_PER_TETRAHEDRON * t
+    saved = len(sorted({0, steps, *range(0, steps + 1, every)})) - 1
+    assert out["memory_advice_mb"] == math.ceil(cad_limits.advice_mb(kinds, t, n, nsteps, coupled=True,
+                                                                     kept=(saved, steps)))
+    term = cad_limits.kept_mb(saved, steps, t)
+    assert (term > 0) == adds
+    assert out["memory_mb"] == math.ceil(cad_limits.memory_mb(kinds, t, n, nsteps))   # version 12, unchanged

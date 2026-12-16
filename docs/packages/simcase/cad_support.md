@@ -175,7 +175,10 @@ Beside `memory_mb` (the model above, which alone refuses), the estimate gives `m
 only: the largest of the model, a term per solver path (on galerkin's direct path 145 + 3.0 T / 1000 +
 14 F / 10⁶ MB with the factor's entries F = c n^1.65, c 1.80 electric and 1.62 structural; on the
 structural conjugate-gradient path 145 + 7.0 T / 1000 MB) and, for a coupled study, 145 + 2.49 Σ k T / 1000
-MB over the parts it solves. Before meshing the free unknowns n are taken as N (electric) or 3N
+MB over the parts it solves. A coupled thermo-elastic run keeps one structure result per saved interval, so
+its coupled sum adds (0.34 × max(0, n − 10) + 0.02 × max(0, N − 10)) × T / 1000 MB for n saved intervals
+and N steps on the structure's T tetrahedra (nothing up to 10 of each; 50 saved of 50 steps at 175,000
+tetrahedra add about 2.5 GB; version 14 section 9). Before meshing the free unknowns n are taken as N (electric) or 3N
 (structural), and a structural solve above 10,000 of them takes the larger of its two path terms, since its
 path depends on how far the body reaches from its supports (version 12 section 15, version 14 section 9). Both models
 are upper envelopes of measured runs (version 12 section 15).
