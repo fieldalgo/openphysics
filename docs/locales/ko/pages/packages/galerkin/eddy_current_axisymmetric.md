@@ -52,7 +52,9 @@ from galerkin.eddy_current_axisymmetric import coil_impedance_matrix, solve_axis
 `(B_r, B_z)`(T), 요소 평균 고리 방향 `current_density`(A/m²: 코일의 `N I / S`, 인가 밀도, 유도
 `-i omega sigma A`의 합), `current` `{코일: A}`, `joule_power`(W, 시간 평균 유도 손실
 `1/2 int sigma |omega A|^2 dV`), `magnetic_energy`(J, 시간 평균 `1/4 int (1/mu) |curl A|^2 dV`), 요소별
-`relative_permeability`, `electrical_conductivity`. 합계는 전체 회전 기준입니다(`_per_depth` 이름 없음).
+`relative_permeability`, `electrical_conductivity`, 그리고 `joule_power_density`(W/m³, `1/2 sigma |omega A|^2`의
+요소 체적 평균이며 체적 적분이 `joule_power`)입니다. 이 값으로 [유도 가열](induction_heating.md)에서 물체를
+데웁니다. 합계는 전체 회전 기준입니다(`_per_depth` 이름 없음).
 
 ## 정식화
 
