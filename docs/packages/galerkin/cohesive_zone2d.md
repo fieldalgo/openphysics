@@ -195,7 +195,7 @@ drop seen on the ENF n_t = 4 geometry before the registered runs.
 | D5 DCB compliance vs extrapolated continuum, n_t = 16 | ≤ 2.5 % | −1.70 % | met |
 | D6 cohesive mesh convergence: r(8) − r(16); e3(16) ≤ e3(8) + 0.002 | ≤ 0.01 | −0.0094; 0.57 % ≤ 2.45 % | met |
 | D7 load-step halving (5 → 2.5 µm), n_t = 8 | ≤ 0.1 % | P 0.061 %, P_max 1.4e-12, delaminated length identical | met |
-| L LEFM limit, n_t = 16, N = 15/30/60 MPa | e_peak decreasing; e3(60) ≤ e3(15); e_peak(60) ≤ 4 % | L_PENDING | L_VERDICT |
+| L LEFM limit, n_t = 16, N = 15/30/60 MPa | e_peak decreasing; e3(60) ≤ e3(15); e_peak(60) ≤ 4 % | e_peak 11.7 / 7.5 / 4.5 %; e3 0.48 / 0.57 / 0.70 % | registered, not met (e3(60) > e3(15); e_peak(60) 4.5 % > 4 %) |
 | N1 ENF first-step compliance vs tied LEFM, n_t = 4/8/16; vs SBT at 16 | ≤ 0.5 %; ≤ 3 % | +0.014 / +0.018 % / not decidable (damage at the first step); +0.51 % | met where decidable |
 | N2 ENF P_max / P_c,LEFM(a₀), n_t = 8/16; vs SBT | [0.90, 1.02]; [0.88, 1.03] | 0.890 / 0.901; 0.901 | registered, not met (n_t = 8) |
 | N3 ENF P(CSD) vs tied LEFM, n_t = 16/8 | ≤ 3 % / 4 % | 0.58 % / 2.26 % | met |
@@ -203,7 +203,7 @@ drop seen on the ENF n_t = 4 geometry before the registered runs.
 | E1 W − U − D, DCB and ENF (n_t = 16) | ≤ 0.5 % of D | 1.0e-4, 6.5e-5 | met |
 | E2 D increment vs G_c × new crack length (DCB 16.4 mm, ENF 10.8 mm) | ≤ 3 % | −0.22 %, −0.23 % (W − U: −0.22 %, −0.23 %) | met |
 | I irreversibility under unloading and reloading, n_t = 8 | I1–I4 (I3: \|P(0)\| ≤ 1e-6 P_max) | the run stopped at its first reload step from δ = 0; post hoc to δ = 0: \|P(0)\| = 1.05e-4 P_max | registered, not decidable (I3's second clause would be registered, not met) |
-| C every registered run finishes | — | all but the unloading run; dissipation-controlled substeps: DCB n_t = 4/8 60/48, step-halving run 128, others 0 | registered, not met |
+| C every registered run finishes | — | all but the unloading run; dissipation-controlled substeps: DCB n_t = 4/8 60/48, DCB n_t = 16 at 60 MPa 468, step-halving run 128, others 0 | registered, not met |
 
 What the numbers say:
 
