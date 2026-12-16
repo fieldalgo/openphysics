@@ -436,9 +436,11 @@ and there the model's factorization term (F^1.56, fitted on the cube and the pla
 any run measured at those sizes. The model's effect on the estimate is therefore one-sided: it lowers the
 time of a run whose path is known to be direct and whose E has no table, and leaves every other run's
 time as version 14 gave it before the model. Even such a run can come out above version 14's earlier
-value when it makes very many structure solves (about 1 000 or more, for example the worst count of 50
-over 20 intervals), since its back-substitutions then add up past version 12's structural term times the
-count. A body that galerkin factors above 10 000 free unknowns is
+value when it has very many intervals. Both the model's back-substitutions and version 12's structural
+term scale with the iteration count, so the count cancels: the model is higher when the number of
+intervals times (1.5e-9 × F / T + 0.6e-6) exceeds 0.282e-3, version 12's structural slope per tetrahedron.
+That is about 150 intervals near 3N = 10 000 (F / T about 840) and about 300 at 3N = 1 530 (F / T about
+210); for example a plate at h 1.3 mm (3N 5 571) over 200 steps, 29.1 → 29.3 s typical. A body that galerkin factors above 10 000 free unknowns is
 timed by version 12's term as before; that it is not timed by this model is a limit of the estimate, not
 measured here. The time only warns.
 
