@@ -75,6 +75,7 @@
 - [지지된 3D 구성 요소의 선형 좌굴(`mechanics.buckling3d`)](../packages/simcase/mechanics_buckling3d.md)
 - [지지된 3D 구성 요소의 조화 응답(`mechanics.harmonic3d`)](../packages/simcase/mechanics_harmonic3d.md)
 - [3D 구성 요소의 음향–구조 연성 응답(`mechanics.vibroacoustic3d`)](../packages/simcase/mechanics_vibroacoustic3d.md)
+- [3D 유체의 음압과 음향 모드(`acoustics.pressure3d`, `acoustics.modes3d`)](../packages/simcase/acoustics3d.md)
 - [지지된 3D 구성 요소의 과도 응답(`mechanics.transient3d`)](../packages/simcase/mechanics_transient3d.md)
 - [지지된 3D 구성 요소의 정적 압전(`piezoelectric.static3d`)](../packages/simcase/piezoelectric_static3d.md)
 - [3D 구성 요소의 하중 아래 정적 응력(`mechanics.elasticity3d`)](../packages/simcase/mechanics_elasticity3d.md)

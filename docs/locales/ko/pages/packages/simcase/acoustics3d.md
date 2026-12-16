@@ -1,0 +1,138 @@
+# 3D 유체의 음압과 음향 모드(`acoustics.pressure3d`, `acoustics.modes3d`)
+
+[English](../../../../../packages/simcase/acoustics3d.md) | **한국어**
+
+[문서 홈](../../index.md)
+
+종류 `acoustics3d`는 영역이 모두 유체인, 버전 1 형상 블록의 `3d` 구성 요소 하나에서 선형 음향을 풉니다. 형식은
+둘입니다.
+
+- `acoustics.pressure3d`: 하나 이상의 주파수에서 구동한 정상 복소 음압 진폭(시간 의존 exp(−iωt)).
+  [`galerkin.acoustics3d.solve_acoustic_pressure_3d`](../galerkin/acoustics3d.md)를 주파수마다 한 번 부릅니다.
+- `acoustics.modes3d`: 공동의 가장 낮은 고유 주파수와 그 압력 모드. `galerkin.acoustics3d.solve_acoustic_modes_3d`를
+  부릅니다.
+
+둘 다 선형(P1) 사면체에서 풀고, 다른 3D 형식과 형상·메시 경로·경계 이름을 함께 씁니다. 유체 옆에서 진동하는 고체는
+[`mechanics.vibroacoustic3d`](mechanics_vibroacoustic3d.md)입니다. Studio는 이 형식들을 열지 않습니다.
+
+예제 [`examples/simcase/acoustic_duct.json`](../../../../../../examples/simcase/acoustic_duct.json)은
+200 × 150 × 1000 mm 공기 관입니다. z0 끝이 1 mm/s로 진동하고, z1 끝은 평면파를 흡수하는 임피던스 ρc =
+411.6 Pa s/m로 닫혀 있으며, 옆벽은 강체입니다.
+
+```json
+{
+  "openphysics": "0.3",
+  "name": "Air duct with a vibrating end and an anechoic end, acoustic pressure",
+  "geometry": {"version": 1, "components": {"duct": {
+    "dimension": "3d", "length_unit": "mm",
+    "domain": {"xmin": 0, "xmax": 200, "ymin": 0, "ymax": 150, "zmin": 0, "zmax": 1000},
+    "background": {"material": null},
+    "features": [{"name": "stack", "type": "layers", "z0": 0,
+                  "layers": [{"name": "air", "thickness": 1000, "material": "air"}]}]}}},
+  "materials": {"air": {"speed_of_sound": "343 m/s", "mass_density": "1.2 kg/m^3"}},
+  "physics": {"response": {"type": "acoustics.pressure3d",
+                           "outward_normal_velocity": {"z0": "1 mm/s"},
+                           "specific_acoustic_impedance": {"z1": "411.6 Pa s/m"},
+                           "frequency": {"unit": "Hz", "values": [200, 343]}}},
+  "mesh": {"element_size": "50 mm"},
+  "study": {"type": "single"},
+  "results": {"save_fields": true, "plots": false}
+}
+```
+
+[`examples/simcase/acoustic_box_modes.json`](../../../../../../examples/simcase/acoustic_box_modes.json)은
+벽이 모두 강체인 500 × 400 × 300 mm 공기 상자의 가장 낮은 모드 일곱 개를 묻습니다(`"type": "acoustics.modes3d"`,
+`"mode_count": 7`).
+
+```python
+from simcase import Document, run
+duct = run(Document.load("examples/simcase/acoustic_duct.json"))
+duct.acoustic_pressure            # (2, N) 복소, Pa
+duct.maximum_pressure_amplitude   # (2,) Pa, 진행파이므로 약 rho c v = 0.41 Pa
+box = run(Document.load("examples/simcase/acoustic_box_modes.json"))
+box.frequency                     # (7,) Hz: 50 mm 요소에서 약 0, 343, 429, 549, 572, 667, 686
+box.acoustic_pressure             # (7, N) 실수 모드, 각각 가장 큰 |p|가 1 Pa이 되게 비례 조정
+```
+
+## 재료와 키
+
+메시된 모든 영역의 재료는 `mass_density`와 `speed_of_sound`를 줍니다(하나가 없으면 `E-PROPERTY-MISSING`).
+`youngs_modulus`나 `poisson_ratio`를 주는 재료는 고체이므로 `materials.<m>`에서 거부합니다.
+
+| 키 | 형식 | 뜻 |
+|---|---|---|
+| `physics.<name>.prescribed_acoustic_pressure` | 둘 다 | `{경계: 압력}`; 모드 형식은 0 Pa만 받음(압력 해제 면) |
+| `physics.<name>.outward_normal_velocity` | 압력 | `{경계: v_n}`, 유체를 떠나는 쪽이 양수 |
+| `physics.<name>.specific_acoustic_impedance` | 압력 | `{경계: Z > 0}`, Z = p / v_n; Z = ρc는 법선을 따라 나가는 파를 흡수 |
+| `physics.<name>.frequency` | 압력 | 필수: 주파수 하나 또는 1–100개의 태그 배열, 각각 0 Hz 초과이고 한 번씩 |
+| `physics.<name>.mode_count` | 모드 | 필수: 1–100, 자유 절점 수보다 적게 |
+| `mesh.element_size` | 둘 다 | 필수 |
+
+조건이 없는 바깥 면은 모두 강체(v_n = 0)입니다. 값은 실수이고 경계 이름마다 상수입니다. 경계 하나에는 조건
+하나이고, 메시 면을 함께 갖는 두 이름이 둘 다 조건을 가지면 거부합니다. 압력 문서에는 구동이 있어야 합니다: 0이
+아닌 속도나 지정 압력(없으면 `physics.<name>`에서 `E-KEY-MISSING`). 모드 형식은 `frequency`,
+`outward_normal_velocity`, `specific_acoustic_impedance`를, 압력 형식은 `mode_count`를 이름으로 거부합니다. 둘 다
+고체 키(`supports`, `traction`, `gauge_pressure`, `body_force_density`, `prescribed_displacement`, `force`,
+`gravitational_acceleration`), 항목에 적은 재료 키, `plane`, `pml`, `element_order`를 거부합니다.
+
+## 실행
+
+풀이 전에 압력 미지수(절점당 하나)를 100,000개로(`mesh.element_size`에서 `E-MESH-COUNT`), 압력 배열을 F × N ≤
+40,000,000개 복소 값으로, 모드 수를 자유 절점 수 아래로(`physics.<name>.mode_count`에서 `E-DOMAIN`) 제한합니다.
+조건이 있는 경계 이름은 엔진의 면 태그 `acoustic:<name>`이 되고, ρ와 c는 영역별로 줍니다. 압력 실행과 같은
+메시에서 엔진을 직접 부른 결과는 바이트까지 같습니다. 손실 없는 공동의 고유 주파수에서는 계가 특이해지고, 엔진이
+이를 거부하며 `run`은 엔진의 문장과 함께 `physics.<name>.frequency`(`E-DOMAIN`)에서 알립니다.
+
+엔진은 각 모드를 단위 모드 질량 ∫ p² / (ρc²) dV = 1로, 고유값 풀이기가 우연히 낸 부호로 돌려줍니다(풀이기가 임의
+벡터에서 시작). 모드 형식은 각 모드를 절점 |p|의 최댓값이 1 Pa이 되게 비례 조정하고, |p| ≥ 0.1 Pa인 첫(가장 작은
+번호) 절점이 양수가 되게 부호를 정해 저장하므로, 두 번 실행해도 같은 모드를 저장합니다.
+`simcase.solve_acoustics3d(doc, mesh)`는 기존 메시나 그 `mesh3d_from_arrays` 되읽기에서 풀고,
+`simcase.check_acoustics3d(doc, mesh)`는 `run`처럼 풀이 전에 거부합니다.
+
+## 결과
+
+| 형식 | 결과 형식 | 배치 | `fields.npz` |
+|---|---|---|---|
+| `acoustics.pressure3d` | `acoustics.pressure3d-result-v1` | `acoustics-pressure3d-p1-node-tet-regions-v1` | 메시, `frequency` (F,), 복소 `acoustic_pressure` (F, N) |
+| `acoustics.modes3d` | `acoustics.modes3d-result-v1` | `acoustics-modes3d-p1-node-tet-regions-v1` | 메시, `frequency` (M,), 실수 `acoustic_pressure` (M, N) |
+
+`summary.json`에는 봉투, 필드 표, 경로, 영역, 재료, 메시, 되돌려 적은 조건(SI)이 있습니다. 압력 형식은 시간 규약과
+주파수마다 `maximum_acoustic_pressure_amplitude`, `maximum_acoustic_pressure_node`,
+`maximum_acoustic_pressure_position`을, 모드 형식은 `mode_count`, `mode_shape_scaling`, 모드마다 `frequency`를
+더합니다. 다른 형식으로 내보내기는 두 배치를 지원하지 않는 배치로 거부합니다. `fields.npz`를 읽으십시오.
+
+## 검증
+
+`tests/simcase/test_acoustics3d_documents.py`에 구현 전에 등록한 검사가 있습니다(2026-12-16; 측정 전 덧붙임 하나로 엔진의
+단위 모드 질량 모드를 위의 비례 조정 모드로 바꿈, 단위는 Pa). 공기 c = 343 m/s, ρ = 1.2 kg/m³. Linux에서
+2026-12-16에 측정:
+
+| 검사 | 경우 | 문턱 | 측정 |
+|---|---|---|---|
+| A1 | 관 예제를 `simcase.run`으로 푼 것과 시험이 만든 인자로 엔진을 직접 부른 것; `mesh3d_from_arrays` 되읽기에서도 | SHA-256 같음 | 같음 |
+| A2 | 상자 모드 예제와 엔진 직접 호출 | λ = (2πf)²가 최대 λ의 1e-10 안; 질량 가중 코사인 ≥ 1 − 1e-10; max \|p\| = 1과 부호 규칙 | 1.6e-15; 1 − 2.3e-15; 성립 |
+| A3 | 343 Hz 관의 평면파와 `refsol.acoustics.tube` | 25 mm에서 최대 오차 / (ρcv) ≤ 3e-2; 50 → 25 mm 차수 ≥ 1.6 | 6.70e-3; 1.98 |
+| A4 | z0에 1 Pa, z1 강체, 300 Hz 관과 p₀ cos k(L − z) / cos kL | 25 mm에서 ≤ 3e-2; 차수 ≥ 1.6 | 5.59e-3; 1.95 |
+| A5 | 강체 0.5 × 0.4 × 0.3 m 상자, 모드 일곱, `refsol.acoustics.rigid_box_modes` | f₀ ≤ 1e-4 f₁; 나머지 여섯은 25 mm에서 2e-2 안, 위에서 접근; 최대 오차 차수 ≥ 1.6 | f₀ = 0; 최대 5.1e-3(667 Hz), 모두 위; 1.98 |
+| A6 | z1 압력 해제 상자, 모드 다섯, 1/4 파장 식 | 25 mm에서 2e-2 안, 위에서 접근 | 최대 4.1e-3, 모두 위 |
+| A7 | scikit-fem이 우리 50 mm 메시에서 P1 강성·질량·임피던스·하중을 조립 | 관 압력 1e-9 안; 상자: 주파수 여섯 1e-9 안, 코사인 ≥ 1 − 1e-8 | 1.0e-14; 7.7e-15, 1 − 3.1e-15 |
+| A8 | m와 mm; 속도 × 2 | 1e-10; 1e-12 | 압력 0(비트 같음), λ 2.6e-15; 0 |
+| A9 | 거부: 재료, 주파수, 모드 수, 임피던스, 두 조건, 모르는 경계, 구동 없음, 0 아닌 모드 압력, 이름으로 거부하는 키, study, plots, 차원, 크기 제한 | 풀이 전, 코드와 경로, 경로 한 번 | 모두 |
+| A10 | 엔진의 특이 계 거부(대역 엔진) | 엔진 문장과 함께 `physics.<name>.frequency`에서 `E-DOMAIN` | 통과 |
+| A11 | 저장 파일; 되읽기에서 `check_acoustics3d`; 도우미가 다른 형식을 거부 | 정확 | 모두 |
+| A12 | 모드 예제 두 번 실행 | 저장 모드 1e-8 안 | 9.9e-14 |
+
+기록만(판정 아님): 12.5 mm에서 A3, A4, A5 최대 오차는 1.73e-3, 1.43e-3, 1.3e-3(25 → 12.5 mm 차수 1.96, 1.97,
+1.98). 예제 메시에서 엔진을 열 번 부르니 0이 아닌 λ의 상대 퍼짐은 5.4e-15이고, 모드 70개 중 28개의 부호가 바뀌었습니다.
+열 번 실행한 저장 모드의 차는 최대 9.9e-14였습니다.
+
+## 한계
+
+- P1만: A3에서 파장당 요소 20개는 한 파장 진행 뒤 ρcv의 2.6 %, 40개는 0.67 %를 남겼습니다. 엔진의 10절점
+  사면체는 노출하지 않습니다.
+- 실수 값만: 비음향 임피던스는 양의 실수이고 구동은 모두 같은 위상입니다.
+- 완전 정합층 없음(`pml` 거부). 열린 영역은 `specific_acoustic_impedance`로 닫으며, 이것은 법선을 따라 들어오는 파만
+  흡수합니다.
+- 모드는 손실 없는 공동(강체 또는 압력 해제 면)의 것입니다. 강체 공동은 0 Hz 상수 모드가 먼저 나옵니다. 축퇴
+  모드(같은 주파수)는 그 공간의 어떤 기저로 나옵니다.
+- Studio에서 열지 않음: 다른 형식으로 내보내기도 두 배치를 거부합니다.
