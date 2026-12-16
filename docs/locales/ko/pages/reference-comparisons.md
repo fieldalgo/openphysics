@@ -255,6 +255,21 @@ scikit-fem이 curl-curl 강성과 ε 가중 질량을 직접 조립하며, ε는
 | (a) 빈 PEC 정육면체 | 목표에 가장 가까운 k² 다섯 | 1e-9 | 통과(5.5e-14) |
 | (b) 슬랩을 넣은 정육면체 | 목표에 가장 가까운 k² 여섯 | 1e-9 | 통과(9.8e-14) |
 
+### 3D 유체의 음압과 음향 모드
+
+`tests/simcase/test_crosscheck_skfem_acoustics3d_documents.py`는 `simcase.run`으로 실행한 `acoustics.pressure3d`와
+`acoustics.modes3d`를, 같은 50 mm 메시에서 scikit-fem `ElementTetP1`이 스스로 조립한 강성 ∫(1/ρ)∇p·∇q, 질량
+∫pq/(ρc²), 임피던스 면 질량과 속도 하중으로 비교합니다(공기, c = 343 m/s, ρ = 1.2 kg/m³). 기준은 측정 전에
+정했습니다. 관 예제(z0에 속도 1 mm/s, z1에 Z = ρc, 200·343 Hz)는 scikit-fem 행렬로 풀고, 강체 0.5 × 0.4 × 0.3 m
+상자의 가장 낮은 고유쌍 일곱은 dense `eigh`로 구합니다. 코드 대 코드 검사이며, 해석해 수렴 근거는
+`test_acoustics3d_documents.py`에 있습니다([3D 음향](packages/simcase/acoustics3d.md#검증)).
+
+| 검사 | 비교 | 기준 | 결과 |
+|---|---|---|---|
+| 관 압력 | 두 주파수에서 max \|p_ref − p\| / max \|p\| | 1e-9 | 통과(1.0e-14) |
+| 상자 주파수 | 가장 낮은 일곱 중 0이 아닌 여섯, 상대 | 1e-9 | 통과(7.7e-15) |
+| 상자 모드 | 모드마다 1 − scikit-fem 모드와의 질량 가중 코사인 | 1e-8 | 통과(3.1e-15) |
+
 ## 요소 정의
 
 [symfem](https://github.com/mscroggs/symfem)은 유한요소를 정의 그대로 만들고 정확한 유리수
