@@ -242,6 +242,70 @@ documents give the same solver inputs and saved bytes for the shipped examples a
 R1, R2, R4 and R5 cases (`tools/units_batch`), so J1, K1 and the region numbers below are
 unchanged.
 
+## Edge crack and crack-tip values
+
+A `mechanics.elasticity2d` rectangle may carry one straight edge crack and report the J-integral
+and the stress intensity factors at its tip (`galerkin.fracture.crack_tip_integrals`,
+[Fracture](../galerkin/fracture2d.md)):
+
+```json
+"edge_crack": {
+  "side": "left",
+  "mouth_position": ["0 mm", "200 mm"],
+  "length": "50 mm",
+  "integration_annulus_radii": {"unit": "mm", "values": [[10, 30], [15, 40]]}
+}
+```
+
+The crack runs from `mouth_position`, a grid node of `side` other than a corner, along the inward
+normal of that side for `length`, a whole number of grid spacings; the tip is a grid node inside the
+rectangle. The runner builds the document's rectangle, runs the rectangle checks on it, then cuts
+the slit: the crack-line nodes behind the tip are copied for the triangles on one side of the crack
+and moved 1e-7 of the smaller grid spacing off the crack line (galerkin refuses coincident nodes).
+The mouth copy joins the side's node and edge tags; the crack faces carry no load. Each
+`[r_in, r_out]` pair is one annulus of the domain integral: r_in above the grid cell diagonal,
+r_out above r_in and below the distance from the tip to the nearest side (the mouth side
+included).
+
+The summary gains `crack_tip`: `side`, `position` (the tip, m), `crack_direction`,
+`integration_annulus_radii` and, one value per annulus, `j_integral` (N/m),
+`opening_stress_intensity_factor` and `sliding_stress_intensity_factor` (N/m^(3/2)) and
+`energy_release_rate` ((K_I² + K_II²)/E', N/m), with `loads_checked` true (the body force and the
+tractions of the solve were given to the check). `log.txt` gains one line with the values. The saved
+arrays keep their names; the mesh is the cut mesh (the copied nodes follow the rectangle's).
+
+Refused: an edge crack on `mechanics.thermoelastic2d` (not supported yet) or on a region document;
+a mouth off the grid, off its side or at a corner; a length that is not a whole number of
+spacings or reaches the opposite side; a prescribed displacement on the mouth side; a non-zero
+body force; an annulus outside the bounds above.
+
+### Validation of the crack-tip values
+
+`tests/simcase/test_mechanics_edge_crack.py`, pre-registered before the first result; measured on
+2026-12-16 (Linux, Python 3.12). A single-edge-cracked strip, width b = 100 mm, height 4b, crack from
+the left side at mid-height, top traction [0, 1 MPa], bottom x = y = 0, E = 200 GPa, ν = 0.3, grid
+(n, 4n). Reference: Tada's K_I = σ √(πa) F(a/b), F(x) = 0.265 (1 − x)⁴ + (0.857 + 0.265 x)/(1 − x)^1.5
+(stated accuracy better than 0.5 %). The crack section's resultants are fixed by the free top part,
+so the bottom clamp, 2b away, differs from the handbook's free ends only by a self-equilibrated end
+disturbance.
+
+| Gate | Criterion | Measured |
+|---|---|---|
+| F1 | at n = 128, K_I within 1.5 % of Tada, both annuli and planes, a/b = 0.5 | −1.25 % (plane strain), −1.27 % (plane stress) |
+| F1, a/b = 0.25 | the same | **registered, not met**: −1.59 % (strain), −1.61 % (stress); n = 32, 64, 128 give −4.7 %, −2.65 %, −1.59 %, converging at about first order |
+| F2 | \|K_II\| ≤ 1e-2 K_I at n = 128 | ≤ 1.2e-3 |
+| F3 | K_I of the two annuli within 5e-3 at n = 128 | ≤ 2e-4 |
+| F4 | \|J − (K_I² + K_II²)/E'\|/J ≤ 1e-2 at n = 128 | ≤ 5.4e-3 |
+| F5 | \|K_I(128) − K_I(64)\| < \|K_I(64) − K_I(32)\| | holds for every case (a/b = 0.5: 1.57 % < 3.07 %) |
+| F6 | the document run equals `solve_elasticity` and `crack_tip_integrals` on an independently cut mesh, bit for bit (both planes) | identical J, K_I, K_II, energy release rate, nodes, triangles, displacement and stress |
+| F7 | refusals with code and path | all refused |
+
+The registered a/b = 0.3 case is not on the n = 32 and 64 grids (30 mm is 9.6 spacings), so the
+document refuses it; a/b = 0.25 was added before it was run. Post hoc: a crack from the right side
+and the strip turned a quarter with a crack from the bottom give the left crack's K_I within 1e-3.
+The uniform grid limits the accuracy: K_I converges at about first order in the grid spacing, so
+1 % needs a spacing near a/100 or below.
+
 ## Material regions and named boundaries
 
 A `mechanics.elasticity2d` or `mechanics.thermoelastic2d` document whose `geometry`

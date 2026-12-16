@@ -4371,7 +4371,7 @@
    "rank": ["scalar"],
    "domain": {"min_exclusive": "0"},
    "band": null,
-   "places": ["api", "result"],
+   "places": ["document", "api", "result"],
    "description": {"en": "Inner and outer radii (r_in, r_out) of the annuli of an equivalent domain integral around a crack tip.", "ko": "균열 끝 둘레 등가 영역 적분 고리의 안쪽·바깥 반지름 (r_in, r_out)."}
   },
   "j_integral": {
