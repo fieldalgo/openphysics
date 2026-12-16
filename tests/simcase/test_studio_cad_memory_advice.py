@@ -123,3 +123,33 @@ def test_the_estimate_of_a_coupled_thermoelastic_study_keeps_its_saved_intervals
     term = cad_limits.kept_mb(saved, steps, t)
     assert (term > 0) == adds
     assert out["memory_mb"] == math.ceil(cad_limits.memory_mb(kinds, t, n, nsteps))   # version 12, unchanged
+
+
+def test_the_structural_fill_covers_a_cube():
+    """v12 section 15, correction of stage 7d: the structural fill is the largest of 1.62 n^1.65 (the slab's,
+    kept, so nothing decreases), 0.94 n^1.733 and 0.49 n^1.789; the electric fill is unchanged. Before meshing
+    (n = 3N = 1.05 T) the direct term grows over the old fill by the contract's factors (1.03 at T 5000, 1.09
+    at 10 000, 1.36 at 50 000, 1.63 at 200 000) and passes version 12's structural value above T of about 3840
+    instead of 4790."""
+    for n in (1_000.0, 16_000.0, 97_000.0, 1e6):
+        expected = max(1.62 * n ** 1.65, 0.94 * n ** 1.733, 0.49 * n ** 1.789)
+        assert cad_limits.fill_entries("structural", n) == pytest.approx(expected, rel=1e-15)
+        assert cad_limits.fill_entries("structural", n) >= 1.62 * n ** 1.65
+        assert cad_limits.fill_entries("electric", n) == pytest.approx(1.80 * n ** 1.65, rel=1e-15)
+    assert cad_limits.fill_entries("structural", 97_000.0) == pytest.approx(0.94 * 97_000.0 ** 1.733, rel=1e-15)
+    assert cad_limits.fill_entries("structural", 1e6) == pytest.approx(0.49 * 1e6 ** 1.789, rel=1e-15)
+
+    def old(t):
+        return direct(1.62, t, 1.05 * t)
+
+    def new(t):
+        return cad_limits.direct_mb("structural", t, 1.05 * t)
+
+    for t, factor in ((5_000.0, 1.03), (10_000.0, 1.09), (50_000.0, 1.36), (200_000.0, 1.63)):
+        assert new(t) / old(t) == pytest.approx(factor, rel=0.005)     # the contract's factors, rounded
+
+    def v12(t):
+        return cad_limits.memory_mb(["structural"], t, 0.35 * t)
+
+    assert new(3_800.0) < v12(3_800.0) < new(3_900.0) / (v12(3_900.0) / v12(3_800.0))   # crossing near 3840
+    assert old(4_750.0) < v12(4_750.0) and old(4_850.0) > v12(4_850.0)                     # the old one near 4790

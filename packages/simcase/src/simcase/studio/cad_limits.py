@@ -96,9 +96,15 @@ def memory_mb(kinds, tetrahedra, nodes, steps=0):
 #: cad_document_v12.md section 15 (correction of stage 7b) and v14 section 9: the advisory memory, never a refusal.
 #: The direct solver's fill (SuperLU's factor entries) is predicted as F = c * n_free ** FILL_EXPONENT, with c set
 #: by the most compact body measured so that every measured run is at or below 0.95 of the prediction (electric:
-#: a 10 mm cube, largest F / n^1.65 1.708; structural: an 18 x 18 x 5 mm slab held on one edge, 1.531)
+#: a 10 mm cube, largest F / n^1.65 1.708; structural: an 18 x 18 x 5 mm slab held on one edge, 1.531; since
+#: stage 7d the structural fill is the largest of STRUCTURAL_FILL_TERMS, fill_entries)
 FILL_EXPONENT = 1.65
 FILL_COEFFICIENTS = {"electric": 1.80, "structural": 1.62}
+#: v12 section 15, correction of stage 7d: the structural fill on a cube (F / n^1.65 rising 1.98 to 2.31 from about
+#: 16 000 to 97 000 free unknowns) is the largest of (coefficient, exponent) terms: the slab's 1.62 n^1.65 kept,
+#: 0.94 n^1.733 (the largest measured F / n^1.733, 0.891, over 0.95) and 0.49 n^1.789 (the fit over the cube's
+#: three largest points, 0.465, over 0.95) for the steeper rise beyond the measured range
+STRUCTURAL_FILL_TERMS = ((1.62, 1.65), (0.94, 1.733), (0.49, 1.789))
 #: MB on a direct path: ADVICE_BASE_MB + DIRECT_SLOPE * T / 1000 + FACTOR_MB_PER_ENTRY * F
 ADVICE_BASE_MB = 145.0
 DIRECT_SLOPE = 3.0
@@ -121,9 +127,18 @@ KEPT_PER_STEP = 0.02
 KEPT_FREE = 10
 
 
+def fill_entries(kind, free):
+    """The direct solver's predicted factor entries F for ``free`` unknowns (v12 section 15): electric
+    ``1.80 n^1.65``; structural, since stage 7d, the largest of ``STRUCTURAL_FILL_TERMS``."""
+    n = float(free)
+    if kind == "structural":
+        return max(c * n ** e for c, e in STRUCTURAL_FILL_TERMS)
+    return FILL_COEFFICIENTS[kind] * n ** FILL_EXPONENT
+
+
 def direct_mb(kind, tetrahedra, free):
     """The per-path term on galerkin's direct path (SuperLU) for ``free`` unknowns, in MB."""
-    fill = FILL_COEFFICIENTS[kind] * float(free) ** FILL_EXPONENT
+    fill = fill_entries(kind, free)
     return ADVICE_BASE_MB + DIRECT_SLOPE * tetrahedra / 1000.0 + FACTOR_MB_PER_ENTRY * fill
 
 
