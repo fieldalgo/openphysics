@@ -43,6 +43,7 @@ Python과 JSON/CLI는 직사각형·영역 모델을 지원하고, Studio는 직
 - [3D 함체 면 사이 복사 교환, 정상(Python)](../packages/galerkin/enclosure_radiation_3d.md)
 - [온도 의존 열전도도 k(T), 정상 2D·3D(Python)](../packages/galerkin/thermal_nonlinear_conductivity.md)
 - [고정 P1 메시의 과도 열전도](../packages/galerkin/transient_heat.md)
+- [엔탈피법 고체–액체 상변화, 과도 1D·2D(Python)](../packages/galerkin/phase_change.md)
 - [이름 있는 영역별 구간 상수 재료](../packages/galerkin/multimaterial.md)
 
 
