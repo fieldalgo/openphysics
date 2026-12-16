@@ -95,7 +95,13 @@ simcase run examples/simcase/thermal_regions.json -o heated_plate
   148 W/(m K) (physmat, constant 300 K handbook value)`). A library material whose
   conductivity physmat gives as a temperature model (Cu, Al) or not at all (vacuum,
   standard_air, …) is `E-PROPERTY-MISSING`, naming it; a record whose source states no
-  temperature (Si3N4, Au, Ag) is also `I-DATUM-ASSUMED`. Transient heat reads no library
+  temperature (Si3N4, Au, Ag) is also `I-DATUM-ASSUMED`. The sourced thermal and mechanical
+  records (`"physmat:copper"`, `"physmat:fr4_through_thickness"`, …;
+  [physmat](../physmat/overview.md#thermal-and-mechanical-records-sourced-29315-k)) give a constant
+  at 293.15 K with its relative uncertainty, which the summary shows (`thermal_conductivity 396.9
+  W/(m K) (physmat, constant at 293.15 K, relative uncertainty 1.0%)`); the same limits apply
+  (no temperature law), and the result equals a local record with the same number typed in, bit for
+  bit. A document that reads optics refuses these records (`E-CONTRACT`: no optical model). Transient heat reads no library
   material (it also needs `volumetric_heat_capacity`, which the library does not give).
 - `physics.<name>`: `type`, `heat_source_density` (one quantity such as
   `"5e6 W/m^3"`, or `{region name: quantity}` with regions not listed at zero; an
