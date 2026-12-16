@@ -1371,6 +1371,12 @@ GALERKIN_BUCKLING_OUTPUT_ONLY = {"load_factor": "1", "buckling_displacement": "1
 TRANSFER_MENUS = {"outside_distance_limit": L_MENU}
 
 
+# The registry addition of galerkin.random_vibration3d: the base-acceleration PSD (api and result), the modal
+# damping ratio (api and result) and the excitation direction (api).
+RANDOM_VIBRATION_MENUS = {"base_acceleration_spectral_density": ("m^2/s^3",), "modal_damping_ratio": ("1",),
+                          "excitation_direction": ("1",)}
+
+
 TM0_OUTPUT_ONLY = {"input_impedance": "Ohm", "propagation_constant": "1/m", "incident_power": "W",
                    "radiated_power": "W"}
 
@@ -1396,7 +1402,7 @@ def test_r11_every_menu_equals_the_design_table():
               GALERKIN_PIEZO_OUTPUT_ONLY, NATURAL_CONVECTION_MENUS, GALERKIN_BUCKLING_MENUS,
               GALERKIN_BUCKLING_OUTPUT_ONLY, TM0_OUTPUT_ONLY, AXISYMMETRIC_EDDY_OUTPUT_ONLY, CREEP_MENUS,
               AXISYMMETRIC_EDDY_DOCUMENT_MENUS, FRICTION_MENUS, PLATE_MENUS, PLATE_OUTPUT_ONLY, PLASTICITY_MENUS,
-              ADAPTIVE_MENUS, ADAPTIVE_OUTPUT_ONLY, TRANSFER_MENUS)
+              ADAPTIVE_MENUS, ADAPTIVE_OUTPUT_ONLY, TRANSFER_MENUS, RANDOM_VIBRATION_MENUS)
     assert set().union(*tables) == set(BASES) and sum(len(t) for t in tables) == len(BASES)
     for base, menu in {**DESIGN_MENUS, **PHASE2_MENUS, **PHASE3_MENUS, **PHASE3_L3_MENUS,
                        **PHASE3_L3_RADIUS_MENUS, **GROUP_INDEX_MENUS, **PML_SEARCH_MENUS, **MAGNETOSTATICS_MENUS,
@@ -1405,7 +1411,7 @@ def test_r11_every_menu_equals_the_design_table():
                        **FRACTURE_MENUS, **VIEW_FACTOR_MENUS, **ACOUSTICS_PML_MENUS,
                        **NATURAL_CONVECTION_MENUS, **GALERKIN_BUCKLING_MENUS, **CREEP_MENUS,
                        **AXISYMMETRIC_EDDY_DOCUMENT_MENUS, **FRICTION_MENUS, **PLATE_MENUS,
-                       **PLASTICITY_MENUS, **ADAPTIVE_MENUS, **TRANSFER_MENUS}.items():
+                       **PLASTICITY_MENUS, **ADAPTIVE_MENUS, **TRANSFER_MENUS, **RANDOM_VIBRATION_MENUS}.items():
         want = menu + ((CANONICAL_ADDED[base],) if base in CANONICAL_ADDED else ())
         assert units.menu(base) == want, (base, units.menu(base), want)
     for base, unit in CANONICAL_ADDED.items():
@@ -1762,7 +1768,11 @@ def test_p2_names_are_legal_with_their_unit_and_places():
     # galerkin.coupling.transfer3d adds outside_distance_limit (an api length): 403 and 547 until then.
     assert (units.quantity("outside_distance_limit").unit, units.quantity("outside_distance_limit").places) == \
         ("m", ("api",))
-    assert len(units._ENTRIES) == 404 and len(names) == 548
+    # galerkin.random_vibration3d adds base_acceleration_spectral_density and modal_damping_ratio (api and
+    # result) and excitation_direction (api): 404 and 548 until then.
+    assert (units.quantity("base_acceleration_spectral_density").unit,
+            units.quantity("base_acceleration_spectral_density").places) == ("m^2/s^3", ("api", "result"))
+    assert len(units._ENTRIES) == 407 and len(names) == 551
 
 
 P3_L2_NAMES = {  # name: (canonical unit, places) for every name L2 commit 5 of the galerkin step makes legal

@@ -346,6 +346,17 @@ def _structural_modes_3d():
 
 
 
+def _random_vibration_3d():
+    from galerkin.random_vibration3d import solve_random_vibration_3d
+    from galerkin.mesh3d import box_mesh
+    mesh = box_mesh(1, 1, 1, 1, 1, 1)
+    fixed = {(node, axis): 0.0 for node in mesh.boundary["x0"] for axis in range(3)}
+    return solve_random_vibration_3d, dict(mesh=mesh, youngs_modulus=1e6, poisson_ratio=.25, mass_density=1000.,
+                                           prescribed_displacement=fixed, excitation_direction=(0., 0., 1.),
+                                           frequency=[1., 100.], base_acceleration_spectral_density=[1., 1.],
+                                           mode_count=2, modal_damping_ratio=.05)
+
+
 def _maxwell_field_3d():
     from galerkin.maxwell3d import solve_time_harmonic_electric_field_3d
     from galerkin.mesh3d import box_mesh
@@ -1243,6 +1254,7 @@ STRING_CASES = {"galerkin.thermal:solve_steady_heat": _steady_heat,
                 "galerkin.structural_harmonic3d:solve_structural_harmonic_3d": _structural_harmonic_3d,
                 "galerkin.structural_transient3d:solve_structural_transient_3d": _structural_transient_3d,
                 "galerkin.structural_modes3d:solve_structural_modes_3d": _structural_modes_3d,
+                "galerkin.random_vibration3d:solve_random_vibration_3d": _random_vibration_3d,
                 "galerkin.maxwell3d:solve_time_harmonic_electric_field_3d": _maxwell_field_3d,
                 "galerkin.maxwell3d:scattering_matrix_3d": _maxwell_scattering_3d,
                 # modal (TEM) ports (2026-12-15)
