@@ -77,8 +77,12 @@ form of Turon, Camanho, Costa and Dávila (Mech. Mater. 38 (2006) 1072) is
 - onset δ₀² = (N/K)² + ((S/K)² − (N/K)²) B^η;
 - final separation δ_f = [(N/K)(2G_Ic/N) + ((S/K)(2G_IIc/S) − (N/K)(2G_Ic/N)) B^η] / δ₀;
 - damage d = max over the history of δ_f (λ − δ₀) / (λ (δ_f − δ₀)), clipped to [0, 1];
-- traction (1 − d) K · sliding and (1 − d) K · opening when the opening is not negative; a
-  negative opening (interpenetration) takes the undamaged K whatever d (penalty contact).
+- traction (1 − d) K · sliding and (1 − d) K · opening + d K c(opening): a negative opening
+  (interpenetration) takes the undamaged K whatever d (penalty contact), c = min(opening, 0) made C¹
+  over |opening| < ε = 0.01 N/K (`CONTACT_BAND`): c = −(ε − opening)²/(4ε) inside. Exact penalty contact
+  makes Newton's method cycle when many damaged points sit at nearly zero gap (pre-crack faces in an ENF
+  test); the band removes that, and a damaged point at zero gap carries a closing traction d K ε/4
+  (75 kPa for the data below, 0.25 % of N).
 
 The area under the curve along a proportional path is K δ₀ δ_f / 2 = G_Ic + (G_IIc − G_Ic) B^η,
 the Benzeggagh–Kenane toughness. Each pure mode needs 2 G_c / strength > strength / K.
@@ -95,7 +99,9 @@ updated damage and the consistent tangent at given separations.
   Int. J. Numer. Meth. Eng. 36 (1993) 43). Damage lives at these points.
 - Each load step solves equilibrium with the constraint c · u = s by Newton's method on the
   bordered system [[K_t, −f], [cᵀ, 0]] (sparse LU), K_t the bulk stiffness plus the consistent
-  tangent of the interface. A point on its damage surface takes the softening tangent.
+  tangent of the interface. A displacement-controlled step starts from the secant tangent (the elastic
+  predictor); later iterations, and the dissipation-controlled substeps from their start, give a point on
+  its damage surface the softening tangent.
 - A step that does not converge is taken in adaptive substeps: the increment is halved,
   converged substeps are kept and the increment doubles again after a success, down to
   1/1024 of the step. Below that the controlled displacement itself snaps back (on a coarse
@@ -103,8 +109,9 @@ updated damage and the consistent tangent at given separations.
   step continues under dissipation control, the arc-length method of Gutiérrez (Commun. Numer.
   Meth. Eng. 20 (2004) 19) and Verhoosel, Remmers and Gutiérrez (Int. J. Numer. Meth. Eng. 77
   (2009) 1290): the constraint (P₀ f · u − P f · u₀)/2 = τ fixes the energy the substep
-  releases. After each such substep Newton tries the step's control value again from the
-  more damaged state. `substep_count` and `dissipation_control_substep_count` report both.
+  releases. When the path rises again in the controlled displacement (past the snap-back), Newton
+  tries the step's control value from the more damaged state (from the last rising state below
+  the target once the path has passed it). `substep_count` and `dissipation_control_substep_count` report both.
 - An indirect control follows a snap-back of the load-point displacement as long as the
   controlled quantity keeps growing: in an end-notched flexure test the crack-mouth sliding
   does, while the load-point deflection falls.
@@ -168,7 +175,51 @@ The registered study's results are in [the validation results](#validation-resul
 
 ## Validation results
 
-Pending the registered measurement.
+Engine as measured: this module at the commit that adds the closing band (the registration's second
+amendment); every registered run used it. The first launch, on the engine without the band, stopped in
+ENF (n_t = 8, 16) and in the unloading run; its finished runs were discarded without evaluation.
+
+| Criterion | Registered | Result | Verdict |
+|---|---|---|---|
+| M1 law: area = G_Ic + (G_IIc − G_Ic)B^η, peak = Kδ₀ (B = 0 … 1) | 1e-9, 1e-12 | ≤ 2.8e-13, ≤ 1.1e-16 | met |
+| M2 tangent vs central differences, 2000 states | ≤ 1e-6 K | 2.8e-9 K | met |
+| M3 unloading is secant, damage unchanged | 1e-12 | exact (9 openings beyond the band; at zero opening the band's closing traction −dKε/4) | met (narrowed by the band) |
+| D1 DCB first-step compliance vs same-mesh LEFM, n_t = 4/8/16 | ≤ 0.5 % | +0.046 / +0.057 / +0.065 % | met |
+| D2 DCB P_max / P_c,LEFM(a₀), n_t = 8/16 | [0.90, 1.02] | 0.916 / 0.925 | met |
+| D3 DCB propagation vs same-mesh LEFM, n_t = 8/16 | ≤ 2 % | 2.25 % / 0.57 % | registered, not met (n_t = 8) |
+| D4 DCB propagation vs beam closed form P(δ), n_t = 16 | ≤ 2.5 % | 0.54 % | met |
+| D5 DCB compliance vs extrapolated continuum, n_t = 16 | ≤ 2.5 % | −1.70 % | met |
+| D6 cohesive mesh convergence: r(8) − r(16); e3(16) ≤ e3(8) + 0.002 | ≤ 0.01 | −0.0094; 0.57 % ≤ 2.45 % | met |
+| D7 load-step halving (5 → 2.5 µm), n_t = 8 | ≤ 0.1 % | P 0.061 %, P_max 1.4e-12, delaminated length identical | met |
+| L LEFM limit, n_t = 16, N = 15/30/60 MPa | e_peak decreasing; e3(60) ≤ e3(15); e_peak(60) ≤ 4 % | L_PENDING | L_VERDICT |
+| N1 ENF first-step compliance vs tied LEFM, n_t = 4/8/16; vs SBT at 16 | ≤ 0.5 %; ≤ 3 % | +0.014 / +0.018 % / not decidable (damage at the first step); +0.51 % | met where decidable |
+| N2 ENF P_max / P_c,LEFM(a₀), n_t = 8/16; vs SBT | [0.90, 1.02]; [0.88, 1.03] | 0.890 / 0.901; 0.901 | registered, not met (n_t = 8) |
+| N3 ENF P(CSD) vs tied LEFM, n_t = 16/8 | ≤ 3 % / 4 % | 0.58 % / 2.26 % | met |
+| N4 ENF load-point deflection drops after the peak, n_t = 4/8/16 | ≥ 0.5 % | 0.78 / 0.20 / 0.10 % (LEFM: 3.8 / 2.2 / 1.8 %) | registered, not met (n_t = 8, 16) |
+| E1 W − U − D, DCB and ENF (n_t = 16) | ≤ 0.5 % of D | 1.0e-4, 6.5e-5 | met |
+| E2 D increment vs G_c × new crack length (DCB 16.4 mm, ENF 10.8 mm) | ≤ 3 % | −0.22 %, −0.23 % (W − U: −0.22 %, −0.23 %) | met |
+| I irreversibility under unloading and reloading, n_t = 8 | I1–I4 | the run stopped at its first reload step from δ = 0 | registered, not decidable |
+| C every registered run finishes | — | all but the unloading run; dissipation-controlled substeps: DCB n_t = 4/8 60/48, step-halving run 128, others 0 | registered, not met |
+
+What the numbers say:
+
+- The cohesive engine reproduces the LEFM continuum and the beam closed form on the
+  propagation branch at 30 elements per cohesive-zone length (D3, D4 at n_t = 16: 0.6 %), and
+  dissipates G_c per unit of new crack within 0.25 % in mode I and in mode II (E2).
+- At 15 elements per zone (n_t = 8) the propagation curve saws: 2.25 % against the 2 % registered
+  for it, and the ENF peak falls 11 % below LEFM (N2). At 7.6 per zone (n_t = 4) the DCB error is
+  6.9 %. Use about 30 interface elements per estimated cohesive-zone length.
+- The peak loads lie 7–11 % below LEFM because the process zone forms before the peak (D2, N2).
+- The ENF snap-back of the load-point deflection is followed under crack-mouth control (all steps
+  converged), but its size is 0.1–0.8 % instead of LEFM's 1.8–3.8 %: the 7 mm mode-II process zone
+  rounds it off (N4). This size was observed at n_t = 4 (0.45 %, coarser steps) before the
+  registered runs and disclosed then; the threshold stayed.
+- Unloading is exactly secant and damage is unchanged in a post hoc rerun of the unloading run up
+  to δ = 0 (deviation 7e-11; the force at δ = 0 is −1.05e-4 P_max, from the closing band), but the
+  reload from the fully unloaded state does not converge (see Limits). The fast tests check
+  unloading and reloading on a smaller DCB, where it converges.
+- Corrected beam theory is reported only: the DCB compliance is 8.1 % below it and P_max 4.3 % below
+  (the continuum itself is 6.5 % and +2.3 % from it, see the references above).
 
 ## Limits
 
@@ -186,4 +237,7 @@ Pending the registered measurement.
 - The dissipation-controlled fallback follows a snap-back of the controlled displacement;
   a turning point of the dissipation itself is not followed.
 - Supports are homogeneous; the load enters only through the load pattern.
+- Reloading from a fully unloaded state can fail to converge (the registered unloading run at
+  n_t = 8 stopped at its first reload step): many damaged faces then sit inside the closing band.
+- The closing band leaves a small force at zero load after unloading (1e-4 of the peak in the study).
 - NumPy values only (no JAX or PyTorch derivatives).
