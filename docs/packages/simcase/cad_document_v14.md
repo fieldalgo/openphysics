@@ -419,13 +419,22 @@ iteration is a back-substitution. Its structure part is then timed as
 `13e-6 × T + 9.9e-12 × F^1.56 + I × (1.5e-9 × F + 0.6e-6 × T)` s, in place of version 12's structural
 term times the iteration count: assembly once, one factorization, and one back-substitution per
 iteration, with T the structure's tetrahedra, F the fill of version 12 section 15 and I the total
-iterations of the run. The heat part and the base are unchanged. Track B measured on the cube and the
+iterations of the run: every structure solve it makes, so for a transient study the iterations per
+interval times the number of intervals (typical: the typical count above times the intervals; worst:
+the study's `iterations` times the intervals). The heat part and the base are unchanged. Track B measured on the cube and the
 plate, with the factorization reused: assembly 10 to 13 µs per
 tetrahedron, once per operator; factorization 9.9e-12 × F^1.56 s; back-substitution 1.2 to 1.5 ns per
 factor entry plus 0.4 to 0.6 µs per tetrahedron. The model takes the upper ends. It holds only where the
 factorization is kept (no table on E, the direct path); the conjugate-gradient path and a table on E keep
-version 12's term. This lowers the typical time of such runs, and with it the time warning, which only
-warns.
+version 12's term. The estimate runs before meshing, where the path is known to be direct only when
+3N ≤ 10 000 (version 12 section 15). Where the path is not known, the structure part is the larger of
+this model and version 12's structural term times I, as the memory advice takes the larger of the two
+paths. Version 12's term times I counts a solve per iteration of every interval, so for a transient study
+it can be larger than the earlier rule of version 12's term times the per-interval count. The effect on
+the estimate therefore depends on the run: it lowers the time of a steady run and of a run whose path is
+known to be direct; it can raise the time of a transient run, since it counts the solves the run
+actually makes; and it changes little for a large run whose path is not known before meshing. The time
+only warns.
 
 **Time warning.** Nothing is refused for its estimated time (a decision of the user, stage 7b). Studio
 warns instead, beside the estimate it shows before a run is started, when the typical time exceeds the
