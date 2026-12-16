@@ -1480,6 +1480,10 @@ def _one_key(expr, where: str):
     return next(iter(expr.items()))
 
 
+#: selector keys only the boundary reader takes; any other key the region reader does not take is unknown
+_BOUNDARY_ONLY_KEYS = ("provenance", "of", "between")
+
+
 def _resolve_region(rc: RegionComplex, comp: Component, expr, where: str, stack: tuple) -> set[int]:
     if isinstance(expr, str):
         hits = []
@@ -1510,7 +1514,9 @@ def _resolve_region(rc: RegionComplex, comp: Component, expr, where: str, stack:
         for e in any_members(v, where):
             out |= _resolve_region(rc, comp, e, where, stack)
         return out
-    raise GeometryError(f"{where}: {k!r} selects boundaries, not regions")
+    if k in _BOUNDARY_ONLY_KEYS:
+        raise GeometryError(f"{where}: {k!r} selects boundaries, not regions")
+    raise GeometryError(f"{where}: unknown selector key {k!r}")
 
 
 def _resolve_boundary(rc: RegionComplex, comp: Component, expr, where: str, stack: tuple) -> set[int]:
