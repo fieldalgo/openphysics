@@ -39,6 +39,7 @@ Waveguide documents and sweeps have JSON/CLI and Studio routes; 3D cavities have
 - [Modal complex coordinates](../packages/galerkin/modal_coordinates.md)
 - [Waveguide formulation: modes, derivatives, coupling and the SI/PI path](../packages/galerkin/waveguide_formulation.md)
 - [Mode power, overlap and coupling](../packages/galerkin/mode_overlap.md)
+- [Stress-optic waveguide modes](../packages/galerkin/stress_optic_modes.md)
 - [galerkin — the OpenPhysics finite-element engine](../packages/galerkin/overview.md)
 
 
