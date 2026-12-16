@@ -1,0 +1,587 @@
+# Copyright 2026 Yongha Kim (FieldAlgo)
+# SPDX-License-Identifier: Apache-2.0
+
+"""3D linear acoustics of a fluid on a ``3d`` component (format 0.3): the kind ``acoustics3d``.
+
+Two types connect a document to ``galerkin.acoustics3d`` on P1 tetrahedra:
+
+- ``acoustics.pressure3d``: the complex pressure amplitude (time dependence exp(-i omega t)) at each listed
+  frequency, ``solve_acoustic_pressure_3d`` once per frequency;
+- ``acoustics.modes3d``: the ``mode_count`` lowest eigenfrequencies of the cavity and their shapes,
+  ``solve_acoustic_modes_3d``.
+
+Every meshed region is a fluid: its material gives ``mass_density`` and ``speed_of_sound``. The geometry, mesh
+routes and boundary names are those of the other 3d kinds. Boundary conditions are constant per boundary name:
+``prescribed_acoustic_pressure`` (Pa), ``outward_normal_velocity`` (m/s, positive out of the fluid) and
+``specific_acoustic_impedance`` (Pa s/m, Z = p / v_n; Z = rho c absorbs a plane wave leaving along the normal).
+Every other exterior face is rigid (v_n = 0). The modes type takes only a zero prescribed pressure (a
+pressure-release face). The engine's perfectly matched layer and ten-node tetrahedra are not exposed.
+
+The engine returns mode shapes at unit modal mass, int p^2 / (rho c^2) dV = 1, with the sign its eigensolver
+happens to return. The modes type saves each shape scaled to a largest nodal |p| of 1 Pa, signed so that the
+first node (lowest index) with |p| >= 0.1 Pa is positive: the saved shapes do not depend on the solver's start
+vector.
+"""
+
+from __future__ import annotations
+
+import copy
+import math
+import time
+
+import numpy as np
+
+from . import mechanics3d as m3, thermal3d as t3, thermal3d_natural
+from .diagnostics import DocumentError
+from .registry import PhysicsKind, register
+
+PRESSURE = "acoustics.pressure3d"
+MODES = "acoustics.modes3d"
+TYPES = (PRESSURE, MODES)
+KIND_NAME = "acoustics3d"
+RESULT_FORMAT_PRESSURE = "acoustics.pressure3d-result-v1"
+RESULT_FORMAT_MODES = "acoustics.modes3d-result-v1"
+FIELD_LAYOUT_PRESSURE = "acoustics-pressure3d-p1-node-tet-regions-v1"
+FIELD_LAYOUT_MODES = "acoustics-modes3d-p1-node-tet-regions-v1"
+MATERIAL_KEYS = ("mass_density", "speed_of_sound")
+ACOUSTIC_KEYS = ("prescribed_acoustic_pressure", "outward_normal_velocity", "specific_acoustic_impedance")
+#: the elastic keys that make a material a solid, which neither type reads
+SOLID_KEYS = ("youngs_modulus", "poisson_ratio")
+#: the most frequencies and modes one document asks (as the 3d mechanics types)
+MAXIMUM_FREQUENCIES = m3.MAXIMUM_FREQUENCIES
+MAXIMUM_MODES = m3.MAXIMUM_MODES
+#: the most pressure unknowns (one per node) the factored solve takes
+MAXIMUM_UNKNOWNS = m3.MAXIMUM_FACTORED_UNKNOWNS
+#: the complex values the per-frequency pressure array may hold
+MAXIMUM_PRESSURE_VALUES = m3.MAXIMUM_HARMONIC_VALUES
+_WORDS = {"mass_density": "mass density", "speed_of_sound": "speed of sound"}
+_MESH = {"node_coordinates": ("node_coordinates", "nodes", ["x", "y", "z"]),
+         "tetrahedra": (None, "tetrahedron_connectivity", None),
+         "tetrahedron_regions": (None, "tetrahedra", None)}
+PRESSURE_FIELDS = {**_MESH,
+                   "frequency": ("frequency", "frequencies", None),
+                   "acoustic_pressure": ("acoustic_pressure", "frequencies_nodes", None)}
+MODES_FIELDS = {**_MESH,
+                "frequency": ("frequency", "modes", None),
+                "acoustic_pressure": ("acoustic_pressure", "modes_nodes", None)}
+#: the share of the largest |p| from which the sign rule reads a mode's first node
+SIGN_THRESHOLD = 0.1
+
+
+def _refuse(message, path=None, code="E-CONTRACT"):
+    raise DocumentError(message, path=path, code=code)
+
+
+# ----------------------------------------------------------------------------- slots
+
+def _slots(kind):
+    p = "physics.*{" + kind + "}"
+
+    def q(key, quantity, forms=("QS", "AV"), **extra):
+        return {"pattern": f"{p}.{key}", "kind": "quantity", "quantity": quantity, "forms": list(forms), **extra}
+
+    def obj(key, **extra):
+        return {"pattern": f"{p}.{key}", "kind": "structural", "forms": ["OBJECT"], **extra}
+
+    def refused(key, message, code="E-CONTRACT"):
+        return {"pattern": f"{p}.{key}", "kind": "refused", "code": code, "message": message}
+
+    no_solid = f"{kind} is the fluid alone; a vibrating solid is mechanics.vibroacoustic3d"
+    out = [{"pattern": f"{p}.type", "kind": "enum", "values": [kind], "required": True},
+           obj("prescribed_acoustic_pressure"), q("prescribed_acoustic_pressure.*", "prescribed_acoustic_pressure")]
+    if kind == PRESSURE:
+        out += [q("frequency", "frequency", ("QS", "AV", "TA"), required=True),
+                obj("outward_normal_velocity"), q("outward_normal_velocity.*", "outward_normal_velocity"),
+                obj("specific_acoustic_impedance"), q("specific_acoustic_impedance.*", "specific_acoustic_impedance"),
+                refused("mode_count", f"{PRESSURE} answers at the given frequencies; mode_count belongs to {MODES}")]
+    else:
+        out += [{"pattern": f"{p}.mode_count", "kind": "quantity", "quantity": "mode_count", "forms": ["BC"],
+                 "required": True},
+                refused("frequency", f"{MODES} finds the frequencies; a driven response at given frequencies is "
+                        f"{PRESSURE}"),
+                refused("outward_normal_velocity", f"{MODES} has no drive; faces are rigid unless "
+                        "prescribed_acoustic_pressure gives them 0 Pa"),
+                refused("specific_acoustic_impedance", f"{MODES} solves the lossless cavity; an absorbing face "
+                        f"belongs to {PRESSURE}")]
+    out += [refused("plane", f"{kind} solves the 3d fluid; plane is a 2D key"),
+            refused("pml", f"{kind} does not expose the engine's perfectly matched layer; close the domain with "
+                    "specific_acoustic_impedance (rho c absorbs a wave leaving along the normal)"),
+            refused("element_order", f"{kind} solves on four-node (P1) tetrahedra only")]
+    out += [refused(key, f"{kind} takes it from materials.<m>") for key in MATERIAL_KEYS]
+    out += [refused(key, no_solid) for key in ("supports", "traction", "gauge_pressure", "body_force_density",
+                                                "prescribed_displacement", "force", "gravitational_acceleration")]
+    return out
+
+
+def all_slots():
+    """The physics slots of both types and the document entries they share (``simcase.slots``), data only."""
+    out = _slots(PRESSURE) + _slots(MODES)
+    out += [{"pattern": "materials.*", "kind": "override", "library": "none",
+             "reads": {t: list(MATERIAL_KEYS) for t in TYPES}},
+            {"pattern": "name", "kind": "override", "default": "untitled",
+             "default_reason": "structural default: the document has no name"},
+            {"pattern": "results", "kind": "override", "default": {"save_fields": True, "plots": False},
+             "default_reason": "structural default of 3d documents"},
+            {"pattern": "results.save_fields", "kind": "override", "default": True,
+             "default_reason": "structural default of 3d documents"},
+            {"pattern": "results.plots", "kind": "override", "default": False,
+             "default_reason": "structural default of 3d documents (headless)"},
+            {"pattern": "study", "kind": "override", "default": {"type": "single"},
+             "default_reason": "structural default: one solve"}]
+    return tuple(out)
+
+
+def _refuse_03(tree):
+    """An acoustics document has a version 1 block with one ``3d`` component."""
+    g = tree.get("geometry") if isinstance(tree, dict) else None
+    comps = g.get("components") if isinstance(g, dict) else None
+    physics = tree.get("physics") if isinstance(tree, dict) else None
+    kind = next((e.get("type") for e in (physics or {}).values() if isinstance(e, dict)), PRESSURE) \
+        if isinstance(physics, dict) else PRESSURE
+    if not isinstance(comps, dict) or len(comps) != 1:
+        return ("geometry", f"{kind} takes a version 1 geometry block with exactly one component, of dimension 3d")
+    (cname, comp), = comps.items()
+    if not isinstance(comp, dict) or comp.get("dimension") != "3d":
+        return (f"geometry.components.{cname}.dimension", f"{kind} takes a 3d component")
+    return None
+
+
+# ----------------------------------------------------------------------------- validation
+
+def _check_materials(doc, plan, kind):
+    materials = doc.si["materials"]
+    for region, mname in plan.regions.items():
+        where = f"materials.{mname}"
+        if mname is None or mname not in materials:
+            _refuse(f"{where}: region {region!r} names material {mname!r}, which materials does not give", where,
+                    "E-MATERIAL-UNKNOWN")
+        spec = materials[mname]
+        solid = [k for k in SOLID_KEYS if k in spec]
+        if solid:
+            _refuse(f"{where}: {mname} gives {solid[0]}, a solid; {kind} meshes fluids only (mass_density, "
+                    "speed_of_sound). A solid beside a fluid is mechanics.vibroacoustic3d", where)
+        for key in MATERIAL_KEYS:
+            if key not in spec:
+                _refuse(f"{where}.{key}: {mname} gives no {_WORDS[key]}; {kind} needs {key} for every material",
+                        f"{where}.{key}", "E-PROPERTY-MISSING")
+
+
+def frequencies(p) -> list:
+    """The ``acoustics.pressure3d`` entry's frequencies in Hz, in document order."""
+    return m3.harmonic_frequencies(p)
+
+
+def _validate(doc, kind):
+    if doc.si is None:
+        _refuse(f"{kind} reads format 0.3 documents only (\"openphysics\": \"0.3\")", "openphysics", "E-FORMAT")
+    doc.sole_physics()
+    name, p = next(iter(doc.si["physics"].items()))
+    if not isinstance(name, str) or not name.isidentifier():
+        _refuse("physics: name must be an identifier", f"physics.{name}")
+    path = f"physics.{name}"
+    mesh = doc.si.get("mesh") or {}
+    if "element_size" not in mesh:
+        _refuse(f'mesh.element_size: required by {kind} (for example "25 mm")', "mesh.element_size", "E-KEY-MISSING")
+    for key in ("subdivision_count", "minimum_angle", "grading"):
+        if key in (doc.data.get("mesh") or {}):
+            _refuse(f"mesh.{key}: {kind} does not take {key}", f"mesh.{key}", "E-KEY-UNKNOWN")
+    plan = t3._plan(doc)
+    comp = doc.component
+    _check_materials(doc, plan, kind)
+    seen = {}
+    for key in ACOUSTIC_KEYS:
+        for boundary, value in (p.get(key) or {}).items():
+            where = f"{path}.{key}.{boundary}"
+            m3._check_name(plan, comp, boundary, where, "An acoustic condition")
+            if boundary in seen:
+                _refuse(f"{where}: {boundary!r} also has {seen[boundary]}; give a boundary one acoustic condition",
+                        where)
+            seen[boundary] = key
+            if isinstance(value, complex) and value.imag != 0:
+                _refuse(f"{where}: {kind} takes a real {key.replace('_', ' ')}", where, "E-DOMAIN")
+            v = float(np.real(value))
+            if not math.isfinite(v):
+                _refuse(f"{where}: the value is finite", where, "E-DOMAIN")
+            if key == "specific_acoustic_impedance" and not v > 0:
+                _refuse(f"{where}: a specific acoustic impedance is finite and above 0 (0 is a pressure-release "
+                        "face: give prescribed_acoustic_pressure 0 Pa)", where, "E-DOMAIN")
+            if kind == MODES and v != 0:
+                _refuse(f"{where}: {MODES} takes a zero prescribed pressure only (a pressure-release face); a "
+                        f"driven pressure belongs to {PRESSURE}", where, "E-DOMAIN")
+    if kind == PRESSURE:
+        drive = (any(float(np.real(v)) != 0 for v in (p.get("outward_normal_velocity") or {}).values())
+                 or any(float(np.real(v)) != 0 for v in (p.get("prescribed_acoustic_pressure") or {}).values()))
+        if not drive:
+            _refuse(f"{path}: an acoustic response needs a drive: a nonzero outward_normal_velocity or "
+                    "prescribed_acoustic_pressure on a boundary", path, "E-KEY-MISSING")
+        where = f"{path}.frequency"
+        f = frequencies(p)
+        if not 1 <= len(f) <= MAXIMUM_FREQUENCIES:
+            _refuse(f"{where}: give 1 to {MAXIMUM_FREQUENCIES} frequencies (found {len(f)})", where, "E-DOMAIN")
+        if any(not (v > 0 and math.isfinite(v)) for v in f):
+            _refuse(f"{where}: every frequency is finite and above 0 Hz (a fluid has no static response)", where,
+                    "E-DOMAIN")
+        if len(set(f)) != len(f):
+            _refuse(f"{where}: each frequency once (a value is repeated)", where, "E-DOMAIN")
+    else:
+        count = p["mode_count"]
+        if count < 1:
+            _refuse(f"{path}.mode_count: a search returns at least one mode", f"{path}.mode_count", "E-DOMAIN")
+        if count > MAXIMUM_MODES:
+            _refuse(f"{path}.mode_count: at most {MAXIMUM_MODES} modes", f"{path}.mode_count", "E-DOMAIN")
+    if doc.si["study"] != {"type": "single"}:
+        hint = " (list the frequencies in physics.<name>.frequency)" if kind == PRESSURE else ""
+        _refuse(f'study: {kind} supports only {{"type": "single"}}{hint}', "study.type")
+    if doc.si["results"].get("plots"):
+        _refuse(f"results.plots: {kind} is headless; plots=true is not supported", "results.plots")
+
+
+def validate_acoustics3d(doc) -> None:
+    kind = doc.sole_physics()[1].get("type")
+    _validate(doc, kind)
+
+
+# ----------------------------------------------------------------------------- solver inputs
+
+def solver_inputs(doc, mesh, built):
+    """``(the mesh the tags are on, keyword arguments of the engine call without the frequency)``. Each boundary
+    name with a condition becomes a tag ``acoustic:<name>`` of a shallow copy of the mesh (taken out of the tags
+    it overlaps); two names that share a face are refused."""
+    name, p = next(iter(doc.si["physics"].items()))
+    path = f"physics.{name}"
+    materials = doc.si["materials"]
+    table = t3._region_materials(doc, mesh)
+    extra, used, conditions = {}, {}, {k: {} for k in ACOUSTIC_KEYS}
+    for key in ACOUSTIC_KEYS:
+        for boundary, value in (p.get(key) or {}).items():
+            where = f"{path}.{key}.{boundary}"
+            faces = thermal3d_natural.selection_faces(doc, mesh, built, boundary)
+            if not len(faces):
+                _refuse("selects no mesh face", where, "E-SELECTION-UNKNOWN")
+            tag = f"acoustic:{boundary}"
+            extra[tag] = np.asarray(faces, dtype=int).reshape(-1, 3)
+            conditions[key][tag] = float(np.real(value))
+            used[(key, boundary)] = faces
+    sets = {k: thermal3d_natural.face_keys(f) for k, f in used.items()}
+    keys = list(used)
+    for i, a in enumerate(keys):
+        for b in keys[i + 1:]:
+            if sets[a] & sets[b]:
+                _refuse(f"{path}: {a[1]!r} and {b[1]!r} share mesh faces and both carry an acoustic condition; give "
+                        "that face one entry", path)
+    load_mesh = copy.copy(mesh)
+    load_mesh.tagged_faces = m3._retagged(mesh.tagged_faces, extra)
+    load_mesh.boundary = {tag: np.unique(faces) for tag, faces in load_mesh.tagged_faces.items()}
+    kwargs = {"mass_density": {r: float(materials[m]["mass_density"]) for r, m in table.items()},
+              "speed_of_sound": {r: float(materials[m]["speed_of_sound"]) for r, m in table.items()},
+              "prescribed_acoustic_pressure": dict(sorted(conditions["prescribed_acoustic_pressure"].items())) or None}
+    if p.get("type") == PRESSURE:
+        kwargs["outward_normal_velocity"] = dict(sorted(conditions["outward_normal_velocity"].items())) or None
+        kwargs["specific_acoustic_impedance"] = (dict(sorted(conditions["specific_acoustic_impedance"].items()))
+                                                 or None)
+    else:
+        kwargs["mode_count"] = int(p["mode_count"])
+    return load_mesh, kwargs
+
+
+def check_size(doc, mesh):
+    """Refuse a mesh over the factored size bound, a pressure array over its bound, or more modes than free
+    nodes, before any solve."""
+    n = int(mesh.num_nodes)
+    if n > MAXIMUM_UNKNOWNS:
+        _refuse(f"mesh.element_size: {n:,} nodes = {n:,} pressure unknowns; the limit is {MAXIMUM_UNKNOWNS:,}. Use a "
+                "larger mesh.element_size.", "mesh.element_size", "E-MESH-COUNT")
+    name, p = next(iter(doc.si["physics"].items()))
+    if p.get("type") == PRESSURE:
+        values = len(frequencies(p)) * n
+        if values > MAXIMUM_PRESSURE_VALUES:
+            where = f"physics.{name}.frequency"
+            _refuse(f"{where}: {len(frequencies(p))} frequencies on this mesh hold {values:,} complex pressures, above "
+                    f"{MAXIMUM_PRESSURE_VALUES:,}; give fewer frequencies or a coarser mesh", where, "E-DOMAIN")
+
+
+def _check_free_nodes(doc, load_mesh, kwargs):
+    name, _p = next(iter(doc.si["physics"].items()))
+    held = set()
+    for tag in kwargs.get("prescribed_acoustic_pressure") or {}:
+        held.update(np.unique(load_mesh.tagged_faces[tag]).tolist())
+    free = int(load_mesh.num_nodes) - len(held)
+    if kwargs["mode_count"] >= free:
+        where = f"physics.{name}.mode_count"
+        _refuse(f"{where}: {kwargs['mode_count']} modes need more than {free} free nodes; give fewer modes or a "
+                "smaller mesh.element_size", where, "E-DOMAIN")
+
+
+# ----------------------------------------------------------------------------- run
+
+def run_acoustics3d(doc, verbose=True):
+    doc.validate()
+    doc = doc.copy()
+    doc.validate()
+    t0 = time.perf_counter()
+    from .geometry_document import GeometryError
+    try:
+        mesh, route, built = t3.build(doc)
+    except GeometryError as exc:
+        raise DocumentError(str(exc), path=exc.path, code=exc.code) from exc
+    return _solve(doc, mesh, route, built, time.perf_counter() - t0, verbose)
+
+
+def _accepted(document, mesh, name):
+    from .schema import Document
+    doc = document if isinstance(document, Document) else Document.from_dict(copy.deepcopy(document))
+    doc.validate()
+    kind = doc.sole_physics()[1].get("type")
+    if kind not in TYPES:
+        raise DocumentError(f"{name} takes an {PRESSURE} or {MODES} document", path="physics", code="E-CONTRACT")
+    doc = doc.copy()
+    doc.validate()
+    mesh, route, built = t3._accept(doc, mesh)
+    return doc, mesh, route, built
+
+
+def solve_acoustics3d(doc, mesh, verbose=True):
+    """Solve an ``acoustics.pressure3d`` or ``acoustics.modes3d`` document on an existing mesh
+    (``build_thermal3d_mesh``'s result for the document, or its ``mesh3d_from_arrays`` read-back):
+    ``simcase.run``'s result with no mesh time."""
+    doc, mesh, route, built = _accepted(doc, mesh, "solve_acoustics3d")
+    return _solve(doc, mesh, route, built, 0.0, verbose)
+
+
+def check_acoustics3d(document, mesh) -> None:
+    """Refuse an ``acoustics.pressure3d`` or ``acoustics.modes3d`` document on a mesh as ``run`` refuses it before
+    the solve: the size bounds, every boundary condition's faces and, for modes, the mode count against the free
+    nodes. Nothing is solved."""
+    doc, mesh, _route, built = _accepted(document, mesh, "check_acoustics3d")
+    check_size(doc, mesh)
+    load_mesh, kwargs = solver_inputs(doc, mesh, built)
+    if "mode_count" in kwargs:
+        _check_free_nodes(doc, load_mesh, kwargs)
+
+
+def _solve(doc, mesh, route, built, t_mesh, verbose):
+    from galerkin.acoustics3d import solve_acoustic_modes_3d, solve_acoustic_pressure_3d
+    name, p = next(iter(doc.si["physics"].items()))
+    kind = p["type"]
+    path = f"physics.{name}"
+    doc.diagnostics.extend(t3.mesh_diagnostics(doc, mesh, route, built))
+    t0 = time.perf_counter()
+    check_size(doc, mesh)
+    load_mesh, kwargs = solver_inputs(doc, mesh, built)
+    if kind == MODES:
+        _check_free_nodes(doc, load_mesh, kwargs)
+    t_mesh += time.perf_counter() - t0
+    t0 = time.perf_counter()
+    nonfinite = f"{path}: the acoustic solve is not finite; check the materials and the boundary values"
+    if kind == PRESSURE:
+        f = np.array(frequencies(p), dtype=float)
+        pressure = np.zeros((len(f), int(mesh.num_nodes)), dtype=complex)
+        for j, fj in enumerate(f):
+            try:
+                pressure[j] = solve_acoustic_pressure_3d(load_mesh, frequency=float(fj), **kwargs).acoustic_pressure
+            except ValueError as exc:
+                text = str(exc)
+                if "singular" in text:
+                    _refuse(f"{path}.frequency: {text} ({fj:.12g} Hz is a natural frequency of the lossless cavity; "
+                            "move the frequency or give an absorbing specific_acoustic_impedance)", f"{path}.frequency",
+                            "E-DOMAIN")
+                raise DocumentError(f"{path}: the acoustic solve failed: {text}", path=path,
+                                    code="E-CONTRACT") from exc
+        if not np.isfinite(pressure).all():
+            _refuse(nonfinite, path, "E-DOMAIN")
+        pressure.flags.writeable = False
+        f.flags.writeable = False
+        response = {"frequency": f, "acoustic_pressure": pressure}
+    else:
+        try:
+            modes = solve_acoustic_modes_3d(load_mesh, **kwargs)
+        except ValueError as exc:
+            raise DocumentError(f"{path}: the acoustic mode search failed: {exc}", path=path,
+                                code="E-CONTRACT") from exc
+        if not (np.isfinite(modes.frequency).all() and np.isfinite(modes.acoustic_pressure).all()):
+            _refuse(nonfinite, path, "E-DOMAIN")
+        response = {"frequency": np.asarray(modes.frequency), "shapes": scaled_shapes(modes.acoustic_pressure)}
+    t_solve = time.perf_counter() - t0
+    cls = AcousticPressure3DRunResult if kind == PRESSURE else AcousticModes3DRunResult
+    result = cls(doc, mesh, response, route, {"mesh": t_mesh, "solve": t_solve}, built)
+    if kind == PRESSURE:
+        printed = [doc.summary()] + [f"{fj:.12g} Hz: max |p| {a:.6g} Pa" for fj, a in
+                                     zip(result.frequency, result.maximum_pressure_amplitude)]
+    else:
+        printed = [doc.summary()] + [f"mode {j + 1}: {fj:.12g} Hz" for j, fj in enumerate(result.frequency)]
+    from .thermal import log_lines_03
+    result.log = log_lines_03(doc, printed)
+    if verbose:
+        print("\n".join(printed))
+    result.summary()
+    return result
+
+
+def scaled_shapes(shapes):
+    """(M, N) from the engine's (N, M) shapes: each scaled to a largest |p| of 1 Pa and signed so that its first
+    node with |p| >= ``SIGN_THRESHOLD`` Pa is positive."""
+    out = np.array(np.asarray(shapes, dtype=float).T)
+    for row in out:
+        peak = np.abs(row).max()
+        if peak > 0:
+            row /= peak
+            first = int(np.flatnonzero(np.abs(row) >= SIGN_THRESHOLD)[0])
+            if row[first] < 0:
+                row *= -1.0
+    out.flags.writeable = False
+    return out
+
+
+class _AcousticResult:
+    result_format = None
+    field_layout = None
+    save = m3._SolidResult.save
+    #: the mesh's own entries; the subclasses add theirs
+    FIELDS = _MESH
+
+    def __init__(self, doc, mesh, response, route, timings, built=None):
+        self.doc, self.mesh, self.response, self.route = doc, mesh, response, route
+        self.timings, self.built = timings, built
+        self.supports = {}
+        self.log = []
+
+    @property
+    def frequency(self):
+        return self.response["frequency"]
+
+    def _mesh_arrays(self) -> dict:
+        return {"node_coordinates": np.asarray(self.mesh.nodes, dtype=float),
+                "tetrahedra": np.asarray(self.mesh.tets, dtype=np.int64),
+                "tetrahedron_regions": np.asarray(self.mesh.regions, dtype=np.int64)}
+
+    def _summary(self, extra) -> dict:
+        from . import results_common
+        vo = results_common.value_object
+        doc = self.doc
+        name, p = next(iter(doc.si["physics"].items()))
+        arrays = self.arrays()
+        fields = {k: {"quantity": self.FIELDS[k][0], "location": self.FIELDS[k][1], "shape": list(a.shape),
+                      "components": self.FIELDS[k][2]} for k, a in arrays.items()}
+        maps = results_common.field_maps(fields)
+        del maps["field_time_axes"]
+        materials = doc.si["materials"]
+        table = t3._region_materials(doc, self.mesh)
+        vol = self.mesh.volumes()
+        result = {"name": doc.si["name"], "physics_name": name, "physics_type": p["type"],
+                  **results_common.envelope(doc, result_format=self.result_format, field_layout=self.field_layout,
+                                            timing_=results_common.timing(self.timings["mesh"],
+                                                                          self.timings["solve"])),
+                  **maps,
+                  "mesh_route": self.route,
+                  "region_names": list(self.mesh.region_names),
+                  "regions": {r: {"material": table[r], "tetrahedra": int(np.sum(self.mesh.regions == i)),
+                                  "volume": vo(float(vol[self.mesh.regions == i].sum()), "volume")}
+                              for i, r in enumerate(self.mesh.region_names)},
+                  "materials": {m: {key: vo(v, key) if isinstance(v, (int, float)) and not isinstance(v, bool)
+                                    else copy.deepcopy(v) for key, v in spec.items()}
+                                for m, spec in materials.items()},
+                  "mesh": {"nodes": int(self.mesh.num_nodes), "tetrahedra": int(self.mesh.num_tets),
+                           "boundary_tags": sorted(self.mesh.tagged_faces)},
+                  "study": {"type": "single"}}
+        for key in ACOUSTIC_KEYS:
+            if p.get(key) is not None:
+                result[key] = {b: vo(float(np.real(v)), key) for b, v in p[key].items()}
+        result.update(extra)
+        results_common.dumps_summary(result)
+        return result
+
+
+class AcousticPressure3DRunResult(_AcousticResult):
+    """The result of an ``acoustics.pressure3d`` run: the mesh (``galerkin.Mesh3D``, metres; without the condition
+    tags), the complex pressure amplitude at each frequency (F, N) and the route."""
+
+    result_format = RESULT_FORMAT_PRESSURE
+    field_layout = FIELD_LAYOUT_PRESSURE
+    FIELDS = PRESSURE_FIELDS
+
+    @property
+    def acoustic_pressure(self):
+        """Pa, (F, N) complex, time dependence exp(-i omega t)."""
+        return self.response["acoustic_pressure"]
+
+    @property
+    def maximum_pressure_amplitude(self) -> np.ndarray:
+        """Pa, per frequency: the largest |p| over the nodes."""
+        return np.abs(np.asarray(self.acoustic_pressure)).max(axis=1)
+
+    def arrays(self) -> dict:
+        return {**self._mesh_arrays(), "frequency": np.asarray(self.frequency, dtype=float),
+                "acoustic_pressure": np.asarray(self.acoustic_pressure, dtype=complex)}
+
+    def summary(self) -> dict:
+        from . import results_common
+        vo = results_common.value_object
+        amp = self.maximum_pressure_amplitude
+        node = np.abs(np.asarray(self.acoustic_pressure)).argmax(axis=1)
+        return self._summary({
+            "time_convention": results_common.TIME_CONVENTION,
+            "frequencies": [{"index": j + 1, "frequency": vo(float(fj), "frequency"),
+                             "maximum_acoustic_pressure_amplitude": vo(float(amp[j]), "acoustic_pressure"),
+                             "maximum_acoustic_pressure_node": int(node[j]),
+                             "maximum_acoustic_pressure_position": results_common.tagged_array(
+                                 self.mesh.nodes[int(node[j])], "position")}
+                            for j, fj in enumerate(self.frequency)]})
+
+
+class AcousticModes3DRunResult(_AcousticResult):
+    """The result of an ``acoustics.modes3d`` run: the mesh, the ``mode_count`` lowest eigenfrequencies (Hz,
+    ascending) and their real shapes (M, N), Pa, each scaled to a largest |p| of 1 Pa and signed so that its first
+    node with |p| >= 0.1 Pa is positive."""
+
+    result_format = RESULT_FORMAT_MODES
+    field_layout = FIELD_LAYOUT_MODES
+    FIELDS = MODES_FIELDS
+
+    @property
+    def acoustic_pressure(self):
+        """Pa, (M, N): mode j's nodal shape in row j."""
+        return self.response["shapes"]
+
+    def arrays(self) -> dict:
+        return {**self._mesh_arrays(), "frequency": np.asarray(self.frequency, dtype=float),
+                "acoustic_pressure": np.ascontiguousarray(self.acoustic_pressure, dtype=float)}
+
+    def summary(self) -> dict:
+        from . import results_common
+        vo = results_common.value_object
+        return self._summary({
+            "mode_count": int(len(self.frequency)),
+            "mode_shape_scaling": "largest nodal |p| = 1 Pa; the first node with |p| >= 0.1 Pa is positive",
+            "modes": [{"index": j + 1, "frequency": vo(float(fj), "frequency")}
+                      for j, fj in enumerate(self.frequency)]})
+
+
+def summary_acoustics3d(doc) -> str:
+    doc.validate()
+    from .thermal import _authored
+    name, p = next(iter(doc.si["physics"].items()))
+    kind = p["type"]
+    comp = doc.component
+    route = "meshine.extrude" if t3.is_extrude_route(comp) else "meshloom (experimental)"
+    where = f"physics.{name}"
+    conditions = {key: {b: _authored(doc, f"{where}.{key}.{b}") for b in (p.get(key) or {})}
+                  for key in ACOUSTIC_KEYS if p.get(key)}
+    what = (f"acoustic pressure at {len(frequencies(p))} frequency(ies)" if kind == PRESSURE
+            else f"{p['mode_count']} acoustic mode(s)")
+    out = [f'{doc.si["name"]} (openphysics 0.3)',
+           f"  physics {name}: {what} of a fluid on a 3d component (P1)",
+           f"  component {comp.name}: {len(comp.features)} feature(s), mesh route {route}; element_size "
+           f"{_authored(doc, 'mesh.element_size')}",
+           f"  boundary conditions {conditions}; every other exterior face is rigid",
+           f"  result: {RESULT_FORMAT_PRESSURE if kind == PRESSURE else RESULT_FORMAT_MODES}"]
+    return "\n".join(out)
+
+
+#: the kind this module registers; the built-in provider openphysics-fem reads it here
+KIND = register(PhysicsKind(
+    name=KIND_NAME, types=frozenset(TYPES), precedence=49,
+    validate=validate_acoustics3d, run=run_acoustics3d, summary=summary_acoustics3d,
+    result_types=(AcousticPressure3DRunResult, AcousticModes3DRunResult), fresh_output=True,
+    stage_refusal="{stage} is an EM 2D stage; use run(document) for acoustics.pressure3d and acoustics.modes3d",
+    slots=all_slots(), forms_03=frozenset({"v1"}), refuse_03=_refuse_03,
+    geometry_3d=True))
