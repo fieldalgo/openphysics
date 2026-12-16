@@ -256,3 +256,7 @@ EXAMPLES.update(coil_cylinder_impedance=COIL_CYLINDER_IMPEDANCE, tm0_coax_slab=T
 from .flow_examples import FLOW_CHANNEL_POST, FLOW_LID_CAVITY, FLOW_PIPE_AXISYMMETRIC
 EXAMPLES.update(flow_channel_post=FLOW_CHANNEL_POST, flow_pipe_axisymmetric=FLOW_PIPE_AXISYMMETRIC,
                 flow_lid_cavity=FLOW_LID_CAVITY)
+
+from .em_electrostatics_examples import ELECTROSTATICS_COAX_AXISYMMETRIC, ELECTROSTATICS_TWO_LAYER_CAPACITOR
+EXAMPLES.update(em_electrostatics_two_layer_capacitor=ELECTROSTATICS_TWO_LAYER_CAPACITOR,
+                em_electrostatics_coax_axisymmetric=ELECTROSTATICS_COAX_AXISYMMETRIC)

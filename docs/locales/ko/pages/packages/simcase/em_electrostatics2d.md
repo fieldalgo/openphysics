@@ -1,0 +1,98 @@
+# 2D 정전기 문서(`em.electrostatics2d`)
+
+[English original](../../../../../packages/simcase/em_electrostatics2d.md)
+
+`em.electrostatics2d`는 버전 1 구성 요소 하나의 재료 영역에서, 선형 유전체 안에 정해진 전위로 묶인 도체들의
+정전기 전위를 풉니다. 구성 요소는 `2d`(깊이 1 m당, 구성 요소의 `depth`에 대한 합계 포함) 또는
+`axisymmetric`((r, z), 회전 전체 합계)입니다. 풀이는 1차(P1) 삼각형에서 galerkin의
+[`solve_electrostatics`](../galerkin/electrostatics.md)(축대칭은 [2πr 형식](../galerkin/electrostatics_axisymmetric.md))이며,
+자유 전하 없이 `−div(ε0 εr grad V) = 0`입니다.
+
+```json
+{
+  "openphysics": "0.3",
+  "name": "Parallel-plate capacitor with two dielectric layers",
+  "geometry": {"version": 1, "components": {"capacitor": {
+    "dimension": "2d", "length_unit": "mm", "depth": "10 mm",
+    "domain": {"xmin": 0, "xmax": 4, "ymin": 0, "ymax": 2},
+    "background": {"material": "air"},
+    "features": [{"name": "substrate", "type": "rect", "x": 0, "y": 0, "w": 4, "h": 1,
+                  "material": "substrate"}]}}},
+  "materials": {"air": {"relative_permittivity": 1}, "substrate": {"relative_permittivity": 4.4}},
+  "physics": {"field": {
+    "type": "em.electrostatics2d",
+    "prescribed_electric_potential": {"bottom": "0 V", "top": "5 V"}}},
+  "mesh": {"element_size": "0.25 mm"}
+}
+```
+
+이것은 `examples/simcase/em_electrostatics_two_layer_capacitor.json`이고,
+`examples/simcase/em_electrostatics_coax_axisymmetric.json`은 축대칭 구성 요소의 동축 축전기 한 구간(안쪽 반지름
+1 mm에 1 V, 바깥 반지름 2 mm에 0 V)입니다.
+
+## 입력
+
+- **형상**: 버전 1 구성 요소 하나, `2d` 또는 `axisymmetric`, 배경 재료(유전체) 필수. 빈 특징(`material: null`)은
+  구멍이며, 그 테두리가 경계 `outer`입니다. 이름을 주면 전극입니다. 메시는 열 문서의 영역 메시입니다
+  (`mesh.element_size`, `minimum_angle`, `controls`).
+- **재료**: 로컬 레코드 또는 `"physmat:vacuum"`. 영역별 `relative_permittivity`는 실수이고 0보다 커야 하며, 기본값
+  1(진공)입니다. 정적·무손실 풀이이므로 복소 유전율은 거부합니다.
+- **`prescribed_electric_potential`**(이름 하나 이상): `{경계: 볼트}`. 이름 하나가 도체 하나이며, 그 메시 변의
+  절점들을 그 전위로 묶습니다. 요약이 도체마다 전하를 줍니다. 경계 이름은 영역의 변, `boundary_tags` 태그,
+  `outer`, 바깥 경계 선택입니다.
+- 어떤 이름도 갖지 않은 경계는 **절연**(법선 전기 변위 D가 0)이며, 각각을
+  `physics.<n>.prescribed_electric_potential.<경계>`에서 `I-DEFAULT-BOUNDARY`로 알립니다.
+- 축대칭 구성 요소에서 대칭축은 경계가 아니며(정칙성이 자연 조건), 이름 `axis`는 거부합니다.
+
+## 공유 절점: `prescribed_electric_potential`의 순서가 정함
+
+**두 이름이 함께 갖는 절점은 문서에 먼저 적힌 이름의 전위를 받고**, 뒤의 도체는 그 절점을 뺍니다. 이웃한 변의
+두 전극이 만나는 모서리가 그런 절점입니다. galerkin은 절점을 공유하는 두 도체를 거부합니다. 요약의
+`corner_nodes_taken_from`은 이름마다 다른 이름이 가져간 절점 수를 알려 줍니다(`left`를 먼저 적으면
+`{"bottom": {"left": 1}}`). simcase는 JSON 객체를 읽고 쓸 때 키 순서를 지킵니다.
+
+## 문서에서 받지 않는 것
+
+galerkin 풀이는 문서보다 많은 것을 받습니다. 다음 키는 이름으로 거부합니다(`E-CONTRACT`): `free_charge_density`,
+`element_order`(P1만), `open_boundary`, `capacitance_matrix`. 이것들은 `galerkin.electrostatics`를 직접 쓰세요.
+
+## 거부
+
+풀기 전: `prescribed_electric_potential` 없음(`E-KEY-MISSING`), 모르는 경계 이름(`E-SELECTION-UNKNOWN`), 대칭축,
+내부 선택, 복소(`E-VALUE-FORM`) 또는 0 이하(`E-DOMAIN`) 유전율, 로컬도 `"physmat:vacuum"`도 아닌 재료
+(`E-MATERIAL-UNKNOWN`), 빈 배경, 평면 형상 블록, `{"type": "single"}` 아닌 연구, `results.plots`. 메시 뒤: 메시 변이
+없는 이름(`E-SELECTION-UNKNOWN`), 모든 절점을 앞 이름이 가진 이름, 그리고 galerkin 자체 거부를 `physics.<n>`에서
+그 말 그대로(`E-CONTRACT`).
+
+## 결과
+
+`result_format` `em.electrostatics2d-result-v1`, `field_layout` `em-electrostatics2d-p1-v1`(평면) 또는
+`em-electrostatics-axisymmetric-p1-v1`. `fields.npz`:
+
+| 배열 | 모양 | 단위 / 뜻 |
+|---|---|---|
+| `node_coordinates` | (N, 2) | m; (x, y) 또는 (r, z) |
+| `triangles`, `triangle_regions` | (M, 3), (M,) | 연결; 영역 번호(요약의 `region_names`) |
+| `electric_potential` | (N,) | 절점의 V |
+| `electric_field` | (M, 2) | 삼각형별 V/m |
+| `electric_flux_density` | (M, 2) | 삼각형별 C/m²(D = ε0 εr E) |
+| `relative_permittivity` | (M,) | 삼각형별 |
+
+요약은 도체별 절점 수와 전위, `corner_nodes_taken_from`, 전위 최소·최대, 가장 큰 |E|, 도체별 전하와 저장
+에너지를 줍니다. 평면 구성 요소는 `charge_per_depth`(C/m)와 `stored_energy_per_depth`(J/m), 그리고 구성 요소
+깊이에 대한 `charge`(C)와 `stored_energy`(J), 축대칭은 회전 전체의 `charge`와 `stored_energy`입니다. 두 도체의
+정전 용량은 전하를 전위차로 나눈 값입니다. Studio는 이 문서를 열지 않습니다.
+
+## 검증(2026-12-16)
+
+구현 전에 등록, `tests/simcase/test_em_electrostatics2d.py`.
+
+| 검사 | 결과 |
+|---|---|
+| E1: `run`이 넘긴 메시에서 시험 자신의 인자로 부른 galerkin 직접 호출과 비교; 전위, E, D, εr, 전하의 SHA-256 | 같음: 배포 문서 둘 |
+| E2: P1이 정확히 갖는 닫힌 해, 각 척도의 1e-10: 2층 평행판 축전기(절점 전위, 깊이당 전하 V0 W / (d1/(ε0ε1) + d2/(ε0ε2)), 에너지, 깊이 합계); 공유 모서리, 두 키 순서 | 충족 |
+| E3: 동축 축전기(a = 1 mm, b = 2 mm, L = 4 mm, εr = 4)와 Q = 2π ε0 εr L V0 / ln(b/a), V = V0 ln(b/r)/ln(b/a): h = 0.05 mm에서 \|ΔQ\|/Q ≤ 1e-3, 최대 \|ΔV\| ≤ 1e-3 V0; 차수 ≥ 1.8 | 충족: \|ΔQ\|/Q 0.2, 0.1, 0.05 mm에서 6.4e-4, 1.6e-4, 4.0e-5(차수 2.00); 0.05 mm에서 최대 \|ΔV\|/V0 8.9e-5 |
+| E4: 위 거부 각각, 코드와 경로, 엔진 호출 없음 | 충족 |
+| E5: `save`가 `summary.json`, `model.json`, `log.txt`, `fields.npz`를 쓰고, 같은 디렉터리에 두 번째 저장은 거부 | 충족 |
+
+검증하지 않음: Studio, VTU 내보내기, 설치된 휠, macOS와 Windows.
