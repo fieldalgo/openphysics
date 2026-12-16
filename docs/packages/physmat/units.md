@@ -415,6 +415,9 @@ Selected menus:
 | `outside_distance_limit` (how far a point may lie outside its body's source mesh in a [field transfer](../galerkin/coupling.md#transfer-between-tetrahedral-meshes); at least 0) | m | `pm nm Angstrom um mm cm m km in mil` |
 | `volumetric_latent_heat` (latent heat of melting per unit volume, ρL, for [phase change](../galerkin/phase_change.md); at least 0) | J/m^3 | `J/m^3 MJ/m^3` |
 | `solidus_temperature`, `liquidus_temperature` (where a [phase-change](../galerkin/phase_change.md) material is wholly solid or wholly liquid) | K | `K mK degC` |
+| `base_acceleration_spectral_density` (one-sided base-acceleration PSD, (m/s²)²/Hz, of [random vibration](../galerkin/random_vibration3d.md); > 0) | m^2/s^3 | `m^2/s^3` |
+| `modal_damping_ratio` (fraction of critical damping per structural mode; > 0) | 1 | `1` |
+| `excitation_direction` (direction of a uniform base excitation; normalized) | 1 | `1` |
 | `propagation_loss` | dB/m | `dB/m dB/cm dB/mm` |
 | `relative_humidity` | 1 | a bare number, `%` |
 

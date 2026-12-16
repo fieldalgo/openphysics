@@ -52,6 +52,7 @@ Python API를 직접 호출하거나, 지원하는 모델을 JSON으로 실행�
 | 구속된 고체의 3D 고유진동 | [주파수와 모드 형상](packages/galerkin/structural_modes3d.md) | 미지원 | 미지원 |
 | 3D 고체 사이의 불완전 접촉을 통한 열전달 | [정상 상태](packages/galerkin/thermal3d.md#고체-사이의-유한한-열접촉) · [히터 펄스](packages/galerkin/transient_heat3d.md#히터-펄스-동안의-열접촉) | 미지원 | 미지원 |
 | 구속된 3D 고체의 강제진동 | [복소 변위·응력](packages/galerkin/structural_harmonic3d.md) | 미지원 | 미지원 |
+| 구속된 3D 고체의 랜덤 기저 진동 | [응답 PSD·RMS·유효 질량](packages/galerkin/random_vibration3d.md) | 미지원 | 미지원 |
 | 3D 과도 열전도와 준정적 열응력 | [히터 가열·냉각](packages/galerkin/transient_heater_3d.md) | 미지원 | 미지원 |
 | 온도 의존 비저항을 적용한 3D 정전압 히터 | [과도 연성 예제](packages/galerkin/temperature_dependent_heater_3d.md) | 미지원 | 미지원 |
 | 선형탄성 | 지원 | 균질 직사각형 `mechanics.elasticity2d` | 미지원 |

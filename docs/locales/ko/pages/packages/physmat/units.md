@@ -363,6 +363,9 @@ python -m physmat._unit_tables --write             # regenerate without reading 
 | `outside_distance_limit`([필드 전달](../galerkin/coupling.md#사면체-메시-사이-전달)에서 점이 자기 바디의 원본 메시 밖에 놓일 수 있는 거리, 0 이상) | m | `pm nm Angstrom um mm cm m km in mil` |
 | `volumetric_latent_heat`([상변화](../galerkin/phase_change.md)의 단위 부피당 융해 잠열 ρL, 0 이상) | J/m^3 | `J/m^3 MJ/m^3` |
 | `solidus_temperature`, `liquidus_temperature`([상변화](../galerkin/phase_change.md) 물질이 모두 고체 또는 모두 액체인 온도) | K | `K mK degC` |
+| `base_acceleration_spectral_density`([랜덤 진동](../galerkin/random_vibration3d.md)의 단측 기저 가속도 PSD, (m/s²)²/Hz, 0보다 큼) | m^2/s^3 | `m^2/s^3` |
+| `modal_damping_ratio`(구조 모드별 임계 감쇠 대비 비율, 0보다 큼) | 1 | `1` |
+| `excitation_direction`(균일 기저 가진 방향, 정규화됨) | 1 | `1` |
 | `propagation_loss` | dB/m | `dB/m dB/cm dB/mm` |
 | `relative_humidity` | 1 | 맨 숫자, `%` |
 
