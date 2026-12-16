@@ -1389,6 +1389,17 @@ PHASE_CHANGE_OUTPUT_ONLY = {"liquid_fraction": "1", "volumetric_enthalpy": "J/m^
 RANDOM_VIBRATION_MENUS = {"base_acceleration_spectral_density": ("m^2/s^3",), "modal_damping_ratio": ("1",),
                           "excitation_direction": ("1",)}
 
+# The registry addition of galerkin.cohesive_zone2d: the cohesive law and load-path inputs, and its outputs.
+_COHESIVE_PA = ("Pa", "kPa", "MPa", "GPa", "psi", "ksi")
+COHESIVE_MENUS = {"cohesive_stiffness": ("Pa/m", "MPa/mm", "GPa/mm"), "cohesive_normal_strength": _COHESIVE_PA,
+                  "cohesive_shear_strength": _COHESIVE_PA, "mode_i_fracture_energy": ("N/m",),
+                  "mode_ii_fracture_energy": ("N/m",), "mixed_mode_exponent": ("1",),
+                  "control_displacement": L_MENU, "damage": ("1",), "interface_separation": L_MENU,
+                  "interface_traction": _COHESIVE_PA, "load_point_displacement": L_MENU,
+                  "delaminated_length": L_MENU, "process_zone_length": L_MENU,
+                  "dissipated_energy_per_depth": ("J/m", "mJ/mm"), "external_work_per_depth": ("J/m", "mJ/mm"),
+                  "substep_count": ("1",), "dissipation_control_substep_count": ("1",)}
+
 
 TM0_OUTPUT_ONLY = {"input_impedance": "Ohm", "propagation_constant": "1/m", "incident_power": "W",
                    "radiated_power": "W"}
@@ -1416,7 +1427,8 @@ def test_r11_every_menu_equals_the_design_table():
               GALERKIN_BUCKLING_OUTPUT_ONLY, TM0_OUTPUT_ONLY, AXISYMMETRIC_EDDY_OUTPUT_ONLY, CREEP_MENUS,
               AXISYMMETRIC_EDDY_DOCUMENT_MENUS, FRICTION_MENUS, PLATE_MENUS, PLATE_OUTPUT_ONLY, PLASTICITY_MENUS,
               ADAPTIVE_MENUS, ADAPTIVE_OUTPUT_ONLY, TRANSFER_MENUS, TOPOLOGY_MENUS, TOPOLOGY_OUTPUT_ONLY,
-              PHASE_CHANGE_MENUS, PHASE_CHANGE_OUTPUT_ONLY, RANDOM_VIBRATION_MENUS)
+              PHASE_CHANGE_MENUS, PHASE_CHANGE_OUTPUT_ONLY, RANDOM_VIBRATION_MENUS,
+              COHESIVE_MENUS)
     assert set().union(*tables) == set(BASES) and sum(len(t) for t in tables) == len(BASES)
     for base, menu in {**DESIGN_MENUS, **PHASE2_MENUS, **PHASE3_MENUS, **PHASE3_L3_MENUS,
                        **PHASE3_L3_RADIUS_MENUS, **GROUP_INDEX_MENUS, **PML_SEARCH_MENUS, **MAGNETOSTATICS_MENUS,
@@ -1426,7 +1438,7 @@ def test_r11_every_menu_equals_the_design_table():
                        **NATURAL_CONVECTION_MENUS, **GALERKIN_BUCKLING_MENUS, **CREEP_MENUS,
                        **AXISYMMETRIC_EDDY_DOCUMENT_MENUS, **FRICTION_MENUS, **PLATE_MENUS,
                        **PLASTICITY_MENUS, **ADAPTIVE_MENUS, **TRANSFER_MENUS, **TOPOLOGY_MENUS,
-                       **PHASE_CHANGE_MENUS, **RANDOM_VIBRATION_MENUS}.items():
+                       **PHASE_CHANGE_MENUS, **RANDOM_VIBRATION_MENUS, **COHESIVE_MENUS}.items():
         want = menu + ((CANONICAL_ADDED[base],) if base in CANONICAL_ADDED else ())
         assert units.menu(base) == want, (base, units.menu(base), want)
     for base, unit in CANONICAL_ADDED.items():
@@ -1796,7 +1808,19 @@ def test_p2_names_are_legal_with_their_unit_and_places():
     # result) and excitation_direction (api): 418 and 562 until then (404 and 548 before all three additions).
     assert (units.quantity("base_acceleration_spectral_density").unit,
             units.quantity("base_acceleration_spectral_density").places) == ("m^2/s^3", ("api", "result"))
-    assert len(units._ENTRIES) == 421 and len(names) == 565
+    # galerkin.cohesive_zone2d adds the cohesive law inputs cohesive_stiffness, cohesive_normal_strength,
+    # cohesive_shear_strength, mode_i_fracture_energy, mode_ii_fracture_energy and mixed_mode_exponent (api),
+    # control_displacement, damage (with initial_damage and mean_damage) and interface_separation (api and
+    # result) and the outputs interface_traction, load_point_displacement, delaminated_length,
+    # process_zone_length, dissipated_energy_per_depth, external_work_per_depth, substep_count and
+    # dissipation_control_substep_count: 421 and 565
+    # until then.
+    for name in ("cohesive_stiffness", "cohesive_normal_strength", "mode_i_fracture_energy", "mixed_mode_exponent"):
+        assert units.quantity(name).places == ("api",), name
+    assert (units.quantity("cohesive_stiffness").unit, units.quantity("mode_ii_fracture_energy").unit) == ("Pa/m", "N/m")
+    assert units.quantity("initial_damage").places == ("api", "result") and units.quantity("damage").kind == "fraction"
+    assert units.q("30 MPa", "cohesive_normal_strength") == 3e7 and units.q("1e7 GPa/mm", "cohesive_stiffness") == 1e19
+    assert len(units._ENTRIES) == 438 and len(names) == 584
 
 
 P3_L2_NAMES = {  # name: (canonical unit, places) for every name L2 commit 5 of the galerkin step makes legal
