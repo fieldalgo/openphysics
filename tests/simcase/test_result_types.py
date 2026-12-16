@@ -64,6 +64,7 @@ DOCUMENTS = {
     "em.tm0_axisymmetric": lambda: __import__("em_axisymmetric_documents").coax_line("30 GHz", "0.1 mm"),
     "mechanics.transient_thermoelastic3d": lambda: __import__("test_mechanics_transient_thermoelastic3d").card1_transient(),
     "flow2d": lambda: examples.EXAMPLES["flow_channel_post"],
+    "em.electrostatics2d": lambda: examples.EXAMPLES["em_electrostatics_two_layer_capacitor"],
     "em.modes2d": lambda: examples.EXAMPLES["soi_strip"],
 }
 

@@ -45,6 +45,7 @@ HEADLESS = {"electric.steady2d", "joule.steady2d", "joule.temperature2d", "mecha
             "mechanics.buckling3d", "mechanics.harmonic3d", "mechanics.transient3d",
             "flow.stokes2d",
             "flow.navier_stokes2d",
+            "em.electrostatics2d",
             "mechanics.vibroacoustic3d", "piezoelectric.static3d"}
 
 

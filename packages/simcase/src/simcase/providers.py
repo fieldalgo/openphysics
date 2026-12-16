@@ -302,6 +302,9 @@ _BUILTIN_MANIFEST = {
     # names; the pressure is a node field
     "flow2d": {"field": "flow", "engine": "galerkin", "process": "in_process",
                "ports": [_out("pressure", "pressure", "Pa", "node")]},
+    "em.electrostatics2d": {"field": "electromagnetics", "engine": "galerkin", "process": "in_process",
+                            "ports": [_out("electric_potential", "electric_potential", "V", "node"),
+                                      _out("electric_field", "electric_field", "V/m", "element")]},
     "em.modes2d": {"field": "electromagnetics", "engine": "galerkin", "process": "in_process",
                    "ports": [_out("effective_index", "effective_index", "1", "scalar"),
                              {"name": "temperature", "direction": "input", "quantity": "temperature", "unit": "K",
