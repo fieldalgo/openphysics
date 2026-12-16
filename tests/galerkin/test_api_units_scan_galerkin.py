@@ -928,6 +928,26 @@ def _waveguide_modes():
                                        target_effective_index=1.4, search_mode_count=2, relative_permeability=1.0)
 
 
+def _stress_optic_strain(mesh):
+    import numpy as np
+    return np.tile([1e-4, -2e-4, 5e-5], (mesh.num_triangles, 1))
+
+
+def _photoelastic_permittivity():
+    from galerkin.mesh import rectangle_mesh
+    from galerkin.stress_optic import photoelastic_permittivity
+    mesh = rectangle_mesh(2e-6, 1e-6, 2, 2)
+    return photoelastic_permittivity, dict(relative_permittivity=2.25, strain=_stress_optic_strain(mesh),
+                                           photoelastic_p11=0.121, photoelastic_p12=0.270, strain_zz=1e-4)
+
+
+def _stress_optic_modes():
+    from galerkin.stress_optic import solve_stress_optic_modes
+    _, kwargs = _waveguide_modes()
+    return solve_stress_optic_modes, dict(kwargs, strain=_stress_optic_strain(kwargs["mesh"]), photoelastic_p11=0.121,
+                                          photoelastic_p12=0.270, strain_zz=1e-4)
+
+
 def _degenerate_branches():
     import jax
     jax.config.update("jax_enable_x64", True)
@@ -1350,6 +1370,9 @@ STRING_CASES = {"galerkin.thermal:solve_steady_heat": _steady_heat,
                 "galerkin.waveguide:degenerate_branch_derivatives": _degenerate_branches,
                 "galerkin.waveguide:ModalPML": _modal_pml,
                 "galerkin.waveguide:Bend": _bend,
+                # stress-optic modes (2026-12-16)
+                "galerkin.stress_optic:photoelastic_permittivity": _photoelastic_permittivity,
+                "galerkin.stress_optic:solve_stress_optic_modes": _stress_optic_modes,
                 # L3 commit 12: the public cavity functions in SI
                 "galerkin.cavity:solve_cavity_box": _cavity_box,
                 "galerkin.cavity:solve_cavity": _cavity,
