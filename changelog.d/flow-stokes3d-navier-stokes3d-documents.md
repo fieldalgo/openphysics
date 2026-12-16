@@ -1,0 +1,9 @@
+# Added
+
+## English
+
+- `simcase`: **`flow.stokes3d` and `flow.navier_stokes3d` documents: steady incompressible flow in one `3d` component**, solved with galerkin's Taylor–Hood (P2–P1) tetrahedra by sparse LU, creeping or with inertia (Picard then Newton from the Stokes flow). Materials give `dynamic_viscosity` (and `mass_density` for Navier–Stokes); the physics entry gives `prescribed_velocity` (`{boundary: [ux, uy, uz]}`, at least one), `traction` and a constant `body_force_density`; other faces are stress-free and reported. **A point two prescribed-velocity names share takes the value of the name written first**, and tetrahedra whose four vertices are all prescribed are split at their centroid before the solve; the summary counts both. Results: velocity (P2), pressure (P1), the flow rate through each named boundary, wall shear and dissipation. `element_order`, `solver`, `schur_complement` and `initial_velocity` are refused by name; a mesh above 300,000 unknowns is refused before the solve. Examples `flow_duct_stokes3d.json` and `flow_duct_navier_stokes3d.json` ([details](docs/packages/simcase/flow3d.md)).
+
+## 한국어
+
+- `simcase`: **`flow.stokes3d`, `flow.navier_stokes3d` 문서: `3d` 구성 요소 하나의 정상 비압축성 유동**을 galerkin의 Taylor–Hood(P2–P1) 사면체와 희소 LU로, 크리핑 또는 관성 포함(Stokes 유동에서 시작하는 Picard→Newton)으로 풉니다. 재료는 `dynamic_viscosity`(Navier–Stokes는 `mass_density`도), 물리 항목은 `prescribed_velocity`(`{경계: [ux, uy, uz]}`, 하나 이상), `traction`, 상수 `body_force_density`를 줍니다. 나머지 면은 응력 없는 면이며 알립니다. **두 지정 속도 이름이 함께 갖는 점은 먼저 적힌 이름의 값을 받고**, 네 꼭짓점이 모두 지정된 사면체는 풀기 전에 중심에서 나눕니다. 요약이 둘 다 셉니다. 결과: 속도(P2), 압력(P1), 이름 붙은 경계마다 유량, 벽 전단, 소산. `element_order`, `solver`, `schur_complement`, `initial_velocity`는 이름으로 거부하고, 미지수 300,000개를 넘는 메시는 풀기 전에 거부합니다. 예제 `flow_duct_stokes3d.json`, `flow_duct_navier_stokes3d.json`([자세히](packages/simcase/flow3d.md)).
