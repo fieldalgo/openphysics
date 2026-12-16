@@ -777,6 +777,20 @@ def _static_projector(B, free, n_e, k0, M):
     return project
 
 
+def solve_modes_with_permittivity_tensor(mesh: Mesh, permittivity_tensor, k0: float, n_target: float | complex,
+                                         num_modes: int = 6, mu_r=1.0, pec_nodes=None, *, pec_edges=None):
+    """``solve_modes`` with a block-diagonal (T, 3, 3) relative permittivity (NumPy only, kernel convention).
+
+    The transverse 2x2 block of each tensor weights the edge mass and its zz entry the nodal mass
+    (``_mode_blocks``); no coordinate factors, motion or derivatives. Returns (n_eff, space, et, ez)
+    as ``solve_modes``. Used by galerkin.stress_optic.
+    """
+    if contains_live(k0) or contains_live(n_target) or contains_live(mu_r):
+        raise TypeError("solve_modes_with_permittivity_tensor takes NumPy values only")
+    return _solve_modes_numpy(mesh, None, k0, n_target, num_modes, mu_r, pec_nodes, pec_edges=pec_edges,
+                              permittivity_tensor=permittivity_tensor)
+
+
 def _solve_modes_numpy(mesh: Mesh, eps_r, k0: float, n_target: float | complex,
                        num_modes: int = 6, mu_r=1.0, pec_nodes=None, *, pec_edges=None,
                        coordinate_factors=None, permittivity_tensor=None):

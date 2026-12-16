@@ -41,9 +41,10 @@ import numpy as np
 
 from ._conventions import to_kernel, to_public
 from ._public import refuse_text
-from ._waveguide_kernels import _solve_modes_numpy
+from ._mode_inputs import material as _material, target as _target, wavenumber as _wavenumber
+from ._waveguide_kernels import solve_modes_with_permittivity_tensor as _solve_tensor_modes
 from .core.checks import contains_live
-from .waveguide import WaveguideModes, _material, _target, _wavenumber, solve_waveguide_modes
+from .waveguide import WaveguideModes, solve_waveguide_modes
 
 __all__ = ["photoelastic_permittivity", "solve_stress_optic_modes"]
 
@@ -182,7 +183,6 @@ def solve_stress_optic_modes(mesh, *, relative_permittivity, strain, photoelasti
                                       search_mode_count=search_mode_count, relative_permeability=relative_permeability,
                                       pec_nodes=pec_nodes, pec_edges=pec_edges)
         return dataclasses.replace(modes, relative_permittivity=tensor)
-    n_eff, space, et, ez = _solve_modes_numpy(mesh, None, k0, to_kernel(target), int(search_mode_count),
-                                              to_kernel(mu), pec_nodes, pec_edges=pec_edges,
-                                              permittivity_tensor=to_kernel(tensor))
+    n_eff, space, et, ez = _solve_tensor_modes(mesh, to_kernel(tensor), k0, to_kernel(target), int(search_mode_count),
+                                               to_kernel(mu), pec_nodes, pec_edges=pec_edges)
     return WaveguideModes(to_public(n_eff), to_public(et), to_public(1j * ez), space, k0, tensor, mu)
