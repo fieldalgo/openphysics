@@ -1,0 +1,448 @@
+# Copyright 2026 Yongha Kim (FieldAlgo)
+# SPDX-License-Identifier: Apache-2.0
+
+"""``em.electrostatics3d``: the electrostatic potential of conductors held at fixed potentials in linear
+dielectrics on a ``3d`` component, and optionally their Maxwell capacitance matrix.
+
+A format 0.3 document with one version 1 component of dimension ``3d``, meshed on the routes of
+``thermal.steady3d`` (``meshine.extrude`` for a lone slab ``layers`` feature, meshloom otherwise: boxes,
+prisms, cylinders and spheres), is solved with ``galerkin.electrostatics3d.solve_electrostatics_3d`` on
+linear (P1) tetrahedra: ``-div(eps0 eps_r grad V) = 0``.
+
+Materials are local records or ``"physmat:vacuum"`` and give a real ``relative_permittivity`` (> 0, default
+1), per region. The physics entry gives ``prescribed_electric_potential``: ``{boundary: volts}``, at least
+one. Each name is one conductor: the nodes of the exterior faces it selects (a domain side or tag, a feature
+id or a part name on the meshloom routes). A void feature is a hole; its wall, named by the feature id, is a
+solid conductor. Every exterior face no name holds is insulated (zero normal D), reported per mesh tag as
+``I-DEFAULT-BOUNDARY``. A node two names hold takes the potential of the name written first; the later
+conductor leaves it out (``corner_nodes_taken_from``).
+
+``capacitance_matrix: {"ground": [name, ...]}`` asks for ``galerkin.electrostatics3d.capacitance_matrix_3d``
+on the same node sets: the ground names are names of ``prescribed_electric_potential`` and form the 0 V
+reference; the matrix conductors are the other names, in the order written.
+
+Not taken here (galerkin-only, refused by name): free charge, element_order, an open boundary or a
+half-space plane, a reference potential. Interior surfaces (zero-thickness sheets) are not taken as
+conductors. See docs/packages/simcase/em_electrostatics3d.md.
+"""
+
+from __future__ import annotations
+
+import time
+
+import numpy as np
+
+from . import em_axisymmetric as common
+from . import mechanics3d as m3
+from . import results_common
+from . import thermal3d as t3
+from .diagnostics import DocumentError
+from .registry import PhysicsKind, register
+
+TYPE = "em.electrostatics3d"
+RESULT_FORMAT = "em.electrostatics3d-result-v1"
+FIELD_LAYOUT = "em-electrostatics3d-p1-node-tet-regions-v1"
+KEY = "prescribed_electric_potential"
+MATRIX = "capacitance_matrix"
+#: the most mesh nodes a document solves: every solve factors the scalar stiffness (SuperLU); the engine's
+#: largest validated mesh has 72,258 nodes (1.89 GiB peak)
+MAXIMUM_NODES = 100_000
+#: keys of galerkin's solvers that a document does not take, with the reason
+_REFUSED = {
+    "free_charge_density": "free charge is not taken in documents (conductors in charge-free dielectrics only); "
+                           "use galerkin.electrostatics3d.solve_electrostatics_3d",
+    "element_order": f"{TYPE} solves on linear (P1) tetrahedra only",
+    "open_boundary": "an open boundary is not taken in documents; bound the domain with conductors or insulated "
+                     "sides, or use galerkin.electrostatics3d_open",
+    "plane": "a half-space plane is not taken in documents; use galerkin.electrostatics3d_open",
+    "reference_electric_potential": "a reference potential is not taken; every body needs a conductor at a "
+                                    "prescribed potential",
+    "relative_permittivity": f"{TYPE} takes relative_permittivity from materials.<m>",
+}
+FIELDS = {
+    "node_coordinates": ("node_coordinates", "nodes", ["x", "y", "z"]),
+    "tetrahedra": (None, "tetrahedron_connectivity", None),
+    "tetrahedron_regions": (None, "tetrahedra", None),
+    "electric_potential": ("electric_potential", "nodes", None),
+    "electric_field": ("electric_field", "tetrahedra", ["x", "y", "z"]),
+    "electric_flux_density": ("electric_flux_density", "tetrahedra", ["x", "y", "z"]),
+    "relative_permittivity": ("relative_permittivity", "tetrahedra", None),
+    "capacitance": ("capacitance", "conductor_pairs", None),          # with capacitance_matrix only
+}
+
+
+def _refuse(message, path=None, code="E-CONTRACT"):
+    common.refuse(message, path, code)
+
+
+# ----------------------------------------------------------------------------- slots
+
+def electrostatics3d_slots():
+    """The physics slots of em.electrostatics3d (``simcase.slots``), data only."""
+    p = "physics.*{" + TYPE + "}"
+    out = [{"pattern": f"{p}.type", "kind": "enum", "values": [TYPE], "required": True},
+           {"pattern": f"{p}.{KEY}", "kind": "structural", "forms": ["OBJECT"], "required": True},
+           {"pattern": f"{p}.{KEY}.*", "kind": "quantity", "quantity": "prescribed_electric_potential",
+            "forms": ["QS", "AV"]},
+           {"pattern": f"{p}.{MATRIX}", "kind": "structural", "forms": ["OBJECT"], "default": None,
+            "default_reason": "absent: no capacitance matrix (the summary gives each conductor's charge)"},
+           {"pattern": f"{p}.{MATRIX}.ground", "kind": "structural", "forms": ["LIST"], "required": True},
+           {"pattern": f"{p}.{MATRIX}.ground[]", "kind": "string"}]
+    out += [{"pattern": f"{p}.{key}", "kind": "refused", "code": "E-CONTRACT", "message": message}
+            for key, message in _REFUSED.items()]
+    out += [{"pattern": "materials.*", "kind": "override", "library": "vacuum",
+             "reads": {TYPE: ["relative_permittivity"]}},
+            {"pattern": "materials.*.relative_permittivity", "kind": "override", "default": 1,
+             "default_reason": "dimensionless default: vacuum (relative_permittivity 1)"}]
+    return tuple(out + common.common_slots(TYPE, True))
+
+
+def _refuse_03(tree):
+    """An em.electrostatics3d document has a version 1 block with one ``3d`` component."""
+    g = tree.get("geometry") if isinstance(tree, dict) else None
+    comps = g.get("components") if isinstance(g, dict) else None
+    if not isinstance(comps, dict) or len(comps) != 1:
+        return ("geometry", f"{TYPE} takes a version 1 geometry block with exactly one component, of dimension 3d")
+    (cname, comp), = comps.items()
+    if not isinstance(comp, dict) or comp.get("dimension") != "3d":
+        return (f"geometry.components.{cname}.dimension", f"{TYPE} takes a 3d component")
+    return None
+
+
+# ----------------------------------------------------------------------------- validation
+
+def _check_materials(doc, plan):
+    """Every material a region uses is ``"physmat:vacuum"`` or a local record with a real, positive
+    ``relative_permittivity`` (default 1)."""
+    materials = doc.si.get("materials") or {}
+    for region, mname in plan.regions.items():
+        if mname == common.VACUUM:
+            continue
+        if mname is None or mname not in materials:
+            _refuse(f"materials.{mname}: region {region!r} names material {mname!r}, which is not "
+                    f"\"{common.VACUUM}\" or a name of materials", f"materials.{mname}", "E-MATERIAL-UNKNOWN")
+        at = f"materials.{mname}.relative_permittivity"
+        if common.authored_is_complex(doc, mname, "relative_permittivity"):
+            _refuse(f"{at}: {TYPE} takes a real relative_permittivity (a static, lossless dielectric); write one "
+                    "number", at, "E-VALUE-FORM")
+        eps = materials[mname].get("relative_permittivity", 1)
+        if isinstance(eps, list):
+            _refuse(f"{at}: {TYPE} takes one relative_permittivity per material (an isotropic dielectric)", at,
+                    "E-VALUE-FORM")
+        if np.iscomplexobj(eps) and np.imag(eps) != 0:
+            _refuse(f"{at}: {TYPE} takes a real relative_permittivity (got {eps})", at, "E-VALUE-FORM")
+        if not float(np.real(eps)) > 0:
+            _refuse(f"{at}: must be > 0 (got {eps})", at, "E-DOMAIN")
+
+
+def matrix_names(p):
+    """``(conductor names, ground names)`` of the capacitance matrix, in the order written."""
+    ground = list((p.get(MATRIX) or {}).get("ground") or [])
+    return [k for k in p[KEY] if k not in ground], ground
+
+
+def validate(doc) -> None:
+    if doc.si is None:
+        _refuse(f'{TYPE} reads format 0.3 documents only ("openphysics": "0.3")', "openphysics", "E-FORMAT")
+    _name, p, path = common.entry(doc)
+    mesh = doc.si.get("mesh") or {}
+    if "element_size" not in mesh:
+        _refuse(f'mesh.element_size: required by {TYPE} (for example "0.5 mm")', "mesh.element_size",
+                "E-KEY-MISSING")
+    for key in ("subdivision_count", "minimum_angle", "grading"):
+        if key in (doc.data.get("mesh") or {}):
+            _refuse(f"mesh.{key}: {TYPE} does not take {key}", f"mesh.{key}", "E-KEY-UNKNOWN")
+    plan = t3._plan(doc, kind=TYPE)
+    comp = doc.component
+    _check_materials(doc, plan)
+    if not p.get(KEY):
+        _refuse(f"{path}.{KEY}: name at least one boundary held at a potential (a grounded conductor is 0 V); "
+                "without one the potential is not fixed", f"{path}.{KEY}", "E-KEY-MISSING")
+    for boundary in p[KEY]:
+        m3._check_name(plan, comp, boundary, f"{path}.{KEY}.{boundary}", "A conductor")
+    if p.get(MATRIX) is not None:
+        conductors, ground = matrix_names(p)
+        if not ground:
+            _refuse(f"{path}.{MATRIX}.ground: name at least one boundary of {KEY} as the ground",
+                    f"{path}.{MATRIX}.ground", "E-KEY-MISSING")
+        for i, g in enumerate(ground):
+            where = f"{path}.{MATRIX}.ground[{i}]"
+            if g not in p[KEY]:
+                _refuse(f"{where}: {g!r} is not a name of {KEY}; the ground is one of the conductors held at a "
+                        "potential", where)
+            if g in ground[:i]:
+                _refuse(f"{where}: {g!r} is listed twice", where)
+        if not conductors:
+            _refuse(f"{path}.{MATRIX}.ground: every name of {KEY} is ground; the matrix needs at least one other "
+                    "conductor", f"{path}.{MATRIX}.ground")
+    if doc.si["study"] != {"type": "single"}:
+        _refuse(f'study: {TYPE} supports only {{"type": "single"}}', "study.type")
+    if doc.si["results"].get("plots"):
+        _refuse(f"results.plots: {TYPE} is headless; set results.plots to false", "results.plots")
+
+
+# ----------------------------------------------------------------------------- solving
+
+def conductor_nodes(doc, mesh, built):
+    """``({name: (node ids, volts)}, {name: {earlier name: count}}, {name: faces})``: each name's conductor is
+    the nodes of the exterior faces it selects; a node an earlier name holds stays with that name (the first
+    written keeps it)."""
+    from .thermal3d_natural import selection_faces
+    _name, p, path = common.entry(doc)
+    claimed, out, taken, faces_by = {}, {}, {}, {}
+    for tag, volts in p[KEY].items():
+        where = f"{path}.{KEY}.{tag}"
+        if built is None:
+            faces = selection_faces(doc, mesh, None, tag)
+        else:
+            faces = selection_faces(doc, built.mesh, built, tag, f"{KEY}.{tag}")
+        if not len(faces):
+            _refuse(f"{where}: {tag!r} selects no mesh face", where, "E-SELECTION-UNKNOWN")
+        faces_by[tag] = faces
+        counts, own = {}, []
+        for node in np.unique(faces).tolist():
+            owner = claimed.get(node)
+            if owner is None:
+                own.append(node)
+                claimed[node] = tag
+            else:
+                counts[owner] = counts.get(owner, 0) + 1
+        if counts:
+            taken[tag] = counts
+        if not own:
+            _refuse(f"{where}: every node of {tag!r} is held by a name written before it; it holds no node of "
+                    "its own", where)
+        out[tag] = (np.array(own, dtype=np.int64), float(volts))
+    return out, taken, faces_by
+
+
+def solver_arguments(doc, mesh, built):
+    """``(keyword arguments of solve_electrostatics_3d, capacitance_matrix_3d's or None, corner nodes taken,
+    {name: faces})`` of a validated document on its mesh."""
+    _name, p, _path = common.entry(doc)
+    conductors, taken, faces = conductor_nodes(doc, mesh, built)
+    table = t3._region_materials(doc, mesh)
+    eps = {r: float(np.real(v)) for r, v in common.region_table(doc, table, "relative_permittivity", 1.0).items()}
+    kwargs = {"relative_permittivity": eps, "conductors": conductors}
+    matrix = None
+    if p.get(MATRIX) is not None:
+        names, ground = matrix_names(p)
+        matrix = {"relative_permittivity": eps, "conductors": {k: conductors[k][0] for k in names},
+                  "ground": np.concatenate([conductors[g][0] for g in ground])}
+    return kwargs, matrix, taken, faces
+
+
+def _insulated(doc, mesh, faces_by):
+    """``I-DEFAULT-BOUNDARY`` for each mesh tag with an exterior face no conductor holds."""
+    from physmat.units import Diagnostic
+    from .thermal3d_natural import face_keys
+    name, _p, _path = common.entry(doc)
+    held = set().union(*(face_keys(f) for f in faces_by.values())) if faces_by else set()
+    for tag, faces in sorted(mesh.tagged_faces.items()):
+        free = face_keys(np.asarray(faces, dtype=int).reshape(-1, 3)) - held
+        if free:
+            where = f"physics.{name}.{KEY}.{tag}"
+            found = Diagnostic("I-DEFAULT-BOUNDARY", where,
+                               f"{len(free)} exterior face(s) of tag {tag!r} have no potential: they are insulated "
+                               "(zero normal electric flux density D); name the boundary to hold it at a potential")
+            if not any(d.code == found.code and d.path == found.path for d in doc.diagnostics):
+                doc.diagnostics.append(found)
+
+
+def check_size(mesh):
+    n = int(mesh.num_nodes)
+    if n > MAXIMUM_NODES:
+        _refuse(f"mesh.element_size: {n:,} nodes; the limit of {TYPE} is {MAXIMUM_NODES:,} (every solve factors the "
+                "stiffness). Use a larger mesh.element_size.", "mesh.element_size", "E-MESH-COUNT")
+
+
+def run(doc, verbose=True):
+    doc.validate()
+    doc = doc.copy()
+    doc.validate()
+    t0 = time.perf_counter()
+    from .geometry_document import GeometryError
+    try:
+        mesh, route, built = t3.build(doc)
+    except GeometryError as exc:
+        raise DocumentError(str(exc), path=exc.path, code=exc.code) from exc
+    return _solve(doc, mesh, route, built, time.perf_counter() - t0, verbose)
+
+
+def solve_electrostatics3d(doc, mesh, verbose=True):
+    """Solve an ``em.electrostatics3d`` document on an existing mesh (``build_thermal3d_mesh``'s result for the
+    document, or its ``mesh3d_from_arrays`` read-back): ``simcase.run``'s result, bit for bit, with no mesh time."""
+    doc, mesh, route, built = m3._accepted(doc, mesh, "solve_electrostatics3d", TYPE)
+    return _solve(doc, mesh, route, built, 0.0, verbose)
+
+
+def _solve(doc, mesh, route, built, t_mesh, verbose):
+    from galerkin.electrostatics3d import capacitance_matrix_3d, solve_electrostatics_3d
+    _name, _p, path = common.entry(doc)
+    doc.diagnostics.extend(t3.mesh_diagnostics(doc, mesh, route, built))
+    t0 = time.perf_counter()
+    check_size(mesh)
+    kwargs, matrix_kwargs, taken, faces = solver_arguments(doc, mesh, built)
+    _insulated(doc, mesh, faces)
+    t_mesh += time.perf_counter() - t0
+    t0 = time.perf_counter()
+    try:
+        solved = solve_electrostatics_3d(mesh, **kwargs)
+        matrix = None if matrix_kwargs is None else np.asarray(capacitance_matrix_3d(mesh, **matrix_kwargs))
+    except ValueError as exc:
+        common.solver_refusal(exc, path)
+    result = Electrostatics3DRunResult(doc, mesh, route, built, kwargs, taken, solved, matrix,
+                                       {"mesh": t_mesh, "solve": time.perf_counter() - t0})
+    from .thermal import log_lines_03
+    printed = [doc.summary(), *result.result_lines()]
+    result.log = log_lines_03(doc, printed)
+    if verbose:
+        print("\n".join(printed))
+    result.summary()
+    return result
+
+
+# ----------------------------------------------------------------------------- results
+
+class Electrostatics3DRunResult:
+    """An em.electrostatics3d result in SI: ``solved`` is galerkin's ``Electrostatics3DResult`` (charges in C,
+    energy in J); ``capacitance_matrix`` is the Maxwell matrix in F (or None), in ``matrix_conductors`` order."""
+
+    result_format = RESULT_FORMAT
+    field_layout = FIELD_LAYOUT
+
+    def __init__(self, doc, mesh, route, built, solver_arguments, taken, solved, matrix, timings):
+        self.doc, self.mesh, self.route, self.built = doc, mesh, route, built
+        self.solver_arguments, self.corner_nodes_taken_from = solver_arguments, taken
+        self.solved, self.capacitance_matrix, self.timings = solved, matrix, timings
+        self.log = []
+
+    @property
+    def matrix_conductors(self) -> list:
+        _name, p, _path = common.entry(self.doc)
+        return matrix_names(p)[0] if self.capacitance_matrix is not None else []
+
+    @property
+    def electric_potential(self) -> np.ndarray:
+        """(N,) V at the nodes."""
+        return np.asarray(self.solved.electric_potential)
+
+    @property
+    def electric_field(self) -> np.ndarray:
+        """(T, 3) V/m per tetrahedron."""
+        return np.asarray(self.solved.electric_field)
+
+    @property
+    def electric_flux_density(self) -> np.ndarray:
+        """(T, 3) C/m^2 per tetrahedron."""
+        return np.asarray(self.solved.electric_flux_density)
+
+    @property
+    def charge(self) -> dict:
+        """{conductor: C}."""
+        return {k: float(v) for k, v in self.solved.charge.items()}
+
+    @property
+    def stored_energy(self) -> float:
+        """J."""
+        return float(self.solved.stored_energy)
+
+    def result_lines(self) -> list:
+        e = np.linalg.norm(self.electric_field, axis=1)
+        out = [f"mesh: {self.mesh.num_nodes} nodes, {self.mesh.num_tets} tetrahedra (P1), route {self.route}",
+               f"potential {float(self.electric_potential.min()):.8g} to {float(self.electric_potential.max()):.8g} V;"
+               f" |E| up to {float(e.max()):.8g} V/m; stored energy {self.stored_energy:.8g} J",
+               "charge: " + ", ".join(f"{t} {q:.8g} C" for t, q in self.charge.items())]
+        if self.capacitance_matrix is not None:
+            names = self.matrix_conductors
+            out.append("capacitance matrix (F), " + ", ".join(names) + ": " + "; ".join(
+                " ".join(f"{v:.8g}" for v in row) for row in self.capacitance_matrix))
+        return out
+
+    def arrays(self) -> dict:
+        return {"node_coordinates": np.asarray(self.mesh.nodes, dtype=float),
+                "tetrahedra": np.asarray(self.mesh.tets, dtype=np.int64),
+                "tetrahedron_regions": np.asarray(self.mesh.regions, dtype=np.int64),
+                "electric_potential": self.electric_potential, "electric_field": self.electric_field,
+                "electric_flux_density": self.electric_flux_density,
+                "relative_permittivity": np.asarray(self.solved.relative_permittivity, dtype=float),
+                **({} if self.capacitance_matrix is None else {"capacitance": self.capacitance_matrix})}
+
+    def summary(self) -> dict:
+        vo = results_common.value_object
+        doc = self.doc
+        name, p, _path = common.entry(doc)
+        arrays = self.arrays()
+        fields = {k: {"quantity": FIELDS[k][0], "location": FIELDS[k][1], "shape": list(a.shape),
+                      "components": FIELDS[k][2]} for k, a in arrays.items()}
+        maps = results_common.field_maps(fields)
+        del maps["field_time_axes"]
+        table = t3._region_materials(doc, self.mesh)
+        eps = self.solver_arguments["relative_permittivity"]
+        vol = self.mesh.volumes()
+        e = np.linalg.norm(self.electric_field, axis=1)
+        out = {"name": doc.si["name"], "physics_name": name, "physics_type": TYPE,
+               **results_common.envelope(doc, result_format=self.result_format, field_layout=self.field_layout,
+                                         timing_=results_common.timing(self.timings["mesh"], self.timings["solve"])),
+               **maps,
+               "mesh_route": self.route,
+               "region_names": list(self.mesh.region_names),
+               "regions": {r: {"material": table[r], "tetrahedra": int(np.sum(self.mesh.regions == i)),
+                               "volume": vo(float(vol[self.mesh.regions == i].sum()), "volume"),
+                               "relative_permittivity": vo(eps[r], "relative_permittivity")}
+                           for i, r in enumerate(self.mesh.region_names)},
+               "mesh": {"nodes": int(self.mesh.num_nodes), "tetrahedra": int(self.mesh.num_tets),
+                        "boundary_tags": sorted(self.mesh.tagged_faces)},
+               "study": {"type": "single"},
+               "conductors": {t: {"nodes": int(len(ids)), "electric_potential": vo(float(v), "electric_potential")}
+                              for t, (ids, v) in self.solver_arguments["conductors"].items()},
+               "corner_nodes_taken_from": self.corner_nodes_taken_from,
+               "other_boundaries": "insulated (zero normal D)",
+               "minimum_electric_potential": vo(float(self.electric_potential.min()), "electric_potential"),
+               "maximum_electric_potential": vo(float(self.electric_potential.max()), "electric_potential"),
+               "maximum_electric_field": vo(float(e.max()), "electric_field"),
+               "charge": {t: vo(q, "charge") for t, q in self.charge.items()},
+               "stored_energy": vo(self.stored_energy, "stored_energy")}
+        if self.capacitance_matrix is not None:
+            _names, ground = matrix_names(p)
+            out["capacitance_conductors"] = self.matrix_conductors
+            out["capacitance_ground"] = ground
+            out["capacitance"] = {"unit": results_common.value_object(0.0, "capacitance")["unit"],
+                                  "values": [[float(v) for v in row] for row in self.capacitance_matrix]}
+            out["matrix_layout"] = ("[i][j]: the charge on conductor i of capacitance_conductors for 1 V on conductor "
+                                    "j, every other conductor and the ground at 0 V")
+        out["save_fields"] = doc.si["results"]["save_fields"]
+        results_common.dumps_summary(out)
+        return out
+
+    def save(self, outdir):
+        """``summary.json``, ``fields.npz``, ``model.json`` and ``log.txt``, as the 3D mechanics types write them."""
+        return m3._SolidResult.save(self, outdir)
+
+
+def summary_text(doc) -> str:
+    shown = common.shown
+    doc.validate()
+    name, p, path = common.entry(doc)
+    comp = doc.component
+    route = "meshine.extrude" if t3.is_extrude_route(comp) else "meshloom (experimental)"
+    held = ", ".join(f"{t} {shown(doc, f'{path}.{KEY}.{t}')}" for t in p[KEY])
+    out = [f"{doc.si['name']} (openphysics 0.3)",
+           f"  physics {name}: {TYPE}, electrostatics in linear dielectrics on a 3d component, P1",
+           f"  component {comp.name}: {len(comp.features)} feature(s), mesh route {route}; element_size "
+           f"{shown(doc, 'mesh.element_size')}",
+           f"  conductors: {held}; other exterior faces insulated; a node two names hold takes the first name's "
+           "potential"]
+    if p.get(MATRIX) is not None:
+        names, ground = matrix_names(p)
+        out.append(f"  capacitance matrix of {', '.join(names)} against ground {', '.join(ground)}")
+    out.append("  output: potential (V), E (V/m), D (C/m^2), charge per conductor (C), stored energy (J)")
+    return "\n".join(out)
+
+
+#: the kind this module registers; the built-in provider openphysics-fem reads it here
+KIND = register(PhysicsKind(
+    name=TYPE, types=frozenset({TYPE}), precedence=52,
+    validate=validate, run=run, summary=summary_text, result_types=(Electrostatics3DRunResult,), fresh_output=True,
+    stage_refusal="{stage} is not an electrostatics stage; use run(document) for em.electrostatics3d",
+    slots=electrostatics3d_slots(), forms_03=frozenset({"v1"}), refuse_03=_refuse_03, geometry_3d=True))

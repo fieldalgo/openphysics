@@ -32,6 +32,7 @@ python -m simcase geometry model.json                     # 버전 1 형상 블�
 | `em.tm0_axisymmetric` | `axisymmetric` 구성 요소에서 동축·방사형 포트의 TM0 산란 파라미터, 빈 영역인 완전 도체, 선택적 열린 구(exp(−iωt)) | `tm0_coax_slab` | [축대칭 전자기 문서](em_axisymmetric.md) |
 | `em.electrostatics2d` | `2d` 또는 `axisymmetric` 구성 요소의 재료 영역에서 정전기: 선형 유전체 안의 지정 전위 도체(키 순서가 공유 모서리를 정함); 도체별 전하와 저장 에너지; P1 | `em_electrostatics_two_layer_capacitor`, `em_electrostatics_coax_axisymmetric` | [2D 정전기 문서](em_electrostatics2d.md) |
 | `em.magnetostatics2d` | `2d`(A_z) 또는 `axisymmetric`(A_phi) 구성 요소의 재료 영역에서 선형 정자기: 전체 전류를 가진 도체, 지정 퍼텐셜(자속 벽; 키 순서가 공유 모서리를 정함); 에너지와 도체별 자속 쇄교; P1 | `em_magnetostatics_busbar_pair`, `em_magnetostatics_solenoid_axisymmetric` | [2D 정자기 문서](em_magnetostatics2d.md) |
+| `em.electrostatics3d` | `3d` 구성 요소에서 정전기: 선형 유전체 안의 지정 전위 도체(바깥 면; 키 순서가 공유 절점을 정함); 도체별 전하, 저장 에너지, 선택적 맥스웰 정전 용량 행렬; P1 | `em_electrostatics3d_layered_plate`, `em_electrostatics3d_spherical_capacitor` | [3D 정전기 문서](em_electrostatics3d.md) |
 | `flow.stokes2d` | `2d` 또는 `axisymmetric` 구성 요소의 재료 영역에서 정상 크리핑(Stokes) 유동: 지정 속도(키 순서가 공유 모서리를 정함), 견인, 체적력; Taylor–Hood P2–P1 | `flow_channel_post`, `flow_pipe_axisymmetric` | [2D 유동 문서](flow2d.md) |
 | `flow.navier_stokes2d` | 같은 문서에 `mass_density`를 더한 정상 Navier–Stokes 유동: Stokes 유동에서 시작하는 Picard, 이어서 Newton | `flow_lid_cavity` | [2D 유동 문서](flow2d.md) |
 | `flow.stokes3d` | `3d` 구성요소 하나의 정상 크리핑(Stokes) 유동: 지정 속도(공유 모서리는 키 순서), 견인력, 체적력; Taylor–Hood P2–P1 사면체, 직접 풀이 | `flow_duct_stokes3d` | [3D 유동 문서](flow3d.md) |

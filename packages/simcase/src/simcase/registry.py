@@ -32,7 +32,7 @@ from typing import Any, Callable
 BUILTIN_MODULES = ("electric_joule", "mechanics", "transient_thermal", "thermal", "thermal3d", "thermal_transient3d", "joule3d",
                    "mechanics3d", "piezoelectric3d", "acoustics3d", "mechanics_transient3d", "cavity", "em_driven3d",
                    "em_eddy_axisymmetric", "em_tm0_axisymmetric", "flow2d", "em_electrostatics2d", "em_magnetostatics2d",
-                   "flow3d", "runner")
+                   "flow3d", "em_electrostatics3d", "runner")
 
 
 @dataclass(frozen=True)
