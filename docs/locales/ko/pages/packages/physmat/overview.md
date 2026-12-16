@@ -82,6 +82,94 @@ Si, SiO2, Si3N4 및 금속에는 실온 밀도, 열전도율, 비열, Young 계�
 | 300 K | `Si_visible` |
 | 가정("상온"이거나 밝히지 않음) | `Si3N4`, `InP`, `TiO2`, `Au`, `Ag`, `Cu`, `Al` |
 
+## 열·기계 물성 레코드 (출처 있음, 293.15 K)
+
+`physmat.thermomechanical_names()`는 패키징·구조용 재료 23종의 레코드를 나열합니다. 이 레코드에는 **광학 모델이 없고**
+밀도, 열전도율, 비열, 영률, 푸아송 비, 선팽창 계수를 기준 온도 **293.15 K**(유체는 101.325 kPa)의 상수로 줍니다.
+`physmat.material`은 광학 레코드와 마찬가지로 정확한 이름으로 찾습니다.
+
+```python
+cu = physmat.material("copper")
+cu.property("thermal_conductivity", temperature=293.15)   # 396.9 W/(m K)
+e = cu.properties["youngs_modulus"]
+e.value, e.unit, e.reference_temperature                  # 1.235e11, 'Pa', 293.15
+e.source                                                  # primary citation and its URL
+e.condition                                               # the source's own condition ('room temperature')
+e.cross_check                                             # second source, its value, the relative spread
+e.relative_uncertainty                                    # 0.0597
+cu.description                                            # grade, anisotropy, what the single value means
+```
+
+정상 열전도 문서는 `"physmat:copper"`로 이 레코드를 씁니다([열 영역](../simcase/thermal_regions2d.md)).
+요약에는 값과 기준 온도, 불확도가 나오고, 같은 숫자를 로컬 레코드에 직접 적은 문서와 결과가 비트 단위로 같습니다.
+
+**이름이 비슷한 두 레코드는 서로 다른 레코드입니다.** `Si`, `Cu`(그리고 SiO2, Al, Au, Ag, H2O)는 광학 레코드이며
+핸드북 수준 상수를 바꾸지 않고 그대로 둡니다. `silicon`, `copper`, `fused_silica`, `aluminum`, `gold`, `silver`,
+`liquid_water`는 출처가 있는 열·기계 레코드이며 광학 모델이 없습니다.
+
+**값이 들어간 규칙.** 각 값에는 1차 출처(NIST 공개 데이터, 동료 심사 측정, 사실 하나로 인용한 표준·핸드북, 가공·범용 재료는
+제조사 데이터시트로 표시)와 독립된 두 번째 출처가 있습니다. 두 값의 상대 차이 `s`(푸아송 비는 절대 차이)를 값을 모으기 전에
+정한 재료 등급·물성별 허용폭과 비교합니다.
+
+| 등급 | ρ | k | c_p | E | ν (절대) | α |
+|---|---|---|---|---|---|---|
+| R 기준 유체 | 0.5 % | 2 % | 1 % | | | |
+| M 규격이 있는 금속 | 1 % | 10 % | 3 % | 5 % | 0.02 | 5 % |
+| A 가공 합금(솔더, 구조용 강) | 2 % | 15 % | 5 % | 15 % | 0.03 | 10 % |
+| C 세라믹, 반도체, 유리 | 2 % | 15 % | 5 % | 10 % | 0.03 | 15 % |
+| G 범용 폴리머·복합재 | 5 % | 30 % | 15 % | 30 % | 0.05 | 30 % |
+
+허용폭 안이면 1차 출처 값이 그대로 들어갑니다(평균이 아님). 허용폭의 1–2배이면 *wide* 표시와 함께 들어가고(`cross_check`에
+적힘), 2배를 넘거나 독립된 두 번째 출처가 없으면 들어가지 않으며 레코드에 그 물성이 없습니다. `relative_uncertainty`는
+`s`(ν는 `s`를 값으로 나눈 것)와 1차 출처가 밝힌 불확도 중 큰 값입니다. 두 출처가 같은 숫자를 주고 1차 출처가 불확도를 밝히지
+않으면 0이며, 이는 두 출처가 일치한다는 뜻일 뿐 값이 정확하다는 뜻이 아닙니다. 판정한 값 132개 중 89개가 들어갔고,
+15개가 *wide*로 들어갔으며, 28개는 들어가지 않았습니다.
+
+| name | class | ρ kg/m³ | k W/(m K) | c_p J/(kg K) | E GPa | ν | α 10⁻⁶/K |
+|---|---|---|---|---|---|---|---|
+| `copper` | M | 8960 | 396.9 | 389.1 | 123.5 w | 0.35 | 16.57 |
+| `aluminum` | M | 2699 | 237 | 897.1 | 71 | 0.345 | 23 |
+| `aluminum_6061_t6` | M | 2700 | 154.3 | 942.9 w | 70.36 | 0.33 | 22.64 |
+| `gold` | M | 19320 | 318 | 129.1 | – | – | 14.1 |
+| `silver` | M | 10500 | 429 | 235 | – | – | 19.2 |
+| `nickel` | M | 8902 | 90.9 | 442.6 | 197 | 0.296 w | 12.6 w |
+| `tin` | M | 7310 | – | 222 | – | – | 20.5 w |
+| `sac305` | A | 7370 | 61 | – | – | – | 21.9 |
+| `stainless_steel_304` | M | 7945 | 15.12 | – | 199.5 | 0.287 | 15.38 |
+| `structural_steel` | A | 7850 | 53.33 w | – | 210 | 0.3 | 12.16 |
+| `ti6al4v` | M | 4424 | 7.363 w | 564.8 | 113.8 | 0.342 w | – |
+| `silicon` | C | 2329 | 148 | 712.1 | 162.7 | 0.2228 | 2.555 |
+| `fused_silica` | C | 2203.3 | 1.367 | 772 | 72.7 | 0.16 | 0.5239 |
+| `alumina_96` | C | 3700 | 24 | 780 | 320 | 0.23 | 7.2 |
+| `aluminum_nitride` | C | 3300 | 170 | 734.3 | 320 | 0.21 | 4.6 |
+| `silicon_carbide` | C | 3160 | – | 715 w | 415 | 0.16 | – |
+| `fr4_in_plane` | G | 1850 | – | 976.8 w | 25.81 | – | 11.76 |
+| `fr4_through_thickness` | G | 1850 | 0.5958 w | 976.8 w | – | – | 42.72 |
+| `polyimide` | G | 1420 | 0.1907 w | – | 2.5 w | 0.34 | – |
+| `epoxy_mold_compound_generic` | G | 2020 | 0.9 | – | 27 | – | – |
+| `underfill_generic` | G | – | – | – | 11.5 w | – | 25 |
+| `dry_air` | R | 1.20457 | 0.02587 | 1006 |  |  |  |
+| `liquid_water` | R | 998.207 | 0.598 | 4184 |  |  |  |
+
+`w`: *wide*로 들어감. `–`: 들어가지 않음(1차 출처나 독립된 두 번째 출처가 없거나, 두 출처 차이가 허용폭의 2배를 넘음; 데이터
+파일의 `not_entered`에 숫자와 사유를 남김). 유체는 열 물성만 있습니다.
+
+**단일 값의 의미와 한계.**
+
+- 각 값은 상수이며 `property(key, temperature=T)`는 모든 `T`에서 같은 값을 돌려줍니다. 약 293 K의 값이고(출처의 조건,
+  290–300 K는 `condition`에 있음), 온도에 크게 바뀌는 물성이 있습니다. 실리콘의 열전도율은 300 K에서 400 K로 가면 약
+  30 % 줄고, 폴리머·적층판·몰드 컴파운드·언더필은 유리 전이에서 급변합니다(값은 Tg 아래). 상온에서 멀면 로컬 레코드(문서가
+  받는 경우 온도 표)를 쓰세요.
+- 일부 팽창 계수는 구간 평균입니다(alumina_96과 aluminum_nitride는 40–400 °C, sac305는 20–100 °C, `condition`에 적힘).
+  나머지는 293 K의 순간 값입니다.
+- 등방성 값만 있습니다. `silicon`은 단결정 상수의 등방 다결정(Voigt–Reuss–Hill) 평균이며 특정 결정 방향 값이 아닙니다.
+  FR-4는 면내·두께 방향 두 레코드입니다. 주석은 이방성이고(평균값) 286.2 K 아래에서 회색 주석으로 바뀝니다.
+- 범용·가공 재료(`sac305`, `structural_steel`, `fr4_*`, `polyimide`, `epoxy_mold_compound_generic`,
+  `underfill_generic`, `alumina_96`, `aluminum_nitride`, `silicon_carbide`)는 등급·필러·공정에 따라 다르며, 출처에
+  제품명이 있습니다. 적층판·몰드 컴파운드의 탄성률은 굽힘 또는 DMA 저장 탄성률입니다. 솔더 탄성률은 변형률 속도와 미세조직에
+  크게 의존하며, SAC305 출처들이 허용폭을 넘어 달라 탄성률은 들어가지 않았습니다.
+- 니켈의 탄성률은 자화 상태에 따라 다릅니다(값은 탈자 상태).
+
 ## 공기 (Ciddor 1996)
 
 `vacuum`은 n = 1입니다. `standard_air`는 P. E. Ciddor, "Refractive index of air: new equations for the visible and near infrared", *Appl. Opt.* **35**, 1566–1573 (1996)의 습한 공기 모델로, 출판된 식에서 구현했습니다. 표준 건조 공기의 분산과 CO2 보정, 수증기의 분산, BIPM 1981/91 습공기 밀도(포화 수증기압, 증강 계수, 압축률 Z), 밀도비 혼합 규칙으로 이루어집니다.

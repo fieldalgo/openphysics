@@ -9,6 +9,8 @@
     si.relative_permittivity(vacuum_wavelength=1.55e-6)          # (n + i k)^2, exp(-i w t): Im >= 0 is loss
     si.valid_vacuum_wavelength                                   # (1.357e-06, 1.104e-05) m
     si.property("thermal_conductivity", temperature=300.0)       # 148.0 W/(m K); temperature required
+    cu = physmat.material("copper")                              # thermal and mechanical record, 293.15 K
+    cu.properties["youngs_modulus"].source                       # each value: source, condition, cross_check
     physmat.material("Au").refractive_index(vacuum_wavelength=8e-7)   # 0.15 + 4.9j, Johnson & Christy
     physmat.ciddor_air(temperature=293.15, absolute_pressure=101325.0, relative_humidity=0.5,
                        co2_mole_fraction=450e-6)                 # moist air, Ciddor 1996
@@ -35,18 +37,20 @@ from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:                                   # the eager imports, for static tools only
     from . import rii, units
-    from ._api import ciddor_air, constant_model, material, metal_thermal_conductivity, names, sellmeier_model
+    from ._api import (ciddor_air, constant_model, material, metal_thermal_conductivity, names, sellmeier_model,
+                       thermomechanical_names)
     from ._material import Material, Property
     from .dispersion import OutOfRange
     from .thermal import MINIMUM_TEMPERATURE
 
 __version__ = "0.0.2"
-__all__ = ["material", "names", "Material", "Property", "OutOfRange", "ciddor_air", "metal_thermal_conductivity",
-           "MINIMUM_TEMPERATURE", "constant_model", "sellmeier_model", "rii", "units", "__version__"]
+__all__ = ["material", "names", "thermomechanical_names", "Material", "Property", "OutOfRange", "ciddor_air",
+           "metal_thermal_conductivity", "MINIMUM_TEMPERATURE", "constant_model", "sellmeier_model", "rii", "units", "__version__"]
 
 _SUBMODULES = ("rii", "units")
 _NAMES = {
-    "material": "_api", "names": "_api", "ciddor_air": "_api", "metal_thermal_conductivity": "_api",
+    "material": "_api", "names": "_api", "thermomechanical_names": "_api", "ciddor_air": "_api",
+    "metal_thermal_conductivity": "_api",
     "constant_model": "_api", "sellmeier_model": "_api",
     "Material": "_material", "Property": "_material",
     "OutOfRange": "dispersion",
