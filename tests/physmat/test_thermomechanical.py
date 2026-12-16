@@ -123,12 +123,22 @@ def test_t2_every_value_has_its_sources_and_meets_the_two_source_rule():
     print("entered", counted)
 
 
+# Properties another change added to the earlier records after the 64dd918 snapshot was taken: the strain-optic
+# coefficients of the stress-optic modes (galerkin.stress_optic). They are new keys, not changed values; every key of
+# the snapshot is still compared below, and any other new key fails.
+ADDED_AFTER_SNAPSHOT = {"SiO2": {"photoelastic_p11", "photoelastic_p12"},
+                        "Si": {"photoelastic_p11", "photoelastic_p12", "photoelastic_p44"}}
+
+
 def test_t3_the_earlier_records_are_unchanged():
     snapshot = json.loads(Path(__file__).with_name("library_properties_64dd918.json").read_text(encoding="utf-8"))
     assert physmat.names() == snapshot["names"]
+    assert set(ADDED_AFTER_SNAPSHOT) <= set(snapshot["properties"])
     for name, props in snapshot["properties"].items():
         material = physmat.material(name)
-        assert sorted(material.properties) == sorted(props), name
+        added = ADDED_AFTER_SNAPSHOT.get(name, set())
+        assert not added & set(props), name
+        assert sorted(material.properties) == sorted(set(props) | added), name
         for key, want in props.items():
             prop = material.properties[key]
             assert (prop.unit, prop.source) == (want["unit"], want["source"]), (name, key)
