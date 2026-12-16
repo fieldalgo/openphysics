@@ -58,6 +58,7 @@
       "galerkin.postprocess",
       "galerkin.mesh",
       "galerkin.homogenization",
+      "galerkin.topology_optimization",
       "galerkin.mesh3d",
       "galerkin.quadratic_mesh3d",
       "galerkin.gmsh",
