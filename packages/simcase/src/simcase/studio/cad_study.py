@@ -497,7 +497,7 @@ def _estimate_one(doc, study_id, h_mm, curve_tolerance_mm):
     out = dict(ok=True, tetrahedra=math.ceil(tetrahedra), nodes=math.ceil(nodes),
                memory_mb=math.ceil(cad_limits.memory_mb(kinds, tetrahedra, nodes, steps)),
                memory_advice_mb=math.ceil(cad_limits.advice_mb(kinds, tetrahedra, nodes, steps,
-                                                               coupled=counts is not None)))
+                                                               coupled=counts is not None, kept=kept_profile(checked))))
     if counts is None:
         out["time_s"] = _tenths(once)
     else:
@@ -526,7 +526,7 @@ def _estimate_meshes(checked, kinds, steps):
     largest = max(entries, key=lambda e: e["tetrahedra"])
     counts = coupled_iterations(checked)
     advice = cad_limits.advice_meshes([(e["kinds"], e["tetrahedra"], e["nodes"]) for e in entries], steps,
-                                      coupled=counts is not None)
+                                      coupled=counts is not None, kept=kept_profile(checked))
     # each mesh adds its base (one more replay and meshing) and its parts' terms; a coupled run repeats the
     # solve terms, as with one mesh
     once = sum(cad_limits.time_s(e["kinds"], e["tetrahedra"], steps) for e in entries)
@@ -561,6 +561,17 @@ def _iterated(once, iterations):
     """Section 9: the time model with its solve part (everything above the base) done ``iterations`` times."""
     from . import cad_limits
     return cad_limits.TIME_BASE_S + iterations * (once - cad_limits.TIME_BASE_S)
+
+
+def kept_profile(checked):
+    """``(saved intervals, steps)`` of a coupled thermo-elastic run (v14 section 9, "Results kept per saved
+    interval"), or None: the saved times after the initial one and the steps of its transient heat study."""
+    from . import cad_structure
+    study, heat = checked.get("study"), checked.get("heat")
+    if study is None or not cad_structure.thermoelastic(study, heat):
+        return None
+    _, saved = times_of(heat)
+    return len(saved) - 1, int(heat["time"]["steps"])
 
 
 def coupled_iterations(checked):
