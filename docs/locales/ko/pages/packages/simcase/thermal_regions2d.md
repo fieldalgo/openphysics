@@ -82,7 +82,12 @@ simcase run examples/simcase/thermal_regions.json -o heated_plate
   [온도 표](thermal_conductivity_table.md)). summary는 참조 이름 아래에 값을 적습니다(`material physmat:Si: thermal_conductivity
   148 W/(m K) (physmat, constant 300 K handbook value)`). physmat이 전도도를 온도 모델로 주거나(Cu, Al)
   주지 않는(vacuum, standard_air, …) 라이브러리 재료는 이름을 밝혀 `E-PROPERTY-MISSING`입니다. 출처가
-  온도를 밝히지 않은 기록(Si3N4, Au, Ag)은 `I-DATUM-ASSUMED`도 받습니다. 과도 열전도는 라이브러리 재료를
+  온도를 밝히지 않은 기록(Si3N4, Au, Ag)은 `I-DATUM-ASSUMED`도 받습니다. 출처가 있는 열·기계 레코드
+  (`"physmat:copper"`, `"physmat:fr4_through_thickness"`, …;
+  [physmat](../physmat/overview.md#열기계-물성-레코드-출처-있음-29315-k))는 293.15 K의 상수와 상대 불확도를 주며
+  summary에 함께 나옵니다(`thermal_conductivity 396.9 W/(m K) (physmat, constant at 293.15 K, relative
+  uncertainty 1.0%)`). 온도 법칙이 없다는 한계는 같고, 같은 숫자를 로컬 기록에 적은 문서와 결과가 비트 단위로 같습니다.
+  광학을 읽는 문서는 이 레코드를 거부합니다(`E-CONTRACT`: 광학 모델 없음). 과도 열전도는 라이브러리 재료를
   읽지 않습니다(라이브러리가 주지 않는 `volumetric_heat_capacity`도 필요하기 때문입니다).
 - `physics.<name>`: `type`, `heat_source_density`(`"5e6 W/m^3"` 같은 값 하나, 또는 `{영역 이름: 값}`이며
   적지 않은 영역은 0; 모르는 영역은 `E-SELECTION-UNKNOWN`), 사각형 문서와 같은 변 규칙의
