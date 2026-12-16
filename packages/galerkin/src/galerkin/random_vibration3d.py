@@ -1,0 +1,249 @@
+# Copyright 2026 Yongha Kim (FieldAlgo)
+# SPDX-License-Identifier: Apache-2.0
+"""Random vibration of a supported 3D solid under a uniform base-acceleration PSD.
+
+The supports move together with one rigid base translation along a fixed direction.
+The response is found by superposing the lowest mass-normalized elastic modes of the
+P1 tetrahedral model with the consistent mass of ``structural_modes3d``.
+"""
+from dataclasses import dataclass
+from types import MappingProxyType
+
+import numpy as np
+from scipy.sparse.linalg import splu
+
+from . import _elasticity3d, _structural_eigen
+from ._public import ResultSurface, refuse_text
+from ._tetra_materials import region_property
+from .core.checks import optional_nonnegative_scalar, positive_integer, real_array
+
+__all__ = ["RandomVibration3DResult", "solve_random_vibration_3d"]
+
+_GRID_LIMIT = 2_000_000
+
+
+@dataclass(frozen=True, eq=False)
+class RandomVibration3DResult(ResultSurface):
+    """Modal data, one-sided response PSDs at the requested points and RMS fields over the band.
+
+    Spectral densities have the frequency grid as leading axis: displacement and
+    acceleration (F, P, 3) at ``response_nodes``, stress (F, E, 3, 3) at
+    ``response_elements``. RMS fields cover every node (N, 3) and tetrahedron (T, 3, 3).
+    Displacement is relative to the moving base; acceleration is absolute.
+    """
+
+    frequency: np.ndarray
+    base_acceleration_spectral_density: np.ndarray
+    natural_frequency: np.ndarray
+    modal_damping_ratio: np.ndarray
+    participation_factor: np.ndarray
+    effective_mass: np.ndarray
+    total_mass: float
+    all_mode_effective_mass: float
+    response_nodes: np.ndarray
+    response_elements: np.ndarray
+    displacement_spectral_density: np.ndarray
+    acceleration_spectral_density: np.ndarray
+    stress_spectral_density: np.ndarray
+    rms_displacement: np.ndarray
+    rms_acceleration: np.ndarray
+    rms_stress: np.ndarray
+    input_rms_acceleration: float
+
+    BASIS = "3d"
+    UNITS = MappingProxyType({
+        "frequency": "Hz", "base_acceleration_spectral_density": "(m/s^2)^2/Hz", "natural_frequency": "Hz",
+        "modal_damping_ratio": "1", "participation_factor": "kg^(1/2)", "effective_mass": "kg",
+        "total_mass": "kg", "all_mode_effective_mass": "kg", "displacement_spectral_density": "m^2/Hz",
+        "acceleration_spectral_density": "(m/s^2)^2/Hz", "stress_spectral_density": "Pa^2/Hz",
+        "rms_displacement": "m", "rms_acceleration": "m/s^2", "rms_stress": "Pa",
+        "input_rms_acceleration": "m/s^2"})
+
+
+def _spectrum(frequency, spectral_density):
+    knots = real_array(frequency, "frequency")
+    values = real_array(spectral_density, "base_acceleration_spectral_density")
+    if knots.ndim != 1 or knots.size < 2 or values.shape != knots.shape:
+        raise ValueError("frequency and base_acceleration_spectral_density must be 1D arrays "
+                         "of the same length, at least two breakpoints")
+    if not np.all(np.isfinite(knots)) or knots[0] <= 0 or np.any(np.diff(knots) <= 0):
+        raise ValueError("frequency must be finite, positive and strictly increasing (Hz)")
+    if not np.all(np.isfinite(values) & (values > 0)):
+        raise ValueError("base_acceleration_spectral_density must be finite and positive at every breakpoint")
+    return knots, values
+
+
+def _interpolate_loglog(knots, values, frequency):
+    """Straight lines between the breakpoints on log-log axes; exact at the breakpoints."""
+    result = np.exp(np.interp(np.log(frequency), np.log(knots), np.log(values)))
+    position = np.searchsorted(knots, frequency)
+    hit = (position < knots.size) & (knots[np.minimum(position, knots.size - 1)] == frequency)
+    result[hit] = values[position[hit]]
+    return result
+
+
+def _automatic_grid(knots, smallest_ratio, points):
+    ratio = 1 + 2 * smallest_ratio / points
+    count = int(np.ceil(np.log(knots[-1] / knots[0]) / np.log1p(2 * smallest_ratio / points)))
+    if count > _GRID_LIMIT:
+        raise ValueError(f"the automatic frequency grid would need {count} points; integrate on the given "
+                         "frequency points (points_per_half_power_bandwidth=None) or raise the smallest damping ratio")
+    grid = knots[0] * ratio ** np.arange(count + 1)
+    grid = np.concatenate([grid[grid < knots[-1]], knots])
+    return np.unique(grid)
+
+
+def _trapezoid_weights(frequency):
+    weights = np.zeros_like(frequency)
+    steps = np.diff(frequency)
+    weights[:-1] += steps / 2
+    weights[1:] += steps / 2
+    return weights
+
+
+def _index_array(value, size, name):
+    if value is None:
+        return np.zeros(0, dtype=int)
+    array = np.asarray(value)
+    if array.dtype.kind not in "iu" and array.size:
+        raise ValueError(f"{name} must hold integer indices")
+    array = array.astype(int).ravel()
+    if np.any((array < 0) | (array >= size)):
+        raise ValueError(f"{name} must lie in [0, {size})")
+    return array
+
+
+def _damping(omega, ratio, alpha, beta):
+    if ratio is not None:
+        if alpha is not None or beta is not None:
+            raise ValueError("give either modal_damping_ratio or the Rayleigh coefficients, not both")
+        values = real_array(ratio, "modal_damping_ratio")
+        if values.ndim == 0:
+            values = np.full(omega.size, float(values))
+        if values.shape != omega.shape:
+            raise ValueError("modal_damping_ratio must be a scalar or one value per mode")
+        if not np.all(np.isfinite(values) & (values > 0)):
+            raise ValueError("modal_damping_ratio must be finite and positive")
+        return values
+    alpha = optional_nonnegative_scalar(alpha, "mass_proportional_damping_coefficient")
+    beta = optional_nonnegative_scalar(beta, "stiffness_proportional_damping_coefficient")
+    if not alpha and not beta:
+        raise ValueError("give modal_damping_ratio or a positive Rayleigh coefficient; "
+                         "an undamped random response is unbounded")
+    return alpha / (2 * omega) + beta * omega / 2
+
+
+def _quadratic_form(left, weights, right):
+    """sum_ij left[i, ...] weights[i, j] right[j, ...] for real weights."""
+    return np.einsum("i...,i...->...", np.tensordot(weights, left, axes=(0, 0)), right)
+
+
+def solve_random_vibration_3d(mesh, *, youngs_modulus, poisson_ratio, mass_density, prescribed_displacement,
+                              excitation_direction, frequency, base_acceleration_spectral_density, mode_count,
+                              modal_damping_ratio=None, mass_proportional_damping_coefficient=None,
+                              stiffness_proportional_damping_coefficient=None, points_per_half_power_bandwidth=8,
+                              response_nodes=None, response_elements=None):
+    """Response PSDs and RMS of a supported solid whose supports share one random base acceleration.
+
+    Every prescribed (zero) displacement component moves with the base, a rigid
+    translation along ``excitation_direction`` (normalized here) with one-sided
+    acceleration PSD in (m/s^2)^2/Hz given at the ``frequency`` breakpoints (Hz)
+    and interpolated log-log between them; it is zero outside them. The lowest
+    ``mode_count`` modes are superposed with modal damping ratios, or with Rayleigh
+    damping alpha (1/s), beta (s). Damping acts on the motion relative to the base.
+    RMS values integrate over the band with the trapezoid rule on an automatic
+    geometric grid with ``points_per_half_power_bandwidth`` points per half-power
+    bandwidth 2 zeta f of the least damped mode, or on the breakpoints as given when
+    it is None.
+    """
+    for name, value in (("youngs_modulus", youngs_modulus), ("poisson_ratio", poisson_ratio),
+                        ("mass_density", mass_density), ("prescribed_displacement", prescribed_displacement),
+                        ("excitation_direction", excitation_direction), ("frequency", frequency),
+                        ("base_acceleration_spectral_density", base_acceleration_spectral_density),
+                        ("mode_count", mode_count), ("modal_damping_ratio", modal_damping_ratio),
+                        ("mass_proportional_damping_coefficient", mass_proportional_damping_coefficient),
+                        ("stiffness_proportional_damping_coefficient", stiffness_proportional_damping_coefficient)):
+        refuse_text(name, value)
+    count = positive_integer(mode_count, "mode_count")
+    points = (None if points_per_half_power_bandwidth is None
+              else positive_integer(points_per_half_power_bandwidth, "points_per_half_power_bandwidth"))
+    direction = real_array(excitation_direction, "excitation_direction")
+    if direction.shape != (3,) or not np.all(np.isfinite(direction)) or not np.linalg.norm(direction):
+        raise ValueError("excitation_direction must be a finite nonzero Cartesian 3-vector")
+    direction = direction / np.linalg.norm(direction)
+    knots, values = _spectrum(frequency, base_acceleration_spectral_density)
+    gradients, volumes = _elasticity3d.element_geometry(mesh)
+    nodes = _index_array(response_nodes, mesh.num_nodes, "response_nodes")
+    elements = _index_array(response_elements, mesh.num_tets, "response_elements")
+    _, _, shear, lame = _elasticity3d.elastic_moduli(mesh, youngs_modulus, poisson_ratio)
+    density = region_property(mesh, mass_density, "mass_density", positive=True)
+    _, free = _elasticity3d.supported_dofs(mesh, prescribed_displacement)
+    if count > free.size:
+        raise ValueError(f"mode_count must not exceed the number of free displacement components ({free.size})")
+    mass_full = _elasticity3d.mass_matrix(mesh, density)
+    stiffness = _elasticity3d.stiffness_matrix(mesh, gradients, volumes, shear, lame)[free][:, free]
+    mass = mass_full[free][:, free]
+
+    # Rigid influence vector: the base direction at every node component. The free
+    # rows of M r include the consistent coupling to the moving supported components.
+    influence = np.tile(direction, mesh.num_nodes)
+    inertia = mass_full @ influence
+    total_mass = float(influence @ inertia)
+    load = inertia[free]
+    all_mode_mass = float(load @ splu(mass.tocsc()).solve(load))
+
+    eigenvalues, vectors = _structural_eigen.lowest_modes(stiffness, mass, count)
+    if not np.all(np.isfinite(eigenvalues) & (eigenvalues > 0)):
+        raise ValueError("expected finite positive eigenvalues for a supported solid")
+    elastic = stiffness @ vectors
+    inertial = (mass @ vectors) * eigenvalues
+    residual = np.linalg.norm(elastic - inertial, axis=0) / (
+        np.linalg.norm(elastic, axis=0) + np.linalg.norm(inertial, axis=0))
+    if not np.all(np.isfinite(residual) & (residual <= 1e-6)):
+        raise ValueError("structural eigenpair residual exceeds 1e-6; check supports and mesh conditioning")
+    omega_n = np.sqrt(eigenvalues)
+    ratio = _damping(omega_n, modal_damping_ratio, mass_proportional_damping_coefficient,
+                     stiffness_proportional_damping_coefficient)
+    participation = vectors.T @ load
+
+    grid = knots if points is None else _automatic_grid(knots, float(ratio.min()), points)
+    psd = _interpolate_loglog(knots, values, grid)
+    weighted = _trapezoid_weights(grid) * psd
+
+    # Modal coordinate per unit base acceleration under exp(-i omega t):
+    # (omega_i^2 - omega^2 - 2 i zeta_i omega_i omega) q_i = -Gamma_i a_b.
+    omega = 2 * np.pi * grid
+    denominator = (eigenvalues[:, None] - omega[None, :] ** 2
+                   - 2j * (ratio * omega_n)[:, None] * omega[None, :])
+    transfer = -participation[:, None] / denominator
+    accel_transfer = -(omega ** 2)[None, :] * transfer
+
+    shapes = np.zeros((count, 3 * mesh.num_nodes))
+    shapes[:, free] = vectors.T
+    shapes = shapes.reshape(count, mesh.num_nodes, 3)
+    modal_stress = np.empty((count, mesh.num_tets, 3, 3))
+    for i in range(count):
+        _, modal_stress[i] = _elasticity3d.strain_stress(mesh, shapes[i], gradients, shear, lame)
+
+    covariance = ((transfer * weighted) @ transfer.conj().T).real
+    accel_covariance = ((accel_transfer * weighted) @ accel_transfer.conj().T).real
+    accel_mean = (accel_transfer @ weighted).real
+    input_mean_square = float(weighted.sum())
+    rms_displacement = np.sqrt(np.maximum(_quadratic_form(shapes, covariance, shapes), 0))
+    rms_stress = np.sqrt(np.maximum(_quadratic_form(modal_stress, covariance, modal_stress), 0))
+    accel_square = (direction ** 2 * input_mean_square
+                    + 2 * direction * np.tensordot(accel_mean, shapes, axes=(0, 0))
+                    + _quadratic_form(shapes, accel_covariance, shapes))
+    rms_acceleration = np.sqrt(np.maximum(accel_square, 0))
+
+    displacement = np.einsum("inc,if->fnc", shapes[:, nodes], transfer)
+    acceleration = direction + np.einsum("inc,if->fnc", shapes[:, nodes], accel_transfer)
+    stress = np.einsum("iexy,if->fexy", modal_stress[:, elements], transfer)
+    results = (np.abs(displacement) ** 2 * psd[:, None, None], np.abs(acceleration) ** 2 * psd[:, None, None],
+               np.abs(stress) ** 2 * psd[:, None, None, None])
+    if not all(np.all(np.isfinite(field)) for field in (*results, rms_displacement, rms_acceleration, rms_stress)):
+        raise ValueError("random vibration response produced nonfinite values")
+    return RandomVibration3DResult(
+        grid, psd, omega_n / (2 * np.pi), ratio, participation, participation ** 2, total_mass, all_mode_mass,
+        nodes, elements, *results, rms_displacement, rms_acceleration, rms_stress,
+        float(np.sqrt(input_mean_square)))

@@ -56,6 +56,7 @@ mesh and slab-mode checks that tell you whether to trust them.
 | 3D structural modes of a supported solid | [Frequencies and mode shapes](packages/galerkin/structural_modes3d.md) | No | No |
 | Heat transfer through imperfect contact between 3D solids | [Steady state](packages/galerkin/thermal3d.md#finite-thermal-contact-between-solids) · [Heater pulse](packages/galerkin/transient_heat3d.md#finite-thermal-contact-during-a-pulse) | No | No |
 | Forced vibration of a supported 3D solid | [Complex displacement and stress](packages/galerkin/structural_harmonic3d.md) | No | No |
+| Random base vibration of a supported 3D solid | [Response PSD, RMS and effective mass](packages/galerkin/random_vibration3d.md) | No | No |
 | 3D transient heat and quasistatic thermal stress | [Switched heater](packages/galerkin/transient_heater_3d.md) | No | No |
 | Voltage-driven 3D heater with temperature-dependent resistivity | [Coupled transient example](packages/galerkin/temperature_dependent_heater_3d.md) | No | No |
 | Linear elasticity | Yes | Homogeneous rectangle `mechanics.elasticity2d` | No |
