@@ -57,7 +57,9 @@ real, Ohm and H.
 `N I / S`, the impressed density and the induced `-i omega sigma A`), `current` `{coil: A}`,
 `joule_power` (W, the time-averaged induced loss `1/2 int sigma |omega A|^2 dV`), `magnetic_energy`
 (J, time-averaged `1/4 int (1/mu) |curl A|^2 dV`), `relative_permeability` and
-`electrical_conductivity` per element. Totals are over the full revolution (no `_per_depth` names).
+`electrical_conductivity` per element, and `joule_power_density` (W/m³), the element volume mean of
+`1/2 sigma |omega A|^2`, whose volume integral is `joule_power`; it heats the body in
+[induction heating](induction_heating.md). Totals are over the full revolution (no `_per_depth` names).
 
 ## Formulation
 

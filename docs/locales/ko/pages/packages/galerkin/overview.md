@@ -41,6 +41,7 @@
 | 최저차 Nédélec 사면체 위 3D 선형 정자기(공개 SI 표면이 들어오기 전까지 내부 모듈): 트리–코트리 게이지, 자속 벽과 자기 벽, 영역별 `mu_r`, 직류 전도(단자 또는 고리 절단면)나 `curl(Pi T)`로 만든 발산 0 원천, 쇄교·에너지 두 경로로 확인한 H 단위 인덕턴스 행렬 | `galerkin.magnetostatics3d.solve_magnetostatics_3d`, `inductance_matrix_3d` | [계약과 검증](magnetostatics_3d.md) | — |
 | 최저차 Nédélec 사면체 위 3D 시간 조화 와전류(A*–V; 내부 모듈, `exp(+j omega t)`): 전압 구동 고체 도체나 인가 벽 장, 임피던스 행렬 `Z = R + j omega L`, 손실과 B; 게이지 트리는 공기만 지남 | `galerkin.eddy_current3d.solve_eddy_current_3d` | [계약과 검증](eddy_current_3d.md) | — |
 | 축대칭 시간 조화 와전류(`A_phi`, 전체 회전): 도체 판·원통·고리 위 동축 감은 선 코일의 임피던스 행렬 `Z = R - i omega L`, 유도 전류 밀도, 손실, 에너지 | `galerkin.eddy_current_axisymmetric.coil_impedance_matrix`, `solve_axisymmetric_eddy_current` | [계약과 검증](eddy_current_axisymmetric.md) | — |
+| 축대칭 유도 가열(단방향, 정상): 와전류 손실 밀도를 같은 메시의 축대칭 정상 열 요소 열원으로 | `galerkin.induction_heating.solve_steady_induction_heat` | [계약과 검증](induction_heating.md) | — |
 | 도파로 차단 모드와 유전체 도파 모드: 스칼라 P1, 혼합 Nédélec/절점 전체 벡터 | `solve_waveguide_modes`(SI, exp(−iωt); `ModalPML`, `Bend`) → `WaveguideModes`; 커널 `galerkin.kernels.solve_modes` | [도파관 정식화](waveguide_formulation.md), [고유공간 신뢰성](eigenspace_reliability.md), [단계별 검증 결과](milestone_validation.md) | `examples/galerkin/fiber_modes.py`, `examples/galerkin/waveguide_modes.py` |
 | 벡터·스칼라 모드의 전력(Faraday 경로 Poynting 적분), 장 중첩, 정규화, 결합 효율, 구속 계수, 유효 면적 | `mode_power`, `cross_power`, `field_overlap`, `mode_coupling_efficiency`, `mode_confinement_factor`, `mode_effective_area`(SI, exp(−iωt)); `galerkin.kernels`의 `galerkin.mode_overlap` 커널(`vector_power`, `normalize_vector`, 스칼라 쌍) | [계약과 검증](mode_overlap.md) | — |
 | 3D 진공 직육면체 PEC 공진기 고유모드, SI 주파수와 원시 변 장 | `solve_cavity_box` | [공진기 API](cavity_solver.md) | `examples/galerkin/cavity_modes.py` |
@@ -183,6 +184,7 @@ src/galerkin/
   eddy_current3d.py # 3D eddy currents (A*-V) on Nedelec tetrahedra and the impedance matrix (internal)
   _magnetostatics3d_common.py # Whitney integrals and curls, flux walls, tree-cotree gauge, permeability and current load shared by magnetostatics3d and eddy_current3d (package-private)
   eddy_current_axisymmetric.py # axisymmetric eddy currents and coil impedance
+  induction_heating.py       # axisymmetric eddy-current loss -> steady heat, one way
   electrostatics3d.py # 3D electrostatics on tetrahedra and the capacitance matrix in F
   _electrostatics_common.py # Conductor, gauge and permittivity inputs the 2D and 3D electrostatics share (package-private)
   materials.py    # Scalar or {region name: value} material lookup
@@ -404,6 +406,8 @@ Gmsh는 GPL-2.0-or-later의 별도 프로그램입니다. 이 엔진에 배포�
 [주파수 영역 축대칭 TM0: 포트, 열린 경계, S 파라미터와 검증](axisymmetric_tm0.md).
 
 [축대칭 와전류: 판·원통 위 코일 임피던스와 검증](eddy_current_axisymmetric.md).
+
+[유도 가열: 축대칭 와전류 손실 밀도를 정상 열원으로, 검증](induction_heating.md).
 
 [2차(P2) 정전기: 미지수, 결과와 관측 차수](electrostatics_p2.md).
 

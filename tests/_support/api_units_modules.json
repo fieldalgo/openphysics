@@ -30,6 +30,7 @@
       "galerkin.laminated_plate",
       "galerkin.shell",
       "galerkin.eddy_current_axisymmetric",
+      "galerkin.induction_heating",
       "galerkin.transient_navier_stokes",
       "galerkin.conjugate_heat",
       "galerkin.joule_heating",
