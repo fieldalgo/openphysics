@@ -1389,6 +1389,9 @@ PHASE_CHANGE_OUTPUT_ONLY = {"liquid_fraction": "1", "volumetric_enthalpy": "J/m^
 RANDOM_VIBRATION_MENUS = {"base_acceleration_spectral_density": ("m^2/s^3",), "modal_damping_ratio": ("1",),
                           "excitation_direction": ("1",)}
 
+# The registry addition of galerkin.stress_optic: the isotropic strain-optic coefficients (material and api).
+STRESS_OPTIC_MENUS = {"photoelastic_p11": ("1",), "photoelastic_p12": ("1",)}
+
 
 TM0_OUTPUT_ONLY = {"input_impedance": "Ohm", "propagation_constant": "1/m", "incident_power": "W",
                    "radiated_power": "W"}
@@ -1416,7 +1419,7 @@ def test_r11_every_menu_equals_the_design_table():
               GALERKIN_BUCKLING_OUTPUT_ONLY, TM0_OUTPUT_ONLY, AXISYMMETRIC_EDDY_OUTPUT_ONLY, CREEP_MENUS,
               AXISYMMETRIC_EDDY_DOCUMENT_MENUS, FRICTION_MENUS, PLATE_MENUS, PLATE_OUTPUT_ONLY, PLASTICITY_MENUS,
               ADAPTIVE_MENUS, ADAPTIVE_OUTPUT_ONLY, TRANSFER_MENUS, TOPOLOGY_MENUS, TOPOLOGY_OUTPUT_ONLY,
-              PHASE_CHANGE_MENUS, PHASE_CHANGE_OUTPUT_ONLY, RANDOM_VIBRATION_MENUS)
+              PHASE_CHANGE_MENUS, PHASE_CHANGE_OUTPUT_ONLY, RANDOM_VIBRATION_MENUS, STRESS_OPTIC_MENUS)
     assert set().union(*tables) == set(BASES) and sum(len(t) for t in tables) == len(BASES)
     for base, menu in {**DESIGN_MENUS, **PHASE2_MENUS, **PHASE3_MENUS, **PHASE3_L3_MENUS,
                        **PHASE3_L3_RADIUS_MENUS, **GROUP_INDEX_MENUS, **PML_SEARCH_MENUS, **MAGNETOSTATICS_MENUS,
@@ -1426,7 +1429,7 @@ def test_r11_every_menu_equals_the_design_table():
                        **NATURAL_CONVECTION_MENUS, **GALERKIN_BUCKLING_MENUS, **CREEP_MENUS,
                        **AXISYMMETRIC_EDDY_DOCUMENT_MENUS, **FRICTION_MENUS, **PLATE_MENUS,
                        **PLASTICITY_MENUS, **ADAPTIVE_MENUS, **TRANSFER_MENUS, **TOPOLOGY_MENUS,
-                       **PHASE_CHANGE_MENUS, **RANDOM_VIBRATION_MENUS}.items():
+                       **PHASE_CHANGE_MENUS, **RANDOM_VIBRATION_MENUS, **STRESS_OPTIC_MENUS}.items():
         want = menu + ((CANONICAL_ADDED[base],) if base in CANONICAL_ADDED else ())
         assert units.menu(base) == want, (base, units.menu(base), want)
     for base, unit in CANONICAL_ADDED.items():
@@ -1796,7 +1799,11 @@ def test_p2_names_are_legal_with_their_unit_and_places():
     # result) and excitation_direction (api): 418 and 562 until then (404 and 548 before all three additions).
     assert (units.quantity("base_acceleration_spectral_density").unit,
             units.quantity("base_acceleration_spectral_density").places) == ("m^2/s^3", ("api", "result"))
-    assert len(units._ENTRIES) == 421 and len(names) == 565
+    # galerkin.stress_optic adds photoelastic_p11 and photoelastic_p12 (material, api): 421 and 565 until then
+    # (404 and 548 before the four additions).
+    for name in STRESS_OPTIC_MENUS:
+        assert (units.quantity(name).unit, units.quantity(name).places) == ("1", ("material", "api")), name
+    assert len(units._ENTRIES) == 423 and len(names) == 567
 
 
 P3_L2_NAMES = {  # name: (canonical unit, places) for every name L2 commit 5 of the galerkin step makes legal

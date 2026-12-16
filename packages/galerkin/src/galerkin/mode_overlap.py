@@ -336,22 +336,36 @@ def coupling_efficiency(space: EdgeSpace, et_mode, ez_mode, et_in, ez_in=None) -
 def confinement_factor(space: EdgeSpace, et, ez, eps_r, triangles) -> float:
     """Gamma = int_R Re(eps_r) |E|^2 dA / int Re(eps_r) |E|^2 dA, energy weighting.
 
-    eps_r: scalar or per-triangle (T,); only its real part weights the field.
+    eps_r: scalar or per-triangle (T,), or a block-diagonal (T, 3, 3) tensor whose
+    transverse block weights E_t and whose zz entry weights E_z; only its real
+    part weights the field.
     triangles: boolean mask (T,) or index array naming the region R. Both E_t
     (edge mass) and E_z (nodal mass) count. NumPy only.
     """
     et = _edge_dofs(space, et, "et")
     ez = _nodal(space.mesh, ez, "ez")
-    eps = _coefficient(space.mesh, eps_r, "eps_r").real
     mask = _mask(space.mesh, triangles)
+    tensor = np.ndim(eps_r) == 3
+    if tensor:
+        refuse_live(eps_r, "eps_r")
+        eps = np.asarray(eps_r).real
+        if eps.shape != (space.mesh.num_triangles, 3, 3) or not np.isfinite(eps).all():
+            raise ValueError(f"eps_r tensor must be finite with shape ({space.mesh.num_triangles}, 3, 3)")
+        transverse, longitudinal = eps[:, :2, :2], eps[:, 2, 2]
+    else:
+        transverse = longitudinal = _coefficient(space.mesh, eps_r, "eps_r").real
 
-    def energy(coefficient):
-        return (np.conj(et) @ (assemble_edge_mass(space, coefficient) @ et)).real + \
-               (np.conj(ez) @ (assemble_mass(space.mesh, coefficient) @ ez)).real
-    total = energy(eps)
+    def energy(edge, nodal):
+        return (np.conj(et) @ (assemble_edge_mass(space, edge) @ et)).real + \
+               (np.conj(ez) @ (assemble_mass(space.mesh, nodal) @ ez)).real
+    total = energy(transverse, longitudinal)
     if not total > 0:
         raise ValueError("the field carries no energy; cannot form a confinement factor")
-    return float(energy(np.where(mask, eps, 0.0)) / total)
+    if tensor:
+        inside = energy(np.where(mask[:, None, None], transverse, 0.0), np.where(mask, longitudinal, 0.0))
+    else:
+        inside = energy(np.where(mask, transverse, 0.0), np.where(mask, longitudinal, 0.0))
+    return float(inside / total)
 
 
 def overlap_matrix(space: EdgeSpace, et, ez, kind: str = "field", n_eff=None, k0=None, mu_r=1.0) -> np.ndarray:

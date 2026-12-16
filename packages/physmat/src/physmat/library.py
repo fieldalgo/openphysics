@@ -73,6 +73,13 @@ _add(Material("standard_air", air.CiddorAir(), air.CITATION + " [15 C, 101325 Pa
               properties={"density": _density_property(air.CiddorAir(), "101325 Pa, RH 0 %, 450 ppm CO2")},
               aliases=("standard air", "Ciddor air", "air (Ciddor)", "moist air"), datum_temperature=288.15))
 
+# Strain-optic (photoelastic) coefficients, dimensionless, contracted notation (dB_i = p_ij e_j).
+_SIO2_PHOTOELASTIC = ("bulk fused silica, visible (633 nm), as tabulated by R. W. Dixon, J. Appl. Phys. 38, "
+                      "5149 (1967); single-mode fibre values are lower: p11 = 0.113, p12 = 0.252 (A. Bertholds "
+                      "and R. Dandliker, J. Lightwave Technol. 6, 17 (1988))")
+_SI_PHOTOELASTIC = ("D. K. Biegelsen, Phys. Rev. Lett. 32, 1196 (1974), measured at 3.39 um and commonly used "
+                    "near 1.55 um; cubic: p44 differs from (p11 - p12)/2 = -0.0555")
+
 # ---- dielectrics: Sellmeier-type formulas ----------------------------------
 _add(Material(
     "SiO2", _f(1, [0, 0.6961663, 0.0684043, 0.4079426, 0.1162414, 0.8974794, 9.896161], 0.21, 6.7, "SiO2:Malitson"),
@@ -85,6 +92,8 @@ _add(Material(
         "poisson_ratio": Property(0.17, "-", "handbook value"),
         "thermal_expansion": Property(0.55e-6, "1/K", "handbook value, 300 K"),
         "thermo_optic_dn_dT": Property(1.0e-5, "1/K", "typical value at 1.55 um, 300 K"),
+        "photoelastic_p11": Property(0.121, "-", _SIO2_PHOTOELASTIC),
+        "photoelastic_p12": Property(0.270, "-", _SIO2_PHOTOELASTIC),
     },
     aliases=("silica", "fused silica", "silicon dioxide", "glass"), datum_temperature=293.15))   # 20 C
 
@@ -99,6 +108,9 @@ _add(Material(
         "poisson_ratio": Property(0.28, "-", "handbook value"),
         "thermal_expansion": Property(2.6e-6, "1/K", "handbook value, 300 K"),
         "thermo_optic_dn_dT": Property(1.8e-4, "1/K", "typical value at 1.55 um, 300 K"),
+        "photoelastic_p11": Property(-0.094, "-", _SI_PHOTOELASTIC),
+        "photoelastic_p12": Property(0.017, "-", _SI_PHOTOELASTIC),
+        "photoelastic_p44": Property(-0.051, "-", _SI_PHOTOELASTIC),
     },
     aliases=("silicon", "c-Si"), datum_temperature=299.15))   # RII: 26 C
 

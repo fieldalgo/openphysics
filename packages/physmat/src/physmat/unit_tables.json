@@ -3038,6 +3038,8 @@
   "permittivity": "permittivity",
   "phase_shift": "phase_shift",
   "phase_shift_per_depth": "phase_shift_per_depth",
+  "photoelastic_p11": "photoelastic_p11",
+  "photoelastic_p12": "photoelastic_p12",
   "photon_energy": "photon_energy",
   "physical_l2_fraction": "physical_l2_fraction",
   "pi_phase_shift_power": "pi_phase_shift_power",
