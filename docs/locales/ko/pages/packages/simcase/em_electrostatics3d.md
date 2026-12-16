@@ -1,0 +1,101 @@
+# 3D 정전기 문서(`em.electrostatics3d`)
+
+[English original](../../../../../packages/simcase/em_electrostatics3d.md)
+
+`em.electrostatics3d`는 버전 1 `3d` 구성 요소 하나에서, 선형 유전체 안에 정해진 전위로 묶인 도체들의 정전기
+전위를 풀고, 원하면 그 도체들의 맥스웰 정전 용량 행렬을 줍니다. 풀이는 1차(P1) 사면체에서 galerkin의
+[`solve_electrostatics_3d`와 `capacitance_matrix_3d`](../galerkin/electrostatics_3d.md)이며, 자유 전하 없이
+`−div(ε0 εr grad V) = 0`입니다. 전하는 C, 저장 에너지는 J, 행렬은 F입니다.
+
+```json
+{
+  "openphysics": "0.3",
+  "name": "Spherical capacitor",
+  "geometry": {"version": 1, "components": {"capacitor": {
+    "dimension": "3d", "length_unit": "mm",
+    "domain": {"xmin": -15, "xmax": 15, "ymin": -15, "ymax": 15, "zmin": -15, "zmax": 15},
+    "background": {"material": null},
+    "features": [
+      {"name": "shell", "type": "sphere", "cx": 0, "cy": 0, "cz": 0, "r": 10, "material": "ptfe"},
+      {"name": "core", "type": "sphere", "cx": 0, "cy": 0, "cz": 0, "r": 5, "material": null}]}}},
+  "materials": {"ptfe": {"relative_permittivity": 2.1}},
+  "physics": {"field": {
+    "type": "em.electrostatics3d",
+    "prescribed_electric_potential": {"core": "1 V", "shell": "0 V"},
+    "capacitance_matrix": {"ground": ["shell"]}}},
+  "mesh": {"element_size": "1 mm"}
+}
+```
+
+이것은 `examples/simcase/em_electrostatics3d_spherical_capacitor.json`입니다. 반지름 5 mm의 빈 구(안쪽 도체,
+그 벽은 특징 id `core`로 부름)와 바깥 구면(`shell`) 사이의 PTFE 껍질입니다.
+`examples/simcase/em_electrostatics3d_layered_plate.json`은 `meshine.extrude` 경로의 10 mm × 10 mm 2층 유전체
+평행판 축전기입니다.
+
+## 입력
+
+- **형상**: 버전 1 `3d` 구성 요소 하나, [`thermal.steady3d`](thermal3d.md)의 경로로 메시합니다. 슬래브 `layers`
+  특징 하나뿐이면 `meshine.extrude`(태그 `z0`, `z1`, `left`, `right`, `bottom`, `top`), 그 밖은 meshloom(상자,
+  프리즘, 원기둥, 구; 실험적)입니다. 빈 특징(`material: null`)은 구멍이며, 특징 id를 이름으로 주면 그 벽이 속이 찬
+  도체입니다. `mesh.element_size`는 필수입니다.
+- **재료**: 로컬 레코드 또는 `"physmat:vacuum"`. `relative_permittivity`는 재료마다 0보다 큰 실수 하나, 기본값
+  1(진공)입니다. 정적·무손실·등방 풀이이므로 복소 유전율과 텐서는 거부합니다.
+- **`prescribed_electric_potential`**(이름 하나 이상): `{경계: 볼트}`. 이름 하나가 도체 하나이며, 그 이름이
+  고르는 바깥 면들의 절점입니다(영역의 면이나 태그, meshloom 경로에서는 특징 id나 부분 이름). 요약이 도체마다
+  전하를 줍니다.
+- 어떤 이름도 갖지 않은 바깥 면은 **절연**(법선 전기 변위 D가 0)이며, 그런 면이 있는 메시 태그마다
+  `physics.<n>.prescribed_electric_potential.<태그>`에서 `I-DEFAULT-BOUNDARY`로 알립니다.
+- **`capacitance_matrix`**(선택): `{"ground": [이름, ...]}`. 접지 이름은 `prescribed_electric_potential`의
+  이름이며 0 V 기준이 됩니다. 행렬의 도체는 나머지 이름들이며, 적힌 순서를 따릅니다. 열 `j`는 도체 `j`를 1 V,
+  다른 도체와 접지를 0 V로 둔 풀이이고, 성분 `(i, j)`는 도체 `i`의 전하입니다.
+  `prescribed_electric_potential`에 적은 전위는 행렬에 들어가지 않습니다.
+
+## 공유 절점: `prescribed_electric_potential`의 순서가 정함
+
+[2D](em_electrostatics2d.md)와 같이 **두 이름이 함께 갖는 절점은 먼저 적힌 이름의 전위를 받고**, 뒤의 도체는
+그 절점을 뺍니다(galerkin은 절점을 공유하는 도체를 거부합니다). 요약의 `corner_nodes_taken_from`이 이름마다 그런
+절점 수를 셉니다. 자기 절점이 하나도 남지 않은 이름은 거부합니다.
+
+## 문서에서 받지 않는 것
+
+다음 키는 이름으로 거부합니다(`E-CONTRACT`). 이것들은 galerkin을 직접 쓰세요: `free_charge_density`,
+`element_order`(P1만), `open_boundary`와 `plane`([열린 공간 풀이](../galerkin/electrostatics_3d_open.md)),
+`reference_electric_potential`, 물리 항목 안의 `relative_permittivity`. 내부 면(두께 0인 판)은 도체로 받지
+않습니다. 이름은 바깥 면을 골라야 합니다.
+
+## 거부
+
+풀기 전: `prescribed_electric_potential` 없음(`E-KEY-MISSING`), 모르는 경계 이름(`E-SELECTION-UNKNOWN`), 내부 면,
+복소나 텐서(`E-VALUE-FORM`) 또는 0 이하(`E-DOMAIN`) 유전율, 로컬도 `"physmat:vacuum"`도 아닌 재료
+(`E-MATERIAL-UNKNOWN`), 도체가 아니거나 두 번 적힌 접지 이름, 행렬 도체를 남기지 않는 접지, `3d`가 아닌 구성 요소,
+`{"type": "single"}` 아닌 연구, `results.plots`. 메시 뒤: 절점 100,000개를 넘는 메시(`mesh.element_size`에서
+`E-MESH-COUNT`: 풀이마다 강성 행렬을 분해함), 면을 고르지 못하거나 자기 절점이 없는 이름, 그리고 galerkin 자체
+거부를 `physics.<n>`에서 그 말 그대로(`E-CONTRACT`).
+
+## 결과
+
+`result_format` `em.electrostatics3d-result-v1`, `field_layout` `em-electrostatics3d-p1-node-tet-regions-v1`.
+`fields.npz`:
+
+| 배열 | 모양 | 단위 / 뜻 |
+|---|---|---|
+| `node_coordinates` | (N, 3) | m |
+| `tetrahedra`, `tetrahedron_regions` | (T, 4), (T,) | 연결; 영역 번호(요약의 `region_names`) |
+| `electric_potential` | (N,) | 절점의 V |
+| `electric_field` | (T, 3) | 사면체별 V/m |
+| `electric_flux_density` | (T, 3) | 사면체별 C/m²(D = ε0 εr E) |
+| `relative_permittivity` | (T,) | 사면체별 |
+| `capacitance` | (K, K) | F, `capacitance_matrix`가 있을 때만 |
+
+요약은 메시 경로, 영역별 재료·부피·εr, 도체별 절점 수와 전위, `corner_nodes_taken_from`, 전위 최소·최대, 가장 큰
+|E|, 도체별 `charge`(C)와 `stored_energy`(J), 그리고 `capacitance_matrix`가 있으면 행렬
+`capacitance`(`unit` F, `values` `[i][j]`), `capacitance_conductors`, `capacitance_ground`, `matrix_layout`을 줍니다. Studio의 3D 실행은 이 문서를 받지 않으며(종류로 거부), 헤드리스로
+실행합니다(`results.plots` false).
+
+## 검증(2026-12-16)
+
+구현과 측정 전에 등록, `tests/simcase/test_em_electrostatics3d.py`.
+
+VALIDATION_TABLE
+
+검증하지 않음: Studio, VTU 내보내기, 설치된 휠, macOS와 Windows, 절점 26,000개를 넘는 메시.
