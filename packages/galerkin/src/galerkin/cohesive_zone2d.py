@@ -22,8 +22,11 @@ sliding^2) and the mode mixity B = sliding^2 / lam^2,
 
 so that the area under the mixed-mode traction-separation curve, K delta_0 delta_f / 2, is the
 Benzeggagh-Kenane toughness G_c(B) = G_Ic + (G_IIc - G_Ic) B^eta (N, S the normal and shear
-strengths, eta >= 1 the exponent). Traction: (1 - d) K sliding and (1 - d) K opening when opening >= 0;
-a negative opening (interpenetration) gets the undamaged K whatever d, a penalty contact.
+strengths, eta >= 1 the exponent). Traction: (1 - d) K sliding and (1 - d) K opening + d K c(opening), with
+c the closing function: min(opening, 0) (a negative opening, interpenetration, gets the undamaged K: penalty
+contact) made C1 over |opening| < CONTACT_BAND N/K, where a damaged point at zero gap carries d K eps/4 (eps the
+band half-width). Without the band, faces at nearly zero gap switch between open and closed every Newton
+iteration and the iteration cycles.
 
 Solution: a sequence of load steps under a controlled displacement. The load is a pattern of nodal
 force weights f (dimensionless) times an unknown load factor P (N/m); the step prescribes c . u = s
@@ -73,9 +76,11 @@ __all__ = ["CohesiveLaw2D", "CohesiveInterface2D", "split_mesh_at_interface", "C
 
 #: halvings of a load step's displacement increment before the dissipation-controlled fallback
 MAX_STEP_HALVINGS = 10
-_DEBUG = False
 #: dissipation-controlled substeps of one load step before CohesiveConvergenceError
 MAX_ARC_LENGTH_SUBSTEPS = 2000
+#: half-width of the band, as a fraction of the mode I onset separation N/K, over which the closing
+#: (contact) traction of a damaged point is smoothed
+CONTACT_BAND = 1e-2
 _COINCIDENT = 1e-6   # upper and lower edge nodes within this fraction of the edge length
 
 
@@ -152,7 +157,22 @@ def _parameters(law):
     return k, n0, s0, nf, sf, law.mixed_mode_exponent
 
 
-def _law(params, delta, hist):
+def _closing(n, band):
+    """The C1 closing function c(n) of a damaged point's normal traction (1 - d) K n + d K c(n), its slope
+    and its potential: min(n, 0), 1 or 0 and n^2/2 + band^2/6 or 0 outside |n| < band; inside
+    -(band - n)^2/(4 band), (band - n)/(2 band) and (band - n)^3/(12 band). Exact penalty contact needs
+    c = min(n, 0), whose kink makes Newton's method cycle among the contact states of faces at nearly zero
+    gap; the C1 band removes it at the price of a closing traction d K band/4 at zero gap."""
+    inside = np.abs(n) < band
+    low = n <= -band
+    gap = band - n
+    value = np.where(low, n, np.where(inside, -gap * gap / (4 * band), 0.0))
+    slope = np.where(low, 1.0, np.where(inside, gap / (2 * band), 0.0))
+    potential = np.where(low, 0.5 * n * n + band * band / 6, np.where(inside, gap ** 3 / (12 * band), 0.0))
+    return value, slope, potential
+
+
+def _law(params, delta, hist, surface_softens=True):
     """(traction, damage, tangent, B, delta_0, delta_f) of the bilinear law at separations (P, 2)."""
     k, n0, s0, nf, sf, eta = params
     s, n = delta[:, 0], delta[:, 1]
@@ -170,14 +190,16 @@ def _law(params, delta, hist):
     trial = np.clip(trial, 0.0, 1.0)
     growing = trial > hist
     d = np.where(growing, trial, hist)
-    open_ = n >= 0
-    traction = np.column_stack([(1 - d) * k * s, np.where(open_, (1 - d) * k * n, k * n)])
+    closing, closing_slope, _ = _closing(n, CONTACT_BAND * n0)
+    traction = np.column_stack([(1 - d) * k * s, (1 - d) * k * n + d * k * closing])
     tangent = np.zeros((len(delta), 2, 2))
     tangent[:, 0, 0] = (1 - d) * k
-    tangent[:, 1, 1] = np.where(open_, (1 - d) * k, k)
+    tangent[:, 1, 1] = (1 - d) * k + d * k * closing_slope
     # a point on the damage surface (trial = history, as after a converged loading step) takes the
-    # softening tangent: continued loading is the first guess there
-    softening = (trial >= hist) & (trial > 0.0) & (trial < 1.0) & safe
+    # softening tangent when surface_softens (the start of a dissipation-controlled substep needs it);
+    # otherwise the secant one (the elastic predictor of a displacement-controlled step)
+    on_surface = (trial >= hist) if surface_softens else growing
+    softening = on_surface & (trial > 0.0) & (trial < 1.0) & safe
     if np.any(softening):
         i = np.flatnonzero(softening)
         li, bi, d0i, dfi = lam[i], b[i], d0[i], df[i]
@@ -192,7 +214,7 @@ def _law(params, delta, hist):
         l4 = li ** 4
         grad = np.column_stack([dd_dlam * si / li + dd_db * 2 * si * ni * ni / l4,
                                 dd_dlam * ni / li - dd_db * 2 * si * si * ni / l4])
-        damaged = np.column_stack([si, ni])    # the components (1 - d) multiplies
+        damaged = np.column_stack([si, n[i] - closing[i]])    # -d(traction)/dd divided by K
         tangent[i] -= k * damaged[:, :, None] * grad[:, None, :]
     return traction, d, tangent, b, d0, df
 
@@ -510,9 +532,9 @@ def solve_cohesive_zone_2d(mesh, *, youngs_modulus, poisson_ratio, plane, interf
     if not np.any(f_pat[free]):
         raise ValueError("load_pattern: acts only on supported components")
 
-    def interface_state(u, hist):
+    def interface_state(u, hist, surface_softens=True):
         sep = np.einsum("pij,pj->pi", bq, u[pdofs])
-        tr, d, tan, bmix, d0, df = _law(params, sep, hist)
+        tr, d, tan, bmix, d0, df = _law(params, sep, hist, surface_softens)
         force = np.einsum("pji,pj->pi", bq, tr) * weight[:, None]
         ke = np.einsum("pki,pkl,plj->pij", bq, tan, bq) * weight[:, None, None]
         return sep, tr, d, force, ke, bmix, d0, df
@@ -524,21 +546,21 @@ def solve_cohesive_zone_2d(mesh, *, youngs_modulus, poisson_ratio, plane, interf
         k_if = sp.csr_matrix((ke.ravel(), (rows, cols)), shape=(n_dof, n_dof))
         return (k_bulk + k_if)
 
-    ff, cf = f_pat[free], c_pat[free]
+    ff = f_pat[free]
 
-    def internal(u, hist):
-        state = interface_state(u, hist)
+    def internal(u, hist, surface_softens=True):
+        state = interface_state(u, hist, surface_softens)
         fi = k_bulk @ u
         np.add.at(fi, pdofs, state[3])
         return fi, state
 
-    def newton(u, lam, hist, row_u, row_lam, rhs, limit):
+    def newton(u, lam, hist, row_u, row_lam, rhs, limit, predictor_softens):
         """Solve equilibrium with the constraint row_u . u + row_lam P = rhs from (u, P) with the damage
         history ``hist``; return (u, P, state, iterations) or None when not converged in ``limit``."""
         u, lam = u.copy(), float(lam)
         ru = row_u[free]
         for it in range(1, limit + 1):
-            fi, state = internal(u, hist)
+            fi, state = internal(u, hist, predictor_softens or it > 1)
             k_t = tangent_matrix(state[4])[free][:, free]
             r = fi[free] - lam * ff
             g = row_u @ u + row_lam * lam - rhs
@@ -556,7 +578,6 @@ def solve_cohesive_zone_2d(mesh, *, youngs_modulus, poisson_ratio, plane, interf
             fi, state = internal(u, hist)
             r = fi[free] - lam * ff
             scale = max(np.linalg.norm(fi[free]), abs(lam) * np.linalg.norm(ff))
-            if _DEBUG: print("   it", it, "res %.3e"% (np.linalg.norm(r) / max(scale, 1e-300)), "lam %.6g"%lam, "rlam", row_lam, "nload", int(np.sum((state[2] > hist))), "dmax", float((state[2]-hist).max()), "sum d", float(state[2].sum()))
             if np.linalg.norm(r) <= rtol * scale or scale == 0.0:
                 return u, lam, state, it
         return None
@@ -584,13 +605,21 @@ def solve_cohesive_zone_2d(mesh, *, youngs_modulus, poisson_ratio, plane, interf
         work += 0.5 * (new_lam + lam) * (f_pat @ new_u - f_pat @ u)
         u, lam, d_hist, last_state = new_u, new_lam, state[2], state
 
+    def snapshot():
+        return u.copy(), lam, d_hist.copy(), work, dissipated, last_state
+
+    def restore(saved):
+        nonlocal u, lam, d_hist, work, dissipated, last_state
+        u, lam, d_hist, work, dissipated, last_state = saved
+        u, d_hist = u.copy(), d_hist.copy()
+
     for index, target in enumerate(steps):
         iters, subs, arcs = 0, 0, 0
         s_cur, ds = s_prev, target - s_prev
         smallest = abs(target - s_prev) / 2 ** MAX_STEP_HALVINGS
         while s_cur != target:
             trial = target if abs(ds) >= abs(target - s_cur) else s_cur + ds
-            solved = newton(u, lam, d_hist, c_pat, 0.0, trial, iteration_limit)
+            solved = newton(u, lam, d_hist, c_pat, 0.0, trial, iteration_limit, False)
             if solved is not None:
                 accept(solved)
                 iters, subs, s_cur = iters + solved[3], subs + 1, trial
@@ -602,12 +631,14 @@ def solve_cohesive_zone_2d(mesh, *, youngs_modulus, poisson_ratio, plane, interf
             # a snap-back of the controlled displacement itself: dissipation-based arc length until an
             # equilibrium at the target exists from the more damaged state
             tau = 0.1 * point_energy
+            direction = 1.0 if target >= s_prev else -1.0
+            s_last, below = c_pat @ u, None
             while True:
                 if arcs >= MAX_ARC_LENGTH_SUBSTEPS:
                     raise CohesiveConvergenceError(
                         f"load step {index} (control_displacement {target!r} m) did not reach its control value "
                         f"in {MAX_ARC_LENGTH_SUBSTEPS} dissipation-controlled substeps", index)
-                solved = newton(u, lam, d_hist, 0.5 * lam * f_pat, -0.5 * (f_pat @ u), tau, iteration_limit)
+                solved = newton(u, lam, d_hist, 0.5 * lam * f_pat, -0.5 * (f_pat @ u), tau, iteration_limit, True)
                 if solved is None:
                     tau /= 2.0
                     if tau < tau_min:
@@ -618,16 +649,31 @@ def solve_cohesive_zone_2d(mesh, *, youngs_modulus, poisson_ratio, plane, interf
                 accept(solved)
                 iters, arcs = iters + solved[3], arcs + 1
                 tau = min(1.5 * tau, tau_max)
-                direct = newton(u, lam, d_hist, c_pat, 0.0, target, iteration_limit)
-                if direct is not None:
-                    accept(direct)
-                    iters, subs, s_cur = iters + direct[3], subs + 1, target
-                    break
+                s_now = c_pat @ u
+                rising = direction * (s_now - s_last) > 0
+                s_last = s_now
+                if rising:
+                    # on a rising branch (not inside the snap-back): try the target under displacement
+                    # control, from the last rising state below it when the path has passed it
+                    here = snapshot()
+                    direct = None
+                    if below is not None and direction * (s_now - target) >= 0:
+                        restore(below)
+                        direct = newton(u, lam, d_hist, c_pat, 0.0, target, iteration_limit, False)
+                        if direct is None:
+                            restore(here)
+                    if direct is None:
+                        direct = newton(u, lam, d_hist, c_pat, 0.0, target, iteration_limit, False)
+                    if direct is not None:
+                        accept(direct)
+                        iters, subs, s_cur = iters + direct[3], subs + 1, target
+                        break
+                below = snapshot() if rising and direction * (s_now - target) < 0 else None
         s_prev = target
         sep, tr, d = last_state[0], last_state[1], last_state[2]
         k = params[0]
-        npos, nneg = np.maximum(sep[:, 1], 0), np.minimum(sep[:, 1], 0)
-        iface_energy = 0.5 * np.sum(weight * ((1 - d) * k * (sep[:, 0] ** 2 + npos ** 2) + k * nneg ** 2))
+        potential = _closing(sep[:, 1], CONTACT_BAND * params[1])[2]
+        iface_energy = np.sum(weight * (0.5 * (1 - d) * k * (sep[:, 0] ** 2 + sep[:, 1] ** 2) + d * k * potential))
         out["control"].append(c_pat @ u)
         out["force"].append(lam)
         out["lpd"].append(f_pat @ u)
