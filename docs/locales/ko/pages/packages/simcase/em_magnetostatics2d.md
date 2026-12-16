@@ -1,0 +1,104 @@
+# 2D 정자기 문서(`em.magnetostatics2d`)
+
+[English original](../../../../../packages/simcase/em_magnetostatics2d.md)
+
+`em.magnetostatics2d`는 버전 1 구성 요소 하나의 재료 영역에서, 선형 자성 매질 안에 정상 전류가 흐르는 도체들의
+자기장을 풉니다. 구성 요소는 `2d`(면 밖 벡터 퍼텐셜 A_z, 깊이 1 m당, 구성 요소의 `depth`에 대한 합계 포함) 또는
+`axisymmetric`((r, z)의 방위각 성분 A_phi, 회전 전체 합계)입니다. 풀이는 1차(P1) 삼각형에서 galerkin의
+[`solve_magnetostatics`](../galerkin/magnetostatics.md)입니다.
+
+```json
+{
+  "openphysics": "0.3",
+  "name": "Go and return busbars in a flux-wall box",
+  "geometry": {"version": 1, "components": {"busbars": {
+    "dimension": "2d", "length_unit": "mm", "depth": "100 mm",
+    "domain": {"xmin": 0, "xmax": 20, "ymin": 0, "ymax": 10},
+    "background": {"material": "air"},
+    "features": [
+      {"name": "go", "type": "rect", "x": 6, "y": 4, "w": 3, "h": 2, "material": "copper"},
+      {"name": "return", "type": "rect", "x": 11, "y": 4, "w": 3, "h": 2, "material": "copper"}]}}},
+  "materials": {"air": {"relative_permeability": 1}, "copper": {"relative_permeability": 1}},
+  "physics": {"field": {
+    "type": "em.magnetostatics2d",
+    "conductors": {"go": {"region": "go", "current": "100 A"},
+                   "return": {"region": "return", "current": "-100 A"}},
+    "prescribed_magnetic_vector_potential": {
+      "left": "0 Wb/m", "right": "0 Wb/m", "bottom": "0 Wb/m", "top": "0 Wb/m"}}},
+  "mesh": {"element_size": "0.5 mm"}
+}
+```
+
+이것은 `examples/simcase/em_magnetostatics_busbar_pair.json`이고,
+`examples/simcase/em_magnetostatics_solenoid_axisymmetric.json`은 축대칭 구성 요소의 긴 솔레노이드 한 구간(r = 2 mm에서
+2.5 mm까지의 권선 껍질에 1 A, 바깥 경계는 모두 자연 조건)입니다.
+
+## 입력
+
+- **형상**: 버전 1 구성 요소 하나, `2d` 또는 `axisymmetric`, 배경 재료 필수. 메시는 열 문서의 영역 메시입니다
+  (`mesh.element_size`, `minimum_angle`, `controls`).
+- **재료**: 로컬 레코드 또는 `"physmat:vacuum"`. 영역별 `relative_permeability`는 실수이고 0보다 커야 하며, 기본값
+  1입니다. 선형·무손실 풀이이므로 복소 투자율은 거부합니다.
+- **`conductors`**: `{이름: {"region": <재료 영역>, "current": <암페어>}}`. 전체 전류가 영역 단면에 고르게 흐릅니다
+  (한 번 감김). 평면은 면 밖(+z), 축대칭은 방위각(+φ) 방향입니다. 두 도체가 한 영역을 나눌 수 없습니다. 영역은
+  특징 이름 또는 `background`입니다.
+- **`prescribed_magnetic_vector_potential`**: `{경계: Wb/m}`. 상수 A는 자속 벽(법선 B가 0)입니다. 평면 문서는 이름이
+  하나 이상 있어야 퍼텐셜이 정해집니다. 축대칭에서는 축의 A_phi = 0이 정하므로 키를 빼도 됩니다.
+- 어떤 이름도 갖지 않은 경계는 **자연 조건**(접선 H가 0, 자기 벽)이며, 각각을
+  `physics.<n>.prescribed_magnetic_vector_potential.<경계>`에서 `I-DEFAULT-BOUNDARY`로 알립니다.
+- 축대칭 구성 요소에서 대칭축은 경계가 아니며(galerkin이 A_phi = 0으로 둠), 이름 `axis`는 거부합니다.
+
+## 공유 절점: `prescribed_magnetic_vector_potential`의 순서가 정함
+
+**두 이름이 함께 갖는 절점은 문서에 먼저 적힌 이름의 값을 받습니다.** galerkin은 한 절점의 두 다른 값을
+거부합니다. 뒤 이름은 공유 절점에서 앞 값을 돌려주는 콜백으로 넘깁니다. 요약의 `corner_nodes_taken_from`이 이름마다
+셉니다.
+
+## 문서에서 받지 않는 것
+
+이름으로 거부(`E-CONTRACT`): `current_density`, `magnetic_material`(B–H 곡선), `permanent_magnet`,
+`element_order`(P1만), `reference_magnetic_vector_potential`, `inductance_matrix`. 이것들은 `galerkin.magnetostatics`를
+직접 쓰세요.
+
+## 거부
+
+풀기 전: `prescribed_magnetic_vector_potential` 없는 평면 문서(`E-KEY-MISSING`), 모르는 경계 이름이나 도체 영역
+(`E-SELECTION-UNKNOWN`), 두 도체가 나누는 영역, 대칭축, 내부 선택, 복소(`E-VALUE-FORM`) 또는 0 이하(`E-DOMAIN`)
+투자율, 로컬도 `"physmat:vacuum"`도 아닌 재료, 빈 배경, 평면 형상 블록, `{"type": "single"}` 아닌 연구,
+`results.plots`. 메시 뒤: 메시 변이 없는 이름, 삼각형이 없는 도체 영역(`E-SELECTION-UNKNOWN`), 그리고 galerkin 자체
+거부를 `physics.<n>`에서 그 말 그대로(`E-CONTRACT`)(예: 축에도 지정 경계에도 닿지 않는 축대칭 부분).
+
+## 결과
+
+`result_format` `em.magnetostatics2d-result-v1`, `field_layout` `em-magnetostatics2d-p1-v1`(평면) 또는
+`em-magnetostatics-axisymmetric-p1-v1`. `fields.npz`:
+
+| 배열 | 모양 | 단위 / 뜻 |
+|---|---|---|
+| `node_coordinates` | (N, 2) | m; (x, y) 또는 (r, z) |
+| `triangles`, `triangle_regions` | (M, 3), (M,) | 연결; 영역 번호(요약의 `region_names`) |
+| `magnetic_vector_potential` | (N,) | 절점의 Wb/m: A_z 또는 A_phi |
+| `magnetic_flux_density` | (M, 2) | 삼각형별 T, (x, y) 또는 (r, z) |
+| `magnetic_field` | (M, 2) | 삼각형별 A/m |
+| `relative_permeability` | (M,) | 삼각형별 |
+| `current_density` | (M,) | 삼각형별 A/m²(J_z 또는 J_phi) |
+
+요약은 도체별 영역과 전류, `corner_nodes_taken_from`, 가장 큰 |B|, 자기 에너지, 그리고 도체별 자속 쇄교(한 번
+감김, 도체의 1 A 균일 밀도로 `int J_unit A`)와 할선 인덕턴스(자속 쇄교 / 전류, 전류 0인 도체는 뺌)를 줍니다. 평면은
+`magnetic_energy_per_depth`(J/m), `flux_linkage_per_depth`(Wb/m), `secant_inductance_per_depth`(H/m)와 구성 요소
+깊이에 대한 `magnetic_energy`, `flux_linkage`, `secant_inductance`, 축대칭은 회전 전체 합계입니다. Studio는 이 문서를
+열지 않습니다.
+
+## 검증(2026-12-16)
+
+구현 전에 등록, `tests/simcase/test_em_magnetostatics2d.py`.
+
+| 검사 | 결과 |
+|---|---|
+| M1: `run`이 넘긴 메시에서 시험 자신의 인자(자신의 모서리 콜백)로 부른 galerkin 직접 호출과 비교; A, B, H, μr, J, 자속 쇄교의 SHA-256 | 같음: 배포 문서 둘 |
+| M2: P1이 정확히 갖는 닫힌 해, 각 척도의 1e-10: 평면 균일장(x에 선형인 A, B = (0, −A0/W), 에너지 B² W H / (2 μ0 μr), 깊이 합계); x 방향 투자율 두 층(H_y 연속); 공유 모서리, 두 키 순서 | 충족 |
+| M3: 긴 솔레노이드(껍질 a = 2 mm < r < b = 2.5 mm, L = 10 mm, 1 A, r ≤ 4 mm, 자연 경계)와 안쪽 B_z = μ0 I / L, 닫힌 형식 자속 쇄교: h = 0.05 mm에서 둘 다 1e-3 안; 자속 쇄교 오차 차수 ≥ 1.8 | 충족: 안쪽 평균 B_z 4.7e-4, 1.5e-4, 3.5e-5; 자속 쇄교 0.2, 0.1, 0.05 mm에서 2.5e-3, 7.9e-4, 1.8e-4(마지막 쌍 차수 2.14) |
+| M4: 위 거부 각각, 코드와 경로, 엔진 호출 없음 | 충족 |
+| M5: `save`가 `summary.json`, `model.json`, `log.txt`, `fields.npz`를 쓰고, 같은 디렉터리에 두 번째 저장은 거부 | 충족 |
+
+검증하지 않음: Studio, VTU 내보내기, 설치된 휠, macOS와 Windows.

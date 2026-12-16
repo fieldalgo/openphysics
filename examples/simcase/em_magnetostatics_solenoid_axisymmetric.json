@@ -1,0 +1,31 @@
+{
+  "openphysics": "0.3",
+  "name": "Long solenoid section",
+  "geometry": {
+    "version": 1,
+    "components": {
+      "solenoid": {
+        "dimension": "axisymmetric",
+        "length_unit": "mm",
+        "domain": {"xmin": 0, "xmax": 4, "ymin": 0, "ymax": 10},
+        "background": {"material": "air"},
+        "features": [
+          {"name": "winding", "type": "rect", "x": 2, "y": 0, "w": 0.5, "h": 10, "material": "winding"}
+        ]
+      }
+    }
+  },
+  "materials": {
+    "air": {"relative_permeability": 1},
+    "winding": {"relative_permeability": 1}
+  },
+  "physics": {
+    "field": {
+      "type": "em.magnetostatics2d",
+      "conductors": {"winding": {"region": "winding", "current": "1 A"}}
+    }
+  },
+  "mesh": {"element_size": "0.2 mm"},
+  "study": {"type": "single"},
+  "results": {"save_fields": true, "plots": false}
+}

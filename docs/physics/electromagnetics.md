@@ -70,7 +70,7 @@ Waveguide documents and sweeps have JSON/CLI and Studio routes; 3D cavities have
 
 - [2D electrostatics: conductors at fixed potentials in linear dielectrics](../packages/galerkin/electrostatics.md); as a document: [2D electrostatics documents (`em.electrostatics2d`)](../packages/simcase/em_electrostatics2d.md)
 
-- [2D magnetostatics: planar A_z and axisymmetric A_phi, the inductance matrix](../packages/galerkin/magnetostatics.md)
+- [2D magnetostatics: planar A_z and axisymmetric A_phi, the inductance matrix](../packages/galerkin/magnetostatics.md); as a document: [2D magnetostatics documents (`em.magnetostatics2d`)](../packages/simcase/em_magnetostatics2d.md)
 
 - [2D eddy currents: the series impedance matrix of long conductors, skin and proximity effects](../packages/galerkin/eddy_current.md)
 

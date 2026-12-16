@@ -65,6 +65,7 @@ DOCUMENTS = {
     "mechanics.transient_thermoelastic3d": lambda: __import__("test_mechanics_transient_thermoelastic3d").card1_transient(),
     "flow2d": lambda: examples.EXAMPLES["flow_channel_post"],
     "em.electrostatics2d": lambda: examples.EXAMPLES["em_electrostatics_two_layer_capacitor"],
+    "em.magnetostatics2d": lambda: examples.EXAMPLES["em_magnetostatics_busbar_pair"],
     "em.modes2d": lambda: examples.EXAMPLES["soi_strip"],
 }
 
