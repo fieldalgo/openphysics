@@ -921,6 +921,17 @@ def _axisymmetric_eddy():
                                                  current_density=2.0)
 
 
+def _induction_heat():
+    from galerkin.eddy_current_axisymmetric import solve_axisymmetric_eddy_current
+    from galerkin.induction_heating import solve_steady_induction_heat
+    inputs = _axisymmetric_eddy_inputs()
+    eddy = solve_axisymmetric_eddy_current(current={"coil": 1.0}, **inputs)
+    mesh = inputs["mesh"]
+    right = {int(i): 300.0 for i in mesh.boundary["right"]}
+    return solve_steady_induction_heat, dict(mesh=mesh, eddy_current_result=eddy, thermal_conductivity=5.0,
+                                             prescribed_temperature=right, inward_heat_flux={"top": 2.0})
+
+
 def _transient_navier_stokes():
     import numpy as np
     from galerkin import _electrostatics_p2 as p2
@@ -1414,6 +1425,7 @@ STRING_CASES = {"galerkin.thermal:solve_steady_heat": _steady_heat,
                 # axisymmetric eddy currents (2026-12-07)
                 "galerkin.eddy_current_axisymmetric:coil_impedance_matrix": _coil_impedance,
                 "galerkin.eddy_current_axisymmetric:solve_axisymmetric_eddy_current": _axisymmetric_eddy,
+                "galerkin.induction_heating:solve_steady_induction_heat": _induction_heat,
                 # L3 commit 11b: the public mode functions (the others take no quantity)
                 "galerkin.waveguide:solve_waveguide_modes": _waveguide_modes,
                 # shape-derivative follow-up 4 (2026-11-21): the branch slopes of degenerate modes

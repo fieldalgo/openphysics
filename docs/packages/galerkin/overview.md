@@ -44,6 +44,7 @@ references and fixed thresholds.
 | 3D linear magnetostatics on lowest-order Nédélec tetrahedra (internal module until its public SI surface lands): tree–cotree gauge, flux and magnetic walls, region `mu_r`, divergence-free sources from DC conduction (terminals or a loop cut) or `curl(Pi T)`, and the inductance matrix in H by the linkage and energy routes | `galerkin.magnetostatics3d.solve_magnetostatics_3d`, `inductance_matrix_3d` | [Contract and validation](magnetostatics_3d.md) | — |
 | 3D time-harmonic eddy currents (A*–V) on lowest-order Nédélec tetrahedra (internal module, `exp(+j omega t)`): voltage-driven solid conductors or an applied wall field, the impedance matrix `Z = R + j omega L`, loss and B; the gauge tree runs through air only | `galerkin.eddy_current3d.solve_eddy_current_3d` | [Contract and validation](eddy_current_3d.md) | — |
 | Axisymmetric time-harmonic eddy currents (`A_phi`, full revolution): the impedance matrix `Z = R - i omega L` of stranded coaxial coils over conducting plates, cylinders and rings, induced current density, loss and energy | `galerkin.eddy_current_axisymmetric.coil_impedance_matrix`, `solve_axisymmetric_eddy_current` | [Contract and validation](eddy_current_axisymmetric.md) | — |
+| Axisymmetric induction heating (one way, steady): the eddy-current loss density as an element heat source of axisymmetric steady heat on the same mesh | `galerkin.induction_heating.solve_steady_induction_heat` | [Contract and validation](induction_heating.md) | — |
 | Waveguide cutoffs and dielectric waveguide modes: scalar P1 and full-vector mixed Nédélec/nodal | `solve_waveguide_modes` (SI, exp(−iωt); `ModalPML`, `Bend`) → `WaveguideModes`; the kernel `galerkin.kernels.solve_modes` | [Waveguide formulation](waveguide_formulation.md), [eigenspace reliability](eigenspace_reliability.md), [milestone validation](milestone_validation.md) | `examples/galerkin/fiber_modes.py`, `examples/galerkin/waveguide_modes.py` |
 | Mode power (Faraday-route Poynting integral), field overlaps, normalisation, coupling efficiency, confinement factor and effective area of vector and scalar modes | `mode_power`, `cross_power`, `field_overlap`, `mode_coupling_efficiency`, `mode_confinement_factor`, `mode_effective_area` (SI, exp(−iωt)); the kernels of `galerkin.mode_overlap` in `galerkin.kernels` (`vector_power`, `normalize_vector`, scalar twins) | [Contract and validation](mode_overlap.md) | — |
 | Stress-optic (photoelastic) modes of a strained cross-section: isotropic p11, p12 from an element strain field | `galerkin.stress_optic.solve_stress_optic_modes`, `photoelastic_permittivity` (SI, exp(−iωt)) → `WaveguideModes` with a (T, 3, 3) permittivity | [Contract and validation](stress_optic_modes.md) | — |
@@ -197,6 +198,7 @@ src/galerkin/
   eddy_current3d.py # 3D eddy currents (A*-V) on Nedelec tetrahedra and the impedance matrix (internal)
   _magnetostatics3d_common.py # Whitney integrals and curls, flux walls, tree-cotree gauge, permeability and current load shared by magnetostatics3d and eddy_current3d (package-private)
   eddy_current_axisymmetric.py # axisymmetric eddy currents and coil impedance
+  induction_heating.py       # axisymmetric eddy-current loss -> steady heat, one way
   electrostatics3d.py # 3D electrostatics on tetrahedra and the capacitance matrix in F
   _electrostatics_common.py # Conductor, gauge and permittivity inputs the 2D and 3D electrostatics share (package-private)
   materials.py    # Scalar or {region name: value} material lookup
@@ -444,6 +446,8 @@ project.
 [Axisymmetric TM0 in the frequency domain: ports, open boundary, S parameters and validation](axisymmetric_tm0.md).
 
 [Axisymmetric eddy currents: coil impedance over plates and cylinders, validation](eddy_current_axisymmetric.md).
+
+[Induction heating: the axisymmetric eddy-current loss density as a steady heat source, validation](induction_heating.md).
 
 [Quadratic (P2) electrostatics: unknowns, results and observed orders](electrostatics_p2.md).
 

@@ -53,7 +53,11 @@ class AxisymmetricEddyCurrentResult(ResultSurface):
     induced -i omega sigma A_phi; current, {coil: A}; joule_power, the time-averaged loss
     ``1/2 int sigma |omega A|^2 dV`` in W (induced currents only); magnetic_energy, the
     time-averaged ``1/4 int (1/mu) |curl A|^2 dV`` in J; relative_permeability and
-    electrical_conductivity (M,). Complex fields are in exp(-i omega t). Arrays are read-only.
+    electrical_conductivity (M,); joule_power_density (M,), the time-averaged induced loss per
+    unit volume in W/m^3: on each element, the volume mean of ``1/2 sigma |omega A_phi|^2`` over
+    the element's ring, ``1/2 omega^2 sigma int_e |A|^2 2 pi r dS / int_e 2 pi r dS``, so its
+    volume integral is joule_power to rounding; 0 where sigma = 0. Complex fields are in
+    exp(-i omega t). Arrays are read-only.
     """
     mesh: Mesh
     frequency: float
@@ -65,6 +69,7 @@ class AxisymmetricEddyCurrentResult(ResultSurface):
     magnetic_energy: float
     relative_permeability: np.ndarray
     electrical_conductivity: np.ndarray
+    joule_power_density: np.ndarray
 
     coordinate_system = "axisymmetric"
     BASIS = "axisymmetric"
@@ -72,7 +77,7 @@ class AxisymmetricEddyCurrentResult(ResultSurface):
     UNITS = MappingProxyType({
         "frequency": "Hz", "magnetic_vector_potential": "Wb/m", "magnetic_flux_density": "T",
         "current_density": "A/m^2", "current": "A", "joule_power": "W", "magnetic_energy": "J",
-        "relative_permeability": "1", "electrical_conductivity": "S/m"})
+        "relative_permeability": "1", "electrical_conductivity": "S/m", "joule_power_density": "W/m^3"})
 
 
 @dataclass(frozen=True)
@@ -169,6 +174,8 @@ class _Problem:
                              "eddy currents)")
         self.sigma = sigma
         local = np.asarray(_kernels.p1_mass_axisymmetric(mesh, sigma))
+        self.local_mass = local                             # (M,3,3) int sigma phi_i phi_j 2 pi r per element
+        self.volume = 2 * np.pi * area * nodes[t, 0].mean(axis=1)   # int_e 2 pi r dS
         self.mass = _magnetostatics.assemble_local(nodes, t, local)
         self.free = np.setdiff1d(np.arange(len(nodes)), system.fixed)
         if not np.all(np.isfinite(self.mass.data)):
@@ -193,6 +200,16 @@ class _Problem:
         out = np.zeros(k.shape[0], dtype=complex)
         out[free] = splu(block).solve(np.ascontiguousarray(load[free]))
         return out
+
+    def loss_density(self, omega, a):
+        """(M,) W/m^3: 1/2 omega^2 a_e^H (sigma M_e) a_e / V_e per element; the element terms of the loss."""
+        t = self.system.triangles
+        re, im = a.real[t], a.imag[t]
+        quad = (np.einsum("ti,tij,tj->t", re, self.local_mass, re)
+                + np.einsum("ti,tij,tj->t", im, self.local_mass, im))
+        q = 0.5 * omega ** 2 * quad / self.volume
+        q[self.sigma == 0] = 0.0
+        return q
 
     def impedance(self, omega):
         x = self.unit_potentials(omega)
@@ -303,7 +320,8 @@ def solve_axisymmetric_eddy_current(mesh, *, frequency, electrical_conductivity,
     current_density: an additional impressed hoop current density in A/m^2 (exp(-i omega t),
         real or complex): a scalar, a region table (regions left out carry none) or a callback
         ``(r, z) -> J`` sampled at the edge midpoints. It drives the field like a coil but
-        has no voltage of its own; ``joule_power`` remains the induced loss only.
+        has no voltage of its own; ``joule_power`` and ``joule_power_density`` remain the
+        induced loss only.
 
     Returns an AxisymmetricEddyCurrentResult.
     """
@@ -338,4 +356,5 @@ def solve_axisymmetric_eddy_current(mesh, *, frequency, electrical_conductivity,
     return AxisymmetricEddyCurrentResult(
         _magnetostatics.mesh_snapshot(mesh), f, readonly_copy(to_public(a)), readonly_copy(to_public(b)),
         readonly_copy(to_public(j)), {name: to_public(complex(phasors[i])) for i, name in enumerate(problem.names)},
-        loss, energy, readonly_copy(problem.mu_r), readonly_copy(problem.sigma))
+        loss, energy, readonly_copy(problem.mu_r), readonly_copy(problem.sigma),
+        readonly_copy(problem.loss_density(omega, a)))
