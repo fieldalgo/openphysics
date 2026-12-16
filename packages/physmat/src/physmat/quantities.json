@@ -3259,6 +3259,28 @@
    "symbols": ["dn_dt", "dndt"],
    "description": {"en": "Thermo-optic coefficient dn/dT.", "ko": "열광학 계수 dn/dT."}
   },
+  "photoelastic_p11": {
+   "dimension": {},
+   "unit": "1",
+   "menu": ["1"],
+   "kind": "ordinary",
+   "rank": ["scalar"],
+   "domain": null,
+   "band": {"abs_range": [null, "1"]},
+   "places": ["material", "api"],
+   "description": {"en": "Strain-optic (photoelastic) coefficient p11 of an isotropic medium (contracted notation).", "ko": "등방성 매질의 변형-광학(광탄성) 계수 p11(축약 표기)."}
+  },
+  "photoelastic_p12": {
+   "dimension": {},
+   "unit": "1",
+   "menu": ["1"],
+   "kind": "ordinary",
+   "rank": ["scalar"],
+   "domain": null,
+   "band": {"abs_range": [null, "1"]},
+   "places": ["material", "api"],
+   "description": {"en": "Strain-optic (photoelastic) coefficient p12 of an isotropic medium (contracted notation).", "ko": "등방성 매질의 변형-광학(광탄성) 계수 p12(축약 표기)."}
+  },
   "constant": {
    "dimension": {},
    "unit": "1",

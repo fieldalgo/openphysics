@@ -157,10 +157,11 @@ def assemble_mode_system(mesh: Mesh, eps_r, k0: float, mu_r=1.0,
     return A, B, space
 
 
-def _assembled(mesh, eps_r, k0, mu_r, space, coordinate_factors):
+def _assembled(mesh, eps_r, k0, mu_r, space, coordinate_factors, permittivity_tensor=None):
     """(A, B, space, M) of ``assemble_mode_system``, with the nodal mass block M."""
     space = space or EdgeSpace(mesh)
-    blocks = {name: m.to_scipy() for name, m in _mode_blocks(np, space, eps_r, mu_r, coordinate_factors).items()}
+    blocks = {name: m.to_scipy() for name, m in _mode_blocks(np, space, eps_r, mu_r, coordinate_factors,
+                                                             permittivity_tensor).items()}
     S, Mt_eps, Mt_mu, G, K, M = (blocks[n] for n in ("S", "Mt_eps", "Mt_mu", "G", "K", "M"))
     n_e, n_n = space.num_edges, mesh.num_nodes
     zero_en = sp.csr_array((n_e, n_n))
@@ -174,12 +175,21 @@ def _assembled(mesh, eps_r, k0, mu_r, space, coordinate_factors):
     return A, B, space, M
 
 
-def _mode_blocks(xp, space, eps_r, mu_r, coordinate_factors):
+def _mode_blocks(xp, space, eps_r, mu_r, coordinate_factors, permittivity_tensor=None):
     """The six blocks S, Mt_eps, Mt_mu, G, K, M of the mode system as CooMatrix in ``xp``.
 
     J = diag(sx, sy, h) maps eps' = eps det(J) J^-1 J^-T (likewise mu); the
     transverse curl rotates axes, so beta and grad use (1/mu_y, 1/mu_x).
+
+    permittivity_tensor: optional (T, 3, 3) block-diagonal relative permittivity (NumPy only, no
+    coordinate factors); its transverse 2x2 block weights the edge mass Mt_eps and its zz entry the
+    nodal mass M, and eps_r is then not used (``_checked_permittivity_tensor``).
     """
+    if permittivity_tensor is not None:
+        if coordinate_factors is not None:
+            raise ValueError("permittivity_tensor is not combined with coordinate_factors")
+        tensor = _checked_permittivity_tensor(permittivity_tensor, space.mesh.num_triangles)
+        eps_r = tensor[:, 2, 2]
     mesh = space.mesh
     t = mesh.num_triangles
     eps = xp.broadcast_to(lift(xp, eps_r), (t,))
@@ -200,6 +210,8 @@ def _mode_blocks(xp, space, eps_r, mu_r, coordinate_factors):
         d = diagonal(inv_mu * sy/(sx*h), inv_mu * sx/(sy*h))
         curl, mass_eps = inv_mu*h/(sx*sy), diagonal(eps*sy*h/sx, eps*sx*h/sy)
         mass_mu, grad, stiff, mass = d, d, d, eps*sx*sy/h
+    if permittivity_tensor is not None:
+        mass_eps = lift(xp, tensor[:, :2, :2])
     te, tn = space.tri_edges, mesh.triangles
     n_e, n_n = space.num_edges, mesh.num_nodes
     return {"S": forms.matrix(te, te, kernels.nedelec_curlcurl(space, curl), (n_e, n_e)),
@@ -208,6 +220,23 @@ def _mode_blocks(xp, space, eps_r, mu_r, coordinate_factors):
             "G": forms.matrix(te, tn, kernels.nedelec_grad(space, grad), (n_e, n_n)),
             "K": forms.matrix(tn, tn, kernels.p1_stiffness(mesh, stiff), (n_n, n_n)),
             "M": forms.matrix(tn, tn, kernels.p1_mass(mesh, mass), (n_n, n_n))}
+
+
+def _checked_permittivity_tensor(value, count):
+    """A finite (count, 3, 3) NumPy permittivity tensor whose transverse block is symmetric and
+    whose xz, yz, zx and zy entries are zero (a block-diagonal tensor of a z-invariant guide)."""
+    if contains_live(value):
+        raise TypeError("permittivity_tensor: derivatives are not provided; pass a NumPy array")
+    tensor = np.asarray(value)
+    if tensor.dtype.kind not in "iufc" or tensor.shape != (count, 3, 3):
+        raise ValueError(f"permittivity_tensor must be a numeric array of shape ({count}, 3, 3)")
+    if not np.isfinite(tensor).all():
+        raise ValueError("permittivity_tensor must be finite")
+    if np.any(tensor[:, :2, 2] != 0) or np.any(tensor[:, 2, :2] != 0):
+        raise ValueError("permittivity_tensor must be block diagonal: its xz, yz, zx and zy entries must be 0")
+    if np.any(tensor[:, 0, 1] != tensor[:, 1, 0]):
+        raise ValueError("permittivity_tensor must have a symmetric transverse block (eps_xy == eps_yx)")
+    return tensor
 
 
 def _free_dofs(mesh, space, pec_nodes, pec_edges):
@@ -750,8 +779,17 @@ def _static_projector(B, free, n_e, k0, M):
 
 def _solve_modes_numpy(mesh: Mesh, eps_r, k0: float, n_target: float | complex,
                        num_modes: int = 6, mu_r=1.0, pec_nodes=None, *, pec_edges=None,
-                       coordinate_factors=None):
-    """The NumPy eigensolve of ``solve_modes`` (NumPy inputs only)."""
+                       coordinate_factors=None, permittivity_tensor=None):
+    """The NumPy eigensolve of ``solve_modes`` (NumPy inputs only).
+
+    permittivity_tensor: optional (T, 3, 3) block-diagonal relative permittivity in place of eps_r
+    (``_mode_blocks``); eps_r is then its zz entry.
+    """
+    if permittivity_tensor is not None:
+        permittivity_tensor = _checked_permittivity_tensor(permittivity_tensor, mesh.num_triangles)
+        if not np.any(permittivity_tensor.imag != 0):
+            permittivity_tensor = permittivity_tensor.real
+        eps_r = permittivity_tensor
     eps_r, mu_r = np.asarray(eps_r), np.asarray(mu_r)
     if not np.isfinite(eps_r).all():
         raise ValueError("eps_r must be finite")
@@ -763,7 +801,9 @@ def _solve_modes_numpy(mesh: Mesh, eps_r, k0: float, n_target: float | complex,
         eps_r, mu_r = eps_r.real, mu_r.real
     for name, value in (("eps_r", eps_r), ("k0", k0), ("mu_r", mu_r), ("coordinate_factors", coordinate_factors)):
         refuse_live(value, f"assemble_mode_system {name}")
-    A, B, space, M = _assembled(mesh, eps_r, k0, mu_r, None, coordinate_factors)
+    if permittivity_tensor is not None:
+        eps_r = permittivity_tensor[:, 2, 2]
+    A, B, space, M = _assembled(mesh, eps_r, k0, mu_r, None, coordinate_factors, permittivity_tensor)
     n_e, n_n = space.num_edges, mesh.num_nodes
 
     free = _free_dofs(mesh, space, pec_nodes, pec_edges)
