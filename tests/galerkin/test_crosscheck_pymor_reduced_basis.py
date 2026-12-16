@@ -8,8 +8,10 @@ in a separate process from the product's own free-node operators, loads and inne
 - R5a: pyMOR's POD (method of snapshots, product X) of the 256 grid snapshots. Registered: its first 20
   singular values that are >= 1e-6 of the largest agree with ours within 1e-8 relative. Registered, not met
   (2026-12-15): the 16 values >= 1.9e-4 of the largest agree within 6.3e-10, the four at 3.2e-6 to 6.0e-6 of
-  the largest by 9.1e-7 to 5.1e-6. Both sides form the X Gram of the snapshots, whose rounding moves a
-  singular value by about eps (s_1/s_i)^2 relative (2e-6 at s_i = 1e-5 s_1). The registered criterion is not
+  the largest by 9.1e-7 to 5.1e-6. pyMOR forms the X Gram of the snapshots, whose rounding moves a
+  singular value by about eps (s_1/s_i)^2 relative (2e-6 at s_i = 1e-5 s_1); the product used the same method
+  until 2026-12-16 and now uses an X-orthonormal QR and the SVD of R, with the same differences at these
+  digits (6.4e-10 and 5.1e-6), so they are pyMOR's rounding. The registered criterion is not
   asserted; the test prints the measured value and asserts, post hoc, only the values >= 1e-4 of the largest
   within 1e-8.
 - R5b: pyMOR's CoerciveRBReductor (min-theta coercivity estimate at mu_ref) given our greedy basis. At the 200
