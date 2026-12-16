@@ -38,7 +38,10 @@ problem.solve(thermal_conductivity=...)    # 공개 전체 풀이. 그 결과를
   개가 되거나, 새 해가 이미 기저 안에 있으면 멈춘다. `greedy_bounds`는 매번 더하기 전의 최대 한계와
   마지막 값을, `greedy_parameters`는 고른 표를 담는다.
 - `method="pod"`: 훈련 표를 모두 풀고, 특잇값이 최댓값의 `relative_tolerance`배보다 큰 X-직교정규
-  POD 모드를 최대 `iteration_limit`개 남긴다. `singular_values`에 특잇값 전부가 있다.
+  POD 모드를 최대 `iteration_limit`개 남긴다. 모드는 스냅숏의 X-직교정규 QR(Gram–Schmidt 두 번 적용,
+  앞선 스냅숏들이 펼치는 공간 밖에 X 노름의 1e-10 미만만 남는 스냅숏은 열을 더하지 않음)과 그 R의 SVD로
+  구한다. `singular_values`에는 그 QR의 열마다 값이 하나씩 있다. 반올림이 최댓값의 ε 배 수준이므로,
+  허용치 위에서 남기는 모드 수가 플랫폼의 BLAS·LAPACK에 따라 달라지지 않는다.
 - `solve`와 `check`는 표 하나를 받는다. 파라미터 키의 매핑이나 (Q,) 수열로 주며, 범위 밖 값은
   거부한다.
 
@@ -86,8 +89,10 @@ N × N 밀집 풀이, 한계 계산 O(Q² N²)로, 메시와 무관하다. `chec
 | R6 (FULL) | 온라인 속도: 3D 상자 30³ 칸(노드 29,791), 2 × 2 × 1 영역, k ∈ [0.1, 1]⁴, z = 0에서 T = 0, Q = 1. 표 200개로 greedy 1e-5. 공개 전체 풀이 5회 중앙값 ÷ 온라인 풀이 50회 중앙값 ≥ 10 | N = 36. 전체 0.93 s, 온라인 0.28 ms, 비 3.3e3. 통과. 오프라인 226 s. 기계: Intel Xeon @ 2.30 GHz, CPU 4개, Linux. OpenBLAS(SciPy 휠) 기본 4스레드, 스레드 환경 변수 없음. 다른 기계·OS는 재지 않았다 |
 
 R5a 자세히: 최댓값의 1.9e-4 이상인 특잇값 16개는 pyMOR와 6.3e-10 이내로 같다. 최댓값의 3.2e-6–6.0e-6인
-네 개는 9.1e-7–5.1e-6만큼 다르다. 두 쪽 모두 스냅숏의 X Gram 행렬로 POD를 구하는데(method of snapshots),
-그 반올림이 특잇값 σ_i를 상대 ε (σ₁/σ_i)² 정도 움직인다. σ_i = 1e-5 σ₁이면 2e-6이다. 등록 기준은 단언하지
+네 개는 9.1e-7–5.1e-6만큼 다르다. pyMOR는 스냅숏의 X Gram 행렬로 POD를 구하는데(method of snapshots),
+그 반올림이 특잇값 σ_i를 상대 ε (σ₁/σ_i)² 정도 움직인다. σ_i = 1e-5 σ₁이면 2e-6이다. 제품도 2026-12-16까지
+같은 방법을 썼다. 지금은 입력 절에 적은 QR을 쓰며, 여기 적은 정밀도에서 차이가 그대로이므로 이 차이는
+pyMOR 쪽 반올림이다. 등록 기준은 단언하지
 않는다. 시험은 그 값을 출력하고, 사후(post hoc)로 최댓값의 1e-4 이상인 값만 1e-8 이내로 단언한다.
 
 `OPENPHYSICS_REDUCED_BASIS_FULL=1`의 R1: greedy 기저의 시험 최대 오차는 N = 1의 8.4e-1에서 5.2e-2(N = 9),
@@ -107,7 +112,6 @@ pyMOR 저장 기록은 `tests/galerkin/reference_values/pymor/thermal_block_redu
   [정상 2D 열](thermal_steady2d.md)과 [정상 3D 열](thermal3d.md) 같은 열 문서가 다룬다.
 - 한계는 파라미터 범위 안에서 성립하고, 범위 밖 값은 거부한다. 훈련 표는 나중에 풀 범위를 덮어야 한다.
   훈련 집합 밖에서 greedy가 보장하는 것은 없고 한계만 남는다.
-- 최댓값의 약 1e-5 미만인 POD 특잇값에는 ε (σ₁/σ_i)² 크기의 반올림이 섞인다(R5a).
 - 오프라인 단계는 직접 풀이(SciPy SuperLU)를 greedy면 기저 열마다, POD면 훈련 표마다 한 번 한다.
   3D 메시에서는 이것이 오프라인 비용을 정한다.
 - Linux에서만 확인했다. macOS와 Windows는 돌리지 않았다.

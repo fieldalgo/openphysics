@@ -44,7 +44,12 @@ problem.solve(thermal_conductivity=...)    # the public full solve, its result u
   `greedy_parameters` the chosen tables.
 - `method="pod"`: solves every training table and keeps the X-orthonormal POD
   modes whose singular value is above `relative_tolerance` times the largest, at
-  most `iteration_limit` of them. `singular_values` holds all of them.
+  most `iteration_limit` of them. The modes come from an X-orthonormal QR of the
+  snapshots (Gram–Schmidt applied twice; a snapshot with less than 1e-10 of its X
+  norm outside the span of the earlier ones adds no column) and the SVD of its R.
+  `singular_values` holds one value per column of that QR. Their rounding is of
+  order ε times the largest, so the count of modes kept above a tolerance does not
+  depend on the platform's BLAS or LAPACK.
 - `solve` and `check` take one table, either as a mapping of the parameter keys or
   as a (Q,) sequence. A value outside its bounds is refused.
 
@@ -104,9 +109,12 @@ Linux, Python 3.12, NumPy 2.5.4 and SciPy 1.18.1. The tests are
 
 R5a in detail: the 16 singular values at or above 1.9e-4 of the largest agree with
 pyMOR's to within 6.3e-10. The four at 3.2e-6 to 6.0e-6 of the largest differ by
-9.1e-7 to 5.1e-6. Both sides compute the POD from the X Gram matrix of the
+9.1e-7 to 5.1e-6. pyMOR computes the POD from the X Gram matrix of the
 snapshots (the method of snapshots). Its rounding moves a singular value σ_i by
-about ε (σ₁/σ_i)² relative, which is 2e-6 at σ_i = 1e-5 σ₁. The registered
+about ε (σ₁/σ_i)² relative, which is 2e-6 at σ_i = 1e-5 σ₁. Until 2026-12-16 the
+product used the same method. It now uses the QR described under Inputs, and the
+differences are unchanged at the precision quoted here, so they are pyMOR's
+rounding. The registered
 criterion is not asserted. The test prints it and, post hoc, asserts the values at
 or above 1e-4 of the largest within 1e-8.
 
@@ -135,8 +143,6 @@ sufficient for every relative bound to be at most 1e-5; the record lists it unde
 - The bound holds within the parameter bounds; values outside them are refused.
   Training tables should cover the range that later solves will use. Outside the
   training set the greedy promises nothing, only the bound.
-- POD singular values below about 1e-5 of the largest carry rounding of order
-  ε (σ₁/σ_i)² (R5a).
 - The offline stage solves directly (SciPy SuperLU), once per basis column (greedy)
   or once per training table (POD). For 3D meshes this sets the offline cost.
 - Verified on Linux only. macOS and Windows have not been run.

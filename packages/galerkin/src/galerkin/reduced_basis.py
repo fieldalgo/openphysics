@@ -39,7 +39,6 @@ from types import MappingProxyType
 
 import numpy as np
 import scipy.sparse as sp
-from scipy.linalg import eigh
 from scipy.sparse.linalg import splu
 
 from . import assembly, assembly3d
@@ -427,17 +426,27 @@ class ReducedSteadyHeat:
                                                                     map(float, rows[worst])))))
 
     def _pod(self, rows, tolerance, limit):
-        X = self.problem.inner_product
-        snapshots = np.column_stack([_free_solution(self.problem, mu) for mu in rows])
-        gram = snapshots.T @ (X @ snapshots)
-        values, vectors = eigh(0.5*(gram + gram.T))
-        order = np.argsort(values)[::-1]
-        values, vectors = np.clip(values[order], 0.0, None), vectors[:, order]
-        singular = np.sqrt(values)
+        # X-orthonormal QR of the snapshots (Gram-Schmidt twice; a snapshot with less than 1e-10 of its
+        # X norm outside the span so far adds no column), then the SVD of the small R. Unlike the
+        # eigenvalues of the snapshot Gram matrix, whose rounding is about sqrt(eps) times the largest
+        # singular value, these singular values carry rounding of order eps times the largest.
+        snapshots = _XBasis(self.problem.inner_product, len(self.problem.free_nodes))
+        R = np.zeros((0, len(rows)))
+        for j, mu in enumerate(rows):
+            c, w, before, after = snapshots.coefficients(_free_solution(self.problem, mu))
+            if before > 0 and after > _DEPENDENT*before:
+                snapshots.append(w, after)
+                R = np.vstack([R, np.zeros(len(rows))])
+                c = np.concatenate([c, [after]])
+            R[:len(c), j] = c
+        if not len(R):
+            self.singular_values = np.zeros(0)
+            return
+        left, singular, _ = np.linalg.svd(R, full_matrices=False)
         self.singular_values = singular
         keep = min(int(np.sum(singular > tolerance*singular[0])) if singular[0] > 0 else 0, limit)
         for i in range(keep):
-            if not self._extend(snapshots @ vectors[:, i]):
+            if not self._extend(snapshots.V @ left[:, i]):
                 return
 
     @property
@@ -554,7 +563,9 @@ def reduce_steady_heat(problem, training, *, method="greedy", relative_tolerance
         addition and the final one.
     method "pod": solve the full problem at every training row and keep the X-orthonormal POD
         modes whose singular value exceeds relative_tolerance times the largest, at most
-        iteration_limit of them (method of snapshots).
+        iteration_limit of them. The modes and singular values come from an X-orthonormal QR of the
+        snapshots (a snapshot with less than 1e-10 of its X norm outside the span of the earlier ones
+        adds no column) and the SVD of its R; singular_values has one value per column of that QR.
     relative_tolerance in (0, 1]; iteration_limit is the most basis columns (>= 1).
     """
     if not isinstance(problem, AffineSteadyHeat):
