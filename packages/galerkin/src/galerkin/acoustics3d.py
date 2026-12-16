@@ -42,6 +42,7 @@ from scipy.sparse.linalg import eigsh, splu
 from ._acoustics3d_common import P2_UNIT_MASS as _P2_UNIT_MASS, boundary_matrices as _boundary
 from ._acoustics3d_common import complex_value as _complex_value, face_areas as _face_areas, space as _space
 from ._public import ResultSurface, refuse_tagged_text, refuse_text
+from .core.eigen import arpack_rng
 from ._tetra_materials import refuse_live_3d, region_property
 from ._thermal3d_p2 import assemble as _assemble_p2, unit_stiffness as _p2_unit_stiffness
 from ._thermal3d_p2 import basis as _p2_basis, basis_gradients as _p2_basis_gradients
@@ -434,7 +435,10 @@ def solve_acoustic_modes_3d(mesh, *, mass_density, speed_of_sound, mode_count=1,
     kf, mf = k_mat[free][:, free].tocsc(), m_mat[free][:, free].tocsc()
     # shift below the spectrum (K is only semidefinite for a rigid cavity)
     scale = abs(kf.diagonal()).max() / abs(mf.diagonal()).max()
-    values, vectors = eigsh(kf, k=int(mode_count), M=mf, sigma=-1e-6 * scale, which="LM")
+    # a fixed start vector and a seeded restart generator (as cavity.py): without them ARPACK starts from
+    # operating-system entropy and the result differs from run to run in the last bits
+    values, vectors = eigsh(kf, k=int(mode_count), M=mf, sigma=-1e-6 * scale, which="LM",
+                            v0=np.random.default_rng(0).standard_normal(free.size), **arpack_rng("eigsh"))
     order_ = np.argsort(values)
     values, vectors = values[order_], vectors[:, order_]
     shapes = np.zeros((n, int(mode_count)))
