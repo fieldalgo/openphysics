@@ -404,7 +404,11 @@ measured on the plate with steel free to expand at the default relaxation (6 per
 and 0.41 mm; the R8 synthetic material free at relaxation 0.5 took 7 to 8, 71 over 10 intervals, and a
 held body 2), 9 per interval when such a study's heat study is also a coupled `joule` (the larger of
 the two), and otherwise 5 iterations (steady) until track B measures those runs (section 15); the
-worst case is the time for the study's `iterations`. Whether the typical count should depend on the
+worst case is the time for the study's `iterations`. The typical count is never above the study's
+`iterations`: the estimate takes the smaller of the measured count and `iterations`, so the typical time
+never exceeds the worst. A study whose `iterations` is below the measured count stops there or is refused
+with `CAD_COUPLING`, so it cannot make more iterations than that. The count the estimate reports as typical
+(and the time warning's `iterations`) is this smaller one. Whether the typical count should depend on the
 material, its table or the relaxation is open (a question for the user). The estimate of a coupled study keeps `time_s` (the typical time) and
 adds, after it, `"coupling": {"iterations", "iterations_worst", "time_worst_s"}`. A study iterates, and so has the
 key, when it uses a table or has `coupling.thermoelastic` over a transient heat study (even without a

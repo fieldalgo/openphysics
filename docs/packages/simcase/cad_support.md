@@ -170,7 +170,8 @@ gives the expected time, 2.2 + Σ k T / 1000 s with k = 0.169, 0.370, 0.281 and 
 1000 s per transient step beyond 10. It is an estimate only; nothing is refused for it. When the typical time is
 over the 900 s limit (a run's `time_s`, or any point of a sweep), the estimate adds `warning`
 `time_over_limit` with `{time_s, limit_s}`, plus `iterations` for a coupled study and `points`, the sweep values
-concerned; the run can still be started (version 14 section 9).
+concerned; the run can still be started (version 14 section 9). For a coupled study the typical time uses the
+measured typical iteration count, but never more than the study's `iterations`, so it does not exceed the worst case.
 Since stage 7d a coupled thermo-elastic run whose E has no table keeps the structure's factorization,
 and its estimate times the structure part as one factorization and one back-substitution per solve: 13 × 10⁻⁶ T +
 9.9 × 10⁻¹² F^1.56 + I (1.5 × 10⁻⁹ F + 0.6 × 10⁻⁶ T) s, with F the structural factor entries below and I every
