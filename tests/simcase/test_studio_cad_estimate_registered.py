@@ -3,7 +3,8 @@
 """What the stage 7d estimator changes show on the registered runs: Studio's memory advice words (shown when
 ``memory_advice_mb`` exceeds ``memory_mb``) and the time warning (``time_over_limit``, typical ``time_s`` above
 the 900 s limit), before and after the stage 7d estimator changes: the results kept per saved interval
-(cad_document_v14.md section 9) and the structural fill that covers a cube (v12 section 15).
+(cad_document_v14.md section 9), the structural fill that covers a cube (v12 section 15) and the structure
+time with its factorization kept (v14 section 9), with the coupled runs' typical and worst times.
 
 Every registered structural or thermo_structural run is estimated, nothing solved: each case of the structure,
 coupling, assembly and sweep corpora whose JSON names one of those kinds, its steps walked by that corpus
@@ -136,6 +137,25 @@ ROWS_7D = [
     ('TR6b', (True, True, False, False)),
 ]
 
+#: The coupled runs' (time_s, worst time_s) before and after the structure time with its factorization kept:
+#: (typical before, typical after, worst before, worst after). It changes only where the structure's 3N is at
+#: most 10 000 (the path known to be direct); CE8 at h 0.25 and TR4's three finer levels keep version 14's.
+#: Before is version 14's rule on this branch's parent (the fill and saved-interval changes do not touch time).
+COUPLED_TIMES = {
+    ('CE7#5:run', 2): (7.9, 5.6, 49.7, 29.9),
+    ('CE9#3:run', 2): (7.9, 5.6, 49.7, 29.9),
+    ('CE8#7:converge_space', 1): (3.3, 3.0, 10.9, 8.4),
+    ('CE8#7:converge_space', 0.5): (10.6, 8.5, 71.4, 54.3),
+    ('CE8#7:converge_space', 0.25): (68.7, 68.7, 555.7, 555.7),
+    ('C3F#4:run', 2): (15.7, 13.2, 76.8, 62.9),
+    ('CR4#13:refused', 1): (3.3, 3.0, 2.4, 2.4),
+    ('CR6#5:refused', 2): (7.9, 5.6, 49.7, 29.9),
+    ('TR4 h1', None): (39.3, 31.0, 294.9, 224.0),
+    ('TR4 h0.7071', None): (103.0, 103.0, 825.9, 825.9),
+    ('TR4 h0.5', None): (283.3, 283.3, 2327.8, 2327.8),
+    ('TR4 h0.3536', None): (792.7, 792.7, 6573.0, 6573.0),
+}
+
 RUNNERS = ((test_cad_structure_runner, lambda c: c), (test_cad_coupling_runner, lambda c: c),
            (test_cad_assembly_runner, lambda c: c["parts"]), (test_cad_sweep_runner, lambda c: c["start"]))
 KINDS = ("structural", "thermo_structural")
@@ -146,9 +166,14 @@ def _kind(doc, sid):
     return s["kind"]
 
 
-def _shown(estimate):
+TIMES = {}
+
+
+def _shown(estimate, key=None):
     if not estimate.get("ok"):
         return None
+    if key is not None and "coupling" in estimate:
+        TIMES[key] = estimate["time_s"], estimate["coupling"]["time_worst_s"]
     return estimate["memory_advice_mb"] > estimate["memory_mb"], estimate["time_s"] > LIMIT_S
 
 
@@ -173,7 +198,8 @@ def registered():
                     hs = step["h_mm"] if isinstance(step["h_mm"], list) else [step["h_mm"]]
                     for h in hs:
                         e = cad_study.estimate(doc, sid, h)
-                        out.append((f"{case['id']}#{i}:{op}", h, _shown(e.get("estimate", e))))
+                        tag = f"{case['id']}#{i}:{op}"
+                        out.append((tag, h, _shown(e.get("estimate", e), (tag, h))))
                 elif hasattr(model, op) and callable(getattr(model, op)) and op not in ("run", "reply", "document"):
                     getattr(model, op)(step)
     return out
@@ -185,7 +211,7 @@ def registered_7d():
     for name, build in (("TR2", TR.tr2_document), ("TR4", TR.tr4_document)):
         docs += [(f"{name} h{lv['heat_h_mm']}", build(lv), lv["heat_h_mm"]) for lv in cases[name]["setup"]["levels"]]
     docs += [("TR6", TR.tr6_document(), 2), ("TR6b", TR.tr6b_document(), 0.2)]
-    return [(tag, _shown(cad_study.estimate(doc, TR.STUDY, h))) for tag, doc, h in docs]
+    return [(tag, _shown(cad_study.estimate(doc, TR.STUDY, h), (tag, None))) for tag, doc, h in docs]
 
 
 def test_the_registered_runs_show_what_the_table_says(native):
@@ -210,3 +236,15 @@ def test_no_registered_run_changes_its_words_or_its_time_warning():
     assert len(rows) == 71 + 10
     assert [(t, h) for t, h, r in rows if r[0] != r[1]] == []
     assert [(t, h) for t, h, r in rows if r[2] != r[3]] == []
+
+
+def test_the_coupled_runs_take_the_times_the_table_says(native):
+    TIMES.clear()
+    registered()
+    registered_7d()
+    assert {k: v for k, v in TIMES.items()} == {k: (v[1], v[3]) for k, v in COUPLED_TIMES.items()}
+    lowered = sorted(k for k, v in COUPLED_TIMES.items() if v[1] < v[0])
+    assert lowered == sorted([("CE7#5:run", 2), ("CE9#3:run", 2), ("CE8#7:converge_space", 1),
+                              ("CE8#7:converge_space", 0.5), ("C3F#4:run", 2), ("CR4#13:refused", 1),
+                              ("CR6#5:refused", 2), ("TR4 h1", None)])
+    assert not any(v[1] > v[0] or v[3] > v[2] for v in COUPLED_TIMES.values())

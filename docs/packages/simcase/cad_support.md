@@ -171,6 +171,15 @@ gives the expected time, 2.2 + Σ k T / 1000 s with k = 0.169, 0.370, 0.281 and 
 over the 900 s limit (a run's `time_s`, or any point of a sweep), the estimate adds `warning`
 `time_over_limit` with `{time_s, limit_s}`, plus `iterations` for a coupled study and `points`, the sweep values
 concerned; the run can still be started (version 14 section 9).
+Since stage 7d a coupled thermo-elastic run whose E has no table keeps the structure's factorization,
+and its estimate times the structure part as one factorization and one back-substitution per solve: 13 × 10⁻⁶ T +
+9.9 × 10⁻¹² F^1.56 + I (1.5 × 10⁻⁹ F + 0.6 × 10⁻⁶ T) s, with F the structural factor entries below and I every
+structure solve of the run (the iterations times the heat study's steps; `iterations` for the worst case).
+It holds only where the path is known to be direct before meshing (3N at most 10,000 free unknowns on the
+structure's mesh); above, and with a table on E, the structure part stays 0.282 T / 1000 s times the
+iterations, as before. The heat part and the base are unchanged; on several meshes T, N and F are the
+structure mesh's (version 14 section 9, version 15 section 8). It lowers the time of most runs on a known
+direct path, and raises it slightly only for one with very many intervals (for example 200 heat steps).
 Beside `memory_mb` (the model above, which alone refuses), the estimate gives `memory_advice_mb`, advice
 only: the largest of the model, a term per solver path (on galerkin's direct path 145 + 3.0 T / 1000 +
 14 F / 10⁶ MB with the factor's entries F = 1.80 n^1.65 electric and, since stage 7d, F = max(1.62 n^1.65,

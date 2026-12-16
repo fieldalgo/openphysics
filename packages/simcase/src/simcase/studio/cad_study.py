@@ -502,8 +502,10 @@ def _estimate_one(doc, study_id, h_mm, curve_tolerance_mm):
         out["time_s"] = _tenths(once)
     else:
         typical, worst = counts
-        out["time_s"] = _tenths(_iterated(once, typical))
-        out["coupling"] = dict(iterations=typical, iterations_worst=worst, time_worst_s=_tenths(_iterated(once, worst)))
+        intervals = kept_intervals(checked)
+        out["time_s"] = _tenths(_coupled_time(once, typical, intervals, tetrahedra, nodes))
+        out["coupling"] = dict(iterations=typical, iterations_worst=worst,
+                               time_worst_s=_tenths(_coupled_time(once, worst, intervals, tetrahedra, nodes)))
     out["limits"] = _limits()
     return out
 
@@ -539,9 +541,12 @@ def _estimate_meshes(checked, kinds, steps):
         out["time_s"] = _tenths(once)
     else:
         typical, worst = counts
-        out["time_s"] = _tenths(bases + typical * (once - bases))
+        intervals = kept_intervals(checked)
+        structure = next((e for e in entries if "structural" in e["kinds"]), None)
+        size = (structure["tetrahedra"], structure["nodes"]) if structure is not None else (0.0, 0.0)
+        out["time_s"] = _tenths(_coupled_time(once, typical, intervals, *size, bases=bases))
         out["coupling"] = dict(iterations=typical, iterations_worst=worst,
-                               time_worst_s=_tenths(bases + worst * (once - bases)))
+                               time_worst_s=_tenths(_coupled_time(once, worst, intervals, *size, bases=bases)))
     out["meshes"] = [dict(parts=e["parts"], h_mm=e["settings"]["h_mm"],
                           **({"curve_tolerance_mm": e["settings"]["curve_tolerance_mm"]}
                              if "curve_tolerance_mm" in e["settings"] else {}),
@@ -561,6 +566,35 @@ def _iterated(once, iterations):
     """Section 9: the time model with its solve part (everything above the base) done ``iterations`` times."""
     from . import cad_limits
     return cad_limits.TIME_BASE_S + iterations * (once - cad_limits.TIME_BASE_S)
+
+
+def _coupled_time(once, iterations, intervals, tetrahedra, nodes, bases=None):
+    """The time of a coupled run (v14 section 9): ``bases`` (one mesh: the 2.2 s base) plus ``iterations``
+    times the rest of ``once``. With ``intervals`` (a coupled thermo-elastic run whose E has no table,
+    ``kept_intervals``) and a path known to be direct (``cad_limits.kept_known`` on the structure's
+    ``nodes``), the structure part, version 12's structural term on ``tetrahedra`` times ``iterations``, is
+    instead ``cad_limits.kept_structure_s`` for ``iterations`` times ``intervals`` structure solves (v14
+    section 9, "The structure's time when its factorization is kept"; v15 section 8 on the structure's mesh)."""
+    from . import cad_limits
+    bases = cad_limits.TIME_BASE_S if bases is None else bases
+    if intervals is None or not cad_limits.kept_known(nodes):
+        return bases + iterations * (once - bases)
+    structure = cad_limits.structural_s(tetrahedra)
+    return (bases + iterations * (once - bases - structure)
+            + cad_limits.kept_structure_s(tetrahedra, nodes, iterations * intervals))
+
+
+def kept_intervals(checked):
+    """The intervals of a coupled thermo-elastic run whose structure keeps its factorization (v14 section 9:
+    ``coupling.thermoelastic`` over a transient heat study and no table on any body's E), or None."""
+    from . import cad_structure
+    study, heat = checked.get("study"), checked.get("heat")
+    if study is None or not cad_structure.thermoelastic(study, heat):
+        return None
+    bodies = inputs_of(checked)["structure"]["bodies"]
+    if any(is_table(b["E"]) for b in bodies.values()):
+        return None
+    return int(heat["time"]["steps"])
 
 
 def kept_profile(checked):
