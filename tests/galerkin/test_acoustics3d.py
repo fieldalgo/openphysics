@@ -295,3 +295,12 @@ def test_canonical_hash_ignores_numbering():
     inverse = np.argsort(perm)
     shuffled = Mesh3D(mesh.nodes[perm], inverse[mesh.tets][::-1])
     assert canonical_sha256(shuffled) == canonical_sha256(mesh)
+
+
+def test_modes_are_reproducible_from_call_to_call():
+    """ARPACK starts from a fixed vector with a seeded restart generator, so the same input gives the same bits
+    (before, the start vector came from operating-system entropy: 10 of 10 processes gave different bits)."""
+    runs = [solve_acoustic_modes_3d(box_mesh(1, .3, .2, 6, 2, 2), mass_density=RHO, speed_of_sound=C, mode_count=6)
+            for _ in range(3)]
+    assert len({r.frequency.tobytes() for r in runs}) == 1
+    assert len({r.acoustic_pressure.tobytes() for r in runs}) == 1
