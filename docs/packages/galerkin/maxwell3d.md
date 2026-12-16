@@ -273,7 +273,11 @@ Validation (`tests/galerkin/test_maxwell3d_sweep.py`,
 - **Coax with a dielectric section**, blind stored values from an independent scikit-fem
   12.0.2 direct sweep (ε_r 10 and 10 + 0.5i, 41 frequencies in 0.5–20 GHz, resonances at
   9.48 and 18.96 GHz): max |S − S_stored| 2.5e-12 and 4.0e-12 (criterion 1e-6); the direct
-  modal-port solve 1.4e-11 and 1.2e-11 (criterion 1e-9).
+  modal-port solve 1.4e-11 and 1.2e-11 (criterion 1e-9). The record also stores the generator's mesh (node
+  coordinates and tetrahedra, added 2026-12-16 by a recorded rebaseline whose S values are
+  byte-identical to the first ones), so the test accepts the recipe's mesh when its hash matches
+  or when the tetrahedra are the same and every node is within 4 machine epsilon of the stored
+  coordinates: Windows rounds r cos t, r sin t differently in the last bits.
 
 The registered study (criteria fixed before the code; Linux x86_64, Python 3.13.18, NumPy 2.5.5,
 SciPy 1.18.1, 4 CPUs) ran six cases on 401 frequencies against the per-frequency solvers: the
