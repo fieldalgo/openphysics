@@ -33,7 +33,9 @@
    },
    "arrays": [
     "S_*",
-    "frequency_hz"
+    "frequency_hz",
+    "node_xyz",
+    "tet_nodes"
    ],
    "execution": "in-process",
    "independence": {
@@ -45,15 +47,15 @@
  ],
  "generator": {
   "path": "private research repository",
-  "sha256": "cac5ce70ad3384b5f31545c4d36f1769c415b253342272258ff2152f28d6be17",
+  "sha256": "59234bc3c6136fd20860a40220339e5e27f58a6af20431f575bbdb5fe252fbf6",
   "command": "python coax_section_skfem.py REF.npz REF_meta.json; python make_record.py REF.npz REF_meta.json PRODUCT_COMMIT RECORD_DIR",
-  "product_commit": "e584cc31dbcd64e96634ce9099db238ac0aee524",
+  "product_commit": "2829e467baf1e9fa07d66d85e067ad970cc255e5",
   "clean": true
  },
- "generated_utc": "2026-12-15T09:18:21Z",
+ "generated_utc": "2026-12-16T02:25:01Z",
  "environment": {
   "python": "3.13.18",
-  "numpy": "2.5.5",
+  "numpy": "2.5.4",
   "os": "Linux",
   "cpu": "x86_64",
   "dtype": "complex128",
@@ -62,7 +64,7 @@
  "cost": {
   "compile_s": null,
   "compute_s": null,
-  "wall_time_s": 30.4,
+  "wall_time_s": 23.26,
   "peak_rss_mb": null,
   "threads": null,
   "not_measured": [
@@ -116,15 +118,17 @@
  "payload": {
   "file": "maxwell3d_sweep_coax_section.npz",
   "format": "npz",
-  "file_sha256": "57eed0f7d3164b13016ec92ea3fbe6240f432c803b890273248e477a8eff2d88",
+  "file_sha256": "b4bf43772c3aee19042e3ed935ed2a69e84c9cec4080cf8bb6f6f4e8a756b8ed",
   "arrays": [
    "S_C1",
    "S_C2",
-   "frequency_hz"
+   "frequency_hz",
+   "node_xyz",
+   "tet_nodes"
   ]
  },
- "values_sha256": "56d868cc27018aab6cb3278ca389039c43e23f3c80c5b6759e10cff23bf70233",
- "content_sha256": "421425650ed0f522880923cbf8ee3979f62f23ae24607adfa82604f5b9d2b8d9",
+ "values_sha256": "ad7ca33d837b8fbd1b9b96fc2b2299f615de89f0fc158b43b8c224bcfe80165d",
+ "content_sha256": "27774d4e48084fe98bec96f8577a6e6a03efee0ab34f37de956fb64f2e620991",
  "consumers": [
   "tests/galerkin/test_crosscheck_skfem_maxwell3d_sweep.py"
  ],
@@ -135,5 +139,16 @@
   "cost.peak_rss_mb": "not measured; source: generator output",
   "cost.threads": "BLAS threads left at the default and not logged; source: generator output"
  },
- "regeneration": []
+ "regeneration": [
+  {
+   "date": "2026-12-16",
+   "mode": "rebaseline",
+   "reason": "add the generator's own mesh (node_xyz in node id order, tet_nodes as built) so that a consumer whose platform rounds r cos t, r sin t differently in the last bits can match the mesh node by node; S_C1, S_C2 and frequency_hz regenerated bit-identical to the previous payload (generator sha256 cac5ce70ad3384b5f31545c4d36f1769c415b253342272258ff2152f28d6be17 -> 59234bc3c6136fd20860a40220339e5e27f58a6af20431f575bbdb5fe252fbf6; values_sha256 56d868cc27018aab6cb3278ca389039c43e23f3c80c5b6759e10cff23bf70233 -> ad7ca33d837b8fbd1b9b96fc2b2299f615de89f0fc158b43b8c224bcfe80165d only through the two added arrays)",
+   "previous_content_sha256": "421425650ed0f522880923cbf8ee3979f62f23ae24607adfa82604f5b9d2b8d9",
+   "content_sha256": "27774d4e48084fe98bec96f8577a6e6a03efee0ab34f37de956fb64f2e620991",
+   "tool_version": "scikit-fem 12.0.2",
+   "review": "per-array comparison of the regenerated payload with the previous one: S_C1, S_C2 and frequency_hz byte-identical; node_xyz and tet_nodes new",
+   "approval": "approved by the maintainer on 2026-12-16 (follow-up recommendations accepted); values unchanged"
+  }
+ ]
 }

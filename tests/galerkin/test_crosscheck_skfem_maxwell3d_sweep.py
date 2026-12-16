@@ -19,6 +19,22 @@ HERE = Path(__file__).parent / "reference_values" / "scikit-fem"
 A, B, LENGTH = .25e-3, 1e-3, 15e-3
 
 
+def same_mesh(mesh, ref):
+    """The recipe's mesh: the same canonical SHA-256 as the record, or the same tetrahedra (as sets of node ids)
+    and every node within 4 ulp (4 machine epsilon, as contact2d's same_mesh) of node_xyz, the coordinates the
+    record stores in node id order. The nodes are r cos t, r sin t: the system's cos and sin may differ from the
+    generator's in the last bits (Windows), which changes the SHA-256 and nothing else."""
+    if canonical_sha256(mesh) == ref.inputs["mesh"].rsplit(" ", 1)[-1]:
+        return True
+    stored_xyz, stored_tets = np.asarray(ref.arrays["node_xyz"]), np.asarray(ref.arrays["tet_nodes"])
+    nodes, tets = np.asarray(mesh.nodes), np.asarray(mesh.tets)
+    if nodes.shape != stored_xyz.shape or tets.shape != stored_tets.shape:
+        return False
+    if set(map(tuple, np.sort(tets, axis=1))) != set(map(tuple, np.sort(stored_tets, axis=1))):
+        return False
+    return bool(np.abs(nodes - stored_xyz).max() <= 4 * np.finfo(float).eps)
+
+
 def _section(centroids):
     return ((centroids[:, 2] > 5e-3) & (centroids[:, 2] < 10e-3)).astype(int), ["air", "section"]
 
@@ -28,7 +44,7 @@ def test_coax_section_sweep_against_stored_scikit_fem():
     ref = load_reference(HERE / "maxwell3d_sweep_coax_section.json")
     limits = ref.inputs["thresholds"]
     mesh, tri, layer = coax(A, B, LENGTH, 2, 16, 60, regions=_section)
-    assert canonical_sha256(mesh) == ref.inputs["mesh"].rsplit(" ", 1)[-1]
+    assert same_mesh(mesh, ref)
     modes = [tem_mode(mesh, tri, layer, 0, A), tem_mode(mesh, tri, layer, 60, A)]
     stored_f = np.asarray(ref.arrays["frequency_hz"])
     for case, eps in (("C1", 10.0), ("C2", 10.0 + 0.5j)):
