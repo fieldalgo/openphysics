@@ -21,9 +21,7 @@ measurement), air c = 343 m/s, rho = 1.2 kg/m^3:
   the other six within 2e-2 at 25 mm and approached from above; the order of their largest error >= 1.6.
 - A6: the box with z1 pressure-released, five modes, against f = c/2 sqrt((l/Lx)^2 + (m/Ly)^2 + ((n+1/2)/Lz)^2):
   within 2e-2 at 25 mm, from above.
-- A7: scikit-fem (lazily imported) assembles P1 stiffness, mass, impedance and load on our 50 mm meshes: the A3
-  pressure within 1e-9 of max |p|; dense eigenpairs of the A5 box: the six nonzero frequencies within 1e-9, both
-  first modes <= 1e-4 f_1, the mass-weighted cosines >= 1 - 1e-8.
+- A7: the scikit-fem comparison, in ``test_crosscheck_skfem_acoustics3d_documents.py``.
 - A8: metres and millimetres give pressures within 1e-10 and lambda within 1e-10 (relative); twice the velocity
   gives twice the pressure within 1e-12.
 - A9: refusals before any solve, with their code and path, the path written once.
@@ -38,16 +36,24 @@ import hashlib
 import json
 from pathlib import Path
 
+import galerkin.acoustics3d
 import numpy as np
 import pytest
-
-import galerkin.acoustics3d
 from galerkin.acoustics3d import solve_acoustic_modes_3d, solve_acoustic_pressure_3d
 from galerkin.assembly3d import assemble_mass_3d
 from refsol.acoustics import rigid_box_modes, tube
-from simcase import (Document, DocumentError, build_thermal3d_mesh, check_acoustics3d, check_harmonic3d,
-                     mesh3d_from_arrays, mesh3d_to_arrays, run, solve_acoustics3d)
-from simcase import acoustics3d
+from simcase import (
+    Document,
+    DocumentError,
+    acoustics3d,
+    build_thermal3d_mesh,
+    check_acoustics3d,
+    check_harmonic3d,
+    mesh3d_from_arrays,
+    mesh3d_to_arrays,
+    run,
+    solve_acoustics3d,
+)
 
 EXAMPLES = Path(__file__).resolve().parents[2] / "examples" / "simcase"
 DUCT = EXAMPLES / "acoustic_duct.json"
@@ -236,65 +242,6 @@ def test_a6_a_pressure_release_face():
     rel = (np.asarray(r.frequency) - exact) / exact
     assert np.all(np.abs(rel) <= 2e-2)
     assert np.all(rel >= -1e-12)
-
-
-# ----------------------------------------------------------------------------- A7: scikit-fem
-
-def _skfem(mesh):
-    import skfem
-    from skfem.helpers import dot, grad
-    m = skfem.MeshTet(np.asarray(mesh.nodes, dtype=float).T, np.asarray(mesh.tets, dtype=np.int64).T)
-    basis = skfem.Basis(m, skfem.ElementTetP1())
-
-    @skfem.BilinearForm
-    def stiffness(u, v, w):
-        return dot(grad(u), grad(v)) / RHO
-
-    @skfem.BilinearForm
-    def mass(u, v, w):
-        return u * v / (RHO * C * C)
-
-    @skfem.BilinearForm
-    def surface(u, v, w):
-        return u * v
-
-    @skfem.LinearForm
-    def ones(v, w):
-        return v
-    return skfem, m, basis, stiffness, mass, surface, ones
-
-
-def test_a7_scikit_fem_driven_duct(duct_example):
-    skfem, m, basis, stiffness, mass, surface, ones = _skfem(duct_example.mesh)
-    z = m.p[2]
-    end = m.facets_satisfying(lambda x: np.isclose(x[2], DUCT_LENGTH))
-    start = m.facets_satisfying(lambda x: np.isclose(x[2], 0.0))
-    fb_end, fb_start = skfem.FacetBasis(m, basis.elem, facets=end), skfem.FacetBasis(m, basis.elem, facets=start)
-    k_mat, m_mat = stiffness.assemble(basis), mass.assemble(basis)
-    b_end, load = surface.assemble(fb_end), ones.assemble(fb_start)
-    worst = 0.0
-    for j, f in enumerate((200.0, 343.0)):
-        omega = 2 * np.pi * f
-        system = (k_mat - omega ** 2 * m_mat - 1j * omega / (RHO * C) * b_end).tocsc()
-        p = skfem.solve(system, 1j * omega * 1e-3 * load)
-        ours = duct_example.acoustic_pressure[j]
-        worst = max(worst, float(np.max(np.abs(p - ours)) / np.max(np.abs(ours))))
-    assert z.size == duct_example.mesh.num_nodes
-    assert worst <= 1e-9
-
-
-def test_a7_scikit_fem_box_modes(box_example):
-    from scipy.linalg import eigh
-    skfem, m, basis, stiffness, mass, _surface, _ones = _skfem(box_example.mesh)
-    k_mat, m_mat = stiffness.assemble(basis).toarray(), mass.assemble(basis).toarray()
-    values, vectors = eigh(k_mat, m_mat, subset_by_index=[0, 6])
-    f_ref = np.sqrt(np.maximum(values, 0.0)) / (2 * np.pi)
-    f_run = np.asarray(box_example.frequency)
-    assert np.all(np.abs(f_run[1:] - f_ref[1:]) <= 1e-9 * f_ref[1:])
-    assert f_run[0] <= 1e-4 * f_run[1] and f_ref[0] <= 1e-4 * f_ref[1]
-    from scipy.sparse import csr_matrix
-    cos = _cosines(csr_matrix(m_mat), vectors, np.asarray(box_example.acoustic_pressure).T)
-    assert np.all(cos >= 1 - 1e-8)
 
 
 # ----------------------------------------------------------------------------- A8
