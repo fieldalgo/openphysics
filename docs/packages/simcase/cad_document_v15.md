@@ -151,11 +151,16 @@ an entry whose mesh has no curve tolerance (neither its study nor the run gives 
   with the T and N of p's mesh. The 145 MB base is counted once, since a run is one process. Parts on one
   mesh are solved in turn on the same arrays and take the largest, as in versions 12 and 14; parts on
   different meshes add, since a run holds its meshes at once. The coupled sum is version 14's,
-  `145 + 2.49 × Σ_p k_p × T_p / 1000`, with T_p the tetrahedra of p's mesh.
+  `145 + 2.49 × Σ_p k_p × T_p / 1000`, with T_p the tetrahedra of p's mesh. For a `thermo_structural`
+  study with `coupling.thermoelastic` it adds version 14's term per saved interval and per step (section 9,
+  "Results kept per saved interval"), with T the tetrahedra of the structure's mesh.
 - **`time_s`** is `Σ over the meshes of (2.2 + version 12's terms for the parts on that mesh)`. The base
   of 2.2 s is counted per mesh, since each mesh is one more replay and meshing. For a coupled study only
   the solve terms are multiplied by its iteration count, as version 14's estimate does, and each mesh's
-  2.2 s is counted once.
+  2.2 s is counted once. Where version 14 times the structure with its factorization kept (section 9,
+  "The structure's time when its factorization is kept"), that structure part takes the place of the
+  structural term times the iteration count, with T and F those of the structure's mesh; the heat part and
+  each mesh's 2.2 s are unchanged.
 - **Transfer time is not modelled.** Measured by track F on box meshes on one thread, a conservative
   transfer took 3.3 s at 139 000 → 188 000 tetrahedra and 10.7 s at 399 000 → 530 000, and an
   interpolation 0.17 s and 0.58 s. A coupled run multiplies this by its number of transfers. This is not
