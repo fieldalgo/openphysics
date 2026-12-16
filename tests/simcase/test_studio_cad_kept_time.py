@@ -42,9 +42,10 @@ def test_the_path_is_known_to_be_direct_up_to_10_000_free_unknowns():
     assert cad_study._coupled_time(once, 6, None, t, below) == pytest.approx(v14)
 
 
-def plate(steps=10, e=None):
+def plate(steps=10, e=None, iterations=None):
     heat = dict(te.HEAT, time=dict(end_s=10.0, steps=steps, save_every=1))
-    study = dict(kind="thermo_structural", reference_kelvin=300.0, heat="study98", coupling=dict(thermoelastic=True))
+    coupling = dict(thermoelastic=True, **({"iterations": iterations} if iterations is not None else {}))
+    study = dict(kind="thermo_structural", reference_kelvin=300.0, heat="study98", coupling=coupling)
     material = dict(te.SYNTHETIC, **({"young_modulus": e} if e is not None else {}))
     return te.v14([te.symmetry(81, te.LEFT, te.BOTTOM, te.START)], study, material, source=3.8e6, also=[heat])
 
@@ -154,3 +155,18 @@ def test_on_two_meshes_a_structure_mesh_above_10_000_free_unknowns_keeps_version
     once = cad_limits.time_s(["transient_heat"], th, 10) + cad_limits.time_s(["structural"], ts, 10)
     assert out["time_s"] == tenths(2 * 2.2 + 6 * (once - 2 * 2.2)), out
     assert out["coupling"]["time_worst_s"] == tenths(2 * 2.2 + 50 * (once - 2 * 2.2)), out
+
+
+@pytest.mark.parametrize("h", [2.0, 1.0])
+def test_a_study_that_iterates_less_than_the_typical_count_is_typically_its_worst(native, h):
+    """v14 section 9: the typical count is capped at the study's iterations, here 3 below the thermo-elastic
+    6, on the direct path (h 2, kept model) and where the path is not known (h 1, version 14's rule)."""
+    doc = plate(iterations=3)
+    out = cad_study.estimate(doc, "study99", h)
+    t, n, once = _sizes(doc, h)
+    assert (out["coupling"]["iterations"], out["coupling"]["iterations_worst"]) == (3, 3), out
+    if 3 * n <= 10_000:
+        expected = 2.2 + 3 * (once - 2.2 - 0.282 * t / 1000.0) + kept(t, n, 30)
+    else:
+        expected = 2.2 + 3 * (once - 2.2)
+    assert out["time_s"] == out["coupling"]["time_worst_s"] == tenths(expected), out
