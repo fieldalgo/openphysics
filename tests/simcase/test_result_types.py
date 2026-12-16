@@ -69,6 +69,7 @@ DOCUMENTS = {
     "flow2d": lambda: examples.EXAMPLES["flow_channel_post"],
     "em.electrostatics2d": lambda: examples.EXAMPLES["em_electrostatics_two_layer_capacitor"],
     "em.magnetostatics2d": lambda: examples.EXAMPLES["em_magnetostatics_busbar_pair"],
+    "flow3d": lambda: examples.EXAMPLES["flow_duct_stokes3d"],
     "em.modes2d": lambda: examples.EXAMPLES["soi_strip"],
 }
 

@@ -1,0 +1,125 @@
+# Steady 3D flow documents (`flow.stokes3d`, `flow.navier_stokes3d`)
+
+[한국어](../../locales/ko/pages/packages/simcase/flow3d.md)
+
+`flow.stokes3d` solves steady creeping (Stokes) flow of an incompressible viscous fluid in one version 1
+component of dimension `3d`. The solve is galerkin's [`solve_stokes_3d`](../galerkin/stokes3d.md) on
+Taylor–Hood tetrahedra, quadratic (P2) velocity and linear (P1) pressure, by sparse LU. Inertia is absent:
+the model holds for Reynolds numbers well below 1. `flow.navier_stokes3d` adds inertia (below).
+
+```json
+{
+  "openphysics": "0.3",
+  "name": "Creeping flow in a square duct (3D)",
+  "geometry": {"version": 1, "components": {"duct": {
+    "dimension": "3d", "length_unit": "mm",
+    "domain": {"xmin": 0, "xmax": 1, "ymin": 0, "ymax": 1, "zmin": 0, "zmax": 6},
+    "background": {"material": null},
+    "features": [{"name": "fluid", "type": "layers", "z0": 0,
+                  "layers": [{"name": "fluid", "thickness": 6, "material": "water"}]}]}}},
+  "materials": {"water": {"dynamic_viscosity": "1e-3 Pa s"}},
+  "physics": {"flow": {
+    "type": "flow.stokes3d",
+    "prescribed_velocity": {
+      "z0": ["0 m/s", "0 m/s", "1 mm/s"],
+      "left": ["0 m/s", "0 m/s", "0 m/s"], "right": ["0 m/s", "0 m/s", "0 m/s"],
+      "bottom": ["0 m/s", "0 m/s", "0 m/s"], "top": ["0 m/s", "0 m/s", "0 m/s"]},
+    "traction": {"z1": ["0 Pa", "0 Pa", "0 Pa"]}}},
+  "mesh": {"element_size": "0.25 mm"}
+}
+```
+
+This is `examples/simcase/flow_duct_stokes3d.json`.
+
+## Navier–Stokes (`flow.navier_stokes3d`)
+
+`flow.navier_stokes3d` takes the same documents with `"type": "flow.navier_stokes3d"` and a `mass_density`
+(kg/m³, > 0) for every fluid material, and solves steady flow with inertia with galerkin's
+[`solve_navier_stokes_3d`](../galerkin/navier_stokes3d.md): Picard steps from the Stokes flow, then Newton
+steps to a normalized residual of 1e-10, every linear system by sparse LU. The summary adds
+`newton_residuals` (every step) and `iteration_count`; a flow the Stokes start already solves takes no step.
+An iteration that does not converge is refused, `E-DOMAIN` at the physics entry, with its steps: lower the
+velocity or the density, or raise the viscosity. A document cannot continue from a lower Reynolds number.
+`examples/simcase/flow_duct_navier_stokes3d.json` is the entry flow into the same duct, 8 mm long, at
+Re = ρUa/μ = 10.
+
+## Input
+
+- Geometry: one version 1 component of dimension `3d`, meshed on the route of `thermal.steady3d`: a lone
+  `layers` feature of slab layers takes the meshine.extrude route (its sides are `left`, `right`, `bottom`,
+  `top`, `z0` and `z1`), any other component the meshloom route. `mesh.element_size` is required. The fluid
+  fills every meshed region.
+- Materials: `dynamic_viscosity` (Pa s, > 0) for every meshed region's material, and `mass_density`
+  (kg/m³, > 0) for `flow.navier_stokes3d`.
+- `prescribed_velocity` `{boundary: [ux, uy, uz]}`, at least one; a wall is `[0, 0, 0]` m/s. Every
+  component is prescribed: a slip (free) component is not taken by a document.
+- `traction` `{boundary: [tx, ty, tz]}`: the stress σn on the boundary, n pointing out of the fluid. A
+  pressure outlet at gauge pressure p is the traction −p n written out.
+- `body_force_density` `[fx, fy, fz]` N/m³, constant (gravity is ρg written out).
+- A boundary name is what the 3D mechanics types take: an extrude side, a face tag, a selection or a builder
+  part. A name in both `prescribed_velocity` and `traction`, or two names sharing a mesh face, is refused.
+- Every exterior face no name covers is stress-free (traction 0): fluid may cross it. Each such boundary is
+  reported as `I-DEFAULT-BOUNDARY`.
+- The study is `{"type": "single"}`; `results.plots` is false.
+
+## Shared edges: the order of `prescribed_velocity` decides
+
+A point two `prescribed_velocity` names both hold (the edge where an inlet meets a wall) takes the value of
+the name written first in the document; galerkin refuses a point with two values. The later name is handed
+to galerkin as a function that returns the earlier value at those points. The summary counts, per name, the
+points it took from each earlier name (`corner_points_taken_from`). The shipped ducts write the inlet first:
+the inlet then carries its full flow rate U a², and the walls' edges at the inlet move with it.
+
+## Corner tetrahedra are split
+
+Taylor–Hood loses its inf-sup stability on a tetrahedron whose four vertices all carry a prescribed
+velocity, and galerkin refuses it; such tetrahedra appear where prescribed boundaries meet. This kind splits
+each at its centroid into four before the solve: no face is split (the mesh stays conforming), the new node is
+interior, the region is kept. The summary gives the count (`split_corner_tetrahedra`); the result's mesh is the
+split mesh. The split is deterministic.
+
+## Refused
+
+- A `2d` or `axisymmetric` component (those take `flow.stokes2d` and `flow.navier_stokes2d`).
+- `element_order`, `solver`, `schur_complement`, `initial_velocity`: the document solves Taylor–Hood by sparse
+  LU from the Stokes flow; galerkin's iterative solvers stay a library option. `supports` and
+  `gauge_pressure`, the mechanics keys, are refused by name.
+- A mesh above galerkin's direct-solve limit of 300,000 unknowns (3 per P2 node and 1 per vertex):
+  `E-MESH-COUNT` at `mesh.element_size`, before the solve.
+- galerkin's own refusals after meshing (a nonzero net flux with every face prescribed), `E-CONTRACT` at the
+  physics entry, in its words.
+
+## Results
+
+`flow.stokes3d-result-v1` or `flow.navier_stokes3d-result-v1`, field layout `flow3d-taylor-hood-p2p1-v1`:
+`node_coordinates` (N, 3), `tetrahedra` (M, 4), `tetrahedron_regions` (M,), `edges` (E, 2), `velocity`
+(N + E, 3) m/s at the vertices then the edge midpoints, `pressure` (N,) Pa at the vertices. The summary gives
+the outward volumetric flow rate through each named boundary (m³/s), the viscous dissipation (W), the range of
+the wall shear stress magnitude on each prescribed-velocity boundary, the pressure range and its gauge (zero
+mean when every face carries a prescribed velocity, otherwise set by the traction boundaries), the corner
+counts, and for Navier–Stokes the residuals and the step count. `save` writes `summary.json`, `model.json`,
+`log.txt` and `fields.npz`, into a fresh directory only.
+
+## Verification (2026-12-16)
+
+`tests/simcase/test_flow3d.py`, criteria registered before the implementation:
+
+- The shipped ducts run through `run` equal a direct galerkin call on the mesh `run` solved on, bit for bit
+  (SHA-256), for both types.
+- Closed forms the elements hold exactly and in which convection vanishes, for both types: Couette flow with
+  end tractions, a hydrostatic box with a stress-free top, rigid translation with every face prescribed: within
+  1e-9 of their scales (1e-10 for the translation velocity).
+- Developed flow in the square duct (side a, plug inlet U, stress-free outlet) against the series solution
+  Q = k a⁴ G/μ, k = 0.0351443: the least-squares pressure slope over 2 mm ≤ z ≤ 4 mm. Relative error 1.32e-3 at h = 0.25 mm (registered ≤ 2e-2); the outlet carries the inlet flow to 1e-9. The registered finer level, h = 0.125 mm (165,700 unknowns, slow tier), has not been judged: its sparse LU needed more than 11 GiB and was stopped for lack of memory on a 16 GiB machine.
+- The Navier–Stokes duct at Re 10 against the same reference over 3 mm ≤ z ≤ 6 mm. Relative error 1.32e-3 at h = 0.25 mm (registered ≤ 2e-2), 4 nonlinear steps. The developed
+  region is convection-free, so this checks the developed limit; the inertial entry flow is checked only
+  through the direct galerkin call.
+- Refusals by code and path, the engine not called; save.
+
+## Limits
+
+- Steady, laminar, incompressible, Newtonian; constant boundary data and body force.
+- Sparse LU only: memory grows quickly with size (the duct at h = 0.125 mm, 165,700 unknowns, needed more than
+  11 GiB). galerkin's iterative solvers are not reached from a document.
+- No slip (free) velocity components, no outflow stabilization (a stress-free outlet with backflow is solved
+  as written), no continuation in Reynolds number.

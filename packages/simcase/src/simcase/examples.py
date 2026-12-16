@@ -264,3 +264,6 @@ EXAMPLES.update(em_electrostatics_two_layer_capacitor=ELECTROSTATICS_TWO_LAYER_C
 from .em_magnetostatics_examples import MAGNETOSTATICS_BUSBAR_PAIR, MAGNETOSTATICS_SOLENOID_AXISYMMETRIC
 EXAMPLES.update(em_magnetostatics_busbar_pair=MAGNETOSTATICS_BUSBAR_PAIR,
                 em_magnetostatics_solenoid_axisymmetric=MAGNETOSTATICS_SOLENOID_AXISYMMETRIC)
+
+from .flow3d_examples import FLOW_DUCT_NAVIER_STOKES3D, FLOW_DUCT_STOKES3D
+EXAMPLES.update(flow_duct_stokes3d=FLOW_DUCT_STOKES3D, flow_duct_navier_stokes3d=FLOW_DUCT_NAVIER_STOKES3D)
