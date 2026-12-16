@@ -177,12 +177,13 @@ def _shown(estimate, key=None):
     return estimate["memory_advice_mb"] > estimate["memory_mb"], estimate["time_s"] > LIMIT_S
 
 
-def registered():
-    """``(tag, h, (words, time warning) or None)`` of every registered structural run, in corpus order."""
+def registered(kinds=KINDS):
+    """``(tag, h, (words, time warning) or None)`` of every registered run of ``kinds`` (by default every
+    structural one), in corpus order."""
     out = []
     for runner, start in RUNNERS:
         for case in runner.CORPUS["cases"]:
-            if not any(k in json.dumps(case) for k in ('"structural"', '"thermo_structural"')):
+            if not any(f'"{k}"' in json.dumps(case) for k in kinds):
                 continue
             model = runner.Model(start(case))
             for i, step in enumerate(case.get("steps", [])):
@@ -193,13 +194,15 @@ def registered():
                     except TypeError:
                         built = model.document(step["study"])
                     doc, sid = built if isinstance(built, tuple) else (built, built["studies"][-1]["id"])
-                    if sid is None or _kind(doc, sid) not in KINDS:
+                    if sid is None or _kind(doc, sid) not in kinds:
                         continue
                     hs = step["h_mm"] if isinstance(step["h_mm"], list) else [step["h_mm"]]
                     for h in hs:
                         e = cad_study.estimate(doc, sid, h)
                         tag = f"{case['id']}#{i}:{op}"
                         out.append((tag, h, _shown(e.get("estimate", e), (tag, h))))
+                elif op in getattr(runner, "MODEL_STEPS", {}):
+                    getattr(model, runner.MODEL_STEPS[op])(step)
                 elif hasattr(model, op) and callable(getattr(model, op)) and op not in ("run", "reply", "document"):
                     getattr(model, op)(step)
     return out
@@ -248,3 +251,18 @@ def test_the_coupled_runs_take_the_times_the_table_says(native):
                               ("CE8#7:converge_space", 0.5), ("C3F#4:run", 2), ("CR4#13:refused", 1),
                               ("CR6#5:refused", 2), ("TR4 h1", None)])
     assert not any(v[1] > v[0] or v[3] > v[2] for v in COUPLED_TIMES.values())
+
+
+def test_no_coupled_run_s_typical_time_exceeds_its_worst(native):
+    """v14 section 9: the typical iteration count is capped at the study's iterations. CR4's refused steps (a
+    joule study and a thermo_structural one, each with iterations 1) iterate fewer times than the typical
+    count; every registered coupled run, joule studies included, is checked."""
+    TIMES.clear()
+    registered(KINDS + ("joule",))
+    registered_7d()
+    joule = {("CJ2#4:converge", 2), ("CJ2#4:converge", 1), ("CJ2#4:converge", 0.5), ("CA1#4:run", 2),
+             ("CR2#3:refused", 2), ("CR4#4:refused", 2)}
+    assert set(TIMES) == set(COUPLED_TIMES) | joule
+    assert TIMES[("CR4#4:refused", 2)][0] == TIMES[("CR4#4:refused", 2)][1]
+    assert TIMES[("CR4#13:refused", 1)][0] == TIMES[("CR4#13:refused", 1)][1]
+    assert [k for k, (typical, worst) in TIMES.items() if typical > worst] == []

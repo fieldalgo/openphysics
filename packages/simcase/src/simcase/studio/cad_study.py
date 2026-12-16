@@ -611,7 +611,9 @@ def kept_profile(checked):
 def coupled_iterations(checked):
     """``(typical, worst)`` iterations of a checked study that iterates (section 9): a joule study with a
     conductivity table, or a thermo_structural study over such a joule study or with ``coupling.thermoelastic``
-    over a transient heat study; None for a study that solves once (a table of E or alpha only included)."""
+    over a transient heat study; None for a study that solves once (a table of E or alpha only included). The
+    typical count is the loop's typical one capped at the study's ``iterations``, the worst count, so the
+    typical time never exceeds the worst (section 9)."""
     from . import cad_structure
     study = checked["study"]
     if study["kind"] not in ("joule", "thermo_structural"):
@@ -633,7 +635,8 @@ def coupled_iterations(checked):
             settings, loop = heat, "transient_joule" if transient(heat) else "steady"
         else:
             return None
-    return TYPICAL_ITERATIONS[loop], coupling_of(settings)["iterations"]
+    worst = coupling_of(settings)["iterations"]
+    return min(TYPICAL_ITERATIONS[loop], worst), worst
 
 
 def limit_refusal(study, nodes):
