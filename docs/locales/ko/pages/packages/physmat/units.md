@@ -361,6 +361,8 @@ python -m physmat._unit_tables --write             # regenerate without reading 
 | `activation_energy` (Arrhenius Q) | J/mol | `J/mol kJ/mol` |
 | `turn_count`(다발 코일의 감은 수, 0보다 큰 개수) | 1 | 맨 정수 |
 | `outside_distance_limit`([필드 전달](../galerkin/coupling.md#사면체-메시-사이-전달)에서 점이 자기 바디의 원본 메시 밖에 놓일 수 있는 거리, 0 이상) | m | `pm nm Angstrom um mm cm m km in mil` |
+| `volumetric_latent_heat`([상변화](../galerkin/phase_change.md)의 단위 부피당 융해 잠열 ρL, 0 이상) | J/m^3 | `J/m^3 MJ/m^3` |
+| `solidus_temperature`, `liquidus_temperature`([상변화](../galerkin/phase_change.md) 물질이 모두 고체 또는 모두 액체인 온도) | K | `K mK degC` |
 | `propagation_loss` | dB/m | `dB/m dB/cm dB/mm` |
 | `relative_humidity` | 1 | 맨 숫자, `%` |
 

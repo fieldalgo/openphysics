@@ -732,6 +732,61 @@
    "places": ["material", "api", "result"],
    "description": {"en": "Heat capacity per unit volume (rho c_p).", "ko": "단위 부피당 열용량(rho c_p)."}
   },
+  "volumetric_latent_heat": {
+   "dimension": {"M": 1, "L": -1, "T": -2},
+   "unit": "J/m^3",
+   "menu": ["J/m^3", "MJ/m^3"],
+   "kind": "ordinary",
+   "rank": ["scalar"],
+   "domain": {"min": "0"},
+   "band": null,
+   "places": ["material", "api", "result"],
+   "description": {"en": "Latent heat of melting per unit volume (rho L).", "ko": "단위 부피당 융해 잠열(rho L)."}
+  },
+  "solidus_temperature": {
+   "dimension": {"Theta": 1},
+   "unit": "K",
+   "menu": ["K", "mK", "degC"],
+   "kind": "absolute",
+   "rank": ["scalar"],
+   "domain": {"min_exclusive": "0"},
+   "band": null,
+   "places": ["material", "api", "result"],
+   "description": {"en": "Temperature below which a phase-change material is wholly solid.", "ko": "상변화 물질이 모두 고체인 온도 상한."}
+  },
+  "liquidus_temperature": {
+   "dimension": {"Theta": 1},
+   "unit": "K",
+   "menu": ["K", "mK", "degC"],
+   "kind": "absolute",
+   "rank": ["scalar"],
+   "domain": {"min_exclusive": "0"},
+   "band": null,
+   "places": ["material", "api", "result"],
+   "description": {"en": "Temperature above which a phase-change material is wholly liquid.", "ko": "상변화 물질이 모두 액체인 온도 하한."}
+  },
+  "liquid_fraction": {
+   "dimension": {},
+   "unit": "1",
+   "menu": ["1"],
+   "kind": "fraction",
+   "rank": ["scalar"],
+   "domain": {"min": "0", "max": "1"},
+   "band": null,
+   "places": ["result"],
+   "description": {"en": "Local volume fraction of liquid in a phase-change material.", "ko": "상변화 물질의 국소 액체 부피 분율."}
+  },
+  "volumetric_enthalpy": {
+   "dimension": {"M": 1, "L": -1, "T": -2},
+   "unit": "J/m^3",
+   "menu": ["J/m^3"],
+   "kind": "ordinary",
+   "rank": ["scalar"],
+   "domain": null,
+   "band": null,
+   "places": ["result"],
+   "description": {"en": "Sensible plus latent heat content per unit volume, zero for the solid at the solidus temperature.", "ko": "단위 부피당 현열과 잠열의 합(고상선 온도의 고체에서 0)."}
+  },
   "heat_source_density": {
    "dimension": {"M": 1, "L": -1, "T": -3},
    "unit": "W/m^3",
