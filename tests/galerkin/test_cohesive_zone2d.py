@@ -1,0 +1,314 @@
+# Copyright 2026 Yongha Kim (FieldAlgo)
+# SPDX-License-Identifier: Apache-2.0
+"""galerkin.cohesive_zone2d: bilinear mixed-mode cohesive interfaces, fast checks.
+
+The law (no mesh): the area under the mixed-mode curve is the Benzeggagh-Kenane toughness, the peak traction is
+K delta_0(B), the consistent tangent matches central differences, and damage never heals (the secant branch).
+Small double cantilever beam (DCB) and end-notched flexure (ENF) runs on coarse meshes: the initial compliance
+against galerkin.elasticity on the same mesh with a traction-free slit, the energy bookkeeping (external work =
+strain energy + dissipated energy), monotone damage, linear unloading and reloading through the origin, and the
+ENF snap-back of the load-point deflection followed under crack-mouth sliding control. The tolerances are those
+of the pre-registered validation (docs/packages/galerkin/cohesive_zone2d.md); the full DCB/ENF study with
+mesh, load-step and cohesive-length convergence is reported there, not run here.
+"""
+import dataclasses
+
+import numpy as np
+import pytest
+
+import api_scan
+from galerkin.cohesive_zone2d import (CohesiveConvergenceError, CohesiveInterface2D, CohesiveLaw2D,
+                                      CohesiveZone2DResult, _parameters, solve_cohesive_zone_2d,
+                                      split_mesh_at_interface)
+from galerkin.elasticity import solve_elasticity
+from galerkin.mesh import Mesh, rectangle_mesh
+
+E, NU = 70e9, 0.3
+H = 2e-3
+G1, G2 = 300.0, 600.0
+N = 30e6
+S = N * np.sqrt(G2 / G1)
+K = 1e16
+
+
+def law(**over):
+    kw = dict(cohesive_stiffness=K, cohesive_normal_strength=N, cohesive_shear_strength=S,
+              mode_i_fracture_energy=G1, mode_ii_fracture_energy=G2, mixed_mode_exponent=2.0)
+    kw.update(over)
+    return CohesiveLaw2D(**kw)
+
+
+def two_arms(length, nt):
+    """Square cells H/nt, regions lower (y < H) and upper; arm end tags and a 1 mm load patch at mid-top."""
+    m = rectangle_mesh(length, 2 * H, int(round(length * nt / H)), 2 * nt)
+    regions = (m.nodes[m.triangles].mean(axis=1)[:, 1] > H).astype(int)
+    edges = dict(m.boundary_edges)
+    left = edges["left"]
+    y = m.nodes[left].mean(axis=1)[:, 1]
+    edges["top_end"], edges["bottom_end"] = left[y > H], left[y < H]
+    top = edges["top"]
+    edges["load_patch"] = top[np.abs(m.nodes[top].mean(axis=1)[:, 0] - length / 2) < 0.5e-3]
+    return Mesh(m.nodes, m.triangles, m.boundary, edges, regions, ["lower", "upper"])
+
+
+def precrack(mesh, interface, a0):
+    return (mesh.nodes[interface.lower_edges].mean(axis=1)[:, 0] < a0).astype(float)
+
+
+DCB_PATTERN = {("top_end", 1): 1.0, ("bottom_end", 1): -1.0}
+DCB_SUPPORT = {("right", 0): 0.0, ("right", 1): 0.0}
+
+
+def dcb(steps, nt=4, length=30e-3, a0=10e-3, cohesive=None):
+    mesh, interface = split_mesh_at_interface(two_arms(length, nt), lower_region="lower", upper_region="upper")
+    result = solve_cohesive_zone_2d(mesh, youngs_modulus=E, poisson_ratio=NU, plane="strain", interface=interface,
+                                    cohesive_law=cohesive or law(), prescribed_displacement=DCB_SUPPORT,
+                                    load_pattern=DCB_PATTERN, control_pattern=DCB_PATTERN,
+                                    control_displacement=steps, initial_damage=precrack(mesh, interface, a0))
+    return mesh, interface, result
+
+
+# ------------------------------------------------------------------------------------------------ the law
+
+def test_mixed_mode_area_is_the_bk_toughness_and_the_peak_is_k_delta0():
+    c = law()
+    for b in (0.0, 0.25, 0.5, 0.75, 1.0):
+        d0 = np.sqrt((N / K) ** 2 + ((S / K) ** 2 - (N / K) ** 2) * b ** 2)
+        gc = G1 + (G2 - G1) * b ** 2
+        df = 2 * gc / (K * d0)
+        lam = np.unique(np.concatenate([np.linspace(0, 1.2 * df, 4001), [d0, df]]))
+        sep = np.column_stack([np.sqrt(b) * lam, np.sqrt(1 - b) * lam])
+        traction, damage, _ = c.evaluate(interface_separation=sep, damage=np.zeros(len(lam)))
+        work = np.trapezoid(traction[:, 0], sep[:, 0]) + np.trapezoid(traction[:, 1], sep[:, 1])
+        assert work == pytest.approx(gc, rel=1e-9)
+        assert np.max(np.hypot(*traction.T)) == pytest.approx(K * d0, rel=1e-12)
+        assert damage[-1] == 1.0 and np.all(np.diff(damage) >= 0)
+
+
+def test_consistent_tangent_matches_central_differences():
+    c = law(cohesive_stiffness=1e14)
+    params = _parameters(c)
+    rng = np.random.default_rng(0)
+    worst = 0.0
+    for _ in range(300):
+        sep = rng.normal(size=(1, 2)) * rng.choice([1e-7, 5e-7, 2e-6, 8e-6])
+        hist = np.array([rng.choice([0.0, 0.1, 0.5, 0.9])])
+        _, d, tangent = c.evaluate(interface_separation=sep, damage=hist)
+        lam = np.hypot(sep[0, 0], max(sep[0, 1], 0.0))
+        b = sep[0, 0] ** 2 / lam ** 2
+        k, n0, s0, nf, sf, eta = params
+        d0 = np.sqrt(n0 ** 2 + (s0 ** 2 - n0 ** 2) * b ** eta)
+        df = (n0 * nf + (s0 * sf - n0 * nf) * b ** eta) / d0
+        trial = np.clip(df * (lam - d0) / (lam * (df - d0)), 0, 1) if lam > d0 else 0.0
+        near = min(abs(lam - d0) / d0, abs(lam - df) / df, abs(trial - hist[0]) + (trial == 0 and hist[0] == 0),
+                   abs(sep[0, 1]) / np.abs(sep).max())
+        if near < 1e-6:
+            continue
+        h = 1e-7 * np.abs(sep).max()
+        fd = np.zeros((2, 2))
+        for j in range(2):
+            e = np.zeros((1, 2))
+            e[0, j] = h
+            fd[:, j] = (c.evaluate(interface_separation=sep + e, damage=hist)[0]
+                        - c.evaluate(interface_separation=sep - e, damage=hist)[0])[0] / (2 * h)
+        worst = max(worst, np.abs(fd - tangent[0]).max() / k)
+    assert worst <= 1e-6
+
+
+def test_damage_does_not_heal_and_unloading_is_secant():
+    c = law()
+    lam1 = (N / K + 2 * G1 / N) / 2
+    _, d1, _ = c.evaluate(interface_separation=[[0.0, lam1]], damage=[0.0])
+    for opening in np.linspace(0.0, lam1, 10, endpoint=False):
+        traction, d, _ = c.evaluate(interface_separation=[[0.0, opening]], damage=d1)
+        assert d[0] == d1[0]
+        assert traction[0, 1] == pytest.approx((1 - d1[0]) * K * opening, rel=1e-12, abs=0.0)
+    traction, _, tangent = c.evaluate(interface_separation=[[0.0, -1e-9]], damage=[1.0])
+    assert traction[0, 1] == pytest.approx(-K * 1e-9) and tangent[0, 1, 1] == K   # contact keeps K
+
+
+def test_law_refuses_inconsistent_data():
+    with pytest.raises(ValueError, match="final separation"):
+        law(cohesive_stiffness=1e6)
+    with pytest.raises(ValueError, match="mixed_mode_exponent"):
+        law(mixed_mode_exponent=0.5)
+    with pytest.raises(TypeError, match="SI numbers only"):
+        law(cohesive_normal_strength="30 MPa")
+    with pytest.raises(ValueError, match="damage"):
+        law().evaluate(interface_separation=[[0.0, 1e-6]], damage=[1.5])
+
+
+# ------------------------------------------------------------------------------------------- the interface
+
+def test_split_mesh_duplicates_the_shared_edges():
+    base = two_arms(4e-3, 2)
+    mesh, interface = split_mesh_at_interface(base, lower_region="lower", upper_region="upper")
+    assert len(mesh.nodes) == len(base.nodes) + 5 and interface.lower_edges.shape == (4, 2)
+    assert np.allclose(mesh.nodes[interface.lower_edges], mesh.nodes[interface.upper_edges])
+    upper = mesh.triangles[mesh.regions == 1]
+    assert not np.isin(interface.lower_edges, upper).any() and np.isin(interface.upper_edges, upper).all()
+    top_end = mesh.boundary_edges["top_end"]
+    assert np.isin(top_end, upper).all()                      # the upper arm's end edge moved to the copies
+    with pytest.raises(ValueError, match="share no edge"):
+        split_mesh_at_interface(Mesh(base.nodes, base.triangles, base.boundary, base.boundary_edges,
+                                     np.where(base.regions == 1, 1, 0) * 0, ["lower", "upper"]),
+                                lower_region="lower", upper_region="upper")
+    with pytest.raises(ValueError, match="both sides"):
+        CohesiveInterface2D(lower_edges=[[0, 1]], upper_edges=[[1, 2]])
+
+
+def test_solver_refuses_bad_inputs():
+    mesh, interface = split_mesh_at_interface(two_arms(4e-3, 2), lower_region="lower", upper_region="upper")
+    base = dict(youngs_modulus=E, poisson_ratio=NU, plane="strain", interface=interface, cohesive_law=law(),
+                prescribed_displacement=DCB_SUPPORT, load_pattern=DCB_PATTERN, control_pattern=DCB_PATTERN,
+                control_displacement=[1e-7])
+    with pytest.raises(ValueError, match="homogeneous"):
+        solve_cohesive_zone_2d(mesh, **{**base, "prescribed_displacement": {("right", 0): 1e-6}})
+    with pytest.raises(ValueError, match="unknown boundary edge tag"):
+        solve_cohesive_zone_2d(mesh, **{**base, "load_pattern": {("nowhere", 1): 1.0}})
+    with pytest.raises(ValueError, match="initial_damage"):
+        solve_cohesive_zone_2d(mesh, **{**base, "initial_damage": np.ones(3)})
+    with pytest.raises(TypeError, match="SI numbers only"):
+        solve_cohesive_zone_2d(mesh, **{**base, "control_displacement": ["1 um"]})
+    with pytest.raises(ValueError, match="plane"):
+        solve_cohesive_zone_2d(mesh, **{**base, "plane": "axisymmetric"})
+
+
+# ------------------------------------------------------------------------------------- structural checks
+
+def slit_compliance(length, nt, a0):
+    """f . u at P = 1 on the same mesh with a traction-free slit y = H, x < a0 (copies moved by 1e-9 H)."""
+    m = two_arms(length, nt)
+    p, t = m.nodes.copy(), m.triangles.copy()
+    on = np.flatnonzero((np.abs(p[:, 1] - H) < 1e-12) & (p[:, 0] < a0 - 1e-12))
+    copy = {int(n): len(p) + i for i, n in enumerate(on)}
+    upper = m.regions == 1
+    tu = t[upper]
+    for n, c in copy.items():
+        tu[tu == n] = c
+    t[upper] = tu
+    ut = t[upper]
+    ue = {tuple(e) for e in np.sort(np.concatenate([ut[:, [0, 1]], ut[:, [1, 2]], ut[:, [2, 0]]]), axis=1).tolist()}
+    edges = {}
+    for tag, es in m.boundary_edges.items():
+        edges[tag] = np.array([[copy.get(x, x), copy.get(y, y)] if tuple(sorted((copy.get(x, x), copy.get(y, y))))
+                               in ue else [x, y] for x, y in es.tolist()])
+    mesh = Mesh(np.vstack([p, p[on] + [0.0, 1e-9 * H]]), t, m.boundary, edges, m.regions, m.region_names)
+    traction = {"top_end": (0.0, 1.0 / H), "bottom_end": (0.0, -1.0 / H)}
+    r = solve_elasticity(mesh, youngs_modulus=E, poisson_ratio=NU, plane="strain", traction=traction,
+                         prescribed_displacement={("right", 0): 0.0, ("right", 1): 0.0})
+    u = np.asarray(r.displacement)
+
+    def edge_mean(tag):          # the consistent nodal weights of a uniform traction: half an edge per end
+        e = edges[tag]
+        w = np.zeros(len(mesh.nodes))
+        np.add.at(w, e.ravel(), 0.5)
+        return w @ u[:, 1] / w.sum()
+
+    return edge_mean("top_end") - edge_mean("bottom_end")
+
+
+UP = np.concatenate([[0.02e-3, 0.04e-3], np.arange(0.05e-3, 0.6e-3 + 1e-12, 0.01e-3)])
+I1 = len(UP) - 1                         # the last loading step, delta1 = 0.6 mm, past the peak
+
+
+@pytest.fixture(scope="module")
+def dcb_run():
+    """Load to delta1, unload to 0 and reload to delta1 in 10 steps each, then 5 more 10 um steps."""
+    d1 = UP[-1]
+    return dcb(np.concatenate([UP, np.linspace(d1, 0.0, 11)[1:], np.linspace(0.0, d1, 11)[1:],
+                               d1 + np.arange(1, 6) * 1e-5]))
+
+
+def test_dcb_initial_compliance_energy_balance_and_monotone_damage(dcb_run):
+    mesh, interface, r = dcb_run
+    assert isinstance(r, CohesiveZone2DResult)
+    assert np.all(r.damage[0] == precrack(mesh, interface, 10e-3)[:, None])        # first step elastic
+    # D1 (registered 0.5 %): the first step against the slit on the same mesh, loaded by the same uniform
+    # end tractions
+    c_slit = slit_compliance(30e-3, 4, 10e-3)
+    assert r.load_point_displacement[0] / r.force_per_depth[0] == pytest.approx(c_slit, rel=5e-3)
+    # the crack grew and the load fell past its peak; every step converged (some through dissipation control)
+    assert r.delaminated_length[I1] > 10e-3 + 3e-3 and r.force_per_depth[I1] < 0.9 * r.force_per_depth.max()
+    # I1: damage never decreases; E1 (registered 0.5 % of the final dissipation): W = U + D at every step
+    assert np.all(np.diff(r.damage, axis=0) >= 0)
+    defect = r.external_work_per_depth - r.strain_energy_per_depth - r.dissipated_energy_per_depth
+    assert np.max(np.abs(defect)) <= 5e-3 * r.dissipated_energy_per_depth[-1]
+    assert np.allclose(r.control_displacement, r.load_point_displacement, rtol=1e-12, atol=1e-15)
+
+
+def test_unloading_keeps_damage_and_is_linear_through_the_origin(dcb_run):
+    r = dcb_run[2]
+    back = slice(I1, I1 + 21)                                            # unloading and reloading to delta1
+    # I2 (amendment 1): bitwise until the step before delta1, rounding (1e-12) at the return to delta1
+    assert all(np.array_equal(r.damage[j], r.damage[I1]) for j in range(I1, I1 + 20))
+    assert np.max(np.abs(r.damage[I1 + 20] - r.damage[I1])) <= 1e-12
+    k = r.force_per_depth[I1] / r.load_point_displacement[I1]
+    delta = r.load_point_displacement[back]
+    zero = np.abs(delta) <= 1e-9 * UP[-1]                                # the step at delta = 0
+    assert zero.sum() == 1
+    ratio = r.force_per_depth[back][~zero] / delta[~zero]
+    assert np.max(np.abs(ratio / k - 1)) <= 1e-6                         # I3
+    assert abs(r.force_per_depth[back][zero][0]) <= 1e-6 * r.force_per_depth.max()
+    assert np.any(r.damage[-1] > r.damage[I1] + 1e-12)                  # I4: grows again past delta1
+
+
+def test_enf_snap_back_is_followed_under_crack_mouth_sliding_control():
+    mesh, interface = split_mesh_at_interface(two_arms(100e-3, 4), lower_region="lower", upper_region="upper")
+    p = mesh.nodes
+    left = int(np.flatnonzero((p[:, 0] == 0) & (p[:, 1] == 0))[0])
+    right = int(np.flatnonzero((np.abs(p[:, 0] - 100e-3) < 1e-12) & (p[:, 1] == 0))[0])
+    mouth = np.flatnonzero((p[:, 0] == 0) & (np.abs(p[:, 1] - H) < 1e-12))
+    upper_nodes = np.unique(mesh.triangles[mesh.regions == 1])
+    lower, upper = (int(n) for n in sorted(mouth, key=lambda n: n in upper_nodes))
+    csd_c = 1.1445e-4                                                    # LEFM, n_t = 4 (the registered table)
+    steps = np.concatenate([0.8 * csd_c * np.arange(1, 6) / 5, csd_c * (0.8 + np.arange(1, 51) / 50)])
+    r = solve_cohesive_zone_2d(mesh, youngs_modulus=E, poisson_ratio=NU, plane="strain", interface=interface,
+                               cohesive_law=law(), prescribed_displacement={(left, 1): 0.0, (right, 0): 0.0,
+                                                                            (right, 1): 0.0},
+                               load_pattern={("load_patch", 1): -1.0}, control_pattern={(lower, 0): 1.0,
+                                                                                         (upper, 0): -1.0},
+                               control_displacement=steps, initial_damage=precrack(mesh, interface, 30e-3))
+    j = int(np.argmax(r.force_per_depth))
+    assert 0 < j < len(steps) - 1 and r.delaminated_length[-1] > 30e-3 + 2e-3
+    assert np.all(np.diff(r.control_displacement) > 0)
+    # the load-point deflection decreases after the peak while the crack-mouth sliding grows: the snap-back
+    # (its size, registered N4, is judged in the study, docs/packages/galerkin/cohesive_zone2d.md)
+    assert np.any(np.diff(r.load_point_displacement[j:]) < 0)
+    process = (r.damage[-1] > 0) & (r.damage[-1] < 1)
+    sep = r.interface_separation[process]
+    assert np.mean(sep[:, 0] ** 2 / (sep[:, 0] ** 2 + np.maximum(sep[:, 1], 0) ** 2)) > 0.99   # mode II
+    defect = r.external_work_per_depth - r.strain_energy_per_depth - r.dissipated_energy_per_depth
+    assert np.max(np.abs(defect)) <= 5e-3 * r.dissipated_energy_per_depth[-1]   # E1
+
+
+def test_convergence_error_names_the_step():
+    mesh, interface = split_mesh_at_interface(two_arms(6e-3, 2), lower_region="lower", upper_region="upper")
+    with pytest.raises(CohesiveConvergenceError) as info:
+        solve_cohesive_zone_2d(mesh, youngs_modulus=E, poisson_ratio=NU, plane="strain", interface=interface,
+                               cohesive_law=law(), prescribed_displacement=DCB_SUPPORT, load_pattern=DCB_PATTERN,
+                               control_pattern=DCB_PATTERN, control_displacement=[1e-7, 1e-1], iteration_limit=1)
+    assert info.value.step_index == 1
+
+
+# ---------------------------------------------------------------------------------------- result surface
+
+def test_result_fields_are_registry_or_structural_names(dcb_run):
+    rules = api_scan.load_rules()
+    registry = []
+    for f in dataclasses.fields(CohesiveZone2DResult):
+        structural = api_scan.structural_entry(f.name, CohesiveZone2DResult.__module__, rules)
+        quantity = rules.registry.get(f.name)
+        assert structural is not None or quantity is not None, f.name
+        if structural is None:
+            assert "result" in quantity[0], f.name
+            registry.append(f.name)
+            assert CohesiveZone2DResult.UNITS[f.name] == quantity[1], f.name
+    assert set(CohesiveZone2DResult.UNITS) == set(registry) and CohesiveZone2DResult.BASIS == "planar"
+    r = dcb_run[2]
+    with pytest.raises(AttributeError, match="per metre of depth"):
+        r.dissipated_energy
+    for f in dataclasses.fields(r):
+        value = getattr(r, f.name)
+        if isinstance(value, np.ndarray):
+            assert not value.flags.writeable, f.name
