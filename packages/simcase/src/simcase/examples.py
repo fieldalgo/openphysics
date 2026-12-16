@@ -264,3 +264,7 @@ EXAMPLES.update(em_electrostatics_two_layer_capacitor=ELECTROSTATICS_TWO_LAYER_C
 from .em_magnetostatics_examples import MAGNETOSTATICS_BUSBAR_PAIR, MAGNETOSTATICS_SOLENOID_AXISYMMETRIC
 EXAMPLES.update(em_magnetostatics_busbar_pair=MAGNETOSTATICS_BUSBAR_PAIR,
                 em_magnetostatics_solenoid_axisymmetric=MAGNETOSTATICS_SOLENOID_AXISYMMETRIC)
+
+from .em_electrostatics3d_examples import ELECTROSTATICS3D_LAYERED_PLATE, ELECTROSTATICS3D_SPHERICAL_CAPACITOR
+EXAMPLES.update(em_electrostatics3d_layered_plate=ELECTROSTATICS3D_LAYERED_PLATE,
+                em_electrostatics3d_spherical_capacitor=ELECTROSTATICS3D_SPHERICAL_CAPACITOR)

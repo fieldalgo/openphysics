@@ -1,0 +1,9 @@
+# Added
+
+## English
+
+- `simcase`: **`em.electrostatics3d` documents: conductors held at fixed potentials in linear dielectrics on a `3d` component, with an optional Maxwell capacitance matrix**, solved with galerkin's P1 tetrahedral electrostatics on the 3D mesh routes of `thermal.steady3d`. Materials give a real `relative_permittivity` (default 1); the physics entry gives `prescribed_electric_potential` (`{boundary: volts}`, at least one), each name one conductor on exterior faces (a void feature's wall is a solid conductor); other exterior faces are insulated and reported. **A node two names share takes the potential of the name written first.** `capacitance_matrix: {"ground": [...]}` returns the matrix in F of the other conductors, in the order written. Results: potential, E and D, the charge on each conductor, the stored energy and the matrix. Free charge, `element_order`, an open boundary or half-space plane and a reference potential are refused by name; a mesh above 100,000 nodes is refused. Examples `em_electrostatics3d_layered_plate.json` and `em_electrostatics3d_spherical_capacitor.json` ([details](docs/packages/simcase/em_electrostatics3d.md)).
+
+## 한국어
+
+- `simcase`: **`em.electrostatics3d` 문서: `3d` 구성 요소에서 선형 유전체 안의 정해진 전위 도체와 선택적 맥스웰 정전 용량 행렬**을 `thermal.steady3d`의 3D 메시 경로 위에서 galerkin의 P1 사면체 정전기 풀이로 풉니다. 재료는 실수 `relative_permittivity`(기본값 1), 물리 항목은 `prescribed_electric_potential`(`{경계: 볼트}`, 하나 이상)을 주며 이름 하나가 바깥 면 위의 도체 하나입니다(빈 특징의 벽은 속이 찬 도체). 나머지 바깥 면은 절연이며 알립니다. **두 이름이 함께 갖는 절점은 먼저 적힌 이름의 전위를 받습니다.** `capacitance_matrix: {"ground": [...]}`는 나머지 도체들의 행렬을 적힌 순서로 F 단위로 돌려줍니다. 결과: 전위, E와 D, 도체별 전하, 저장 에너지, 행렬. 자유 전하, `element_order`, 열린 경계나 반공간 평면, 기준 전위는 이름으로 거부하고, 절점 100,000개를 넘는 메시도 거부합니다. 예제 `em_electrostatics3d_layered_plate.json`, `em_electrostatics3d_spherical_capacitor.json`([자세히](packages/simcase/em_electrostatics3d.md)).
