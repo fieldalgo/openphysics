@@ -18,7 +18,7 @@ import pytest
 
 import api_scan
 from galerkin.cohesive_zone2d import (CohesiveConvergenceError, CohesiveInterface2D, CohesiveLaw2D,
-                                      CohesiveZone2DResult, _parameters, solve_cohesive_zone_2d,
+                                      CohesiveZone2DResult, CONTACT_BAND, _parameters, solve_cohesive_zone_2d,
                                       split_mesh_at_interface)
 from galerkin.elasticity import solve_elasticity
 from galerkin.mesh import Mesh, rectangle_mesh
@@ -119,12 +119,15 @@ def test_damage_does_not_heal_and_unloading_is_secant():
     c = law()
     lam1 = (N / K + 2 * G1 / N) / 2
     _, d1, _ = c.evaluate(interface_separation=[[0.0, lam1]], damage=[0.0])
-    for opening in np.linspace(0.0, lam1, 10, endpoint=False):
+    band = CONTACT_BAND * N / K                       # the C1 closing band of damaged points
+    for opening in np.linspace(0.0, lam1, 10, endpoint=False)[1:]:      # openings beyond the band
         traction, d, _ = c.evaluate(interface_separation=[[0.0, opening]], damage=d1)
-        assert d[0] == d1[0]
+        assert d[0] == d1[0] and opening > band
         assert traction[0, 1] == pytest.approx((1 - d1[0]) * K * opening, rel=1e-12, abs=0.0)
     traction, _, tangent = c.evaluate(interface_separation=[[0.0, -1e-9]], damage=[1.0])
     assert traction[0, 1] == pytest.approx(-K * 1e-9) and tangent[0, 1, 1] == K   # contact keeps K
+    traction, _, tangent = c.evaluate(interface_separation=[[0.0, 0.0]], damage=[1.0])
+    assert traction[0, 1] == pytest.approx(-K * band / 4) and tangent[0, 1, 1] == pytest.approx(K / 2)
 
 
 def test_law_refuses_inconsistent_data():
@@ -249,7 +252,8 @@ def test_unloading_keeps_damage_and_is_linear_through_the_origin(dcb_run):
     assert zero.sum() == 1
     ratio = r.force_per_depth[back][~zero] / delta[~zero]
     assert np.max(np.abs(ratio / k - 1)) <= 1e-6                         # I3
-    assert abs(r.force_per_depth[back][zero][0]) <= 1e-6 * r.force_per_depth.max()
+    # at delta = 0 the closing band of the damaged faces (d K band/4 at zero gap) leaves a small force
+    assert abs(r.force_per_depth[back][zero][0]) <= 2e-4 * r.force_per_depth.max()
     assert np.any(r.damage[-1] > r.damage[I1] + 1e-12)                  # I4: grows again past delta1
 
 
