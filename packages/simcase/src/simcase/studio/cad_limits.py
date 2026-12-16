@@ -254,6 +254,40 @@ TIME_SLOPES = {"steady_heat": 0.169, "transient_heat": 0.370, "electric": 0.281,
 TIME_STEP_SLOPE = 0.001
 
 
+#: v14 section 9, "The structure's time when its factorization is kept": with the elastic factorization kept (no
+#: table on E, the direct path) a coupled thermo-elastic run's structure takes KEPT_ASSEMBLY_S * T (assembly once)
+#: + KEPT_FACTOR_S * F^KEPT_FACTOR_EXPONENT (one factorization) + I * (KEPT_SOLVE_PER_ENTRY_S * F +
+#: KEPT_SOLVE_PER_TET_S * T) (one back-substitution per structure solve) s, the upper ends of the measured
+#: 10 to 13 us per tetrahedron, 9.9e-12 F^1.56 s, 1.2 to 1.5 ns per factor entry and 0.4 to 0.6 us per tetrahedron
+KEPT_ASSEMBLY_S = 13e-6
+KEPT_FACTOR_S = 9.9e-12
+KEPT_FACTOR_EXPONENT = 1.56
+KEPT_SOLVE_PER_ENTRY_S = 1.5e-9
+KEPT_SOLVE_PER_TET_S = 0.6e-6
+
+
+def kept_structure_s(tetrahedra, nodes, solves):
+    """v14 section 9: the structure part of a coupled thermo-elastic run whose E has no table and whose path is
+    known to be direct (``kept_known``), in s, for its ``solves`` structure solves (every iteration of every
+    interval) on ``tetrahedra`` and ``nodes``: the kept model with F the structural fill at the 3N free
+    unknowns of version 12 section 15."""
+    fill = fill_entries("structural", 3.0 * nodes)
+    return (KEPT_ASSEMBLY_S * tetrahedra + KEPT_FACTOR_S * fill ** KEPT_FACTOR_EXPONENT
+            + solves * (KEPT_SOLVE_PER_ENTRY_S * fill + KEPT_SOLVE_PER_TET_S * tetrahedra))
+
+
+def kept_known(nodes):
+    """v14 section 9: whether the kept model times the structure, which holds only where the path is known to
+    be direct before meshing, at or below ``ITERATIVE_ABOVE`` free unknowns (3N, version 12 section 15).
+    Above, the structure part keeps version 12's structural term times the iteration count per interval."""
+    return 3.0 * nodes <= ITERATIVE_ABOVE
+
+
+def structural_s(tetrahedra):
+    """Version 12's structural term of the time model, one structure solve, in s."""
+    return TIME_SLOPES["structural"] * tetrahedra / 1000.0
+
+
 def time_s(kinds, tetrahedra, steps=0):
     """The expected wall time in s of a run of the solves ``kinds`` on ``tetrahedra``: the base, the sum of the
     solves' slopes (a Joule or thermo-structural run does each solve in turn; measured at 0.56 to 0.67 of this
