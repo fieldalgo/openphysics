@@ -23,15 +23,22 @@ def test_the_electric_term_is_the_direct_path_with_c_1_80():
     assert cad_limits.path_mb("electric", T, N) == pytest.approx(direct(1.80, T, N), rel=1e-12)
 
 
+def structural_direct(t, n):
+    """The structural direct term with the fill of stage 7d (v12 section 15)."""
+    fill = max(1.62 * n ** 1.65, 0.94 * n ** 1.733, 0.49 * n ** 1.789)
+    return 145.0 + 3.0 * t / 1000.0 + 14.0 * fill / 1e6
+
+
 def test_the_structural_term_before_meshing_bounds_the_path():
-    """Before meshing: n_free at most 3N; direct (c 1.62) at or below 10 000 free components, else the larger
-    of the direct and conjugate-gradient terms, the path depending on a reach not known yet."""
+    """Before meshing: n_free at most 3N; direct (the structural fill of stage 7d) at or below 10 000 free
+    components, else the larger of the direct and conjugate-gradient terms, the path depending on a reach not
+    known yet."""
     small_t, small_n = 9_000.0, 3_000.0                                    # 3N = 9000
-    assert cad_limits.path_mb("structural", small_t, small_n) == pytest.approx(direct(1.62, small_t, 9_000.0))
+    assert cad_limits.path_mb("structural", small_t, small_n) == pytest.approx(structural_direct(small_t, 9_000.0))
     cg = 145.0 + 7.0 * T / 1000.0
-    assert cad_limits.path_mb("structural", T, N) == pytest.approx(max(direct(1.62, T, 3 * N), cg))
+    assert cad_limits.path_mb("structural", T, N) == pytest.approx(max(structural_direct(T, 3 * N), cg))
     compact = cad_limits.path_mb("structural", T, 3_400.0)                  # 3N = 10 200: the CG term is larger
-    assert compact == pytest.approx(max(direct(1.62, T, 10_200.0), cg)) and compact == pytest.approx(cg)
+    assert compact == pytest.approx(max(structural_direct(T, 10_200.0), cg)) and compact == pytest.approx(cg)
 
 
 def test_heat_has_no_per_path_term():
