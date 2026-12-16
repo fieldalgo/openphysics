@@ -125,6 +125,112 @@ convention, answer 3.8). `vacuum` has neither: n = 1 holds at every temperature.
 | 300 K | `Si_visible` |
 | assumed ("room temperature" or none stated) | `Si3N4`, `InP`, `TiO2`, `Au`, `Ag`, `Cu`, `Al` |
 
+## Thermal and mechanical records (sourced, 293.15 K)
+
+`physmat.thermomechanical_names()` lists 23 records of common packaging and structural
+materials with **no optical model**: density, thermal conductivity, specific heat,
+Young's modulus, Poisson's ratio and linear thermal expansion coefficient, each a
+constant at the reference temperature **293.15 K** (fluids at 101.325 kPa).
+`physmat.material` finds them by their exact names, as it finds the optical records.
+
+```python
+cu = physmat.material("copper")
+cu.property("thermal_conductivity", temperature=293.15)   # 396.9 W/(m K)
+e = cu.properties["youngs_modulus"]
+e.value, e.unit, e.reference_temperature                  # 1.235e11, 'Pa', 293.15
+e.source                                                  # primary citation and its URL
+e.condition                                               # the source's own condition ('room temperature')
+e.cross_check                                             # second source, its value, the relative spread
+e.relative_uncertainty                                    # 0.0597
+cu.description                                            # grade, anisotropy, what the single value means
+```
+
+A steady heat document names them as `"physmat:copper"`
+([heat regions](../simcase/thermal_regions2d.md)); the summary shows the value with its
+reference temperature and uncertainty, and the result equals the same document with the
+number typed in a local record, bit for bit.
+
+**Two records with similar names are different records.** `Si` and `Cu` (and SiO2, Al,
+Au, Ag, H2O) are the optical records, with handbook-level constants that are kept
+unchanged; `silicon`, `copper`, `fused_silica`, `aluminum`, `gold`, `silver` and
+`liquid_water` are the sourced thermal and mechanical records, without an optical model.
+
+**How a value entered.** Every value has a primary source (NIST public data, peer-reviewed
+measurements, standards or handbooks cited for the single fact, manufacturer datasheets
+for processed and generic materials, labelled as such) and an independent second source.
+Their relative spread `s` (for Poisson's ratio the absolute difference) is compared with
+a tolerance per material class and property, fixed before any value was collected:
+
+| class | ρ | k | c_p | E | ν (absolute) | α |
+|---|---|---|---|---|---|---|
+| R reference fluids | 0.5 % | 2 % | 1 % | | | |
+| M metals with a specification | 1 % | 10 % | 3 % | 5 % | 0.02 | 5 % |
+| A processed alloys (solder, structural steel) | 2 % | 15 % | 5 % | 15 % | 0.03 | 10 % |
+| C ceramics, semiconductors, glass | 2 % | 15 % | 5 % | 10 % | 0.03 | 15 % |
+| G generic polymers and composites | 5 % | 30 % | 15 % | 30 % | 0.05 | 30 % |
+
+Within the tolerance the primary value enters (never an average); between one and two
+tolerances it enters flagged *wide* (its `cross_check` says so); beyond two tolerances, or
+without an independent second source, it does not enter and the record lacks that
+property. `relative_uncertainty` is the larger of `s` (for ν, `s` over the value) and the
+primary source's own stated uncertainty; where both sources give the same number and the
+primary states none it is 0, which says only that the two sources agree, not that the
+value is exact. Of 132 decided values, 89 entered, 15 entered *wide* and 28 did not enter.
+
+| name | class | ρ kg/m³ | k W/(m K) | c_p J/(kg K) | E GPa | ν | α 10⁻⁶/K |
+|---|---|---|---|---|---|---|---|
+| `copper` | M | 8960 | 396.9 | 389.1 | 123.5 w | 0.35 | 16.57 |
+| `aluminum` | M | 2699 | 237 | 897.1 | 71 | 0.345 | 23 |
+| `aluminum_6061_t6` | M | 2700 | 154.3 | 942.9 w | 70.36 | 0.33 | 22.64 |
+| `gold` | M | 19320 | 318 | 129.1 | – | – | 14.1 |
+| `silver` | M | 10500 | 429 | 235 | – | – | 19.2 |
+| `nickel` | M | 8902 | 90.9 | 442.6 | 197 | 0.296 w | 12.6 w |
+| `tin` | M | 7310 | – | 222 | – | – | 20.5 w |
+| `sac305` | A | 7370 | 61 | – | – | – | 21.9 |
+| `stainless_steel_304` | M | 7945 | 15.12 | – | 199.5 | 0.287 | 15.38 |
+| `structural_steel` | A | 7850 | 53.33 w | – | 210 | 0.3 | 12.16 |
+| `ti6al4v` | M | 4424 | 7.363 w | 564.8 | 113.8 | 0.342 w | – |
+| `silicon` | C | 2329 | 148 | 712.1 | 162.7 | 0.2228 | 2.555 |
+| `fused_silica` | C | 2203.3 | 1.367 | 772 | 72.7 | 0.16 | 0.5239 |
+| `alumina_96` | C | 3700 | 24 | 780 | 320 | 0.23 | 7.2 |
+| `aluminum_nitride` | C | 3300 | 170 | 734.3 | 320 | 0.21 | 4.6 |
+| `silicon_carbide` | C | 3160 | – | 715 w | 415 | 0.16 | – |
+| `fr4_in_plane` | G | 1850 | – | 976.8 w | 25.81 | – | 11.76 |
+| `fr4_through_thickness` | G | 1850 | 0.5958 w | 976.8 w | – | – | 42.72 |
+| `polyimide` | G | 1420 | 0.1907 w | – | 2.5 w | 0.34 | – |
+| `epoxy_mold_compound_generic` | G | 2020 | 0.9 | – | 27 | – | – |
+| `underfill_generic` | G | – | – | – | 11.5 w | – | 25 |
+| `dry_air` | R | 1.20457 | 0.02587 | 1006 |  |  |  |
+| `liquid_water` | R | 998.207 | 0.598 | 4184 |  |  |  |
+
+`w`: entered *wide*. `–`: not entered (no primary or no independent second source, or the
+sources differ by more than twice the tolerance; the data file keeps the numbers and the
+reason under `not_entered`). The fluids carry thermal properties only.
+
+**What a single value means, and its limits.**
+
+- Each value is a constant: `property(key, temperature=T)` returns it at every `T`. It is
+  the value at about 293 K (the source's condition, from 290 to 300 K, is in `condition`).
+  Several properties change strongly with temperature: the thermal conductivity of
+  silicon falls by about 30 % from 300 K to 400 K, and polymers, laminates, mold
+  compounds and underfills change abruptly at their glass transition (the values are
+  below Tg). Use a local record (or a temperature table where a document takes one) away
+  from room temperature.
+- Some expansion coefficients are means over a range (alumina_96 and aluminum_nitride
+  40–400 °C, sac305 20–100 °C), stated in `condition`; the others are instantaneous values
+  at 293 K.
+- Isotropic values only. `silicon` gives the isotropic polycrystalline (Voigt–Reuss–Hill)
+  average of the single-crystal constants, not a crystal direction; FR-4 is two records,
+  in-plane and through-thickness. Tin is anisotropic (averaged values) and becomes grey
+  tin below 286.2 K.
+- Generic and processed materials (`sac305`, `structural_steel`, `fr4_*`, `polyimide`,
+  `epoxy_mold_compound_generic`, `underfill_generic`, `alumina_96`, `aluminum_nitride`,
+  `silicon_carbide`) depend on grade, filler and process; their sources name the products,
+  and laminate and mold compound moduli are flexural or DMA storage moduli. Solder moduli
+  depend strongly on strain rate and microstructure: the SAC305 sources disagreed beyond
+  the tolerance, so no modulus entered.
+- Nickel's modulus depends on its magnetic state (the value is for the demagnetized state).
+
 ## Air (Ciddor 1996)
 
 `vacuum` is n = 1. `standard_air` is moist air after P. E. Ciddor,

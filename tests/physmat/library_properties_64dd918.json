@@ -1,0 +1,248 @@
+{
+ "names": [
+  "vacuum",
+  "standard_air",
+  "SiO2",
+  "Si",
+  "Si_visible",
+  "Si3N4",
+  "GaAs",
+  "InP",
+  "Ge",
+  "Al2O3",
+  "MgF2",
+  "CaF2",
+  "LiNbO3",
+  "TiO2",
+  "Au",
+  "Ag",
+  "Cu",
+  "Al",
+  "H2O"
+ ],
+ "properties": {
+  "vacuum": {},
+  "standard_air": {
+   "density": {
+    "model_at": {
+     "250.0": 1.4132114242735465,
+     "293.15": 1.2044953025951142,
+     "320.0": 1.1031918261593319
+    },
+    "unit": "kg/m^3",
+    "source": "BIPM 1981/91 moist-air density equation (R. S. Davis, Metrologia 29, 67 (1992)) at 101325 Pa, RH 0 %, 450 ppm CO2"
+   }
+  },
+  "SiO2": {
+   "density": {
+    "value": 2203.0,
+    "unit": "kg/m^3",
+    "source": "handbook value, fused silica"
+   },
+   "thermal_conductivity": {
+    "value": 1.38,
+    "unit": "W/(m K)",
+    "source": "handbook value, 300 K"
+   },
+   "specific_heat": {
+    "value": 740.0,
+    "unit": "J/(kg K)",
+    "source": "handbook value, 300 K"
+   },
+   "youngs_modulus": {
+    "value": 72000000000.0,
+    "unit": "Pa",
+    "source": "handbook value"
+   },
+   "poisson_ratio": {
+    "value": 0.17,
+    "unit": "-",
+    "source": "handbook value"
+   },
+   "thermal_expansion": {
+    "value": 5.5e-07,
+    "unit": "1/K",
+    "source": "handbook value, 300 K"
+   },
+   "thermo_optic_dn_dT": {
+    "value": 1e-05,
+    "unit": "1/K",
+    "source": "typical value at 1.55 um, 300 K"
+   }
+  },
+  "Si": {
+   "density": {
+    "value": 2329.0,
+    "unit": "kg/m^3",
+    "source": "handbook value"
+   },
+   "thermal_conductivity": {
+    "value": 148.0,
+    "unit": "W/(m K)",
+    "source": "handbook value, 300 K"
+   },
+   "specific_heat": {
+    "value": 700.0,
+    "unit": "J/(kg K)",
+    "source": "handbook value, 300 K"
+   },
+   "youngs_modulus": {
+    "value": 170000000000.0,
+    "unit": "Pa",
+    "source": "handbook value, <110>"
+   },
+   "poisson_ratio": {
+    "value": 0.28,
+    "unit": "-",
+    "source": "handbook value"
+   },
+   "thermal_expansion": {
+    "value": 2.6e-06,
+    "unit": "1/K",
+    "source": "handbook value, 300 K"
+   },
+   "thermo_optic_dn_dT": {
+    "value": 0.00018,
+    "unit": "1/K",
+    "source": "typical value at 1.55 um, 300 K"
+   }
+  },
+  "Si_visible": {},
+  "Si3N4": {
+   "density": {
+    "value": 3170.0,
+    "unit": "kg/m^3",
+    "source": "handbook value"
+   },
+   "thermal_conductivity": {
+    "value": 20.0,
+    "unit": "W/(m K)",
+    "source": "handbook value, film, order of magnitude"
+   },
+   "youngs_modulus": {
+    "value": 250000000000.0,
+    "unit": "Pa",
+    "source": "handbook value"
+   },
+   "poisson_ratio": {
+    "value": 0.23,
+    "unit": "-",
+    "source": "handbook value"
+   },
+   "thermal_expansion": {
+    "value": 3.3e-06,
+    "unit": "1/K",
+    "source": "handbook value"
+   }
+  },
+  "GaAs": {
+   "density": {
+    "value": 5317.0,
+    "unit": "kg/m^3",
+    "source": "handbook value"
+   },
+   "thermal_conductivity": {
+    "value": 55.0,
+    "unit": "W/(m K)",
+    "source": "handbook value, 300 K"
+   }
+  },
+  "InP": {},
+  "Ge": {},
+  "Al2O3": {
+   "density": {
+    "value": 3980.0,
+    "unit": "kg/m^3",
+    "source": "handbook value"
+   },
+   "thermal_conductivity": {
+    "value": 35.0,
+    "unit": "W/(m K)",
+    "source": "handbook value, 300 K"
+   }
+  },
+  "MgF2": {},
+  "CaF2": {},
+  "LiNbO3": {},
+  "TiO2": {},
+  "Au": {
+   "density": {
+    "value": 19300.0,
+    "unit": "kg/m^3",
+    "source": "handbook value"
+   },
+   "thermal_conductivity": {
+    "value": 317.0,
+    "unit": "W/(m K)",
+    "source": "handbook value, 300 K"
+   },
+   "electrical_conductivity": {
+    "value": 41000000.0,
+    "unit": "S/m",
+    "source": "handbook value, 300 K"
+   }
+  },
+  "Ag": {
+   "density": {
+    "value": 10490.0,
+    "unit": "kg/m^3",
+    "source": "handbook value"
+   },
+   "thermal_conductivity": {
+    "value": 429.0,
+    "unit": "W/(m K)",
+    "source": "handbook value, 300 K"
+   },
+   "electrical_conductivity": {
+    "value": 63000000.0,
+    "unit": "S/m",
+    "source": "handbook value, 300 K"
+   }
+  },
+  "Cu": {
+   "density": {
+    "value": 8960.0,
+    "unit": "kg/m^3",
+    "source": "handbook value"
+   },
+   "thermal_conductivity": {
+    "model_at": {
+     "4.0": 627.7202974054891,
+     "77.0": 544.4577375069856,
+     "300.0": 396.9871034664067,
+     "600.0": 379.3011782002182
+    },
+    "unit": "W/(m K)",
+    "source": "J. G. Hust and A. B. Lankford, \"Thermal conductivity of aluminum, copper, iron, and tungsten for temperatures from 1 K to the melting point\", NBSIR 84-3007, National Bureau of Standards (1984), https://doi.org/10.6028/NBS.IR.84-3007; Eq. 1.1.3 for copper, RRR = 100, 1 K to the melting point"
+   },
+   "electrical_conductivity": {
+    "value": 59600000.0,
+    "unit": "S/m",
+    "source": "handbook value, 300 K"
+   }
+  },
+  "Al": {
+   "density": {
+    "value": 2700.0,
+    "unit": "kg/m^3",
+    "source": "handbook value"
+   },
+   "thermal_conductivity": {
+    "model_at": {
+     "4.0": 389.705286993776,
+     "77.0": 392.7814463488849,
+     "300.0": 233.8719583963453,
+     "600.0": 229.5193857788989
+    },
+    "unit": "W/(m K)",
+    "source": "J. G. Hust and A. B. Lankford, \"Thermal conductivity of aluminum, copper, iron, and tungsten for temperatures from 1 K to the melting point\", NBSIR 84-3007, National Bureau of Standards (1984), https://doi.org/10.6028/NBS.IR.84-3007; Eq. 1.1.3 for aluminium, RRR = 100, 1 K to the melting point"
+   },
+   "electrical_conductivity": {
+    "value": 35000000.0,
+    "unit": "S/m",
+    "source": "handbook value, 300 K"
+   }
+  },
+  "H2O": {}
+ }
+}

@@ -21,6 +21,11 @@ specific heat, Young's modulus, ...). Each property is a ``Property`` with a val
 keys, its unit strings and the datum fields are today's; the materials step after
 0.0.2 moves them to the registry's names.
 
+A thermal and mechanical record (``physmat.thermomechanical_names()``) has no optical
+model; each of its properties is a constant at a stated ``reference_temperature`` with a
+``condition``, a ``relative_uncertainty`` and a ``cross_check`` against a second source,
+and the record's ``description`` says what the material is.
+
 ``datum_temperature`` is the temperature (K) at which the source of the optical
 data states them; ``datum_assumed`` is True for a library record whose source
 states none, so that a reader can report the assumption (units convention,
@@ -32,7 +37,7 @@ matches names exactly and never uses them.
 from __future__ import annotations
 
 import builtins
-from dataclasses import dataclass, field
+from dataclasses import KW_ONLY, dataclass, field
 from typing import Callable
 
 import numpy as np
@@ -48,10 +53,25 @@ class Property:
     ``value`` is a constant or a callable of temperature in kelvin. Calling the
     property, ``prop(temperature=300.0)``, evaluates it; a constant returns its value
     at every temperature (that is not a temperature law).
+
+    The provenance fields are optional (empty or None on the older library records):
+    ``reference_temperature`` is the temperature in K at which a constant value is
+    stated, ``condition`` the source's own condition (temperature, phase, direction,
+    grade), ``relative_uncertainty`` the stated relative uncertainty of the value, and
+    ``cross_check`` the independent second source with its value and the relative
+    spread between the two.
     """
     value: float | Callable[[np.ndarray], np.ndarray]
     unit: str
     source: str = ""
+    _: KW_ONLY
+    reference_temperature: float | None = None
+    condition: str = ""
+    relative_uncertainty: float | None = None
+    cross_check: str = ""
+
+    def __post_init__(self):
+        _si.refuse_text("reference_temperature", self.reference_temperature)
 
     def __call__(self, *, temperature):
         _si.refuse_text("temperature", temperature)
@@ -74,6 +94,8 @@ class Material:
     aliases: tuple[str, ...] = ()
     datum_temperature: float | None = None    # K at which the optical source states its data
     datum_assumed: bool = False               # a library record whose source states no temperature
+    _: KW_ONLY
+    description: str = ""                     # what the record is (grade, purity, direction) and what its values mean
 
     # -- optical ------------------------------------------------------------
 
