@@ -5,8 +5,12 @@ through Studio's study runs as contract version 15 states (docs/packages/simcase
 judged against the corpus's closed forms and independent references only: P1 evaluation by scikit-fem, exact
 tetrahedron intersections by scipy, the section 9.4 limit computed here from the two meshes' PLCs.
 
-These tests are written before the implementation and fail until it exists; none is skipped or marked as an
-expected failure. scikit-fem and scipy are imported only inside the functions that use them.
+These cases were registered before the implementation and failed until it existed, with no skip and no expected
+failure. The implementation has landed, so ``test_case`` now uses the guard of the other CAD runners: without
+OPENPHYSICS_CAD_WORKER (or the worker on PATH) and the compiled mesher (the ``native`` fixture) it is skipped,
+and a skip is not a pass. The expectations are unchanged, and the tests that need no implementation
+(test_runners_cover_the_corpus, test_independent_integrations, test_sphere_depth_bound) still run without them.
+scikit-fem and scipy are imported only inside the functions that use them.
 
 A case's document is a version 15 part document. The record is read where contract version 15 section 10
 puts each value (as amended at 5321b767d). ``Record`` is the one place that reads it, through
@@ -18,6 +22,8 @@ import contextlib
 import copy
 import json
 import math
+import os
+import shutil
 from itertools import pairwise
 from pathlib import Path
 
@@ -1311,6 +1317,13 @@ def test_runners_cover_the_corpus():
                 assert not ("electric_mesh" in s and "heat_mesh" in s), (cid, list(s))
 
 
+@pytest.fixture
+def native():
+    worker = os.environ.get("OPENPHYSICS_CAD_WORKER") or shutil.which("openphysics-cad-worker")
+    if not worker or not pytest.importorskip("meshloom").kernel_available():
+        pytest.skip("Pinned CAD worker and compiled mesher required")
+
+
 @pytest.mark.parametrize("cid", sorted(CASES))
-def test_case(cid):
+def test_case(native, cid):
     RUNNERS[cid]()
