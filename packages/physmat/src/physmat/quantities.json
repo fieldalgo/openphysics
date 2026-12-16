@@ -4428,6 +4428,197 @@
    "band": null,
    "places": ["result"],
    "description": {"en": "Wall-clock time of a run; only under timing (output).", "ko": "실행의 벽시계 시간. timing 아래에만(출력)."}
+  },
+  "cohesive_stiffness": {
+   "dimension": {"M": 1, "L": -2, "T": -2},
+   "unit": "Pa/m",
+   "menu": ["Pa/m", "MPa/mm", "GPa/mm"],
+   "kind": "ordinary",
+   "rank": ["scalar"],
+   "domain": {"min_exclusive": "0"},
+   "band": null,
+   "places": ["api"],
+   "description": {"en": "Initial traction per unit separation of a cohesive law, the same in opening and sliding.", "ko": "응집 법칙의 초기 단위 분리량당 견인력(열림과 미끄럼에 같은 값)."}
+  },
+  "cohesive_normal_strength": {
+   "dimension": {"M": 1, "L": -1, "T": -2},
+   "unit": "Pa",
+   "menu": ["Pa", "kPa", "MPa", "GPa", "psi", "ksi"],
+   "kind": "ordinary",
+   "rank": ["scalar"],
+   "domain": {"min_exclusive": "0"},
+   "band": null,
+   "places": ["api"],
+   "hint": false,
+   "description": {"en": "Peak normal traction of a cohesive law in pure opening (mode I).", "ko": "순수 열림(모드 I)에서 응집 법칙의 최대 법선 견인력."}
+  },
+  "cohesive_shear_strength": {
+   "dimension": {"M": 1, "L": -1, "T": -2},
+   "unit": "Pa",
+   "menu": ["Pa", "kPa", "MPa", "GPa", "psi", "ksi"],
+   "kind": "ordinary",
+   "rank": ["scalar"],
+   "domain": {"min_exclusive": "0"},
+   "band": null,
+   "places": ["api"],
+   "hint": false,
+   "description": {"en": "Peak tangential traction of a cohesive law in pure sliding (mode II).", "ko": "순수 미끄럼(모드 II)에서 응집 법칙의 최대 접선 견인력."}
+  },
+  "mode_i_fracture_energy": {
+   "dimension": {"M": 1, "T": -2},
+   "unit": "N/m",
+   "menu": ["N/m"],
+   "kind": "ordinary",
+   "rank": ["scalar"],
+   "domain": {"min_exclusive": "0"},
+   "band": null,
+   "places": ["api"],
+   "description": {"en": "Critical energy release rate in pure opening (mode I), J/m^2: the area under the pure-mode cohesive curve.", "ko": "순수 열림(모드 I)의 임계 에너지 해방률, J/m^2: 순수 모드 응집 곡선 아래 넓이."}
+  },
+  "mode_ii_fracture_energy": {
+   "dimension": {"M": 1, "T": -2},
+   "unit": "N/m",
+   "menu": ["N/m"],
+   "kind": "ordinary",
+   "rank": ["scalar"],
+   "domain": {"min_exclusive": "0"},
+   "band": null,
+   "places": ["api"],
+   "description": {"en": "Critical energy release rate in pure in-plane sliding (mode II), J/m^2: the area under the pure-mode cohesive curve.", "ko": "순수 면내 미끄럼(모드 II)의 임계 에너지 해방률, J/m^2: 순수 모드 응집 곡선 아래 넓이."}
+  },
+  "mixed_mode_exponent": {
+   "dimension": {},
+   "unit": "1",
+   "menu": ["1"],
+   "kind": "ordinary",
+   "rank": ["scalar"],
+   "domain": {"min": "1"},
+   "band": null,
+   "places": ["api"],
+   "description": {"en": "Exponent eta of the Benzeggagh-Kenane mixed-mode criterion G_c = G_Ic + (G_IIc - G_Ic) B^eta.", "ko": "Benzeggagh-Kenane 혼합 모드 기준 G_c = G_Ic + (G_IIc - G_Ic) B^eta의 지수 eta."}
+  },
+  "control_displacement": {
+   "dimension": {"L": 1},
+   "unit": "m",
+   "menu": ["pm", "nm", "Angstrom", "um", "mm", "cm", "m", "km", "in", "mil"],
+   "kind": "ordinary",
+   "rank": ["scalar"],
+   "domain": null,
+   "band": null,
+   "places": ["api", "result"],
+   "description": {"en": "Controlled displacement of a load step: a weighted sum of nodal displacement components.", "ko": "하중 단계의 제어 변위: 절점 변위 성분의 가중 합."}
+  },
+  "damage": {
+   "dimension": {},
+   "unit": "1",
+   "menu": ["1"],
+   "kind": "fraction",
+   "rank": ["scalar"],
+   "domain": {"min": "0", "max": "1"},
+   "band": null,
+   "places": ["api", "result"],
+   "qualifiers": {"role": ["initial"], "statistic": ["mean"]},
+   "description": {"en": "Damage variable of a cohesive interface: 0 intact, 1 fully separated.", "ko": "응집 계면의 손상 변수: 0은 손상 없음, 1은 완전 분리."}
+  },
+  "interface_separation": {
+   "dimension": {"L": 1},
+   "unit": "m",
+   "menu": ["pm", "nm", "Angstrom", "um", "mm", "cm", "m", "km", "in", "mil"],
+   "kind": "ordinary",
+   "rank": ["vector"],
+   "domain": null,
+   "band": null,
+   "places": ["api", "result"],
+   "description": {"en": "Displacement jump across a cohesive interface in its local [sliding, opening] components.", "ko": "응집 계면을 가로지르는 변위 차, 계면 국소 성분 [미끄럼, 열림]."}
+  },
+  "interface_traction": {
+   "dimension": {"M": 1, "L": -1, "T": -2},
+   "unit": "Pa",
+   "menu": ["Pa", "kPa", "MPa", "GPa", "psi", "ksi"],
+   "kind": "ordinary",
+   "rank": ["vector"],
+   "domain": null,
+   "band": null,
+   "places": ["result"],
+   "hint": false,
+   "description": {"en": "Traction across a cohesive interface in its local [sliding, opening] components (output).", "ko": "응집 계면의 견인력, 계면 국소 성분 [미끄럼, 열림](출력)."}
+  },
+  "load_point_displacement": {
+   "dimension": {"L": 1},
+   "unit": "m",
+   "menu": ["pm", "nm", "Angstrom", "um", "mm", "cm", "m", "km", "in", "mil"],
+   "kind": "ordinary",
+   "rank": ["scalar"],
+   "domain": null,
+   "band": null,
+   "places": ["result"],
+   "description": {"en": "Displacement work-conjugate to a load factor: the load pattern weights times the nodal displacements (output).", "ko": "하중 계수와 일 공액인 변위: 하중 패턴 가중치와 절점 변위의 곱의 합(출력)."}
+  },
+  "delaminated_length": {
+   "dimension": {"L": 1},
+   "unit": "m",
+   "menu": ["pm", "nm", "Angstrom", "um", "mm", "cm", "m", "km", "in", "mil"],
+   "kind": "ordinary",
+   "rank": ["scalar"],
+   "domain": {"min": "0"},
+   "band": null,
+   "places": ["result"],
+   "description": {"en": "Length of a planar cohesive interface that is fully separated, damage 1 (output).", "ko": "평면 응집 계면 중 완전히 분리된(손상 1) 길이(출력)."}
+  },
+  "process_zone_length": {
+   "dimension": {"L": 1},
+   "unit": "m",
+   "menu": ["pm", "nm", "Angstrom", "um", "mm", "cm", "m", "km", "in", "mil"],
+   "kind": "ordinary",
+   "rank": ["scalar"],
+   "domain": {"min": "0"},
+   "band": null,
+   "places": ["result"],
+   "description": {"en": "Length of a planar cohesive interface that is partly damaged, 0 < damage < 1 (output).", "ko": "평면 응집 계면 중 부분 손상된(0 < 손상 < 1) 길이(출력)."}
+  },
+  "dissipated_energy_per_depth": {
+   "dimension": {"M": 1, "L": 1, "T": -2},
+   "unit": "J/m",
+   "menu": ["J/m", "mJ/mm"],
+   "kind": "ordinary",
+   "rank": ["scalar"],
+   "domain": {"min": "0"},
+   "band": null,
+   "places": ["result"],
+   "description": {"en": "Energy dissipated by damage per metre of depth since the start of a load path (output).", "ko": "하중 경로 시작부터 손상으로 소산된 깊이 1 m당 에너지(출력)."}
+  },
+  "external_work_per_depth": {
+   "dimension": {"M": 1, "L": 1, "T": -2},
+   "unit": "J/m",
+   "menu": ["J/m", "mJ/mm"],
+   "kind": "ordinary",
+   "rank": ["scalar"],
+   "domain": null,
+   "band": null,
+   "places": ["result"],
+   "description": {"en": "Signed work of the applied loads per metre of depth since the start of a load path (output).", "ko": "하중 경로 시작부터 가한 하중이 한 깊이 1 m당 부호 있는 일(출력)."}
+  },
+  "substep_count": {
+   "dimension": {},
+   "unit": "1",
+   "menu": ["1"],
+   "kind": "count",
+   "rank": ["scalar"],
+   "domain": {"min": "0"},
+   "band": null,
+   "places": ["result"],
+   "description": {"en": "Number of equal substeps a load step was solved in (output).", "ko": "하중 단계를 나누어 푼 같은 크기의 하위 단계 수(출력)."}
+  },
+  "dissipation_control_substep_count": {
+   "dimension": {},
+   "unit": "1",
+   "menu": ["1"],
+   "kind": "count",
+   "rank": ["scalar"],
+   "domain": {"min": "0"},
+   "band": null,
+   "places": ["result"],
+   "description": {"en": "Number of dissipation-controlled (arc-length) substeps a load step needed (output).", "ko": "하중 단계에 필요했던 소산 제어(호장법) 하위 단계 수(출력)."}
   }
  }
 }

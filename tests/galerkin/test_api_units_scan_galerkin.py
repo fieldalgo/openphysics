@@ -280,6 +280,36 @@ def _frictional_contact_2d():
     return solve_frictional_contact_2d, dict(steps=[step], plane="strain", friction_coefficient=0.3)
 
 
+def _cohesive_law_2d():
+    from galerkin.cohesive_zone2d import CohesiveLaw2D
+    return CohesiveLaw2D, dict(cohesive_stiffness=1e14, cohesive_normal_strength=3e7, cohesive_shear_strength=4e7,
+                               mode_i_fracture_energy=300.0, mode_ii_fracture_energy=600.0, mixed_mode_exponent=2.0)
+
+
+def _cohesive_law_2d_evaluate():
+    law_class, kwargs = _cohesive_law_2d()
+    return law_class(**kwargs).evaluate, dict(interface_separation=[[0.0, 1e-6]], damage=[0.0])
+
+
+def _cohesive_zone_2d():
+    import numpy as np
+    from galerkin.cohesive_zone2d import split_mesh_at_interface, solve_cohesive_zone_2d
+    from galerkin.mesh import Mesh, rectangle_mesh
+    base = rectangle_mesh(4e-3, 2e-3, 4, 2)
+    regions = (base.nodes[base.triangles].mean(axis=1)[:, 1] > 1e-3).astype(int)
+    mesh, interface = split_mesh_at_interface(Mesh(base.nodes, base.triangles, base.boundary, base.boundary_edges,
+                                                   regions, ["lower", "upper"]), lower_region="lower",
+                                              upper_region="upper")
+    law_class, law_kwargs = _cohesive_law_2d()
+    pattern = {("top", 1): 1.0}
+    return solve_cohesive_zone_2d, dict(mesh=mesh, youngs_modulus=7e10, poisson_ratio=0.3, plane="strain",
+                                        interface=interface, cohesive_law=law_class(**law_kwargs),
+                                        prescribed_displacement={("bottom", 0): 0.0, ("bottom", 1): 0.0},
+                                        load_pattern=pattern, control_pattern=pattern,
+                                        control_displacement=[1e-9], initial_damage=np.zeros(4),
+                                        relative_tolerance=1e-8, iteration_limit=30)
+
+
 def _contact_body_3d():
     from galerkin.contact3d import ElasticBody3D
     from galerkin.mesh3d import box_mesh
@@ -1265,6 +1295,10 @@ STRING_CASES = {"galerkin.thermal:solve_steady_heat": _steady_heat,
                 "galerkin.contact2d:ElasticBody2D": _contact_body_2d,
                 "galerkin.contact2d:RigidSurface2D": _rigid_surface_2d,
                 "galerkin.contact2d:solve_frictional_contact_2d": _frictional_contact_2d,
+                # cohesive zone 2D (2026-12-16): the law record, its evaluation and the load-path solver
+                "galerkin.cohesive_zone2d:CohesiveLaw2D": _cohesive_law_2d,
+                "galerkin.cohesive_zone2d:CohesiveLaw2D.evaluate": _cohesive_law_2d_evaluate,
+                "galerkin.cohesive_zone2d:solve_cohesive_zone_2d": _cohesive_zone_2d,
                 # frictionless contact 3D (2026-12-15): the same records for tetrahedral bodies and triangulated surfaces
                 "galerkin.contact3d:ElasticBody3D": _contact_body_3d,
                 "galerkin.contact3d:RigidSurface3D": _rigid_surface_3d,

@@ -70,6 +70,7 @@
       "galerkin.axisymmetric_tm0",
       "galerkin.reduced_basis",
       "galerkin.contact2d",
+      "galerkin.cohesive_zone2d",
       "galerkin.contact3d",
       "galerkin.hyperelasticity3d",
       "galerkin.plasticity3d"
