@@ -435,7 +435,10 @@ a body that reaches far from its supports or has a spring interface, which is no
 and there the model's factorization term (F^1.56, fitted on the cube and the plate) grows faster than
 any run measured at those sizes. The model's effect on the estimate is therefore one-sided: it lowers the
 time of a run whose path is known to be direct and whose E has no table, and leaves every other run's
-time as version 14 gave it before the model. A body that galerkin factors above 10 000 free unknowns is
+time as version 14 gave it before the model. Even such a run can come out above version 14's earlier
+value when it makes very many structure solves (about 1 000 or more, for example the worst count of 50
+over 20 intervals), since its back-substitutions then add up past version 12's structural term times the
+count. A body that galerkin factors above 10 000 free unknowns is
 timed by version 12's term as before; that it is not timed by this model is a limit of the estimate, not
 measured here. The time only warns.
 
