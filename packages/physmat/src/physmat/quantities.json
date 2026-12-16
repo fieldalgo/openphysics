@@ -4187,6 +4187,105 @@
    "places": ["document", "api"],
    "description": {"en": "Share of the squared error estimate that Doerfler marking covers.", "ko": "Dörfler 표시가 덮는 오차 추정 제곱합의 비율."}
   },
+  "volume_fraction": {
+   "dimension": {},
+   "unit": "1",
+   "menu": ["1"],
+   "kind": "ordinary",
+   "rank": ["scalar"],
+   "domain": {"min": "0", "max": "1"},
+   "band": null,
+   "places": ["api", "result"],
+   "description": {"en": "Area-weighted mean material density of a topology-optimization design (the volume constraint).", "ko": "위상 최적화 설계의 넓이 가중 평균 재료 밀도(체적 제약)."}
+  },
+  "design_density": {
+   "dimension": {},
+   "unit": "1",
+   "menu": ["1"],
+   "kind": "ordinary",
+   "rank": ["scalar"],
+   "domain": {"min": "0", "max": "1"},
+   "band": null,
+   "places": ["api", "result"],
+   "description": {"en": "Design variable of a topology optimization, one per element, before the density filter.", "ko": "위상 최적화의 설계 변수, 요소마다 하나, 밀도 필터 전."}
+  },
+  "filter_radius": {
+   "dimension": {"L": 1},
+   "unit": "m",
+   "menu": ["pm", "nm", "Angstrom", "um", "mm", "cm", "m", "km", "in", "mil"],
+   "kind": "ordinary",
+   "rank": ["scalar"],
+   "domain": {"min_exclusive": "0"},
+   "band": null,
+   "places": ["api"],
+   "description": {"en": "Radius of the cone density filter of a topology optimization, in physical length.", "ko": "위상 최적화 원뿔 밀도 필터의 반지름(물리 길이)."}
+  },
+  "penalization_exponent": {
+   "dimension": {},
+   "unit": "1",
+   "menu": ["1"],
+   "kind": "ordinary",
+   "rank": ["scalar"],
+   "domain": {"min": "1"},
+   "band": null,
+   "places": ["api"],
+   "description": {"en": "SIMP exponent p of the stiffness interpolation E_min + rho^p (E_0 - E_min).", "ko": "강성 보간 E_min + rho^p (E_0 - E_min)의 SIMP 지수 p."}
+  },
+  "minimum_stiffness_ratio": {
+   "dimension": {},
+   "unit": "1",
+   "menu": ["1"],
+   "kind": "ordinary",
+   "rank": ["scalar"],
+   "domain": {"min_exclusive": "0", "max_exclusive": "1"},
+   "band": null,
+   "places": ["api"],
+   "description": {"en": "Stiffness of void over that of solid in a topology optimization (E_min / E_0).", "ko": "위상 최적화에서 빈 곳 강성과 고체 강성의 비(E_min / E_0)."}
+  },
+  "move_limit": {
+   "dimension": {},
+   "unit": "1",
+   "menu": ["1"],
+   "kind": "ordinary",
+   "rank": ["scalar"],
+   "domain": {"min_exclusive": "0", "max": "1"},
+   "band": null,
+   "places": ["api"],
+   "description": {"en": "Largest change of a design variable in one optimality-criteria update.", "ko": "최적성 기준 갱신 한 번에서 설계 변수의 최대 변화."}
+  },
+  "filtered_density": {
+   "dimension": {},
+   "unit": "1",
+   "menu": ["1"],
+   "kind": "ordinary",
+   "rank": ["scalar"],
+   "domain": {"min": "0", "max": "1"},
+   "band": null,
+   "places": ["result"],
+   "description": {"en": "Physical material density of an element after the density filter (output).", "ko": "밀도 필터를 거친 요소의 물리 재료 밀도(출력)."}
+  },
+  "compliance_per_depth": {
+   "dimension": {"M": 1, "L": 1, "T": -2},
+   "unit": "J/m",
+   "menu": ["J/m"],
+   "kind": "ordinary",
+   "rank": ["scalar"],
+   "domain": {"min": "0"},
+   "band": null,
+   "places": ["result"],
+   "description": {"en": "Compliance F . u (work of the loads) per metre of depth (output).", "ko": "깊이 1 m당 순응도 F . u(하중이 한 일)(출력)."}
+  },
+  "compliance_sensitivity_per_depth": {
+   "dimension": {"M": 1, "L": 1, "T": -2},
+   "unit": "J/m",
+   "menu": ["J/m"],
+   "kind": "ordinary",
+   "rank": ["scalar"],
+   "domain": null,
+   "band": null,
+   "places": ["result"],
+   "description": {"en": "Derivative of the compliance per metre of depth with respect to one design variable (output).", "ko": "깊이 1 m당 순응도의 설계 변수 하나에 대한 도함수(출력)."}
+  },
   "relative_error_estimate": {
    "dimension": {},
    "unit": "1",
