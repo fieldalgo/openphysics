@@ -31,7 +31,9 @@ import time
 
 import numpy as np
 
-from . import mechanics3d as m3, thermal3d as t3, thermal3d_natural
+from . import mechanics3d as m3
+from . import thermal3d as t3
+from . import thermal3d_natural
 from .diagnostics import DocumentError
 from .registry import PhysicsKind, register
 
@@ -550,7 +552,7 @@ class AcousticModes3DRunResult(_AcousticResult):
         from . import results_common
         vo = results_common.value_object
         return self._summary({
-            "mode_count": int(len(self.frequency)),
+            "mode_count": len(self.frequency),
             "mode_shape_scaling": "largest nodal |p| = 1 Pa; the first node with |p| >= 0.1 Pa is positive",
             "modes": [{"index": j + 1, "frequency": vo(float(fj), "frequency")}
                       for j, fj in enumerate(self.frequency)]})
