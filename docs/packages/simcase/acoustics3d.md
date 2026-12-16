@@ -110,7 +110,8 @@ layouts as unsupported; read `fields.npz`.
 
 ## Validation
 
-`tests/simcase/test_acoustics3d_documents.py` holds the checks registered before implementation (2026-12-16; one
+`tests/simcase/test_acoustics3d_documents.py` and, for A7,
+[`test_crosscheck_skfem_acoustics3d_documents.py`](../../reference-comparisons.md#acoustic-pressure-and-modes-of-a-3d-fluid) hold the checks registered before implementation (2026-12-16; one
 amendment before any measurement replaced the engine's unit-modal-mass shapes by the scaled shapes above,
 whose unit is Pa). Air c = 343 m/s, ρ = 1.2 kg/m³. Measured on Linux, 2026-12-16:
 

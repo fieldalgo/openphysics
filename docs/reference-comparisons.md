@@ -271,6 +271,22 @@ is gated on main (`test_cavity3d_mesh_route_main.py`).
 | (a) empty PEC cube | the five k² nearest the target | 1e-9 | passed (5.5e-14) |
 | (b) slab-loaded cube | the six k² nearest the target | 1e-9 | passed (9.8e-14) |
 
+### Acoustic pressure and modes of a 3D fluid
+
+`tests/simcase/test_crosscheck_skfem_acoustics3d_documents.py` compares `acoustics.pressure3d` and `acoustics.modes3d`,
+run through `simcase.run`, with scikit-fem `ElementTetP1` assembling its own stiffness ∫(1/ρ)∇p·∇q, mass
+∫pq/(ρc²), impedance face mass and velocity load on the same 50 mm meshes (air, c = 343 m/s, ρ = 1.2 kg/m³).
+Its thresholds were fixed before measuring. The duct example (velocity 1 mm/s at z0, Z = ρc at z1, 200 and
+343 Hz) is solved with scikit-fem's matrices; the rigid 0.5 × 0.4 × 0.3 m box's seven lowest eigenpairs come
+from a dense `eigh`. These are code-to-code checks; the analytic convergence is in
+`test_acoustics3d_documents.py` ([3D acoustics](packages/simcase/acoustics3d.md#validation)).
+
+| Check | Comparison | Gate | Result |
+|---|---|---|---|
+| duct pressure | max \|p_ref − p\| / max \|p\| over both frequencies | 1e-9 | passed (1.0e-14) |
+| box frequencies | the six nonzero of the seven lowest, relative | 1e-9 | passed (7.7e-15) |
+| box shapes | per mode, 1 − the mass-weighted cosine with scikit-fem's mode | 1e-8 | passed (3.1e-15) |
+
 ## Element definitions
 
 [symfem](https://github.com/mscroggs/symfem) builds finite elements from their

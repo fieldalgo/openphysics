@@ -103,7 +103,8 @@ box.acoustic_pressure             # (7, N) 실수 모드, 각각 가장 큰 |p|�
 
 ## 검증
 
-`tests/simcase/test_acoustics3d_documents.py`에 구현 전에 등록한 검사가 있습니다(2026-12-16; 측정 전 덧붙임 하나로 엔진의
+`tests/simcase/test_acoustics3d_documents.py`와 A7의
+[`test_crosscheck_skfem_acoustics3d_documents.py`](../../reference-comparisons.md#3d-유체의-음압과-음향-모드)에 구현 전에 등록한 검사가 있습니다(2026-12-16; 측정 전 덧붙임 하나로 엔진의
 단위 모드 질량 모드를 위의 비례 조정 모드로 바꿈, 단위는 Pa). 공기 c = 343 m/s, ρ = 1.2 kg/m³. Linux에서
 2026-12-16에 측정:
 
