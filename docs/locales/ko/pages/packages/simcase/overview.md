@@ -30,6 +30,7 @@ python -m simcase geometry model.json                     # 버전 1 형상 블�
 | `em.driven3d` | `mesh.element_size`로 메싱한 `3d` 구성 요소에서 직사각형 TE10 포트가 있는 구동 3D 도파관: 포트 산란 행렬(exp(−iωt)), 요소 차수 1 또는 2 | — | [구동 도파관 문서](em_driven3d.md) |
 | `em.eddy_current_axisymmetric` | `axisymmetric` 구성 요소에서 도체 회전체 위 다발 코일의 임피던스 행렬 Z = R − iωL, 주파수 하나 또는 여러 개(exp(−iωt)) | `coil_cylinder_impedance` | [축대칭 전자기 문서](em_axisymmetric.md) |
 | `em.tm0_axisymmetric` | `axisymmetric` 구성 요소에서 동축·방사형 포트의 TM0 산란 파라미터, 빈 영역인 완전 도체, 선택적 열린 구(exp(−iωt)) | `tm0_coax_slab` | [축대칭 전자기 문서](em_axisymmetric.md) |
+| `em.electrostatics2d` | `2d` 또는 `axisymmetric` 구성 요소의 재료 영역에서 정전기: 선형 유전체 안의 지정 전위 도체(키 순서가 공유 모서리를 정함); 도체별 전하와 저장 에너지; P1 | `em_electrostatics_two_layer_capacitor`, `em_electrostatics_coax_axisymmetric` | [2D 정전기 문서](em_electrostatics2d.md) |
 | `flow.stokes2d` | `2d` 또는 `axisymmetric` 구성 요소의 재료 영역에서 정상 크리핑(Stokes) 유동: 지정 속도(키 순서가 공유 모서리를 정함), 견인, 체적력; Taylor–Hood P2–P1 | `flow_channel_post`, `flow_pipe_axisymmetric` | [2D 유동 문서](flow2d.md) |
 | `flow.navier_stokes2d` | 같은 문서에 `mass_density`를 더한 정상 Navier–Stokes 유동: Stokes 유동에서 시작하는 Picard, 이어서 Newton | `flow_lid_cavity` | [2D 유동 문서](flow2d.md) |
 | `electric.steady2d` | 정상 전기전도: 균질 직사각형, 또는 형상 블록의 재료 영역 | `electric_rectangle` | [JSON/CLI](electric_joule.md) |

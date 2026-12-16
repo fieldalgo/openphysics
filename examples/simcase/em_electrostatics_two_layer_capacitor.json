@@ -1,0 +1,32 @@
+{
+  "openphysics": "0.3",
+  "name": "Parallel-plate capacitor with two dielectric layers",
+  "geometry": {
+    "version": 1,
+    "components": {
+      "capacitor": {
+        "dimension": "2d",
+        "length_unit": "mm",
+        "depth": "10 mm",
+        "domain": {"xmin": 0, "xmax": 4, "ymin": 0, "ymax": 2},
+        "background": {"material": "air"},
+        "features": [
+          {"name": "substrate", "type": "rect", "x": 0, "y": 0, "w": 4, "h": 1, "material": "substrate"}
+        ]
+      }
+    }
+  },
+  "materials": {
+    "air": {"relative_permittivity": 1},
+    "substrate": {"relative_permittivity": 4.4, "source": "document value (a glass-epoxy laminate)"}
+  },
+  "physics": {
+    "field": {
+      "type": "em.electrostatics2d",
+      "prescribed_electric_potential": {"bottom": "0 V", "top": "5 V"}
+    }
+  },
+  "mesh": {"element_size": "0.25 mm"},
+  "study": {"type": "single"},
+  "results": {"save_fields": true, "plots": false}
+}

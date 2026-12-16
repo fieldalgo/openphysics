@@ -1,0 +1,109 @@
+# 2D electrostatics documents (`em.electrostatics2d`)
+
+[한국어](../../locales/ko/pages/packages/simcase/em_electrostatics2d.md)
+
+`em.electrostatics2d` solves the electrostatic potential of conductors held at fixed potentials in
+linear dielectrics, on the material regions of one version 1 component: `2d` (per metre of depth,
+with totals for the component's `depth`) or `axisymmetric` ((r, z), totals over the full
+revolution). The solve is galerkin's [`solve_electrostatics`](../galerkin/electrostatics.md)
+(axisymmetric: [the 2πr form](../galerkin/electrostatics_axisymmetric.md)) on linear (P1)
+triangles: `−div(ε0 εr grad V) = 0`, with no free charge.
+
+```json
+{
+  "openphysics": "0.3",
+  "name": "Parallel-plate capacitor with two dielectric layers",
+  "geometry": {"version": 1, "components": {"capacitor": {
+    "dimension": "2d", "length_unit": "mm", "depth": "10 mm",
+    "domain": {"xmin": 0, "xmax": 4, "ymin": 0, "ymax": 2},
+    "background": {"material": "air"},
+    "features": [{"name": "substrate", "type": "rect", "x": 0, "y": 0, "w": 4, "h": 1,
+                  "material": "substrate"}]}}},
+  "materials": {"air": {"relative_permittivity": 1}, "substrate": {"relative_permittivity": 4.4}},
+  "physics": {"field": {
+    "type": "em.electrostatics2d",
+    "prescribed_electric_potential": {"bottom": "0 V", "top": "5 V"}}},
+  "mesh": {"element_size": "0.25 mm"}
+}
+```
+
+This is `examples/simcase/em_electrostatics_two_layer_capacitor.json`;
+`examples/simcase/em_electrostatics_coax_axisymmetric.json` is a section of a coaxial capacitor on an
+axisymmetric component (inner radius 1 mm at 1 V, outer radius 2 mm at 0 V).
+
+## Input
+
+- **Geometry**: one version 1 component, `2d` or `axisymmetric`, with a background material (the
+  dielectric). A void feature (`material: null`) is a hole; its border is the boundary `outer`, an
+  electrode when it is named. The mesh is the region mesh of the heat documents
+  (`mesh.element_size`, `minimum_angle`, `controls`).
+- **Materials**: local records or `"physmat:vacuum"`. `relative_permittivity`, real and > 0, per
+  region; default 1 (vacuum). A complex permittivity is refused: this is a static, lossless solve.
+- **`prescribed_electric_potential`** (at least one name): `{boundary: volts}`. Each name is one
+  conductor, the nodes of its mesh edges held at that potential; the summary gives the charge on
+  each. A boundary name is a side of the domain, a `boundary_tags` tag, `outer` or an exterior
+  boundary selection.
+- A boundary that no name holds is **insulated** (zero normal electric flux density D); each one is
+  reported as `I-DEFAULT-BOUNDARY` at `physics.<n>.prescribed_electric_potential.<boundary>`.
+- On an axisymmetric component the symmetry axis is not a boundary (its regularity is natural), and
+  a name `axis` is refused.
+
+## Shared nodes: the order of `prescribed_electric_potential` decides
+
+**A node that two names both hold takes the potential of the name written first in the
+document;** the later conductor leaves it out. Such nodes are the corners where two electrodes on
+adjacent sides meet. galerkin itself refuses two conductors that share a node. The summary's
+`corner_nodes_taken_from` says, for each name, how many of its nodes another name kept
+(`{"bottom": {"left": 1}}` when `left` is written first). JSON objects keep their key order when
+simcase reads and writes them.
+
+## Not taken in documents
+
+galerkin's solve takes more than a document gives; these keys are refused by name (`E-CONTRACT`):
+`free_charge_density`, `element_order` (P1 only), `open_boundary`, `capacitance_matrix`. Use
+`galerkin.electrostatics` directly for them.
+
+## Refusals
+
+Before the solve: no `prescribed_electric_potential` (`E-KEY-MISSING`); an unknown boundary name
+(`E-SELECTION-UNKNOWN`); the axis; an interior selection; a complex (`E-VALUE-FORM`) or non-positive
+(`E-DOMAIN`) permittivity; a material that is neither local nor `"physmat:vacuum"`
+(`E-MATERIAL-UNKNOWN`); a void background; a flat geometry block; a study other than
+`{"type": "single"}`; `results.plots`. After meshing: a name with no mesh edge
+(`E-SELECTION-UNKNOWN`), a name all of whose nodes an earlier name holds, and galerkin's own refusals
+at `physics.<n>` (`E-CONTRACT`) in its words.
+
+## Results
+
+`result_format` `em.electrostatics2d-result-v1`, `field_layout` `em-electrostatics2d-p1-v1` (planar)
+or `em-electrostatics-axisymmetric-p1-v1`. `fields.npz`:
+
+| Array | Shape | Unit / meaning |
+|---|---|---|
+| `node_coordinates` | (N, 2) | m; (x, y), or (r, z) |
+| `triangles`, `triangle_regions` | (M, 3), (M,) | connectivity; region index (`region_names` in the summary) |
+| `electric_potential` | (N,) | V at the nodes |
+| `electric_field` | (M, 2) | V/m per triangle |
+| `electric_flux_density` | (M, 2) | C/m² per triangle (D = ε0 εr E) |
+| `relative_permittivity` | (M,) | per triangle |
+
+The summary gives each conductor's node count and potential, `corner_nodes_taken_from`, the minimum
+and maximum potential, the largest |E|, and the charge on each conductor and the stored energy:
+`charge_per_depth` (C/m) and `stored_energy_per_depth` (J/m) with `charge` (C) and `stored_energy`
+(J) for the component's depth on a planar component; `charge` and `stored_energy` over the
+revolution on an axisymmetric one. The capacitance of two conductors is the charge over the
+potential difference. Studio does not open these documents.
+
+## Validation (2026-12-16)
+
+Registered before the implementation; `tests/simcase/test_em_electrostatics2d.py`.
+
+| Check | Result |
+|---|---|
+| E1: `run` against a direct galerkin call on the mesh `run` passed, with the test's own arguments; SHA-256 of potential, E, D, εr and the charges | equal: both shipped documents |
+| E2: closed forms P1 holds exactly, to 1e-10 of their scales: the two-layer plate capacitor (nodal potential, charge per depth V0 W / (d1/(ε0ε1) + d2/(ε0ε2)), energy, depth totals); the shared corner, both key orders | met |
+| E3: coaxial capacitor (a = 1 mm, b = 2 mm, L = 4 mm, εr = 4) against Q = 2π ε0 εr L V0 / ln(b/a) and V = V0 ln(b/r)/ln(b/a): at h = 0.05 mm, \|ΔQ\|/Q ≤ 1e-3 and max \|ΔV\| ≤ 1e-3 V0; order ≥ 1.8 | met: \|ΔQ\|/Q 6.4e-4, 1.6e-4, 4.0e-5 at 0.2, 0.1, 0.05 mm (order 2.00); max \|ΔV\|/V0 8.9e-5 at 0.05 mm |
+| E4: each refusal above, by code and path, the engine not called | met |
+| E5: `save` writes `summary.json`, `model.json`, `log.txt`, `fields.npz`, and refuses a second save into the same directory | met |
+
+Not verified: Studio, VTU export, installed wheels, macOS and Windows.

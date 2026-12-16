@@ -1,0 +1,27 @@
+{
+  "openphysics": "0.3",
+  "name": "Coaxial capacitor section",
+  "geometry": {
+    "version": 1,
+    "components": {
+      "coax": {
+        "dimension": "axisymmetric",
+        "length_unit": "mm",
+        "domain": {"xmin": 1, "xmax": 2, "ymin": 0, "ymax": 4},
+        "background": {"material": "ptfe"}
+      }
+    }
+  },
+  "materials": {
+    "ptfe": {"relative_permittivity": 2.1, "source": "document value (PTFE)"}
+  },
+  "physics": {
+    "field": {
+      "type": "em.electrostatics2d",
+      "prescribed_electric_potential": {"left": "1 V", "right": "0 V"}
+    }
+  },
+  "mesh": {"element_size": "0.1 mm"},
+  "study": {"type": "single"},
+  "results": {"save_fields": true, "plots": false}
+}
