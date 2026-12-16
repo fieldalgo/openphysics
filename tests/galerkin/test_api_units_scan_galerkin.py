@@ -1213,7 +1213,22 @@ def _transfer_conservative():
                                        outside_distance_limit={0: 1e-6})
 
 
+def _phase_change_heat():
+    import numpy as np
+    from galerkin.mesh import rectangle_mesh
+    from galerkin.phase_change import solve_phase_change_heat
+    mesh = rectangle_mesh(1.0, 1.0, 2, 2)
+    return solve_phase_change_heat, dict(mesh=mesh, thermal_conductivity=2.0, volumetric_heat_capacity=3.0,
+                                         volumetric_latent_heat=10.0, solidus_temperature=272.0,
+                                         liquidus_temperature=274.0, time=np.array([0.0, 1.0]),
+                                         initial_temperature=np.full(9, 270.0), prescribed_temperature={0: 270.0},
+                                         heat_source_density=5.0, inward_heat_flux={"right": 3.0},
+                                         convection={"top": (2.0, 280.0)})
+
+
 STRING_CASES = {"galerkin.thermal:solve_steady_heat": _steady_heat,
+                # phase change by the enthalpy method (2026-12-16)
+                "galerkin.phase_change:solve_phase_change_heat": _phase_change_heat,
                 # periodic unit-cell homogenization (2026-12-15)
                 "galerkin.homogenization:homogenize_conductivity": _homogenize_conductivity,
                 "galerkin.homogenization:homogenize_elasticity": _homogenize_elasticity,

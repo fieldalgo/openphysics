@@ -413,6 +413,8 @@ Selected menus:
 | `activation_energy` (Arrhenius Q) | J/mol | `J/mol kJ/mol` |
 | `turn_count` (turns of a stranded coil; a count > 0) | 1 | a bare whole number |
 | `outside_distance_limit` (how far a point may lie outside its body's source mesh in a [field transfer](../galerkin/coupling.md#transfer-between-tetrahedral-meshes); at least 0) | m | `pm nm Angstrom um mm cm m km in mil` |
+| `volumetric_latent_heat` (latent heat of melting per unit volume, ρL, for [phase change](../galerkin/phase_change.md); at least 0) | J/m^3 | `J/m^3 MJ/m^3` |
+| `solidus_temperature`, `liquidus_temperature` (where a [phase-change](../galerkin/phase_change.md) material is wholly solid or wholly liquid) | K | `K mK degC` |
 | `propagation_loss` | dB/m | `dB/m dB/cm dB/mm` |
 | `relative_humidity` | 1 | a bare number, `%` |
 

@@ -43,6 +43,7 @@ Python and JSON/CLI support rectangular and region models. Studio supports recta
 - [Radiation exchange between surfaces of 3D enclosures, steady (Python)](../packages/galerkin/enclosure_radiation_3d.md)
 - [Temperature-dependent conductivity k(T), steady 2D and 3D (Python)](../packages/galerkin/thermal_nonlinear_conductivity.md)
 - [Transient heat on a fixed P1 mesh](../packages/galerkin/transient_heat.md)
+- [Solid–liquid phase change by the enthalpy method, transient 1D and 2D (Python)](../packages/galerkin/phase_change.md)
 - [Piecewise-constant materials on named regions](../packages/galerkin/multimaterial.md)
 
 
