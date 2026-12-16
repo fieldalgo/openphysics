@@ -177,13 +177,17 @@ The registered study's results are in [the validation results](#validation-resul
 
 Engine as measured: this module at the commit that adds the closing band (the registration's second
 amendment); every registered run used it. The first launch, on the engine without the band, stopped in
-ENF (n_t = 8, 16) and in the unloading run; its finished runs were discarded without evaluation.
+ENF (n_t = 8, 16) and in the unloading run; its three finished runs were discarded without evaluation
+(only their log lines were seen). The measured module's code has sha256 d915080b…9cff; the committed file
+differs from it only in the module docstring. The first amendment, before measurement, loosened the
+bitwise check of damage at the return to δ₁ to 1e-12 after a smoke test, and disclosed a 0.45 % snap-back
+drop seen on the ENF n_t = 4 geometry before the registered runs.
 
 | Criterion | Registered | Result | Verdict |
 |---|---|---|---|
 | M1 law: area = G_Ic + (G_IIc − G_Ic)B^η, peak = Kδ₀ (B = 0 … 1) | 1e-9, 1e-12 | ≤ 2.8e-13, ≤ 1.1e-16 | met |
 | M2 tangent vs central differences, 2000 states | ≤ 1e-6 K | 2.8e-9 K | met |
-| M3 unloading is secant, damage unchanged | 1e-12 | exact (9 openings beyond the band; at zero opening the band's closing traction −dKε/4) | met (narrowed by the band) |
+| M3 unloading is secant, damage unchanged | 1e-12 | exact at the 9 openings beyond the band; at zero opening the traction is −dKε/4 = −74 989 Pa (d = 0.99985) instead of 0 | met on the criterion narrowed by the second amendment (the band; after the first launch, before any verdict) |
 | D1 DCB first-step compliance vs same-mesh LEFM, n_t = 4/8/16 | ≤ 0.5 % | +0.046 / +0.057 / +0.065 % | met |
 | D2 DCB P_max / P_c,LEFM(a₀), n_t = 8/16 | [0.90, 1.02] | 0.916 / 0.925 | met |
 | D3 DCB propagation vs same-mesh LEFM, n_t = 8/16 | ≤ 2 % | 2.25 % / 0.57 % | registered, not met (n_t = 8) |
@@ -198,7 +202,7 @@ ENF (n_t = 8, 16) and in the unloading run; its finished runs were discarded wit
 | N4 ENF load-point deflection drops after the peak, n_t = 4/8/16 | ≥ 0.5 % | 0.78 / 0.20 / 0.10 % (LEFM: 3.8 / 2.2 / 1.8 %) | registered, not met (n_t = 8, 16) |
 | E1 W − U − D, DCB and ENF (n_t = 16) | ≤ 0.5 % of D | 1.0e-4, 6.5e-5 | met |
 | E2 D increment vs G_c × new crack length (DCB 16.4 mm, ENF 10.8 mm) | ≤ 3 % | −0.22 %, −0.23 % (W − U: −0.22 %, −0.23 %) | met |
-| I irreversibility under unloading and reloading, n_t = 8 | I1–I4 | the run stopped at its first reload step from δ = 0 | registered, not decidable |
+| I irreversibility under unloading and reloading, n_t = 8 | I1–I4 (I3: \|P(0)\| ≤ 1e-6 P_max) | the run stopped at its first reload step from δ = 0; post hoc to δ = 0: \|P(0)\| = 1.05e-4 P_max | registered, not decidable (I3's second clause would be registered, not met) |
 | C every registered run finishes | — | all but the unloading run; dissipation-controlled substeps: DCB n_t = 4/8 60/48, step-halving run 128, others 0 | registered, not met |
 
 What the numbers say:
