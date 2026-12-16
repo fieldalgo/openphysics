@@ -1,0 +1,9 @@
+# Added
+
+## English
+
+- `simcase`: **`em.magnetostatics2d` documents: conductors carrying steady currents in linear magnetic media on the material regions of a `2d` (A_z) or `axisymmetric` (A_phi) component**, solved with galerkin's P1 magnetostatic solver. Materials give a real `relative_permeability` (default 1); the physics entry gives `conductors` (`{name: {region, current}}`, the total current spread over the region) and `prescribed_magnetic_vector_potential` (`{boundary: Wb/m}`, flux walls; required on a planar component); other boundaries are natural and reported. **A node two names share takes the value of the name written first**; the summary counts these nodes. Results: A, B, H, the current density, the magnetic energy and each conductor's flux linkage and secant inductance (per depth with totals for the depth, or over the revolution). Current density, B–H materials, magnets, `element_order`, a gauge node and the inductance matrix are refused by name. Examples `em_magnetostatics_busbar_pair.json` and `em_magnetostatics_solenoid_axisymmetric.json` ([details](docs/packages/simcase/em_magnetostatics2d.md)).
+
+## 한국어
+
+- `simcase`: **`em.magnetostatics2d` 문서: `2d`(A_z) 또는 `axisymmetric`(A_phi) 구성 요소의 재료 영역에서 선형 자성 매질 안의 정상 전류 도체**를 galerkin의 P1 정자기 풀이기로 풉니다. 재료는 실수 `relative_permeability`(기본값 1), 물리 항목은 `conductors`(`{이름: {region, current}}`, 전체 전류를 영역에 고르게)와 `prescribed_magnetic_vector_potential`(`{경계: Wb/m}`, 자속 벽; 평면에서는 필수)을 줍니다. 나머지 경계는 자연 조건이며 알립니다. **두 이름이 함께 갖는 절점은 먼저 적힌 이름의 값을 받고**, 요약이 그런 절점을 셉니다. 결과: A, B, H, 전류 밀도, 자기 에너지, 도체별 자속 쇄교와 할선 인덕턴스(깊이당과 깊이 합계, 또는 회전 전체). 전류 밀도, B–H 재료, 자석, `element_order`, 게이지 절점, 인덕턴스 행렬은 이름으로 거부합니다. 예제 `em_magnetostatics_busbar_pair.json`, `em_magnetostatics_solenoid_axisymmetric.json`([자세히](packages/simcase/em_magnetostatics2d.md)).
