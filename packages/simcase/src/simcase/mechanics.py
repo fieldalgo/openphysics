@@ -175,6 +175,7 @@ def mechanics_slots():
                             'this release; give linear_expansion_coefficient')]
         else:
             out += [refused(key, _NO_THERMAL_STAGE) for key in HEAT_KEYS]
+        out += crack_slots(kind, p)
     reads = {ELASTIC: ['youngs_modulus', 'poisson_ratio'],
              THERMOELASTIC: ['youngs_modulus', 'poisson_ratio', 'linear_expansion_coefficient', 'thermal_conductivity']}
     results = {'save_fields': True, 'plots': False}
@@ -190,6 +191,179 @@ def mechanics_slots():
             {'pattern': 'study', 'kind': 'override', 'default': {'type': 'single'},
              'default_reason': 'structural default: one static solve'}]
     return tuple(out)
+
+
+# -- edge crack (crack-tip post-processing) -------------------------------------------------------
+
+EDGE_CRACK = 'edge_crack'
+#: the inward crack direction of an edge crack from each side
+CRACK_DIRECTIONS = {'left': (1.0, 0.0), 'right': (-1.0, 0.0), 'bottom': (0.0, 1.0), 'top': (0.0, -1.0)}
+#: the crack-face notch: the copied crack-line nodes move this fraction of the smaller grid spacing off the
+#: crack line (galerkin refuses coincident nodes; galerkin.fracture counts a face within 1e-6 of the tip
+#: element size as a crack face)
+CRACK_NOTCH = 1e-7
+_GRID = 1e-9                     # a mouth or tip within this fraction of a grid spacing of a grid line
+_CRACK_THERMAL = ('edge_crack: crack-tip post-processing reads mechanics.elasticity2d rectangles in this release; '
+                  'a thermoelastic crack is not supported yet')
+
+
+def crack_slots(kind, p):
+    """The ``edge_crack`` entry of an elasticity rectangle (refused by name on a thermoelastic one)."""
+    if kind == THERMOELASTIC:
+        return [{'pattern': f'{p}.{EDGE_CRACK}', 'kind': 'refused', 'code': 'E-CONTRACT', 'message': _CRACK_THERMAL}]
+    c = f'{p}.{EDGE_CRACK}'
+    return [{'pattern': c, 'kind': 'structural', 'forms': ['OBJECT']},
+            {'pattern': f'{c}.side', 'kind': 'enum', 'values': list(CRACK_DIRECTIONS), 'required': True},
+            {'pattern': f'{c}.mouth_position', 'kind': 'quantity', 'quantity': 'position', 'forms': ['SL', 'TA'],
+             'required': True},
+            {'pattern': f'{c}.length', 'kind': 'quantity', 'quantity': 'length', 'forms': ['QS', 'AV'],
+             'required': True},
+            {'pattern': f'{c}.integration_annulus_radii', 'kind': 'quantity', 'quantity': 'integration_annulus_radii',
+             'forms': ['TA'], 'required': True}]
+
+
+def _grid_index(value, origin, spacing, count, path, what):
+    """The grid line index of ``value``; refused unless it is a grid line within ``_GRID`` of a spacing."""
+    index = (value - origin) / spacing
+    nearest = int(round(index))
+    if abs(index - nearest) > _GRID or not 0 <= nearest <= count:
+        _refuse(f'{path}: the {what} must lie on a grid line of mesh.subdivision_count (spacing '
+                f'{spacing:.12g} m from {origin:.12g} m); got {value:.12g} m', path, 'E-DOMAIN')
+    return nearest
+
+
+def crack_geometry(doc):
+    """The validated edge crack of an elasticity rectangle, or None: ``dict(side, direction, mouth, tip,
+    radii)`` with grid indices ``mouth_index``/``tip_index`` (i, j) and SI coordinates."""
+    name, p = next(iter(doc.si['physics'].items()))
+    crack = p.get(EDGE_CRACK)
+    if crack is None:
+        return None
+    path = f'physics.{name}.{EDGE_CRACK}'
+    grid = views.rectangle_mesh(doc, 'corners')
+    (x0, y0), (w, h), (nx, ny) = grid.origin, grid.lengths, grid.subdivisions
+    dx, dy = w / nx, h / ny
+    side = crack['side']
+    direction = CRACK_DIRECTIONS[side]
+    mouth = [float(v) for v in crack['mouth_position']]
+    if len(mouth) != 2:
+        _refuse(f'{path}.mouth_position: an [x, y] position of two entries', f'{path}.mouth_position', 'E-VALUE-FORM')
+    i = _grid_index(mouth[0], x0, dx, nx, f'{path}.mouth_position', 'mouth x')
+    j = _grid_index(mouth[1], y0, dy, ny, f'{path}.mouth_position', 'mouth y')
+    on_side = {'left': i == 0, 'right': i == nx, 'bottom': j == 0, 'top': j == ny}[side]
+    corner = (i in (0, nx)) and (j in (0, ny))
+    if not on_side or corner:
+        _refuse(f'{path}.mouth_position: the mouth must be a grid node of side {side!r} other than a corner',
+                f'{path}.mouth_position', 'E-DOMAIN')
+    length = float(crack['length'])
+    if not length > 0:
+        _refuse(f'{path}.length: expected a positive crack length', f'{path}.length', 'E-DOMAIN')
+    spacing = dx if direction[1] == 0 else dy
+    steps = length / spacing
+    n = int(round(steps))
+    if abs(steps - n) > _GRID or n < 1:
+        _refuse(f'{path}.length: the crack length must be a whole number of grid spacings ({spacing:.12g} m)',
+                f'{path}.length', 'E-DOMAIN')
+    ti, tj = i + n * int(direction[0]), j + n * int(direction[1])
+    if not (0 < ti < nx if direction[1] == 0 else 0 < tj < ny):
+        _refuse(f'{path}.length: the tip must lie inside the rectangle (the crack may not reach the opposite side)',
+                f'{path}.length', 'E-DOMAIN')
+    tip = (x0 + ti * dx, y0 + tj * dy)
+    radii = np.asarray(crack['integration_annulus_radii'], dtype=float)
+    where = f'{path}.integration_annulus_radii'
+    if radii.ndim != 2 or radii.shape[1] != 2 or len(radii) == 0:
+        _refuse(f'{where}: one or more [r_in, r_out] pairs (values [[r_in, r_out], ...])', where, 'E-VALUE-FORM')
+    diagonal = float(np.hypot(dx, dy))
+    # the disc r < r_out may meet the boundary only along the crack faces: the distance to every side
+    reach = min(tip[0] - x0, x0 + w - tip[0], tip[1] - y0, y0 + h - tip[1])
+    for r_in, r_out in radii.tolist():
+        if not r_in > diagonal:
+            _refuse(f'{where}: r_in {r_in:.12g} m must exceed the grid cell diagonal {diagonal:.12g} m (the largest '
+                    'edge of the triangles at the tip)', where, 'E-DOMAIN')
+        if not r_out > r_in:
+            _refuse(f'{where}: r_out must exceed r_in (got {r_in:.12g} m, {r_out:.12g} m)', where, 'E-DOMAIN')
+        if not r_out < reach:
+            _refuse(f'{where}: r_out {r_out:.12g} m must stay below the distance from the tip to the nearest side '
+                    f'({reach:.12g} m)', where, 'E-DOMAIN')
+    return dict(side=side, direction=direction, mouth=(x0 + i * dx, y0 + j * dy), tip=tip, mouth_index=(i, j),
+                tip_index=(ti, tj), steps=n, radii=radii, grid=(nx, ny), spacing=(dx, dy))
+
+
+def validate_crack_03(doc, path, p):
+    """The edge crack's own checks and the load conditions it needs (an elasticity rectangle)."""
+    crack = crack_geometry(doc)
+    if crack is None:
+        return
+    side = crack['side']
+    if side in p['prescribed_displacement']:
+        _refuse(f'{path}.{EDGE_CRACK}.side: the crack mouth side {side!r} has a prescribed displacement; a crack '
+                'opens from a traction-free or loaded side', f'{path}.{EDGE_CRACK}.side')
+    body = p.get('body_force_density')
+    if body is not None and any(float(v) != 0 for v in body):
+        _refuse(f'{path}.body_force_density: the J-integral needs no body force around the tip; an edge crack '
+                'takes none', f'{path}.body_force_density')
+
+
+def cut_edge_crack(mesh, crack):
+    """The rectangle ``mesh`` (``galerkin.rectangle_mesh`` node order) with a slit from the mouth to the tip.
+
+    The crack-line nodes behind the tip are copied for the triangles on the negative side of the crack
+    (normal n = (-d_y, d_x)); the copies move ``CRACK_NOTCH`` of the smaller grid spacing along -n. The
+    mouth side's node and edge tags take the mouth copy in place of the mouth on the negative side's edge;
+    the crack faces are tagged ``crack`` (no load)."""
+    from galerkin import Mesh
+    nx, _ = crack['grid']
+    (i, j), (di, dj), n = crack['mouth_index'], crack['direction'], crack['steps']
+    line = np.array([(j + k * int(dj)) * (nx + 1) + (i + k * int(di)) for k in range(n)], dtype=int)
+    nodes = np.array(mesh.nodes, dtype=float, copy=True)
+    tris = np.array(mesh.triangles, dtype=int, copy=True)
+    normal = np.array([-dj, di])
+    centroids = nodes[tris].mean(axis=1)
+    negative = (centroids - nodes[line[0]]) @ normal < 0
+    copies = nodes[line] - CRACK_NOTCH * min(crack['spacing']) * normal
+    mapping = np.arange(len(nodes))
+    mapping[line] = len(nodes) + np.arange(n)
+    tris[negative] = mapping[tris[negative]]
+    nodes = np.vstack([nodes, copies])
+    side, mouth, mouth_copy = crack['side'], int(line[0]), len(mesh.nodes)
+    boundary = {tag: np.array(ids, dtype=int, copy=True) for tag, ids in mesh.boundary.items()}
+    edges = {tag: np.array(e, dtype=int, copy=True) for tag, e in mesh.boundary_edges.items()}
+    # the side edge at the mouth on the negative side now ends at the copy
+    side_edges = edges[side]
+    at_mouth = np.flatnonzero((side_edges == mouth).any(axis=1))
+    for row in at_mouth:
+        other = side_edges[row][side_edges[row] != mouth][0]
+        if (nodes[other] - nodes[mouth]) @ normal < 0:
+            side_edges[row][side_edges[row] == mouth] = mouth_copy
+    boundary[side] = np.sort(np.append(boundary[side], mouth_copy))
+    upper = np.column_stack([line, np.append(line[1:], -1)])[:-1]
+    lower = mapping[upper]
+    tip = (j + n * int(dj)) * (nx + 1) + (i + n * int(di))
+    faces = np.vstack([upper, lower, [[line[-1], tip]], [[mapping[line[-1]], tip]]])
+    boundary['crack'] = np.unique(faces)
+    edges['crack'] = faces
+    return Mesh(nodes, tris, boundary, edges), int(tip)
+
+
+def crack_tip_block(mesh, solved, inputs, crack, tip):
+    """``galerkin.fracture.crack_tip_integrals`` at the tip of the cut mesh, as the summary's ``crack_tip``."""
+    from galerkin.fracture import crack_tip_integrals
+    r = crack_tip_integrals(solved, mesh, position=np.array(mesh.nodes[tip]), crack_direction=np.array(crack['direction']),
+                            youngs_modulus=inputs['youngs_modulus'], poisson_ratio=inputs['poisson_ratio'],
+                            plane=inputs['plane'], integration_annulus_radii=crack['radii'],
+                            body_force_density=inputs['body_force_density'], traction=inputs['traction'] or {})
+    ta = results_common.tagged_array
+    return r, {'side': crack['side'], 'position': ta([float(v) for v in mesh.nodes[tip]], 'position'),
+               'crack_direction': [float(v) for v in crack['direction']],
+               'integration_annulus_radii': {'unit': ta([], 'integration_annulus_radii')['unit'],
+                                             'values': [[float(a), float(b)] for a, b in crack['radii']]},
+               'j_integral': ta(r.j_integral.tolist(), 'j_integral'),
+               'opening_stress_intensity_factor': ta(r.opening_stress_intensity_factor.tolist(),
+                                                     'opening_stress_intensity_factor'),
+               'sliding_stress_intensity_factor': ta(r.sliding_stress_intensity_factor.tolist(),
+                                                     'sliding_stress_intensity_factor'),
+               'energy_release_rate': ta(r.energy_release_rate.tolist(), 'energy_release_rate'),
+               'loads_checked': bool(r.loads_checked)}
 
 
 # -- validation (format 0.3) ----------------------------------------------------------------------
@@ -310,6 +484,7 @@ def validate_rectangle_03(doc):
                         'prescribed', f'{path}.traction.{side}')
     default_traction_free_03(doc, name, p, SIDES)
     if not thermal:
+        validate_crack_03(doc, path, p)
         return
     if not p['thermal_conductivity'] > 0:
         _refuse('thermal_conductivity: expected a positive conductivity', f'{path}.thermal_conductivity', 'E-DOMAIN')
@@ -337,6 +512,10 @@ def validate_mechanics(doc):
         raise DocumentError(_FORMAT_02, path='openphysics', code='E-FORMAT')
     from .mechanics_regions import is_region_mechanics, validate_region_mechanics
     if is_region_mechanics(doc.data):
+        name, p = next(iter(doc.si['physics'].items()))
+        if isinstance(p, dict) and p.get(EDGE_CRACK) is not None:
+            _refuse(f'physics.{name}.{EDGE_CRACK}: an edge crack is cut in a rectangle document; region documents '
+                    'take none in this release', f'physics.{name}.{EDGE_CRACK}')
         validate_region_mechanics(doc)
     else:
         validate_rectangle_03(doc)
@@ -394,6 +573,11 @@ def rectangle_summary_03(doc):
                                                   f'; body_force_density {_authored(doc, where + ".body_force_density")}'))
     if thermal:
         out.append(heat_text_03(doc, where, p))
+    if p.get(EDGE_CRACK) is not None:
+        c = f'{where}.{EDGE_CRACK}'
+        out.append(f'  edge_crack: side {p[EDGE_CRACK]["side"]}; mouth_position {_authored(doc, c + ".mouth_position")}; '
+                   f'length {_authored(doc, c + ".length")}; integration_annulus_radii '
+                   f'{_authored(doc, c + ".integration_annulus_radii")}; crack-tip J, K_I, K_II per annulus')
     out.append(f'  result: {kind}-result-v2; layout: {FIELD_LAYOUTS[kind]}')
     out.append('  output: SI (displacement m, strain 1, stress Pa; nodal forces N/m of depth'
                + ('; temperature K, heat rates W/m of depth)' if thermal else ')'))
@@ -677,9 +861,15 @@ def run_mechanics(doc, verbose=True, *, mesh_limits=None):
     mesh = build_rectangle(doc)
     inputs = solver_inputs(doc, mesh)
     heat_args = heat_inputs(doc, mesh) if thermal else None
+    crack = None if thermal else crack_geometry(doc)
+    if crack is not None:
+        mesh, tip = cut_edge_crack(mesh, crack)
     mesh_time = time.perf_counter()-start
     start = time.perf_counter()
     solved, heat, snapshot = solve_03(mesh, inputs, heat_args, thermal)
+    extra = None
+    if crack is not None:
+        extra = {'crack_tip': crack_tip_block(mesh, solved, inputs, crack, tip)[1]}
     solve_time = time.perf_counter()-start
     fixed = inputs['prescribed_displacement']
     arrays = result_arrays(mesh, solved, fixed, thermal=thermal, heat=heat,
@@ -688,11 +878,22 @@ def run_mechanics(doc, verbose=True, *, mesh_limits=None):
                          heat_fixed=None if heat_args is None else heat_args['dirichlet'])
     metadata = summary_03(doc, result_format=kind+'-result-v2', field_layout=FIELD_LAYOUTS[kind], arrays=arrays,
                           balance=balance, timings={'mesh': mesh_time, 'solve': solve_time}, mesh=mesh,
-                          depth=rect_geometry_03(doc)[2], inputs=inputs, snapshot=snapshot)
+                          depth=rect_geometry_03(doc)[2], inputs=inputs, snapshot=snapshot, extra=extra)
     printed = [doc.summary(), solved_line(mesh, balance, thermal)]
+    if extra is not None:
+        printed.append(crack_line(extra['crack_tip']))
     if verbose:
         print('\n'.join(printed))
     return MechanicsRunResult(doc, arrays, metadata, log_lines_03(doc, printed))
+
+
+def crack_line(block):
+    """The log line of the crack-tip values, one annulus after another."""
+    rows = zip(block['integration_annulus_radii']['values'], block['j_integral']['values'],
+               block['opening_stress_intensity_factor']['values'], block['sliding_stress_intensity_factor']['values'])
+    return 'Crack tip at {} m: '.format(block['position']['values']) + '; '.join(
+        f'annulus ({a:.6g} m, {b:.6g} m): j_integral {j:.12g} N/m, K_I {k1:.12g} N/m^(3/2), K_II {k2:.12g} N/m^(3/2)'
+        for (a, b), j, k1, k2 in rows)
 
 
 def solved_line(mesh, balance, thermal):
