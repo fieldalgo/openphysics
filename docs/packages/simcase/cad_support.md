@@ -173,7 +173,9 @@ over the 900 s limit (a run's `time_s`, or any point of a sweep), the estimate a
 concerned; the run can still be started (version 14 section 9).
 Beside `memory_mb` (the model above, which alone refuses), the estimate gives `memory_advice_mb`, advice
 only: the largest of the model, a term per solver path (on galerkin's direct path 145 + 3.0 T / 1000 +
-14 F / 10⁶ MB with the factor's entries F = c n^1.65, c 1.80 electric and 1.62 structural; on the
+14 F / 10⁶ MB with the factor's entries F = 1.80 n^1.65 electric and, since stage 7d, F = max(1.62 n^1.65,
+0.94 n^1.733, 0.49 n^1.789) structural, measured on a slab and a cube up to about 97,000 free unknowns
+and extrapolated beyond; on the
 structural conjugate-gradient path 145 + 7.0 T / 1000 MB) and, for a coupled study, 145 + 2.49 Σ k T / 1000
 MB over the parts it solves. A coupled thermo-elastic run keeps one structure result per saved interval, so
 its coupled sum adds (0.34 × max(0, n − 10) + 0.02 × max(0, N − 10)) × T / 1000 MB for n saved intervals
