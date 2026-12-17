@@ -353,7 +353,7 @@ NEW = {"no_entry"}
 @case("PR1", lambda: [pr1_document()])
 def pr1():
     edit_and_judge(pr1_document(), lambda d: material(d, "mat91").update(thermal_conductivity=20.0), 2,
-                   [GEOMETRY, MESH], {HEAT: NEW})
+                   [MESH], {HEAT: {"not_kept"}})
 
 
 @case("PR2", lambda: [pr2_document()])

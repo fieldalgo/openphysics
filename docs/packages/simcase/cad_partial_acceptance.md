@@ -24,7 +24,7 @@ Geometry stage: the geometry entries in each case's reused and recomputed lists 
 
 | Case | Status | Title | References | Systems | Expected | Contract gaps |
 |---|---|---|---|---|---|---|
-| PR1 | registered | A heat study on one part; the body's k changed | full recompute, contract's table | Linux | Reused: geometry, mesh. Recomputed: heat (`no_entry`). | — |
+| PR1 | registered | A heat study on one part; the body's k changed | full recompute, contract's table | Linux | Reused: mesh. Recomputed: heat (`not_kept`: it feeds no other unit). | — |
 | PR2 | registered | A thermo_structural study over a transient heat study; a traction changed | full recompute, contract's table | Linux | Reused: geometry, mesh, heat. Recomputed: structure (`no_entry`). | — |
 | PR3 | registered | PR2 with the structure on its own mesh (version 15 section 5); a support changed | full recompute, contract's table | Linux | Reused: geometry, both meshes, heat, the transfer of temperature. Recomputed: structure with its factorization. | — |
 | PR4 | registered | PR2; a heat condition changed | full recompute, contract's table | Linux | Reused: geometry, mesh. Recomputed: heat, then structure (its key holds the heat key). | which reason a stage records when its own key changed because an upstream key it holds changed: no_entry (section 5: an input changed) or upstream (a stage it depends on was recomputed); section 7 writes no_entry for such stages (PR4's structure, PR5's solves), section 5 defines upstream; the precedence is not written |
