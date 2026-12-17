@@ -246,21 +246,20 @@
   },
   {
    "id": "PR8",
-   "title": "A coupled thermo-elastic study; E changed",
+   "title": "A thermo_structural study with coupling.thermoelastic, its heat inside the loop (one unit, section 2); E changed",
    "kind": "contract table (section 7)",
    "setup": {
-    "document_and_edit": "A coupled thermo-elastic study; E changed",
+    "document_and_edit": "A thermo_structural study with coupling.thermoelastic, its heat inside the loop (one unit, section 2); E changed",
     "procedure": "run the document, make the edit, run again with the kept entries, then run the edited document again with nothing kept; the two edited records equal byte for byte apart from run and measured (section 4), and measured.reuse lists exactly the stages below as reused and recomputed (section 5)"
    },
    "expect": {
     "record_equal_to_full_recompute": "byte for byte apart from run and measured",
     "reused": [
      "geometry",
-     "mesh",
-     "the heat study only if it is not in the loop"
+     "mesh"
     ],
     "recomputed": [
-     "the loop (no_entry)"
+     "the loop, its heat and structure together (not_kept: this batch keeps no coupled loop, coordinator 2026-12-17)"
     ],
     "times": "saved_s and the run's elapsed time against the full run's recorded, not judged"
    },
