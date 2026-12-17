@@ -31,7 +31,7 @@ def bar_current(width_mm, sigma=1e5, volts=0.1, length_mm=20.0, depth_mm=5.0):
 
 
 def test_the_cases_are_the_contract_table_then_the_closed_forms():
-    assert list(CASES) == [f"PR{i}" for i in range(1, 12)] + [f"PX{i}" for i in range(1, 7)]
+    assert list(CASES) == [f"PR{i}" for i in range(1, 13)] + [f"PX{i}" for i in range(1, 7)]
 
 
 @pytest.mark.parametrize("cid", sorted(CASES))
@@ -58,6 +58,13 @@ def test_no_field_tolerance_on_reuse():
         if cid.startswith("PR"):
             assert "tol" not in c["expect"], cid
             assert c["expect"]["record_equal_to_full_recompute"].startswith("byte for byte"), cid
+
+
+def test_full_recompute_request_records_disabled():
+    """PR12 (contract section 6): a run with "reuse": false reuses nothing and records every stage as disabled."""
+    e = CASES["PR12"]["expect"]
+    assert e["recomputed"] == ["every stage of the second run (disabled)"]
+    assert '"reuse": false' in CASES["PR12"]["title"]
 
 
 def test_series_bar_after_a_geometry_edit():
