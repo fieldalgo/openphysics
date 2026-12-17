@@ -12,6 +12,8 @@ PR1 to PR11 are the contract's table (section 7). Each runs the document, makes 
 
 The corpus is [`tests/simcase/cad_partial_cases.json`](../../../tests/simcase/cad_partial_cases.json) with 17 cases (PR1 to PR11, PX1 to PX6). [`test_cad_partial_corpus.py`](../../../tests/simcase/test_cad_partial_corpus.py) checks, without any implementation, each case's shape and recomputes the closed forms apart. A runner is written once the contract is settled.
 
+Geometry stage: the geometry entries in each case's reused and recomputed lists apply once `measured.reuse.keys` has `geometry` (contract section 5: the replay keeping part definitions' geometry, track B). Until then `keys.geometry` is absent, no stage is `geometry`, and the rest of each list is judged unchanged.
+
 ## References
 
 - Closed forms: written in the corpus and recomputed by its test (series thermal resistance, a bar's current, free expansion).

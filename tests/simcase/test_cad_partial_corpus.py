@@ -46,6 +46,11 @@ def test_case_shape(cid):
     assert isinstance(c["expect"]["reused"], list) and isinstance(c["expect"]["recomputed"], list)
 
 
+def test_geometry_stage_waits_for_its_key():
+    """Contract section 5: keys.geometry is absent until the replay keeps geometry, and then no stage is geometry."""
+    assert "keys has geometry" in CORPUS["geometry_stage"] and "no stage is geometry" in CORPUS["geometry_stage"]
+
+
 def test_no_field_tolerance_on_reuse():
     """Every reuse is exact (section 4): the contract cases compare byte for byte, and only closed forms carry a
     tolerance."""

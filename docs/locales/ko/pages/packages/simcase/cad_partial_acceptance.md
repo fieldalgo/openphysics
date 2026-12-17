@@ -12,6 +12,8 @@ PR1–PR11은 계약 7절의 표입니다. 편집 뒤 보관 항목으로 실행
 
 모음은 [`tests/simcase/cad_partial_cases.json`](../../../../../../tests/simcase/cad_partial_cases.json)이며 사례 17개(PR1–PR11, PX1–PX6)입니다. [`test_cad_partial_corpus.py`](../../../../../../tests/simcase/test_cad_partial_corpus.py)는 구현 없이 사례의 모양과 닫힌 꼴을 따로 다시 셉니다. 러너는 계약이 정해진 뒤에 씁니다.
 
+기하 단계: 각 사례의 재사용·다시 계산 목록에 있는 기하 항목은 measured.reuse.keys에 geometry가 생긴 뒤에만 적용합니다(계약 5절, 부품 정의의 기하를 보관하는 재생, B 트랙). 그 전에는 keys.geometry가 없고 어느 단계도 geometry가 아니며, 목록의 나머지는 그대로 판정합니다.
+
 ## 기준
 
 - 닫힌 꼴: 모음에 적고 모음 시험이 다시 셈(직렬 열저항, 막대 전류, 자유 팽창).
