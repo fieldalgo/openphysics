@@ -58,7 +58,10 @@ A run has these stages, each feeding the next: the geometry of each part definit
 and their PLC, one mesh per mesh setting (version 15 section 5), the solves (electric, heat, structure,
 in that order of dependence), and the field transfers between meshes (version 15 section 9). A coupled
 loop, a `joule` study with a table of σ or a `thermo_structural` study with `coupling.thermoelastic`, is
-one unit: its parts are reused or recomputed together. The table says which stages an edit makes stale;
+one unit (the heat study of such a `thermo_structural` study is inside its loop), and in this stage it is
+not kept: neither the loop nor any of its parts is reused, every run computes it (reason `not_kept`), and
+what it feeds is kept as usual. The geometry column says what a later piece will keep (section 3.1); in
+this stage every run replays the geometry. The table says which stages an edit makes stale;
 every stage downstream of a stale one is stale too. "Kept" means the stage may be reused if its key
 (section 3) is unchanged.
 
@@ -101,6 +104,10 @@ The part definition as the worker replays it (its commands, parameters and impor
 hash), and the CAD kernel's commit and protocol. Placement is not in it. An instance whose definition's
 key is kept takes the kept solid and is placed as written.
 
+**Deferred.** The geometry key and the kept solids are not in this stage; they come with a later piece
+that keeps the replay. Until then every run replays every part definition, and the record has no
+geometry key and no `geometry` stage (section 5).
+
 ### 3.2 Mesh key
 
 Unchanged: version 6 section 8, one key per mesh, over the whole PLC. With one conforming mesh for all
@@ -116,7 +123,8 @@ for heat; E, ν and α for structure; tables as written); its conditions with th
 settings it reads (time, `reference_kelvin`, coupling); the solve keys of the units whose fields it
 receives and the transfer keys of those fields; and the versions of simcase, galerkin, NumPy and SciPy.
 The heat unit of a `thermo_structural` study with `heat` is the heat study's unit, so two studies that
-share a heat study share its key.
+share a heat study share its key. A coupled loop has a key, so the stages it feeds can be reused, but the
+loop itself is not kept (section 2).
 
 ### 3.4 Transfer key
 
@@ -163,67 +171,84 @@ accept it or its absence. When present:
 ```
 
 - `keys`: every key of the run, so two records show which stage an edit changed. `units` names a unit
-  by its part, or `coupled` for a loop; `meshes` and `transfers` follow the order of version 15's
-  `meshes` and `transfers`. `geometry` is present once the replay keeps part definitions' geometry
-  (section 3.1, track B); until then it is absent, and no stage is `geometry`.
-- `reused`: each stage taken from a kept entry, `stage` one of `geometry`, `mesh`, `solve`, `transfer`,
-  `factorization`, `of` what it is (a part definition, a mesh's index, a unit, a transfer's index), and
-  `saved_s` the seconds that stage took when it was computed, kept with the entry.
-- `recomputed`: each stage computed in this run, with `reason` one of `no_entry` (no kept entry has its
-  key: first run, an input changed, or the entry was dropped), `upstream` (a stage it depends on was
-  recomputed), `check_failed` (a kept entry failed its check, section 6), `not_kept` (the server keeps
-  nothing for this stage, for example a factorization across runs) or `disabled` (the run was asked to
-  reuse nothing, section 6).
+  by its physics part, `electric`, `heat` or `structure`, or `coupled` for a loop, never by an assembly
+  part; `meshes` and `transfers` follow the order of version 15's `meshes` and `transfers`. `geometry`
+  maps a part definition's ID to its key; it is absent in this stage (section 3.1).
+- `reused`: each stage taken from a kept entry: `stage` one of `geometry`, `mesh`, `solve`,
+  `transfer`, `factorization`; `of` what it is, always a string: the physics part (`electric`, `heat`,
+  `structure`, `coupled`) for a solve or a factorization, the decimal index in version 15's order (`"0"`,
+  `"1"`) for a mesh or a transfer, the part definition's ID for geometry; `key` its key; and `saved_s`
+  the seconds that stage took when it was computed, kept with the entry.
+- `recomputed`: each stage computed in this run, with `stage` and `of` as above and `reason` one of
+  `disabled` (the run was asked to reuse nothing, section 6), `not_kept` (the server keeps nothing for
+  this stage: a coupled loop, or a factorization across runs), `check_failed` (a kept entry with its key
+  failed its check, section 6), `upstream` (a stage it depends on was recomputed in this run) or
+  `no_entry` (no kept entry has its key: the first run, an input changed, or the entry was dropped).
+  When several apply, the first in that order is recorded. A stage whose key has a kept entry is reused
+  whatever happened upstream.
 
-The record readers accept `reuse` in `measured` with exactly these keys; `compareCadRecords` and the
-reproduction check leave it out with the rest of `measured`.
+A sweep record has no `reuse` of its own: each point's entry in `measured.points` (version 12 section
+10) carries the reuse of that point's run. The record readers accept `reuse` in `measured` and in each
+of its `points` with exactly these keys; `compareCadRecords` and the reproduction check leave it out
+with the rest of `measured`.
 
 ## 6. When a stage cannot be reused
 
 A run never fails because of reuse. When no entry has the key, or a kept entry fails its check (its
-arrays do not have the shapes its key implies, or its stored key differs), the stage is computed as in a
-full run and the record says why (section 5). The refusals and limits of version 15 apply as before and
-in the same order: a stage taken from a kept entry is not checked against the element or memory limit
-again, since the run that made it was. Kept entries live in the server's process, are lost when it
-restarts, and nothing is kept on disk (Q5). The server keeps up to four meshes, as now, and besides them
-at most 1 GB of kept geometry, solve results and transfers, counted by the bytes of their arrays; beyond
-that the entry used least recently is dropped first. A run request may ask for a full recompute (Q6), with
-`"reuse": false` beside the request's settings (absent or `true`: reuse as above): that run reuses nothing, records every stage as recomputed with reason `disabled`, and keeps what it computes
-as any run does. A change of the server's versions changes every key, so nothing from before is
-reused. Only one run computes at a time (version 12 section 8); a kept entry is read, never changed, by a
-run.
+stored key differs from the key asked for, or its arrays do not have the shapes of the mesh its key
+names), the stage is computed as in a full run and the record says why (section 5). The refusals and
+limits of version 15 apply as before and in the same order: a stage taken from a kept entry is not
+checked against the element or memory limit again, since the run that made it was. Kept entries live in
+the server's process, are lost when it restarts, and nothing is kept on disk (Q5). The server keeps up
+to four meshes, as now, and besides them at most 1 GB of kept solve results and transfers, counted by
+the bytes of their arrays; beyond that the entry used least recently is dropped first.
 
-## 7. Registered cases (proposed; to be agreed with track E)
+A run request may ask for a full recompute (Q6) with `"reuse": false` beside the request's settings;
+absent or `true`, the run reuses as above. A run so asked reuses nothing, records every stage as
+recomputed with reason `disabled`, and keeps what it computes as any run does. On a sweep it applies to
+every point. The key is not part of the record's `settings` or `run`, so the record of a run with
+`"reuse": false` equals that of a run that reused, outside `measured`. A change of the server's versions
+changes every key, so nothing from before is reused. Only one run computes at a time (version 12 section
+8); a kept entry is read, never changed, by a run.
 
-Each case runs the document, makes the edit, runs again, then runs the edited document again with
-nothing kept, and compares the two records apart from `run` and `measured`: byte for byte equal. It
-also checks `measured.reuse`: the stages listed as reused and recomputed, and their reasons.
+## 7. Registered cases
+
+Registered by track E (`tests/simcase/cad_partial_cases.json`). Each PR case runs the document, makes
+the edit, runs again, then runs the edited document with `"reuse": false`, and compares the two records
+apart from `run` and `measured`: byte for byte equal. It also checks `measured.reuse`: the stages listed
+as reused and recomputed, and their reasons. Geometry is replayed in every run and is not listed
+(section 3.1).
 
 | Case | Document and edit | Reused | Recomputed |
 |---|---|---|---|
-| PR1 | A heat study on one part; k of the body changed | geometry, mesh | heat (`no_entry`) |
-| PR2 | A `thermo_structural` study with a transient `heat`; a traction changed | geometry, mesh, heat | structure (`no_entry`) |
-| PR3 | PR2 with the structure on its own mesh (version 15 section 5); a support changed | geometry, both meshes, heat, the transfer of temperature | structure with its factorization (`no_entry`) |
-| PR4 | PR2; a heat condition changed | geometry, mesh | heat (`no_entry`), structure (`no_entry`, its key holds the heat key) |
-| PR5 | An assembly of two instances of one part definition and one of another; a parameter of the second definition changed | geometry of the first definition | every mesh and solve (`no_entry`) |
-| PR6 | PR5; an instance's placement changed | geometry of both definitions | every mesh and solve (`no_entry`) |
-| PR7 | A one-way `joule` study (no table); a convection coefficient changed | geometry, mesh, electric | heat, then structure if any |
-| PR8 | A coupled thermo-elastic study; E changed | geometry, mesh, and the heat study only if it is not in the loop | the loop (`no_entry`) |
-| PR9 | A sweep over a structural load; the second point and later | geometry, mesh, upstream heat | structure per point |
-| PR10 | PR1 with the kept entry altered (its stored key changed) before the second run | geometry, mesh | heat (`check_failed`), the record equal to the full one |
-| PR11 | PR1 after more distinct runs than the budget keeps | none for the dropped entries | all (`no_entry`) |
+| PR1 | A heat study on one part; k of the body changed | mesh | heat (`no_entry`) |
+| PR2 | A `thermo_structural` study with a transient `heat`, without coupling; a traction changed | mesh, heat | structure (`no_entry`) |
+| PR3 | PR2 with the structure on its own mesh (version 15 section 5); a support changed | both meshes, heat, the transfer of temperature | structure (`no_entry`) |
+| PR4 | PR2; a heat condition changed | mesh | heat (`no_entry`), structure (`upstream`) |
+| PR5 | An assembly of two instances of one part definition and one of another; a parameter of the second definition changed | nothing | every mesh (`no_entry`), every solve (`upstream`) |
+| PR6 | PR5; an instance's placement changed | nothing | every mesh (`no_entry`), every solve (`upstream`) |
+| PR7 | A one-way `joule` study (no table); a convection coefficient changed | mesh, electric | heat (`no_entry`), then structure if any (`upstream`) |
+| PR8 | A `thermo_structural` study with `coupling.thermoelastic`; E changed | mesh | the loop, with its heat study (`not_kept`) |
+| PR9 | A sweep over a structural load; the second point and later | mesh, heat, per point | structure per point (`no_entry`), in `measured.points` |
+| PR10 | PR1 with the kept heat entry altered (its stored key changed) before the second run | mesh | heat (`check_failed`) |
+| PR11 | PR1 after more distinct runs than four meshes and 1 GB keep | nothing | mesh (`no_entry`), heat (`upstream`) |
+| PR12 | PR1's second run with `"reuse": false` | nothing | every stage (`disabled`) |
+
+Track E's closed-form cases PX1 to PX6 (a series bar and two bars side by side, after a geometry, k, σ,
+no-op or α edit) check the physics after an edit independently of reuse; their reuse expectations follow
+the table of section 2 and the reasons above (PX5, a no-op edit: every stage reused).
 
 Times: each case also records `saved_s` and the run's elapsed time against the full run's, for the
-user's report; no time is a pass or fail item. Track B's baseline measurements of the large cases (the
-phases of TR4's finest level and a large assembly) are to be added here.
+user's report; no time is a pass or fail item. Track B's baseline measurements of the large cases are
+to be added here.
 
 ## 8. Who changes what
 
 | Track | Changes |
 |---|---|
 | A — schema and editing | This page; the record readers accept `measured.reuse` (section 5); the editing operations are unchanged. |
-| B — worker and measurement | The geometry key and the kept solids of part definitions (section 3.1) in the replay; the baseline and the saved times of section 7. |
-| C — server and solve | The keys of sections 3.3 to 3.5, the kept entries, their budget and their checks (section 6), the request for a full recompute, `measured.reuse`, and reuse in runs and sweeps. |
+| B — worker and measurement | The baseline and the saved times of section 7; the geometry key and the kept solids (section 3.1) in a later piece. |
+| C — server and solve | The keys of sections 3.3 and 3.4, the kept entries, their budget and their checks (section 6), the request for a full recompute, `measured.reuse`, and reuse in runs and sweeps. |
 | D — Studio | Shows what a run reused and why the rest was recomputed, from `measured.reuse`, beside the run's time, and offers to run again with nothing reused (section 6). |
 | E — acceptance | The cases of section 7. |
 
