@@ -132,7 +132,9 @@ The heat unit of a `thermo_structural` study with `heat` is the heat study's uni
 share a heat study share its key. A coupled loop's key is that of the loop as one unit: the inputs its
 electric and heat parts read, the mesh keys of both parts and the versions. Every loop and every unit has
 a key, but this stage keeps only those section 2 names: a coupled `joule` loop under a one-way structure,
-and units that another unit reads.
+and units that another unit reads. A key may hold more of the run's inputs than its unit reads (the
+implementation keys the heat unit over all inputs but the structure's); it then reuses less often, never
+wrongly. It may never hold less.
 
 ### 3.4 Transfer key
 
@@ -215,7 +217,8 @@ to four meshes, as now, and besides them at most 1 GB of kept solve results and 
 the bytes of their arrays; beyond that the entry used least recently is dropped first.
 
 A run request may ask for a full recompute (Q6) with `"reuse": false` beside the request's settings;
-absent or `true`, the run reuses as above. A run so asked reuses nothing, records every stage as
+absent or `true`, the run reuses as above; any other value is refused with `CAD_SCHEMA` before the run
+starts. A run so asked reuses nothing, records every stage as
 recomputed with reason `disabled`, and keeps what it computes as any run does. On a sweep it applies to
 every point. The key is not part of the record's `settings` or `run`, so the record of a run with
 `"reuse": false` equals that of a run that reused, outside `measured`. The keys hold the versions the
