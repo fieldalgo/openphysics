@@ -241,15 +241,17 @@ def bare(record):
 
 
 def reuse_of(record):
-    """``measured.reuse`` checked against section 5's shape."""
-    r = record["measured"]["reuse"]
+    """``measured.reuse`` (or a sweep point's ``reuse``) checked against section 5's shape."""
+    r = record["reuse"] if "reuse" in record else record["measured"]["reuse"]
     assert set(r) == {"keys", "reused", "recomputed"}, sorted(r)
     assert {"meshes", "units", "transfers"} <= set(r["keys"]) <= {"geometry", "meshes", "units", "transfers"}
     for e in r["reused"]:
         assert set(e) == {"stage", "of", "key", "saved_s"} and e["stage"] in STAGES, e
+        assert isinstance(e["of"], str), e
         assert e["stage"] != "factorization", e  # never kept across runs (Q3)
     for e in r["recomputed"]:
-        assert set(e) == {"stage", "of", "reason"} and e["stage"] in STAGES and e["reason"] in REASONS, e
+        assert set(e) == {"stage", "of", "reason"} and e["stage"] in STAGES and isinstance(e["of"], str), e
+        assert e["reason"] in REASONS, e
     if "geometry" not in r["keys"]:
         assert all(e["stage"] != "geometry" for e in r["reused"] + r["recomputed"]), r
     return r
@@ -343,7 +345,8 @@ def case(cid, documents):
 
 
 GEOMETRY = ("geometry", None)
-MESH, HEAT, STRUCTURE, ELECTRIC = ("mesh", 0), ("solve", "heat"), ("solve", "structure"), ("solve", "electric")
+# section 5: ``of`` is always a string, a mesh's or a transfer's the decimal index in version 15's order
+MESH, HEAT, STRUCTURE, ELECTRIC = ("mesh", "0"), ("solve", "heat"), ("solve", "structure"), ("solve", "electric")
 NEW = {"no_entry"}
 
 
@@ -364,7 +367,8 @@ def pr3():
     def support(d):
         condition(d, "fixed", [LEFT])["faces"] = [LEFT, f"{PLATE}/side/bottom"]
     edit_and_judge(pr2_document(structure_mesh=3), support, 2,
-                   [GEOMETRY, ("mesh", 0), ("mesh", 1), HEAT, ("transfer", 0)], {STRUCTURE: NEW}, NO_FACTORIZATION)
+                   [GEOMETRY, ("mesh", "0"), ("mesh", "1"), HEAT, ("transfer", "0")], {STRUCTURE: NEW},
+                   NO_FACTORIZATION)
 
 
 @case("PR4", lambda: [pr2_document()])
@@ -444,7 +448,7 @@ def pr11():
     got = run(doc, 2)
     same_record(got, run(doc, 2, reuse=False))
     r = reuse_of(got)
-    assert {"stage": "mesh", "of": 0, "reason": "no_entry"} in r["recomputed"], r
+    assert {"stage": "mesh", "of": "0", "reason": "no_entry"} in r["recomputed"], r
     # the h_mm 2 heat solve: reused, or recomputed through the recomputed mesh (the case's contract gap)
     heat = [e for e in r["recomputed"] if (e["stage"], e["of"]) == HEAT]
     assert all(e["reason"] in THROUGH_UPSTREAM for e in heat), heat
