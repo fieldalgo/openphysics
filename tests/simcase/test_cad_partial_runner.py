@@ -374,7 +374,7 @@ def pr3():
 @case("PR4", lambda: [pr2_document()])
 def pr4():
     edit_and_judge(pr2_document(), lambda d: condition(d, "fixed_temperature", [END]).update(kelvin=450.0), 2,
-                   [GEOMETRY, MESH], {HEAT: NEW, STRUCTURE: THROUGH_UPSTREAM}, NO_FACTORIZATION)
+                   [MESH], {HEAT: NEW, STRUCTURE: {"not_kept"}}, NO_FACTORIZATION)
 
 
 @case("PR5", lambda: [pr5_document()])
