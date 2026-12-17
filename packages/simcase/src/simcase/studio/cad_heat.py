@@ -529,7 +529,7 @@ def run(doc, h_mm=None, conductivity=ABSENT, heat_source_density=ABSENT, curve_t
                       mesh_key=built["key"], mesh=built["stats"], versions=versions, values=values,
                       maps="kept", field=solved["field"], surface=surface,
                       measured=dict(cad_measured.measured(t0, child_start, child),
-                                    reuse=plan.finish(solved, (child or {}).get("factors"))))
+                                    reuse=plan.finish(solved)))
         from . import cad_assembly
         return dict(ok=True, record=cad_assembly.with_instances(record))
     except subprocess.TimeoutExpired:

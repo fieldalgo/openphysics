@@ -246,7 +246,7 @@ class CadRuns:
             if "refused" in answer:
                 answer.pop("reuse", None)
                 return answer
-            reused = plan.finish(answer, (child or {}).get("factors"))
+            reused = plan.finish(answer)
             record = cad_study.record(run.id, doc, study, built, answer, prepared["solid"], meshed["meshes"])
             record["measured"] = cad_measured.measured(run.t0 if t0 is None else t0, child_start, child)
             record["measured"]["reuse"] = reused

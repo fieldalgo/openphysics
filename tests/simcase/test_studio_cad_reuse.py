@@ -44,16 +44,11 @@ def meaning(record):
 
 
 def stages(record):
-    """``(reused, recomputed)`` of ``measured.reuse`` apart from factorizations: ``[(stage, of)]`` and
-    ``[(stage, of, reason)]``."""
+    """``(reused, recomputed)`` of ``measured.reuse``: ``[(stage, of)]`` and ``[(stage, of, reason)]``. In this
+    stage they are meshes, solves and transfers only (section 5)."""
     r = record["measured"]["reuse"]
-    return [(e["stage"], e["of"]) for e in r["reused"]], \
-        [(e["stage"], e["of"], e["reason"]) for e in r["recomputed"] if e["stage"] != "factorization"]
-
-
-def factorizations(record):
-    """``[(of, reason)]`` of the factorization stages (never kept across runs, Q3)."""
-    return [(e["of"], e["reason"]) for e in record["measured"]["reuse"]["recomputed"] if e["stage"] == "factorization"]
+    assert {e["stage"] for e in r["reused"] + r["recomputed"]} <= {"mesh", "solve", "transfer"}, r
+    return [(e["stage"], e["of"]) for e in r["reused"]], [(e["stage"], e["of"], e["reason"]) for e in r["recomputed"]]
 
 
 def edited_against_full(doc, edit, h=2.0):
@@ -92,9 +87,6 @@ def test_a_structural_edit_reuses_the_mesh_and_the_heat(native):
     assert r["keys"]["meshes"] == [reused["mesh_key"]] and list(r["keys"]["units"]) == ["heat", "structure"]
     assert r["keys"]["transfers"] == [] and all(e["saved_s"] >= 0 for e in r["reused"])
     assert r["keys"] == full["measured"]["reuse"]["keys"]
-    # the structure factored its system in this run: a factorization is not kept across runs (Q3)
-    assert ("structure", "not_kept") in factorizations(reused) and ("heat", "not_kept") not in factorizations(reused)
-    assert ("structure", "disabled") in factorizations(full) and ("heat", "disabled") in factorizations(full)
 
 
 def test_young_s_modulus_is_not_a_heat_input(native):
@@ -328,7 +320,6 @@ def test_a_coupled_joule_loop_feeding_the_structure_is_kept_as_one_unit(native):
     assert stages(reused) == ([("mesh", "0"), ("solve", "coupled")], [("solve", "structure", "not_kept")])
     assert list(reused["measured"]["reuse"]["keys"]["units"]) == ["coupled", "structure"]
     assert reused["values"]["coupling"]["iterations"] == full["values"]["coupling"]["iterations"]
-    assert factorizations(reused) == [("structure", "not_kept")]
 
     def heat(d):
         next(c for c in d["conditions"] if c["id"] == "bc94")["kelvin"] = 305.0
