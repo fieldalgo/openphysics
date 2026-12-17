@@ -819,8 +819,7 @@
      "heat"
     ],
     "recomputed": [
-     "structure (not_kept: it feeds no other unit)",
-     "its factorization (not_kept: kept only within a run, Q3 answered 2026-12-17)"
+     "structure (not_kept: it feeds no other unit)"
     ],
     "why_exact": "a uniform temperature gives a linear free-expansion field, which P1 holds (TE1's bound)"
    },

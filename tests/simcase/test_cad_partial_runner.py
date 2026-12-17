@@ -588,7 +588,7 @@ def face_mean_x_mm(record, face):
 def px6():
     e = CASES["PX6"]["expect"]
     before, after = edit_and_judge(te1_document(), lambda d: material(d, "mat91").update(thermal_expansion=2.4e-5),
-                                   2, [MESH, HEAT], {STRUCTURE: {"not_kept"}}, {"not_kept"})
+                                   2, [MESH, HEAT], {STRUCTURE: {"not_kept"}})
     near(face_mean_x_mm(before, RIGHT), e["before"]["face_mean_x_mm_side_right"], 1e-9)
     near(face_mean_x_mm(after, RIGHT), e["after"]["face_mean_x_mm_side_right"], 1e-9)
 
