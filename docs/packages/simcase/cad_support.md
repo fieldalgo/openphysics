@@ -225,9 +225,11 @@ platforms other than Linux. It is not part of what the record means.
 **Reuse.** A run takes from earlier runs what an edit left valid ([stage 7d-2](cad_stage7d2.md)): a kept
 mesh of the same key, and the kept results of the parts that feed another part one way, which are the electric
 part of a `joule` study without a table of σ and the electric and heat parts of a `thermo_structural`
-study whose heat is not in a coupled loop, with the field transfers between their meshes. They are kept
+study whose heat is not in a coupled loop, with the field transfers between their meshes; a coupled `joule`
+loop that feeds a `thermo_structural` study's structure one way is kept whole, as one unit. They are kept
 in the server's memory under keys of what each part reads, at most 1 GB besides the four meshes, and are
-lost when the server restarts. The run's last part, a coupled loop and a factorization are not kept. A
+lost when the server restarts. The run's last part, a coupled loop that holds the structure or is the
+run's last part, and a factorization are not kept. A
 run that reuses gives the record of a full recompute, byte for byte apart from `run` and `measured`, and
 `measured.reuse` lists the keys, what was reused with the seconds it saved, and what was recomputed and
 why. A run request with `"reuse": false` reuses nothing and keeps what it computes.
