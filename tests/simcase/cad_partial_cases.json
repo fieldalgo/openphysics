@@ -242,7 +242,6 @@
    "expect": {
     "record_equal_to_full_recompute": "byte for byte apart from run and measured",
     "reused": [
-     "geometry",
      "mesh"
     ],
     "recomputed": [
