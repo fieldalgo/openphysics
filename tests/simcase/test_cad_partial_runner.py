@@ -520,7 +520,7 @@ def px4():
 @case("PX5", lambda: [series_document()])
 def px5():
     before, after = edit_and_judge(series_document(), lambda d: command(d, "extrude", "partdef2").update(depth=5),
-                                   2, [("geometry", "partdef1"), ("geometry", "partdef2"), MESH, HEAT], {})
+                                   2, [MESH], {HEAT: {"not_kept"}})
     assert reuse_of(after)["keys"] == reuse_of(before)["keys"]
     same_record(after, before)
 

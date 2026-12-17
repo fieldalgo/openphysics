@@ -97,9 +97,10 @@ def test_parallel_bars_currents():
     assert px4["after_a"]["inst2"] == pytest.approx(12.5, rel=1e-15)
 
 
-def test_no_op_edit_reuses_everything():
+def test_no_op_edit_reuses_every_kept_stage():
+    """PX5: the mesh reused; the heat, which feeds no other unit, never kept."""
     e = CASES["PX5"]["expect"]
-    assert e["recomputed"] == [] and "heat" in e["reused"]
+    assert e["reused"] == ["the mesh"] and [r[:15] for r in e["recomputed"]] == ["heat (not_kept:"]
 
 
 def test_expansion_bar_alpha_edit():
