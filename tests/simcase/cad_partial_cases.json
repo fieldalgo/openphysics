@@ -438,13 +438,10 @@
      "interface_k_rel": 1e-09,
      "balance_w_abs_rel_of_Q": 1e-09
     },
-    "reused": [
-     "geometry of partdef1"
-    ],
+    "reused": [],
     "recomputed": [
-     "geometry of partdef2",
-     "the mesh",
-     "heat"
+     "the mesh (no_entry)",
+     "heat (not_kept: it feeds no other unit)"
     ],
     "why_exact": "the field is linear in each part and the contact nodes are shared, so P1 holds it (AS4's bounds)"
    },
