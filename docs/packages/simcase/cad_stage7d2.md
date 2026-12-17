@@ -262,6 +262,7 @@ user's report; no time is a pass or fail item.
 |---|---|---|---|---|---|---|
 | CA1x: two-part assembly, coupled `joule`, h 0.7 mm, 33 000 tetrahedra | 144.7 s | 0.1 s | 5.9 s | 125.1 s | 12.5 s | none |
 | CA1x-3F: the same with a `thermo_structural` study over the `joule`, with `coupling.thermoelastic` | 302.0 s | about 0.1 s | 5.5 s | 195.2 s | 15.5 s | 85.8 s |
+| CA1x-1W: CA1x with a one-way `thermo_structural` study over the `joule` (no `coupling.thermoelastic`), 33 303 tetrahedra | 151.0 s | 0.09 s | 5.6 s | 129.5 s | 12.4 s | 1.9 s |
 | TR4's finest level: one plate, two meshes | 57.8 s | about 0 s | 23.3 s (both meshes) | none | 7.1 s | 24.2 s, with the transfer's 5.5 s |
 
 What this stage can save follows from it:
@@ -273,12 +274,22 @@ What this stage can save follows from it:
   temperature as well when it is kept.
 - **CA1x-3F's structure is inside a thermo-elastic loop** (`coupling.thermoelastic`), which this stage
   does not keep (section 2): a structural edit there recomputes the whole loop and saves the mesh only,
-  about 2 % (5.5 s of 302.0 s). The gain of a kept `joule` loop is for a one-way variant without
-  `coupling.thermoelastic` (CA1x-1W), where the electric and heat parts are upstream of the structure;
-  track B is measuring it, and its share is to be added here.
+  about 2 % (5.5 s of 302.0 s). The gain of a kept `joule` loop is for the one-way variant CA1x-1W,
+  where the electric and heat parts are upstream of the structure: a structural edit (the support moved
+  to other faces) keeps the mesh and the loop, about 98 % of the run (147.5 s of 151.0 s), and leaves
+  the structure's 1.9 s and about 2 s of the run to compute.
 
-Track B is still measuring the share of factorization, TR6, CE8 at h 0.25 mm, and the memory of a kept
-mesh's JSON and of the kept entries.
+**Memory of kept entries** (the server's resident growth per kept run, about 3 to 4 times the JSON of
+its results, about 0.13 kB per tetrahedron): TR6 at its registered settings (239 362 tetrahedra) 31.5 MB;
+TR4's finest level 33 MB and 16 MB for its two meshes; CA1x-3F 6.5 MB; CE8 at h 0.25 mm 2.4 MB. The
+1 GB budget of section 6 holds about 30 runs of TR6's size, or about 13 at the element limit (about 80 MB
+each, extrapolated).
+
+**Share of factorization** in a run's time, for question Q3: CA1x-1W 40 % (the electric part is factored
+again at every iteration, since σ changes with temperature), CA1x-3F 29 %, TR4's finest level 16 % (its
+structural factor peaks at 473 MB, 40 % of the run's peak), CE8 0.3 %, TR6 none. A factorization kept
+across runs would not serve a `joule` loop, whose operator changes at every iteration; its gain would be
+limited to structural or heat factors (TR4: 9.6 s).
 
 ## 8. Who changes what
 
