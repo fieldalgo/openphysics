@@ -4,23 +4,23 @@
 
 [Documentation home](../../README.md) · [Experimental workspace](workspace.md#dimensioned-cad-documents) · [Version 15](cad_document_v15.md) · [Version 14](cad_document_v14.md) · [Version 13](cad_document_v13.md) · [Stage 7c](cad_stage7c.md)
 
-**Status: planned contract (first draft for review).** This page is the contract for stage 7d-2 of Studio
+**Status: planned contract (second draft, with the user's answers to Q1 to Q6).** This page is the contract for stage 7d-2 of Studio
 CAD: after an edit, a run recomputes only what the edit changed and reuses the rest of an earlier run. It
 follows the user's answer to question Q5 of [version 15](cad_document_v15.md#15-questions-for-review): a
 separate contract after the field transfer lands, since a reused upstream result reaches another mesh by
-that transfer. The questions of section 9 are the user's; sections 2 to 7 follow the recommendations
-until they are answered. The tracks of section 8 implement it; the acceptance cases of section 7 are
+that transfer. The questions of section 9 were the user's, answered on 2026-12-17 as recommended;
+sections 1 to 8 follow the answers. The tracks of section 8 implement it; the acceptance cases of section 7 are
 registered apart from them. A later change may amend this page; the amending change edits this page, its
 Korean counterpart and the affected tests together.
 
-**No new document version (proposed).** Nothing in this stage changes the document's grammar or what a
+**No new document version (Q1).** Nothing in this stage changes the document's grammar or what a
 document means. Reuse is the server's choice, and a run that reuses gives the same record as a run that
 does not (section 4), apart from `run` and `measured`, which a reproduction check already leaves out
 (version 12 section 10). So the readers of version 15 read every document of this stage, and what
 changes is the server, an optional key of the record's `measured` (section 5) and the documentation. A
-new version 16 would be needed only if the user chose a reuse whose results differ from a full recompute
-(question Q2): a document would then have to say whether it allows that, and a version 15 reader would
-have to refuse the key that says so.
+new version 16 would be needed only for a reuse whose results differ from a full recompute, which the
+user left out of this stage (Q2): a document would then have to say whether it allows that, and a
+version 15 reader would have to refuse the key that says so.
 
 ## 1. What is kept today
 
@@ -170,8 +170,9 @@ accept it or its absence. When present:
   `saved_s` the seconds that stage took when it was computed, kept with the entry.
 - `recomputed`: each stage computed in this run, with `reason` one of `no_entry` (no kept entry has its
   key: first run, an input changed, or the entry was dropped), `upstream` (a stage it depends on was
-  recomputed), `check_failed` (a kept entry failed its check, section 6) or `not_kept` (the server keeps
-  nothing for this stage, for example a factorization across runs).
+  recomputed), `check_failed` (a kept entry failed its check, section 6), `not_kept` (the server keeps
+  nothing for this stage, for example a factorization across runs) or `disabled` (the run was asked to
+  reuse nothing, section 6).
 
 The record readers accept `reuse` in `measured` with exactly these keys; `compareCadRecords` and the
 reproduction check leave it out with the rest of `measured`.
@@ -183,8 +184,11 @@ arrays do not have the shapes its key implies, or its stored key differs), the s
 full run and the record says why (section 5). The refusals and limits of version 15 apply as before and
 in the same order: a stage taken from a kept entry is not checked against the element or memory limit
 again, since the run that made it was. Kept entries live in the server's process, are lost when it
-restarts, and are dropped oldest first beyond the budget of question Q5; meshes keep their present count
-until that is answered. A change of the server's versions changes every key, so nothing from before is
+restarts, and nothing is kept on disk (Q5). The server keeps up to four meshes, as now, and besides them
+at most 1 GB of kept geometry, solve results and transfers, counted by the bytes of their arrays; beyond
+that the entry used least recently is dropped first. A run request may ask for a full recompute (Q6): that
+run reuses nothing, records every stage as recomputed with reason `disabled`, and keeps what it computes
+as any run does. A change of the server's versions changes every key, so nothing from before is
 reused. Only one run computes at a time (version 12 section 8); a kept entry is read, never changed, by a
 run.
 
@@ -218,36 +222,36 @@ phases of TR4's finest level and a large assembly) are to be added here.
 |---|---|
 | A — schema and editing | This page; the record readers accept `measured.reuse` (section 5); the editing operations are unchanged. |
 | B — worker and measurement | The geometry key and the kept solids of part definitions (section 3.1) in the replay; the baseline and the saved times of section 7. |
-| C — server and solve | The keys of sections 3.3 to 3.5, the kept entries and their checks (section 6), `measured.reuse`, and reuse in runs and sweeps. |
-| D — Studio | Shows what a run reused and why the rest was recomputed, from `measured.reuse`. |
+| C — server and solve | The keys of sections 3.3 to 3.5, the kept entries, their budget and their checks (section 6), the request for a full recompute, `measured.reuse`, and reuse in runs and sweeps. |
+| D — Studio | Shows what a run reused and why the rest was recomputed, from `measured.reuse`, beside the run's time, and offers to run again with nothing reused (section 6). |
 | E — acceptance | The cases of section 7. |
 
 ## 9. Questions for review
 
 - **Q1 A new document version.** (a) No new version: an amendment as this page proposes, since a reused
-  run gives the same record; (b) version 16. *Recommendation:* (a). Nothing in the document changes, and
+  run gives the same record; (b) version 16. *Answer (user, as recommended):* (a). Nothing in the document changes, and
   every reuse here is exact (section 4). Choose (b) only together with an approximate reuse in Q2, which
   a document would have to allow.
 - **Q2 Reuse whose result differs from a full recompute.** Warm starts of an iterative solve or a coupled
-  loop, or solving only the changed parts and their neighbours. *Recommendation:* not in this stage. A
+  loop, or solving only the changed parts and their neighbours. *Answer (user, as recommended):* not in this stage. A
   warm start saves iterations, not factorizations, and the direct solves that dominate the large models
   gain nothing from it; a local re-solve has no error bound, since a change anywhere moves the whole
   solution. If wanted later, as an option the document states (version 16), with a tolerance per case
   against the full recompute.
 - **Q3 A factorization across runs.** Keeping it needs a solving process that outlives the run, and the
   memory of the largest factorization (several GB at the element limit) held between runs.
-  *Recommendation:* not in this stage; keep factorizations within a run, as now (each sweep point is its
+  *Answer (user, as recommended):* not in this stage; keep factorizations within a run, as now (each sweep point is its
   own run). Reconsider with track B's measurement of how much of a large run's time is the
   factorization.
 - **Q4 A mesh per part.** Remeshing only the changed part needs non-matching meshes between parts, which
   is version 15's Q2 (coupling across interfaces). Meshing one body again inside the conforming mesh is
   not equal to a full meshing (section 1). A per-body meshing made the rule for every run, with the
   shared faces meshed first and fixed, would make it exact, but would change every mesh from today's.
-  *Recommendation:* not in this stage; reuse whole meshes by key, and take it up with version 15's Q2.
+  *Answer (user, as recommended):* not in this stage; reuse whole meshes by key, and take it up with version 15's Q2.
 - **Q5 Where and how much to keep.** Kept results in the server's memory, dropped oldest first beyond a
-  budget, and lost at a restart; or also on disk. *Recommendation:* memory only, with a budget of 1 GB of
+  budget, and lost at a restart; or also on disk. *Answer (user, as recommended):* memory only, with a budget of 1 GB of
   kept results besides the four meshes, and no disk. Results on disk would outlive a version change and
   need their own invalidation; the saving is in the next runs of one session.
 - **Q6 Showing reuse.** Studio shows what was reused and what was recomputed (from `measured.reuse`).
-  *Recommendation:* yes, beside the run's time, with a way to run again with nothing reused, so the user
+  *Answer (user, as recommended):* yes, beside the run's time, with a way to run again with nothing reused, so the user
   can check a result.
