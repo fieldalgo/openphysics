@@ -38,13 +38,14 @@ export function createCadHeatControls(){
  }
  // version 10 (cad_document_v10.md section 10): run the selected study as a job, follow it and cancel it
  // start one study run as a job on `ran` (the model, or a sweep point's document, version 12 section 9)
- function startJob(ctx,ran,study,records,settings){
+ // stage 7d-2 section 6: reuse false runs it with nothing reused
+ function startJob(ctx,ran,study,records,settings,{reuse=true}={}){
   if(job||records.length>=MAX_RUNS)return false;
   jobNotice=null;
   // stage 7c section 1.5: the unconfirmed pairs go with the run; the warning never blocks it
   const unconfirmed=ran===active?cadContacts.flags():null;
-  job=startCadRun({post:ctx.request,get:ctx.get,doc:ran,study,settings,unconfirmed,onUpdate:st=>{
-   jobState=st;
+  job=startCadRun({post:ctx.request,get:ctx.get,doc:ran,study,settings,unconfirmed,reuse,onUpdate:st=>{
+   jobState=reuse===false?{...st,fresh:true}:st;
    if(st.status==='done'){
     if(isStudyRecord(st.record,study)){records.push(st.record);shown=records.length-1;ctx.onHistory();}
     else jobNotice={en:'The run answered with a record of another kind.',ko:'실행이 다른 종류의 기록으로 답했습니다.'};
@@ -56,13 +57,16 @@ export function createCadHeatControls(){
  }
  /** Run a sweep point's document as an ordinary run of the sweep's study (version 12 section 9). */
  const runPoint=(ctx,pointDoc,study,records,settings)=>startJob(ctx,pointDoc,study,records,settings);
+ /** Run a study of the model with nothing reused (cad_stage7d2.md section 6). */
+ const runFresh=(ctx,doc,study,records,settings)=>startJob(ctx,doc,study,records,settings,{reuse:false});
  function studyRun(ctx,doc,records,drafts,word,isChecking,runSettings,studyState){
   const box=document.createElement('div');box.id='cad-study-run';
   const study=(doc.studies??[]).find(s=>s.id===studyState?.selected)??doc.studies[0];
   const line=element('p','');line.id='cad-study-run-study';cadText(line,studyText(study,doc.studies,doc));
   const say=element('p','');say.id='cad-study-run-status';say.setAttribute('role','status');say.setAttribute('aria-live','polite');
   if(jobState?.status==='running'||jobState?.status==='starting'){
-   if(jobState.progress)cadText(say,jobState.progress);else say.textContent=word('Starting…','시작하는 중…');
+   const fresh=jobState.fresh?{en:' · nothing reused',ko:' · 재사용 없이'}:{en:'',ko:''};
+   if(jobState.progress)cadText(say,{en:jobState.progress.en+fresh.en,ko:jobState.progress.ko+fresh.ko});else say.textContent=word('Starting…','시작하는 중…')+word(fresh.en,fresh.ko);
    const cancel=element('button',word('Cancel run','실행 취소'));cancel.type='button';cancel.id='cad-study-cancel';
    cancel.onclick=()=>{job?.cancel();};
    box.append(line,cancel,say);return box;
@@ -74,8 +78,15 @@ export function createCadHeatControls(){
    if(drafts.size){error=word('Apply or discard the CAD edit first.','CAD 편집을 적용하거나 취소하세요.');ctx.render();return;}
    startJob(ctx,doc,study,records,runSettings());
   };
+  // stage 7d-2 section 6: the same run with nothing reused, so the user can check a reused result
+  const fresh=element('button',word('Run with nothing reused','재사용 없이 실행'));fresh.type='button';fresh.id='cad-study-run-fresh';
+  fresh.disabled=start.disabled;
+  fresh.onclick=()=>{
+   if(drafts.size){error=word('Apply or discard the CAD edit first.','CAD 편집을 적용하거나 취소하세요.');ctx.render();return;}
+   startJob(ctx,doc,study,records,runSettings(),{reuse:false});
+  };
   if(records.length>=MAX_RUNS)say.textContent=word('Run history is full. Recompute a saved run.','결과 이력이 가득 찼습니다. 저장된 결과를 재계산하세요.');
-  box.append(line,start,say);
+  box.append(line,start,fresh,say);
   // stage 7c section 1.5: CAD_CONTACT_UNCONFIRMED beside the estimate, naming the state each pair will use
   const warning=cadContactWarning(cadContacts.flags());
   if(warning){const w=element('p','');w.id='cad-contact-unconfirmed';w.dataset.code=warning.code;cadText(w,cadContactWarningText(warning));box.append(w);}
@@ -209,5 +220,5 @@ export function createCadHeatControls(){
    if(loaded!==r){viewer.load(r.surface);loaded=r;}else viewer.render();
   }
  }
- return {render,reset,documentChanged,runPoint,running:()=>!!job};
+ return {render,reset,documentChanged,runPoint,runFresh,running:()=>!!job};
 }
