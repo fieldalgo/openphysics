@@ -10,7 +10,7 @@
 
 PR1–PR11은 계약 7절의 표이고, PR12는 6절의 전체 재계산 요청(`"reuse": false`)입니다. 편집 뒤 보관 항목으로 실행하고, 아무것도 보관하지 않은 채 같은 편집 문서를 다시 실행해, 두 기록이 run과 measured 말고 바이트까지 같고(4절) measured.reuse가 아래의 재사용·다시 계산 단계를 그대로 적는지(5절) 봅니다. PX1–PX6은 독립 검사입니다: 편집 뒤의 닫힌 꼴, 기하 편집이 모두 다시 계산하는 것, 재료 편집이 메시를 재사용하는 것, 값이 같은 편집이 모든 단계를 재사용하는 것. 이 단계의 재사용은 모두 정확하므로 장 허용 오차는 등록하지 않습니다. 시간은 기록만 하고 판정하지 않습니다. 닫힌 꼴과 한도는 구현 전에 정하고 나중에 약화하지 않습니다. 계약이 아직 적지 않은 것은 사례마다 '계약 빈틈'에 적었습니다.
 
-모음은 [`tests/simcase/cad_partial_cases.json`](../../../../../../tests/simcase/cad_partial_cases.json)이며 사례 18개(PR1–PR12, PX1–PX6)입니다. [`test_cad_partial_corpus.py`](../../../../../../tests/simcase/test_cad_partial_corpus.py)는 구현 없이 사례의 모양과 닫힌 꼴을 따로 다시 셉니다. 러너는 계약이 정해진 뒤에 씁니다.
+모음은 [`tests/simcase/cad_partial_cases.json`](../../../../../../tests/simcase/cad_partial_cases.json)이며 사례 18개(PR1–PR12, PX1–PX6)입니다. [`test_cad_partial_corpus.py`](../../../../../../tests/simcase/test_cad_partial_corpus.py)는 구현 없이 사례의 모양과 닫힌 꼴을 따로 다시 셉니다. 러너 [`test_cad_partial_runner.py`](../../../../../../tests/simcase/test_cad_partial_runner.py)는 사례마다 `test_case[<ID>]` 하나로, 문서를 실행하고 편집한 뒤 보관 항목으로 다시 실행하고, 편집한 문서를 `"reuse": false`로 한 번 더 실행해 두 기록을 run과 measured 말고 바이트까지 비교하며 `measured.reuse`의 목록과 이유를 판정합니다. 다른 CAD 러너처럼 고정된 CAD 작업자와 컴파일된 메셔가 없으면 건너뛰며, 건너뜀은 통과가 아닙니다. 시간은 측정값으로 출력만 하고 판정하지 않습니다.
 
 기하 단계: 각 사례의 재사용·다시 계산 목록에 있는 기하 항목은 measured.reuse.keys에 geometry가 생긴 뒤에만 적용합니다(계약 5절, 부품 정의의 기하를 보관하는 재생, B 트랙). 그 전에는 keys.geometry가 없고 어느 단계도 geometry가 아니며, 목록의 나머지는 그대로 판정합니다.
 
