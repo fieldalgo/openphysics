@@ -435,7 +435,7 @@ def pr9():
             r = reuse_of(point)
             assert {"stage": "solve", "of": "structure", "reason": "not_kept"} in r["recomputed"], r
         else:
-            judge(point, [MESH, HEAT], {STRUCTURE: {"not_kept"}}, NO_FACTORIZATION)
+            judge(point, [MESH, HEAT], {STRUCTURE: {"not_kept"}})
 
 
 @case("PR10", lambda: [pr2_document()])
