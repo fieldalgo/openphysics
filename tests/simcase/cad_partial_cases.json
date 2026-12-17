@@ -383,6 +383,100 @@
    "status": "registered"
   },
   {
+   "id": "PR13",
+   "title": "A joule study with a table of sigma (a coupled loop, one unit) read by a thermo_structural study without coupling.thermoelastic; the structure's all-face fixed support replaced by a symmetry plane on each of the six faces",
+   "kind": "contract table (section 7)",
+   "setup": {
+    "document_and_edit": "A joule study with a table of sigma (a coupled loop, one unit) read by a thermo_structural study without coupling.thermoelastic; the structure's all-face fixed support replaced by a symmetry plane on each of the six faces",
+    "procedure": "run the document, make the edit, run again with the kept entries, then run the edited document again with nothing kept; the two edited records equal byte for byte apart from run and measured (section 4), and measured.reuse lists exactly the stages below as reused and recomputed (section 5)",
+    "geometry": "the plate (20 x 10 x 5 mm)",
+    "h_mm": 2,
+    "material": {
+     "thermal_conductivity": 10.0,
+     "density": 1900.0,
+     "specific_heat": 2000.0,
+     "electrical_conductivity": {
+      "kelvin": [
+       250.0,
+       600.0
+      ],
+      "values": [
+       50000.0,
+       400000.0
+      ]
+     },
+     "young_modulus": 1000000000.0,
+     "poisson_ratio": 0.25,
+     "thermal_expansion": 0.001
+    },
+    "joule": {
+     "initial_kelvin": 300.0,
+     "time": {
+      "end_s": 1000.0,
+      "steps": 100,
+      "save_every": 100
+     },
+     "coupling": {
+      "tolerance_k": 1e-09
+     }
+    },
+    "thermo_structural": {
+     "reference_kelvin": 300.0,
+     "heat": "the joule study",
+     "coupling": "none"
+    },
+    "conditions": {
+     "side/left": "0.02 V",
+     "side/right": "0 V",
+     "every face": "fixed (before the edit); after it a symmetry plane on each face",
+     "heat": "every face insulated"
+    },
+    "edit": "the fixed support on all six faces replaced by six symmetry conditions, one per face"
+   },
+   "expect": {
+    "record_equal_to_full_recompute": "byte for byte apart from run and measured",
+    "reused": [
+     "mesh",
+     "the loop (coupled: kept, since the structure reads it, coordinator 2026-12-17)"
+    ],
+    "recomputed": [
+     "structure (not_kept: it feeds no other unit)",
+     "its factorization (not_kept)"
+    ],
+    "times": "saved_s and the run's elapsed time against the full run's recorded, not judged",
+    "closed_form": {
+     "temperature_k": 330.1483494934614,
+     "current_a": 6.507417474673069,
+     "principal_pa": -60296698.98692276
+    },
+    "why_exact": "C3F's bar without the thermoelastic coupling: insulated, so the temperature stays uniform and dtheta/dt = sigma0 (1 + gamma theta) E^2 / (rho c) with sigma0 1e5 S/m and gamma 0.01 1/K from the table, E = 0.02 V / 20 mm; backward Euler over 100 steps of 10 s, the loop converged, gives theta_N = (r^-N - 1) / gamma, r = 1 - dt gamma sigma0 E^2 / (rho c), exactly; the current sigma(T) A E; a box restrained normally on every face (fixed, or a symmetry plane on each face) holds u = 0 and a hydrostatic stress -E alpha theta / (1 - 2 nu)",
+    "quantities": [
+     "every node's temperature at 1000 s (bodies/body3 minimum_k and maximum_k)",
+     "the current through side/left",
+     "bodies/body3 min_principal_pa and max_principal_pa"
+    ],
+    "tol": {
+     "temperature_k_abs": 1e-06,
+     "current_rel": 1e-08,
+     "principal_rel": 1e-06
+    },
+    "tol_from": "C3F's bounds (cad_coupling_cases.json): 1e-6 K, 1e-8 relative, 1e-6 relative",
+    "before_and_after": "the closed forms hold for both records, the loop reused unchanged"
+   },
+   "reference": [
+    "closed_form",
+    "full_recompute",
+    "contract_table"
+   ],
+   "platforms": [
+    "linux"
+   ],
+   "contract": "cad_stage7d2.md sections 2 to 7",
+   "contract_gaps": [],
+   "scheme": "single",
+   "status": "registered"
+  },
+  {
    "id": "PX1",
    "title": "The series bar after a geometry edit: everything recomputed, k A dT / L exactly",
    "setup": {

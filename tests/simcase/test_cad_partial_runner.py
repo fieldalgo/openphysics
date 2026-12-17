@@ -326,8 +326,10 @@ def summary(record):
 
 
 def on(doc, head, face):
-    """The summary name of a condition's rate on ``face``: ``head/<the condition's ID>``."""
-    (cid,) = [c["id"] for c in doc["conditions"] if face in c["faces"]]
+    """The summary name of a condition's rate on ``face``: ``head/<the condition's ID>``, the condition being the
+    potential for a current and the held temperature for a heat rate."""
+    kind = {"conditions_a": "potential", "conditions_w": "fixed_temperature"}[head]
+    (cid,) = [c["id"] for c in doc["conditions"] if face in c["faces"] and c["kind"] == kind]
     return f"{head}/{cid}"
 
 
@@ -468,6 +470,47 @@ def pr12():
     third = run(doc, 2)
     same_record(third, first)
     judge(third, [MESH], {HEAT: {"not_kept"}})
+
+
+ALL_FACES = [START, END, f"{PLATE}/side/bottom", RIGHT, TOP, LEFT]
+
+
+def pr13_document():
+    """C3F's bar without the thermoelastic coupling: a joule study with a table of sigma, insulated, 0.02 V along
+    it, 100 steps to 1000 s, read by a thermo_structural study (reference 300 K) fixed on every face."""
+    s = CASES["PR13"]["setup"]
+    joule = study("joule1", "joule", **copy.deepcopy(s["joule"]))
+    thermo = study(STUDY, "thermo_structural", reference_kelvin=300.0, heat="joule1")
+    conditions = [("potential", [LEFT], {"volts": 0.02}), ("potential", [RIGHT], {"volts": 0.0}),
+                  ("fixed", ALL_FACES, {})]
+    return part_document(copy.deepcopy(s["material"]), conditions, [joule, thermo])
+
+
+def pr13_values(doc, record):
+    e = CASES["PR13"]["expect"]
+    want, tol = e["closed_form"], e["tol"]
+    s = summary(record)
+    for name in ("bodies/body3/minimum_k", "bodies/body3/maximum_k"):
+        assert abs(s[name] - want["temperature_k"]) <= tol["temperature_k_abs"], (name, s[name])
+    near(abs(s[on(doc, "conditions_a", LEFT)]), want["current_a"], tol["current_rel"])
+    for name in ("bodies/body3/min_principal_pa", "bodies/body3/max_principal_pa"):
+        near(s[name], want["principal_pa"], tol["principal_rel"])
+
+
+@case("PR13", lambda: [pr13_document()])
+def pr13():
+    """The loop is kept as one unit because the structure reads it (the coordinator's ruling of 2026-12-17)."""
+    def supports(d):
+        d["conditions"] = [c for c in d["conditions"] if c["kind"] != "fixed"]
+        d["conditions"] += [{"id": f"bc8{k}", "kind": "symmetry", "faces": [f], "unresolved": []}
+                            for k, f in enumerate(ALL_FACES)]
+    doc = pr13_document()
+    edited = copy.deepcopy(doc)
+    supports(edited)
+    before, after = edit_and_judge(doc, supports, 2, [MESH, ("solve", "coupled")], {STRUCTURE: {"not_kept"}},
+                                   NO_FACTORIZATION)
+    pr13_values(doc, before)
+    pr13_values(edited, after)
 
 
 def series_values(doc, record, expect):
