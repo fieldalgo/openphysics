@@ -24,22 +24,33 @@ have to refuse the key that says so.
 
 ## 1. What is kept today
 
-Read from the code on main at this page's commit; track C's list of every cache and reuse path is to
-complete this section.
+Read from the code on main at this page's commit, and confirmed by track C's survey of every cache and
+reuse path (main 8ab8c24b0).
 
 - **Meshes, across runs.** The server keeps up to four meshes in its process (`mesh3d_jobs.MAX_KEPT`),
   each under its mesh key (version 6 section 8): the SHA-256 of the versions of the CAD kernel, its
   protocol, the PLC, the adapter and meshloom, the mesh settings, the PLC and the size inputs (body mesh
   sizes and `mesh_size` conditions). A run whose mesh has the key of a kept mesh uses it, and so does a
   sweep point. The record does not say so. A kept mesh is lost when the server restarts.
-- **Within one run only.** A coupled thermo-elastic run whose E has no table builds and factors its
-  elastic operator once and uses it for every structure solve of the run (`simcase.LinearElastic3D`, the
-  elastic reuse of #730), each solve equal to a fresh one to the bit. A coupled `joule` run keeps its
-  conducting sub-mesh for all its electric solves. Both end with the run's process.
+- **Within one run only.** Every run solves in a new child process. A coupled thermo-elastic run whose E
+  has no table builds and factors its elastic operator once and uses it for every structure solve of the
+  run (`simcase.LinearElastic3D`, the elastic reuse of #730), each solve equal to a fresh one to the bit.
+  A transient heat solve keeps its factorization over its steps, a coupled `joule` run keeps its
+  conducting sub-mesh for all its electric solves, and a run on several meshes keeps its transfer plans
+  (version 15 section 9). All of them end with the run's process. There is no warm start of an iterative
+  solve.
+- **Sweeps.** Each point replays, meshes (taking a kept mesh of the same key) and solves in a new child
+  process, so nothing but the mesh passes from one point to the next.
 - **Imported files.** The worker keeps a cache of imported STEP files (version 7 section 4); no result
   depends on it.
 - **Nothing else.** No solve result, field transfer or factorization outlives its run, and a part
   definition's geometry is replayed again at every run.
+
+A mesh is made by one call of the mesher over all bodies, the faces between bodies are shared facets (a
+`separated` interface splits their nodes after meshing), plane facets take Steiner points and the size
+field is global. So meshing one body again does not give the triangles and tetrahedra of a full
+meshing, byte for byte (track C). Version 15's several meshes are per physics part (electric, heat,
+structure), each holding every body, not per assembly part.
 
 ## 2. What an edit changes
 
@@ -186,7 +197,7 @@ also checks `measured.reuse`: the stages listed as reused and recomputed, and th
 | Case | Document and edit | Reused | Recomputed |
 |---|---|---|---|
 | PR1 | A heat study on one part; k of the body changed | geometry, mesh | heat (`no_entry`) |
-| PR2 | A `thermo_structural` study with a transient `heat`; a traction changed | geometry, mesh, heat, the structure's factorization within the run | structure (`no_entry`) |
+| PR2 | A `thermo_structural` study with a transient `heat`; a traction changed | geometry, mesh, heat | structure (`no_entry`) |
 | PR3 | PR2 with the structure on its own mesh (version 15 section 5); a support changed | geometry, both meshes, heat, the transfer of temperature | structure with its factorization (`no_entry`) |
 | PR4 | PR2; a heat condition changed | geometry, mesh | heat (`no_entry`), structure (`no_entry`, its key holds the heat key) |
 | PR5 | An assembly of two instances of one part definition and one of another; a parameter of the second definition changed | geometry of the first definition | every mesh and solve (`no_entry`) |
@@ -225,12 +236,14 @@ phases of TR4's finest level and a large assembly) are to be added here.
   against the full recompute.
 - **Q3 A factorization across runs.** Keeping it needs a solving process that outlives the run, and the
   memory of the largest factorization (several GB at the element limit) held between runs.
-  *Recommendation:* not in this stage; keep factorizations within a run, as now, and across a sweep's
-  points when they run in one process. Reconsider with track B's measurement of how much of a large
-  run's time is the factorization.
+  *Recommendation:* not in this stage; keep factorizations within a run, as now (each sweep point is its
+  own run). Reconsider with track B's measurement of how much of a large run's time is the
+  factorization.
 - **Q4 A mesh per part.** Remeshing only the changed part needs non-matching meshes between parts, which
-  is version 15's Q2 (coupling across interfaces). *Recommendation:* not in this stage; reuse whole
-  meshes by key, and take it up with version 15's Q2.
+  is version 15's Q2 (coupling across interfaces). Meshing one body again inside the conforming mesh is
+  not equal to a full meshing (section 1). A per-body meshing made the rule for every run, with the
+  shared faces meshed first and fixed, would make it exact, but would change every mesh from today's.
+  *Recommendation:* not in this stage; reuse whole meshes by key, and take it up with version 15's Q2.
 - **Q5 Where and how much to keep.** Kept results in the server's memory, dropped oldest first beyond a
   budget, and lost at a restart; or also on disk. *Recommendation:* memory only, with a budget of 1 GB of
   kept results besides the four meshes, and no disk. Results on disk would outlive a version change and
