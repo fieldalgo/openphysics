@@ -178,7 +178,7 @@ def test_measured_factors_count_each_factorization_by_phase(native):
     assert reply["ok"], reply
     record = reply["record"]
     measured = record["measured"]
-    assert list(measured) == ["elapsed_s", "phases", "max_rss_mb", "factors"]
+    assert list(measured) == ["elapsed_s", "phases", "max_rss_mb", "factors", "reuse"]
     factors = measured["factors"]
     assert list(factors) == ["electric", "heat"]
     assert factors["electric"]["count"] == sum(record["values"]["coupling"]["iterations"])

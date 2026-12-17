@@ -83,8 +83,9 @@ def native():
 
 
 def check(measured, phases, elapsed_at_most):
-    # cad_document_v14.md section 10: factors, when present, follows max_rss_mb, one entry per phase that factored
-    assert list(measured) in (KEYS, KEYS + ["factors"]), measured
+    # cad_document_v14.md section 10: factors, when present, follows max_rss_mb, one entry per phase that factored;
+    # cad_stage7d2.md section 5: a run's reuse comes last
+    assert list(measured) in (KEYS + ["reuse"], KEYS + ["factors", "reuse"]), measured
     for phase, f in measured.get("factors", {}).items():
         assert phase in phases and phase != "mesh", measured
         assert list(f) == ["count", "max_nnz", "sum_nnz"] and f["count"] >= 1 and 0 < f["max_nnz"] <= f["sum_nnz"], f
