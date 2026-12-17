@@ -679,11 +679,11 @@
    "expect": {
     "keys": "every key of measured.reuse.keys equal to the run before the edit",
     "reused": [
-     "geometry of both definitions",
-     "the mesh",
-     "heat"
+     "the mesh"
     ],
-    "recomputed": [],
+    "recomputed": [
+     "heat (not_kept: it feeds no other unit)"
+    ],
     "record": "byte-identical to the run before the edit and to the full recompute, apart from run and measured"
    },
    "reference": [
