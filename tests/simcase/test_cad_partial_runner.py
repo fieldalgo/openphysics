@@ -489,7 +489,7 @@ def px1():
 def px2():
     _, after = edit_and_judge(series_document(),
                               lambda d: material(d, "matpartdef2").update(thermal_conductivity=20.0), 2,
-                              [("geometry", "partdef1"), ("geometry", "partdef2"), MESH], {HEAT: NEW})
+                              [MESH], {HEAT: {"not_kept"}})
     series_values(series_document(), after, CASES["PX2"]["expect"]["after"])
 
 

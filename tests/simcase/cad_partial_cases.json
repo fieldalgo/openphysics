@@ -504,11 +504,10 @@
      "interface_k_rel": 1e-09
     },
     "reused": [
-     "geometry of both definitions",
      "the mesh (mesh_key unchanged: materials are not in it, version 6 section 8)"
     ],
     "recomputed": [
-     "heat (no_entry)"
+     "heat (not_kept: it feeds no other unit)"
     ]
    },
    "reference": [
