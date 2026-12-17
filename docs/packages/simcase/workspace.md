@@ -527,7 +527,8 @@ each took when it was computed, and the stages computed in this run with the rea
 with that key, a stage it depends on was recomputed, the kept entry failed its check, the stage is never
 kept, or the run was asked to reuse nothing. A stage that is never kept (the run's last solve, which no
 other stage reads, and a coupled loop) is computed in every run, whether or not an edit changed it, and
-the line counts it apart ("computed every run: 1"), so a rerun with nothing edited recomputes nothing. The time is what the stage cost when it
+the line counts it apart ("computed every run: 1"): a run that computed only such stages, edited or
+not, reads for example "Reused 1 stage (took 1.3 s when computed) · computed every run: 1". The time is what the stage cost when it
 was computed, not a measured saving. A sweep shows each point's reuse in its table. **Run with nothing
 reused**, beside **Run study**, runs the study with nothing reused. A run of the current model that
 reused something has **Run again with nothing reused** in its list. The two records then compare as
