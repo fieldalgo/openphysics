@@ -47,8 +47,10 @@ def test_case_shape(cid):
 
 
 def test_geometry_stage_waits_for_its_key():
-    """Contract section 5: keys.geometry is absent until the replay keeps geometry, and then no stage is geometry."""
-    assert "keys has geometry" in CORPUS["geometry_stage"] and "no stage is geometry" in CORPUS["geometry_stage"]
+    """Contract sections 3.1 and 5: geometry is replayed in every run and no case lists it."""
+    assert "keys.geometry is absent" in CORPUS["geometry_stage"]
+    for c in CASES.values():
+        assert not any(x.startswith("geometry") for x in c["expect"]["reused"] + c["expect"]["recomputed"]), c["id"]
 
 
 def test_no_field_tolerance_on_reuse():

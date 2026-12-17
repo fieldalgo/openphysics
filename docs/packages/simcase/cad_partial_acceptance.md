@@ -12,7 +12,7 @@ PR1 to PR11 are the contract's table (section 7); PR12 is section 6's request fo
 
 The corpus is [`tests/simcase/cad_partial_cases.json`](../../../tests/simcase/cad_partial_cases.json) with 18 cases (PR1 to PR12, PX1 to PX6). [`test_cad_partial_corpus.py`](../../../tests/simcase/test_cad_partial_corpus.py) checks, without any implementation, each case's shape and recomputes the closed forms apart. The runner [`test_cad_partial_runner.py`](../../../tests/simcase/test_cad_partial_runner.py) has one `test_case[<ID>]` per case: it runs the document, makes the edit, runs again with the kept entries, runs the edited document once more with `"reuse": false`, compares the two records byte for byte apart from run and measured, and judges the lists and reasons of `measured.reuse`. Like the other CAD runners it is skipped without the pinned CAD worker and the compiled mesher, and a skip is not a pass. Times are printed as measured, never judged.
 
-Geometry stage: the geometry entries in each case's reused and recomputed lists apply once `measured.reuse.keys` has `geometry` (contract section 5: the replay keeping part definitions' geometry, track B). Until then `keys.geometry` is absent, no stage is `geometry`, and the rest of each list is judged unchanged.
+Geometry stage: no case lists a geometry stage. Every run of this stage replays geometry and `keys.geometry` is absent (contract sections 3.1 and 5); the piece that keeps geometry amends the cases.
 
 ## References
 
