@@ -113,7 +113,9 @@
    "contract": "cad_stage7d2.md sections 2 to 7",
    "contract_gaps": [],
    "scheme": "single",
-   "status": "registered"
+   "status": "wired",
+   "runner": "pytest:tests/simcase/test_cad_partial_runner.py::test_case[PR3]",
+   "wired": "Wired (2026-12-17) on claude/cad7d2-land fe656af79: reused mesh 0, mesh 1, heat, transfer 0; recomputed structure not_kept; the record equal to the \"reuse\": false run byte for byte apart from run and measured; the case 9.3 s (measured, not judged)."
   },
   {
    "id": "PR4",
