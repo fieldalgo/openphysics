@@ -637,11 +637,13 @@ try {
       const M = await import('/workspace-assets/workspace-cad-materials.mjs');
       const S = await import('/workspace-assets/workspace-cad-studies.mjs');
       const P = await import('/workspace-assets/workspace-cad-physics.mjs');
+      // Studio's current document version: the operations act on a model of that version only
+      const {CAD_DOCUMENT_VERSION} = await import('/workspace-assets/workspace-cad-schema.mjs');
       const f32 = a => { const b = new Uint8Array(new Float32Array(a).buffer); let s = ''; for (const x of b) s += String.fromCharCode(x); return btoa(s); };
       const u32 = a => { const b = new Uint8Array(new Uint32Array(a).buffer); let s = ''; for (const x of b) s += String.fromCharCode(x); return btoa(s); };
       const left = 'body3/extrude2/sketch1/side/left', right = 'body3/extrude2/sketch1/side/right', start = 'body3/extrude2/sketch1/start';
       // the model as Studio holds it: the current document version (an older part model is read as 14)
-      let doc = {format: 'openphysics-cad', version: 14, name: 'Bar', unit: 'mm', next_id: 100, files: [], workplanes: [], commands: [],
+      let doc = {format: 'openphysics-cad', version: CAD_DOCUMENT_VERSION, name: 'Bar', unit: 'mm', next_id: 100, files: [], workplanes: [], commands: [],
         materials: [{id: 'mat90', name: 'Steel', thermal_conductivity: 50}], bodies: [], interfaces: [], conditions: [],
         studies: [{id: 'study93', name: 'Warm-up', kind: 'transient_heat', initial_kelvin: 300, time: {end_s: 4, steps: 4}}]};
       const host = document.createElement('div'); host.id = 'v11-check';
@@ -1127,6 +1129,8 @@ try {
       const M = await import('/workspace-assets/workspace-cad-materials.mjs');
       const S = await import('/workspace-assets/workspace-cad-studies.mjs');
       const C = await import('/workspace-assets/workspace-cad-coupled-results.mjs');
+      // Studio's current document version: the operations act on a model of that version only
+      const {CAD_DOCUMENT_VERSION} = await import('/workspace-assets/workspace-cad-schema.mjs');
       // a 20 x 10 x 5 mm bar (body3), so that track A's operations accept the document
       const k = (id, kind, f) => ({id, kind, ...f});
       const commands = [{op: 'sketch', id: 'sketch1', plane: 'XY', points: [{id: 'a', xy: [0, 0]}, {id: 'b', xy: [20, 0]}, {id: 'c', xy: [20, 10]}, {id: 'd', xy: [0, 10]}],
@@ -1134,7 +1138,7 @@ try {
         constraints: [k('origin', 'origin', {point: 'a'}), k('h1', 'horizontal', {line: 'bottom'}), k('v1', 'vertical', {line: 'right'}), k('h2', 'horizontal', {line: 'top'}),
           k('v2', 'vertical', {line: 'left'}), k('width', 'length', {line: 'bottom', value: 20}), k('height', 'length', {line: 'right', value: 10})]},
         {op: 'extrude', id: 'extrude2', sketch: 'sketch1', body: 'body3', operation: 'new', depth: 5, flip: false}];
-      let doc = {format: 'openphysics-cad', version: 14, name: 'Heater', unit: 'mm', next_id: 20, files: [], workplanes: [], commands,
+      let doc = {format: 'openphysics-cad', version: CAD_DOCUMENT_VERSION, name: 'Heater', unit: 'mm', next_id: 20, files: [], workplanes: [], commands,
         materials: [{id: 'mat4', name: 'Doped silicon', thermal_conductivity: 150, electrical_conductivity: {kelvin: [250, 300, 400], values: [1200, 1000, 760]}},
           {id: 'mat5', name: 'Copper', thermal_conductivity: 390, electrical_conductivity: 5.8e7}],
         bodies: [{body: 'body3', material: 'mat5'}], interfaces: [], conditions: [],
