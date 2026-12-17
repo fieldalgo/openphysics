@@ -60,9 +60,12 @@ in that order of dependence), and the field transfers between meshes (version 15
 loop, a `joule` study with a table of σ or a `thermo_structural` study with `coupling.thermoelastic`, is
 one unit (the heat study of such a `thermo_structural` study is inside its loop). Keeping every unit, a
 loop included, is exact (section 4) and allowed by this contract. This stage keeps only the units that
-another unit of the run reads: a coupled loop, whole or in part, and a unit that feeds nothing (the run's
-last) are computed in every run and recorded as `not_kept` (the coordinator's scope for this stage,
-2026-12-17). The gain is where a downstream edit is solved again on a kept upstream result; a run of an
+another unit of the run reads, and of the coupled loops only one: a coupled `joule` loop that feeds a
+one-way structure (a `thermo_structural` study over it without `coupling.thermoelastic`), kept whole as
+one unit. A thermo-elastic loop, a coupled loop that feeds nothing, any part of a loop on its own, and a
+unit that feeds nothing (the run's last) are computed in every run and recorded as `not_kept` (the
+coordinator's scope for this stage, 2026-12-17, widened the same day for the `joule` loop after track
+B's measurement). The gain is where a downstream edit is solved again on a kept upstream result; a run of an
 unchanged document still computes its last unit. The geometry column says what a later piece will keep (section 3.1); in
 this stage every run replays the geometry. The table says which stages an edit makes stale;
 every stage downstream of a stale one is stale too. "Kept" means the stage may be reused if its key
@@ -126,8 +129,10 @@ for heat; E, ν and α for structure; tables as written); its conditions with th
 settings it reads (time, `reference_kelvin`, coupling); the solve keys of the units whose fields it
 receives and the transfer keys of those fields; and the versions of simcase, galerkin, NumPy and SciPy.
 The heat unit of a `thermo_structural` study with `heat` is the heat study's unit, so two studies that
-share a heat study share its key. A coupled loop and a unit that feeds nothing have keys, but this stage
-keeps neither (section 2).
+share a heat study share its key. A coupled loop's key is that of the loop as one unit: the inputs its
+electric and heat parts read, the mesh keys of both parts and the versions. Every loop and every unit has
+a key, but this stage keeps only those section 2 names: a coupled `joule` loop under a one-way structure,
+and units that another unit reads.
 
 ### 3.4 Transfer key
 
@@ -184,7 +189,8 @@ accept it or its absence. When present:
   the seconds that stage took when it was computed, kept with the entry.
 - `recomputed`: each stage computed in this run, with `stage` and `of` as above and `reason` one of
   `disabled` (the run was asked to reuse nothing, section 6), `not_kept` (this stage keeps nothing for it: a
-  coupled loop, a unit no other unit reads, or a factorization across runs), `check_failed` (a kept entry with its key
+  coupled loop other than a `joule` loop under a one-way structure, a part of a loop on its own, a unit no
+  other unit reads, or a factorization across runs), `check_failed` (a kept entry with its key
   failed its check, section 6), `upstream` (a stage it depends on was recomputed in this run) or
   `no_entry` (no kept entry has its key: the first run, an input changed, or the entry was dropped).
   When several apply, the first in that order is recorded. A stage whose key has a kept entry is reused
@@ -236,6 +242,7 @@ as reused and recomputed, and their reasons. Geometry is replayed in every run a
 | PR10 | PR2 with the kept heat entry altered (its stored key changed) before the second run | mesh | heat (`check_failed`), structure (`not_kept`) |
 | PR11 | PR1 after more distinct runs than four meshes and 1 GB keep | nothing | mesh (`no_entry`), heat (`not_kept`) |
 | PR12 | PR1's second run with `"reuse": false`, then a third run as usual | nothing; then mesh | every stage (`disabled`); then heat (`not_kept`) |
+| PR13 | A `joule` study with a table of σ (a coupled loop) and a `thermo_structural` study over it without coupling; a structural condition changed | mesh, the loop (`coupled`) | structure (`not_kept`) |
 
 Track E's closed-form cases PX1 to PX6 (a series bar and two bars side by side, after a geometry, k, σ,
 no-op or α edit) check the physics after an edit independently of reuse; their reuse expectations follow
@@ -259,9 +266,9 @@ What this stage can save follows from it:
 - **An edit downstream of a kept upstream unit** saves that unit and the mesh. On TR4, a structural edit
   keeps both meshes and the heat, about 52 % of the run (30.4 s of 57.8 s), and the transfer of
   temperature as well when it is kept.
-- **CA1x-3F's upstream is a coupled `joule` loop** (70 % of the run), which this stage does not keep
-  (section 2). A structural edit there saves the mesh only, about 2 %. Keeping loops would save about
-  72 %. That is the main gain a later piece could add on such models.
+- **CA1x-3F's upstream is a coupled `joule` loop** (70 % of the run) under a one-way structure, which this
+  stage keeps (section 2). A structural edit there keeps the mesh and the loop, about 72 % of the run
+  (216.2 s of 302.0 s).
 
 Track B is still measuring the share of factorization, TR6, CE8 at h 0.25 mm, and the memory of a kept
 mesh's JSON and of the kept entries.
