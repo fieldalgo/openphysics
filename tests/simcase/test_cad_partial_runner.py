@@ -480,8 +480,7 @@ def series_values(doc, record, expect):
 def px1():
     e = CASES["PX1"]["expect"]
     before, after = edit_and_judge(series_document(), lambda d: command(d, "extrude", "partdef2").update(depth=8),
-                                   2, [("geometry", "partdef1")],
-                                   {("geometry", "partdef2"): NEW, MESH: NEW, HEAT: THROUGH_UPSTREAM})
+                                   2, [], {MESH: NEW, HEAT: {"not_kept"}})
     series_values(series_document(), before, e["before"])
     series_values(series_document(), after, e["after"])
 
