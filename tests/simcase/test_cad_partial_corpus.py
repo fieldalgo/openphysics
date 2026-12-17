@@ -5,6 +5,7 @@ apart from the corpus, without any implementation. PR1 to PR11 are the contract 
 closed forms; what depends on an open question of the draft is each case's contract_gaps, and nothing here runs a
 recompute."""
 import json
+from fractions import Fraction
 from pathlib import Path
 
 import pytest
@@ -31,7 +32,7 @@ def bar_current(width_mm, sigma=1e5, volts=0.1, length_mm=20.0, depth_mm=5.0):
 
 
 def test_the_cases_are_the_contract_table_then_the_closed_forms():
-    assert list(CASES) == [f"PR{i}" for i in range(1, 13)] + [f"PX{i}" for i in range(1, 7)]
+    assert list(CASES) == [f"PR{i}" for i in range(1, 14)] + [f"PX{i}" for i in range(1, 7)]
 
 
 @pytest.mark.parametrize("cid", sorted(CASES))
@@ -58,7 +59,7 @@ def test_no_field_tolerance_on_reuse():
     tolerance."""
     for cid, c in CASES.items():
         if cid.startswith("PR"):
-            assert "tol" not in c["expect"], cid
+            assert "tol" not in c["expect"] or "closed_form" in c["reference"], cid  # PR13's closed forms
             assert c["expect"]["record_equal_to_full_recompute"].startswith("byte for byte"), cid
 
 
@@ -67,6 +68,29 @@ def test_full_recompute_request_records_disabled():
     e = CASES["PR12"]["expect"]
     assert e["recomputed"][0] == "every stage of the second run (disabled)"
     assert '"reuse": false' in CASES["PR12"]["title"]
+
+
+def test_joule_loop_closed_form():
+    """PR13: backward Euler on the uniform bar, dtheta/dt = sigma0 (1 + gamma theta) E^2 / (rho c), is exactly
+    theta_N = (r^-N - 1) / gamma with r = 1 - dt gamma sigma0 E^2 / (rho c); sigma0 and gamma from the table."""
+    c = CASES["PR13"]
+    m, j = c["setup"]["material"], c["setup"]["joule"]
+    (t0, t1), (v0, v1) = m["electrical_conductivity"]["kelvin"], m["electrical_conductivity"]["values"]
+    sigma0 = Fraction(v0) + (Fraction(v1) - Fraction(v0)) / (Fraction(t1) - Fraction(t0)) * (300 - Fraction(t0))
+    gamma = (Fraction(v1) - Fraction(v0)) / (Fraction(t1) - Fraction(t0)) / sigma0
+    field = Fraction(2, 100) / Fraction(20, 1000)
+    rho_c = Fraction(m["density"]) * Fraction(m["specific_heat"])
+    n = j["time"]["steps"]
+    dt = Fraction(j["time"]["end_s"]) / n
+    r = 1 - dt * gamma * sigma0 * field ** 2 / rho_c
+    theta = (r ** -n - 1) / gamma
+    want = {"temperature_k": float(300 + theta),
+            "current_a": float(sigma0 * (1 + gamma * theta) * Fraction(5, 10**5) * field),
+            "principal_pa": float(-Fraction(m["young_modulus"]) * Fraction(m["thermal_expansion"]) * theta
+                                  / (1 - 2 * Fraction(m["poisson_ratio"])))}
+    assert c["expect"]["closed_form"] == pytest.approx(want, rel=1e-15)
+    assert c["expect"]["closed_form"]["temperature_k"] == pytest.approx(330.1483494934614, rel=1e-15)
+    assert c["expect"]["tol"] == {"temperature_k_abs": 1e-6, "current_rel": 1e-8, "principal_rel": 1e-6}
 
 
 def test_series_bar_after_a_geometry_edit():
