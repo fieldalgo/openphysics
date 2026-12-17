@@ -218,8 +218,11 @@ A run request may ask for a full recompute (Q6) with `"reuse": false` beside the
 absent or `true`, the run reuses as above. A run so asked reuses nothing, records every stage as
 recomputed with reason `disabled`, and keeps what it computes as any run does. On a sweep it applies to
 every point. The key is not part of the record's `settings` or `run`, so the record of a run with
-`"reuse": false` equals that of a run that reused, outside `measured`. A change of the server's versions
-changes every key, so nothing from before is reused. Only one run computes at a time (version 12 section
+`"reuse": false` equals that of a run that reused, outside `measured`. The keys hold the versions the
+code reports, not the identity of every binary: two builds of the meshloom kernel have given different
+meshes under one mesh key (track D's finding). Kept entries live only in the server's process, and a
+process does not change its mesher or worker, so a change of either, or of any version, starts with
+nothing kept. Keeping entries on disk would need the binaries' identity in the keys. Only one run computes at a time (version 12 section
 8); a kept entry is read, never changed, by a run.
 
 ## 7. Registered cases
