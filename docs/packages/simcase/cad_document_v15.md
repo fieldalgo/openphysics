@@ -344,7 +344,9 @@ values and maps, to the bit, apart from `record.document.version`). It has no `m
 order of section 8, `{"parts", "mesh_key", "settings", "nodes", "tetrahedra"}`, `parts` the list of the
 parts on that mesh (`electric`, `heat`, `structure`). The top-level `mesh_key`, `settings` and `mesh` are
 those of the study's own part (the structure of a `thermo_structural` run, the heat of a `joule` run).
-Each result map lies on the mesh of the part that computes it, and names its mesh by `mesh_key`.
+Each result map lies on the mesh of the part that computes it, and names its mesh by `mesh_key`. A
+mesh key identifies the inputs and the released versions, not the mesher's build ([version 6 section
+8](cad_document_v6.md#8-meshing-every-model), "What the key identifies").
 
 **Where each mesh lives.** The top-level `field` and `surface` (version 10 section 10, version 11) keep
 the study's own mesh: its nodes, tetrahedra, regions and `boundary_faces`, and its parts' fields, exactly
