@@ -269,9 +269,10 @@ What this stage can save follows from it:
 - **A geometry edit** (one part's dimension) saves almost nothing: every mesh and solve is computed again,
   and only the replay could be kept, 0.1 s or less (section 3.1, deferred). At most about 1.9 % of CA1x
   and 0.9 % of CA1x-3F.
-- **An edit downstream of a kept upstream unit** saves that unit and the mesh. On TR4, a structural edit
-  keeps both meshes and the heat, about 52 % of the run (30.4 s of 57.8 s), and the transfer of
-  temperature as well when it is kept.
+- **An edit downstream of a kept upstream unit** saves that unit and the mesh. TR4's study is
+  thermo-elastic (`coupling.thermoelastic`), so its heat is inside a loop this stage does not keep: a
+  structural edit keeps both meshes only, about 40 % of the run (23.3 s of 57.8 s). Keeping the heat as
+  well (about 52 %, 30.4 s) would need the thermo-elastic loop kept.
 - **CA1x-3F's structure is inside a thermo-elastic loop** (`coupling.thermoelastic`), which this stage
   does not keep (section 2): a structural edit there recomputes the whole loop and saves the mesh only,
   about 2 % (5.5 s of 302.0 s). The gain of a kept `joule` loop is for the one-way variant CA1x-1W,
@@ -279,6 +280,17 @@ What this stage can save follows from it:
   to other faces) keeps the mesh and the loop, about 98 % of the run (147.5 s of 151.0 s), and leaves
   the structure's 1.9 s and about 2 s of the run to compute. The edited document run in full took
   149.7 s.
+
+**Measured with the implementation** (track C's server, the same process, three runs each; track B):
+
+| Run and edit | Full run | Reusing run | Saved | Reused |
+|---|---|---|---|---|
+| CA1x-1W, a structural support moved | 156.4 to 158.1 s | 3.1 to 4.1 s | 98 % | mesh, the `joule` loop |
+| TR4's finest level, `reference_kelvin` changed | 58.8 to 64.1 s | 35.2 to 39.8 s | 37 to 40 % | both meshes |
+
+`saved_s` agreed with the measured difference within 2 to 4 s, and all six reusing records equalled the
+full recompute's outside `run` and `measured`. The solve's resident peak in the reusing run was 345 to
+349 MB on CA1x-1W (425 to 453 MB in the full run) and 1 167 to 1 170 MB on TR4.
 
 **Memory of kept entries** (the server's resident growth per kept run, about 3 to 4 times the JSON of
 its results, about 0.13 kB per tetrahedron): TR6 at its registered settings (239 362 tetrahedra) 31.5 MB;
