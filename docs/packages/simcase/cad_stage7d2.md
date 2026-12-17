@@ -230,16 +230,16 @@ as reused and recomputed, and their reasons. Geometry is replayed in every run a
 | PR4 | PR2; a heat condition changed | mesh | heat (`no_entry`), structure (`not_kept`) |
 | PR5 | An assembly of two instances of one part definition and one of another; a parameter of the second definition changed | nothing | every mesh (`no_entry`), every upstream unit (`upstream`), the last unit (`not_kept`) |
 | PR6 | PR5; an instance's placement changed | nothing | as PR5 |
-| PR7 | A one-way `joule` study (no table); a convection coefficient changed | mesh, electric | heat (`not_kept` when it is the last unit, `no_entry` when a structure reads it), structure if any (`not_kept`) |
+| PR7 | A one-way `joule` study (no table), with no structure; a convection coefficient changed | mesh, electric | heat (`not_kept`) |
 | PR8 | A `thermo_structural` study with `coupling.thermoelastic`; E changed | mesh | the loop, with its heat study (`not_kept`) |
 | PR9 | A sweep over a structural load; the second point and later | mesh, heat, per point | structure per point (`not_kept`), in `measured.points` |
 | PR10 | PR2 with the kept heat entry altered (its stored key changed) before the second run | mesh | heat (`check_failed`), structure (`not_kept`) |
 | PR11 | PR1 after more distinct runs than four meshes and 1 GB keep | nothing | mesh (`no_entry`), heat (`not_kept`) |
-| PR12 | PR1's second run with `"reuse": false` | nothing | every stage (`disabled`) |
+| PR12 | PR1's second run with `"reuse": false`, then a third run as usual | nothing; then mesh | every stage (`disabled`); then heat (`not_kept`) |
 
 Track E's closed-form cases PX1 to PX6 (a series bar and two bars side by side, after a geometry, k, σ,
 no-op or α edit) check the physics after an edit independently of reuse; their reuse expectations follow
-the table of section 2 and the reasons above (PX5, a no-op edit: every stage reused except the last unit, `not_kept`).
+the table of section 2 and the reasons above (PX5, a no-op edit: every kept stage reused, the last unit `not_kept`).
 
 Times: each case also records `saved_s` and the run's elapsed time against the full run's, for the
 user's report; no time is a pass or fail item. Track B's baseline measurements of the large cases are
