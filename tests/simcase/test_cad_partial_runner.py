@@ -513,7 +513,7 @@ def px3():
 def px4():
     _, after = edit_and_judge(parallel_document(),
                               lambda d: material(d, "matpartdef2").update(electrical_conductivity=5e4), 2,
-                              [("geometry", "partdef1"), ("geometry", "partdef2"), MESH], {ELECTRIC: NEW})
+                              [MESH], {ELECTRIC: {"not_kept"}})
     currents(parallel_document(), after, CASES["PX4"]["expect"]["after_a"])
 
 
