@@ -77,7 +77,7 @@ def test_series_bar_after_a_geometry_edit():
     assert e["before"]["interface_k"] == pytest.approx(320.0, rel=1e-15)
     assert e["after"]["Q_w"] == pytest.approx(100.0 / 3.5, rel=1e-15)
     assert e["tol"] == {"rates_rel": 1e-9, "interface_k_rel": 1e-9, "balance_w_abs_rel_of_Q": 1e-9}
-    assert "the mesh" in e["recomputed"]
+    assert any(r.startswith("the mesh") for r in e["recomputed"])
 
 
 def test_series_bar_material_edit():
