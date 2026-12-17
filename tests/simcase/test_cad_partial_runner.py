@@ -20,7 +20,8 @@ and the compiled mesher (the ``native`` fixture) it is skipped, and a skip is no
 implementation (test_runners_cover_the_corpus, test_documents_are_version_15) run without them.
 
 The implementation's Python names are used in one helper each: ``run`` (a study run, with ``reuse`` passed as
-the keyword ``reuse``), ``sweep_job`` (the run route, ``"reuse"`` in the request) and ``alter_kept`` (PR10).
+the keyword ``reuse``), ``sweep_job`` (the run route, ``"reuse"`` in the request), ``clear_kept`` (each case
+starts from an empty store) and ``alter_kept`` (PR10), as track C named them.
 """
 import copy
 import json
@@ -88,9 +89,21 @@ def sweep_job(doc, h_mm, reuse=True):
 
 
 def alter_kept(unit):
-    """PR10: change the stored key of the kept solve entry of ``unit`` so that its check fails (section 6)."""
+    """PR10: change the stored key of every kept entry of ``unit`` so that its check fails (section 6: its stored
+    key differs from the key asked for). The server's store holds each entry with its unit as ``of``."""
     from simcase.studio import cad_reuse
-    cad_reuse.alter_kept_for_test("solve", unit)
+    altered = 0
+    for entry in cad_reuse.STORE.entries.values():
+        if entry["of"] == unit:
+            entry["key"] = "0" * 64
+            altered += 1
+    assert altered, f"no kept entry of {unit}"
+
+
+def clear_kept():
+    """Drop every kept entry and the mesh cache, so that each case starts from an empty store."""
+    from simcase.studio import cad_reuse
+    cad_reuse.clear()
 
 
 # ---- documents -----------------------------------------------------------------------------------------------
@@ -562,4 +575,5 @@ def native():
 
 @pytest.mark.parametrize("cid", sorted(CASES))
 def test_case(native, cid):
+    clear_kept()
     RUNNERS[cid]()
