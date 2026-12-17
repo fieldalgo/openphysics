@@ -2,15 +2,14 @@
  "format": "openphysics-cad-partial-acceptance",
  "version": 1,
  "registered": "2026-12-17",
- "registered_against": "main 8ab8c24b0 (contract versions 13 to 15); the 7d-2 contract of partial recompute is not written yet, so every expectation that depends on it is a contract gap",
+ "registered_against": "claude/cad7d2-contract 237ba385d (docs/packages/simcase/cad_stage7d2.md, a draft with questions Q1 to Q6 open; registered under its recommendations), on main 8ab8c24b0",
  "page": "docs/packages/simcase/cad_partial_acceptance.md",
- "about": "CAD stage 7d-2: partial recompute of large models. Registered before the contract and the implementation. Three kinds of case: a partial recompute equal to a full one, results judged by closed forms after the edit, and the record of what was reused or recomputed (with the fallback to a full recompute). Closed forms and bounds are fixed here before any implementation and are not weakened afterwards; what the contract must still decide is listed per case as contract_gaps.",
+ "about": "CAD stage 7d-2: partial recompute of large models. Registered before the implementation. PR1 to PR11 are the contract's table (section 7): a run that reuses kept stages gives the record of a full recompute byte for byte apart from run and measured, and measured.reuse lists what was reused and recomputed. PX1 to PX6 are independent checks: closed forms after an edit, a geometry edit recomputing everything, a material edit reusing the mesh, a no-op edit reusing every stage. Every reuse of this stage is exact (section 4), so no field tolerance is registered. Closed forms and bounds are fixed here before any implementation and are not weakened afterwards; what depends on an open question is listed per case as contract_gaps.",
  "references": {
   "closed_form": "a closed form written in the corpus and recomputed by test_cad_partial_corpus.py",
-  "full_recompute": "a full recompute of the same edited document in the same run, the reference a partial recompute must reproduce",
+  "full_recompute": "the edited document run again with nothing kept, the record a reusing run must reproduce byte for byte apart from run and measured",
   "previous_run": "the run before the edit",
-  "contract_table": "the contract's dependency table",
-  "measured": "measured and recorded, not judged"
+  "contract_table": "the contract's table of what an edit makes stale (section 2) and the cases of section 7"
  },
  "platforms": {
   "linux": "Linux (validate.yml)",
@@ -20,63 +19,364 @@
  "cases": [
   {
    "id": "PR1",
-   "title": "A partial recompute after one part's edit gives the full recompute's record",
+   "title": "A heat study on one part; the body's k changed",
+   "kind": "contract table (section 7)",
    "setup": {
-    "parts": {
-     "partdef1": "plate (20 x 10 x 5 mm, extruded along z)",
-     "partdef2": "a second plate definition, the same sketch, its extrude depth the edited dimension"
-    },
-    "instances": {
-     "inst1": "partdef1 at the origin",
-     "inst2": "partdef2 moved by (0, 0, 5) mm, its start on inst1's end"
-    },
-    "constraints": "both instances fixed",
-    "contact": "inst1's end on inst2's start, 200 mm2, bonded by default (v13 section 7)",
-    "material": {
-     "inst1": {
-      "thermal_conductivity": 10.0
-     },
-     "inst2": {
-      "thermal_conductivity": 40.0
-     }
-    },
-    "conditions": {
-     "inst1 start (z = 0)": "400 K",
-     "inst2 end": "300 K",
-     "others": "insulated"
-    },
-    "study": "steady heat",
-    "h_mm": 2,
-    "edit": "partdef2's extrude depth 5 -> 8 mm (editDimension in the part definition)"
+    "document_and_edit": "A heat study on one part; the body's k changed",
+    "procedure": "run the document, make the edit, run again with the kept entries, then run the edited document again with nothing kept; the two edited records equal byte for byte apart from run and measured (section 4), and measured.reuse lists exactly the stages below as reused and recomputed (section 5)"
    },
    "expect": {
-    "compare": "the partial recompute of the edited assembly against a full recompute of the same edited document",
-    "if_mesh_reused": "mesh_key equal and the packed mesh (nodes, tetrahedra, regions, boundary faces) byte-identical; the record byte-identical apart from run, measured and the reuse record",
-    "if_solve_reused": "every field within the contract's tolerance of the full recompute (gap)",
-    "always": "the summary values (rates, interface, minima and maxima) equal the full recompute's within the same bound as the fields"
+    "record_equal_to_full_recompute": "byte for byte apart from run and measured",
+    "reused": [
+     "geometry",
+     "mesh"
+    ],
+    "recomputed": [
+     "heat (no_entry)"
+    ],
+    "times": "saved_s and the run's elapsed time against the full run's recorded, not judged"
    },
    "reference": [
-    "full_recompute"
+    "full_recompute",
+    "contract_table"
    ],
    "platforms": [
     "linux"
    ],
-   "contract_gaps": [
-    "whether any mesh of an assembly can be reused after a part changes: version 13 section 9 meshes the placed bodies as one PLC and one mesh, so an edit to any part changes the assembly's mesh key; the 7d-2 contract has to say what is reused",
-    "the tolerance between a partial and a full recompute when the solve is reused rather than repeated is not in a contract yet",
-    "the record's keys for what was reused and what was recomputed (per part, per mesh or per study) are not in a contract yet"
-   ],
+   "contract": "cad_stage7d2.md sections 2 to 7",
+   "contract_gaps": [],
    "scheme": "single",
-   "contract": "7d-2 contract (not yet written)",
    "status": "registered"
   },
   {
    "id": "PR2",
-   "title": "The series bar after its edit: k A dT / L exactly",
+   "title": "A thermo_structural study over a transient heat study; a traction changed",
+   "kind": "contract table (section 7)",
+   "setup": {
+    "document_and_edit": "A thermo_structural study over a transient heat study; a traction changed",
+    "procedure": "run the document, make the edit, run again with the kept entries, then run the edited document again with nothing kept; the two edited records equal byte for byte apart from run and measured (section 4), and measured.reuse lists exactly the stages below as reused and recomputed (section 5)"
+   },
+   "expect": {
+    "record_equal_to_full_recompute": "byte for byte apart from run and measured",
+    "reused": [
+     "geometry",
+     "mesh",
+     "heat"
+    ],
+    "recomputed": [
+     "structure (no_entry)"
+    ],
+    "times": "saved_s and the run's elapsed time against the full run's recorded, not judged"
+   },
+   "reference": [
+    "full_recompute",
+    "contract_table"
+   ],
+   "platforms": [
+    "linux"
+   ],
+   "contract": "cad_stage7d2.md sections 2 to 7",
+   "contract_gaps": [],
+   "scheme": "single",
+   "status": "registered"
+  },
+  {
+   "id": "PR3",
+   "title": "PR2 with the structure on its own mesh (version 15 section 5); a support changed",
+   "kind": "contract table (section 7)",
+   "setup": {
+    "document_and_edit": "PR2 with the structure on its own mesh (version 15 section 5); a support changed",
+    "procedure": "run the document, make the edit, run again with the kept entries, then run the edited document again with nothing kept; the two edited records equal byte for byte apart from run and measured (section 4), and measured.reuse lists exactly the stages below as reused and recomputed (section 5)"
+   },
+   "expect": {
+    "record_equal_to_full_recompute": "byte for byte apart from run and measured",
+    "reused": [
+     "geometry",
+     "both meshes",
+     "heat",
+     "the transfer of temperature"
+    ],
+    "recomputed": [
+     "structure with its factorization (no_entry)"
+    ],
+    "times": "saved_s and the run's elapsed time against the full run's recorded, not judged"
+   },
+   "reference": [
+    "full_recompute",
+    "contract_table"
+   ],
+   "platforms": [
+    "linux"
+   ],
+   "contract": "cad_stage7d2.md sections 2 to 7",
+   "contract_gaps": [],
+   "scheme": "single",
+   "status": "registered"
+  },
+  {
+   "id": "PR4",
+   "title": "PR2; a heat condition changed",
+   "kind": "contract table (section 7)",
+   "setup": {
+    "document_and_edit": "PR2; a heat condition changed",
+    "procedure": "run the document, make the edit, run again with the kept entries, then run the edited document again with nothing kept; the two edited records equal byte for byte apart from run and measured (section 4), and measured.reuse lists exactly the stages below as reused and recomputed (section 5)"
+   },
+   "expect": {
+    "record_equal_to_full_recompute": "byte for byte apart from run and measured",
+    "reused": [
+     "geometry",
+     "mesh"
+    ],
+    "recomputed": [
+     "heat (no_entry)",
+     "structure (no_entry: its key holds the heat key)"
+    ],
+    "times": "saved_s and the run's elapsed time against the full run's recorded, not judged"
+   },
+   "reference": [
+    "full_recompute",
+    "contract_table"
+   ],
+   "platforms": [
+    "linux"
+   ],
+   "contract": "cad_stage7d2.md sections 2 to 7",
+   "contract_gaps": [
+    "which reason a stage records when its own key changed because an upstream key it holds changed: no_entry (section 5: an input changed) or upstream (a stage it depends on was recomputed); section 7 writes no_entry for such stages (PR4's structure, PR5's solves), section 5 defines upstream; the precedence is not written"
+   ],
+   "scheme": "single",
+   "status": "registered"
+  },
+  {
+   "id": "PR5",
+   "title": "An assembly of two instances of one part definition and one of another; a parameter of the second definition changed",
+   "kind": "contract table (section 7)",
+   "setup": {
+    "document_and_edit": "An assembly of two instances of one part definition and one of another; a parameter of the second definition changed",
+    "procedure": "run the document, make the edit, run again with the kept entries, then run the edited document again with nothing kept; the two edited records equal byte for byte apart from run and measured (section 4), and measured.reuse lists exactly the stages below as reused and recomputed (section 5)"
+   },
+   "expect": {
+    "record_equal_to_full_recompute": "byte for byte apart from run and measured",
+    "reused": [
+     "geometry of the first definition"
+    ],
+    "recomputed": [
+     "every mesh and solve (no_entry)"
+    ],
+    "times": "saved_s and the run's elapsed time against the full run's recorded, not judged"
+   },
+   "reference": [
+    "full_recompute",
+    "contract_table"
+   ],
+   "platforms": [
+    "linux"
+   ],
+   "contract": "cad_stage7d2.md sections 2 to 7",
+   "contract_gaps": [
+    "which reason a stage records when its own key changed because an upstream key it holds changed: no_entry (section 5: an input changed) or upstream (a stage it depends on was recomputed); section 7 writes no_entry for such stages (PR4's structure, PR5's solves), section 5 defines upstream; the precedence is not written"
+   ],
+   "scheme": "single",
+   "status": "registered"
+  },
+  {
+   "id": "PR6",
+   "title": "PR5; an instance's placement changed",
+   "kind": "contract table (section 7)",
+   "setup": {
+    "document_and_edit": "PR5; an instance's placement changed",
+    "procedure": "run the document, make the edit, run again with the kept entries, then run the edited document again with nothing kept; the two edited records equal byte for byte apart from run and measured (section 4), and measured.reuse lists exactly the stages below as reused and recomputed (section 5)"
+   },
+   "expect": {
+    "record_equal_to_full_recompute": "byte for byte apart from run and measured",
+    "reused": [
+     "geometry of both definitions"
+    ],
+    "recomputed": [
+     "every mesh and solve (no_entry)"
+    ],
+    "times": "saved_s and the run's elapsed time against the full run's recorded, not judged"
+   },
+   "reference": [
+    "full_recompute",
+    "contract_table"
+   ],
+   "platforms": [
+    "linux"
+   ],
+   "contract": "cad_stage7d2.md sections 2 to 7",
+   "contract_gaps": [
+    "which reason a stage records when its own key changed because an upstream key it holds changed: no_entry (section 5: an input changed) or upstream (a stage it depends on was recomputed); section 7 writes no_entry for such stages (PR4's structure, PR5's solves), section 5 defines upstream; the precedence is not written"
+   ],
+   "scheme": "single",
+   "status": "registered"
+  },
+  {
+   "id": "PR7",
+   "title": "A one-way joule study (no table); a convection coefficient changed",
+   "kind": "contract table (section 7)",
+   "setup": {
+    "document_and_edit": "A one-way joule study (no table); a convection coefficient changed",
+    "procedure": "run the document, make the edit, run again with the kept entries, then run the edited document again with nothing kept; the two edited records equal byte for byte apart from run and measured (section 4), and measured.reuse lists exactly the stages below as reused and recomputed (section 5)"
+   },
+   "expect": {
+    "record_equal_to_full_recompute": "byte for byte apart from run and measured",
+    "reused": [
+     "geometry",
+     "mesh",
+     "electric"
+    ],
+    "recomputed": [
+     "heat, then structure if any"
+    ],
+    "times": "saved_s and the run's elapsed time against the full run's recorded, not judged"
+   },
+   "reference": [
+    "full_recompute",
+    "contract_table"
+   ],
+   "platforms": [
+    "linux"
+   ],
+   "contract": "cad_stage7d2.md sections 2 to 7",
+   "contract_gaps": [],
+   "scheme": "single",
+   "status": "registered"
+  },
+  {
+   "id": "PR8",
+   "title": "A coupled thermo-elastic study; E changed",
+   "kind": "contract table (section 7)",
+   "setup": {
+    "document_and_edit": "A coupled thermo-elastic study; E changed",
+    "procedure": "run the document, make the edit, run again with the kept entries, then run the edited document again with nothing kept; the two edited records equal byte for byte apart from run and measured (section 4), and measured.reuse lists exactly the stages below as reused and recomputed (section 5)"
+   },
+   "expect": {
+    "record_equal_to_full_recompute": "byte for byte apart from run and measured",
+    "reused": [
+     "geometry",
+     "mesh",
+     "the heat study only if it is not in the loop"
+    ],
+    "recomputed": [
+     "the loop (no_entry)"
+    ],
+    "times": "saved_s and the run's elapsed time against the full run's recorded, not judged"
+   },
+   "reference": [
+    "full_recompute",
+    "contract_table"
+   ],
+   "platforms": [
+    "linux"
+   ],
+   "contract": "cad_stage7d2.md sections 2 to 7",
+   "contract_gaps": [],
+   "scheme": "single",
+   "status": "registered"
+  },
+  {
+   "id": "PR9",
+   "title": "A sweep over a structural load; the second point and later",
+   "kind": "contract table (section 7)",
+   "setup": {
+    "document_and_edit": "A sweep over a structural load; the second point and later",
+    "procedure": "run the document, make the edit, run again with the kept entries, then run the edited document again with nothing kept; the two edited records equal byte for byte apart from run and measured (section 4), and measured.reuse lists exactly the stages below as reused and recomputed (section 5)"
+   },
+   "expect": {
+    "record_equal_to_full_recompute": "byte for byte apart from run and measured",
+    "reused": [
+     "geometry",
+     "mesh",
+     "upstream heat"
+    ],
+    "recomputed": [
+     "structure per point"
+    ],
+    "times": "saved_s and the run's elapsed time against the full run's recorded, not judged"
+   },
+   "reference": [
+    "full_recompute",
+    "contract_table"
+   ],
+   "platforms": [
+    "linux"
+   ],
+   "contract": "cad_stage7d2.md sections 2 to 7",
+   "contract_gaps": [],
+   "scheme": "single",
+   "status": "registered"
+  },
+  {
+   "id": "PR10",
+   "title": "PR1 with the kept entry altered (its stored key changed) before the second run",
+   "kind": "contract table (section 7)",
+   "setup": {
+    "document_and_edit": "PR1 with the kept entry altered (its stored key changed) before the second run",
+    "procedure": "run the document, make the edit, run again with the kept entries, then run the edited document again with nothing kept; the two edited records equal byte for byte apart from run and measured (section 4), and measured.reuse lists exactly the stages below as reused and recomputed (section 5)"
+   },
+   "expect": {
+    "record_equal_to_full_recompute": "byte for byte apart from run and measured",
+    "reused": [
+     "geometry",
+     "mesh"
+    ],
+    "recomputed": [
+     "heat (check_failed)"
+    ],
+    "times": "saved_s and the run's elapsed time against the full run's recorded, not judged"
+   },
+   "reference": [
+    "full_recompute",
+    "contract_table"
+   ],
+   "platforms": [
+    "linux"
+   ],
+   "contract": "cad_stage7d2.md sections 2 to 7",
+   "contract_gaps": [],
+   "scheme": "single",
+   "status": "registered"
+  },
+  {
+   "id": "PR11",
+   "title": "PR1 after more distinct runs than the budget keeps",
+   "kind": "contract table (section 7)",
+   "setup": {
+    "document_and_edit": "PR1 after more distinct runs than the budget keeps",
+    "procedure": "run the document, make the edit, run again with the kept entries, then run the edited document again with nothing kept; the two edited records equal byte for byte apart from run and measured (section 4), and measured.reuse lists exactly the stages below as reused and recomputed (section 5)"
+   },
+   "expect": {
+    "record_equal_to_full_recompute": "byte for byte apart from run and measured",
+    "reused": [
+     "none for the dropped entries"
+    ],
+    "recomputed": [
+     "all (no_entry)"
+    ],
+    "times": "saved_s and the run's elapsed time against the full run's recorded, not judged"
+   },
+   "reference": [
+    "full_recompute",
+    "contract_table"
+   ],
+   "platforms": [
+    "linux"
+   ],
+   "contract": "cad_stage7d2.md sections 2 to 7",
+   "contract_gaps": [
+    "the budget (question Q5: 1 GB of kept results besides four meshes, recommended, not decided) sets how many runs drop an entry"
+   ],
+   "scheme": "single",
+   "status": "registered"
+  },
+  {
+   "id": "PX1",
+   "title": "The series bar after a geometry edit: everything recomputed, k A dT / L exactly",
    "setup": {
     "parts": {
      "partdef1": "plate (20 x 10 x 5 mm, extruded along z)",
-     "partdef2": "a second plate definition, the same sketch, its extrude depth the edited dimension"
+     "partdef2": "a second plate definition, the same sketch"
     },
     "instances": {
      "inst1": "partdef1 at the origin",
@@ -99,7 +399,8 @@
     },
     "study": "steady heat",
     "h_mm": 2,
-    "edit": "partdef2's extrude depth 5 -> 8 mm, then a partial recompute"
+    "edit": "partdef2's extrude depth 5 -> 8 mm, then a run with the kept entries",
+    "procedure": "run the document, make the edit, run again with the kept entries, then run the edited document again with nothing kept; the two edited records equal byte for byte apart from run and measured (section 4), and measured.reuse lists exactly the stages below as reused and recomputed (section 5)"
    },
    "expect": {
     "before": {
@@ -125,28 +426,102 @@
      "interface_k_rel": 1e-09,
      "balance_w_abs_rel_of_Q": 1e-09
     },
+    "reused": [
+     "geometry of partdef1"
+    ],
+    "recomputed": [
+     "geometry of partdef2",
+     "the mesh",
+     "heat"
+    ],
     "why_exact": "the field is linear in each part and the contact nodes are shared, so P1 holds it (AS4's bounds)"
    },
    "reference": [
-    "closed_form"
+    "closed_form",
+    "full_recompute"
    ],
    "platforms": [
     "linux",
     "macos",
     "windows"
    ],
+   "kind": "independent closed form",
+   "contract": "cad_stage7d2.md sections 2 to 6",
    "contract_gaps": [],
    "scheme": "single",
-   "contract": "7d-2 contract (not yet written)",
    "status": "registered"
   },
   {
-   "id": "PR3",
-   "title": "Two bars side by side: the edited bar's current changes, the other's does not",
+   "id": "PX2",
+   "title": "A material-only edit in the series bar: geometry and mesh reused, the heat recomputed exactly",
+   "setup": {
+    "parts": {
+     "partdef1": "plate (20 x 10 x 5 mm, extruded along z)",
+     "partdef2": "a second plate definition, the same sketch"
+    },
+    "instances": {
+     "inst1": "partdef1 at the origin",
+     "inst2": "partdef2 moved by (0, 0, 5) mm, its start on inst1's end"
+    },
+    "constraints": "both instances fixed",
+    "contact": "inst1's end on inst2's start, 200 mm2, bonded by default (v13 section 7)",
+    "material": {
+     "inst1": {
+      "thermal_conductivity": 10.0
+     },
+     "inst2": {
+      "thermal_conductivity": 40.0
+     }
+    },
+    "conditions": {
+     "inst1 start (z = 0)": "400 K",
+     "inst2 end": "300 K",
+     "others": "insulated"
+    },
+    "study": "steady heat",
+    "h_mm": 2,
+    "edit": "inst2's thermal_conductivity 40 -> 20 W/(m K)",
+    "procedure": "run the document, make the edit, run again with the kept entries, then run the edited document again with nothing kept; the two edited records equal byte for byte apart from run and measured (section 4), and measured.reuse lists exactly the stages below as reused and recomputed (section 5)"
+   },
+   "expect": {
+    "after": {
+     "R1_k_per_w": 2.5,
+     "R2_k_per_w": 1.25,
+     "Q_w": 26.666666666666668,
+     "interface_k": 333.3333333333333
+    },
+    "tol": {
+     "rates_rel": 1e-09,
+     "interface_k_rel": 1e-09
+    },
+    "reused": [
+     "geometry of both definitions",
+     "the mesh (mesh_key unchanged: materials are not in it, version 6 section 8)"
+    ],
+    "recomputed": [
+     "heat (no_entry)"
+    ]
+   },
+   "reference": [
+    "closed_form",
+    "full_recompute"
+   ],
+   "platforms": [
+    "linux"
+   ],
+   "kind": "independent closed form",
+   "contract": "cad_stage7d2.md sections 2 to 6",
+   "contract_gaps": [],
+   "scheme": "single",
+   "status": "registered"
+  },
+  {
+   "id": "PX3",
+   "title": "Two bars side by side, one narrowed: everything recomputed, the currents exact",
    "setup": {
     "parts": {
      "partdef1": "plate (20 x 10 x 5 mm)",
-     "partdef2": "a second plate definition, its width (the sketch's y length) the edited dimension"
+     "partdef2": "a second plate definition, its width (the sketch's y length) a parameter"
     },
     "instances": {
      "inst1": "partdef1 at the origin",
@@ -166,7 +541,8 @@
     },
     "study": "electric",
     "h_mm": 2,
-    "edit": "partdef2's width 10 -> 6 mm, then a partial recompute"
+    "edit": "partdef2's width 10 -> 6 mm",
+    "procedure": "run the document, make the edit, run again with the kept entries, then run the edited document again with nothing kept; the two edited records equal byte for byte apart from run and measured (section 4), and measured.reuse lists exactly the stages below as reused and recomputed (section 5)"
    },
    "expect": {
     "before_a": {
@@ -183,51 +559,94 @@
     "tol": {
      "rel": 1e-09
     },
+    "reused": [
+     "geometry of partdef1"
+    ],
+    "recomputed": [
+     "geometry of partdef2",
+     "the mesh",
+     "electric"
+    ],
     "why_exact": "a uniform field along each bar, which P1 holds (EJ1's bound)"
    },
    "reference": [
-    "closed_form"
+    "closed_form",
+    "full_recompute"
    ],
    "platforms": [
     "linux"
    ],
+   "kind": "independent closed form",
+   "contract": "cad_stage7d2.md sections 2 to 6",
    "contract_gaps": [],
    "scheme": "single",
-   "contract": "7d-2 contract (not yet written)",
    "status": "registered"
   },
   {
-   "id": "PR4",
-   "title": "The reuse record follows the dependency table",
+   "id": "PX4",
+   "title": "Two bars side by side, one's sigma halved: mesh reused, the currents exact",
    "setup": {
-    "runs": "PR3's edit (inst2 alone, inst1 not touching it) and PR1's edit (inst2 bonded to inst1)"
+    "parts": {
+     "partdef1": "plate (20 x 10 x 5 mm)",
+     "partdef2": "a second plate definition, its width (the sketch's y length) a parameter"
+    },
+    "instances": {
+     "inst1": "partdef1 at the origin",
+     "inst2": "partdef2 moved by (0, 20, 0) mm, 10 mm apart, not touching"
+    },
+    "constraints": "both instances fixed",
+    "material": {
+     "both": {
+      "electrical_conductivity": 100000.0,
+      "thermal_conductivity": 10.0
+     }
+    },
+    "conditions": {
+     "each bar's side/left (x = 0)": "0.1 V",
+     "each bar's side/right (x = 20 mm)": "0 V",
+     "others": "insulated"
+    },
+    "study": "electric",
+    "h_mm": 2,
+    "edit": "inst2's electrical_conductivity 1e5 -> 5e4 S/m",
+    "procedure": "run the document, make the edit, run again with the kept entries, then run the edited document again with nothing kept; the two edited records equal byte for byte apart from run and measured (section 4), and measured.reuse lists exactly the stages below as reused and recomputed (section 5)"
    },
    "expect": {
-    "PR3_edit": "inst1 (unchanged, no dependency) recorded as reused, inst2 as recomputed",
-    "PR1_edit": "inst2 recorded as recomputed, and inst1 as reused or recomputed exactly as the dependency table says for a bonded contact",
-    "rule": "every part or study the table makes dependent on the edit is recomputed, every other one is reused; nothing else is recorded"
+    "after_a": {
+     "inst1": 25.0,
+     "inst2": 12.5
+    },
+    "tol": {
+     "rel": 1e-09
+    },
+    "reused": [
+     "geometry of both definitions",
+     "the mesh"
+    ],
+    "recomputed": [
+     "electric (no_entry)"
+    ]
    },
    "reference": [
-    "contract_table"
+    "closed_form",
+    "full_recompute"
    ],
    "platforms": [
     "linux"
    ],
-   "contract_gaps": [
-    "the record's keys for what was reused and what was recomputed (per part, per mesh or per study) are not in a contract yet",
-    "the dependency table (which parts or studies depend on an edited part: a bonded contact, a coupled study, a field transfer of version 15) is not in a contract yet"
-   ],
+   "kind": "independent closed form",
+   "contract": "cad_stage7d2.md sections 2 to 6",
+   "contract_gaps": [],
    "scheme": "single",
-   "contract": "7d-2 contract (not yet written)",
    "status": "registered"
   },
   {
-   "id": "PR5",
-   "title": "An edit that cannot be partial falls back to a full recompute and says why",
+   "id": "PX5",
+   "title": "A no-op edit reuses every stage and reproduces the record",
    "setup": {
     "parts": {
      "partdef1": "plate (20 x 10 x 5 mm, extruded along z)",
-     "partdef2": "a second plate definition, the same sketch, its extrude depth the edited dimension"
+     "partdef2": "a second plate definition, the same sketch"
     },
     "instances": {
      "inst1": "partdef1 at the origin",
@@ -250,157 +669,78 @@
     },
     "study": "steady heat",
     "h_mm": 2,
-    "edit": "partdef1's width 10 -> 8 mm: the bonded contact face of inst1 and inst2 changes shape"
+    "edit": "partdef2's extrude depth set to its current value, 5 mm",
+    "procedure": "run the document, make the edit, run again with the kept entries, then run the edited document again with nothing kept; the two edited records equal byte for byte apart from run and measured (section 4), and measured.reuse lists exactly the stages below as reused and recomputed (section 5)"
    },
    "expect": {
-    "recompute": "full",
-    "reason": "recorded with the contract's code or words (gap)",
-    "result": "byte-identical to a full recompute of the edited document apart from run, measured and the reuse record",
-    "contact": "the bonded contact 160 mm2 (inst1's 20 x 8 mm end on inst2's 20 x 10 mm start), within 1e-9 relative",
-    "balance": "balance_w within 1e-9 of the held faces' rate",
-    "no_closed_form_rate": "the narrower inst1 makes the field three-dimensional in inst2, so no rate value is registered"
+    "keys": "every key of measured.reuse.keys equal to the run before the edit",
+    "reused": [
+     "geometry of both definitions",
+     "the mesh",
+     "heat"
+    ],
+    "recomputed": [],
+    "record": "byte-identical to the run before the edit and to the full recompute, apart from run and measured"
    },
    "reference": [
+    "previous_run",
+    "full_recompute"
+   ],
+   "platforms": [
+    "linux"
+   ],
+   "kind": "independent closed form",
+   "contract": "cad_stage7d2.md sections 2 to 6",
+   "contract_gaps": [],
+   "scheme": "single",
+   "status": "registered"
+  },
+  {
+   "id": "PX6",
+   "title": "A free expansion bar with alpha doubled: heat reused, the structure recomputed exactly",
+   "setup": {
+    "geometry": "the plate (20 x 10 x 5 mm, TE1)",
+    "study": "thermo_structural, reference_kelvin 300 K, its steady heat solve included (TE1)",
+    "conditions": "TE1's: EL1's three symmetry planes, side/top held at 400 K, other faces insulated, so a uniform 400 K",
+    "material": "TE1's (k 10, E 2e11, nu 0.3, alpha 1.2e-5)",
+    "edit": "alpha 1.2e-5 -> 2.4e-5 1/K",
+    "h_mm": 2,
+    "procedure": "run the document, make the edit, run again with the kept entries, then run the edited document again with nothing kept; the two edited records equal byte for byte apart from run and measured (section 4), and measured.reuse lists exactly the stages below as reused and recomputed (section 5)"
+   },
+   "expect": {
+    "before": {
+     "face_mean_x_mm_side_right": 0.024
+    },
+    "after": {
+     "face_mean_x_mm_side_right": 0.048
+    },
+    "tol": {
+     "rel": 1e-09
+    },
+    "reused": [
+     "geometry",
+     "the mesh",
+     "heat"
+    ],
+    "recomputed": [
+     "structure (no_entry)",
+     "its factorization (not_kept: kept only within a run, question Q3)"
+    ],
+    "why_exact": "a uniform temperature gives a linear free-expansion field, which P1 holds (TE1's bound)"
+   },
+   "reference": [
+    "closed_form",
     "full_recompute"
    ],
    "platforms": [
     "linux"
    ],
    "contract_gaps": [
-    "the edits that cannot be partial and the reason recorded for a full recompute are not in a contract yet",
-    "the record's keys for what was reused and what was recomputed (per part, per mesh or per study) are not in a contract yet"
+    "the factorization's entry depends on question Q3 (recommended: kept only within a run, so recorded as recomputed with not_kept)"
    ],
+   "kind": "independent closed form",
+   "contract": "cad_stage7d2.md sections 2 to 6",
    "scheme": "single",
-   "contract": "7d-2 contract (not yet written)",
-   "status": "registered"
-  },
-  {
-   "id": "PR6",
-   "title": "A no-op edit reuses everything and reproduces the record",
-   "setup": {
-    "parts": {
-     "partdef1": "plate (20 x 10 x 5 mm, extruded along z)",
-     "partdef2": "a second plate definition, the same sketch, its extrude depth the edited dimension"
-    },
-    "instances": {
-     "inst1": "partdef1 at the origin",
-     "inst2": "partdef2 moved by (0, 0, 5) mm, its start on inst1's end"
-    },
-    "constraints": "both instances fixed",
-    "contact": "inst1's end on inst2's start, 200 mm2, bonded by default (v13 section 7)",
-    "material": {
-     "inst1": {
-      "thermal_conductivity": 10.0
-     },
-     "inst2": {
-      "thermal_conductivity": 40.0
-     }
-    },
-    "conditions": {
-     "inst1 start (z = 0)": "400 K",
-     "inst2 end": "300 K",
-     "others": "insulated"
-    },
-    "study": "steady heat",
-    "h_mm": 2,
-    "edit": "partdef2's extrude depth set to its current value, 5 mm"
-   },
-   "expect": {
-    "recompute": "nothing recomputed: every part recorded as reused",
-    "record": "byte-identical to the run before the edit apart from run, measured and the reuse record"
-   },
-   "reference": [
-    "previous_run"
-   ],
-   "platforms": [
-    "linux"
-   ],
-   "contract_gaps": [
-    "the record's keys for what was reused and what was recomputed (per part, per mesh or per study) are not in a contract yet"
-   ],
-   "scheme": "single",
-   "contract": "7d-2 contract (not yet written)",
-   "status": "registered"
-  },
-  {
-   "id": "PR7",
-   "title": "A material-only edit keeps the mesh and recomputes the solve",
-   "setup": {
-    "parts": {
-     "partdef1": "plate (20 x 10 x 5 mm, extruded along z)",
-     "partdef2": "a second plate definition, the same sketch, its extrude depth the edited dimension"
-    },
-    "instances": {
-     "inst1": "partdef1 at the origin",
-     "inst2": "partdef2 moved by (0, 0, 5) mm, its start on inst1's end"
-    },
-    "constraints": "both instances fixed",
-    "contact": "inst1's end on inst2's start, 200 mm2, bonded by default (v13 section 7)",
-    "material": {
-     "inst1": {
-      "thermal_conductivity": 10.0
-     },
-     "inst2": {
-      "thermal_conductivity": 40.0
-     }
-    },
-    "conditions": {
-     "inst1 start (z = 0)": "400 K",
-     "inst2 end": "300 K",
-     "others": "insulated"
-    },
-    "study": "steady heat",
-    "h_mm": 2,
-    "edit": "inst2's thermal_conductivity 40 -> 20 W/(m K), no geometry change"
-   },
-   "expect": {
-    "mesh": "mesh_key equal to the run before the edit (version 6 section 8: materials are not in the key) and the mesh byte-identical",
-    "after": {
-     "R1_k_per_w": 2.5,
-     "R2_k_per_w": 1.25,
-     "Q_w": 26.666666666666668,
-     "interface_k": 333.3333333333333
-    },
-    "tol": {
-     "rates_rel": 1e-09,
-     "interface_k_rel": 1e-09
-    },
-    "recompute": "the solve recorded as recomputed (gap: the record's keys)"
-   },
-   "reference": [
-    "closed_form",
-    "previous_run"
-   ],
-   "platforms": [
-    "linux"
-   ],
-   "contract_gaps": [
-    "the record's keys for what was reused and what was recomputed (per part, per mesh or per study) are not in a contract yet"
-   ],
-   "scheme": "single",
-   "contract": "7d-2 contract (not yet written)",
-   "status": "registered"
-  },
-  {
-   "id": "PR8",
-   "title": "A large assembly's partial recompute time, recorded",
-   "setup": {
-    "model": "an assembly whose full recompute takes a large part of the 900 s study limit (chosen with the contract; for example many instances of the plate with one edited)"
-   },
-   "expect": {
-    "time": "the partial and the full recompute's wall time and peak memory recorded as measured, not judged, unless the contract gives a bound"
-   },
-   "reference": [
-    "measured"
-   ],
-   "platforms": [
-    "linux"
-   ],
-   "contract_gaps": [
-    "the model and any time bound are not in a contract yet"
-   ],
-   "scheme": "single",
-   "contract": "7d-2 contract (not yet written)",
    "status": "registered"
   }
  ]
