@@ -1,8 +1,9 @@
 # Copyright 2026 Yongha Kim (FieldAlgo)
 # SPDX-License-Identifier: Apache-2.0
 """The CAD stage 7d-2 pre-registration (cad_partial_cases.json): each case's shape, and its closed forms recomputed
-apart from the corpus, without any implementation. The cases are registered before the 7d-2 contract; what that
-contract must still decide is each case's contract_gaps, and nothing here runs a recompute."""
+apart from the corpus, without any implementation. PR1 to PR11 are the contract draft's table, PX1 to PX6 independent
+closed forms; what depends on an open question of the draft is each case's contract_gaps, and nothing here runs a
+recompute."""
 import json
 from pathlib import Path
 
@@ -24,8 +25,13 @@ def series(l2_mm, k2=40.0, k1=10.0, l1_mm=5.0, area_mm2=200.0, hot=400.0, cold=3
     return {"R1_k_per_w": r1, "R2_k_per_w": r2, "Q_w": q, "interface_k": hot - q * r1}
 
 
-def test_the_cases_are_pr1_to_pr8():
-    assert list(CASES) == [f"PR{i}" for i in range(1, 9)]
+def bar_current(width_mm, sigma=1e5, volts=0.1, length_mm=20.0, depth_mm=5.0):
+    """A uniform bar: I = sigma V A / L."""
+    return sigma * volts * width_mm * depth_mm * 1e-6 / (length_mm * 1e-3)
+
+
+def test_the_cases_are_the_contract_table_then_the_closed_forms():
+    assert list(CASES) == [f"PR{i}" for i in range(1, 12)] + [f"PX{i}" for i in range(1, 7)]
 
 
 @pytest.mark.parametrize("cid", sorted(CASES))
@@ -34,41 +40,62 @@ def test_case_shape(cid):
     assert c["status"] == "registered" and "runner" not in c
     assert c["title"] and c["setup"] and c["expect"] and c["scheme"]
     assert c["reference"] and set(c["reference"]) <= set(CORPUS["references"]), c["reference"]
+    assert "full_recompute" in c["reference"] or "previous_run" in c["reference"]
     assert c["platforms"] and set(c["platforms"]) <= set(CORPUS["platforms"]) and "linux" in c["platforms"]
     assert isinstance(c["contract_gaps"], list) and all(g.strip() for g in c["contract_gaps"])
+    assert isinstance(c["expect"]["reused"], list) and isinstance(c["expect"]["recomputed"], list)
 
 
-def test_series_bar_before_and_after_the_edit():
-    """PR2: AS4's stack (5 mm at k 10, 5 mm at k 40, 200 mm2, 400 / 300 K) gives 32 W and 320 K; the second plate at
+def test_no_field_tolerance_on_reuse():
+    """Every reuse is exact (section 4): the contract cases compare byte for byte, and only closed forms carry a
+    tolerance."""
+    for cid, c in CASES.items():
+        if cid.startswith("PR"):
+            assert "tol" not in c["expect"], cid
+            assert c["expect"]["record_equal_to_full_recompute"].startswith("byte for byte"), cid
+
+
+def test_series_bar_after_a_geometry_edit():
+    """PX1: AS4's stack (5 mm at k 10, 5 mm at k 40, 200 mm2, 400 / 300 K) gives 32 W and 320 K; the second plate at
     8 mm gives R2 = 1 K/W, 100 / 3.5 W and 400 - (100 / 3.5) x 2.5 K."""
-    e = CASES["PR2"]["expect"]
+    e = CASES["PX1"]["expect"]
     for got, want in ((e["before"], series(5.0)), (e["after"], series(8.0))):
         assert got == pytest.approx(want, rel=1e-15)
     assert e["before"]["Q_w"] == pytest.approx(32.0, rel=1e-15)
     assert e["before"]["interface_k"] == pytest.approx(320.0, rel=1e-15)
     assert e["after"]["Q_w"] == pytest.approx(100.0 / 3.5, rel=1e-15)
     assert e["tol"] == {"rates_rel": 1e-9, "interface_k_rel": 1e-9, "balance_w_abs_rel_of_Q": 1e-9}
+    assert "the mesh" in e["recomputed"]
+
+
+def test_series_bar_material_edit():
+    """PX2: inst2 at k 20 gives R2 = 1.25 K/W, 100 / 3.75 W and 400 - (100 / 3.75) x 2.5 K; the mesh is kept."""
+    e = CASES["PX2"]["expect"]
+    assert e["after"] == pytest.approx(series(5.0, k2=20.0), rel=1e-15)
+    assert e["after"]["interface_k"] == pytest.approx(400.0 - 2.5 * 100.0 / 3.75, rel=1e-15)
+    assert any(r.startswith("the mesh") for r in e["reused"])
 
 
 def test_parallel_bars_currents():
-    """PR3: I = sigma V A / L, 1e5 S/m x 0.1 V x (10 x 5 mm2) / 20 mm = 25 A; the edited bar at 6 x 5 mm2 15 A."""
-    e = CASES["PR3"]["expect"]
-    assert e["before_a"] == pytest.approx({"inst1": 25.0, "inst2": 25.0}, rel=1e-15)
-    assert e["after_a"] == pytest.approx({"inst1": 25.0, "inst2": 1e5 * 0.1 * 30e-6 / 0.02}, rel=1e-15)
-    assert e["after_a"]["inst2"] == pytest.approx(15.0, rel=1e-15)
+    """PX3 and PX4: 1e5 S/m x 0.1 V x (10 x 5 mm2) / 20 mm = 25 A; the bar at 6 mm 15 A, at half sigma 12.5 A."""
+    px3, px4 = CASES["PX3"]["expect"], CASES["PX4"]["expect"]
+    assert px3["before_a"] == pytest.approx({"inst1": 25.0, "inst2": 25.0}, rel=1e-15)
+    assert px3["after_a"] == pytest.approx({"inst1": bar_current(10.0), "inst2": 15.0}, rel=1e-15)
+    assert px4["after_a"] == pytest.approx({"inst1": 25.0, "inst2": bar_current(10.0, sigma=5e4)}, rel=1e-15)
+    assert px4["after_a"]["inst2"] == pytest.approx(12.5, rel=1e-15)
 
 
-def test_material_only_edit():
-    """PR7: inst2 at k 20 gives R2 = 1.25 K/W, 100 / 3.75 W and 400 - (100 / 3.75) x 2.5 K."""
-    e = CASES["PR7"]["expect"]
-    assert e["after"] == pytest.approx(series(5.0, k2=20.0), rel=1e-15)
-    assert e["after"]["interface_k"] == pytest.approx(400.0 - 2.5 * 100.0 / 3.75, rel=1e-15)
+def test_no_op_edit_reuses_everything():
+    e = CASES["PX5"]["expect"]
+    assert e["recomputed"] == [] and "heat" in e["reused"]
 
 
-def test_the_contact_area_after_the_narrowing_edit():
-    """PR5: inst1's end 20 x 8 mm on inst2's 20 x 10 mm start overlaps in 160 mm2."""
-    assert "160 mm2" in CASES["PR5"]["expect"]["contact"]
-    assert 20 * 8 == 160
+def test_expansion_bar_alpha_edit():
+    """PX6: free expansion alpha dT L, 1.2e-5 x 100 K x 20 mm = 0.024 mm, doubled to 0.048 mm."""
+    e = CASES["PX6"]["expect"]
+    assert e["before"]["face_mean_x_mm_side_right"] == pytest.approx(0.024, rel=1e-15)
+    assert e["after"]["face_mean_x_mm_side_right"] == pytest.approx(0.048, rel=1e-15)
+    assert "heat" in e["reused"]
 
 
 def test_the_pages_list_every_case():
