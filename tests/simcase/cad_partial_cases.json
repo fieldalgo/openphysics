@@ -725,7 +725,7 @@
     ],
     "recomputed": [
      "structure (no_entry)",
-     "its factorization (not_kept: kept only within a run, question Q3)"
+     "its factorization (not_kept: kept only within a run, Q3 answered 2026-12-17)"
     ],
     "why_exact": "a uniform temperature gives a linear free-expansion field, which P1 holds (TE1's bound)"
    },
@@ -736,11 +736,9 @@
    "platforms": [
     "linux"
    ],
-   "contract_gaps": [
-    "the factorization's entry depends on question Q3 (recommended: kept only within a run, so recorded as recomputed with not_kept)"
-   ],
    "kind": "independent closed form",
    "contract": "cad_stage7d2.md sections 2 to 6",
+   "contract_gaps": [],
    "scheme": "single",
    "status": "registered"
   }
