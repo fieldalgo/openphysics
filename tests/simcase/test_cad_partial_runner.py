@@ -367,7 +367,7 @@ def pr3():
     def support(d):
         condition(d, "fixed", [LEFT])["faces"] = [LEFT, f"{PLATE}/side/bottom"]
     edit_and_judge(pr2_document(structure_mesh=3), support, 2,
-                   [GEOMETRY, ("mesh", "0"), ("mesh", "1"), HEAT, ("transfer", "0")], {STRUCTURE: NEW},
+                   [("mesh", "0"), ("mesh", "1"), HEAT, ("transfer", "0")], {STRUCTURE: {"not_kept"}},
                    NO_FACTORIZATION)
 
 

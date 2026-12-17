@@ -90,13 +90,12 @@
    "expect": {
     "record_equal_to_full_recompute": "byte for byte apart from run and measured",
     "reused": [
-     "geometry",
      "both meshes",
      "heat",
      "the transfer of temperature"
     ],
     "recomputed": [
-     "structure with its factorization (no_entry)"
+     "structure (not_kept: it feeds no other unit)"
     ],
     "times": "saved_s and the run's elapsed time against the full run's recorded, not judged"
    },
