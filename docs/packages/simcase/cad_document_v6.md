@@ -387,6 +387,15 @@ PLC, the body mesh sizes and the `mesh_size` conditions with their faces. It doe
 heat sources, the values and faces of thermal conditions or the interface states: the node split runs
 after meshing, so changing only those solves again on the same mesh.
 
+**What the key identifies.** The key identifies the inputs and the released versions: meshloom enters as
+its package version and its kernel's version (`meshloom.__version__` and `meshloom.kernel_version()`),
+not as the build of its binary. Two builds of one version can give different meshes under one key:
+meshloom kernel builds of 2026-12-08 and 2026-12-10 meshed the same electric part as 9 459 nodes and
+43 175 tetrahedra and as 9 444 nodes and 43 127 tetrahedra. Records from two environments with equal
+mesh keys therefore need not hold the same mesh; a comparison across environments holds only when both
+used the same build. Within one server process the mesher does not change, so the reuse of a mesh by its
+key there is sound. (A note added on 2026-12-17; the key itself is unchanged.)
+
 ## 9. The steady heat solve and its result
 
 **Inputs.** The solve takes from the document the material and the heat source density of each body,
