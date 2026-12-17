@@ -17,7 +17,8 @@ export const REUSE_REASONS=Object.freeze({
  no_entry:{en:'nothing kept with this key (first run, a changed input, or dropped)',ko:'보관된 결과 없음 (첫 실행, 바뀐 입력, 또는 버려짐)'},
  upstream:{en:'a stage it depends on was recomputed',ko:'앞 단계를 다시 계산함'},
  check_failed:{en:'the kept result failed its check',ko:'보관된 결과가 검사를 통과하지 못함'},
- not_kept:{en:'the server keeps nothing for this stage',ko:'서버가 이 단계는 보관하지 않음'},
+ // section 2: a coupled loop and a unit no other unit reads (the run's last) are computed in every run, edited or not
+ not_kept:{en:'never kept: computed in every run (the server keeps only results another stage reads)',ko:'보관하지 않음: 매 실행 계산함 (다른 단계가 읽는 결과만 보관)'},
  disabled:{en:'the run was asked to reuse nothing',ko:'재사용하지 않도록 요청한 실행'}});
 const secs=s=>String(Number(s.toPrecision(3)));
 

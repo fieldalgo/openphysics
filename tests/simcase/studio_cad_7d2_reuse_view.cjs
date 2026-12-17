@@ -49,6 +49,9 @@ test('the rows name each stage from the record, with the reason of each recomput
  assert.deepEqual(Object.keys(U.REUSE_REASONS).sort(),['check_failed','disabled','no_entry','not_kept','upstream']);
  for(const w of Object.values(U.REUSE_REASONS))assert.ok(w.en&&w.ko&&w.en!==w.ko);
  assert.deepEqual(U.REUSE_REASONS.disabled,{en:'the run was asked to reuse nothing',ko:'재사용하지 않도록 요청한 실행'});
+ // section 2: the run's last unit and a coupled loop are not_kept in every run; the words do not blame an edit
+ assert.match(U.REUSE_REASONS.not_kept.en,/computed in every run/);assert.match(U.REUSE_REASONS.not_kept.ko,/매 실행 계산/);
+ assert.doesNotMatch(U.REUSE_REASONS.not_kept.en,/chang|edit/);
  // the coupled loop, a factorization
  assert.deepEqual(U.reuseOfText(r,'solve','coupled'),{en:'coupled loop',ko:'연성 반복'});
  assert.deepEqual(U.reuseRows(r,{...pr2(),reused:[],recomputed:[{stage:'factorization',of:'structure',reason:'not_kept'},{stage:'solve',of:'coupled',reason:'not_kept'}]})
