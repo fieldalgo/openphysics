@@ -242,7 +242,7 @@ as reused and recomputed, and their reasons. Geometry is replayed in every run a
 | PR10 | PR2 with the kept heat entry altered (its stored key changed) before the second run | mesh | heat (`check_failed`), structure (`not_kept`) |
 | PR11 | PR1 after more distinct runs than four meshes and 1 GB keep | nothing | mesh (`no_entry`), heat (`not_kept`) |
 | PR12 | PR1's second run with `"reuse": false`, then a third run as usual | nothing; then mesh | every stage (`disabled`); then heat (`not_kept`) |
-| PR13 | A `joule` study with a table of σ (a coupled loop) and a `thermo_structural` study over it without coupling; a structural condition changed | mesh, the loop (`coupled`) | structure (`not_kept`) |
+| PR13 | A `joule` study with a table of σ (a coupled loop) read by a `thermo_structural` study without `coupling.thermoelastic`; the structure's support changed (fixed on every face, then a symmetry plane on each face) | mesh, the loop (`coupled`) | structure (`not_kept`); closed forms before and after the edit, with C3F's bounds: 330.1483494934614 K within 1e-6 K, 6.507417474673069 A within 1e-8 relative, hydrostatic stress −60.297 MPa within 1e-6 relative |
 
 Track E's closed-form cases PX1 to PX6 (a series bar and two bars side by side, after a geometry, k, σ,
 no-op or α edit) check the physics after an edit independently of reuse; their reuse expectations follow
