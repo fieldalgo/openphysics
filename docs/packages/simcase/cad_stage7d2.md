@@ -181,7 +181,9 @@ accept it or its absence. When present:
 - `keys`: every key of the run, so two records show which stage an edit changed. `units` names a unit
   by its physics part, `electric`, `heat` or `structure`, or `coupled` for a loop, never by an assembly
   part; `meshes` and `transfers` follow the order of version 15's `meshes` and `transfers`. `geometry`
-  maps a part definition's ID to its key; it is absent in this stage (section 3.1).
+  maps a part definition's ID to its key; it is absent in this stage (section 3.1). In this stage no
+  entry has the stage `geometry` or `factorization`: the replay is not kept, and a factorization lives only
+  within its run (section 3.5), so neither is listed, reused or recomputed.
 - `reused`: each stage taken from a kept entry: `stage` one of `geometry`, `mesh`, `solve`,
   `transfer`, `factorization`; `of` what it is, always a string: the physics part (`electric`, `heat`,
   `structure`, `coupled`) for a solve or a factorization, the decimal index in version 15's order (`"0"`,

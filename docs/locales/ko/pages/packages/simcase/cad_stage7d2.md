@@ -156,7 +156,9 @@ Q2, 곧 나중의 하위 단계입니다(질문 Q4).
 - `keys`: 실행의 모든 키입니다. 두 기록을 놓으면 편집이 어느 단계를 바꿨는지 보입니다. `units`는 단위를 물리
   부분 이름 `electric`, `heat`, `structure`로, 루프는 `coupled`로 부르며, 조립 부품 이름으로는 부르지 않습니다.
   `meshes`와 `transfers`는 버전 15의 `meshes`와 `transfers`의 순서를 따릅니다. `geometry`는 부품 정의의 ID를 그
-  키로 잇는데, 이 단계에서는 없습니다(3.1절).
+  키로 잇는데, 이 단계에서는 없습니다(3.1절). 이 단계에서는 어떤 항목도 단계가 `geometry`나 `factorization`이
+  아닙니다. 재생은 지키지 않고 분해는 그 실행 안에서만 살기 때문에(3.5절), 둘 다 다시 쓴 것으로도 다시 계산한
+  것으로도 적지 않습니다.
 - `reused`: 지킨 항목에서 가져온 각 단계입니다. `stage`는 `geometry`, `mesh`, `solve`, `transfer`,
   `factorization` 가운데 하나, `of`는 그것이 무엇인지를 늘 문자열로 말합니다. 풀이나 분해는 물리 부분(`electric`,
   `heat`, `structure`, `coupled`), 메시나 옮기기는 버전 15의 순서에서의 십진 번호(`"0"`, `"1"`), 형상은 부품
