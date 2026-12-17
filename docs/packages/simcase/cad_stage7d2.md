@@ -164,7 +164,8 @@ accept it or its absence. When present:
 
 - `keys`: every key of the run, so two records show which stage an edit changed. `units` names a unit
   by its part, or `coupled` for a loop; `meshes` and `transfers` follow the order of version 15's
-  `meshes` and `transfers`.
+  `meshes` and `transfers`. `geometry` is present once the replay keeps part definitions' geometry
+  (section 3.1, track B); until then it is absent, and no stage is `geometry`.
 - `reused`: each stage taken from a kept entry, `stage` one of `geometry`, `mesh`, `solve`, `transfer`,
   `factorization`, `of` what it is (a part definition, a mesh's index, a unit, a transfer's index), and
   `saved_s` the seconds that stage took when it was computed, kept with the entry.
@@ -186,8 +187,8 @@ in the same order: a stage taken from a kept entry is not checked against the el
 again, since the run that made it was. Kept entries live in the server's process, are lost when it
 restarts, and nothing is kept on disk (Q5). The server keeps up to four meshes, as now, and besides them
 at most 1 GB of kept geometry, solve results and transfers, counted by the bytes of their arrays; beyond
-that the entry used least recently is dropped first. A run request may ask for a full recompute (Q6): that
-run reuses nothing, records every stage as recomputed with reason `disabled`, and keeps what it computes
+that the entry used least recently is dropped first. A run request may ask for a full recompute (Q6), with
+`"reuse": false` beside the request's settings (absent or `true`: reuse as above): that run reuses nothing, records every stage as recomputed with reason `disabled`, and keeps what it computes
 as any run does. A change of the server's versions changes every key, so nothing from before is
 reused. Only one run computes at a time (version 12 section 8); a kept entry is read, never changed, by a
 run.
