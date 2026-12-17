@@ -567,13 +567,10 @@
     "tol": {
      "rel": 1e-09
     },
-    "reused": [
-     "geometry of partdef1"
-    ],
+    "reused": [],
     "recomputed": [
-     "geometry of partdef2",
-     "the mesh",
-     "electric"
+     "the mesh (no_entry)",
+     "electric (not_kept: it feeds no other unit)"
     ],
     "why_exact": "a uniform field along each bar, which P1 holds (EJ1's bound)"
    },
