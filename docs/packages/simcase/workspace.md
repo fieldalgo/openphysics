@@ -524,8 +524,9 @@ the run's time is followed by one line, for example "Reused 2 stages (took 91.5 
 recomputed 1 stage", and a closed list. The list has the stages taken from kept entries (a mesh by its
 parts, a solve or factorization by its physics part, a transfer by its field and meshes) with the time
 each took when it was computed, and the stages computed in this run with the reason: nothing was kept
-with that key, a stage it depends on was recomputed, the kept entry failed its check, the server keeps
-nothing for that stage, or the run was asked to reuse nothing. The time is what the stage cost when it
+with that key, a stage it depends on was recomputed, the kept entry failed its check, the stage is never
+kept, or the run was asked to reuse nothing. A stage that is never kept (the run's last solve, which no
+other stage reads, and a coupled loop) is computed in every run, whether or not an edit changed it. The time is what the stage cost when it
 was computed, not a measured saving. A sweep shows each point's reuse in its table. **Run with nothing
 reused**, beside **Run study**, runs the study with nothing reused. A run of the current model that
 reused something has **Run again with nothing reused** in its list. The two records then compare as
