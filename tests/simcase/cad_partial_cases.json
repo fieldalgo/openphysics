@@ -293,20 +293,20 @@
   },
   {
    "id": "PR10",
-   "title": "PR1 with the kept entry altered (its stored key changed) before the second run",
+   "title": "PR2's document with the kept heat entry altered (its stored key changed) before the second run",
    "kind": "contract table (section 7)",
    "setup": {
-    "document_and_edit": "PR1 with the kept entry altered (its stored key changed) before the second run",
+    "document_and_edit": "PR2's document with the kept heat entry altered (its stored key changed) before the second run",
     "procedure": "run the document, make the edit, run again with the kept entries, then run the edited document again with nothing kept; the two edited records equal byte for byte apart from run and measured (section 4), and measured.reuse lists exactly the stages below as reused and recomputed (section 5)"
    },
    "expect": {
     "record_equal_to_full_recompute": "byte for byte apart from run and measured",
     "reused": [
-     "geometry",
      "mesh"
     ],
     "recomputed": [
-     "heat (check_failed)"
+     "heat (check_failed)",
+     "structure (not_kept: it feeds no other unit; before upstream)"
     ],
     "times": "saved_s and the run's elapsed time against the full run's recorded, not judged"
    },
