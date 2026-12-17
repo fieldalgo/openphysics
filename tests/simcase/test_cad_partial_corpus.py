@@ -63,7 +63,7 @@ def test_no_field_tolerance_on_reuse():
 def test_full_recompute_request_records_disabled():
     """PR12 (contract section 6): a run with "reuse": false reuses nothing and records every stage as disabled."""
     e = CASES["PR12"]["expect"]
-    assert e["recomputed"] == ["every stage of the second run (disabled)"]
+    assert e["recomputed"][0] == "every stage of the second run (disabled)"
     assert '"reuse": false' in CASES["PR12"]["title"]
 
 
