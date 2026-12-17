@@ -708,7 +708,9 @@
    "contract": "cad_stage7d2.md sections 2 to 6",
    "contract_gaps": [],
    "scheme": "single",
-   "status": "registered"
+   "status": "wired",
+   "runner": "pytest:tests/simcase/test_cad_partial_runner.py::test_case[PX3]",
+   "wired": "Wired (2026-12-17) on claude/cad7d2-land fe656af79: reused nothing; recomputed mesh 0 no_entry, electric not_kept; the record equal to the \"reuse\": false run byte for byte apart from run and measured; before and after the edit every closed-form value within 7.46e-14 in its unit (3.7e-15 relative; bound 1e-9 relative); the case 8.2 s (measured, not judged)."
   },
   {
    "id": "PX4",
