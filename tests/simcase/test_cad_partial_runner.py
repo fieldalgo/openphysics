@@ -387,8 +387,7 @@ def pr5():
 def pr6():
     def move(d):
         d["instances"][2]["placement"] = {"translation": [2, 0, 10]}
-    edit_and_judge(pr5_document(), move, 2, [("geometry", "partdef1"), ("geometry", "partdef2")],
-                   {MESH: NEW, HEAT: THROUGH_UPSTREAM})
+    edit_and_judge(pr5_document(), move, 2, [], {MESH: NEW, HEAT: {"not_kept"}})
 
 
 @case("PR7", lambda: [pr7_document()])
