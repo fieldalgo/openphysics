@@ -440,8 +440,7 @@
      "the loop (coupled: kept, since the structure reads it, coordinator 2026-12-17)"
     ],
     "recomputed": [
-     "structure (not_kept: it feeds no other unit)",
-     "its factorization (not_kept)"
+     "structure (not_kept: it feeds no other unit)"
     ],
     "times": "saved_s and the run's elapsed time against the full run's recorded, not judged",
     "closed_form": {
