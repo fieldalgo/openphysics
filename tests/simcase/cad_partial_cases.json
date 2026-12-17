@@ -211,12 +211,11 @@
    "expect": {
     "record_equal_to_full_recompute": "byte for byte apart from run and measured",
     "reused": [
-     "geometry",
      "mesh",
      "electric"
     ],
     "recomputed": [
-     "heat, then structure if any"
+     "heat (not_kept: it feeds no other unit)"
     ],
     "times": "saved_s and the run's elapsed time against the full run's recorded, not judged"
    },
