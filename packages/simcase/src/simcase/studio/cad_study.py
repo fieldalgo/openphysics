@@ -1523,7 +1523,7 @@ def run(doc, study_id, h_mm=None, curve_tolerance_mm=None, *, jobs, reuse=True):
         if "refused" in solved:
             solved.pop("reuse", None)
             return solved
-        reused = plan.finish(solved, (child or {}).get("factors"))
+        reused = plan.finish(solved)
         out = record(run_id, doc, study, built, solved, prepared["solid"], meshed["meshes"])
         out["measured"] = cad_measured.measured(t0, child_start, child)
         out["measured"]["reuse"] = reused

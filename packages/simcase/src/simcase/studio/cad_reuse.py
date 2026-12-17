@@ -204,10 +204,9 @@ class Plan:
                     entries[name] = entry
         return dict(keys={n: self.keys[n] for n in self.kept_names}, entries=entries)
 
-    def finish(self, answer, factors=None):
+    def finish(self, answer):
         """Keep what the child computed and return ``measured.reuse`` (section 5). Pops the child's ``reuse``.
-        ``factors`` is the child's ``measured.factors``: each part that factored a system in this run adds a
-        ``factorization`` stage, never kept across runs (Q3)."""
+        In this stage the stages are meshes, solves and transfers only: no geometry, no factorization."""
         child = answer.pop("reuse", None) or dict(status={}, kept={})
         for name, entry in child.get("kept", {}).items():
             if name in self.kept_names and entry.get("key") == self.keys[name]:
@@ -249,11 +248,6 @@ class Plan:
                     "upstream" if fresh & set(depends) else "no_entry"
                 recomputed.append(dict(stage=stage, of=of, reason=reason))
                 fresh.add(name)
-            if stage == "solve":
-                for part in ([p for p in ORDER if p in self.loop] if name == "coupled" else [name]):
-                    if (factors or {}).get(part, {}).get("count", 0) > 0:
-                        recomputed.append(dict(stage="factorization", of=part,
-                                               reason="not_kept" if self.enabled else "disabled"))
         units = {n: self.keys[n] for n, _ in self.units}
         keys = dict(meshes=list(self.mesh_keys), units=units, transfers=[self.keys[t[0]] for t in self.transfers])
         return dict(keys=keys, reused=reused, recomputed=recomputed)
