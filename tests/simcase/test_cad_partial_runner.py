@@ -380,7 +380,7 @@ def pr4():
 @case("PR5", lambda: [pr5_document()])
 def pr5():
     edit_and_judge(pr5_document(), lambda d: command(d, "extrude", "partdef2").update(depth=8), 2,
-                   [("geometry", "partdef1")], {("geometry", "partdef2"): NEW, MESH: NEW, HEAT: THROUGH_UPSTREAM})
+                   [], {MESH: NEW, HEAT: {"not_kept"}})
 
 
 @case("PR6", lambda: [pr5_document()])

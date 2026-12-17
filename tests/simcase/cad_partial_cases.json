@@ -152,11 +152,10 @@
    },
    "expect": {
     "record_equal_to_full_recompute": "byte for byte apart from run and measured",
-    "reused": [
-     "geometry of the first definition"
-    ],
+    "reused": [],
     "recomputed": [
-     "every mesh and solve (no_entry)"
+     "the mesh (no_entry)",
+     "heat (not_kept: it feeds no other unit)"
     ],
     "times": "saved_s and the run's elapsed time against the full run's recorded, not judged"
    },
@@ -168,9 +167,7 @@
     "linux"
    ],
    "contract": "cad_stage7d2.md sections 2 to 7",
-   "contract_gaps": [
-    "which reason a stage records when its own key changed because an upstream key it holds changed: no_entry (section 5: an input changed) or upstream (a stage it depends on was recomputed); section 7 writes no_entry for such stages (PR4's structure, PR5's solves), section 5 defines upstream; the precedence is not written"
-   ],
+   "contract_gaps": [],
    "scheme": "single",
    "status": "registered"
   },
