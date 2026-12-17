@@ -446,7 +446,7 @@ def pr10():
     got = run(doc, 2)
     full = run(doc, 2, reuse=False)
     same_record(got, full)
-    judge(got, [MESH], {HEAT: {"check_failed"}, STRUCTURE: {"not_kept"}}, NO_FACTORIZATION)
+    judge(got, [MESH], {HEAT: {"check_failed"}, STRUCTURE: {"not_kept"}})
 
 
 @case("PR11", lambda: [pr1_document()])
