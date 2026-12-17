@@ -359,7 +359,7 @@ def pr1():
 @case("PR2", lambda: [pr2_document()])
 def pr2():
     edit_and_judge(pr2_document(), lambda d: condition(d, "force", [RIGHT]).update(fx=2e4), 2,
-                   [GEOMETRY, MESH, HEAT], {STRUCTURE: NEW}, NO_FACTORIZATION)
+                   [MESH, HEAT], {STRUCTURE: {"not_kept"}}, NO_FACTORIZATION)
 
 
 @case("PR3", lambda: [pr2_document(structure_mesh=3)])
