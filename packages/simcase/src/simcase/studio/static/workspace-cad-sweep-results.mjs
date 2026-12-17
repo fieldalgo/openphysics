@@ -5,6 +5,7 @@
 // on that point's document, a graph of the name against the parameter, the CSV table, and running one
 // point again as an ordinary run to see its fields. The summary names, their units and the CSV are track
 // A's (workspace-cad-summary.mjs); the point documents too (cadSweepPoint).
+import {sweepPointReuse,reuseSummary} from './workspace-cad-reuse.mjs';
 import {cadRefusal,cadText} from './workspace-cad-ko.mjs';
 import {lineGraph} from './workspace-model3d-time.mjs';
 import {cadSummaryUnit,cadSweepCsv} from './workspace-cad-summary.mjs';
@@ -61,7 +62,9 @@ export function mountSweepResults(host,record,state,{word,runPoint=null,running=
   const name=state.name[key];
   graph.innerHTML=name?lineGraph({[name]:sweepSeries(record,name)},{title:name,yUnit:cadSummaryUnit(name)??'',x:{name:word(pt.en,pt.ko),unit},dots:true}):'';
   const t=el('table',{},el('caption',{},word('Points','점')));
-  t.append(el('tr',{},...[word('Value','값'),word('Status','상태'),name??'',word('Mesh','메시'),''].map(h=>el('th',{},h))));
+  // stage 7d-2 section 5: each point's own reuse, in a column when any point has one
+  const reuse=sweepPointReuse(record),withReuse=reuse.some(Boolean);
+  t.append(el('tr',{},...[word('Value','값'),word('Status','상태'),name??'',word('Mesh','메시'),...withReuse?[word('Reuse','재사용')]:[],''].map(h=>el('th',{scope:'col'},h))));
   for(const r of sweepRows(record)){
    const status=r.status==='done'?word('done','완료'):r.status==='refused'?word('refused','거부'):word('cancelled','취소');
    const words=pointWords(record,r);
@@ -71,7 +74,8 @@ export function mountSweepResults(host,record,state,{word,runPoint=null,running=
    again.disabled=!runPoint||!base||running();
    if(!base)again.title=word('A sweep of the steady heat has no study to run a point with.','정상 열 훑기는 점을 실행할 스터디가 없습니다.');
    again.onclick=()=>{let pd;try{pd=cadSweepPoint(doc,record.study,r.index);}catch{return;}runPoint(pd,base);};
-   t.append(el('tr',{dataset:{status:r.status}},el('td',{translate:false},`${r.value}${unit?` ${unit}`:''}`),el('td',{},status),el('td',{translate:false},cell),el('td',{},mesh),el('td',{},again)));
+   t.append(el('tr',{dataset:{status:r.status}},el('td',{translate:false},`${r.value}${unit?` ${unit}`:''}`),el('td',{},status),el('td',{translate:false},cell),el('td',{},mesh),
+    ...withReuse?[el('td',{className:'cad-sweep-reuse'},(s=>s?word(s.en,s.ko):'')(reuseSummary(reuse[r.index])))]:[],el('td',{},again)));
   }
   tableBox.replaceChildren(t);
  };
