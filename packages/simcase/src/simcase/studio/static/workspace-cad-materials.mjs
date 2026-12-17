@@ -14,6 +14,7 @@ import {mountSweepResults} from './workspace-cad-sweep-results.mjs';
 import {mountCompare} from './workspace-cad-compare.mjs';
 import {mountExportMenu} from './workspace-cad-export.mjs';
 import {measuredText,cadResultFamily} from './workspace-cad-run.mjs';
+import {mountReuse} from './workspace-cad-reuse.mjs';
 import {mountCoupledResults} from './workspace-cad-coupled-results.mjs';
 import {mountTransfers} from './workspace-cad-transfers.mjs';
 import {isTable,mountTableEditor,TABLE_UNITS} from './workspace-cad-tables.mjs';
@@ -263,7 +264,7 @@ const idText=text=>el('span',{translate:false},text);
  * notice ({en, ko} of the last edit, or null), onNotice(notice, next) (kept by the caller for the
  * render of next), selection ({faces}: the face selection of the boundary editor).
  */
-export function mountPhysicsPanels(host,doc,reply,{word,apply,ops=null,state,records=[],settings={},notice=null,onNotice=()=>{},selection={faces:[]},runPoint=null,running=()=>false}){
+export function mountPhysicsPanels(host,doc,reply,{word,apply,ops=null,state,records=[],settings={},notice=null,onNotice=()=>{},selection={faces:[]},runPoint=null,runFresh=null,running=()=>false}){
  state.bodies??=new Set();
  const root=el('div',{className:'cad-physics',id:'cad-physics'});
  const note=el('p',{role:'status',id:'cad-physics-note'});
@@ -277,7 +278,7 @@ export function mountPhysicsPanels(host,doc,reply,{word,apply,ops=null,state,rec
  };
  state.tables??=new Set();
  root.append(materialsSection(doc,{word,run,ops,state,say:t=>cadText(note,t)}),bodiesSection(doc,{word,run,ops,state}),interfacesSection(doc,reply,{word,run,ops}),
-  conditionsSection(doc,reply,{word,run,ops,refuse,selection,note}),coveredSection(reply,{word}),resultsSection(doc,{word,records,settings,state,runPoint,running}),note);
+  conditionsSection(doc,reply,{word,run,ops,refuse,selection,note}),coveredSection(reply,{word}),resultsSection(doc,{word,records,settings,state,runPoint,runFresh,running}),note);
  if(!ops)for(const c of root.querySelectorAll('button,input,select'))if(!c.closest('#cad-results'))c.disabled=true;
  host.append(root);
  return root;
@@ -494,7 +495,7 @@ function coveredSection(reply,{word}){
 }
 
 const DIFFERS={geometry:['geometry','형상'],mesh:['mesh','메시'],physics:['physics','물리'],study:['study','스터디']};
-function resultsSection(doc,{word,records,settings,state={},runPoint=null,running=()=>false}){
+function resultsSection(doc,{word,records,settings,state={},runPoint=null,runFresh=null,running=()=>false}){
  const box=el('section',{id:'cad-results'},el('h3',{},word('Results','결과')));
  const v6=records.filter(r=>cadResultName(r.result)==='cad-steady-heat-v4');
  const status=v6.map(r=>({record:r,...runStatus(r,doc,settings)}));
@@ -548,6 +549,9 @@ function resultsSection(doc,{word,records,settings,state={},runPoint=null,runnin
    const d=el('details',{dataset:{run:r.run??'',current:String(st.current)}},head);d.open=k===studies.length-1;
    // version 12: the measured cost, shown only (it is not part of what the run means)
    const cost=measuredText(r);if(cost){const p=el('p',{className:'cad-run-measured'});cadText(p,cost);d.append(p);}
+   // stage 7d-2 sections 5 and 6: what the run reused and why the rest was recomputed, beside its time; a run of
+   // the current model that reused something may be run again with nothing reused
+   if(cadResultName(r.result)!=='cad-sweep-v2')mountReuse(d,r,{word,again:runFresh&&st.current&&study&&!running()?()=>runFresh(study):null});
    // stage 7c section 1.6: the unconfirmed contact pairs the run used
    const unconfirmed=unconfirmedRunText(r);if(unconfirmed){const p=el('p',{className:'cad-run-unconfirmed'});cadText(p,unconfirmed);d.append(p);}
    // version 12 (cad_document_v12.md sections 9 and 10): the exports and the comparison with an
