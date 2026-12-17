@@ -480,7 +480,9 @@ def pr13_values(doc, record):
     want, tol = e["closed_form"], e["tol"]
     s = summary(record)
     for name in ("bodies/body3/minimum_k", "bodies/body3/maximum_k"):
-        assert abs(s[name] - want["temperature_k"]) <= tol["temperature_k_abs"], (name, s[name])
+        err = abs(s[name] - want["temperature_k"])
+        print(f"  {name} {s[name]!r} against {want['temperature_k']!r}: {err:.3e} K")
+        assert err <= tol["temperature_k_abs"], (name, s[name])
     near(abs(s[on(doc, "conditions_a", LEFT)]), want["current_a"], tol["current_rel"])
     for name in ("bodies/body3/min_principal_pa", "bodies/body3/max_principal_pa"):
         near(s[name], want["principal_pa"], tol["principal_rel"])
