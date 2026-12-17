@@ -362,10 +362,11 @@
    "expect": {
     "record_equal_to_full_recompute": "byte for byte apart from run and measured",
     "reused": [
-     "nothing in the second run; in the third, every stage the second run computed (it keeps what it computes as any run does)"
+     "the third run: mesh"
     ],
     "recomputed": [
-     "every stage of the second run (disabled)"
+     "every stage of the second run (disabled)",
+     "the third run: heat (not_kept: it feeds no other unit)"
     ],
     "times": "saved_s and the run's elapsed time against the full run's recorded, not judged"
    },

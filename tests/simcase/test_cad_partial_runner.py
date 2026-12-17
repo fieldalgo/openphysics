@@ -462,7 +462,7 @@ def pr12():
     same_record(second, first)
     third = run(doc, 2)
     same_record(third, first)
-    judge(third, [GEOMETRY, MESH, HEAT], {})
+    judge(third, [MESH], {HEAT: {"not_kept"}})
 
 
 def series_values(doc, record, expect):
