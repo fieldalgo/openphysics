@@ -432,15 +432,15 @@ def pr9():
             judge(point, [MESH, HEAT], {STRUCTURE: {"not_kept"}}, NO_FACTORIZATION)
 
 
-@case("PR10", lambda: [pr1_document()])
+@case("PR10", lambda: [pr2_document()])
 def pr10():
-    doc = pr1_document()
+    doc = pr2_document()
     run(doc, 2)
     alter_kept("heat")
     got = run(doc, 2)
     full = run(doc, 2, reuse=False)
     same_record(got, full)
-    judge(got, [GEOMETRY, MESH], {HEAT: {"check_failed"}})
+    judge(got, [MESH], {HEAT: {"check_failed"}, STRUCTURE: {"not_kept"}}, NO_FACTORIZATION)
 
 
 @case("PR11", lambda: [pr1_document()])
