@@ -43,9 +43,8 @@ PLATE = "body3/extrude2/sketch1"
 LEFT, RIGHT, START, END, TOP = (f"{PLATE}/side/left", f"{PLATE}/side/right", f"{PLATE}/start", f"{PLATE}/end",
                                 f"{PLATE}/side/top")
 REASONS = {"no_entry", "upstream", "check_failed", "not_kept", "disabled"}
-STAGES = {"geometry", "mesh", "solve", "transfer", "factorization"}
-# a factorization is never kept across runs (Q3); the contract's section 7 writes no_entry for PR3's
-NO_FACTORIZATION = {"not_kept", "no_entry"}
+# section 5 names geometry and factorization stages too, but in this stage no entry has either (65ae8c3d9)
+STAGES = {"mesh", "solve", "transfer"}
 
 
 class Jobs:
@@ -259,11 +258,9 @@ def reuse_of(record):
     for e in r["reused"]:
         assert set(e) == {"stage", "of", "key", "saved_s"} and e["stage"] in STAGES, e
         assert isinstance(e["of"], str), e
-        assert e["stage"] != "factorization", e  # never kept across runs (Q3)
     for e in r["recomputed"]:
         assert set(e) == {"stage", "of", "reason"} and e["stage"] in STAGES and isinstance(e["of"], str), e
         assert e["reason"] in REASONS, e
-    assert all(e["stage"] != "geometry" for e in r["reused"] + r["recomputed"]), r
     return r
 
 
@@ -272,17 +269,13 @@ def same_record(got, full):
     assert bare(got) == bare(full)
 
 
-def judge(record, reused, recomputed, factorization=None):
-    """``reused`` [(stage, of)] and ``recomputed`` {(stage, of): {reasons}} are the case's whole lists apart from
-    factorizations. Those are judged only when ``factorization`` (the accepted reasons) is given: then every
-    factorization entry is recomputed with one of them, and there is at least one."""
+def judge(record, reused, recomputed):
+    """``reused`` [(stage, of)] and ``recomputed`` {(stage, of): {reasons}} are the case's whole lists."""
     r = reuse_of(record)
 
     def match(entries, want):
         got = {}
         for e in entries:
-            if e["stage"] == "factorization":
-                continue
             spec = (e["stage"], e["of"])
             assert spec in want and spec not in got, (e, sorted(want))
             got[spec] = e
@@ -292,15 +285,12 @@ def judge(record, reused, recomputed, factorization=None):
     match(r["reused"], set(reused))
     for spec, e in match(r["recomputed"], set(recomputed)).items():
         assert e["reason"] in recomputed[spec], (e, recomputed[spec])
-    facts = [e for e in r["recomputed"] if e["stage"] == "factorization"]
-    if factorization is not None:
-        assert facts and all(e["reason"] in factorization for e in facts), facts
     print(f"reused {[(e['stage'], e['of']) for e in r['reused']]}, "
           f"recomputed {[(e['stage'], e['of'], e['reason']) for e in r['recomputed']]}")
     return r
 
 
-def edit_and_judge(doc, edit, h_mm, reused, recomputed, factorization=None):
+def edit_and_judge(doc, edit, h_mm, reused, recomputed):
     """The corpus's procedure: the run, the edit, the reusing run, the full recompute of the edited document."""
     before = run(doc, h_mm)
     edited = copy.deepcopy(doc)
@@ -309,7 +299,7 @@ def edit_and_judge(doc, edit, h_mm, reused, recomputed, factorization=None):
     full = run(edited, h_mm, reuse=False)
     same_record(after, full)
     disabled(full)
-    judge(after, reused, recomputed, factorization)
+    judge(after, reused, recomputed)
     return before, after
 
 
