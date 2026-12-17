@@ -419,13 +419,17 @@ def pr9():
     got = sweep_job(doc, 2)
     full = sweep_job(doc, 2, reuse=False)
     same_record(got, full)
-    disabled(full)
-    r = reuse_of(got)
-    n = len(doc["studies"][-1]["values"])
-    heat = [e for e in r["reused"] if (e["stage"], e["of"]) == HEAT]
-    structure = [e for e in r["recomputed"] if (e["stage"], e["of"]) == STRUCTURE]
-    print(f"heat reused {len(heat)}, structure recomputed {len(structure)} over {n} points")
-    assert len(heat) >= n - 1 and len(structure) == n, (heat, structure)
+    assert "reuse" not in got["measured"], "a sweep record has no reuse of its own (section 5)"
+    points = got["measured"]["points"]
+    assert len(points) == len(doc["studies"][-1]["values"])
+    for point in full["measured"]["points"]:
+        disabled(point)
+    for k, point in enumerate(points):
+        if k == 0:
+            r = reuse_of(point)
+            assert {"stage": "solve", "of": "structure", "reason": "not_kept"} in r["recomputed"], r
+        else:
+            judge(point, [MESH, HEAT], {STRUCTURE: {"not_kept"}}, NO_FACTORIZATION)
 
 
 @case("PR10", lambda: [pr1_document()])
