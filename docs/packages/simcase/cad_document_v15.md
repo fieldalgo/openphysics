@@ -465,4 +465,4 @@ All five were for the user **(user)**, who answered them on 2026-12-15 with the 
   (section 9.4), refusing beyond. *Answer (user):* yes; a larger fixed tolerance would hide geometry
   errors.
 - **Q5 Partial recompute of large models.** *Answer (user):* a separate stage 7d-2 contract after the
-  transfer lands, since it reuses the transfer.
+  transfer lands, since it reuses the transfer. Its draft is [stage 7d-2](cad_stage7d2.md).
