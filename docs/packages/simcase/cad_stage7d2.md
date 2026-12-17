@@ -256,7 +256,7 @@ the table of section 2 and the reasons above (PX5, a no-op edit: every kept stag
 Times: each case also records `saved_s` and the run's elapsed time against the full run's, for the
 user's report; no time is a pass or fail item.
 
-**Baseline (track B, main 8ab8c24b0, medians of three runs).** Where a run's time goes before this stage:
+**Baseline (track B, main 8ab8c24b0, 4 cores, medians of three runs, each in a fresh process).** Where a run's time goes before this stage:
 
 | Run | Whole | Replay | Mesh | Electric | Heat | Structure |
 |---|---|---|---|---|---|---|
@@ -277,7 +277,8 @@ What this stage can save follows from it:
   about 2 % (5.5 s of 302.0 s). The gain of a kept `joule` loop is for the one-way variant CA1x-1W,
   where the electric and heat parts are upstream of the structure: a structural edit (the support moved
   to other faces) keeps the mesh and the loop, about 98 % of the run (147.5 s of 151.0 s), and leaves
-  the structure's 1.9 s and about 2 s of the run to compute.
+  the structure's 1.9 s and about 2 s of the run to compute. The edited document run in full took
+  149.7 s.
 
 **Memory of kept entries** (the server's resident growth per kept run, about 3 to 4 times the JSON of
 its results, about 0.13 kB per tetrahedron): TR6 at its registered settings (239 362 tetrahedra) 31.5 MB;
