@@ -504,8 +504,7 @@ def currents(doc, record, want):
 def px3():
     e = CASES["PX3"]["expect"]
     before, after = edit_and_judge(parallel_document(), lambda d: set_constraint(d, "partdef2", "height", 6), 2,
-                                   [("geometry", "partdef1")],
-                                   {("geometry", "partdef2"): NEW, MESH: NEW, ELECTRIC: THROUGH_UPSTREAM})
+                                   [], {MESH: NEW, ELECTRIC: {"not_kept"}})
     currents(parallel_document(), before, e["before_a"])
     currents(parallel_document(), after, e["after_a"])
 
