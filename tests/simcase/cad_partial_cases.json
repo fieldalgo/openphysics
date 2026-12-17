@@ -341,19 +341,19 @@
   },
   {
    "id": "PR11",
-   "title": "PR1 after more distinct runs than the budget keeps",
+   "title": "PR1's document run at h_mm 2, 3, 4, 5 and 6 in that order, each once, then at h_mm 2 again: five distinct meshes past the four the server keeps (section 6, Q5)",
    "kind": "contract table (section 7)",
    "setup": {
-    "document_and_edit": "PR1 after more distinct runs than the budget keeps",
+    "document_and_edit": "PR1's document run at h_mm 2, 3, 4, 5 and 6 in that order, each once, then at h_mm 2 again: five distinct meshes past the four the server keeps (section 6, Q5)",
     "procedure": "run the document, make the edit, run again with the kept entries, then run the edited document again with nothing kept; the two edited records equal byte for byte apart from run and measured (section 4), and measured.reuse lists exactly the stages below as reused and recomputed (section 5)"
    },
    "expect": {
     "record_equal_to_full_recompute": "byte for byte apart from run and measured",
     "reused": [
-     "none for the dropped entries"
+     "nothing that held the h_mm 2 mesh"
     ],
     "recomputed": [
-     "all (no_entry)"
+     "the h_mm 2 mesh (no_entry: dropped, being used least recently and first of the five)"
     ],
     "times": "saved_s and the run's elapsed time against the full run's recorded, not judged"
    },
@@ -366,7 +366,7 @@
    ],
    "contract": "cad_stage7d2.md sections 2 to 7",
    "contract_gaps": [
-    "the budget (question Q5: 1 GB of kept results besides four meshes, recommended, not decided) sets how many runs drop an entry"
+    "whether the h_mm 2 heat solve, under 1 GB and so still kept, is reused once its recomputed mesh gives the same mesh key, or is recomputed with upstream; which reason a stage records when its own key changed because an upstream key it holds changed: no_entry (section 5: an input changed) or upstream (a stage it depends on was recomputed); section 7 writes no_entry for such stages (PR4's structure, PR5's solves), section 5 defines upstream; the precedence is not written"
    ],
    "scheme": "single",
    "status": "registered"
