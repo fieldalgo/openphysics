@@ -8,6 +8,7 @@ stored numbers (independently of the loader), T3 the 19 earlier records unchange
 disjoint names. The simcase document checks are tests/simcase/test_physmat_thermomechanical.py.
 """
 import json
+import math
 from importlib import resources
 from pathlib import Path
 
@@ -145,8 +146,12 @@ def test_t3_the_earlier_records_are_unchanged():
             if "value" in want:
                 assert prop.value == want["value"], (name, key)
             else:
+                # A model evaluated at a temperature goes through numpy, whose SIMD path depends on the
+                # CPU: the same snapshot differed by 1 ulp between runners. Constants, units, sources
+                # and keys above stay exact; only these evaluations may differ by up to 4 ulp.
                 for temperature, value in want["model_at"].items():
-                    assert float(prop(temperature=float(temperature))) == value, (name, key, temperature)
+                    got = float(prop(temperature=float(temperature)))
+                    assert abs(got - value) <= 4 * math.ulp(value), (name, key, temperature, got, value)
             assert prop.reference_temperature is None and prop.cross_check == "" and prop.relative_uncertainty is None
 
 
