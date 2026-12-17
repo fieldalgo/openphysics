@@ -722,12 +722,11 @@
      "rel": 1e-09
     },
     "reused": [
-     "geometry",
      "the mesh",
      "heat"
     ],
     "recomputed": [
-     "structure (no_entry)",
+     "structure (not_kept: it feeds no other unit)",
      "its factorization (not_kept: kept only within a run, Q3 answered 2026-12-17)"
     ],
     "why_exact": "a uniform temperature gives a linear free-expansion field, which P1 holds (TE1's bound)"
