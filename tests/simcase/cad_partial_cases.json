@@ -2,7 +2,7 @@
  "format": "openphysics-cad-partial-acceptance",
  "version": 1,
  "registered": "2026-12-17",
- "registered_against": "claude/cad7d2-contract 237ba385d (docs/packages/simcase/cad_stage7d2.md, a draft with questions Q1 to Q6 open; registered under its recommendations), on main 8ab8c24b0",
+ "registered_against": "claude/cad7d2-contract 43a1fe94a (docs/packages/simcase/cad_stage7d2.md, second draft with the user's answers to Q1 to Q6 of 2026-12-17, as recommended), on main 8ab8c24b0; first registered against the draft 237ba385d",
  "page": "docs/packages/simcase/cad_partial_acceptance.md",
  "about": "CAD stage 7d-2: partial recompute of large models. Registered before the implementation. PR1 to PR11 are the contract's table (section 7): a run that reuses kept stages gives the record of a full recompute byte for byte apart from run and measured, and measured.reuse lists what was reused and recomputed. PX1 to PX6 are independent checks: closed forms after an edit, a geometry edit recomputing everything, a material edit reusing the mesh, a no-op edit reusing every stage. Every reuse of this stage is exact (section 4), so no field tolerance is registered. Closed forms and bounds are fixed here before any implementation and are not weakened afterwards; what depends on an open question is listed per case as contract_gaps.",
  "references": {
