@@ -506,8 +506,7 @@ def pr13():
     doc = pr13_document()
     edited = copy.deepcopy(doc)
     supports(edited)
-    before, after = edit_and_judge(doc, supports, 2, [MESH, ("solve", "coupled")], {STRUCTURE: {"not_kept"}},
-                                   NO_FACTORIZATION)
+    before, after = edit_and_judge(doc, supports, 2, [MESH, ("solve", "coupled")], {STRUCTURE: {"not_kept"}})
     pr13_values(doc, before)
     pr13_values(edited, after)
 
