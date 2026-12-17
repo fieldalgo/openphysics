@@ -77,15 +77,18 @@ export function reuseRows(record,u=recordReuse(record)){
  * The summary line, {en, ko}, or null without a reuse: "Reused 2 stages (took 91.5 s when computed) ·
  * recomputed 1 stage · computed every run: 1", "Nothing reused · recomputed 3 stages", or for a run asked
  * to reuse nothing "Run with nothing reused, as asked · recomputed 3 stages". The stages never kept (section
- * 2: the run's last unit, a coupled loop) are counted apart, so that an unchanged rerun recomputes nothing.
+ * 2: the run's last unit, a coupled loop) are counted apart, so that an unchanged rerun recomputes nothing;
+ * when only they were computed, the line names them alone ("Reused 1 stage (…) · computed every run: 1"),
+ * since they were solved again, an edit's change included.
  */
 export function reuseSummary(u){
  if(!u)return null;
  const n=u.reused.length,s=u.reused.reduce((a,e)=>a+e.saved_s,0);
  const every=u.recomputed.filter(e=>e.reason==='not_kept').length,m=u.recomputed.length-every;
  const stages=k=>k===1?'1 stage':`${k} stages`;
- const again={en:`recomputed ${m===0?'nothing':stages(m)}${every?` · computed every run: ${every}`:''}`,
-  ko:`${m===0?'다시 계산한 것 없음':`${m}단계 다시 계산`}${every?` · 매 실행 계산: ${every}단계`:''}`};
+ const parts=[m>0?{en:`recomputed ${stages(m)}`,ko:`${m}단계 다시 계산`}:every?null:{en:'recomputed nothing',ko:'다시 계산한 것 없음'},
+  every?{en:`computed every run: ${every}`,ko:`매 실행 계산: ${every}단계`}:null].filter(Boolean);
+ const again={en:parts.map(x=>x.en).join(' · '),ko:parts.map(x=>x.ko).join(' · ')};
  if(isFreshRun(u))return {en:`Run with nothing reused, as asked · ${again.en}`,ko:`요청대로 재사용 없이 실행 · ${again.ko}`};
  if(n===0)return {en:`Nothing reused · ${again.en}`,ko:`재사용 없음 · ${again.ko}`};
  return {en:`Reused ${stages(n)} (took ${secs(s)} s when computed) · ${again.en}`,ko:`${n}단계 재사용 (계산 당시 ${secs(s)}초) · ${again.ko}`};

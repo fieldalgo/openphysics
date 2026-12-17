@@ -38,9 +38,11 @@ test('the summary line: reused with their time when computed, nothing reused, a 
  const all={...pr2(),recomputed:[]};
  // section 2: a stage never kept is counted apart, so an unchanged rerun recomputes nothing
  const unchanged={...pr2(),recomputed:[{stage:'solve',of:'structure',reason:'not_kept'}]};
- assert.deepEqual(U.reuseSummary(unchanged),{en:'Reused 2 stages (took 91.5 s when computed) · recomputed nothing · computed every run: 1',ko:'2단계 재사용 (계산 당시 91.5초) · 다시 계산한 것 없음 · 매 실행 계산: 1단계'});
+ assert.deepEqual(U.reuseSummary(unchanged),{en:'Reused 2 stages (took 91.5 s when computed) · computed every run: 1',ko:'2단계 재사용 (계산 당시 91.5초) · 매 실행 계산: 1단계'});
  const edited={...pr2(),recomputed:[{stage:'solve',of:'heat',reason:'no_entry'},{stage:'solve',of:'structure',reason:'not_kept'}],reused:[pr2().reused[0]]};
  assert.deepEqual(U.reuseSummary(edited),{en:'Reused 1 stage (took 41.2 s when computed) · recomputed 1 stage · computed every run: 1',ko:'1단계 재사용 (계산 당시 41.2초) · 1단계 다시 계산 · 매 실행 계산: 1단계'});
+ // nothing reused and only never-kept stages: the line names them alone
+ assert.deepEqual(U.reuseSummary({...pr2(),reused:[],recomputed:[{stage:'solve',of:'heat',reason:'not_kept'}]}),{en:'Nothing reused · computed every run: 1',ko:'재사용 없음 · 매 실행 계산: 1단계'});
  assert.deepEqual(U.reuseSummary(all),{en:'Reused 2 stages (took 91.5 s when computed) · recomputed nothing',ko:'2단계 재사용 (계산 당시 91.5초) · 다시 계산한 것 없음'});
 });
 
