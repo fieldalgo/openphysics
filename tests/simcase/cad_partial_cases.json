@@ -371,6 +371,36 @@
    "status": "registered"
   },
   {
+   "id": "PR12",
+   "title": "PR1's document run, then run again unedited with \"reuse\": false beside the request's settings (section 6, Q6), then once more without it",
+   "kind": "contract table (section 7)",
+   "setup": {
+    "document_and_edit": "PR1's document run, then run again unedited with \"reuse\": false beside the request's settings (section 6, Q6), then once more without it",
+    "procedure": "run the document, make the edit, run again with the kept entries, then run the edited document again with nothing kept; the two edited records equal byte for byte apart from run and measured (section 4), and measured.reuse lists exactly the stages below as reused and recomputed (section 5)"
+   },
+   "expect": {
+    "record_equal_to_full_recompute": "byte for byte apart from run and measured",
+    "reused": [
+     "nothing in the second run; in the third, every stage the second run computed (it keeps what it computes as any run does)"
+    ],
+    "recomputed": [
+     "every stage of the second run (disabled)"
+    ],
+    "times": "saved_s and the run's elapsed time against the full run's recorded, not judged"
+   },
+   "reference": [
+    "full_recompute",
+    "contract_table"
+   ],
+   "platforms": [
+    "linux"
+   ],
+   "contract": "cad_stage7d2.md sections 2 to 7",
+   "contract_gaps": [],
+   "scheme": "single",
+   "status": "registered"
+  },
+  {
    "id": "PX1",
    "title": "The series bar after a geometry edit: everything recomputed, k A dT / L exactly",
    "setup": {
