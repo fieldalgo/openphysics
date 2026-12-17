@@ -1196,15 +1196,72 @@ def solve_transient_coupled_joule(mesh, inputs, report, keep=False, meshes=None)
                 **_with_meshes(out, mesh, emesh, meshes, inputs, electric, loop))
 
 
-def solve(volume_mesh, inputs, report=None):
+def solve(volume_mesh, inputs, report=None, reuse=None):
     """The child's work: ``{solver_version, values, field, surface}`` or a refusal. ``report(phase,
-    interval)`` is called as each phase starts (interval 0) and after each part of a transient grid."""
-    report = report or (lambda phase, interval=0, timing_only=False: None)
+    interval)`` is called as each phase starts (interval 0) and after each part of a transient grid. ``reuse``
+    is the parent's share of kept entries (cad_reuse, cad_stage7d2.md): an answer that is not a refusal adds
+    ``reuse``, what the run took and computed, for the parent to keep."""
+    from . import cad_reuse
+    kept = cad_reuse.Kept(reuse)
+    answer = _solve(volume_mesh, inputs, report or (lambda phase, interval=0, timing_only=False: None), kept)
+    if "refused" not in answer:
+        answer["reuse"] = kept.answer()
+    return answer
+
+
+class _KeptElectric:
+    """A kept electric unit's arrays in the place of ``solve_electric3d``'s solution (cad_stage7d2.md
+    section 4): what the record and the heat solve read of it."""
+
+    def __init__(self, arrays):
+        self.electric_potential = arrays["potential"]
+        self.current_density = arrays["current"].reshape(-1, 3)
+        self.joule_power_density = arrays["joule"]
+
+
+def electric_unit(mesh, inputs, kept):
+    """``(electric, values)`` of a one-way electric unit (cad_stage7d2.md section 2): the kept entry of its
+    key when its arrays fit ``mesh``, else the solve, kept for later runs. Raises the solve's ValueError."""
+    from . import cad_reuse
+    nodes, cells = len(mesh.nodes), len(mesh.cells)
+    got = kept.take("electric", lambda a, d: (len(a["potential"]), len(a["current"]), len(a["joule"])) ==
+                    (nodes, 3 * cells, cells) and isinstance(d.get("values"), dict))
+    if got is not None:
+        return _KeptElectric(got["arrays"]), got["data"]["values"]
+    timer = cad_reuse.Timer()
+    electric, _, values = solve_electric(mesh, inputs)
+    kept.keep("electric", dict(potential=electric.electric_potential, current=electric.current_density,
+                               joule=electric.joule_power_density), dict(values=values), timer.seconds())
+    return electric, values
+
+
+def kept_transfer(meshes, kept, source, target, field, values):
+    """A transfer of a one-way run (cad_stage7d2.md section 3.4): the kept entry of its key, with its
+    ``transfers`` note, when its array fits the target mesh; else ``meshes``' interpolation (``field``
+    ``temperature``) or projection, kept for later runs. ``values`` is a callable giving the source field."""
+    from . import cad_reuse
+    name = f"{source}>{target}"
+    target_mesh = meshes.of(target)
+    size = len(target_mesh.nodes) if field == "temperature" else len(target_mesh.cells)
+    got = kept.take(name, lambda a, d: len(a["values"]) == size and isinstance(d.get("note"), dict))
+    if got is not None:
+        meshes.records[(source, target, field)] = got["data"]["note"]
+        return got["arrays"]["values"]
+    timer = cad_reuse.Timer()
+    if field == "temperature":
+        out = meshes.interpolate(source, target, values())
+    else:
+        out = meshes.project(source, target, field, values())
+    kept.keep(name, dict(values=out), dict(note=meshes.records[(source, target, field)]), timer.seconds())
+    return out
+
+
+def _solve(volume_mesh, inputs, report, kept):
     if inputs["kind"] in STRUCTURAL_KINDS:
         from . import cad_structure
-        return cad_structure.solve(volume_mesh, inputs, report)
+        return cad_structure.solve(volume_mesh, inputs, report, kept)
     if isinstance(volume_mesh, list):
-        return _solve_meshes(volume_mesh, inputs, report)
+        return _solve_meshes(volume_mesh, inputs, report, kept)
     mesh = Mesh(volume_mesh, inputs)
     kind = inputs["kind"]
     if kind == "joule" and coupled_joule(inputs):
@@ -1215,7 +1272,10 @@ def solve(volume_mesh, inputs, report=None):
     if "electric" in inputs:
         report("electric")
         try:
-            electric, version, out_values["electric"] = solve_electric(mesh, inputs)
+            if kind == "joule":
+                electric, out_values["electric"] = electric_unit(mesh, inputs, kept)
+            else:
+                electric, version, out_values["electric"] = solve_electric(mesh, inputs)
         except ValueError as exc:
             return dict(ok=False, code="CAD_ELECTRIC", refused=f"The electric solve failed: {exc}",
                         params=dict(reason="balance", error_rel=getattr(exc, "balance_error", None)))
@@ -1234,7 +1294,7 @@ def solve(volume_mesh, inputs, report=None):
     return dict(solver_version=version, values=values, **_field_and_surface(mesh, inputs, electric, temperatures, saved))
 
 
-def _solve_meshes(volumes, inputs, report):
+def _solve_meshes(volumes, inputs, report, kept):
     """A ``joule`` run whose electric part has its own mesh (cad_document_v15.md sections 8 to 10): the
     electric solve on its mesh, the Joule heat projected onto the heat mesh (section 9.3), the heat solve
     there; the record's top-level field is the heat mesh's, with the projected ``joule_w_m3``, and the
@@ -1248,12 +1308,13 @@ def _solve_meshes(volumes, inputs, report):
     values = {}
     report("electric")
     try:
-        electric, version, values["electric"] = solve_electric(emesh, inputs)
+        electric, values["electric"] = electric_unit(emesh, inputs, kept)
     except ValueError as exc:
         return dict(ok=False, code="CAD_ELECTRIC", refused=f"The electric solve failed: {exc}",
                     params=dict(reason="balance", error_rel=getattr(exc, "balance_error", None)))
     try:
-        joule = meshes.project("electric", "heat", "joule_w_m3", np.asarray(electric.joule_power_density, dtype=float))
+        joule = kept_transfer(meshes, kept, "electric", "heat", "joule_w_m3",
+                              lambda: np.asarray(electric.joule_power_density, dtype=float))
     except cad_transfer.Refused as refused:
         return refused.answer
     report("heat")
@@ -1375,18 +1436,19 @@ def depths(solid, mesh_role):
     return out
 
 
-def mesh_run(checked, jobs):
+def mesh_run(checked, jobs, fresh=False):
     """Mesh a checked run and check each mesh's limits: ``{"built", "meshes", "volume", "inputs"}`` or a
     refusal. One mesh is version 14's (``volume`` its volume mesh, the limits of version 12). Several
     (cad_document_v15.md section 8) are meshed in the order of the parts, each against its own parts' memory
     and, holding the heat part, the transient history's size; ``volume`` is then the list of their volume
     meshes and ``inputs["meshes"]`` tells the child which parts each holds, which is the study's own, and each
-    body's depth bound in its PLC (section 9.4)."""
+    body's depth bound in its PLC (section 9.4). ``fresh`` makes each mesh again even when one of its key is
+    kept (a run asked to reuse nothing, cad_stage7d2.md section 6)."""
     from . import cad_limits, cad_parts
     prepared, bonded, model = checked["prepared"], checked["bonded"], checked["model"]
     meshes = checked.get("meshes") or []
     if len(meshes) <= 1:
-        built = cad_mesh.mesh(dict(prepared, doc=model), jobs=jobs, solve=solve_profile(checked))
+        built = cad_mesh.mesh(dict(prepared, doc=model), jobs=jobs, solve=solve_profile(checked), fresh=fresh)
         if not built["ok"]:
             return built
         nodes = len(cad_mesh.split_nodes(cad_mesh.unpack_mesh(built["volume_mesh"]), set(bonded))["nodes_m"])
@@ -1398,7 +1460,7 @@ def mesh_run(checked, jobs):
     done = []
     for m in meshes:
         mine = cad_parts.kinds_of(m["parts"], kinds)
-        built = cad_mesh.mesh(dict(m["prepared"], doc=model), jobs=jobs, solve=(mine, steps))
+        built = cad_mesh.mesh(dict(m["prepared"], doc=model), jobs=jobs, solve=(mine, steps), fresh=fresh)
         if not built["ok"]:
             return built
         nodes = len(cad_mesh.split_nodes(cad_mesh.unpack_mesh(built["volume_mesh"]), set(bonded))["nodes_m"])
@@ -1415,10 +1477,11 @@ def mesh_run(checked, jobs):
     return dict(built=own["built"], meshes=done, volume=[m["built"]["volume_mesh"] for m in done], inputs=inputs)
 
 
-def run(doc, study_id, h_mm=None, curve_tolerance_mm=None, *, jobs):
+def run(doc, study_id, h_mm=None, curve_tolerance_mm=None, *, jobs, reuse=True):
     """A study run, synchronously: the checks, the mesh, the limits and the solve in a child process; the
-    record carries ``measured`` (cad_measured)."""
-    from . import cad_measured
+    record carries ``measured`` (cad_measured) with ``reuse`` (cad_stage7d2.md section 5). ``reuse`` False
+    asks for a full recompute: nothing kept is used, and what the run computes is kept (section 6)."""
+    from . import cad_measured, cad_reuse
     import time
     t0 = time.perf_counter()
     if not isinstance(doc, dict):
@@ -1427,10 +1490,11 @@ def run(doc, study_id, h_mm=None, curve_tolerance_mm=None, *, jobs):
     if "refusal" in checked:
         return checked["refusal"]
     prepared, study = checked["prepared"], checked["study"]
-    meshed = mesh_run(checked, jobs)
+    meshed = mesh_run(checked, jobs, fresh=not reuse)
     if not meshed.get("ok", True):
         return meshed
     built, inputs = meshed["built"], meshed["inputs"]
+    plan = cad_reuse.plan(inputs, meshed, enabled=reuse)
     run_id = uuid.uuid4().hex
     if not jobs.claim_slot(run_id):
         return _refused("CAD_HEAT_BUSY", "A 3D computation is running. Try again when it finishes.")
@@ -1443,7 +1507,8 @@ def run(doc, study_id, h_mm=None, curve_tolerance_mm=None, *, jobs):
                                 stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                                 env={**os.environ, "PYTHONPATH": os.pathsep.join(sys.path)})
         try:
-            stdout, stderr = proc.communicate(json.dumps([meshed["volume"], inputs]).encode(), timeout=TIME_LIMIT_S)
+            stdout, stderr = proc.communicate(json.dumps([meshed["volume"], inputs, plan.child()]).encode(),
+                                              timeout=TIME_LIMIT_S)
         except subprocess.TimeoutExpired:
             proc.kill()
             proc.communicate()
@@ -1456,9 +1521,12 @@ def run(doc, study_id, h_mm=None, curve_tolerance_mm=None, *, jobs):
         solved = json.loads(stdout)
         child = solved.pop("measured", None)
         if "refused" in solved:
+            solved.pop("reuse", None)
             return solved
+        reused = plan.finish(solved, (child or {}).get("factors"))
         out = record(run_id, doc, study, built, solved, prepared["solid"], meshed["meshes"])
         out["measured"] = cad_measured.measured(t0, child_start, child)
+        out["measured"]["reuse"] = reused
         return dict(ok=True, record=out)
     except subprocess.TimeoutExpired:
         return _refused("CAD_RUN_TIMEOUT", "The study run exceeded its time limit.")
@@ -1468,13 +1536,14 @@ def run(doc, study_id, h_mm=None, curve_tolerance_mm=None, *, jobs):
         jobs.release_slot(run_id)
 
 
-def _reply(volume_mesh, inputs, clock=None, limit_mb=None):
+def _reply(volume_mesh, inputs, reuse=None, clock=None, limit_mb=None):
     from . import cad_measured, cad_memory
     clock = clock or cad_measured.Clock()
     from simcase import record_factorizations
     try:
         with record_factorizations(on_factor=clock.factored):
-            answer = solve(volume_mesh, inputs, report=lambda phase, interval=0, timing_only=False: clock.enter(phase))
+            answer = solve(volume_mesh, inputs, report=lambda phase, interval=0, timing_only=False: clock.enter(phase),
+                           reuse=reuse)
     except MemoryError as exc:
         # the backstop's refusal; without a backstop (macOS) the watchdog did not fire: the generic failure
         answer = (cad_memory.memory_error_refusal(limit_mb if limit_mb is not None else cad_limits_mb())

@@ -81,6 +81,7 @@ class Run:
         self.lock = threading.Lock()
         self.point = self.points = None                         # a sweep (cad_document_v12.md section 9)
         self.unconfirmed = None                                 # cad_stage7c.md section 1.6
+        self.reuse = True                                       # cad_stage7d2.md section 6: False, a full recompute
 
     def view(self):
         with self.lock:
@@ -108,13 +109,16 @@ class CadRuns:
         self.runs = {}
         self.lock = threading.Lock()
 
-    def start(self, doc, study=None, h_mm=None, curve_tolerance_mm=None, unconfirmed_contacts=None):
+    def start(self, doc, study=None, h_mm=None, curve_tolerance_mm=None, unconfirmed_contacts=None, reuse=True):
         """Section 10: the refusals up to step 6, or ``{ok, run}`` with the run going on a thread. A run
-        started with unconfirmed contact pairs (cad_stage7c.md section 1.6) keeps them in its record."""
+        started with unconfirmed contact pairs (cad_stage7c.md section 1.6) keeps them in its record; one
+        started with ``reuse`` false reuses nothing kept by earlier runs (cad_stage7d2.md section 6)."""
         t0 = time.perf_counter()
         if not isinstance(doc, dict):
             from . import cad_replay
             return cad_replay.replay(doc)
+        if not isinstance(reuse, bool):
+            return _refused("CAD_SCHEMA", "reuse is true or false.")
         if unconfirmed_contacts is not None and not unconfirmed_pairs(unconfirmed_contacts):
             return _refused("CAD_SCHEMA", "unconfirmed_contacts lists {contact, status, state} pairs.")
         with self.lock:
@@ -122,7 +126,7 @@ class CadRuns:
                 return _refused("CAD_HEAT_BUSY", "A 3D computation is running. Try again when it finishes.")
         entry = cad_study.find_study(doc, study) if study is not None else None
         if entry is not None and entry.get("kind") == "sweep":
-            return self._start_sweep(doc, entry, h_mm, curve_tolerance_mm, t0, unconfirmed_contacts)
+            return self._start_sweep(doc, entry, h_mm, curve_tolerance_mm, t0, unconfirmed_contacts, reuse)
         if study is None:
             run = Run(RUN_ID + uuid.uuid4().hex[:12], None, t0)
             target = lambda: self._steady(run, doc, h_mm, curve_tolerance_mm)
@@ -133,6 +137,7 @@ class CadRuns:
             run = Run(RUN_ID + uuid.uuid4().hex[:12], cad_study.timed(checked), t0)
             target = lambda: self._study(run, doc, checked)
         run.unconfirmed = unconfirmed_contacts or None
+        run.reuse = reuse
         with self.lock:
             self.runs[run.id] = run
             self._trim()
@@ -172,7 +177,8 @@ class CadRuns:
 
     def _steady(self, run, doc, h_mm, curve_tolerance_mm):
         try:
-            answer = cad_heat.run(doc, h_mm, curve_tolerance_mm=curve_tolerance_mm, jobs=self.jobs, t0=run.t0)
+            answer = cad_heat.run(doc, h_mm, curve_tolerance_mm=curve_tolerance_mm, jobs=self.jobs, t0=run.t0,
+                                  reuse=run.reuse)
         except Exception as exc:                          # noqa: BLE001 - the run answers, the server goes on
             answer = _refused("CAD_HEAT", f"The steady heat run failed ({type(exc).__name__}).")
         self._finish(run, answer)
@@ -185,13 +191,15 @@ class CadRuns:
 
     def _solve(self, run, doc, checked, t0=None):
         prepared, study = checked["prepared"], checked["study"]
-        meshed = cad_study.mesh_run(checked, self.jobs)
+        from . import cad_reuse
+        meshed = cad_study.mesh_run(checked, self.jobs, fresh=not run.reuse)
         if not meshed.get("ok", True):
             return meshed
         if run.cancelled:
             return _refused("CAD_RUN_CANCELLED", "Run cancelled; nothing kept.")
         built, inputs = meshed["built"], meshed["inputs"]
-        payload = json.dumps([meshed["volume"], cad_study.plain(inputs)]).encode()
+        plan = cad_reuse.plan(inputs, meshed, enabled=run.reuse)
+        payload = json.dumps([meshed["volume"], cad_study.plain(inputs), plan.child()]).encode()
         if not self.jobs.claim_slot(run.id):
             return _refused("CAD_HEAT_BUSY", "A 3D computation is running. Try again when it finishes.")
         try:
@@ -236,16 +244,19 @@ class CadRuns:
                 return _refused("CAD_HEAT", "The study worker did not finish.")
             child = answer.pop("measured", None)
             if "refused" in answer:
+                answer.pop("reuse", None)
                 return answer
+            reused = plan.finish(answer, (child or {}).get("factors"))
             record = cad_study.record(run.id, doc, study, built, answer, prepared["solid"], meshed["meshes"])
             record["measured"] = cad_measured.measured(run.t0 if t0 is None else t0, child_start, child)
+            record["measured"]["reuse"] = reused
             return dict(ok=True, record=record)
         finally:
             self.jobs.release_slot(run.id)
 
     # ---- sweeps (cad_document_v12.md sections 9 and 10) ------------------------------------------------
 
-    def _start_sweep(self, doc, sweep, h_mm, curve_tolerance_mm, t0, unconfirmed=None):
+    def _start_sweep(self, doc, sweep, h_mm, curve_tolerance_mm, t0, unconfirmed=None, reuse=True):
         """A sweep's checks before its first point: the document (the worker's reader), the settings and
         each point's document; then ``{ok, run}`` with the points running in order on a thread."""
         from . import cad_replay
@@ -262,6 +273,7 @@ class CadRuns:
         run = Run(RUN_ID + uuid.uuid4().hex[:12], None, t0)
         run.point, run.points = 0, len(docs)
         run.unconfirmed = unconfirmed or None
+        run.reuse = reuse
         with self.lock:
             self.runs[run.id] = run
             self._trim()
@@ -293,7 +305,8 @@ class CadRuns:
                 run.point, run.phase, run.interval, run.intervals = k, "mesh", 0, 0
                 run.started = run.phase_started = time.monotonic()       # each point has its own time limit
             if base is None:
-                answer = cad_heat.run(point_doc, h_mm, curve_tolerance_mm=curve_tolerance_mm, jobs=self.jobs, t0=start)
+                answer = cad_heat.run(point_doc, h_mm, curve_tolerance_mm=curve_tolerance_mm, jobs=self.jobs, t0=start,
+                                      reuse=run.reuse)
             else:
                 checked = cad_study.check(point_doc, base, h_mm, curve_tolerance_mm)
                 if "refusal" in checked:
@@ -378,7 +391,7 @@ def _child():
     clock = cad_measured.Clock()
     limit = cad_memory.enter_child(cad_memory.emit_refusal_line(int(os.environ.get(cad_memory.CAP_ENV) or 0),
                                                                measured=lambda: cad_measured.child_measured(clock)))
-    volume_mesh, inputs = json.load(sys.stdin)
+    volume_mesh, inputs, *share = json.load(sys.stdin)
 
     def say(message):
         sys.stdout.write(json.dumps(message, separators=(",", ":"), allow_nan=False) + "\n")
@@ -395,7 +408,7 @@ def _child():
     from simcase import record_factorizations
     try:
         with record_factorizations(on_factor=clock.factored):
-            answer = cad_study.solve(volume_mesh, inputs, report=report)
+            answer = cad_study.solve(volume_mesh, inputs, report=report, reuse=share[0] if share else None)
     except MemoryError as exc:
         # the backstop's refusal; without a backstop (macOS) the watchdog did not fire: the generic failure
         answer = (cad_memory.memory_error_refusal(limit if limit is not None else cad_limits.limit_mb())
