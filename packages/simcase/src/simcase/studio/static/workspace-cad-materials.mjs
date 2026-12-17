@@ -551,7 +551,7 @@ function resultsSection(doc,{word,records,settings,state={},runPoint=null,runFre
    const cost=measuredText(r);if(cost){const p=el('p',{className:'cad-run-measured'});cadText(p,cost);d.append(p);}
    // stage 7d-2 sections 5 and 6: what the run reused and why the rest was recomputed, beside its time; a run of
    // the current model that reused something may be run again with nothing reused
-   if(cadResultName(r.result)!=='cad-sweep-v2')mountReuse(d,r,{word,again:runFresh&&st.current&&study&&!running()?()=>runFresh(study):null});
+   if(cadResultName(r.result)!=='cad-sweep-v2')state.reuse??={};mountReuse(d,r,{word,state:state.reuse,again:runFresh&&st.current&&study&&!running()?()=>runFresh(study):null});
    // stage 7c section 1.6: the unconfirmed contact pairs the run used
    const unconfirmed=unconfirmedRunText(r);if(unconfirmed){const p=el('p',{className:'cad-run-unconfirmed'});cadText(p,unconfirmed);d.append(p);}
    // version 12 (cad_document_v12.md sections 9 and 10): the exports and the comparison with an
