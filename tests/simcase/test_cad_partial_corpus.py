@@ -38,7 +38,11 @@ def test_the_cases_are_the_contract_table_then_the_closed_forms():
 @pytest.mark.parametrize("cid", sorted(CASES))
 def test_case_shape(cid):
     c = CASES[cid]
-    assert c["status"] == "registered" and "runner" not in c
+    if c["status"] == "wired":
+        assert c["runner"] == f"pytest:tests/simcase/test_cad_partial_runner.py::test_case[{cid}]", c["runner"]
+        assert c["wired"].startswith("Wired (2026-12-17) on claude/cad7d2-land fe656af79"), c["wired"]
+    else:
+        assert c["status"] == "registered" and "runner" not in c
     assert c["title"] and c["setup"] and c["expect"] and c["scheme"]
     assert c["reference"] and set(c["reference"]) <= set(CORPUS["references"]), c["reference"]
     assert "full_recompute" in c["reference"] or "previous_run" in c["reference"]
