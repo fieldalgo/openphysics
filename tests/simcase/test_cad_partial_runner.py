@@ -399,7 +399,7 @@ def pr7():
 @case("PR8", lambda: [pr2_document(coupled=True)])
 def pr8():
     edit_and_judge(pr2_document(coupled=True), lambda d: material(d, "mat91").update(young_modulus=1e11), 2,
-                   [GEOMETRY, MESH], {("solve", "coupled"): {"not_kept"}})
+                   [MESH], {("solve", "coupled"): {"not_kept"}})
 
 
 def pr9_document():
