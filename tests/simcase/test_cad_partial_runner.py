@@ -450,11 +450,7 @@ def pr11():
         run(doc, h_mm)
     got = run(doc, 2)
     same_record(got, run(doc, 2, reuse=False))
-    r = reuse_of(got)
-    assert {"stage": "mesh", "of": "0", "reason": "no_entry"} in r["recomputed"], r
-    # the h_mm 2 heat solve: reused, or recomputed through the recomputed mesh (the case's contract gap)
-    heat = [e for e in r["recomputed"] if (e["stage"], e["of"]) == HEAT]
-    assert all(e["reason"] in THROUGH_UPSTREAM for e in heat), heat
+    judge(got, [], {MESH: NEW, HEAT: {"not_kept"}})
 
 
 @case("PR12", lambda: [pr1_document()])
