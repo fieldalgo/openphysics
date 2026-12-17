@@ -10,9 +10,10 @@ record must equal that full recompute byte for byte apart from ``run`` and ``mea
 (section 5). The closed-form cases (PX) also judge the record's values against the corpus's closed forms.
 Times are printed as measured, never judged.
 
-The geometry stage is judged only when ``measured.reuse.keys`` has ``geometry`` (the corpus's
-``geometry_stage``). Where the contract leaves a reason open (a case's contract_gaps), the runner accepts each
-reason the gap names and no other.
+No case lists a geometry stage: geometry is replayed in every run of this stage, and ``keys.geometry`` is
+absent (contract sections 3.1 and 5). Each stage's reason is the first that
+applies in section 5's order, and a unit that no other unit reads is never kept (the coordinator's ruling of
+2026-12-17), so every expected reason is a single one.
 
 ``test_case`` uses the guard of the other CAD runners: without OPENPHYSICS_CAD_WORKER (or the worker on PATH)
 and the compiled mesher (the ``native`` fixture) it is skipped, and a skip is not a pass. The tests that need no
@@ -42,9 +43,6 @@ LEFT, RIGHT, START, END, TOP = (f"{PLATE}/side/left", f"{PLATE}/side/right", f"{
                                 f"{PLATE}/side/top")
 REASONS = {"no_entry", "upstream", "check_failed", "not_kept", "disabled"}
 STAGES = {"geometry", "mesh", "solve", "transfer", "factorization"}
-# a stage whose key changed only through an upstream key: the reason the contract does not yet settle
-# (the corpus's contract_gaps on PR4, PR5, PR6 and PR11)
-THROUGH_UPSTREAM = {"no_entry", "upstream"}
 # a factorization is never kept across runs (Q3); the contract's section 7 writes no_entry for PR3's
 NO_FACTORIZATION = {"not_kept", "no_entry"}
 
@@ -244,7 +242,7 @@ def reuse_of(record):
     """``measured.reuse`` (or a sweep point's ``reuse``) checked against section 5's shape."""
     r = record["reuse"] if "reuse" in record else record["measured"]["reuse"]
     assert set(r) == {"keys", "reused", "recomputed"}, sorted(r)
-    assert {"meshes", "units", "transfers"} <= set(r["keys"]) <= {"geometry", "meshes", "units", "transfers"}
+    assert set(r["keys"]) == {"meshes", "units", "transfers"}, sorted(r["keys"])  # no geometry (section 3.1)
     for e in r["reused"]:
         assert set(e) == {"stage", "of", "key", "saved_s"} and e["stage"] in STAGES, e
         assert isinstance(e["of"], str), e
@@ -252,8 +250,7 @@ def reuse_of(record):
     for e in r["recomputed"]:
         assert set(e) == {"stage", "of", "reason"} and e["stage"] in STAGES and isinstance(e["of"], str), e
         assert e["reason"] in REASONS, e
-    if "geometry" not in r["keys"]:
-        assert all(e["stage"] != "geometry" for e in r["reused"] + r["recomputed"]), r
+    assert all(e["stage"] != "geometry" for e in r["reused"] + r["recomputed"]), r
     return r
 
 
@@ -263,24 +260,20 @@ def same_record(got, full):
 
 
 def judge(record, reused, recomputed, factorization=None):
-    """``reused`` [(stage, of)] and ``recomputed`` {(stage, of): {reasons}} are the case's whole lists, the
-    geometry entries judged only when keys.geometry is present. ``of`` None stands for any single entry of that
-    stage. Factorizations are judged only when ``factorization`` (the accepted reasons) is given: then every
+    """``reused`` [(stage, of)] and ``recomputed`` {(stage, of): {reasons}} are the case's whole lists apart from
+    factorizations. Those are judged only when ``factorization`` (the accepted reasons) is given: then every
     factorization entry is recomputed with one of them, and there is at least one."""
     r = reuse_of(record)
-    geometry = "geometry" in r["keys"]
-    keep = (lambda stage: geometry or stage != "geometry")
 
     def match(entries, want):
         got = {}
         for e in entries:
-            if not keep(e["stage"]) or e["stage"] == "factorization":
+            if e["stage"] == "factorization":
                 continue
-            spec = (e["stage"], e["of"]) if (e["stage"], e["of"]) in want else (e["stage"], None)
-            assert spec in want, (e, sorted(map(str, want)))
-            assert spec not in got or spec[1] is not None, (e, "a wildcard stands for a single entry")
+            spec = (e["stage"], e["of"])
+            assert spec in want and spec not in got, (e, sorted(want))
             got[spec] = e
-        assert set(got) == {w for w in want if keep(w[0])}, (sorted(map(str, got)), sorted(map(str, want)))
+        assert set(got) == set(want), (sorted(got), sorted(want))
         return got
 
     match(r["reused"], set(reused))
@@ -344,7 +337,6 @@ def case(cid, documents):
     return register
 
 
-GEOMETRY = ("geometry", None)
 # section 5: ``of`` is always a string, a mesh's or a transfer's the decimal index in version 15's order
 MESH, HEAT, STRUCTURE, ELECTRIC = ("mesh", "0"), ("solve", "heat"), ("solve", "structure"), ("solve", "electric")
 NEW = {"no_entry"}

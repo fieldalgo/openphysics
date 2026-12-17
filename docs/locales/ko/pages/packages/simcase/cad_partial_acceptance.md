@@ -12,7 +12,7 @@ PR1–PR11은 계약 7절의 표이고, PR12는 6절의 전체 재계산 요청(
 
 모음은 [`tests/simcase/cad_partial_cases.json`](../../../../../../tests/simcase/cad_partial_cases.json)이며 사례 18개(PR1–PR12, PX1–PX6)입니다. [`test_cad_partial_corpus.py`](../../../../../../tests/simcase/test_cad_partial_corpus.py)는 구현 없이 사례의 모양과 닫힌 꼴을 따로 다시 셉니다. 러너 [`test_cad_partial_runner.py`](../../../../../../tests/simcase/test_cad_partial_runner.py)는 사례마다 `test_case[<ID>]` 하나로, 문서를 실행하고 편집한 뒤 보관 항목으로 다시 실행하고, 편집한 문서를 `"reuse": false`로 한 번 더 실행해 두 기록을 run과 measured 말고 바이트까지 비교하며 `measured.reuse`의 목록과 이유를 판정합니다. 다른 CAD 러너처럼 고정된 CAD 작업자와 컴파일된 메셔가 없으면 건너뛰며, 건너뜀은 통과가 아닙니다. 시간은 측정값으로 출력만 하고 판정하지 않습니다.
 
-기하 단계: 각 사례의 재사용·다시 계산 목록에 있는 기하 항목은 measured.reuse.keys에 geometry가 생긴 뒤에만 적용합니다(계약 5절, 부품 정의의 기하를 보관하는 재생, B 트랙). 그 전에는 keys.geometry가 없고 어느 단계도 geometry가 아니며, 목록의 나머지는 그대로 판정합니다.
+기하 단계: 어느 사례도 기하 단계를 적지 않습니다. 이 단계에서는 모든 실행이 기하를 다시 재생하고 keys.geometry가 없습니다(계약 3.1절, 5절). 기하를 보관하는 조각이 사례를 고칩니다.
 
 ## 기준
 
