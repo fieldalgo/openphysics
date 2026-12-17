@@ -599,12 +599,19 @@ def solve(volume_mesh, inputs, report, kept=None):
             if thermoelastic(inputs["study"], hv if hv["kind"] != "steady_heat" else None):
                 return _solve_thermoelastic(mesh, inputs, heat_inputs, el, report, meshes)
             if study_runs.coupled_joule(heat_inputs):
-                run = study_runs.solve_transient_coupled_joule if study_runs.transient(hv) else study_runs.solve_coupled_joule
-                got = run(hmesh, heat_inputs, report, keep=True, meshes=meshes)
-                if "refused" in got:
-                    return got
-                values, version, coupled = got["values"], got["version"], True
-                temps, electric, joule = got["temperatures"], got["electric"], got["joule"]
+                loop = _kept_loop(kept, emesh, hmesh, meshes)
+                if loop is None:
+                    run = study_runs.solve_transient_coupled_joule if study_runs.transient(hv) else \
+                        study_runs.solve_coupled_joule
+                    timer = cad_reuse.Timer()
+                    got = run(hmesh, heat_inputs, report, keep=True, meshes=meshes)
+                    if "refused" in got:
+                        return got
+                    loop = dict(values=got["values"], temperature=np.asarray(got["temperatures"][-1], dtype=float),
+                                electric=got["electric"], joule=got["joule"])
+                    _keep_loop(kept, loop, meshes, timer.seconds())
+                values, coupled = loop["values"], True
+                temps, electric, joule = [loop["temperature"]], loop["electric"], loop["joule"]
             else:
                 joule = None
                 if "electric" in inputs:
@@ -675,6 +682,40 @@ def solve(volume_mesh, inputs, report, kept=None):
                                                                                      None)
         result.update(meshes=others, transfers=meshes.transfers(study_runs.transient(inputs["heat_study"]) or coupled))
     return result
+
+
+def _kept_loop(kept, emesh, hmesh, meshes):
+    """A kept coupled joule loop that feeds the structure one way (cad_stage7d2.md section 2): what the
+    structure and the record read of it, when its arrays fit the meshes; its transfers' notes are put back
+    in ``meshes`` as the loop left them. None when it is not kept or fails its check."""
+    def fits(a, d):
+        sizes = dict(temperature=len(hmesh.nodes), potential=len(emesh.nodes), current=3 * len(emesh.cells),
+                     electric_joule=len(emesh.cells))
+        if "joule" in a:
+            sizes["joule"] = len(hmesh.cells)
+        return all(len(a.get(k, ())) == n for k, n in sizes.items()) and isinstance(d.get("values"), dict) \
+            and ("joule" in a) == (d.get("projected") is True)
+    got = kept.take("coupled", fits)
+    if got is None:
+        return None
+    a, d = got["arrays"], got["data"]
+    for source, target, field, note in d.get("notes", []):
+        meshes.records[(source, target, field)] = note
+    electric = study_runs._KeptElectric(dict(potential=a["potential"], current=a["current"], joule=a["electric_joule"]))
+    return dict(values=d["values"], temperature=a["temperature"], electric=electric, joule=a.get("joule"))
+
+
+def _keep_loop(kept, loop, meshes, seconds):
+    """Keep a coupled joule loop's results for later runs: the last temperature, the electric fields, the Joule
+    density moved onto the heat mesh (on several meshes), the values and the transfers' notes."""
+    e = loop["electric"]
+    arrays = dict(temperature=loop["temperature"], potential=e.electric_potential, current=e.current_density,
+                  electric_joule=e.joule_power_density)
+    if loop["joule"] is not None:
+        arrays["joule"] = loop["joule"]
+    notes = [] if meshes is None else [[*k, v] for k, v in meshes.records.items()]
+    kept.keep("coupled", arrays, dict(values=loop["values"], notes=notes, projected=loop["joule"] is not None),
+              seconds)
 
 
 def _solve_thermoelastic(mesh, inputs, heat_inputs, el, report, meshes=None):

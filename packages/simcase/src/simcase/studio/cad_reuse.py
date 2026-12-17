@@ -3,11 +3,13 @@
 """Partial recompute (cad_stage7d2.md): what a run takes from earlier runs and what it keeps for later ones.
 
 The server keeps, besides its meshes (cad_mesh), the results of the solve units that feed another one way
-(section 2): the electric unit of a ``joule`` study without a table of sigma, and the electric and heat units
-of a ``thermo_structural`` study whose heat is not in a coupled loop, with the field transfers between their
-meshes (version 15 section 9). Each is kept under its key (section 3), the SHA-256 of a canonical JSON form of
+(section 2): the electric unit of a ``joule`` study without a table of sigma, the electric and heat units
+of a ``thermo_structural`` study whose heat is not in a coupled loop, a coupled ``joule`` loop that feeds a
+``thermo_structural`` study's structure one way (as one unit), and the field transfers between their meshes
+(version 15 section 9). Each is kept under its key (section 3), the SHA-256 of a canonical JSON form of
 what the unit reads, in the server's process, at most ``BUDGET_BYTES`` of arrays, the entry used least
-recently dropped first (section 6). The last unit of a run, a coupled loop and a factorization are not kept.
+recently dropped first (section 6). The last unit of a run, a coupled loop that holds the structure or is the run's last unit, and a
+factorization are not kept.
 
 The parent (``plan``) computes the keys, hands the child the kept entries, takes back what the child computed
 and writes ``measured.reuse`` (section 5); the child (``Kept``) takes an entry only when its stored key and its
@@ -105,16 +107,19 @@ def _units(inputs):
         heat_study = inputs["heat_study"]
         heat_inputs = dict(inputs, study=heat_study, kind=heat_study["kind"])
         if cad_structure.thermoelastic(inputs["study"], heat_study if heat_study["kind"] != "steady_heat" else None):
-            return [], ("electric", "heat", "structure") if "electric" in inputs else ("heat", "structure")
+            return [("coupled", False)], ("electric", "heat", "structure") if "electric" in inputs else \
+                ("heat", "structure")
         if cad_study.coupled_joule(heat_inputs):
-            return [("structure", False)], ("electric", "heat")
+            # a coupled joule loop feeding the structure one way: one unit, kept (the coordinator's scope of
+            # 2026-12-17); the structure reads its last temperature only
+            return [("coupled", True), ("structure", False)], ("electric", "heat")
         upstream = [("electric", True)] if "electric" in inputs else []
         return upstream + [("heat", True), ("structure", False)], ()
     if kind == "structural":
         return [("structure", False)], ()
     if kind == "joule":
         if cad_study.coupled_joule(inputs):
-            return [], ("electric", "heat")
+            return [("coupled", False)], ("electric", "heat")
         return [("electric", True), ("heat", False)], ()
     if kind == "electric":
         return [("electric", False)], ()
@@ -128,21 +133,26 @@ def _unit_inputs(name, inputs):
     split = dict(contacts=heat["contacts"], bonded=heat["bonded"])
     if name == "electric":
         return dict(split, electric=inputs["electric"])
-    if name == "heat":
+    if name in ("heat", "coupled"):
         study = inputs.get("heat_study", inputs["study"])
         rest = {k: v for k, v in inputs.items() if k not in ("structure", "study", "kind", "meshes", "electric",
                                                             "heat_study")}
-        return dict(rest, study=study, kind=study["kind"])
+        out = dict(rest, study=study, kind=study["kind"])
+        if name == "coupled" and "electric" in inputs:
+            out["electric"] = inputs["electric"]
+        return out
     return {k: v for k, v in inputs.items() if k != "meshes"}
 
 
-def _transfers(units, part_key):
+def _transfers(units, part_key, loop=()):
     """The transfers between the kept units' meshes, ``[(name, source, target, field, method)]`` in the record's
-    order (version 15 section 9.1)."""
+    order (version 15 section 9.1); ``source`` is the unit that gives the field (a loop's transfers between
+    its own meshes are part of the loop)."""
     names = [n for n, _ in units]
     out = []
-    if "heat" in names and "structure" in names and part_key["heat"] != part_key["structure"]:
-        out.append(("heat>structure", "heat", "structure", "temperature", "interpolation"))
+    heat = "coupled" if "heat" in loop and "structure" not in loop else "heat"
+    if heat in names and "structure" in names and part_key["heat"] != part_key["structure"]:
+        out.append(("heat>structure", heat, "structure", "temperature", "interpolation"))
     if "electric" in names and "heat" in names and part_key["electric"] != part_key["heat"]:
         out.append(("electric>heat", "electric", "heat", "joule_w_m3", "conservative"))
     return out
@@ -157,25 +167,30 @@ class Plan:
         self.mesh_keys, self.meshes_reused, self.part_key = mesh_keys, meshes_reused, part_key
         self.units, self.loop = _units(inputs) if units is None else (units, ())
         depth = {p: m.get("depth_mm") for m in inputs.get("meshes", []) for p in m["parts"]}
-        self.transfers = _transfers(self.units, part_key)
+        self.transfers = _transfers(self.units, part_key, self.loop)
         v = versions()
         self.keys, self.kept_names = {}, []
-        for name, kept in self.units:
-            upstream = {u: self.keys[u] for u in ORDER[:ORDER.index(name)] if u in self.keys}
-            read = inputs if units is not None else _unit_inputs(name, inputs)
-            self.keys[name] = digest(dict(unit=name, mesh=part_key[name], inputs=read, upstream=upstream, versions=v))
+        for i, (name, kept) in enumerate(self.units):
+            upstream = {u: self.keys[u] for u, _ in self.units[:i]}
+            if name == "coupled":
+                # a kept loop's key holds what the loop reads (its parts' inputs and meshes); a loop that is
+                # the run's last unit is keyed over all the inputs
+                read = _unit_inputs("coupled", inputs) if kept else {k: x for k, x in inputs.items() if k != "meshes"}
+                self.keys[name] = digest(dict(unit=name, meshes={p: part_key[p] for p in self.loop}, inputs=read,
+                                              upstream=upstream, versions=v))
+            else:
+                read = inputs if units is not None else _unit_inputs(name, inputs)
+                self.keys[name] = digest(dict(unit=name, mesh=part_key[name], inputs=read, upstream=upstream,
+                                              versions=v))
             if kept:
                 self.kept_names.append(name)
-        if self.loop:
-            self.keys["coupled"] = digest(dict(unit="coupled", meshes={p: part_key[p] for p in self.loop},
-                                               inputs={k: val for k, val in inputs.items() if k != "meshes"},
-                                               versions=v))
         for name, source, target, field, method in self.transfers:
+            part = "heat" if source == "coupled" else source          # a loop gives its heat part's field
             # the two meshes' depth bounds (version 15 section 9.4) come from their PLCs, which their keys
             # hold; they are named too, so that a bound set apart from the PLC cannot take a kept transfer
             self.keys[name] = digest(dict(transfer=[source, target], source=self.keys[source],
-                                          meshes=[part_key[source], part_key[target]], field=field, method=method,
-                                          depth_mm=[depth.get(source), depth.get(target)], simcase=v["simcase"]))
+                                          meshes=[part_key[part], part_key[target]], field=field, method=method,
+                                          depth_mm=[depth.get(part), depth.get(target)], simcase=v["simcase"]))
             self.kept_names.append(name)
 
     def child(self):
@@ -209,12 +224,11 @@ class Plan:
         # a stage depends on the stages before it in section 2's order: its mesh, the units it receives from
         # and the transfers into it; a recomputed mesh makes the units on it ``upstream``
         fresh = {f"mesh:{i}" for i, r in enumerate(self.meshes_reused) if r is None or not self.enabled}
-        on = lambda part: f"mesh:{self.mesh_keys.index(self.part_key[part])}"
+        on = lambda part: [f"mesh:{self.mesh_keys.index(self.part_key[p])}"
+                           for p in (self.loop if part == "coupled" else (part,))]
         stages = [(n, "solve") for n, _ in self.units]
         for t in self.transfers:
             stages.insert([n for n, _ in stages].index(t[2]), (t[0], "transfer"))
-        if self.loop:
-            stages.insert(0, ("coupled", "solve"))
         for name, stage in stages:
             of = name if stage == "solve" else str([t[0] for t in self.transfers].index(name))
             got = status.get(name)
@@ -226,10 +240,11 @@ class Plan:
                 reused.append(dict(stage=stage, of=of, key=self.keys[name], saved_s=got["saved_s"]))
             else:
                 if stage == "solve":
-                    depends = [on(name), *ORDER[:ORDER.index(name)], *(t[0] for t in self.transfers if t[2] == name)]
+                    before = [n for n, _ in self.units[:[n for n, _ in self.units].index(name)]]
+                    depends = [*on(name), *before, *(t[0] for t in self.transfers if t[2] == name)]
                 else:
                     t = next(t for t in self.transfers if t[0] == name)
-                    depends = [t[1], on(t[1]), on(t[2])]
+                    depends = [t[1], *on("heat" if t[1] == "coupled" else t[1]), *on(t[2])]
                 reason = "check_failed" if got is not None and got.get("check_failed") else \
                     "upstream" if fresh & set(depends) else "no_entry"
                 recomputed.append(dict(stage=stage, of=of, reason=reason))
@@ -239,8 +254,7 @@ class Plan:
                     if (factors or {}).get(part, {}).get("count", 0) > 0:
                         recomputed.append(dict(stage="factorization", of=part,
                                                reason="not_kept" if self.enabled else "disabled"))
-        units = {("coupled" if n == "coupled" else n): self.keys[n] for n in [*([ "coupled"] if self.loop else []),
-                                                                           *(n for n, _ in self.units)]}
+        units = {n: self.keys[n] for n, _ in self.units}
         keys = dict(meshes=list(self.mesh_keys), units=units, transfers=[self.keys[t[0]] for t in self.transfers])
         return dict(keys=keys, reused=reused, recomputed=recomputed)
 

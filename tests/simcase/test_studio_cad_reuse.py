@@ -300,3 +300,74 @@ def test_the_steady_heat_route_records_its_mesh_and_heat(native):
     assert stages(full) == ([], [("mesh", "0", "disabled"), ("solve", "heat", "disabled")])
     assert meaning(again) == meaning(full)
     assert list(again["measured"]["reuse"]["keys"]["units"]) == ["heat"]
+
+
+SIGMA_TABLE = {"kelvin": [250.0, 600.0], "values": [50000.0, 400000.0]}
+
+
+def over_a_coupled_joule(**joule_fields):
+    """A thermo_structural study over a steady joule study whose sigma is a table: a coupled loop that feeds
+    the structure one way."""
+    pots = [dict(c, volts=0.02 if c["volts"] else 0.0) for c in copy.deepcopy(POTENTIALS)]
+    doc = dict(document("plate", pots + copy.deepcopy(ENDS) + [te.symmetry(81, te.LEFT, te.BOTTOM, te.START)],
+                        dict(kind="thermo_structural", reference_kelvin=300.0, heat="study98"),
+                        materials=[material(electrical_conductivity=SIGMA_TABLE, young_modulus=1e9,
+                                            poisson_ratio=0.25, thermal_expansion=1e-5)]),
+               version=14)
+    doc["studies"].append(dict(id="study98", name="Joule", kind="joule", coupling=dict(tolerance_k=1e-9),
+                               **joule_fields))
+    return doc
+
+
+def test_a_coupled_joule_loop_feeding_the_structure_is_kept_as_one_unit(native):
+    """The coordinator's scope of 2026-12-17: the loop (electric and heat together) feeds the structure one
+    way and is kept whole; a structure edit reuses it, and the record equals the full recompute."""
+    def edit(d):
+        study(d)["reference_kelvin"] = 310.0
+    reused, full = edited_against_full(over_a_coupled_joule(), edit)
+    assert stages(reused) == ([("mesh", "0"), ("solve", "coupled")], [("solve", "structure", "not_kept")])
+    assert list(reused["measured"]["reuse"]["keys"]["units"]) == ["coupled", "structure"]
+    assert reused["values"]["coupling"]["iterations"] == full["values"]["coupling"]["iterations"]
+    assert factorizations(reused) == [("structure", "not_kept")]
+
+    def heat(d):
+        next(c for c in d["conditions"] if c["id"] == "bc94")["kelvin"] = 305.0
+    changed, _ = edited_against_full(over_a_coupled_joule(), heat)
+    assert stages(changed) == ([("mesh", "0")], [("solve", "coupled", "no_entry"), ("solve", "structure", "not_kept")])
+
+
+def test_a_kept_loop_on_three_meshes_puts_back_its_transfers(native):
+    """The loop's electric part, its heat and the structure each on its own mesh: the kept loop gives back the
+    Joule heat projected onto the heat mesh and its transfers' notes (made, largest); the temperature's
+    transfer onto the structure is kept apart."""
+    doc = dict(over_a_coupled_joule(electric_mesh=dict(h_mm=1.0), mesh=dict(h_mm=2.0)), version=15)
+    study(doc)["mesh"] = dict(h_mm=1.5)
+
+    def edit(d):
+        study(d)["reference_kelvin"] = 310.0
+    reused, _ = edited_against_full(doc, edit)
+    assert stages(reused) == ([("mesh", "0"), ("mesh", "1"), ("mesh", "2"), ("solve", "coupled"), ("transfer", "0")],
+                              [("solve", "structure", "not_kept")])
+    assert len(reused["transfers"]) == 3 and all(t["transfers_made"] >= 1 for t in reused["transfers"])
+
+
+def test_a_kept_loop_that_fails_its_check_is_solved_again(native):
+    doc = over_a_coupled_joule()
+    run(doc)
+    for entry in cad_reuse.STORE.entries.values():
+        if entry["of"] == "coupled":
+            entry["key"] = "0" * 64
+    again = run(doc)
+    assert stages(again) == ([("mesh", "0")], [("solve", "coupled", "check_failed"), ("solve", "structure", "not_kept")])
+    assert meaning(again) == meaning(run(doc, reuse=False))
+
+
+def test_a_transient_coupled_joule_loop_is_kept_too(native):
+    """The loop per interval of a transient joule study: the structure reads its last temperature; the record
+    of the reusing run equals the full recompute's."""
+    doc = over_a_coupled_joule(initial_kelvin=300.0, time=dict(end_s=100.0, steps=4, save_every=2))
+
+    def edit(d):
+        study(d)["reference_kelvin"] = 310.0
+    reused, _ = edited_against_full(doc, edit)
+    assert stages(reused) == ([("mesh", "0"), ("solve", "coupled")], [("solve", "structure", "not_kept")])
