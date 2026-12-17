@@ -242,8 +242,29 @@ no-op or α edit) check the physics after an edit independently of reuse; their 
 the table of section 2 and the reasons above (PX5, a no-op edit: every kept stage reused, the last unit `not_kept`).
 
 Times: each case also records `saved_s` and the run's elapsed time against the full run's, for the
-user's report; no time is a pass or fail item. Track B's baseline measurements of the large cases are
-to be added here.
+user's report; no time is a pass or fail item.
+
+**Baseline (track B, main 8ab8c24b0, medians of three runs).** Where a run's time goes before this stage:
+
+| Run | Whole | Replay | Mesh | Electric | Heat | Structure |
+|---|---|---|---|---|---|---|
+| CA1x: two-part assembly, coupled `joule`, h 0.7 mm, 33 000 tetrahedra | 144.7 s | 0.1 s | 5.9 s | 125.1 s | 12.5 s | none |
+| CA1x-3F: the same with a `thermo_structural` study over the `joule` | 302.0 s | about 0.1 s | 5.5 s | 195.2 s | 15.5 s | 85.8 s |
+| TR4's finest level: one plate, two meshes | 57.8 s | about 0 s | 23.3 s (both meshes) | none | 7.1 s | 24.2 s, with the transfer's 5.5 s |
+
+What this stage can save follows from it:
+- **A geometry edit** (one part's dimension) saves almost nothing: every mesh and solve is computed again,
+  and only the replay could be kept, 0.1 s or less (section 3.1, deferred). At most about 1.9 % of CA1x
+  and 0.9 % of CA1x-3F.
+- **An edit downstream of a kept upstream unit** saves that unit and the mesh. On TR4, a structural edit
+  keeps both meshes and the heat, about 52 % of the run (30.4 s of 57.8 s), and the transfer of
+  temperature as well when it is kept.
+- **CA1x-3F's upstream is a coupled `joule` loop** (70 % of the run), which this stage does not keep
+  (section 2). A structural edit there saves the mesh only, about 2 %. Keeping loops would save about
+  72 %. That is the main gain a later piece could add on such models.
+
+Track B is still measuring the share of factorization, TR6, CE8 at h 0.25 mm, and the memory of a kept
+mesh's JSON and of the kept entries.
 
 ## 8. Who changes what
 
