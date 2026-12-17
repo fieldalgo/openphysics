@@ -272,12 +272,10 @@
    "expect": {
     "record_equal_to_full_recompute": "byte for byte apart from run and measured",
     "reused": [
-     "geometry",
-     "mesh",
-     "upstream heat"
+     "mesh and heat at each point from the second on, in measured.points[i].reuse"
     ],
     "recomputed": [
-     "structure per point"
+     "structure at every point (not_kept: it feeds no other unit)"
     ],
     "times": "saved_s and the run's elapsed time against the full run's recorded, not judged"
    },
