@@ -24,7 +24,7 @@ Geometry stage: no case lists a geometry stage. Every run of this stage replays 
 
 | Case | Status | Title | References | Systems | Expected | Contract gaps |
 |---|---|---|---|---|---|---|
-| PR1 | registered | A heat study on one part; the body's k changed | full recompute, contract's table | Linux | Reused: mesh. Recomputed: heat (`not_kept`: it feeds no other unit). | — |
+| PR1 | wired | A heat study on one part; the body's k changed | full recompute, contract's table | Linux | Reused: mesh. Recomputed: heat (`not_kept`: it feeds no other unit). Wired (2026-12-17) on claude/cad7d2-land fe656af79: reused mesh 0; recomputed heat not_kept; the record equal to the "reuse": false run byte for byte apart from run and measured; the case 6.2 s (measured, not judged). | — |
 | PR2 | registered | A thermo_structural study over a transient heat study; a traction changed | full recompute, contract's table | Linux | Reused: mesh, heat. Recomputed: structure (`not_kept`: it feeds no other unit). | — |
 | PR3 | registered | PR2 with the structure on its own mesh (version 15 section 5); a support changed | full recompute, contract's table | Linux | Reused: both meshes, heat, the transfer of temperature. Recomputed: structure (`not_kept`: it feeds no other unit). | — |
 | PR4 | registered | PR2; a heat condition changed | full recompute, contract's table | Linux | Reused: mesh. Recomputed: heat (`no_entry`), structure (`not_kept`, first before `upstream`). | — |
