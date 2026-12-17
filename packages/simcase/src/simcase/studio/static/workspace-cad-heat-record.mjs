@@ -66,11 +66,39 @@ const MEASURED_PHASES=['mesh','electric','heat','structure'];
 export const cadMeasuredFactors=f=>isObject(f)&&Object.entries(f).every(([k,x])=>['electric','heat','structure'].includes(k)
  &&exactly(x,['count','max_nnz','sum_nnz'])&&Number.isSafeInteger(x.count)&&x.count>=1
  &&Number.isSafeInteger(x.max_nnz)&&x.max_nnz>=0&&Number.isSafeInteger(x.sum_nnz)&&x.max_nnz<=x.sum_nnz);
+const HEX64=/^[0-9a-f]{64}$/,isKey=k=>typeof k==='string'&&HEX64.test(k);
+const REUSE_UNITS=['electric','heat','structure','coupled'];
+const REUSE_STAGES=['geometry','mesh','solve','transfer','factorization'];
+const REUSE_REASONS=['disabled','not_kept','check_failed','upstream','no_entry'];
+const isIndex=s=>typeof s==='string'&&/^(0|[1-9][0-9]*)$/.test(s);
+/** Whether `of` names a thing of `stage` (stage 7d-2 section 5): a physics part for a solve or a factorization,
+ * a decimal index for a mesh or a transfer, a part definition's ID for geometry. */
+const reuseOf=(stage,of)=>['solve','factorization'].includes(stage)?REUSE_UNITS.includes(of)
+ :['mesh','transfer'].includes(stage)?isIndex(of):typeof of==='string'&&of.length>0;
+/** Whether `u` is a run's measured `reuse` (CAD stage 7d-2 section 5): {keys, reused, recomputed}, `keys` with
+ * `meshes`, `units`, `transfers` and optionally `geometry`, each a SHA-256 in hex; `reused` entries {stage, of,
+ * key, saved_s} and `recomputed` entries {stage, of, reason}, no stage and `of` listed twice. */
+export function cadMeasuredReuse(u){
+ if(!exactly(u,['keys','reused','recomputed']))return false;
+ const k=u.keys;
+ if(!exactly(k,['meshes','units','transfers',...(isObject(k)&&Object.hasOwn(k,'geometry')?['geometry']:[])]))return false;
+ if(!Array.isArray(k.meshes)||!k.meshes.length||!k.meshes.every(isKey)||!Array.isArray(k.transfers)||!k.transfers.every(isKey))return false;
+ if(!isObject(k.units)||!Object.entries(k.units).every(([n,x])=>REUSE_UNITS.includes(n)&&isKey(x)))return false;
+ if(Object.hasOwn(k,'geometry')&&!(isObject(k.geometry)&&Object.entries(k.geometry).every(([n,x])=>n.length>0&&isKey(x))))return false;
+ if(!Array.isArray(u.reused)||!Array.isArray(u.recomputed))return false;
+ const seen=new Set(),once=e=>{const id=e.stage+'\u0000'+e.of;if(seen.has(id))return false;seen.add(id);return true;};
+ return u.reused.every(e=>exactly(e,['stage','of','key','saved_s'])&&REUSE_STAGES.includes(e.stage)&&reuseOf(e.stage,e.of)
+   &&isKey(e.key)&&Number.isFinite(e.saved_s)&&e.saved_s>=0&&once(e))
+  &&u.recomputed.every(e=>exactly(e,['stage','of','reason'])&&REUSE_STAGES.includes(e.stage)&&reuseOf(e.stage,e.of)
+   &&REUSE_REASONS.includes(e.reason)&&once(e));
+}
 /** Whether `m` is a run's measured cost: {elapsed_s, phases, max_rss_mb}, optionally `factors` (version 14
- * section 10), and `points` (one such entry per point) for a sweep. */
+ * section 10) and `reuse` (stage 7d-2 section 5), and `points` (one such entry per point) for a sweep, whose
+ * own entry has no `reuse` (each point's has). */
 function isMeasured(m,sweep=false){
- const keys=['elapsed_s','phases','max_rss_mb',...(isObject(m)&&Object.hasOwn(m,'factors')?['factors']:[]),...(sweep?['points']:[])];
- if(!exactly(m,keys)||(Object.hasOwn(m,'factors')&&!cadMeasuredFactors(m.factors)))return false;
+ const has=k=>isObject(m)&&Object.hasOwn(m,k);
+ const keys=['elapsed_s','phases','max_rss_mb',...(has('factors')?['factors']:[]),...(!sweep&&has('reuse')?['reuse']:[]),...(sweep?['points']:[])];
+ if(!exactly(m,keys)||(Object.hasOwn(m,'factors')&&!cadMeasuredFactors(m.factors))||(Object.hasOwn(m,'reuse')&&!cadMeasuredReuse(m.reuse)))return false;
  if(!(Number.isFinite(m.elapsed_s)&&m.elapsed_s>=0)||!(m.max_rss_mb===null||(Number.isFinite(m.max_rss_mb)&&m.max_rss_mb>=0)))return false;
  if(!isObject(m.phases)||!Object.entries(m.phases).every(([k,x])=>MEASURED_PHASES.includes(k)&&Number.isFinite(x)&&x>=0))return false;
  return !sweep||(Array.isArray(m.points)&&m.points.every(x=>isMeasured(x)));
