@@ -92,11 +92,13 @@ export function reuseSummary(u){
 }
 
 /**
- * Mount the reuse of a study record in `host`: the summary line and a closed details with the two
- * tables. again (or null) runs the study again with nothing reused; it is offered when the run reused
- * something. Nothing for a record without a reuse.
+ * Mount the reuse of a study record in `host`: the summary line and a disclosure button (aria-expanded)
+ * that shows or hides the two tables. It is a button and not a nested <details>, so a run's own details
+ * stay the only <details> of its results. state keeps which runs have their list shown. again (or null)
+ * runs the study again with nothing reused; it is offered when the run reused something. Nothing for a
+ * record without a reuse.
  */
-export function mountReuse(host,record,{word,again=null,u=recordReuse(record)}){
+export function mountReuse(host,record,{word,again=null,state={},u=recordReuse(record)}){
  const line=reuseSummary(u);if(!line)return null;
  const el=(tag,props={},...children)=>{const n=document.createElement(tag);for(const [k,v] of Object.entries(props)){if(k==='dataset')Object.assign(n.dataset,v);else if(k in n)n[k]=v;else n.setAttribute(k,v);}n.append(...children);return n;};
  const box=el('div',{className:'cad-run-reuse',dataset:{fresh:String(isFreshRun(u)),reused:String(u.reused.length)}});
@@ -108,7 +110,11 @@ export function mountReuse(host,record,{word,again=null,u=recordReuse(record)}){
   for(const r of body)t.append(el('tr',{dataset:{stage:r.stage,of:r.of,...r.reason?{reason:r.reason}:{}}},...r.cells.map(c=>el('td',{},c))));
   return t;
  };
- const d=el('details',{className:'cad-run-reuse-details'},el('summary',{},word('What this run reused','이 실행이 재사용한 것')));
+ const key=record.run??'run';state.open??={};
+ const d=el('div',{className:'cad-run-reuse-details',id:`cad-run-reuse-${key}`});d.hidden=!state.open[key];
+ const toggle=el('button',{type:'button',className:'cad-run-reuse-toggle','aria-expanded':String(!d.hidden),'aria-controls':d.id},
+  word('What this run reused','이 실행이 재사용한 것'));
+ toggle.onclick=()=>{d.hidden=!d.hidden;state.open[key]=!d.hidden;toggle.setAttribute('aria-expanded',String(!d.hidden));};
  if(rows.reused.length)d.append(table('cad-run-reused',word('Taken from an earlier run','이전 실행에서 가져온 것'),
   [word('Stage','단계'),word('Time when computed','계산 당시 시간')],
   rows.reused.map(r=>({...r,cells:[word(r.words.en,r.words.ko),word(`${secs(r.saved_s)} s`,`${secs(r.saved_s)}초`)]}))));
@@ -119,6 +125,6 @@ export function mountReuse(host,record,{word,again=null,u=recordReuse(record)}){
   const b=el('button',{type:'button',className:'cad-run-fresh'},word('Run again with nothing reused','재사용 없이 다시 실행'));
   b.onclick=()=>again();d.append(b);
  }
- box.append(d);host.append(box);
+ box.append(toggle,d);host.append(box);
  return box;
 }
