@@ -58,9 +58,12 @@ A run has these stages, each feeding the next: the geometry of each part definit
 and their PLC, one mesh per mesh setting (version 15 section 5), the solves (electric, heat, structure,
 in that order of dependence), and the field transfers between meshes (version 15 section 9). A coupled
 loop, a `joule` study with a table of σ or a `thermo_structural` study with `coupling.thermoelastic`, is
-one unit (the heat study of such a `thermo_structural` study is inside its loop), and in this stage it is
-not kept: neither the loop nor any of its parts is reused, every run computes it (reason `not_kept`), and
-what it feeds is kept as usual. The geometry column says what a later piece will keep (section 3.1); in
+one unit (the heat study of such a `thermo_structural` study is inside its loop). Keeping every unit, a
+loop included, is exact (section 4) and allowed by this contract. This stage keeps only the units that
+another unit of the run reads: a coupled loop, whole or in part, and a unit that feeds nothing (the run's
+last) are computed in every run and recorded as `not_kept` (the coordinator's scope for this stage,
+2026-12-17). The gain is where a downstream edit is solved again on a kept upstream result; a run of an
+unchanged document still computes its last unit. The geometry column says what a later piece will keep (section 3.1); in
 this stage every run replays the geometry. The table says which stages an edit makes stale;
 every stage downstream of a stale one is stale too. "Kept" means the stage may be reused if its key
 (section 3) is unchanged.
@@ -123,8 +126,8 @@ for heat; E, ν and α for structure; tables as written); its conditions with th
 settings it reads (time, `reference_kelvin`, coupling); the solve keys of the units whose fields it
 receives and the transfer keys of those fields; and the versions of simcase, galerkin, NumPy and SciPy.
 The heat unit of a `thermo_structural` study with `heat` is the heat study's unit, so two studies that
-share a heat study share its key. A coupled loop has a key, so the stages it feeds can be reused, but the
-loop itself is not kept (section 2).
+share a heat study share its key. A coupled loop and a unit that feeds nothing have keys, but this stage
+keeps neither (section 2).
 
 ### 3.4 Transfer key
 
@@ -180,8 +183,8 @@ accept it or its absence. When present:
   `"1"`) for a mesh or a transfer, the part definition's ID for geometry; `key` its key; and `saved_s`
   the seconds that stage took when it was computed, kept with the entry.
 - `recomputed`: each stage computed in this run, with `stage` and `of` as above and `reason` one of
-  `disabled` (the run was asked to reuse nothing, section 6), `not_kept` (the server keeps nothing for
-  this stage: a coupled loop, or a factorization across runs), `check_failed` (a kept entry with its key
+  `disabled` (the run was asked to reuse nothing, section 6), `not_kept` (this stage keeps nothing for it: a
+  coupled loop, a unit no other unit reads, or a factorization across runs), `check_failed` (a kept entry with its key
   failed its check, section 6), `upstream` (a stage it depends on was recomputed in this run) or
   `no_entry` (no kept entry has its key: the first run, an input changed, or the entry was dropped).
   When several apply, the first in that order is recorded. A stage whose key has a kept entry is reused
@@ -221,22 +224,22 @@ as reused and recomputed, and their reasons. Geometry is replayed in every run a
 
 | Case | Document and edit | Reused | Recomputed |
 |---|---|---|---|
-| PR1 | A heat study on one part; k of the body changed | mesh | heat (`no_entry`) |
-| PR2 | A `thermo_structural` study with a transient `heat`, without coupling; a traction changed | mesh, heat | structure (`no_entry`) |
-| PR3 | PR2 with the structure on its own mesh (version 15 section 5); a support changed | both meshes, heat, the transfer of temperature | structure (`no_entry`) |
-| PR4 | PR2; a heat condition changed | mesh | heat (`no_entry`), structure (`upstream`) |
-| PR5 | An assembly of two instances of one part definition and one of another; a parameter of the second definition changed | nothing | every mesh (`no_entry`), every solve (`upstream`) |
-| PR6 | PR5; an instance's placement changed | nothing | every mesh (`no_entry`), every solve (`upstream`) |
-| PR7 | A one-way `joule` study (no table); a convection coefficient changed | mesh, electric | heat (`no_entry`), then structure if any (`upstream`) |
+| PR1 | A heat study on one part; k of the body changed | mesh | heat (`not_kept`) |
+| PR2 | A `thermo_structural` study with a transient `heat`, without coupling; a traction changed | mesh, heat | structure (`not_kept`) |
+| PR3 | PR2 with the structure on its own mesh (version 15 section 5); a support changed | both meshes, heat, the transfer of temperature | structure (`not_kept`) |
+| PR4 | PR2; a heat condition changed | mesh | heat (`no_entry`), structure (`not_kept`) |
+| PR5 | An assembly of two instances of one part definition and one of another; a parameter of the second definition changed | nothing | every mesh (`no_entry`), every upstream unit (`upstream`), the last unit (`not_kept`) |
+| PR6 | PR5; an instance's placement changed | nothing | as PR5 |
+| PR7 | A one-way `joule` study (no table); a convection coefficient changed | mesh, electric | heat (`not_kept` when it is the last unit, `no_entry` when a structure reads it), structure if any (`not_kept`) |
 | PR8 | A `thermo_structural` study with `coupling.thermoelastic`; E changed | mesh | the loop, with its heat study (`not_kept`) |
-| PR9 | A sweep over a structural load; the second point and later | mesh, heat, per point | structure per point (`no_entry`), in `measured.points` |
-| PR10 | PR1 with the kept heat entry altered (its stored key changed) before the second run | mesh | heat (`check_failed`) |
-| PR11 | PR1 after more distinct runs than four meshes and 1 GB keep | nothing | mesh (`no_entry`), heat (`upstream`) |
+| PR9 | A sweep over a structural load; the second point and later | mesh, heat, per point | structure per point (`not_kept`), in `measured.points` |
+| PR10 | PR2 with the kept heat entry altered (its stored key changed) before the second run | mesh | heat (`check_failed`), structure (`not_kept`) |
+| PR11 | PR1 after more distinct runs than four meshes and 1 GB keep | nothing | mesh (`no_entry`), heat (`not_kept`) |
 | PR12 | PR1's second run with `"reuse": false` | nothing | every stage (`disabled`) |
 
 Track E's closed-form cases PX1 to PX6 (a series bar and two bars side by side, after a geometry, k, σ,
 no-op or α edit) check the physics after an edit independently of reuse; their reuse expectations follow
-the table of section 2 and the reasons above (PX5, a no-op edit: every stage reused).
+the table of section 2 and the reasons above (PX5, a no-op edit: every stage reused except the last unit, `not_kept`).
 
 Times: each case also records `saved_s` and the run's elapsed time against the full run's, for the
 user's report; no time is a pass or fail item. Track B's baseline measurements of the large cases are
