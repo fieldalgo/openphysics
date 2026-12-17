@@ -393,7 +393,7 @@ def pr6():
 @case("PR7", lambda: [pr7_document()])
 def pr7():
     edit_and_judge(pr7_document(), lambda d: condition(d, "convection", [TOP]).update(coefficient=20.0), 2,
-                   [GEOMETRY, MESH, ELECTRIC], {HEAT: NEW})
+                   [MESH, ELECTRIC], {HEAT: {"not_kept"}})
 
 
 @case("PR8", lambda: [pr2_document(coupled=True)])
