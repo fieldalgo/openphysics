@@ -1,0 +1,407 @@
+{
+ "format": "openphysics-cad-partial-acceptance",
+ "version": 1,
+ "registered": "2026-12-17",
+ "registered_against": "main 8ab8c24b0 (contract versions 13 to 15); the 7d-2 contract of partial recompute is not written yet, so every expectation that depends on it is a contract gap",
+ "page": "docs/packages/simcase/cad_partial_acceptance.md",
+ "about": "CAD stage 7d-2: partial recompute of large models. Registered before the contract and the implementation. Three kinds of case: a partial recompute equal to a full one, results judged by closed forms after the edit, and the record of what was reused or recomputed (with the fallback to a full recompute). Closed forms and bounds are fixed here before any implementation and are not weakened afterwards; what the contract must still decide is listed per case as contract_gaps.",
+ "references": {
+  "closed_form": "a closed form written in the corpus and recomputed by test_cad_partial_corpus.py",
+  "full_recompute": "a full recompute of the same edited document in the same run, the reference a partial recompute must reproduce",
+  "previous_run": "the run before the edit",
+  "contract_table": "the contract's dependency table",
+  "measured": "measured and recorded, not judged"
+ },
+ "platforms": {
+  "linux": "Linux (validate.yml)",
+  "macos": "macOS arm64 (CAD on macOS and Windows)",
+  "windows": "Windows (CAD on macOS and Windows)"
+ },
+ "cases": [
+  {
+   "id": "PR1",
+   "title": "A partial recompute after one part's edit gives the full recompute's record",
+   "setup": {
+    "parts": {
+     "partdef1": "plate (20 x 10 x 5 mm, extruded along z)",
+     "partdef2": "a second plate definition, the same sketch, its extrude depth the edited dimension"
+    },
+    "instances": {
+     "inst1": "partdef1 at the origin",
+     "inst2": "partdef2 moved by (0, 0, 5) mm, its start on inst1's end"
+    },
+    "constraints": "both instances fixed",
+    "contact": "inst1's end on inst2's start, 200 mm2, bonded by default (v13 section 7)",
+    "material": {
+     "inst1": {
+      "thermal_conductivity": 10.0
+     },
+     "inst2": {
+      "thermal_conductivity": 40.0
+     }
+    },
+    "conditions": {
+     "inst1 start (z = 0)": "400 K",
+     "inst2 end": "300 K",
+     "others": "insulated"
+    },
+    "study": "steady heat",
+    "h_mm": 2,
+    "edit": "partdef2's extrude depth 5 -> 8 mm (editDimension in the part definition)"
+   },
+   "expect": {
+    "compare": "the partial recompute of the edited assembly against a full recompute of the same edited document",
+    "if_mesh_reused": "mesh_key equal and the packed mesh (nodes, tetrahedra, regions, boundary faces) byte-identical; the record byte-identical apart from run, measured and the reuse record",
+    "if_solve_reused": "every field within the contract's tolerance of the full recompute (gap)",
+    "always": "the summary values (rates, interface, minima and maxima) equal the full recompute's within the same bound as the fields"
+   },
+   "reference": [
+    "full_recompute"
+   ],
+   "platforms": [
+    "linux"
+   ],
+   "contract_gaps": [
+    "whether any mesh of an assembly can be reused after a part changes: version 13 section 9 meshes the placed bodies as one PLC and one mesh, so an edit to any part changes the assembly's mesh key; the 7d-2 contract has to say what is reused",
+    "the tolerance between a partial and a full recompute when the solve is reused rather than repeated is not in a contract yet",
+    "the record's keys for what was reused and what was recomputed (per part, per mesh or per study) are not in a contract yet"
+   ],
+   "scheme": "single",
+   "contract": "7d-2 contract (not yet written)",
+   "status": "registered"
+  },
+  {
+   "id": "PR2",
+   "title": "The series bar after its edit: k A dT / L exactly",
+   "setup": {
+    "parts": {
+     "partdef1": "plate (20 x 10 x 5 mm, extruded along z)",
+     "partdef2": "a second plate definition, the same sketch, its extrude depth the edited dimension"
+    },
+    "instances": {
+     "inst1": "partdef1 at the origin",
+     "inst2": "partdef2 moved by (0, 0, 5) mm, its start on inst1's end"
+    },
+    "constraints": "both instances fixed",
+    "contact": "inst1's end on inst2's start, 200 mm2, bonded by default (v13 section 7)",
+    "material": {
+     "inst1": {
+      "thermal_conductivity": 10.0
+     },
+     "inst2": {
+      "thermal_conductivity": 40.0
+     }
+    },
+    "conditions": {
+     "inst1 start (z = 0)": "400 K",
+     "inst2 end": "300 K",
+     "others": "insulated"
+    },
+    "study": "steady heat",
+    "h_mm": 2,
+    "edit": "partdef2's extrude depth 5 -> 8 mm, then a partial recompute"
+   },
+   "expect": {
+    "before": {
+     "R1_k_per_w": 2.5,
+     "R2_k_per_w": 0.625,
+     "Q_w": 32.0,
+     "interface_k": 320.0
+    },
+    "after": {
+     "R1_k_per_w": 2.5,
+     "R2_k_per_w": 1.0,
+     "Q_w": 28.571428571428573,
+     "interface_k": 328.57142857142856
+    },
+    "quantities": [
+     "conditions_w on inst1's start (-Q) and inst2's end (+Q)",
+     "interfaces_w on the bonded pair (Q)",
+     "the interface temperature (inst1's minimum, inst2's maximum)",
+     "balance_w"
+    ],
+    "tol": {
+     "rates_rel": 1e-09,
+     "interface_k_rel": 1e-09,
+     "balance_w_abs_rel_of_Q": 1e-09
+    },
+    "why_exact": "the field is linear in each part and the contact nodes are shared, so P1 holds it (AS4's bounds)"
+   },
+   "reference": [
+    "closed_form"
+   ],
+   "platforms": [
+    "linux",
+    "macos",
+    "windows"
+   ],
+   "contract_gaps": [],
+   "scheme": "single",
+   "contract": "7d-2 contract (not yet written)",
+   "status": "registered"
+  },
+  {
+   "id": "PR3",
+   "title": "Two bars side by side: the edited bar's current changes, the other's does not",
+   "setup": {
+    "parts": {
+     "partdef1": "plate (20 x 10 x 5 mm)",
+     "partdef2": "a second plate definition, its width (the sketch's y length) the edited dimension"
+    },
+    "instances": {
+     "inst1": "partdef1 at the origin",
+     "inst2": "partdef2 moved by (0, 20, 0) mm, 10 mm apart, not touching"
+    },
+    "constraints": "both instances fixed",
+    "material": {
+     "both": {
+      "electrical_conductivity": 100000.0,
+      "thermal_conductivity": 10.0
+     }
+    },
+    "conditions": {
+     "each bar's side/left (x = 0)": "0.1 V",
+     "each bar's side/right (x = 20 mm)": "0 V",
+     "others": "insulated"
+    },
+    "study": "electric",
+    "h_mm": 2,
+    "edit": "partdef2's width 10 -> 6 mm, then a partial recompute"
+   },
+   "expect": {
+    "before_a": {
+     "inst1": 25.0,
+     "inst2": 25.0
+    },
+    "after_a": {
+     "inst1": 25.0,
+     "inst2": 15.0
+    },
+    "quantities": [
+     "each bar's conditions current on side/left and side/right"
+    ],
+    "tol": {
+     "rel": 1e-09
+    },
+    "why_exact": "a uniform field along each bar, which P1 holds (EJ1's bound)"
+   },
+   "reference": [
+    "closed_form"
+   ],
+   "platforms": [
+    "linux"
+   ],
+   "contract_gaps": [],
+   "scheme": "single",
+   "contract": "7d-2 contract (not yet written)",
+   "status": "registered"
+  },
+  {
+   "id": "PR4",
+   "title": "The reuse record follows the dependency table",
+   "setup": {
+    "runs": "PR3's edit (inst2 alone, inst1 not touching it) and PR1's edit (inst2 bonded to inst1)"
+   },
+   "expect": {
+    "PR3_edit": "inst1 (unchanged, no dependency) recorded as reused, inst2 as recomputed",
+    "PR1_edit": "inst2 recorded as recomputed, and inst1 as reused or recomputed exactly as the dependency table says for a bonded contact",
+    "rule": "every part or study the table makes dependent on the edit is recomputed, every other one is reused; nothing else is recorded"
+   },
+   "reference": [
+    "contract_table"
+   ],
+   "platforms": [
+    "linux"
+   ],
+   "contract_gaps": [
+    "the record's keys for what was reused and what was recomputed (per part, per mesh or per study) are not in a contract yet",
+    "the dependency table (which parts or studies depend on an edited part: a bonded contact, a coupled study, a field transfer of version 15) is not in a contract yet"
+   ],
+   "scheme": "single",
+   "contract": "7d-2 contract (not yet written)",
+   "status": "registered"
+  },
+  {
+   "id": "PR5",
+   "title": "An edit that cannot be partial falls back to a full recompute and says why",
+   "setup": {
+    "parts": {
+     "partdef1": "plate (20 x 10 x 5 mm, extruded along z)",
+     "partdef2": "a second plate definition, the same sketch, its extrude depth the edited dimension"
+    },
+    "instances": {
+     "inst1": "partdef1 at the origin",
+     "inst2": "partdef2 moved by (0, 0, 5) mm, its start on inst1's end"
+    },
+    "constraints": "both instances fixed",
+    "contact": "inst1's end on inst2's start, 200 mm2, bonded by default (v13 section 7)",
+    "material": {
+     "inst1": {
+      "thermal_conductivity": 10.0
+     },
+     "inst2": {
+      "thermal_conductivity": 40.0
+     }
+    },
+    "conditions": {
+     "inst1 start (z = 0)": "400 K",
+     "inst2 end": "300 K",
+     "others": "insulated"
+    },
+    "study": "steady heat",
+    "h_mm": 2,
+    "edit": "partdef1's width 10 -> 8 mm: the bonded contact face of inst1 and inst2 changes shape"
+   },
+   "expect": {
+    "recompute": "full",
+    "reason": "recorded with the contract's code or words (gap)",
+    "result": "byte-identical to a full recompute of the edited document apart from run, measured and the reuse record",
+    "contact": "the bonded contact 160 mm2 (inst1's 20 x 8 mm end on inst2's 20 x 10 mm start), within 1e-9 relative",
+    "balance": "balance_w within 1e-9 of the held faces' rate",
+    "no_closed_form_rate": "the narrower inst1 makes the field three-dimensional in inst2, so no rate value is registered"
+   },
+   "reference": [
+    "full_recompute"
+   ],
+   "platforms": [
+    "linux"
+   ],
+   "contract_gaps": [
+    "the edits that cannot be partial and the reason recorded for a full recompute are not in a contract yet",
+    "the record's keys for what was reused and what was recomputed (per part, per mesh or per study) are not in a contract yet"
+   ],
+   "scheme": "single",
+   "contract": "7d-2 contract (not yet written)",
+   "status": "registered"
+  },
+  {
+   "id": "PR6",
+   "title": "A no-op edit reuses everything and reproduces the record",
+   "setup": {
+    "parts": {
+     "partdef1": "plate (20 x 10 x 5 mm, extruded along z)",
+     "partdef2": "a second plate definition, the same sketch, its extrude depth the edited dimension"
+    },
+    "instances": {
+     "inst1": "partdef1 at the origin",
+     "inst2": "partdef2 moved by (0, 0, 5) mm, its start on inst1's end"
+    },
+    "constraints": "both instances fixed",
+    "contact": "inst1's end on inst2's start, 200 mm2, bonded by default (v13 section 7)",
+    "material": {
+     "inst1": {
+      "thermal_conductivity": 10.0
+     },
+     "inst2": {
+      "thermal_conductivity": 40.0
+     }
+    },
+    "conditions": {
+     "inst1 start (z = 0)": "400 K",
+     "inst2 end": "300 K",
+     "others": "insulated"
+    },
+    "study": "steady heat",
+    "h_mm": 2,
+    "edit": "partdef2's extrude depth set to its current value, 5 mm"
+   },
+   "expect": {
+    "recompute": "nothing recomputed: every part recorded as reused",
+    "record": "byte-identical to the run before the edit apart from run, measured and the reuse record"
+   },
+   "reference": [
+    "previous_run"
+   ],
+   "platforms": [
+    "linux"
+   ],
+   "contract_gaps": [
+    "the record's keys for what was reused and what was recomputed (per part, per mesh or per study) are not in a contract yet"
+   ],
+   "scheme": "single",
+   "contract": "7d-2 contract (not yet written)",
+   "status": "registered"
+  },
+  {
+   "id": "PR7",
+   "title": "A material-only edit keeps the mesh and recomputes the solve",
+   "setup": {
+    "parts": {
+     "partdef1": "plate (20 x 10 x 5 mm, extruded along z)",
+     "partdef2": "a second plate definition, the same sketch, its extrude depth the edited dimension"
+    },
+    "instances": {
+     "inst1": "partdef1 at the origin",
+     "inst2": "partdef2 moved by (0, 0, 5) mm, its start on inst1's end"
+    },
+    "constraints": "both instances fixed",
+    "contact": "inst1's end on inst2's start, 200 mm2, bonded by default (v13 section 7)",
+    "material": {
+     "inst1": {
+      "thermal_conductivity": 10.0
+     },
+     "inst2": {
+      "thermal_conductivity": 40.0
+     }
+    },
+    "conditions": {
+     "inst1 start (z = 0)": "400 K",
+     "inst2 end": "300 K",
+     "others": "insulated"
+    },
+    "study": "steady heat",
+    "h_mm": 2,
+    "edit": "inst2's thermal_conductivity 40 -> 20 W/(m K), no geometry change"
+   },
+   "expect": {
+    "mesh": "mesh_key equal to the run before the edit (version 6 section 8: materials are not in the key) and the mesh byte-identical",
+    "after": {
+     "R1_k_per_w": 2.5,
+     "R2_k_per_w": 1.25,
+     "Q_w": 26.666666666666668,
+     "interface_k": 333.3333333333333
+    },
+    "tol": {
+     "rates_rel": 1e-09,
+     "interface_k_rel": 1e-09
+    },
+    "recompute": "the solve recorded as recomputed (gap: the record's keys)"
+   },
+   "reference": [
+    "closed_form",
+    "previous_run"
+   ],
+   "platforms": [
+    "linux"
+   ],
+   "contract_gaps": [
+    "the record's keys for what was reused and what was recomputed (per part, per mesh or per study) are not in a contract yet"
+   ],
+   "scheme": "single",
+   "contract": "7d-2 contract (not yet written)",
+   "status": "registered"
+  },
+  {
+   "id": "PR8",
+   "title": "A large assembly's partial recompute time, recorded",
+   "setup": {
+    "model": "an assembly whose full recompute takes a large part of the 900 s study limit (chosen with the contract; for example many instances of the plate with one edited)"
+   },
+   "expect": {
+    "time": "the partial and the full recompute's wall time and peak memory recorded as measured, not judged, unless the contract gives a bound"
+   },
+   "reference": [
+    "measured"
+   ],
+   "platforms": [
+    "linux"
+   ],
+   "contract_gaps": [
+    "the model and any time bound are not in a contract yet"
+   ],
+   "scheme": "single",
+   "contract": "7d-2 contract (not yet written)",
+   "status": "registered"
+  }
+ ]
+}
