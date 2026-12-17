@@ -480,18 +480,21 @@ def check(doc, h_mm=None, conductivity=ABSENT, heat_source_density=ABSENT, curve
     return dict(prepared=prepared, model=model, bonded=bonded)
 
 
-def run(doc, h_mm=None, conductivity=ABSENT, heat_source_density=ABSENT, curve_tolerance_mm=None, *, jobs, t0=None):
+def run(doc, h_mm=None, conductivity=ABSENT, heat_source_density=ABSENT, curve_tolerance_mm=None, *, jobs, t0=None,
+        reuse=True):
     """The heat route (cad_document_v6.md section 9); the record carries ``measured`` (cad_measured), from
-    ``t0`` (``time.perf_counter``, default now)."""
+    ``t0`` (``time.perf_counter``, default now), with ``reuse`` (cad_stage7d2.md section 5: the mesh, and the
+    heat, the run's last unit, never kept). ``reuse`` False makes the mesh again (section 6)."""
     import time
-    from . import cad_measured
+    from . import cad_measured, cad_reuse
     t0 = time.perf_counter() if t0 is None else t0
     checked = check(doc, h_mm, conductivity, heat_source_density, curve_tolerance_mm)
     if "refusal" in checked:
         return checked["refusal"]
     prepared, model, solid, bonded = checked["prepared"], checked["model"], checked["prepared"]["solid"], checked["bonded"]
     from . import cad_limits
-    built = cad_mesh.mesh(dict(prepared, doc=model), jobs=jobs, solve=(cad_limits.solve_kinds(None), 0))
+    built = cad_mesh.mesh(dict(prepared, doc=model), jobs=jobs, solve=(cad_limits.solve_kinds(None), 0),
+                          fresh=not reuse)
     if not built["ok"]:
         return built
     nodes = len(cad_mesh.split_nodes(cad_mesh.unpack_mesh(built["volume_mesh"]), set(bonded))["nodes_m"])
@@ -503,8 +506,10 @@ def run(doc, h_mm=None, conductivity=ABSENT, heat_source_density=ABSENT, curve_t
         return _refused("CAD_HEAT_BUSY", "A 3D computation is running. Try again when it finishes.")
     try:
         child_start = time.perf_counter()
+        inputs = solver_inputs(model, solid, bonded)
+        plan = cad_reuse.steady(inputs, built, enabled=reuse)
         job = subprocess.run([sys.executable, "-m", __spec__.name], capture_output=True, check=True, timeout=180,
-                             input=json.dumps([built["volume_mesh"], solver_inputs(model, solid, bonded)]).encode(),
+                             input=json.dumps([built["volume_mesh"], inputs]).encode(),
                              env={**os.environ, "PYTHONPATH": os.pathsep.join(sys.path)})
         solved = json.loads(job.stdout)
         child = solved.pop("measured", None)
@@ -523,7 +528,8 @@ def run(doc, h_mm=None, conductivity=ABSENT, heat_source_density=ABSENT, curve_t
                       settings=settings,
                       mesh_key=built["key"], mesh=built["stats"], versions=versions, values=values,
                       maps="kept", field=solved["field"], surface=surface,
-                      measured=cad_measured.measured(t0, child_start, child))
+                      measured=dict(cad_measured.measured(t0, child_start, child),
+                                    reuse=plan.finish(solved, (child or {}).get("factors"))))
         from . import cad_assembly
         return dict(ok=True, record=cad_assembly.with_instances(record))
     except subprocess.TimeoutExpired:

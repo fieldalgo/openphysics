@@ -1246,9 +1246,10 @@ def _steady_heat(doc, *, jobs, unconfirmed_contacts=None, **settings):
 @router.post("/api/model3d/cad/runs")
 async def model3d_cad_runs(request: Request):
     """A CAD study run as a job (cad_document_v10.md section 10): ``{doc, study, h_mm,
-    curve_tolerance_mm}``, ``study`` optional (without it the version 6 steady heat run)."""
+    curve_tolerance_mm}``, ``study`` optional (without it the version 6 steady heat run); ``reuse`` false
+    asks for a full recompute (cad_stage7d2.md section 6)."""
     return await _cad_request(request, cad_run_jobs().start,
-                              optional=("study", "h_mm", "curve_tolerance_mm", "unconfirmed_contacts"))
+                              optional=("study", "h_mm", "curve_tolerance_mm", "unconfirmed_contacts", "reuse"))
 
 
 @router.post("/api/model3d/cad/estimate")

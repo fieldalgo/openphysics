@@ -10,6 +10,7 @@ import os
 import subprocess
 import sys
 import threading
+import time
 from collections import OrderedDict
 from decimal import Decimal
 
@@ -21,7 +22,15 @@ from . import cad_replay, mesh3d_jobs
 ADAPTER_VERSION = 4
 REL_TOL = 1e-6
 _cache = OrderedDict()
+#: the seconds each kept mesh took to make, by its key (cad_stage7d2.md section 5: a reused mesh's saved_s)
+_seconds = {}
 _lock = threading.Lock()
+
+
+def seconds_of(key):
+    """The seconds the kept mesh of ``key`` took to make, or None."""
+    with _lock:
+        return _seconds.get(key)
 
 
 def _interior_point(points, facet_triangles):
@@ -934,10 +943,11 @@ def limits_before_meshing(prepared, solve=None):
     return estimate, None
 
 
-def mesh(prepared, *, jobs, solve=None):
+def mesh(prepared, *, jobs, solve=None, fresh=False):
     """CAD_MESH_LIMIT, then the mesh (cached by its key) and CAD_MESH_QUALITY (section 8). With ``solve``
     ``(kinds, steps)`` of the run (``cad_limits.solve_kinds``), CAD_MESH_LIMIT ``memory`` follows the
-    element check (cad_document_v12.md section 8)."""
+    element check (cad_document_v12.md section 8). ``fresh`` (a run asked to reuse nothing, cad_stage7d2.md
+    section 6) makes the mesh again even when one of its key is kept, and keeps the new one."""
     solid, settings, doc = prepared["solid"], prepared["settings"], prepared["doc"]
     estimate, refusal = limits_before_meshing(prepared, solve)
     if refusal:
@@ -946,12 +956,13 @@ def mesh(prepared, *, jobs, solve=None):
     metadata = dict(key=key, versions=versions, settings=settings, estimate=estimate)
     owner = "cad-mesh-" + key
     with _lock:
-        if key in _cache:
+        if key in _cache and not fresh:
             _cache.move_to_end(key)
             return dict(**_cache[key], reused=True, **metadata)
         if not jobs.claim_slot(owner):
             return _refused("CAD_MESH_BUSY", "A 3D computation is running. Try again when it finishes.")
     try:
+        started = time.perf_counter()
         # Spawn with the same package search path even when running Studio directly from a checkout.
         job = subprocess.run([sys.executable, "-m", __spec__.name], capture_output=True, timeout=180,
                              check=True, input=json.dumps([solid, _size_inputs(doc), settings, key]).encode(),
@@ -962,10 +973,14 @@ def mesh(prepared, *, jobs, solve=None):
             if log:
                 logging.getLogger(__name__).warning("CAD meshing %s: %s", result.get("params"), log)
             return result
+        seconds = round(time.perf_counter() - started, 3)
         with _lock:
+            _cache.pop(key, None)
             _cache[key] = result
+            _seconds[key] = seconds
             if len(_cache) > mesh3d_jobs.MAX_KEPT:
-                _cache.popitem(last=False)
+                dropped, _ = _cache.popitem(last=False)
+                _seconds.pop(dropped, None)
         return dict(**result, reused=False, **metadata)
     except subprocess.TimeoutExpired:
         return _refused("CAD_MESH_TIMEOUT", "CAD volume meshing timed out.")

@@ -571,12 +571,15 @@ def _range(exc, inputs, prop=None):
     return study_runs.range_refusal(exc, inputs["structure"]["materials"], prop or getattr(exc, "property"))
 
 
-def solve(volume_mesh, inputs, report):
+def solve(volume_mesh, inputs, report, kept=None):
     """``{solver_version, values, field, surface}`` of a structural study, or a refusal. ``volume_mesh`` is a
     list on several meshes (cad_document_v15.md sections 8 to 10): each part solves on its own mesh, the
-    Joule heat is projected onto the heat mesh and the temperature interpolated onto the structure's."""
+    Joule heat is projected onto the heat mesh and the temperature interpolated onto the structure's. ``kept``
+    (cad_reuse.Kept) gives the kept electric and heat units and transfers of a one-way run (cad_stage7d2.md):
+    each is taken when kept, else computed and kept."""
     from simcase import TableRangeError
-    from . import cad_transfer
+    from . import cad_reuse, cad_transfer
+    kept = kept if kept is not None else cad_reuse.Kept()
     if isinstance(volume_mesh, list):
         meshes = cad_transfer.Meshes(volume_mesh, inputs, study_runs.Mesh)
         mesh, hmesh = meshes.of("structure"), meshes.of("heat")
@@ -606,21 +609,33 @@ def solve(volume_mesh, inputs, report):
                 joule = None
                 if "electric" in inputs:
                     try:
-                        electric, _, values["electric"] = study_runs.solve_electric(emesh, heat_inputs)
+                        electric, values["electric"] = study_runs.electric_unit(emesh, heat_inputs, kept)
                     except ValueError as exc:
                         return dict(ok=False, code="CAD_ELECTRIC", refused=f"The electric solve failed: {exc}",
                                     params=dict(reason="balance", error_rel=getattr(exc, "balance_error", None)))
                     joule = electric.joule_power_density
                     if emesh is not hmesh:
-                        joule = meshes.project("electric", "heat", "joule_w_m3", np.asarray(joule, dtype=float))
-                try:
-                    temps, version, values["heat"], saved = study_runs.solve_heat(hmesh, heat_inputs, joule,
-                                                                                  report=lambda k: report("heat", k))
-                except ValueError as exc:
-                    return study_runs.heat_refusal(exc)
+                        source = joule
+                        joule = study_runs.kept_transfer(meshes, kept, "electric", "heat", "joule_w_m3",
+                                                         lambda: np.asarray(source, dtype=float))
+                # the heat unit feeds the structure one way: its last temperature is all the structure reads
+                got = kept.take("heat", lambda a, d: len(a["temperature"]) == len(hmesh.nodes)
+                                and isinstance(d.get("values"), dict))
+                if got is not None:
+                    temps, values["heat"] = [got["arrays"]["temperature"]], got["data"]["values"]
+                else:
+                    timer = cad_reuse.Timer()
+                    try:
+                        temps, version, values["heat"], saved = study_runs.solve_heat(
+                            hmesh, heat_inputs, joule, report=lambda k: report("heat", k))
+                    except ValueError as exc:
+                        return study_runs.heat_refusal(exc)
+                    kept.keep("heat", dict(temperature=np.asarray(temps[-1], dtype=float)),
+                              dict(values=values["heat"]), timer.seconds())
             temperature = heat_temperature = np.asarray(temps[-1], dtype=float)
             if hmesh is not mesh:
-                temperature = meshes.interpolate("heat", "structure", heat_temperature)
+                temperature = study_runs.kept_transfer(meshes, kept, "heat", "structure", "temperature",
+                                                       lambda: heat_temperature)
             if study_runs.transient(hv):
                 load_time = float(study_runs.times_of(hv)[0][-1])
     except cad_transfer.Refused as refused:
