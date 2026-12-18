@@ -25179,7 +25179,8 @@
    "criteria": [
     17
    ],
-   "status": "registered",
+   "status": "wired",
+   "runner": "pytest:tests/simcase/test_cad_part_runner.py::test_case[MQ4]",
    "title": "T4's neck at the fine tolerance keeps a margin above K2's floor",
    "start": "b8_hourglass_neck4",
    "steps": [
@@ -25205,7 +25206,7 @@
      }
     }
    ],
-   "expect_text": "T4's neck (cones 4 to 1 to 4, 2 mm high each) meshed at h = 2 mm with curve_tolerance_mm 0.01, as T4's step, with the step's own floor on the smallest V / h_loc^3 at 1e-4 (min_ratio_min), a hundred times K2's: T4 meets K2 there at 4.16e-6, four times the floor, from nearly cocircular points of the lattice's narrow rows (track C, stage 5c); 1e-4 is the success condition the coordinator set for that experiment in stage 5c (T4 at h 2, 0.01 in the 1e-4 range). Cones on the lattice, deviation_mm at most 0.01 mm, every triangle of the sampled faces at least 15 degrees in its smallest angle (min_angle_deg in the PLC), the face areas and the volume by T4's rules. Registered before implementation (stage 5d).",
+   "expect_text": "T4's neck (cones 4 to 1 to 4, 2 mm high each) meshed at h = 2 mm with curve_tolerance_mm 0.01, as T4's step, with the step's own floor on the smallest V / h_loc^3 at 1e-4 (min_ratio_min), a hundred times K2's: T4 meets K2 there at 4.16e-6, four times the floor, from nearly cocircular points of the lattice's narrow rows (track C, stage 5c); 1e-4 is the success condition the coordinator set for that experiment in stage 5c (T4 at h 2, 0.01 in the 1e-4 range). Cones on the lattice, deviation_mm at most 0.01 mm, every triangle of the sampled faces at least 15 degrees in its smallest angle (min_angle_deg in the PLC), the face areas and the volume by T4's rules. Registered before implementation (stage 5d). Wired (2026-12-18) on track C's claude/cad5open-mesh 1ecfe9ad0, the user's decision to adopt the reduced change as meshloom's default (points placed clear of unsplit subfacets beside slivers; kernel sha256 e0afa55e, built from that tree and equal to C's), the expectation unchanged: the smallest V / h_loc^3 1.152e-4 at h 2 with curve_tolerance_mm 0.01, above the step's floor of 1e-4 (1.15 times; 4.16e-6 before), 2,880 tetrahedra, deviation_mm 0.009465, the smallest sampled angle 26.49 degrees, the volume and face areas as before (the largest area error 0.34 of its bound); the same in three runs with main's worker and one with track B's fbdfefff7. It needs C's 1ecfe9ad0.",
    "needs": [
     "mesh",
     "curved"
