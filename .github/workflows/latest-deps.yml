@@ -55,8 +55,12 @@ jobs:
     # Eight parts of about 10-32 min of tests each by the table's assignment (from
     # Validate's sixteen-part times; runner speed varies up to about 1.7x between
     # jobs), plus about 7 min of install and, in part 1, about 5 min of checks.
-    # 60 min, like validate.yml's source parts; the limit only stops hung parts.
-    timeout-minutes: 60
+    # 90 min, like validate.yml's test parts since 2026-12-10; the limit only stops
+    # hung parts. With galerkin[amg] installed (2026-12-18) the PyAMG files join the
+    # assignment and part 7 of the first such run, on an AMD EPYC 7763, reached 80 %
+    # of its tests at the 60-minute limit (run 50219538985); parts took 25-56 min
+    # in the green runs before.
+    timeout-minutes: 90
     strategy:
       fail-fast: false
       matrix:

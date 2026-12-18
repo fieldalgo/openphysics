@@ -1220,7 +1220,9 @@ installs the same way and runs its share of the non-slow files, assigned by
 the forced-kernel files. One job ran everything until the boundary-panel tests
 (2026-11-26) more than tripled the non-slow suite; the scheduled runs of
 2026-11-27 to 2026-11-29 then stopped at the 90-minute limit with 10 to 19 % of
-it done. Each part stops at 60 minutes. Once the install has succeeded, each
+it done. Each part stops at 90 minutes, like the Validate test parts: at 60
+minutes, part 7 of the first run with `galerkin[amg]` installed (2026-12-18, on
+an AMD EPYC 7763) stopped with 80 % of its tests done. Once the install has succeeded, each
 check runs even if an earlier one failed, so one failure does not hide the
 others. `pip freeze` goes to the step summary and, with the JUnit files (and in
 part 1 the license report), to the `latest-deps-results-<k>-of-8` artifacts. Left out: the Node
@@ -1231,7 +1233,7 @@ and the slow studies.
 A failed scheduled or manual run opens the issue **Latest dependencies canary
 failed**, or comments on it when it is already open, with the run URL and the
 resolved versions of the key packages next to their pins; a passing run closes
-it. A cancelled run, including one in which a part stopped at its 60-minute
+it. A cancelled run, including one in which a part stopped at its 90-minute
 limit, is not reported; it shows only in the Actions list. The canary is a heads-up, not a verdict on the commit: the pins in
 `tools/requirements-py312-linux*.txt` are still updated deliberately, in a
 reviewed change that reruns the source and distribution checks.
