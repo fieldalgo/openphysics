@@ -26080,7 +26080,8 @@
    "criteria": [
     17
    ],
-   "status": "registered",
+   "status": "wired",
+   "runner": "pytest:tests/simcase/test_cad_part_runner.py::test_case[MQ14]",
    "title": "A sphere imported from a STEP file meshes on the sphere lattice",
    "start": "c5o_step_sphere",
    "steps": [
@@ -26151,7 +26152,7 @@
      }
     }
    ],
-   "expect_text": "A whole sphere of radius 5 about the origin as a STEP file the pinned kernel wrote (c5o_sphere_r5.step: the half disc of radius 5 on XY revolved about y and exported by the worker's --step-export, deterministic; one SPHERICAL_SURFACE face, #35; the closed solid #37), imported. V = 500 pi / 3 = 523.598776 mm3, A = 100 pi = 314.159265 mm2 (ball), the box [-5, 5]^3. Meshed at h = 2 and 1 mm, each with the default tolerance and with curve_tolerance_mm 0.01: the face sampled on the lattice (plc_sampling lattice), every triangle of it at least 15 degrees in its smallest angle, deviation_mm within the run's tolerance (0.1 or 0.01 mm), the volume by the existing rule, K2's floor (1e-6) on every run. Face areas are not checked (volume_only): the measures give the volume and the box, and the area above is the kernel's, for reference. Registered on track B's probe on claude/cad5open-worker a88158d0f (open cases of stage 5, 2026-12-18), as a candidate to wire once measured by the acceptance track: deviation_mm 0.0723 and 0.0091 at h 2 (default, 0.01), 0.0296 and 0.0091 at h 1; K2 9.85e-3, 2.39e-4, 7.29e-3 and 1.89e-3; the smallest angle 25.15, 24.75, 24.99 and 24.75 degrees; 1,362, 17,570, 4,369 and 18,316 tetrahedra; the same for the sphere with its surface frame turned by 37 degrees and with its axis tilted by 30 degrees.",
+   "expect_text": "A whole sphere of radius 5 about the origin as a STEP file the pinned kernel wrote (c5o_sphere_r5.step: the half disc of radius 5 on XY revolved about y and exported by the worker's --step-export, deterministic; one SPHERICAL_SURFACE face, #35; the closed solid #37), imported. V = 500 pi / 3 = 523.598776 mm3, A = 100 pi = 314.159265 mm2 (ball), the box [-5, 5]^3. Meshed at h = 2 and 1 mm, each with the default tolerance and with curve_tolerance_mm 0.01: the face sampled on the lattice (plc_sampling lattice), every triangle of it at least 15 degrees in its smallest angle, deviation_mm within the run's tolerance (0.1 or 0.01 mm), the volume by the existing rule, K2's floor (1e-6) on every run. Face areas are not checked (volume_only): the measures give the volume and the box, and the area above is the kernel's, for reference. Registered on track B's probe on claude/cad5open-worker a88158d0f (open cases of stage 5, 2026-12-18), as a candidate to wire once measured by the acceptance track: deviation_mm 0.0723 and 0.0091 at h 2 (default, 0.01), 0.0296 and 0.0091 at h 1; K2 9.85e-3, 2.39e-4, 7.29e-3 and 1.89e-3; the smallest angle 25.15, 24.75, 24.99 and 24.75 degrees; 1,362, 17,570, 4,369 and 18,316 tetrahedra; the same for the sphere with its surface frame turned by 37 degrees and with its axis tilted by 30 degrees. Wired (2026-12-18) on main 8f4c67f07, the expectation unchanged, as measured by the acceptance track with main's worker and with track B's a88158d0f (the same values) in the order h 2 default, h 2 at 0.01, h 1 default, h 1 at 0.01: deviation_mm 0.0723, 0.0091, 0.0296, 0.0091; K2 9.85e-03, 2.39e-04, 7.29e-03, 1.89e-03; the smallest sampled angle 25.15, 24.75, 24.99, 24.75 degrees; 1,362, 17,570, 4,369, 18,316 tetrahedra; the volume error 0.46, 0.41, 0.54, 0.41 of its bound.",
    "needs": [
     "mesh",
     "curved",
