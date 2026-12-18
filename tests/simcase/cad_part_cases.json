@@ -24970,7 +24970,8 @@
    "criteria": [
     17
    ],
-   "status": "registered",
+   "status": "wired",
+   "runner": "pytest:tests/simcase/test_cad_part_runner.py::test_case[X3a]",
    "title": "CTC-05 meshes at h 10 within Studio's limits",
    "start": "nist_ctc_05",
    "steps": [
@@ -25003,7 +25004,7 @@
      }
     }
    ],
-   "expect_text": "X3's part (NIST CTC-05, the closed solid #6534, 208 faces: 62 planes, 100 cylinders, 26 cones, 16 tori, 4 spheres) meshed through the mesh route at h = 10 mm with the default tolerance, within Studio's limits: no refusal, in particular no CAD_WORKER timeout (the replay for meshing waits 30 s plus 3 s per MiB of file text since stage 7c, 30.935 s for this 326,817-byte file, where the other worker requests keep 20 s plus 3 s per MiB, 20.94 s) and no CAD_MESH_LIMIT; the volume against the stored OCCT volume (volume_against_reference X3). K2's floor (1e-6) is not applied to X3 (stage 7c section 3.3, k2 not_applied): the step records the smallest V / h_loc^3 and bounds it by nothing. Registered on measurements of stage 5d's base: the step meshes (221,328 tetrahedra), but its replay takes 20 to 23 s, at the limit, so whether it is refused depends on the machine. Registered before implementation (stage 5d). Amended in stage 7c (the user's decision; claude/cad7c-contract 6c3cc4845, section 3.3): measured on claude/cad7c-worker 52efef34b (Linux, idle, one run per size, 2026-12-15), as measurements and not bounds: the smallest V / h_loc^3 is 1.85e-6 at h 8, 9.61e-7 at h 10, 1.31e-7 at h 12, 6.73e-8 at h 15 and 1.08e-7 at h 20 mm; the meshes have 295,293, 236,129, 214,946, 202,520 and 202,174 tetrahedra; the mesh volume is below OCCT's 12,694,922 mm3 by 346, 832, 1,860, 1,916 and 2,888 mm3; the worker's --plc replay takes 5.96, 5.70, 6.10, 4.90 and 4.74 s.",
+   "expect_text": "X3's part (NIST CTC-05, the closed solid #6534, 208 faces: 62 planes, 100 cylinders, 26 cones, 16 tori, 4 spheres) meshed through the mesh route at h = 10 mm with the default tolerance, within Studio's limits: no refusal, in particular no CAD_WORKER timeout (the replay for meshing waits 30 s plus 3 s per MiB of file text since stage 7c, 30.935 s for this 326,817-byte file, where the other worker requests keep 20 s plus 3 s per MiB, 20.94 s) and no CAD_MESH_LIMIT; the volume against the stored OCCT volume (volume_against_reference X3). K2's floor (1e-6) is not applied to X3 (stage 7c section 3.3, k2 not_applied): the step records the smallest V / h_loc^3 and bounds it by nothing. Registered on measurements of stage 5d's base: the step meshes (221,328 tetrahedra), but its replay takes 20 to 23 s, at the limit, so whether it is refused depends on the machine. Registered before implementation (stage 5d). Amended in stage 7c (the user's decision; claude/cad7c-contract 6c3cc4845, section 3.3): measured on claude/cad7c-worker 52efef34b (Linux, idle, one run per size, 2026-12-15), as measurements and not bounds: the smallest V / h_loc^3 is 1.85e-6 at h 8, 9.61e-7 at h 10, 1.31e-7 at h 12, 6.73e-8 at h 15 and 1.08e-7 at h 20 mm; the meshes have 295,293, 236,129, 214,946, 202,520 and 202,174 tetrahedra; the mesh volume is below OCCT's 12,694,922 mm3 by 346, 832, 1,860, 1,916 and 2,888 mm3; the worker's --plc replay takes 5.96, 5.70, 6.10, 4.90 and 4.74 s. Wired (2026-12-18) on main 8f4c67f07, the expectation unchanged: three runs passed (61.4, 63.1 and 65.7 s), the h 10 replay alone took 6.30 to 6.90 s in five runs (the meshing replay's limit 30.935 s); 236,129 tetrahedra, the mesh volume 832 mm3 below OCCT's (bound 33,920 mm3), the smallest V / h_loc^3 9.607e-7 (recorded only).",
    "needs": [
     "import",
     "mesh",
