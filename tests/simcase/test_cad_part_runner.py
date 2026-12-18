@@ -841,6 +841,31 @@ def test_the_face_table_counts_spline_edges_only_on_analytic_faces_that_have_the
     assert marked == {"body3/import2/face/84": 1, "102 upper band": 2}, marked
 
 
+def horn_torus():
+    """A circle of radius 5 revolved about an axis 5 from its centre (a horn torus, R = r): one torus face, which
+    the pinned kernel's tessellation gives no triangle."""
+    sketch = {"op": "sketch", "id": "sketch1", "plane": "XY", "points": [{"id": "c", "xy": [5.1, 0.1]}], "lines": [],
+              "arcs": [], "circles": [{"id": "ring", "center": "c", "r": 4.8}],
+              "constraints": [{"id": "cx", "kind": "coordinate", "point": "c", "axis": "x", "value": 5},
+                              {"id": "cy", "kind": "coordinate", "point": "c", "axis": "y", "value": 0},
+                              {"id": "d", "kind": "diameter", "curve": "ring", "value": 10}]}
+    revolve = {"op": "revolve", "id": "revolve2", "sketch": "sketch1", "body": "body3", "operation": "new",
+               "axis": "y", "angle": 360, "flip": False}
+    return {"format": "openphysics-cad", "version": 9, "name": "Horn torus", "unit": "mm", "next_id": 4, "files": [],
+            "workplanes": [], "commands": [sketch, revolve], "materials": [], "bodies": [], "interfaces": [],
+            "conditions": []}
+
+
+HORN_FACE = "body3/revolve2/sketch1/side/ring"
+
+
+def test_a_horn_torus_is_refused_for_meshing_as_a_face_the_worker_cannot_sample(native):
+    """cad_document_v6.md section 8, surface: the kernel's tessellation gives the face no triangle to start from."""
+    for h, tolerance in ((2.0, None), (1.0, 0.01)):
+        got = cad_replay.replay(horn_torus(), for_mesh=True, h_mm=h, curve_tolerance_mm=tolerance)
+        assert (got.get("code"), got.get("params")) == ("CAD_MESH_UNSUPPORTED", {"reason": "surface", "face": HORN_FACE}), got
+
+
 def test_the_comment_padding_reaches_the_byte_count():
     source = (ROOT / "tests/simcase/data/cad_step/box_mm.step").read_bytes()
     target = 10485761
