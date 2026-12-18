@@ -643,7 +643,14 @@ implementing tracks.
   side of such a triangle, that is longer than the size at its midpoint, or farther from its
   geometry than `curve_tolerance_mm`, is split at its midpoint projected onto the exact edge or
   surface (closed form for lines, circles, cylinders, cones, spheres and tori, the kernel's closest
-  point otherwise), in every polyline and triangle that uses it. A vertex of one body that lies on
+  point otherwise), in every polyline and triangle that uses it. A triangle of a face that is not planar
+  whose centroid lies farther from the surface than the curve tolerance (`curve_tolerance_mm`, else the
+  default of version 9, section 7, min(0.1 mm, h)), from its foot on the face's chart, else by
+  projection, also has its longest side split: on a surface curved the same way in both directions a
+  triangle whose sides all lie within the tolerance can still bulge past it, as on a spindle torus at
+  0.01 mm (1.04 times the tolerance before this rule, added on 2026-12-18). Every triangle is measured
+  once: those there at the first refinement (the kernel's tessellation, or a lattice piece's
+  triangles), then each new one. A vertex of one body that lies on
   another body's edge, on its exact curve, is inserted into that edge, so coincident edges are one
   sampled edge. `deviation_mm` is measured at the side midpoints and centroids and as each side's
   chord sagitta, which is exact at the midpoint on cylinders and spheres and found by a search
