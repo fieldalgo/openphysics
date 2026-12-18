@@ -410,6 +410,19 @@ names may change before the mesher's public API.
   the Delaunay property where a cavity was cut short. A tetrahedron whose circumcentre
   cannot be inserted is retried at most 3 times; one far above the size whose
   circumcentre lies beyond a subfacet is split at that point's projection on the facet.
+- **Points clear of unsplit subfacets.** A subfacet that is never split (locked, or
+  exempt near a small angle) can leave a tetrahedron whose circumcentre encroaches it or
+  lies beyond it. When that tetrahedron's smallest dihedral angle is below 15°, points
+  between its circumcentre and its centroid are tried instead, each pushed along the
+  subfacet's inward normal out of its equatorial ball: a point is skipped when it lies
+  outside the tetrahedron's circumsphere, nearer to a vertex than 0.2 of the
+  tetrahedron's shortest edge or 0.25 of the subfacet's shortest edge, or when its cavity
+  grows past 1,000 tetrahedra, misses the tetrahedron or encroaches a subfacet or
+  subsegment. The first point left is inserted; a tetrahedron with none is not tried
+  again. A subfacet whose shortest edge is below 0.05 of the tetrahedron's size (a defect
+  of the input, as two facets one rounding apart from one plane) is left as before, and
+  these points number at most half the other points. `stats` counts the points (`off_locked_points`) and the positions tried
+  (`off_locked_tries`).
 - **Mesh improvement (M6).** Once refinement ends: tetrahedra with a dihedral angle
   below 15° are split at their circumcentres (only those with circumradius at least 0.7
   `alpha·h`, unless no vertex of the sliver can move; at most 10% more points);
