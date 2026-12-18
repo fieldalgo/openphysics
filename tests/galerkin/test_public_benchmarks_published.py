@@ -11,12 +11,13 @@ import pytest
 
 import published_benchmark_cases as cases
 
-# Judgement-run verdicts (docs/packages/galerkin/public_benchmarks.md); True = asserted here.
+# Judgement-run verdicts (docs/packages/galerkin/public_benchmarks.md); True = asserted here,
+# False = registered and not met: printed only. LE1-b is judged on n = 64 and has no CI subset.
 MET = {
-    'LE1-a': None, 'LE1-b': None, 'LE1-c': None,
-    'LE10-a': None, 'LE10-b': None, 'LE10-c': None,
-    'ST1-a': None, 'ST1-b': None, 'ST1-c': None, 'ST1-d': None,
-    'M-a': None, 'M-b': None,
+    'LE1-a': True, 'LE1-b': True, 'LE1-c': True,
+    'LE10-a': True, 'LE10-b': False, 'LE10-c': False,
+    'ST1-a': True, 'ST1-b': True, 'ST1-c': True, 'ST1-d': True,
+    'M-a': True, 'M-b': True,
 }
 
 

@@ -329,12 +329,15 @@ def cylinder_forces(mesh, result, rho=1.0):
     return force
 
 
-def st_solve(m):
+def st_solve(m, outflow='gradient'):
+    """outflow 'gradient' (registered: the gradient-form do-nothing condition) or 'symmetric'
+    (zero symmetric-stress traction, galerkin's natural condition; reported for sensitivity)."""
     mesh, front, rear = st_mesh(m)
+    traction = {'outlet': _outflow_traction} if outflow == 'gradient' else None
     result = solve_navier_stokes(
         mesh, mass_density=1.0, dynamic_viscosity=ST_MU,
         prescribed_velocity={'inlet': _inflow, 'walls': (0.0, 0.0), 'cylinder': (0.0, 0.0)},
-        traction={'outlet': _outflow_traction})
+        traction=traction)
     fx, fy = cylinder_forces(mesh, result)
     scale = 2/(0.2**2*2*ST_RADIUS)
     return dict(drag=scale*fx, lift=scale*fy, dp=float(result.pressure[front] - result.pressure[rear]),
@@ -410,6 +413,8 @@ def run_all(cases=('le1', 'le10', 'st', 'm')):
             res, sec = _timed(st_solve, m)
             rows.append(dict(m=m, seconds=sec, **res))
         out['st'] = rows
+        res, sec = _timed(st_solve, 32, 'symmetric')
+        out['st_symmetric_outflow'] = dict(m=32, seconds=sec, **res)
     if 'm' in cases:
         rows = []
         for k in (1, 2, 4):

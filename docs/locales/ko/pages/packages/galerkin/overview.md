@@ -106,6 +106,7 @@
 | 한 메시의 절점·요소 field, 같은 메시 전달과 물리 사이 한 방향 체인(커널 인터페이스) | `galerkin.coupling.Field`, `transfer`, `OneWayChain` | [계약](coupling.md) | — |
 | 정상·과도 열전도, 탄성, 열탄성, 두 열→역학 workflow의 이름 있는 메시 영역별 구간 상수 재료 | 스칼라 k, c, Q, E, nu, alpha 대신 `{영역 이름: 값}` | [계약과 검증](multimaterial.md) | — |
 | 공개 기준값 벤치마크: Timoshenko (1925) 바이메탈 띠와 NAFEMS T4 | 기존 열·기계 단계; 정답 `refsol.bimetal`, `refsol.thermal_convection` | [검증](public_benchmarks.md) | [public_benchmarks.py](../../../../../../examples/galerkin/public_benchmarks.py) |
+| 공개 값: NAFEMS LE1·LE10, Schäfer–Turek 2D-1, 측정한 Si/Cu 띠 휨(Calabretta 외 2021) | 기존 P2 평면 탄성, 10절점 3D 탄성·열탄성, Taylor–Hood Navier–Stokes; 사례 `tests/galerkin/published_benchmark_cases.py` | [검증](public_benchmarks.md#공개-값-nafems-le1-nafems-le10-schäferturek-2d-1-측정-휨) | — |
 
 재료 비선형의 비공개 첫 단계로, 물질점의 Garofalo 크리프와 그 일관 접선은
 [크리프](creep.md)에 정리했습니다. 아직 이를 쓰는 공개 해법은 없습니다.
