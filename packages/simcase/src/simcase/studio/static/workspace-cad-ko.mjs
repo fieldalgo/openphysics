@@ -743,6 +743,11 @@ const V6_MESH_REASONS = {
     const f = String(p.face ?? ''), unnamed = f.startsWith('?');
     const en = unnamed ? `a face without a name on ${f.slice(1).split('/')[0]}` : `face ${f}`;
     const ko = unnamed ? `${f.slice(1).split('/')[0]}의 이름 없는 면을` : `면 ${f}을(를)`;
+    // cause display (cad_document_v6.md section 8): the kernel's display mesh gives the face no triangle (a horn
+    // torus), so no size or tolerance helps; without a cause, a face too fine for the element limit
+    if (p.cause === 'display')
+      return [`${en} cannot be sampled: the CAD kernel draws no part of it. This surface shape is not supported; a surface that meets its own axis, such as a torus whose tube touches the axis, does this. Change the shape, for example move the profile off the axis`,
+        `${ko} 나눌 수 없습니다: CAD 커널이 그 면을 전혀 그리지 못합니다. 이 곡면 모양은 지원하지 않습니다. 자기 축에 닿는 곡면(관이 축에 닿는 토러스 등)이 이렇습니다. 모양을 바꾸세요. 예를 들어 프로파일을 축에서 떼어 놓으세요`];
     return [`${en} cannot be sampled within the element limit. Try a larger size or curve tolerance`, `${ko} 요소 한도 안에서 나눌 수 없습니다. 크기나 곡선 허용오차를 키워 보세요`];
   },
 };
