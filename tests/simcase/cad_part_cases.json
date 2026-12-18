@@ -25064,7 +25064,8 @@
    "criteria": [
     17
    ],
-   "status": "registered",
+   "status": "wired",
+   "runner": "pytest:tests/simcase/test_cad_part_runner.py::test_case[X3b]",
    "title": "CTC-05's replay at h 2 samples every face",
    "start": "nist_ctc_05",
    "steps": [
@@ -25096,7 +25097,7 @@
      }
     }
    ],
-   "expect_text": "X3's part replayed for meshing at h = 2 mm with the default tolerance samples every face: the replay is not refused (no CAD_MESH_UNSUPPORTED surface) and every face whose surface is not a plane has an entry in the PLC's curved list. The step runs the worker without Studio's time limit (time_limit lifted): it checks the sampling, not the time, and meshing at h 2 is not asked (the estimate is far above the 600,000-tetrahedron limit, so CAD_MESH_LIMIT is the route's right answer there). Registered on measurements of stage 5d's base: after 70 to 79 s the replay is refused as CAD_MESH_UNSUPPORTED surface on body3/import2/face/4331, a sphere (43.15 mm2, centroid (136.8, 72.1, 28.6)). Registered before implementation (stage 5d).",
+   "expect_text": "X3's part replayed for meshing at h = 2 mm with the default tolerance samples every face: the replay is not refused (no CAD_MESH_UNSUPPORTED surface) and every face whose surface is not a plane has an entry in the PLC's curved list. The step runs the worker without Studio's time limit (time_limit lifted): it checks the sampling, not the time, and meshing at h 2 is not asked (the estimate is far above the 600,000-tetrahedron limit, so CAD_MESH_LIMIT is the route's right answer there). Registered on measurements of stage 5d's base: after 70 to 79 s the replay is refused as CAD_MESH_UNSUPPORTED surface on body3/import2/face/4331, a sphere (43.15 mm2, centroid (136.8, 72.1, 28.6)). Registered before implementation (stage 5d). Wired (2026-12-18) on track B's flip guard (claude/cad5open-worker a88158d0f), the expectation unchanged: in each of four runs the replay at h 2 was not refused and all 146 curved faces had an entry among the PLC's 147 curved entries; the replay took 18.00, 15.25, 15.18 and 16.05 s, the case 22.1, 18.2, 18.3 and 19.1 s. On main 8f4c67f07 it was still refused on face/4331 (after 25 s).",
    "needs": [
     "import",
     "mesh",
