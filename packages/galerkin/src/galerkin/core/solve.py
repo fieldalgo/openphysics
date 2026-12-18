@@ -39,6 +39,26 @@ from .sparse import CooMatrix
 import scipy.sparse.linalg as spla
 
 
+def spd_options():
+    """SuperLU options for a symmetric positive definite matrix (a new dict each call).
+
+    A symmetric minimum-degree ordering of A + A^T (``MMD_AT_PLUS_A``) in SuperLU's symmetric mode, with
+    the diagonal taken as the pivots (``diag_pivot_thresh=0``). SciPy's default (COLAMD, partial pivoting)
+    orders the columns of an unsymmetric matrix and fills a symmetric one more. Only for matrices known to
+    be symmetric positive definite: without pivoting an indefinite matrix can lose digits or fail.
+    """
+    return {"permc_spec": "MMD_AT_PLUS_A", "diag_pivot_thresh": 0.0, "options": {"SymmetricMode": True}}
+
+
+def spd_splu(matrix):
+    """SuperLU's factor of a symmetric positive definite CSC ``matrix`` with :func:`spd_options`."""
+    return splu(matrix, **spd_options())
+
+
+#: SciPy's own default column ordering, named where a factor keeps it explicitly
+DEFAULT_ORDERING = "COLAMD"
+
+
 def _factor(rows, cols, values, shape):
     matrix = sp.coo_array((np.asarray(values), (rows, cols)), shape=shape).tocsc()
     try:
@@ -320,7 +340,7 @@ def _build_nan_torch():
     return lambda value, inputs: Through.apply(value, *inputs)
 
 
-def scipy_solve_dirichlet(K, f, dirichlet, factor=False, cache=None):
+def scipy_solve_dirichlet(K, f, dirichlet, factor=False, cache=None, spd=False):
     """``galerkin.solver.solve_dirichlet`` on SciPy CSR and NumPy data (its body).
 
     By default SciPy's ``spsolve`` solves the free block: an exactly singular
@@ -334,6 +354,10 @@ def scipy_solve_dirichlet(K, f, dirichlet, factor=False, cache=None):
     blocks and the SuperLU factor of each fixed node set and dtype are kept in
     it and reused, so every solve gives the numbers of a fresh call. The caller
     must not change ``K`` while the dict is in use.
+
+    ``spd=True`` (without ``factor``): the caller knows the free block to be symmetric positive definite;
+    it is factored with :func:`spd_splu` (a symmetric ordering, no pivoting), and an exactly singular block
+    raises ValueError. Used by the 3D steady heat direct solves.
 
     A SciPy sparse matrix (``csr_matrix`` and the other ``*_matrix`` classes) is
     viewed as the sparse array of the same format, sharing its data, before the
@@ -376,7 +400,17 @@ def scipy_solve_dirichlet(K, f, dirichlet, factor=False, cache=None):
     K_FD = K[free][:, fixed]
     rhs = f[free] - K_FD @ V[fixed]
 
-    V[free] = _superlu_solve(K_FF, rhs) if factor else spla.spsolve(K_FF.tocsc(), rhs)
+    if factor:
+        V[free] = _superlu_solve(K_FF, rhs)
+    elif spd:
+        dtype = np.promote_types(K_FF.dtype, rhs.dtype)
+        try:
+            lu = spd_splu(K_FF.astype(dtype).tocsc())
+        except RuntimeError as exc:
+            raise ValueError(f"singular sparse matrix: {exc}") from exc
+        V[free] = lu.solve(np.asarray(rhs, dtype=dtype))
+    else:
+        V[free] = spla.spsolve(K_FF.tocsc(), rhs)
     return V
 
 

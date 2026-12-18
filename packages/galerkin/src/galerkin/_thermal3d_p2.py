@@ -77,7 +77,15 @@ from .core.checks import finite_scalar
 from .core.tets import refuse_subnormal_volumes, tet_gradients
 from .mesh3d import Mesh3D, MeshCheckError
 from .quadratic_mesh3d import QuadraticMesh3D
-from .solver import solve_dirichlet as _solve_dirichlet
+from .core.solve import scipy_solve_dirichlet as _scipy_solve_dirichlet
+
+
+def _solve_dirichlet(K, f, dirichlet):
+    """The direct solve of the steady heat system: ``solver.solve_dirichlet`` on NumPy data, the free
+    block (conduction plus convection, symmetric positive definite) factored with a symmetric ordering and
+    no pivoting (``core.solve.spd_options``)."""
+    return _scipy_solve_dirichlet(K, f, dirichlet, spd=True)
+
 
 _CHECK_FIRST = ("element_order=2 needs a mesh that passes Mesh3D.check() (every exterior face tagged once and wound "
                 "outward, as from_mesher and box_mesh give); element_order=1 does not:")

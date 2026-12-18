@@ -184,8 +184,9 @@ every dof within 1e-12 of its rise. The iteration, accuracy and order of that so
 
 A model with more than 10,000 free temperature unknowns and no thermal contact is solved by an
 iteration; every smaller model, every model with thermal contact and the shape-derivative path are
-solved by the direct solve (SuperLU, `scipy.sparse.linalg.spsolve`), as in earlier releases, with
-the same result bit for bit. A result does not say which path produced it.
+solved by the direct solve: SuperLU with a symmetric ordering and no pivoting
+([factor ordering](elasticity3d.md#factor-ordering)), which agrees with the earlier `spsolve` to rounding;
+with thermal contact as before. A result does not say which path produced it.
 
 The iteration, on the free block of the system for the increment from the reference temperature:
 
