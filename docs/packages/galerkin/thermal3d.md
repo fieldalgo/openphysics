@@ -358,6 +358,16 @@ Q1 n = 26 reference). The registration's fault injection (refusals off, accepted
 caught (the injected run's balance 5.15e-15 is not above the threshold 1e-11; the exact solution's is
 7.46e-15); it is not asserted.
 
+### Assembly memory
+
+Above 131,072 tetrahedra the P1 conductance (and `assembly3d`'s P1 stiffness and mass) is assembled
+straight into CSR from a pattern built from the tetrahedra's edges, 16 entries per tetrahedron added a
+chunk of 65,536 tetrahedra at a time, without the COO list and its copy. The matrix has the COO route's
+pattern and index type and agrees with it within 1e-14 of the largest entry; up to 131,072 tetrahedra it
+is the matrix of before, bit for bit ([3D elasticity](elasticity3d.md#assembly-memory)). The connected
+components that place the reference temperatures are found from each node pair of a tetrahedron once,
+not from the six edge rows of every tetrahedron: the same components and labels, about a fifth of the rows on a box mesh.
+
 ## Finite thermal contact between solids
 
 Give the two sides separate node IDs so that their temperatures can differ. Tag each side as an outward-facing surface of its own solid. Both sides must have the same triangle geometry and vertex coordinates, with opposite outward normals. The solver matches triangles geometrically, so the tags can list their faces in different orders. Shared nodes enforce continuous temperature for a perfectly bonded interface.

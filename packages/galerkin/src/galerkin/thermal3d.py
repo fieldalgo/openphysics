@@ -20,6 +20,7 @@ from scipy.sparse.csgraph import connected_components
 
 from .assembly3d import assemble_stiffness_3d as _assemble_stiffness_3d
 from ._heat_balance import FloorOnlyAcceptance, balance_decision
+from .core.p1csr import edges as _p1_edges
 from .core.tets import refuse_subnormal_volumes as _refuse_subnormal_volumes
 from .core.tets import tet_gradients as _tet_gradients
 from .mesh3d import Mesh3D
@@ -362,7 +363,9 @@ def _solve_steady_heat_3d(mesh, *, iterate, thermal_conductivity, prescribed_tem
     exterior_faces = mesh.boundary_faces()
     prescribed = prescribed_nodes(mesh, exterior_faces, prescribed_temperature)
     fixed = np.array(sorted(prescribed), dtype=int)
-    pairs = mesh.tets[:, [[0, 1], [0, 2], [0, 3], [1, 2], [1, 3], [2, 3]]].reshape(-1, 2)
+    # Each node pair of a tetrahedron once (not the 6 T edge rows): the same connections, a fraction of
+    # the memory on a large mesh.
+    pairs = _p1_edges(mesh.tets, mesh.num_nodes)
     graph = sp.coo_matrix((np.ones(len(pairs)), (pairs[:, 0], pairs[:, 1])),
                           shape=(mesh.num_nodes,) * 2)
     samples = list(natural_faces(mesh, exterior_faces, prescribed, inward_heat_flux, convection))
