@@ -517,3 +517,16 @@ def test_the_derived_volume_bound_is_mf4s_only_and_its_rho_is_the_tube():
     assert step["expect"]["volume_rho_min_mm"] == pytest.approx(r, rel=1e-12)
     assert (1 - r * k) / k > r
 
+
+
+def test_area_rel_names_listed_faces_and_the_spline_bounded_tolerance():
+    """The user's decision of 2026-12-18 (W3): a measure's area_rel names faces the corpus expects to be bounded by
+    a kernel spline, each mapped to tolerances.spline_bounded_area_rel (1e-8, with its basis); every name is one of
+    the measure's listed faces, and nothing else in the corpus is relaxed."""
+    tol = CORPUS["tolerances"]
+    assert tol["spline_bounded_area_rel"] == 1e-8 and "W3" in tol["spline_bounded_basis"]
+    carrying = {name: m["area_rel"] for name, m in CORPUS["measures"].items() if "area_rel" in m}
+    assert carrying == {"grooved_top_offset": {"body3/import2/face/84": "spline_bounded_area_rel"}}
+    for name, named in carrying.items():
+        assert set(named) <= set(CORPUS["measures"][name]["faces"]), name
+        assert set(named.values()) == {"spline_bounded_area_rel"}, name

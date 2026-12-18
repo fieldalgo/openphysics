@@ -643,8 +643,8 @@ recorded here, and the rules they settled moved into the sections named.
    would bring only the T-202 fix; it is not made in this version. W3's cause, found on 2026-12-18:
    `offset_faces` makes the kernel rebuild the moved disc's boundary circle as a spline up to 8.1e-9 mm
    inside it, so the disc's area is 1.704e-9 relative below 25 pi, its integral being exact; the user set
-   the area of such a face (an analytic surface with a spline edge, the face table's `spline_edges`) to
-   relative 1e-8 ([acceptance tolerances](cad_part_acceptance.md#tolerances)).
+   the area of such a face (an analytic surface with a spline edge, with `spline_edges` in the
+   face table and named in the corpus) to relative 1e-8 ([acceptance tolerances](cad_part_acceptance.md#tolerances)).
 
 ## 12. Implementation notes
 
