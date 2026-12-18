@@ -163,3 +163,16 @@ def test_faces_above_the_int64_key_limit_match_the_row_sort():
     _, _, boundary, outward = _faces_before(tets)
     _same(mesh.boundary_faces(), boundary)
     _same(mesh.outward_boundary_faces(), outward)
+
+
+def test_public_index_arrays_stay_int64():
+    """The chunked passes narrow nothing public: ``tets``, ``faces()``, ``boundary_faces()``,
+    ``outward_boundary_faces()``, ``boundary_nodes()`` and ``box_mesh``'s ``tagged_faces`` and ``boundary``
+    are int64 (int32 index arithmetic with a Python int wraps silently under NumPy 2's promotion)."""
+    for mesh in (box_mesh(1.0, 1.0, 1.0, 3, 2, 2), Mesh3D(*_perturbed())):
+        arrays = {"tets": mesh.tets, "faces": mesh.faces()[0], "boundary_faces": mesh.boundary_faces(),
+                  "outward_boundary_faces": mesh.outward_boundary_faces(), "boundary_nodes": mesh.boundary_nodes()}
+        arrays.update({f"tagged_faces[{k}]": v for k, v in mesh.tagged_faces.items()})
+        arrays.update({f"boundary[{k}]": v for k, v in mesh.boundary.items()})
+        for name, array in arrays.items():
+            assert array.dtype == np.int64, name
