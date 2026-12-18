@@ -402,6 +402,44 @@ def _maxwell_scattering_3d():
                                       port_faces=["z0", "z1"])
 
 
+def _radiation_case():
+    import numpy as np
+    from galerkin.core.spaces import EdgeSpace3D
+    from galerkin.mesh3d import box_mesh
+    mesh = box_mesh(.6, .6, .6, 4, 4, 4)
+    mesh.nodes[:] -= .3
+    space = EdgeSpace3D(mesh)
+    current = np.zeros(space.num_edges)
+    ends = mesh.nodes[space.edges]                                       # (E, 2, 3): one edge on the z axis at 0
+    current[np.flatnonzero(np.all(np.abs(ends[:, :, :2]) < 1e-12, axis=(1, 2)) & (ends[:, :, 2].min(axis=1) == 0))[0]] = 1.0
+    enclosed = np.abs(mesh.nodes[mesh.tets].mean(axis=1)).max(axis=1) < .1
+    return mesh, current, enclosed
+
+
+def _edge_current_3d():
+    from galerkin.radiation3d import solve_edge_current_3d
+    mesh, current, _ = _radiation_case()
+    return solve_edge_current_3d, dict(mesh=mesh, frequency=3e8, relative_permittivity=1.0, current=current,
+                                       absorbing_faces=["x0", "x1", "y0", "y1", "z0", "z1"])
+
+
+def _far_field_pattern_3d():
+    import numpy as np
+    from galerkin.radiation3d import far_field_pattern_3d
+    mesh, _, enclosed = _radiation_case()
+    from galerkin.core.spaces import EdgeSpace3D
+    return far_field_pattern_3d, dict(mesh=mesh, field=np.zeros(EdgeSpace3D(mesh).num_edges), frequency=3e8,
+                                      enclosed=enclosed, relative_permittivity=1.0, directions=[[0., 0., 1.]],
+                                      polar_points=4)
+
+
+def _radiated_field_3d():
+    from galerkin.radiation3d import radiated_electric_field_3d
+    function, kwargs = _far_field_pattern_3d()
+    kwargs.pop("directions"), kwargs.pop("polar_points")
+    return radiated_electric_field_3d, dict(kwargs, points=[[3., 0., 0.]])
+
+
 def _coax_modal():
     from coax_meshes3d import coax, tem_mode
     mesh, tri, layer = coax(.25e-3, 1e-3, 5e-3, 1, 12, 2)
@@ -1361,6 +1399,10 @@ STRING_CASES = {"galerkin.thermal:solve_steady_heat": _steady_heat,
                 # reduced-model frequency sweeps (2026-12-15)
                 "galerkin.maxwell3d:sweep_scattering_3d": _maxwell_sweep_3d,
                 "galerkin.maxwell3d:ScatteringSweep3DResult.evaluate": _maxwell_sweep_evaluate,
+                # radiated fields and the edge-current drive (2026-12-18)
+                "galerkin.radiation3d:solve_edge_current_3d": _edge_current_3d,
+                "galerkin.radiation3d:far_field_pattern_3d": _far_field_pattern_3d,
+                "galerkin.radiation3d:radiated_electric_field_3d": _radiated_field_3d,
                 "galerkin.acoustics3d:solve_acoustic_pressure_3d": _acoustic_pressure_3d,
                 "galerkin.acoustics3d:solve_acoustic_modes_3d": _acoustic_modes_3d,
                 "galerkin.acoustics3d:PMLBox": _pml_box,
