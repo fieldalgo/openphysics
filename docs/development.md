@@ -1201,7 +1201,7 @@ The `Latest dependencies` workflow (`.github/workflows/latest-deps.yml`) runs
 once a day (21:47 UTC) and on manual dispatch. It is **not** part of the
 required `tests` check and never gates a PR or `main`. It installs the eight
 packages editable with the extras the pinned environment provides
-(`galerkin[test,figures,jax,torch,crosscheck]`, `galerkin-refsol[test]`,
+(`galerkin[test,figures,jax,torch,amg,crosscheck]`, `galerkin-refsol[test]`,
 `meshine[test,plot]`, `meshloom[test]`, `gmshio[test,gmsh,plot]`,
 `physmat[test,rii,plot]`, `simcase[test,studio,export]`, `sipi[test]`) without
 the pinned requirements and without `--no-deps`, so pip resolves the newest
