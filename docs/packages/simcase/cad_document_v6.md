@@ -663,7 +663,11 @@ implementing tracks.
   other diagonal of its two triangles (a Lawson flip), when both new triangles still turn about the
   outward normal: such a side is not Delaunay, and a mesher that must keep it locked recovers it
   with a point on it that it cannot move afterwards (on a sphere near its poles). Sides on sampled
-  edges are not flipped. Splitting, sharing, flipping and the fans above repeat until none changes
+  edges are not flipped, and neither is a side whose new diagonal the splitting would divide again:
+  one longer than the size at its midpoint or, with a curve tolerance, one whose midpoint lies farther
+  than the tolerance from the surface (from its foot on the face's chart, or by the face's sagitta
+  where there is no foot); such a flip and the split that undoes it would alternate until the round
+  limit (case X3b; added on 2026-12-18). Splitting, sharing, flipping and the fans above repeat until none changes
   anything, at most 8 rounds; a face still changing then is `surface`. A region's seed
   lies inside the exact body and inside the body's facets (their winding number about it is 1).
   Holes: the facets outside contact areas fall into closed surfaces joined by shared sides; a surface
