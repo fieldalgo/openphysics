@@ -1,0 +1,113 @@
+# Copyright 2026 Yongha Kim (FieldAlgo)
+# SPDX-License-Identifier: Apache-2.0
+"""Which SuperLU factors use the symmetric ordering, and which keep SciPy's defaults.
+
+Written with the change (2026-12-18). Symmetric positive definite systems are factored with
+``galerkin.core.solve.spd_options()`` (``MMD_AT_PLUS_A``, SymmetricMode, no pivoting): the supported elastic
+free block, the steady 3D heat direct solves (linear and ten-node) and the transient 3D heat step matrix
+without thermal contact. This test spies on ``splu`` where those factors are made and asserts the options at
+each of these call sites, and SciPy's default ordering and pivoting (or the path's own ordering) where the
+system is not known to be symmetric positive definite: transient heat with thermal contact, an elastic
+spring interface, Stokes. In ``_elasticity3d`` and ``_thermal3d`` the module's ``splu`` takes the symmetric
+options when called without options, so the spy watches ``_scipy_splu`` there.
+"""
+import numpy as np
+import pytest
+
+from galerkin import _elasticity3d, _thermal3d, stokes3d
+from galerkin.core import solve as core_solve
+from galerkin.core.solve import spd_options
+from galerkin.elasticity3d import solve_elasticity_3d
+from galerkin.mesh3d import box_mesh
+from galerkin.thermal3d import solve_steady_heat_3d
+from galerkin.transient_heat3d import solve_transient_heat_3d
+
+SPD = spd_options()
+DEFAULT = {"permc_spec": "COLAMD"}                  # SciPy's default ordering, named explicitly
+
+
+@pytest.fixture
+def calls(monkeypatch):
+    """Keyword options of every ``splu`` call in the modules that make the factors, by module."""
+    seen = {"core": [], "elastic": [], "transient": [], "stokes": []}
+    for key, module, name in (("core", core_solve, "splu"), ("elastic", _elasticity3d, "_scipy_splu"),
+                              ("transient", _thermal3d, "_scipy_splu"), ("stokes", stokes3d, "splu")):
+        original = getattr(module, name)
+
+        def spy(A, *args, _key=key, _original=original, **kwargs):
+            seen[_key].append(dict(kwargs))
+            return _original(A, *args, **kwargs)
+        monkeypatch.setattr(module, name, spy)
+    return seen
+
+
+def _cube_tags(value=0.0):
+    return {tag: value for tag in ("x0", "x1", "y0", "y1", "z0", "z1")}
+
+
+def _all_nodes(mesh, tags):
+    return {int(i): v for tag, v in tags.items() for i in np.unique(mesh.tagged_faces[tag])}
+
+
+@pytest.mark.parametrize("order", [1, 2])
+def test_the_elastic_free_block_is_factored_with_the_symmetric_ordering(calls, order):
+    mesh = box_mesh(1.0, 1.0, 1.0, 3, 3, 3)
+    if order == 2:
+        from galerkin.quadratic_mesh3d import QuadraticMesh3D
+        mesh = QuadraticMesh3D.from_mesh(mesh)
+    held = {(int(i), c): 0.0 for i in np.flatnonzero(np.abs(mesh.nodes[:, 2]) < 1e-12) for c in range(3)}
+    solve_elasticity_3d(mesh, youngs_modulus=1e9, poisson_ratio=0.3, prescribed_displacement=held,
+                        body_force_density=(0.0, 0.0, -1e4))
+    assert calls["elastic"] == [SPD]
+
+
+@pytest.mark.parametrize("order", [1, 2])
+def test_the_steady_heat_direct_solve_uses_the_symmetric_ordering(calls, order):
+    mesh = box_mesh(1.0, 1.0, 1.0, 3, 3, 3)
+    tags = _cube_tags()
+    prescribed = tags if order == 2 else _all_nodes(mesh, tags)
+    solve_steady_heat_3d(mesh, thermal_conductivity=2.0, prescribed_temperature=prescribed,
+                         heat_source_density=1.0, element_order=order)
+    assert calls["core"] == [SPD]
+
+
+def test_the_transient_heat_step_without_contact_uses_the_symmetric_ordering(calls):
+    mesh = box_mesh(1.0, 1.0, 1.0, 3, 3, 3)
+    held = np.unique(mesh.tagged_faces["x0"])
+    initial = np.zeros(mesh.num_nodes)
+    initial[held] = 1.0
+    solve_transient_heat_3d(mesh, thermal_conductivity=1.0, volumetric_heat_capacity=1.0,
+                            time=np.linspace(0.0, 0.05, 3), initial_temperature=initial,
+                            prescribed_temperature={int(i): 1.0 for i in held})
+    assert calls["transient"] and all(options == SPD for options in calls["transient"])
+
+
+def test_transient_heat_with_contact_keeps_the_default_options(calls):
+    from test_crosscheck_skfem_thermal_contact3d import _two_solids
+    mesh, _, _ = _two_solids()
+    fixed = np.unique(mesh.boundary["right_x1"])
+    initial = np.full(mesh.num_nodes, 300.0)
+    solve_transient_heat_3d(mesh, time=np.array([0.0, 0.5, 1.0]), initial_temperature=initial,
+                            prescribed_temperature=dict.fromkeys(fixed.tolist(), 300.0),
+                            thermal_conductivity=dict(zip(mesh.region_names, (2.3, 0.85))),
+                            volumetric_heat_capacity=dict(zip(mesh.region_names, (1.3e6, 2.4e6))),
+                            thermal_contact_conductance={("left_x1", "right_x0"): 350.0},
+                            heat_source_density=1e5)
+    assert calls["transient"] and all(options == DEFAULT for options in calls["transient"])
+
+
+def test_an_elastic_spring_interface_keeps_the_default_options(calls):
+    from test_bonded_thermoelasticity3d import BOND, layer_pair
+    mesh = layer_pair(0.02, 0.004, [0.002, 0.002], 4, 2, 2)
+    held = {(int(node), axis): 0.0 for node in mesh.boundary["lower_z0"] for axis in range(3)}
+    solve_elasticity_3d(mesh, youngs_modulus={"lower": 70e9, "upper": 110e9}, poisson_ratio=0.3,
+                        prescribed_displacement=held, body_force_density=(0.0, 0.0, -1e5),
+                        interface_normal_stiffness={BOND: 2e11}, interface_tangential_stiffness={BOND: 8e10})
+    assert calls["elastic"] and all(options == DEFAULT for options in calls["elastic"])
+
+
+def test_stokes_keeps_its_own_ordering(calls):
+    from test_stokes3d import solve_duct
+    solve_duct(2, 1.0)
+    assert calls["stokes"] and all(options == {"permc_spec": stokes3d._ORDERING} for options in calls["stokes"])
+    assert not calls["elastic"] and not calls["transient"]
