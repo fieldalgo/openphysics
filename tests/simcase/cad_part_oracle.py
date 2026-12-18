@@ -615,12 +615,32 @@ def spherical_shell(p):
     return {"volume": 4 * PI * (R ** 3 - r ** 3) / 3, "bbox": [-R, -R, -R, R, R, R]}
 
 
+def spindle_torus(p):
+    """Open-cases piece of stage 5 (2026-12-18): a spindle torus, the disc of radius r about (R, 0), R < r, cut by
+    the axis and its part x >= 0 revolved about y: one face, the part of the torus (major R, minor r) the arc
+    x = R + r cos t, y = r sin t, |t| <= t0 = acos(-R / r) sweeps. By Pappus on the arc,
+    A = 2 pi int (R + r cos t) r dt = 2 pi r (2 R t0 + 2 r sin t0); by Pappus on the region,
+    V = 2 pi (pi r^2 R - int_{-r}^{-R} (R + u) 2 sqrt(r^2 - u^2) du), the disc's first moment less the cut
+    segment's, the integral in closed form F(-R) - F(-r) with
+    F(u) = R (u sqrt(r^2 - u^2) + r^2 asin(u / r)) - 2 (r^2 - u^2)^(3/2) / 3. The box: |x|, |z| <= R + r,
+    |y| <= r."""
+    R, r, pre, rim = p["major"], p["minor"], p["prefix"], p["rim"]
+    assert 0 < R < r
+    t0 = math.acos(-R / r)
+
+    def F(u):
+        return R * (u * math.sqrt(r * r - u * u) + r * r * math.asin(u / r)) - 2 * (r * r - u * u) ** 1.5 / 3
+    V = 2 * PI * (PI * r * r * R - (F(-R) - F(-r)))
+    A = 2 * PI * r * (2 * R * t0 + 2 * r * math.sin(t0))
+    return {"volume": V, "faces": {f"{pre}/side/{rim}": A}, "bbox": [-(R + r), -r, -(R + r), R + r, r, R + r]}
+
+
 SHAPES = {f.__name__: f for f in (box, box_edges, plate_hole, plate_hole_fillet, plate_hole_deleted, box_offset,
                                   tilted_box, rounded_box, grooved, imported_box, imported_box_edges, imported_box_offset,
                                   shell_box, shell_imported_box, shell_cylinder, fins, plate_holes_circular, boss_mirror, draft_box,
                                   draft_cylinder, slot_slab, hourglass, sweep_tube, sweep_helix,
                                   loft_ruled, loft_wedge, loft_skin_circles, plate_hole_lines,
-                                  revolve_groove, loft_skin_squares, ball_cup, spherical_shell)}
+                                  revolve_groove, loft_skin_squares, ball_cup, spherical_shell, spindle_torus)}
 
 
 DEFAULT_CURVE_TOLERANCE_MM = 0.1  # version 9 section 7: the worker samples curved faces to this without one

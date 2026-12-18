@@ -15880,6 +15880,182 @@
    "bodies": [],
    "interfaces": [],
    "conditions": []
+  },
+  "c5o_horn_torus": {
+   "format": "openphysics-cad",
+   "version": 9,
+   "name": "Acceptance part",
+   "unit": "mm",
+   "next_id": 4,
+   "files": [],
+   "workplanes": [],
+   "commands": [
+    {
+     "op": "sketch",
+     "id": "sketch1",
+     "plane": "XY",
+     "points": [
+      {
+       "id": "c",
+       "xy": [
+        5,
+        0
+       ]
+      }
+     ],
+     "lines": [],
+     "arcs": [],
+     "circles": [
+      {
+       "id": "ring",
+       "center": "c",
+       "r": 5
+      }
+     ],
+     "constraints": [
+      {
+       "id": "c-x",
+       "kind": "coordinate",
+       "point": "c",
+       "axis": "x",
+       "value": 5
+      },
+      {
+       "id": "c-y",
+       "kind": "coordinate",
+       "point": "c",
+       "axis": "y",
+       "value": 0
+      },
+      {
+       "id": "d",
+       "kind": "diameter",
+       "curve": "ring",
+       "value": 10
+      }
+     ]
+    },
+    {
+     "op": "revolve",
+     "id": "revolve2",
+     "sketch": "sketch1",
+     "body": "body3",
+     "operation": "new",
+     "axis": "y",
+     "angle": 360,
+     "flip": false
+    }
+   ],
+   "materials": [],
+   "bodies": [],
+   "interfaces": [],
+   "conditions": []
+  },
+  "c5o_spindle_apple": {
+   "format": "openphysics-cad",
+   "version": 9,
+   "name": "Acceptance part",
+   "unit": "mm",
+   "next_id": 4,
+   "files": [],
+   "workplanes": [],
+   "commands": [
+    {
+     "op": "sketch",
+     "id": "sketch1",
+     "plane": "XY",
+     "points": [
+      {
+       "id": "c",
+       "xy": [
+        3,
+        0
+       ]
+      },
+      {
+       "id": "a",
+       "xy": [
+        0,
+        -4
+       ]
+      },
+      {
+       "id": "b",
+       "xy": [
+        0,
+        4
+       ]
+      }
+     ],
+     "lines": [
+      {
+       "id": "axis",
+       "start": "b",
+       "end": "a"
+      }
+     ],
+     "arcs": [
+      {
+       "id": "rim",
+       "center": "c",
+       "start": "a",
+       "end": "b"
+      }
+     ],
+     "circles": [],
+     "constraints": [
+      {
+       "id": "c-x",
+       "kind": "coordinate",
+       "point": "c",
+       "axis": "x",
+       "value": 3
+      },
+      {
+       "id": "c-y",
+       "kind": "coordinate",
+       "point": "c",
+       "axis": "y",
+       "value": 0
+      },
+      {
+       "id": "a-x",
+       "kind": "coordinate",
+       "point": "a",
+       "axis": "x",
+       "value": 0
+      },
+      {
+       "id": "a-y",
+       "kind": "coordinate",
+       "point": "a",
+       "axis": "y",
+       "value": -4
+      },
+      {
+       "id": "b-x",
+       "kind": "coordinate",
+       "point": "b",
+       "axis": "x",
+       "value": 0
+      }
+     ]
+    },
+    {
+     "op": "revolve",
+     "id": "revolve2",
+     "sketch": "sketch1",
+     "body": "body3",
+     "operation": "new",
+     "axis": "y",
+     "angle": 360,
+     "flip": false
+    }
+   ],
+   "materials": [],
+   "bodies": [],
+   "interfaces": [],
+   "conditions": []
   }
  },
  "geometries": {
@@ -16993,6 +17169,16 @@
      1,
      2
     ]
+   }
+  },
+  "c5o_spindle_apple": {
+   "fixture": "c5o_spindle_apple",
+   "shape": "spindle_torus",
+   "params": {
+    "major": 3,
+    "minor": 5,
+    "prefix": "body3/revolve2/sketch1",
+    "rim": "rim"
    }
   }
  },
@@ -18307,6 +18493,17 @@
     1,
     1,
     2
+   ]
+  },
+  "c5o_spindle_apple": {
+   "volume_mm3": "1537.740327640776",
+   "bbox_mm": [
+    -8,
+    -5,
+    -8,
+    8,
+    5,
+    8
    ]
   }
  },
@@ -25266,6 +25463,78 @@
    "expect_text": "Track C's smooth loft of squares as a STEP file the pinned kernel wrote (loft_smooth_squares_2_1_2.step, imported): squares 2 x 2 at z = 0 and 2, the four sides B-spline surfaces of degree (2, 1) whose middle control row is the one point (0, 0, 1). Each side is s(u) (x(v), +-1, 0) + (0, 0, 2u) with s = 1 - 2u + 2u^2, so the section at z = 2u is the square of half-width s: V = 4 int_0^2 (1 - z + z^2/2)^2 dz = 56/15 mm3 (loft_skin_squares with half-widths 1, 1/2, 1 at z 0, 1, 2; its side area 3.1359 equals the kernel's face area, which this case does not check), the box [-1, -1, 0, 1, 1, 2]. Meshed at h = 2, 1 and 0.5 mm with curve_tolerance_mm 0.01 and with the default tolerance: the four sides on the projected sampling of free-form faces (plc_sampling projection), deviation_mm within the tolerance; K2's floor (1e-6) on every run, which the runner checks on every mesh step; the volume by the existing rule. Face areas are not checked (volume_only), as MQ5. Registered on track C's measurement of this model on the stage 5c worker before the default tolerance: smallest V / h_loc^3 7.79e-7 at h 2, tolerance 0.01 (6.23e-6 at h 1, 2.88e-4 at h 0.5). MQ5, a loft of squares the acceptance track defined, stays as registered. Registered before implementation (stage 5d).",
    "needs": [
     "import",
+    "mesh",
+    "curved"
+   ]
+  },
+  {
+   "id": "MQ10",
+   "criteria": [
+    17
+   ],
+   "status": "registered",
+   "title": "A horn torus is refused with its cause, not by a crash",
+   "start": "c5o_horn_torus",
+   "steps": [
+    {
+     "op": "check_replay",
+     "expect": {
+      "refusal": "names_cause",
+      "crash": false,
+      "code": "pending: tracks A and B set it in the contract"
+     }
+    }
+   ],
+   "expect_text": "A horn torus: the circle of radius 5 about (5, 0) on XY revolved 360 degrees about y, so its major and minor radii are equal and the torus closes on the axis (V = 2 pi^2 R r^2 = 250 pi^2 mm3, A = 4 pi^2 R r = 100 pi^2 mm2, R = r = 5). The replay, the mesh route (h 2 and 1 mm, the default tolerance and curve_tolerance_mm 0.01) and a STEP export and import of it end in a refusal that names the cause, not in an abnormal end: no exception in Studio and no generic worker error. The code and reason are the ones tracks A and B set in the contract; the case is amended with them in a commit of its own. Registered before implementation (open cases of stage 5, 2026-12-18), on track B's probe on claude/cad5open-worker a88158d0f: the kernel's tessellation is empty, Studio's display step fails with a TypeError and the replay is refused as a generic CAD_WORKER (could not return a valid body); the mesh route is refused as CAD_REPLAY (face 0 of body3 has no interior point); a STEP round trip is refused as CAD_IMPORT (Bad Internal Pole).",
+   "needs": [
+    "mesh",
+    "curved"
+   ]
+  },
+  {
+   "id": "MQ11",
+   "criteria": [
+    17
+   ],
+   "status": "registered",
+   "title": "A spindle torus meshes within the fine tolerance",
+   "start": "c5o_spindle_apple",
+   "steps": [
+    {
+     "op": "check",
+     "geometry": "c5o_spindle_apple"
+    },
+    {
+     "op": "mesh",
+     "h_mm": 2,
+     "curve_tolerance_mm": 0.01,
+     "expect": {
+      "geometry": "c5o_spindle_apple",
+      "plc_sampled": [
+       "body3/revolve2/sketch1/side/rim"
+      ],
+      "plc_one_facet": [],
+      "sampled_deviation_max_mm": 0.01,
+      "volume_only": true
+     }
+    },
+    {
+     "op": "mesh",
+     "h_mm": 1,
+     "curve_tolerance_mm": 0.01,
+     "expect": {
+      "geometry": "c5o_spindle_apple",
+      "plc_sampled": [
+       "body3/revolve2/sketch1/side/rim"
+      ],
+      "plc_one_facet": [],
+      "sampled_deviation_max_mm": 0.01,
+      "volume_only": true
+     }
+    }
+   ],
+   "expect_text": "A spindle torus (apple): the disc of radius r = 5 about (3, 0) on XY, its part x >= 0 (the arc from (0, -4) counterclockwise through (8, 0) to (0, 4) and the axis segment back), revolved 360 degrees about y: one face, a part of the torus R = 3, r = 5. With t0 = acos(-R / r) = acos(-0.6), A = 2 pi r (2 R t0 + 2 r sin t0) = 668.712645678 mm2 and V = 2 pi (pi r^2 R - int_{-r}^{-R} (R + u) 2 sqrt(r^2 - u^2) du) = 1537.740327641 mm3 (spindle_torus; checked by a double quadrature), the box [-8, -5, -8, 8, 5, 8]. Meshed at h = 2 and 1 mm with curve_tolerance_mm 0.01: the face sampled, deviation_mm at most the tolerance (0.01 mm, the existing rule), the volume by the existing rule, K2's floor (1e-6) on every run. Face areas are not checked (volume_only), as in MQ5b: the measures give the volume and the box, and A is the kernel's face area for reference. Registered before implementation (open cases of stage 5, 2026-12-18), on track B's probe on claude/cad5open-worker a88158d0f: deviation_mm 0.0104 at both sizes, 1.041 times the tolerance; the smallest PLC angle 2.34 degrees; 68,360 and 71,073 tetrahedra; K2 2.70e-6 and 1.79e-5; the volume within 0.48 of its bound.",
+   "needs": [
     "mesh",
     "curved"
    ]
