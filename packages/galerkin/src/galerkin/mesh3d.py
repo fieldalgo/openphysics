@@ -40,6 +40,8 @@ __all__ = ["OUTWARD_FACES", "MeshCheckError", "Mesh3D", "tag_faces_by_node_sets"
 # Faces opposite local vertex 0..3, wound so that the normal points out of a
 # positively oriented tetrahedron (volume (p1-p0).((p2-p0)x(p3-p0)) > 0).
 OUTWARD_FACES = np.array([[1, 2, 3], [0, 3, 2], [0, 1, 3], [0, 2, 1]])
+# The faces in the local order of ``Mesh3D.faces``.
+_ALL_FACES = np.array([[1, 2, 3], [0, 2, 3], [0, 1, 3], [0, 1, 2]])
 
 # One int64 key per sorted face, (a N + b) N + c, orders faces as their rows do while N**3 fits.
 _KEY_LIMIT = 2 ** 63
@@ -63,6 +65,64 @@ def _faces_of_keys(keys, num_nodes, dtype):
     rest, c = np.divmod(keys, n)
     a, b = np.divmod(rest, n)
     return np.stack((a, b, c), axis=1).astype(dtype, copy=False)
+
+
+#: tetrahedra per chunk of the face and orientation passes below
+_CHUNK = 1 << 16
+#: faces per bucket of ``_single_slots``: a bucket's keys, positions and sort order are about 0.4 GB
+_BUCKET_FACES = 1 << 24
+
+
+def _sorted_triple(a, b, c):
+    """Smallest, middle and largest of three int64 arrays, elementwise."""
+    lo = np.minimum(np.minimum(a, b), c)
+    hi = np.maximum(np.maximum(a, b), c)
+    return lo, a + b + c - lo - hi, hi
+
+
+def _single_slots(tets, num_nodes, table, chunk=None, bucket_faces=None):
+    """Positions ``4 t + k`` of the faces ``tets[t, table[k]]`` that belong to one tetrahedron only.
+
+    In the order of the faces' sorted node triples, which is the order of ``np.unique`` on those
+    triples. The faces are taken by ranges of their smallest node (buckets), each sorted on one int64
+    key ``((lo - start) N + mid) N + hi``; a range is narrow enough for that key to fit and for about
+    ``bucket_faces`` faces, so no (4T, 3) array is built and the key never overflows.
+    """
+    chunk, bucket_faces = chunk or _CHUNK, bucket_faces or _BUCKET_FACES
+    n = int(num_nodes)
+    count = len(tets)
+    if not count:
+        return np.zeros(0, dtype=np.int64)
+    width = max(1, (2 ** 63 - 1) // max(n * n, 1))            # smallest-node range whose keys fit an int64
+    buckets = max(-(-n // width), -(-4 * count // bucket_faces), 1)
+    edges = np.linspace(0, n, buckets + 1).astype(np.int64)
+    table = np.asarray(table)
+    found = []
+    for low, high in zip(edges[:-1], edges[1:]):
+        keys, slots = [], []
+        for start in range(0, count, chunk):
+            t = np.asarray(tets[start:start + chunk], dtype=np.int64)
+            index = np.arange(start, start + len(t), dtype=np.int64)
+            for k in range(len(table)):
+                lo, mid, hi = _sorted_triple(t[:, table[k, 0]], t[:, table[k, 1]], t[:, table[k, 2]])
+                inside = (lo >= low) & (lo < high)
+                keys.append(((lo[inside] - low) * n + mid[inside]) * n + hi[inside])
+                slots.append(4 * index[inside] + k)
+        keys, slots = np.concatenate(keys), np.concatenate(slots)
+        order = np.argsort(keys, kind="stable")
+        keys = keys[order]
+        single = np.ones(len(keys), dtype=bool)
+        same = keys[1:] == keys[:-1]
+        single[1:] &= ~same
+        single[:-1] &= ~same
+        found.append(slots[order[single]])
+        del keys, slots, order, single, same
+    return np.concatenate(found)
+
+
+def _slot_faces(tets, slots, table):
+    """The faces ``tets[slot // 4, table[slot % 4]]``, (S, 3), in the dtype of ``tets``."""
+    return tets[slots // 4][np.arange(len(slots))[:, None], np.asarray(table)[slots % 4]]
 
 
 def split_interfaces(mesh, groups):
@@ -203,6 +263,7 @@ class Mesh3D:
                 raise TypeError(f"interface_names[{key!r}] must be a str, not "
                                 f"{type(name).__name__}; got {name!r}")
         self._faces = None
+        self._boundary_faces = None
         self._check_regions()
         self._fix_orientation()   # reorders vertices only, so regions stays aligned
 
@@ -235,19 +296,26 @@ class Mesh3D:
     def num_tets(self) -> int:
         return len(self.tets)
 
-    def _edge_matrix(self) -> np.ndarray:
-        """(T, 3, 3) with rows p1-p0, p2-p0, p3-p0."""
-        p = self.nodes[self.tets]
+    def _edge_matrix(self, start=0, stop=None) -> np.ndarray:
+        """(T, 3, 3) with rows p1-p0, p2-p0, p3-p0 (of tetrahedra start:stop)."""
+        p = self.nodes[self.tets[start:stop]]
         return np.stack([p[:, 1] - p[:, 0], p[:, 2] - p[:, 0], p[:, 3] - p[:, 0]],
                         axis=1)
 
+    def _determinants(self) -> np.ndarray:
+        """(T,) determinants of the edge matrices, computed a chunk of tetrahedra at a time."""
+        out = np.empty(len(self.tets))
+        for start in range(0, len(self.tets), _CHUNK):
+            out[start:start + _CHUNK] = np.linalg.det(self._edge_matrix(start, start + _CHUNK))
+        return out
+
     def _fix_orientation(self):
         """Swap two vertices so that every tetrahedron has a positive volume."""
-        flipped = np.linalg.det(self._edge_matrix()) < 0.0
+        flipped = self._determinants() < 0.0
         self.tets[flipped] = self.tets[flipped][:, [0, 1, 3, 2]]
 
     def volumes(self) -> np.ndarray:
-        return np.abs(np.linalg.det(self._edge_matrix())) / 6.0
+        return np.abs(self._determinants()) / 6.0
 
     def by_region(self, values) -> np.ndarray:
         """Per-tetrahedron coefficient array from one value per material region.
@@ -307,10 +375,22 @@ class Mesh3D:
                 self._faces = _faces_of_keys(uniq, self.num_nodes, f.dtype), count
         return self._faces
 
+    def _indices_in_range(self) -> bool:
+        return not len(self.tets) or (self.tets.min() >= 0 and self.tets.max() < self.num_nodes)
+
     def boundary_faces(self) -> np.ndarray:
-        """(F, 3) faces belonging to exactly one tetrahedron, sorted node triples (no tag)."""
-        uniq, count = self.faces()
-        return uniq[count == 1]
+        """(F, 3) faces belonging to exactly one tetrahedron, sorted node triples (no tag).
+
+        The rows of ``faces()`` whose count is 1; on a valid mesh found without listing every face.
+        """
+        if self._faces is not None or not self._indices_in_range():
+            uniq, count = self.faces()
+            return uniq[count == 1]
+        cached = self._boundary_faces
+        if cached is None or cached[0] is not self.tets:      # computed for these tetrahedra
+            slots = _single_slots(self.tets, self.num_nodes, _ALL_FACES)
+            cached = self._boundary_faces = (self.tets, np.sort(_slot_faces(self.tets, slots, _ALL_FACES), axis=1))
+        return cached[1]
 
     def boundary_nodes(self) -> np.ndarray:
         return np.unique(self.boundary_faces())
@@ -319,15 +399,14 @@ class Mesh3D:
         """(F, 3) exterior faces wound so that the normal points out of the domain.
 
         Every tetrahedron is positively oriented after construction, so the face
-        opposite each vertex, read from ``OUTWARD_FACES``, is outward-wound.
+        opposite each vertex, read from ``OUTWARD_FACES``, is outward-wound. In the order
+        of the faces' sorted node triples.
         """
-        f = self.tets[:, OUTWARD_FACES].reshape(-1, 3)
-        ordered = np.sort(f, axis=1)
-        keys = _face_keys(ordered, self.num_nodes)
-        if keys is None:
-            _, first, count = np.unique(ordered, axis=0, return_index=True, return_counts=True)
-        else:
-            _, first, count = np.unique(keys, return_index=True, return_counts=True)
+        if self._indices_in_range():
+            slots = _single_slots(self.tets, self.num_nodes, OUTWARD_FACES)
+            return _slot_faces(self.tets, slots, OUTWARD_FACES)
+        f = self.tets[:, OUTWARD_FACES].reshape(-1, 3)          # an invalid mesh: the row sort
+        _, first, count = np.unique(np.sort(f, axis=1), axis=0, return_index=True, return_counts=True)
         return f[first[count == 1]]
 
     def validate(self) -> list[str]:
@@ -448,14 +527,15 @@ def box_mesh(lx: float, ly: float, lz: float,
 
     I, J, K = (a.ravel() for a in np.meshgrid(np.arange(nx), np.arange(ny),
                                               np.arange(nz), indexing="ij"))
-    tets = []
-    for order in permutations(range(3)):
+    cubes = nx * ny * nz
+    tets = np.empty((6 * cubes, 4), dtype=int)
+    for p, order in enumerate(permutations(range(3))):
         # cumulative unit steps along the axes in this order: (0,0,0) -> (1,1,1)
         step = np.zeros((4, 3), dtype=int)
         for s, axis in enumerate(order):
             step[s + 1:] += np.eye(3, dtype=int)[axis]
-        tets.append(np.stack([nid(I + d[0], J + d[1], K + d[2]) for d in step],
-                             axis=1))
+        for v, d in enumerate(step):
+            tets[p * cubes:(p + 1) * cubes, v] = nid(I + d[0], J + d[1], K + d[2])
 
     i, j, k = (np.arange(nx + 1), np.arange(ny + 1), np.arange(nz + 1))
     JJ, KK = (a.ravel() for a in np.meshgrid(j, k, indexing="ij"))
@@ -466,7 +546,7 @@ def box_mesh(lx: float, ly: float, lz: float,
         "y0": nid(II, 0, KK2),  "y1": nid(II, ny, KK2),
         "z0": nid(II2, JJ2, 0), "z1": nid(II2, JJ2, nz),
     }
-    mesh = Mesh3D(nodes, np.concatenate(tets), boundary,
+    mesh = Mesh3D(nodes, tets, boundary,
                   regions=np.zeros(6 * nx * ny * nz, dtype=int),
                   region_names=["domain"])
     mesh.tagged_faces = tag_faces_by_node_sets(mesh, boundary)
