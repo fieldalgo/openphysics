@@ -32,7 +32,7 @@ from collections import OrderedDict
 
 import numpy as np
 import pytest
-from scipy.sparse.linalg import splu as scipy_splu
+from galerkin.core.solve import spd_splu
 
 import galerkin._thermal3d as thermal
 from galerkin import box_mesh
@@ -343,7 +343,8 @@ def test_an_exact_key_grid_reproduces_the_previous_step_arithmetic_bit_for_bit(m
     """A reference loop with the previous code's expressions (commit 2b101aa: rhs = load - outward +
     ambient - K T, increment by one splu solve of M_ff/dt + K_ff, storage rate M delta / dt, residual
     storage + K delta - rhs, T = shifted + reference) on the
-    solver's own assembled arrays gives the solver's temperatures exactly. The grid is exact-key
+    solver's own assembled arrays, factored as the solver factors (``core.solve.spd_splu``, the symmetric
+    ordering of an SPD step matrix without contact), gives the solver's temperatures exactly. The grid is exact-key
     (one step size), so no grouping or refinement enters."""
     captured = {}
     inner = thermal._integrate
@@ -375,7 +376,7 @@ def test_an_exact_key_grid_reproduces_the_previous_step_arithmetic_bit_for_bit(m
         delta = np.zeros(mesh.num_nodes)
         dt = float(dt)
         if dt not in factors:
-            factors[dt] = scipy_splu((mass_free / dt + stiffness_free).tocsc())
+            factors[dt] = spd_splu((mass_free / dt + stiffness_free).tocsc())
         delta[free] = factors[dt].solve(rhs[free])
         storage.append((mass @ delta) / dt)
         residual.append(storage[-1] + stiffness @ delta - rhs)
