@@ -4,8 +4,9 @@
 
 OpenPhysics는 전자기장, 열전도와 고체역학을 위한 Python 시뮬레이션 도구 모음입니다.
 유한요소 해석기, 메시 생성, 재료 모델과 독립 해석해를 한 저장소에서 제공합니다.
-Python API를 직접 호출하거나, 지원하는 모델을 JSON으로 실행하거나,
-로컬 브라우저 Studio에서 2D 광학 모델과 직사각형이거나 재료 영역이 있는 열전도 문서를 살펴볼 수 있습니다.
+Python API를 직접 호출하거나, 지원하는 모델을 JSON으로 실행하거나, 로컬 브라우저 Studio를
+쓸 수 있습니다. Studio는 2D 광학·열전도·Joule 문서, 열전도·Joule heating·열응력을 실행하는 3D 모델,
+그리고 열·전기·Joule·구조 study를 갖는 치수 CAD 부품과 조립체를 다룹니다.
 
 현재 개발 중인 프로젝트입니다. 기능마다 입력·출력 계약과 검증 범위를 명시하며,
 이름이 범용 다중물리 완전 연성 해석기의 지원을 뜻하지는 않습니다.
@@ -38,29 +39,39 @@ Python API를 직접 호출하거나, 지원하는 모델을 JSON으로 실행�
 | 기능 | Python API | JSON / CLI | Studio |
 |---|---|---|---|
 | 2D 도파 모드와 sweep | 지원 | `em.modes2d`(수동 흡수 지원) | 지원 |
-| 2D 정전기와 산란 | 지원 | 미지원 | 미지원 |
+| 2D 정전기와 산란 | 지원 | 정전기: `2d` 또는 `axisymmetric` 구성 요소의 `em.electrostatics2d`; 산란: 미지원 | 미지원 |
 | 3D 공동: 진공 PEC, 손실 재료와 도체 벽 | 지원 | `em.cavity3d` | 미지원 |
-| 정상 전기전도 | 지원 | 균질 직사각형 | 미지원 |
+| 정상 전기전도 | 지원 | `electric.steady2d`: 균질 직사각형 또는 재료 영역 | 미지원 |
 | 정상 열전도 | 지원 | 직사각형 `thermal.steady2d` | 전용 화면; workspace 열 판 |
 | 과도 열전도 | 지원 | 직사각형 `thermal.transient2d` | 전용 화면 |
 | 재료 영역이 있는 열전도 | 지원 | 도형이 있는 `thermal.steady2d`, `thermal.transient2d` | 영역 한도 안에서 전용 화면 |
 | 3D 정상 열전도 | 지원 | `3d` 구성 요소의 `thermal.steady3d` | 실험적 3D 보기; workspace 3D 모델 |
-| 3D 과도 열전도 | 지원 | `3d` 구성 요소의 `thermal.transient3d` | 미지원 |
-| 3D 정상 Joule heating | 지원 | `3d` 구성 요소의 `joule.steady3d`, 상수 σ | 미지원 |
-| 3D 정상 열전도→열응력 | `simcase.run`, `simcase.solve_thermoelastic3d`; 솔버 [`galerkin.solve_thermoelasticity_3d`](packages/galerkin/thermoelasticity3d.md) | `3d` 구성 요소의 `mechanics.thermoelastic3d`: 고정·롤러 지지, 하중 없음, 크기 제한 직접 풀이 | 미지원 |
-| 3D 정적 탄성·지정 온도 열탄성 및 선택적 완전 접합 | [사면체 고체](packages/galerkin/elasticity3d.md)와 [열응력](packages/galerkin/thermoelasticity3d.md) | 미지원 | 미지원 |
-| 구속된 고체의 3D 고유진동 | [주파수와 모드 형상](packages/galerkin/structural_modes3d.md) | 미지원 | 미지원 |
+| 3D 과도 열전도 | 지원 | `3d` 구성 요소의 `thermal.transient3d` | 실험적 3D 보기 |
+| 3D 정상 Joule heating | 지원 | `3d` 구성 요소의 `joule.steady3d`, 상수 σ | 실험적 3D 보기 |
+| 3D 정상 열전도→열응력 | `simcase.run`, `simcase.solve_thermoelastic3d`; 솔버 [`galerkin.solve_thermoelasticity_3d`](packages/galerkin/thermoelasticity3d.md) | `3d` 구성 요소의 `mechanics.thermoelastic3d`: 고정·롤러 지지, 하중 없음, 크기 제한 직접 풀이 | 실험적 3D 보기 |
+| 3D 정적 탄성·지정 온도 열탄성 및 선택적 완전 접합 | [사면체 고체](packages/galerkin/elasticity3d.md)와 [열응력](packages/galerkin/thermoelasticity3d.md) | [`mechanics.elasticity3d`](packages/simcase/mechanics_elasticity3d.md): 지지와 하중, 열 없음 | 미지원 |
+| 구속된 고체의 3D 고유진동 | [주파수와 모드 형상](packages/galerkin/structural_modes3d.md) | [`mechanics.modes3d`](packages/simcase/mechanics_modes3d.md) | 미지원 |
 | 3D 고체 사이의 불완전 접촉을 통한 열전달 | [정상 상태](packages/galerkin/thermal3d.md#고체-사이의-유한한-열접촉) · [히터 펄스](packages/galerkin/transient_heat3d.md#히터-펄스-동안의-열접촉) | 미지원 | 미지원 |
-| 구속된 3D 고체의 강제진동 | [복소 변위·응력](packages/galerkin/structural_harmonic3d.md) | 미지원 | 미지원 |
+| 구속된 3D 고체의 강제진동 | [복소 변위·응력](packages/galerkin/structural_harmonic3d.md) | [`mechanics.harmonic3d`](packages/simcase/mechanics_harmonic3d.md) | 미지원 |
 | 구속된 3D 고체의 랜덤 기저 진동 | [응답 PSD·RMS·유효 질량](packages/galerkin/random_vibration3d.md) | 미지원 | 미지원 |
-| 3D 과도 열전도와 준정적 열응력 | [히터 가열·냉각](packages/galerkin/transient_heater_3d.md) | 미지원 | 미지원 |
-| 온도 의존 비저항을 적용한 3D 정전압 히터 | [과도 연성 예제](packages/galerkin/temperature_dependent_heater_3d.md) | 미지원 | 미지원 |
-| 선형탄성 | 지원 | 균질 직사각형 `mechanics.elasticity2d` | 미지원 |
-| 정상 열전도→열응력 | 지원 | 균질 직사각형 `mechanics.thermoelastic2d` | 미지원 |
+| 3D 과도 열전도와 준정적 열응력 | [히터 가열·냉각](packages/galerkin/transient_heater_3d.md) | [`mechanics.transient_thermoelastic3d`](packages/simcase/mechanics_transient_thermoelastic3d.md) | 미지원 |
+| 온도 의존 비저항을 적용한 3D 정전압 히터 | [과도 연성 예제](packages/galerkin/temperature_dependent_heater_3d.md) | [`joule.transient3d`](packages/simcase/joule_transient3d.md) | 미지원 |
+| 선형탄성 | 지원 | `mechanics.elasticity2d`: 균질 직사각형 또는 재료 영역 | 미지원 |
+| 정상 열전도→열응력 | 지원 | `mechanics.thermoelastic2d`: 균질 직사각형 또는 재료 영역 | 미지원 |
 | 처방 온도·과도 열전도→기계 | 지원 | 미지원 | 미지원 |
-| 정상 Joule heating | 지원 | 균질 직사각형·상수/σ(T) | 미지원 |
+| 정상 Joule heating | 지원 | `joule.steady2d`, `joule.temperature2d`: 균질 직사각형 또는 재료 영역, 상수/σ(T) | Joule 경로의 영역 문서; workspace Joule 응용 |
+| 3D 정전기와 정전용량 | `simcase.run` | [`em.electrostatics3d`](packages/simcase/em_electrostatics3d.md) | 미지원 |
+| 2D·축대칭 정자기 | `simcase.run` | [`em.magnetostatics2d`](packages/simcase/em_magnetostatics2d.md) | 미지원 |
+| 축대칭 와전류와 TM0 포트 | `simcase.run` | [`em.eddy_current_axisymmetric`, `em.tm0_axisymmetric`](packages/simcase/em_axisymmetric.md) | 미지원 |
+| TE10 포트가 있는 3D 구동 도파관 | `simcase.run` | [`em.driven3d`](packages/simcase/em_driven3d.md) | 미지원 |
+| Stokes·Navier–Stokes 유동 | `simcase.run` | [`flow.stokes2d`, `flow.navier_stokes2d`](packages/simcase/flow2d.md); [`flow.stokes3d`, `flow.navier_stokes3d`](packages/simcase/flow3d.md) | 미지원 |
+| 3D 음향과 진동음향 | `simcase.run` | [`acoustics.pressure3d`, `acoustics.modes3d`](packages/simcase/acoustics3d.md); [`mechanics.vibroacoustic3d`](packages/simcase/mechanics_vibroacoustic3d.md) | 미지원 |
+| 3D 선형 좌굴과 과도 구조 응답 | `simcase.run` | [`mechanics.buckling3d`](packages/simcase/mechanics_buckling3d.md); [`mechanics.transient3d`](packages/simcase/mechanics_transient3d.md) | 미지원 |
+| 3D 정적 압전 | `simcase.run` | [`piezoelectric.static3d`](packages/simcase/piezoelectric_static3d.md) | 미지원 |
+| 치수 CAD 부품과 조립체 | 미지원 | 미지원 | [workspace CAD](packages/simcase/cad_support.md): 정상·과도 열, 전기, Joule, 구조·열-구조 study, 매개변수 sweep |
 
-Python 전용 기능이 JSON이나 Studio에도 자동으로 제공되는 것은 아닙니다.
+Python 전용 기능이 JSON이나 Studio에도 자동으로 제공되는 것은 아닙니다. 모든 JSON physics
+종류와 예제는 [simcase가 지원하는 문서](packages/simcase/overview.md#지원하는-문서)에 있습니다.
 
 선택 extra `simcase[export]`를 설치하면 저장된 결과를 ParaView용 VTU 파일로 쓸 수 있습니다.
 대상은 Dirichlet·단열 변만 쓰는 직사각형 정상 열전도, 직사각형 과도 열전도,
@@ -73,16 +84,19 @@ Python 전용 기능이 JSON이나 Studio에도 자동으로 제공되는 것은
 
 - 열전도→기계 연성은 단방향입니다. 열로 되먹임이 없는 명시적인 두 번째 Python 호출이며,
   열역학적 완전 피드백 연성은 지원하지 않습니다.
-- 과도 열전도는 restart·과도 flux/Robin 입력·자동 연성을 제공하지 않습니다.
+- 2D 과도 열전도는 restart·시간에 따라 바뀌는 열유속이나 대류·자동 연성을 제공하지 않습니다.
 - 정상 열전도→기계 workflow는 별도 Robin·열유속·표면하중 확장을 아직 받지 않습니다.
-- 처방 온도·과도 열전도→기계와 2D 정전기·산란은 Python 전용입니다. 기계해석 문서는 변마다
-  상수인 데이터를 쓰는 균질 직사각형 하나(등온 탄성, 또는 정상 열전도 후 열응력)만 다루며 영역은 없습니다.
-- 2D 열전도와 기계해석은 단위 깊이당 평면 모델입니다. JSON 열전도 문서는 계산 영역(domain)의
-  바깥 네 변에만 경계조건을 줍니다.
+- 2D 처방 온도·과도 열전도→기계와 2D 산란은 Python 전용입니다. 2D 기계해석 문서는 변마다
+  상수인 데이터를 쓰는 균질 직사각형, 또는 이름 붙은 경계가 있는 재료 영역(등온 탄성, 또는 정상
+  열전도 후 열응력)을 다룹니다.
+- 2D 열전도와 기계해석은 단위 깊이당 평면 모델입니다. 직사각형 JSON 열전도 문서는 바깥 네 변에
+  경계조건을 주며, 영역 문서는 geometry 블록의 경계에도 이름을 붙일 수 있습니다.
 - `em.modes2d`는 수동 흡수와 [PML·누설·일정 반경 모드](packages/simcase/pml_modes.md)를
   지원합니다. 후보는 별도 PML/메시 수렴 확인이 필요합니다. 가변 곡률·비선형 역학·형상 sweep은
   지원하지 않습니다.
-- Studio는 3D 모델을 열고 3D 보기에서 `thermal.steady3d` 문서를 실행하지만, 과도와 Joule 3D 종류는 아직 실행하지 않습니다. 기계해석 문서는 거절하고, 재료 영역이 있는 열전도 문서는 영역 한도 안에서만 받으며, 기계해석 폼이 없습니다.
+- Studio의 3D 보기는 `thermal.steady3d`, `thermal.transient3d`, `joule.steady3d`,
+  `mechanics.thermoelastic3d` 문서를 실행하고 그 밖의 3D 종류는 거절합니다. 2D 경로는 기계해석·공동·축대칭
+  문서를 거절하고, 재료 영역이 있는 열전도 문서는 영역 한도 안에서만 받습니다. CAD study는 workspace에서만 실행됩니다.
 - VTU 내보내기는 도파 모드를 거절합니다. 정상 열전도·Joule 문서의 flux/Robin 하중 배열은
   내보내며, 복소 공동 장은 `_real`/`_imag` 쌍으로, 탄성·열탄성 변형률·응력은 이름 붙은 스칼라 성분으로 씁니다.
 
