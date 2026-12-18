@@ -75,7 +75,7 @@ runs: every run, and every point of a sweep, replays its whole document.
 | A loft that the pinned kernel cannot skin (acceptance case T-156) | `CAD_LOFT` `kernel` |
 | Loft sections whose centres turn back along the loft | `CAD_LOFT` `order` |
 | A sweep whose profile reaches past a bend's centre; helix turns that overlap | `CAD_SWEEP` `self_intersection`, `helix` `overlap` |
-| The area of an offset disc's face (acceptance case W3) | the kernel's integral is 1.7e-9 relative off, above the corpus's 1e-9; open |
+| The area of a disc's face after an offset (acceptance case W3) | the kernel rebuilds the disc's circle as a spline up to 8.1e-9 mm inside it, so the face is 1.7e-9 relative smaller than the circle's; the corpus checks it at 1e-8 (the user's decision of 2026-12-18) |
 | The bounding box of a body with free-form faces other than helix walls | the kernel's box of the faces' nets; exact only for bodies of helix walls and planes (up to 1.6e-4 mm off on a helix about a tilted axis otherwise) |
 
 ## Meshing, studies and runs: the server
