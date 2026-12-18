@@ -820,9 +820,10 @@ const notice = (text,more='',action=null) => {resultNotice=false;const host=$('f
  if(more){const details=document.createElement('details');details.className='message-more';const summary=document.createElement('summary');summary.textContent='More';const body=document.createElement('span');body.className='message-more-text';body.textContent=more;details.append(summary,body);host.append(' ',details);}};
 // A notice of a failure whose error may carry a CAD refusal (replayCad: reply and doc): the refusal in Studio's own
 // words, English in the text and Korean in data-cad-ko, inside the notice's own sentence (english(reason)), whose
-// Korean comes from korean() with the refusal's Korean put in its place; any other error keeps its message.
+// Korean comes from korean() with the refusal's Korean put in its place; any other error keeps its message. The
+// refusal's "The last valid model is kept." is left out: the notice's own sentence says what is kept.
 const cadFailureNotice = (error,english) => {
- const words=error?.reply?cadRefusal(error.reply,error.doc??null):null;
+ const words=error?.reply?cadRefusal(error.reply,error.doc??null,{kept:false}):null;
  if(!words){notice(english(error?.message??String(error)));return;}
  const mark='\u0001';
  notice(english(words.en));$('file-status').setAttribute('data-cad-ko',korean(english(mark)).replace(mark,()=>words.ko));
