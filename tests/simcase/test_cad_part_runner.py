@@ -286,8 +286,49 @@ def check_reference(run, step):
     assert REF.compare_run(step["reference"], solid) == []
 
 
+def one_instance_assembly(doc, instance):
+    """The part ``doc`` as the one fixed instance ``instance`` of an assembly (contract version 13)."""
+    part = {k: copy.deepcopy(doc[k]) for k in ("next_id", "files", "workplanes", "commands")}
+    return {"format": "openphysics-cad", "version": 15, "kind": "assembly", "name": "Acceptance assembly", "unit": "mm",
+            "next_id": 1000, "parts": [dict(id="partdef1", name="partdef1", **part)],
+            "instances": [{"id": instance, "part": "partdef1"}],
+            "constraints": [{"id": "ac1", "kind": "fixed", "instance": instance}], "materials": [], "bodies": [],
+            "interfaces": [], "conditions": [], "studies": []}
+
+
+def check_replay(run, step):
+    """The replay of the model, or of the model as the one instance ``in_assembly`` of an assembly: accepted, or
+    (open cases of stage 5, MQ10) refused as ``expect`` names, the refusal naming its cause."""
+    doc = one_instance_assembly(run.doc, step["in_assembly"]) if "in_assembly" in step else run.doc
+    expect = step.get("expect") or {}
+    if "code" in expect:
+        error = refused(cad_replay.replay(doc), expect)
+        print(f"{run.case['id']} replay{' in an assembly' if 'in_assembly' in step else ''}: {error.get('code')} "
+              f"{error.get('params')}")
+        return
+    replay(doc)
+
+
 def round_trip(run, step):
     expect = step["expect"]
+    if "code" in expect:
+        # open cases of stage 5 (MQ10): a model the kernel exports but cannot read back; the import's refusal names
+        # its cause (the replay of the model itself is refused, so nothing is compared)
+        exported = run.step_export(run.doc)
+        assert exported.get("ok"), exported
+        listed = run.step_list({"name": "round-trip.step", "text": exported["text"]})
+        assert listed.get("ok") and len(listed["solids"]) == expect["solids"], listed
+        doc = {"format": "openphysics-cad", "version": 9, "name": "Round trip", "unit": "mm", "next_id": 4,
+               "files": [{"id": "file1", "name": "round-trip.step", "sha256": exported["sha256"],
+                          "bytes": exported["bytes"], "text": exported["text"]}],
+               "workplanes": [], "commands": [{"op": "import", "id": "import2", "file": "file1", "body": "body3",
+                                               "item": s["item"], "occurrence": s["occurrence"]}
+                                              for s in listed["solids"]],
+               "materials": [], "bodies": [], "interfaces": [], "conditions": []}
+        error = refused(cad_replay.replay(doc), expect)
+        print(f"{run.case['id']} round trip: exported {exported['bytes']} bytes, read back {error.get('code')} "
+              f"{(error.get('params') or {}).get('reason')}")
+        return
     original = replay(run.doc)
     exported = run.step_export(run.doc)
     assert exported.get("ok"), exported
@@ -403,6 +444,10 @@ def check_mesh(run, step):
     tol = step.get("curve_tolerance_mm")  # the run's optional chord tolerance on curved faces
     expect = step["expect"]
     reply = run.mesh(h, tol)
+    if "code" in expect:  # open cases of stage 5 (MQ10): the mesh route refuses with its cause
+        error = refused(reply, expect)
+        print(f"{run.case['id']} mesh h {h} tol {tol}: {error.get('code')} {error.get('params')}")
+        return reply
     assert reply.get("ok"), {k: reply.get(k) for k in ("code", "params", "refused")}
     solid = cad_replay.replay(run.doc, for_mesh=True, h_mm=h, curve_tolerance_mm=tol)
     assert solid["ok"], solid
@@ -799,7 +844,7 @@ def run_case(case_id):
             else:
                 check_measures(reply, step["geometry"])
         elif op == "check_replay":
-            replay(run.doc)
+            check_replay(run, step)
         elif op == "converge":
             S4.converge(run, {**step, "errors": [resolved(run.doc, e) for e in step["errors"]]})
         elif op == "runner":
