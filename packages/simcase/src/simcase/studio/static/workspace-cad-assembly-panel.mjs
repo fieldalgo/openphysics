@@ -101,8 +101,11 @@ export function mountAssemblyPanels(host,doc,{word,apply,ops=null,state,selectio
  const list=el('ul',{'aria-label':word('Instances','인스턴스')});
  for(const r of rows){
   const pick=el('button',{type:'button','aria-pressed':String(r.id===state.selected),dataset:{instance:r.id}});
-  cadText(pick,{en:`${r.name?`${r.name} (${r.id})`:r.id} · ${r.partName??r.part} · ${r.words.en}`,ko:`${r.name?`${r.name}(${r.id})`:r.id} · ${r.partName??r.part} · ${r.words.ko}`});
-  pick.translate=false;pick.onclick=()=>{if(state.selected===r.id)return;state.selected=r.id;
+  // the instance's and its part's names as written (translate no), the placement in the page's language: the
+  // whole button marked translate no kept its English placement on the Korean page (the language layer skips it)
+  const named=(text)=>{const s=el('span',{className:'cad-instance-name'},text);s.translate=false;return s;};
+  pick.append(named(r.name?`${r.name} (${r.id})`:r.id),' · ',named(r.partName??r.part),' · ',el('span',{className:'cad-instance-placement'},word(r.words.en,r.words.ko)));
+  pick.onclick=()=>{if(state.selected===r.id)return;state.selected=r.id;
    if(onSelect)onSelect(r.id);else{root.remove();mountAssemblyPanels(host,doc,{word,apply,ops,state,selection,faceTables,notice,request});}};
   const del=el('button',{type:'button',dataset:{deleteInstance:r.id},'aria-label':word(`Delete instance ${r.id}`,`인스턴스 ${r.id} 삭제`)},word('Delete','삭제'));
   del.disabled=!has('deleteCadInstance');del.onclick=()=>run('deleteCadInstance',()=>ops.deleteCadInstance(doc,r.id),ASSEMBLY_LABELS.deleteInstance(r.id));
