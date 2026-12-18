@@ -2015,7 +2015,7 @@ pub fn build(
                 }
             }
         }
-        let mut moves: Vec<(u32, Vec3)> = Vec::new();
+        let mut moves: Vec<(u32, Vec3, (usize, usize), [f64; 2])> = Vec::new();
         let mut verts: Vec<_> = shortest.into_iter().filter(|(v, _)| !on_line.contains(v)).collect();
         verts.sort_by_key(|&(v, _)| v);
         for (v, (l, t)) in verts {
@@ -2032,11 +2032,19 @@ pub fn build(
             let moved = [uv[0] + d * angle.cos() / lu, uv[1] + d * angle.sin() / lv];
             let Some((q, ..)) = chart.at(moved) else { continue };
             if chart.inside(&s.cuts[body], face, moved, q) {
-                moves.push((v, q));
+                moves.push((v, q, (body, face), moved));
             }
         }
-        for (v, q) in moves {
+        // A moved sample's cached chart parameters and every cached foot of a side at it no longer
+        // hold: the feet are found again from the moved points, so that deviation_mm measures the
+        // sides where they now lie (MQ8 reported 1.002 times the tolerance from a midpoint taken
+        // after the move against a foot found before it; measured again the side was within it).
+        let moved: std::collections::HashSet<u32> = moves.iter().map(|m| m.0).collect();
+        s.uv.borrow_mut().retain(|k, _| !moved.contains(&k.2));
+        s.feet.borrow_mut().retain(|k, _| !moved.contains(&k.2) && !moved.contains(&k.3));
+        for (v, q, (body, face), uv) in moves {
             s.pool.points[v as usize] = q;
+            s.uv.borrow_mut().insert((body, face, v), uv);
         }
     }
     // Folds: every triangle turns about the outward normal of its surface at its centroid.
