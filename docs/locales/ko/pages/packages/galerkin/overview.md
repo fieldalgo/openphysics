@@ -50,6 +50,7 @@
 | 손실 유전·자성 직육면체 영역과 유한 전도도 벽을 갖는 3D 직육면체 공진기: 복소 주파수와 Q | `solve_material_cavity_box` | [재료 공진기](material_cavity.md) | — |
 | 영역별 손실 재료와 면 태그별 PEC·임피던스 벽을 갖는 외부 메시의 3D 공진기 | `solve_material_cavity` | [재료 공진기, 외부 메시](material_cavity.md#외부-메시) | — |
 | 1차·2차 Nédélec 사면체의 구동 3D 시간 조화 전기장: S 매개변수를 주는 직사각 TE10 포트, 1차 흡수 면, 영역별 손실 유전율 | `galerkin.maxwell3d.solve_time_harmonic_electric_field_3d`, `scattering_matrix_3d` | [계약과 검증](maxwell3d.md) | — |
+| 닫힌 면의 등가 전류로 구한 3D Whitney 장의 방사장: 원거리장 패턴 E_θ·E_φ, 방사 전력, 지향성, 지정 거리의 자유 공간 전계; 모서리 인가 전류 구동 | `galerkin.radiation3d.far_field_pattern_3d`, `radiated_electric_field_3d`, `solve_edge_current_3d` | [계약과 검증](radiation3d.md) | — |
 | 사면체 메시의 정상 3D 열전도, 영역별 열전도율, 외부 열유속·대류 및 유한한 열접촉 | `galerkin.thermal3d.solve_steady_heat_3d` | [계약과 검증](thermal3d.md) | — |
 | 시간 구간별 발열과 유한한 열접촉을 적용하는 3D 과도 열전도 | `galerkin.transient_heat3d.solve_transient_heat_3d` | [입력과 열수지](transient_heat3d.md) | — |
 | 메시가 생기기 전 시간 격자에서 3D 과도 열 풀이의 분해 횟수 | `galerkin.transient_heat3d.transient_heat_3d_factorization_plan` | [구간 길이별 분해](transient_heat3d.md) | — |

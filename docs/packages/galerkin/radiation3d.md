@@ -1,0 +1,187 @@
+# Radiated fields in 3D: far field, radiated power and the field at a distance
+
+[한국어](../../locales/ko/pages/packages/galerkin/radiation3d.md)
+
+`galerkin.radiation3d` turns a 3D time-harmonic Whitney field into what radiates from it:
+
+- the far-field pattern E_θ, E_φ;
+- the radiated power and the directivity;
+- the free-space electric field at a given distance, for example at 3 m.
+
+It takes the field as the edge line integrals of `EdgeSpace3D(mesh)`. These are the
+`electric_field_line_integral` of [`galerkin.maxwell3d`](maxwell3d.md) and of the
+edge-current drive below. Amplitudes follow galerkin's public convention exp(−iωt),
+μ_r = 1, SI units. The absorbing boundaries of `maxwell3d` are not changed.
+
+## API
+
+- `far_field_pattern_3d(mesh, field, *, frequency, enclosed, relative_permittivity=1.0,
+  directions, polar_points=32)` returns `FarFieldPattern3DResult` with these fields:
+  - `directions`: the unit vectors you passed, (N, 3);
+  - `far_field` (V): F = lim r e^(−ik0 r) E, (N, 3) Cartesian, with its phase referred to
+    the coordinate origin;
+  - `far_field_theta`, `far_field_phi` (V): the components of F on θ̂ and φ̂ of each
+    direction. θ is measured from +z and φ from +x; on the z axis φ = 0;
+  - `radiated_power` (W): the integral of |F|²/(2η0) over the sphere. It uses
+    `polar_points` Gauss–Legendre nodes in cos θ and 2·`polar_points` uniform nodes in φ;
+  - `directivity`: 4π|F|²/(2η0 P_rad) in each direction.
+
+  The radiation intensity is U = |F|²/(2η0) in W/sr.
+- `radiated_electric_field_3d(mesh, field, *, frequency, enclosed,
+  relative_permittivity=1.0, points)` returns `RadiatedElectricField3DResult`, with
+  `points` (m) and `electric_field` (N, 3) in V/m. This is the field that the sources
+  inside S radiate into unbounded vacuum, from the full dyadic Green's function, not the
+  far-field approximation. Reflections from the mesh's truncation are not part of it.
+- `solve_edge_current_3d(mesh, *, frequency, relative_permittivity, current,
+  absorbing_faces=None)` returns `EdgeCurrentField3DResult`, with
+  `electric_field_line_integral` (V), `electric_field` (V/m) at the centroids and
+  `input_power` (W). It is a drive for validating and using the radiated-field functions,
+  **not a general source model**. Each entry of `current` (A) is a uniform filament along
+  one mesh edge, from the lower to the higher node id. `current` has shape (num_edges,),
+  or (num_edges, K) to drive K columns with one factorization.
+  - The operator is that of `maxwell3d` without ports, on Whitney edges. Absorbing faces
+    carry the first-order Silver–Müller condition; other exterior faces are perfect
+    conductors.
+  - The load is iωμ0 I_e, since ∫_f W_e·dl = δ_ef.
+  - `input_power` = −½ Re Σ_e x_e conj(I_e).
+  - A current on a conductor edge is refused.
+
+Arguments:
+
+- `field` is the (num_edges,) line-integral array, or a result that has
+  `electric_field_line_integral` of that shape.
+- `frequency` must be the solve's frequency.
+- `enclosed` is a boolean (num_tets,) mask or a list of region names. It marks the
+  tetrahedra inside the equivalence surface S, which is the set of faces between enclosed
+  and other tetrahedra. Every source and scatterer must be enclosed.
+- `relative_permittivity` is given as to the solve. The tetrahedra outside S that touch it
+  must be vacuum.
+
+The following inputs are refused:
+
+- an empty S, or every tetrahedron enclosed;
+- a node of S on the exterior boundary. Enclosed tetrahedra may touch it inside S, for
+  example a scatterer's conductor faces;
+- a tetrahedron that is outside S, touches it, and is not vacuum;
+- a field of the wrong length, or one that is not finite;
+- directions that are not unit vectors;
+- points inside the box of the enclosed tetrahedra grown by the longest edge of the outer
+  layer;
+- text or booleans where numbers are expected.
+
+**Whitney fields only.** The criteria below were run with Whitney (element order 1)
+fields. The line integrals of an `element_order=2` result have the same length, so they
+cannot be told apart and are not refused. Their accuracy here is not validated: the
+consistent flux below uses the Whitney equations.
+
+Limitations:
+
+- The space outside S is free space. A ground plane (images) or a medium outside S is not
+  modeled.
+- There is no conductor loss in `maxwell3d`. Losses come from complex permittivity only.
+
+## Method
+
+On S, with outward normal n, the equivalent currents are J = n×H and M = −n×E, where
+H = ∇×E/(iωμ0). Outside S they radiate
+
+- E_p(r) = ∫_S (n×H)·[iωμ0 𝔾(r, r′) p] + (n×E)·[p × ∇_r G(r − r′)] dS′,
+  with G = e^(ikR)/(4πR) and 𝔾 = (I + ∇∇/k²) G;
+- the far field F = (ik/4π)[η0 A_⊥ + r̂ × B], with A = ∫_S (n×H) e^(−ik r̂·r′) dS′ and
+  B = ∫_S (n×E) e^(−ik r̂·r′) dS′.
+
+Every output is therefore a sum of surface functionals ∫_S (n×H)·w dS and
+∫_S (n×E)·v dS with smooth w and v. Each is evaluated as a volume integral over the outer
+layer L, the non-enclosed tetrahedra that contain an edge of S. It uses the discrete
+extension F = Σ_{e⊂S} c_e W_e with c_e = ∫_e w·dl. The coefficients are in closed form for
+the plane-wave kernels and use 8-point Gauss–Legendre for the Green kernels.
+
+- ∫_S (n×∇×E)·F dS = ∫_L (∇×E·∇×F − k0² E·F) dV. This is the consistent flux: it uses the
+  discrete equations of the edges of S, so no one-sided curl trace is taken.
+- ∫_S (n×E)·F dS = −∫_L (∇×E·F − E·∇×F) dV.
+
+The element integrals are exact. The functional error is O(h²).
+
+For impressed currents inside S, the reflection from the absorbing boundary is a
+source-free field in the domain. Its equivalent currents radiate nothing outside S, so the
+far field does not depend on the boundary distance, but the input power does.
+
+## Validation
+
+The criteria were registered before the code was measured. Name and API amendments, the
+dropped intensity field and the place of the S-boundary refusal were also fixed before
+measuring.
+
+One error was corrected before any comparison was judged: a derivation error in the
+sign of the consistent-flux identity. The first runs used −∫_L(…), so the J part entered
+with the wrong sign; Green's identity gives +∫_L(…). Fixing it is a correction of the
+derivation, not a tuning of the method. The runs before the fix, at n = 6 and 12, gave
+the following (see the results table for the values after the fix):
+
+| | D: e | D: P_rad error | D: directivity error | L: e | L: P_rad error | L: directivity error |
+|---|---|---|---|---|---|---|
+| before the fix, n = 6 | 1.23 | 0.549 | 7.27e-2 | 1.12 | 0.538 | 5.71e-2 |
+| before the fix, n = 12 | 1.22 | 0.557 | 7.48e-2 | 1.11 | 0.546 | 5.36e-2 |
+| after the fix, n = 6 | 8.30e-3 | 5.59e-3 | 5.0e-5 | 1.51e-2 | 1.93e-2 | 1.46e-3 |
+| after the fix, n = 12 | 2.15e-3 | 1.70e-3 | 2.0e-4 | 3.89e-3 | 5.00e-3 | 3.4e-4 |
+
+**Cases.** The wavelength is 1 m, at f = c0/1 m.
+
+- **D:** a uniform 1 A filament on the z axis from z = −0.1 m to 0.1 m (0.2λ).
+- **L:** a uniform 1 A square loop of side 0.2 m in z = 0.
+- **Meshes:** Kuhn boxes [−L/2, L/2]³, all six faces absorbing.
+  - Convergence: L = 0.6 m with n = 6, 12, 18 cells per side (h = λ/10, λ/20, λ/30;
+    1 854, 13 428 and 43 794 edges).
+  - Distance: 0.1 m cells with L = 0.6, 0.8, 1.4 and 1.8 m.
+- **Surfaces:** S_A has centroid max-norm < 0.2 m. S_B has centroid radius < 0.26 m, a
+  staircase sphere.
+
+**References.**
+
+- The exact far field of uniform-current segments, (iωμ0/4π)(N − (N·r̂)r̂), with a sinc
+  factor per segment.
+- The exact power, by a 200 × 400 rule of that closed form: 15.3743 W for D and 22.4183 W
+  for L. The small-size formulas 80π²(l/λ)² and 320π⁴(A/λ²)² give 15.79 W and 24.94 W.
+- The finite-distance field: the textbook dipole field (with its 1/r, 1/r² and 1/r³ terms),
+  integrated along the segment with 200-point Gauss–Legendre.
+
+The pattern error e is the relative L2 norm of the complex vector F − F_exact. It is taken
+over the 16 × 32 Gauss–Legendre (cos θ) × uniform (φ) grid.
+
+`tests/galerkin/test_radiation3d.py` asserts every criterion as registered.
+
+| Id | Criterion | Gate | Result |
+|---|---|---|---|
+| A1 | edge-current matrix vs the maxwell3d terms (curl-curl, mass, Silver–Müller), n = 6 and 12 | same pattern, ≤ 1e-14 | met |
+| A2 | zero current gives an exactly zero field; doubled current gives a doubled field | exact; ≤ 1e-13 | met |
+| A3 | `input_power` > 0, every D/L run | > 0 | met |
+| C1 | D: e at n = 18; order 12 → 18 | ≤ 1.0e-2; ≥ 1.6 | met: 9.64e-4; 1.98 |
+| C2 | D: P_rad relative error at n = 18; order 12 → 18 | ≤ 1.0e-2; ≥ 1.6 | met: 7.83e-4; 1.91 |
+| C3 | D: directivity at (90°, 0), n = 18 | ≤ 1.0e-2 | met: 1.08e-4 |
+| C4 | L: e at n = 18; order 12 → 18 | ≤ 2.0e-2; ≥ 1.6 | met: 1.74e-3; 1.98 |
+| C5 | L: P_rad relative error at n = 18 | ≤ 2.0e-2 | met: 2.24e-3 |
+| S1 | S_A vs S_B at n = 18, pattern / P_rad (D; L) | ≤ 5.0e-3 each | met: 1.39e-3 / 9.6e-4; 1.44e-3 / 1.0e-3 |
+| N1 | D, n = 18: E at 1 m and 3 m in (θ, φ) = (90°, 0), (45°, 30°), (20°, 200°) | ≤ 1.0e-2 | met: at most 3.36e-3 |
+| N2 | D, n = 18: r e^(−ikr) E(1000 m) vs F, same directions | ≤ 1.0e-3 | met: at most 8.91e-4 |
+| E1 | \|P_in − P_loss − P_abc\| / P_in, every run (bookkeeping identity) | ≤ 1e-9 | met: at most 1.9e-14 |
+| E2 | D with ε_r = 2 + 0.5i in a shell, L = 1.8 m: \|P_in − P_loss − P_rad\| / (P_in − P_loss) | ≤ 5.0e-2 | met: 2.28e-2 |
+| B1 | D, g(L) = \|P_in − P_rad\|/P_rad: max(g(1.4), g(1.8)) ≤ 0.5 max(g(0.6), g(0.8)) | as stated | **registered, not met**: 0.0435 > 0.0370 |
+| B2 | D: far field at L = 0.6 vs 1.8 m | ≤ 1.0e-2 | met: 2.38e-3 |
+| R | refusals; a mesh with a conductor hole inside S is accepted (amended before measuring) | as listed | met |
+
+Reported:
+
+- **Orders 6 → 12:** D, e 1.95 and P_rad 1.72; L, e 1.95 and P_rad 1.95.
+- **S1 at n = 12:** D 2.47e-3 / 9.8e-4; L 2.56e-3 / 1.33e-3.
+- **N2:** the gap equals that of the exact field at 1000 m (8.90e-4 at most). It is the
+  physical 1/(kr) remainder, not an error of the method.
+- **B1:** g = 0.031, 0.074, 0.043 and 0.024 at L = 0.6, 0.8, 1.4 and 1.8 m.
+  - g follows the phase of the first-order boundary reflection at the source, not a
+    monotone decay. Its envelope falls but it oscillates, so the registered 2:1 form was
+    not met.
+  - P_in differs from the exact power by 2.5 %, 8.0 %, 3.8 % and 1.8 %.
+  - The far-field pattern error stays at 8.3e-3–9.5e-3 for every L. As expected, the far
+    field does not depend on the boundary distance (B2).
+- **E2 powers:** P_in 23.48 W, P_loss 11.09 W, P_abc 12.39 W, P_rad 12.10 W.
+- **Cost:** at n = 18 (43 794 edges), the factorization took 23 s and the process peaked
+  at 1.8 GB. One far-field pattern with its power grid took 25–50 s.
