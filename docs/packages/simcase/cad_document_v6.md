@@ -654,7 +654,9 @@ implementing tracks.
   0.01 mm (1.04 times the tolerance before this rule, added on 2026-12-18). Every triangle is measured
   once: those there at the first refinement (the kernel's tessellation, or a lattice piece's
   triangles), then each new one. Since `deviation_mm` measures the same points (each side's midpoint
-  and the centroid), it is at most the curve tolerance whenever the sampling settles. A vertex of one body that lies on
+  and the centroid), it is at most the curve tolerance whenever the sampling settles. The reported value
+  uses the same foot as refinement, recomputed after a sample is moved (MQ8 reported 1.002 times the
+  tolerance from a stale foot before 2026-12-18). A vertex of one body that lies on
   another body's edge, on its exact curve, is inserted into that edge, so coincident edges are one
   sampled edge. `deviation_mm` is measured at the side midpoints and centroids and as each side's
   chord sagitta, which is exact at the midpoint on cylinders and spheres and found by a search
