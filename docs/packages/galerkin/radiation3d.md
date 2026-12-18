@@ -165,7 +165,7 @@ over the 16 × 32 Gauss–Legendre (cos θ) × uniform (φ) grid.
 | N2 | D, n = 18: r e^(−ikr) E(1000 m) vs F, same directions | ≤ 1.0e-3 | met: at most 8.91e-4 |
 | E1 | \|P_in − P_loss − P_abc\| / P_in, every run (bookkeeping identity) | ≤ 1e-9 | met: at most 1.9e-14 |
 | E2 | D with ε_r = 2 + 0.5i in a shell, L = 1.8 m: \|P_in − P_loss − P_rad\| / (P_in − P_loss) | ≤ 5.0e-2 | met: 2.28e-2 |
-| B1 | D, g(L) = \|P_in − P_rad\|/P_rad: max(g(1.4), g(1.8)) ≤ 0.5 max(g(0.6), g(0.8)) | as stated | **registered, not met**: 0.0435 > 0.0370 |
+| B1 | D, g(L) = \|P_in − P_rad\|/P_rad: max(g(1.4), g(1.8)) ≤ 0.5 max(g(0.6), g(0.8)) | as stated | **B1 registered, not met (2026-12-18)**: 0.0435 > 0.0370; printed, not asserted |
 | B2 | D: far field at L = 0.6 vs 1.8 m | ≤ 1.0e-2 | met: 2.38e-3 |
 | R | refusals; a mesh with a conductor hole inside S is accepted (amended before measuring) | as listed | met |
 
@@ -175,7 +175,12 @@ Reported:
 - **S1 at n = 12:** D 2.47e-3 / 9.8e-4; L 2.56e-3 / 1.33e-3.
 - **N2:** the gap equals that of the exact field at 1000 m (8.90e-4 at most). It is the
   physical 1/(kr) remainder, not an error of the method.
-- **B1:** g = 0.031, 0.074, 0.043 and 0.024 at L = 0.6, 0.8, 1.4 and 1.8 m.
+- **B1 registered, not met (2026-12-18):** max(g(1.4), g(1.8)) = 0.0435 >
+  0.5·max(g(0.6), g(0.8)) = 0.0370, with g = 0.0307, 0.0741, 0.0435 and 0.0243 at L = 0.6,
+  0.8, 1.4 and 1.8 m. The test prints the registered inequality and does not assert it; the
+  verdict is recorded as not met, not relaxed. It asserts the four measured g values instead,
+  as a post hoc pin of the measured values, not the B1 gate (relative tolerance 1e-6, six
+  orders above the rounding differences between BLAS kernels).
   - g follows the phase of the first-order boundary reflection at the source, not a
     monotone decay. Its envelope falls but it oscillates, so the registered 2:1 form was
     not met.
@@ -224,7 +229,8 @@ Reported:
 | 0.7 | a/4 / 0.125 | 7 967 | 10 366 | 1.15e-1 | 1.61e-1 | 1.039 |
 | 0.7 | a/6 / 0.083 | 25 120 | 31 651 | 5.64e-2 | 5.48e-2 | 1.048 |
 
-- e is not monotone from 0.5 to 0.7 m. The scatterer's response to the boundary
+- Observation, not a gate: e is not monotone over 0.5 > 0.7 > 0.9 m (7.24e-2, 7.29e-2,
+  3.46e-2); it does not fall from 0.5 to 0.7 m. The scatterer's response to the boundary
   reflection oscillates with R_out, as B1 does for the dipole.
 - σ_ext is from the optical theorem, (4π/k) Im(x̂·F(ẑ)). It is a consistency check: σ_ext
   = σ_sca for a lossless sphere.
