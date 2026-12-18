@@ -892,13 +892,15 @@ const materialName = (doc, id) => { const m = (doc?.materials ?? []).find(x => x
 
 /**
  * The message of a refusal {code, params, path} of the CAD worker, the document reader or a Studio
- * editing operation. doc (optional) names the command or workplane at path.
+ * editing operation. doc (optional) names the command or workplane at path. A refusal of an edit ends with
+ * "The last valid model is kept."; options.kept false leaves that sentence out, for a caller whose own
+ * sentence says what is kept (a session, project or recovery that was not opened).
  */
-export function cadRefusal({code, params = {}, path = null} = {}, doc = null) {
+export function cadRefusal({code, params = {}, path = null} = {}, doc = null, {kept: keptModel = true} = {}) {
   const p = params ?? {}, at = cadPathSubject(doc, path);
   const where = at ? [` (${at.en})`, ` (${at.ko})`] : ['', ''];
   const reason = (table, key) => table[key] ?? [String(key ?? 'unknown reason'), String(key ?? '알 수 없는 이유')];
-  const pair = (en, ko, kept = true) => ({en: kept ? `${en} ${KEPT[0]}` : en, ko: kept ? `${ko} ${KEPT[1]}` : ko});
+  const pair = (en, ko, kept = true) => (kept && keptModel ? {en: `${en} ${KEPT[0]}`, ko: `${ko} ${KEPT[1]}`} : {en, ko});
   switch (code) {
     case 'CAD_PLANE_FACE': {
       // version 8: a direction's or an axis's face (cad_document_v8.md section 3)
