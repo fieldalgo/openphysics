@@ -246,6 +246,8 @@ pub struct Unsampled(pub usize, pub usize);
 
 struct Sampler {
     pool: Pool,
+    /// The first triangle whose centroid [`Sampler::refine`] has not measured yet (triangles are only appended).
+    centroids_from: usize,
     cuts: Vec<kernel::Body>,
     sizing: Sizing,
     /// Edge polylines (vertices along the edge), their curves and the face they bound (for refusals).
@@ -792,6 +794,7 @@ impl Sampler {
                     }
                 }
             }
+            todo.extend(self.centroid_splits());
             todo.extend(self.graded_splits());
             todo.sort_by(|x, y| (x.1, x.2).cmp(&(y.1, y.2)));
             todo.dedup_by(|x, y| (x.1, x.2) == (y.1, y.2));
@@ -820,6 +823,37 @@ impl Sampler {
                 return Err(Unsampled(self.pieces[self.tri_piece[t]].face.0, self.pieces[self.tri_piece[t]].face.1));
             }
         }
+    }
+
+    /// The longest side of each new triangle of a curved face whose centroid lies farther from the
+    /// surface than the curve tolerance, measured as the PLC's deviation_mm measures it (the chart's
+    /// foot, else the projection): on a surface curved the same way in both directions a triangle
+    /// whose sides are all within the tolerance can still bulge past it (a spindle torus at 0.01 mm:
+    /// 1.04 times). Longest-edge bisection, as for a side too far from the surface.
+    fn centroid_splits(&mut self) -> Vec<(f64, u32, u32)> {
+        let mut out = Vec::new();
+        let Some(tol) = self.sizing.tolerance else { return out };
+        for t in self.centroids_from..self.tris.len() {
+            if !self.alive[t] {
+                continue;
+            }
+            let Some(surf) = self.pieces[self.tri_piece[t]].surf else { continue };
+            if matches!(surf, Surf::Plane { .. }) {
+                continue;
+            }
+            let tri = self.tris[t];
+            let centroid = (self.p(tri[0]) + self.p(tri[1]) + self.p(tri[2])) / 3.;
+            let Some((q, _)) = self.chart_centroid(surf, tri).or_else(|| surf.project(&self.cuts, centroid)) else { continue };
+            if len(q - centroid) > tol {
+                let (x, y) = (0..3)
+                    .map(|k| (tri[k], tri[(k + 1) % 3]))
+                    .max_by(|p, q| len(self.p(p.1) - self.p(p.0)).total_cmp(&len(self.p(q.1) - self.p(q.0))).then(key(q.0, q.1).cmp(&key(p.0, p.1))))
+                    .expect("a triangle has sides");
+                out.push((len(self.p(y) - self.p(x)), x.min(y), x.max(y)));
+            }
+        }
+        self.centroids_from = self.tris.len();
+        out
     }
 
     /// The segments of a graded polyline ([`Sampler::line_graded`]) too long beside a much shorter
@@ -1359,6 +1393,7 @@ pub fn build(
 ) -> Result<Result<Value, Unsampled>, Error> {
     let size = bodies.iter().map(|b| b.size()).fold(0., f64::max);
     let mut s = Sampler {
+        centroids_from: 0,
         pool: Pool::new((size * 1e-9).max(1e-9)),
         cuts: Vec::new(),
         sizing,
