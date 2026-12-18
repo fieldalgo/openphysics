@@ -1,0 +1,12 @@
+# The miepython reference environment of generate_pec_sphere.py, CPython 3.12 on Linux x86_64.
+# Install into its own virtual environment: python -m pip install --require-hashes --only-binary :all: -r requirements.txt
+llvmlite==0.50.0 \
+    --hash=sha256:d501e5103076b9a14be885d2574dc2f6793171aa54a853d1244e011d476f1399
+miepython==3.4.0 \
+    --hash=sha256:bc8911be845ae9af84be03ed89eeb2ebce61a0aaa53b04460d30d8788b327445
+numba==0.68.1 \
+    --hash=sha256:8b33fee239194b9b6cb9b176f3c2563b94e5882fd846748ad0cf960daeee5406
+numpy==2.5.5 \
+    --hash=sha256:704d819265e5d1064d932968e9ee85fff2103ccc78c05b878c06943ba27b8507
+scipy==1.18.1 \
+    --hash=sha256:f55fa87b6c612ecd6b058f167c53231b1d14e412efe361d3d6e38b3631c73218
