@@ -77,6 +77,10 @@ pub struct RefineStats {
     pub cap_removals: u32,
     /// of cap_removals: those whose star also took the layer around the ring
     pub cap_layers: u32,
+    /// slivers with every vertex fixed (none movable) that are not caps (remove_boundary_slivers)
+    pub bcap_targets: u32,
+    /// of bcap_targets: those whose edge ring was replaced by a star
+    pub bcap_removals: u32,
     /// volume points placed clear of a subfacet that is never split (locked or exempt), in
     /// place of a circumcentre that encroached it or lay beyond it (State::off_locked)
     pub off_locked: u32,
@@ -2037,6 +2041,47 @@ impl State<'_> {
         for (s, (b, d)) in caps {
             if self.try_cap(s, b, d) {
                 self.stats.cap_removals += 1;
+            }
+        }
+    }
+
+    /// Experiment: a sliver (smallest dihedral angle below DIHEDRAL_MIN) inside, with a size,
+    /// none of whose vertices the perturbation or smoothing can move (all on the boundary or an
+    /// interface), caps left by remove_caps included: the ring of each of its edges in turn (longest first) is
+    /// offered to try_cap, which replaces it by the star of one new volume point when the ring
+    /// is closed, of one region, with no subfacet or subsegment through the edge, and the star
+    /// raises the ring's worst (dihedral, q) and keeps V7. The boundary is unchanged.
+    fn remove_boundary_slivers(&mut self) {
+        let mut targets: Vec<[u32; 4]> = Vec::new();
+        for t in 0..self.cx.tets.len() as u32 {
+            if !self.cx.alive[t as usize] || !self.inside[t as usize] || !(self.hsz[t as usize] > 0.0)
+                || self.min_dihedral(t) >= DIHEDRAL_MIN {
+                continue;
+            }
+            let v = self.cx.tets[t as usize];
+            if v.iter().any(|&q| self.movable(q)) {
+                continue;
+            }
+            let mut s = v;
+            s.sort_unstable();
+            targets.push(s);
+        }
+        targets.sort_unstable();
+        self.stats.bcap_targets += targets.len() as u32;
+        for s in targets {
+            let mut edges: Vec<(f64, u32, u32)> = Vec::with_capacity(6);
+            for a in 0..4 {
+                for c in a + 1..4 {
+                    let d = sub3(&self.xyz[s[a] as usize], &self.xyz[s[c] as usize]);
+                    edges.push((-dot(&d, &d), s[a], s[c]));
+                }
+            }
+            edges.sort_by(|x, y| x.partial_cmp(y).unwrap());
+            for (_, b, d) in edges {
+                if self.try_cap(s, b, d) {
+                    self.stats.bcap_removals += 1;
+                    break;
+                }
             }
         }
     }
@@ -4325,6 +4370,7 @@ pub fn refine(plc: &crate::plc::Plc, b: &mut Boundary, opt: RefineOptions, seeds
         st.flip_improve();
     }
     st.remove_caps();
+    st.remove_boundary_slivers();
     st.perturb_slivers();
     st.stats.slivers_left = (0..st.cx.tets.len() as u32)
         .filter(|&t| st.cx.alive[t as usize] && st.inside[t as usize] && st.hsz[t as usize] > 0.0

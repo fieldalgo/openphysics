@@ -566,6 +566,8 @@ fn mesh_plc<'py>(py: Python<'py>, coords: &Bound<'py, PyBytes>, segments: &Bound
     d.set_item("cap_targets", rs.cap_targets)?;
     d.set_item("cap_removals", rs.cap_removals)?;
     d.set_item("cap_layers", rs.cap_layers)?;
+    d.set_item("bcap_targets", rs.bcap_targets)?;
+    d.set_item("bcap_removals", rs.bcap_removals)?;
     d.set_item("off_locked_points", rs.off_locked)?;
     d.set_item("off_locked_tries", rs.off_locked_tries)?;
     d.set_item("inverted_after_rounding", m.repair.inverted)?;
