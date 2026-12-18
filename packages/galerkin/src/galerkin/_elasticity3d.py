@@ -20,6 +20,7 @@ from ._public import refuse_text
 from .assembly3d import assemble_mass_3d
 from .core.checks import finite_scalar, real_array, refuse_live
 from .core.quadrature import triangle_symmetric_rule
+from .core import p1csr
 from .core.tets import refuse_subnormal_volumes, tet_gradients as _tet_gradients
 from .mesh3d import Mesh3D
 from ._tetra_materials import region_property
@@ -480,18 +481,41 @@ def applied_load(mesh, volumes, body_force_density, traction, *, complex_amplitu
 
 
 def stiffness_matrix(mesh, gradients, volumes, shear, lame):
-    """Assemble C acting on the symmetric gradients of the 12 local vector bases."""
-    direct = np.einsum("tai,tbj->taibj", gradients, gradients)
-    swapped = direct.transpose(0, 1, 4, 3, 2)
-    dot = np.einsum("tai,tbi->tab", gradients, gradients)
+    """Assemble C acting on the symmetric gradients of the 12 local vector bases.
+
+    Above ``p1csr.COO_UP_TO`` tetrahedra the element blocks are added straight into the CSR data, a
+    chunk of tetrahedra at a time (``core.p1csr``), so the peak memory is the matrix plus one chunk;
+    up to it through one COO list, as before.
+    """
+    count = len(mesh.tets)
+    shear = np.broadcast_to(shear, (count,))
+    lame = np.broadcast_to(lame, (count,))
     identity = np.eye(3)
-    blocks = ((lame * volumes)[:, None, None, None, None] * direct
-              + (shear * volumes)[:, None, None, None, None]
-              * (swapped + dot[:, :, None, :, None] * identity[None, :, None, :]))
-    indices = (3 * mesh.tets[:, :, None] + np.arange(3)).reshape(-1, 12)
-    return sparse.coo_matrix((blocks.ravel(), (np.repeat(indices, 12, axis=1).ravel(),
-                                                np.tile(indices, (1, 12)).ravel())),
-                             shape=(3 * mesh.num_nodes, 3 * mesh.num_nodes)).tocsr()
+    if count <= p1csr.COO_UP_TO:
+        direct = np.einsum("tai,tbj->taibj", gradients, gradients)
+        swapped = direct.transpose(0, 1, 4, 3, 2)
+        dot = np.einsum("tai,tbi->tab", gradients, gradients)
+        blocks = ((lame * volumes)[:, None, None, None, None] * direct
+                  + (shear * volumes)[:, None, None, None, None]
+                  * (swapped + dot[:, :, None, :, None] * identity[None, :, None, :]))
+        indices = (3 * mesh.tets[:, :, None] + np.arange(3)).reshape(-1, 12)
+        return sparse.coo_matrix((blocks.ravel(), (np.repeat(indices, 12, axis=1).ravel(),
+                                                    np.tile(indices, (1, 12)).ravel())),
+                                 shape=(3 * mesh.num_nodes, 3 * mesh.num_nodes)).tocsr()
+
+    def element(start, stop):
+        g, v = gradients[start:stop], volumes[start:stop]
+        direct = np.einsum("tai,tbj->taibj", g, g)
+        swapped = direct.transpose(0, 1, 4, 3, 2)
+        dot = np.einsum("tai,tbi->tab", g, g)
+        return ((lame[start:stop] * v)[:, None, None, None, None] * direct
+                + (shear[start:stop] * v)[:, None, None, None, None]
+                * (swapped + dot[:, :, None, :, None] * identity[None, :, None, :]))
+
+    pattern = p1csr.NodePattern(mesh.tets, mesh.num_nodes)
+    data, indices, indptr = p1csr.vector_csr(pattern, mesh.tets, element, 144 * count)
+    del pattern
+    return sparse.csr_matrix((data, indices, indptr), shape=(3 * mesh.num_nodes, 3 * mesh.num_nodes))
 
 
 def mass_matrix(mesh, density):

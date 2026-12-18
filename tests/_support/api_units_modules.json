@@ -151,6 +151,7 @@
       "galerkin.core.loads",
       "galerkin.core.materials",
       "galerkin.core.measure",
+      "galerkin.core.p1csr",
       "galerkin.core.pivots",
       "galerkin.core.quadrature",
       "galerkin.core.solve",
