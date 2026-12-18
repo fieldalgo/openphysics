@@ -57,7 +57,9 @@ export function mountSweepResults(host,record,state,{word,runPoint=null,running=
  const choose=el('select',{id:`cad-sweep-name-${key}`,'aria-label':word('Value to show','보일 값')});
  for(const n of names){const o=new Option(`${n}${cadSummaryUnit(n)?` (${cadSummaryUnit(n)})`:''}`,n);o.translate=false;choose.add(o);}
  if(state.name[key])choose.value=state.name[key];
- const graph=el('div',{className:'cad-sweep-graph'}),tableBox=el('div',{});
+ // the points table scrolls inside its own box (a region a keyboard can reach), so that in the narrow settings
+ // panel its headers stay on one line and its last column stays reachable instead of passing the panel's edge
+ const graph=el('div',{className:'cad-sweep-graph'}),tableBox=el('div',{className:'table-scroll cad-sweep-table',tabIndex:0,role:'region','aria-label':word('Points table','점 표')});
  const draw=()=>{
   const name=state.name[key];
   graph.innerHTML=name?lineGraph({[name]:sweepSeries(record,name)},{title:name,yUnit:cadSummaryUnit(name)??'',x:{name:word(pt.en,pt.ko),unit},dots:true}):'';
