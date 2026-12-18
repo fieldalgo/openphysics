@@ -3,9 +3,10 @@
 OpenPhysics is a Python simulation toolkit for electromagnetic fields, heat
 conduction and solid mechanics. It brings finite-element solvers, meshing,
 material models and independent reference solutions into one repository.
-Use the Python APIs directly, run supported models from JSON, or explore 2D
-optical models and heat documents, rectangular or with material regions, in the
-local browser Studio.
+Use the Python APIs directly, run supported models from JSON, or use the local
+browser Studio: 2D optical, heat and Joule documents, 3D models whose heat, Joule
+heating or thermal stress it runs, and dimensioned CAD parts and assemblies with heat,
+electric, Joule and structural studies.
 
 The project is under active development. Each feature has an explicit contract
 and validation scope; the name does not imply a general-purpose coupled
@@ -24,7 +25,8 @@ For an interactive first study, the experimental [Studio workspace](docs/package
 optical cross-section from rectangles, circles and polygons of ten lossless
 materials, inspect its mesh, run modes, compare designs and save or recover a
 session; its steady heat application solves one homogeneous rectangular plate
-with a condition per side. After installing `simcase[studio]` in the configured
+with a condition per side, and it also holds Joule heating on named regions, 3D models
+and dimensioned CAD documents. After installing `simcase[studio]` in the configured
 runtime, launch it with `simcase-studio --workspace`. The `openphysics` command does
 the same; it comes with the `openphysics` distribution, which the workspace quick
 start installs and the source installation below does not. Its Heated silicon waveguide
@@ -52,29 +54,39 @@ electrical heating and mechanical deformation do not run in this workspace's cou
 | Feature | Python API | JSON / CLI | Studio |
 |---|---|---|---|
 | 2D waveguide modes and sweeps | Yes | `em.modes2d` (passive absorption supported) | Yes |
-| 2D electrostatics and scattering | Yes | No | No |
+| 2D electrostatics and scattering | Yes | Electrostatics: `em.electrostatics2d` on a `2d` or `axisymmetric` component; scattering: no | No |
 | 3D cavity: vacuum PEC, lossy materials and walls | Yes | `em.cavity3d` | No |
-| Steady electric conduction | Yes | Homogeneous rectangle | No |
+| Steady electric conduction | Yes | `electric.steady2d`: homogeneous rectangle or material regions | No |
 | Steady heat | Yes | Rectangular `thermal.steady2d` | Dedicated view; workspace heat plate |
 | Transient heat | Yes | Rectangular `thermal.transient2d` | Dedicated views |
 | Heat with material regions | Yes | `thermal.steady2d`, `thermal.transient2d` with shapes | Dedicated views, within region limits |
 | 3D steady heat | Yes | `thermal.steady3d` on a `3d` component | Experimental 3D view; workspace 3D models |
-| 3D transient heat | Yes | `thermal.transient3d` on a `3d` component | No |
-| 3D steady Joule heating | Yes | `joule.steady3d` on a `3d` component, constant σ | No |
-| 3D steady heat→thermal stress | `simcase.run`, `simcase.solve_thermoelastic3d`; solver [`galerkin.solve_thermoelasticity_3d`](docs/packages/galerkin/thermoelasticity3d.md) | `mechanics.thermoelastic3d` on a `3d` component: fixed and roller supports, no loads, size-limited direct solve | No |
-| 3D static elasticity and prescribed-temperature thermoelasticity with optional perfect bonds | [Tetrahedral solids](docs/packages/galerkin/elasticity3d.md) and [thermal stress](docs/packages/galerkin/thermoelasticity3d.md) | No | No |
-| 3D structural modes of a supported solid | [Frequencies and mode shapes](docs/packages/galerkin/structural_modes3d.md) | No | No |
+| 3D transient heat | Yes | `thermal.transient3d` on a `3d` component | Experimental 3D view |
+| 3D steady Joule heating | Yes | `joule.steady3d` on a `3d` component, constant σ | Experimental 3D view |
+| 3D steady heat→thermal stress | `simcase.run`, `simcase.solve_thermoelastic3d`; solver [`galerkin.solve_thermoelasticity_3d`](docs/packages/galerkin/thermoelasticity3d.md) | `mechanics.thermoelastic3d` on a `3d` component: fixed and roller supports, no loads, size-limited direct solve | Experimental 3D view |
+| 3D static elasticity and prescribed-temperature thermoelasticity with optional perfect bonds | [Tetrahedral solids](docs/packages/galerkin/elasticity3d.md) and [thermal stress](docs/packages/galerkin/thermoelasticity3d.md) | [`mechanics.elasticity3d`](docs/packages/simcase/mechanics_elasticity3d.md): supports and loads, no heat | No |
+| 3D structural modes of a supported solid | [Frequencies and mode shapes](docs/packages/galerkin/structural_modes3d.md) | [`mechanics.modes3d`](docs/packages/simcase/mechanics_modes3d.md) | No |
 | Heat transfer through imperfect contact between 3D solids | [Steady state](docs/packages/galerkin/thermal3d.md#finite-thermal-contact-between-solids) · [Heater pulse](docs/packages/galerkin/transient_heat3d.md#finite-thermal-contact-during-a-pulse) | No | No |
-| Forced vibration of a supported 3D solid | [Complex displacement and stress](docs/packages/galerkin/structural_harmonic3d.md) | No | No |
+| Forced vibration of a supported 3D solid | [Complex displacement and stress](docs/packages/galerkin/structural_harmonic3d.md) | [`mechanics.harmonic3d`](docs/packages/simcase/mechanics_harmonic3d.md) | No |
 | Random base vibration of a supported 3D solid | [Response PSD, RMS and effective mass](docs/packages/galerkin/random_vibration3d.md) | No | No |
-| 3D transient heat and quasistatic thermal stress | [Switched heater](docs/packages/galerkin/transient_heater_3d.md) | No | No |
-| Voltage-driven 3D heater with temperature-dependent resistivity | [Coupled transient example](docs/packages/galerkin/temperature_dependent_heater_3d.md) | No | No |
-| Linear elasticity | Yes | Homogeneous rectangle `mechanics.elasticity2d` | No |
-| Steady heat→thermal stress | Yes | Homogeneous rectangle `mechanics.thermoelastic2d` | No |
+| 3D transient heat and quasistatic thermal stress | [Switched heater](docs/packages/galerkin/transient_heater_3d.md) | [`mechanics.transient_thermoelastic3d`](docs/packages/simcase/mechanics_transient_thermoelastic3d.md) | No |
+| Voltage-driven 3D heater with temperature-dependent resistivity | [Coupled transient example](docs/packages/galerkin/temperature_dependent_heater_3d.md) | [`joule.transient3d`](docs/packages/simcase/joule_transient3d.md) | No |
+| Linear elasticity | Yes | `mechanics.elasticity2d`: homogeneous rectangle or material regions | No |
+| Steady heat→thermal stress | Yes | `mechanics.thermoelastic2d`: homogeneous rectangle or material regions | No |
 | Prescribed-temperature and transient heat→mechanics | Yes | No | No |
-| Steady Joule heating | Yes | Homogeneous rectangle, constant or σ(T) | No |
+| Steady Joule heating | Yes | `joule.steady2d`, `joule.temperature2d`: homogeneous rectangle or material regions, constant or σ(T) | Region documents on the Joule routes; workspace Joule application |
+| 3D electrostatics and capacitance | `simcase.run` | [`em.electrostatics3d`](docs/packages/simcase/em_electrostatics3d.md) | No |
+| 2D and axisymmetric magnetostatics | `simcase.run` | [`em.magnetostatics2d`](docs/packages/simcase/em_magnetostatics2d.md) | No |
+| Axisymmetric eddy currents and TM0 ports | `simcase.run` | [`em.eddy_current_axisymmetric`, `em.tm0_axisymmetric`](docs/packages/simcase/em_axisymmetric.md) | No |
+| Driven 3D guide with TE10 ports | `simcase.run` | [`em.driven3d`](docs/packages/simcase/em_driven3d.md) | No |
+| Stokes and Navier–Stokes flow | `simcase.run` | [`flow.stokes2d`, `flow.navier_stokes2d`](docs/packages/simcase/flow2d.md); [`flow.stokes3d`, `flow.navier_stokes3d`](docs/packages/simcase/flow3d.md) | No |
+| 3D acoustics and vibroacoustics | `simcase.run` | [`acoustics.pressure3d`, `acoustics.modes3d`](docs/packages/simcase/acoustics3d.md); [`mechanics.vibroacoustic3d`](docs/packages/simcase/mechanics_vibroacoustic3d.md) | No |
+| 3D linear buckling and transient structural response | `simcase.run` | [`mechanics.buckling3d`](docs/packages/simcase/mechanics_buckling3d.md); [`mechanics.transient3d`](docs/packages/simcase/mechanics_transient3d.md) | No |
+| 3D static piezoelectricity | `simcase.run` | [`piezoelectric.static3d`](docs/packages/simcase/piezoelectric_static3d.md) | No |
+| Dimensioned CAD parts and assemblies | No | No | [Workspace CAD](docs/packages/simcase/cad_support.md): steady and transient heat, electric, Joule, structural and thermo-structural studies, parameter sweeps |
 
-Python-only capabilities do not automatically appear in JSON or Studio.
+Python-only capabilities do not automatically appear in JSON or Studio. Every JSON physics
+type, with its examples, is listed in [simcase's supported documents](docs/packages/simcase/overview.md#supported-documents).
 
 With the optional `simcase[export]` extra, saved results can be written as VTU
 files for ParaView: rectangular steady heat, including flux and convection sides,
@@ -87,21 +99,23 @@ time as a `.pvd` series. See [Viewing in ParaView](docs/packages/simcase/overvie
 
 - Heat→mechanics coupling is one-way: an explicit second Python call with no
   feedback to heat. Fully coupled thermal feedback is not supported.
-- Transient heat has no restart, transient flux/Robin input or automatic coupling.
+- 2D transient heat has no restart, time-dependent flux or convection, or automatic coupling.
 - The steady heat→mechanics workflow does not yet accept the separate
   Robin/flux/traction extensions.
-- Prescribed-temperature and transient heat→mechanics and 2D electrostatics and
-  scattering are Python-only; the mechanics documents cover one homogeneous
-  rectangle with side-constant data (isothermal elasticity, or steady heat then
-  thermal stress), with no regions.
-- 2D heat and mechanics are plane models per unit depth. JSON heat documents
-  set boundary conditions only on the four outer sides of the domain.
+- 2D prescribed-temperature and transient heat→mechanics and 2D scattering are
+  Python-only. The 2D mechanics documents cover a homogeneous rectangle with
+  side-constant data or material regions with named boundaries (isothermal
+  elasticity, or steady heat then thermal stress).
+- 2D heat and mechanics are plane models per unit depth. Rectangular JSON heat
+  documents set boundary conditions on the four outer sides; region documents may
+  also name boundaries of their geometry block.
 - `em.modes2d` supports passive absorption and [PML/leaky/constant-radius modes](docs/packages/simcase/pml_modes.md);
   candidates require independent PML/mesh convergence checks. Variable curvature, nonlinear
   mechanics and geometry sweeps are not supported.
-- Studio opens 3D models and runs `thermal.steady3d` documents in its 3D view; it does not yet
-  run the transient or Joule 3D kinds. It rejects mechanics documents, takes heat documents with
-  material regions only within its region limits, and has no mechanics forms.
+- Studio's 3D view runs `thermal.steady3d`, `thermal.transient3d`, `joule.steady3d` and
+  `mechanics.thermoelastic3d` documents and refuses the other 3D kinds. Its 2D routes refuse
+  mechanics, cavity and axisymmetric documents, and take heat documents with material regions
+  only within its region limits. CAD studies run only in the workspace.
 - The VTU export rejects waveguide modes. Steady heat and Joule documents
   include their flux/Robin load arrays; complex cavity fields are written as
   `_real`/`_imag` pairs; elasticity and thermoelastic strain and stress become
