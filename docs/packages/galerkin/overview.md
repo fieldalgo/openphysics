@@ -109,6 +109,7 @@ references and fixed thresholds.
 | Node and element fields on one mesh, same-mesh transfer and one-way chains between physics (kernel interface) | `galerkin.coupling.Field`, `transfer`, `OneWayChain` | [Contract](coupling.md) | — |
 | Piecewise-constant materials on named mesh regions for steady and transient heat, elasticity, thermoelasticity and both heat-to-mechanics workflows | `{region name: value}` in place of a scalar k, c, Q, E, nu or alpha | [Contract and validation](multimaterial.md) | — |
 | Public-reference benchmarks: Timoshenko (1925) bimetal strip and NAFEMS T4 | existing heat and mechanical stages; references `refsol.bimetal`, `refsol.thermal_convection` | [Validation](public_benchmarks.md) | [public_benchmarks.py](../../../examples/galerkin/public_benchmarks.py) |
+| Published values: NAFEMS LE1, LE10, Schäfer–Turek 2D-1, and a measured Si/Cu strip warpage (Calabretta et al. 2021) | existing P2 plane elasticity, ten-node 3D elasticity and thermoelasticity, Taylor–Hood Navier–Stokes; cases in `tests/galerkin/published_benchmark_cases.py` | [Validation](public_benchmarks.md#published-values-nafems-le1-nafems-le10-schäferturek-2d-1-and-a-measured-warpage) | — |
 
 A private first step of material nonlinearity, Garofalo creep at a material point with its
 consistent tangent, is documented in [creep](creep.md); no public solver uses it yet.
