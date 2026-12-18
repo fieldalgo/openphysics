@@ -635,12 +635,48 @@ def spindle_torus(p):
     return {"volume": V, "faces": {f"{pre}/side/{rim}": A}, "bbox": [-(R + r), -r, -(R + r), R + r, r, R + r]}
 
 
+def spindle_lemon(p):
+    """Open-cases piece of stage 5 (2026-12-18): the inner part of the spindle torus R < r, the disc of radius r
+    about (-R, 0) cut by the axis and its part x >= 0 revolved about y (a lemon; the kernel makes its one face a
+    B-spline). The arc x = -R + r cos t, |t| <= t1 = acos(R / r), sweeps A = 2 pi r (2 r sin t1 - 2 R t1) by Pappus;
+    the region V = 2 pi int_R^r (u - R) 2 sqrt(r^2 - u^2) du, its first moment about the axis, in closed form
+    G(r) - G(R) with G(u) = -2 (r^2 - u^2)^(3/2) / 3 - R (u sqrt(r^2 - u^2) + r^2 asin(u / r)). The box:
+    |x|, |z| <= r - R, |y| <= sqrt(r^2 - R^2)."""
+    R, r, pre, rim = p["major"], p["minor"], p["prefix"], p["rim"]
+    assert 0 < R < r
+    t1 = math.acos(R / r)
+
+    def G(u):
+        return -2 * (r * r - u * u) ** 1.5 / 3 - R * (u * math.sqrt(r * r - u * u) + r * r * math.asin(u / r))
+    V = 2 * PI * (G(r) - G(R))
+    A = 2 * PI * r * (2 * r * math.sin(t1) - 2 * R * t1)
+    a, b = r - R, math.sqrt(r * r - R * R)
+    return {"volume": V, "faces": {f"{pre}/side/{rim}": A}, "bbox": [-a, -b, -a, a, b, a]}
+
+
+def torus_ring(p):
+    """Open-cases piece of stage 5: a whole ring torus about y, major radius R > r: V = 2 pi^2 R r^2,
+    A = 4 pi^2 R r (Pappus), the box |x|, |z| <= R + r, |y| <= r."""
+    R, r = p["major"], p["minor"]
+    assert R > r > 0
+    return {"volume": 2 * PI * PI * R * r * r, "area": 4 * PI * PI * R * r,
+            "bbox": [-(R + r), -r, -(R + r), R + r, r, R + r]}
+
+
+def ball(p):
+    """Open-cases piece of stage 5: a whole sphere of radius r about the origin, whatever its axis:
+    V = 4 pi r^3 / 3, A = 4 pi r^2, the box [-r, r]^3."""
+    r = p["radius"]
+    return {"volume": 4 * PI * r ** 3 / 3, "area": 4 * PI * r * r, "bbox": [-r, -r, -r, r, r, r]}
+
+
 SHAPES = {f.__name__: f for f in (box, box_edges, plate_hole, plate_hole_fillet, plate_hole_deleted, box_offset,
                                   tilted_box, rounded_box, grooved, imported_box, imported_box_edges, imported_box_offset,
                                   shell_box, shell_imported_box, shell_cylinder, fins, plate_holes_circular, boss_mirror, draft_box,
                                   draft_cylinder, slot_slab, hourglass, sweep_tube, sweep_helix,
                                   loft_ruled, loft_wedge, loft_skin_circles, plate_hole_lines,
-                                  revolve_groove, loft_skin_squares, ball_cup, spherical_shell, spindle_torus)}
+                                  revolve_groove, loft_skin_squares, ball_cup, spherical_shell, spindle_torus,
+                                  spindle_lemon, torus_ring, ball)}
 
 
 DEFAULT_CURVE_TOLERANCE_MM = 0.1  # version 9 section 7: the worker samples curved faces to this without one
