@@ -61,3 +61,18 @@ test('the app words session, project and recovery failures through cadFailureNot
  // a later notice drops the Korean of an earlier refusal
  assert.match(app,/host\.removeAttribute\('data-cad-ko'\);host\.textContent = text;/);
 });
+
+test('CAD_MESH_UNSUPPORTED surface with cause display: no size advice, the shape named unsupported; without a cause, as before',()=>{
+ const R=params=>K.cadRefusal({code:'CAD_MESH_UNSUPPORTED',params,path:null},null);
+ const plain=R({reason:'surface',face:FACE}),display=R({reason:'surface',face:FACE,cause:'display'});
+ assert.match(plain.en,/within the element limit\. Try a larger size or curve tolerance/);
+ assert.match(plain.ko,/크기나 곡선 허용오차를 키워 보세요/);
+ for(const [lang,size] of [['en',/larger size|element limit/],['ko',/키워 보세요|요소 한도/]])assert.doesNotMatch(display[lang],size,lang);
+ assert.ok(display.en.includes('face '+FACE)&&display.ko.includes('면 '+FACE),display);
+ assert.match(display.en,/draws no part of it\. This surface shape is not supported/);
+ assert.match(display.ko,/전혀 그리지 못합니다\. 이 곡면 모양은 지원하지 않습니다/);
+ const inst=R({reason:'surface',face:'inst4:'+FACE,cause:'display'});
+ assert.ok(inst.en.includes('inst4:'+FACE)&&inst.ko.includes('inst4:'+FACE));
+ // an unknown cause reads as no cause
+ assert.deepEqual(R({reason:'surface',face:FACE,cause:'other'}),plain);
+});
