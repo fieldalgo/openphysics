@@ -77,6 +77,11 @@ pub struct RefineStats {
     pub cap_removals: u32,
     /// of cap_removals: those whose star also took the layer around the ring
     pub cap_layers: u32,
+    /// volume points placed clear of a subfacet that is never split (locked or exempt), in
+    /// place of a circumcentre that encroached it or lay beyond it (State::off_locked)
+    pub off_locked: u32,
+    /// candidate positions tried for such points
+    pub off_locked_tries: u32,
 }
 
 /// Fewer faces than this in a 2-3 pass are tried without the prescan (flip_passes).
@@ -220,6 +225,10 @@ struct State<'a> {
     size: Option<&'a crate::size::SizeField>,
     /// pile-up count P(N); None only when the largest absolute input coordinate is zero
     pileup: Option<Pileup>,
+    /// tetrahedra (sorted vertices) State::off_locked found no point for: not tried again
+    off_failed: std::collections::HashSet<[u32; 4]>,
+    /// State::cavity stops growing past this many tetrahedra (usize::MAX but in off_locked)
+    cav_limit: usize,
     _p: std::marker::PhantomData<&'a ()>,
 }
 
@@ -788,6 +797,18 @@ fn tri_dist(x: &P3, q: &[P3; 3]) -> f64 {
 fn ekey(a: u32, b: u32) -> (u32, u32) {
     (a.min(b), a.max(b))
 }
+
+/// State::off_locked: no candidate lies closer to a vertex than this times the shortest edge
+/// of the subfacet, whose edges never shrink (so points cannot gather beside it without end)
+const OFF_FLOOR: f64 = 0.25;
+/// State::off_locked: a candidate whose cavity grows past this many tetrahedra is dropped (the
+/// search stops there); the cavities that remove the slivers along a narrow neck reach a few hundred
+const OFF_CAVITY_MAX: usize = 1000;
+/// State::off_locked: at most this many such points per other point of the mesh
+const OFF_BUDGET: f64 = 0.5;
+/// State::off_locked: a subfacet whose shortest edge is below this times the tetrahedron's size is
+/// left (the smallest such ratio met over the part corpus is 0.07)
+const OFF_FEATURE: f64 = 0.05;
 
 fn sub3(a: &P3, b: &P3) -> P3 {
     [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
@@ -2879,6 +2900,9 @@ impl State<'_> {
             }
         }
         while let Some(t) = stack.pop() {
+            if list.len() > self.cav_limit {
+                return list;
+            }
             let v = self.cx.tets[t as usize];
             for i in 0..4 {
                 let k = key(face(&v, i));
@@ -3596,6 +3620,141 @@ impl State<'_> {
         Ok(())
     }
 
+    fn locked_sub(&self, k: &[u32; 3]) -> bool {
+        self.sub.get(k).is_some_and(|l| l.iter().any(|&fi| self.locked_facet[fi as usize]))
+    }
+
+    /// The tetrahedron holding point p, walking from `from`; None when the walk crosses a
+    /// subfacet or leaves the domain, or cycles.
+    fn locate(&mut self, from: u32, p: u32) -> Option<u32> {
+        let mut cur = from;
+        for _ in 0..100_000 {
+            let w = self.cx.tets[cur as usize];
+            let mut moved = false;
+            for i in 0..4 {
+                let f = face(&w, i);
+                if self.orient([f[0], f[1], f[2], p]) < 0 {
+                    let k = key(f);
+                    let u = self.cx.neighbor(cur, &k);
+                    if self.sub.contains_key(&k) || u == NONE || !self.inside[u as usize] {
+                        return None;
+                    }
+                    cur = u;
+                    moved = true;
+                    break;
+                }
+            }
+            if !moved {
+                return Some(cur);
+            }
+        }
+        None
+    }
+
+    /// t's circumcentre encroaches, or lies beyond, the subfacet f, which is never split
+    /// (locked, or exempt near a small angle), so t would stay. Tries points between the
+    /// circumcentre and t's centroid, each pushed along f's inward normal out of f's
+    /// equatorial ball when inside it; the first whose cavity holds t and encroaches no
+    /// subfacet or subsegment is inserted. Ok(false) when none is.
+    fn off_locked(&mut self, t: u32, f: [u32; 3]) -> Result<bool, String> {
+        // only where a poorly shaped tetrahedron would stay: one whose dihedral angles are all
+        // fine is left as before (the radius-edge test alone also flags such tetrahedra)
+        let mut tk = self.cx.tets[t as usize];
+        tk.sort_unstable();
+        if self.off_failed.contains(&tk) || self.min_dihedral(t) >= DIHEDRAL_MIN {
+            return Ok(false);
+        }
+        // budget: these points may make new poorly shaped tetrahedra beside a subfacet whose
+        // edges are themselves tiny (a degenerate input), so their number is bounded by the
+        // other points instead of by the spacing floor alone
+        let off = self.stats.off_locked as usize;
+        if (off as f64) >= OFF_BUDGET * (self.xyz.len() - off) as f64 {
+            return Ok(false);
+        }
+        let v = self.cx.tets[t as usize];
+        let xs = v.map(|x| self.xyz[x as usize]);
+        let Some(c) = circumcentre(xs) else { return Ok(false) };
+        let g = [0, 1, 2].map(|k| (xs[0][k] + xs[1][k] + xs[2][k] + xs[3][k]) / 4.0);
+        let fx = f.map(|x| self.xyz[x as usize]);
+        let (u, w) = (sub3(&fx[1], &fx[0]), sub3(&fx[2], &fx[0]));
+        let nrm = cross(&u, &w);
+        let nn = dot(&nrm, &nrm);
+        if !(nn > 0.0) {
+            return Ok(false);
+        }
+        let (wn, nu) = (cross(&w, &nrm), cross(&nrm, &u));
+        let o = [0, 1, 2].map(|k| fx[0][k] + (dot(&u, &u) * wn[k] + dot(&w, &w) * nu[k]) / (2.0 * nn));
+        let rf = dot(&sub3(&fx[0], &o), &sub3(&fx[0], &o)).sqrt();
+        let mut n = nrm.map(|x| x / nn.sqrt());
+        if dot(&n, &sub3(&g, &o)) < 0.0 {
+            n = n.map(|x| -x);
+        }
+        let emin = (0..4).flat_map(|a| (a + 1..4).map(move |b| (a, b)))
+            .map(|(a, b)| dot(&sub3(&xs[a], &xs[b]), &sub3(&xs[a], &xs[b])).sqrt())
+            .fold(f64::INFINITY, f64::min);
+        // spacing floor from the locked subfacet's own edges, which never shrink: bounds how
+        // many points can gather beside it (emin alone shrinks with every insertion)
+        let fmin = [(0, 1), (1, 2), (2, 0)].iter()
+            .map(|&(a, b)| dot(&sub3(&fx[a], &fx[b]), &sub3(&fx[a], &fx[b])).sqrt())
+            .fold(f64::INFINITY, f64::min);
+        // a subfacet far below the size (a defect of the input, as two facets one rounding
+        // apart from one plane) is left: points beside it shape nothing and start a cascade
+        if fmin < OFF_FEATURE * self.hsz[t as usize] {
+            return Ok(false);
+        }
+        let floor = (0.2 * emin).max(OFF_FLOOR * fmin);
+        let mut cands = Vec::new();
+        for s in [0.25, 0.5, 0.75, 1.0] {
+            let q = [0, 1, 2].map(|k| c[k] + s * (g[k] - c[k]));
+            let d = sub3(&q, &o);
+            let r2 = (1.05 * rf) * (1.05 * rf);
+            if dot(&d, &d) < r2 {
+                let b = dot(&d, &n);
+                let lam = -b + (b * b - (dot(&d, &d) - r2)).max(0.0).sqrt();
+                cands.push([0, 1, 2].map(|k| q[k] + lam * n[k]));
+            }
+            cands.push(q);
+        }
+        for q in cands {
+            self.stats.off_locked_tries += 1;
+            let p = self.new_point(SPoint::vol(q));
+            // the cavity must hold t: a point outside t's circumsphere never removes it, so
+            // skip the (possibly large) cavity search for it
+            if self.g.insphere_sos([v[0], v[1], v[2], v[3], p]) <= 0 {
+                self.drop_point(p);
+                continue;
+            }
+            let Some(found) = self.locate(t, p) else { self.drop_point(p); continue };
+            let pp = self.xyz[p as usize];
+            let wv = self.cx.tets[found as usize];
+            if wv.iter().any(|&x| { let d = sub3(&self.xyz[x as usize], &pp); dot(&d, &d).sqrt() < floor }) {
+                self.drop_point(p);
+                continue;
+            }
+            self.cav_limit = OFF_CAVITY_MAX;
+            let cav = self.cavity(p, &[found], &[]);
+            self.cav_limit = usize::MAX;
+            if cav.len() > OFF_CAVITY_MAX || !cav.contains(&t) || cav.iter().any(|&c| self.cx.tets[c as usize].iter()
+                .any(|&x| { let d = sub3(&self.xyz[x as usize], &pp); dot(&d, &d).sqrt() < floor })) {
+                self.drop_point(p);
+                continue;
+            }
+            let (fs, es) = self.encroached_by(p, &cav);
+            if !fs.is_empty() || !es.is_empty() {
+                self.drop_point(p);
+                continue;
+            }
+            if self.insert(p, &cav, &[])? {
+                self.stats.off_locked += 1;
+                self.stats.volume_points += 1;
+                return Ok(true);
+            }
+            self.drop_point(p);
+        }
+        self.off_failed.insert(tk);
+        Ok(false)
+    }
+
     /// Splits a bad tetrahedron at its circumcentre, unless the point is rejected.
     fn split_tet(&mut self, t: u32) -> Result<(), String> {
         let v = self.cx.tets[t as usize];
@@ -3625,6 +3784,10 @@ impl State<'_> {
                         // beyond a subfacet: split it instead
                         self.drop_point(p);
                         self.stats.rejected += 1;
+                        if (self.locked_sub(&k) || self.subfacet_exempt_r(k, rt)
+                            || v.iter().any(|&x| self.small_angle(x, &k))) && self.off_locked(t, k)? {
+                            return Ok(());
+                        }
                         if self.sub.contains_key(&k) {
                             // the circumcentre lies beyond a subfacet it need not encroach (a
                             // constrained triangulation): near a small angle a large circumradius
@@ -3694,6 +3857,10 @@ impl State<'_> {
                     return Ok(());
                 }
                 return self.split_segment(e);
+            }
+            if (fs.iter().all(|k| self.locked_sub(k)) || self.subfacet_exempt_r(fs[0], rt / std::f64::consts::SQRT_2)
+                || v.iter().any(|&x| self.small_angle(x, &fs[0]))) && self.off_locked(t, fs[0])? {
+                return Ok(());
             }
             if self.subfacet_exempt_r(fs[0], rt / std::f64::consts::SQRT_2) || v.iter().any(|&x| self.small_angle(x, &fs[0])) {
                 self.stats.exempt_faces += 1;
@@ -3993,6 +4160,8 @@ pub fn refine(plc: &crate::plc::Plc, b: &mut Boundary, opt: RefineOptions, seeds
         segq: VecDeque::new(), subq: VecDeque::new(), tetq: BinaryHeap::new(), dihq: BinaryHeap::new(), n: MixedCounters::default(),
         size,
         pileup: None,
+        off_failed: std::collections::HashSet::new(),
+        cav_limit: usize::MAX,
         _p: std::marker::PhantomData,
     };
     // the tetrahedra outside the domain (the rest of the convex hull and the holes) take no
