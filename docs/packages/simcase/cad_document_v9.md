@@ -576,6 +576,16 @@ left out when it is 0; a face on a `bspline` surface never has it. It is a fact 
 not a tolerance: the acceptance corpus relaxes a face's area only where a measure names that face and the
 worker reports `spline_edges` on it (section 11 item 6, W3).
 
+**`display` (added on 2026-12-18, the protocol number unchanged).** A replay that builds the display mesh
+(every replay that is not `--plc`, `--step-export` or `--step-list`, of a part or of an assembly; the
+measures and the face table come in the same reply) is refused with `CAD_WORKER`, `params.reason`
+`display`, when the kernel's tessellation gives some face no triangle (a horn torus, R = r), instead of
+returning a model with a face Studio cannot draw or pick. `params.face` names the first such face, in
+body order and then face table order: its reference (qualified by its instance in an assembly) or its
+`?<body>/<n>` tag. It applies to every document version, as `timeout` does (version 7). Meshing such a
+face is `CAD_MESH_UNSUPPORTED` `surface` (version 6, section 8); a STEP export builds no display mesh
+and writes it.
+
 ## 9. Results and compatibility
 
 **Results.** A run of a version 9 document saves a `cad-steady-heat-v3` record with the version 9
