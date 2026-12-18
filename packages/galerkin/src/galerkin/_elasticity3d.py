@@ -6,7 +6,7 @@ from collections.abc import Mapping
 import numpy as np
 from scipy import sparse
 from scipy.sparse.csgraph import connected_components
-from scipy.sparse.linalg import splu
+from scipy.sparse.linalg import splu as _scipy_splu
 
 from .core.factor_notes import note as _note
 from scipy.spatial import cKDTree
@@ -21,6 +21,14 @@ from .assembly3d import assemble_mass_3d
 from .core.checks import finite_scalar, real_array, refuse_live
 from .core.quadrature import triangle_symmetric_rule
 from .core import p1csr
+from .core.solve import DEFAULT_ORDERING, spd_options
+
+
+def splu(operator, **options):
+    """SuperLU's factor (``scipy.sparse.linalg.splu``); without options, those of a symmetric positive
+    definite matrix (``core.solve.spd_options``: a symmetric ordering, no pivoting). The one place this
+    module factors, so that a caller can watch or replace it."""
+    return _scipy_splu(operator, **(options or spd_options()))
 from .core.tets import refuse_subnormal_volumes, tet_gradients as _tet_gradients
 from .mesh3d import Mesh3D
 from ._tetra_materials import region_property
@@ -72,9 +80,12 @@ def support_reach(nodes, prescribed_dofs):
     return furthest / thickness
 
 
-def _factor(operator):
+def _factor(operator, spd=True):
+    """SuperLU's factor of the supported free block; ``spd``: the block is symmetric positive definite (no
+    spring interface), factored with a symmetric ordering and no pivoting (``core.solve.spd_options``);
+    otherwise with SciPy's default ordering and pivoting, as before."""
     try:
-        return _note(splu(operator))
+        return _note(splu(operator) if spd else splu(operator, permc_spec=DEFAULT_ORDERING))
     except RuntimeError as exc:
         raise ValueError("singular supported elastic system") from exc
 
@@ -690,7 +701,8 @@ class ElasticEquilibrium:
             raise ValueError(_NO_FALLBACK.format(unknowns=unknowns, why="this system cannot be given to the "
                                                  "iteration (a spring interface, or parts joined by less than a face)"))
         else:
-            self.factor = _factor(operator) if self.free.size else None
+            self.factor = (None if not self.free.size else _factor(operator) if self.spring is None
+                           else _factor(operator, spd=False))
 
     def _body_maximum(self, grouped):
         """Free-equation infinity norm on each solid connected by perfect ties."""
