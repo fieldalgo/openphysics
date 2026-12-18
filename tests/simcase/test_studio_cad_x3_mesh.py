@@ -34,7 +34,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from simcase.studio import cad_mesh, cad_replay
+from simcase.studio import cad_limits, cad_mesh, cad_replay
 
 HERE = Path(__file__).parent
 ROOT = HERE.parents[1]
@@ -45,6 +45,10 @@ ITEM = 6534
 #: 12.21 degrees over the sizes below; 1.08 to 2.5 at h 10 and 12 before)
 CORNERS = ("3393", "3410", "5903", "5919")
 CORNER_MIN_ANGLE = 10.0
+#: the band of meshed count over expected count measured on the calibration meshes (cad_limits,
+#: 0.789 to 1.849; the factor is its top). The expected count's surface grading term (cad_stage7c.md
+#: section 3.1) brings X3 into it: 1.14 to 1.37 over h 8 to 20, against 1.88 to 9.78 without it.
+COUNT_BAND = (0.789, cad_limits.ESTIMATE_FACTOR)
 
 
 @pytest.fixture
@@ -106,6 +110,9 @@ def test_x3_meshes(native, h):
     plc = cad_mesh.Plc(solid)
     sizes = cad_mesh.SizeField(prepared["doc"], plc, h)
     ratio = float((volumes / sizes.at(p.mean(axis=1), plc.bodies[0]) ** 3).min())
-    print(f"X3 h {h}: {len(built['tetrahedra'])} tetrahedra, min V/h_loc^3 {ratio:.3e}, "
-          f"corners {[round(curved[f]['min_angle_deg'], 2) for f in CORNERS]}")
+    expected = cad_mesh.estimate_tetrahedra(plc, sizes)
+    count = len(built["tetrahedra"]) / expected
+    print(f"X3 h {h}: {len(built['tetrahedra'])} tetrahedra, expected {expected:.0f} (x {count:.3f}), "
+          f"min V/h_loc^3 {ratio:.3e}, corners {[round(curved[f]['min_angle_deg'], 2) for f in CORNERS]}")
     assert ratio >= cad_mesh.SLIVER_RATIO
+    assert COUNT_BAND[0] <= count <= COUNT_BAND[1]
