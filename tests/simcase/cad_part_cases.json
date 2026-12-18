@@ -26002,7 +26002,8 @@
    "criteria": [
     17
    ],
-   "status": "registered",
+   "status": "wired",
+   "runner": "pytest:tests/simcase/test_cad_part_runner.py::test_case[MQ13]",
    "title": "A torus imported from a STEP file meshes on the torus lattice",
    "start": "c5o_step_torus",
    "steps": [
@@ -26073,7 +26074,7 @@
      }
     }
    ],
-   "expect_text": "A whole ring torus, R = 20, r = 5 about y, as a STEP file the pinned kernel wrote (c5o_torus_r20_r5.step: the circle of radius 5 about (20, 0) on XY revolved about y and exported by the worker's --step-export, deterministic; one TOROIDAL_SURFACE face, #38; the closed solid #40), imported. V = 2 pi^2 R r^2 = 1000 pi^2 = 9869.604401 mm3, A = 4 pi^2 R r = 400 pi^2 = 3947.841760 mm2 (torus_ring), the box [-25, -5, -25, 25, 5, 25]. Meshed at h = 2 and 1 mm, each with the default tolerance and with curve_tolerance_mm 0.01: the face sampled on the lattice (plc_sampling lattice), every triangle of it at least 15 degrees in its smallest angle, deviation_mm within the run's tolerance (0.1 or 0.01 mm), the volume by the existing rule, K2's floor (1e-6) on every run. Face areas are not checked (volume_only): the measures give the volume and the box, and the area above is the kernel's, for reference. Registered on track B's probe on claude/cad5open-worker a88158d0f (open cases of stage 5, 2026-12-18), as a candidate to wire once measured by the acceptance track: deviation_mm 0.0715 and 0.0099 at h 2 (default, 0.01), 0.0188 and 0.0099 at h 1; K2 2.38e-3, 1.70e-4, 1.32e-2 and 1.39e-3; the smallest angle 26.15, 24.98, 25.47 and 24.98 degrees; 10,716, 94,181, 70,237 and 113,676 tetrahedra; the same angles and deviations for the torus tilted by 30 degrees and with its surface frame turned by 37 degrees.",
+   "expect_text": "A whole ring torus, R = 20, r = 5 about y, as a STEP file the pinned kernel wrote (c5o_torus_r20_r5.step: the circle of radius 5 about (20, 0) on XY revolved about y and exported by the worker's --step-export, deterministic; one TOROIDAL_SURFACE face, #38; the closed solid #40), imported. V = 2 pi^2 R r^2 = 1000 pi^2 = 9869.604401 mm3, A = 4 pi^2 R r = 400 pi^2 = 3947.841760 mm2 (torus_ring), the box [-25, -5, -25, 25, 5, 25]. Meshed at h = 2 and 1 mm, each with the default tolerance and with curve_tolerance_mm 0.01: the face sampled on the lattice (plc_sampling lattice), every triangle of it at least 15 degrees in its smallest angle, deviation_mm within the run's tolerance (0.1 or 0.01 mm), the volume by the existing rule, K2's floor (1e-6) on every run. Face areas are not checked (volume_only): the measures give the volume and the box, and the area above is the kernel's, for reference. Registered on track B's probe on claude/cad5open-worker a88158d0f (open cases of stage 5, 2026-12-18), as a candidate to wire once measured by the acceptance track: deviation_mm 0.0715 and 0.0099 at h 2 (default, 0.01), 0.0188 and 0.0099 at h 1; K2 2.38e-3, 1.70e-4, 1.32e-2 and 1.39e-3; the smallest angle 26.15, 24.98, 25.47 and 24.98 degrees; 10,716, 94,181, 70,237 and 113,676 tetrahedra; the same angles and deviations for the torus tilted by 30 degrees and with its surface frame turned by 37 degrees. Wired (2026-12-18) on main 8f4c67f07, the expectation unchanged, as measured by the acceptance track with main's worker and with track B's a88158d0f (the same values) in the order h 2 default, h 2 at 0.01, h 1 default, h 1 at 0.01: deviation_mm 0.0715, 0.0099, 0.0188, 0.0099; K2 2.38e-03, 1.70e-04, 1.32e-02, 1.39e-03; the smallest sampled angle 26.15, 24.98, 25.47, 24.98 degrees; 10,716, 94,181, 70,237, 113,676 tetrahedra; the volume error 0.57, 0.50, 0.53, 0.50 of its bound.",
    "needs": [
     "mesh",
     "curved",
