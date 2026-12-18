@@ -903,6 +903,29 @@ pub struct ModelFace {
     pub centroid_mm: [f64; 3],
     pub kelvin: Option<f64>,
     pub surface: &'static str,
+    /// On a face whose surface is analytic (plane, cylinder, cone, sphere, torus): the number of its boundary
+    /// edges that are B-spline curves (`EdgeCurveKind::Spline`), whose trim [`exact_measure`] cannot hold in
+    /// closed form. Left out when 0 (a face with no such edge, and every B-spline surface), so that such a
+    /// face's entry is unchanged.
+    #[serde(skip_serializing_if = "is_zero")]
+    pub spline_edges: usize,
+}
+
+fn is_zero(n: &usize) -> bool {
+    *n == 0
+}
+
+/// The distinct boundary edges of face `face` that are B-spline curves, when its surface is analytic; else 0.
+pub fn spline_edges(body: &Body, face: usize) -> usize {
+    use kernel::{EdgeCurveKind, FaceSurfaceKind as K};
+    if !matches!(kernel::face_surface_kind(body, face), K::Analytic(_)) {
+        return 0;
+    }
+    let Some(loops) = body.topology().face_edge_loops(face) else { return 0 };
+    let mut edges: Vec<u32> = loops.iter().flatten().map(|&(e, _)| e).collect();
+    edges.sort_unstable();
+    edges.dedup();
+    edges.into_iter().filter(|&e| body.edge_curve(e as usize).is_some_and(|c| matches!(c.kind(), EdgeCurveKind::Spline))).count()
 }
 
 /// The face tables of every body (in the order given), with each condition on its face, and the
@@ -933,6 +956,7 @@ pub fn model_faces(
                 centroid_mm,
                 kelvin: None,
                 surface: surface(&solid.body, index),
+                spline_edges: spline_edges(&solid.body, index),
             });
         }
         tables.push(table);

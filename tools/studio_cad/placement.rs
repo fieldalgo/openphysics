@@ -313,6 +313,9 @@ pub fn replay(doc: Document, request: Option<plc::Request>) -> Result<Value, Err
             let mut row = json!({"index": f.index, "reference": r, "sources": f.sources, "area_mm2": f.area_mm2,
                 "centroid_mm": v3(at(p.motion.as_ref(), Vec3::new(c[0], c[1], c[2]))),
                 "kelvin": r.as_ref().and_then(|r| kelvin.get(r)).copied(), "surface": f.surface});
+            if f.spline_edges > 0 {
+                row["spline_edges"] = json!(f.spline_edges);
+            }
             if let Some(g) = geom[f.index] {
                 row["geometry"] = g.json();
                 row["placed_geometry"] = g.moved(p.motion.as_ref()).json();
