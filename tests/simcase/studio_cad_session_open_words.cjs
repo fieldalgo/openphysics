@@ -12,7 +12,7 @@ test.before(async()=>{K=await import(base+'workspace-cad-ko.mjs');D=await import
 const FACE='body3/revolve2/sketch1/side/ring';
 const horn={format:'openphysics-cad',version:9,name:'Horn torus',unit:'mm',next_id:4,files:[],workplanes:[],commands:[],materials:[],bodies:[],interfaces:[],conditions:[]};
 // the notice of app's cadFailureNotice: the refusal's English in the sentence, its Korean in korean()'s sentence
-const notice=(error,english)=>{const w=error.reply?K.cadRefusal(error.reply,error.doc??null):null;if(!w)return {en:english(error.message)};
+const notice=(error,english)=>{const w=error.reply?K.cadRefusal(error.reply,error.doc??null,{kept:false}):null;if(!w)return {en:english(error.message)};
  const mark='\u0001';return {en:english(w.en),ko:K.korean(english(mark)).replace(mark,()=>w.ko),words:w};};
 
 test('replayCad throws the refusal with its reply and the document',async()=>{
@@ -57,6 +57,7 @@ test('the app words session, project and recovery failures through cadFailureNot
  const app=fs.readFileSync(path.join(__dirname,base,'workspace-app.mjs'),'utf8');
  for(const head of ['Session open failed: ','Project not opened: ','Browser recovery could not be opened: '])
   assert.match(app,new RegExp(`cadFailureNotice\\(e,r=>'${head}'\\+r`),head);
+ assert.match(app,/cadRefusal\(error\.reply,error\.doc\?\?null,\{kept:false\}\)/);
  assert.doesNotMatch(app,/notice\('Session open failed: '\+e\.message\+' Current inputs and results kept\.'\)/);
  // a later notice drops the Korean of an earlier refusal
  assert.match(app,/host\.removeAttribute\('data-cad-ko'\);host\.textContent = text;/);
@@ -75,4 +76,20 @@ test('CAD_MESH_UNSUPPORTED surface with cause display: no size advice, the shape
  assert.ok(inst.en.includes('inst4:'+FACE)&&inst.ko.includes('inst4:'+FACE));
  // an unknown cause reads as no cause
  assert.deepEqual(R({reason:'surface',face:FACE,cause:'other'}),plain);
+});
+
+test('the notice of an open that failed says once what is kept: the refusal\'s "last valid model" sentence is left out',async()=>{
+ const reply={ok:false,code:'CAD_WORKER',params:{reason:'display',face:FACE},path:null,refused:'raw'};
+ const full=K.cadRefusal(reply,horn),bare=K.cadRefusal(reply,horn,{kept:false});
+ assert.ok(full.en.endsWith('The last valid model is kept.')&&full.ko.endsWith('마지막으로 유효한 모델을 유지합니다.'),full);
+ assert.equal(bare.en,full.en.replace(/ The last valid model is kept\.$/,''));
+ assert.equal(bare.ko,full.ko.replace(/ 마지막으로 유효한 모델을 유지합니다\.$/,''));
+ const e=await D.replayCad(horn,async()=>reply).then(()=>null,x=>x);
+ for(const english of [r=>'Session open failed: '+r+' Current inputs and results kept.',r=>'Project not opened: '+r+' The current project is unchanged.',r=>'Browser recovery could not be opened: '+r]){
+  const n=notice(e,english);
+  assert.doesNotMatch(n.en,/last valid model/,n.en);assert.doesNotMatch(n.ko,/마지막으로 유효한 모델/,n.ko);
+ }
+ // a refusal that never carried the sentence is the same either way
+ const mesh={code:'CAD_MESH_UNSUPPORTED',params:{reason:'surface',face:FACE,cause:'display'},path:null};
+ assert.deepEqual(K.cadRefusal(mesh,horn,{kept:false}),K.cadRefusal(mesh,horn));
 });
