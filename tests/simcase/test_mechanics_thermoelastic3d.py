@@ -1008,18 +1008,18 @@ def test_the_size_bound_refuses_above_its_limit_on_every_route_before_any_solve(
             assert message.endswith(words), message
 
 
-def test_the_size_limit_is_340_000_unknowns_by_the_size_check_alone():
-    """MAXIMUM_UNKNOWNS by the real constant (the only place its digits are typed): 113,333 nodes (339,999
-    unknowns) are taken and 113,334 nodes (340,002) refused, through check_size alone, nothing meshed or
+def test_the_size_limit_is_1_500_000_unknowns_by_the_size_check_alone():
+    """MAXIMUM_UNKNOWNS by the real constant (the only place its digits are typed): 500,000 nodes (1,500,000
+    unknowns) are taken and 500,001 nodes (1,500,003) refused, through check_size alone, nothing meshed or
     solved. These are exact counts, not measurements: memory and time are in the docs only."""
     from types import SimpleNamespace
     import simcase.mechanics3d as m3
-    assert m3.check_size(SimpleNamespace(num_nodes=113_333)) is None
+    assert m3.check_size(SimpleNamespace(num_nodes=500_000)) is None
     with pytest.raises(DocumentError) as err:
-        m3.check_size(SimpleNamespace(num_nodes=113_334))
+        m3.check_size(SimpleNamespace(num_nodes=500_001))
     assert (err.value.code, err.value.path) == ("E-MESH-COUNT", "mesh.element_size")
-    assert str(err.value).startswith("mesh.element_size: 113,334 nodes × 3 = 340,002 displacement unknowns; the "
-                                     "limit is 340,000.")
+    assert str(err.value).startswith("mesh.element_size: 500,001 nodes × 3 = 1,500,003 displacement unknowns; the "
+                                     "limit is 1,500,000.")
 
 
 def test_the_size_bound_takes_a_mesh_at_its_limit(monkeypatch):

@@ -317,9 +317,9 @@ heated by its current only. Undo restores them.*라는 알림과 함께 사라�
   않습니다.
 - **풀이**는 정상 열처럼 서버 스레드에서 `simcase.solve_thermoelastic3d`로 하므로 Cancel은 결과를 버립니다.
   메시는 `build_thermal3d_mesh`의 것이므로, 한 형상의 정상·시간 의존·줄·응력 실행은 보관된 메시를 함께 씁니다.
-- **크기.** Studio에는 응력 실행만의 한도가 없습니다. 한도는 엔진의 변위 미지수 경계(3 × 절점, 340,000;
+- **크기.** Studio에는 응력 실행만의 한도가 없습니다. 한도는 엔진의 변위 미지수 경계(3 × 절점, 1,500,000;
   [한계](mechanics_thermoelastic3d.md#한계)) 하나이며, 메시 단계 뒤 어느 풀이보다 먼저 엔진의 문구로 거절합니다:
-  *mesh.element_size: 113,334 nodes × 3 = 340,002 displacement unknowns; the limit is 340,000. Use a
+  *mesh.element_size: 500,001 nodes × 3 = 1,500,003 displacement unknowns; the limit is 1,500,000. Use a
   larger mesh.element_size; the elastic solve's memory and time grow quickly with size and depend on shape.*
   미지수 100,000개를 넘으면 엔진은 반복만으로 풀고, 반복이 풀지 못한 모델은 같은 코드로 엔진의 문구로 거절합니다.
   10 µm의 카드 1(미지수 78,516개)은 전과 같이 풀립니다. 8 µm의 카드 1(미지수 144,828개)은 2026-12-08까지 100,000
