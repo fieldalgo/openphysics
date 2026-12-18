@@ -13,7 +13,7 @@ records and plans do not establish a current pass; resource observations are not
 - [Independent acceptance of 2D elasticity](../packages/galerkin/elasticity2d_independent_validation.md)
 - [Independent acceptance of boundary traction](../packages/galerkin/elasticity_traction_independent_validation.md)
 - [Independent prescribed-temperature mechanical-stage acceptance](../packages/galerkin/prescribed_temperature_thermoelasticity_independent_validation.md)
-- [Public-reference benchmarks: bimetal strip and NAFEMS T4](../packages/galerkin/public_benchmarks.md)
+- [Public-reference benchmarks: bimetal strip, NAFEMS T4, LE1, LE10, Schäfer–Turek 2D-1 and a measured warpage](../packages/galerkin/public_benchmarks.md)
 - [Independent outward-flux and Robin thermal acceptance](../packages/galerkin/thermal_flux_robin_independent_validation.md)
 - [Independent acceptance: steady heat conduction](../packages/galerkin/thermal_independent_validation.md)
 - [Independent steady heat → mechanical workflow acceptance](../packages/galerkin/thermal_mechanical_independent_validation.md)
