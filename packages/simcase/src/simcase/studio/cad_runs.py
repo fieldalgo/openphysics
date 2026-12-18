@@ -26,8 +26,10 @@ from . import cad_heat, cad_limits, cad_measured, cad_memory, cad_mesh, cad_stud
 
 #: the server's time limit for a study run (section 10; the synchronous steady route keeps 180 s)
 TIME_LIMIT_S = 900
-#: finished runs kept for their answers
-MAX_FINISHED = 10
+#: finished runs kept for their answers (cad_stage7d2.md section 6): Studio reads a finished run once, when its
+#: poll sees it done, and keeps the record itself; each kept record is outside the budget of kept results
+#: (TR4's finest level: 43.8 MB), so only the last two are kept
+MAX_FINISHED = 2
 RUN_ID = "cad-"
 
 
@@ -145,6 +147,8 @@ class CadRuns:
         return dict(ok=True, run=run.id)
 
     def _trim(self):
+        """Keep the newest ``MAX_FINISHED`` finished runs (in start order, one run computes at a time); called
+        when a run starts and when one finishes, so that no more are ever held."""
         finished = [r for r in self.runs.values() if r.status != "running"]
         for r in finished[:max(0, len(finished) - MAX_FINISHED)]:
             del self.runs[r.id]
@@ -174,6 +178,8 @@ class CadRuns:
                 return
             run.answer = noted(answer, run.unconfirmed)
             run.status = "done" if answer.get("ok") else "refused"
+        with self.lock:
+            self._trim()
 
     def _steady(self, run, doc, h_mm, curve_tolerance_mm):
         try:
@@ -291,6 +297,8 @@ class CadRuns:
                 run.status = "cancelled"
             else:
                 run.answer, run.status = noted(answer, run.unconfirmed), "done" if answer.get("ok") else "refused"
+        with self.lock:
+            self._trim()
 
     def _points(self, run, doc, sweep, docs, h_mm, curve_tolerance_mm):
         """Each point in the order of ``values``: its checks, meshing (the mesh cache reuses a mesh of the same
