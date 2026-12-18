@@ -869,10 +869,12 @@ HORN_FACE = "body3/revolve2/sketch1/side/ring"
 
 
 def test_a_horn_torus_is_refused_for_meshing_as_a_face_the_worker_cannot_sample(native):
-    """cad_document_v6.md section 8, surface: the kernel's tessellation gives the face no triangle to start from."""
+    """cad_document_v6.md section 8, surface: the kernel's tessellation gives the face no triangle to start from,
+    the one surface cause the refusal names (params.cause display)."""
     for h, tolerance in ((2.0, None), (1.0, 0.01)):
         got = cad_replay.replay(horn_torus(), for_mesh=True, h_mm=h, curve_tolerance_mm=tolerance)
-        assert (got.get("code"), got.get("params")) == ("CAD_MESH_UNSUPPORTED", {"reason": "surface", "face": HORN_FACE}), got
+        assert (got.get("code"), got.get("params")) == (
+            "CAD_MESH_UNSUPPORTED", {"reason": "surface", "face": HORN_FACE, "cause": "display"}), got
 
 
 def test_a_replay_whose_display_mesh_leaves_a_face_undrawn_is_refused_by_name(native):

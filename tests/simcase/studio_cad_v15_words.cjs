@@ -61,5 +61,6 @@ test('CAD_WORKER display: the face the kernel cannot draw, and the last valid mo
  assert.match(t.en,/^The model cannot be shown: the CAD kernel draws no part of face body3\/revolve2\/sketch1\/side\/ring\./);
  assert.match(t.ko,/body3\/revolve2\/sketch1\/side\/ring/);
  assert.match(t.en,/The last valid model is kept\.$/);
- assert.match(both(R('CAD_WORKER',{reason:'display'}),'display without a face').en,/draws no part of face\. /);
+ const none=both(R('CAD_WORKER',{reason:'display'}),'display without a face');
+ assert.match(none.en,/draws no part of a face\. /);assert.match(none.ko,/어느 면을\(를\) 전혀/);
 });
