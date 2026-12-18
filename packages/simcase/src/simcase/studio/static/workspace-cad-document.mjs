@@ -149,7 +149,8 @@ export function changeCadUnit(doc,unit){
 
 export async function replayCad(doc,request){
  const result=await request(CAD_REPLAY,{doc});
- if(!result.ok)throw new Error(result.refused||'CAD replay failed.');
+ // the reply and document go with the error, so that a caller can word the refusal (cadRefusal) in both languages
+ if(!result.ok)throw Object.assign(new Error(result.refused||'CAD replay failed.'),{reply:result,doc});
  return result;
 }
 
