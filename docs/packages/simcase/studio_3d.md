@@ -371,10 +371,10 @@ heat keys, `supports` and `stress_free_temperature`.
   Cancel discards the result. The mesh is `build_thermal3d_mesh`'s, so steady, time-dependent, Joule
   and stress runs of one geometry share the kept mesh.
 - **Size.** Studio has no stress limit of its own. The one limit is the engine's bound on
-  displacement unknowns (3 × nodes, 340,000;
+  displacement unknowns (3 × nodes, 1,500,000;
   [Limitations](mechanics_thermoelastic3d.md#limitations)), refused after the mesh step and before any
-  solve, in the engine's words: *mesh.element_size: 113,334 nodes × 3 = 340,002 displacement
-  unknowns; the limit is 340,000. Use a larger mesh.element_size; the elastic solve's memory and
+  solve, in the engine's words: *mesh.element_size: 500,001 nodes × 3 = 1,500,003 displacement
+  unknowns; the limit is 1,500,000. Use a larger mesh.element_size; the elastic solve's memory and
   time grow quickly with size and depend on shape.* Above 100,000 unknowns the engine solves by
   iteration alone and refuses, in its words and under the same code, a model the iteration does not
   solve. Card 1 at 10 µm (78,516 unknowns) runs as before. Card 1 at 8 µm (144,828 unknowns), which

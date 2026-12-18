@@ -341,8 +341,8 @@ tetrahedron. Absent or `1`, the run is the linear one, unchanged to the bit.
   `minimum_temperature` and `maximum_temperature` are over every dof.
 - **Size**: counted in ten-node unknowns, 3 × every dof, by the [rule of the linear bounds](#limitations) on the
   compact cube solved with ten-node tetrahedra (Limitations). A ten-node mesh has about seven to eight times the
-  dofs of its vertices, so a mesh that runs at `1` can be refused at `2`: "mesh.element_size: 120,983 ten-node dofs × 3 = 362,949 displacement unknowns at element_order 2; the limit
-  is 340,000. Use a larger mesh.element_size or element_order 1; …" (the 10 mm cube at 0.4 mm).
+  dofs of its vertices, so a mesh that runs at `1` can be refused at `2`: "mesh.element_size: 362,595 ten-node dofs × 3 = 1,087,785 displacement unknowns at element_order 2; the limit
+  is 820,000. Use a larger mesh.element_size or element_order 1; …" (the 10 mm cube at 0.27 mm).
 
 ## Run
 
@@ -539,9 +539,12 @@ XS1–XS3 have no flux, so their values did not change.
   this 4-core 15 GiB Linux container, 2026-12-15; other test processes shared the machine for part of the ladder,
   which can lengthen the times, not the memory). Every elastic system factored, the points passed up to 76,386
   ten-node unknowns (16,307 tetrahedra, 2,953 MiB, elastic solve 151 s) and 96,066 used 4,222 MiB: the
-  **factored bound is 76,000** (rounded down). With the iteration alone the memory stayed far below the line
-  (1,477 MiB and 359 s at 362,949 unknowns, the last point run), so the **size bound is 340,000**, the linear
-  kind's, which the rule never exceeds. Up to 76,000 unknowns a run solves as at element_order 1 (the iteration
+  **factored bound is 76,000** (rounded down). With the iteration alone the size bound is set by the same rule
+  on the same cube (`cube SIZE iterated`, 2026-12-18, with the P1 assembly by chunks of the linear bound):
+  362,949 unknowns at 0.4 mm 1,498 MiB and 407 s, 515,775 at 0.35 mm 2,037 MiB and 688 s, 821,868 at 0.3 mm
+  3,194 MiB and 1,346 s, and 1,087,785 at 0.27 mm over both lines (4,235 MiB, 2,017 s for the elastic solve), so
+  the **size bound is 820,000**, below the linear kind's 1,500,000, which the rule never exceeds. (Before,
+  1,477 MiB and 359 s at 362,949 unknowns was the last point run, and the bound was the linear kind's 340,000.) Up to 76,000 unknowns a run solves as at element_order 1 (the iteration
   where it is entered, else the factorization); above it the iteration alone, refused in the words of the linear
   kind with "ten-node dofs" and "element_order 2" when it does not solve the model.
 - No loads yet: no traction, pressure, body force or prescribed nonzero displacement. Only the
@@ -579,10 +582,10 @@ XS1–XS3 have no flux, so their values did not change.
   factorisation's memory and time grow quickly with the mesh, and a refused iteration falls back to
   it, so it sets a bound on what may be factored: **100,000 displacement unknowns** (3 × nodes).
   Up to that count a run solves as just described. Above it a run iterates and never factors (the
-  paragraphs after the first table), up to the size bound of **340,000 displacement unknowns**:
+  paragraphs after the first table), up to the size bound of **1,500,000 displacement unknowns**:
   after meshing and before any solve, on every route, a larger mesh is refused with `E-MESH-COUNT`
-  at `mesh.element_size`: "mesh.element_size: 113,334 nodes × 3 = 340,002 displacement unknowns; the
-  limit is 340,000. Use a larger mesh.element_size; …". The rest of this paragraph and the first
+  at `mesh.element_size`: "mesh.element_size: 500,001 nodes × 3 = 1,500,003 displacement unknowns; the
+  limit is 1,500,000. Use a larger mesh.element_size; …". The rest of this paragraph and the first
   table are about the factored bound. It counts unknowns and is set by the
   costliest shape, a compact cube. A thin part with the same unknowns needs much less (TS5's
   67,475-tetrahedron strip, 44,490 unknowns, factorised its elastic system in 4.6 s, the whole run in
@@ -658,16 +661,41 @@ XS1–XS3 have no flux, so their values did not change.
   unknowns is not (the message above is its refusal), and galerkin's table shows cantilevers of 7:1
   and longer reaching the cap.
 
-  The size bound of **340,000 unknowns** is set by the same rule on the same cube, solved as a run
-  above 100,000 unknowns solves it: 343,332 → 340,000. The first failing points are 423,771
+  The size bound of **1,500,000 unknowns** is set by the same rule on the same cube, solved as a run
+  above 100,000 unknowns solves it, since the P1 elastic stiffness and the mesh's face passes are
+  assembled by chunks ([assembly memory](../galerkin/elasticity3d.md#assembly-memory)): 1,597,632 →
+  1,500,000. The first failing points are 1,697,484 (extrude, 4,350 MiB) and 1,912,869 (meshloom,
+  4,782 MiB); time binds nowhere (889 s for the elastic solve at most). The meshloom points from
+  0.2 mm on exceed the default `mesh.element_count_limit` of 600,000 tetrahedra, which was raised for
+  them, so a document reaches the bound on that route only with that limit raised. Machine: the
+  4-core 15 GiB Linux container of the ten-node ladder, one BLAS thread, one fresh process per point,
+  VmHWM, 2026-12-18. Before that change the same ladder on this machine passes 343,332 unknowns
+  (meshloom, 3,934 MiB) and fails at 394,242 (meshloom, 4,504 MiB) and 519,675 (extrude, 6,184 MiB):
+  the rule then gave the bound of 340,000 that the arm64 laptop's ladder below had set; 343,332 now
+  peaks at 993 MiB.
+
+| route | size | tetrahedra | unknowns 3N | elastic s | run s | peak MiB | |
+|---|---|---|---|---|---|---|---|
+| extrude | 0.25 mm | 983,040 | 519,675 | 178.9 | 187.9 | 1,409 | ✓ |
+| extrude | 0.22 mm | 1,130,496 | 595,725 | 213.9 | 223.7 | 1,578 | ✓ |
+| extrude | 0.2 mm | 1,228,800 | 646,425 | 234.5 | 247.5 | 1,702 | ✓ |
+| meshloom | 0.15 mm | 1,425,439 | 784,545 | 330.8 | 563.3 | 2,028 | ✓ |
+| meshloom | 0.14 mm | 1,744,354 | 952,887 | 478.1 | 760.9 | 2,426 | ✓ |
+| meshloom | 0.13 mm | 2,159,840 | 1,169,397 | 639.2 | 1,056.0 | 2,951 | ✓ |
+| extrude | 0.18 mm | 2,752,512 | 1,422,891 | 691.3 | 718.3 | 3,640 | ✓ |
+| meshloom | 0.12 mm | 2,733,495 | 1,468,809 | 889.2 | 1,385.3 | 3,689 | ✓ |
+| extrude | 0.16 mm | 3,096,576 | 1,597,632 | 803.0 | 832.8 | 4,063 | ✓ |
+| extrude | 0.15 mm | 3,293,184 | 1,697,484 | 862.0 | 894.4 | 4,350 | over 4 GiB |
+| meshloom | 0.11 mm | 3,559,396 | 1,912,869 | 1,277.8 | 1,914.3 | 4,782 | over 4 GiB |
+
+  The bound of 340,000 before (2026-12-08) was set by the same rule on an arm64 laptop: 343,332 →
+  340,000. Its first failing points were 423,771
   (meshloom, 4,439 MiB) and 545,025 (extrude, 4,595 MiB); time binds nowhere (79 s at most). The
   extrude point at 507,000 unknowns passes (3,508 MiB) but lies above the first failing point of
-  the union, so it does not set the bound. This ladder ran on another machine than the table above:
+  the union, so it does not set the bound. That ladder ran on another machine than the first table:
   an arm64 laptop, 16 GiB, macOS, Python 3.12, one BLAS thread, one fresh process per point, peak
-  memory by `ru_maxrss` (macOS has no VmHWM), 2026-12-08; it is not measured on the Linux machine.
-  Every point iterated and none factored. The meshloom points at 0.2 mm and below exceed the default
-  `mesh.element_count_limit` of 600,000 tetrahedra, which was raised for them, so a document reaches
-  the size bound on that route only with that limit raised. Studio's card 1 with solid mechanics,
+  memory by `ru_maxrss` (macOS has no VmHWM), 2026-12-08. Every point iterated and none factored.
+  Studio's card 1 with solid mechanics,
   through `simcase.run` on that laptop: 8 µm (144,828 unknowns) 24.7 s, 1,972 MiB; 7 µm (207,948)
   37.7 s, 2,523 MiB; 6 µm is refused by the tetrahedron limit before meshing.
 

@@ -50,7 +50,7 @@ RIGID_RANK_TOLERANCE = 1e-9
 #: the static kinds' limit on displacement unknowns (3 x nodes), by the rule in
 #: docs/packages/simcase/mechanics_thermoelastic3d.md (Limitations) on the path a mesh this large takes: the
 #: iteration alone, with a refusal when the iteration is not accepted
-MAXIMUM_UNKNOWNS = 340_000
+MAXIMUM_UNKNOWNS = 1_500_000
 #: the largest count the elastic solve may factor, set from a compact cube (the costliest shape for the
 #: factorization) by the same rule. Up to it the static kinds solve as before (the iteration where it is
 #: entered, else the factorization); above it they pass ``direct_fallback=False``. It is also the size bound of
@@ -58,7 +58,7 @@ MAXIMUM_UNKNOWNS = 340_000
 MAXIMUM_FACTORED_UNKNOWNS = 100_000
 #: the same two bounds at element_order 2, counted in ten-node displacement unknowns (3 x every dof), set by the
 #: rule above on the compact cube solved with ten-node tetrahedra (docs, Limitations)
-MAXIMUM_UNKNOWNS_P2 = 340_000
+MAXIMUM_UNKNOWNS_P2 = 820_000
 MAXIMUM_FACTORED_UNKNOWNS_P2 = 76_000
 RESIDUAL_TOLERANCE = 1e-8           # the backstop: max free residual / the thermal load's nodal force scale
 REACTION_SIGN = ("reaction_force: force the support exerts on the body, positive along each axis; a prescribed "
