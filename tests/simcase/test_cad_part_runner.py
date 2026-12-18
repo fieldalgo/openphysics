@@ -842,3 +842,42 @@ def test_the_comment_padding_reaches_the_byte_count():
     marker = b"DATA;\n"
     data = source.replace(marker, marker + b"/*" + b" " * (target - len(source) - len(b"/**/\n")) + b"*/\n", 1)
     assert len(data) == target and data.startswith(b"ISO-10303-21;")
+
+
+def test_area_rel_relaxes_only_the_named_face(native):
+    """The user's decision of 2026-12-18 (W3) as the runner applies it: on W3's replay the worker reports
+    spline_edges on the moved disc (#84, named in area_rel) and on the upper band of the wall group (#102,
+    not named, its area exact). Only the named face takes spline_bounded_area_rel: the band, a listed face
+    and the named face without its spline_edges are each checked at the planar 1e-9."""
+    name = "grooved_top_offset"
+    reply = replay(fixture(name))
+    reply["_doc"] = None
+    rows = table(reply)
+    disc = [f for f in rows if f.get("reference") == "body3/import2/face/84"]
+    bands = [f for f in rows if f.get("reference") == "body3/import2/face/102"]
+    assert [f.get("spline_edges", 0) for f in disc] == [1], disc
+    assert sorted(f.get("spline_edges", 0) for f in bands) == [0, 2], bands
+    check_measures(copy.deepcopy(reply), name)
+
+    def failing(change):
+        bad = copy.deepcopy(reply)
+        change(table(bad))
+        with pytest.raises(AssertionError):
+            check_measures(bad, name)
+
+    def shift(ref, factor, only_spline=False):
+        def change(faces):
+            for f in faces:
+                if f.get("reference") == ref and (not only_spline or f.get("spline_edges", 0)):
+                    f["area_mm2"] *= factor
+        return change
+
+    failing(shift("body3/import2/face/102", 1 - 2e-9, only_spline=True))   # the band with spline_edges 2
+    failing(shift("body3/import2/face/75", 1 - 2e-9))                      # a listed face without splines
+    failing(shift("body3/import2/face/84", 1 - 2e-8))                      # the named face beyond 1e-8
+
+    def unmark(faces):
+        for f in faces:
+            if f.get("reference") == "body3/import2/face/84":
+                f.pop("spline_edges", None)
+    failing(unmark)                                                         # named without the worker's mark
