@@ -279,7 +279,7 @@ Since this stage the expected count is `6.3 × V / h³ + K × G`:
 
 - **G** is the surface grading of the replayed PLC: the sum over each body's boundary triangles of
   `A × (1 / s² − 1 / h_b²) / 2`, where A is the triangle's area, s its longest edge capped at the body's
-  size h_b. It counts the triangles the replayed surface has beyond one triangulated at the size, so a
+  size h_b = min(h, the body's `mesh_size`) of version 6 section 8. It counts the triangles the replayed surface has beyond one triangulated at the size, so a
   face sampled at the size adds nothing. The element check already needs that PLC (version 12
   section 8).
 - **K = 20** tetrahedra per unit of G. On X3 the meshed excess over the volume term is 26.9 to 29.1
@@ -288,14 +288,16 @@ Since this stage the expected count is `6.3 × V / h³ + K × G`:
   small curved features (MQ, MF, T and X3) go from up to 101 times the count down to 0.55 to 1.66
   times. The factor of version 12's calibrated estimate stays 1.85.
 - **With `mesh_size` faces,** the fine triangles of such a face are counted by both G and the octree
-  excess of version 6 section 8, so the larger of the two is added, not their sum.
+  excess of version 6 section 8, so the larger of the two, each summed over all bodies, is added, not
+  their sum.
 - **Not adopted:** a term proportional to the number of boundary triangles B. Track B's explanatory fit
   on X3, 3.7 to 3.9 per triangle, over-counts the planar faces that are already triangulated at the
   size: with 3.8, 87 of 176 corpus meshes fall below 0.70 times the count.
 - **Open:** two coarse plain boxes (PR11 at h 5, EL4 at h 4) mesh to 2.21 to 2.24 times the count with
   or without G, and H4 at h 2 to 1.92 times (2.05 without G). Applying the coverage rule (every measured
   run at most 0.95 of the calibrated estimate) to the whole corpus would need a factor of about 2.36.
-  That is decided separately.
+  That is decided separately. The term also over-counts: 12 meshes fall below 0.70 times the count,
+  the lowest MQ12 at h 2 (0.55 times), all far below the element limit.
 
 The term raises the count that `CAD_MESH_LIMIT` `elements` compares with 600 000. A registered case
 that the new count would refuse is reported to the coordinator before the change lands. With K = 20
