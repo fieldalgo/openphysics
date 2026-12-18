@@ -8,6 +8,9 @@
 해당 커밋의 CI 로그와 artifact에서 확인하세요. 과거 기록이나 실행 계획은 현재 코드의
 통과를 뜻하지 않으며, 자원 관측은 성능 보장이 아닙니다.
 
+[등록 후 미충족 또는 판정 불가인 기준](registered-not-met.md)은 패키지 문서의 그런 항목을 절 링크와 함께
+한곳에 모읍니다.
+
 ## galerkin 수용 검증·기준해
 
 - [2D 탄성의 독립 수용 검증](../packages/galerkin/elasticity2d_independent_validation.md)
