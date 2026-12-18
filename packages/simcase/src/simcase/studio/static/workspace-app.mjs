@@ -51,7 +51,7 @@ import {CAD_BLANK,CAD_CARD,blankCadDocument,isCadDocument,rectangleDocument,repl
 import {importStepFile,exportStepFile} from './workspace-cad-import.mjs';
 import {contactSavePrompt} from './workspace-cad-contacts.mjs';
 import * as cadFeatureOps from './workspace-cad-features.mjs';
-import {cadRefusal} from './workspace-cad-ko.mjs';
+import {cadRefusal,korean} from './workspace-cad-ko.mjs';
 import {BLANK3D,blankDocument} from './workspace-sketch-solid.mjs';
 import {CARD3D,CARDS3D,NOT_SAVED_NOT_REPLACED,OTHER_CARD_ACTION,card3dOf,fileHeading,freshCard,newTabUrl,openOtherQuestion} from './workspace-model3d.mjs';
 import {model3dRecoveryStore,loadModel3dRecovery,readModel3dRecovery,model3dRecoveryMake,notKeptText,model3dRecoveryWanted,model3dStamp,model3dRecordExtra,model3dFooter,restoredModel3dText,model3dReviewWords,model3dOfferItem} from './workspace-model3d-recovery.mjs';
@@ -814,10 +814,19 @@ function loadContext(){return JSON.stringify({notebook:notebookStamp(),revision:
 let resultNotice=false;
 // more: optional words shown behind More after the line (one short line, the rest on request).
 // action: {label, data, run}, a button after the text (e.g. Show Run 1), whose data-* attributes are data
-const notice = (text,more='',action=null) => {resultNotice=false;const host=$('file-status');host.textContent = text;
+const notice = (text,more='',action=null) => {resultNotice=false;const host=$('file-status');host.removeAttribute('data-cad-ko');host.textContent = text;
  // one action, or a list of them (run retention: the drop swap and Keep Run N's fields after one result)
  for(const one of [action].flat().filter(Boolean)){const button=document.createElement('button');button.type='button';button.className='message-action';button.textContent=one.label;for(const [k,v] of Object.entries(one.data||{}))button.dataset[k]=v;button.onclick=()=>one.run();host.append(' ',button);}
  if(more){const details=document.createElement('details');details.className='message-more';const summary=document.createElement('summary');summary.textContent='More';const body=document.createElement('span');body.className='message-more-text';body.textContent=more;details.append(summary,body);host.append(' ',details);}};
+// A notice of a failure whose error may carry a CAD refusal (replayCad: reply and doc): the refusal in Studio's own
+// words, English in the text and Korean in data-cad-ko, inside the notice's own sentence (english(reason)), whose
+// Korean comes from korean() with the refusal's Korean put in its place; any other error keeps its message.
+const cadFailureNotice = (error,english) => {
+ const words=error?.reply?cadRefusal(error.reply,error.doc??null):null;
+ if(!words){notice(english(error?.message??String(error)));return;}
+ const mark='\u0001';
+ notice(english(words.en));$('file-status').setAttribute('data-cad-ko',korean(english(mark)).replace(mark,()=>words.ko));
+};
 function announceResult(text,action=null){notice(text,'',action);resultNotice=true;}
 // Round 21 (W2): after a result dropped Run N, Messages offers [Keep Run N, drop Run M (…) instead]
 // when another unpinned run exists besides the new result (M: the oldest such run). The button works
@@ -1380,7 +1389,7 @@ async function recoverModel3d(earlier=null){
  if(!read.offer&&Number.isInteger(earlier)){notice(read.message||'That earlier 3D copy is no longer kept in this browser.');loadModel3dEarlier();return;}
  if(!read.offer){m3Offer=null;$('recover-model3d').disabled=true;notice(read.message||'No 3D model is kept in this browser.');return;}
  const session=read.offer.session,from=card3dOf(session.document),title=fileHeading(session.document,CARD3D.title);
- try{await checkCadSession(session);}catch(e){notice('Browser recovery could not be opened: '+e.message);return;}
+ try{await checkCadSession(session);}catch(e){cadFailureNotice(e,r=>'Browser recovery could not be opened: '+r);return;}
  guardLeave(title,'model3d',()=>{if(!leaveMultiphysics())return;fileScope++;projectId(m3Key());
   // R3 (4.6): the project file the record was saved to comes back, as a 2D restore names it (restoreProjectFile), so
   // the next record says how it compares with that file
@@ -2671,7 +2680,7 @@ async function openProjectFile(file){
   if(solverBusy||pendingJob||multiView.busy())throw new Error('A calculation started while reading the file.');
   const read=loaded.value;
   guardLeave(file.name,false,()=>{applyOpenedProject(read,file.name).catch(e=>notice('Project open failed: '+e.message));});
- }catch(e){notice('Project not opened: '+e.message+' The current project is unchanged.');}
+ }catch(e){cadFailureNotice(e,r=>'Project not opened: '+r+' The current project is unchanged.');}
 }
 async function applyOpenedProject(read,fileName){
  const ws=read.models.find(m=>m.kind==='workspace'),mp=read.models.find(m=>m.kind==='multiphysics'),solid=read.models.find(m=>m.kind==='model3d');
@@ -2728,7 +2737,7 @@ $('session-file').onchange=async event=>{const file=event.target.files[0];event.
  if(session.application==='multiphysics'){requestMultiphysicsSession(session,{label:file.name,source:'file',opener:$('open-session')});return;}
  if(session.application==='model3d'){guardLeave(file.name,'model3d',()=>{if(!leaveMultiphysics())return;m3Store.keepPrevious();projectId(m3Key());const from=card3dOf(session.document);m3View.openSession(session,{asTitle:fileHeading(session.document,file.name),card:from?.id??null});m3Slot().savedRuns=m3RunIds();m3Slot().savedMapless=null;notice(`Opened ${file.name}: the 3D model, checked again by the server; nothing was run.`);});return;}
  requestLoad(session.input,{session,label:file.name,fileName:file.name,opener:$('open-session'),newProject:true});
-}catch(e){notice('Session open failed: '+e.message+' Current inputs and results kept.');}};
+}catch(e){cadFailureNotice(e,r=>'Session open failed: '+r+' Current inputs and results kept.');}};
 
 let pendingJob=null;
 let jobPhase='idle',jobOperation=0,jobResumeBlocked=false;
