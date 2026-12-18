@@ -1779,15 +1779,31 @@ impl Features {
                 Err(plc::Unsampled(k, face)) => Err(refuse(name(k, face))),
             };
         }
-        for ((_, solid), b) in bodies.iter().zip(out.iter_mut()) {
+        for (k, ((_, solid), b)) in bodies.iter().zip(out.iter_mut()).enumerate() {
             let mesh = solid
                 .body
                 .mesh(&kernel::MeshTolerance::chord(0.01))
                 .map_err(|e| e.to_string())?;
+            if let Some(face) = undrawn(mesh.tri_face.iter().map(|&f| f as usize), tables[k].iter().map(|f| f.index)) {
+                return Err(undrawn_error(name(k, face)));
+            }
             b["mesh"] = json!({"vertices_mm":mesh.positions,"triangles":mesh.triangles,"owners":mesh.tri_face,
                 "edges_mm":mesh.edges,"edge_faces":mesh.edge_faces});
         }
         reply["bodies"] = json!(out);
         Ok(reply)
     }
+}
+
+/// Contract version 9 section 8 (`display`): the first face, of the given kernel faces, to which the display
+/// mesh (the kernel's tessellation) gives no triangle, as on a horn torus (R = r).
+pub fn undrawn(owners: impl Iterator<Item = usize>, faces: impl Iterator<Item = usize>) -> Option<usize> {
+    let drawn: HashSet<usize> = owners.collect();
+    faces.into_iter().find(|f| !drawn.contains(f))
+}
+
+/// The refusal of a replay whose display mesh leaves `face` (its reference or `?<body>/<n>` tag) undrawn.
+pub fn undrawn_error(face: String) -> Error {
+    Error::coded("CAD_WORKER", format!("The kernel's display mesh has no triangle on face {face}."))
+        .with_params(json!({"reason": "display", "face": face}))
 }

@@ -875,6 +875,13 @@ def test_a_horn_torus_is_refused_for_meshing_as_a_face_the_worker_cannot_sample(
         assert (got.get("code"), got.get("params")) == ("CAD_MESH_UNSUPPORTED", {"reason": "surface", "face": HORN_FACE}), got
 
 
+def test_a_replay_whose_display_mesh_leaves_a_face_undrawn_is_refused_by_name(native):
+    """cad_document_v9.md section 8, display: the kernel's display mesh gives the horn torus's face no triangle, so
+    the replay is refused with CAD_WORKER, reason display and the face, not returned with a face Studio cannot draw."""
+    got = cad_replay.replay(horn_torus())
+    assert (got.get("code"), got.get("params")) == ("CAD_WORKER", {"reason": "display", "face": HORN_FACE}), got
+
+
 def test_the_comment_padding_reaches_the_byte_count():
     source = (ROOT / "tests/simcase/data/cad_step/box_mm.step").read_bytes()
     target = 10485761

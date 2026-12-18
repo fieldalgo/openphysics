@@ -499,9 +499,12 @@ pub fn replay(doc: Document, request: Option<plc::Request>) -> Result<Value, Err
     }
     // The display mesh: each part body's mesh once, moved per instance.
     let mut meshes: HashMap<(usize, usize), Value> = HashMap::new();
-    for (p, b) in placed.iter().zip(out.iter_mut()) {
+    for (k, (p, b)) in placed.iter().zip(out.iter_mut()).enumerate() {
         if !meshes.contains_key(&(p.part, p.body)) {
             let mesh = replayed[p.part].part.bodies[p.body].1.body.mesh(&kernel::MeshTolerance::chord(0.01)).map_err(|e| e.to_string())?;
+            if let Some(face) = features::undrawn(mesh.tri_face.iter().map(|&f| f as usize), tables[k].iter().map(|f| f.0)) {
+                return Err(features::undrawn_error(name(k, face)));
+            }
             meshes.insert((p.part, p.body), json!({"vertices_mm": mesh.positions, "triangles": mesh.triangles,
                 "owners": mesh.tri_face, "edges_mm": mesh.edges, "edge_faces": mesh.edge_faces}));
         }
