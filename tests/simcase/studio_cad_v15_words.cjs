@@ -55,3 +55,11 @@ test('CAD_TRANSFER bodies: the bodies in one mesh only',()=>{
  assert.equal(w.en,'The electric mesh and the heat mesh of this run do not hold the same bodies (body5, body6), so no field can move between them. Nothing was saved.');
  assert.equal(w.ko,'이 실행의 전기 메시와 열 메시가 같은 몸체를 담고 있지 않아(body5, body6) 둘 사이에 장을 옮길 수 없습니다. 아무것도 저장하지 않았습니다.');
 });
+
+test('CAD_WORKER display: the face the kernel cannot draw, and the last valid model kept (version 9 section 8)',()=>{
+ const t=both(R('CAD_WORKER',{reason:'display',face:'body3/revolve2/sketch1/side/ring'}),'display');
+ assert.match(t.en,/^The model cannot be shown: the CAD kernel draws no part of face body3\/revolve2\/sketch1\/side\/ring\./);
+ assert.match(t.ko,/body3\/revolve2\/sketch1\/side\/ring/);
+ assert.match(t.en,/The last valid model is kept\.$/);
+ assert.match(both(R('CAD_WORKER',{reason:'display'}),'display without a face').en,/draws no part of face\. /);
+});
