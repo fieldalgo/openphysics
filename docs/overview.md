@@ -71,7 +71,7 @@ mesh and slab-mode checks that tell you whether to trust them.
 | Stokes and Navier–Stokes flow | `simcase.run` | [`flow.stokes2d`, `flow.navier_stokes2d`](packages/simcase/flow2d.md); [`flow.stokes3d`, `flow.navier_stokes3d`](packages/simcase/flow3d.md) | No |
 | 3D acoustics and vibroacoustics | `simcase.run` | [`acoustics.pressure3d`, `acoustics.modes3d`](packages/simcase/acoustics3d.md); [`mechanics.vibroacoustic3d`](packages/simcase/mechanics_vibroacoustic3d.md) | No |
 | 3D linear buckling and transient structural response | `simcase.run` | [`mechanics.buckling3d`](packages/simcase/mechanics_buckling3d.md); [`mechanics.transient3d`](packages/simcase/mechanics_transient3d.md) | No |
-| 3D static piezoelectricity | `simcase.run` | [`piezoelectric.static3d`](packages/simcase/piezoelectric_static3d.md) | No |
+| 3D piezoelectricity: static, natural frequencies, harmonic response | [Static, modes and harmonic](packages/galerkin/piezoelectric3d.md) | Static only: [`piezoelectric.static3d`](packages/simcase/piezoelectric_static3d.md) | No |
 | Dimensioned CAD parts and assemblies | No | No | [Workspace CAD](packages/simcase/cad_support.md): steady and transient heat, electric, Joule, structural and thermo-structural studies, parameter sweeps |
 
 Python-only capabilities do not automatically appear in JSON or Studio. Every JSON physics

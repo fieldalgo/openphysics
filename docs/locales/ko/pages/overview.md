@@ -67,7 +67,7 @@ Python API를 직접 호출하거나, 지원하는 모델을 JSON으로 실행�
 | Stokes·Navier–Stokes 유동 | `simcase.run` | [`flow.stokes2d`, `flow.navier_stokes2d`](packages/simcase/flow2d.md); [`flow.stokes3d`, `flow.navier_stokes3d`](packages/simcase/flow3d.md) | 미지원 |
 | 3D 음향과 진동음향 | `simcase.run` | [`acoustics.pressure3d`, `acoustics.modes3d`](packages/simcase/acoustics3d.md); [`mechanics.vibroacoustic3d`](packages/simcase/mechanics_vibroacoustic3d.md) | 미지원 |
 | 3D 선형 좌굴과 과도 구조 응답 | `simcase.run` | [`mechanics.buckling3d`](packages/simcase/mechanics_buckling3d.md); [`mechanics.transient3d`](packages/simcase/mechanics_transient3d.md) | 미지원 |
-| 3D 정적 압전 | `simcase.run` | [`piezoelectric.static3d`](packages/simcase/piezoelectric_static3d.md) | 미지원 |
+| 3D 압전: 정적, 고유진동수, 조화 응답 | [정적·모드·조화](packages/galerkin/piezoelectric3d.md) | 정적만: [`piezoelectric.static3d`](packages/simcase/piezoelectric_static3d.md) | 미지원 |
 | 치수 CAD 부품과 조립체 | 미지원 | 미지원 | [workspace CAD](packages/simcase/cad_support.md): 정상·과도 열, 전기, Joule, 구조·열-구조 study, 매개변수 sweep |
 
 Python 전용 기능이 JSON이나 Studio에도 자동으로 제공되는 것은 아닙니다. 모든 JSON physics
