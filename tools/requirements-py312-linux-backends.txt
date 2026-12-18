@@ -5,7 +5,7 @@
 #   python -m pip install --index-url https://download.pytorch.org/whl/cpu torch==2.14.1+cpu
 #   python -m pip install -r tools/requirements-py312-linux-backends.txt
 # sympy, mpmath, typing-extensions and setuptools are pinned in requirements-py312-linux.txt.
-filelock==4.2.4
+filelock==4.3.0
 fsspec==2026.9.0
 jax==0.12.0.1
 jaxlib==0.12.0.1
