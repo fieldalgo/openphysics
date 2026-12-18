@@ -99,7 +99,7 @@ jobs:
           # rather than the older copies the CPU index mirrors. The assertion
           # below catches the day the CPU index lags behind PyPI.
           python -m pip install --extra-index-url https://download.pytorch.org/whl/cpu \
-            -e "packages/galerkin[test,figures,jax,torch,crosscheck]" \
+            -e "packages/galerkin[test,figures,jax,torch,amg,crosscheck]" \
             -e "packages/galerkin-refsol[test]" \
             -e "packages/meshine[test,plot]" \
             -e "packages/meshloom[test]" \
