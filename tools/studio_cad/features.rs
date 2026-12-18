@@ -1763,9 +1763,12 @@ impl Features {
                 return Err(Error::coded("CAD_MESH_UNSUPPORTED", "The contact area of two bodies cannot be computed.")
                     .with_params(json!({"reason":"contact","bodies":[ids[c.a], ids[c.b]]})));
             }
-            let refuse = |face: String| {
-                Error::coded("CAD_MESH_UNSUPPORTED", format!("The worker cannot sample face {face} for meshing."))
-                    .with_params(json!({"reason":"surface","face":face}))
+            let refuse = |face: String, cause: Option<&str>| {
+                let mut params = json!({"reason":"surface","face":face});
+                if let Some(cause) = cause {
+                    params["cause"] = json!(cause);
+                }
+                Error::coded("CAD_MESH_UNSUPPORTED", format!("The worker cannot sample face {face} for meshing.")).with_params(params)
             };
             // PLC version 2 (contract version 6, section 8), curved edges and faces sampled.
             let request = request.expect("a meshing request");
@@ -1776,7 +1779,7 @@ impl Features {
                     reply["plc"] = built;
                     Ok(reply)
                 }
-                Err(plc::Unsampled(k, face)) => Err(refuse(name(k, face))),
+                Err(plc::Unsampled(k, face, cause)) => Err(refuse(name(k, face), cause)),
             };
         }
         for (k, ((_, solid), b)) in bodies.iter().zip(out.iter_mut()).enumerate() {
