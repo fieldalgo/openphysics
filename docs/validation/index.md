@@ -8,6 +8,9 @@ Validation records describe independent references, fixed thresholds and measure
 scope. Check the exact commit’s CI logs and artifacts for its pass status. Historical
 records and plans do not establish a current pass; resource observations are not performance guarantees.
 
+[Registered criteria not met or not decidable](registered-not-met.md) lists every such item of
+the package pages in one place, with links to their sections.
+
 ## galerkin acceptance and references
 
 - [Independent acceptance of 2D elasticity](../packages/galerkin/elasticity2d_independent_validation.md)
