@@ -368,11 +368,19 @@ derivation.
   elsewhere, so a check for near-cocircular samples is an open item for a later stage), and every
   deviation of T3 to T5 stays within 0.1 mm with every smallest angle above 22 degrees; the 19
   profiles are not measured again. Stage 5d (case MQ4, a target of 1e-4) left T4 open: the mesher
-  inserts no interior point in these cones (every candidate encroaches a locked surface facet, 3,564
-  rejected on T4's neck at h 2 and 0.01 mm), so their slivers are those of the surface samples. A
-  larger seam jitter (0.45 to 0.7 of the gap) lifted T4 to 1.3e-4 to 1.7e-4 but dropped other cones
-  to 3.9e-6 to 3.4e-5, so it was not adopted; inserting interior points away from locked facets is
-  an open item that awaits a decision.
+  inserts no interior point in these cones, so their slivers are those of the surface samples. On T4's
+  neck at h 2 and 0.01 mm it rejects 3,564 candidates: 3,254 because the walk to the circumcentre
+  crosses a flat end cap (not a locked facet) and 310 because they encroach a subfacet of a cap; the
+  rule that exempts small subfacets drops both, and the sliver stage does not run, since no point was
+  inserted before it (track C's diagnosis of 2026-12-18; an earlier text said every candidate
+  encroaches a locked surface facet). A larger seam jitter (0.45 to 0.7 of the gap) lifted T4 to
+  1.3e-4 to 1.7e-4 but dropped other cones to 3.9e-6 to 3.4e-5, so it was not adopted. A trial of
+  interior point insertion, the version that costs less time first (the user's choice of 2026-12-18),
+  is under way and not decided. MQ5b, track C's imported loft of squares, stays an open item: at h 2
+  and h 1 mm with tolerance 0.01 the mesh is the same, so its smallest V / h_loc³ differs by exactly 8,
+  and its four worst tetrahedra are flat slivers whose vertices all lie on the boundary (dihedral angle
+  1.6 degrees, longest edge 0.156 mm). The tolerance sets their sample spacing, which interior point
+  insertion does not reach; K2's definition is unchanged (the user's decision of 2026-12-18).
 - **Small circles and contact areas.** **(decided, C: `claude/cad5c-mesh @ 300c5d9fa`,
   `a37468040`)** A circle edge has at least four samples per turn, and a cylinder's lattice rows at
   least four points per turn (version 8: three), so a hole much narrower than the size no longer gets
