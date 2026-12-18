@@ -1,0 +1,258 @@
+{
+ "schema": "openphysics.reference-values/1",
+ "case": "miepython_pec_sphere_ka1",
+ "physics": "plane-wave scattering by a perfectly conducting sphere: Mie amplitudes S1, S2 and Q_sca",
+ "comparison": "same-discretization",
+ "role": "code-to-code check of the tests' own PEC Mie series (the same truncated series); the analytical gates of the radiated-field tests use that series, not these values",
+ "references": [
+  {
+   "tool": "miepython",
+   "version": "3.4.0",
+   "build": "PyPI wheel miepython-3.4.0 (pure Python, numba)",
+   "modified": {
+    "value": false,
+    "description": "unmodified PyPI wheel"
+   },
+   "license": "MIT",
+   "source": "https://github.com/scottprahl/miepython",
+   "install": {
+    "kind": "pip",
+    "command": "python -m pip install --require-hashes --only-binary :all: -r requirements.txt",
+    "lock": "tests/galerkin/reference_values/miepython/requirements.txt"
+   },
+   "settings": {
+    "amplitudes": "miepython.S1_S2(0j, 1.0, mu, norm='wiscombe') under set_time_convention('-')",
+    "efficiencies": "miepython.efficiencies_mx(0j, 1.0)"
+   },
+   "discretization": {
+    "kind": "Mie series truncated by miepython's own rule (no mesh)"
+   },
+   "arrays": [
+    "mu",
+    "s1",
+    "s2",
+    "qsca",
+    "qext"
+   ],
+   "execution": "separate-process",
+   "independence": {
+    "product_loaded": false,
+    "inputs_from_product": false,
+    "note": "no openphysics code imported"
+   }
+  }
+ ],
+ "generator": {
+  "path": "tests/galerkin/reference_values/miepython/generate_pec_sphere.py",
+  "sha256": "c37ba8e5b3ee84b21ef57038ff366611d046d3a60b066943c81a2c7338aa81c7",
+  "command": "python generate_pec_sphere.py OUTPUT.json --product-commit SHA",
+  "product_commit": "619fb6cdcde214851f36a9b3a833ed4d72b0497a",
+  "clean": false
+ },
+ "generated_utc": "2026-12-18T16:33:22Z",
+ "environment": {
+  "python": "3.12.3",
+  "numpy": "2.5.5",
+  "os": "Linux",
+  "cpu": "x86_64",
+  "dtype": "float64/complex128",
+  "backend/device": "cpu"
+ },
+ "cost": {
+  "compile_s": null,
+  "compute_s": null,
+  "wall_time_s": null,
+  "peak_rss_mb": null,
+  "threads": null,
+  "not_measured": [
+   "compile time",
+   "compute time",
+   "wall time",
+   "peak memory",
+   "thread count"
+  ]
+ },
+ "inputs": {
+  "case": "Perfectly conducting sphere in a plane wave, Mie amplitudes and scattering efficiency",
+  "size_parameter": 1.0,
+  "refractive_index": "0 (perfect conductor, m.real == 0)",
+  "time_convention": "exp(-i omega t)",
+  "normalization": "unnormalized (Bohren & Huffman)",
+  "angles": "cos(theta) = the 16 Gauss-Legendre nodes (numpy.polynomial.legendre.leggauss), then 1 and -1"
+ },
+ "matched": [
+  "size parameter, perfect conductor, exp(-i omega t), unnormalized amplitudes"
+ ],
+ "not_matched": [
+  "series truncation rule (miepython's against the tests' n = 20)"
+ ],
+ "reference_self_check": [
+  "Q_ext - Q_sca = 0.000e+00 (zero for a lossless sphere)"
+ ],
+ "failed_or_discarded": [],
+ "not_run": [
+  "macOS and Windows"
+ ],
+ "values": [
+  {
+   "name": "mu",
+   "unit": "1",
+   "dtype": "<f8",
+   "shape": [
+    18
+   ],
+   "data": [
+    -0.9894009349916499,
+    -0.9445750230732326,
+    -0.8656312023878318,
+    -0.755404408355003,
+    -0.6178762444026438,
+    -0.45801677765722737,
+    -0.2816035507792589,
+    -0.09501250983763744,
+    0.09501250983763744,
+    0.2816035507792589,
+    0.45801677765722737,
+    0.6178762444026438,
+    0.755404408355003,
+    0.8656312023878318,
+    0.9445750230732326,
+    0.9894009349916499,
+    1.0,
+    -1.0
+   ]
+  },
+  {
+   "name": "s1",
+   "unit": "1",
+   "dtype": "<c16",
+   "shape": [
+    18
+   ],
+   "real": [
+    0.3690121081530596,
+    0.3720366776419483,
+    0.3773776897139836,
+    0.38486588813181943,
+    0.3942590156383291,
+    0.4052475138061767,
+    0.4174615370442172,
+    0.43048043060812535,
+    0.44384495010033026,
+    0.45707222207309345,
+    0.4696731493161966,
+    0.48117164835380594,
+    0.49112481022863425,
+    0.4991428474198105,
+    0.5049076102014671,
+    0.5081892456769478,
+    0.5089660643953134,
+    0.3682978145305553
+   ],
+   "imag": [
+    -0.8787100112608783,
+    -0.87466296535353,
+    -0.8669079637637713,
+    -0.8547108468395366,
+    -0.8371870657454683,
+    -0.8134792630930987,
+    -0.7829696742866239,
+    -0.7455028576385311,
+    -0.7015862213390903,
+    -0.652529756398683,
+    -0.6004865537594672,
+    -0.548364873372217,
+    -0.49960147269454375,
+    -0.45781227156429344,
+    -0.4263645492474744,
+    -0.4079332831989747,
+    -0.4035137357920681,
+    -0.8796296695344981
+   ]
+  },
+  {
+   "name": "s2",
+   "unit": "1",
+   "dtype": "<c16",
+   "shape": [
+    18
+   ],
+   "real": [
+    -0.3637458515501522,
+    -0.3444831332300565,
+    -0.31051429610253234,
+    -0.2629888677504463,
+    -0.20353554045948619,
+    -0.13420972696584138,
+    -0.05743200031751601,
+    0.02408733806421027,
+    0.10743696879634684,
+    0.18960473422578902,
+    0.26758641948996925,
+    0.3384992410833575,
+    0.3996952689654889,
+    0.44886943553639086,
+    0.48415688851881106,
+    0.5042195375871996,
+    0.5089660643953134,
+    -0.3682978145305553
+   ],
+   "imag": [
+    0.8757823398673861,
+    0.8592075194609896,
+    0.8288121785719376,
+    0.7837582601105046,
+    0.7231765651928359,
+    0.6464898483409988,
+    0.5537845977584672,
+    0.446177769967042,
+    0.3261176858404519,
+    0.1975541052265087,
+    0.06591892868024296,
+    -0.06212082556766835,
+    -0.17914230017665272,
+    -0.27763991339726085,
+    -0.3508109702189558,
+    -0.3933496877984768,
+    -0.4035137357920681,
+    0.8796296695344981
+   ]
+  },
+  {
+   "name": "qsca",
+   "unit": "1",
+   "dtype": "<f8",
+   "shape": [
+    1
+   ],
+   "data": [
+    2.0358642575812538
+   ]
+  },
+  {
+   "name": "qext",
+   "unit": "1",
+   "dtype": "<f8",
+   "shape": [
+    1
+   ],
+   "data": [
+    2.0358642575812538
+   ]
+  }
+ ],
+ "values_sha256": "68b608740b76e67ac290424a40e0cb4fa7eb31db3f48b4371cc113b0796001dc",
+ "content_sha256": "b463fb3e7bf438607514f1330b9afac8a78f83cdfb7d7a8a792027c650fc7185",
+ "consumers": [
+  "tests/galerkin/test_reference_mie_pec.py"
+ ],
+ "provenance_status": "complete",
+ "not_recorded": {
+  "cost.compile_s": "numba compile not timed; source: generator output",
+  "cost.compute_s": "not timed; source: generator output",
+  "cost.wall_time_s": "not timed; source: generator output",
+  "cost.peak_rss_mb": "not measured; source: generator output",
+  "cost.threads": "not logged; source: generator output"
+ },
+ "regeneration": []
+}
