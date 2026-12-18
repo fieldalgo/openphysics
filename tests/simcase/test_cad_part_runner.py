@@ -157,7 +157,9 @@ def bbox_of(measure):
 
 
 def check_measures(reply, name):
-    """The replay of a model against the measures ``name`` (planar tolerance for every listed face, a
+    """The replay of a model against the measures ``name`` (planar tolerance for every listed face but one the
+    measure names in ``area_rel``, which takes that tolerance only when the worker gives it ``spline_edges`` >= 1 on a
+    surface not ``bspline``; a
     group's faces by their areas in any order, the unreferenced area, the box, the centroids listed within
     the box tolerance), or the stage 4 measures
     for 'stage4:<name>'."""
@@ -173,12 +175,19 @@ def check_measures(reply, name):
     for body, want in m.get("body_volumes_mm3", {}).items():  # stage 5d: a model of several bodies
         (got,) = [b["measure"]["volume"] for b in reply["bodies"] if b["id"] == body]
         assert abs(got - expr(want)) <= TOL["planar_volume_rel"] * expr(want), (name, body, got)
-    by = {}
+    by, marked = {}, {}
     for f in table(reply):
         by.setdefault(f.get("reference"), []).append(f["area_mm2"])
+        marked.setdefault(f.get("reference"), []).append(f.get("spline_edges", 0) >= 1 and f["surface"] != "bspline")
     for ref, area in m.get("faces", {}).items():
         assert len(by.get(ref, [])) == 1, (name, ref, by.get(ref))
-        assert abs(by[ref][0] - expr(area)) <= rel * expr(area), (name, ref, by[ref][0])
+        # the user's decision of 2026-12-18 (W3): a face the measure names in area_rel takes that tolerance
+        # (spline_bounded_area_rel), and only if the worker gives it spline_edges >= 1 on a surface not bspline
+        key = m.get("area_rel", {}).get(ref)
+        if key is not None:
+            assert marked[ref] == [True], (name, ref, "named in area_rel without spline_edges on an analytic surface")
+        tol = TOL[key] if key is not None else rel
+        assert abs(by[ref][0] - expr(area)) <= tol * expr(area), (name, ref, by[ref][0])
     for ref, areas in m.get("groups", {}).items():
         got, want = sorted(by.get(ref, [])), sorted(expr(a) for a in areas)
         assert len(got) == len(want) and all(abs(a - b) <= rel * b for a, b in zip(got, want)), (name, ref, got)
