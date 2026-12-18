@@ -666,9 +666,10 @@ implementing tracks.
   edges are not flipped, and neither is a side whose new diagonal the splitting would divide again:
   one longer than the size at its midpoint or, with a curve tolerance, one whose midpoint lies farther
   than the tolerance from the surface (from its foot on the face's chart, or by the face's sagitta
-  where there is no foot); such a flip and the split that undoes it would alternate until the round
-  limit. This was the cause of case X3b, NIST CTC-05 replayed at h 2 mm, whose chain of flips and
-  splits did not settle within the 8 rounds; the limit itself is unchanged (added on 2026-12-18).
+  where there is no foot); such a flip only hands the splitting a side whose new sample opens the
+  next flip, a chain that advances one step per round and need not end within the round limit.
+  This was the cause of case X3b, NIST CTC-05 replayed at h 2 mm, whose chain of flips and splits
+  did not settle within the 8 rounds; the limit itself is unchanged (added on 2026-12-18).
   Splitting, sharing, flipping and the fans above repeat until none changes
   anything, at most 8 rounds; a face still changing then is `surface`. A region's seed
   lies inside the exact body and inside the body's facets (their winding number about it is 1).
