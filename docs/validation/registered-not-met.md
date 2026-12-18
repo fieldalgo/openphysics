@@ -264,6 +264,11 @@ and are not listed here.
 - [Validation](../packages/galerkin/plasticity3d.md#validation), line 103: Q2; Check: Hill's pressurised thick sphere, a = 0.1 m, b = 0.2 m, perfect plasticity, pressures for plastic radii 1.2a and 1.5a; mean radial displacement of the inner and outer surfaces; Criterion: at n = 16: P1 ≤ 1e-2, P2 ≤ 2e-3; falling with n = 4, 8, 16; Measured: at n = 16: P1 1.2e-2 to 3.0e-2, P2 5.1e-3 to 6.0e-3; u(a) at the higher pressure P1 0.19, 0.083, 0.030 and P2 0.070, 0.020, 0.0055 for n = 4, 8, 16 (every error falls); **registered, not met** (bound at n = 16); falling: met
 - [Validation](../packages/galerkin/plasticity3d.md#validation), line 106: Q3c; Check: Newton on the sphere, n = 8: pairs with e_k ≤ 1e-3, e_(k+1) ≥ 1e-10; Criterion: ≥ 90 % with ln-ratio ≥ 1.8, at least 10 pairs; Measured: every pair ≥ 1.88, but 5 (P1) and 6 (P2) pairs; **registered, not met** (count)
 
+### [public_benchmarks.md](../packages/galerkin/public_benchmarks.md)
+
+- [NAFEMS LE10: thick plate under pressure (3D)](../packages/galerkin/public_benchmarks.md#nafems-le10-thick-plate-under-pressure-3d), line 232: Criterion: LE10-b; Registered: Richardson value (n = 2, 4, 8) within 1 % of −5.38; Measured: −5.562 MPa (3.4 %), order 0.51; Verdict: **registered, not met**
+- [NAFEMS LE10: thick plate under pressure (3D)](../packages/galerkin/public_benchmarks.md#nafems-le10-thick-plate-under-pressure-3d), line 233: Criterion: LE10-c; Registered: \|σ(8) − σ(4)\| ≤ 0.6 \|σ(4) − σ(2)\|; Measured: 0.1030 > 0.0881 MPa (ratio 0.70); Verdict: **registered, not met**
+
 ### [radiation3d.md](../packages/galerkin/radiation3d.md)
 
 - [Validation](../packages/galerkin/radiation3d.md#validation), line 168: Id: B1; Criterion: D, g(L) = \|P_in − P_rad\|/P_rad: max(g(1.4), g(1.8)) ≤ 0.5 max(g(0.6), g(0.8)); Gate: as stated; Result: **B1 registered, not met (2026-12-18)**: 0.0435 > 0.0370; printed, not asserted
