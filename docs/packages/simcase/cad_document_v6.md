@@ -262,8 +262,9 @@ of version 5 section 7, and faces with any number of loops. A model is refused b
   and count as touching or apart;
 - `contact`: the worker cannot compute a contact area, because the imprint fails or a contact piece
   lies on a surface of kind `other` (`params.bodies`);
-- `surface`: the worker cannot sample a face: projecting a sample onto the exact surface or edge
-  fails, a projected triangle folds, meeting the size or the tolerance would exceed the element
+- `surface`: the worker cannot sample a face: the kernel's tessellation gives the face no triangles
+  to start from (a horn torus, R = r; checked before any face of the body is sampled, so it comes
+  first; added on 2026-12-18), projecting a sample onto the exact surface or edge fails, a projected triangle folds, meeting the size or the tolerance would exceed the element
   limit, or the points of a planar face are not exactly coplanar on the doubles (exact orient3d;
   the mesher accepts no other planar facet), as on most planes not normal to a coordinate axis
   (`params.face`, the face's reference or its `?<body>/<n>` tag).
