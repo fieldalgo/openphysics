@@ -185,3 +185,52 @@ Reported:
 - **E2 powers:** P_in 23.48 W, P_loss 11.09 W, P_abc 12.39 W, P_rad 12.10 W.
 - **Cost:** at n = 18 (43 794 edges), the factorization took 23 s and the process peaked
   at 1.8 GB. One far-field pattern with its power grid took 25–50 s.
+
+### Case M: a perfectly conducting sphere
+
+The gates M1–M3 were registered with the rest. The S-boundary refusal was moved to S
+itself before any case-M value existed: the sphere is a hole in the mesh, so its
+conductor faces are exterior faces inside S.
+
+- **Scatterer:** a sphere of radius a = 1/(2π) m (ka = 1) in the incident field
+  x̂ e^(ik0 z) V/m.
+- **Mesh:** Gmsh (the pinned wheel) meshes the ball of radius R_out minus the ball a.
+  The size is a/5 within 0.05 m of the sphere and rises linearly to 0.1 m at 0.25 m.
+  The outer sphere is absorbing and the inner sphere a perfect conductor.
+- **Unknown:** the scattered field. On the sphere's edges x_e = −∫_e E_inc·dl, in closed
+  form. The operator is the edge-current solve's.
+- **S:** the tetrahedra with centroid radius < 0.3 m.
+- **Reference:** the Mie series of `tests/galerkin/mie_pec_series.py` (SciPy, n ≤ 20). It
+  is checked against stored miepython 3.4.0 (MIT) values: the amplitudes S1, S2 at 18
+  angles and Q_sca agree to 1e-10 (M4, `test_reference_mie_pec.py`). σ_sca is
+  2η0 P_rad for an incident field of 1 V/m.
+
+`tests/galerkin/test_radiation3d_mie.py` asserts M1–M3.
+
+| Id | Criterion | Gate | Result |
+|---|---|---|---|
+| M1 | pattern error e vs Mie, R_out = 0.9 m | ≤ 1.0e-1 | met: 3.46e-2 |
+| M2 | \|σ_sca − σ_Mie\| / σ_Mie, R_out = 0.9 m | ≤ 1.0e-1 | met: 3.20e-2 |
+| M3 | e(0.9) ≤ 0.8 e(0.5) | as stated | met: 3.46e-2 ≤ 5.79e-2 |
+| M4 | the test series vs stored miepython | ≤ 1e-10 | met |
+
+Reported:
+
+| R_out (m) | sphere / far size (m) | tetrahedra | edges | e | σ error | σ_ext / σ_sca |
+|---|---|---|---|---|---|---|
+| 0.5 | a/5 / 0.1 | 10 791 | 13 686 | 7.24e-2 | 1.30e-1 | 0.909 |
+| 0.7 | a/5 / 0.1 | 14 786 | 18 907 | 7.29e-2 | 8.65e-2 | 1.045 |
+| 0.9 | a/5 / 0.1 | 22 273 | 28 339 | 3.46e-2 | 3.20e-2 | 1.027 |
+| 0.7 | a/4 / 0.125 | 7 967 | 10 366 | 1.15e-1 | 1.61e-1 | 1.039 |
+| 0.7 | a/6 / 0.083 | 25 120 | 31 651 | 5.64e-2 | 5.48e-2 | 1.048 |
+
+- e is not monotone from 0.5 to 0.7 m. The scatterer's response to the boundary
+  reflection oscillates with R_out, as B1 does for the dipole.
+- σ_ext is from the optical theorem, (4π/k) Im(x̂·F(ẑ)). It is a consistency check: σ_ext
+  = σ_sca for a lossless sphere.
+- The mesh hashes are order-free (as in `maxwell3d`) and printed by the test. Their first
+  16 hex digits are 57400899020e3d80, af4fbced453a3447, 3d3bb0b5b339f353, 405c4ecb08b3ae96
+  and 9d924d8413663492, in table order.
+- **Cost:** M1–M2 took 287 s, M3 108 s and the reported refinement 403 s (one process,
+  meshes cached between tests).
+
