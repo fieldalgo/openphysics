@@ -25939,7 +25939,8 @@
    "criteria": [
     17
    ],
-   "status": "registered",
+   "status": "wired",
+   "runner": "pytest:tests/simcase/test_cad_part_runner.py::test_case[MQ11]",
    "title": "A spindle torus meshes within the fine tolerance",
    "start": "c5o_spindle_apple",
    "steps": [
@@ -25976,7 +25977,7 @@
      }
     }
    ],
-   "expect_text": "A spindle torus (apple): the disc of radius r = 5 about (3, 0) on XY, its part x >= 0 (the arc from (0, -4) counterclockwise through (8, 0) to (0, 4) and the axis segment back), revolved 360 degrees about y: one face, a part of the torus R = 3, r = 5. With t0 = acos(-R / r) = acos(-0.6), A = 2 pi r (2 R t0 + 2 r sin t0) = 668.712645678 mm2 and V = 2 pi (pi r^2 R - int_{-r}^{-R} (R + u) 2 sqrt(r^2 - u^2) du) = 1537.740327641 mm3 (spindle_torus; checked by a double quadrature), the box [-8, -5, -8, 8, 5, 8]. Meshed at h = 2 and 1 mm with curve_tolerance_mm 0.01: the face sampled, deviation_mm at most the tolerance (0.01 mm, the existing rule), the volume by the existing rule, K2's floor (1e-6) on every run. Face areas are not checked (volume_only), as in MQ5b: the measures give the volume and the box, and A is the kernel's face area for reference. Registered before implementation (open cases of stage 5, 2026-12-18), on track B's probe on claude/cad5open-worker a88158d0f: deviation_mm 0.0104 at both sizes, 1.041 times the tolerance; the smallest PLC angle 2.34 degrees; 68,360 and 71,073 tetrahedra; K2 2.70e-6 and 1.79e-5; the volume within 0.48 of its bound.",
+   "expect_text": "A spindle torus (apple): the disc of radius r = 5 about (3, 0) on XY, its part x >= 0 (the arc from (0, -4) counterclockwise through (8, 0) to (0, 4) and the axis segment back), revolved 360 degrees about y: one face, a part of the torus R = 3, r = 5. With t0 = acos(-R / r) = acos(-0.6), A = 2 pi r (2 R t0 + 2 r sin t0) = 668.712645678 mm2 and V = 2 pi (pi r^2 R - int_{-r}^{-R} (R + u) 2 sqrt(r^2 - u^2) du) = 1537.740327641 mm3 (spindle_torus; checked by a double quadrature), the box [-8, -5, -8, 8, 5, 8]. Meshed at h = 2 and 1 mm with curve_tolerance_mm 0.01: the face sampled, deviation_mm at most the tolerance (0.01 mm, the existing rule), the volume by the existing rule, K2's floor (1e-6) on every run. Face areas are not checked (volume_only), as in MQ5b: the measures give the volume and the box, and A is the kernel's face area for reference. Registered before implementation (open cases of stage 5, 2026-12-18), on track B's probe on claude/cad5open-worker a88158d0f: deviation_mm 0.0104 at both sizes, 1.041 times the tolerance; the smallest PLC angle 2.34 degrees; 68,360 and 71,073 tetrahedra; K2 2.70e-6 and 1.79e-5; the volume within 0.48 of its bound. Wired (2026-12-18) on track B's claude/cad5open-surfaces 068a8d082 (refine also splits a triangle whose centroid lies past the tolerance; the worker built from that tree, meshloom kernel 400c9e5d), the expectation unchanged: deviation_mm 0.009980 at h 2 and at h 1, 0.998 of the tolerance (was 0.010406); 69,249 and 71,873 tetrahedra; the volume 1536.508 mm3, 1.23 mm3 from the closed form against a bound of 6.68 (0.18 of it); K2 1.71e-6 at h 2 and 1.93e-5 at h 1. It needs B's 068a8d082.",
    "needs": [
     "mesh",
     "curved"
