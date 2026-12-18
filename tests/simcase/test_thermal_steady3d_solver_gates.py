@@ -120,12 +120,13 @@ def convection_inputs(h):
 def observed(mesh, keywords):
     """``(result or refusal text, record)`` of the solve, the record holding what the iteration did,
     the system it was given and whether the direct call was made."""
-    record = {"direct": 0, "counts": {}}
+    record = {"direct": 0, "iterations_called": 0, "counts": {}}
     patch = pytest.MonkeyPatch()
     iterate, direct = spd.iterate_dirichlet, thermal3d._solve_dirichlet
 
     def iteration(K, f, dirichlet, *, correction_limit):
         record["system"] = (K, f, dict(dirichlet))
+        record["iterations_called"] += 1
         record["increment"] = iterate(K, f, dirichlet, correction_limit=correction_limit, counts=record["counts"])
         return record["increment"]
 
@@ -219,11 +220,14 @@ if FULL:
         print("SOLVER-GATES-HARD", json.dumps({
             "case": name, "tetrahedra": int(mesh.num_tets), "direct": "refused" if isinstance(reference, str) else "accepted",
             "result": "refused" if isinstance(new, str) else "accepted", "direct_calls": record["direct"],
+            "iteration_calls": record["iterations_called"],
             "iterations": counts.get("iterations"), "cap": counts.get("cap"), "corrections": counts.get("corrections"),
             "last_correction": counts.get("last_correction")}))
         if not isinstance(reference, str):
             assert not isinstance(new, str), new
-        if record["direct"]:                                    # the direct call decided: its outcome is the result
+        # A solve repeated with regional references (thermal3d) iterates again: the direct call decided only
+        # when it followed every iteration, and only then is its outcome the result, bit for bit.
+        if record["direct"] and record["direct"] == record["iterations_called"]:
             assert isinstance(new, str) == isinstance(reference, str)
             if not isinstance(new, str):
                 assert new.temperature.tobytes() == reference.temperature.tobytes()
