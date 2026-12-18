@@ -46,6 +46,7 @@
       "galerkin.structural_modes3d",
       "galerkin.random_vibration3d",
       "galerkin.maxwell3d",
+      "galerkin.radiation3d",
       "galerkin.acoustics3d",
       "galerkin.vibroacoustics3d",
       "galerkin.structural_transient3d",
