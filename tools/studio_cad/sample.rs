@@ -1065,6 +1065,12 @@ impl Sampler {
                     if dot(n1, n) <= 0. || dot(n2, n) <= 0. {
                         continue;
                     }
+                    // A flip whose new side refine would split again is left: it only hands refine work
+                    // whose new samples open the next flip, one step per round of settle (X3b at h 2:
+                    // 12 triangles per round on each of two cylinders, past settle's 8 rounds).
+                    if self.reopens(self.tri_piece[t], b, d) {
+                        continue;
+                    }
                     let piece = self.tri_piece[t];
                     self.drop_tri(t);
                     self.drop_tri(u);
@@ -1079,6 +1085,22 @@ impl Sampler {
             }
         }
         flipped
+    }
+
+    /// Whether [`Sampler::refine`] would split a side (b, d) inside piece `piece`: longer than the size
+    /// at its midpoint, or, with a curve tolerance, farther from the piece's surface than it, measured
+    /// as refine measures a face's side (the chart foot of its midpoint, else the surface's sagitta).
+    fn reopens(&self, piece: usize, b: u32, d: u32) -> bool {
+        let (pb, pd) = (self.p(b), self.p(d));
+        if len(pd - pb) > self.sizing.at(mid(pb, pd)) * (1. + 1e-9) {
+            return true;
+        }
+        let (Some(tol), Some(surf)) = (self.sizing.tolerance, self.pieces[piece].surf) else { return false };
+        let gap = match self.chart_foot(surf, b, d) {
+            Some((_, q)) => Some(len(q - mid(pb, pd))),
+            None => surf.sagitta(&self.cuts, pb, pd),
+        };
+        gap.is_some_and(|g| g > tol)
     }
 
     /// Samples polyline `l` again along its exact curve (a line or a circle) at equal steps
