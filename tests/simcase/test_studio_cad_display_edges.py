@@ -50,6 +50,21 @@ def test_a_line_of_one_point_is_not_an_edge():
     assert decoded(view["edge_first"], "<u4").tolist() == [0]
 
 
+def test_a_face_without_display_triangles_is_listed_with_none():
+    """A kernel tessellation may give a face no triangle (a horn torus, R = r): the empty lists are read as
+    integers, and the face is listed with no triangles instead of failing the replay."""
+    empty = body("body1", 1, [[[0, 0, 0], [1, 0, 0]]], [[0]])
+    empty["mesh"].update(vertices_mm=[], triangles=[], owners=[])
+    view = cad_replay._display({"bodies": [empty]})
+    assert [f["triangle_count"] for f in view["faces"]] == [0]
+    assert decoded(view["indices"], "<u4").size == 0 and decoded(view["positions"], "<f4").size == 0
+    two = body("body1", 2, [[[0, 0, 0], [1, 0, 0]]], [[0, 1]])
+    two["mesh"].update(triangles=[[0, 1, 2]], owners=[1])
+    view = cad_replay._display({"bodies": [two]})
+    assert [(f["first_triangle"], f["triangle_count"]) for f in view["faces"]] == [(0, 0), (0, 1)]
+    assert decoded(view["triangle_faces"], "<u4").tolist() == [1]
+
+
 @pytest.mark.parametrize("edge_faces", [[[]], [[0, 1, 2]], [[3]], [[0, -1]]])
 def test_invalid_edge_faces_are_refused(edge_faces):
     with pytest.raises(ValueError):

@@ -112,13 +112,15 @@ def _display(result):
         table = body["face_table"]
         if len(table) != body["measure"]["faces"] or any(f["index"] != i for i, f in enumerate(table)):
             raise ValueError("Incomplete CAD boundary table")
-        owners = np.asarray(mesh["owners"])
+        # integer arrays even when empty: a body whose kernel tessellation has no triangle (a horn torus) gives
+        # empty lists, which numpy would read as floats
+        owners = np.asarray(mesh["owners"], dtype=np.int64)
         if len(owners) != len(mesh["triangles"]) or np.any(owners < 0) or np.any(owners >= len(table)):
             raise ValueError("Invalid display triangle owner")
         order = np.argsort(owners, kind="stable")
         xyz = np.asarray(mesh["vertices_mm"], dtype=float).reshape(-1, 3) / 1000 - origin
         positions.append(xyz)
-        indices.append(np.asarray(mesh["triangles"]).reshape(-1, 3)[order] + offset)
+        indices.append(np.asarray(mesh["triangles"], dtype=np.int64).reshape(-1, 3)[order] + offset)
         triangle_faces.append(owners[order] + base)
         for i, count in enumerate(np.bincount(owners, minlength=len(table))):
             reference = table[i]["reference"]
