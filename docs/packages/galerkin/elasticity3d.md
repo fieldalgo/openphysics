@@ -243,6 +243,16 @@ scipy's SuperLU object). The manager yields the list of notes and calls `on_fact
 Reading the count copies nothing, and a solve outside the manager is unchanged. A steady heat system
 solved by `spsolve` (at most 10,000 free unknowns) and every iterative solve are not noted.
 
+### Assembly memory
+
+Above 131,072 tetrahedra the P1 stiffness is assembled straight into CSR: the pattern comes from the
+tetrahedra's edges, and the 144 entries of each element block are added into it a chunk of 65,536
+tetrahedra at a time. The peak is then the matrix plus one chunk, instead of a COO list of 144 entries
+per tetrahedron and SciPy's copy of it. The matrix has the COO route's pattern, index type and type and
+agrees with it to rounding (within 1e-14 of the largest entry, `tests/galerkin/test_p1_csr_assembly.py`);
+entries are added in tetrahedron order, while SciPy's order is unspecified, so the two are not equal
+bit for bit. Up to 131,072 tetrahedra the COO route runs, and the matrix is the one of before, bit for bit.
+
 ## Limits
 
 - A tetrahedron volume below the smallest normal float (2.2250738585072014e-308 m³; a regular
