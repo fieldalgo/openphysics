@@ -583,7 +583,7 @@ measures and the face table come in the same reply) is refused with `CAD_WORKER`
 returning a model with a face Studio cannot draw or pick. `params.face` names the first such face, in
 body order and then face table order: its reference (qualified by its instance in an assembly) or its
 `?<body>/<n>` tag. It applies to every document version, as `timeout` does (version 7). Meshing such a
-face is `CAD_MESH_UNSUPPORTED` `surface` (version 6, section 8); a STEP export builds no display mesh
+face is `CAD_MESH_UNSUPPORTED` `surface` with `params.cause` `display` (version 6, section 8); a STEP export builds no display mesh
 and writes it.
 
 ## 9. Results and compatibility
