@@ -113,3 +113,50 @@ def test_a_run_over_the_time_limit_ends(client, monkeypatch):
     final, _ = wait(client, reply["run"])
     assert final["status"] == "refused" and final["code"] == "CAD_RUN_TIMEOUT", final
 
+
+
+def test_only_the_last_two_finished_runs_are_kept():
+    """cad_stage7d2.md section 6: the server keeps the records of the last two finished runs (MAX_FINISHED);
+    when a third finishes, the oldest is dropped and its id answers CAD_ID_UNKNOWN. Studio reads a finished
+    run once, so nothing it reads is lost."""
+    from simcase.studio import cad_runs
+
+    assert cad_runs.MAX_FINISHED == 2
+
+    class Slots:
+        def child_running(self):
+            return False
+
+    runs = cad_runs.CadRuns(Slots())
+    made = []
+    for k in range(3):
+        run = cad_runs.Run(f"cad-{k:012d}", None)
+        runs.runs[run.id] = run
+        runs._finish(run, {"ok": True, "record": {"result": "cad-electric-v2", "run": run.id}})
+        made.append(run.id)
+        kept = [r for r in runs.runs.values() if r.status != "running"]
+        assert len(kept) == min(k + 1, 2), [r.id for r in kept]
+    assert list(runs.runs) == made[1:]
+    assert runs.status(made[0])["code"] == "CAD_ID_UNKNOWN"
+    assert runs.status(made[2])["record"]["run"] == made[2]
+    # a run still going is never dropped, however many have finished
+    going = cad_runs.Run("cad-going0000000", None)
+    runs.runs[going.id] = going
+    runs._trim()
+    assert going.id in runs.runs and len(runs.runs) == 3
+
+
+def test_a_third_finished_run_drops_the_oldest_on_the_server(client):
+    """The same on the route: three electric runs one after another; the first one's id is then unknown, the
+    last two still answer their records."""
+    ids = []
+    for _ in range(3):
+        reply = client.post(URL, json={"doc": document("plate", POTENTIALS, dict(kind="electric")), "study": "study99",
+                                       "h_mm": 2}).json()
+        assert reply["ok"], reply
+        final, _ = wait(client, reply["run"])
+        assert final["status"] == "done", final
+        ids.append(reply["run"])
+    assert client.get(f"{URL}/{ids[0]}").json()["code"] == "CAD_ID_UNKNOWN"
+    for run in ids[1:]:
+        assert client.get(f"{URL}/{run}").json()["record"]["run"] == run

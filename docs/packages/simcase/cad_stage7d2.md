@@ -228,6 +228,14 @@ process does not change its mesher or worker, so a change of either, or of any v
 nothing kept. Keeping entries on disk would need the binaries' identity in the keys. Only one run computes at a time (version 12 section
 8); a kept entry is read, never changed, by a run.
 
+Besides the budget, the server keeps the records of the last two finished runs, so that a run's poll can
+read its record once it is done. Studio reads a finished run's record once, when its poll sees the run
+done: Studio's results, comparison and exports work on the copy Studio keeps (an export sends the record
+in its request), and a run's id is not kept in the session. A kept record is the whole record, its maps
+included: 43.8 MB for TR4's finest level (heat mesh 23,880 nodes, structure 12,230), which is why ten,
+as before, held about 0.6–0.7 GB of the server's memory. With two clients, a run's record can be
+dropped before the client that started it reads it, if the other client finishes two runs in between.
+
 ## 7. Registered cases
 
 Registered by track E (`tests/simcase/cad_partial_cases.json`). Each PR case runs the document, makes
