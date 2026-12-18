@@ -10,10 +10,18 @@ import numpy as np
 from ..mesh3d import Mesh3D
 
 
+#: tetrahedra per chunk of ``tet_gradients``
+_CHUNK = 1 << 16
+
+
+def _edge_matrix(nodes, tets):
+    p = nodes[tets]
+    return np.stack([p[:, 1] - p[:, 0], p[:, 2] - p[:, 0], p[:, 3] - p[:, 0]], axis=1)
+
+
 def edge_matrix(mesh: Mesh3D):
     """(T, 3, 3) with rows p1-p0, p2-p0, p3-p0 of each tetrahedron."""
-    p = mesh.nodes[mesh.tets]
-    return np.stack([p[:, 1] - p[:, 0], p[:, 2] - p[:, 0], p[:, 3] - p[:, 0]], axis=1)
+    return _edge_matrix(mesh.nodes, mesh.tets)
 
 
 def refuse_subnormal_volumes(volumes):
@@ -41,9 +49,13 @@ def tet_gradients(mesh: Mesh3D):
     x - p0 = (lam1, lam2, lam3) E, so grad lam_{i+1} is column i of E^-1 and
     grad lam_0 = -(grad lam_1 + grad lam_2 + grad lam_3).
     """
-    E = edge_matrix(mesh)                         # (T, 3, 3)
-    vol = np.abs(np.linalg.det(E)) / 6.0
-    grads = np.empty((mesh.num_tets, 4, 3))
-    grads[:, 1:, :] = np.transpose(np.linalg.inv(E), (0, 2, 1))
-    grads[:, 0, :] = -grads[:, 1:, :].sum(axis=1)
+    count = mesh.num_tets
+    vol = np.empty(count)
+    grads = np.empty((count, 4, 3))
+    for start in range(0, count, _CHUNK):               # a chunk at a time: (C, 4, 3) temporaries only
+        stop = min(start + _CHUNK, count)
+        E = _edge_matrix(mesh.nodes, mesh.tets[start:stop])   # (C, 3, 3)
+        vol[start:stop] = np.abs(np.linalg.det(E)) / 6.0
+        grads[start:stop, 1:, :] = np.transpose(np.linalg.inv(E), (0, 2, 1))
+        grads[start:stop, 0, :] = -grads[start:stop, 1:, :].sum(axis=1)
     return grads, vol

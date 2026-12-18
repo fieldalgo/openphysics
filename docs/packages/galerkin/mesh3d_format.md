@@ -56,6 +56,18 @@ The rules are those of meshine's `TetMesh` contract
 Edges on a wall are derived from the faces, never from node membership: an edge
 joining two wall nodes can cross the interior.
 
+## Exterior faces on large meshes
+
+`boundary_faces()`, `outward_boundary_faces()` and the checks that use them find the faces of exactly
+one tetrahedron without listing all 4T faces as rows: they take the faces whose smallest node lies in
+one range at a time and sort one int64 key `((a - start) N + b) N + c` per face, a chunk of 65,536
+tetrahedra at a time. A range is narrow enough for that key to fit an int64 at any node count, so a
+mesh above 2,097,151 nodes (where `N**3` no longer fits) does not fall back to sorting (4T, 3) rows.
+`box_mesh` fills its tetrahedra in place, and the orientation, the volumes and the P1 gradients are
+computed a chunk at a time. The arrays are those of before, value and dtype
+(`tests/galerkin/test_mesh3d_exterior_by_ranges.py`). `faces()`, every face with its count, still lists
+all faces; `boundary_faces()` no longer goes through it. `tets` stays an int64 array.
+
 ## Smallest element volume
 
 The solvers that assemble on these tetrahedra refuse, before they assemble, a mesh with a
