@@ -46,8 +46,8 @@ quadratic displacement.
 
 An operator of at most 10,000 free displacement unknowns, every operator with a spring interface,
 and every body that reaches further from its supports than 3.5 times its thickness, is factored once
-at construction (SuperLU, `scipy.sparse.linalg.splu`), as in earlier releases, with the same results
-bit for bit. The reach is taken for each displacement component: the largest distance from any node
+at construction (SuperLU, `scipy.sparse.linalg.splu`, with the symmetric ordering of
+[factor ordering](#factor-ordering); an operator with a spring interface keeps SciPy's defaults). The reach is taken for each displacement component: the largest distance from any node
 to the nearest node where that component is prescribed. The largest of the three, divided by the
 smallest extent of the mesh's bounding box, is the reach, over the whole mesh, bonded bodies
 included: 6 for a 6:1 cantilever, 100 for a 100:1 plate held on one edge, 1 for the same plate held
@@ -241,7 +241,39 @@ Dirichlet solve of the 3D electric and steady heat direct solves is noted as `{"
 the factored block's size, and `nnz` is SuperLU's own count of the factor's stored entries (the `nnz` of
 scipy's SuperLU object). The manager yields the list of notes and calls `on_factor(rows, nnz)` for each.
 Reading the count copies nothing, and a solve outside the manager is unchanged. A steady heat system
-solved by `spsolve` (at most 10,000 free unknowns) and every iterative solve are not noted.
+solved directly (at most 10,000 free unknowns, or as the iteration's fallback) and every iterative solve are
+not noted.
+
+### Factor ordering
+
+The factors of symmetric positive definite systems use a symmetric fill-reducing ordering: the supported
+elastic free block (linear and ten-node, without a spring interface), the steady 3D heat direct solves
+(linear and ten-node) and the transient 3D heat step matrix `M/dt + K` without thermal contact.
+SuperLU is called with `permc_spec="MMD_AT_PLUS_A"` (minimum degree on A + Aᵀ), `SymmetricMode` and
+`diag_pivot_thresh=0` (the diagonal as the pivots), `galerkin.core.solve.spd_options()`. SciPy's default,
+a COLAMD column ordering with partial pivoting, is meant for unsymmetric matrices and fills a symmetric
+one more. Every other factor keeps its options: thermal contact, spring interfaces, Stokes and the other
+physics (`tests/galerkin/test_spd_ordering_call_sites.py`). Solutions agree with the earlier ordering to
+rounding, not bit for bit (within 2.9e-14 of the largest value on the heat and elastic cubes, linear and
+ten-node, and a transient heat case).
+
+Measured (2026-12-18, Linux x86_64, one thread, one fresh process per point, median of three; the same
+cubes as above: heat with every face held, the elastic column under self-weight):
+
+| System | Unknowns | L+U nnz before → after | Factor s before → after | Peak MiB before → after |
+| --- | ---: | ---: | ---: | ---: |
+| Heat, linear, 40^3 | 59,319 | 117.2 M → 68.7 M (−41 %) | 45.1 → 19.3 (2.3×) | 2,697 → 1,644 |
+| Heat, linear, 48^3 | 103,823 | 269.5 M → 157.3 M (−42 %) | 154.9 → 65.5 (2.4×) | 6,047 → 3,605 |
+| Elastic, linear, 24^3 | 45,000 | 98.7 M → 75.5 M (−23 %) | 30.3 → 18.6 (1.6×) | 2,269 → 1,761 |
+| Heat, ten-node, 20^3 | 59,319 | 147.8 M → 89.6 M (−39 %) | 117.4 → 59.5 (2.0×) | 3,381 → 2,481 |
+| Elastic, ten-node, 12^3 | 45,000 | 141.0 M → 99.0 M (−30 %) | 93.8 → 41.9 (2.2×) | 3,213 → 2,449 |
+
+Without pivoting a symmetric positive definite matrix stays backward stable: on a cube of two
+conductivities 1e6 apart the two orderings agree within 3.9e-15. On a cantilever of aspect 50 (14,700
+unknowns) they differ by 1.3e-8 of the largest displacement and both leave a residual of about 3e-7 of the
+load (3.8e-7 with the earlier ordering), while the backward error of either solve is 1.6e-16: the
+difference is the conditioning of the slender body, the same with either ordering. The factored bounds
+(100,000 and 76,000 unknowns in `simcase`) were set with the earlier ordering and are unchanged.
 
 ### Assembly memory
 

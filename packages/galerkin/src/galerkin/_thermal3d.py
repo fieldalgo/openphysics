@@ -8,7 +8,16 @@ import math
 import numpy as np
 import scipy.sparse as sp
 from scipy.sparse.csgraph import connected_components
-from scipy.sparse.linalg import splu
+from scipy.sparse.linalg import splu as _scipy_splu
+
+from .core.solve import DEFAULT_ORDERING, spd_options
+
+
+def splu(matrix, **options):
+    """SuperLU's factor (``scipy.sparse.linalg.splu``); without options, those of a symmetric positive
+    definite matrix (``core.solve.spd_options``: a symmetric ordering, no pivoting). The one place this
+    module factors, so that a caller can watch or replace it."""
+    return _scipy_splu(matrix, **(options or spd_options()))
 
 from .core.factor_notes import note as _note
 
@@ -722,7 +731,9 @@ def _integrate(mesh, times, steps, initial, reference, free, fixed, mass, stiffn
         if not np.all(np.isfinite(matrix.data)):
             raise ValueError("time interval produces a nonfinite heat matrix")
         try:
-            lu = _note(splu(matrix)) if matrix.shape[0] else None
+            # M / dt + K is symmetric positive definite without contact: a symmetric ordering, no pivoting
+            lu = (_note(splu(matrix) if contact is None else splu(matrix, permc_spec=DEFAULT_ORDERING))
+                  if matrix.shape[0] else None)
         except RuntimeError as exc:
             raise ValueError("singular transient heat system") from exc
         if contact is None or lu is None:

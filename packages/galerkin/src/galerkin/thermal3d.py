@@ -24,7 +24,7 @@ from .core.p1csr import edges as _p1_edges
 from .core.tets import refuse_subnormal_volumes as _refuse_subnormal_volumes
 from .core.tets import tet_gradients as _tet_gradients
 from .mesh3d import Mesh3D
-from .solver import solve_dirichlet as _solve_dirichlet
+from .core.solve import scipy_solve_dirichlet as _scipy_solve_dirichlet
 from ._heat_kernels import source_load_3d as _source_load_3d
 from . import _spd_solve
 from ._conductivity_law import ConductivityLaw, has_model
@@ -49,6 +49,14 @@ from ._thermal3d import weighted_region_means as _weighted_region_means
 from ._thermal_contact3d import contact_faces
 from ._tetra_materials import region_property
 from ._public import ResultSurface, refuse_text
+
+
+def _solve_dirichlet(K, f, dirichlet):
+    """The direct solve of the steady heat system: ``solver.solve_dirichlet`` on NumPy data, the free
+    block (conduction plus convection, symmetric positive definite) factored with a symmetric ordering and
+    no pivoting (``core.solve.spd_options``)."""
+    return _scipy_solve_dirichlet(K, f, dirichlet, spd=True)
+
 
 # Public names. The source load and face-tag map are internal: galerkin.kernels re-exports them.
 __all__ = ["SteadyHeat3DResult", "QuadraticSteadyHeat3DResult", "solve_steady_heat_3d", "HeatNewtonError", "RadiationNewtonError",

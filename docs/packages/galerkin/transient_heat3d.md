@@ -47,7 +47,9 @@ geometric grid, which never reuses
 a step, keeps at most four factorizations in memory. With thermal contact, and wherever `t/dt` is
 so large that the rounding of `t` exceeds `1e-8 dt`, step sizes are exact keys with eight held (the
 previous cache peaked at nine during a build): there the factorizations and the results are the
-previous ones, bit for bit.
+previous ones, bit for bit. Without thermal contact each step matrix `M/dt + K` is factored with a
+symmetric ordering and no pivoting ([factor ordering](elasticity3d.md#factor-ordering)): the results agree
+with the earlier ordering to rounding, not bit for bit.
 
 Limitations: the rule can factor more often than the previous one. New step sizes that each return
 after four newer ones are factored on every step: 20 sizes in 33 steps take 20 factorizations under
