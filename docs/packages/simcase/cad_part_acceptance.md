@@ -79,6 +79,10 @@ of the contract, the cost bounds, and both pages. It runs no Studio, worker, mes
 
 - Planar faces and bodies: relative 1e-9; boxes 1e-9 mm. Curved faces of built bodies: the stage 4
   chord rule.
+- A face on an analytic surface whose boundary the kernel stores with a spline edge (the face table's
+  `spline_edges` at least 1): its area relative 1e-8 (`tolerances.spline_bounded_area_rel`). The kernel
+  rebuilds a moved disc's circle as a spline up to 8.1e-9 mm inside it, so the face itself is 1.7e-9
+  smaller (W3); the user's decision of 2026-12-18. Volumes, boxes and every other face keep 1e-9.
 - Round trip: the original body's own measures (also for curved faces) within 1e-9, because the
   STEP writer prints every real in its shortest round-trip form; face counts exact.
 - Contract limits: the files of a document hold at most 10 MiB together (J2).
