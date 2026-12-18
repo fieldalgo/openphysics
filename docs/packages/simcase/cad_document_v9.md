@@ -10,7 +10,7 @@ and the CAD worker read, validate and save version 9 and upgrade versions 1–8 
 the sweeps and lofts of this page and meshes the faces they make as section 7 says. All 36 cases
 registered for stage 5c in the [stage 5 acceptance corpus](cad_part_acceptance.md#stage-5c-sweeps-and-lofts)
 are wired and run; T3, the open item of stage 5b, runs since stage 5d (the boundary sag of section 7),
-and the open items of stage 5a, U7 and W3, stay registered ([version 7](cad_document_v7.md)). A later change may amend this page. The amending
+and the open items of stage 5a run too, U7 since stage 5d and W3 since 2026-12-18 ([version 7](cad_document_v7.md), section 11 item 6). A later change may amend this page. The amending
 change must edit this page, its Korean counterpart and the affected tests together.
 
 Version 9 extends [version 8](cad_document_v8.md). Where this page does not restate a rule, the
@@ -560,6 +560,13 @@ derivation.
 Protocol 8 keeps the protocol 7 requests and replies and adds the `sweep` and `loft` steps, their
 sources (section 5) and refusals (section 6), and the meshing changes of section 7. Studio and the Python
 side check protocol 8 and the pinned kernel revision, as before.
+
+**`spline_edges` (added on 2026-12-18, the protocol number unchanged).** A face table entry, of a part or
+of an assembly, may carry `spline_edges`: the number of the face's distinct boundary edges that the kernel
+stores as splines, given only for a face on an analytic surface (plane, cylinder, cone, sphere, torus) and
+left out when it is 0; a face on a `bspline` surface never has it. It is a fact about the kernel's model,
+not a tolerance: the acceptance corpus relaxes a face's area only where a measure names that face and the
+worker reports `spline_edges` on it (section 11 item 6, W3).
 
 ## 9. Results and compatibility
 
