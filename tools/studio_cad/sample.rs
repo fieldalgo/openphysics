@@ -1420,7 +1420,16 @@ pub fn build(
         let originals = faces_at(body, &points, tol);
         let mut pieces = Vec::new();
         for (f, p) in points.iter().enumerate() {
-            let Some(p) = *p else { return Err(format!("face {f} of {} has no interior point", ids[i]).into()) };
+            let Some(p) = *p else {
+                // The kernel's tessellation gives the face no triangle to start from (a horn torus,
+                // R = r): a face the worker cannot sample (contract version 6 section 8, `surface`),
+                // named on the body itself, whose faces the imprint above may have renumbered.
+                let own = super::face_points_normals(body, true)?;
+                return match own.iter().position(|q| q.is_none()) {
+                    Some(g) => Ok(Err(Unsampled(i, g))),
+                    None => Err(format!("face {f} of {} has no interior point", ids[i]).into()),
+                };
+            };
             let original = originals[f].ok_or_else(|| format!("a face piece of {} lies on no face", ids[i]))?;
             let surf = Surf::of(&cut, i, f);
             let outward = match found[f].and_then(|(_, n)| n) {
