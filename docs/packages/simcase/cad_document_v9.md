@@ -640,7 +640,11 @@ recorded here, and the rules they settled moved into the sections named.
    shell of a box with a lofted tunnel, is refused on the pin ("Face Near missing Seam", so `CAD_SHELL`
    `kernel`) and builds on v0.60.2 (fixed after the pin). The stage 5a open items stay open: U7 is
    still refused, with more validity failures than on the pin, and W3 measures the same. A pin change
-   would bring only the T-202 fix; it is not made in this version.
+   would bring only the T-202 fix; it is not made in this version. W3's cause, found on 2026-12-18:
+   `offset_faces` makes the kernel rebuild the moved disc's boundary circle as a spline up to 8.1e-9 mm
+   inside it, so the disc's area is 1.704e-9 relative below 25 pi, its integral being exact; the user set
+   the area of such a face (an analytic surface with a spline edge, the face table's `spline_edges`) to
+   relative 1e-8 ([acceptance tolerances](cad_part_acceptance.md#tolerances)).
 
 ## 12. Implementation notes
 
