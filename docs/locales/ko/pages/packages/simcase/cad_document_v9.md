@@ -524,7 +524,7 @@ Studio는 모든 거부 문구를 코드와 그 밖의 `params`로 만들고, `k
 면에 삼각형을 하나도 주지 않으면(혼 토러스, R = r) Studio가 그리거나 고를 수 없는 면을 가진 모델을 돌려주는 대신
 `CAD_WORKER`, `params.reason` `display`로 거부됩니다. `params.face`는 바디 순서, 그다음 면 표 순서로 첫 그런 면을
 가리키며, 그 참조(조립체에서는 인스턴스로 한정함)나 `?<body>/<n>` 태그입니다. `timeout`(버전 7)처럼 모든 문서
-버전에 적용됩니다. 그런 면의 메시는 `CAD_MESH_UNSUPPORTED` `surface`(버전 6, 8절)이며, STEP 내보내기는 표시
+버전에 적용됩니다. 그런 면의 메시는 `params.cause` `display`가 붙은 `CAD_MESH_UNSUPPORTED` `surface`(버전 6, 8절)이며, STEP 내보내기는 표시
 메시를 만들지 않으므로 그 면을 씁니다.
 
 ## 9. 결과와 호환

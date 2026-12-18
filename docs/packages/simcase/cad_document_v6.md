@@ -267,7 +267,10 @@ of version 5 section 7, and faces with any number of loops. A model is refused b
   first; added on 2026-12-18), projecting a sample onto the exact surface or edge fails, a projected triangle folds, meeting the size or the tolerance would exceed the element
   limit, or the points of a planar face are not exactly coplanar on the doubles (exact orient3d;
   the mesher accepts no other planar facet), as on most planes not normal to a coordinate axis
-  (`params.face`, the face's reference or its `?<body>/<n>` tag).
+  (`params.face`, the face's reference or its `?<body>/<n>` tag). The first cause also carries
+  `params.cause` `display` (added on 2026-12-18): the kernel's display mesh gives the face no
+  triangle, and no other size or curve tolerance changes that. Without `params.cause` the refusal is
+  one of the other causes, as before.
 
 When several apply, the first in that order is given. The refusal is not an error in the model, so
 the model stays editable and savable.
