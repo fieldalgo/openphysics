@@ -275,18 +275,32 @@ default 0.1 mm tolerance. The curved faces keep 40 000 to 45 000 boundary triang
 about 3.8 tetrahedra per boundary triangle. The meshed count is 1.88 times the expected count at h 8
 and 10.0 times at h 20.
 
-Since this stage the expected count is `6.3 × V / h³ + c_b × B`:
+Since this stage the expected count is `6.3 × V / h³ + K × G`:
 
-- **B** is the number of boundary triangles of the replayed PLC. The worker reports it. The element
-  check already needs that PLC (version 12 section 8).
-- **`c_b`** is fitted by track C on the registered corpus with B's counts. The fit uses the coverage
-  rule: every measured run is at most 0.95 of the calibrated estimate. The factor of version 12's
-  calibrated estimate is refitted with it.
-- **Until it is fitted,** `c_b` is a placeholder in version 12 section 15. Track B's explanatory fit on
-  X3, `c_b` 3.7 to 3.9, is not adopted.
+- **G** is the surface grading of the replayed PLC: the sum over each body's boundary triangles of
+  `A × (1 / s² − 1 / h_b²) / 2`, where A is the triangle's area, s its longest edge capped at the body's
+  size h_b. It counts the triangles the replayed surface has beyond one triangulated at the size, so a
+  face sampled at the size adds nothing. The element check already needs that PLC (version 12
+  section 8).
+- **K = 20** tetrahedra per unit of G. On X3 the meshed excess over the volume term is 26.9 to 29.1
+  times G at h 8 to 20. Over the 271 meshes of the CAD tests and the registered corpus, K = 20 leaves
+  the 15 calibration meshes of version 12 section 15 at 0.79 to 1.85 times the count. The parts with
+  small curved features (MQ, MF, T and X3) go from up to 101 times the count down to 0.55 to 1.66
+  times. The factor of version 12's calibrated estimate stays 1.85.
+- **With `mesh_size` faces,** the fine triangles of such a face are counted by both G and the octree
+  excess of version 6 section 8, so the larger of the two is added, not their sum.
+- **Not adopted:** a term proportional to the number of boundary triangles B. Track B's explanatory fit
+  on X3, 3.7 to 3.9 per triangle, over-counts the planar faces that are already triangulated at the
+  size: with 3.8, 87 of 176 corpus meshes fall below 0.70 times the count.
+- **Open:** two coarse plain boxes (PR11 at h 5, EL4 at h 4) mesh to 2.21 to 2.24 times the count with
+  or without G, and H4 at h 2 to 1.92 times (2.05 without G). Applying the coverage rule (every measured
+  run at most 0.95 of the calibrated estimate) to the whole corpus would need a factor of about 2.36.
+  That is decided separately.
 
 The term raises the count that `CAD_MESH_LIMIT` `elements` compares with 600 000. A registered case
-that the new count would refuse is reported to the coordinator before the change lands.
+that the new count would refuse is reported to the coordinator before the change lands. With K = 20
+none is. The largest count the term changes is X3's at h 8, about 260 000. The largest on the
+corpus stays 403 200 (TH1c, no grading).
 
 ### 3.2 The time model keeps its coefficients
 

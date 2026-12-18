@@ -380,23 +380,52 @@ def thin_wall_excess(plc, body, size):
     return excess, int(thin.sum())
 
 
+#: cad_stage7c.md section 3.1: tetrahedra per unit of the surface grading G (surface_grading). A face
+#: sampled finer than the size (a curved face at the curve tolerance) keeps its boundary triangles, and
+#: the mesher grades the volume from them up to the size. Measured on X3 (NIST CTC-05) at h 8 to 20 mm:
+#: 26.9 to 29.1 tetrahedra per unit of G. Over the 271 meshes of the CAD tests and the registered
+#: corpus, 20 leaves the 15 calibration meshes at 0.79 to 1.85 times the estimate and brings the parts
+#: with small curved features (MQ, MF, T, X3) from up to 101 times down to 0.55 to 1.66 times.
+SURFACE_GRADING_TETRAHEDRA = 20.0
+
+
+def surface_grading(plc, body, size):
+    """cad_stage7c.md section 3.1: G = sum over the boundary triangles of ``body`` of
+    A (1 / s² - 1 / size²) / 2, s the triangle's longest edge capped at ``size`` (mm, so G is a count
+    of triangles: the excess of the replayed surface over one triangulated at the size)."""
+    tri = plc.body_triangles(body)
+    if not len(tri):
+        return 0.0
+    longest = np.max(np.stack([np.linalg.norm(tri[:, i] - tri[:, j], axis=1)
+                               for i, j in ((0, 1), (1, 2), (2, 0))], axis=1), axis=1)
+    area = 0.5 * np.linalg.norm(np.cross(tri[:, 1] - tri[:, 0], tri[:, 2] - tri[:, 0]), axis=1)
+    s = np.minimum(longest, size)
+    return float(np.sum(area * (1 / s ** 2 - 1 / size ** 2)) / 2)
+
+
 def estimate_tetrahedra(plc, sizes, limit=DEFAULT_ELEMENT_COUNT_LIMIT):
     """cad_document_v6.md section 8: 6.3 times the integral of dV / size(x)³ over the bodies, with the
     size in a wall thinner than about the size taken as THIN_SIZE times the wall's thickness
-    (cad_document_v8.md section 7, thin_wall_excess).
+    (cad_document_v8.md section 7, thin_wall_excess), plus the surface grading of cad_stage7c.md
+    section 3.1 (SURFACE_GRADING_TETRAHEDRA times surface_grading, with each body's size).
 
-    Without mesh_size faces it is exact: 6.3 sum(V_b / s_b³) with each body's exact volume and size
+    The volume term is exact: 6.3 sum(V_b / s_b³) with each body's exact volume and size
     s_b = min(h, mesh_size(b)). A mesh_size face only lowers the size within 2 (s_b - size_f) of it,
     so the excess 6.3 integral of (1 / size³ - 1 / s_b³) is integrated on an octree over that zone,
     each cell refined until its edge is no longer than the smallest size the field can take in it
     (the field changes by at most half the distance), and counted for the body that holds its centre.
-    The excess is never negative, so the integration stops as soon as the total passes ``limit``."""
+    The surface grading also counts the fine triangles of such a face, so the larger of the two
+    excesses is added, not their sum. The excess is never negative, so the integration stops as soon
+    as the total passes ``limit``."""
     base = sum(TETRAHEDRA_PER_VOLUME * plc.measures[b]["volume"] / sizes.body_size(b) ** 3 for b in plc.bodies)
     # cad_document_v8.md section 7: a wall thinner than about the size has cells of about its thickness
     if base <= limit:
         base += sum(TETRAHEDRA_PER_VOLUME * thin_wall_excess(plc, b, sizes.body_size(b))[0] for b in plc.bodies)
-    if not sizes.faces or base > limit:
+    if base > limit:
         return base
+    grading = SURFACE_GRADING_TETRAHEDRA * sum(surface_grading(plc, b, sizes.body_size(b)) for b in plc.bodies)
+    if not sizes.faces:
+        return base + grading
     largest = max(sizes.body_size(b) for b in plc.bodies)
     lo = np.min([plc.measures[b]["bbox"]["min"] for b in plc.bodies], axis=0) - 1e-9
     hi = np.max([plc.measures[b]["bbox"]["max"] for b in plc.bodies], axis=0) + 1e-9
@@ -434,7 +463,7 @@ def estimate_tetrahedra(plc, sizes, limit=DEFAULT_ELEMENT_COUNT_LIMIT):
         edge /= 2
         offsets = np.array([[i, j, k] for i in (-1, 1) for j in (-1, 1) for k in (-1, 1)]) * (edge / 2)
         centres = (centres[:, None, :] + offsets[None]).reshape(-1, 3)
-    return base + TETRAHEDRA_PER_VOLUME * excess
+    return base + max(TETRAHEDRA_PER_VOLUME * excess, grading)
 
 
 def _exact_volume6(points):
