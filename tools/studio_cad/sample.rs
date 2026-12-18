@@ -2523,9 +2523,12 @@ fn edge_faces(topo: kernel::topology::BodyTopology<'_>) -> Vec<Option<usize>> {
 
 /// Coincident edges share samples; then every segment is refined, and shared again; flat quads of
 /// locked triangles are split, and refined and shared again, until none is left (8 rounds at most,
-/// else the face is `surface`).
+/// else the face is `surface`). The face named is one whose triangles the last round still changed
+/// (the first triangle it added that is alive), not merely the first face of the body.
 fn settle(s: &mut Sampler) -> Result<(), Unsampled> {
+    let mut from = 0;
     for _ in 0..8 {
+        from = s.tris.len();
         s.refine()?;
         let shared = s.share();
         let flipped = s.flip();
@@ -2534,7 +2537,7 @@ fn settle(s: &mut Sampler) -> Result<(), Unsampled> {
             return Ok(());
         }
     }
-    let t = s.alive.iter().position(|&x| x).unwrap_or(0);
+    let t = (from..s.alive.len()).find(|&t| s.alive[t]).or_else(|| s.alive.iter().position(|&x| x)).unwrap_or(0);
     let face = s.pieces.get(s.tri_piece.get(t).copied().unwrap_or(0)).map(|p| p.face).unwrap_or((0, 0));
     Err(Unsampled(face.0, face.1))
 }
