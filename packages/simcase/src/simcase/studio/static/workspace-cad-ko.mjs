@@ -1150,9 +1150,9 @@ export function cadRefusal({code, params = {}, path = null} = {}, doc = null) {
       if (p.reason === 'history') return pair(`The feature is refused${where[0]}: ${REASONS.history[0]}.`, `형상을 만들 수 없습니다${where[1]}: ${REASONS.history[1]}.`);
       // a face the kernel's display mesh leaves undrawn (cad_document_v9.md section 8, display; a horn torus)
       if (p.reason === 'display') {
-        const f = p.face ? ` ${p.face}` : '';
-        return pair(`The model cannot be shown: the CAD kernel draws no part of face${f}. A surface that meets its own axis, such as a torus whose tube touches the axis, can do this; for example, move the profile off the axis.`,
-          `모델을 표시할 수 없습니다: CAD 커널이 면${f}을(를) 전혀 그리지 못합니다. 자기 축에 닿는 곡면(관이 축에 닿는 토러스 등)에서 이런 일이 생깁니다. 예를 들어 프로파일을 축에서 떼어 놓으세요.`);
+        const f = p.face ? ` face ${p.face}` : ' a face';
+        return pair(`The model cannot be shown: the CAD kernel draws no part of${f}. A surface that meets its own axis, such as a torus whose tube touches the axis, can do this; for example, move the profile off the axis.`,
+          `모델을 표시할 수 없습니다: CAD 커널이 ${p.face ? `면 ${p.face}` : '어느 면'}을(를) 전혀 그리지 못합니다. 자기 축에 닿는 곡면(관이 축에 닿는 토러스 등)에서 이런 일이 생깁니다. 예를 들어 프로파일을 축에서 떼어 놓으세요.`);
       }
       if (p.reason === 'timeout') return pair('The CAD worker did not answer in time, so the request was stopped. A large STEP file or a dense solid can take long; try a smaller file or fewer solids. The model is unchanged.',
         'CAD 작업기가 제때 답하지 않아 요청을 멈췄습니다. 큰 STEP 파일이나 촘촘한 솔리드는 오래 걸릴 수 있습니다. 더 작은 파일이나 더 적은 솔리드로 해 보세요. 모델은 바뀌지 않았습니다.', false);
