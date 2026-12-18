@@ -76,7 +76,7 @@ runs: every run, and every point of a sweep, replays its whole document.
 | Loft sections whose centres turn back along the loft | `CAD_LOFT` `order` |
 | A sweep whose profile reaches past a bend's centre; helix turns that overlap | `CAD_SWEEP` `self_intersection`, `helix` `overlap` |
 | The area of a disc's face after an offset (acceptance case W3) | the kernel rebuilds the disc's circle as a spline up to 8.1e-9 mm inside it, so the face is 1.7e-9 relative smaller than the circle's; the corpus checks it at 1e-8 (the user's decision of 2026-12-18) |
-| The bounding box of a body with free-form faces other than helix walls | the kernel's box of the faces' nets; exact only for bodies of helix walls and planes (up to 1.6e-4 mm off on a helix about a tilted axis otherwise) |
+| The bounding box of a body with free-form faces other than helix walls | the kernel's box, which is not a bound: on SW4's helix tilted 0 to 60 degrees (2 and 20 turns) it lies up to 2.4e-4 mm outside the surface and up to 2.8e-4 mm inside it (at 30 degrees), leaving part of the surface out; with the axis untilted it is off by up to 8.2e-6 mm. Bodies of helix walls and planes alone get a closed-form box, within 1.4e-14 mm at every angle (measured on 2026-12-18) |
 
 ## Meshing, studies and runs: the server
 
