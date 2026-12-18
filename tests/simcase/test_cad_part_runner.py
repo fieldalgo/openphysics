@@ -827,6 +827,20 @@ def test_the_wired_cases_name_this_runner_and_the_others_none():
             assert "runner" not in c, c["id"]
 
 
+def test_the_face_table_counts_spline_edges_only_on_analytic_faces_that_have_them(native):
+    """W3's offset top disc (#84, a plane) has one B-spline boundary edge and the upper band of the group #102
+    (a cylinder, 50 pi mm2) two: the worker's face table gives spline_edges there and omits the key on every
+    other face; W1, the same part before the offset, has no B-spline edge and no face with the key."""
+    w1 = replay(Run(CASES["W1"]).doc)
+    assert not [f for b in w1["bodies"] for f in b["face_table"] if "spline_edges" in f]
+    w3 = replay(Run(CASES["W3"]).doc)
+    marked = {}
+    for f in (f for b in w3["bodies"] for f in b["face_table"] if "spline_edges" in f):
+        band = f["reference"] == "body3/import2/face/102" and abs(f["area_mm2"] - 50 * math.pi) <= 1e-9 * 50 * math.pi
+        marked["102 upper band" if band else f["reference"]] = f["spline_edges"]
+    assert marked == {"body3/import2/face/84": 1, "102 upper band": 2}, marked
+
+
 def test_the_comment_padding_reaches_the_byte_count():
     source = (ROOT / "tests/simcase/data/cad_step/box_mm.step").read_bytes()
     target = 10485761
