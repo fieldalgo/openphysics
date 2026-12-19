@@ -15,7 +15,7 @@
 import {isCadHeatType} from './workspace-cad-heat-record.mjs';
 import {indexedNotebookStore} from './workspace-notebook-recovery.mjs';
 import {writeModel3dSession,readModel3dSession,isModel3dSession,sessionParts,RUN_RECORD,TRANSIENT_RECORD,JOULE_RECORD,STRESS_RECORD,
- ELASTIC_RECORD,MODES_RECORD} from './workspace-model3d-session.mjs';
+ ELASTIC_RECORD,MODES_RECORD,CONTACT_RECORD,PLASTIC_RECORD,HYPER_RECORD} from './workspace-model3d-session.mjs';
 import {sessionJson,byteLength,sizeText} from './workspace-multiphysics-session.mjs';
 
 /** The store keys of the 3D model's recovery records. */
@@ -42,9 +42,9 @@ export function valuesOnlyRecord(record){
   const {field,surface,...summary}=record;return {...summary,maps:'not kept'};
  }
  const s=record?.surface,transient=record?.result===TRANSIENT_RECORD;
- if((record?.result===ELASTIC_RECORD||record?.result===MODES_RECORD)&&isObject(s)&&typeof s.positions==='string'&&typeof s.indices==='string')
+ if([ELASTIC_RECORD,MODES_RECORD,CONTACT_RECORD,PLASTIC_RECORD,HYPER_RECORD].includes(record?.result)&&isObject(s)&&typeof s.positions==='string'&&typeof s.indices==='string')
   return {result:record.result,run:record.run,document:record.document,document_sha256:record.document_sha256,values:record.values,mesh:record.mesh,
-   maps:'not kept',counts:{surface_nodes:base64Bytes(s.positions)/12,surface_triangles:base64Bytes(s.indices)/12}};   // E1, M1: no temperature
+   maps:'not kept',counts:{surface_nodes:base64Bytes(s.positions)/12,surface_triangles:base64Bytes(s.indices)/12}};   // E1, M1, N1: no temperature
  if((record?.result!==RUN_RECORD&&!transient&&record?.result!==JOULE_RECORD&&record?.result!==STRESS_RECORD)||!isObject(s)||typeof s.temperature!=='string'||typeof s.indices!=='string')throw new Error('Not a thermal-steady3d-run-v1 record with its map.');
  const frames=transient?record.frames.length:1;
  return {result:record.result,run:record.run,document:record.document,document_sha256:record.document_sha256,values:record.values,mesh:record.mesh,maps:'not kept',
