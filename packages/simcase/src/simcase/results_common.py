@@ -24,6 +24,7 @@ Units come from the registry (``physmat.units``), never from a name suffix.
 
 from __future__ import annotations
 
+import copy
 import math
 from pathlib import Path
 
@@ -32,7 +33,7 @@ from physmat import units
 from .diagnostics import render_text
 from .reader import dumps
 
-__all__ = ["TIME_CONVENTION", "value_object", "tagged_array", "complex_value", "complex_array", "timing",
+__all__ = ["TIME_CONVENTION", "value_object", "tagged_array", "complex_value", "complex_array", "material_summary", "timing",
            "field_maps", "envelope", "metadata_json", "dumps_summary", "write_model_json", "log_header",
            "add_depth_totals"]
 
@@ -62,6 +63,23 @@ def complex_value(value, quantity_name: str) -> dict:
     z = complex(value)
     return {"re": _finite(z.real), "im": _finite(z.imag), "unit": _unit(quantity_name),
             "time_convention": TIME_CONVENTION}
+
+
+def material_summary(materials: dict) -> dict:
+    """The ``materials`` of a 3D summary: each real number as a value object, each complex number (a property such
+    as ``relative_permittivity`` that the reader holds complex, also when the run does not read it) as a complex
+    value object, anything else (a model record) copied as read."""
+    out = {}
+    for m, spec in materials.items():
+        out[m] = {}
+        for key, v in spec.items():
+            if isinstance(v, (int, float)) and not isinstance(v, bool):
+                out[m][key] = value_object(v, key)
+            elif isinstance(v, complex):
+                out[m][key] = complex_value(v, key)
+            else:
+                out[m][key] = copy.deepcopy(v)
+    return out
 
 
 def complex_array(values, quantity_name: str) -> dict:
