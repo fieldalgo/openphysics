@@ -139,12 +139,13 @@ def _factor(system, free, symmetric=False):
 
     symmetric (with a perfectly matched layer): SuperLU's symmetric mode, diagonal pivots preferred, as maxwell3d
     order 2; partial pivoting loses the ordering on the layer's complex entries (1.2 m box, 0.1 m cells: 1.9e7
-    factor entries and 19 s against 5.0e6 and 2 s, both with residual ~2e-14).
+    factor entries and 19 s against 5.0e6 and 2 s, both with residual ~2e-14). Partial pivoting is the fallback on a
+    zero pivot or a failed check (``_maxwell3d_pml.symmetric_factor``).
     """
     matrix = system.tocsr()[free][:, free].tocsc()
     try:
         if symmetric:
-            lu = splu(matrix, permc_spec="MMD_AT_PLUS_A", diag_pivot_thresh=0.01, options={"SymmetricMode": True})
+            lu = _pml.symmetric_factor(matrix)
         else:
             lu = splu(matrix, permc_spec="MMD_AT_PLUS_A")
     except RuntimeError as exc:

@@ -281,4 +281,5 @@ Reported:
   38 442 tetrahedra; order-free hashes 0b20149494c48b96 and 1cb74629ee9c1f6a (first 16 hex digits).
 - Injected defect: corners taking only the largest stretching fails P1 (g up to 5.3e-2) and P2.
 - **Cost:** with SuperLU's symmetric mode, 2 s for the 1.2 m box at 0.1 m cells (partial pivoting:
-  19 s and 3.7 times the fill); P1–P5 at 0.1 m cells about 90 s; P3 201 s; case M 26 s.
+  19 s and 3.7 times the fill), with partial pivoting as the fallback on a zero pivot or a failed check, as in
+  [Driven 3D time-harmonic electric field](maxwell3d.md); P1–P5 at 0.1 m cells about 90 s; P3 201 s; case M 26 s.
