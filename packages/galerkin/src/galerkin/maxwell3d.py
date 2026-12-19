@@ -48,6 +48,9 @@ bound: the Helmholtz operator is indefinite.
 A port's frequency must lie in its single-mode band pi/a < k0 < min(2 pi/a, pi/b), so k0 never reaches
 the low-frequency limit where the gradient null space of curl curl makes the system singular; no gauge
 stabilization is used. Tetrahedra touching a port or absorbing face must be vacuum (eps_r = 1).
+
+solver="gmres" (element_order 1 only) replaces the LU by GMRES with an auxiliary-space preconditioner built on
+K + k0^2 M_|eps| (galerkin._maxwell3d_iterative).
 """
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
@@ -310,10 +313,10 @@ def _factor(system, free, symmetric=False):
     return lu
 
 
-def _setup_p1(mesh, k0, eps, ports, absorbing, geometry, betas):
+def _setup_p1(mesh, k0, eps, ports, absorbing, geometry, betas, solver="direct", tolerance=1e-10):
     space = _EdgeSpace3D(mesh)
-    system = (_assemble_curlcurl_3d(space, 1.0)
-              - k0 * k0 * _assemble_edge_mass_3d(space, eps.real)).astype(complex)
+    curlcurl = _assemble_curlcurl_3d(space, 1.0)
+    system = (curlcurl - k0 * k0 * _assemble_edge_mass_3d(space, eps.real)).astype(complex)
     if np.any(eps.imag != 0.0):
         system = system - 1j * k0 * k0 * _assemble_edge_mass_3d(space, eps.imag)
     for tag in absorbing:
@@ -328,6 +331,10 @@ def _setup_p1(mesh, k0, eps, ports, absorbing, geometry, betas):
         pairs = np.concatenate([pec[:, list(e)] for e in _FACE_EDGES])
         fixed[_edge_ids(space, pairs)] = True
     free = np.flatnonzero(~fixed)
+    if solver == "gmres":
+        from ._maxwell3d_iterative import IterativeFactor
+        positive = curlcurl + k0 * k0 * _assemble_edge_mass_3d(space, np.abs(eps))
+        return space.num_edges, modes, free, IterativeFactor(system, positive, free, space, tolerance)
     return space.num_edges, modes, free, _factor(system, free)
 
 
@@ -360,12 +367,28 @@ def _setup_p2(mesh, k0, eps, ports, absorbing, geometry, betas):
     return space, modes, free, _factor(system, free, symmetric=True)
 
 
-def _setup(mesh, frequency, relative_permittivity, port_faces, absorbing_faces, element_order):
+def _solver(solver, relative_tolerance, order):
+    if not isinstance(solver, str) or solver not in ("direct", "gmres"):
+        raise ValueError(f"solver must be 'direct' or 'gmres', not {solver!r}")
+    if solver == "gmres" and order != 1:
+        raise ValueError("solver='gmres' supports element_order=1 only")
+    refuse_text("relative_tolerance", relative_tolerance)
+    tolerance = float(relative_tolerance)
+    if not 0 < tolerance < 1:
+        raise ValueError("relative_tolerance must lie strictly between 0 and 1")
+    return tolerance
+
+
+def _setup(mesh, frequency, relative_permittivity, port_faces, absorbing_faces, element_order, solver="direct",
+           relative_tolerance=1e-10):
     order = _element_order(element_order)
+    tolerance = _solver(solver, relative_tolerance, order)
     k0, eps, ports, absorbing, geometry, betas = _validate(mesh, frequency, relative_permittivity, port_faces,
                                                            absorbing_faces)
-    build = _setup_p1 if order == 1 else _setup_p2
-    space, modes, free, lu = build(mesh, k0, eps, ports, absorbing, geometry, betas)
+    if order == 1:
+        space, modes, free, lu = _setup_p1(mesh, k0, eps, ports, absorbing, geometry, betas, solver, tolerance)
+    else:
+        space, modes, free, lu = _setup_p2(mesh, k0, eps, ports, absorbing, geometry, betas)
     return order, space, ports, geometry, betas, modes, free, lu
 
 
@@ -382,17 +405,22 @@ def _solve_port(num_dofs, geometry, betas, modes, free, lu, d):
 
 
 def solve_time_harmonic_electric_field_3d(mesh, *, frequency, relative_permittivity, port_faces, driven_port,
-                                          absorbing_faces=None, element_order=1):
+                                          absorbing_faces=None, element_order=1, solver="direct",
+                                          relative_tolerance=1e-10):
     """Electric field driven by the TE10 mode of unit amplitude incident at ``driven_port`` (exp(-i omega t)).
 
     frequency (Hz, > 0, inside every port's single-mode band); relative_permittivity: a real or complex
     number with Im >= 0, or {region name: value}; port_faces: the exterior face tags of the rectangular
     ports; driven_port: one of them; absorbing_faces: face tags with the first-order absorbing condition.
     Other exterior faces are perfect conductors. element_order: 1 (Whitney edges) or 2 (second-order
-    Nedelec, two dofs per edge and two per face). Returns a TimeHarmonicElectricField3DResult.
+    Nedelec, two dofs per edge and two per face). solver: "direct" (sparse LU, the default) or "gmres"
+    (element_order 1 only: GMRES with an auxiliary-space preconditioner; needs the optional PyAMG extra, otherwise
+    galerkin's AMGUnavailableError); relative_tolerance ("gmres" only, 0 < value < 1): a solve is accepted when
+    ||b - A x|| <= relative_tolerance ||b||, refused otherwise. Returns a TimeHarmonicElectricField3DResult.
     """
     order, space, ports, geometry, betas, modes, free, lu = _setup(mesh, frequency, relative_permittivity,
-                                                                   port_faces, absorbing_faces, element_order)
+                                                                   port_faces, absorbing_faces, element_order,
+                                                                   solver, relative_tolerance)
     if not isinstance(driven_port, str):
         raise TypeError("driven_port must be an exterior face tag (a str)")
     if driven_port not in ports:
@@ -410,14 +438,16 @@ def solve_time_harmonic_electric_field_3d(mesh, *, frequency, relative_permittiv
 
 
 def scattering_matrix_3d(mesh, *, frequency, relative_permittivity, port_faces, absorbing_faces=None,
-                         element_order=1):
-    """The (P, P) scattering matrix of the ports, one factorization driven from each port in turn.
+                         element_order=1, solver="direct", relative_tolerance=1e-10):
+    """The (P, P) scattering matrix of the ports, one factorization (or, with solver="gmres", one GMRES solve per
+    drive) driven from each port in turn.
 
     Arguments as for ``solve_time_harmonic_electric_field_3d``. Returns a ScatteringMatrix3DResult with
     S[q, d] the TE10 amplitude at port q for unit incidence at port d.
     """
     order, space, ports, geometry, betas, modes, free, lu = _setup(mesh, frequency, relative_permittivity,
-                                                                   port_faces, absorbing_faces, element_order)
+                                                                   port_faces, absorbing_faces, element_order,
+                                                                   solver, relative_tolerance)
     size = space if order == 1 else space.num_dofs
     matrix = np.column_stack([_solve_port(size, geometry, betas, modes, free, lu, d)[1] for d in range(len(ports))])
     matrix.flags.writeable = False
