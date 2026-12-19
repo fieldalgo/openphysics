@@ -301,7 +301,8 @@ def _pec_faces(mesh, ports, absorbing):
 
 
 def _factor(system, free, symmetric=False):
-    """LU of the free block. symmetric (order 2): SuperLU's symmetric mode, diagonal pivots preferred.
+    """LU of the free block. symmetric (order 2, or a PML): SuperLU's symmetric mode, diagonal pivots preferred,
+    with partial pivoting as the fallback on a zero pivot or a failed check (``_maxwell3d_pml.symmetric_factor``).
 
     The second-order matrix is denser per row; with plain partial pivoting the minimum-degree ordering
     of A + A^T is lost to row exchanges (m = 4 of the guide: 59e6 factor entries, 40 s, against 8.4e6
@@ -310,7 +311,7 @@ def _factor(system, free, symmetric=False):
     matrix = system.tocsr()[free][:, free].tocsc()
     try:
         if symmetric:
-            lu = splu(matrix, permc_spec="MMD_AT_PLUS_A", diag_pivot_thresh=0.01, options={"SymmetricMode": True})
+            lu = _pml.symmetric_factor(matrix)
         else:
             lu = splu(matrix, permc_spec="MMD_AT_PLUS_A")     # the pattern is symmetric
     except RuntimeError as exc:
