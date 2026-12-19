@@ -22,6 +22,12 @@ mode shapes (8 of 13,908 entries differ under Haswell). Since then:
   times the largest kernel difference measured;
 - a solve-derived float32 array (``values``, ``displacement``, ``von_mises_stress``, ``mode_shapes``),
   decoded: max |a - b| <= 1e-6 * max |b|, about 17 float32 steps of the largest entry.
+
+N1 (2026-12-19): test_studio_nonlinear3d_fixtures.py compares the contact, plasticity and large-deformation
+record fixtures by the same rules (``_compare``). Their surface fields ``contact_pressure``,
+``equivalent_plastic_strain`` and ``stretch`` are solve results; a contact record's complementarity
+residual (N m, a rounding-level number) is of the size of its largest pair contact force times the
+diagonal of the surface.
 """
 import base64
 import json
@@ -78,7 +84,8 @@ def test_the_fixture_is_the_route_s_record(client, name):
 
 
 #: the float32 arrays of a record's surface that hold a solve result (the others are mesh data)
-SOLVED_ARRAYS = {"values", "displacement", "von_mises_stress", "mode_shapes"}
+SOLVED_ARRAYS = {"values", "displacement", "von_mises_stress", "mode_shapes",
+                 "contact_pressure", "equivalent_plastic_strain", "stretch"}   # N1: the nonlinear kinds' fields
 F64, F32 = 1e-9, 1e-6
 
 
@@ -86,9 +93,18 @@ def _scale(path: str, record: dict) -> float:
     """The size of the quantity a solve-derived float belongs to (see the module docstring)."""
     if path.endswith("relative_residual"):
         return 1.0
+    if ".complementarity_residual." in path:          # N1: N m, of the contact forces times the domain diagonal
+        forces = [math.hypot(*c["contact_force"]["value"]) for c in record["values"]["contact"].values()]
+        return max(forces, default=0.0) * _diagonal(record)
     if ".force_imbalance." in path:
         return max(math.hypot(*f["value"]) for f in record["values"].get("reaction_force_by_support", {}).values())
     return 0.0
+
+
+def _diagonal(record: dict) -> float:
+    """The diagonal of the record's surface positions, in metres (positions are metres from origin_m)."""
+    p = np.frombuffer(base64.b64decode(record["surface"]["positions"]), dtype="<f4").reshape(-1, 3)
+    return float(np.linalg.norm(p.max(axis=0) - p.min(axis=0)))
 
 
 def _compare(a, b, path, record, problems, worst, vector=None):

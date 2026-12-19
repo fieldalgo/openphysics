@@ -1,0 +1,9 @@
+# Added
+
+## English
+
+- `simcase`: **Studio's 3D run takes `mechanics.contact3d`, `mechanics.plasticity3d` and `mechanics.hyperelasticity3d` documents.** The run route meshes and solves contact, J2 plasticity and Neo-Hookean large deformation on the same kept mesh as the other kinds, and answers the values, the surface, a cut, a probe, the CSV exports and a record (`mechanics-contact3d-run-v1`, `mechanics-plasticity3d-run-v1`, `mechanics-hyperelasticity3d-run-v1`). New fields: the contact pressure and gap per node, the equivalent plastic strain and plastic strain per tetrahedron, and the largest principal stretch and volume ratio per tetrahedron. A plasticity or large-deformation answer is of one converged load factor (`step`, the last when absent); a field the engine keeps only at the end of the path is refused at another step. The route's arrays equal `simcase.run` and the CLI on the same document within 10⁻⁹ of each array's largest entry (bit for bit in one process). A missing yield stress is refused in Studio's words, other keys in the engine's words with their path. [Studio 3D](docs/packages/simcase/studio_3d.md#contact-plasticity-and-large-deformation).
+
+## 한국어
+
+- `simcase`: **Studio 3D 실행이 `mechanics.contact3d`, `mechanics.plasticity3d`, `mechanics.hyperelasticity3d` 문서를 받습니다.** 실행 경로가 다른 종류와 같은 보관 메시에서 접촉, J2 소성, Neo-Hookean 대변형을 메시·풀이하고, 값·표면·단면·탐침·CSV 내보내기·기록(`mechanics-contact3d-run-v1`, `mechanics-plasticity3d-run-v1`, `mechanics-hyperelasticity3d-run-v1`)을 답합니다. 새 필드: 절점별 접촉 압력과 틈, 사면체별 등가 소성 변형률과 소성 변형률, 사면체별 최대 주 신장비와 부피비. 소성·대변형의 답은 수렴한 하중 계수 하나의 것이며(`step`, 없으면 마지막), 엔진이 경로 끝에만 남기는 필드는 다른 단계에서 거부합니다. 경로의 배열은 같은 문서의 `simcase.run`·CLI와 각 배열 최대 성분의 10⁻⁹ 안에서 같습니다(한 프로세스에서는 비트 단위). 항복 응력이 없으면 Studio의 말로, 다른 키는 엔진의 말과 경로로 거부합니다. [Studio 3D](packages/simcase/studio_3d.md#접촉-소성-대변형).
