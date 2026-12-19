@@ -209,6 +209,7 @@
     {"module": "refsol.transient_heat_multilayer", "class": "LayeredTransientFields", "reason": "returned by LayeredWall.fields and LayeredWall.source_driven"},
     {"module": "refsol.transient_heat_robin", "class": "SlabTemperature", "reason": "returned by the slabs' temperature methods"},
     {"module": "refsol.wall_loss", "class": "WallLossMode", "reason": "one mode returned by wall_loss_modes"},
+    {"module": "galerkin.weak_form", "class": "WeakFormSolution", "reason": "returned by solve"},
     {"module": "physmat.fit", "class": "FitResult", "reason": "returned by fit_drude_lorentz"}
   ]
 }
