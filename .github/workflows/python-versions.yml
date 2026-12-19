@@ -1,0 +1,170 @@
+# Report-only run of the non-slow source suite on CPython 3.13 and 3.14.
+#
+# Package metadata declares Python >=3.12, and the required validation (validate.yml)
+# runs every test on Python 3.12 only. This workflow runs the non-slow source suite
+# (-m "not slow") on Linux with Python 3.13 and 3.14 once a week and on manual
+# dispatch, with the same pins as validate.yml's source parts (every pinned
+# requirement has wheels for both versions), to find out which tests do not hold on
+# the newer interpreters. The slow convergence studies are left out to halve the
+# cost; docs/development.md records the full suite run by hand on both versions.
+#
+# Not a required check: it is not triggered by pushes or pull requests, never gates
+# a PR or main, and its own concurrency group never cancels or queues behind the
+# main validation. A failure here is a report to read, not a verdict on the commit.
+#
+# Eight parts per version (matrix `part`), assigned by tools/shards/openphysics_shard.py
+# as for latest-deps.yml (-m "not slow" --shard k/8). The CAD worker is not built, so
+# the tests that need it skip; it is a Rust program that does not depend on the Python
+# version. Results: the JUnit file of each part in the artifact
+# python-versions-<python>-<k>-of-8.
+#
+# Reporting (report job): a failed scheduled or manual run opens the issue "Newer
+# Python versions failed" or comments on it if it is already open, with the run URL; a
+# passing run closes that issue. A cancelled run (including one stopped by the
+# timeout) is not reported.
+name: Newer Python versions (report only)
+
+on:
+  schedule:
+    # Weekly, Wednesday 19:41 UTC: 04:41 KST Thursday, 11:41/12:41 Pacific; off the
+    # :00/:30 minutes, outside the 06-09 Pacific peak and away from latest-deps (daily
+    # 21:47) and platform-tests (Saturday 18:23).
+    - cron: "41 19 * * 3"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: python-versions
+  cancel-in-progress: false
+
+jobs:
+  suite:
+    name: non-slow suite on Python ${{ matrix.python }} (${{ matrix.part }}/8)
+    runs-on: ubuntu-24.04
+    # Eight parts of the non-slow suite like latest-deps.yml's, which took 25-56 min of
+    # tests per part on Python 3.12; the limit only stops hung parts, and a part stopped
+    # by it shows as cancelled.
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        # The patch versions of the full suite run by hand (docs/development.md).
+        python: ["3.13.18", "3.14.6"]
+        part: [1, 2, 3, 4, 5, 6, 7, 8]
+    env:
+      MPLBACKEND: Agg
+      OPENBLAS_NUM_THREADS: "1"
+      OMP_NUM_THREADS: "1"
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: ${{ matrix.python }}
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+        with:
+          node-version: "24.19.0"
+      - name: Install Gmsh system libraries
+        # Bounded like validate.yml's step: a stalled apt fetch ends at the timeout.
+        timeout-minutes: 5
+        run: |
+          sudo apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30 update
+          sudo apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30 install -y libglu1-mesa libxrender1 libxcursor1 libxinerama1
+      # meshloom's compiled kernel: the toolchain pinned in packages/meshloom/rust-toolchain.toml.
+      - name: Install the Rust toolchain
+        run: rustup toolchain install 1.97.0 --profile minimal --component rust-src --no-self-update
+      - name: Install pinned validation environment
+        id: install
+        run: |
+          python -m pip install -r tools/requirements-py312-linux.txt
+          # Optional array libraries for galerkin[jax] and galerkin[torch]; torch is
+          # the CPU build (the PyPI Linux wheel pulls CUDA packages).
+          python -m pip install --index-url https://download.pytorch.org/whl/cpu torch==2.14.1+cpu
+          python -m pip install -r tools/requirements-py312-linux-backends.txt
+          python -m pip install --no-deps --no-build-isolation \
+            -e packages/galerkin -e packages/galerkin-refsol -e packages/meshine \
+            -e packages/meshloom \
+            -e packages/gmshio -e packages/physmat -e packages/simcase -e packages/sipi
+          python -m pip check
+          gmsh --version
+          python -c "import array_api_compat, jax, torch; print(jax.__version__, torch.__version__)"
+          python -m pip freeze >> "$GITHUB_STEP_SUMMARY"
+      - name: Record CPU model and BLAS kernel
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: |
+          mkdir -p .validation
+          python tools/report_numeric_runtime.py --json .validation/numeric-runtime.json
+      - name: Fetch pinned RII database
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: python tools/fetch_rii.py "$RUNNER_TEMP/rii"
+      - name: Run part ${{ matrix.part }} of 8 of the non-slow source suite
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        env:
+          PHYSMAT_RII_PATH: ${{ runner.temp }}/rii/database
+          OPENPHYSICS_REQUIRE_CROSSCHECK: "1"
+          OPENPHYSICS_CROSSCHECK_DIR: .validation/crosscheck
+          PYTHONPATH: ${{ github.workspace }}/tools/shards
+        run: python -m pytest -q -ra -m "not slow" -p openphysics_shard --shard ${{ matrix.part }}/8 --junitxml=.validation/python-versions-${{ matrix.part }}.xml
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        if: always()
+        with:
+          name: python-versions-${{ matrix.python }}-${{ matrix.part }}-of-8
+          path: .validation/
+          include-hidden-files: true
+          if-no-files-found: warn
+
+  report:
+    name: open, update or close the issue
+    needs: suite
+    # Failure and success are reported; a cancelled run says nothing about the
+    # interpreters, so it leaves the issue as it is. With the matrix, the result is
+    # failure when any part failed and success only when all sixteen passed.
+    if: ${{ always() && (needs.suite.result == 'success' || needs.suite.result == 'failure') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - name: Open or comment on the issue after a failure, close it after a pass
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          RESULT: ${{ needs.suite.result }}
+          EVENT: ${{ github.event_name }}
+          SHA: ${{ github.sha }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          TITLE: Newer Python versions failed
+        run: |
+          # One issue, found by its exact title among the open issues (REST, newest first).
+          number=$(gh api "repos/$REPO/issues?state=open&per_page=100" \
+            --jq "map(select(.pull_request == null and .title == \"$TITLE\")) | .[0].number // empty")
+          {
+            echo "Non-slow source suite on Python 3.13 and 3.14: **$RESULT** ($EVENT run $RUN_URL, commit $SHA)."
+            echo
+            echo "The JUnit file of each part is in the run's \`python-versions-<python>-<part>-of-8\` artifacts and \`pip freeze\` in each part's step summary."
+          } > body.md
+          case "$RESULT" in
+            failure)
+              if [ -n "$number" ]; then
+                gh issue comment "$number" --repo "$REPO" --body-file body.md
+                echo "commented on #$number"
+              else
+                {
+                  cat body.md
+                  echo
+                  echo "This workflow (\`.github/workflows/python-versions.yml\`) is not a required check; the required validation runs on Python 3.12. This is a report about the newer interpreters, not a verdict on the commit. This issue is closed automatically when a run passes."
+                } > create.md
+                gh issue create --repo "$REPO" --title "$TITLE" --body-file create.md
+              fi
+              ;;
+            success)
+              if [ -n "$number" ]; then
+                gh issue close "$number" --repo "$REPO" --reason completed --comment "$(cat body.md)"
+                echo "closed #$number"
+              else
+                echo "passed; no open issue"
+              fi
+              ;;
+          esac
