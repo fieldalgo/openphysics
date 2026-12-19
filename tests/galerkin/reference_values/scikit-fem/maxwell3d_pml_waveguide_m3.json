@@ -1,0 +1,143 @@
+{
+ "schema": "openphysics.reference-values/1",
+ "case": "maxwell3d_pml_waveguide_m3",
+ "physics": "time-harmonic 3D Maxwell (E field, lowest-order Nedelec edges) in a rectangular waveguide driven by the TE10 mode and terminated by a Cartesian perfectly matched layer: S11 and every edge integral of E on the m = 3 Kuhn mesh",
+ "comparison": "same-discretization",
+ "role": "code-to-code value: the same mesh, element family, stretched weak form, volume and face rules solved by an independent scikit-fem assembly and direct solve",
+ "references": [
+  {
+   "tool": "scikit-fem",
+   "version": "12.0.2",
+   "build": "PyPI wheel scikit-fem-12.0.2",
+   "modified": {
+    "value": false,
+    "description": "unmodified PyPI wheel"
+   },
+   "license": "BSD-3-Clause",
+   "source": "https://github.com/kinnala/scikit-fem",
+   "install": {
+    "kind": "pip",
+    "command": "python -m pip install scikit-fem==12.0.2",
+    "lock": "tools/requirements-py312-linux.txt"
+   },
+   "settings": {
+    "element": "ElementTetN0, complex128 assembly",
+    "volume quadrature": "Grundmann-Moeller degree-5 points and weights passed as quadrature",
+    "facet quadrature": "7-point degree-5 triangle rule passed as quadrature",
+    "linear solver": "scipy.sparse.linalg.splu (SuperLU), direct"
+   },
+   "discretization": {
+    "kind": "lowest-order Nedelec tetrahedra on the registered Kuhn mesh",
+    "m": 3
+   },
+   "arrays": [
+    "S11",
+    "edge_integral",
+    "edge_lower_endpoint",
+    "edge_upper_endpoint"
+   ],
+   "execution": "in-process",
+   "independence": {
+    "product_loaded": false,
+    "inputs_from_product": false,
+    "note": "mesh built by the generator's own Kuhn split and matched to the product mesh by the canonical hash; stretching, assembly, port terms, solve and edge integrals are the generator's own"
+   }
+  }
+ ],
+ "generator": {
+  "path": "private research repository",
+  "sha256": "84de2af1cd16315015e565d21a6f414f0ad0807ec0b7867da4a820b00ff60abc",
+  "command": "python skfem_pml_waveguide.py OUTPUT_DIR tests/_support PRODUCT_COMMIT",
+  "product_commit": "eb7b7212131d13efc28d2d24c69b1a42270bde0d",
+  "clean": true
+ },
+ "generated_utc": "2026-12-19T05:49:53Z",
+ "environment": {
+  "python": "3.12.3",
+  "numpy": "2.5.4",
+  "os": "Linux",
+  "cpu": "x86_64",
+  "dtype": "complex128",
+  "backend/device": "cpu, SciPy 1.18.1 SuperLU"
+ },
+ "cost": {
+  "compile_s": null,
+  "compute_s": null,
+  "wall_time_s": 0.17,
+  "peak_rss_mb": null,
+  "threads": null,
+  "not_measured": [
+   "compile time",
+   "compute time apart from wall time",
+   "peak memory",
+   "BLAS thread count"
+  ]
+ },
+ "inputs": {
+  "case": "3D TE10 rectangular waveguide terminated by a Cartesian perfectly matched layer, independent scikit-fem comparison",
+  "geometry": "box [0, 0.02] x [0, 0.01] x [0, 0.06] m; port z = 0 (driven); inner box z <= 0.04, layer 0.04 < z < 0.06 with a perfectly conducting end",
+  "mesh": "2m x m x 6m cells with m = 3, each split into six tetrahedra by the Kuhn split of galerkin box_mesh; canonical SHA-256 8a7cb564e7575ec0fa5206d923655212f9507fc8fed074bcf741e9b8935465db",
+  "mesh_size": {
+   "nodes": 532,
+   "tets": 1944,
+   "edges": 2835,
+   "free_edges": 1800
+  },
+  "material": "vacuum; layer s_z = 1 + i sigma_max ((z - 0.04)/0.02)^2/omega for z > 0.04, s_x = s_y = 1",
+  "sigma_max_per_s": 78202891814.77373,
+  "target_continuous_reflection": 0.1,
+  "frequency_hz": 10000000000.0,
+  "c_m_per_s": 299792458.0,
+  "time_convention": "exp(-i omega t)",
+  "weak_form": "int (Lambda^-1 curl E) . curl F - k0^2 (Lambda E) . F dV - i beta int_{z=0} E_t . F_t dS = -2 i beta int_{z=0} E_inc . F_t dS, Lambda = diag(s_y s_z/s_x, s_x s_z/s_y, s_x s_y/s_z); bilinear; E_t = 0 on every other exterior face; beta = sqrt(k0^2 - (pi/0.02)^2); E_inc = y sin(pi x/0.02)",
+  "volume_rule": "Grundmann-Moeller degree 5 (14 points) on every tetrahedron",
+  "face_rule": "7-point degree-5 triangle rule for the port term, load and projection",
+  "S": "S11 = P0 - 1, P0 = int_{z=0} E_t . y sin(pi x/0.02) dS divided by (0.02 x 0.01)/2",
+  "edge_integral": "int E . t dl over every mesh edge with t from the lexicographically smaller endpoint (x, y, z) to the larger; edges keyed by their endpoint coordinates (match at 1e-12)",
+  "thresholds": {
+   "S11_relative": 1e-08,
+   "edge_integral_relative_to_max_magnitude": 1e-08
+  }
+ },
+ "matched": [
+  "registered mesh (canonical SHA-256 matched by both sides)",
+  "registered stretched weak form, volume and face rules and edge orientation"
+ ],
+ "not_matched": [
+  "assembly, stretching evaluation, edge orientation inside the solver and linear solver are independent implementations"
+ ],
+ "reference_self_check": [
+  "solve relative residual 1.5e-14; matrix symmetry 2.9e-17",
+  "|S11| = 0.092438 against the continuous reflection 0.1 (reported only)"
+ ],
+ "failed_or_discarded": [],
+ "not_run": [
+  "macOS and Windows",
+  "other mesh levels (only m = 3 is stored)",
+  "element order 2"
+ ],
+ "payload": {
+  "file": "maxwell3d_pml_waveguide_m3.npz",
+  "format": "npz",
+  "file_sha256": "7d7de1b25e0049b387865d9634a1986b6f01ddbb0e16eed3566ec38189a0157c",
+  "arrays": [
+   "S11",
+   "edge_integral",
+   "edge_lower_endpoint",
+   "edge_upper_endpoint"
+  ]
+ },
+ "values_sha256": "d91eae43c68b1fbe35c6833721948b7aaa3b9faa8c62f36f56dd2f0b7ef747a9",
+ "content_sha256": "7b2c54cb31324015c6aa9cb8e634192a7040073e0b053e7df80b8c45862aaacf",
+ "consumers": [
+  "tests/galerkin/test_crosscheck_skfem_maxwell3d_pml.py"
+ ],
+ "provenance_status": "complete",
+ "not_recorded": {
+  "cost.compile_s": "no compile step; source: generator output",
+  "cost.compute_s": "only wall time was recorded; source: generator output",
+  "cost.peak_rss_mb": "not measured; source: generator output",
+  "cost.threads": "BLAS threads left at the default and not logged; source: generator output"
+ },
+ "regeneration": []
+}
