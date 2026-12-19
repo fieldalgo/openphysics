@@ -305,6 +305,10 @@ _BUILTIN_MANIFEST = {
     # names; the pressure is a node field
     "flow2d": {"field": "flow", "engine": "galerkin", "process": "in_process",
                "ports": [_out("pressure", "pressure", "Pa", "node")]},
+    # nonlinear 3D solids (plasticity): node displacement and element stress, as mechanics3d
+    "mechanics_nonlinear3d": {"field": "structure", "engine": "galerkin", "process": "in_process",
+                              "ports": [_out("displacement", "displacement", "m", "node"),
+                                        _out("stress", "stress", "Pa", "element")]},
     # 3D flow: the pressure is a node field, as in flow2d
     "flow3d": {"field": "flow", "engine": "galerkin", "process": "in_process",
                "ports": [_out("pressure", "pressure", "Pa", "node")]},
