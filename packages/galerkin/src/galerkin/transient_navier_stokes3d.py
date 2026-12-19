@@ -14,7 +14,11 @@ is solved by Newton's method with the exact Jacobian (mass term included), start
 ``2 u^n - u^{n-1}`` (``u^0`` for the first step); every step takes at least one Newton solve and stops at a
 normalized residual of at most 1e-10 (at most 10 solves), else TransientNavierStokes3DConvergenceError names the
 step. The initial velocity is used as given (not projected onto discretely divergence-free fields). Every linear
-system is solved by sparse LU, refused above 300,000 unknowns. See docs/packages/galerkin/transient_navier_stokes3d.md.
+system is solved by sparse LU, refused above 300,000 unknowns, or with solver="gmres" by the block-preconditioned GMRES
+of galerkin.navier_stokes3d (galerkin._navier_stokes3d_krylov) with the mass term in the velocity block, each Newton
+solve to the relative residual max(1e-12, min(1e-4, 1e-2 r)), r the normalized residual of the iterate it starts from
+(for a step's first solve: the start velocity with the previous step's pressure, zero before the first step). See
+docs/packages/galerkin/transient_navier_stokes3d.md.
 """
 from collections.abc import Mapping
 from dataclasses import dataclass
@@ -24,6 +28,7 @@ import numpy as np
 import scipy.sparse as sp
 
 from . import _navier_stokes3d_common as ns_common
+from . import _navier_stokes3d_krylov as _krylov
 from . import _stokes3d_common as common
 from ._public import ResultSurface, refuse_text
 from .navier_stokes3d import MAX_UNKNOWNS
@@ -35,6 +40,16 @@ __all__ = ["TransientNavierStokes3DConvergenceError", "TransientNavierStokes3DRe
 _NEWTON_STEPS = 10              # Newton solves per time step, at most (at least one is always taken)
 _TOLERANCE = 1e-10              # normalized residual
 _UNIFORM = 1e-12                # relative tolerance on equal time steps
+MAX_GMRES_UNKNOWNS = 470_799    # solver="gmres": the largest size measured within 13 GiB and 3,600 s (channel K, n = 26)
+_SCHUR = ("lsc", "pressure_mass")
+
+#: with solver="gmres", the GMRES iteration count of every linear solve of the last call (read by tests)
+LAST = {}
+
+
+def _forcing(r):
+    """The relative residual asked of a GMRES solve that starts from an iterate of normalized residual r."""
+    return max(1e-12, min(1e-4, 1e-2*r))
 
 
 class TransientNavierStokes3DConvergenceError(RuntimeError):
@@ -191,7 +206,7 @@ def _start(mesh, initial_velocity, n2):
 
 
 def _solve(mesh, *, mass_density, dynamic_viscosity, time, initial_velocity, prescribed_velocity=None, traction=None,
-           body_force_density=None, element_order=2):
+           body_force_density=None, element_order=2, solver="direct", schur_complement=None):
     """The problem, time, velocities (S+1, 3 n2), pressures (S, N), forces, final residuals and Newton counts."""
     for name, value in (("mass_density", mass_density), ("dynamic_viscosity", dynamic_viscosity), ("time", time),
                         ("prescribed_velocity", prescribed_velocity), ("traction", traction),
@@ -201,14 +216,26 @@ def _solve(mesh, *, mass_density, dynamic_viscosity, time, initial_velocity, pre
     if element_order != 2 or isinstance(element_order, (bool, np.bool_)):
         raise ValueError("element_order must be 2 (Taylor-Hood P2 velocity, P1 pressure): equal-order P1-P1 "
                          "fails the discrete inf-sup condition")
+    if not isinstance(solver, str) or solver not in ("direct", "gmres"):
+        raise ValueError(f"solver must be 'direct' or 'gmres', not {solver!r}")
+    if schur_complement is not None:
+        if solver == "direct":
+            raise ValueError("schur_complement applies to solver='gmres' only")
+        if not isinstance(schur_complement, str) or schur_complement not in _SCHUR:
+            raise ValueError(f"schur_complement must be one of {_SCHUR}, not {schur_complement!r}")
     t, dt = _times(time)
     mesh = common.quadratic(mesh, "solve_transient_navier_stokes_3d")
     unknowns = 3*mesh.num_nodes + mesh.linear_mesh.num_nodes
-    if unknowns > MAX_UNKNOWNS:
+    if solver == "direct" and unknowns > MAX_UNKNOWNS:
         raise ValueError(f"the system has {unknowns} unknowns, above the direct-solve limit of {MAX_UNKNOWNS}")
+    if solver == "gmres" and unknowns > MAX_GMRES_UNKNOWNS:
+        raise ValueError(f"the system has {unknowns} unknowns, above the gmres limit of {MAX_GMRES_UNKNOWNS}")
     density = ns_common.density(mesh, mass_density)
     problem = _Transient(mesh, density, dynamic_viscosity, prescribed_velocity, traction, body_force_density, t[0])
     system = problem.system
+    krylov = None if solver == "direct" else _krylov.Krylov(system, schur_complement or "lsc")
+    LAST.clear()
+    LAST["gmres_iterations"] = []
     velocities = [_start(mesh, initial_velocity, system.n2)]
     pressures, forces, finals, counts = [], {tag: [] for tag in problem.tag_keys}, [], []
     A = system.problem.A
@@ -222,10 +249,22 @@ def _solve(mesh, *, mass_density, dynamic_viscosity, time, initial_velocity, pre
             history = problem.M @ (2.0*velocities[-1] - 0.5*velocities[-2])/dt
             u = 2.0*velocities[-1] - velocities[-2]
         residuals = []
+        if krylov is not None:
+            r = problem.residual(u, pressures[-1] if pressures else np.zeros(system.nv), 0.0, coefficient, history)
         for _ in range(_NEWTON_STEPS):
             C = system.oseen(u)
             jacobian = coefficient*problem.M + A + C + system.newton_part(u)
-            u, pressure, multiplier = system.solve(jacobian, problem.setup.load + history + C @ u)
+            if krylov is None:
+                u, pressure, multiplier = system.solve(jacobian, problem.setup.load + history + C @ u)
+            else:
+                try:
+                    u, pressure, multiplier, count = krylov.solve(jacobian, problem.setup.load + history + C @ u,
+                                                                  _forcing(r))
+                except _krylov.LinearStall as exc:
+                    raise TransientNavierStokes3DConvergenceError(
+                        f"time step {step} (t = {t[step]:.6g} s): the iterative linear solve did not converge: {exc}; "
+                        "use solver=\"direct\" or a smaller time step", step, residuals) from exc
+                LAST["gmres_iterations"].append(count)
             r = problem.residual(u, pressure, multiplier, coefficient, history)
             residuals.append(r)
             if r <= _TOLERANCE:
@@ -246,7 +285,8 @@ def _solve(mesh, *, mass_density, dynamic_viscosity, time, initial_velocity, pre
 
 def solve_transient_navier_stokes_3d(mesh, *, mass_density, dynamic_viscosity, time, initial_velocity,
                                      prescribed_velocity=None, traction=None, body_force_density=None,
-                                     element_order=2) -> TransientNavierStokes3DResult:
+                                     element_order=2, solver="direct",
+                                     schur_complement=None) -> TransientNavierStokes3DResult:
     """3D transient incompressible Navier-Stokes flow (BDF2, Newton per step) on a Mesh3D (lifted to P2) or a
     QuadraticMesh3D, in SI; returns a TransientNavierStokes3DResult.
 
@@ -257,15 +297,21 @@ def solve_transient_navier_stokes_3d(mesh, *, mass_density, dynamic_viscosity, t
     prescribed_velocity, traction, body_force_density, element_order: as in galerkin.stokes3d.solve_stokes_3d,
         where every callback takes (points, t) (constants are constant in time); the prescribed components must
         be the same at every instant.
+    solver: "direct" (sparse LU, the default; up to 300,000 unknowns) or "gmres" (the right-preconditioned GMRES of
+        galerkin.navier_stokes3d's solver="gmres" on every Newton system, the mass term in the velocity block; up to
+        470,799 unknowns; needs the optional PyAMG extra, otherwise galerkin's AMGUnavailableError).
+    schur_complement: with "gmres" only, "lsc" (the default when None) or "pressure_mass".
 
     The result's pressure[k] and wall_force[tag][k] belong to time[k+1]. Raises
     TransientNavierStokes3DConvergenceError when a step's Newton iteration does not reach a normalized residual
-    of 1e-10 in 10 solves. Refuses what solve_navier_stokes_3d refuses, and a time grid that is not uniform.
+    of 1e-10 in 10 solves, or (solver="gmres") when a linear solve does not converge. Refuses what
+    solve_navier_stokes_3d refuses, and a time grid that is not uniform.
     """
     mesh, problem, t, velocities, pressures, forces, finals, counts = _solve(
         mesh, mass_density=mass_density, dynamic_viscosity=dynamic_viscosity, time=time,
         initial_velocity=initial_velocity, prescribed_velocity=prescribed_velocity, traction=traction,
-        body_force_density=body_force_density, element_order=element_order)
+        body_force_density=body_force_density, element_order=element_order, solver=solver,
+        schur_complement=schur_complement)
     velocity = velocities.reshape(len(t), -1, 3)
     wall = {tag: np.array(values).reshape(-1, 3) for tag, values in forces.items()}
     for array in (t, velocity, pressures, *wall.values()):
