@@ -890,9 +890,7 @@ class Joule3DRunResult:
                                   "thermal_conductivity": vo(materials[table[r]]["thermal_conductivity"],
                                                              "thermal_conductivity")}
                               for i, r in enumerate(self.mesh.region_names)},
-                  "materials": {m: {key: vo(v, key) if isinstance(v, (int, float)) and not isinstance(v, bool)
-                                    else copy.deepcopy(v) for key, v in spec.items()}
-                                for m, spec in materials.items()},
+                  "materials": results_common.material_summary(materials),
                   "current_sign": CURRENT_SIGN,
                   "reaction_sign": t3.REACTION_SIGN,
                   "mesh": {"nodes": int(self.mesh.num_nodes), "tetrahedra": int(self.mesh.num_tets),
