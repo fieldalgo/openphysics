@@ -1,0 +1,9 @@
+# Added
+
+## English
+
+- `galerkin`: **3D transient Navier–Stokes has an iterative solve, `solver="gmres"`.** Each Newton system of a time step, with its mass term, is solved by the block-preconditioned GMRES of `solve_navier_stokes_3d(solver="gmres")` (one PyAMG V-cycle on the velocity block, LSC or pressure-mass Schur complement; needs the `galerkin[amg]` extra), to an inexact-Newton tolerance; the time scheme and the `1e-10` Newton stopping rule are unchanged. Registered before the code: the iteration count grows 1.24 times from n = 8 to 16 at a fixed Courant-type step and not at all at a fixed `rho h²/(mu dt)`, the time orders match the direct solve's to `3.5e-5`, and a channel start-up of 470,799 unknowns (above the direct limit of 300,000) runs 3 steps in 2,116 s and 9.28 GiB on one thread; that size is the refusal limit. Velocity and wall forces agree with the direct solve to `1.8e-9`; the pressure agrees to `1.7e-8`, above the registered `1e-8` (**registered, not met**), because the Newton iteration stops at `1e-10` rather than at rounding level. `solver="direct"` stays the default. [3D transient Navier–Stokes](docs/packages/galerkin/transient_navier_stokes3d.md#iterative-solver-gmres).
+
+## 한국어
+
+- `galerkin`: **3D 과도 Navier–Stokes에 반복 풀이 `solver="gmres"`가 생겼습니다.** 시간 단계의 Newton 계를 질량항과 함께 `solve_navier_stokes_3d(solver="gmres")`의 블록 전처리 GMRES(속도 블록에 PyAMG V-cycle 한 번, LSC 또는 압력 질량 Schur 보수; `galerkin[amg]` 추가 설치 필요)로 비정밀 Newton 허용치까지 풉니다. 시간 방식과 Newton 멈춤 규칙 `1e-10`은 그대로입니다. 코드보다 먼저 등록한 기준대로, 반복 수는 Courant 꼴 간격 고정에서 n = 8 → 16에 1.24배 늘고 `rho h²/(mu dt)` 고정에서는 늘지 않으며, 시간 차수는 직접 풀이와 `3.5e-5` 안에서 같고, 직접 한도 300,000을 넘는 미지수 470,799개 채널 시동 3단계를 1스레드 2,116 s·9.28 GiB에 풉니다. 이 크기가 거부 한도입니다. 속도와 벽 힘은 직접 풀이와 `1.8e-9` 안에서 일치하고, 압력은 `1.7e-8`로 등록한 `1e-8`을 넘습니다(**등록, 미충족**). Newton이 반올림 수준이 아니라 `1e-10`에서 멈추기 때문입니다. 기본값은 계속 `solver="direct"`입니다. [3D 과도 Navier–Stokes](packages/galerkin/transient_navier_stokes3d.md#반복-풀이gmres).
