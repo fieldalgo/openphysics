@@ -1,6 +1,7 @@
 # Copyright 2026 Yongha Kim (FieldAlgo)
 # SPDX-License-Identifier: Apache-2.0
-"""The shipped nonlinear 3D solid examples (``examples/simcase/plasticity_*.json``, ``hyperelastic_*.json``), as
+"""The shipped nonlinear 3D solid examples (``examples/simcase/plasticity_*.json``, ``hyperelastic_*.json``,
+``contact_*.json``), as
 ``simcase.examples`` lists them."""
 
 PLASTICITY_BAR_CYCLE = {'openphysics': '0.3',
@@ -57,3 +58,32 @@ HYPERELASTIC_BLOCK_STRETCH = {'openphysics': '0.3',
                          'load_steps': 10,
                          'element_order': 2}},
  'mesh': {'element_size': '5 mm'}}
+
+CONTACT_SPHERE_ON_BLOCK = {'openphysics': '0.3',
+ 'name': 'Rigid sphere pressed into a quarter block',
+ 'geometry': {'version': 1,
+              'components': {'block': {'dimension': '3d',
+                                       'length_unit': 'mm',
+                                       'domain': {'xmin': 0,
+                                                  'xmax': 4,
+                                                  'ymin': 0,
+                                                  'ymax': 4,
+                                                  'zmin': 0,
+                                                  'zmax': 4},
+                                       'background': {'material': None},
+                                       'features': [{'name': 'block',
+                                                     'type': 'layers',
+                                                     'z0': 0,
+                                                     'layers': [{'name': 'body',
+                                                                 'thickness': 4,
+                                                                 'material': 'polymer'}]}]}}},
+ 'materials': {'polymer': {'youngs_modulus': '1 GPa', 'poisson_ratio': 0.3}},
+ 'physics': {'indent': {'type': 'mechanics.contact3d',
+                        'supports': {'left': 'roller', 'bottom': 'roller', 'z0': 'roller'},
+                        'contact': {'ball': {'slave': 'z1',
+                                             'rigid_sphere': {'center': ['0 mm', '0 mm', '54 mm'],
+                                                              'radius': '50 mm',
+                                                              'displacement': ['0 mm',
+                                                                               '0 mm',
+                                                                               '-0.02 mm']}}}}},
+ 'mesh': {'element_size': '0.5 mm'}}
