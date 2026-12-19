@@ -9,6 +9,9 @@ solved by ``galerkin.plasticity3d.solve_j2_plasticity_3d``.
 ``mechanics.hyperelasticity3d`` solves the static large deformation of a compressible Neo-Hookean body under dead
 loads, in load steps, by ``galerkin.hyperelasticity3d.solve_neo_hookean_3d``.
 
+``mechanics.contact3d`` solves frictionless small-strain contact between the separate bodies of the mesh, or between
+a body and a rigid plane or sphere, by ``galerkin.contact3d.solve_frictionless_contact_3d`` (P1).
+
 Geometry, mesh routes, boundary names, supports and the load rules are those of ``mechanics.elasticity3d``
 (``simcase.mechanics3d``), whose helpers this module calls. The types here add ``prescribed_displacement``
 ({boundary: {"x"?, "y"?, "z"?: length}}), a nonzero displacement of the components it names at every node of the
@@ -35,6 +38,20 @@ HYPER = "mechanics.hyperelasticity3d"
 RESULT_FORMAT_HYPER = "mechanics.hyperelasticity3d-result-v1"
 FIELD_LAYOUT_HYPER = "hyperelasticity3d-p1-node-tet-regions-v1"
 FIELD_LAYOUT_HYPER_P2 = "hyperelasticity3d-p2-node-tet-regions-v1"
+CONTACT = "mechanics.contact3d"
+RESULT_FORMAT_CONTACT = "mechanics.contact3d-result-v1"
+FIELD_LAYOUT_CONTACT = "contact3d-p1-node-tet-regions-v1"
+#: the most contact pairs one document gives
+MAXIMUM_CONTACT_PAIRS = 16
+#: displacement unknowns of a contact document: the engine factors the free stiffness of every body once and keeps a
+#: dense Schur column per active multiplier (about 1.8 GB at 45,000 free unknowns, its page)
+MAXIMUM_CONTACT_UNKNOWNS = 50_000
+#: the grid spacing of a rigid sphere's cap, as a fraction of mesh.element_size
+SPHERE_SPACING = 0.25
+#: the cap keeps grid cells within R sin(60 degrees) of the sphere's axis
+SPHERE_CAP_SINE = np.sin(np.radians(60.0))
+#: an initial penetration larger than this fraction of the slave's extent is refused
+PENETRATION_TOLERANCE = 1e-9
 #: the engine's default number of equal load steps, taken when a document gives neither key
 DEFAULT_LOAD_STEPS = 10
 ELASTIC_KEYS = ("youngs_modulus", "poisson_ratio")
@@ -95,6 +112,28 @@ HYPER_FIELDS = {
     "applied_force": ("applied_force", "nodes", None, ["x", "y", "z"]),
     "reaction_force": ("reaction_force", "nodes", None, ["x", "y", "z"]),
     "residual_force": ("residual_force", "nodes", None, ["x", "y", "z"]),
+    "prescribed_node_ids": (None, "prescribed_dofs", None, None),
+    "prescribed_components": (None, "prescribed_dofs", None, None),
+}
+
+
+CONTACT_FIELDS = {
+    "node_coordinates": ("node_coordinates", "nodes", None, ["x", "y", "z"]),
+    "tetrahedra": (None, "tetrahedron_connectivity", None, None),
+    "tetrahedron_regions": (None, "tetrahedra", None, None),
+    "displacement": ("displacement", "nodes", None, ["x", "y", "z"]),
+    "strain": ("strain", "tetrahedra", None, [f"strain_{c}" for c in _T]),
+    "stress": ("stress", "tetrahedra", None, [f"stress_{c}" for c in _T]),
+    "von_mises_stress": ("von_mises_stress", "tetrahedra", None, None),
+    "applied_force": ("applied_force", "nodes", None, ["x", "y", "z"]),
+    "reaction_force": ("reaction_force", "nodes", None, ["x", "y", "z"]),
+    "contact_force": ("contact_force", "nodes", None, ["x", "y", "z"]),
+    # at the slave multiplier nodes of every pair, pair after pair
+    "contact_node_ids": (None, "contact_nodes", None, None),
+    "contact_pair_index": (None, "contact_nodes", None, None),
+    "contact_active": (None, "contact_nodes", None, None),
+    "contact_pressure": ("contact_pressure", "contact_nodes", None, None),
+    "gap": ("gap", "contact_nodes", None, None),
     "prescribed_node_ids": (None, "prescribed_dofs", None, None),
     "prescribed_components": (None, "prescribed_dofs", None, None),
 }
@@ -166,6 +205,30 @@ def _slots_hyper():
                     "yield_stress": f"{HYPER} is elastic; plasticity is mechanics.plasticity3d"})
 
 
+def _slots_contact():
+    def extra(p, q, obj, refused):
+        c = "contact.*"
+        rigid = []
+        for shape, keys in (("rigid_plane", (("point", "position", True), ("normal", "normal_direction", True))),
+                            ("rigid_sphere", (("center", "position", True), ("radius", "length", True)))):
+            rigid.append(obj(f"{c}.{shape}"))
+            for key, quantity, required in keys:
+                forms = ("QS", "AV") if key == "radius" else ("SL",)
+                rigid.append(q(f"{c}.{shape}.{key}", quantity, forms, **({"required": True} if required else {})))
+            rigid.append(q(f"{c}.{shape}.displacement", "displacement", ("SL",), default=None,
+                           default_reason="absent: the rigid surface does not move"))
+        return [obj("gauge_pressure"), q("gauge_pressure.*", "gauge_pressure"),
+                obj("contact", required=True), obj(c),
+                {"pattern": f"{p}.{c}.slave", "kind": "string", "required": True},
+                {"pattern": f"{p}.{c}.master", "kind": "string"}] + rigid
+    return _rows(CONTACT, extra, {key: f"{CONTACT} takes it from materials.<m>" for key in ELASTIC_KEYS}
+                 | {"element_order": f"{CONTACT} solves on linear tetrahedra; element_order 2 is not taken",
+                    "load_factors": f"{CONTACT} is one solve at the given loads; it takes no load path",
+                    "load_steps": f"{CONTACT} is one solve at the given loads; it takes no load path",
+                    "friction_coefficient": f"{CONTACT} is frictionless; friction is not taken",
+                    "yield_stress": f"{CONTACT} is linear elastic; plasticity is mechanics.plasticity3d"})
+
+
 def _overrides(reads):
     results = {"save_fields": True, "plots": False}
     return [{"pattern": "materials.*", "kind": "override", "library": "none", "reads": reads},
@@ -182,15 +245,17 @@ def _overrides(reads):
 
 
 def _slots():
-    return tuple(_slots_plastic() + _slots_hyper()
-                 + _overrides({PLASTIC: list(PLASTIC_KEYS + HARDENING_KEYS), HYPER: list(ELASTIC_KEYS)}))
+    return tuple(_slots_plastic() + _slots_hyper() + _slots_contact()
+                 + _overrides({PLASTIC: list(PLASTIC_KEYS + HARDENING_KEYS), HYPER: list(ELASTIC_KEYS),
+                               CONTACT: list(ELASTIC_KEYS)}))
 
 
 def _refuse_03(tree):
     """A document of this kind has a version 1 block with one ``3d`` component."""
     physics = tree.get("physics") if isinstance(tree, dict) else None
     entry = next(iter(physics.values()), None) if isinstance(physics, dict) and physics else None
-    kind = entry.get("type") if isinstance(entry, dict) and entry.get("type") in (PLASTIC, HYPER) else PLASTIC
+    kind = (entry.get("type") if isinstance(entry, dict) and entry.get("type") in (PLASTIC, HYPER, CONTACT)
+            else PLASTIC)
     g = tree.get("geometry") if isinstance(tree, dict) else None
     comps = g.get("components") if isinstance(g, dict) else None
     if not isinstance(comps, dict) or len(comps) != 1:
@@ -316,6 +381,44 @@ def validate_hyperelasticity3d(doc) -> None:
         where = f"{path}.load_steps"
         if not 1 <= steps <= MAXIMUM_LOAD_FACTORS:
             _refuse(f"{where}: give 1 to {MAXIMUM_LOAD_FACTORS} load steps", where, "E-DOMAIN")
+
+
+_CONTACT_BOUNDARY_KEYS = _PLASTIC_BOUNDARY_KEYS
+_MASTERS = ("master", "rigid_plane", "rigid_sphere")
+
+
+def validate_contact3d(doc) -> None:
+    name, p, path, plan, comp = _validate_common(doc, CONTACT, ELASTIC_KEYS, _CONTACT_BOUNDARY_KEYS)
+    pairs = p.get("contact") or {}
+    if not pairs:
+        _refuse(f"{path}.contact: give at least one contact pair", f"{path}.contact", "E-KEY-MISSING")
+    if len(pairs) > MAXIMUM_CONTACT_PAIRS:
+        _refuse(f"{path}.contact: at most {MAXIMUM_CONTACT_PAIRS} contact pairs", f"{path}.contact", "E-DOMAIN")
+    for pair, entry in pairs.items():
+        where = f"{path}.contact.{pair}"
+        masters = [k for k in _MASTERS if entry.get(k) is not None]
+        if len(masters) != 1:
+            _refuse(f"{where}: give exactly one of master (a boundary of another body), rigid_plane and rigid_sphere",
+                    where, "E-KEY-MISSING" if not masters else "E-CONTRACT")
+        m3._check_name(plan, comp, entry["slave"], f"{where}.slave", "Contact")
+        if masters == ["master"]:
+            m3._check_name(plan, comp, entry["master"], f"{where}.master", "Contact")
+            if entry["master"] == entry["slave"]:
+                _refuse(f"{where}.master: the master is the slave; self contact is not supported", f"{where}.master")
+        elif masters == ["rigid_plane"]:
+            m3._vector3(entry["rigid_plane"]["point"], f"{where}.rigid_plane.point", "point")
+            normal = m3._vector3(entry["rigid_plane"]["normal"], f"{where}.rigid_plane.normal", "normal")
+            if not np.linalg.norm(normal) > 0:
+                _refuse(f"{where}.rigid_plane.normal: the normal must not be zero", f"{where}.rigid_plane.normal",
+                        "E-DOMAIN")
+        else:
+            m3._vector3(entry["rigid_sphere"]["center"], f"{where}.rigid_sphere.center", "center")
+            if not float(entry["rigid_sphere"]["radius"]) > 0:
+                _refuse(f"{where}.rigid_sphere.radius: the radius must be positive", f"{where}.rigid_sphere.radius",
+                        "E-DOMAIN")
+        rigid = entry.get(masters[0]) if masters[0] != "master" else None
+        if rigid is not None and rigid.get("displacement") is not None:
+            m3._vector3(rigid["displacement"], f"{where}.{masters[0]}.displacement", "displacement")
 
 
 def hyper_steps(p):
@@ -640,6 +743,295 @@ def _solve_hyper(doc, mesh, route, built, t_mesh, verbose):
     return result
 
 
+def contact_bodies(mesh):
+    """The bodies of a mesh: its node-connected parts, as ``[(tetrahedron indices, node indices)]`` ordered by their
+    smallest node (both index arrays sorted)."""
+    from scipy.sparse import coo_matrix
+    from scipy.sparse.csgraph import connected_components
+    tets = np.asarray(mesh.tets)
+    rows = np.repeat(tets[:, :1], 3, axis=1).ravel()
+    graph = coo_matrix((np.ones(len(rows)), (rows, tets[:, 1:].ravel())), shape=(mesh.num_nodes, mesh.num_nodes))
+    _, labels = connected_components(graph, directed=False)
+    used = np.unique(tets)
+    groups = sorted({int(labels[n]) for n in used}, key=lambda g: int(used[labels[used] == g][0]))
+    of_tet = labels[tets[:, 0]]
+    return [(np.flatnonzero(of_tet == g), used[labels[used] == g]) for g in groups]
+
+
+def outward_faces(mesh, faces):
+    """The triangles ``faces`` wound so that their normal points out of the tetrahedron that owns each."""
+    tets = np.asarray(mesh.tets)
+    x = np.asarray(mesh.nodes, dtype=float)
+    keys = np.sort(tets[:, [[0, 1, 2], [0, 1, 3], [0, 2, 3], [1, 2, 3]]], axis=2)
+    opposite = tets[:, [3, 2, 1, 0]]
+    lookup = {tuple(k): int(o) for k, o in zip(keys.reshape(-1, 3).tolist(), opposite.reshape(-1).tolist())}
+    out = np.asarray(faces, dtype=int).reshape(-1, 3).copy()
+    for i, tri in enumerate(out):
+        p = x[tri]
+        normal = np.cross(p[1] - p[0], p[2] - p[0])
+        if np.dot(normal, x[lookup[tuple(sorted(tri.tolist()))]] - p[0]) > 0:
+            out[i] = tri[[0, 2, 1]]
+    return out
+
+
+def _orthonormal(n):
+    a = np.zeros(3)
+    a[int(np.argmin(np.abs(n)))] = 1.0
+    e1 = np.cross(n, a)
+    e1 /= np.linalg.norm(e1)
+    return e1, np.cross(n, e1)
+
+
+def rigid_plane(points, entry):
+    """``(nodes (4, 3), triangles (2, 3))`` of a rigid plane: a square in the plane centred at the projection of the
+    centroid of the slave nodes ``points``, half side twice their largest distance from it, wound along the normal
+    (out of the rigid body, toward the slave)."""
+    p0 = np.array([float(v) for v in entry["point"]])
+    n = np.array([float(v) for v in entry["normal"]])
+    n /= np.linalg.norm(n)
+    c = points.mean(axis=0)
+    c = c - np.dot(c - p0, n) * n
+    h = 2.0 * float(np.max(np.linalg.norm(points - points.mean(axis=0), axis=1)))
+    e1, e2 = _orthonormal(n)
+    nodes = np.array([c - h * e1 - h * e2, c + h * e1 - h * e2, c + h * e1 + h * e2, c - h * e1 + h * e2])
+    return nodes, np.array([[0, 1, 2], [0, 2, 3]])
+
+
+def rigid_sphere(points, axis, sign, entry, spacing):
+    """``(nodes, triangles)`` of a rigid sphere's cap facing a slave face normal to ``axis`` (outward along ``sign``):
+    a square grid of spacing at most ``spacing`` over the slave's bounding rectangle grown by 4 ``spacing``, cells
+    whose four corners lie within R sin(60 degrees) of the centre's axis, two triangles per cell, lifted onto the
+    sphere on the slave's side and wound toward the slave."""
+    centre = np.array([float(v) for v in entry["center"]])
+    radius = float(entry["radius"])
+    b, c = [k for k in range(3) if k != axis]
+    lo = points[:, [b, c]].min(axis=0) - 4 * spacing
+    hi = points[:, [b, c]].max(axis=0) + 4 * spacing
+    counts = np.maximum(np.ceil((hi - lo) / spacing).astype(int), 1)
+    u = np.linspace(lo[0], hi[0], counts[0] + 1)
+    v = np.linspace(lo[1], hi[1], counts[1] + 1)
+    U, V = np.meshgrid(u, v, indexing="ij")
+    rho2 = (U - centre[b]) ** 2 + (V - centre[c]) ** 2
+    inside = rho2 <= (radius * SPHERE_CAP_SINE) ** 2
+    nodes = np.zeros((U.size, 3))
+    nodes[:, b], nodes[:, c] = U.ravel(), V.ravel()
+    nodes[:, axis] = centre[axis] - sign * np.sqrt(np.maximum(radius ** 2 - rho2.ravel(), 0.0))
+    index = np.arange(U.size).reshape(U.shape)
+    keep = inside[:-1, :-1] & inside[1:, :-1] & inside[1:, 1:] & inside[:-1, 1:]
+    i, j = np.nonzero(keep)
+    a00, a10, a11, a01 = index[i, j], index[i + 1, j], index[i + 1, j + 1], index[i, j + 1]
+    tri = np.concatenate([np.stack([a00, a10, a11], axis=1), np.stack([a00, a11, a01], axis=1)])
+    if not len(tri):
+        return nodes, tri.reshape(0, 3)
+    p = nodes[tri]
+    normal = np.cross(p[:, 1] - p[:, 0], p[:, 2] - p[:, 0])
+    flip = normal[:, axis] * (-sign) < 0
+    tri[flip] = tri[flip][:, [0, 2, 1]]
+    used, local = np.unique(tri, return_inverse=True)
+    return nodes[used], local.reshape(-1, 3)
+
+
+def _body_of(bodies, nodes):
+    owner = {}
+    for k, (_tets, body_nodes) in enumerate(bodies):
+        for n in body_nodes.tolist():
+            owner[n] = k
+    return {owner[int(n)] for n in np.unique(nodes)}
+
+
+def contact_inputs(doc, mesh, built, route):
+    """Everything a ``mechanics.contact3d`` run passes to the engine, built after the checks before the solve:
+    ``(bodies [(tets, nodes)], galerkin ElasticBody3D list, ContactPair3D list, fixed, by_key, axes, rigid
+    {pair: (nodes, triangles)}, the global load mesh)``."""
+    from galerkin import Mesh3D
+    from galerkin.contact3d import ContactPair3D, ElasticBody3D, RigidSurface3D
+    name, p = next(iter(doc.si["physics"].items()))
+    path = f"physics.{name}"
+    m3.check_size(mesh, MAXIMUM_CONTACT_UNKNOWNS)
+    fixed, by_key, axes = displacement_inputs(doc, mesh, built)
+    m3.check_rigid_motions(doc, mesh, fixed, route)
+    traction, load_mesh = m3._load_inputs(doc, mesh, built, fixed, by_key)
+    loaded = set()
+    for tag in traction:
+        loaded |= thermal3d_natural.face_keys(load_mesh.tagged_faces[tag])
+    bodies = contact_bodies(mesh)
+    extent = max(float(np.ptp(np.asarray(mesh.nodes), axis=0).max()), np.finfo(float).tiny)
+    surfaces, rigid, pairs = {}, {}, []
+    spacing = SPHERE_SPACING * float(doc.si["mesh"]["element_size"])
+    for pair, entry in p["contact"].items():
+        where = f"{path}.contact.{pair}"
+        sides = [("slave", entry["slave"])] + ([("master", entry["master"])] if entry.get("master") else [])
+        owners = {}
+        for role, key in sides:
+            faces = thermal3d_natural.selection_faces(doc, mesh, built, key)
+            if not len(faces):
+                _refuse("selects no mesh face", f"{where}.{role}", "E-SELECTION-UNKNOWN")
+            if thermal3d_natural.face_keys(faces) & loaded:
+                _refuse(f"{where}.{role}: {key!r} shares faces with a traction or gauge pressure; a contact surface "
+                        "carries no other load", f"{where}.{role}")
+            owner = _body_of(bodies, faces)
+            if len(owner) != 1:
+                _refuse(f"{where}.{role}: {key!r} lies on {len(owner)} separate bodies; a contact surface lies on one "
+                        "body", f"{where}.{role}")
+            owners[role] = owner.pop()
+            surfaces[(pair, role)] = outward_faces(mesh, faces)
+        if "master" in owners and owners["master"] == owners["slave"]:
+            _refuse(f"{where}.master: {entry['master']!r} and {entry['slave']!r} are on one body; self contact is not "
+                    "supported", f"{where}.master")
+        slave_nodes = np.asarray(mesh.nodes, dtype=float)[np.unique(surfaces[(pair, "slave")])]
+        if entry.get("rigid_plane") is not None:
+            nodes, tri = rigid_plane(slave_nodes, entry["rigid_plane"])
+            n = np.array([float(v) for v in entry["rigid_plane"]["normal"]])
+            n /= np.linalg.norm(n)
+            depth = -float(np.min((slave_nodes - np.array([float(v) for v in entry["rigid_plane"]["point"]])) @ n))
+            shape = "rigid_plane"
+        elif entry.get("rigid_sphere") is not None:
+            shape = "rigid_sphere"
+            faces = surfaces[(pair, "slave")]
+            axis = m3.plane_axis(mesh, faces)
+            signs = m3._outward_signs(mesh, faces, axis) if axis is not None else np.zeros(0)
+            if axis is None or not np.all(signs == signs[0]):
+                _refuse(f"{where}.slave: a rigid sphere needs a slave that is one plane face normal to x, y or z; "
+                        f"{entry['slave']} is not one", f"{where}.slave")
+            sign = float(signs[0])
+            centre = np.array([float(v) for v in entry["rigid_sphere"]["center"]])
+            radius = float(entry["rigid_sphere"]["radius"])
+            level = float(slave_nodes[0, axis])
+            if sign * (centre[axis] - level) <= 0:
+                _refuse(f"{where}.rigid_sphere.center: the centre lies behind the slave face; it must be on the side "
+                        "the face looks to", f"{where}.rigid_sphere.center", "E-DOMAIN")
+            b, c = [k for k in range(3) if k != axis]
+            rho2 = (slave_nodes[:, b] - centre[b]) ** 2 + (slave_nodes[:, c] - centre[c]) ** 2
+            under = rho2 < radius ** 2
+            surface = centre[axis] - sign * np.sqrt(np.maximum(radius ** 2 - rho2, 0.0))
+            depth = float(np.max(np.where(under, sign * (slave_nodes[:, axis] - surface), -np.inf), initial=-np.inf))
+            nodes, tri = rigid_sphere(slave_nodes, axis, sign, entry["rigid_sphere"], spacing)
+            if not len(tri):
+                _refuse(f"{where}.rigid_sphere: no cell of the cap's grid lies within the sphere's 60 degree cap over "
+                        "the slave; make the sphere larger or mesh.element_size smaller", f"{where}.rigid_sphere")
+        else:
+            shape, depth = None, -np.inf
+        if shape is not None:
+            if depth > PENETRATION_TOLERANCE * extent:
+                _refuse(f"{where}.{shape}: the rigid surface starts {depth:.6g} m inside the slave; place it on or "
+                        "outside the slave's surface and move it by its displacement", f"{where}.{shape}", "E-DOMAIN")
+            rigid[pair] = (nodes, tri, shape)
+    sub_meshes, node_maps = [], []
+    extra = {f"contact:{pair}:{role}": faces for (pair, role), faces in surfaces.items()}
+    tagged = m3._retagged(load_mesh.tagged_faces, extra)
+    for tets_k, nodes_k in bodies:
+        local = -np.ones(mesh.num_nodes, dtype=int)
+        local[nodes_k] = np.arange(len(nodes_k))
+        tags = {}
+        for tag, faces in tagged.items():
+            faces = np.asarray(faces, dtype=int).reshape(-1, 3)
+            mine = faces[np.all(local[faces] >= 0, axis=1)]
+            if len(mine):
+                tags[tag] = local[mine]
+        sub_meshes.append(Mesh3D(np.asarray(mesh.nodes)[nodes_k], local[np.asarray(mesh.tets)[tets_k]],
+                                 regions=np.asarray(mesh.regions)[tets_k], region_names=list(mesh.region_names),
+                                 tagged_faces=tags))
+        node_maps.append(local)
+    m = material_inputs(doc, mesh, ELASTIC_KEYS)
+    body_of_node = {}
+    for k, (_t, nodes_k) in enumerate(bodies):
+        for n_ in nodes_k.tolist():
+            body_of_node[n_] = k
+    held = [{} for _ in bodies]
+    for (node, comp), value in fixed.items():
+        k = body_of_node[node]
+        held[k][(int(node_maps[k][node]), comp)] = value
+    elastic = []
+    for k, sub in enumerate(sub_meshes):
+        mine = {tag: t for tag, t in traction.items() if tag in sub.tagged_faces}
+        elastic.append(ElasticBody3D(sub, youngs_modulus=m["youngs_modulus"], poisson_ratio=m["poisson_ratio"],
+                                     prescribed_displacement=dict(sorted(held[k].items())),
+                                     body_force_density=_body_force(p), traction=mine or None))
+    contact_pairs = []
+    for pair, entry in p["contact"].items():
+        slave_body = body_of_node[int(surfaces[(pair, "slave")][0, 0])]
+        if pair in rigid:
+            nodes, tri, shape = rigid[pair]
+            move = entry[shape].get("displacement")
+            contact_pairs.append(ContactPair3D((slave_body, f"contact:{pair}:slave"), RigidSurface3D(
+                nodes, tri, prescribed_displacement=None if move is None else [float(v) for v in move])))
+        else:
+            master_body = body_of_node[int(surfaces[(pair, "master")][0, 0])]
+            contact_pairs.append(ContactPair3D((slave_body, f"contact:{pair}:slave"),
+                                               (master_body, f"contact:{pair}:master")))
+    return bodies, elastic, contact_pairs, fixed, by_key, axes, rigid, load_mesh
+
+
+def run_contact3d(doc, verbose=True):
+    doc.validate()
+    doc = doc.copy()
+    doc.validate()
+    t0 = time.perf_counter()
+    mesh, route, built = _build(doc)
+    return _solve_contact(doc, mesh, route, built, time.perf_counter() - t0, verbose)
+
+
+def solve_contact3d(doc, mesh, verbose=True):
+    """Solve a ``mechanics.contact3d`` document on an existing mesh (``build_thermal3d_mesh``'s result or its
+    ``mesh3d_from_arrays`` read-back); the result is ``simcase.run``'s, bit for bit, with no mesh time."""
+    doc, mesh, route, built = m3._accepted(doc, mesh, "solve_contact3d", CONTACT)
+    return _solve_contact(doc, mesh, route, built, 0.0, verbose)
+
+
+def contact3d_supports(document, mesh) -> dict:
+    """The displacement components each support and prescribed displacement of a ``mechanics.contact3d`` document
+    holds on a mesh, by name in document order (supports first)."""
+    doc, mesh, _route, built = m3._accepted(document, mesh, "contact3d_supports", CONTACT)
+    _fixed, _by_key, axes = displacement_inputs(doc, mesh, built)
+    return {key: tuple("xyz"[c] for c in comps) for key, comps in axes.items()}
+
+
+def check_contact3d(document, mesh) -> None:
+    """Refuse a ``mechanics.contact3d`` document on a mesh as ``run`` refuses it before the solve."""
+    doc, mesh, route, built = m3._accepted(document, mesh, "check_contact3d", CONTACT)
+    contact_inputs(doc, mesh, built, route)
+
+
+def _solve_contact(doc, mesh, route, built, t_mesh, verbose):
+    from galerkin.contact3d import ContactConvergenceError, solve_frictionless_contact_3d
+    name, p = doc.sole_physics()
+    path = f"physics.{name}"
+    doc.diagnostics.extend(t3.mesh_diagnostics(doc, mesh, route, built))
+    t0 = time.perf_counter()
+    bodies, elastic, pairs, fixed, by_key, axes, rigid, _load_mesh = contact_inputs(doc, mesh, built, route)
+    t_mesh += time.perf_counter() - t0
+    t0 = time.perf_counter()
+    nonfinite = f"{path}: the contact solve is not finite; check youngs_modulus, the loads and the displacements"
+    try:
+        solved = solve_frictionless_contact_3d(elastic, pairs)
+    except ContactConvergenceError as exc:
+        _refuse(f"{path}.contact: the active set of the contact solve does not settle ({exc}); a body that slides "
+                "far or a surface much coarser than the other causes this: refine the mesh or move less",
+                f"{path}.contact", "E-DOMAIN")
+    except ValueError as exc:
+        text = str(exc)
+        if "nonfinite" in text or "floating-point range" in text or "not finite" in text:
+            _refuse(nonfinite, path, "E-DOMAIN")
+        raise DocumentError(f"{path}.contact: the contact solve failed: {text}", path=f"{path}.contact",
+                            code="E-CONTRACT") from exc
+    t_solve = time.perf_counter() - t0
+    result = Contact3DRunResult(doc, mesh, solved, bodies, pairs, rigid, route, by_key, axes,
+                                {"mesh": t_mesh, "solve": t_solve}, built)
+    with np.errstate(over="ignore", invalid="ignore"):
+        if not all(np.isfinite(np.asarray(a, dtype=float)).all() for a in result.arrays().values()):
+            _refuse(nonfinite, path, "E-DOMAIN")
+    forces = ", ".join(f"{pair} {np.linalg.norm(c.contact_force):.12g} N"
+                       for pair, c in zip(p["contact"], solved.contact))
+    printed = [doc.summary(), f"active-set iterations {solved.iterations}; contact force {forces}; "
+                              f"maximum_displacement {result.maximum_displacement:.12g} m"]
+    from .thermal import log_lines_03
+    result.log = log_lines_03(doc, printed)
+    if verbose:
+        print("\n".join(printed))
+    result.summary()
+    return result
+
+
 # ----------------------------------------------------------------------------- results
 
 class _NonlinearResult:
@@ -928,6 +1320,128 @@ class Hyperelasticity3DRunResult(_NonlinearResult):
         return result
 
 
+class _Mapped:
+    """The engine's per-body arrays on the document mesh's node and tetrahedron order."""
+
+    def __init__(self, mesh, solved, bodies):
+        n, t = mesh.num_nodes, mesh.num_tets
+        self.displacement = np.zeros((n, 3))
+        self.applied_force = np.zeros((n, 3))
+        self.reaction_force = np.zeros((n, 3))
+        self.contact_force = np.zeros((n, 3))
+        self.residual_force = np.zeros((n, 3))
+        self.strain = np.zeros((t, 3, 3))
+        self.stress = np.zeros((t, 3, 3))
+        for k, (tets_k, nodes_k) in enumerate(bodies):
+            self.displacement[nodes_k] = solved.displacement[k]
+            self.applied_force[nodes_k] = solved.applied_force[k]
+            self.reaction_force[nodes_k] = solved.reaction_force[k]
+            self.contact_force[nodes_k] = solved.contact_force[k]
+            self.strain[tets_k] = solved.strain[k]
+            self.stress[tets_k] = solved.stress[k]
+
+
+class Contact3DRunResult(_NonlinearResult):
+    """The result of a ``mechanics.contact3d`` run: the mesh, galerkin's ``FrictionlessContact3DResult`` (per body,
+    as ``engine``) mapped back to the mesh's nodes and tetrahedra, and the contact pairs."""
+
+    result_format = RESULT_FORMAT_CONTACT
+    field_layout = FIELD_LAYOUT_CONTACT
+
+    def __init__(self, doc, mesh, solved, bodies, pairs, rigid, route, by_key, axes, timings, built=None):
+        self._base(doc, mesh, _Mapped(mesh, solved, bodies), route, by_key, axes, timings, built, None)
+        self.engine = solved
+        self.bodies = bodies
+        self.pairs = pairs
+        self.rigid = rigid
+
+    @property
+    def contact(self):
+        """galerkin's ``ContactSurface3DResult`` of each pair, in document order (slave-body node numbers)."""
+        return self.engine.contact
+
+    def contact_arrays(self):
+        ids, pair_index, active, pressure, gap = [], [], [], [], []
+        for k, (c, pr) in enumerate(zip(self.engine.contact, self.pairs)):
+            nodes = self.bodies[pr.slave[0]][1]
+            ids.append(nodes[np.asarray(c.nodes, dtype=int)])
+            pair_index.append(np.full(len(c.nodes), k))
+            active.append(np.isin(np.asarray(c.nodes), np.asarray(c.active)))
+            pressure.append(np.asarray(c.contact_pressure, dtype=float))
+            gap.append(np.asarray(c.gap, dtype=float))
+        cat = (lambda parts, dtype: np.concatenate(parts).astype(dtype) if parts else np.zeros(0, dtype))
+        return {"contact_node_ids": cat(ids, np.int64), "contact_pair_index": cat(pair_index, np.int64),
+                "contact_active": cat(active, np.int8), "contact_pressure": cat(pressure, float),
+                "gap": cat(gap, float)}
+
+    def arrays(self) -> dict:
+        out, ids, comps = self._mesh_arrays()
+        s = self.solid
+        out.update({"displacement": s.displacement, "strain": s.strain, "stress": s.stress,
+                    "von_mises_stress": np.asarray(self.von_mises_stress, dtype=float),
+                    "applied_force": s.applied_force, "reaction_force": s.reaction_force,
+                    "contact_force": s.contact_force, **self.contact_arrays(),
+                    "prescribed_node_ids": ids, "prescribed_components": comps})
+        return out
+
+    def summary(self) -> dict:
+        from . import results_common
+        vo, ta = results_common.value_object, results_common.tagged_array
+        arrays = self.arrays()
+        result = self._envelope(CONTACT, CONTACT_FIELDS, arrays)
+        self._loads_summary(result)
+        _name, p = next(iter(self.doc.si["physics"].items()))
+        result["gauge_pressure"] = {t: vo(v, "gauge_pressure") for t, v in (p.get("gauge_pressure") or {}).items()}
+        result["bodies"] = [sorted({self.mesh.region_names[r] for r in np.asarray(self.mesh.regions)[tets].tolist()})
+                            for tets, _nodes in self.bodies]
+        self._solid_summary(result, arrays)
+        del result["maximum_residual_force"]          # the engine balances each body exactly; its imbalance instead
+        s = self.solid
+        result["force_imbalance"] = ta((s.applied_force + s.reaction_force + s.contact_force).sum(axis=0),
+                                       "force_imbalance")
+        pairs = {}
+        for (pair, entry), c, pr in zip(p["contact"].items(), self.engine.contact, self.pairs):
+            pressure = np.asarray(c.contact_pressure, dtype=float)
+            item = {"slave": entry["slave"], "slave_body": int(pr.slave[0])}
+            if pair in self.rigid:
+                nodes, tri, shape = self.rigid[pair]
+                item["master"] = shape
+                item["rigid_triangles"] = int(len(tri))
+            else:
+                item["master"] = entry["master"]
+                item["master_body"] = int(pr.master[0])
+            item.update({"contact_force": ta(np.asarray(c.contact_force, dtype=float), "contact_force"),
+                         "contact_area": vo(float(c.contact_area), "contact_area"),
+                         "maximum_contact_pressure": vo(float(pressure.max(initial=0.0)), "maximum_contact_pressure"),
+                         "multiplier_nodes": int(len(c.nodes)), "active_nodes": int(len(c.active))})
+            pairs[pair] = item
+        result["contact"] = pairs
+        result["active_set_iterations"] = int(self.engine.iterations)
+        result["complementarity_residual"] = float(self.engine.complementarity_residual)   # N m
+        results_common.dumps_summary(result)
+        return result
+
+
+def summary_contact3d(doc) -> str:
+    doc.validate()
+    from .thermal import _authored
+    name, p = next(iter(doc.si["physics"].items()))
+    comp = doc.component
+    route = "meshine.extrude" if t3.is_extrude_route(comp) else "meshloom (experimental)"
+    pairs = "; ".join(f"{pair}: {e['slave']} against " + (e["master"] if e.get("master") else
+                                                           "rigid plane" if e.get("rigid_plane") else "rigid sphere")
+                      for pair, e in p["contact"].items())
+    return "\n".join([
+        f'{doc.si["name"]} (openphysics 0.3)',
+        f"  physics {name}: frictionless small-strain contact, on a 3d component",
+        f"  component {comp.name}: {len(comp.features)} feature(s), mesh route {route}; element_size "
+        f"{_authored(doc, 'mesh.element_size')}",
+        f"  supports {dict(p.get('supports') or {})}; prescribed_displacement "
+        f"{ {k: dict(v) for k, v in (p.get('prescribed_displacement') or {}).items()} }",
+        f"  contact {pairs}",
+        f"  result: {RESULT_FORMAT_CONTACT}; layout: {FIELD_LAYOUT_CONTACT}"])
+
+
 def summary_hyperelasticity3d(doc) -> str:
     doc.validate()
     from .thermal import _authored
@@ -972,18 +1486,18 @@ def summary_plasticity3d(doc) -> str:
 
 # ============================================================================= the kind
 
-def _by_type(plastic, hyper):
+def _by_type(plastic, hyper, contact):
     def pick(doc, *args, **kwargs):
-        return {PLASTIC: plastic, HYPER: hyper}.get(_type(doc), plastic)(doc, *args, **kwargs)
+        return {PLASTIC: plastic, HYPER: hyper, CONTACT: contact}.get(_type(doc), plastic)(doc, *args, **kwargs)
     return pick
 
 
 KIND = register(PhysicsKind(
-    name=KIND_NAME, types=frozenset({PLASTIC, HYPER}), precedence=53,
-    validate=_by_type(validate_plasticity3d, validate_hyperelasticity3d),
-    run=_by_type(run_plasticity3d, run_hyperelasticity3d),
-    summary=_by_type(summary_plasticity3d, summary_hyperelasticity3d),
-    result_types=(Plasticity3DRunResult, Hyperelasticity3DRunResult), fresh_output=True,
+    name=KIND_NAME, types=frozenset({PLASTIC, HYPER, CONTACT}), precedence=53,
+    validate=_by_type(validate_plasticity3d, validate_hyperelasticity3d, validate_contact3d),
+    run=_by_type(run_plasticity3d, run_hyperelasticity3d, run_contact3d),
+    summary=_by_type(summary_plasticity3d, summary_hyperelasticity3d, summary_contact3d),
+    result_types=(Plasticity3DRunResult, Hyperelasticity3DRunResult, Contact3DRunResult), fresh_output=True,
     stage_refusal="{stage} is an EM 2D stage; use run(document) for 3D mechanics",
     slots=_slots(), forms_03=frozenset({"v1"}), refuse_03=_refuse_03, geometry_3d=True))
 KINDS = (KIND,)

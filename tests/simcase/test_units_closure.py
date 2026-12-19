@@ -186,7 +186,8 @@ STRUCTURAL = {"triangles", "tetrahedra", "regions", "region_names", "triangle_re
               "prescribed_components", "electric_prescribed_node_ids", "thermal_prescribed_node_ids", "field_layout",
               "result_format", "metadata_json", "field_representation", "mode_tracking_json", "open_boundary_json",
               "study_parameter", "frame_transform", "cluster_ids", "cluster_offsets", "cluster_completeness",
-              "mode_count_policy", "normalization", "search", "electric_field_location"}
+              "mode_count_policy", "normalization", "search", "electric_field_location",
+              "contact_node_ids", "contact_pair_index", "contact_active"}
 #: summary maps keyed by names the document chooses (materials, regions, terminals)
 SUMMARY_NAMED = {"materials", "outward_current_per_depth", "outward_current"}
 EXAMPLES = sorted((ROOT / "examples" / "simcase").glob("*.json"))
