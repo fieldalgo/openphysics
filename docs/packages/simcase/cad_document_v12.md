@@ -194,7 +194,7 @@ variable takes a positive whole number of MB (`4096` or `4096.0`); any other val
 or a negative number) raises a `ValueError` when the server reads it, because the rounding rule above
 needs a whole-number limit.
 Within the element limit only structural runs can reach 8192 MB: refused before meshing above about
-480 000 expected tetrahedra (1.85 × 480 050 × 9.061 / 1000 + 145 = 8192), and after meshing above about
+477 000 expected tetrahedra (1.86 × 477 470 × 9.061 / 1000 + 145 = 8192), and after meshing above about
 888 100 tetrahedra. Heat and electric runs stay below 3 770 MB at the element limit. A transient heat run's history is bounded by version 10 section 10
 (at most 2·10⁷ values, about 160 MB), so it is not refused for memory in practice. The estimate route
 
@@ -588,7 +588,7 @@ Added by the tracks as they land, in the order A, B, C, D.
   not read the mesh cache), so only the form before meshing is computed; a route that answered from a
   mesh would take the real T and n and the path galerkin takes, which no route does yet. Before
   meshing, T and N are those of the memory model below
-  (1.85 times the expected count, N = 0.35 T), and n is bounded by N for electric and by 3N for
+  (1.86 times the expected count, N = 0.35 T), and n is bounded by N for electric and by 3N for
   structural, since the held nodes are not known yet. The structural path is taken as direct when
   3N ≤ 10 000; above that, whether galerkin factors directly depends on the supports' reach, which is not
   known before meshing, so the estimate shows the larger of the direct and the conjugate-gradient terms.
@@ -635,12 +635,12 @@ Added by the tracks as they land, in the order A, B, C, D.
   5 MB. The structural k covers both of galerkin's paths (conjugate gradients, and
   the direct factorization of the two cantilevers, whose supports reach farther than 3.5); a compact model
   on the direct path was not measured. Limits of the measurement: the direct path was seen on the two
-  cantilevers only, on one processor and on Linux. Before meshing T is 1.85 times the expected count and
+  cantilevers only, on one processor and on Linux. Before meshing T is 1.86 times the expected count and
   N is 0.35 T; after meshing the real T and N are used. The default limit is 8192 MB.
 - **Time model (track C).** The estimate route's `time_s` is the expected wall time of a run in s, with T
   the tetrahedra: `2.2 + Σ k × T / 1000` over the run's solves, k 0.169 for steady heat, 0.370 for
   transient heat (10 steps), 0.281 for electric and 0.282 for structural, plus `0.001 × T / 1000` for each
-  step of a transient heat solve beyond 10. Before meshing T is 1.85 times the expected count, as for
+  step of a transient heat solve beyond 10. Before meshing T is 1.86 times the expected count, as for
   memory. It is an estimate only: a run is refused for time by the worker's bound F > 400 during the
   replay for meshing (section 8) and by the 900 s study limit, not by this value. It is fitted as the
   memory model (the largest rate, rounded up at the third decimal): the base and k from the same 66 runs
@@ -653,8 +653,8 @@ Added by the tracks as they land, in the order A, B, C, D.
   tetrahedra or 100 steps, or on another processor.
 - **Surface grading term of the expected count (stage 7c section 3.1).** `K` in
   `6.3 × V / h³ + K × G`: 20 tetrahedra per unit of G. On X3 at h 8 to 20 the meshed excess is 26.9 to
-  29.1 times G. With 20 the 15 calibration meshes above stay at 0.79 to 1.85 times the count, so the
-  factor stays 1.85. The coverage rule over the whole registered corpus, which two coarse plain boxes
+  29.1 times G. With 20 the 15 calibration meshes above stay at 0.79 to 1.85 times the count, so K
+  does not raise the factor; the MQ4 mesher kernel does, to 1.86 (the memory model above). The coverage rule over the whole registered corpus, which two coarse plain boxes
   (2.21 and 2.24 times, without grading) would raise to about 2.36, is not applied yet; H4 at h 2 is
   also above the factor (1.92 times), and 12 meshes fall below 0.70 times (stage 7c section 3.1). With
   `mesh_size` faces each body adds the larger of its own octree excess and `K × G_b`.
