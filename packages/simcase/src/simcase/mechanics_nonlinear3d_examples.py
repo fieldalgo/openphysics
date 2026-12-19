@@ -1,7 +1,7 @@
 # Copyright 2026 Yongha Kim (FieldAlgo)
 # SPDX-License-Identifier: Apache-2.0
-"""The shipped nonlinear 3D solid examples (``examples/simcase/plasticity_*.json``), as ``simcase.examples`` lists
-them."""
+"""The shipped nonlinear 3D solid examples (``examples/simcase/plasticity_*.json``, ``hyperelastic_*.json``), as
+``simcase.examples`` lists them."""
 
 PLASTICITY_BAR_CYCLE = {'openphysics': '0.3',
  'name': 'Steel bar pulled past yield, unloaded and reversed',
@@ -30,4 +30,30 @@ PLASTICITY_BAR_CYCLE = {'openphysics': '0.3',
                        'supports': {'left': 'roller', 'bottom': 'roller', 'z0': 'roller'},
                        'prescribed_displacement': {'right': {'x': '0.2 mm'}},
                        'load_factors': {'values': [0.25, 0.5, 0.75, 1, 0.5, 0, -0.5, -1, 0]}}},
+ 'mesh': {'element_size': '5 mm'}}
+
+HYPERELASTIC_BLOCK_STRETCH = {'openphysics': '0.3',
+ 'name': 'Rubber block stretched to 1.5 times its length',
+ 'geometry': {'version': 1,
+              'components': {'block': {'dimension': '3d',
+                                       'length_unit': 'mm',
+                                       'domain': {'xmin': 0,
+                                                  'xmax': 20,
+                                                  'ymin': 0,
+                                                  'ymax': 10,
+                                                  'zmin': 0,
+                                                  'zmax': 10},
+                                       'background': {'material': None},
+                                       'features': [{'name': 'block',
+                                                     'type': 'layers',
+                                                     'z0': 0,
+                                                     'layers': [{'name': 'rubber',
+                                                                 'thickness': 10,
+                                                                 'material': 'rubber'}]}]}}},
+ 'materials': {'rubber': {'youngs_modulus': '3 MPa', 'poisson_ratio': 0.45}},
+ 'physics': {'stretch': {'type': 'mechanics.hyperelasticity3d',
+                         'supports': {'left': 'roller', 'bottom': 'roller', 'z0': 'roller'},
+                         'prescribed_displacement': {'right': {'x': '10 mm'}},
+                         'load_steps': 10,
+                         'element_order': 2}},
  'mesh': {'element_size': '5 mm'}}

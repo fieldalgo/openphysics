@@ -6,6 +6,9 @@
 ``mechanics.plasticity3d`` follows a small-strain J2 (von Mises) elastoplastic body along a path of load factors,
 solved by ``galerkin.plasticity3d.solve_j2_plasticity_3d``.
 
+``mechanics.hyperelasticity3d`` solves the static large deformation of a compressible Neo-Hookean body under dead
+loads, in load steps, by ``galerkin.hyperelasticity3d.solve_neo_hookean_3d``.
+
 Geometry, mesh routes, boundary names, supports and the load rules are those of ``mechanics.elasticity3d``
 (``simcase.mechanics3d``), whose helpers this module calls. The types here add ``prescribed_displacement``
 ({boundary: {"x"?, "y"?, "z"?: length}}), a nonzero displacement of the components it names at every node of the
@@ -28,6 +31,12 @@ PLASTIC = "mechanics.plasticity3d"
 RESULT_FORMAT_PLASTIC = "mechanics.plasticity3d-result-v1"
 FIELD_LAYOUT_PLASTIC = "plasticity3d-p1-node-tet-regions-v1"
 FIELD_LAYOUT_PLASTIC_P2 = "plasticity3d-p2-node-tet-regions-v1"
+HYPER = "mechanics.hyperelasticity3d"
+RESULT_FORMAT_HYPER = "mechanics.hyperelasticity3d-result-v1"
+FIELD_LAYOUT_HYPER = "hyperelasticity3d-p1-node-tet-regions-v1"
+FIELD_LAYOUT_HYPER_P2 = "hyperelasticity3d-p2-node-tet-regions-v1"
+#: the engine's default number of equal load steps, taken when a document gives neither key
+DEFAULT_LOAD_STEPS = 10
 ELASTIC_KEYS = ("youngs_modulus", "poisson_ratio")
 HARDENING_KEYS = ("isotropic_hardening_modulus", "kinematic_hardening_modulus")
 PLASTIC_KEYS = ELASTIC_KEYS + ("yield_stress",)
@@ -60,6 +69,32 @@ PLASTIC_FIELDS = {
     "residual_force": ("residual_force", "nodes", None, ["x", "y", "z"]),
     # the load at load factor 1
     "applied_force": ("applied_force", "nodes", None, ["x", "y", "z"]),
+    "prescribed_node_ids": (None, "prescribed_dofs", None, None),
+    "prescribed_components": (None, "prescribed_dofs", None, None),
+}
+
+
+HYPER_FIELDS = {
+    "node_coordinates": ("node_coordinates", "nodes", None, ["x", "y", "z"]),
+    "tetrahedra": (None, "tetrahedron_connectivity", None, None),
+    "tetrahedron_regions": (None, "tetrahedra", None, None),
+    "load_factor": ("load_factor", "load_steps", None, None),
+    # at every converged load factor (the last row is load factor 1)
+    "displacement": ("displacement", "load_steps_nodes", "load_factor", ["x", "y", "z"]),
+    "strain_energy": ("strain_energy", "load_steps", "load_factor", None),
+    # at load factor 1
+    "deformation_gradient": ("deformation_gradient", "tetrahedra", None, [f"deformation_gradient_{c}" for c in _T]),
+    "volume_ratio": ("volume_ratio", "tetrahedra", None, None),
+    "stress": ("stress", "tetrahedra", None, [f"stress_{c}" for c in _T]),
+    "first_piola_kirchhoff_stress": ("first_piola_kirchhoff_stress", "tetrahedra", None,
+                                     [f"first_piola_kirchhoff_stress_{c}" for c in _T]),
+    "second_piola_kirchhoff_stress": ("second_piola_kirchhoff_stress", "tetrahedra", None,
+                                      [f"second_piola_kirchhoff_stress_{c}" for c in _T]),
+    "von_mises_stress": ("von_mises_stress", "tetrahedra", None, None),
+    "strain_energy_density": ("strain_energy_density", "tetrahedra", None, None),
+    "applied_force": ("applied_force", "nodes", None, ["x", "y", "z"]),
+    "reaction_force": ("reaction_force", "nodes", None, ["x", "y", "z"]),
+    "residual_force": ("residual_force", "nodes", None, ["x", "y", "z"]),
     "prescribed_node_ids": (None, "prescribed_dofs", None, None),
     "prescribed_components": (None, "prescribed_dofs", None, None),
 }
@@ -119,6 +154,18 @@ def _slots_plastic():
                  | {"curved_faces": f"{PLASTIC} solves on the straight-sided mesh; curved faces are not taken"})
 
 
+def _slots_hyper():
+    def extra(p, q, obj, refused):
+        return [q("load_steps", "load_step_count", ("BC",), default=None,
+                  default_reason=f"absent with no load_factors: {DEFAULT_LOAD_STEPS} equal load steps"),
+                q("load_factors", "load_path_factor", ("SL", "TA")),
+                {"pattern": f"{p}.element_order", "kind": "enum", "values": list(m3.ELEMENT_ORDERS)}]
+    return _rows(HYPER, extra, {key: f"{HYPER} takes it from materials.<m>" for key in ELASTIC_KEYS}
+                 | {"gauge_pressure": f"a pressure follows the deforming face, which {HYPER} does not model; give a "
+                                      "nominal traction (Pa of reference area)",
+                    "yield_stress": f"{HYPER} is elastic; plasticity is mechanics.plasticity3d"})
+
+
 def _overrides(reads):
     results = {"save_fields": True, "plots": False}
     return [{"pattern": "materials.*", "kind": "override", "library": "none", "reads": reads},
@@ -135,14 +182,15 @@ def _overrides(reads):
 
 
 def _slots():
-    return tuple(_slots_plastic() + _overrides({PLASTIC: list(PLASTIC_KEYS + HARDENING_KEYS)}))
+    return tuple(_slots_plastic() + _slots_hyper()
+                 + _overrides({PLASTIC: list(PLASTIC_KEYS + HARDENING_KEYS), HYPER: list(ELASTIC_KEYS)}))
 
 
 def _refuse_03(tree):
     """A document of this kind has a version 1 block with one ``3d`` component."""
     physics = tree.get("physics") if isinstance(tree, dict) else None
     entry = next(iter(physics.values()), None) if isinstance(physics, dict) and physics else None
-    kind = entry.get("type") if isinstance(entry, dict) else PLASTIC
+    kind = entry.get("type") if isinstance(entry, dict) and entry.get("type") in (PLASTIC, HYPER) else PLASTIC
     g = tree.get("geometry") if isinstance(tree, dict) else None
     comps = g.get("components") if isinstance(g, dict) else None
     if not isinstance(comps, dict) or len(comps) != 1:
@@ -245,6 +293,36 @@ def validate_plasticity3d(doc) -> None:
         for key in HARDENING_KEYS:
             if key in spec and not float(spec[key]) >= 0:
                 _refuse(f"materials.{mname}.{key}: must not be negative", f"materials.{mname}.{key}", "E-DOMAIN")
+
+
+_HYPER_BOUNDARY_KEYS = (("supports", "A support"), ("prescribed_displacement", "A prescribed displacement"),
+                        ("traction", "A load"))
+
+
+def validate_hyperelasticity3d(doc) -> None:
+    name, p, path, _plan, _comp = _validate_common(doc, HYPER, ELASTIC_KEYS, _HYPER_BOUNDARY_KEYS)
+    if p.get("load_steps") is not None and p.get("load_factors") is not None:
+        _refuse(f"{path}.load_factors: give load_steps or load_factors, not both", f"{path}.load_factors")
+    if p.get("load_factors") is not None:
+        factors = load_factors(p)
+        where = f"{path}.load_factors"
+        if not factors or len(factors) > MAXIMUM_LOAD_FACTORS:
+            _refuse(f"{where}: give 1 to {MAXIMUM_LOAD_FACTORS} load factors", where, "E-DOMAIN")
+        if not (all(np.isfinite(factors)) and factors[0] > 0 and all(b > a for a, b in zip(factors, factors[1:]))
+                and factors[-1] == 1.0):
+            _refuse(f"{where}: the load factors must increase from above 0 and end at 1", where, "E-DOMAIN")
+    elif p.get("load_steps") is not None:
+        steps = int(p["load_steps"])
+        where = f"{path}.load_steps"
+        if not 1 <= steps <= MAXIMUM_LOAD_FACTORS:
+            _refuse(f"{where}: give 1 to {MAXIMUM_LOAD_FACTORS} load steps", where, "E-DOMAIN")
+
+
+def hyper_steps(p):
+    """The engine's ``load_steps``: the given factors, the given count, or ``DEFAULT_LOAD_STEPS``."""
+    if p.get("load_factors") is not None:
+        return load_factors(p)
+    return int(p["load_steps"]) if p.get("load_steps") is not None else DEFAULT_LOAD_STEPS
 
 
 def load_factors(p) -> list:
@@ -350,9 +428,17 @@ def plasticity_inputs(doc, mesh, fixed):
             "body_force_density": _body_force(p)}
 
 
+def hyperelasticity_inputs(doc, mesh, fixed):
+    """The keyword arguments of ``galerkin.hyperelasticity3d.solve_neo_hookean_3d`` besides the mesh and traction."""
+    _name, p = next(iter(doc.si["physics"].items()))
+    return {**material_inputs(doc, mesh, ELASTIC_KEYS), "prescribed_displacement": fixed,
+            "body_force_density": _body_force(p), "load_steps": hyper_steps(p)}
+
+
 def _check_history(doc, nodes, tets, per_node, per_tet, extra=0):
     name, p = next(iter(doc.si["physics"].items()))
-    steps = len(load_factors(p)) if p.get("load_factors") is not None else int(p.get("load_steps", 10))
+    steps = len(load_factors(p)) if p.get("load_factors") is not None else int(p.get("load_steps") or
+                                                                               DEFAULT_LOAD_STEPS)
     count = steps * (per_node * nodes + per_tet * tets + extra)
     if count > MAXIMUM_HISTORY_VALUES:
         key = "load_factors" if p.get("load_factors") is not None else "load_steps"
@@ -466,6 +552,85 @@ def _solve_plastic(doc, mesh, route, built, t_mesh, verbose):
     printed = [doc.summary(),
                f"load factors {len(solid.load_factor)} (given {len(kwargs['load_factors'])}); "
                f"maximum_equivalent_plastic_strain {float(np.max(solid.equivalent_plastic_strain, initial=0.0)):.12g}; "
+               f"maximum_displacement {result.maximum_displacement:.12g} m"]
+    from .thermal import log_lines_03
+    result.log = log_lines_03(doc, printed)
+    if verbose:
+        print("\n".join(printed))
+    result.summary()
+    return result
+
+
+def run_hyperelasticity3d(doc, verbose=True):
+    doc.validate()
+    doc = doc.copy()
+    doc.validate()
+    t0 = time.perf_counter()
+    mesh, route, built = _build(doc)
+    return _solve_hyper(doc, mesh, route, built, time.perf_counter() - t0, verbose)
+
+
+def solve_hyperelasticity3d(doc, mesh, verbose=True):
+    """Solve a ``mechanics.hyperelasticity3d`` document on an existing mesh (``build_thermal3d_mesh``'s result or its
+    ``mesh3d_from_arrays`` read-back); the result is ``simcase.run``'s, bit for bit, with no mesh time."""
+    doc, mesh, route, built = m3._accepted(doc, mesh, "solve_hyperelasticity3d", HYPER)
+    return _solve_hyper(doc, mesh, route, built, 0.0, verbose)
+
+
+def hyperelasticity3d_supports(document, mesh) -> dict:
+    """The displacement components each support and prescribed displacement of a ``mechanics.hyperelasticity3d``
+    document holds on a mesh, by name in document order (supports first)."""
+    doc, mesh, _route, built = m3._accepted(document, mesh, "hyperelasticity3d_supports", HYPER)
+    _fixed, _by_key, axes = displacement_inputs(doc, mesh, built)
+    return {key: tuple("xyz"[c] for c in comps) for key, comps in axes.items()}
+
+
+def check_hyperelasticity3d(document, mesh) -> None:
+    """Refuse a ``mechanics.hyperelasticity3d`` document on a mesh as ``run`` refuses it before the solve."""
+    doc, mesh, route, built = m3._accepted(document, mesh, "check_hyperelasticity3d", HYPER)
+    _prepare(doc, mesh, built, route, m3.MAXIMUM_FACTORED_UNKNOWNS, m3.MAXIMUM_FACTORED_UNKNOWNS_P2)
+
+
+def _solve_hyper(doc, mesh, route, built, t_mesh, verbose):
+    from galerkin.hyperelasticity3d import HyperelasticConvergenceError, solve_neo_hookean_3d
+    name, p = doc.sole_physics()
+    path = f"physics.{name}"
+    key = "load_factors" if p.get("load_factors") is not None else "load_steps"
+    doc.diagnostics.extend(t3.mesh_diagnostics(doc, mesh, route, built))
+    t0 = time.perf_counter()
+    fixed, by_key, axes, traction, load_mesh, quadratic = _prepare(
+        doc, mesh, built, route, m3.MAXIMUM_FACTORED_UNKNOWNS, m3.MAXIMUM_FACTORED_UNKNOWNS_P2)
+    nodes = mesh.num_nodes if quadratic is None else quadratic.num_nodes
+    _check_history(doc, nodes, mesh.num_tets, 3, 0, extra=1)
+    kwargs = hyperelasticity_inputs(doc, mesh, fixed)
+    t_mesh += time.perf_counter() - t0
+    t0 = time.perf_counter()
+    nonfinite = (f"{path}: the large-deformation solve is not finite; check the material constants, the loads and "
+                 "the prescribed displacements")
+    try:
+        solid = solve_neo_hookean_3d(_solve_mesh(load_mesh, quadratic), traction=traction or None, **kwargs)
+    except HyperelasticConvergenceError as exc:
+        _refuse(f"{path}.{key}: the large-deformation solve does not converge past load factor "
+                f"{exc.load_factor:.12g} ({exc}); a load that inverts elements or passes a limit point has no "
+                "solution on this path, so lower the load or take more load steps", f"{path}.{key}", "E-DOMAIN")
+    except ValueError as exc:
+        text = str(exc)
+        if "nonfinite" in text or "floating-point range" in text or "not finite" in text:
+            _refuse(nonfinite, path, "E-DOMAIN")
+        raise DocumentError(f"{path}: the large-deformation solve failed: {text}", path=path,
+                            code="E-CONTRACT") from exc
+    arrays = (solid.displacement, solid.deformation_gradient, solid.cauchy_stress, solid.first_piola_kirchhoff_stress,
+              solid.reaction_force, solid.applied_force, solid.strain_energy_history)
+    with np.errstate(over="ignore", invalid="ignore"):
+        if not all(np.isfinite(np.asarray(a, dtype=float)).all() for a in arrays):
+            _refuse(nonfinite, path, "E-DOMAIN")
+    _check_path(path, solid, key, "large-deformation")
+    t_solve = time.perf_counter() - t0
+    result = Hyperelasticity3DRunResult(doc, mesh, solid, route, by_key, axes, {"mesh": t_mesh, "solve": t_solve},
+                                        built, quadratic)
+    printed = [doc.summary(),
+               f"load factors {len(solid.load_factor)}; strain_energy {float(solid.strain_energy):.12g} J; "
+               f"volume ratio {float(np.min(solid.jacobian)):.12g} to {float(np.max(solid.jacobian)):.12g}; "
                f"maximum_displacement {result.maximum_displacement:.12g} m"]
     from .thermal import log_lines_03
     result.log = log_lines_03(doc, printed)
@@ -591,7 +756,7 @@ class _NonlinearResult:
         result["prescribed_displacement"] = {k: {c: vo(float(v), "prescribed_displacement") for c, v in comps.items()}
                                              for k, comps in (p.get("prescribed_displacement") or {}).items()}
         result["traction"] = {t: ta(v, "traction") for t, v in (p.get("traction") or {}).items()}
-        if "gauge_pressure" in p or self.result_format == RESULT_FORMAT_PLASTIC:
+        if self.result_format == RESULT_FORMAT_PLASTIC:
             result["gauge_pressure"] = {t: vo(v, "gauge_pressure") for t, v in (p.get("gauge_pressure") or {}).items()}
         body = p.get("body_force_density")
         result["body_force_density"] = None if body is None else ta(body, "body_force_density")
@@ -687,6 +852,103 @@ class Plasticity3DRunResult(_NonlinearResult):
         return result
 
 
+class Hyperelasticity3DRunResult(_NonlinearResult):
+    """The result of a ``mechanics.hyperelasticity3d`` run: the mesh, galerkin's ``NeoHookean3DResult`` and the
+    route. ``stress`` is the Cauchy stress (galerkin's ``cauchy_stress``)."""
+
+    result_format = RESULT_FORMAT_HYPER
+
+    def __init__(self, doc, mesh, solid, route, by_key, axes, timings, built=None, quadratic=None):
+        self._base(doc, mesh, solid, route, by_key, axes, timings, built, quadratic)
+
+    @property
+    def field_layout(self):
+        return FIELD_LAYOUT_HYPER if self.quadratic is None else FIELD_LAYOUT_HYPER_P2
+
+    @property
+    def stress(self):
+        return self.solid.cauchy_stress
+
+    @property
+    def von_mises_stress(self):
+        return m3.von_mises(self.solid.cauchy_stress)
+
+    @property
+    def volume_ratio(self):
+        return self.solid.jacobian
+
+    @property
+    def strain_energy(self) -> float:
+        return float(self.solid.strain_energy)
+
+    @property
+    def load_factor(self):
+        return self.solid.load_factor
+
+    def arrays(self) -> dict:
+        out, ids, comps = self._mesh_arrays()
+        s = self.solid
+        out.update({"load_factor": np.asarray(s.load_factor, dtype=float),
+                    "displacement": np.asarray(s.displacement_history, dtype=float),
+                    "strain_energy": np.asarray(s.strain_energy_history, dtype=float),
+                    "deformation_gradient": np.asarray(s.deformation_gradient, dtype=float),
+                    "volume_ratio": np.asarray(s.jacobian, dtype=float),
+                    "stress": np.asarray(s.cauchy_stress, dtype=float),
+                    "first_piola_kirchhoff_stress": np.asarray(s.first_piola_kirchhoff_stress, dtype=float),
+                    "second_piola_kirchhoff_stress": np.asarray(s.second_piola_kirchhoff_stress, dtype=float),
+                    "von_mises_stress": np.asarray(self.von_mises_stress, dtype=float),
+                    "strain_energy_density": np.asarray(s.strain_energy_density, dtype=float),
+                    "applied_force": np.asarray(s.applied_force, dtype=float),
+                    "reaction_force": np.asarray(s.reaction_force, dtype=float),
+                    "residual_force": np.asarray(s.residual_force, dtype=float),
+                    "prescribed_node_ids": ids, "prescribed_components": comps})
+        return out
+
+    def summary(self) -> dict:
+        from . import results_common
+        vo = results_common.value_object
+        arrays = self.arrays()
+        result = self._envelope(HYPER, HYPER_FIELDS, arrays)
+        self._loads_summary(result)
+        s = self.solid
+        _name, p = next(iter(self.doc.si["physics"].items()))
+        steps = hyper_steps(p)
+        result["load_steps"] = steps if isinstance(steps, int) else len(steps)
+        result["load_factors"] = [float(f) for f in (np.arange(1, steps + 1) / steps if isinstance(steps, int)
+                                                     else steps)]
+        self._solid_summary(result, arrays)
+        result["strain_energy"] = vo(float(s.strain_energy), "strain_energy")
+        result["minimum_volume_ratio"] = vo(float(np.min(s.jacobian)), "minimum_volume_ratio")
+        result["maximum_volume_ratio"] = vo(float(np.max(s.jacobian)), "maximum_volume_ratio")
+        result["steps"] = [{"load_factor": vo(float(f), "load_factor"),
+                            "newton_updates": max(len(s.residual_history[k]) - 1, 0),
+                            "strain_energy": vo(float(s.strain_energy_history[k]), "strain_energy")}
+                           for k, f in enumerate(np.asarray(s.load_factor, dtype=float))]
+        results_common.dumps_summary(result)
+        return result
+
+
+def summary_hyperelasticity3d(doc) -> str:
+    doc.validate()
+    from .thermal import _authored
+    name, p = next(iter(doc.si["physics"].items()))
+    comp = doc.component
+    route = "meshine.extrude" if t3.is_extrude_route(comp) else "meshloom (experimental)"
+    steps = hyper_steps(p)
+    return "\n".join([
+        f'{doc.si["name"]} (openphysics 0.3)',
+        f"  physics {name}: static large deformation of a compressible Neo-Hookean body under dead loads, in "
+        f"{steps if isinstance(steps, int) else len(steps)} load step(s), on a 3d component",
+        f"  component {comp.name}: {len(comp.features)} feature(s), mesh route {route}; element_size "
+        f"{_authored(doc, 'mesh.element_size')}; element_order {m3.element_order(doc)}",
+        f"  supports {dict(p.get('supports') or {})}; prescribed_displacement "
+        f"{ {k: dict(v) for k, v in (p.get('prescribed_displacement') or {}).items()} }",
+        f"  loads: {', '.join(k for k in ('traction', 'body_force_density') if p.get(k)) or 'none'} (nominal, dead); "
+        "other exterior faces traction free",
+        f"  result: {RESULT_FORMAT_HYPER}; layout: "
+        f"{FIELD_LAYOUT_HYPER if m3.element_order(doc) == 1 else FIELD_LAYOUT_HYPER_P2}"])
+
+
 def summary_plasticity3d(doc) -> str:
     doc.validate()
     from .thermal import _authored
@@ -710,16 +972,18 @@ def summary_plasticity3d(doc) -> str:
 
 # ============================================================================= the kind
 
-def _by_type(plastic):
+def _by_type(plastic, hyper):
     def pick(doc, *args, **kwargs):
-        return {PLASTIC: plastic}.get(_type(doc), plastic)(doc, *args, **kwargs)
+        return {PLASTIC: plastic, HYPER: hyper}.get(_type(doc), plastic)(doc, *args, **kwargs)
     return pick
 
 
 KIND = register(PhysicsKind(
-    name=KIND_NAME, types=frozenset({PLASTIC}), precedence=53,
-    validate=_by_type(validate_plasticity3d), run=_by_type(run_plasticity3d), summary=_by_type(summary_plasticity3d),
-    result_types=(Plasticity3DRunResult,), fresh_output=True,
+    name=KIND_NAME, types=frozenset({PLASTIC, HYPER}), precedence=53,
+    validate=_by_type(validate_plasticity3d, validate_hyperelasticity3d),
+    run=_by_type(run_plasticity3d, run_hyperelasticity3d),
+    summary=_by_type(summary_plasticity3d, summary_hyperelasticity3d),
+    result_types=(Plasticity3DRunResult, Hyperelasticity3DRunResult), fresh_output=True,
     stage_refusal="{stage} is an EM 2D stage; use run(document) for 3D mechanics",
     slots=_slots(), forms_03=frozenset({"v1"}), refuse_03=_refuse_03, geometry_3d=True))
 KINDS = (KIND,)

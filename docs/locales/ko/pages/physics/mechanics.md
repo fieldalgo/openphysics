@@ -42,6 +42,8 @@
   `3d` 구성 요소 하나, 재료별 E·ν, fixed·roller 지지, 견인력, 게이지 압력, 체적력
 - [하중 경로를 따른 3D 구성 요소의 J2 소성(`mechanics.plasticity3d`)](../packages/simcase/mechanics_plasticity3d.md):
   `3d` 구성 요소 하나, 재료별 E·ν·항복 응력·선형 경화, 지지와 지정 변위, 부하·제하·반전
+- [Neo-Hookean 3D 구성 요소의 대변형(`mechanics.hyperelasticity3d`)](../packages/simcase/mechanics_hyperelasticity3d.md):
+  `3d` 구성 요소 하나, 재료별 E·ν, 지지와 지정 변위, 사하중 공칭 견인력과 체적력, 하중 걸음
 - [3D 구성 요소의 정상 열 후 열응력(`mechanics.thermoelastic3d`)](../packages/simcase/mechanics_thermoelastic3d.md):
   `3d` 구성 요소 하나, 재료별 E·ν·α, fixed·roller 지지, 아직 하중 없음
 

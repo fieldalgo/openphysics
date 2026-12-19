@@ -1,0 +1,9 @@
+# Added
+
+## English
+
+- `simcase`: **`mechanics.hyperelasticity3d` documents: static large deformation of a compressible Neo-Hookean 3D component.** The kind `mechanics_nonlinear3d` gains a second type, solved by `galerkin.hyperelasticity3d.solve_neo_hookean_3d` on linear or ten-node tetrahedra: E and ν per material, supports and prescribed displacements, a nominal (dead) traction and a body force, in `load_steps` (1 to 200, default 10) or increasing `load_factors` ending at 1; `gauge_pressure` is refused by name (a pressure would follow the deforming face). Results hold the displacement and strain energy at every converged factor and the deformation gradient, volume ratio, Cauchy, first and second Piola-Kirchhoff stresses at load factor 1. A run equals the direct engine call bit for bit; uniaxial dead traction, stretch to 1.5, equibiaxial stretch and hydrostatic compression match the law written in the tests to 1e-10, and small loads approach the `mechanics.elasticity3d` document at first order. Example `hyperelastic_block_stretch`. [3D Neo-Hookean documents](docs/packages/simcase/mechanics_hyperelasticity3d.md).
+
+## 한국어
+
+- `simcase`: **`mechanics.hyperelasticity3d` 문서: 압축성 Neo-Hookean 3D 구성 요소의 정적 대변형.** 종류 `mechanics_nonlinear3d`에 두 번째 형식이 생겼고, 선형 또는 10절점 사면체에서 `galerkin.hyperelasticity3d.solve_neo_hookean_3d`로 풉니다: 재료별 E·ν, 지지와 지정 변위, 공칭(사하중) 견인력과 체적력을 `load_steps`(1–200, 기본 10) 또는 1에서 끝나는 증가 `load_factors`로 가합니다; `gauge_pressure`는 이름으로 거부합니다(압력은 변형하는 면을 따라가야 함). 결과는 수렴한 하중계수마다 변위·변형 에너지, 하중계수 1의 변형 기울기·부피 비·Cauchy·제1·제2 Piola-Kirchhoff 응력입니다. 실행은 엔진 직접 호출과 비트까지 같고, 사하중 단축 견인력·1.5배 늘임·이축 늘임·정수압 압축이 시험에 적은 법칙과 1e-10 안에서 맞으며, 작은 하중에서 `mechanics.elasticity3d` 문서에 1차로 다가갑니다. 예제 `hyperelastic_block_stretch`. [3D Neo-Hookean 문서](packages/simcase/mechanics_hyperelasticity3d.md).

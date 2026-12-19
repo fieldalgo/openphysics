@@ -270,5 +270,5 @@ EXAMPLES.update(flow_duct_stokes3d=FLOW_DUCT_STOKES3D, flow_duct_navier_stokes3d
 from .em_electrostatics3d_examples import ELECTROSTATICS3D_LAYERED_PLATE, ELECTROSTATICS3D_SPHERICAL_CAPACITOR
 EXAMPLES.update(em_electrostatics3d_layered_plate=ELECTROSTATICS3D_LAYERED_PLATE,
                 em_electrostatics3d_spherical_capacitor=ELECTROSTATICS3D_SPHERICAL_CAPACITOR)
-from .mechanics_nonlinear3d_examples import PLASTICITY_BAR_CYCLE
-EXAMPLES.update(plasticity_bar_cycle=PLASTICITY_BAR_CYCLE)
+from .mechanics_nonlinear3d_examples import HYPERELASTIC_BLOCK_STRETCH, PLASTICITY_BAR_CYCLE
+EXAMPLES.update(plasticity_bar_cycle=PLASTICITY_BAR_CYCLE, hyperelastic_block_stretch=HYPERELASTIC_BLOCK_STRETCH)
