@@ -24,6 +24,8 @@ the outward normal.
   drives each port in turn.
 - Both take `element_order=1` (Whitney edges, the default) or `2` (second-order
   Nédélec). The results have the same fields for both orders.
+- Both also take `solver="direct"` (the default) or `"gmres"` with `relative_tolerance=1e-10`
+  ([iterative solver](#iterative-solver-gmres), `element_order=1` only).
 
 `frequency` is in Hz. `relative_permittivity` is a real or complex number with
 Im ≥ 0 (passive under exp(−iωt)), or a `{region name: value}` map.
@@ -70,7 +72,7 @@ The weak form is bilinear and complex symmetric:
 - **Face matrices:** the exact tangential Whitney face mass.
 - **Port load and projections:** these integrals contain sin(πξ/a), so they use the
   7-point degree-5 triangle rule.
-- **Solve:** SuperLU, direct.
+- **Solve:** SuperLU, direct; or, with `solver="gmres"` and order 1, preconditioned GMRES (below).
 
 Every admitted problem has a port with k0 > π/a. The low-frequency limit, where the
 gradient null space of curl-curl makes the system singular, is therefore never
@@ -305,6 +307,33 @@ and 0.18 (C1) at these meshes; that is discretization error, unchanged by the re
 the m = 8 run was 1,144 MiB for the sweep and 1,023 MiB for the direct sweep, each in a fresh process;
 the cause of the difference was not measured.
 
+## Iterative solver (GMRES)
+
+With `solver="gmres"` (order 1 only; order 2 is refused) each drive is solved by right-preconditioned restarted
+GMRES (restart 300, at most 3,000 iterations, zero start) on the free edges. The preconditioner is the real
+auxiliary-space (Hiptmair–Xu) operator of the 3D eddy-current solver, applied to the real and imaginary parts and
+built on the positive definite K + k0² M_|ε| (curl-curl plus the edge mass with |ε_r|): one symmetric Gauss–Seidel
+sweep, one PyAMG V-cycle on the nodal vector space and one on the vertex gradients. A solve is accepted when the
+recomputed residual ‖b − A x‖ ≤ `relative_tolerance` ‖b‖; otherwise a ValueError names the residual and suggests the
+direct solve. It needs the optional PyAMG extra (`pip install "galerkin[amg]"`), otherwise `AMGUnavailableError`.
+`sweep_scattering_3d` and `solve_modal_ports_3d` keep the direct solve. There is no size limit; the largest size
+measured is below.
+
+The cases and gates (M1–M4) were registered before the code; probes before that are not counted. Linux container,
+4 vCPUs, 15 GiB, one BLAS thread, a fresh process per measured run. The guide is that of Validation
+(0.02 × 0.01 × 0.04 m, `box_mesh(a, b, L, 2m, m, 4m)`). Tests: `tests/galerkin/test_maxwell3d_gmres.py` (M1, M4 and
+the refusals); M2 and M3 are study runs.
+
+| Check | Gate | Measured |
+|---|---|---|
+| M1 against the direct solve, m = 6: empty at 1.3 and 1.7 f_c, slab ε_r = 4, slab 4 + 0.5i, absorbing end | field relative difference and \|S − S_direct\| ≤ 1e-8 | field ≤ 6.5e-10, S ≤ 4.0e-11; 140–457 iterations — met |
+| M2 mesh dependence, empty guide at 1.5 f_c, m = 6, 12, 24 | it(24)/it(12) ≤ 1.5 | 157, 268.5, 929.5 iterations (mean of the two drives): 1.71, then **3.46: registered, not met** (predicted 1.6–2.0) |
+| M3 size, m = 24 (756,888 unknowns) | 13 GiB, 3,600 s, max \|S − S_exact\| ≤ 1.1 times the m = 12 direct solve's (2.01e-3) | 2,597 s, 8.06 GiB, 928 and 931 iterations; max \|S − S_exact\| 5.1e-4 — met |
+| M4 without the gradient correction, m = 6 | ≥ 2 times the iterations | 393 against 157 (2.5 times) — met |
+
+The iteration count grows with the mesh, as the registration predicted (the auxiliary-space preconditioner is built
+on the definite operator, not on the indefinite one); the direct solve remains the default.
+
 ## Limits
 
 - Edge elements of order 1 and 2 on straight-sided tetrahedra only; no curved geometry.
@@ -318,6 +347,7 @@ the cause of the difference was not measured.
   decayed.
 - The absorbing condition is first order: no PML.
 - Material constants are constant per tetrahedron.
-- The direct solve limits the problem size.
+- The direct solve limits the problem size. `solver="gmres"` (order 1) reaches larger meshes (756,888 unknowns measured in 2,597 s and 8.1 GiB), but its
+  iteration count grows with the mesh faster than registered (M2).
 - `sweep_scattering_3d` takes frequency-independent materials and Whitney edges only; its
   residual is an error estimate, not a guaranteed bound.
