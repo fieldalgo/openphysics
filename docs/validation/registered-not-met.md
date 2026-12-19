@@ -182,6 +182,13 @@ and are not listed here.
 - [Validation](../packages/galerkin/induction_heating.md#validation), line 98: Criterion: H1(b) temperature in the cylinder / `(T(0) - T(a))`; `mu_r` 1, `delta/a` 0.3: `4.512e-2`, 2.006; 1, 1: `2.206e-3`, 2.005; 100, 0.3: `8.727e-2`, 1.996; Registered: `<= 2e-3`, `>= 1.8`: **not met** (order met)
 - [Validation](../packages/galerkin/induction_heating.md#validation), line 101: H1(b) is registered, not met. At `delta/a = 0.3` the cylinder is nearly isothermal (0.033 K across it of a 21.4 K rise), and its error is mostly the offset that the total-loss error (I4) carries through the low-conductivity gap: `7e-5` of 21.4 K is 1.6 mK, 5 % of the in-cylinder span. The bound was registered without that scale in mind; it is unchanged.
 
+### [induction_heating_3d.md](../packages/galerkin/induction_heating_3d.md)
+
+- [Validation](../packages/galerkin/induction_heating_3d.md#validation), line 145: Criterion: L1 element-mean loss density, relative L2; level 3 and last order: X-E1 `mu_r` 1, `delta/a` 0.3: `1.197e-2`, 1.007; 1, 1: `3.296e-4`, 1.087; 100, 0.3: `1.197e-2`, 1.007; W: `1.357e-2`, 1.008; Registered: `<= 5e-3`, `>= 1.8`: **not met** (value met for `delta/a` 1 only; order not met in any case)
+- [Validation](../packages/galerkin/induction_heating_3d.md#validation), line 152: Criterion: A(b) ring-mean temperature vs the axisymmetric engine / `(T(0) - T_D)`; level 3: `2.225e-4`, `9.411e-5`, `1.044e-3`; Registered: `<= 1e-3`: **not met** for `mu_r` 100 (met for the others)
+- [Validation](../packages/galerkin/induction_heating_3d.md#validation), line 158: L1 is registered, not met. Its order is 1, not 2, in every case. A post hoc diagnosis rules out the solve and the coupling: the Nédélec interpolant of the exact field, with no solve at all, gives the same first-order element means. Integrated quantities (L3, H1, A) converge at second order. The bound is unchanged.
+- [Validation](../packages/galerkin/induction_heating_3d.md#validation), line 166: A(b) for `mu_r = 100` is registered, not met by `4.4 %`: `1.044e-3 > 1e-3`, at order 1.99. The two engines' loss errors have opposite signs there, so their difference is about the sum of the two. The bound is unchanged.
+
 ### [laminated_plate.md](../packages/galerkin/laminated_plate.md)
 
 - [Validation](../packages/galerkin/laminated_plate.md#validation), line 117: Case: One isotropic ply against `galerkin.mindlin_plate`, t = 0.1 and 1e-3; Reference: the same mesh and loads; Result: identical at t = 0.1; **registered, not met at t = 1e-3: 6.8e-11 (bound 1e-12)**, rounding of the thin-plate shear cancellation in a different operation order

@@ -42,6 +42,7 @@
 | 최저차 Nédélec 사면체 위 3D 시간 조화 와전류(A*–V; 내부 모듈, `exp(+j omega t)`): 전압 구동 고체 도체나 인가 벽 장, 임피던스 행렬 `Z = R + j omega L`, 손실과 B; 게이지 트리는 공기만 지남 | `galerkin.eddy_current3d.solve_eddy_current_3d` | [계약과 검증](eddy_current_3d.md) | — |
 | 축대칭 시간 조화 와전류(`A_phi`, 전체 회전): 도체 판·원통·고리 위 동축 감은 선 코일의 임피던스 행렬 `Z = R - i omega L`, 유도 전류 밀도, 손실, 에너지 | `galerkin.eddy_current_axisymmetric.coil_impedance_matrix`, `solve_axisymmetric_eddy_current` | [계약과 검증](eddy_current_axisymmetric.md) | — |
 | 축대칭 유도 가열(단방향, 정상): 와전류 손실 밀도를 같은 메시의 축대칭 정상 열 요소 열원으로 | `galerkin.induction_heating.solve_steady_induction_heat` | [계약과 검증](induction_heating.md) | — |
+| 3D 유도 가열(단방향, 또는 Picard로 sigma(T)): 3D 와전류 풀이의 정확한 요소 손실 밀도를 같은 사면체의 3D 정상 열 열원으로; 총 손실과 영역별 손실 | `galerkin.induction_heating3d.solve_steady_induction_heat_3d`, `solve_steady_temperature_induction_heat_3d`, `induction_loss_density_3d` | [계약과 검증](induction_heating_3d.md) | — |
 | 도파로 차단 모드와 유전체 도파 모드: 스칼라 P1, 혼합 Nédélec/절점 전체 벡터 | `solve_waveguide_modes`(SI, exp(−iωt); `ModalPML`, `Bend`) → `WaveguideModes`; 커널 `galerkin.kernels.solve_modes` | [도파관 정식화](waveguide_formulation.md), [고유공간 신뢰성](eigenspace_reliability.md), [단계별 검증 결과](milestone_validation.md) | `examples/galerkin/fiber_modes.py`, `examples/galerkin/waveguide_modes.py` |
 | 벡터·스칼라 모드의 전력(Faraday 경로 Poynting 적분), 장 중첩, 정규화, 결합 효율, 구속 계수, 유효 면적 | `mode_power`, `cross_power`, `field_overlap`, `mode_coupling_efficiency`, `mode_confinement_factor`, `mode_effective_area`(SI, exp(−iωt)); `galerkin.kernels`의 `galerkin.mode_overlap` 커널(`vector_power`, `normalize_vector`, 스칼라 쌍) | [계약과 검증](mode_overlap.md) | — |
 | 변형된 단면의 응력-광학(광탄성) 모드: 요소 변형률장에서 등방성 p11, p12 | `galerkin.stress_optic.solve_stress_optic_modes`, `photoelastic_permittivity`(SI, exp(−iωt)) → (T, 3, 3) 유전율을 가진 `WaveguideModes` | [계약과 검증](stress_optic_modes.md) | — |
@@ -416,6 +417,8 @@ Gmsh는 GPL-2.0-or-later의 별도 프로그램입니다. 이 엔진에 배포�
 [축대칭 와전류: 판·원통 위 코일 임피던스와 검증](eddy_current_axisymmetric.md).
 
 [유도 가열: 축대칭 와전류 손실 밀도를 정상 열원으로, 검증](induction_heating.md).
+
+[3D 유도 가열: 3D 와전류 손실 밀도를 정상 열원으로, sigma(T) 반복, 검증](induction_heating_3d.md).
 
 [2차(P2) 정전기: 미지수, 결과와 관측 차수](electrostatics_p2.md).
 

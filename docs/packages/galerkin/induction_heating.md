@@ -121,7 +121,7 @@ interpolant (the engine criteria are untouched).
 
 - One way, steady: `sigma` and `mu_r` do not depend on temperature, and there is no transient
   coupling yet (`galerkin.transient_heat` takes no element heat source).
-- Axisymmetric only; the 3D eddy-current solver has no loss-density output.
+- Axisymmetric only; 3D eddy-current loss heats 3D heat through [3D induction heating](induction_heating_3d.md).
 - The heat source is the induced loss only: winding resistance, hysteresis and the loss of an
   impressed `current_density` are not included.
 - Same mesh only. Resolve the skin depth for the loss (`delta/h >= 2` at the surface on the
