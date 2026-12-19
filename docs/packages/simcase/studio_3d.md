@@ -465,6 +465,32 @@ Studio writes its one physics entry as `physics.solid`.
   before the solve. A field query refuses `mode` outside 1 to the mode count (*mode: 1 to 6*),
   `mode` on any other kind, a study time, and `extremes` (no temperature).
 
+#### On the screen
+
+The heat page (Heat transfer (3D)) has **Add Structure** and **Add Natural frequencies**. Either one
+replaces the model's physics entry at `physics.solid`; the geometry and the materials stay as they
+are, and the dropped settings are named in a notice that Undo answers (*Heat transfer settings
+removed; Undo restores them.*). The page of either kind switches to the other (the supports carry
+over, loads do not) or removes it.
+
+- **Tree.** *Structure (3D)* or *Natural frequencies (3D)*, with *Elastic material* (E and ν, and ρ
+  for frequencies, from the materials), *Mode count*, *Fixed n* and *Roller n*, *Traction n*,
+  *Gauge pressure n*, *Body force* and *Free*. A material without a property is named on its row.
+- **Structure run.** The deformed surface at a named scale, coloured by |u|, u_x, u_y, u_z, the von
+  Mises stress or a stress component (a held run answers the components). The values: largest
+  displacement, largest von Mises stress per region, reaction force per support, strain energy,
+  force imbalance. Probe: u and the tetrahedron's stress.
+- **Natural frequency run.** A mode selector, the frequency table (Hz, the relative residual, close
+  pairs noted) and the mass. The chosen mode's shape is drawn on the deformed surface, its largest
+  magnitude as 5 % of the domain diagonal, coloured by |φ|, φ_x, φ_y or φ_z in *relative* units.
+  Exports: *Frequencies (CSV)* and the shown mode's shape (CSV) from the record, and the server's
+  surface CSV of a held run.
+- **Projects.** Both kinds are version 2 sessions; a Studio before them refuses the file in its own
+  words. Compare takes a structure pair (displacement, von Mises stress, reactions, strain energy)
+  or a natural frequency pair (frequency by mode index, mass), and refuses a mixed pair.
+- **Words.** The two kinds' screen words are in English and Korean tables with the same keys; the
+  screen shows the English ones.
+
 ## Cylinders and spheres
 
 A `3d` component whose cylinders or spheres are in one of meshloom's builder shapes (C4 a via
