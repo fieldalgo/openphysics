@@ -431,8 +431,9 @@ def test_a_load_past_the_perfectly_plastic_limit_is_e_domain_at_load_factors():
                     isotropic_hardening_modulus=None, kinematic_hardening_modulus=None)
     err = _refusal(lambda: run(Document.from_dict(data), verbose=False))
     assert (err.code, err.path) == ("E-DOMAIN", "physics.cycle.load_factors")
-    # the last factor that passes is 0.5, or a halved increment above it: how far galerkin's halving goes before
-    # it returns the diverged state depends on the BLAS kernel (0.5 on SkylakeX, 0.75 on Haswell)
+    # galerkin's Newton test no longer accepts a diverged state past the limit load factor 5/6: its halving ends
+    # in PlasticityConvergenceError, and the factor named is the last one accepted on the way, 0.5 or a halved
+    # increment above it (0.833 measured on Linux with the SkylakeX and Haswell kernels)
     import re
     named = float(re.search(r"past load factor (\S+) ", str(err)).group(1))
     assert 0.5 <= named < 1.0
