@@ -1,9 +1,11 @@
-# 3D 초탄성 대변형(압축성 Neo-Hookean)
+# 3D 초탄성 대변형(압축성 Neo-Hookean, Mooney–Rivlin, Ogden)
 
 [English](../../../../../packages/galerkin/hyperelasticity3d.md)
 
 `galerkin.hyperelasticity3d.solve_neo_hookean_3d`는 [선형 탄성](elasticity3d.md)으로 다루기에는 변형이 큰 고체의
 정적 평형을 풉니다. 고무, 실리콘 포팅, 가스킷, 유연 기판이 그런 예입니다. galerkin의 첫 기하 비선형 재료입니다.
+`solve_hyperelastic_3d`는 같은 인자에 선택 인자 `model`을 더 받습니다. 압축성
+[Mooney–Rivlin이나 Ogden](#mooneyrivlin과-ogden-모델)을 고를 수 있고, 기본값은 이 Neo-Hookean 법칙입니다.
 
 ```python
 from galerkin.mesh3d import box_mesh
@@ -51,6 +53,49 @@ result.strain_energy           # 26.60 J
 - **지지.** `prescribed_displacement={(node, component): m}`는 하중 계수 1의 값입니다. 연결된 부분마다 강체 모드
   여섯 개가 모두 구속되어야 합니다(선형 해법과 같은 검사).
 
+## Mooney–Rivlin과 Ogden 모델
+
+```python
+from galerkin.hyperelasticity3d import MooneyRivlin, Ogden, solve_hyperelastic_3d
+
+result = solve_hyperelastic_3d(mesh, youngs_modulus=1.0e6, poisson_ratio=0.3,
+                               prescribed_displacement=clamp, traction={"x1": (0.0, 0.0, -4.0e3)},
+                               load_steps=5, model=MooneyRivlin(c01_fraction=0.5))
+# 위 외팔보: 가장 큰 변위 0.3698 m, 에너지 26.685 J;
+# Ogden(((1.0, 1.3), (0.0019, 5.0), (-0.0159, -2.0))): 0.3697 m, 26.674 J
+```
+
+`model=None`(기본값)과 `model=NeoHookean()`은 `solve_neo_hookean_3d`의 Neo-Hookean 코드를 그대로 실행하며,
+결과는 모델을 더하기 전과 비트 단위로 같습니다. `youngs_modulus`와 `poisson_ratio`의 뜻은 모든 모델에서 같습니다.
+mu와 lambda는 선형 해법의 Lamé 상수이고, 모든 모델은 `F = I`에서 그 선형 재료로 선형화됩니다. 모델 하나가
+메시 전체에 적용됩니다. 결과는 모델과 관계없이 `NeoHookean3DResult`입니다. `I1 = tr C`, `I2 = (I1^2 - tr C^2)/2`일 때
+
+- **`MooneyRivlin(c01_fraction=r)`**, `0 <= r <= 1`: `C10 = (1 - r) mu/2`, `C01 = r mu/2`,
+  `lambda' = lambda - 4 C01`,
+
+      W = C10 (I1 - 3) + C01 (I2 - 3) - 2 (C10 + 2 C01) ln J + lambda'/2 (ln J)^2.
+
+  `F = I`에서 응력이 없고, `mu = 2 (C10 + C01)`이며, `lambda'`의 `-4 C01`이 선형 lambda를 되돌립니다.
+  `(2 C10, lambda')`를 넣은 Neo-Hookean 식에 I2 부분의 `C01`배를 더해 계산하므로 `r = 0`은 Neo-Hookean과
+  비트 단위로 같습니다. `C01 > 0`에서 `lambda'`가 음수이면(J → 0에서 W가 아래로 유계가 아님) 거부합니다:
+  `nu >= r / (1 + 2 r)`(r = 0.5이면 0.25). 맞춘 `C10`, `C01`과 체적 탄성계수 K가 있으면 `mu = 2 (C10 + C01)`,
+  `r = C01 / (C10 + C01)`이고, E와 nu는 mu와 K에서 구합니다. `c01_fraction`은 키워드로만 줍니다.
+- **`Ogden(terms)`**, 쌍 `(m_p, a_p)` 1–6개, `a_p != 0`, `m_p a_p > 0`. `m_p`는 상대 가중치이며
+  `sum mu_p a_p / 2 = mu`가 되도록 비례 조정합니다: `mu_p = 2 m_p mu / sum(m_q a_q)`. `M = sum mu_p`,
+  `lambda_i`를 주 늘임비라 하면
+
+      W = sum_p mu_p / a_p (lambda_1^a_p + lambda_2^a_p + lambda_3^a_p - 3) - M ln J + lambda/2 (ln J)^2.
+
+  `-M ln J` 항을 쓰는 압축성 확장이며, 등적 부분을 분리한 형식이 아닙니다. 항 하나 `(1, 2)`는 반올림 범위에서
+  Neo-Hookean입니다. 응력은 `P = F S_iso + (lambda ln J - M) F^-T`, `S_iso = 2 g'(C)`,
+  `g(c) = sum mu_p/a_p (c^(a_p/2) - 1)`이며 C의 대칭 고유분해로 계산합니다. 접선은 고유값 사이 `g'`의 차분몫을
+  `c_b^(k-1) expm1(k L) / expm1(L)`(`L = ln c_a - ln c_b`, `k = a_p/2 - 1`, `L = 0`이면 `k c_b^(k-1)`)로 계산하므로,
+  같거나 거의 같은 늘임비(하중이 없는 상태 포함)에도 섭동이 필요 없습니다.
+
+재료 함수 `neo_hookean_stress`, `mooney_rivlin_stress`, `ogden_stress`는 주어진 F, mu, lambda에서 W, P와 선택적으로
+`A = dP/dF`를 돌려줍니다. 거부: [0, 1] 밖이거나 유한하지 않은 `c01_fraction`, 위 규칙을 벗어난 Ogden 항(ValueError);
+문자열, 위치 인자로 준 `c01_fraction`, 다른 형의 `model`(TypeError).
+
 ## Newton 반복
 
 각 단계는 이전 수렴 상태에서 출발합니다. 지정 변위 증분은 접선으로 펼칩니다: `K_ff du_f = -(R_f + K_fd du_d)`.
@@ -84,7 +129,7 @@ result.strain_energy           # 26.60 J
 
 ## 검증
 
-H1–H7 기준은 해법이 생기기 전에 등록했습니다(따로 적지 않으면 E = 1e6 Pa, nu = 0.3).
+H1–H7 기준(Neo-Hookean)은 해법이 생기기 전에 등록했습니다(따로 적지 않으면 E = 1e6 Pa, nu = 0.3).
 시험: `tests/galerkin/test_hyperelasticity3d.py`, `tests/galerkin/test_crosscheck_skfem_hyperelasticity3d.py`.
 
 | | 검사 | 기준 | 측정 |
@@ -109,6 +154,38 @@ H7(보고만, 기준 없음)은 한계 절의 잠김 표입니다.
 H5의 독립성: scikit-fem 스크립트는 openphysics 패키지를 가져오지 않으며 형식, 기저, 조립, Newton 반복, 하중 단계를
 따로 씁니다. 메시 배열만 `box_mesh`에서 왔고, 두 쪽을 같은 저자가 썼습니다. 값은 해법을 쓰기 전에 저장했습니다.
 
+### Mooney–Rivlin과 Ogden
+
+S1–S10 기준은 모델을 쓰기 전에 등록했습니다. MR = `MooneyRivlin(c01_fraction=0.5)`;
+OG = `Ogden(((1.0, 1.3), (0.0019, 5.0), (-0.0159, -2.0)))`, Ogden의 1972년 고무 맞춤값의 상대 가중치
+(0.63 : 0.0012 : -0.01 MPa). 따로 적지 않으면 E = 1e6 Pa, nu = 0.3. 시험:
+`tests/galerkin/test_hyperelastic_models3d.py`. OpenBLAS 스레드 하나로 Haswell과 SkylakeX 커널에서 재고
+둘 중 나쁜 값을 적었습니다.
+
+| | 검사 | 기준 | 측정 |
+|---|---|---|---|
+| S1 | `box_mesh(1, 1, 1, 3, 3, 3)`, P1·P2에서 단축 응력(사하중 표면력 4e5 Pa), 등이축 늘임 1.3, 단순 전단 0.5를 시험에 쓴 주 늘임비 닫힌 꼴과 비교 | 변위, F, P, S, sigma, W, 에너지, 면 합력 상대 ≤ 1e-10 | MR ≤ 4.8e-15, OG ≤ 6.3e-15 |
+| S2 | `c01_fraction=0`인 MR 대 Neo-Hookean: F 20개에서 재료 함수; 단순 전단과 H4c 외팔, P1·P2 | 비트 단위로 같음 | 같음 |
+| S3 | Ogden 항 하나 (1, 2) 대 Neo-Hookean: F 22개에서 재료 W, P, A; 외팔 P1·P2 | ≤ 1e-12 mu; 변위 ≤ 1e-9, 에너지 ≤ 1e-11 상대 | 1.2e-15 mu; 1.2e-15, 3.0e-14 |
+| S4a | 무작위 F 20개, F = I, 같은 늘임비 둘, 거의 같은(1e-9) 늘임비 둘에서 P 대 dW/dF, A 대 dP/dF(h = 1e-6); A의 주대칭 | ≤ 1e-7; ≤ 1e-12 | P 4.1e-8, A 4.3e-10; ≤ 1.0e-16 |
+| S4b | 조립 접선 대 중앙 차분, 방향 다섯, P1·P2 | ≤ 1e-6; 대칭 ≤ 1e-12 | ≤ 2.1e-10; ≤ 1.5e-16 |
+| S5 | H4c 외팔 5단계 Newton | e_k ≤ 0.1, e_(k+1) ≥ 1e-10인 모든 쌍에서 ln e_(k+1) / ln e_k ≥ 1.8, 전체 갱신 | MR P1 ≥ 1.801, OG P1 ≥ 2.270, OG P2 ≥ 1.862; **MR P2 등록 기준 미충족**: 1.660, 1.439, 1.351(아래) |
+| S6 | `solve_elasticity_3d`의 작은 하중 극한(H3처럼) | d(1e-4) ≤ 1e-3; 비가 [8, 12.5] | MR, OG P1 1.27e-4, 1.25e-4, 비 9.90, 9.99; P2 2.46e-4, 2.45e-4, 9.81, 9.98 |
+| S7 | H2의 제조해, E = 1; MR과 `Ogden(((1.0, 4.0), (-0.5, -2.0)))`, 체적력은 C의 정수 거듭제곱으로 쓴 P의 complex-step 도함수 | P1(n = 4, 8, 16) L2 ≥ 1.85, H1 ≥ 0.90; P2(n = 2, 4, 8) L2 ≥ 2.80, H1 ≥ 1.85, 두 쌍 모두 | MR P1 L2 1.973, 1.993, H1 0.983, 0.996; P2 2.959, 2.989, 1.951, 1.986; OG P1 1.977, 1.994, 0.983, 0.996; P2 2.961, 2.987, 1.951, 1.986 |
+| S8 | 기본 경로: 해법 사례 13개와 simcase 예제의 모든 결과 배열 sha256을 모델 이전 커밋과 비교 | 커널마다 같음 | 같음(Haswell, SkylakeX) |
+| S9 | 사하중 일과 반력 일 대 저장 에너지, P1, 64단계 | ≤ 1e-7 | MR 1.2e-10, 6.2e-10; OG 1.2e-10, 1.0e-9 |
+| S10 | 잘못된 모델 인자와 음수 lambda'인 MR 거부 | 거부 | 거부 |
+
+S5 측정값. MR P2에서 1.8에 못 미치는 세 쌍은 3–5단계의 세 번째 갱신이며 e_k = 0.072, 0.061, 0.052입니다.
+각 단계의 예측자가 e를 31–41로 올리고, 첫 Newton 갱신이 0.05–0.08로 내리는데, 이 재료와 메시에서는 아직 2차 수렴
+구간에 들지 않은 값입니다. 그 단계들의 다음 쌍은 3.6–4.2이고, e_k ≤ 2e-2인 모든 쌍은 1.949 이상이며, 모든 갱신이
+전체 갱신입니다. 기준은 등록한 그대로 두었고, e_k ≤ 2e-2인 쌍을 보고 위 세 쌍을 고정하는 사후(post hoc) 시험을
+따로 둡니다.
+
+주입한 결함 여덟 가지를 모두 잡았습니다. MR 접선에서 `F_iL F_kJ` 항 빼기, `lambda' = lambda`, `-4 C01 ln J` 응력의
+부호, Ogden 차분몫을 대각 값으로 바꾸기, 비례 조정하지 않은 Ogden 가중치, `M = mu`, 접선에서 Ogden 고유벡터 첨자
+바꾸기(각각 여러 시험이 잡음), 기본 경로에서 반올림만 달라진 Neo-Hookean 응력(시험 모음 밖의 측정인 S8 해시 비교가 잡음)입니다.
+
 ## 한계
 
 - **체적 잠김.** 선형 사면체는 Poisson 비가 0.5에 가까울수록, 그리고 거친 메시의 굽힘에서 지나치게 뻣뻣합니다
@@ -121,8 +198,10 @@ H5의 독립성: scikit-fem 스크립트는 openphysics 패키지를 가져오�
   | 0.30 | −0.202 | −0.297 | −0.355 | −0.357 |
   | 0.45 | −0.127 | −0.234 | −0.345 | −0.351 |
   | 0.49 | −0.052 | −0.123 | −0.337 | −0.347 |
-- 사하중만 받습니다. 종동 압력, 접촉, 동역학, 열팽창, 계면, 극한점을 지나는 경로 추적은 없습니다. 다른 초탄성
-  법칙(Mooney–Rivlin, Ogden)도 없습니다.
+- 사하중만 받습니다. 종동 압력, 접촉, 동역학, 열팽창, 계면, 극한점을 지나는 경로 추적은 없습니다. 법칙은 위
+  체적 항을 쓰는 압축성 Neo-Hookean, Mooney–Rivlin, Ogden입니다. 등적 부분을 분리한 형식, 다른 법칙(Yeoh,
+  Arruda–Boyce, Gent), 영역별 모델, 시험 자료에 상수를 맞추는 기능은 없습니다.
+- simcase의 `mechanics.hyperelasticity3d` 문서 종류는 Neo-Hookean 그대로입니다(모델 키 없음).
 - JAX와 PyTorch 값은 거부합니다(TypeError). 입력에 대한 도함수는 없습니다.
 - Newton 갱신마다 희소 LU 분해(SuperLU)를 한 번 합니다. 4코어 Linux에서 H2의 P1 n = 16(미지수 14,739개)은 하중 4단계에
   13초, P1 n = 32(107,811개)는 26분, P2 n = 16(107,811개)은 52분, H7의 P2 20×4×4 외팔(9,963개)은 5단계에 약 1분
