@@ -36,6 +36,7 @@ python -m simcase geometry model.json                     # 버전 1 형상 블�
 | `flow.stokes2d` | `2d` 또는 `axisymmetric` 구성 요소의 재료 영역에서 정상 크리핑(Stokes) 유동: 지정 속도(키 순서가 공유 모서리를 정함), 견인, 체적력; Taylor–Hood P2–P1 | `flow_channel_post`, `flow_pipe_axisymmetric` | [2D 유동 문서](flow2d.md) |
 | `flow.navier_stokes2d` | 같은 문서에 `mass_density`를 더한 정상 Navier–Stokes 유동: Stokes 유동에서 시작하는 Picard, 이어서 Newton | `flow_lid_cavity` | [2D 유동 문서](flow2d.md) |
 | `mechanics.plasticity3d` | `3d` 구성 요소 하나의 미소 변형 J2(von Mises) 소성을 하중계수 경로(부하, 제하, 반전)를 따라 풂: 재료별 항복 응력과 선형 등방·이동 경화, 지지, 지정 변위, 견인력, 게이지 압력, 체적력; P1 또는 10절점 사면체 | `plasticity_bar_cycle` | [3D J2 소성 문서](mechanics_plasticity3d.md) |
+| `mechanics.hyperelasticity3d` | `3d` 구성 요소 하나의 압축성 Neo-Hookean 재료 대변형 정적 풀이(사하중, 하중 걸음): 지지, 지정 변위, 공칭 견인력, 체적력; P1 또는 10절점 사면체 | `hyperelastic_block_stretch` | [3D Neo-Hookean 문서](mechanics_hyperelasticity3d.md) |
 | `flow.stokes3d` | `3d` 구성요소 하나의 정상 크리핑(Stokes) 유동: 지정 속도(공유 모서리는 키 순서), 견인력, 체적력; Taylor–Hood P2–P1 사면체, 직접 풀이 | `flow_duct_stokes3d` | [3D 유동 문서](flow3d.md) |
 | `flow.navier_stokes3d` | 같은 문서에 `mass_density`를 더한 정상 Navier–Stokes 유동: Stokes 유동에서 시작하는 Picard, 이어서 Newton | `flow_duct_navier_stokes3d` | [3D 유동 문서](flow3d.md) |
 | `electric.steady2d` | 정상 전기전도: 균질 직사각형, 또는 형상 블록의 재료 영역 | `electric_rectangle` | [JSON/CLI](electric_joule.md) |

@@ -49,6 +49,8 @@ Mechanics is linear and small-strain; heat-to-mechanics is one-way, with no mech
   one `3d` component, per-material E and ν, fixed and roller supports, traction, gauge pressure and a body force
 - [J2 plasticity of a 3D component along a load path (`mechanics.plasticity3d`)](../packages/simcase/mechanics_plasticity3d.md):
   one `3d` component, per-material E, ν, yield stress and linear hardening, supports and prescribed displacements, loading, unloading and reversal
+- [Large deformation of a Neo-Hookean 3D component (`mechanics.hyperelasticity3d`)](../packages/simcase/mechanics_hyperelasticity3d.md):
+  one `3d` component, per-material E and ν, supports and prescribed displacements, dead nominal traction and body force, load steps
 - [Steady heat, then thermal stress, on a 3D component (`mechanics.thermoelastic3d`)](../packages/simcase/mechanics_thermoelastic3d.md):
   one `3d` component, per-material E, ν and α, fixed and roller supports, no loads yet
 
