@@ -1203,7 +1203,7 @@ required `tests` check and never gates a PR or `main`. It installs the eight
 packages editable with the extras the pinned environment provides
 (`galerkin[test,figures,jax,torch,amg,crosscheck]`, `galerkin-refsol[test]`,
 `meshine[test,plot]`, `meshloom[test]`, `gmshio[test,gmsh,plot]`,
-`physmat[test,rii,plot]`, `simcase[test,studio,export]`, `sipi[test]`) without
+`physmat[test,rii,plot]`, `simcase[test,studio,export,mcp]`, `sipi[test]`) without
 the pinned requirements and without `--no-deps`, so pip resolves the newest
 versions the `pyproject.toml` bounds allow. The PyTorch CPU index is an extra
 index without a version pin, and the step checks that the installed torch is the

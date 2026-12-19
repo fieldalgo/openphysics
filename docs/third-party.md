@@ -145,6 +145,17 @@ Version ranges are the package requirements; the exact CI versions are pinned in
 | `pyyaml` | `physmat[rii]` | MIT |
 | `meshio` | `simcase[export]` (`>=5.3,<6`) | MIT |
 | `rich`, `markdown-it-py`, `mdurl` (and `pygments`, BSD-2-Clause) | meshio | MIT |
+| `mcp` | `simcase[mcp]` (`>=2.3,<3`) | MIT |
+| `mcp-types`, `jsonschema`, `pyjwt` | mcp | MIT |
+| `httpx2`, `sse-starlette` | mcp | BSD-3-Clause |
+| `python-multipart` | mcp | Apache-2.0 |
+| `httpcore2` | httpx2 | BSD-3-Clause |
+| `truststore` | httpx2 | MIT |
+| `referencing`, `jsonschema-specifications`, `attrs` | jsonschema | MIT |
+| `rpds-py` | referencing | MIT |
+| `cryptography` | pyjwt (`crypto`) | Apache-2.0 OR BSD-3-Clause |
+| `cffi` (MIT-0), `pycparser` (BSD-3-Clause) | cryptography | see [CI tools](#ci-tools) |
+| `pywin32` | mcp, Windows only | PSF-2.0 |
 | `jax`, `jaxlib` | `galerkin[jax]` (`>=0.12.0.1`) | Apache-2.0 |
 | `ml-dtypes` | jax | Apache-2.0 |
 | `opt-einsum` | jax | MIT |
@@ -158,6 +169,12 @@ Version ranges are the package requirements; the exact CI versions are pinned in
 `pydantic-core` statically links Rust crates under MIT, Apache-2.0,
 Unlicense OR MIT and Unicode-3.0 (icu_normalizer); its wheel carries only its
 own MIT license. `pyyaml` statically includes libyaml (MIT).
+
+`simcase[mcp]` holds the dependencies of the simcase MCP server. The SDK it installs also
+brings an HTTP stack (`httpx2`, `sse-starlette`, `pyjwt`, with `starlette` and `uvicorn`
+from the Studio rows above) that the stdio server does not use. CI pins `mcp` 2.3.0 and
+installs the extra only in Linux jobs (source tests and installed-wheel tests); the macOS and Windows jobs do not
+install it, so `pywin32` is not in the inventory and its wheels are not audited.
 
 CI installs the CPU build of `torch` from `download.pytorch.org/whl/cpu`, and its
 bundled libraries are recorded for that wheel. On Linux the PyPI `torch` wheel
@@ -275,6 +292,7 @@ the pinned numpy, scipy and shapely also publish cp313 to cp315 wheels.
 | | Fonts and font metrics | OFL-1.1 (STIX, Last Resort), BaKoMa Fonts Licence, Bitstream Vera terms (DejaVu), Adobe terms (AFM files) | Data files |
 | `pillow` | libjpeg-turbo, libpng, libtiff, libwebp (with sharpyuv, mux and demux), OpenJPEG, Little CMS, libavif (with aom, dav1d and libyuv), Brotli, liblzma, zstd (Linux) or zlib-ng (macOS), FreeType, HarfBuzz, libxcb, libXau | Permissive, as stated in the wheel's notice; FreeType is FTL OR GPL-2.0-or-later, used under the FTL | 18 shared libraries on Linux (`pillow.libs/`) and macOS (`PIL/.dylibs/`); statically linked on Windows. The xz section's LGPL and GPL text covers command-line tools that are not included; the bundled liblzma (xz 5.8.4) is 0BSD upstream, although the notice keeps the older public-domain wording. FriBiDi (LGPL) is not bundled; Pillow loads it at run time only if the system provides it |
 | `pydantic-core` | Rust crates (pyo3, regex, serde_json, icu_normalizer and others) | MIT, Apache-2.0, Unlicense OR MIT, Unicode-3.0 | Statically linked; the wheel carries only pydantic-core's own license |
+| `rpds-py` | Rust crates (rpds, archery, pyo3, triomphe and others) | MIT, MIT OR Apache-2.0 | Statically linked; the wheel carries only rpds-py's own license and an SBOM |
 | `pyyaml` | libyaml | MIT | Statically linked into `_yaml` |
 | `pip` | certifi CA bundle | MPL-2.0 | Vendored data file, used unmodified |
 | | Windows launcher executables (`pip/_vendor/distlib/t*.exe`, `w*.exe`) | BSD-2-Clause (distlib's `PC/launcher.c`) | Installed on every OS, run only on Windows; they import no C runtime DLL. The wheel carries distlib's PSF-2.0 license text but not the launcher's BSD notice |
