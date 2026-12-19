@@ -595,8 +595,9 @@ def region_summary_03(doc, label, lines, versions):
             for r in h.regions()]
     for mname, spec in doc.si['materials'].items():
         if mname.startswith('physmat:'):
-            from .materials import library_value_note
-            props = ', '.join(f'{k} {spec[k]:g} W/(m K) ({library_value_note(mname[len("physmat:"):], k)})'
+            from .materials import library_table_note, library_value_note
+            props = ', '.join(library_table_note(mname[len("physmat:"):], k, spec[k]) if isinstance(spec[k], dict)
+                              else f'{k} {spec[k]:g} W/(m K) ({library_value_note(mname[len("physmat:"):], k)})'
                               for k in spec)
         else:
             props = ', '.join(f'{k} {_authored(doc, f"materials.{mname}.{k}")}' for k in spec if k != 'source')

@@ -14,6 +14,28 @@ value. `thermal.steady2d` and `thermal.transient2d` region documents (planar and
 }
 ```
 
+## physmat's tables
+
+A steady heat document (`thermal.steady2d` region documents, `thermal.steady3d`) can name one of
+physmat's [temperature tables](../physmat/overview.md#temperature-tables-sourced-linear-not-extrapolated)
+instead of writing the points:
+
+```json
+"shapes": [{"name": "spreader", "type": "rect", "x": 0, "y": 0, "w": 10, "h": 5,
+            "material": "physmat:copper_vs_temperature"}]
+```
+
+The reader takes the table's points in SI as the `temperature_table` record of that material,
+so the checks, the model, the refusals and the results below are those of a local table with the
+same points (equal to relative 1e-12; bit for bit on Linux). The summary names the source:
+*material physmat:copper_vs_temperature: thermal_conductivity temperature table, 31 points, 150
+to 1357.6 K, linear, not extrapolated (physmat, relative uncertainty 4.0%; Ho, C.Y., Powell, R.W.
+& Liley, P.E., …)*. A temperature outside the table is refused as for a local table, with
+*"physmat:copper_vs_temperature" is physmat's sourced table and is not extended; give a local
+temperature_table that covers these temperatures, with your own source* in place of *extend the
+table*. Transient heat, Joule, mechanics and multiphysics documents read no library property and
+refuse the reference by name (`E-CONTRACT`); no kind replaces a table by a constant.
+
 ## Model
 
 - k is linear between the points (`numpy.interp`); dk/dT is the slope of the interval (at a

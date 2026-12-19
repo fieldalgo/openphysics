@@ -11,6 +11,7 @@
     si.property("thermal_conductivity", temperature=300.0)       # 148.0 W/(m K); temperature required
     cu = physmat.material("copper")                              # thermal and mechanical record, 293.15 K
     cu.properties["youngs_modulus"].source                       # each value: source, condition, cross_check
+    physmat.material("copper_vs_temperature").property("thermal_conductivity", temperature=500.0)   # 386.0 W/(m K)
     physmat.material("Au").refractive_index(vacuum_wavelength=8e-7)   # 0.15 + 4.9j, Johnson & Christy
     physmat.ciddor_air(temperature=293.15, absolute_pressure=101325.0, relative_humidity=0.5,
                        co2_mole_fraction=450e-6)                 # moist air, Ciddor 1996
@@ -38,18 +39,19 @@ from typing import TYPE_CHECKING
 if TYPE_CHECKING:                                   # the eager imports, for static tools only
     from . import rii, units
     from ._api import (ciddor_air, constant_model, material, metal_thermal_conductivity, names, sellmeier_model,
-                       thermomechanical_names)
+                       temperature_table_names, thermomechanical_names)
     from ._material import Material, Property
     from .dispersion import OutOfRange
     from .thermal import MINIMUM_TEMPERATURE
 
 __version__ = "0.0.2"
-__all__ = ["material", "names", "thermomechanical_names", "Material", "Property", "OutOfRange", "ciddor_air",
+__all__ = ["material", "names", "thermomechanical_names", "temperature_table_names", "Material", "Property", "OutOfRange", "ciddor_air",
            "metal_thermal_conductivity", "MINIMUM_TEMPERATURE", "constant_model", "sellmeier_model", "rii", "units", "__version__"]
 
 _SUBMODULES = ("rii", "units")
 _NAMES = {
-    "material": "_api", "names": "_api", "thermomechanical_names": "_api", "ciddor_air": "_api",
+    "material": "_api", "names": "_api", "thermomechanical_names": "_api", "temperature_table_names": "_api",
+    "ciddor_air": "_api",
     "metal_thermal_conductivity": "_api",
     "constant_model": "_api", "sellmeier_model": "_api",
     "Material": "_material", "Property": "_material",

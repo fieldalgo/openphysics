@@ -60,6 +60,15 @@ def describe(value) -> dict:
 _STEP_LEFT = "Newton step keeps a node outside a thermal conductivity model's range"
 
 
+def _remedy(material) -> str:
+    """What the user can do about a table's range: extend a local table; a physmat table is fixed, so a local
+    table that covers the temperatures (with the user's own source) replaces it."""
+    if str(material).startswith("physmat:"):
+        return (f"\"{material}\" is physmat's sourced table and is not extended; give a local temperature_table that "
+                "covers these temperatures, with your own source")
+    return "extend the table"
+
+
 def _step_refusal(exc, region_materials, materials, mesh):
     """The refusal of a Newton step that no halving keeps in a table's range: galerkin does not name the
     model, so the table material whose range the last accepted iterate is nearest to leaving is named."""
@@ -92,7 +101,7 @@ def _step_refusal(exc, region_materials, materials, mesh):
     where = f"materials.{material}.thermal_conductivity"
     return DocumentError(f"{where}: the temperature table covers {t[0]:.6g} to {t[-1]:.6g} K and is not extrapolated; "
                          f"a Newton step leaves it (the last accepted iterate is {low:.6g} to {high:.6g} K in region "
-                         f"{region!r}, the table region nearest to its range's end); extend the table",
+                         f"{region!r}, the table region nearest to its range's end); {_remedy(material)}",
                          path=where, code="E-DOMAIN")
 
 
@@ -132,4 +141,4 @@ def range_refusal(exc, region_materials: dict, materials: dict, mesh=None):
     from .diagnostics import DocumentError
     where = f"materials.{material}.thermal_conductivity"
     return DocumentError(f"{where}: the temperature table covers {t[0]:.6g} to {t[-1]:.6g} K and is not extrapolated"
-                         f"{reached} in region {region!r}; extend the table", path=where, code="E-DOMAIN")
+                         f"{reached} in region {region!r}; {_remedy(material)}", path=where, code="E-DOMAIN")

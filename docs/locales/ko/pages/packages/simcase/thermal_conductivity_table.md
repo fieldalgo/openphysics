@@ -14,6 +14,26 @@ galerkin의 [k(T) Newton 반복](../galerkin/thermal_nonlinear_conductivity.md)�
 }
 ```
 
+## physmat의 표
+
+정상 열 문서(`thermal.steady2d` 영역 문서, `thermal.steady3d`)는 점을 쓰는 대신 physmat의
+[온도 표](../physmat/overview.md#온도-표-출처-있음-선형-외삽-없음) 하나를 부를 수 있습니다:
+
+```json
+"shapes": [{"name": "spreader", "type": "rect", "x": 0, "y": 0, "w": 10, "h": 5,
+            "material": "physmat:copper_vs_temperature"}]
+```
+
+읽기 단계가 표의 점을 SI로 그 재료의 `temperature_table` 기록으로 삼으므로, 아래의 검사·모형·거부·결과는
+같은 점의 로컬 표와 같습니다(상대 1e-12 안, Linux에서 비트 동일). 요약은 출처를 밝힙니다:
+*material physmat:copper_vs_temperature: thermal_conductivity temperature table, 31 points, 150
+to 1357.6 K, linear, not extrapolated (physmat, relative uncertainty 4.0%; Ho, C.Y., Powell, R.W.
+& Liley, P.E., …)*. 표 밖의 온도는 로컬 표처럼 거부하되, *extend the table* 대신
+*"physmat:copper_vs_temperature" is physmat's sourced table and is not extended; give a local
+temperature_table that covers these temperatures, with your own source*라고 씁니다. 과도 열, Joule,
+역학, 다중물리 문서는 라이브러리 물성을 읽지 않으므로 참조를 이름으로 거부합니다(`E-CONTRACT`).
+어떤 종류도 표를 상수로 바꾸지 않습니다.
+
 ## 모형
 
 - k는 점 사이에서 선형입니다(`numpy.interp`). dk/dT는 그 구간의 기울기입니다(점 위에서는 오른쪽

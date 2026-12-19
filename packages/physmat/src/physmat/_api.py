@@ -8,9 +8,10 @@ refuses a ``str`` ("SI numbers only"). Each function converts its SI values to t
 of a kernel of ``physmat.kernels`` (micrometres, degrees Celsius, ppm) with the decimal
 rule of ``physmat._si`` and builds or calls that kernel unchanged:
 
-- ``material(name)``, ``names()``, ``thermomechanical_names()``: the built-in library, exact
-  names (``names()`` lists the optical records, ``thermomechanical_names()`` the sourced
-  thermal and mechanical records; ``material`` finds both);
+- ``material(name)``, ``names()``, ``thermomechanical_names()``, ``temperature_table_names()``: the
+  built-in library, exact names (``names()`` lists the optical records, ``thermomechanical_names()``
+  the sourced thermal and mechanical constants, ``temperature_table_names()`` the sourced temperature
+  tables; ``material`` finds all three);
 - ``ciddor_air(...)``: moist air at chosen conditions (kelvin, pascal, mole fraction);
 - ``metal_thermal_conductivity(metal, ...)``: the Hust and Lankford (1984) equation;
 - ``constant_model(...)`` and ``sellmeier_model(...)``: optical models of the two forms a
@@ -22,7 +23,7 @@ from __future__ import annotations
 import math
 from fractions import Fraction
 
-from . import _si, _thermomechanical, air, library, thermal
+from . import _si, _temperature_tables, _thermomechanical, air, library, thermal
 from ._material import Material
 from .dispersion import Constant, OutOfRange, Sellmeier
 
@@ -40,14 +41,24 @@ def thermomechanical_names() -> list[str]:
     return _thermomechanical.names()
 
 
+def temperature_table_names() -> list[str]:
+    """The names of the built-in temperature tables (``*_vs_temperature``): no optical model; each property
+    is a source's own points versus temperature in kelvin, linear between them, with its source, stated
+    uncertainty and an independent cross-check. A temperature outside a table raises ``OutOfRange``: a table
+    is never extrapolated."""
+    return _temperature_tables.names()
+
+
 def material(name: str) -> Material:
     """The built-in material ``name``, matched exactly (no case folding, no aliases)."""
     if not isinstance(name, str):
         raise TypeError(f"a material name is a str, not {type(name).__name__}")
-    found = library.BY_NAME.get(name) or _thermomechanical.BY_NAME.get(name)
+    found = (library.BY_NAME.get(name) or _thermomechanical.BY_NAME.get(name)
+             or _temperature_tables.BY_NAME.get(name))
     if found is None:
         raise KeyError(f"unknown material {name!r}; names are exact (no case folding, no aliases); "
-                       f"available: {library.names()} and physmat.thermomechanical_names()")
+                       f"available: {library.names()}, physmat.thermomechanical_names() and "
+                       "physmat.temperature_table_names()")
     return found
 
 
