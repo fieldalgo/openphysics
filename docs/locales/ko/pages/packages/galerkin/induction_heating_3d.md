@@ -114,7 +114,7 @@ BLAS 한 스레드)에서 했다. level 0–3이며, level마다 반지름·방�
 **사례.**
 
 - **X-E1 3D.** 축대칭 X-E1 원통의 3D판: `a = 1 mm`, `sigma = 5.8e7 S/m`, 미터당 2000회·10 A의 권선 안.
-  세 변형 `(mu_r, delta/a) = (1, 0.3), (1, 1), (100, 0.3)`. 닫힌 꼴은 [축대칭 페이지](induction_heating.md#validation)의 것이다:
+  세 변형 `(mu_r, delta/a) = (1, 0.3), (1, 1), (100, 0.3)`. 닫힌 꼴은 [축대칭 페이지](induction_heating.md#검증)의 것이다:
   손실 밀도, Lommel 단위 길이 손실, 반지름 온도(원통 `k = 50`, 바깥 `0.5`, `r = 3 mm`에서 300 K).
 - **W.** 3 mm 귀환 원통 안의 도선 `a = 1 mm`, 자속 벽 단자 사이를 10 A로 구동, `a/delta = 2`. 새 닫힌 꼴
   (`exp(-i omega t)`, `k^2 = i omega mu0 sigma`):
