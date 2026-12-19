@@ -35,7 +35,8 @@ CALIBRATED_STEPS = 10
 #: MB per node and step of a transient solve's temperature history (8 bytes)
 HISTORY_MB = 8e-6
 #: before meshing: actual / estimated tetrahedra, at most: the largest ratio of the calibration meshes
-#: rounded up at the second decimal (1.854, bimetal at h 2, with the MQ4 mesher kernel)
+#: rounded up at the second decimal (measured 0.789 .. 1.854, the top bimetal at h 2, with the MQ4 mesher
+#: kernel; data/cad_memory_calibration.json)
 ESTIMATE_FACTOR = 1.86
 #: before meshing: nodes per tetrahedron, at most (measured 0.205 .. 0.343)
 NODES_PER_TETRAHEDRON = 0.35
