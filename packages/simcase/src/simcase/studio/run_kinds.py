@@ -8,7 +8,9 @@ route does) and the 3D mesh child (``mesh3d_jobs.child``) look a document's kind
 physics entry is of a kind that is not in the table is refused in plain words before anything starts
 (``E-CONTRACT``). A mesh-only document (no physics, as the Mesh route takes) meshes with the
 ``thermal.steady3d`` mesher, as it did before the table. ``mechanics.elasticity3d`` and
-``mechanics.modes3d`` have no temperature: their answers modules say ``HEAT = False``.
+``mechanics.modes3d`` have no temperature: their answers modules say ``HEAT = False``; so do the nonlinear
+solid kinds ``mechanics.contact3d``, ``mechanics.plasticity3d`` and ``mechanics.hyperelasticity3d`` (N1), the
+last two of which answer one load step at a time (``STEPS = True``).
 """
 
 from __future__ import annotations
@@ -19,7 +21,8 @@ from typing import Callable
 import simcase
 from simcase import reader
 
-from . import elasticity3d_runs, joule3d_runs, modes3d_runs, stress3d_runs
+from . import (contact3d_runs, elasticity3d_runs, hyperelasticity3d_runs, joule3d_runs, modes3d_runs,
+               plasticity3d_runs, stress3d_runs)
 
 
 @dataclass(frozen=True)
@@ -49,6 +52,14 @@ RUN_KINDS: dict[str, RunKind] = {
                                       answers=elasticity3d_runs),
     "mechanics.modes3d": RunKind("mechanics.modes3d", "mechanics-modes3d-run-v1",
                                  simcase.build_thermal3d_mesh, simcase.solve_modes3d, answers=modes3d_runs),
+    "mechanics.contact3d": RunKind("mechanics.contact3d", "mechanics-contact3d-run-v1",
+                                   simcase.build_thermal3d_mesh, simcase.solve_contact3d, answers=contact3d_runs),
+    "mechanics.plasticity3d": RunKind("mechanics.plasticity3d", "mechanics-plasticity3d-run-v1",
+                                      simcase.build_thermal3d_mesh, simcase.solve_plasticity3d,
+                                      answers=plasticity3d_runs),
+    "mechanics.hyperelasticity3d": RunKind("mechanics.hyperelasticity3d", "mechanics-hyperelasticity3d-run-v1",
+                                           simcase.build_thermal3d_mesh, simcase.solve_hyperelasticity3d,
+                                           answers=hyperelasticity3d_runs),
 }
 #: the kind whose mesher meshes a document without a wired kind (the Mesh route takes mesh-only documents)
 MESH_DEFAULT = "thermal.steady3d"

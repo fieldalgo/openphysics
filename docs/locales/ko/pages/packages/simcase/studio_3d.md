@@ -119,11 +119,11 @@ python -m simcase.studio            # 그다음 http://127.0.0.1:8765/geometry-l
   문서, 이 종류의 읽기가 거부하는 문서(그 코드와 함께), `mesh.element_count_limit`를 넘는 메시 추정.
 - **종류에 따라.** 실행, 확인의 `run` 부분, 메시 자식 프로세스는 문서의 종류를 표 하나
   (`simcase.studio.run_kinds.RUN_KINDS`)에서 찾습니다: 기록 형식, 메셔, 솔버, 그리고 풀이를 자식 프로세스에서
-  돌리는지. 표에는 `thermal.steady3d`, `thermal.transient3d`, `joule.steady3d`, `mechanics.thermoelastic3d`가 있습니다. 물리 항목 하나가 다른 종류인 문서는
+  돌리는지. 표에는 `thermal.steady3d`, `thermal.transient3d`, `joule.steady3d`, `mechanics.thermoelastic3d`, 그다음 `mechanics.elasticity3d`, `mechanics.modes3d`와 [비선형 고체 종류](#접촉-소성-대변형)가 있습니다. 물리 항목 하나가 다른 종류인 문서는
   확인과 실행 모두 아무것도 시작하기 전에 거부합니다(400, `E-CONTRACT`): *Studio's 3D run does not take
-  thermal.transient2d documents yet; it takes joule.steady3d, mechanics.elasticity3d, mechanics.modes3d, mechanics.thermoelastic3d, thermal.steady3d, thermal.transient3d.* 문자열이 아닌 `type`은
+  thermal.transient2d documents yet; it takes joule.steady3d, mechanics.contact3d, mechanics.elasticity3d, mechanics.hyperelasticity3d, mechanics.modes3d, mechanics.plasticity3d, mechanics.thermoelastic3d, thermal.steady3d, thermal.transient3d.* 문자열이 아닌 `type`은
 JSON으로(40자까지) 보입니다: *Studio's 3D run takes a physics type written as a name in quotes; this entry's type
-is 5. It takes joule.steady3d, mechanics.elasticity3d, mechanics.modes3d, mechanics.thermoelastic3d, thermal.steady3d, thermal.transient3d.* 메시만 있는 문서는 전처럼
+is 5. It takes joule.steady3d, mechanics.contact3d, mechanics.elasticity3d, mechanics.hyperelasticity3d, mechanics.modes3d, mechanics.plasticity3d, mechanics.thermoelastic3d, thermal.steady3d, thermal.transient3d.* 메시만 있는 문서는 전처럼
   `thermal.steady3d` 메셔로 메시합니다.
 - **두 단계.** `mesh`: 구성 요소에 보관한 메시의 재사용 키가 같으면 바로 씁니다(`reused: true`, 프로세스
   없음). 아니면 [메시](#메시) 작업 그 자체를 자식 프로세스에서 돌리고, **Mesh**처럼 그 구성 요소의 메시로
@@ -421,6 +421,52 @@ heated by its current only. Undo restores them.*라는 알림과 함께 사라�
   질량)을 받고, 섞인 쌍은 거부합니다.
 - **말.** 두 종류의 화면 말은 같은 키의 영어·한국어 표에 있습니다. 화면은 영어를 보입니다.
 
+### 접촉, 소성, 대변형
+
+`mechanics.contact3d`, `mechanics.plasticity3d`, `mechanics.hyperelasticity3d` 문서([3D 접촉](mechanics_contact3d.md), [3D 소성](mechanics_plasticity3d.md),
+[3D 초탄성](mechanics_hyperelasticity3d.md))도 같은 경로로, 다른 종류와 같은 보관 메시에서 실행합니다. 셋 다 온도가
+없습니다. Studio는 하나뿐인 물리 항목을 `physics.solid`로 씁니다. 각각 구조의 `supports`와
+`traction`(접촉과 소성은 `gauge_pressure`도), `body_force_density`, 그리고
+`prescribed_displacement`({경계: {x?, y?, z?}})를 받습니다.
+
+- **접촉(`mechanics.contact3d`).** `contact` 쌍: 종속 경계와 다른 물체의 주 경계, 또는 강체 평면·구.
+  주어진 하중에서 한 번 풀므로 필드 질의는 `step`을 거부합니다. 필드: 구조의 것과 절점별
+  `contact_pressure`(Pa, 기본)와 `gap`(m). 모든 쌍의 종속 승수 절점에서는 엔진 값(두 쌍이 나누는
+  절점은 큰 압력과 작은 틈), 다른 절점에서는 0입니다. 값: 구조의 것, 그다음 쌍마다 종속면·주면,
+  접촉력, 접촉 면적, 최대 압력, 활성·승수 절점 수; 물체 목록, 힘 불균형, 활성 집합 반복 수,
+  상보성 잔차.
+- **소성(`mechanics.plasticity3d`).** `load_factors`(필수)와 재료별 `yield_stress`,
+  `isotropic_hardening_modulus`, `kinematic_hardening_modulus`(없으면 0으로 보고
+  `hardening_taken_as_zero`에 적음). 필드: 구조의 것, `equivalent_plastic_strain`(기본)과
+  `plastic_strain_xx` … `_xz`, 사면체별·무차원(단위 `1`). 값: 구조의 것, 최대 등가 소성 변형률,
+  항복한 사면체 수, 주어진 하중 계수, 수렴한 하중 계수마다 한 줄(`steps`: 계수, 뉴턴 갱신 수, 최대
+  등가 소성 변형률, 지지별 반력).
+- **대변형(`mechanics.hyperelasticity3d`).** `load_steps` 또는 `load_factors`. 응력은 코시 응력입니다.
+  필드: 구조의 것, `stretch`(최대 주 신장비 √λmax(FᵀF), 기본)와 `volume_ratio`(J = det F), 사면체별·
+  무차원. 값: 구조의 것, 변형 에너지, 최소·최대 부피비와 신장비, 수렴한 하중 계수마다 한
+  줄(`steps`: 계수, 뉴턴 갱신 수, 변형 에너지).
+- **하중 단계.** 소성·대변형의 답(`surface`, `cut`, `probe`, CSV 내보내기)은 수렴한 하중 계수 하나의
+  것입니다: `step`, 1부터 수렴한 계수 수까지, 없으면 마지막. 표면 답은 `step`, `steps`,
+  `load_factor`를 밝히고, CSV는 `# load step:` 줄로 단계를 밝힙니다. 변위 필드(와 등가 소성
+  변형률)는 모든 단계에 남고, 다른 필드는 경로 끝에만 남아 다른 단계에서는 거부합니다(*field:
+  stress_xx is kept at the end of the load path only; ask for step 4*). 범위 밖 `step`(*step: 1 to
+  4*), 하중 단계가 없는 종류의 `step`(*step: a mechanics.contact3d run has no load steps*), 이 세
+  종류의 `mode`를 거부합니다.
+- **기록.** `mechanics-contact3d-run-v1`, `mechanics-plasticity3d-run-v1`,
+  `mechanics-hyperelasticity3d-run-v1`은 경로 끝에서 구조처럼 표면 절점의 `u`와 표면 삼각형의 von
+  Mises 응력, 그리고 종류의 필드(표면 절점의 `contact_pressure`, 표면 삼각형의
+  `equivalent_plastic_strain` 또는 `stretch`)를 각각 `_min`/`_max`와 함께 둡니다. 다른 단계나 필드는
+  서버가 가진 실행이 답합니다.
+- **요소 차수 2.** 10절점 결과의 절점 배열은 꼭짓점을 먼저 둡니다. 표면·단면·탐침은 구조처럼
+  꼭짓점 값을 사면체 안에서 선형으로 답합니다.
+- **엔진과 같음.** 경로의 배열은 경로의 보관 메시에서 푼 `simcase.solve_<kind>`, 같은 문서의
+  `simcase.run`과 각 배열의 최대 성분의 10⁻⁹ 안에서 같고(한 프로세스에서는 비트 단위로 같음), CLI의
+  `fields.npz`도 같은 한도 안입니다.
+- **거부.** *Yield stress is missing for steel.*, 그리고 영률·푸아송 비·느슨한 지지는 구조의 말로;
+  그 밖의 키(접촉의 `element_order` 2나 하중 경로, 대변형의 압력, `load_factors` 없는 소성 문서, 주면이
+  둘인 쌍)는 엔진의 말과 경로로. 한계 하중을 넘는 경로는 엔진의 말과 경로(`physics.<name>.load_factors`)로
+  실행을 끝내고 결과를 남기지 않습니다.
+
 ## 원통과 구
 
 원통이나 구가 meshloom의 builder 모양(C4 판을 관통하는 비아, C5 상자 안의 구, C1 구, C11 동심 구;
@@ -637,6 +683,12 @@ display; the mesh follows it to within its size"가 붙고, 곡면은 꼭짓점 
 | E1 (구조) | 카드 1(`physics.solid`로도), E2 막대, 게이지 압력과 체적력을 더한 카드 1을 경로로 | u, σ, 반력의 SHA-256이 보관 메시의 `solve_elasticity3d` 및 `simcase.run`과 같음; 기록이 직접 결과로 쓴 것과 같음 | 4/4 같음; 기록 같음 | `tests/simcase/test_studio_structure3d.py` |
 | E2 (구조) | 막대 100 × 10 × 10 mm, E 200 GPa, ν 0.3, 롤러 x0, y0, z0, x1에 표면력 10 MPa, 2.5 mm | u, von Mises 응력, Σ R_x가 닫힌 꼴과 1e-6 안 | 4.07e-14, 1.02e-13, 4.72e-14 (사면체 4,760) | 같음 |
 | M1 (고유진동수) | 모드 6의 카드 1(`physics.solid`로도)과 M2 막대를 경로로 | 진동수·모양·잔차의 SHA-256이 보관 메시의 `solve_modes3d` 및 `simcase.run`과 같음; 기록은 E1처럼 | 3/3 같음; 기록 같음 | 같음 |
+| N1 (비선형) | 소성(`physics.solid`로도), 대변형(요소 차수 2와 1), 강체 구 접촉 예제, 강체 평면 위 블록, 틈을 둔 두 물체를 경로로 | 결과의 모든 배열을 보관 메시의 `solve_<kind>` 및 `simcase.run`과; CLI의 `fields.npz`(3건); 기록을 직접 결과로 쓴 기록과: 각 배열 최대 성분의 1e-9 이하; 기록 같음 | 7/7, 3/3, 3/3; OpenBLAS Haswell·SkylakeX, 스레드 1에서 0(비트 단위) | `tests/simcase/test_studio_nonlinear3d.py` |
+| P2 (소성) | 막대 40 × 10 × 10 mm, σy 250 MPa, H 10 GPa, x1을 0.2 mm 당김, 하중 계수 0.2, 0.6, 1, 0.5 | 모든 단계에서 이선형 단축 법칙과: 등가 소성 변형률, u_x, x0 반력, von Mises 응력: 상대 1e-6 이하(1단계: 1e-12 이하) | 모든 단계에서 성립 | 같음 |
+| H2 (대변형) | 블록 20 × 10 × 10 mm, E 3 MPa, ν 0.45, 10단계로 λ = 1.5까지 늘림 | 신장비, J, x0 반력, 단계별 u_x를 균질 신장(brentq)과: 상대 1e-6 이하 | J 1.0350413322 대 1.0350413537(float32 표면); 반력 −107.584305576 N 대 −107.584305576 N | 같음 |
+| C3 (접촉) | 강체 평면 위 블록; 틈을 둔 직렬 두 물체, 닫힘과 열림 | 종속 절점 접촉 압력을 E δ / L 및 (d − g0)/(h/E1 + h/E2)와, 그 밖은 0; 틈이 열려 있으면 접촉 없음: 상대 1e-6 이하; 정확히 0 | 정확히 1.0 MPa; 1.3333334e9 Pa(float32) 대 1.3333333e9 Pa; 열림: 모두 0 | 같음 |
+| S1–S3, C1, R1–R5 | 하중 단계, 종류의 필드, 공유 보관 메시, 거부 | 단계별 표면이 이력 행과 같음; 끝에만 있는 필드는 다른 단계에서 거부; 삼각형 필드는 사면체 값; 네 실행에 메시 하나; 말·코드·경로: 같음; 적힌 대로 | 모두 성립 | 같음 |
+| N1f (기록) | 비선형 기록 fixture 셋을 새 경로 기록과 | 풀이 결과 외에는 정확히; float64는 규모의 1e-9 안; float32 배열은 최대 성분의 1e-6 안: 적힌 대로 | OpenBLAS SkylakeX, Haswell, Sandybridge, Nehalem, Prescott에서 3/3(최대 float64 차이 2.8e-14) | `tests/simcase/test_studio_nonlinear3d_fixtures.py` |
 | M2 (고유진동수) | 축 막대 100 × 5 × 5 mm, ν 0, ρ 7850 kg/m³, x0 고정, 옆면 롤러, 2.5 mm, 모드 2 | f1은 (2n − 1)c/4L과 5e-3 안, f2는 1e-2 안; 두 모드 모두 축 방향(x 몫 ≥ 0.99); 질량 1e-12 안; 잔차 ≤ 1e-6 | 2.24e-5, 2.01e-4; 1.0, 1.0; 2.2e-16; 6.4e-13, 7.7e-14 (사면체 1,934) | 같음 |
 | C1, R1–R11 (구조, 고유진동수) | 구조와 모드 실행의 한 메시; 두 종류의 모든 거부 | 메시 재사용; 거부마다 그 말·코드·경로, 메시 단계 전에는 아무것도 시작 안 함, 그 뒤에는 풀이 없음 | 충족; `mode_count` "six"의 엔진 코드는 등록한 `E-DOMAIN`·`E-CONTRACT`가 아닌 `E-UNIT-UNKNOWN` | 같음 |
 | K1–K9 (화면) | 구조·고유진동수 모듈, 세션, 복구, 비교를 경로의 기록으로 | 추가·제거와 전환이 문서를 지킴; 버전 2 다이제스트 같고 이전 Studio는 거부; 표면은 기록의 것; 영어·한국어 말 | 15/15 | `studio_model3d_structure.cjs`, `studio_model3d_modes.cjs` |
