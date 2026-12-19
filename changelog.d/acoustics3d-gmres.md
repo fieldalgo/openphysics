@@ -1,0 +1,9 @@
+# Added
+
+## English
+
+- `galerkin`: **3D acoustics has an iterative driven solve, `solver="gmres"`.** `solve_acoustic_pressure_3d` can solve the Helmholtz system by right-preconditioned GMRES with one PyAMG V-cycle on the shifted operator K − (1 + i) ω² M − iω B_Z (needs the `galerkin[amg]` extra), accepted on the true residual (`relative_tolerance`, default 1e-10) and refused, with a ValueError that names the residual, when it does not get there (near a resonance, or at high frequency). Registered before the code: it agrees with the direct solve to 2.0e-10 on nine cases with P1, P2 and a PML; with P1 its iterations grow at most 1.27 times per halving of the mesh at a fixed frequency; a tube of 1,632,765 nodes solves in 217 s and 9.31 GiB on one thread. **Registered, not met:** with P2 the iterations grew 1.62 times on the second halving (gate 1.5). The count also grows about four times per doubling of the frequency, and 8 wavelengths across a room at 10 elements per wavelength do not converge in 3,000 iterations. `solver="direct"` stays the default. [3D acoustics](docs/packages/galerkin/acoustics3d.md#iterative-solver-gmres).
+
+## 한국어
+
+- `galerkin`: **3D 음향에 반복 구동 풀이 `solver="gmres"`가 생겼습니다.** `solve_acoustic_pressure_3d`가 이동 연산자 K − (1 + i) ω² M − iω B_Z에 PyAMG V-cycle 한 번을 전처리로 쓰는 우전처리 GMRES로 Helmholtz 계를 풀 수 있습니다(`galerkin[amg]` 추가 설치 필요). 진짜 잔차(`relative_tolerance`, 기본 1e-10)로 받아들이고, 닿지 못하면(공진 근처나 높은 진동수) 잔차를 밝힌 ValueError로 거부합니다. 코드보다 먼저 등록한 기준대로 P1·P2·PML 사례 아홉 개에서 직접 풀이와 2.0e-10 안에서 일치하고, P1은 진동수 고정에서 메시 반감당 반복이 최대 1.27배 늘며, 절점 1,632,765개 관을 1스레드 217 s·9.31 GiB에 풉니다. **등록, 미충족:** P2는 두 번째 반감에서 반복이 1.62배 늘었습니다(기준 1.5). 반복 수는 진동수가 두 배가 될 때 약 4배 늘고, 방에 파장 8개·파장당 요소 10개면 3,000회 안에 수렴하지 않습니다. 기본값은 계속 `solver="direct"`입니다. [3D 음향](packages/galerkin/acoustics3d.md#반복-풀이gmres).
