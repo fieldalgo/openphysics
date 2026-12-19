@@ -95,6 +95,8 @@ record rather than from a `fields.npz`.
 - `export_cad_time_series(record, "series", name="heat")`: for a transient record, `heat_<k>.vtu` per
   saved time and `heat.pvd`;
 - `write_cad_msh(record, "run.msh")`: the mesh as Gmsh MSH 4.1 (`meshine.write_msh`).
+- `export_cad_xdmf(record, "run.xdmf")`: every saved time (or one step) in one XDMF file; Studio's
+  server does not serve it ([XDMF](../packages/simcase/overview.md#xdmf-and-abaqus-and-nastran-meshes)).
 
 These write the bytes Studio's server exports answer. A transient record takes `time_index` 0 to its
 number of saved times minus 1 and, without one, writes the ZIP of `fields_<k>.vtu` and `fields.pvd`

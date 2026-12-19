@@ -211,7 +211,7 @@
                    "bundled": "Extension modules statically include FreeType (FTL OR GPL-2.0-or-later, FTL relied on), HarfBuzz (MIT-Modern-Variant), libraqm (MIT), SheenBidi (Apache-2.0) and Qhull (Qhull license); data files include fonts under OFL-1.1 (STIX, Last Resort), the BaKoMa Fonts Licence, Bitstream Vera terms (DejaVu) and Adobe AFM terms. No separate shared libraries."},
     "mdurl": {"spdx": "MIT", "url": "https://github.com/executablebooks/mdurl"},
     "meshio": {"spdx": "MIT", "url": "https://github.com/nschloe/meshio",
-               "review": "simcase[export] optional extra for VTU export; pure Python, requires numpy and rich."},
+               "review": "simcase[export] optional extra for VTU and XDMF export (XDMF with inline XML data, so h5py is never imported); pure Python, requires numpy and rich. tests/simcase/test_mesh_formats.py also reads the Abaqus and Nastran files of simcase.mesh_formats with it as an independent reader."},
     "ml-dtypes": {"spdx": "Apache-2.0", "url": "https://github.com/jax-ml/ml_dtypes", "review": "Required by jax (galerkin[jax])."},
     "more-itertools": {"spdx": "MIT", "url": "https://github.com/more-itertools/more-itertools"},
     "mpmath": {"spdx": "BSD-3-Clause", "url": "https://github.com/mpmath/mpmath/blob/master/LICENSE"},
