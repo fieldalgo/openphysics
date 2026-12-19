@@ -410,8 +410,8 @@ names may change before the mesher's public API.
   the Delaunay property where a cavity was cut short. A tetrahedron whose circumcentre
   cannot be inserted is retried at most 3 times; one far above the size whose
   circumcentre lies beyond a subfacet is split at that point's projection on the facet.
-- **Points clear of unsplit subfacets.** A subfacet that is never split (locked, or
-  exempt near a small angle) can leave a tetrahedron whose circumcentre encroaches it or
+- **Points clear of unsplit subfacets.** A flat subfacet that is never split (exempt near
+  a small angle) can leave a tetrahedron whose circumcentre encroaches it or
   lies beyond it. When that tetrahedron's smallest dihedral angle is below 15°, points
   between its circumcentre and its centroid are tried instead, each pushed along the
   subfacet's inward normal out of its equatorial ball: a point is skipped when it lies
@@ -422,7 +422,10 @@ names may change before the mesher's public API.
   again. A subfacet whose shortest edge is below 0.05 of the tetrahedron's size (a defect
   of the input, as two facets one rounding apart from one plane) is left as before, and
   these points number at most half the other points. `stats` counts the points (`off_locked_points`) and the positions tried
-  (`off_locked_tries`).
+  (`off_locked_tries`). Beside a locked (curved) subfacet none is tried: on galerkin's
+  nested spheres (gate EC3) the improvement passes leave no sliver there, and such points
+  only moved the mesh (72,258 to 72,224 nodes at h 0.035 m, the capacitance's order over
+  the two finest sizes 1.801 to 1.772, below the gate's 1.8).
 - **Size floor.** No tetrahedron, subfacet or subsegment with an edge shorter than 10⁻⁹ ×
   the input's bounding-box diagonal is split; `stats` counts the splits not made
   (`floor_skips`). Refinement only stops there: the mesh is returned, with the small
