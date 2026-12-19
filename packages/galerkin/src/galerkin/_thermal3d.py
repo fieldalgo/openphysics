@@ -10,14 +10,15 @@ import scipy.sparse as sp
 from scipy.sparse.csgraph import connected_components
 from scipy.sparse.linalg import splu as _scipy_splu
 
-from .core.solve import DEFAULT_ORDERING, spd_options
+from .core.solve import DEFAULT_ORDERING, spd_factor
 
 
 def splu(matrix, **options):
     """SuperLU's factor (``scipy.sparse.linalg.splu``); without options, those of a symmetric positive
-    definite matrix (``core.solve.spd_options``: a symmetric ordering, no pivoting). The one place this
+    definite matrix (``core.solve.spd_options``: a symmetric ordering, no pivoting), retried with SciPy's
+    default ordering and pivoting if exactly singular (``core.solve.spd_factor``). The one place this
     module factors, so that a caller can watch or replace it."""
-    return _scipy_splu(matrix, **(options or spd_options()))
+    return _scipy_splu(matrix, **options) if options else spd_factor(_scipy_splu, matrix)
 
 from .core.factor_notes import note as _note
 

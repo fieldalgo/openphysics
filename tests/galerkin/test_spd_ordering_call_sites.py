@@ -111,3 +111,50 @@ def test_stokes_keeps_its_own_ordering(calls):
     solve_duct(2, 1.0)
     assert calls["stokes"] and all(options == {"permc_spec": stokes3d._ORDERING} for options in calls["stokes"])
     assert not calls["elastic"] and not calls["transient"]
+
+
+def test_an_exactly_singular_factor_without_pivoting_is_retried_with_the_default_options(monkeypatch):
+    """Written with the retry (2026-12-19). Without pivoting, a matrix singular to working precision can meet
+    an exactly zero pivot where partial pivoting meets a rounding-sized one (a conductance of 1e300 over 1e-9 s
+    on macOS arm64; Linux x86_64 does not). A SuperLU that refuses the symmetric options stands in for that
+    platform here: each SPD factor is made again with SciPy's default ordering and pivoting, and gives the
+    solution of the default factor."""
+    mesh = box_mesh(1.0, 1.0, 1.0, 3, 3, 3)
+    held = np.unique(mesh.tagged_faces["x0"])
+    initial = np.zeros(mesh.num_nodes)
+    initial[held] = 1.0
+    kwargs = dict(thermal_conductivity=1.0, volumetric_heat_capacity=1.0, time=np.linspace(0.0, 0.05, 3),
+                  initial_temperature=initial, prescribed_temperature={int(i): 1.0 for i in held})
+    tags = _cube_tags()
+    seen = {"core": [], "transient": [], "elastic": []}
+    for key, module, name in (("core", core_solve, "splu"), ("transient", _thermal3d, "_scipy_splu"),
+                              ("elastic", _elasticity3d, "_scipy_splu")):
+        original = getattr(module, name)
+
+        def refusing(A, *args, _key=key, _original=original, **kwargs):
+            seen[_key].append(dict(kwargs))
+            if kwargs == SPD:
+                raise RuntimeError("Factor is exactly singular")
+            return _original(A, *args, **kwargs)
+        monkeypatch.setattr(module, name, refusing)
+    retried = solve_transient_heat_3d(mesh, **kwargs)
+    steady = solve_steady_heat_3d(mesh, thermal_conductivity=2.0, prescribed_temperature=_all_nodes(mesh, tags),
+                                  heat_source_density=1.0)
+    held_z = {(int(i), c): 0.0 for i in np.flatnonzero(np.abs(mesh.nodes[:, 2]) < 1e-12) for c in range(3)}
+    elastic = solve_elasticity_3d(mesh, youngs_modulus=1e9, poisson_ratio=0.3, prescribed_displacement=held_z,
+                                  body_force_density=(0.0, 0.0, -1e4))
+    for key in seen:
+        assert seen[key] and seen[key][0::2] == [SPD]*len(seen[key][0::2]), key
+        assert seen[key][1::2] == [DEFAULT]*len(seen[key][1::2]) and len(seen[key]) % 2 == 0, key
+    monkeypatch.undo()
+    from scipy.sparse.linalg import splu as scipy_splu
+    monkeypatch.setattr(_thermal3d, "_scipy_splu", lambda A, **kw: scipy_splu(A, permc_spec="COLAMD"))
+    monkeypatch.setattr(core_solve, "splu", lambda A, **kw: scipy_splu(A, permc_spec="COLAMD"))
+    monkeypatch.setattr(_elasticity3d, "_scipy_splu", lambda A, **kw: scipy_splu(A, permc_spec="COLAMD"))
+    assert np.array_equal(retried.temperature, solve_transient_heat_3d(mesh, **kwargs).temperature)
+    assert np.array_equal(steady.temperature, solve_steady_heat_3d(
+        mesh, thermal_conductivity=2.0, prescribed_temperature=_all_nodes(mesh, tags),
+        heat_source_density=1.0).temperature)
+    assert np.array_equal(elastic.displacement, solve_elasticity_3d(
+        mesh, youngs_modulus=1e9, poisson_ratio=0.3, prescribed_displacement=held_z,
+        body_force_density=(0.0, 0.0, -1e4)).displacement)

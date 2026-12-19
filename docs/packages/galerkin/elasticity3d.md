@@ -256,6 +256,11 @@ one more. Every other factor keeps its options: thermal contact, spring interfac
 physics (`tests/galerkin/test_spd_ordering_call_sites.py`). Solutions agree with the earlier ordering to
 rounding, not bit for bit (within 2.9e-14 of the largest value on the heat and elastic cubes, linear and
 ten-node, and a transient heat case).
+If SuperLU reports one of these factors exactly singular without pivoting, it is made again with SciPy's
+default ordering and partial pivoting (`galerkin.core.solve.spd_factor`), and a system refused then is
+refused as before. A matrix singular to working precision can meet an exactly zero pivot without
+pivoting where partial pivoting meets a rounding-sized one, depending on the platform's floating-point
+order: a conductance of 1e300 over 1e-9 s on macOS arm64 did, while Linux x86_64 did not.
 
 Measured (2026-12-18, Linux x86_64, one thread, one fresh process per point, median of three; the same
 cubes as above: heat with every face held, the elastic column under self-weight):
