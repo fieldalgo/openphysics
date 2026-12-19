@@ -170,7 +170,7 @@ Version ranges are the package requirements; the exact CI versions are pinned in
 Unlicense OR MIT and Unicode-3.0 (icu_normalizer); its wheel carries only its
 own MIT license. `pyyaml` statically includes libyaml (MIT).
 
-`simcase[mcp]` holds the dependencies of the simcase MCP server. The SDK it installs also
+`simcase[mcp]` holds the dependencies of the [simcase MCP server](packages/simcase/mcp_server.md). The SDK it installs also
 brings an HTTP stack (`httpx2`, `sse-starlette`, `pyjwt`, with `starlette` and `uvicorn`
 from the Studio rows above) that the stdio server does not use. CI pins `mcp` 2.3.0 and
 installs the extra only in Linux jobs (source tests and installed-wheel tests); the macOS and Windows jobs do not

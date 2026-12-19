@@ -1,0 +1,9 @@
+# Added
+
+## English
+
+- `simcase`: **an MCP server for AI agents, `simcase-mcp` (extra `simcase[mcp]`).** It serves the command line over stdio as six Model Context Protocol tools, `simcase_validate`, `simcase_explain`, `simcase_fix`, `simcase_run`, `simcase_example` and `simcase_geometry`, with the same options. Each call runs `python -X utf8 -P -m simcase` as a child process in one workspace root and returns its stdout, stderr and exit code unchanged; tests check this byte for byte against the command line on the shipped examples. Paths must resolve, symlinks followed, inside the root (absolute paths, NUL bytes and escapes are refused before any process starts), argument values never become options, and the model size (16 MiB), the wall time (120 s, 1800 s for runs) and the output (8 MiB, refused rather than truncated) are limited, one call at a time. Memory is not limited. The extra requires the official MCP SDK, `mcp>=2.3,<3` (MIT); the base install is unchanged, and without the extra `simcase-mcp` says how to install it. Tested on Linux only. [MCP server](docs/packages/simcase/mcp_server.md).
+
+## 한국어
+
+- `simcase`: **AI 에이전트용 MCP 서버 `simcase-mcp`(extra `simcase[mcp]`)가 생겼습니다.** 명령줄을 stdio로 Model Context Protocol 도구 여섯 개 `simcase_validate`, `simcase_explain`, `simcase_fix`, `simcase_run`, `simcase_example`, `simcase_geometry`로 같은 옵션과 함께 제공합니다. 호출마다 작업 공간 루트 하나에서 `python -X utf8 -P -m simcase`를 자식 프로세스로 실행하고 그 stdout, stderr, 종료 코드를 그대로 돌려주며, 시험은 배포된 예제에서 명령줄과 바이트 단위로 같은지 확인합니다. 경로는 심볼릭 링크를 따라간 결과가 루트 안이어야 하고(절대 경로, NUL 바이트, 루트 이탈은 프로세스 시작 전에 거부), 인수 값은 옵션이 되지 않으며, 모델 크기(16 MiB), 벽시계 시간(120 s, 실행은 1800 s), 출력(8 MiB, 자르지 않고 거부)을 제한하고 한 번에 호출 하나만 실행합니다. 메모리는 제한하지 않습니다. extra는 공식 MCP SDK `mcp>=2.3,<3`(MIT)을 요구하고, 기본 설치는 바뀌지 않으며, extra가 없으면 `simcase-mcp`가 설치 방법을 알려 줍니다. Linux에서만 시험했습니다. [MCP 서버](packages/simcase/mcp_server.md).
