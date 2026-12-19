@@ -26,6 +26,10 @@ facet, without coming near the limit.
   "subfacet ... is degenerate in doubles" naming the vertex and the angle; since the size
   floor (1e-9 of the bounding-box diagonal) splitting stops at the floor and the input
   meshes, its smallest dihedral angle the input's 0.574 degrees.
+- ``prism33`` (a G1-P prism set, seed 33): meshed in 1.4 s before meshloom's points clear of
+  unsplit subfacets; with them, those points and the refinement they called for fed each other
+  (after 90 s 3,431 such points and 8,295 volume points). Their number is now bounded by the
+  boundary's points.
 - ``seed4``: failed with "subfacet ... is degenerate in doubles". Two subfacets of one wall
   share a circumcircle; the second's circumcentre came out a few ulps from the vertex the
   first had placed there, was inserted, and the skinny subfacets on that 1e-19 edge split
@@ -126,7 +130,9 @@ def run_child(name):
                                 max_points=case["max_points"])
         out = {"outcome": "mesh", "invalid": check(m, case), "regions": len(m["region_names"]),
                "min_dihedral": min_dihedral(m), "cap_targets": m["stats"]["cap_targets"],
-               "cap_removals": m["stats"]["cap_removals"], "floor_skips": m["stats"]["floor_skips"]}
+               "cap_removals": m["stats"]["cap_removals"], "floor_skips": m["stats"]["floor_skips"],
+               "off_locked_points": m["stats"]["off_locked_points"], "volume_points": m["stats"]["volume_points"],
+               "boundary_points": len(case["points"]) + m["stats"]["segment_points"] + m["stats"]["facet_points"]}
     except RefineError as e:
         out = {"outcome": "RefineError", "msg": str(e)}
     except BaseException as e:  # anything else, panics included
@@ -154,6 +160,17 @@ def test_meshes(name):
     assert r["outcome"] == "mesh", r
     assert r["invalid"] == "", r
     assert r["regions"] == len({n for _, n in CASES[name]["region_points"]}), r
+
+
+def test_points_clear_of_subfacets_do_not_feed_refinement():
+    # the counts, not the time, are the check: 436 volume points before those points existed,
+    # 8,295 (and growing) after 90 s with them bounded by the other points
+    r = outcome("prism33", LIMIT)
+    assert r["outcome"] == "mesh", r
+    assert r["invalid"] == "", r
+    assert r["regions"] == len({n for _, n in CASES["prism33"]["region_points"]}), r
+    assert r["off_locked_points"] <= 0.5 * r["boundary_points"], r
+    assert r["volume_points"] <= 2500, r
 
 
 def test_a_facet_point_on_an_edge_is_not_inserted_into_one_side():
