@@ -155,7 +155,7 @@ Version ranges are the package requirements; the exact CI versions are pinned in
 | `rpds-py` | referencing | MIT |
 | `cryptography` | pyjwt (`crypto`) | Apache-2.0 OR BSD-3-Clause |
 | `cffi` (MIT-0), `pycparser` (BSD-3-Clause) | cryptography | see [CI tools](#ci-tools) |
-| `pywin32` | mcp, Windows only | PSF-2.0 |
+| `pywin32` | mcp, Windows only | BSD-3-Clause AND Python-2.0 AND MIT (metadata: PSF); bundled components below |
 | `jax`, `jaxlib` | `galerkin[jax]` (`>=0.12.0.1`) | Apache-2.0 |
 | `ml-dtypes` | jax | Apache-2.0 |
 | `opt-einsum` | jax | MIT |
@@ -174,7 +174,10 @@ own MIT license. `pyyaml` statically includes libyaml (MIT).
 brings an HTTP stack (`httpx2`, `sse-starlette`, `pyjwt`, with `starlette` and `uvicorn`
 from the Studio rows above) that the stdio server does not use. CI pins `mcp` 2.3.0 and
 installs the extra only in Linux jobs (source tests and installed-wheel tests); the macOS and Windows jobs do not
-install it, so `pywin32` is not in the inventory and its wheels are not audited.
+install it. `pywin32` (Windows only) is in the inventory, reviewed by hand from the 311 and
+312 wheels, but no CI job installs it, so the automated check does not cover it. Its wheel
+also carries `adodbapi`, a pure-Python package under LGPL-2.1-or-later that neither
+OpenPhysics nor the MCP SDK imports.
 
 CI installs the CPU build of `torch` from `download.pytorch.org/whl/cpu`, and its
 bundled libraries are recorded for that wheel. On Linux the PyPI `torch` wheel
@@ -293,6 +296,12 @@ the pinned numpy, scipy and shapely also publish cp313 to cp315 wheels.
 | `pillow` | libjpeg-turbo, libpng, libtiff, libwebp (with sharpyuv, mux and demux), OpenJPEG, Little CMS, libavif (with aom, dav1d and libyuv), Brotli, liblzma, zstd (Linux) or zlib-ng (macOS), FreeType, HarfBuzz, libxcb, libXau | Permissive, as stated in the wheel's notice; FreeType is FTL OR GPL-2.0-or-later, used under the FTL | 18 shared libraries on Linux (`pillow.libs/`) and macOS (`PIL/.dylibs/`); statically linked on Windows. The xz section's LGPL and GPL text covers command-line tools that are not included; the bundled liblzma (xz 5.8.4) is 0BSD upstream, although the notice keeps the older public-domain wording. FriBiDi (LGPL) is not bundled; Pillow loads it at run time only if the system provides it |
 | `pydantic-core` | Rust crates (pyo3, regex, serde_json, icu_normalizer and others) | MIT, Apache-2.0, Unlicense OR MIT, Unicode-3.0 | Statically linked; the wheel carries only pydantic-core's own license |
 | `rpds-py` | Rust crates (rpds, archery, pyo3, triomphe and others) | MIT, MIT OR Apache-2.0 | Statically linked; the wheel carries only rpds-py's own license and an SBOM |
+| `pywin32` | its own DLLs (`pythoncom3*.dll`, `pywintypes3*.dll`, `perfmondata.dll`) | BSD-3-Clause | Windows only; separate DLLs loaded by its extension modules |
+| `pywin32` | `PyISAPI_loader.dll` (ISAPI loader for IIS) | LicenseRef-pywin32-isapi | Windows only; copyright Blackdog Software, no separate license text; never loaded by OpenPhysics |
+| `pywin32` | Scintilla (`scintilla.dll`) | LicenseRef-Scintilla (HPND-style notice) | Windows only; Pythonwin's editor; notice shipped by 312, not by 311 |
+| `pywin32` | Microsoft MFC runtime (`mfc140u.dll`) | LicenseRef-MSVC-Redistributable | Windows only; 311 wheel only; loaded by Pythonwin |
+| `pywin32` | MAPIStubLibrary | MIT | Windows only; statically linked into the mapi extension module |
+| `pywin32` | `adodbapi` (pure Python) | LGPL-2.1-or-later | Windows only; not imported by OpenPhysics or the MCP SDK |
 | `pyyaml` | libyaml | MIT | Statically linked into `_yaml` |
 | `pip` | certifi CA bundle | MPL-2.0 | Vendored data file, used unmodified |
 | | Windows launcher executables (`pip/_vendor/distlib/t*.exe`, `w*.exe`) | BSD-2-Clause (distlib's `PC/launcher.c`) | Installed on every OS, run only on Windows; they import no C runtime DLL. The wheel carries distlib's PSF-2.0 license text but not the launcher's BSD notice |
