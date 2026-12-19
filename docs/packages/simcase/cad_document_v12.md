@@ -656,4 +656,5 @@ Added by the tracks as they land, in the order A, B, C, D.
   29.1 times G. With 20 the 15 calibration meshes above stay at 0.79 to 1.85 times the count, so the
   factor stays 1.85. The coverage rule over the whole registered corpus, which two coarse plain boxes
   (2.21 and 2.24 times, without grading) would raise to about 2.36, is not applied yet; H4 at h 2 is
-  also above the factor (1.92 times), and 12 meshes fall below 0.70 times (stage 7c section 3.1).
+  also above the factor (1.92 times), and 12 meshes fall below 0.70 times (stage 7c section 3.1). With
+  `mesh_size` faces each body adds the larger of its own octree excess and `K × G_b`.

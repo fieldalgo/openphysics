@@ -288,8 +288,9 @@ Since this stage the expected count is `6.3 × V / h³ + K × G`:
   small curved features (MQ, MF, T and X3) go from up to 101 times the count down to 0.55 to 1.66
   times. The factor of version 12's calibrated estimate stays 1.85.
 - **With `mesh_size` faces,** the fine triangles of such a face are counted by both G and the octree
-  excess of version 6 section 8, so the larger of the two, each summed over all bodies, is added, not
-  their sum.
+  excess of version 6 section 8, so each body adds the larger of its own two excesses, not their sum:
+  the count is `6.3 × V / h³ + Σ_b max(6.3 × E_b, K × G_b)`, with E_b the octree excess counted in body
+  b. A body without such a face nearby (E_b = 0) adds its full `K × G_b`.
 - **Not adopted:** a term proportional to the number of boundary triangles B. Track B's explanatory fit
   on X3, 3.7 to 3.9 per triangle, over-counts the planar faces that are already triangulated at the
   size: with 3.8, 87 of 176 corpus meshes fall below 0.70 times the count.
