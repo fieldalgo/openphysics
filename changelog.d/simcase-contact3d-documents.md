@@ -1,0 +1,9 @@
+# Added
+
+## English
+
+- `simcase`: **`mechanics.contact3d` documents: frictionless small-strain contact of 3D bodies.** The kind `mechanics_nonlinear3d` gains a third type, solved by `galerkin.contact3d.solve_frictionless_contact_3d` (mortar, active set, P1). The separate bodies of one `3d` component (its node-connected parts) are the engine's bodies; each `contact` pair puts a slave boundary against a boundary of another body, a rigid plane (point and normal) or a rigid sphere (centre and radius; its cap triangulated at a quarter of the element size), the rigid surfaces moved by a translation. Supports, prescribed displacements, traction, gauge pressure and a body force are as in `mechanics.plasticity3d`. Refused before the solve: self contact, a surface on two bodies, a rigid surface that starts inside the slave, a loaded contact surface. Results hold the fields on the document mesh and the pressure, gap and active flag at every multiplier node. A run equals the direct engine call bit for bit; a block under a rigid plane and two bodies in series across a gap give their uniform closed forms to 1e-9. Example `contact_sphere_on_block`. [3D contact documents](docs/packages/simcase/mechanics_contact3d.md).
+
+## 한국어
+
+- `simcase`: **`mechanics.contact3d` 문서: 3D 몸체의 마찰 없는 미소 변형 접촉.** 종류 `mechanics_nonlinear3d`에 세 번째 형식이 생겼고 `galerkin.contact3d.solve_frictionless_contact_3d`(모르타르, 능동 집합, P1)로 풉니다. `3d` 구성 요소 하나의 분리된 몸체(절점으로 이어진 부분)가 엔진의 몸체이고, `contact` 짝마다 종속 경계를 다른 몸체의 경계, 강체 평면(점과 법선) 또는 강체 구(중심과 반지름; 덮개는 요소 크기의 4분의 1로 삼각형 분할)와 맞댑니다. 강체 면은 평행 이동합니다. 지지, 지정 변위, 견인력, 게이지 압력, 체적력은 `mechanics.plasticity3d`와 같습니다. 풀이 전에 거부: 자기 접촉, 두 몸체에 걸친 면, 종속 면 안에서 시작하는 강체 면, 하중이 걸린 접촉 면. 결과는 문서 메시의 장과 승수 절점마다 압력·간격·능동 표시입니다. 실행은 엔진 직접 호출과 비트까지 같고, 강체 평면 아래 블록과 틈을 사이에 둔 두 몸체의 직렬은 균질 닫힌 해와 1e-9 안에서 맞습니다. 예제 `contact_sphere_on_block`. [3D 접촉 문서](packages/simcase/mechanics_contact3d.md).
