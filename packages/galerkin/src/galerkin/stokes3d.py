@@ -16,7 +16,8 @@ non-zero net boundary flux is refused; any natural component fixes the pressure 
 Taylor-Hood P2-P1 is the only element: equal-order P1-P1 fails the discrete inf-sup condition and is
 refused, and so is a tetrahedron whose four vertices all carry a fully prescribed velocity (a local loss of
 inf-sup stability). The P2 space is galerkin.QuadraticMesh3D's. The saddle-point system is solved by sparse
-LU, refused above 300,000 unknowns. See docs/packages/galerkin/stokes3d.md.
+LU, refused above 300,000 unknowns; solver="minres" and "minres-amg" are block-preconditioned MINRES options. See
+docs/packages/galerkin/stokes3d.md.
 """
 from dataclasses import dataclass
 from types import MappingProxyType
@@ -35,6 +36,7 @@ __all__ = ["Stokes3DResult", "solve_stokes_3d"]
 
 MAX_UNKNOWNS = 300_000
 MAX_ITERATIVE_UNKNOWNS = 250_000
+MAX_AMG_UNKNOWNS = 1_071_949        # the largest size measured within 13 GiB and 1,800 s (channel C, n = 30)
 _ORDERING = "COLAMD"
 _REFINEMENT_STEPS = 2
 
@@ -84,10 +86,12 @@ def solve_stokes_3d(mesh, *, dynamic_viscosity, prescribed_velocity=None, tracti
     traction: {exterior face tag: (3,) Pa or a callable of (n, 3) points}; faces without data are stress free.
     body_force_density: (3,) N/m^3 or a callable of (n, 3) points.
     element_order: 2 (Taylor-Hood); anything else is refused.
-    solver: "direct" (sparse LU, the default) or "minres" (block-preconditioned MINRES, for systems whose direct
-        factor does not fit in memory; up to 250,000 unknowns). relative_tolerance: MINRES's stopping tolerance
-        (0 < value < 1); the result is accepted when the recomputed residual ||b - K x|| <= 10 relative_tolerance
-        ||b||, refused otherwise. Ignored by "direct".
+    solver: "direct" (sparse LU, the default), "minres" (block-preconditioned MINRES, for systems whose direct
+        factor does not fit in memory; up to 250,000 unknowns) or "minres-amg" (the same MINRES with one PyAMG
+        V-cycle per velocity component as velocity block; up to 1,071,949 unknowns; needs the optional PyAMG extra,
+        otherwise galerkin's AMGUnavailableError). relative_tolerance: MINRES's stopping tolerance (0 < value < 1);
+        the result is accepted when the recomputed residual ||b - K x|| <= 10 relative_tolerance ||b||, refused
+        otherwise. Ignored by "direct".
 
     Returns a Stokes3DResult. Refuses: P1-P1, a tetrahedron whose four vertices carry a fully prescribed
     velocity, a non-zero net flux with every component prescribed on the whole boundary, more than 300,000
@@ -100,8 +104,8 @@ def solve_stokes_3d(mesh, *, dynamic_viscosity, prescribed_velocity=None, tracti
     if element_order != 2 or isinstance(element_order, bool):
         raise ValueError("element_order must be 2 (Taylor-Hood P2 velocity, P1 pressure): equal-order P1-P1 "
                          "fails the discrete inf-sup condition")
-    if solver not in ("direct", "minres"):
-        raise ValueError(f"solver must be 'direct' or 'minres', not {solver!r}")
+    if not isinstance(solver, str) or solver not in ("direct", "minres", "minres-amg"):
+        raise ValueError(f"solver must be 'direct', 'minres' or 'minres-amg', not {solver!r}")
     refuse_text("relative_tolerance", relative_tolerance)
     tolerance = float(relative_tolerance)
     if not 0 < tolerance < 1:
@@ -113,13 +117,19 @@ def solve_stokes_3d(mesh, *, dynamic_viscosity, prescribed_velocity=None, tracti
     if solver == "minres" and unknowns > MAX_ITERATIVE_UNKNOWNS:
         raise ValueError(f"the system has {unknowns} unknowns, above the iterative-solve limit of "
                          f"{MAX_ITERATIVE_UNKNOWNS}")
+    if solver == "minres-amg" and unknowns > MAX_AMG_UNKNOWNS:
+        raise ValueError(f"the system has {unknowns} unknowns, above the minres-amg limit of {MAX_AMG_UNKNOWNS}")
+    if solver == "minres-amg":
+        from . import _amg
+        _amg.require('solver="minres-amg"')
     setup = common.Setup(mesh, dynamic_viscosity, prescribed_velocity, traction, body_force_density)
     problem, u, free, enclosed, load = setup.problem, setup.u, setup.free, setup.enclosed, setup.load
     A, B = problem.A, problem.B
     blocks = [[A[free][:, free], B[:, free].T], [B[:, free], None]]
     rhs = [(load - A @ u)[free], -(B @ u)]
-    if solver == "minres":
-        return _finish(problem, mesh, u, free, *_iterate(problem, mesh, blocks, rhs, free, enclosed, tolerance))
+    if solver != "direct":
+        block = "amg" if solver == "minres-amg" else "ilu"
+        return _finish(problem, mesh, u, free, *_iterate(problem, mesh, blocks, rhs, free, enclosed, tolerance, block))
     if enclosed:
         c = sp.csr_matrix(problem.mean[None, :])
         blocks = [[blocks[0][0], blocks[0][1], None], [blocks[1][0], None, c.T], [None, c, None]]
@@ -139,7 +149,7 @@ def solve_stokes_3d(mesh, *, dynamic_viscosity, prescribed_velocity=None, tracti
     return _result(problem, mesh, u, pressure)
 
 
-def _iterate(problem, mesh, blocks, rhs, free, enclosed, tolerance):
+def _iterate(problem, mesh, blocks, rhs, free, enclosed, tolerance, velocity_block="ilu"):
     """MINRES on the saddle-point system; the zero-mean pressure shift when enclosed."""
     from . import _stokes3d_iterative as iterative
     system = sp.bmat(blocks, format="csr")
@@ -148,7 +158,8 @@ def _iterate(problem, mesh, blocks, rhs, free, enclosed, tolerance):
     stiffness = iterative.scalar_stiffness(mesh, problem.gradients, problem.volumes, problem.viscosity, deriv)
     lumped = np.bincount(mesh.linear_mesh.tets.ravel(), weights=np.repeat(problem.volumes/(4*problem.viscosity), 4),
                          minlength=problem.nv)
-    x, iterations, residual, _ = iterative.solve(system, b, free, problem.n2, stiffness, lumped, tolerance)
+    x, iterations, residual, _ = iterative.solve(system, b, free, problem.n2, stiffness, lumped, tolerance,
+                                                    velocity_block)
     if not np.all(np.isfinite(x)) or residual > 10*tolerance:
         raise ValueError(f"MINRES stopped after {iterations} iterations at a relative residual of {residual:.3e}, "
                          f"above 10 relative_tolerance ({10*tolerance:.1e})")
