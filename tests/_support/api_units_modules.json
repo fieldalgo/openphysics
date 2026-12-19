@@ -58,6 +58,7 @@
       "galerkin.thermal_mechanical",
       "galerkin.transient_thermal_mechanical",
       "galerkin.shape",
+      "galerkin.weak_form",
       "galerkin.coupling",
       "galerkin.coupling.transfer3d",
       "galerkin.postprocess",

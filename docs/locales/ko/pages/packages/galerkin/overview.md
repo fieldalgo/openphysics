@@ -24,6 +24,7 @@
 | 평면·축대칭·개방 공간의 2차(P2) 정전기: 경계가 직선이면 정전용량이 4차로 수렴 | `solve_electrostatics(..., element_order=2)`, `capacitance_matrix(..., element_order=2)` | [계약과 관측 차수](electrostatics_p2.md) | — |
 | 평면·축대칭 2차(P2) 정상 열, 직선 변 또는 원을 따라 곡선(등매개): 곡선 경계에서 L2 3차, H1 2차 | `solve_steady_heat(..., element_order=2, curved_edges=...)` | [계약과 검증](thermal_p2.md) | — |
 | 평면변형률·평면응력 2차(P2) 평면 탄성, 직선 변 또는 원을 따라 곡선(등매개): 곡선 경계에서 L2 3차, H1 2차(Lamé, Kirsch, 제조해) | `solve_elasticity(..., element_order=2, curved_edges=...)` | [계약과 검증](elasticity_p2.md) | — |
+| 약형식으로 쓰는 사용자 정의 선형 PDE: 삼각형·사면체의 P1/P2 스칼라·벡터장, 질량, 텐서 확산, 이류, 반응, Neumann/Robin과 Dirichlet 값, 직접 또는 AMG 풀이 | `galerkin.weak_form.FunctionSpace`, `solve`, `assemble_matrix`, `assemble_vector` | [계약과 검증](weak_form.md) | — |
 | P1 사면체 기반 3D 정전기: 노드 집합 도체, C 단위 전하, J 단위 에너지, 에너지 경로와 전하 경로로 확인하는 F 단위 Maxwell 정전용량 행렬, 실수 또는 손실 있는 복소 유전율 | `galerkin.electrostatics3d.solve_electrostatics_3d`, `capacitance_matrix_3d` | [계약과 검증](electrostatics_3d.md) | — |
 | 개방 공간의 3D 정전기: 메시가 구면에서 끝나고 Kelvin 변환한 상 공이 바깥을 정확히 담당, 무한대에서 `V -> 0`, 무한원 전하 보고 | `galerkin.electrostatics3d_open.solve_electrostatics_3d_open`, `capacitance_matrix_3d_open`, `kelvin_image_mesh` | [계약과 검증](electrostatics_3d_open.md) | — |
 | 2D 선형 정자기, 평면 `A_z`(깊이 1 m당)와 축대칭 `A_phi`(전체 회전): `B`, `H`, 에너지, 에너지·쇄교 자속 두 경로로 확인한 인덕턴스 행렬; 자속 벽, 자기 벽, 영역별 `mu_r`; Newton으로 푸는 비선형 B-H 곡선과 증분 인덕턴스 | `galerkin.magnetostatics.solve_magnetostatics`, `inductance_matrix`, `incremental_inductance_matrix` | [계약과 검증](magnetostatics.md) | — |
@@ -175,6 +176,8 @@ src/galerkin/
   _p2_boundary.py # 2차 변을 따르는 P2 변 규칙과 P2 열·탄성 풀이의 필수 자료(절점·태그 키) (패키지 비공개)
   _heat_p2.py     # solve_steady_heat의 element_order=2 본체 (패키지 비공개)
   _elasticity_p2.py # solve_elasticity의 element_order=2 본체 (패키지 비공개)
+  weak_form.py    # 약형식으로 쓰는 사용자 정의 선형 PDE: Lagrange P1/P2 공간, 항, 조립과 풀이
+  _lagrange.py    # weak_form 아래의 Lagrange P1/P2 기저, 구적 규칙, 자유도 표와 경계 면 조각 (패키지 비공개)
   _bh_laws.py       # The nonlinear B-H laws behind FrohlichBH and BHCurve, read by the 2D and 3D solves (package-private)
   stokes.py         # 2D steady Stokes flow (Taylor–Hood P2–P1)
   _stokes_common.py # The Taylor–Hood system (planar and axisymmetric), input checks and boundary flow and shear summaries behind stokes and navier_stokes (package-private)
@@ -427,6 +430,8 @@ Gmsh는 GPL-2.0-or-later의 별도 프로그램입니다. 이 엔진에 배포�
 [2차(P2) 정상 열, 직선 변 또는 곡선 변: 범위, 지정 온도와 검증](thermal_p2.md).
 
 [2차(P2) 평면 탄성, 직선 변 또는 곡선 변: Lamé, Kirsch와 검증](elasticity_p2.md).
+
+[약형식으로 쓰는 사용자 정의 PDE: 공간, 항, 풀이와 검증](weak_form.md).
 
 [3D 정전기: 사면체 위의 노드 집합 도체, F 단위 정전용량 행렬, 세분화에 따른 면 근사 구](electrostatics_3d.md).
 
