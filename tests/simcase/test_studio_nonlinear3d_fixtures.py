@@ -8,6 +8,13 @@ them (studio_nonlinear3d_fixtures.py), with the run id replaced. This test runs 
 route and compares the fixture with the fresh record by the rules of test_studio_structure3d_fixtures.py
 (registered for N1f): exact apart from solve results; a solve-derived float64 within 1e-9 of its scale; a
 solve-derived float32 array within 1e-6 of its largest entry. A fixture is never regenerated silently.
+
+Post hoc (2026-12-19, after the batch CI's macOS arm64 job): the 3D mesher builds other tetrahedra there,
+so a record from a fresh mesh differed in the mesh quality and every solve value. Each run now solves on its
+fixture's stored mesh (``model3d-<kind>-mesh.npz``, the mesh job's own files made once on Linux), which the
+test puts in the kept meshes through the job's reader; Run reuses it, so only the solve runs on each
+platform. The comparison rules are unchanged. The fixtures were remade once from the stored meshes: their
+solve values are those of before, and ``values.mesh.reused`` is now true.
 """
 import json
 import time
@@ -43,9 +50,14 @@ def client():
     model3d_api.runs.runs.clear()
 
 
-def fresh_record(client, make, run_id):
-    reply = client.post("/api/model3d/run", json={"doc": make()})
+def fresh_record(client, make, run_id, mesh=None):
+    """The route's record of ``make()``; with ``mesh`` (a stored mesh's path), Run reuses that mesh."""
+    doc = make()
+    if mesh is not None:
+        fx.keep_stored_mesh(model3d_api.jobs, doc, mesh)
+    reply = client.post("/api/model3d/run", json={"doc": doc})
     assert reply.status_code == 200, reply.text
+    assert mesh is None or reply.json()["reused"], "the stored mesh was not reused"
     rid = reply.json()["run"]
     t0 = time.monotonic()
     while (status := client.get(f"/api/model3d/runs/{rid}").json())["status"] == "running":
@@ -58,7 +70,7 @@ def fresh_record(client, make, run_id):
 @pytest.mark.parametrize("name", list(CASES))
 def test_the_fixture_is_the_route_s_record(client, name):
     make, run_id = CASES[name]
-    fresh = fresh_record(client, make, run_id)
+    fresh = fresh_record(client, make, run_id, fx.mesh_path(name))
     kept = json.loads((FIXTURES / name).read_text(encoding="utf-8"))
     problems, worst = [], {"f64": 0.0, "f32": 0.0}
     rules._compare(fresh, kept, "", kept, problems, worst)
