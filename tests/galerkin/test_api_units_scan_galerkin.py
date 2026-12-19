@@ -1000,6 +1000,47 @@ def _induction_heat():
                                              prescribed_temperature=right, inward_heat_flux={"top": 2.0})
 
 
+def _induction_heat_3d_inputs():
+    import induction_heating3d_cases as cases
+    from galerkin.eddy_current3d import solve_eddy_current_3d
+    mesh, _, _ = cases.xe1_mesh(1.0, 0)
+    kw = cases.xe1_eddy(mesh, 1.0, 1.0)
+    return mesh, kw, solve_eddy_current_3d(mesh, **kw)
+
+
+def _induction_loss_density_3d():
+    from galerkin.induction_heating3d import induction_loss_density_3d
+    _, kw, eddy = _induction_heat_3d_inputs()
+    return induction_loss_density_3d, dict(eddy_current_result=eddy,
+                                           electrical_conductivity=kw["electrical_conductivity"], current=[1.0])
+
+
+def _induction_heat_3d():
+    import induction_heating3d_cases as cases
+    from galerkin.induction_heating3d import solve_steady_induction_heat_3d
+    mesh, kw, eddy = _induction_heat_3d_inputs()
+    return solve_steady_induction_heat_3d, dict(mesh=mesh, eddy_current_result=eddy,
+                                                electrical_conductivity=kw["electrical_conductivity"], current=[1.0],
+                                                inward_heat_flux={"z1": 2.0}, **cases.xe1_thermal(mesh))
+
+
+def _induction_convergence_error():
+    import numpy as np
+    from galerkin.induction_heating3d import InductionConvergenceError
+    return InductionConvergenceError, dict(reason="did not converge", history=(), temperature=np.full(4, 300.0))
+
+
+def _temperature_induction_heat_3d():
+    import induction_heating3d_cases as cases
+    from galerkin.induction_heating3d import solve_steady_temperature_induction_heat_3d
+    mesh, kw, _ = _induction_heat_3d_inputs()
+    return solve_steady_temperature_induction_heat_3d, dict(
+        mesh=mesh, frequency=cases.xe1_frequency(1.0, 1.0),
+        electrical_conductivity={"cylinder": cases.SIGMA, "gap": 0.0, "coil": 0.0, "outside": 0.0},
+        stranded_coils=kw["stranded_coils"], current=[1.0], initial_temperature=300.0, temperature_tolerance=1e-6,
+        relative_permeability=1.0, inward_heat_flux={"z1": 2.0}, **cases.xe1_thermal(mesh))
+
+
 def _transient_navier_stokes():
     import numpy as np
     from galerkin import _electrostatics_p2 as p2
@@ -1502,6 +1543,11 @@ STRING_CASES = {"galerkin.thermal:solve_steady_heat": _steady_heat,
                 "galerkin.eddy_current_axisymmetric:coil_impedance_matrix": _coil_impedance,
                 "galerkin.eddy_current_axisymmetric:solve_axisymmetric_eddy_current": _axisymmetric_eddy,
                 "galerkin.induction_heating:solve_steady_induction_heat": _induction_heat,
+                # 3D induction heating (2026-12-19)
+                "galerkin.induction_heating3d:induction_loss_density_3d": _induction_loss_density_3d,
+                "galerkin.induction_heating3d:solve_steady_induction_heat_3d": _induction_heat_3d,
+                "galerkin.induction_heating3d:solve_steady_temperature_induction_heat_3d": _temperature_induction_heat_3d,
+                "galerkin.induction_heating3d:InductionConvergenceError": _induction_convergence_error,
                 # L3 commit 11b: the public mode functions (the others take no quantity)
                 "galerkin.waveguide:solve_waveguide_modes": _waveguide_modes,
                 # shape-derivative follow-up 4 (2026-11-21): the branch slopes of degenerate modes
