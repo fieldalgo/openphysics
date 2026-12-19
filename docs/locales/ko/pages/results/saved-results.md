@@ -92,6 +92,8 @@ Studio CAD 실행 기록(`cad-steady-heat-v3`, `cad-transient-heat-v1`, `cad-ele
 - `export_cad_time_series(record, "series", name="heat")`: 과도 기록에서 저장 시각마다 `heat_<k>.vtu`와
   `heat.pvd`
 - `write_cad_msh(record, "run.msh")`: 메시를 Gmsh MSH 4.1로(`meshine.write_msh`)
+- `export_cad_xdmf(record, "run.xdmf")`: 저장된 모든 시각(또는 한 단계)을 XDMF 파일 하나로. Studio
+  서버는 이것을 제공하지 않습니다([XDMF](../packages/simcase/overview.md#xdmf와-abaqusnastran-메시))
 
 이 함수들은 Studio 서버의 내보내기가 답하는 바이트를 씁니다. 과도 기록은 `time_index`로 0부터
 (저장 시각 수 − 1)까지 받고, 없으면 `fields_<k>.vtu`와 `fields.pvd`의 ZIP(`export_cad_time_series`가

@@ -117,8 +117,14 @@ before their layout was recorded must be regenerated from their ``model.json``.
 
 2D coordinates get z = 0, and 2D cell vectors get a zero z component, as VTK
 expects. Times, frequencies and units stay in ``fields.npz`` and
-``summary.json``. XDMF is not offered: meshio's XDMF writer requires h5py.
-The ``.pvd`` collection is plain VTK XML written with the standard library.
+``summary.json``. The ``.pvd`` collection is plain VTK XML written with the standard library.
+
+``export_xdmf`` and ``export_cad_xdmf`` write the same arrays to one XDMF 3 file: a Temporal
+collection over one mesh grid (every stored time of a transient heat result or CAD record, every
+study point of a mode result, else one step at time 0), the data inline as XML through
+``meshio.xdmf.TimeSeriesWriter`` (float64 with 17 significant digits, so exact), with no HDF5 file
+and no h5py; the ``units`` and ``conventions`` are two ``Information`` elements of the ``Domain``.
+Abaqus and Nastran meshes are in ``simcase.mesh_formats``.
 """
 
 import json
@@ -128,8 +134,8 @@ import xml.etree.ElementTree as ET
 
 import numpy as np
 
-__all__ = ["export_fields", "export_time_series", "export_sweep", "SUPPORTED_LAYOUTS", "RETIRED_LAYOUTS",
-           "NONLINEAR_HEAT_LAYOUTS",
+__all__ = ["export_fields", "export_time_series", "export_sweep", "export_xdmf", "export_cad_xdmf",
+           "SUPPORTED_LAYOUTS", "RETIRED_LAYOUTS", "NONLINEAR_HEAT_LAYOUTS",
            "inject_field_data", "read_field_data", "CAD_RECORDS", "export_cad_record", "export_cad_time_series",
            "write_cad_msh"]
 
@@ -623,9 +629,14 @@ def inject_field_data(path, units: dict, conventions: dict) -> None:
 
 
 def read_field_data(path) -> dict:
-    """The JSON values of the ``UInt8`` FieldData arrays of a VTU file, read with ``xml.etree``."""
+    """The JSON values of the ``UInt8`` FieldData arrays of a VTU file, or of the ``Information`` elements
+    of the ``Domain`` of an XDMF file written by ``export_xdmf``, read with ``xml.etree``."""
     root = ET.parse(path).getroot()
     out = {}
+    if root.tag == "Xdmf":
+        for info in root.iterfind("Domain/Information"):
+            out[info.get("Name")] = json.loads(info.get("Value"))
+        return out
     for array in root.iter("FieldData"):
         for item in array:
             raw = bytes(int(b) for b in (item.text or "").split())
@@ -657,37 +668,48 @@ def export_fields(fields_npz, output, *, time_index=-1):
         raise FileExistsError(f"{output} already exists; choose a new file name")
     data = _load(fields_npz)
     layout = _layout(data)
-    if layout in _HEAT_03:
-        parts = _heat_03(data, layout, time_index)
-    elif layout in _ELECTRIC_LAYOUTS:
-        parts = _electric_joule(data)
-        parts[3].update(_region_cell_data(data, layout))
-    elif layout in _MECHANICS_LAYOUTS:
-        parts = _mechanics(data, layout)
-    elif layout == _CAVITY:
-        parts = _cavity(data)
-    elif layout == _CAVITY_COMPLEX:
-        parts = _cavity_complex(data)
-    elif layout == _MODES:
-        parts = _modes(data)
-    elif layout == _DRIVEN:
-        parts = _driven(data)
-    elif layout == _MODES_SUBSPACE:
-        _refuse_subspace()
-    else:
-        raise ValueError(f"unsupported field layout {layout!r}; supported: {SUPPORTED_LAYOUTS}")
-    points, cells, point_data, cell_data = parts
+    points, cells, point_data, cell_data = _single(data, layout, time_index)
     meshio = _meshio()
     mesh = meshio.Mesh(points, cells, point_data=point_data, cell_data=cell_data)
     meshio.vtu.write(output, mesh, binary=True, compression="zlib")
-    if layout in (*_HEAT_03, *_ELECTRIC_LAYOUTS, *_MECHANICS_LAYOUTS):
-        inject_field_data(output, *_unit_metadata([name for name in (*point_data, *cell_data)
-                                                   if name not in _STRUCTURAL]))
-    elif layout in (_MODES, _CAVITY, _CAVITY_COMPLEX):
-        inject_field_data(output, *_modes_metadata([*point_data, *cell_data]))
-    elif layout == _DRIVEN:
-        inject_field_data(output, *_driven_metadata(data, [*cell_data]))
+    metadata = _metadata(data, layout)
+    if metadata is not None:
+        inject_field_data(output, *metadata([*point_data, *cell_data]))
     return output
+
+
+def _single(data, layout, time_index):
+    """``(points, cells, point_data, cell_data)`` of one exported step of a supported layout."""
+    if layout in _HEAT_03:
+        return _heat_03(data, layout, time_index)
+    if layout in _ELECTRIC_LAYOUTS:
+        parts = _electric_joule(data)
+        parts[3].update(_region_cell_data(data, layout))
+        return parts
+    if layout in _MECHANICS_LAYOUTS:
+        return _mechanics(data, layout)
+    if layout == _CAVITY:
+        return _cavity(data)
+    if layout == _CAVITY_COMPLEX:
+        return _cavity_complex(data)
+    if layout == _MODES:
+        return _modes(data)
+    if layout == _DRIVEN:
+        return _driven(data)
+    if layout == _MODES_SUBSPACE:
+        _refuse_subspace()
+    raise ValueError(f"unsupported field layout {layout!r}; supported: {SUPPORTED_LAYOUTS}")
+
+
+def _metadata(data, layout):
+    """The function of the exported array names giving the ``units`` and ``conventions`` of a layout."""
+    if layout in (*_HEAT_03, *_ELECTRIC_LAYOUTS, *_MECHANICS_LAYOUTS):
+        return lambda names: _unit_metadata([name for name in names if name not in _STRUCTURAL])
+    if layout in (_MODES, _CAVITY, _CAVITY_COMPLEX):
+        return _modes_metadata
+    if layout == _DRIVEN:
+        return lambda names: _driven_metadata(data, list(names))
+    return None
 
 
 def _collection_target(output_dir, name):
@@ -826,6 +848,91 @@ def export_sweep(fields_npz, output_dir, *, name="fields"):
             yield timesteps[index], point_data, cell_data
 
     return _write_collection(output_dir, name, points, cells, count, frames(), _modes_metadata)
+
+
+# ---- XDMF (XML data inline; no h5py) ---------------------------------------------------------------------
+
+def _xdmf_target(output):
+    output = Path(output)
+    if output.suffix.lower() != ".xdmf":
+        raise ValueError("output must end in .xdmf")
+    if output.exists():
+        raise FileExistsError(f"{output} already exists; choose a new file name")
+    return output
+
+
+def _write_xdmf(output, points, cells, frames, metadata=None):
+    """Write one XDMF 3 file: a Temporal collection of ``frames`` (``(time, point_data, cell_data)``) over
+    one mesh grid, every array inline as XML (``meshio.xdmf.TimeSeriesWriter``, format ``XML``: float64
+    with 17 significant digits, exact), and the ``units`` and ``conventions`` of the union of the frames'
+    array names as two ``Information`` elements of the ``Domain`` (JSON in ``Value``). The file is built in
+    a temporary directory and created with exclusive creation, so an existing file is never replaced and
+    nothing is left behind on failure. Returns the path."""
+    import tempfile
+    meshio = _meshio()
+    names = []
+    with tempfile.TemporaryDirectory() as tmp:
+        scratch = Path(tmp) / "series.xdmf"
+        with meshio.xdmf.TimeSeriesWriter(scratch, data_format="XML") as writer:
+            writer.write_points_cells(points, cells)
+            for time, point_data, cell_data in frames:
+                writer.write_data(float(time), point_data=point_data, cell_data=cell_data)
+                names += [name for name in (*point_data, *cell_data) if name not in names]
+        tree = ET.parse(scratch)
+    if metadata is not None:
+        domain = tree.getroot().find("Domain")
+        for position, (key, value) in enumerate(zip(("units", "conventions"), metadata(names))):
+            info = ET.Element("Information", Name=key,
+                              Value=json.dumps(value, sort_keys=True, ensure_ascii=False, allow_nan=False))
+            domain.insert(position, info)
+    data = ET.tostring(tree.getroot(), encoding="utf-8", xml_declaration=True)
+    with open(output, "xb") as stream:
+        stream.write(data)
+    return output
+
+
+def export_xdmf(fields_npz, output):
+    """Write the fields of a saved result to one XDMF file ``output`` (``.xdmf``) for ParaView.
+
+    Every layout ``export_fields`` writes, as a Temporal collection over one mesh grid with the data
+    inline as XML (no HDF5 file and no h5py): a transient heat layout holds every stored time (``Time``
+    is the saved time in s, and each step the arrays its VTU holds), a waveguide mode result every
+    study point (``Time`` is the ``.pvd`` timestep of ``export_sweep``: the vacuum wavelength in m for a
+    strictly monotone wavelength sweep, else the point index), and every other layout one step at
+    ``Time`` 0. The arrays and their names are those of the VTU export. The ``units`` and
+    ``conventions`` of the exported arrays are two ``Information`` elements of the ``Domain``
+    (``read_field_data`` reads them). Needs meshio (``simcase[export]``); refuses to overwrite an
+    existing file. Returns the output path.
+    """
+    output = _xdmf_target(output)
+    _meshio()
+    data = _load(fields_npz)
+    layout = _layout(data)
+    if layout in _TRANSIENT_LAYOUTS:
+        times = np.asarray(data["time"], dtype=float)
+        if times.ndim != 1 or not len(times):
+            raise ValueError("time must be a non-empty 1D array")
+        points = _points(data["node_coordinates"])
+        cells = [("triangle", np.asarray(data["triangles"], dtype=np.int64))]
+        region_data = _region_cell_data(data, layout)
+        frames = []
+        for index, time in enumerate(times):
+            point_data, cell_data = _transient_at_03(data, index)
+            cell_data.update(region_data)
+            frames.append((time, point_data, cell_data))
+    elif layout == _MODES:
+        points, cells, static = _modes_mesh(data)
+        count, arrays = _mode_arrays(data)
+        timesteps = _sweep_timesteps(data, count)
+        frames = []
+        for index in range(count):
+            point_data, cell_data = _modes_at(arrays, index)
+            cell_data.update(static)
+            frames.append((timesteps[index], point_data, cell_data))
+    else:
+        points, cells, point_data, cell_data = _single(data, layout, -1)
+        frames = [(0.0, point_data, cell_data)]
+    return _write_xdmf(output, points, cells, frames, _metadata(data, layout))
 
 
 # ---- Studio CAD run records (cad_document_v10.md and v11 section 10) -------------------------------------
@@ -990,6 +1097,29 @@ def export_cad_time_series(record, output_dir, *, name="fields"):
     far are removed. Returns the ``.pvd`` path.
     """
     return _cad_series(record, output_dir, name, width=0)
+
+
+def export_cad_xdmf(record, output):
+    """Write the fields of a Studio CAD run record (``CAD_RECORDS``) to one XDMF file ``output`` (``.xdmf``).
+
+    The arrays, names, units and conventions of ``export_cad_record``, as ``export_xdmf`` writes them: a
+    record with saved times (``field.saved_s``) holds every saved time (``Time`` in s), any other record
+    one step at ``Time`` 0. Needs meshio (``simcase[export]``); refuses to overwrite an existing file.
+    Returns the output path.
+    """
+    output = _xdmf_target(output)
+    _meshio()
+    field, nodes, tets, regions = _cad_field(record)
+    saved = isinstance(field.get("temperature_k"), list)
+    if saved and "saved_s" not in field:
+        raise ValueError(f"the {record['result']} record has saved temperatures but no saved_s times")
+    times = [float(t) for t in field["saved_s"]] if saved else [0.0]
+    frames = []
+    for index, time in enumerate(times):
+        point_data, cell_data = _cad_arrays(field, len(tets), index if saved else None)
+        cell_data[_CAD_REGIONS] = [regions]
+        frames.append((time, point_data, cell_data))
+    return _write_xdmf(output, nodes, [("tetra", tets)], frames, _cad_metadata)
 
 
 def _cad_series(record, output_dir, name, width=None):

@@ -323,8 +323,8 @@ study 지점이 여럿인 결과는 여기서 거절하고 `export_sweep`으로 
 (`em-modes2d-p1-node-centroid-v1`, `em-modes2d-subspace-raw-v1`)는 이름을 밝혀 거절하므로 그 문서를
 형식 0.3으로 다시 실행하세요. 2D 메시는 z = 0으로 두고
 2D 벡터에는 z 성분 0을 붙입니다. 기준 결과는 여전히 `fields.npz`이며, 시각·주파수·단위는
-그 파일과 `summary.json`에 남습니다. 이미 있는 VTU는 덮어쓰지 않습니다. meshio의 XDMF
-writer는 h5py가 필요하므로 XDMF는 제공하지 않습니다.
+그 파일과 `summary.json`에 남습니다. 이미 있는 VTU는 덮어쓰지 않습니다. 같은 배열을 XDMF 파일
+하나로 쓸 수도 있습니다([XDMF](#xdmf와-abaqusnastran-메시)).
 
 과도 열전도 결과는
 `simcase.export.export_time_series("out/fields.npz", "out/paraview")`로 저장된 모든 시각을
@@ -344,6 +344,43 @@ study 지점마다 VTU 하나(`fields_00000.vtu`, …, 단일 지점에서 `expo
 엄격히 단조이면(모든 벡터·PML sweep) 미터 단위의 진공 파장이고, 다른
 매개변수의 스칼라 sweep이나 값이 반복·역행하는 sweep이면 지점 색인입니다. 값 자체는
 `fields.npz`에 남습니다. 디렉터리·이름·rollback 규칙은 같습니다.
+
+### XDMF와 Abaqus·Nastran 메시
+
+`simcase.export.export_xdmf("out/fields.npz", "out/view.xdmf")`는 `export_fields`가 쓰는 모든
+배치를 XDMF 3 파일 하나로 씁니다. 메시 격자 하나 위의 시간 컬렉션이며, 배열과 이름은 VTU
+내보내기와 같습니다. 과도 열전도 결과는 저장된 모든 시각(초)을, 도파관 모드 결과는 모든
+study 지점(`export_sweep`의 `.pvd` timestep: 미터 단위 진공 파장 또는 지점 색인)을, 그 밖의
+결과는 시각 0의 한 단계를 담습니다. `simcase.export.export_cad_xdmf(record, "out/run.xdmf")`는
+Studio CAD 실행 기록에 같은 일을 하며, 과도 기록이면 저장된 모든 시각을 담습니다. 데이터는
+인라인 XML(meshio의 시계열 writer; float64를 유효숫자 17자리로 써서 정확)이므로 파일 하나로
+완결되고 h5py도 HDF5 파일도 필요 없습니다. 큰 메시는 큰 텍스트 파일이 됩니다. `units`와
+`conventions`는 `Domain`의 `Information` 요소 두 개이며, `simcase.export.read_field_data`가 VTU의
+FieldData처럼 읽습니다. 둘 다 `simcase[export]`가 필요하고 파일을 덮어쓰지 않습니다. ParaView에서
+여는 것은 여기서 확인하지 않았습니다. meshio와 XML 파싱으로 다시 읽어 확인합니다.
+
+`simcase.mesh_formats`는 `meshine.TetMesh`(1차 사면체)를 Abaqus 입력 파일이나 Nastran bulk data로
+쓰고 읽으며, 영역과 경계 태그를 보존합니다. 표준 라이브러리와 NumPy만 씁니다(extra 불필요).
+
+```python
+from simcase.mesh_formats import read_abaqus, read_nastran, write_abaqus, write_nastran
+
+write_abaqus(mesh, "part.inp")      # *NODE, C3D4, an *ELSET per region, an *NSET and *SURFACE per tag
+write_nastran(mesh, "part.bdf")     # GRID*, CTETRA (PID = region), CTRIA3 boundary faces (PID per tag)
+mesh = read_abaqus("part.inp")      # a TetMesh with outward-wound faces and its interfaces
+```
+
+Abaqus 좌표는 정확히 씁니다. Nastran의 16문자 필드는 유효숫자를 9자리 이상 담고(상대 오차
+5e-9 이하), 파일을 다시 읽고 쓰면 같은 바이트가 나옵니다. Nastran 이름은 `$ REGION <pid> <name>`과
+`$ BOUNDARY <pid> <name>` 주석 줄에 있으며, 없으면 영역·태그 이름은 `pid<n>`입니다. Abaqus 판독기는
+띄엄띄엄한 번호, `GENERATE` 집합, 요소 집합을 가리키는 `*SURFACE` 줄, 요소 집합 안의 삼각형 표면
+요소(`S3`, `CPS3`, …)도 읽고, 집합이 겹치면 `read_abaqus(path, regions=[...])`로 영역 집합을
+고릅니다. Nastran 판독기는 small·large·free field와 연속 줄, `1.5-3` 같은 실수를 읽습니다. 방향이
+음인 사면체는 절점 순서를 바꾸고, 다른 요소 종류(`C3D10`, `C3D8R`, `CHEXA`, 10절점 `CTETRA`, …),
+`*INCLUDE`, `*PART`, `*INSTANCE`, Nastran `INCLUDE`는 이름을 밝혀 거절합니다. 이름은
+`[A-Za-z][A-Za-z0-9_]{0,79}`에 맞고 대소문자를 무시해도 서로 달라야 합니다. 이 파일은 해석 덱이
+아닌 메시입니다. 재료·속성·하중·경계 조건은 없습니다. Exodus II·MED·CGNS는 meshio가 netCDF4나
+h5py를 요구하므로 제공하지 않습니다.
 
 ## 브라우저 UI
 
