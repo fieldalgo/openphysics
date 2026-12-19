@@ -423,6 +423,16 @@ class _Body:
                                    shape=(self.size, self.size)).tocsr()
         return force, new_state, active_count, matrix
 
+    def plastic_rounding_scale(self, state):
+        """Norm of the absolutely assembled force of 2G |eps_p|: the rounding of the stress 2G (dev eps - eps_p) at
+        a stress-free state whose total strain has reached the plastic strain of state."""
+        force = np.zeros(self.size)
+        for part in self._parts():
+            stress = 2 * self.shear[part, None, None, None] * np.abs(state.plastic_strain[part])
+            local = np.abs(np.einsum("tq,tqij,tqaj->tai", self._weight(part), stress, self.grad[part]))
+            np.add.at(force, self.dofs[part], local.reshape(len(local), -1))
+        return float(np.linalg.norm(force))
+
     def fields(self, u, state):
         """Per-element means of strain, stress, plastic strain, back stress and equivalent plastic strain."""
         q = self.weights
@@ -471,10 +481,14 @@ class _Newton:
         mask[fixed] = False
         self.free = np.flatnonzero(mask)
         self.rtol, self.iteration_limit = rtol, iteration_limit
+        self.rounding_cap = 0.0
 
     def _converged(self, norm, internal, s, history):
         scale = max(float(np.linalg.norm(internal)), float(np.linalg.norm(s * self.body.applied)))
-        if norm <= self.rtol * scale or norm <= _ROUNDING * max(history[0], scale, self.body.rounding_scale):
+        # the rounding scale of the iterate, at most that of the converged start of the increment: a diverging
+        # displacement makes the iterate's own rounding scale grow without bound, and with it the floor
+        rounding = min(self.body.rounding_scale, self.rounding_cap)
+        if norm <= self.rtol * scale or norm <= _ROUNDING * max(history[0], scale, rounding):
             return True
         return len(history) > 2 and norm <= 1e-9 * history[0] and norm >= 0.5 * history[-2]
 
@@ -482,6 +496,7 @@ class _Newton:
         """Converged (displacement, state) at load factor s from the converged state at s_start, or None."""
         body, free, fixed = self.body, self.free, self.fixed
         force, _, _, k = body.internal(u_start, state, tangent=True)
+        self.rounding_cap = max(body.rounding_scale, body.plastic_rounding_scale(state))
         residual = force - s * body.applied
         history = [float(np.linalg.norm(residual[free]))]
         increment = np.zeros(body.size)
@@ -547,7 +562,9 @@ def solve_j2_plasticity_3d(mesh, *, youngs_modulus, poisson_ratio, yield_stress,
     its free-residual norm is at most relative_tolerance times the larger of the norms of the
     internal and the applied force, at most 16 eps times the largest of that scale, the first
     residual and the norm of the elastic force of the total strain (the rounding of a stress-free
-    plastic state), or once 1e-9 below the first residual and no longer halving. An update takes the
+    plastic state; at most the larger of that norm and the norm of the elastic force 2G |eps_p| of
+    the plastic strain at the converged start of the increment, so that a diverging iterate does not
+    raise its own floor), or once 1e-9 below the first residual and no longer halving. An update takes the
     first fraction 1, 1/2, ..., 1/256 that lowers the free-residual norm by 1e-4 times the
     fraction. An increment that fails, or does not converge in iteration_limit updates, is
     halved, at most 8 times in a row (STEP_CUT_LIMIT); then PlasticityConvergenceError is raised.

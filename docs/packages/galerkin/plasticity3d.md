@@ -51,7 +51,11 @@ plasticity. Each is a scalar or a mapping from region names, like E and nu.
   norm at most `relative_tolerance` (1e-10) times the larger of the internal and applied force
   norms, at most 16 eps times the largest of that, the first residual and the elastic force of the
   total strain (the rounding of a stress-free plastic state, such as uniaxial unloading to zero
-  stress), or 1e-9 below the first residual and no longer halving. Updates take the first fraction
+  stress), or 1e-9 below the first residual and no longer halving. The elastic force in that floor
+  is capped by the larger of its value and the elastic force `2G |eps_p|` of the plastic strain at the
+  converged start of the increment: an iterate's own elastic force grows with its displacement, so
+  without the cap a diverging iterate beyond the limit load raised its own floor above its residual
+  and was accepted (A1). Updates take the first fraction
   1, 1/2, ..., 1/256 that lowers the residual norm; an increment that fails is halved up to 8 times,
   then `PlasticityConvergenceError` carries the last converged state.
 
@@ -140,6 +144,19 @@ Curved faces (follow-up criteria C1–C5, registered before the curved geometry 
 The C4 plastic strain is the equal-weight mean of the four points (scikit-fem's stored quantity);
 the solver's |det J|-weighted element mean differs from it by 0.6 % on these curved elements.
 
+Acceptance of a Newton iterate (follow-up criteria A1–A5, registered after a step beyond the limit
+load was accepted on a diverged state and before the change; tests in
+`tests/galerkin/test_plasticity3d.py`):
+
+| | Check | Criterion | Measured | |
+|---|---|---|---|---|
+| A1 | perfect plasticity, rollers, traction 1.2 sigma_y (uniaxial, limit factor 5/6), factors 0.5, 1: a 129-node, 384-tetrahedron bar and `box_mesh` blocks of 1 and 8 x 2 x 2 cells | `PlasticityConvergenceError` at a factor in [0.5, 5/6); every accepted state below 5/6 and elastic, displacement ≤ 1e-10 from the uniaxial solution | raises at 0.83303 on each mesh; every accepted state ≤ 7.5e-15. Before the change the factor 1 was accepted with max\|u\| 6.4e8 m (bar), 1.9e11 m (one cell) | met |
+| A1c | a clamped one-cell block under 1.2 sigma_y | raises below 1 | raises at 0.875, before and after the change (the defect does not occur there) | met |
+| A2 | existing results | existing tests and stored scikit-fem values unchanged; result arrays bit-identical | every existing test passes unchanged; SHA-256 of all 55 solve results of the plasticity tests equal before and after, except the case past the limit | met |
+| A3 | hardening block loaded to 1.5 sigma_y and unloaded to zero force (a stress-free plastic state) | accepted by the rounding clause; residual of the returned state in exact rational arithmetic ≤ that floor | float residual 3.4e-7 N, exact 3.3e-7 N, floor 5.2e-6 N (0.065). The iterate accepted before the change at 1.2 sigma_y: exact residual 2135 N (0.19 of the load), new floor there 1.2e-10 N | met |
+| A4 | the tests catch five altered rules (cap removed, cap without the plastic term, cap from the iterate's plastic strain, rounding clause removed, floor without the elastic force) | each caught | four caught; **the cap without the plastic term is not caught**: on the registered path (0 → 2 → 0 → 1 eps_y) the residual is 0.19 of that smaller floor | **registered, not met** (one of five) |
+| A5 | OpenBLAS Haswell and SkylakeX kernels, one thread and default threads | A1–A3 hold in each | hold | met |
+
 ## Limits
 
 - Small strain only; no large rotations (see `galerkin.hyperelasticity3d` for large elastic
@@ -148,3 +165,8 @@ the solver's |det J|-weighted element mean differs from it by 0.6 % on these cur
   Straight-sided meshes of curved surfaces also carry a geometric error (Q2); curve spherical
   faces with `curved_faces` (C1, C2). Other curved surfaces (cylinders, splines) are not supported.
 - One sparse LU per Newton update. JAX and PyTorch values are refused (TypeError).
+- Beyond the limit load of a perfectly plastic body there is no equilibrium: the solve raises
+  `PlasticityConvergenceError` with the last converged factor, which lies below the limit by the
+  last halved increment, not at it. The floor of the rounding clause is a bound of the rounding of
+  the stress, not an estimate: a residual well below it (A3: 0.065 of it) is accepted, and the plastic
+  term of its cap is a margin that no test separates (A4).
