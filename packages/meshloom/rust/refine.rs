@@ -812,7 +812,8 @@ const FLOOR_REL: f64 = 1e-9;
 /// State::off_locked: a candidate whose cavity grows past this many tetrahedra is dropped (the
 /// search stops there); the cavities that remove the slivers along a narrow neck reach a few hundred
 const OFF_CAVITY_MAX: usize = 1000;
-/// State::off_locked: at most this many such points per other point of the mesh
+/// State::off_locked: at most this many such points per boundary point (input, segment and
+/// facet points) of the mesh
 const OFF_BUDGET: f64 = 0.5;
 /// State::off_locked: a subfacet whose shortest edge is below this times the tetrahedron's size is
 /// left (the smallest such ratio met over the part corpus is 0.07)
@@ -3690,11 +3691,12 @@ impl State<'_> {
         if self.off_failed.contains(&tk) || self.min_dihedral(t) >= DIHEDRAL_MIN {
             return Ok(false);
         }
-        // budget: these points may make new poorly shaped tetrahedra beside a subfacet whose
-        // edges are themselves tiny (a degenerate input), so their number is bounded by the
-        // other points instead of by the spacing floor alone
+        // budget: these points may make new poorly shaped tetrahedra, which refinement splits and
+        // which may call for more such points; their number is bounded by the boundary's points
+        // (input, segment and facet points), which that loop does not add to, so it ends
         let off = self.stats.off_locked as usize;
-        if (off as f64) >= OFF_BUDGET * (self.xyz.len() - off) as f64 {
+        let boundary = self.g.input.len() + self.stats.segment_points as usize + self.stats.facet_points as usize;
+        if (off as f64) >= OFF_BUDGET * boundary as f64 {
             return Ok(false);
         }
         let v = self.cx.tets[t as usize];
