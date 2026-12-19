@@ -18,7 +18,7 @@ import pytest
 import induction_heating3d_cases as cases
 from galerkin._conventions import to_public
 from galerkin.core.tets import tet_gradients
-from galerkin.eddy_current3d import port_coefficients, solve_eddy_current_3d
+from galerkin.eddy_current3d import StrandedCoil, port_coefficients, solve_eddy_current_3d
 from galerkin.induction_heating3d import (InductionConvergenceError, SteadyInductionHeat3DResult,
                                           induction_loss_density_3d, solve_steady_induction_heat_3d,
                                           solve_steady_temperature_induction_heat_3d)
@@ -147,9 +147,15 @@ def test_refusals(xe1_level1):
         solve_steady_induction_heat_3d(moved, **base)
     with pytest.raises(TypeError, match="Mesh3D"):
         solve_steady_induction_heat_3d(None, **base)
-    # a result with two excitation columns needs a drive
+    # a result with two excitation columns needs a drive. The two coils share the winding, so without resistance
+    # Z = j omega L [[1, 1], [1, 1]] is exactly singular (LAPACK refuses its inverse on some platforms); the second
+    # coil carries a DC resistance |Z11|, which keeps Z well conditioned (condition number 4.9 on Linux, asserted < 10).
     mesh0, kw0, thermal0 = _case((1.0, 0.3))
-    two = solve_eddy_current_3d(mesh0, **dict(kw0, stranded_coils=kw0["stranded_coils"] * 2))
+    one = solve_eddy_current_3d(mesh0, **kw0)
+    coil = kw0["stranded_coils"][0]
+    second = StrandedCoil(coil.current_density, float(abs(one.impedance[0, 0])))
+    two = solve_eddy_current_3d(mesh0, **dict(kw0, stranded_coils=(coil, second)))
+    assert np.linalg.cond(two.impedance) < 10.0
     with pytest.raises(ValueError, match="excitation columns"):
         induction_loss_density_3d(two, electrical_conductivity=kw0["electrical_conductivity"])
     # a region table is accepted when it names every region
