@@ -82,6 +82,8 @@ pub struct RefineStats {
     pub off_locked: u32,
     /// candidate positions tried for such points
     pub off_locked_tries: u32,
+    /// refinement splits not made because the element is below the floor (State::floor)
+    pub floor_skips: u32,
 }
 
 /// Fewer faces than this in a 2-3 pass are tried without the prescan (flip_passes).
@@ -229,6 +231,10 @@ struct State<'a> {
     off_failed: std::collections::HashSet<[u32; 4]>,
     /// State::cavity stops growing past this many tetrahedra (usize::MAX but in off_locked)
     cav_limit: usize,
+    /// no tetrahedron, subfacet or subsegment shorter than this (FLOOR_REL times the input's
+    /// bounding-box diagonal) is split: refinement towards a small input angle stops here
+    /// instead of at rounding
+    floor: f64,
     _p: std::marker::PhantomData<&'a ()>,
 }
 
@@ -801,6 +807,8 @@ fn ekey(a: u32, b: u32) -> (u32, u32) {
 /// State::off_locked: no candidate lies closer to a vertex than this times the shortest edge
 /// of the subfacet, whose edges never shrink (so points cannot gather beside it without end)
 const OFF_FLOOR: f64 = 0.25;
+/// State::floor relative to the input's bounding-box diagonal
+const FLOOR_REL: f64 = 1e-9;
 /// State::off_locked: a candidate whose cavity grows past this many tetrahedra is dropped (the
 /// search stops there); the cavities that remove the slivers along a narrow neck reach a few hundred
 const OFF_CAVITY_MAX: usize = 1000;
@@ -3365,7 +3373,19 @@ impl State<'_> {
         Ok(true)
     }
 
+    /// True when some edge among `vs` is shorter than State::floor.
+    fn below_floor(&self, vs: &[u32]) -> bool {
+        (0..vs.len()).any(|a| (a + 1..vs.len()).any(|b| {
+            let d = sub3(&self.xyz[vs[a] as usize], &self.xyz[vs[b] as usize]);
+            dot(&d, &d).sqrt() < self.floor
+        }))
+    }
+
     fn split_segment(&mut self, e: (u32, u32)) -> Result<(), String> {
+        if self.below_floor(&[e.0, e.1]) {
+            self.stats.floor_skips += 1;
+            return Ok(());
+        }
         if self.locked_edge.contains(&e) {
             // an edge of a locked (curved) facet: a point on it would lie off the surface
             self.stats.exempt += 1;
@@ -3428,6 +3448,10 @@ impl State<'_> {
     /// already being split further up this chain (two facets whose circumcentres encroach
     /// each other) is left as it is and counted, so the chain ends.
     fn split_subfacet(&mut self, f: [u32; 3]) -> Result<(), String> {
+        if self.below_floor(&f) {
+            self.stats.floor_skips += 1;
+            return Ok(());
+        }
         if self.splitting.contains(&f) || self.splitting.len() >= 64 {
             self.stats.exempt_faces += 1;
             return Ok(());
@@ -3758,6 +3782,10 @@ impl State<'_> {
     /// Splits a bad tetrahedron at its circumcentre, unless the point is rejected.
     fn split_tet(&mut self, t: u32) -> Result<(), String> {
         let v = self.cx.tets[t as usize];
+        if self.below_floor(&v) {
+            self.stats.floor_skips += 1;
+            return Ok(());
+        }
         let Some(c) = circumcentre(v.map(|x| self.xyz[x as usize])) else { return Ok(()) };
         let rt = dot(&sub3(&c, &self.xyz[v[0] as usize]), &sub3(&c, &self.xyz[v[0] as usize])).sqrt();
         let p = self.new_point(SPoint::vol(c));
@@ -4162,8 +4190,20 @@ pub fn refine(plc: &crate::plc::Plc, b: &mut Boundary, opt: RefineOptions, seeds
         pileup: None,
         off_failed: std::collections::HashSet::new(),
         cav_limit: usize::MAX,
+        floor: 0.0,
         _p: std::marker::PhantomData,
     };
+    {
+        let (mut lo, mut hi) = ([f64::INFINITY; 3], [f64::NEG_INFINITY; 3]);
+        for q in &st.xyz {
+            for k in 0..3 {
+                lo[k] = lo[k].min(q[k]);
+                hi[k] = hi[k].max(q[k]);
+            }
+        }
+        let d = sub3(&hi, &lo);
+        st.floor = FLOOR_REL * dot(&d, &d).sqrt();
+    }
     // the tetrahedra outside the domain (the rest of the convex hull and the holes) take no
     // part: every face between them and the domain is a subfacet, so without them the
     // domain's boundary is a hull boundary, as a convex domain's always is. Kept, their

@@ -423,6 +423,14 @@ names may change before the mesher's public API.
   of the input, as two facets one rounding apart from one plane) is left as before, and
   these points number at most half the other points. `stats` counts the points (`off_locked_points`) and the positions tried
   (`off_locked_tries`).
+- **Size floor.** No tetrahedron, subfacet or subsegment with an edge shorter than 10⁻⁹ ×
+  the input's bounding-box diagonal is split; `stats` counts the splits not made
+  (`floor_skips`). Refinement only stops there: the mesh is returned, with the small
+  tetrahedra it holds near the floor. They show in quality values (K2's smallest V/h³ and
+  the like); the geometry engine's route does not refuse a mesh on quality, so such a mesh
+  goes out silently there, while the CAD route refuses it below its sliver ratio
+  (`SLIVER_RATIO`). On the 189 mesh settings of the part corpus and cone profiles and the
+  35 G-RP2 meshes no split reaches the floor.
 - **Mesh improvement (M6).** Once refinement ends: tetrahedra with a dihedral angle
   below 15° are split at their circumcentres (only those with circumradius at least 0.7
   `alpha·h`, unless no vertex of the sliver can move; at most 10% more points);
@@ -582,12 +590,15 @@ See [third-party software](../../third-party.md).
   should merge at that scale, not at 1e-8.
 - **Corners at very small input angles.** Where input segments meet at well under a degree
   (a terrain wall meeting thin rows at 0.57 and 0.67 degrees), the small-angle rules do not
-  always stop refinement: the concentric shells halve towards the corner until points meet
-  in doubles, and refinement fails ("subfacet … is degenerate in doubles"). The error names
-  the vertex and the smallest angle between its segments. Widening the angles or putting
-  the segments in one facet avoids it. Inputs that mesh can bring shells within a few
-  hundred rounding units of a vertex too (a geometry-engine prism set), so no depth limit
-  separates the two; the error is given where the points meet. Where the points do not
+  always stop refinement: the concentric shells halve towards the corner. They used to go
+  on until points met in doubles, and refinement failed ("subfacet … is degenerate in
+  doubles", naming the vertex). Since the size floor they stop at 10⁻⁹ of the diagonal
+  instead and the mesh is returned: the 0.574-degree corner of the defect tests meshes
+  valid in 14 s, 76,323 tetrahedra, smallest dihedral angle 0.574 degrees (the input's),
+  41 splits stopped at the floor. Near such a vertex the mesh keeps tetrahedra down to the
+  floor (a geometry-engine prism set with facets meeting at 6.58 degrees keeps 7,497 within
+  1 µm of one vertex). Widening the angles or putting the segments in one facet avoids
+  them. Where the points do not
   meet but splitting goes on (three inputs measured ran past 600 s), refinement counts the
   points it places within 10⁻⁶ × the largest absolute input coordinate of each vertex where
   two input segments meet below 60 degrees. Once one vertex holds more than 50,000, it ends
