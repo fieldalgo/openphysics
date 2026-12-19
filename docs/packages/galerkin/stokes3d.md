@@ -47,13 +47,18 @@ result.velocity, result.pressure, result.volumetric_flow_rate["x1"]
     `||b - K x||_2 <= 10 relative_tolerance ||b||_2`. Otherwise MINRES restarts from its last iterate with a
     smaller tolerance, `rtol <- max(rtol (10 relative_tolerance / r) / 10, eps)`, until 5,000 iterations in total.
   - An enclosed flow runs on the singular system (no multiplier) and the pressure is shifted to zero mean.
+- **`solver="minres-amg"`** is the same MINRES, restart rule and acceptance with a cheaper velocity block: `P_v` is one
+  smoothed-aggregation V-cycle of PyAMG per velocity component (symmetric block Gauss–Seidel smoothing, the constant
+  near-null vector, every option explicit, no random draw), built on the same restricted scalar stiffness. It needs
+  the optional PyAMG extra (`pip install "galerkin[amg]"`), otherwise `AMGUnavailableError`. It reaches 1,071,949
+  unknowns, the largest size measured within 13 GiB and 30 minutes (see [Validation](#iterative-solver-minres-with-an-amg-velocity-block)).
 
 Refusals:
 - an element order other than 2: equal-order P1–P1 fails the discrete inf-sup condition;
 - a tetrahedron whose four vertices all carry a fully prescribed velocity, a local loss of inf-sup stability
   (box meshes have them along wall corners; split them, see Validation);
 - a non-zero net flux with the velocity prescribed on the whole boundary;
-- more than 300,000 unknowns with the direct solve, or 250,000 with MINRES;
+- more than 300,000 unknowns with the direct solve, 250,000 with `"minres"` or 1,071,949 with `"minres-amg"`;
 - a MINRES run whose true residual is still above `10 relative_tolerance` after 5,000 iterations, or a
   `relative_tolerance` outside (0, 1);
 - a disconnected mesh, non-exterior or empty tags, a tag with every component `None`;
@@ -196,3 +201,37 @@ thread with identical results, and reproduced independently.
 - **Test runtime.** The default run takes about 2.5 minutes, and the MINRES tests about 3.5 minutes more. The MINRES slow
   tests take about 45 minutes on one thread, and the factor-without-dropping check about 40 minutes. The n = 16 levels are in the slow job: about 10
   minutes and 9 GB each.
+
+### Iterative solver (MINRES with an AMG velocity block)
+
+`solver="minres-amg"` was registered before its code, with the cases, gates and predictions below (S1–S5); the
+measurement machine is a Linux container with 4 vCPUs and 15 GiB, one BLAS thread, every timing a fresh process.
+Probes run before the registration (a channel of the same kind at 1,036,035 unknowns, among others) chose the method
+and are not counted.
+
+- **S1, agreement with the direct solve** (`tests/galerkin/test_stokes3d_minres_amg.py`; the gate 1 of the MINRES
+  section, with the true residual at most 1e-9): met on N1–N3 above and a new duct N4 (b = 0.6, mu = 3, n = 6).
+
+| Case | Iterations | True residual | Difference (1-norm) | Velocity / pressure max difference |
+|---|---|---|---|---|
+| N1 duct b = 0.75, n = 4 | 139 | 1.0e-10 | 8.7e-10 | 5.9e-10 / 3.6e-9 |
+| N1 duct b = 0.75, n = 8 | 210 | 1.0e-10 | 5.1e-10 | 7.5e-10 / 1.3e-8 |
+| N2 manufactured, mu = (1, 10), n = 4 | 142 | 6.0e-11 | 4.5e-9 | 2.1e-10 / 1.2e-8 |
+| N2 manufactured, mu = (1, 10), n = 8 | 215 | 9.1e-11 | 6.0e-9 | 2.1e-10 / 7.9e-8 |
+| N3 enclosed cube, n = 6 | 147 | 6.7e-11 | 1.9e-9 | 9.0e-10 / 2.2e-9 (pressure mean 1.1e-19) |
+| N4 duct b = 0.6, mu = 3, n = 6 | 172 | 6.5e-11 | 4.0e-10 | 7.1e-10 / 6.7e-9 |
+
+  The pressure differences of N2 (up to 7.9e-8) are above the predicted 1e-8 and well inside the gate 1e-6.
+- **S2, iteration growth** (total MINRES iterations; gate at most 1.5 times per halving of h, predicted 1.15–1.4):
+  N1 210 → 285 (n = 8 → 16, 1.36, met). Channel C (3 × 1 × 0.5, no-slip on y, slip on z, mu = 0.5, G = 2): 216 →
+  276 (n = 8 → 16, 1.28, met) and 276 → 341 (n = 16 → 32, 1.24, met; that run has 1,296,372 unknowns and took 263 s and 5.36 GiB, but the refusal limit stays the registered S3 size).
+- **S3, size** (gates: peak memory 13 GiB, wall time 1,800 s, velocity and pressure max errors against the exact
+  plane Poiseuille flow, which P2–P1 reproduces, at most 1e-7): channel C at n = 30, 1,071,949 unknowns: 210 s, 4.71
+  GiB, 332 iterations, velocity 2.2e-10, pressure 5.9e-9 — met. The refusal limit is this size.
+- **S4, injection.** The identity preconditioner raises the N1 n = 8 count from 210 to 4,760 (22.7 times; gate at
+  least 5 times, met).
+- **S5, memory against the factor** (reported): the square duct at n = 16 (224,964 unknowns) peaks at 0.93 GiB in 65 s
+  with 296 iterations, against 3.2 GB with the `"minres"` factor.
+- S2, S3 and S5 are study runs, not CI tests; the CI tests hold S1, S4, the symmetry of the V-cycle and the refusals
+  (about 1.5 minutes on one thread).
+
