@@ -213,11 +213,13 @@ def test_the_allowlist_is_closed_and_complete():
     # (galerkin.steady_joule_heat3d, one entry with count 2), listed when that module met this check.
     # Random base vibration adds two Hermitian products (galerkin.random_vibration3d's displacement and
     # relative-acceleration covariances H W H^H, brought by ecaf5e116), listed when that module met this check.
-    assert sites == {"galerkin": 43, "simcase": 20, "refsol": 2}, sites
-    assert len(entries) == 58
+    # The complex GMRES of 3D acoustics' solver="gmres" adds three complex Givens-rotation lines
+    # (galerkin._complex_gmres.gmres), listed when that module met this check.
+    assert sites == {"galerkin": 46, "simcase": 20, "refsol": 2}, sites
+    assert len(entries) == 61
     boundary = simcase_boundary()
     listed = {(s.package, s.file, s.lineno) for s in package_sites() if not allowed_place(s, boundary)}
-    assert Counter(package for package, _, _ in listed) == {"galerkin": 41, "simcase": 17, "refsol": 2}
+    assert Counter(package for package, _, _ in listed) == {"galerkin": 44, "simcase": 17, "refsol": 2}
     conventions = [s for s in package_sites() if s.file == CONVENTIONS]
     # galerkin._conventions (L3 commit 10) and refsol._conventions (L3 commit 11c), each converting in exactly
     # to_kernel and to_public
