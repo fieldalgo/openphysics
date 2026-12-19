@@ -149,7 +149,7 @@ Python 사이트, 고객 납품물)을 배포하기 전에는 재배포 체크�
 crate를 정적으로 링크하며, 휠에는 자기 MIT 라이선스만 들어 있습니다. `pyyaml`은 libyaml(MIT)을
 정적으로 포함합니다.
 
-`simcase[mcp]`는 simcase MCP 서버의 의존성입니다. 이 SDK는 stdio 서버가 쓰지 않는 HTTP 묶음
+`simcase[mcp]`는 [simcase MCP 서버](packages/simcase/mcp_server.md)의 의존성입니다. 이 SDK는 stdio 서버가 쓰지 않는 HTTP 묶음
 (`httpx2`, `sse-starlette`, `pyjwt`, 위 Studio 행의 `starlette`, `uvicorn`)도 함께 설치합니다.
 CI는 `mcp` 2.3.0을 고정하고 Linux 작업(소스 시험과 설치된 휠 시험)에서만 이 extra를 설치합니다. macOS·Windows 작업은
 설치하지 않으므로 `pywin32`는 목록에 없고 그 휠은 감사하지 않습니다.
