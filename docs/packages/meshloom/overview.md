@@ -421,7 +421,8 @@ names may change before the mesher's public API.
   subsegment. The first point left is inserted; a tetrahedron with none is not tried
   again. A subfacet whose shortest edge is below 0.05 of the tetrahedron's size (a defect
   of the input, as two facets one rounding apart from one plane) is left as before, and
-  these points number at most half the other points. `stats` counts the points (`off_locked_points`) and the positions tried
+  these points number at most half the boundary's points (input, segment and facet
+  points), which the refinement they cause does not add to. `stats` counts the points (`off_locked_points`) and the positions tried
   (`off_locked_tries`). Beside a locked (curved) subfacet none is tried: on galerkin's
   nested spheres (gate EC3) the improvement passes leave no sliver there, and such points
   only moved the mesh (72,258 to 72,224 nodes at h 0.035 m, the capacitance's order over
