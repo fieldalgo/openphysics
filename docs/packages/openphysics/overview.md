@@ -36,7 +36,7 @@ openphysics                    # open Studio's model workspace in the browser (C
 without Studio, install that package on its own (for example `pip install simcase`).
 
 Nothing installs Gmsh. `gmshio` runs Gmsh as a separate program; install it on its
-own (for example `pip install gmsh`) if you need it, under Gmsh's own license.
+own (for example `pip install "gmsh<5"`) if you need it, under Gmsh's own license.
 `meshloom`, the compiled 3D mesher, is installed separately for now.
 
 Every package can also be installed on its own. Version `0.0.1` of every name was an

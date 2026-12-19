@@ -14,7 +14,7 @@ Gmsh는 GPL입니다. 이 패키지는 Gmsh Python API를 import하거나 라이
 # From the repository root
 python -m pip install -e packages/gmshio
 # plus Gmsh, one of:
-pip install gmsh            # PyPI wheel, run with this Python (see below)
+pip install "gmsh<5"        # PyPI wheel, run with this Python (see below)
 # or a system package / download from https://gmsh.info, or set GMSH_EXECUTABLE
 ```
 

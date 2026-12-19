@@ -298,7 +298,7 @@ def generate(geo: str | Path, dim: int, *, out: str | Path | None = None,
     command = gmsh_command()
     if command is None:
         raise GmshNotFound("gmsh executable not found; install Gmsh (https://gmsh.info) "
-                           "or `pip install gmsh`, or set GMSH_EXECUTABLE")
+                           "or `pip install \"gmsh<5\"`, or set GMSH_EXECUTABLE")
     if dim not in (1, 2, 3):
         raise ValueError("dim must be 1, 2 or 3")
 
