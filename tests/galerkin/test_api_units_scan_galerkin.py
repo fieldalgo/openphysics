@@ -280,6 +280,19 @@ def _frictional_contact_2d():
     return solve_frictional_contact_2d, dict(steps=[step], plane="strain", friction_coefficient=0.3)
 
 
+def _frictional_contact_3d():
+    from galerkin.contact3d import (ContactLoadStep3D, ContactPair3D, ElasticBody3D, RigidSurface3D,
+                                    solve_frictional_contact_3d)
+    from galerkin.mesh3d import box_mesh
+    mesh = box_mesh(1.0, 1.0, 1.0, 1, 1, 1)
+    fixed = {(int(node), axis): (0.0 if axis < 2 else -1e-4) for node in mesh.boundary["z1"] for axis in range(3)}
+    body = ElasticBody3D(mesh, youngs_modulus=1e6, poisson_ratio=0.25, prescribed_displacement=fixed)
+    plane = RigidSurface3D([[-1.0, -1.0, 0.0], [2.0, -1.0, 0.0], [2.0, 2.0, 0.0], [-1.0, 2.0, 0.0]],
+                           [[0, 1, 2], [0, 2, 3]])
+    step = ContactLoadStep3D(bodies=[body], contact_pairs=[ContactPair3D((0, "z0"), plane)])
+    return solve_frictional_contact_3d, dict(steps=[step], friction_coefficient=0.3)
+
+
 def _cohesive_law_2d():
     from galerkin.cohesive_zone2d import CohesiveLaw2D
     return CohesiveLaw2D, dict(cohesive_stiffness=1e14, cohesive_normal_strength=3e7, cohesive_shear_strength=4e7,
@@ -1481,6 +1494,8 @@ STRING_CASES = {"galerkin.thermal:solve_steady_heat": _steady_heat,
                 # frictionless contact 3D (2026-12-15): the same records for tetrahedral bodies and triangulated surfaces
                 "galerkin.contact3d:ElasticBody3D": _contact_body_3d,
                 "galerkin.contact3d:RigidSurface3D": _rigid_surface_3d,
+                # frictional contact 3D (2026-12-19): the load-path solver takes friction_coefficient
+                "galerkin.contact3d:solve_frictional_contact_3d": _frictional_contact_3d,
                 "galerkin.hyperelasticity3d:solve_neo_hookean_3d": _neo_hookean_3d,
                 # compressible Mooney-Rivlin and Ogden models (2026-12-19)
                 "galerkin.hyperelasticity3d:solve_hyperelastic_3d": _hyperelastic_3d,
