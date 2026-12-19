@@ -139,9 +139,9 @@ the server.
   `joule.steady3d` and `mechanics.thermoelastic3d`.
   A document whose one physics entry is of another kind is refused before anything starts, by the
   check and by Run (400, `E-CONTRACT`): *Studio's 3D run does not take thermal.transient2d documents
-  yet; it takes joule.steady3d, mechanics.thermoelastic3d, thermal.steady3d, thermal.transient3d.* A `type` that is not a string is shown as JSON
+  yet; it takes joule.steady3d, mechanics.elasticity3d, mechanics.modes3d, mechanics.thermoelastic3d, thermal.steady3d, thermal.transient3d.* A `type` that is not a string is shown as JSON
   (cut to 40 characters): *Studio's 3D run takes a physics type written as a name in quotes; this
-  entry's type is 5. It takes joule.steady3d, mechanics.thermoelastic3d, thermal.steady3d, thermal.transient3d.* A mesh-only document meshes with the
+  entry's type is 5. It takes joule.steady3d, mechanics.elasticity3d, mechanics.modes3d, mechanics.thermoelastic3d, thermal.steady3d, thermal.transient3d.* A mesh-only document meshes with the
   `thermal.steady3d` mesher, as before.
 - **Two steps.** `mesh`: when the component's kept mesh has the same reuse key it is taken at once
   (`reused: true`, no process); otherwise it is the [Mesh](#mesh) job itself, in its child process
@@ -433,6 +433,37 @@ heat keys, `supports` and `stress_free_temperature`.
   - A heat run's answers to `field` are unchanged.
   - The probe of a stress run answers T, u, |u|, the six stress components and the von Mises
     stress of its tetrahedron.
+
+### Structure and natural frequencies
+
+A `mechanics.elasticity3d` document ([linear elasticity on a 3D component](mechanics_elasticity3d.md))
+and a `mechanics.modes3d` document ([natural frequencies of a supported 3D component](mechanics_modes3d.md))
+run through the same route, on the same kept mesh as the heat kinds. Neither has a temperature:
+Studio writes its one physics entry as `physics.solid`.
+
+- **Structure (`mechanics.elasticity3d`).** `supports` (Fixed or Roller), `traction`,
+  `gauge_pressure` and `body_force_density`. The values are the largest displacement, the largest
+  von Mises stress per region, the reaction force per support, the strain energy and the force
+  imbalance. The fields are those of the thermal stress run without `temperature`;
+  `displacement_magnitude` is the default. The record (`mechanics-elasticity3d-run-v1`) keeps `u` per
+  surface node and the von Mises stress per surface triangle, with their ranges.
+- **Natural frequencies (`mechanics.modes3d`).** `supports` and `mode_count` (1 to 100); no loads. The
+  values list each mode's frequency (Hz) and relative residual, the close pairs and the total mass. A
+  field answer (`surface`, `cut`, `probe`, the CSV exports) is of one mode: `mode`, 1 to the mode
+  count, mode 1 when none is named. The fields are `mode_shape` (the vector), `mode_shape_magnitude`
+  (the default), `mode_shape_x`, `mode_shape_y` and `mode_shape_z`. A mode shape is mass-normalised
+  (φᵀMφ = 1): its unit is *relative*, never metres. `frequencies.csv` has one row per mode
+  (`mode,frequency_Hz,relative_residual`). The record (`mechanics-modes3d-run-v1`) keeps every mode's
+  shape at the surface nodes (`mode_shapes`, modes × nodes × 3, float32) and each mode's largest
+  magnitude.
+- **Identity with the engine.** The route's `u`, `σ` and reactions, and its frequencies, shapes and
+  residuals, equal `simcase.run` on the same document bit for bit.
+- **Refusals.** *Young's modulus*, *Poisson ratio* or *Mass density is missing for Cu.*; *Poisson
+  ratio must be between −1 and 0.5.*; supports that leave the body free, in the thermal stress run's
+  words; the engine's own words for every other key (a mode count out of range, a load on a natural
+  frequency search, a prescribed displacement); the engine's size bound after the mesh step and
+  before the solve. A field query refuses `mode` outside 1 to the mode count (*mode: 1 to 6*),
+  `mode` on any other kind, a study time, and `extremes` (no temperature).
 
 ## Cylinders and spheres
 

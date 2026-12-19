@@ -121,9 +121,9 @@ python -m simcase.studio            # 그다음 http://127.0.0.1:8765/geometry-l
   (`simcase.studio.run_kinds.RUN_KINDS`)에서 찾습니다: 기록 형식, 메셔, 솔버, 그리고 풀이를 자식 프로세스에서
   돌리는지. 표에는 `thermal.steady3d`, `thermal.transient3d`, `joule.steady3d`, `mechanics.thermoelastic3d`가 있습니다. 물리 항목 하나가 다른 종류인 문서는
   확인과 실행 모두 아무것도 시작하기 전에 거부합니다(400, `E-CONTRACT`): *Studio's 3D run does not take
-  thermal.transient2d documents yet; it takes joule.steady3d, mechanics.thermoelastic3d, thermal.steady3d, thermal.transient3d.* 문자열이 아닌 `type`은
+  thermal.transient2d documents yet; it takes joule.steady3d, mechanics.elasticity3d, mechanics.modes3d, mechanics.thermoelastic3d, thermal.steady3d, thermal.transient3d.* 문자열이 아닌 `type`은
 JSON으로(40자까지) 보입니다: *Studio's 3D run takes a physics type written as a name in quotes; this entry's type
-is 5. It takes joule.steady3d, mechanics.thermoelastic3d, thermal.steady3d, thermal.transient3d.* 메시만 있는 문서는 전처럼
+is 5. It takes joule.steady3d, mechanics.elasticity3d, mechanics.modes3d, mechanics.thermoelastic3d, thermal.steady3d, thermal.transient3d.* 메시만 있는 문서는 전처럼
   `thermal.steady3d` 메셔로 메시합니다.
 - **두 단계.** `mesh`: 구성 요소에 보관한 메시의 재사용 키가 같으면 바로 씁니다(`reused: true`, 프로세스
   없음). 아니면 [메시](#메시) 작업 그 자체를 자식 프로세스에서 돌리고, **Mesh**처럼 그 구성 요소의 메시로
@@ -370,6 +370,34 @@ heated by its current only. Undo restores them.*라는 알림과 함께 사라�
     `stress_yz`, `stress_xz`
   - 열 실행의 `field` 응답은 바뀌지 않습니다.
   - 응력 실행의 탐침은 T, u, |u|, 그 사면체의 응력 여섯 성분과 von Mises 응력을 답합니다.
+
+### 구조와 고유진동수
+
+`mechanics.elasticity3d` 문서([3D 컴포넌트의 선형 탄성](mechanics_elasticity3d.md))와
+`mechanics.modes3d` 문서([지지된 3D 컴포넌트의 고유진동수](mechanics_modes3d.md))도 같은 경로로,
+열 종류와 같은 보관 메시에서 실행합니다. 둘 다 온도가 없습니다. Studio는 하나뿐인 물리 항목을
+`physics.solid`로 씁니다.
+
+- **구조(`mechanics.elasticity3d`).** `supports`(고정 또는 롤러), `traction`, `gauge_pressure`,
+  `body_force_density`. 값은 최대 변위, 영역별 최대 von Mises 응력, 지지별 반력, 변형 에너지, 힘
+  불균형입니다. 필드는 열응력 실행의 필드에서 `temperature`를 뺀 것이고 기본은
+  `displacement_magnitude`입니다. 기록(`mechanics-elasticity3d-run-v1`)은 표면 절점의 `u`와 표면
+  삼각형의 von Mises 응력을 범위와 함께 둡니다.
+- **고유진동수(`mechanics.modes3d`).** `supports`와 `mode_count`(1–100). 하중은 받지 않습니다. 값은
+  모드별 진동수(Hz)와 상대 잔차, 가까운 쌍, 전체 질량입니다. 필드 답(`surface`, `cut`, `probe`, CSV
+  내보내기)은 한 모드의 것입니다: `mode`, 1부터 모드 수까지, 없으면 모드 1. 필드는
+  `mode_shape`(벡터), `mode_shape_magnitude`(기본), `mode_shape_x`, `mode_shape_y`,
+  `mode_shape_z`입니다. 모드 모양은 질량 정규화(φᵀMφ = 1)라 단위가 *relative*이고 미터가 아닙니다.
+  `frequencies.csv`는 모드마다 한 줄(`mode,frequency_Hz,relative_residual`)입니다.
+  기록(`mechanics-modes3d-run-v1`)은 모든 모드의 표면 절점 모양(`mode_shapes`, 모드 × 절점 × 3,
+  float32)과 모드별 최대 크기를 둡니다.
+- **엔진과 같음.** 경로의 `u`, `σ`, 반력과 진동수·모양·잔차는 같은 문서의 `simcase.run`과 비트
+  단위로 같습니다.
+- **거부.** *Young's modulus*, *Poisson ratio* 또는 *Mass density is missing for Cu.*; *Poisson
+  ratio must be between −1 and 0.5.*; 물체를 풀어 두는 지지는 열응력 실행의 말로; 그 밖의 키(범위
+  밖 모드 수, 고유진동수 탐색의 하중, 지정 변위)는 엔진의 말로; 엔진의 크기 한도는 메시 단계 뒤
+  풀이 전에. 필드 질의는 1–모드 수 밖의 `mode`(*mode: 1 to 6*), 다른 종류의 `mode`, 시간, 그리고
+  `extremes`(온도 없음)를 거부합니다.
 
 ## 원통과 구
 
