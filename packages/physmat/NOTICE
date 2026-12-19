@@ -45,3 +45,17 @@ United States Government (National Bureau of Standards, now NIST); such works
 are not subject to copyright protection in the United States (17 U.S.C. 105).
 That statute does not settle their status outside the United States; this
 notice records the fact and does not decide it.
+
+--------------------------------------------------------------------------------
+The temperature tables (physmat/temperature_tables.json) quote the recommended
+solid-phase thermal conductivity values of copper (p. 332, 150-1357.6 K) and
+aluminum (p. 305, 150-933.52 K), and keep those of silicon (p. 394) as not
+entered, from
+
+    C. Y. Ho, R. W. Powell and P. E. Liley, "Thermal conductivity of the
+    elements", J. Phys. Chem. Ref. Data 1, 279 (1972).
+    https://doi.org/10.1063/1.3253100
+
+(c) 1972 the U.S. Secretary of Commerce on behalf of the United States. Only
+those published numbers (facts) are copied, with the page of each table; no
+figure or text of the article is reproduced.

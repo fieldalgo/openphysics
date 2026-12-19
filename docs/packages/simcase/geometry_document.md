@@ -795,7 +795,7 @@ A new optional list, `mesh.controls`, holds entries of these forms:
 `simcase.sweep_point`, which reads one document per point ([sweep points](sweep_point.md)).
 A study sweep (`study.type` `"sweep"`) is run on one mesh, so it names a physics value
 only: `geometry.parameters.<p>.value` there is `E-CONTRACT` at `study.parameter`
-(`packages/simcase/src/simcase/resolve.py:916-919`) until runners remesh at each point.
+(`packages/simcase/src/simcase/resolve.py:919-922`) until runners remesh at each point.
 
 ## Parameters, sweeps and derivatives (frozen)
 

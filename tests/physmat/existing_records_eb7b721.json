@@ -1,0 +1,872 @@
+{
+ "commit": "eb7b721",
+ "names": [
+  "vacuum",
+  "standard_air",
+  "SiO2",
+  "Si",
+  "Si_visible",
+  "Si3N4",
+  "GaAs",
+  "InP",
+  "Ge",
+  "Al2O3",
+  "MgF2",
+  "CaF2",
+  "LiNbO3",
+  "TiO2",
+  "Au",
+  "Ag",
+  "Cu",
+  "Al",
+  "H2O"
+ ],
+ "thermomechanical_names": [
+  "copper",
+  "aluminum",
+  "aluminum_6061_t6",
+  "gold",
+  "silver",
+  "nickel",
+  "tin",
+  "sac305",
+  "stainless_steel_304",
+  "structural_steel",
+  "ti6al4v",
+  "silicon",
+  "fused_silica",
+  "alumina_96",
+  "aluminum_nitride",
+  "silicon_carbide",
+  "fr4_in_plane",
+  "fr4_through_thickness",
+  "polyimide",
+  "epoxy_mold_compound_generic",
+  "underfill_generic",
+  "dry_air",
+  "liquid_water"
+ ],
+ "temperatures_K": [
+  "250.0",
+  "293.15",
+  "320.0",
+  "400.0"
+ ],
+ "properties": {
+  "vacuum": {},
+  "standard_air": {
+   "density": {
+    "unit": "kg/m^3",
+    "source": "BIPM 1981/91 moist-air density equation (R. S. Davis, Metrologia 29, 67 (1992)) at 101325 Pa, RH 0 %, 450 ppm CO2",
+    "model_at": {
+     "250.0": 1.4132114242735465,
+     "293.15": 1.2044953025951142,
+     "320.0": 1.1031918261593319,
+     "400.0": 0.8823474227822262
+    }
+   }
+  },
+  "SiO2": {
+   "density": {
+    "unit": "kg/m^3",
+    "source": "handbook value, fused silica",
+    "constant": 2203.0
+   },
+   "photoelastic_p11": {
+    "unit": "-",
+    "source": "bulk fused silica, visible (633 nm), as tabulated by R. W. Dixon, J. Appl. Phys. 38, 5149 (1967); single-mode fibre values are lower: p11 = 0.113, p12 = 0.252 (A. Bertholds and R. Dandliker, J. Lightwave Technol. 6, 17 (1988))",
+    "constant": 0.121
+   },
+   "photoelastic_p12": {
+    "unit": "-",
+    "source": "bulk fused silica, visible (633 nm), as tabulated by R. W. Dixon, J. Appl. Phys. 38, 5149 (1967); single-mode fibre values are lower: p11 = 0.113, p12 = 0.252 (A. Bertholds and R. Dandliker, J. Lightwave Technol. 6, 17 (1988))",
+    "constant": 0.27
+   },
+   "poisson_ratio": {
+    "unit": "-",
+    "source": "handbook value",
+    "constant": 0.17
+   },
+   "specific_heat": {
+    "unit": "J/(kg K)",
+    "source": "handbook value, 300 K",
+    "constant": 740.0
+   },
+   "thermal_conductivity": {
+    "unit": "W/(m K)",
+    "source": "handbook value, 300 K",
+    "constant": 1.38
+   },
+   "thermal_expansion": {
+    "unit": "1/K",
+    "source": "handbook value, 300 K",
+    "constant": 5.5e-07
+   },
+   "thermo_optic_dn_dT": {
+    "unit": "1/K",
+    "source": "typical value at 1.55 um, 300 K",
+    "constant": 1e-05
+   },
+   "youngs_modulus": {
+    "unit": "Pa",
+    "source": "handbook value",
+    "constant": 72000000000.0
+   }
+  },
+  "Si": {
+   "density": {
+    "unit": "kg/m^3",
+    "source": "handbook value",
+    "constant": 2329.0
+   },
+   "photoelastic_p11": {
+    "unit": "-",
+    "source": "D. K. Biegelsen, Phys. Rev. Lett. 32, 1196 (1974), measured at 3.39 um and commonly used near 1.55 um; cubic: p44 differs from (p11 - p12)/2 = -0.0555",
+    "constant": -0.094
+   },
+   "photoelastic_p12": {
+    "unit": "-",
+    "source": "D. K. Biegelsen, Phys. Rev. Lett. 32, 1196 (1974), measured at 3.39 um and commonly used near 1.55 um; cubic: p44 differs from (p11 - p12)/2 = -0.0555",
+    "constant": 0.017
+   },
+   "photoelastic_p44": {
+    "unit": "-",
+    "source": "D. K. Biegelsen, Phys. Rev. Lett. 32, 1196 (1974), measured at 3.39 um and commonly used near 1.55 um; cubic: p44 differs from (p11 - p12)/2 = -0.0555",
+    "constant": -0.051
+   },
+   "poisson_ratio": {
+    "unit": "-",
+    "source": "handbook value",
+    "constant": 0.28
+   },
+   "specific_heat": {
+    "unit": "J/(kg K)",
+    "source": "handbook value, 300 K",
+    "constant": 700.0
+   },
+   "thermal_conductivity": {
+    "unit": "W/(m K)",
+    "source": "handbook value, 300 K",
+    "constant": 148.0
+   },
+   "thermal_expansion": {
+    "unit": "1/K",
+    "source": "handbook value, 300 K",
+    "constant": 2.6e-06
+   },
+   "thermo_optic_dn_dT": {
+    "unit": "1/K",
+    "source": "typical value at 1.55 um, 300 K",
+    "constant": 0.00018
+   },
+   "youngs_modulus": {
+    "unit": "Pa",
+    "source": "handbook value, <110>",
+    "constant": 170000000000.0
+   }
+  },
+  "Si_visible": {},
+  "Si3N4": {
+   "density": {
+    "unit": "kg/m^3",
+    "source": "handbook value",
+    "constant": 3170.0
+   },
+   "poisson_ratio": {
+    "unit": "-",
+    "source": "handbook value",
+    "constant": 0.23
+   },
+   "thermal_conductivity": {
+    "unit": "W/(m K)",
+    "source": "handbook value, film, order of magnitude",
+    "constant": 20.0
+   },
+   "thermal_expansion": {
+    "unit": "1/K",
+    "source": "handbook value",
+    "constant": 3.3e-06
+   },
+   "youngs_modulus": {
+    "unit": "Pa",
+    "source": "handbook value",
+    "constant": 250000000000.0
+   }
+  },
+  "GaAs": {
+   "density": {
+    "unit": "kg/m^3",
+    "source": "handbook value",
+    "constant": 5317.0
+   },
+   "thermal_conductivity": {
+    "unit": "W/(m K)",
+    "source": "handbook value, 300 K",
+    "constant": 55.0
+   }
+  },
+  "InP": {},
+  "Ge": {},
+  "Al2O3": {
+   "density": {
+    "unit": "kg/m^3",
+    "source": "handbook value",
+    "constant": 3980.0
+   },
+   "thermal_conductivity": {
+    "unit": "W/(m K)",
+    "source": "handbook value, 300 K",
+    "constant": 35.0
+   }
+  },
+  "MgF2": {},
+  "CaF2": {},
+  "LiNbO3": {},
+  "TiO2": {},
+  "Au": {
+   "density": {
+    "unit": "kg/m^3",
+    "source": "handbook value",
+    "constant": 19300.0
+   },
+   "electrical_conductivity": {
+    "unit": "S/m",
+    "source": "handbook value, 300 K",
+    "constant": 41000000.0
+   },
+   "thermal_conductivity": {
+    "unit": "W/(m K)",
+    "source": "handbook value, 300 K",
+    "constant": 317.0
+   }
+  },
+  "Ag": {
+   "density": {
+    "unit": "kg/m^3",
+    "source": "handbook value",
+    "constant": 10490.0
+   },
+   "electrical_conductivity": {
+    "unit": "S/m",
+    "source": "handbook value, 300 K",
+    "constant": 63000000.0
+   },
+   "thermal_conductivity": {
+    "unit": "W/(m K)",
+    "source": "handbook value, 300 K",
+    "constant": 429.0
+   }
+  },
+  "Cu": {
+   "density": {
+    "unit": "kg/m^3",
+    "source": "handbook value",
+    "constant": 8960.0
+   },
+   "electrical_conductivity": {
+    "unit": "S/m",
+    "source": "handbook value, 300 K",
+    "constant": 59600000.0
+   },
+   "thermal_conductivity": {
+    "unit": "W/(m K)",
+    "source": "J. G. Hust and A. B. Lankford, \"Thermal conductivity of aluminum, copper, iron, and tungsten for temperatures from 1 K to the melting point\", NBSIR 84-3007, National Bureau of Standards (1984), https://doi.org/10.6028/NBS.IR.84-3007; Eq. 1.1.3 for copper, RRR = 100, 1 K to the melting point",
+    "model_at": {
+     "250.0": 401.409385403576,
+     "293.15": 397.52648618159856,
+     "320.0": 395.51529205870764,
+     "400.0": 390.70697855899783
+    }
+   }
+  },
+  "Al": {
+   "density": {
+    "unit": "kg/m^3",
+    "source": "handbook value",
+    "constant": 2700.0
+   },
+   "electrical_conductivity": {
+    "unit": "S/m",
+    "source": "handbook value, 300 K",
+    "constant": 35000000.0
+   },
+   "thermal_conductivity": {
+    "unit": "W/(m K)",
+    "source": "J. G. Hust and A. B. Lankford, \"Thermal conductivity of aluminum, copper, iron, and tungsten for temperatures from 1 K to the melting point\", NBSIR 84-3007, National Bureau of Standards (1984), https://doi.org/10.6028/NBS.IR.84-3007; Eq. 1.1.3 for aluminium, RRR = 100, 1 K to the melting point",
+    "model_at": {
+     "250.0": 232.68036293383943,
+     "293.15": 233.63902418655096,
+     "320.0": 234.599650402636,
+     "400.0": 236.7866859798376
+    }
+   }
+  },
+  "H2O": {},
+  "copper": {
+   "density": {
+    "unit": "kg/m^3",
+    "source": "Hubbell, J.H. & Seltzer, S.M., NIST X-Ray Mass Attenuation Coefficients (NIST SRD 126), Table 1 'Material constants assumed in the present evaluations for elemental media' <https://physics.nist.gov/PhysRefData/XrayMassCoef/tab1.html>",
+    "constant": 8960.0
+   },
+   "poisson_ratio": {
+    "unit": "-",
+    "source": "Ledbetter, H.M. & Naimon, E.R., 'Elastic Properties of Metals and Alloys. II. Copper', J. Phys. Chem. Ref. Data 3, 897 (1974), doi:10.1063/1.3253150, Table 10 (recommended polycrystal values, room temperature) <https://srd.nist.gov/jpcrdreprint/1.3253150.pdf>",
+    "constant": 0.35
+   },
+   "specific_heat": {
+    "unit": "J/(kg K)",
+    "source": "NIST Cryogenic Material Properties, 'OFHC Copper (UNS C10100/C10200)', revised 02/03/2010, NIST Boulder <https://trc.nist.gov/cryogenics/materials/OFHC%20Copper/OFHC_Copper_rev1.htm>",
+    "constant": 389.1
+   },
+   "thermal_conductivity": {
+    "unit": "W/(m K)",
+    "source": "NIST Cryogenic Material Properties, 'OFHC Copper (UNS C10100/C10200)', revised 02/03/2010, NIST Boulder <https://trc.nist.gov/cryogenics/materials/OFHC%20Copper/OFHC_Copper_rev1.htm>",
+    "constant": 396.9
+   },
+   "thermal_expansion": {
+    "unit": "1/K",
+    "source": "NIST Cryogenic Material Properties, 'OFHC Copper (UNS C10100/C10200)', revised 02/03/2010, NIST Boulder <https://trc.nist.gov/cryogenics/materials/OFHC%20Copper/OFHC_Copper_rev1.htm>",
+    "constant": 1.657e-05
+   },
+   "youngs_modulus": {
+    "unit": "Pa",
+    "source": "Ledbetter, H.M. & Naimon, E.R., 'Elastic Properties of Metals and Alloys. II. Copper', J. Phys. Chem. Ref. Data 3, 897 (1974), doi:10.1063/1.3253150, Table 10 (recommended polycrystal values, room temperature) <https://srd.nist.gov/jpcrdreprint/1.3253150.pdf>",
+    "constant": 123500000000.0
+   }
+  },
+  "aluminum": {
+   "density": {
+    "unit": "kg/m^3",
+    "source": "Hubbell, J.H. & Seltzer, S.M., NIST X-Ray Mass Attenuation Coefficients (NIST SRD 126), Table 1 'Material constants assumed in the present evaluations for elemental media' <https://physics.nist.gov/PhysRefData/XrayMassCoef/tab1.html>",
+    "constant": 2699.0
+   },
+   "poisson_ratio": {
+    "unit": "-",
+    "source": "Takaki, S., Masumura, T. & Tsuchiyama, T., 'Elastic Constants in Ideal Poly-Crystalline Metals', J. Soc. Mater. Sci. Japan 69(9), 657-660 (2020), doi:10.2472/jsms.69.657 (abstract) <https://www.jstage.jst.go.jp/article/jsms/69/9/69_657/_article/-char/en>",
+    "constant": 0.345
+   },
+   "specific_heat": {
+    "unit": "J/(kg K)",
+    "source": "NIST Chemistry WebBook (SRD 69), condensed phase thermochemistry, solid-phase Shomate equation; data from Chase, M.W., NIST-JANAF Thermochemical Tables, 4th ed., J. Phys. Chem. Ref. Data Monograph 9 (1998) <https://webbook.nist.gov/cgi/cbook.cgi?ID=C7429905&Mask=2>",
+    "constant": 897.1
+   },
+   "thermal_conductivity": {
+    "unit": "W/(m K)",
+    "source": "Ho, C.Y., Powell, R.W. & Liley, P.E., 'Thermal Conductivity of the Elements', J. Phys. Chem. Ref. Data 1, 279 (1972), doi:10.1063/1.3253100, 'Thermal conductivity of aluminum' recommended values, p. 305 <https://srd.nist.gov/jpcrdreprint/1.3253100.pdf>",
+    "constant": 237.0
+   },
+   "thermal_expansion": {
+    "unit": "1/K",
+    "source": "Corruccini, R.J. & Gniewek, J.J., 'Thermal Expansion of Technical Solids at Low Temperatures', NBS Monograph 29 (issued May 19, 1961), Table 2.1, p. 3 <https://nvlpubs.nist.gov/nistpubs/Legacy/MONO/nbsmonograph29.pdf>",
+    "constant": 2.3e-05
+   },
+   "youngs_modulus": {
+    "unit": "Pa",
+    "source": "Takaki, S., Masumura, T. & Tsuchiyama, T., 'Elastic Constants in Ideal Poly-Crystalline Metals', J. Soc. Mater. Sci. Japan 69(9), 657-660 (2020), doi:10.2472/jsms.69.657 (abstract) <https://www.jstage.jst.go.jp/article/jsms/69/9/69_657/_article/-char/en>",
+    "constant": 71000000000.0
+   }
+  },
+  "aluminum_6061_t6": {
+   "density": {
+    "unit": "kg/m^3",
+    "source": "R. F. Muraca and J. S. Whittick, 'Materials Data Handbook: Aluminum Alloy 6061', 2nd ed., NASA-CR-123772, Western Applied Research & Development for NASA Marshall Space Flight Center, 1972 <https://ntrs.nasa.gov/api/citations/19720022808/downloads/19720022808.pdf>",
+    "constant": 2700.0
+   },
+   "poisson_ratio": {
+    "unit": "-",
+    "source": "R. F. Muraca and J. S. Whittick, 'Materials Data Handbook: Aluminum Alloy 6061', 2nd ed., NASA-CR-123772, Western Applied Research & Development for NASA Marshall Space Flight Center, 1972 <https://ntrs.nasa.gov/api/citations/19720022808/downloads/19720022808.pdf>",
+    "constant": 0.33
+   },
+   "specific_heat": {
+    "unit": "J/(kg K)",
+    "source": "NIST Cryogenic Technologies Group, 'Material Properties: 6061-T6 Aluminum (UNS A96061)', NIST Cryogenic Material Properties database (trc.nist.gov) <https://trc.nist.gov/cryogenics/materials/6061%20Aluminum/6061_T6Aluminum_rev.htm>",
+    "constant": 942.911
+   },
+   "thermal_conductivity": {
+    "unit": "W/(m K)",
+    "source": "NIST Cryogenic Technologies Group, 'Material Properties: 6061-T6 Aluminum (UNS A96061)', NIST Cryogenic Material Properties database (trc.nist.gov) <https://trc.nist.gov/cryogenics/materials/6061%20Aluminum/6061_T6Aluminum_rev.htm>",
+    "constant": 154.345
+   },
+   "thermal_expansion": {
+    "unit": "1/K",
+    "source": "NIST Cryogenic Technologies Group, 'Material Properties: 6061-T6 Aluminum (UNS A96061)', NIST Cryogenic Material Properties database (trc.nist.gov) <https://trc.nist.gov/cryogenics/materials/6061%20Aluminum/6061_T6Aluminum_rev.htm>",
+    "constant": 2.26424e-05
+   },
+   "youngs_modulus": {
+    "unit": "Pa",
+    "source": "NIST Cryogenic Technologies Group, 'Material Properties: 6061-T6 Aluminum (UNS A96061)', NIST Cryogenic Material Properties database (trc.nist.gov) <https://trc.nist.gov/cryogenics/materials/6061%20Aluminum/6061_T6Aluminum_rev.htm>",
+    "constant": 70358600000.0
+   }
+  },
+  "gold": {
+   "density": {
+    "unit": "kg/m^3",
+    "source": "Hubbell, J.H. & Seltzer, S.M., NIST X-Ray Mass Attenuation Coefficients (NIST SRD 126), Table 1 'Material constants assumed in the present evaluations for elemental media' <https://physics.nist.gov/PhysRefData/XrayMassCoef/tab1.html>",
+    "constant": 19320.0
+   },
+   "specific_heat": {
+    "unit": "J/(kg K)",
+    "source": "Furukawa, G.T., Saba, W.G. & Reilly, M.L., 'Critical Analysis of the Heat-Capacity Data of the Literature and Evaluation of Thermodynamic Properties of Copper, Silver, and Gold from 0 to 300 K', NSRDS-NBS 18 (April 1968), Table 6 'Thermodynamic Functions for Gold' <https://nvlpubs.nist.gov/nistpubs/Legacy/NSRDS/nbsnsrds18.pdf>",
+    "constant": 129.1
+   },
+   "thermal_conductivity": {
+    "unit": "W/(m K)",
+    "source": "Ho, C.Y., Powell, R.W. & Liley, P.E., 'Thermal Conductivity of the Elements', J. Phys. Chem. Ref. Data 1, 279 (1972), doi:10.1063/1.3253100, 'Thermal conductivity of gold' recommended values, p. 340 <https://srd.nist.gov/jpcrdreprint/1.3253100.pdf>",
+    "constant": 318.0
+   },
+   "thermal_expansion": {
+    "unit": "1/K",
+    "source": "Corruccini, R.J. & Gniewek, J.J., 'Thermal Expansion of Technical Solids at Low Temperatures', NBS Monograph 29 (issued May 19, 1961), Table 2.1, p. 4 <https://nvlpubs.nist.gov/nistpubs/Legacy/MONO/nbsmonograph29.pdf>",
+    "constant": 1.41e-05
+   }
+  },
+  "silver": {
+   "density": {
+    "unit": "kg/m^3",
+    "source": "Hubbell, J.H. & Seltzer, S.M., NIST X-Ray Mass Attenuation Coefficients (NIST SRD 126), Table 1 'Material constants assumed in the present evaluations for elemental media' <https://physics.nist.gov/PhysRefData/XrayMassCoef/tab1.html>",
+    "constant": 10500.0
+   },
+   "specific_heat": {
+    "unit": "J/(kg K)",
+    "source": "Furukawa, G.T., Saba, W.G. & Reilly, M.L., 'Critical Analysis of the Heat-Capacity Data of the Literature and Evaluation of Thermodynamic Properties of Copper, Silver, and Gold from 0 to 300 K', NSRDS-NBS 18 (April 1968), Table 4 'Thermodynamic Functions for Silver' <https://nvlpubs.nist.gov/nistpubs/Legacy/NSRDS/nbsnsrds18.pdf>",
+    "constant": 235.0
+   },
+   "thermal_conductivity": {
+    "unit": "W/(m K)",
+    "source": "Ho, C.Y., Powell, R.W. & Liley, P.E., 'Thermal Conductivity of the Elements', J. Phys. Chem. Ref. Data 1, 279 (1972), doi:10.1063/1.3253100, 'Thermal conductivity of silver' recommended values, p. 395 <https://srd.nist.gov/jpcrdreprint/1.3253100.pdf>",
+    "constant": 429.0
+   },
+   "thermal_expansion": {
+    "unit": "1/K",
+    "source": "Corruccini, R.J. & Gniewek, J.J., 'Thermal Expansion of Technical Solids at Low Temperatures', NBS Monograph 29 (issued May 19, 1961), Table 2.1, p. 7 <https://nvlpubs.nist.gov/nistpubs/Legacy/MONO/nbsmonograph29.pdf>",
+    "constant": 1.92e-05
+   }
+  },
+  "nickel": {
+   "density": {
+    "unit": "kg/m^3",
+    "source": "Hubbell, J.H. & Seltzer, S.M., NIST X-Ray Mass Attenuation Coefficients (NIST SRD 126), Table 1 'Material constants assumed in the present evaluations for elemental media' <https://physics.nist.gov/PhysRefData/XrayMassCoef/tab1.html>",
+    "constant": 8902.0
+   },
+   "poisson_ratio": {
+    "unit": "-",
+    "source": "Ledbetter, H.M. & Reed, R.P., 'Elastic Properties of Metals and Alloys, I. Iron, Nickel, and Iron-Nickel Alloys', J. Phys. Chem. Ref. Data 2, 531 (1973), doi:10.1063/1.3253127, Table 18 'Poisson ratio of nickel' <https://srd.nist.gov/jpcrdreprint/1.3253127.pdf>",
+    "constant": 0.296
+   },
+   "specific_heat": {
+    "unit": "J/(kg K)",
+    "source": "NIST Chemistry WebBook (SRD 69), condensed phase thermochemistry, solid-phase Shomate equation; data from Chase, M.W., NIST-JANAF Thermochemical Tables, 4th ed., J. Phys. Chem. Ref. Data Monograph 9 (1998) <https://webbook.nist.gov/cgi/cbook.cgi?ID=C7440020&Mask=2>",
+    "constant": 442.6
+   },
+   "thermal_conductivity": {
+    "unit": "W/(m K)",
+    "source": "Ho, C.Y., Powell, R.W. & Liley, P.E., 'Thermal Conductivity of the Elements', J. Phys. Chem. Ref. Data 1, 279 (1972), doi:10.1063/1.3253100, 'Thermal conductivity of nickel' recommended values, p. 370 <https://srd.nist.gov/jpcrdreprint/1.3253100.pdf>",
+    "constant": 90.9
+   },
+   "thermal_expansion": {
+    "unit": "1/K",
+    "source": "Corruccini, R.J. & Gniewek, J.J., 'Thermal Expansion of Technical Solids at Low Temperatures', NBS Monograph 29 (issued May 19, 1961), Table 2.1, p. 6 <https://nvlpubs.nist.gov/nistpubs/Legacy/MONO/nbsmonograph29.pdf>",
+    "constant": 1.26e-05
+   },
+   "youngs_modulus": {
+    "unit": "Pa",
+    "source": "Ledbetter, H.M. & Reed, R.P., 'Elastic Properties of Metals and Alloys, I. Iron, Nickel, and Iron-Nickel Alloys', J. Phys. Chem. Ref. Data 2, 531 (1973), doi:10.1063/1.3253127, Table 9 'Young's modulus E of nickel' <https://srd.nist.gov/jpcrdreprint/1.3253127.pdf>",
+    "constant": 197000000000.0
+   }
+  },
+  "tin": {
+   "density": {
+    "unit": "kg/m^3",
+    "source": "Hubbell, J.H. & Seltzer, S.M., NIST X-Ray Mass Attenuation Coefficients (NIST SRD 126), Table 1 'Material constants assumed in the present evaluations for elemental media' <https://physics.nist.gov/PhysRefData/XrayMassCoef/tab1.html>",
+    "constant": 7310.0
+   },
+   "specific_heat": {
+    "unit": "J/(kg K)",
+    "source": "Corruccini, R.J. & Gniewek, J.J., 'Specific Heats and Enthalpies of Technical Solids at Low Temperatures', NBS Monograph 21 (issued Oct. 3, 1960), Table 4, p. 13 <https://nvlpubs.nist.gov/nistpubs/Legacy/MONO/nbsmonograph21.pdf>",
+    "constant": 222.0
+   },
+   "thermal_expansion": {
+    "unit": "1/K",
+    "source": "Corruccini, R.J. & Gniewek, J.J., 'Thermal Expansion of Technical Solids at Low Temperatures', NBS Monograph 29 (issued May 19, 1961), Table 2.1, p. 8 <https://nvlpubs.nist.gov/nistpubs/Legacy/MONO/nbsmonograph29.pdf>",
+    "constant": 2.05e-05
+   }
+  },
+  "sac305": {
+   "density": {
+    "unit": "kg/m^3",
+    "source": "Kester (MacDermid Alpha), 'KESTER SAC305 High Silver Alloy for Wave and Selective Soldering' Technical Data Sheet, issue 23 June 2023 (file named CB44-7068-0000) <https://assets.testequity.com/te1/Documents/pdf/kester/Kester_CB44-7068-0000_SafetyDataSheet_0625.pdf>",
+    "constant": 7370.0
+   },
+   "thermal_conductivity": {
+    "unit": "W/(m K)",
+    "source": "Indium Corporation, 'Indalloy 256 (SAC305) for Preforms' Product Data Sheet, Form No. 100346 R0, (c)2024 <https://www.indium.com/wp-content/uploads/2025/03/Indalloy256-for-Preforms-PDS-100346-R0-1.pdf>",
+    "constant": 61.0
+   },
+   "thermal_expansion": {
+    "unit": "1/K",
+    "source": "Kester (MacDermid Alpha), 'KESTER SAC305 High Silver Alloy for Wave and Selective Soldering' Technical Data Sheet, issue 23 June 2023 (file named CB44-7068-0000) <https://assets.testequity.com/te1/Documents/pdf/kester/Kester_CB44-7068-0000_SafetyDataSheet_0625.pdf>",
+    "constant": 2.19e-05
+   }
+  },
+  "stainless_steel_304": {
+   "density": {
+    "unit": "kg/m^3",
+    "source": "H. M. Ledbetter and M. W. Austin, 'Effects of carbon and nitrogen on the elastic constants of 304-type stainless steel', in Materials Studies for Magnetic Fusion Energy Applications at Low Temperatures VII, NBSIR 84-3000 (NBS Boulder, 1984), Table II, Table II, report p. 61 <https://nvlpubs.nist.gov/nistpubs/Legacy/IR/nbsir84-3000.pdf>",
+    "constant": 7945.0
+   },
+   "poisson_ratio": {
+    "unit": "-",
+    "source": "H. M. Ledbetter and M. W. Austin, 'Effects of carbon and nitrogen on the elastic constants of 304-type stainless steel', in Materials Studies for Magnetic Fusion Energy Applications at Low Temperatures VII, NBSIR 84-3000 (NBS Boulder, 1984), Table II, Table II, report p. 61 <https://nvlpubs.nist.gov/nistpubs/Legacy/IR/nbsir84-3000.pdf>",
+    "constant": 0.287
+   },
+   "thermal_conductivity": {
+    "unit": "W/(m K)",
+    "source": "NIST Cryogenic Technologies Group, 'Material Properties: 304 Stainless (UNS S30400)', NIST Cryogenic Material Properties database (trc.nist.gov) <https://trc.nist.gov/cryogenics/materials/304Stainless/304Stainless_rev.htm>",
+    "constant": 15.1233
+   },
+   "thermal_expansion": {
+    "unit": "1/K",
+    "source": "NIST Cryogenic Technologies Group, 'Material Properties: 304 Stainless (UNS S30400)', NIST Cryogenic Material Properties database (trc.nist.gov) <https://trc.nist.gov/cryogenics/materials/304Stainless/304Stainless_rev.htm>",
+    "constant": 1.53819e-05
+   },
+   "youngs_modulus": {
+    "unit": "Pa",
+    "source": "NIST Cryogenic Technologies Group, 'Material Properties: 304 Stainless (UNS S30400)', NIST Cryogenic Material Properties database (trc.nist.gov) <https://trc.nist.gov/cryogenics/materials/304Stainless/304Stainless_rev.htm>",
+    "constant": 199534000000.0
+   }
+  },
+  "structural_steel": {
+   "density": {
+    "unit": "kg/m^3",
+    "source": "L. T. Phan, T. P. McAllister, J. L. Gross, M. J. Hurley (eds.), 'Best Practice Guidelines for Structural Fire Resistance Design of Concrete and Steel Buildings', NIST Technical Note 1681, Nov. 2010, Sec. 5.2 (reproducing EN 1993-1-2 carbon-steel properties) <https://nvlpubs.nist.gov/nistpubs/TechnicalNotes/NIST.TN.1681.pdf>",
+    "constant": 7850.0
+   },
+   "poisson_ratio": {
+    "unit": "-",
+    "source": "M. Veljkovic et al., 'Eurocodes: Background & Applications - Design of Steel Buildings, Worked examples', JRC report EUR 27346 EN (JRC96658), European Commission Joint Research Centre, 2015 <https://orbi.uliege.be/bitstream/2268/194798/1/Eurocodes%20Background%26applications%20design%20of%20steel%20buildings.pdf>",
+    "constant": 0.3
+   },
+   "thermal_conductivity": {
+    "unit": "W/(m K)",
+    "source": "L. T. Phan, T. P. McAllister, J. L. Gross, M. J. Hurley (eds.), 'Best Practice Guidelines for Structural Fire Resistance Design of Concrete and Steel Buildings', NIST Technical Note 1681, Nov. 2010, Sec. 5.2 (reproducing EN 1993-1-2 carbon-steel properties) <https://nvlpubs.nist.gov/nistpubs/TechnicalNotes/NIST.TN.1681.pdf>",
+    "constant": 53.334
+   },
+   "thermal_expansion": {
+    "unit": "1/K",
+    "source": "L. T. Phan, T. P. McAllister, J. L. Gross, M. J. Hurley (eds.), 'Best Practice Guidelines for Structural Fire Resistance Design of Concrete and Steel Buildings', NIST Technical Note 1681, Nov. 2010, Sec. 5.2 (reproducing EN 1993-1-2 carbon-steel properties) <https://nvlpubs.nist.gov/nistpubs/TechnicalNotes/NIST.TN.1681.pdf>",
+    "constant": 1.216e-05
+   },
+   "youngs_modulus": {
+    "unit": "Pa",
+    "source": "M. Veljkovic et al., 'Eurocodes: Background & Applications - Design of Steel Buildings, Worked examples', JRC report EUR 27346 EN (JRC96658), European Commission Joint Research Centre, 2015 <https://orbi.uliege.be/bitstream/2268/194798/1/Eurocodes%20Background%26applications%20design%20of%20steel%20buildings.pdf>",
+    "constant": 210000000000.0
+   }
+  },
+  "ti6al4v": {
+   "density": {
+    "unit": "kg/m^3",
+    "source": "R. F. Muraca and J. S. Whittick, 'Materials Data Handbook: Titanium 6Al-4V', NASA-CR-123775, Western Applied Research & Development for NASA Marshall Space Flight Center, 1972 <https://ntrs.nasa.gov/api/citations/19720022814/downloads/19720022814.pdf>",
+    "constant": 4424.0
+   },
+   "poisson_ratio": {
+    "unit": "-",
+    "source": "R. F. Muraca and J. S. Whittick, 'Materials Data Handbook: Titanium 6Al-4V', NASA-CR-123775, Western Applied Research & Development for NASA Marshall Space Flight Center, 1972 <https://ntrs.nasa.gov/api/citations/19720022814/downloads/19720022814.pdf>",
+    "constant": 0.342
+   },
+   "specific_heat": {
+    "unit": "J/(kg K)",
+    "source": "R. F. Muraca and J. S. Whittick, 'Materials Data Handbook: Titanium 6Al-4V', NASA-CR-123775, Western Applied Research & Development for NASA Marshall Space Flight Center, 1972 <https://ntrs.nasa.gov/api/citations/19720022814/downloads/19720022814.pdf>",
+    "constant": 564.84
+   },
+   "thermal_conductivity": {
+    "unit": "W/(m K)",
+    "source": "NIST Cryogenic Technologies Group, 'Material Properties: Ti 6Al 4V (UNS R56400)', NIST Cryogenic Material Properties database (trc.nist.gov) <https://trc.nist.gov/cryogenics/materials/Ti6Al4V/Ti6Al4V_rev.htm>",
+    "constant": 7.36275
+   },
+   "youngs_modulus": {
+    "unit": "Pa",
+    "source": "R. F. Muraca and J. S. Whittick, 'Materials Data Handbook: Titanium 6Al-4V', NASA-CR-123775, Western Applied Research & Development for NASA Marshall Space Flight Center, 1972 <https://ntrs.nasa.gov/api/citations/19720022814/downloads/19720022814.pdf>",
+    "constant": 113760000000.0
+   }
+  },
+  "silicon": {
+   "density": {
+    "unit": "kg/m^3",
+    "source": "I. Henins (NBS), 'Precision Density Measurement of Silicon', J. Res. Natl. Bur. Stand. 68A(5), 529-533 (1964), doi:10.6028/jres.068A.050 <https://pmc.ncbi.nlm.nih.gov/articles/PMC6628575>",
+    "constant": 2329.002
+   },
+   "poisson_ratio": {
+    "unit": "-",
+    "source": "M.A. Hopcroft, W.D. Nix, T.W. Kenny, 'What is the Young's Modulus of Silicon?', J. Microelectromech. Syst. 19(2), 229-238 (2010); Table III / Eq. (7) constants at 298 K from J.J. Hall, Phys. Rev. 161, 756 (1967) <https://sites.engineering.ucsb.edu/~sumita/courses/Courses/ME141B/HopcroftJMEMS.pdf>",
+    "constant": 0.2228
+   },
+   "specific_heat": {
+    "unit": "J/(kg K)",
+    "source": "NIST-JANAF Thermochemical Tables, 4th ed. (M.W. Chase, J. Phys. Chem. Ref. Data Monograph 9, 1998) <https://janaf.nist.gov/tables/Si-001.txt>",
+    "constant": 712.124
+   },
+   "thermal_conductivity": {
+    "unit": "W/(m K)",
+    "source": "C.Y. Ho, R.W. Powell, P.E. Liley, 'Thermal Conductivity of the Elements', J. Phys. Chem. Ref. Data 1, 279 (1972), recommended values for silicon (p. 394) <https://srd.nist.gov/jpcrdreprint/1.3253100.pdf>",
+    "constant": 148.0
+   },
+   "thermal_expansion": {
+    "unit": "1/K",
+    "source": "NIST Cryogenic Material Properties, 'Material Properties: Silicon' (thermal expansion fit; data from G.K. White and M.L. Minges, Int. J. Thermophys. 18, 1269 (1997) plus two later measurements) <https://trc.nist.gov/cryogenics/materials/Silicon/Silicon.htm>",
+    "constant": 2.5547e-06
+   },
+   "youngs_modulus": {
+    "unit": "Pa",
+    "source": "M.A. Hopcroft, W.D. Nix, T.W. Kenny, 'What is the Young's Modulus of Silicon?', J. Microelectromech. Syst. 19(2), 229-238 (2010); Table III / Eq. (7) constants at 298 K from J.J. Hall, Phys. Rev. 161, 756 (1967) <https://sites.engineering.ucsb.edu/~sumita/courses/Courses/ME141B/HopcroftJMEMS.pdf>",
+    "constant": 162720000000.0
+   }
+  },
+  "fused_silica": {
+   "density": {
+    "unit": "kg/m^3",
+    "source": "R.A. Robie and B.S. Hemingway, 'Thermodynamic Properties of Minerals and Related Substances at 298.15 K and 1 Bar ...', U.S. Geological Survey Bulletin 2131 (1995), summary table row 'SILICA GLASS' <https://pubs.usgs.gov/bul/2131/report.pdf>",
+    "constant": 2203.3
+   },
+   "poisson_ratio": {
+    "unit": "-",
+    "source": "Corning Incorporated, 'Corning 7980 HPFS Standard Grade' data sheet (copy hosted by UQG Optics), Mechanical and Thermal Properties, 'all values @ 25 C unless otherwise stated' <https://www.uqgoptics.com/wp-content/uploads/2019/03/Corning-7980.pdf>",
+    "constant": 0.16
+   },
+   "specific_heat": {
+    "unit": "J/(kg K)",
+    "source": "Heraeus Covantics, 'Heraeus Clear Fused Quartz' web data table (Mechanical/Thermal properties), column 'Fused Silica' <https://www.heraeus-covantics.com/brands/clear-fused-quartz>",
+    "constant": 772.0
+   },
+   "thermal_conductivity": {
+    "unit": "W/(m K)",
+    "source": "R.W. Powell, C.Y. Ho, P.E. Liley, 'Thermal Conductivity of Selected Materials', NSRDS-NBS 8 (1966), Table 14, column 'Quartz (Clear Fused)', high-purity <https://nvlpubs.nist.gov/nistpubs/Legacy/NSRDS/nbsnsrds8.pdf>",
+    "constant": 1.3673
+   },
+   "thermal_expansion": {
+    "unit": "1/K",
+    "source": "NMIJ/AIST Reference Material Certificate NMIJ CRM 5802-a, 'Silica Glass for Thermal Expansivity Measurement' (certificate dated 2022-02-24) <https://unit.aist.go.jp/nmij/english/refmate/crm/cert/5802a_en.pdf>",
+    "constant": 5.2394e-07
+   },
+   "youngs_modulus": {
+    "unit": "Pa",
+    "source": "Corning Incorporated, 'Corning 7980 HPFS Standard Grade' data sheet (copy hosted by UQG Optics), Mechanical and Thermal Properties, 'all values @ 25 C unless otherwise stated' <https://www.uqgoptics.com/wp-content/uploads/2019/03/Corning-7980.pdf>",
+    "constant": 72700000000.0
+   }
+  },
+  "alumina_96": {
+   "density": {
+    "unit": "kg/m^3",
+    "source": "Kyocera Fineceramics Europe GmbH, material data sheet AO476O (>= 96 % Al2O3; old code A476), dated 2023-04-03 <https://kyocera-solutions.de/fileadmin/user_upload/Download/werkstoffdatenblaetter/aluminiumoxid/Kyocera_Fineceramics_Europe_AO476O.pdf>",
+    "constant": 3700.0
+   },
+   "poisson_ratio": {
+    "unit": "-",
+    "source": "Kyocera Fineceramics Europe GmbH, material data sheet AO476O (>= 96 % Al2O3; old code A476), dated 2023-04-03 <https://kyocera-solutions.de/fileadmin/user_upload/Download/werkstoffdatenblaetter/aluminiumoxid/Kyocera_Fineceramics_Europe_AO476O.pdf>",
+    "constant": 0.23
+   },
+   "specific_heat": {
+    "unit": "J/(kg K)",
+    "source": "Kyocera Fineceramics Europe GmbH, material data sheet AO476O (>= 96 % Al2O3; old code A476), dated 2023-04-03 <https://kyocera-solutions.de/fileadmin/user_upload/Download/werkstoffdatenblaetter/aluminiumoxid/Kyocera_Fineceramics_Europe_AO476O.pdf>",
+    "constant": 780.0
+   },
+   "thermal_conductivity": {
+    "unit": "W/(m K)",
+    "source": "Kyocera Fineceramics Europe GmbH, material data sheet AO476O (>= 96 % Al2O3; old code A476), dated 2023-04-03 <https://kyocera-solutions.de/fileadmin/user_upload/Download/werkstoffdatenblaetter/aluminiumoxid/Kyocera_Fineceramics_Europe_AO476O.pdf>",
+    "constant": 24.0
+   },
+   "thermal_expansion": {
+    "unit": "1/K",
+    "source": "Kyocera Fineceramics Europe GmbH, material data sheet AO476O (>= 96 % Al2O3; old code A476), dated 2023-04-03 <https://kyocera-solutions.de/fileadmin/user_upload/Download/werkstoffdatenblaetter/aluminiumoxid/Kyocera_Fineceramics_Europe_AO476O.pdf>",
+    "constant": 7.2e-06
+   },
+   "youngs_modulus": {
+    "unit": "Pa",
+    "source": "Kyocera Fineceramics Europe GmbH, material data sheet AO476O (>= 96 % Al2O3; old code A476), dated 2023-04-03 <https://kyocera-solutions.de/fileadmin/user_upload/Download/werkstoffdatenblaetter/aluminiumoxid/Kyocera_Fineceramics_Europe_AO476O.pdf>",
+    "constant": 320000000000.0
+   }
+  },
+  "aluminum_nitride": {
+   "density": {
+    "unit": "kg/m^3",
+    "source": "MARUWA Co., Ltd., 'Aluminum Nitride (AlN) Substrates' product page, property table, grade AN-170 <https://maruwa-g.com/e/products/ceramic/000314.html>",
+    "constant": 3300.0
+   },
+   "poisson_ratio": {
+    "unit": "-",
+    "source": "Morgan Advanced Materials (Wesgo Ceramics), 'AN985' aluminium nitride data sheet (98.5 % AlN), (c) 2013 <https://www.morgantechnicalceramics.com/media/t52l1isd/wesgo-ceramics-an985.pdf>",
+    "constant": 0.21
+   },
+   "specific_heat": {
+    "unit": "J/(kg K)",
+    "source": "NIST-JANAF Thermochemical Tables, 4th ed. (M.W. Chase, J. Phys. Chem. Ref. Data Monograph 9, 1998) <https://janaf.nist.gov/tables/Al-071.txt>",
+    "constant": 734.28
+   },
+   "thermal_conductivity": {
+    "unit": "W/(m K)",
+    "source": "Kyocera Corporation, Semiconductor Components 'Ceramic Packages / Ceramic Substrates - AlN' material table, grade AlN170 <https://global.kyocera.com/prdct/semicon/search_material/detail/ain.html>",
+    "constant": 170.0
+   },
+   "thermal_expansion": {
+    "unit": "1/K",
+    "source": "Kyocera Corporation, Semiconductor Components 'Ceramic Packages / Ceramic Substrates - AlN' material table, grade AlN170 <https://global.kyocera.com/prdct/semicon/search_material/detail/ain.html>",
+    "constant": 4.6e-06
+   },
+   "youngs_modulus": {
+    "unit": "Pa",
+    "source": "Kyocera Corporation, Semiconductor Components 'Ceramic Packages / Ceramic Substrates - AlN' material table, grade AlN170 <https://global.kyocera.com/prdct/semicon/search_material/detail/ain.html>",
+    "constant": 320000000000.0
+   }
+  },
+  "silicon_carbide": {
+   "density": {
+    "unit": "kg/m^3",
+    "source": "R.G. Munro (NIST), 'Material Properties of a Sintered alpha-SiC', J. Phys. Chem. Ref. Data 26, 1195-1203 (1997), Table 3; also NIST SRD 30 Property Data Summary 'Silicon Carbide (sintered)' <https://srdata.nist.gov/CeramicDataPortal/Pds/Scdscs>",
+    "constant": 3160.0
+   },
+   "poisson_ratio": {
+    "unit": "-",
+    "source": "R.G. Munro (NIST), 'Material Properties of a Sintered alpha-SiC', J. Phys. Chem. Ref. Data 26, 1195-1203 (1997), Table 3; also NIST SRD 30 Property Data Summary 'Silicon Carbide (sintered)' <https://srdata.nist.gov/CeramicDataPortal/Pds/Scdscs>",
+    "constant": 0.16
+   },
+   "specific_heat": {
+    "unit": "J/(kg K)",
+    "source": "R.G. Munro (NIST), 'Material Properties of a Sintered alpha-SiC', J. Phys. Chem. Ref. Data 26, 1195-1203 (1997), Table 3; also NIST SRD 30 Property Data Summary 'Silicon Carbide (sintered)' <https://srdata.nist.gov/CeramicDataPortal/Pds/Scdscs>",
+    "constant": 715.0
+   },
+   "youngs_modulus": {
+    "unit": "Pa",
+    "source": "R.G. Munro (NIST), 'Material Properties of a Sintered alpha-SiC', J. Phys. Chem. Ref. Data 26, 1195-1203 (1997), Table 3; also NIST SRD 30 Property Data Summary 'Silicon Carbide (sintered)' <https://srdata.nist.gov/CeramicDataPortal/Pds/Scdscs>",
+    "constant": 415000000000.0
+   }
+  },
+  "fr4_in_plane": {
+   "density": {
+    "unit": "kg/m^3",
+    "source": "Accurate Plastics, Acculam Epoxyglas G10/FR4 Product Data Sheet, 1 Nov 2016 (manufacturer datasheet; copy attached to a CERN Indico contribution as McMaster-Carr item 8667K43) <https://indico.cern.ch/event/568427/contributions/2336556/attachments/1366767/2070787/8667K43_Properties_4.pdf>",
+    "constant": 1850.0
+   },
+   "specific_heat": {
+    "unit": "J/(kg K)",
+    "source": "NIST Cryogenic Technologies Group, Material Properties: G-10 CR (Fiberglass Epoxy), curve fits (data range 4-300 K) <https://trc.nist.gov/cryogenics/materials/G-10%20CR%20Fiberglass%20Epoxy/G10CRFiberglassEpoxy_rev.htm>",
+    "constant": 976.8
+   },
+   "thermal_expansion": {
+    "unit": "1/K",
+    "source": "NIST Cryogenic Technologies Group, Material Properties: G-10 CR (Fiberglass Epoxy), curve fits (data range 4-300 K) <https://trc.nist.gov/cryogenics/materials/G-10%20CR%20Fiberglass%20Epoxy/G10CRFiberglassEpoxy_rev.htm>",
+    "constant": 1.1758e-05
+   },
+   "youngs_modulus": {
+    "unit": "Pa",
+    "source": "Isola Group, 370HR Laminate and Prepreg data sheet, Revision C, last updated 15 Apr 2021 (manufacturer datasheet) <https://www.isola-group.com/wp-content/uploads/data-sheets/370hr.pdf>",
+    "constant": 25814000000.0
+   }
+  },
+  "fr4_through_thickness": {
+   "density": {
+    "unit": "kg/m^3",
+    "source": "Accurate Plastics, Acculam Epoxyglas G10/FR4 Product Data Sheet, 1 Nov 2016 (manufacturer datasheet; copy attached to a CERN Indico contribution as McMaster-Carr item 8667K43) <https://indico.cern.ch/event/568427/contributions/2336556/attachments/1366767/2070787/8667K43_Properties_4.pdf>",
+    "constant": 1850.0
+   },
+   "specific_heat": {
+    "unit": "J/(kg K)",
+    "source": "NIST Cryogenic Technologies Group, Material Properties: G-10 CR (Fiberglass Epoxy), curve fits (data range 4-300 K) <https://trc.nist.gov/cryogenics/materials/G-10%20CR%20Fiberglass%20Epoxy/G10CRFiberglassEpoxy_rev.htm>",
+    "constant": 976.8
+   },
+   "thermal_conductivity": {
+    "unit": "W/(m K)",
+    "source": "NIST Cryogenic Technologies Group, Material Properties: G-10 CR (Fiberglass Epoxy), curve fits (data range 4-300 K) <https://trc.nist.gov/cryogenics/materials/G-10%20CR%20Fiberglass%20Epoxy/G10CRFiberglassEpoxy_rev.htm>",
+    "constant": 0.5958
+   },
+   "thermal_expansion": {
+    "unit": "1/K",
+    "source": "NIST Cryogenic Technologies Group, Material Properties: G-10 CR (Fiberglass Epoxy), curve fits (data range 4-300 K) <https://trc.nist.gov/cryogenics/materials/G-10%20CR%20Fiberglass%20Epoxy/G10CRFiberglassEpoxy_rev.htm>",
+    "constant": 4.272e-05
+   }
+  },
+  "polyimide": {
+   "density": {
+    "unit": "kg/m^3",
+    "source": "DuPont, DuPont Kapton HN Polyimide Film technical data sheet (c) 2016, Tables 1-2 (manufacturer datasheet; copy hosted by Epec) <https://www.epectec.com/downloads/DuPont-Kapton-HN-Polyimide-Film.pdf>",
+    "constant": 1420.0
+   },
+   "poisson_ratio": {
+    "unit": "-",
+    "source": "DuPont, DuPont Kapton HN Polyimide Film technical data sheet (c) 2016, Tables 1-2 (manufacturer datasheet; copy hosted by Epec) <https://www.epectec.com/downloads/DuPont-Kapton-HN-Polyimide-Film.pdf>",
+    "constant": 0.34
+   },
+   "thermal_conductivity": {
+    "unit": "W/(m K)",
+    "source": "NIST Cryogenic Technologies Group, Material Properties: Polyimide (Kapton), curve fits (data range 4-300 K) <https://trc.nist.gov/cryogenics/materials/Polyimide%20Kapton/PolyimideKapton_rev.htm>",
+    "constant": 0.1907
+   },
+   "youngs_modulus": {
+    "unit": "Pa",
+    "source": "DuPont, DuPont Kapton HN Polyimide Film technical data sheet (c) 2016, Tables 1-2 (manufacturer datasheet; copy hosted by Epec) <https://www.epectec.com/downloads/DuPont-Kapton-HN-Polyimide-Film.pdf>",
+    "constant": 2500000000.0
+   }
+  },
+  "epoxy_mold_compound_generic": {
+   "density": {
+    "unit": "kg/m^3",
+    "source": "Hitachi Chemical (now Resonac), Technical data sheet of Hitachi Chemical epoxy molding compound CEL-9220HF10 (manufacturer datasheet; copy posted on TI E2E forum) <https://e2e.ti.com/cfs-file/__key/communityserver-discussions-components-files/196/TDS-of-CEL_2D00_9220HF10.pdf>",
+    "constant": 2020.0
+   },
+   "thermal_conductivity": {
+    "unit": "W/(m K)",
+    "source": "Hitachi Chemical (now Resonac), Technical data sheet of Hitachi Chemical epoxy molding compound CEL-9220HF10 (manufacturer datasheet; copy posted on TI E2E forum) <https://e2e.ti.com/cfs-file/__key/communityserver-discussions-components-files/196/TDS-of-CEL_2D00_9220HF10.pdf>",
+    "constant": 0.9
+   },
+   "youngs_modulus": {
+    "unit": "Pa",
+    "source": "Hitachi Chemical (now Resonac), Technical data sheet of Hitachi Chemical epoxy molding compound CEL-9220HF10 (manufacturer datasheet; copy posted on TI E2E forum) <https://e2e.ti.com/cfs-file/__key/communityserver-discussions-components-files/196/TDS-of-CEL_2D00_9220HF10.pdf>",
+    "constant": 27000000000.0
+   }
+  },
+  "underfill_generic": {
+   "thermal_expansion": {
+    "unit": "1/K",
+    "source": "Henkel, Technical Data Sheet LOCTITE ECCOBOND UF 8830S, January 2017 (manufacturer datasheet) <https://datasheets.tdx.henkel.com/LOCTITE-ECCOBOND-UF-8830S-en_GL.pdf>",
+    "constant": 2.5e-05
+   },
+   "youngs_modulus": {
+    "unit": "Pa",
+    "source": "Henkel, Technical Data Sheet LOCTITE ECCOBOND UF 8830S, January 2017 (manufacturer datasheet) <https://datasheets.tdx.henkel.com/LOCTITE-ECCOBOND-UF-8830S-en_GL.pdf>",
+    "constant": 11500000000.0
+   }
+  },
+  "dry_air": {
+   "density": {
+    "unit": "kg/m^3",
+    "source": "CoolProp 8.1.0 (Bell et al., Ind. Eng. Chem. Res. 53, 2498 (2014)) fluid 'Air', implementing Lemmon et al., J. Phys. Chem. Ref. Data 29, 331 (2000) (EOS, CoolProp key Lemmon-JPCRD-2000) and Lemmon & Jacobsen, Int. J. Thermophys. 25, 21 (2004) (transport, key Lemmon-IJT-2004) <https://pypi.org/project/CoolProp/8.1.0/>",
+    "constant": 1.204575
+   },
+   "specific_heat": {
+    "unit": "J/(kg K)",
+    "source": "CoolProp 8.1.0 (Bell et al., Ind. Eng. Chem. Res. 53, 2498 (2014)) fluid 'Air', implementing Lemmon et al., J. Phys. Chem. Ref. Data 29, 331 (2000) (EOS, CoolProp key Lemmon-JPCRD-2000) and Lemmon & Jacobsen, Int. J. Thermophys. 25, 21 (2004) (transport, key Lemmon-IJT-2004) <https://pypi.org/project/CoolProp/8.1.0/>",
+    "constant": 1006.14
+   },
+   "thermal_conductivity": {
+    "unit": "W/(m K)",
+    "source": "CoolProp 8.1.0 (Bell et al., Ind. Eng. Chem. Res. 53, 2498 (2014)) fluid 'Air', implementing Lemmon et al., J. Phys. Chem. Ref. Data 29, 331 (2000) (EOS, CoolProp key Lemmon-JPCRD-2000) and Lemmon & Jacobsen, Int. J. Thermophys. 25, 21 (2004) (transport, key Lemmon-IJT-2004) <https://pypi.org/project/CoolProp/8.1.0/>",
+    "constant": 0.025874
+   }
+  },
+  "liquid_water": {
+   "density": {
+    "unit": "kg/m^3",
+    "source": "NIST Chemistry WebBook, SRD 69, Thermophysical Properties of Fluid Systems: water, isobaric 0.101325 MPa (IAPWS-95, Wagner & Pruss JPCRD 31, 387 (2002); conductivity Huber et al. JPCRD 41, 033102 (2012)) <https://webbook.nist.gov/cgi/fluid.cgi?Action=Data&Wide=on&ID=C7732185&Type=IsoBar&Digits=6&P=0.101325&THigh=294&TLow=292&TInc=0.05&RefState=DEF&TUnit=K&PUnit=MPa&DUnit=kg%2Fm3&HUnit=kJ%2Fkg&WUnit=m%2Fs&VisUnit=uPa*s&STUnit=N%2Fm>",
+    "constant": 998.207
+   },
+   "specific_heat": {
+    "unit": "J/(kg K)",
+    "source": "NIST Chemistry WebBook, SRD 69, Thermophysical Properties of Fluid Systems: water, isobaric 0.101325 MPa (IAPWS-95, Wagner & Pruss JPCRD 31, 387 (2002); conductivity Huber et al. JPCRD 41, 033102 (2012)) <https://webbook.nist.gov/cgi/fluid.cgi?Action=Data&Wide=on&ID=C7732185&Type=IsoBar&Digits=6&P=0.101325&THigh=294&TLow=292&TInc=0.05&RefState=DEF&TUnit=K&PUnit=MPa&DUnit=kg%2Fm3&HUnit=kJ%2Fkg&WUnit=m%2Fs&VisUnit=uPa*s&STUnit=N%2Fm>",
+    "constant": 4184.05
+   },
+   "thermal_conductivity": {
+    "unit": "W/(m K)",
+    "source": "NIST Chemistry WebBook, SRD 69, Thermophysical Properties of Fluid Systems: water, isobaric 0.101325 MPa (IAPWS-95, Wagner & Pruss JPCRD 31, 387 (2002); conductivity Huber et al. JPCRD 41, 033102 (2012)) <https://webbook.nist.gov/cgi/fluid.cgi?Action=Data&Wide=on&ID=C7732185&Type=IsoBar&Digits=6&P=0.101325&THigh=294&TLow=292&TInc=0.05&RefState=DEF&TUnit=K&PUnit=MPa&DUnit=kg%2Fm3&HUnit=kJ%2Fkg&WUnit=m%2Fs&VisUnit=uPa*s&STUnit=N%2Fm>",
+    "constant": 0.598012
+   }
+  }
+ }
+}

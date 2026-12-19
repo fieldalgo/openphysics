@@ -885,14 +885,17 @@ class _Walker:
     def library_properties(self, name: str, keys) -> None:
         """The resolved record of a library material under its reference (``materials["physmat:Si"]``),
         for a kind that reads ``keys`` from the library: each property physmat gives as one constant
-        number. A property physmat gives as a model, or not at all, is left out; the kind refuses
-        the material by name (``E-PROPERTY-MISSING``)."""
-        from .materials import library_constant
+        number, or as a temperature table (``physmat.temperature_table_names()``), which becomes the
+        ``temperature_table`` record a local material would give. A property physmat gives as another
+        model, or not at all, is left out; the kind refuses the material by name (``E-PROPERTY-MISSING``)."""
+        from .materials import library_constant, library_table
         if not keys or not isinstance(self.r.si, dict):
             return
         record = {}
         for key in keys:
             value = library_constant(name, key)
+            if value is None:
+                value = library_table(name, key)
             if value is not None:
                 record[key] = value
         materials = self.r.si.setdefault("materials", {})
