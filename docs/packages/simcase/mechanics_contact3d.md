@@ -1,4 +1,4 @@
-# Frictionless contact of 3D bodies (`mechanics.contact3d`)
+# Contact of 3D bodies, frictionless or with Coulomb friction (`mechanics.contact3d`)
 
 **English** | [한국어](../../locales/ko/pages/packages/simcase/mechanics_contact3d.md)
 
@@ -7,7 +7,9 @@
 `mechanics.contact3d` solves small-strain contact without friction between the separate bodies of one `3d`
 component, or between a body and a rigid plane or sphere. The solve is
 [`galerkin.contact3d.solve_frictionless_contact_3d`](../galerkin/contact3d.md): linear tetrahedra, mortar
-segment-to-segment coupling and an active set. It is the kind `mechanics_nonlinear3d`, beside
+segment-to-segment coupling and an active set. With a `friction_coefficient` the solve is
+[`solve_frictional_contact_3d`](../galerkin/contact3d.md#coulomb-friction) along a load path
+([Coulomb friction](#coulomb-friction)). It is the kind `mechanics_nonlinear3d`, beside
 [`mechanics.plasticity3d`](mechanics_plasticity3d.md), whose geometry, supports and `prescribed_displacement` it
 shares. Studio does not open this kind.
 
@@ -53,13 +55,15 @@ result.summary()["contact"]["ball"]                   # force, area, largest pre
 | `contact.<pair>.master` | a boundary of another body (elastic–elastic) |
 | `contact.<pair>.rigid_plane` | `{"point": [L, L, L], "normal": [n, n, n], "displacement"?: [L, L, L]}`: the normal points out of the rigid body toward the slave (it is scaled to length 1) |
 | `contact.<pair>.rigid_sphere` | `{"center": [L, L, L], "radius": L, "displacement"?: [L, L, L]}` |
+| `physics.<name>.friction_coefficient`, `contact.<pair>.friction_coefficient` | a bare number ≥ 0 for every pair, and for one pair (overriding it); either makes the run frictional ([Coulomb friction](#coulomb-friction)) |
+| `physics.<name>.load_factors` | with friction only: the load path, 1 to 200 finite factors; absent: `[1]` |
 | `mesh.element_size` | required |
 
 Each pair gives exactly one of `master`, `rigid_plane` and `rigid_sphere` (none: `E-KEY-MISSING`; two:
 `E-CONTRACT`). A rigid surface's `displacement` is a translation (absent: it stays). Refused by name:
-`element_order` (linear tetrahedra only), `load_factors` and `load_steps` (one solve), `friction_coefficient`
-(frictionless), `yield_stress`, E and ν on the physics entry, `force`, `gravitational_acceleration`, `plane`,
-`absolute_pressure` (`E-ABSOLUTE-AS-LOAD`) and every heat key.
+`element_order` (linear tetrahedra only), `load_steps` (give `load_factors` with friction), `load_factors` without
+a friction coefficient (a frictionless run is one solve), `yield_stress`, E and ν on the physics entry, `force`,
+`gravitational_acceleration`, `plane`, `absolute_pressure` (`E-ABSOLUTE-AS-LOAD`) and every heat key.
 
 `simcase.contact3d_supports`, `simcase.check_contact3d` and `simcase.solve_contact3d` work as the
 `mechanics.plasticity3d` helpers do.
@@ -98,6 +102,50 @@ Refusals of the solve: galerkin's `ContactConvergenceError` (the active set does
 revisits a set) → `E-DOMAIN` at `physics.<name>.contact`; its `ValueError` (master projections that overlap on a
 slave face, …) → `E-CONTRACT` there; a result that is not finite → `E-DOMAIN`.
 
+## Coulomb friction
+
+```json
+"physics": {"indent": {"type": "mechanics.contact3d",
+  "supports": {"left": "roller", "bottom": "roller", "z0": "roller"},
+  "contact": {"ball": {"slave": "z1", "rigid_sphere": {"center": ["0 mm", "0 mm", "54 mm"], "radius": "50 mm",
+                                                       "displacement": ["0 mm", "0 mm", "-0.02 mm"]}}},
+  "friction_coefficient": 0.5,
+  "load_factors": {"values": [0.25, 0.5, 0.75, 1, 0.5]}}}
+```
+
+A `friction_coefficient` on the physics entry or on any pair makes the run frictional; a pair without one takes the
+entry's, or 0 when the entry gives none. Without any, the run is the frictionless one above, unchanged.
+
+`load_factors` is the load path: at the factor s every traction, gauge pressure, body force, prescribed displacement
+and rigid-surface displacement is s times its document value, so the path above presses the sphere in four steps and
+lifts it halfway back. Each factor is one `ContactLoadStep3D`; slip is measured from the previous factor's converged
+state, so the result depends on the path. Factors may decrease (unloading) and need not end at 1. Separate stages
+(press, then shear) are not one factor times the loads and cannot be written.
+
+The run makes the checks before the solve above, builds one step per factor and calls
+`solve_frictional_contact_3d(steps, friction_coefficient=[one value per pair])`. A document run and the direct call
+give byte-identical results. galerkin's `ContactConvergenceError` (a step's Newton iteration does not settle within
+50 iterations) is `E-DOMAIN` at `physics.<name>.contact`, naming the load factor of that step; its other
+`ValueError` is `E-CONTRACT` there.
+
+The result is `mechanics.contact3d-friction-result-v1`, layout `contact3d-friction-p1-node-tet-regions-v1`: the
+arrays of the frictionless layout at the last factor, except that `displacement` and `reaction_force` are given at
+every factor, and these:
+
+| Array | Shape | Unit | |
+|---|---|---|---|
+| `load_factor` | (K,) | 1 | the document's factors |
+| `displacement`, `reaction_force` | (K, N, 3) | m, N | at every factor (time axis `load_factor`); the last row is the end of the path |
+| `contact_state` | (M,) | | at the last factor: 0 open, 1 stick, 2 slip (`contact_active` is 1 when not open) |
+| `contact_normal` | (M, 3) | 1 | galerkin's nodal unit normal, out of the slave |
+| `tangential_traction` | (M, 3) | Pa | the nodal tangential multiplier: the friction traction on the slave is Σ λ_T,j φ_j |
+| `slip` | (M, 3) | m | the slave's tangential motion relative to the master, summed over the path |
+
+The summary adds `load_factors`; per pair `friction_coefficient`, `stick_area`, `maximum_tangential_traction`,
+`stick_nodes` and `slip_nodes`; and `steps` (per factor: the Newton iterations, the complementarity residual and per
+pair the contact force and the stick and slip counts). The example path above: 145 multiplier nodes, 3, 10, 49, 12
+and 22 Newton iterations; the 49 of the third step is near the engine's limit of 50.
+
 ## Results
 
 `mechanics.contact3d-result-v1`, layout `contact3d-p1-node-tet-regions-v1`.
@@ -121,8 +169,8 @@ quarter's contact force 9.478 N, the bodies balanced to 4 × 10⁻¹⁴ N.
 
 ## Validation
 
-Criteria were registered before the implementation (2026-12-19). Tests:
-`tests/simcase/test_mechanics_contact3d.py` (34 tests, about 12 s at one thread).
+Criteria were registered before the implementation (2026-12-19), those of friction before its implementation the
+same day. Tests: `tests/simcase/test_mechanics_contact3d.py` (48 tests, about 19 s at one thread).
 
 | | Check | Criterion | Measured |
 |---|---|---|---|
@@ -136,6 +184,14 @@ Criteria were registered before the implementation (2026-12-19). Tests:
 | H1 | Hertz: the contact radius from the area, sqrt(4A/π), within 2h of Hertz's radius (3PR/(4E*))^(1/3) for the measured force P | ≤ 2h at h = a/2 (test), a/3, a/4 (study) | 0.084 h, 0.048 h, 0.090 h |
 | H2 | the relative L2 difference between the multipliers and Hertz's profile p₀ sqrt(1 − r²/a²) at the slave nodes with r < a (study) | falls from a/2 to a/4 | 0.80, 0.60, 0.49 |
 | — | refusals by name, value and on the mesh, before the solve; the engine's errors mapped | code and path | met |
+| F-I1 | the example with friction 0.5 along [0.25, 0.5, 0.75, 1, 0.5] against `solve_frictional_contact_3d` called by the test with the steps it builds itself; also on the read-back | SHA-256 of every array of every step equal | equal |
+| F-I2 | the same in mm and in m: displacement, pressure, tangential traction, slip | ≤ 1e-10 relative | 0 (identical) |
+| F-A1 | a 6 × 5 × 3 mm block (E 1 GPa, ν 0.3, μ 0.3) on a rigid plane, its top moved by s(D_t, 0, −D_n) with D_n = 3 µm and the exact side tractions, at s = 0.5 and 1: below the threshold D_t* = μ(λ + 2G)D_n/G (D_t = 0.99 D_t*) every node sticks; displacement, stress, pressure, tangential traction and zero slip of the uniform state | ≤ 1e-9 | 1.4e-13 |
+| F-A2 | the same at 1.01 D_t*, 30° from x: every node slips, \|λ_T\| = μλ_N, slip s(\|D_t\| − D_t*) along the shear | ≤ 1e-9 | 1.5e-13 |
+| F-L1 | friction 0 (one factor) against the frictionless document: displacement and pressure, same active set | ≤ 1e-10 | 4.4e-15 |
+| F-P1 | F-A2 with 0.1 on the entry and 0.3 on the pair against 0.3 on the entry | every array bit-identical | identical |
+| — | documents without friction: every array and the summary of 26 runs against the code before the key | SHA-256 equal | 26/26, with the Haswell and SkylakeX OpenBLAS kernels |
+| — | friction refusals by name (`load_factors` without friction, `load_steps`, negative coefficients, 0, more than 200 or non-finite factors) and the frictional engine's errors mapped; `simcase fix` writes `"0.3"` as `0.3` (bit-identical run); `simcase explain` lists both coefficients (unit 1) and `load_factors` | code and path | met |
 
 Recorded, not a criterion (a separate study run at the three sizes, one thread): the total force at δ = 0.02 mm against the half-space
 Hertz force (4/3) E* R^(1/2) δ^(3/2) = 29.30 N was 37.91, 36.57 and 35.91 N at h = a/2, a/3, a/4 (1.29, 1.25 and
@@ -146,9 +202,14 @@ sizes took 1.8, 4.3 and 28.6 s and at most 780 MiB. H1 has little power at h = a
 
 ## Limitations
 
-- The engine's limits apply ([contact](../galerkin/contact3d.md#limits)): no friction, small strain and small
+- The engine's limits apply ([contact](../galerkin/contact3d.md#limits)): small strain and small
   sliding (the pairing is made once in the reference configuration), no self contact, P1 only, a body must be held
   without contact, the peak pressure converges slowly.
+- With friction, the engine's limits also apply ([Coulomb friction](../galerkin/contact3d.md#coulomb-friction)): one
+  coefficient for stick and slip, Coulomb per node, a Newton iteration that is not globally convergent (a step that
+  does not settle is refused; more load factors can help), and a spurious friction traction on nonmatching meshes.
+  The document checks above are uniform states on a rigid plane; partial slip (Cattaneo–Mindlin) is checked only in
+  the engine.
 - A rigid sphere needs a plane slave face normal to x, y or z; a rigid plane is a finite square sized from the slave.
   Other rigid shapes are not provided.
 - Hertz's half space is not a document (a finite block with held faces); the checks above compare the contact

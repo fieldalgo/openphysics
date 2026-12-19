@@ -17,6 +17,17 @@ check. Checks registered before the implementation (2026-12-19):
 - L3: C-A1 against ``mechanics.plasticity3d`` with sigma_y high and the same prescribed displacement (1e-9).
 - H1: at h = a/2, the contact radius from the area within 2h of Hertz's radius for the measured force.
 - Refusals before the solve, the engine's refusals mapped, saved files and helpers.
+
+Coulomb friction (``friction_coefficient``, ``load_factors``) routes to ``solve_frictional_contact_3d``. Checks
+registered before its implementation (2026-12-19, F in the registration of the friction and model keys):
+
+- F-I1: the example with friction 0.5 along [0.25, 0.5, 0.75, 1, 0.5] against the engine called by this test with the
+  steps it builds itself: SHA-256 of every array of every step equal; also on the read-back. F-I2: mm and m, 1e-10.
+- F-A1, F-A2: a block pressed and sheared on a rigid plane, its exact uniform stick (0.99 of the threshold) and slip
+  (1.01, 30 degrees from x) states at both load factors, 1e-9.
+- F-L1: friction 0 against the frictionless document, 1e-10. F-P1: a pair's coefficient overrides the entry's.
+- F-R: the refusals by name; F-X: explain, fix and the saved files.
+The ``friction_coefficient`` row of REFUSED was removed with the key's introduction (registered).
 """
 import copy
 import hashlib
@@ -33,8 +44,8 @@ if not meshloom.kernel_available():
 
 import galerkin.contact3d  # noqa: E402
 from galerkin import Mesh3D  # noqa: E402
-from galerkin.contact3d import (ContactConvergenceError, ContactPair3D, ElasticBody3D, RigidSurface3D,  # noqa: E402
-                                solve_frictionless_contact_3d)
+from galerkin.contact3d import (ContactConvergenceError, ContactLoadStep3D, ContactPair3D, ElasticBody3D,  # noqa: E402
+                                RigidSurface3D, solve_frictional_contact_3d, solve_frictionless_contact_3d)
 from simcase import (Document, DocumentError, build_thermal3d_mesh, check_contact3d, contact3d_supports,  # noqa: E402
                      mesh3d_from_arrays, mesh3d_to_arrays, run, solve_contact3d)
 
@@ -117,6 +128,7 @@ def no_solve(monkeypatch):
     def boom(*args, **kwargs):
         raise AssertionError("a solve ran")
     monkeypatch.setattr(galerkin.contact3d, "solve_frictionless_contact_3d", boom)
+    monkeypatch.setattr(galerkin.contact3d, "solve_frictional_contact_3d", boom)
 
 
 @pytest.fixture(scope="module")
@@ -284,7 +296,6 @@ REFUSED = [
     ("element_order", 2, "E-CONTRACT", "linear tetrahedra"),
     ("load_factors", [1], "E-CONTRACT", "no load path"),
     ("load_steps", 2, "E-CONTRACT", "no load path"),
-    ("friction_coefficient", 0.3, "E-CONTRACT", "frictionless"),
     ("yield_stress", "1 MPa", "E-CONTRACT", "mechanics.plasticity3d"),
     ("youngs_modulus", "1 GPa", "E-CONTRACT", "materials.<m>"),
     ("force", ["0 N", "0 N", "1 N"], "E-CONTRACT", "point loads"),
@@ -414,3 +425,253 @@ def test_the_helpers_answer_as_run_and_refuse_other_types():
     for fn in (contact3d_supports, check_contact3d):
         err = _refusal(lambda fn=fn: fn(other, back))
         assert err.code == "E-CONTRACT" and "mechanics.contact3d document" in str(err)
+
+
+# ----------------------------------------------------------------------------- Coulomb friction (F in the registration)
+
+PATH = [0.25, 0.5, 0.75, 1.0, 0.5]
+
+
+def _friction_sha(r):
+    parts = []
+    for step in r.steps:
+        parts += [np.asarray(x) for field in (step.displacement, step.strain, step.stress, step.applied_force,
+                                              step.reaction_force, step.contact_force) for x in field]
+        for c in step.contact:
+            parts += [c.nodes, c.coordinates, c.normal, c.contact_pressure, c.tangential_traction, c.weighted_gap, c.gap,
+                      c.weighted_slip_increment, c.slip_increment, c.slip, c.state, c.contact_force, c.contact_area,
+                      c.stick_area]
+        parts += [step.iterations, step.complementarity_residual]
+    return _sha(*parts, r.friction_coefficient)
+
+
+@pytest.fixture(scope="module")
+def friction_example():
+    return run(Document.from_dict(block(friction_coefficient=0.5, load_factors={"values": PATH})), verbose=False)
+
+
+def test_fi1_the_frictional_example_equals_the_direct_engine_call_bit_for_bit(friction_example):
+    data = block(friction_coefficient=0.5, load_factors={"values": PATH})
+    mesh = build_thermal3d_mesh(data)
+    faces = np.asarray(mesh.tagged_faces["z1"])
+    held = {}
+    for tag, c in ROLLERS.items():
+        for n in np.unique(mesh.tagged_faces[tag]):
+            held[(int(n), c)] = 0.0
+    body_mesh = Mesh3D(mesh.nodes, mesh.tets, regions=mesh.regions, region_names=list(mesh.region_names),
+                       tagged_faces={**{k: v for k, v in mesh.tagged_faces.items() if k != "z1"}, "slave": faces})
+    nodes, tri = cap(np.asarray(mesh.nodes)[np.unique(faces)], 0.0005, (0.0, 0.0, 0.054), R)
+    steps = []
+    for s in PATH:
+        body = ElasticBody3D(body_mesh, youngs_modulus={"polymer": E}, poisson_ratio={"polymer": NU},
+                             prescribed_displacement={k: s * v for k, v in sorted(held.items())},
+                             body_force_density=None, traction=None)
+        sphere = RigidSurface3D(nodes, tri, prescribed_displacement=[s * 0.0, s * 0.0, s * -DELTA])
+        steps.append(ContactLoadStep3D([body], [ContactPair3D((0, "slave"), sphere)]))
+    direct = solve_frictional_contact_3d(steps, friction_coefficient=[0.5])
+    assert _friction_sha(friction_example.engine) == _friction_sha(direct)
+    back = mesh3d_from_arrays(mesh3d_to_arrays(mesh, data), data)
+    again = solve_contact3d(Document.from_dict(data), back, verbose=False)
+    assert _friction_sha(again.engine) == _friction_sha(direct)
+
+
+def test_fi2_the_frictional_body_in_metres_gives_the_same_fields(friction_example):
+    data = in_metres(block(friction_coefficient=0.5, load_factors={"values": PATH}))
+    metres = run(Document.from_dict(data), verbose=False)
+    a, b = metres.contact_arrays(), friction_example.contact_arrays()
+    assert _rel(metres.arrays()["displacement"], friction_example.arrays()["displacement"]) <= 1e-10
+    for key in ("contact_pressure", "tangential_traction", "slip"):
+        assert _rel(a[key], b[key]) <= 1e-10, key
+
+
+#: the block of F-A1 and F-A2: 6 mm x 5 mm x 3 mm on a rigid plane at z = 0, mu 0.3, D_n 0.003 mm
+FA_E, FA_NU, FA_MU, FA_H, FA_DN = 1.0e9, 0.3, 0.3, 3e-3, 3e-6
+FA_G = FA_E / (2 * (1 + FA_NU))
+FA_LAM = FA_E * FA_NU / ((1 + FA_NU) * (1 - 2 * FA_NU))
+FA_THRESHOLD = FA_MU * (FA_LAM + 2 * FA_G) * FA_DN / FA_G          # D_t*: 1.05 D_n
+
+
+def sheared_block(ratio, angle_deg, mu=FA_MU, pair_mu=None, factors=(0.5, 1.0)):
+    """The F-A document at |D_t| = ratio D_t* along angle_deg from x, with the exact side tractions of the uniform
+    state at load factor 1 (stick below the threshold, slip above it)."""
+    d = np.array([math.cos(math.radians(angle_deg)), math.sin(math.radians(angle_deg))])
+    dt = ratio * FA_THRESHOLD
+    eps = -FA_DN / FA_H
+    shear = FA_G * min(dt, FA_THRESHOLD) / FA_H                      # sigma_tz at load factor 1
+    sxx, sxz, syz = float(FA_LAM * eps), float(shear * d[0]), float(shear * d[1])
+    ux, uy = float(dt * d[0]), float(dt * d[1])
+
+    def pa(v):
+        return f"{v!r} Pa"
+    entry = {"type": "mechanics.contact3d",
+             "prescribed_displacement": {"z1": {"x": f"{ux!r} m", "y": f"{uy!r} m",
+                                                "z": f"{-FA_DN!r} m"}},
+             "traction": {"left": [pa(-sxx), pa(0.0), pa(-sxz)], "right": [pa(sxx), pa(0.0), pa(sxz)],
+                          "bottom": [pa(0.0), pa(-sxx), pa(-syz)], "top": [pa(0.0), pa(sxx), pa(syz)]},
+             "contact": {"base": {"slave": "z0", "rigid_plane": {"point": ["0 mm", "0 mm", "0 mm"],
+                                                                 "normal": [0, 0, 1]}}},
+             "load_factors": {"values": list(factors)}}
+    if mu is not None:
+        entry["friction_coefficient"] = mu
+    if pair_mu is not None:
+        entry["contact"]["base"]["friction_coefficient"] = pair_mu
+    return {"openphysics": "0.3", "name": "sheared block",
+            "geometry": {"version": 1, "components": {"block": {
+                "dimension": "3d", "length_unit": "mm",
+                "domain": {"xmin": 0, "xmax": 6, "ymin": 0, "ymax": 5, "zmin": 0, "zmax": 3},
+                "background": {"material": None},
+                "features": [{"name": "block", "type": "layers", "z0": 0,
+                              "layers": [{"name": "body", "thickness": 3, "material": "m"}]}]}}},
+            "materials": {"m": {"youngs_modulus": "1 GPa", "poisson_ratio": 0.3}},
+            "physics": {"shear": entry}, "mesh": {"element_size": "1 mm"}}, d, dt
+
+
+def check_uniform_step(result, k, s, d, dt, slipping):
+    """Step k (load factor s) of an F-A run against the exact uniform state."""
+    step = result.engine.steps[k]
+    c = step.contact[0]
+    slip_total = s * (dt - FA_THRESHOLD) * d if slipping else np.zeros(2)
+    x = np.asarray(result.mesh.nodes)
+    z = x[:, 2] / FA_H
+    u = np.zeros_like(x)
+    u[:, :2] = slip_total + np.outer(z, s * dt * d - slip_total)
+    u[:, 2] = -s * FA_DN * z
+    got = np.asarray(result.history[k].displacement)
+    assert np.max(np.abs(got - u)) <= 1e-9 * np.max(np.abs(u))
+    eps = -s * FA_DN / FA_H
+    tau = FA_G * (s * dt - np.linalg.norm(slip_total)) / FA_H
+    sigma = np.diag([FA_LAM * eps, FA_LAM * eps, (FA_LAM + 2 * FA_G) * eps])
+    sigma[0, 2] = sigma[2, 0] = tau * d[0]
+    sigma[1, 2] = sigma[2, 1] = tau * d[1]
+    stress = np.asarray(result.history[k].stress)
+    assert np.max(np.abs(stress - sigma)) <= 1e-9 * np.max(np.abs(sigma))
+    pressure = -(FA_LAM + 2 * FA_G) * eps
+    assert np.all(np.asarray(c.state) == (2 if slipping else 1))
+    assert np.max(np.abs(np.asarray(c.contact_pressure) - pressure)) <= 1e-9 * pressure
+    traction = np.zeros(3)
+    traction[:2] = -tau * d                                            # on the slave: sigma . (-e_z)
+    assert np.max(np.abs(np.asarray(c.tangential_traction) - traction)) <= 1e-9 * pressure
+    if slipping:
+        assert np.max(np.abs(np.linalg.norm(np.asarray(c.tangential_traction), axis=1) - FA_MU * pressure)) \
+            <= 1e-9 * pressure
+    slip = np.zeros(3)
+    slip[:2] = slip_total
+    scale = np.linalg.norm(slip_total) if slipping else dt
+    assert np.max(np.abs(np.asarray(c.slip) - slip)) <= 1e-9 * scale
+
+
+@pytest.mark.parametrize("ratio,angle,slipping", [(0.99, 0.0, False), (1.01, 30.0, True)], ids=["fa1-stick", "fa2-slip"])
+def test_fa_the_sheared_block_takes_the_exact_uniform_states(ratio, angle, slipping):
+    data, d, dt = sheared_block(ratio, angle)
+    result = run(Document.from_dict(data), verbose=False)
+    for k, s in enumerate((0.5, 1.0)):
+        check_uniform_step(result, k, s, d, dt, slipping)
+    c = result.contact_arrays()
+    assert np.all(c["contact_state"] == (2 if slipping else 1)) and np.all(c["contact_active"] == 1)
+    # post hoc (after error injection E4 passed): the saved arrays are those of the last load factor, against the
+    # closed form there, not against the result's own contact property
+    slip = np.zeros(3)
+    slip[:2] = (dt - FA_THRESHOLD) * d if slipping else 0.0
+    assert np.max(np.abs(c["slip"] - slip)) <= 1e-9 * (np.linalg.norm(slip) if slipping else dt)
+    pressure = (FA_LAM + 2 * FA_G) * FA_DN / FA_H
+    assert np.max(np.abs(c["contact_pressure"] - pressure)) <= 1e-9 * pressure
+    assert result.arrays()["displacement"].shape == (2, result.mesh.num_nodes, 3)
+
+
+def test_fl1_friction_zero_gives_the_frictionless_solution(example):
+    zero = run(Document.from_dict(block(friction_coefficient=0)), verbose=False)
+    a, b = zero.contact_arrays(), example.contact_arrays()
+    assert _rel(zero.solid.displacement, example.displacement) <= 1e-10
+    assert _rel(a["contact_pressure"], b["contact_pressure"]) <= 1e-10
+    assert np.array_equal(a["contact_active"], b["contact_active"])
+
+
+def test_fp1_a_pair_coefficient_overrides_the_entry(tmp_path):
+    over = run(Document.from_dict(sheared_block(1.01, 30.0, mu=0.1, pair_mu=0.3)[0]), verbose=False)
+    plain = run(Document.from_dict(sheared_block(1.01, 30.0)[0]), verbose=False)
+    a, b = over.arrays(), plain.arrays()
+    assert a.keys() == b.keys() and all(_sha(a[k]) == _sha(b[k]) for k in a)
+    assert over.summary()["contact"]["base"]["friction_coefficient"]["value"] == 0.3
+
+
+FRICTION_REFUSALS = [
+    (dict(load_factors={"values": [0.5, 1]}), "E-CONTRACT", "physics.indent.load_factors", "no load path"),
+    (dict(friction_coefficient=0.3, load_steps=2), "E-CONTRACT", "physics.indent.load_steps", "give load_factors"),
+    (dict(friction_coefficient=-0.1), "E-DOMAIN", "physics.indent.friction_coefficient", ">= 0"),
+    (dict(contact=_ball(friction_coefficient=-0.1)), "E-DOMAIN", "physics.indent.contact.ball.friction_coefficient",
+     ">= 0"),
+    (dict(friction_coefficient=0.3, load_factors={"values": []}), "E-DOMAIN", "physics.indent.load_factors",
+     "1 to 200"),
+    (dict(friction_coefficient=0.3, load_factors={"values": [1] * 201}), "E-DOMAIN", "physics.indent.load_factors",
+     "1 to 200"),
+]
+
+
+@pytest.mark.parametrize("physics,code,path,words", FRICTION_REFUSALS,
+                         ids=[str(i) for i in range(len(FRICTION_REFUSALS))])
+def test_fr_friction_refusals_by_name(physics, code, path, words, no_solve):
+    err = _refusal(lambda: run(Document.from_dict(block(**physics)), verbose=False))
+    assert (err.code, err.path) == (code, path)
+    assert words in str(err) and str(err).count(path) == 1
+
+
+def test_fr_a_nonfinite_load_factor_is_refused(no_solve):
+    data = block(friction_coefficient=0.3, load_factors={"values": [0.5, 1]})
+    doc = Document.from_dict(data)
+    doc.si["physics"]["indent"]["load_factors"] = [0.5, float("nan")]
+    err = _refusal(doc.validate)
+    assert (err.code, err.path) == ("E-DOMAIN", "physics.indent.load_factors") and "finite" in str(err)
+
+
+def test_fr_the_frictional_engine_refusals_are_mapped(monkeypatch):
+    def settle(*args, **kwargs):
+        raise ContactConvergenceError("step 1: the frictional Newton iteration did not settle within 50 iterations",
+                                      ())
+    monkeypatch.setattr(galerkin.contact3d, "solve_frictional_contact_3d", settle)
+    data = block(friction_coefficient=0.3, load_factors={"values": [0.5, 0.75]})
+    err = _refusal(lambda: run(Document.from_dict(data), verbose=False))
+    assert (err.code, err.path) == ("E-DOMAIN", "physics.indent.contact")
+    assert "does not settle at load factor 0.75" in str(err)
+
+    def other(*args, **kwargs):
+        raise ValueError("step 1: contact pairs must have the structure of step 0")
+    monkeypatch.setattr(galerkin.contact3d, "solve_frictional_contact_3d", other)
+    err = _refusal(lambda: run(Document.from_dict(data), verbose=False))
+    assert (err.code, err.path) == ("E-CONTRACT", "physics.indent.contact") and "structure of step 0" in str(err)
+
+
+def test_fx_validate_explain_fix_and_the_saved_files(friction_example, tmp_path, capsys):
+    from simcase.cli import main
+    data = sheared_block(0.99, 0.0)[0]
+    data["physics"]["shear"]["friction_coefficient"] = "0.3"
+    data["physics"]["shear"]["contact"]["base"]["friction_coefficient"] = 0.3
+    path = tmp_path / "shear.json"
+    path.write_text(json.dumps(data, indent=1), encoding="utf-8")
+    assert main(["fix", "--in-place", str(path)]) == 0
+    fixed = json.loads(path.read_text(encoding="utf-8"))
+    assert fixed["physics"]["shear"]["friction_coefficient"] == 0.3
+    assert main(["validate", str(path)]) == 0
+    capsys.readouterr()
+    assert main(["explain", "--json", str(path)]) == 0
+    rows = {r["path"]: r for r in json.loads(capsys.readouterr().out)}
+    for key in ("physics.shear.friction_coefficient", "physics.shear.contact.base.friction_coefficient"):
+        assert (rows[key]["value"], rows[key]["unit"]) == (0.3, "1"), key
+    assert rows["physics.shear.load_factors"]["value"] == [0.5, 1.0]
+    written = sheared_block(0.99, 0.0, pair_mu=0.3)[0]
+    a = run(Document.from_dict(fixed), verbose=False).arrays()
+    b = run(Document.from_dict(written), verbose=False).arrays()
+    assert a.keys() == b.keys() and all(_sha(a[k]) == _sha(b[k]) for k in a)
+    out = Path(friction_example.save(tmp_path / "out"))
+    summary = json.loads((out / "summary.json").read_text(encoding="utf-8"))
+    assert summary["result_format"] == "mechanics.contact3d-friction-result-v1"
+    assert summary["field_layout"] == "contact3d-friction-p1-node-tet-regions-v1"
+    assert summary["load_factors"] == PATH and len(summary["steps"]) == len(PATH)
+    assert summary["contact"]["ball"]["friction_coefficient"]["value"] == 0.5
+    m = len(friction_example.contact[0].nodes)
+    with np.load(out / "fields.npz") as z:
+        assert z["displacement"].shape == (len(PATH), friction_example.mesh.num_nodes, 3)
+        assert z["reaction_force"].shape == (len(PATH), friction_example.mesh.num_nodes, 3)
+        assert z["load_factor"].shape == (len(PATH),)
+        for key in ("tangential_traction", "slip", "contact_normal"):
+            assert z[key].shape == (m, 3), key
+        assert z["contact_state"].shape == (m,)

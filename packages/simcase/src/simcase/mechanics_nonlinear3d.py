@@ -11,7 +11,9 @@ loads, in load steps, by ``galerkin.hyperelasticity3d.solve_neo_hookean_3d``. It
 "neo_hookean" | "mooney_rivlin" | "ogden", ...}) chooses the law instead, solved by ``solve_hyperelastic_3d``.
 
 ``mechanics.contact3d`` solves frictionless small-strain contact between the separate bodies of the mesh, or between
-a body and a rigid plane or sphere, by ``galerkin.contact3d.solve_frictionless_contact_3d`` (P1).
+a body and a rigid plane or sphere, by ``galerkin.contact3d.solve_frictionless_contact_3d`` (P1). With a
+``friction_coefficient`` (on the physics entry, or on a pair) it solves Coulomb frictional contact along
+``load_factors`` by ``galerkin.contact3d.solve_frictional_contact_3d``.
 
 Geometry, mesh routes, boundary names, supports and the load rules are those of ``mechanics.elasticity3d``
 (``simcase.mechanics3d``), whose helpers this module calls. The types here add ``prescribed_displacement``
@@ -42,6 +44,8 @@ FIELD_LAYOUT_HYPER_P2 = "hyperelasticity3d-p2-node-tet-regions-v1"
 CONTACT = "mechanics.contact3d"
 RESULT_FORMAT_CONTACT = "mechanics.contact3d-result-v1"
 FIELD_LAYOUT_CONTACT = "contact3d-p1-node-tet-regions-v1"
+RESULT_FORMAT_FRICTION = "mechanics.contact3d-friction-result-v1"
+FIELD_LAYOUT_FRICTION = "contact3d-friction-p1-node-tet-regions-v1"
 #: the most contact pairs one document gives
 MAXIMUM_CONTACT_PAIRS = 16
 #: displacement unknowns of a contact document: the engine factors the free stiffness of every body once and keeps a
@@ -144,6 +148,19 @@ CONTACT_FIELDS = {
 }
 
 
+FRICTION_FIELDS = {
+    **{k: v for k, v in CONTACT_FIELDS.items() if k not in ("displacement", "reaction_force")},
+    "load_factor": ("load_factor", "load_steps", None, None),
+    # at every load factor (the last row is the end of the path); the other fields at the end of the path
+    "displacement": ("displacement", "load_steps_nodes", "load_factor", ["x", "y", "z"]),
+    "reaction_force": ("reaction_force", "load_steps_nodes", "load_factor", ["x", "y", "z"]),
+    "contact_state": (None, "contact_nodes", None, None),
+    "contact_normal": (None, "contact_nodes", None, ["x", "y", "z"]),
+    "tangential_traction": ("contact_pressure", "contact_nodes", None, ["x", "y", "z"]),
+    "slip": ("gap", "contact_nodes", None, ["x", "y", "z"]),
+}
+
+
 def _refuse(message, path=None, code="E-CONTRACT"):
     raise DocumentError(message, path=path, code=code)
 
@@ -232,12 +249,13 @@ def _slots_contact():
         return [obj("gauge_pressure"), q("gauge_pressure.*", "gauge_pressure"),
                 obj("contact", required=True), obj(c),
                 {"pattern": f"{p}.{c}.slave", "kind": "string", "required": True},
-                {"pattern": f"{p}.{c}.master", "kind": "string"}] + rigid
+                {"pattern": f"{p}.{c}.master", "kind": "string"},
+                q("friction_coefficient", "friction_coefficient", ("BD", "AV")),
+                q(f"{c}.friction_coefficient", "friction_coefficient", ("BD", "AV")),
+                q("load_factors", "load_path_factor", ("SL", "TA"))] + rigid
     return _rows(CONTACT, extra, {key: f"{CONTACT} takes it from materials.<m>" for key in ELASTIC_KEYS}
                  | {"element_order": f"{CONTACT} solves on linear tetrahedra; element_order 2 is not taken",
-                    "load_factors": f"{CONTACT} is one solve at the given loads; it takes no load path",
-                    "load_steps": f"{CONTACT} is one solve at the given loads; it takes no load path",
-                    "friction_coefficient": f"{CONTACT} is frictionless; friction is not taken",
+                    "load_steps": f"{CONTACT} takes no load path as load_steps; with friction, give load_factors",
                     "yield_stress": f"{CONTACT} is linear elastic; plasticity is mechanics.plasticity3d"})
 
 
@@ -498,6 +516,34 @@ def validate_contact3d(doc) -> None:
         rigid = entry.get(masters[0]) if masters[0] != "master" else None
         if rigid is not None and rigid.get("displacement") is not None:
             m3._vector3(rigid["displacement"], f"{where}.{masters[0]}.displacement", "displacement")
+    if p.get("load_factors") is not None:
+        where = f"{path}.load_factors"
+        if not frictional(p):
+            _refuse(f"{where}: a frictionless {CONTACT} is one solve at the given loads; it takes no load path (give "
+                    "friction_coefficient for a frictional load path)", where)
+        factors = load_factors(p)
+        if not 1 <= len(factors) <= MAXIMUM_LOAD_FACTORS:
+            _refuse(f"{where}: give 1 to {MAXIMUM_LOAD_FACTORS} load factors", where, "E-DOMAIN")
+        if not all(np.isfinite(factors)):
+            _refuse(f"{where}: every load factor must be finite", where, "E-DOMAIN")
+
+
+def frictional(p) -> bool:
+    """True when a ``mechanics.contact3d`` entry gives a friction coefficient, on itself or on a pair."""
+    return p.get("friction_coefficient") is not None or any(
+        e.get("friction_coefficient") is not None for e in (p.get("contact") or {}).values())
+
+
+def friction_coefficients(p) -> list:
+    """The coefficient of each pair in document order: the pair's, else the entry's, else 0."""
+    default = float(p["friction_coefficient"]) if p.get("friction_coefficient") is not None else 0.0
+    return [float(e["friction_coefficient"]) if e.get("friction_coefficient") is not None else default
+            for e in p["contact"].values()]
+
+
+def contact_load_factors(p) -> list:
+    """The load path of a frictional ``mechanics.contact3d`` entry: its load_factors, or [1.0]."""
+    return load_factors(p) if p.get("load_factors") is not None else [1.0]
 
 
 def hyper_steps(p):
@@ -925,12 +971,14 @@ def _body_of(bodies, nodes):
     return {owner[int(n)] for n in np.unique(nodes)}
 
 
-def contact_inputs(doc, mesh, built, route):
+def contact_inputs(doc, mesh, built, route, factors=None):
     """Everything a ``mechanics.contact3d`` run passes to the engine, built after the checks before the solve:
     ``(bodies [(tets, nodes)], galerkin ElasticBody3D list, ContactPair3D list, fixed, by_key, axes, rigid
-    {pair: (nodes, triangles)}, the global load mesh)``."""
+    {pair: (nodes, triangles)}, the global load mesh)``. With ``factors`` (a frictional run) the second item is the
+    list of ``ContactLoadStep3D``, one per factor s, in which every traction, body force, prescribed displacement and
+    rigid-surface displacement is s times the document's, and the third item is the pairs of the first step."""
     from galerkin import Mesh3D
-    from galerkin.contact3d import ContactPair3D, ElasticBody3D, RigidSurface3D
+    from galerkin.contact3d import ContactLoadStep3D, ContactPair3D, ElasticBody3D, RigidSurface3D
     name, p = next(iter(doc.si["physics"].items()))
     path = f"physics.{name}"
     m3.check_size(mesh, MAXIMUM_CONTACT_UNKNOWNS)
@@ -1027,25 +1075,39 @@ def contact_inputs(doc, mesh, built, route):
     for (node, comp), value in fixed.items():
         k = body_of_node[node]
         held[k][(int(node_maps[k][node]), comp)] = value
-    elastic = []
-    for k, sub in enumerate(sub_meshes):
-        mine = {tag: t for tag, t in traction.items() if tag in sub.tagged_faces}
-        elastic.append(ElasticBody3D(sub, youngs_modulus=m["youngs_modulus"], poisson_ratio=m["poisson_ratio"],
-                                     prescribed_displacement=dict(sorted(held[k].items())),
-                                     body_force_density=_body_force(p), traction=mine or None))
-    contact_pairs = []
-    for pair, entry in p["contact"].items():
-        slave_body = body_of_node[int(surfaces[(pair, "slave")][0, 0])]
-        if pair in rigid:
-            nodes, tri, shape = rigid[pair]
-            move = entry[shape].get("displacement")
-            contact_pairs.append(ContactPair3D((slave_body, f"contact:{pair}:slave"), RigidSurface3D(
-                nodes, tri, prescribed_displacement=None if move is None else [float(v) for v in move])))
-        else:
-            master_body = body_of_node[int(surfaces[(pair, "master")][0, 0])]
-            contact_pairs.append(ContactPair3D((slave_body, f"contact:{pair}:slave"),
-                                               (master_body, f"contact:{pair}:master")))
-    return bodies, elastic, contact_pairs, fixed, by_key, axes, rigid, load_mesh
+    body = _body_force(p)
+
+    def at(s):
+        """The bodies and pairs at load factor s; None is the document's loads as written (the frictionless run)."""
+        scale = (lambda v: v) if s is None else (lambda v: s * v)
+        elastic = []
+        for k, sub in enumerate(sub_meshes):
+            mine = {tag: t if s is None else [s * v for v in t] for tag, t in traction.items()
+                    if tag in sub.tagged_faces}
+            elastic.append(ElasticBody3D(sub, youngs_modulus=m["youngs_modulus"], poisson_ratio=m["poisson_ratio"],
+                                         prescribed_displacement={key: scale(v) for key, v in
+                                                                  sorted(held[k].items())},
+                                         body_force_density=None if body is None else [scale(v) for v in body],
+                                         traction=mine or None))
+        contact_pairs = []
+        for pair, entry in p["contact"].items():
+            slave_body = body_of_node[int(surfaces[(pair, "slave")][0, 0])]
+            if pair in rigid:
+                nodes, tri, shape = rigid[pair]
+                move = entry[shape].get("displacement")
+                contact_pairs.append(ContactPair3D((slave_body, f"contact:{pair}:slave"), RigidSurface3D(
+                    nodes, tri, prescribed_displacement=None if move is None else [scale(float(v)) for v in move])))
+            else:
+                master_body = body_of_node[int(surfaces[(pair, "master")][0, 0])]
+                contact_pairs.append(ContactPair3D((slave_body, f"contact:{pair}:slave"),
+                                                   (master_body, f"contact:{pair}:master")))
+        return elastic, contact_pairs
+
+    if factors is None:
+        elastic, contact_pairs = at(None)
+        return bodies, elastic, contact_pairs, fixed, by_key, axes, rigid, load_mesh
+    steps = [ContactLoadStep3D(*at(float(s))) for s in factors]
+    return bodies, steps, list(steps[0].contact_pairs), fixed, by_key, axes, rigid, load_mesh
 
 
 def run_contact3d(doc, verbose=True):
@@ -1082,6 +1144,8 @@ def _solve_contact(doc, mesh, route, built, t_mesh, verbose):
     from galerkin.contact3d import ContactConvergenceError, solve_frictionless_contact_3d
     name, p = doc.sole_physics()
     path = f"physics.{name}"
+    if frictional(next(iter(doc.si["physics"].values()))):
+        return _solve_friction(doc, mesh, route, built, t_mesh, verbose)
     doc.diagnostics.extend(t3.mesh_diagnostics(doc, mesh, route, built))
     t0 = time.perf_counter()
     bodies, elastic, pairs, fixed, by_key, axes, rigid, _load_mesh = contact_inputs(doc, mesh, built, route)
@@ -1109,6 +1173,52 @@ def _solve_contact(doc, mesh, route, built, t_mesh, verbose):
     forces = ", ".join(f"{pair} {np.linalg.norm(c.contact_force):.12g} N"
                        for pair, c in zip(p["contact"], solved.contact))
     printed = [doc.summary(), f"active-set iterations {solved.iterations}; contact force {forces}; "
+                              f"maximum_displacement {result.maximum_displacement:.12g} m"]
+    from .thermal import log_lines_03
+    result.log = log_lines_03(doc, printed)
+    if verbose:
+        print("\n".join(printed))
+    result.summary()
+    return result
+
+
+def _solve_friction(doc, mesh, route, built, t_mesh, verbose):
+    import re
+    from galerkin.contact3d import ContactConvergenceError, solve_frictional_contact_3d
+    name, p = next(iter(doc.si["physics"].items()))
+    path = f"physics.{name}"
+    doc.diagnostics.extend(t3.mesh_diagnostics(doc, mesh, route, built))
+    t0 = time.perf_counter()
+    factors = contact_load_factors(p)
+    bodies, steps, pairs, fixed, by_key, axes, rigid, _load_mesh = contact_inputs(doc, mesh, built, route, factors)
+    mu = friction_coefficients(p)
+    t_mesh += time.perf_counter() - t0
+    t0 = time.perf_counter()
+    nonfinite = f"{path}: the contact solve is not finite; check youngs_modulus, the loads and the displacements"
+    try:
+        solved = solve_frictional_contact_3d(steps, friction_coefficient=mu)
+    except ContactConvergenceError as exc:
+        found = re.match(r"step (\d+)", str(exc))
+        at = f" at load factor {factors[int(found.group(1))]:.12g}" if found else ""
+        _refuse(f"{path}.contact: the frictional contact solve does not settle{at} ({exc}); a body that slides far, "
+                "a surface much coarser than the other or a large step of the load path causes this: refine the mesh "
+                "or add load factors", f"{path}.contact", "E-DOMAIN")
+    except ValueError as exc:
+        text = str(exc)
+        if "nonfinite" in text or "floating-point range" in text or "not finite" in text:
+            _refuse(nonfinite, path, "E-DOMAIN")
+        raise DocumentError(f"{path}.contact: the contact solve failed: {text}", path=f"{path}.contact",
+                            code="E-CONTRACT") from exc
+    t_solve = time.perf_counter() - t0
+    result = FrictionalContact3DRunResult(doc, mesh, solved, bodies, pairs, rigid, route, by_key, axes,
+                                          {"mesh": t_mesh, "solve": t_solve}, built, factors)
+    with np.errstate(over="ignore", invalid="ignore"):
+        if not all(np.isfinite(np.asarray(a, dtype=float)).all() for a in result.arrays().values()):
+            _refuse(nonfinite, path, "E-DOMAIN")
+    last = solved.steps[-1]
+    forces = ", ".join(f"{pair} {np.linalg.norm(c.contact_force):.12g} N" for pair, c in zip(p["contact"], last.contact))
+    printed = [doc.summary(), f"load factors {len(factors)}; Newton iterations "
+                              f"{[int(s.iterations) for s in solved.steps]}; contact force at the end {forces}; "
                               f"maximum_displacement {result.maximum_displacement:.12g} m"]
     from .thermal import log_lines_03
     result.log = log_lines_03(doc, printed)
@@ -1510,6 +1620,120 @@ class Contact3DRunResult(_NonlinearResult):
         return result
 
 
+class FrictionalContact3DRunResult(Contact3DRunResult):
+    """The result of a frictional ``mechanics.contact3d`` run: galerkin's ``FrictionalContact3DResult`` (as
+    ``engine``), its last step mapped back to the mesh (``solid``), every step mapped (``history``) and the load
+    factors."""
+
+    result_format = RESULT_FORMAT_FRICTION
+    field_layout = FIELD_LAYOUT_FRICTION
+
+    def __init__(self, doc, mesh, solved, bodies, pairs, rigid, route, by_key, axes, timings, built, factors):
+        self.history = [_Mapped(mesh, step, bodies) for step in solved.steps]
+        self._base(doc, mesh, self.history[-1], route, by_key, axes, timings, built, None)
+        self.engine = solved
+        self.bodies = bodies
+        self.pairs = pairs
+        self.rigid = rigid
+        self.factors = [float(f) for f in factors]
+
+    @property
+    def contact(self):
+        """galerkin's ``FrictionalContactSurface3DResult`` of each pair at the last load factor, in document order."""
+        return self.engine.steps[-1].contact
+
+    @property
+    def load_factor(self):
+        return np.asarray(self.factors, dtype=float)
+
+    def contact_arrays(self):
+        parts = {k: [] for k in ("ids", "pair", "state", "pressure", "gap", "normal", "traction", "slip")}
+        for k, (c, pr) in enumerate(zip(self.contact, self.pairs)):
+            nodes = self.bodies[pr.slave[0]][1]
+            parts["ids"].append(nodes[np.asarray(c.nodes, dtype=int)])
+            parts["pair"].append(np.full(len(c.nodes), k))
+            parts["state"].append(np.asarray(c.state))
+            parts["pressure"].append(np.asarray(c.contact_pressure, dtype=float))
+            parts["gap"].append(np.asarray(c.gap, dtype=float))
+            parts["normal"].append(np.asarray(c.normal, dtype=float).reshape(-1, 3))
+            parts["traction"].append(np.asarray(c.tangential_traction, dtype=float).reshape(-1, 3))
+            parts["slip"].append(np.asarray(c.slip, dtype=float).reshape(-1, 3))
+
+        def cat(key, dtype, shape=(0,)):
+            return np.concatenate(parts[key]).astype(dtype) if parts[key] else np.zeros(shape, dtype)
+        state = cat("state", np.int8)
+        return {"contact_node_ids": cat("ids", np.int64), "contact_pair_index": cat("pair", np.int64),
+                "contact_active": (state > 0).astype(np.int8), "contact_state": state,
+                "contact_pressure": cat("pressure", float), "gap": cat("gap", float),
+                "contact_normal": cat("normal", float, (0, 3)), "tangential_traction": cat("traction", float, (0, 3)),
+                "slip": cat("slip", float, (0, 3))}
+
+    def arrays(self) -> dict:
+        out, ids, comps = self._mesh_arrays()
+        s = self.solid
+        out.update({"load_factor": self.load_factor,
+                    "displacement": np.array([h.displacement for h in self.history]),
+                    "reaction_force": np.array([h.reaction_force for h in self.history]),
+                    "strain": s.strain, "stress": s.stress,
+                    "von_mises_stress": np.asarray(self.von_mises_stress, dtype=float),
+                    "applied_force": s.applied_force, "contact_force": s.contact_force, **self.contact_arrays(),
+                    "prescribed_node_ids": ids, "prescribed_components": comps})
+        return out
+
+    def summary(self) -> dict:
+        from . import results_common
+        vo, ta = results_common.value_object, results_common.tagged_array
+        arrays = self.arrays()
+        result = self._envelope(CONTACT, FRICTION_FIELDS, arrays)
+        self._loads_summary(result)
+        _name, p = next(iter(self.doc.si["physics"].items()))
+        result["gauge_pressure"] = {t: vo(v, "gauge_pressure") for t, v in (p.get("gauge_pressure") or {}).items()}
+        result["bodies"] = [sorted({self.mesh.region_names[r] for r in np.asarray(self.mesh.regions)[tets].tolist()})
+                            for tets, _nodes in self.bodies]
+        result["load_factors"] = list(self.factors)
+        self._solid_summary(result, arrays)
+        del result["maximum_residual_force"]
+        s = self.solid
+        result["force_imbalance"] = ta((s.applied_force + s.reaction_force + s.contact_force).sum(axis=0),
+                                       "force_imbalance")
+        mu = friction_coefficients(p)
+        pairs = {}
+        for (pair, entry), c, pr, coefficient in zip(p["contact"].items(), self.contact, self.pairs, mu):
+            pressure = np.asarray(c.contact_pressure, dtype=float)
+            state = np.asarray(c.state)
+            item = {"slave": entry["slave"], "slave_body": int(pr.slave[0]),
+                    "friction_coefficient": vo(coefficient, "friction_coefficient")}
+            if pair in self.rigid:
+                nodes, tri, shape = self.rigid[pair]
+                item["master"] = shape
+                item["rigid_triangles"] = int(len(tri))
+            else:
+                item["master"] = entry["master"]
+                item["master_body"] = int(pr.master[0])
+            traction = np.linalg.norm(np.asarray(c.tangential_traction, dtype=float).reshape(-1, 3), axis=1)
+            item.update({"contact_force": ta(np.asarray(c.contact_force, dtype=float), "contact_force"),
+                         "contact_area": vo(float(c.contact_area), "contact_area"),
+                         "stick_area": vo(float(c.stick_area), "contact_area"),
+                         "maximum_contact_pressure": vo(float(pressure.max(initial=0.0)), "maximum_contact_pressure"),
+                         "maximum_tangential_traction": vo(float(traction.max(initial=0.0)),
+                                                           "maximum_contact_pressure"),
+                         "multiplier_nodes": int(len(c.nodes)), "active_nodes": int(np.count_nonzero(state > 0)),
+                         "stick_nodes": int(np.count_nonzero(state == 1)),
+                         "slip_nodes": int(np.count_nonzero(state == 2))})
+            pairs[pair] = item
+        result["contact"] = pairs
+        result["steps"] = [{"load_factor": vo(f, "load_factor"), "newton_iterations": int(step.iterations),
+                            "complementarity_residual": float(step.complementarity_residual),
+                            "contact": {pair: {"contact_force": ta(np.asarray(c.contact_force, dtype=float),
+                                                                   "contact_force"),
+                                               "stick_nodes": int(np.count_nonzero(np.asarray(c.state) == 1)),
+                                               "slip_nodes": int(np.count_nonzero(np.asarray(c.state) == 2))}
+                                        for pair, c in zip(p["contact"], step.contact)}}
+                           for f, step in zip(self.factors, self.engine.steps)]
+        results_common.dumps_summary(result)
+        return result
+
+
 def summary_contact3d(doc) -> str:
     doc.validate()
     from .thermal import _authored
@@ -1519,6 +1743,20 @@ def summary_contact3d(doc) -> str:
     pairs = "; ".join(f"{pair}: {e['slave']} against " + (e["master"] if e.get("master") else
                                                            "rigid plane" if e.get("rigid_plane") else "rigid sphere")
                       for pair, e in p["contact"].items())
+    if frictional(p):
+        mu = ", ".join(f"{pair} {v:.12g}" for pair, v in zip(p["contact"], friction_coefficients(p)))
+        factors = contact_load_factors(p)
+        return "\n".join([
+            f'{doc.si["name"]} (openphysics 0.3)',
+            f"  physics {name}: Coulomb frictional small-strain contact along {len(factors)} load factor(s), on a 3d "
+            "component",
+            f"  component {comp.name}: {len(comp.features)} feature(s), mesh route {route}; element_size "
+            f"{_authored(doc, 'mesh.element_size')}",
+            f"  supports {dict(p.get('supports') or {})}; prescribed_displacement "
+            f"{ {k: dict(v) for k, v in (p.get('prescribed_displacement') or {}).items()} }",
+            f"  contact {pairs}; friction_coefficient {mu}",
+            f"  load factors {factors}",
+            f"  result: {RESULT_FORMAT_FRICTION}; layout: {FIELD_LAYOUT_FRICTION}"])
     return "\n".join([
         f'{doc.si["name"]} (openphysics 0.3)',
         f"  physics {name}: frictionless small-strain contact, on a 3d component",
@@ -1585,7 +1823,8 @@ KIND = register(PhysicsKind(
     validate=_by_type(validate_plasticity3d, validate_hyperelasticity3d, validate_contact3d),
     run=_by_type(run_plasticity3d, run_hyperelasticity3d, run_contact3d),
     summary=_by_type(summary_plasticity3d, summary_hyperelasticity3d, summary_contact3d),
-    result_types=(Plasticity3DRunResult, Hyperelasticity3DRunResult, Contact3DRunResult), fresh_output=True,
+    result_types=(Plasticity3DRunResult, Hyperelasticity3DRunResult, Contact3DRunResult,
+                  FrictionalContact3DRunResult), fresh_output=True,
     stage_refusal="{stage} is an EM 2D stage; use run(document) for 3D mechanics",
     slots=_slots(), forms_03=frozenset({"v1"}), refuse_03=_refuse_03, geometry_3d=True))
 KINDS = (KIND,)
