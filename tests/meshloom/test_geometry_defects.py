@@ -22,8 +22,14 @@ facet, without coming near the limit.
   the Delaunay cavity could not be inserted, and the minimal cavity split that side alone,
   leaving a subfacet whose area is a rounding error. Such a point is now not inserted.
 - ``corner`` (a readiness-generator terrain): wall segments meeting at 0.57 and 0.67 degrees;
-  splitting towards the corner does not end, and points meet in doubles there. The error
-  ("subfacet ... is degenerate in doubles") now names the vertex and the angle.
+  splitting towards the corner does not end. Points used to meet in doubles there, ending in
+  "subfacet ... is degenerate in doubles" naming the vertex and the angle; since the size
+  floor (1e-9 of the bounding-box diagonal) splitting stops at the floor and the input
+  meshes, its smallest dihedral angle the input's 0.574 degrees.
+- ``prism33`` (a G1-P prism set, seed 33): meshed in 1.4 s before meshloom's points clear of
+  unsplit subfacets; with them, those points and the refinement they called for fed each other
+  (after 90 s 3,431 such points and 8,295 volume points). Their number is now bounded by the
+  boundary's points.
 - ``seed4``: failed with "subfacet ... is degenerate in doubles". Two subfacets of one wall
   share a circumcircle; the second's circumcentre came out a few ulps from the vertex the
   first had placed there, was inserted, and the skinny subfacets on that 1e-19 edge split
@@ -124,7 +130,9 @@ def run_child(name):
                                 max_points=case["max_points"])
         out = {"outcome": "mesh", "invalid": check(m, case), "regions": len(m["region_names"]),
                "min_dihedral": min_dihedral(m), "cap_targets": m["stats"]["cap_targets"],
-               "cap_removals": m["stats"]["cap_removals"]}
+               "cap_removals": m["stats"]["cap_removals"], "floor_skips": m["stats"]["floor_skips"],
+               "off_locked_points": m["stats"]["off_locked_points"], "volume_points": m["stats"]["volume_points"],
+               "boundary_points": len(case["points"]) + m["stats"]["segment_points"] + m["stats"]["facet_points"]}
     except RefineError as e:
         out = {"outcome": "RefineError", "msg": str(e)}
     except BaseException as e:  # anything else, panics included
@@ -154,6 +162,18 @@ def test_meshes(name):
     assert r["regions"] == len({n for _, n in CASES[name]["region_points"]}), r
 
 
+def test_points_clear_of_subfacets_do_not_feed_refinement():
+    # the counts, not the time, are the check: 436 volume points before those points existed,
+    # 8,295 (and growing) after 90 s with them bounded by the other points; the case's cap of
+    # 5,000 points turns such a runaway into a RefineError
+    r = outcome("prism33", LIMIT)
+    assert r["outcome"] == "mesh", r
+    assert r["invalid"] == "", r
+    assert r["regions"] == len({n for _, n in CASES["prism33"]["region_points"]}), r
+    assert r["off_locked_points"] <= 0.5 * r["boundary_points"], r
+    assert r["volume_points"] <= 2500, r
+
+
 def test_a_facet_point_on_an_edge_is_not_inserted_into_one_side():
     case, sha = on_edge_case()
     assert sha == ON_EDGE_SHA256, "the readiness generator changed: rebuild this case from the old commit"
@@ -170,13 +190,17 @@ def test_caps_between_nearly_flat_facets_are_removed():
     assert r["min_dihedral"] > 1.0, r
 
 
-def test_a_cascade_at_a_small_corner_names_the_vertex():
+def test_a_cascade_at_a_small_corner_stops_at_the_size_floor():
+    # until 2026-12-19 a RefineError naming input vertex 615, "the apex of a small input angle (its segments
+    # meet at 0.574 degrees at the least), met in doubles"; the size floor stops the cascade before that
     case, sha = corner_case()
     assert sha == CORNER_SHA256, "the readiness generator changed: rebuild this case from the old commit"
     r = outcome("corner", ERROR_LIMIT)
-    assert r["outcome"] == "RefineError", r
-    assert "points split towards input vertex 615, the apex of a small input angle (its segments meet at 0.574 " \
-           "degrees at the least), met in doubles" in r["msg"], r
+    assert r["outcome"] == "mesh", r
+    assert r["invalid"] == "", r
+    assert r["floor_skips"] >= 1, r
+    # no tetrahedron is better shaped than the input's angle at the corner, and none is worse
+    assert abs(r["min_dihedral"] - 0.574) < 5e-4, r
 
 
 @pytest.mark.parametrize("name, facet, edges", [

@@ -284,9 +284,11 @@ Since this stage the expected count is `6.3 × V / h³ + K × G`:
   section 8).
 - **K = 20** tetrahedra per unit of G. On X3 the meshed excess over the volume term is 26.9 to 29.1
   times G at h 8 to 20. Over the 271 meshes of the CAD tests and the registered corpus, K = 20 leaves
-  the 15 calibration meshes of version 12 section 15 at 0.79 to 1.85 times the count. The parts with
+  the 15 calibration meshes of version 12 section 15 at 0.79 to 1.85 times the count (on the kernel
+  before MQ4; 1.854 with it). The parts with
   small curved features (MQ, MF, T and X3) go from up to 101 times the count down to 0.55 to 1.66
-  times. The factor of version 12's calibrated estimate stays 1.85.
+  times. K leaves the factor of version 12's calibrated estimate at 1.85; the MQ4 mesher kernel
+  raised it to 1.86 (version 12 section 15).
 - **With `mesh_size` faces,** the fine triangles of such a face are counted by both G and the octree
   excess of version 6 section 8, so each body adds the larger of its own two excesses, not their sum:
   the count is `6.3 × V / h³ + Σ_b max(6.3 × E_b, K × G_b)`, with E_b the octree excess counted in body
