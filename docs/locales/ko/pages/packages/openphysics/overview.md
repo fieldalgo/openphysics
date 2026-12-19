@@ -34,7 +34,7 @@ openphysics                    # 브라우저에서 Studio 모델 작업 공간 
 - 예전 extra(`studio`, `export`, `rii`, `sipi`)도 계속 쓸 수 있지만, 이제는 더하는 것이 없습니다.
 - Studio 없이 라이브러리만 쓰려면 그 패키지만 따로 설치합니다(예: `pip install simcase`).
 
-어떤 설치도 Gmsh를 넣지 않습니다. `gmshio`는 Gmsh를 별도 프로그램으로 실행하므로, 필요하면 Gmsh 자체 라이선스에 따라 따로 설치하세요(예: `pip install gmsh`). 컴파일된 3D 메셔 `meshloom`은 지금은 따로 설치합니다.
+어떤 설치도 Gmsh를 넣지 않습니다. `gmshio`는 Gmsh를 별도 프로그램으로 실행하므로, 필요하면 Gmsh 자체 라이선스에 따라 따로 설치하세요(예: `pip install "gmsh<5"`). 컴파일된 3D 메셔 `meshloom`은 지금은 따로 설치합니다.
 
 각 패키지는 따로 설치할 수도 있습니다. 모든 이름의 `0.0.1`은 아무것도 설치하지 않는
 빈 이름 예약이었습니다.

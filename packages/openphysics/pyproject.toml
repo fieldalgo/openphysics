@@ -42,7 +42,7 @@ Issues = "https://github.com/fieldalgo/openphysics/issues"
 
 [project.optional-dependencies]
 # Kept for earlier commands: the base requirements already include them. Nothing
-# installs Gmsh: gmshio runs it as a separate program, installed on its own (pip install gmsh).
+# installs Gmsh: gmshio runs it as a separate program, installed on its own (pip install "gmsh<5").
 studio = ["simcase[studio]>=0.0.2,<0.1"]
 export = ["simcase[export]>=0.0.2,<0.1"]
 rii = ["physmat[rii]>=0.0.2,<0.1"]
