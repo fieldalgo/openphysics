@@ -335,6 +335,21 @@ def _neo_hookean_3d():
                                       traction={"x1": (1e3, 0., 0.)}, load_steps=1)
 
 
+def _hyperelastic_3d():
+    from galerkin.hyperelasticity3d import MooneyRivlin, solve_hyperelastic_3d
+    from galerkin.mesh3d import box_mesh
+    mesh = box_mesh(1, 1, 1, 1, 1, 1)
+    fixed = {(node, axis): 0.0 for node in mesh.boundary["x0"] for axis in range(3)}
+    return solve_hyperelastic_3d, dict(mesh=mesh, youngs_modulus=1e6, poisson_ratio=0.3,
+                                       prescribed_displacement=fixed, model=MooneyRivlin(c01_fraction=0.5),
+                                       body_force_density=(0., -1e3, 0.), traction={"x1": (1e3, 0., 0.)}, load_steps=1)
+
+
+def _mooney_rivlin():
+    from galerkin.hyperelasticity3d import MooneyRivlin
+    return MooneyRivlin, dict(c01_fraction=0.5)
+
+
 def _j2_plasticity_3d():
     from galerkin.mesh3d import box_mesh
     from galerkin.plasticity3d import solve_j2_plasticity_3d
@@ -1467,6 +1482,9 @@ STRING_CASES = {"galerkin.thermal:solve_steady_heat": _steady_heat,
                 "galerkin.contact3d:ElasticBody3D": _contact_body_3d,
                 "galerkin.contact3d:RigidSurface3D": _rigid_surface_3d,
                 "galerkin.hyperelasticity3d:solve_neo_hookean_3d": _neo_hookean_3d,
+                # compressible Mooney-Rivlin and Ogden models (2026-12-19)
+                "galerkin.hyperelasticity3d:solve_hyperelastic_3d": _hyperelastic_3d,
+                "galerkin.hyperelasticity3d:MooneyRivlin": _mooney_rivlin,
                 "galerkin.plasticity3d:solve_j2_plasticity_3d": _j2_plasticity_3d,
                 "galerkin.thermoelasticity:TemperatureSnapshot": _snapshot,
                 "galerkin.thermoelasticity:freeze_temperature": _freeze,

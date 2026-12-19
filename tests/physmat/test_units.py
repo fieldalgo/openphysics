@@ -1317,6 +1317,8 @@ PLASTICITY_DOCUMENT_MENUS = {"load_path_factor": ("1",)}
 HYPERELASTICITY_DOCUMENT_OUTPUT_ONLY = {"deformation_gradient": "1", "volume_ratio": "1",
                                         "first_piola_kirchhoff_stress": "Pa", "second_piola_kirchhoff_stress": "Pa"}
 HYPERELASTICITY_DOCUMENT_MENUS = {"load_step_count": ("1",)}
+# The registry addition of galerkin.hyperelasticity3d's compressible Mooney-Rivlin model (an api input).
+HYPERELASTIC_MODEL_MENUS = {"c01_fraction": ("1",)}
 # The registry addition of simcase's mechanics.contact3d documents: the contact outputs and the normal of a rigid
 # plane (a document key); gap gains the result place.
 CONTACT_DOCUMENT_OUTPUT_ONLY = {"contact_pressure": "Pa", "contact_force": "N", "contact_area": "m^2"}
@@ -1447,7 +1449,7 @@ def test_r11_every_menu_equals_the_design_table():
               PHASE_CHANGE_MENUS, PHASE_CHANGE_OUTPUT_ONLY, RANDOM_VIBRATION_MENUS, STRESS_OPTIC_MENUS,
               COHESIVE_MENUS, PLASTICITY_DOCUMENT_OUTPUT_ONLY, PLASTICITY_DOCUMENT_MENUS,
               HYPERELASTICITY_DOCUMENT_OUTPUT_ONLY, HYPERELASTICITY_DOCUMENT_MENUS, CONTACT_DOCUMENT_OUTPUT_ONLY,
-              CONTACT_DOCUMENT_MENUS)
+              CONTACT_DOCUMENT_MENUS, HYPERELASTIC_MODEL_MENUS)
     assert set().union(*tables) == set(BASES) and sum(len(t) for t in tables) == len(BASES)
     for base, menu in {**DESIGN_MENUS, **PHASE2_MENUS, **PHASE3_MENUS, **PHASE3_L3_MENUS,
                        **PHASE3_L3_RADIUS_MENUS, **GROUP_INDEX_MENUS, **PML_SEARCH_MENUS, **MAGNETOSTATICS_MENUS,
@@ -1459,7 +1461,8 @@ def test_r11_every_menu_equals_the_design_table():
                        **PLASTICITY_MENUS, **ADAPTIVE_MENUS, **TRANSFER_MENUS, **TOPOLOGY_MENUS,
                        **PHASE_CHANGE_MENUS, **RANDOM_VIBRATION_MENUS, **STRESS_OPTIC_MENUS,
                        **COHESIVE_MENUS, **PLASTICITY_DOCUMENT_MENUS,
-                       **HYPERELASTICITY_DOCUMENT_MENUS, **CONTACT_DOCUMENT_MENUS}.items():
+                       **HYPERELASTICITY_DOCUMENT_MENUS, **CONTACT_DOCUMENT_MENUS,
+                       **HYPERELASTIC_MODEL_MENUS}.items():
         want = menu + ((CANONICAL_ADDED[base],) if base in CANONICAL_ADDED else ())
         assert units.menu(base) == want, (base, units.menu(base), want)
     for base, unit in CANONICAL_ADDED.items():
@@ -1858,7 +1861,9 @@ def test_p2_names_are_legal_with_their_unit_and_places():
     # simcase's mechanics.contact3d documents add contact_pressure (with maximum_contact_pressure), contact_force and
     # contact_area (results) and normal_direction (document), and the result place of gap: 449 and 598 until then.
     assert units.quantity("gap").places == ("api", "result")
-    assert len(units._ENTRIES) == 453 and len(names) == 603
+    # galerkin.hyperelasticity3d's MooneyRivlin adds c01_fraction (api): 453 and 603 until then.
+    assert units.quantity("c01_fraction").places == ("api",) and units.quantity("c01_fraction").kind == "fraction"
+    assert len(units._ENTRIES) == 454 and len(names) == 604
 
 
 P3_L2_NAMES = {  # name: (canonical unit, places) for every name L2 commit 5 of the galerkin step makes legal

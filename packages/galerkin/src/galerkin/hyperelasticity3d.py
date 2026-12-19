@@ -1,6 +1,6 @@
 # Copyright 2026 Yongha Kim (FieldAlgo)
 # SPDX-License-Identifier: Apache-2.0
-"""Large-deformation static equilibrium of a compressible Neo-Hookean solid on tetrahedra in SI units.
+"""Large-deformation static equilibrium of a compressible hyperelastic solid on tetrahedra in SI units.
 
 Total Lagrangian: every quantity is measured on the reference (undeformed) mesh. The strain energy
 per unit reference volume is
@@ -8,15 +8,17 @@ per unit reference volume is
     W(F) = mu/2 (tr(F^T F) - 3) - mu ln J + lambda/2 (ln J)^2,    J = det F,
 
 with mu and lambda the Lame constants of the given Young's modulus and Poisson ratio, so a small
-deformation is the material of ``solve_elasticity_3d``. Linear tetrahedra (``Mesh3D``) take one
-point per element; straight-sided ten-node tetrahedra (``QuadraticMesh3D``) take the positive
-four-point degree-two rule. Loads are dead: they keep their reference direction and size, and
+deformation is the material of ``solve_elasticity_3d``. ``solve_hyperelastic_3d`` also takes a
+compressible Mooney-Rivlin (``MooneyRivlin``) or Ogden (``Ogden``) model with the same small-strain
+limit; its default is this Neo-Hookean law, run by the same code as ``solve_neo_hookean_3d``.
+Linear tetrahedra (``Mesh3D``) take one point per element; straight-sided ten-node tetrahedra
+(``QuadraticMesh3D``) take the positive four-point degree-two rule. Loads are dead: they keep their reference direction and size, and
 they all grow with one load factor from 0 to 1. Each load step is solved by Newton's method with
 the exact tangent, a backtracking line search and step halving. See
 docs/packages/galerkin/hyperelasticity3d.md.
 """
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from types import MappingProxyType
 
 import numpy as np
@@ -31,7 +33,8 @@ from .core.checks import refuse_live
 from .mesh3d import Mesh3D
 from .quadratic_mesh3d import QuadraticMesh3D
 
-__all__ = ["HyperelasticConvergenceError", "NeoHookean3DResult", "solve_neo_hookean_3d"]
+__all__ = ["HyperelasticConvergenceError", "MooneyRivlin", "NeoHookean", "NeoHookean3DResult", "Ogden",
+           "solve_hyperelastic_3d", "solve_neo_hookean_3d"]
 
 # The positive four-point degree-two rule of the quadratic elastic solver: barycentric points, equal weights.
 _GAUSS2 = (1 - 1 / np.sqrt(5)) / 4 + np.eye(4) / np.sqrt(5)
@@ -128,10 +131,190 @@ def neo_hookean_stress(deformation_gradient, shear_modulus, lame_parameter, *, t
     return energy, piola, a
 
 
+def _real(value, name):
+    if isinstance(value, (bool, np.bool_)) or not isinstance(value, (int, float, np.integer, np.floating)) \
+            or not np.isfinite(value):
+        raise ValueError(f"{name} must be a finite real number")
+    return float(value)
+
+
+@dataclass(frozen=True)
+class NeoHookean:
+    """W = mu/2 (tr C - 3) - mu ln J + lambda/2 (ln J)^2: the default model (``neo_hookean_stress``)."""
+
+
+@dataclass(frozen=True, kw_only=True)
+class MooneyRivlin:
+    """Compressible Mooney-Rivlin law with the small-strain limit of the linear material (mu, lambda).
+
+    With r = c01_fraction in [0, 1], C10 = (1 - r) mu/2, C01 = r mu/2 and lambda' = lambda - 4 C01,
+
+        W = C10 (I1 - 3) + C01 (I2 - 3) - 2 (C10 + 2 C01) ln J + lambda'/2 (ln J)^2,
+
+    I1 = tr C, I2 = (I1^2 - tr C^2)/2. It is stress free at F = I and linearises to mu = 2 (C10 + C01)
+    and lambda. r = 0 is the Neo-Hookean law, evaluated by the same operations. With C01 > 0,
+    lambda' must not be negative, i.e. nu >= r / (1 + 2 r) (ValueError otherwise). The material
+    function is ``mooney_rivlin_stress``; c01_fraction is keyword-only.
+    """
+
+    c01_fraction: float
+
+    def __post_init__(self):
+        refuse_text("c01_fraction", self.c01_fraction)
+        refuse_live(self.c01_fraction, "c01_fraction")
+        r = _real(self.c01_fraction, "c01_fraction")
+        if not 0 <= r <= 1:
+            raise ValueError("c01_fraction must lie in [0, 1]")
+        object.__setattr__(self, "c01_fraction", r)
+
+
+@dataclass(frozen=True)
+class Ogden:
+    """Compressible Ogden law with the small-strain limit of the linear material (mu, lambda).
+
+    terms is a sequence of 1 to 6 pairs (m_p, a_p) with a_p != 0 and m_p a_p > 0. The m_p are relative
+    weights: mu_p = s m_p mu with s = 2 / sum(m_p a_p), so sum(mu_p a_p)/2 = mu. With M = sum(mu_p) and
+    lambda_i the principal stretches,
+
+        W = sum_p mu_p/a_p (lambda_1^a_p + lambda_2^a_p + lambda_3^a_p - 3) - M ln J + lambda/2 (ln J)^2,
+
+    stress free at F = I and linearising to mu and lambda. One term (1, 2) is the Neo-Hookean law
+    (to rounding: it is evaluated through the eigendecomposition of C). The material function is
+    ``ogden_stress``.
+    """
+
+    terms: tuple
+    weights: tuple = field(init=False, repr=False)
+
+    def __post_init__(self):
+        if isinstance(self.terms, (str, bytes)) or not isinstance(self.terms, (Sequence, np.ndarray)):
+            raise ValueError("terms must be a sequence of (weight, exponent) pairs")
+        pairs = []
+        for term in self.terms:
+            if isinstance(term, (str, bytes)) or not isinstance(term, (Sequence, np.ndarray)) or len(term) != 2:
+                raise ValueError("each Ogden term must be a (weight, exponent) pair")
+            pairs.append((_real(term[0], "an Ogden weight"), _real(term[1], "an Ogden exponent")))
+        if not 1 <= len(pairs) <= 6:
+            raise ValueError("an Ogden model takes 1 to 6 terms")
+        for m, a in pairs:
+            if a == 0 or not m * a > 0:
+                raise ValueError("each Ogden term needs a nonzero exponent a_p and m_p a_p > 0")
+        scale = 2 / sum(m * a for m, a in pairs)
+        object.__setattr__(self, "terms", tuple(pairs))
+        object.__setattr__(self, "weights", tuple(scale * m for m, _ in pairs))
+
+
+def _mooney_rivlin_moduli(shear_modulus, lame_parameter, c01_fraction):
+    """2 C10, C01 and lambda' (Pa) for mu and lambda; refuses a negative lambda' when C01 > 0."""
+    mu = np.asarray(shear_modulus, dtype=float)
+    lam = np.asarray(lame_parameter, dtype=float)
+    r = c01_fraction
+    volumetric = lam - 2 * r * mu
+    if r > 0 and np.any(volumetric < 0):
+        raise ValueError(f"MooneyRivlin(c01_fraction={r:g}) needs lambda - 4 C01 >= 0, i.e. a Poisson ratio of at "
+                         f"least {r / (1 + 2 * r):.6g}")
+    return (1 - r) * mu, r * mu / 2, volumetric
+
+
+def mooney_rivlin_stress(deformation_gradient, shear_modulus, lame_parameter, c01_fraction, *, tangent=False):
+    """Energy density W (Pa), first Piola-Kirchhoff stress P (Pa) and optionally dP/dF (Pa) of ``MooneyRivlin``.
+
+    As ``neo_hookean_stress``; c01_fraction is r of ``MooneyRivlin(r)`` (not checked here beyond lambda' >= 0).
+    """
+    f = np.asarray(deformation_gradient, dtype=float)
+    two_c10, c01, volumetric = _mooney_rivlin_moduli(shear_modulus, lame_parameter, float(c01_fraction))
+    out = neo_hookean_stress(f, two_c10, volumetric, tangent=tangent)
+    # the I2 part C01 (I2 - 3 - 4 ln J); with C01 = 0 it adds exact zeros
+    j = np.linalg.det(f)
+    finv = np.linalg.inv(f)
+    finv_t = np.swapaxes(finv, -1, -2)
+    c = np.swapaxes(f, -1, -2) @ f
+    i1 = np.trace(c, axis1=-2, axis2=-1)
+    i2 = (i1 ** 2 - np.einsum("...ij,...ji->...", c, c)) / 2
+    c01 = np.broadcast_to(c01, j.shape)
+    energy = out[0] + c01 * (i2 - 3 - 4 * np.log(j))
+    k = c01[..., None, None]
+    piola = out[1] + k * (2 * (i1[..., None, None] * f - f @ c) - 4 * finv_t)
+    if not tangent:
+        return energy, piola
+    b = f @ np.swapaxes(f, -1, -2)
+    part = (4 * np.einsum("...iJ,...kL->...iJkL", f, f)
+            + 2 * i1[..., None, None, None, None] * np.einsum("ik,JL->iJkL", _EYE, _EYE)
+            - 2 * np.einsum("ik,...JL->...iJkL", _EYE, c)
+            - 2 * np.einsum("...iL,...kJ->...iJkL", f, f)
+            - 2 * np.einsum("...ik,JL->...iJkL", b, _EYE)
+            + 4 * np.einsum("...Li,...Jk->...iJkL", finv, finv))
+    return energy, piola, out[2] + k[..., None, None] * part
+
+
+def ogden_stress(deformation_gradient, shear_modulus, lame_parameter, model, *, tangent=False):
+    """Energy density W (Pa), first Piola-Kirchhoff stress P (Pa) and optionally dP/dF (Pa) of an ``Ogden`` model.
+
+    As ``neo_hookean_stress``. The isochoric-free part is tr g(C), g(c) = sum mu_p/a_p (c^(a_p/2) - 1), so
+    S = 2 g'(C) by the eigendecomposition of C; the tangent takes the divided differences of g' between
+    eigenvalues as c_b^(k-1) expm1(k L) / expm1(L), L = ln c_a - ln c_b, k = a_p/2 - 1 (k c_b^(k-1) at L = 0),
+    so equal and nearly equal stretches need no perturbation.
+    """
+    if not isinstance(model, Ogden):
+        raise TypeError("model must be an Ogden instance")
+    f = np.asarray(deformation_gradient, dtype=float)
+    mu = np.asarray(shear_modulus, dtype=float)
+    lam = np.asarray(lame_parameter, dtype=float)
+    j = np.linalg.det(f)
+    if not np.all(j > 0):
+        raise ValueError("the deformation gradient must have a positive determinant")
+    mu = np.broadcast_to(mu, j.shape)
+    lam = np.broadcast_to(lam, j.shape)
+    finv = np.linalg.inv(f)
+    finv_t = np.swapaxes(finv, -1, -2)
+    log_j = np.log(j)
+    values, q = np.linalg.eigh(np.swapaxes(f, -1, -2) @ f)               # (..., 3), (..., 3, 3)
+    log_c = np.log(values)
+    exponents = np.array([a for _, a in model.terms])
+    moduli = mu[..., None] * np.array(model.weights)                       # mu_p, (..., n)
+    total = moduli.sum(axis=-1)                                            # M
+    powers = np.exp(exponents / 2 * log_c[..., None])                      # c_a^(a_p/2), (..., 3, n)
+    energy = (np.sum(moduli / exponents * (powers.sum(axis=-2) - 3), axis=-1)
+              - total * log_j + lam / 2 * log_j ** 2)
+    g1 = np.sum(moduli[..., None, :] / 2 * powers / values[..., None], axis=-1)    # g'(c_a), (..., 3)
+    s_iso = 2 * np.einsum("...Ia,...a,...Ja->...IJ", q, g1, q)
+    piola = f @ s_iso + ((lam * log_j - total)[..., None, None]) * finv_t
+    if not tangent:
+        return energy, piola
+    k = exponents / 2 - 1                                                  # (n,)
+    diff = log_c[..., :, None] - log_c[..., None, :]                       # (..., 3, 3)
+    lk = diff[..., None] * k
+    same = diff[..., None] == 0
+    with np.errstate(divide="ignore", invalid="ignore"):
+        ratio = np.where(same, k, np.expm1(lk) / np.where(same, 1.0, np.expm1(diff[..., None])))
+    base = np.exp((k - 1) * log_c[..., None, :, None])                     # c_b^(k-1), (..., 1, 3, n)
+    gamma = np.sum(moduli[..., None, None, :] / 2 * base * ratio, axis=-1)
+    gamma = (gamma + np.swapaxes(gamma, -1, -2)) / 2
+    fq = f @ q
+    a = (np.einsum("ik,...JL->...iJkL", _EYE, s_iso)
+         + 2 * np.einsum("...ab,...ia,...Jb,...ka,...Lb->...iJkL", gamma, fq, q, fq, q, optimize=True)
+         + 2 * np.einsum("...ab,...ia,...Jb,...La,...kb->...iJkL", gamma, fq, q, q, fq, optimize=True)
+         + lam[..., None, None, None, None] * np.einsum("...Ji,...Lk->...iJkL", finv, finv)
+         + (total - lam * log_j)[..., None, None, None, None] * np.einsum("...Li,...Jk->...iJkL", finv, finv))
+    return energy, piola, a
+
+
+def _stress_function(model):
+    """The material function of a model; None runs ``neo_hookean_stress`` itself (the default path)."""
+    if model is None or type(model) is NeoHookean:
+        return neo_hookean_stress
+    if isinstance(model, MooneyRivlin):
+        r = model.c01_fraction
+        return lambda f, mu, lam, *, tangent=False: mooney_rivlin_stress(f, mu, lam, r, tangent=tangent)
+    if isinstance(model, Ogden):
+        return lambda f, mu, lam, *, tangent=False: ogden_stress(f, mu, lam, model, tangent=tangent)
+    raise TypeError("model must be None, NeoHookean(), MooneyRivlin(...) or Ogden(...)")
+
+
 class _Solid:
     """Reference geometry, integration points, material and dead loads of one mesh."""
 
-    def __init__(self, mesh, youngs_modulus, poisson_ratio, body_force_density, traction):
+    def __init__(self, mesh, youngs_modulus, poisson_ratio, body_force_density, traction, model=None):
         if isinstance(mesh, QuadraticMesh3D):
             linear, self.order = mesh.linear_mesh, 2
         elif isinstance(mesh, Mesh3D):
@@ -143,6 +326,9 @@ class _Solid:
         _, _, shear, lame = _elasticity3d.elastic_moduli(linear, youngs_modulus, poisson_ratio)
         self.shear = np.broadcast_to(np.asarray(shear, dtype=float), (linear.num_tets,))
         self.lame = np.broadcast_to(np.asarray(lame, dtype=float), (linear.num_tets,))
+        self.stress = _stress_function(model)
+        if isinstance(model, MooneyRivlin):
+            _mooney_rivlin_moduli(self.shear, self.lame, model.c01_fraction)   # refuses lambda' < 0 before the solve
         self.tets = mesh.tets
         self.corners = linear.tets
         self.nodes = mesh.nodes
@@ -230,7 +416,7 @@ class _Solid:
             f = self.gradient(u, part)
             mu = np.broadcast_to(self.shear[part, None], f.shape[:2])
             lam = np.broadcast_to(self.lame[part, None], f.shape[:2])
-            out = neo_hookean_stress(f, mu, lam, tangent=tangent)
+            out = self.stress(f, mu, lam, tangent=tangent)
             w = self._weight(part)
             energy += float(np.sum(w * out[0]))
             local = np.einsum("tq,tqiJ,tqaJ->tai", w, out[1], self.grad[part])
@@ -256,7 +442,7 @@ class _Solid:
             f = self.gradient(u, part)
             mu = np.broadcast_to(self.shear[part, None], f.shape[:2])
             lam = np.broadcast_to(self.lame[part, None], f.shape[:2])
-            w_density, p = neo_hookean_stress(f, mu, lam)
+            w_density, p = self.stress(f, mu, lam)
             j = np.linalg.det(f)
             finv = np.linalg.inv(f)
             s = finv @ p
@@ -372,6 +558,23 @@ def solve_neo_hookean_3d(mesh, *, youngs_modulus, poisson_ratio, prescribed_disp
                          traction=None, load_steps=10, relative_tolerance=1e-10, iteration_limit=25):
     """Static large deformation of a compressible Neo-Hookean solid, in metres and SI units.
 
+    ``solve_hyperelastic_3d`` with its default model; see that function for every argument.
+    """
+    return solve_hyperelastic_3d(mesh, youngs_modulus=youngs_modulus, poisson_ratio=poisson_ratio,
+                                 prescribed_displacement=prescribed_displacement,
+                                 body_force_density=body_force_density, traction=traction, load_steps=load_steps,
+                                 relative_tolerance=relative_tolerance, iteration_limit=iteration_limit)
+
+
+def solve_hyperelastic_3d(mesh, *, youngs_modulus, poisson_ratio, prescribed_displacement, model=None,
+                          body_force_density=None, traction=None, load_steps=10, relative_tolerance=1e-10,
+                          iteration_limit=25):
+    """Static large deformation of a compressible hyperelastic solid, in metres and SI units.
+
+    model is None or NeoHookean() (the default compressible Neo-Hookean law), MooneyRivlin(r) or
+    Ogden(terms); every model linearises at F = I to the linear material of E and nu, and one model
+    applies to the whole mesh. The result is a NeoHookean3DResult whatever the model.
+
     mesh is a Mesh3D (linear tetrahedra) or a straight-sided QuadraticMesh3D. Give E in Pa and the
     Poisson ratio in (-1, 0.5), as scalars or mappings from region names; mu and lambda follow as in
     linear elasticity. prescribed_displacement maps (node, component) to the displacement in m at
@@ -405,7 +608,7 @@ def solve_neo_hookean_3d(mesh, *, youngs_modulus, poisson_ratio, prescribed_disp
         refuse_text(name, value)
         if not callable(value):
             refuse_live(value, name)
-    solid = _Solid(mesh, youngs_modulus, poisson_ratio, body_force_density, traction)
+    solid = _Solid(mesh, youngs_modulus, poisson_ratio, body_force_density, traction, model)
     fixed_map = _elasticity3d.constrained_dofs(mesh, prescribed_displacement)
     fixed = np.array(sorted(fixed_map), dtype=int)
     values = np.array([fixed_map[d] for d in fixed], dtype=float)
