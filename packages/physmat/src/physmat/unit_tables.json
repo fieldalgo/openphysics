@@ -2731,6 +2731,7 @@
   "box_size": "box_size",
   "buckling_displacement": "buckling_displacement",
   "bulk_modulus": "bulk_modulus",
+  "c01_fraction": "c01_fraction",
   "capacitance": "capacitance",
   "capacitance_per_depth": "capacitance_per_depth",
   "capacitance_per_length": "capacitance_per_length",
