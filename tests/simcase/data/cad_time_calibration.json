@@ -5,6 +5,7 @@
   "code": "claude/cad6c-solve-3 603ca9b31 plus the estimate route then uncommitted (cad_study.run unchanged by it); kernel and Python as for the memory runs",
   "worker": "built from 52dd4e13b's tools/studio_cad",
   "meshloom_kernel_sha256": "400c9e5d3941ac58",
+  "counts": "tetrahedra and nodes re-meshed on 2026-12-19 with the MQ4 meshloom kernel (sha256 896a5a61d0080ad6), the same worker, fixtures and sizes; the other fields of each run (estimate, peak_children_mb, seconds) are those measured with kernel 400c9e5d3941ac58 on the processor below, not measured again",
   "cpu": "Intel(R) Xeon(R) Processor @ 2.30GHz, family 6 model 173 stepping 1, 4 cores",
   "python": "3.12.3, numpy 2.5.4, scipy 1.18.1",
   "method": "one fresh process per run: cad_study.run of the run's study, wall time from the call to its record (the worker's replay, meshing and solve), 0.1 s resolution. transient_heat at 40 and 100 steps (end time 1 s per step); joule steady and transient (10 steps), thermo_structural with steady heat and with a 10-step transient heat study. The 66 runs of cad_memory_calibration.json give the base and the slopes; these runs give the step term and check the sum.",
@@ -44,7 +45,7 @@
    "kind": "transient_heat",
    "steps": 40,
    "estimate": 15120.0,
-   "tetrahedra": 17850,
+   "tetrahedra": 17849,
    "nodes": 4334,
    "seconds": 7.8,
    "solves": [
@@ -57,7 +58,7 @@
    "kind": "transient_heat",
    "steps": 100,
    "estimate": 15120.0,
-   "tetrahedra": 17850,
+   "tetrahedra": 17849,
    "nodes": 4334,
    "seconds": 8.7,
    "solves": [
@@ -70,8 +71,8 @@
    "kind": "transient_heat",
    "steps": 40,
    "estimate": 63000.0,
-   "tetrahedra": 55829,
-   "nodes": 12675,
+   "tetrahedra": 56023,
+   "nodes": 12700,
    "seconds": 19.3,
    "solves": [
     "transient_heat"
@@ -83,8 +84,8 @@
    "kind": "transient_heat",
    "steps": 100,
    "estimate": 63000.0,
-   "tetrahedra": 55829,
-   "nodes": 12675,
+   "tetrahedra": 56023,
+   "nodes": 12700,
    "seconds": 21.8,
    "solves": [
     "transient_heat"
@@ -110,8 +111,8 @@
    "kind": "joule",
    "steps": 0,
    "estimate": 63000.0,
-   "tetrahedra": 55829,
-   "nodes": 12675,
+   "tetrahedra": 56023,
+   "nodes": 12700,
    "seconds": 18.0,
    "solves": [
     "electric",
@@ -124,7 +125,7 @@
    "kind": "joule_transient",
    "steps": 10,
    "estimate": 15120.0,
-   "tetrahedra": 17850,
+   "tetrahedra": 17849,
    "nodes": 4334,
    "seconds": 9.2,
    "solves": [
@@ -152,8 +153,8 @@
    "kind": "thermo_structural",
    "steps": 0,
    "estimate": 63000.0,
-   "tetrahedra": 55829,
-   "nodes": 12675,
+   "tetrahedra": 56023,
+   "nodes": 12700,
    "seconds": 15.4,
    "solves": [
     "steady_heat",
@@ -166,7 +167,7 @@
    "kind": "thermo_transient",
    "steps": 10,
    "estimate": 15120.0,
-   "tetrahedra": 17850,
+   "tetrahedra": 17849,
    "nodes": 4334,
    "seconds": 8.1,
    "solves": [
