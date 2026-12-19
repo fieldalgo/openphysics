@@ -21,14 +21,15 @@ from .assembly3d import assemble_mass_3d
 from .core.checks import finite_scalar, real_array, refuse_live
 from .core.quadrature import triangle_symmetric_rule
 from .core import p1csr
-from .core.solve import DEFAULT_ORDERING, spd_options
+from .core.solve import DEFAULT_ORDERING, spd_factor
 
 
 def splu(operator, **options):
     """SuperLU's factor (``scipy.sparse.linalg.splu``); without options, those of a symmetric positive
-    definite matrix (``core.solve.spd_options``: a symmetric ordering, no pivoting). The one place this
+    definite matrix (``core.solve.spd_options``: a symmetric ordering, no pivoting), retried with SciPy's
+    default ordering and pivoting if exactly singular (``core.solve.spd_factor``). The one place this
     module factors, so that a caller can watch or replace it."""
-    return _scipy_splu(operator, **(options or spd_options()))
+    return _scipy_splu(operator, **options) if options else spd_factor(_scipy_splu, operator)
 from .core.tets import refuse_subnormal_volumes, tet_gradients as _tet_gradients
 from .mesh3d import Mesh3D
 from ._tetra_materials import region_property

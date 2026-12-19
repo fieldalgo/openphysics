@@ -50,9 +50,25 @@ def spd_options():
     return {"permc_spec": "MMD_AT_PLUS_A", "diag_pivot_thresh": 0.0, "options": {"SymmetricMode": True}}
 
 
+def spd_factor(factor, matrix):
+    """``factor(matrix, **spd_options())``; if SuperLU reports that factor exactly singular, the factor
+    with SciPy's default ordering and partial pivoting (``factor(matrix, permc_spec=DEFAULT_ORDERING)``).
+
+    Without pivoting, a matrix that is singular to working precision can meet an exactly zero pivot where
+    partial pivoting meets a rounding-sized one, depending on the platform's floating-point order (a
+    conductance of 1e300 over 1e-9 s on macOS arm64). The retry gives such a matrix the factor and the
+    refusals it had before the symmetric ordering; a RuntimeError from the retry propagates.
+    """
+    try:
+        return factor(matrix, **spd_options())
+    except RuntimeError:
+        return factor(matrix, permc_spec=DEFAULT_ORDERING)
+
+
 def spd_splu(matrix):
-    """SuperLU's factor of a symmetric positive definite CSC ``matrix`` with :func:`spd_options`."""
-    return splu(matrix, **spd_options())
+    """SuperLU's factor of a symmetric positive definite CSC ``matrix`` with :func:`spd_options`, retried
+    with SciPy's default ordering and pivoting if exactly singular (:func:`spd_factor`)."""
+    return spd_factor(splu, matrix)
 
 
 #: SciPy's own default column ordering, named where a factor keeps it explicitly
