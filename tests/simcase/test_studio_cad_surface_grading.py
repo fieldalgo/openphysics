@@ -15,7 +15,7 @@ from pathlib import Path
 import pytest
 
 sys.path.insert(0, str(Path(__file__).parent / "lib"))
-from cad_plc_v2 import Builder, single_box  # noqa: E402
+from cad_plc_v2 import Builder, add_box, single_box  # noqa: E402
 
 from simcase import TETRAHEDRA_PER_VOLUME  # noqa: E402
 from simcase.studio import cad_mesh  # noqa: E402
@@ -23,16 +23,18 @@ from simcase.studio import cad_mesh  # noqa: E402
 DOC = {"unit": "mm", "conditions": [], "bodies": []}
 
 
-def prism(n, r=5.0, height=10.0, layers=1, body="A"):
-    """A regular n-gon prism of circumradius ``r``: each cap a fan of n triangles about its centre,
-    the side ``layers`` rows of 2n right triangles (chord c by height / layers). Every facet is a
-    triangle, so the PLC's triangles are these. Returns the solid and its exact volume."""
-    b = Builder()
-    ring = lambda z: [(r * math.cos(2 * math.pi * i / n), r * math.sin(2 * math.pi * i / n), z) for i in range(n)]
+def prism(n, r=5.0, height=10.0, layers=1, body="A", builder=None, x0=0.0):
+    """A regular n-gon prism of circumradius ``r`` about the axis x = ``x0``, y = 0: each cap a fan of
+    n triangles about its centre, the side ``layers`` rows of 2n right triangles (chord c by height /
+    layers). Every facet is a triangle, so the PLC's triangles are these. Added to ``builder`` when one
+    is given. Returns the solid (or the builder) and the prism's exact volume."""
+    b = builder or Builder()
+    ring = lambda z: [(x0 + r * math.cos(2 * math.pi * i / n), r * math.sin(2 * math.pi * i / n), z)
+                      for i in range(n)]
     for z, flip, name in ((0.0, True, "start"), (height, False, "end")):
         pts = ring(z)
         for i in range(n):
-            tri = [(0.0, 0.0, z), pts[i], pts[(i + 1) % n]]
+            tri = [(x0, 0.0, z), pts[i], pts[(i + 1) % n]]
             b.facet(f"{body}/p/{name}", tri[::-1] if flip else tri)
     zs = [height * k / layers for k in range(layers + 1)]
     for k in range(layers):
@@ -46,8 +48,8 @@ def prism(n, r=5.0, height=10.0, layers=1, body="A"):
     volume = area_cap * height
     faces = [(f"{body}/p/start", area_cap, None), (f"{body}/p/end", area_cap, None),
              (f"{body}/p/side", n * chord * height, None)]
-    b.body(body, volume, (-r, -r, 0), (r, r, height), faces, seed=(0, 0, height / 2))
-    return b.solid(), volume
+    b.body(body, volume, (x0 - r, -r, 0), (x0 + r, r, height), faces, seed=(x0, 0, height / 2))
+    return (b if builder else b.solid()), volume
 
 
 def grading_of_prism(n, r, height, layers, h):
@@ -130,3 +132,27 @@ def test_a_mesh_size_face_adds_the_larger_excess(monkeypatch, size):
     assert octree > 0
     assert got == pytest.approx(base + max(octree, grading), rel=1e-12)
     assert (octree > grading) == (size < 1.0)  # both branches are taken
+
+
+def test_each_body_adds_the_larger_of_its_own_two_excesses(monkeypatch):
+    """Body A, a 10 x 10 x 5 box, has a mesh_size 0.15 face (its left side) and no grading (its
+    triangles are longer than h 4). Body B, the finely sampled prism 40 mm away, has grading and no
+    mesh_size face near it (the face's zone reaches 2 (4 - 0.15) = 7.7 mm). Each body adds the larger of
+    its own excesses: base + 6.3 E_A + K G_B. Taking the larger of the two totals instead would give
+    base + max(6.3 E_A, K G_B) and drop the smaller body's term (about 6 200 here)."""
+    n, layers, h = 64, 20, 4.0
+    b = Builder()
+    add_box(b, "A", (0, 0, 0), (10, 10, 5))
+    b, prism_volume = prism(n, layers=layers, body="B", builder=b, x0=50.0)
+    plc = cad_mesh.Plc(b.solid())
+    doc = dict(DOC, conditions=[dict(id="bc1", kind="mesh_size", size=0.15, faces=["A/box/left"], unresolved=[])])
+    sizes = cad_mesh.SizeField(doc, plc, h)
+    base = TETRAHEDRA_PER_VOLUME * (500 + prism_volume) / h ** 3
+    assert cad_mesh.surface_grading(plc, "A", h) == 0.0
+    grading_b = cad_mesh.SURFACE_GRADING_TETRAHEDRA * grading_of_prism(n, 5.0, 10.0, layers, h)
+    got = cad_mesh.estimate_tetrahedra(plc, sizes, limit=math.inf)
+    monkeypatch.setattr(cad_mesh, "SURFACE_GRADING_TETRAHEDRA", 0.0)
+    octree_a = cad_mesh.estimate_tetrahedra(plc, sizes, limit=math.inf) - base
+    assert octree_a > grading_b > 0
+    assert got == pytest.approx(base + octree_a + grading_b, rel=1e-12)
+    assert got - (base + max(octree_a, grading_b)) == pytest.approx(grading_b, rel=1e-12)

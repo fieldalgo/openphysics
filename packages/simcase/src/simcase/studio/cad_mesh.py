@@ -414,25 +414,26 @@ def estimate_tetrahedra(plc, sizes, limit=DEFAULT_ELEMENT_COUNT_LIMIT):
     so the excess 6.3 integral of (1 / size³ - 1 / s_b³) is integrated on an octree over that zone,
     each cell refined until its edge is no longer than the smallest size the field can take in it
     (the field changes by at most half the distance), and counted for the body that holds its centre.
-    The surface grading also counts the fine triangles of such a face, so the larger of the two
-    excesses is added, not their sum. The excess is never negative, so the integration stops as soon
-    as the total passes ``limit``."""
+    The surface grading also counts the fine triangles of such a face, so for each body the larger of
+    its two excesses is added, not their sum: base + sum over b of max(6.3 E_b, K G_b). The excesses
+    are never negative, so the integration stops as soon as the total passes ``limit``."""
     base = sum(TETRAHEDRA_PER_VOLUME * plc.measures[b]["volume"] / sizes.body_size(b) ** 3 for b in plc.bodies)
     # cad_document_v8.md section 7: a wall thinner than about the size has cells of about its thickness
     if base <= limit:
         base += sum(TETRAHEDRA_PER_VOLUME * thin_wall_excess(plc, b, sizes.body_size(b))[0] for b in plc.bodies)
     if base > limit:
         return base
-    grading = SURFACE_GRADING_TETRAHEDRA * sum(surface_grading(plc, b, sizes.body_size(b)) for b in plc.bodies)
+    grading = {b: SURFACE_GRADING_TETRAHEDRA * surface_grading(plc, b, sizes.body_size(b)) for b in plc.bodies}
     if not sizes.faces:
-        return base + grading
+        return base + sum(grading.values())
     largest = max(sizes.body_size(b) for b in plc.bodies)
     lo = np.min([plc.measures[b]["bbox"]["min"] for b in plc.bodies], axis=0) - 1e-9
     hi = np.max([plc.measures[b]["bbox"]["max"] for b in plc.bodies], axis=0) + 1e-9
     edge = float((hi - lo).max())
     centres = (lo + edge / 2)[None, :]
     surfaces = {b: plc.body_triangles(b) for b in plc.bodies}
-    excess = 0.0
+    excess = dict.fromkeys(plc.bodies, 0.0)
+    total = lambda: base + sum(max(TETRAHEDRA_PER_VOLUME * excess[b], grading[b]) for b in plc.bodies)
     while len(centres):
         half_diag = edge * math.sqrt(3) / 2
         field = sizes.faces_at(centres)
@@ -455,15 +456,15 @@ def estimate_tetrahedra(plc, sizes, limit=DEFAULT_ELEMENT_COUNT_LIMIT):
                     continue
                 inside = winding_inside(leaves[active], surfaces[b])
                 term = (1 / np.minimum(s_face[active][inside], s_b) ** 3 - 1 / s_b ** 3).mean(axis=1)
-                excess += float(edge ** 3 * term.sum())
-            if base + TETRAHEDRA_PER_VOLUME * excess > limit:
+                excess[b] += float(edge ** 3 * term.sum())
+            if total() > limit:
                 break
         if len(centres) * 8 > 50_000_000:
             raise ValueError("The mesh size field is too fine to estimate.")
         edge /= 2
         offsets = np.array([[i, j, k] for i in (-1, 1) for j in (-1, 1) for k in (-1, 1)]) * (edge / 2)
         centres = (centres[:, None, :] + offsets[None]).reshape(-1, 3)
-    return base + max(TETRAHEDRA_PER_VOLUME * excess, grading)
+    return total()
 
 
 def _exact_volume6(points):
