@@ -384,7 +384,8 @@ def thin_wall_excess(plc, body, size):
 #: sampled finer than the size (a curved face at the curve tolerance) keeps its boundary triangles, and
 #: the mesher grades the volume from them up to the size. Measured on X3 (NIST CTC-05) at h 8 to 20 mm:
 #: 26.9 to 29.1 tetrahedra per unit of G. Over the 271 meshes of the CAD tests and the registered
-#: corpus, 20 leaves the 15 calibration meshes at 0.79 to 1.85 times the estimate and brings the parts
+#: corpus, 20 leaves the 15 calibration meshes at 0.79 to 1.85 times the estimate (on the kernel before
+#: MQ4; 1.854 with it) and brings the parts
 #: with small curved features (MQ, MF, T, X3) from up to 101 times down to 0.55 to 1.66 times.
 SURFACE_GRADING_TETRAHEDRA = 20.0
 

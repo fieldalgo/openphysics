@@ -165,7 +165,7 @@ which the server computes before meshing. A point whose geometry does not change
 the others; the server may mesh it once and reuse the mesh, and each point still reports its mesh key.
 
 **Before meshing.** The expected tetrahedron count of version 6 section 8 is not the count meshing
-gives: on the 15 calibration meshes of section 15 meshing gave 0.79 to 1.85 times it, and over the whole
+gives: on the 15 calibration meshes of section 15 meshing gave 0.789 to 1.854 times it, and over the whole
 registered corpus 0.55 to 2.24 times ([stage 7c section 3.1](cad_stage7c.md#31-a-boundary-term-in-the-expected-tetrahedra)). Since stage 7c it adds
 a surface grading term, `K × G` ([stage 7c section 3.1](cad_stage7c.md#31-a-boundary-term-in-the-expected-tetrahedra)). Version 12 keeps that estimate for
 `CAD_MESH_LIMIT` (`reason` `elements` or `time`, versions 6 and 9) and adds a **calibrated estimate**: the
@@ -620,7 +620,7 @@ Added by the tracks as they land, in the order A, B, C, D.
   x = 0 faces: 66 runs, each run's peak resident memory read with `RUSAGE_CHILDREN` (at least the solve
   child's own high-water mark, so the fit is an upper bound) (heat and electric on main 6664fb8f,
   structural after the support-check fix 14b70379; `tests/simcase/data/cad_memory_calibration.json`).
-  Meshing gave 0.789 to 1.849 times the expected tetrahedra and 0.205 to 0.343 nodes per tetrahedron. In
+  Meshing gave 0.789 to 1.854 times the expected tetrahedra and 0.205 to 0.343 nodes per tetrahedron. In
   MB, with T the tetrahedra and N the nodes: `145 + k × T / 1000` (the base the server uses,
   `cad_limits.BASE_MB`; the slopes were fitted above a base of 115 MB, so the model is 30 MB above that
   fit), k 1.851 for steady heat, 2.493 for
@@ -653,7 +653,7 @@ Added by the tracks as they land, in the order A, B, C, D.
   tetrahedra or 100 steps, or on another processor.
 - **Surface grading term of the expected count (stage 7c section 3.1).** `K` in
   `6.3 × V / h³ + K × G`: 20 tetrahedra per unit of G. On X3 at h 8 to 20 the meshed excess is 26.9 to
-  29.1 times G. With 20 the 15 calibration meshes above stay at 0.79 to 1.85 times the count, so K
+  29.1 times G. With 20 the 15 calibration meshes above stay at 0.79 to 1.85 times the count (on the kernel before MQ4), so K
   does not raise the factor; the MQ4 mesher kernel does, to 1.86 (the memory model above). The coverage rule over the whole registered corpus, which two coarse plain boxes
   (2.21 and 2.24 times, without grading) would raise to about 2.36, is not applied yet; H4 at h 2 is
   also above the factor (1.92 times), and 12 meshes fall below 0.70 times (stage 7c section 3.1). With

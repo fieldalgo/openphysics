@@ -46,7 +46,7 @@ ITEM = 6534
 CORNERS = ("3393", "3410", "5903", "5919")
 CORNER_MIN_ANGLE = 10.0
 #: the band of meshed count over expected count measured on the calibration meshes (cad_limits,
-#: 0.789 to 1.849; the factor is its top). The expected count's surface grading term (cad_stage7c.md
+#: 0.789 to 1.854; the factor is its top, rounded up). The expected count's surface grading term (cad_stage7c.md
 #: section 3.1) brings X3 into it: 1.14 to 1.37 over h 8 to 20, against 1.88 to 9.78 without it.
 COUNT_BAND = (0.789, cad_limits.ESTIMATE_FACTOR)
 
