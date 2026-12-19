@@ -18,6 +18,7 @@ the other tetrahedra, which must be vacuum, are integrated with the Grundmann-Mo
 """
 import numpy as np
 import scipy.sparse as sp
+from scipy.sparse.linalg import splu as _splu
 
 from ._cavity_common import C0 as _C0
 from ._nedelec2_3d import TET_EDGES as _P2_EDGES, TET_FACES as _P2_FACES, VOLUME_POINTS as _P2_POINTS
@@ -28,6 +29,10 @@ from .core.tets import tet_gradients as _tet_gradients
 from .edge3d import assemble_curlcurl_3d as _assemble_curlcurl_3d, assemble_edge_mass_3d as _assemble_edge_mass_3d
 
 __all__ = ["PMLBox"]
+
+#: the largest backward error ||A x - b|| / (||A|| ||x|| + ||b||) (max norms) accepted from the symmetric-mode
+#: factor on its check solve; measured 8e-16 to 6e-15 on the PML and second-order cases
+SYMMETRIC_BACKWARD_ERROR = 1e-10
 
 _I = np.array([e[0] for e in _LOCAL_EDGES])
 _J = np.array([e[1] for e in _LOCAL_EDGES])
@@ -170,3 +175,36 @@ def nedelec2_system(space, k0, eps, layer):
     if np.any(eps.imag != 0.0):
         system = system - 1j * k0 * k0 * space.mass(eps.imag * keep)
     return (system + nedelec2_layer_matrix(space, k0, layer)).tocsr()
+
+
+def _pivots_accepted(lu):
+    """The pivot test of ``maxwell3d``: no pivot at rounding level of the largest."""
+    pivots = np.abs(lu.U.diagonal())
+    return bool(pivots.size) and pivots.min() > 1e3 * np.finfo(float).eps * pivots.max()
+
+
+def _backward_error(matrix, lu):
+    """Backward error of ``lu`` on A x = A v with v_k = exp(i k) (max norms); inf for a non-finite x."""
+    v = np.exp(1j * np.arange(matrix.shape[0]))
+    b = matrix @ v
+    x = lu.solve(b)
+    if not np.all(np.isfinite(x)):
+        return np.inf
+    scale = abs(matrix).sum(axis=1).max() * np.abs(x).max() + np.abs(b).max()
+    return float(np.abs(matrix @ x - b).max() / scale)
+
+
+def symmetric_factor(matrix):
+    """SuperLU's factor of a complex-symmetric CSC ``matrix`` in symmetric mode (diagonal pivots preferred,
+    threshold 0.01), or, when that factor meets an exact zero pivot (RuntimeError), fails the pivot test or
+    has a backward error above ``SYMMETRIC_BACKWARD_ERROR`` on its check solve, the factor with partial pivoting
+    in the same ordering. Without pivoting a matrix can meet a zero pivot on one platform's floating-point order
+    and not on another's. When the symmetric factor is accepted it is returned unchanged; a RuntimeError of the
+    partial-pivoting factor propagates."""
+    try:
+        lu = _splu(matrix, permc_spec="MMD_AT_PLUS_A", diag_pivot_thresh=0.01, options={"SymmetricMode": True})
+    except RuntimeError:
+        lu = None
+    if lu is not None and _pivots_accepted(lu) and _backward_error(matrix, lu) <= SYMMETRIC_BACKWARD_ERROR:
+        return lu
+    return _splu(matrix, permc_spec="MMD_AT_PLUS_A")
