@@ -27,6 +27,7 @@ references and fixed thresholds.
 | Quadratic (P2) electrostatics, planar, axisymmetric and in open space: capacitance at order 4 where boundaries are straight | `solve_electrostatics(..., element_order=2)`, `capacitance_matrix(..., element_order=2)` | [Contract and observed orders](electrostatics_p2.md) | — |
 | Quadratic (P2) steady heat, planar and axisymmetric, straight-sided or curved (isoparametric) along circles: L2 order 3 and H1 order 2 on curved boundaries | `solve_steady_heat(..., element_order=2, curved_edges=...)` | [Contract and validation](thermal_p2.md) | — |
 | Quadratic (P2) plane elasticity, plane strain or stress, straight-sided or curved (isoparametric) along circles: L2 order 3 and H1 order 2 on curved boundaries (Lamé, Kirsch, manufactured) | `solve_elasticity(..., element_order=2, curved_edges=...)` | [Contract and validation](elasticity_p2.md) | — |
+| User-defined linear PDEs as weak forms: P1/P2 scalar or vector fields on triangles and tetrahedra, mass, tensor diffusion, advection, reaction, Neumann/Robin and Dirichlet data; direct or AMG solve | `galerkin.weak_form.FunctionSpace`, `solve`, `assemble_matrix`, `assemble_vector` | [Contract and validation](weak_form.md) | — |
 | 3D electrostatics on P1 tetrahedra: conductors as node sets, charges in C, energy in J and the Maxwell capacitance matrix in F checked by the energy and charge routes, real or lossy complex permittivity | `galerkin.electrostatics3d.solve_electrostatics_3d`, `capacitance_matrix_3d` | [Contract and validation](electrostatics_3d.md) | — |
 | 3D electrostatics in open space: the mesh ends on a sphere and a Kelvin-transformed image ball carries the exterior exactly, `V -> 0` at infinity, charge at infinity reported | `galerkin.electrostatics3d_open.solve_electrostatics_3d_open`, `capacitance_matrix_3d_open`, `kelvin_image_mesh` | [Contract and validation](electrostatics_3d_open.md) | — |
 | 2D linear magnetostatics, planar `A_z` (per metre of depth) and axisymmetric `A_phi` (full revolution): `B`, `H`, energy and the inductance matrix checked by the energy and flux-linkage routes; flux walls, magnetic walls and region `mu_r`; nonlinear B-H curves by Newton with the incremental inductance | `galerkin.magnetostatics.solve_magnetostatics`, `inductance_matrix`, `incremental_inductance_matrix` | [Contract and validation](magnetostatics.md) | — |
@@ -184,6 +185,8 @@ src/galerkin/
   _p2_boundary.py # The P2 edge rule along quadratic edges and the essential data (node and tag keys) of the P2 heat and elasticity solves (package-private)
   _heat_p2.py     # The element_order=2 body of solve_steady_heat (package-private)
   _elasticity_p2.py # The element_order=2 body of solve_elasticity (package-private)
+  weak_form.py    # User-defined linear PDEs as weak forms: Lagrange P1/P2 spaces, terms, assembly and solve
+  _lagrange.py    # Lagrange P1/P2 bases, quadrature rules, DOF tables and boundary facets behind weak_form (package-private)
   _bh_laws.py       # The nonlinear B-H laws behind FrohlichBH and BHCurve, read by the 2D and 3D solves (package-private)
   stokes.py         # 2D steady Stokes flow (Taylor–Hood P2–P1)
   _stokes_common.py # The Taylor–Hood system (planar and axisymmetric), input checks and boundary flow and shear summaries behind stokes and navier_stokes (package-private)
@@ -462,6 +465,8 @@ project.
 [Quadratic (P2) steady heat, straight-sided or curved: scope, prescribed temperatures and validation](thermal_p2.md).
 
 [Quadratic (P2) plane elasticity, straight-sided or curved: Lamé, Kirsch and validation](elasticity_p2.md).
+
+[User-defined PDEs as weak forms: spaces, terms, solve and validation](weak_form.md).
 
 [3D electrostatics: conductors as node sets on tetrahedra, the capacitance matrix in F and faceted spheres under refinement](electrostatics_3d.md).
 
