@@ -136,12 +136,13 @@ the server.
 - **By kind.** The run, the check's `run` part and the mesh child look the document's kind up in one
   table (`simcase.studio.run_kinds.RUN_KINDS`): its record format, mesher and solver, and whether
   its solve runs in a child process. The table holds `thermal.steady3d`, `thermal.transient3d`,
-  `joule.steady3d` and `mechanics.thermoelastic3d`.
+  `joule.steady3d` and `mechanics.thermoelastic3d`, then `mechanics.elasticity3d`, `mechanics.modes3d`
+  and the [nonlinear solid kinds](#contact-plasticity-and-large-deformation).
   A document whose one physics entry is of another kind is refused before anything starts, by the
   check and by Run (400, `E-CONTRACT`): *Studio's 3D run does not take thermal.transient2d documents
-  yet; it takes joule.steady3d, mechanics.elasticity3d, mechanics.modes3d, mechanics.thermoelastic3d, thermal.steady3d, thermal.transient3d.* A `type` that is not a string is shown as JSON
+  yet; it takes joule.steady3d, mechanics.contact3d, mechanics.elasticity3d, mechanics.hyperelasticity3d, mechanics.modes3d, mechanics.plasticity3d, mechanics.thermoelastic3d, thermal.steady3d, thermal.transient3d.* A `type` that is not a string is shown as JSON
   (cut to 40 characters): *Studio's 3D run takes a physics type written as a name in quotes; this
-  entry's type is 5. It takes joule.steady3d, mechanics.elasticity3d, mechanics.modes3d, mechanics.thermoelastic3d, thermal.steady3d, thermal.transient3d.* A mesh-only document meshes with the
+  entry's type is 5. It takes joule.steady3d, mechanics.contact3d, mechanics.elasticity3d, mechanics.hyperelasticity3d, mechanics.modes3d, mechanics.plasticity3d, mechanics.thermoelastic3d, thermal.steady3d, thermal.transient3d.* A mesh-only document meshes with the
   `thermal.steady3d` mesher, as before.
 - **Two steps.** `mesh`: when the component's kept mesh has the same reuse key it is taken at once
   (`reused: true`, no process); otherwise it is the [Mesh](#mesh) job itself, in its child process
@@ -491,6 +492,58 @@ over, loads do not) or removes it.
 - **Words.** The two kinds' screen words are in English and Korean tables with the same keys; the
   screen shows the English ones.
 
+### Contact, plasticity and large deformation
+
+A `mechanics.contact3d`, `mechanics.plasticity3d` or `mechanics.hyperelasticity3d` document
+([contact](mechanics_contact3d.md), [plasticity](mechanics_plasticity3d.md) and
+[large deformation](mechanics_hyperelasticity3d.md) on a 3D component) runs through the same route, on the same
+kept mesh as the other kinds. None has a temperature: Studio writes its one physics entry as
+`physics.solid`. Each takes Structure's `supports` and `traction` (contact and plasticity also
+`gauge_pressure`), `body_force_density` and a `prescribed_displacement` ({boundary: {x?, y?, z?}}).
+
+- **Contact (`mechanics.contact3d`).** `contact` pairs: a slave boundary against a master boundary of
+  another body, or against a rigid plane or sphere. One solve at the given loads, so a field query
+  refuses `step`. Fields: Structure's, and per node `contact_pressure` (Pa, the default) and `gap` (m):
+  the engine's values at every pair's slave multiplier nodes (a node two pairs share takes the larger
+  pressure and the smaller gap) and 0 at every other node. Values: Structure's, then per pair its
+  slave, master, contact force, contact area, largest pressure and active and multiplier node counts;
+  the bodies, the force imbalance, the active-set iterations and the complementarity residual.
+- **Plasticity (`mechanics.plasticity3d`).** `load_factors` (required) and each material's
+  `yield_stress`, `isotropic_hardening_modulus` and `kinematic_hardening_modulus` (taken as 0 when
+  absent, and listed under `hardening_taken_as_zero`). Fields: Structure's,
+  `equivalent_plastic_strain` (the default) and `plastic_strain_xx` … `_xz`, per tetrahedron and
+  dimensionless (unit `1`). Values: Structure's, the largest equivalent plastic strain, the yielded
+  tetrahedra, the load factors as given, and one row per converged load factor (`steps`: its factor,
+  Newton updates, largest equivalent plastic strain and reaction force per support).
+- **Large deformation (`mechanics.hyperelasticity3d`).** `load_steps` or `load_factors`. The stress is
+  the Cauchy stress. Fields: Structure's, `stretch` (the largest principal stretch √λmax(FᵀF), the
+  default) and `volume_ratio` (J = det F), per tetrahedron and dimensionless. Values: Structure's, the
+  strain energy, the smallest and largest volume ratio and stretch, and one row per converged load
+  factor (`steps`: its factor, Newton updates and strain energy).
+- **Load steps.** A plasticity or large-deformation answer (`surface`, `cut`, `probe`, the CSV
+  exports) is of one converged load factor: `step`, 1 to the number of converged factors, the last
+  when none is named. The surface answer names `step`, `steps` and `load_factor`; a CSV export names
+  the step in a `# load step:` line. The displacement fields (and the equivalent plastic strain) are
+  kept at every step; any other field only at the end of the path, and is refused at another step
+  (*field: stress_xx is kept at the end of the load path only; ask for step 4*). A query refuses
+  `step` outside the range (*step: 1 to 4*), `step` on any kind without load steps (*step: a
+  mechanics.contact3d run has no load steps*), and `mode` on these three kinds.
+- **Records.** `mechanics-contact3d-run-v1`, `mechanics-plasticity3d-run-v1` and
+  `mechanics-hyperelasticity3d-run-v1` keep, at the end of the path, `u` per surface node and the von
+  Mises stress per surface triangle, as Structure's, and the kind's own field: `contact_pressure` per
+  surface node, `equivalent_plastic_strain` or `stretch` per surface triangle, each with its
+  `_min`/`_max`. Another step or field is answered by a run the server holds.
+- **Element order 2.** The node arrays of a ten-node result hold the corner nodes first: the surface,
+  cut and probe answer the corner values, linear in each tetrahedron, as for Structure.
+- **Identity with the engine.** The route's arrays equal `simcase.solve_<kind>` on the route's kept
+  mesh and `simcase.run` on the same document within 10⁻⁹ of each array's largest entry (bit for bit
+  in one process), and the CLI's `fields.npz` within the same bound.
+- **Refusals.** *Yield stress is missing for steel.*, and Structure's words for Young's modulus, the
+  Poisson ratio and loose supports; the engine's own words and path for every other key (a contact
+  `element_order` 2 or load path, a pressure on a large deformation, a plasticity document without
+  `load_factors`, a pair with two masters). A path past the limit load ends the run in the engine's
+  words, with its path (`physics.<name>.load_factors`); no result is kept.
+
 ## Cylinders and spheres
 
 A `3d` component whose cylinders or spheres are in one of meshloom's builder shapes (C4 a via
@@ -740,6 +793,12 @@ Pre-registered (fixed before measuring; never loosened):
 | E1 (structure) | card 1 (also at `physics.solid`), the E2 bar, card 1 with a gauge pressure and a body force, through the route | SHA-256 of u, σ and the reactions equal to `solve_elasticity3d` on the kept mesh and to `simcase.run`; the record equals the one written from the direct result | 4/4 equal; records equal | `tests/simcase/test_studio_structure3d.py` |
 | E2 (structure) | bar 100 × 10 × 10 mm, E 200 GPa, ν 0.3, rollers x0, y0, z0, traction 10 MPa on x1, 2.5 mm | u, von Mises stress and Σ R_x within 1e-6 of the closed form | 4.07e-14, 1.02e-13, 4.72e-14 (4,760 tetrahedra) | same |
 | M1 (frequencies) | card 1 with 6 modes (also at `physics.solid`) and the M2 bar, through the route | SHA-256 of the frequencies, shapes and residuals equal to `solve_modes3d` on the kept mesh and to `simcase.run`; the record as E1's | 3/3 equal; records equal | same |
+| N1 (nonlinear) | the shipped plasticity (also at `physics.solid`), large-deformation (element order 2 and 1) and rigid-sphere contact examples, a block on a rigid plane, two bodies across a gap, through the route | every array of the result against `solve_<kind>` on the kept mesh and `simcase.run`; the CLI's `fields.npz` (3 cases); the record against the one written from the direct result: ≤ 1e-9 of each array's largest entry; records equal | 7/7, 3/3, 3/3; 0 (bit for bit) under OpenBLAS Haswell and SkylakeX, one thread | `tests/simcase/test_studio_nonlinear3d.py` |
+| P2 (plasticity) | bar 40 × 10 × 10 mm, σy 250 MPa, H 10 GPa, x1 pulled 0.2 mm, load factors 0.2, 0.6, 1, 0.5 | against the bilinear uniaxial law at every step: the equivalent plastic strain, u_x, the reaction on x0, the von Mises stress: ≤ 1e-6 relative (step 1: ≤ 1e-12) | holds at every step | same |
+| H2 (large deformation) | block 20 × 10 × 10 mm, E 3 MPa, ν 0.45, stretched to λ = 1.5 in 10 steps | the stretch, J, the reaction on x0 and every step's u_x against the homogeneous stretch (brentq): ≤ 1e-6 relative | J 1.0350413322 against 1.0350413537 (float32 surface); reaction −107.584305576 N against −107.584305576 N | same |
+| C3 (contact) | a block on a rigid plane; two bodies in series across a gap, closed and open | the contact pressure at the slave nodes against E δ / L and (d − g0)/(h/E1 + h/E2), 0 elsewhere; no contact when the gap stays open: ≤ 1e-6 relative; exactly 0 | 1.0 MPa exactly; 1.3333334e9 Pa (float32) against 1.3333333e9 Pa; open: all 0 | same |
+| S1–S3, C1, R1–R5 | load steps, the kinds' own fields, the shared kept mesh, the refusals | every step's surface is its history row; end-only fields refused at other steps; triangle fields are their tetrahedron's; one mesh for four runs; the words, codes and paths: equal; as written | all hold | same |
+| N1f (records) | the three nonlinear record fixtures against fresh route records | exact apart from solve results; float64 within 1e-9 of its scale; float32 arrays within 1e-6 of their largest entry: as written | 3/3 under OpenBLAS SkylakeX, Haswell, Sandybridge, Nehalem and Prescott (largest float64 difference 2.8e-14) | `tests/simcase/test_studio_nonlinear3d_fixtures.py` |
 | M2 (frequencies) | axial bar 100 × 5 × 5 mm, ν 0, ρ 7850 kg/m³, x0 fixed, side rollers, 2.5 mm, 2 modes | f1 within 5e-3 and f2 within 1e-2 of (2n − 1)c/4L; both modes axial (x share ≥ 0.99); mass within 1e-12; residuals ≤ 1e-6 | 2.24e-5, 2.01e-4; 1.0, 1.0; 2.2e-16; 6.4e-13, 7.7e-14 (1,934 tetrahedra) | same |
 | C1, R1–R11 (structure, frequencies) | one mesh for a structure and a modes run; every refusal of the two kinds | the mesh reused; each refusal in its words, code and path, nothing started before the mesh step, no solve after it | met; for `mode_count` "six" the engine's code is `E-UNIT-UNKNOWN`, not the `E-DOMAIN` or `E-CONTRACT` registered | same |
 | K1–K9 (screen) | the Structure and Natural frequencies modules, the session, recovery and Compare with the route's records | add/remove and switching keep the document; version 2 digests equal and an older Studio refuses; the surfaces are the record's; words in English and Korean | 15/15 | `studio_model3d_structure.cjs`, `studio_model3d_modes.cjs` |

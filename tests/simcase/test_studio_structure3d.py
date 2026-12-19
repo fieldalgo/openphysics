@@ -56,8 +56,8 @@ import test_mechanics_modes3d as mm  # noqa: E402
 WAIT = 600.0
 ELASTIC = "mechanics.elasticity3d"
 MODES = "mechanics.modes3d"
-SIX = ("joule.steady3d, mechanics.elasticity3d, mechanics.modes3d, mechanics.thermoelastic3d, thermal.steady3d, "
-       "thermal.transient3d")
+SIX = ("joule.steady3d, mechanics.contact3d, mechanics.elasticity3d, mechanics.hyperelasticity3d, mechanics.modes3d, "
+       "mechanics.plasticity3d, mechanics.thermoelastic3d, thermal.steady3d, thermal.transient3d")   # N1: nine kinds
 
 
 def rigid(k):

@@ -68,6 +68,7 @@ MAX_FAILED = 8
 MAX_DROPPED = 64
 STEADY_TIME = "time: a steady run has no study times"
 NO_MODES = "mode: a {kind} run has no modes"
+NO_STEPS = "step: a {kind} run has no load steps"
 RUN_PREFIX = "h3d-"
 _RUN_ID = re.compile(r"h3d-[0-9a-f]{12}")
 #: a decimal number as JavaScript's String(Number) writes one ("0.5", "-3", "1e-7", "1.5e+21"), ASCII digits only
@@ -337,7 +338,10 @@ class Heat3DRuns:
                 # J1: the engine's words, its keys as the tree's labels
                 errors = [d for d in getattr(exc, "diagnostics", None) or [] if getattr(d, "severity", None) == "error"]
                 words = answers.studio_words(run.doc, errors[0].message if len(errors) == 1 else str(exc))
-                self._finish(run, error={"message": words, "code": getattr(exc, "code", None)})
+                error = {"message": words, "code": getattr(exc, "code", None)}
+                if getattr(answers, "ERROR_PATH", False):       # N1: the engine's path, for the tree's mark
+                    error["path"] = errors[0].path if len(errors) == 1 else getattr(exc, "path", None)
+                self._finish(run, error=error)
                 return
             # a refusal of an unanchored group is said in region names: the kind's own check before the solve
             # (simcase.thermal3d.check_anchors, which carries them) or galerkin's (E-CONTRACT at physics.<n>)
@@ -567,15 +571,32 @@ class Heat3DRuns:
             raise Refused(400, str(exc)) from None
         if name != "temperature" and _answers(run) is None:
             raise Refused(400, joule3d_runs.HEAT_ONLY)
+        check = getattr(_answers(run), "check_field", None)
+        if check is not None:                           # N1: a field kept at the end of the load path only
+            try:
+                check(run.result, name)
+            except ValueError as exc:
+                raise Refused(400, str(exc)) from None
         return name
 
-    def _mode(self, run: Run, mode, time=None) -> Run:
+    def _mode(self, run: Run, mode, time=None, step=None) -> Run:
         """E1, M1: a kind without a temperature takes no study time; a kind with modes answers one mode
         (``mode``, 1-based; mode 1 when None): the run with that mode's view as its result. Any other kind
-        refuses ``mode``."""
+        refuses ``mode``. N1: a kind with load steps answers one converged load factor (``step``, 1-based;
+        the last when None) the same way; any other kind refuses ``step``."""
         if not _heat(run) and time is not None:
             raise Refused(400, STEADY_TIME)
         a = _answers(run)
+        if getattr(a, "STEPS", False):
+            if mode is not None:
+                raise Refused(400, NO_MODES.format(kind=run_kinds.kind_of(run.doc)))
+            try:
+                view = a.at_step(run.result, step)
+            except ValueError as exc:
+                raise Refused(400, str(exc)) from None
+            return replace(run, result=view, tri_tets=run.tri_tets)
+        if step is not None:
+            raise Refused(400, NO_STEPS.format(kind=run_kinds.kind_of(run.doc)))
         if not getattr(a, "MODES", False):
             if mode is not None:
                 raise Refused(400, NO_MODES.format(kind=run_kinds.kind_of(run.doc)))
@@ -625,8 +646,8 @@ class Heat3DRuns:
             out[key] = {"node": node, "regions": [mesh.region_names[i] for i in ids]}
         return out
 
-    def surface(self, run_id: str, time=None, field=None, mode=None) -> dict:
-        run = self._mode(self.done(run_id, time), mode, time)
+    def surface(self, run_id: str, time=None, field=None, mode=None, step=None) -> dict:
+        run = self._mode(self.done(run_id, time), mode, time, step)
         name = self._field(run, field)
         if name != "temperature":
             return self._surface_of(run, name)
@@ -655,6 +676,8 @@ class Heat3DRuns:
         out.update({"ok": True, "run": run.id, "field": name, "location": where, "values": _b64(values.astype(np.float32), "f4"),
                     "minimum": {"value": float(values.min()), "unit": unit},
                     "maximum": {"value": float(values.max()), "unit": unit}})
+        if getattr(_answers(run), "STEPS", False):          # N1: the load step answered
+            out.update({"step": run.result.step, "steps": run.result.count, "load_factor": run.result.load_factor})
         return out
 
     def _frames(self, run: Run, frames) -> list[int]:
@@ -700,8 +723,8 @@ class Heat3DRuns:
         values = run.result.temperature if T is None else T
         return heat3d_slice.cut(nodes, run.result.mesh.tets, values, axis, at_m), at_m
 
-    def cut(self, run_id: str, axis: str, at, time=None, field=None, mode=None) -> dict:
-        run = self._mode(self.done(run_id, time), mode, time)
+    def cut(self, run_id: str, axis: str, at, time=None, field=None, mode=None, step=None) -> dict:
+        run = self._mode(self.done(run_id, time), mode, time, step)
         name = self._field(run, field)
         if name != "temperature":
             return self._cut_of(run, axis, at, name)
@@ -739,8 +762,8 @@ class Heat3DRuns:
                 "minimum": {"value": float(np.min(values)), "unit": unit} if len(values) else None,
                 "maximum": {"value": float(np.max(values)), "unit": unit} if len(values) else None}
 
-    def probe(self, run_id: str, point, time=None, mode=None) -> dict:
-        run = self._mode(self.done(run_id, time), mode, time)
+    def probe(self, run_id: str, point, time=None, mode=None, step=None) -> dict:
+        run = self._mode(self.done(run_id, time), mode, time, step)
         heat = _heat(run)
         mesh = run.result.mesh
         # E1, M1: a kind without a temperature finds the point with zeros and answers its own values only
@@ -776,8 +799,8 @@ class Heat3DRuns:
         return [f"# {first}", f"# run: {run.id}", f"# document_sha256: {run.values['document_sha256']}"]
 
     def export(self, run_id: str, name: str, axis=None, at=None, time=None, point=None,
-               field=None, mode=None) -> tuple[bytes, str, str]:
-        run = self._mode(self.done(run_id, time), mode, time)
+               field=None, mode=None, step=None) -> tuple[bytes, str, str]:
+        run = self._mode(self.done(run_id, time), mode, time, step)
         transient = isinstance(run.result, heat3d_transient.Held)
         if name in getattr(_answers(run), "EXPORTS", ()):   # M1: the kind's own exports (frequencies.csv)
             return _answers(run).export(self.done(run_id), name, lambda first: self._header(run, first))
@@ -979,8 +1002,9 @@ def model3d_run_extremes(run_id: str, time: str | None = None):
 
 
 @router.get("/api/model3d/runs/{run_id}/surface")
-def model3d_run_surface(run_id: str, time: str | None = None, field: str | None = None, mode: str | None = None):
-    return _answer(runs.surface, run_id, time, field, mode)
+def model3d_run_surface(run_id: str, time: str | None = None, field: str | None = None, mode: str | None = None,
+                        step: str | None = None):
+    return _answer(runs.surface, run_id, time, field, mode, step)
 
 
 @router.get("/api/model3d/runs/{run_id}/record")
@@ -1014,7 +1038,7 @@ def _number(value, what):
 @router.post("/api/model3d/runs/{run_id}/cut")
 async def model3d_run_cut(run_id: str, request: Request):
     try:
-        tree = await _body(request, ("axis", "at", "time", "field", "mode"))
+        tree = await _body(request, ("axis", "at", "time", "field", "mode", "step"))
         axis, at = tree.get("axis"), _number(tree.get("at"), "at")
         if axis not in ("x", "y", "z"):
             raise RequestRefused("axis: the cut plane is x, y or z = const")
@@ -1022,7 +1046,7 @@ async def model3d_run_cut(run_id: str, request: Request):
         return exc.reply()
     try:
         return exact_json(await run_in_threadpool(runs.cut, run_id, axis, at, tree.get("time"), tree.get("field"),
-                                                  tree.get("mode")))
+                                                  tree.get("mode"), tree.get("step")))
     except Refused as exc:
         return _refusal(exc)
 
@@ -1030,7 +1054,7 @@ async def model3d_run_cut(run_id: str, request: Request):
 @router.post("/api/model3d/runs/{run_id}/probe")
 async def model3d_run_probe(run_id: str, request: Request):
     try:
-        tree = await _body(request, ("point", "time", "mode"))
+        tree = await _body(request, ("point", "time", "mode", "step"))
         point = tree.get("point")
         if not isinstance(point, list) or len(point) != 3:
             raise RequestRefused("point: [x, y, z] in the component's length unit")
@@ -1038,7 +1062,8 @@ async def model3d_run_probe(run_id: str, request: Request):
     except RequestRefused as exc:
         return exc.reply()
     try:
-        return exact_json(await run_in_threadpool(runs.probe, run_id, point, tree.get("time"), tree.get("mode")))
+        return exact_json(await run_in_threadpool(runs.probe, run_id, point, tree.get("time"), tree.get("mode"),
+                                                  tree.get("step")))
     except Refused as exc:
         return _refusal(exc)
 
@@ -1046,7 +1071,7 @@ async def model3d_run_probe(run_id: str, request: Request):
 @router.get("/api/model3d/runs/{run_id}/export/{name}")
 def model3d_run_export(run_id: str, name: str, axis: str | None = None, at: str | None = None,
                        time: str | None = None, point: str | None = None, field: str | None = None,
-                       mode: str | None = None):
+                       mode: str | None = None, step: str | None = None):
     try:
         if point is not None:
             try:
@@ -1063,7 +1088,7 @@ def model3d_run_export(run_id: str, name: str, axis: str | None = None, at: str 
             if not isinstance(at, str):
                 raise Refused(400, "at: the cut plane's position, a number in the component's length unit")
             bounded_number(at, "at", "at: the cut plane's position, a number in the component's length unit")
-        body, media, filename = runs.export(run_id, name, axis, at, time, point, field, mode)
+        body, media, filename = runs.export(run_id, name, axis, at, time, point, field, mode, step)
     except Refused as exc:
         return _refusal(exc)
     return Response(body, media_type=media,
