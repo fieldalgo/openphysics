@@ -2969,9 +2969,9 @@
        "formula": "6.3 x volume / h^3",
        "volume_mm3": 1000.0
       },
-      "calibration": 1.85,
-      "tetrahedra": 1457,
-      "nodes": 510,
+      "calibration": 1.86,
+      "tetrahedra": 1465,
+      "nodes": 513,
       "memory_mb": 148,
       "rounding": "up to whole numbers (section 8)"
      }
@@ -3001,7 +3001,7 @@
      }
     }
    ],
-   "expect_text": "SW2's slab (20 x 10 x 5 mm) as a steady heat run at h = 2 mm. The estimate route answers the calibrated values of contract version 12 section 8, rounded up to whole numbers: T = 1.85 times the expected tetrahedra of version 6 section 8 (6.3 x 1000 / 2^3 = 787.5 for the uniform size field, so T = 1456.875), tetrahedra ceil(T) = 1457, nodes ceil(0.35 T) = 510 (section 15) and memory_mb ceil(145 + 1.851 T / 1000) = 148, each exactly. With the server's limit lowered to 10 MB (OPENPHYSICS_CAD_MEMORY_LIMIT_MB, contract version 12 section 8), more than ten times over it whatever the calibration factor, the run is refused before meshing with CAD_MESH_LIMIT {reason: memory, estimate: that memory_mb, limit: 10}, and no mesh is made (the elements and time checks, first, pass). With the default 8192 MB the same run, its estimate below a tenth of the limit, runs. Wired (2026-12-14) on claude/cad6c-integ 38654e754: the estimate route answers 1457 tetrahedra, 510 nodes and 118 MB, exactly; with the limit at 10 MB the run is refused before meshing with {reason: memory, estimate: 118, limit: 10} and no meshing is started; with the default 8192 MB its estimate is below a tenth of it and it runs. Since PR 709's CI the model's base is 145 MB (contract version 12 section 15), so the estimate is 148 MB; the wiring above measured 118 MB with the base then, 115 MB.",
+   "expect_text": "SW2's slab (20 x 10 x 5 mm) as a steady heat run at h = 2 mm. The estimate route answers the calibrated values of contract version 12 section 8, rounded up to whole numbers: T = 1.86 times the expected tetrahedra of version 6 section 8 (6.3 x 1000 / 2^3 = 787.5 for the uniform size field, so T = 1464.75), tetrahedra ceil(T) = 1465, nodes ceil(0.35 T) = 513 (section 15) and memory_mb ceil(145 + 1.851 T / 1000) = 148, each exactly. With the server's limit lowered to 10 MB (OPENPHYSICS_CAD_MEMORY_LIMIT_MB, contract version 12 section 8), more than ten times over it whatever the calibration factor, the run is refused before meshing with CAD_MESH_LIMIT {reason: memory, estimate: that memory_mb, limit: 10}, and no mesh is made (the elements and time checks, first, pass). With the default 8192 MB the same run, its estimate below a tenth of the limit, runs. Wired (2026-12-14) on claude/cad6c-integ 38654e754: the estimate route answers 1457 tetrahedra, 510 nodes and 118 MB, exactly; with the limit at 10 MB the run is refused before meshing with {reason: memory, estimate: 118, limit: 10} and no meshing is started; with the default 8192 MB its estimate is below a tenth of it and it runs. Since PR 709's CI the model's base is 145 MB (contract version 12 section 15), so the estimate is 148 MB; the wiring above measured 118 MB with the base then, 115 MB. Since 2026-12-19 the factor is 1.86 (maintainer decision: the largest calibration ratio is 1.854 with the MQ4 mesher kernel), so 1465 tetrahedra and 513 nodes (1457 and 510 at 1.85); memory_mb stays 148.",
    "needs": [
     "limit"
    ],
