@@ -231,6 +231,59 @@ reason under `not_entered`). The fluids carry thermal properties only.
   the tolerance, so no modulus entered.
 - Nickel's modulus depends on its magnetic state (the value is for the demagnetized state).
 
+## Temperature tables (sourced, linear, not extrapolated)
+
+`physmat.temperature_table_names()` lists records whose properties are a source's own table
+versus temperature: `copper_vs_temperature` and `aluminum_vs_temperature`, thermal conductivity
+of well-annealed high-purity metal from 150 K to the melting point. They have new names, so
+`copper`, `aluminum` and every other record keep their values and meanings; `physmat.material`
+finds them by their exact names.
+
+```python
+k = physmat.material("aluminum_vs_temperature").properties["thermal_conductivity"]
+k(temperature=500.0)            # 236.0 W/(m K): a tabulated point
+k(temperature=[300.0, 336.6])   # linear between the source's points
+k.value.range_k                 # (150.0, 933.52): the only temperatures it answers for
+k.value.points                  # the source's points in SI (K, W/(m K))
+k(temperature=1000.0)           # OutOfRange: a temperature table is not extrapolated
+k.source, k.cross_check, k.relative_uncertainty
+```
+
+- **Model.** Linear in temperature between the source's own points; at a tabulated temperature
+  the value is the printed one. Outside the first and last point it raises `physmat.OutOfRange`
+  and a NaN raises `ValueError`. There is no option to extrapolate or clamp.
+- **Values.** Each point is the printed value converted with the decimal rule
+  (`float(Fraction(text) * Fraction(scale))`, here W/(cm K) × 100). Every table was read twice,
+  from the page image and from an independent OCR pass; each disagreement was settled on a
+  300 dpi zoom.
+- **How a table entered.** As for the constants: a second source is compared at the table's
+  temperatures inside its own range with the class tolerance above; within the tolerance it enters,
+  up to twice it enters *wide*, beyond that or without an independent second source it does not
+  enter (the data file keeps the numbers under `not_entered`). `relative_uncertainty` is the larger
+  of the largest spread and the source's stated uncertainty.
+
+| name | property | source | range | second source, largest spread | stated uncertainty |
+|---|---|---|---|---|---|
+| `copper_vs_temperature` | k | Ho, Powell & Liley 1972, recommended values, p. 332 | 150–1357.6 K, 31 points | Hust & Lankford 1984, RRR 100: 2.41 % at 150 K (partly dependent) | ±2 % near room temperature, ±4 % low and high (4 % used) |
+| `aluminum_vs_temperature` | k | Ho, Powell & Liley 1972, recommended values, p. 305 | 150–933.52 K, 23 points | Hust & Lankford 1984, RRR 100: 3.81 % at 150 K, compared up to 900 K (partly dependent) | ±5 % below room temperature, ±2–3 % above |
+
+The printed aluminum values dip to 2.35 W/(cm K) at 223–250 K and rise to 2.40 at 350–400 K
+before falling to the melting point; the table keeps them as printed. Below 150 K (aluminum) and
+100 K (copper) the source's values hold only for one specimen's residual resistivity, so the
+tables start at 150 K.
+
+**Limitations: tables not entered because no independent second source was found.** A table
+enters only with an independent second source, as the constants do; a single source is not
+entered, not even flagged. Not entered for that reason: silicon's thermal conductivity versus
+temperature (Ho, Powell & Liley 1972, 300–1000 K, ±5 %; its numbers are kept under
+`not_entered` in the data file), silicon's thermal expansion versus temperature (Swenson 1983)
+and copper's thermal expansion versus temperature (NIST SRM 736). The SAC solder modulus versus
+temperature and polymer properties across the glass transition are not in this release.
+
+A steady heat document names a table as `"physmat:copper_vs_temperature"`; simcase hands its
+points to the solver as the same [temperature table](../simcase/thermal_conductivity_table.md)
+a local record gives.
+
 ## Air (Ciddor 1996)
 
 `vacuum` is n = 1. `standard_air` is moist air after P. E. Ciddor,
@@ -376,6 +429,12 @@ measurement. `tools/build_physmat_tables.py` regenerates the embedded tables fro
 local copy of the database. The Ciddor air model and the Hust & Lankford
 conductivity model hold no database data: they evaluate the published
 equations and their constants.
+
+The temperature tables quote numerical values (facts) from Ho, Powell and Liley,
+*J. Phys. Chem. Ref. Data* **1**, 279 (1972), © 1972 the U.S. Secretary of Commerce on
+behalf of the United States, with the page of each table; only the solid-phase points of the
+entered range are copied, and no figure or text. The comparison model is Hust and Lankford's
+NBSIR 84-3007, a work of the U.S. Government.
 
 ## Self-checks
 

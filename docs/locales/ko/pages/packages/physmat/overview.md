@@ -170,6 +170,51 @@ cu.description                                            # grade, anisotropy, w
   크게 의존하며, SAC305 출처들이 허용폭을 넘어 달라 탄성률은 들어가지 않았습니다.
 - 니켈의 탄성률은 자화 상태에 따라 다릅니다(값은 탈자 상태).
 
+## 온도 표 (출처 있음, 선형, 외삽 없음)
+
+`physmat.temperature_table_names()`는 물성이 출처 자체의 온도별 표인 레코드를 나열합니다:
+`copper_vs_temperature`와 `aluminum_vs_temperature`. 잘 풀림 처리한 고순도 금속의 열전도율이고,
+150 K부터 녹는점까지입니다. 이름이 새것이라 `copper`, `aluminum`과 다른 레코드의 값과 뜻은 그대로입니다.
+`physmat.material`이 정확한 이름으로 찾습니다.
+
+```python
+k = physmat.material("aluminum_vs_temperature").properties["thermal_conductivity"]
+k(temperature=500.0)            # 236.0 W/(m K): 표에 있는 점
+k(temperature=[300.0, 336.6])   # 출처의 점 사이에서 선형
+k.value.range_k                 # (150.0, 933.52): 값을 주는 온도는 이 범위뿐
+k.value.points                  # 출처의 점(SI: K, W/(m K))
+k(temperature=1000.0)           # OutOfRange: 온도 표는 외삽하지 않음
+k.source, k.cross_check, k.relative_uncertainty
+```
+
+- **모형.** 출처의 점 사이에서 온도에 선형이고, 표에 있는 온도에서는 인쇄된 값을 줍니다. 처음과 마지막
+  점 밖에서는 `physmat.OutOfRange`, NaN에는 `ValueError`를 냅니다. 외삽하거나 끝값에 묶는 선택지는 없습니다.
+- **값.** 각 점은 인쇄된 값을 십진 규칙으로 바꾼 것입니다(`float(Fraction(text) * Fraction(scale))`,
+  여기서는 W/(cm K) × 100). 모든 표를 쪽 이미지와 독립 OCR로 두 번 읽었고, 어긋난 곳은 300 dpi 확대로
+  정했습니다.
+- **표가 들어가는 기준.** 상수와 같습니다. 두 번째 출처를 그 출처의 범위 안에 있는 표의 온도에서 위의
+  등급 허용오차와 비교해, 허용오차 안이면 들어가고, 두 배까지는 *넓음*으로 들어가며, 그보다 크거나 독립
+  두 번째 출처가 없으면 들어가지 않습니다(데이터 파일의 `not_entered`에 수치를 남김).
+  `relative_uncertainty`는 가장 큰 차이와 출처가 밝힌 불확도 중 큰 쪽입니다.
+
+| 이름 | 물성 | 출처 | 범위 | 두 번째 출처, 가장 큰 차이 | 출처가 밝힌 불확도 |
+|---|---|---|---|---|---|
+| `copper_vs_temperature` | k | Ho, Powell & Liley 1972, 권장값, p. 332 | 150–1357.6 K, 31점 | Hust & Lankford 1984, RRR 100: 150 K에서 2.41 % (일부 종속) | 상온 근처 ±2 %, 저온·고온 ±4 % (4 % 사용) |
+| `aluminum_vs_temperature` | k | Ho, Powell & Liley 1972, 권장값, p. 305 | 150–933.52 K, 23점 | Hust & Lankford 1984, RRR 100: 150 K에서 3.81 %, 900 K까지 비교 (일부 종속) | 상온 아래 ±5 %, 위 ±2–3 % |
+
+알루미늄의 인쇄된 값은 223–250 K에서 2.35 W/(cm K)로 내려갔다가 350–400 K에서 2.40으로 오른 뒤
+녹는점까지 내려갑니다. 표는 인쇄된 그대로 둡니다. 150 K(알루미늄)와 100 K(구리) 아래의 출처 값은 한
+시편의 잔류 비저항에만 맞으므로 표는 150 K에서 시작합니다.
+
+**한계: 두 번째 독립 출처가 없어 넣지 않은 표.** 상수와 마찬가지로 표도 독립 두 번째 출처가 있어야
+들어갑니다. 출처가 하나뿐이면 표시를 붙여서도 넣지 않습니다. 이 이유로 넣지 않은 표: 규소의 온도별 열전도율
+(Ho, Powell & Liley 1972, 300–1000 K, ±5 %; 수치는 데이터 파일의 `not_entered`에 남김), 규소의 온도별
+열팽창(Swenson 1983), 구리의 온도별 열팽창(NIST SRM 736). SAC 솔더의 온도별 탄성률과 유리 전이 전후의
+폴리머 물성은 이번 판에 없습니다.
+
+정상 열 문서는 표를 `"physmat:copper_vs_temperature"`로 부릅니다. simcase는 그 점을 로컬 기록과 같은
+[온도 표](../simcase/thermal_conductivity_table.md)로 풀이기에 넘깁니다.
+
 ## 공기 (Ciddor 1996)
 
 `vacuum`은 n = 1입니다. `standard_air`는 P. E. Ciddor, "Refractive index of air: new equations for the visible and near infrared", *Appl. Opt.* **35**, 1566–1573 (1996)의 습한 공기 모델로, 출판된 식에서 구현했습니다. 표준 건조 공기의 분산과 CO2 보정, 수증기의 분산, BIPM 1981/91 습공기 밀도(포화 수증기압, 증강 계수, 압축률 Z), 밀도비 혼합 규칙으로 이루어집니다.
@@ -227,6 +272,10 @@ physmat.MINIMUM_TEMPERATURE                                         # 1.0 K: the
 refractiveindex.info 데이터베이스는 퍼블릭 도메인(CC0 1.0)으로 제공됩니다. 관리자는 다음 인용을 요청합니다.
 M. N. Polyanskiy, "Refractiveindex.info database of optical constants",
 *Sci. Data* **11**, 94 (2024). 내장 레코드는 각각 원 측정 출처도 명시합니다. `tools/build_physmat_tables.py`는 로컬 데이터베이스 사본에서 내장 표를 다시 생성합니다. Ciddor 공기 모델과 Hust & Lankford 열전도율 모델은 데이터베이스 데이터를 담지 않고 출판된 식과 상수를 계산합니다.
+
+온도 표는 Ho, Powell, Liley, *J. Phys. Chem. Ref. Data* **1**, 279 (1972)의 수치(사실)를 표마다 쪽을
+밝혀 인용합니다(© 1972 미국 상무부 장관, 미국을 대표). 들어간 범위의 고체 점만 옮기고 그림이나 글은
+옮기지 않습니다. 비교 모형은 미국 정부 저작물인 Hust와 Lankford의 NBSIR 84-3007입니다.
 
 ## 자체 검증
 

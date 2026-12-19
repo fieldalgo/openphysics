@@ -40,13 +40,20 @@ def _fold(text: str) -> str:
 
 
 def library_names() -> list[str]:
-    """Every name a ``physmat:`` reference may take: the optical records, then the thermal and mechanical ones."""
-    return physmat.names() + physmat.thermomechanical_names()
+    """Every name a ``physmat:`` reference may take: the optical records, then the thermal and mechanical
+    constants, then the temperature tables."""
+    return physmat.names() + physmat.thermomechanical_names() + physmat.temperature_table_names()
 
 
 def is_thermomechanical(name: str) -> bool:
-    """True for a library name of the thermal and mechanical records (no optical model)."""
-    return name in physmat.thermomechanical_names()
+    """True for a library name of the thermal and mechanical records (no optical model): the constants and the
+    temperature tables."""
+    return name in physmat.thermomechanical_names() or name in physmat.temperature_table_names()
+
+
+def is_temperature_table(name: str) -> bool:
+    """True for a library name of physmat's temperature tables (``*_vs_temperature``)."""
+    return name in physmat.temperature_table_names()
 
 
 def _folded_library_name(name: str) -> str | None:
@@ -58,7 +65,8 @@ def _folded_library_name(name: str) -> str | None:
         if key in {_fold(n) for n in (library_name, *physmat.material(library_name).aliases)}:
             found = library_name                       # the last record wins, as physmat's folded look-up did
     if found is None:
-        found = next((n for n in physmat.thermomechanical_names() if _fold(n) == key), None)
+        found = next((n for n in physmat.thermomechanical_names() + physmat.temperature_table_names()
+                      if _fold(n) == key), None)
     return found
 
 
@@ -92,6 +100,7 @@ def resolve_reference(ref, local: dict, path: str, policy: str) -> tuple[tuple |
                 msg += " Did you mean " + " or ".join(f'"{LIBRARY_PREFIX}{h}"' for h in hints) + "?"
             msg += f" Library names: {' '.join(physmat.names())}."
             msg += f" Thermal and mechanical: {' '.join(physmat.thermomechanical_names())}."
+            msg += f" Temperature tables: {' '.join(physmat.temperature_table_names())}."
             return None, [Diagnostic("E-LIBRARY-UNKNOWN", path, msg, suggestions=_ref_suggestions(hints))]
         if policy == "none":
             return None, [Diagnostic("E-CONTRACT", path,
@@ -128,6 +137,22 @@ def library_constant(name: str, key: str) -> float | None:
     return float(prop.value)
 
 
+def library_table(name: str, key: str) -> dict | None:
+    """A library material's property ``key`` as the ``temperature_table`` record a local material would give
+    (SI points: K and the property's SI unit) when physmat gives it as a temperature table
+    (``physmat.temperature_table_names()``); None otherwise. The points are the table's own, so the engine
+    model built from the record (linear between them, nothing extrapolated) evaluates what physmat does."""
+    prop_name, unit = _LIBRARY_PROPERTY[key]
+    if not is_temperature_table(name):
+        return None
+    prop = physmat.material(name).properties.get(prop_name)
+    table = getattr(prop, "value", None)
+    if prop is None or prop.unit != unit or getattr(table, "interpolation", None) != "linear":
+        return None
+    return {"model": "temperature_table", "temperature": [float(t) for t in table.temperature],
+            "values": [float(v) for v in table.values]}
+
+
 def library_value_note(name: str, key: str) -> str:
     """How the summary describes a constant library value: an optical record's 300 K handbook value, or a
     thermal and mechanical record's sourced constant with its reference temperature and relative uncertainty."""
@@ -138,11 +163,22 @@ def library_value_note(name: str, key: str) -> str:
             f"{prop.relative_uncertainty:.1%}")
 
 
+def library_table_note(name: str, key: str, record: dict) -> str:
+    """How the summary describes a library temperature table: its points, range and source."""
+    prop = physmat.material(name).properties[_LIBRARY_PROPERTY[key][0]]
+    t = record["temperature"]
+    return (f"{key} temperature table, {len(t)} points, {t[0]:g} to {t[-1]:g} K, linear, not extrapolated "
+            f"(physmat, relative uncertainty {prop.relative_uncertainty:.1%}; {prop.source})")
+
+
 def library_property_note(name: str, key: str) -> str:
     """Why a library material gives no usable ``key``: a model, or nothing."""
     prop = physmat.material(name).properties.get(_LIBRARY_PROPERTY[key][0])
     if prop is None:
         return f'"{LIBRARY_PREFIX}{name}" gives no {key} in the library'
+    if is_temperature_table(name):
+        return (f'"{LIBRARY_PREFIX}{name}" gives {key} as a temperature table, which this physics does not read '
+                "(steady heat reads it; it is never replaced by a constant)")
     return (f'"{LIBRARY_PREFIX}{name}" gives {key} as a temperature model ({type(prop.value).__name__}), which '
             "this physics does not read")
 
