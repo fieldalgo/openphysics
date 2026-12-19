@@ -234,8 +234,8 @@ reason under `not_entered`). The fluids carry thermal properties only.
 ## Temperature tables (sourced, linear, not extrapolated)
 
 `physmat.temperature_table_names()` lists records whose properties are a source's own table
-versus temperature: `copper_vs_temperature` and `aluminum_vs_temperature`, thermal conductivity
-of well-annealed high-purity metal from 150 K to the melting point. They have new names, so
+versus temperature: `copper_vs_temperature` and `aluminum_vs_temperature`, thermal and electrical
+conductivity of well-annealed high-purity metal from 150 K to the melting point. They have new names, so
 `copper`, `aluminum` and every other record keep their values and meanings; `physmat.material`
 finds them by their exact names.
 
@@ -266,6 +266,19 @@ k.source, k.cross_check, k.relative_uncertainty
 |---|---|---|---|---|---|
 | `copper_vs_temperature` | k | Ho, Powell & Liley 1972, recommended values, p. 332 | 150–1357.6 K, 31 points | Hust & Lankford 1984, RRR 100: 2.41 % at 150 K (partly dependent) | ±2 % near room temperature, ±4 % low and high (4 % used) |
 | `aluminum_vs_temperature` | k | Ho, Powell & Liley 1972, recommended values, p. 305 | 150–933.52 K, 23 points | Hust & Lankford 1984, RRR 100: 3.81 % at 150 K, compared up to 900 K (partly dependent) | ±5 % below room temperature, ±2–3 % above |
+| `copper_vs_temperature` | σ | Matula 1979, total resistivity, Table 2, p. 1161 | 150–1357.6 K, 20 points | Hust & Lankford 1984 resistivity, RRR 100: 4.48 % at 1357.6 K (partly dependent) | 0.5–1 % to 500 K, 4 % above |
+| `aluminum_vs_temperature` | σ | Desai, James & Ho 1984, resistivity corrected for expansion, Table 1, p. 1133 | 150–933.52 K, 13 points | Hust & Lankford 1984 resistivity, RRR 100: 6.51 % at 300 K, compared up to 900 K (partly dependent) | ±1 % below 400 K, ±2 % above |
+
+**Electrical conductivity.** The tables store the printed resistivity ρ (10⁻⁸ Ω m) and give σ = 1/ρ,
+with ρ linear in temperature between the printed points (`interpolation` `"reciprocal_of_linear"`):
+linear in the quantity the source prints. Linear in σ instead would miss the printed points by up to
+5.1 % (copper) and 15.7 % (aluminum) in a leave-one-out test, against 0.33 % and 0.80 % in ρ. The
+class tolerance for electrical conductivity (metals, 10 %) is this file's own, fixed before any
+comparison. Hust and Lankford's resistivity equation (NBSIR 84-3007, Eq. 1.2.5) is evaluated with the
+exponent P₂ − P₄: as printed (P₂ + P₄, with P₄ = +1.14 and +1.26) it gives a constant resistivity at
+every temperature, which contradicts the report's own curves (Figs. 2.3.7 and 3.3.7); this reading
+was chosen after a first comparison with the printed form had failed (199 %) and is labelled so.
+simcase does not read these electrical conductivity tables yet.
 
 The printed aluminum values dip to 2.35 W/(cm K) at 223–250 K and rise to 2.40 at 350–400 K
 before falling to the melting point; the table keeps them as printed. Below 150 K (aluminum) and
@@ -433,8 +446,13 @@ equations and their constants.
 The temperature tables quote numerical values (facts) from Ho, Powell and Liley,
 *J. Phys. Chem. Ref. Data* **1**, 279 (1972), © 1972 the U.S. Secretary of Commerce on
 behalf of the United States, with the page of each table; only the solid-phase points of the
-entered range are copied, and no figure or text. The comparison model is Hust and Lankford's
-NBSIR 84-3007, a work of the U.S. Government.
+entered range are copied, and no figure or text. The electrical conductivity tables
+quote the printed resistivity of R. A. Matula, *J. Phys. Chem. Ref. Data* **8**, 1147 (1979) (copper,
+p. 1161) and P. D. Desai, H. M. James and C. Y. Ho, *J. Phys. Chem. Ref. Data* **13**, 1131 (1984)
+(aluminum, p. 1133), © the U.S. Secretary of Commerce on behalf of the United States, copyright
+assigned to the American Institute of Physics and the American Chemical Society; only the points of the
+entered range are copied. The comparison model is Hust and Lankford's NBSIR 84-3007, a work of the U.S.
+Government.
 
 ## Self-checks
 
