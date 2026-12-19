@@ -297,6 +297,114 @@ A steady heat document names a table as `"physmat:copper_vs_temperature"`; simca
 points to the solver as the same [temperature table](../simcase/thermal_conductivity_table.md)
 a local record gives.
 
+## Nonlinear material data (sourced, refused outside the source's range)
+
+`physmat.nonlinear_names()` lists records whose properties are nonlinear material data: 16
+magnetization curves of non-oriented electrical steels (`electrical_steel_<grade>`, property
+`magnetization_curve`) and the Ogden constants of Treloar's natural rubber
+(`natural_rubber_treloar_1944`, property `hyperelastic_ogden`). They have new names; no other
+record changes. `physmat.material` finds them by their exact names. Each property's `value` is an
+object (`physmat.MagnetizationCurve`, `physmat.OgdenConstants`), not a function of temperature; it
+holds at the source's condition (`condition`).
+
+```python
+curve = physmat.material("electrical_steel_m270_35a").properties["magnetization_curve"]
+c = curve.value
+c.points                                  # [(2500.0, 1.6031...), (5000.0, 1.6963...), (10000.0, 1.8126...)]: (H A/m, B T)
+c.flux_density(magnetic_field=4000.0)     # linear in H between the points
+c.field_strength(magnetic_flux_density=1.65)   # the exact inverse, linear in B
+c.flux_density(magnetic_field=1000.0)     # OutOfRange: below the first point; nothing is extrapolated
+curve.cross_check, curve.relative_uncertainty
+
+rubber = physmat.material("natural_rubber_treloar_1944").properties["hyperelastic_ogden"].value
+rubber.moduli, rubber.exponents           # mu_p (Pa), alpha_p
+rubber.shear_modulus                      # sum(mu_p alpha_p) / 2 = 414 kPa
+rubber.uniaxial_nominal_stress(stretch=2.0)    # incompressible, Pa; refused outside stretch 1 to 7.6
+```
+
+- **Magnetization curves.** The sources print the typical peak polarization J at 50 Hz and peak field
+  strengths 2500, 5000 and 10000 A/m; physmat stores B = J + mu0 H, computed exactly from the printed
+  decimals and rounded once (`polarization` keeps J). `flux_density` is linear in H between the
+  points and `field_strength` is its exact inverse. Below 2500 A/m and above 10000 A/m both raise
+  `physmat.OutOfRange`: the knee and the low-field part of the curve are **not** in the sources'
+  tables and are not entered. These are AC (50 Hz) typical values, not a DC normal curve, and the
+  sheets do not restate the test method or direction.
+- **Ogden constants.** Ogden's (1972) three-term fit to all three of Treloar's (1944) tests, printed
+  in kg cm⁻² (kilogram-force; × 98066.5 to Pa, exact). `uniaxial_nominal_stress` is the
+  incompressible uniaxial nominal stress, refused outside stretch 1 to 7.6 (the range of Treloar's
+  uniaxial data; neither fit paper prints its range). It is one historical compound, not a generic
+  rubber.
+- **How a record entered.** As for the constants and the temperature tables: an independent second
+  source is compared at points fixed before any comparison, with a class tolerance of this file
+  (B: flux density at the same field strength, 10 %; H: incompressible uniaxial nominal stress at
+  stretch 1.25, 1.5, ... up to the common range, 10 %). Within the tolerance a record enters; up to
+  twice it enters flagged *wide* in `cross_check`; beyond that, or without an independent second
+  source, it does not enter and the data file keeps the numbers under `not_entered`.
+  `relative_uncertainty` is the largest spread.
+
+| name | primary J at 2500, 5000, 10000 A/m (T) | second | largest spread |
+|---|---|---|---|
+| `electrical_steel_m270_35a` | 1.60, 1.69, 1.80 | 1.54, 1.65, 1.77 | 3.81 % at 2500 A/m |
+| `electrical_steel_m300_35a` | 1.53, 1.62, 1.74 | 1.55, 1.65, 1.78 | 2.26 % at 10000 A/m |
+| `electrical_steel_m330_35a` | 1.56, 1.65, 1.77 | 1.56, 1.66, 1.78 | 0.60 % at 5000 A/m |
+| `electrical_steel_m310_50a` | 1.53, 1.62, 1.74 | 1.57, 1.66, 1.79 | 2.81 % at 10000 A/m |
+| `electrical_steel_m330_50a` | 1.53, 1.62, 1.74 | 1.58, 1.67, 1.79 | 3.21 % at 2500 A/m |
+| `electrical_steel_m350_50a` | 1.58, 1.67, 1.78 | 1.58, 1.67, 1.79 | 0.56 % at 10000 A/m |
+| `electrical_steel_m400_50a` | 1.59, 1.67, 1.79 | 1.58, 1.67, 1.79 | 0.63 % at 2500 A/m |
+| `electrical_steel_m470_50a` | 1.59, 1.67, 1.79 | 1.58, 1.67, 1.79 | 0.63 % at 2500 A/m |
+| `electrical_steel_m530_50a` | 1.61, 1.70, 1.81 | 1.59, 1.68, 1.80 | 1.25 % at 2500 A/m |
+| `electrical_steel_m600_50a` | 1.63, 1.71, 1.82 | 1.63, 1.72, 1.83 | 0.58 % at 5000 A/m |
+| `electrical_steel_m700_50a` | 1.62, 1.71, 1.82 | 1.64, 1.72, 1.84 | 1.22 % at 2500 A/m |
+| `electrical_steel_m800_50a` | 1.63, 1.71, 1.82 | 1.65, 1.74, 1.85 | 1.73 % at 5000 A/m |
+| `electrical_steel_m400_65a` | 1.57, 1.66, 1.78 | 1.58, 1.68, 1.79 | 1.19 % at 5000 A/m |
+| `electrical_steel_m470_65a` | 1.60, 1.69, 1.80 | 1.59, 1.68, 1.80 | 0.63 % at 2500 A/m |
+| `electrical_steel_m600_65a` | 1.62, 1.71, 1.82 | 1.60, 1.69, 1.80 | 1.24 % at 2500 A/m |
+| `electrical_steel_m800_65a` | 1.64, 1.73, 1.84 | 1.65, 1.74, 1.85 | 0.61 % at 2500 A/m |
+
+Primary: SIJ Acroni technical data sheets SIWATT M…-1/1-2023-EN, typical values. Second: Cogent Power
+(Surahammars Bruks AB), *Electrical Steel Non Oriented Fully Processed*, "Typical magnetic properties
+at 50 Hz", p. 6. Two producers' measurements of the same EN 10106 grade.
+
+`natural_rubber_treloar_1944` entered **wide**: Ogden (1972) as tabulated by Twizell and Ogden
+(1983, Table 1) against the independent fit of Connolly, Mackenzie and Comlekci (2017, Table 2,
+column "Abq", read in Abaqus's form W = Σ 2μᵢ/αᵢ² (…), which the paper does not print): largest
+spread 10.00 % at stretch 7.5 over 26 stretches. Their other converged fit ("H-J") gives 4.43 %; the
+more conservative column was chosen, after both had been compared. Both fit the same data, so the
+agreement says the constants represent Treloar's data, not that a second rubber was measured.
+
+**Using them in galerkin.** physmat does not import galerkin; the user hands the numbers over.
+
+```python
+import numpy as np
+from galerkin.magnetostatics import BHCurve
+from galerkin.hyperelasticity3d import Ogden
+
+b, h = physmat.material("electrical_steel_m400_50a").properties["magnetization_curve"].value.bh_points()
+steel = BHCurve(magnetic_flux_density=np.r_[0.0, b], magnetic_field=np.r_[0.0, h])
+
+rubber = physmat.material("natural_rubber_treloar_1944").properties["hyperelastic_ogden"].value
+model = Ogden(rubber.terms)            # with youngs_modulus = 2 * rubber.shear_modulus * (1 + nu)
+```
+
+- `BHCurve` needs the origin, which the sources do not give: the segment from (0, 0) to the first
+  point is the user's choice (a straight line here, a relative permeability of about 500), and galerkin
+  interpolates H(B) with PCHIP and continues beyond the last point with slope mu0, where physmat
+  refuses. A field below 2500 A/m therefore runs on an assumed curve.
+- galerkin's `Ogden` is compressible and takes the shear modulus from the Young's modulus and Poisson
+  ratio given to the solver; the record is incompressible and gives no Poisson ratio. A unit cube in
+  homogeneous uniaxial stretch 1.5 with nu = 0.4999 gives the record's nominal stress within
+  0.004 % (the test requires 1 %). galerkin does not refuse a stretch outside 1 to 7.6.
+
+**Not entered** (numbers and reasons in the data file's `not_entered`): the full typical curves of
+the EN 10106 grades (only one producer's full tables were found), AK Steel M-19 (its only printed
+table may not be incorporated in software without authorization), low-carbon steel and pure iron
+(no public table pair); Treloar's Mooney–Rivlin constants (the two fits found differ by 169 % as
+printed); generic rubbers by hardness (no source pair for one compound); and every plastic flow curve:
+OFHC copper (Johnson & Cook 1983 against Bonora et al. 2015: about 119 % at plastic strain 0.02),
+aluminium 6061-T6 (no fit with a stated plastic strain range) and SAC305 (no two open room-temperature
+flow curves; published Anand sets differ by an order of magnitude). physmat therefore has no flow-curve
+kind; `galerkin.plasticity3d` keeps taking its yield stress and hardening modulus directly.
+
 ## Air (Ciddor 1996)
 
 `vacuum` is n = 1. `standard_air` is moist air after P. E. Ciddor,
@@ -453,6 +561,14 @@ p. 1161) and P. D. Desai, H. M. James and C. Y. Ho, *J. Phys. Chem. Ref. Data* *
 assigned to the American Institute of Physics and the American Chemical Society; only the points of the
 entered range are copied. The comparison model is Hust and Lankford's NBSIR 84-3007, a work of the U.S.
 Government.
+
+The nonlinear records quote numbers only (facts), each with its citation and table: three typical
+polarizations per grade from SIJ Acroni's technical data sheets (2023; "intended for informative
+purpose only ... not guaranteed", no reproduction restriction printed) and from Cogent Power's
+catalogue of Surahammars Bruks AB grades (no reproduction notice in the copy read); six Ogden constants
+from Twizell and Ogden, *J. Austral. Math. Soc. Ser. B* **24**, 424 (1983), © Australian Mathematical
+Society, and six from the accepted manuscript of Connolly, Mackenzie and Comlekci (ECCMR 2017). Each
+property's `redistribution` field in `nonlinear_materials.json` records the notice read.
 
 ## Self-checks
 

@@ -39,18 +39,21 @@ from typing import TYPE_CHECKING
 if TYPE_CHECKING:                                   # the eager imports, for static tools only
     from . import rii, units
     from ._api import (ciddor_air, constant_model, material, metal_thermal_conductivity, names, sellmeier_model,
-                       temperature_table_names, thermomechanical_names)
+                       nonlinear_names, temperature_table_names, thermomechanical_names)
     from ._material import Material, Property
+    from ._nonlinear import MagnetizationCurve, OgdenConstants
     from .dispersion import OutOfRange
     from .thermal import MINIMUM_TEMPERATURE
 
 __version__ = "0.0.2"
-__all__ = ["material", "names", "thermomechanical_names", "temperature_table_names", "Material", "Property", "OutOfRange", "ciddor_air",
+__all__ = ["material", "names", "thermomechanical_names", "temperature_table_names", "nonlinear_names",
+           "MagnetizationCurve", "OgdenConstants", "Material", "Property", "OutOfRange", "ciddor_air",
            "metal_thermal_conductivity", "MINIMUM_TEMPERATURE", "constant_model", "sellmeier_model", "rii", "units", "__version__"]
 
 _SUBMODULES = ("rii", "units")
 _NAMES = {
     "material": "_api", "names": "_api", "thermomechanical_names": "_api", "temperature_table_names": "_api",
+    "nonlinear_names": "_api", "MagnetizationCurve": "_nonlinear", "OgdenConstants": "_nonlinear",
     "ciddor_air": "_api",
     "metal_thermal_conductivity": "_api",
     "constant_model": "_api", "sellmeier_model": "_api",
