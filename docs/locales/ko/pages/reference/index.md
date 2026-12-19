@@ -84,7 +84,7 @@
 - [지지된 3D 구성 요소의 정적 압전(`piezoelectric.static3d`)](../packages/simcase/piezoelectric_static3d.md)
 - [3D 구성 요소의 하중 아래 정적 응력(`mechanics.elasticity3d`)](../packages/simcase/mechanics_elasticity3d.md)
 - [하중 경로를 따른 3D 구성 요소의 J2 소성(`mechanics.plasticity3d`)](../packages/simcase/mechanics_plasticity3d.md)
-- [Neo-Hookean 3D 구성 요소의 대변형(`mechanics.hyperelasticity3d`)](../packages/simcase/mechanics_hyperelasticity3d.md)
+- [초탄성 3D 구성 요소의 대변형(`mechanics.hyperelasticity3d`)](../packages/simcase/mechanics_hyperelasticity3d.md)
 - [3D 몸체의 마찰 없는 접촉(`mechanics.contact3d`)](../packages/simcase/mechanics_contact3d.md)
 - [3D 구성 요소의 정상 열 후 열응력(`mechanics.thermoelastic3d`)](../packages/simcase/mechanics_thermoelastic3d.md)
 - [직사각형의 headless 정상 열전도](../packages/simcase/thermal_steady2d.md)

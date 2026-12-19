@@ -1,4 +1,4 @@
-# Large deformation of a Neo-Hookean 3D component (`mechanics.hyperelasticity3d`)
+# Large deformation of a hyperelastic 3D component (`mechanics.hyperelasticity3d`)
 
 **English** | [한국어](../../locales/ko/pages/packages/simcase/mechanics_hyperelasticity3d.md)
 
@@ -7,7 +7,8 @@
 `mechanics.hyperelasticity3d` solves the static equilibrium of one `3d` component whose deformation is too large
 for linear elasticity: rubber, silicone potting, gaskets, flexible substrates. The material is the compressible
 Neo-Hookean law of [`galerkin.hyperelasticity3d.solve_neo_hookean_3d`](../galerkin/hyperelasticity3d.md), with
-μ and λ from E and ν as in linear elasticity, on linear or ten-node tetrahedra. Loads are dead loads on the
+μ and λ from E and ν as in linear elasticity, on linear or ten-node tetrahedra; the `model` key chooses a
+compressible Mooney–Rivlin or Ogden law instead ([Model](#model)). Loads are dead loads on the
 reference configuration, applied in load steps. It is the kind `mechanics_nonlinear3d`, beside
 [`mechanics.plasticity3d`](mechanics_plasticity3d.md), whose geometry, supports and `prescribed_displacement`
 it shares. Studio does not open this kind.
@@ -52,6 +53,7 @@ result.strain_energy                                         # J
 | `physics.<name>.load_steps` | 1 to 200 equal steps to load factor 1; absent (with no `load_factors`): 10, the engine's default |
 | `physics.<name>.load_factors` | instead of `load_steps`: 1 to 200 factors increasing from above 0 and ending at 1 |
 | `physics.<name>.element_order` | `1` (the default) or `2` |
+| `physics.<name>.model` | absent: the Neo-Hookean law; otherwise `{"type": "neo_hookean" \| "mooney_rivlin" \| "ogden", ...}` ([Model](#model)) |
 | `mesh.element_size` | required |
 
 Refused by name: `gauge_pressure` ("a pressure follows the deforming face, which mechanics.hyperelasticity3d does
@@ -62,6 +64,37 @@ mechanics.plasticity3d"), E and ν on the physics entry, `force`, `gravitational
 
 `simcase.hyperelasticity3d_supports`, `simcase.check_hyperelasticity3d` and `simcase.solve_hyperelasticity3d` work
 as the `mechanics.plasticity3d` helpers do.
+
+## Model
+
+`model` chooses one law for the whole component. Every law is stress free at F = I and linearises to the material's
+E and ν, so E and ν stay the material keys; the model's numbers are dimensionless and written as bare numbers.
+
+```json
+"model": {"type": "mooney_rivlin", "c01_fraction": 0.3}
+"model": {"type": "ogden", "terms": [{"weight": 1.0, "exponent": 1.3},
+                                     {"weight": 0.0019, "exponent": 5.0},
+                                     {"weight": -0.0159, "exponent": -2.0}]}
+```
+
+| `type` | Keys | Law ([galerkin](../galerkin/hyperelasticity3d.md#mooneyrivlin-and-ogden-models)) |
+|---|---|---|
+| `neo_hookean` | none | the default law; the same as giving no `model` |
+| `mooney_rivlin` | `c01_fraction` r in [0, 1], required | `MooneyRivlin(c01_fraction=r)`: C10 = (1 − r) μ/2, C01 = r μ/2, λ' = λ − 4 C01; every material must have ν ≥ r/(1 + 2r) |
+| `ogden` | `terms`: 1 to 6 objects `{"weight": m_p, "exponent": a_p}`, a_p ≠ 0 and m_p a_p > 0 | `Ogden(((m_p, a_p), ...))` in document order: μ_p = 2 m_p μ / Σ m_q a_q |
+
+Without `model` the run calls `solve_neo_hookean_3d` exactly as before the key existed. With `model` (any type,
+`neo_hookean` included) it calls `solve_hyperelastic_3d` with `model=None`, `MooneyRivlin` or `Ogden`; for
+`neo_hookean` the arrays are bit-identical to the document without the key. The summary gives `model` only when
+the document gives it.
+
+Refused before meshing: an unknown `type` (`E-VALUE-FORM` at `model.type`); `mooney_rivlin` without
+`c01_fraction` or `ogden` without `terms` (`E-KEY-MISSING`); `c01_fraction` outside [0, 1] (`E-DOMAIN`); a
+material whose ν is below r/(1 + 2r) (`E-DOMAIN` at `model.c01_fraction`, naming the material); 0 or more than 6
+terms (`E-DOMAIN` at `model.terms`); a term with a zero exponent or m_p a_p ≤ 0 (`E-DOMAIN` at `model.terms[k]`);
+a key of another type (`c01_fraction` with `ogden`, `terms` with `mooney_rivlin`, either with `neo_hookean`:
+`E-CONTRACT` at the key). A `ValueError` of galerkin naming `MooneyRivlin` during the solve is `E-DOMAIN` at
+`model.c01_fraction`.
 
 ## Run
 
@@ -108,8 +141,8 @@ thread); J = 1.0350 everywhere (a homogeneous stretch), reaction 107.6 N on `rig
 
 ## Validation
 
-Criteria were registered before the implementation (2026-12-19). Tests:
-`tests/simcase/test_mechanics_hyperelasticity3d.py` (33 tests, about 8 s at one thread).
+Criteria were registered before the implementation (2026-12-19), those of `model` before its implementation the
+same day. Tests: `tests/simcase/test_mechanics_hyperelasticity3d.py` (57 tests, about 21 s at one thread).
 
 | | Check | Criterion | Measured |
 |---|---|---|---|
@@ -120,8 +153,17 @@ Criteria were registered before the implementation (2026-12-19). Tests:
 | H-A3 | equibiaxial stretch 1.3 × 1.3 and hydrostatic compression to 0.8, P1 and P2 | ≤ 1e-10 | met |
 | L2 | a two-material cantilever at load scales 1e-4, 1e-3, 1e-2 against the `mechanics.elasticity3d` document: d = ‖u − u_lin‖/‖u_lin‖ | d(1e-4) ≤ 1e-3; consecutive ratios in [8, 12.5] | d = 2.57e-4, 2.57e-3, 2.57e-2; ratios 10.00, 10.02 |
 | — | refusals by name and value, before the solve; the engine's errors mapped | code and path | met |
+| H-I1 | `mooney_rivlin` (r = 0.3) and `ogden` (the terms above) variants of the example, P1 and P2, against `solve_hyperelastic_3d` called by the test; also on the read-back | SHA-256 of every array equal | equal |
+| H-I0 | `"model": {"type": "neo_hookean"}` against no `model` | every array bit-identical | identical |
+| H-A1 | the four homogeneous states of H-A1 to H-A3 with `mooney_rivlin` r = 0.3, P1 and P2, against the principal-stretch law written in the test, P_i = 2 C10 λ_i + 2 C01 λ_i (I1 − λ_i²) − 2 (C10 + 2 C01)/λ_i + λ' ln J/λ_i; also the reaction | ≤ 1e-10 | 8.3e-14 |
+| H-A2 | the same with `ogden`, against P_i = Σ μ_p λ_i^(a_p − 1) − M/λ_i + λ ln J/λ_i | ≤ 1e-10 | 3.4e-13 |
+| H-L1 | `mooney_rivlin` r = 0, and one Ogden term (1, 2), against no `model` (displacement) | ≤ 1e-12; ≤ 1e-9 | 0 (identical); 1.7e-16 |
+| — | documents without `model`: every array and the summary of 26 runs against the code before the key | SHA-256 equal | 26/26, with the Haswell and SkylakeX OpenBLAS kernels |
+| — | `simcase fix` writes `"c01_fraction": "0.3"` as `0.3` (the fixed document runs bit-identical); `simcase explain` lists `c01_fraction` and each term's `weight` and `exponent` (not `model.type`: explain lists quantity inputs only) | | met |
 
 ## Limitations
+
+- One law for the whole component; a law per material or region is not offered (the engine takes one model).
 
 - The engine's limits apply ([Neo-Hookean](../galerkin/hyperelasticity3d.md#limits)): dead loads only (no follower
   pressure, hence no `gauge_pressure`), no contact, no path following through limit points, volumetric locking of
