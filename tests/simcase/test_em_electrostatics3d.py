@@ -150,8 +150,9 @@ def test_es3_2_layered_plate_is_exact():
 
 A, B = 0.5, 1.0
 SIZES = (0.1, 0.07, 0.05)
-#: the node counts of galerkin's gate EC3 on meshloom's nested spheres (docs/packages/galerkin/electrostatics_3d.md)
-EC3_NODES = {0.1: 3701, 0.07: 9899, 0.05: 25882}
+#: the node counts of meshloom's nested spheres, galerkin's gate EC3 meshes (docs/packages/galerkin/electrostatics_3d.md);
+#: 3,701 and 9,899 at h 0.1 and 0.07 before meshloom's points beside slivers (2026-12-19)
+EC3_NODES = {0.1: 3685, 0.07: 9916, 0.05: 25882}
 
 
 def spheres(size, eps=1.0):

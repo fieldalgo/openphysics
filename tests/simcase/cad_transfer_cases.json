@@ -758,8 +758,8 @@
     },
     "relaxation_0_5": {
      "converges": true,
-     "iterations": "pinned at 33 (measured on track C's 9d003576e and on part 2 of the 7d landing, b4f677be4 on main 0d6f53800)",
-     "iterations_pinned": 33
+     "iterations": "pinned at 30 (measured with meshloom's points beside slivers, 2026-12-19; 33 before)",
+     "iterations_pinned": 30
     },
     "independent_1d_check": "E's 1D finite-difference model of the bar with sigma per element at its mean T (not a registered expectation): at relaxation 1 a two-cycle between mean rises 7.62 and 2.47 K (change 7.91 K per iterate); at 0.5 converged in 21 iterations to a mean rise of 4.04 K"
    },
