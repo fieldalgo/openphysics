@@ -1,4 +1,4 @@
-# 3D 몸체의 마찰 없는 접촉(`mechanics.contact3d`)
+# 3D 몸체의 접촉, 마찰 없음 또는 Coulomb 마찰(`mechanics.contact3d`)
 
 [English](../../../../../packages/simcase/mechanics_contact3d.md) | **한국어**
 
@@ -6,7 +6,8 @@
 
 `mechanics.contact3d`는 `3d` 구성 요소 하나의 분리된 몸체 사이, 또는 몸체와 강체 평면·구 사이의 마찰 없는 미소 변형
 접촉을 풉니다. 풀이는 [`galerkin.contact3d.solve_frictionless_contact_3d`](../galerkin/contact3d.md)입니다: 선형
-사면체, 모르타르 면-대-면 결합, 능동 집합. 종류 이름은 `mechanics_nonlinear3d`이며
+사면체, 모르타르 면-대-면 결합, 능동 집합. `friction_coefficient`가 있으면 하중 경로를 따라
+[`solve_frictional_contact_3d`](../galerkin/contact3d.md#coulomb-마찰)로 풉니다([Coulomb 마찰](#coulomb-마찰)). 종류 이름은 `mechanics_nonlinear3d`이며
 [`mechanics.plasticity3d`](mechanics_plasticity3d.md)와 형상, 지지, `prescribed_displacement`를 함께 씁니다. Studio는
 이 종류를 열지 않습니다.
 
@@ -52,12 +53,14 @@ result.summary()["contact"]["ball"]                   # 힘, 면적, 가장 큰 
 | `contact.<pair>.master` | 다른 몸체의 경계(탄성–탄성) |
 | `contact.<pair>.rigid_plane` | `{"point": [L, L, L], "normal": [n, n, n], "displacement"?: [L, L, L]}`: 법선은 강체 밖, 종속 면 쪽을 향함(길이 1로 맞춤) |
 | `contact.<pair>.rigid_sphere` | `{"center": [L, L, L], "radius": L, "displacement"?: [L, L, L]}` |
+| `physics.<name>.friction_coefficient`, `contact.<pair>.friction_coefficient` | 모든 짝, 그리고 한 짝(덮어씀)의 맨 숫자 ≥ 0; 어느 쪽이든 있으면 마찰 실행([Coulomb 마찰](#coulomb-마찰)) |
+| `physics.<name>.load_factors` | 마찰일 때만: 하중 경로, 유한한 하중계수 1–200개; 없으면 `[1]` |
 | `mesh.element_size` | 필수 |
 
 짝마다 `master`, `rigid_plane`, `rigid_sphere` 중 정확히 하나를 줍니다(없으면 `E-KEY-MISSING`, 둘이면
 `E-CONTRACT`). 강체 면의 `displacement`는 평행 이동입니다(없으면 그대로). 이름으로 거부: `element_order`(선형
-사면체만), `load_factors`·`load_steps`(한 번 풂), `friction_coefficient`(마찰 없음), `yield_stress`, 물리 항목에 둔
-E·ν, `force`, `gravitational_acceleration`, `plane`, `absolute_pressure`(`E-ABSOLUTE-AS-LOAD`), 모든 열 키.
+사면체만), `load_steps`(마찰이면 `load_factors`를 줌), 마찰 계수 없는 `load_factors`(마찰 없는 실행은 한 번 풂),
+`yield_stress`, 물리 항목에 둔 E·ν, `force`, `gravitational_acceleration`, `plane`, `absolute_pressure`(`E-ABSOLUTE-AS-LOAD`), 모든 열 키.
 
 `simcase.contact3d_supports`, `simcase.check_contact3d`, `simcase.solve_contact3d`는 `mechanics.plasticity3d`의
 도우미와 같게 동작합니다.
@@ -93,6 +96,46 @@ E·ν, `force`, `gravitational_acceleration`, `plane`, `absolute_pressure`(`E-AB
 `physics.<name>.contact`에서 `E-DOMAIN`; 그 `ValueError`(주 면 투영이 종속 면에서 겹침 등) → 거기서 `E-CONTRACT`;
 유한하지 않은 결과 → `E-DOMAIN`.
 
+## Coulomb 마찰
+
+```json
+"physics": {"indent": {"type": "mechanics.contact3d",
+  "supports": {"left": "roller", "bottom": "roller", "z0": "roller"},
+  "contact": {"ball": {"slave": "z1", "rigid_sphere": {"center": ["0 mm", "0 mm", "54 mm"], "radius": "50 mm",
+                                                       "displacement": ["0 mm", "0 mm", "-0.02 mm"]}}},
+  "friction_coefficient": 0.5,
+  "load_factors": {"values": [0.25, 0.5, 0.75, 1, 0.5]}}}
+```
+
+물리 항목이나 어느 짝에든 `friction_coefficient`가 있으면 마찰 실행입니다. 계수가 없는 짝은 물리 항목의 값을, 그것도
+없으면 0을 씁니다. 하나도 없으면 위의 마찰 없는 실행이 그대로입니다.
+
+`load_factors`는 하중 경로입니다: 하중계수 s에서 모든 견인력, 게이지 압력, 체적력, 지정 변위, 강체 면 변위가 문서
+값의 s배이므로, 위 경로는 구를 네 걸음에 누르고 반쯤 다시 들어 올립니다. 하중계수마다 `ContactLoadStep3D` 하나이고,
+미끄럼은 앞 하중계수의 수렴 상태부터 재므로 결과는 경로에 따라 다릅니다. 하중계수는 줄어들 수 있고(제하) 1에서 끝날
+필요가 없습니다. 따로 나뉜 단계(누른 뒤 전단)는 하중계수 하나 × 하중이 아니므로 쓸 수 없습니다.
+
+실행은 위의 풀이 전 검사를 하고, 하중계수마다 걸음을 만들어 `solve_frictional_contact_3d(steps,
+friction_coefficient=[짝마다 값 하나])`를 부릅니다. 문서 실행과 직접 호출은 바이트까지 같은 결과를 냅니다. galerkin의
+`ContactConvergenceError`(한 걸음의 Newton 반복이 50번 안에 자리 잡지 않음)는 `physics.<name>.contact`에서 `E-DOMAIN`이고
+그 걸음의 하중계수를 적습니다. 그 밖의 `ValueError`는 거기서 `E-CONTRACT`입니다.
+
+결과는 `mechanics.contact3d-friction-result-v1`, 배치 `contact3d-friction-p1-node-tet-regions-v1`입니다: 마찰 없는
+배치의 배열을 마지막 하중계수에서 주되 `displacement`와 `reaction_force`는 하중계수마다 주고, 다음을 더합니다.
+
+| 배열 | 모양 | 단위 | |
+|---|---|---|---|
+| `load_factor` | (K,) | 1 | 문서의 하중계수 |
+| `displacement`, `reaction_force` | (K, N, 3) | m, N | 하중계수마다(시간 축 `load_factor`); 마지막 행이 경로의 끝 |
+| `contact_state` | (M,) | | 마지막 하중계수에서: 0 열림, 1 고착, 2 미끄럼(`contact_active`는 열림이 아니면 1) |
+| `contact_normal` | (M, 3) | 1 | galerkin의 절점 단위 법선, 종속 면 밖으로 |
+| `tangential_traction` | (M, 3) | Pa | 절점 접선 승수: 종속 면의 마찰 견인력은 Σ λ_T,j φ_j |
+| `slip` | (M, 3) | m | 주 면에 대한 종속 면의 접선 운동, 경로 전체의 합 |
+
+요약에는 `load_factors`; 짝마다 `friction_coefficient`, `stick_area`, `maximum_tangential_traction`, `stick_nodes`,
+`slip_nodes`; `steps`(하중계수마다 Newton 반복 수, 상보성 잔차, 짝마다 접촉력과 고착·미끄럼 수)가 더해집니다. 위
+예제 경로: 승수 절점 145개, Newton 반복 3, 10, 49, 12, 22번; 셋째 걸음의 49는 엔진 한도 50에 가깝습니다.
+
 ## 결과
 
 `mechanics.contact3d-result-v1`, 배치 `contact3d-p1-node-tet-regions-v1`.
@@ -116,8 +159,8 @@ E·ν, `force`, `gravitational_acceleration`, `plane`, `absolute_pressure`(`E-AB
 
 ## 검증
 
-기준은 구현 전에 등록했습니다(2026-12-19). 시험: `tests/simcase/test_mechanics_contact3d.py`(34개, 스레드 하나로
-약 12 s).
+기준은 구현 전에 등록했습니다(2026-12-19). 마찰의 기준도 같은 날 그 구현 전에 등록했습니다. 시험:
+`tests/simcase/test_mechanics_contact3d.py`(48개, 스레드 하나로 약 19 s).
 
 | | 검사 | 기준 | 측정 |
 |---|---|---|---|
@@ -131,6 +174,14 @@ E·ν, `force`, `gravitational_acceleration`, `plane`, `absolute_pressure`(`E-AB
 | H1 | Hertz: 면적에서 낸 접촉 반지름 sqrt(4A/π)가 측정 힘 P에 대한 Hertz 반지름 (3PR/(4E*))^(1/3)에서 2h 안 | h = a/2(시험), a/3, a/4(연구)에서 ≤ 2h | 0.084 h, 0.048 h, 0.090 h |
 | H2 | r < a인 종속 절점에서 승수와 Hertz 분포 p₀ sqrt(1 − r²/a²)의 상대 L2 차(연구) | a/2에서 a/4로 줄어듦 | 0.80, 0.60, 0.49 |
 | — | 이름·값·메시 거부(풀이 전), 엔진 오류 사상 | 코드와 경로 | 충족 |
+| F-I1 | 마찰 0.5, 경로 [0.25, 0.5, 0.75, 1, 0.5]의 예제를 시험이 직접 만든 걸음으로 부른 `solve_frictional_contact_3d`와 비교; 읽어 들인 메시에서도 | 모든 걸음의 모든 배열 SHA-256 같음 | 같음 |
+| F-I2 | 같은 것을 mm와 m로: 변위, 압력, 접선 견인력, 미끄럼 | 상대 ≤ 1e-10 | 0(동일) |
+| F-A1 | 6 × 5 × 3 mm 블록(E 1 GPa, ν 0.3, μ 0.3)을 강체 평면 위에 두고 윗면을 s(D_t, 0, −D_n)만큼(D_n = 3 µm, 정확한 옆면 견인력) s = 0.5, 1에서 움직임: 문턱 D_t* = μ(λ + 2G)D_n/G 아래(D_t = 0.99 D_t*)에서 모든 절점 고착; 균일 상태의 변위, 응력, 압력, 접선 견인력, 0인 미끄럼 | ≤ 1e-9 | 1.4e-13 |
+| F-A2 | 같은 것을 1.01 D_t*, x에서 30°로: 모든 절점 미끄럼, \|λ_T\| = μλ_N, 전단 방향으로 미끄럼 s(\|D_t\| − D_t*) | ≤ 1e-9 | 1.5e-13 |
+| F-L1 | 마찰 0(하중계수 하나)을 마찰 없는 문서와 비교: 변위와 압력, 같은 능동 집합 | ≤ 1e-10 | 4.4e-15 |
+| F-P1 | 물리 항목 0.1, 짝 0.3의 F-A2를 물리 항목 0.3과 비교 | 모든 배열 비트 동일 | 동일 |
+| — | 마찰 없는 문서: 실행 26개의 모든 배열과 요약을 키 이전 코드와 비교 | SHA-256 같음 | 26/26, Haswell·SkylakeX OpenBLAS 커널에서도 |
+| — | 마찰 거부(마찰 없는 `load_factors`, `load_steps`, 음수 계수, 0개·200개 초과·유한하지 않은 하중계수)와 마찰 엔진 오류 사상; `simcase fix`가 `"0.3"`을 `0.3`으로(실행 비트 동일); `simcase explain`이 두 계수(단위 1)와 `load_factors`를 나열 | 코드와 경로 | 충족 |
 
 기록(기준 아님, 세 크기의 별도 연구 실행, 스레드 하나): δ = 0.02 mm에서 전체 힘은 반공간 Hertz 힘 (4/3) E* R^(1/2) δ^(3/2) =
 29.30 N에 대해 h = a/2, a/3, a/4에서 37.91, 36.57, 35.91 N(1.29, 1.25, 1.23배)으로, 등록한 기대(수 %–약 15 %)보다
@@ -141,8 +192,12 @@ E·ν, `force`, `gravitational_acceleration`, `plane`, `absolute_pressure`(`E-AB
 
 ## 한계
 
-- 엔진의 한계가 그대로 적용됩니다([접촉](../galerkin/contact3d.md#한계)): 마찰 없음, 미소 변형·미소 미끄럼(짝은
+- 엔진의 한계가 그대로 적용됩니다([접촉](../galerkin/contact3d.md#한계)): 미소 변형·미소 미끄럼(짝은
   기준 형상에서 한 번 정함), 자기 접촉 없음, P1만, 몸체는 접촉 없이 잡혀야 함, 최대 압력은 느리게 수렴.
+- 마찰이 있으면 엔진의 마찰 한계도 적용됩니다([Coulomb 마찰](../galerkin/contact3d.md#coulomb-마찰)): 고착과
+  미끄럼에 계수 하나, 절점별 Coulomb, 전역 수렴이 보장되지 않는 Newton 반복(자리 잡지 않는 걸음은 거부; 하중계수를
+  늘리면 도움이 될 수 있음), 맞지 않는 메시의 가짜 마찰 견인력. 위 문서 검사는 강체 평면 위 균일 상태이고, 부분
+  미끄럼(Cattaneo–Mindlin)은 엔진에서만 검사합니다.
 - 강체 구는 x, y, z에 수직인 평면 종속 면이 필요하고, 강체 평면은 종속 면 크기로 정한 유한한 정사각형입니다. 다른
   강체 모양은 없습니다.
 - Hertz의 반공간은 문서로 쓸 수 없습니다(면이 잡힌 유한 블록). 위 검사는 원거리장이 거의 바꾸지 않는 측정 힘에 대한
