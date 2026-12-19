@@ -293,6 +293,25 @@ def _frictional_contact_3d():
     return solve_frictional_contact_3d, dict(steps=[step], friction_coefficient=0.3)
 
 
+def _basquin_damage():
+    from galerkin.fatigue import basquin_damage
+    return basquin_damage, dict(stress=[0.0, 2e8, -2e8, 0.0], fatigue_strength_coefficient=9e8,
+                                fatigue_strength_exponent=-0.09, mean_stress_correction="goodman",
+                                ultimate_tensile_strength=6e8)
+
+
+def _coffin_manson_damage():
+    from galerkin.fatigue import coffin_manson_damage
+    return coffin_manson_damage, dict(plastic_strain=[0.0, 2e-3, -2e-3, 0.0], fatigue_ductility_coefficient=0.3,
+                                      fatigue_ductility_exponent=-0.5)
+
+
+def _equivalent_stress():
+    from galerkin.fatigue import equivalent_stress
+    return equivalent_stress, dict(stress=[[[1e6, 0.0, 0.0], [0.0, 0.0, 0.0], [0.0, 0.0, 0.0]]],
+                                   measure="signed_von_mises")
+
+
 def _cohesive_law_2d():
     from galerkin.cohesive_zone2d import CohesiveLaw2D
     return CohesiveLaw2D, dict(cohesive_stiffness=1e14, cohesive_normal_strength=3e7, cohesive_shear_strength=4e7,
@@ -1496,6 +1515,10 @@ STRING_CASES = {"galerkin.thermal:solve_steady_heat": _steady_heat,
                 "galerkin.contact3d:RigidSurface3D": _rigid_surface_3d,
                 # frictional contact 3D (2026-12-19): the load-path solver takes friction_coefficient
                 "galerkin.contact3d:solve_frictional_contact_3d": _frictional_contact_3d,
+                # fatigue post-processor (2026-12-19): the damage sums and the stress reduction take quantities
+                "galerkin.fatigue:basquin_damage": _basquin_damage,
+                "galerkin.fatigue:coffin_manson_damage": _coffin_manson_damage,
+                "galerkin.fatigue:equivalent_stress": _equivalent_stress,
                 "galerkin.hyperelasticity3d:solve_neo_hookean_3d": _neo_hookean_3d,
                 # compressible Mooney-Rivlin and Ogden models (2026-12-19)
                 "galerkin.hyperelasticity3d:solve_hyperelastic_3d": _hyperelastic_3d,

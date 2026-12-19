@@ -14,6 +14,7 @@ Choose plane stress or plane strain and define displacement constraints and load
 - [Response PSD and RMS under random base acceleration](../packages/galerkin/random_vibration3d.md)
 - [Compute 3D thermal stress in a powered conductor](../packages/galerkin/electrothermomechanical_3d.md)
 - [Track thermal stress as a 3D heater switches on and off](../packages/galerkin/transient_heater_3d.md)
+- [Fatigue life from a stress history: rainflow counting and Miner damage](../packages/galerkin/fatigue.md)
 
 - [First thermal expansion calculation: heat then mechanics](../packages/galerkin/thermoelastic_tutorial.md)
 
