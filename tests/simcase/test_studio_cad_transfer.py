@@ -443,7 +443,7 @@ def test_the_element_limit_reads_each_auxiliary_meshs_expected_count(native, mon
     """Section 8 with version 12's element limit: an auxiliary mesh (a joule study's electric_mesh, a
     thermo_structural study's heat_mesh) is refused with CAD_MESH_LIMIT elements by the estimate and by the run
     when its expected count (version 6 section 8) is over the limit, and accepted when that count is under it
-    even though the estimate's reported tetrahedra (1.85 times it) are over. The limit is lowered for the
+    even though the estimate's reported tetrahedra (1.86 times it) are over. The limit is lowered for the
     test so that a small mesh crosses it."""
     if which == "electric_mesh":
         fixed = [dict(id="bc94", kind="fixed_temperature", kelvin=300, faces=[LEFT, RIGHT])]
@@ -470,5 +470,5 @@ def test_the_element_limit_reads_each_auxiliary_meshs_expected_count(native, mon
     estimate = cad_study.estimate(doc, "study99", 2.0, None)
     assert estimate["ok"], estimate
     reported = next(m["tetrahedra"] for m in estimate["meshes"] if part in m["parts"])
-    assert reported > limit                                  # the calibrated count, 1.85 times the expected
+    assert reported > limit                                  # the calibrated count, 1.86 times the expected
     assert go(doc)["ok"]
