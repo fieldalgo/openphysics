@@ -1329,6 +1329,8 @@ FATIGUE_MENUS = {"fatigue_strength_coefficient": ("Pa", "kPa", "MPa", "GPa", "ps
                  "ultimate_tensile_strength": ("Pa", "kPa", "MPa", "GPa", "psi", "ksi")}
 # The registry addition of physmat's hyperelastic constants (OgdenConstants.uniaxial_nominal_stress): an api input.
 NONLINEAR_MATERIAL_MENUS = {"stretch": ("1",)}
+#: the Ogden terms of simcase's mechanics.hyperelasticity3d model key
+HYPERELASTIC_DOCUMENT_MENUS = {"ogden_relative_weight": ("1",), "ogden_exponent": ("1",)}
 # The registry addition of simcase's mechanics.contact3d documents: the contact outputs and the normal of a rigid
 # plane (a document key); gap gains the result place.
 CONTACT_DOCUMENT_OUTPUT_ONLY = {"contact_pressure": "Pa", "contact_force": "N", "contact_area": "m^2"}
@@ -1460,7 +1462,7 @@ def test_r11_every_menu_equals_the_design_table():
               COHESIVE_MENUS, PLASTICITY_DOCUMENT_OUTPUT_ONLY, PLASTICITY_DOCUMENT_MENUS,
               HYPERELASTICITY_DOCUMENT_OUTPUT_ONLY, HYPERELASTICITY_DOCUMENT_MENUS, CONTACT_DOCUMENT_OUTPUT_ONLY,
               CONTACT_DOCUMENT_MENUS, HYPERELASTIC_MODEL_MENUS, FATIGUE_MENUS,
-              NONLINEAR_MATERIAL_MENUS)
+              NONLINEAR_MATERIAL_MENUS, HYPERELASTIC_DOCUMENT_MENUS)
     assert set().union(*tables) == set(BASES) and sum(len(t) for t in tables) == len(BASES)
     for base, menu in {**DESIGN_MENUS, **PHASE2_MENUS, **PHASE3_MENUS, **PHASE3_L3_MENUS,
                        **PHASE3_L3_RADIUS_MENUS, **GROUP_INDEX_MENUS, **PML_SEARCH_MENUS, **MAGNETOSTATICS_MENUS,
@@ -1474,7 +1476,7 @@ def test_r11_every_menu_equals_the_design_table():
                        **COHESIVE_MENUS, **PLASTICITY_DOCUMENT_MENUS,
                        **HYPERELASTICITY_DOCUMENT_MENUS, **CONTACT_DOCUMENT_MENUS,
                        **HYPERELASTIC_MODEL_MENUS, **FATIGUE_MENUS,
-                       **NONLINEAR_MATERIAL_MENUS}.items():
+                       **NONLINEAR_MATERIAL_MENUS, **HYPERELASTIC_DOCUMENT_MENUS}.items():
         want = menu + ((CANONICAL_ADDED[base],) if base in CANONICAL_ADDED else ())
         assert units.menu(base) == want, (base, units.menu(base), want)
     for base, unit in CANONICAL_ADDED.items():
@@ -1814,8 +1816,8 @@ def test_p2_names_are_legal_with_their_unit_and_places():
     # 521 until then.
     assert (units.quantity("turn_count").kind, units.quantity("turn_count").places) == ("count", ("document",))
     # galerkin's 2D Coulomb friction contact adds friction_coefficient (api and result): 380 and 524 until then.
-    assert (units.quantity("friction_coefficient").unit, units.quantity("friction_coefficient").places) == (
-        "1", ("api", "result"))
+    # simcase's mechanics.contact3d documents add its document place (see the end of this test).
+    assert units.quantity("friction_coefficient").unit == "1"
     # galerkin.mindlin_plate adds the plate outputs deflection, moment_per_width, shear_force_per_width and
     # transverse_shear_strain (PLATE_MENUS, PLATE_OUTPUT_ONLY) and the result place of rotation: 381 and 525 until then.
     assert units.quantity("rotation").places == ("document", "api", "result")
@@ -1874,7 +1876,7 @@ def test_p2_names_are_legal_with_their_unit_and_places():
     # contact_area (results) and normal_direction (document), and the result place of gap: 449 and 598 until then.
     assert units.quantity("gap").places == ("api", "result")
     # galerkin.hyperelasticity3d's MooneyRivlin adds c01_fraction (api): 453 and 603 until then.
-    assert units.quantity("c01_fraction").places == ("api",) and units.quantity("c01_fraction").kind == "fraction"
+    assert units.quantity("c01_fraction").kind == "fraction"
     # galerkin.fatigue adds fatigue_strength_coefficient, fatigue_strength_exponent, fatigue_ductility_coefficient,
     # fatigue_ductility_exponent and ultimate_tensile_strength (api), and the api place of plastic_strain: 454 and
     # 604 until then.
@@ -1882,7 +1884,14 @@ def test_p2_names_are_legal_with_their_unit_and_places():
     assert units.quantity("fatigue_strength_exponent").domain == {"max_exclusive": "0"}
     # physmat's OgdenConstants.uniaxial_nominal_stress adds stretch (api): 459 and 609 until then.
     assert units.quantity("stretch").places == ("api",) and units.quantity("stretch").unit == "1"
-    assert len(units._ENTRIES) == 460 and len(names) == 610
+    # simcase's mechanics.contact3d friction and mechanics.hyperelasticity3d model keys add the document place of
+    # friction_coefficient and c01_fraction, and ogden_relative_weight and ogden_exponent (document): 460 and 610
+    # until then.
+    assert units.quantity("friction_coefficient").places == ("document", "api", "result")
+    assert units.quantity("c01_fraction").places == ("document", "api")
+    for name in ("ogden_relative_weight", "ogden_exponent"):
+        assert (units.quantity(name).unit, units.quantity(name).places) == ("1", ("document",)), name
+    assert len(units._ENTRIES) == 462 and len(names) == 612
 
 
 P3_L2_NAMES = {  # name: (canonical unit, places) for every name L2 commit 5 of the galerkin step makes legal
