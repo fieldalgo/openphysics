@@ -48,8 +48,9 @@ def run_refusal(client, doc):
     return reply.json()
 
 
-NO_PHYSICS = ("Run takes a joule.steady3d, mechanics.thermoelastic3d, thermal.steady3d or thermal.transient3d "
-              "document (one physics entry of type 'joule.steady3d', 'mechanics.thermoelastic3d', 'thermal.steady3d' "
+NO_PHYSICS = ("Run takes a joule.steady3d, mechanics.elasticity3d, mechanics.modes3d, mechanics.thermoelastic3d, "
+              "thermal.steady3d or thermal.transient3d document (one physics entry of type 'joule.steady3d', "
+              "'mechanics.elasticity3d', 'mechanics.modes3d', 'mechanics.thermoelastic3d', 'thermal.steady3d' "
               "or 'thermal.transient3d')")
 
 
