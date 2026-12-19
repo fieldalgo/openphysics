@@ -109,7 +109,7 @@ jobs:
             -e "packages/meshloom[test]" \
             -e "packages/gmshio[test,gmsh,plot]" \
             -e "packages/physmat[test,rii,plot]" \
-            -e "packages/simcase[test,studio,export]" \
+            -e "packages/simcase[test,studio,export,mcp]" \
             -e "packages/sipi[test]"
           python -c "import torch; assert '+cpu' in torch.__version__, torch.__version__; print(torch.__version__)"
           python -m pip check

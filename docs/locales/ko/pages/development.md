@@ -940,7 +940,7 @@ NumPy와 SciPy 버전을 읽습니다.
 수동 실행에서 돕니다. 필수 검사 `tests`에 **들어가지 않으며** PR이나 `main`을 막지 않습니다.
 고정 환경이 제공하는 extra(`galerkin[test,figures,jax,torch,amg,crosscheck]`, `galerkin-refsol[test]`,
 `meshine[test,plot]`, `meshloom[test]`, `gmshio[test,gmsh,plot]`, `physmat[test,rii,plot]`,
-`simcase[test,studio,export]`, `sipi[test]`)와 함께 패키지 여덟 개를 고정 requirements 없이,
+`simcase[test,studio,export,mcp]`, `sipi[test]`)와 함께 패키지 여덟 개를 고정 requirements 없이,
 `--no-deps` 없이 editable로 설치하므로 pip이 `pyproject.toml` 범위 안에서 가장 새 버전을
 고릅니다. PyTorch CPU 인덱스는 버전 고정 없이 추가 인덱스로 쓰며, 설치된 torch가 `+cpu`
 빌드인지 확인합니다. meshloom은 pyproject가 허용하는 가장 새 maturin으로 빌드하되 Rust
