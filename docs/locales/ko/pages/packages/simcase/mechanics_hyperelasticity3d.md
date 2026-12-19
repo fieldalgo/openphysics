@@ -1,4 +1,4 @@
-# Neo-Hookean 3D 구성 요소의 대변형(`mechanics.hyperelasticity3d`)
+# 초탄성 3D 구성 요소의 대변형(`mechanics.hyperelasticity3d`)
 
 [English](../../../../../packages/simcase/mechanics_hyperelasticity3d.md) | **한국어**
 
@@ -7,7 +7,8 @@
 `mechanics.hyperelasticity3d`는 선형 탄성으로는 다룰 수 없을 만큼 크게 변형하는 `3d` 구성 요소 하나의 정적 평형을
 풉니다: 고무, 실리콘 포팅, 개스킷, 유연 기판. 재료는
 [`galerkin.hyperelasticity3d.solve_neo_hookean_3d`](../galerkin/hyperelasticity3d.md)의 압축성 Neo-Hookean 법칙이며,
-μ와 λ는 선형 탄성처럼 E와 ν에서 나옵니다. 선형 또는 10절점 사면체를 씁니다. 하중은 기준 형상의 사하중이고 하중
+μ와 λ는 선형 탄성처럼 E와 ν에서 나옵니다. 선형 또는 10절점 사면체를 씁니다. `model` 키로 압축성 Mooney–Rivlin
+또는 Ogden 법칙을 대신 고를 수 있습니다([모형](#모형)). 하중은 기준 형상의 사하중이고 하중
 걸음으로 가합니다. 종류 이름은 `mechanics_nonlinear3d`이며 [`mechanics.plasticity3d`](mechanics_plasticity3d.md)와
 형상, 지지, `prescribed_displacement`를 함께 씁니다. Studio는 이 종류를 열지 않습니다.
 
@@ -51,6 +52,7 @@ result.strain_energy                                         # J
 | `physics.<name>.load_steps` | 하중계수 1까지 같은 걸음 1–200개; (`load_factors`도 없이) 없으면 엔진 기본값 10 |
 | `physics.<name>.load_factors` | `load_steps` 대신: 0보다 크게 시작해 늘어나며 1에서 끝나는 하중계수 1–200개 |
 | `physics.<name>.element_order` | `1`(기본) 또는 `2` |
+| `physics.<name>.model` | 없으면 Neo-Hookean 법칙; 있으면 `{"type": "neo_hookean" \| "mooney_rivlin" \| "ogden", ...}`([모형](#모형)) |
 | `mesh.element_size` | 필수 |
 
 이름으로 거부: `gauge_pressure`("a pressure follows the deforming face, which mechanics.hyperelasticity3d does not
@@ -61,6 +63,35 @@ mechanics.plasticity3d"), 물리 항목에 둔 E·ν, `force`, `gravitational_ac
 
 `simcase.hyperelasticity3d_supports`, `simcase.check_hyperelasticity3d`, `simcase.solve_hyperelasticity3d`는
 `mechanics.plasticity3d`의 도우미와 같게 동작합니다.
+
+## 모형
+
+`model`은 구성 요소 전체에 법칙 하나를 고릅니다. 모든 법칙은 F = I에서 응력이 없고 재료의 E와 ν로 선형화되므로
+E와 ν는 그대로 재료 키입니다. 모형의 수는 무차원이며 맨 숫자로 씁니다.
+
+```json
+"model": {"type": "mooney_rivlin", "c01_fraction": 0.3}
+"model": {"type": "ogden", "terms": [{"weight": 1.0, "exponent": 1.3},
+                                     {"weight": 0.0019, "exponent": 5.0},
+                                     {"weight": -0.0159, "exponent": -2.0}]}
+```
+
+| `type` | 키 | 법칙([galerkin](../galerkin/hyperelasticity3d.md#mooneyrivlin과-ogden-모델)) |
+|---|---|---|
+| `neo_hookean` | 없음 | 기본 법칙; `model`을 주지 않은 것과 같음 |
+| `mooney_rivlin` | `c01_fraction` r ∈ [0, 1], 필수 | `MooneyRivlin(c01_fraction=r)`: C10 = (1 − r) μ/2, C01 = r μ/2, λ' = λ − 4 C01; 모든 재료가 ν ≥ r/(1 + 2r)이어야 함 |
+| `ogden` | `terms`: 객체 `{"weight": m_p, "exponent": a_p}` 1–6개, a_p ≠ 0, m_p a_p > 0 | 문서 순서대로 `Ogden(((m_p, a_p), ...))`: μ_p = 2 m_p μ / Σ m_q a_q |
+
+`model`이 없으면 키가 생기기 전과 똑같이 `solve_neo_hookean_3d`를 부릅니다. `model`이 있으면(`neo_hookean` 포함
+어떤 종류든) `model=None`, `MooneyRivlin`, `Ogden`으로 `solve_hyperelastic_3d`를 부릅니다. `neo_hookean`의 배열은 키가
+없는 문서와 비트까지 같습니다. 요약은 문서가 `model`을 줄 때만 `model`을 적습니다.
+
+메시 전에 거부: 모르는 `type`(`model.type`에서 `E-VALUE-FORM`); `c01_fraction` 없는 `mooney_rivlin`, `terms` 없는
+`ogden`(`E-KEY-MISSING`); [0, 1] 밖의 `c01_fraction`(`E-DOMAIN`); ν가 r/(1 + 2r)보다 작은 재료(`model.c01_fraction`에서
+`E-DOMAIN`, 재료 이름을 적음); 항 0개 또는 7개 이상(`model.terms`에서 `E-DOMAIN`); 지수가 0이거나 m_p a_p ≤ 0인
+항(`model.terms[k]`에서 `E-DOMAIN`); 다른 종류의 키(`ogden`의 `c01_fraction`, `mooney_rivlin`의 `terms`,
+`neo_hookean`의 둘 다: 그 키에서 `E-CONTRACT`). 풀이 중 `MooneyRivlin`을 적은 galerkin의 `ValueError`는
+`model.c01_fraction`에서 `E-DOMAIN`입니다.
 
 ## 실행
 
@@ -102,8 +133,8 @@ J = 1.0350(균질한 늘임), `right`의 반력 107.6 N, 변형 에너지 0.5916
 
 ## 검증
 
-기준은 구현 전에 등록했습니다(2026-12-19). 시험: `tests/simcase/test_mechanics_hyperelasticity3d.py`(33개, 스레드
-하나로 약 8 s).
+기준은 구현 전에 등록했습니다(2026-12-19). `model`의 기준도 같은 날 그 구현 전에 등록했습니다. 시험:
+`tests/simcase/test_mechanics_hyperelasticity3d.py`(57개, 스레드 하나로 약 21 s).
 
 | | 검사 | 기준 | 측정 |
 |---|---|---|---|
@@ -114,8 +145,17 @@ J = 1.0350(균질한 늘임), `right`의 반력 107.6 N, 변형 에너지 0.5916
 | H-A3 | 이축 늘임 1.3 × 1.3, 정수압 압축 0.8, P1·P2 | ≤ 1e-10 | 충족 |
 | L2 | 두 재료 외팔보를 하중 척도 1e-4, 1e-3, 1e-2에서 `mechanics.elasticity3d` 문서와 비교: d = ‖u − u_lin‖/‖u_lin‖ | d(1e-4) ≤ 1e-3; 이웃 비 [8, 12.5] 안 | d = 2.57e-4, 2.57e-3, 2.57e-2; 비 10.00, 10.02 |
 | — | 이름·값 거부(풀이 전), 엔진 오류 사상 | 코드와 경로 | 충족 |
+| H-I1 | 예제의 `mooney_rivlin`(r = 0.3)·`ogden`(위 항) 변형, P1·P2를 시험이 부른 `solve_hyperelastic_3d`와 비교; 읽어 들인 메시에서도 | 모든 배열의 SHA-256 같음 | 같음 |
+| H-I0 | `"model": {"type": "neo_hookean"}`과 `model` 없음 | 모든 배열 비트 동일 | 동일 |
+| H-A1 | H-A1–H-A3의 균질 상태 네 개를 `mooney_rivlin` r = 0.3으로, P1·P2, 시험에 적은 주신장 법칙 P_i = 2 C10 λ_i + 2 C01 λ_i (I1 − λ_i²) − 2 (C10 + 2 C01)/λ_i + λ' ln J/λ_i와 비교; 반력도 | ≤ 1e-10 | 8.3e-14 |
+| H-A2 | 같은 것을 `ogden`으로, P_i = Σ μ_p λ_i^(a_p − 1) − M/λ_i + λ ln J/λ_i와 비교 | ≤ 1e-10 | 3.4e-13 |
+| H-L1 | `mooney_rivlin` r = 0, Ogden 항 하나 (1, 2)를 `model` 없음과 비교(변위) | ≤ 1e-12; ≤ 1e-9 | 0(동일); 1.7e-16 |
+| — | `model` 없는 문서: 실행 26개의 모든 배열과 요약을 키 이전 코드와 비교 | SHA-256 같음 | 26/26, Haswell·SkylakeX OpenBLAS 커널에서도 |
+| — | `simcase fix`가 `"c01_fraction": "0.3"`을 `0.3`으로 고침(고친 문서 실행은 비트 동일); `simcase explain`이 `c01_fraction`과 항마다 `weight`·`exponent`를 나열(`model.type`은 아님: explain은 양 입력만 나열) | | 충족 |
 
 ## 한계
+
+- 구성 요소 전체에 법칙 하나; 재료·영역별 법칙은 없습니다(엔진이 모형 하나를 받음).
 
 - 엔진의 한계가 그대로 적용됩니다([Neo-Hookean](../galerkin/hyperelasticity3d.md#한계)): 사하중만(따라가는 압력 없음,
   그래서 `gauge_pressure` 없음), 접촉 없음, 극한점을 지나는 경로 추적 없음, ν가 0.5에 가까울 때 선형 사면체의 체적

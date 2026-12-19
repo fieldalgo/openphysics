@@ -7,7 +7,8 @@
 solved by ``galerkin.plasticity3d.solve_j2_plasticity_3d``.
 
 ``mechanics.hyperelasticity3d`` solves the static large deformation of a compressible Neo-Hookean body under dead
-loads, in load steps, by ``galerkin.hyperelasticity3d.solve_neo_hookean_3d``.
+loads, in load steps, by ``galerkin.hyperelasticity3d.solve_neo_hookean_3d``. Its ``model`` key ({"type":
+"neo_hookean" | "mooney_rivlin" | "ogden", ...}) chooses the law instead, solved by ``solve_hyperelastic_3d``.
 
 ``mechanics.contact3d`` solves frictionless small-strain contact between the separate bodies of the mesh, or between
 a body and a rigid plane or sphere, by ``galerkin.contact3d.solve_frictionless_contact_3d`` (P1).
@@ -54,6 +55,10 @@ SPHERE_CAP_SINE = np.sin(np.radians(60.0))
 PENETRATION_TOLERANCE = 1e-9
 #: the engine's default number of equal load steps, taken when a document gives neither key
 DEFAULT_LOAD_STEPS = 10
+#: the hyperelastic laws of the model key and the keys each takes
+MODEL_TYPES = {"neo_hookean": (), "mooney_rivlin": ("c01_fraction",), "ogden": ("terms",)}
+#: the fewest and the most terms of an Ogden model (galerkin's Ogden)
+OGDEN_TERMS = (1, 6)
 ELASTIC_KEYS = ("youngs_modulus", "poisson_ratio")
 HARDENING_KEYS = ("isotropic_hardening_modulus", "kinematic_hardening_modulus")
 PLASTIC_KEYS = ELASTIC_KEYS + ("yield_stress",)
@@ -198,7 +203,14 @@ def _slots_hyper():
         return [q("load_steps", "load_step_count", ("BC",), default=None,
                   default_reason=f"absent with no load_factors: {DEFAULT_LOAD_STEPS} equal load steps"),
                 q("load_factors", "load_path_factor", ("SL", "TA")),
-                {"pattern": f"{p}.element_order", "kind": "enum", "values": list(m3.ELEMENT_ORDERS)}]
+                {"pattern": f"{p}.element_order", "kind": "enum", "values": list(m3.ELEMENT_ORDERS)},
+                obj("model"),
+                {"pattern": f"{p}.model.type", "kind": "enum", "values": list(MODEL_TYPES), "required": True},
+                q("model.c01_fraction", "c01_fraction", ("BD", "AV")),
+                {"pattern": f"{p}.model.terms", "kind": "structural", "forms": ["LIST"]},
+                {"pattern": f"{p}.model.terms[]", "kind": "structural", "forms": ["OBJECT"]},
+                q("model.terms[].weight", "ogden_relative_weight", ("BD", "AV"), required=True),
+                q("model.terms[].exponent", "ogden_exponent", ("BD", "AV"), required=True)]
     return _rows(HYPER, extra, {key: f"{HYPER} takes it from materials.<m>" for key in ELASTIC_KEYS}
                  | {"gauge_pressure": f"a pressure follows the deforming face, which {HYPER} does not model; give a "
                                       "nominal traction (Pa of reference area)",
@@ -365,7 +377,9 @@ _HYPER_BOUNDARY_KEYS = (("supports", "A support"), ("prescribed_displacement", "
 
 
 def validate_hyperelasticity3d(doc) -> None:
-    name, p, path, _plan, _comp = _validate_common(doc, HYPER, ELASTIC_KEYS, _HYPER_BOUNDARY_KEYS)
+    name, p, path, plan, _comp = _validate_common(doc, HYPER, ELASTIC_KEYS, _HYPER_BOUNDARY_KEYS)
+    if p.get("model") is not None:
+        _validate_model(doc, plan, path, p["model"])
     if p.get("load_steps") is not None and p.get("load_factors") is not None:
         _refuse(f"{path}.load_factors: give load_steps or load_factors, not both", f"{path}.load_factors")
     if p.get("load_factors") is not None:
@@ -381,6 +395,71 @@ def validate_hyperelasticity3d(doc) -> None:
         where = f"{path}.load_steps"
         if not 1 <= steps <= MAXIMUM_LOAD_FACTORS:
             _refuse(f"{where}: give 1 to {MAXIMUM_LOAD_FACTORS} load steps", where, "E-DOMAIN")
+
+
+def _validate_model(doc, plan, path, model):
+    """The checks of a ``model`` before meshing: the keys of its type, the Mooney-Rivlin Poisson-ratio bound of every
+    material the mesh uses and the Ogden term rules (galerkin's ``MooneyRivlin`` and ``Ogden`` make the same)."""
+    where = f"{path}.model"
+    kind = model["type"]
+    for key in model:
+        if key != "type" and key not in MODEL_TYPES[kind]:
+            owner = next(t for t, keys in MODEL_TYPES.items() if key in keys)
+            _refuse(f"{where}.{key}: {key} belongs to the {owner} model; the {kind} model does not take it",
+                    f"{where}.{key}")
+    for key in MODEL_TYPES[kind]:
+        if model.get(key) is None:
+            _refuse(f"{where}.{key}: a {kind} model needs {key}", f"{where}.{key}", "E-KEY-MISSING")
+    if kind == "mooney_rivlin":
+        r = float(model["c01_fraction"])
+        if not 0 <= r <= 1:
+            _refuse(f"{where}.c01_fraction: must lie in [0, 1]", f"{where}.c01_fraction", "E-DOMAIN")
+        materials = doc.si["materials"]
+        for mname in dict.fromkeys(plan.regions.values()):
+            nu = float(materials[mname]["poisson_ratio"])
+            e = float(materials[mname]["youngs_modulus"])
+            mu, lam = e / (2 * (1 + nu)), e * nu / ((1 + nu) * (1 - 2 * nu))
+            if r > 0 and lam - 2 * r * mu < 0:
+                _refuse(f"{where}.c01_fraction: a Mooney-Rivlin model with c01_fraction {r:g} needs a Poisson ratio of "
+                        f"at least {r / (1 + 2 * r):.6g} (lambda - 4 C01 >= 0); {mname} has {nu:g}",
+                        f"{where}.c01_fraction", "E-DOMAIN")
+    elif kind == "ogden":
+        terms = model["terms"]
+        if not OGDEN_TERMS[0] <= len(terms) <= OGDEN_TERMS[1]:
+            _refuse(f"{where}.terms: an Ogden model takes {OGDEN_TERMS[0]} to {OGDEN_TERMS[1]} terms, not "
+                    f"{len(terms)}", f"{where}.terms", "E-DOMAIN")
+        for k, term in enumerate(terms):
+            m, a = float(term["weight"]), float(term["exponent"])
+            if not (np.isfinite(m) and np.isfinite(a) and a != 0 and m * a > 0):
+                _refuse(f"{where}.terms[{k}]: each Ogden term needs a nonzero exponent and weight × exponent > 0 "
+                        f"(here {m:g} and {a:g})", f"{where}.terms[{k}]", "E-DOMAIN")
+
+
+def hyperelastic_model(p):
+    """galerkin's model of a ``mechanics.hyperelasticity3d`` physics entry: ``None`` for Neo-Hookean (absent or
+    ``neo_hookean``), ``MooneyRivlin`` or ``Ogden`` (terms in document order, as (weight, exponent))."""
+    from galerkin.hyperelasticity3d import MooneyRivlin, Ogden
+    model = p.get("model")
+    kind = None if model is None else model["type"]
+    if kind == "mooney_rivlin":
+        return MooneyRivlin(c01_fraction=float(model["c01_fraction"]))
+    if kind == "ogden":
+        return Ogden(tuple((float(t["weight"]), float(t["exponent"])) for t in model["terms"]))
+    return None
+
+
+_MODEL_WORDS = {"neo_hookean": "Neo-Hookean", "mooney_rivlin": "Mooney-Rivlin", "ogden": "Ogden"}
+
+
+def model_words(p) -> str:
+    """The law of a ``mechanics.hyperelasticity3d`` entry in words, for the summary line."""
+    model = p.get("model")
+    if model is None or model["type"] == "neo_hookean":
+        return "Neo-Hookean"
+    if model["type"] == "mooney_rivlin":
+        return f"Mooney-Rivlin (c01_fraction {float(model['c01_fraction']):.12g})"
+    terms = ", ".join(f"({float(t['weight']):.12g}, {float(t['exponent']):.12g})" for t in model["terms"])
+    return f"Ogden (weight, exponent: {terms})"
 
 
 _CONTACT_BOUNDARY_KEYS = _PLASTIC_BOUNDARY_KEYS
@@ -695,7 +774,7 @@ def check_hyperelasticity3d(document, mesh) -> None:
 
 
 def _solve_hyper(doc, mesh, route, built, t_mesh, verbose):
-    from galerkin.hyperelasticity3d import HyperelasticConvergenceError, solve_neo_hookean_3d
+    from galerkin.hyperelasticity3d import HyperelasticConvergenceError, solve_hyperelastic_3d, solve_neo_hookean_3d
     name, p = doc.sole_physics()
     path = f"physics.{name}"
     key = "load_factors" if p.get("load_factors") is not None else "load_steps"
@@ -711,7 +790,12 @@ def _solve_hyper(doc, mesh, route, built, t_mesh, verbose):
     nonfinite = (f"{path}: the large-deformation solve is not finite; check the material constants, the loads and "
                  "the prescribed displacements")
     try:
-        solid = solve_neo_hookean_3d(_solve_mesh(load_mesh, quadratic), traction=traction or None, **kwargs)
+        if p.get("model") is None:                    # the path of documents without the key, unchanged
+            solid = solve_neo_hookean_3d(_solve_mesh(load_mesh, quadratic), traction=traction or None, **kwargs)
+        else:
+            solid = solve_hyperelastic_3d(_solve_mesh(load_mesh, quadratic), traction=traction or None,
+                                          model=hyperelastic_model(next(iter(doc.si["physics"].values()))),
+                                          **kwargs)
     except HyperelasticConvergenceError as exc:
         _refuse(f"{path}.{key}: the large-deformation solve does not converge past load factor "
                 f"{exc.load_factor:.12g} ({exc}); a load that inverts elements or passes a limit point has no "
@@ -720,6 +804,8 @@ def _solve_hyper(doc, mesh, route, built, t_mesh, verbose):
         text = str(exc)
         if "nonfinite" in text or "floating-point range" in text or "not finite" in text:
             _refuse(nonfinite, path, "E-DOMAIN")
+        if "MooneyRivlin" in text:
+            _refuse(f"{path}.model.c01_fraction: {text}", f"{path}.model.c01_fraction", "E-DOMAIN")
         raise DocumentError(f"{path}: the large-deformation solve failed: {text}", path=path,
                             code="E-CONTRACT") from exc
     arrays = (solid.displacement, solid.deformation_gradient, solid.cauchy_stress, solid.first_piola_kirchhoff_stress,
@@ -1308,6 +1394,8 @@ class Hyperelasticity3DRunResult(_NonlinearResult):
         result["load_steps"] = steps if isinstance(steps, int) else len(steps)
         result["load_factors"] = [float(f) for f in (np.arange(1, steps + 1) / steps if isinstance(steps, int)
                                                      else steps)]
+        if p.get("model") is not None:
+            result["model"] = copy.deepcopy(p["model"])
         self._solid_summary(result, arrays)
         result["strain_energy"] = vo(float(s.strain_energy), "strain_energy")
         result["minimum_volume_ratio"] = vo(float(np.min(s.jacobian)), "minimum_volume_ratio")
@@ -1451,7 +1539,7 @@ def summary_hyperelasticity3d(doc) -> str:
     steps = hyper_steps(p)
     return "\n".join([
         f'{doc.si["name"]} (openphysics 0.3)',
-        f"  physics {name}: static large deformation of a compressible Neo-Hookean body under dead loads, in "
+        f"  physics {name}: static large deformation of a compressible {model_words(p)} body under dead loads, in "
         f"{steps if isinstance(steps, int) else len(steps)} load step(s), on a 3d component",
         f"  component {comp.name}: {len(comp.features)} feature(s), mesh route {route}; element_size "
         f"{_authored(doc, 'mesh.element_size')}; element_order {m3.element_order(doc)}",

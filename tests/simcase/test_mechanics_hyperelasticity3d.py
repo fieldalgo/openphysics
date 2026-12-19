@@ -14,6 +14,17 @@ check. Checks registered before the implementation (2026-12-19):
   d(1e-4) <= 1e-3; d(1e-2)/d(1e-3) and d(1e-3)/d(1e-4) in [8, 12.5].
 - Refusals before the solve; the engine's refusals mapped (the engine replaced by one that raises its error: no real
   document was found that the engine refuses); saved files and helpers.
+
+The ``model`` key (Mooney-Rivlin, Ogden) routes to ``solve_hyperelastic_3d``. Checks registered before its
+implementation (2026-12-19, H in the registration of the friction and model keys):
+
+- H-I1: Mooney-Rivlin (r = 0.3) and Ogden variants of the example, P1 and P2, against ``solve_hyperelastic_3d`` called
+  by this test: SHA-256 of every array equal; also on the read-back. H-I0: ``neo_hookean`` given equals absent, bit for
+  bit.
+- H-A1, H-A2: the homogeneous states of H-A1 to H-A3 against the Mooney-Rivlin and Ogden principal-stretch laws
+  written here, 1e-10 relative.
+- H-L1: Mooney-Rivlin r = 0 against the document without ``model`` within 1e-12; one Ogden term (1, 2) within 1e-9.
+- H-R: the model refusals by name, before meshing. H-X: explain, fix and the saved summary.
 """
 import copy
 import hashlib
@@ -31,7 +42,8 @@ if not meshloom.kernel_available():
 
 import galerkin.hyperelasticity3d  # noqa: E402
 from galerkin import QuadraticMesh3D  # noqa: E402
-from galerkin.hyperelasticity3d import HyperelasticConvergenceError, solve_neo_hookean_3d  # noqa: E402
+from galerkin.hyperelasticity3d import (HyperelasticConvergenceError, MooneyRivlin, Ogden,  # noqa: E402
+                                        solve_hyperelastic_3d, solve_neo_hookean_3d)
 from simcase import (Document, DocumentError, build_thermal3d_mesh, check_hyperelasticity3d,  # noqa: E402
                      hyperelasticity3d_supports, mesh3d_from_arrays, mesh3d_to_arrays, run, solve_hyperelasticity3d)
 
@@ -93,6 +105,7 @@ def no_solve(monkeypatch):
     def boom(*args, **kwargs):
         raise AssertionError("a solve ran")
     monkeypatch.setattr(galerkin.hyperelasticity3d, "solve_neo_hookean_3d", boom)
+    monkeypatch.setattr(galerkin.hyperelasticity3d, "solve_hyperelastic_3d", boom)
 
 
 def _faces(mesh, tag, quadratic=None):
@@ -377,3 +390,214 @@ def test_the_helpers_answer_as_run_and_refuse_other_types():
     for fn in (hyperelasticity3d_supports, check_hyperelasticity3d):
         err = _refusal(lambda fn=fn: fn(other, back))
         assert err.code == "E-CONTRACT" and "mechanics.hyperelasticity3d document" in str(err)
+
+
+# ----------------------------------------------------------------------------- the model key (H in the registration)
+
+R_MR = 0.3
+OGDEN_TERMS = ((1.0, 1.3), (0.0019, 5.0), (-0.0159, -2.0))
+MODELS = {"mooney_rivlin": ({"type": "mooney_rivlin", "c01_fraction": R_MR}, MooneyRivlin(c01_fraction=R_MR)),
+          "ogden": ({"type": "ogden", "terms": [{"weight": m, "exponent": a} for m, a in OGDEN_TERMS]},
+                    Ogden(OGDEN_TERMS))}
+
+
+def mooney_rivlin_law(mu, lam, r):
+    """The compressible Mooney-Rivlin law in principal stretches, written here: (P_i, W) of F = diag(stretches)."""
+    c10, c01 = (1 - r) * mu / 2, r * mu / 2
+    lam_v = lam - 4 * c01
+
+    def law(stretches):
+        a = np.asarray(stretches, dtype=float)
+        j = float(np.prod(a))
+        i1 = float(np.sum(a * a))
+        i2 = float(a[0] ** 2 * a[1] ** 2 + a[1] ** 2 * a[2] ** 2 + a[2] ** 2 * a[0] ** 2)
+        p = (2 * c10 * a + 2 * c01 * a * (i1 - a * a) - 2 * (c10 + 2 * c01) / a + lam_v * math.log(j) / a)
+        w = c10 * (i1 - 3) + c01 * (i2 - 3) - 2 * (c10 + 2 * c01) * math.log(j) + lam_v / 2 * math.log(j) ** 2
+        return p, w
+    return law
+
+
+def ogden_law(mu, lam, terms):
+    """The compressible Ogden law in principal stretches, written here: mu_p = 2 m_p mu / sum(m_q a_q)."""
+    scale = 2 / sum(m * a for m, a in terms)
+    moduli = [(scale * m * mu, a) for m, a in terms]
+    total = sum(mp for mp, _ in moduli)
+
+    def law(stretches):
+        s_ = np.asarray(stretches, dtype=float)
+        j = float(np.prod(s_))
+        p = sum(mp * s_ ** (a - 1) for mp, a in moduli) - total / s_ + lam * math.log(j) / s_
+        w = (sum(mp / a * (float(np.sum(s_ ** a)) - 3) for mp, a in moduli) - total * math.log(j)
+             + lam / 2 * math.log(j) ** 2)
+        return p, w
+    return law
+
+
+LAWS = {"mooney_rivlin": mooney_rivlin_law(MU, LAM, R_MR), "ogden": ogden_law(MU, LAM, OGDEN_TERMS)}
+
+
+def lateral_of(law, given, free_count):
+    def p_lateral(b):
+        return law(list(given) + [b] * free_count)[0][-1]
+    return brentq(p_lateral, 0.05, 5.0, xtol=1e-300, rtol=4 * np.finfo(float).eps, maxiter=500)
+
+
+def check_homogeneous_law(result, law, stretches):
+    a = np.asarray(stretches, dtype=float)
+    F = np.diag(a)
+    p, w = law(a)
+    P = np.diag(p)
+    S = np.linalg.solve(F, P)
+    sigma = P @ F.T / np.prod(a)
+    x = np.asarray(result.node_coordinates)
+    u = np.asarray(result.displacement)
+    assert np.max(np.abs(u - x * (a - 1))) <= 1e-10 * np.max(np.abs(x * (a - 1)))
+    s = result.solid
+    assert np.max(np.abs(np.asarray(s.deformation_gradient) - F)) <= 1e-10 * np.max(np.abs(F))
+    assert np.max(np.abs(np.asarray(s.first_piola_kirchhoff_stress) - P)) <= 1e-10 * np.max(np.abs(P))
+    assert np.max(np.abs(np.asarray(s.second_piola_kirchhoff_stress) - S)) <= 1e-10 * np.max(np.abs(S))
+    assert np.max(np.abs(np.asarray(s.cauchy_stress) - sigma)) <= 1e-10 * np.max(np.abs(sigma))
+    assert np.max(np.abs(np.asarray(s.jacobian) - np.prod(a))) <= 1e-10
+    total = w * LX * LY * LZ
+    assert abs(float(s.strain_energy) - total) <= 1e-10 * abs(total)
+    return P
+
+
+def with_model(data, kind):
+    data["physics"]["stretch"]["model"] = copy.deepcopy(MODELS[kind][0])
+    return data
+
+
+@pytest.mark.parametrize("kind", list(MODELS))
+@pytest.mark.parametrize("order", [1, 2])
+def test_hi1_a_model_document_equals_the_direct_engine_call_bit_for_bit(kind, order):
+    data = with_model(block(order), kind)
+    result = run(Document.from_dict(data), verbose=False)
+    mesh = build_thermal3d_mesh(data)
+    quadratic = QuadraticMesh3D(mesh) if order == 2 else None
+    direct = solve_hyperelastic_3d(
+        mesh if quadratic is None else quadratic, youngs_modulus={r: 3e6 for r in mesh.region_names},
+        poisson_ratio={r: 0.45 for r in mesh.region_names},
+        prescribed_displacement=_held(mesh, {"right": {0: 0.010}}, quadratic), model=MODELS[kind][1],
+        body_force_density=None, traction=None, load_steps=10)
+    assert _solid_sha(result.solid) == _solid_sha(direct)
+    back = mesh3d_from_arrays(mesh3d_to_arrays(mesh, data), data)
+    again = solve_hyperelasticity3d(Document.from_dict(data), back, verbose=False)
+    assert _solid_sha(again.solid) == _solid_sha(direct)
+
+
+def test_hi0_neo_hookean_given_equals_the_key_absent(example):
+    data = block(2)
+    data["physics"]["stretch"]["model"] = {"type": "neo_hookean"}
+    given = run(Document.from_dict(data), verbose=False)
+    a, b = given.arrays(), example.arrays()
+    assert a.keys() == b.keys() and all(_sha(a[k]) == _sha(b[k]) for k in a)
+    assert given.summary()["model"] == {"type": "neo_hookean"} and "model" not in example.summary()
+
+
+@pytest.mark.parametrize("kind", list(MODELS))
+@pytest.mark.parametrize("order", [1, 2])
+def test_ha_model_homogeneous_states_follow_the_principal_stretch_law(kind, order):
+    law = LAWS[kind]
+    t = 4.0e5
+    data = with_model(unit_material(block(order, prescribed_displacement=None, load_steps=5,
+                                          traction={"right": [f"{t} Pa", "0 Pa", "0 Pa"]})), kind)
+
+    def p11(stretch):
+        return law([stretch] + [lateral_of(law, [stretch], 2)] * 2)[0][0] - t
+    a = brentq(p11, 1.0, 3.0, xtol=1e-300, rtol=4 * np.finfo(float).eps, maxiter=500)
+    b = lateral_of(law, [a], 2)
+    check_homogeneous_law(run(Document.from_dict(data), verbose=False), law, [a, b, b])
+
+    stretched = run(Document.from_dict(with_model(unit_material(block(order)), kind)), verbose=False)
+    b = lateral_of(law, [1.5], 2)
+    P = check_homogeneous_law(stretched, law, [1.5, b, b])
+    reaction = stretched.summary()["reaction_force_by_support"]["right"]["values"]
+    assert abs(reaction[0] - P[0, 0] * LY * LZ) <= 1e-10 * P[0, 0] * LY * LZ
+
+    bi = with_model(unit_material(block(order, prescribed_displacement={"right": {"x": "6 mm"}, "top": {"y": "3 mm"}})),
+                    kind)
+    check_homogeneous_law(run(Document.from_dict(bi), verbose=False), law, [1.3, 1.3, lateral_of(law, [1.3, 1.3], 1)])
+    hydro = with_model(unit_material(block(order, prescribed_displacement={
+        "right": {"x": "-4 mm"}, "top": {"y": "-2 mm"}, "z1": {"z": "-2 mm"}})), kind)
+    check_homogeneous_law(run(Document.from_dict(hydro), verbose=False), law, [0.8, 0.8, 0.8])
+
+
+def test_hl1_the_neo_hookean_limits_of_the_models(example):
+    data = block(2)
+    data["physics"]["stretch"]["model"] = {"type": "mooney_rivlin", "c01_fraction": 0}
+    zero = run(Document.from_dict(data), verbose=False)
+    assert _rel(zero.displacement, example.displacement) <= 1e-12
+    data["physics"]["stretch"]["model"] = {"type": "ogden", "terms": [{"weight": 1, "exponent": 2}]}
+    one = run(Document.from_dict(data), verbose=False)
+    assert _rel(one.displacement, example.displacement) <= 1e-9
+
+
+MODEL_REFUSALS = [
+    ({"type": "arruda_boyce"}, "E-VALUE-FORM", "physics.stretch.model.type", "is not one of"),
+    ({"type": "mooney_rivlin"}, "E-KEY-MISSING", "physics.stretch.model.c01_fraction", "needs c01_fraction"),
+    ({"type": "ogden"}, "E-KEY-MISSING", "physics.stretch.model.terms", "needs terms"),
+    ({"type": "mooney_rivlin", "c01_fraction": 1.5}, "E-DOMAIN", "physics.stretch.model.c01_fraction", "<= 1"),
+    ({"type": "mooney_rivlin", "c01_fraction": -0.1}, "E-DOMAIN", "physics.stretch.model.c01_fraction", ">= 0"),
+    ({"type": "mooney_rivlin", "c01_fraction": 0.9}, "E-DOMAIN", "physics.stretch.model.c01_fraction",
+     "rubber has 0.3"),
+    ({"type": "ogden", "terms": []}, "E-DOMAIN", "physics.stretch.model.terms", "1 to 6 terms"),
+    ({"type": "ogden", "terms": [{"weight": 1, "exponent": 2}] * 7}, "E-DOMAIN", "physics.stretch.model.terms",
+     "1 to 6 terms"),
+    ({"type": "ogden", "terms": [{"weight": 1, "exponent": 2}, {"weight": 1, "exponent": 0}]}, "E-DOMAIN",
+     "physics.stretch.model.terms[1]", "nonzero exponent"),
+    ({"type": "ogden", "terms": [{"weight": -1, "exponent": 2}]}, "E-DOMAIN", "physics.stretch.model.terms[0]",
+     "weight × exponent > 0"),
+    ({"type": "ogden", "terms": [{"weight": 1, "exponent": 2}], "c01_fraction": 0.3}, "E-CONTRACT",
+     "physics.stretch.model.c01_fraction", "belongs to the mooney_rivlin model"),
+    ({"type": "mooney_rivlin", "c01_fraction": 0.3, "terms": [{"weight": 1, "exponent": 2}]}, "E-CONTRACT",
+     "physics.stretch.model.terms", "belongs to the ogden model"),
+    ({"type": "neo_hookean", "c01_fraction": 0.3}, "E-CONTRACT", "physics.stretch.model.c01_fraction",
+     "the neo_hookean model does not take it"),
+]
+
+
+@pytest.mark.parametrize("model,code,path,words", MODEL_REFUSALS, ids=[str(i) for i in range(len(MODEL_REFUSALS))])
+def test_hr_model_refusals_by_name_before_meshing(model, code, path, words, no_solve, monkeypatch):
+    import simcase.thermal3d as t3
+
+    def no_mesh(*args, **kwargs):
+        raise AssertionError("a mesh was built")
+    monkeypatch.setattr(t3, "build", no_mesh)
+    data = unit_material(block(1))
+    data["physics"]["stretch"]["model"] = model
+    err = _refusal(lambda: run(Document.from_dict(data), verbose=False))
+    assert (err.code, err.path) == (code, path)
+    assert words in str(err) and str(err).count(path) == 1
+
+
+def test_hx_explain_fix_and_the_saved_summary(tmp_path, capsys):
+    from simcase.cli import main
+    data = with_model(block(1), "mooney_rivlin")
+    data["physics"]["stretch"]["model"]["c01_fraction"] = "0.3"
+    path = tmp_path / "model.json"
+    path.write_text(json.dumps(data, indent=1), encoding="utf-8")
+    assert main(["fix", "--in-place", str(path)]) == 0
+    fixed = json.loads(path.read_text(encoding="utf-8"))
+    assert fixed["physics"]["stretch"]["model"]["c01_fraction"] == 0.3
+    capsys.readouterr()
+    ogden = with_model(block(1), "ogden")
+    opath = tmp_path / "ogden.json"
+    opath.write_text(json.dumps(ogden), encoding="utf-8")
+    assert main(["explain", "--json", str(opath)]) == 0
+    rows = {r["path"]: r for r in json.loads(capsys.readouterr().out)}
+    # explain lists the quantity inputs and the defaults; an enum such as model.type (or supports) is not a row of it
+    assert "physics.stretch.model.type" not in rows
+    for k, (m, a) in enumerate(OGDEN_TERMS):
+        assert rows[f"physics.stretch.model.terms[{k}].weight"]["value"] == m
+        assert rows[f"physics.stretch.model.terms[{k}].exponent"]["value"] == a
+    assert main(["explain", "--json", str(path)]) == 0
+    rows = {r["path"]: r for r in json.loads(capsys.readouterr().out)}
+    assert rows["physics.stretch.model.c01_fraction"]["value"] == 0.3
+    by_fix = run(Document.from_dict(fixed), verbose=False)
+    written = run(Document.from_dict(with_model(block(1), "mooney_rivlin")), verbose=False)
+    assert _solid_sha(by_fix.solid) == _solid_sha(written.solid)
+    out = Path(written.save(tmp_path / "out"))
+    summary = json.loads((out / "summary.json").read_text(encoding="utf-8"))
+    assert summary["model"] == {"type": "mooney_rivlin", "c01_fraction": 0.3}
+    assert "Mooney-Rivlin (c01_fraction 0.3)" in written.doc.summary()
