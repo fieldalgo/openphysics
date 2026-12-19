@@ -98,6 +98,7 @@ MATERIAL_PROPERTIES = {
     "mass_density": LENGTH, "refractive_index": ("BD", "NK", "MODEL"), "relative_permittivity": ("BD", "CX", "TA"),
     "relative_permeability": ("BD", "CX"), "dynamic_viscosity": LENGTH,
     "speed_of_sound": LENGTH, "elasticity_tensor": ("TA",), "piezoelectric_stress_coefficient": ("TA",),
+    "yield_stress": LENGTH, "isotropic_hardening_modulus": LENGTH, "kinematic_hardening_modulus": LENGTH,
 }
 
 #: material properties only some physics types read (``read_types``); for any other type they are refused as
@@ -107,6 +108,10 @@ MATERIAL_READERS = {
            "unread_message": f"{name} is a registry property that this release does not read; give the property the "
                              "physics reads"}
     for name in ("elasticity_tensor", "piezoelectric_stress_coefficient")}
+MATERIAL_READERS.update({
+    name: {"read_types": ["mechanics.plasticity3d"],
+           "unread_message": f"{name} is read by mechanics.plasticity3d only; give the property the physics reads"}
+    for name in ("yield_stress", "isotropic_hardening_modulus", "kinematic_hardening_modulus")})
 
 #: material properties whose tagged-array (tensor) form only some physics types read (``array_types``)
 MATERIAL_ARRAYS = {
