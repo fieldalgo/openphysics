@@ -49,6 +49,7 @@ from .core.tets import tet_gradients as _tet_gradients
 from .edge3d import (assemble_curlcurl_3d as _assemble_curlcurl_3d, assemble_edge_mass_3d as _assemble_edge_mass_3d,
                      eval_edge_field_3d as _eval_edge_field_3d)
 from .mesh3d import Mesh3D
+from . import _maxwell3d_pml as _pml
 
 __all__ = ["EdgeCurrentField3DResult", "FarFieldPattern3DResult", "RadiatedElectricField3DResult",
            "solve_edge_current_3d", "far_field_pattern_3d", "radiated_electric_field_3d"]
@@ -133,11 +134,19 @@ def _touching_tets(mesh, faces):
     return np.flatnonzero(hit.any(axis=1))
 
 
-def _factor(system, free):
-    """LU of the free block, refused as singular (a resonance) by the pivot test of maxwell3d."""
+def _factor(system, free, symmetric=False):
+    """LU of the free block, refused as singular (a resonance) by the pivot test of maxwell3d.
+
+    symmetric (with a perfectly matched layer): SuperLU's symmetric mode, diagonal pivots preferred, as maxwell3d
+    order 2; partial pivoting loses the ordering on the layer's complex entries (1.2 m box, 0.1 m cells: 1.9e7
+    factor entries and 19 s against 5.0e6 and 2 s, both with residual ~2e-14).
+    """
     matrix = system.tocsr()[free][:, free].tocsc()
     try:
-        lu = splu(matrix, permc_spec="MMD_AT_PLUS_A")
+        if symmetric:
+            lu = splu(matrix, permc_spec="MMD_AT_PLUS_A", diag_pivot_thresh=0.01, options={"SymmetricMode": True})
+        else:
+            lu = splu(matrix, permc_spec="MMD_AT_PLUS_A")
     except RuntimeError as exc:
         raise ValueError("singular Maxwell system: the frequency is a resonance of the structure") from exc
     pivots = np.abs(lu.U.diagonal())
@@ -522,12 +531,15 @@ def _currents(value, num_edges):
     return current
 
 
-def _edge_current_system(mesh, k0, eps, absorbing):
+def _edge_current_system(mesh, k0, eps, absorbing, layer=None):
     """The Whitney matrix of ``maxwell3d`` without ports, and the conductor (fixed) edges."""
     space = _EdgeSpace3D(mesh)
-    system = (_assemble_curlcurl_3d(space, 1.0) - k0 * k0 * _assemble_edge_mass_3d(space, eps.real)).astype(complex)
-    if np.any(eps.imag != 0.0):
-        system = system - 1j * k0 * k0 * _assemble_edge_mass_3d(space, eps.imag)
+    if layer is None:
+        system = (_assemble_curlcurl_3d(space, 1.0) - k0 * k0 * _assemble_edge_mass_3d(space, eps.real)).astype(complex)
+        if np.any(eps.imag != 0.0):
+            system = system - 1j * k0 * k0 * _assemble_edge_mass_3d(space, eps.imag)
+    else:
+        system = _pml.whitney_system(space, k0, eps, layer)
     for tag in absorbing:
         system = system - 1j * k0 * _wall_mass(space, np.asarray(mesh.tagged_faces[tag], dtype=int))
     pec = mesh.boundary_faces()
@@ -541,7 +553,7 @@ def _edge_current_system(mesh, k0, eps, absorbing):
     return space, system, fixed
 
 
-def solve_edge_current_3d(mesh, *, frequency, relative_permittivity, current, absorbing_faces=None):
+def solve_edge_current_3d(mesh, *, frequency, relative_permittivity, current, absorbing_faces=None, pml=None):
     """Field of impressed filament currents along mesh edges (exp(-i omega t), Whitney edges).
 
     A drive for validating and using the radiated-field functions, not a general source model: each current
@@ -551,7 +563,9 @@ def solve_edge_current_3d(mesh, *, frequency, relative_permittivity, current, ab
     id, zero on conductor edges; absorbing_faces: face tags with the first-order Silver-Mueller condition of
     ``maxwell3d`` (the tetrahedra touching them must be vacuum); other exterior faces are perfect conductors.
     The operator is that of ``maxwell3d`` without ports; the load is i omega mu0 I_e (int_f W_e . dl = delta_ef).
-    Returns an EdgeCurrentField3DResult.
+    pml: an optional ``galerkin.maxwell3d.PMLBox``, the Cartesian perfectly matched layer of ``maxwell3d`` (vacuum
+    tetrahedra, perfectly conducting outer faces, absorbing faces in its inner box); the equivalence surface of the
+    radiated-field functions and its outer layer must then lie in the inner box. Returns an EdgeCurrentField3DResult.
     """
     if not isinstance(mesh, Mesh3D):
         raise TypeError("3D Maxwell takes a galerkin.Mesh3D")
@@ -563,7 +577,8 @@ def solve_edge_current_3d(mesh, *, frequency, relative_permittivity, current, ab
     for tag in absorbing:
         if np.any(eps[_touching_tets(mesh, mesh.tagged_faces[tag])] != 1.0):
             raise ValueError(f"the tetrahedra touching face tag {tag!r} must be vacuum (relative_permittivity 1)")
-    space, system, fixed = _edge_current_system(mesh, k0, eps, absorbing)
+    layer = None if pml is None else _pml.Layer(mesh, pml, eps, absorbing)
+    space, system, fixed = _edge_current_system(mesh, k0, eps, absorbing, layer)
     current = _currents(current, space.num_edges)
     columns = current.reshape(space.num_edges, -1)
     if np.any(columns[fixed] != 0.0):
@@ -571,7 +586,7 @@ def solve_edge_current_3d(mesh, *, frequency, relative_permittivity, current, ab
     free = np.flatnonzero(~fixed)
     x = np.zeros(columns.shape, dtype=complex)
     if np.any(columns != 0.0):
-        lu = _factor(system, free)
+        lu = _factor(system, free, symmetric=layer is not None)
         rhs = 1j * k0 * _ETA0 * columns                                            # i omega mu0 I
         sol = lu.solve(np.ascontiguousarray(rhs[free]))
         if not np.all(np.isfinite(sol)):
