@@ -48,6 +48,8 @@ test = ["pytest", "httpx", "galerkin-refsol>=0.0.2,<0.1"]
 simcase = "simcase.cli:main"
 simcase-studio = "simcase.studio.server:main"
 simcase-run = "simcase.cli:main"
+# MCP server for AI agents; needs the mcp extra and says how to install it when missing
+simcase-mcp = "simcase.mcp_server:main"
 
 # The built-in physics provider (simcase.providers): simcase's own kinds, loaded first.
 [project.entry-points."openphysics.providers"]

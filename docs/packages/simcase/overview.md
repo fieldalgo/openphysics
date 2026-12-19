@@ -837,6 +837,7 @@ script / CLI  ->  runs the document      simcase.run
 |---|---|---|
 | Package overview | [Overview](overview.md) | [한국어](../../locales/ko/pages/packages/simcase/overview.md) |
 | Physics providers | [Contract](providers.md) | [한국어](../../locales/ko/pages/packages/simcase/providers.md) |
+| MCP server for AI agents | [Guide](mcp_server.md) | [한국어](../../locales/ko/pages/packages/simcase/mcp_server.md) |
 | Multiphysics documents | [Contract](multiphysics_document.md) | [한국어](../../locales/ko/pages/packages/simcase/multiphysics_document.md) |
 | Layer stack and material values for other programs | [Contract](stack.md) | [한국어](../../locales/ko/pages/packages/simcase/stack.md) |
 | One point of a parametric sweep | [Contract](sweep_point.md) | [한국어](../../locales/ko/pages/packages/simcase/sweep_point.md) |
