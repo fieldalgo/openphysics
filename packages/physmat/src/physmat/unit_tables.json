@@ -3038,6 +3038,8 @@
   "normal_force": "normal_force",
   "normal_velocity": "normal_velocity",
   "offset": "offset",
+  "ogden_exponent": "ogden_exponent",
+  "ogden_relative_weight": "ogden_relative_weight",
   "opening_stress_intensity_factor": "opening_stress_intensity_factor",
   "output_times": "output_times",
   "outside_distance_limit": "outside_distance_limit",

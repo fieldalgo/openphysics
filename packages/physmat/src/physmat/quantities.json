@@ -2472,7 +2472,7 @@
    "rank": ["scalar"],
    "domain": {"min": "0"},
    "band": {"range": ["0", "1.5"]},
-   "places": ["api", "result"],
+   "places": ["document", "api", "result"],
    "refused_aliases": ["mu", "coefficient_of_friction"],
    "description": {"en": "Coulomb friction coefficient: the largest ratio of tangential to normal contact traction.", "ko": "Coulomb 마찰 계수: 접촉면 접선 견인과 법선 견인의 비의 최댓값."}
   },
@@ -2691,8 +2691,30 @@
    "rank": ["scalar"],
    "domain": {"min": "0", "max": "1"},
    "band": null,
-   "places": ["api"],
+   "places": ["document", "api"],
    "description": {"en": "Share r of the small-strain shear modulus carried by the second-invariant term of a compressible Mooney-Rivlin law: C01 = r mu/2, C10 = (1 - r) mu/2.", "ko": "압축성 Mooney-Rivlin 법칙에서 제2 불변량 항이 맡는 소변형 전단 탄성계수의 몫 r: C01 = r mu/2, C10 = (1 - r) mu/2."}
+  },
+  "ogden_relative_weight": {
+   "dimension": {},
+   "unit": "1",
+   "menu": ["1"],
+   "kind": "ordinary",
+   "rank": ["scalar"],
+   "domain": null,
+   "band": null,
+   "places": ["document"],
+   "description": {"en": "Relative weight m_p of one term of a compressible Ogden law: its shear modulus is mu_p = 2 m_p mu / sum(m_q a_q), so the law linearises to the small-strain shear modulus mu.", "ko": "압축성 Ogden 법칙 한 항의 상대 가중치 m_p: 그 항의 전단 탄성계수는 mu_p = 2 m_p mu / sum(m_q a_q)이므로 법칙이 소변형 전단 탄성계수 mu로 선형화됩니다."}
+  },
+  "ogden_exponent": {
+   "dimension": {},
+   "unit": "1",
+   "menu": ["1"],
+   "kind": "ordinary",
+   "rank": ["scalar"],
+   "domain": null,
+   "band": null,
+   "places": ["document"],
+   "description": {"en": "Exponent a_p of one term of a compressible Ogden law, the power of the principal stretches in mu_p/a_p (lambda_1^a_p + lambda_2^a_p + lambda_3^a_p - 3); nonzero.", "ko": "압축성 Ogden 법칙 한 항의 지수 a_p: mu_p/a_p (lambda_1^a_p + lambda_2^a_p + lambda_3^a_p - 3)에서 주신장의 거듭제곱; 0이 아님."}
   },
   "contact_pressure": {
    "dimension": {"M": 1, "L": -1, "T": -2},
