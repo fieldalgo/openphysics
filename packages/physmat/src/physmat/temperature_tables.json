@@ -390,6 +390,236 @@
      "0.312"
     ]
    ]
+  },
+  {
+   "name": "silicon_vs_temperature",
+   "property": "thermal_expansion",
+   "class": "C",
+   "reason": "single source: no independent second source of the thermal expansivity of silicon versus temperature was reachable (Okada & Tokumaru, J. Appl. Phys. 56, 314 (1984) is paywalled; the NIST cryogenic silicon fit (White & Minges 1997) builds on the same recommendations); a single source is not entered (maintainer decision of 2026-12-19)",
+   "source": "Swenson, C.A., 'Recommended Values for the Thermal Expansivity of Silicon from 0 to 1000 K', J. Phys. Chem. Ref. Data 12, 179 (1983), doi:10.1063/1.555681, Eq. (1) and Table 1",
+   "url": "https://srd.nist.gov/jpcrdreprint/1.555681.pdf",
+   "condition": "smooth relation from 90 to 850 K (the source's own extrapolation to 1000 K is not recorded here)",
+   "equation": "alpha = a + A x^2 e^x / (e^x - 1)^2 + B (y - 1)^2 / (1 + b y), x = theta_E / T, y = T / phi_0",
+   "parameters": {
+    "a": "-0.687e-6 1/K",
+    "A": "5.000e-6 1/K",
+    "theta_E": "685 K",
+    "B": "0.220e-6 1/K",
+    "b": "0.316",
+    "phi_0": "395 K"
+   },
+   "unit": "1/K",
+   "temperature_range": [
+    "90",
+    "850"
+   ]
+  },
+  {
+   "name": "copper_vs_temperature",
+   "property": "thermal_expansion",
+   "class": "M",
+   "reason": "single source over the range: the reachable second sources (NBS Monograph 29, the NIST cryogenic OFHC fit) stop at 300 K, so 300-800 K has no independent cross-check; a single source is not entered (maintainer decision of 2026-12-19)",
+   "source": "NIST Standard Reference Material 736, Copper - Thermal Expansion, certificate revised 7 October 1990 (R.K. Kirby and T.A. Hahn), 'Thermal Expansion and Expansivity as a Function of Temperature'",
+   "url": "https://tsapps.nist.gov/srmext/certificates/archives/736.pdf",
+   "condition": "SRM 736 copper rod; expansivity (1/L293) dL/dT, from the certificate's least-squares spline",
+   "unit": "1/K",
+   "source_unit": "1e-6/K",
+   "scale": "1/1000000",
+   "temperature_unit": "K",
+   "source_points": [
+    [
+     "20",
+     "0.27"
+    ],
+    [
+     "30",
+     "0.98"
+    ],
+    [
+     "40",
+     "2.29"
+    ],
+    [
+     "50",
+     "3.87"
+    ],
+    [
+     "60",
+     "5.48"
+    ],
+    [
+     "70",
+     "6.98"
+    ],
+    [
+     "80",
+     "8.30"
+    ],
+    [
+     "90",
+     "9.46"
+    ],
+    [
+     "100",
+     "10.46"
+    ],
+    [
+     "110",
+     "11.32"
+    ],
+    [
+     "120",
+     "12.05"
+    ],
+    [
+     "130",
+     "12.67"
+    ],
+    [
+     "140",
+     "13.20"
+    ],
+    [
+     "150",
+     "13.64"
+    ],
+    [
+     "160",
+     "14.01"
+    ],
+    [
+     "180",
+     "14.63"
+    ],
+    [
+     "200",
+     "15.14"
+    ],
+    [
+     "220",
+     "15.57"
+    ],
+    [
+     "240",
+     "15.94"
+    ],
+    [
+     "260",
+     "16.24"
+    ],
+    [
+     "280",
+     "16.50"
+    ],
+    [
+     "293",
+     "16.64"
+    ],
+    [
+     "300",
+     "16.71"
+    ],
+    [
+     "320",
+     "16.90"
+    ],
+    [
+     "340",
+     "17.07"
+    ],
+    [
+     "360",
+     "17.22"
+    ],
+    [
+     "380",
+     "17.38"
+    ],
+    [
+     "400",
+     "17.53"
+    ],
+    [
+     "420",
+     "17.68"
+    ],
+    [
+     "440",
+     "17.82"
+    ],
+    [
+     "460",
+     "17.97"
+    ],
+    [
+     "480",
+     "18.11"
+    ],
+    [
+     "500",
+     "18.25"
+    ],
+    [
+     "520",
+     "18.39"
+    ],
+    [
+     "540",
+     "18.53"
+    ],
+    [
+     "560",
+     "18.67"
+    ],
+    [
+     "580",
+     "18.81"
+    ],
+    [
+     "600",
+     "18.95"
+    ],
+    [
+     "620",
+     "19.09"
+    ],
+    [
+     "640",
+     "19.24"
+    ],
+    [
+     "660",
+     "19.38"
+    ],
+    [
+     "680",
+     "19.53"
+    ],
+    [
+     "700",
+     "19.69"
+    ],
+    [
+     "720",
+     "19.84"
+    ],
+    [
+     "740",
+     "20.00"
+    ],
+    [
+     "760",
+     "20.16"
+    ],
+    [
+     "780",
+     "20.33"
+    ],
+    [
+     "800",
+     "20.51"
+    ]
+   ]
   }
  ]
 }

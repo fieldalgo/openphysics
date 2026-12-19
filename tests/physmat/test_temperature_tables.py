@@ -142,10 +142,12 @@ def test_p4_loading_refuses_a_spread_beyond_twice_the_tolerance():
 
 def test_p4_not_entered_tables_are_not_records():
     for item in tables.DATA["not_entered"]:
-        assert item["reason"]
-        assert item["name"] not in physmat.temperature_table_names()
-        with pytest.raises(KeyError):
-            physmat.material(item["name"])
+        assert item["reason"] and item["source"]
+        if item["name"] in physmat.temperature_table_names():
+            assert item["property"] not in physmat.material(item["name"]).properties, item
+        else:
+            with pytest.raises(KeyError):
+                physmat.material(item["name"])
 
 
 @pytest.mark.parametrize("name, key, entry, klass", ENTERED, ids=IDS)
