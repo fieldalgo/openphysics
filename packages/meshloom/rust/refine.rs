@@ -3676,7 +3676,9 @@ impl State<'_> {
     }
 
     /// t's circumcentre encroaches, or lies beyond, the subfacet f, which is never split
-    /// (locked, or exempt near a small angle), so t would stay. Tries points between the
+    /// (exempt near a small angle), so t would stay. Not called beside a locked (curved)
+    /// subfacet: there the improvement passes already leave no sliver on the meshes measured,
+    /// and points beside it only perturb the mesh. Tries points between the
     /// circumcentre and t's centroid, each pushed along f's inward normal out of f's
     /// equatorial ball when inside it; the first whose cavity holds t and encroaches no
     /// subfacet or subsegment is inserted. Ok(false) when none is.
@@ -3812,7 +3814,7 @@ impl State<'_> {
                         // beyond a subfacet: split it instead
                         self.drop_point(p);
                         self.stats.rejected += 1;
-                        if (self.locked_sub(&k) || self.subfacet_exempt_r(k, rt)
+                        if !self.locked_sub(&k) && (self.subfacet_exempt_r(k, rt)
                             || v.iter().any(|&x| self.small_angle(x, &k))) && self.off_locked(t, k)? {
                             return Ok(());
                         }
@@ -3886,7 +3888,7 @@ impl State<'_> {
                 }
                 return self.split_segment(e);
             }
-            if (fs.iter().all(|k| self.locked_sub(k)) || self.subfacet_exempt_r(fs[0], rt / std::f64::consts::SQRT_2)
+            if !fs.iter().any(|k| self.locked_sub(k)) && (self.subfacet_exempt_r(fs[0], rt / std::f64::consts::SQRT_2)
                 || v.iter().any(|&x| self.small_angle(x, &fs[0]))) && self.off_locked(t, fs[0])? {
                 return Ok(());
             }
