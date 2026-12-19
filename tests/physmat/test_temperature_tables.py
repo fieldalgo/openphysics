@@ -64,6 +64,8 @@ def test_p1_points_are_the_source_values(name, key, entry, klass):
     assert len(table.temperature) == len(entry["source_points"])
     for (T_text, v_text), T, v in zip(entry["source_points"], table.temperature, table.values):
         exact_t, exact_v = Fraction(T_text), Fraction(v_text) * Fraction(entry["scale"])
+        if entry.get("conversion") == "reciprocal":          # the printed resistivity; the table holds sigma
+            exact_v = 1 / exact_v
         assert abs(Fraction(T) - exact_t) <= Fraction(1, 10**15) * exact_t
         assert abs(Fraction(v) - exact_v) <= Fraction(1, 10**15) * exact_v
         assert float(table(T)) == pytest.approx(v, rel=1e-12)
@@ -74,8 +76,26 @@ def test_p1_pinned_source_values(name, T, value):
     assert physmat.material(name).property("thermal_conductivity", temperature=T) == pytest.approx(value, rel=1e-12)
 
 
+# Electrical conductivity pinned from the printed resistivity (P1): Matula p. 1161 (copper), Desai p. 1133 (aluminum).
+PINNED_SIGMA = [("copper_vs_temperature", 300.0, 1e8 / 1.725), ("copper_vs_temperature", 1357.6, 1e8 / 10.171),
+                ("aluminum_vs_temperature", 300.0, 1e8 / 2.733), ("aluminum_vs_temperature", 933.52, 1e8 / 10.565)]
+
+
+@pytest.mark.parametrize("name, T, value", PINNED_SIGMA)
+def test_p1_pinned_electrical_conductivity(name, T, value):
+    assert physmat.material(name).property("electrical_conductivity", temperature=T) == pytest.approx(value, rel=1e-12)
+
+
+def test_electrical_conductivity_is_the_reciprocal_of_linear_resistivity_between_points():
+    sigma = physmat.material("copper_vs_temperature").properties["electrical_conductivity"]
+    assert sigma(temperature=450.0) == pytest.approx(1e8 / ((2.402 + 3.090) / 2), rel=1e-12)
+
+
 # The temperature above which each table must not rise again: its maximum, or the quoted exception.
-DECREASING_ABOVE = {"copper_vs_temperature": 150.0, "aluminum_vs_temperature": 400.0}
+DECREASING_ABOVE = {("copper_vs_temperature", "thermal_conductivity"): 150.0,
+                    ("aluminum_vs_temperature", "thermal_conductivity"): 400.0,
+                    ("copper_vs_temperature", "electrical_conductivity"): 150.0,
+                    ("aluminum_vs_temperature", "electrical_conductivity"): 150.0}
 
 
 @pytest.mark.parametrize("name, key, entry, klass", ENTERED, ids=IDS)
@@ -83,7 +103,7 @@ def test_p2_points_increase_and_decrease_above_the_maximum(name, key, entry, kla
     table = _table(name, key)
     t, v = np.asarray(table.temperature), np.asarray(table.values)
     assert np.all(np.diff(t) > 0)
-    above = t >= DECREASING_ABOVE[name]
+    above = t >= DECREASING_ABOVE[(name, key)]
     assert v[above][0] == pytest.approx(v[above].max(), rel=1e-15)
     assert np.all(np.diff(v[above]) <= 0), "values must not rise again above the maximum"
 
@@ -102,8 +122,16 @@ def _band(entry, T):
 
 @pytest.mark.parametrize("name, key, entry, klass", ENTERED, ids=IDS)
 def test_p3_leave_one_out_within_the_stated_uncertainty(name, key, entry, klass, record_property):
+    """Linear tables: leave-one-out on the value. Reciprocal tables (sigma = 1 / rho): on the printed rho
+    (Amendment 1a); the leave-one-out of a model linear in sigma (Amendment 1) is reported beside it."""
     table = _table(name, key)
     t, v = table.temperature, table.values
+    if table.interpolation == "reciprocal_of_linear":
+        sigma_linear = max(abs(np.interp(t[i], [t[i - 1], t[i + 1]], [v[i - 1], v[i + 1]]) - v[i]) / v[i]
+                           for i in range(1, len(t) - 1))
+        record_property("leave_one_out_linear_in_sigma", sigma_linear)
+        print(f"{name}.{key}: leave-one-out linear in sigma (Amendment 1, not used) {sigma_linear:.3%}")
+        v = tuple(1.0 / x for x in v)
     worst = 0.0
     for i in range(1, len(t) - 1):
         guess = np.interp(t[i], [t[i - 1], t[i + 1]], [v[i - 1], v[i + 1]])
@@ -117,7 +145,7 @@ def test_p3_leave_one_out_within_the_stated_uncertainty(name, key, entry, klass,
 @pytest.mark.parametrize("name, key, entry, klass", ENTERED, ids=IDS)
 def test_p4_cross_check_within_the_class_rule(name, key, entry, klass, record_property):
     table = _table(name, key)
-    tol = _thermomechanical.DATA["tolerances"][klass][key]
+    tol = tables.tolerance(klass, key)
     pairs = tables.second_values(entry, table)
     assert len(pairs) >= 2
     spreads = [_thermomechanical.spread(key, float(table(T)), s) for T, s in pairs]
@@ -188,3 +216,24 @@ def test_p6_existing_records_unchanged():
                 for T, expected in stored["model_at"].items():
                     got = float(np.asarray(prop(temperature=float(T))))
                     assert got == pytest.approx(expected, rel=1e-13), (name, key, T)
+
+
+# Amendment 1b: the report's own curves of Eq. 1.2.3 at RRR 100, read from Figs. 2.3.7 (copper, p. 58) and
+# 3.3.7 (aluminum, p. 118); independent of Matula and Desai. (metal, T K, low, high) in ohm m.
+HL_FIGURE = [("Cu", 300.0, 1.5e-8, 1.9e-8), ("Cu", 900.0, 5.5e-8, 6.5e-8), ("Al", 900.0, 0.8e-7, 1.2e-7)]
+HL_PRINTED = {"Cu": ("0.1171e-16", "4.49", "3.841e10", "1.14", "50", "6.428", "0.4531"),
+              "Al": ("0.09052e-16", "4.551", "5.173e10", "1.26", "40", "13.64", "0.7416")}
+
+
+@pytest.mark.parametrize("metal, T, low, high", HL_FIGURE)
+def test_hust_lankford_resistivity_reading_reproduces_the_report_figures(metal, T, low, high):
+    rho = float(tables.hust_lankford_resistivity(metal, T, 100, HL_PRINTED[metal]))
+    assert low <= rho <= high
+    literal = float(tables.hust_lankford_resistivity(metal, T, 100, HL_PRINTED[metal], "P2+P4"))
+    assert not low <= literal <= high                   # the equation as printed misses the report's own curve
+
+
+@pytest.mark.parametrize("metal", ["Cu", "Al"])
+def test_hust_lankford_resistivity_plateau_is_the_residual(metal):
+    rho0 = physmat.thermal._metal(metal).rho_i273 / 99.0
+    assert float(tables.hust_lankford_resistivity(metal, 4.0, 100, HL_PRINTED[metal])) == pytest.approx(rho0, rel=0.1)

@@ -173,8 +173,8 @@ cu.description                                            # grade, anisotropy, w
 ## 온도 표 (출처 있음, 선형, 외삽 없음)
 
 `physmat.temperature_table_names()`는 물성이 출처 자체의 온도별 표인 레코드를 나열합니다:
-`copper_vs_temperature`와 `aluminum_vs_temperature`. 잘 풀림 처리한 고순도 금속의 열전도율이고,
-150 K부터 녹는점까지입니다. 이름이 새것이라 `copper`, `aluminum`과 다른 레코드의 값과 뜻은 그대로입니다.
+`copper_vs_temperature`와 `aluminum_vs_temperature`. 잘 풀림 처리한 고순도 금속의 열전도율과
+전기전도도이고, 150 K부터 녹는점까지입니다. 이름이 새것이라 `copper`, `aluminum`과 다른 레코드의 값과 뜻은 그대로입니다.
 `physmat.material`이 정확한 이름으로 찾습니다.
 
 ```python
@@ -201,6 +201,17 @@ k.source, k.cross_check, k.relative_uncertainty
 |---|---|---|---|---|---|
 | `copper_vs_temperature` | k | Ho, Powell & Liley 1972, 권장값, p. 332 | 150–1357.6 K, 31점 | Hust & Lankford 1984, RRR 100: 150 K에서 2.41 % (일부 종속) | 상온 근처 ±2 %, 저온·고온 ±4 % (4 % 사용) |
 | `aluminum_vs_temperature` | k | Ho, Powell & Liley 1972, 권장값, p. 305 | 150–933.52 K, 23점 | Hust & Lankford 1984, RRR 100: 150 K에서 3.81 %, 900 K까지 비교 (일부 종속) | 상온 아래 ±5 %, 위 ±2–3 % |
+| `copper_vs_temperature` | σ | Matula 1979, 전체 비저항, Table 2, p. 1161 | 150–1357.6 K, 20점 | Hust & Lankford 1984 비저항, RRR 100: 1357.6 K에서 4.48 % (일부 종속) | 500 K까지 0.5–1 %, 위 4 % |
+| `aluminum_vs_temperature` | σ | Desai, James & Ho 1984, 팽창 보정 비저항, Table 1, p. 1133 | 150–933.52 K, 13점 | Hust & Lankford 1984 비저항, RRR 100: 300 K에서 6.51 %, 900 K까지 비교 (일부 종속) | 400 K 아래 ±1 %, 위 ±2 % |
+
+**전기전도도.** 표는 인쇄된 비저항 ρ(10⁻⁸ Ω m)를 저장하고 σ = 1/ρ를 줍니다. 인쇄된 점 사이에서
+ρ가 온도에 선형입니다(`interpolation` `"reciprocal_of_linear"`): 출처가 인쇄한 양에서 선형입니다. σ에서
+선형으로 하면 leave-one-out에서 인쇄된 점을 최대 5.1 %(구리), 15.7 %(알루미늄) 벗어나고, ρ에서는 0.33 %,
+0.80 %입니다. 전기전도도의 등급 허용오차(금속 10 %)는 이 파일이 비교 전에 정한 것입니다. Hust와 Lankford의
+비저항 식(NBSIR 84-3007, Eq. 1.2.5)은 지수 P₂ − P₄로 계산합니다. 인쇄된 대로(P₂ + P₄, P₄ = +1.14, +1.26)
+계산하면 모든 온도에서 비저항이 일정해 보고서 자신의 곡선(Fig. 2.3.7, 3.3.7)과 어긋납니다. 이 읽기는
+인쇄된 식으로 한 첫 비교가 실패(199 %)한 뒤에 정했고, 그렇게 표시합니다. simcase는 아직 이 전기전도도
+표를 읽지 않습니다.
 
 알루미늄의 인쇄된 값은 223–250 K에서 2.35 W/(cm K)로 내려갔다가 350–400 K에서 2.40으로 오른 뒤
 녹는점까지 내려갑니다. 표는 인쇄된 그대로 둡니다. 150 K(알루미늄)와 100 K(구리) 아래의 출처 값은 한
@@ -275,7 +286,11 @@ M. N. Polyanskiy, "Refractiveindex.info database of optical constants",
 
 온도 표는 Ho, Powell, Liley, *J. Phys. Chem. Ref. Data* **1**, 279 (1972)의 수치(사실)를 표마다 쪽을
 밝혀 인용합니다(© 1972 미국 상무부 장관, 미국을 대표). 들어간 범위의 고체 점만 옮기고 그림이나 글은
-옮기지 않습니다. 비교 모형은 미국 정부 저작물인 Hust와 Lankford의 NBSIR 84-3007입니다.
+옮기지 않습니다. 전기전도도 표는 R. A. Matula, *J. Phys. Chem. Ref. Data* **8**, 1147 (1979)(구리, p. 1161)와
+P. D. Desai, H. M. James, C. Y. Ho, *J. Phys. Chem. Ref. Data* **13**, 1131 (1984)(알루미늄, p. 1133)의
+인쇄된 비저항을 인용합니다(© 미국 상무부 장관, 미국을 대표, 저작권은 American Institute of Physics와
+American Chemical Society에 양도). 들어간 범위의 점만 옮깁니다. 비교 모형은 미국 정부 저작물인 Hust와
+Lankford의 NBSIR 84-3007입니다.
 
 ## 자체 검증
 
