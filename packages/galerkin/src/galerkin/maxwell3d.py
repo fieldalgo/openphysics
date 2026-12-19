@@ -51,6 +51,13 @@ stabilization is used. Tetrahedra touching a port or absorbing face must be vacu
 
 solver="gmres" (element_order 1 only) replaces the LU by GMRES with an auxiliary-space preconditioner built on
 K + k0^2 M_|eps| (galerkin._maxwell3d_iterative).
+
+An optional Cartesian perfectly matched layer, ``pml=PMLBox(...)`` (the class of ``galerkin.acoustics3d``), stretches
+the coordinates beyond an inner box (``galerkin._maxwell3d_pml``): the layer is the medium eps = mu = Lambda, the
+form int (Lambda^-1 curl E) . curl F - k0^2 (Lambda E) . F dV, integrated with the Grundmann-Moeller degree-5 rule
+on the layer's tetrahedra (vacuum, perfectly conducting outer faces) and factored in SuperLU's symmetric mode.
+``pml=None`` runs the code above unchanged. The layer is refused with solver="gmres": its preconditioner is built
+without the layer and is not validated with it.
 """
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
@@ -69,9 +76,11 @@ from .edge3d import (assemble_curlcurl_3d as _assemble_curlcurl_3d, assemble_edg
                      eval_edge_field_3d as _eval_edge_field_3d)
 from ._cavity_common import wall_mass as _wall_mass
 from ._nedelec2_3d import Nedelec2Space3D as _Nedelec2Space3D
+from . import _maxwell3d_pml as _pml
+from ._maxwell3d_pml import PMLBox
 from .mesh3d import Mesh3D
 
-__all__ = ["TimeHarmonicElectricField3DResult", "ScatteringMatrix3DResult", "ModalPorts3DResult",
+__all__ = ["PMLBox", "TimeHarmonicElectricField3DResult", "ScatteringMatrix3DResult", "ModalPorts3DResult",
            "ScatteringSweep3DResult", "solve_time_harmonic_electric_field_3d", "scattering_matrix_3d",
            "solve_modal_ports_3d", "sweep_scattering_3d", "tangential_face_mass_3d"]
 
@@ -313,12 +322,15 @@ def _factor(system, free, symmetric=False):
     return lu
 
 
-def _setup_p1(mesh, k0, eps, ports, absorbing, geometry, betas, solver="direct", tolerance=1e-10):
+def _setup_p1(mesh, k0, eps, ports, absorbing, geometry, betas, solver="direct", tolerance=1e-10, layer=None):
     space = _EdgeSpace3D(mesh)
-    curlcurl = _assemble_curlcurl_3d(space, 1.0)
-    system = (curlcurl - k0 * k0 * _assemble_edge_mass_3d(space, eps.real)).astype(complex)
-    if np.any(eps.imag != 0.0):
-        system = system - 1j * k0 * k0 * _assemble_edge_mass_3d(space, eps.imag)
+    if layer is None:
+        curlcurl = _assemble_curlcurl_3d(space, 1.0)
+        system = (curlcurl - k0 * k0 * _assemble_edge_mass_3d(space, eps.real)).astype(complex)
+        if np.any(eps.imag != 0.0):
+            system = system - 1j * k0 * k0 * _assemble_edge_mass_3d(space, eps.imag)
+    else:
+        system = _pml.whitney_system(space, k0, eps, layer)
     for tag in absorbing:
         system = system - 1j * k0 * _wall_mass(space, np.asarray(mesh.tagged_faces[tag], dtype=int))
     modes = []
@@ -335,7 +347,7 @@ def _setup_p1(mesh, k0, eps, ports, absorbing, geometry, betas, solver="direct",
         from ._maxwell3d_iterative import IterativeFactor
         positive = curlcurl + k0 * k0 * _assemble_edge_mass_3d(space, np.abs(eps))
         return space.num_edges, modes, free, IterativeFactor(system, positive, free, space, tolerance)
-    return space.num_edges, modes, free, _factor(system, free)
+    return space.num_edges, modes, free, _factor(system, free, symmetric=layer is not None)
 
 
 def _mode_vector_p2(space, port):
@@ -348,11 +360,14 @@ def _mode_vector_p2(space, port):
     return out
 
 
-def _setup_p2(mesh, k0, eps, ports, absorbing, geometry, betas):
+def _setup_p2(mesh, k0, eps, ports, absorbing, geometry, betas, layer=None):
     space = _Nedelec2Space3D(mesh)
-    system = (space.curlcurl() - k0 * k0 * space.mass(eps.real)).astype(complex)
-    if np.any(eps.imag != 0.0):
-        system = system - 1j * k0 * k0 * space.mass(eps.imag)
+    if layer is None:
+        system = (space.curlcurl() - k0 * k0 * space.mass(eps.real)).astype(complex)
+        if np.any(eps.imag != 0.0):
+            system = system - 1j * k0 * k0 * space.mass(eps.imag)
+    else:
+        system = _pml.nedelec2_system(space, k0, eps, layer)
     for tag in absorbing:
         system = system - 1j * k0 * space.face_mass(mesh.tagged_faces[tag])
     modes = []
@@ -380,15 +395,26 @@ def _solver(solver, relative_tolerance, order):
 
 
 def _setup(mesh, frequency, relative_permittivity, port_faces, absorbing_faces, element_order, solver="direct",
-           relative_tolerance=1e-10):
+           relative_tolerance=1e-10, pml=None):
     order = _element_order(element_order)
     tolerance = _solver(solver, relative_tolerance, order)
+    if pml is not None and solver == "gmres":
+        raise ValueError("pml is not offered with solver='gmres' (its preconditioner is built without the layer); "
+                         "use solver='direct'")
     k0, eps, ports, absorbing, geometry, betas = _validate(mesh, frequency, relative_permittivity, port_faces,
                                                            absorbing_faces)
-    if order == 1:
-        space, modes, free, lu = _setup_p1(mesh, k0, eps, ports, absorbing, geometry, betas, solver, tolerance)
+    if pml is None:
+        if order == 1:
+            space, modes, free, lu = _setup_p1(mesh, k0, eps, ports, absorbing, geometry, betas, solver, tolerance)
+        else:
+            space, modes, free, lu = _setup_p2(mesh, k0, eps, ports, absorbing, geometry, betas)
     else:
-        space, modes, free, lu = _setup_p2(mesh, k0, eps, ports, absorbing, geometry, betas)
+        layer = _pml.Layer(mesh, pml, eps, ports + absorbing)
+        if order == 1:
+            space, modes, free, lu = _setup_p1(mesh, k0, eps, ports, absorbing, geometry, betas, solver, tolerance,
+                                               layer)
+        else:
+            space, modes, free, lu = _setup_p2(mesh, k0, eps, ports, absorbing, geometry, betas, layer)
     return order, space, ports, geometry, betas, modes, free, lu
 
 
@@ -406,7 +432,7 @@ def _solve_port(num_dofs, geometry, betas, modes, free, lu, d):
 
 def solve_time_harmonic_electric_field_3d(mesh, *, frequency, relative_permittivity, port_faces, driven_port,
                                           absorbing_faces=None, element_order=1, solver="direct",
-                                          relative_tolerance=1e-10):
+                                          relative_tolerance=1e-10, pml=None):
     """Electric field driven by the TE10 mode of unit amplitude incident at ``driven_port`` (exp(-i omega t)).
 
     frequency (Hz, > 0, inside every port's single-mode band); relative_permittivity: a real or complex
@@ -416,11 +442,14 @@ def solve_time_harmonic_electric_field_3d(mesh, *, frequency, relative_permittiv
     Nedelec, two dofs per edge and two per face). solver: "direct" (sparse LU, the default) or "gmres"
     (element_order 1 only: GMRES with an auxiliary-space preconditioner; needs the optional PyAMG extra, otherwise
     galerkin's AMGUnavailableError); relative_tolerance ("gmres" only, 0 < value < 1): a solve is accepted when
-    ||b - A x|| <= relative_tolerance ||b||, refused otherwise. Returns a TimeHarmonicElectricField3DResult.
+    ||b - A x|| <= relative_tolerance ||b||, refused otherwise. pml: an optional ``PMLBox`` (the class of
+    ``galerkin.acoustics3d``): a Cartesian perfectly matched layer whose tetrahedra must be vacuum and whose outer
+    faces are perfect conductors; ports and absorbing faces must lie in its inner box; solver="direct" only.
+    Returns a TimeHarmonicElectricField3DResult.
     """
     order, space, ports, geometry, betas, modes, free, lu = _setup(mesh, frequency, relative_permittivity,
                                                                    port_faces, absorbing_faces, element_order,
-                                                                   solver, relative_tolerance)
+                                                                   solver, relative_tolerance, pml)
     if not isinstance(driven_port, str):
         raise TypeError("driven_port must be an exterior face tag (a str)")
     if driven_port not in ports:
@@ -438,7 +467,7 @@ def solve_time_harmonic_electric_field_3d(mesh, *, frequency, relative_permittiv
 
 
 def scattering_matrix_3d(mesh, *, frequency, relative_permittivity, port_faces, absorbing_faces=None,
-                         element_order=1, solver="direct", relative_tolerance=1e-10):
+                         element_order=1, solver="direct", relative_tolerance=1e-10, pml=None):
     """The (P, P) scattering matrix of the ports, one factorization (or, with solver="gmres", one GMRES solve per
     drive) driven from each port in turn.
 
@@ -447,7 +476,7 @@ def scattering_matrix_3d(mesh, *, frequency, relative_permittivity, port_faces, 
     """
     order, space, ports, geometry, betas, modes, free, lu = _setup(mesh, frequency, relative_permittivity,
                                                                    port_faces, absorbing_faces, element_order,
-                                                                   solver, relative_tolerance)
+                                                                   solver, relative_tolerance, pml)
     size = space if order == 1 else space.num_dofs
     matrix = np.column_stack([_solve_port(size, geometry, betas, modes, free, lu, d)[1] for d in range(len(ports))])
     matrix.flags.writeable = False
