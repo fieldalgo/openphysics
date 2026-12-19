@@ -1027,6 +1027,23 @@ notices, slow 연구.
   log상 더 가까운지를 단언합니다. Delaunay 세분의 정확한 절점 수는 플랫폼 사이에서 지켜지는 성질이
   아니기 때문입니다.
 
+### 새 Python 버전(보고 전용)
+
+`Newer Python versions (report only)` 워크플로(`.github/workflows/python-versions.yml`)는
+non-slow 소스 시험(`-m "not slow"`)을 Ubuntu 24.04에서 CPython 3.13.18과 3.14.6으로 일주일에 한
+번(수요일 19:41 UTC)과 수동 실행에서 돌립니다. 필수 검사 `tests`에 **들어가지 않습니다**. push나
+PR로는 실행되지 않고, PR이나 `main`을 막지 않으며, 자체 동시성 그룹(`python-versions`, 취소 없음)을
+써서 main 검증을 취소하지도 기다리지도 않습니다. Linux 소스 부분과 같은 고정 버전
+(`tools/requirements-py312-linux.txt`, torch 2.14.1+cpu, 백엔드 고정 버전, 편집 가능 설치 패키지
+여덟 개. 고정 버전마다 두 Python 버전용 휠이 있습니다)을 설치하고, 고정 Rust 도구 모음으로 meshloom
+커널을 빌드하며, 고정 RII 데이터베이스를 받고 레퍼런스 도구 비교를 필수로 돌립니다. CAD 작업기는
+빌드하지 않으므로 그것이 필요한 시험은 건너뜁니다. 버전마다 여덟 부분이 동시에 돌고, 카나리처럼
+`tools/shards/openphysics_shard.py`가 몫을 나누며(`--shard k/8`), 각 부분은 90분에 멈춥니다. 각
+부분의 JUnit 파일은 `python-versions-<python>-<k>-of-8` 아티팩트로, `pip freeze`는 step summary로
+갑니다. 실패한 실행은 이슈 **Newer Python versions failed**를 열거나, 이미 열려 있으면 댓글을 답니다.
+통과한 실행은 그 이슈를 닫고, 취소된 실행은 보고하지 않습니다. 비용을 반으로 줄이려고 slow 연구는
+뺍니다.
+
 ### macOS·Windows의 CAD
 
 `CAD on macOS and Windows` 워크플로(`.github/workflows/cad-platforms.yml`)는

@@ -1304,6 +1304,27 @@ keeps its threshold, and nothing is skipped (`tests/_support/platform_values.py`
   (the control ignored, or the other target graded), since a Delaunay refinement's exact node count is not
   a cross-platform property.
 
+### Newer Python versions (report only)
+
+The `Newer Python versions (report only)` workflow
+(`.github/workflows/python-versions.yml`) runs the non-slow source suite
+(`-m "not slow"`) on Ubuntu 24.04 with CPython 3.13.18 and 3.14.6 once a week
+(Wednesday 19:41 UTC) and on manual dispatch. It is **not** part of the required
+`tests` check: pushes and pull requests do not trigger it, it never gates a PR or
+`main`, and its own concurrency group (`python-versions`, no cancellation) neither
+cancels nor waits for the main validation. It installs the same pins as the Linux
+source parts (`tools/requirements-py312-linux.txt`, torch 2.14.1+cpu, the backend
+pins and the eight editable packages; every pin has wheels for both versions),
+builds meshloom's kernel with the pinned Rust toolchain, fetches the pinned RII
+database and requires the reference-tool comparisons. The CAD worker is not
+built, so the tests that need it skip. Each version runs eight parts at once,
+assigned by `tools/shards/openphysics_shard.py` as for the canary (`--shard k/8`),
+each stopped at 90 minutes; the JUnit file of each part goes to the
+`python-versions-<python>-<k>-of-8` artifact and `pip freeze` to the step summary.
+A failed run opens the issue **Newer Python versions failed**, or comments on it
+when it is already open; a passing run closes it; a cancelled run is not
+reported. The slow studies are left out to halve the cost.
+
 ### CAD on macOS and Windows
 
 The `CAD on macOS and Windows` workflow (`.github/workflows/cad-platforms.yml`)
