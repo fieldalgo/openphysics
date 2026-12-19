@@ -1308,6 +1308,10 @@ CREEP_MENUS = {"creep_coefficient": ("1/s",), "creep_stress_scale": ("1/Pa", "1/
 # The registry addition of galerkin.plasticity3d: the J2 yield stress and the linear hardening moduli (material constants).
 PLASTICITY_MENUS = {name: ("Pa", "kPa", "MPa", "GPa", "psi", "ksi")
                     for name in ("yield_stress", "isotropic_hardening_modulus", "kinematic_hardening_modulus")}
+# The registry addition of simcase's mechanics.plasticity3d documents: the plastic state it saves (outputs).
+PLASTICITY_DOCUMENT_OUTPUT_ONLY = {"plastic_strain": "1", "equivalent_plastic_strain": "1", "back_stress": "Pa"}
+# and the load factors of its path (a document key)
+PLASTICITY_DOCUMENT_MENUS = {"load_path_factor": ("1",)}
 
 
 # The registry addition of refsol.buckling: column and plate geometry, the shear correction factor, the load ratio
@@ -1432,7 +1436,7 @@ def test_r11_every_menu_equals_the_design_table():
               AXISYMMETRIC_EDDY_DOCUMENT_MENUS, FRICTION_MENUS, PLATE_MENUS, PLATE_OUTPUT_ONLY, PLASTICITY_MENUS,
               ADAPTIVE_MENUS, ADAPTIVE_OUTPUT_ONLY, TRANSFER_MENUS, TOPOLOGY_MENUS, TOPOLOGY_OUTPUT_ONLY,
               PHASE_CHANGE_MENUS, PHASE_CHANGE_OUTPUT_ONLY, RANDOM_VIBRATION_MENUS, STRESS_OPTIC_MENUS,
-              COHESIVE_MENUS)
+              COHESIVE_MENUS, PLASTICITY_DOCUMENT_OUTPUT_ONLY, PLASTICITY_DOCUMENT_MENUS)
     assert set().union(*tables) == set(BASES) and sum(len(t) for t in tables) == len(BASES)
     for base, menu in {**DESIGN_MENUS, **PHASE2_MENUS, **PHASE3_MENUS, **PHASE3_L3_MENUS,
                        **PHASE3_L3_RADIUS_MENUS, **GROUP_INDEX_MENUS, **PML_SEARCH_MENUS, **MAGNETOSTATICS_MENUS,
@@ -1443,7 +1447,7 @@ def test_r11_every_menu_equals_the_design_table():
                        **AXISYMMETRIC_EDDY_DOCUMENT_MENUS, **FRICTION_MENUS, **PLATE_MENUS,
                        **PLASTICITY_MENUS, **ADAPTIVE_MENUS, **TRANSFER_MENUS, **TOPOLOGY_MENUS,
                        **PHASE_CHANGE_MENUS, **RANDOM_VIBRATION_MENUS, **STRESS_OPTIC_MENUS,
-                       **COHESIVE_MENUS}.items():
+                       **COHESIVE_MENUS, **PLASTICITY_DOCUMENT_MENUS}.items():
         want = menu + ((CANONICAL_ADDED[base],) if base in CANONICAL_ADDED else ())
         assert units.menu(base) == want, (base, units.menu(base), want)
     for base, unit in CANONICAL_ADDED.items():
@@ -1456,7 +1460,7 @@ def test_r11_every_menu_equals_the_design_table():
                        **FRACTURE_OUTPUT_ONLY, **VIEW_FACTOR_OUTPUT_ONLY, **STOKES3D_OUTPUT_ONLY,
                        **GALERKIN_PIEZO_OUTPUT_ONLY, **GALERKIN_BUCKLING_OUTPUT_ONLY, **TM0_OUTPUT_ONLY, **AXISYMMETRIC_EDDY_OUTPUT_ONLY,
                        **PLATE_OUTPUT_ONLY, **ADAPTIVE_OUTPUT_ONLY, **TOPOLOGY_OUTPUT_ONLY,
-                       **PHASE_CHANGE_OUTPUT_ONLY}.items():
+                       **PHASE_CHANGE_OUTPUT_ONLY, **PLASTICITY_DOCUMENT_OUTPUT_ONLY}.items():
         assert units.menu(base) == (unit,), (base, units.menu(base), unit)
         assert units.quantity(base).places == ("result",) or base in OUTPUT_AND_API, base
 
@@ -1790,9 +1794,10 @@ def test_p2_names_are_legal_with_their_unit_and_places():
     # galerkin.laminated_plate adds the outputs extensional_stiffness, coupling_stiffness, bending_stiffness,
     # transverse_shear_stiffness and membrane_force_per_width: 385 and 529 until then.
     # galerkin.plasticity3d adds yield_stress, isotropic_hardening_modulus and kinematic_hardening_modulus
-    # (material and api places): 390 and 534 until then.
+    # (material and api places): 390 and 534 until then. simcase's mechanics.plasticity3d summaries echo them,
+    # which adds the result place.
     for name in ("yield_stress", "isotropic_hardening_modulus", "kinematic_hardening_modulus"):
-        assert (units.quantity(name).unit, units.quantity(name).places) == ("Pa", ("material", "api"))
+        assert (units.quantity(name).unit, units.quantity(name).places) == ("Pa", ("material", "api", "result"))
     assert units.q("250 MPa", "yield_stress") == 2.5e8
     # galerkin.adaptive adds node_count_limit and marking_fraction (api) and the 8 bases of ADAPTIVE_OUTPUT_ONLY:
     # 393 and 537 until then.
@@ -1829,7 +1834,11 @@ def test_p2_names_are_legal_with_their_unit_and_places():
     assert (units.quantity("cohesive_stiffness").unit, units.quantity("mode_ii_fracture_energy").unit) == ("Pa/m", "N/m")
     assert units.quantity("initial_damage").places == ("api", "result") and units.quantity("damage").kind == "fraction"
     assert units.q("30 MPa", "cohesive_normal_strength") == 3e7 and units.q("1e7 GPa/mm", "cohesive_stiffness") == 1e19
-    assert len(units._ENTRIES) == 440 and len(names) == 586
+    # simcase's mechanics.plasticity3d documents add plastic_strain, equivalent_plastic_strain (with
+    # maximum_equivalent_plastic_strain) and back_stress (results) and load_path_factor (document): 440 and 586
+    # until then.
+    assert units.quantity("load_path_factor").places == ("document",)
+    assert len(units._ENTRIES) == 444 and len(names) == 591
 
 
 P3_L2_NAMES = {  # name: (canonical unit, places) for every name L2 commit 5 of the galerkin step makes legal

@@ -1,0 +1,9 @@
+# Added
+
+## English
+
+- `simcase`: **`mechanics.plasticity3d` documents: small-strain J2 plasticity of a 3D component along a load path.** A new kind, `mechanics_nonlinear3d`, connects a format 0.3 document on one `3d` component to `galerkin.plasticity3d.solve_j2_plasticity_3d`: yield stress and linear isotropic and kinematic hardening per material, supports, traction, gauge pressure, a body force and, new for 3D documents, `prescribed_displacement` (`{boundary: {"x"?, "y"?, "z"?: length}}`), all multiplied by `load_factors` (1 to 200, may fall and change sign); linear or ten-node tetrahedra. Results hold the displacement, reaction and equivalent plastic strain at every converged factor and the stress, plastic strain and back stress at the end. A run equals the direct engine call bit for bit, and homogeneous uniaxial, biaxial, hydrostatic and force-controlled states match return mappings written in the tests to 1e-10. A path backstop refuses a step galerkin returns with a free residual above 1e-6 of the forces, as past the limit load of a perfectly plastic body. Example `plasticity_bar_cycle`. [3D J2 plasticity documents](docs/packages/simcase/mechanics_plasticity3d.md).
+
+## 한국어
+
+- `simcase`: **`mechanics.plasticity3d` 문서: 하중 경로를 따른 3D 구성 요소의 미소 변형 J2 소성.** 새 종류 `mechanics_nonlinear3d`가 `3d` 구성 요소 하나의 형식 0.3 문서를 `galerkin.plasticity3d.solve_j2_plasticity_3d`에 잇습니다: 재료별 항복 응력과 선형 등방·이동 경화, 지지, 견인력, 게이지 압력, 체적력, 그리고 3D 문서에 처음 생긴 `prescribed_displacement`(`{boundary: {"x"?, "y"?, "z"?: 길이}}`)를 모두 `load_factors`(1–200개, 줄거나 부호가 바뀔 수 있음)로 곱합니다; 선형 또는 10절점 사면체. 결과는 수렴한 하중계수마다 변위·반력·등가 소성 변형률, 끝의 응력·소성 변형률·배응력입니다. 실행은 엔진 직접 호출과 비트까지 같고, 균질한 단축·이축·정수압·힘 제어 상태가 시험에 적은 반환 사상과 1e-10 안에서 맞습니다. 경로 안전장치는 완전 소성체의 한계 하중을 넘었을 때처럼 galerkin이 힘의 1e-6보다 큰 자유 잔차로 돌려준 걸음을 거부합니다. 예제 `plasticity_bar_cycle`. [3D J2 소성 문서](packages/simcase/mechanics_plasticity3d.md).

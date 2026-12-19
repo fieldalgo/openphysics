@@ -71,6 +71,7 @@ DOCUMENTS = {
     "em.magnetostatics2d": lambda: examples.EXAMPLES["em_magnetostatics_busbar_pair"],
     "flow3d": lambda: examples.EXAMPLES["flow_duct_stokes3d"],
     "em.electrostatics3d": lambda: examples.EXAMPLES["em_electrostatics3d_layered_plate"],
+    "mechanics_nonlinear3d": lambda: examples.EXAMPLES["plasticity_bar_cycle"],
     "em.modes2d": lambda: examples.EXAMPLES["soi_strip"],
 }
 
