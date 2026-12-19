@@ -1,0 +1,158 @@
+# Frictionless contact of 3D bodies (`mechanics.contact3d`)
+
+**English** | [한국어](../../locales/ko/pages/packages/simcase/mechanics_contact3d.md)
+
+[Documentation home](../../README.md)
+
+`mechanics.contact3d` solves small-strain contact without friction between the separate bodies of one `3d`
+component, or between a body and a rigid plane or sphere. The solve is
+[`galerkin.contact3d.solve_frictionless_contact_3d`](../galerkin/contact3d.md): linear tetrahedra, mortar
+segment-to-segment coupling and an active set. It is the kind `mechanics_nonlinear3d`, beside
+[`mechanics.plasticity3d`](mechanics_plasticity3d.md), whose geometry, supports and `prescribed_displacement` it
+shares. Studio does not open this kind.
+
+```json
+{
+  "openphysics": "0.3",
+  "name": "Rigid sphere pressed into a quarter block",
+  "geometry": {"version": 1, "components": {"block": {
+    "dimension": "3d", "length_unit": "mm",
+    "domain": {"xmin": 0, "xmax": 4, "ymin": 0, "ymax": 4, "zmin": 0, "zmax": 4},
+    "background": {"material": null},
+    "features": [{"name": "block", "type": "layers", "z0": 0,
+                  "layers": [{"name": "body", "thickness": 4, "material": "polymer"}]}]}}},
+  "materials": {"polymer": {"youngs_modulus": "1 GPa", "poisson_ratio": 0.3}},
+  "physics": {"indent": {"type": "mechanics.contact3d",
+    "supports": {"left": "roller", "bottom": "roller", "z0": "roller"},
+    "contact": {"ball": {"slave": "z1", "rigid_sphere": {
+      "center": ["0 mm", "0 mm", "54 mm"], "radius": "50 mm", "displacement": ["0 mm", "0 mm", "-0.02 mm"]}}}}},
+  "mesh": {"element_size": "0.5 mm"}
+}
+```
+
+This is `examples/simcase/contact_sphere_on_block.json`: a quarter of a block (symmetry rollers on `left` and
+`bottom`) under a rigid sphere of radius 50 mm pushed 0.02 mm into it, the Hertz case of a = 1 mm.
+
+```python
+from simcase import Document, run
+result = run(Document.load("contact_sphere_on_block.json"))
+result.displacement, result.stress                    # on the document mesh: (N, 3) m, (T, 3, 3) Pa
+result.contact[0].contact_force, result.contact[0].contact_area   # galerkin's per-pair result: N, m^2
+result.summary()["contact"]["ball"]                   # force, area, largest pressure, active nodes
+```
+
+## Keys
+
+| Key | Meaning |
+|---|---|
+| `materials.<m>.youngs_modulus`, `poisson_ratio` | as `mechanics.elasticity3d` |
+| `physics.<name>.supports`, `prescribed_displacement` | as [`mechanics.plasticity3d`](mechanics_plasticity3d.md#prescribed-displacements) (no load factor: one solve) |
+| `physics.<name>.traction`, `gauge_pressure`, `body_force_density` | as `mechanics.elasticity3d` |
+| `physics.<name>.contact` | required, 1 to 16 pairs `{name: pair}` |
+| `contact.<pair>.slave` | a boundary of one body: the surface whose nodes carry the contact pressure |
+| `contact.<pair>.master` | a boundary of another body (elastic–elastic) |
+| `contact.<pair>.rigid_plane` | `{"point": [L, L, L], "normal": [n, n, n], "displacement"?: [L, L, L]}`: the normal points out of the rigid body toward the slave (it is scaled to length 1) |
+| `contact.<pair>.rigid_sphere` | `{"center": [L, L, L], "radius": L, "displacement"?: [L, L, L]}` |
+| `mesh.element_size` | required |
+
+Each pair gives exactly one of `master`, `rigid_plane` and `rigid_sphere` (none: `E-KEY-MISSING`; two:
+`E-CONTRACT`). A rigid surface's `displacement` is a translation (absent: it stays). Refused by name:
+`element_order` (linear tetrahedra only), `load_factors` and `load_steps` (one solve), `friction_coefficient`
+(frictionless), `yield_stress`, E and ν on the physics entry, `force`, `gravitational_acceleration`, `plane`,
+`absolute_pressure` (`E-ABSOLUTE-AS-LOAD`) and every heat key.
+
+`simcase.contact3d_supports`, `simcase.check_contact3d` and `simcase.solve_contact3d` work as the
+`mechanics.plasticity3d` helpers do.
+
+## Bodies and surfaces
+
+- **Bodies.** The mesh's node-connected parts, in the order of their smallest node, are the engine's bodies (a
+  component of two disjoint boxes has two). Each becomes its own `Mesh3D` with its regions and faces; the results
+  are put back on the document mesh's nodes and tetrahedra. Every body must be held against its six rigid motions
+  by its own supports and prescribed displacements; the rigid-motion rule of `mechanics.elasticity3d` (which names
+  the loose body) refuses one held only through contact. Load such a body by a prescribed displacement.
+- **Contact surfaces.** A slave or master must select faces of exactly one body ("… lies on 2 separate bodies"),
+  the two must be on different bodies ("… self contact is not supported"), and a contact surface carries no
+  traction or gauge pressure. The faces are wound outward from their tetrahedra before they reach the engine.
+- **Rigid plane.** Two triangles: a square in the plane, centred at the projection of the centroid of the slave
+  nodes, half side twice their largest distance from that centroid, so it covers the slave.
+- **Rigid sphere.** The slave must be one plane face normal to x, y or z (decided on the mesh, as for a roller), and
+  the centre on the side the face looks to. The cap facing the slave is triangulated on a square grid of spacing at
+  most `element_size / 4` over the slave's bounding rectangle grown by one `element_size`: the cells whose four
+  corners lie within R sin 60° of the centre's axis, two triangles per cell, lifted onto the sphere. Slave nodes
+  outside the cap have no multiplier. On the example the cap has 3,362 triangles.
+- **No initial penetration.** A slave node more than 10⁻⁹ of the component's extent behind a rigid surface is
+  refused with `E-DOMAIN`: "the rigid surface starts … m inside the slave; place it on or outside the slave's surface
+  and move it by its displacement". Contact can start with a gap or touching.
+
+## Run
+
+Before any solve: the size bound (50,000 displacement unknowns, `E-MESH-COUNT`: the engine factors the free stiffness
+of every body and keeps a dense column per active multiplier; its page measured 1.8 GB at 45,000 free unknowns), the
+supports and prescribed displacements, the rigid-motion rule, the load rules and the contact surfaces above. Then
+`solve_frictionless_contact_3d` with one `ElasticBody3D` per body (E and ν by region, the sorted prescribed
+displacement, the tractions of its faces, the body force) and one `ContactPair3D` per pair. A document run and the
+direct call give byte-identical results.
+
+Refusals of the solve: galerkin's `ContactConvergenceError` (the active set does not settle within 50 iterations or
+revisits a set) → `E-DOMAIN` at `physics.<name>.contact`; its `ValueError` (master projections that overlap on a
+slave face, …) → `E-CONTRACT` there; a result that is not finite → `E-DOMAIN`.
+
+## Results
+
+`mechanics.contact3d-result-v1`, layout `contact3d-p1-node-tet-regions-v1`.
+
+| Array | Shape | Unit | |
+|---|---|---|---|
+| `displacement`, `applied_force`, `reaction_force`, `contact_force` | (N, 3) | m, N | on the document mesh's nodes |
+| `strain`, `stress` | (T, 3, 3) | 1, Pa | per tetrahedron |
+| `von_mises_stress` | (T,) | Pa | |
+| `contact_node_ids`, `contact_pair_index`, `contact_active` | (M,) | | the slave multiplier nodes of every pair, pair after pair: node, pair (document order) and 1 when in the final active set |
+| `contact_pressure` | (M,) | Pa | the nodal multipliers λ_j of p_h = Σ λ_j φ_j, compressive positive; exactly 0 when inactive |
+| `gap` | (M,) | m | the weighted gap divided by ∫ φ_j after deformation |
+
+The summary adds `bodies` (the regions of each body), `force_imbalance` (the sum of applied, reaction and contact
+forces) and, per pair, the slave and master, the slave and master bodies, the rigid triangle count,
+`contact_force`, `contact_area` (galerkin's: the paired area where p_h > 0), `maximum_contact_pressure`,
+`multiplier_nodes` and `active_nodes`; then `active_set_iterations` and `complementarity_residual` (N m).
+
+The example: 1,305 nodes, 6,144 tetrahedra, 7 active nodes after 3 active-set iterations, 1.8 s (one thread); the
+quarter's contact force 9.478 N, the bodies balanced to 4 × 10⁻¹⁴ N.
+
+## Validation
+
+Criteria were registered before the implementation (2026-12-19). Tests:
+`tests/simcase/test_mechanics_contact3d.py` (34 tests, about 12 s at one thread).
+
+| | Check | Criterion | Measured |
+|---|---|---|---|
+| I1 | the example against `solve_frictionless_contact_3d` called by the test with its own body, tags and sphere cap (the rule above, written in the test); also on the `mesh3d_from_arrays` read-back | SHA-256 of every array equal | equal |
+| I2 | the same body in mm and in m | ≤ 1e-10 relative | met |
+| C-A1 | a 4 mm block on rollers pressed by a rigid plane 4 µm: σ_zz = −Eδ/L everywhere, every slave node active, pressure Eδ/L, area L² | ≤ 1e-9 | met |
+| C-A2 | two boxes (200 and 100 GPa) across a 0.5 mm gap, the upper pushed 0.6 mm: σ_zz = −(d − g₀)/(H₁/E₁ + H₂/E₂) in both, pressure and force | ≤ 1e-9 | met |
+| C-A2b | post hoc: C-A2 with the lower body made of two stacked steel boxes (three regions, two bodies). Added after a registered fault injection (each body given the material of the region with its index) passed C-A2, whose bodies and regions come in the same order | ≤ 1e-9 | met; catches that fault |
+| C-A3 | the upper pushed 0.3 mm (the gap stays open): every multiplier 0, the upper translated by −0.3 mm, the lower at rest | exact zeros; ≤ 1e-12 | met |
+| L3 | C-A1 against `mechanics.plasticity3d` (σ_y very high) with the same displacement prescribed on the top | ≤ 1e-9 | met |
+| H1 | Hertz: the contact radius from the area, sqrt(4A/π), within 2h of Hertz's radius (3PR/(4E*))^(1/3) for the measured force P | ≤ 2h at h = a/2 (test), a/3, a/4 (study) | 0.084 h, 0.048 h, 0.090 h |
+| H2 | the relative L2 difference between the multipliers and Hertz's profile p₀ sqrt(1 − r²/a²) at the slave nodes with r < a (study) | falls from a/2 to a/4 | 0.80, 0.60, 0.49 |
+| — | refusals by name, value and on the mesh, before the solve; the engine's errors mapped | code and path | met |
+
+Recorded, not a criterion (a separate study run at the three sizes, one thread): the total force at δ = 0.02 mm against the half-space
+Hertz force (4/3) E* R^(1/2) δ^(3/2) = 29.30 N was 37.91, 36.57 and 35.91 N at h = a/2, a/3, a/4 (1.29, 1.25 and
+1.23 times), above the registered expectation of a few to about 15 %. The block is 4a deep with a held bottom, and
+linear tetrahedra are stiff at these sizes; the ratio falls with h. The peak multiplier was 1.85, 1.68 and 1.52
+times Hertz's p₀ for the measured force: as the engine page reports, the peak converges slowly from above. The three
+sizes took 1.8, 4.3 and 28.6 s and at most 780 MiB. H1 has little power at h = a/2, where 2h is as large as a.
+
+## Limitations
+
+- The engine's limits apply ([contact](../galerkin/contact3d.md#limits)): no friction, small strain and small
+  sliding (the pairing is made once in the reference configuration), no self contact, P1 only, a body must be held
+  without contact, the peak pressure converges slowly.
+- A rigid sphere needs a plane slave face normal to x, y or z; a rigid plane is a finite square sized from the slave.
+  Other rigid shapes are not provided.
+- Hertz's half space is not a document (a finite block with held faces); the checks above compare the contact
+  radius for the measured force, which the far field barely changes, and record the force. The engine's own Hertz
+  study prescribes the exact far field.
+- **No new stored values of an independent tool.** This layer adds no numerics: I1 ties a document run to the
+  engine, which is checked against stored scikit-fem 12.0.2 values on the same discretisation (its check S).
