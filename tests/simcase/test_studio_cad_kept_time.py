@@ -63,18 +63,18 @@ def _sizes(doc, h):
 
 def test_where_the_path_is_known_to_be_direct_the_kept_model_lowers_the_time(native):
     """h 2 (3N 1 530): the typical time counts 6 iterations in each of 10 intervals, 60 structure solves, and
-    the worst 50 per interval, 500; version 14 gave 7.9 and 49.7 s."""
+    the worst 50 per interval, 500; version 14 gives 8.0 and 50.0 s."""
     doc = plate()
     out = cad_study.estimate(doc, "study99", 2.0)
     t, n, once = _sizes(doc, 2.0)
     assert 3 * n <= 10_000
     rest = once - 2.2 - 0.282 * t / 1000.0
     assert out["time_s"] == tenths(2.2 + 6 * rest + kept(t, n, 60)) == 5.6, out
-    assert out["coupling"]["time_worst_s"] == tenths(2.2 + 50 * rest + kept(t, n, 500)) == 29.9, out
-    assert (tenths(2.2 + 6 * (once - 2.2)), tenths(2.2 + 50 * (once - 2.2))) == (7.9, 49.7)
+    assert out["coupling"]["time_worst_s"] == tenths(2.2 + 50 * rest + kept(t, n, 500)) == 30.0, out
+    assert (tenths(2.2 + 6 * (once - 2.2)), tenths(2.2 + 50 * (once - 2.2))) == (8.0, 50.0)
 
 
-@pytest.mark.parametrize("h, typical", [(1.0, 47.8), (0.5, 367.0), (0.325, 1330.4), (0.25, 2920.3)])
+@pytest.mark.parametrize("h, typical", [(1.0, 48.1), (0.5, 369.0), (0.325, 1337.6), (0.25, 2936.1)])
 def test_where_the_path_is_not_known_the_time_is_version_14s(native, h, typical):
     doc = plate()
     out = cad_study.estimate(doc, "study99", h)
@@ -92,9 +92,9 @@ def test_many_intervals_on_a_direct_path_can_exceed_version_14(native):
     t, n, once = _sizes(doc, 1.3)
     assert 3 * n <= 10_000
     rest = once - 2.2 - 0.282 * t / 1000.0
-    assert out["time_s"] == tenths(2.2 + 6 * rest + kept(t, n, 1200)) == 29.3, out
-    assert out["coupling"]["time_worst_s"] == tenths(2.2 + 50 * rest + kept(t, n, 10_000)) == 226.5, out
-    assert (tenths(2.2 + 6 * (once - 2.2)), tenths(2.2 + 50 * (once - 2.2))) == (29.1, 225.6)
+    assert out["time_s"] == tenths(2.2 + 6 * rest + kept(t, n, 1200)) == 29.5, out
+    assert out["coupling"]["time_worst_s"] == tenths(2.2 + 50 * rest + kept(t, n, 10_000)) == 227.9, out
+    assert (tenths(2.2 + 6 * (once - 2.2)), tenths(2.2 + 50 * (once - 2.2))) == (29.2, 226.8)
 
 
 def test_a_table_on_e_keeps_version_14s_rule(native):
