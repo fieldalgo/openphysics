@@ -14,6 +14,10 @@ P = diag(P_v, P_p), symmetric positive definite:
   column permutation, and only L and D = diag(U) are used: P_v = Q^T L D L^T Q, symmetric, positive definite when
   D > 0 (refused otherwise, as are unequal row and column permutations). Components with the same free nodes share
   one factor.
+- P_v with velocity_block="amg" (solver="minres-amg" of galerkin.stokes3d): instead of the factor, one V-cycle of
+  ``galerkin._amg.preconditioner`` (smoothed aggregation, symmetric block Gauss-Seidel, the constant near-null vector,
+  no random draw) per velocity component, built on the same restricted S; components with the same free nodes share
+  one hierarchy. The V-cycle is symmetric positive definite, as MINRES requires. PyAMG is imported only then.
 - P_p: the lumped P1 pressure mass divided by mu (a diagonal).
 
 With every velocity component prescribed on the whole boundary the pressure constant lies in the kernel of K; the
@@ -29,7 +33,8 @@ FILL_FACTOR = 1000
 MAX_ITERATIONS = 5000
 
 #: the last solve's iteration count, the count of each MINRES call, the (nnz S, nnz L) of each distinct
-#: velocity-block factor, the true relative residual and MINRES info (read by tests)
+#: velocity-block factor ((nnz S, AMG levels) with velocity_block="amg"), the true relative residual and MINRES info
+#: (read by tests)
 LAST = {}
 #: test hooks for the registered injection checks: an identity preconditioner, a pressure-block scale
 INJECT = {"identity": False, "pressure_scale": 1.0}
@@ -60,6 +65,18 @@ class _SymmetricILU:
         return out
 
 
+class _AMGBlock:
+    """y = one smoothed-aggregation V-cycle of galerkin._amg on the restricted scalar stiffness, applied to x."""
+
+    def __init__(self, matrix):
+        from . import _amg
+        self.apply, levels = _amg.preconditioner(sp.csr_matrix(matrix))
+        self.fill = (int(matrix.nnz), int(levels))
+
+    def solve(self, x):
+        return self.apply(np.ascontiguousarray(x, dtype=float))
+
+
 def scalar_stiffness(mesh, gradients, volumes, viscosity, deriv):
     """S_ab = int mu grad phi_a . grad phi_b on all P2 nodes (degree-two rule, weights V/4)."""
     g = np.einsum("qnk,tki->tqni", deriv, gradients)
@@ -69,8 +86,10 @@ def scalar_stiffness(mesh, gradients, volumes, viscosity, deriv):
     return sp.csr_matrix((local.ravel(), (rows, cols)), shape=(mesh.num_nodes,)*2)
 
 
-def solve(system, rhs, free, n_nodes, stiffness, lumped_pressure, relative_tolerance):
-    """MINRES on ``system`` (free velocity components first, then pressures). Returns (x, iterations, residual)."""
+def solve(system, rhs, free, n_nodes, stiffness, lumped_pressure, relative_tolerance, velocity_block="ilu"):
+    """MINRES on ``system`` (free velocity components first, then pressures). Returns (x, iterations, residual).
+    velocity_block: "ilu" (the L D L^T factor) or "amg" (one V-cycle per component)."""
+    block = {"ilu": _SymmetricILU, "amg": _AMGBlock}[velocity_block]
     component = free % 3
     node = free//3
     blocks = []
@@ -80,7 +99,7 @@ def solve(system, rhs, free, n_nodes, stiffness, lumped_pressure, relative_toler
         nodes = node[mask]
         key = nodes.tobytes()
         if key not in factors and len(nodes):
-            factors[key] = _SymmetricILU(stiffness[nodes][:, nodes])
+            factors[key] = block(stiffness[nodes][:, nodes])
         blocks.append((np.flatnonzero(mask), factors.get(key)))
     n_u = len(free)
 
