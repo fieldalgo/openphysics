@@ -226,6 +226,104 @@ k.source, k.cross_check, k.relative_uncertainty
 정상 열 문서는 표를 `"physmat:copper_vs_temperature"`로 부릅니다. simcase는 그 점을 로컬 기록과 같은
 [온도 표](../simcase/thermal_conductivity_table.md)로 풀이기에 넘깁니다.
 
+## 비선형 재료 데이터 (출처 있음, 출처 범위 밖은 거부)
+
+`physmat.nonlinear_names()`는 물성이 비선형 재료 데이터인 레코드를 나열합니다: 무방향성 전기강판의 자화
+곡선 16개(`electrical_steel_<등급>`, 물성 `magnetization_curve`)와 Treloar 천연고무의 Ogden 상수
+(`natural_rubber_treloar_1944`, 물성 `hyperelastic_ogden`). 이름이 새것이라 다른 레코드는 바뀌지 않습니다.
+`physmat.material`이 정확한 이름으로 찾습니다. 각 물성의 `value`는 온도의 함수가 아니라 객체
+(`physmat.MagnetizationCurve`, `physmat.OgdenConstants`)이고, 출처의 조건(`condition`)에서 성립합니다.
+
+```python
+curve = physmat.material("electrical_steel_m270_35a").properties["magnetization_curve"]
+c = curve.value
+c.points                                  # [(2500.0, 1.6031...), (5000.0, 1.6963...), (10000.0, 1.8126...)]: (H A/m, B T)
+c.flux_density(magnetic_field=4000.0)     # 점 사이에서 H에 선형
+c.field_strength(magnetic_flux_density=1.65)   # 정확한 역함수, B에 선형
+c.flux_density(magnetic_field=1000.0)     # OutOfRange: 첫 점보다 아래; 외삽하지 않음
+curve.cross_check, curve.relative_uncertainty
+
+rubber = physmat.material("natural_rubber_treloar_1944").properties["hyperelastic_ogden"].value
+rubber.moduli, rubber.exponents           # mu_p (Pa), alpha_p
+rubber.shear_modulus                      # sum(mu_p alpha_p) / 2 = 414 kPa
+rubber.uniaxial_nominal_stress(stretch=2.0)    # 비압축, Pa; 늘림비 1–7.6 밖은 거부
+```
+
+- **자화 곡선.** 출처는 50 Hz에서 첨두 자기장 세기 2500, 5000, 10000 A/m의 전형적인 첨두 자기 분극 J를
+  인쇄합니다. physmat은 B = J + mu0 H를 인쇄된 십진수에서 정확히 계산해 한 번만 반올림해 저장합니다
+  (`polarization`은 J를 그대로 둠). `flux_density`는 점 사이에서 H에 선형이고 `field_strength`는 그 정확한
+  역함수입니다. 2500 A/m 아래와 10000 A/m 위에서는 둘 다 `physmat.OutOfRange`를 냅니다. 곡선의 무릎과
+  저자장 부분은 출처의 표에 **없어서** 넣지 않았습니다. 이 값은 DC 정규 곡선이 아니라 AC(50 Hz) 전형값이고,
+  자료표는 시험 방법과 방향을 다시 밝히지 않습니다.
+- **Ogden 상수.** Treloar(1944)의 세 시험 모두에 맞춘 Ogden(1972)의 3항 상수로, kg cm⁻²(킬로그램힘;
+  Pa로는 × 98066.5, 정확)로 인쇄되어 있습니다. `uniaxial_nominal_stress`는 비압축 단축 공칭응력이고, 늘림비
+  1–7.6 밖은 거부합니다(Treloar 단축 데이터의 범위; 두 적합 논문 모두 범위를 인쇄하지 않음). 역사적인 한
+  배합이지 일반 고무가 아닙니다.
+- **레코드가 들어가는 기준.** 상수·온도 표와 같습니다. 독립 두 번째 출처를 비교 전에 정한 점에서 이 파일의
+  등급 허용오차로 비교합니다(B: 같은 자기장 세기에서 자속 밀도 10 %; H: 늘림비 1.25, 1.5, …, 공통 범위까지의
+  비압축 단축 공칭응력 10 %). 허용오차 안이면 들어가고, 두 배까지는 `cross_check`에 *넓음* 표시를 달고
+  들어가며, 그보다 크거나 독립 두 번째 출처가 없으면 들어가지 않고 데이터 파일의 `not_entered`에 수치를
+  남깁니다. `relative_uncertainty`는 가장 큰 차이입니다.
+
+| 이름 | 1차 출처 J, 2500·5000·10000 A/m (T) | 두 번째 출처 | 가장 큰 차이 |
+|---|---|---|---|
+| `electrical_steel_m270_35a` | 1.60, 1.69, 1.80 | 1.54, 1.65, 1.77 | 3.81 % (2500 A/m에서) |
+| `electrical_steel_m300_35a` | 1.53, 1.62, 1.74 | 1.55, 1.65, 1.78 | 2.26 % (10000 A/m에서) |
+| `electrical_steel_m330_35a` | 1.56, 1.65, 1.77 | 1.56, 1.66, 1.78 | 0.60 % (5000 A/m에서) |
+| `electrical_steel_m310_50a` | 1.53, 1.62, 1.74 | 1.57, 1.66, 1.79 | 2.81 % (10000 A/m에서) |
+| `electrical_steel_m330_50a` | 1.53, 1.62, 1.74 | 1.58, 1.67, 1.79 | 3.21 % (2500 A/m에서) |
+| `electrical_steel_m350_50a` | 1.58, 1.67, 1.78 | 1.58, 1.67, 1.79 | 0.56 % (10000 A/m에서) |
+| `electrical_steel_m400_50a` | 1.59, 1.67, 1.79 | 1.58, 1.67, 1.79 | 0.63 % (2500 A/m에서) |
+| `electrical_steel_m470_50a` | 1.59, 1.67, 1.79 | 1.58, 1.67, 1.79 | 0.63 % (2500 A/m에서) |
+| `electrical_steel_m530_50a` | 1.61, 1.70, 1.81 | 1.59, 1.68, 1.80 | 1.25 % (2500 A/m에서) |
+| `electrical_steel_m600_50a` | 1.63, 1.71, 1.82 | 1.63, 1.72, 1.83 | 0.58 % (5000 A/m에서) |
+| `electrical_steel_m700_50a` | 1.62, 1.71, 1.82 | 1.64, 1.72, 1.84 | 1.22 % (2500 A/m에서) |
+| `electrical_steel_m800_50a` | 1.63, 1.71, 1.82 | 1.65, 1.74, 1.85 | 1.73 % (5000 A/m에서) |
+| `electrical_steel_m400_65a` | 1.57, 1.66, 1.78 | 1.58, 1.68, 1.79 | 1.19 % (5000 A/m에서) |
+| `electrical_steel_m470_65a` | 1.60, 1.69, 1.80 | 1.59, 1.68, 1.80 | 0.63 % (2500 A/m에서) |
+| `electrical_steel_m600_65a` | 1.62, 1.71, 1.82 | 1.60, 1.69, 1.80 | 1.24 % (2500 A/m에서) |
+| `electrical_steel_m800_65a` | 1.64, 1.73, 1.84 | 1.65, 1.74, 1.85 | 0.61 % (2500 A/m에서) |
+
+1차 출처: SIJ Acroni 기술 자료표 SIWATT M…-1/1-2023-EN의 전형값. 두 번째: Cogent Power(Surahammars Bruks
+AB) *Electrical Steel Non Oriented Fully Processed*, "Typical magnetic properties at 50 Hz", p. 6. 같은
+EN 10106 등급을 두 생산자가 측정한 값입니다.
+
+`natural_rubber_treloar_1944`는 **넓음**으로 들어갔습니다: Twizell과 Ogden(1983, Table 1)이 표로 옮긴
+Ogden(1972) 상수를 Connolly, Mackenzie, Comlekci(2017, Table 2, "Abq" 열)의 독립 적합과 비교했고, "Abq" 열은
+Abaqus의 형식 W = Σ 2μᵢ/αᵢ² (…)로 읽었습니다(논문은 이 형식을 인쇄하지 않음). 26개 늘림비에서 가장 큰
+차이는 늘림비 7.5에서 10.00 %입니다. 같은 논문의 다른 수렴 적합("H-J")은 4.43 %이고, 두 열을 다 비교한 뒤
+더 보수적인 열을 골랐습니다. 두 적합 모두 같은 데이터에 맞춘 것이라, 이 일치는 상수가 Treloar의 데이터를
+나타낸다는 뜻이지 두 번째 고무를 측정했다는 뜻이 아닙니다.
+
+**galerkin에서 쓰기.** physmat은 galerkin을 가져오지 않으므로 사용자가 수치를 넘깁니다.
+
+```python
+import numpy as np
+from galerkin.magnetostatics import BHCurve
+from galerkin.hyperelasticity3d import Ogden
+
+b, h = physmat.material("electrical_steel_m400_50a").properties["magnetization_curve"].value.bh_points()
+steel = BHCurve(magnetic_flux_density=np.r_[0.0, b], magnetic_field=np.r_[0.0, h])
+
+rubber = physmat.material("natural_rubber_treloar_1944").properties["hyperelastic_ogden"].value
+model = Ogden(rubber.terms)            # youngs_modulus = 2 * rubber.shear_modulus * (1 + nu)와 함께
+```
+
+- `BHCurve`에는 출처가 주지 않는 원점이 필요합니다. (0, 0)에서 첫 점까지의 구간은 사용자의 선택입니다(여기서는
+  직선, 비투자율 약 500). galerkin은 H(B)를 PCHIP로 보간하고 마지막 점 너머는 기울기 mu0로 잇는데, physmat은
+  거기서 거부합니다. 따라서 2500 A/m 아래의 자기장은 가정한 곡선 위에서 풀립니다.
+- galerkin의 `Ogden`은 압축성이고 전단 탄성률을 풀이기에 준 영률과 푸아송 비에서 얻습니다. 레코드는
+  비압축이고 푸아송 비를 주지 않습니다. nu = 0.4999에서 늘림비 1.5의 균일 단축 단위 정육면체는 레코드의
+  공칭응력과 0.004 % 안에서 맞습니다(시험 기준 1 %). galerkin은 늘림비 1–7.6 밖을 거부하지 않습니다.
+
+**넣지 않은 것**(수치와 이유는 데이터 파일의 `not_entered`): EN 10106 등급의 전체 전형 곡선(한 생산자의 전체
+표만 찾음), AK Steel M-19(유일하게 찾은 인쇄 표는 허가 없이 소프트웨어에 넣을 수 없음), 저탄소강과 순철
+(공개 표 쌍 없음), Treloar의 Mooney–Rivlin 상수(찾은 두 적합이 인쇄된 대로 169 % 차이), 경도별 일반 고무
+(한 배합의 출처 쌍 없음), 그리고 모든 소성 유동 곡선: OFHC 구리(Johnson & Cook 1983 대 Bonora 외 2015:
+소성 변형률 0.02에서 약 119 %), 알루미늄 6061-T6(소성 변형률 범위를 밝힌 적합 없음), SAC305(공개된 상온
+유동 곡선 두 개 없음; 발표된 Anand 상수 묶음이 한 자릿수 차이). 그래서 physmat에는 유동 곡선 종류가 없고,
+`galerkin.plasticity3d`는 항복 응력과 경화 계수를 계속 직접 받습니다.
+
 ## 공기 (Ciddor 1996)
 
 `vacuum`은 n = 1입니다. `standard_air`는 P. E. Ciddor, "Refractive index of air: new equations for the visible and near infrared", *Appl. Opt.* **35**, 1566–1573 (1996)의 습한 공기 모델로, 출판된 식에서 구현했습니다. 표준 건조 공기의 분산과 CO2 보정, 수증기의 분산, BIPM 1981/91 습공기 밀도(포화 수증기압, 증강 계수, 압축률 Z), 밀도비 혼합 규칙으로 이루어집니다.
@@ -291,6 +389,13 @@ P. D. Desai, H. M. James, C. Y. Ho, *J. Phys. Chem. Ref. Data* **13**, 1131 (198
 인쇄된 비저항을 인용합니다(© 미국 상무부 장관, 미국을 대표, 저작권은 American Institute of Physics와
 American Chemical Society에 양도). 들어간 범위의 점만 옮깁니다. 비교 모형은 미국 정부 저작물인 Hust와
 Lankford의 NBSIR 84-3007입니다.
+
+비선형 레코드는 수치(사실)만, 각각 인용과 표를 붙여 인용합니다: 등급마다 SIJ Acroni 기술 자료표(2023;
+"정보 제공 목적일 뿐 … 보증하지 않음", 복제 제한 문구 없음)와 Cogent Power의 Surahammars Bruks AB 등급
+카탈로그(읽은 사본에 복제 문구 없음)의 전형 분극 세 개; Twizell과 Ogden, *J. Austral. Math. Soc. Ser. B*
+**24**, 424 (1983)(© Australian Mathematical Society)의 Ogden 상수 여섯 개와 Connolly, Mackenzie, Comlekci
+(ECCMR 2017) 수락 원고의 여섯 개. `nonlinear_materials.json`의 각 물성 `redistribution` 칸에 읽은 문구를
+기록합니다.
 
 ## 자체 검증
 

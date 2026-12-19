@@ -3223,6 +3223,7 @@
   "stress_yy": "stress",
   "stress_yz": "stress",
   "stress_zz": "stress",
+  "stretch": "stretch",
   "subdivision_count": "subdivision_count",
   "substep_count": "substep_count",
   "surface_charge_density": "surface_charge_density",
