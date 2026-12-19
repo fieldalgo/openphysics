@@ -209,6 +209,8 @@
     {"module": "refsol.transient_heat_multilayer", "class": "LayeredTransientFields", "reason": "returned by LayeredWall.fields and LayeredWall.source_driven"},
     {"module": "refsol.transient_heat_robin", "class": "SlabTemperature", "reason": "returned by the slabs' temperature methods"},
     {"module": "refsol.wall_loss", "class": "WallLossMode", "reason": "one mode returned by wall_loss_modes"},
-    {"module": "physmat.fit", "class": "FitResult", "reason": "returned by fit_drude_lorentz"}
+    {"module": "physmat.fit", "class": "FitResult", "reason": "returned by fit_drude_lorentz"},
+    {"module": "physmat._nonlinear", "class": "MagnetizationCurve", "reason": "the value of a built-in record's magnetization_curve property (physmat.material(name).properties[...].value); built only from the data file"},
+    {"module": "physmat._nonlinear", "class": "OgdenConstants", "reason": "the value of a built-in record's hyperelastic_ogden property; built only from the data file"}
   ]
 }

@@ -2610,6 +2610,18 @@
    "qualifiers": {"statistic": ["maximum"]},
    "description": {"en": "Accumulated equivalent plastic strain: the integral of sqrt(2/3 d eps_p : d eps_p) along the load path.", "ko": "누적 등가 소성 변형률: 하중 경로를 따른 sqrt(2/3 d eps_p : d eps_p)의 적분."}
   },
+  "stretch": {
+   "dimension": {},
+   "unit": "1",
+   "menu": ["1"],
+   "kind": "ordinary",
+   "rank": ["scalar"],
+   "domain": {"min_exclusive": "0"},
+   "band": null,
+   "places": ["api"],
+   "hint": false,
+   "description": {"en": "Stretch ratio: deformed length over reference length (1 undeformed), as the uniaxial stretch of a hyperelastic test.", "ko": "늘림비: 변형 후 길이를 기준 길이로 나눈 값(변형 없음 1), 초탄성 시험의 단축 늘림비로 쓴다."}
+  },
   "load_path_factor": {
    "dimension": {},
    "unit": "1",

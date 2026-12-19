@@ -781,7 +781,8 @@ def test_r11_menus_from_the_starter_registry():
 
 # The galerkin step (L1 commit 3) replaced the micrometre API by the SI surface of its spec section 4.2: the
 # model classes and the micrometre and electronvolt helpers are internal (physmat.kernels), with no aliases.
-PUBLIC = ["material", "names", "thermomechanical_names", "temperature_table_names", "Material", "Property", "OutOfRange", "ciddor_air", "metal_thermal_conductivity",
+PUBLIC = ["material", "names", "thermomechanical_names", "temperature_table_names", "nonlinear_names",
+          "MagnetizationCurve", "OgdenConstants", "Material", "Property", "OutOfRange", "ciddor_air", "metal_thermal_conductivity",
           "MINIMUM_TEMPERATURE", "constant_model", "sellmeier_model", "rii", "__version__"]
 
 
@@ -791,7 +792,8 @@ def test_r12_public_physmat_api_is_pinned():
     import physmat
     assert set(PUBLIC) <= set(physmat.__all__) and set(physmat.__all__) - set(PUBLIC) == {"units"}
     modules = {"Material": "_material", "Property": "_material", "material": "_api", "names": "_api",
-               "thermomechanical_names": "_api", "temperature_table_names": "_api",
+               "thermomechanical_names": "_api", "temperature_table_names": "_api", "nonlinear_names": "_api",
+               "MagnetizationCurve": "_nonlinear", "OgdenConstants": "_nonlinear",
                "ciddor_air": "_api", "metal_thermal_conductivity": "_api", "constant_model": "_api",
                "sellmeier_model": "_api", "OutOfRange": "dispersion", "MINIMUM_TEMPERATURE": "thermal"}
     for name in PUBLIC:
@@ -1319,6 +1321,8 @@ HYPERELASTICITY_DOCUMENT_OUTPUT_ONLY = {"deformation_gradient": "1", "volume_rat
 HYPERELASTICITY_DOCUMENT_MENUS = {"load_step_count": ("1",)}
 # The registry addition of galerkin.hyperelasticity3d's compressible Mooney-Rivlin model (an api input).
 HYPERELASTIC_MODEL_MENUS = {"c01_fraction": ("1",)}
+# The registry addition of physmat's hyperelastic constants (OgdenConstants.uniaxial_nominal_stress): an api input.
+NONLINEAR_MATERIAL_MENUS = {"stretch": ("1",)}
 # The registry addition of simcase's mechanics.contact3d documents: the contact outputs and the normal of a rigid
 # plane (a document key); gap gains the result place.
 CONTACT_DOCUMENT_OUTPUT_ONLY = {"contact_pressure": "Pa", "contact_force": "N", "contact_area": "m^2"}
@@ -1449,7 +1453,7 @@ def test_r11_every_menu_equals_the_design_table():
               PHASE_CHANGE_MENUS, PHASE_CHANGE_OUTPUT_ONLY, RANDOM_VIBRATION_MENUS, STRESS_OPTIC_MENUS,
               COHESIVE_MENUS, PLASTICITY_DOCUMENT_OUTPUT_ONLY, PLASTICITY_DOCUMENT_MENUS,
               HYPERELASTICITY_DOCUMENT_OUTPUT_ONLY, HYPERELASTICITY_DOCUMENT_MENUS, CONTACT_DOCUMENT_OUTPUT_ONLY,
-              CONTACT_DOCUMENT_MENUS, HYPERELASTIC_MODEL_MENUS)
+              CONTACT_DOCUMENT_MENUS, HYPERELASTIC_MODEL_MENUS, NONLINEAR_MATERIAL_MENUS)
     assert set().union(*tables) == set(BASES) and sum(len(t) for t in tables) == len(BASES)
     for base, menu in {**DESIGN_MENUS, **PHASE2_MENUS, **PHASE3_MENUS, **PHASE3_L3_MENUS,
                        **PHASE3_L3_RADIUS_MENUS, **GROUP_INDEX_MENUS, **PML_SEARCH_MENUS, **MAGNETOSTATICS_MENUS,
@@ -1462,7 +1466,7 @@ def test_r11_every_menu_equals_the_design_table():
                        **PHASE_CHANGE_MENUS, **RANDOM_VIBRATION_MENUS, **STRESS_OPTIC_MENUS,
                        **COHESIVE_MENUS, **PLASTICITY_DOCUMENT_MENUS,
                        **HYPERELASTICITY_DOCUMENT_MENUS, **CONTACT_DOCUMENT_MENUS,
-                       **HYPERELASTIC_MODEL_MENUS}.items():
+                       **HYPERELASTIC_MODEL_MENUS, **NONLINEAR_MATERIAL_MENUS}.items():
         want = menu + ((CANONICAL_ADDED[base],) if base in CANONICAL_ADDED else ())
         assert units.menu(base) == want, (base, units.menu(base), want)
     for base, unit in CANONICAL_ADDED.items():
@@ -1863,7 +1867,9 @@ def test_p2_names_are_legal_with_their_unit_and_places():
     assert units.quantity("gap").places == ("api", "result")
     # galerkin.hyperelasticity3d's MooneyRivlin adds c01_fraction (api): 453 and 603 until then.
     assert units.quantity("c01_fraction").places == ("api",) and units.quantity("c01_fraction").kind == "fraction"
-    assert len(units._ENTRIES) == 454 and len(names) == 604
+    # physmat's OgdenConstants.uniaxial_nominal_stress adds stretch (api): 454 and 604 until then.
+    assert units.quantity("stretch").places == ("api",) and units.quantity("stretch").unit == "1"
+    assert len(units._ENTRIES) == 455 and len(names) == 605
 
 
 P3_L2_NAMES = {  # name: (canonical unit, places) for every name L2 commit 5 of the galerkin step makes legal

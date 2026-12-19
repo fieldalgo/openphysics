@@ -38,7 +38,21 @@ def _material(name):
     return physmat.material(name)
 
 
+def _nonlinear(kind):
+    # The record classes are built from the data file only; these small objects serve the string clause.
+    from physmat import _nonlinear as n
+    return {"curve": n.MagnetizationCurve("c", "magnetization_curve", (100.0, 200.0), (1.0, 1.2)),
+            "ogden": n.OgdenConstants("o", "hyperelastic_ogden", (4.0e5,), (2.0,), (1.0, 3.0))}[kind]
+
+
 STRING_CASES = {
+    "physmat._nonlinear:MagnetizationCurve.flux_density":
+        lambda: (_nonlinear("curve").flux_density, {"magnetic_field": 150.0}),
+    "physmat._nonlinear:MagnetizationCurve.field_strength":
+        lambda: (_nonlinear("curve").field_strength, {"magnetic_flux_density": 1.1}),
+    "physmat._nonlinear:OgdenConstants.uniaxial_nominal_stress":
+        lambda: (_nonlinear("ogden").uniaxial_nominal_stress, {"stretch": 2.0}),
+
     "physmat._material:Material.refractive_index":
         lambda: (_material("Si").refractive_index, {"vacuum_wavelength": 1.55e-6}),
     "physmat._material:Material.relative_permittivity":

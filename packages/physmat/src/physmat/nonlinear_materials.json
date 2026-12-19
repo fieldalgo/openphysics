@@ -1,0 +1,1093 @@
+{
+ "format": 1,
+ "note": "Nonlinear material data of physmat. Read by _nonlinear.py: each property is one source's printed numbers at its condition, with an independent second source compared at the points the class fixes; every evaluation refuses an argument outside the source's range (no extrapolation).",
+ "tolerances": {
+  "note": "Class tolerances of this file, registered before any comparison (lab pre-registration, 2026-12-19): B magnetic steels, flux density at the same field strength, 10 %; H hyperelastic fits, incompressible uniaxial nominal stress at stretch 1.25, 1.5, ..., 10 %; A processed alloys, flow stress at plastic strain 0, 0.02, 0.05, 0.1, 0.2, 15 %. Beyond the tolerance a record enters flagged wide; beyond twice it does not enter.",
+  "B": {
+   "magnetization_curve": 0.1
+  },
+  "H": {
+   "hyperelastic_ogden": 0.1,
+   "hyperelastic_mooney_rivlin": 0.1
+  },
+  "A": {
+   "flow_curve": 0.15
+  }
+ },
+ "materials": [
+  {
+   "name": "electrical_steel_m270_35a",
+   "class": "B",
+   "reference_temperature": null,
+   "description": "Non-oriented fully processed electrical steel, EN 10106 grade M270-35A (0.35 mm): the 50 Hz typical magnetization curve between 2500 and 10000 A/m only (the knee and the low-field part are not in the sources' tables).",
+   "properties": {
+    "magnetization_curve": {
+     "unit": "T",
+     "printed": "polarization",
+     "source_unit": "T (polarization J, peak) at A/m (field strength H, peak)",
+     "scale": "1",
+     "field_scale": "1",
+     "source_points": [
+      [
+       "2500",
+       "1.60"
+      ],
+      [
+       "5000",
+       "1.69"
+      ],
+      [
+       "10000",
+       "1.80"
+      ]
+     ],
+     "source": "SIJ Acroni d.o.o., Technical data sheet SIWATT M270-35A (SIWATT M270-35A-1/1-2023-EN), 'Magnetic properties', typical values",
+     "url": "https://cms.sij.si/storage/302/SIWATT-M270-35A.pdf",
+     "where": "p. 1, table 'Magnetic properties', column 'Typical value', rows 'Magnetic polarization [T] at 50 Hz'",
+     "condition": "EN 10106 grade M270-35A, non-oriented fully processed, 0.35 mm; typical values (not guaranteed) of the peak polarization at 50 Hz and peak field strengths 2500, 5000 and 10000 A/m (the test method and direction are not restated in the sheets); temperature not printed; B = J + mu0 H",
+     "stated_relative_uncertainty": null,
+     "redistribution": "SIJ Acroni data sheet footer: 'The information and data in this product data sheet are intended for informative purpose only and may be revised at any time without notice. Presented typical properties of the materials are described only to help readers make their own evaluations and decisions. They are not guaranteed.' No reproduction restriction printed; physmat quotes three numbers (facts) with the citation.",
+     "independence": "independent: a different producer's measurements of the same EN 10106 grade (SIJ Acroni, Slovenia; Cogent Power at Surahammars Bruks AB, Sweden)",
+     "second": {
+      "printed": "polarization",
+      "scale": "1",
+      "field_scale": "1",
+      "source_points": [
+       [
+        "2500",
+        "1.54"
+       ],
+       [
+        "5000",
+        "1.65"
+       ],
+       [
+        "10000",
+        "1.77"
+       ]
+      ],
+      "source": "Cogent Power Ltd, 'Electrical Steel Non Oriented Fully Processed' (Surahammars Bruks AB products), 'Typical magnetic properties at 50 Hz'",
+      "url": "https://perso.uclouvain.be/ernest.matagne/ELEC2311/T2006/NOFP.pdf",
+      "where": "p. 6, columns 'Magnetic polarization at 50 Hz, H = 2500 5000 10000 A/m'",
+      "redistribution": "Cogent catalogue: no copyright or reproduction notice in the copy read (it states that Cogent and its subsidiaries accept no liability for the data); physmat quotes three numbers (facts) with the citation."
+     }
+    }
+   }
+  },
+  {
+   "name": "electrical_steel_m300_35a",
+   "class": "B",
+   "reference_temperature": null,
+   "description": "Non-oriented fully processed electrical steel, EN 10106 grade M300-35A (0.35 mm): the 50 Hz typical magnetization curve between 2500 and 10000 A/m only (the knee and the low-field part are not in the sources' tables).",
+   "properties": {
+    "magnetization_curve": {
+     "unit": "T",
+     "printed": "polarization",
+     "source_unit": "T (polarization J, peak) at A/m (field strength H, peak)",
+     "scale": "1",
+     "field_scale": "1",
+     "source_points": [
+      [
+       "2500",
+       "1.53"
+      ],
+      [
+       "5000",
+       "1.62"
+      ],
+      [
+       "10000",
+       "1.74"
+      ]
+     ],
+     "source": "SIJ Acroni d.o.o., Technical data sheet SIWATT M300-35A (SIWATT M300-35A-1/1-2023-EN), 'Magnetic properties', typical values",
+     "url": "https://cms.sij.si/storage/310/SIWATT-M300-35A.pdf",
+     "where": "p. 1, table 'Magnetic properties', column 'Typical value', rows 'Magnetic polarization [T] at 50 Hz'",
+     "condition": "EN 10106 grade M300-35A, non-oriented fully processed, 0.35 mm; typical values (not guaranteed) of the peak polarization at 50 Hz and peak field strengths 2500, 5000 and 10000 A/m (the test method and direction are not restated in the sheets); temperature not printed; B = J + mu0 H",
+     "stated_relative_uncertainty": null,
+     "redistribution": "SIJ Acroni data sheet footer: 'The information and data in this product data sheet are intended for informative purpose only and may be revised at any time without notice. Presented typical properties of the materials are described only to help readers make their own evaluations and decisions. They are not guaranteed.' No reproduction restriction printed; physmat quotes three numbers (facts) with the citation.",
+     "independence": "independent: a different producer's measurements of the same EN 10106 grade (SIJ Acroni, Slovenia; Cogent Power at Surahammars Bruks AB, Sweden)",
+     "second": {
+      "printed": "polarization",
+      "scale": "1",
+      "field_scale": "1",
+      "source_points": [
+       [
+        "2500",
+        "1.55"
+       ],
+       [
+        "5000",
+        "1.65"
+       ],
+       [
+        "10000",
+        "1.78"
+       ]
+      ],
+      "source": "Cogent Power Ltd, 'Electrical Steel Non Oriented Fully Processed' (Surahammars Bruks AB products), 'Typical magnetic properties at 50 Hz'",
+      "url": "https://perso.uclouvain.be/ernest.matagne/ELEC2311/T2006/NOFP.pdf",
+      "where": "p. 6, columns 'Magnetic polarization at 50 Hz, H = 2500 5000 10000 A/m'",
+      "redistribution": "Cogent catalogue: no copyright or reproduction notice in the copy read (it states that Cogent and its subsidiaries accept no liability for the data); physmat quotes three numbers (facts) with the citation."
+     }
+    }
+   }
+  },
+  {
+   "name": "electrical_steel_m330_35a",
+   "class": "B",
+   "reference_temperature": null,
+   "description": "Non-oriented fully processed electrical steel, EN 10106 grade M330-35A (0.35 mm): the 50 Hz typical magnetization curve between 2500 and 10000 A/m only (the knee and the low-field part are not in the sources' tables).",
+   "properties": {
+    "magnetization_curve": {
+     "unit": "T",
+     "printed": "polarization",
+     "source_unit": "T (polarization J, peak) at A/m (field strength H, peak)",
+     "scale": "1",
+     "field_scale": "1",
+     "source_points": [
+      [
+       "2500",
+       "1.56"
+      ],
+      [
+       "5000",
+       "1.65"
+      ],
+      [
+       "10000",
+       "1.77"
+      ]
+     ],
+     "source": "SIJ Acroni d.o.o., Technical data sheet SIWATT M330-35A (SIWATT M330-35A-1/1-2023-EN), 'Magnetic properties', typical values",
+     "url": "https://cms.sij.si/storage/314/SIWATT-M330-35A.pdf",
+     "where": "p. 1, table 'Magnetic properties', column 'Typical value', rows 'Magnetic polarization [T] at 50 Hz'",
+     "condition": "EN 10106 grade M330-35A, non-oriented fully processed, 0.35 mm; typical values (not guaranteed) of the peak polarization at 50 Hz and peak field strengths 2500, 5000 and 10000 A/m (the test method and direction are not restated in the sheets); temperature not printed; B = J + mu0 H",
+     "stated_relative_uncertainty": null,
+     "redistribution": "SIJ Acroni data sheet footer: 'The information and data in this product data sheet are intended for informative purpose only and may be revised at any time without notice. Presented typical properties of the materials are described only to help readers make their own evaluations and decisions. They are not guaranteed.' No reproduction restriction printed; physmat quotes three numbers (facts) with the citation.",
+     "independence": "independent: a different producer's measurements of the same EN 10106 grade (SIJ Acroni, Slovenia; Cogent Power at Surahammars Bruks AB, Sweden)",
+     "second": {
+      "printed": "polarization",
+      "scale": "1",
+      "field_scale": "1",
+      "source_points": [
+       [
+        "2500",
+        "1.56"
+       ],
+       [
+        "5000",
+        "1.66"
+       ],
+       [
+        "10000",
+        "1.78"
+       ]
+      ],
+      "source": "Cogent Power Ltd, 'Electrical Steel Non Oriented Fully Processed' (Surahammars Bruks AB products), 'Typical magnetic properties at 50 Hz'",
+      "url": "https://perso.uclouvain.be/ernest.matagne/ELEC2311/T2006/NOFP.pdf",
+      "where": "p. 6, columns 'Magnetic polarization at 50 Hz, H = 2500 5000 10000 A/m'",
+      "redistribution": "Cogent catalogue: no copyright or reproduction notice in the copy read (it states that Cogent and its subsidiaries accept no liability for the data); physmat quotes three numbers (facts) with the citation."
+     }
+    }
+   }
+  },
+  {
+   "name": "electrical_steel_m310_50a",
+   "class": "B",
+   "reference_temperature": null,
+   "description": "Non-oriented fully processed electrical steel, EN 10106 grade M310-50A (0.50 mm): the 50 Hz typical magnetization curve between 2500 and 10000 A/m only (the knee and the low-field part are not in the sources' tables).",
+   "properties": {
+    "magnetization_curve": {
+     "unit": "T",
+     "printed": "polarization",
+     "source_unit": "T (polarization J, peak) at A/m (field strength H, peak)",
+     "scale": "1",
+     "field_scale": "1",
+     "source_points": [
+      [
+       "2500",
+       "1.53"
+      ],
+      [
+       "5000",
+       "1.62"
+      ],
+      [
+       "10000",
+       "1.74"
+      ]
+     ],
+     "source": "SIJ Acroni d.o.o., Technical data sheet SIWATT M310-50A (SIWATT M310-50A-1/1-2023-EN), 'Magnetic properties', typical values",
+     "url": "https://cms.sij.si/storage/327/SIWATT-M310-50A.pdf",
+     "where": "p. 1, table 'Magnetic properties', column 'Typical value', rows 'Magnetic polarization [T] at 50 Hz'",
+     "condition": "EN 10106 grade M310-50A, non-oriented fully processed, 0.50 mm; typical values (not guaranteed) of the peak polarization at 50 Hz and peak field strengths 2500, 5000 and 10000 A/m (the test method and direction are not restated in the sheets); temperature not printed; B = J + mu0 H",
+     "stated_relative_uncertainty": null,
+     "redistribution": "SIJ Acroni data sheet footer: 'The information and data in this product data sheet are intended for informative purpose only and may be revised at any time without notice. Presented typical properties of the materials are described only to help readers make their own evaluations and decisions. They are not guaranteed.' No reproduction restriction printed; physmat quotes three numbers (facts) with the citation.",
+     "independence": "independent: a different producer's measurements of the same EN 10106 grade (SIJ Acroni, Slovenia; Cogent Power at Surahammars Bruks AB, Sweden)",
+     "second": {
+      "printed": "polarization",
+      "scale": "1",
+      "field_scale": "1",
+      "source_points": [
+       [
+        "2500",
+        "1.57"
+       ],
+       [
+        "5000",
+        "1.66"
+       ],
+       [
+        "10000",
+        "1.79"
+       ]
+      ],
+      "source": "Cogent Power Ltd, 'Electrical Steel Non Oriented Fully Processed' (Surahammars Bruks AB products), 'Typical magnetic properties at 50 Hz'",
+      "url": "https://perso.uclouvain.be/ernest.matagne/ELEC2311/T2006/NOFP.pdf",
+      "where": "p. 6, columns 'Magnetic polarization at 50 Hz, H = 2500 5000 10000 A/m'",
+      "redistribution": "Cogent catalogue: no copyright or reproduction notice in the copy read (it states that Cogent and its subsidiaries accept no liability for the data); physmat quotes three numbers (facts) with the citation."
+     }
+    }
+   }
+  },
+  {
+   "name": "electrical_steel_m330_50a",
+   "class": "B",
+   "reference_temperature": null,
+   "description": "Non-oriented fully processed electrical steel, EN 10106 grade M330-50A (0.50 mm): the 50 Hz typical magnetization curve between 2500 and 10000 A/m only (the knee and the low-field part are not in the sources' tables).",
+   "properties": {
+    "magnetization_curve": {
+     "unit": "T",
+     "printed": "polarization",
+     "source_unit": "T (polarization J, peak) at A/m (field strength H, peak)",
+     "scale": "1",
+     "field_scale": "1",
+     "source_points": [
+      [
+       "2500",
+       "1.53"
+      ],
+      [
+       "5000",
+       "1.62"
+      ],
+      [
+       "10000",
+       "1.74"
+      ]
+     ],
+     "source": "SIJ Acroni d.o.o., Technical data sheet SIWATT M330-50A (SIWATT M330-50A-1/1-2023-EN), 'Magnetic properties', typical values",
+     "url": "https://cms.sij.si/storage/336/SIWATT-M330-50A.pdf",
+     "where": "p. 1, table 'Magnetic properties', column 'Typical value', rows 'Magnetic polarization [T] at 50 Hz'",
+     "condition": "EN 10106 grade M330-50A, non-oriented fully processed, 0.50 mm; typical values (not guaranteed) of the peak polarization at 50 Hz and peak field strengths 2500, 5000 and 10000 A/m (the test method and direction are not restated in the sheets); temperature not printed; B = J + mu0 H",
+     "stated_relative_uncertainty": null,
+     "redistribution": "SIJ Acroni data sheet footer: 'The information and data in this product data sheet are intended for informative purpose only and may be revised at any time without notice. Presented typical properties of the materials are described only to help readers make their own evaluations and decisions. They are not guaranteed.' No reproduction restriction printed; physmat quotes three numbers (facts) with the citation.",
+     "independence": "independent: a different producer's measurements of the same EN 10106 grade (SIJ Acroni, Slovenia; Cogent Power at Surahammars Bruks AB, Sweden)",
+     "second": {
+      "printed": "polarization",
+      "scale": "1",
+      "field_scale": "1",
+      "source_points": [
+       [
+        "2500",
+        "1.58"
+       ],
+       [
+        "5000",
+        "1.67"
+       ],
+       [
+        "10000",
+        "1.79"
+       ]
+      ],
+      "source": "Cogent Power Ltd, 'Electrical Steel Non Oriented Fully Processed' (Surahammars Bruks AB products), 'Typical magnetic properties at 50 Hz'",
+      "url": "https://perso.uclouvain.be/ernest.matagne/ELEC2311/T2006/NOFP.pdf",
+      "where": "p. 6, columns 'Magnetic polarization at 50 Hz, H = 2500 5000 10000 A/m'",
+      "redistribution": "Cogent catalogue: no copyright or reproduction notice in the copy read (it states that Cogent and its subsidiaries accept no liability for the data); physmat quotes three numbers (facts) with the citation."
+     }
+    }
+   }
+  },
+  {
+   "name": "electrical_steel_m350_50a",
+   "class": "B",
+   "reference_temperature": null,
+   "description": "Non-oriented fully processed electrical steel, EN 10106 grade M350-50A (0.50 mm): the 50 Hz typical magnetization curve between 2500 and 10000 A/m only (the knee and the low-field part are not in the sources' tables).",
+   "properties": {
+    "magnetization_curve": {
+     "unit": "T",
+     "printed": "polarization",
+     "source_unit": "T (polarization J, peak) at A/m (field strength H, peak)",
+     "scale": "1",
+     "field_scale": "1",
+     "source_points": [
+      [
+       "2500",
+       "1.58"
+      ],
+      [
+       "5000",
+       "1.67"
+      ],
+      [
+       "10000",
+       "1.78"
+      ]
+     ],
+     "source": "SIJ Acroni d.o.o., Technical data sheet SIWATT M350-50A (SIWATT M350-50A-1/1-2023-EN), 'Magnetic properties', typical values",
+     "url": "https://cms.sij.si/storage/338/SIWATT-M350-50A.pdf",
+     "where": "p. 1, table 'Magnetic properties', column 'Typical value', rows 'Magnetic polarization [T] at 50 Hz'",
+     "condition": "EN 10106 grade M350-50A, non-oriented fully processed, 0.50 mm; typical values (not guaranteed) of the peak polarization at 50 Hz and peak field strengths 2500, 5000 and 10000 A/m (the test method and direction are not restated in the sheets); temperature not printed; B = J + mu0 H",
+     "stated_relative_uncertainty": null,
+     "redistribution": "SIJ Acroni data sheet footer: 'The information and data in this product data sheet are intended for informative purpose only and may be revised at any time without notice. Presented typical properties of the materials are described only to help readers make their own evaluations and decisions. They are not guaranteed.' No reproduction restriction printed; physmat quotes three numbers (facts) with the citation.",
+     "independence": "independent: a different producer's measurements of the same EN 10106 grade (SIJ Acroni, Slovenia; Cogent Power at Surahammars Bruks AB, Sweden)",
+     "second": {
+      "printed": "polarization",
+      "scale": "1",
+      "field_scale": "1",
+      "source_points": [
+       [
+        "2500",
+        "1.58"
+       ],
+       [
+        "5000",
+        "1.67"
+       ],
+       [
+        "10000",
+        "1.79"
+       ]
+      ],
+      "source": "Cogent Power Ltd, 'Electrical Steel Non Oriented Fully Processed' (Surahammars Bruks AB products), 'Typical magnetic properties at 50 Hz'",
+      "url": "https://perso.uclouvain.be/ernest.matagne/ELEC2311/T2006/NOFP.pdf",
+      "where": "p. 6, columns 'Magnetic polarization at 50 Hz, H = 2500 5000 10000 A/m'",
+      "redistribution": "Cogent catalogue: no copyright or reproduction notice in the copy read (it states that Cogent and its subsidiaries accept no liability for the data); physmat quotes three numbers (facts) with the citation."
+     }
+    }
+   }
+  },
+  {
+   "name": "electrical_steel_m400_50a",
+   "class": "B",
+   "reference_temperature": null,
+   "description": "Non-oriented fully processed electrical steel, EN 10106 grade M400-50A (0.50 mm): the 50 Hz typical magnetization curve between 2500 and 10000 A/m only (the knee and the low-field part are not in the sources' tables).",
+   "properties": {
+    "magnetization_curve": {
+     "unit": "T",
+     "printed": "polarization",
+     "source_unit": "T (polarization J, peak) at A/m (field strength H, peak)",
+     "scale": "1",
+     "field_scale": "1",
+     "source_points": [
+      [
+       "2500",
+       "1.59"
+      ],
+      [
+       "5000",
+       "1.67"
+      ],
+      [
+       "10000",
+       "1.79"
+      ]
+     ],
+     "source": "SIJ Acroni d.o.o., Technical data sheet SIWATT M400-50A (SIWATT M400-50A-1/1-2023-EN), 'Magnetic properties', typical values",
+     "url": "https://cms.sij.si/storage/342/SIWATT-M400-50A.pdf",
+     "where": "p. 1, table 'Magnetic properties', column 'Typical value', rows 'Magnetic polarization [T] at 50 Hz'",
+     "condition": "EN 10106 grade M400-50A, non-oriented fully processed, 0.50 mm; typical values (not guaranteed) of the peak polarization at 50 Hz and peak field strengths 2500, 5000 and 10000 A/m (the test method and direction are not restated in the sheets); temperature not printed; B = J + mu0 H",
+     "stated_relative_uncertainty": null,
+     "redistribution": "SIJ Acroni data sheet footer: 'The information and data in this product data sheet are intended for informative purpose only and may be revised at any time without notice. Presented typical properties of the materials are described only to help readers make their own evaluations and decisions. They are not guaranteed.' No reproduction restriction printed; physmat quotes three numbers (facts) with the citation.",
+     "independence": "independent: a different producer's measurements of the same EN 10106 grade (SIJ Acroni, Slovenia; Cogent Power at Surahammars Bruks AB, Sweden)",
+     "second": {
+      "printed": "polarization",
+      "scale": "1",
+      "field_scale": "1",
+      "source_points": [
+       [
+        "2500",
+        "1.58"
+       ],
+       [
+        "5000",
+        "1.67"
+       ],
+       [
+        "10000",
+        "1.79"
+       ]
+      ],
+      "source": "Cogent Power Ltd, 'Electrical Steel Non Oriented Fully Processed' (Surahammars Bruks AB products), 'Typical magnetic properties at 50 Hz'",
+      "url": "https://perso.uclouvain.be/ernest.matagne/ELEC2311/T2006/NOFP.pdf",
+      "where": "p. 6, columns 'Magnetic polarization at 50 Hz, H = 2500 5000 10000 A/m'",
+      "redistribution": "Cogent catalogue: no copyright or reproduction notice in the copy read (it states that Cogent and its subsidiaries accept no liability for the data); physmat quotes three numbers (facts) with the citation."
+     }
+    }
+   }
+  },
+  {
+   "name": "electrical_steel_m470_50a",
+   "class": "B",
+   "reference_temperature": null,
+   "description": "Non-oriented fully processed electrical steel, EN 10106 grade M470-50A (0.50 mm): the 50 Hz typical magnetization curve between 2500 and 10000 A/m only (the knee and the low-field part are not in the sources' tables).",
+   "properties": {
+    "magnetization_curve": {
+     "unit": "T",
+     "printed": "polarization",
+     "source_unit": "T (polarization J, peak) at A/m (field strength H, peak)",
+     "scale": "1",
+     "field_scale": "1",
+     "source_points": [
+      [
+       "2500",
+       "1.59"
+      ],
+      [
+       "5000",
+       "1.67"
+      ],
+      [
+       "10000",
+       "1.79"
+      ]
+     ],
+     "source": "SIJ Acroni d.o.o., Technical data sheet SIWATT M470-50A (SIWATT M470-50A-1/1-2023-EN), 'Magnetic properties', typical values",
+     "url": "https://cms.sij.si/storage/347/SIWATT-M470-50A.pdf",
+     "where": "p. 1, table 'Magnetic properties', column 'Typical value', rows 'Magnetic polarization [T] at 50 Hz'",
+     "condition": "EN 10106 grade M470-50A, non-oriented fully processed, 0.50 mm; typical values (not guaranteed) of the peak polarization at 50 Hz and peak field strengths 2500, 5000 and 10000 A/m (the test method and direction are not restated in the sheets); temperature not printed; B = J + mu0 H",
+     "stated_relative_uncertainty": null,
+     "redistribution": "SIJ Acroni data sheet footer: 'The information and data in this product data sheet are intended for informative purpose only and may be revised at any time without notice. Presented typical properties of the materials are described only to help readers make their own evaluations and decisions. They are not guaranteed.' No reproduction restriction printed; physmat quotes three numbers (facts) with the citation.",
+     "independence": "independent: a different producer's measurements of the same EN 10106 grade (SIJ Acroni, Slovenia; Cogent Power at Surahammars Bruks AB, Sweden)",
+     "second": {
+      "printed": "polarization",
+      "scale": "1",
+      "field_scale": "1",
+      "source_points": [
+       [
+        "2500",
+        "1.58"
+       ],
+       [
+        "5000",
+        "1.67"
+       ],
+       [
+        "10000",
+        "1.79"
+       ]
+      ],
+      "source": "Cogent Power Ltd, 'Electrical Steel Non Oriented Fully Processed' (Surahammars Bruks AB products), 'Typical magnetic properties at 50 Hz'",
+      "url": "https://perso.uclouvain.be/ernest.matagne/ELEC2311/T2006/NOFP.pdf",
+      "where": "p. 6, columns 'Magnetic polarization at 50 Hz, H = 2500 5000 10000 A/m'",
+      "redistribution": "Cogent catalogue: no copyright or reproduction notice in the copy read (it states that Cogent and its subsidiaries accept no liability for the data); physmat quotes three numbers (facts) with the citation."
+     }
+    }
+   }
+  },
+  {
+   "name": "electrical_steel_m530_50a",
+   "class": "B",
+   "reference_temperature": null,
+   "description": "Non-oriented fully processed electrical steel, EN 10106 grade M530-50A (0.50 mm): the 50 Hz typical magnetization curve between 2500 and 10000 A/m only (the knee and the low-field part are not in the sources' tables).",
+   "properties": {
+    "magnetization_curve": {
+     "unit": "T",
+     "printed": "polarization",
+     "source_unit": "T (polarization J, peak) at A/m (field strength H, peak)",
+     "scale": "1",
+     "field_scale": "1",
+     "source_points": [
+      [
+       "2500",
+       "1.61"
+      ],
+      [
+       "5000",
+       "1.70"
+      ],
+      [
+       "10000",
+       "1.81"
+      ]
+     ],
+     "source": "SIJ Acroni d.o.o., Technical data sheet SIWATT M530-50A (SIWATT M530-50A-1/1-2023-EN), 'Magnetic properties', typical values",
+     "url": "https://cms.sij.si/storage/350/SIWATT-M530-50A.pdf",
+     "where": "p. 1, table 'Magnetic properties', column 'Typical value', rows 'Magnetic polarization [T] at 50 Hz'",
+     "condition": "EN 10106 grade M530-50A, non-oriented fully processed, 0.50 mm; typical values (not guaranteed) of the peak polarization at 50 Hz and peak field strengths 2500, 5000 and 10000 A/m (the test method and direction are not restated in the sheets); temperature not printed; B = J + mu0 H",
+     "stated_relative_uncertainty": null,
+     "redistribution": "SIJ Acroni data sheet footer: 'The information and data in this product data sheet are intended for informative purpose only and may be revised at any time without notice. Presented typical properties of the materials are described only to help readers make their own evaluations and decisions. They are not guaranteed.' No reproduction restriction printed; physmat quotes three numbers (facts) with the citation.",
+     "independence": "independent: a different producer's measurements of the same EN 10106 grade (SIJ Acroni, Slovenia; Cogent Power at Surahammars Bruks AB, Sweden)",
+     "second": {
+      "printed": "polarization",
+      "scale": "1",
+      "field_scale": "1",
+      "source_points": [
+       [
+        "2500",
+        "1.59"
+       ],
+       [
+        "5000",
+        "1.68"
+       ],
+       [
+        "10000",
+        "1.80"
+       ]
+      ],
+      "source": "Cogent Power Ltd, 'Electrical Steel Non Oriented Fully Processed' (Surahammars Bruks AB products), 'Typical magnetic properties at 50 Hz'",
+      "url": "https://perso.uclouvain.be/ernest.matagne/ELEC2311/T2006/NOFP.pdf",
+      "where": "p. 6, columns 'Magnetic polarization at 50 Hz, H = 2500 5000 10000 A/m'",
+      "redistribution": "Cogent catalogue: no copyright or reproduction notice in the copy read (it states that Cogent and its subsidiaries accept no liability for the data); physmat quotes three numbers (facts) with the citation."
+     }
+    }
+   }
+  },
+  {
+   "name": "electrical_steel_m600_50a",
+   "class": "B",
+   "reference_temperature": null,
+   "description": "Non-oriented fully processed electrical steel, EN 10106 grade M600-50A (0.50 mm): the 50 Hz typical magnetization curve between 2500 and 10000 A/m only (the knee and the low-field part are not in the sources' tables).",
+   "properties": {
+    "magnetization_curve": {
+     "unit": "T",
+     "printed": "polarization",
+     "source_unit": "T (polarization J, peak) at A/m (field strength H, peak)",
+     "scale": "1",
+     "field_scale": "1",
+     "source_points": [
+      [
+       "2500",
+       "1.63"
+      ],
+      [
+       "5000",
+       "1.71"
+      ],
+      [
+       "10000",
+       "1.82"
+      ]
+     ],
+     "source": "SIJ Acroni d.o.o., Technical data sheet SIWATT M600-50A (SIWATT M600-50A-1/1-2023-EN), 'Magnetic properties', typical values",
+     "url": "https://cms.sij.si/storage/354/SIWATT-M600-50A.pdf",
+     "where": "p. 1, table 'Magnetic properties', column 'Typical value', rows 'Magnetic polarization [T] at 50 Hz'",
+     "condition": "EN 10106 grade M600-50A, non-oriented fully processed, 0.50 mm; typical values (not guaranteed) of the peak polarization at 50 Hz and peak field strengths 2500, 5000 and 10000 A/m (the test method and direction are not restated in the sheets); temperature not printed; B = J + mu0 H",
+     "stated_relative_uncertainty": null,
+     "redistribution": "SIJ Acroni data sheet footer: 'The information and data in this product data sheet are intended for informative purpose only and may be revised at any time without notice. Presented typical properties of the materials are described only to help readers make their own evaluations and decisions. They are not guaranteed.' No reproduction restriction printed; physmat quotes three numbers (facts) with the citation.",
+     "independence": "independent: a different producer's measurements of the same EN 10106 grade (SIJ Acroni, Slovenia; Cogent Power at Surahammars Bruks AB, Sweden)",
+     "second": {
+      "printed": "polarization",
+      "scale": "1",
+      "field_scale": "1",
+      "source_points": [
+       [
+        "2500",
+        "1.63"
+       ],
+       [
+        "5000",
+        "1.72"
+       ],
+       [
+        "10000",
+        "1.83"
+       ]
+      ],
+      "source": "Cogent Power Ltd, 'Electrical Steel Non Oriented Fully Processed' (Surahammars Bruks AB products), 'Typical magnetic properties at 50 Hz'",
+      "url": "https://perso.uclouvain.be/ernest.matagne/ELEC2311/T2006/NOFP.pdf",
+      "where": "p. 6, columns 'Magnetic polarization at 50 Hz, H = 2500 5000 10000 A/m'",
+      "redistribution": "Cogent catalogue: no copyright or reproduction notice in the copy read (it states that Cogent and its subsidiaries accept no liability for the data); physmat quotes three numbers (facts) with the citation."
+     }
+    }
+   }
+  },
+  {
+   "name": "electrical_steel_m700_50a",
+   "class": "B",
+   "reference_temperature": null,
+   "description": "Non-oriented fully processed electrical steel, EN 10106 grade M700-50A (0.50 mm): the 50 Hz typical magnetization curve between 2500 and 10000 A/m only (the knee and the low-field part are not in the sources' tables).",
+   "properties": {
+    "magnetization_curve": {
+     "unit": "T",
+     "printed": "polarization",
+     "source_unit": "T (polarization J, peak) at A/m (field strength H, peak)",
+     "scale": "1",
+     "field_scale": "1",
+     "source_points": [
+      [
+       "2500",
+       "1.62"
+      ],
+      [
+       "5000",
+       "1.71"
+      ],
+      [
+       "10000",
+       "1.82"
+      ]
+     ],
+     "source": "SIJ Acroni d.o.o., Technical data sheet SIWATT M700-50A (SIWATT M700-50A-1/1-2023-EN), 'Magnetic properties', typical values",
+     "url": "https://cms.sij.si/storage/357/SIWATT-M700-50A.pdf",
+     "where": "p. 1, table 'Magnetic properties', column 'Typical value', rows 'Magnetic polarization [T] at 50 Hz'",
+     "condition": "EN 10106 grade M700-50A, non-oriented fully processed, 0.50 mm; typical values (not guaranteed) of the peak polarization at 50 Hz and peak field strengths 2500, 5000 and 10000 A/m (the test method and direction are not restated in the sheets); temperature not printed; B = J + mu0 H",
+     "stated_relative_uncertainty": null,
+     "redistribution": "SIJ Acroni data sheet footer: 'The information and data in this product data sheet are intended for informative purpose only and may be revised at any time without notice. Presented typical properties of the materials are described only to help readers make their own evaluations and decisions. They are not guaranteed.' No reproduction restriction printed; physmat quotes three numbers (facts) with the citation.",
+     "independence": "independent: a different producer's measurements of the same EN 10106 grade (SIJ Acroni, Slovenia; Cogent Power at Surahammars Bruks AB, Sweden)",
+     "second": {
+      "printed": "polarization",
+      "scale": "1",
+      "field_scale": "1",
+      "source_points": [
+       [
+        "2500",
+        "1.64"
+       ],
+       [
+        "5000",
+        "1.72"
+       ],
+       [
+        "10000",
+        "1.84"
+       ]
+      ],
+      "source": "Cogent Power Ltd, 'Electrical Steel Non Oriented Fully Processed' (Surahammars Bruks AB products), 'Typical magnetic properties at 50 Hz'",
+      "url": "https://perso.uclouvain.be/ernest.matagne/ELEC2311/T2006/NOFP.pdf",
+      "where": "p. 6, columns 'Magnetic polarization at 50 Hz, H = 2500 5000 10000 A/m'",
+      "redistribution": "Cogent catalogue: no copyright or reproduction notice in the copy read (it states that Cogent and its subsidiaries accept no liability for the data); physmat quotes three numbers (facts) with the citation."
+     }
+    }
+   }
+  },
+  {
+   "name": "electrical_steel_m800_50a",
+   "class": "B",
+   "reference_temperature": null,
+   "description": "Non-oriented fully processed electrical steel, EN 10106 grade M800-50A (0.50 mm): the 50 Hz typical magnetization curve between 2500 and 10000 A/m only (the knee and the low-field part are not in the sources' tables).",
+   "properties": {
+    "magnetization_curve": {
+     "unit": "T",
+     "printed": "polarization",
+     "source_unit": "T (polarization J, peak) at A/m (field strength H, peak)",
+     "scale": "1",
+     "field_scale": "1",
+     "source_points": [
+      [
+       "2500",
+       "1.63"
+      ],
+      [
+       "5000",
+       "1.71"
+      ],
+      [
+       "10000",
+       "1.82"
+      ]
+     ],
+     "source": "SIJ Acroni d.o.o., Technical data sheet SIWATT M800-50A (SIWATT M800-50A-1/1-2023-EN), 'Magnetic properties', typical values",
+     "url": "https://cms.sij.si/storage/359/SIWATT-M800-50A.pdf",
+     "where": "p. 1, table 'Magnetic properties', column 'Typical value', rows 'Magnetic polarization [T] at 50 Hz'",
+     "condition": "EN 10106 grade M800-50A, non-oriented fully processed, 0.50 mm; typical values (not guaranteed) of the peak polarization at 50 Hz and peak field strengths 2500, 5000 and 10000 A/m (the test method and direction are not restated in the sheets); temperature not printed; B = J + mu0 H",
+     "stated_relative_uncertainty": null,
+     "redistribution": "SIJ Acroni data sheet footer: 'The information and data in this product data sheet are intended for informative purpose only and may be revised at any time without notice. Presented typical properties of the materials are described only to help readers make their own evaluations and decisions. They are not guaranteed.' No reproduction restriction printed; physmat quotes three numbers (facts) with the citation.",
+     "independence": "independent: a different producer's measurements of the same EN 10106 grade (SIJ Acroni, Slovenia; Cogent Power at Surahammars Bruks AB, Sweden)",
+     "second": {
+      "printed": "polarization",
+      "scale": "1",
+      "field_scale": "1",
+      "source_points": [
+       [
+        "2500",
+        "1.65"
+       ],
+       [
+        "5000",
+        "1.74"
+       ],
+       [
+        "10000",
+        "1.85"
+       ]
+      ],
+      "source": "Cogent Power Ltd, 'Electrical Steel Non Oriented Fully Processed' (Surahammars Bruks AB products), 'Typical magnetic properties at 50 Hz'",
+      "url": "https://perso.uclouvain.be/ernest.matagne/ELEC2311/T2006/NOFP.pdf",
+      "where": "p. 6, columns 'Magnetic polarization at 50 Hz, H = 2500 5000 10000 A/m'",
+      "redistribution": "Cogent catalogue: no copyright or reproduction notice in the copy read (it states that Cogent and its subsidiaries accept no liability for the data); physmat quotes three numbers (facts) with the citation."
+     }
+    }
+   }
+  },
+  {
+   "name": "electrical_steel_m400_65a",
+   "class": "B",
+   "reference_temperature": null,
+   "description": "Non-oriented fully processed electrical steel, EN 10106 grade M400-65A (0.65 mm): the 50 Hz typical magnetization curve between 2500 and 10000 A/m only (the knee and the low-field part are not in the sources' tables).",
+   "properties": {
+    "magnetization_curve": {
+     "unit": "T",
+     "printed": "polarization",
+     "source_unit": "T (polarization J, peak) at A/m (field strength H, peak)",
+     "scale": "1",
+     "field_scale": "1",
+     "source_points": [
+      [
+       "2500",
+       "1.57"
+      ],
+      [
+       "5000",
+       "1.66"
+      ],
+      [
+       "10000",
+       "1.78"
+      ]
+     ],
+     "source": "SIJ Acroni d.o.o., Technical data sheet SIWATT M400-65A (SIWATT M400-65A-1/1-2023-EN), 'Magnetic properties', typical values",
+     "url": "https://cms.sij.si/storage/378/SIWATT-M400-65A.pdf",
+     "where": "p. 1, table 'Magnetic properties', column 'Typical value', rows 'Magnetic polarization [T] at 50 Hz'",
+     "condition": "EN 10106 grade M400-65A, non-oriented fully processed, 0.65 mm; typical values (not guaranteed) of the peak polarization at 50 Hz and peak field strengths 2500, 5000 and 10000 A/m (the test method and direction are not restated in the sheets); temperature not printed; B = J + mu0 H",
+     "stated_relative_uncertainty": null,
+     "redistribution": "SIJ Acroni data sheet footer: 'The information and data in this product data sheet are intended for informative purpose only and may be revised at any time without notice. Presented typical properties of the materials are described only to help readers make their own evaluations and decisions. They are not guaranteed.' No reproduction restriction printed; physmat quotes three numbers (facts) with the citation.",
+     "independence": "independent: a different producer's measurements of the same EN 10106 grade (SIJ Acroni, Slovenia; Cogent Power at Surahammars Bruks AB, Sweden)",
+     "second": {
+      "printed": "polarization",
+      "scale": "1",
+      "field_scale": "1",
+      "source_points": [
+       [
+        "2500",
+        "1.58"
+       ],
+       [
+        "5000",
+        "1.68"
+       ],
+       [
+        "10000",
+        "1.79"
+       ]
+      ],
+      "source": "Cogent Power Ltd, 'Electrical Steel Non Oriented Fully Processed' (Surahammars Bruks AB products), 'Typical magnetic properties at 50 Hz'",
+      "url": "https://perso.uclouvain.be/ernest.matagne/ELEC2311/T2006/NOFP.pdf",
+      "where": "p. 6, columns 'Magnetic polarization at 50 Hz, H = 2500 5000 10000 A/m'",
+      "redistribution": "Cogent catalogue: no copyright or reproduction notice in the copy read (it states that Cogent and its subsidiaries accept no liability for the data); physmat quotes three numbers (facts) with the citation."
+     }
+    }
+   }
+  },
+  {
+   "name": "electrical_steel_m470_65a",
+   "class": "B",
+   "reference_temperature": null,
+   "description": "Non-oriented fully processed electrical steel, EN 10106 grade M470-65A (0.65 mm): the 50 Hz typical magnetization curve between 2500 and 10000 A/m only (the knee and the low-field part are not in the sources' tables).",
+   "properties": {
+    "magnetization_curve": {
+     "unit": "T",
+     "printed": "polarization",
+     "source_unit": "T (polarization J, peak) at A/m (field strength H, peak)",
+     "scale": "1",
+     "field_scale": "1",
+     "source_points": [
+      [
+       "2500",
+       "1.60"
+      ],
+      [
+       "5000",
+       "1.69"
+      ],
+      [
+       "10000",
+       "1.80"
+      ]
+     ],
+     "source": "SIJ Acroni d.o.o., Technical data sheet SIWATT M470-65A (SIWATT M470-65A-1/1-2023-EN), 'Magnetic properties', typical values",
+     "url": "https://cms.sij.si/storage/380/SIWATT-M470-65A.pdf",
+     "where": "p. 1, table 'Magnetic properties', column 'Typical value', rows 'Magnetic polarization [T] at 50 Hz'",
+     "condition": "EN 10106 grade M470-65A, non-oriented fully processed, 0.65 mm; typical values (not guaranteed) of the peak polarization at 50 Hz and peak field strengths 2500, 5000 and 10000 A/m (the test method and direction are not restated in the sheets); temperature not printed; B = J + mu0 H",
+     "stated_relative_uncertainty": null,
+     "redistribution": "SIJ Acroni data sheet footer: 'The information and data in this product data sheet are intended for informative purpose only and may be revised at any time without notice. Presented typical properties of the materials are described only to help readers make their own evaluations and decisions. They are not guaranteed.' No reproduction restriction printed; physmat quotes three numbers (facts) with the citation.",
+     "independence": "independent: a different producer's measurements of the same EN 10106 grade (SIJ Acroni, Slovenia; Cogent Power at Surahammars Bruks AB, Sweden)",
+     "second": {
+      "printed": "polarization",
+      "scale": "1",
+      "field_scale": "1",
+      "source_points": [
+       [
+        "2500",
+        "1.59"
+       ],
+       [
+        "5000",
+        "1.68"
+       ],
+       [
+        "10000",
+        "1.80"
+       ]
+      ],
+      "source": "Cogent Power Ltd, 'Electrical Steel Non Oriented Fully Processed' (Surahammars Bruks AB products), 'Typical magnetic properties at 50 Hz'",
+      "url": "https://perso.uclouvain.be/ernest.matagne/ELEC2311/T2006/NOFP.pdf",
+      "where": "p. 6, columns 'Magnetic polarization at 50 Hz, H = 2500 5000 10000 A/m'",
+      "redistribution": "Cogent catalogue: no copyright or reproduction notice in the copy read (it states that Cogent and its subsidiaries accept no liability for the data); physmat quotes three numbers (facts) with the citation."
+     }
+    }
+   }
+  },
+  {
+   "name": "electrical_steel_m600_65a",
+   "class": "B",
+   "reference_temperature": null,
+   "description": "Non-oriented fully processed electrical steel, EN 10106 grade M600-65A (0.65 mm): the 50 Hz typical magnetization curve between 2500 and 10000 A/m only (the knee and the low-field part are not in the sources' tables).",
+   "properties": {
+    "magnetization_curve": {
+     "unit": "T",
+     "printed": "polarization",
+     "source_unit": "T (polarization J, peak) at A/m (field strength H, peak)",
+     "scale": "1",
+     "field_scale": "1",
+     "source_points": [
+      [
+       "2500",
+       "1.62"
+      ],
+      [
+       "5000",
+       "1.71"
+      ],
+      [
+       "10000",
+       "1.82"
+      ]
+     ],
+     "source": "SIJ Acroni d.o.o., Technical data sheet SIWATT M600-65A (SIWATT M600-65A-1/1-2023-EN), 'Magnetic properties', typical values",
+     "url": "https://cms.sij.si/storage/384/SIWATT-M600-65A.pdf",
+     "where": "p. 1, table 'Magnetic properties', column 'Typical value', rows 'Magnetic polarization [T] at 50 Hz'",
+     "condition": "EN 10106 grade M600-65A, non-oriented fully processed, 0.65 mm; typical values (not guaranteed) of the peak polarization at 50 Hz and peak field strengths 2500, 5000 and 10000 A/m (the test method and direction are not restated in the sheets); temperature not printed; B = J + mu0 H",
+     "stated_relative_uncertainty": null,
+     "redistribution": "SIJ Acroni data sheet footer: 'The information and data in this product data sheet are intended for informative purpose only and may be revised at any time without notice. Presented typical properties of the materials are described only to help readers make their own evaluations and decisions. They are not guaranteed.' No reproduction restriction printed; physmat quotes three numbers (facts) with the citation.",
+     "independence": "independent: a different producer's measurements of the same EN 10106 grade (SIJ Acroni, Slovenia; Cogent Power at Surahammars Bruks AB, Sweden)",
+     "second": {
+      "printed": "polarization",
+      "scale": "1",
+      "field_scale": "1",
+      "source_points": [
+       [
+        "2500",
+        "1.60"
+       ],
+       [
+        "5000",
+        "1.69"
+       ],
+       [
+        "10000",
+        "1.80"
+       ]
+      ],
+      "source": "Cogent Power Ltd, 'Electrical Steel Non Oriented Fully Processed' (Surahammars Bruks AB products), 'Typical magnetic properties at 50 Hz'",
+      "url": "https://perso.uclouvain.be/ernest.matagne/ELEC2311/T2006/NOFP.pdf",
+      "where": "p. 6, columns 'Magnetic polarization at 50 Hz, H = 2500 5000 10000 A/m'",
+      "redistribution": "Cogent catalogue: no copyright or reproduction notice in the copy read (it states that Cogent and its subsidiaries accept no liability for the data); physmat quotes three numbers (facts) with the citation."
+     }
+    }
+   }
+  },
+  {
+   "name": "electrical_steel_m800_65a",
+   "class": "B",
+   "reference_temperature": null,
+   "description": "Non-oriented fully processed electrical steel, EN 10106 grade M800-65A (0.65 mm): the 50 Hz typical magnetization curve between 2500 and 10000 A/m only (the knee and the low-field part are not in the sources' tables).",
+   "properties": {
+    "magnetization_curve": {
+     "unit": "T",
+     "printed": "polarization",
+     "source_unit": "T (polarization J, peak) at A/m (field strength H, peak)",
+     "scale": "1",
+     "field_scale": "1",
+     "source_points": [
+      [
+       "2500",
+       "1.64"
+      ],
+      [
+       "5000",
+       "1.73"
+      ],
+      [
+       "10000",
+       "1.84"
+      ]
+     ],
+     "source": "SIJ Acroni d.o.o., Technical data sheet SIWATT M800-65A (SIWATT M800-65A-1/1-2023-EN), 'Magnetic properties', typical values",
+     "url": "https://cms.sij.si/storage/395/SIWATT-M800-65A.pdf",
+     "where": "p. 1, table 'Magnetic properties', column 'Typical value', rows 'Magnetic polarization [T] at 50 Hz'",
+     "condition": "EN 10106 grade M800-65A, non-oriented fully processed, 0.65 mm; typical values (not guaranteed) of the peak polarization at 50 Hz and peak field strengths 2500, 5000 and 10000 A/m (the test method and direction are not restated in the sheets); temperature not printed; B = J + mu0 H",
+     "stated_relative_uncertainty": null,
+     "redistribution": "SIJ Acroni data sheet footer: 'The information and data in this product data sheet are intended for informative purpose only and may be revised at any time without notice. Presented typical properties of the materials are described only to help readers make their own evaluations and decisions. They are not guaranteed.' No reproduction restriction printed; physmat quotes three numbers (facts) with the citation.",
+     "independence": "independent: a different producer's measurements of the same EN 10106 grade (SIJ Acroni, Slovenia; Cogent Power at Surahammars Bruks AB, Sweden)",
+     "second": {
+      "printed": "polarization",
+      "scale": "1",
+      "field_scale": "1",
+      "source_points": [
+       [
+        "2500",
+        "1.65"
+       ],
+       [
+        "5000",
+        "1.74"
+       ],
+       [
+        "10000",
+        "1.85"
+       ]
+      ],
+      "source": "Cogent Power Ltd, 'Electrical Steel Non Oriented Fully Processed' (Surahammars Bruks AB products), 'Typical magnetic properties at 50 Hz'",
+      "url": "https://perso.uclouvain.be/ernest.matagne/ELEC2311/T2006/NOFP.pdf",
+      "where": "p. 6, columns 'Magnetic polarization at 50 Hz, H = 2500 5000 10000 A/m'",
+      "redistribution": "Cogent catalogue: no copyright or reproduction notice in the copy read (it states that Cogent and its subsidiaries accept no liability for the data); physmat quotes three numbers (facts) with the citation."
+     }
+    }
+   }
+  },
+  {
+   "name": "natural_rubber_treloar_1944",
+   "class": "H",
+   "reference_temperature": null,
+   "description": "Treloar's (1944) vulcanized natural rubber (8 % sulphur): incompressible three-term Ogden constants fitted to its simple tension, pure shear and equibiaxial tension data. One historical compound, not a generic rubber.",
+   "properties": {
+    "hyperelastic_ogden": {
+     "unit": "Pa",
+     "scale": "98066.5",
+     "source_unit": "kg cm^-2 (kilogram-force per square centimetre)",
+     "parameters": {
+      "mu": [
+       "6.3",
+       "-0.1",
+       "0.012"
+      ],
+      "alpha": [
+       "1.3",
+       "-2.0",
+       "5.0"
+      ]
+     },
+     "moduli_convention": "ogden",
+     "stretch_range": [
+      "1",
+      "7.6"
+     ],
+     "source": "R. W. Ogden, Proc. R. Soc. Lond. A 326, 565 (1972), constants as tabulated by E. H. Twizell and R. W. Ogden, J. Austral. Math. Soc. Ser. B 24, 424 (1983), Table 1, row 'Ogden (1972), all c'",
+     "url": "https://doi.org/10.1017/S0334270000003787",
+     "where": "Twizell & Ogden 1983, p. 426, Table 1 (mu_i in kg cm^-2)",
+     "condition": "Treloar (1944) vulcanized natural rubber, 8 % sulphur, room temperature; incompressible; one set for all three deformations (simple tension, pure shear, equibiaxial tension), determined by Ogden's ad hoc method; stretch_range: the uniaxial range of Treloar's (1944) data, 1.02 to 7.6, as tabulated by Destrade, Saccomandi & Sgura, Proc. R. Soc. A 473, 20160811 (2017), eq. (3.1), from 1 (undeformed); neither fit paper prints its range",
+     "stated_relative_uncertainty": null,
+     "redistribution": "Twizell & Ogden 1983: (c) Australian Mathematical Society 1983; no restriction on quoting data printed. physmat quotes six constants (facts) with the citation.",
+     "independence": "independent fit: other authors and another method (optimisation in Abaqus of the same Treloar data, taken from Steinmann et al. 2012); it shows that both fits represent the same data, not a second measurement of the rubber",
+     "second": {
+      "scale": "1000000",
+      "parameters": {
+       "mu": [
+        "0.3829",
+        "1.309E-3",
+        "1.545E-2"
+       ],
+       "alpha": [
+        "1.452",
+        "5.489",
+        "-1.875"
+       ]
+      },
+      "moduli_convention": "abaqus",
+      "stretch_range": [
+       "1",
+       "7.6"
+      ],
+      "source": "A. Connolly, D. Mackenzie and T. Comlekci, 'Multi-objective optimization of hyperelastic material constants', ECCMR 2017 (accepted author manuscript), Table 2, column 'Abq'",
+      "url": "https://strathprints.strath.ac.uk/61757/1/Connolly_etal_ECCMR_2017_Multi_objective_optimization_of_hyperelastic_material.pdf",
+      "where": "p. 4, Table 2 (mu in MPa: mu2 printed x1E-3, mu3 x1E-2)",
+      "convention_note": "the strain energy form is not printed; the 'Abq' fit is Abaqus's, whose Ogden form is W = sum 2 mu_i / alpha_i^2 (...), so mu_p = 2 mu_i / alpha_i; consistent with the initial shear modulus sum mu_i = 0.3997 MPa against 0.4143 MPa of the primary; read as mu_p = mu_i the spread would be 85 %",
+      "redistribution": "Strathprints accepted author manuscript; no licence statement printed"
+     }
+    }
+   }
+  }
+ ],
+ "not_entered": [
+  {
+   "name": "electrical_steel_m19_29ga_dc",
+   "property": "magnetization_curve",
+   "class": "B",
+   "reason": "redistribution: the only printed table found (AK Steel Di-Max M-19, 0.36 mm, DC and AC magnetization, in the Electric Motor Education and Research Foundation's 'Lamination Steels Third Edition' excerpts for MIT OpenCourseWare) states that incorporating the information in other publications or software without the Foundation's authorization is prohibited; no independent second table of the grade was found either. No number is copied.",
+   "source": "S. Sprague (ed.), Lamination Steels Third Edition (Electric Motor Education and Research Foundation, 2007), MIT OpenCourseWare excerpt 'AK Steel Di-Max M-19, Fully Processed, .014 inch'",
+   "url": "https://ocw.mit.edu/courses/6-685-electric-machines-fall-2013/64bf1faf0a973d9607334321dd252794_MIT6_685F13_ps03data.pdf"
+  },
+  {
+   "name": "electrical_steel_full_curves",
+   "property": "magnetization_curve",
+   "class": "B",
+   "reason": "single source: full typical J-H tables (many points from about 0.1 T) were found only for one producer's own grades (thyssenkrupp powercore product information); no second producer's printed table of the same grade was reachable (graphs are not read), so the knee and low-field part of the EN 10106 grades are not entered.",
+   "source": "thyssenkrupp Steel, powercore product information sheets, 'Frequency-dependent properties'",
+   "url": "https://www.thyssenkrupp-steel.com/media/content_1/publikationen/produktinformationen/powercore_no/thyssenkrupp_powercore_035-220y300_product_information_steel_en.pdf"
+  },
+  {
+   "name": "low_carbon_steel_and_pure_iron",
+   "property": "magnetization_curve",
+   "class": "B",
+   "reason": "no public printed table pair found (the usual handbook tables are not public)",
+   "source": "-",
+   "url": ""
+  },
+  {
+   "name": "natural_rubber_treloar_1944",
+   "property": "hyperelastic_mooney_rivlin",
+   "class": "H",
+   "reason": "the two Mooney-Rivlin fits found disagree beyond twice the tolerance as printed: Marckmann & Verron (2006) C1 = 0.162, C2 = 5.90e-3 MPa (W = C1 (I1 - 3) + C2 (I2 - 3)) against Destrade, Saccomandi & Sgura (2017) C1 = 1.7725, C2 = 2.7042 N mm^-2 (W = C1/2 (I1 - 3) + C2/2 (I2 - 3), first 7 points, stretch <= 1.90): spread of the uniaxial nominal stress 169 % at stretch 1.25. Read in kg cm^-2 (Destrade et al.'s data column matches Treloar's kg cm^-2 values) the spread would be 14.6 %, but that reading changes a printed unit and is not used; the fitted ranges also differ.",
+   "source": "M. Marckmann and E. Verron, Rubber Chem. Technol. 79, 835 (2006), Table II",
+   "url": "https://hal.science/hal-01004686/document",
+   "second": "M. Destrade, G. Saccomandi and I. Sgura, Proc. R. Soc. A 473, 20160811 (2017), Table 2"
+  },
+  {
+   "name": "generic_rubbers_by_hardness",
+   "property": "hyperelastic_ogden",
+   "class": "H",
+   "reason": "no public pair of sources for one compound (NR, EPDM, silicone, neoprene by Shore A hardness) found",
+   "source": "-",
+   "url": ""
+  },
+  {
+   "name": "copper_ofhc",
+   "property": "flow_curve",
+   "class": "A",
+   "reason": "the independent determination disagrees beyond twice the tolerance: Johnson & Cook (1983) A = 90 MPa, B = 292 MPa, n = .31 (OFHC copper) against Bonora et al. (2015, annealed OFHC, Voce law sigma_y0 = 18.5, R1 = 33.0, b1 = 0.023, R2 = 302, b2 = 0.177 MPa): flow stress about 153 against 70 MPa at plastic strain 0.02 (about 119 %); the plastic strain range of the 1983 fit is not printed. No flow-curve kind is shipped.",
+   "source": "G. R. Johnson and W. H. Cook, Proc. 7th Int. Symp. Ballistics (1983) 541, Table 1",
+   "url": "",
+   "second": "N. Bonora et al., J. Dyn. Behav. Mater. 1, 136 (2015), Table 2"
+  },
+  {
+   "name": "aluminum_6061_t6",
+   "property": "flow_curve",
+   "class": "A",
+   "reason": "Johnson & Cook (1983) has no 6061-T6 row; the open fits found print no plastic strain range, so no refusal range could be stated (M. W. Liu, Metalurgija 63, 39 (2024), Table 2: A = 293.614 MPa, B = 507.755 MPa, n = 0.741 at 0.1/s; a second open fit was not re-read).",
+   "source": "M. W. Liu, Metalurgija 63, 39 (2024), Table 2",
+   "url": "https://hrcak.srce.hr/file/443693"
+  },
+  {
+   "name": "sac305",
+   "property": "flow_curve",
+   "class": "A",
+   "reason": "no two open, independent room-temperature yield or flow curves of Sn-3.0Ag-0.5Cu at a stated strain rate were found (the NIST lead-free solder database, release 4.0, has no Sn-3.0Ag-0.5Cu tensile yield value); published Anand sets disagree by an order of magnitude (s0 = 21.0 MPa and h0 = 180,000 MPa in Xu et al., arXiv:2204.05583, Table 2; s0 = 2.15 MPa and h0 = 1526 MPa in Ha et al., J. Electron. Packag. 146, 021002 (2024), Table 6).",
+   "source": "-",
+   "url": ""
+  }
+ ]
+}
