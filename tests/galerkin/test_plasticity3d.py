@@ -9,16 +9,22 @@ compression reproduced to 1e-10 against scalar return mappings; Q2 Hill's pressu
 differences and Newton's quadratic convergence; Q4 path independence under proportional loading.
 Q5 (scikit-fem) is test_crosscheck_skfem_plasticity3d.py. docs/packages/galerkin/plasticity3d.md
 records every measured value, including the criteria registered and not met (Q2 and the count of Q3c).
+
+The acceptance of a Newton iterate (A1 to A5, registered 2026-12-19 after a step beyond the limit load was accepted
+on a diverged state): beyond the limit load of a perfectly plastic body the solve raises PlasticityConvergenceError
+with every accepted state elastic and below the limit; the rounding clause accepts a stress-free plastic state only
+where the residual of the returned state, evaluated exactly in rational arithmetic, is at rounding level.
 """
 import os
+from fractions import Fraction
 
 import numpy as np
 import pytest
 from scipy.optimize import brentq
 
 from galerkin.mesh3d import Mesh3D, box_mesh
-from galerkin.plasticity3d import (J2Plasticity3DResult, PlasticityConvergenceError, _Body, _return_map, _State,
-                                   solve_j2_plasticity_3d)
+from galerkin.plasticity3d import (_ROUNDING, J2Plasticity3DResult, PlasticityConvergenceError, _Body, _Newton,
+                                   _return_map, _State, solve_j2_plasticity_3d)
 from galerkin.quadratic_mesh3d import QuadraticMesh3D
 
 E, NU, SY = 200e9, 0.3, 250e6
@@ -381,3 +387,121 @@ def test_mesh_type_is_checked():
     with pytest.raises(TypeError):
         solve_j2_plasticity_3d(object(), youngs_modulus=E, poisson_ratio=NU, yield_stress=SY,
                                prescribed_displacement={}, load_factors=[1.0])
+
+
+# ------------------------------------------------------------------------------------------------ acceptance
+def _rollers(mesh):
+    return {(int(n), c): 0.0 for c, tag in enumerate(("x0", "y0", "z0")) for n in mesh.boundary[tag]}
+
+
+def _accepting_calls(monkeypatch):
+    """Record every call of the convergence test: (norm, scale, first residual, rounding scale used, accepted)."""
+    calls = []
+    original = _Newton._converged
+
+    def spy(self, norm, internal, s, history):
+        accepted = original(self, norm, internal, s, history)
+        scale = max(float(np.linalg.norm(internal)), float(np.linalg.norm(s * self.body.applied)))
+        calls.append(dict(s=s, norm=norm, scale=scale, first=history[0], rtol=self.rtol,
+                          rounding=min(self.body.rounding_scale, self.rounding_cap),
+                          iterate_rounding=self.body.rounding_scale, accepted=accepted))
+        return accepted
+    monkeypatch.setattr(_Newton, "_converged", spy)
+    return calls
+
+
+@pytest.mark.parametrize("dims", [(1, 1, 1, 1, 1, 1), (0.04, 0.01, 0.01, 8, 2, 2)])
+def test_a1_a_load_past_the_limit_raises_with_every_accepted_state_elastic(dims, monkeypatch):
+    """Rollers, perfect plasticity, traction 1.2 sigma_y: homogeneous uniaxial stress, limit factor 5/6 exactly.
+    Before the rounding scale was capped, both meshes had factors above 5/6 accepted on diverged states (|u| of 1e9 m
+    or more), how far depending on the BLAS kernel."""
+    calls = _accepting_calls(monkeypatch)
+    mesh = box_mesh(*dims)
+    with pytest.raises(PlasticityConvergenceError) as info:
+        solve_j2_plasticity_3d(mesh, youngs_modulus=E, poisson_ratio=NU, yield_stress=SY,
+                               prescribed_displacement=_rollers(mesh), traction={"x1": (1.2 * SY, 0.0, 0.0)},
+                               load_factors=[0.5, 1.0])
+    error = info.value
+    accepted = [c["s"] for c in calls if c["accepted"]]
+    assert 0.5 <= error.load_factor < 5 / 6 and accepted and max(accepted) < 5 / 6
+    sigma = error.load_factor * 1.2 * SY
+    x = mesh.nodes
+    elastic = np.column_stack([sigma / E * x[:, 0], -NU * sigma / E * x[:, 1], -NU * sigma / E * x[:, 2]])
+    assert _rel(error.displacement, elastic) <= 1e-10
+    # the iterates past the limit carry a residual of the size of the load and are not accepted
+    load = 1.2 * SY * dims[1] * dims[2]
+    diverged = [c for c in calls if c["norm"] >= 0.01 * load]
+    assert diverged and not any(c["accepted"] for c in diverged)
+    assert all(_ROUNDING * max(c["first"], c["scale"], c["rounding"]) <= 1e-6 * c["norm"] for c in diverged)
+
+
+def test_a1c_a_clamped_block_past_the_load_raises():
+    """Registered case (clamped one-element block, 1.2 sigma_y): it raised on the unchanged code too; kept as a
+    regression test."""
+    mesh = box_mesh(1, 1, 1, 1, 1, 1)
+    clamp = {(int(n), c): 0.0 for n in mesh.boundary["x0"] for c in range(3)}
+    with pytest.raises(PlasticityConvergenceError) as info:
+        solve_j2_plasticity_3d(mesh, youngs_modulus=E, poisson_ratio=NU, yield_stress=SY, prescribed_displacement=clamp,
+                               traction={"x1": (1.2 * SY, 0.0, 0.0)}, load_factors=[0.5, 1.0])
+    assert 0.5 <= info.value.load_factor < 1.0
+
+
+def _exact_free_residual(mesh, displacement, plastic_strain, prescribed, s, applied):
+    """Free-DOF residual norm of (displacement, plastic strain) on linear tetrahedra, every float taken as exact:
+    the stress 2G (dev eps - eps_p) + K tr(eps) I and its nodal forces in rational arithmetic."""
+    body = _Body(mesh, E, NU, SY, HARD[0], HARD[1], None, None, None)
+    g, k = Fraction(float(body.shear[0])), Fraction(float(body.bulk[0]))
+    u = [[Fraction(float(v)) for v in row] for row in displacement]
+    force = [Fraction(0)] * body.size
+    weights = body.volumes[:, None] * body.weights
+    for t, tet in enumerate(mesh.tets):
+        grad = [[Fraction(float(v)) for v in row] for row in body.grad[t, 0]]
+        h = [[sum((u[tet[a]][i] - u[tet[0]][i]) * grad[a][j] for a in range(4)) for j in range(3)] for i in range(3)]
+        eps = [[(h[i][j] + h[j][i]) / 2 for j in range(3)] for i in range(3)]
+        trace = eps[0][0] + eps[1][1] + eps[2][2]
+        ep = [[Fraction(float(plastic_strain[t, i, j])) for j in range(3)] for i in range(3)]
+        sigma = [[2 * g * (eps[i][j] - (trace / 3 if i == j else 0) - ep[i][j]) + (k * trace if i == j else 0)
+                  for j in range(3)] for i in range(3)]
+        w = Fraction(float(weights[t, 0]))
+        for a in range(4):
+            for i in range(3):
+                force[3 * tet[a] + i] += w * sum(sigma[i][j] * grad[a][j] for j in range(3))
+    fixed = {3 * n + c for n, c in prescribed}
+    applied = np.asarray(applied, dtype=float).ravel()
+    square = sum((force[d] - Fraction(s) * Fraction(float(applied[d]))) ** 2 for d in range(body.size) if d not in fixed)
+    return float(square) ** 0.5
+
+
+def test_a3_the_rounding_clause_accepts_a_stress_free_state_at_rounding_level(monkeypatch):
+    """Load past yield with hardening, unload to zero force: the step to factor 0 fails the relative test (the forces
+    are zero) and is accepted by the rounding clause; the exact residual of the returned state is below that floor."""
+    calls = _accepting_calls(monkeypatch)
+    mesh = box_mesh(1, 1, 1, 2, 2, 2)
+    prescribed = _rollers(mesh)
+    r = solve_j2_plasticity_3d(mesh, youngs_modulus=E, poisson_ratio=NU, yield_stress=SY,
+                               isotropic_hardening_modulus=HARD[0], kinematic_hardening_modulus=HARD[1],
+                               prescribed_displacement=prescribed, traction={"x1": (1.5 * SY, 0.0, 0.0)},
+                               load_factors=[1.0, 0.0])
+    assert np.allclose(r.load_factor, [1.0, 0.0]) and r.equivalent_plastic_strain.min() > 0
+    last = [c for c in calls if c["s"] == 0.0 and c["accepted"]][-1]
+    assert last["norm"] > last["rtol"] * last["scale"]
+    floor = _ROUNDING * max(last["first"], last["scale"], last["rounding"])
+    assert last["norm"] <= floor
+    exact = _exact_free_residual(mesh, r.displacement, r.plastic_strain, prescribed, 0.0, r.applied_force)
+    assert exact <= floor, (exact, floor)
+
+
+def test_a4_a_stress_free_state_with_more_plastic_than_total_strain_at_the_start(monkeypatch):
+    """Displacement control, perfect plasticity, 0 -> 2 -> 0 -> 1 eps_y: at 1 eps_y the bar is stress-free, its total
+    strain at the start of that increment is smaller than its plastic strain; the rounding clause accepts it with the
+    rounding scale of that plastic strain."""
+    calls = _accepting_calls(monkeypatch)
+    mesh = box_mesh(1, 1, 1, 2, 2, 2)
+    prescribed = _rollers(mesh)
+    prescribed.update({(int(n), 0): SY / E for n in mesh.boundary["x1"]})
+    path = [2.0, 0.0, 1.0]
+    r = solve_j2_plasticity_3d(mesh, youngs_modulus=E, poisson_ratio=NU, yield_stress=SY,
+                               prescribed_displacement=prescribed, load_factors=path, relative_tolerance=TIGHT)
+    assert np.allclose(r.load_factor, path)
+    assert np.abs(r.stress).max() <= 1e-10 * SY
+    assert _rel(r.plastic_strain, np.broadcast_to(np.diag([SY / E, -SY / E / 2, -SY / E / 2]), r.plastic_strain.shape)) <= 1e-10
