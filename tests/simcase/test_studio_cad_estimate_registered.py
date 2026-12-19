@@ -14,13 +14,14 @@ the 7d transfer cases from their runner's document builders. ``before`` is the e
 gives, which the tests compute. The estimate route needs the
 pinned CAD worker and the compiled mesher."""
 import json
+import math
 import sys
 from pathlib import Path
 
 import pytest
 
 sys.path.insert(0, str(Path(__file__).parent))
-from simcase.studio import cad_study  # noqa: E402
+from simcase.studio import cad_limits, cad_study  # noqa: E402
 
 import test_cad_assembly_runner  # noqa: E402
 import test_cad_coupling_runner  # noqa: E402
@@ -142,20 +143,31 @@ ROWS_7D = [
 #: most 10 000 (the path known to be direct); CE8 at h 0.25 and TR4's three finer levels keep version 14's.
 #: Before is version 14's rule on this branch's parent (the fill and saved-interval changes do not touch time).
 #: After also caps the typical count at the study's iterations (v14 section 9): CR4's row, iterations 1.
+#: Before was recorded with ESTIMATE_FACTOR at RECORDED_FACTOR; after is this tree's estimate, at the current
+#: factor (1.86 since 2026-12-19, the MQ4 mesher kernel's calibration).
 COUPLED_TIMES = {
-    ('CE7#5:run', 2): (7.9, 5.6, 49.7, 29.9),
-    ('CE9#3:run', 2): (7.9, 5.6, 49.7, 29.9),
-    ('CE8#7:converge_space', 1): (3.3, 3.0, 10.9, 8.4),
-    ('CE8#7:converge_space', 0.5): (10.6, 8.5, 71.4, 54.3),
-    ('CE8#7:converge_space', 0.25): (68.7, 68.7, 555.7, 555.7),
-    ('C3F#4:run', 2): (15.7, 13.2, 76.8, 62.9),
+    ('CE7#5:run', 2): (7.9, 5.6, 49.7, 30.0),
+    ('CE9#3:run', 2): (7.9, 5.6, 49.7, 30.0),
+    ('CE8#7:converge_space', 1): (3.3, 3.0, 10.9, 8.5),
+    ('CE8#7:converge_space', 0.5): (10.6, 8.6, 71.4, 54.6),
+    ('CE8#7:converge_space', 0.25): (68.7, 69.0, 555.7, 558.7),
+    ('C3F#4:run', 2): (15.7, 13.3, 76.8, 63.3),
     ('CR4#13:refused', 1): (3.3, 2.4, 2.4, 2.4),
-    ('CR6#5:refused', 2): (7.9, 5.6, 49.7, 29.9),
-    ('TR4 h1', None): (39.3, 31.0, 294.9, 224.0),
-    ('TR4 h0.7071', None): (103.0, 103.0, 825.9, 825.9),
-    ('TR4 h0.5', None): (283.3, 283.3, 2327.8, 2327.8),
-    ('TR4 h0.3536', None): (792.7, 792.7, 6573.0, 6573.0),
+    ('CR6#5:refused', 2): (7.9, 5.6, 49.7, 30.0),
+    ('TR4 h1', None): (39.3, 31.1, 294.9, 225.2),
+    ('TR4 h0.7071', None): (103.0, 103.6, 825.9, 830.4),
+    ('TR4 h0.5', None): (283.3, 284.8, 2327.8, 2340.3),
+    ('TR4 h0.3536', None): (792.7, 796.9, 6573.0, 6608.5),
 }
+#: the ESTIMATE_FACTOR with which the before columns were recorded (main 2829e467b)
+RECORDED_FACTOR = 1.85
+
+
+def at_current_factor(before):
+    """A recorded before time at the current ESTIMATE_FACTOR: scaled by its ratio to RECORDED_FACTOR and rounded
+    up to the tenth, as the route rounds. The base 2.2 s does not scale, so this bounds version 14's time at the
+    current factor from above."""
+    return math.ceil(before * cad_limits.ESTIMATE_FACTOR / RECORDED_FACTOR * 10 - 1e-9) / 10
 
 RUNNERS = ((test_cad_structure_runner, lambda c: c), (test_cad_coupling_runner, lambda c: c),
            (test_cad_assembly_runner, lambda c: c["parts"]), (test_cad_sweep_runner, lambda c: c["start"]))
@@ -251,7 +263,9 @@ def test_the_coupled_runs_take_the_times_the_table_says(native):
     assert lowered == sorted([("CE7#5:run", 2), ("CE9#3:run", 2), ("CE8#7:converge_space", 1),
                               ("CE8#7:converge_space", 0.5), ("C3F#4:run", 2), ("CR4#13:refused", 1),
                               ("CR6#5:refused", 2), ("TR4 h1", None)])
-    assert not any(v[1] > v[0] or v[3] > v[2] for v in COUPLED_TIMES.values())
+    # the kept structure time never raises a run's time; both sides at the same factor (maintainer decision
+    # 2026-12-19), since the before columns were recorded at RECORDED_FACTOR
+    assert not any(v[1] > at_current_factor(v[0]) or v[3] > at_current_factor(v[2]) for v in COUPLED_TIMES.values())
 
 
 def test_no_coupled_run_s_typical_time_exceeds_its_worst(native):
