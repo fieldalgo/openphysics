@@ -628,8 +628,8 @@ tracked modes) is refused by both, and so is a `fields.npz` without a
 `em-modes2d-subspace-raw-v1`) are refused by name: run their document again in format 0.3. 2D meshes get
 z = 0, and 2D vectors a zero z component. `fields.npz` stays
 the reference result; times, frequencies and units remain in it and in
-`summary.json`. An existing VTU is never overwritten. XDMF is not offered
-because meshio's XDMF writer needs h5py.
+`summary.json`. An existing VTU is never overwritten. The same arrays can go to one XDMF
+file instead ([XDMF](#xdmf-and-abaqus-and-nastran-meshes)).
 
 For a transient heat result,
 `simcase.export.export_time_series("out/fields.npz", "out/paraview")` writes
@@ -654,6 +654,46 @@ are strictly monotone, which
 every vector and PML sweep is; for a scalar sweep of another parameter, or one
 whose values repeat or reverse, it is the point index. The values themselves
 stay in `fields.npz`. The same directory, name and rollback rules apply.
+
+### XDMF and Abaqus and Nastran meshes
+
+`simcase.export.export_xdmf("out/fields.npz", "out/view.xdmf")` writes every layout
+`export_fields` writes to one XDMF 3 file: a temporal collection over one mesh grid, with the
+arrays and names of the VTU export. A transient heat result holds every stored time (the time in
+seconds), a waveguide mode result every study point (the `.pvd` timestep of `export_sweep`: the
+vacuum wavelength in metres, or the point index), and every other result one step at time 0.
+`simcase.export.export_cad_xdmf(record, "out/run.xdmf")` does the same for a Studio CAD run record,
+with every saved time of a transient record. The data are inline XML (meshio's time-series writer;
+float64 with 17 significant digits, so exact), so the file is self-contained and needs no h5py and
+no HDF5 file; large meshes give large text files. The `units` and `conventions` are two
+`Information` elements of the `Domain`, which `simcase.export.read_field_data` reads as it reads
+a VTU's FieldData. Both need `simcase[export]` and never overwrite a file. Opening the files in
+ParaView has not been checked here: they are read back with meshio and an XML parse.
+
+`simcase.mesh_formats` writes and reads a `meshine.TetMesh` (linear tetrahedra) as an Abaqus input
+file or Nastran bulk data, keeping its regions and boundary tags, with the standard library and
+NumPy only (no extra):
+
+```python
+from simcase.mesh_formats import read_abaqus, read_nastran, write_abaqus, write_nastran
+
+write_abaqus(mesh, "part.inp")      # *NODE, C3D4, an *ELSET per region, an *NSET and *SURFACE per tag
+write_nastran(mesh, "part.bdf")     # GRID*, CTETRA (PID = region), CTRIA3 boundary faces (PID per tag)
+mesh = read_abaqus("part.inp")      # a TetMesh with outward-wound faces and its interfaces
+```
+
+Abaqus coordinates are written exactly; a Nastran 16-character field keeps at least 9 significant
+digits (relative error at most 5e-9), and reading and writing the file again gives the same bytes.
+The Nastran names are in `$ REGION <pid> <name>` and `$ BOUNDARY <pid> <name>` comment lines;
+without them a region or tag is named `pid<n>`. The Abaqus reader also takes sparse numbers,
+`GENERATE` sets, `*SURFACE` lines that name an element set and triangle surface elements (`S3`,
+`CPS3`, ...) in an element set; `read_abaqus(path, regions=[...])` picks the region sets when sets
+overlap. The Nastran reader takes small, large and free field with continuation lines and reals
+such as `1.5-3`. A negatively oriented tetrahedron is reordered; other element types (`C3D10`,
+`C3D8R`, `CHEXA`, 10-node `CTETRA`, ...), `*INCLUDE`, `*PART`, `*INSTANCE` and Nastran `INCLUDE`
+are refused by name. Names must match `[A-Za-z][A-Za-z0-9_]{0,79}` and differ ignoring case.
+The files are meshes, not analysis decks: no materials, properties, loads or boundary conditions.
+Exodus II, MED and CGNS are not offered: meshio needs netCDF4 or h5py for them.
 
 ## The browser UI
 
