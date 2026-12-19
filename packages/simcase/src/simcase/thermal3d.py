@@ -24,7 +24,6 @@ or {region: value}); every other exterior face is insulated. Each region's
 
 from __future__ import annotations
 
-import copy
 import math
 import re
 import time
@@ -1329,9 +1328,7 @@ class Thermal3DRunResult:
                   "regions": {r: {"material": table[r], "tetrahedra": int(np.sum(self.mesh.regions == i)),
                                   "volume": vo(float(vol[self.mesh.regions == i].sum()), "volume")}
                               for i, r in enumerate(self.mesh.region_names)},
-                  "materials": {m: {key: vo(v, key) if isinstance(v, (int, float)) and not isinstance(v, bool)
-                                    else copy.deepcopy(v) for key, v in spec.items()}
-                                for m, spec in materials.items()},
+                  "materials": results_common.material_summary(materials),
                   "reaction_sign": REACTION_SIGN,
                   "mesh": {"nodes": int(self.mesh.num_nodes), "tetrahedra": int(self.mesh.num_tets),
                            "boundary_tags": sorted(self.mesh.tagged_faces)},

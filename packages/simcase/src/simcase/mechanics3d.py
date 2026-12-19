@@ -1060,9 +1060,7 @@ class Mechanics3DRunResult(_SolidResult):
                   "regions": {r: {"material": table[r], "tetrahedra": int(np.sum(self.mesh.regions == i)),
                                   "volume": vo(float(vol[self.mesh.regions == i].sum()), "volume")}
                               for i, r in enumerate(self.mesh.region_names)},
-                  "materials": {m: {key: vo(v, key) if isinstance(v, (int, float)) and not isinstance(v, bool)
-                                    else copy.deepcopy(v) for key, v in spec.items()}
-                                for m, spec in materials.items()},
+                  "materials": results_common.material_summary(materials),
                   "reaction_sign": REACTION_SIGN,
                   "mesh": {"nodes": int(self.mesh.num_nodes), "tetrahedra": int(self.mesh.num_tets),
                            "boundary_tags": sorted(self.mesh.tagged_faces)},
@@ -1624,9 +1622,7 @@ class Elasticity3DRunResult(_SolidResult):
                   "regions": {r: {"material": table[r], "tetrahedra": int(np.sum(self.mesh.regions == i)),
                                   "volume": vo(float(vol[self.mesh.regions == i].sum()), "volume")}
                               for i, r in enumerate(self.mesh.region_names)},
-                  "materials": {m: {key: vo(v, key) if isinstance(v, (int, float)) and not isinstance(v, bool)
-                                    else copy.deepcopy(v) for key, v in spec.items()}
-                                for m, spec in materials.items()},
+                  "materials": results_common.material_summary(materials),
                   "reaction_sign": REACTION_SIGN,
                   "mesh": {"nodes": int(self.mesh.num_nodes), "tetrahedra": int(self.mesh.num_tets),
                            "boundary_tags": sorted(self.mesh.tagged_faces)},
@@ -1944,9 +1940,7 @@ class Modes3DRunResult:
                   "regions": {r: {"material": table[r], "tetrahedra": int(np.sum(self.mesh.regions == i)),
                                   "volume": vo(float(vol[self.mesh.regions == i].sum()), "volume")}
                               for i, r in enumerate(self.mesh.region_names)},
-                  "materials": {m: {key: vo(v, key) if isinstance(v, (int, float)) and not isinstance(v, bool)
-                                    else copy.deepcopy(v) for key, v in spec.items()}
-                                for m, spec in materials.items()},
+                  "materials": results_common.material_summary(materials),
                   "mesh": {"nodes": int(self.mesh.num_nodes), "tetrahedra": int(self.mesh.num_tets),
                            "boundary_tags": sorted(self.mesh.tagged_faces)},
                   "study": {"type": "single"}}
@@ -2355,9 +2349,7 @@ class Buckling3DRunResult:
                   "regions": {r: {"material": table[r], "tetrahedra": int(np.sum(self.mesh.regions == i)),
                                   "volume": vo(float(vol[self.mesh.regions == i].sum()), "volume")}
                               for i, r in enumerate(self.mesh.region_names)},
-                  "materials": {m: {key: vo(v, key) if isinstance(v, (int, float)) and not isinstance(v, bool)
-                                    else copy.deepcopy(v) for key, v in spec.items()}
-                                for m, spec in materials.items()},
+                  "materials": results_common.material_summary(materials),
                   "mesh": {"nodes": int(self.mesh.num_nodes), "tetrahedra": int(self.mesh.num_tets),
                            "boundary_tags": sorted(self.mesh.tagged_faces)},
                   "study": {"type": "single"}}
@@ -2748,9 +2740,7 @@ class Harmonic3DRunResult:
                   "regions": {r: {"material": table[r], "tetrahedra": int(np.sum(self.mesh.regions == i)),
                                   "volume": vo(float(vol[self.mesh.regions == i].sum()), "volume")}
                               for i, r in enumerate(self.mesh.region_names)},
-                  "materials": {m: {key: vo(v, key) if isinstance(v, (int, float)) and not isinstance(v, bool)
-                                    else copy.deepcopy(v) for key, v in spec.items()}
-                                for m, spec in materials.items()},
+                  "materials": results_common.material_summary(materials),
                   "mesh": {"nodes": int(self.mesh.num_nodes), "tetrahedra": int(self.mesh.num_tets),
                            "boundary_tags": sorted(self.mesh.tagged_faces)},
                   "study": {"type": "single"}}
@@ -3111,9 +3101,7 @@ class Transient3DRunResult:
                   "regions": {r: {"material": table[r], "tetrahedra": int(np.sum(self.mesh.regions == i)),
                                   "volume": vo(float(vol[self.mesh.regions == i].sum()), "volume")}
                               for i, r in enumerate(self.mesh.region_names)},
-                  "materials": {m: {key: vo(v, key) if isinstance(v, (int, float)) and not isinstance(v, bool)
-                                    else copy.deepcopy(v) for key, v in spec.items()}
-                                for m, spec in materials.items()},
+                  "materials": results_common.material_summary(materials),
                   "mesh": {"nodes": int(self.mesh.num_nodes), "tetrahedra": int(self.mesh.num_tets),
                            "boundary_tags": sorted(self.mesh.tagged_faces)},
                   "study": {"type": "transient", "time": ta(np.asarray(h.time, dtype=float).tolist(), "time")},
@@ -3610,9 +3598,7 @@ class Vibroacoustic3DRunResult:
                                   "tetrahedra": int(np.sum(self.mesh.regions == i)),
                                   "volume": vo(float(vol[self.mesh.regions == i].sum()), "volume")}
                               for i, r in enumerate(self.mesh.region_names)},
-                  "materials": {m: {key: vo(v, key) if isinstance(v, (int, float)) and not isinstance(v, bool)
-                                    else copy.deepcopy(v) for key, v in spec.items()}
-                                for m, spec in materials.items()},
+                  "materials": results_common.material_summary(materials),
                   "mesh": {"nodes": int(self.mesh.num_nodes), "tetrahedra": int(self.mesh.num_tets),
                            "boundary_tags": sorted(self.mesh.tagged_faces)},
                   "study": {"type": "single"}}
