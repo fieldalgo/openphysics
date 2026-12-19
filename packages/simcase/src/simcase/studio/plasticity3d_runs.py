@@ -21,8 +21,6 @@ from __future__ import annotations
 
 import numpy as np
 
-from simcase import mechanics_nonlinear3d as nl
-
 from . import nonlinear3d_runs as common, stress3d_runs
 from .joule3d_runs import triangle_tetrahedra  # noqa: F401  (the same surface triangle -> tetrahedron map)
 
@@ -69,11 +67,12 @@ def values(result, run, base: dict, mesh: dict) -> dict:
                       "reaction_force_by_support": {key: common.vector(f, "N")
                                                     for key, f in result._by_name(reactions[k]).items()}})
     applied = np.asarray(s.applied_force, dtype=np.float64)
+    summary = result.summary()                    # the public result's own keys (simcase's, not re-derived here)
     return {**base, **common.base_values(result, run),
             "maximum_equivalent_plastic_strain": common.scalar(ep.max(initial=0.0), STRAIN),
             "yielded_tetrahedra": int(np.count_nonzero(ep > 0)),
-            "hardening_taken_as_zero": nl.hardening_defaults(result.doc, result.mesh),
-            "load_factors": [float(f) for f in nl.load_factors(next(iter(result.doc.si["physics"].values())))],
+            "hardening_taken_as_zero": summary["hardening_taken_as_zero"],
+            "load_factors": [float(f) for f in summary["load_factors"]],
             "steps": steps,
             "force_imbalance": common.vector((applied * float(s.load_factor[-1]) + reactions[-1]).sum(axis=0), "N"),
             "mesh": mesh}
