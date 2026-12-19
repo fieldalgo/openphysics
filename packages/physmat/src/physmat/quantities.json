@@ -2585,6 +2585,66 @@
    "hint": false,
    "description": {"en": "Linear (Prager) kinematic hardening modulus: the back stress grows by 2/3 of it times the plastic strain increment.", "ko": "선형(Prager) 운동 경화 계수: 배응력은 소성 변형률 증분에 이 값의 2/3를 곱한 만큼 커진다."}
   },
+  "fatigue_strength_coefficient": {
+   "dimension": {"M": 1, "L": -1, "T": -2},
+   "unit": "Pa",
+   "menu": ["Pa", "kPa", "MPa", "GPa", "psi", "ksi"],
+   "kind": "ordinary",
+   "rank": ["scalar"],
+   "domain": {"min_exclusive": "0"},
+   "band": null,
+   "places": ["api"],
+   "hint": false,
+   "description": {"en": "Fatigue strength coefficient sigma_f' of the Basquin curve S_a = sigma_f' (2 N_f)^b.", "ko": "Basquin 곡선 S_a = sigma_f' (2 N_f)^b의 피로 강도 계수 sigma_f'."}
+  },
+  "fatigue_strength_exponent": {
+   "dimension": {},
+   "unit": "1",
+   "menu": ["1"],
+   "kind": "ordinary",
+   "rank": ["scalar"],
+   "domain": {"max_exclusive": "0"},
+   "band": null,
+   "places": ["api"],
+   "hint": false,
+   "description": {"en": "Fatigue strength exponent b (negative) of the Basquin curve S_a = sigma_f' (2 N_f)^b.", "ko": "Basquin 곡선 S_a = sigma_f' (2 N_f)^b의 피로 강도 지수 b(음수)."}
+  },
+  "fatigue_ductility_coefficient": {
+   "dimension": {},
+   "unit": "1",
+   "menu": ["1"],
+   "kind": "ordinary",
+   "rank": ["scalar"],
+   "domain": {"min_exclusive": "0"},
+   "band": null,
+   "places": ["api"],
+   "hint": false,
+   "description": {"en": "Fatigue ductility coefficient eps_f' of the Coffin-Manson law Delta eps_p / 2 = eps_f' (2 N_f)^c.", "ko": "Coffin-Manson 법칙 Delta eps_p / 2 = eps_f' (2 N_f)^c의 피로 연성 계수 eps_f'."}
+  },
+  "fatigue_ductility_exponent": {
+   "dimension": {},
+   "unit": "1",
+   "menu": ["1"],
+   "kind": "ordinary",
+   "rank": ["scalar"],
+   "domain": {"max_exclusive": "0"},
+   "band": null,
+   "places": ["api"],
+   "hint": false,
+   "description": {"en": "Fatigue ductility exponent c (negative) of the Coffin-Manson law Delta eps_p / 2 = eps_f' (2 N_f)^c.", "ko": "Coffin-Manson 법칙 Delta eps_p / 2 = eps_f' (2 N_f)^c의 피로 연성 지수 c(음수)."}
+  },
+  "ultimate_tensile_strength": {
+   "dimension": {"M": 1, "L": -1, "T": -2},
+   "unit": "Pa",
+   "menu": ["Pa", "kPa", "MPa", "GPa", "psi", "ksi"],
+   "kind": "ordinary",
+   "rank": ["scalar"],
+   "domain": {"min_exclusive": "0"},
+   "band": null,
+   "places": ["api"],
+   "hint": false,
+   "description": {"en": "Ultimate tensile strength S_u, used by the Goodman and Gerber mean stress corrections.", "ko": "Goodman·Gerber 평균 응력 보정에 쓰는 극한 인장 강도 S_u."}
+  },
   "plastic_strain": {
    "dimension": {},
    "unit": "1",
@@ -2593,7 +2653,7 @@
    "rank": ["tensor"],
    "domain": null,
    "band": null,
-   "places": ["result"],
+   "places": ["api", "result"],
    "hint": false,
    "description": {"en": "Plastic strain tensor of a small-strain elastoplastic material (total strain minus elastic strain).", "ko": "미소 변형 탄소성 재료의 소성 변형률 텐서(전체 변형률에서 탄성 변형률을 뺀 것)."}
   },
