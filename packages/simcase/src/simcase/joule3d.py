@@ -1347,7 +1347,7 @@ class TransientJoule3DRunResult:
                 from .joule_temperature_regions import _MODEL_KEYS
                 return {"model": spec["model"], **{k: vo(spec[k], k) for k in _MODEL_KEYS},
                         "valid": {"temperature": [vo(t, "temperature") for t in spec["valid"]["temperature"]]}}
-            return vo(spec, key) if isinstance(spec, (int, float)) and not isinstance(spec, bool) else copy.deepcopy(spec)
+            return results_common.material_summary({"": {key: spec}})[""][key]
 
         times = np.asarray(self.solution.heat.time)
         result = {"name": doc.si["name"], "physics_name": name, "physics_type": TRANSIENT,

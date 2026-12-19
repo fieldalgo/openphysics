@@ -248,7 +248,7 @@ def region_mechanics_inputs(doc, mesh, region_materials):
 def regions_block_03(doc, mesh, region_materials, p, kind):
     """The region-only summary keys of section 5.3.3: regions, the materials and the loads as SI value
     objects, the gauge pressure sign and, for thermoelastic documents, the heat-stage echoes."""
-    from .results_common import tagged_array, value_object as vo
+    from .results_common import material_summary, tagged_array, value_object as vo
     areas = mesh.areas()
     regions = np.asarray(mesh.regions)
     materials = doc.si['materials']
@@ -256,8 +256,7 @@ def regions_block_03(doc, mesh, region_materials, p, kind):
            'regions': {r: {'material': region_materials[r], 'triangles': int(np.sum(regions == i)),
                            'area': vo(float(areas[regions == i].sum()), 'area')}
                        for i, r in enumerate(mesh.region_names)},
-           'materials': {m: {key: vo(v, key) if isinstance(v, (int, float)) and not isinstance(v, bool) else v
-                             for key, v in spec.items()} for m, spec in materials.items()},
+           'materials': material_summary(materials),
            'prescribed_displacement': {tag: {c: vo(v, 'prescribed_displacement') for c, v in components.items()}
                                        for tag, components in p['prescribed_displacement'].items()},
            'traction': {tag: tagged_array(v, 'traction') for tag, v in p.get('traction', {}).items()},

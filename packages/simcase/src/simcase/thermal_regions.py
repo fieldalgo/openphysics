@@ -987,9 +987,7 @@ class RegionThermalRunResult(ThermalRunResult):
                                   'triangles': int(np.sum(self.mesh.regions == i)),
                                   self._area: vo(float(areas[self.mesh.regions == i].sum()), self._area)}
                               for i, r in enumerate(self.region_names)},
-                  'materials': {m: {key: vo(v, key) if isinstance(v, (int, float)) and not isinstance(v, bool)
-                                    else copy.deepcopy(v) for key, v in spec.items()}
-                                for m, spec in materials.items()},
+                  'materials': results_common.material_summary(materials),
                   'reaction_sign': self._text(REACTION_SIGN_03), 'outward_sign': self._text(OUTWARD_SIGN_03),
                   'load_definition': self._text(LOAD_DEFINITION_03),
                   'mesh': {'nodes': len(self.mesh.nodes), 'triangles': len(self.mesh.triangles)},
