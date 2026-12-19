@@ -17,7 +17,8 @@ Weak form: int (1/rho) grad p . grad q - omega^2/(rho c^2) p q dV - int i omega 
 The mesh is a ``Mesh3D`` (linear tetrahedra) or a ``QuadraticMesh3D`` (ten-node tetrahedra on the same
 straight-sided geometry). Density and speed of sound are positive real scalars or {region name: value};
 boundary values are constant per face tag. Matrices are exact for coefficients constant per tetrahedron
-and per face. The sparse system is solved directly. ``solve_acoustic_modes_3d`` returns the lowest
+and per face. The sparse system is solved directly, or with solver="gmres" by GMRES preconditioned with a
+shifted-Laplacian AMG V-cycle (galerkin._acoustics3d_iterative). ``solve_acoustic_modes_3d`` returns the lowest
 eigenfrequencies of the rigid or pressure-released cavity, K p = omega^2 M p.
 
 A Cartesian perfectly matched layer (``PMLBox``) can surround an inner box of the domain: outside the inner
@@ -328,7 +329,8 @@ def _tag_faces(linear, quad, tags, name):
 
 
 def solve_acoustic_pressure_3d(mesh, *, frequency, mass_density, speed_of_sound, prescribed_acoustic_pressure=None,
-                               outward_normal_velocity=None, specific_acoustic_impedance=None, pml=None):
+                               outward_normal_velocity=None, specific_acoustic_impedance=None, pml=None,
+                               solver="direct", relative_tolerance=1e-10):
     """Complex pressure amplitude of a driven acoustic field (exp(-i omega t)).
 
     frequency (Hz, > 0); mass_density (kg/m^3) and speed_of_sound (m/s): positive real scalars or
@@ -336,8 +338,18 @@ def solve_acoustic_pressure_3d(mesh, *, frequency, mass_density, speed_of_sound,
     specific_acoustic_impedance (Pa s/m, nonzero): {exterior face tag: complex value}. A tag appears in
     at most one of the three. Untagged faces are rigid. pml: an optional ``PMLBox``; no tagged face may
     lie in its layer, except a velocity face crossing layers tangential to it, whose load is weighted by the
-    tangential stretchings s_t1 s_t2. Returns an AcousticPressure3DResult.
+    tangential stretchings s_t1 s_t2. solver: "direct" (sparse LU, the default) or "gmres" (right-preconditioned
+    GMRES with one PyAMG V-cycle on K - (1 + i) omega^2 M - i omega B_Z; needs the optional PyAMG extra, otherwise
+    galerkin's AMGUnavailableError); relative_tolerance (0 < value < 1, "gmres" only): the result is accepted when
+    ||b - A x|| <= relative_tolerance ||b||, refused otherwise (the frequency may be near a resonance). Returns an
+    AcousticPressure3DResult.
     """
+    if not isinstance(solver, str) or solver not in ("direct", "gmres"):
+        raise ValueError(f"solver must be 'direct' or 'gmres', not {solver!r}")
+    refuse_text("relative_tolerance", relative_tolerance)
+    tolerance = float(relative_tolerance)
+    if not 0 < tolerance < 1:
+        raise ValueError("relative_tolerance must lie strictly between 0 and 1")
     linear, quad, order = _space(mesh)
     f = _positive(frequency, "frequency")
     omega = 2.0 * np.pi * f
@@ -392,6 +404,18 @@ def solve_acoustic_pressure_3d(mesh, *, frequency, mass_density, speed_of_sound,
         fixed[nodes] = True
     free = np.flatnonzero(~fixed)
     rhs = rhs - system @ p
+    if solver == "gmres":
+        from . import _acoustics3d_iterative as iterative
+        blocks = [mat.tocsr()[free][:, free] for mat in (system, k_mat, m_mat, b_imp)]
+        sol = iterative.solve(*blocks[:3], blocks[3], omega, rhs[free], tolerance)
+        residual = iterative.LAST["residual"]
+        if not np.all(np.isfinite(sol)) or residual > tolerance:
+            raise ValueError(f"GMRES stopped after {iterative.LAST['iterations']} iterations at a relative residual "
+                             f"of {residual:.3e}, above relative_tolerance ({tolerance:.1e}); the frequency may be "
+                             "near a resonance: use solver=\"direct\"")
+        p[free] = sol
+        p.flags.writeable = False
+        return AcousticPressure3DResult(acoustic_pressure=p)
     try:
         lu = splu(system[free][:, free].tocsc())
     except RuntimeError as exc:
