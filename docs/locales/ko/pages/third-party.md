@@ -134,7 +134,7 @@ Python 사이트, 고객 납품물)을 배포하기 전에는 재배포 체크�
 | `rpds-py` | referencing | MIT |
 | `cryptography` | pyjwt (`crypto`) | Apache-2.0 OR BSD-3-Clause |
 | `cffi` (MIT-0), `pycparser` (BSD-3-Clause) | cryptography | [CI 도구](#ci-도구) 참고 |
-| `pywin32` | mcp, Windows에서만 | PSF-2.0 |
+| `pywin32` | mcp, Windows에서만 | BSD-3-Clause AND Python-2.0 AND MIT(메타데이터: PSF). 묶인 구성 요소는 아래 |
 | `jax`, `jaxlib` | `galerkin[jax]`(`>=0.12.0.1`) | Apache-2.0 |
 | `ml-dtypes` | jax | Apache-2.0 |
 | `opt-einsum` | jax | MIT |
@@ -152,7 +152,9 @@ crate를 정적으로 링크하며, 휠에는 자기 MIT 라이선스만 들어 
 `simcase[mcp]`는 [simcase MCP 서버](packages/simcase/mcp_server.md)의 의존성입니다. 이 SDK는 stdio 서버가 쓰지 않는 HTTP 묶음
 (`httpx2`, `sse-starlette`, `pyjwt`, 위 Studio 행의 `starlette`, `uvicorn`)도 함께 설치합니다.
 CI는 `mcp` 2.3.0을 고정하고 Linux 작업(소스 시험과 설치된 휠 시험)에서만 이 extra를 설치합니다. macOS·Windows 작업은
-설치하지 않으므로 `pywin32`는 목록에 없고 그 휠은 감사하지 않습니다.
+설치하지 않습니다. `pywin32`(Windows에서만)는 311·312 휠을 손으로 검토해 목록에 넣었지만,
+CI 작업이 설치하지 않으므로 자동 검사는 덮지 않습니다. 그 휠에는 OpenPhysics도 MCP SDK도
+가져오지 않는 순수 Python 패키지 `adodbapi`(LGPL-2.1-or-later)도 들어 있습니다.
 
 CI는 `torch`의 CPU 빌드를 `download.pytorch.org/whl/cpu`에서 설치하고, 묶인 라이브러리도 그 휠
 기준으로 기록합니다. Linux의 PyPI `torch` 휠은 대신 NVIDIA CUDA 패키지(`cuda-toolkit`,
@@ -263,6 +265,12 @@ numpy·scipy·shapely는 cp313부터 cp315까지의 휠도 올립니다.
 | `pillow` | libjpeg-turbo, libpng, libtiff, libwebp(sharpyuv·mux·demux 포함), OpenJPEG, Little CMS, libavif(aom·dav1d·libyuv 포함), Brotli, liblzma, zstd(Linux) 또는 zlib-ng(macOS), FreeType, HarfBuzz, libxcb, libXau | 휠 고지에 따르면 허용형. FreeType은 FTL OR GPL-2.0-or-later이고 FTL로 사용 | Linux(`pillow.libs/`)와 macOS(`PIL/.dylibs/`)는 공유 라이브러리 18개, Windows는 정적 링크. xz 항목의 LGPL·GPL 문구는 들어 있지 않은 명령줄 도구에 해당함. 묶인 liblzma(xz 5.8.4)는 상류 기준 0BSD이고, 고지에는 예전 public domain 문구가 남아 있음. FriBiDi(LGPL)는 들어 있지 않고, 시스템에 있을 때만 Pillow가 실행 중에 로드함 |
 | `pydantic-core` | Rust crate(pyo3, regex, serde_json, icu_normalizer 등) | MIT, Apache-2.0, Unlicense OR MIT, Unicode-3.0 | 정적 링크. 휠에는 pydantic-core 자신의 라이선스만 있음 |
 | `rpds-py` | Rust crate(rpds, archery, pyo3, triomphe 등) | MIT, MIT OR Apache-2.0 | 정적 링크. 휠에는 rpds-py 자신의 라이선스와 SBOM만 있음 |
+| `pywin32` | 자체 DLL(`pythoncom3*.dll`, `pywintypes3*.dll`, `perfmondata.dll`) | BSD-3-Clause | Windows에서만. 확장 모듈이 불러오는 별도 DLL |
+| `pywin32` | `PyISAPI_loader.dll`(IIS용 ISAPI 로더) | LicenseRef-pywin32-isapi | Windows에서만. 저작권 Blackdog Software, 별도 라이선스 문서 없음. OpenPhysics는 불러오지 않음 |
+| `pywin32` | Scintilla(`scintilla.dll`) | LicenseRef-Scintilla(HPND 형식 고지) | Windows에서만. Pythonwin 편집기. 고지는 312에 있고 311에는 없음 |
+| `pywin32` | Microsoft MFC 런타임(`mfc140u.dll`) | LicenseRef-MSVC-Redistributable | Windows에서만. 311 휠에만 있음. Pythonwin이 불러옴 |
+| `pywin32` | MAPIStubLibrary | MIT | Windows에서만. mapi 확장 모듈에 정적 링크 |
+| `pywin32` | `adodbapi`(순수 Python) | LGPL-2.1-or-later | Windows에서만. OpenPhysics도 MCP SDK도 가져오지 않음 |
 | `pyyaml` | libyaml | MIT | `_yaml`에 정적으로 링크 |
 | `pip` | certifi CA 묶음 | MPL-2.0 | 함께 넣어 둔 데이터 파일, 수정 없이 사용 |
 | | Windows 런처 실행 파일(`pip/_vendor/distlib/t*.exe`, `w*.exe`) | BSD-2-Clause(distlib `PC/launcher.c`) | 모든 OS에 설치되고 Windows에서만 실행됨. C 런타임 DLL을 import하지 않음. 휠에는 distlib의 PSF-2.0 라이선스 문서만 있고 런처의 BSD 고지는 없음 |
