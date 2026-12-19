@@ -6,12 +6,30 @@ studio_session_fixtures/model3d-elasticity-run-record.json and model3d-modes-run
 /record of Studio's card 1 with Structure and with Natural frequencies (studio_structure3d_fixtures.py),
 with the run id replaced. This test runs both documents through the route and asserts that each
 fixture equals the fresh record, the run ids aside, so a fixture is never regenerated silently.
+
+Post hoc (2026-12-19, after the first Linux CI run on another OpenBLAS kernel): the comparison was exact
+for every value. The fixtures were made with OpenBLAS's SkylakeX kernel; with its Haswell kernel the
+elastic and eigen solves round differently, and the records then differ at the 11th to 13th significant
+digit. Measured over OpenBLAS's SkylakeX, Haswell, Sandybridge, Nehalem and Prescott kernels (one
+thread): at most 9.2e-13 of its scale for a solve result, and 1.5e-8 of the largest entry for the float32
+mode shapes (8 of 13,908 entries differ under Haswell). Since then:
+
+- exact: every key, list length, string, integer and boolean; every float of the document and the mesh
+  block; every base64 array that is not a solve result (positions, indices, faces, regions);
+- a solve-derived float of ``values`` or ``surface``: |a - b| <= 1e-9 * max(|a|, |b|, S), with S the
+  size of the quantity it belongs to (a vector component: the vector's length; the force imbalance:
+  the largest reaction force; a relative residual: 1, as it is already relative). 1e-9 is about 1,100
+  times the largest kernel difference measured;
+- a solve-derived float32 array (``values``, ``displacement``, ``von_mises_stress``, ``mode_shapes``),
+  decoded: max |a - b| <= 1e-6 * max |b|, about 17 float32 steps of the largest entry.
 """
-import copy
+import base64
 import json
+import math
 import time
 from pathlib import Path
 
+import numpy as np
 import pytest
 
 pytest.importorskip("fastapi", reason="the studio extra is not installed")
@@ -52,6 +70,59 @@ def test_the_fixture_is_the_route_s_record(client, name):
     assert status["status"] == "done", status["error"]
     fresh = fx.rename(json.loads(client.get(f"/api/model3d/runs/{rid}/record").text), run_id)
     kept = json.loads((FIXTURES / name).read_text(encoding="utf-8"))
-    canonical = lambda r: json.dumps(copy.deepcopy(r), sort_keys=True, separators=(",", ":"))  # noqa: E731
-    print(f"{name}: {len(canonical(kept))} bytes, equal {canonical(fresh) == canonical(kept)}")
-    assert canonical(fresh) == canonical(kept)
+    problems, worst = [], {"f64": 0.0, "f32": 0.0}
+    _compare(fresh, kept, "", kept, problems, worst)
+    print(f"{name}: exact apart from solve rounding {not problems}; largest solve difference "
+          f"{worst['f64']:.3g} (float64, of its scale), {worst['f32']:.3g} (float32 arrays, of their largest entry)")
+    assert problems == [], problems[:10]
+
+
+#: the float32 arrays of a record's surface that hold a solve result (the others are mesh data)
+SOLVED_ARRAYS = {"values", "displacement", "von_mises_stress", "mode_shapes"}
+F64, F32 = 1e-9, 1e-6
+
+
+def _scale(path: str, record: dict) -> float:
+    """The size of the quantity a solve-derived float belongs to (see the module docstring)."""
+    if path.endswith("relative_residual"):
+        return 1.0
+    if ".force_imbalance." in path:
+        return max(math.hypot(*f["value"]) for f in record["values"].get("reaction_force_by_support", {}).values())
+    return 0.0
+
+
+def _compare(a, b, path, record, problems, worst, vector=None):
+    if type(a) is not type(b):
+        problems.append((path, "type", type(a).__name__, type(b).__name__))
+    elif isinstance(a, dict):
+        if set(a) != set(b):
+            problems.append((path, "keys", sorted(set(a) ^ set(b))))
+            return
+        for k in a:
+            _compare(a[k], b[k], f"{path}.{k}", record, problems, worst)
+    elif isinstance(a, list):
+        if len(a) != len(b):
+            problems.append((path, "length", len(a), len(b)))
+            return
+        size = math.hypot(*b) if b and all(isinstance(v, float) for v in b) else None
+        for i, (x, y) in enumerate(zip(a, b)):
+            _compare(x, y, f"{path}[{i}]", record, problems, worst, vector=size)
+    elif isinstance(a, float) and path.startswith((".values.", ".surface.")) and not path.startswith(".values.mesh."):
+        scale = max(abs(a), abs(b), vector or 0.0, _scale(path, record))
+        error = abs(a - b) / scale if scale else 0.0
+        worst["f64"] = max(worst["f64"], error)
+        if error > F64:
+            problems.append((path, "float64", a, b, error))
+    elif isinstance(a, str) and path.rsplit(".", 1)[-1] in SOLVED_ARRAYS and path.startswith(".surface."):
+        x = np.frombuffer(base64.b64decode(a), dtype="<f4").astype(np.float64)
+        y = np.frombuffer(base64.b64decode(b), dtype="<f4").astype(np.float64)
+        if x.shape != y.shape:
+            problems.append((path, "shape", x.shape, y.shape))
+            return
+        top = float(np.abs(y).max(initial=0.0))
+        error = float(np.abs(x - y).max(initial=0.0)) / top if top else float(np.abs(x - y).max(initial=0.0))
+        worst["f32"] = max(worst["f32"], error)
+        if error > F32:
+            problems.append((path, "float32", error))
+    elif a != b:
+        problems.append((path, "value", str(a)[:60], str(b)[:60]))
