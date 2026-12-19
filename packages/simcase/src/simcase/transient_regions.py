@@ -11,7 +11,6 @@ solves it and the result carries its own identifiers with the full-revolution va
 their plain names (``generated_heat_rate`` in W, ``stored_heat`` in J,
 ``thermal_energy_functional`` in J K). See docs/packages/simcase/thermal_regions2d.md.
 """
-import copy
 from dataclasses import dataclass, field
 import time
 
@@ -266,8 +265,7 @@ class TransientRegionRunResult(TransientThermalRunResult):
             'regions': {r: {'material': self.region_materials[r], 'triangles': int(np.sum(regions == i)),
                             self._area: vo(float(area[regions == i].sum()), self._area)}
                         for i, r in enumerate(self.region_names)},
-            'materials': {m: {key: vo(v, key) if isinstance(v, (int, float)) and not isinstance(v, bool)
-                              else copy.deepcopy(v) for key, v in spec.items()} for m, spec in materials.items()},
+            'materials': results_common.material_summary(materials),
             'mesh': {'nodes': len(nodes), 'triangles': len(tri)},
             'study': {'type': 'transient', 'time': ta(times.tolist(), 'time')}}
         heat_source = p.get('heat_source_density')

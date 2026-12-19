@@ -339,8 +339,7 @@ class TransientThermoelastic3DRunResult:
                                                                                self.timings["solve"])),
                        **results_common.field_maps(fields)})
         materials = doc.si["materials"]
-        result["materials"] = {m: {key: vo(v, key) if isinstance(v, (int, float)) and not isinstance(v, bool)
-                                   else copy.deepcopy(v) for key, v in spec.items()} for m, spec in materials.items()}
+        result["materials"] = results_common.material_summary(materials)
         result["prescribed_nodes"] = len(arrays["thermal_prescribed_node_ids"])
         result["stress_free_temperature"] = vo(p["stress_free_temperature"], "stress_free_temperature")
         result["supports"] = dict(p["supports"])
