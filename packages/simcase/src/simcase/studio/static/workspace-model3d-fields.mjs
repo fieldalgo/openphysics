@@ -10,6 +10,7 @@ import {terminalLabels} from './workspace-model3d-joule.mjs';
 import {QUANTITIES as STRESS_QUANTITIES} from './workspace-model3d-stress.mjs';
 import {QUANTITIES as STRUCTURE_QUANTITIES} from './workspace-model3d-structure.mjs';
 import {QUANTITIES as MODES_QUANTITIES} from './workspace-model3d-modes.mjs';
+import {QUANTITIES as NONLINEAR_QUANTITIES} from './workspace-model3d-nonlinear.mjs';
 
 export const QUANTITIES=Object.freeze([
  {field:'temperature',label:'Temperature',unit:'K',title:'Surface temperature'},
@@ -19,7 +20,8 @@ export const QUANTITIES=Object.freeze([
 /** The quantities of a run record's kind, keyed by its record format (a later kind adds its row). */
 const QUANTITIES_OF=Object.freeze({'joule-steady3d-run-v1':QUANTITIES,
  'mechanics-thermoelastic3d-run-v1':STRESS_QUANTITIES,   // S1 (workspace-model3d-stress.mjs draws its surfaces)
- 'mechanics-elasticity3d-run-v1':STRUCTURE_QUANTITIES,'mechanics-modes3d-run-v1':MODES_QUANTITIES});   // E1, M1
+ 'mechanics-elasticity3d-run-v1':STRUCTURE_QUANTITIES,'mechanics-modes3d-run-v1':MODES_QUANTITIES,   // E1, M1
+ ...NONLINEAR_QUANTITIES});   // N1
 export const quantitiesOf=record=>QUANTITIES_OF[record?.result]||QUANTITIES.slice(0,1);
 export const NO_JOULE_MAP='Recompute this run to show its Joule heat density.';
 const TRIANGLES=new Set(['current_density_magnitude','joule_power_density']);

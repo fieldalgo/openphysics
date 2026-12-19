@@ -544,6 +544,35 @@ kept mesh as the other kinds. None has a temperature: Studio writes its one phys
   `load_factors`, a pair with two masters). A path past the limit load ends the run in the engine's
   words, with its path (`physics.<name>.load_factors`); no result is kept.
 
+#### On the screen (contact, plasticity, large deformation)
+
+The heat page also has **Add Contact**, **Add Plasticity** and **Add Large deformation**. Each
+replaces the model's physics entry at `physics.solid` with a notice that Undo answers, as Structure
+does; Contact starts with no pair, Plasticity with the load factors `[1]`, Large deformation with
+10 load steps.
+
+- **Tree.** *Contact (3D)*, *Plasticity (3D)* or *Large deformation (3D)*, with the material
+  (*Elastic material*, or *Elastic-plastic material* with σy and the hardening moduli), *Fixed n* and
+  *Roller n*, *Prescribed displacement n*, and *Contact pair* rows or the *Load factors* or *Load
+  steps* row. A row the check refuses is marked.
+- **Setup.** A support or a prescribed displacement (x, y and z, each optional, as lengths) on a
+  boundary name; a contact pair against a master boundary or a rigid plane (point, normal and its
+  displacement); the load factors as a list ("0.25, 0.5, 1"; Large deformation: increasing from
+  above 0 to 1) or the load steps (1 to 200); each material's yield stress and hardening moduli. A
+  value outside the form is refused in named words before the document changes.
+- **Run.** The deformed surface at a named scale, coloured by the kind's own field (the default),
+  |u|, its components, the von Mises stress or a stress component. Plasticity and Large deformation
+  have a **Load step** menu and a table of the steps (load factor, Newton updates, and the largest
+  equivalent plastic strain or the strain energy). A field kept at the end of the path only shows
+  |u| at an earlier step, with a note. The colour bar names a dimensionless quantity *1
+  (dimensionless)*. The values: Structure's rows, and the pairs' contact force, area, largest
+  pressure and active nodes, the yielded tetrahedra, or the stretch, volume ratio and strain energy.
+  The probe answers at the shown step.
+- **Projects.** The three kinds are version 2 sessions; a Studio before them refuses the file in its
+  own words. Compare takes a pair of one kind and refuses a mixed pair.
+- **Words.** The three kinds' screen words are in English and Korean tables with the same keys; the
+  screen shows the English ones.
+
 ## Cylinders and spheres
 
 A `3d` component whose cylinders or spheres are in one of meshloom's builder shapes (C4 a via
@@ -799,6 +828,7 @@ Pre-registered (fixed before measuring; never loosened):
 | C3 (contact) | a block on a rigid plane; two bodies in series across a gap, closed and open | the contact pressure at the slave nodes against E δ / L and (d − g0)/(h/E1 + h/E2), 0 elsewhere; no contact when the gap stays open: ≤ 1e-6 relative; exactly 0 | 1.0 MPa exactly; 1.3333334e9 Pa (float32) against 1.3333333e9 Pa; open: all 0 | same |
 | S1–S3, C1, R1–R5 | load steps, the kinds' own fields, the shared kept mesh, the refusals | every step's surface is its history row; end-only fields refused at other steps; triangle fields are their tetrahedron's; one mesh for four runs; the words, codes and paths: equal; as written | all hold | same |
 | N1f (records) | the three nonlinear record fixtures against fresh route records | exact apart from solve results; float64 within 1e-9 of its scale; float32 arrays within 1e-6 of their largest entry: as written | 3/3 under OpenBLAS SkylakeX, Haswell, Sandybridge, Nehalem and Prescott (largest float64 difference 2.8e-14) | `tests/simcase/test_studio_nonlinear3d_fixtures.py` |
+| K1–K9 (nonlinear screen) | the nonlinear module, the session, recovery and Compare with the three record fixtures | add then remove gives the document back; the setters write the engine's keys and refuse in named words; version 2 digests equal and a Studio before this change refuses; the surfaces are the record's; words in English and Korean | 8/8 | `studio_model3d_nonlinear.cjs` |
 | M2 (frequencies) | axial bar 100 × 5 × 5 mm, ν 0, ρ 7850 kg/m³, x0 fixed, side rollers, 2.5 mm, 2 modes | f1 within 5e-3 and f2 within 1e-2 of (2n − 1)c/4L; both modes axial (x share ≥ 0.99); mass within 1e-12; residuals ≤ 1e-6 | 2.24e-5, 2.01e-4; 1.0, 1.0; 2.2e-16; 6.4e-13, 7.7e-14 (1,934 tetrahedra) | same |
 | C1, R1–R11 (structure, frequencies) | one mesh for a structure and a modes run; every refusal of the two kinds | the mesh reused; each refusal in its words, code and path, nothing started before the mesh step, no solve after it | met; for `mode_count` "six" the engine's code is `E-UNIT-UNKNOWN`, not the `E-DOMAIN` or `E-CONTRACT` registered | same |
 | K1–K9 (screen) | the Structure and Natural frequencies modules, the session, recovery and Compare with the route's records | add/remove and switching keep the document; version 2 digests equal and an older Studio refuses; the surfaces are the record's; words in English and Korean | 15/15 | `studio_model3d_structure.cjs`, `studio_model3d_modes.cjs` |
