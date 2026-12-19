@@ -14,7 +14,7 @@ normal of the fluid.
 
 - `solve_acoustic_pressure_3d(mesh, *, frequency, mass_density, speed_of_sound,
   prescribed_acoustic_pressure=None, outward_normal_velocity=None,
-  specific_acoustic_impedance=None, pml=None)` returns
+  specific_acoustic_impedance=None, pml=None, solver="direct", relative_tolerance=1e-10)` returns
   `AcousticPressure3DResult.acoustic_pressure`, an (N,) complex array on every node of
   the mesh's space.
 - `solve_acoustic_modes_3d(mesh, *, mass_density, speed_of_sound, mode_count=1,
@@ -52,6 +52,18 @@ independent of the tangential coordinates stays a solution.
 A lossless system that is exactly singular, for example when the frequency is a
 resonance, is refused with "singular acoustic system". The test is a LU pivot at
 rounding level.
+
+`solver="gmres"` replaces the sparse LU by right-preconditioned restarted GMRES (restart 300, at most 3,000
+iterations, zero start) on the free block. The preconditioner is one PyAMG smoothed-aggregation V-cycle for complex
+symmetric matrices (every option explicit, no random draw) on the shifted operator
+K − (1 + i) ω² M − iω B_Z, built from the system's own K and M (with the PML stretching when there is one); the
+imaginary part of the shift has the sign of the boundary damping. The result is accepted when the recomputed
+residual ‖b − A x‖ ≤ `relative_tolerance` ‖b‖ (default 1e-10); otherwise a ValueError names the iterations and the
+residual and suggests the direct solve, since a frequency near a resonance of a closed cavity is the usual cause.
+It needs the optional PyAMG extra (`pip install "galerkin[amg]"`), otherwise `AMGUnavailableError`. It has no size
+limit; the largest size measured is in [Validation](#iterative-solver-gmres). The iteration count grows with the
+frequency (about four times per doubling of the wavelengths across the domain) and does not converge in 3,000
+iterations at 8 wavelengths across a room at 10 elements per wavelength, where the direct solve is the choice.
 
 ## Discretization
 
@@ -213,7 +225,22 @@ backward-stable LU leaves a backward error near n ε, and ARPACK at machine-prec
 eigen-residual of the same order. The file also runs in CI with OpenBLAS forced to the Haswell and
 Sandybridge kernels (met there by hand too: at most 1.2e-16 and 4.3e-15).
 
-## Limits
+## Iterative solver (GMRES)
+
+`solver="gmres"` was registered before its code (A1–A6). Linux container, 4 vCPUs, 15 GiB, one BLAS thread, a
+fresh process per measured run; probes before the registration chose the shift and are not counted. Room R is
+2 × 1.5 × 1 m with a velocity patch on x0 (0.6 ≤ y ≤ 0.9, 0.35 ≤ z ≤ 0.65), Z = 2ρc on z1 and rigid elsewhere.
+Tests: `tests/galerkin/test_acoustics3d_gmres.py` (A1, A5, A6 and the refusals); A2–A4 are study runs.
+
+| Check | Gate | Measured |
+|---|---|---|
+| A1 against the direct solve: tube with impedance end (P1, P2), rigid box 1 × 0.7 × 0.5 driven by a patch at 0.8 f₁ and between modes 5 and 6 (P1, P2), room R at 2 wavelengths (P1, P2), PML monopole | relative 2-norm difference ≤ 1e-8 | ≤ 2.0e-10, 20–92 iterations |
+| A2 mesh dependence, room R at 3 wavelengths across x | iterations per halving of h ≤ 1.5 | P1 (8, 16, 32 elements per wavelength): 137, 151, 192 — 1.10, 1.27, met. P2 (4, 8, 16): 194, 261, 424 — 1.35, then **1.62: registered, not met** |
+| A3 frequency dependence, room R, P1, 10 elements per wavelength | converges within the cap up to 4 wavelengths | 1, 2, 4 wavelengths: 25, 63, 241 iterations, met; 8 wavelengths: not converged in 3,000 (residual 5.4e-6, reported) |
+| A4 size: tube, P1, 1,632,765 nodes | 13 GiB, 1,800 s, residual ≤ 1e-10, L∞ order against the plane wave ≥ 1.8 from the mesh with twice the spacing | 217 s, 9.31 GiB (mostly the 300 GMRES basis vectors), 116 iterations, residual 9.4e-11; L∞ error 6.6e-3 of ρc against 2.6e-2 on 210,743 nodes: order 2.00 — met |
+| A5 no shift, room R, P1, 3 wavelengths, 16 per wavelength | ≥ 2 times the iterations or no convergence | not converged in 3,000 (residual 1.6) against 151, met |
+| A6 rigid box driven at 1 + 1e-7 times its first non-zero discrete eigenfrequency | ValueError | refused: residual 1.6e-8 after 307 iterations, met |
+
 
 - Straight-sided geometry only: P2 on a curved boundary is limited by the O(h²)
   geometry error.
@@ -227,4 +254,5 @@ Sandybridge kernels (met there by hand too: at most 1.2e-16 and 4.3e-15).
 - The PML is a Cartesian box with a quadratic σ profile; the modes solver takes no PML.
   Layer tetrahedra are integrated with a degree-5 rule, not exactly.
 - No flow, viscous or thermal losses; no time domain; no structural coupling.
-- The direct solve limits the problem size. No iterative path is offered.
+- The direct solve limits the problem size. `solver="gmres"` reaches larger systems (1,632,765 P1 nodes measured in 9.3 GiB), but its iteration
+  count grows with the frequency and, for P2, faster than registered with the mesh (A2).
