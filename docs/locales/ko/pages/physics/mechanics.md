@@ -14,6 +14,7 @@
 - [랜덤 기저 가속도에 대한 응답 PSD와 RMS](../packages/galerkin/random_vibration3d.md)
 - [전류가 흐르는 도체의 3D 열응력 계산](../packages/galerkin/electrothermomechanical_3d.md)
 - [3D 히터를 켜고 끌 때의 열응력 추적](../packages/galerkin/transient_heater_3d.md)
+- [응력 이력의 피로 수명: rainflow 세기와 Miner 손상](../packages/galerkin/fatigue.md)
 
 - [첫 열탄성 해석: 열전도에서 역학으로](../packages/galerkin/thermoelastic_tutorial.md)
 

@@ -1253,7 +1253,8 @@ PHASE3_L3_OUTPUT_ONLY = {"electric_flux_density": "C/m^2", "applied_charge_per_d
 #: still checked. resonant_frequency and wavenumber_squared gain theirs in L3 commit 12b0.
 OUTPUT_AND_API = ("unnormalized_electric_field", "unnormalized_electric_field_line_integral", "resonant_frequency",
                   "wavenumber_squared", "magnetic_field",       # magnetic_field: the H column of a BHCurve table
-                  "surface_charge_density")                     # also a boundary charge load of galerkin.piezoelectric
+                  "surface_charge_density",                     # also a boundary charge load of galerkin.piezoelectric
+                  "plastic_strain")                             # also the history of galerkin.fatigue.coffin_manson_damage
 # The registry addition of L3 commit 11d0 (spec rule R(3), map M3 Q18's first name): the fiber core and
 # scattering cylinder radii.
 PHASE3_L3_RADIUS_MENUS = {"radius": L_MENU}
@@ -1319,6 +1320,11 @@ HYPERELASTICITY_DOCUMENT_OUTPUT_ONLY = {"deformation_gradient": "1", "volume_rat
 HYPERELASTICITY_DOCUMENT_MENUS = {"load_step_count": ("1",)}
 # The registry addition of galerkin.hyperelasticity3d's compressible Mooney-Rivlin model (an api input).
 HYPERELASTIC_MODEL_MENUS = {"c01_fraction": ("1",)}
+# The registry additions of galerkin.fatigue (api inputs of the Basquin and Coffin-Manson damage sums).
+FATIGUE_MENUS = {"fatigue_strength_coefficient": ("Pa", "kPa", "MPa", "GPa", "psi", "ksi"),
+                 "fatigue_strength_exponent": ("1",), "fatigue_ductility_coefficient": ("1",),
+                 "fatigue_ductility_exponent": ("1",),
+                 "ultimate_tensile_strength": ("Pa", "kPa", "MPa", "GPa", "psi", "ksi")}
 # The registry addition of simcase's mechanics.contact3d documents: the contact outputs and the normal of a rigid
 # plane (a document key); gap gains the result place.
 CONTACT_DOCUMENT_OUTPUT_ONLY = {"contact_pressure": "Pa", "contact_force": "N", "contact_area": "m^2"}
@@ -1449,7 +1455,7 @@ def test_r11_every_menu_equals_the_design_table():
               PHASE_CHANGE_MENUS, PHASE_CHANGE_OUTPUT_ONLY, RANDOM_VIBRATION_MENUS, STRESS_OPTIC_MENUS,
               COHESIVE_MENUS, PLASTICITY_DOCUMENT_OUTPUT_ONLY, PLASTICITY_DOCUMENT_MENUS,
               HYPERELASTICITY_DOCUMENT_OUTPUT_ONLY, HYPERELASTICITY_DOCUMENT_MENUS, CONTACT_DOCUMENT_OUTPUT_ONLY,
-              CONTACT_DOCUMENT_MENUS, HYPERELASTIC_MODEL_MENUS)
+              CONTACT_DOCUMENT_MENUS, HYPERELASTIC_MODEL_MENUS, FATIGUE_MENUS)
     assert set().union(*tables) == set(BASES) and sum(len(t) for t in tables) == len(BASES)
     for base, menu in {**DESIGN_MENUS, **PHASE2_MENUS, **PHASE3_MENUS, **PHASE3_L3_MENUS,
                        **PHASE3_L3_RADIUS_MENUS, **GROUP_INDEX_MENUS, **PML_SEARCH_MENUS, **MAGNETOSTATICS_MENUS,
@@ -1462,7 +1468,7 @@ def test_r11_every_menu_equals_the_design_table():
                        **PHASE_CHANGE_MENUS, **RANDOM_VIBRATION_MENUS, **STRESS_OPTIC_MENUS,
                        **COHESIVE_MENUS, **PLASTICITY_DOCUMENT_MENUS,
                        **HYPERELASTICITY_DOCUMENT_MENUS, **CONTACT_DOCUMENT_MENUS,
-                       **HYPERELASTIC_MODEL_MENUS}.items():
+                       **HYPERELASTIC_MODEL_MENUS, **FATIGUE_MENUS}.items():
         want = menu + ((CANONICAL_ADDED[base],) if base in CANONICAL_ADDED else ())
         assert units.menu(base) == want, (base, units.menu(base), want)
     for base, unit in CANONICAL_ADDED.items():
@@ -1863,7 +1869,12 @@ def test_p2_names_are_legal_with_their_unit_and_places():
     assert units.quantity("gap").places == ("api", "result")
     # galerkin.hyperelasticity3d's MooneyRivlin adds c01_fraction (api): 453 and 603 until then.
     assert units.quantity("c01_fraction").places == ("api",) and units.quantity("c01_fraction").kind == "fraction"
-    assert len(units._ENTRIES) == 454 and len(names) == 604
+    # galerkin.fatigue adds fatigue_strength_coefficient, fatigue_strength_exponent, fatigue_ductility_coefficient,
+    # fatigue_ductility_exponent and ultimate_tensile_strength (api), and the api place of plastic_strain: 454 and
+    # 604 until then.
+    assert units.quantity("plastic_strain").places == ("api", "result")
+    assert units.quantity("fatigue_strength_exponent").domain == {"max_exclusive": "0"}
+    assert len(units._ENTRIES) == 459 and len(names) == 609
 
 
 P3_L2_NAMES = {  # name: (canonical unit, places) for every name L2 commit 5 of the galerkin step makes legal

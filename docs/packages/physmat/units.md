@@ -411,6 +411,9 @@ Selected menus:
 | `creep_stress_scale` (Garofalo α) | 1/Pa | `1/Pa 1/MPa` |
 | `creep_stress_exponent` (Garofalo n) | 1 | `1` |
 | `activation_energy` (Arrhenius Q) | J/mol | `J/mol kJ/mol` |
+| `fatigue_strength_coefficient`, `fatigue_strength_exponent` (Basquin σ_f′ > 0 and b < 0 of [fatigue damage](../galerkin/fatigue.md)) | Pa, 1 | `Pa kPa MPa GPa psi ksi`, `1` |
+| `fatigue_ductility_coefficient`, `fatigue_ductility_exponent` (Coffin–Manson ε_f′ > 0 and c < 0) | 1 | `1` |
+| `ultimate_tensile_strength` (S_u > 0 of the Goodman and Gerber corrections) | Pa | `Pa kPa MPa GPa psi ksi` |
 | `turn_count` (turns of a stranded coil; a count > 0) | 1 | a bare whole number |
 | `outside_distance_limit` (how far a point may lie outside its body's source mesh in a [field transfer](../galerkin/coupling.md#transfer-between-tetrahedral-meshes); at least 0) | m | `pm nm Angstrom um mm cm m km in mil` |
 | `volumetric_latent_heat` (latent heat of melting per unit volume, ρL, for [phase change](../galerkin/phase_change.md); at least 0) | J/m^3 | `J/m^3 MJ/m^3` |

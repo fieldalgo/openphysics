@@ -85,6 +85,7 @@ references and fixed thresholds.
 | 3D structural modes | `galerkin.structural_modes3d.solve_structural_modes_3d` | [Contract and cantilever verification](structural_modes3d.md) | |
 | 3D harmonic structural response | `galerkin.structural_harmonic3d.solve_structural_harmonic_3d` | [Contract and verification](structural_harmonic3d.md) | |
 | 3D random base vibration | `galerkin.random_vibration3d.solve_random_vibration_3d` | [Contract and verification](random_vibration3d.md) | [Beam on a shaker](../../../examples/galerkin/cantilever_random_vibration_3d.py) |
+| Fatigue life from a stress or plastic-strain history (post-processing): rainflow counting (ASTM E1049 3-point), Basquin S–N or Coffin–Manson low-cycle damage with Miner's sum, Goodman, Gerber or SWT mean stress correction, signed scalar reductions of stress tensors | `galerkin.fatigue.rainflow_count`, `basquin_damage`, `coffin_manson_damage`, `equivalent_stress` | [Contract, validation and limits](fatigue.md) | — |
 | 3D transient structural response | `galerkin.structural_transient3d.solve_structural_transient_3d` | [Time histories and energy balance](structural_transient3d.md) | [Cantilever pulse and release](../../../examples/galerkin/structural_transient_3d.py) |
 | Global Cartesian boundary traction for elasticity | `galerkin.elasticity.solve_elasticity` | [Contract](elasticity_traction.md), [validation](elasticity_traction_independent_validation.md) | [elasticity_traction.py](../../../examples/galerkin/elasticity_traction.py) |
 | 2D topology optimization: minimum compliance of a plane solid with SIMP, a density filter of physical radius and the optimality-criteria update | `galerkin.topology_optimization.optimize_compliance`, `evaluate_compliance` | [Contract, validation and limits](topology_optimization.md) | — |
@@ -165,6 +166,7 @@ src/galerkin/
   _waveguide_kernels.py # Mixed edge/nodal vector mode solver, A x = -beta^2 B x (package-private; galerkin.kernels re-exports it)
   mode_overlap.py # Mode power, overlaps, normalisation, coupling efficiency, confinement (vector and scalar)
   stress_optic.py # Stress-optic (photoelastic) permittivity tensor and modes of a strained cross-section
+  fatigue.py      # Rainflow counting and Miner damage (Basquin, Coffin-Manson, mean stress corrections) of load histories
   mesh3d.py       # Mesh3D (tagged outward faces, region checks) + box_mesh (Kuhn subdivision, six tets per cube)
   assembly3d.py   # P1 tetrahedron stiffness (scalar/tensor) and mass, closed form
   edge3d.py       # Whitney edge elements on tetrahedra, all matrices closed form
