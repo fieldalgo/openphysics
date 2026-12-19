@@ -94,6 +94,10 @@ def _functions(lam, grads, pairs, faces):
     return np.stack(vals, axis=-2), np.stack(curls, axis=-2)
 
 
+#: public name of the local values and curls, for assemblies of other forms (the perfectly matched layer)
+local_functions = _functions
+
+
 class Nedelec2Space3D:
     """Global numbering of the 2 E + 2 F second-order dofs of a tetrahedral mesh."""
 

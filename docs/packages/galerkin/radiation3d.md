@@ -240,3 +240,45 @@ Reported:
 - **Cost:** M1–M2 took 287 s, M3 108 s and the reported refinement 403 s (one process,
   meshes cached between tests).
 
+## Perfectly matched layer
+
+`solve_edge_current_3d(..., pml=PMLBox(...))` uses the Cartesian layer of
+[`maxwell3d`](maxwell3d.md#perfectly-matched-layer) on Whitney edges. The equivalence surface S and its
+outer layer of tetrahedra must lie in the layer's inner box; `far_field_pattern_3d` and
+`radiated_electric_field_3d` are unchanged and do not check this. `pml=None` gives results bit-identical
+to those before the layer existed.
+
+**Validation** (registered before the layer was written). Case D in the inner box [−L/2, L/2]³ with a
+layer of d = 0.3 m on six sides, σ_max = 3c ln(10⁶)/(2d) (continuous normal-incidence reflection 1e-6),
+outer faces perfect conductors, 0.1 m cells unless stated; g = |P_in − P_rad|/P_rad with P_rad from the
+far field on S_A, as above. The baseline is the first-order condition above (g = 0.0307 and 0.0741 at
+L = 0.6 and 0.8 m). `tests/galerkin/test_radiation3d_pml.py` and `test_radiation3d_pml_mie.py` assert
+the met rows and print the others.
+
+| Id | Criterion | Gate | Result |
+|---|---|---|---|
+| P1 | g at L = 0.6, 0.8, 1.0 m | ≤ 0.0122 each; ≤ half the first-order g at 0.6, 0.8 | met: 9.98e-3, 1.16e-2, 7.07e-3 |
+| P2 | spread (max − min)/mean of P_in over L = 0.6, 0.8, 1.0 m | ≤ 5e-3 | **P2 registered, not met (2026-12-19)**: 2.17e-2 |
+| P3 | L = 0.6 m, 0.05 m cells (102 024 edges): P_in error vs 15.3743 W; g | ≤ 5e-3; ≤ half of g at 0.1 m | met: 1.07e-3; 6.52e-4 (9.98e-3 at 0.1 m) |
+| P4 | far-field error e, L = 0.6 m; vs the first-order far field | ≤ 1.0e-2; ≤ 5e-3 | met: 9.18e-3 (first-order 8.31e-3); 2.10e-3 |
+| P5 | \|P_in − P_layer\|/P_in, P_layer from the layer's quadratic form | ≤ 1e-9 | met: at most 3e-14 |
+| M1p | case M in a box with inner half side h = 0.45 m and the layer: e | ≤ 3.46e-2 | **M1p registered, not met (2026-12-19)**: 7.72e-2 |
+| M2p | σ_sca error, h = 0.45 m | ≤ 3.20e-2 | **M2p registered, not met**: 1.43e-1 |
+| M3p | h = 0.6 m: e; σ_sca error | ≤ 3.46e-2; ≤ 3.20e-2 | **M3p registered, not met**: 6.75e-2; 5.64e-2 |
+
+Reported:
+
+- P_in at L = 0.6, 0.8, 1.0 m is 15.4406, 15.1082 and 15.3916 W (errors 0.43 %, 1.7 % and 0.11 %;
+  first-order 2.5 % and 8.0 % at 0.6 and 0.8 m). The tests pin these values post hoc, not the P2 gate.
+- Layer strength, L = 0.6 m: g = 3.9e-3, 8.8e-3, 1.0e-2 and 1.1e-2 for normal-incidence targets
+  1e-2, 1e-4, 1e-6 and 1e-10.
+- Post hoc, not registered: the P_in spread stays 1.8–2.8 % for targets 1e-2 to 1e-4, and is 1.5e-2
+  and 6.5e-3 for d = 0.5 and 0.7 m, while the P_in error grows to 2.5 %. At 0.1 m cells P_in carries
+  the discretization error of the source itself, so it is a weak measure of the layer's reflection;
+  at 0.05 m cells the P_in error is 1.07e-3 (P3).
+- Case M: the far fields of h = 0.45 and 0.6 m differ by 6.0e-2, so the layer of three 0.1 m cells
+  still reflects at this mesh; the first-order sphere at R_out = 0.9 m gave 3.46e-2. Meshes 25 627 and
+  38 442 tetrahedra; order-free hashes 0b20149494c48b96 and 1cb74629ee9c1f6a (first 16 hex digits).
+- Injected defect: corners taking only the largest stretching fails P1 (g up to 5.3e-2) and P2.
+- **Cost:** with SuperLU's symmetric mode, 2 s for the 1.2 m box at 0.1 m cells (partial pivoting:
+  19 s and 3.7 times the fill); P1–P5 at 0.1 m cells about 90 s; P3 201 s; case M 26 s.

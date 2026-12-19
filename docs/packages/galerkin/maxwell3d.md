@@ -334,6 +334,53 @@ the refusals); M2 and M3 are study runs.
 The iteration count grows with the mesh, as the registration predicted (the auxiliary-space preconditioner is built
 on the definite operator, not on the indefinite one); the direct solve remains the default.
 
+## Perfectly matched layer
+
+`pml=PMLBox(...)` on `solve_time_harmonic_electric_field_3d` and `scattering_matrix_3d` (orders 1 and 2)
+adds a Cartesian perfectly matched layer around an inner box. `PMLBox` is the class of
+[`galerkin.acoustics3d`](acoustics3d.md), re-exported as `galerkin.maxwell3d.PMLBox`: beyond the inner box
+along axis j, s_j = 1 + iσ_j/ω with σ_j = σ_max (ξ/d)², and edges and corners take every stretching. The
+layer is the anisotropic medium ε = μ = Λ, Λ = diag(s_y s_z/s_x, s_x s_z/s_y, s_x s_y/s_z):
+
+- ∫ (Λ⁻¹ ∇×E)·∇×F − k0² (ΛE)·F dV in the layer; the system stays complex symmetric.
+- Tetrahedra with every vertex in the inner box keep the exact matrices; the others are integrated
+  with the Grundmann–Moeller degree-5 rule. The PML system is factored in SuperLU's symmetric mode.
+- The layer's tetrahedra must be vacuum, its outer faces are perfect conductors, and ports and
+  absorbing faces must lie in the inner box. Otherwise the call is refused.
+- `pml=None` (the default) runs the unchanged code: its results are bit-identical to those before
+  the layer existed (sha256 of nine result sets, OpenBLAS Haswell and SkylakeX).
+- Not offered: modal ports, `sweep_scattering_3d` (the layer is not affine in k0), media inside the
+  layer, and `solver="gmres"`: the layer with GMRES is refused with a ValueError, because the
+  auxiliary-space preconditioner is built from K + k0² M_|ε| without the layer and is not validated with it.
+
+A layer of thickness d at normal incidence reflects exp(−2βσ_max d/(3ω)) in the continuum; choose
+σ_max from that target.
+
+**Validation** (registered before the layer was written). Guide a × b = 0.02 × 0.01 m, TE10 at
+10 GHz (β = 138.75 1/m), meshes `box_mesh(a, b, 0.06, 2m, m, 6m)`, inner box z ≤ 0.04 m, layer
+d = 0.02 m on z1, port z0. R_c is the target continuous reflection; the continuous
+S11_c = −exp(2iβ(0.04 + d)) R_c. `tests/galerkin/test_maxwell3d_pml.py` and
+`test_crosscheck_skfem_maxwell3d_pml.py` assert every row.
+
+| Id | Criterion | Gate | Result |
+|---|---|---|---|
+| W0 | first-order absorbing end, \|S11\| vs (k0 − β)/(k0 + β) = 0.2034, m = 6 | ≤ 5e-3 | met: 0.20331 |
+| W1a | R_c = 0.1: \|\|S11\| − R_c\|/R_c, m = 6; 12 | ≤ 3e-2 | met: 2.45e-2; 6.47e-3 |
+| W1b | R_c = 0.1: \|S11 − S11_c\|/\|S11_c\|, m = 12; order 6 → 12 | ≤ 5e-2; ≥ 1.5 | met: 1.70e-2; 1.99 |
+| W2 | R_c = 1e-8: \|S11\|, m = 6; m = 12 | ≤ 1.0e-2; ≤ half of m = 6 | met: 5.92e-3; 1.48e-3 |
+| W3 | order 2: W1a at m = 3, 6; W2 at m = 3 | ≤ 3e-2; ≤ 1.0e-2 | met: 2.2e-4, 1.4e-5; 1.8e-4 |
+| W4 | order 2 / order 1 W1b error, m = 6 | ≤ 0.25 | met: 1.1e-3 |
+| X1 | stored scikit-fem 12.0.2 (BSD-3-Clause) values, W1 at m = 3 | ≤ 1e-8 | met: S11 2.7e-13, edges 6.4e-14 |
+| Y1 | max \|A − Aᵀ\|/max \|A\|, orders 1 and 2 | ≤ 1e-14 | met: 1.1e-16, 3.8e-16 |
+
+Reported: \|S11\| at m = 3, 6, 12 for R_c = 0.1 is 0.0924, 0.0976, 0.0994; for R_c = 1e-8 (the
+discrete reflection of a steep layer) 2.3e-2, 5.9e-3, 1.5e-3, falling as h². The X1 record solves the
+same stretched form with scikit-fem's own assembly and the same quadrature points.
+
+Injected defects, each run once and not committed: a flipped sign of σ (W1a 97), Λ in the curl term
+(W1a 1.03) and an unstretched mass term (W1a 11.4) all fail W1a and W2; the default path assembled
+through the layer code with no layer changes the B0 hashes.
+
 ## Limits
 
 - Edge elements of order 1 and 2 on straight-sided tetrahedra only; no curved geometry.
@@ -345,7 +392,8 @@ on the definite operator, not on the indefinite one); the direct solve remains t
 - The port condition is first order. Higher modes reaching a port are absorbed with
   the TE10 β, so ports must be far enough from discontinuities for those modes to have
   decayed.
-- The absorbing condition is first order: no PML.
+- The absorbing condition is first order; the optional perfectly matched layer is Cartesian, with
+  vacuum inside it, and not offered for modal ports or sweeps.
 - Material constants are constant per tetrahedron.
 - The direct solve limits the problem size. `solver="gmres"` (order 1) reaches larger meshes (756,888 unknowns measured in 2,597 s and 8.1 GiB), but its
   iteration count grows with the mesh faster than registered (M2).
