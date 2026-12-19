@@ -23,7 +23,11 @@ curl(nu curl A) + j omega sigma A = -sigma V grad phi0,   E = -j omega A - V gra
   `V = R_dc I + j omega lambda`입니다(연선 내부 손실은 모형 밖). 포트마다 한 번 풉니다 — 고체 도체는 1 V,
   연선 코일은 1 A — 혼합 행렬 `[I_solid; V_stranded] = H [V_solid; I_stranded]`에서 모든 포트 전류를 구동하는
   임피던스 Z와 모든 포트 전압을 구동하는 `Y = Z^-1`을 얻습니다. bordered 풀이는 없습니다: 전압 구동 연선 코일은
-  `Y = Z^-1`로만, 전류 구동 고체 도체는 Z로 제공합니다. `port_coefficients`는 포트 전류나 전압을 중첩 장의 열
+  `Y = Z^-1`로만, 전류 구동 고체 도체는 Z로 제공합니다. Z가 수치적으로 특이하면
+  (`sigma_min(Z) <= 1e-10 sigma_max(Z)`) Y를 생략합니다(`admittance`가 `None`): 저항 없이 한 권선을 나누는 두
+  코일 같은 종속 포트에는 전압 구동이 없고 `port_coefficients(voltages=...)`는 `ValueError`를 냅니다. 전에는 Y가
+  늘 `Z^-1`이어서 그런 Z가 Linux에서 1e18 크기의 원소를 냈고, 일부 플랫폼에서는 LAPACK이 역행렬을 거부했습니다(`LinAlgError`). Z와 장,
+  모든 전류 구동은 그대로 제공합니다. `port_coefficients`는 포트 전류나 전압을 중첩 장의 열
   가중치로 바꾸고 `port_values`는 포트 전류와 전압을 다시 읽습니다.
 - **경계**는 정자기와 같습니다: 자속 벽(`n x A` 지정)과 자연 경계 `n x H = 0`.
 - **게이지.** `j omega sigma M`이 도체 안의 기울기 커널을 없애므로, 기울기가 커널에 들려면 그 전위가 도체와
@@ -44,7 +48,7 @@ flux_walls=(), conductors=(), stranded_coils=(), wall_vector_potential=None, tre
 `curl_current_density`)이고 `electrical_conductivity`는 스칼라나
 사면체별 배열(`region_conductivity`)입니다. `EddyCurrent3DResult`를 돌려줍니다: `vector_potential`과
 `electric_field` 변 자유도 (E, k), `magnetic_flux_density` (T, 3, k), `dissipated_power` (k,) W,
-`current` (n, k) A, p = n + m 포트(고체 도체 먼저)의 `admittance`와 `impedance` (p, p), `hybrid`,
+`current` (n, k) A, p = n + m 포트(고체 도체 먼저)의 `admittance`와 `impedance` (p, p)(종속 포트면 `admittance`는 `None`), `hybrid`,
 `stranded_voltage` (m, k), 연선 하중과 저항, 그 `compatibility`, 단위 전위와 행렬. 열: n개 고체 도체 1 V,
 m개 연선 코일 1 A, 그다음 벽 장(있으면). `solver="hx-pcg"`는 대신 반복으로 풀고([반복 풀이](#반복-풀이-hx-pcg) 참고)
 `solver_info`를 보고하며, 기본 `"direct"` 경로는 그대로입니다. PyAMG가 없으면 `solver="hx-pcg"`와 extra 이름을

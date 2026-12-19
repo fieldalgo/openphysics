@@ -28,6 +28,11 @@ repository's `exp(-i omega t)` at its boundary). Peak phasors; the loss is `P = 
   `[I_solid; V_stranded] = H [V_solid; I_stranded]` gives the impedance Z with every port current
   driven and `Y = Z^-1` with every port voltage driven. There is no bordered solve: a voltage-driven
   stranded coil is available only through `Y = Z^-1`, and a current-driven solid conductor through Z.
+  Y is omitted (`admittance` is `None`) when Z is numerically singular,
+  `sigma_min(Z) <= 1e-10 sigma_max(Z)`: dependent ports, such as two coils on one winding without
+  resistance, have no voltage drive, and `port_coefficients(voltages=...)` raises `ValueError`.
+  Before, Y was always `Z^-1`: such a Z gave entries of order 1e18 on Linux, and LAPACK refused the
+  inverse (`LinAlgError`) on some platforms. Z, the fields and every current drive stay available.
   `port_coefficients` turns port currents or voltages into the column weights of the superposed field
   and `port_values` reads the port currents and voltages back.
 - **Boundaries** as in magnetostatics: flux walls (`n x A` given) and natural `n x H = 0` faces.
@@ -53,7 +58,7 @@ ampere, for example from `curl_current_density`) and
 `electrical_conductivity` a scalar or per-tetrahedron array (`region_conductivity`). Returns
 `EddyCurrent3DResult`: `vector_potential` and `electric_field` edge dofs (E, k), `magnetic_flux_density`
 (T, 3, k), `dissipated_power` (k,) W, `current` (n, k) A, `admittance` and `impedance` (p, p) over the
-p = n + m ports (solid conductors first), `hybrid`, `stranded_voltage` (m, k), the stranded loads
+p = n + m ports (solid conductors first; `admittance` is `None` for dependent ports), `hybrid`, `stranded_voltage` (m, k), the stranded loads
 and resistances, their `compatibility`, the unit potentials and the matrices. Columns: the n solid
 conductors at 1 V, the m stranded coils at 1 A, then the wall field if any. `solver="hx-pcg"` solves
 iteratively instead (see [iterative solve](#iterative-solve-hx-pcg)) and reports `solver_info`; the
