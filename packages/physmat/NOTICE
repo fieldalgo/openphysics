@@ -59,3 +59,23 @@ entered, from
 (c) 1972 the U.S. Secretary of Commerce on behalf of the United States. Only
 those published numbers (facts) are copied, with the page of each table; no
 figure or text of the article is reproduced.
+
+--------------------------------------------------------------------------------
+The electrical conductivity tables (physmat/temperature_tables.json) quote the
+printed total resistivity of copper (Table 2, p. 1161, 150-1357.6 K) from
+
+    R. A. Matula, "Electrical resistivity of copper, gold, palladium, and
+    silver", J. Phys. Chem. Ref. Data 8, 1147 (1979).
+    https://doi.org/10.1063/1.555614
+
+and of aluminum (Table 1, column corrected for thermal expansion, p. 1133,
+150-933.52 K) from
+
+    P. D. Desai, H. M. James and C. Y. Ho, "Electrical resistivity of aluminum
+    and manganese", J. Phys. Chem. Ref. Data 13, 1131 (1984).
+    https://doi.org/10.1063/1.555725
+
+Both are (c) the U.S. Secretary of Commerce on behalf of the United States,
+copyright assigned to the American Institute of Physics and the American
+Chemical Society. Only those published numbers (facts) are copied, with the
+page of each table; no figure or text is reproduced.

@@ -1,12 +1,18 @@
 {
  "format": 1,
  "note": "Temperature tables of physmat's thermal and mechanical records. Read by _temperature_tables.py: each property is the source's own points, linear in temperature between them, refused outside the first and last point (no extrapolation). Class tolerances are those of thermomechanical.json.",
+ "tolerances": {
+  "note": "Class tolerances this file adds to thermomechanical.json's, registered before any comparison (Amendment 1, 2026-12-19): electrical conductivity, class M, 10 %.",
+  "M": {
+   "electrical_conductivity": 0.1
+  }
+ },
  "materials": [
   {
    "name": "copper_vs_temperature",
    "class": "M",
    "base": "copper",
-   "description": "Well-annealed high-purity copper; thermal conductivity versus temperature, 150 K to the melting point.",
+   "description": "Well-annealed high-purity copper; thermal conductivity and electrical conductivity versus temperature, 150 K to the melting point.",
    "properties": {
     "thermal_conductivity": {
      "unit": "W/(m K)",
@@ -161,6 +167,143 @@
      },
      "independence": "TPRC/Purdue (1972) vs NBS Boulder (1984) evaluations; Hust & Lankford fitted the literature data themselves but the two share underlying measurements -> partly independent (as the constants file).",
      "redistribution": "Numerical facts quoted with citation, page and table; the JPCRD article is (c) 1972 the U.S. Secretary of Commerce on behalf of the United States. Only the solid-phase points of the entered range are copied; no figure, text or other column is reproduced."
+    },
+    "electrical_conductivity": {
+     "unit": "S/m",
+     "printed_quantity": "electrical resistivity",
+     "source_unit": "1e-8 Ohm m",
+     "scale": "1/100000000",
+     "conversion": "reciprocal",
+     "temperature_unit": "K",
+     "interpolation": "reciprocal_of_linear",
+     "source_points": [
+      [
+       "150",
+       "0.699"
+      ],
+      [
+       "175",
+       "0.874"
+      ],
+      [
+       "200",
+       "1.046"
+      ],
+      [
+       "225",
+       "1.217"
+      ],
+      [
+       "250",
+       "1.387"
+      ],
+      [
+       "273.15",
+       "1.543"
+      ],
+      [
+       "293",
+       "1.678"
+      ],
+      [
+       "300",
+       "1.725"
+      ],
+      [
+       "350",
+       "2.063"
+      ],
+      [
+       "400",
+       "2.402"
+      ],
+      [
+       "500",
+       "3.090"
+      ],
+      [
+       "600",
+       "3.792"
+      ],
+      [
+       "700",
+       "4.514"
+      ],
+      [
+       "800",
+       "5.262"
+      ],
+      [
+       "900",
+       "6.041"
+      ],
+      [
+       "1000",
+       "6.858"
+      ],
+      [
+       "1100",
+       "7.717"
+      ],
+      [
+       "1200",
+       "8.626"
+      ],
+      [
+       "1300",
+       "9.592"
+      ],
+      [
+       "1357.6",
+       "10.171"
+      ]
+     ],
+     "source": "Matula, R.A., 'Electrical Resistivity of Copper, Gold, Palladium, and Silver', J. Phys. Chem. Ref. Data 8, 1147 (1979), doi:10.1063/1.555614, Table 2, total resistivity",
+     "url": "https://srd.nist.gov/jpcrdreprint/1.555614.pdf",
+     "where": "p. 1161, Table 2, column rho (total), solid",
+     "condition": "annealed 99.999 % or purer copper; values corrected for thermal expansion; residual resistivity 0.00200e-8 Ohm m; points from 150 K to the melting point 1357.6 K",
+     "stated_relative_uncertainty": [
+      [
+       "150",
+       "250",
+       0.01
+      ],
+      [
+       "250",
+       "350",
+       0.005
+      ],
+      [
+       "350",
+       "500",
+       0.01
+      ],
+      [
+       "500",
+       "1357.6",
+       0.04
+      ]
+     ],
+     "how_obtained": "Transcribed from the page image (200 dpi) and checked against an independent OCR pass at 300 dpi; the disagreements were OCR noise, settled on the image. The stored points are the printed total resistivity; sigma is its reciprocal (Amendments 1 and 1a). Second-source comparison: the first run used Hust and Lankford's resistivity equation as printed (exponent P2 + P4) and gave a spread of 199 % (copper, 1357.6 K); the exponent was then read as P2 - P4 (Amendment 1b, post hoc), which reproduces the report's own Figs. 2.3.7 and 3.3.7.",
+     "second": {
+      "model": "hust_lankford_resistivity",
+      "metal": "Cu",
+      "rrr": 100,
+      "parameters": [
+       "0.1171e-16",
+       "4.49",
+       "3.841e10",
+       "1.14",
+       "50",
+       "6.428",
+       "0.4531"
+      ],
+      "source": "Hust, J.G. & Lankford, A.B., NBSIR 84-3007, NBS Boulder (1984), electrical resistivity Eq. 1.2.3-1.2.6 (report p. 8) with the parameters of Section 2.3 (report p. 21), rho_0 = rho_i,273 / (RRR - 1), RRR 100; exponent read as P2 - P4 (Amendment 1b, post hoc: the printed P2 + P4 gives a constant rho and contradicts the report's Figs. 2.3.7 and 3.3.7)",
+      "url": "https://doi.org/10.6028/NBS.IR.84-3007",
+      "exponent": "P2-P4"
+     },
+     "independence": "CINDAS/Purdue (Matula 1979, Desai et al. 1984) vs NBS Boulder (Hust & Lankford 1984) evaluations; Hust & Lankford fitted the resistivity data of their own thermal-conductivity sources, which overlap the CINDAS literature -> partly independent.",
+     "redistribution": "Numerical facts quoted with citation, page and table; the JPCRD article is (c) 1980 the U.S. Secretary of Commerce on behalf of the United States, copyright assigned to the American Institute of Physics and the American Chemical Society. Only the total-resistivity points of the entered range are copied; no figure, text or other column is reproduced."
     }
    }
   },
@@ -168,7 +311,7 @@
    "name": "aluminum_vs_temperature",
    "class": "M",
    "base": "aluminum",
-   "description": "Well-annealed high-purity aluminum; thermal conductivity versus temperature, 150 K to the melting point.",
+   "description": "Well-annealed high-purity aluminum; thermal conductivity and electrical conductivity versus temperature, 150 K to the melting point.",
    "properties": {
     "thermal_conductivity": {
      "unit": "W/(m K)",
@@ -296,6 +439,105 @@
      },
      "independence": "TPRC/Purdue (1972) vs NBS Boulder (1984) evaluations; Hust & Lankford fitted the literature data themselves but the two share underlying measurements -> partly independent (as the constants file).",
      "redistribution": "Numerical facts quoted with citation, page and table; the JPCRD article is (c) 1972 the U.S. Secretary of Commerce on behalf of the United States. Only the solid-phase points of the entered range are copied; no figure, text or other column is reproduced."
+    },
+    "electrical_conductivity": {
+     "unit": "S/m",
+     "printed_quantity": "electrical resistivity",
+     "source_unit": "1e-8 Ohm m",
+     "scale": "1/100000000",
+     "conversion": "reciprocal",
+     "temperature_unit": "K",
+     "interpolation": "reciprocal_of_linear",
+     "source_points": [
+      [
+       "150",
+       "1.003"
+      ],
+      [
+       "200",
+       "1.584"
+      ],
+      [
+       "250",
+       "2.155"
+      ],
+      [
+       "273",
+       "2.417"
+      ],
+      [
+       "293",
+       "2.650"
+      ],
+      [
+       "300",
+       "2.733"
+      ],
+      [
+       "400",
+       "3.875"
+      ],
+      [
+       "500",
+       "5.020"
+      ],
+      [
+       "600",
+       "6.122"
+      ],
+      [
+       "700",
+       "7.322"
+      ],
+      [
+       "800",
+       "8.614"
+      ],
+      [
+       "900",
+       "10.005"
+      ],
+      [
+       "933.52",
+       "10.565"
+      ]
+     ],
+     "source": "Desai, P.D., James, H.M. & Ho, C.Y., 'Electrical Resistivity of Aluminum and Manganese', J. Phys. Chem. Ref. Data 13, 1131 (1984), doi:10.1063/1.555725, Table 1, column corrected",
+     "url": "https://srd.nist.gov/jpcrdreprint/1.555725.pdf",
+     "where": "p. 1133, Table 1, column 'corrected' (for thermal expansion), solid",
+     "condition": "well-annealed aluminum of purity 99.99 % or higher; points from 150 K to the melting point 933.52 K (the solid value)",
+     "stated_relative_uncertainty": [
+      [
+       "150",
+       "400",
+       0.01
+      ],
+      [
+       "400",
+       "933.52",
+       0.02
+      ]
+     ],
+     "how_obtained": "Transcribed from the page image (200 dpi) and checked against an independent OCR pass at 300 dpi; the disagreements were OCR noise, settled on the image. The stored points are the printed total resistivity; sigma is its reciprocal (Amendments 1 and 1a). Second-source comparison: the first run used Hust and Lankford's resistivity equation as printed (exponent P2 + P4) and gave a spread of 199 % (copper, 1357.6 K); the exponent was then read as P2 - P4 (Amendment 1b, post hoc), which reproduces the report's own Figs. 2.3.7 and 3.3.7.",
+     "second": {
+      "model": "hust_lankford_resistivity",
+      "metal": "Al",
+      "rrr": 100,
+      "parameters": [
+       "0.09052e-16",
+       "4.551",
+       "5.173e10",
+       "1.26",
+       "40",
+       "13.64",
+       "0.7416"
+      ],
+      "source": "Hust, J.G. & Lankford, A.B., NBSIR 84-3007, NBS Boulder (1984), electrical resistivity Eq. 1.2.3-1.2.6 (report p. 8) with the parameters of Section 3.3 (report p. 91), rho_0 = rho_i,273 / (RRR - 1), RRR 100; exponent read as P2 - P4 (Amendment 1b, post hoc: the printed P2 + P4 gives a constant rho and contradicts the report's Figs. 2.3.7 and 3.3.7)",
+      "url": "https://doi.org/10.6028/NBS.IR.84-3007",
+      "exponent": "P2-P4"
+     },
+     "independence": "CINDAS/Purdue (Matula 1979, Desai et al. 1984) vs NBS Boulder (Hust & Lankford 1984) evaluations; Hust & Lankford fitted the resistivity data of their own thermal-conductivity sources, which overlap the CINDAS literature -> partly independent.",
+     "redistribution": "Numerical facts quoted with citation, page and table; the JPCRD article is (c) 1984 the U.S. Secretary of Commerce on behalf of the United States, copyright assigned to the American Institute of Physics and the American Chemical Society. Only the corrected solid-phase points of the entered range are copied; no figure, text or other column is reproduced."
     }
    }
   }
