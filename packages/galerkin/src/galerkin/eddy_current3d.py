@@ -31,7 +31,9 @@ V = R_dc I + j omega lambda (R_dc given; losses inside the strands are not model
 solved one column each -- solid conductors at 1 V, stranded coils at 1 A -- and the hybrid matrix
 [I_solid; V_stranded] = H [V_solid; I_stranded] gives the impedance Z (every port current driven)
 and Y = Z^-1 (every port voltage driven) by algebra: there is no bordered solve, and a
-voltage-driven stranded coil is available only through Y = Z^-1. port_coefficients maps port
+voltage-driven stranded coil is available only through Y = Z^-1. Y is omitted (None) when Z is
+numerically singular, sigma_min(Z) <= 1e-10 sigma_max(Z): dependent ports, such as two coils on one
+winding without resistance, have no voltage drive. port_coefficients maps port
 currents or voltages to the column weights of the superposed field. The loss is
 P = 1/2 int sigma |E|^2 with peak phasors. NumPy and SciPy only; sigma and mu_r real.
 """
@@ -102,8 +104,9 @@ class EddyCurrent3DResult:
     """Fields per excitation (last axis k): A edge dofs (E, k) in Wb, B (T, 3, k) in T, loss (k,) W.
 
     Columns: the n solid conductors at V = 1 V, then the m stranded coils at I = 1 A, then the wall
-    excitation if any. admittance (p, p) in S and impedance = admittance^-1 in ohm over the p = n + m
-    ports (solid first); current (n, k) A of the solid conductors; electric (E, k) the edge dofs of
+    excitation if any. impedance (p, p) in ohm and admittance = impedance^-1 in S over the p = n + m
+    ports (solid first); admittance is None when the impedance is numerically singular (dependent ports:
+    sigma_min(Z) <= 1e-10 sigma_max(Z)), and a voltage drive is then refused; current (n, k) A of the solid conductors; electric (E, k) the edge dofs of
     E in V; hybrid (p, p) maps [V_solid; I_stranded] to [I_solid; V_stranded]; stranded_voltage
     (m, k) V; stranded_load (E, m) the loads b_w; compatibility of the stranded loads.
     exp(+j omega t).
@@ -117,7 +120,7 @@ class EddyCurrent3DResult:
     magnetic_flux_density: np.ndarray
     dissipated_power: np.ndarray
     current: np.ndarray
-    admittance: np.ndarray
+    admittance: np.ndarray | None
     impedance: np.ndarray
     potentials: np.ndarray        # (N, n) unit DC potentials phi0 of the driven conductors
     conductance: np.ndarray       # (E, E) sigma mass matrix, for post-processing
@@ -247,7 +250,7 @@ def solve_eddy_current_3d(mesh: Mesh3D, *, angular_frequency, electrical_conduct
     loss = 0.5 * np.real(np.einsum("ek,ek->k", np.conj(e), Me)) + 0.5 * (rdc[:, None] * amps ** 2).sum(0)
     H = np.vstack([current[:, :n + m], vstr[:, :n + m]])
     Z = _hybrid_to_impedance(H, n)
-    Y = np.linalg.inv(Z) if n + m else np.zeros((0, 0), dtype=complex)
+    Y = _admittance(Z)
     g, _ = tet_gradients(mesh)
     B = np.einsum("tek,ted->tdk", a[space.tet_edges], _curls(g, space.signs))
     return EddyCurrent3DResult(mesh, space, gauge, w, a, e, B, loss, current, Y, Z, phi, Ms, K,
@@ -291,6 +294,23 @@ def _solve_hx(space, gauge, K, Ms, S, w, a, rhs_full, conducting, walls):
     return a, info
 
 
+#: Y = Z^-1 is omitted (None) when sigma_min(Z) <= this times sigma_max(Z): dependent ports (two coils on one
+#: winding without resistance) make Z singular, and its inverse is then meaningless or refused by LAPACK
+_ADMITTANCE_RCOND = 1e-10
+
+
+def _admittance(Z):
+    """Z^-1, or None when Z is not finite or numerically singular (``_ADMITTANCE_RCOND``); (0, 0) for no port."""
+    if not Z.shape[0]:
+        return np.zeros((0, 0), dtype=complex)
+    if not np.all(np.isfinite(Z)):
+        return None
+    s = np.linalg.svd(Z, compute_uv=False)          # does not raise for a singular matrix
+    if not s[0] > 0 or s[-1] <= _ADMITTANCE_RCOND * s[0]:
+        return None
+    return np.linalg.inv(Z)
+
+
 def _hybrid_to_impedance(H, n):
     """Z over [solid; stranded] from H: [I_s; V_c] = H [V_s; I_c]."""
     p = H.shape[0]
@@ -309,7 +329,8 @@ def _hybrid_to_impedance(H, n):
 
 def port_coefficients(result: EddyCurrent3DResult, *, currents=None, voltages=None) -> np.ndarray:
     """Column weights c (p,) of the field a @ c for given port currents or port voltages (p,),
-    solid conductors first: [V_solid; I_stranded] from Z (currents) or Y (voltages)."""
+    solid conductors first: [V_solid; I_stranded] from Z (currents) or Y (voltages). voltages raise
+    ValueError when the result has no admittance (dependent ports)."""
     if (currents is None) == (voltages is None):
         raise ValueError("give exactly one of currents and voltages")
     n = result.current.shape[0]
@@ -317,6 +338,9 @@ def port_coefficients(result: EddyCurrent3DResult, *, currents=None, voltages=No
         I = np.asarray(currents, dtype=complex)
         V = result.impedance @ I
     else:
+        if result.admittance is None:
+            raise ValueError("the port impedance matrix is singular (dependent ports, e.g. two coils on one winding "
+                             "without resistance): there is no admittance for a voltage drive; drive currents")
         V = np.asarray(voltages, dtype=complex)
         I = result.admittance @ V
     return np.concatenate([V[:n], I[n:]])
