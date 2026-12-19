@@ -1,10 +1,12 @@
-# 3D hyperelastic large deformation (compressible Neo-Hookean)
+# 3D hyperelastic large deformation (compressible Neo-Hookean, Mooney–Rivlin, Ogden)
 
 [한국어](../../locales/ko/pages/packages/galerkin/hyperelasticity3d.md)
 
 `galerkin.hyperelasticity3d.solve_neo_hookean_3d` solves static equilibrium of a solid whose
 deformation is too large for [linear elasticity](elasticity3d.md): rubber, silicone potting,
 gaskets, flexible substrates. It is galerkin's first geometrically nonlinear material.
+`solve_hyperelastic_3d` takes the same arguments and an optional `model`: compressible
+[Mooney–Rivlin or Ogden](#mooneyrivlin-and-ogden-models); its default is this Neo-Hookean law.
 
 ```python
 from galerkin.mesh3d import box_mesh
@@ -58,6 +60,55 @@ stiffness is symmetric.
 - **Supports.** `prescribed_displacement={(node, component): m}` at load factor 1; each
   disconnected part must have its six rigid modes held (the check of the linear solver).
 
+## Mooney–Rivlin and Ogden models
+
+```python
+from galerkin.hyperelasticity3d import MooneyRivlin, Ogden, solve_hyperelastic_3d
+
+result = solve_hyperelastic_3d(mesh, youngs_modulus=1.0e6, poisson_ratio=0.3,
+                               prescribed_displacement=clamp, traction={"x1": (0.0, 0.0, -4.0e3)},
+                               load_steps=5, model=MooneyRivlin(c01_fraction=0.5))
+# the cantilever above: largest displacement 0.3698 m, energy 26.685 J;
+# Ogden(((1.0, 1.3), (0.0019, 5.0), (-0.0159, -2.0))): 0.3697 m, 26.674 J
+```
+
+`model=None` (the default) and `model=NeoHookean()` run the Neo-Hookean code of
+`solve_neo_hookean_3d` itself; its results are bit-identical to before the models existed.
+`youngs_modulus` and `poisson_ratio` keep their meaning for every model: mu and lambda are the
+Lamé constants of the linear solver, and every model linearises at `F = I` to that linear
+material. One model applies to the whole mesh. The result is a `NeoHookean3DResult` whatever the
+model. With `I1 = tr C`, `I2 = (I1^2 - tr C^2)/2`:
+
+- **`MooneyRivlin(c01_fraction=r)`**, `0 <= r <= 1`: `C10 = (1 - r) mu/2`, `C01 = r mu/2`,
+  `lambda' = lambda - 4 C01`,
+
+      W = C10 (I1 - 3) + C01 (I2 - 3) - 2 (C10 + 2 C01) ln J + lambda'/2 (ln J)^2.
+
+  Stress free at `F = I`; `mu = 2 (C10 + C01)` and the `-4 C01` in `lambda'` restores the linear
+  lambda. It is evaluated as the Neo-Hookean expression with `(2 C10, lambda')` plus `C01` times
+  the I2 part, so `r = 0` is Neo-Hookean bit for bit. With `C01 > 0` a negative `lambda'` (W
+  unbounded below as J → 0) is refused: `nu >= r / (1 + 2 r)` (0.25 at r = 0.5). From fitted
+  `C10`, `C01` and a bulk modulus K: `mu = 2 (C10 + C01)`, `r = C01 / (C10 + C01)`, and E, nu from
+  mu and K. `c01_fraction` is keyword-only.
+- **`Ogden(terms)`**, 1 to 6 pairs `(m_p, a_p)`, `a_p != 0`, `m_p a_p > 0`. The `m_p` are relative
+  weights, scaled so that `sum mu_p a_p / 2 = mu`: `mu_p = 2 m_p mu / sum(m_q a_q)`. With
+  `M = sum mu_p` and `lambda_i` the principal stretches,
+
+      W = sum_p mu_p / a_p (lambda_1^a_p + lambda_2^a_p + lambda_3^a_p - 3) - M ln J + lambda/2 (ln J)^2.
+
+  This is a compressible extension with the `-M ln J` term, not the decoupled isochoric form.
+  One term `(1, 2)` is the Neo-Hookean law to rounding. The stress is `P = F S_iso + (lambda ln J - M) F^-T`,
+  `S_iso = 2 g'(C)`, `g(c) = sum mu_p/a_p (c^(a_p/2) - 1)`, by the symmetric eigendecomposition of
+  C; the tangent uses the divided differences of `g'` between eigenvalues, evaluated as
+  `c_b^(k-1) expm1(k L) / expm1(L)` with `L = ln c_a - ln c_b`, `k = a_p/2 - 1` (`k c_b^(k-1)` at
+  `L = 0`), so equal and nearly equal stretches (the unloaded state included) need no
+  perturbation.
+
+The material functions `neo_hookean_stress`, `mooney_rivlin_stress` and `ogden_stress` return W,
+P and optionally `A = dP/dF` at given F, mu and lambda. Refused: `c01_fraction` outside [0, 1] or
+not finite, Ogden terms outside the rules above (ValueError); text, a positional `c01_fraction` or
+a `model` of another type (TypeError).
+
 ## Newton iteration
 
 A step starts from the previous converged state. The increment of the prescribed displacement is
@@ -96,7 +147,7 @@ the reference element, not the deformed one.
 
 ## Validation
 
-Criteria H1–H7 were registered before the solver existed (E = 1e6 Pa, nu = 0.3 unless stated).
+Criteria H1–H7 (Neo-Hookean) were registered before the solver existed (E = 1e6 Pa, nu = 0.3 unless stated).
 Tests: `tests/galerkin/test_hyperelasticity3d.py` and
 `tests/galerkin/test_crosscheck_skfem_hyperelasticity3d.py`.
 
@@ -125,6 +176,41 @@ H5 independence: the scikit-fem script imports no openphysics package and has it
 bases, assembly, Newton iteration and load stepping; only the mesh arrays come from `box_mesh`,
 and the same author wrote both sides. The values were stored before the solver was written.
 
+### Mooney–Rivlin and Ogden
+
+Criteria S1–S10 were registered before the models were written. MR = `MooneyRivlin(c01_fraction=0.5)`;
+OG = `Ogden(((1.0, 1.3), (0.0019, 5.0), (-0.0159, -2.0)))`, the relative weights of Ogden's 1972
+rubber fit (0.63 : 0.0012 : -0.01 MPa). E = 1e6 Pa, nu = 0.3 unless stated. Test:
+`tests/galerkin/test_hyperelastic_models3d.py`. Measured with one OpenBLAS thread under the
+Haswell and SkylakeX kernels (the worse of the two).
+
+| | Check | Criterion | Measured |
+|---|---|---|---|
+| S1 | uniaxial stress (dead traction 4e5 Pa), equibiaxial stretch 1.3, simple shear 0.5 on `box_mesh(1, 1, 1, 3, 3, 3)`, P1 and P2, against principal-stretch closed forms written in the test | displacement, F, P, S, sigma, W, energy and face resultant ≤ 1e-10 relative | MR ≤ 4.8e-15, OG ≤ 6.3e-15 |
+| S2 | MR with `c01_fraction=0` against Neo-Hookean: material function at 20 F; simple shear and the H4c cantilever, P1 and P2 | bit for bit | identical |
+| S3 | one Ogden term (1, 2) against Neo-Hookean: material W, P, A at 22 F; cantilever P1 and P2 | ≤ 1e-12 mu; displacement ≤ 1e-9, energy ≤ 1e-11 relative | 1.2e-15 mu; 1.2e-15, 3.0e-14 |
+| S4a | P against dW/dF and A against dP/dF (h = 1e-6) at 20 random F, F = I, two equal and two nearly equal (1e-9) stretches; major symmetry of A | ≤ 1e-7; ≤ 1e-12 | P 4.1e-8, A 4.3e-10; ≤ 1.0e-16 |
+| S4b | assembled tangent against central differences, five directions, P1 and P2 | ≤ 1e-6; symmetry ≤ 1e-12 | ≤ 2.1e-10; ≤ 1.5e-16 |
+| S5 | Newton on the H4c cantilever, 5 steps | ln e_(k+1) / ln e_k ≥ 1.8 with full steps for every pair with e_k ≤ 0.1, e_(k+1) ≥ 1e-10 | MR P1 ≥ 1.801, OG P1 ≥ 2.270, OG P2 ≥ 1.862; **MR P2 registered, not met**: 1.660, 1.439, 1.351 (below) |
+| S6 | small-load limit of `solve_elasticity_3d` (as H3) | d(1e-4) ≤ 1e-3; ratios in [8, 12.5] | MR, OG P1 1.27e-4, 1.25e-4, ratios 9.90, 9.99; P2 2.46e-4, 2.45e-4, 9.81, 9.98 |
+| S7 | manufactured solution of H2, E = 1; MR and `Ogden(((1.0, 4.0), (-0.5, -2.0)))`, body force by a complex-step derivative of P written with integer powers of C | P1 (n = 4, 8, 16) L2 ≥ 1.85, H1 ≥ 0.90; P2 (n = 2, 4, 8) L2 ≥ 2.80, H1 ≥ 1.85, both pairs | MR P1 L2 1.973, 1.993, H1 0.983, 0.996; P2 2.959, 2.989, 1.951, 1.986; OG P1 1.977, 1.994, 0.983, 0.996; P2 2.961, 2.987, 1.951, 1.986 |
+| S8 | default path: sha256 of every result array of 13 solver cases and the simcase example, against the commit before the models | identical per kernel | identical (Haswell, SkylakeX) |
+| S9 | dead-load work and reaction work against the stored energy, P1, 64 steps | ≤ 1e-7 | MR 1.2e-10, 6.2e-10; OG 1.2e-10, 1.0e-9 |
+| S10 | refusals of bad model parameters and of MR with a negative lambda' | refused | refused |
+
+S5, measured. For MR on P2 the three pairs below 1.8 are the third update of steps 3 to 5, with
+e_k = 0.072, 0.061, 0.052. The predictor of each step raises e to 31–41 and the first Newton
+update brings it to 0.05–0.08, where the iteration is not yet in its quadratic range for this
+material and mesh. The next pair of each of those steps gives 3.6 to 4.2, and every pair with
+e_k ≤ 2e-2 gives at least 1.949; all updates are full steps. The criterion is kept as registered;
+a post hoc test checks the pairs with e_k ≤ 2e-2 and pins the three below.
+
+Eight injected defects were each caught: the MR tangent without its `F_iL F_kJ` term,
+`lambda' = lambda`, the sign of the `-4 C01 ln J` stress, the Ogden divided difference replaced by
+its diagonal value, unscaled Ogden weights, `M = mu`, an Ogden eigenvector index swapped in the
+tangent (each by several tests), and a re-rounded Neo-Hookean stress on the default path (by the
+S8 hash comparison, a measurement outside the test suite).
+
 ## Limits
 
 - **Volumetric locking.** Linear tetrahedra become too stiff as the Poisson ratio approaches
@@ -138,8 +224,10 @@ and the same author wrote both sides. The values were stored before the solver w
   | 0.45 | −0.127 | −0.234 | −0.345 | −0.351 |
   | 0.49 | −0.052 | −0.123 | −0.337 | −0.347 |
 - Dead loads only; no follower pressure, contact, dynamics, thermal expansion, interfaces or
-  path following through limit points. Other hyperelastic laws (Mooney–Rivlin, Ogden) are not
-  provided.
+  path following through limit points. The laws are compressible Neo-Hookean, Mooney–Rivlin and
+  Ogden with the volumetric terms above; there is no decoupled isochoric form, no other law
+  (Yeoh, Arruda–Boyce, Gent), no per-region model and no fitting of the constants to test data.
+- The `mechanics.hyperelasticity3d` document kind of simcase stays Neo-Hookean (no model key).
 - JAX and PyTorch values are refused (TypeError); there are no derivatives with respect to the inputs.
 - One sparse LU factorization (SuperLU) per Newton update, on a 4-core Linux machine: H2's
   P1 n = 16 (14,739 unknowns) takes 13 s for four load steps, P1 n = 32 (107,811) 26 min and
