@@ -138,7 +138,7 @@ mesh is meshed and solved exactly as in version 14.
 has its own expected and calibrated tetrahedra and nodes, and the element limit (600 000 tetrahedra,
 judged on the expected count of version 6 section 8, as in version 12) and the memory thresholds of
 version 12 apply to each mesh's own parts. The `tetrahedra` the estimate reports are the calibrated count
-(up to 1.85 times the expected), not the count the limit compares, so a mesh within the limit can report
+(up to 1.86 times the expected), not the count the limit compares, so a mesh within the limit can report
 more than 600 000. The estimate's `tetrahedra`, `nodes`
 and `memory_mb` are those of the largest mesh, and it adds `meshes`, one entry per mesh in the order of
 the parts (electric, heat, structure), `{"parts", "h_mm", "curve_tolerance_mm", "tetrahedra", "nodes"}`;

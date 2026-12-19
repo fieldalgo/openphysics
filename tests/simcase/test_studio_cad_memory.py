@@ -299,7 +299,7 @@ def test_the_watchdog_refuses_a_job_route_run_whose_solve_outgrows_the_limit(nat
     (about 706 MB). Since the electric sub-mesh is built with array operations that peak is about 800 MB
     (798 to 812 MB measured on Linux; about 930 MB before). During the factorization the resident memory
     rises at about 30 MB/s from about 320 MB to about 675 MB, and only short allocation spikes (11 to 35 ms,
-    up to about 130 MB) reach the peak. The calibrated checks before and after meshing (which, at 1.85 times
+    up to about 130 MB) reach the peak. The calibrated checks before and after meshing (which, at 1.86 times
     the expected tetrahedra, would refuse it first) are replaced here, in this test only, so that the solve
     child runs. At a 640 MB limit the watchdog (threshold 608 MB) refuses it with no record: the resident
     memory stays above 608 MB for the last 2.7 to 3.1 s of the factorization, more than a hundred polls, so the
