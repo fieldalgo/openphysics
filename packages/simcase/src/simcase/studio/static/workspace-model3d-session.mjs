@@ -42,18 +42,25 @@ export const JOULE_RECORD='joule-steady3d-run-v1';
 export const JOULE_KIND='joule.steady3d';
 export const STRESS_RECORD='mechanics-thermoelastic3d-run-v1';
 export const STRESS_KIND='mechanics.thermoelastic3d';
+export const ELASTIC_RECORD='mechanics-elasticity3d-run-v1';
+export const ELASTIC_KIND='mechanics.elasticity3d';
+export const MODES_RECORD='mechanics-modes3d-run-v1';
+export const MODES_KIND='mechanics.modes3d';
 const STEADY_KIND='thermal.steady3d';
 /**
  * The kinds this Studio runs, one row per row of the server's kind table (studio/run_kinds.py): its run
  * record, the session version that first holds it, and the surface fields its record keeps beside the
  * temperature. A session of any version whose document is of another kind is refused before anything
- * opens. A new kind is one row here.
+ * opens. A new kind is one row here. E1, M1: a kind without a temperature (heat: false) keeps its fields
+ * in place of the temperature.
  */
 const KIND_TABLE=Object.freeze([
  {kind:STEADY_KIND,record:RUN_RECORD,version:1,fields:[]},
  {kind:TRANSIENT_KIND,record:TRANSIENT_RECORD,version:2,fields:[]},
  {kind:JOULE_KIND,record:JOULE_RECORD,version:2,fields:['electric_potential','current_density_magnitude']},
- {kind:STRESS_KIND,record:STRESS_RECORD,version:2,fields:['displacement','von_mises_stress']}]);
+ {kind:STRESS_KIND,record:STRESS_RECORD,version:2,fields:['displacement','von_mises_stress']},
+ {kind:ELASTIC_KIND,record:ELASTIC_RECORD,version:2,fields:['displacement','von_mises_stress'],heat:false},
+ {kind:MODES_KIND,record:MODES_RECORD,version:2,fields:['mode_shapes'],heat:false}]);
 export const MODEL3D_KINDS=Object.freeze(KIND_TABLE.map(k=>k.kind));
 const rowOfKind=kind=>KIND_TABLE.find(k=>k.kind===kind)||null;
 const rowOfRecord=result=>KIND_TABLE.find(k=>k.record===result)||null;
@@ -188,7 +195,7 @@ export function isRecord(r,version=1){
  if(!isObject(r.document)||r.document.openphysics!=='0.3'||!isObject(r.values)||!isObject(r.mesh))return false;
  if(!isCount(r.mesh.nodes)||!isCount(r.mesh.tetrahedra))return false;
  if(transient&&(!isFrames(r.frames)||!isObject(r.values.time)||!Array.isArray(r.values.time.values)))return false;
- if(r.maps==='kept')return isObject(r.surface)&&['positions','indices','temperature',...row.fields].every(k=>typeof r.surface[k]==='string')
+ if(r.maps==='kept')return isObject(r.surface)&&['positions','indices',...(row.heat===false?[]:['temperature']),...row.fields].every(k=>typeof r.surface[k]==='string')
   &&(!transient||(r.frames.length>=1&&isFrames(r.surface.frames)&&r.surface.frames.join()===r.frames.join()));
  return r.maps==='not kept'&&isObject(r.counts)&&(!transient||r.frames.length===0);
 }

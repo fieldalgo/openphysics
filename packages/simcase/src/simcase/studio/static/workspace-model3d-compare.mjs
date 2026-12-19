@@ -32,7 +32,8 @@ export const defaultPair=n=>n>=2?[n-2,n-1]:null;
 export const comparable=records=>records.map((r,i)=>r?.result==='thermal-steady3d-run-v1'?i:-1).filter(i=>i>=0);
 /** J1: the study type and kind of a run record (Compare pairs runs of one kind). */
 const KIND={'thermal-steady3d-run-v1':['steady','heat transfer'],'thermal-transient3d-run-v1':['time dependent','heat transfer'],
- 'joule-steady3d-run-v1':['steady','Joule heating'],'mechanics-thermoelastic3d-run-v1':['steady','thermal stress']};   // S1
+ 'joule-steady3d-run-v1':['steady','Joule heating'],'mechanics-thermoelastic3d-run-v1':['steady','thermal stress'],   // S1
+ 'mechanics-elasticity3d-run-v1':['steady','structure'],'mechanics-modes3d-run-v1':['natural frequencies','natural frequencies']};   // E1, M1
 /** Why Compare does not take runs a and b (record indices), or null. */
 export function pairProblem(records,a,b){
  const [ta,ka]=KIND[records[a]?.result]||[],[tb,kb]=KIND[records[b]?.result]||[];
