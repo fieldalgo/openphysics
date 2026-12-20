@@ -74,8 +74,9 @@ Windows에서는 명령이 `C:\\path\\to\\venv\\Scripts\\simcase-mcp.exe`입니�
 | `simcase_run` | `model`, `out`, `strict`, `quiet` | `simcase run [--quiet] [--strict] [--out=OUT] MODEL` | 출력 폴더 |
 | `simcase_example` | `name`(예제 이름 중 하나) | `simcase example NAME` | 없음. 파일을 읽지 않음 |
 | `simcase_geometry` | `model`, `component` | `simcase geometry [--component=C] MODEL` | 없음 |
+| `simcase_optimize` | `spec`, `out`, `json` | `simcase optimize [--json] [--out=OUT] SPEC` | `out`이 있을 때만 출력 폴더 |
 
-`model`과 `out`은 작업 공간 루트 기준 상대 경로이고, `json`, `strict`, `in_place`, `quiet`는
+`model`, `spec`, `out`은 작업 공간 루트 기준 상대 경로이고, `json`, `strict`, `in_place`, `quiet`는
 불리언(기본 false)이며, `out`과 `component`는 null일 수 있습니다. 모르는 인수는 거부합니다.
 
 호출마다 작업 공간 루트를 작업 폴더로 하여 `python -X utf8 -P -m simcase ARGV`를 자식
@@ -100,8 +101,9 @@ Windows에서는 명령이 `C:\\path\\to\\venv\\Scripts\\simcase-mcp.exe`입니�
   `out` 인수는 심볼릭 링크를 따라가고 `..`를 접은 결과가 루트 안에 있는 상대 경로여야 합니다.
   절대 경로(`/x`, `C:\x`, `C:x`, `\\server\share`), NUL 바이트, 루트를 벗어나는 경로는 프로세스를
   시작하기 전에 루트를 밝힌 메시지로 거부합니다. `simcase_run`의 기본 출력 폴더(모델 옆의
-  `<model>_results`)도 같은 방식으로 검사합니다. simcase 문서는 다른 파일을 가리키지 않으므로
-  이 검사가 호출이 읽고 쓰는 것을 모두 덮습니다.
+  `<model>_results`)와 `simcase_optimize` spec이 가리키는 모델 파일(spec 기준 상대 경로이며, 절대
+  경로는 거부)도 같은 방식으로 검사합니다. simcase 문서는 다른 파일을 가리키지 않으므로 이 검사가
+  호출이 읽고 쓰는 것을 모두 덮습니다.
 * **옵션 주입 없음.** `-`로 시작하는 `model`은 `./<model>`로, `out`과 `component`는
   `--out=<값>`, `--component=<값>`으로 넘기며, 예제 이름은 예제 중 하나여야 합니다. 작업 공간의
   `simcase` 폴더는 설치된 패키지를 가리지 못합니다(`-P`).

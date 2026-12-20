@@ -32,6 +32,11 @@ ROOT = Path(__file__).resolve().parents[2]
 EXAMPLES = ROOT / "examples" / "simcase"
 FILES = {"thermal_slab.json": "thermal_slab.json", "geometry.json": "geometry_v1_soi_strip.json"}
 BROKEN = '{"openphysics": "0.3", "name": "broken"}\n'
+#: a design optimization of the thermal slab example with a four-run budget (simcase_optimize)
+OPTIMIZE_SPEC = json.dumps({"model": "thermal_slab.json", "max_evaluations": 4, "method": "Nelder-Mead",
+                            "variables": [{"name": "k", "path": "physics.heat1.thermal_conductivity",
+                                           "lower": "5 W/(m K)", "upper": "50 W/(m K)"}],
+                            "objective": {"result": "maximum_temperature", "target": "320 K"}}) + "\n"
 #: a unit written without its space, which simcase fix repairs without changing the value
 SPELLING = ('"left": "280 K"', '"left": "280K"')
 
@@ -41,6 +46,7 @@ def _populate(root: Path) -> Path:
     for name, source in FILES.items():
         shutil.copyfile(EXAMPLES / source, root / name)
     (root / "broken.json").write_text(BROKEN, encoding="utf-8")
+    (root / "optimize_spec.json").write_text(OPTIMIZE_SPEC, encoding="utf-8")       # for simcase_optimize
     return root
 
 
@@ -87,6 +93,7 @@ CASES = [
     ("simcase_run", {"model": "thermal_slab.json", "quiet": True, "out": "runs/a"},
      ["run", "--quiet", "--out=runs/a", "thermal_slab.json"]),
     ("simcase_run", {"model": "broken.json", "strict": True}, ["run", "--strict", "broken.json"]),
+    ("simcase_optimize", {"spec": "optimize_spec.json"}, ["optimize", "optimize_spec.json"]),
 ]
 
 
@@ -321,7 +328,7 @@ def _script(name: str) -> str:
 def test_simcase_imports_without_the_sdk(tmp_path):
     code = ("import sys, simcase, simcase.cli, simcase.mcp_server\n"
             "from simcase.mcp_server import Workspace, tool_specs\n"
-            "assert len(tool_specs()) == 6\n"
+            "assert len(tool_specs()) == 7\n"
             "assert not [m for m in sys.modules if m == 'mcp' or m.startswith('mcp.')], sorted(sys.modules)\n"
             "print('ok')\n")
     done = subprocess.run([sys.executable, "-c", code], env=_blocked_mcp(tmp_path), cwd=tmp_path,
@@ -360,6 +367,7 @@ EXPECTED_TOOLS = {
     "simcase_run": ({"model", "out", "strict", "quiet"}, ["model"], False),
     "simcase_example": ({"name"}, ["name"], True),
     "simcase_geometry": ({"model", "component"}, ["model"], True),
+    "simcase_optimize": ({"spec", "out", "json"}, ["spec"], False),
 }
 
 
@@ -389,7 +397,7 @@ def test_tool_listing_and_calls_over_stdio(roots):
              ("simcase_validate", {"model": "../x.json"})]
     listed, results = _session(roots[0], calls)
     tools = {tool.name: tool for tool in listed.tools}
-    assert set(tools) == set(EXPECTED_TOOLS) and len(listed.tools) == 6
+    assert set(tools) == set(EXPECTED_TOOLS) and len(listed.tools) == 7
     for name, (properties, required, read_only) in EXPECTED_TOOLS.items():
         schema = tools[name].input_schema
         assert set(schema["properties"]) == properties, name

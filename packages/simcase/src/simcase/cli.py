@@ -2,12 +2,15 @@
 # SPDX-License-Identifier: Apache-2.0
 
 """Command line:  simcase run model.json [-o outdir]  |  simcase validate model.json  |  simcase example NAME
+|  simcase optimize spec.json [-o outdir] [--json]
 
 Format 0.3 documents (``"openphysics": "0.3"``) also get ``simcase explain`` (every input with
 its authored text and SI value) and ``simcase fix`` (apply the value-preserving fixes);
 ``validate`` and ``run`` print each component's extent line and every diagnostic, ``--json``
 gives the same as JSON and ``--strict`` refuses warnings. Exit codes: 0 valid (and run
 succeeded), 1 run failure, 2 document errors, 3 refused only because of ``--strict``.
+``optimize`` runs a design optimization spec (``simcase.optimize``): exit 0 when it converged,
+1 when it did not (not converged, infeasible or a failed run), 2 when the spec is refused.
 """
 
 from __future__ import annotations
@@ -46,6 +49,10 @@ def main(argv=None) -> int:
     g = sub.add_parser("geometry", help="print the region complex of a version 1 geometry document (a diagnostic)")
     g.add_argument("model")
     g.add_argument("-c", "--component", default=None, help="component name (default: the only one)")
+    o = sub.add_parser("optimize", help="run a design optimization spec (its model path is relative to the spec)")
+    o.add_argument("spec")
+    o.add_argument("-o", "--out", default=None, help="write optimization.json and the optimum's model.json here")
+    o.add_argument("--json", action="store_true", help="print the result as JSON")
     args = ap.parse_args(argv)
 
     if args.cmd == "example":
@@ -53,6 +60,8 @@ def main(argv=None) -> int:
         return 0
     if args.cmd == "geometry":
         return _geometry(args.model, args.component)
+    if args.cmd == "optimize":
+        return _optimize(args)
     try:
         raw = Path(args.model).read_bytes()
     except FileNotFoundError as exc:
@@ -280,6 +289,23 @@ def _fix(args, raw: bytes) -> int:
             sys.stdout.write(report.data.decode("utf-8"))
         sys.stdout.flush()
     return 0
+
+
+def _optimize(args) -> int:
+    from .optimization import optimize
+    try:
+        result = optimize(args.spec)
+    except DocumentError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 2
+    if args.out is not None:
+        try:
+            result.save(args.out)
+        except (OSError, ValueError, DocumentError) as exc:
+            print(f"error: {exc}", file=sys.stderr)
+            return 1
+    print(json.dumps(result.as_dict(), indent=2, allow_nan=False) if args.json else result.report())
+    return 0 if result.converged else 1
 
 
 def _geometry(path: str, component: str | None) -> int:

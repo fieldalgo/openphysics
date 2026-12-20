@@ -33,7 +33,8 @@ __all__ = ["Document", "DocumentError", "FORMAT", "examples", "__version__",
            "TemperatureTable", "TableRangeError", "element_values", "record_factorizations", "CouplingError", "solve_joule3d_coupled", "solve_transient_joule3d_coupled",
            "CapacityError", "solve_transient_thermoelastic3d_coupled", "solve_thermoelastic3d", "thermoelastic3d_supports",
            "check_thermoelastic3d_supports", "solve_elasticity3d", "elasticity3d_supports", "check_elasticity3d", "solve_modes3d", "modes3d_supports", "check_modes3d", "solve_buckling3d", "buckling3d_supports", "check_buckling3d", "solve_harmonic3d", "harmonic3d_supports", "check_harmonic3d", "solve_vibroacoustic3d", "check_vibroacoustic3d", "solve_transient3d", "transient3d_supports", "check_transient3d", "solve_plasticity3d", "plasticity3d_supports", "check_plasticity3d", "solve_hyperelasticity3d", "hyperelasticity3d_supports", "check_hyperelasticity3d", "solve_contact3d", "contact3d_supports", "check_contact3d", "solve_induction_heating3d", "solve_piezoelectric3d", "piezoelectric3d_supports", "check_piezoelectric3d", "solve_acoustics3d", "check_acoustics3d", "mesh3d_to_arrays", "mesh3d_from_arrays", "reader", "quantities",
-           "providers", "multiphysics", "result_types", "sweep_point", "sweep_values", "export"]
+           "providers", "multiphysics", "result_types", "sweep_point", "sweep_values", "export",
+           "optimize", "OptimizationResult", "OptimizationError"]
 
 
 _loading = False
@@ -107,6 +108,7 @@ def _import_runner() -> None:
     from . import export, multiphysics, providers, quantities, reader
     from .registry import result_types
     from .sweep import sweep_point, sweep_values
+    from .optimization import OptimizationError, OptimizationResult, optimize
     names = dict(locals())
     globals().update({k: names[k] for k in __all__ if k != "__version__"})
 

@@ -78,8 +78,9 @@ nothing more:
 | `simcase_run` | `model`, `out`, `strict`, `quiet` | `simcase run [--quiet] [--strict] [--out=OUT] MODEL` | the output folder |
 | `simcase_example` | `name` (one of the examples) | `simcase example NAME` | nothing; reads no file |
 | `simcase_geometry` | `model`, `component` | `simcase geometry [--component=C] MODEL` | nothing |
+| `simcase_optimize` | `spec`, `out`, `json` | `simcase optimize [--json] [--out=OUT] SPEC` | the output folder, only with `out` |
 
-`model` and `out` are paths relative to the workspace root; `json`, `strict`, `in_place`
+`model`, `spec` and `out` are paths relative to the workspace root; `json`, `strict`, `in_place`
 and `quiet` are booleans (default false); `out` and `component` may be null. Unknown
 arguments are refused.
 
@@ -107,8 +108,9 @@ a sandbox for documents from people you do not trust.
   collapsing `..`, inside the root. Absolute paths (`/x`, `C:\x`, `C:x`, `\\server\share`),
   NUL bytes and paths that leave the root are refused before any process starts, with a
   message that names the root. The default output folder of `simcase_run`
-  (`<model>_results` next to the model) is checked the same way. simcase documents
-  name no other files, so these checks cover what a call reads and writes.
+  (`<model>_results` next to the model) is checked the same way, and so is the model file a
+  `simcase_optimize` spec names (relative to the spec; an absolute one is refused). simcase
+  documents name no other files, so these checks cover what a call reads and writes.
 * **No option injection.** A `model` that starts with `-` is passed as `./<model>`, `out`
   and `component` as `--out=<value>` and `--component=<value>`, and an example name must
   be one of the examples. A `simcase` folder in the workspace cannot shadow the installed

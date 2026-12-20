@@ -624,6 +624,7 @@ script / CLI  ->  runs the document      simcase.run
 | Package overview | [Overview](../../docs/packages/simcase/overview.md) | [한국어](../../docs/locales/ko/pages/packages/simcase/overview.md) |
 | Physics providers | [Contract](../../docs/packages/simcase/providers.md) | [한국어](../../docs/locales/ko/pages/packages/simcase/providers.md) |
 | MCP server for AI agents | [Guide](../../docs/packages/simcase/mcp_server.md) | [한국어](../../docs/locales/ko/pages/packages/simcase/mcp_server.md) |
+| Design optimization | [Guide](../../docs/packages/simcase/optimization.md) | [한국어](../../docs/locales/ko/pages/packages/simcase/optimization.md) |
 | Waveguide tutorial | [Analyse your own waveguide](../../docs/packages/simcase/waveguide_tutorial.md) | [한국어](../../docs/locales/ko/pages/packages/simcase/waveguide_tutorial.md) |
 | Vector subspace tracking | [Guide](../../docs/packages/simcase/vector_subspace_tracking.md) | [한국어](../../docs/locales/ko/pages/packages/simcase/vector_subspace_tracking.md) |
 | Cavity documents | [Contract](../../docs/packages/simcase/cavity3d.md) | [한국어](../../docs/locales/ko/pages/packages/simcase/cavity3d.md) |

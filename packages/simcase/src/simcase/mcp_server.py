@@ -3,9 +3,9 @@
 
 """MCP server for AI agents: the simcase command line as Model Context Protocol tools.
 
-``simcase-mcp [--root DIR]`` serves six tools over stdio, one per subcommand of the
+``simcase-mcp [--root DIR]`` serves seven tools over stdio, one per subcommand of the
 ``simcase`` command line, with the same options: ``simcase_validate``, ``simcase_explain``,
-``simcase_fix``, ``simcase_run``, ``simcase_example`` and ``simcase_geometry``. Each call
+``simcase_fix``, ``simcase_run``, ``simcase_example``, ``simcase_geometry`` and ``simcase_optimize``. Each call
 runs ``python -X utf8 -P -m simcase <argv>`` as a child process in the workspace root, so a
 tool returns exactly the bytes the command line prints, and a call over its time limit is
 killed.
@@ -30,6 +30,7 @@ entry point says how to install it when it is missing.
 from __future__ import annotations
 
 import argparse
+import json
 import os
 import signal
 import subprocess
@@ -60,7 +61,7 @@ def example_names() -> list[str]:
 
 
 def tool_specs() -> list[dict]:
-    """The six tools: name, description, JSON input schema and behaviour hints."""
+    """The seven tools: name, description, JSON input schema and behaviour hints."""
     def tool(name, description, properties, required, read_only):
         return {"name": name, "description": description,
                 "inputSchema": {"type": "object", "properties": properties, "required": required,
@@ -103,6 +104,16 @@ def tool_specs() -> list[dict]:
               "component": {"type": ["string", "null"], "default": None,
                             "description": "component name (--component); default the only one"}},
              ["model"], True),
+        tool("simcase_optimize",
+             "Run a design optimization spec (simcase optimize): document parameters as bounded variables, "
+             "summary values as objective and constraints. The spec's model path is relative to the spec. "
+             "Exit code 0 converged, 1 not converged, infeasible or a failed run, 2 refused spec.",
+             {"spec": {"type": "string", "description": "the spec's path, relative to the workspace root"},
+              "out": {"type": ["string", "null"], "default": None,
+                      "description": "folder for optimization.json and the optimum's model.json (--out); "
+                                     "default none"},
+              "json": _flag("print the result as JSON (--json)")},
+             ["spec"], False),
     ]
 
 
@@ -176,17 +187,32 @@ class Workspace:
             raise Refusal(f"{what} {value!r} resolves outside the workspace root {self.root}")
         return resolved
 
-    def model_argument(self, value) -> str:
+    def model_argument(self, value, what: str = "model") -> str:
         """Check a model path and return it as the command line gets it."""
-        resolved = self._inside(value, "model")
+        resolved = self._inside(value, what)
         if not resolved.exists():
-            raise Refusal(f"model {value!r} does not exist in the workspace root {self.root}")
+            raise Refusal(f"{what} {value!r} does not exist in the workspace root {self.root}")
         if not resolved.is_file():
-            raise Refusal(f"model {value!r} is not a file")
+            raise Refusal(f"{what} {value!r} is not a file")
         size = resolved.stat().st_size
         if size > self.max_model_bytes:
-            raise Refusal(f"model {value!r} has {size} bytes; the limit is {self.max_model_bytes}")
+            raise Refusal(f"{what} {value!r} has {size} bytes; the limit is {self.max_model_bytes}")
         return "./" + value if value.startswith("-") else value
+
+    def spec_argument(self, value) -> str:
+        """Check an optimization spec and the model file it names, which must be in the root too."""
+        argument = self.model_argument(value, "spec")
+        try:
+            spec = json.loads((self.root / value).read_text(encoding="utf-8"))
+        except (OSError, UnicodeDecodeError, ValueError):
+            return argument                     # the command line refuses it and says why
+        model = spec.get("model") if isinstance(spec, dict) else None
+        if isinstance(model, str):
+            if "\x00" in model or _is_absolute(model):
+                raise Refusal(f"spec model {model!r} must be relative to the spec, inside the workspace root "
+                              f"{self.root}")
+            self.model_argument(str(PurePosixPath(Path(value).parent.as_posix()) / model), "spec model")
+        return argument
 
     def out_argument(self, value) -> str:
         self._inside(value, "out")
@@ -220,6 +246,11 @@ class Workspace:
             if not isinstance(example, str) or example not in self._examples:
                 raise Refusal(f"unknown example {example!r}; one of: {', '.join(sorted(self._examples))}")
             return ["example", example], self.timeout
+        if name == "simcase_optimize":
+            spec = self.spec_argument(arguments["spec"])
+            out = arguments.get("out")
+            extra = [] if out is None else [f"--out={self.out_argument(out)}"]
+            return ["optimize", *flag("json", "--json"), *extra, spec], self.run_timeout
         model = self.model_argument(arguments["model"])
         if name == "simcase_validate":
             return ["validate", *flag("json", "--json"), *flag("strict", "--strict"), model], self.timeout
