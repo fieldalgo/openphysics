@@ -46,6 +46,25 @@ These checks do not fetch external URLs or validate physics. Follow the
 [contribution policy](../contributing.md) and [development and validation guide](../development.md)
 for the full review and CI process.
 
+## Registered criteria not met
+
+A paragraph, list item or table row that records a criterion as not met or not decidable (it
+contains "not met", "not decidable", "undecidable" or "unmet"; on Korean pages also 미충족, 판정 불가,
+미달 or 충족하지 못) must appear in the [register](../validation/registered-not-met.md) of its
+language, and the register may list nothing else. Required CI runs the check; when it fails, it names
+the page and line. Then run
+
+```sh
+python tools/check_registered_not_met.py --update
+python tools/check_registered_not_met.py --check
+```
+
+`--update` copies the changed texts into the register and adds new entries with `TODO` fields. Fill
+each new entry's Cause and Next action with a quotation from the same section of the page, or "not
+documented" (Korean "문서에 없음"), and its Impact as `<page title>: not established: "<part of the
+item>"`. A passage that only describes the convention goes under "Lines that describe the convention"
+with the reason.
+
 
 ## OpenPhysics navigation axes
 
