@@ -108,15 +108,43 @@ Manufactured solutions on the unit square (ν = 0.01, ρ = 1, d = y + 0.1 given 
 | N2, two runs of V1a at n = 16 | bit-identical | — | bit-identical | met |
 | I, input refusals (unknown or no wall tag, ν̃ < 0 on a boundary, ρ or μ ≤ 0, text quantities, negative or non-finite distance) | refused with the argument named | — | refused | met |
 
+Flat plate at zero pressure gradient: x ∈ [−0.33, 2], y ∈ [0, 1], plate on y = 0 for x ≥ 0, symmetry upstream, inflow
+u = (1, 0) and ν̃ = 3ν, do-nothing top and outflow. Nested meshes M1 < M2 < M3 (M3: 128 × 64 cells, first cell
+2e-6 high). Fully turbulent at ν = 2e-7 (Re = 5e6 per metre); laminar limit at ν = 1e-5.
+
+| Check | Registered | Measured (amended τ) | Verdict |
+|---|---|---|---|
+| V3, laminar limit on M3 | ν̃ = 0; c_f/Blasius at x = 0.25, 0.5, 1, 1.5 within 2 % | ν̃ = 0; 1.0118, 1.0118, 1.0099, 1.0049 (registered τ: 1.0119, 1.0118, 1.0099, 1.0070) | met (both forms) |
+| N1, every turbulent plate solve converges | normalized residual ≤ 1e-8 on M1–M3 | M1: 77 steps, 9.0e-9. M2: converges, but to reversed near-wall flow (u down to −0.04 to −0.06 next to the wall, c_f < 0 near x = 0.7–0.95). M3: not run | registered, not met |
+| T1, c_f against Coles–Fernholz at the computed Re_θ, M3 | within 5 % at x = 0.5, 0.97, 1.5, 1.9 | no valid M3 solution | registered, not met |
+| T2, momentum integral dθ/dx against c_f/2, M3 | within 3 % at x = 0.5, 0.97, 1.5 | no valid M3 solution | registered, not met |
+| T3a, viscous sublayer y⁺ ≤ 2, M3 (registered T3) | \|u⁺/y⁺ − 1\| ≤ 2 % at x = 0.97 | no valid M3 solution | registered, not met |
+| T3b, log layer 50 ≤ y⁺ ≤ 300, M3 (registered T3) | u⁺ against (1/0.41) ln y⁺ + 5.0 within 4 % | no valid M3 solution | registered, not met |
+| T4, c_f(0.97) on M1, M2, M3 | differences fall; \|c_f(M3) − c_f(M2)\| ≤ 2 % | M1 2.677e-3; M2 reversed flow; M3 not run | registered, not met |
+| T5, peak of ν_t/ν at x = 0.97, M3 | between 0.1 and 0.9 δ99 | no valid M3 solution (M1: 0.38 δ99, reported only) | registered, not met |
+| N2, two turbulent runs on M1 | bit-identical | bit-identical | met |
+
+The turbulent M1 solution is recorded but not judged: c_f is 2.966e-3, 2.677e-3, 2.510e-3 and 2.380e-3 at x = 0.5,
+0.97, 1.5 and 1.9, against Coles–Fernholz 2.018e-3, 1.944e-3, 2.143e-3 and 2.202e-3 at the computed Re_θ. M1 is too
+coarse to resolve the layer. On M2 the stabilized coupled solution develops reversed flow and a pressure that
+oscillates along x next to the wall; the same happens without SUPG on the momentum equation and without SUPG at all,
+while the laminar M2 solution is correct. The defect lies in the turbulent coupling on the finer meshes and is not
+resolved. The next action is a stabilization that separates the streamwise and wall-normal lengths of the thin wall
+cells (anisotropic SUPG) and a fresh registration of T1–T5 and N1.
+
 Fault injections, each caught by the fast tests: c_b1 = 0.1 and κ = 0.40 (the constants and V1a/V1b); f_v1 omitted
 from μ_t, the c_b2 term dropped and μ_t left out of the momentum equation (V1a and V1b); f_n = 1 on the negative
 branch (V1b); the wall distance measured to the wall nodes instead of the segments (V2). SUPG without its viscous
 part, an inconsistent stabilization, is caught by V1a (orders u 1.50, v 1.60, ν̃ 1.97, p 1.75).
 
-Tests: `tests/galerkin/test_rans_spalart_allmaras.py` and `tests/galerkin/test_rans_spalart_allmaras_negative.py`.
+Tests: `tests/galerkin/test_rans_spalart_allmaras.py`, `tests/galerkin/test_rans_spalart_allmaras_negative.py` and
+the slow `tests/galerkin/test_rans_flat_plate.py` (V3, N2 on the plate, and the turbulent M1 solve recorded).
 
 ## Limits
 
+- **The turbulent flat plate does not yet converge to a valid solution beyond the coarsest mesh** (see
+  [Validation](#validation)). The turbulent results are not validated; use the module for laminar limits, manufactured
+  solutions and method development only.
 - First stage: planar, steady, incompressible, fully turbulent (no trip, no transition), and SA-noft2 only. There is
   no wall function, no compressibility and no rotation or curvature correction, and no simcase document type.
 - Each Newton step factors the coupled system directly, so the cost grows quickly with the mesh.
