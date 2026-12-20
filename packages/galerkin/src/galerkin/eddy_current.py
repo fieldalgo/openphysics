@@ -135,7 +135,7 @@ def _frequencies(value, *, scalar):
     return array
 
 
-class _Problem:
+class Problem:
     """The checked geometry, materials, conductors and assembled matrices of one setup."""
 
     def __init__(self, mesh, conductivity, permeability, conductors, walls, ground, element_order=1,
@@ -412,7 +412,7 @@ def impedance_matrix(mesh, *, frequency, electrical_conductivity, conductors, re
     _refuse_live(frequency=frequency, electrical_conductivity=electrical_conductivity,
                  relative_permeability=relative_permeability)
     f = _frequencies(frequency, scalar=False)
-    problem = _Problem(mesh, electrical_conductivity, relative_permeability, conductors,
+    problem = Problem(mesh, electrical_conductivity, relative_permeability, conductors,
                        prescribed_magnetic_vector_potential, ground, element_order, curved_edges)
     zs, rs, ls = [], [], []
     for value in f:
@@ -443,7 +443,7 @@ def solve_eddy_current(mesh, *, frequency, electrical_conductivity, conductors, 
     _refuse_live(frequency=frequency, electrical_conductivity=electrical_conductivity,
                  relative_permeability=relative_permeability, current=current)
     f = float(_frequencies(frequency, scalar=True)[0])
-    problem = _Problem(mesh, electrical_conductivity, relative_permeability, conductors,
+    problem = Problem(mesh, electrical_conductivity, relative_permeability, conductors,
                        prescribed_magnetic_vector_potential, ground, element_order, curved_edges)
     if not isinstance(current, Mapping):
         raise ValueError("current must map conductor names to phasors in A")

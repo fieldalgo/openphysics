@@ -115,7 +115,7 @@ def _frequencies(value, *, scalar):
     return array
 
 
-class _Problem:
+class Problem:
     """Checked materials and coils and the assembled stiffness, mass and coil loads."""
 
     def __init__(self, mesh, conductivity, permeability, coils, walls):
@@ -273,7 +273,7 @@ def _coil_problem(mesh, frequency, electrical_conductivity, coils, relative_perm
                         ("relative_permeability", relative_permeability), ("current", current),
                         ("prescribed_magnetic_vector_potential", prescribed_magnetic_vector_potential)):
         refuse_text(name, value)
-    return _Problem(mesh, electrical_conductivity, relative_permeability, coils, prescribed_magnetic_vector_potential)
+    return Problem(mesh, electrical_conductivity, relative_permeability, coils, prescribed_magnetic_vector_potential)
 
 
 def coil_impedance_matrix(mesh, *, frequency, electrical_conductivity, coils, relative_permeability=1.0,
