@@ -136,11 +136,11 @@ def _decimal_text(d: Decimal) -> str:
 
 def _quantity_of(tree: dict, path: str) -> str:
     """The registry quantity a sweepable leaf is read as."""
-    if path.startswith("geometry."):
+    keys = path.split(".")
+    if keys[0] == "geometry" and len(keys) > 1:
         return "length"
     from .registry import kind_of_type
     from .slots import table_for
-    keys = path.split(".")
     entry = tree.get("physics", {}).get(keys[1]) if len(keys) > 2 else None
     kind = kind_of_type(entry.get("type")) if isinstance(entry, dict) and isinstance(entry.get("type"), str) else None
     if kind is None or kind.slots is None:
