@@ -984,6 +984,14 @@ notices, slow 연구.
 부분의 JUnit 파일은 `platform-tests-<os>-<k>-of-8` 아티팩트로, `pip freeze`는 step summary로
 갑니다. 이슈는 열지 않습니다. 실패는 읽을 보고이지 커밋에 대한 판정이 아닙니다.
 
+플랫폼마다 1번 부분은 보고 전용 단계 둘을 더 돌립니다(실패는 job이 아니라 그 단계에 표시). 첫째는 simcase MCP 서버 시험
+(`tests/simcase/test_mcp_server.py`)만 따로 돌리고 JUnit 파일을 `mcp-server.xml`에 둡니다. 고정 버전에 MCP SDK가 있고,
+Windows에서는 `pywin32`와 `pywin32-ctypes`도 있습니다(`sys_platform == "win32"`로 고정하므로 Linux와 macOS는 전과
+똑같이 설치합니다). 둘째는 이 환경에 `tools/check_licenses.py`를 돌립니다. `pywin32`와 `pywin32-ctypes`를 검사하는 곳은
+여기뿐입니다. `tools/license_report_summary.py`가 오류를 step summary에 두 묶음으로 씁니다. macOS·Windows용으로 검토하지
+않은 torch, jaxlib, ml-dtypes, pandas의 네이티브 파일은 «known, not reviewed off Linux (pending decision)»(Linux 밖
+미검토, 결정 대기)로, 다른 오류는 모두 새 오류로 씁니다.
+
 이 워크플로의 실행 결과를 읽기 전까지 macOS와 Windows의 전체 시험은 **검증되지 않은
 상태**입니다. 그 두 플랫폼에서 검증된 것은 `platform-install.yml`의 설치 수용뿐입니다. slow 연구,
 사전 검사 묶음, 배포물 빌드, Studio Node 검사는 이 워크플로에서 돌지 않습니다.
