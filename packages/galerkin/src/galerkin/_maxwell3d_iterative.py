@@ -11,7 +11,10 @@ preconditioner is the real auxiliary-space (Hiptmair-Xu) operator of ``galerkin.
 applied to the real and imaginary parts, built on the positive definite A_+ = K + k0^2 M_|eps| (curl-curl plus the
 edge mass with |eps_r|): one symmetric Gauss-Seidel sweep on A_+, the nodal vector interpolation Pi with one
 smoothed-aggregation V-cycle on Pi^T A_+ Pi, and the vertex gradients G of every vertex that touches a free edge with
-one V-cycle on G^T A_+ G. The iteration is the right-preconditioned restarted GMRES of
+one V-cycle on G^T A_+ G, the gradient correction subtracted: on discrete gradients the system acts as -k0^2 M while
+A_+ acts as +k0^2 M, so adding it (as for the definite eddy-current block) put a cluster of the preconditioned
+spectrum at -1; with the system's sign it lies at +1 (iterations 157 / 269 / 930 at m = 6 / 12 / 24 before, see
+docs/packages/galerkin/maxwell3d.md). The iteration is the right-preconditioned restarted GMRES of
 ``galerkin._complex_gmres`` (restart RESTART, at most MAX_ITERATIONS iterations, zero start); a solve is accepted on
 the recomputed relative residual.
 """
@@ -22,8 +25,9 @@ from . import _complex_gmres
 RESTART = 300
 MAX_ITERATIONS = 3000
 
-#: test hooks for the registered checks: drop the gradient correction (Gc = None)
-INJECT = {"gradient": True}
+#: test hooks for the registered checks: drop the gradient correction (Gc = None); its sign (+1 is the form before the
+#: fix)
+INJECT = {"gradient": True, "gradient_sign": -1.0}
 #: the last solve's iteration count, relative residual and AMG level counts (read by tests)
 LAST = {}
 
@@ -43,7 +47,8 @@ class IterativeFactor:
         if INJECT["gradient"]:
             vertices = np.unique(space.edges[free])
             gradients = _curl_iterate.vertex_gradients(space, free, vertices)
-        self.apply, self.levels = _curl_iterate.eddy_preconditioner(positive, Pi, gradients)
+        self.apply, self.levels = _curl_iterate.eddy_preconditioner(positive, Pi, gradients,
+                                                                    gradient_sign=INJECT["gradient_sign"])
         self.tolerance = tolerance
 
     def solve(self, b):
