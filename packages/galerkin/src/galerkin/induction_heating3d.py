@@ -17,7 +17,7 @@ from types import MappingProxyType
 
 import numpy as np
 
-from ._conventions import to_kernel
+from ._conventions import to_kernel, to_public
 from ._public import ResultSurface, refuse_text
 from ._tetra_materials import refuse_live_3d
 from .core import kernels
@@ -30,8 +30,8 @@ from .temperature_joule_heating import ConductivityModel, JouleConvergenceError
 from .thermal3d import SteadyHeat3DResult, solve_steady_heat_3d
 
 __all__ = ["InductionConvergenceError", "SteadyInductionHeat3DResult", "SteadyInductionIteration3D",
-           "SteadyTemperatureInductionHeat3DResult", "induction_loss_density_3d", "solve_steady_induction_heat_3d",
-           "solve_steady_temperature_induction_heat_3d"]
+           "SteadyTemperatureInductionHeat3DResult", "induction_flux_density_3d", "induction_loss_density_3d",
+           "induction_port_impedance_3d", "solve_steady_induction_heat_3d", "solve_steady_temperature_induction_heat_3d"]
 
 _UNITS = {"loss_density": "W/m^3", "induced_power": "W", "region_power": "W", "generated_heat_rate": "W",
           "outward_heat_rate": "W"}
@@ -128,8 +128,10 @@ def _element_conductivity(mesh, value):
     return sigma
 
 
-def _drive(result, current, electric_potential):
-    """Edge dofs e (E,) complex, exp(+j omega t), of the field the port drive selects."""
+def _drive(result, current, electric_potential, columns_of=None):
+    """Edge dofs e (E,) complex, exp(+j omega t), of the field the port drive selects; with ``columns_of``
+    (an array whose last axis is the result's excitation columns), the same superposition of that array."""
+    field = result.electric_field if columns_of is None else columns_of
     for name, value in (("current", current), ("electric_potential", electric_potential)):
         refuse_text(name, value)
         refuse_live_3d(value, name)
@@ -139,7 +141,7 @@ def _drive(result, current, electric_potential):
         if columns != 1:
             raise ValueError(f"the eddy-current result has {columns} excitation columns: give current or "
                              f"electric_potential for its {ports} ports")
-        return result.electric_field[:, 0]
+        return field[..., 0]
     if current is not None and electric_potential is not None:
         raise ValueError("give at most one of current and electric_potential")
     if ports == 0:
@@ -153,7 +155,7 @@ def _drive(result, current, electric_potential):
         raise ValueError(f"{name} must be finite with shape ({ports},): one phasor per port, solid conductors first")
     phasors = to_kernel(phasors)
     weights = port_coefficients(result, **({"currents": phasors} if name == "current" else {"voltages": phasors}))
-    return result.electric_field[:, :ports] @ weights
+    return field[..., :ports] @ weights
 
 
 def _loss(result, sigma, field):
@@ -195,6 +197,33 @@ def induction_loss_density_3d(eddy_current_result, *, electrical_conductivity, c
     sigma = _checked_sigma(eddy_current_result, electrical_conductivity)
     q, _ = _loss(eddy_current_result, sigma, _drive(eddy_current_result, current, electric_potential))
     return readonly_copy(q)
+
+
+def induction_flux_density_3d(eddy_current_result, *, current=None, electric_potential=None):
+    """Magnetic flux density of the port drive at every tetrahedron, (T, 3) complex T (read-only), exp(-i omega t).
+
+    eddy_current_result: a ``galerkin.eddy_current3d.EddyCurrent3DResult``. current (A) or electric_potential (the
+    port voltages, V): one phasor per port (solid conductors first, exp(-i omega t)), superposed through
+    ``port_coefficients`` as in ``induction_loss_density_3d``; with neither, the result must have exactly one
+    excitation column. B is the result's per-column ``magnetic_flux_density`` (constant on each tetrahedron) under
+    those weights, converted once to the public convention.
+    """
+    if not isinstance(eddy_current_result, EddyCurrent3DResult):
+        raise ValueError("eddy_current_result must be a galerkin.eddy_current3d.EddyCurrent3DResult")
+    b = _drive(eddy_current_result, current, electric_potential,
+               columns_of=np.asarray(eddy_current_result.magnetic_flux_density))
+    return readonly_copy(to_public(b))
+
+
+def induction_port_impedance_3d(eddy_current_result):
+    """Port impedance matrix (p, p) complex ohm (read-only), exp(-i omega t): R - i omega L.
+
+    eddy_current_result: a ``galerkin.eddy_current3d.EddyCurrent3DResult``; its ``impedance`` (R + j omega L,
+    solid conductors first) converted once to the public convention.
+    """
+    if not isinstance(eddy_current_result, EddyCurrent3DResult):
+        raise ValueError("eddy_current_result must be a galerkin.eddy_current3d.EddyCurrent3DResult")
+    return readonly_copy(to_public(np.asarray(eddy_current_result.impedance, dtype=complex)))
 
 
 # -- the coupled solves -------------------------------------------------------------------------------------

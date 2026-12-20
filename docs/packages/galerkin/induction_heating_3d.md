@@ -41,6 +41,15 @@ electrical conductivity is the solve's own (a scalar, one value per tetrahedron,
 region); it is checked against the solve's conductivity mass. Stranded-coil resistance losses are outside
 the mesh and are not included.
 
+## Flux density and port impedance
+
+`induction_flux_density_3d(eddy_current_result, *, current=None, electric_potential=None)` returns the
+(T, 3) complex magnetic flux density in T, read-only: the solve's per-column `magnetic_flux_density`
+(constant on each tetrahedron) under the same port drive as `induction_loss_density_3d`, converted once
+to the public `exp(-i omega t)`. `induction_port_impedance_3d(eddy_current_result)` returns the (p, p)
+complex port impedance in ohm, read-only, in the same convention: `R - i omega L`, solid conductors first.
+Both refuse anything that is not a `galerkin.eddy_current3d.EddyCurrent3DResult`.
+
 ## Coupling
 
 `solve_steady_induction_heat_3d(mesh, *, eddy_current_result, electrical_conductivity, thermal_conductivity,

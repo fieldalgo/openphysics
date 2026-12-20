@@ -398,17 +398,13 @@ class InductionHeating3DRunResult:
 
     def magnetic_flux_density(self):
         """(T, 3) complex: the flux density phasor at the coil currents, in the public exp(-i omega t) convention."""
-        from galerkin._conventions import to_kernel, to_public
-        from galerkin.eddy_current3d import port_coefficients
-        eddy = self.eddy_current
-        weights = port_coefficients(eddy, currents=to_kernel(np.asarray(self.currents, dtype=complex)))
-        ports = len(self.currents)
-        return to_public(np.asarray(eddy.magnetic_flux_density)[:, :, :ports] @ weights)
+        from galerkin.induction_heating3d import induction_flux_density_3d
+        return np.array(induction_flux_density_3d(self.eddy_current, current=np.asarray(self.currents, dtype=complex)))
 
     def impedance(self):
         """(coils, coils) complex ohm in the public exp(-i omega t) convention: R - i omega L."""
-        from galerkin._conventions import to_public
-        return to_public(np.asarray(self.eddy_current.impedance, dtype=complex))
+        from galerkin.induction_heating3d import induction_port_impedance_3d
+        return np.array(induction_port_impedance_3d(self.eddy_current))
 
     def coil_resistance_inductance(self):
         """((coils, coils) ohm, (coils, coils) H): R = Re Z and L = Im Z / omega of the solve's Z = R + j omega L."""
