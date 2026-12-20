@@ -900,6 +900,17 @@
   - **다음 조치:** 문서에 없음
   - **영향:** 사면체 메시의 정상 열전도: 확립되지 않음: "G3′ injection Q2r8-14 not caught"
 
+### [thermal_mechanical_workflow.md](../packages/galerkin/thermal_mechanical_workflow.md)
+
+- **항목** ([검증](../packages/galerkin/thermal_mechanical_workflow.md#검증)): 확인: B 한 줄 메시 5 × 1, 20 × 1, 80 × 1의 간극 오차; 기준: ≤ 1e-11; 결과: 1.58e-6, 1.57e-7, 1.02e-8: 등록 기준 미충족
+  - **원인:** "그래서 h가 변을 따라 변하고, 결과는 정확하지 않고 2차 수렴입니다(사후 확인: 20 × 1에서 80 × 1까지 차수 ≥ 1.8을 단언)."
+  - **다음 조치:** 문서에 없음
+  - **영향:** 명시적인 정상 열전도 → 열탄성 기계단계: 확립되지 않음: "1.58e-6, 1.57e-7, 1.02e-8"
+- **항목** ([검증](../packages/galerkin/thermal_mechanical_workflow.md#검증)): 확인: b = 1.2, ω = 0.5, 40 × 8; 기준: 간극 오차 ≤ 5e-5, 증분 비와 1 − ω(1 + b) = −0.1의 차이 1e-6 이내; 결과: 간극 2.06e-5 충족. 비 1.3e-6, 6.4e-6: 등록 기준 미충족
+  - **원인:** "같은 이유로 이완한 사례의 고정점 사상은 거의 아핀일 뿐입니다."
+  - **다음 조치:** 문서에 없음
+  - **영향:** 명시적인 정상 열전도 → 열탄성 기계단계: 확립되지 않음: "비 1.3e-6, 6.4e-6"
+
 ### [thermal_nonlinear_conductivity.md](../packages/galerkin/thermal_nonlinear_conductivity.md)
 
 - **항목** ([검증](../packages/galerkin/thermal_nonlinear_conductivity.md#검증)): 관문: N1; 사례: 키르히호프 슬래브 1 × 0.1 m, k = 10 (1 + 2e-3 (T − 300 K)), 300 → 600 K, (n, 2), n = 8 … 64; 기준: 가장 고운 ≤ 1e-6 ΔT이고 차수 ≥ 1.8, 또는 모든 n에서 ≤ 1e-9 ΔT; 측정: 3.4e-6; 차수 0.95, 0.92, 0.99; **등록했으나 미달**(registered, not met): 3.4e-6 > 1e-6 ΔT, 차수 0.99 < 1.8

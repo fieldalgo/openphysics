@@ -9,7 +9,8 @@ import합니다. Top-level export, 모델 schema, CLI, Studio, 저장, Robin, fl
 기계 traction, 재메시, 온도 의존 재료나 3D 기능은 추가하지 않습니다. k, E, nu, alpha와
 상수 열원은 각각 스칼라 하나 또는 `{영역 이름: 값}` 매핑일 수 있습니다. 영역별 계약,
 manifest 기록(열원은 `{'kind': 'per_region', ...}`, 재료는 정렬된 사전)과 연성 복합 원통
-검증은 [multimaterial](multimaterial.md)에 있습니다.
+검증은 [multimaterial](multimaterial.md)에 있습니다. 기계가 기체 간극을 거쳐 열로 되먹는 경우는 아래
+[양방향 간극 연성](#양방향-간극-연성)을 봅니다.
 
 ## API와 SI 경계
 
@@ -252,3 +253,103 @@ k10/E70GPa/nu.3/alpha12e-6을 사용합니다. 열원은 -k Laplacian(T), 기계
 에너지의 실제 직접 수학 음성 대조도 포함합니다. 이 producer 검사는 독립 수용과
 release·설치 근거와 별개입니다. 가이드나 예제가 Windows·Actions·성능 성공을
 뜻하지 않습니다. 가이드와 예제는 배포본에 포함되지 않습니다.
+
+## 양방향 간극 연성
+
+`solve_gap_coupled_thermoelasticity`는 두 단계를 양방향으로 연성합니다. 몸체는 기체 간극을
+사이에 두고 온도가 고정된 강체 벽을 마주합니다. 몸체가 열팽창하면 간극이 좁아지고, 간극을
+건너는 열이 달라집니다.
+
+```python
+from galerkin.thermal_mechanical import solve_gap_coupled_thermoelasticity
+
+result = solve_gap_coupled_thermoelasticity(
+    mesh, thermal_conductivity=20.0, prescribed_temperature={},
+    heat_source_density=1.25e7, youngs_modulus=200e9, poisson_ratio=0.0,
+    plane="stress", linear_expansion_coefficient=1.2e-5,
+    stress_free_temperature=300.0, prescribed_displacement=supports,
+    gap_conductance={"right": (0.03, 50e-6, 300.0)})   # W/(m K), m, K
+result.gap, result.iterations, result.heat, result.mechanics
+```
+
+- `gap_conductance`는 `boundary_edges` 태그를 (기체 열전도도 k_gas W/(m K) ≥ 0, 처음 간극
+  g0 m > 0, 벽 온도 K ≥ 0)에 대응시킵니다. 그 변에서 간극은 g = g0 − u·n입니다. u는 변을 따라
+  선형으로 잡은 변위, n은 변의 바깥 단위 법선입니다. 몸체는 h = k_gas / g로
+  q·n = h (T − T_wall)를 잃습니다. 벽은 움직이지 않습니다. 나머지 키워드는
+  `solve_steady_thermoelasticity`와 같습니다(`motion` 제외). 간극 변의 절점에는 처방 온도를
+  둘 수 없습니다.
+- 반복은 모든 간극 변 양 끝의 간극을 변수로 삼고 g0에서 시작합니다. 매 반복은 h(g)로 열을
+  풀고, 그 온도로 기계를 풀고, 이완하지 않은 간극 g̃ = g0 − u·n과 증분 d = g̃ − g를 만듭니다.
+  max|d| ≤ `relative_tolerance` · max g0이고, 간극 열 잔차가 가장 큰 절점 간극 열의
+  `relative_tolerance`배 이하이면 수렴입니다. 잔차는 간극 변을 지나는 T의 열을 h(g̃)로 잰 값에서
+  h(g)로 잰 값을 뺀 것이고, 변마다 가우스점 두 개로 적분합니다. 열 방정식에서 간극에 따라
+  바뀌는 부분은 이것뿐입니다. 수렴하지 않으면 `relaxation_factor` ω(0 < ω ≤ 1, 기본 1)로
+  g ← g + ω d로 갱신합니다. 판정은 이완하지 않은 증분으로 하므로, 작은 ω로 수렴을 꾸밀 수
+  없습니다.
+- 결과 대신 `GapCouplingError`(`RuntimeError`)가 납니다. `reason`은 이완한 간극이 0 이하일 때
+  `"gap_closed"`(접촉은 모델링하지 않음), `"nonfinite"`, 또는 열·기계 풀이를 `iteration_limit`번
+  (기본 100) 한 뒤의 `"iteration_limit"`입니다. 예외는 반복마다의 `history`(`max_increment` m,
+  `relative_residual`, `min_gap` m)와 `last_heat`, `last_mechanics`를 담습니다. 단계 실패는 단계와
+  반복 번호를 밝힌 `WorkflowStageError`로 납니다.
+- 결과는 수렴한 반복의 `heat`, `temperature_snapshot`, `mechanics`를 담습니다. `gap_nodes`
+  (E × 2)는 간극 변이고, `gap`과 `heat_transfer_coefficient`(E × 2)는 수렴한 기계 결과에서 각
+  변 양 끝의 값입니다. `iterations`, `gap_increments`, `relative_residuals`도 있습니다.
+  manifest는 없습니다.
+- `gap_conductance=None`이면 결과는 `solve_steady_thermoelasticity`의 결과입니다. 팽창이 없으면
+  (α = 0) 반복은 바로 수렴하고, k_gas = 0이면 두 번 안에 수렴합니다. 두 경우 모두 결과가
+  단방향 사슬과 비트 단위로 같습니다. 열은 대류 h = k_gas / g0이거나, 간극 변이 단열입니다.
+
+### 검증
+
+`tests/galerkin/test_thermal_mechanical_gap_coupling.py`가 코드를 쓰기 전에 정한 기준을
+확인합니다. 설정은 10 mm × 2 mm 띠, k = 20 W/(m K), E = 200 GPa, ν = 0, 평면 응력,
+α = 1.2e-5 1/K, T_wall = 무응력 온도 = 300 K, k_gas = 0.03 W/(m K), g0 = 50 µm입니다. 간극
+반대쪽 변은 u_x = 0, 위아래 변은 u_y = 0이므로 정확한 변위는 u_x = α ∫θ입니다. 간극 오차는
+간극 쪽 절점들의 평균 변위로 잰 g0 − u·n의 오차입니다.
+
+- 사례 A는 균일 열원 Q = 1.25e7 W/m³이고 반대쪽 변이 단열입니다. 끝 간극은
+  g ↦ g0 − a − b g를 따릅니다. a = αQL³/(3k), b = αQL²/k_gas = 0.5이므로
+  g* = (g0 − a)/(1 + b) = 31.667 µm입니다.
+- 사례 B는 열원이 없고 반대쪽 변을 T_wall + 300 K로 둡니다. 간극은
+  k g² + (k_gas L − k g0 + 2ck) g + (c − g0) k_gas L = 0(c = αLθ0/2)의 양의 근
+  21.415 µm입니다.
+
+| 확인 | 기준 | 결과 |
+|---|---|---|
+| A 간극 오차, 메시 80 × 16 | ≤ 1e-5 | 2.03e-6, 충족 |
+| A 간극 차수, 40 × 8 → 80 × 16 | ≥ 1.8 | 1.98, 충족 |
+| A 온도 오차 / 최대 θ, 80 × 16 | ≤ 1e-4 | 1.42e-5, 충족 |
+| A 온도 차수 | ≥ 1.5 | 1.76, 충족 |
+| A 증분 비와 −b, 40 × 8 | 상대 차이 ≤ 1e-6 | 2.1e-7, 2.2e-9, 충족 |
+| A 좌우 대칭(간극이 왼쪽), 40 × 8과 80 × 16 | ≤ 5e-5, ≤ 1e-5 | 8.02e-6, 2.03e-6, 충족 |
+| A 첫 잔차와 독립 가우스 적분 | 상대 차이 ≤ 1e-10 | 3.6e-16, 충족 |
+| B 한 줄 메시 5 × 1, 20 × 1, 80 × 1의 간극 오차 | ≤ 1e-11 | 1.58e-6, 1.57e-7, 1.02e-8: 등록 기준 미충족 |
+| B 간극 오차, 80 × 16 | ≤ 1e-6 | 8.02e-8, 충족 |
+| B 간극 차수, 40 × 8 → 80 × 16 | ≥ 1.8 | 2.82, 충족 |
+| 간극 없음, 팽창 없음, 기체 전도 없음 | 단방향 사슬과 비트 단위로 같음 | 충족. 한 번, 그다음 많아야 두 번 반복 |
+| b = 0.9, `iteration_limit=5` | 거부, 열·기계 풀이 정확히 5번씩 | 충족 |
+| b = 1.2, ω = 1 | 거부, 1번째 반복에서 `gap_closed` | 충족 |
+| b = 1.2, ω = 0.5, 40 × 8 | 간극 오차 ≤ 5e-5, 증분 비와 1 − ω(1 + b) = −0.1의 차이 1e-6 이내 | 간극 2.06e-5 충족. 비 1.3e-6, 6.4e-6: 등록 기준 미충족 |
+| ω = 1e-6, `iteration_limit=20` | 거부 | 충족 |
+| 잘못된 입력, 문자열 | 풀이 전 `ValueError`, `TypeError` | 충족 |
+| 기울어진 변의 간극, 선형 u | 1e-14 · g0까지 정확 | 충족 |
+
+위에 표시한 두 등록 기준은 여기서 재고 보고하며 단언하지 않습니다. 시범 실행에서는 변을 따라
+h를 균일하게 두었고, 한 줄 메시에서 간극이 반올림 수준까지 정확했습니다. 엔진은 h를 국소
+간극에서 잽니다. 그런데 요소마다 상수인 열 변형률을 쓰는 P1 삼각형의 절점 변위는 변의 두
+끝에서 서로 다릅니다. 그래서 h가 변을 따라 변하고, 결과는 정확하지 않고 2차 수렴입니다(사후
+확인: 20 × 1에서 80 × 1까지 차수 ≥ 1.8을 단언). 같은 이유로 이완한 사례의 고정점 사상은 거의
+아핀일 뿐입니다.
+
+이완한 사례 때문에 첫 실행 뒤 거부 규칙도 바꿨습니다. 등록대로라면 간극 닫힘은 이완하지 않은
+g̃ ≤ 0 전부였습니다. 그래서 b = 1.2, ω = 0.5 사례는 첫 이완 전 간극이 음수라 이완이 작동하기
+전에 1번째 반복에서 거부됐습니다. 지금 규칙은 h를 재는 이완한 간극에 적용합니다. ω = 1이면 두
+규칙이 같습니다.
+
+### 한계
+
+평면·정상 해석, P1 삼각형만 다룹니다. 벽은 강체이고 온도가 일정합니다. 간극이 닫힌 뒤의 접촉,
+간극을 건너는 복사, 온도 의존 재료는 없습니다. 연성은 이완 계수가 일정한 고정점이며 Newton이
+아닙니다. 변 양 끝의 절점 간극은 P1 변위의 요소 규모 변동을 담습니다. 사례 B에서 가장 큰 끝점
+오차는 대략 1차로 수렴하고(80 × 16에서 4.4e-5), 평균 간극은 2차로 수렴합니다. 해의 유일성은
+주장하지 않습니다. 풀이는 도달한 고정점을 보고하거나 거부합니다.

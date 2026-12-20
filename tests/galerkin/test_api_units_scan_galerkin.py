@@ -723,6 +723,14 @@ def _steady_thermoelasticity():
                                                body_force_density=(0.0, -1e3))
 
 
+def _gap_coupled_thermoelasticity():
+    from galerkin.thermal_mechanical import solve_gap_coupled_thermoelasticity
+    _, kwargs = _steady_thermoelasticity()
+    kwargs.update(gap_conductance={"right": (0.03, 1e-2, 300.0)}, relaxation_factor=1.0,
+                  relative_tolerance=1e-10, iteration_limit=100)
+    return solve_gap_coupled_thermoelasticity, kwargs
+
+
 def _transient_thermoelasticity():
     from galerkin.transient_thermal_mechanical import solve_transient_thermoelasticity
     solve_transient_heat, kwargs = _transient_heat()
@@ -1577,6 +1585,7 @@ STRING_CASES = {"galerkin.thermal:solve_steady_heat": _steady_heat,
                 "galerkin.thermoelasticity3d:ThermoelasticOperator3D.solve": _thermoelastic_operator3d_solve,
                 "galerkin.transient_thermoelasticity3d:solve_thermoelasticity_history_3d": _thermoelasticity_history_3d,
                 "galerkin.thermal_mechanical:solve_steady_thermoelasticity": _steady_thermoelasticity,
+                "galerkin.thermal_mechanical:solve_gap_coupled_thermoelasticity": _gap_coupled_thermoelasticity,
                 "galerkin.transient_thermal_mechanical:solve_transient_thermoelasticity": _transient_thermoelasticity,
                 "galerkin.transient_thermal_mechanical:TransientThermoelasticError": _transient_thermoelastic_error,
                 "galerkin.shape:MeshMotion": _mesh_motion,

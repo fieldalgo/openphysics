@@ -846,6 +846,17 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Next action:** not documented
   - **Impact:** Steady heat conduction on tetrahedral meshes: not established: "G3' injection Q2r8-14 not caught"
 
+### [thermal_mechanical_workflow.md](../packages/galerkin/thermal_mechanical_workflow.md)
+
+- **Item** ([Validation](../packages/galerkin/thermal_mechanical_workflow.md#validation)): Check: B gap error on single-row meshes 5 × 1, 20 × 1 and 80 × 1; Criterion: ≤ 1e-11; Result: 1.58e-6, 1.57e-7 and 1.02e-8: registered, not met
+  - **Cause:** "That makes h vary along the edge, so the result is second order (a post-hoc check asserts order ≥ 1.8 from 20 × 1 to 80 × 1) rather than exact."
+  - **Next action:** not documented
+  - **Impact:** Explicit steady heat → thermoelastic mechanics: not established: "1.58e-6, 1.57e-7 and 1.02e-8"
+- **Item** ([Validation](../packages/galerkin/thermal_mechanical_workflow.md#validation)): Check: b = 1.2 with ω = 0.5, 40 × 8; Criterion: gap error ≤ 5e-5; increment ratios against 1 − ω(1 + b) = −0.1 within 1e-6; Result: gap 2.06e-5, met; ratios 1.3e-6 and 6.4e-6: registered, not met
+  - **Cause:** "For the same reason the fixed-point map of the relaxed case is only nearly affine."
+  - **Next action:** not documented
+  - **Impact:** Explicit steady heat → thermoelastic mechanics: not established: "ratios 1.3e-6 and 6.4e-6"
+
 ### [thermal_nonlinear_conductivity.md](../packages/galerkin/thermal_nonlinear_conductivity.md)
 
 - **Item** ([Validation](../packages/galerkin/thermal_nonlinear_conductivity.md#validation)): Gate: N1; Case: Kirchhoff slab 1 × 0.1 m, k = 10 (1 + 2e-3 (T − 300 K)), 300 → 600 K, (n, 2), n = 8 … 64; Threshold: finest ≤ 1e-6 ΔT and order ≥ 1.8, or ≤ 1e-9 ΔT at every n; Measured: 3.4e-6; orders 0.95, 0.92, 0.99; **registered, not met**: 3.4e-6 > 1e-6 ΔT and order 0.99 < 1.8
