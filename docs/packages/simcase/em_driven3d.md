@@ -8,6 +8,16 @@ and reports the scattering matrix of the ports. It runs `galerkin.maxwell3d`
 `mesh.element_size` as `thermal.steady3d` and `em.cavity3d`'s mesh route mesh it. Complex values follow
 exp(−iωt).
 
+The example [`examples/simcase/em_driven3d_dielectric_slab.json`](../../../examples/simcase/em_driven3d_dielectric_slab.json)
+is a 20 mm × 10 mm guide, 40 mm long, with a full cross-section slab (ε_r = 2.2 + 0.02i, z from 15 to 25 mm)
+between two ports at 10 GHz, element order 2. Its scattering matrix is within 2.4e-3 of the TE10
+transmission-line closed form at its 5 mm elements, and within 2.4e-4 at 2.5 mm. The lost power fraction
+1 − Σ_q |S_qd|² of each port is 0.0328, as the closed form's (0.03277).
+
+```sh
+python -m simcase run examples/simcase/em_driven3d_dielectric_slab.json -o out/slab
+```
+
 ## Document
 
 ```json
