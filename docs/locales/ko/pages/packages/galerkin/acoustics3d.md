@@ -13,12 +13,18 @@
 
 - `solve_acoustic_pressure_3d(mesh, *, frequency, mass_density, speed_of_sound,
   prescribed_acoustic_pressure=None, outward_normal_velocity=None,
-  specific_acoustic_impedance=None, pml=None, solver="direct", relative_tolerance=1e-10)`는
+  specific_acoustic_impedance=None, pml=None, solver="direct", relative_tolerance=1e-10,
+  narrow_regions=None)`는
   `AcousticPressure3DResult.acoustic_pressure`를 돌려줍니다. 메시 공간의 모든 절점에 대한
   (N,) 복소 배열입니다.
 - `solve_acoustic_modes_3d(mesh, *, mass_density, speed_of_sound, mode_count=1,
   prescribed_acoustic_pressure=None)`는 가장 낮은 고유 진동수(Hz)를 오름차순으로 돌려주며,
   모드 형상은 모드 질량이 1인 실수입니다.
+- `NarrowDuct(*, cross_section, radius=None, gap=None, dynamic_viscosity, thermal_conductivity,
+  specific_heat_capacity, ambient_temperature)`: 기체가 든 좁은 원관(`radius`) 또는 틈(`gap`, 전체 폭).
+  `effective_fluid(*, frequency, mass_density, speed_of_sound)`는 복소 등가 밀도와 체적 탄성률을 돌려줍니다.
+  `narrow_regions={영역 이름: NarrowDuct}`는 그 유체를 메시 영역에 넣습니다.
+  [좁은 관과 틈](#좁은-관과-틈-점성열-손실)을 보십시오.
 
 `frequency`는 Hz입니다. `mass_density`(kg/m³)와 `speed_of_sound`(m/s)는 양의 실수 스칼라나
 `{영역 이름: 값}` 매핑입니다.
@@ -221,6 +227,105 @@ A2–A4는 연구 실행입니다.
 smoothed aggregation은 잘 성기게 하지 못했습니다. 2단계 순환으로 파장당 16의 방 R(절점 346,969개)은 반복 154, 52 s로,
 이전의 반복 424, 281 s보다 줄었습니다. P1은 V-cycle 한 번을 그대로 쓰며 결과도 비트까지 같습니다.
 
+## 좁은 관과 틈: 점성·열 손실
+
+폭이 점성·열 경계층과 비슷한 관에서는 벽이 소리의 에너지를 빼앗습니다. MEMS 마이크와 소형
+스피커의 통기구·틈이 그런 예입니다. `NarrowDuct`는 이런 관을 등가 유체로 나타냅니다(Zwikker와 Kosten
+1949, M. R. Stinson, J. Acoust. Soc. Am. 89, 550, 1991). `narrow_regions`는 그 유체를 이름 붙은 메시
+영역에 넣습니다.
+
+```python
+import numpy as np
+from galerkin import QuadraticMesh3D
+from galerkin.acoustics3d import NarrowDuct, solve_acoustic_pressure_3d
+from galerkin.mesh3d import Mesh3D, box_mesh
+
+air = dict(dynamic_viscosity=1.81e-5, thermal_conductivity=0.0257, specific_heat_capacity=1005.0,
+           ambient_temperature=293.15)
+vent = NarrowDuct(cross_section="slit", gap=20e-6, **air)          # a 20 um slit
+rho_eff, k_eff = vent.effective_fluid(frequency=2e3, mass_density=1.2, speed_of_sound=343.0)
+
+# a 10 mm duct: the first half is the slit's equivalent fluid, the second half plain air; rigid far end
+box = box_mesh(10e-3, 0.4e-3, 0.4e-3, 32, 1, 1)
+x = box.nodes[box.tets].mean(axis=1)[:, 0]
+mesh = QuadraticMesh3D.from_mesh(Mesh3D(box.nodes, box.tets, regions=(x > 5e-3).astype(int),
+                                         region_names=["vent", "air"], tagged_faces=box.tagged_faces))
+result = solve_acoustic_pressure_3d(mesh, frequency=2e3, mass_density=1.2, speed_of_sound=343.0,
+                                    outward_normal_velocity={"x0": 1e-3}, narrow_regions={"vent": vent})
+p = result.acoustic_pressure
+print(f"rho_eff = {rho_eff:.4g} kg/m^3, K_eff = {k_eff:.4g} Pa, |p| from {abs(p).min():.4g} to {abs(p).max():.4g} Pa")
+```
+
+`tests/galerkin/test_acoustics3d_narrow.py`는 영문과 한국어 페이지에서 이 코드 블록을 실행하고, 같은 등가
+유체로 푼 정확한 두 구간 해와 `p`를 비교합니다.
+
+### 모형
+
+- **점성 문제와 열 문제.** 단면을 가로질러 축 방향 속도와 온도 요동은 ∇²w + β² w = 1, 벽에서 w = 0으로
+  확산합니다(미끄럼 없음, 등온 벽). 시간 의존은 exp(−iωt)입니다.
+  - 속도는 β² = iωρ/η;
+  - 온도는 Pr β², 여기서 Pr = η c_p/κ.
+- **등가 유체.** 단면 평균 ⟨w⟩에서 ρ_eff = η/(iω⟨w⟩), 1/K_eff = 1/P0 − iω⟨w_t⟩/(κ T0)를 얻습니다.
+- **닫힌 꼴.**
+  - 반지름 r의 원: ⟨w⟩ = (1 − 2 J1(βr)/(βr J0(βr)))/β²;
+  - 틈 폭 g = 2h의 틈: ⟨w⟩ = (1 − tan(βh)/(βh))/β².
+
+  |βr| 또는 |βh|가 2보다 작으면 분자에서 서로 상쇄되는 첫 항들을 제거하고 나머지를 급수로 더합니다. 닫힌
+  꼴은 그 영역에서 ρ_eff의 관성(실수) 부분을 잃습니다. 전단 파수 10⁻³에서 상대 오차가 2.5 × 10⁻³입니다.
+- **이상 기체.** P0 = ρc²/γ, γ = 1 + c²/(c_p T0)입니다. ρ와 c는 그 영역의 `mass_density`와
+  `speed_of_sound`입니다.
+- **조립.** 좁은 영역에서는 행렬이 1/ρ와 1/(ρc²) 대신 1/ρ_eff와 1/K_eff를 씁니다. 약형식의 경계 항은
+  그대로이므로 속도 면과 임피던스 면의 뜻은 바뀌지 않습니다. 영역이 관의 단면 모양을 가질 필요는 없으며,
+  모형이 그 단면을 대신합니다. 특히 아래 시험 관은 정사각 상자로 메시하지만 원 모형을 씁니다. 이는 모형
+  선택이며, C5는 단면 모양이 아니라 주어진 등가 유체의 유한요소 조립을 검증합니다.
+- **한계.** 관이 파장에 비해 좁고 짧을 때(낮은 환산 진동수) 성립합니다.
+
+### 판정과 결과
+
+기준은 코드보다 먼저 등록했습니다. 공기: ρ = 1.2 kg/m³, c = 343 m/s, η = 1.81e-5 Pa s, κ = 0.0257 W/(m K),
+c_p = 1005 J/(kg K), T0 = 293.15 K. s는 전단 파수 r√(ωρ/η) 또는 h√(ωρ/η)입니다. "rel"은 가장 큰 |오차|를
+가장 큰 |기준값|으로 나눈 값입니다.
+
+| | 기준 | 한계 | 측정 | 판정 |
+|---|---|---|---|---|
+| C1 | 공개 등가 유체에서 얻은 ⟨w⟩, ⟨w_t⟩와 단면 문제의 Chebyshev collocation 풀이(원·틈, s = 0.01 … 100) | rel ≤ 1e-8 | 최대 2.9e-9(점성), 3.4e-9(열) | 충족 |
+| C2 | s = 1e-3에서 ω Im ρ_eff와 Hagen–Poiseuille 8η/r²(원), 12η/g²(틈); Re ρ_eff/ρ와 4/3, 6/5; K_eff와 P0 | 1e-6; 1e-5; 1e-6 | 4e-16 / 1.6e-15; 3.4e-10 / 3.9e-12; 2.5e-8 / 6.7e-8 | 충족 |
+| C3 | 감쇠 Im k와 Kirchhoff의 (1/(rc))√(ωη/(2ρ))(1 + (γ − 1)/√Pr), s = 100 … 800 | s = 100에서 ≤ 5 %; 1/s 차수 ≥ 0.9 | 1.04 %; 차수 1.00 | 충족 |
+| C4 | `narrow_regions=None`과 인수 없음; η = κ = 1e-16(s > 1e6)과 무손실 풀이 | 비트 동일; rel ≤ 1e-4 | 동일; 2.1e-7 | 충족 |
+| C5 | 3D 관(10 × 0.4 × 0.4 mm, 단면 한 칸, 원 r = 0.2 mm)과 같은 유체의 정확한 1D 해, 1·10 kHz, 강체·무반사 끝 | P2 차수 ≥ 2.8, 오차(n = 32) ≤ 1e-4; P1 차수 ≥ 1.8 | P2 오차 ≤ 4.2e-6, 차수 2.14–2.17; P1 차수 0.85–1.13 | **차수: 등록, 미충족**; P2 오차: 충족 |
+| C6 | 유한요소 해의 log\|p\|에 맞춘 감쇠, 20 µm 틈, 2 kHz, 무반사 끝 | rel ≤ 1e-3 | 181.369 1/m 대 181.369 1/m, 1.7e-7 | 충족 |
+| C7 | 반은 좁은 영역, 반은 공기, 정확한 두 구간 해와 비교 | rel ≤ 1e-4 | 1.5e-9 | 충족 |
+| C8 | 반복한 풀이와 등가 유체 | 비트 동일 | 동일 | 충족 |
+| C10 | `effective_fluid` 10,000회; 이 절의 slow 아닌 시험 | ≤ 0.5 s; ≤ 60 s | 0.16 s; 2 s 미만 | 충족 |
+
+**C5, 미충족.** 메시는 관 방향으로만 세분하고 단면은 한 칸이며, 무손실 풀이도 이 메시에서 같은 차수를
+보입니다(P2 약 2.3, P1 약 1). 한 칸으로 고정된 단면 방향 오차가 지배합니다.
+
+사후 분석이며 기준이 아닙니다. 세 방향 모두 세분하면(단면 한 칸당 길이 방향 약 25칸) 연속한 쌍에서 차수는
+다음과 같습니다.
+
+- P2: 두 진동수 모두 1.94, 그다음 2.87;
+- P1: 1 kHz에서 1.59, 그다음 1.63, 10 kHz에서 1.29, 그다음 1.54.
+
+시험은 충족한 P2 오차 한계를 단언하고 차수는 출력합니다.
+
+**오류 주입.** 각각 임시 사본에 적용하고 해당 기준의 시험을 돌렸습니다.
+
+- 시간 관례의 부호를 뒤집음: C1–C4가 실패합니다. C5는 기준값이 같은 등가 유체를 쓰므로 실패하지
+  않습니다.
+- Prandtl 수를 뺌: C1, C3, C4가 실패합니다.
+- J0와 J1을 바꿈: C1과 C3가 실패합니다.
+- 틈 폭을 반폭으로 씀: C1과 C2가 실패합니다.
+- 좁은 유체를 모든 영역에 적용함: C7이 실패합니다.
+
+**이번 단계에 없는 것.** 다음은 거부되거나 제공하지 않습니다.
+
+- 완전한 선형 열점성 정식화;
+- 직사각형 등 다른 단면;
+- 미끄럼·온도 도약 벽, 아주 좁은 틈의 Knudsen 영역;
+- 좁은 영역과 함께 쓰는 `pml`, `solver="gmres"`(거부);
+- 모드 풀이의 좁은 영역.
+
 ## 한계
 
 - 곧은 변 기하만 지원합니다. 곡면 경계에서 P2는 O(h²) 기하 오차에 묶입니다.
@@ -231,6 +336,6 @@ smoothed aggregation은 잘 성기게 하지 못했습니다. 2단계 순환으�
   비트 단위로 같은지를 점검합니다. PML 없는 코드의 산술은 대신 독립 조립과 비교합니다(위).
 - PML은 σ가 2차 분포인 직교 상자뿐이고, 모드 풀이는 PML을 받지 않습니다. 층 사면체는
   정확히가 아니라 5차 규칙으로 적분합니다.
-- 유동·점성·열 손실, 시간 영역, 구조 연성은 없습니다.
+- 유동은 없고, 점성·열 손실은 위의 좁은 관 등가 유체로만 다룹니다. 시간 영역과 구조 연성은 없습니다.
 - 직접 풀이는 문제 크기에 한계가 있습니다. `solver="gmres"`는 더 큰 계에 닿지만(P1 절점 1,632,765개를 9.3 GiB로 측정), 반복 수가 진동수에
   따라 늡니다.

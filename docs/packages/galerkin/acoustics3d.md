@@ -14,12 +14,18 @@ normal of the fluid.
 
 - `solve_acoustic_pressure_3d(mesh, *, frequency, mass_density, speed_of_sound,
   prescribed_acoustic_pressure=None, outward_normal_velocity=None,
-  specific_acoustic_impedance=None, pml=None, solver="direct", relative_tolerance=1e-10)` returns
+  specific_acoustic_impedance=None, pml=None, solver="direct", relative_tolerance=1e-10,
+  narrow_regions=None)` returns
   `AcousticPressure3DResult.acoustic_pressure`, an (N,) complex array on every node of
   the mesh's space.
 - `solve_acoustic_modes_3d(mesh, *, mass_density, speed_of_sound, mode_count=1,
   prescribed_acoustic_pressure=None)` returns the lowest eigenfrequencies in Hz,
   ascending, with real mode shapes of unit modal mass.
+- `NarrowDuct(*, cross_section, radius=None, gap=None, dynamic_viscosity, thermal_conductivity,
+  specific_heat_capacity, ambient_temperature)`: a narrow circular tube (`radius`) or slit (`gap`, the full
+  width) of a gas. Its `effective_fluid(*, frequency, mass_density, speed_of_sound)` returns the complex
+  effective density and bulk modulus. `narrow_regions={region name: NarrowDuct}` puts that fluid in mesh
+  regions; see [Narrow tubes and slits](#narrow-tubes-and-slits-viscous-and-thermal-losses).
 
 `frequency` is in Hz. `mass_density` (kg/m³) and `speed_of_sound` (m/s) are positive
 real scalars or `{region name: value}` maps.
@@ -249,6 +255,112 @@ built directly on the P2 node graph (edge midpoints as nodes) coarsened poorly. 
 at 16 elements per wavelength (346,969 nodes) takes 154 iterations and 52 s, against 424 iterations and 281 s
 before. P1 keeps the single V-cycle and its results are unchanged bit for bit.
 
+## Narrow tubes and slits: viscous and thermal losses
+
+In a duct whose width is comparable with the viscous and thermal boundary layers, as in the vents and
+gaps of MEMS microphones and small loudspeakers, the walls take energy out of the sound. `NarrowDuct`
+models such a duct as an equivalent fluid (Zwikker and Kosten 1949; M. R. Stinson, J. Acoust. Soc. Am. 89,
+550, 1991). `narrow_regions` puts that fluid in named mesh regions.
+
+```python
+import numpy as np
+from galerkin import QuadraticMesh3D
+from galerkin.acoustics3d import NarrowDuct, solve_acoustic_pressure_3d
+from galerkin.mesh3d import Mesh3D, box_mesh
+
+air = dict(dynamic_viscosity=1.81e-5, thermal_conductivity=0.0257, specific_heat_capacity=1005.0,
+           ambient_temperature=293.15)
+vent = NarrowDuct(cross_section="slit", gap=20e-6, **air)          # a 20 um slit
+rho_eff, k_eff = vent.effective_fluid(frequency=2e3, mass_density=1.2, speed_of_sound=343.0)
+
+# a 10 mm duct: the first half is the slit's equivalent fluid, the second half plain air; rigid far end
+box = box_mesh(10e-3, 0.4e-3, 0.4e-3, 32, 1, 1)
+x = box.nodes[box.tets].mean(axis=1)[:, 0]
+mesh = QuadraticMesh3D.from_mesh(Mesh3D(box.nodes, box.tets, regions=(x > 5e-3).astype(int),
+                                         region_names=["vent", "air"], tagged_faces=box.tagged_faces))
+result = solve_acoustic_pressure_3d(mesh, frequency=2e3, mass_density=1.2, speed_of_sound=343.0,
+                                    outward_normal_velocity={"x0": 1e-3}, narrow_regions={"vent": vent})
+p = result.acoustic_pressure
+print(f"rho_eff = {rho_eff:.4g} kg/m^3, K_eff = {k_eff:.4g} Pa, |p| from {abs(p).min():.4g} to {abs(p).max():.4g} Pa")
+```
+
+`tests/galerkin/test_acoustics3d_narrow.py` runs this block from the English and Korean pages and compares
+`p` with the exact two-segment solution of the same equivalent fluids.
+
+### Model
+
+- **Viscous and thermal problems.** Across the section, the axial velocity and the temperature
+  fluctuation diffuse with ∇²w + β² w = 1 and w = 0 on the wall (no slip, isothermal wall), with
+  exp(−iωt):
+  - β² = iωρ/η for the velocity;
+  - Pr β² for the temperature, with Pr = η c_p/κ.
+- **Equivalent fluid.** The cross-section averages ⟨w⟩ give ρ_eff = η/(iω⟨w⟩) and
+  1/K_eff = 1/P0 − iω⟨w_t⟩/(κ T0).
+- **Closed forms.**
+  - circle of radius r: ⟨w⟩ = (1 − 2 J1(βr)/(βr J0(βr)))/β²;
+  - slit of gap g = 2h: ⟨w⟩ = (1 − tan(βh)/(βh))/β².
+
+  Below |βr| or |βh| = 2 the cancelling leading terms of the numerators are removed and the rest is
+  summed as a series. The closed forms lose the inertial (real) part of ρ_eff there: 2.5 × 10⁻³ relative
+  at a shear wavenumber of 10⁻³.
+- **Ideal gas.** P0 = ρc²/γ and γ = 1 + c²/(c_p T0). ρ and c are the region's `mass_density` and
+  `speed_of_sound`.
+- **Assembly.** In a narrow region the matrices use 1/ρ_eff and 1/K_eff in place of 1/ρ and 1/(ρc²).
+  The weak form's boundary terms are unchanged, so a velocity face and an impedance face keep their
+  meaning. The region need not have the duct's cross-section: the model replaces it. In particular, the
+  test ducts below are meshed as square boxes but use the circle model. That is a modelling choice, and C5
+  checks the finite-element assembly of a given equivalent fluid, not the section's shape.
+- **Limits.** The model holds when the duct is narrow and short compared with the wavelength (low reduced
+  frequency).
+
+### Criteria and results
+
+The criteria were registered before the code. Air: ρ = 1.2 kg/m³, c = 343 m/s, η = 1.81e-5 Pa s,
+κ = 0.0257 W/(m K), c_p = 1005 J/(kg K), T0 = 293.15 K. s is the shear wavenumber, r√(ωρ/η) or h√(ωρ/η).
+"rel" is the largest |error| over the largest |reference|.
+
+| | Criterion | Bound | Measured | Verdict |
+|---|---|---|---|---|
+| C1 | ⟨w⟩ and ⟨w_t⟩ from the public effective fluid against a Chebyshev collocation solve of the section problem (circle and slit, s = 0.01 … 100) | rel ≤ 1e-8 | worst 2.9e-9 (viscous), 3.4e-9 (thermal) | met |
+| C2 | at s = 1e-3: ω Im ρ_eff against Hagen–Poiseuille 8η/r² (circle), 12η/g² (slit); Re ρ_eff/ρ against 4/3, 6/5; K_eff against P0 | 1e-6; 1e-5; 1e-6 | 4e-16 / 1.6e-15; 3.4e-10 / 3.9e-12; 2.5e-8 / 6.7e-8 | met |
+| C3 | attenuation Im k against Kirchhoff's (1/(rc))√(ωη/(2ρ))(1 + (γ − 1)/√Pr), s = 100 … 800 | ≤ 5 % at s = 100; order in 1/s ≥ 0.9 | 1.04 %; order 1.00 | met |
+| C4 | `narrow_regions=None` against no argument; η = κ = 1e-16 (s > 1e6) against the lossless solve | bit for bit; rel ≤ 1e-4 | identical; 2.1e-7 | met |
+| C5 | 3D duct (10 × 0.4 × 0.4 mm, one cell across, circle r = 0.2 mm) against the exact 1D solution with the same fluid, 1 and 10 kHz, rigid and anechoic end | P2 order ≥ 2.8 and error(n = 32) ≤ 1e-4; P1 order ≥ 1.8 | P2 error ≤ 4.2e-6, order 2.14–2.17; P1 order 0.85–1.13 | **order: registered, not met**; P2 error: met |
+| C6 | decay fitted to log\|p\| of the finite-element field, 20 µm slit, 2 kHz, anechoic end | rel ≤ 1e-3 | 181.369 1/m against 181.369 1/m, 1.7e-7 | met |
+| C7 | half narrow, half plain air, against the exact two-segment solution | rel ≤ 1e-4 | 1.5e-9 | met |
+| C8 | repeated solves and effective fluids | bit-identical | identical | met |
+| C10 | 10,000 `effective_fluid` calls; the non-slow tests of this section | ≤ 0.5 s; ≤ 60 s | 0.16 s; under 2 s | met |
+
+**C5, not met.** The meshes refine along the duct only, with one cell across, and the lossless solve
+shows the same orders on them (P2 about 2.3, P1 about 1). The error across the section, fixed by the
+single transverse cell, dominates.
+
+Post hoc, and not a criterion: refining in all three directions (about 25 cells along per cell across)
+gives the following orders on successive pairs:
+
+- P2: 1.94, then 2.87, at both frequencies;
+- P1: 1.59, then 1.63, at 1 kHz, and 1.29, then 1.54, at 10 kHz.
+
+The test asserts the met P2 error bound and prints the orders.
+
+**Error injections.** Each was applied to a temporary copy, and the tests of the named criteria were
+run:
+
+- the sign of the time convention flipped: C1–C4 fail (C5 does not, since its reference uses the same
+  effective fluid);
+- the Prandtl number omitted: C1, C3 and C4 fail;
+- J0 and J1 swapped: C1 and C3 fail;
+- the gap used as the half-gap: C1 and C2 fail;
+- the narrow fluid applied to every region: C7 fails.
+
+**Not in this step.** These are refused or absent:
+
+- the full linearized thermoviscous formulation;
+- rectangular and other cross-sections;
+- slip and temperature-jump walls, the Knudsen regime of very small gaps;
+- `pml` and `solver="gmres"` together with narrow regions (refused);
+- narrow regions in the mode solver.
+
 ## Limits
 
 - Straight-sided geometry only: P2 on a curved boundary is limited by the O(h²)
@@ -262,6 +374,7 @@ before. P1 keeps the single V-cycle and its results are unchanged bit for bit.
   assembly instead (above).
 - The PML is a Cartesian box with a quadratic σ profile; the modes solver takes no PML.
   Layer tetrahedra are integrated with a degree-5 rule, not exactly.
-- No flow, viscous or thermal losses; no time domain; no structural coupling.
+- No flow; viscous and thermal losses only through the narrow-duct equivalent fluid above; no time domain; no
+  structural coupling.
 - The direct solve limits the problem size. `solver="gmres"` reaches larger systems (1,632,765 P1 nodes measured in 9.3 GiB), but its iteration
   count grows with the frequency.
