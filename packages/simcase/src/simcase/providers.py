@@ -16,8 +16,9 @@ protocol version, returns an invalid manifest or claims a type string or kind na
 another provider holds is listed as unavailable with its error; its kinds are left out and
 the other providers and the built-in kinds still load. ``providers()`` lists them all.
 
-The protocol is unstable in 0.x. The contract is docs/packages/simcase/providers.md; what
-protocol 1 holds fixed is recorded as data in ``provider_protocol_1.json`` (``protocol_contract``).
+The contract is docs/packages/simcase/providers.md. What protocol 1 holds fixed is recorded as
+data in ``provider_protocol_1.json`` (``protocol_contract``): in 0.x that surface breaks only with
+a new protocol version; the rest of the protocol is unstable in 0.x.
 """
 
 from __future__ import annotations
@@ -36,7 +37,10 @@ from . import registry
 GROUP = "openphysics.providers"
 #: the protocol version this simcase reads; a provider declaring another one is unavailable
 PROTOCOL = 1
-#: every protocol version this simcase reads, oldest first; a provider declaring another is unavailable
+#: every protocol version this simcase reads, oldest first; a provider declaring another is unavailable.
+#: A breaking change to a recorded protocol surface (``provider_protocol_<n>.json``) needs a new
+#: version. When protocol 2 is added, protocol 1 stays in this tuple for at least one minor release
+#: after the release that adds it (docs/packages/simcase/providers.md, "Stability"); remove it only then.
 SUPPORTED_PROTOCOLS = (PROTOCOL,)
 #: the built-in provider: simcase's own kinds, and the entry point simcase registers for them
 BUILTIN = "openphysics-fem"

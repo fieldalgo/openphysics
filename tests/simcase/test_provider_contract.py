@@ -271,6 +271,15 @@ def test_the_version_marker():
             providers.protocol_contract(version)
 
 
+def test_protocol_1_is_still_read():
+    """Protocol 1 stays readable for at least one minor release after protocol 2 is added: this
+    fails the release that drops it. Remove 1 here only together with SUPPORTED_PROTOCOLS, once
+    a minor release has read both."""
+    assert providers.SUPPORTED_PROTOCOLS == tuple(sorted(providers.SUPPORTED_PROTOCOLS))
+    assert 1 in providers.SUPPORTED_PROTOCOLS and providers.PROTOCOL in providers.SUPPORTED_PROTOCOLS
+    assert providers.protocol_contract(1)["protocol"] == 1
+
+
 # -- C5: the live surface against the record --------------------------------------------------------
 
 def _default(f: dataclasses.Field):
