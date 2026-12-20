@@ -9,7 +9,10 @@ independently of galerkin.rans, and differentiated by sympy to give the manufact
 import numpy as np
 import sympy as s
 
+import stokes_cases
+
 from galerkin import _p2_geometry as p2
+from galerkin.rans import solve_rans_spalart_allmaras_2d
 from galerkin.core.quadrature import triangle_symmetric_rule
 
 NU = 0.01
@@ -62,7 +65,7 @@ def manufactured(case):
     d = y + s.Rational(1, 10)
     omega = s.diff(v, x) - s.diff(u, y)
     S = -omega                                                         # omega < 0 everywhere
-    source, fn, nut, sbar, stilde, r = _model(nt, S, d, nu)
+    source, fn, nut, sbar, stilde, _r = _model(nt, S, d, nu)
     mu_eff = RHO * (nu + nut)
     vel = (u, v)
     grads = [[s.diff(c, var) for var in (x, y)] for c in vel]
@@ -78,7 +81,7 @@ def manufactured(case):
     mods = ["numpy", {"Min": np.minimum, "Max": np.maximum}]
     lam = lambda e: s.lambdify((x, y), e, modules=mods)          # noqa: E731
     fu, fv, fp, fnt, ff0, ff1, fsa, fd = (lam(e) for e in (u, v, p, nt, f[0], f[1], sa, d))
-    fsbar, fst, fr = lam(sbar - (-CV2 * S)), lam(stilde), lam(nt / (stilde * KAPPA ** 2 * d ** 2))
+    fsbar, fr = lam(sbar - (-CV2 * S)), lam(nt / (stilde * KAPPA ** 2 * d ** 2))
 
     def bcast(fun):
         return lambda X, Y: np.broadcast_to(np.asarray(fun(X, Y), dtype=float), np.shape(X)).astype(float)
@@ -93,7 +96,7 @@ def manufactured(case):
 def l2_errors(result, exact, mesh):
     """L2 errors of u, v, nt (P2) and p (P1) by the 12-point rule, and the L2 norms of the exact fields."""
     space = p2.space(mesh)
-    grad, area, _b, _w, _pts = p2.affine_geometry(mesh)
+    _grad, area, _b, _w, _pts = p2.affine_geometry(mesh)
     bary, weights = triangle_symmetric_rule(6)
     tri = np.asarray(mesh.triangles)
     pts = np.einsum("qa,tad->tqd", bary, np.asarray(mesh.nodes)[tri])
@@ -177,6 +180,66 @@ def plate_mesh(level):
 
 def plate_conditions(nu):
     """Keyword arguments of solve_rans_spalart_allmaras_2d for the flat plate with U = 1, rho = 1."""
-    return dict(mass_density=1.0, dynamic_viscosity=nu, walls=("plate",),
+    return dict(mass_density=1.0, dynamic_viscosity=nu, wall_tags=("plate",),
                 prescribed_velocity={"inflow": (1.0, 0.0), "symmetry": (None, 0.0)},
-                prescribed_sa_variable={"inflow": 3 * nu}, initial_velocity=(1.0, 0.0), reference_velocity=1.0)
+                prescribed_spalart_allmaras_working_variable={"inflow": 3 * nu}, initial_velocity=(1.0, 0.0), characteristic_velocity=1.0)
+
+
+# ----------------------------------------------------------------------------- flat-plate profiles
+
+def wall_value(result, tag, x):
+    """The skin-friction coefficient and the wall shear stress at x, linear between the wall edge midpoints."""
+    xs = result.wall_points[tag][:, 0]
+    order = np.argsort(xs)
+    return (float(np.interp(x, xs[order], result.skin_friction_coefficient[tag][order])),
+            float(np.interp(x, xs[order], result.wall_shear_stress[tag][order])))
+
+
+def profile(result, x, level, nu, sub=8):
+    """(y, u, nu_t / nu) on the vertical line at x: every y line of mesh ``level`` with ``sub`` points between lines."""
+    _xs, ys = plate_lines(level)
+    y = np.unique(np.concatenate([np.linspace(a, b, sub + 1) for a, b in zip(ys[:-1], ys[1:])]))
+    y = np.clip(y, 0.0, PLATE_HEIGHT * (1 - 1e-12))
+    fields = result.evaluate(np.column_stack([np.full_like(y, x), y]))
+    nt = fields["spalart_allmaras_working_variable"]
+    chi = nt / nu
+    fv1 = np.where(nt >= 0, chi ** 3 / (chi ** 3 + 7.1 ** 3), 0.0)
+    return y, fields["velocity"][:, 0], np.where(nt >= 0, chi * fv1, 0.0)
+
+
+def boundary_layer(result, x, level, nu):
+    """(edge velocity U_e, momentum thickness theta, delta_99) at x; U_e is the largest velocity of the profile."""
+    y, u, _nut = profile(result, x, level, nu)
+    ue = float(np.max(u))
+    s = u / ue
+    theta = float(np.trapezoid(s * (1 - s), y))
+    k = int(np.argmax(s >= 0.99))
+    d99 = float(np.interp(0.99, s[k - 1:k + 1], y[k - 1:k + 1])) if k > 0 else float(y[0])
+    return ue, theta, d99
+
+
+def coles_fernholz(re_theta):
+    """c_f = 2 [(1/0.384) ln Re_theta + 4.127]^-2 (Nagib, Chauhan and Monkewitz 2007)."""
+    return 2.0 / ((1 / 0.384) * np.log(re_theta) + 4.127) ** 2
+
+
+# ----------------------------------------------------------------------------- manufactured-solution runs
+
+def solve_mms(case, n):
+    exact = manufactured(case)
+    mesh = stokes_cases.box_mesh(1.0, 1.0, n, n)
+    velocity, nt = all_walls(exact)
+    result = solve_rans_spalart_allmaras_2d(
+        mesh, mass_density=RHO, dynamic_viscosity=NU, wall_tags=(), prescribed_velocity=velocity,
+        prescribed_spalart_allmaras_working_variable=nt, body_force_density=exact["force"], spalart_allmaras_source=exact["source"],
+        wall_distance=exact["distance"])
+    return result, exact, mesh
+
+
+def orders(case, meshes=(8, 16, 32)):
+    errors = []
+    for n in meshes:
+        result, exact, mesh = solve_mms(case, n)
+        assert result.residual_history[-1] <= 1e-8
+        errors.append(l2_errors(result, exact, mesh))
+    return errors, {k: np.log2(errors[-2][k] / errors[-1][k]) for k in errors[0]}

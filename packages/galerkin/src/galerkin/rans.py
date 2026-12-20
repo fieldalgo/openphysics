@@ -14,9 +14,10 @@ S-tilde limiting of Allmaras, Johnson and Spalart (ICCFD7-1902, 2012); the const
 The flow is fully turbulent; there is no transition model.
 
 Discretization: Galerkin with SUPG on the momentum and nt equations; the strong residuals include the P2 second
-derivatives, so the stabilization is consistent. tau = [(sum_a |u . grad lambda_a|)^2 + (4 nu_eff/h^2)^2]^(-1/2),
-that is [(2|u|/h_u)^2 + (4 nu_eff/h^2)^2]^(-1/2) with h_u the element length along u, and h = sqrt(2 area). The wall
-distance d is the exact distance to the wall edges (straight segments).
+derivatives, so the stabilization is consistent. With h_u the element length along u (2|u|/h_u = sum_a |u . grad
+lambda_a|) and h_min the smallest altitude: tau_m = [(2|u|/h_u)^2 + (4 nu_eff/h_min^2)^2]^(-1/2) for the momentum and
+tau_s = [(2|u|/h_u)^2 + (4 nu_s/h_min^2)^2 + s^2]^(-1/2) for nt, s = |d(D - P)/d nt| the reaction rate of the source.
+The wall distance d is the exact distance to the wall edges (straight segments).
 
 Solution: Newton's method on the coupled system with pseudo-transient continuation. The element Jacobians are the
 exact derivatives of the element residuals, computed by complex-step differentiation; a local pseudo time step,
@@ -57,10 +58,6 @@ _CFL_FLOOR = 1e-3
 _CFL_GROWTH = 5.0               # at most this factor per step (switched evolution relaxation)
 _REJECT = 10.0                  # a step that raises the residual by more than this is undone
 _STEP = 1e-30                   # the complex step
-_DEBUG = False
-_TAU_ALTITUDE = False
-_RAMP = False
-_DUMP = None
 
 
 class RansConvergenceError(RuntimeError):
@@ -80,7 +77,7 @@ class RansSpalartAllmarasResult(ResultSurface):
     midpoints of ``edges``); pressure (N,) Pa. On each wall tag, at its edge midpoints (``wall_points``
     {tag: (E_tag, 2)}): wall_shear_stress {tag: (E_tag,) Pa}, the shear the fluid exerts on the wall along the
     edge tangent as listed in the mesh, and skin_friction_coefficient {tag: (E_tag,)} = wall shear / (rho U_ref^2
-    / 2) when ``reference_velocity`` was given (else empty). residual_history holds the normalized residual of
+    / 2) when ``characteristic_velocity`` was given (else empty). residual_history holds the normalized residual of
     every pseudo-time step; iteration_count their number. Arrays are read-only. ``evaluate(points)`` interpolates
     the fields at points of the mesh.
     """
@@ -149,18 +146,18 @@ def _locate(mesh, pts, chunk=256):
 
 # ============================================================================= wall distance
 
-def _wall_segments(mesh, walls):
+def _wall_segments(mesh, wall_tags):
     segs = []
     nodes = np.asarray(mesh.nodes, dtype=float)
-    for tag in walls:
+    for tag in wall_tags:
         if tag not in mesh.boundary_edges:
-            raise ValueError(f"walls tag {tag!r} is not a tag of mesh.boundary_edges")
+            raise ValueError(f"wall_tags tag {tag!r} is not a tag of mesh.boundary_edges")
         edges = np.asarray(mesh.boundary_edges[tag], dtype=int).reshape(-1, 2)
         if not len(edges):
-            raise ValueError(f"walls tag {tag!r} has no edges")
+            raise ValueError(f"wall_tags tag {tag!r} has no edges")
         segs.append(nodes[edges])
     if not segs:
-        raise ValueError("walls must name at least one boundary_edges tag")
+        raise ValueError("wall_tags must name at least one boundary_edges tag")
     return np.concatenate(segs)                                              # (S, 2, 2)
 
 
@@ -178,15 +175,15 @@ def _distance_to_segments(points, segs, chunk=2048):
     return out
 
 
-def wall_distance(mesh, walls, points):
+def wall_distance(mesh, wall_tags, points):
     """The exact Euclidean distance (M,) from points (M, 2) to the union of the straight edges of the
-    ``walls`` tags of ``mesh.boundary_edges``."""
+    ``wall_tags`` tags of ``mesh.boundary_edges``."""
     if not isinstance(mesh, Mesh):
         raise ValueError("mesh must be a galerkin.mesh.Mesh")
-    if isinstance(walls, str):
-        walls = (walls,)
+    if isinstance(wall_tags, str):
+        wall_tags = (wall_tags,)
     pts = np.asarray(points, dtype=float).reshape(-1, 2)
-    return _distance_to_segments(pts, _wall_segments(mesh, walls))
+    return _distance_to_segments(pts, _wall_segments(mesh, wall_tags))
 
 
 # ============================================================================= the model at points
@@ -197,7 +194,8 @@ def wall_distance(mesh, walls, points):
 
 def sa_terms(nt, nu, S, d):
     """The SA-neg (noft2) terms at points, real or complex (complex-step safe: branches on real parts):
-    (production P, destruction D, f_n, d f_n / d nt, f_v1 (0 where nt < 0), d(nt f_v1)/d nt)."""
+    (production P, destruction D, f_n, d f_n / d nt, f_v1 (0 where nt < 0), d(nt f_v1)/d nt, the reaction rate
+    |d(D - P)/d nt| with f_w and S-tilde frozen)."""
     with np.errstate(all="ignore"):
         chi = nt / nu
         pos = np.real(nt) >= 0
@@ -221,7 +219,10 @@ def sa_terms(nt, nu, S, d):
         fn = np.where(pos, 1.0, (CN1 + chi3) / cn)
         dfn = np.where(pos, 0.0, 6 * CN1 * chi ** 2 / cn ** 2 / nu)
         dfv = np.where(pos, fv1 + 3 * chi3 * CV1 ** 3 / (chi3 + CV1 ** 3) ** 2, 0.0)
-    return P, D, fn, dfn, fv1, dfv
+        # the reaction rate |d(D - P)/d nt| with f_w and S-tilde frozen (for the SUPG parameter)
+        rate = np.where(pos, 2 * CW1 * fw * nt / d ** 2 - CB1 * stilde, -2 * CW1 * nt / d ** 2 - CB1 * (1 - CT3) * S)
+        rate = np.where(np.real(rate) >= 0, rate, -rate)
+    return P, D, fn, dfn, fv1, dfv, rate
 
 
 # ============================================================================= the problem
@@ -238,7 +239,7 @@ def _field_values(value, x, y, shape, name):
 
 
 class _Problem:
-    def __init__(self, mesh, rho, mu, prescribed_velocity, prescribed_sa, walls, wall_distance_fn, force, source):
+    def __init__(self, mesh, rho, mu, prescribed_velocity, prescribed_sa, wall_tags, wall_distance_fn, force, source):
         if not isinstance(mesh, Mesh):
             raise ValueError("mesh must be a galerkin.mesh.Mesh")
         self.mesh = mesh
@@ -264,11 +265,10 @@ class _Problem:
         tri_nodes = nodes[self.t]
         longest = np.max(np.linalg.norm(tri_nodes - np.roll(tri_nodes, 1, axis=1), axis=2), axis=1)
         self.h_min = 2 * area / longest                                     # the smallest altitude
-        self.h_tau = self.h_min if _TAU_ALTITUDE else self.h
         self.area = area
         self._exterior()
         # wall distance at the quadrature points and the dofs
-        self.walls = tuple(walls)
+        self.wall_tags = tuple(wall_tags)
         if wall_distance_fn is not None:
             if not callable(wall_distance_fn):
                 raise ValueError("wall_distance must be a callable (x, y) -> distance")
@@ -277,7 +277,7 @@ class _Problem:
             if np.any(dq <= 0) or np.any(dd < 0):
                 raise ValueError("wall_distance must be > 0 inside the domain and >= 0 on it")
         else:
-            segs = _wall_segments(mesh, self.walls)
+            segs = _wall_segments(mesh, self.wall_tags)
             dq = _distance_to_segments(self.points.reshape(-1, 2), segs).reshape(self.points.shape[:2])
             dd = _distance_to_segments(self.coords, segs)
         self.dq, self.dofs_distance = dq, dd
@@ -286,7 +286,7 @@ class _Problem:
         self.force = (None if force is None else
                       _field_values(force, self.points[..., 0], self.points[..., 1], (2,), "body_force_density"))
         self.source = (None if source is None else
-                       _field_values(source, self.points[..., 0], self.points[..., 1], (), "sa_source"))
+                       _field_values(source, self.points[..., 0], self.points[..., 1], (), "spalart_allmaras_source"))
         # the pressure is fixed by a natural boundary; without one, a mean-zero gauge
         natural = self.natural_edges
         self.gauge = not len(natural)
@@ -338,14 +338,14 @@ class _Problem:
                 raise ValueError(f"{what} gives degree of freedom {dof} (at {self.coords[dof].tolist()}) two values")
             store.setdefault(dof, value)
 
-        for tag in self.walls:
-            idx, _e = self.tag_edges(tag, "walls")
+        for tag in self.wall_tags:
+            idx, _e = self.tag_edges(tag, "wall_tags")
             covered[idx] = True
             for k in idx.tolist():
                 for dof in self._edge_dofs(k):
-                    put(held_u[0], dof, 0.0, "walls")
-                    put(held_u[1], dof, 0.0, "walls")
-                    put(held_nt, dof, 0.0, "walls")
+                    put(held_u[0], dof, 0.0, "wall_tags")
+                    put(held_u[1], dof, 0.0, "wall_tags")
+                    put(held_nt, dof, 0.0, "wall_tags")
         if prescribed_velocity is not None and not isinstance(prescribed_velocity, Mapping):
             raise ValueError("prescribed_velocity must map boundary tags to velocities (m/s)")
         partial = np.zeros(len(self.exterior), dtype=bool)
@@ -370,13 +370,13 @@ class _Problem:
                     put(held_u[1], dof, v[1], "prescribed_velocity")
                 covered[idx] = True
         if prescribed_sa is not None and not isinstance(prescribed_sa, Mapping):
-            raise ValueError("prescribed_sa_variable must map boundary tags to values (m^2/s)")
+            raise ValueError("prescribed_spalart_allmaras_working_variable must map boundary tags to values (m^2/s)")
         for tag, value in (prescribed_sa or {}).items():
-            idx, _e = self.tag_edges(tag, "prescribed_sa_variable")
+            idx, _e = self.tag_edges(tag, "prescribed_spalart_allmaras_working_variable")
             dofs = sorted({d for k in idx.tolist() for d in self._edge_dofs(k)})
-            vals = _field_values(value, self.coords[dofs, 0], self.coords[dofs, 1], (), f"prescribed_sa_variable[{tag!r}]")
+            vals = _field_values(value, self.coords[dofs, 0], self.coords[dofs, 1], (), f"prescribed_spalart_allmaras_working_variable[{tag!r}]")
             for dof, v in zip(dofs, vals.tolist()):
-                put(held_nt, dof, v, "prescribed_sa_variable")
+                put(held_nt, dof, v, "prescribed_spalart_allmaras_working_variable")
         self.natural_edges = np.flatnonzero(~covered & ~partial)
         self.held_u = [np.array(sorted(h), dtype=int) for h in held_u]
         self.held_u_values = [np.array([h[d] for d in sorted(h)]) for h in held_u]
@@ -388,10 +388,14 @@ class _Problem:
         n1, n2, c = self.n1, self.n2, self.space.cells
         return np.concatenate([c, c + n2, self.t + 2 * n2, c + 2 * n2 + n1], axis=1)
 
-    def tau(self, w, nu_eff):
+    def tau(self, w, nu_eff, reaction=None):
+        """The SUPG parameter [(2|u|/h_u)^2 + (4 nu_eff/h_min^2)^2 + reaction^2]^(-1/2) at the quadrature points."""
         proj = np.einsum("tqc,tac->tqa", w, self.lam_grad)
         size = np.where(np.real(proj) >= 0, proj, -proj).sum(axis=2)        # 2 |u| / h_u
-        return ((size ** 2 + (4 * nu_eff / self.h_tau[:, None] ** 2) ** 2)) ** -0.5
+        total = size ** 2 + (4 * nu_eff / self.h_min[:, None] ** 2) ** 2
+        if reaction is not None:
+            total = total + reaction ** 2
+        return total ** -0.5
 
     def residual(self, L, magnitude=False, stokes=False):
         """Element residuals (T, 21) for local unknowns L (T, 21), real or complex; with ``magnitude`` also the
@@ -411,7 +415,7 @@ class _Problem:
         lnt = np.einsum("tidd,ti->t", H, nc)
         omega = gu[..., 1, 0] - gu[..., 0, 1]
         S = np.where(np.real(omega) >= 0, omega, -omega)
-        P, D, fn, dfn, fv1, dfv = sa_terms(nt, nu, S, self.dq)
+        P, D, fn, dfn, fv1, dfv, rate = sa_terms(nt, nu, S, self.dq)
         mu_eff = mu + rho * nt * fv1 if not stokes else mu + 0 * nt
         gmu = rho * dfv[..., None] * gnt if not stokes else 0 * gnt
         rho_c = 0.0 if stokes else rho
@@ -438,7 +442,7 @@ class _Problem:
         Q = P - D + (self.source if self.source is not None else 0.0)
         r_sa = conv_nt - diffc * lnt[:, None] - ((fn + nt * dfn) + CB2) / SIGMA * gg - Q
         nu_sa = np.where(np.real(diffc) > nu / SIGMA, diffc, nu / SIGMA)
-        tau_s = self.tau(w, nu_sa)
+        tau_s = self.tau(w, nu_sa, rate)
         s_terms = [np.einsum("tq,qi,tq->ti", W, N, conv_nt - CB2 / SIGMA * gg),
                    -np.einsum("tq,qi,tq->ti", W, N, Q),
                    np.einsum("tq,tqid,tqd->ti", W * diffc, G, gnt),
@@ -481,13 +485,13 @@ class _Problem:
         return cfl / (rate + 1e-300)
 
 
-def _wall_shear(problem, u, walls, rho, reference_velocity):
+def _wall_shear(problem, u, wall_tags, rho, characteristic_velocity):
     """{tag: points}, {tag: shear}, {tag: c_f} at the wall edge midpoints, from the owning triangle's P2 gradient."""
     pts, shear, cf = {}, {}, {}
     nodes = np.asarray(problem.mesh.nodes, dtype=float)
     n2, cells = problem.n2, problem.space.cells
-    for tag in walls:
-        idx, listed = problem.tag_edges(tag, "walls")
+    for tag in wall_tags:
+        idx, listed = problem.tag_edges(tag, "wall_tags")
         out_p, out_s = [], []
         for k, (a, b) in zip(idx.tolist(), listed.tolist()):
             tri = problem.exterior_owner[k]
@@ -509,8 +513,8 @@ def _wall_shear(problem, u, walls, rho, reference_velocity):
             out_p.append(mid)
         pts[tag] = readonly_copy(np.asarray(out_p).reshape(-1, 2))
         shear[tag] = readonly_copy(np.asarray(out_s))
-        if reference_velocity is not None:
-            cf[tag] = readonly_copy(np.asarray(out_s) / (0.5 * rho * reference_velocity ** 2))
+        if characteristic_velocity is not None:
+            cf[tag] = readonly_copy(np.asarray(out_s) / (0.5 * rho * characteristic_velocity ** 2))
     return pts, shear, cf
 
 
@@ -538,40 +542,40 @@ def _positive(value, name):
 
 
 
-def solve_rans_spalart_allmaras_2d(mesh, *, mass_density, dynamic_viscosity, walls, prescribed_velocity=None,
-                                   prescribed_sa_variable=None, body_force_density=None, sa_source=None,
-                                   wall_distance=None, initial_velocity=None, initial_sa_variable=None,
-                                   reference_velocity=None, max_steps=_MAX_STEPS):
+def solve_rans_spalart_allmaras_2d(mesh, *, mass_density, dynamic_viscosity, wall_tags, prescribed_velocity=None,
+                                   prescribed_spalart_allmaras_working_variable=None, body_force_density=None, spalart_allmaras_source=None,
+                                   wall_distance=None, initial_velocity=None, initial_spalart_allmaras_working_variable=None,
+                                   characteristic_velocity=None, max_steps=_MAX_STEPS):
     """Steady 2D RANS with the Spalart–Allmaras model; returns a :class:`RansSpalartAllmarasResult`.
 
     mesh: a galerkin.mesh.Mesh in metres (straight-sided triangles). mass_density (kg/m^3) and dynamic_viscosity
-    (Pa s): constant scalars > 0. walls: boundary_edges tags (a tag or a sequence) with no-slip, nt = 0, from
+    (Pa s): constant scalars > 0. wall_tags: boundary_edges tags (a tag or a sequence) with no-slip, nt = 0, from
     which the wall distance is measured. prescribed_velocity {tag: (u, v)}: a constant 2-vector, a callable
-    (x, y) -> (..., 2), or a pair whose None component is free (a symmetry or slip line). prescribed_sa_variable
+    (x, y) -> (..., 2), or a pair whose None component is free (a symmetry or slip line). prescribed_spalart_allmaras_working_variable
     {tag: value or callable} (m^2/s, >= 0), for example 3 nu at an inflow. Other boundaries are natural: the
-    do-nothing traction and zero nt flux. body_force_density (N/m^3; constant or callable) and sa_source (m^2/s^2;
+    do-nothing traction and zero nt flux. body_force_density (N/m^3; constant or callable) and spalart_allmaras_source (m^2/s^2;
     callable) are for verification. wall_distance: an optional callable (x, y) -> d replacing the computed distance
-    (verification; walls may then be empty). initial_velocity and initial_sa_variable: constants or callables
-    (default: the Stokes flow with the boundary velocities, and the largest prescribed nt). reference_velocity U_ref (m/s) gives the skin-friction
+    (verification; wall_tags may then be empty). initial_velocity and initial_spalart_allmaras_working_variable: constants or callables
+    (default: the Stokes flow with the boundary velocities, and the largest prescribed nt). characteristic_velocity U_ref (m/s) gives the skin-friction
     coefficient. Raises RansConvergenceError when the normalized residual does not reach 1e-8 in ``max_steps``.
     """
     refuse_text("mass_density", mass_density)
     refuse_text("dynamic_viscosity", dynamic_viscosity)
     rho = _positive(mass_density, "mass_density")
     mu = _positive(dynamic_viscosity, "dynamic_viscosity")
-    if reference_velocity is not None:
-        reference_velocity = _positive(reference_velocity, "reference_velocity")
+    if characteristic_velocity is not None:
+        characteristic_velocity = _positive(characteristic_velocity, "characteristic_velocity")
     refuse_tagged_text("prescribed_velocity", prescribed_velocity)
-    refuse_tagged_text("prescribed_sa_variable", prescribed_sa_variable)
-    if isinstance(walls, str):
-        walls = (walls,)
-    walls = tuple(walls)
-    if not walls and wall_distance is None:
-        raise ValueError("walls must name at least one boundary_edges tag (or give a wall_distance callable)")
-    problem = _Problem(mesh, rho, mu, prescribed_velocity, prescribed_sa_variable, walls, wall_distance,
-                       body_force_density, sa_source)
+    refuse_tagged_text("prescribed_spalart_allmaras_working_variable", prescribed_spalart_allmaras_working_variable)
+    if isinstance(wall_tags, str):
+        wall_tags = (wall_tags,)
+    wall_tags = tuple(wall_tags)
+    if not wall_tags and wall_distance is None:
+        raise ValueError("wall_tags must name at least one boundary_edges tag (or give a wall_distance callable)")
+    problem = _Problem(mesh, rho, mu, prescribed_velocity, prescribed_spalart_allmaras_working_variable, wall_tags, wall_distance,
+                       body_force_density, spalart_allmaras_source)
     if len(problem.held_nt_values) and np.any(problem.held_nt_values < 0):
-        raise ValueError("prescribed_sa_variable must be >= 0")
+        raise ValueError("prescribed_spalart_allmaras_working_variable must be >= 0")
     n1, n2 = problem.n1, problem.n2
     base = 3 * n2 + n1
     size = base + (1 if problem.gauge else 0)
@@ -580,8 +584,8 @@ def solve_rans_spalart_allmaras_2d(mesh, *, mass_density, dynamic_viscosity, wal
         v0 = _field_values(initial_velocity, problem.coords[:, 0], problem.coords[:, 1], (2,), "initial_velocity")
         x[:n2], x[n2:2 * n2] = v0[:, 0], v0[:, 1]
     nt0 = float(np.max(problem.held_nt_values)) if len(problem.held_nt_values) else 0.0
-    x[2 * n2 + n1:base] = (_field_values(initial_sa_variable, problem.coords[:, 0], problem.coords[:, 1], (),
-                                         "initial_sa_variable") if initial_sa_variable is not None else nt0)
+    x[2 * n2 + n1:base] = (_field_values(initial_spalart_allmaras_working_variable, problem.coords[:, 0], problem.coords[:, 1], (),
+                                         "initial_spalart_allmaras_working_variable") if initial_spalart_allmaras_working_variable is not None else nt0)
     held = np.concatenate([problem.held_u[0], problem.held_u[1] + n2, problem.held_nt + 2 * n2 + n1])
     x[held] = np.concatenate([*problem.held_u_values, problem.held_nt_values])
     free = np.ones(size, dtype=bool)
@@ -656,16 +660,10 @@ def solve_rans_spalart_allmaras_2d(mesh, *, mass_density, dynamic_viscosity, wal
         R, scale = assemble(x)
         res = normalized(R, scale)
         control = control_norm(R)
-        if _DEBUG:
-            blocks = {"u": slice(0, 2 * n2), "p": slice(2 * n2, 2 * n2 + n1), "nt": slice(2 * n2 + n1, base)}
-            print("   parts", {k: f"{np.linalg.norm((R * free)[sl]):.2e}" for k, sl in blocks.items()},
-                  "argmax", int(np.argmax(np.abs(R * free))), flush=True)
         if not (np.isfinite(res) and np.isfinite(control)) or (previous is not None and control > _REJECT * previous):
             if saved is None:
                 raise RansConvergenceError(f"the RANS-SA residual is not finite at step {step}", history + [res])
             history.append(res)
-            if _DUMP is not None:
-                np.save(_DUMP, saved)
             x = saved.copy()
             cfl = max(cfl / 10.0, _CFL_FLOOR)
             R, scale = assemble(x)
@@ -673,17 +671,8 @@ def solve_rans_spalart_allmaras_2d(mesh, *, mass_density, dynamic_viscosity, wal
         else:
             history.append(res)
             if previous is not None:
-                if _RAMP:
-                    cfl = min(_CFL_MAX, cfl * (_CFL_GROWTH if control < previous else (1.2 if control < 2 * previous
-                                                                                         else 0.5)))
-                else:
-                    cfl = min(_CFL_MAX, cfl * min(max(previous / control, 0.1), _CFL_GROWTH))
+                cfl = min(_CFL_MAX, cfl * min(max(previous / control, 0.1), _CFL_GROWTH))
             previous, saved = control, x.copy()
-        if _DEBUG:
-            print(f"step {step} res {res:.3e} control {control:.3e} cfl {cfl:.3e} nt [{x[2 * n2 + n1:base].min():.3e}, "
-                  f"{x[2 * n2 + n1:base].max():.3e}]", flush=True)
-        if _DUMP is not None:
-            np.save(_DUMP, x)
         if res <= _TOLERANCE:
             break
         if step == max_steps:
@@ -708,7 +697,7 @@ def solve_rans_spalart_allmaras_2d(mesh, *, mass_density, dynamic_viscosity, wal
     nt = x[2 * n2 + n1:base]
     chi = nt / problem.nu
     fv1 = np.where(nt >= 0, chi ** 3 / (chi ** 3 + CV1 ** 3), 0.0)
-    pts, shear, cf = _wall_shear(problem, u, walls, rho, reference_velocity)
+    pts, shear, cf = _wall_shear(problem, u, wall_tags, rho, characteristic_velocity)
     return RansSpalartAllmarasResult(
         mesh=mesh, edges=readonly_copy(problem.space.edges), velocity=readonly_copy(velocity),
         pressure=readonly_copy(pressure), spalart_allmaras_working_variable=readonly_copy(nt),
