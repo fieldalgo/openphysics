@@ -1,0 +1,534 @@
+# Copyright 2026 Yongha Kim (FieldAlgo)
+# SPDX-License-Identifier: Apache-2.0
+
+"""Piezoelectric modes on a ``3d`` component (format 0.3): the kind ``piezoelectric_dynamic3d``.
+
+``piezoelectric.modes3d`` calls ``galerkin.piezoelectric3d.solve_piezoelectric_modes_3d`` twice on one mesh: with the
+terminal electrode shorted (0 V) for the resonance frequencies f_r and open (floating) for the antiresonance
+frequencies f_a. Mode k of one circuit is paired with mode k of the other (the stated limit of index pairing); the
+modal assurance criterion (MAC) of the two displacement shapes is reported for every pair, and a pair below
+``PAIRING_MAC`` gets no coupling factor. k_eff^2 = 1 - (f_r / f_a)^2.
+
+The materials (``elasticity_tensor``, ``piezoelectric_stress_coefficient``, ``relative_permittivity``) are those of
+``piezoelectric.static3d`` (``simcase.piezoelectric3d``), plus ``mass_density``. Supports are optional: an unsupported
+body has rigid-body modes near 0 Hz, reported as such. Supports and electrodes reach the engine as face tags, so
+``element_order: 2`` holds every ten-node dof of their faces.
+"""
+
+from __future__ import annotations
+
+import copy
+import time
+
+import numpy as np
+
+from . import mechanics3d as m3, piezoelectric3d as pz, thermal3d as t3, thermal3d_natural
+from .diagnostics import DocumentError
+from .registry import PhysicsKind, register
+
+KIND_NAME = "piezoelectric_dynamic3d"
+MODES = "piezoelectric.modes3d"
+RESULT_FORMAT_MODES = "piezoelectric.modes3d-result-v1"
+FIELD_LAYOUT_MODES = "piezoelectric-modes3d-p1-node-tet-regions-v1"
+FIELD_LAYOUT_MODES_P2 = "piezoelectric-modes3d-p2-node-tet-regions-v1"
+MATERIAL_KEYS = pz.MATERIAL_KEYS + ("mass_density",)
+MAXIMUM_MODES = 100
+#: a short/open pair whose displacement shapes have a MAC below this is ambiguous: no coupling factor is given
+PAIRING_MAC = 0.9
+#: a pair whose resonance frequency is below this fraction of the largest antiresonance frequency is a rigid-body mode
+RIGID_FRACTION = 1e-6
+#: pairing_status values
+PAIRED, RIGID, AMBIGUOUS = 0, 1, 2
+STATUS_WORDS = {PAIRED: "paired", RIGID: "rigid-body mode", AMBIGUOUS: "pairing ambiguous"}
+NO_DAMPING = ("the piezoelectric solve is lossless (galerkin's piezoelectric engine has no loss model); damping is "
+              "not available yet")
+MODES_FIELDS = {
+    "node_coordinates": ("node_coordinates", "nodes", None, ["x", "y", "z"]),
+    "tetrahedra": (None, "tetrahedron_connectivity", None, None),
+    "tetrahedron_regions": (None, "tetrahedra", None, None),
+    "resonant_frequency": ("resonant_frequency", "modes", None, None),
+    "antiresonant_frequency": ("antiresonant_frequency", "modes", None, None),
+    "electromechanical_coupling_squared": ("electromechanical_coupling_squared", "modes", None, None),
+    "modal_assurance_criterion": ("modal_assurance_criterion", "modes", None, None),
+    "pairing_status": (None, "modes", None, None),
+    "mass_normalized_displacement": ("mass_normalized_displacement", "modes_nodes", None, ["x", "y", "z"]),
+    "relative_residual": ("relative_residual", "modes", None, None),
+}
+
+
+def _refuse(message, path=None, code="E-CONTRACT"):
+    raise DocumentError(message, path=path, code=code)
+
+
+def _type(doc):
+    return next(iter(doc.si["physics"].values())).get("type") if doc.si is not None else None
+
+
+# ----------------------------------------------------------------------------- slots
+
+def _rows(kind, extra, refused_extra):
+    p = "physics.*{" + kind + "}"
+
+    def q(key, quantity, forms=("QS", "AV"), **more):
+        return {"pattern": f"{p}.{key}", "kind": "quantity", "quantity": quantity, "forms": list(forms), **more}
+
+    def obj(key, **more):
+        return {"pattern": f"{p}.{key}", "kind": "structural", "forms": ["OBJECT"], **more}
+
+    def lst(key, **more):
+        return {"pattern": f"{p}.{key}", "kind": "structural", "forms": ["LIST"], **more}
+
+    def refused(key, message, code="E-CONTRACT"):
+        return {"pattern": f"{p}.{key}", "kind": "refused", "code": code, "message": message}
+
+    out = [{"pattern": f"{p}.type", "kind": "enum", "values": [kind], "required": True},
+           obj("supports"), {"pattern": f"{p}.supports.*", "kind": "enum", "values": list(m3.SUPPORT_KINDS)},
+           {"pattern": f"{p}.element_order", "kind": "enum", "values": list(m3.ELEMENT_ORDERS)}]
+    out += extra(p, q, obj, lst, refused)
+    shared = {"prescribed_displacement": f"{kind} takes supports: {{boundary: \"fixed\" | \"roller\"}}",
+              "prescribed_electric_potential": f"{kind} takes electrodes by boundary",
+              "gravitational_acceleration": "give the weight as body_force_density",
+              "force": "point loads are not supported; give a traction on a boundary",
+              "plane": f"{kind} solves the 3d body; plane is a 2D key"}
+    for key in ("mass_proportional_damping_coefficient", "stiffness_proportional_damping_coefficient",
+                "loss_factor", "damping_ratio"):
+        shared[key] = NO_DAMPING
+    out += [refused(key, message) for key, message in {**shared, **dict(refused_extra)}.items()]
+    out.append(refused("absolute_pressure", "an absolute pressure is not a load; give the gauge_pressure (the "
+                       "pressure above the surroundings)", "E-ABSOLUTE-AS-LOAD"))
+    out += [refused(key, f"{kind} takes it from materials.<m>") for key in MATERIAL_KEYS]
+    out += [refused(key, f"{kind} reads the full tensors elasticity_tensor, piezoelectric_stress_coefficient and "
+                         "relative_permittivity from materials.<m>") for key in ("youngs_modulus", "poisson_ratio")]
+    out += [refused(key, f"{kind} has no heat") for key in ("stress_free_temperature", "prescribed_temperature",
+                                                           "inward_heat_flux", "convection", "heat_source_density",
+                                                           "linear_expansion_coefficient")]
+    return out
+
+
+def _slots_modes():
+    def extra(p, q, obj, lst, refused):
+        return [q("mode_count", "mode_count", ("BC",), required=True),
+                lst("ground_electrodes", required=True), {"pattern": f"{p}.ground_electrodes[]", "kind": "string"},
+                {"pattern": f"{p}.terminal_electrode", "kind": "string", "required": True},
+                lst("floating_electrodes", default=[], default_reason="structural default: no floating electrode"),
+                {"pattern": f"{p}.floating_electrodes[]", "kind": "string"}]
+    loads = f"{MODES} is a free-vibration (eigenvalue) study; it takes no loads"
+    return _rows(MODES, extra, {"frequency": f"{MODES} computes the frequencies; a frequency belongs to "
+                                             "piezoelectric.harmonic3d",
+                                "electric_potential": f"{MODES} takes ground_electrodes, terminal_electrode and "
+                                                      "floating_electrodes; the terminal is shorted and then opened",
+                                "traction": loads, "gauge_pressure": loads, "body_force_density": loads,
+                                "surface_charge_density": loads})
+
+
+def _overrides(reads):
+    results = {"save_fields": True, "plots": False}
+    return [{"pattern": "materials.*", "kind": "override", "library": "none", "reads": reads},
+            {"pattern": "name", "kind": "override", "default": "untitled",
+             "default_reason": "structural default: the document has no name"},
+            {"pattern": "results", "kind": "override", "default": results,
+             "default_reason": "structural default of mechanics documents"},
+            {"pattern": "results.save_fields", "kind": "override", "default": True,
+             "default_reason": "structural default of mechanics documents"},
+            {"pattern": "results.plots", "kind": "override", "default": False,
+             "default_reason": "structural default of mechanics documents (headless)"},
+            {"pattern": "study", "kind": "override", "default": {"type": "single"},
+             "default_reason": "structural default: one study"}]
+
+
+def _slots():
+    return tuple(_slots_modes() + _overrides({MODES: list(MATERIAL_KEYS)}))
+
+
+def _refuse_03(tree):
+    physics = tree.get("physics") if isinstance(tree, dict) else None
+    entry = next(iter(physics.values()), None) if isinstance(physics, dict) and physics else None
+    kind = entry.get("type") if isinstance(entry, dict) and entry.get("type") in (MODES,) else MODES
+    g = tree.get("geometry") if isinstance(tree, dict) else None
+    comps = g.get("components") if isinstance(g, dict) else None
+    if not isinstance(comps, dict) or len(comps) != 1:
+        return ("geometry", f"{kind} takes a version 1 geometry block with exactly one component, of dimension 3d")
+    (cname, comp), = comps.items()
+    if not isinstance(comp, dict) or comp.get("dimension") != "3d":
+        return (f"geometry.components.{cname}.dimension", f"{kind} takes a 3d component")
+    return None
+
+
+# ----------------------------------------------------------------------------- validation
+
+def _validate_common(doc, kind):
+    if doc.si is None:
+        _refuse(f"{kind} reads format 0.3 documents only (\"openphysics\": \"0.3\")", "openphysics", "E-FORMAT")
+    doc.sole_physics()
+    name, p = next(iter(doc.si["physics"].items()))
+    if not isinstance(name, str) or not name.isidentifier():
+        _refuse("physics: name must be an identifier", f"physics.{name}")
+    path = f"physics.{name}"
+    if "element_size" not in (doc.si.get("mesh") or {}):
+        _refuse(f'mesh.element_size: required by {kind} (for example "0.5 mm")', "mesh.element_size",
+                "E-KEY-MISSING")
+    for key in ("subdivision_count", "minimum_angle", "grading"):
+        if key in (doc.data.get("mesh") or {}):
+            _refuse(f"mesh.{key}: {kind} does not take {key}", f"mesh.{key}", "E-KEY-UNKNOWN")
+    plan = t3._plan(doc)
+    comp = doc.component
+    materials = doc.si["materials"]
+    for region, mname in plan.regions.items():
+        where = f"materials.{mname}"
+        if mname is None or mname not in materials:
+            _refuse(f"{where}: region {region!r} names material {mname!r}, which materials does not give", where,
+                    "E-MATERIAL-UNKNOWN")
+        for key in MATERIAL_KEYS:
+            if key not in materials[mname]:
+                words = {"mass_density": "mass density", **pz._WORDS}[key]
+                _refuse(f"{where}.{key}: {mname} gives no {words}; {kind} needs {key} for every material",
+                        f"{where}.{key}", "E-PROPERTY-MISSING")
+        pz.material_tensors(doc, mname)
+        if not float(materials[mname]["mass_density"]) > 0:
+            _refuse(f"{where}.mass_density: must be positive", f"{where}.mass_density", "E-DOMAIN")
+    for boundary in p.get("supports") or {}:
+        m3._check_name(plan, comp, boundary, f"{path}.supports.{boundary}", "A support")
+    if doc.si["study"] != {"type": "single"}:
+        _refuse(f'study: {kind} supports only {{"type": "single"}}', "study.type")
+    if doc.si["results"].get("plots"):
+        _refuse(f"results.plots: {kind} is headless; plots=true is not supported", "results.plots")
+    return name, p, path, plan, comp
+
+
+def validate_modes3d(doc) -> None:
+    name, p, path, plan, comp = _validate_common(doc, MODES)
+    count = int(p["mode_count"])
+    if not 1 <= count <= MAXIMUM_MODES:
+        _refuse(f"{path}.mode_count: give 1 to {MAXIMUM_MODES} modes", f"{path}.mode_count", "E-DOMAIN")
+    ground = list(p.get("ground_electrodes") or [])
+    floating = list(p.get("floating_electrodes") or [])
+    terminal = p["terminal_electrode"]
+    if not ground:
+        _refuse(f"{path}.ground_electrodes: give at least one electrode at 0 V (the potential needs one)",
+                f"{path}.ground_electrodes", "E-KEY-MISSING")
+    seen = {}
+    for key, names in (("ground_electrodes", ground), ("floating_electrodes", floating)):
+        for i, boundary in enumerate(names):
+            where = f"{path}.{key}[{i}]"
+            m3._check_name(plan, comp, boundary, where, "An electrode")
+            if boundary in seen:
+                _refuse(f"{where}: {boundary!r} is already in {seen[boundary]}; an electrode is listed once", where)
+            seen[boundary] = key
+    where = f"{path}.terminal_electrode"
+    m3._check_name(plan, comp, terminal, where, "An electrode")
+    if terminal in seen:
+        _refuse(f"{where}: {terminal!r} is also in {seen[terminal]}; the terminal is shorted and then opened, so it is "
+                "in neither list", where)
+    m3.support_notes(doc, plan, comp, list(p.get("supports") or {}), path)
+
+
+# ----------------------------------------------------------------------------- solver inputs
+
+def element_order(doc) -> int:
+    return m3.element_order(doc)
+
+
+def _tagged_inputs(doc, mesh, built, names):
+    """``(mesh with a face tag for every name, {name: tag})``: a name that is a face tag of the mesh is that tag; any
+    other is added as its own tag (its faces taken out of the tags they overlap), on a shallow copy. A name whose
+    faces another added name takes away is refused: name shared faces by one boundary."""
+    name, _p = next(iter(doc.si["physics"].items()))
+    extra, tags = {}, {}
+    for key, where in names.items():
+        faces = thermal3d_natural.selection_faces(doc, mesh, built, key)
+        if not len(faces):
+            _refuse("selects no mesh face", where, "E-SELECTION-UNKNOWN")
+        tags[key] = m3._tag(doc, mesh, built, key, extra)
+    if not extra:
+        return mesh, tags
+    out = copy.copy(mesh)
+    out.tagged_faces = m3._retagged(mesh.tagged_faces, extra)
+    out.boundary = {tag: np.unique(faces) for tag, faces in out.tagged_faces.items()}
+    for key, tag in tags.items():
+        want = thermal3d_natural.face_keys(thermal3d_natural.selection_faces(doc, mesh, built, key))
+        have = thermal3d_natural.face_keys(out.tagged_faces.get(tag, np.zeros((0, 3), dtype=int)))
+        if want != have:
+            _refuse(f"{names[key]}: {key!r} shares faces with another boundary this document names; name the shared "
+                    "faces by one boundary", names[key])
+    return out, tags
+
+
+def _support_values(doc, mesh, built, tags):
+    """{tag: (u_x, u_y, u_z)}: 0 for each held component, None for a free one."""
+    name, p = next(iter(doc.si["physics"].items()))
+    out = {}
+    for key, kind in (p.get("supports") or {}).items():
+        where = f"physics.{name}.supports.{key}"
+        if kind == "fixed":
+            out[tags[key]] = (0.0, 0.0, 0.0)
+        else:
+            axis = m3._roller_axis(doc, mesh, thermal3d_natural.selection_faces(doc, mesh, built, key), where, key)
+            out[tags[key]] = tuple(0.0 if c == axis else None for c in range(3))
+    return out
+
+
+def material_inputs(doc, mesh):
+    table = t3._region_materials(doc, mesh)
+    tensors = {r: pz.material_tensors(doc, mat) for r, mat in table.items()}
+    materials = doc.si["materials"]
+    return {"elasticity_tensor": {r: t[0] for r, t in tensors.items()},
+            "piezoelectric_stress_coefficient": {r: t[1] for r, t in tensors.items()},
+            "relative_permittivity": {r: t[2] for r, t in tensors.items()},
+            "mass_density": {r: float(materials[mat]["mass_density"]) for r, mat in table.items()}}
+
+
+def _check_size(doc, mesh):
+    if element_order(doc) == 2:
+        from galerkin import QuadraticMesh3D
+        quadratic = QuadraticMesh3D(mesh)
+        m3.check_size(mesh, min(m3.MAXIMUM_UNKNOWNS_P2, m3.MAXIMUM_FACTORED_UNKNOWNS_P2), quadratic=quadratic)
+        return quadratic
+    m3.check_size(mesh, m3._modes_bound())
+    return None
+
+
+def modes_inputs(doc, mesh, built):
+    """``(the mesh the tags are on, keyword arguments of solve_piezoelectric_modes_3d with the terminal shorted,
+    the same with it open)``."""
+    name, p = next(iter(doc.si["physics"].items()))
+    path = f"physics.{name}"
+    names = {key: f"{path}.supports.{key}" for key in (p.get("supports") or {})}
+    for key in ("ground_electrodes", "floating_electrodes"):
+        names.update({b: f"{path}.{key}[{i}]" for i, b in enumerate(p.get(key) or [])})
+    names[p["terminal_electrode"]] = f"{path}.terminal_electrode"
+    tagged, tags = _tagged_inputs(doc, mesh, built, names)
+    electrodes = {b: (tags[b], 0.0) for b in p.get("ground_electrodes") or []}
+    electrodes.update({b: (tags[b], None) for b in p.get("floating_electrodes") or []})
+    base = {**material_inputs(doc, mesh), "prescribed_displacement": _support_values(doc, mesh, built, tags) or None,
+            "mode_count": int(p["mode_count"]), "element_order": element_order(doc)}
+    terminal = p["terminal_electrode"]
+    short = {**base, "electrodes": {**electrodes, terminal: (tags[terminal], 0.0)}}
+    open_ = {**base, "electrodes": {**electrodes, terminal: (tags[terminal], None)}}
+    return tagged, short, open_
+
+
+def pair_modes(short_shapes, open_shapes, f_short, f_open):
+    """``(MAC (K,), status (K,), coupling squared (K,))`` of the index pairs: MAC = |a.b|^2/(|a|^2 |b|^2) of the
+    flattened displacement shapes; a rigid-body pair (f_r below ``RIGID_FRACTION`` of the largest f_a) and an
+    ambiguous pair (MAC below ``PAIRING_MAC``) get 0 for the coupling."""
+    a = np.asarray(short_shapes, dtype=float).reshape(len(f_short), -1)
+    b = np.asarray(open_shapes, dtype=float).reshape(len(f_open), -1)
+    dot = np.einsum("kd,kd->k", a, b)
+    na, nb = np.einsum("kd,kd->k", a, a), np.einsum("kd,kd->k", b, b)
+    mac = dot ** 2 / np.maximum(na * nb, np.finfo(float).tiny)
+    f_short, f_open = np.asarray(f_short, dtype=float), np.asarray(f_open, dtype=float)
+    top = float(np.max(f_open, initial=0.0))
+    status = np.where(f_short < RIGID_FRACTION * top, RIGID, np.where(mac < PAIRING_MAC, AMBIGUOUS, PAIRED))
+    k2 = np.where(status == PAIRED, 1.0 - (f_short / np.where(f_open > 0, f_open, 1.0)) ** 2, 0.0)
+    return mac, status.astype(np.int64), np.clip(k2, 0.0, None)
+
+
+# ----------------------------------------------------------------------------- running
+
+def _build(doc):
+    from .geometry_document import GeometryError
+    try:
+        return t3.build(doc)
+    except GeometryError as exc:
+        raise DocumentError(str(exc), path=exc.path, code=exc.code) from exc
+
+
+def run_modes3d(doc, verbose=True):
+    doc.validate()
+    doc = doc.copy()
+    doc.validate()
+    t0 = time.perf_counter()
+    mesh, route, built = _build(doc)
+    return _solve_modes(doc, mesh, route, built, time.perf_counter() - t0, verbose)
+
+
+def solve_piezoelectric_modes3d(doc, mesh, verbose=True):
+    """Solve a ``piezoelectric.modes3d`` document on an existing mesh (``build_thermal3d_mesh``'s result or its
+    ``mesh3d_from_arrays`` read-back); ``simcase.run``'s result, bit for bit, with no mesh time."""
+    doc, mesh, route, built = m3._accepted(doc, mesh, "solve_piezoelectric_modes3d", MODES)
+    return _solve_modes(doc, mesh, route, built, 0.0, verbose)
+
+
+def check_piezoelectric_modes3d(document, mesh) -> None:
+    """Refuse a ``piezoelectric.modes3d`` document on a mesh as ``run`` refuses it before the solve."""
+    doc, mesh, _route, built = m3._accepted(document, mesh, "check_piezoelectric_modes3d", MODES)
+    _check_size(doc, mesh)
+    modes_inputs(doc, mesh, built)
+
+
+def _engine_refusal(path, exc, what):
+    text = str(exc)
+    if "mode_count must not exceed" in text:
+        _refuse(f"{path}.mode_count: {text}", f"{path}.mode_count", "E-DOMAIN")
+    if "nonfinite" in text or "not finite" in text:
+        _refuse(f"{path}: the {what} is not finite; check the material tensors and the mass density", path, "E-DOMAIN")
+    if "share the node" in text or "share a node" in text:
+        _refuse(f"{path}: two electrodes share mesh nodes (adjacent boundaries); an electrode is one boundary that "
+                "touches no other electrode", path)
+    raise DocumentError(f"{path}: the {what} failed: {text}", path=path, code="E-CONTRACT") from exc
+
+
+def _solve_modes(doc, mesh, route, built, t_mesh, verbose):
+    from galerkin.piezoelectric3d import solve_piezoelectric_modes_3d
+    name, p = doc.sole_physics()
+    path = f"physics.{name}"
+    doc.diagnostics.extend(t3.mesh_diagnostics(doc, mesh, route, built))
+    t0 = time.perf_counter()
+    quadratic = _check_size(doc, mesh)
+    tagged, short, open_ = modes_inputs(doc, mesh, built)
+    t_mesh += time.perf_counter() - t0
+    t0 = time.perf_counter()
+    solved = []
+    for kwargs in (short, open_):
+        try:
+            solved.append(solve_piezoelectric_modes_3d(tagged, **kwargs))
+        except ValueError as exc:
+            _engine_refusal(path, exc, "piezoelectric modal solve")
+    t_solve = time.perf_counter() - t0
+    result = Modes3DRunResult(doc, mesh, solved[0], solved[1], route, {"mesh": t_mesh, "solve": t_solve}, built,
+                              quadratic)
+    rows = [f"  {k + 1}: f_r {fr:.10g} Hz, f_a {fa:.10g} Hz, MAC {mac:.6f}, "
+            + (f"k_eff {np.sqrt(k2):.8f}" if st == PAIRED else STATUS_WORDS[int(st)])
+            for k, (fr, fa, mac, st, k2) in enumerate(zip(result.resonant_frequency, result.antiresonant_frequency,
+                                                          result.mac, result.status, result.coupling_squared))]
+    printed = [doc.summary(), "modes (short circuit f_r, open circuit f_a):", *rows]
+    from .thermal import log_lines_03
+    result.log = log_lines_03(doc, printed)
+    if verbose:
+        print("\n".join(printed))
+    result.summary()
+    return result
+
+
+class Modes3DRunResult:
+    """The result of a ``piezoelectric.modes3d`` run: the mesh, galerkin's ``PiezoelectricModes3DResult`` with the
+    terminal shorted (``short``) and open (``open``), and the pairing."""
+
+    result_format = RESULT_FORMAT_MODES
+    save = m3._SolidResult.save
+
+    def __init__(self, doc, mesh, short, open_, route, timings, built=None, quadratic=None):
+        self.doc, self.mesh, self.short, self.open, self.route = doc, mesh, short, open_, route
+        self.timings, self.built, self.quadratic = timings, built, quadratic
+        self.mac, self.status, self.coupling_squared = pair_modes(
+            short.mass_normalized_displacement, open_.mass_normalized_displacement, short.frequency, open_.frequency)
+        self.log = []
+
+    @property
+    def field_layout(self):
+        return FIELD_LAYOUT_MODES if self.quadratic is None else FIELD_LAYOUT_MODES_P2
+
+    @property
+    def resonant_frequency(self):
+        return np.asarray(self.short.frequency)
+
+    @property
+    def antiresonant_frequency(self):
+        return np.asarray(self.open.frequency)
+
+    @property
+    def effective_coupling_factor(self):
+        """k_eff per pair; NaN where the pair is a rigid-body mode or ambiguous."""
+        return np.where(self.status == PAIRED, np.sqrt(self.coupling_squared), np.nan)
+
+    def arrays(self) -> dict:
+        tets = self.mesh.tets if self.quadratic is None else self.quadratic.tets
+        return {"node_coordinates": np.asarray(self.short.dof_coordinates, dtype=float),
+                "tetrahedra": np.asarray(tets, dtype=np.int64),
+                "tetrahedron_regions": np.asarray(self.mesh.regions, dtype=np.int64),
+                "resonant_frequency": np.asarray(self.short.frequency, dtype=float),
+                "antiresonant_frequency": np.asarray(self.open.frequency, dtype=float),
+                "electromechanical_coupling_squared": np.asarray(self.coupling_squared, dtype=float),
+                "modal_assurance_criterion": np.asarray(self.mac, dtype=float),
+                "pairing_status": np.asarray(self.status, dtype=np.int64),
+                "mass_normalized_displacement": np.asarray(self.short.mass_normalized_displacement, dtype=float),
+                "relative_residual": np.asarray(self.short.relative_residual, dtype=float)}
+
+    def summary(self) -> dict:
+        from . import results_common
+        vo = results_common.value_object
+        doc = self.doc
+        name, p = next(iter(doc.si["physics"].items()))
+        arrays = self.arrays()
+        fields = {k: {"quantity": MODES_FIELDS[k][0], "location": MODES_FIELDS[k][1], "time_axis": None,
+                      "shape": list(a.shape), "components": MODES_FIELDS[k][3]} for k, a in arrays.items()}
+        maps = results_common.field_maps(fields)
+        del maps["field_time_axes"]
+        table = t3._region_materials(doc, self.mesh)
+        vol = self.mesh.volumes()
+        result = {"name": doc.si["name"], "physics_name": name, "physics_type": MODES,
+                  **results_common.envelope(doc, result_format=self.result_format, field_layout=self.field_layout,
+                                            timing_=results_common.timing(self.timings["mesh"],
+                                                                          self.timings["solve"])),
+                  **maps,
+                  "mesh_route": self.route,
+                  "region_names": list(self.mesh.region_names),
+                  "regions": {r: {"material": table[r], "tetrahedra": int(np.sum(self.mesh.regions == i)),
+                                  "volume": vo(float(vol[self.mesh.regions == i].sum()), "volume")}
+                              for i, r in enumerate(self.mesh.region_names)},
+                  "materials": copy.deepcopy(doc.si["materials"]),
+                  "mesh": {"nodes": int(self.mesh.num_nodes), "tetrahedra": int(self.mesh.num_tets),
+                           "boundary_tags": sorted(self.mesh.tagged_faces)},
+                  "study": {"type": "single"}}
+        if self.quadratic is not None:
+            result["element_order"] = 2
+            result["mesh"]["quadratic_nodes"] = int(self.quadratic.num_nodes)
+        result["supports"] = dict(p.get("supports") or {})
+        result["ground_electrodes"] = list(p.get("ground_electrodes") or [])
+        result["terminal_electrode"] = p["terminal_electrode"]
+        result["floating_electrodes"] = list(p.get("floating_electrodes") or [])
+        result["pairing"] = {"rule": "index", "mac_threshold": PAIRING_MAC, "rigid_fraction": RIGID_FRACTION}
+        modes = []
+        for k in range(len(self.status)):
+            status = int(self.status[k])
+            item = {"index": k + 1, "resonant_frequency": vo(float(self.resonant_frequency[k]), "resonant_frequency"),
+                    "antiresonant_frequency": vo(float(self.antiresonant_frequency[k]), "antiresonant_frequency"),
+                    "modal_assurance_criterion": float(self.mac[k]), "pairing": STATUS_WORDS[status]}
+            if status == PAIRED:
+                item["electromechanical_coupling_factor"] = vo(float(np.sqrt(self.coupling_squared[k])),
+                                                               "electromechanical_coupling_factor")
+            else:
+                item["electromechanical_coupling_factor"] = None
+                item["reason"] = (f"pairing ambiguous (MAC {float(self.mac[k]):.2f} below {PAIRING_MAC})"
+                                  if status == AMBIGUOUS else "rigid-body mode (no coupling factor)")
+            modes.append(item)
+        result["modes"] = modes
+        result["maximum_relative_residual"] = float(max(np.max(self.short.relative_residual),
+                                                        np.max(self.open.relative_residual)))
+        results_common.dumps_summary(result)
+        return result
+
+
+def summary_modes3d(doc) -> str:
+    doc.validate()
+    from .thermal import _authored
+    name, p = next(iter(doc.si["physics"].items()))
+    comp = doc.component
+    route = "meshine.extrude" if t3.is_extrude_route(comp) else "meshloom (experimental)"
+    return "\n".join([
+        f'{doc.si["name"]} (openphysics 0.3)',
+        f"  physics {name}: piezoelectric modes, terminal {p['terminal_electrode']!r} shorted (f_r) and open (f_a), "
+        f"{int(p['mode_count'])} mode(s), on a 3d component",
+        f"  component {comp.name}: {len(comp.features)} feature(s), mesh route {route}; element_size "
+        f"{_authored(doc, 'mesh.element_size')}; element_order {element_order(doc)}",
+        f"  supports {dict(p.get('supports') or {})}; ground {list(p.get('ground_electrodes') or [])}; floating "
+        f"{list(p.get('floating_electrodes') or [])}",
+        f"  result: {RESULT_FORMAT_MODES}; layout: "
+        f"{FIELD_LAYOUT_MODES if element_order(doc) == 1 else FIELD_LAYOUT_MODES_P2}"])
+
+
+# ============================================================================= the kind
+
+def _by_type(modes):
+    def pick(doc, *args, **kwargs):
+        return {MODES: modes}.get(_type(doc), modes)(doc, *args, **kwargs)
+    return pick
+
+
+KIND = register(PhysicsKind(
+    name=KIND_NAME, types=frozenset({MODES}), precedence=55,
+    validate=_by_type(validate_modes3d), run=_by_type(run_modes3d), summary=_by_type(summary_modes3d),
+    result_types=(Modes3DRunResult,), fresh_output=True,
+    stage_refusal="{stage} is an EM 2D stage; use run(document) for piezoelectric.modes3d",
+    slots=_slots(), forms_03=frozenset({"v1"}), refuse_03=_refuse_03, geometry_3d=True))
+KINDS = (KIND,)

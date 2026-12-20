@@ -1339,6 +1339,9 @@ HYPERELASTIC_DOCUMENT_MENUS = {"ogden_relative_weight": ("1",), "ogden_exponent"
 # plane (a document key); gap gains the result place.
 CONTACT_DOCUMENT_OUTPUT_ONLY = {"contact_pressure": "Pa", "contact_force": "N", "contact_area": "m^2"}
 CONTACT_DOCUMENT_MENUS = {"normal_direction": ("1",)}
+#: the outputs of simcase's piezoelectric.modes3d documents: the coupling of a resonance/antiresonance pair and the
+#: modal assurance criterion of its shapes
+PIEZO_MODES_DOCUMENT_OUTPUT_ONLY = {"electromechanical_coupling_factor": "1", "modal_assurance_criterion": "1"}
 
 
 # The registry addition of refsol.buckling: column and plate geometry, the shear correction factor, the load ratio
@@ -1466,7 +1469,7 @@ def test_r11_every_menu_equals_the_design_table():
               COHESIVE_MENUS, PLASTICITY_DOCUMENT_OUTPUT_ONLY, PLASTICITY_DOCUMENT_MENUS,
               HYPERELASTICITY_DOCUMENT_OUTPUT_ONLY, HYPERELASTICITY_DOCUMENT_MENUS, CONTACT_DOCUMENT_OUTPUT_ONLY,
               CONTACT_DOCUMENT_MENUS, HYPERELASTIC_MODEL_MENUS, FATIGUE_MENUS, RESPONSE_SPECTRUM_MENUS,
-              NONLINEAR_MATERIAL_MENUS, HYPERELASTIC_DOCUMENT_MENUS)
+              NONLINEAR_MATERIAL_MENUS, HYPERELASTIC_DOCUMENT_MENUS, PIEZO_MODES_DOCUMENT_OUTPUT_ONLY)
     assert set().union(*tables) == set(BASES) and sum(len(t) for t in tables) == len(BASES)
     for base, menu in {**DESIGN_MENUS, **PHASE2_MENUS, **PHASE3_MENUS, **PHASE3_L3_MENUS,
                        **PHASE3_L3_RADIUS_MENUS, **GROUP_INDEX_MENUS, **PML_SEARCH_MENUS, **MAGNETOSTATICS_MENUS,
@@ -1494,7 +1497,8 @@ def test_r11_every_menu_equals_the_design_table():
                        **GALERKIN_PIEZO_OUTPUT_ONLY, **GALERKIN_BUCKLING_OUTPUT_ONLY, **TM0_OUTPUT_ONLY, **AXISYMMETRIC_EDDY_OUTPUT_ONLY,
                        **PLATE_OUTPUT_ONLY, **ADAPTIVE_OUTPUT_ONLY, **TOPOLOGY_OUTPUT_ONLY,
                        **PHASE_CHANGE_OUTPUT_ONLY, **PLASTICITY_DOCUMENT_OUTPUT_ONLY,
-                       **HYPERELASTICITY_DOCUMENT_OUTPUT_ONLY, **CONTACT_DOCUMENT_OUTPUT_ONLY}.items():
+                       **HYPERELASTICITY_DOCUMENT_OUTPUT_ONLY, **CONTACT_DOCUMENT_OUTPUT_ONLY,
+                       **PIEZO_MODES_DOCUMENT_OUTPUT_ONLY}.items():
         assert units.menu(base) == (unit,), (base, units.menu(base), unit)
         assert units.quantity(base).places == ("result",) or base in OUTPUT_AND_API, base
 
@@ -1899,7 +1903,11 @@ def test_p2_names_are_legal_with_their_unit_and_places():
     # zero_period_acceleration (api): 462 and 612 until then.
     for name in RESPONSE_SPECTRUM_MENUS:
         assert units.quantity(name).places == ("api",), name
-    assert len(units._ENTRIES) == 466 and len(names) == 616
+    # simcase's piezoelectric.modes3d documents add electromechanical_coupling_factor and modal_assurance_criterion
+    # (results): 466 and 616 until then.
+    for name in ("electromechanical_coupling_factor", "modal_assurance_criterion"):
+        assert (units.quantity(name).unit, units.quantity(name).places) == ("1", ("result",)), name
+    assert len(units._ENTRIES) == 468 and len(names) == 618
 
 
 P3_L2_NAMES = {  # name: (canonical unit, places) for every name L2 commit 5 of the galerkin step makes legal
