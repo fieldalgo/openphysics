@@ -749,6 +749,13 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Next action:** not documented
   - **Impact:** Radiated fields in 3D: far field, radiated power and the field at a distance: not established: "h = 0.6 m: e; σ_sca error; Gate: ≤ 3.46e-2; ≤ 3.20e-2"
 
+### [rans.md](../packages/galerkin/rans.md)
+
+- **Item** ([Validation](../packages/galerkin/rans.md#validation)): Check: V1a, ν̃ = ν (19 + cos πx sin(πy + 0.3)) > 0, limiter and cap of r inactive; Registered: u, v, ν̃ ≥ 2.7; p ≥ 1.8; errors fall; Registered τ (first run): u 2.59, v 2.59, ν̃ 3.11, p 2.55; Amended τ: u 2.96, v 3.02, ν̃ 3.37, p 2.65; Verdict: met (amended τ); registered τ: u, v not met
+  - **Cause:** "the registered τ used h = sqrt(2 area) in the viscous bound of both equations and no reaction term."
+  - **Next action:** "The verification rows were run with both forms and both are listed; the verdicts use the amended form."
+  - **Impact:** 2D RANS with the Spalart–Allmaras model: not established: "u, v, ν̃ ≥ 2.7; p ≥ 1.8; errors fall"
+
 ### [reduced_basis.md](../packages/galerkin/reduced_basis.md)
 
 - **Item** ([Validation](../packages/galerkin/reduced_basis.md#validation)): R5; Case and criterion: pyMOR 2026.2.0 (BSD-2-Clause AND BSD-3-Clause), stored values from a separate process on the R1 operators. (a) POD singular values within 1e-8 for those ≥ 1e-6 of the largest. (b) Same basis: reduced solutions within 1e-10 and bounds within 1e-6. (c) pyMOR's own greedy: N within ±3, and its test error ≤ 1e-4; Result: (a) **registered, not met**: 5.1e-6 (below). (b) 1.4e-15 and 1.2e-7. Pass. (c) N 20 against 20, 1.8e-7. Pass

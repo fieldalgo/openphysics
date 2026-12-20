@@ -22,6 +22,7 @@
       "galerkin.stokes",
       "galerkin.stokes3d",
       "galerkin.navier_stokes",
+      "galerkin.rans",
       "galerkin.navier_stokes3d",
       "galerkin.transient_navier_stokes3d",
       "galerkin.conjugate_heat3d",

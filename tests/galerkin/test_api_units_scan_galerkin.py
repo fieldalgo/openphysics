@@ -975,6 +975,16 @@ def _navier_stokes():
     return solve_navier_stokes, dict(arguments, mass_density=1e-6, initial_velocity=None)   # Stokes-like: converges
 
 
+def _rans_spalart_allmaras():
+    from galerkin.rans import solve_rans_spalart_allmaras_2d
+    from stokes_cases import box_mesh
+    return solve_rans_spalart_allmaras_2d, dict(
+        mesh=box_mesh(1.0, 0.5, 4, 2), mass_density=1.0, dynamic_viscosity=0.1, wall_tags=("bottom",),
+        prescribed_velocity={"top": (1.0, 0.0)}, prescribed_spalart_allmaras_working_variable={"top": 0.03},
+        initial_velocity=(1.0, 0.0), initial_spalart_allmaras_working_variable=0.03, body_force_density=(0.0, 0.0),
+        spalart_allmaras_source=0.0, characteristic_velocity=1.0)
+
+
 def _conjugate_heat():
     from galerkin.conjugate_heat import solve_conjugate_heat
     from galerkin.mesh import rectangle_mesh
@@ -1657,6 +1667,8 @@ STRING_CASES = {"galerkin.thermal:solve_steady_heat": _steady_heat,
 
                 # 2D Navier–Stokes (2026-12-07)
                 "galerkin.navier_stokes:solve_navier_stokes": _navier_stokes,
+                # 2D RANS Spalart-Allmaras (2026-12-20)
+                "galerkin.rans:solve_rans_spalart_allmaras_2d": _rans_spalart_allmaras,
                 # 3D Navier–Stokes (2026-12-15)
                 "galerkin.navier_stokes3d:solve_navier_stokes_3d": _navier_stokes_3d,
                 # 3D transient Navier–Stokes (2026-12-15)
