@@ -52,6 +52,12 @@
 포트마다 차례로 구동한 장도 풉니다(`solve_time_harmonic_electric_field_3d`, 포트마다 인수분해 한 번). 변 선적분(V)과
 사면체 무게중심의 장(V/m)입니다.
 
+`simcase.solve_em_driven3d(doc, mesh)`는 있는 메시에서 풉니다. 문서에 대한 `build_thermal3d_mesh`의 결과나,
+그 메시를 `mesh3d_from_arrays`로 다시 읽은 것입니다. 결과는 `run`의 결과와 비트까지 같고 메시 시간은 0입니다.
+`simcase.check_em_driven3d(doc, mesh)`는 풀이 전에 `run`과 똑같이 거부합니다. 메시 면을 하나도 고르지 않는
+포트나 흡수 면, 그리고 `E-MESH-COUNT` 한도입니다. 풀이기 자체의 포트 검사(평면이고 정사각형이 아닌 직사각형,
+진공, 단일 모드 대역 안)는 풀이 때 종류의 `E-CONTRACT`로 나옵니다.
+
 `save`는 `summary.json`(결과 형식 `simcase-em-driven3d-result/1`, `{re, im}` 쌍의 S 행렬, 시간 규약, 포트,
 메시 개수), `log.txt`, `model.json`, `fields.npz`(절점 좌표, 사면체, S 행렬, 포트, 주파수, 요소 차수, 저장했다면
 구동 포트별로 쌓은 장)와 산란 배치를 씁니다.
