@@ -755,6 +755,34 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "the registered τ used h = sqrt(2 area) in the viscous bound of both equations and no reaction term."
   - **Next action:** "The verification rows were run with both forms and both are listed; the verdicts use the amended form."
   - **Impact:** 2D RANS with the Spalart–Allmaras model: not established: "u, v, ν̃ ≥ 2.7; p ≥ 1.8; errors fall"
+- **Item** ([Validation](../packages/galerkin/rans.md#validation)): Check: N1, every turbulent plate solve converges; Registered: normalized residual ≤ 1e-8 on M1–M3; Measured (amended τ): M1: 77 steps, 9.0e-9. M2: converges, but to reversed near-wall flow (u down to −0.04 to −0.06 next to the wall, c_f < 0 near x = 0.7–0.95). M3: not run; Verdict: registered, not met
+  - **Cause:** "The defect lies in the turbulent coupling on the finer meshes and is not resolved."
+  - **Next action:** "The next action is a stabilization that separates the streamwise and wall-normal lengths of the thin wall cells (anisotropic SUPG) and a fresh registration of T1–T5 and N1."
+  - **Impact:** 2D RANS with the Spalart–Allmaras model: not established: "normalized residual ≤ 1e-8 on M1–M3"
+- **Item** ([Validation](../packages/galerkin/rans.md#validation)): Check: T1, c_f against Coles–Fernholz at the computed Re_θ, M3; Registered: within 5 % at x = 0.5, 0.97, 1.5, 1.9; Measured (amended τ): no valid M3 solution; Verdict: registered, not met
+  - **Cause:** "The defect lies in the turbulent coupling on the finer meshes and is not resolved."
+  - **Next action:** "The next action is a stabilization that separates the streamwise and wall-normal lengths of the thin wall cells (anisotropic SUPG) and a fresh registration of T1–T5 and N1."
+  - **Impact:** 2D RANS with the Spalart–Allmaras model: not established: "within 5 % at x = 0.5, 0.97, 1.5, 1.9"
+- **Item** ([Validation](../packages/galerkin/rans.md#validation)): Check: T2, momentum integral dθ/dx against c_f/2, M3; Registered: within 3 % at x = 0.5, 0.97, 1.5; Measured (amended τ): no valid M3 solution; Verdict: registered, not met
+  - **Cause:** "The defect lies in the turbulent coupling on the finer meshes and is not resolved."
+  - **Next action:** "The next action is a stabilization that separates the streamwise and wall-normal lengths of the thin wall cells (anisotropic SUPG) and a fresh registration of T1–T5 and N1."
+  - **Impact:** 2D RANS with the Spalart–Allmaras model: not established: "within 3 % at x = 0.5, 0.97, 1.5"
+- **Item** ([Validation](../packages/galerkin/rans.md#validation)): Check: T3a, viscous sublayer y⁺ ≤ 2, M3 (registered T3); Registered: \|u⁺/y⁺ − 1\| ≤ 2 % at x = 0.97; Measured (amended τ): no valid M3 solution; Verdict: registered, not met
+  - **Cause:** "The defect lies in the turbulent coupling on the finer meshes and is not resolved."
+  - **Next action:** "The next action is a stabilization that separates the streamwise and wall-normal lengths of the thin wall cells (anisotropic SUPG) and a fresh registration of T1–T5 and N1."
+  - **Impact:** 2D RANS with the Spalart–Allmaras model: not established: "\|u⁺/y⁺ − 1\| ≤ 2 % at x = 0.97"
+- **Item** ([Validation](../packages/galerkin/rans.md#validation)): Check: T3b, log layer 50 ≤ y⁺ ≤ 300, M3 (registered T3); Registered: u⁺ against (1/0.41) ln y⁺ + 5.0 within 4 %; Measured (amended τ): no valid M3 solution; Verdict: registered, not met
+  - **Cause:** "The defect lies in the turbulent coupling on the finer meshes and is not resolved."
+  - **Next action:** "The next action is a stabilization that separates the streamwise and wall-normal lengths of the thin wall cells (anisotropic SUPG) and a fresh registration of T1–T5 and N1."
+  - **Impact:** 2D RANS with the Spalart–Allmaras model: not established: "u⁺ against (1/0.41) ln y⁺ + 5.0 within 4 %"
+- **Item** ([Validation](../packages/galerkin/rans.md#validation)): Check: T4, c_f(0.97) on M1, M2, M3; Registered: differences fall; \|c_f(M3) − c_f(M2)\| ≤ 2 %; Measured (amended τ): M1 2.677e-3; M2 reversed flow; M3 not run; Verdict: registered, not met
+  - **Cause:** "The defect lies in the turbulent coupling on the finer meshes and is not resolved."
+  - **Next action:** "The next action is a stabilization that separates the streamwise and wall-normal lengths of the thin wall cells (anisotropic SUPG) and a fresh registration of T1–T5 and N1."
+  - **Impact:** 2D RANS with the Spalart–Allmaras model: not established: "differences fall; \|c_f(M3) − c_f(M2)\| ≤ 2 %"
+- **Item** ([Validation](../packages/galerkin/rans.md#validation)): Check: T5, peak of ν_t/ν at x = 0.97, M3; Registered: between 0.1 and 0.9 δ99; Measured (amended τ): no valid M3 solution (M1: 0.38 δ99, reported only); Verdict: registered, not met
+  - **Cause:** "The defect lies in the turbulent coupling on the finer meshes and is not resolved."
+  - **Next action:** "The next action is a stabilization that separates the streamwise and wall-normal lengths of the thin wall cells (anisotropic SUPG) and a fresh registration of T1–T5 and N1."
+  - **Impact:** 2D RANS with the Spalart–Allmaras model: not established: "between 0.1 and 0.9 δ99"
 
 ### [reduced_basis.md](../packages/galerkin/reduced_basis.md)
 
