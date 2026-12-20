@@ -121,9 +121,9 @@ python -m simcase.studio            # 그다음 http://127.0.0.1:8765/geometry-l
   (`simcase.studio.run_kinds.RUN_KINDS`)에서 찾습니다: 기록 형식, 메셔, 솔버, 그리고 풀이를 자식 프로세스에서
   돌리는지. 표에는 `thermal.steady3d`, `thermal.transient3d`, `joule.steady3d`, `mechanics.thermoelastic3d`, 그다음 `mechanics.elasticity3d`, `mechanics.modes3d`, [비선형 고체 종류](#접촉-소성-대변형), [전자기와 음향 종류](#전자기와-음향-종류)가 있습니다. 물리 항목 하나가 다른 종류인 문서는
   확인과 실행 모두 아무것도 시작하기 전에 거부합니다(400, `E-CONTRACT`): *Studio's 3D run does not take
-  thermal.transient2d documents yet; it takes acoustics.modes3d, acoustics.pressure3d, em.driven3d, em.induction_heating3d, joule.steady3d, mechanics.contact3d, mechanics.elasticity3d, mechanics.hyperelasticity3d, mechanics.modes3d, mechanics.plasticity3d, mechanics.thermoelastic3d, thermal.steady3d, thermal.transient3d.* 문자열이 아닌 `type`은
+  thermal.transient2d documents yet; it takes acoustics.modes3d, acoustics.pressure3d, em.driven3d, em.eddy_current3d, em.induction_heating3d, em.magnetostatics3d, joule.steady3d, mechanics.contact3d, mechanics.elasticity3d, mechanics.hyperelasticity3d, mechanics.modes3d, mechanics.plasticity3d, mechanics.thermoelastic3d, piezoelectric.harmonic3d, piezoelectric.modes3d, thermal.steady3d, thermal.transient3d.* 문자열이 아닌 `type`은
 JSON으로(40자까지) 보입니다: *Studio's 3D run takes a physics type written as a name in quotes; this entry's type
-is 5. It takes acoustics.modes3d, acoustics.pressure3d, em.driven3d, em.induction_heating3d, joule.steady3d, mechanics.contact3d, mechanics.elasticity3d, mechanics.hyperelasticity3d, mechanics.modes3d, mechanics.plasticity3d, mechanics.thermoelastic3d, thermal.steady3d, thermal.transient3d.* 메시만 있는 문서는 전처럼
+is 5. It takes acoustics.modes3d, acoustics.pressure3d, em.driven3d, em.eddy_current3d, em.induction_heating3d, em.magnetostatics3d, joule.steady3d, mechanics.contact3d, mechanics.elasticity3d, mechanics.hyperelasticity3d, mechanics.modes3d, mechanics.plasticity3d, mechanics.thermoelastic3d, piezoelectric.harmonic3d, piezoelectric.modes3d, thermal.steady3d, thermal.transient3d.* 메시만 있는 문서는 전처럼
   `thermal.steady3d` 메셔로 메시합니다.
 - **두 단계.** `mesh`: 구성 요소에 보관한 메시의 재사용 키가 같으면 바로 씁니다(`reused: true`, 프로세스
   없음). 아니면 [메시](#메시) 작업 그 자체를 자식 프로세스에서 돌리고, **Mesh**처럼 그 구성 요소의 메시로
@@ -567,6 +567,61 @@ heated by its current only. Undo restores them.*라는 알림과 함께 사라�
 - **프로젝트.** 네 기록은 버전 2 세션입니다. 이전 릴리스의 Studio는 이 종류를 실행하지 않으므로 그 파일을 자기 말로
   거부합니다. 비교는 같은 종류의 쌍을 받습니다.
 - **낱말.** 네 종류의 화면 낱말은 키가 같은 영어·한국어 표에 있고, 화면은 영어를 보여 줍니다.
+
+### 자기와 압전 종류
+
+3D 실행은 `em.magnetostatics3d`, `em.eddy_current3d`, `piezoelectric.modes3d`, `piezoelectric.harmonic3d`도
+받습니다. 각각 `thermal.steady3d`처럼 메싱하고(메시 1을 같이 쓰고 다시 씁니다), 남긴 메시에서 공개 `simcase` 함수
+`solve_magnetic3d`(두 자기 형식), `solve_piezoelectric_modes3d`, `solve_piezoelectric_harmonic3d`로 풉니다.
+복소값은 exp(−iωt) 규약을 따릅니다. 키와 엔진의 한계는 [3D 정자기와 와전류](em_magnetic3d.md),
+[압전 모드](piezoelectric_modes3d.md), [압전 조화 응답](piezoelectric_harmonic3d.md)의 것입니다.
+
+- **메뉴.** 압전 모드 실행은 한 모드(공진의 번호)를, 응답 실행은 한 주파수를 답합니다. `mode`가 항목을 고릅니다(1부터
+  N, 없으면 1). 1..N 밖의 번호는 *mode: 1 to N*이나 *frequency: 1 to N*으로 거부합니다. 자기 종류는 메뉴가 없고
+  `mode`를 거부합니다.
+- **정자기.** 값: 포트마다 전류와 쇄교 자속, 자기 에너지, 공에너지와 뉴턴 반복 수·잔차(비선형 문서), 인덕턴스
+  행렬(선형 문서). 사면체마다 장: |B|(T, 기본), B_x, B_y, B_z, |H|(A/m, 재료마다의 법칙), μr(B-H 재료에서는 할선
+  |B| / (μ0 |H|)), 원천의 |J|(A/m²).
+- **와전류.** 값: 주파수, 임피던스 행렬 Z = R − iωL(re, im, |Z|, 위상), R과 L, 유도 전력, 영역마다 전력. 사면체마다
+  장: |B| = √(|Re B|² + |Im B|²)(T, 기본), |J| = √Σ|J_i|²(A/m²), 줄 발열 밀도 ½ Re(J · E*)(W/m³).
+- **압전 모드.** 모드마다 값: 공진 f_r(단자 단락), 반공진 f_a(단자 개방), 그 쌍의 k², 짝짓기 상태, MAC, 상대 잔차.
+  장: 모드마다 꼭짓점 절점의 질량 정규화 변위 형상(상대값)을 고유 주파수처럼 변형된 표면에 그립니다. 크기(기본)와
+  x, y, z 성분입니다.
+- **압전 응답.** 주파수마다 값: 최대 |u|, 그리고 구동 전극이 하나이면 어드미턴스 Y = −iωQ/V와 임피던스 1/Y(re, im,
+  |·|, 위상(도)). 주파수마다 꼭짓점 절점의 장: |u| = √Σ|u_i|²(m, 기본), |φ|(V), arg φ(도; |φ|가 그 주파수의
+  최댓값의 10⁻⁶보다 작은 곳은 값 없음). 응답은 변형하지 않은 표면에 색으로 그립니다.
+- **기록.** `em-magnetostatics3d-run-v1`과 `em-eddy-current3d-run-v1`은 모든 장을 표면 삼각형마다,
+  `piezoelectric-modes3d-run-v1`은 모든 모드의 형상을 표면 절점마다(`mode_shapes`, 고유 주파수 실행처럼),
+  `piezoelectric-harmonic3d-run-v1`은 모든 주파수의 |u|, |φ|, arg φ를 표면 절점마다(`frequency_fields`) 남깁니다.
+  그래서 파일에서 연 실행도 모든 항목과 장을 그립니다.
+- **엔진과 같음.** 경로의 배열은 경로가 남긴 메시에서의 `simcase.solve_<kind>`, 같은 문서의 `simcase.run`과 SHA-256이
+  같고(한 프로세스에서 비트까지 같음), CLI도 같은 배열을 저장합니다.
+- **거부.** 엔진 자신의 말, 코드, 경로: 와전류 재료의 `bh_model`, 비선형 재료와 포트 둘, 자속 벽 밖의 단자와 도체를
+  지나는 코일(둘 다 메싱 뒤), 밀도 없는 재료, 자유 성분보다 많은 모드 수, 자유로운 물체의 0 Hz, 형식이 받지 않는 키.
+
+검사: `tests/simcase/test_studio_magnetic_piezo3d.py`(같음, 경로를 거친 닫힌 해: 선형 철 막대, 직류 동축 선로, 포화하는
+Fröhlich 막대, 표피 깊이 하나인 솔레노이드 속 막대, 두께 모드와 그 어드미턴스; 메뉴, 유도한 장, 거부),
+`test_studio_magnetic_piezo3d_fixtures.py`(저장한 메시의 기록 고정물 넷), `studio_model3d_magnetic_piezo.cjs`(화면).
+
+#### 화면에서(자기와 압전 종류)
+
+열 페이지에 **정자기 추가**, **와전류 추가**, **압전 모드 추가**, **압전 응답 추가**도 있습니다(화면은 영어 낱말을
+보여 줍니다). 각각 모형의 물리 항목을 바꾸고(`physics.field`나 `physics.piezo`), 실행 취소로 되돌리는 알림을 냅니다.
+연 문서는 자기 항목 이름을 그대로 둡니다.
+
+- **트리.** 종류와 그 포트 수나 구동, 주파수나 모드 수, 도체(영역, 단자, 전류), 코일, 자속 벽; 요소 차수, 지지, 접지·
+  단자·부유 전극이나 전극마다 전압; 재료. 검사가 거부한 행은 표시합니다.
+- **설정.** 자기: 유도 가열과 같은 코일, 도체(영역, 서로 다른 단자 경계 둘, 양의 전류), 자속 벽, 재료마다 μr, B_r(x,
+  y, z, T), Fröhlich B-H 곡선(μi > 1, B_s > 0)(표 곡선은 적힌 대로 보이고 유지), 와전류의 σ. 압전: 경계의 지지(고정이나
+  롤러), 접지 전극, 단자 전극, 부유 전극, 전극마다 전압(V), 모드 수(1–100), 주파수(목록; 0 Hz 허용), 요소 차수,
+  재료마다 ρ; 텐서는 적힌 대로 보이고 유지합니다. 형식 밖의 값은 문서가 바뀌기 전에 이름을 밝힌 말로 거부합니다(서로
+  다른 단자 둘이 없는 도체, 양수가 아닌 μr, 음수 σ나 B_s, 와전류의 양수가 아닌 주파수나 응답의 음수 주파수, 두 번
+  적거나 두 역할을 맡은 전극, 1–100 밖의 모드 수, 1이나 2가 아닌 요소 차수, 음수 ρ).
+- **실행.** 압전 종류의 **Mode**나 **Frequency** 메뉴, 종류의 장을 고르는 **Colour by** 메뉴(상대 형상과 위상에는
+  아래 주석), 값 표. 탐침은 보이는 항목에서 답합니다.
+- **프로젝트.** 네 기록은 버전 2 세션입니다. 이전 릴리스의 Studio는 이 종류를 실행하지 않으므로 그 파일을 자기 말로
+  거부합니다. 비교는 같은 종류의 쌍을 받습니다.
+- **낱말.** 이 종류의 화면 낱말은 전자기와 음향 종류의 영어·한국어 표(같은 키)에 들어 있고, 화면은 영어를 보여 줍니다.
 
 ## 원통과 구
 

@@ -141,9 +141,9 @@ the server.
   [electromagnetic and acoustic kinds](#electromagnetic-and-acoustic-kinds).
   A document whose one physics entry is of another kind is refused before anything starts, by the
   check and by Run (400, `E-CONTRACT`): *Studio's 3D run does not take thermal.transient2d documents
-  yet; it takes acoustics.modes3d, acoustics.pressure3d, em.driven3d, em.induction_heating3d, joule.steady3d, mechanics.contact3d, mechanics.elasticity3d, mechanics.hyperelasticity3d, mechanics.modes3d, mechanics.plasticity3d, mechanics.thermoelastic3d, thermal.steady3d, thermal.transient3d.* A `type` that is not a string is shown as JSON
+  yet; it takes acoustics.modes3d, acoustics.pressure3d, em.driven3d, em.eddy_current3d, em.induction_heating3d, em.magnetostatics3d, joule.steady3d, mechanics.contact3d, mechanics.elasticity3d, mechanics.hyperelasticity3d, mechanics.modes3d, mechanics.plasticity3d, mechanics.thermoelastic3d, piezoelectric.harmonic3d, piezoelectric.modes3d, thermal.steady3d, thermal.transient3d.* A `type` that is not a string is shown as JSON
   (cut to 40 characters): *Studio's 3D run takes a physics type written as a name in quotes; this
-  entry's type is 5. It takes acoustics.modes3d, acoustics.pressure3d, em.driven3d, em.induction_heating3d, joule.steady3d, mechanics.contact3d, mechanics.elasticity3d, mechanics.hyperelasticity3d, mechanics.modes3d, mechanics.plasticity3d, mechanics.thermoelastic3d, thermal.steady3d, thermal.transient3d.* A mesh-only document meshes with the
+  entry's type is 5. It takes acoustics.modes3d, acoustics.pressure3d, em.driven3d, em.eddy_current3d, em.induction_heating3d, em.magnetostatics3d, joule.steady3d, mechanics.contact3d, mechanics.elasticity3d, mechanics.hyperelasticity3d, mechanics.modes3d, mechanics.plasticity3d, mechanics.thermoelastic3d, piezoelectric.harmonic3d, piezoelectric.modes3d, thermal.steady3d, thermal.transient3d.* A mesh-only document meshes with the
   `thermal.steady3d` mesher, as before.
 - **Two steps.** `mesh`: when the component's kept mesh has the same reuse key it is taken at once
   (`reused: true`, no process); otherwise it is the [Mesh](#mesh) job itself, in its child process
@@ -667,6 +667,74 @@ Acoustic modes**. Each replaces the model's physics entry with a notice that Und
   its own words, because it does not run these kinds. Compare takes a pair of one kind.
 - **Words.** The four kinds' screen words are in English and Korean tables with the same keys; the screen shows the
   English ones.
+
+### Magnetic and piezoelectric kinds
+
+The 3D run also takes `em.magnetostatics3d`, `em.eddy_current3d`, `piezoelectric.modes3d` and
+`piezoelectric.harmonic3d`. Each meshes as `thermal.steady3d` (Mesh 1 is shared and reused) and is solved by its
+public `simcase` function on the kept mesh: `solve_magnetic3d` (both magnetic types), `solve_piezoelectric_modes3d`
+or `solve_piezoelectric_harmonic3d`. Complex values follow exp(−iωt). The keys and the engine's limits are those of
+[3D magnetostatics and eddy currents](em_magnetic3d.md), [piezoelectric modes](piezoelectric_modes3d.md) and the
+[piezoelectric harmonic response](piezoelectric_harmonic3d.md).
+
+- **Menus.** A piezoelectric modes run answers one mode (the resonance's index), a response run one frequency:
+  `mode` names the entry (1 to N; 1 when absent). An index outside 1..N is refused as *mode: 1 to N* or
+  *frequency: 1 to N*. The magnetic kinds have no menu and refuse `mode`.
+- **Magnetostatics.** The values: per port its current and flux linkage, the magnetic energy, the coenergy and the
+  Newton iterations and residual (a nonlinear document), the inductance matrix (a linear document). The fields per
+  tetrahedron: |B| (T, the default), B_x, B_y, B_z, |H| (A/m, from each material's law), μr (the secant |B| / (μ0 |H|)
+  in a B-H material) and |J| of the source (A/m²).
+- **Eddy currents.** The values: the frequency, the impedance matrix Z = R − iωL (re, im, |Z|, phase), R and L, the
+  induced power and the power per region. The fields per tetrahedron: |B| = √(|Re B|² + |Im B|²) (T, the default),
+  |J| = √Σ|J_i|² (A/m²) and the Joule power density ½ Re(J · E*) (W/m³).
+- **Piezoelectric modes.** The values per mode: the resonance f_r (terminal shorted), the antiresonance f_a
+  (terminal open), k² from the pair, the pairing status, the MAC and the relative residual. The fields: each mode's
+  mass-normalised displacement shape (relative) at the corner nodes, drawn on the deformed surface as a natural
+  frequency is: its magnitude (the default) and its x, y and z components.
+- **Piezoelectric response.** The values per frequency: the largest |u| and, with one driven electrode, the
+  admittance Y = −iωQ/V and the impedance 1/Y (re, im, |·|, phase in degrees). The fields per corner node at each
+  frequency: |u| = √Σ|u_i|² (m, the default), |φ| (V) and arg φ (degrees; no value where |φ| is below 10⁻⁶ of the
+  frequency's largest). The response is coloured on the undeformed surface.
+- **Records.** `em-magnetostatics3d-run-v1` and `em-eddy-current3d-run-v1` keep every field per surface triangle;
+  `piezoelectric-modes3d-run-v1` every mode's shape per surface node (`mode_shapes`, as a natural frequency run);
+  `piezoelectric-harmonic3d-run-v1` every frequency's |u|, |φ| and arg φ per surface node (`frequency_fields`). So a
+  run opened from a file draws every entry and field.
+- **Identity with the engine.** The route's arrays have the SHA-256 of `simcase.solve_<kind>` on the route's kept
+  mesh and of `simcase.run` on the same document (bit for bit in one process), and the CLI saves the same arrays.
+- **Refusals.** The engine's own words, code and path: a `bh_model` on an eddy-current material, two ports with a
+  nonlinear material, a terminal off the flux walls and a coil through a conductor (both after meshing), a material
+  without mass density, a mode count above the free components, 0 Hz on a body left free, a key the type does not
+  take.
+
+Checks: `tests/simcase/test_studio_magnetic_piezo3d.py` (identity, closed forms through the route: a linear iron rod,
+a coaxial line at DC, a saturating Fröhlich rod, a rod in a solenoid at one skin depth, the thickness mode and its
+admittance; menus, derived fields, refusals), `test_studio_magnetic_piezo3d_fixtures.py` (four record fixtures on
+stored meshes) and `studio_model3d_magnetic_piezo.cjs` (the screen).
+
+#### On the screen (magnetic and piezoelectric kinds)
+
+The heat page also has **Add Magnetostatics**, **Add Eddy currents**, **Add Piezoelectric modes** and **Add
+Piezoelectric response**. Each replaces the model's physics entry with a notice that Undo answers (at
+`physics.field` or `physics.piezo`); an opened document keeps its own entry name.
+
+- **Tree.** The kind and its port count or drive, the frequency or mode count, the conductors (region, terminals,
+  current), coils and flux walls; the element order, the supports, the ground, terminal and floating electrodes or
+  each electrode's voltage; the materials. A row the check refuses is marked.
+- **Setup.** Magnetic: a coil as for induction heating, a conductor (its region, two distinct terminal boundaries
+  and a positive current), the flux walls, μr, B_r (x, y, z in T) and a Fröhlich B-H curve (μi > 1, B_s > 0) per
+  material (a table curve is shown and kept as written), σ for eddy currents. Piezoelectric: a support (fixed or
+  roller) on a boundary, the ground electrodes, the terminal electrode, the floating electrodes, each electrode's
+  voltage (V), the mode count (1 to 100), the frequencies (a list; 0 Hz allowed), the element order and ρ per
+  material; the tensors are shown and kept as written. A value outside the form is refused in named words before the
+  document changes (a conductor without two distinct terminals, μr that is not a positive number, a negative σ or
+  B_s, a frequency that is not positive for eddy currents or negative for the response, an electrode listed twice or
+  given two roles, a mode count outside 1 to 100, an element order other than 1 or 2, a negative ρ).
+- **Run.** A **Mode** or **Frequency** menu for the piezoelectric kinds, a **Colour by** menu of the kind's fields
+  (a note under a relative shape or a phase), the values table. The probe answers at the shown entry.
+- **Projects.** The four records are version 2 sessions; the Studio of the previous release refuses such a file in
+  its own words, because it does not run these kinds. Compare takes a pair of one kind.
+- **Words.** These kinds' screen words join the English and Korean tables of the electromagnetic and acoustic kinds
+  (the same keys); the screen shows the English ones.
 
 ## Cylinders and spheres
 

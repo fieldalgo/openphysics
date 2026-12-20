@@ -11,7 +11,8 @@ impedance `Z = 1 / Y`. It is the second type of the kind `piezoelectric_dynamic3
 [`piezoelectric.modes3d`](piezoelectric_modes3d.md). Geometry, mesh routes, boundary names, supports, electrodes and
 loads are those of [`piezoelectric.static3d`](piezoelectric_static3d.md). The solve is
 [`galerkin.piezoelectric3d.solve_piezoelectric_harmonic_3d`](../galerkin/piezoelectric3d.md), on linear or quadratic
-tetrahedra. Studio does not open this type.
+tetrahedra. Studio's 3D view sets, runs and shows this type
+([Studio 3D](studio_3d.md#magnetic-and-piezoelectric-kinds)).
 
 The example
 [`examples/simcase/piezo_thickness_admittance.json`](../../../examples/simcase/piezo_thickness_admittance.json) is the

@@ -16,7 +16,7 @@ Two document types solve the magnetic field of one `3d` component on lowest-orde
 
 The ports are stranded solenoid coils (as in [`em.induction_heating3d`](em_induction_heating3d.md)) and solid
 conductors driven between two terminal boundaries. The geometry, mesh routes and boundary names are those of
-[`thermal.steady3d`](thermal_steady3d.md). Both types are headless; Studio does not open them.
+[`thermal.steady3d`](thermal_steady3d.md). Studio's 3D view sets, runs and shows both types ([Studio 3D](studio_3d.md#magnetic-and-piezoelectric-kinds)).
 
 ```json
 {
