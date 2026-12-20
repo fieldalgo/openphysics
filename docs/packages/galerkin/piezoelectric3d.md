@@ -90,13 +90,29 @@ the driven electrode open they are the antiresonances `f_a`.
 `solve_piezoelectric_harmonic_3d(mesh, *, <materials>, mass_density, frequency, <the static boundary
 inputs>, element_order=1)` solves `[[K - omega² M_u, G], [G^T, -M]]` at each frequency of a nonempty 1D
 sequence in Hz. Loads and voltages are real amplitudes in phase with `exp(-i omega t)`. Supports are
-optional above 0 Hz. An undamped resonance makes the system singular and is refused.
+optional above 0 Hz. Without loss, an undamped resonance makes the system singular and is refused.
 
 `PiezoelectricHarmonic3DResult`: `frequency` `(F,)`; complex `displacement` `(F, D, 3)` m,
 `electric_potential` `(F, D)` V and `reaction_force` `(F, D, 3)` N; `charge` `{electrode: (F,)}` C,
 `electrode_potential` `{electrode: (F,)}` V and `electrode_current` `{electrode: (F,)}` A,
 `-i omega charge`, the current into the electrode. The admittance of a driven electrode is
-`electrode_current / V`. Materials are lossless, so the phasors are real.
+`electrode_current / V`. Lossless materials give real phasors.
+
+**Material loss.** Two keyword arguments add frequency-independent loss. Each is a scalar or a region table with
+values in `[0, 1]`, default `None`:
+
+- `mechanical_loss_factor` `eta`: `c^E (1 - i eta)`. It is the reciprocal of the mechanical quality factor `Q_m`.
+- `loss_tangent` `tan delta`: `eps^S (1 + i tan delta)`.
+
+These are the passive signs in `exp(-i omega t)`. The piezoelectric coefficients `e` stay real. With loss, each
+frequency solves `[[K - i K_eta - omega² M_u, G], [G^T, -(M + i M_delta)]]`, where `K_eta` and `M_delta` are `K`
+and `M` assembled again with each tetrahedron's element matrix weighted by its region's factor. The response is
+finite at resonance. The system is assembled in `exp(-i omega t)` directly, so no value is conjugated. When both
+arguments are `None` or zero everywhere, the lossless real solve runs unchanged, bit for bit.
+
+Refused with `ValueError` before any factorization: a negative, non-finite or complex value, a boolean, a value
+above 1, and a region table that misses or adds a region. Text is refused with `TypeError`, as for every argument.
+The modes stay undamped.
 
 ## Formulation
 
@@ -153,11 +169,46 @@ unchanged.
 surface charge on an electrode or a prescribed potential first compared degrees of freedom. It
 refused a face whose three corners lay on neighbouring Dirichlet faces. It now compares faces.
 
+### Material loss (registered 2026-12-20)
+
+`tests/galerkin/test_piezoelectric3d_damping.py`. The references are the lossless closed forms with complex
+constants `c* = c^E (1 - i eta)` and `eps^S* = eps^S (1 + i tan delta)`, written in the test:
+
+- the thickness mode of a laterally rolled `0.0625 × 0.0625 × 1` mm PZT-4 column,
+  `Q/V = C0* / (1 - k_t*² tan(g)/g)`;
+- the 1D 31 length bar, `Y = -i omega (w L/t) eps33^T* [1 - k31*² + k31*² tan(kappa L/2)/(kappa L/2)]`.
+
+Losses are `eta = 0.01` and `tan delta = 0.004`. The peak is the maximum of the conductance `Re Y`, and the width is
+the distance between its half-power points.
+
+| Row | Check | Gate | Result |
+|---|---|---|---|
+| D0 | `None`, `0`, `0.0` and all-zero tables against the call without loss arguments, P1 and P2, SHA-256 of every output | identical | met |
+| DT1 | `Q/V` at `f/f_a = 0.3, 0.6, 1.2, 1.5` and at the lossless `f_r`, `f_a`; cases `eta`, `tan delta`, both | P2 `nz = 16` `<= 1e-5`, resonance points `<= 5e-4`; P1 `nz = 64` `<= 2e-3`, `<= 5e-2` | off resonance met: P2 worst `1.9e-6`, P1 `2.6e-4`; resonance points met with `eta`: P2 `9.4e-5`, `1.6e-4`, P1 `1.3e-2`, `2.2e-2` |
+| DT2 | convergence at `f_r`, `eta` only; P2 `nz = 4, 8, 16`, P1 `16, 32, 64` | errors fall; order P2 `>= 3.5`, P1 `>= 1.8` | met: P2 4.17 (`3.3e-2`, `1.7e-3`, `9.4e-5`), P1 2.00 |
+| DW1 | thickness peak and width, both losses, P2 `nz = 16` | peak `<= 1e-5`, width `<= 1e-3` | met: `4.5e-7`, `5.7e-7` |
+| DW2 | quarter of a `20 × 2 × 0.5` mm 31 bar, P2 `h = 0.25` mm, `eta` only, against the 1D form (model tolerance); `Delta f / (eta f_peak)` | peak 1 %, width 5 %; `1 ± 5 %` | met: 0.049 %, 0.049 %; 1D `1.00044`, 3D `1.00044` |
+| DR | two-layer column: `{lower: eta, upper: eta}` against scalar `eta`; `eta` in the lower half only, width over the uniform width | identical; `0.4` to `0.6` | met; `0.49999` |
+| DP | `Re Y` over `0.1` to `1.6 f_a` (40 frequencies, P1 `nz = 16`), nine pairs of `eta, tan delta` in `{0, 0.004, 0.01}` | `> 0` with loss, exactly 0 without | met: smallest `Re Y / |Y|` with loss `4.4e-4` |
+| DI | refusals before any factorization, the argument named | `ValueError`; text `TypeError` | met |
+| — | fault injections: either sign flipped, `eta` on the mass, viscous `eta f / 1 MHz`, one region's `eta` for all, `tan delta` on `e`, `eta` on `c33` only | each fails a row | caught by DT1, DT2, DW1, DW2, DR or DP. Zero loss sent through the complex path gives identical bytes, so D0 cannot tell it (expected when registered) |
+
+**Registered, not met.** DT1 with `tan delta` alone at the resonance points. The errors at `f_r` and `f_a` are P2
+`6.1e-3` and `1.1e-3` (gate `5e-4`) and P1 `0.64` and `0.15` (gate `5e-2`). They are reported by the test and not
+asserted; the gate is unchanged. The dielectric loss alone barely damps the resonance: the closed form's
+`|d ln(Q/V) / d ln f|` at `f_r` is about `1.3e4`, against about 200 with `eta = 0.01`. The discretization's frequency
+error is therefore amplified far beyond the `2/eta` the gate assumed. The P2 error at `f_r` falls at order 4.0 from
+`nz = 8` to `64`: `1.1e-1`, `6.1e-3`, `3.7e-4`, `2.3e-5`.
+
+Records: with `eta = 0.002` (`Q_m = 500`), P2 errors at `f_r` and `f_a` are `8.5e-3` and `1.4e-2` at `nz = 8`, and
+`4.7e-4` and `7.8e-4` at `nz = 16`. The thickness mode's width over `eta f_peak` is `0.978`, closed form and FE. No
+textbook relation is claimed for the piezoelectrically stiffened mode.
+
 ## Limits
 
-- Linear; static, modal and harmonic. There is no loss model, so a harmonic solve at an undamped
-  resonance is refused and the phasors are real. Straight-sided tetrahedra only; NumPy and SciPy
-  only, with no derivatives.
+- Linear; static, modal and harmonic. Loss is two frequency-independent material factors, harmonic only.
+  There is no viscous (Rayleigh) damping and no piezoelectric loss factor. A lossless harmonic solve at an
+  undamped resonance is refused. Straight-sided tetrahedra only; NumPy and SciPy only, with no derivatives.
 - The direct solve's fill grows quickly in 3D. The P2 manufactured case at `n = 12` (48,668
   unknowns) takes about 35 s and about 1 GB in SuperLU on one thread. There is no iterative path.
 - An electrode is an equipotential set of mesh degrees of freedom; it has no thickness or

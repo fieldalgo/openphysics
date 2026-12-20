@@ -2996,6 +2996,7 @@
   "mean_overlap": "overlap",
   "mean_temperature": "temperature",
   "mean_thermal_conductivity": "thermal_conductivity",
+  "mechanical_loss_factor": "mechanical_loss_factor",
   "membrane_force_per_width": "membrane_force_per_width",
   "meridional_area": "meridional_area",
   "mesh_node_count": "mesh_node_count",

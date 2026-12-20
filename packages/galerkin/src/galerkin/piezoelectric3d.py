@@ -440,7 +440,8 @@ class _Piezo3D:
         b[..., 5, y] = g[..., 0]
         return b
 
-    def _assemble(self):
+    def _local(self):
+        """Element matrices (ke, ge, me) and the displacement dof rows (T, 3k) of every tetrahedron."""
         if self.order == 1:
             bary, weights = np.full((1, 4), 0.25), np.ones(1)
         else:
@@ -454,14 +455,29 @@ class _Piezo3D:
         me = np.einsum("tq,tqai,tab,tqbj->tij", w, gp, self.eps, gp, optimize=True)
         cells = self.cells
         udofs = np.concatenate([cells, cells + self.n, cells + 2 * self.n], axis=1)   # (T, 3k)
+        return ke, ge, me, udofs
 
-        def matrix(local, rows, cols, shape):
-            r = np.repeat(rows, cols.shape[1], axis=1).ravel()
-            c = np.tile(cols, (1, rows.shape[1])).ravel()
-            return sp.csr_matrix((local.ravel(), (r, c)), shape)
+    @staticmethod
+    def _matrix(local, rows, cols, shape):
+        r = np.repeat(rows, cols.shape[1], axis=1).ravel()
+        c = np.tile(cols, (1, rows.shape[1])).ravel()
+        return sp.csr_matrix((local.ravel(), (r, c)), shape)
+
+    def _assemble(self):
+        ke, ge, me, udofs = self._local()
+        cells, matrix = self.cells, self._matrix
         self.K = matrix(ke, udofs, udofs, (3 * self.n, 3 * self.n))
         self.G = matrix(ge, udofs, cells, (3 * self.n, self.n))
         self.M = matrix(me, cells, cells, (self.n, self.n))
+
+    def loss_matrices(self, eta, delta):
+        """(K_eta, M_delta): K and M assembled again with each tetrahedron's element matrix weighted by its
+        mechanical loss factor (T,) and its loss tangent (T,); None for a factor that is None."""
+        ke, _ge, me, udofs = self._local()
+        cells, matrix = self.cells, self._matrix
+        k = None if eta is None else matrix(ke * eta[:, None, None], udofs, udofs, (3 * self.n, 3 * self.n))
+        m = None if delta is None else matrix(me * delta[:, None, None], cells, cells, (self.n, self.n))
+        return k, m
 
     def mass_matrix(self, density):
         """Consistent mass (3n, 3n) for a per-tetrahedron density (T,) in kg/m^3."""
@@ -854,17 +870,42 @@ def solve_piezoelectric_modes_3d(mesh, *, elasticity_tensor, piezoelectric_stres
         relative_residual=readonly_copy(residual))
 
 
+def _loss_factor(mesh, value, label):
+    """(T,) loss factors in [0, 1] from a scalar or a region table, or None when absent or zero everywhere."""
+    if value is None:
+        return None
+    refuse_text(label, value)
+    if isinstance(value, Mapping):
+        for key, v in value.items():
+            if isinstance(v, (complex, np.complexfloating)):
+                raise ValueError(f"{label}[{key!r}] must be a finite real scalar")
+    elif isinstance(value, (complex, np.complexfloating)):
+        raise ValueError(f"{label} must be a finite real scalar")
+    values = region_property(mesh, value, label, positive=False)
+    if np.any(values < 0) or np.any(values > 1):
+        raise ValueError(f"{label} must be between 0 and 1 (a loss factor)")
+    return values if np.any(values > 0) else None
+
+
 def solve_piezoelectric_harmonic_3d(mesh, *, elasticity_tensor, piezoelectric_stress_coefficient,
                                     relative_permittivity, mass_density, frequency, electrodes=None,
                                     prescribed_displacement=None, prescribed_electric_potential=None, traction=None,
                                     surface_charge_density=None, body_force_density=None, free_charge_density=None,
-                                    element_order=1):
-    """Steady harmonic response of a lossless 3D piezoelectric solid; returns a :class:`PiezoelectricHarmonic3DResult`.
+                                    element_order=1, mechanical_loss_factor=None, loss_tangent=None):
+    """Steady harmonic response of a 3D piezoelectric solid, lossless or with material loss factors; returns a
+    :class:`PiezoelectricHarmonic3DResult`.
 
     Inputs as in :func:`solve_piezoelectric_3d`, all real amplitudes in phase with exp(-i omega t), plus
     mass_density (kg/m^3, scalar or region table) and frequency, a nonempty 1D sequence of frequencies in Hz
     (> 0, or 0 with supports that remove the rigid-body modes). Supports are optional above 0 Hz. Each frequency
-    solves [[K - omega^2 M_u, G], [G^T, -M]] by sparse LU; a frequency at an undamped resonance is refused.
+    solves [[K - omega^2 M_u, G], [G^T, -M]] by sparse LU; without loss a frequency at an undamped resonance is
+    refused.
+
+    mechanical_loss_factor eta and loss_tangent tan delta (each a scalar or region table in [0, 1], default None)
+    are frequency-independent material losses of a passive solid in exp(-i omega t): c^E (1 - i eta) and
+    eps^S (1 + i tan delta); the piezoelectric coefficients stay real. The system is then
+    [[K - i K_eta - omega^2 M_u, G], [G^T, -(M + i M_delta)]], finite at resonance. When both are None or zero
+    everywhere, the lossless real solve runs unchanged.
     """
     refuse_text("mass_density", mass_density)
     refuse_text("frequency", frequency)
@@ -878,6 +919,9 @@ def solve_piezoelectric_harmonic_3d(mesh, *, elasticity_tensor, piezoelectric_st
         traction=traction, surface_charge_density=surface_charge_density, body_force_density=body_force_density,
         free_charge_density=free_charge_density, element_order=element_order, supports_required=False)
     density = region_property(mesh, mass_density, "mass_density", positive=True)
+    eta = _loss_factor(mesh, mechanical_loss_factor, "mechanical_loss_factor")
+    delta = _loss_factor(mesh, loss_tangent, "loss_tangent")
+    lossy = eta is not None or delta is not None
     if np.any(frequencies == 0):
         problem.require_supports()
     n, nu = problem.n, 3 * problem.n
@@ -886,16 +930,24 @@ def solve_piezoelectric_harmonic_3d(mesh, *, elasticity_tensor, piezoelectric_st
     b = np.concatenate([problem.load_u, -scale * problem.load_q])
     P, x0, _free = problem.reduction(scale)
     count = len(frequencies)
-    disp = np.zeros((count, n, 3))
-    pot = np.zeros((count, n))
-    reaction = np.zeros((count, n, 3))
-    charges = {name: np.zeros(count) for name in problem.electrodes}
-    potentials = {name: np.zeros(count) for name in problem.electrodes}
+    dtype, number = (complex, complex) if lossy else (float, float)
+    disp = np.zeros((count, n, 3), dtype=dtype)
+    pot = np.zeros((count, n), dtype=dtype)
+    reaction = np.zeros((count, n, 3), dtype=dtype)
+    charges = {name: np.zeros(count, dtype=dtype) for name in problem.electrodes}
+    potentials = {name: np.zeros(count, dtype=dtype) for name in problem.electrodes}
     held = np.fromiter(sorted(problem.held), dtype=int, count=len(problem.held))
+    stiffness, permittivity = problem.K, problem.M
+    if lossy:
+        k_eta, m_delta = problem.loss_matrices(eta, delta)
+        if k_eta is not None:
+            stiffness = problem.K - 1j * k_eta
+        if m_delta is not None:
+            permittivity = problem.M + 1j * m_delta
     for j, hz in enumerate(frequencies):
         omega = 2 * np.pi * float(hz)
-        A = sp.bmat([[problem.K - omega ** 2 * mass, scale * problem.G],
-                     [scale * problem.G.T, -scale ** 2 * problem.M]], format="csr")
+        A = sp.bmat([[stiffness - omega ** 2 * mass, scale * problem.G],
+                     [scale * problem.G.T, -scale ** 2 * permittivity]], format="csr")
         system = (P.T @ A @ P).tocsc()
         rhs = P.T @ (b - A @ x0)
         try:
@@ -907,13 +959,13 @@ def solve_piezoelectric_harmonic_3d(mesh, *, elasticity_tensor, piezoelectric_st
         u, phi = x[:nu], scale * x[nu:]
         disp[j] = u.reshape(3, n).T
         pot[j] = phi
-        react = np.zeros(nu)
+        react = np.zeros(nu, dtype=dtype)
         react[held] = r[held]
         reaction[j] = react.reshape(3, n).T
         electric = -r[nu:] / scale
         for name, (dofs, _v) in problem.electrodes.items():
-            charges[name][j] = float(np.sum(electric[dofs]))
-            potentials[name][j] = float(phi[dofs[0]])
+            charges[name][j] = number(np.sum(electric[dofs]))
+            potentials[name][j] = number(phi[dofs[0]])
     omega = 2 * np.pi * frequencies
     current = {name: -1j * omega * q for name, q in charges.items()}
     complex_map = lambda d: MappingProxyType({k: readonly_copy(np.asarray(v, dtype=complex)) for k, v in d.items()})  # noqa
