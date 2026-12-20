@@ -1109,6 +1109,13 @@ def _induction_flux_density_3d():
     return induction_flux_density_3d, dict(eddy_current_result=eddy, current=[1.0])
 
 
+def _induction_current_density_3d():
+    from galerkin.induction_heating3d import induction_current_density_3d
+    _, kw, eddy = _induction_heat_3d_inputs()
+    return induction_current_density_3d, dict(eddy_current_result=eddy,
+                                              electrical_conductivity=kw["electrical_conductivity"], current=[1.0])
+
+
 def _induction_heat_3d():
     import induction_heating3d_cases as cases
     from galerkin.induction_heating3d import solve_steady_induction_heat_3d
@@ -1655,6 +1662,7 @@ STRING_CASES = {"galerkin.thermal:solve_steady_heat": _steady_heat,
                 "galerkin.induction_heating:solve_steady_induction_heat": _induction_heat,
                 # 3D induction heating (2026-12-19)
                 "galerkin.induction_heating3d:induction_loss_density_3d": _induction_loss_density_3d,
+                "galerkin.induction_heating3d:induction_current_density_3d": _induction_current_density_3d,
                 "galerkin.induction_heating3d:induction_flux_density_3d": _induction_flux_density_3d,
                 "galerkin.induction_heating3d:solve_steady_induction_heat_3d": _induction_heat_3d,
                 "galerkin.induction_heating3d:solve_steady_temperature_induction_heat_3d": _temperature_induction_heat_3d,
