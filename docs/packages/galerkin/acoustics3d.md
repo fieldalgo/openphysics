@@ -321,7 +321,7 @@ The criteria were registered before the code. Air: ρ = 1.2 kg/m³, c = 343 m/s,
 
 | | Criterion | Bound | Measured | Verdict |
 |---|---|---|---|---|
-| C1 | ⟨w⟩ and ⟨w_t⟩ from the public effective fluid against a Chebyshev collocation solve of the section problem (circle and slit, s = 0.01 … 100) | rel ≤ 1e-8 | worst 2.9e-9 (viscous), 3.4e-9 (thermal) | met |
+| C1 | ⟨w⟩ and ⟨w_t⟩ from the public effective fluid against a Chebyshev collocation solve of the section problem (circle and slit, s = 0.01 … 100) | rel ≤ 1e-8 | worst over OpenBLAS's Haswell, Nehalem, SkylakeX and Sandybridge kernels: 5.0e-11 (viscous), 1.8e-10 (thermal) | met |
 | C2 | at s = 1e-3: ω Im ρ_eff against Hagen–Poiseuille 8η/r² (circle), 12η/g² (slit); Re ρ_eff/ρ against 4/3, 6/5; K_eff against P0 | 1e-6; 1e-5; 1e-6 | 4e-16 / 1.6e-15; 3.4e-10 / 3.9e-12; 2.5e-8 / 6.7e-8 | met |
 | C3 | attenuation Im k against Kirchhoff's (1/(rc))√(ωη/(2ρ))(1 + (γ − 1)/√Pr), s = 100 … 800 | ≤ 5 % at s = 100; order in 1/s ≥ 0.9 | 1.04 %; order 1.00 | met |
 | C4 | `narrow_regions=None` against no argument; η = κ = 1e-16 (s > 1e6) against the lossless solve | bit for bit; rel ≤ 1e-4 | identical; 2.1e-7 | met |
