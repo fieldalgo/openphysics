@@ -3,3 +3,7 @@
 packages/simcase/src/simcase/studio/static/vendor/** -text
 # STEP files of the CAD acceptance corpus are stored byte for byte: the corpus records their SHA-256.
 tests/simcase/data/cad_step/** -text
+# Exodus and VTU fixtures and their stored VTK/meshio readings are stored byte for byte: the readings and the
+# study that wrote them record their SHA-256, and the ascii VTU must keep its LF line ends on every OS.
+tests/simcase/data/exodus/** -text
+tests/simcase/data/vtu/** -text
