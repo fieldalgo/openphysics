@@ -421,6 +421,9 @@ Selected menus:
 | `base_acceleration_spectral_density` (one-sided base-acceleration PSD, (m/s²)²/Hz, of [random vibration](../galerkin/random_vibration3d.md); > 0) | m^2/s^3 | `m^2/s^3` |
 | `modal_damping_ratio` (fraction of critical damping per structural mode; > 0) | 1 | `1` |
 | `excitation_direction` (direction of a uniform base excitation; normalized) | 1 | `1` |
+| `period`, `frequency` (breakpoints of a [design response spectrum](../galerkin/response_spectrum3d.md); > 0) | s, Hz | `s ms` |
+| `spectral_acceleration` (pseudo-acceleration Sa = ω² Sd; > 0), `zero_period_acceleration` (a₀ of the missing-mass correction; ≥ 0) | m/s^2 | `mm/s^2 m/s^2` |
+| `spectral_displacement` (Sd; > 0) | m | `um mm m in` |
 | `propagation_loss` | dB/m | `dB/m dB/cm dB/mm` |
 | `relative_humidity` | 1 | a bare number, `%` |
 
