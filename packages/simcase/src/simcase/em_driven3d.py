@@ -282,7 +282,6 @@ def _geometry_refusal(exc, doc, tags):
 
 
 def run(doc, verbose=True):
-    from galerkin import maxwell3d
     from . import thermal3d as t3
     from .geometry_document import GeometryError
     doc.validate()
@@ -291,9 +290,51 @@ def run(doc, verbose=True):
         mesh, route, built = t3.build(doc)
     except GeometryError as exc:
         raise DocumentError(str(exc), path=exc.path, code=exc.code) from exc
+    return _solve(doc, mesh, route, built, start, verbose)
+
+
+def _accepted(doc, mesh, caller):
+    """``(validated copy, galerkin mesh, route, Mesh3DResult or None)`` of a document and a given mesh."""
+    from . import thermal3d as t3
+    if not isinstance(doc, Document):
+        doc = Document.from_dict(doc)
+    doc.validate()
+    if doc.sole_physics()[1].get("type") != TYPE:
+        raise DocumentError(f"{caller} takes an {TYPE} document", path="physics", code="E-CONTRACT")
+    doc = doc.copy()
+    doc.validate()
+    mesh, route, built = t3._accept(doc, mesh, builder="build_thermal3d_mesh")
+    return doc, mesh, route, built
+
+
+def solve_em_driven3d(doc, mesh, verbose=True):
+    """Solve an ``em.driven3d`` document on an existing mesh: ``build_thermal3d_mesh``'s result for the document,
+    or that mesh read back by ``mesh3d_from_arrays``. The result is ``simcase.run``'s, bit for bit, with no mesh
+    time."""
+    doc, mesh, route, built = _accepted(doc, mesh, "solve_em_driven3d")
+    return _solve(doc, mesh, route, built, None, verbose)
+
+
+def check_em_driven3d(document, mesh) -> None:
+    """Refuse an ``em.driven3d`` document on a mesh as ``run`` refuses it before any solve: every port and absorbing
+    face must select mesh faces, and the free unknowns must be within ``MAXIMUM_UNKNOWNS``. Nothing is solved; the
+    solver's own port checks (a planar, non-square rectangle in vacuum, inside the single-mode band) come with the
+    solve."""
+    doc, mesh, _route, built = _accepted(document, mesh, "check_em_driven3d")
+    solve_mesh, kwargs, _tags = solver_call(doc, mesh, built)
+    check_size(solve_mesh, kwargs)
+
+
+def _solve(doc, mesh, route, built, start, verbose):
+    """The solve of ``run`` on a meshed document. ``start`` is the time meshing began (``run``), or None for a
+    given mesh, whose mesh time is 0."""
+    from galerkin import maxwell3d
+    given = start is None
+    if given:
+        start = time.perf_counter()
     solve_mesh, kwargs, tags = solver_call(doc, mesh, built)
     check_size(solve_mesh, kwargs)                       # E-MESH-COUNT, before any assembly
-    meshed = time.perf_counter()
+    meshed = start if given else time.perf_counter()
     try:
         matrix = maxwell3d.scattering_matrix_3d(solve_mesh, **kwargs)
     except ValueError as exc:

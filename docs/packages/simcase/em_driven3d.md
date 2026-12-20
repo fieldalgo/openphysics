@@ -57,6 +57,12 @@ The scattering matrix comes from `scattering_matrix_3d`, one factorization for a
 (`solve_time_harmonic_electric_field_3d`, one factorization per port): edge line integrals (V) and the
 field at tetrahedron centroids (V/m).
 
+`simcase.solve_em_driven3d(doc, mesh)` solves on an existing mesh: `build_thermal3d_mesh`'s result for the
+document, or that mesh read back by `mesh3d_from_arrays`. Its result is `run`'s, bit for bit, with no mesh
+time. `simcase.check_em_driven3d(doc, mesh)` refuses as `run` does before any solve: a port or absorbing face
+that selects no mesh face, and the `E-MESH-COUNT` bound. The solver's own port checks (a planar rectangle
+that is not square, in vacuum, inside the single-mode band) come with the solve, as the kind's `E-CONTRACT`.
+
 `save` writes `summary.json` (result format `simcase-em-driven3d-result/1`, the S matrix as `{re, im}`
 pairs, the time convention, the ports and the mesh counts), `log.txt`, `model.json`, `fields.npz`
 (node coordinates, tetrahedra, the S matrix, the ports, the frequency, the element order and, when saved,
