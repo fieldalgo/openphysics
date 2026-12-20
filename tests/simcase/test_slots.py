@@ -60,6 +60,7 @@ def test_the_frozen_table_equals_its_generator():
                               "em.magnetostatics2d": ["em.magnetostatics2d"],
                               "flow3d": ["flow.navier_stokes3d", "flow.stokes3d"],
                               "em.electrostatics3d": ["em.electrostatics3d"],
+                              "em_induction_heating3d": ["em.induction_heating3d"],
                               "mechanics_nonlinear3d": ["mechanics.contact3d", "mechanics.hyperelasticity3d",
                                                         "mechanics.plasticity3d"],
                               "thermal.steady3d": ["thermal.steady3d"],
