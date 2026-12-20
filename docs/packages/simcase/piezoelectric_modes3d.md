@@ -40,7 +40,7 @@ along `z` (0 Hz); its second is the fundamental thickness mode: `f_r` 2.007314 M
 An electrode is one boundary, named after it, and a boundary is at most one electrode. Two electrodes may not
 share mesh nodes (adjacent boundaries). A support and an electrode may name the same boundary only when both are
 the same set of faces. Refused by name: `frequency` and `electric_potential` (they belong to the harmonic
-response), the loads (`traction`, `gauge_pressure`, `body_force_density`, `surface_charge_density`), damping keys
+response, [`piezoelectric.harmonic3d`](piezoelectric_harmonic3d.md)), the loads (`traction`, `gauge_pressure`, `body_force_density`, `surface_charge_density`), damping keys
 (the eigenproblem is lossless), `prescribed_displacement`, `prescribed_electric_potential`, the material keys on
 the entry, `youngs_modulus`, `poisson_ratio`, the heat keys and `plane`. `study` is `{"type": "single"}` and
 `results.plots` is `false`.
@@ -102,6 +102,10 @@ The MAC of every pair in these runs: the example 1.0 and 0.99902; the LE33 bar 1
 bar between 0.9996 and 1.0 over its 14 pairs. Also checked: the pairing rule and its words on constructed shapes,
 refusals with their code and path before any solve, the engine's refusal of more modes than free displacement
 components (`E-DOMAIN` at `mode_count`), `simcase explain`, and the saved arrays and summary units.
+
+**Post hoc** (added after the error injection "one region's density for all" passed the registered checks, whose
+documents have one material): a two-layer column with different densities equals direct engine calls with a density
+per region, bit for bit.
 
 ## Limits
 

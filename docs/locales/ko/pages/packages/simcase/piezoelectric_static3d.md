@@ -25,8 +25,8 @@
 | `relative_permittivity` | 수, 또는 값 9개의 태그 배열(단위 없음) | `eps^S / eps0`(3 × 3), 행 우선 |
 
 `c^E`와 `eps^S`는 대칭 양정치여야 합니다. 결정이나 다른 축으로 분극한 세라믹은 회전한 텐서로 줍니다.
-`relative_permittivity`를 배열로 읽는 타입은 압전 타입(이것과 [`piezoelectric.modes3d`](piezoelectric_modes3d.md))뿐이며,
-다른 타입은 거절합니다(`E-VALUE-FORM`).
+`relative_permittivity`를 배열로 읽는 타입은 압전 타입(이것, [`piezoelectric.modes3d`](piezoelectric_modes3d.md),
+[`piezoelectric.harmonic3d`](piezoelectric_harmonic3d.md))뿐이며, 다른 타입은 거절합니다(`E-VALUE-FORM`).
 
 `physics.<n>`:
 
@@ -74,7 +74,7 @@
 
 ## 한계
 
-- 정적, 선형, P1 사면체만. 공진·반공진은 [`piezoelectric.modes3d`](piezoelectric_modes3d.md)이고, 조화 응답은 아직
-  문서 타입이 아닙니다(엔진에는 있음).
+- 정적, 선형, P1 사면체만. 공진·반공진은 [`piezoelectric.modes3d`](piezoelectric_modes3d.md), 무손실 조화 응답은
+  [`piezoelectric.harmonic3d`](piezoelectric_harmonic3d.md)입니다.
 - 결합 계를 분해하므로 메시는 변위 미지수 100,000개까지입니다(`E-MESH-COUNT`).
 - 전극은 경계 하나입니다. 물체 안(층 사이)의 전극은 쓸 수 없습니다.

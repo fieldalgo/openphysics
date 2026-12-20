@@ -373,3 +373,30 @@ def test_the_check_answers_as_run_and_refuses_other_types():
     del other["materials"]["pzt4"]["mass_density"]
     err = _refusal(lambda: check_piezoelectric_modes3d(other, back))
     assert err.code == "E-CONTRACT" and "piezoelectric.modes3d document" in str(err)
+
+
+# ----------------------------------------------------------------------------- post hoc (2026-12-20)
+
+def test_post_hoc_each_region_keeps_its_own_mass_density():
+    # added after the registered error injection "one region's density for all" passed the registered checks
+    # (every registered document has one material): a two-layer column whose upper layer is denser, against direct
+    # engine calls with a density per region
+    data = resonator(mode_count=3)
+    data["materials"]["dense"] = {**data["materials"]["pzt4"], "mass_density": "9000 kg/m^3"}
+    data["geometry"]["components"]["column"]["features"][0]["layers"] = [
+        {"name": "lower", "thickness": 0.5, "material": "pzt4"},
+        {"name": "upper", "thickness": 0.5, "material": "dense"}]
+    result = run(Document.from_dict(data), verbose=False)
+    mesh = build_thermal3d_mesh(data)
+    from simcase import thermal3d
+    table = thermal3d._region_materials(Document.from_dict(data), mesh)
+    assert sorted(table.values()) == ["dense", "pzt4"]
+    regions = list(mesh.region_names)
+    density = {r: 9000.0 if table[r] == "dense" else RHO for r in regions}
+    base = dict(elasticity_tensor={r: C for r in regions}, piezoelectric_stress_coefficient={r: E for r in regions},
+                relative_permittivity={r: EPS_R for r in regions}, mass_density=density,
+                prescribed_displacement={"left": (0.0, None, None), "right": (0.0, None, None),
+                                         "bottom": (None, 0.0, None), "top": (None, 0.0, None)},
+                mode_count=3, element_order=2)
+    short = solve_piezoelectric_modes_3d(mesh, electrodes={"z0": ("z0", 0.0), "z1": ("z1", 0.0)}, **base)
+    assert _modes_sha(result.short) == _modes_sha(short)

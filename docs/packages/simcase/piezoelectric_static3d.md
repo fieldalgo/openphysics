@@ -26,9 +26,9 @@ is negated), clamped at `x = 0`, with 0 V on the bottom face and 100 V on the to
 | `relative_permittivity` | a number, or a tagged array of 9 values (no unit) | `eps^S / eps0` (3 × 3), row-major |
 
 `c^E` and `eps^S` must be symmetric and positive definite. A crystal or a ceramic poled along another axis is
-given by its rotated tensors. Only the piezoelectric types (this one and
-[`piezoelectric.modes3d`](piezoelectric_modes3d.md)) read `relative_permittivity` as an array; other types refuse
-it (`E-VALUE-FORM`).
+given by its rotated tensors. Only the piezoelectric types (this one,
+[`piezoelectric.modes3d`](piezoelectric_modes3d.md) and [`piezoelectric.harmonic3d`](piezoelectric_harmonic3d.md))
+read `relative_permittivity` as an array; other types refuse it (`E-VALUE-FORM`).
 
 `physics.<n>`:
 
@@ -79,8 +79,8 @@ end and the stiffness of linear tetrahedra in bending, which decreases with refi
 ## Limits
 
 - Static, linear, P1 tetrahedra only. Resonance and antiresonance are
-  [`piezoelectric.modes3d`](piezoelectric_modes3d.md); the harmonic response is not a document type yet (the engine
-  has it).
+  [`piezoelectric.modes3d`](piezoelectric_modes3d.md); the lossless harmonic response is
+  [`piezoelectric.harmonic3d`](piezoelectric_harmonic3d.md).
 - The coupled system is factored, so the mesh is bounded at 100,000 displacement unknowns
   (`E-MESH-COUNT`).
 - An electrode is one boundary; an electrode inside the body (between layers) is not available.

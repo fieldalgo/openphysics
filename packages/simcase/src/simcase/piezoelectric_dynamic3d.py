@@ -1,13 +1,20 @@
 # Copyright 2026 Yongha Kim (FieldAlgo)
 # SPDX-License-Identifier: Apache-2.0
 
-"""Piezoelectric modes on a ``3d`` component (format 0.3): the kind ``piezoelectric_dynamic3d``.
+"""Piezoelectric modes and lossless harmonic response on a ``3d`` component (format 0.3): the kind
+``piezoelectric_dynamic3d``.
 
 ``piezoelectric.modes3d`` calls ``galerkin.piezoelectric3d.solve_piezoelectric_modes_3d`` twice on one mesh: with the
 terminal electrode shorted (0 V) for the resonance frequencies f_r and open (floating) for the antiresonance
 frequencies f_a. Mode k of one circuit is paired with mode k of the other (the stated limit of index pairing); the
 modal assurance criterion (MAC) of the two displacement shapes is reported for every pair, and a pair below
 ``PAIRING_MAC`` gets no coupling factor. k_eff^2 = 1 - (f_r / f_a)^2.
+
+``piezoelectric.harmonic3d`` calls ``galerkin.piezoelectric3d.solve_piezoelectric_harmonic_3d``: the lossless steady
+response at a list of frequencies (phasors in exp(-i omega t)). With exactly one electrode at a nonzero voltage V,
+the admittance Y = I / V (I = -i omega Q, the current into that electrode) and the impedance Z = 1 / Y are reported.
+The engine refuses a frequency at an undamped resonance; that refusal is E-DOMAIN at ``physics.<n>.frequency`` with
+the engine's words.
 
 The materials (``elasticity_tensor``, ``piezoelectric_stress_coefficient``, ``relative_permittivity``) are those of
 ``piezoelectric.static3d`` (``simcase.piezoelectric3d``), plus ``mass_density``. Supports are optional: an unsupported
@@ -18,6 +25,7 @@ body has rigid-body modes near 0 Hz, reported as such. Supports and electrodes r
 from __future__ import annotations
 
 import copy
+import math
 import time
 
 import numpy as np
@@ -42,6 +50,24 @@ PAIRED, RIGID, AMBIGUOUS = 0, 1, 2
 STATUS_WORDS = {PAIRED: "paired", RIGID: "rigid-body mode", AMBIGUOUS: "pairing ambiguous"}
 NO_DAMPING = ("the piezoelectric solve is lossless (galerkin's piezoelectric engine has no loss model); damping is "
               "not available yet")
+HARMONIC = "piezoelectric.harmonic3d"
+RESULT_FORMAT_HARMONIC = "piezoelectric.harmonic3d-result-v1"
+FIELD_LAYOUT_HARMONIC = "piezoelectric-harmonic3d-p1-node-tet-regions-v1"
+FIELD_LAYOUT_HARMONIC_P2 = "piezoelectric-harmonic3d-p2-node-tet-regions-v1"
+#: the most frequencies one document asks
+MAXIMUM_FREQUENCIES = 1000
+#: the values the per-frequency arrays may hold, F (3D + D + 3D) for D displacement/potential nodes
+MAXIMUM_HARMONIC_VALUES = 40_000_000
+HARMONIC_FIELDS = {
+    "node_coordinates": ("node_coordinates", "nodes", None, ["x", "y", "z"]),
+    "tetrahedra": (None, "tetrahedron_connectivity", None, None),
+    "tetrahedron_regions": (None, "tetrahedra", None, None),
+    "frequency": ("frequency", "frequencies", None, None),
+    "displacement": ("displacement", "frequencies_nodes", None, ["x", "y", "z"]),
+    "electric_potential": ("electric_potential", "frequencies_nodes", None, None),
+    "reaction_force": ("reaction_force", "frequencies_nodes", None, ["x", "y", "z"]),
+    "admittance": ("admittance", "frequencies", None, None),
+}
 MODES_FIELDS = {
     "node_coordinates": ("node_coordinates", "nodes", None, ["x", "y", "z"]),
     "tetrahedra": (None, "tetrahedron_connectivity", None, None),
@@ -121,6 +147,23 @@ def _slots_modes():
                                 "surface_charge_density": loads})
 
 
+def _slots_harmonic():
+    def extra(p, q, obj, lst, refused):
+        return [q("frequency", "frequency", ("QS", "AV", "TA"), required=True),
+                obj("electric_potential", required=True), q("electric_potential.*", "electric_potential"),
+                lst("floating_electrodes", default=[], default_reason="structural default: no floating electrode"),
+                {"pattern": f"{p}.floating_electrodes[]", "kind": "string"},
+                obj("surface_charge_density"), q("surface_charge_density.*", "surface_charge_density"),
+                obj("traction"), q("traction.*", "traction", ("SL", "TA")),
+                obj("gauge_pressure"), q("gauge_pressure.*", "gauge_pressure"),
+                q("body_force_density", "body_force_density", ("SL", "TA"), default=None,
+                  default_reason="absent: no body force (no value is assumed)")]
+    words = f"{HARMONIC} answers at the given frequencies"
+    return _rows(HARMONIC, extra, {"mode_count": f"{words}; mode_count belongs to piezoelectric.modes3d",
+                                   "ground_electrodes": f"{words}; give the electrodes' voltages in electric_potential",
+                                   "terminal_electrode": f"{words}; give the electrodes' voltages in electric_potential"})
+
+
 def _overrides(reads):
     results = {"save_fields": True, "plots": False}
     return [{"pattern": "materials.*", "kind": "override", "library": "none", "reads": reads},
@@ -137,13 +180,14 @@ def _overrides(reads):
 
 
 def _slots():
-    return tuple(_slots_modes() + _overrides({MODES: list(MATERIAL_KEYS)}))
+    return tuple(_slots_modes() + _slots_harmonic()
+                 + _overrides({MODES: list(MATERIAL_KEYS), HARMONIC: list(MATERIAL_KEYS)}))
 
 
 def _refuse_03(tree):
     physics = tree.get("physics") if isinstance(tree, dict) else None
     entry = next(iter(physics.values()), None) if isinstance(physics, dict) and physics else None
-    kind = entry.get("type") if isinstance(entry, dict) and entry.get("type") in (MODES,) else MODES
+    kind = entry.get("type") if isinstance(entry, dict) and entry.get("type") in (MODES, HARMONIC) else MODES
     g = tree.get("geometry") if isinstance(tree, dict) else None
     comps = g.get("components") if isinstance(g, dict) else None
     if not isinstance(comps, dict) or len(comps) != 1:
@@ -220,6 +264,61 @@ def validate_modes3d(doc) -> None:
         _refuse(f"{where}: {terminal!r} is also in {seen[terminal]}; the terminal is shorted and then opened, so it is "
                 "in neither list", where)
     m3.support_notes(doc, plan, comp, list(p.get("supports") or {}), path)
+
+
+def harmonic_frequencies(p) -> list:
+    """The physics entry's frequencies in Hz, in document order (one value or a tagged array)."""
+    f = p["frequency"]
+    return [float(v) for v in f] if isinstance(f, list) else [float(f)]
+
+
+def validate_harmonic3d(doc) -> None:
+    name, p, path, plan, comp = _validate_common(doc, HARMONIC)
+    voltages = p.get("electric_potential") or {}
+    if not voltages:
+        _refuse(f"{path}.electric_potential: give at least one electrode with a voltage, such as {{\"z0\": "
+                "\"0 V\"}} (floating electrodes do not fix the potential)", f"{path}.electric_potential",
+                "E-KEY-MISSING")
+    for boundary in voltages:
+        m3._check_name(plan, comp, boundary, f"{path}.electric_potential.{boundary}", "An electrode")
+    floating = list(p.get("floating_electrodes") or [])
+    for i, boundary in enumerate(floating):
+        where = f"{path}.floating_electrodes[{i}]"
+        m3._check_name(plan, comp, boundary, where, "An electrode")
+        if boundary in voltages:
+            _refuse(f"{where}: {boundary!r} is also in electric_potential; an electrode either has a voltage or "
+                    "floats", where)
+        if boundary in floating[:i]:
+            _refuse(f"{where}: {boundary!r} is listed twice", where)
+    for boundary in p.get("surface_charge_density") or {}:
+        where = f"{path}.surface_charge_density.{boundary}"
+        m3._check_name(plan, comp, boundary, where, "A surface charge")
+        if boundary in voltages or boundary in floating:
+            _refuse(f"{where}: {boundary!r} is an electrode; an electrode's charge is a result, not a load", where)
+    traction = p.get("traction") or {}
+    for boundary, vector in traction.items():
+        m3._check_name(plan, comp, boundary, f"{path}.traction.{boundary}", "A load")
+        m3._vector3(vector, f"{path}.traction.{boundary}", "traction")
+    for boundary in p.get("gauge_pressure") or {}:
+        m3._check_name(plan, comp, boundary, f"{path}.gauge_pressure.{boundary}", "Pressure")
+        if boundary in traction:
+            _refuse(f"{path}.gauge_pressure.{boundary}: {boundary!r} also has a traction; give that boundary one "
+                    "entry", f"{path}.gauge_pressure.{boundary}")
+    if p.get("body_force_density") is not None:
+        m3._vector3(p["body_force_density"], f"{path}.body_force_density", "body_force_density")
+    where = f"{path}.frequency"
+    f = harmonic_frequencies(p)
+    if not 1 <= len(f) <= MAXIMUM_FREQUENCIES:
+        _refuse(f"{where}: give 1 to {MAXIMUM_FREQUENCIES} frequencies (found {len(f)})", where, "E-DOMAIN")
+    if any(not (v >= 0 and math.isfinite(v)) for v in f):
+        _refuse(f"{where}: every frequency is finite and at least 0 Hz", where, "E-DOMAIN")
+    if len(set(f)) != len(f):
+        _refuse(f"{where}: each frequency once (a value is repeated)", where, "E-DOMAIN")
+    if 0.0 in f and not p.get("supports"):
+        _refuse(f"{where}: 0 Hz is a static solve and needs supports that hold every rigid motion; give supports "
+                "or frequencies above 0 Hz", where, "E-DOMAIN")
+    named = list(p.get("supports") or {}) + list(traction) + list(p.get("gauge_pressure") or {})
+    m3.support_notes(doc, plan, comp, named, path)
 
 
 # ----------------------------------------------------------------------------- solver inputs
@@ -307,6 +406,60 @@ def modes_inputs(doc, mesh, built):
     return tagged, short, open_
 
 
+def harmonic_inputs(doc, mesh, built):
+    """``(the mesh the tags are on, keyword arguments of solve_piezoelectric_harmonic_3d)``: supports,
+    electrodes, surface charge, traction and gauge pressure as face tags; a gauge pressure p on a plane face normal
+    to axis a is the constant traction -p s e_a (s the outward sign along a)."""
+    name, p = next(iter(doc.si["physics"].items()))
+    path = f"physics.{name}"
+    names = {key: f"{path}.supports.{key}" for key in (p.get("supports") or {})}
+    for key in ("electric_potential", "surface_charge_density", "traction", "gauge_pressure"):
+        names.update({b: f"{path}.{key}.{b}" for b in (p.get(key) or {})})
+    names.update({b: f"{path}.floating_electrodes[{i}]" for i, b in enumerate(p.get("floating_electrodes") or [])})
+    tagged, tags = _tagged_inputs(doc, mesh, built, names)
+    electrodes = {b: (tags[b], float(v)) for b, v in (p.get("electric_potential") or {}).items()}
+    electrodes.update({b: (tags[b], None) for b in p.get("floating_electrodes") or []})
+    traction = {tags[b]: [float(v) for v in vector] for b, vector in (p.get("traction") or {}).items()}
+    for key, value in (p.get("gauge_pressure") or {}).items():
+        where = f"{path}.gauge_pressure.{key}"
+        faces = thermal3d_natural.selection_faces(doc, mesh, built, key)
+        axis = m3.plane_axis(mesh, faces) if len(faces) else None
+        signs = m3._outward_signs(mesh, faces, axis) if axis is not None else np.zeros(0)
+        if axis is None or not np.all(signs == signs[0]):
+            _refuse(f"{where}: a pressure needs one plane face normal to x, y or z; {key} is not one (give a "
+                    "traction)", where)
+        t = [0.0, 0.0, 0.0]
+        t[axis] = -float(value) * float(signs[0])
+        traction[tags[key]] = t
+    charge = {tags[b]: float(v) for b, v in (p.get("surface_charge_density") or {}).items()}
+    body = p.get("body_force_density")
+    kwargs = {**material_inputs(doc, mesh),
+              "frequency": np.array(harmonic_frequencies(p), dtype=float), "electrodes": electrodes,
+              "prescribed_displacement": _support_values(doc, mesh, built, tags) or None,
+              "traction": traction or None, "surface_charge_density": charge or None,
+              "body_force_density": None if body is None else [float(v) for v in body],
+              "element_order": element_order(doc)}
+    return tagged, kwargs
+
+
+def driven_electrode(p):
+    """The one electrode at a nonzero voltage, or None when there are none or several (no admittance then)."""
+    driven = [b for b, v in (p.get("electric_potential") or {}).items() if float(v) != 0.0]
+    return driven[0] if len(driven) == 1 else None
+
+
+def _check_harmonic_size(doc, mesh, quadratic):
+    name, p = next(iter(doc.si["physics"].items()))
+    nodes = int(mesh.num_nodes if quadratic is None else quadratic.num_nodes)
+    count = len(harmonic_frequencies(p))
+    values = count * 7 * nodes
+    if values > MAXIMUM_HARMONIC_VALUES:
+        where = f"physics.{name}.frequency"
+        _refuse(f"{where}: {count} frequencies on this mesh hold {values:,} values in the displacement, potential and "
+                f"reaction arrays, above {MAXIMUM_HARMONIC_VALUES:,}; give fewer frequencies or a coarser mesh",
+                where, "E-DOMAIN")
+
+
 def pair_modes(short_shapes, open_shapes, f_short, f_open):
     """``(MAC (K,), status (K,), coupling squared (K,))`` of the index pairs: MAC = |a.b|^2/(|a|^2 |b|^2) of the
     flattened displacement shapes; a rigid-body pair (f_r below ``RIGID_FRACTION`` of the largest f_a) and an
@@ -315,7 +468,8 @@ def pair_modes(short_shapes, open_shapes, f_short, f_open):
     b = np.asarray(open_shapes, dtype=float).reshape(len(f_open), -1)
     dot = np.einsum("kd,kd->k", a, b)
     na, nb = np.einsum("kd,kd->k", a, a), np.einsum("kd,kd->k", b, b)
-    mac = dot ** 2 / np.maximum(na * nb, np.finfo(float).tiny)
+    # |a.b|^2 <= |a|^2 |b|^2 (Cauchy-Schwarz): a value a rounding error above 1 is 1
+    mac = np.clip(dot ** 2 / np.maximum(na * nb, np.finfo(float).tiny), 0.0, 1.0)
     f_short, f_open = np.asarray(f_short, dtype=float), np.asarray(f_open, dtype=float)
     top = float(np.max(f_open, initial=0.0))
     status = np.where(f_short < RIGID_FRACTION * top, RIGID, np.where(mac < PAIRING_MAC, AMBIGUOUS, PAIRED))
@@ -356,8 +510,36 @@ def check_piezoelectric_modes3d(document, mesh) -> None:
     modes_inputs(doc, mesh, built)
 
 
+def run_harmonic3d(doc, verbose=True):
+    doc.validate()
+    doc = doc.copy()
+    doc.validate()
+    t0 = time.perf_counter()
+    mesh, route, built = _build(doc)
+    return _solve_harmonic(doc, mesh, route, built, time.perf_counter() - t0, verbose)
+
+
+def solve_piezoelectric_harmonic3d(doc, mesh, verbose=True):
+    """Solve a ``piezoelectric.harmonic3d`` document on an existing mesh (``build_thermal3d_mesh``'s result or its
+    ``mesh3d_from_arrays`` read-back); ``simcase.run``'s result, bit for bit, with no mesh time."""
+    doc, mesh, route, built = m3._accepted(doc, mesh, "solve_piezoelectric_harmonic3d", HARMONIC)
+    return _solve_harmonic(doc, mesh, route, built, 0.0, verbose)
+
+
+def check_piezoelectric_harmonic3d(document, mesh) -> None:
+    """Refuse a ``piezoelectric.harmonic3d`` document on a mesh as ``run`` refuses it before the solve."""
+    doc, mesh, _route, built = m3._accepted(document, mesh, "check_piezoelectric_harmonic3d", HARMONIC)
+    _check_harmonic_size(doc, mesh, _check_size(doc, mesh))
+    harmonic_inputs(doc, mesh, built)
+
+
 def _engine_refusal(path, exc, what):
     text = str(exc)
+    if "is singular at" in text:
+        _refuse(f"{path}.frequency: {text}; the solve is lossless, so move the frequency off the resonance",
+                f"{path}.frequency", "E-DOMAIN")
+    if "free to translate and rotate" in text or "leaves a rigid-body mode" in text:
+        _refuse(f"{path}.supports: {text}", f"{path}.supports", "E-DOMAIN")
     if "mode_count must not exceed" in text:
         _refuse(f"{path}.mode_count: {text}", f"{path}.mode_count", "E-DOMAIN")
     if "nonfinite" in text or "not finite" in text:
@@ -398,6 +580,188 @@ def _solve_modes(doc, mesh, route, built, t_mesh, verbose):
         print("\n".join(printed))
     result.summary()
     return result
+
+
+def _solve_harmonic(doc, mesh, route, built, t_mesh, verbose):
+    from galerkin.piezoelectric3d import solve_piezoelectric_harmonic_3d
+    name, p = doc.sole_physics()
+    path = f"physics.{name}"
+    doc.diagnostics.extend(t3.mesh_diagnostics(doc, mesh, route, built))
+    t0 = time.perf_counter()
+    quadratic = _check_size(doc, mesh)
+    _check_harmonic_size(doc, mesh, quadratic)
+    tagged, kwargs = harmonic_inputs(doc, mesh, built)
+    t_mesh += time.perf_counter() - t0
+    t0 = time.perf_counter()
+    try:
+        response = solve_piezoelectric_harmonic_3d(tagged, **kwargs)
+    except ValueError as exc:
+        _engine_refusal(path, exc, "piezoelectric harmonic solve")
+    if not all(np.isfinite(np.asarray(a)).all() for a in (response.displacement, response.electric_potential,
+                                                           response.reaction_force)):
+        _refuse(f"{path}: the harmonic solve is not finite; check the materials, the loads and the frequencies",
+                path, "E-DOMAIN")
+    t_solve = time.perf_counter() - t0
+    result = Harmonic3DRunResult(doc, mesh, response, route, {"mesh": t_mesh, "solve": t_solve}, built, quadratic)
+    rows = []
+    for j, f in enumerate(response.frequency):
+        row = f"  {f:.10g} Hz: max |u| {result.maximum_displacement_amplitude[j]:.6g} m"
+        if result.driven is not None:
+            y = result.admittance[j]
+            row += f", Y {y.real:.6g}{y.imag:+.6g}i S"
+        rows.append(row)
+    printed = [doc.summary(), "harmonic response:", *rows]
+    from .thermal import log_lines_03
+    result.log = log_lines_03(doc, printed)
+    if verbose:
+        print("\n".join(printed))
+    result.summary()
+    return result
+
+
+class Harmonic3DRunResult:
+    """The result of a ``piezoelectric.harmonic3d`` run: the mesh and galerkin's ``PiezoelectricHarmonic3DResult``
+    (``response``); with one electrode at a nonzero voltage, its admittance Y = I / V (I the current into it,
+    -i omega Q) and impedance Z = 1 / Y."""
+
+    result_format = RESULT_FORMAT_HARMONIC
+    save = m3._SolidResult.save
+
+    def __init__(self, doc, mesh, response, route, timings, built=None, quadratic=None):
+        self.doc, self.mesh, self.response, self.route = doc, mesh, response, route
+        self.timings, self.built, self.quadratic = timings, built, quadratic
+        _name, p = next(iter(doc.si["physics"].items()))
+        self.driven = driven_electrode(p)
+        self.log = []
+
+    @property
+    def field_layout(self):
+        return FIELD_LAYOUT_HARMONIC if self.quadratic is None else FIELD_LAYOUT_HARMONIC_P2
+
+    @property
+    def frequency(self):
+        return np.asarray(self.response.frequency)
+
+    @property
+    def charge(self) -> dict:
+        return {k: np.asarray(v) for k, v in self.response.charge.items()}
+
+    @property
+    def electrode_current(self) -> dict:
+        return {k: np.asarray(v) for k, v in self.response.electrode_current.items()}
+
+    @property
+    def admittance(self):
+        """S, per frequency: I / V of the driven electrode; None without exactly one driven electrode."""
+        if self.driven is None:
+            return None
+        _name, p = next(iter(self.doc.si["physics"].items()))
+        volts = float(p["electric_potential"][self.driven])
+        return np.asarray(self.response.electrode_current[self.driven], dtype=complex) / volts
+
+    @property
+    def impedance(self):
+        """Ohm, per frequency: 1 / Y; None where Y is 0 (at 0 Hz) or without a driven electrode."""
+        y = self.admittance
+        if y is None:
+            return None
+        return [None if v == 0 else 1.0 / v for v in y]
+
+    @property
+    def maximum_displacement_amplitude(self):
+        u = np.abs(np.asarray(self.response.displacement))
+        return np.sqrt(np.einsum("fdi,fdi->fd", u, u)).max(axis=1)
+
+    def arrays(self) -> dict:
+        tets = self.mesh.tets if self.quadratic is None else self.quadratic.tets
+        r = self.response
+        out = {"node_coordinates": np.asarray(r.dof_coordinates, dtype=float),
+               "tetrahedra": np.asarray(tets, dtype=np.int64),
+               "tetrahedron_regions": np.asarray(self.mesh.regions, dtype=np.int64),
+               "frequency": np.asarray(r.frequency, dtype=float),
+               "displacement": np.asarray(r.displacement),
+               "electric_potential": np.asarray(r.electric_potential),
+               "reaction_force": np.asarray(r.reaction_force)}
+        if self.driven is not None:
+            out["admittance"] = np.asarray(self.admittance, dtype=complex)
+        return out
+
+    def summary(self) -> dict:
+        from . import results_common
+        vo, cv = results_common.value_object, results_common.complex_value
+        doc = self.doc
+        name, p = next(iter(doc.si["physics"].items()))
+        arrays = self.arrays()
+        fields = {k: {"quantity": HARMONIC_FIELDS[k][0], "location": HARMONIC_FIELDS[k][1], "time_axis": None,
+                      "shape": list(a.shape), "components": HARMONIC_FIELDS[k][3]} for k, a in arrays.items()}
+        maps = results_common.field_maps(fields)
+        del maps["field_time_axes"]
+        table = t3._region_materials(doc, self.mesh)
+        vol = self.mesh.volumes()
+        result = {"name": doc.si["name"], "physics_name": name, "physics_type": HARMONIC,
+                  **results_common.envelope(doc, result_format=self.result_format, field_layout=self.field_layout,
+                                            timing_=results_common.timing(self.timings["mesh"],
+                                                                          self.timings["solve"])),
+                  **maps,
+                  "time_convention": results_common.TIME_CONVENTION,
+                  "mesh_route": self.route,
+                  "region_names": list(self.mesh.region_names),
+                  "regions": {r: {"material": table[r], "tetrahedra": int(np.sum(self.mesh.regions == i)),
+                                  "volume": vo(float(vol[self.mesh.regions == i].sum()), "volume")}
+                              for i, r in enumerate(self.mesh.region_names)},
+                  "materials": copy.deepcopy(doc.si["materials"]),
+                  "mesh": {"nodes": int(self.mesh.num_nodes), "tetrahedra": int(self.mesh.num_tets),
+                           "boundary_tags": sorted(self.mesh.tagged_faces)},
+                  "study": {"type": "single"}}
+        if self.quadratic is not None:
+            result["element_order"] = 2
+            result["mesh"]["quadratic_nodes"] = int(self.quadratic.num_nodes)
+        result["supports"] = dict(p.get("supports") or {})
+        result["electric_potential"] = {b: vo(float(v), "electric_potential")
+                                        for b, v in (p.get("electric_potential") or {}).items()}
+        result["floating_electrodes"] = list(p.get("floating_electrodes") or [])
+        result["driven_electrode"] = self.driven
+        if self.driven is None:
+            result["admittance_reason"] = ("no admittance: give exactly one electrode at a nonzero voltage (the "
+                                           "others at 0 V or floating)")
+        y, z = self.admittance, self.impedance
+        amplitude = self.maximum_displacement_amplitude
+        rows = []
+        for j, f in enumerate(self.response.frequency):
+            row = {"index": j + 1, "frequency": vo(float(f), "frequency"),
+                   "maximum_displacement_amplitude": vo(float(amplitude[j]), "displacement"),
+                   # a lossless solve with real inputs: the charge and the potentials are real
+                   "charge": {k: vo(float(np.real(v[j])), "charge") for k, v in self.response.charge.items()},
+                   "electrode_potential": {k: vo(float(np.real(v[j])), "electrode_potential")
+                                           for k, v in self.response.electrode_potential.items()}}
+            if y is not None:
+                row["admittance"] = cv(complex(y[j]), "admittance")
+                row["impedance"] = None if z[j] is None else cv(complex(z[j]), "impedance")
+            rows.append(row)
+        result["frequencies"] = rows
+        results_common.dumps_summary(result)
+        return result
+
+
+def summary_harmonic3d(doc) -> str:
+    doc.validate()
+    from .thermal import _authored
+    name, p = next(iter(doc.si["physics"].items()))
+    comp = doc.component
+    route = "meshine.extrude" if t3.is_extrude_route(comp) else "meshloom (experimental)"
+    f = harmonic_frequencies(p)
+    driven = driven_electrode(p)
+    return "\n".join([
+        f'{doc.si["name"]} (openphysics 0.3)',
+        f"  physics {name}: lossless piezoelectric harmonic response at {len(f)} frequency value(s), on a 3d "
+        "component",
+        f"  component {comp.name}: {len(comp.features)} feature(s), mesh route {route}; element_size "
+        f"{_authored(doc, 'mesh.element_size')}; element_order {element_order(doc)}",
+        f"  supports {dict(p.get('supports') or {})}; electrodes {list(p.get('electric_potential') or {})}, floating "
+        f"{list(p.get('floating_electrodes') or [])}; admittance of "
+        + (repr(driven) if driven is not None else "none (not exactly one driven electrode)"),
+        f"  result: {RESULT_FORMAT_HARMONIC}; layout: "
+        f"{FIELD_LAYOUT_HARMONIC if element_order(doc) == 1 else FIELD_LAYOUT_HARMONIC_P2}"])
 
 
 class Modes3DRunResult:
@@ -519,16 +883,18 @@ def summary_modes3d(doc) -> str:
 
 # ============================================================================= the kind
 
-def _by_type(modes):
+def _by_type(modes, harmonic):
     def pick(doc, *args, **kwargs):
-        return {MODES: modes}.get(_type(doc), modes)(doc, *args, **kwargs)
+        return {MODES: modes, HARMONIC: harmonic}.get(_type(doc), modes)(doc, *args, **kwargs)
     return pick
 
 
 KIND = register(PhysicsKind(
-    name=KIND_NAME, types=frozenset({MODES}), precedence=55,
-    validate=_by_type(validate_modes3d), run=_by_type(run_modes3d), summary=_by_type(summary_modes3d),
-    result_types=(Modes3DRunResult,), fresh_output=True,
-    stage_refusal="{stage} is an EM 2D stage; use run(document) for piezoelectric.modes3d",
+    name=KIND_NAME, types=frozenset({MODES, HARMONIC}), precedence=55,
+    validate=_by_type(validate_modes3d, validate_harmonic3d), run=_by_type(run_modes3d, run_harmonic3d),
+    summary=_by_type(summary_modes3d, summary_harmonic3d),
+    result_types=(Modes3DRunResult, Harmonic3DRunResult), fresh_output=True,
+    stage_refusal="{stage} is an EM 2D stage; use run(document) for piezoelectric.modes3d and "
+                  "piezoelectric.harmonic3d",
     slots=_slots(), forms_03=frozenset({"v1"}), refuse_03=_refuse_03, geometry_3d=True))
 KINDS = (KIND,)
