@@ -134,6 +134,9 @@ its rounding) and all 30 halvings fail, the line search accepts the first halvin
 is below the current one. This step never ends the iteration; the stop above decides convergence.
 The rule was added after a nonlinear rod case that stalled at a free residual of 1.6e-10 (the
 round-off factor 1e-12 was chosen after seeing that case; `tests/galerkin/test_magnetostatics3d_line_search.py`).
+Whether a full solve reaches the regime depends on the platform's rounding (that case stalled with
+one Linux BLAS kernel only), so the tests check the line search on constructed inputs and the full
+solve only for its convergence.
 The tree–cotree gauge is unchanged; the tangent is refactorised every iteration. The result adds
 `magnetic_coenergy`, `newton_history`, `tangent`, `residual` and `last_step`. Discretely
 `I Lambda - (W + W') = a^T r` exactly (r the residual at the stop), which the record reports beside

@@ -598,30 +598,44 @@ def _solve_nonlinear(mesh, *, current_density, relative_permeability, flux_walls
                                           magnetic_coenergy=co, newton_history=tuple(history), tangent=T,
                                           residual=residual, last_step=step)
         slope = float(residual @ step)
-        fraction = 1.0
-        for _ in range(_HALVINGS):
-            trial = a + fraction * step
-            value = functional(trial, material.state(trial))
-            if value <= current + _ARMIJO * fraction * slope or abs(slope) <= 1e-13 * max(abs(current), 1e-300):
-                break
-            fraction *= 0.5
-        else:
-            size = abs(0.5 * float(a @ (K0 @ a))) + abs(material.energy(st)) + abs(float(b @ a))
-            if not _ARMIJO * abs(slope) <= _ROUNDOFF * size:
-                raise ValueError(f"the line search found no decrease of the energy after {_HALVINGS} halvings "
-                                 f"at Newton iteration {count}")
-            fraction = 1.0                     # round-off regime: the free residual decides instead
-            for _ in range(_HALVINGS):
-                trial = a + fraction * step
-                if free_residual(trial, material.state(trial)) < relative:
-                    break
-                fraction *= 0.5
-            else:
-                raise ValueError(f"the line search found no decrease of the energy or the free residual after "
-                                 f"{_HALVINGS} halvings at Newton iteration {count}")
+        trial, fraction = _line_search(
+            a, step, slope=slope, current=current, relative=relative, count=count,
+            energy=lambda x: functional(x, material.state(x)),
+            free_residual=lambda x: free_residual(x, material.state(x)),
+            scale=lambda: abs(0.5 * float(a @ (K0 @ a))) + abs(material.energy(st)) + abs(float(b @ a)))
         a = trial
     raise ValueError(f"Newton did not reach a relative residual and correction of {NEWTON_TOLERANCE:g} "
                      f"within iteration_limit = {iteration_limit} iterates")
+
+
+def _line_search(a, step, *, slope, current, relative, count, energy, free_residual, scale):
+    """(trial a + fraction step, fraction) of a Newton iterate.
+
+    First the Armijo halvings on the energy functional (``energy(x)``), with the bailout for a slope at the
+    rounding of ``current``. If they all fail and the decrease they ask for, _ARMIJO |slope|, is at most
+    _ROUNDOFF times the functional's scale (``scale()``), the energy cannot tell a decrease from rounding: the
+    halvings run again and accept the first trial whose free residual (``free_residual(x)``) is below
+    ``relative``. Otherwise, or if none is below, the solve is refused. The step is never a convergence exit:
+    the caller's NEWTON_TOLERANCE test decides convergence.
+    """
+    fraction = 1.0
+    for _ in range(_HALVINGS):
+        trial = a + fraction * step
+        value = energy(trial)
+        if value <= current + _ARMIJO * fraction * slope or abs(slope) <= 1e-13 * max(abs(current), 1e-300):
+            return trial, fraction
+        fraction *= 0.5
+    if not _ARMIJO * abs(slope) <= _ROUNDOFF * scale():
+        raise ValueError(f"the line search found no decrease of the energy after {_HALVINGS} halvings "
+                         f"at Newton iteration {count}")
+    fraction = 1.0                     # round-off regime: the free residual decides instead
+    for _ in range(_HALVINGS):
+        trial = a + fraction * step
+        if free_residual(trial) < relative:
+            return trial, fraction
+        fraction *= 0.5
+    raise ValueError(f"the line search found no decrease of the energy or the free residual after "
+                     f"{_HALVINGS} halvings at Newton iteration {count}")
 
 
 def inductance_matrix_3d(mesh: Mesh3D, *, current_densities, currents, relative_permeability=1.0,
