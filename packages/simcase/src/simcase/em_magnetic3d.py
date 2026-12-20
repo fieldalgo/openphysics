@@ -462,21 +462,15 @@ def solve_eddy(inputs, frequency):
 
 def eddy_fields(eddy, inputs):
     """(J (T, 3), B (T, 3), loss density (T,), induced power, power per region) at the port currents: J = sigma E
-    and B in the public exp(-i omega t) convention; the loss is galerkin's ``induction_loss_density_3d``."""
-    from galerkin._conventions import to_kernel, to_public
-    from galerkin.core.tets import tet_gradients
-    from galerkin.eddy_current3d import electric_field_at_centroids, port_coefficients
-    from galerkin.induction_heating3d import induction_loss_density_3d
-    currents = np.asarray(inputs.currents, dtype=complex)
-    weights = port_coefficients(eddy, currents=to_kernel(currents))
-    ports = len(inputs.currents)
-    B = to_public(np.asarray(eddy.magnetic_flux_density)[:, :, :ports] @ weights)
-    E = to_public(np.asarray(electric_field_at_centroids(eddy))[:, :, :ports] @ weights)
-    J = inputs.electrical_conductivity[:, None] * E
-    q = np.asarray(induction_loss_density_3d(eddy, electrical_conductivity=inputs.electrical_conductivity,
-                                             current=inputs.currents))
-    _, volumes = tet_gradients(eddy.mesh)
-    power = q * volumes
+    and B in the public exp(-i omega t) convention, galerkin's ``induction_current_density_3d`` and
+    ``induction_flux_density_3d``; the loss is ``induction_loss_density_3d``."""
+    from galerkin.induction_heating3d import (induction_current_density_3d, induction_flux_density_3d,
+                                              induction_loss_density_3d)
+    sigma, currents = inputs.electrical_conductivity, inputs.currents
+    B = np.array(induction_flux_density_3d(eddy, current=currents))
+    J = np.array(induction_current_density_3d(eddy, electrical_conductivity=sigma, current=currents))
+    q = np.asarray(induction_loss_density_3d(eddy, electrical_conductivity=sigma, current=currents))
+    power = q * eddy.mesh.volumes()
     regions = np.asarray(eddy.mesh.regions)
     by_region = {r: float(np.sum(power[regions == i])) for i, r in enumerate(eddy.mesh.region_names)}
     return J, B, q, float(np.sum(power)), by_region
@@ -799,8 +793,8 @@ class EddyCurrent3DRunResult(_Magnetic3DResult):
 
     def impedance(self):
         """(ports, ports) complex ohm in the public exp(-i omega t) convention: R - i omega L."""
-        from galerkin._conventions import to_public
-        return to_public(np.asarray(self.eddy_current.impedance, dtype=complex))
+        from galerkin.induction_heating3d import induction_port_impedance_3d
+        return np.array(induction_port_impedance_3d(self.eddy_current))
 
     def resistance_inductance(self):
         """((ports, ports) ohm, (ports, ports) H): R = Re Z and L = Im Z / omega of the solve's Z = R + j omega L."""
