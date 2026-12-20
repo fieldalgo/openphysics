@@ -502,3 +502,12 @@ def test_r1_the_engine_s_refusals_through_the_route(client, case):
     print(f"R1 {case}: {got}")
     assert got[0] == want[0] and got[1] == want[1]
     assert got[2] in (None, want[2])
+
+
+def test_x2_the_lost_power_fraction_is_of_a_column_of_s():
+    """Post hoc (added with the error injection X2, which the physical cases could not catch: a reciprocal guide's S
+    is symmetric, so a row and a column sum alike): the lost power fraction of driven port d is 1 - sum_q |S[q, d]|^2,
+    the column of S, on a matrix that is not symmetric."""
+    from simcase.studio import driven3d_runs
+    s = np.array([[0.1, 0.9], [0.3, 0.2j]])
+    assert np.allclose(driven3d_runs.lost_power_fractions(s), [1 - (0.01 + 0.09), 1 - (0.81 + 0.04)], rtol=0, atol=1e-15)
