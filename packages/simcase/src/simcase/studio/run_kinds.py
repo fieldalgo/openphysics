@@ -10,7 +10,9 @@ physics entry is of a kind that is not in the table is refused in plain words be
 ``thermal.steady3d`` mesher, as it did before the table. ``mechanics.elasticity3d`` and
 ``mechanics.modes3d`` have no temperature: their answers modules say ``HEAT = False``; so do the nonlinear
 solid kinds ``mechanics.contact3d``, ``mechanics.plasticity3d`` and ``mechanics.hyperelasticity3d`` (N1), the
-last two of which answer one load step at a time (``STEPS = True``).
+last two of which answer one load step at a time (``STEPS = True``). A ``mechanics.contact3d`` document with a
+friction coefficient takes the row's ``variant`` (F1, ``FRICTION``): ``contact_friction3d_runs``, a load path,
+and the record ``mechanics-contact3d-friction-run-v1``.
 """
 
 from __future__ import annotations
@@ -21,7 +23,7 @@ from typing import Callable
 import simcase
 from simcase import reader
 
-from . import (contact3d_runs, elasticity3d_runs, hyperelasticity3d_runs, joule3d_runs, modes3d_runs,
+from . import (contact3d_runs, contact_friction3d_runs, elasticity3d_runs, hyperelasticity3d_runs, joule3d_runs, modes3d_runs,
                plasticity3d_runs, stress3d_runs)
 
 
@@ -33,6 +35,7 @@ class RunKind:
     solver: Callable            #: ``solver(Document, mesh, verbose=False)``: the kind's solve on that mesh
     child_solve: bool = False   #: solve in a spawn child that Cancel ends (``heat3d_transient``), not a thread
     answers: object = None      #: a module with the kind's reading, values, fields and probe (J1: ``joule3d_runs``)
+    variant: Callable | None = None   #: ``variant(document)``: another row for some documents of the kind, or None
 
 
 #: the kinds the Studio 3D run takes
@@ -53,7 +56,8 @@ RUN_KINDS: dict[str, RunKind] = {
     "mechanics.modes3d": RunKind("mechanics.modes3d", "mechanics-modes3d-run-v1",
                                  simcase.build_thermal3d_mesh, simcase.solve_modes3d, answers=modes3d_runs),
     "mechanics.contact3d": RunKind("mechanics.contact3d", "mechanics-contact3d-run-v1",
-                                   simcase.build_thermal3d_mesh, simcase.solve_contact3d, answers=contact3d_runs),
+                                   simcase.build_thermal3d_mesh, simcase.solve_contact3d, answers=contact3d_runs,
+                                   variant=lambda doc: FRICTION if contact_friction3d_runs.frictional(doc) else None),
     "mechanics.plasticity3d": RunKind("mechanics.plasticity3d", "mechanics-plasticity3d-run-v1",
                                       simcase.build_thermal3d_mesh, simcase.solve_plasticity3d,
                                       answers=plasticity3d_runs),
@@ -61,6 +65,9 @@ RUN_KINDS: dict[str, RunKind] = {
                                            simcase.build_thermal3d_mesh, simcase.solve_hyperelasticity3d,
                                            answers=hyperelasticity3d_runs),
 }
+#: F1: a mechanics.contact3d document with a friction coefficient: a load path, its own answers and record format
+FRICTION = RunKind("mechanics.contact3d", contact_friction3d_runs.RECORD, simcase.build_thermal3d_mesh,
+                   simcase.solve_contact3d, answers=contact_friction3d_runs)
 #: the kind whose mesher meshes a document without a wired kind (the Mesh route takes mesh-only documents)
 MESH_DEFAULT = "thermal.steady3d"
 NOT_WIRED = "Studio's 3D run does not take {kind} documents yet; it takes {wired}."
@@ -79,9 +86,13 @@ def kind_of(doc) -> str | None:
 
 
 def for_document(doc) -> RunKind | None:
-    """The table row of the document's kind, or None when the kind is not wired."""
+    """The table row of the document's kind (or the row's variant for this document, F1), or None when the kind is
+    not wired."""
     kind = kind_of(doc)
-    return RUN_KINDS.get(kind) if isinstance(kind, str) else None
+    row = RUN_KINDS.get(kind) if isinstance(kind, str) else None
+    if row is not None and row.variant is not None:
+        row = row.variant(doc) or row
+    return row
 
 
 def not_wired(kind) -> str:

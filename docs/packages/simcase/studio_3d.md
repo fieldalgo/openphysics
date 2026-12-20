@@ -544,6 +544,24 @@ kept mesh as the other kinds. None has a temperature: Studio writes its one phys
   `load_factors`, a pair with two masters). A path past the limit load ends the run in the engine's
   words, with its path (`physics.<name>.load_factors`); no result is kept.
 
+#### Friction and material models
+
+- **Friction (`mechanics.contact3d`).** A `friction_coefficient` on the physics entry, or on a pair (which then
+  overrides the entry's for that pair), makes the contact Coulomb frictional along `load_factors` (`[1]` when
+  absent). Such a document takes its own run kind: the record `mechanics-contact3d-friction-run-v1` and a load
+  path, so every answer is of one load factor (`step`, the last when absent). The engine keeps every field at every
+  step. New per-node fields: `contact_state` (0 open, 1 stick, 2 slip), `tangential_traction` (|t_t|, Pa) and `slip`
+  (|s|, m), placed like the contact pressure. The values add, per pair, the coefficient, the stick and slip node
+  counts, the stick area and the largest tangential traction, and one row per load factor (Newton iterations,
+  complementarity residual, and per pair the contact force and the stick and slip counts). The record keeps the
+  contact state beside the contact pressure. A frictionless document is answered and recorded as before.
+- **Material model (`mechanics.hyperelasticity3d`).** `model` chooses Neo-Hookean (absent, the default),
+  Mooney–Rivlin (`c01_fraction`, 0 to 1) or Ogden (`terms`: 1 to 6 terms of `weight` and `exponent`, weight ×
+  exponent > 0). The values add the document's `model`.
+- **Identity.** For the friction example, the same with a pair coefficient, and a Mooney–Rivlin and an Ogden model,
+  the route equals `simcase.run` and the CLI on the same document within 10⁻⁹ of each array's largest entry (bit for
+  bit in one process). The refusals of these keys are the engine's words and path.
+
 #### On the screen (contact, plasticity, large deformation)
 
 The heat page also has **Add Contact**, **Add Plasticity** and **Add Large deformation**. Each
@@ -830,6 +848,9 @@ Pre-registered (fixed before measuring; never loosened):
 | N1f (records) | the three nonlinear record fixtures against fresh route records, each solved on its stored mesh (the mesh job's files, made once on Linux; the 3D mesher builds other tetrahedra on macOS arm64) | exact apart from solve results; float64 within 1e-9 of its scale; float32 arrays within 1e-6 of their largest entry: as written | 3/3 under OpenBLAS SkylakeX, Haswell, Sandybridge, Nehalem and Prescott (largest float64 difference 2.8e-14) | `tests/simcase/test_studio_nonlinear3d_fixtures.py` |
 | K1–K9 (nonlinear screen) | the nonlinear module, the session, recovery and Compare with the three record fixtures | add then remove gives the document back; the setters write the engine's keys and refuse in named words; version 2 digests equal and a Studio before this change refuses; the surfaces are the record's; words in English and Korean | 8/8 | `studio_model3d_nonlinear.cjs` |
 | B1–B4 (nonlinear, browser) | the three shipped examples at 1440 × 900 and 390 × 844: every quantity and every load step, the probe; the refusals; Save and Open | no console error or CSP violation, a drawn canvas, no horizontal scroll at 390, the bar's unit (Pa, 1 (dimensionless)); the refusal words on screen; heap ≤ 300 MB; version 2 and equal digests, and a Studio before this change refuses | 15/15 on Linux Chromium; runs 1.5–2.7 s; largest heap 7.5 MB; projects 13,682–60,807 B | `tools/studio_browser/model3d_nonlinear_browser.mjs` (local) |
+| I2–I4 (friction, models) | the friction example, the same with a pair μ, Mooney–Rivlin and Ogden (also at element order 1), through the route | every array against `solve_<kind>` on the kept mesh and `simcase.run`; the CLI; the record's document and values: ≤ 1e-9 of each array's largest entry | 6/6, 2/2, 4/4; 0 (bit for bit) under OpenBLAS Haswell and SkylakeX, one thread | `tests/simcase/test_studio_friction_model3d.py` |
+| A1–A3 (friction, models) | the sheared block on a rigid plane, stick (0.99 of the threshold) and slip (1.01, 30°), both load factors; μ 0 against frictionless; Mooney–Rivlin and Ogden stretched to 1.5 | state, pressure, \|t_t\|, \|s\|, u_x against the uniform state; the principal-stretch laws: ≤ 1e-6 relative | holds (float32 surface answers; slip of the stick case ≤ 4.5e-21 m) | same |
+| F1 (records) | the friction, Mooney–Rivlin and Ogden record fixtures on stored meshes | the structure fixtures' rules | 3/3 under OpenBLAS SkylakeX, Haswell, Sandybridge, Nehalem and Prescott (largest float64 difference 5.2e-14) | `tests/simcase/test_studio_friction_model3d_fixtures.py` |
 | M2 (frequencies) | axial bar 100 × 5 × 5 mm, ν 0, ρ 7850 kg/m³, x0 fixed, side rollers, 2.5 mm, 2 modes | f1 within 5e-3 and f2 within 1e-2 of (2n − 1)c/4L; both modes axial (x share ≥ 0.99); mass within 1e-12; residuals ≤ 1e-6 | 2.24e-5, 2.01e-4; 1.0, 1.0; 2.2e-16; 6.4e-13, 7.7e-14 (1,934 tetrahedra) | same |
 | C1, R1–R11 (structure, frequencies) | one mesh for a structure and a modes run; every refusal of the two kinds | the mesh reused; each refusal in its words, code and path, nothing started before the mesh step, no solve after it | met; for `mode_count` "six" the engine's code is `E-UNIT-UNKNOWN`, not the `E-DOMAIN` or `E-CONTRACT` registered | same |
 | K1–K9 (screen) | the Structure and Natural frequencies modules, the session, recovery and Compare with the route's records | add/remove and switching keep the document; version 2 digests equal and an older Studio refuses; the surfaces are the record's; words in English and Korean | 15/15 | `studio_model3d_structure.cjs`, `studio_model3d_modes.cjs` |

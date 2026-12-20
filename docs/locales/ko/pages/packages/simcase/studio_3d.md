@@ -467,6 +467,21 @@ heated by its current only. Undo restores them.*라는 알림과 함께 사라�
   둘인 쌍)는 엔진의 말과 경로로. 한계 하중을 넘는 경로는 엔진의 말과 경로(`physics.<name>.load_factors`)로
   실행을 끝내고 결과를 남기지 않습니다.
 
+#### 마찰과 재료 모형
+
+- **마찰(`mechanics.contact3d`).** 물리 항목이나 쌍(그 쌍에서는 항목의 값을 대신함)에 `friction_coefficient`를 주면
+  접촉이 `load_factors`(없으면 `[1]`)를 따라 쿨롱 마찰이 됩니다. 그런 문서는 자기 실행 종류를 씁니다: 기록
+  `mechanics-contact3d-friction-run-v1`과 하중 경로라 모든 답이 하중 계수 하나의 것입니다(`step`, 없으면 마지막).
+  엔진이 모든 필드를 모든 단계에 남깁니다. 새 절점 필드: `contact_state`(0 열림, 1 고착, 2 미끄럼),
+  `tangential_traction`(|t_t|, Pa), `slip`(|s|, m)이며 접촉 압력처럼 놓입니다. 값에는 쌍마다 계수, 고착·미끄럼 절점
+  수, 고착 면적, 최대 접선 표면력과, 하중 계수마다 한 줄(뉴턴 반복 수, 상보성 잔차, 쌍별 접촉력과 고착·미끄럼 수)이
+  더해집니다. 기록은 접촉 압력 옆에 접촉 상태를 둡니다. 마찰 없는 문서는 전처럼 답하고 기록합니다.
+- **재료 모형(`mechanics.hyperelasticity3d`).** `model`이 네오-후크(없음, 기본), 무니–리블린(`c01_fraction`, 0–1),
+  오그던(`terms`: `weight`와 `exponent`의 항 1–6개, 가중치 × 지수 > 0)을 고릅니다. 값에 문서의 `model`이 더해집니다.
+- **같음.** 마찰 예제, 쌍 계수가 있는 같은 예제, 무니–리블린과 오그던 모형에서 경로는 같은 문서의 `simcase.run`·
+  CLI와 각 배열 최대 성분의 10⁻⁹ 안에서 같습니다(한 프로세스에서는 비트 단위). 이 키들의 거부는 엔진의 말과
+  경로입니다.
+
 #### 화면에서(접촉, 소성, 대변형)
 
 열 페이지에는 **접촉 추가**, **소성 추가**, **대변형 추가**도 있습니다. 각각 구조처럼 모델의 물리
@@ -714,6 +729,9 @@ display; the mesh follows it to within its size"가 붙고, 곡면은 꼭짓점 
 | N1f (기록) | 비선형 기록 fixture 셋을 새 경로 기록과, 각각 저장한 메시에서 풀어(메시 작업의 파일, Linux에서 한 번 만듦; 3D 메셔는 macOS arm64에서 다른 사면체를 만듦) | 풀이 결과 외에는 정확히; float64는 규모의 1e-9 안; float32 배열은 최대 성분의 1e-6 안: 적힌 대로 | OpenBLAS SkylakeX, Haswell, Sandybridge, Nehalem, Prescott에서 3/3(최대 float64 차이 2.8e-14) | `tests/simcase/test_studio_nonlinear3d_fixtures.py` |
 | K1–K9 (비선형 화면) | 비선형 모듈, 세션, 복구, 비교를 기록 fixture 셋으로 | 추가 뒤 제거가 문서를 되돌림; 설정 함수가 엔진의 키를 쓰고 이름 있는 말로 거부; 버전 2 다이제스트 같고 이전 Studio가 거부; 표면이 기록의 것; 영어·한국어 말 | 8/8 | `studio_model3d_nonlinear.cjs` |
 | B1–B4 (비선형, 브라우저) | 세 예제를 1440 × 900과 390 × 844에서: 모든 양과 모든 하중 단계, 탐침; 거부; 저장과 열기 | 콘솔 오류·CSP 위반 없음, 캔버스 그려짐, 390에서 가로 스크롤 없음, 막대의 단위(Pa, 1 (dimensionless)); 화면의 거부 말; 힙 300 MB 이하; 버전 2와 같은 다이제스트, 이전 Studio가 거부 | Linux Chromium에서 15/15; 실행 1.5–2.7 s; 최대 힙 7.5 MB; 프로젝트 13,682–60,807 B | `tools/studio_browser/model3d_nonlinear_browser.mjs`(로컬) |
+| I2–I4 (마찰, 모형) | 마찰 예제, 쌍 μ가 있는 같은 예제, 무니–리블린과 오그던(요소 차수 1로도)을 경로로 | 모든 배열을 보관 메시의 `solve_<kind>` 및 `simcase.run`과; CLI; 기록의 문서와 값: 각 배열 최대 성분의 1e-9 이하 | 6/6, 2/2, 4/4; OpenBLAS Haswell·SkylakeX, 스레드 1에서 0(비트 단위) | `tests/simcase/test_studio_friction_model3d.py` |
+| A1–A3 (마찰, 모형) | 강체 평면 위 전단 블록, 고착(문턱의 0.99)과 미끄럼(1.01, 30°), 두 하중 계수; μ 0과 마찰 없음; 무니–리블린과 오그던 1.5 신장 | 상태, 압력, \|t_t\|, \|s\|, u_x를 균일 상태와; 주 신장 법칙: 상대 1e-6 이하 | 성립(float32 표면 답; 고착의 미끄럼 4.5e-21 m 이하) | 같음 |
+| F1 (기록) | 마찰, 무니–리블린, 오그던 기록 fixture를 저장 메시에서 | 구조 fixture의 규칙 | OpenBLAS SkylakeX, Haswell, Sandybridge, Nehalem, Prescott에서 3/3(최대 float64 차이 5.2e-14) | `tests/simcase/test_studio_friction_model3d_fixtures.py` |
 | M2 (고유진동수) | 축 막대 100 × 5 × 5 mm, ν 0, ρ 7850 kg/m³, x0 고정, 옆면 롤러, 2.5 mm, 모드 2 | f1은 (2n − 1)c/4L과 5e-3 안, f2는 1e-2 안; 두 모드 모두 축 방향(x 몫 ≥ 0.99); 질량 1e-12 안; 잔차 ≤ 1e-6 | 2.24e-5, 2.01e-4; 1.0, 1.0; 2.2e-16; 6.4e-13, 7.7e-14 (사면체 1,934) | 같음 |
 | C1, R1–R11 (구조, 고유진동수) | 구조와 모드 실행의 한 메시; 두 종류의 모든 거부 | 메시 재사용; 거부마다 그 말·코드·경로, 메시 단계 전에는 아무것도 시작 안 함, 그 뒤에는 풀이 없음 | 충족; `mode_count` "six"의 엔진 코드는 등록한 `E-DOMAIN`·`E-CONTRACT`가 아닌 `E-UNIT-UNKNOWN` | 같음 |
 | K1–K9 (화면) | 구조·고유진동수 모듈, 세션, 복구, 비교를 경로의 기록으로 | 추가·제거와 전환이 문서를 지킴; 버전 2 다이제스트 같고 이전 Studio는 거부; 표면은 기록의 것; 영어·한국어 말 | 15/15 | `studio_model3d_structure.cjs`, `studio_model3d_modes.cjs` |
