@@ -956,7 +956,7 @@ workflow and fails when this page and the documentation disagree in either direc
 ### [transient_eddy_current.md](../packages/galerkin/transient_eddy_current.md)
 
 - **Item** ([Validation](../packages/galerkin/transient_eddy_current.md#validation)): Id: T4; Case: Axisymmetric cylinder `r < a = 0.01 m`, flux step `A_phi(a) = B₀a/2`, against the `J₁` series (2,000 terms) at 0.2 tau; Gate: max nodal error ≤ 1e-3 of `B₀a/2` at n_r = 32; order 32 → 64 ≥ 1.8; Measured: 3.6e-5, 1.4e-5; **order 1.36: registered, not met**
-  - **Cause:** "the cause near the axis is not determined"
+  - **Cause:** "the cause of the slow order is not determined"
   - **Next action:** not documented
   - **Impact:** 2D transient eddy currents (time domain): not established: "order 32 → 64 ≥ 1.8"
 

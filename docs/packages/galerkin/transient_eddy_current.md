@@ -106,12 +106,14 @@ The cases, closed forms and gates were registered before the code. Linux contain
 | T15 | Zero sources and walls stay at exactly zero | 0 | met |
 | T16 | T6's bars with a constant 1 A after 20 ms, against `solve_eddy_current` at 0 Hz | ≤ 1e-6 | 1.1e-14 (A), 2.5e-14 (`e`): met |
 
-**T4, the cylinder order.** The error is small (3.6e-5 against the gate 1e-3) but its maximum sits in the first
-elements off the axis and falls only like `h` there (n_r = 16, 32, 64, 128: 1.3e-4, 3.5e-5, 1.4e-5, 6.5e-6), while at
-mid-radius it falls like `h²` and faster (1.0e-4, 2.3e-5, 4.2e-6, 3.4e-7). The time step is not the cause (the same
-values with 1,600 and 6,400 steps), and the steady state `A_phi = B₀ r/2` is reproduced to 1e-17. This diagnosis was
-made after the result (*post hoc*); the cause near the axis is not determined. The tests assert the met clauses and
-record the order; the assertion of the order is kept outside the test suite.
+**T4, the cylinder order.** The error is small (3.6e-5 against the gate 1e-3) but falls more slowly than `h²`, and
+more slowly still on finer meshes. With 1,600 steps the maximum over all nodes is 1.29e-4, 3.52e-5, 1.40e-5, 6.52e-6
+at n_r = 16, 32, 64, 128 (orders 1.87, 1.33, 1.10). It sits at r ≈ 0.63a–0.69a on the two coarse meshes and next to
+the axis (r ≈ 0.11a–0.13a) on the two fine ones. Away from the axis (r ≥ a/4) the maximum is 1.29e-4, 3.52e-5,
+1.20e-5, 5.66e-6, so the slow order is not confined to the axis. The time step is not the cause (the same values to
+three digits with 400, 1,600 and 6,400 steps), and the steady state `A_phi = B₀ r/2` is reproduced to 9e-16. This
+diagnosis was made after the result (*post hoc*); the cause of the slow order is not determined. The tests assert
+the met clauses and record the order; the assertion of the order is kept outside the test suite.
 
 ## Limits
 
@@ -119,5 +121,6 @@ record the order; the assertion of the order is kept outside the test suite.
 - Planar runs need flux walls; the return conductor `ground` of the time-harmonic solver is not offered yet.
 - No nonlinear (saturating) materials, motion or external circuits beyond one winding resistance per coil; winding
   losses are not part of `joule_power`.
-- The axisymmetric maximum nodal error converges only first order in the elements next to the axis (T4).
+- The axisymmetric maximum nodal error converges more slowly than second order, between orders 1.1 and 1.9 on the
+  meshes tried (T4).
 - Backward Euler is strongly dissipative at the step sizes that suit BDF2 (T11).
