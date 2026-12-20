@@ -1,0 +1,132 @@
+# 설계 최적화
+
+[English](../../../../../packages/simcase/optimization.md) | **한국어**
+
+[simcase 개요](overview.md)
+
+`simcase.optimize`는 모델 문서의 매개변수를 범위가 있는 설계 변수로, 실행 결과 `summary.json`의 값을
+목적과 제약으로 삼아 `scipy.optimize`로 탐색한다. 평가 하나하나는 보통 문서의 보통 실행이다. 곧 각
+변수의 잎을 바꾼 [sweep 점](sweep_point.md)을 공개 reader로 읽고 `simcase.run`으로 실행한다. 문서
+형식은 바뀌지 않는다. 최적화는 별도의 spec이 기술한다.
+
+```python
+from simcase import optimize
+
+result = optimize({
+    "model": "slab.json",
+    "variables": [{"name": "L", "path": "geometry.parameters.L.value",
+                   "lower": "1 mm", "upper": "50 mm", "start": "10 mm"}],
+    "objective": {"variable": "L", "goal": "minimize"},
+    "constraints": [{"result": "maximum_temperature", "lower": "350 K"}],
+})
+result.status                      # "converged"
+result.optimum["texts"]["L"]       # 문서에 쓴 최적값(mm)
+result.history                     # 모든 평가
+result.save("out")                 # optimization.json과 최적점의 model.json
+```
+
+```bash
+python -m simcase optimize spec.json              # 보고. 종료 코드 0 수렴, 1 미수렴, 2 거부
+python -m simcase optimize spec.json --json -o out
+```
+
+[MCP 서버](mcp_server.md)는 같은 일을 도구 `simcase_optimize`로 제공한다.
+
+## spec
+
+| 키 | 값 |
+|---|---|
+| `model` | 모델 문서. 경로(spec이 파일이면 spec 파일 기준), 또는 Python에서 `optimize(spec, model=...)`로 넘긴 문서 dict나 `Document` |
+| `variables` | `{"name", "path", "lower", "upper", "start"}`의 목록 |
+| `objective` | `{"variable": 이름}`, `{"result": 경로}` 또는 `{"result": 경로, "target": 양}`. `goal`은 `minimize`(기본) 또는 `maximize` |
+| `constraints` | 선택. `{"result": 경로, "lower" 또는 "upper": 양}`의 목록 |
+| `method` | `COBYLA`(기본), `SLSQP`, `Nelder-Mead`(제약 없음) |
+| `max_evaluations` | 최대 실행 수(기본 100) |
+| `tolerance` | 척도화 좌표의 멈춤 허용치(기본 1e-6) |
+
+- **변수의 `path`**는 [`sweep_point`](sweep_point.md)가 받는 것이다. 버전 1 형상 매개변수
+  (`geometry.parameters.<이름>.value`)나 physics 항목의 양 하나(`physics.heat1.thermal_conductivity`)다.
+  평면 형상 블록의 치수(`geometry.domain.xmax`)와 재료 값(`materials.<이름>.<속성>`)은 이름을 밝혀
+  거부한다. 치수에는 버전 1 매개변수를 주거나, 값을 physics 항목에 쓴다.
+- **범위와 `start`**는 한 단위로 쓴, 잎의 양에 맞는 양 문자열이다(`"1 mm"`, `"0.05 m"`). 두 범위 모두
+  필요하고 유한해야 한다. `start`의 기본값은 문서 자신의 값이고, 범위 안에 있어야 한다. 설계점은
+  범위의 단위로, reader가 정확한 값으로 다시 읽는 가장 짧은 문자열로 쓴다.
+- **결과 경로**는 실행 `summary.json`의 점 구분 경로이며, 그 항목은 스칼라 하나 `{"value", "unit"}`
+  (단위 없는 값이면 맨 숫자)이다. 예: `maximum_temperature`, `balance.maximum_displacement`. 범위와
+  목표는 그 항목의 양에 맞는 단위의 양 문자열이다. 한 단위가 값이 다른 양 여럿에 맞으면(`degC` 같은
+  offset 단위) `"quantity"`로 양을 밝힌다.
+- **목표(target)** 목적은 ((값 − 목표) / |목표|)²를 최소화한다.
+
+## 탐색 방식
+
+변수는 SI에서 정확히 범위 사이 [0, 1]로 척도화한다. mm로 쓴 모델과 m로 쓴 같은 모델은 비트 단위로
+똑같이 탐색된다. 점 하나는 한 번만 실행한다. 드라이버가 실행한 점을 모두 기억한다. COBYLA와
+SLSQP가 제약을 받고, SLSQP는 척도화 좌표에서 유한차분(scipy 기본 간격)을 쓴다. 어느 방법도 난수를
+쓰지 않고 드라이버도 쓰지 않으므로 탐색은 그대로 되풀이된다. 엔진 기울기는 없다.
+
+## 결과
+
+| 필드 | 뜻 |
+|---|---|
+| `status` | `converged`; `not_converged`(실행 예산을 다 썼거나 scipy가 성공을 알리지 않음); `infeasible`(제약을 만족하는 평가점이 없음); `run_failed`(실행이 예외를 냄. 탐색은 거기서 멈춤) |
+| `message` | 이유. scipy 메시지, 예산, 또는 실패한 평가와 그 오류 |
+| `optimum` | 제약을 만족하는 가장 좋은 평가점: `variables`(SI), `texts`(쓴 그대로), `objective`, `constraints`, `document`. 없으면 None |
+| `history` | 모든 실행: `index`, `scaled`, `variables`, `texts`, `objective`, `constraints`, `feasible`, `status`(`ok` 또는 `failed`), `error` |
+| `scipy` | scipy 호출의 `success`, `status`, `message`, `nit` |
+
+제약 위반이 그 범위 크기의 1e-9 이하(범위가 0이면 1의 1e-9 이하)면 제약을 만족한다. 예외를 낸 실행은
+오류와 함께 기록되고 탐색은 `run_failed`로 멈춘다. 벌점 값으로 바꾸지 않는다.
+
+`OptimizationError`(`DocumentError`)는 실행 전에 다음을 거부한다.
+
+- 범위가 둘 다 있지 않거나 무한인 변수
+- 두 단위로 쓰거나 다른 양의 단위로 쓴 범위
+- `upper`보다 작지 않은 `lower`, 범위 밖의 `start`
+- `sweep_point`가 거부하거나 아무것도 가리키지 않는 경로
+- 모르는 방법, 제약이 있는 Nelder–Mead
+- 모르는 spec 키, 겹친 변수 이름, 변수를 가리키지 않는 목적
+- 1보다 작은 예산
+
+첫 실행에서는 `summary.json`에 없거나 스칼라 하나가 아닌 결과 경로(`mesh`,
+`field_shapes.temperature`)와 다른 단위의 범위를 거부한다.
+
+## 검증
+
+[`tests/simcase/test_optimize.py`](../../../../../../tests/simcase/test_optimize.py)가 닫힌 해와 비교한다.
+
+- **열 평판**: 버전 1 형상 `xmax = L`, k = 50 W/(m K), 왼쪽 300 K, 오른쪽으로 1e5 W/m² 유입. 여기서
+  선형 요소는 정확하다(T_max = 300 K + qL/k).
+  - T_max ≥ 350 K에서 L 최소화(COBYLA, SLSQP)와 T_max ≤ 350 K에서 L 최대화는 둘 다
+    L = k·50 K/q = 25 mm를 1e-4 안에서 준다.
+  - T_max ≤ 350 K에서 L 최소화는 하한 1 mm에서 끝난다.
+  - 범위를 m로 쓰면 이력이 비트 단위로 같다.
+- **전도도 목표**: 같은 평판 L = 10 mm에서 T_max = 330 K는 k = qL/30 K = 33.33 W/(m K)를 1e-4 안에서
+  준다(Nelder–Mead, COBYLA).
+- **처짐 한도에서 외팔보 두께**: 평면 응력, L = 100 mm, E = 200 GPa, ν = 0.3, 윗면 견인력 −1e5 Pa,
+  요소 0.5 mm, 처짐 ≤ 0.6 mm.
+  - 최적값 4.987 mm는 같은 유한요소 모델에 대한 Brent 근과 1e-3 안에서 같다.
+  - Euler–Bernoulli (3pL⁴/(2Eδ))^(1/3) = 5 mm보다 0.26 % 작다. 시험은 전단과 이산화를 위해 1 %를
+    허용한다.
+- **되풀이**: 같은 프로세스에서 다시 실행해도, 새 프로세스에서 실행해도 이력이 비트 단위로 같다.
+- **거부와 실패**: 위의 거부 각각, reader가 거부하는 설계점, 예외를 내는 실행기, 다 쓴 예산,
+  scipy가 성공을 알리지 않는 경우.
+
+## 한계
+
+- **설계점마다 메시를 새로 만든다.** 유한요소 답이 정확하지 않은 문제에서는 요소 수가 바뀔 때 결과가
+  작은 계단으로 움직인다. 외팔보에서는 상대 약 2e-4다. 그런 결과에서 유한차분 간격(SLSQP)은 일찍
+  멈출 수 있다. 그때 결과는 scipy 메시지와 함께 `not_converged`이고, `converged`가 아니다. 그런
+  경우에는 COBYLA를 쓰고 `status`를 확인한다.
+- **설계점의 메시 생성이 느릴 수 있다.** 치수가 아주 작아질 수 있는 범위는 메시 생성을 매우 느리게
+  만들 수 있다. 요소 1 mm로 폭 1e-6 mm인 평판은 60 s 안에 메시 생성을 마치지 못했고, 1e-9 mm는 메시
+  생성기가 이름을 밝혀 거부한다. 드라이버에는 자체 시간 한도가 없으므로 모델이 메시를 만드는 범위를
+  고른다. [MCP 서버](mcp_server.md)의 실행 시간 한도는 그런 호출을 멈춘다.
+- **평가 하나가 실행 하나다.** 외팔보는 약 21회 실행(10 s), 평판 사례는 4–34회(1 s 미만)다.
+- 제공하지 않는 것:
+  - 재료 값 변수(값을 physics 항목에 쓴다)
+  - 연결된 변수(변수 하나가 잎 둘에 들어감)
+  - 여러 목적
+  - 병렬 실행
+  - 엔진 기울기
+  - `summary.json` 스칼라 밖의 결과
+- 방법은 scipy 1.11 이후의 것이며, Linux에서 scipy 1.18.1로 시험했다.

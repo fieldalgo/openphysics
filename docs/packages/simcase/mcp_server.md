@@ -79,8 +79,10 @@ nothing more:
 | `simcase_example` | `name` (one of the examples) | `simcase example NAME` | nothing; reads no file |
 | `simcase_geometry` | `model`, `component` | `simcase geometry [--component=C] MODEL` | nothing |
 | `simcase_derive` | `result`, `requests`, `json` | `simcase derive [--json] RESULT REQUESTS` | section VTU files, each at its `output` relative to `RESULT` |
+| `simcase_optimize` | `spec`, `out`, `json` | `simcase optimize [--json] [--out=OUT] SPEC` | the output folder, only with `out` |
 
-`model`, `out`, `result` (a saved results folder) and `requests` (a JSON list of
+`model`, `out`, `spec` (a [design optimization](optimization.md) spec), `result` (a saved results
+folder) and `requests` (a JSON list of
 [derived-value requests](overview.md#derived-values-probes-integrals-fluxes-and-sections)) are
 paths relative to the workspace root; `json`, `strict`, `in_place` and `quiet` are booleans
 (default false); `out` and `component` may be null. Unknown arguments are refused. Before it
@@ -112,10 +114,11 @@ a sandbox for documents from people you do not trust.
   NUL bytes and paths that leave the root are refused before any process starts, with a
   message that names the root. The default output folder of `simcase_run`
   (`<model>_results` next to the model) is checked the same way, and so are the `result`
-  folder, the `requests` file and each section `output` of `simcase_derive`. simcase
+  folder, the `requests` file and each section `output` of `simcase_derive`, and the model file
+  a `simcase_optimize` spec names (relative to the spec; an absolute one is refused). simcase
   documents name no other files, so these checks cover what a call reads and writes.
-* **No option injection.** A `model`, `result` or `requests` that starts with `-` is passed
-  as `./<path>`, `out`
+* **No option injection.** A `model`, `spec`, `result` or `requests` that starts with `-` is
+  passed as `./<path>`, `out`
   and `component` as `--out=<value>` and `--component=<value>`, and an example name must
   be one of the examples. A `simcase` folder in the workspace cannot shadow the installed
   package (`-P`).
