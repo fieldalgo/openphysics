@@ -30,7 +30,7 @@
   "command": "python step_a_our_files.py CHECKOUT WORK; python step_b_read_our_files.py WORK READINGS.json; python make_records.py CHECKOUT WORK COMMIT CLEAN UTC ...",
   "path": "private research repository",
   "product_commit": "79eed8ce5b4e995811b2386c128a07a2d8d86f5d",
-  "sha256": "05350799a56dd68650a6e650e7d42038027846599d964763666a240e1f1f90bc"
+  "sha256": "1f7eed673c62658a8c2e1c68310aae3a187e95fb7a976d9500ce780a826b578c"
  },
  "inputs": {
   "canonical": "sha256 of C-ordered little-endian arrays: points, tetrahedra by elem_num_map, block index per tetrahedron, side sets as sorted rows of sorted node triples, sorted node sets, variables (S, N) and (S, T) in mesh order; meshio: tetra and element variables in its own concatenation order, first time step only",
