@@ -36,6 +36,15 @@ q_t = 1/2 sigma_t (Re e_t^T M_t Re e_t + Im e_t^T M_t Im e_t) / V_t
 무관하다. 전기 전도도는 그 풀이의 것이다(스칼라, 사면체마다 하나, 또는 모든 영역의 표). 풀이의 전도도 질량과 일치하는지
 확인한다. 권선 코일의 저항 손실은 메시 밖이라 들어가지 않는다.
 
+## 자속 밀도와 포트 임피던스
+
+`induction_flux_density_3d(eddy_current_result, *, current=None, electric_potential=None)`는 (T, 3)
+복소 자속 밀도(T)를 읽기 전용으로 돌려줍니다. 풀이의 열마다 있는 `magnetic_flux_density`(사면체마다
+상수)를 `induction_loss_density_3d`와 같은 포트 구동으로 겹치고, 공개 규약 `exp(-i omega t)`로 한 번
+바꾼 값입니다. `induction_port_impedance_3d(eddy_current_result)`는 (p, p) 복소 포트 임피던스(ohm)를
+같은 규약으로 읽기 전용으로 돌려줍니다: `R - i omega L`, 고체 도체가 먼저입니다. 둘 다
+`galerkin.eddy_current3d.EddyCurrent3DResult`가 아닌 입력은 거부합니다.
+
 ## 결합
 
 `solve_steady_induction_heat_3d(mesh, *, eddy_current_result, electrical_conductivity, thermal_conductivity,

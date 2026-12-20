@@ -20,7 +20,8 @@ from galerkin._conventions import to_public
 from galerkin.core.tets import tet_gradients
 from galerkin.eddy_current3d import StrandedCoil, port_coefficients, solve_eddy_current_3d
 from galerkin.induction_heating3d import (InductionConvergenceError, SteadyInductionHeat3DResult,
-                                          induction_loss_density_3d, solve_steady_induction_heat_3d,
+                                          induction_flux_density_3d, induction_loss_density_3d,
+                                          induction_port_impedance_3d, solve_steady_induction_heat_3d,
                                           solve_steady_temperature_induction_heat_3d)
 from galerkin.mesh3d import Mesh3D
 from galerkin.temperature_joule_heating import ConductivityModel
@@ -86,6 +87,30 @@ def test_single_column_needs_no_drive(xe1_level1):
     # the loss does not depend on the phase of a single port's phasor
     turned = induction_loss_density_3d(eddy, electrical_conductivity=sigma, current=[10.0j])
     assert np.max(abs(turned - ten)) <= 1e-12 * np.max(ten)
+
+
+def test_public_flux_density_and_port_impedance(xe1_level1):
+    """B of a port drive and Z, each converted once from the solve's exp(+j omega t) to exp(-i omega t)."""
+    mesh, _, _, eddy = xe1_level1
+    current = np.array([2.0 - 3.0j])
+    b = induction_flux_density_3d(eddy, current=current)
+    kernel = np.asarray(eddy.magnetic_flux_density)[:, :, :1] @ port_coefficients(eddy, currents=np.conj(current))
+    assert b.shape == (mesh.num_tets, 3) and b.dtype == complex and not b.flags.writeable
+    assert np.array_equal(b, np.conj(kernel))
+    # one excitation column: no drive is the unit current, and B is linear in the phasor
+    unit = induction_flux_density_3d(eddy, current=[1.0])
+    assert np.max(abs(induction_flux_density_3d(eddy) - unit)) <= 1e-12 * np.max(abs(unit))
+    assert np.max(abs(b - (2.0 - 3.0j) * unit)) <= 1e-12 * np.max(abs(b))
+    z = induction_port_impedance_3d(eddy)
+    assert z.shape == (1, 1) and not z.flags.writeable
+    assert np.array_equal(z, np.conj(np.asarray(eddy.impedance, dtype=complex)))
+    # passive and inductive under exp(-i omega t): Z = R - i omega L with R >= 0 and L > 0
+    assert z[0, 0].real >= 0 and z[0, 0].imag < 0
+    for function in (induction_flux_density_3d, induction_port_impedance_3d):
+        with pytest.raises(ValueError, match="EddyCurrent3DResult"):
+            function(object())
+    with pytest.raises(ValueError, match="one phasor per port"):
+        induction_flux_density_3d(eddy, current=[1.0, 2.0])
 
 
 def test_heat_balance_with_convection_and_flux(xe1_level1):
