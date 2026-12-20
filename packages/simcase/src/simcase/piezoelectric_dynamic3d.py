@@ -233,7 +233,7 @@ def _validate_common(doc, kind):
     for boundary in p.get("supports") or {}:
         m3._check_name(plan, comp, boundary, f"{path}.supports.{boundary}", "A support")
     if doc.si["study"] != {"type": "single"}:
-        _refuse(f'study: {kind} supports only {{"type": "single"}}', "study.type")
+        _refuse(f'study.type: {kind} supports only {{"type": "single"}}', "study.type")
     if doc.si["results"].get("plots"):
         _refuse(f"results.plots: {kind} is headless; plots=true is not supported", "results.plots")
     return name, p, path, plan, comp

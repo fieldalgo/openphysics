@@ -314,3 +314,22 @@ def test_the_check_answers_as_run_and_refuses_other_types():
                                  "terminal_electrode": "z1", "mode_count": 1}
     err = _refusal(lambda: check_piezoelectric_harmonic3d(other, back))
     assert err.code == "E-CONTRACT" and "piezoelectric.harmonic3d document" in str(err)
+
+
+# ----------------------------------------------------------------------------- RF, registered rows added after b4f4ae3
+
+@pytest.mark.parametrize("change,code,path", [
+    (lambda d: d.update(results={"plots": True}), "E-CONTRACT", "results.plots"),
+    (lambda d: d.update(study={"type": "sweep"}), "E-CONTRACT", "study.type"),
+    (lambda d: d["physics"]["drive"].update(frequency={"unit": "Hz", "values": []}), "E-DOMAIN",
+     "physics.drive.frequency"),
+    (lambda d: d["physics"]["drive"].update(prescribed_displacement={"z0": ["0 m", "0 m", "0 m"]}), "E-CONTRACT",
+     "physics.drive.prescribed_displacement"),
+    (lambda d: d["materials"]["pzt4"].pop("mass_density"), "E-PROPERTY-MISSING", "materials.pzt4.mass_density"),
+], ids=["plots", "study", "no-frequency", "prescribed_displacement", "no-mass-density"])
+def test_registered_document_refusals(change, code, path, no_solve):
+    data = admittance_doc()
+    change(data)
+    err = _refusal(lambda: Document.from_dict(data).validate())
+    assert (err.code, err.path) == (code, path)
+    assert str(err).count(path) == 1
