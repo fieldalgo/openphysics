@@ -4404,8 +4404,8 @@
    "complex": true,
    "domain": null,
    "band": null,
-   "places": ["api", "result"],
-   "description": {"en": "Magnetic field strength H (a B-H table as input; output).", "ko": "자기장 세기 H(입력은 B-H 표, 출력)."}
+   "places": ["document", "api", "result"],
+   "description": {"en": "Magnetic field strength H (a B-H table as input, in documents and the API; output).", "ko": "자기장 세기 H(입력은 문서와 API의 B-H 표, 출력)."}
   },
   "resonant_frequency": {
    "dimension": {"T": -1},

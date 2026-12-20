@@ -1912,6 +1912,8 @@ def test_p2_names_are_legal_with_their_unit_and_places():
         assert (units.quantity(name).unit, units.quantity(name).places) == ("1", ("result",)), name
     # simcase's piezoelectric.harmonic3d documents add admittance (a complex result): 468 and 618 until then.
     assert (units.quantity("admittance").unit, units.quantity("admittance").complex) == ("S", True)
+    # simcase's em.magnetostatics3d B-H tables add the document place of magnetic_field (the H column).
+    assert units.quantity("magnetic_field").places == ("document", "api", "result")
     assert len(units._ENTRIES) == 469 and len(names) == 619
 
 
