@@ -2698,6 +2698,7 @@
   "acoustic_pressure": "acoustic_pressure",
   "acoustic_wavenumber": "acoustic_wavenumber",
   "activation_energy": "activation_energy",
+  "admittance": "admittance",
   "air_wavelength": "air_wavelength",
   "ambient_convective_heat_rate": "convective_heat_rate",
   "ambient_convective_heat_rate_per_depth": "convective_heat_rate_per_depth",

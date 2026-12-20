@@ -2897,6 +2897,19 @@
    "hint": false,
    "description": {"en": "Effective electromechanical coupling factor of a mode, k_eff = sqrt(1 - (f_r/f_a)^2) from its resonance (short-circuit) and antiresonance (open-circuit) frequencies (output).", "ko": "모드의 유효 전기기계 결합계수 k_eff = sqrt(1 - (f_r/f_a)^2), 공진(단락)·반공진(개방) 주파수에서(출력)."}
   },
+  "admittance": {
+   "dimension": {"M": -1, "L": -2, "T": 3, "I": 2},
+   "unit": "S",
+   "menu": ["S"],
+   "kind": "ordinary",
+   "rank": ["scalar"],
+   "complex": true,
+   "domain": null,
+   "band": null,
+   "places": ["result"],
+   "hint": false,
+   "description": {"en": "Admittance of a driven electrode Y = I / V, I = -i omega Q the current into it (exp(-i omega t)) (output).", "ko": "구동 전극의 어드미턴스 Y = I / V, I = -i omega Q는 전극으로 들어가는 전류(exp(-i omega t))(출력)."}
+  },
   "modal_assurance_criterion": {
    "dimension": {},
    "unit": "1",

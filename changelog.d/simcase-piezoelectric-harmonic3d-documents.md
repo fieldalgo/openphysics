@@ -1,0 +1,9 @@
+# Added
+
+## English
+
+- `simcase`: **`piezoelectric.harmonic3d` documents: lossless harmonic response and admittance of a piezoelectric 3D component.** The kind `piezoelectric_dynamic3d` gains a second type, solved by `galerkin.piezoelectric3d.solve_piezoelectric_harmonic_3d` (P1 or P2) at 1 to 1000 frequencies. Inputs: electrode voltages, floating electrodes, optional supports, traction, gauge pressure, body force and surface charge. Results are the complex displacement, potential and reaction amplitudes and each electrode's charge. With exactly one driven electrode, its admittance `Y = I/V` (`I = -i omega Q`) and impedance `Z = 1/Y` are reported. Damping keys are refused by name (the engine is lossless). The engine's refusal at an undamped resonance is reported as `E-DOMAIN` at the frequency, with the engine's words. A run equals the direct engine call bit for bit. The charge per volt of a laterally rolled PZT-4 column matches the exact thickness-mode response below and above resonance to 2.4e-6 (P2) and 3.2e-4 (P1). Example `piezo_thickness_admittance`. [Piezoelectric harmonic documents](docs/packages/simcase/piezoelectric_harmonic3d.md).
+
+## 한국어
+
+- `simcase`: **`piezoelectric.harmonic3d` 문서: 압전 3D 구성 요소의 무손실 조화 응답과 어드미턴스.** 종류 `piezoelectric_dynamic3d`에 두 번째 타입이 생겼고, `galerkin.piezoelectric3d.solve_piezoelectric_harmonic_3d`(P1 또는 P2)로 주파수 1~1000개에서 풉니다. 입력: 전극 전압, 부유 전극, 선택 지지, 견인력, 게이지 압력, 체적력, 면전하. 결과는 복소 변위·전위·반력 진폭과 전극마다 전하입니다. 구동 전극이 정확히 하나면 그 어드미턴스 `Y = I/V`(`I = -i omega Q`)와 임피던스 `Z = 1/Y`를 보고합니다. 감쇠 키는 이름으로 거부합니다(엔진은 무손실). 감쇠 없는 공진에서의 엔진 거부는 엔진의 말과 함께 주파수의 `E-DOMAIN`으로 보고합니다. 실행은 엔진 직접 호출과 비트까지 같습니다. 옆을 롤러로 받친 PZT-4 기둥의 볼트당 전하는 공진 아래·위에서 정확한 두께 모드 응답과 2.4e-6(P2), 3.2e-4(P1) 안에서 맞습니다. 예제 `piezo_thickness_admittance`. [압전 조화 응답 문서](packages/simcase/piezoelectric_harmonic3d.md).

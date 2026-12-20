@@ -42,6 +42,8 @@
   `3d` 구성 요소 하나, 재료별 전체 압전 텐서, fixed·roller 지지, 전압 전극과 부유 전극
 - [압전 3D 구성 요소의 공진·반공진(`piezoelectric.modes3d`)](../packages/simcase/piezoelectric_modes3d.md):
   단자 전극 단락·개방, MAC로 확인한 짝, 짝마다 유효 결합, 무손실
+- [압전 3D 구성 요소의 조화 응답과 어드미턴스(`piezoelectric.harmonic3d`)](../packages/simcase/piezoelectric_harmonic3d.md):
+  주파수 목록에서 무손실 응답, 구동 전극의 어드미턴스·임피던스
 - [3D 구성 요소의 하중 아래 정적 응력(`mechanics.elasticity3d`)](../packages/simcase/mechanics_elasticity3d.md):
   `3d` 구성 요소 하나, 재료별 E·ν, fixed·roller 지지, 견인력, 게이지 압력, 체적력
 - [하중 경로를 따른 3D 구성 요소의 J2 소성(`mechanics.plasticity3d`)](../packages/simcase/mechanics_plasticity3d.md):

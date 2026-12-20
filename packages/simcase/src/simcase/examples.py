@@ -275,5 +275,6 @@ EXAMPLES.update(plasticity_bar_cycle=PLASTICITY_BAR_CYCLE, hyperelastic_block_st
                 contact_sphere_on_block=CONTACT_SPHERE_ON_BLOCK)
 from .em_induction_heating3d_examples import INDUCTION_ROD_IN_SOLENOID
 EXAMPLES.update(induction_rod_in_solenoid=INDUCTION_ROD_IN_SOLENOID)
-from .piezoelectric_dynamic3d_examples import PIEZO_THICKNESS_RESONATOR
-EXAMPLES.update(piezo_thickness_resonator=PIEZO_THICKNESS_RESONATOR)
+from .piezoelectric_dynamic3d_examples import PIEZO_THICKNESS_ADMITTANCE, PIEZO_THICKNESS_RESONATOR
+EXAMPLES.update(piezo_thickness_resonator=PIEZO_THICKNESS_RESONATOR,
+                piezo_thickness_admittance=PIEZO_THICKNESS_ADMITTANCE)
