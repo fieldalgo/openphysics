@@ -98,9 +98,9 @@ def runs(monkeypatch):
     count = {"n": 0}
     real = driver._run_point
 
-    def counted(point):
+    def counted(point, *args):
         count["n"] += 1
-        return real(point)
+        return real(point, *args)
     monkeypatch.setattr(driver, "_run_point", counted)
     return count
 
@@ -405,3 +405,63 @@ def test_the_public_names():
     assert {"optimize", "OptimizationResult", "OptimizationError"} <= set(simcase.__all__)
     assert optimize is driver.optimize and simcase.optimize is driver.optimize
     assert driver.METHODS == ("COBYLA", "SLSQP", "Nelder-Mead")
+
+
+# -- the node limit of a design point (follow-up registration, item 2) -------------------------------
+
+TINY_L = dict(L_VAR, lower="1e-6 mm", start="1e-6 mm")
+K_SPEC_FOR_LIMITS = {"variables": [{"name": "k", "path": "physics.heat1.thermal_conductivity",
+                                    "lower": "10 W/(m K)", "upper": "200 W/(m K)", "start": "50 W/(m K)"}],
+                     "objective": {"result": "maximum_temperature", "target": "330 K"}, "max_evaluations": 2}
+O1_CHILD = """
+import json, sys, time
+sys.path[:0] = sys.argv[1:]
+import test_optimize as t
+from simcase import optimize
+start = time.perf_counter()
+result = optimize(t.length_spec({"upper": "350 K"}, variable=t.TINY_L), model=t.SLAB)
+print(json.dumps({"status": result.status, "history": result.history, "wall": time.perf_counter() - start}))
+"""
+
+
+@pytest.mark.slow
+def test_o1_a_vanishing_width_is_refused_by_the_node_limit():
+    """O1: a 1e-6 mm wide slab with 1 mm elements meshes ever more boundary vertices per round; the
+    default node limit ends that point with MeshLimitError within 120 s. A child process with a 300 s
+    timeout turns a regression into a failure instead of a hang."""
+    here = str(Path(__file__).resolve().parent)
+    child = subprocess.run([sys.executable, "-c", O1_CHILD, here, *sys.path], capture_output=True, text=True,
+                           timeout=300, check=False)
+    assert child.returncode == 0, child.stderr[-2000:]
+    out = json.loads(child.stdout.strip().splitlines()[-1])
+    assert out["status"] == "run_failed"
+    assert len(out["history"]) == 1
+    assert "MeshLimitError" in out["history"][0]["error"]
+    assert f"max_nodes={driver.MAX_NODES}" in out["history"][0]["error"]
+    assert out["wall"] <= 120
+
+
+@pytest.mark.parametrize("value", [0, -5, 2.0, True, "50000"])
+def test_o3_max_nodes_is_checked_before_any_run(value, runs):
+    with pytest.raises(OptimizationError, match="max_nodes"):
+        optimize(length_spec({"upper": "350 K"}, max_nodes=value), model=SLAB)
+    assert runs["n"] == 0
+
+
+def test_o3_the_limit_reaches_region_models_only(monkeypatch):
+    seen = []
+    from simcase import runner
+    real = runner.run
+
+    def spy(doc, *args, **kwargs):
+        seen.append(kwargs.get("max_nodes"))
+        return real(doc, *args, **kwargs)
+    monkeypatch.setattr("simcase.run", spy)
+    optimize(length_spec({"upper": "350 K"}, max_evaluations=2), model=SLAB)
+    optimize(length_spec({"upper": "350 K"}, max_evaluations=2, max_nodes=None), model=SLAB)
+    optimize(length_spec({"upper": "350 K"}, max_evaluations=2, max_nodes=1234), model=SLAB)
+    optimize(K_SPEC_FOR_LIMITS, model=FLAT_SLAB)
+    assert seen[:2] == [driver.MAX_NODES] * 2
+    assert seen[2:4] == [None, None]
+    assert seen[4:6] == [1234, 1234]
+    assert set(seen[6:]) == {None}
