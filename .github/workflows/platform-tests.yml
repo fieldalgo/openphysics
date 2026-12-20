@@ -102,6 +102,24 @@ jobs:
           OPENPHYSICS_CROSSCHECK_DIR: .validation/crosscheck
           PYTHONPATH: ${{ github.workspace }}/tools/shards
         run: python -m pytest -q -ra -m "not slow" -p openphysics_shard --shard ${{ matrix.part }}/8 --junitxml=.validation/platform-tests-${{ matrix.part }}.xml
+      # Part 1 only, report only. The simcase MCP server's tests on their own (the SDK, and on Windows
+      # pywin32, come from the pins above), so their result does not depend on which shard holds them.
+      - name: simcase MCP server tests (part 1, report only)
+        if: ${{ !cancelled() && steps.install.outcome == 'success' && matrix.part == 1 }}
+        continue-on-error: true
+        run: python -m pytest -q -ra tests/simcase/test_mcp_server.py --junitxml=.validation/mcp-server.xml
+      # Part 1 only, report only. This environment against the license inventory: on Windows it holds
+      # pywin32 and pywin32-ctypes, which no other job audits. The summary lists the native files of torch,
+      # jaxlib, ml-dtypes and pandas as known, not reviewed off Linux (pending decision); any other error
+      # is new and marks this step failed without failing the job.
+      - name: License check of this environment (part 1, report only)
+        if: ${{ !cancelled() && steps.install.outcome == 'success' && matrix.part == 1 }}
+        continue-on-error: true
+        run: |
+          status=0
+          python tools/check_licenses.py --report .validation/licenses-platform.json 2> .validation/licenses-platform.txt || status=$?
+          cat .validation/licenses-platform.txt
+          python tools/license_report_summary.py .validation/licenses-platform.txt --status "$status" >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         if: always()
         with:
