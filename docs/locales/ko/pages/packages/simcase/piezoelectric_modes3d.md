@@ -10,7 +10,8 @@
 `piezoelectric_dynamic3d`의 타입입니다. 기하, 메시 경로, 경계 이름, 지지(`"fixed"`, `"roller"`)는
 [`piezoelectric.static3d`](piezoelectric_static3d.md)와 같습니다. 각 풀이는
 [`galerkin.piezoelectric3d.solve_piezoelectric_modes_3d`](../galerkin/piezoelectric3d.md)이고 1차 또는 2차
-사면체를 씁니다. Studio는 이 타입을 열지 않습니다.
+사면체를 씁니다. Studio의 3D 보기가 이 타입을 설정하고 실행하고 보여 줍니다
+([Studio 3D](studio_3d.md#자기와-압전-종류)).
 
 예제 [`examples/simcase/piezo_thickness_resonator.json`](../../../../../../examples/simcase/piezo_thickness_resonator.json)은
 0.0625 × 0.0625 × 1 mm PZT-4 기둥입니다. `z`로 분극되고, 네 옆면에 롤러(일축 변형), `z`로 자유, `z0` 접지,

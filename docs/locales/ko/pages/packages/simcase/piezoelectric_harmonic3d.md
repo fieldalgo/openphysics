@@ -10,7 +10,8 @@
 `piezoelectric_dynamic3d`의 두 번째 타입이며 [`piezoelectric.modes3d`](piezoelectric_modes3d.md)와 함께 있습니다.
 기하, 메시 경로, 경계 이름, 지지, 전극, 하중은 [`piezoelectric.static3d`](piezoelectric_static3d.md)와 같습니다.
 풀이는 [`galerkin.piezoelectric3d.solve_piezoelectric_harmonic_3d`](../galerkin/piezoelectric3d.md)이고 1차 또는 2차
-사면체를 씁니다. Studio는 이 타입을 열지 않습니다.
+사면체를 씁니다. Studio의 3D 보기가 이 타입을 설정하고 실행하고 보여 줍니다
+([Studio 3D](studio_3d.md#자기와-압전-종류)).
 
 예제 [`examples/simcase/piezo_thickness_admittance.json`](../../../../../../examples/simcase/piezo_thickness_admittance.json)은
 모드 예제의 기둥(PZT-4, 0.0625 × 0.0625 × 1 mm, 옆면 롤러, `z`로 자유)에 `z0` 0 V, `z1` 1 V를 주고 0.5, 1, 1.5,

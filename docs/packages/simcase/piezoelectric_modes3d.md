@@ -11,7 +11,8 @@ factor `k_eff = sqrt(1 - (f_r / f_a)^2)` of each pair. It is the type of the kin
 Geometry, mesh routes, boundary names and supports (`"fixed"`, `"roller"`) are those of
 [`piezoelectric.static3d`](piezoelectric_static3d.md). Each solve is
 [`galerkin.piezoelectric3d.solve_piezoelectric_modes_3d`](../galerkin/piezoelectric3d.md), on linear or quadratic
-tetrahedra. Studio does not open this type.
+tetrahedra. Studio's 3D view sets, runs and shows this type
+([Studio 3D](studio_3d.md#magnetic-and-piezoelectric-kinds)).
 
 The example [`examples/simcase/piezo_thickness_resonator.json`](../../../examples/simcase/piezo_thickness_resonator.json)
 is a column of PZT-4, 0.0625 × 0.0625 × 1 mm, poled along `z`, with rollers on its four sides (uniaxial strain),
