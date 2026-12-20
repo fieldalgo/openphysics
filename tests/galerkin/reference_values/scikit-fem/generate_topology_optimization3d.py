@@ -4,7 +4,8 @@
 
     python tests/galerkin/reference_values/scikit-fem/generate_topology_optimization3d.py OUTPUT_DIRECTORY
 
-writes topology_optimization3d_fixed_density.json (openphysics.reference-values/1): the compliance
+writes topology_optimization3d_fixed_density.json (openphysics.reference-values/1) and its NPZ payload
+topology_optimization3d_fixed_density.npz (written with fixed zip timestamps, uncompressed): the compliance
 C = F . u and the element sensitivities dC/drho_e = -E'(rho_e) u_e^T k_e u_e (k_e at unit Young's modulus)
 of a cantilever 3 m x 1 m x 0.5 m with a fixed nonuniform density, SIMP p = 3, E_0 = 200e9 Pa,
 E_min = 1e-9 E_0, nu = 0.3, clamped on x = 0 and loaded by the traction (0, -1e6, 0) Pa on x = 3.
@@ -22,8 +23,10 @@ import json
 import platform
 import resource
 import subprocess
+import io
 import sys
 import time
+import zipfile
 from datetime import datetime, timezone
 from itertools import permutations
 from pathlib import Path
@@ -134,10 +137,14 @@ def values_digest(arrays):
     return digest.hexdigest()
 
 
-def spec(name, unit, array):
-    array = np.ascontiguousarray(array)
-    return {"name": name, "unit": unit, "dtype": array.dtype.str, "shape": list(array.shape),
-            "data": array.ravel().tolist()}
+def write_npz(path, arrays):
+    """An uncompressed NPZ archive whose bytes depend on the arrays only (fixed member timestamps)."""
+    with zipfile.ZipFile(path, "w", zipfile.ZIP_STORED) as archive:
+        for name, array in sorted(arrays.items()):
+            buffer = io.BytesIO()
+            np.lib.format.write_array(buffer, np.ascontiguousarray(array), allow_pickle=False)
+            archive.writestr(zipfile.ZipInfo(f"{name}.npy", date_time=(1980, 1, 1, 0, 0, 0)), buffer.getvalue())
+    return hashlib.sha256(Path(path).read_bytes()).hexdigest()
 
 
 def git(*args):
@@ -150,10 +157,10 @@ def main(out):
     t0 = time.time()
     r = compute()
     wall = time.time() - t0
-    arrays = {"compliance": np.array([r["compliance"]]), "compliance_sensitivity": r["sensitivity"],
-              "filtered_density": r["rho"]}
-    units = {"compliance": "J", "compliance_sensitivity": "J", "filtered_density": "1"}
+    arrays = {"compliance": np.array([r["compliance"]]), "compliance_sensitivity": r["sensitivity"]}
     vsha = values_digest(arrays)
+    payload = out/"topology_optimization3d_fixed_density.npz"
+    payload_sha = write_npz(payload, arrays)
     inputs = {"case": "3D cantilever 3 m x 1 m x 0.5 m at a fixed density, P1 tetrahedra",
               "mesh": {"rule": "Kuhn subdivision of 24 x 8 x 4 cubes, 6 tetrahedra per cube (box_mesh order)",
                        "nodes": int(len(r["nodes"])), "tetrahedra": int(len(r["tets"])),
@@ -164,7 +171,7 @@ def main(out):
               "supports": "every displacement component zero on x = 0",
               "load": "traction (0, -1e6, 0) Pa on the x = 3 face",
               "values": "compliance F . u (J); element sensitivities -E'(rho_e) u_e^T k_e u_e (J), element order "
-                        "of the mesh rule; the density at each centroid"}
+                        "of the mesh rule"}
     record = {
         "schema": "openphysics.reference-values/1",
         "case": "topology_optimization3d_fixed_density",
@@ -211,7 +218,7 @@ def main(out):
                                  f"{r['facets']} loaded facets, {r['clamped_dofs']} clamped DOFs"],
         "failed_or_discarded": [],
         "not_run": ["macOS and Windows", "a repeated run for bitwise determinism"],
-        "values": [spec(name, units[name], a) for name, a in sorted(arrays.items())],
+        "payload": {"file": payload.name, "format": "npz", "file_sha256": payload_sha, "arrays": sorted(arrays)},
         "values_sha256": vsha,
         "content_sha256": hashlib.sha256(canonical_json({"inputs": inputs, "values_sha256": vsha})).hexdigest(),
         "consumers": [CONSUMER],
