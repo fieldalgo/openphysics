@@ -24,13 +24,14 @@ from .core import kernels
 from .core.checks import finite_scalar, one_of, positive_integer, positive_real, readonly_copy, real_array
 from .core.materials import evaluate_conductivity
 from .core.tets import tet_gradients as _tet_gradients
-from .eddy_current3d import EddyCurrent3DResult, port_coefficients, solve_eddy_current_3d
+from .eddy_current3d import EddyCurrent3DResult, electric_field_at_centroids, port_coefficients, solve_eddy_current_3d
 from .mesh3d import Mesh3D
 from .temperature_joule_heating import ConductivityModel, JouleConvergenceError
 from .thermal3d import SteadyHeat3DResult, solve_steady_heat_3d
 
 __all__ = ["InductionConvergenceError", "SteadyInductionHeat3DResult", "SteadyInductionIteration3D",
-           "SteadyTemperatureInductionHeat3DResult", "induction_flux_density_3d", "induction_loss_density_3d",
+           "SteadyTemperatureInductionHeat3DResult", "induction_current_density_3d", "induction_flux_density_3d",
+           "induction_loss_density_3d",
            "induction_port_impedance_3d", "solve_steady_induction_heat_3d", "solve_steady_temperature_induction_heat_3d"]
 
 _UNITS = {"loss_density": "W/m^3", "induced_power": "W", "region_power": "W", "generated_heat_rate": "W",
@@ -213,6 +214,24 @@ def induction_flux_density_3d(eddy_current_result, *, current=None, electric_pot
     b = _drive(eddy_current_result, current, electric_potential,
                columns_of=np.asarray(eddy_current_result.magnetic_flux_density))
     return readonly_copy(to_public(b))
+
+
+def induction_current_density_3d(eddy_current_result, *, electrical_conductivity, current=None,
+                                 electric_potential=None):
+    """Induced and conduction current density sigma E at every tetrahedron centroid, (T, 3) complex A/m^2
+    (read-only), exp(-i omega t).
+
+    eddy_current_result, electrical_conductivity, current and electric_potential as ``induction_loss_density_3d``
+    (the conductivity is checked against the solve's). E is the result's per-column field at the centroids
+    (``electric_field_at_centroids``) under the port drive; 0 where sigma = 0. A stranded coil's own current is not
+    included.
+    """
+    if not isinstance(eddy_current_result, EddyCurrent3DResult):
+        raise ValueError("eddy_current_result must be a galerkin.eddy_current3d.EddyCurrent3DResult")
+    sigma = _checked_sigma(eddy_current_result, electrical_conductivity)
+    e = _drive(eddy_current_result, current, electric_potential,
+               columns_of=np.asarray(electric_field_at_centroids(eddy_current_result)))
+    return readonly_copy(to_public(sigma[:, None] * e))
 
 
 def induction_port_impedance_3d(eddy_current_result):
