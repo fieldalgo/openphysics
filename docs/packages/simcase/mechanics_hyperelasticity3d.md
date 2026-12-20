@@ -159,7 +159,7 @@ same day. Tests: `tests/simcase/test_mechanics_hyperelasticity3d.py` (57 tests, 
 | H-A2 | the same with `ogden`, against P_i = Σ μ_p λ_i^(a_p − 1) − M/λ_i + λ ln J/λ_i | ≤ 1e-10 | 3.4e-13 |
 | H-L1 | `mooney_rivlin` r = 0, and one Ogden term (1, 2), against no `model` (displacement) | ≤ 1e-12; ≤ 1e-9 | 0 (identical); 1.7e-16 |
 | — | documents without `model`: every array and the summary of 26 runs against the code before the key | SHA-256 equal | 26/26, with the Haswell and SkylakeX OpenBLAS kernels |
-| — | `simcase fix` writes `"c01_fraction": "0.3"` as `0.3` (the fixed document runs bit-identical); `simcase explain` lists `c01_fraction` and each term's `weight` and `exponent` (not `model.type`: explain lists quantity inputs only) | | met |
+| — | `simcase fix` writes `"c01_fraction": "0.3"` as `0.3` (the fixed document runs bit-identical); `simcase explain` lists `c01_fraction` and each term's `weight` and `exponent` (not `model.type`: explain listed quantity inputs only; since 2026-12-20 it lists enum inputs too, `model.type` among them) | | met |
 
 ## Limitations
 

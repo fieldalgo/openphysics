@@ -190,6 +190,7 @@ def explain_rows(result) -> list[dict]:
     from .reader import display_path, split_path
     from .resolve import _MISSING, _lookup
     rows = [{"path": path, **entry, "default": False} for path, entry in result.inputs.items()]
+    rows += _enum_rows(result, set(result.inputs))
     for d in result.defaults_applied:
         segments = split_path(d["path"])
         slot = result.table.match(segments, result.tree)
@@ -204,6 +205,34 @@ def explain_rows(result) -> list[dict]:
     return rows
 
 
+def _enum_rows(result, listed) -> list[dict]:
+    """One row per authored input whose slot is an enum (a physics type, a support, ``model.type``,
+    ``element_order``, …), in document order: its value as written, ``kind`` "enum"."""
+    from .reader import display_path
+    rows = []
+
+    def walk(node, segments):
+        if isinstance(node, dict):
+            for key, value in node.items():
+                walk(value, segments + [key])
+            return
+        if isinstance(node, list) and any(isinstance(v, (dict, list)) for v in node):
+            for i, value in enumerate(node):
+                walk(value, segments + [i])
+            return
+        if not segments or isinstance(node, list):
+            return
+        path = display_path(segments)
+        if path in listed or not any(s.get("kind") == "enum" for s in result.table.match(segments, result.tree)):
+            return
+        rows.append({"path": path, "authored": node, "value": node, "kind": "enum",
+                     "default": False})
+
+    if result.table is not None and isinstance(result.tree, dict):
+        walk(result.tree, [])
+    return rows
+
+
 def _explain_text(row: dict) -> str:
     value = row.get("value")
     unit = row.get("unit")
@@ -212,6 +241,8 @@ def _explain_text(row: dict) -> str:
         return f"{row['path']}: default {json.dumps(row['default_value'], default=str)} = {shown}  ({row['reason']})"
     authored = row["authored"]
     written = authored if isinstance(authored, str) else json.dumps(authored, default=str)
+    if row.get("kind") == "enum":                   # a choice among names: its value as written, nothing to convert
+        return f"{row['path']}: {written}"
     extra = f"  (length_unit {row['length_unit']})" if row.get("length_unit") else ""
     return f"{row['path']}: {written} = {shown}{extra}"
 
