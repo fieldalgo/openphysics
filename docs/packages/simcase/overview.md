@@ -18,6 +18,7 @@ python -m simcase example soi_strip > model.json
 python -m simcase validate model.json
 python -m simcase run model.json                          # -> model_results/
 python -m simcase geometry model.json                     # the region complex of a version 1 geometry block
+python -m simcase derive model_results requests.json      # derived values of a saved result
 ```
 
 The package and CLI are named `simcase`. The JSON version field is `"openphysics": "0.3"`; it is
@@ -725,6 +726,76 @@ polygon, polyhedron and quadratic cells, and damaged data are refused by name. W
 meshio's own reader reorders them. `simcase.export.write_vtu(data, path)` writes what `read_vtu` read as
 `export_fields` writes (meshio, zlib, the FieldData block; needs `simcase[export]`), so an export read and
 written again has the same bytes.
+
+### Derived values: probes, integrals, fluxes and sections
+
+A document can ask for derived values of its result under `results.derived`: a list of named requests, each
+with a `type` of `probe`, `integral`, `average`, `maximum`, `minimum`, `flux` or `section`. Lengths are
+quantity strings in any length unit, or numbers in metres.
+
+```json
+"results": {
+  "save_fields": true,
+  "derived": [
+    {"name": "T_heater", "type": "probe", "field": "temperature", "points": [["20 mm", "8 mm"]]},
+    {"name": "T_plate", "type": "average", "field": "temperature", "regions": ["plate"]},
+    {"name": "heater_out", "type": "flux", "field": "heat_flux", "region_boundary": "heater"},
+    {"name": "mid", "type": "flux", "field": "heat_flux", "plane": {"point": ["0 m", "4 mm"], "normal": [0, -1]}}
+  ]
+}
+```
+
+After saving, the run evaluates the requests on the saved `fields.npz` and `summary.json`. It writes each
+value with its SI unit into `summary.json` under `derived` (an integral's unit is the field's times m^d,
+with `/m` cancelled, so the integral of `W/m^3` over a volume is `W`). The `run` command prints them too.
+`simcase derive RESULTS requests.json [--json]` evaluates a JSON list of the same requests on a saved
+results folder. The MCP server's `simcase_derive` tool runs that command. `simcase.derived.evaluate(path,
+requests)` is the Python API: requests in SI, as `simcase.derived.resolve_requests` gives them.
+
+The requests work on every saved layout whose `fields.npz` has `node_coordinates` with `triangles` (3 or 6
+nodes) or `tetrahedra` (4 or 10 nodes). A field is a nodal P1/P2 array or a cell array (constant per
+element). Regions are the saved `triangle_regions` / `tetrahedron_regions`.
+
+- `probe` (`points`): a nodal field interpolated in the element holding the point (P1 linear, P2 the 6- or
+  10-node basis); a cell field gives that element's value. The answer lists the element of each point.
+  Tetrahedra are located by galerkin's `coupling.transfer3d.locate`: of the elements holding a point
+  (barycentric coordinates ≥ −1e-12), the one the point lies deepest in, then the lowest index. Triangles
+  follow the same rule. A point outside the mesh is refused.
+- `integral` and `average` over the domain or `regions`: exact for the field as stored. P1 uses the
+  element mean; P2 uses the vertex weight −1/20 and edge weight 1/5 on tetrahedra, and the edge weight 1/3
+  on triangles; cells use the value times the measure. Field `"1"` gives the measure. A planar 2D result is
+  per unit depth (`"per_depth": true`). An axisymmetric result ((r, z) points) is integrated over the full
+  revolution with the weight 2πr, using a 7-point degree-5 rule that is exact for P2 times r.
+- `maximum` and `minimum`: over the nodal or cell values of the selection, with where (`at`). A P2 field's
+  extremum between nodes is not searched.
+- `flux` of a vector field. Pick exactly one target:
+  - `region_boundary` (outward);
+  - `interface` `[a, b]` (from a to b);
+  - `exterior` (outward). It can be limited to `regions`, and to the connected exterior surfaces nearest to
+    `points`, such as one conductor's surface;
+  - `plane` `{point, normal}` (optionally within `regions`).
+
+  Each flat face is integrated exactly. A face lying in a cutting plane counts once: from the element on the
+  side the normal points to, or from the only selected element that has it.
+- `section` (3D, `plane` and `output`): the plane's cut through the elements, written as VTU next to the
+  results (needs `simcase[export]`). P1 fields are cut exactly. A P2 field is cut on the 8 linear
+  sub-tetrahedra of each 10-node tetrahedron, so it is exact at the P2 nodes and linear between them.
+
+A vector field needs a `component` (`x`, `y`, `z`, its component names, or `magnitude`) for integrals,
+averages and extrema. The magnitude of a nodal vector field is offered only for maxima and minima, because it
+is not a polynomial. A transient result's fields are taken at `time_index` (default: the last stored time).
+
+Refused by name: a point outside the mesh, an unknown field, region or interface, a field that is not at the
+nodes or cells, complex fields, a scalar field for a flux, a plane that cuts nothing, a `time_index` outside the
+stored times, a section of a 2D result, a duplicate request name, and the edge-element and centroid layouts
+(cavity, driven guide, modes, eddy current, TM0). Multiphysics documents and documents with
+`results.save_fields` false refuse `results.derived`.
+
+Saved results hold no named boundary faces, so a flux through a named side is taken through a region boundary,
+an interface, the exterior or a plane. The flux of a cell field such as P1 `heat_flux` or
+`electric_flux_density` converges with the mesh but does not equal the summary's nodal-reaction rates on a
+given mesh. In the shipped tests, the flux out of a spherical capacitor's core is 20% below the summary
+charge at 1 mm elements and 11% below at 0.5 mm.
 
 ## The browser UI
 

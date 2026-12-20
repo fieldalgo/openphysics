@@ -2,6 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0
 
 """Command line:  simcase run model.json [-o outdir]  |  simcase validate model.json  |  simcase example NAME
+|  simcase derive <result dir> <requests.json>
 
 Format 0.3 documents (``"openphysics": "0.3"``) also get ``simcase explain`` (every input with
 its authored text and SI value) and ``simcase fix`` (apply the value-preserving fixes);
@@ -43,6 +44,10 @@ def main(argv=None) -> int:
     f.add_argument("--in-place", action="store_true", help="rewrite the file instead of printing the result")
     e = sub.add_parser("example", help="print an example document")
     e.add_argument("name", choices=sorted(examples.EXAMPLES))
+    dv = sub.add_parser("derive", help="evaluate derived values (probes, integrals, fluxes, sections) on a saved result")
+    dv.add_argument("result", help="a saved result directory (fields.npz and summary.json)")
+    dv.add_argument("requests", help="a JSON file holding a list of requests, as in results.derived")
+    dv.add_argument("--json", action="store_true", help="print the values as JSON")
     g = sub.add_parser("geometry", help="print the region complex of a version 1 geometry document (a diagnostic)")
     g.add_argument("model")
     g.add_argument("-c", "--component", default=None, help="component name (default: the only one)")
@@ -53,6 +58,8 @@ def main(argv=None) -> int:
         return 0
     if args.cmd == "geometry":
         return _geometry(args.model, args.component)
+    if args.cmd == "derive":
+        return _derive(args)
     try:
         raw = Path(args.model).read_bytes()
     except FileNotFoundError as exc:
@@ -78,6 +85,22 @@ def main(argv=None) -> int:
             print(doc.summary())
         return 0
     return _run(args, doc)
+
+
+def _derive(args) -> int:
+    from .derived import DerivedError, evaluate, format_lines, resolve_requests
+    try:
+        raw = json.loads(Path(args.requests).read_text(encoding="utf-8"))
+        values = evaluate(Path(args.result), resolve_requests(raw))
+    except (OSError, json.JSONDecodeError, DerivedError, ValueError) as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 2
+    if args.json:
+        print(json.dumps(values, allow_nan=False))
+    else:
+        for line in format_lines(values):
+            print(line)
+    return 0
 
 
 def _run(args, doc) -> int:
@@ -125,6 +148,11 @@ def _run(args, doc) -> int:
     if results.get("plots", True):
         files.append("results.png")
     print(f"results written to {out}/  ({', '.join(files)})")
+    if getattr(result, "derived", None):
+        from .derived import format_lines
+        print("derived values:")
+        for line in format_lines(result.derived):
+            print(f"  {line}")
     return 0
 
 

@@ -408,6 +408,12 @@ class _Walker:
             return None
         return value
 
+    def leaf_index(self, slot, value, path):
+        if isinstance(value, bool) or not isinstance(value, int) or value < 0:
+            self.error("E-VALUE-FORM", path, "expected an index: an integer 0, 1, 2, ...")
+            return None
+        return value
+
     def leaf_selector(self, slot, value, path):
         if not isinstance(value, (str, dict)):
             self.error("E-VALUE-FORM", path, "a selection is a name or a selector object")

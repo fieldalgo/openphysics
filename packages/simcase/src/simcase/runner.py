@@ -652,10 +652,14 @@ def run(doc: Document, verbose: bool = True, *, max_nodes: int | None = None, ma
                          "Joule heating and mechanics)")
     if limits is not None:
         extra["mesh_limits"] = limits
+    from .derived import attach, requests_of
+    requests = requests_of(doc)
     try:
-        return kind.run(doc, verbose=verbose, **extra)
+        result = kind.run(doc, verbose=verbose, **extra)
     except _EventError as exc:
         raise exc.__cause__.with_traceback(exc.__cause__.__traceback__) from None
+    attach(result, requests)
+    return result
 
 
 def _searched_solve(model: MeshedModel, physics: dict, on_search) -> dict:

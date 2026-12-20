@@ -36,11 +36,39 @@ BROKEN = '{"openphysics": "0.3", "name": "broken"}\n'
 SPELLING = ('"left": "280 K"', '"left": "280K"')
 
 
+DERIVE = {
+    "requests.json": [{"name": "p", "type": "probe", "field": "f", "points": [["250 mm", "0.5 m", "0.5 m"]]},
+                      {"name": "i", "type": "integral", "field": "f"},
+                      {"name": "q", "type": "flux", "field": "v", "exterior": True}],
+    "section.json": [{"name": "s", "type": "section", "field": "f", "output": "s.vtu",
+                      "plane": {"point": [0.3, 0, 0], "normal": [1, 0, 0]}}],
+    "unknown.json": [{"name": "u", "type": "integral", "field": "nope"}],
+}
+
+
+def _saved_result(directory: Path) -> None:
+    """A small saved result (fields.npz and summary.json) for simcase_derive."""
+    import numpy as np
+    from galerkin.mesh3d import box_mesh
+    mesh = box_mesh(1.0, 1.0, 1.0, 2, 2, 2)
+    nodes = np.asarray(mesh.nodes, dtype=float)
+    directory.mkdir()
+    np.savez_compressed(directory / "fields.npz", node_coordinates=nodes, tetrahedra=np.asarray(mesh.tets),
+                        f=nodes[:, 0], v=np.column_stack([nodes[:, 0], 0 * nodes[:, 0], 0 * nodes[:, 0]]))
+    summary = {"field_locations": {"node_coordinates": "nodes", "tetrahedra": "tetrahedron_connectivity",
+                                   "f": "nodes", "v": "nodes"},
+               "field_units": {"node_coordinates": "m", "f": "K", "v": "W/m^2"}}
+    (directory / "summary.json").write_text(json.dumps(summary), encoding="utf-8")
+
+
 def _populate(root: Path) -> Path:
     root.mkdir(parents=True, exist_ok=True)
     for name, source in FILES.items():
         shutil.copyfile(EXAMPLES / source, root / name)
     (root / "broken.json").write_text(BROKEN, encoding="utf-8")
+    _saved_result(root / "result")
+    for name, requests in DERIVE.items():
+        (root / name).write_text(json.dumps(requests), encoding="utf-8")
     return root
 
 
@@ -87,6 +115,11 @@ CASES = [
     ("simcase_run", {"model": "thermal_slab.json", "quiet": True, "out": "runs/a"},
      ["run", "--quiet", "--out=runs/a", "thermal_slab.json"]),
     ("simcase_run", {"model": "broken.json", "strict": True}, ["run", "--strict", "broken.json"]),
+    ("simcase_derive", {"result": "result", "requests": "requests.json"}, ["derive", "result", "requests.json"]),
+    ("simcase_derive", {"result": "result", "requests": "requests.json", "json": True},
+     ["derive", "--json", "result", "requests.json"]),
+    ("simcase_derive", {"result": "result", "requests": "section.json"}, ["derive", "result", "section.json"]),
+    ("simcase_derive", {"result": "result", "requests": "unknown.json"}, ["derive", "result", "unknown.json"]),
 ]
 
 
@@ -321,7 +354,7 @@ def _script(name: str) -> str:
 def test_simcase_imports_without_the_sdk(tmp_path):
     code = ("import sys, simcase, simcase.cli, simcase.mcp_server\n"
             "from simcase.mcp_server import Workspace, tool_specs\n"
-            "assert len(tool_specs()) == 6\n"
+            "assert len(tool_specs()) == 7\n"
             "assert not [m for m in sys.modules if m == 'mcp' or m.startswith('mcp.')], sorted(sys.modules)\n"
             "print('ok')\n")
     done = subprocess.run([sys.executable, "-c", code], env=_blocked_mcp(tmp_path), cwd=tmp_path,
@@ -360,6 +393,7 @@ EXPECTED_TOOLS = {
     "simcase_run": ({"model", "out", "strict", "quiet"}, ["model"], False),
     "simcase_example": ({"name"}, ["name"], True),
     "simcase_geometry": ({"model", "component"}, ["model"], True),
+    "simcase_derive": ({"result", "requests", "json"}, ["result", "requests"], False),
 }
 
 
@@ -389,7 +423,7 @@ def test_tool_listing_and_calls_over_stdio(roots):
              ("simcase_validate", {"model": "../x.json"})]
     listed, results = _session(roots[0], calls)
     tools = {tool.name: tool for tool in listed.tools}
-    assert set(tools) == set(EXPECTED_TOOLS) and len(listed.tools) == 6
+    assert set(tools) == set(EXPECTED_TOOLS) and len(listed.tools) == 7
     for name, (properties, required, read_only) in EXPECTED_TOOLS.items():
         schema = tools[name].input_schema
         assert set(schema["properties"]) == properties, name
