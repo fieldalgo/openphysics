@@ -3,7 +3,7 @@
 
 """MCP server for AI agents: the simcase command line as Model Context Protocol tools.
 
-``simcase-mcp [--root DIR]`` serves six tools over stdio, one per subcommand of the
+``simcase-mcp [--root DIR]`` serves seven tools over stdio, one per subcommand of the
 ``simcase`` command line, with the same options: ``simcase_validate``, ``simcase_explain``,
 ``simcase_fix``, ``simcase_run``, ``simcase_example`` and ``simcase_geometry``. Each call
 runs ``python -X utf8 -P -m simcase <argv>`` as a child process in the workspace root, so a
@@ -30,6 +30,7 @@ entry point says how to install it when it is missing.
 from __future__ import annotations
 
 import argparse
+import json
 import os
 import signal
 import subprocess
@@ -60,7 +61,7 @@ def example_names() -> list[str]:
 
 
 def tool_specs() -> list[dict]:
-    """The six tools: name, description, JSON input schema and behaviour hints."""
+    """The seven tools: name, description, JSON input schema and behaviour hints."""
     def tool(name, description, properties, required, read_only):
         return {"name": name, "description": description,
                 "inputSchema": {"type": "object", "properties": properties, "required": required,
@@ -103,6 +104,14 @@ def tool_specs() -> list[dict]:
               "component": {"type": ["string", "null"], "default": None,
                             "description": "component name (--component); default the only one"}},
              ["model"], True),
+        tool("simcase_derive",
+             "Evaluate derived values (probes, integrals, averages, extrema, fluxes, sections) on a saved "
+             "results folder (simcase derive). Exit code 0 success, 2 refused request or unreadable input.",
+             {"result": {"type": "string", "description": "results folder relative to the workspace root"},
+              "requests": {"type": "string",
+                           "description": "JSON file of requests (as in results.derived) relative to the root"},
+              "json": _flag("print the values as JSON (--json)")},
+             ["result", "requests"], False),
     ]
 
 
@@ -188,6 +197,31 @@ class Workspace:
             raise Refusal(f"model {value!r} has {size} bytes; the limit is {self.max_model_bytes}")
         return "./" + value if value.startswith("-") else value
 
+    def derive_arguments(self, arguments) -> list[str]:
+        """The results folder and requests file of ``simcase_derive``; a section's ``output`` (relative to
+        the results folder) must stay inside the workspace too."""
+        result = self._inside(arguments["result"], "result")
+        if not result.is_dir():
+            raise Refusal(f"result {arguments['result']!r} is not a folder in the workspace root {self.root}")
+        requests = self._inside(arguments["requests"], "requests")
+        if not requests.is_file():
+            raise Refusal(f"requests {arguments['requests']!r} is not a file in the workspace root {self.root}")
+        size = requests.stat().st_size
+        if size > self.max_model_bytes:
+            raise Refusal(f"requests {arguments['requests']!r} has {size} bytes; the limit is {self.max_model_bytes}")
+        try:
+            raw = json.loads(requests.read_text(encoding="utf-8"))
+        except (UnicodeDecodeError, ValueError):
+            raw = None                                   # the command line reports it
+        for entry in raw if isinstance(raw, list) else []:
+            output = entry.get("output") if isinstance(entry, dict) else None
+            if isinstance(output, str) and output:
+                if _is_absolute(output):
+                    raise Refusal(f"section output {output!r} must be relative to the results folder")
+                self._inside((Path(arguments["result"]) / output).as_posix(), "section output")
+        dash = lambda text: "./" + text if text.startswith("-") else text   # noqa: E731
+        return [dash(arguments["result"]), dash(arguments["requests"])]
+
     def out_argument(self, value) -> str:
         self._inside(value, "out")
         return value
@@ -220,6 +254,8 @@ class Workspace:
             if not isinstance(example, str) or example not in self._examples:
                 raise Refusal(f"unknown example {example!r}; one of: {', '.join(sorted(self._examples))}")
             return ["example", example], self.timeout
+        if name == "simcase_derive":
+            return ["derive", *flag("json", "--json"), *self.derive_arguments(arguments)], self.run_timeout
         model = self.model_argument(arguments["model"])
         if name == "simcase_validate":
             return ["validate", *flag("json", "--json"), *flag("strict", "--strict"), model], self.timeout
