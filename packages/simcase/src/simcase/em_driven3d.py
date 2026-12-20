@@ -300,8 +300,8 @@ def run(doc, verbose=True):
         _geometry_refusal(exc, doc, tags)
     fields = []
     if doc.si["results"]["save_fields"]:
-        for d in range(len(kwargs["port_faces"])):
-            fields.append(maxwell3d.solve_time_harmonic_electric_field_3d(solve_mesh, driven_port=d, **kwargs))
+        for tag in kwargs["port_faces"]:
+            fields.append(maxwell3d.solve_time_harmonic_electric_field_3d(solve_mesh, driven_port=tag, **kwargs))
     timings = {"mesh": meshed - start, "solve": time.perf_counter() - meshed}
     result = DrivenRunResult(doc, solve_mesh, route, kwargs, tags, np.asarray(matrix.scattering_parameter),
                              fields, timings, [])
