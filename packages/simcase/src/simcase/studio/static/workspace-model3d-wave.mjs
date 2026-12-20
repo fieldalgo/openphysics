@@ -20,7 +20,21 @@
 // surface triangle; a frequency's |p|, arg p and SPL per surface node; a mode's shape per surface node; the
 // induction temperature per node and |B|, the loss density and the heat flux magnitude per triangle), so a run
 // opened from a file draws every entry. The words of this module are in STRINGS (English and Korean, equal keys).
+// M2: Magnetostatics (em.magnetostatics3d), Eddy currents (em.eddy_current3d), Piezoelectric modes
+// (piezoelectric.modes3d) and Piezoelectric response (piezoelectric.harmonic3d), solved by magnetostatics3d_runs,
+// eddy_current3d_runs, piezo_modes3d_runs and piezo_harmonic3d_runs:
+//   - Magnetostatics: the solenoid coils, the solid conductors (region, two terminals, current), the flux walls and
+//     each material's relative permeability, remanent flux density (x, y, z) or Fröhlich B-H curve (a table curve is
+//     shown and kept as written). Eddy currents: the frequency, coils, conductors, flux walls, σ and μr.
+//   - Piezoelectric modes: the supports (fixed or roller), the ground, terminal and floating electrodes, the mode
+//     count, the element order and each material's mass density (the tensors are kept as written). Piezoelectric
+//     response: the frequencies, supports, the electrodes' voltages, the floating electrodes, the element order and
+//     the mass density.
+//   The magnetic records keep each field per surface triangle (the tetrahedron's value); a piezoelectric mode's
+//   shape per surface node is drawn deformed (as a natural frequency is); a frequency's |u|, |φ| and arg φ per
+//   surface node.
 import {perTriangle} from './workspace-model3d-fields.mjs';
+import {modesSurface} from './workspace-model3d-modes.mjs';
 
 export const DRIVEN='em.driven3d';
 export const INDUCTION='em.induction_heating3d';
@@ -30,14 +44,27 @@ export const DRIVEN_RECORD='em-driven3d-run-v1';
 export const INDUCTION_RECORD='em-induction-heating3d-run-v1';
 export const PRESSURE_RECORD='acoustics-pressure3d-run-v1';
 export const AMODES_RECORD='acoustics-modes3d-run-v1';
-export const WAVE_KINDS=Object.freeze([DRIVEN,INDUCTION,PRESSURE,AMODES]);
-export const WAVE_RECORDS=Object.freeze([DRIVEN_RECORD,INDUCTION_RECORD,PRESSURE_RECORD,AMODES_RECORD]);
+export const MAGNETOSTATICS='em.magnetostatics3d';
+export const EDDY='em.eddy_current3d';
+export const PIEZO_MODES='piezoelectric.modes3d';
+export const PIEZO_HARMONIC='piezoelectric.harmonic3d';
+export const MAGNETOSTATICS_RECORD='em-magnetostatics3d-run-v1';
+export const EDDY_RECORD='em-eddy-current3d-run-v1';
+export const PIEZO_MODES_RECORD='piezoelectric-modes3d-run-v1';
+export const PIEZO_HARMONIC_RECORD='piezoelectric-harmonic3d-run-v1';
+export const WAVE_KINDS=Object.freeze([DRIVEN,INDUCTION,PRESSURE,AMODES,MAGNETOSTATICS,EDDY,PIEZO_MODES,PIEZO_HARMONIC]);
+export const WAVE_RECORDS=Object.freeze([DRIVEN_RECORD,INDUCTION_RECORD,PRESSURE_RECORD,AMODES_RECORD,MAGNETOSTATICS_RECORD,EDDY_RECORD,
+ PIEZO_MODES_RECORD,PIEZO_HARMONIC_RECORD]);
 /** The physics entry name Studio writes for each kind. */
-export const ENTRY_KEY=Object.freeze({[DRIVEN]:'guide',[INDUCTION]:'heat',[PRESSURE]:'acoustics',[AMODES]:'modes'});
+export const ENTRY_KEY=Object.freeze({[DRIVEN]:'guide',[INDUCTION]:'heat',[PRESSURE]:'acoustics',[AMODES]:'modes',
+ [MAGNETOSTATICS]:'field',[EDDY]:'field',[PIEZO_MODES]:'piezo',[PIEZO_HARMONIC]:'piezo'});
+const COIL_KINDS=Object.freeze([INDUCTION,MAGNETOSTATICS,EDDY]);
+const MAGNETIC=Object.freeze([MAGNETOSTATICS,EDDY]);
+const PIEZO=Object.freeze([PIEZO_MODES,PIEZO_HARMONIC]);
 export const MAXIMUM_FREQUENCIES=100;
 export const MAXIMUM_MODES=100;
 export const MAXIMUM_TURNS=1e6;
-/** The words of the four kinds, in English and Korean (equal key sets; K9). */
+/** The words of the eight kinds, in English and Korean (equal key sets; K9). */
 export const STRINGS=Object.freeze({
  en:Object.freeze({
   driven:'Driven guide (3D)',induction:'Induction heating (3D)',pressure:'Acoustic pressure (3D)',modes:'Acoustic modes (3D)',
@@ -64,6 +91,23 @@ export const STRINGS=Object.freeze({
   run_modes:'Acoustic modes',phase_note:'A phase has no value (grey) where its modulus is below 1e-6 of the largest.',
   spl_note:'SPL = 20 log10(|p| / (√2 · 20 µPa)) dB: |p| is the amplitude, the level re 20 µPa rms.',
   convention:'Complex values follow exp(−iωt).',mixed:'Compare takes two runs of one kind.',
+  magnetostatics:'Magnetostatics (3D)',eddy:'Eddy currents (3D)',piezo_modes:'Piezoelectric modes (3D)',piezo_harmonic:'Piezoelectric response (3D)',
+  add_magnetostatics:'Add Magnetostatics',add_eddy:'Add Eddy currents',add_piezo_modes:'Add Piezoelectric modes',add_piezo_harmonic:'Add Piezoelectric response',
+  conductor:'Conductor',conductors:'Conductors',region:'Region',terminals:'Terminals (in, out)',no_magnetic_port:'not set: add a coil or a conductor',
+  remanence:'Remanent flux density B_r',bh_model:'B-H curve (Fröhlich)',initial_permeability:'Initial relative permeability μi',
+  saturation:'Saturation flux density B_s',bh_table:'B-H table (kept as written)',other_faces_natural:'every other outer face is natural (n × H = 0)',
+  supports:'Supports',support:'Support',fixed:'fixed',roller:'roller',ground_electrodes:'Ground electrodes',terminal_electrode:'Terminal electrode',
+  floating_electrodes:'Floating electrodes',electric_potential:'Electrode voltage',no_electrode:'not set: add the electrodes',
+  no_potential:'not set: add an electrode voltage',other_faces_free:'every other outer face is free and uncharged',tensors:'tensors kept as written',
+  flux_density_x:'B_x',flux_density_y:'B_y',flux_density_z:'B_z',magnetic_field:'|H|',current_density:'|J|',
+  joule_density:'Joule power density',piezo_shape:'Mode shape |u|',piezo_shape_x:'Mode shape u_x',piezo_shape_y:'Mode shape u_y',
+  piezo_shape_z:'Mode shape u_z',displacement:'|u|',potential_magnitude:'|φ|',potential_phase:'Phase of φ',
+  flux_linkage:'Flux linkage',magnetic_energy:'Magnetic energy',coenergy:'Magnetic coenergy',newton:'Newton iterations',
+  newton_residual:'Newton relative residual',impedance_z:'Impedance Z',resistance_matrix:'R',inductance_matrix:'L',
+  resonant:'Resonance f_r',antiresonant:'Antiresonance f_a',coupling:'k²',pairing:'Pairing',mac:'MAC',residual:'Relative residual',
+  admittance:'Admittance Y',driven_electrode:'Driven electrode',largest_u:'Largest |u|',no_admittance:'no admittance (no single driven electrode)',
+  run_magnetostatics:'Magnetostatics · |B|',run_eddy:'Eddy currents · Z · |B|',run_piezo_modes:'Piezoelectric modes · f_r, f_a',
+  run_piezo_harmonic:'Piezoelectric response · Y',shape_relative:'The shape is relative (mass-normalised), drawn on the deformed surface.',
  }),
  ko:Object.freeze({
   driven:'구동 도파관 (3D)',induction:'유도 가열 (3D)',pressure:'음압 (3D)',modes:'음향 모드 (3D)',
@@ -90,6 +134,23 @@ export const STRINGS=Object.freeze({
   run_modes:'음향 모드',phase_note:'크기가 최댓값의 1e-6보다 작은 곳의 위상은 값이 없습니다(회색).',
   spl_note:'음압 레벨 = 20 log10(|p| / (√2 · 20 µPa)) dB: |p|는 진폭이며, 레벨은 실효값 20 µPa 기준입니다.',
   convention:'복소값은 exp(−iωt) 규약을 따릅니다.',mixed:'비교는 같은 종류의 실행 둘을 받습니다.',
+  magnetostatics:'정자기 (3D)',eddy:'와전류 (3D)',piezo_modes:'압전 모드 (3D)',piezo_harmonic:'압전 응답 (3D)',
+  add_magnetostatics:'정자기 추가',add_eddy:'와전류 추가',add_piezo_modes:'압전 모드 추가',add_piezo_harmonic:'압전 응답 추가',
+  conductor:'도체',conductors:'도체들',region:'영역',terminals:'단자 (들어감, 나감)',no_magnetic_port:'미설정: 코일이나 도체를 추가하세요',
+  remanence:'잔류 자속 밀도 B_r',bh_model:'B-H 곡선 (Fröhlich)',initial_permeability:'초기 비투자율 μi',
+  saturation:'포화 자속 밀도 B_s',bh_table:'B-H 표 (적힌 대로 유지)',other_faces_natural:'나머지 바깥 면은 자연 경계입니다 (n × H = 0)',
+  supports:'지지',support:'지지',fixed:'고정',roller:'롤러',ground_electrodes:'접지 전극',terminal_electrode:'단자 전극',
+  floating_electrodes:'부유 전극',electric_potential:'전극 전압',no_electrode:'미설정: 전극을 추가하세요',
+  no_potential:'미설정: 전극 전압을 추가하세요',other_faces_free:'나머지 바깥 면은 자유이며 전하가 없습니다',tensors:'텐서는 적힌 대로 유지',
+  flux_density_x:'자속 밀도 B_x',flux_density_y:'자속 밀도 B_y',flux_density_z:'자속 밀도 B_z',magnetic_field:'자기장 |H|',current_density:'전류 밀도 |J|',
+  joule_density:'줄 발열 밀도',piezo_shape:'모드 형상 |u|',piezo_shape_x:'모드 형상 u_x',piezo_shape_y:'모드 형상 u_y',
+  piezo_shape_z:'모드 형상 u_z',displacement:'변위 |u|',potential_magnitude:'전위 |φ|',potential_phase:'φ 위상',
+  flux_linkage:'쇄교 자속',magnetic_energy:'자기 에너지',coenergy:'자기 공에너지',newton:'뉴턴 반복 수',
+  newton_residual:'뉴턴 상대 잔차',impedance_z:'임피던스 Z',resistance_matrix:'저항 R',inductance_matrix:'인덕턴스 L',
+  resonant:'공진 f_r',antiresonant:'반공진 f_a',coupling:'결합 계수 k²',pairing:'짝짓기',mac:'모드 일치도 MAC',residual:'상대 잔차',
+  admittance:'어드미턴스 Y',driven_electrode:'구동 전극',largest_u:'최대 |u|',no_admittance:'어드미턴스 없음 (구동 전극이 하나가 아님)',
+  run_magnetostatics:'정자기 · |B|',run_eddy:'와전류 · Z · |B|',run_piezo_modes:'압전 모드 · f_r, f_a',
+  run_piezo_harmonic:'압전 응답 · Y',shape_relative:'형상은 상대값(질량 정규화)이며 변형된 표면에 그립니다.',
  })});
 const W=STRINGS.en;
 const isObject=x=>x!==null&&typeof x==='object'&&!Array.isArray(x);
@@ -100,7 +161,8 @@ const entryOf=doc=>{const list=isObject(doc?.physics)?Object.values(doc.physics)
 const keyOf=doc=>{const p=doc?.physics;const keys=isObject(p)?Object.keys(p).filter(k=>isObject(p[k])):[];return keys.length===1?keys[0]:null;};
 /** The electromagnetic or acoustic entry of the document, or null. */
 export const waveOf=doc=>{const e=entryOf(doc);return e&&WAVE_KINDS.includes(e.type)?e:null;};
-export const kindName=type=>({[DRIVEN]:W.driven,[INDUCTION]:W.induction,[PRESSURE]:W.pressure,[AMODES]:W.modes})[type]??null;
+export const kindName=type=>({[DRIVEN]:W.driven,[INDUCTION]:W.induction,[PRESSURE]:W.pressure,[AMODES]:W.modes,
+ [MAGNETOSTATICS]:W.magnetostatics,[EDDY]:W.eddy,[PIEZO_MODES]:W.piezo_modes,[PIEZO_HARMONIC]:W.piezo_harmonic})[type]??null;
 export const isWaveRecord=r=>WAVE_RECORDS.includes(r?.result);
 
 // ---- adding and removing a kind --------------------------------------------------------------------
@@ -109,8 +171,12 @@ const DEFAULTS=Object.freeze({
  [DRIVEN]:()=>({type:DRIVEN,frequency:'10 GHz',ports:[]}),
  [INDUCTION]:()=>({type:INDUCTION,frequency:'50 kHz',coils:{}}),
  [PRESSURE]:()=>({type:PRESSURE,frequency:'500 Hz'}),
- [AMODES]:()=>({type:AMODES,mode_count:6})});
-/** Add one of the four kinds in place of the model's physics entry: {doc, notice}; a document already of the kind
+ [AMODES]:()=>({type:AMODES,mode_count:6}),
+ [MAGNETOSTATICS]:()=>({type:MAGNETOSTATICS}),
+ [EDDY]:()=>({type:EDDY,frequency:'50 Hz'}),
+ [PIEZO_MODES]:()=>({type:PIEZO_MODES,mode_count:6}),
+ [PIEZO_HARMONIC]:()=>({type:PIEZO_HARMONIC,frequency:'1 kHz'})});
+/** Add one of the eight kinds in place of the model's physics entry: {doc, notice}; a document already of the kind
  * is returned as it is. */
 export function addWave(doc,type){
  if(!WAVE_KINDS.includes(type))fail(`Not a kind this page adds: ${type}.`);
@@ -149,7 +215,9 @@ const UNITS=Object.freeze({
  density:{'kg/m^3':1,'g/cm^3':1e3},
  pressure:{Pa:1,kPa:1e3,MPa:1e6},
  velocity:{'m/s':1,'mm/s':1e-3},
- impedance:{'Pa s/m':1}});
+ impedance:{'Pa s/m':1},
+ flux_density:{T:1,mT:1e-3},
+ voltage:{V:1,mV:1e-3,kV:1e3}});
 const SPELLINGS=Object.freeze({'W/(m·K)':'W/(m K)','W/m²':'W/m^2','kW/m²':'kW/m^2','W/(m² K)':'W/(m^2 K)','W/(m²·K)':'W/(m^2 K)',
  'kg/m³':'kg/m^3','g/cm³':'g/cm^3','Pa·s/m':'Pa s/m','um':'um'});
 /** A quantity as the document writes it ("<number> <unit>") and its SI value: {text, si, value, unit}. */
@@ -201,16 +269,19 @@ function material(out,name){
 
 // ---- setters -----------------------------------------------------------------------------------------
 
-/** The frequency: one value (Driven guide, Induction heating) or a list (Acoustic pressure, 1 to 100), positive,
- * in Hz, kHz, MHz or GHz; a list is written as {unit, values}. */
+/** The frequency: one value (Driven guide, Induction heating, Eddy currents) or a list (Acoustic pressure,
+ * Piezoelectric response; 1 to 100), in Hz, kHz, MHz or GHz; a list is written as {unit, values}. Positive; the
+ * piezoelectric response also takes 0 Hz (the static solve). */
 export function setFrequency(doc,raw){
- const {out,e}=withEntry(doc,[DRIVEN,INDUCTION,PRESSURE],'frequency');
+ const {out,e}=withEntry(doc,[DRIVEN,INDUCTION,PRESSURE,EDDY,PIEZO_HARMONIC],'frequency');
  const text=String(raw??'').trim(),m=new RegExp(String.raw`^((?:${NUMBER})(?:\s*,\s*(?:${NUMBER}))*)\s*([A-Za-z]+)?$`).exec(text);
  if(!m)fail('Enter the frequency as a positive number and a unit, such as 10 GHz; Acoustic pressure takes a list such as 200, 300, 343 Hz.');
  const values=m[1].split(/\s*,\s*/),unit=m[2]??'Hz';
  if(!(unit in UNITS.frequency))fail(`${unit} is not a unit of frequency (Hz, kHz, MHz, GHz).`);
- for(const v of values){const x=Number(v);if(!Number.isFinite(x))fail(`${v} is not a finite number.`);if(!(x>0))fail('A frequency must be positive.');}
- if(values.length>1&&e.type!==PRESSURE)fail(`${kindName(e.type)} takes one frequency.`);
+ const zero=e.type===PIEZO_HARMONIC;
+ for(const v of values){const x=Number(v);if(!Number.isFinite(x))fail(`${v} is not a finite number.`);
+  if(zero?x<0:!(x>0))fail(zero?'A frequency must not be negative.':'A frequency must be positive.');}
+ if(values.length>1&&e.type!==PRESSURE&&e.type!==PIEZO_HARMONIC)fail(`${kindName(e.type)} takes one frequency.`);
  if(values.length>MAXIMUM_FREQUENCIES)fail(`At most ${MAXIMUM_FREQUENCIES} frequencies.`);
  e.frequency=values.length===1?`${values[0]} ${unit}`:{unit,values:values.map(Number)};
  return out;
@@ -230,9 +301,9 @@ export function setAbsorbing(doc,raw){
  if(list.length)e.absorbing=list;else delete e.absorbing;
  return out;
 }
-/** The element order of a driven guide: 1 or 2 (empty: the default, 1, the key removed). */
+/** The element order of a driven guide or a piezoelectric kind: 1 or 2 (empty: the default, 1, the key removed). */
 export function setElementOrder(doc,raw){
- const {out,e}=withEntry(doc,[DRIVEN],'element order');
+ const {out,e}=withEntry(doc,[DRIVEN,...PIEZO],'element order');
  const t=String(raw??'').trim();
  if(t==='')delete e.element_order;
  else if(t==='1'||t==='2')e.element_order=Number(t);
@@ -256,11 +327,11 @@ export function setPermittivity(doc,name,raw){
  return out;
 }
 const MATERIAL_KEYS=Object.freeze({
- electrical_conductivity:{kinds:[INDUCTION],kind:'conductivity',what:W.conductivity,sign:'nonnegative'},
- relative_permeability:{kinds:[INDUCTION],number:true,what:W.permeability,sign:'positive'},
+ electrical_conductivity:{kinds:[INDUCTION,EDDY],kind:'conductivity',what:W.conductivity,sign:'nonnegative'},
+ relative_permeability:{kinds:COIL_KINDS,number:true,what:W.permeability,sign:'positive'},
  thermal_conductivity:{kinds:[INDUCTION],kind:'thermal',what:W.thermal_conductivity,sign:'positive'},
  speed_of_sound:{kinds:[PRESSURE,AMODES],kind:'speed',what:W.speed_of_sound,sign:'positive'},
- mass_density:{kinds:[PRESSURE,AMODES],kind:'density',what:W.mass_density,sign:'positive'}});
+ mass_density:{kinds:[PRESSURE,AMODES,...PIEZO],kind:'density',what:W.mass_density,sign:'positive'}});
 /** A material's value for the kind: σ (S/m, ≥ 0), μr (a number > 0), k (W/(m K), > 0), c (m/s, > 0) or ρ (kg/m^3,
  * > 0). Empty removes it (the engine's default applies, or it refuses by name). */
 export function setMaterialValue(doc,name,key,raw){
@@ -278,9 +349,9 @@ export function setMaterialValue(doc,name,key,raw){
 }
 const COIL_FIELDS=Object.freeze(['center','inner_radius','outer_radius','zmin','zmax','turns','current']);
 /** Add a solenoid coil (a name not yet used) with its values: {center: "x, y", inner_radius, outer_radius, zmin,
- * zmax, turns, current}. */
+ * zmax, turns, current}. Induction heating, Magnetostatics and Eddy currents. */
 export function addCoil(doc,name,values){
- const {out,e}=withEntry(doc,[INDUCTION],'coil');
+ const {out,e}=withEntry(doc,COIL_KINDS,'coil');
  if(!/^[A-Za-z_][A-Za-z0-9_]*$/.test(String(name??'')))fail('Name the coil with letters, digits and _, such as coil1.');
  if(isObject(e.coils?.[name]))fail(`There is already a coil ${name}.`);
  const coil={type:'solenoid'};
@@ -311,20 +382,22 @@ function checkCoil(c){
 }
 /** One value of a coil: center, inner_radius, outer_radius, zmin, zmax, turns or current. */
 export function setCoilValue(doc,name,key,raw){
- const {out,e}=withEntry(doc,[INDUCTION],'coil');
+ const {out,e}=withEntry(doc,COIL_KINDS,'coil');
  const coil=e.coils?.[name];if(!isObject(coil))fail(`No coil ${name}.`);
  if(!COIL_FIELDS.includes(key))fail(`Not a coil value: ${key}.`);
  coil[key]=coilValue(key,raw);checkCoil(coil);
  return out;
 }
 export function removeCoil(doc,name){
- const {out,e}=withEntry(doc,[INDUCTION],'coil');
+ const {out,e}=withEntry(doc,COIL_KINDS,'coil');
  if(!isObject(e.coils?.[name]))fail(`No coil ${name}.`);
- delete e.coils[name];return out;
+ delete e.coils[name];
+ if(MAGNETIC.includes(e.type)&&!Object.keys(e.coils).length)delete e.coils;   // a magnetic kind's port keys go when empty
+ return out;
 }
-/** The flux walls of an induction model (empty: none, the key removed). */
+/** The flux walls of an induction or magnetic model (empty: none, the key removed). */
 export function setFluxWalls(doc,raw){
- const {out,e}=withEntry(doc,[INDUCTION],'flux walls');
+ const {out,e}=withEntry(doc,COIL_KINDS,'flux walls');
  const list=names(raw,'flux wall');
  if(list.length)e.flux_walls=list;else delete e.flux_walls;
  return out;
@@ -362,9 +435,125 @@ export function removeCondition(doc,key,boundary){
  delete e[key][boundary];if(!Object.keys(e[key]).length)delete e[key];
  return out;
 }
-/** The mode count of Acoustic modes: a whole number from 1 to 100. */
+// ---- M2: conductors, magnet and B-H materials, supports and electrodes ------------------------------------------
+
+const CONDUCTOR_FIELDS=Object.freeze(['region','terminals','current']);
+function conductorValue(key,raw){
+ if(key==='region'){const r=String(raw??'').trim();if(!NAMES.test(r))fail('Name the conductor\'s region by its feature id, such as rod.');return r;}
+ if(key==='terminals'){
+  const list=String(raw??'').split(/[\s,]+/).filter(Boolean);
+  for(const n of list)if(!NAMES.test(n))fail(`${n} is not a boundary name.`);
+  if(list.length!==2||list[0]===list[1])fail('A conductor takes two distinct terminal boundaries, the inflow then the outflow, such as rod.bottom, rod.top.');
+  return list;
+ }
+ if(key==='current')return quantity(raw,'current',W.current).text;
+ fail(`Not a conductor value: ${key}.`);
+}
+/** Add a solid conductor (a name not yet used): {region, terminals: "in, out", current (A, > 0)}. Magnetostatics and
+ * Eddy currents; its terminals must lie on flux walls (the engine checks after meshing). */
+export function addConductor(doc,name,values){
+ const {out,e}=withEntry(doc,MAGNETIC,'conductor');
+ if(!/^[A-Za-z_][A-Za-z0-9_]*$/.test(String(name??'')))fail('Name the conductor with letters, digits and _, such as inner.');
+ if(isObject(e.conductors?.[name]))fail(`There is already a conductor ${name}.`);
+ const c={};for(const k of CONDUCTOR_FIELDS)c[k]=conductorValue(k,values?.[k]);
+ if(!isObject(e.conductors))e.conductors={};
+ e.conductors[name]=c;return out;
+}
+/** One value of a conductor: region, terminals or current. */
+export function setConductorValue(doc,name,key,raw){
+ const {out,e}=withEntry(doc,MAGNETIC,'conductor');
+ const c=e.conductors?.[name];if(!isObject(c))fail(`No conductor ${name}.`);
+ if(!CONDUCTOR_FIELDS.includes(key))fail(`Not a conductor value: ${key}.`);
+ c[key]=conductorValue(key,raw);return out;
+}
+export function removeConductor(doc,name){
+ const {out,e}=withEntry(doc,MAGNETIC,'conductor');
+ if(!isObject(e.conductors?.[name]))fail(`No conductor ${name}.`);
+ delete e.conductors[name];if(!Object.keys(e.conductors).length)delete e.conductors;
+ return out;
+}
+/** A material's remanent flux density for Magnetostatics: "x, y, z" in T or mT (a linear permanent magnet whose
+ * recoil permeability is μr); empty removes it. */
+export function setRemanence(doc,name,raw){
+ const {out}=withEntry(doc,[MAGNETOSTATICS],W.remanence);
+ const text=String(raw??'').trim(),r=material(out,name);
+ if(text===''){delete r.remanent_flux_density;return out;}
+ const parts=text.split(',').map(p=>p.trim());
+ if(parts.length!==3||parts.some(p=>!p))fail('Enter B_r as three components x, y, z, such as 0 T, 0 T, 1.2 T.');
+ r.remanent_flux_density=parts.map((p,k)=>quantity(p,'flux_density',`B_r ${'xyz'[k]}`,{sign:'any',unit:'T'}).text);
+ return out;
+}
+/** A material's Fröhlich B-H curve for Magnetostatics: {initial_relative_permeability (a number > 1),
+ * saturation_flux_density (T, > 0)}; both empty remove it. A table curve is kept as written (not edited here). */
+export function setBhModel(doc,name,values){
+ const {out}=withEntry(doc,[MAGNETOSTATICS],W.bh_model);
+ const r=material(out,name),mu=String(values?.initial_relative_permeability??'').trim(),bs=String(values?.saturation_flux_density??'').trim();
+ if(isObject(r.bh_model)&&r.bh_model.type==='table')fail(`${name} has a B-H table, kept as written; edit it in the file.`);
+ if(mu===''&&bs===''){delete r.bh_model;return out;}
+ const v=Number(mu);
+ if(!new RegExp(`^${NUMBER}$`).test(mu)||!Number.isFinite(v))fail(`Enter ${W.initial_permeability} as a number, such as 1000.`);
+ if(!(v>1))fail(`${W.initial_permeability} must be above 1.`);
+ const b=quantity(bs,'flux_density',W.saturation,{unit:'T'});
+ r.bh_model={type:'frohlich',initial_relative_permeability:v,saturation_flux_density:b.text};
+ return out;
+}
+const SUPPORTS=Object.freeze(['fixed','roller']);
+/** A support of a piezoelectric kind on a boundary: fixed or roller; empty removes it. */
+export function setSupport(doc,boundary,raw){
+ const {out,e}=withEntry(doc,PIEZO,W.support);
+ const b=names(boundary,'boundary',{atLeastOne:true});if(b.length!==1)fail('Name one boundary.');
+ const t=String(raw??'').trim().toLowerCase();
+ if(t===''){if(isObject(e.supports))delete e.supports[b[0]];if(isObject(e.supports)&&!Object.keys(e.supports).length)delete e.supports;return out;}
+ if(!SUPPORTS.includes(t))fail('A support is fixed or roller.');
+ if(!isObject(e.supports))e.supports={};
+ e.supports[b[0]]=t;return out;
+}
+const electrodesOf=e=>({ground:e.ground_electrodes||[],terminal:typeof e.terminal_electrode==='string'?[e.terminal_electrode]:[],
+ floating:e.floating_electrodes||[],driven:Object.keys(isObject(e.electric_potential)?e.electric_potential:{})});
+const ELECTRODE_WORDS=Object.freeze({ground:'a ground electrode',terminal:'the terminal electrode',floating:'a floating electrode',driven:'an electrode with a voltage'});
+function electrodeClash(e,list,role){
+ const now=electrodesOf(e);
+ for(const n of list)for(const [other,names] of Object.entries(now))
+  if(other!==role&&names.includes(n))fail(`${n} is already ${ELECTRODE_WORDS[other]}; a boundary is one electrode.`);
+}
+/** The ground electrodes of Piezoelectric modes (0 V in both solves): boundary names, each once; empty removes them. */
+export function setGroundElectrodes(doc,raw){
+ const {out,e}=withEntry(doc,[PIEZO_MODES],W.ground_electrodes);
+ const list=names(raw,'ground electrode');electrodeClash(e,list,'ground');
+ if(list.length)e.ground_electrodes=list;else delete e.ground_electrodes;
+ return out;
+}
+/** The terminal electrode of Piezoelectric modes (shorted for f_r, open for f_a): one boundary; empty removes it. */
+export function setTerminalElectrode(doc,raw){
+ const {out,e}=withEntry(doc,[PIEZO_MODES],W.terminal_electrode);
+ const list=names(raw,'terminal electrode');
+ if(list.length>1)fail('The terminal electrode is one boundary.');
+ electrodeClash(e,list,'terminal');
+ if(list.length)e.terminal_electrode=list[0];else delete e.terminal_electrode;
+ return out;
+}
+/** The floating (open-circuit) electrodes of a piezoelectric kind: boundary names, each once; empty removes them. */
+export function setFloatingElectrodes(doc,raw){
+ const {out,e}=withEntry(doc,PIEZO,W.floating_electrodes);
+ const list=names(raw,'floating electrode');electrodeClash(e,list,'floating');
+ if(list.length)e.floating_electrodes=list;else delete e.floating_electrodes;
+ return out;
+}
+/** An electrode's voltage amplitude for the Piezoelectric response (V, mV or kV, any sign); empty removes it. */
+export function setElectrodePotential(doc,boundary,raw){
+ const {out,e}=withEntry(doc,[PIEZO_HARMONIC],W.electric_potential);
+ const b=names(boundary,'electrode',{atLeastOne:true});if(b.length!==1)fail('Name one electrode boundary.');
+ const t=String(raw??'').trim();
+ if(t===''){if(isObject(e.electric_potential))delete e.electric_potential[b[0]];
+  if(isObject(e.electric_potential)&&!Object.keys(e.electric_potential).length)delete e.electric_potential;return out;}
+ electrodeClash(e,b,'driven');
+ const q=quantity(t,'voltage',W.electric_potential,{sign:'any',unit:'V'});
+ if(!isObject(e.electric_potential))e.electric_potential={};
+ e.electric_potential[b[0]]=q.text;return out;
+}
+/** The mode count of Acoustic modes or Piezoelectric modes: a whole number from 1 to 100. */
 export function setWaveModeCount(doc,raw){
- const {out,e}=withEntry(doc,[AMODES],'mode count');
+ const {out,e}=withEntry(doc,[AMODES,PIEZO_MODES],'mode count');
  const t=String(raw??'').trim();
  if(!/^\d+$/.test(t)||Number(t)<1||Number(t)>MAXIMUM_MODES)fail(`The mode count is a whole number from 1 to ${MAXIMUM_MODES}.`);
  e.mode_count=Number(t);return out;
@@ -377,9 +566,13 @@ const frequencyWords=f=>isObject(f)?`${(f.values||[]).join(', ')} ${f.unit??''}`
 export function markedWaveRows(check){
  const marks=new Set(),path=check?.run?.ok===false?check.run.path||'':'';
  let m=/^physics\.[^.]+\.coils\.([^.]+)/.exec(path);if(m)marks.add(`wave:coil:${m[1]}`);
+ m=/^physics\.[^.]+\.conductors\.([^.]+)/.exec(path);if(m)marks.add(`wave:conductor:${m[1]}`);
+ m=/^physics\.[^.]+\.(supports|electric_potential)\.([^.\[]+)/.exec(path);if(m)marks.add(`wave:${m[1]==='supports'?'support':'potential'}:${m[2]}`);
+ m=/^physics\.[^.]+\.(ground_electrodes|terminal_electrode|floating_electrodes)/.exec(path);if(m)marks.add(`wave:${m[1]}`);
  m=/^physics\.[^.]+\.(prescribed_temperature|inward_heat_flux|convection|prescribed_acoustic_pressure|outward_normal_velocity|specific_acoustic_impedance)\.([^.\[]+)/.exec(path);
  if(m)marks.add(`wave:bc:${m[1]}:${m[2]}`);
  m=/^physics\.[^.]+\.(frequency|ports|absorbing|element_order|mode_count|flux_walls)/.exec(path);if(m)marks.add(`wave:${m[1]}`);
+ if(/^physics\.[^.]+\.(supports|electric_potential|coils|conductors)$/.test(path))marks.add('wave');
  if(/^physics\.[^.]+$/.test(path))marks.add('wave');
  if(/^materials\./.test(path))marks.add('wave:material');
  return marks;
@@ -409,6 +602,27 @@ export function waveRows(doc,check=null){
    for(const [b,v] of Object.entries(e[key]||{}))row(`wave:bc:${key}:${b}`,CONDITION_LABEL[key],3,`${b} · ${v}`);
   for(const [b,v] of Object.entries(e.convection||{}))row(`wave:bc:convection:${b}`,W.convection,3,`${b} · ${v.heat_transfer_coefficient}, ${v.ambient_temperature}`);
   row('wave:material',W.materials,3,'σ, μr, k');
+ }else if(MAGNETIC.includes(e.type)){
+  const coils=Object.entries(e.coils||{}),conductors=Object.entries(e.conductors||{}),ports=coils.length+conductors.length;
+  row('wave',kindName(e.type),2,ports?`${ports} port${ports===1?'':'s'} · ${W.other_faces_natural}`:W.no_magnetic_port,!ports);
+  if(e.type===EDDY)row('wave:frequency',W.frequency,3,frequencyWords(e.frequency));
+  conductors.forEach(([n,c])=>row(`wave:conductor:${n}`,`${W.conductor} ${n}`,3,`${c.region} · ${(c.terminals||[]).join(' → ')} · ${c.current}`));
+  coils.forEach(([n,c])=>row(`wave:coil:${n}`,`${W.coil} ${n}`,3,`${c.turns} turn${c.turns===1?'':'s'} · ${c.current} · r ${c.inner_radius} to ${c.outer_radius}`));
+  if(e.flux_walls?.length)row('wave:flux_walls',W.flux_walls,3,e.flux_walls.join(', '));
+  row('wave:material',W.materials,3,usedMaterials(doc).map(n=>`${n} ${magneticWords(doc.materials?.[n],e.type)}`).join(' · '));
+ }else if(PIEZO.includes(e.type)){
+  const modes=e.type===PIEZO_MODES,el=electrodesOf(e),drive=modes?el.ground.length&&el.terminal.length:el.driven.length;
+  row('wave',kindName(e.type),2,drive?W.other_faces_free:modes?W.no_electrode:W.no_potential,!drive);
+  if(modes)row('wave:mode_count',W.mode_count,3,String(e.mode_count??''));
+  else row('wave:frequency',W.frequencies,3,frequencyWords(e.frequency));
+  row('wave:element_order',W.element_order,3,String(e.element_order??1));
+  for(const [b,v] of Object.entries(e.supports||{}))row(`wave:support:${b}`,W.support,3,`${b} · ${W[v]??v}`);
+  if(modes){
+   row('wave:ground_electrodes',W.ground_electrodes,3,el.ground.join(', ')||'—',!el.ground.length);
+   row('wave:terminal_electrode',W.terminal_electrode,3,el.terminal.join(', ')||'—',!el.terminal.length);
+  }else for(const [b,v] of Object.entries(e.electric_potential||{}))row(`wave:potential:${b}`,W.electric_potential,3,`${b} · ${v}`);
+  if(el.floating.length)row('wave:floating_electrodes',W.floating_electrodes,3,el.floating.join(', '));
+  row('wave:material',W.materials,3,`ρ, ${W.tensors}`);
  }else{
   const modes=e.type===AMODES,drive=Object.keys(e.outward_normal_velocity||{}).length+Object.keys(e.prescribed_acoustic_pressure||{}).length;
   row('wave',modes?W.modes:W.pressure,2,modes?`${e.mode_count??''} modes · ${W.other_faces_rigid}`:drive?W.other_faces_rigid:W.no_drive,!modes&&!drive);
@@ -421,9 +635,17 @@ export function waveRows(doc,check=null){
  return rows;
 }
 const permittivityWords=v=>v===undefined?'1':isObject(v)?`${v.re} + ${v.im}i`:String(v);
+/** A magnetic material in words: μr, B_r, the B-H curve (magnetostatics) or σ, μr (eddy currents). */
+function magneticWords(m,type){
+ m=isObject(m)?m:{};
+ if(type===EDDY)return `σ ${m.electrical_conductivity??'0 S/m'}, μr ${m.relative_permeability??1}`;
+ if(isObject(m.bh_model))return m.bh_model.type==='frohlich'?`B-H μi ${m.bh_model.initial_relative_permeability}, B_s ${m.bh_model.saturation_flux_density}`:'B-H table';
+ return `μr ${m.relative_permeability??1}${Array.isArray(m.remanent_flux_density)?`, B_r (${m.remanent_flux_density.join(', ')})`:''}`;
+}
 /** The run row's words of a record. */
 export const runWords=r=>({[DRIVEN_RECORD]:W.run_driven,[INDUCTION_RECORD]:W.run_induction,[PRESSURE_RECORD]:W.run_pressure,
- [AMODES_RECORD]:W.run_modes})[r?.result]??'';
+ [AMODES_RECORD]:W.run_modes,[MAGNETOSTATICS_RECORD]:W.run_magnetostatics,[EDDY_RECORD]:W.run_eddy,[PIEZO_MODES_RECORD]:W.run_piezo_modes,
+ [PIEZO_HARMONIC_RECORD]:W.run_piezo_harmonic})[r?.result]??'';
 
 // ---- results -------------------------------------------------------------------------------------
 
@@ -437,7 +659,17 @@ export const QUANTITIES=Object.freeze({
   q('loss_density',W.loss_density,'W/m³','triangles'),q('heat_flux_magnitude',W.heat_flux,'W/m²','triangles')]),
  [PRESSURE_RECORD]:Object.freeze([q('acoustic_pressure_magnitude',W.pressure_magnitude,'Pa','nodes'),
   q('acoustic_pressure_phase',W.pressure_phase,'degrees','nodes'),q('sound_pressure_level',W.spl,'dB','nodes')]),
- [AMODES_RECORD]:Object.freeze([q('acoustic_pressure',W.mode_shape,'Pa','nodes')])});
+ [AMODES_RECORD]:Object.freeze([q('acoustic_pressure',W.mode_shape,'Pa','nodes')]),
+ [MAGNETOSTATICS_RECORD]:Object.freeze([q('magnetic_flux_density_magnitude',W.flux_density,'T','triangles'),
+  q('magnetic_flux_density_x',W.flux_density_x,'T','triangles'),q('magnetic_flux_density_y',W.flux_density_y,'T','triangles'),
+  q('magnetic_flux_density_z',W.flux_density_z,'T','triangles'),q('magnetic_field_magnitude',W.magnetic_field,'A/m','triangles'),
+  q('relative_permeability',W.permeability,'1','triangles'),q('current_density_magnitude',W.current_density,'A/m²','triangles')]),
+ [EDDY_RECORD]:Object.freeze([q('magnetic_flux_density_magnitude',W.flux_density,'T','triangles'),
+  q('current_density_magnitude',W.current_density,'A/m²','triangles'),q('joule_power_density',W.joule_density,'W/m³','triangles')]),
+ [PIEZO_MODES_RECORD]:Object.freeze([q('mode_shape_magnitude',W.piezo_shape,'relative','nodes'),q('mode_shape_x',W.piezo_shape_x,'relative','nodes'),
+  q('mode_shape_y',W.piezo_shape_y,'relative','nodes'),q('mode_shape_z',W.piezo_shape_z,'relative','nodes')]),
+ [PIEZO_HARMONIC_RECORD]:Object.freeze([q('displacement_magnitude',W.displacement,'m','nodes'),
+  q('electric_potential_magnitude',W.potential_magnitude,'V','nodes'),q('electric_potential_phase',W.potential_phase,'degrees','nodes')])});
 export const quantitiesOf=r=>QUANTITIES[r?.result]??[];
 export const quantityOf=(r,field)=>quantitiesOf(r).find(x=>x.field===field)??quantitiesOf(r)[0]??null;
 
@@ -453,16 +685,20 @@ function encode(a){
 /** The finite range of values: {lo, hi}, or null when no value is finite. */
 const range=values=>{let lo=Infinity,hi=-Infinity;for(const v of values){if(!Number.isFinite(v))continue;if(v<lo)lo=v;if(v>hi)hi=v;}return lo<=hi?{lo,hi}:null;};
 
-/** The menu of a record: [{index, label}] (ports, frequencies or modes; none for induction heating). */
+/** The menu of a record: [{index, label}] (ports, frequencies or modes; none for induction heating and the magnetic
+ * kinds). */
 export function menuOf(r){
  if(r?.result===DRIVEN_RECORD)return (r.values.ports||[]).map((p,k)=>({index:k+1,label:`${W.port} ${k+1} · ${p}`}));
- if(r?.result===PRESSURE_RECORD)return (r.values.frequencies||[]).map(f=>({index:f.index,label:`${W.frequency} ${f.index} · ${frequencyText(f.frequency.value)}`}));
+ if(r?.result===PIEZO_MODES_RECORD)return (r.values.modes||[]).map(m=>({index:m.index,label:`${W.mode} ${m.index} · f_r ${frequencyText(m.resonant_frequency.value)}`}));
+ if(r?.result===PRESSURE_RECORD||r?.result===PIEZO_HARMONIC_RECORD)return (r.values.frequencies||[]).map(f=>({index:f.index,label:`${W.frequency} ${f.index} · ${frequencyText(f.frequency.value)}`}));
  if(r?.result===AMODES_RECORD)return (r.values.frequencies||[]).map(f=>({index:f.mode,label:`${W.mode} ${f.mode} · ${frequencyText(f.frequency.value)}`}));
  return [];
 }
-export const menuWord=r=>r?.result===DRIVEN_RECORD?W.port:r?.result===PRESSURE_RECORD?W.frequency:r?.result===AMODES_RECORD?W.mode:null;
+export const menuWord=r=>({[DRIVEN_RECORD]:W.port,[PRESSURE_RECORD]:W.frequency,[AMODES_RECORD]:W.mode,[PIEZO_MODES_RECORD]:W.mode,
+ [PIEZO_HARMONIC_RECORD]:W.frequency})[r?.result]??null;
 /** The words of a menu index outside 1..N, as the run route says them. */
-export const menuRefusal=(r,n)=>`${({[DRIVEN_RECORD]:'port',[PRESSURE_RECORD]:'frequency',[AMODES_RECORD]:'mode'})[r.result]}: 1 to ${n}`;
+export const menuRefusal=(r,n)=>`${({[DRIVEN_RECORD]:'port',[PRESSURE_RECORD]:'frequency',[AMODES_RECORD]:'mode',[PIEZO_MODES_RECORD]:'mode',
+ [PIEZO_HARMONIC_RECORD]:'frequency'})[r.result]}: 1 to ${n}`;
 function entryRow(r,packed,per,entry,k){
  const n=menuOf(r).length;
  if(!Number.isInteger(entry)||entry<1||entry>n)fail(menuRefusal(r,n));
@@ -482,6 +718,17 @@ export function recordValues(r,field,entry=1){
   return entryRow(r,'frequency_fields',3,entry,k);
  }
  if(r.result===AMODES_RECORD)return entryRow(r,'mode_pressures',1,entry,0);
+ if(r.result===PIEZO_HARMONIC_RECORD){
+  const k=QUANTITIES[PIEZO_HARMONIC_RECORD].findIndex(x=>x.field===field);
+  return entryRow(r,'frequency_fields',3,entry,k);
+ }
+ if(r.result===PIEZO_MODES_RECORD){
+  const n=menuOf(r).length;if(!Number.isInteger(entry)||entry<1||entry>n)fail(menuRefusal(r,n));
+  const all=decode(s.mode_shapes,Float32Array),per=all.length/n,phi=all.subarray((entry-1)*per,entry*per),out=new Float32Array(per/3);
+  const c={mode_shape_x:0,mode_shape_y:1,mode_shape_z:2}[field];
+  for(let i=0;i<out.length;i++)out[i]=c===undefined?Math.hypot(phi[3*i],phi[3*i+1],phi[3*i+2]):phi[3*i+c];
+  return out;
+ }
  if(field==='temperature')return decode(s.temperature,Float32Array);
  return typeof s[field]==='string'?decode(s[field],Float32Array):null;
 }
@@ -490,11 +737,17 @@ export function recordValues(r,field,entry=1){
  * field (a driven run that saved no fields). */
 export function waveSurface(r,field,entry=1){
  const s=r.surface,quantity=quantityOf(r,field);if(!quantity)return null;
+ if(r.result===PIEZO_MODES_RECORD){   // drawn deformed, as a natural frequency (its words and scale)
+  if(typeof s?.mode_shapes!=='string')return null;
+  const n=menuOf(r).length;if(!Number.isInteger(entry)||entry<1||entry>n)fail(menuRefusal(r,n));
+  const out=modesSurface(r,entry,quantity.field);
+  return {...out,temperature_min:{...out.temperature_min,unit:quantity.unit},temperature_max:{...out.temperature_max,unit:quantity.unit},entry};
+ }
  const values=recordValues(r,quantity.field,entry);if(!values)return null;
  const span=range(values)??{lo:0,hi:0};
  const base={...s,temperature_min:{value:span.lo,unit:quantity.unit},temperature_max:{value:span.hi,unit:quantity.unit},field:quantity.field,entry};
  for(const k of ['port_fields','frequency_fields','mode_pressures','port_field_names','frequency_field_names','values','minimum','maximum',
-  'magnetic_flux_density_magnitude','loss_density','heat_flux_magnitude'])delete base[k];
+  'magnetic_flux_density_magnitude','loss_density','heat_flux_magnitude',...quantitiesOf(r).map(x=>x.field)])delete base[k];
  if(quantity.where==='triangles')return {...base,...perTriangle(s,values)};
  return {...base,temperature:encode(Float32Array.from(values))};
 }
@@ -517,6 +770,11 @@ const dB=m=>m>0?`${sig(20*Math.log10(m),4)} dB`:'—';
 export function scatteringRows(values){
  return (values.scattering_parameter||[]).map(s=>[`S[${s.port_out}, ${s.port_in}]`,`${sig(s.magnitude,6)}`,s.magnitude_db===null?'—':`${sig(s.magnitude_db,4)} dB`,`${sig(s.phase_degrees,5)}°`]);
 }
+/** A complex value in words: re ± im i unit (|z|, phase°). */
+const complexText=(z,unit)=>`${sig(z.re)} ${z.im<0?'−':'+'} ${sig(Math.abs(z.im))}i ${unit} (|·| ${sig(z.magnitude)} ${unit}, ${sig(z.phase_degrees,5)}°)`;
+/** A port matrix {values, unit} as rows [label[row, column], value]; none when it is null (a nonlinear document). */
+const matrixRows=(m,ports,label,unit)=>!m||!Array.isArray(m.values)?[]:m.values.flatMap((row,i)=>row.map((v,j)=>
+ [`${label}[${ports?.[i]?.port??i+1}, ${ports?.[j]?.port??j+1}]`,`${sig(v)} ${unit}`]));
 /** The values table of a record: [label, value] rows. */
 export function waveValueRows(values,result){
  if(result===DRIVEN_RECORD)return [[W.frequency,frequencyText(values.frequency.value)],[W.element_order,String(values.element_order)],
@@ -533,6 +791,28 @@ export function waveValueRows(values,result){
  if(result===PRESSURE_RECORD)return (values.frequencies||[]).map(f=>[`${W.largest_p} at ${frequencyText(f.frequency.value)}`,
   `${sig(f.maximum_acoustic_pressure_amplitude.value)} Pa (${f.maximum_sound_pressure_level?`${sig(f.maximum_sound_pressure_level.value,4)} dB`:'—'})`]);
  if(result===AMODES_RECORD)return (values.frequencies||[]).map(f=>[`${W.natural_frequency} ${f.mode}`,frequencyText(f.frequency.value)]);
+ if(result===MAGNETOSTATICS_RECORD)return [
+  ...(values.ports||[]).map(p=>[`${W.flux_linkage}, ${p.port} (${p.current.value} A)`,`${sig(p.flux_linkage.value)} Wb`]),
+  [W.magnetic_energy,`${sig(values.magnetic_energy.value)} J`],
+  ...(values.magnetic_coenergy?[[W.coenergy,`${sig(values.magnetic_coenergy.value)} J`]]:[]),
+  ...matrixRows(values.inductance_matrix,values.ports,W.inductance_matrix,'H'),
+  ...(values.newton?[[W.newton,String(values.newton.iterations)],[W.newton_residual,Number(values.newton.relative_residual).toExponential(2)]]:[])];
+ if(result===EDDY_RECORD)return [[W.frequency,frequencyText(values.frequency.value)],
+  ...(values.impedance_matrix||[]).flat().map(z=>[`${W.impedance_z}[${z.port_row}, ${z.port_column}]`,complexText(z,'Ω')]),
+  ...matrixRows(values.resistance_matrix,values.ports,W.resistance_matrix,'Ω'),...matrixRows(values.inductance_matrix,values.ports,W.inductance_matrix,'H'),
+  [W.induced_power,`${sig(values.induced_power.value)} W`],
+  ...Object.entries(values.region_power||{}).filter(([,p])=>p.value>0).map(([n,p])=>[`${W.region_power} ${n}`,`${sig(p.value)} W`])];
+ if(result===PIEZO_MODES_RECORD)return (values.modes||[]).flatMap(m=>[
+  [`${W.mode} ${m.index}: ${W.resonant}`,frequencyText(m.resonant_frequency.value)],
+  [`${W.mode} ${m.index}: ${W.antiresonant}`,frequencyText(m.antiresonant_frequency.value)],
+  [`${W.mode} ${m.index}: ${W.coupling}`,m.electromechanical_coupling_factor?String(sig(m.electromechanical_coupling_factor.value**2,6)):'—'],
+  [`${W.mode} ${m.index}: ${W.pairing}`,m.reason&&m.reason.startsWith(m.pairing)?m.reason:`${m.pairing}${m.reason?` (${m.reason})`:''}`],
+  [`${W.mode} ${m.index}: ${W.mac}`,String(sig(m.modal_assurance_criterion,6))],
+  [`${W.mode} ${m.index}: ${W.residual}`,Number((values.frequencies||[])[m.index-1]?.relative_residual).toExponential(2)]]);
+ if(result===PIEZO_HARMONIC_RECORD)return [[W.driven_electrode,values.driven_electrode??W.no_admittance],
+  ...(values.frequencies||[]).flatMap(f=>[[`${W.largest_u} at ${frequencyText(f.frequency.value)}`,`${sig(f.maximum_displacement_amplitude.value)} m`],
+   ...(f.admittance?[[`${W.admittance} at ${frequencyText(f.frequency.value)}`,complexText(f.admittance,'S')],
+    [`${W.impedance_z} at ${frequencyText(f.frequency.value)}`,f.impedance?complexText(f.impedance,'Ω'):'—']]:[])])];
  return [];
 }
 /** The probe's line of a run of one of these kinds. */
@@ -541,6 +821,13 @@ export function waveProbeText(answer,unitShown){
  if(answer.electric_field_magnitude)return `${W.port} ${answer.port_index} (${answer.port}): |E| = ${sig(answer.electric_field_magnitude.value,4)} V/m, `+
   `phases ${answer.electric_field_phase.value.map(v=>v===null?'—':`${sig(v,4)}°`).join(', ')} ${at}`;
  if(answer.fields_saved===false)return `${W.port} ${answer.port_index} (${answer.port}): ${W.no_fields} ${at}`;
+ if(answer.displacement_magnitude){const p=answer.electric_potential;
+  return `${frequencyText(answer.frequency.value)}: |u| = ${sig(answer.displacement_magnitude.value,4)} m, φ = ${sig(p.re,4)}${p.im<0?'−':'+'}${sig(Math.abs(p.im),4)}i V ${at}`;}
+ if(answer.mode_shape_magnitude)return `${W.mode} ${answer.mode} (f_r ${frequencyText(answer.frequency.value)}): |u| = ${sig(answer.mode_shape_magnitude.value,4)} (relative) ${at}`;
+ if(answer.joule_power_density)return `|B| = ${sig(answer.magnetic_flux_density_magnitude.value,4)} T, |J| = ${sig(answer.current_density_magnitude.value,4)} A/m², `+
+  `${W.joule_density.toLowerCase()} ${sig(answer.joule_power_density.value,4)} W/m³ ${at}`;
+ if(answer.magnetic_field_magnitude)return `B = (${answer.magnetic_flux_density.value.map(v=>sig(v,4)).join(', ')}) T, |B| = ${sig(answer.magnetic_flux_density_magnitude.value,4)} T, `+
+  `|H| = ${sig(answer.magnetic_field_magnitude.value,4)} A/m, μr = ${sig(answer.relative_permeability.value,4)} ${at}`;
  if(answer.magnetic_flux_density_magnitude)return `T = ${sig(answer.temperature.value)} K, |B| = ${sig(answer.magnetic_flux_density_magnitude.value,4)} T, `+
   `${W.loss_density.toLowerCase()} ${sig(answer.loss_density.value,4)} W/m³ ${at}`;
  if(answer.frequency_index!==undefined){const p=answer.acoustic_pressure;
@@ -560,6 +847,17 @@ export function waveCompareRows(a,b){
  }
  if(a.result===INDUCTION_RECORD)return [row(W.induced_power,va.induced_power?.value,vb.induced_power?.value,' W'),
   row(W.tmax,va.temperature_max?.value,vb.temperature_max?.value,' K')];
+ if(a.result===MAGNETOSTATICS_RECORD)return [row(W.magnetic_energy,va.magnetic_energy?.value,vb.magnetic_energy?.value,' J'),
+  ...Array.from({length:Math.max(va.ports?.length??0,vb.ports?.length??0)},(_,i)=>row(`${W.flux_linkage} ${i+1}`,va.ports?.[i]?.flux_linkage?.value,vb.ports?.[i]?.flux_linkage?.value,' Wb'))];
+ if(a.result===EDDY_RECORD)return [row(W.induced_power,va.induced_power?.value,vb.induced_power?.value,' W'),
+  row(`|${W.impedance_z}[1, 1]|`,va.impedance_matrix?.[0]?.[0]?.magnitude,vb.impedance_matrix?.[0]?.[0]?.magnitude,' Ω')];
+ if(a.result===PIEZO_MODES_RECORD){const ma=va.modes||[],mb=vb.modes||[],out=[];
+  for(let i=0;i<Math.max(ma.length,mb.length);i++)out.push(row(`${W.mode} ${i+1}: ${W.resonant}`,ma[i]?.resonant_frequency?.value,mb[i]?.resonant_frequency?.value,' Hz'),
+   row(`${W.mode} ${i+1}: ${W.antiresonant}`,ma[i]?.antiresonant_frequency?.value,mb[i]?.antiresonant_frequency?.value,' Hz'));
+  return out;}
+ if(a.result===PIEZO_HARMONIC_RECORD){const fa=va.frequencies||[],fb=vb.frequencies||[],out=[];
+  for(let i=0;i<Math.max(fa.length,fb.length);i++)out.push(row(`|${W.admittance}|, ${W.frequency.toLowerCase()} ${i+1}`,fa[i]?.admittance?.magnitude,fb[i]?.admittance?.magnitude,' S'));
+  return out;}
  const fa=va.frequencies||[],fb=vb.frequencies||[],rows=[];
  for(let i=0;i<Math.max(fa.length,fb.length);i++){
   if(a.result===AMODES_RECORD)rows.push(row(`${W.natural_frequency} ${i+1}`,fa[i]?.frequency?.value,fb[i]?.frequency?.value,' Hz'));
@@ -572,9 +870,13 @@ export function waveCompleteText(i,r){
  const first=waveValueRows(r.values,r.result)[0];
  return `Run ${i+1} done: ${kindName(r.document&&entryOf(r.document)?.type)??''}${first?`, ${first[0]} ${first[1]}`:''}.`;
 }
+/** Whether a kind's values are complex (a static or modal kind has no exp(−iωt) note). */
+export const isComplexKind=type=>![MAGNETOSTATICS,PIEZO_MODES].includes(type);
+export const isComplexRecord=r=>![MAGNETOSTATICS_RECORD,PIEZO_MODES_RECORD].includes(r?.result);
 /** The words under a result quantity (the phase and level notes), or ''. */
 export function quantityNote(field){
  if(/phase/.test(field))return W.phase_note;
  if(field==='sound_pressure_level')return W.spl_note;
+ if(/^mode_shape/.test(field))return W.shape_relative;
  return '';
 }

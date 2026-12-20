@@ -62,6 +62,15 @@ export const PRESSURE_RECORD='acoustics-pressure3d-run-v1';
 export const PRESSURE_KIND='acoustics.pressure3d';
 export const AMODES_RECORD='acoustics-modes3d-run-v1';
 export const AMODES_KIND='acoustics.modes3d';
+// M2: magnetostatics, eddy currents and the piezoelectric modes and response
+export const MAGNETOSTATICS_RECORD='em-magnetostatics3d-run-v1';
+export const MAGNETOSTATICS_KIND='em.magnetostatics3d';
+export const EDDY_RECORD='em-eddy-current3d-run-v1';
+export const EDDY_KIND='em.eddy_current3d';
+export const PIEZO_MODES_RECORD='piezoelectric-modes3d-run-v1';
+export const PIEZO_MODES_KIND='piezoelectric.modes3d';
+export const PIEZO_HARMONIC_RECORD='piezoelectric-harmonic3d-run-v1';
+export const PIEZO_HARMONIC_KIND='piezoelectric.harmonic3d';
 const STEADY_KIND='thermal.steady3d';
 /**
  * The kinds this Studio runs, one row per row of the server's kind table (studio/run_kinds.py): its run
@@ -85,7 +94,12 @@ const KIND_TABLE=Object.freeze([
  {kind:DRIVEN_KIND,record:DRIVEN_RECORD,version:2,fields:[],heat:false},
  {kind:INDUCTION_KIND,record:INDUCTION_RECORD,version:2,fields:['magnetic_flux_density_magnitude','loss_density','heat_flux_magnitude']},
  {kind:PRESSURE_KIND,record:PRESSURE_RECORD,version:2,fields:['frequency_fields'],heat:false},
- {kind:AMODES_KIND,record:AMODES_RECORD,version:2,fields:['mode_pressures'],heat:false}]);
+ {kind:AMODES_KIND,record:AMODES_RECORD,version:2,fields:['mode_pressures'],heat:false},
+ // M2: each magnetic field per surface triangle; a piezoelectric mode's shape, a frequency's |u|, |φ| and arg φ per node
+ {kind:MAGNETOSTATICS_KIND,record:MAGNETOSTATICS_RECORD,version:2,fields:['magnetic_flux_density_magnitude','magnetic_flux_density_x','magnetic_flux_density_y','magnetic_flux_density_z','magnetic_field_magnitude','relative_permeability','current_density_magnitude'],heat:false},
+ {kind:EDDY_KIND,record:EDDY_RECORD,version:2,fields:['magnetic_flux_density_magnitude','current_density_magnitude','joule_power_density'],heat:false},
+ {kind:PIEZO_MODES_KIND,record:PIEZO_MODES_RECORD,version:2,fields:['mode_shapes'],heat:false},
+ {kind:PIEZO_HARMONIC_KIND,record:PIEZO_HARMONIC_RECORD,version:2,fields:['frequency_fields'],heat:false}]);
 export const MODEL3D_KINDS=Object.freeze([...new Set(KIND_TABLE.map(k=>k.kind))]);   // F1: a kind may have two records
 const rowOfKind=kind=>KIND_TABLE.find(k=>k.kind===kind)||null;
 const rowOfRecord=result=>KIND_TABLE.find(k=>k.record===result)||null;

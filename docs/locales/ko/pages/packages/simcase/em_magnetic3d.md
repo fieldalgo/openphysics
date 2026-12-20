@@ -15,7 +15,7 @@
 
 포트는 다발 솔레노이드 코일([`em.induction_heating3d`](em_induction_heating3d.md)과 같음)과, 단자 경계 두 개
 사이로 구동하는 고체 도체입니다. 형상, 메시 경로, 경계 이름은 [`thermal.steady3d`](thermal_steady3d.md)의 것입니다.
-두 형식 모두 헤드리스이며 Studio는 열지 않습니다.
+Studio의 3D 보기가 두 형식을 설정하고 실행하고 보여 줍니다([Studio 3D](studio_3d.md#자기와-압전-종류)).
 
 ```json
 {
