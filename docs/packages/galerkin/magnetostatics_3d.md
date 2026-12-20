@@ -128,8 +128,13 @@ solve. B = curl A is constant on each tetrahedron, so the energy `sum V w(|B|)`,
 consistent tangent `V curlW^T [nu I + (dH/dB - nu) b b^T] curlW` (nu = H/B) are exact: there is no
 quadrature choice. Newton starts from the linear solve with the curves' initial reluctivity, uses an
 Armijo line search on the energy functional and the 2D engine's stop (free residual over the load
-scale and correction over max |a| both ≤ 1e-10; the last correction is not applied). The
-tree–cotree gauge is unchanged; the tangent is refactorised every iteration. The result adds
+scale and correction over max |a| both ≤ 1e-10; the last correction is not applied). When the
+Armijo decrease asked for is at most 1e-12 times the functional's scale |a·Ka/2| + |W| + |b·a| (below
+its rounding) and all 30 halvings fail, the line search accepts the first halving whose free residual
+is below the current one. This step never ends the iteration; the stop above decides convergence.
+The rule was added after a nonlinear rod case that stalled at a free residual of 1.6e-10 (the
+round-off factor 1e-12 was chosen after seeing that case; `tests/galerkin/test_magnetostatics3d_line_search.py`).
+The tree–cotree gauge is unchanged; the tangent is refactorised every iteration. The result adds
 `magnetic_coenergy`, `newton_history`, `tangent`, `residual` and `last_step`. Discretely
 `I Lambda - (W + W') = a^T r` exactly (r the residual at the stop), which the record reports beside
 the identity.
