@@ -45,6 +45,7 @@ python -m simcase geometry model.json                     # 버전 1 형상 블�
 | `joule.temperature2d` | 온도 의존 정상 Joule heating | `joule_temperature` | [JSON/CLI](electric_joule.md) |
 | 영역이 있는 `joule.temperature2d` | 이름 있는 재료 영역의 온도 의존 정상 Joule heating(재료마다 상수 또는 `linear_resistivity` 전기전도도) | `joule_temperature_regions` | [영역 문서](electric_joule.md#재료-영역-온도-의존-joule-가열) |
 | `joule.steady3d` | `3d` 구성 요소 하나의 같은 메시에서 정상 DC 전도 후 J·E에 의한 정상 열전도: 단방향 연성, 재료마다 상수 σ 하나, 고정 전위·온도, 내향 열유속·대류 | — | [3D Joule 가열](joule_steady3d.md) |
+| `em.induction_heating3d` | `3d` 구성 요소 하나의 정상 유도 가열: 다발 솔레노이드 코일이 3D 와전류(최저차 Nédélec)를 구동하고 그 시간 평균 손실이 같은 메시를 한 방향으로 가열; 재료마다 상수 σ·μr·k, 고정 온도, 내향 열유속·대류 | `induction_rod_in_solenoid` | [3D 유도 가열](em_induction_heating3d.md) |
 | `mechanics.elasticity2d` | 균질 직사각형의 정적 선형탄성: 평면응력·평면변형률, 변별 변위 성분, 직교좌표계 변 traction, 상수 체적력 | `elastic_plate` | [JSON/CLI](mechanics2d.md) |
 | `mechanics.thermoelastic2d` | 변별 상수 경계 데이터의 정상 열전도 후 같은 메시의 열응력, 전체 변 traction | `thermoelastic_bar` | [JSON/CLI](mechanics2d.md) |
 | 영역이 있는 `mechanics.elasticity2d` | 이름 있는 재료 영역의 정적 선형탄성(E·ν는 재료 표에서), 영역 열전도와 같은 경계 이름의 변위·직교좌표계 traction·계기압 | `elastic_regions` | [영역 문서](mechanics2d.md#재료-영역과-이름-있는-경계) |
@@ -480,6 +481,7 @@ script / CLI  ->  runs the document      simcase.run
 | 공진기 문서 | [Contract](../../../../../packages/simcase/cavity3d.md) | [한국어](cavity3d.md) |
 | 구동 도파관 문서 | [Contract](../../../../../packages/simcase/em_driven3d.md) | [한국어](em_driven3d.md) |
 | 축대칭 전자기 문서 | [Contract](../../../../../packages/simcase/em_axisymmetric.md) | [한국어](em_axisymmetric.md) |
+| 3D 유도 가열 문서 | [Contract](../../../../../packages/simcase/em_induction_heating3d.md) | [한국어](em_induction_heating3d.md) |
 | 정상 열전도 문서 | [Contract](../../../../../packages/simcase/thermal_steady2d.md) | [한국어](thermal_steady2d.md) |
 | 정상 열전도 검증 | [Report](../../../../../packages/simcase/thermal_simcase_independent_validation.md) | [한국어](thermal_simcase_independent_validation.md) |
 | 정상 경계조건 | [Contract](../../../../../packages/simcase/thermal_steady_boundary2d.md) | [한국어](thermal_steady_boundary2d.md) |

@@ -35,6 +35,7 @@ BUILTIN = {
     "flow3d": {"flow.stokes3d", "flow.navier_stokes3d"},
     "em.electrostatics3d": {"em.electrostatics3d"},
     "mechanics_nonlinear3d": {"mechanics.plasticity3d", "mechanics.hyperelasticity3d", "mechanics.contact3d"},
+    "em_induction_heating3d": {"em.induction_heating3d"},
     "em.modes2d": {"em.modes2d"},
 }
 
@@ -80,6 +81,7 @@ def test_stage_refusals_keep_their_messages():
         "flow3d": "{stage} is not a flow stage; use run(document) for 3D flow",
         "em.electrostatics3d": "{stage} is not an electrostatics stage; use run(document) for em.electrostatics3d",
         "mechanics_nonlinear3d": "{stage} is an EM 2D stage; use run(document) for 3D mechanics",
+        "em_induction_heating3d": "{stage} is an EM 2D stage; use run(document) for em.induction_heating3d",
         "em.modes2d": None,
     }
     assert [k.name for k in registry.kinds() if k.fresh_output] == [
@@ -89,7 +91,7 @@ def test_stage_refusals_keep_their_messages():
         "em.tm0_axisymmetric", "flow2d",
         "mechanics.transient_thermoelastic3d", "piezoelectric3d", "em.electrostatics2d",
         "em.magnetostatics2d", "acoustics3d",
-        "flow3d", "em.electrostatics3d", "mechanics_nonlinear3d"]
+        "flow3d", "em.electrostatics3d", "mechanics_nonlinear3d", "em_induction_heating3d"]
 
 
 @pytest.mark.parametrize("types, kind", [
@@ -151,7 +153,7 @@ def test_unknown_type_error_lists_every_registered_type():
     data = copy.deepcopy(examples.EXAMPLES["cavity_box"])
     data["physics"]["em1"]["type"] = "no.such.type"
     listed = sorted(registry.physics_types())
-    assert len(listed) == 37
+    assert len(listed) == 38
     with pytest.raises(DocumentError) as error:
         Document.from_dict(data)
     assert [(d.code, d.path) for d in error.value.diagnostics] == [("E-VALUE-FORM", "physics.em1.type")]

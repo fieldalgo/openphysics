@@ -321,6 +321,10 @@ _BUILTIN_MANIFEST = {
     "em.electrostatics3d": {"field": "electromagnetics", "engine": "galerkin", "process": "in_process",
                             "ports": [_out("electric_potential", "electric_potential", "V", "node"),
                                       _out("electric_field", "electric_field", "V/m", "element")]},
+    # 3D induction heating: the temperature is a node field, the induced loss density an element field
+    "em_induction_heating3d": {"field": "electromagnetics", "engine": "galerkin", "process": "in_process",
+                               "ports": [_out("temperature", "temperature", "K", "node"),
+                                         _out("loss_density", "heat_source_density", "W/m^3", "element")]},
     "em.modes2d": {"field": "electromagnetics", "engine": "galerkin", "process": "in_process",
                    "ports": [_out("effective_index", "effective_index", "1", "scalar"),
                              {"name": "temperature", "direction": "input", "quantity": "temperature", "unit": "K",

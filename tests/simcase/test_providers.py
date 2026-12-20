@@ -190,7 +190,7 @@ def test_a_fake_provider_adds_a_kind_a_document_runs_on(fresh):
                                                   "flow2d", "mechanics.transient_thermoelastic3d", "piezoelectric3d", "em.electrostatics2d",
                                                   "em.magnetostatics2d", "acoustics3d", "test.echo",
                                                   "flow3d", "em.electrostatics3d", "mechanics_nonlinear3d",
-                                                  "em.modes2d"]
+                                                  "em_induction_heating3d", "em.modes2d"]
     doc = Document.from_dict(_echo_document())
     assert doc.summary() == "echo count 2"
     assert isinstance(run(doc, verbose=False), _EchoResult)

@@ -72,6 +72,9 @@ DOCUMENTS = {
     "flow3d": lambda: examples.EXAMPLES["flow_duct_stokes3d"],
     "em.electrostatics3d": lambda: examples.EXAMPLES["em_electrostatics3d_layered_plate"],
     "mechanics_nonlinear3d": lambda: examples.EXAMPLES["plasticity_bar_cycle"],
+    "em_induction_heating3d": lambda: __import__("json").loads(
+        (__import__("pathlib").Path(__file__).resolve().parents[2] / "examples" / "simcase"
+         / "induction_rod_in_solenoid.json").read_text(encoding="utf-8")),
     "em.modes2d": lambda: examples.EXAMPLES["soi_strip"],
 }
 
