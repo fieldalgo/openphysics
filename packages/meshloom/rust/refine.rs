@@ -65,6 +65,8 @@ pub struct RefineStats {
     pub sliver_moves: u32,
     /// volume vertex moves by smoothing (M6 step 3)
     pub smooth_moves: u32,
+    /// volume vertex moves of the floor repair (tetrahedra below Q_FLOOR or DIHEDRAL_MIN at the end)
+    pub floor_moves: u32,
     /// 2-3 and 3-2 flips that improved quality (M6 step 3)
     pub flips: u32,
     /// edge removals (rings of 4 or more tetrahedra) that improved quality
@@ -257,6 +259,11 @@ const FAC_C: f64 = 0.68;
 /// Smoothing takes a move that raises the mean q of the star while its worst q stays at
 /// least min(before, SMOOTH_FLOOR) (and the dihedral and ratio rules hold).
 const SMOOTH_FLOOR: f64 = 0.5;
+/// The plan's floor on q (V9): the floor repair works only on tetrahedra below it or below
+/// DIHEDRAL_MIN, so a mesh that already meets both floors is not changed by it.
+const Q_FLOOR: f64 = 0.30;
+/// The most compass-search rounds of the floor repair per vertex (a bound, so the pass ends).
+const FLOOR_ROUNDS: u32 = 200;
 /// How often a tetrahedron whose circumcentre split a constraint instead is tried again.
 const MAX_RETRIES: u8 = 3;
 /// A tetrahedron whose circumcentre lies beyond a subfacet it may not split is split at the
@@ -1227,6 +1234,95 @@ impl State<'_> {
             self.stats.smooth_moves += moved;
             if moved == 0 {
                 break;
+            }
+        }
+    }
+
+    /// Floor repair, after every other pass: each inside tetrahedron whose q is below Q_FLOOR
+    /// or whose smallest dihedral angle is below DIHEDRAL_MIN, in index order, has its movable
+    /// vertices moved one after the other by a compass (pattern) search that maximizes the
+    /// star's score min(worst q / Q_FLOOR, smallest dihedral / DIHEDRAL_MIN): steps along +-x,
+    /// +-y, +-z from a fifth of the mean distance to the star's other vertices, halved when no
+    /// step improves, down to 1/1000 of it (at most FLOOR_ROUNDS rounds). A position is taken
+    /// only when every tetrahedron of the star stays positive (exact orient3d), the score rises,
+    /// neither floor that held in the star is broken, and the radius-edge ratio stays within
+    /// rho_cap (V7). Only these
+    /// tetrahedra are touched: a mesh meeting both floors is returned as it was.
+    fn floor_repair(&mut self) {
+        let below = |st: &Self, t: u32| st.cx.alive[t as usize] && st.inside[t as usize]
+            && (st.tet_q(t) < Q_FLOOR || st.min_dihedral(t) < DIHEDRAL_MIN);
+        let bad: Vec<u32> = (0..self.cx.tets.len() as u32).filter(|&t| below(self, t)).collect();
+        for t in bad {
+            if !below(self, t) {
+                continue;
+            }
+            let w = self.cx.tets[t as usize];
+            for v in w {
+                if !self.movable(v) {
+                    continue;
+                }
+                let star: Vec<u32> = self.cx.star[v as usize].iter().copied()
+                    .filter(|&u| self.cx.alive[u as usize]).collect();
+                if star.is_empty() || star.iter().any(|&u| !self.inside[u as usize]) {
+                    continue;
+                }
+                let measure = |st: &Self| {
+                    let q = star.iter().map(|&u| st.tet_q(u)).fold(1.0f64, f64::min);
+                    let d = star.iter().map(|&u| st.min_dihedral(u)).fold(180.0f64, f64::min);
+                    (q, d)
+                };
+                let (q0, d0) = measure(self);
+                let (qkeep, dkeep) = (q0.min(Q_FLOOR), d0.min(DIHEDRAL_MIN));
+                let score = |q: f64, d: f64| (q / Q_FLOOR).min(d / DIHEDRAL_MIN);
+                let rcap = self.rho_cap(&star);
+                let p0 = self.xyz[v as usize];
+                let mut reach = 0.0;
+                let mut cnt = 0.0;
+                for &u in &star {
+                    for &x in &self.cx.tets[u as usize] {
+                        if x != v {
+                            reach += dot(&sub3(&self.xyz[x as usize], &p0), &sub3(&self.xyz[x as usize], &p0)).sqrt();
+                            cnt += 1.0;
+                        }
+                    }
+                }
+                let reach = reach / cnt;
+                let (mut best, mut at) = (score(q0, d0), p0);
+                let mut step = 0.2 * reach;
+                let mut rounds = 0;
+                while step >= 1e-3 * reach && rounds < FLOOR_ROUNDS {
+                    rounds += 1;
+                    let mut improved = false;
+                    for k in 0..6 {
+                        let mut c = at;
+                        c[k % 3] += if k < 3 { step } else { -step };
+                        self.set_volume_point(v, c);
+                        let ok = star.iter().all(|&u| {
+                            let x = self.cx.tets[u as usize];
+                            self.orient(x) > 0
+                        });
+                        if ok {
+                            let (q, d) = measure(self);
+                            let s = score(q, d);
+                            if s > best + 1e-12 && q >= qkeep && d >= dkeep
+                                && star.iter().all(|&u| self.tet_rho(u) <= rcap) {
+                                best = s;
+                                at = c;
+                                improved = true;
+                            }
+                        }
+                        self.set_volume_point(v, at);
+                    }
+                    if !improved {
+                        step *= 0.5;
+                    }
+                }
+                if at != p0 {
+                    self.stats.floor_moves += 1;
+                }
+                if !below(self, t) {
+                    break;
+                }
             }
         }
     }
@@ -4370,6 +4466,7 @@ pub fn refine(plc: &crate::plc::Plc, b: &mut Boundary, opt: RefineOptions, seeds
     }
     st.remove_caps();
     st.perturb_slivers();
+    st.floor_repair();
     st.stats.slivers_left = (0..st.cx.tets.len() as u32)
         .filter(|&t| st.cx.alive[t as usize] && st.inside[t as usize] && st.hsz[t as usize] > 0.0
             && st.min_dihedral(t) < DIHEDRAL_MIN)

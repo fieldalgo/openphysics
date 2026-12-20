@@ -1029,15 +1029,6 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Next action:** "The added check confirms the first-order term `a 2 atan(w/h)/w`"
   - **Impact:** refsol.view_factors_2d — closed-form 2D view factors: not established: "the registered check "the difference from the free strips at most halves when a halves" is not met"
 
-## meshloom
-
-### [overview.md](../packages/meshloom/overview.md)
-
-- **Item** ([Curved surfaces to a chord height](../packages/meshloom/overview.md#curved-surfaces-to-a-chord-height)): - **Registered, not met: the smallest q on R at 0.001.** The registered floor was a smallest q of at least 0.30 in every mesh. R at 0.001 has one tetrahedron at q 0.278 (the other 11 meshes 0.321 to 0.497). Cause: it has two vertices on the locked torus surface and edges in a ratio of 2.4, and the smoothing and flip passes do not lift it. Next action: a kernel pass that moves the free vertices of tetrahedra below the floors (0.341 measured on this mesh). Impact: the mesh is valid, with one tetrahedron below the plan's V9 floor on q.
-  - **Cause:** "it has two vertices on the locked torus surface and edges in a ratio of 2.4, and the smoothing and flip passes do not lift it"
-  - **Next action:** "a kernel pass that moves the free vertices of tetrahedra below the floors (0.341 measured on this mesh)"
-  - **Impact:** meshloom — tetrahedral meshing with an exact-arithmetic compiled kernel: not established: "the mesh is valid, with one tetrahedron below the plan's V9 floor on q"
-
 ## simcase
 
 ### [cad_analysis_acceptance.md](../packages/simcase/cad_analysis_acceptance.md)
