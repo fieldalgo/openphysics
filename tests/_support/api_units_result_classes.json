@@ -111,6 +111,8 @@
     {"module": "galerkin.buckling3d", "class": "LinearBuckling3DResult", "reason": "returned by solve_linear_buckling_3d"},
     {"module": "galerkin.topology_optimization", "class": "ComplianceEvaluation", "reason": "returned by evaluate_compliance"},
     {"module": "galerkin.topology_optimization", "class": "TopologyOptimizationResult", "reason": "returned by optimize_compliance"},
+    {"module": "galerkin.topology_optimization3d", "class": "ComplianceEvaluation3D", "reason": "returned by evaluate_compliance_3d"},
+    {"module": "galerkin.topology_optimization3d", "class": "TopologyOptimization3DResult", "reason": "returned by optimize_compliance_3d"},
     {"module": "galerkin.contact2d", "class": "FrictionlessContact2DResult", "reason": "returned by solve_frictionless_contact_2d"},
     {"module": "galerkin.contact2d", "class": "ContactSurface2DResult", "reason": "returned in FrictionlessContact2DResult.contact"},
     {"module": "galerkin.contact2d", "class": "FrictionalContact2DResult", "reason": "returned by solve_frictional_contact_2d"},
