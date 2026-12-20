@@ -58,6 +58,7 @@ python -m simcase geometry model.json                     # 버전 1 형상 블�
 | `acoustics.modes3d` | 같은 유체 공동의 가장 낮은 고유 주파수와 압력 모드, 강체 또는 압력 해제 면, 모드 1–100개, 각 모드는 가장 큰 \|p\|가 1 Pa이 되게 비례 조정 | — | [3D 음향](acoustics3d.md) |
 | `mechanics.transient3d` | 지지된 `3d` 구성 요소 하나가 정지에서 계단 하중을 받을 때의 과도 응답, 연구 시각 2–2001개에서 평균 가속도 Newmark: 재료별 E·ν·밀도, `"fixed"`·`"roller"` 지지, 견인력·게이지 압력·체적력, Rayleigh 감쇠, 시각마다 변위·속도·가속도·응력·반력·에너지, P1 사면체 | — | [3D 과도 응답](mechanics_transient3d.md) |
 | `piezoelectric.static3d` | 지지된 `3d` 구성 요소 하나의 정적 압전: 재료별로 메시 축의 전체 `c^E`·`e`·`eps^S` 텐서, `"fixed"`·`"roller"` 지지, 전압 전극과 부유 전극, 견인력·게이지 압력·면전하·체적력; 변위·전위·응력·전기장·전기 변위·전극 전하, P1 사면체 | — | [3D 압전](piezoelectric_static3d.md) |
+| `piezoelectric.modes3d` | `3d` 압전 구성 요소 하나의 공진·반공진: 단자 전극을 단락(`f_r`)·개방(`f_a`)한 고유 진동수를 번호로 짝짓고 모양의 MAC로 확인, 짝마다 유효 결합 `k_eff`; 무손실, P1 또는 P2 사면체 | `piezo_thickness_resonator` | [압전 모드](piezoelectric_modes3d.md) |
 | `mechanics.elasticity3d` | `3d` 구성 요소 하나의 하중 아래 정적 응력, 열 없음: `"fixed"`·`"roller"` 지지, 견인력, 평면의 게이지 압력, 균일한 체적력, P1 사면체 | — | [3D 하중 응력](mechanics_elasticity3d.md) |
 | `mechanics.thermoelastic3d` | `3d` 구성 요소 하나의 정상 열전도 후 같은 메시의 선형 열응력: `"fixed"`·`"roller"` 지지, 하중 없음, P1 또는 10절점(`element_order: 2`) 사면체, 크기 제한 직접 풀이 | — | [3D 열응력](mechanics_thermoelastic3d.md) |
 | `mechanics.transient_thermoelastic3d` | `3d` 구성 요소 하나의 과도 열전도(`thermal.transient3d`의 키) 후 같은 메시에서 연구 시각마다 준정적 열응력, 분해 한 번: `"fixed"`·`"roller"` 지지, 하중 없음, P1 사면체 | — | [3D 과도 열응력](mechanics_transient_thermoelastic3d.md) |

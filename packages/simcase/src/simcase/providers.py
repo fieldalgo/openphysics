@@ -314,6 +314,9 @@ _BUILTIN_MANIFEST = {
                         "ports": [_out("displacement", "displacement", "m", "node"),
                                   _out("electric_potential", "electric_potential", "V", "node"),
                                   _out("stress", "stress", "Pa", "element")]},
+    # piezoelectric modes and lossless harmonic response: the modal frequencies are scalars
+    "piezoelectric_dynamic3d": {"field": "structure", "engine": "galerkin", "process": "in_process",
+                                "ports": [_out("resonant_frequency", "resonant_frequency", "Hz", "scalar")]},
     "acoustics3d": {"field": "acoustics", "engine": "galerkin", "process": "in_process",
                     "ports": [_out("acoustic_pressure", "acoustic_pressure", "Pa", "node"),
                               _out("frequency", "frequency", "Hz", "scalar")]},

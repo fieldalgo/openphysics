@@ -104,7 +104,7 @@ MATERIAL_PROPERTIES = {
 #: material properties only some physics types read (``read_types``); for any other type they are refused as
 #: properties this release does not read (the message of ``NOT_READ_PROPERTIES``)
 MATERIAL_READERS = {
-    name: {"read_types": ["piezoelectric.static3d"],
+    name: {"read_types": ["piezoelectric.static3d", "piezoelectric.modes3d"],
            "unread_message": f"{name} is a registry property that this release does not read; give the property the "
                              "physics reads"}
     for name in ("elasticity_tensor", "piezoelectric_stress_coefficient")}
@@ -115,8 +115,8 @@ MATERIAL_READERS.update({
 
 #: material properties whose tagged-array (tensor) form only some physics types read (``array_types``)
 MATERIAL_ARRAYS = {
-    name: {"array_types": ["piezoelectric.static3d"],
-           "array_message": f"{name} as an array (a tensor) is read by piezoelectric.static3d only; give one number"}
+    name: {"array_types": ["piezoelectric.static3d", "piezoelectric.modes3d"],
+           "array_message": f"{name} as an array (a tensor) is read by the piezoelectric types only; give one number"}
     for name in ("relative_permittivity",)}
 
 #: the physics types that read a ``temperature_table`` of ``thermal_conductivity``

@@ -2837,6 +2837,30 @@
    "hint": false,
    "description": {"en": "A direction normal to a surface, given by its components (the reader scales it to unit length).", "ko": "면에 수직인 방향, 성분으로 줌(읽을 때 길이 1로 맞춤)."}
   },
+  "electromechanical_coupling_factor": {
+   "dimension": {},
+   "unit": "1",
+   "menu": ["1"],
+   "kind": "ordinary",
+   "rank": ["scalar"],
+   "domain": {"min": "0", "max": "1"},
+   "band": null,
+   "places": ["result"],
+   "hint": false,
+   "description": {"en": "Effective electromechanical coupling factor of a mode, k_eff = sqrt(1 - (f_r/f_a)^2) from its resonance (short-circuit) and antiresonance (open-circuit) frequencies (output).", "ko": "모드의 유효 전기기계 결합계수 k_eff = sqrt(1 - (f_r/f_a)^2), 공진(단락)·반공진(개방) 주파수에서(출력)."}
+  },
+  "modal_assurance_criterion": {
+   "dimension": {},
+   "unit": "1",
+   "menu": ["1"],
+   "kind": "ordinary",
+   "rank": ["scalar"],
+   "domain": {"min": "0", "max": "1"},
+   "band": null,
+   "places": ["result"],
+   "hint": false,
+   "description": {"en": "Modal assurance criterion of two mode shapes a and b, |a.b|^2 / (|a|^2 |b|^2): 1 for the same shape, 0 for orthogonal shapes (output).", "ko": "두 모드 모양 a, b의 모드 보증 기준 |a.b|^2 / (|a|^2 |b|^2): 같은 모양이면 1, 직교하면 0(출력)."}
+  },
   "back_stress": {
    "dimension": {"M": 1, "L": -1, "T": -2},
    "unit": "Pa",
