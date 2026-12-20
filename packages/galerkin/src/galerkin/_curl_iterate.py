@@ -306,9 +306,11 @@ def vertex_gradients(space, free_edges, vertices) -> sp.csr_array:
                         shape=(len(e), len(vertices)))
 
 
-def eddy_preconditioner(A_r, Pi, Gc):
+def eddy_preconditioner(A_r, Pi, Gc, gradient_sign=1.0):
     """``(apply, levels)``: the real auxiliary-space preconditioner of the complex block (section above),
-    applied to complex vectors part by part; levels = (nodal vector levels, conductor gradient levels)."""
+    applied to complex vectors part by part; levels = (nodal vector levels, conductor gradient levels).
+    gradient_sign (default +1, the eddy-current solves) multiplies the gradient correction; the indefinite
+    time-harmonic Maxwell solve passes -1, the sign of its own operator on discrete gradients."""
     from . import _amg
     _amg.require()
     from pyamg.relaxation.relaxation import gauss_seidel
@@ -336,7 +338,7 @@ def eddy_preconditioner(A_r, Pi, Gc):
         gauss_seidel(A_r, z, r, iterations=1, sweep="symmetric")
         z = z + Pi @ nodal(PiT @ r)
         if grad is not None:
-            z = z + Gc @ grad(GcT @ r)
+            z = z + gradient_sign * (Gc @ grad(GcT @ r))
         return z
 
     def apply(r):
