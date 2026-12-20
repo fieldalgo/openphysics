@@ -963,6 +963,10 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "The design change of the cantilever was still about 0.015 after 300 updates, while the compliance changed by 5.6e-4 relative over the last 50."
   - **Next action:** not documented
   - **Impact:** Topology optimization in 3D: minimum compliance: not established: "converges to a design change ≤ 1e-2 within 300 updates"
+- **Item** ([Validation](../packages/galerkin/topology_optimization3d.md#validation)): id: Q8; what: Q6 on 48 × 16 × 8 against 24 × 8 × 4 (r fixed); threshold: compliance ≤ 5e-2; mean abs cube-density difference ≤ 0.10; measured: 1.01e-1; 0.060; neither mesh converged within 300 updates (fine: smallest change 0.0162); verdict: **compliance part registered, not met**; density met
+  - **Cause:** "Neither mesh converged, so the compliance difference compares two unconverged designs."
+  - **Next action:** not documented
+  - **Impact:** Topology optimization in 3D: minimum compliance: not established: "Q6 on 48 × 16 × 8 against 24 × 8 × 4 (r fixed); threshold: compliance ≤ 5e-2"
 - **Item** ([Limitations](../packages/galerkin/topology_optimization3d.md#limitations)): - **Convergence.** The optimality-criteria update with a fixed move limit can keep oscillating in gray regions while the compliance has settled (Q6c not met). Judge convergence on `compliance` as well.
   - **Cause:** "The optimality-criteria update with a fixed move limit can keep oscillating in gray regions while the compliance has settled"
   - **Next action:** "Judge convergence on `compliance` as well."
