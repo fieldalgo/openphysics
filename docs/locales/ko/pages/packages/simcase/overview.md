@@ -379,8 +379,36 @@ Abaqus 좌표는 정확히 씁니다. Nastran의 16문자 필드는 유효숫자
 음인 사면체는 절점 순서를 바꾸고, 다른 요소 종류(`C3D10`, `C3D8R`, `CHEXA`, 10절점 `CTETRA`, …),
 `*INCLUDE`, `*PART`, `*INSTANCE`, Nastran `INCLUDE`는 이름을 밝혀 거절합니다. 이름은
 `[A-Za-z][A-Za-z0-9_]{0,79}`에 맞고 대소문자를 무시해도 서로 달라야 합니다. 이 파일은 해석 덱이
-아닌 메시입니다. 재료·속성·하중·경계 조건은 없습니다. Exodus II·MED·CGNS는 meshio가 netCDF4나
-h5py를 요구하므로 제공하지 않습니다.
+아닌 메시입니다. 재료·속성·하중·경계 조건은 없습니다. MED·CGNS는 meshio가 h5py를 요구하므로
+제공하지 않습니다. Exodus II는 아래에 있습니다.
+
+### Exodus II 메시와 VTU 다시 읽기
+
+`simcase.mesh_formats.write_exodus(mesh, "part.exo", times=..., point_data=..., cell_data=...)`는
+`meshine.TetMesh`를 Exodus II로 쓰며, 시간에 따른 스칼라 절점·요소 변수를 함께 쓸 수 있습니다.
+`read_exodus(path)`와 `read_exodus_variables(path)`가 다시 읽습니다. 영역은 각각 `TETRA` 요소 블록이고
+(`eb_names`에 이름), `elem_num_map`이 메시의 사면체 순서를 보존하며, 경계 태그는 각각 측면 집합(Exodus
+TETRA 측면 번호)과 절점 집합입니다. 파일은 netCDF-3(64-bit offset)이고 `scipy.io`로 쓰고 읽으므로 extra가
+필요 없습니다. netCDF-4/HDF5나 CDF-5 Exodus 파일은 이름을 밝혀 거절하므로 먼저 변환하세요(예:
+`nccopy -k 64-bit-offset`). 판독기는 classic netCDF-3, 합친 `coord` 좌표, 이름 없는 블록·측면 집합
+(`block<ID>`, `sideset<ID>`로 이름 붙임), `TETRA4`/`TET4` 블록도 읽습니다. 방향이 음인 사면체는 절점 순서를
+바꾸고, 다른 요소 종류(`HEX8`, `TETRA10`, `WEDGE6`, `TRI3`, …)와 2D 파일은 이름을 밝혀 거절합니다. 변수는
+스칼라이므로 벡터는 `name_x`, `name_y`, `name_z`로 쓰세요. 쓰기 → 읽기 → 쓰기는 같은 바이트를 줍니다.
+
+다른 판독기와의 대조는 VTK 9.5.2 Exodus 판독기와 meshio 5.3.5+netCDF4의 저장값입니다. VTK는 우리 파일을
+우리와 같이 읽습니다(좌표는 float32이므로 우리 값을 float32로 반올림한 것과 일치). meshio 5.3은 절점 집합
+이름과 요소 변수의 블록을 번호가 아니라 파일에 나오는 변수 순서로 짝짓습니다. 우리 파일은 변수를 크기
+순으로 두므로 meshio는 일부 절점 집합에 다른 이름을 붙이고 요소 값을 다른 블록에 붙일 수 있습니다. 절점 집합
+내용과 좌표는 일치합니다.
+
+`simcase.export.read_vtu(path)`는 VTU 파일을 표준 라이브러리와 NumPy로 읽습니다(extra 불필요). 점,
+셀 블록(1차 종류 vertex, line, triangle, quad, tetra, hexahedron, wedge, pyramid), 저장된 형식 그대로의
+점·셀 배열, 우리 `units`·`conventions` FieldData(JSON)를 돌려줍니다. VTK와 ParaView가 쓰는 ascii, 인라인
+binary, appended(raw 또는 base64) 데이터, UInt32·UInt64 헤더, zlib 압축, 두 바이트 순서를 모두 읽습니다.
+다른 `VTKFile` 종류, 여러 piece, LZ4·LZMA 압축, polygon·polyhedron·2차 셀, 손상된 데이터는 이름을 밝혀
+거절합니다. wedge는 VTK 절점 순서를 유지합니다(meshio 판독기는 순서를 바꿈).
+`simcase.export.write_vtu(data, path)`는 `read_vtu`가 읽은 것을 `export_fields`처럼 씁니다(meshio, zlib,
+FieldData 블록; `simcase[export]` 필요). 그래서 내보낸 파일을 읽고 다시 쓰면 같은 바이트가 됩니다.
 
 ## 브라우저 UI
 
