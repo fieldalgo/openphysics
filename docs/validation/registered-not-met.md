@@ -953,6 +953,21 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Next action:** "raise `iteration_limit` or loosen `relative_tolerance`, and judge convergence on `compliance_per_depth` as well"
   - **Impact:** Topology optimization in 2D: minimum compliance: not established: "T9 not met on the 120 × 40 beam"
 
+### [topology_optimization3d.md](../packages/galerkin/topology_optimization3d.md)
+
+- **Item** ([Validation](../packages/galerkin/topology_optimization3d.md#validation)): id: Q1; what: The same on the box with graded node spacing (tetrahedron volumes differ by a factor above 3); threshold: ≤ 1e-12 relative; measured: 5.7e-12; verdict: **registered, not met**
+  - **Cause:** "The smallest volume gradients on the graded box are about 3e-5, which puts 1e-12 relative below rounding."
+  - **Next action:** "the test holds it to 4 eps"
+  - **Impact:** Topology optimization in 3D: minimum compliance: not established: "The same on the box with graded node spacing (tetrahedron volumes differ by a factor above 3); threshold: ≤ 1e-12 relative"
+- **Item** ([Validation](../packages/galerkin/topology_optimization3d.md#validation)): id: Q6c; what: The same: converges to a design change ≤ 1e-2 within 300 updates; threshold: 300 updates; measured: not converged: smallest change 0.0136 (update 235), 0.0150 at 300; verdict: **registered, not met**
+  - **Cause:** "The design change of the cantilever was still about 0.015 after 300 updates, while the compliance changed by 5.6e-4 relative over the last 50."
+  - **Next action:** not documented
+  - **Impact:** Topology optimization in 3D: minimum compliance: not established: "converges to a design change ≤ 1e-2 within 300 updates"
+- **Item** ([Limitations](../packages/galerkin/topology_optimization3d.md#limitations)): - **Convergence.** The optimality-criteria update with a fixed move limit can keep oscillating in gray regions while the compliance has settled (Q6c not met). Judge convergence on `compliance` as well.
+  - **Cause:** "The optimality-criteria update with a fixed move limit can keep oscillating in gray regions while the compliance has settled"
+  - **Next action:** "Judge convergence on `compliance` as well."
+  - **Impact:** Topology optimization in 3D: minimum compliance: not established: "Q6c not met"
+
 ### [transient_eddy_current.md](../packages/galerkin/transient_eddy_current.md)
 
 - **Item** ([Validation](../packages/galerkin/transient_eddy_current.md#validation)): Id: T4; Case: Axisymmetric cylinder `r < a = 0.01 m`, flux step `A_phi(a) = B₀a/2`, against the `J₁` series (2,000 terms) at 0.2 tau; Gate: max nodal error ≤ 1e-3 of `B₀a/2` at n_r = 32; order 32 → 64 ≥ 1.8; Measured: 3.6e-5, 1.4e-5; **order 1.36: registered, not met**
