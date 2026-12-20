@@ -15,7 +15,8 @@ TIMES = [0.0, 0.25, 1.5e-3 + 1 / 3]
 
 def case(name):
     """``(mesh, times, point_data, cell_data)`` of mesh ``name``: two nodal and two element variables of seeded
-    random float64 over three times, with one NaN and one subnormal value."""
+    random float64 over three times, with one NaN and one subnormal value. The meshes are the frozen ones of
+    test_mesh_formats (data/exodus/meshes_m1_m2.npz), the same on every platform."""
     mesh = MESHES[name]()
     rng = np.random.default_rng(20261220)
     steps, nodes, tets = len(TIMES), len(mesh.nodes), len(mesh.tetrahedra)

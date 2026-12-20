@@ -23,7 +23,14 @@ ROOT = Path(__file__).resolve().parents[2]
 ABAQUS_C3D4_FACES = {"S1": (1, 2, 3), "S2": (1, 4, 2), "S3": (2, 4, 3), "S4": (3, 4, 1)}
 
 
-def _m1():
+#: M1 and M2 as meshine generated them on Linux (written by ``python tests/simcase/test_mesh_formats.py``). The
+#: meshes are frozen because meshine's Qhull triangulation breaks exact ties differently on macOS, which gave other
+#: meshes there and so other Exodus bytes than the stored readings were made from.
+FROZEN = ROOT / "tests" / "simcase" / "data" / "exodus" / "meshes_m1_m2.npz"
+FROZEN_SHA256 = "b15b96bbe13086bef0575d39c03520a595919c9c34cd0ae3a3c86897c3d8b1bf"
+
+
+def _generated_m1():
     """M1: two footprint regions, two layers, three materials; non-integer coordinates; six tags."""
     d = Domain(size=0.23)
     d.add_region("core", rectangle(0.3, 0.2, 0.7, 0.6))
@@ -32,11 +39,50 @@ def _m1():
                          {"core": ["Si", "Cu"], "frame": ["Si", "oxide"]}, size=0.2))
 
 
-def _m2():
+def _generated_m2():
     """M2: one region, millimetre-sized, with irrational-looking coordinates."""
     d = Domain(size=0.0031)
     d.add_region("block", rectangle(0, 0, 0.0127, 0.0093))
     return check(extrude(generate(d, box_sides(0, 0.0127, 0, 0.0093)), [-0.0011, 0.0042], size=0.0029))
+
+
+def _write_frozen(path=FROZEN):
+    """Write the generated M1 and M2 (every array and the order of names) to ``path``."""
+    arrays = {}
+    for name, make in (("M1", _generated_m1), ("M2", _generated_m2)):
+        m = make()
+        arrays.update({f"{name}/nodes": m.nodes, f"{name}/tetrahedra": m.tetrahedra, f"{name}/regions": m.regions,
+                       f"{name}/region_names": np.array(m.region_names),
+                       f"{name}/boundary_names": np.array(list(m.boundary_faces)),
+                       f"{name}/interface_pairs": np.array(list(m.interfaces), dtype=str).reshape(-1, 2)})
+        for tag in m.boundary_faces:
+            arrays[f"{name}/boundary_faces/{tag}"] = m.boundary_faces[tag]
+            arrays[f"{name}/boundary_nodes/{tag}"] = m.boundary_nodes[tag]
+        for a, b in m.interfaces:
+            arrays[f"{name}/interfaces/{a}/{b}"] = m.interfaces[(a, b)]
+    np.savez(path, **arrays)
+
+
+def _frozen(name):
+    """M1 or M2 from the frozen file, as the same ``TetMesh``."""
+    with np.load(FROZEN, allow_pickle=False) as f:
+        a = {key: f[key] for key in f.files if key.startswith(f"{name}/")}
+    tags = [str(t) for t in a[f"{name}/boundary_names"]]
+    mesh = TetMesh(nodes=a[f"{name}/nodes"], tetrahedra=a[f"{name}/tetrahedra"], regions=a[f"{name}/regions"],
+                   region_names=[str(r) for r in a[f"{name}/region_names"]],
+                   boundary_faces={t: a[f"{name}/boundary_faces/{t}"] for t in tags},
+                   boundary_nodes={t: a[f"{name}/boundary_nodes/{t}"] for t in tags},
+                   interfaces={(str(x), str(y)): a[f"{name}/interfaces/{x}/{y}"]
+                               for x, y in a[f"{name}/interface_pairs"]})
+    return check(mesh)
+
+
+def _m1():
+    return _frozen("M1")
+
+
+def _m2():
+    return _frozen("M2")
 
 
 def _m3():
@@ -78,7 +124,10 @@ def _assert_identical(a, b):
 
 
 def test_the_test_meshes_are_what_the_registration_names():
+    import hashlib
+    assert hashlib.sha256(FROZEN.read_bytes()).hexdigest() == FROZEN_SHA256
     m1, m3 = _m1(), _m3()
+    assert (len(m1.nodes), len(m1.tetrahedra), len(_m2().nodes), len(_m2().tetrahedra)) == (294, 1080, 105, 282)
     assert len(m1.tetrahedra) >= 1000 and len(m1.boundary_faces) >= 6 and len(m1.region_names) >= 2
     assert np.any(m1.nodes != np.round(m1.nodes))
     assert np.count_nonzero(np.diff(m3.regions)) > 100
@@ -449,3 +498,8 @@ def test_importing_simcase_and_mesh_formats_does_not_import_meshio():
                            "print('meshio' in sys.modules)"], cwd=ROOT, capture_output=True, text=True)
     assert done.returncode == 0, done.stderr
     assert done.stdout.strip() == "False"
+
+
+if __name__ == "__main__":
+    # regenerate the frozen meshes (on Linux, where the stored Exodus readings were made)
+    _write_frozen()
