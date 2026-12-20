@@ -106,9 +106,7 @@ def test_k1_k4_deviation_within_the_chord_height_and_a_valid_mesh(case, delta):
     hloc = field(m["nodes"][m["tetrahedra"]].mean(axis=1)) if field is not None else H
     assert (vol / hloc ** 3).min() >= 1e-6                             # the CAD cases' K2 floor
     q, theta = _quality(m["nodes"], m["tetrahedra"])
-    assert q.mean() >= 0.80 and theta.min() >= 15.0, (q.mean(), theta.min())    # V9's floors met by every mesh
-    if (case, delta) != ("R", 1e-3):                                  # 0.278 there: registered, not met
-        assert q.min() >= 0.30, q.min()
+    assert q.mean() >= 0.80 and q.min() >= 0.30 and theta.min() >= 15.0, (q.mean(), q.min(), theta.min())  # V9
 
 
 @pytest.mark.parametrize("case", "SYR")
