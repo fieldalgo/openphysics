@@ -1460,6 +1460,26 @@ def _optimize_compliance():
                                      iteration_limit=2)
 
 
+def _topology_case_3d():
+    from galerkin.mesh3d import box_mesh
+    mesh = box_mesh(2.0, 1.0, 1.0, 2, 1, 1)
+    clamp = {(int(n), k): 0.0 for n in mesh.boundary["x0"] for k in range(3)}
+    return dict(mesh=mesh, youngs_modulus=200e9, poisson_ratio=0.3, prescribed_displacement=clamp,
+                traction={"x1": (0.0, -1e6, 0.0)}, filter_radius=0.8, penalization_exponent=3.0,
+                minimum_stiffness_ratio=1e-9, body_force_density=(0.0, -1.0, 0.0))
+
+
+def _evaluate_compliance_3d():
+    from galerkin.topology_optimization3d import evaluate_compliance_3d
+    return evaluate_compliance_3d, dict(_topology_case_3d(), design_density=[0.5] * 12)
+
+
+def _optimize_compliance_3d():
+    from galerkin.topology_optimization3d import optimize_compliance_3d
+    return optimize_compliance_3d, dict(_topology_case_3d(), volume_fraction=0.5, move_limit=0.2,
+                                        relative_tolerance=1e-2, iteration_limit=2)
+
+
 def _transfer_meshes():
     from galerkin.mesh3d import box_mesh
     return box_mesh(1.0, 1.0, 1.0, 2, 2, 2), box_mesh(1.0, 1.0, 1.0, 3, 3, 3)
@@ -1507,6 +1527,9 @@ STRING_CASES = {"galerkin.thermal:solve_steady_heat": _steady_heat,
                 # 2D density-based topology optimization (2026-12-16)
                 "galerkin.topology_optimization:evaluate_compliance": _evaluate_compliance,
                 "galerkin.topology_optimization:optimize_compliance": _optimize_compliance,
+                # 3D density-based topology optimization (2026-12-20)
+                "galerkin.topology_optimization3d:evaluate_compliance_3d": _evaluate_compliance_3d,
+                "galerkin.topology_optimization3d:optimize_compliance_3d": _optimize_compliance_3d,
                 # reduced-basis steady heat (2026-12-15)
                 "galerkin.reduced_basis:AffineSteadyHeat": _reduced_problem,
                 **{f"galerkin.reduced_basis:AffineSteadyHeat.{name}": _reduced_method(name)
