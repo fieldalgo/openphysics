@@ -254,7 +254,9 @@ python -m simcase fix model.json [--in-place]
 - `run`은 메시를 만들기 전에 extent 줄과 진단을 출력하고 `validate`처럼 거부합니다. `log.txt`도
   같은 줄로 시작합니다.
 - `explain`은 입력마다 한 줄을 냅니다. 경로, 작성한 텍스트, SI 값, 정식 단위, 형상 숫자의
-  `length_unit`, 그리고 각 기본값과 그 이유입니다.
+  `length_unit`; 그다음 열거형 입력(물리 `type`, 지지, `model.type`, `element_order` 등)마다 적힌 값과
+  `"kind": "enum"`을 담은 한 줄(`path: value`로 출력); 그다음 각 기본값과 그 이유입니다. 열거형 줄은 문서
+  순서입니다.
 - `fix`는 fix마다 그 경로의 JSON 문자열이나 숫자 토큰만 바꿔 적용하므로 다른 바이트(공백, 키 순서,
   줄바꿈, 바이트 순서 표시)는 그대로입니다. suggestion은 적용하지 않고, 한 일을 나열하며, 문서가
   전에 해석한 SI 값이 하나라도 비트 단위로 달라지면 쓰지 않습니다. `--in-place`가 없으면 결과를

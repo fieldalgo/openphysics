@@ -151,7 +151,7 @@ J = 1.0350(균질한 늘임), `right`의 반력 107.6 N, 변형 에너지 0.5916
 | H-A2 | 같은 것을 `ogden`으로, P_i = Σ μ_p λ_i^(a_p − 1) − M/λ_i + λ ln J/λ_i와 비교 | ≤ 1e-10 | 3.4e-13 |
 | H-L1 | `mooney_rivlin` r = 0, Ogden 항 하나 (1, 2)를 `model` 없음과 비교(변위) | ≤ 1e-12; ≤ 1e-9 | 0(동일); 1.7e-16 |
 | — | `model` 없는 문서: 실행 26개의 모든 배열과 요약을 키 이전 코드와 비교 | SHA-256 같음 | 26/26, Haswell·SkylakeX OpenBLAS 커널에서도 |
-| — | `simcase fix`가 `"c01_fraction": "0.3"`을 `0.3`으로 고침(고친 문서 실행은 비트 동일); `simcase explain`이 `c01_fraction`과 항마다 `weight`·`exponent`를 나열(`model.type`은 아님: explain은 양 입력만 나열) | | 충족 |
+| — | `simcase fix`가 `"c01_fraction": "0.3"`을 `0.3`으로 고침(고친 문서 실행은 비트 동일); `simcase explain`이 `c01_fraction`과 항마다 `weight`·`exponent`를 나열(`model.type`은 아님: explain은 양 입력만 나열했음; 2026-12-20부터 열거형 입력도 나열해 `model.type`도 나옴) | | 충족 |
 
 ## 한계
 
