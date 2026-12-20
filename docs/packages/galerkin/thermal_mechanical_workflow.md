@@ -305,9 +305,10 @@ result.gap, result.iterations, result.heat, result.mechanics
 
 - `gap_conductance` maps `boundary_edges` tags to (gas thermal conductivity
   k_gas W/(m K) ≥ 0, initial gap g0 m > 0, wall temperature K ≥ 0). On those
-  edges the gap is g = g0 − u·n, with u the displacement taken linearly along
-  the edge and n the edge's outward unit normal, and the body loses
-  q·n = h (T − T_wall) with h = k_gas / g. The wall does not move. Every other
+  edges the gap at each edge end is g = g0 − u·n, with u the nodal
+  displacement and n the edge's outward unit normal. The body loses
+  q·n = h (T − T_wall), where h = k_gas / ḡ is constant on each edge and ḡ is
+  the mean of the edge's two end gaps. The wall does not move. Every other
   keyword is that of `solve_steady_thermoelasticity` (without `motion`). No
   gap edge node may have a prescribed temperature.
 - The iteration works on the gap at both ends of every gap edge, starting
@@ -329,8 +330,8 @@ result.gap, result.iterations, result.heat, result.mechanics
   `WorkflowStageError` naming the stage and the iteration.
 - The result holds the converged iteration's `heat`, `temperature_snapshot`
   and `mechanics`. `gap_nodes` (E × 2) holds the gap edges, and `gap` and
-  `heat_transfer_coefficient` (E × 2) hold the values at each edge's ends for
-  the converged mechanics. `iterations`, `gap_increments` and
+  `heat_transfer_coefficient` hold the values for the converged mechanics:
+  the gap at each edge's ends (E × 2) and h on each edge (E). `iterations`, `gap_increments` and
   `relative_residuals` complete it. There is no manifest.
 - With `gap_conductance=None` the result is that of
   `solve_steady_thermoelasticity`. With no expansion (α = 0) the iteration
@@ -364,7 +365,7 @@ displacement of the gap side's nodes.
 | A increment ratios against −b, 40 × 8 | relative difference ≤ 1e-6 | 2.1e-7 and 2.2e-9, met |
 | A mirrored, gap on the left, 40 × 8 and 80 × 16 | ≤ 5e-5 and ≤ 1e-5 | 8.02e-6 and 2.03e-6, met |
 | A first residual against an independent Gauss integral | relative difference ≤ 1e-10 | 3.6e-16, met |
-| B gap error on single-row meshes 5 × 1, 20 × 1 and 80 × 1 | ≤ 1e-11 | 1.58e-6, 1.57e-7 and 1.02e-8: registered, not met |
+| B gap error on single-row meshes 5 × 1, 20 × 1 and 80 × 1 | ≤ 1e-11 | 1.1e-14, 1.6e-14 and 6.7e-14, met (since the edge-mean h; before it 1.58e-6, 1.57e-7 and 1.02e-8) |
 | B gap error, 80 × 16 | ≤ 1e-6 | 8.02e-8, met |
 | B gap order, 40 × 8 → 80 × 16 | ≥ 1.8 | 2.82, met |
 | No gap, no expansion, no gas conduction | equal to the one-way chain bit for bit | met; one iteration, then at most two |
@@ -372,17 +373,25 @@ displacement of the gap side's nodes.
 | b = 1.2 with ω = 1 | refused, `gap_closed` at iteration 1 | met |
 | b = 1.2 with ω = 0.5, 40 × 8 | gap error ≤ 5e-5; increment ratios against 1 − ω(1 + b) = −0.1 within 1e-6 | gap 2.06e-5, met; ratios 1.3e-6 and 6.4e-6: registered, not met |
 | ω = 1e-6 with `iteration_limit=20` | refused | met |
+| k_gas = 0, ω = 1e-6, `iteration_limit=5`: the residual is 0, so the increment test alone decides | refused | met |
 | Invalid inputs, text | `ValueError` before any solve, `TypeError` | met |
-| Gap on a tilted edge, linear u | exact to 1e-14 · g0 | met |
+| h on a tilted edge, linear u | k_gas / (g0 − u(midpoint)·n) at every quadrature point to 1e-14 | met |
 
-The two registered criteria marked above are measured and reported here,
-not asserted. On the single-row meshes the pilot runs had held h uniform along
-the edge and found the gap exact to rounding. The engine evaluates h at the
-local gap instead, and the nodal displacements of P1 triangles with
-element-constant thermal strain differ between the two ends of an edge. That
-makes h vary along the edge, so the result is second order (a post-hoc
-check asserts order ≥ 1.8 from 20 × 1 to 80 × 1) rather than exact. For the
-same reason the fixed-point map of the relaxed case is only nearly affine.
+The registered criterion marked above is measured and reported here, not
+asserted. The nodal displacements of P1 triangles differ between the two ends
+of an edge at the element scale, where the exact gap is uniform. With h taken
+at the gap interpolated linearly along the edge (the first version), the
+single-row meshes were second order instead of exact. With h from the edge's
+mean gap they are exact to rounding.
+
+The relaxed case's increment ratios are a separate matter: the edge mean
+leaves them unchanged. The discrete map is affine only to about 2e-7 relative
+on 40 × 8 (the first ratio of case A). The relaxed factor −0.1 magnifies that
+about six times, so the deviations are 1.3e-6 and 6.4e-6. They fall with the
+mesh: 7.0e-6 and 3.5e-5 on 20 × 4, 1.8e-7 and 9.3e-7 on 80 × 16. On one row of
+40 elements they are 8.7e-8 and 2.1e-7, so the variation across the edges is
+not all of it. The criterion stays as registered; changing it, for example to
+a finer mesh, is left to a decision of the user.
 
 The relaxed case also changed the refusal rule after the first run. As
 registered, a gap closure was any unrelaxed g̃ ≤ 0. That refused the
@@ -398,5 +407,6 @@ temperature-dependent material. The coupling is a fixed point with constant
 relaxation, not Newton. The nodal gap at an edge's ends carries the
 element-scale variation of the P1 displacement: in case B its largest
 endpoint error converges about first order (4.4e-5 at 80 × 16), while the
-mean gap converges second order. Uniqueness is not claimed: the solver
+mean gap converges second order. h is taken constant on each edge for that
+reason, so a gap that varies along an edge is resolved by the mesh only. Uniqueness is not claimed: the solver
 reports the fixed point it reaches or refuses.

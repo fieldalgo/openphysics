@@ -895,13 +895,9 @@ workflow and fails when this page and the documentation disagree in either direc
 
 ### [thermal_mechanical_workflow.md](../packages/galerkin/thermal_mechanical_workflow.md)
 
-- **Item** ([Validation](../packages/galerkin/thermal_mechanical_workflow.md#validation)): Check: B gap error on single-row meshes 5 × 1, 20 × 1 and 80 × 1; Criterion: ≤ 1e-11; Result: 1.58e-6, 1.57e-7 and 1.02e-8: registered, not met
-  - **Cause:** "That makes h vary along the edge, so the result is second order (a post-hoc check asserts order ≥ 1.8 from 20 × 1 to 80 × 1) rather than exact."
-  - **Next action:** not documented
-  - **Impact:** Explicit steady heat → thermoelastic mechanics: not established: "1.58e-6, 1.57e-7 and 1.02e-8"
 - **Item** ([Validation](../packages/galerkin/thermal_mechanical_workflow.md#validation)): Check: b = 1.2 with ω = 0.5, 40 × 8; Criterion: gap error ≤ 5e-5; increment ratios against 1 − ω(1 + b) = −0.1 within 1e-6; Result: gap 2.06e-5, met; ratios 1.3e-6 and 6.4e-6: registered, not met
-  - **Cause:** "For the same reason the fixed-point map of the relaxed case is only nearly affine."
-  - **Next action:** not documented
+  - **Cause:** "The relaxed factor −0.1 magnifies that about six times, so the deviations are 1.3e-6 and 6.4e-6. They fall with the mesh: 7.0e-6 and 3.5e-5 on 20 × 4, 1.8e-7 and 9.3e-7 on 80 × 16."
+  - **Next action:** "The criterion stays as registered; changing it, for example to a finer mesh, is left to a decision of the user."
   - **Impact:** Explicit steady heat → thermoelastic mechanics: not established: "ratios 1.3e-6 and 6.4e-6"
 
 ### [thermal_nonlinear_conductivity.md](../packages/galerkin/thermal_nonlinear_conductivity.md)

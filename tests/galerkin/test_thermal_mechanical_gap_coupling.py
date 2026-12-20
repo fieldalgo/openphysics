@@ -168,7 +168,7 @@ def test_a7_reported_residual_matches_own_quadrature():
     error = stopped(mesh, 1)
     temperature = np.asarray(error.last_heat.temperature)
     ux = np.asarray(error.last_mechanics.displacement)[:, 0]
-    new = own_gap_heat(mesh, lambda a, b, s: G0 - ((1 - s) * ux[a] + s * ux[b]), temperature)
+    new = own_gap_heat(mesh, lambda a, b, s: G0 - (ux[a] + ux[b]) / 2, temperature)
     old = own_gap_heat(mesh, lambda a, b, s: G0, temperature)
     expected = np.max(np.abs(new - old)) / np.max(np.abs(old))
     reported = error.history[0]['relative_residual']
@@ -178,13 +178,10 @@ def test_a7_reported_residual_matches_own_quadrature():
 
 # --- case B: nonlinear closed form ----------------------------------------------------------
 
-def test_b1_single_row_meshes_post_hoc_order():
-    """B1 registered <= 1e-11 on (5, 1), (20, 1), (80, 1): registered, not met (1.6e-6, 1.6e-7, 1.0e-8;
-    the local h(g) varies along the edge with the element-scale wiggle of the nodal displacement), so it
-    is measured and reported, not asserted. Asserted post hoc: second-order convergence of that sequence."""
-    errors = [relative_gap_error(solve(nx, 1, q=0.0, theta=THETA_B, relative_tolerance=1e-13)[1], gap_b())
-              for nx in (20, 80)]
-    assert np.log(errors[0] / errors[1]) / np.log(4.0) >= 1.8
+@pytest.mark.parametrize('nx', [5, 20, 80])
+def test_b1_rounding_level_when_every_node_is_supported(nx):
+    _, r = solve(nx, 1, q=0.0, theta=THETA_B, relative_tolerance=1e-13)
+    assert relative_gap_error(r, gap_b()) <= 1e-11
 
 
 def test_b2_b3_gap_error_and_order():
@@ -282,7 +279,7 @@ def test_i2_divergent_iteration_closes_the_gap():
 
 def test_i3_relaxation_recovers_the_divergent_case():
     """I3: the gap part is asserted. The increment-ratio part (abs(ratio / -0.1 - 1) <= 1e-6) is registered,
-    not met (1.27e-6 at the first ratio) and is measured and reported, not asserted."""
+    not met and is measured and reported, not asserted (docs/packages/galerkin/thermal_mechanical_workflow.md)."""
     q = 1.2 * K_GAS / (ALPHA * L ** 2)
     _, r = solve(40, 8, q=q, relaxation_factor=0.5)
     assert relative_gap_error(r, gap_a(q)) <= 5e-5
@@ -330,7 +327,9 @@ def test_i5_text_is_refused(name):
         workflow.solve_gap_coupled_thermoelasticity(mesh, **kw)
 
 
-def test_g1_gap_interpolation_on_a_tilted_edge():
+def test_g1p_edge_coefficient_on_a_tilted_edge():
+    """G1': with u linear, h at every quadrature point of an edge is k_gas over the edge's mean gap,
+    which equals g0 - u(midpoint).n."""
     mesh = rectangle_mesh(L, H, 8, 2)
     c, s = np.cos(np.pi / 6), np.sin(np.pi / 6)
     tilted = Mesh(mesh.nodes @ np.array([[c, s], [-s, c]]), mesh.triangles, mesh.boundary, mesh.boundary_edges)
@@ -338,11 +337,20 @@ def test_g1_gap_interpolation_on_a_tilted_edge():
     gradient, offset = np.array([[1e-3, -2e-3], [3e-3, 0.5e-3]]), np.array([2e-6, -1e-6])
     u = tilted.nodes @ gradient.T + offset
     gap = side.gap_of(u)
+    midpoints = side.start + 0.5 * side.vector
+    expected = K_GAS / (G0 - np.einsum('ec,ec->e', midpoints @ gradient.T + offset, side.normals))
     points = np.concatenate([side.start + t * side.vector for t in GAUSS_S])
     normals = np.concatenate([side.normals for _ in GAUSS_S])
-    edge, param = side.locate(points)
-    exact = G0 - np.einsum('qc,qc->q', points @ gradient.T + offset, normals)
-    np.testing.assert_array_equal(side.normals[edge], normals)
-    assert np.max(np.abs(side.interpolate(gap, edge, param) - exact)) <= 1e-14 * G0
+    h = side.coefficient(gap)(points, normals)
+    assert np.max(np.abs(h / np.tile(expected, len(GAUSS_S)) - 1)) <= 1e-14
     outward = np.array([-s, c])
     np.testing.assert_allclose(side.normals, np.tile(outward, (len(side.edges), 1)), atol=1e-15)
+
+
+def test_i6_increment_test_alone_decides_without_gas_conduction():
+    """I6: with k_gas = 0 the gap heat residual is 0 at every iteration, so only the unrelaxed
+    increment test can stop the iteration; with relaxation 1e-6 it must not converge."""
+    mesh = rectangle_mesh(L, H, 20, 4)
+    error = stopped(mesh, 5, theta=10.0, k_gas=0.0, relaxation_factor=1e-6)
+    assert len(error.history) == 5
+    assert all(record['relative_residual'] == 0.0 for record in error.history)
