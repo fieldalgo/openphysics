@@ -164,7 +164,7 @@ def _format_03(args, raw: bytes) -> int:
             return 2
         rows = explain_rows(result)
         if args.json:
-            print(dumps(rows, indent=2, ensure_ascii=False))
+            print(dumps(_jsonable(rows), indent=2, ensure_ascii=False))
         else:
             for row in rows:
                 print(_explain_text(row))
@@ -202,6 +202,17 @@ def explain_rows(result) -> list[dict]:
             row["unit"] = registry_quantity(quantity).unit
         rows.append(row)
     return rows
+
+
+def _jsonable(value):
+    """``value`` with every complex number written as ``{"re": .., "im": ..}`` (the document's form), for JSON."""
+    if isinstance(value, complex):
+        return {"re": value.real, "im": value.imag}
+    if isinstance(value, dict):
+        return {k: _jsonable(v) for k, v in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [_jsonable(v) for v in value]
+    return value
 
 
 def _explain_text(row: dict) -> str:

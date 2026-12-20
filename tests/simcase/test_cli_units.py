@@ -279,3 +279,14 @@ def test_a_retired_layout_is_refused_by_name(tmp_path, monkeypatch):
     assert set(export.RETIRED_LAYOUTS.values()) - {"old-layout-v2"} <= \
         set(export.SUPPORTED_LAYOUTS) | {"em-modes2d-subspace-raw-v2"}
     assert not set(export.RETIRED_LAYOUTS) & set(export.SUPPORTED_LAYOUTS)
+
+
+def test_explain_json_writes_a_complex_value_as_re_and_im(capsys):
+    """A complex SI value (relative_permeability resolves to one, its default included) is written as
+    {"re": .., "im": ..}; explain --json raised a TypeError on it before."""
+    path = ROOT / "examples" / "simcase" / "coil_cylinder_impedance.json"
+    code, out, _err = _run(capsys, "explain", "--json", path)
+    rows = {r["path"]: r for r in json.loads(out)}
+    permeability = [r for p, r in rows.items() if p.endswith(".relative_permeability")]
+    assert code == 0 and permeability
+    assert all(set(r["value"]) == {"re", "im"} for r in permeability)
