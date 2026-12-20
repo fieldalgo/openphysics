@@ -111,7 +111,8 @@ chain.completed  # ("heat", "mechanics")
 
 실패한 단계는 `error(stage, exc, **context)`가 만든 예외를 원래 원인에 연결해 냅니다. 끝난 단계는
 순서대로 기록됩니다. 체인에는 반복이나 되먹임이 없습니다. 고정점 연성(예:
-[온도 의존 Joule 가열](temperature_joule_heating.md))은 자기 반복을 그대로 갖습니다.
+[온도 의존 Joule 가열](temperature_joule_heating.md)이나 기계가 열로 되먹는
+[양방향 간극 연성](thermal_mechanical_workflow.md#양방향-간극-연성))은 자기 반복을 그대로 갖습니다.
 
 ## 한계
 
@@ -119,7 +120,8 @@ chain.completed  # ("heat", "mechanics")
 - `Field`와 `transfer`는 같은 메시만 다룹니다. 사면체 메시 사이는 위의 `transfer3d`를 씁니다.
   격자↔메시 전달은 없습니다.
 - NumPy만 다룹니다. 미분은 field를 건너가지 않습니다.
-- 한 방향만 다룹니다. 일반 고정점 드라이버는 없습니다.
+- 한 방향만 다룹니다. 일반 고정점 드라이버는 없습니다. 양방향 workflow는 이 층 위에서 자기 반복을
+  돌립니다.
 
 기존 workflow([Joule heating](joule_heating.md),
 [온도 의존 Joule heating](temperature_joule_heating.md),

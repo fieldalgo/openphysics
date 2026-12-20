@@ -137,8 +137,9 @@ chain.completed  # ("heat", "mechanics")
 A failing stage raises the exception built by `error(stage, exc, **context)`,
 chained from the original cause. Each finished stage is recorded in order.
 The chain has no iteration or feedback; fixed-point coupling (for example
-[temperature-dependent Joule heating](temperature_joule_heating.md)) keeps its
-own loop.
+[temperature-dependent Joule heating](temperature_joule_heating.md), or the
+mechanics-to-heat [two-way gap coupling](thermal_mechanical_workflow.md#two-way-gap-coupling))
+keeps its own loop.
 
 ## Limits
 
@@ -147,7 +148,8 @@ own loop.
 - `Field` and `transfer` work on the same mesh only; between tetrahedral
   meshes use `transfer3d` above. There is no grid-to-mesh transfer.
 - NumPy only; derivatives do not cross a field.
-- One-way only; no general fixed-point driver.
+- One-way only; no general fixed-point driver. Two-way workflows run their own
+  iteration on top of this layer.
 
 The existing workflows ([Joule heating](joule_heating.md),
 [temperature-dependent Joule heating](temperature_joule_heating.md),
