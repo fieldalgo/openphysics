@@ -341,7 +341,7 @@ gives the following orders on successive pairs:
 - P2: 1.94, then 2.87, at both frequencies;
 - P1: 1.59, then 1.63, at 1 kHz, and 1.29, then 1.54, at 10 kHz.
 
-The test asserts the met P2 error bound and prints the orders.
+The test asserts the met P2 error bound and prints the orders. Next step: register the orders again on duct meshes refined in all three directions.
 
 **Error injections.** Each was applied to a temporary copy, and the tests of the named criteria were
 run:

@@ -47,6 +47,14 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "smoothed aggregation built directly on the P2 node graph (edge midpoints as nodes) coarsened poorly"
   - **Next action:** "With the two-level cycle the room R at 16 elements per wavelength (346,969 nodes) takes 154 iterations and 52 s"
   - **Impact:** Time-harmonic 3D acoustics: not established: "P2 (4, 8, 16), single V-cycle (2026-12-19): 194, 261, 424 — 1.35, then **1.62: registered, not met**"
+- **Item** ([Criteria and results](../packages/galerkin/acoustics3d.md#criteria-and-results)): C5; Criterion: 3D duct (10 × 0.4 × 0.4 mm, one cell across, circle r = 0.2 mm) against the exact 1D solution with the same fluid, 1 and 10 kHz, rigid and anechoic end; Bound: P2 order ≥ 2.8 and error(n = 32) ≤ 1e-4; P1 order ≥ 1.8; Measured: P2 error ≤ 4.2e-6, order 2.14–2.17; P1 order 0.85–1.13; Verdict: **order: registered, not met**; P2 error: met
+  - **Cause:** "The meshes refine along the duct only, with one cell across, and the lossless solve shows the same orders on them (P2 about 2.3, P1 about 1)"
+  - **Next action:** "Next step: register the orders again on duct meshes refined in all three directions"
+  - **Impact:** Time-harmonic 3D acoustics: not established: "P2 order ≥ 2.8 and error(n = 32) ≤ 1e-4; P1 order ≥ 1.8"
+- **Item** ([Criteria and results](../packages/galerkin/acoustics3d.md#criteria-and-results)): **C5, not met.** The meshes refine along the duct only, with one cell across, and the lossless solve shows the same orders on them (P2 about 2.3, P1 about 1). The error across the section, fixed by the single transverse cell, dominates.
+  - **Cause:** "The meshes refine along the duct only, with one cell across, and the lossless solve shows the same orders on them (P2 about 2.3, P1 about 1)"
+  - **Next action:** "Next step: register the orders again on duct meshes refined in all three directions"
+  - **Impact:** Time-harmonic 3D acoustics: not established: "The meshes refine along the duct only, with one cell across"
 
 ### [adaptive2d.md](../packages/galerkin/adaptive2d.md)
 
