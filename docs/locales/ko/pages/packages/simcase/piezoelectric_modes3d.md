@@ -2,7 +2,7 @@
 
 [English](../../../../../packages/simcase/piezoelectric_modes3d.md) | **한국어**
 
-[문서 홈](../../../README.md)
+[문서 홈](../../index.md)
 
 `piezoelectric.modes3d`는 버전 1 기하 블록의 `3d` 구성 요소 하나의 감쇠 없는 고유 진동수를 두 번 계산합니다.
 한 번은 단자 전극을 접지에 단락하고(공진 주파수 `f_r`), 한 번은 개방합니다(반공진 주파수 `f_a`). 두 목록을
@@ -37,7 +37,7 @@
 
 전극은 경계 하나이고 그 이름을 따릅니다. 경계 하나는 전극 하나까지입니다. 두 전극은 메시 절점을 공유할 수
 없습니다(이웃한 경계). 지지와 전극은 같은 면 집합일 때만 같은 경계를 가리킬 수 있습니다. 이름으로 거부:
-`frequency`와 `electric_potential`(조화 응답의 키), 하중(`traction`, `gauge_pressure`, `body_force_density`,
+`frequency`와 `electric_potential`(조화 응답 [`piezoelectric.harmonic3d`](piezoelectric_harmonic3d.md)의 키), 하중(`traction`, `gauge_pressure`, `body_force_density`,
 `surface_charge_density`), 감쇠 키(고유치 문제는 무손실), `prescribed_displacement`,
 `prescribed_electric_potential`, 항목 안의 재료 키, `youngs_modulus`, `poisson_ratio`, 열 키, `plane`. `study`는
 `{"type": "single"}`이고 `results.plots`는 `false`입니다.
@@ -94,6 +94,9 @@ Python: `simcase.solve_piezoelectric_modes3d(document, mesh)`는 있는 메시�
 이 풀이들의 모든 짝 MAC: 예제 1.0, 0.99902; LE33 막대 1.0, 0.9957, 1.0, 0.9952; LE31 막대는 14짝 모두 0.9996~1.0.
 그 밖에 확인: 만든 모양으로 짝짓기 규칙과 그 문구, 풀이 전 코드·경로가 있는 거부, 자유 변위 성분보다 많은 모드에
 대한 엔진 거부(`mode_count`에서 `E-DOMAIN`), `simcase explain`, 저장 배열과 요약 단위.
+
+**사후 추가**(오류 주입 «모든 영역에 한 영역의 밀도»가 재료 하나뿐인 등록 문서들의 검사를 통과한 뒤 추가): 밀도가 다른 두
+층 기둥이 영역마다 밀도를 준 엔진 직접 호출과 비트까지 같습니다.
 
 ## 한계
 

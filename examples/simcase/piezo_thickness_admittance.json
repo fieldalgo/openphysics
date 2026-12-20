@@ -1,0 +1,36 @@
+{
+  "openphysics": "0.3",
+  "name": "Thickness-mode resonator: admittance and impedance over frequency",
+  "geometry": {
+    "version": 1,
+    "components": {
+      "column": {
+        "dimension": "3d",
+        "length_unit": "mm",
+        "domain": {"xmin": 0, "xmax": 0.0625, "ymin": 0, "ymax": 0.0625, "zmin": 0, "zmax": 1},
+        "background": {"material": null},
+        "features": [
+          {"name": "disc", "type": "layers", "z0": 0, "layers": [{"name": "pzt", "thickness": 1, "material": "pzt4"}]}
+        ]
+      }
+    }
+  },
+  "materials": {
+    "pzt4": {
+      "elasticity_tensor": {"unit": "GPa", "values": [139, 77.8, 74.3, 0, 0, 0, 77.8, 139, 74.3, 0, 0, 0, 74.3, 74.3, 115, 0, 0, 0, 0, 0, 0, 25.6, 0, 0, 0, 0, 0, 0, 25.6, 0, 0, 0, 0, 0, 0, 30.6]},
+      "piezoelectric_stress_coefficient": {"unit": "C/m^2", "values": [0, 0, 0, 0, 12.7, 0, 0, 0, 0, 12.7, 0, 0, -5.2, -5.2, 15.1, 0, 0, 0]},
+      "relative_permittivity": {"values": [730, 0, 0, 0, 730, 0, 0, 0, 635]},
+      "mass_density": "7500 kg/m^3"
+    }
+  },
+  "physics": {
+    "drive": {
+      "type": "piezoelectric.harmonic3d",
+      "supports": {"left": "roller", "right": "roller", "bottom": "roller", "top": "roller"},
+      "electric_potential": {"z0": "0 V", "z1": "1 V"},
+      "frequency": {"unit": "MHz", "values": [0.5, 1, 1.5, 2.5, 3]},
+      "element_order": 2
+    }
+  },
+  "mesh": {"element_size": "0.0625 mm"}
+}
