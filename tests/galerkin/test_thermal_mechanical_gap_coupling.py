@@ -354,3 +354,14 @@ def test_i6_increment_test_alone_decides_without_gas_conduction():
     error = stopped(mesh, 5, theta=10.0, k_gas=0.0, relaxation_factor=1e-6)
     assert len(error.history) == 5
     assert all(record['relative_residual'] == 0.0 for record in error.history)
+
+
+def test_i6_post_hoc_a_tolerance_the_relaxed_increment_would_meet():
+    """Post hoc (after the follow-up's first injection run, where I6 as registered did not catch a convergence
+    test on the relaxed increment): the I6 case with relative_tolerance 1e-6, where the relaxed increment
+    (about 6e-13 m) is below the tolerance (5e-11 m) and the unrelaxed one (about 6e-7 m) is not. The correct
+    test refuses; a test on the relaxed increment would converge at iteration 1."""
+    mesh = rectangle_mesh(L, H, 20, 4)
+    error = stopped(mesh, 5, theta=10.0, k_gas=0.0, relaxation_factor=1e-6, relative_tolerance=1e-6)
+    assert len(error.history) == 5
+    assert error.history[0]['max_increment'] > 1e-6 * G0
