@@ -586,8 +586,9 @@ def test_hx_explain_fix_and_the_saved_summary(tmp_path, capsys):
     opath.write_text(json.dumps(ogden), encoding="utf-8")
     assert main(["explain", "--json", str(opath)]) == 0
     rows = {r["path"]: r for r in json.loads(capsys.readouterr().out)}
-    # explain lists the quantity inputs and the defaults; an enum such as model.type (or supports) is not a row of it
-    assert "physics.stretch.model.type" not in rows
+    # explain lists the quantity inputs, then the enum inputs (since 2026-12-20, the registered fix of H-X: model.type
+    # was not a row), then the defaults
+    assert rows["physics.stretch.model.type"]["value"] == "ogden" and rows["physics.stretch.model.type"]["kind"] == "enum"
     for k, (m, a) in enumerate(OGDEN_TERMS):
         assert rows[f"physics.stretch.model.terms[{k}].weight"]["value"] == m
         assert rows[f"physics.stretch.model.terms[{k}].exponent"]["value"] == a

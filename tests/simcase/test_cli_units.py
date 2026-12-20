@@ -144,15 +144,26 @@ def test_run_refuses_errors_and_strict_warnings(toy_kind, tmp_path, capsys):
     assert code == 2 and f"error: {toy.STIFF.format(name='bar')}" in err
 
 
+def _at(tree, path):
+    for segment in reader.split_path(path):
+        tree = tree[segment]
+    return tree
+
+
 def test_explain_lists_every_input_once(toy_kind, tmp_path, capsys):
     path = _write(tmp_path, toy.document(**NOISY))
     code, out, _err = _run(capsys, "explain", "--json", path)
     rows = json.loads(out)
     result = resolve_text(path.read_bytes())
     inputs = result.document().resolved_inputs()
-    authored = [r for r in rows if not r["default"]]
+    authored = [r for r in rows if not r["default"] and r.get("kind") != "enum"]
+    enums = [r for r in rows if r.get("kind") == "enum"]          # the authored enum inputs (added 2026-12-20)
     defaults = [r for r in rows if r["default"]]
     assert code == 0 and [r["path"] for r in authored] == list(inputs)
+    # the enum rows come after the quantity rows and before the defaults, each with its value as written
+    assert rows == authored + enums + defaults and enums
+    assert all(r["value"] == r["authored"] == _at(json.loads(path.read_text(encoding="utf-8")), r["path"])
+               and r["default"] is False for r in enums)
     assert len({r["path"] for r in rows}) == len(rows)
     assert [r["path"] for r in defaults] == [d["path"] for d in result.defaults_applied]
     for row in authored:

@@ -273,7 +273,9 @@ python -m simcase fix model.json [--in-place]
 - `run` prints the extent lines and the diagnostics before it meshes, and refuses as
   `validate` would; its `log.txt` starts with the same lines.
 - `explain` lists one row per input: path, authored text, SI value, canonical unit, the
-  `length_unit` of a shape number, and each default with its reason.
+  `length_unit` of a shape number; then one row per enum input (a physics `type`, a support,
+  `model.type`, `element_order`, …) with its value as written and `"kind": "enum"`, printed
+  `path: value`; then each default with its reason. The enum rows are in document order.
 - `fix` applies every fix by replacing only the JSON string or number token at its path:
   every other byte (spacing, key order, line endings, a byte order mark) stays. It never
   applies a suggestion, lists what it did, and refuses to write unless every SI value the
