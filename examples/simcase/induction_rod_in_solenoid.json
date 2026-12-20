@@ -1,0 +1,37 @@
+{
+  "openphysics": "0.3",
+  "name": "Copper rod heated inside a long solenoid",
+  "geometry": {
+    "version": 1,
+    "components": {
+      "coax": {
+        "dimension": "3d",
+        "length_unit": "mm",
+        "domain": {"xmin": -4, "xmax": 4, "ymin": -4, "ymax": 4, "zmin": 0, "zmax": 0.5},
+        "background": {"material": null},
+        "features": [
+          {"id": "shell", "name": "shell", "type": "cylinder", "cx": 0, "cy": 0, "r": 3, "zmin": 0, "zmax": 0.5, "material": "air"},
+          {"id": "winding", "name": "winding", "type": "cylinder", "cx": 0, "cy": 0, "r": 2, "zmin": 0, "zmax": 0.5, "material": "air"},
+          {"id": "gap", "name": "gap", "type": "cylinder", "cx": 0, "cy": 0, "r": 1.5, "zmin": 0, "zmax": 0.5, "material": "air"},
+          {"id": "rod", "name": "rod", "type": "cylinder", "cx": 0, "cy": 0, "r": 1, "zmin": 0, "zmax": 0.5, "material": "copper", "element_size": "0.25 mm"}
+        ]
+      }
+    }
+  },
+  "materials": {
+    "copper": {"electrical_conductivity": "5.8e7 S/m", "thermal_conductivity": "50 W/(m K)"},
+    "air": {"thermal_conductivity": "0.5 W/(m K)"}
+  },
+  "physics": {
+    "heat": {
+      "type": "em.induction_heating3d",
+      "frequency": "17469.2 Hz",
+      "coils": {
+        "solenoid": {"type": "solenoid", "center": ["0 mm", "0 mm"], "inner_radius": "1.5 mm", "outer_radius": "2 mm",
+                     "zmin": "0 mm", "zmax": "0.5 mm", "turns": 1, "current": "10 A"}
+      },
+      "prescribed_temperature": {"shell.side": "300 K"}
+    }
+  },
+  "mesh": {"element_size": "0.5 mm"}
+}
