@@ -1,0 +1,39 @@
+{
+  "protocol": 1,
+  "about": "What protocol 1 of the openphysics.providers entry points holds fixed (docs/packages/simcase/providers.md, 'What protocol 1 holds fixed'). Edited by hand: a change to this record is a change to the protocol.",
+  "entry_point_group": "openphysics.providers",
+  "builtin_provider": "openphysics-fem",
+  "provider_name_pattern": "[a-z0-9][a-z0-9._-]*",
+  "provider_attributes": ["kinds", "manifest", "name", "protocol", "version"],
+  "physics_kind_fields": {
+    "name": {"required": true},
+    "types": {"required": true},
+    "precedence": {"required": true},
+    "validate": {"required": true},
+    "run": {"required": true},
+    "summary": {"required": true},
+    "result_types": {"required": true},
+    "fresh_output": {"required": false, "default": false},
+    "stage_refusal": {"required": false, "default": null},
+    "fallback": {"required": false, "default": false},
+    "accepts_mesh_limits": {"required": false, "default": null},
+    "accepts_on_event": {"required": false, "default": false},
+    "slots": {"required": false, "default": null},
+    "forms_03": {"required": false, "default": null},
+    "refuse_03": {"required": false, "default": null},
+    "coupling": {"required": false, "default": null},
+    "geometry_3d": {"required": false, "default": false}
+  },
+  "manifest": {
+    "keys": ["kinds"],
+    "kind_keys": {"required": ["engine", "field", "ports", "process", "types"], "optional": ["ui"]},
+    "port_keys": {"required": ["direction", "location", "name", "quantity", "unit"],
+                  "input_only": ["combine"]},
+    "process": ["in_process", "worker"],
+    "direction": ["input", "output"],
+    "location": ["element", "grid", "node", "scalar"],
+    "combine": ["single", "sum"]
+  },
+  "listing_keys": ["distribution", "error", "kinds", "name", "protocol", "status", "version"],
+  "statuses": ["available", "unavailable"]
+}

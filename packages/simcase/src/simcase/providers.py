@@ -16,7 +16,8 @@ protocol version, returns an invalid manifest or claims a type string or kind na
 another provider holds is listed as unavailable with its error; its kinds are left out and
 the other providers and the built-in kinds still load. ``providers()`` lists them all.
 
-The protocol is unstable in 0.x. The contract is docs/packages/simcase/providers.md.
+The protocol is unstable in 0.x. The contract is docs/packages/simcase/providers.md; what
+protocol 1 holds fixed is recorded as data in ``provider_protocol_1.json`` (``protocol_contract``).
 """
 
 from __future__ import annotations
@@ -35,6 +36,8 @@ from . import registry
 GROUP = "openphysics.providers"
 #: the protocol version this simcase reads; a provider declaring another one is unavailable
 PROTOCOL = 1
+#: every protocol version this simcase reads, oldest first; a provider declaring another is unavailable
+SUPPORTED_PROTOCOLS = (PROTOCOL,)
 #: the built-in provider: simcase's own kinds, and the entry point simcase registers for them
 BUILTIN = "openphysics-fem"
 BUILTIN_ENTRY_POINT = "simcase.providers:builtin_provider"
@@ -85,6 +88,24 @@ class ProviderInfo:
         return {"name": self.name, "version": self.version, "distribution": self.distribution,
                 "protocol": self.protocol, "status": self.status, "error": self.error,
                 "kinds": json.loads(json.dumps(self.manifest["kinds"])) if self.manifest else {}}
+
+
+def _supported() -> str:
+    return ", ".join(str(v) for v in SUPPORTED_PROTOCOLS)
+
+
+def protocol_contract(version: int = PROTOCOL) -> dict:
+    """What protocol ``version`` holds fixed, as JSON data: the entry-point group, the provider
+    attributes, the ``PhysicsKind`` fields and defaults, the manifest keys and values, and the
+    listing keys. Read from simcase's package data without loading any provider.
+
+    Raises ``ProviderError`` for a version this simcase does not read."""
+    from importlib import resources
+    if type(version) is not int or version not in SUPPORTED_PROTOCOLS:
+        raise ProviderError(f"protocol {version!r} is not one this simcase reads (supported protocols: "
+                            f"{_supported()})")
+    text = resources.files(__package__).joinpath(f"provider_protocol_{version}.json").read_text(encoding="utf-8")
+    return json.loads(text)
 
 
 # ---------------------------------------------------------------------------------------------
@@ -395,8 +416,9 @@ def _add(make: Callable[[], Any], name: str, distribution: str | None) -> Provid
                                 f"its entry point is named {name!r}")
         if not isinstance(version, str) or not version:
             raise ProviderError(f"version {version!r} is not a non-empty string")
-        if protocol != PROTOCOL:
-            raise ProviderError(f"declares protocol {protocol!r}; this simcase reads protocol {PROTOCOL}")
+        if protocol not in SUPPORTED_PROTOCOLS:
+            raise ProviderError(f"declares protocol {protocol!r}; this simcase reads protocol {PROTOCOL} "
+                                f"(supported protocols: {_supported()})")
         kinds = tuple(provider.kinds())
         for kind in kinds:
             if not isinstance(kind, registry.PhysicsKind):

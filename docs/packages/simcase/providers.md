@@ -99,6 +99,58 @@ Input ports and `combine` are read by [multiphysics documents](multiphysics_docu
 takes part in a coupling through simcase's internal coupling hook, which is not part of this
 protocol yet, so a provider's kinds may declare input ports but cannot be coupled yet.
 
+## What protocol 1 holds fixed
+
+The protocol stays unstable in 0.x (above). What follows is what this repository's tests
+hold fixed for protocol version 1 today: a change to any of it fails the tests, so it can
+not happen unnoticed. Nothing outside this list is held fixed.
+
+The record is data shipped with simcase, `simcase/provider_protocol_1.json`, read without
+loading any provider:
+
+```python
+from simcase import providers
+
+providers.PROTOCOL                 # 1, the version this simcase reads
+providers.SUPPORTED_PROTOCOLS      # (1,), every version it reads
+providers.protocol_contract(1)     # the record below, as JSON data; another version raises ProviderError
+```
+
+The record lists, and a test compares with the live code:
+
+- the entry-point group `openphysics.providers`, the built-in provider's name
+  `openphysics-fem` and the provider-name pattern `[a-z0-9][a-z0-9._-]*`;
+- the provider's attributes `name`, `version`, `protocol`, `kinds()` and `manifest()`;
+- the fields of `registry.PhysicsKind`: the seven a provider must give (`name`, `types`,
+  `precedence`, `validate`, `run`, `summary`, `result_types`) and the ten with defaults, with
+  the defaults (`fresh_output` false, `stage_refusal` None, `fallback` false,
+  `accepts_mesh_limits` None, `accepts_on_event` false, `slots` None, `forms_03` None,
+  `refuse_03` None, `coupling` None, `geometry_3d` false);
+- the manifest as `check_manifest` accepts it: the key `kinds`; the kind keys `types`,
+  `field`, `engine`, `process`, `ports` (required) and `ui` (optional); the port keys `name`,
+  `direction`, `quantity`, `unit`, `location` (required) and `combine` (inputs only, required
+  there); `process` `in_process` or `worker`; `direction` `input` or `output`; `location`
+  `node`, `element`, `grid` or `scalar`; `combine` `single` or `sum`;
+- the keys of `ProviderInfo.as_dict()` (`name`, `version`, `distribution`, `protocol`,
+  `status`, `error`, `kinds`) and the statuses `available` and `unavailable`.
+
+A removed or changed entry fails as a breaking change; an entry the code adds without the
+record listing it fails as an addition that is not recorded. The record is edited by hand.
+
+Test-only provider distributions, built as wheels and installed by pip into a separate folder,
+then found through their entry points in a fresh process, hold the behaviour:
+
+- an installed provider is listed after `openphysics-fem`, in entry-point name order, with the
+  distribution name, version and protocol from its metadata;
+- its kind validates and runs a format 0.3 document read through its `slots`, from Python and
+  from `simcase validate` and `simcase run`, and `simcase.result_types` returns its result
+  class; a kind with `accepts_on_event` gets `simcase.run`'s progress callback;
+- Studio's `/api/providers` lists it;
+- a provider that fails to import is listed as unavailable with its error, one that declares
+  another protocol version is unavailable with an error naming the versions this simcase
+  reads, and one that claims a built-in type is unavailable; the other providers and the
+  built-in kinds still run.
+
 ## Listing the providers
 
 ```python
@@ -195,3 +247,9 @@ ports against physmat's registry and the saved `fields.npz` of twelve examples, 
 errors raised), discovery of a fake provider through injected entry points and through a
 test-only distribution on the path, each failure listed above (kinds registered before
 the first lookup included), and every manifest rule with a JSON round trip.
+[`tests/simcase/test_provider_contract.py`](../../../tests/simcase/test_provider_contract.py)
+installs the test-only provider distributions of
+[`tests/simcase/data/provider_contract`](../../../tests/simcase/data/provider_contract/README.md)
+with pip and checks the behaviour above in a fresh process, checks that the working one uses
+every manifest key and value of protocol 1, and compares the live protocol surface with the
+record.

@@ -90,6 +90,56 @@ D1에 넣지 않는 것: worker 프로세스(D3), 저장(D4), 어댑터 배포�
 이 훅은 아직 이 프로토콜의 일부가 아니다. 그래서 공급자의 종류는 입력 포트를 밝힐 수 있지만 아직
 결합할 수는 없다.
 
+## 프로토콜 1이 고정하는 것
+
+프로토콜은 0.x 동안 여전히 불안정하다(위 참고). 아래는 이 저장소의 시험이 지금 프로토콜
+버전 1에 대해 고정하는 것이다. 이 중 하나라도 바뀌면 시험이 실패하므로 모르는 사이에 바뀔 수
+없다. 이 목록 밖의 것은 고정하지 않는다.
+
+기록은 simcase와 함께 배포되는 데이터 `simcase/provider_protocol_1.json`이며, 공급자를 불러오지
+않고 읽는다.
+
+```python
+from simcase import providers
+
+providers.PROTOCOL                 # 1, 이 simcase가 읽는 버전
+providers.SUPPORTED_PROTOCOLS      # (1,), 읽는 모든 버전
+providers.protocol_contract(1)     # 아래 기록(JSON 데이터). 다른 버전은 ProviderError
+```
+
+기록에 적혀 있고 시험이 실제 코드와 비교하는 것:
+
+- entry point 그룹 `openphysics.providers`, 내장 공급자 이름 `openphysics-fem`, 공급자 이름 형식
+  `[a-z0-9][a-z0-9._-]*`
+- 공급자의 속성 `name`, `version`, `protocol`, `kinds()`, `manifest()`
+- `registry.PhysicsKind`의 필드: 공급자가 반드시 주는 일곱 개(`name`, `types`, `precedence`,
+  `validate`, `run`, `summary`, `result_types`)와 기본값이 있는 열 개 및 그 기본값(`fresh_output`
+  false, `stage_refusal` None, `fallback` false, `accepts_mesh_limits` None, `accepts_on_event`
+  false, `slots` None, `forms_03` None, `refuse_03` None, `coupling` None, `geometry_3d` false)
+- `check_manifest`가 받아들이는 manifest: 키 `kinds`, 종류 키 `types`, `field`, `engine`,
+  `process`, `ports`(필수)와 `ui`(선택), 포트 키 `name`, `direction`, `quantity`, `unit`,
+  `location`(필수)과 `combine`(입력에만, 입력에서는 필수), `process`는 `in_process` 또는 `worker`,
+  `direction`은 `input` 또는 `output`, `location`은 `node`, `element`, `grid`, `scalar`, `combine`은
+  `single` 또는 `sum`
+- `ProviderInfo.as_dict()`의 키(`name`, `version`, `distribution`, `protocol`, `status`, `error`,
+  `kinds`)와 상태 `available`, `unavailable`
+
+항목이 빠지거나 바뀌면 깨지는 변경으로 실패하고, 기록에 없는 항목을 코드가 더하면 기록되지 않은
+추가로 실패한다. 기록은 손으로 고친다.
+
+휠로 묶어 pip으로 별도 폴더에 설치한 시험 전용 공급자 배포판을 새 프로세스에서 entry point로 찾아
+동작을 고정한다.
+
+- 설치된 공급자는 `openphysics-fem` 다음에 entry point 이름 순서로, 메타데이터의 배포판 이름·
+  버전·프로토콜과 함께 목록에 나온다.
+- 그 종류는 `slots`로 읽은 format 0.3 문서를 Python에서, 그리고 `simcase validate`와
+  `simcase run`으로 검사·실행하고, `simcase.result_types`는 그 결과 클래스를 돌려준다.
+  `accepts_on_event`인 종류는 `simcase.run`의 진행 콜백을 받는다.
+- Studio의 `/api/providers`가 그 공급자를 보여 준다.
+- 가져오기에 실패한 공급자는 오류와 함께 사용 불가로, 다른 프로토콜 버전을 밝힌 공급자는 이
+  simcase가 읽는 버전을 밝힌 오류와 함께 사용 불가로, 내장 type을 차지하려는 공급자는 사용
+  불가로 나온다. 나머지 공급자와 내장 종류는 그대로 실행된다.
+
 ## 공급자 목록
 
 ```python
@@ -181,3 +231,7 @@ def provider():
 `fields.npz`에 비춘 포트, 그대로 내는 오류), 주입한 entry point와 경로 위의 시험 전용 배포판을
 통한 가짜 공급자 발견, 위에 적은 실패 하나하나(처음 찾기 전에 등록한 종류 포함), 그리고 manifest
 규칙 전부와 JSON 왕복을 확인한다.
+[`tests/simcase/test_provider_contract.py`](../../../../../../tests/simcase/test_provider_contract.py)는
+[`tests/simcase/data/provider_contract`](../../../../../../tests/simcase/data/provider_contract/README.md)의
+시험 전용 공급자 배포판을 pip으로 설치해 새 프로세스에서 위 동작을 확인하고, 동작하는 공급자가
+프로토콜 1의 manifest 키와 값을 모두 쓰는지 확인하며, 실제 프로토콜 표면을 기록과 비교한다.
