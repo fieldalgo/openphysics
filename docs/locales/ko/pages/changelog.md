@@ -60,9 +60,12 @@ OpenPhysics 배포판 아홉 개(`galerkin`, `galerkin-refsol`, `meshine`, `mesh
     `optical-shapes-v5`
 
 - `simcase.providers`의 물리 공급자 프로토콜(프로토콜 버전 1, entry point 그룹
-  `openphysics.providers`)은 0.x 동안 불안정합니다. 공급자 속성, manifest 구성, 공급자 목록은
-  마이너 릴리스마다 바뀔 수 있습니다. 공급자는 자신이 구현한 프로토콜 버전을 밝히며, simcase는
-  다른 버전의 공급자를 이름을 밝혀 쓸 수 없음으로 표시합니다.
+  `openphysics.providers`): 기록된 표면(`simcase/provider_protocol_1.json`과 계약 시험이 고정하는
+  동작, [프로토콜 1이 고정하는 것](packages/simcase/providers.md#프로토콜-1이-고정하는-것))은 0.x 동안
+  새 프로토콜 버전으로만 깨지고, simcase는 프로토콜 2를 더한 릴리스 뒤에도 최소 한 마이너 릴리스
+  동안 프로토콜 1을 읽습니다. 프로토콜의 나머지는 0.x 동안 불안정하며 마이너 릴리스마다 바뀔 수
+  있습니다. 공급자는 자신이 구현한 프로토콜 버전을 밝히며, simcase는 다른 버전의 공급자를 이름을
+  밝혀 쓸 수 없음으로 표시합니다.
 
 각 패키지가 구현하는 범위와 한계는 [개요](overview.md)에 있습니다.
 
