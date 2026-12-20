@@ -1,8 +1,7 @@
 # Copyright 2026 Yongha Kim (FieldAlgo)
 # SPDX-License-Identifier: Apache-2.0
 """T1 of galerkin.transient_navier_stokes3d's solver="gmres" on TB n = 8 (4 steps of T/16), split from
-test_transient_navier_stokes3d_gmres.py so that each file runs in under two minutes; gates and the registered, not
-met pressure clause as described there."""
+test_transient_navier_stokes3d_gmres.py so that each file runs in under two minutes; with the gates described there."""
 import pytest
 
 import test_transient_navier_stokes3d_gmres as t1
