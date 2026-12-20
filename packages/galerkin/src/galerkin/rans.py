@@ -2,6 +2,9 @@
 # SPDX-License-Identifier: Apache-2.0
 """2D steady incompressible RANS flow with the Spalart–Allmaras one-equation model (SA-neg, noft2).
 
+Experimental: the turbulent flat-plate case has no valid converged solution yet (on the second mesh the solution
+shows reversed near-wall flow); use for verification and method development only.
+
 Solves, per metre of depth, on straight-sided triangles in metres:
 
     rho (u . grad) u - div(2 (mu + mu_t) eps(u)) + grad p = f,     div u = 0,
@@ -547,6 +550,9 @@ def solve_rans_spalart_allmaras_2d(mesh, *, mass_density, dynamic_viscosity, wal
                                    wall_distance=None, initial_velocity=None, initial_spalart_allmaras_working_variable=None,
                                    characteristic_velocity=None, max_steps=_MAX_STEPS):
     """Steady 2D RANS with the Spalart–Allmaras model; returns a :class:`RansSpalartAllmarasResult`.
+
+    Experimental: the turbulent flat-plate case has no valid converged solution yet (on the second mesh the
+    solution shows reversed near-wall flow); use for verification and method development only.
 
     mesh: a galerkin.mesh.Mesh in metres (straight-sided triangles). mass_density (kg/m^3) and dynamic_viscosity
     (Pa s): constant scalars > 0. wall_tags: boundary_edges tags (a tag or a sequence) with no-slip, nt = 0, from

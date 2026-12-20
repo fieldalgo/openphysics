@@ -9,6 +9,10 @@ equations in 2D, per metre of depth. The eddy viscosity comes from the Spalartâ€
 the first stage of turbulence modelling in galerkin: one model, planar, steady, fully turbulent, with no document
 type.
 
+> **Experimental.** The turbulent flat-plate case has no valid converged solution yet: on the second mesh the
+> solution shows reversed near-wall flow (see [Validation](#validation) and [Limits](#limits)). Use the module for
+> verification and method development only, not for turbulent engineering results.
+
 ```python
 from galerkin.rans import solve_rans_spalart_allmaras_2d, wall_distance
 ```
