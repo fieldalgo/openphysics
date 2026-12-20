@@ -1,6 +1,7 @@
 # Copyright 2026 Yongha Kim (FieldAlgo)
 # SPDX-License-Identifier: Apache-2.0
-"""Published-value benchmarks (NAFEMS LE1, LE10, Schaefer-Turek 2D-1) and one measured case.
+"""Published-value benchmarks (NAFEMS LE1, LE10, LE11, Schaefer-Turek 2D-1 and 3D-1Z, the Re = 1000
+cavity) and one measured case.
 
 The criteria were registered before any of these values was computed; the CI subsets below are
 the registered ones. A registered criterion that was judged not met is printed, not asserted;
@@ -83,3 +84,61 @@ def test_meshes_follow_the_published_geometry():
     linear, sets, d = cases.le10_mesh(2)
     assert np.allclose(linear.nodes[d], (2.0, 0.0, 0.6))
     assert np.allclose(linear.nodes[sets['midline'], 2], 0.3)
+
+
+# --- NAFEMS LE11, Schaefer-Turek 3D-1Z and the Re = 1000 cavity (added 2026-12-20) ----------------
+# The criteria LE11-a/b/c, ST3-a/b/c/d and CAV-a/b are judged on the full ladders
+# (published_benchmark_cases.py, docs page). Required CI runs the shorter ladders below with the coarser
+# bounds that were registered for CI together with those criteria; they are not the criteria themselves.
+
+@pytest.mark.slow
+def test_nafems_le11_sigma_zz_at_a_ci_ladder():
+    rows = [cases.le11_solve(n)[0] for n in (2, 4)]
+    a, a_prime = rows[-1]
+    print(f"LE11 CI ladder: sigma_zz(A) n=2 {rows[0][0]/1e6:.3f}, n=4 {a/1e6:.3f} MPa; A' n=4 {a_prime/1e6:.3f} MPa")
+    assert abs(a - cases.LE11_SIGMA_ZZ_A) <= 0.06*abs(cases.LE11_SIGMA_ZZ_A)
+
+
+@pytest.mark.slow
+def test_schaefer_turek_3d1z_drag_ci_ladder():
+    rows = [cases.st3_solve(m) for m in (4, 6)]
+    print("3D-1Z CI ladder:", [(r['drag'], r['lift'], r['dp']) for r in rows])
+    assert 5.9 <= rows[-1]['drag'] <= 6.4
+
+
+@pytest.mark.slow
+def test_lid_driven_cavity_re1000_ci_ladder():
+    deviations = [cases.cavity_deviation(cases.cavity_solve(n)[0]) for n in (32, 64)]
+    print(f"cavity CI ladder: max deviation from Erturk et al. n=32 {deviations[0]:.2e}, n=64 {deviations[1]:.2e}")
+    assert deviations[-1] <= 2e-2
+
+
+def test_round_two_meshes_follow_the_published_geometry():
+    """LE11 profile nodes on their arcs and lines, A and A' vertices; the 3D-1Z cylinder vertices on the
+    circle, the pressure points vertices and no tetrahedron locked on the prescribed boundary; the cavity
+    mesh has no triangle with three wall vertices."""
+    mesh, sets, a, a_prime = cases.le11_mesh(2)
+    assert np.allclose(mesh.nodes[a], (0.0, 1.0, 0.0)) and np.allclose(mesh.nodes[a_prime], (1.0, 0.0, 0.0))
+    profile = cases.le11_profile(2)
+    r_in, z_in = profile[:, 0].T
+    r_out, z_out = profile[:, -1].T
+    arc_in = z_in <= np.cos(np.pi/4) + 1e-12
+    assert np.allclose(np.hypot(r_in[arc_in], z_in[arc_in]), 1.0) and np.allclose(r_in[~arc_in], np.cos(np.pi/4))
+    arc_out = z_out <= 0.7 + 1e-12
+    assert np.allclose(np.hypot(r_out[arc_out], z_out[arc_out]), 1.4)
+    taper = (z_out >= 0.7) & (z_out <= 1.39)
+    assert np.allclose(r_out[taper], 1.2124 + (z_out[taper] - 0.7)*(1.0 - 1.2124)/0.69, atol=2e-4)
+    assert np.allclose(r_out[z_out >= 1.39], 1.0) and np.isclose(z_in[-1], 1.79) and np.isclose(z_out[-1], 1.79)
+    assert np.all(mesh.volumes() > 0)
+    flow, front, rear = cases.st3_mesh(4)
+    assert np.allclose(flow.nodes[front], (0.45, 0.2, 0.205)) and np.allclose(flow.nodes[rear], (0.55, 0.2, 0.205))
+    cyl = np.unique(flow.tagged_faces['cylinder'])
+    assert np.allclose(np.hypot(*(flow.nodes[cyl, :2] - cases.ST3_CENTER).T), cases.ST3_RADIUS, atol=1e-15)
+    held = np.zeros(flow.num_nodes, dtype=bool)
+    for tag in ('inlet', 'walls', 'cylinder'):
+        held[flow.tagged_faces[tag]] = True
+    assert not np.any(held[flow.tets].all(axis=1)) and np.all(flow.volumes() > 0)
+    cavity = cases.cavity_mesh(8)
+    wall = np.zeros(cavity.num_nodes, dtype=bool)
+    wall[np.concatenate(list(cavity.boundary.values()))] = True
+    assert not np.any(wall[cavity.triangles].all(axis=1)) and np.all(cavity.areas() > 0)
