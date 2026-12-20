@@ -4,8 +4,8 @@
 
 [Documentation home](../../README.md)
 
-`piezoelectric.harmonic3d` computes the lossless steady response of one `3d` component of a version 1 geometry
-block at a list of frequencies, with phasors in `exp(-i omega t)`. With exactly one electrode at a nonzero voltage
+`piezoelectric.harmonic3d` computes the steady response of one `3d` component of a version 1 geometry block at a
+list of frequencies, lossless or with material losses, with phasors in `exp(-i omega t)`. With exactly one electrode at a nonzero voltage
 `V`, it reports that electrode's admittance `Y = I / V` (`I = -i omega Q`, the current into the electrode) and
 impedance `Z = 1 / Y`. It is the second type of the kind `piezoelectric_dynamic3d`, next to
 [`piezoelectric.modes3d`](piezoelectric_modes3d.md). Geometry, mesh routes, boundary names, supports, electrodes and
@@ -21,7 +21,14 @@ list brackets both.
 
 ## Keys
 
-`materials.<m>`: the tensors of `piezoelectric.static3d` and `mass_density` (> 0).
+`materials.<m>`: the tensors of `piezoelectric.static3d` and `mass_density` (> 0). Optionally, the material losses,
+each a number in `[0, 1]` and 0 when absent:
+
+- `mechanical_loss_factor` `eta`: `c^E (1 - i eta)`, the reciprocal of the mechanical quality factor `Q_m`;
+- `loss_tangent` `tan delta`: `eps^S (1 + i tan delta)`.
+
+They are frequency independent and reach the engine as region tables (see
+[3D piezoelectricity](../galerkin/piezoelectric3d.md)). Other types refuse them (`E-CONTRACT`).
 
 `physics.<n>`:
 
@@ -35,12 +42,14 @@ list brackets both.
 | `traction`, `gauge_pressure`, `body_force_density`, `surface_charge_density` | in-phase load amplitudes, as in `piezoelectric.static3d` |
 | `element_order` | 1 (default) or 2 |
 
-Refused by name: the damping keys (`loss_factor`, `damping_ratio`, `mass_proportional_damping_coefficient`,
-`stiffness_proportional_damping_coefficient`; the engine is lossless), `mode_count`, `ground_electrodes` and
+Refused by name: the viscous damping keys (`loss_factor`, `damping_ratio`, `mass_proportional_damping_coefficient`,
+`stiffness_proportional_damping_coefficient`; the message names the material losses), the material loss keys on the
+entry, `mode_count`, `ground_electrodes` and
 `terminal_electrode` (they belong to the modes type), `prescribed_displacement`, `prescribed_electric_potential`,
 the material keys on the entry, the heat keys and `plane`.
 
-**At a resonance.** Without damping the response at a natural frequency is unbounded. The engine refuses a frequency
+**At a resonance.** With a material loss the response at a natural frequency is finite. Without loss it is
+unbounded. The engine refuses a frequency
 where the system is singular; the document reports that refusal as `E-DOMAIN` at `physics.<n>.frequency` with the
 engine's words (`piezoelectric harmonic solve is singular at … Hz (an undamped resonance)`). Near, but not at, a
 resonance the response is large and finite. Compute the resonances with `piezoelectric.modes3d` and keep the
@@ -77,10 +86,20 @@ Also checked: a gauge pressure gives the response of its equivalent traction bit
 `Q / V = C0 / (1 − k_t²)` and `Y = 0` with a `null` impedance; two driven electrodes give no admittance and the
 reason; refusals with their code and path before any solve; `simcase explain`; the saved arrays and summary units.
 
+**Material losses** (registered 2026-12-20, `tests/simcase/test_piezoelectric_harmonic3d_loss.py`):
+
+- A document with both losses, including the lossless resonance frequency, equals the direct engine call bit for bit
+  (P1, P2, read-back). Its admittance is finite with a positive real part.
+- Zero losses equal the lossless document.
+- Other types refuse the keys; values outside `[0, 1]` are `E-DOMAIN`.
+- Viscous damping keys stay refused; explain lists the keys.
+
+The loss physics is validated in [3D piezoelectricity](../galerkin/piezoelectric3d.md#material-loss-registered-2026-12-20).
+
 ## Limits
 
-- Lossless: no damping, so no quality factor or peak width, and no response at a resonance. Damping is a planned
-  engine extension.
+- Loss is frequency-independent material loss only (`mechanical_loss_factor`, `loss_tangent`); there is no viscous
+  (Rayleigh) damping and no piezoelectric loss factor. Without loss there is no response at a resonance.
 - The admittance is defined for exactly one driven electrode; several driven electrodes give the charges only.
 - The per-frequency arrays are bounded at 40,000,000 values (`E-DOMAIN` at the frequency); the mesh at the size bound
   of 3D mechanics modes (`E-MESH-COUNT`).

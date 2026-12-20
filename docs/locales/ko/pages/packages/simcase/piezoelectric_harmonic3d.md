@@ -4,8 +4,8 @@
 
 [문서 홈](../../index.md)
 
-`piezoelectric.harmonic3d`는 버전 1 기하 블록의 `3d` 구성 요소 하나의 무손실 정상 응답을 주파수 목록에서
-계산합니다. 페이저는 `exp(-i omega t)` 규약입니다. 0이 아닌 전압 `V`의 전극이 정확히 하나면 그 전극의 어드미턴스
+`piezoelectric.harmonic3d`는 버전 1 기하 블록의 `3d` 구성 요소 하나의 정상 응답을 주파수 목록에서
+계산합니다. 손실이 없거나 재료 손실이 있습니다. 페이저는 `exp(-i omega t)` 규약입니다. 0이 아닌 전압 `V`의 전극이 정확히 하나면 그 전극의 어드미턴스
 `Y = I / V`(`I = -i omega Q`, 전극으로 들어가는 전류)와 임피던스 `Z = 1 / Y`를 보고합니다. 종류
 `piezoelectric_dynamic3d`의 두 번째 타입이며 [`piezoelectric.modes3d`](piezoelectric_modes3d.md)와 함께 있습니다.
 기하, 메시 경로, 경계 이름, 지지, 전극, 하중은 [`piezoelectric.static3d`](piezoelectric_static3d.md)와 같습니다.
@@ -18,7 +18,14 @@
 
 ## 키
 
-`materials.<m>`: `piezoelectric.static3d`의 텐서와 `mass_density`(> 0).
+`materials.<m>`: `piezoelectric.static3d`의 텐서와 `mass_density`(> 0). 선택으로 재료 손실을 줍니다. 각각
+`[0, 1]` 안의 수이고, 없으면 0입니다.
+
+- `mechanical_loss_factor` `eta`: `c^E (1 - i eta)`, 기계 품질 계수 `Q_m`의 역수.
+- `loss_tangent` `tan delta`: `eps^S (1 + i tan delta)`.
+
+주파수와 무관하며 영역 표로 엔진에 갑니다([3D 압전](../galerkin/piezoelectric3d.md) 참고). 다른 타입은
+거부합니다(`E-CONTRACT`).
 
 `physics.<n>`:
 
@@ -32,12 +39,12 @@
 | `traction`, `gauge_pressure`, `body_force_density`, `surface_charge_density` | 같은 위상의 하중 진폭, `piezoelectric.static3d`와 같음 |
 | `element_order` | 1(기본) 또는 2 |
 
-이름으로 거부: 감쇠 키(`loss_factor`, `damping_ratio`, `mass_proportional_damping_coefficient`,
-`stiffness_proportional_damping_coefficient`; 엔진은 무손실), `mode_count`, `ground_electrodes`,
+이름으로 거부: 점성 감쇠 키(`loss_factor`, `damping_ratio`, `mass_proportional_damping_coefficient`,
+`stiffness_proportional_damping_coefficient`; 메시지가 재료 손실을 알려 줌), 항목 안의 재료 손실 키, `mode_count`, `ground_electrodes`,
 `terminal_electrode`(모드 타입의 키), `prescribed_displacement`, `prescribed_electric_potential`, 항목 안의 재료 키,
 열 키, `plane`.
 
-**공진에서.** 감쇠가 없으면 고유 진동수에서 응답이 한없이 커집니다. 엔진은 계가 특이한 주파수를 거부하고, 문서는
+**공진에서.** 재료 손실이 있으면 고유 진동수에서도 응답이 유한합니다. 손실이 없으면 한없이 커집니다. 엔진은 계가 특이한 주파수를 거부하고, 문서는
 그 거부를 엔진의 말(`piezoelectric harmonic solve is singular at … Hz (an undamped resonance)`)과 함께
 `physics.<n>.frequency`의 `E-DOMAIN`으로 보고합니다. 공진 근처(공진 자체는 아닌 곳)에서는 응답이 크지만 유한합니다.
 공진은 `piezoelectric.modes3d`로 계산하고 주파수를 그 값에서 비켜 두세요.
@@ -71,9 +78,20 @@
 임피던스 `null`; 구동 전극 둘이면 어드미턴스 없이 이유; 풀이 전 코드·경로가 있는 거부; `simcase explain`; 저장 배열과
 요약 단위.
 
+**재료 손실**(2026-12-20 등록, `tests/simcase/test_piezoelectric_harmonic3d_loss.py`):
+
+- 두 손실을 준 문서는 손실 없는 공진 진동수까지 포함해 엔진 직접 호출과 비트까지 같습니다(P1, P2, 되읽기).
+  어드미턴스는 유한하고 실수부가 양수입니다.
+- 손실 0은 손실 없는 문서와 같습니다.
+- 다른 타입은 키를 거부하고, `[0, 1]` 밖의 값은 `E-DOMAIN`입니다.
+- 점성 감쇠 키는 계속 거부하며, explain은 키를 보여 줍니다.
+
+손실의 물리 검증은 [3D 압전](../galerkin/piezoelectric3d.md#재료-손실2026-12-20-등록)에 있습니다.
+
 ## 한계
 
-- 무손실: 감쇠가 없어 품질 계수나 피크 폭이 없고 공진에서의 응답도 없습니다. 감쇠는 계획된 엔진 확장입니다.
+- 손실은 주파수와 무관한 재료 손실(`mechanical_loss_factor`, `loss_tangent`)뿐입니다. 점성(Rayleigh) 감쇠와 압전 손실
+  계수는 없습니다. 손실이 없으면 공진에서의 응답이 없습니다.
 - 어드미턴스는 구동 전극이 정확히 하나일 때만 정의합니다. 구동 전극이 여럿이면 전하만 줍니다.
 - 주파수별 배열은 값 40,000,000개까지입니다(주파수의 `E-DOMAIN`). 메시는 3D 역학 모드의 크기 한계를 따릅니다
   (`E-MESH-COUNT`).
