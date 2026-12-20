@@ -12,9 +12,11 @@ piecewise-linear complex to a size `h` (one number, one per named region, or a f
 of position) with a radius-edge bound: `quality="practical"` (the default, `PRACTICAL_RATIO` = 1.4) or
 `quality="guaranteed"` (`GUARANTEED_RATIO` = 2, the bound V7 grades), then improves
 the mesh (sliver removal, smoothing and flips). `meshloom.builder` adds curved
-primitives (spheres, cylinder vias), sampled on their surfaces. The quality gates
-measured so far pass, V10 on all 15 of its pairs included, but meshloom has no
-refinement on curved surfaces yet, and it is slower than the baseline (see Limits).
+primitives (spheres, cylinder vias, tori), sampled on their surfaces. The quality gates
+measured so far pass, V10 on all 15 of its pairs included, but meshloom does not
+refine curved surfaces itself (the builders lock them; they can be sampled to a chord height, see
+[Curved surfaces to a chord height](#curved-surfaces-to-a-chord-height)), and it is slower than the baseline
+(see Limits).
 Closed triangle surfaces (STL-like inputs) are **experimental** (see Limits).
 
 ```python
@@ -154,6 +156,86 @@ with 1 thread each (2026-12-02, the unit cube at h = 0.03). The criteria meshloo
 [pre-registered 3D validation plan](../meshine/validation3d.md). Until it passes them,
 [`meshine.extrude`](../meshine/overview.md#layered-tetrahedral-meshes) (layered
 geometry) and Gmsh through [`gmshio`](../gmshio/overview.md) stay the tested routes.
+
+## Curved surfaces to a chord height
+
+`chord_height` (a keyword of `sphere`, `nested_spheres`, `sphere_in_box`, `via_in_slab`, `torus`,
+`sphere_patch`, `cylinder_side`, `torus_patch`, `sphere_frequency` and `circle_segments`) bounds the
+distance between a curved surface and its triangles, independently of `h`:
+
+```python
+kw = builder.sphere(0.2, chord_height=1e-3)        # surface within 1e-3 of the unit sphere
+mesh = meshloom.generate3d(h=0.2, **kw)            # kw["h_field"] grades the interior from the surface to h
+kw = builder.torus(0.2, major_radius=1.0, minor_radius=0.3, chord_height=1e-3)
+```
+
+- **Sampling.** The surface gets the smallest count of its scheme (the sphere's frequency, the points per
+  cylinder ring, the torus's points around the axis and around the tube, in steps of 8) whose *measured*
+  deviation, the largest distance from the surface to a triangle's centroid or edge midpoint, is at most
+  `chord_height`. It starts from the sagitta formula L = 2√(2Rδ − δ²) and is never coarser than `h` gives.
+  The points stay on the surface to rounding, computed with +, −, ×, ÷ and √ only, the same on every
+  platform; the triangles stay locked.
+- **Grading.** When the chord height makes the surface edge `s` finer than `h`, the builder also returns
+  `h_field`, `min(h, s + GRADING·d)` with `d` the distance to the nearest of its curved surfaces and
+  `GRADING` = 0.3, so the interior grows from the surface to `h`. Without `chord_height` nothing changes:
+  the output is the same as before, bit for bit.
+- **Torus.** `torus(h, major_radius=, minor_radius=)` is a solid torus about the z axis (one region, its
+  surface locked) and `torus_patch(center, major_radius, minor_radius, h)` its surface, with alternate tube
+  circles rotated by half a step. Unlike the sphere's and the cylinder's, its triangulation is not shown to be
+  Delaunay on the surface (the inner half is saddle-shaped); the measured cases below needed no recovery point.
+- **Refused** (`ValueError`, `TypeError` for a string): a chord height that is not a finite number > 0, one at
+  or above the radius (the minor radius of a torus, the smallest radius of nested spheres), one that would put
+  more than `MAX_SURFACE_POINTS` = 2,000,000 points on one surface (checked before any sampling), and a torus
+  whose minor radius is not below its major radius. `frequency`, `segments` or `counts` together with
+  `chord_height` are refused too.
+- **Fillets** and other free-form faces are not meshloom geometry: they come from the Studio CAD route, which
+  samples CAD faces to its own `curve_tolerance_mm`.
+
+**Measured** (2026-12-20, Linux x86-64, Python 3.12, one thread; registered before the code): the unit sphere
+(S), a via of radius 0.3 through the slab [−1, 1]² × [0, 1] (Y, the via's volume and side) and a torus of radii 1
+and 0.3 (R), at `h` = 0.2.
+
+| case | chord height | surface triangles | tetrahedra | deviation / chord height | volume error | area error | min θ | min q | mean q | s |
+|---|---|---|---|---|---|---|---|---|---|---|
+| S | 0.004 | 1,620 | 3,941 | 0.89 | 6.82e-03 | 3.79e-03 | 19.5° | 0.429 | 0.775 | 0.4 |
+| S | 0.002 | 3,380 | 8,581 | 0.86 | 3.28e-03 | 1.82e-03 | 17.4° | 0.423 | 0.771 | 0.9 |
+| S | 0.001 | 6,480 | 16,937 | 0.90 | 1.71e-03 | 9.50e-04 | 16.5° | 0.386 | 0.765 | 1.9 |
+| S | 0.0005 | 12,500 | 34,162 | 0.93 | 8.88e-04 | 4.93e-04 | 15.2° | 0.267 | 0.763 | 3.9 |
+| Y | 0.004 | 720 | 6,817 | 0.70 | 8.58e-03 | 2.12e-03 | 15.0° | 0.317 | 0.777 | 0.8 |
+| Y | 0.002 | 1,280 | 11,163 | 0.80 | 4.84e-03 | 1.19e-03 | 20.2° | 0.395 | 0.775 | 1.4 |
+| Y | 0.001 | 2,784 | 21,857 | 0.71 | 2.15e-03 | 5.41e-04 | 17.2° | 0.365 | 0.774 | 2.7 |
+| Y | 0.0005 | 4,992 | 37,427 | 0.80 | 1.21e-03 | 3.03e-04 | 15.9° | 0.346 | 0.770 | 4.9 |
+| R | 0.004 | 2,688 | 6,303 | 0.94 | 1.07e-02 | 3.90e-03 | 14.0° | 0.340 | 0.775 | 0.6 |
+| R | 0.002 | 5,120 | 13,512 | 0.99 | 5.87e-03 | 2.08e-03 | 11.7° | 0.307 | 0.778 | 1.4 |
+| R | 0.001 | 10,752 | 32,297 | 0.94 | 2.68e-03 | 9.78e-04 | 3.2° | 0.062 | 0.777 | 3.6 |
+| R | 0.0005 | 20,480 | 63,150 | 0.99 | 1.47e-03 | 5.20e-04 | 14.4° | 0.297 | 0.777 | 7.3 |
+
+- **Met:** the deviation is within the chord height in all 12 meshes; the volume and area errors fall as the
+  chord height (least-squares slopes 0.956 to 0.981; about 2 against the longest surface edge); the curved nodes
+  are on the surface (V5's measure at most 1.9e-16 on S and Y, torus distance at most 3.1e-16); no inverted
+  tetrahedron, and the smallest V / h_loc³ at least 5.9e-3 (the CAD cases' floor is 1e-6); the same SHA-256 per
+  case over 3 processes, 2 runs in one process, 4 threads and the Haswell and SkylakeX OpenBLAS kernels; the
+  builders' output without `chord_height` equals the previous one (C1, C4, C5, C11).
+- **Registered, not met: the quality floors.** The registered floors were a smallest dihedral angle of at least
+  15.0°, a smallest q of at least 0.30 and a mean q of at least 0.80 in every mesh. The mean q is 0.763 to 0.778
+  in all 12 meshes (below 0.80); the smallest angle is below 15° on the torus at all four chord heights (14.0°,
+  11.7°, 3.2°, 14.4°); the smallest q is below 0.30 on S at 0.0005 (0.267) and on R at 0.001 and 0.0005 (0.062,
+  0.297). The worst tetrahedra have two vertices on the curved surface, which the mesher may not move; the
+  tetrahedra touching the finer surface have a mean q of 0.72 to 0.75. Without the grading field the quality is
+  about the same (smallest angle 3.2° to 20.6°, mean q 0.751 to 0.777). Gmsh on the same shapes (below) has a mean
+  q of 0.768 to 0.795.
+- **Time.** The builder searches the counts in Python: 0.85 s and 2.1 s for S at 0.001 and 0.0005, about 3 s for R at
+  0.0005, beside 1.8 s and 4.0 s of meshing for S. Without `chord_height` the C1 times are unchanged (medians of 3
+  fresh processes: 1.47 s and 13.96 s at h = 0.1 and 0.05, against 1.68 s and 13.70 s before the change).
+
+**Gmsh on the same shapes** (Gmsh 4.15.2 with OpenCASCADE, run as a separate process, `MeshSizeMax` 0.2,
+`Mesh.MeshSizeFromCurvature` = ⌈π / acos(1 − δ/ρ)⌉ elements per 2π, ρ the smallest radius of curvature,
+optimization on, one thread; reported, not gated): for the sphere its deviation is 4.6, 4.9, 3.1 and 2.7 times the
+chord height (meshloom's 0.86 to 0.93), with volume errors 1.12e-2, 5.74e-3, 2.78e-3 and 1.44e-3 (1.6 to 1.8 times
+meshloom's), smallest q 0.090 to 0.271, mean q 0.784 to 0.795 and 3,920 to 74,238 tetrahedra; on the via and the torus
+its deviation is 1.4 to 1.8 times the chord height, its volume errors are 1.3 to 1.5 times meshloom's on the via and
+1.0 to 1.2 times on the torus, its smallest angles are 10.3° to 13.1° and its tetrahedron counts are 1.1 to 1.5 times
+meshloom's on the via and 1.6 to 3.1 times on the torus. Gmsh meshes in 0.06 to 5.8 s, meshloom in 0.4 to 7.3 s plus its builder.
 
 ## Facet triangulation
 
