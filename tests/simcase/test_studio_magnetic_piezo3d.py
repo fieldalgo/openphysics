@@ -253,6 +253,24 @@ def test_a3_the_saturating_frohlich_rod(client):
     assert answer(client, run_id, "values")["inductance_matrix"] is None
 
 
+def test_x3_the_inductance_matrix_is_the_engine_s_in_its_order(client):
+    """Post hoc (added after the X3 injection, 2026-12-20, not registered): two linear coils, whose engine matrix is
+    not bitwise symmetric, so a transposed matrix differs; the route's rows are the engine's rows, entry for entry, and
+    equal the summary's matrix."""
+    doc = document("magnetostatics")
+    doc["materials"]["iron"] = {"relative_permeability": 100}
+    second = copy.deepcopy(doc["physics"]["field"]["coils"]["solenoid"])
+    second.update(inner_radius="2.2 mm", outer_radius="2.6 mm")
+    doc["physics"]["field"]["coils"]["second"] = second
+    run_id = done(client, doc)
+    engine = np.asarray(held(run_id).result.inductance, dtype=float)
+    shown = answer(client, run_id, "values")["inductance_matrix"]
+    whole = run(Document.from_dict(copy.deepcopy(doc)), verbose=False).summary()["inductance_matrix"]
+    print(f"X3: engine L {engine.tolist()}, symmetric bit for bit {bool((engine == engine.T).all())}")
+    assert shown["unit"] == "H" and shown["values"] == engine.tolist()
+    assert np.asarray(whole, dtype=float).tolist() == engine.tolist()
+
+
 def test_a4_the_rod_in_a_solenoid_at_one_skin_depth(client):
     ref = em.Cylinder(a=em.A, sigma=em.SIGMA, frequency=em.frequency(em.A), h0=em.N * em.CURRENT, k_in=1.0, k_out=1.0,
                       outer=em.R_SHELL, wall=300.0)
