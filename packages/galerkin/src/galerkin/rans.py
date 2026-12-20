@@ -1,0 +1,709 @@
+# Copyright 2026 Yongha Kim (FieldAlgo)
+# SPDX-License-Identifier: Apache-2.0
+"""2D steady incompressible RANS flow with the Spalart–Allmaras one-equation model (SA-neg, noft2).
+
+Solves, per metre of depth, on straight-sided triangles in metres:
+
+    rho (u . grad) u - div(2 (mu + mu_t) eps(u)) + grad p = f,     div u = 0,
+    u . grad nt = P - D + (1/sigma) [div((nu + nt f_n) grad nt) + c_b2 |grad nt|^2] + s,
+
+for the velocity u (Taylor–Hood P2), the pressure p (P1) and the Spalart–Allmaras working variable nt (P2),
+with nu = mu/rho and mu_t = rho nt f_v1 for nt >= 0, 0 otherwise. The model is the standard one of Spalart and
+Allmaras (La Recherche Aerospatiale 1, 1994) without the trip and f_t2 terms, with the negative-nt branch and the
+S-tilde limiting of Allmaras, Johnson and Spalart (ICCFD7-1902, 2012); the constants are fixed (``CONSTANTS``).
+The flow is fully turbulent; there is no transition model.
+
+Discretization: Galerkin with SUPG on the momentum and nt equations; the strong residuals include the P2 second
+derivatives, so the stabilization is consistent. tau = [(sum_a |u . grad lambda_a|)^2 + (4 nu_eff/h^2)^2]^(-1/2),
+that is [(2|u|/h_u)^2 + (4 nu_eff/h^2)^2]^(-1/2) with h_u the element length along u, and h = sqrt(2 area). The wall
+distance d is the exact distance to the wall edges (straight segments).
+
+Solution: Newton's method on the coupled system with pseudo-transient continuation. The element Jacobians are the
+exact derivatives of the element residuals, computed by complex-step differentiation; a local pseudo time step,
+whose CFL number grows as the residual falls (switched evolution relaxation), adds the mass of the velocity and nt
+equations. A step that raises the residual more than tenfold is undone with a smaller CFL number. The iteration
+stops when the normalized residual of the flow and of the nt equations is at most 1e-8; otherwise
+RansConvergenceError carries the history. NumPy and SciPy only. See docs/packages/galerkin/rans.md.
+"""
+from collections.abc import Mapping
+from dataclasses import dataclass
+from types import MappingProxyType
+
+import numpy as np
+import scipy.sparse as sp
+from scipy.sparse.linalg import splu
+
+from . import _p2_geometry as _p2
+from .core.checks import readonly_copy
+from .core.quadrature import triangle_symmetric_rule
+from .mesh import Mesh
+from ._public import ResultSurface, refuse_tagged_text, refuse_text
+
+__all__ = ["CONSTANTS", "RansConvergenceError", "RansSpalartAllmarasResult", "solve_rans_spalart_allmaras_2d",
+           "wall_distance"]
+
+CB1, SIGMA, CB2, KAPPA = 0.1355, 2.0 / 3.0, 0.622, 0.41
+CW2, CW3, CV1, CV2, CV3, CT3, CN1 = 0.3, 2.0, 7.1, 0.7, 0.9, 1.2, 16.0
+CW1 = CB1 / KAPPA ** 2 + (1.0 + CB2) / SIGMA
+#: the model constants (read only)
+CONSTANTS = MappingProxyType({"c_b1": CB1, "sigma": SIGMA, "c_b2": CB2, "kappa": KAPPA, "c_w1": CW1, "c_w2": CW2,
+                              "c_w3": CW3, "c_v1": CV1, "c_v2": CV2, "c_v3": CV3, "c_t3": CT3, "c_n1": CN1})
+
+_TOLERANCE = 1e-8
+_MAX_STEPS = 400
+_CFL_START = 1.0
+_CFL_MAX = 1e12
+_CFL_FLOOR = 1e-3
+_CFL_GROWTH = 5.0               # at most this factor per step (switched evolution relaxation)
+_REJECT = 10.0                  # a step that raises the residual by more than this is undone
+_STEP = 1e-30                   # the complex step
+_DEBUG = False
+_DUMP = None
+
+
+class RansConvergenceError(RuntimeError):
+    """The pseudo-transient iteration did not converge; ``history`` holds the normalized residual of every step."""
+
+    def __init__(self, message, history):
+        super().__init__(message)
+        self.history = tuple(float(r) for r in history)
+
+
+@dataclass(frozen=True, eq=False)
+class RansSpalartAllmarasResult(ResultSurface):
+    """A steady RANS–SA flow, per metre of depth.
+
+    velocity (N + E, 2) m/s, spalart_allmaras_working_variable (N + E,) m^2/s, eddy_viscosity (N + E,) Pa s
+    (rho nt f_v1, 0 where nt < 0) and wall_distance (N + E,) m at the P2 degrees of freedom (the nodes, then the
+    midpoints of ``edges``); pressure (N,) Pa. On each wall tag, at its edge midpoints (``wall_points``
+    {tag: (E_tag, 2)}): wall_shear_stress {tag: (E_tag,) Pa}, the shear the fluid exerts on the wall along the
+    edge tangent as listed in the mesh, and skin_friction_coefficient {tag: (E_tag,)} = wall shear / (rho U_ref^2
+    / 2) when ``reference_velocity`` was given (else empty). residual_history holds the normalized residual of
+    every pseudo-time step; iteration_count their number. Arrays are read-only. ``evaluate(points)`` interpolates
+    the fields at points of the mesh.
+    """
+    mesh: Mesh
+    edges: np.ndarray
+    velocity: np.ndarray
+    pressure: np.ndarray
+    spalart_allmaras_working_variable: np.ndarray
+    eddy_viscosity: np.ndarray
+    wall_distance: np.ndarray
+    wall_points: dict
+    wall_shear_stress: dict
+    skin_friction_coefficient: dict
+    residual_history: tuple
+    iteration_count: int
+
+    BASIS = "planar"
+    UNITS = MappingProxyType({
+        "velocity": "m/s", "pressure": "Pa", "spalart_allmaras_working_variable": "m^2/s", "eddy_viscosity": "Pa s",
+        "wall_distance": "m", "wall_points": "m", "wall_shear_stress": "Pa", "skin_friction_coefficient": "1",
+        "iteration_count": "1"})
+
+    def evaluate(self, points):
+        """{"velocity": (M, 2), "pressure": (M,), "spalart_allmaras_working_variable": (M,)} at points (M, 2) in
+        the mesh; a point outside every triangle raises ValueError."""
+        pts = np.asarray(points, dtype=float).reshape(-1, 2)
+        tri, bary = _locate(self.mesh, pts)
+        space = _p2.space(self.mesh)
+        cells = space.cells[tri]                                              # (M, 6)
+        lam = bary
+        vertex = lam * (2 * lam - 1)
+        edge = np.stack([4 * lam[:, i] * lam[:, j] for i, j in _p2.LOCAL_EDGES], axis=1)
+        n6 = np.concatenate([vertex, edge], axis=1)
+        t = np.asarray(self.mesh.triangles)[tri]
+        return {"velocity": np.einsum("mi,mic->mc", n6, self.velocity[cells]),
+                "pressure": np.einsum("mi,mi->m", lam, self.pressure[t]),
+                "spalart_allmaras_working_variable": np.einsum("mi,mi->m", n6,
+                                                               self.spalart_allmaras_working_variable[cells])}
+
+
+def _locate(mesh, pts, chunk=256):
+    """(triangle index (M,), barycentrics (M, 3)) of each point; the first triangle containing it."""
+    nodes, tris = np.asarray(mesh.nodes, dtype=float), np.asarray(mesh.triangles)
+    a, b, c = nodes[tris[:, 0]], nodes[tris[:, 1]], nodes[tris[:, 2]]
+    d1, d2 = b - a, c - a
+    det = d1[:, 0] * d2[:, 1] - d1[:, 1] * d2[:, 0]
+    out_t = np.empty(len(pts), dtype=int)
+    out_b = np.empty((len(pts), 3))
+    scale = np.finfo(float).eps * 64
+    for s in range(0, len(pts), chunk):
+        p = pts[s:s + chunk]
+        r = p[:, None, :] - a[None, :, :]                                    # (m, T, 2)
+        l1 = (r[..., 0] * d2[:, 1] - r[..., 1] * d2[:, 0]) / det
+        l2 = (d1[:, 0] * r[..., 1] - d1[:, 1] * r[..., 0]) / det
+        l0 = 1 - l1 - l2
+        inside = (l0 >= -scale) & (l1 >= -scale) & (l2 >= -scale)
+        if not np.all(inside.any(axis=1)):
+            bad = int(np.flatnonzero(~inside.any(axis=1))[0]) + s
+            raise ValueError(f"point {pts[bad].tolist()} is outside the mesh")
+        k = inside.argmax(axis=1)
+        rows = np.arange(len(p))
+        out_t[s:s + chunk] = k
+        out_b[s:s + chunk] = np.stack([l0[rows, k], l1[rows, k], l2[rows, k]], axis=1)
+    return out_t, out_b
+
+
+# ============================================================================= wall distance
+
+def _wall_segments(mesh, walls):
+    segs = []
+    nodes = np.asarray(mesh.nodes, dtype=float)
+    for tag in walls:
+        if tag not in mesh.boundary_edges:
+            raise ValueError(f"walls tag {tag!r} is not a tag of mesh.boundary_edges")
+        edges = np.asarray(mesh.boundary_edges[tag], dtype=int).reshape(-1, 2)
+        if not len(edges):
+            raise ValueError(f"walls tag {tag!r} has no edges")
+        segs.append(nodes[edges])
+    if not segs:
+        raise ValueError("walls must name at least one boundary_edges tag")
+    return np.concatenate(segs)                                              # (S, 2, 2)
+
+
+def _distance_to_segments(points, segs, chunk=2048):
+    a, b = segs[:, 0], segs[:, 1]
+    ab = b - a
+    length2 = np.einsum("sd,sd->s", ab, ab)
+    out = np.empty(len(points))
+    for s in range(0, len(points), chunk):
+        p = points[s:s + chunk]
+        ap = p[:, None, :] - a[None]                                         # (m, S, 2)
+        t = np.clip(np.einsum("msd,sd->ms", ap, ab) / length2, 0.0, 1.0)
+        diff = ap - t[..., None] * ab[None]
+        out[s:s + chunk] = np.sqrt(np.min(np.einsum("msd,msd->ms", diff, diff), axis=1))
+    return out
+
+
+def wall_distance(mesh, walls, points):
+    """The exact Euclidean distance (M,) from points (M, 2) to the union of the straight edges of the
+    ``walls`` tags of ``mesh.boundary_edges``."""
+    if not isinstance(mesh, Mesh):
+        raise ValueError("mesh must be a galerkin.mesh.Mesh")
+    if isinstance(walls, str):
+        walls = (walls,)
+    pts = np.asarray(points, dtype=float).reshape(-1, 2)
+    return _distance_to_segments(pts, _wall_segments(mesh, walls))
+
+
+# ============================================================================= the model at points
+
+
+
+# ============================================================================= the model at points
+
+def sa_terms(nt, nu, S, d):
+    """The SA-neg (noft2) terms at points, real or complex (complex-step safe: branches on real parts):
+    (production P, destruction D, f_n, d f_n / d nt, f_v1 (0 where nt < 0), d(nt f_v1)/d nt)."""
+    with np.errstate(all="ignore"):
+        chi = nt / nu
+        pos = np.real(nt) >= 0
+        chi3 = chi ** 3
+        fv1 = np.where(pos, chi3 / (chi3 + CV1 ** 3), 0.0)
+        fv2 = 1.0 - chi / (1.0 + chi * fv1)
+        kd2 = (KAPPA * d) ** 2
+        sbar = nt * fv2 / kd2
+        denom = (CV3 - 2 * CV2) * S - sbar
+        limited = S + S * (CV2 ** 2 * S + CV3 * sbar) / np.where(np.real(denom) == 0, 1.0, denom)
+        stilde = np.where(np.real(sbar) >= -CV2 * np.real(S), S + sbar, limited)
+        sk = stilde * kd2
+        r = np.where(np.real(sk) > 0, nt / np.where(np.real(sk) > 0, sk, 1.0), 10.0)
+        r = np.where(np.real(r) > 10.0, 10.0, r)
+        r = np.where(np.real(r) < 0.0, 0.0, r)                       # only on the unused branch (nt < 0)
+        g = r + CW2 * (r ** 6 - r)
+        fw = g * ((1 + CW3 ** 6) / (g ** 6 + CW3 ** 6)) ** (1.0 / 6.0)
+        P = np.where(pos, CB1 * stilde * nt, CB1 * (1 - CT3) * S * nt)
+        D = np.where(pos, CW1 * fw * (nt / d) ** 2, -CW1 * (nt / d) ** 2)
+        cn = np.where(pos, 1.0, CN1 - chi3)
+        fn = np.where(pos, 1.0, (CN1 + chi3) / cn)
+        dfn = np.where(pos, 0.0, 6 * CN1 * chi ** 2 / cn ** 2 / nu)
+        dfv = np.where(pos, fv1 + 3 * chi3 * CV1 ** 3 / (chi3 + CV1 ** 3) ** 2, 0.0)
+    return P, D, fn, dfn, fv1, dfv
+
+
+# ============================================================================= the problem
+
+def _field_values(value, x, y, shape, name):
+    raw = value(x, y) if callable(value) else value
+    if isinstance(raw, str):
+        refuse_text(name, raw)
+    arr = np.asarray(raw, dtype=float)
+    out = np.broadcast_to(arr, x.shape + shape).astype(float)
+    if not np.all(np.isfinite(out)):
+        raise ValueError(f"{name} must be finite")
+    return out
+
+
+class _Problem:
+    def __init__(self, mesh, rho, mu, prescribed_velocity, prescribed_sa, walls, wall_distance_fn, force, source):
+        if not isinstance(mesh, Mesh):
+            raise ValueError("mesh must be a galerkin.mesh.Mesh")
+        self.mesh = mesh
+        self.rho, self.mu = rho, mu
+        self.nu = mu / rho
+        nodes = np.asarray(mesh.nodes, dtype=float)
+        self.t = np.asarray(mesh.triangles, dtype=int)
+        self.space = _p2.space(mesh)
+        self.n1, self.n2 = len(nodes), self.space.size
+        sp_ = self.space
+        self.coords = np.concatenate([nodes, 0.5 * (nodes[sp_.edges[:, 0]] + nodes[sp_.edges[:, 1]])])
+        grad, area, _b, _w, _p = _p2.affine_geometry(mesh)
+        bary, weights = triangle_symmetric_rule(6)
+        p = nodes[self.t]
+        self.points = np.einsum("qa,tad->tqd", bary, p)                     # (T, Q, 2)
+        self.w = area[:, None] * weights[None, :]                            # (T, Q)
+        self.N = _p2.basis(bary)                                             # (Q, 6)
+        self.G = _p2.basis_gradients(grad, bary)                             # (T, Q, 6, 2)
+        self.P1 = bary                                                       # (Q, 3)
+        self.lam_grad = grad                                                 # (T, 3, 2)
+        self.H = self._hessians(grad)                                        # (T, 6, 2, 2)
+        self.h = np.sqrt(2 * area)
+        tri_nodes = nodes[self.t]
+        longest = np.max(np.linalg.norm(tri_nodes - np.roll(tri_nodes, 1, axis=1), axis=2), axis=1)
+        self.h_min = 2 * area / longest                                     # the smallest altitude
+        self.area = area
+        self._exterior()
+        # wall distance at the quadrature points and the dofs
+        self.walls = tuple(walls)
+        if wall_distance_fn is not None:
+            if not callable(wall_distance_fn):
+                raise ValueError("wall_distance must be a callable (x, y) -> distance")
+            dq = _field_values(wall_distance_fn, self.points[..., 0], self.points[..., 1], (), "wall_distance")
+            dd = _field_values(wall_distance_fn, self.coords[:, 0], self.coords[:, 1], (), "wall_distance")
+            if np.any(dq <= 0) or np.any(dd < 0):
+                raise ValueError("wall_distance must be > 0 inside the domain and >= 0 on it")
+        else:
+            segs = _wall_segments(mesh, self.walls)
+            dq = _distance_to_segments(self.points.reshape(-1, 2), segs).reshape(self.points.shape[:2])
+            dd = _distance_to_segments(self.coords, segs)
+        self.dq, self.dofs_distance = dq, dd
+        # boundary conditions
+        self._dirichlet(prescribed_velocity, prescribed_sa)
+        self.force = (None if force is None else
+                      _field_values(force, self.points[..., 0], self.points[..., 1], (2,), "body_force_density"))
+        self.source = (None if source is None else
+                       _field_values(source, self.points[..., 0], self.points[..., 1], (), "sa_source"))
+        # the pressure is fixed by a natural boundary; without one, a mean-zero gauge
+        natural = self.natural_edges
+        self.gauge = not len(natural)
+        self.mean = np.bincount(self.t.ravel(), weights=np.repeat(area / 3.0, 3), minlength=self.n1)
+
+    @staticmethod
+    def _hessians(grad):
+        """(T, 6, 2, 2) second derivatives of the P2 basis (constant on a straight-sided triangle)."""
+        outer = np.einsum("tad,tbe->tabde", grad, grad)                    # (T, 3, 3, 2, 2)
+        vertex = [4 * outer[:, i, i] for i in range(3)]
+        edge = [4 * (outer[:, i, j] + outer[:, j, i]) for i, j in _p2.LOCAL_EDGES]
+        return np.stack(vertex + edge, axis=1)
+
+    def _exterior(self):
+        t = self.t
+        local = np.concatenate([t[:, [0, 1]], t[:, [1, 2]], t[:, [2, 0]]])
+        owner = np.concatenate([np.arange(len(t))] * 3)
+        key = np.sort(local, axis=1)
+        _u, inverse, counts = np.unique(key, axis=0, return_inverse=True, return_counts=True)
+        once = counts[inverse.ravel()] == 1
+        self.exterior, self.exterior_owner = local[once], owner[once]
+        self.exterior_index = {tuple(sorted(e)): k for k, e in enumerate(self.exterior.tolist())}
+
+    def tag_edges(self, tag, name):
+        if tag not in self.mesh.boundary_edges:
+            raise ValueError(f"{name} tag {tag!r} is not a tag of mesh.boundary_edges")
+        edges = np.asarray(self.mesh.boundary_edges[tag], dtype=int).reshape(-1, 2)
+        idx = []
+        for a, b in edges.tolist():
+            k = self.exterior_index.get((min(a, b), max(a, b)))
+            if k is None:
+                raise ValueError(f"{name} tag {tag!r} holds an edge ({a}, {b}) that is not on the exterior boundary")
+            idx.append(k)
+        if not idx:
+            raise ValueError(f"{name} tag {tag!r} has no edges")
+        return np.asarray(idx, dtype=int), edges
+
+    def _edge_dofs(self, k):
+        a, b = self.exterior[k]
+        return a, b, self.space.edge_dof[(min(a, b), max(a, b))]
+
+    def _dirichlet(self, prescribed_velocity, prescribed_sa):
+        held_u = [dict(), dict()]
+        held_nt = {}
+        covered = np.zeros(len(self.exterior), dtype=bool)
+
+        def put(store, dof, value, what):
+            if dof in store and abs(store[dof] - value) > 1e-12 * max(abs(value), abs(store[dof]), 1e-300):
+                raise ValueError(f"{what} gives degree of freedom {dof} (at {self.coords[dof].tolist()}) two values")
+            store.setdefault(dof, value)
+
+        for tag in self.walls:
+            idx, _e = self.tag_edges(tag, "walls")
+            covered[idx] = True
+            for k in idx.tolist():
+                for dof in self._edge_dofs(k):
+                    put(held_u[0], dof, 0.0, "walls")
+                    put(held_u[1], dof, 0.0, "walls")
+                    put(held_nt, dof, 0.0, "walls")
+        if prescribed_velocity is not None and not isinstance(prescribed_velocity, Mapping):
+            raise ValueError("prescribed_velocity must map boundary tags to velocities (m/s)")
+        partial = np.zeros(len(self.exterior), dtype=bool)
+        for tag, value in (prescribed_velocity or {}).items():
+            idx, _e = self.tag_edges(tag, "prescribed_velocity")
+            comps = (value if isinstance(value, (tuple, list)) and len(value) == 2 and not callable(value)
+                     else None)
+            dofs = sorted({d for k in idx.tolist() for d in self._edge_dofs(k)})
+            x, y = self.coords[dofs, 0], self.coords[dofs, 1]
+            if comps is not None and any(c is None for c in comps):
+                for c, comp in enumerate(comps):
+                    if comp is None:
+                        continue
+                    vals = _field_values(comp, x, y, (), f"prescribed_velocity[{tag!r}]")
+                    for dof, v in zip(dofs, vals.tolist()):
+                        put(held_u[c], dof, v, "prescribed_velocity")
+                partial[idx] = True
+            else:
+                vals = _field_values(value, x, y, (2,), f"prescribed_velocity[{tag!r}]")
+                for dof, v in zip(dofs, vals.tolist()):
+                    put(held_u[0], dof, v[0], "prescribed_velocity")
+                    put(held_u[1], dof, v[1], "prescribed_velocity")
+                covered[idx] = True
+        if prescribed_sa is not None and not isinstance(prescribed_sa, Mapping):
+            raise ValueError("prescribed_sa_variable must map boundary tags to values (m^2/s)")
+        for tag, value in (prescribed_sa or {}).items():
+            idx, _e = self.tag_edges(tag, "prescribed_sa_variable")
+            dofs = sorted({d for k in idx.tolist() for d in self._edge_dofs(k)})
+            vals = _field_values(value, self.coords[dofs, 0], self.coords[dofs, 1], (), f"prescribed_sa_variable[{tag!r}]")
+            for dof, v in zip(dofs, vals.tolist()):
+                put(held_nt, dof, v, "prescribed_sa_variable")
+        self.natural_edges = np.flatnonzero(~covered & ~partial)
+        self.held_u = [np.array(sorted(h), dtype=int) for h in held_u]
+        self.held_u_values = [np.array([h[d] for d in sorted(h)]) for h in held_u]
+        self.held_nt = np.array(sorted(held_nt), dtype=int)
+        self.held_nt_values = np.array([held_nt[d] for d in sorted(held_nt)])
+    # ------------------------------------------------------------------ the discrete residual
+    def dof_map(self):
+        """(T, 21) global unknowns of each element: u (6), v (6), p (3), nt (6)."""
+        n1, n2, c = self.n1, self.n2, self.space.cells
+        return np.concatenate([c, c + n2, self.t + 2 * n2, c + 2 * n2 + n1], axis=1)
+
+    def tau(self, w, nu_eff):
+        proj = np.einsum("tqc,tac->tqa", w, self.lam_grad)
+        size = np.where(np.real(proj) >= 0, proj, -proj).sum(axis=2)        # 2 |u| / h_u
+        return ((size ** 2 + (4 * nu_eff / self.h[:, None] ** 2) ** 2)) ** -0.5
+
+    def residual(self, L, magnitude=False, stokes=False):
+        """Element residuals (T, 21) for local unknowns L (T, 21), real or complex; with ``magnitude`` also the
+        sums of the absolute values of the element vectors of each term (for the normalization). ``stokes`` drops
+        the convection, the eddy viscosity and the stabilization of the flow equations (the starting solve)."""
+        rho, mu, nu = self.rho, self.mu, self.nu
+        N, G, H, W = self.N, self.G, self.H, self.w
+        U = np.stack([L[:, 0:6], L[:, 6:12]], axis=-1)                     # (T, 6, 2)
+        pc, nc = L[:, 12:15], L[:, 15:21]
+        w = np.einsum("qi,tic->tqc", N, U)
+        gu = np.einsum("tqid,tic->tqcd", G, U)                              # [component, derivative]
+        hu = np.einsum("tide,tic->tcde", H, U)                              # (T, component, d1, d2)
+        p = np.einsum("qa,ta->tq", self.P1, pc)
+        gp = np.einsum("tad,ta->td", self.lam_grad, pc)
+        nt = np.einsum("qi,ti->tq", N, nc)
+        gnt = np.einsum("tqid,ti->tqd", G, nc)
+        lnt = np.einsum("tidd,ti->t", H, nc)
+        omega = gu[..., 1, 0] - gu[..., 0, 1]
+        S = np.where(np.real(omega) >= 0, omega, -omega)
+        P, D, fn, dfn, fv1, dfv = sa_terms(nt, nu, S, self.dq)
+        mu_eff = mu + rho * nt * fv1 if not stokes else mu + 0 * nt
+        gmu = rho * dfv[..., None] * gnt if not stokes else 0 * gnt
+        rho_c = 0.0 if stokes else rho
+        div = gu[..., 0, 0] + gu[..., 1, 1]
+        lap_u = hu[:, :, 0, 0] + hu[:, :, 1, 1]                             # (T, component)
+        grad_div = hu[:, 0, :, 0] + hu[:, 1, :, 1]                          # d_c (div u)
+        sym = gu + np.swapaxes(gu, -1, -2)
+        conv = np.einsum("tqd,tqcd->tqc", w, gu)
+        f = self.force if self.force is not None else 0.0
+        strong = (rho_c * conv - mu_eff[..., None] * (lap_u + grad_div)[:, None, :]
+                  - np.einsum("tqd,tqcd->tqc", gmu, sym) + gp[:, None, :] - f)
+        test = np.einsum("tqd,tqid->tqi", w, G)                             # u . grad N_i
+        tau_m = self.tau(w, mu_eff / rho) * (0.0 if stokes else 1.0)
+        m_terms = [np.einsum("tq,qi,tqc->tic", W * rho_c, N, conv),
+                   np.einsum("tq,tqcd,tqid->tic", W * mu_eff, sym, G),
+                   -np.einsum("tq,tq,tqic->tic", W, p, G),
+                   np.einsum("tq,tqi,tqc->tic", W * tau_m, test, strong)]
+        if self.force is not None:
+            m_terms.append(-np.einsum("tq,qi,tqc->tic", W, N, self.force))
+        c_terms = [-np.einsum("tq,qa,tq->ta", W, self.P1, div)]
+        diffc = (nu + nt * fn) / SIGMA
+        conv_nt = np.einsum("tqd,tqd->tq", w, gnt)
+        gg = np.einsum("tqd,tqd->tq", gnt, gnt)
+        Q = P - D + (self.source if self.source is not None else 0.0)
+        r_sa = conv_nt - diffc * lnt[:, None] - ((fn + nt * dfn) + CB2) / SIGMA * gg - Q
+        nu_sa = np.where(np.real(diffc) > nu / SIGMA, diffc, nu / SIGMA)
+        tau_s = self.tau(w, nu_sa)
+        s_terms = [np.einsum("tq,qi,tq->ti", W, N, conv_nt - CB2 / SIGMA * gg),
+                   -np.einsum("tq,qi,tq->ti", W, N, Q),
+                   np.einsum("tq,tqid,tqd->ti", W * diffc, G, gnt),
+                   np.einsum("tq,tqi,tq->ti", W * tau_s, test, r_sa)]
+        mom, cont, sa = sum(m_terms), sum(c_terms), sum(s_terms)
+        out = np.concatenate([mom[..., 0], mom[..., 1], cont, sa], axis=1)
+        if not magnitude:
+            return out
+        am = sum(np.abs(t) for t in m_terms)
+        mag = np.concatenate([am[..., 0], am[..., 1], sum(np.abs(t) for t in c_terms),
+                              sum(np.abs(t) for t in s_terms)], axis=1)
+        return out, mag
+
+    def jacobian(self, L, stokes=False):
+        """(T, 21, 21) exact element Jacobians by complex-step differentiation."""
+        J = np.empty((L.shape[0], 21, 21))
+        base = L.astype(complex)
+        for k in range(21):
+            Lc = base.copy()
+            Lc[:, k] += 1j * _STEP
+            J[:, :, k] = self.residual(Lc, stokes=stokes).imag / _STEP
+        return J
+
+    def element_mass(self):
+        """(T, 6, 6) P2 mass matrices int N_i N_j."""
+        return np.einsum("tq,qi,qj->tij", self.w, self.N, self.N)
+
+    def local_dt(self, x, cfl):
+        """Pseudo time step per element (T,): cfl over the sum of the local rates (convection |u|/h, viscosity
+        nu_eff/h_min^2 with h_min the smallest altitude, the velocity gradient and the SA production c_b1 S)."""
+        L = x[self.dof_map()]
+        U = np.stack([L[:, 0:6], L[:, 6:12]], axis=-1)
+        w = np.einsum("qi,tic->tqc", self.N, U)
+        gu = np.einsum("tqid,tic->tqcd", self.G, U)
+        nt = np.einsum("qi,ti->tq", self.N, L[:, 15:21])
+        speed = np.sqrt(np.einsum("tqc,tqc->tq", w, w)).max(axis=1)
+        shear = np.sqrt(np.einsum("tqcd,tqcd->tq", gu, gu)).max(axis=1)
+        nu_eff = (self.nu + np.abs(nt) / SIGMA).max(axis=1)
+        rate = speed / self.h + nu_eff / self.h_min ** 2 + (1.0 + CB1) * shear
+        return cfl / (rate + 1e-300)
+
+
+def _wall_shear(problem, u, walls, rho, reference_velocity):
+    """{tag: points}, {tag: shear}, {tag: c_f} at the wall edge midpoints, from the owning triangle's P2 gradient."""
+    pts, shear, cf = {}, {}, {}
+    nodes = np.asarray(problem.mesh.nodes, dtype=float)
+    n2, cells = problem.n2, problem.space.cells
+    for tag in walls:
+        idx, listed = problem.tag_edges(tag, "walls")
+        out_p, out_s = [], []
+        for k, (a, b) in zip(idx.tolist(), listed.tolist()):
+            tri = problem.exterior_owner[k]
+            ea, eb = problem.exterior[k]                                     # counterclockwise, domain on the left
+            tang = nodes[eb] - nodes[ea]
+            tang = tang / np.linalg.norm(tang)
+            normal = np.array([tang[1], -tang[0]])                          # outward
+            mid = 0.5 * (nodes[a] + nodes[b])
+            lam = _barycentric(nodes[problem.t[tri]], mid)
+            g = problem.lam_grad[tri]                                        # (3, 2)
+            grads = np.concatenate([(4 * lam[:, None] - 1) * g,
+                                    np.stack([4 * (lam[j] * g[i] + lam[i] * g[j]) for i, j in _p2.LOCAL_EDGES])])
+            uc = np.stack([u[:n2][cells[tri]], u[n2:][cells[tri]]], axis=-1)   # (6, 2)
+            gu = np.einsum("id,ic->cd", grads, uc)                           # [component, derivative]
+            sigma = problem.mu * (gu + gu.T)
+            listed_t = nodes[b] - nodes[a]
+            listed_t = listed_t / np.linalg.norm(listed_t)
+            out_s.append(float(-(sigma @ normal) @ listed_t))
+            out_p.append(mid)
+        pts[tag] = readonly_copy(np.asarray(out_p).reshape(-1, 2))
+        shear[tag] = readonly_copy(np.asarray(out_s))
+        if reference_velocity is not None:
+            cf[tag] = readonly_copy(np.asarray(out_s) / (0.5 * rho * reference_velocity ** 2))
+    return pts, shear, cf
+
+
+def _barycentric(p, x):
+    d1, d2 = p[1] - p[0], p[2] - p[0]
+    det = d1[0] * d2[1] - d1[1] * d2[0]
+    r = x - p[0]
+    l1 = (r[0] * d2[1] - r[1] * d2[0]) / det
+    l2 = (d1[0] * r[1] - d1[1] * r[0]) / det
+    return np.array([1 - l1 - l2, l1, l2])
+
+
+def _positive(value, name):
+    refuse_text(name, value)
+    if isinstance(value, (bool, np.bool_)):
+        raise ValueError(f"{name} must be a finite real scalar > 0")
+    try:
+        v = float(value)
+    except (TypeError, ValueError):
+        raise ValueError(f"{name} must be a finite real scalar > 0") from None
+    if not np.isfinite(v) or v <= 0 or isinstance(value, complex):
+        raise ValueError(f"{name} must be a finite real scalar > 0")
+    return v
+
+
+
+
+def solve_rans_spalart_allmaras_2d(mesh, *, mass_density, dynamic_viscosity, walls, prescribed_velocity=None,
+                                   prescribed_sa_variable=None, body_force_density=None, sa_source=None,
+                                   wall_distance=None, initial_velocity=None, initial_sa_variable=None,
+                                   reference_velocity=None, max_steps=_MAX_STEPS):
+    """Steady 2D RANS with the Spalart–Allmaras model; returns a :class:`RansSpalartAllmarasResult`.
+
+    mesh: a galerkin.mesh.Mesh in metres (straight-sided triangles). mass_density (kg/m^3) and dynamic_viscosity
+    (Pa s): constant scalars > 0. walls: boundary_edges tags (a tag or a sequence) with no-slip, nt = 0, from
+    which the wall distance is measured. prescribed_velocity {tag: (u, v)}: a constant 2-vector, a callable
+    (x, y) -> (..., 2), or a pair whose None component is free (a symmetry or slip line). prescribed_sa_variable
+    {tag: value or callable} (m^2/s, >= 0), for example 3 nu at an inflow. Other boundaries are natural: the
+    do-nothing traction and zero nt flux. body_force_density (N/m^3; constant or callable) and sa_source (m^2/s^2;
+    callable) are for verification. wall_distance: an optional callable (x, y) -> d replacing the computed distance
+    (verification; walls may then be empty). initial_velocity and initial_sa_variable: constants or callables
+    (default: the Stokes flow with the boundary velocities, and the largest prescribed nt). reference_velocity U_ref (m/s) gives the skin-friction
+    coefficient. Raises RansConvergenceError when the normalized residual does not reach 1e-8 in ``max_steps``.
+    """
+    refuse_text("mass_density", mass_density)
+    refuse_text("dynamic_viscosity", dynamic_viscosity)
+    rho = _positive(mass_density, "mass_density")
+    mu = _positive(dynamic_viscosity, "dynamic_viscosity")
+    if reference_velocity is not None:
+        reference_velocity = _positive(reference_velocity, "reference_velocity")
+    refuse_tagged_text("prescribed_velocity", prescribed_velocity)
+    refuse_tagged_text("prescribed_sa_variable", prescribed_sa_variable)
+    if isinstance(walls, str):
+        walls = (walls,)
+    walls = tuple(walls)
+    if not walls and wall_distance is None:
+        raise ValueError("walls must name at least one boundary_edges tag (or give a wall_distance callable)")
+    problem = _Problem(mesh, rho, mu, prescribed_velocity, prescribed_sa_variable, walls, wall_distance,
+                       body_force_density, sa_source)
+    if len(problem.held_nt_values) and np.any(problem.held_nt_values < 0):
+        raise ValueError("prescribed_sa_variable must be >= 0")
+    n1, n2 = problem.n1, problem.n2
+    base = 3 * n2 + n1
+    size = base + (1 if problem.gauge else 0)
+    x = np.zeros(size)
+    if initial_velocity is not None:
+        v0 = _field_values(initial_velocity, problem.coords[:, 0], problem.coords[:, 1], (2,), "initial_velocity")
+        x[:n2], x[n2:2 * n2] = v0[:, 0], v0[:, 1]
+    nt0 = float(np.max(problem.held_nt_values)) if len(problem.held_nt_values) else 0.0
+    x[2 * n2 + n1:base] = (_field_values(initial_sa_variable, problem.coords[:, 0], problem.coords[:, 1], (),
+                                         "initial_sa_variable") if initial_sa_variable is not None else nt0)
+    held = np.concatenate([problem.held_u[0], problem.held_u[1] + n2, problem.held_nt + 2 * n2 + n1])
+    x[held] = np.concatenate([*problem.held_u_values, problem.held_nt_values])
+    free = np.ones(size, dtype=bool)
+    free[held] = False
+    flow_rows = np.zeros(size, dtype=bool)
+    flow_rows[:2 * n2 + n1] = True
+    if problem.gauge:
+        flow_rows[-1] = True
+    dofs = problem.dof_map()
+    rows21 = np.repeat(dofs, 21, axis=1).ravel()
+    cols21 = np.tile(dofs, (1, 21)).ravel()
+    mass = problem.element_mass()
+    cells = problem.space.cells
+    mrows = np.repeat(cells, 6, axis=1).ravel()
+    mcols = np.tile(cells, (1, 6)).ravel()
+    mean = problem.mean
+    prange = np.arange(n1) + 2 * n2
+
+    def assemble(xv):
+        L = xv[dofs]
+        Re, mag = problem.residual(L, magnitude=True)
+        R = np.bincount(dofs.ravel(), weights=Re.ravel(), minlength=size)
+        scale = np.bincount(dofs.ravel(), weights=mag.ravel(), minlength=size)
+        if problem.gauge:
+            lam = xv[-1]
+            R[prange] += lam * mean
+            scale[prange] += abs(lam) * mean
+            R[-1] = mean @ xv[prange]
+            scale[-1] = mean @ np.abs(xv[prange])
+        return R, scale
+
+    parts = [part for part in (flow_rows & free, ~flow_rows & free) if np.any(part)]
+
+    def normalized(R, scale):
+        return max((float(np.max(np.abs(R[part]))) / max(float(np.max(scale[part])), np.finfo(float).tiny)
+                    for part in parts), default=0.0)
+
+    def control_norm(R):
+        # the step control uses the plain residual norm: it grows with a diverging state, which the
+        # self-normalized residual (bounded by 1) does not show
+        return float(np.linalg.norm(R[free]))
+
+    def gauge_matrix():
+        return sp.csr_matrix((np.concatenate([mean, mean]), (np.concatenate([prange, np.full(n1, size - 1)]),
+                                                             np.concatenate([np.full(n1, size - 1), prange]))),
+                             (size, size))
+
+    def constrained(J, rows):
+        keep = np.ones(size)
+        keep[rows] = 0.0
+        return (sp.diags(keep) @ J + sp.csr_matrix((np.ones(len(rows)), (rows, rows)), (size, size))).tocsc()
+
+    if initial_velocity is None:
+        # the Stokes flow with the boundary velocities (nt held): a divergence-free starting velocity
+        L = x[dofs]
+        Re = problem.residual(L, stokes=True)
+        R = np.bincount(dofs.ravel(), weights=Re.ravel(), minlength=size)
+        J = sp.csr_matrix((problem.jacobian(L, stokes=True).ravel(), (rows21, cols21)), (size, size))
+        if problem.gauge:
+            J = J + gauge_matrix()
+            R[prange] += x[-1] * mean
+            R[-1] = mean @ x[prange]
+        frozen = np.union1d(held, np.arange(2 * n2 + n1, base))
+        rhs = -R
+        rhs[frozen] = 0.0
+        x = x + splu(constrained(J, frozen)).solve(rhs)
+
+    history = []
+    cfl = _CFL_START
+    previous, saved = None, None
+    for step in range(max_steps + 1):
+        R, scale = assemble(x)
+        res = normalized(R, scale)
+        control = control_norm(R)
+        if _DEBUG:
+            blocks = {"u": slice(0, 2 * n2), "p": slice(2 * n2, 2 * n2 + n1), "nt": slice(2 * n2 + n1, base)}
+            print("   parts", {k: f"{np.linalg.norm((R * free)[sl]):.2e}" for k, sl in blocks.items()},
+                  "argmax", int(np.argmax(np.abs(R * free))), flush=True)
+        if not (np.isfinite(res) and np.isfinite(control)) or (previous is not None and control > _REJECT * previous):
+            if saved is None:
+                raise RansConvergenceError(f"the RANS-SA residual is not finite at step {step}", history + [res])
+            history.append(res)
+            if _DUMP is not None:
+                np.save(_DUMP, saved)
+            x = saved.copy()
+            cfl = max(cfl / 10.0, _CFL_FLOOR)
+            R, scale = assemble(x)
+            res, control = normalized(R, scale), previous
+        else:
+            history.append(res)
+            if previous is not None:
+                cfl = min(_CFL_MAX, cfl * min(max(previous / control, 0.1), _CFL_GROWTH))
+            previous, saved = control, x.copy()
+        if _DEBUG:
+            print(f"step {step} res {res:.3e} control {control:.3e} cfl {cfl:.3e} nt [{x[2 * n2 + n1:base].min():.3e}, "
+                  f"{x[2 * n2 + n1:base].max():.3e}]", flush=True)
+        if res <= _TOLERANCE:
+            break
+        if step == max_steps:
+            raise RansConvergenceError(f"the RANS-SA iteration did not reach {_TOLERANCE:g} in {max_steps} steps "
+                                       f"(last residual {res:.3e})", history)
+        Je = problem.jacobian(x[dofs])
+        J = sp.csr_matrix((Je.ravel(), (rows21, cols21)), (size, size))
+        if problem.gauge:
+            J = J + gauge_matrix()
+        dt = problem.local_dt(x, cfl)
+        local = mass / dt[:, None, None]
+        pseudo = sp.csr_matrix((np.concatenate([rho * local.ravel(), rho * local.ravel(), local.ravel()]),
+                                (np.concatenate([mrows, mrows + n2, mrows + 2 * n2 + n1]),
+                                 np.concatenate([mcols, mcols + n2, mcols + 2 * n2 + n1]))), (size, size))
+        J = constrained((J + pseudo).tocsr(), held)
+        rhs = -R
+        rhs[held] = 0.0
+        x = x + splu(J).solve(rhs)
+    u = x[:2 * n2]
+    velocity = np.stack([u[:n2], u[n2:]], axis=1)
+    pressure = x[2 * n2:2 * n2 + n1]
+    nt = x[2 * n2 + n1:base]
+    chi = nt / problem.nu
+    fv1 = np.where(nt >= 0, chi ** 3 / (chi ** 3 + CV1 ** 3), 0.0)
+    pts, shear, cf = _wall_shear(problem, u, walls, rho, reference_velocity)
+    return RansSpalartAllmarasResult(
+        mesh=mesh, edges=readonly_copy(problem.space.edges), velocity=readonly_copy(velocity),
+        pressure=readonly_copy(pressure), spalart_allmaras_working_variable=readonly_copy(nt),
+        eddy_viscosity=readonly_copy(rho * nt * fv1), wall_distance=readonly_copy(problem.dofs_distance),
+        wall_points=MappingProxyType(pts), wall_shear_stress=MappingProxyType(shear),
+        skin_friction_coefficient=MappingProxyType(cf), residual_history=tuple(history),
+        iteration_count=len(history) - 1)
