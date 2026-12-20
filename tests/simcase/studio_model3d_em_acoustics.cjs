@@ -162,7 +162,7 @@ test('K5: version 2 digests; a Studio before this change refuses each new sessio
 });
 
 test('K6: the drawn surface is the record\'s arrays for each field and menu entry',()=>{
- const tri=(r,values)=>{const ix=new Uint32Array(Buffer.from(r.surface.indices,'base64').buffer.slice(0)),n=ix.length/3,out=new Float32Array(3*n);
+ const tri=(r,values)=>{const b=Buffer.from(r.surface.indices,'base64'),ix=new Uint32Array(b.buffer.slice(b.byteOffset,b.byteOffset+b.byteLength)),n=ix.length/3,out=new Float32Array(3*n);
   for(let t=0;t<n;t++)for(let j=0;j<3;j++)out[3*t+j]=values[t];return out;};
  const same=(a,b)=>{assert.equal(a.length,b.length);for(let k=0;k<a.length;k++)assert.ok(Object.is(a[k],b[k])||a[k]===b[k],k);};
  const r=read(FIXTURES,RECORDS.driven),ports=r.values.ports.length,pf=f32(r.surface.port_fields),per=pf.length/ports/4;
