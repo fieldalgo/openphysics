@@ -256,8 +256,9 @@ class GapCoupledThermoelasticResult(ResultSurface):
 
     heat and mechanics are the stage results of the converged iteration (heat solved with
     the gap of the iteration before it). gap_nodes is (E, 2) node indices of the gap edges
-    of every tag in tag order; gap and heat_transfer_coefficient are (E, 2), at each edge's
-    endpoints, for the gap the converged mechanics gives. gap_increments (m) and
+    of every tag in tag order; gap (E, 2) is the gap at each edge's endpoints and
+    heat_transfer_coefficient (E,) the coefficient of each edge, k_gas over the mean of its
+    endpoint gaps, for the gap the converged mechanics gives. gap_increments (m) and
     relative_residuals hold one value per iteration.
     """
     UNITS = MappingProxyType({'gap': 'm', 'heat_transfer_coefficient': 'W/(m^2 K)', 'gap_increments': 'm',
@@ -330,8 +331,9 @@ def solve_gap_coupled_thermoelasticity(mesh, *, thermal_conductivity, prescribed
     Every keyword of solve_steady_thermoelasticity (except motion) has its meaning there.
     gap_conductance maps boundary_edges tags to (gas thermal conductivity W/(m K) >= 0,
     initial gap g0 m > 0, wall temperature K >= 0): those edges face a rigid wall at that
-    temperature across a gap g = g0 - u.n (u the displacement, linear along the edge, n
-    the edge's outward unit normal), and lose q.n = h (T - T_wall) with h = k_gas / g.
+    temperature across a gap g = g0 - u.n at each edge end (u the nodal displacement, n the
+    edge's outward unit normal), and lose q.n = h (T - T_wall) with h = k_gas over the mean
+    of the edge's two end gaps, constant on the edge.
     No gap edge node may have a prescribed temperature. gap_conductance=None returns
     solve_steady_thermoelasticity's result for the same inputs.
 
@@ -420,7 +422,7 @@ def solve_gap_coupled_thermoelasticity(mesh, *, thermal_conductivity, prescribed
                         'min_gap': min(float(np.min(u)) for u in unrelaxed)})
         if open_gap and increment <= rtol * gap_scale and relative <= rtol:
             final = np.concatenate(unrelaxed)
-            coefficient = np.concatenate([side.gas_conductivity / u for side, u in zip(sides, unrelaxed)])
+            coefficient = np.concatenate([side.gas_conductivity / side.edge_gap(u) for side, u in zip(sides, unrelaxed)])
             return GapCoupledThermoelasticResult(
                 owned, heat, snapshot, mechanics, np.concatenate([side.edges for side in sides]), final,
                 coefficient, iteration, tuple(r['max_increment'] for r in history),

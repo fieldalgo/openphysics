@@ -6,10 +6,11 @@ Internal module, consistent units: not part of galerkin's public API (the ``__al
 of its public modules). galerkin.thermal_mechanical.solve_gap_coupled_thermoelasticity
 uses it.
 
-On each tagged boundary edge (a, b) with outward unit normal n, the gap at the edge
-parameter s in [0, 1] is g(s) = g0 - u(s).n with u linear along the edge, and the heat
-transfer coefficient is h = k_gas / g. The gap is held per edge endpoint, G (E, 2), so a
-node at a corner between two gap edges carries one value per edge.
+On each tagged boundary edge (a, b) with outward unit normal n, the gap at an endpoint is
+g = g0 - u.n, held per edge endpoint, G (E, 2), so a node at a corner between two gap
+edges carries one value per edge. The heat transfer coefficient is constant on each edge,
+h = k_gas / mean(G[e]): the nodal P1 displacement differs between the two ends of an edge
+at the element scale (where the exact gap may be uniform), and the edge mean filters it.
 """
 import numpy as np
 from scipy.spatial import cKDTree
@@ -75,27 +76,27 @@ class GapEdges:
             raise ValueError(f"gap_conductance tag {self.tag!r}: a boundary point is not on a gap edge")
         return edge, s
 
-    def interpolate(self, gap, edge, s):
-        """The gap at (edge, s): G[e, 0] + s (G[e, 1] - G[e, 0]), exact where both ends agree."""
+    @staticmethod
+    def edge_gap(gap):
+        """The gap of each edge (E,): the mean of its endpoint gaps, exact where both ends agree."""
         g = np.asarray(gap, dtype=float)
-        return g[edge, 0] + s * (g[edge, 1] - g[edge, 0])
+        return 0.5 * (g[:, 0] + g[:, 1])
 
     def coefficient(self, gap):
         """The convection callback h(points, normals) = k_gas / g for endpoint gaps (E, 2)."""
-        frozen = np.array(gap, dtype=float, copy=True)
+        coefficient = self.gas_conductivity / self.edge_gap(gap)
 
         def h(points, normals):
-            edge, s = self.locate(points)
-            return self.gas_conductivity / self.interpolate(frozen, edge, s)
+            edge, _ = self.locate(points)
+            return coefficient[edge]
         return h
 
     def nodal_heat(self, gap, temperature, num_nodes):
         """Nodal heat (N,) of the edges for the gap (E, 2): the Gauss integral of h (T - T_wall) phi_i."""
         t = np.asarray(temperature, dtype=float)[self.edges]
         out = np.zeros(num_nodes)
+        h = self.gas_conductivity / self.edge_gap(gap)
         for s, w in zip(GAUSS_S, GAUSS_W):
-            edge = np.arange(len(self.edges))
-            h = self.gas_conductivity / self.interpolate(gap, edge, s)
             flux = h * (t[:, 0] + s * (t[:, 1] - t[:, 0]) - self.wall_temperature) * w * self.length
             np.add.at(out, self.edges[:, 0], (1.0 - s) * flux)
             np.add.at(out, self.edges[:, 1], s * flux)
