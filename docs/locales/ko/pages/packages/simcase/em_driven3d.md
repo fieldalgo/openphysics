@@ -7,6 +7,15 @@
 `em.cavity3d`의 메시 경로와 같은 방식)에서 `galerkin.maxwell3d`([3D Maxwell](../galerkin/maxwell3d.md))를
 실행합니다. 복소값은 exp(−iωt) 규약을 따릅니다.
 
+예제 [`examples/simcase/em_driven3d_dielectric_slab.json`](../../../../../../examples/simcase/em_driven3d_dielectric_slab.json)은
+길이 40 mm, 단면 20 mm × 10 mm 도파관이며, 두 포트 사이에 단면 전체를 채운 판(ε_r = 2.2 + 0.02i, z 15–25 mm)이
+있습니다. 10 GHz, 요소 차수 2입니다. 산란 행렬은 요소 크기 5 mm에서 TE10 전송선 닫힌 꼴과 2.4e-3 안, 2.5 mm에서
+2.4e-4 안입니다. 각 포트의 손실 전력 비율 1 − Σ_q |S_qd|²는 0.0328로 닫힌 꼴(0.03277)과 같습니다.
+
+```sh
+python -m simcase run examples/simcase/em_driven3d_dielectric_slab.json -o out/slab
+```
+
 ## 문서
 
 ```json

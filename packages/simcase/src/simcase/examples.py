@@ -275,3 +275,5 @@ EXAMPLES.update(plasticity_bar_cycle=PLASTICITY_BAR_CYCLE, hyperelastic_block_st
                 contact_sphere_on_block=CONTACT_SPHERE_ON_BLOCK)
 from .em_induction_heating3d_examples import INDUCTION_ROD_IN_SOLENOID
 EXAMPLES.update(induction_rod_in_solenoid=INDUCTION_ROD_IN_SOLENOID)
+from .em_driven3d_examples import EM_DRIVEN3D_DIELECTRIC_SLAB
+EXAMPLES.update(em_driven3d_dielectric_slab=EM_DRIVEN3D_DIELECTRIC_SLAB)
