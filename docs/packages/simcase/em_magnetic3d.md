@@ -1,0 +1,210 @@
+# 3D magnetostatics and eddy currents (`em.magnetostatics3d`, `em.eddy_current3d`)
+
+**English** | [한국어](../../locales/ko/pages/packages/simcase/em_magnetic3d.md)
+
+[Documentation home](../../README.md)
+
+Two document types solve the magnetic field of one `3d` component on lowest-order Nédélec tetrahedra:
+
+- `em.magnetostatics3d`: the field of DC port currents,
+  [`galerkin.magnetostatics3d.solve_magnetostatics_3d`](../galerkin/magnetostatics_3d.md), and for linear documents
+  the inductance matrix (`inductance_matrix_3d`). Materials are linear (μr), nonlinear (a B-H curve) or linear
+  permanent magnets.
+- `em.eddy_current3d`: the time-harmonic field at one frequency,
+  [`galerkin.eddy_current3d.solve_eddy_current_3d`](../galerkin/eddy_current_3d.md), with the induced current
+  density, the loss and the port impedance.
+
+The ports are stranded solenoid coils (as in [`em.induction_heating3d`](em_induction_heating3d.md)) and solid
+conductors driven between two terminal boundaries. The geometry, mesh routes and boundary names are those of
+[`thermal.steady3d`](thermal_steady3d.md). Both types are headless; Studio does not open them.
+
+```json
+{
+  "openphysics": "0.3",
+  "name": "Saturating iron rod inside a long solenoid",
+  "geometry": {"version": 1, "components": {"coax": {
+    "dimension": "3d", "length_unit": "mm",
+    "domain": {"xmin": -4, "xmax": 4, "ymin": -4, "ymax": 4, "zmin": 0, "zmax": 0.5},
+    "background": {"material": null},
+    "features": [
+      {"id": "shell", "name": "shell", "type": "cylinder", "cx": 0, "cy": 0, "r": 3, "zmin": 0, "zmax": 0.5, "material": "air"},
+      {"id": "winding", "name": "winding", "type": "cylinder", "cx": 0, "cy": 0, "r": 2, "zmin": 0, "zmax": 0.5, "material": "air"},
+      {"id": "gap", "name": "gap", "type": "cylinder", "cx": 0, "cy": 0, "r": 1.5, "zmin": 0, "zmax": 0.5, "material": "air"},
+      {"id": "rod", "name": "rod", "type": "cylinder", "cx": 0, "cy": 0, "r": 1, "zmin": 0, "zmax": 0.5, "material": "iron"}]}}},
+  "materials": {
+    "iron": {"bh_model": {"type": "frohlich", "initial_relative_permeability": 1000, "saturation_flux_density": "1.5 T"}},
+    "air": {}},
+  "physics": {"field": {"type": "em.magnetostatics3d",
+    "coils": {"solenoid": {"type": "solenoid", "center": ["0 mm", "0 mm"], "inner_radius": "1.5 mm",
+                           "outer_radius": "2 mm", "zmin": "0 mm", "zmax": "0.5 mm", "turns": 1, "current": "10 A"}}}},
+  "mesh": {"element_size": "0.5 mm"}
+}
+```
+
+This is `examples/simcase/magnetostatics_iron_rod_in_solenoid.json`: an iron rod of radius 1 mm inside a long
+solenoid (one turn over 0.5 mm at 10 A: H0 = 2 × 10⁴ A/m), saturated at about 1.44 T.
+`examples/simcase/eddy_current_coaxial_line.json` is the eddy-current example: the same cylinders as a coaxial line,
+10 A through a copper inner conductor (`conductors`, terminals `rod.bottom` → `rod.top`) returning through the outer
+wall, at the frequency where the skin depth is half the radius.
+
+```python
+from simcase import Document, run
+static = run(Document.load("magnetostatics_iron_rod_in_solenoid.json"))
+static.magnetic_flux_density     # (T, 3) T at the port currents
+static.magnetic_field()          # (T, 3) A/m from each material's law
+static.magnetic_energy           # J (static.magnetic_coenergy too for a nonlinear document)
+static.flux_linkage              # (ports,) Wb
+static.inductance                # (ports, ports) H, linear documents; None for a nonlinear one
+line = run(Document.load("eddy_current_coaxial_line.json"))
+line.current_density             # (T, 3) complex A/m^2, sigma E, exp(-i omega t)
+line.magnetic_flux_density       # (T, 3) complex T, exp(-i omega t)
+line.loss_density, line.induced_power, line.region_power
+line.impedance()                 # (ports, ports) complex ohm, R - i omega L
+line.resistance_inductance()     # (R, L)
+```
+
+## Keys
+
+| Key | Type | Meaning |
+|---|---|---|
+| `physics.<name>.coils` | both | stranded solenoids `{name: coil}`, as [`em.induction_heating3d`](em_induction_heating3d.md#coils) |
+| `physics.<name>.conductors` | both | solid conductors `{name: {"region": r, "terminals": [inflow, outflow], "current": I}}` ([Conductors](#conductors)) |
+| `physics.<name>.flux_walls` | both | boundary names where n × A = 0; every other outer face is natural (n × H = 0) |
+| `physics.<name>.frequency` | eddy | Hz, > 0, required |
+| `materials.<m>.relative_permeability` | both | real, > 0; absent: 1. In a magnet, the recoil permeability |
+| `materials.<m>.electrical_conductivity` | eddy | S/m, ≥ 0; absent: 0 S/m. A constant only |
+| `materials.<m>.bh_model` | magnetostatics | a nonlinear B-H curve ([B-H curves](#b-h-curves)) |
+| `materials.<m>.remanent_flux_density` | magnetostatics | [x, y, z] in T: a linear permanent magnet B = μ0 μrec H + B_r |
+| `mesh.element_size` | both | required; a feature's `element_size` refines its region (a conductor's should resolve the skin depth) |
+
+A document gives at least one port (one coil or conductor; a magnetostatic document with a magnet may have none) and
+at most 8 in all. The port order of every matrix is the conductors, then the coils, each in document order. Every port
+is driven at its real current amplitude (A, peak for eddy currents), all in phase.
+
+Refused by name: `frequency` in a magnetostatic document; `bh_model` and `remanent_flux_density` in any document that
+is not `em.magnetostatics3d` (also in other physics types); `element_order` (linear tetrahedra only); `prescribed_temperature` (no heat:
+induction heating is `em.induction_heating3d`); conductivity, permeability, `bh_model` and remanence on the physics
+entry. Refused by value, before meshing: no port, or more than 8; a coil value out of range (as the induction kind); a
+conductor whose region is not a region of the component, whose terminals are not two distinct boundary names, or
+whose current is not positive; conductors without `flux_walls`; a `frequency` ≤ 0; a negative conductivity; a
+permeability ≤ 0 or complex; a `bh_model` together with `relative_permeability` or `remanent_flux_density`, of an
+unknown type, with missing or misplaced keys, μi ≤ 1, B_s ≤ 0 or a table galerkin's `BHCurve` refuses (the message
+names its rule); a nonlinear document with more than one port; a remanence that is not three components. After meshing,
+before any solve: a terminal whose faces are not all flux-wall faces; a coil whose ends cut mesh edges, that carries no
+current or that passes through a conducting tetrahedron (eddy currents).
+
+`simcase.solve_magnetic3d(document, mesh)` solves on a mesh of `build_thermal3d_mesh` (or that mesh read back by
+`mesh3d_from_arrays`) and gives `run`'s result bit for bit, with no mesh time.
+
+## Conductors
+
+A conductor is a region carrying the current I from its first terminal boundary to its second. Both terminals must
+lie on flux walls (each terminal's faces are part of the faces the `flux_walls` names select): the current enters and
+leaves through perfect conductors, which close its loop. In `em.magnetostatics3d` its current density is the DC
+conduction current of `galerkin.magnetostatics3d.conduction_current_density` (uniform conductivity in the region); in
+`em.eddy_current3d` it is a galerkin `Conductor` driven between the same faces, whose current redistributes by the
+skin and proximity effects. Name the region by its feature id, and the terminals by boundary names such as
+`rod.bottom` and `rod.top` (a feature's own faces on the domain's z planes).
+
+## B-H curves
+
+```json
+"bh_model": {"type": "frohlich", "initial_relative_permeability": 1000, "saturation_flux_density": "1.5 T"}
+"bh_model": {"type": "table", "magnetic_flux_density": {"unit": "T", "values": [0, 0.2, ...]},
+             "magnetic_field": {"unit": "A/m", "values": [0, 87.3, ...]}}
+```
+
+- `frohlich`: galerkin's `FrohlichBH`, B = μ0 H + H / (a + b H) with a = 1/(μ0 (μi − 1)) and b = 1/B_s: initial slope
+  μ0 μi, the iron's polarisation saturating at B_s, the slope tending to μ0.
+- `table`: galerkin's `BHCurve`, H(B) the shape-preserving PCHIP interpolant of the table, which starts at (0, 0), has
+  at least 3 strictly increasing points and a last segment no flatter than μ0; beyond the last point the slope is μ0.
+
+A nonlinear document is solved by galerkin's Newton iteration (an Armijo line search on the energy) for one
+excitation, so it takes exactly one port. Its result has no inductance matrix: the summary gives the energy, the
+coenergy, the flux linkage of the port and the Newton record (`newton`: iterations, relative residual and correction).
+`magnetic_field()` evaluates each curve's H(|B|) in the direction of B; `relative_permeability` in the saved fields is
+then the secant |B| / (μ0 |H|).
+
+## Results
+
+`em.magnetostatics3d-result-v1` and `em.eddy_current3d-result-v1`, layout `magnetic3d-p1-tet-regions-v1`, saved as
+`summary.json`, `fields.npz`, `model.json` and `log.txt` (as `joule.steady3d` saves its result). Fields are at the
+tetrahedra (constant on each).
+
+| Array | Type | Shape | Unit | |
+|---|---|---|---|---|
+| `node_coordinates`, `tetrahedra`, `tetrahedron_regions` | both | (N, 3), (T, 4), (T,) | m | the mesh |
+| `relative_permeability` | both | (T,) | 1 | the secant one in B-H media, μrec in magnets |
+| `current_density` | magnetostatics | (T, 3) | A/m² | the source: the port currents' density |
+| `magnetic_flux_density`, `magnetic_field` | magnetostatics | (T, 3) | T, A/m | |
+| `electrical_conductivity` | eddy | (T,) | S/m | |
+| `current_density` | eddy | (T, 3) complex | A/m² | σE at the port currents, exp(−iωt) (stranded coil current not included) |
+| `magnetic_flux_density` | eddy | (T, 3) complex | T | exp(−iωt) |
+| `joule_power_density` | eddy | (T,) | W/m³ | the time-averaged loss ½σ\|E\|², galerkin's `induction_loss_density_3d` |
+
+The magnetostatic summary adds the magnetic energy (and coenergy), every port's flux linkage, and for a linear
+document with ports the inductance matrix in its linkage form b_i · a_j / (I_i I_j) and its energy form. The
+eddy-current summary adds the frequency, the impedance matrix (re and im, exp(−iωt): R − iωL), the resistance and
+inductance matrices R = Re Z and L from the solve's Z = R + jωL, the induced power in all and per region, and per port
+its R and L.
+
+## Validation
+
+Criteria were registered before the implementation (2026-12-20). Tests: `tests/simcase/test_em_magnetic3d.py`; the
+references are written in the test with NumPy and SciPy only, and EC1's loss uses the closed form of
+`tests/simcase/induction3d_reference.py`. The geometry is the example's: nested z-aligned cylinders of height h =
+0.5 mm (rod a = 1 mm, gap to b = 1.5 mm, winding to c = 2 mm, shell to R = 3 mm), the solenoid over the whole height
+(n = 2000 turns/m, I = 10 A unless noted), so the field is the infinite solenoid's; three meshes, `element_size` 0.5,
+0.354 and 0.25 mm (L0, L1, L2). τ(r) is the winding ramp and ∫τ² stands for 2π∫_b^c τ² r dr.
+
+| | Check | Criterion | L0, L1, L2 (order) |
+|---|---|---|---|
+| MS1 | air core: L against μ0 n² h [πb² + ∫τ²] | ≤ 1e-2 at L2, decreasing, order ≥ 1.0 | 3.52e-2, 1.54e-2, 8.76e-3 (2.01) |
+| MS1 | B_z for r < b against μ0 n I, volume relative L2 | ≤ 2e-2 at L2 | 7.5e-4 |
+| MS2 | iron rod μr = 100: L against μ0 n² h [μr πa² + π(b² − a²) + ∫τ²] | ≤ 1e-2 at L2, decreasing | 2.02e-2, 9.06e-3, 5.08e-3 |
+| MS2 | B_z in the rod against μ0 μr n I | ≤ 2e-2 at L2 | 4.8e-3 |
+| MS3 | Frohlich rod (μi 1000, B_s 1.5 T) at H0 = 2e4 A/m: B_z against B(H0) = 1.4406 T | ≤ 2e-2 at L2, decreasing | 8.97e-3, 6.88e-3, 3.96e-3 |
+| MS3 | energy against ∫_0^B(H0) H dB · πa²h (quadrature) + the air parts | ≤ 2e-2 at L2 | 2.36e-2, 1.07e-2, 5.85e-3 |
+| MS3b | H0 = 0.01 A/m against the linear rod μr = μi | ≤ 1e-4 | 8.4e-6 (energy 1.1e-5 below the linear one) |
+| MS3c | 12-point table of the same law (B = 0, 0.2 … 2.0, 2.4 T): B_z against PCHIP(B) = H0, B = 1.4353 T | ≤ 2e-2 at L2, decreasing | 8.88e-3, 6.88e-3, 3.92e-3 |
+| MS3d | H0 = 2e5 A/m: B_z against B(H0) = 1.7424 T | ≤ 2e-2 at L2 | 3.0e-3 |
+| MS3d | flux linkage against n h [B(H0) πa² + μ0 n I (π(b² − a²) + ∫τ²)] | ≤ 2e-2 at L2 | 6.1e-3 |
+| MS6 | magnet rod (B_r 1.2 T along z, μrec 1.05), no port: B_z against B_r | ≤ 2e-2 at L2 | 2.7e-3 |
+| MS6 | the same in the solenoid at 10 A: against B_r + μ0 μrec n I | ≤ 2e-2 at L2 | 2.7e-3 |
+| MS4 | coaxial line at DC (rod terminals, walls z0, z1, shell): L against μ0 h/(2π) [ln(R/a) + 1/4] | ≤ 1e-2 at L2, decreasing, order ≥ 1.0 | 7.21e-3, 3.68e-3, 2.20e-3 (1.71) |
+| MS5 | energy against ½ Σ L_ij I_i I_j; linkage against energy form of L (MS1, MS2, MS4 at L2) | ≤ 1e-10 | ≤ 5.4e-13 |
+
+Newton (MS3 to MS3d, L2): 7, 2, 7 and 5 iterates, final relative residuals 1.1e-16, 1.6e-16, 1.5e-16 and 1.5e-16.
+MS3 at L0 converges (8 iterates) only with galerkin's round-off rule of the line search, added after this case
+stalled there ([3D magnetostatics](../galerkin/magnetostatics_3d.md)); before it, the engine refused that mesh.
+
+| | Check | Criterion | δ/a = 1: L0, L1, L2 | δ/a = 0.5: L0, L1, L2 |
+|---|---|---|---|---|
+| EC1 | rod in the solenoid (σ 5.8e7 S/m; rod element δ/2, δ/2.83, δ/4): total loss against the Lommel closed form | ≤ 1e-2 at L2, decreasing | 2.66e-2, 1.11e-2, 6.08e-3 | 1.57e-2, 1.01e-2, 5.42e-3 |
+| EC1 | coil R against Re of Z = jωμ0 n² h [π(b² − a²) + ∫τ² + πa² 2J1(ka)/(ka J0(ka))] | ≤ 2e-2 at L2, decreasing | 2.66e-2, 1.11e-2, 6.08e-3 | 1.57e-2, 1.01e-2, 5.42e-3 |
+| EC1 | coil L against Im Z / ω | ≤ 1e-2 at L2, decreasing | 3.38e-2, 1.45e-2, 8.30e-3 | 4.05e-2, 1.55e-2, 9.95e-3 |
+
+| | Check | Criterion | Measured |
+|---|---|---|---|
+| EC2 | the induction example as an `em.eddy_current3d` document against `em.induction_heating3d` | loss density and induced power bit-identical | identical |
+| EC3 | coaxial line at a/δ = 2 (σ in the rod): R and L against Z/h = k J0(ka)/(2πaσ J1(ka)) + jωμ0/(2π) ln(R/a) | ≤ 2e-2 at L2, decreasing | R 1.67e-2, 1.08e-2, 6.06e-3; L 8.23e-3, 4.24e-3, 2.69e-3 |
+| I1 | each example against the galerkin calls made by the test with its own winding field, curve, walls and terminals; also on the read-back mesh | SHA-256 of B, A (or E) and the energies (or impedance) equal | equal |
+| I2 | the same documents in m | ≤ 1e-10 | met |
+| I3 | the induction tests after the solenoid helpers moved to `simcase.coils3d` | unchanged | the induction example SHA-equal; its tests pass |
+| — | refusals by name and value, each with one error diagnostic | code and path | met |
+| — | `simcase explain` lists the coil, conductor and B-H values with SI values; `simcase fix` writes `"10A"` and `"1.5T"` as `"10 A"` and `"1.5 T"` and the fixed document runs bit-identical | | met |
+
+The same tests pass with the Haswell and SkylakeX OpenBLAS kernels (one thread).
+
+## Limitations
+
+- Linear permanent magnets only; magnets are not combined with B-H curves (the engine refuses it). No nonlinear eddy
+  currents, no hysteresis.
+- A nonlinear document takes one port and has no inductance matrix (an incremental or secant inductance is not
+  computed).
+- Stranded solenoids about z-parallel axes and solid conductors between flux-wall terminals only; every port is driven
+  at a real current amplitude, in phase. No voltage drive, no applied wall fields, no magnetic force or torque.
+- Lowest-order Nédélec tetrahedra only; the field converges at first order per element, the energy and the port
+  values faster. Curved faces are sampled, so the measured orders include the facet error of the cylinders.
+- **No stored values of an independent tool for this layer.** The engine pages record their own comparisons; this
+  page checks the document layer against closed forms and against direct engine calls.

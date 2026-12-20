@@ -353,6 +353,9 @@ _BUILTIN_MANIFEST = {
     "em_induction_heating3d": {"field": "electromagnetics", "engine": "galerkin", "process": "in_process",
                                "ports": [_out("temperature", "temperature", "K", "node"),
                                          _out("heat_source_density", "heat_source_density", "W/m^3", "element")]},
+    # 3D magnetostatics and eddy currents: the permeability of every tetrahedron (the secant one in B-H media)
+    "em_magnetic3d": {"field": "electromagnetics", "engine": "galerkin", "process": "in_process",
+                      "ports": [_out("relative_permeability", "relative_permeability", "1", "element")]},
     "em.modes2d": {"field": "electromagnetics", "engine": "galerkin", "process": "in_process",
                    "ports": [_out("effective_index", "effective_index", "1", "scalar"),
                              {"name": "temperature", "direction": "input", "quantity": "temperature", "unit": "K",
