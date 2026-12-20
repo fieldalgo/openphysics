@@ -48,6 +48,8 @@ Mechanics is linear and small-strain; heat-to-mechanics is one-way, with no mech
   one `3d` component, full piezoelectric tensors per material, fixed and roller supports, voltage and floating electrodes
 - [Resonance and antiresonance of a piezoelectric 3D component (`piezoelectric.modes3d`)](../packages/simcase/piezoelectric_modes3d.md):
   a terminal electrode shorted and open, pairs checked by MAC, the effective coupling of each pair, lossless
+- [Harmonic response and admittance of a piezoelectric 3D component (`piezoelectric.harmonic3d`)](../packages/simcase/piezoelectric_harmonic3d.md):
+  lossless response at a list of frequencies, admittance and impedance of a driven electrode
 - [Static stress under loads on a 3D component (`mechanics.elasticity3d`)](../packages/simcase/mechanics_elasticity3d.md):
   one `3d` component, per-material E and ν, fixed and roller supports, traction, gauge pressure and a body force
 - [J2 plasticity of a 3D component along a load path (`mechanics.plasticity3d`)](../packages/simcase/mechanics_plasticity3d.md):
