@@ -113,8 +113,8 @@ T = z_hat (N / (z1 - z0)) tau(r) chi(z),   r < b에서 tau = 1, b <= r <= c에�
 |---|---|---|---|
 | `node_coordinates`, `tetrahedra`, `tetrahedron_regions` | (N, 3), (T, 4), (T,) | m | 메시 |
 | `electrical_conductivity` | (T,) | S/m | 사면체마다 |
-| `loss_density` | (T,) | W/m³ | 시간 평균 유도 손실, galerkin의 `induction_loss_density_3d` |
-| `magnetic_flux_density_real`, `_imag` | (T, 3) | T | 코일 전류에서의 페이저, exp(−iωt) |
+| `heat_source_density` | (T,) | W/m³ | 시간 평균 유도 손실(열원), galerkin의 `induction_loss_density_3d` |
+| `magnetic_flux_density` | (T, 3) 복소 | T | 코일 전류에서의 페이저, exp(−iωt) |
 | `temperature` | (N,) | K | |
 | `heat_flux` | (T, 3) | W/m² | |
 | `generated_heat_rate`, `reaction_heat_rate`, `outward_convective_heat_rate` | (N,) | W | 절점 |
