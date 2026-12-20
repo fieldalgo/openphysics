@@ -27,10 +27,14 @@ export const HYPER='mechanics.hyperelasticity3d';
 export const CONTACT_RECORD='mechanics-contact3d-run-v1';
 export const PLASTIC_RECORD='mechanics-plasticity3d-run-v1';
 export const HYPER_RECORD='mechanics-hyperelasticity3d-run-v1';
+/** F1: the record of a contact document with a friction coefficient (a load path; stick and slip). */
+export const FRICTION_RECORD='mechanics-contact3d-friction-run-v1';
+export const MODEL_TYPES=Object.freeze(['neo_hookean','mooney_rivlin','ogden']);
+export const MAXIMUM_OGDEN_TERMS=6;
 export const NONLINEAR_KINDS=Object.freeze([CONTACT,PLASTIC,HYPER]);
-export const NONLINEAR_RECORDS=Object.freeze([CONTACT_RECORD,PLASTIC_RECORD,HYPER_RECORD]);
+export const NONLINEAR_RECORDS=Object.freeze([CONTACT_RECORD,PLASTIC_RECORD,HYPER_RECORD,FRICTION_RECORD]);
 /** The kind's own record field (beside displacement and von_mises_stress). */
-export const KIND_FIELD=Object.freeze({[CONTACT_RECORD]:'contact_pressure',[PLASTIC_RECORD]:'equivalent_plastic_strain',
+export const KIND_FIELD=Object.freeze({[CONTACT_RECORD]:'contact_pressure',[FRICTION_RECORD]:'contact_pressure',[PLASTIC_RECORD]:'equivalent_plastic_strain',
  [HYPER_RECORD]:'stretch'});
 export const MAXIMUM_LOAD_FACTORS=200;
 /** The words of the three kinds, in English and Korean (equal key sets; K9). */
@@ -58,6 +62,11 @@ export const STRINGS=Object.freeze({
   end_only:'kept at the end of the load path only',dimensionless:'dimensionless',
   step_note:'Each converged load factor is one step; the record keeps the last one.',
   mixed:'Compare takes two runs of one kind.',
+  rigid_sphere:'Rigid sphere',friction:'Friction coefficient',frictionless:'frictionless',pair_friction:'pair friction coefficient',
+  run_friction:'Displacement (deformed) · contact pressure, stick and slip',contact_state:'Contact state (0 open, 1 stick, 2 slip)',
+  tangential_traction:'Tangential traction |t|',slip:'Slip |s|',stick_slip:'Stick / slip nodes',stick_area:'Stick area',
+  newton_iterations:'Newton iterations',model:'Material model',neo_hookean:'Neo-Hookean',mooney_rivlin:'Mooney–Rivlin',ogden:'Ogden',
+  c01_fraction:'C01 fraction',ogden_terms:'Ogden terms (weight:exponent)',
  }),
  ko:Object.freeze({
   contact:'접촉 (3D)',plasticity:'소성 (3D)',hyper:'대변형 (3D)',
@@ -82,6 +91,11 @@ export const STRINGS=Object.freeze({
   end_only:'하중 경로 끝에서만 남깁니다',dimensionless:'무차원',
   step_note:'수렴한 하중 계수 하나가 한 단계이며, 기록은 마지막 단계를 남깁니다.',
   mixed:'비교는 같은 종류의 실행 둘을 받습니다.',
+  rigid_sphere:'강체 구',friction:'마찰 계수',frictionless:'마찰 없음',pair_friction:'쌍의 마찰 계수',
+  run_friction:'변위(변형) · 접촉 압력, 고착과 미끄럼',contact_state:'접촉 상태 (0 열림, 1 고착, 2 미끄럼)',
+  tangential_traction:'접선 표면력 |t|',slip:'미끄럼 |s|',stick_slip:'고착 / 미끄럼 절점',stick_area:'고착 면적',
+  newton_iterations:'뉴턴 반복 수',model:'재료 모형',neo_hookean:'네오-후크',mooney_rivlin:'무니–리블린',ogden:'오그던',
+  c01_fraction:'C01 비율',ogden_terms:'오그던 항 (가중치:지수)',
  })});
 const W=STRINGS.en;
 const isObject=x=>x!==null&&typeof x==='object'&&!Array.isArray(x);
@@ -195,14 +209,78 @@ export function removeContactPair(doc,pair){
  * increasing one from above 0 that ends at 1 (and then drops its load steps). */
 export function setLoadFactors(doc,text){
  const parts=String(text??'').split(/[,\s]+/).filter(Boolean),values=parts.map(Number);
- const {out,e}=withEntry(doc,'the load factors',[PLASTIC,HYPER]);
+ const {out,e}=withEntry(doc,'the load factors',[PLASTIC,HYPER,CONTACT]);
+ if(e.type===CONTACT&&!isFrictional(e))fail('Set a friction coefficient first: a frictionless contact is one solve and takes no load factors.');
  if(!values.length||values.length>MAXIMUM_LOAD_FACTORS)fail(`Give 1 to ${MAXIMUM_LOAD_FACTORS} load factors.`);
  values.forEach((v,i)=>{if(!Number.isFinite(v))fail(`${parts[i]} is not a finite number.`);});
  if(e.type===HYPER){
   if(!(values[0]>0&&values.every((v,i)=>i===0||v>values[i-1])&&values.at(-1)===1))fail('The load factors must increase from above 0 and end at 1.');
   delete e.load_steps;
  }
- e.load_factors=values;return out;
+ // F1 (post hoc fix): a tagged array, as the shipped examples write it; the reader refuses a plain list of more
+ // than 3 numbers (E-VALUE-FORM), which this setter wrote before
+ e.load_factors={values};return out;
+}
+/** Remove the load factors (Plasticity needs them; a frictional contact then follows [1]). */
+export function removeLoadFactors(doc){
+ const {out,e}=withEntry(doc,'the load factors');delete e.load_factors;return out;
+}
+/** Whether a contact entry gives a friction coefficient, on itself or on a pair (F1). */
+export const isFrictional=e=>e?.friction_coefficient!==undefined||Object.values(isObject(e?.contact)?e.contact:{}).some(p=>isObject(p)&&p.friction_coefficient!==undefined);
+const coefficient=raw=>{
+ const text=String(raw??'').trim(),v=Number(text);
+ if(!/^[+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?$/.test(text)||!Number.isFinite(v))fail(`Enter the friction coefficient as a number, such as 0.3; ${text||'nothing'} is not one.`);
+ if(v<0)fail('A friction coefficient must not be negative.');
+ return v;
+};
+/**
+ * Contact (F1): the Coulomb friction coefficient of the entry (pair null) or of one pair (an override); an empty
+ * value removes it. A friction coefficient makes the contact a load path (load_factors; [1] when absent).
+ */
+export function setFriction(doc,raw,pair=null){
+ const {out,e}=withEntry(doc,'a friction coefficient',[CONTACT]);
+ const empty=String(raw??'').trim()==='';
+ const target=pair===null?e:e.contact?.[pair];
+ if(!isObject(target))fail(`No contact pair ${pair}.`);
+ if(empty)delete target.friction_coefficient;else target.friction_coefficient=coefficient(raw);
+ return out;
+}
+/** Large deformation (F1): the material model: neo_hookean (the default: no key), mooney_rivlin (C01 fraction 0,
+ * which is Neo-Hookean, until set) or ogden (one term 1:2, which is Neo-Hookean at small strain, until set). */
+export function setModel(doc,type){
+ if(!MODEL_TYPES.includes(type))fail('A material model is Neo-Hookean, Mooney–Rivlin or Ogden.');
+ const {out,e}=withEntry(doc,'the material model',[HYPER]);
+ if(type==='neo_hookean'){delete e.model;return out;}
+ if(e.model?.type===type)return out;
+ e.model=type==='mooney_rivlin'?{type,c01_fraction:0}:{type,terms:[{weight:1,exponent:2}]};return out;
+}
+/** Mooney–Rivlin: the C01 fraction, 0 to 1. */
+export function setC01Fraction(doc,raw){
+ const text=String(raw??'').trim(),v=Number(text);
+ const {out,e}=withEntry(doc,'the C01 fraction',[HYPER]);
+ if(e.model?.type!=='mooney_rivlin')fail('Choose the Mooney–Rivlin model first.');
+ if(text===''||!Number.isFinite(v)||v<0||v>1)fail('The C01 fraction is a number from 0 to 1.');
+ e.model.c01_fraction=v;return out;
+}
+/** Ogden: the terms as "weight:exponent" pairs ("1:1.3, 0.0019:5, -0.0159:-2"), 1 to 6, weight × exponent > 0. */
+export function setOgdenTerms(doc,text){
+ const {out,e}=withEntry(doc,'the Ogden terms',[HYPER]);
+ if(e.model?.type!=='ogden')fail('Choose the Ogden model first.');
+ const parts=String(text??'').split(/[,\s]+/).filter(Boolean);
+ if(!parts.length||parts.length>MAXIMUM_OGDEN_TERMS)fail(`Give 1 to ${MAXIMUM_OGDEN_TERMS} Ogden terms as weight:exponent.`);
+ e.model.terms=parts.map(t=>{
+  const m=/^([^:]+):([^:]+)$/.exec(t),w=m?Number(m[1]):NaN,a=m?Number(m[2]):NaN;
+  if(!m||!Number.isFinite(w)||!Number.isFinite(a))fail(`${t} is not an Ogden term weight:exponent.`);
+  if(a===0||!(w*a>0))fail(`${t}: each Ogden term needs a nonzero exponent and weight × exponent > 0.`);
+  return {weight:w,exponent:a};
+ });
+ return out;
+}
+/** The words of a model entry: "Mooney–Rivlin (C01 fraction 0.3)". */
+export function modelWords(model){
+ if(!isObject(model)||model.type==='neo_hookean')return W.neo_hookean;
+ if(model.type==='mooney_rivlin')return `${W.mooney_rivlin} (${W.c01_fraction} ${model.c01_fraction})`;
+ return `${W.ogden} (${(model.terms||[]).map(t=>`${t.weight}:${t.exponent}`).join(', ')})`;
 }
 /** Large deformation: the number of equal load steps (1 to 200); drops the load factors. */
 export function setLoadSteps(doc,raw){
@@ -230,6 +308,8 @@ export function markedNonlinearRows(check){
  m=/^physics\.[^.]+\.prescribed_displacement\.([^.]+)/.exec(path);if(m)marks.add(`nl:prescribed:${m[1]}`);
  m=/^physics\.[^.]+\.contact\.([^.]+)/.exec(path);if(m)marks.add(`nl:pair:${m[1]}`);
  if(/^physics\.[^.]+\.(load_factors|load_steps)$/.test(path))marks.add('nl:path');
+ if(/^physics\.[^.]+\.friction_coefficient$/.test(path))marks.add('nl:friction');
+ if(/^physics\.[^.]+\.model(\.|$)/.test(path))marks.add('nl:model');
  if(/^physics\.[^.]+(\.supports|\.contact|\.element_order)?$/.test(path))marks.add('solid');
  if(/^materials\./.test(path))marks.add('solid:material');
  return marks;
@@ -253,11 +333,15 @@ export function nonlinearRows(doc,check=null){
  if(e.type===CONTACT){
   const pairs=Object.entries(e.contact||{});
   if(!pairs.length)rows.push({key:'nl:pair',label:W.pair,level:3,note:W.no_pair,problem:true});
+  rows.push({key:'nl:friction',label:W.friction,level:3,note:e.friction_coefficient!==undefined?String(e.friction_coefficient):W.frictionless,problem:marks.has('nl:friction')});
   pairs.forEach(([name,p])=>rows.push({key:`nl:pair:${name}`,label:`${W.pair} ${name}`,level:3,
-   note:`${p.slave} · ${p.master??W.rigid_plane}`,problem:marks.has(`nl:pair:${name}`)}));
+   note:`${p.slave} · ${p.master??(p.rigid_sphere?W.rigid_sphere:W.rigid_plane)}${p.friction_coefficient!==undefined?` · μ ${p.friction_coefficient}`:''}`,problem:marks.has(`nl:pair:${name}`)}));
+  if(isFrictional(e)||e.load_factors!==undefined)rows.push({key:'nl:path',label:W.load_factors,level:3,
+   note:e.load_factors!==undefined?shown(Array.isArray(e.load_factors)?e.load_factors:e.load_factors?.values??e.load_factors):'[1]',problem:marks.has('nl:path')});
  }else{
   const path=e.load_factors!==undefined?`${W.load_factors} ${shown(Array.isArray(e.load_factors)?e.load_factors:e.load_factors?.values??e.load_factors)}`:`${W.load_steps} ${e.load_steps??10}`;
   rows.push({key:'nl:path',label:e.load_factors!==undefined?W.load_factors:W.load_steps,level:3,note:path,problem:marks.has('nl:path')});
+  if(e.type===HYPER)rows.push({key:'nl:model',label:W.model,level:3,note:modelWords(e.model),problem:marks.has('nl:model')});
  }
  return rows;
 }
@@ -271,9 +355,14 @@ export const QUANTITIES=Object.freeze({
  [CONTACT_RECORD]:Object.freeze([own('contact_pressure',W.contact_pressure,'Pa','nodes'),own('gap',W.gap,'m','nodes'),...DISPLACEMENT_AND_STRESS]),
  [PLASTIC_RECORD]:Object.freeze([own('equivalent_plastic_strain',W.equivalent_plastic_strain,'1','triangles'),...DISPLACEMENT_AND_STRESS,
   ...['xx','yy','zz','xy','yz','xz'].map(c=>own(`plastic_strain_${c}`,`${W.plastic_strain} ${c}`,'1','triangles'))]),
- [HYPER_RECORD]:Object.freeze([own('stretch',W.stretch,'1','triangles'),own('volume_ratio',W.volume_ratio,'1','triangles'),...DISPLACEMENT_AND_STRESS])});
+ [HYPER_RECORD]:Object.freeze([own('stretch',W.stretch,'1','triangles'),own('volume_ratio',W.volume_ratio,'1','triangles'),...DISPLACEMENT_AND_STRESS]),
+ [FRICTION_RECORD]:Object.freeze([own('contact_pressure',W.contact_pressure,'Pa','nodes'),own('contact_state',W.contact_state,'1','nodes'),
+  own('tangential_traction',W.tangential_traction,'Pa','nodes'),own('slip',W.slip,'m','nodes'),own('gap',W.gap,'m','nodes'),...DISPLACEMENT_AND_STRESS])});
+/** The surface fields each record keeps beside u and the von Mises stress (F1: a frictional record also the state). */
+const RECORD_OWN=Object.freeze({[CONTACT_RECORD]:['contact_pressure'],[PLASTIC_RECORD]:['equivalent_plastic_strain'],
+ [HYPER_RECORD]:['stretch'],[FRICTION_RECORD]:['contact_pressure','contact_state']});
 export const isNonlinearRecord=r=>NONLINEAR_RECORDS.includes(r?.result);
-export const isSteppedRecord=r=>r?.result===PLASTIC_RECORD||r?.result===HYPER_RECORD;
+export const isSteppedRecord=r=>r?.result===PLASTIC_RECORD||r?.result===HYPER_RECORD||r?.result===FRICTION_RECORD;
 export const quantitiesOf=r=>QUANTITIES[r?.result]||[];
 export const quantityOf=(r,field)=>quantitiesOf(r).find(q=>q.field===field)||quantitiesOf(r)[0];
 /** The unit as the colour bar writes it: a dimensionless quantity is "1 (dimensionless)". */
@@ -281,12 +370,14 @@ export const unitWords=q=>q.unit==='1'?`1 (${W.dimensionless})`:q.unit;
 /** The steps of a stepped record (values.steps), or []. */
 export const stepsOf=r=>Array.isArray(r?.values?.steps)?r.values.steps:[];
 export const lastStep=r=>stepsOf(r).length||1;
+/** A step row's load factor: a number (plasticity, large deformation) or a value object (F1: a frictional run). */
+export const stepFactor=s=>Number(s?.load_factor?.value??s?.load_factor);
 const STEPPED=new Set(['displacement','displacement_magnitude','displacement_x','displacement_y','displacement_z','equivalent_plastic_strain']);
 /** Whether a field of a record is answered at a step (a field the engine keeps at the end only is not). */
-export const fieldAtStep=(r,field,step)=>step===lastStep(r)||(STEPPED.has(field)&&!(r?.result===HYPER_RECORD&&field==='equivalent_plastic_strain'));
+export const fieldAtStep=(r,field,step)=>step===lastStep(r)||r?.result===FRICTION_RECORD||(STEPPED.has(field)&&!(r?.result===HYPER_RECORD&&field==='equivalent_plastic_strain'));
 /** Whether the record itself draws a field at a step (else a run the server holds must answer it). */
 export const inRecord=(r,field,step)=>step===lastStep(r)&&['displacement','displacement_magnitude','displacement_x','displacement_y','displacement_z',
- 'von_mises_stress',KIND_FIELD[r?.result]].includes(field);
+ 'von_mises_stress',...(RECORD_OWN[r?.result]||[])].includes(field);
 export const recomputeText=(r,field)=>`Recompute this run to show ${quantityOf(r,field).label}${isSteppedRecord(r)?' at this load step':''}.`;
 
 function decode(b64,Type){
@@ -321,12 +412,12 @@ export function nonlinearSurface(record,field,{step=lastStep(record),live=null,l
  const positions=new Float32Array(rest.length);for(let k=0;k<rest.length;k++)positions[k]=rest[k]+scale*u[k];
  let values;
  if(!fromRecord)values=decode(live.values,Float32Array);
- else if(field==='von_mises_stress'||field===KIND_FIELD[record.result])values=decode(s[field],Float32Array);
+ else if(field==='von_mises_stress'||(RECORD_OWN[record.result]||[]).includes(field))values=decode(s[field],Float32Array);
  else{values=new Float32Array(n);const c={displacement_x:0,displacement_y:1,displacement_z:2}[field];
   for(let i=0;i<n;i++)values[i]=c===undefined?Math.hypot(u[3*i],u[3*i+1],u[3*i+2]):u[3*i+c];}
  const {lo,hi}=range(values);
  const base={...s,temperature_min:{value:lo,unit:q.unit},temperature_max:{value:hi,unit:q.unit},field,step};
- for(const k of ['displacement','von_mises_stress',KIND_FIELD[record.result]])delete base[k];
+ for(const k of ['displacement','von_mises_stress',...(RECORD_OWN[record.result]||[])])delete base[k];
  for(const k of Object.keys(base))if(/_(min|max)$/.test(k)&&!k.startsWith('temperature_'))delete base[k];
  if(q.where==='triangles')return {...base,...perTriangle(positions,rest,decode(s.indices,Uint32Array),values,s.counts)};
  return {...base,positions:encode(positions),rest_positions:encode(rest),temperature:encode(values)};
@@ -348,12 +439,16 @@ export function nonlinearValueRows(values,document,result){
  if(u)rows.push([W.largest_u,`${lengthText(u.value)} at ${vec(u.position_m,'m')}, in ${u.region}`]);
  for(const [region,v] of Object.entries(values.maximum_von_mises_stress_by_region||{}))rows.push([`${W.largest_vm}, ${region}`,`${sig(v.value,4)} Pa`]);
  for(const [key,f] of Object.entries(values.reaction_force_by_support||{}))rows.push([`${W.reaction}, ${labels[key]||key} (${key})`,vec(f.value,'N')]);
- if(result===CONTACT_RECORD){
+ if(result===CONTACT_RECORD||result===FRICTION_RECORD){
   for(const [pair,c] of Object.entries(values.contact||{})){
+   if(c.friction_coefficient)rows.push([`${W.friction}, ${pair}`,String(sig(c.friction_coefficient.value,6))]);
    rows.push([`${W.contact_force}, ${pair}`,vec(c.contact_force.value,'N')]);
    rows.push([`${W.contact_area}, ${pair}`,`${sig(c.contact_area.value,4)} m²`]);
    rows.push([`${W.contact_pressure} (max), ${pair}`,`${sig(c.maximum_contact_pressure.value,4)} Pa`]);
    rows.push([`${W.active_nodes}, ${pair}`,`${c.active_nodes} of ${c.multiplier_nodes}`]);
+   if(c.stick_nodes!==undefined){rows.push([`${W.stick_slip}, ${pair}`,`${c.stick_nodes} / ${c.slip_nodes}`]);
+    rows.push([`${W.stick_area}, ${pair}`,`${sig(c.stick_area.value,4)} m²`]);
+    rows.push([`${W.tangential_traction} (max), ${pair}`,`${sig(c.maximum_tangential_traction.value,4)} Pa`]);}
   }
   if(values.active_set_iterations!==undefined)rows.push([W.iterations,String(values.active_set_iterations)]);
  }
@@ -362,6 +457,7 @@ export function nonlinearValueRows(values,document,result){
   if(values.yielded_tetrahedra!==undefined)rows.push([W.yielded,String(values.yielded_tetrahedra)]);
  }
  if(result===HYPER_RECORD){
+  rows.push([W.model,modelWords(values.model)]);
   if(values.maximum_stretch)rows.push([`${W.stretch} (max)`,String(sig(values.maximum_stretch.value,6))]);
   if(values.minimum_volume_ratio)rows.push([W.volume_ratio,`${sig(values.minimum_volume_ratio.value,6)} to ${sig(values.maximum_volume_ratio.value,6)}`]);
   if(values.strain_energy)rows.push([W.strain_energy,`${sig(values.strain_energy.value,6)} J`]);
@@ -371,10 +467,12 @@ export function nonlinearValueRows(values,document,result){
 }
 /** The load step table of a stepped run: step, load factor, Newton updates and the step's own value. */
 export function stepRows(values,result){
+ if(result===FRICTION_RECORD)return (values.steps||[]).map(s=>{const pairs=Object.values(s.contact||{});
+  return [String(s.step),String(sig(s.load_factor.value,6)),String(s.newton_iterations),pairs.map(c=>`${c.stick_nodes} / ${c.slip_nodes}`).join('; ')];});
  return (values.steps||[]).map(s=>[String(s.step),String(sig(s.load_factor,6)),String(s.newton_updates),
   result===PLASTIC_RECORD?String(sig(s.maximum_equivalent_plastic_strain.value,6)):`${sig(s.strain_energy.value,6)} J`]);
 }
-export const stepHeader=result=>[W.step,W.load_factor,W.newton,result===PLASTIC_RECORD?`${W.equivalent_plastic_strain} (max)`:W.strain_energy];
+export const stepHeader=result=>result===FRICTION_RECORD?[W.step,W.load_factor,W.newton_iterations,W.stick_slip]:[W.step,W.load_factor,W.newton,result===PLASTIC_RECORD?`${W.equivalent_plastic_strain} (max)`:W.strain_energy];
 /** The probe's line for a nonlinear run. */
 export function nonlinearProbeText(answer,unitShown){
  const u=answer.displacement.value,parts=[`u = ${vec(u,'m')} (|u| = ${sig(answer.displacement_magnitude.value,4)} m)`];
@@ -382,6 +480,7 @@ export function nonlinearProbeText(answer,unitShown){
  if(answer.equivalent_plastic_strain)parts.push(`${W.equivalent_plastic_strain} ${sig(answer.equivalent_plastic_strain.value,4)}`);
  if(answer.stretch)parts.push(`${W.stretch} ${sig(answer.stretch.value,6)}, J ${sig(answer.volume_ratio.value,6)}`);
  if(answer.contact_pressure)parts.push(`${W.contact_pressure} ${sig(answer.contact_pressure.value,4)} Pa`);
+ if(answer.tangential_traction)parts.push(`${W.tangential_traction} ${sig(answer.tangential_traction.value,4)} Pa, ${W.slip} ${sig(answer.slip.value,4)} m`);
  const step=answer.step?` (${W.step} ${answer.step} of ${answer.steps}, ${W.load_factor} ${sig(answer.load_factor,6)})`:'';
  return `${parts.join(', ')}${step} at (${answer.point.map(x=>sig(x,4)).join(', ')}) ${unitShown}, in ${answer.region}.`;
 }
@@ -396,9 +495,9 @@ export function nonlinearCompareRows(a,b){
  for(const k of [...new Set([...Object.keys(fa),...Object.keys(fb)])])['x','y','z'].forEach((c,j)=>row(`${W.reaction} ${c}, ${k}`,fa[k]?.value?.[j],fb[k]?.value?.[j],'N'));
  if(a.result===PLASTIC_RECORD)row(`${W.equivalent_plastic_strain} (max)`,a.values.maximum_equivalent_plastic_strain?.value,b.values.maximum_equivalent_plastic_strain?.value,'');
  if(a.result===HYPER_RECORD){row(`${W.stretch} (max)`,a.values.maximum_stretch?.value,b.values.maximum_stretch?.value,'');row(W.strain_energy,a.values.strain_energy?.value,b.values.strain_energy?.value,'J');}
- if(a.result===CONTACT_RECORD){const pa=a.values.contact||{},pb=b.values.contact||{};
+ if(a.result===CONTACT_RECORD||a.result===FRICTION_RECORD){const pa=a.values.contact||{},pb=b.values.contact||{};
   for(const k of [...new Set([...Object.keys(pa),...Object.keys(pb)])])row(`${W.contact_pressure} (max), ${k}`,pa[k]?.maximum_contact_pressure?.value,pb[k]?.maximum_contact_pressure?.value,'Pa');}
  return rows;
 }
 /** The run row's words of a nonlinear record. */
-export const runWords=r=>r?.result===CONTACT_RECORD?W.run_contact:r?.result===PLASTIC_RECORD?W.run_plasticity:W.run_hyper;
+export const runWords=r=>r?.result===FRICTION_RECORD?W.run_friction:r?.result===CONTACT_RECORD?W.run_contact:r?.result===PLASTIC_RECORD?W.run_plasticity:W.run_hyper;

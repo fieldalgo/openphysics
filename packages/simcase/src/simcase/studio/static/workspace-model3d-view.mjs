@@ -59,7 +59,8 @@ import {nonlinearOf,addContact,addPlasticity,addLargeDeformation,removeNonlinear
  setPrescribedDisplacement,removePrescribedDisplacement,setContactPair,removeContactPair,setLoadFactors,setLoadSteps,setPlasticProperty,
  isNonlinearRecord,isSteppedRecord,quantitiesOf as nlQuantitiesOf,quantityOf as nlQuantityOf,unitWords as nlUnitWords,stepsOf,lastStep,fieldAtStep,inRecord,
  recomputeText as nlRecomputeText,nonlinearSurface,nonlinearCut,nonlinearValueRows,stepRows,stepHeader,nonlinearProbeText,nonlinearCompareRows,
- kindName as nlKindName,runWords as nlRunWords,CONTACT,PLASTIC,HYPER,STRINGS as NL_STRINGS} from './workspace-model3d-nonlinear.mjs';
+ kindName as nlKindName,runWords as nlRunWords,CONTACT,PLASTIC,HYPER,STRINGS as NL_STRINGS,
+ setFriction,setModel,setC01Fraction,setOgdenTerms,modelWords,isFrictional,MODEL_TYPES,stepFactor} from './workspace-model3d-nonlinear.mjs';   // F1
 const NW=NL_STRINGS.en;
 const isSolidRecord=r=>r?.result===ELASTIC_RECORD||r?.result===MODES_RECORD||isNonlinearRecord(r);
 
@@ -558,11 +559,15 @@ export function createModel3dView(ctx){
    `<form class="m3-heat-add" data-m3-nl-prescribed><label>${esc(NW.prescribed)} on <input name="name" value="x1" spellcheck="false" aria-label="prescribed displacement boundary name"></label>`+
    ['x','y','z'].map(a=>`<label>${a} <input name="${a}" value="" placeholder="free" spellcheck="false" aria-label="prescribed displacement ${a}"></label>`).join('')+`<button type="submit">Add</button></form>`+
    (contact?`<form class="m3-heat-add" data-m3-nl-pair><label>${esc(NW.pair)} <input name="pair" value="pair${Object.keys(e.contact||{}).length+1}" spellcheck="false" aria-label="contact pair name"></label>`+
-    `<label>${esc(NW.slave)} <input name="slave" value="z1" spellcheck="false" aria-label="slave boundary name"></label><label>${esc(NW.master)} <input name="master" value="" spellcheck="false" aria-label="master boundary name" placeholder="a boundary of another body"></label><button type="submit">Add pair</button></form>`+
+    `<label>${esc(NW.slave)} <input name="slave" value="z1" spellcheck="false" aria-label="slave boundary name"></label><label>${esc(NW.master)} <input name="master" value="" spellcheck="false" aria-label="master boundary name" placeholder="a boundary of another body"></label>`+
+    `<label>μ <input name="friction" value="" placeholder="the entry's" spellcheck="false" aria-label="pair friction coefficient"></label><button type="submit">Add pair</button></form>`+
     `<form class="m3-heat-add" data-m3-nl-plane><label>${esc(NW.pair)} <input name="pair" value="plane" spellcheck="false" aria-label="rigid plane pair name"></label><label>${esc(NW.slave)} <input name="slave" value="z1" spellcheck="false" aria-label="rigid plane slave boundary name"></label>`+
     `<fieldset><legend>${esc(NW.rigid_plane)}</legend>`+['x','y','z'].map(a=>`<label>point ${a} <input name="p${a}" value="0 mm" spellcheck="false" aria-label="plane point ${a}"></label>`).join('')+
     ['x','y','z'].map((a,k)=>`<label>normal ${a} <input name="n${a}" value="${k===2?'-1':'0'}" spellcheck="false" aria-label="plane normal ${a}"></label>`).join('')+
     ['x','y','z'].map(a=>`<label>move ${a} <input name="d${a}" value="0 mm" spellcheck="false" aria-label="plane displacement ${a}"></label>`).join('')+`</fieldset><button type="submit">Add rigid plane</button></form>`:'')+
+   (contact?heatField('mu','entry',`${NW.friction} (μ, every pair; empty: ${NW.frictionless})`,e.friction_coefficient??'')+
+    (isFrictional(e)?heatField('lf','path',NW.load_factors,(Array.isArray(e.load_factors)?e.load_factors:e.load_factors?.values??[]).join(', ')):''):'')+   // F1
+   (hyper?nlModelFields(e):'')+   // F1
    (plastic?heatField('lf','path',NW.load_factors,(Array.isArray(e.load_factors)?e.load_factors:e.load_factors?.values??[]).join(', ')):'')+
    (hyper?heatField('ls','steps',NW.load_steps,String(e.load_steps??''))+heatField('lf','path',`${NW.load_factors} (in place of the steps)`,(Array.isArray(e.load_factors)?e.load_factors:e.load_factors?.values??[]).join(', ')):'')+
    `<p class="muted">A roller takes one plane face normal to x, y or z. Fix one face, or add rollers on three faces normal to x, y and z.</p>`+
@@ -578,11 +583,22 @@ export function createModel3dView(ctx){
   m=/^nl:prescribed:(.+)$/.exec(selection);
   if(m&&e.prescribed_displacement?.[m[1]])return `<h3>${esc(NW.prescribed)}</h3><p>On <code>${esc(m[1])}</code>: ${esc(Object.entries(e.prescribed_displacement[m[1]]).map(([a,v])=>`u_${a} = ${v}`).join(', '))} at load factor 1.</p>`+
    `<div class="m3-actions"><button type="button" data-m3-nl-unprescribe="${esc(m[1])}">Delete</button></div>`;
+  if(selection==='nl:friction')return `<h3>${esc(NW.friction)}</h3><p class="muted">Coulomb friction between every pair, unless a pair gives its own. With a coefficient the contact follows its load factors ([1] when none are given); each step is a converged load factor.</p>`+refusedLine+
+   heatField('mu','entry',NW.friction,e.friction_coefficient??'')+(isFrictional(e)?heatField('lf','path',NW.load_factors,(Array.isArray(e.load_factors)?e.load_factors:e.load_factors?.values??[]).join(', ')):'');   // F1
+  if(selection==='nl:model')return `<h3>${esc(NW.model)}</h3>`+refusedLine+nlModelFields(e);   // F1
   m=/^nl:pair:(.+)$/.exec(selection);
   if(m&&e.contact?.[m[1]]){const p=e.contact[m[1]];
-   return `<h3>${esc(NW.pair)} ${esc(m[1])}</h3><p>${esc(NW.slave)} <code>${esc(p.slave)}</code> against ${p.master?`${esc(NW.master)} <code>${esc(p.master)}</code>`:esc(p.rigid_plane?NW.rigid_plane:'a rigid sphere')}.</p>`+
+   return `<h3>${esc(NW.pair)} ${esc(m[1])}</h3>`+heatField('mu',`pair:${m[1]}`,`${NW.pair_friction} (empty: the entry's)`,p.friction_coefficient??'')+`<p>${esc(NW.slave)} <code>${esc(p.slave)}</code> against ${p.master?`${esc(NW.master)} <code>${esc(p.master)}</code>`:esc(p.rigid_plane?NW.rigid_plane:'a rigid sphere')}.</p>`+
     `<div class="m3-actions"><button type="button" data-m3-nl-unpair="${esc(m[1])}">Delete</button></div>`;}
   return refusedLine;
+ }
+ // F1: the material model of Large deformation: the choice and its parameters
+ function nlModelFields(e){
+  const type=e.model?.type??'neo_hookean';
+  return `<label class="m3-field">${esc(NW.model)} <select id="m3-nl-model" data-m3-nl-model>${MODEL_TYPES.map(t=>`<option value="${t}"${t===type?' selected':''}>${esc(NW[t])}</option>`).join('')}</select></label>`+
+   (type==='mooney_rivlin'?heatField('c01','model',NW.c01_fraction,e.model.c01_fraction??''):'')+
+   (type==='ogden'?heatField('ogden','model',NW.ogden_terms,(e.model.terms||[]).map(t=>`${t.weight}:${t.exponent}`).join(', ')):'')+
+   `<p class="muted" id="m3-nl-model-words">${esc(modelWords(e.model))}</p>`;
  }
  function nonlinearRunPage(i,rec){     // N1
   const r=rec,unit=runLengthUnit(rec),live=heat.live[i],u=shownUnit(unit),same=keptRunFor(doc,heat.records)===i;
@@ -590,7 +606,7 @@ export function createModel3dView(ctx){
   const why=!fieldAtStep(r,field,step)?`${q.label} is ${NW.end_only}; step ${step} shows ${nlQuantityOf(r,'displacement_magnitude').label}.`:!inRecord(r,field,step)&&!live?nlRecomputeText(r,field):'';
   return `<h3>Run ${i+1} · ${esc(nlRunWords(r))}</h3>`+
    `<p id="m3-deformation">${esc(scale.text)}</p>`+
-   (stepped?`<label class="m3-field">${esc(NW.step)} <select id="m3-step" data-m3-step>${stepsOf(r).map(s=>`<option value="${s.step}"${s.step===step?' selected':''}>${s.step} · ${esc(NW.load_factor)} ${Number(Number(s.load_factor).toPrecision(6))}</option>`).join('')}</select></label>`:'')+
+   (stepped?`<label class="m3-field">${esc(NW.step)} <select id="m3-step" data-m3-step>${stepsOf(r).map(s=>`<option value="${s.step}"${s.step===step?' selected':''}>${s.step} · ${esc(NW.load_factor)} ${Number(stepFactor(s).toPrecision(6))}</option>`).join('')}</select></label>`:'')+
    `<label class="m3-field">Colour by <select id="m3-quantity" data-m3-nl-field>${nlQuantitiesOf(r).map(x=>`<option value="${x.field}"${x.field===field?' selected':''}>${esc(x.label)}</option>`).join('')}</select></label>`+
    (why?`<p class="muted" id="m3-field-why">${esc(why)}</p>`:'')+
    `<table class="m3-values" id="m3-values"><tbody>${nonlinearValueRows(r.values,r.document,r.result).map(([k,v])=>`<tr><th scope="row">${esc(k)}</th><td>${esc(v)}</td></tr>`).join('')}</tbody></table>`+
@@ -754,6 +770,7 @@ export function createModel3dView(ctx){
      kind==='rho'?setMassDensity(doc,key,input.value):kind==='modes'?setModeCount(doc,input.value):   // E1, M1
      kind==='sy'?setPlasticProperty(doc,key,'yield_stress',input.value):kind==='hiso'?setPlasticProperty(doc,key,'isotropic_hardening_modulus',input.value):
      kind==='hkin'?setPlasticProperty(doc,key,'kinematic_hardening_modulus',input.value):kind==='lf'?setLoadFactors(doc,input.value):kind==='ls'?setLoadSteps(doc,input.value):   // N1
+     kind==='mu'?setFriction(doc,input.value,key==='entry'?null:key.slice(5)):kind==='c01'?setC01Fraction(doc,input.value):kind==='ogden'?setOgdenTerms(doc,input.value):   // F1
      kind==='sfree'?setStressFree(doc,input.value):setConductivity(doc,key,input.value);
     drafts.delete(id);commit(next);
     // Messages follows the value: the notice of a fixed temperature says the one now in the model
@@ -762,7 +779,7 @@ export function createModel3dView(ctx){
     renderDock();
    }catch(e){drafts.set(id,{raw:input.value,problem:e.message});ctx.render();ctx.onHistory();}
   }));
-  host.querySelectorAll('[data-m3-restore]').forEach(b=>{if(/^(fixed|source|k|c|initial|sigma|pot|E|nu|alpha|sfree|rho|modes|sy|hiso|hkin|lf|ls):/.test(b.dataset.m3Restore))b.onclick=()=>{drafts.delete(b.dataset.m3Restore);ctx.render();ctx.onHistory();};});
+  host.querySelectorAll('[data-m3-restore]').forEach(b=>{if(/^(fixed|source|k|c|initial|sigma|pot|E|nu|alpha|sfree|rho|modes|sy|hiso|hkin|lf|ls|mu|c01|ogden):/.test(b.dataset.m3Restore))b.onclick=()=>{drafts.delete(b.dataset.m3Restore);ctx.render();ctx.onHistory();};});
   host.querySelectorAll('[data-m3-unfixed]').forEach(b=>b.onclick=()=>{commit(removeFixedFeature(doc,routeNow(),b.dataset.m3Unfixed));selection='heat';lastNotice={text:`Fixed temperature on ${b.dataset.m3Unfixed} deleted; Undo restores it.`,undo:true};ctx.render();});
   host.querySelectorAll('[data-m3-unsource]').forEach(b=>b.onclick=()=>{commit(removeHeatSource(doc,b.dataset.m3Unsource));selection='heat';lastNotice={text:`Heat source in ${b.dataset.m3Unsource} deleted; Undo restores it.`,undo:true};ctx.render();});
   const addFixed=host.querySelector('[data-m3-add-fixed]');
@@ -854,7 +871,8 @@ export function createModel3dView(ctx){
    nlEdit(()=>setPrescribedDisplacement(doc,name,{x:el.x.value,y:el.y.value,z:el.z.value}),`nl:prescribed:${name}`);};
   const nlPair=host.querySelector('[data-m3-nl-pair]');
   if(nlPair)nlPair.onsubmit=e=>{e.preventDefault();const el=nlPair.elements,name=el.pair.value.trim();
-   nlEdit(()=>setContactPair(doc,name,{slave:el.slave.value,master:el.master.value}),`nl:pair:${name}`);};
+   nlEdit(()=>{const next=setContactPair(doc,name,{slave:el.slave.value,master:el.master.value});
+    return el.friction.value.trim()?setFriction(next,el.friction.value,name):next;},`nl:pair:${name}`);};   // F1: an optional pair coefficient
   const nlPlane=host.querySelector('[data-m3-nl-plane]');
   if(nlPlane)nlPlane.onsubmit=e=>{e.preventDefault();const el=nlPlane.elements,name=el.pair.value.trim();
    nlEdit(()=>setContactPair(doc,name,{slave:el.slave.value,plane:{point:['x','y','z'].map(a=>el[`p${a}`].value),normal:['x','y','z'].map(a=>el[`n${a}`].value),
@@ -865,6 +883,8 @@ export function createModel3dView(ctx){
    commit(removePrescribedDisplacement(doc,key));selection='solid';lastNotice={text:`${NW.prescribed} on ${key} deleted; Undo restores it.`,undo:true};ctx.render();});
   host.querySelectorAll('[data-m3-nl-unpair]').forEach(b=>b.onclick=()=>{const key=b.dataset.m3NlUnpair;
    commit(removeContactPair(doc,key));selection='solid';lastNotice={text:`${NW.pair} ${key} deleted; Undo restores it.`,undo:true};ctx.render();});
+  host.querySelector('[data-m3-nl-model]')?.addEventListener('change',e=>{nlEdit(()=>setModel(doc,e.target.value),selection);
+   document.getElementById('m3-nl-model')?.focus();});   // F1
   host.querySelector('[data-m3-nl-field]')?.addEventListener('change',async e=>{const i=heat.shown,r=heat.records[i];if(!r)return;
    heat.nlField.set(r.result,e.target.value);heat.cut=null;heat.viewer?.setCut(null);await fetchNonlinear(i);ctx.render();document.getElementById('m3-quantity')?.focus();});
   host.querySelector('[data-m3-step]')?.addEventListener('change',async e=>{const i=heat.shown;if(i===null)return;
