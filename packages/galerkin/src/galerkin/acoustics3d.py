@@ -21,6 +21,13 @@ and per face. The sparse system is solved directly, or with solver="gmres" by GM
 shifted-Laplacian AMG V-cycle (galerkin._acoustics3d_iterative). ``solve_acoustic_modes_3d`` returns the lowest
 eigenfrequencies of the rigid or pressure-released cavity, K p = omega^2 M p.
 
+Narrow tubes and slits (``NarrowDuct``, ``narrow_regions``): in a named region the fluid is replaced by the
+low-reduced-frequency equivalent fluid of a circular tube or a slit, whose complex effective density
+rho_eff(omega) and bulk modulus K_eff(omega) carry the viscous and thermal boundary-layer losses of the
+duct's walls (galerkin._thermoviscous). The region's matrices then use 1/rho_eff and 1/K_eff in place of
+1/rho and 1/(rho c^2). The region stands for ducts of the given cross-section whose length runs through it;
+its mesh need not resolve the cross-section, which the model replaces.
+
 A Cartesian perfectly matched layer (``PMLBox``) can surround an inner box of the domain: outside the inner
 box along axis j the coordinate is stretched, s_j = 1 + i sigma_j / omega with sigma_j = sigma_max (xi / d)^2,
 xi the distance beyond the inner box's face and d the layer's thickness on that side. A point beyond the
@@ -43,6 +50,7 @@ from scipy.sparse.linalg import eigsh, splu
 from ._acoustics3d_common import P2_UNIT_MASS as _P2_UNIT_MASS, boundary_matrices as _boundary
 from ._acoustics3d_common import complex_value as _complex_value, face_areas as _face_areas, space as _space
 from ._public import ResultSurface, refuse_tagged_text, refuse_text
+from . import _thermoviscous
 from .core.eigen import arpack_rng
 from ._tetra_materials import refuse_live_3d, region_property
 from ._thermal3d_p2 import assemble as _assemble_p2, unit_stiffness as _p2_unit_stiffness
@@ -51,7 +59,7 @@ from .assembly3d import assemble_mass_3d as _assemble_mass_3d, assemble_stiffnes
 from .core.checks import refuse_live
 from .core.tets import tet_gradients as _tet_gradients
 
-__all__ = ["AcousticPressure3DResult", "AcousticModes3DResult", "PMLBox", "solve_acoustic_pressure_3d",
+__all__ = ["AcousticPressure3DResult", "AcousticModes3DResult", "PMLBox", "NarrowDuct", "solve_acoustic_pressure_3d",
            "solve_acoustic_modes_3d"]
 
 @dataclass(frozen=True, eq=False)
@@ -73,6 +81,62 @@ class AcousticModes3DResult(ResultSurface):
 
     BASIS = "3d"
     UNITS = MappingProxyType({"frequency": "Hz", "acoustic_pressure": "Pa"})
+
+
+@dataclass(frozen=True)
+class NarrowDuct:
+    """A narrow circular tube or slit, as an equivalent fluid with viscous and thermal wall losses.
+
+    cross_section: "circle" (give ``radius``, m) or "slit" (give ``gap``, the full width between the two
+    walls, m). dynamic_viscosity (Pa s), thermal_conductivity (W/(m K)), specific_heat_capacity at constant
+    pressure (J/(kg K)) and ambient_temperature (K) of the gas: positive real scalars. The gas is ideal and
+    the walls are isothermal and no-slip. Used with ``solve_acoustic_pressure_3d(..., narrow_regions=...)``;
+    ``effective_fluid`` gives the complex density and bulk modulus at a frequency.
+    """
+
+    cross_section: str
+    radius: float = None
+    gap: float = None
+    dynamic_viscosity: float = None
+    thermal_conductivity: float = None
+    specific_heat_capacity: float = None
+    ambient_temperature: float = None
+
+    def __init__(self, *, cross_section, radius=None, gap=None, dynamic_viscosity, thermal_conductivity,
+                 specific_heat_capacity, ambient_temperature):
+        for name, value in (("radius", radius), ("gap", gap), ("dynamic_viscosity", dynamic_viscosity),
+                            ("thermal_conductivity", thermal_conductivity),
+                            ("specific_heat_capacity", specific_heat_capacity),
+                            ("ambient_temperature", ambient_temperature)):
+            refuse_text(name, value)
+        if not isinstance(cross_section, str) or cross_section not in _thermoviscous.SHAPES:
+            raise ValueError(f"cross_section must be one of {_thermoviscous.SHAPES}, not {cross_section!r}")
+        if cross_section == "circle":
+            if radius is None or gap is not None:
+                raise ValueError('cross_section="circle" takes radius (m) and no gap')
+            size = {"radius": _positive(radius, "radius"), "gap": None}
+        else:
+            if gap is None or radius is not None:
+                raise ValueError('cross_section="slit" takes gap (m, the full width) and no radius')
+            size = {"radius": None, "gap": _positive(gap, "gap")}
+        values = dict(cross_section=cross_section, **size,
+                      dynamic_viscosity=_positive(dynamic_viscosity, "dynamic_viscosity"),
+                      thermal_conductivity=_positive(thermal_conductivity, "thermal_conductivity"),
+                      specific_heat_capacity=_positive(specific_heat_capacity, "specific_heat_capacity"),
+                      ambient_temperature=_positive(ambient_temperature, "ambient_temperature"))
+        for name, value in values.items():
+            object.__setattr__(self, name, value)
+
+    def effective_fluid(self, *, frequency, mass_density, speed_of_sound):
+        """(rho_eff in kg/m^3, K_eff in Pa), complex, at ``frequency`` (Hz) for a gas of the given mass
+        density (kg/m^3) and adiabatic speed of sound (m/s), exp(-i omega t)."""
+        f = _positive(frequency, "frequency")
+        rho = _positive(mass_density, "mass_density")
+        c = _positive(speed_of_sound, "speed_of_sound")
+        size = self.radius if self.cross_section == "circle" else 0.5 * self.gap
+        return _thermoviscous.effective_fluid(
+            self.cross_section, size, omega=2.0 * np.pi * f, rho=rho, c=c, eta=self.dynamic_viscosity,
+            kappa=self.thermal_conductivity, cp=self.specific_heat_capacity, t0=self.ambient_temperature)
 
 
 _SIDES = ("x0", "x1", "y0", "y1", "z0", "z1")
@@ -314,6 +378,35 @@ def _matrices(linear, quad, rho, c):
     return k, m
 
 
+def _narrow_matrices(linear, quad, rho, c, narrow_regions, frequency):
+    """``_matrices`` with the tetrahedra of each narrow region given 1/rho_eff and 1/K_eff (complex)."""
+    if not isinstance(narrow_regions, Mapping):
+        raise ValueError("narrow_regions must map region names to NarrowDuct")
+    names = linear.region_names
+    if linear.regions is None or names is None:
+        raise ValueError("narrow_regions needs a mesh with regions and region_names")
+    inv_rho = (1.0 / rho).astype(complex)
+    inv_bulk = (1.0 / (rho * c * c)).astype(complex)
+    for name, duct in narrow_regions.items():
+        if not isinstance(duct, NarrowDuct):
+            raise ValueError(f"narrow_regions[{name!r}] must be a NarrowDuct")
+        if name not in names:
+            raise ValueError(f"narrow_regions: unknown region {name!r}; the mesh has {list(names)}")
+        cells = np.flatnonzero(np.asarray(linear.regions) == names.index(name))
+        if not len(cells):
+            continue
+        rho_r, c_r = float(rho[cells[0]]), float(c[cells[0]])
+        rho_eff, k_eff = duct.effective_fluid(frequency=frequency, mass_density=rho_r, speed_of_sound=c_r)
+        inv_rho[cells] = 1.0 / rho_eff
+        inv_bulk[cells] = 1.0 / k_eff
+    if quad is None:
+        return _assemble_stiffness_3d(linear, inv_rho).tocsr(), _assemble_mass_3d(linear, inv_bulk).tocsr()
+    _, volume = _tet_gradients(linear)
+    k = _assemble_p2(quad, _p2_unit_stiffness(linear) * inv_rho[:, None, None])
+    m = _assemble_p2(quad, (volume * inv_bulk)[:, None, None] * _P2_UNIT_MASS)
+    return k, m
+
+
 def _tag_faces(linear, quad, tags, name):
     refuse_tagged_text(name, tags)
     if not isinstance(tags, Mapping):
@@ -343,7 +436,7 @@ def _p2_prolongation(linear, quad, free):
 
 def solve_acoustic_pressure_3d(mesh, *, frequency, mass_density, speed_of_sound, prescribed_acoustic_pressure=None,
                                outward_normal_velocity=None, specific_acoustic_impedance=None, pml=None,
-                               solver="direct", relative_tolerance=1e-10):
+                               solver="direct", relative_tolerance=1e-10, narrow_regions=None):
     """Complex pressure amplitude of a driven acoustic field (exp(-i omega t)).
 
     frequency (Hz, > 0); mass_density (kg/m^3) and speed_of_sound (m/s): positive real scalars or
@@ -356,6 +449,9 @@ def solve_acoustic_pressure_3d(mesh, *, frequency, mass_density, speed_of_sound,
     galerkin's AMGUnavailableError); relative_tolerance (0 < value < 1, "gmres" only): the result is accepted when
     ||b - A x|| <= relative_tolerance ||b||, refused otherwise (the frequency may be near a resonance). Returns an
     AcousticPressure3DResult.
+    narrow_regions: {region name: NarrowDuct}, regions of narrow tubes or slits, whose fluid is the duct's
+    equivalent fluid (complex rho_eff, K_eff at this frequency, from the region's mass_density and
+    speed_of_sound); refused with pml and with solver="gmres". None (the default) leaves the solve unchanged.
     """
     if not isinstance(solver, str) or solver not in ("direct", "gmres"):
         raise ValueError(f"solver must be 'direct' or 'gmres', not {solver!r}")
@@ -368,7 +464,14 @@ def solve_acoustic_pressure_3d(mesh, *, frequency, mass_density, speed_of_sound,
     omega = 2.0 * np.pi * f
     rho, c = _material(linear, mass_density, speed_of_sound)
     space_nodes = quad.num_nodes if quad is not None else linear.num_nodes
-    if pml is None:
+    if narrow_regions is not None:
+        refuse_tagged_text("narrow_regions", narrow_regions)
+        if pml is not None:
+            raise ValueError("narrow_regions cannot be combined with pml")
+        if solver != "direct":
+            raise ValueError('narrow_regions needs solver="direct" (the gmres preconditioner assumes a real stiffness)')
+        k_mat, m_mat = _narrow_matrices(linear, quad, rho, c, narrow_regions, f)
+    elif pml is None:
         k_mat, m_mat = _matrices(linear, quad, rho, c)
     else:
         setup = _pml_setup(pml, linear)
