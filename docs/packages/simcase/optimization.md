@@ -45,6 +45,7 @@ The [MCP server](mcp_server.md) offers the same as the tool `simcase_optimize`.
 | `method` | `COBYLA` (default), `SLSQP` or `Nelder-Mead` (no constraints) |
 | `max_evaluations` | the most runs (default 100) |
 | `tolerance` | the stopping tolerance in scaled coordinates (default 1e-6) |
+| `max_nodes` | the node limit each design point of a region model meshes under (default 50,000; `null` for none) |
 
 - **A variable's `path`** is what [`sweep_point`](sweep_point.md) takes: a version 1 geometry
   parameter (`geometry.parameters.<name>.value`) or one quantity of a physics entry
@@ -125,11 +126,17 @@ closed forms:
   2e-4 relative. A finite-difference step (SLSQP) on such a result can stop early; the result
   then says `not_converged` with scipy's message, never `converged`. Prefer COBYLA there, and
   check `status`.
-- **A design point can be slow to mesh.** A bound that lets a dimension become very small can
-  make meshing very slow. A 1e-6 mm wide slab with 1 mm elements did not finish meshing in 60 s;
-  1e-9 mm is refused by the mesher by name. The driver has no time limit of its own, so choose
-  bounds where the model meshes. The [MCP server](mcp_server.md)'s run time limit stops such a
-  call.
+- **A design point that needs too fine a mesh fails.** A bound that lets a dimension become far
+  smaller than the element size makes the mesher refine that side round after round: a slab
+  5 mm tall with 1 mm elements and a width of 1e-6 mm (or 1e-5, 1e-4 mm) doubles its boundary
+  vertices each round, and each round's triangulation takes longer than the last. Each design
+  point of a region model therefore runs under a node limit, `max_nodes` (default 50,000). Past
+  it, meshing stops with `MeshLimitError` and the search ends as `run_failed`, naming the limit;
+  the 1e-6 mm slab ends so in about a minute. 1e-9 mm is refused by the mesher by name. Raise
+  `max_nodes` for a model that needs more nodes, or set it to `null` for no limit (then such a
+  point can run for hours). The limit does not change any mesh it allows: results under it are
+  bit-identical to runs without it. Models that are not region documents run without a limit, and
+  the [MCP server](mcp_server.md)'s run time limit still applies to every call.
 - **Each evaluation is a full run.** The cantilever takes about 21 runs (10 s); the slab cases
   take 4 to 34 runs (under 1 s).
 - Not offered:
