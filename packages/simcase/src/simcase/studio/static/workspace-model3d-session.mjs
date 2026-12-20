@@ -53,6 +53,15 @@ export const PLASTIC_KIND='mechanics.plasticity3d';
 export const HYPER_RECORD='mechanics-hyperelasticity3d-run-v1';
 export const HYPER_KIND='mechanics.hyperelasticity3d';
 export const FRICTION_RECORD='mechanics-contact3d-friction-run-v1';   // F1: a contact document with friction
+// W1: the electromagnetic and acoustic kinds
+export const DRIVEN_RECORD='em-driven3d-run-v1';
+export const DRIVEN_KIND='em.driven3d';
+export const INDUCTION_RECORD='em-induction-heating3d-run-v1';
+export const INDUCTION_KIND='em.induction_heating3d';
+export const PRESSURE_RECORD='acoustics-pressure3d-run-v1';
+export const PRESSURE_KIND='acoustics.pressure3d';
+export const AMODES_RECORD='acoustics-modes3d-run-v1';
+export const AMODES_KIND='acoustics.modes3d';
 const STEADY_KIND='thermal.steady3d';
 /**
  * The kinds this Studio runs, one row per row of the server's kind table (studio/run_kinds.py): its run
@@ -71,7 +80,12 @@ const KIND_TABLE=Object.freeze([
  {kind:CONTACT_KIND,record:CONTACT_RECORD,version:2,fields:['displacement','von_mises_stress','contact_pressure'],heat:false},   // N1
  {kind:PLASTIC_KIND,record:PLASTIC_RECORD,version:2,fields:['displacement','von_mises_stress','equivalent_plastic_strain'],heat:false},
  {kind:HYPER_KIND,record:HYPER_RECORD,version:2,fields:['displacement','von_mises_stress','stretch'],heat:false},
- {kind:CONTACT_KIND,record:FRICTION_RECORD,version:2,fields:['displacement','von_mises_stress','contact_pressure','contact_state'],heat:false}]);   // F1
+ {kind:CONTACT_KIND,record:FRICTION_RECORD,version:2,fields:['displacement','von_mises_stress','contact_pressure','contact_state'],heat:false},   // F1
+ // W1: a driven run that saved no fields keeps its surface without port_fields, so the driven row names none
+ {kind:DRIVEN_KIND,record:DRIVEN_RECORD,version:2,fields:[],heat:false},
+ {kind:INDUCTION_KIND,record:INDUCTION_RECORD,version:2,fields:['magnetic_flux_density_magnitude','loss_density','heat_flux_magnitude']},
+ {kind:PRESSURE_KIND,record:PRESSURE_RECORD,version:2,fields:['frequency_fields'],heat:false},
+ {kind:AMODES_KIND,record:AMODES_RECORD,version:2,fields:['mode_pressures'],heat:false}]);
 export const MODEL3D_KINDS=Object.freeze([...new Set(KIND_TABLE.map(k=>k.kind))]);   // F1: a kind may have two records
 const rowOfKind=kind=>KIND_TABLE.find(k=>k.kind===kind)||null;
 const rowOfRecord=result=>KIND_TABLE.find(k=>k.record===result)||null;
