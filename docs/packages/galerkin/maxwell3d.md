@@ -317,8 +317,9 @@ With `solver="gmres"` (order 1 only; order 2 is refused) each drive is solved by
 GMRES (restart 300, at most 3,000 iterations, zero start) on the free edges. The preconditioner is the real
 auxiliary-space (Hiptmair–Xu) operator of the 3D eddy-current solver, applied to the real and imaginary parts and
 built on the positive definite K + k0² M_|ε| (curl-curl plus the edge mass with |ε_r|): one symmetric Gauss–Seidel
-sweep, one PyAMG V-cycle on the nodal vector space and one on the vertex gradients, the last subtracted (on discrete
-gradients the system acts as −k0² M, the opposite sign of K + k0² M; since 2026-12-20). A solve is accepted when the
+sweep, three PyAMG V-cycles on the nodal vector space and three on the vertex gradients (the stationary iteration
+z ← z + V(r − A z) from z = V(r), a fixed linear operator; one each before the second 2026-12-20 change), the last
+subtracted (on discrete gradients the system acts as −k0² M, the opposite sign of K + k0² M; since 2026-12-20). A solve is accepted when the
 recomputed residual ‖b − A x‖ ≤ `relative_tolerance` ‖b‖; otherwise a ValueError names the residual and suggests the
 direct solve. It needs the optional PyAMG extra (`pip install "galerkin[amg]"`), otherwise `AMGUnavailableError`.
 `sweep_scattering_3d` and `solve_modal_ports_3d` keep the direct solve. There is no size limit; the largest size
@@ -337,6 +338,8 @@ the refusals); M2 and M3 are study runs.
 | M4 without the gradient correction, m = 6 | ≥ 2 times the iterations | 393 against 157 (2.5 times) — met |
 | M2 with the gradient correction subtracted (2026-12-20) | it(24)/it(12) ≤ 1.5 | 123.5, 153, 271 iterations (mean of the two drives): 1.24, then **1.77: registered, not met** (predicted 1.6–1.8); fewer than before at every level |
 | M1, M3, M4 re-run (2026-12-20) | as above | M1: field ≤ 4.8e-11, S ≤ 2.1e-11, 104–254 iterations — met; M3: 729 s (before 2,597 s), 7.41 GiB, 271 iterations, max \|S − S_exact\| 5.1e-4 — met; M4: 393 against 124 (3.2 times) — met |
+| M2 with three V-cycles on each auxiliary problem (2026-12-20, second change) | it(24)/it(12) ≤ 1.5 | 163, 154, 201.5 iterations (mean of the two drives): 0.94, then 1.31 — met |
+| M1, M3, M4 with three V-cycles | as above | M1: field ≤ 5.2e-11, S ≤ 1.4e-11, 125–887 iterations — met; M3: 1,008 s (two other runs in parallel; 929 s alone in the probe), 5.85 GiB, 201.5 iterations, max \|S − S_exact\| 5.1e-4 — met; M4: 479 against 163 (2.9 times) — met |
 
 **Gradient sign (2026-12-20).** Registered after M2 was missed and before the change. The correction on the vertex
 gradients was first added with the sign of the definite K + k0² M; on gradients the system acts with the opposite
@@ -345,6 +348,14 @@ iterations at every level (table). The remaining growth follows the auxiliary-sp
 (K + k0² M)⁻¹ itself: its preconditioned conjugate-gradient count on that definite operator rises from 25 (m = 12) to
 34 (m = 24), and with an exact inverse GMRES takes 66 and 88 iterations at m = 6 and 12 (measured on a random right
 side before the registration). The direct solve remains the default.
+
+**Three V-cycles (2026-12-20).** Registered after the 1.77 and before the change. One V-cycle on each auxiliary
+problem was the limit: two V-cycles on both gave 1.49, three 1.31, while an exact gradient solve alone made it worse
+(133 and 203 iterations at m = 6 and 12) and a second smoothing sweep changed little. The number three was chosen
+on probes of the M2 case itself, so M2 met is a result for a setting chosen on that case: a selection effect.
+Reported, not judged: the same guide at 1.2 f_c takes 110.5, 117.5 and 155.5 iterations (m = 6, 12, 24), a growth of
+1.06 and 1.32. Each iteration now costs three V-cycles on each auxiliary problem. At the sizes measured, that costs
+more time than the fewer iterations save (see Limits).
 
 ## Perfectly matched layer
 
@@ -408,7 +419,11 @@ through the layer code with no layer changes the B0 hashes.
 - The absorbing condition is first order; the optional perfectly matched layer is Cartesian, with
   vacuum inside it, and not offered for modal ports or sweeps.
 - Material constants are constant per tetrahedron.
-- The direct solve limits the problem size. `solver="gmres"` (order 1) reaches larger meshes (756,888 unknowns measured in 2,597 s and 8.1 GiB), but its
-  iteration count grows with the mesh faster than registered (M2: 1.77 from m = 12 to 24 after the 2026-12-20 fix).
+- The direct solve limits the problem size. `solver="gmres"` (order 1) reaches larger meshes (756,888 unknowns measured
+  in 929 s and 5.8 GiB with three V-cycles). Its iteration count grows 1.31 times from m = 12 to 24 on the empty
+  guide. The three V-cycles cost time at every size measured. At m = 6 the five M1 cases take 2.2 to 6.3 times as
+  long as with one V-cycle (the slab ε_r = 4 + 0.5i 26.6 s against 4.2 s, 887 iterations against 254), and the empty
+  guide's iterations rise from 124 to 163. At m = 24 it takes 929 s against 729 s, though with fewer iterations
+  (201.5 against 271).
 - `sweep_scattering_3d` takes frequency-independent materials and Whitney edges only; its
   residual is an error estimate, not a guaranteed bound.

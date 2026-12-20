@@ -85,3 +85,52 @@ def test_gmres_refusals(monkeypatch):
     with pytest.raises(_amg.AMGUnavailableError, match='solver="gmres"'):
         scattering_matrix_3d(mesh, solver="gmres", **kwargs)
     scattering_matrix_3d(mesh, **kwargs)                       # the direct default never needs PyAMG
+
+
+def test_p1_three_v_cycles_on_each_auxiliary_problem(monkeypatch):
+    """P1 (follow-up registration, item 3): the preconditioner the gmres path builds equals, on a fixed vector,
+    the three-V-cycle formula built here from the same matrices and AMG hierarchies (each V-cycle is
+    _curl_iterate.amg_preconditioner, whose setup is deterministic); the eddy-current default keeps one."""
+    from galerkin import _curl_iterate
+    from pyamg.relaxation.relaxation import gauss_seidel
+    captured = {}
+    real = _curl_iterate.eddy_preconditioner
+
+    def spy(A_r, Pi, Gc, **kwargs):
+        captured.update(A_r=A_r, Pi=Pi, Gc=Gc, kwargs=kwargs)
+        captured["apply"] = real(A_r, Pi, Gc, **kwargs)[0]
+        return real(A_r, Pi, Gc, **kwargs)
+    monkeypatch.setattr(_curl_iterate, "eddy_preconditioner", spy)
+    mesh, kwargs = _case(1.5*FC)
+    solve_time_harmonic_electric_field_3d(mesh, driven_port="z0", solver="gmres", **kwargs)
+    assert captured["kwargs"] == {"gradient_sign": -1.0, "cycles": 3}
+    A_r, Pi, Gc = captured["A_r"].tocsr(), captured["Pi"].tocsc(), captured["Gc"].tocsr()
+    used = np.flatnonzero(np.diff(Pi.indptr) > 0)
+    Pi = Pi[:, used].tocsr()
+    Ap = (Pi.T @ A_r @ Pi).tocsr()
+    Ap.sum_duplicates()
+    B = np.zeros((len(used), 3))
+    B[np.arange(len(used)), used % 3] = 1.0
+    nodal = _curl_iterate.amg_preconditioner(Ap, B)[0]
+    Ag = (Gc.T @ A_r @ Gc).tocsr()
+    Ag.sum_duplicates()
+    grad = _curl_iterate.amg_preconditioner(Ag, np.ones((Ag.shape[0], 1)))[0]
+
+    def three(op, A, r):
+        z = op(r)
+        for _ in range(2):
+            z = z + op(r - A @ z)
+        return z
+
+    def real_part(r):
+        z = np.zeros_like(r)
+        gauss_seidel(A_r, z, r, iterations=1, sweep="symmetric")
+        return z + Pi @ three(nodal, Ap, Pi.T @ r) - Gc @ three(grad, Ag, Gc.T @ r)
+
+    n = A_r.shape[0]
+    v = np.sin(0.37*np.arange(n)) + 1j*np.cos(0.11*np.arange(n))
+    expected = real_part(np.ascontiguousarray(v.real)) + 1j*real_part(np.ascontiguousarray(v.imag))
+    got = captured["apply"](v)
+    assert np.linalg.norm(got - expected) <= 1e-12*np.linalg.norm(expected)
+    one = real(captured["A_r"], captured["Pi"], captured["Gc"])[0](v)        # the eddy-current default: one V-cycle
+    assert np.linalg.norm(one - got) > 1e-3*np.linalg.norm(got)

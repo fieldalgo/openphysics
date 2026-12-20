@@ -569,7 +569,7 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Impact:** Driven 3D time-harmonic electric field: not established: "Gate: it(24)/it(12) ≤ 1.5; Measured: 157, 268.5, 929.5 iterations (mean of the two drives): 1.71, then **3.46: registered, not met**"
 - **Item** ([Iterative solver (GMRES)](../packages/galerkin/maxwell3d.md#iterative-solver-gmres)): Check: M2 with the gradient correction subtracted (2026-12-20); Gate: it(24)/it(12) ≤ 1.5; Measured: 123.5, 153, 271 iterations (mean of the two drives): 1.24, then **1.77: registered, not met** (predicted 1.6–1.8); fewer than before at every level
   - **Cause:** "The remaining growth follows the auxiliary-space approximation of (K + k0² M)⁻¹ itself"
-  - **Next action:** not documented
+  - **Next action:** "One V-cycle on each auxiliary problem was the limit: two V-cycles on both gave 1.49, three 1.31, while an exact gradient solve alone made it worse (133 and 203 iterations at m = 6 and 12) and a second smoothing sweep changed little."
   - **Impact:** Driven 3D time-harmonic electric field: not established: "Gate: it(24)/it(12) ≤ 1.5; Measured: 123.5, 153, 271 iterations (mean of the two drives): 1.24, then **1.77: registered, not met**"
 
 ### [mindlin_plate.md](../packages/galerkin/mindlin_plate.md)

@@ -306,11 +306,28 @@ def vertex_gradients(space, free_edges, vertices) -> sp.csr_array:
                         shape=(len(e), len(vertices)))
 
 
-def eddy_preconditioner(A_r, Pi, Gc, gradient_sign=1.0):
+def cycled(operator, A, cycles):
+    """``operator`` (one AMG V-cycle for A) applied ``cycles`` times as the stationary iteration
+    z = V(r), then z <- z + V(r - A z): still a fixed linear operator. One cycle returns ``operator``
+    itself."""
+    if cycles == 1:
+        return operator
+
+    def apply(r):
+        z = operator(r)
+        for _ in range(cycles - 1):
+            z = z + operator(r - A @ z)
+        return z
+    return apply
+
+
+def eddy_preconditioner(A_r, Pi, Gc, gradient_sign=1.0, cycles=1):
     """``(apply, levels)``: the real auxiliary-space preconditioner of the complex block (section above),
     applied to complex vectors part by part; levels = (nodal vector levels, conductor gradient levels).
     gradient_sign (default +1, the eddy-current solves) multiplies the gradient correction; the indefinite
-    time-harmonic Maxwell solve passes -1, the sign of its own operator on discrete gradients."""
+    time-harmonic Maxwell solve passes -1, the sign of its own operator on discrete gradients. cycles
+    (default 1, the eddy-current solves) is the number of V-cycles on each auxiliary problem
+    (``cycled``); the time-harmonic Maxwell solve passes 3."""
     from . import _amg
     _amg.require()
     from pyamg.relaxation.relaxation import gauss_seidel
@@ -323,12 +340,14 @@ def eddy_preconditioner(A_r, Pi, Gc, gradient_sign=1.0):
     B = np.zeros((len(used), 3))
     B[np.arange(len(used)), used % 3] = 1.0
     nodal, nodal_levels = amg_preconditioner(Ap, B)
+    nodal = cycled(nodal, Ap, cycles)
     PiT = Pi.T.tocsr()
     if Gc is not None and Gc.shape[1]:
         Gc = Gc.tocsr()
         Ag = (Gc.T @ A_r @ Gc).tocsr()
         Ag.sum_duplicates()
         grad, grad_levels = amg_preconditioner(Ag, np.ones((Ag.shape[0], 1)))
+        grad = cycled(grad, Ag, cycles)
         GcT = Gc.T.tocsr()
     else:
         grad, grad_levels, GcT = None, 0, None
