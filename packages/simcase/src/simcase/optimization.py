@@ -58,7 +58,13 @@ TOLERANCE = 1e-6
 #: a constraint is met when its violation is at most this fraction of its bound's magnitude (1 for 0)
 CONSTRAINT_TOLERANCE = 1e-9
 
-_SPEC_KEYS = {"model", "variables", "objective", "constraints", "method", "max_evaluations", "tolerance"}
+#: the node limit (``run(max_nodes=)``) each design point of a region model runs under, unless the spec's
+#: ``max_nodes`` gives another or null. A slab whose width shrinks far below the element size needs ever more
+#: boundary vertices and Delaunay time per refinement round; the limit ends such a point with MeshLimitError.
+MAX_NODES = 50_000
+
+_SPEC_KEYS = {"model", "variables", "objective", "constraints", "method", "max_evaluations", "tolerance",
+              "max_nodes"}
 _VARIABLE_KEYS = {"name", "path", "lower", "upper", "start"}
 _OBJECTIVE_KEYS = {"variable", "result", "target", "goal", "quantity"}
 _CONSTRAINT_KEYS = {"result", "lower", "upper", "quantity"}
@@ -316,10 +322,13 @@ def _scalar(summary: dict, path: str, where: str) -> tuple[float, str]:
     return float(value), unit
 
 
-def _run_point(point: dict) -> dict:
-    """Read and run one design point; its summary.json as data."""
+def _run_point(point: dict, max_nodes: int | None = MAX_NODES) -> dict:
+    """Read and run one design point; its summary.json as data. A region model runs under the node
+    limit ``max_nodes`` (None: none); ``run`` takes mesh limits for region documents only."""
     from . import Document, run
-    result = run(Document.from_dict(point), verbose=False)
+    from .mesh_limits import _is_region_document
+    limits = {} if max_nodes is None or not _is_region_document(point) else {"max_nodes": max_nodes}
+    result = run(Document.from_dict(point), verbose=False, **limits)
     with tempfile.TemporaryDirectory() as folder:
         out = Path(folder) / "run"
         result.save(out)
@@ -432,6 +441,9 @@ def optimize(spec, model=None) -> OptimizationResult:
     tolerance = spec.get("tolerance", TOLERANCE)
     if isinstance(tolerance, bool) or not isinstance(tolerance, (int, float)) or not 0 < tolerance < 1:
         raise OptimizationError("tolerance", "must be a number between 0 and 1 (in scaled coordinates)")
+    max_nodes = spec.get("max_nodes", MAX_NODES)
+    if max_nodes is not None and (isinstance(max_nodes, bool) or not isinstance(max_nodes, int) or max_nodes < 1):
+        raise OptimizationError("max_nodes", "must be a positive integer, or null for no node limit")
     variables = _variables(spec, tree)
     objective, goal = _objective(spec, variables)
     constraints = _constraints(spec)
@@ -459,7 +471,7 @@ def optimize(spec, model=None) -> OptimizationResult:
                   "error": None}
         history.append(record)
         try:
-            summary = _run_point(point)
+            summary = _run_point(point, max_nodes)
         except Exception as exc:                       # noqa: BLE001 - recorded and reported, never hidden
             record["status"], record["error"] = "failed", f"{type(exc).__name__}: {exc}"
             raise _Stop("run_failed", f"evaluation {record['index']} failed: {record['error']}") from exc
