@@ -68,7 +68,7 @@ python -m simcase run examples/simcase/em_driven3d_dielectric_slab.json -o out/s
 진공, 단일 모드 대역 안)는 풀이 때 종류의 `E-CONTRACT`로 나옵니다.
 
 `save`는 `summary.json`(결과 형식 `simcase-em-driven3d-result/1`, `{re, im}` 쌍의 S 행렬, 시간 규약, 포트,
-메시 개수), `log.txt`, `model.json`, `fields.npz`(절점 좌표, 사면체, S 행렬, 포트, 주파수, 요소 차수, 저장했다면
+메시 개수, 저장한 배열마다의 단위인 `field_units`), `log.txt`, `model.json`, `fields.npz`(절점 좌표, 사면체, S 행렬, 포트, 주파수, 요소 차수, 저장했다면
 구동 포트별로 쌓은 장)와 산란 배치를 씁니다.
 
 **산란 배치 `em-driven3d-s-v1`:** `scattering.json`에는 포트, 주파수(Hz), 요소 차수, 시간 규약과 주파수마다

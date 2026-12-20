@@ -421,9 +421,10 @@ class DrivenRunResult:
                "scattering_parameter": [[{"re": float(z.real), "im": float(z.imag)} for z in row] for row in s],
                "scattering_parameter_layout": "S[q][d]: port q of ports, driven at port d of ports",
                "fields_saved": bool(self.fields)}
+        out["field_units"] = {"node_coordinates": "m", "scattering_parameter": "1", "frequency": "Hz"}
         if self.fields:
+            out["field_units"].update({"electric_field": "V/m", "electric_field_line_integral": "V"})
             out.update({"electric_field_location": "tetrahedron_centroid",
-                        "electric_field_unit": "V/m", "electric_field_line_integral_unit": "V",
                         "edge_orientation": "low_node_index_to_high_node_index",
                         "field_driven_ports": self.ports})
         results_common.dumps_summary(out)
