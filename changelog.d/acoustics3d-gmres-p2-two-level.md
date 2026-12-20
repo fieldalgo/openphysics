@@ -1,0 +1,9 @@
+# Fixed
+
+## English
+
+- `galerkin`: **3D acoustics `solver="gmres"` with P2 elements uses a two-level cycle, and its iteration count no longer grows with the mesh beyond the registered gate.** Smoothed aggregation built directly on the P2 node graph coarsened poorly: in the registered room case the iterations grew 1.35 and then 1.62 times per halving of the mesh (registered, not met). The P2 preconditioner is now one Gauss–Seidel sweep on the P2 shifted operator, a coarse correction on the P1 vertex space and one backward sweep: 115, 142, 154 iterations (1.23, 1.08, met), and the 346,969-node level runs in 52 s instead of 281 s. It still agrees with the direct solve to `6.5e-11`, also with a PML. P1 is unchanged bit for bit. The shared complex GMRES of the acoustics and Maxwell options now checks the recomputed residual when a cycle meets the tolerance on its recursive one and restarts from there if needed (post hoc: an order-1 Maxwell solve stopped at 1.02e-10 against 1e-10 under one OpenBLAS kernel and was refused). The English page also regains its Limits heading. [3D acoustics](docs/packages/galerkin/acoustics3d.md#iterative-solver-gmres).
+
+## 한국어
+
+- `galerkin`: **P2 요소의 3D 음향 `solver="gmres"`가 2단계 순환을 쓰고, 반복 수가 더 이상 등록 기준을 넘어 메시에 따라 늘지 않습니다.** P2 절점 그래프에 직접 만든 smoothed aggregation이 잘 성기게 하지 못해, 등록한 방 사례에서 메시 반감당 반복이 1.35배, 이어서 1.62배 늘었습니다(등록, 미충족). 이제 P2 전처리는 P2 이동 연산자에 Gauss–Seidel 한 번, P1 꼭짓점 공간의 성긴 보정, 뒤쪽 한 번입니다. 반복 115, 142, 154(1.23, 1.08, 충족)이고, 절점 346,969개 단계는 281 s 대신 52 s에 풉니다. 직접 풀이와는 PML이 있어도 `6.5e-11` 안에서 일치합니다. P1은 비트까지 같습니다. 음향·Maxwell 옵션이 함께 쓰는 복소 GMRES는 한 주기가 재귀 잔차로 허용치에 닿으면 다시 계산한 잔차를 확인하고, 필요하면 거기서 재시작합니다(사후: 1차 Maxwell 풀이가 OpenBLAS 커널 하나에서 1e-10 대비 1.02e-10에서 멈춰 거부되었음). 영어 페이지에 빠졌던 Limits 제목도 되돌렸습니다. [3D 음향](packages/galerkin/acoustics3d.md#반복-풀이gmres).

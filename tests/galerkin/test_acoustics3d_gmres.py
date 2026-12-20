@@ -5,7 +5,8 @@
 A1: the relative 2-norm difference to the direct solve is at most 1e-8 on a tube with an impedance end (P1, P2), a
 rigid box 1 x 0.7 x 0.5 driven by a velocity patch at 0.8 of its first mode and between modes 5 and 6 (P1, P2), the
 room R (2 x 1.5 x 1, velocity patch on x0, Z = 2 rho c on z1) at 2 wavelengths across x (P1, P2), and the PML case of
-test_acoustics3d_pml_monopole.py at its smallest level. A5: without the shift (P = K - omega^2 M - i omega B_Z) the
+test_acoustics3d_pml_monopole.py at its smallest level (P1; and P2, registered with the P2 two-level cycle). P2 runs
+use the two-level cycle; test_p2_two_level_cycle_needs_fewer_iterations checks its effect against the single V-cycle. A5: without the shift (P = K - omega^2 M - i omega B_Z) the
 room R at 3 wavelengths and 16 elements per wavelength needs at least 2 times the iterations (it is run with a cap of
 2 times the shifted count minus one, so not converging shows it).
 A6: a rigid closed box driven within 1e-6 relative of a discrete eigenfrequency is refused with a ValueError. The
@@ -62,8 +63,8 @@ def room(order, waves, epw):
                                      outward_normal_velocity={"patch": 1.0}, specific_acoustic_impedance={"z1": 2*RHO*C})
 
 
-def pml():
-    return pml_cases.pml_mesh(1), dict(frequency=pml_cases.OMEGA/(2*np.pi), mass_density=pml_cases.RHO,
+def pml(order=1):
+    return _space(pml_cases.pml_mesh(1), order), dict(frequency=pml_cases.OMEGA/(2*np.pi), mass_density=pml_cases.RHO,
                                        speed_of_sound=pml_cases.C, prescribed_acoustic_pressure={"source": 1.0},
                                        pml=pml_cases.pml_box())
 
@@ -73,7 +74,7 @@ CASES = {"tube P1": lambda: tube(1), "tube P2": lambda: tube(2),
          "box 0.8 f1 P1": lambda: rigid_box(1, 0.8*F1), "box 0.8 f1 P2": lambda: rigid_box(2, 0.8*F1),
          "box modes 5-6 P1": lambda: rigid_box(1, 363.0), "box modes 5-6 P2": lambda: rigid_box(2, 363.0),
          "room 2 waves P1": lambda: room(1, 2, 8), "room 2 waves P2": lambda: room(2, 2, 4),
-         "PML monopole m1": pml}
+         "PML monopole m1": pml, "PML monopole m1 P2": lambda: pml(2)}
 
 
 @pytest.mark.parametrize("name", list(CASES))
@@ -125,3 +126,16 @@ def test_gmres_refusals(monkeypatch):
     with pytest.raises(_amg.AMGUnavailableError, match='solver="gmres"'):
         solve_acoustic_pressure_3d(mesh, solver="gmres", **kwargs)
     solve_acoustic_pressure_3d(mesh, **kwargs)                  # the direct default never needs PyAMG
+
+
+def test_p2_two_level_cycle_needs_fewer_iterations(monkeypatch, record_property):
+    # FA1 in small: the P2 room at 3 wavelengths and 4 elements per wavelength needs fewer iterations with the
+    # two-level cycle than with the single V-cycle on the P2 operator (registered: 194 at this level).
+    mesh, kwargs = room(2, 3, 4)
+    solve_acoustic_pressure_3d(mesh, solver="gmres", **kwargs)
+    two_level = iterative.LAST["iterations"]
+    monkeypatch.setitem(iterative.INJECT, "two_level", False)
+    solve_acoustic_pressure_3d(mesh, solver="gmres", **kwargs)
+    single = iterative.LAST["iterations"]
+    record_property("fa1_small", {"two_level": two_level, "single": single})
+    assert two_level < single, (two_level, single)

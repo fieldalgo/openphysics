@@ -328,6 +328,19 @@ def _tag_faces(linear, quad, tags, name):
     return out
 
 
+def _p2_prolongation(linear, quad, free):
+    """R (free P2 nodes x free vertices): vertex values interpolated to the P2 nodes (vertices identity, edge
+    midpoints the mean of their two vertices), the P2 nodes being the vertices then the midpoints of quad.edges."""
+    nv, n2 = linear.num_nodes, quad.num_nodes
+    edges = np.asarray(quad.edges)
+    rows = np.concatenate([np.arange(nv), nv + np.arange(len(edges)), nv + np.arange(len(edges))])
+    cols = np.concatenate([np.arange(nv), edges[:, 0], edges[:, 1]])
+    vals = np.concatenate([np.ones(nv), np.full(len(edges), 0.5), np.full(len(edges), 0.5)])
+    R = sp.csr_matrix((vals, (rows, cols)), shape=(n2, nv))
+    vertices = free[free < nv]
+    return R[free][:, vertices].tocsr()
+
+
 def solve_acoustic_pressure_3d(mesh, *, frequency, mass_density, speed_of_sound, prescribed_acoustic_pressure=None,
                                outward_normal_velocity=None, specific_acoustic_impedance=None, pml=None,
                                solver="direct", relative_tolerance=1e-10):
@@ -407,7 +420,8 @@ def solve_acoustic_pressure_3d(mesh, *, frequency, mass_density, speed_of_sound,
     if solver == "gmres":
         from . import _acoustics3d_iterative as iterative
         blocks = [mat.tocsr()[free][:, free] for mat in (system, k_mat, m_mat, b_imp)]
-        sol = iterative.solve(*blocks[:3], blocks[3], omega, rhs[free], tolerance)
+        sol = iterative.solve(*blocks[:3], blocks[3], omega, rhs[free], tolerance,
+                              None if quad is None else _p2_prolongation(linear, quad, free))
         residual = iterative.LAST["residual"]
         if not np.all(np.isfinite(sol)) or residual > tolerance:
             raise ValueError(f"GMRES stopped after {iterative.LAST['iterations']} iterations at a relative residual "
