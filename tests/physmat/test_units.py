@@ -1916,6 +1916,8 @@ def test_p2_names_are_legal_with_their_unit_and_places():
     assert (units.quantity("admittance").unit, units.quantity("admittance").complex) == ("S", True)
     # galerkin.piezoelectric3d's harmonic loss adds mechanical_loss_factor (material, api): 469 and 619 until then.
     assert units.quantity("mechanical_loss_factor").places == ("material", "api")
+    # simcase's em.magnetostatics3d B-H tables add the document place of magnetic_field (the H column).
+    assert units.quantity("magnetic_field").places == ("document", "api", "result")
     assert len(units._ENTRIES) == 470 and len(names) == 620
 
 
