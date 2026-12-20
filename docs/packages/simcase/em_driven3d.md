@@ -74,7 +74,7 @@ that selects no mesh face, and the `E-MESH-COUNT` bound. The solver's own port c
 that is not square, in vacuum, inside the single-mode band) come with the solve, as the kind's `E-CONTRACT`.
 
 `save` writes `summary.json` (result format `simcase-em-driven3d-result/1`, the S matrix as `{re, im}`
-pairs, the time convention, the ports and the mesh counts), `log.txt`, `model.json`, `fields.npz`
+pairs, the time convention, the ports, the mesh counts and `field_units`, the unit of each saved array), `log.txt`, `model.json`, `fields.npz`
 (node coordinates, tetrahedra, the S matrix, the ports, the frequency, the element order and, when saved,
 the fields stacked by driven port) and the scattering layout.
 
