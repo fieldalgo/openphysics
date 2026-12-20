@@ -561,6 +561,17 @@ def _pml_box():
                         pml_thickness={"x1": .25}, pml_absorption_rate={"x1": 9477.44})
 
 
+def _narrow_duct():
+    from galerkin.acoustics3d import NarrowDuct
+    return NarrowDuct, dict(cross_section="circle", radius=2e-4, gap=None, dynamic_viscosity=1.81e-5,
+                            thermal_conductivity=0.0257, specific_heat_capacity=1005.0, ambient_temperature=293.15)
+
+
+def _narrow_duct_effective_fluid():
+    target, kwargs = _narrow_duct()
+    return target(**kwargs).effective_fluid, dict(frequency=1e3, mass_density=1.2, speed_of_sound=343.)
+
+
 def _acoustic_modes_3d():
     from galerkin.acoustics3d import solve_acoustic_modes_3d
     from galerkin.mesh3d import box_mesh
@@ -1546,6 +1557,9 @@ STRING_CASES = {"galerkin.thermal:solve_steady_heat": _steady_heat,
                 "galerkin.radiation3d:far_field_pattern_3d": _far_field_pattern_3d,
                 "galerkin.radiation3d:radiated_electric_field_3d": _radiated_field_3d,
                 "galerkin.acoustics3d:solve_acoustic_pressure_3d": _acoustic_pressure_3d,
+                # narrow tubes and slits in 3D acoustics (2026-12-20)
+                "galerkin.acoustics3d:NarrowDuct": _narrow_duct,
+                "galerkin.acoustics3d:NarrowDuct.effective_fluid": _narrow_duct_effective_fluid,
                 "galerkin.acoustics3d:solve_acoustic_modes_3d": _acoustic_modes_3d,
                 "galerkin.acoustics3d:PMLBox": _pml_box,
                 "galerkin.vibroacoustics3d:solve_vibroacoustic_3d": _vibroacoustic_3d,
