@@ -1,0 +1,580 @@
+// Copyright 2026 Yongha Kim (FieldAlgo)
+// SPDX-License-Identifier: Apache-2.0
+// The 3D model's electromagnetic and acoustic kinds (W1): Driven guide (em.driven3d), Induction heating
+// (em.induction_heating3d), Acoustic pressure (acoustics.pressure3d) and Acoustic modes (acoustics.modes3d), solved
+// by the run route (simcase.studio.driven3d_runs, induction3d_runs, acoustics3d_runs, acoustic_modes3d_runs).
+// Pure functions of the document (each edit a new document, one Undo step):
+//   - Adding a kind replaces the model's physics entry (its settings dropped with a note; Undo restores them);
+//     removing it deletes the entry, so add then remove gives the document back.
+//   - Driven guide: the frequency, the ports (an ordered list of boundary names), the absorbing faces, the element
+//     order and each material's relative permittivity (real, or re + im i with Im ≥ 0).
+//   - Induction heating: the frequency, the solenoid coils (centre, inner and outer radius, z range, turns,
+//     current), the flux walls, the fixed temperatures, inward heat fluxes and convection, and each material's
+//     electrical conductivity, relative permeability and thermal conductivity.
+//   - Acoustic pressure: the frequencies, the prescribed pressure, the outward normal velocity and the specific
+//     acoustic impedance per boundary, each material's speed of sound and mass density. Acoustic modes: the mode
+//     count, a zero pressure (a pressure-release face) and the materials.
+//   A setter refuses a value outside its form in named words before the document changes; the engine's own
+//   refusals come back from Run's check in its words.
+// The results: the record keeps every menu entry's fields at the surface (a driven port's |E| and phases per
+// surface triangle; a frequency's |p|, arg p and SPL per surface node; a mode's shape per surface node; the
+// induction temperature per node and |B|, the loss density and the heat flux magnitude per triangle), so a run
+// opened from a file draws every entry. The words of this module are in STRINGS (English and Korean, equal keys).
+import {perTriangle} from './workspace-model3d-fields.mjs';
+
+export const DRIVEN='em.driven3d';
+export const INDUCTION='em.induction_heating3d';
+export const PRESSURE='acoustics.pressure3d';
+export const AMODES='acoustics.modes3d';
+export const DRIVEN_RECORD='em-driven3d-run-v1';
+export const INDUCTION_RECORD='em-induction-heating3d-run-v1';
+export const PRESSURE_RECORD='acoustics-pressure3d-run-v1';
+export const AMODES_RECORD='acoustics-modes3d-run-v1';
+export const WAVE_KINDS=Object.freeze([DRIVEN,INDUCTION,PRESSURE,AMODES]);
+export const WAVE_RECORDS=Object.freeze([DRIVEN_RECORD,INDUCTION_RECORD,PRESSURE_RECORD,AMODES_RECORD]);
+/** The physics entry name Studio writes for each kind. */
+export const ENTRY_KEY=Object.freeze({[DRIVEN]:'guide',[INDUCTION]:'heat',[PRESSURE]:'acoustics',[AMODES]:'modes'});
+export const MAXIMUM_FREQUENCIES=100;
+export const MAXIMUM_MODES=100;
+export const MAXIMUM_TURNS=1e6;
+/** The words of the four kinds, in English and Korean (equal key sets; K9). */
+export const STRINGS=Object.freeze({
+ en:Object.freeze({
+  driven:'Driven guide (3D)',induction:'Induction heating (3D)',pressure:'Acoustic pressure (3D)',modes:'Acoustic modes (3D)',
+  add_driven:'Add Driven guide',add_induction:'Add Induction heating',add_pressure:'Add Acoustic pressure',add_modes:'Add Acoustic modes',
+  removed:'Settings of the earlier physics removed; Undo restores them.',
+  frequency:'Frequency',frequencies:'Frequencies',ports:'Ports',absorbing:'Absorbing faces',element_order:'Element order',
+  permittivity:'Relative permittivity εr',conductivity:'Electrical conductivity σ',permeability:'Relative permeability μr',
+  thermal_conductivity:'Thermal conductivity k',speed_of_sound:'Speed of sound c',mass_density:'Mass density ρ',
+  coil:'Coil',coils:'Coils',centre:'Centre (x, y)',inner_radius:'Inner radius',outer_radius:'Outer radius',zmin:'z from',zmax:'z to',
+  turns:'Turns',current:'Current (amplitude)',flux_walls:'Flux walls',fixed_temperature:'Fixed temperature',
+  inward_heat_flux:'Inward heat flux',convection:'Convection',heat_transfer_coefficient:'Heat transfer coefficient',
+  ambient_temperature:'Ambient temperature',prescribed_pressure:'Prescribed pressure',normal_velocity:'Outward normal velocity',
+  impedance:'Specific acoustic impedance',mode_count:'Mode count',materials:'Materials',no_port:'not set: add a port',
+  no_coil:'not set: add a coil',no_drive:'not set: add a velocity or a pressure',other_faces_pec:'every other outer face is a perfect conductor',
+  other_faces_rigid:'every other outer face is rigid',port:'Port',mode:'Mode',
+  electric_field:'|E|',phase_x:'Phase of E_x',phase_y:'Phase of E_y',phase_z:'Phase of E_z',temperature:'Temperature',
+  flux_density:'|B|',loss_density:'Loss density',heat_flux:'Heat flux |q|',pressure_magnitude:'|p|',pressure_phase:'Phase of p',
+  spl:'Sound pressure level',mode_shape:'Mode shape p',lost_power:'Lost power fraction',reciprocity:'Reciprocity residual',
+  induced_power:'Induced power',generated_heat:'Generated heat rate',outward_heat:'Heat rate out',resistance:'Resistance R',
+  inductance:'Inductance L',reactance:'Reactance ωL',region_power:'Induced power in',heat_rate:'Heat rate out of',tmin:'T min',tmax:'T max',
+  largest_p:'Largest |p|',largest_spl:'Largest level',natural_frequency:'Natural frequency',no_value:'grey: no value',
+  no_fields:'This run saved no fields (results.save_fields is false): its S-parameters are in the table.',
+  run_driven:'S-parameters · |E|',run_induction:'Temperature · loss density · |B|',run_pressure:'Acoustic pressure · SPL',
+  run_modes:'Acoustic modes',phase_note:'A phase has no value (grey) where its modulus is below 1e-6 of the largest.',
+  spl_note:'SPL = 20 log10(|p| / (√2 · 20 µPa)) dB: |p| is the amplitude, the level re 20 µPa rms.',
+  convention:'Complex values follow exp(−iωt).',mixed:'Compare takes two runs of one kind.',
+ }),
+ ko:Object.freeze({
+  driven:'구동 도파관 (3D)',induction:'유도 가열 (3D)',pressure:'음압 (3D)',modes:'음향 모드 (3D)',
+  add_driven:'구동 도파관 추가',add_induction:'유도 가열 추가',add_pressure:'음압 추가',add_modes:'음향 모드 추가',
+  removed:'이전 물리 설정을 지웠습니다. 실행 취소로 되돌립니다.',
+  frequency:'주파수',frequencies:'주파수들',ports:'포트',absorbing:'흡수 면',element_order:'요소 차수',
+  permittivity:'비유전율 εr',conductivity:'전기 전도도 σ',permeability:'비투자율 μr',
+  thermal_conductivity:'열전도도 k',speed_of_sound:'음속 c',mass_density:'밀도 ρ',
+  coil:'코일',coils:'코일들',centre:'중심 (x, y)',inner_radius:'안쪽 반지름',outer_radius:'바깥 반지름',zmin:'z 시작',zmax:'z 끝',
+  turns:'감은 수',current:'전류 (진폭)',flux_walls:'자속 벽',fixed_temperature:'고정 온도',
+  inward_heat_flux:'들어오는 열유속',convection:'대류',heat_transfer_coefficient:'열전달 계수',
+  ambient_temperature:'주변 온도',prescribed_pressure:'지정 음압',normal_velocity:'바깥 법선 속도',
+  impedance:'비음향 임피던스',mode_count:'모드 수',materials:'재료',no_port:'미설정: 포트를 추가하세요',
+  no_coil:'미설정: 코일을 추가하세요',no_drive:'미설정: 속도나 음압을 추가하세요',other_faces_pec:'나머지 바깥 면은 완전 도체입니다',
+  other_faces_rigid:'나머지 바깥 면은 강체입니다',port:'포트',mode:'모드',
+  electric_field:'전기장 |E|',phase_x:'E_x 위상',phase_y:'E_y 위상',phase_z:'E_z 위상',temperature:'온도',
+  flux_density:'자속 밀도 |B|',loss_density:'손실 밀도',heat_flux:'열유속 |q|',pressure_magnitude:'음압 |p|',pressure_phase:'p 위상',
+  spl:'음압 레벨',mode_shape:'모드 형상 p',lost_power:'손실 전력 비율',reciprocity:'상반성 잔차',
+  induced_power:'유도 전력',generated_heat:'발생 열량',outward_heat:'밖으로 나가는 열량',resistance:'저항 R',
+  inductance:'인덕턴스 L',reactance:'리액턴스 ωL',region_power:'영역의 유도 전력',heat_rate:'경계 밖으로 나가는 열량',tmin:'최저 T',tmax:'최고 T',
+  largest_p:'최대 |p|',largest_spl:'최대 레벨',natural_frequency:'고유 주파수',no_value:'회색: 값 없음',
+  no_fields:'이 실행은 장을 저장하지 않았습니다(results.save_fields가 false). S-파라미터는 표에 있습니다.',
+  run_driven:'S-파라미터 · |E|',run_induction:'온도 · 손실 밀도 · |B|',run_pressure:'음압 · 음압 레벨',
+  run_modes:'음향 모드',phase_note:'크기가 최댓값의 1e-6보다 작은 곳의 위상은 값이 없습니다(회색).',
+  spl_note:'음압 레벨 = 20 log10(|p| / (√2 · 20 µPa)) dB: |p|는 진폭이며, 레벨은 실효값 20 µPa 기준입니다.',
+  convention:'복소값은 exp(−iωt) 규약을 따릅니다.',mixed:'비교는 같은 종류의 실행 둘을 받습니다.',
+ })});
+const W=STRINGS.en;
+const isObject=x=>x!==null&&typeof x==='object'&&!Array.isArray(x);
+const copy=x=>JSON.parse(JSON.stringify(x));
+const fail=m=>{throw new Error(m);};
+const sig=(v,n=6)=>Number(Number(v).toPrecision(n));
+const entryOf=doc=>{const list=isObject(doc?.physics)?Object.values(doc.physics).filter(isObject):[];return list.length===1?list[0]:null;};
+const keyOf=doc=>{const p=doc?.physics;const keys=isObject(p)?Object.keys(p).filter(k=>isObject(p[k])):[];return keys.length===1?keys[0]:null;};
+/** The electromagnetic or acoustic entry of the document, or null. */
+export const waveOf=doc=>{const e=entryOf(doc);return e&&WAVE_KINDS.includes(e.type)?e:null;};
+export const kindName=type=>({[DRIVEN]:W.driven,[INDUCTION]:W.induction,[PRESSURE]:W.pressure,[AMODES]:W.modes})[type]??null;
+export const isWaveRecord=r=>WAVE_RECORDS.includes(r?.result);
+
+// ---- adding and removing a kind --------------------------------------------------------------------
+
+const DEFAULTS=Object.freeze({
+ [DRIVEN]:()=>({type:DRIVEN,frequency:'10 GHz',ports:[]}),
+ [INDUCTION]:()=>({type:INDUCTION,frequency:'50 kHz',coils:{}}),
+ [PRESSURE]:()=>({type:PRESSURE,frequency:'500 Hz'}),
+ [AMODES]:()=>({type:AMODES,mode_count:6})});
+/** Add one of the four kinds in place of the model's physics entry: {doc, notice}; a document already of the kind
+ * is returned as it is. */
+export function addWave(doc,type){
+ if(!WAVE_KINDS.includes(type))fail(`Not a kind this page adds: ${type}.`);
+ if(entryOf(doc)?.type===type)return {doc,notice:null};
+ const out=copy(doc),had=entryOf(doc)!==null;
+ out.physics={[ENTRY_KEY[type]]:DEFAULTS[type]()};
+ return {doc:out,notice:had?W.removed:null};
+}
+/** Remove the kind's entry: it goes, and physics when it is empty. */
+export function removeWave(doc){
+ const key=keyOf(doc),e=waveOf(doc);
+ if(!e)return {doc,notice:null};
+ const out=copy(doc);delete out.physics[key];
+ if(!Object.keys(out.physics).length)delete out.physics;
+ return {doc:out,notice:`${kindName(e.type)}: removed; Undo restores it.`};
+}
+function withEntry(doc,types,what){
+ const e=waveOf(doc);if(!e||!types.includes(e.type))fail(`Add ${types.map(kindName).join(' or ')} first (${what}).`);
+ const out=copy(doc);return {out,e:out.physics[keyOf(out)]};
+}
+
+// ---- values as the document writes them ------------------------------------------------------------
+
+const NUMBER=String.raw`[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?`;
+const QNUM=new RegExp(String.raw`^\s*(${NUMBER})\s*(\S.*)?$`);
+const UNITS=Object.freeze({
+ frequency:{Hz:1,kHz:1e3,MHz:1e6,GHz:1e9},
+ length:{m:1,mm:1e-3,um:1e-6,'µm':1e-6,cm:1e-2,nm:1e-9},
+ current:{A:1,mA:1e-3,kA:1e3},
+ temperature:{K:1},
+ conductivity:{'S/m':1,'MS/m':1e6},
+ thermal:{'W/(m K)':1},
+ flux:{'W/m^2':1,'kW/m^2':1e3},
+ htc:{'W/(m^2 K)':1},
+ speed:{'m/s':1},
+ density:{'kg/m^3':1,'g/cm^3':1e3},
+ pressure:{Pa:1,kPa:1e3,MPa:1e6},
+ velocity:{'m/s':1,'mm/s':1e-3},
+ impedance:{'Pa s/m':1}});
+const SPELLINGS=Object.freeze({'W/(m·K)':'W/(m K)','W/m²':'W/m^2','kW/m²':'kW/m^2','W/(m² K)':'W/(m^2 K)','W/(m²·K)':'W/(m^2 K)',
+ 'kg/m³':'kg/m^3','g/cm³':'g/cm^3','Pa·s/m':'Pa s/m','um':'um'});
+/** A quantity as the document writes it ("<number> <unit>") and its SI value: {text, si, value, unit}. */
+function quantity(raw,kind,what,{sign='positive',unit=null}={}){
+ const m=QNUM.exec(String(raw??''));
+ const example=`${what === W.frequency ? '10' : '1'} ${unit??Object.keys(UNITS[kind])[0]}`;
+ if(!m)fail(`Enter ${what.toLowerCase()} as a number and a unit such as ${example}.`);
+ const v=Number(m[1]);if(!Number.isFinite(v))fail(`${m[1]} is not a finite number.`);
+ const u=(m[2]===undefined?unit??Object.keys(UNITS[kind])[0]:SPELLINGS[m[2].trim()]??m[2].trim());
+ if(!(u in UNITS[kind]))fail(`${u} is not a unit of ${what.toLowerCase()} (${Object.keys(UNITS[kind]).join(', ')}).`);
+ if(sign==='positive'&&!(v>0))fail(`${what} must be positive.`);
+ if(sign==='nonnegative'&&v<0)fail(`${what} must not be negative.`);
+ return {text:`${m[1]} ${u}`,si:v*UNITS[kind][u],value:v,unit:u};
+}
+const NAMES=/^[A-Za-z_][A-Za-z0-9_.\-]*$/;
+/** Boundary names, comma or space separated, each once. */
+function names(raw,what,{atLeastOne=false}={}){
+ const list=String(raw??'').split(/[\s,]+/).filter(Boolean);
+ if(atLeastOne&&!list.length)fail(`Name at least one ${what} (a boundary name).`);
+ const seen=new Set();
+ for(const n of list){
+  if(!NAMES.test(n))fail(`${n} is not a boundary name.`);
+  if(seen.has(n))fail(`${n} is listed twice.`);
+  seen.add(n);
+ }
+ return list;
+}
+/** The materials the component names (features, layers and the background), in that order. */
+export function usedMaterials(doc){
+ const comps=Object.values(doc?.geometry?.components||{}),out=[];
+ for(const c of comps){
+  const bg=isObject(c.background)?c.background.material:null;
+  for(const f of c.features||[]){
+   if(typeof f.material==='string')out.push(f.material);
+   for(const l of f.layers||[])if(typeof l.material==='string')out.push(l.material);
+  }
+  if(typeof bg==='string')out.push(bg);
+ }
+ return [...new Set(out)].filter(n=>!n.startsWith('physmat:'));
+}
+function material(out,name){
+ if(!isObject(out.materials))out.materials={};
+ if(!isObject(out.materials[name])){
+  if(!usedMaterials(out).includes(name))fail(`No material ${name}.`);
+  out.materials[name]={};
+ }
+ return out.materials[name];
+}
+
+// ---- setters -----------------------------------------------------------------------------------------
+
+/** The frequency: one value (Driven guide, Induction heating) or a list (Acoustic pressure, 1 to 100), positive,
+ * in Hz, kHz, MHz or GHz; a list is written as {unit, values}. */
+export function setFrequency(doc,raw){
+ const {out,e}=withEntry(doc,[DRIVEN,INDUCTION,PRESSURE],'frequency');
+ const text=String(raw??'').trim(),m=new RegExp(String.raw`^((?:${NUMBER})(?:\s*,\s*(?:${NUMBER}))*)\s*([A-Za-z]+)?$`).exec(text);
+ if(!m)fail('Enter the frequency as a positive number and a unit, such as 10 GHz; Acoustic pressure takes a list such as 200, 300, 343 Hz.');
+ const values=m[1].split(/\s*,\s*/),unit=m[2]??'Hz';
+ if(!(unit in UNITS.frequency))fail(`${unit} is not a unit of frequency (Hz, kHz, MHz, GHz).`);
+ for(const v of values){const x=Number(v);if(!Number.isFinite(x))fail(`${v} is not a finite number.`);if(!(x>0))fail('A frequency must be positive.');}
+ if(values.length>1&&e.type!==PRESSURE)fail(`${kindName(e.type)} takes one frequency.`);
+ if(values.length>MAXIMUM_FREQUENCIES)fail(`At most ${MAXIMUM_FREQUENCIES} frequencies.`);
+ e.frequency=values.length===1?`${values[0]} ${unit}`:{unit,values:values.map(Number)};
+ return out;
+}
+/** The ports of a driven guide, in order: one or more boundary names, each once, none also absorbing. */
+export function setPorts(doc,raw){
+ const {out,e}=withEntry(doc,[DRIVEN],'ports');
+ const list=names(raw,'port',{atLeastOne:true});
+ for(const n of list)if((e.absorbing||[]).includes(n))fail(`${n} is also an absorbing face; give each face one condition.`);
+ e.ports=list;return out;
+}
+/** The absorbing faces of a driven guide (empty: none, the key removed). */
+export function setAbsorbing(doc,raw){
+ const {out,e}=withEntry(doc,[DRIVEN],'absorbing faces');
+ const list=names(raw,'absorbing face');
+ for(const n of list)if((e.ports||[]).includes(n))fail(`${n} is also a port; give each face one condition.`);
+ if(list.length)e.absorbing=list;else delete e.absorbing;
+ return out;
+}
+/** The element order of a driven guide: 1 or 2 (empty: the default, 1, the key removed). */
+export function setElementOrder(doc,raw){
+ const {out,e}=withEntry(doc,[DRIVEN],'element order');
+ const t=String(raw??'').trim();
+ if(t==='')delete e.element_order;
+ else if(t==='1'||t==='2')e.element_order=Number(t);
+ else fail('The element order is 1 or 2.');
+ return out;
+}
+const COMPLEX=new RegExp(String.raw`^\s*(${NUMBER})\s*(?:([+-])\s*((?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?)?\s*[ij])?\s*$`);
+/** A material's relative permittivity for a driven guide: "2.2", or "2.2 + 0.02i" with Im ≥ 0 (a passive loss
+ * under exp(−iωt)); written as a number when Im is 0, else as {re, im}. Empty removes it (εr = 1). */
+export function setPermittivity(doc,name,raw){
+ const {out}=withEntry(doc,[DRIVEN],'relative permittivity');
+ const text=String(raw??'').trim(),m=mat=>material(out,mat);
+ if(text===''){const r=m(name);delete r.relative_permittivity;return out;}
+ const c=COMPLEX.exec(text);
+ if(!c)fail('Enter εr as a number or as re + im i, such as 2.2 + 0.02i.');
+ const re=Number(c[1]),im=c[2]===undefined?0:Number(`${c[2]}${c[3]??'1'}`);
+ if(!Number.isFinite(re)||!Number.isFinite(im))fail(`${text} is not a finite number.`);
+ if(!(re>0))fail('The real part of εr must be positive.');
+ if(im<0)fail('Im εr must not be negative: the guide solver is passive (a loss has Im εr ≥ 0 under exp(−iωt)).');
+ m(name).relative_permittivity=im===0?re:{re,im};
+ return out;
+}
+const MATERIAL_KEYS=Object.freeze({
+ electrical_conductivity:{kinds:[INDUCTION],kind:'conductivity',what:W.conductivity,sign:'nonnegative'},
+ relative_permeability:{kinds:[INDUCTION],number:true,what:W.permeability,sign:'positive'},
+ thermal_conductivity:{kinds:[INDUCTION],kind:'thermal',what:W.thermal_conductivity,sign:'positive'},
+ speed_of_sound:{kinds:[PRESSURE,AMODES],kind:'speed',what:W.speed_of_sound,sign:'positive'},
+ mass_density:{kinds:[PRESSURE,AMODES],kind:'density',what:W.mass_density,sign:'positive'}});
+/** A material's value for the kind: σ (S/m, ≥ 0), μr (a number > 0), k (W/(m K), > 0), c (m/s, > 0) or ρ (kg/m^3,
+ * > 0). Empty removes it (the engine's default applies, or it refuses by name). */
+export function setMaterialValue(doc,name,key,raw){
+ const spec=MATERIAL_KEYS[key];if(!spec)fail(`Not a material value of these kinds: ${key}.`);
+ const {out}=withEntry(doc,spec.kinds,spec.what);
+ const text=String(raw??'').trim(),r=material(out,name);
+ if(text===''){delete r[key];return out;}
+ if(spec.number){
+  const v=Number(text);if(!new RegExp(`^${NUMBER}$`).test(text)||!Number.isFinite(v))fail(`Enter ${spec.what} as a number, such as 1.`);
+  if(!(v>0))fail(`${spec.what} must be positive.`);
+  r[key]=v;return out;
+ }
+ r[key]=quantity(text,spec.kind,spec.what,{sign:spec.sign}).text;
+ return out;
+}
+const COIL_FIELDS=Object.freeze(['center','inner_radius','outer_radius','zmin','zmax','turns','current']);
+/** Add a solenoid coil (a name not yet used) with its values: {center: "x, y", inner_radius, outer_radius, zmin,
+ * zmax, turns, current}. */
+export function addCoil(doc,name,values){
+ const {out,e}=withEntry(doc,[INDUCTION],'coil');
+ if(!/^[A-Za-z_][A-Za-z0-9_]*$/.test(String(name??'')))fail('Name the coil with letters, digits and _, such as coil1.');
+ if(isObject(e.coils?.[name]))fail(`There is already a coil ${name}.`);
+ const coil={type:'solenoid'};
+ for(const k of COIL_FIELDS)coil[k]=coilValue(k,values?.[k]);
+ checkCoil(coil);
+ if(!isObject(e.coils))e.coils={};
+ e.coils[name]=coil;return out;
+}
+function coilValue(key,raw){
+ if(key==='center'){
+  const parts=String(raw??'').split(',').map(s=>s.trim());
+  if(parts.length!==2||parts.some(p=>!p))fail('Enter the centre as x, y, such as 0 mm, 0 mm.');
+  return parts.map((p,k)=>quantity(p,'length',`Centre ${'xy'[k]}`,{sign:'any',unit:'mm'}).text);
+ }
+ if(key==='turns'){
+  const t=String(raw??'').trim();
+  if(!/^\d+$/.test(t)||!(Number(t)>=1)||Number(t)>MAXIMUM_TURNS)fail(`The turns are a whole number from 1 to ${MAXIMUM_TURNS.toLocaleString('en-US')}.`);
+  return Number(t);
+ }
+ if(key==='current')return quantity(raw,'current',W.current,{sign:'any'}).text;
+ const what={inner_radius:W.inner_radius,outer_radius:W.outer_radius,zmin:W.zmin,zmax:W.zmax}[key];
+ return quantity(raw,'length',what,{sign:key.endsWith('radius')?'nonnegative':'any',unit:'mm'}).text;
+}
+const metres=t=>quantity(t,'length','length',{sign:'any'}).si;
+function checkCoil(c){
+ if(metres(c.inner_radius)>=metres(c.outer_radius))fail('A coil\'s inner radius must be below its outer radius.');
+ if(metres(c.zmin)>=metres(c.zmax))fail('A coil\'s z from must be below its z to.');
+}
+/** One value of a coil: center, inner_radius, outer_radius, zmin, zmax, turns or current. */
+export function setCoilValue(doc,name,key,raw){
+ const {out,e}=withEntry(doc,[INDUCTION],'coil');
+ const coil=e.coils?.[name];if(!isObject(coil))fail(`No coil ${name}.`);
+ if(!COIL_FIELDS.includes(key))fail(`Not a coil value: ${key}.`);
+ coil[key]=coilValue(key,raw);checkCoil(coil);
+ return out;
+}
+export function removeCoil(doc,name){
+ const {out,e}=withEntry(doc,[INDUCTION],'coil');
+ if(!isObject(e.coils?.[name]))fail(`No coil ${name}.`);
+ delete e.coils[name];return out;
+}
+/** The flux walls of an induction model (empty: none, the key removed). */
+export function setFluxWalls(doc,raw){
+ const {out,e}=withEntry(doc,[INDUCTION],'flux walls');
+ const list=names(raw,'flux wall');
+ if(list.length)e.flux_walls=list;else delete e.flux_walls;
+ return out;
+}
+const CONDITIONS=Object.freeze({
+ prescribed_temperature:{kinds:[INDUCTION],kind:'temperature',what:W.fixed_temperature,sign:'positive'},
+ inward_heat_flux:{kinds:[INDUCTION],kind:'flux',what:W.inward_heat_flux,sign:'any'},
+ prescribed_acoustic_pressure:{kinds:[PRESSURE,AMODES],kind:'pressure',what:W.prescribed_pressure,sign:'any'},
+ outward_normal_velocity:{kinds:[PRESSURE],kind:'velocity',what:W.normal_velocity,sign:'any'},
+ specific_acoustic_impedance:{kinds:[PRESSURE],kind:'impedance',what:W.impedance,sign:'positive'}});
+/** A boundary condition on a boundary name: a fixed temperature, an inward heat flux, a prescribed acoustic pressure
+ * (Acoustic modes: 0 only), an outward normal velocity or a specific acoustic impedance. */
+export function setCondition(doc,key,boundary,raw){
+ const spec=CONDITIONS[key];if(!spec)fail(`Not a boundary condition of these kinds: ${key}.`);
+ const {out,e}=withEntry(doc,spec.kinds,spec.what);
+ const b=names(boundary,'boundary',{atLeastOne:true});if(b.length!==1)fail('Name one boundary.');
+ const q=quantity(raw,spec.kind,spec.what,{sign:spec.sign});
+ if(e.type===AMODES&&q.si!==0)fail('Acoustic modes take a zero pressure only (a pressure-release face).');
+ if(!isObject(e[key]))e[key]={};
+ e[key][b[0]]=q.text;return out;
+}
+/** Convection on a boundary: a heat transfer coefficient (W/(m^2 K), > 0) and an ambient temperature (K, > 0). */
+export function setConvection(doc,boundary,h,ambient){
+ const {out,e}=withEntry(doc,[INDUCTION],'convection');
+ const b=names(boundary,'boundary',{atLeastOne:true});if(b.length!==1)fail('Name one boundary.');
+ const ht=quantity(h,'htc',W.heat_transfer_coefficient),t=quantity(ambient,'temperature',W.ambient_temperature);
+ if(!isObject(e.convection))e.convection={};
+ e.convection[b[0]]={heat_transfer_coefficient:ht.text,ambient_temperature:t.text};
+ return out;
+}
+/** Remove a boundary condition (or convection) of a boundary; the key goes when it is empty. */
+export function removeCondition(doc,key,boundary){
+ const {out,e}=withEntry(doc,WAVE_KINDS,'boundary condition');
+ if(!isObject(e[key])||e[key][boundary]===undefined)fail(`No ${key} on ${boundary}.`);
+ delete e[key][boundary];if(!Object.keys(e[key]).length)delete e[key];
+ return out;
+}
+/** The mode count of Acoustic modes: a whole number from 1 to 100. */
+export function setWaveModeCount(doc,raw){
+ const {out,e}=withEntry(doc,[AMODES],'mode count');
+ const t=String(raw??'').trim();
+ if(!/^\d+$/.test(t)||Number(t)<1||Number(t)>MAXIMUM_MODES)fail(`The mode count is a whole number from 1 to ${MAXIMUM_MODES}.`);
+ e.mode_count=Number(t);return out;
+}
+
+// ---- the model tree -------------------------------------------------------------------------------
+
+const frequencyWords=f=>isObject(f)?`${(f.values||[]).join(', ')} ${f.unit??''}`.trim():String(f??'');
+/** The rows the engine's refusal marks, from Run's check: {path} of the check's run part. */
+export function markedWaveRows(check){
+ const marks=new Set(),path=check?.run?.ok===false?check.run.path||'':'';
+ let m=/^physics\.[^.]+\.coils\.([^.]+)/.exec(path);if(m)marks.add(`wave:coil:${m[1]}`);
+ m=/^physics\.[^.]+\.(prescribed_temperature|inward_heat_flux|convection|prescribed_acoustic_pressure|outward_normal_velocity|specific_acoustic_impedance)\.([^.\[]+)/.exec(path);
+ if(m)marks.add(`wave:bc:${m[1]}:${m[2]}`);
+ m=/^physics\.[^.]+\.(frequency|ports|absorbing|element_order|mode_count|flux_walls)/.exec(path);if(m)marks.add(`wave:${m[1]}`);
+ if(/^physics\.[^.]+$/.test(path))marks.add('wave');
+ if(/^materials\./.test(path))marks.add('wave:material');
+ return marks;
+}
+const CONDITION_LABEL={prescribed_temperature:W.fixed_temperature,inward_heat_flux:W.inward_heat_flux,convection:W.convection,
+ prescribed_acoustic_pressure:W.prescribed_pressure,outward_normal_velocity:W.normal_velocity,specific_acoustic_impedance:W.impedance};
+/** The tree rows of the kind: the kind, its keys, its conditions and its materials. */
+export function waveRows(doc,check=null){
+ const e=waveOf(doc);if(!e)return [];
+ const marks=markedWaveRows(check),rows=[];
+ const row=(key,label,level,note,problem=false)=>rows.push({key,label,level,note,problem:problem||marks.has(key)});
+ if(e.type===DRIVEN){
+  const ports=e.ports||[];
+  row('wave',W.driven,2,ports.length?`${ports.length} port${ports.length===1?'':'s'} · ${W.other_faces_pec}`:W.no_port,!ports.length);
+  row('wave:frequency',W.frequency,3,frequencyWords(e.frequency));
+  row('wave:ports',W.ports,3,ports.join(', ')||W.no_port,!ports.length);
+  if(e.absorbing?.length)row('wave:absorbing',W.absorbing,3,e.absorbing.join(', '));
+  row('wave:element_order',W.element_order,3,String(e.element_order??1));
+  row('wave:material',W.permittivity,3,usedMaterials(doc).map(n=>`${n} ${permittivityWords(doc.materials?.[n]?.relative_permittivity)}`).join(' · '));
+ }else if(e.type===INDUCTION){
+  const coils=Object.entries(e.coils||{});
+  row('wave',W.induction,2,coils.length?`${coils.length} coil${coils.length===1?'':'s'}`:W.no_coil,!coils.length);
+  row('wave:frequency',W.frequency,3,frequencyWords(e.frequency));
+  coils.forEach(([n,c])=>row(`wave:coil:${n}`,`${W.coil} ${n}`,3,`${c.turns} turn${c.turns===1?'':'s'} · ${c.current} · r ${c.inner_radius} to ${c.outer_radius}`));
+  if(e.flux_walls?.length)row('wave:flux_walls',W.flux_walls,3,e.flux_walls.join(', '));
+  for(const key of ['prescribed_temperature','inward_heat_flux'])
+   for(const [b,v] of Object.entries(e[key]||{}))row(`wave:bc:${key}:${b}`,CONDITION_LABEL[key],3,`${b} · ${v}`);
+  for(const [b,v] of Object.entries(e.convection||{}))row(`wave:bc:convection:${b}`,W.convection,3,`${b} · ${v.heat_transfer_coefficient}, ${v.ambient_temperature}`);
+  row('wave:material',W.materials,3,'σ, μr, k');
+ }else{
+  const modes=e.type===AMODES,drive=Object.keys(e.outward_normal_velocity||{}).length+Object.keys(e.prescribed_acoustic_pressure||{}).length;
+  row('wave',modes?W.modes:W.pressure,2,modes?`${e.mode_count??''} modes · ${W.other_faces_rigid}`:drive?W.other_faces_rigid:W.no_drive,!modes&&!drive);
+  if(modes)row('wave:mode_count',W.mode_count,3,String(e.mode_count??''));
+  else row('wave:frequency',W.frequencies,3,frequencyWords(e.frequency));
+  for(const key of ['prescribed_acoustic_pressure','outward_normal_velocity','specific_acoustic_impedance'])
+   for(const [b,v] of Object.entries(e[key]||{}))row(`wave:bc:${key}:${b}`,CONDITION_LABEL[key],3,`${b} · ${v}`);
+  row('wave:material',W.materials,3,'c, ρ');
+ }
+ return rows;
+}
+const permittivityWords=v=>v===undefined?'1':isObject(v)?`${v.re} + ${v.im}i`:String(v);
+/** The run row's words of a record. */
+export const runWords=r=>({[DRIVEN_RECORD]:W.run_driven,[INDUCTION_RECORD]:W.run_induction,[PRESSURE_RECORD]:W.run_pressure,
+ [AMODES_RECORD]:W.run_modes})[r?.result]??'';
+
+// ---- results -------------------------------------------------------------------------------------
+
+const q=(field,label,unit,where)=>Object.freeze({field,label,unit,title:label,where});
+/** The quantities of each record, the default first. */
+export const QUANTITIES=Object.freeze({
+ [DRIVEN_RECORD]:Object.freeze([q('electric_field_magnitude',W.electric_field,'V/m','triangles'),
+  q('electric_field_phase_x',W.phase_x,'degrees','triangles'),q('electric_field_phase_y',W.phase_y,'degrees','triangles'),
+  q('electric_field_phase_z',W.phase_z,'degrees','triangles')]),
+ [INDUCTION_RECORD]:Object.freeze([q('temperature',W.temperature,'K','nodes'),q('magnetic_flux_density_magnitude',W.flux_density,'T','triangles'),
+  q('loss_density',W.loss_density,'W/m³','triangles'),q('heat_flux_magnitude',W.heat_flux,'W/m²','triangles')]),
+ [PRESSURE_RECORD]:Object.freeze([q('acoustic_pressure_magnitude',W.pressure_magnitude,'Pa','nodes'),
+  q('acoustic_pressure_phase',W.pressure_phase,'degrees','nodes'),q('sound_pressure_level',W.spl,'dB','nodes')]),
+ [AMODES_RECORD]:Object.freeze([q('acoustic_pressure',W.mode_shape,'Pa','nodes')])});
+export const quantitiesOf=r=>QUANTITIES[r?.result]??[];
+export const quantityOf=(r,field)=>quantitiesOf(r).find(x=>x.field===field)??quantitiesOf(r)[0]??null;
+
+function decode(b64,Type){
+ const bin=atob(b64),bytes=new Uint8Array(bin.length);for(let k=0;k<bin.length;k++)bytes[k]=bin.charCodeAt(k);
+ return new Type(bytes.buffer,bytes.byteOffset,bytes.byteLength/Type.BYTES_PER_ELEMENT);
+}
+function encode(a){
+ const bytes=new Uint8Array(a.buffer,a.byteOffset,a.byteLength);let s='';
+ for(let k=0;k<bytes.length;k+=0x8000)s+=String.fromCharCode(...bytes.subarray(k,k+0x8000));
+ return btoa(s);
+}
+/** The finite range of values: {lo, hi}, or null when no value is finite. */
+const range=values=>{let lo=Infinity,hi=-Infinity;for(const v of values){if(!Number.isFinite(v))continue;if(v<lo)lo=v;if(v>hi)hi=v;}return lo<=hi?{lo,hi}:null;};
+
+/** The menu of a record: [{index, label}] (ports, frequencies or modes; none for induction heating). */
+export function menuOf(r){
+ if(r?.result===DRIVEN_RECORD)return (r.values.ports||[]).map((p,k)=>({index:k+1,label:`${W.port} ${k+1} · ${p}`}));
+ if(r?.result===PRESSURE_RECORD)return (r.values.frequencies||[]).map(f=>({index:f.index,label:`${W.frequency} ${f.index} · ${frequencyText(f.frequency.value)}`}));
+ if(r?.result===AMODES_RECORD)return (r.values.frequencies||[]).map(f=>({index:f.mode,label:`${W.mode} ${f.mode} · ${frequencyText(f.frequency.value)}`}));
+ return [];
+}
+export const menuWord=r=>r?.result===DRIVEN_RECORD?W.port:r?.result===PRESSURE_RECORD?W.frequency:r?.result===AMODES_RECORD?W.mode:null;
+/** The words of a menu index outside 1..N, as the run route says them. */
+export const menuRefusal=(r,n)=>`${({[DRIVEN_RECORD]:'port',[PRESSURE_RECORD]:'frequency',[AMODES_RECORD]:'mode'})[r.result]}: 1 to ${n}`;
+function entryRow(r,packed,per,entry,k){
+ const n=menuOf(r).length;
+ if(!Number.isInteger(entry)||entry<1||entry>n)fail(menuRefusal(r,n));
+ const all=decode(r.surface[packed],Float32Array),size=all.length/n/per;
+ return all.subarray(((entry-1)*per+k)*size,((entry-1)*per+k+1)*size);
+}
+/** One field's values at the surface from the record: per surface node or per surface triangle. */
+export function recordValues(r,field,entry=1){
+ const s=r.surface;
+ if(r.result===DRIVEN_RECORD){
+  if(typeof s.port_fields!=='string')return null;
+  const k=QUANTITIES[DRIVEN_RECORD].findIndex(x=>x.field===field);
+  return entryRow(r,'port_fields',4,entry,k);
+ }
+ if(r.result===PRESSURE_RECORD){
+  const k=QUANTITIES[PRESSURE_RECORD].findIndex(x=>x.field===field);
+  return entryRow(r,'frequency_fields',3,entry,k);
+ }
+ if(r.result===AMODES_RECORD)return entryRow(r,'mode_pressures',1,entry,0);
+ if(field==='temperature')return decode(s.temperature,Float32Array);
+ return typeof s[field]==='string'?decode(s[field],Float32Array):null;
+}
+/** The surface the result view loads for a quantity and a menu entry: values per vertex (a triangle field gets
+ * its own three vertices per triangle), the finite range as the colour range; null when the record has no such
+ * field (a driven run that saved no fields). */
+export function waveSurface(r,field,entry=1){
+ const s=r.surface,quantity=quantityOf(r,field);if(!quantity)return null;
+ const values=recordValues(r,quantity.field,entry);if(!values)return null;
+ const span=range(values)??{lo:0,hi:0};
+ const base={...s,temperature_min:{value:span.lo,unit:quantity.unit},temperature_max:{value:span.hi,unit:quantity.unit},field:quantity.field,entry};
+ for(const k of ['port_fields','frequency_fields','mode_pressures','port_field_names','frequency_field_names','values','minimum','maximum',
+  'magnetic_flux_density_magnitude','loss_density','heat_flux_magnitude'])delete base[k];
+ if(quantity.where==='triangles')return {...base,...perTriangle(s,values)};
+ return {...base,temperature:encode(Float32Array.from(values))};
+}
+/** A cut answer of a quantity as the view's cut (a triangle field expanded per triangle; the finite range). */
+export function waveCut(answer,r){
+ if(!answer.field||answer.field==='temperature')return answer;
+ const values=decode(answer.values,Float32Array),span=range(values)??{lo:0,hi:0},unit=quantityOf(r,answer.field)?.unit??'';
+ const out={...answer,temperature_min:{value:span.lo,unit},temperature_max:{value:span.hi,unit}};
+ if(answer.location!=='triangles')return {...out,temperature:answer.values};
+ const ex=perTriangle({positions:answer.positions,indices:answer.indices,counts:answer.counts},values);
+ return {...out,positions:ex.positions,indices:ex.indices,temperature:ex.temperature};
+}
+/** A frequency for people: Hz, kHz, MHz or GHz, six significant figures. */
+export function frequencyText(hz){
+ const a=Math.abs(hz),[k,u]=a>=1e9?[1e9,'GHz']:a>=1e6?[1e6,'MHz']:a>=1e3?[1e3,'kHz']:[1,'Hz'];
+ return `${sig(hz/k)} ${u}`;
+}
+const dB=m=>m>0?`${sig(20*Math.log10(m),4)} dB`:'—';
+/** The S matrix as rows: [S[q, d], |S|, dB, phase]. */
+export function scatteringRows(values){
+ return (values.scattering_parameter||[]).map(s=>[`S[${s.port_out}, ${s.port_in}]`,`${sig(s.magnitude,6)}`,s.magnitude_db===null?'—':`${sig(s.magnitude_db,4)} dB`,`${sig(s.phase_degrees,5)}°`]);
+}
+/** The values table of a record: [label, value] rows. */
+export function waveValueRows(values,result){
+ if(result===DRIVEN_RECORD)return [[W.frequency,frequencyText(values.frequency.value)],[W.element_order,String(values.element_order)],
+  [W.ports,(values.ports||[]).join(', ')],
+  ...(values.lost_power_fraction||[]).map(l=>[`${W.lost_power}, ${W.port.toLowerCase()} ${l.port}`,String(sig(l.value,6))]),
+  [W.reciprocity,Number(values.reciprocity_residual).toExponential(2)]];
+ if(result===INDUCTION_RECORD)return [[W.frequency,frequencyText(values.frequency.value)],[W.induced_power,`${sig(values.induced_power.value)} W`],
+  [W.generated_heat,`${sig(values.generated_heat_rate.value)} W`],[W.outward_heat,`${sig(values.outward_heat_rate.value)} W`],
+  ...(values.coils||[]).flatMap(c=>[[`${W.coil} ${c.coil}: ${W.resistance}`,`${sig(c.resistance.value)} Ω`],
+   [`${W.coil} ${c.coil}: ${W.inductance}`,`${sig(c.inductance.value)} H`],[`${W.coil} ${c.coil}: ${W.reactance}`,`${sig(c.reactance.value)} Ω`]]),
+  ...Object.entries(values.regions||{}).filter(([,p])=>p.value>0).map(([n,p])=>[`${W.region_power} ${n}`,`${sig(p.value)} W`]),
+  ...Object.entries(values.heat_rate_by_boundary||{}).map(([n,p])=>[`${W.heat_rate} ${n}`,`${sig(p.value)} W`]),
+  [W.tmin,`${sig(values.temperature_min.value)} K`],[W.tmax,`${sig(values.temperature_max.value)} K`]];
+ if(result===PRESSURE_RECORD)return (values.frequencies||[]).map(f=>[`${W.largest_p} at ${frequencyText(f.frequency.value)}`,
+  `${sig(f.maximum_acoustic_pressure_amplitude.value)} Pa (${f.maximum_sound_pressure_level?`${sig(f.maximum_sound_pressure_level.value,4)} dB`:'—'})`]);
+ if(result===AMODES_RECORD)return (values.frequencies||[]).map(f=>[`${W.natural_frequency} ${f.mode}`,frequencyText(f.frequency.value)]);
+ return [];
+}
+/** The probe's line of a run of one of these kinds. */
+export function waveProbeText(answer,unitShown){
+ const at=`at (${answer.point.map(x=>sig(x,4)).join(', ')}) ${unitShown}, in ${answer.region}.`;
+ if(answer.electric_field_magnitude)return `${W.port} ${answer.port_index} (${answer.port}): |E| = ${sig(answer.electric_field_magnitude.value,4)} V/m, `+
+  `phases ${answer.electric_field_phase.value.map(v=>v===null?'—':`${sig(v,4)}°`).join(', ')} ${at}`;
+ if(answer.fields_saved===false)return `${W.port} ${answer.port_index} (${answer.port}): ${W.no_fields} ${at}`;
+ if(answer.magnetic_flux_density_magnitude)return `T = ${sig(answer.temperature.value)} K, |B| = ${sig(answer.magnetic_flux_density_magnitude.value,4)} T, `+
+  `${W.loss_density.toLowerCase()} ${sig(answer.loss_density.value,4)} W/m³ ${at}`;
+ if(answer.frequency_index!==undefined){const p=answer.acoustic_pressure;
+  return `${frequencyText(answer.frequency.value)}: p = ${sig(p.re,4)}${p.im<0?'−':'+'}${sig(Math.abs(p.im),4)}i Pa (|p| = ${sig(p.magnitude,4)} Pa, `+
+   `${answer.sound_pressure_level?`${sig(answer.sound_pressure_level.value,4)} dB`:'no level'}) ${at}`;}
+ return `${W.mode} ${answer.mode} (${frequencyText(answer.frequency.value)}): p = ${sig(answer.acoustic_pressure.value,4)} Pa ${at}`;
+}
+/** Compare: a pair of one kind's rows [label, A, B, B − A]. */
+export function waveCompareRows(a,b){
+ const row=(label,x,y,unit)=>[label,x===undefined?'—':`${sig(x)}${unit}`,y===undefined?'—':`${sig(y)}${unit}`,x===undefined||y===undefined?'—':`${sig(y-x)}${unit}`];
+ if(a.result!==b.result)return [[W.mixed,'—','—','—']];
+ const va=a.values,vb=b.values;
+ if(a.result===DRIVEN_RECORD){
+  const by=v=>Object.fromEntries((v.scattering_parameter||[]).map(s=>[`S[${s.port_out}, ${s.port_in}]`,s.magnitude]));
+  const sa=by(va),sb=by(vb);
+  return [...new Set([...Object.keys(sa),...Object.keys(sb)])].map(k=>row(`|${k}|`,sa[k],sb[k],''));
+ }
+ if(a.result===INDUCTION_RECORD)return [row(W.induced_power,va.induced_power?.value,vb.induced_power?.value,' W'),
+  row(W.tmax,va.temperature_max?.value,vb.temperature_max?.value,' K')];
+ const fa=va.frequencies||[],fb=vb.frequencies||[],rows=[];
+ for(let i=0;i<Math.max(fa.length,fb.length);i++){
+  if(a.result===AMODES_RECORD)rows.push(row(`${W.natural_frequency} ${i+1}`,fa[i]?.frequency?.value,fb[i]?.frequency?.value,' Hz'));
+  else rows.push(row(`${W.largest_p}, ${W.frequency.toLowerCase()} ${i+1}`,fa[i]?.maximum_acoustic_pressure_amplitude?.value,fb[i]?.maximum_acoustic_pressure_amplitude?.value,' Pa'));
+ }
+ return rows;
+}
+/** The notice of a finished run. */
+export function waveCompleteText(i,r){
+ const first=waveValueRows(r.values,r.result)[0];
+ return `Run ${i+1} done: ${kindName(r.document&&entryOf(r.document)?.type)??''}${first?`, ${first[0]} ${first[1]}`:''}.`;
+}
+/** The words under a result quantity (the phase and level notes), or ''. */
+export function quantityNote(field){
+ if(/phase/.test(field))return W.phase_note;
+ if(field==='sound_pressure_level')return W.spl_note;
+ return '';
+}

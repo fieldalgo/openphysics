@@ -605,6 +605,68 @@ does; Contact starts with no pair, Plasticity with the load factors `[1]`, Large
 - **Projects.** A frictional record is a version 2 session; the Studio of the previous release refuses the file in
   its own words. A model document needs no new record: that Studio reads it.
 
+### Electromagnetic and acoustic kinds
+
+The 3D run also takes `em.driven3d`, `em.induction_heating3d`, `acoustics.pressure3d` and `acoustics.modes3d`. Each
+meshes as `thermal.steady3d` (Mesh 1 is shared and reused) and is solved by its public `simcase` function on the
+kept mesh: `solve_em_driven3d`, `solve_induction_heating3d` or `solve_acoustics3d`. Complex values follow
+exp(−iωt).
+
+- **Menus.** A driven guide answers the field driven at one port, a pressure run one frequency and a modes run one
+  mode: `mode` names the entry (1 to N, in the document's order; 1 when absent). An index outside 1..N is refused
+  in words: *port: 1 to N*, *frequency: 1 to N*, *mode: 1 to N*. An induction run has no menu and refuses `mode`.
+- **Driven guide.** The values: the frequency, the element order, the ports, the TE10 scattering matrix
+  S[q, d] (the amplitude leaving port q for unit incidence at port d) as re, im, |S|, 20 log10 |S| dB and the phase
+  in degrees; per driven port its lost power fraction 1 − Σ_q |S[q, d]|² (a column of S); and the largest
+  reciprocity residual |S[q, d] − S[d, q]|. The fields, per tetrahedron (the solver's field at its centroid): |E|
+  (√Σ|E_i|², V/m, the default) and the phase of E_x, E_y and E_z in degrees. A phase has no value (grey) where its
+  modulus is below 10⁻⁶ of the port's largest |E|. A document with `results.save_fields` false has its S matrix and
+  no field. Exports: `scattering.csv` beside the surface and cut CSVs.
+- **Induction heating.** The values: the frequency, the induced power, the generated and outward heat rates, per
+  coil R, L and the reactance ωL, the induced power per region, the heat rate per fixed-temperature boundary and
+  the temperature range. The fields: the temperature per node (the default), and |B| (√(|Re B|² + |Im B|²), T),
+  the loss density (W/m³) and the heat flux magnitude (W/m²) per tetrahedron.
+- **Acoustic pressure.** The values: per frequency the largest |p|, where it is and its level. The fields per node:
+  |p| (Pa, the default), arg p (degrees; no value where |p| is below 10⁻⁶ of the frequency's largest) and the
+  sound pressure level SPL = 20 log10(|p| / (√2 · 20 µPa)) dB (|p| is the amplitude, so the level is re 20 µPa
+  rms; a node with |p| = 0 has no level).
+- **Acoustic modes.** The values: each mode's natural frequency. The field: each mode's pressure shape (Pa, as
+  simcase scales it: the largest nodal |p| is 1 Pa and the first node with |p| ≥ 0.1 Pa is positive).
+- **Records.** `em-driven3d-run-v1` keeps, per driven port, |E| and the three phases per surface triangle
+  (`port_fields`); `em-induction-heating3d-run-v1` the temperature per surface node and |B|, the loss density and
+  the heat flux magnitude per surface triangle; `acoustics-pressure3d-run-v1` every frequency's |p|, arg p and SPL
+  per surface node (`frequency_fields`); `acoustics-modes3d-run-v1` every mode's shape per surface node
+  (`mode_pressures`). So a run opened from a file draws every entry and field.
+- **Identity with the engine.** The route's arrays equal `simcase.solve_<kind>` on the route's kept mesh and
+  `simcase.run` on the same document within 10⁻¹² of each array's largest entry (bit for bit in one process), and
+  the CLI's `fields.npz` within the same bound.
+- **Refusals.** The engine's own words, code and path: a permeability or a gain material of a guide, a face both a
+  port and absorbing, a square port (after meshing), a coil through the conductor, an `element_order` on
+  induction heating, a frequency of 0, a driven key on a modes document, a mode count over the bound.
+
+#### On the screen (electromagnetic and acoustic kinds)
+
+The heat page also has **Add Driven guide**, **Add Induction heating**, **Add Acoustic pressure** and **Add
+Acoustic modes**. Each replaces the model's physics entry with a notice that Undo answers (at `physics.guide`,
+`physics.heat`, `physics.acoustics` or `physics.modes`).
+
+- **Tree.** The kind, its frequency or mode count, its ports, absorbing faces and element order, its coils, flux
+  walls and conditions (fixed temperature, inward heat flux, convection, prescribed pressure, outward normal
+  velocity, specific acoustic impedance), and its materials. A row the check refuses is marked.
+- **Setup.** The frequency (one value; Acoustic pressure takes a list, written as `{"unit", "values"}`), the ports
+  in order, the absorbing faces, the element order (1 or 2), εr per material (a number or re + im i, Im ≥ 0), a
+  coil's centre, radii, z range, turns and current, σ, μr and k per material, c and ρ per material, and a
+  condition on a boundary name. A value outside the form is refused in named words before the document changes
+  (Im εr < 0, an inner radius at or above the outer one, turns that are not a whole number, a negative σ, c or ρ,
+  a mode count outside 1 to 100, a nonzero pressure on Acoustic modes).
+- **Run.** A **Port**, **Frequency** or **Mode** menu, a **Colour by** menu of the kind's fields with a note under
+  a phase or a level, the values table (and the S matrix for a driven guide). The colour bar spans the finite
+  values; a value-less entry is drawn grey. The probe answers at the shown entry.
+- **Projects.** The four records are version 2 sessions; the Studio of the previous release refuses such a file in
+  its own words, because it does not run these kinds. Compare takes a pair of one kind.
+- **Words.** The four kinds' screen words are in English and Korean tables with the same keys; the screen shows the
+  English ones.
+
 ## Cylinders and spheres
 
 A `3d` component whose cylinders or spheres are in one of meshloom's builder shapes (C4 a via
