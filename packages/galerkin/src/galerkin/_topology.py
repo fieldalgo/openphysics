@@ -1,0 +1,153 @@
+# Copyright 2026 Yongha Kim (FieldAlgo)
+# SPDX-License-Identifier: Apache-2.0
+"""The dimension-free part of density-based minimum compliance, shared by the 2D and 3D modules.
+
+``Problem`` holds element matrices at unit Young's modulus, their DOFs, the load, the supports and the
+density filter, and gives the compliance, its filtered sensitivity and the optimality-criteria update;
+``iterate`` runs the update loop. Internal to galerkin.topology_optimization and
+galerkin.topology_optimization3d.
+"""
+from __future__ import annotations
+
+import numpy as np
+import scipy.sparse as sp
+from scipy.sparse.linalg import splu
+from scipy.spatial import cKDTree
+
+from .core.checks import finite_scalar
+
+#: relative residual of the reduced system above which a solve is refused
+RESIDUAL_LIMIT = 1e-9
+
+
+def fraction(value, name, *, low, high, low_open, high_open):
+    v = finite_scalar(value, name)
+    if (v < low or (low_open and v == low)) or (v > high or (high_open and v == high)):
+        left, right = "(" if low_open else "[", ")" if high_open else "]"
+        raise ValueError(f"{name} must lie in {left}{low}, {high}{right}")
+    return v
+
+
+def density_filter(centroids, areas, radius):
+    """Sparse (T, T) filter H with rho = H x (rows sum to one), deterministic in its entries' order."""
+    tree = cKDTree(centroids)
+    neighbours = tree.query_ball_point(centroids, radius, return_sorted=True)
+    rows, cols = [], []
+    for i, js in enumerate(neighbours):
+        rows.append(np.full(len(js), i))
+        cols.append(np.asarray(js, dtype=int))
+    rows, cols = np.concatenate(rows), np.concatenate(cols)
+    weights = radius - np.linalg.norm(centroids[rows] - centroids[cols], axis=1)
+    keep = weights > 0
+    rows, cols, weights = rows[keep], cols[keep], weights[keep]*areas[cols[keep]]
+    sums = np.bincount(rows, weights=weights, minlength=len(areas))
+    return sp.csr_array((weights/sums[rows], (rows, cols)), shape=(len(areas),)*2)
+
+
+class Problem:
+    """The fixed part of a minimum-compliance problem: element matrices, load, constraints, filter."""
+
+    def __init__(self, element_matrices, dofs, load, fixed, centroids, areas, radius, base_modulus, ratio, exponent,
+                 what):
+        self.k1, self.dofs, self.load = element_matrices, dofs, load
+        self.n = len(load)
+        self.free = np.setdiff1d(np.arange(self.n), fixed)
+        m = dofs.shape[1]
+        self._rows = np.repeat(dofs, m, axis=1).ravel()
+        self._cols = np.tile(dofs, (1, m)).ravel()
+        self.areas = areas
+        self.filter = density_filter(centroids, areas, radius)
+        self.base, self.minimum, self.exponent = base_modulus, ratio*base_modulus, exponent
+        self.what = what
+        self.volume_gradient = self.filter.T @ (areas/areas.sum())
+
+    def modulus(self, rho):
+        return self.minimum + rho**self.exponent*(self.base - self.minimum)
+
+    def modulus_derivative(self, rho):
+        return self.exponent*rho**(self.exponent - 1)*(self.base - self.minimum)
+
+    def volume(self, rho):
+        return float(self.areas @ rho/self.areas.sum())
+
+    def state(self, rho):
+        """Solution (n,) of K(rho) u = F with the fixed DOFs at zero."""
+        data = (self.modulus(rho)[:, None, None]*self.k1).ravel()
+        stiffness = sp.csc_matrix((data, (self._rows, self._cols)), shape=(self.n, self.n))
+        reduced = stiffness[self.free][:, self.free].tocsc()
+        rhs = self.load[self.free]
+        try:
+            solution = splu(reduced).solve(rhs)
+        except RuntimeError as exc:
+            raise ValueError(f"singular constrained {self.what} system") from exc
+        scale = max(float(np.linalg.norm(rhs)), np.finfo(float).tiny)
+        if not np.all(np.isfinite(solution)) or np.linalg.norm(reduced @ solution - rhs) > RESIDUAL_LIMIT*scale:
+            raise ValueError(f"singular or ill-conditioned constrained {self.what} system")
+        u = np.zeros(self.n)
+        u[self.free] = solution
+        return u
+
+    def evaluate(self, x):
+        """(C, dC/dx, rho, u) for design x."""
+        rho = self.filter @ x
+        u = self.state(rho)
+        compliance = float(self.load @ u)
+        ue = u[self.dofs]
+        energy = np.einsum("ti,tij,tj->t", ue, self.k1, ue)
+        return compliance, self.filter.T @ (-self.modulus_derivative(rho)*energy), rho, u
+
+    def oc_update(self, x, gradient, target, move):
+        """The optimality-criteria design whose filtered volume equals ``target`` (bisection on log lambda)."""
+        numerator = np.maximum(-gradient, 0.0)
+        low, high = np.maximum(x - move, 0.0), np.minimum(x + move, 1.0)
+        ratio = numerator/self.volume_gradient
+
+        def trial(log_lam):
+            return np.clip(x*np.sqrt(ratio*np.exp(-log_lam)), low, high)
+
+        def excess(log_lam):
+            return self.volume(self.filter @ trial(log_lam)) - target
+
+        positive = ratio[ratio > 0]
+        centre = float(np.log(np.median(positive))) if len(positive) else 0.0
+        a, b = centre - 1.0, centre + 1.0
+        for _ in range(200):           # excess decreases with lambda; widen until it changes sign
+            if excess(a) >= 0:
+                break
+            a -= 2.0*(b - a)
+        for _ in range(200):
+            if excess(b) <= 0:
+                break
+            b += 2.0*(b - a)
+        for _ in range(200):
+            mid = 0.5*(a + b)
+            if mid in (a, b):
+                break
+            if excess(mid) > 0:
+                a = mid
+            else:
+                b = mid
+        candidates = [trial(a), trial(b)]
+        errors = [abs(self.volume(self.filter @ c) - target) for c in candidates]
+        return candidates[int(np.argmin(errors))]
+
+
+def iterate(problem, fraction, move, tolerance, limit):
+    """The optimality-criteria loop from x = fraction: (x, rho, u, compliance history, volume history,
+    design changes, stop reason)."""
+    x = np.full(len(problem.areas), fraction)
+    compliance, gradient, rho, u = problem.evaluate(x)
+    history, volumes, updates = [compliance], [problem.volume(rho)], []
+    reason = "iteration_limit"
+    for _ in range(limit):
+        new = problem.oc_update(x, gradient, fraction, move)
+        change = float(np.max(np.abs(new - x)))
+        x = new
+        compliance, gradient, rho, u = problem.evaluate(x)
+        history.append(compliance)
+        volumes.append(problem.volume(rho))
+        updates.append(change)
+        if change <= tolerance:
+            reason = "converged"
+            break
+    return x, rho, u, np.asarray(history), np.asarray(volumes), np.asarray(updates), reason
