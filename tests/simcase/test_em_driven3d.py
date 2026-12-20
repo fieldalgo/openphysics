@@ -151,3 +151,18 @@ def test_a_square_port_is_refused_after_meshing_as_a_coded_kind_refusal():
     assert (err.value.code, err.value.path) == ("E-CONTRACT", "physics.em1.ports")
     assert str(err.value).startswith("physics.em1: ") and "'a'" in str(err.value)
     assert "domain.z0" not in str(err.value)
+
+
+def test_the_default_run_saves_one_field_per_port():
+    # Regression: the run passed each port's index as driven_port while the guide solver takes the port's tag (a
+    # str), so every document with the default results.save_fields raised TypeError before any result.
+    import numpy as np
+    from simcase import run
+    result = run(Document.from_dict(toy()), verbose=False)
+    assert len(result.fields) == 2
+    arrays = result.arrays()
+    assert arrays["electric_field"].shape == (2, len(result.mesh.tets), 3)
+    assert list(arrays["ports"]) == ["a", "b"]
+    for d, field in enumerate(result.fields):
+        # each driven solve answers its own column of the scattering matrix
+        assert np.allclose(field.scattering_parameter, result.scattering_parameter[:, d], rtol=0, atol=1e-12)
