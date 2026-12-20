@@ -75,12 +75,12 @@ With `solver="gmres"` the time and Newton scheme and the stopping rule are uncha
 `[[F, B^T], [B, 0]]`, `F = c rho M + A + C(u) + N(u)` with the mass term, is solved by the right-preconditioned
 GMRES of [`solve_navier_stokes_3d(solver="gmres")`](navier_stokes3d.md#iterative-solver-gmres): one
 smoothed-aggregation V-cycle on the whole velocity block and a block upper-triangular preconditioner with the
-`"lsc"` or `"pressure_mass"` Schur complement. Each solve stops at the relative residual
-`max(1e-12, min(1e-4, 1e-2 r))`, where `r` is the normalized residual of the iterate it starts from (for a step's
-first solve, the start velocity with the previous step's pressure, zero before the first step). A solve that does
-not reach it in 1,000 iterations raises `TransientNavierStokes3DConvergenceError` for that step. Because the Newton
-iteration stops at `1e-10` and not at rounding level, the result differs from the direct solve's by up to about
-`2e-8` of the pressure scale (see Validation). Systems above 470,799 unknowns, the largest size measured within
+`"lsc"` or `"pressure_mass"` Schur complement. Each solve is for the Newton correction from the current iterate
+(velocity and pressure; for a step's first solve, the start velocity with the previous step's pressure, zero before
+the first step) and stops at the relative residual `max(1e-12, min(1e-4, 1e-2 r))` of that correction system, where
+`r` is the normalized residual of the iterate (inexact Newton). A solve that does not reach it in 1,000 iterations
+raises `TransientNavierStokes3DConvergenceError` for that step. The result agrees with the direct solve's to about
+`1e-9` of the pressure scale or better (see Validation). Systems above 470,799 unknowns, the largest size measured within
 13 GiB and one hour, are refused.
 
 Cost, one thread: a linear solve takes about 0.35 s at 2,984 unknowns (`box_mesh` n = 4 on a cube) and
@@ -126,20 +126,25 @@ process per measured run. Probes before the registration chose the method and ar
 flow TB above, and a channel start-up K (2 × 1 × 0.5, no-slip on y, slip on z, rho = 1, mu = 0.1, the plane
 Poiseuille tractions of G = 1 from rest, steps of 0.05).
 
-| Check | Gate | Measured |
-|---|---|---|
-| T1 against the direct solve: TB n = 4 (8 steps of T/8), TB n = 8 (4 steps of T/16), K n = 4 (6 steps) | every step `<= 1e-10`; velocity, pressure and wall-force max differences at every instant `<= 1e-8` of their scales | residuals `<= 7.6e-11`; velocity `<= 1.1e-9`; wall force `<= 1.8e-9`; pressure: K `5.6e-10`, **registered, not met** on TB: `1.2e-8` (n = 4) and `1.7e-8` (n = 8) |
-| T2 time orders, TB n = 4, `dt = T/4 ... T/64` | last order `>= 1.8`; within 0.01 of the direct solve's | 2.10 / 1.96, within `3.5e-5` of direct |
-| T3a iteration growth, `dt = T/(2n)`, first 3 steps, mean GMRES iterations per solve | `it(16)/it(8) <= 1.5` | 29.2 / 34.6 / 42.8 (n = 4, 8, 16): 1.24 |
-| T3b `dt ∝ h²` (T/32, T/128, T/512), 3 steps | `it(16)/it(8) <= 1.3` | 21.6 / 24.9 / 24.4: 0.98 |
-| T4 size: K at n = 26, 470,799 unknowns, 3 steps | peak `<= 13 GiB`, wall `<= 3,600 s`, every step converged | 2,116 s, 9.28 GiB, 10 Newton solves, 126 GMRES iterations per solve on average: met |
-| T5 identity Schur complement, TB n = 8, 2 steps of T/16 | `>= 3` times the LSC iterations | stalls at a cap of 3 times the LSC mean (met; with the default cap the first step stalls at 1,000) |
+| Check | Gate | First form (2026-12-19) | Correction form (2026-12-20) |
+|---|---|---|---|
+| T1 against the direct solve: TB n = 4 (8 steps of T/8), TB n = 8 (4 steps of T/16), K n = 4 (6 steps) | every step `<= 1e-10`; velocity, pressure and wall-force max differences at every instant `<= 1e-8` of their scales | velocity `<= 1.1e-9`, wall force `<= 1.8e-9`; pressure K `5.6e-10`, **registered, not met** on TB: `1.2e-8` (n = 4), `1.7e-8` (n = 8) | residuals `<= 5.2e-11`; velocity `<= 7.7e-10`; wall force `<= 8.3e-10`; pressure `1.0e-11` (TB n = 4), `1.1e-9` (TB n = 8), `7.3e-12` (K): **met** |
+| T2 time orders, TB n = 4, `dt = T/4 ... T/64` | last order `>= 1.8`; within 0.01 of the direct solve's | 2.10 / 1.96, within `3.5e-5` | 2.10 / 1.96, within `1.1e-4`: met |
+| T3a iteration growth, `dt = T/(2n)`, first 3 steps, mean GMRES iterations per solve | `it(16)/it(8) <= 1.5` | 29.2 / 34.6 / 42.8: 1.24 | 26.4 / 31.7 / 43.5: 1.37, met |
+| T3b `dt ∝ h²` (T/32, T/128, T/512), 3 steps | `it(16)/it(8) <= 1.3` | 21.6 / 24.9 / 24.4: 0.98 | 20.0 / 23.5 / 20.8: 0.88, met |
+| T4 size: K at n = 26, 470,799 unknowns, 3 steps | peak `<= 13 GiB`, wall `<= 3,600 s`, every step converged | 2,116 s, 9.28 GiB, 10 Newton solves: met | 1,331 s, 9.29 GiB, 7 Newton solves, 110 GMRES iterations per solve on average: met |
+| T5 identity Schur complement, TB n = 8, 2 steps of T/16 | `>= 3` times the LSC iterations | stalls at a cap of 3 times the LSC mean | stalls at the default cap of 1,000 (LSC: 32 per solve): met |
+| Newton solves of the GMRES path, T1 cases | at most the direct count plus one per step | 25 against 18 (TB n = 4) | 18 / 8 / 14, equal to the direct counts: met |
 
-- **T1 pressure.** The Newton iteration stops once the normalized residual is at most `1e-10`; with exact linear
-  solves the direct path reaches about `1e-16` in the same steps, with inexact ones the GMRES path stops at about
-  `2e-11 … 8e-11`. The pressure, the least well determined field, then differs by `1.2e-8` and `1.7e-8` of its scale
-  on TB, above the registered `1e-8`. The test asserts the met clauses and bounds the pressure difference at `1e-7`
-  against regressions; the failing `1e-8` assertion is kept outside the test suite.
+- **Why the first form missed T1, and the fix (registered 2026-12-20 before the change).** Each Newton system was
+  solved for the whole new iterate from a zero start, with the tolerance relative to the full right side. Near
+  convergence the allowed linear error was far larger than the Newton correction and sat in the least well determined
+  (pressure) directions. The direct path is not exact either (its final residuals reach about `7e-12`), but against a
+  direct solve converged to `1e-13` it differs by `3.6e-11` (TB n = 4) and `4.2e-10` (n = 8), so the `1e-8` gate is
+  sound. Solving for the correction makes the tolerance relative to the current residual: against that reference the
+  GMRES path now differs by `3.9e-11` and `1.4e-9`. The registered effect gate asked for at least 100 times less than
+  before; it is 322 times on n = 4 and **12 times on n = 8 (registered, not met)**, within the registered 10 times the
+  direct path's own difference on both. The test now asserts the registered `1e-8`.
 - The tests are in `tests/galerkin/test_transient_navier_stokes3d_gmres.py` and `test_transient_navier_stokes3d_gmres_n8.py` (T1, T5, the Schur option and the
   refusals); T2–T4 are study runs.
 

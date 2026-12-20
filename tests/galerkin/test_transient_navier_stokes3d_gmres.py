@@ -6,9 +6,9 @@ T1, per case: every step's normalized residual <= 1e-10; velocity, pressure and 
 the direct solve, at every instant, <= 1e-8 of their scales. Cases: the Beltrami flow TB of
 test_transient_navier_stokes3d.py at n = 4 (8 steps of T/8) and n = 8 (4 steps of T/16), and a new channel start-up K
 (2 x 1 x 0.5, no-slip on y, slip on z, rho = 1, mu = 0.1, the plane Poiseuille tractions of G = 1 from rest, 6 steps
-of 0.05). The pressure clause is **registered, not met** on TB (1.2e-8 and 1.7e-8, see
-docs/packages/galerkin/transient_navier_stokes3d.md): it is recorded here, and its assertion is kept outside this
-file. T5: the identity Schur complement needs at least 3 times the LSC iterations (the cap is set to 3 times the LSC
+of 0.05). The pressure clause was first registered, not met on TB (1.2e-8 and 1.7e-8, when each Newton system was
+solved for the whole iterate); since the Newton systems are solved for the correction it is met and asserted (see
+docs/packages/galerkin/transient_navier_stokes3d.md). T5: the identity Schur complement needs at least 3 times the LSC iterations (the cap is set to 3 times the LSC
 mean, so a stall shows it). The iteration growth (T3), time orders (T2) and size (T4) are study runs.
 """
 import numpy as np
@@ -71,8 +71,9 @@ def test_t1_agreement_with_the_direct_solve(name, record_property):
     row = compare(name)
     record_property(name, row)
     assert row["max_residual"] <= 1e-10, row
+    assert row["newton_gmres"] <= row["newton_direct"] + len(CASES[name]()[1]["time"]) - 1, row   # FT2
     assert row["velocity"] <= 1e-8 and row["wall_force"] <= 1e-8, row
-    assert row["pressure"] <= 1e-7, row      # registered 1e-8 is not met on TB (reported); this bounds regressions
+    assert row["pressure"] <= 1e-8, row
 
 
 def test_t5_identity_schur_needs_three_times_the_iterations(monkeypatch, record_property):
