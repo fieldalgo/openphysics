@@ -1,0 +1,201 @@
+# 3D 정자기와 와전류(`em.magnetostatics3d`, `em.eddy_current3d`)
+
+[English](../../../../../packages/simcase/em_magnetic3d.md) | **한국어**
+
+[문서 홈](../../index.md)
+
+두 문서 형식이 `3d` 구성 요소 하나의 자기장을 최저차 Nédélec 사면체에서 풉니다.
+
+- `em.magnetostatics3d`: 직류 포트 전류의 장,
+  [`galerkin.magnetostatics3d.solve_magnetostatics_3d`](../galerkin/magnetostatics_3d.md). 선형 문서는 인덕턴스
+  행렬(`inductance_matrix_3d`)도 줍니다. 재료는 선형(μr), 비선형(B-H 곡선), 선형 영구 자석 중 하나입니다.
+- `em.eddy_current3d`: 주파수 하나에서의 시간 조화 장,
+  [`galerkin.eddy_current3d.solve_eddy_current_3d`](../galerkin/eddy_current_3d.md). 유도 전류 밀도, 손실, 포트
+  임피던스를 줍니다.
+
+포트는 다발 솔레노이드 코일([`em.induction_heating3d`](em_induction_heating3d.md)과 같음)과, 단자 경계 두 개
+사이로 구동하는 고체 도체입니다. 형상, 메시 경로, 경계 이름은 [`thermal.steady3d`](thermal_steady3d.md)의 것입니다.
+두 형식 모두 헤드리스이며 Studio는 열지 않습니다.
+
+```json
+{
+  "openphysics": "0.3",
+  "name": "Saturating iron rod inside a long solenoid",
+  "geometry": {"version": 1, "components": {"coax": {
+    "dimension": "3d", "length_unit": "mm",
+    "domain": {"xmin": -4, "xmax": 4, "ymin": -4, "ymax": 4, "zmin": 0, "zmax": 0.5},
+    "background": {"material": null},
+    "features": [
+      {"id": "shell", "name": "shell", "type": "cylinder", "cx": 0, "cy": 0, "r": 3, "zmin": 0, "zmax": 0.5, "material": "air"},
+      {"id": "winding", "name": "winding", "type": "cylinder", "cx": 0, "cy": 0, "r": 2, "zmin": 0, "zmax": 0.5, "material": "air"},
+      {"id": "gap", "name": "gap", "type": "cylinder", "cx": 0, "cy": 0, "r": 1.5, "zmin": 0, "zmax": 0.5, "material": "air"},
+      {"id": "rod", "name": "rod", "type": "cylinder", "cx": 0, "cy": 0, "r": 1, "zmin": 0, "zmax": 0.5, "material": "iron"}]}}},
+  "materials": {
+    "iron": {"bh_model": {"type": "frohlich", "initial_relative_permeability": 1000, "saturation_flux_density": "1.5 T"}},
+    "air": {}},
+  "physics": {"field": {"type": "em.magnetostatics3d",
+    "coils": {"solenoid": {"type": "solenoid", "center": ["0 mm", "0 mm"], "inner_radius": "1.5 mm",
+                           "outer_radius": "2 mm", "zmin": "0 mm", "zmax": "0.5 mm", "turns": 1, "current": "10 A"}}}},
+  "mesh": {"element_size": "0.5 mm"}
+}
+```
+
+`examples/simcase/magnetostatics_iron_rod_in_solenoid.json`입니다: 긴 솔레노이드(0.5 mm에 1회, 10 A: H0 =
+2 × 10⁴ A/m) 안의 반지름 1 mm 철 막대가 약 1.44 T로 포화합니다. 와전류 예제는
+`examples/simcase/eddy_current_coaxial_line.json`입니다: 같은 원통들을 동축 선로로 쓰고, 구리 내부 도체
+(`conductors`, 단자 `rod.bottom` → `rod.top`)로 10 A를 흘려 바깥 벽으로 돌아오게 하며, 표피 깊이가 반지름의 절반인
+주파수에서 풉니다.
+
+```python
+from simcase import Document, run
+static = run(Document.load("magnetostatics_iron_rod_in_solenoid.json"))
+static.magnetic_flux_density     # (T, 3) 포트 전류에서의 T
+static.magnetic_field()          # (T, 3) 재료마다의 법칙에서 얻은 A/m
+static.magnetic_energy           # J (비선형 문서는 static.magnetic_coenergy도)
+static.flux_linkage              # (포트,) Wb
+static.inductance                # (포트, 포트) H, 선형 문서; 비선형이면 None
+line = run(Document.load("eddy_current_coaxial_line.json"))
+line.current_density             # (T, 3) 복소 A/m^2, sigma E, exp(-i omega t)
+line.magnetic_flux_density       # (T, 3) 복소 T, exp(-i omega t)
+line.loss_density, line.induced_power, line.region_power
+line.impedance()                 # (포트, 포트) 복소 옴, R - i omega L
+line.resistance_inductance()     # (R, L)
+```
+
+## 키
+
+| 키 | 형식 | 뜻 |
+|---|---|---|
+| `physics.<name>.coils` | 둘 다 | 다발 솔레노이드 `{이름: 코일}`, [`em.induction_heating3d`](em_induction_heating3d.md#코일)와 같음 |
+| `physics.<name>.conductors` | 둘 다 | 고체 도체 `{이름: {"region": r, "terminals": [유입, 유출], "current": I}}`([도체](#도체)) |
+| `physics.<name>.flux_walls` | 둘 다 | n × A = 0인 경계 이름; 나머지 바깥 면은 자연 조건(n × H = 0) |
+| `physics.<name>.frequency` | 와전류 | Hz, > 0, 필수 |
+| `materials.<m>.relative_permeability` | 둘 다 | 실수, > 0; 없으면 1. 자석에서는 반동(recoil) 투자율 |
+| `materials.<m>.electrical_conductivity` | 와전류 | S/m, ≥ 0; 없으면 0 S/m. 상수만 |
+| `materials.<m>.bh_model` | 정자기 | 비선형 B-H 곡선([B-H 곡선](#b-h-곡선)) |
+| `materials.<m>.remanent_flux_density` | 정자기 | T 단위 [x, y, z]: 선형 영구 자석 B = μ0 μrec H + B_r |
+| `mesh.element_size` | 둘 다 | 필수; 특징의 `element_size`는 그 영역을 세분(도체의 것은 표피 깊이를 풀어야 함) |
+
+문서는 포트를 적어도 하나(코일이나 도체 하나; 자석이 있는 정자기 문서는 없어도 됨), 모두 합쳐 8개까지 줍니다. 모든
+행렬의 포트 순서는 도체들, 그다음 코일들이며 각각 문서 순서입니다. 포트는 모두 실수 전류 진폭(와전류에서는 첨두 A)으로
+같은 위상으로 구동합니다.
+
+이름으로 거부: 정자기 문서의 `frequency`; `em.magnetostatics3d`가 아닌 모든 문서(다른 물리 형식 포함)의 `bh_model`과
+`remanent_flux_density`; `element_order`(선형 사면체만); `prescribed_temperature`(열 없음: 유도 가열은
+`em.induction_heating3d`); 물리 항목의 전도도·투자율·`bh_model`·잔류 자속 밀도. 값으로 거부(메시 전): 포트가 없거나
+8개 초과; 범위를 벗어난 코일 값(유도 가열 종류와 같음); 영역이 구성 요소의 영역이 아니거나, 단자가 서로 다른 경계
+이름 두 개가 아니거나, 전류가 양수가 아닌 도체; `flux_walls` 없는 도체; `frequency` ≤ 0; 음의 전도도; ≤ 0이거나
+복소수인 투자율; `relative_permeability`나 `remanent_flux_density`와 함께 쓴 `bh_model`, 알 수 없는 형식, 빠지거나
+잘못 놓인 키, μi ≤ 1, B_s ≤ 0, galerkin `BHCurve`가 거부하는 표(메시지가 그 규칙을 말함); 포트가 둘 이상인 비선형
+문서; 세 성분이 아닌 잔류 자속 밀도. 메시 뒤, 풀이 전: 면이 모두 자속 벽 면이 아닌 단자; 끝이 메시 모서리를 자르거나,
+전류가 없거나, 전도 사면체를 지나는(와전류) 코일.
+
+`simcase.solve_magnetic3d(document, mesh)`는 `build_thermal3d_mesh`의 메시(또는 `mesh3d_from_arrays`로 다시 읽은 그
+메시)에서 풀고, `run`의 결과를 비트 그대로, 메시 시간 없이 줍니다.
+
+## 도체
+
+도체는 첫 단자 경계에서 둘째 단자 경계로 전류 I를 나르는 영역입니다. 두 단자 모두 자속 벽 위에 있어야 합니다(각 단자의
+면이 `flux_walls`가 고르는 면에 속함): 전류는 루프를 닫는 완전 도체로 들어오고 나갑니다. `em.magnetostatics3d`에서
+그 전류 밀도는 `galerkin.magnetostatics3d.conduction_current_density`의 직류 전도 전류(영역 안 균일 전도도)이고,
+`em.eddy_current3d`에서는 같은 면 사이로 구동하는 galerkin `Conductor`로, 전류가 표피 효과와 근접 효과로 다시
+분포합니다. 영역은 특징 id로, 단자는 `rod.bottom`, `rod.top`(도메인의 z 평면 위에 놓인 특징 자신의 면) 같은 경계
+이름으로 씁니다.
+
+## B-H 곡선
+
+```json
+"bh_model": {"type": "frohlich", "initial_relative_permeability": 1000, "saturation_flux_density": "1.5 T"}
+"bh_model": {"type": "table", "magnetic_flux_density": {"unit": "T", "values": [0, 0.2, ...]},
+             "magnetic_field": {"unit": "A/m", "values": [0, 87.3, ...]}}
+```
+
+- `frohlich`: galerkin `FrohlichBH`, B = μ0 H + H / (a + b H), a = 1/(μ0 (μi − 1)), b = 1/B_s: 초기 기울기 μ0 μi, 철의
+  분극은 B_s에서 포화하고 기울기는 μ0으로 갑니다.
+- `table`: galerkin `BHCurve`, H(B)는 표의 모양 보존 PCHIP 보간입니다. 표는 (0, 0)에서 시작하고, 엄격히 증가하는 점이
+  3개 이상이며, 마지막 구간의 기울기가 μ0보다 작지 않아야 합니다. 마지막 점 너머의 기울기는 μ0입니다.
+
+비선형 문서는 galerkin의 Newton 반복(에너지에 대한 Armijo 선 탐색)으로 여기(excitation) 하나에 대해 풀므로, 포트를
+정확히 하나 받습니다. 결과에는 인덕턴스 행렬이 없습니다: 요약은 에너지, 공에너지, 포트의 쇄교 자속, Newton
+기록(`newton`: 반복 수, 상대 잔차, 상대 보정)을 줍니다. `magnetic_field()`는 곡선마다의 H(|B|)를 B 방향으로 계산하며,
+저장 장의 `relative_permeability`는 그때 할선 |B| / (μ0 |H|)입니다.
+
+## 결과
+
+`em.magnetostatics3d-result-v1`과 `em.eddy_current3d-result-v1`, 배치 `magnetic3d-p1-tet-regions-v1`이며,
+`summary.json`, `fields.npz`, `model.json`, `log.txt`로 저장합니다(`joule.steady3d`가 결과를 저장하는 방식). 장은
+사면체에 있습니다(사면체마다 상수).
+
+| 배열 | 형식 | 모양 | 단위 | |
+|---|---|---|---|---|
+| `node_coordinates`, `tetrahedra`, `tetrahedron_regions` | 둘 다 | (N, 3), (T, 4), (T,) | m | 메시 |
+| `relative_permeability` | 둘 다 | (T,) | 1 | B-H 매질에서는 할선 값, 자석에서는 μrec |
+| `current_density` | 정자기 | (T, 3) | A/m² | 원천: 포트 전류의 밀도 |
+| `magnetic_flux_density`, `magnetic_field` | 정자기 | (T, 3) | T, A/m | |
+| `electrical_conductivity` | 와전류 | (T,) | S/m | |
+| `current_density` | 와전류 | (T, 3) 복소 | A/m² | 포트 전류에서의 σE, exp(−iωt)(다발 코일 전류 제외) |
+| `magnetic_flux_density` | 와전류 | (T, 3) 복소 | T | exp(−iωt) |
+| `joule_power_density` | 와전류 | (T,) | W/m³ | 시간 평균 손실 ½σ\|E\|², galerkin `induction_loss_density_3d` |
+
+정자기 요약은 자기 에너지(와 공에너지), 포트마다의 쇄교 자속, 포트가 있는 선형 문서에서는 쇄교 꼴
+b_i · a_j / (I_i I_j)와 에너지 꼴의 인덕턴스 행렬을 더합니다. 와전류 요약은 주파수, 임피던스 행렬(re와 im,
+exp(−iωt): R − iωL), 풀이의 Z = R + jωL에서 얻은 저항·인덕턴스 행렬 R = Re Z와 L, 전체와 영역마다의 유도 전력, 포트마다의
+R과 L을 더합니다.
+
+## 검증
+
+기준은 구현 전(2026-12-20)에 등록했습니다. 시험: `tests/simcase/test_em_magnetic3d.py`. 기준값은 시험 안에서 NumPy와
+SciPy만으로 쓰며, EC1의 손실은 `tests/simcase/induction3d_reference.py`의 닫힌 꼴을 씁니다. 형상은 예제의 것입니다:
+높이 h = 0.5 mm의 z 방향 동심 원통(막대 a = 1 mm, 틈 b = 1.5 mm까지, 권선 c = 2 mm까지, 껍질 R = 3 mm까지), 높이 전체에
+걸친 솔레노이드(따로 적지 않으면 n = 2000회/m, I = 10 A)라서 장은 무한 솔레노이드의 것입니다. 메시 셋은
+`element_size` 0.5, 0.354, 0.25 mm(L0, L1, L2)입니다. τ(r)는 권선 경사이고 ∫τ²는 2π∫_b^c τ² r dr를 뜻합니다.
+
+| | 검사 | 기준 | L0, L1, L2(차수) |
+|---|---|---|---|
+| MS1 | 공심: L을 μ0 n² h [πb² + ∫τ²]와 비교 | L2에서 ≤ 1e-2, 감소, 차수 ≥ 1.0 | 3.52e-2, 1.54e-2, 8.76e-3(2.01) |
+| MS1 | r < b에서 B_z를 μ0 n I와 비교, 부피 상대 L2 | L2에서 ≤ 2e-2 | 7.5e-4 |
+| MS2 | 철 막대 μr = 100: L을 μ0 n² h [μr πa² + π(b² − a²) + ∫τ²]와 비교 | L2에서 ≤ 1e-2, 감소 | 2.02e-2, 9.06e-3, 5.08e-3 |
+| MS2 | 막대의 B_z를 μ0 μr n I와 비교 | L2에서 ≤ 2e-2 | 4.8e-3 |
+| MS3 | Frohlich 막대(μi 1000, B_s 1.5 T), H0 = 2e4 A/m: B_z를 B(H0) = 1.4406 T와 비교 | L2에서 ≤ 2e-2, 감소 | 8.97e-3, 6.88e-3, 3.96e-3 |
+| MS3 | 에너지를 ∫_0^B(H0) H dB · πa²h(구적) + 공기 부분과 비교 | L2에서 ≤ 2e-2 | 2.36e-2, 1.07e-2, 5.85e-3 |
+| MS3b | H0 = 0.01 A/m, 선형 막대 μr = μi와 비교 | ≤ 1e-4 | 8.4e-6(에너지는 선형보다 1.1e-5 작음) |
+| MS3c | 같은 법칙의 12점 표(B = 0, 0.2 … 2.0, 2.4 T): B_z를 PCHIP(B) = H0인 B = 1.4353 T와 비교 | L2에서 ≤ 2e-2, 감소 | 8.88e-3, 6.88e-3, 3.92e-3 |
+| MS3d | H0 = 2e5 A/m: B_z를 B(H0) = 1.7424 T와 비교 | L2에서 ≤ 2e-2 | 3.0e-3 |
+| MS3d | 쇄교 자속을 n h [B(H0) πa² + μ0 n I (π(b² − a²) + ∫τ²)]와 비교 | L2에서 ≤ 2e-2 | 6.1e-3 |
+| MS6 | 자석 막대(z 방향 B_r 1.2 T, μrec 1.05), 포트 없음: B_z를 B_r와 비교 | L2에서 ≤ 2e-2 | 2.7e-3 |
+| MS6 | 같은 막대를 10 A 솔레노이드 안에: B_r + μ0 μrec n I와 비교 | L2에서 ≤ 2e-2 | 2.7e-3 |
+| MS4 | 직류 동축 선로(막대 단자, 벽 z0, z1, 껍질): L을 μ0 h/(2π) [ln(R/a) + 1/4]와 비교 | L2에서 ≤ 1e-2, 감소, 차수 ≥ 1.0 | 7.21e-3, 3.68e-3, 2.20e-3(1.71) |
+| MS5 | 에너지를 ½ Σ L_ij I_i I_j와, L의 쇄교 꼴을 에너지 꼴과 비교(L2의 MS1, MS2, MS4) | ≤ 1e-10 | ≤ 5.4e-13 |
+
+Newton(L2의 MS3부터 MS3d): 반복 7, 2, 7, 5회, 최종 상대 잔차 1.1e-16, 1.6e-16, 1.5e-16, 1.5e-16.
+L0의 MS3는 이 사례가 그 메시에서 멈춘 뒤 더한 galerkin 선 탐색의 반올림 규칙이 있어야 수렴합니다(8회,
+[3D 정자기](../galerkin/magnetostatics_3d.md)); 그 전에는 엔진이 그 메시를 거부했습니다.
+
+| | 검사 | 기준 | δ/a = 1: L0, L1, L2 | δ/a = 0.5: L0, L1, L2 |
+|---|---|---|---|---|
+| EC1 | 솔레노이드 안 막대(σ 5.8e7 S/m; 막대 요소 δ/2, δ/2.83, δ/4): 전체 손실을 Lommel 닫힌 꼴과 비교 | L2에서 ≤ 1e-2, 감소 | 2.66e-2, 1.11e-2, 6.08e-3 | 1.57e-2, 1.01e-2, 5.42e-3 |
+| EC1 | 코일 R을 Z = jωμ0 n² h [π(b² − a²) + ∫τ² + πa² 2J1(ka)/(ka J0(ka))]의 실수부와 비교 | L2에서 ≤ 2e-2, 감소 | 2.66e-2, 1.11e-2, 6.08e-3 | 1.57e-2, 1.01e-2, 5.42e-3 |
+| EC1 | 코일 L을 Im Z / ω와 비교 | L2에서 ≤ 1e-2, 감소 | 3.38e-2, 1.45e-2, 8.30e-3 | 4.05e-2, 1.55e-2, 9.95e-3 |
+
+| | 검사 | 기준 | 측정 |
+|---|---|---|---|
+| EC2 | 유도 가열 예제를 `em.eddy_current3d` 문서로 바꿔 `em.induction_heating3d`와 비교 | 손실 밀도와 유도 전력이 비트 동일 | 동일 |
+| EC3 | a/δ = 2의 동축 선로(막대에만 σ): R과 L을 Z/h = k J0(ka)/(2πaσ J1(ka)) + jωμ0/(2π) ln(R/a)와 비교 | L2에서 ≤ 2e-2, 감소 | R 1.67e-2, 1.08e-2, 6.06e-3; L 8.23e-3, 4.24e-3, 2.69e-3 |
+| I1 | 예제마다, 시험이 자기 권선 장·곡선·벽·단자로 부른 galerkin 호출과 비교; 다시 읽은 메시에서도 | B, A(또는 E), 에너지(또는 임피던스)의 SHA-256 같음 | 같음 |
+| I2 | 같은 문서를 m 단위로 | ≤ 1e-10 | 충족 |
+| I3 | 솔레노이드 도우미를 `simcase.coils3d`로 옮긴 뒤의 유도 가열 시험 | 변화 없음 | 유도 가열 예제 SHA 같음; 그 시험 통과 |
+| — | 이름과 값에 따른 거부, 오류 진단은 하나씩 | 코드와 경로 | 충족 |
+| — | `simcase explain`이 코일·도체·B-H 값을 SI 값으로 나열; `simcase fix`가 `"10A"`, `"1.5T"`를 `"10 A"`, `"1.5 T"`로 고치고 고친 문서가 비트 동일하게 풀림 | | 충족 |
+
+같은 시험이 Haswell과 SkylakeX OpenBLAS 커널(스레드 하나)에서도 통과합니다.
+
+## 한계
+
+- 선형 영구 자석만; 자석과 B-H 곡선을 함께 쓰지 않습니다(엔진이 거부). 비선형 와전류와 히스테리시스는 없습니다.
+- 비선형 문서는 포트 하나만 받고 인덕턴스 행렬이 없습니다(증분·할선 인덕턴스를 계산하지 않음).
+- z에 평행한 축의 다발 솔레노이드와, 자속 벽 단자 사이의 고체 도체만 받습니다. 포트는 모두 같은 위상의 실수 전류
+  진폭으로 구동합니다. 전압 구동, 벽에 건 장, 자기력·토크는 없습니다.
+- 최저차 Nédélec 사면체만; 장은 요소마다 1차로 수렴하고 에너지와 포트 값은 더 빨리 수렴합니다. 곡면은 표본화되므로,
+  측정한 차수에는 원통의 면 오차가 들어 있습니다.
+- **이 층에 대한 독립 도구의 저장값은 없습니다.** 엔진 페이지는 각자의 비교를 기록하고, 이 페이지는 문서 층을 닫힌
+  꼴과 직접 엔진 호출로 검사합니다.

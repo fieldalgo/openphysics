@@ -278,3 +278,6 @@ EXAMPLES.update(induction_rod_in_solenoid=INDUCTION_ROD_IN_SOLENOID)
 from .piezoelectric_dynamic3d_examples import PIEZO_THICKNESS_ADMITTANCE, PIEZO_THICKNESS_RESONATOR
 EXAMPLES.update(piezo_thickness_resonator=PIEZO_THICKNESS_RESONATOR,
                 piezo_thickness_admittance=PIEZO_THICKNESS_ADMITTANCE)
+from .em_magnetic3d_examples import EDDY_CURRENT_COAXIAL_LINE, MAGNETOSTATICS_IRON_ROD_IN_SOLENOID
+EXAMPLES.update(magnetostatics_iron_rod_in_solenoid=MAGNETOSTATICS_IRON_ROD_IN_SOLENOID,
+                eddy_current_coaxial_line=EDDY_CURRENT_COAXIAL_LINE)
