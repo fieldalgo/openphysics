@@ -58,6 +58,8 @@ _CFL_GROWTH = 5.0               # at most this factor per step (switched evoluti
 _REJECT = 10.0                  # a step that raises the residual by more than this is undone
 _STEP = 1e-30                   # the complex step
 _DEBUG = False
+_TAU_ALTITUDE = False
+_RAMP = False
 _DUMP = None
 
 
@@ -262,6 +264,7 @@ class _Problem:
         tri_nodes = nodes[self.t]
         longest = np.max(np.linalg.norm(tri_nodes - np.roll(tri_nodes, 1, axis=1), axis=2), axis=1)
         self.h_min = 2 * area / longest                                     # the smallest altitude
+        self.h_tau = self.h_min if _TAU_ALTITUDE else self.h
         self.area = area
         self._exterior()
         # wall distance at the quadrature points and the dofs
@@ -388,7 +391,7 @@ class _Problem:
     def tau(self, w, nu_eff):
         proj = np.einsum("tqc,tac->tqa", w, self.lam_grad)
         size = np.where(np.real(proj) >= 0, proj, -proj).sum(axis=2)        # 2 |u| / h_u
-        return ((size ** 2 + (4 * nu_eff / self.h[:, None] ** 2) ** 2)) ** -0.5
+        return ((size ** 2 + (4 * nu_eff / self.h_tau[:, None] ** 2) ** 2)) ** -0.5
 
     def residual(self, L, magnitude=False, stokes=False):
         """Element residuals (T, 21) for local unknowns L (T, 21), real or complex; with ``magnitude`` also the
@@ -670,11 +673,17 @@ def solve_rans_spalart_allmaras_2d(mesh, *, mass_density, dynamic_viscosity, wal
         else:
             history.append(res)
             if previous is not None:
-                cfl = min(_CFL_MAX, cfl * min(max(previous / control, 0.1), _CFL_GROWTH))
+                if _RAMP:
+                    cfl = min(_CFL_MAX, cfl * (_CFL_GROWTH if control < previous else (1.2 if control < 2 * previous
+                                                                                         else 0.5)))
+                else:
+                    cfl = min(_CFL_MAX, cfl * min(max(previous / control, 0.1), _CFL_GROWTH))
             previous, saved = control, x.copy()
         if _DEBUG:
             print(f"step {step} res {res:.3e} control {control:.3e} cfl {cfl:.3e} nt [{x[2 * n2 + n1:base].min():.3e}, "
                   f"{x[2 * n2 + n1:base].max():.3e}]", flush=True)
+        if _DUMP is not None:
+            np.save(_DUMP, x)
         if res <= _TOLERANCE:
             break
         if step == max_steps:
