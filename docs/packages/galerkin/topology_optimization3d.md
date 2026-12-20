@@ -89,7 +89,7 @@ holds the registration and the results. Every criterion is a number. "Kuhn box" 
 | Q6c | The same: converges to a design change ≤ 1e-2 within 300 updates | 300 updates | not converged: smallest change 0.0136 (update 235), 0.0150 at 300 | **registered, not met** |
 | Q6d | The same: filtered density of the top and bottom quarters minus the middle half at the clamped end | ≥ 0.2 | 0.543 (x ≤ L/8); 0.566 (x ≤ L/4) | met |
 | Q7 | Slab 3 × 1 × 0.05 m, one cube through the thickness (60 × 20 × 1), ν = 0, u_z = 0 everywhere, the 2D half MBB beam's supports and load: against the 2D function times t | optimized ≤ 5e-2; uniform ≤ 1e-2 | 6.6e-3; 5.2e-4 | met |
-| Q8 | Q6 on 48 × 16 × 8 against 24 × 8 × 4 (r fixed) | compliance ≤ 5e-2; mean abs cube-density difference ≤ 0.10 | Q8_RESULT | Q8_VERDICT |
+| Q8 | Q6 on 48 × 16 × 8 against 24 × 8 × 4 (r fixed) | compliance ≤ 5e-2; mean abs cube-density difference ≤ 0.10 | 1.01e-1; 0.060; neither mesh converged within 300 updates (fine: smallest change 0.0162) | **compliance part registered, not met**; density met |
 | Q9 | Q6 twice in one process and once in a new process | bit-identical | identical | met |
 | Q10 | Refusals by name: nonzero supports, fractions outside (0, 1), radius ≤ 0, p < 1, text values, a design of the wrong length, a load on no free displacement, a mesh of the other dimension | refused | refused | met |
 
@@ -102,6 +102,7 @@ Post hoc findings, from after the first run (verdicts unchanged):
 - **Q6c and the Q7 slab.** The design change of the cantilever was still about 0.015 after 300 updates,
   while the compliance changed by 5.6e-4 relative over the last 50. The Q7 slab also stopped at its iteration
   limit, while the 2D beam converged in 262 updates.
+- **Q8.** Neither mesh converged, so the compliance difference compares two unconverged designs.
 - **Q4 generator order.** The scikit-fem generator was written after the engine, against the registered
   "before". It imports nothing from openphysics.
 
@@ -110,7 +111,7 @@ about 24 s (0.08 s per update).
 
 Where each criterion runs:
 - `tests/galerkin/test_topology_optimization3d.py` runs Q1–Q3, Q5–Q10, with Q3 on 40 × 10 × 10 and Q8
-  marked slow.
+  marked slow. Q8 takes about 30 min, against the registered 15 min.
 - `test_crosscheck_skfem_topology_optimization3d.py` runs Q4.
 - The scikit-fem generator is
   `tests/galerkin/reference_values/scikit-fem/generate_topology_optimization3d.py`.
