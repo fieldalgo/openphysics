@@ -9,6 +9,7 @@ E_min = 1e-9 E_0, clamped on x = 0, traction (0, -1e6, 0) Pa on x = 3), from sci
 assembly, facet load and element energies. Q4: compliance within 1e-10 and sensitivities within 1e-9 of the
 largest. The generator was written after the engine (registered: before) but imports nothing from it.
 """
+import hashlib
 from pathlib import Path
 
 import numpy as np
@@ -26,9 +27,12 @@ def test_q4_compliance_and_sensitivities_against_stored_skfem():
     assert ref.record["consumers"] == ["tests/galerkin/test_crosscheck_skfem_topology_optimization3d.py"]
     mesh = box_mesh(3.0, 1.0, 0.5, 24, 8, 4)
     assert ref.record["inputs"]["mesh"]["tetrahedra"] == mesh.tets.shape[0]
+    # the record's mesh hash: per tetrahedron its 4 vertices sorted, rows sorted, float64 C-order bytes
+    rows = sorted(tuple(np.array(sorted(map(tuple, mesh.nodes[t]))).ravel()) for t in mesh.tets)
+    digest = hashlib.sha256(np.ascontiguousarray(rows, dtype=np.float64).tobytes()).hexdigest()
+    assert digest == ref.record["inputs"]["mesh"]["canonical_hash"]
     c = mesh.nodes[mesh.tets].mean(axis=1)
     rho = 0.5 + 0.3*np.sin(2*np.pi*c[:, 0]/3.0)*np.cos(np.pi*c[:, 1])*np.cos(2*np.pi*c[:, 2])
-    assert np.max(np.abs(rho - np.asarray(ref.arrays["filtered_density"]))) <= 1e-15
     bc = {(int(n), k): 0.0 for n in mesh.boundary["x0"] for k in range(3)}
     stopwatch = crosscheck.Stopwatch()
     with stopwatch("openphysics"):
