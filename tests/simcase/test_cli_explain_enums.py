@@ -10,8 +10,9 @@ Pre-registered checks (2026-12-20, fixed before implementation; never loosened):
 - X2: no quantity or default row changes. explain_base_rows.json holds, per shipped format 0.3 example, the row
   count and the SHA-256 of the rows (JSON, keys sorted) that ``explain --json`` printed at main 79eed8ce5, before
   this change (made once from that commit). Here the rows without the enum rows must give the same count and digest.
-  Three examples raise a TypeError (a complex material value) in ``explain --json`` at that commit; the file records
-  the error, and they are checked to raise it still (a known limit, not changed here).
+  Three examples raised a TypeError (a complex material value) in ``explain --json`` at that commit; the file records
+  the error. Integration change: the complex-value fix of the same batch writes such a value as {"re", "im"}, so these
+  three now succeed, with that form and with their enum rows.
 """
 import contextlib
 import hashlib
@@ -62,12 +63,28 @@ def test_x1_the_enum_inputs_are_rows_with_their_value_as_written(tmp_path):
     assert "physics.stretch.supports.z0: roller" in text.splitlines()
 
 
+def _has_complex(value):
+    if isinstance(value, dict):
+        return set(value) == {"re", "im"} or any(_has_complex(v) for v in value.values())
+    if isinstance(value, list):
+        return any(_has_complex(v) for v in value)
+    return False
+
+
 @pytest.mark.parametrize("name", sorted(BASE))
 def test_x2_no_quantity_or_default_row_changes(name):
     base = BASE[name]
     if "error" in base:
-        with pytest.raises(TypeError, match="complex"):
-            explain(EXAMPLES / name, "--json")
+        # integration (2026-12-20): explain --json raised this TypeError at main 79eed8ce5 (the record keeps it); the
+        # complex-value fix of the same batch writes a complex value as {"re", "im"}, so it now succeeds
+        code, out = explain(EXAMPLES / name, "--json")
+        rows = json.loads(out)
+        assert code == 0 and rows
+        complex_values = [r for r in rows if _has_complex(r.get("value"))]
+        assert complex_values, "no complex value written as {re, im}"
+        enums = [r for r in rows if r.get("kind") == "enum"]
+        assert any(r["path"].startswith("physics.") and r["path"].endswith(".type") for r in enums)
+        assert all(r["value"] == r["authored"] and r["default"] is False for r in enums)
         return
     code, out = explain(EXAMPLES / name, "--json")
     rows = [r for r in json.loads(out) if r.get("kind") != "enum"]
