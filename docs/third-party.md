@@ -173,9 +173,11 @@ own MIT license. `pyyaml` statically includes libyaml (MIT).
 `simcase[mcp]` holds the dependencies of the [simcase MCP server](packages/simcase/mcp_server.md). The SDK it installs also
 brings an HTTP stack (`httpx2`, `sse-starlette`, `pyjwt`, with `starlette` and `uvicorn`
 from the Studio rows above) that the stdio server does not use. CI pins `mcp` 2.3.0 and
-installs the extra only in Linux jobs (source tests and installed-wheel tests); the macOS and Windows jobs do not
-install it. `pywin32` (Windows only) is in the inventory, reviewed by hand from the 311 and
-312 wheels, but no CI job installs it, so the automated check does not cover it. Its wheel
+installs it with the validation pins: in the Linux jobs (source tests and installed-wheel tests) and in the
+report-only Platform tests on macOS and Windows, which also run the MCP server's tests on their own. On
+Windows the pins add `pywin32` 312 (required by `mcp`) and `pywin32-ctypes` 0.2.3 (required by `keyring`).
+`pywin32` is in the inventory, reviewed by hand from the 311 and 312 wheels; the license check sees it only in
+the Platform tests' report-only license step. Its wheel
 also carries `adodbapi`, a pure-Python package under LGPL-2.1-or-later that neither
 OpenPhysics nor the MCP SDK imports.
 
@@ -248,6 +250,7 @@ which are Apache-2.0 packages of this repository.
 | `cffi` | cryptography | MIT-0 |
 | `cryptography` | secretstorage | Apache-2.0 OR BSD-3-Clause |
 | `secretstorage`, `pycparser` | keyring, cffi | BSD-3-Clause |
+| `pywin32-ctypes` | keyring (Windows only) | BSD-3-Clause |
 
 pip vendors a copy of certifi's CA bundle (MPL-2.0), used unmodified. pip and
 setuptools also ship Windows launcher executables, and cryptography, cffi and

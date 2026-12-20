@@ -1257,6 +1257,16 @@ stopped at 90 minutes; the JUnit file of each part goes to the
 `platform-tests-<os>-<k>-of-8` artifact and `pip freeze` to the step summary. It
 opens no issue. A failure is a report to read, not a verdict on the commit.
 
+Part 1 of each platform adds two report-only steps (a failure marks the step, not the job). The
+first runs the simcase MCP server's tests (`tests/simcase/test_mcp_server.py`) on their own, with
+their JUnit file in `mcp-server.xml`; the pins hold the MCP SDK, and on Windows `pywin32` and
+`pywin32-ctypes` (pinned with `sys_platform == "win32"`, so Linux and macOS install exactly what they
+did before). The second runs `tools/check_licenses.py` on this environment, the only audit of
+`pywin32` and `pywin32-ctypes`, and `tools/license_report_summary.py` writes its errors to the step
+summary in two groups: the native files of torch, jaxlib, ml-dtypes and pandas, which have not been
+reviewed for macOS and Windows, appear as "known, not reviewed off Linux (pending decision)"; any
+other error is new.
+
 Until a run of it has been read, the full suite on macOS and Windows stays
 **unverified**: what is verified there is the installed acceptance of
 `platform-install.yml` only. The slow studies, the preflight groups, the

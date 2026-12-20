@@ -151,9 +151,10 @@ crate를 정적으로 링크하며, 휠에는 자기 MIT 라이선스만 들어 
 
 `simcase[mcp]`는 [simcase MCP 서버](packages/simcase/mcp_server.md)의 의존성입니다. 이 SDK는 stdio 서버가 쓰지 않는 HTTP 묶음
 (`httpx2`, `sse-starlette`, `pyjwt`, 위 Studio 행의 `starlette`, `uvicorn`)도 함께 설치합니다.
-CI는 `mcp` 2.3.0을 고정하고 Linux 작업(소스 시험과 설치된 휠 시험)에서만 이 extra를 설치합니다. macOS·Windows 작업은
-설치하지 않습니다. `pywin32`(Windows에서만)는 311·312 휠을 손으로 검토해 목록에 넣었지만,
-CI 작업이 설치하지 않으므로 자동 검사는 덮지 않습니다. 그 휠에는 OpenPhysics도 MCP SDK도
+CI는 `mcp` 2.3.0을 고정하고 검증 핀과 함께 설치합니다. Linux 작업(소스 시험과 설치된 휠 시험)과, MCP 서버 시험을 따로도
+돌리는 report-only Platform tests의 macOS·Windows 작업입니다. Windows에서는 핀이 `pywin32` 312(`mcp`가 요구)와
+`pywin32-ctypes` 0.2.3(`keyring`이 요구)을 더합니다. `pywin32`는 311·312 휠을 손으로 검토해 목록에 넣었고, 라이선스 검사는
+Platform tests의 report-only 라이선스 단계에서만 그것을 봅니다. 그 휠에는 OpenPhysics도 MCP SDK도
 가져오지 않는 순수 Python 패키지 `adodbapi`(LGPL-2.1-or-later)도 들어 있습니다.
 
 CI는 `torch`의 CPU 빌드를 `download.pytorch.org/whl/cpu`에서 설치하고, 묶인 라이브러리도 그 휠
@@ -222,6 +223,7 @@ SOFTWARE.
 | `cffi` | cryptography | MIT-0 |
 | `cryptography` | secretstorage | Apache-2.0 OR BSD-3-Clause |
 | `secretstorage`, `pycparser` | keyring, cffi | BSD-3-Clause |
+| `pywin32-ctypes` | keyring(Windows에서만) | BSD-3-Clause |
 
 pip는 certifi의 CA 묶음(MPL-2.0) 사본을 자기 안에 넣어 두고 수정 없이 씁니다. pip와
 setuptools는 Windows 런처 실행 파일도 담고, cryptography·cffi·nh3는 네이티브 코드(OpenSSL,
