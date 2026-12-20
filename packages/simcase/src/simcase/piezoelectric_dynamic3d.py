@@ -48,8 +48,11 @@ RIGID_FRACTION = 1e-6
 #: pairing_status values
 PAIRED, RIGID, AMBIGUOUS = 0, 1, 2
 STATUS_WORDS = {PAIRED: "paired", RIGID: "rigid-body mode", AMBIGUOUS: "pairing ambiguous"}
-NO_DAMPING = ("the piezoelectric solve is lossless (galerkin's piezoelectric engine has no loss model); damping is "
-              "not available yet")
+NO_DAMPING = "the piezoelectric modes are undamped (lossless); damping is not available for them"
+#: the material losses piezoelectric.harmonic3d reads (frequency independent; c^E (1 - i eta), eps^S (1 + i tan delta))
+LOSS_KEYS = ("mechanical_loss_factor", "loss_tangent")
+HARMONIC_DAMPING = ("piezoelectric.harmonic3d is lossless unless materials.<m> gives mechanical_loss_factor or "
+                    "loss_tangent (frequency-independent material losses); viscous damping is not available")
 HARMONIC = "piezoelectric.harmonic3d"
 RESULT_FORMAT_HARMONIC = "piezoelectric.harmonic3d-result-v1"
 FIELD_LAYOUT_HARMONIC = "piezoelectric-harmonic3d-p1-node-tet-regions-v1"
@@ -159,7 +162,10 @@ def _slots_harmonic():
                 q("body_force_density", "body_force_density", ("SL", "TA"), default=None,
                   default_reason="absent: no body force (no value is assumed)")]
     words = f"{HARMONIC} answers at the given frequencies"
-    return _rows(HARMONIC, extra, {"mode_count": f"{words}; mode_count belongs to piezoelectric.modes3d",
+    damping = {key: HARMONIC_DAMPING for key in ("mass_proportional_damping_coefficient",
+                                                 "stiffness_proportional_damping_coefficient", "loss_factor",
+                                                 "damping_ratio", *LOSS_KEYS)}
+    return _rows(HARMONIC, extra, {**damping,"mode_count": f"{words}; mode_count belongs to piezoelectric.modes3d",
                                    "ground_electrodes": f"{words}; give the electrodes' voltages in electric_potential",
                                    "terminal_electrode": f"{words}; give the electrodes' voltages in electric_potential"})
 
@@ -181,7 +187,7 @@ def _overrides(reads):
 
 def _slots():
     return tuple(_slots_modes() + _slots_harmonic()
-                 + _overrides({MODES: list(MATERIAL_KEYS), HARMONIC: list(MATERIAL_KEYS)}))
+                 + _overrides({MODES: list(MATERIAL_KEYS), HARMONIC: list(MATERIAL_KEYS + LOSS_KEYS)}))
 
 
 def _refuse_03(tree):
@@ -230,6 +236,9 @@ def _validate_common(doc, kind):
         pz.material_tensors(doc, mname)
         if not float(materials[mname]["mass_density"]) > 0:
             _refuse(f"{where}.mass_density: must be positive", f"{where}.mass_density", "E-DOMAIN")
+        for key in LOSS_KEYS if kind == HARMONIC else ():
+            if key in materials[mname] and not 0 <= float(materials[mname][key]) <= 1:
+                _refuse(f"{where}.{key}: a loss factor is between 0 and 1", f"{where}.{key}", "E-DOMAIN")
     for boundary in p.get("supports") or {}:
         m3._check_name(plan, comp, boundary, f"{path}.supports.{boundary}", "A support")
     if doc.si["study"] != {"type": "single"}:
@@ -433,7 +442,10 @@ def harmonic_inputs(doc, mesh, built):
         traction[tags[key]] = t
     charge = {tags[b]: float(v) for b, v in (p.get("surface_charge_density") or {}).items()}
     body = p.get("body_force_density")
+    table, materials = t3._region_materials(doc, mesh), doc.si["materials"]
+    losses = {key: {r: float(materials[mat].get(key, 0.0)) for r, mat in table.items()} for key in LOSS_KEYS}
     kwargs = {**material_inputs(doc, mesh),
+              **{key: value for key, value in losses.items() if any(v > 0 for v in value.values())},
               "frequency": np.array(harmonic_frequencies(p), dtype=float), "electrodes": electrodes,
               "prescribed_displacement": _support_values(doc, mesh, built, tags) or None,
               "traction": traction or None, "surface_charge_density": charge or None,
