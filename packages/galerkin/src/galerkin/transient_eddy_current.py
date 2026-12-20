@@ -193,6 +193,13 @@ def _held(mesh, walls_at, t, axisymmetric, dofs):
     return np.array([held.get(int(i), 0.0) for i in dofs])
 
 
+def _refuse_live(**values):
+    for name, value in values.items():
+        items = value.values() if isinstance(value, Mapping) else (value,)
+        if any(is_live(v) for v in items):
+            raise TypeError(f"{name}: galerkin.transient_eddy_current takes NumPy values only")
+
+
 def _check_text(**values):
     for name, value in values.items():
         if value is not None and not callable(value) and not isinstance(value, Mapping):
@@ -257,14 +264,14 @@ def solve_transient_eddy_current(mesh, *, time, electrical_conductivity, conduct
     _check_text(time=time, electrical_conductivity=electrical_conductivity, relative_permeability=relative_permeability,
                 current=current, electric_field=electric_field,
                 prescribed_magnetic_vector_potential=prescribed_magnetic_vector_potential)
-    _planar._refuse_live(electrical_conductivity=electrical_conductivity, relative_permeability=relative_permeability)
+    _refuse_live(electrical_conductivity=electrical_conductivity, relative_permeability=relative_permeability)
     t, dt = _times(time)
     scheme = _scheme(time_integration)
     zero, walls_at = _walls(prescribed_magnetic_vector_potential)
     if zero is None:
         raise ValueError("a return path is required: flux walls (prescribed_magnetic_vector_potential); the return "
                          "conductor (ground) is not offered by the transient solver")
-    problem = _planar._Problem(mesh, electrical_conductivity, relative_permeability, conductors, zero, None)
+    problem = _planar.Problem(mesh, electrical_conductivity, relative_permeability, conductors, zero, None)
     names = problem.names
     kinds, signals = _sources(names, current, electric_field, "electric_field")
     driven = [k for k, kind in enumerate(kinds) if kind == "current"]       # e_k unknown
@@ -357,7 +364,7 @@ def solve_transient_axisymmetric_eddy_current(mesh, *, time, electrical_conducti
     t, dt = _times(time)
     scheme = _scheme(time_integration)
     zero, walls_at = _walls(prescribed_magnetic_vector_potential)
-    problem = _axisymmetric._Problem(mesh, electrical_conductivity, relative_permeability, coils, zero)
+    problem = _axisymmetric.Problem(mesh, electrical_conductivity, relative_permeability, coils, zero)
     names = problem.names
     kinds, signals = _sources(names, current, electric_potential, "electric_potential")
     ohms = np.full(len(names), np.nan)

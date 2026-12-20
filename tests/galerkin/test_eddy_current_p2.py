@@ -130,7 +130,7 @@ def test_reference_bessel_ratio_against_scipy(record_property):
 # -- the solves ------------------------------------------------------------------------------------
 
 def problem(mesh, order, curved_edges, conductor="core", wall="outer"):
-    return ec._Problem(mesh, SIGMA, 1.0, {conductor: conductor}, {wall: 0.0}, None, order, curved_edges)
+    return ec.Problem(mesh, SIGMA, 1.0, {conductor: conductor}, {wall: 0.0}, None, order, curved_edges)
 
 
 def impedance(pr, f):
