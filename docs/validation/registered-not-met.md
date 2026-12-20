@@ -1033,10 +1033,10 @@ workflow and fails when this page and the documentation disagree in either direc
 
 ### [overview.md](../packages/meshloom/overview.md)
 
-- **Item** ([Curved surfaces to a chord height](../packages/meshloom/overview.md#curved-surfaces-to-a-chord-height)): - **Registered, not met: the quality floors.** The registered floors were a smallest dihedral angle of at least 15.0°, a smallest q of at least 0.30 and a mean q of at least 0.80 in every mesh. The mean q is 0.763 to 0.778 in all 12 meshes (below 0.80); the smallest angle is below 15° on the torus at all four chord heights (14.0°, 11.7°, 3.2°, 14.4°); the smallest q is below 0.30 on S at 0.0005 (0.267) and on R at 0.001 and 0.0005 (0.062, 0.297). The worst tetrahedra have two vertices on the curved surface, which the mesher may not move; the tetrahedra touching the finer surface have a mean q of 0.72 to 0.75. Without the grading field the quality is about the same (smallest angle 3.2° to 20.6°, mean q 0.751 to 0.777). Gmsh on the same shapes (below) has a mean q of 0.768 to 0.795.
-  - **Cause:** "The worst tetrahedra have two vertices on the curved surface, which the mesher may not move; the tetrahedra touching the finer surface have a mean q of 0.72 to 0.75."
-  - **Next action:** not documented
-  - **Impact:** meshloom — tetrahedral meshing with an exact-arithmetic compiled kernel: not established: "smallest dihedral angle of at least 15.0°, a smallest q of at least 0.30 and a mean q of at least 0.80 in every mesh"
+- **Item** ([Curved surfaces to a chord height](../packages/meshloom/overview.md#curved-surfaces-to-a-chord-height)): - **Registered, not met: the smallest q on R at 0.001.** The registered floor was a smallest q of at least 0.30 in every mesh. R at 0.001 has one tetrahedron at q 0.278 (the other 11 meshes 0.321 to 0.497). Cause: it has two vertices on the locked torus surface and edges in a ratio of 2.4, and the smoothing and flip passes do not lift it. Next action: a kernel pass that moves the free vertices of tetrahedra below the floors (0.341 measured on this mesh). Impact: the mesh is valid, with one tetrahedron below the plan's V9 floor on q.
+  - **Cause:** "it has two vertices on the locked torus surface and edges in a ratio of 2.4, and the smoothing and flip passes do not lift it"
+  - **Next action:** "a kernel pass that moves the free vertices of tetrahedra below the floors (0.341 measured on this mesh)"
+  - **Impact:** meshloom — tetrahedral meshing with an exact-arithmetic compiled kernel: not established: "the mesh is valid, with one tetrahedron below the plan's V9 floor on q"
 
 ## simcase
 

@@ -24,9 +24,12 @@ curved surface and its triangles. The surface is then sampled with the smallest 
 scheme (sphere frequency, points per ring, torus ring counts) whose *measured* deviation (the
 largest distance from the surface to a triangle's centroid or edge midpoint) is at most
 ``chord_height``, never coarser than ``h`` gives. When that makes the surface edge ``s`` finer
-than ``h``, the builder also returns ``h_field``, ``min(h, s + GRADING * d)`` with ``d`` the
-distance to the nearest of its curved surfaces, so the interior grades from the surface to
-``h``. Without ``chord_height`` the output is the same as before, bit for bit.
+than ``h``, the builder also returns ``h_field``,
+``min(h, CIRCUMRADIUS_PER_EDGE * s + GRADING * d)`` with ``d`` the distance to the nearest of
+its curved surfaces, so the interior grades from the surface to ``h``. The mesher bounds a
+tetrahedron's circumradius by the size, and a regular tetrahedron of edge ``s`` has
+circumradius ``sqrt(6)/4 * s``; the factor makes the tetrahedra next to the surface about as
+large as its triangles. Without ``chord_height`` the output is the same as before, bit for bit.
 """
 
 from __future__ import annotations
@@ -39,8 +42,17 @@ import numpy as np
 #: baseline's MeshSizeMax = h gives its surface mesher)
 SURFACE_EDGE = 1.0
 
-#: growth of the size away from a chord-height surface: h_field = min(h, s + GRADING * d)
+#: growth of the size away from a chord-height surface:
+#: h_field = min(h, CIRCUMRADIUS_PER_EDGE * s + GRADING * d)
 GRADING = 0.3
+
+#: circumradius over edge of a regular tetrahedron: the size (a circumradius bound in the
+#: mesher) that gives tetrahedra of edge s next to a surface of edge s
+CIRCUMRADIUS_PER_EDGE = math.sqrt(6.0) / 4.0
+
+#: tube-circle spacing over tube-point spacing of a chord-height torus at its centre circle: the
+#: height of an equilateral triangle over its side, so the surface triangles are about equilateral
+TORUS_RING_SPACING = math.sqrt(3.0) / 2.0
 
 #: the most points one curved surface may get from a chord height (refused above, before meshing)
 MAX_SURFACE_POINTS = 2_000_000
@@ -130,8 +142,8 @@ def _torus_distance(center, major, minor):
 
 
 class _Graded:
-    """h_field of a chord-height builder: min(h, s + GRADING * d(x)), d the distance to the nearest
-    curved surface (closed form)."""
+    """h_field of a chord-height builder: min(h, CIRCUMRADIUS_PER_EDGE * s + GRADING * d(x)), d the
+    distance to the nearest curved surface (closed form)."""
 
     def __init__(self, h, surface_edge, distances):
         self.h, self.surface_edge, self.distances = float(h), float(surface_edge), list(distances)
@@ -139,7 +151,7 @@ class _Graded:
     def __call__(self, x):
         x = np.asarray(x, dtype=float)
         d = np.min([f(x) for f in self.distances], axis=0)
-        return np.minimum(self.h, self.surface_edge + GRADING * d)
+        return np.minimum(self.h, CIRCUMRADIUS_PER_EDGE * self.surface_edge + GRADING * d)
 
 
 def _longest_edge(xyz, tris):
@@ -555,7 +567,9 @@ def cylinder_side(center_xy, radius, z_levels, h=None, *, segments=None, chord_h
 def _torus_counts(major, minor, h, chord_height):
     """(points around the axis, points around the tube), each a multiple of 8: from ``h`` (chords of about
     ``SURFACE_EDGE * h`` on the outer equator and on the tube), raised one step of 8 at a time in the
-    direction whose measured deviation exceeds ``chord_height``."""
+    direction whose measured deviation exceeds ``chord_height``. With ``chord_height`` the count around
+    the axis is also at least ``k_v * major / (minor * TORUS_RING_SPACING)`` (in steps of 8), so the
+    surface triangles are about equilateral at the centre circle instead of stretched along it."""
     ku = max(1, math.ceil(2 * math.pi * (major + minor) / (8 * SURFACE_EDGE * h)))
     kv = max(1, math.ceil(2 * math.pi * minor / (8 * SURFACE_EDGE * h)))
     if chord_height is None:
@@ -564,6 +578,7 @@ def _torus_counts(major, minor, h, chord_height):
     kv = max(kv, math.ceil(2 * math.pi * minor / (8 * _chord_for(minor, chord_height))))
     distance = _torus_distance((0.0, 0.0, 0.0), major, minor)
     while True:
+        ku = max(ku, math.ceil(kv * major / (minor * TORUS_RING_SPACING)))
         _check_count(64 * ku * kv, "torus")
         xyz, tris, ring = _torus_surface((0.0, 0.0, 0.0), major, minor, 8 * ku, 8 * kv)
         tri = np.asarray(tris, dtype=np.int64)
