@@ -1007,6 +1007,13 @@
   - **다음 조치:** "`iteration_limit`을 올리거나 `relative_tolerance`를 느슨하게 하고, 수렴은 `compliance_per_depth`로도 판단하십시오."
   - **영향:** 2D 위상 최적화: 최소 순응도: 확립되지 않음: "120 × 40 보에서 T9 미충족"
 
+### [transient_eddy_current.md](../packages/galerkin/transient_eddy_current.md)
+
+- **항목** ([검증](../packages/galerkin/transient_eddy_current.md#검증)): Id: T4; 사례: 축대칭 원기둥 `r < a = 0.01 m`, 자속 계단 `A_phi(a) = B₀a/2`, 0.2 tau에서 `J₁` 급수(2,000항)와 비교; 기준: n_r = 32에서 최대 절점 오차 ≤ `B₀a/2`의 1e-3; 32 → 64 차수 ≥ 1.8; 측정: 3.6e-5, 1.4e-5; **차수 1.36: 등록, 미충족**
+  - **원인:** "축 근처의 원인은 밝히지 못했습니다"
+  - **다음 조치:** 문서에 없음
+  - **영향:** 2D 과도 와전류(시간 영역): 확립되지 않음: "32 → 64 차수 ≥ 1.8"
+
 ### [transient_navier_stokes3d.md](../packages/galerkin/transient_navier_stokes3d.md)
 
 - **항목** ([검증](../packages/galerkin/transient_navier_stokes3d.md#검증)): 사례: 충격 출발 매끈한 덮개 공동, Re 100, 단위 정육면체 `n = 4`, `0.05` 간격 20단계, 독립 scikit-fem 풀이와 비교; 기준: `t = 1`의 속도·꼭짓점 압력이 `1e-10` 안; 측정: 등록 미충족: 대류항을 덜 적분한 첫 독립 실행과 `4.3e-4` / `1.0e-3`. 사후: 같은 도구를 정확한 규칙으로 다시 돌린 값과 `4.0e-14` / `3.8e-14`
