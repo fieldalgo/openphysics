@@ -693,7 +693,37 @@ such as `1.5-3`. A negatively oriented tetrahedron is reordered; other element t
 `C3D8R`, `CHEXA`, 10-node `CTETRA`, ...), `*INCLUDE`, `*PART`, `*INSTANCE` and Nastran `INCLUDE`
 are refused by name. Names must match `[A-Za-z][A-Za-z0-9_]{0,79}` and differ ignoring case.
 The files are meshes, not analysis decks: no materials, properties, loads or boundary conditions.
-Exodus II, MED and CGNS are not offered: meshio needs netCDF4 or h5py for them.
+MED and CGNS are not offered: meshio needs h5py for them. Exodus II is below.
+
+### Exodus II meshes and reading VTU back
+
+`simcase.mesh_formats.write_exodus(mesh, "part.exo", times=..., point_data=..., cell_data=...)` writes a
+`meshine.TetMesh` as Exodus II, with optional scalar nodal and element variables over time, and
+`read_exodus(path)` and `read_exodus_variables(path)` read it back. Each region is a `TETRA` element block
+(named in `eb_names`). `elem_num_map` keeps the mesh's tetrahedron order, and each boundary tag is a side set
+(Exodus TETRA side numbering) and a node set. The file is netCDF-3 (64-bit offset), written and read through
+`scipy.io`, so no extra is needed. A netCDF-4/HDF5 or CDF-5 Exodus file is refused by name; convert it first,
+e.g. with `nccopy -k 64-bit-offset`. The reader also takes classic netCDF-3, combined `coord` coordinates,
+unnamed blocks and side sets (named `block<ID>` and `sideset<ID>`) and `TETRA4`/`TET4` blocks. It reorders a
+negatively oriented tetrahedron and refuses other element types (`HEX8`, `TETRA10`, `WEDGE6`, `TRI3`, ...) and
+2D files by name. Variables are scalars: write a vector as `name_x`, `name_y`, `name_z`. Write → read → write
+gives the same bytes.
+
+The checks against other readers are stored values from VTK 9.5.2's Exodus reader and meshio 5.3.5 with
+netCDF4. VTK reads our files as we do (its coordinates are float32, so they match ours rounded to float32).
+meshio 5.3 pairs node-set names, and the blocks of element variables, with variables in the order they
+appear in the file, not by their number. Our files order variables by size, so meshio gives some node sets
+the wrong names and can attach element values to the wrong block; its node-set contents and coordinates match.
+
+`simcase.export.read_vtu(path)` reads a VTU file with the standard library and NumPy (no extra): the points,
+the cell blocks (the linear types vertex, line, triangle, quad, tetra, hexahedron, wedge and pyramid), the point
+and cell arrays in their stored types, and our `units` and `conventions` FieldData as JSON. It takes ascii,
+inline binary and appended (raw or base64) data, UInt32 or UInt64 headers, zlib compression and either byte
+order, as VTK and ParaView write them. Other `VTKFile` types, several pieces, LZ4 and LZMA compression,
+polygon, polyhedron and quadratic cells, and damaged data are refused by name. Wedges keep VTK's node order;
+meshio's own reader reorders them. `simcase.export.write_vtu(data, path)` writes what `read_vtu` read as
+`export_fields` writes (meshio, zlib, the FieldData block; needs `simcase[export]`), so an export read and
+written again has the same bytes.
 
 ## The browser UI
 

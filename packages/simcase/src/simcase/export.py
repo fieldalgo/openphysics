@@ -124,7 +124,11 @@ collection over one mesh grid (every stored time of a transient heat result or C
 study point of a mode result, else one step at time 0), the data inline as XML through
 ``meshio.xdmf.TimeSeriesWriter`` (float64 with 17 significant digits, so exact), with no HDF5 file
 and no h5py; the ``units`` and ``conventions`` are two ``Information`` elements of the ``Domain``.
-Abaqus and Nastran meshes are in ``simcase.mesh_formats``.
+Abaqus, Nastran and Exodus II meshes are in ``simcase.mesh_formats``.
+
+``read_vtu`` reads a VTU file back (ours, or one VTK or ParaView wrote) with the standard library and numpy,
+and ``write_vtu`` writes what it read as ``export_fields`` writes, so an export read and written again keeps
+its bytes.
 """
 
 import json
@@ -134,7 +138,8 @@ import xml.etree.ElementTree as ET
 
 import numpy as np
 
-__all__ = ["export_fields", "export_time_series", "export_sweep", "export_xdmf", "export_cad_xdmf",
+__all__ = ["export_fields", "export_time_series", "export_sweep", "export_xdmf", "export_cad_xdmf", "VtuData",
+           "read_vtu", "write_vtu",
            "SUPPORTED_LAYOUTS", "RETIRED_LAYOUTS", "NONLINEAR_HEAT_LAYOUTS",
            "inject_field_data", "read_field_data", "CAD_RECORDS", "export_cad_record", "export_cad_time_series",
            "write_cad_msh"]
@@ -1159,3 +1164,281 @@ def write_cad_msh(record, path):
     mesh = TetMesh(nodes=nodes, tetrahedra=tets, regions=regions, region_names=list(field["region_names"]),
                    boundary_faces=faces)
     return write_msh(mesh, path)
+
+
+# ---- VTU read (standard library and numpy) ----------------------------------------------------------------
+
+#: VTK linear cell types read by ``read_vtu``: id -> (meshio name, nodes per cell)
+_VTK_CELLS = {1: ("vertex", 1), 3: ("line", 2), 5: ("triangle", 3), 9: ("quad", 4), 10: ("tetra", 4),
+              12: ("hexahedron", 8), 13: ("wedge", 6), 14: ("pyramid", 5)}
+_VTK_REFUSED = {2: "VTK_POLY_VERTEX", 4: "VTK_POLY_LINE", 6: "VTK_TRIANGLE_STRIP", 7: "VTK_POLYGON", 8: "VTK_PIXEL",
+                11: "VTK_VOXEL", 21: "VTK_QUADRATIC_EDGE", 22: "VTK_QUADRATIC_TRIANGLE", 23: "VTK_QUADRATIC_QUAD",
+                24: "VTK_QUADRATIC_TETRA", 25: "VTK_QUADRATIC_HEXAHEDRON", 26: "VTK_QUADRATIC_WEDGE",
+                27: "VTK_QUADRATIC_PYRAMID", 42: "VTK_POLYHEDRON", 68: "VTK_LAGRANGE_CURVE",
+                69: "VTK_LAGRANGE_TRIANGLE", 71: "VTK_LAGRANGE_TETRAHEDRON"}
+_VTK_TYPES = {"Int8": "i1", "UInt8": "u1", "Int16": "i2", "UInt16": "u2", "Int32": "i4", "UInt32": "u4",
+              "Int64": "i8", "UInt64": "u8", "Float32": "f4", "Float64": "f8"}
+
+
+class VtuData:
+    """A VTU file's mesh and arrays as ``read_vtu`` gives them and ``write_vtu`` takes them.
+
+    ``points`` (N, 3); ``cells`` a list of ``(type, (n, k) array)`` blocks of consecutive cells of one type
+    (meshio's names: vertex, line, triangle, quad, tetra, hexahedron, wedge, pyramid), in file order;
+    ``point_data`` {name: (N,) or (N, c)}; ``cell_data`` {name: [one array per block]}; ``field_data``
+    {name: value}: the ``units`` and ``conventions`` blocks of our exports as their JSON values, any other
+    FieldData array as an array. Arrays keep the numeric type stored in the file, in native byte order; names
+    keep the file order."""
+
+    __slots__ = ("points", "cells", "point_data", "cell_data", "field_data")
+
+    def __init__(self, points, cells, point_data=None, cell_data=None, field_data=None):
+        self.points, self.cells = points, list(cells)
+        self.point_data, self.cell_data = dict(point_data or {}), dict(cell_data or {})
+        self.field_data = dict(field_data or {})
+
+    def __repr__(self):
+        return (f"VtuData(points={len(self.points)}, cells={[(t, len(c)) for t, c in self.cells]}, "
+                f"point_data={list(self.point_data)}, cell_data={list(self.cell_data)}, "
+                f"field_data={list(self.field_data)})")
+
+
+def _vtu_refuse(path, message):
+    raise ValueError(f"read_vtu: {path}: {message}")
+
+
+def read_vtu(path):
+    """Read a VTK XML unstructured grid (``.vtu``) with the standard library and numpy: a ``VtuData``.
+
+    One ``Piece``; ``ascii``, ``binary`` and ``appended`` (``raw`` or ``base64``) arrays; ``UInt32`` or
+    ``UInt64`` headers; no compressor or ``vtkZLibDataCompressor``; ``LittleEndian`` or ``BigEndian``; the
+    linear cell types of ``VtuData``. The ``units`` and ``conventions`` FieldData of our exports come back as
+    JSON values. Refused by name (``ValueError``): another ``VTKFile`` type, several pieces, the LZ4 and
+    LZMA compressors, polygon, polyhedron, quadratic and other cell types, damaged base64 or zlib data,
+    sizes that disagree with ``NumberOfPoints``/``NumberOfCells``, offsets that do not end at the
+    connectivity length and node numbers out of range. Needs no extra (``write_vtu`` needs meshio).
+    """
+    import base64
+    import binascii
+    import zlib
+    path = Path(path)
+    raw = path.read_bytes()
+    appended = b""
+    start = raw.find(b"<AppendedData")
+    if start >= 0:
+        close = raw.find(b">", start)
+        marker = raw.find(b"_", close)
+        end = raw.rfind(b"</AppendedData>")
+        if close < 0 or marker < 0 or end < marker:
+            _vtu_refuse(path, "the AppendedData section is damaged (no '_' marker or no closing tag)")
+        appended = raw[marker + 1:end]
+        raw = raw[:close + 1] + raw[end:]
+        appended_encoding = None
+    try:
+        root = ET.fromstring(raw)
+    except ET.ParseError as error:
+        _vtu_refuse(path, f"not well-formed XML: {error}")
+    if root.tag != "VTKFile":
+        _vtu_refuse(path, f"the root element is {root.tag!r}, not VTKFile")
+    if root.get("type") != "UnstructuredGrid":
+        _vtu_refuse(path, f"VTKFile type {root.get('type')!r} is not read; only UnstructuredGrid (.vtu)")
+    order = {"LittleEndian": "<", "BigEndian": ">"}.get(root.get("byte_order", "LittleEndian"))
+    if order is None:
+        _vtu_refuse(path, f"byte_order {root.get('byte_order')!r} is neither LittleEndian nor BigEndian")
+    header_type = root.get("header_type", "UInt32")
+    if header_type not in ("UInt32", "UInt64"):
+        _vtu_refuse(path, f"header_type {header_type!r} is not UInt32 or UInt64")
+    header = np.dtype(order + _VTK_TYPES[header_type])
+    compressor = root.get("compressor")
+    if compressor not in (None, "", "vtkZLibDataCompressor"):
+        _vtu_refuse(path, f"compressor {compressor} is not supported; only vtkZLibDataCompressor or none")
+    compressed = bool(compressor)
+    if start >= 0:
+        node = root.find("AppendedData")
+        appended_encoding = node.get("encoding", "raw") if node is not None else "raw"
+        if appended_encoding not in ("raw", "base64"):
+            _vtu_refuse(path, f"AppendedData encoding {appended_encoding!r} is neither raw nor base64")
+    grids = root.findall("UnstructuredGrid")
+    pieces = [piece for grid in grids for piece in grid.findall("Piece")]
+    if len(grids) != 1 or len(pieces) != 1:
+        _vtu_refuse(path, f"{len(pieces)} pieces in {len(grids)} grids; only one UnstructuredGrid with one Piece "
+                          f"is read")
+    piece = pieces[0]
+
+    def b64(text, what):
+        try:
+            return base64.b64decode(text, validate=True)
+        except (binascii.Error, ValueError) as error:
+            _vtu_refuse(path, f"{what}: damaged base64 data ({error})")
+
+    def blocks(header_bytes, body, what):
+        """Inflate the zlib blocks described by a compression header."""
+        values = np.frombuffer(header_bytes, dtype=header).astype(np.int64)
+        count, size, last = values[:3]
+        sizes = values[3:3 + count]
+        out, at = [], 0
+        for k, length in enumerate(sizes.tolist()):
+            chunk = body[at:at + length]
+            if len(chunk) != length:
+                _vtu_refuse(path, f"{what}: compressed block {k} is truncated")
+            try:
+                data = zlib.decompress(chunk)
+            except zlib.error as error:
+                _vtu_refuse(path, f"{what}: damaged zlib block {k} ({error})")
+            expected = last if (k == count - 1 and last) else size
+            if len(data) != expected:
+                _vtu_refuse(path, f"{what}: zlib block {k} inflates to {len(data)} bytes, expected {expected}")
+            out.append(data)
+            at += length
+        return b"".join(out)
+
+    def array(element, expected_tuples=None):
+        name = element.get("Name", "")
+        what = f"DataArray {name!r}"
+        kind = element.get("type")
+        if kind not in _VTK_TYPES:
+            _vtu_refuse(path, f"{what} has type {kind!r}; read types are {', '.join(_VTK_TYPES)}")
+        dtype = np.dtype(order + _VTK_TYPES[kind])
+        components = int(element.get("NumberOfComponents", "1"))
+        form = element.get("format", "ascii")
+        if form == "ascii":
+            tokens = (element.text or "").split()
+            try:
+                values = np.array([float(t) if dtype.kind == "f" else int(t) for t in tokens], dtype=dtype.newbyteorder("="))
+            except ValueError as error:
+                _vtu_refuse(path, f"{what}: ascii value that is not a number ({error})")
+        else:
+            if form == "binary":
+                text = "".join((element.text or "").split())
+                if compressed:
+                    first = b64(text[:((3 * header.itemsize + 2) // 3) * 4], what)
+                    count = int(np.frombuffer(first[:header.itemsize], dtype=header)[0])
+                    length = ((3 + count) * header.itemsize + 2) // 3 * 4
+                    payload = blocks(b64(text[:length], what)[:(3 + count) * header.itemsize], b64(text[length:], what),
+                                     what)
+                else:
+                    decoded = b64(text, what)
+                    size = int(np.frombuffer(decoded[:header.itemsize], dtype=header)[0])
+                    payload = decoded[header.itemsize:header.itemsize + size]
+                    if len(payload) != size:
+                        _vtu_refuse(path, f"{what}: the data holds {len(payload)} bytes, the header says {size}")
+            elif form == "appended":
+                if start < 0:
+                    _vtu_refuse(path, f"{what} is appended but the file has no AppendedData")
+                offset = int(element.get("offset", "0"))
+                if appended_encoding == "raw":
+                    body = appended[offset:]
+                    if compressed:
+                        count = int(np.frombuffer(body[:header.itemsize], dtype=header)[0])
+                        size = (3 + count) * header.itemsize
+                        payload = blocks(body[:size], body[size:], what)
+                    else:
+                        size = int(np.frombuffer(body[:header.itemsize], dtype=header)[0])
+                        payload = body[header.itemsize:header.itemsize + size]
+                        if len(payload) != size:
+                            _vtu_refuse(path, f"{what}: appended data ends after {len(payload)} of {size} bytes")
+                else:
+                    text = b"".join(appended[offset:].split()).decode("ascii", "replace")
+                    if compressed:
+                        first = b64(text[:((3 * header.itemsize + 2) // 3) * 4], what)
+                        count = int(np.frombuffer(first[:header.itemsize], dtype=header)[0])
+                        length = ((3 + count) * header.itemsize + 2) // 3 * 4
+                        head = b64(text[:length], what)[:(3 + count) * header.itemsize]
+                        sizes = np.frombuffer(head, dtype=header).astype(np.int64)[3:]
+                        data_length = (int(sizes.sum()) + 2) // 3 * 4
+                        payload = blocks(head, b64(text[length:length + data_length], what), what)
+                    else:
+                        first = b64(text[:((header.itemsize + 2) // 3) * 4], what)
+                        size = int(np.frombuffer(first[:header.itemsize], dtype=header)[0])
+                        length = (header.itemsize + size + 2) // 3 * 4
+                        decoded = b64(text[:length], what)
+                        payload = decoded[header.itemsize:header.itemsize + size]
+            else:
+                _vtu_refuse(path, f"{what} has format {form!r}; read formats are ascii, binary and appended")
+            if len(payload) % dtype.itemsize:
+                _vtu_refuse(path, f"{what}: {len(payload)} bytes is not a whole number of {kind} values")
+            values = np.frombuffer(payload, dtype=dtype).astype(dtype.newbyteorder("="))
+        if len(values) % components:
+            _vtu_refuse(path, f"{what}: {len(values)} values is not a whole number of {components}-component tuples")
+        tuples = len(values) // components
+        if expected_tuples is not None and tuples != expected_tuples:
+            _vtu_refuse(path, f"{what} holds {tuples} tuples, expected {expected_tuples}")
+        return name, (values if components == 1 else values.reshape(tuples, components))
+
+    try:
+        n_points, n_cells = int(piece.get("NumberOfPoints")), int(piece.get("NumberOfCells"))
+    except (TypeError, ValueError):
+        _vtu_refuse(path, "the Piece has no valid NumberOfPoints and NumberOfCells")
+    point_arrays = piece.findall("Points/DataArray")
+    if len(point_arrays) != 1:
+        _vtu_refuse(path, f"expected one Points DataArray, found {len(point_arrays)}")
+    _, points = array(point_arrays[0], n_points)
+    if points.ndim != 2 or points.shape[1] != 3:
+        _vtu_refuse(path, f"Points must have 3 components, got shape {points.shape}")
+    cell_arrays = {a.get("Name"): a for a in piece.findall("Cells/DataArray")}
+    if "faces" in cell_arrays or "faceoffsets" in cell_arrays:
+        _vtu_refuse(path, "polyhedron cells (faces, faceoffsets) are not read")
+    for key in ("connectivity", "offsets", "types"):
+        if key not in cell_arrays:
+            _vtu_refuse(path, f"the Cells have no {key} array")
+    connectivity = array(cell_arrays["connectivity"])[1]
+    offsets = array(cell_arrays["offsets"], n_cells)[1].astype(np.int64)
+    types = array(cell_arrays["types"], n_cells)[1].astype(np.int64)
+    for code in np.unique(types).tolist():
+        if code not in _VTK_CELLS:
+            _vtu_refuse(path, f"cell type {_VTK_REFUSED.get(code, f'VTK cell type {code}')} ({code}) is not read; "
+                              f"read types are the linear {', '.join(n for n, _ in _VTK_CELLS.values())}")
+    sizes = np.array([_VTK_CELLS[t][1] for t in types.tolist()], dtype=np.int64)
+    if n_cells and (not np.array_equal(offsets, np.cumsum(sizes)) or offsets[-1] != len(connectivity)):
+        _vtu_refuse(path, f"offsets do not match the cell types or do not end at the connectivity length "
+                          f"{len(connectivity)}")
+    if len(connectivity) and (connectivity.min() < 0 or connectivity.max() >= n_points):
+        _vtu_refuse(path, f"a cell uses a node number outside 0..{n_points - 1}")
+    cells, bounds = [], []
+    begin = 0
+    for k in range(1, n_cells + 1):
+        if k == n_cells or types[k] != types[begin]:
+            name, width = _VTK_CELLS[int(types[begin])]
+            first = 0 if begin == 0 else offsets[begin - 1]
+            cells.append((name, connectivity[first:offsets[k - 1]].reshape(-1, width)))
+            bounds.append((begin, k))
+            begin = k
+    point_data = dict(array(a, n_points) for a in piece.findall("PointData/DataArray"))
+    cell_data = {}
+    for element in piece.findall("CellData/DataArray"):
+        name, values = array(element, n_cells)
+        cell_data[name] = [values[a:b] for a, b in bounds]
+    field_data = {}
+    for element in root.iter("FieldData"):
+        for item in element.findall("DataArray"):
+            name, values = array(item)
+            if name in ("units", "conventions") and item.get("type") == "UInt8":
+                try:
+                    values = json.loads(bytes(values.astype(np.uint8)).decode("utf-8"))
+                except (UnicodeDecodeError, ValueError) as error:
+                    _vtu_refuse(path, f"FieldData {name!r} is not UTF-8 JSON ({error})")
+            field_data[name] = values
+    return VtuData(points, cells, point_data, cell_data, field_data)
+
+
+def write_vtu(data, path):
+    """Write a ``VtuData`` to the VTU file ``path`` as ``export_fields`` writes: meshio (binary, zlib), then
+    the ``units`` and ``conventions`` FieldData block when ``field_data`` holds both. ``write_vtu(
+    read_vtu(a), b)`` gives ``a``'s bytes for a file ``export_fields`` wrote. Other FieldData is refused.
+    Needs meshio (``simcase[export]``); refuses to overwrite a file. Returns the path."""
+    path = Path(path)
+    if path.suffix.lower() != ".vtu":
+        raise ValueError("path must end in .vtu")
+    if path.exists():
+        raise FileExistsError(f"{path} already exists; choose a new file name")
+    keys = set(data.field_data)
+    if keys and keys != {"units", "conventions"}:
+        raise ValueError(f"write_vtu writes only the units and conventions FieldData; got {sorted(keys)}")
+    meshio = _meshio()
+    # meshio holds wedges in its own node order and turns them back into VTK's when it writes
+    cells = [(kind, block[:, [0, 2, 1, 3, 5, 4]] if kind == "wedge" else block) for kind, block in data.cells]
+    mesh = meshio.Mesh(data.points, cells, point_data=data.point_data, cell_data=data.cell_data)
+    meshio.vtu.write(path, mesh, binary=True, compression="zlib")
+    if keys:
+        inject_field_data(path, data.field_data["units"], data.field_data["conventions"])
+    return path

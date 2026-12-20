@@ -1,0 +1,9 @@
+# Added
+
+## English
+
+- `simcase`: **Exodus II meshes and reading VTU back.** `simcase.mesh_formats.write_exodus`, `read_exodus` and `read_exodus_variables` write and read a `meshine.TetMesh` as Exodus II: element blocks per region, side and node sets per boundary tag, the mesh order kept by `elem_num_map`, and optional scalar nodal and element variables over time. The file is netCDF-3 through `scipy.io`, so no new dependency; netCDF-4/HDF5 and CDF-5 files are refused by name. `simcase.export.read_vtu` reads VTU files (ours, VTK's and ParaView's: ascii, binary and appended data, zlib, UInt64 headers, big-endian) with the standard library and NumPy, and `write_vtu` writes them back with the same bytes as the export. Registered before the code: round trips that keep the bytes; VTK 9.5.2 and meshio 5.3.5 readings stored as references (VTK reads our Exodus files as we do; meshio 5.3 misnames node sets that are not stored in numeric order); refusals by name; ten injected errors each caught. [Exodus II meshes and reading VTU back](docs/packages/simcase/overview.md#exodus-ii-meshes-and-reading-vtu-back).
+
+## 한국어
+
+- `simcase`: **Exodus II 메시와 VTU 다시 읽기.** `simcase.mesh_formats.write_exodus`, `read_exodus`, `read_exodus_variables`는 `meshine.TetMesh`를 Exodus II로 쓰고 읽습니다. 영역마다 요소 블록, 경계 태그마다 측면·절점 집합을 두고, `elem_num_map`으로 메시 순서를 보존하며, 시간에 따른 스칼라 절점·요소 변수를 선택해 담습니다. 파일은 `scipy.io`를 쓰는 netCDF-3이라 새 의존이 없고, netCDF-4/HDF5·CDF-5 파일은 이름을 밝혀 거절합니다. `simcase.export.read_vtu`는 VTU 파일(우리, VTK, ParaView가 쓴 ascii·binary·appended, zlib, UInt64 헤더, 빅엔디언)을 표준 라이브러리와 NumPy로 읽고, `write_vtu`는 내보내기와 같은 바이트로 다시 씁니다. 코드 전에 등록한 기준: 바이트를 보존하는 왕복, 기준으로 저장한 VTK 9.5.2·meshio 5.3.5 판독값(VTK는 우리 Exodus 파일을 우리와 같이 읽음; meshio 5.3은 번호 순서로 저장되지 않은 절점 집합의 이름을 잘못 붙임), 이름을 밝힌 거절, 주입한 오류 열 개를 모두 잡음. [Exodus II 메시와 VTU 다시 읽기](packages/simcase/overview.md#exodus-ii-메시와-vtu-다시-읽기).

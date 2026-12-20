@@ -1,9 +1,11 @@
 # Copyright 2026 Yongha Kim (FieldAlgo)
 # SPDX-License-Identifier: Apache-2.0
 
-"""Abaqus input and Nastran bulk data meshes of a ``meshine.TetMesh``, region and boundary tags kept.
+"""Abaqus input, Nastran bulk data and Exodus II meshes of a ``meshine.TetMesh``, region and boundary tags kept.
 
-Four functions, standard library and numpy only (no optional extra):
+Exodus II (``write_exodus``, ``read_exodus``, ``read_exodus_variables``) is netCDF-3 through
+``scipy.io.netcdf_file``; see those functions. The Abaqus and Nastran functions below use the standard library
+and numpy only. None needs an optional extra:
 
 - ``write_abaqus(mesh, path)`` writes an Abaqus input file (``.inp``): ``*NODE`` (coordinates with
   ``repr``, which round-trips every float64), one ``*ELEMENT, TYPE=C3D4`` block in the mesh's
@@ -53,7 +55,8 @@ from pathlib import Path
 
 import numpy as np
 
-__all__ = ["write_abaqus", "read_abaqus", "write_nastran", "read_nastran"]
+__all__ = ["write_abaqus", "read_abaqus", "write_nastran", "read_nastran", "write_exodus", "read_exodus",
+           "read_exodus_variables"]
 
 _NAME = re.compile(r"[A-Za-z][A-Za-z0-9_]{0,79}")
 _MAX_ID = 99_999_999
@@ -76,7 +79,17 @@ def _outward():
     return OUTWARD_FACES
 
 
-def _checked(mesh, what):
+def _abaqus_name(what, kind, name, seen):
+    if not isinstance(name, str) or not _NAME.fullmatch(name):
+        raise ValueError(f"{what}: the {kind} {name!r} must match [A-Za-z][A-Za-z0-9_]{{0,79}} "
+                         f"(a letter, then letters, digits or underscores; at most 80)")
+    if name.upper() in seen:
+        raise ValueError(f"{what}: the {kind}s {seen[name.upper()]!r} and {name!r} are equal ignoring "
+                         f"case, and Abaqus labels ignore case")
+    seen[name.upper()] = name
+
+
+def _checked(mesh, what, name_rule=_abaqus_name):
     """The mesh as a checked ``TetMesh`` with its interfaces rebuilt, names checked for ``what``."""
     from meshine import TetMesh, check
     from meshine.mesh3d import interface_faces
@@ -92,13 +105,7 @@ def _checked(mesh, what):
     for kind, names in (("region name", copy.region_names), ("boundary tag", list(faces))):
         seen = {}
         for name in names:
-            if not isinstance(name, str) or not _NAME.fullmatch(name):
-                raise ValueError(f"{what}: the {kind} {name!r} must match [A-Za-z][A-Za-z0-9_]{{0,79}} "
-                                 f"(a letter, then letters, digits or underscores; at most 80)")
-            if name.upper() in seen:
-                raise ValueError(f"{what}: the {kind}s {seen[name.upper()]!r} and {name!r} are equal ignoring "
-                                 f"case, and Abaqus labels ignore case")
-            seen[name.upper()] = name
+            name_rule(what, kind, name, seen)
     total = len(copy.tetrahedra) + sum(len(f) for f in faces.values())
     if len(copy.nodes) > _MAX_ID or total > _MAX_ID:
         raise ValueError(f"{what}: at most {_MAX_ID} nodes and elements; got {len(copy.nodes)} nodes and "
@@ -627,3 +634,351 @@ def read_nastran(path):
     if len(set(region_names)) != len(region_names):
         raise ValueError(f"read_nastran: two region property IDs share a name: {region_names}")
     return _mesh(nodes, oriented, regions, region_names, tag_sets, "read_nastran")
+
+
+# ---- Exodus II (netCDF-3, through scipy.io) -----------------------------------------------------------
+
+#: Exodus TETRA sides as local node sets (Exodus II manual numbering, nodes 1-4 -> 0-3)
+_TETRA_SIDES = {1: (0, 1, 3), 2: (1, 2, 3), 3: (0, 3, 2), 4: (0, 2, 1)}
+_SIDE_OF_OPPOSITE = {({0, 1, 2, 3} - set(nodes)).pop(): side for side, nodes in _TETRA_SIDES.items()}
+_EXODUS_TETRA = ("TETRA", "TETRA4", "TET", "TET4")
+_EXODUS_NAME = 32       # Exodus names are stored in len_name = 33 bytes with a NUL
+
+
+def _exodus_name(what, kind, name, seen):
+    """Exodus names: 1 to 32 printable ASCII characters, no space at either end, unique."""
+    if not isinstance(name, str):
+        raise ValueError(f"{what}: the {kind} {name!r} must be a str")
+    if not name or len(name) > _EXODUS_NAME or name != name.strip() or not all(" " <= c <= "~" for c in name):
+        raise ValueError(f"{what}: the {kind} {name!r} must be 1 to {_EXODUS_NAME} printable ASCII characters "
+                         f"without a space at either end (Exodus stores names in {_EXODUS_NAME + 1} bytes)")
+    if name in seen:
+        raise ValueError(f"{what}: the {kind} {name!r} is given twice")
+    seen[name] = name
+
+
+def _name_array(names):
+    out = np.zeros((len(names), _EXODUS_NAME + 1), dtype="S1")
+    for i, name in enumerate(names):
+        out[i, :len(name)] = np.frombuffer(name.encode("ascii"), dtype="S1")
+    return out
+
+
+def _exodus_variables(times, point_data, cell_data, nodes, tets, what):
+    """Checked ``(times (S,), [(name, (S, N))], [(name, (S, T))])``."""
+    if times is None:
+        if point_data or cell_data:
+            raise ValueError(f"{what}: variables need times")
+        return np.zeros(0), [], []
+    times = np.asarray(times, dtype=float)
+    if times.ndim != 1 or not np.isfinite(times).all():
+        raise ValueError(f"{what}: times must be a 1D array of finite numbers; got shape {times.shape}")
+    out = []
+    for kind, data, count in (("nodal variable", point_data or {}, nodes), ("element variable", cell_data or {}, tets)):
+        seen, arrays = {}, []
+        for name, values in data.items():
+            _exodus_name(what, kind, name, seen)
+            values = np.asarray(values)
+            if values.dtype.kind not in "iuf":
+                raise ValueError(f"{what}: the {kind} {name!r} must hold real numbers; got dtype {values.dtype}")
+            if values.ndim == 3:
+                raise ValueError(f"{what}: the {kind} {name!r} has shape {values.shape}: Exodus variables are "
+                                 f"scalars; write each component as its own variable (name_x, name_y, ...)")
+            if values.shape != (len(times), count):
+                raise ValueError(f"{what}: the {kind} {name!r} must have shape {(len(times), count)} (times, "
+                                 f"{'nodes' if count == nodes else 'tetrahedra'}); got {values.shape}")
+            arrays.append((name, values.astype(float)))
+        out.append(arrays)
+    return times, out[0], out[1]
+
+
+def write_exodus(mesh, path, *, times=None, point_data=None, cell_data=None):
+    """Write a ``meshine.TetMesh`` as an Exodus II file ``path`` (``.exo``, ``.e`` or ``.g``).
+
+    netCDF-3 64-bit offset (CDF-2) through ``scipy.io.netcdf_file``, no extra: coordinates as float64
+    (exact), one ``TETRA`` element block per region (ID ``i + 1``, named in ``eb_names``) holding that
+    region's tetrahedra in mesh order, ``elem_num_map`` giving each stored element its tetrahedron number in
+    the mesh (``k + 1``), and per boundary tag a side set (``ss_names``; sides numbered by the Exodus TETRA
+    side table: 1 = nodes 1-2-4, 2 = 2-3-4, 3 = 1-4-3, 4 = 1-3-2) and a node set of its nodes (``ns_names``).
+
+    ``times`` (S,) with ``point_data`` {name: (S, N)} and ``cell_data`` {name: (S, T), in mesh tetrahedron
+    order} add scalar nodal and element variables over ``time_whole``; a vector must be split into scalar
+    components. Names are 1 to 32 printable ASCII characters. The mesh must pass ``meshine.check``. Refuses
+    to overwrite a file; nothing is created when anything is refused. Returns the path.
+    """
+    import tempfile
+    from scipy.io import netcdf_file
+    what = "write_exodus"
+    mesh = _checked(mesh, what, _exodus_name)
+    path = _target(path, (".exo", ".e", ".g"), what)
+    if len(mesh.nodes) >= 2 ** 31 or len(mesh.tetrahedra) >= 2 ** 31:
+        raise ValueError(f"{what}: at most 2**31 - 1 nodes and elements (32-bit Exodus ids)")
+    times, nodal, elemental = _exodus_variables(times, point_data, cell_data, len(mesh.nodes),
+                                                len(mesh.tetrahedra), what)
+    blocks = [np.flatnonzero(mesh.regions == i) for i in range(len(mesh.region_names))]
+    stored = np.concatenate(blocks)                      # stored element e (0-based) is tetrahedron stored[e]
+    position = np.empty(len(stored), dtype=np.int64)
+    position[stored] = np.arange(len(stored))
+    located = _locate(mesh)
+    tags = list(mesh.boundary_faces)
+
+    with tempfile.TemporaryDirectory() as tmp:
+        scratch = Path(tmp) / "mesh.exo"
+        f = netcdf_file(scratch, "w", version=2)
+        try:
+            f.title = b"Tetrahedral mesh"
+            f.api_version = np.float32(8.25)
+            f.version = np.float32(8.25)
+            f.floating_point_word_size = np.int32(8)
+            f.file_size = np.int32(1)
+            f.maximum_name_length = np.int32(_EXODUS_NAME)
+            f.int64_status = np.int32(0)
+            f.createDimension("time_step", None)
+            dims = {"len_string": 33, "len_line": 81, "four": 4, "len_name": _EXODUS_NAME + 1, "num_dim": 3,
+                    "num_nodes": len(mesh.nodes), "num_elem": len(mesh.tetrahedra), "num_el_blk": len(blocks)}
+            if tags:
+                dims.update(num_side_sets=len(tags), num_node_sets=len(tags))
+            for k, members in enumerate(blocks, start=1):
+                dims[f"num_el_in_blk{k}"] = len(members)
+                dims[f"num_nod_per_el{k}"] = 4
+            for j, tag in enumerate(tags, start=1):
+                dims[f"num_side_ss{j}"] = len(located[tag])
+                dims[f"num_nod_ns{j}"] = len(np.unique(mesh.boundary_faces[tag]))
+            if nodal:
+                dims["num_nod_var"] = len(nodal)
+            if elemental:
+                dims["num_elem_var"] = len(elemental)
+            for name, size in dims.items():
+                f.createDimension(name, size)
+
+            def put(key, kind, shape, values, **attributes):
+                variable = f.createVariable(key, kind, shape)
+                variable[:] = values
+                for attribute, value in attributes.items():
+                    setattr(variable, attribute, value)
+
+            put("time_whole", "d", ("time_step",), times)
+            put("eb_status", "i", ("num_el_blk",), np.ones(len(blocks), dtype=np.int32))
+            put("eb_prop1", "i", ("num_el_blk",), np.arange(1, len(blocks) + 1, dtype=np.int32), name=b"ID")
+            put("eb_names", "c", ("num_el_blk", "len_name"), _name_array(mesh.region_names))
+            for axis, letter in enumerate("xyz"):
+                put(f"coord{letter}", "d", ("num_nodes",), mesh.nodes[:, axis])
+            put("coor_names", "c", ("num_dim", "len_name"), _name_array(["x", "y", "z"]))
+            put("elem_num_map", "i", ("num_elem",), (stored + 1).astype(np.int32))
+            for k, members in enumerate(blocks, start=1):
+                put(f"connect{k}", "i", (f"num_el_in_blk{k}", f"num_nod_per_el{k}"),
+                    (mesh.tetrahedra[members] + 1).astype(np.int32), elem_type=b"TETRA")
+            if tags:
+                ids = np.arange(1, len(tags) + 1, dtype=np.int32)
+                put("ss_status", "i", ("num_side_sets",), np.ones(len(tags), dtype=np.int32))
+                put("ss_prop1", "i", ("num_side_sets",), ids, name=b"ID")
+                put("ss_names", "c", ("num_side_sets", "len_name"), _name_array(tags))
+                put("ns_status", "i", ("num_node_sets",), np.ones(len(tags), dtype=np.int32))
+                put("ns_prop1", "i", ("num_node_sets",), ids, name=b"ID")
+                put("ns_names", "c", ("num_node_sets", "len_name"), _name_array(tags))
+                for j, tag in enumerate(tags, start=1):
+                    pairs = np.array(located[tag], dtype=np.int64).reshape(-1, 2)
+                    put(f"elem_ss{j}", "i", (f"num_side_ss{j}",), (position[pairs[:, 0]] + 1).astype(np.int32))
+                    put(f"side_ss{j}", "i", (f"num_side_ss{j}",),
+                        np.array([_SIDE_OF_OPPOSITE[o] for o in pairs[:, 1].tolist()], dtype=np.int32))
+                    put(f"node_ns{j}", "i", (f"num_nod_ns{j}",),
+                        (np.unique(mesh.boundary_faces[tag]) + 1).astype(np.int32))
+            if nodal:
+                put("name_nod_var", "c", ("num_nod_var", "len_name"), _name_array([n for n, _ in nodal]))
+                for i, (_, values) in enumerate(nodal, start=1):
+                    put(f"vals_nod_var{i}", "d", ("time_step", "num_nodes"), values)
+            if elemental:
+                put("name_elem_var", "c", ("num_elem_var", "len_name"), _name_array([n for n, _ in elemental]))
+                put("elem_var_tab", "i", ("num_el_blk", "num_elem_var"),
+                    np.ones((len(blocks), len(elemental)), dtype=np.int32))
+                for i, (_, values) in enumerate(elemental, start=1):
+                    for k, members in enumerate(blocks, start=1):
+                        put(f"vals_elem_var{i}eb{k}", "d", ("time_step", f"num_el_in_blk{k}"), values[:, members])
+        finally:
+            f.close()
+        data = scratch.read_bytes()
+    with open(path, "xb") as stream:
+        stream.write(data)
+    return path
+
+
+def _exodus_open(path, what):
+    """The netCDF-3 file of an Exodus file, refusing other containers by name."""
+    from scipy.io import netcdf_file
+    with open(path, "rb") as stream:
+        head = stream.read(8)
+    if head.startswith(b"\x89HDF\r\n\x1a\n"):
+        raise ValueError(f"{what}: {path} is a netCDF-4/HDF5 Exodus file; only netCDF-3 (classic or 64-bit "
+                         f"offset) Exodus files are read. Convert it, e.g. with 'nccopy -k 64-bit-offset'")
+    if head[:4] == b"CDF\x05":
+        raise ValueError(f"{what}: {path} is a CDF-5 (64-bit data) netCDF file; only netCDF-3 classic (CDF-1) "
+                         f"and 64-bit offset (CDF-2) Exodus files are read")
+    if head[:4] not in (b"CDF\x01", b"CDF\x02"):
+        raise ValueError(f"{what}: {path} is not a netCDF file (it does not start with CDF\\x01 or CDF\\x02)")
+    try:
+        return netcdf_file(path, "r", mmap=False)
+    except Exception as error:   # scipy raises various errors on a damaged header
+        raise ValueError(f"{what}: {path} is a damaged or truncated netCDF-3 file: {error}") from None
+
+
+def _exodus_text(variable):
+    return [bytes(row).split(b"\x00")[0].decode("ascii", "replace").strip() for row in np.asarray(variable[:])]
+
+
+def _exodus_read(path, what):
+    """``(nodes, raw stored tetrahedra, order, block of each stored element, block ids, block names,
+    tag_sets, file)``; ``order[k]`` is the stored element of mesh tetrahedron ``k``."""
+    f = _exodus_open(path, what)
+    try:
+        v, d = f.variables, f.dimensions
+        try:
+            dims = {name: (int(size) if size is not None else None) for name, size in d.items()}
+            if dims.get("num_dim") != 3:
+                raise ValueError(f"{what}: num_dim is {dims.get('num_dim')}; only 3D meshes are read")
+            count = dims.get("num_nodes")
+            if not count:
+                raise ValueError(f"{what}: the file has no num_nodes dimension or no nodes")
+            if "coord" in v:
+                nodes = np.array(v["coord"][:], dtype=float).T
+            elif all(f"coord{c}" in v for c in "xyz"):
+                nodes = np.column_stack([np.array(v[f"coord{c}"][:], dtype=float) for c in "xyz"])
+            else:
+                raise ValueError(f"{what}: the file has no coordinates (coord or coordx, coordy, coordz)")
+            if nodes.shape != (count, 3):
+                raise ValueError(f"{what}: coordinates of shape {nodes.shape}, expected {(count, 3)}")
+            n_blocks = dims.get("num_el_blk") or 0
+            ids = (np.array(v["eb_prop1"][:], dtype=np.int64) if "eb_prop1" in v
+                   else np.arange(1, n_blocks + 1))
+            names = _exodus_text(v["eb_names"]) if "eb_names" in v else [""] * n_blocks
+            tets, block_of, block_ids, block_names = [], [], [], []
+            for k in range(1, n_blocks + 1):
+                key = f"connect{k}"
+                if key not in v:
+                    if dims.get(f"num_el_in_blk{k}", 0) == 0:
+                        continue
+                    raise ValueError(f"{what}: element block {k} has no {key}")
+                connect = v[key]
+                kind = getattr(connect, "elem_type", b"")
+                kind = (kind.decode("ascii", "replace") if isinstance(kind, bytes) else str(kind)).strip().upper()
+                array = np.array(connect[:], dtype=np.int64)
+                if kind not in _EXODUS_TETRA or array.ndim != 2 or array.shape[1] != 4:
+                    raise ValueError(f"{what}: element block {k} has element type {kind or '(none)'} with "
+                                     f"{array.shape[1] if array.ndim == 2 else '?'} nodes per element; only "
+                                     f"4-node tetrahedra ({', '.join(_EXODUS_TETRA)}) are read")
+                if not len(array):
+                    continue
+                if array.min() < 1 or array.max() > count:
+                    raise ValueError(f"{what}: element block {k} uses a node number outside 1..{count}")
+                tets.append(array - 1)
+                block_of += [len(block_ids)] * len(array)
+                block_ids.append(int(ids[k - 1]))
+                block_names.append(names[k - 1] or f"block{int(ids[k - 1])}")
+            if not tets:
+                raise ValueError(f"{what}: the file holds no tetrahedra")
+            raw = np.concatenate(tets)
+            total = len(raw)
+            order = np.arange(total)
+            if "elem_num_map" in v:
+                numbers = np.array(v["elem_num_map"][:], dtype=np.int64)
+                if len(numbers) == total and np.array_equal(np.sort(numbers), np.arange(1, total + 1)):
+                    order = np.empty(total, dtype=np.int64)
+                    order[numbers - 1] = np.arange(total)
+            tag_sets = {}
+            n_sets = dims.get("num_side_sets") or 0
+            set_ids = (np.array(v["ss_prop1"][:], dtype=np.int64) if "ss_prop1" in v
+                       else np.arange(1, n_sets + 1))
+            set_names = _exodus_text(v["ss_names"]) if "ss_names" in v else [""] * n_sets
+            for j in range(1, n_sets + 1):
+                if f"elem_ss{j}" not in v:
+                    continue
+                elements = np.array(v[f"elem_ss{j}"][:], dtype=np.int64)
+                sides = np.array(v[f"side_ss{j}"][:], dtype=np.int64)
+                name = set_names[j - 1] or f"sideset{int(set_ids[j - 1])}"
+                if name in tag_sets:
+                    raise ValueError(f"{what}: two side sets are named {name!r}")
+                if len(elements) != len(sides):
+                    raise ValueError(f"{what}: side set {name!r} has {len(elements)} elements and {len(sides)} sides")
+                bad = elements[(elements < 1) | (elements > total)]
+                if len(bad):
+                    raise ValueError(f"{what}: side set {name!r} names element {int(bad[0])}, outside 1..{total}")
+                wrong = sides[(sides < 1) | (sides > 4)]
+                if len(wrong):
+                    raise ValueError(f"{what}: side set {name!r} has side number {int(wrong[0])}; a tetrahedron "
+                                     f"has sides 1 to 4")
+                tag_sets[name] = [(f"side {s} of element {e}", raw[e - 1][list(_TETRA_SIDES[s])].tolist())
+                                  for e, s in zip(elements.tolist(), sides.tolist())]
+        except (KeyError, IndexError, TypeError) as error:
+            raise ValueError(f"{what}: malformed Exodus file: {error!r}") from None
+        if len(set(block_names)) != len(block_names):
+            raise ValueError(f"{what}: two element blocks share a name: {block_names}")
+        return nodes, raw, order, np.array(block_of, dtype=np.int64), block_names, tag_sets, f
+    except BaseException:
+        f.close()
+        raise
+
+
+def read_exodus(path):
+    """Read an Exodus II file of 4-node tetrahedra as a ``meshine.TetMesh``.
+
+    netCDF-3 classic or 64-bit offset (netCDF-4/HDF5 and CDF-5 files are refused by name). Regions are the
+    element blocks (named by ``eb_names``, or ``block<ID>``), in file order; the tetrahedra are in
+    ``elem_num_map`` order when that map is a permutation of 1..T, else in stored order; boundary tags are the
+    side sets (``ss_names``, or ``sideset<ID>``), faces wound outward. Node sets, variables and other records
+    are not part of the mesh (``read_exodus_variables`` reads the variables). A negatively oriented
+    tetrahedron has its last two nodes swapped; other element types (``HEX8``, ``TETRA10``, ``WEDGE6``,
+    ``TRI3``, ...), 2D files, side numbers outside 1..4 and damaged files are refused by name.
+    """
+    what = "read_exodus"
+    nodes, raw, order, block_of, names, tag_sets, f = _exodus_read(path, what)
+    f.close()
+    tets = _oriented(nodes, raw[order], what)
+    # faces are node triples, so the reordering of the elements does not change them
+    return _mesh(nodes, tets, block_of[order], names, tag_sets, what)
+
+
+def read_exodus_variables(path):
+    """``(times (S,), point_data {name: (S, N)}, cell_data {name: (S, T)})`` of an Exodus II file.
+
+    Nodal variables in the ``vals_nod_var<i>`` or the older ``vals_nod_var`` layout; element variables
+    assembled from ``vals_elem_var<i>eb<k>`` into the tetrahedron order of ``read_exodus`` (NaN where
+    ``elem_var_tab`` leaves a block without the variable). Same refusals as ``read_exodus``.
+    """
+    what = "read_exodus_variables"
+    nodes, raw, order, block_of, names, tag_sets, f = _exodus_read(path, what)
+    try:
+        v = f.variables
+        times = np.array(v["time_whole"][:], dtype=float) if "time_whole" in v else np.zeros(0)
+        steps = len(times)
+        point_data, cell_data = {}, {}
+        node_names = _exodus_text(v["name_nod_var"]) if "name_nod_var" in v else []
+        for i, name in enumerate(node_names, start=1):
+            if f"vals_nod_var{i}" in v:
+                values = np.array(v[f"vals_nod_var{i}"][:], dtype=float)
+            elif "vals_nod_var" in v:
+                values = np.array(v["vals_nod_var"][:], dtype=float)[:, i - 1, :]
+            else:
+                raise ValueError(f"{what}: nodal variable {name!r} has no values")
+            if values.shape != (steps, len(nodes)):
+                raise ValueError(f"{what}: nodal variable {name!r} has shape {values.shape}, expected "
+                                 f"{(steps, len(nodes))}")
+            point_data[name] = values
+        element_names = _exodus_text(v["name_elem_var"]) if "name_elem_var" in v else []
+        blocks_in_file = [k for k in range(1, (int(f.dimensions.get("num_el_blk") or 0)) + 1)
+                          if f"connect{k}" in v and len(v[f"connect{k}"][:])]
+        for i, name in enumerate(element_names, start=1):
+            stored = np.full((steps, len(raw)), np.nan)
+            start = 0
+            for k in blocks_in_file:
+                size = len(v[f"connect{k}"][:])
+                key = f"vals_elem_var{i}eb{k}"
+                if key in v:
+                    values = np.array(v[key][:], dtype=float)
+                    if values.shape != (steps, size):
+                        raise ValueError(f"{what}: element variable {name!r} in block {k} has shape "
+                                         f"{values.shape}, expected {(steps, size)}")
+                    stored[:, start:start + size] = values
+                start += size
+            cell_data[name] = stored[:, order]
+        return times, point_data, cell_data
+    finally:
+        f.close()
