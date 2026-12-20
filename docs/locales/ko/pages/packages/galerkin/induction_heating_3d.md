@@ -44,6 +44,10 @@ q_t = 1/2 sigma_t (Re e_t^T M_t Re e_t + Im e_t^T M_t Im e_t) / V_t
 바꾼 값입니다. `induction_port_impedance_3d(eddy_current_result)`는 (p, p) 복소 포트 임피던스(ohm)를
 같은 규약으로 읽기 전용으로 돌려줍니다: `R - i omega L`, 고체 도체가 먼저입니다. 둘 다
 `galerkin.eddy_current3d.EddyCurrent3DResult`가 아닌 입력은 거부합니다.
+`induction_current_density_3d(eddy_current_result, *, electrical_conductivity, current=None,
+electric_potential=None)`는 같은 포트 구동에서 사면체 무게중심(`electric_field_at_centroids`)의 (T, 3) 복소
+전류 밀도 σE(A/m²)를 같은 규약으로 읽기 전용으로 돌려줍니다. 전도도는 손실과 같이 확인하며, 다발 코일 자신의
+전류는 넣지 않습니다.
 
 ## 결합
 

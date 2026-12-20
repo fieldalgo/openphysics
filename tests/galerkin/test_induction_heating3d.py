@@ -18,9 +18,10 @@ import pytest
 import induction_heating3d_cases as cases
 from galerkin._conventions import to_public
 from galerkin.core.tets import tet_gradients
-from galerkin.eddy_current3d import StrandedCoil, port_coefficients, solve_eddy_current_3d
+from galerkin.eddy_current3d import StrandedCoil, electric_field_at_centroids, port_coefficients, solve_eddy_current_3d
 from galerkin.induction_heating3d import (InductionConvergenceError, SteadyInductionHeat3DResult,
-                                          induction_flux_density_3d, induction_loss_density_3d,
+                                          induction_current_density_3d, induction_flux_density_3d,
+                                          induction_loss_density_3d,
                                           induction_port_impedance_3d, solve_steady_induction_heat_3d,
                                           solve_steady_temperature_induction_heat_3d)
 from galerkin.mesh3d import Mesh3D
@@ -111,6 +112,25 @@ def test_public_flux_density_and_port_impedance(xe1_level1):
             function(object())
     with pytest.raises(ValueError, match="one phasor per port"):
         induction_flux_density_3d(eddy, current=[1.0, 2.0])
+
+
+def test_public_current_density(xe1_level1):
+    """sigma E of a port drive at the centroids, converted once to exp(-i omega t); its sigma |E|^2 / 2 integrates
+    to the induced loss to the accuracy of the centroid value (E is linear on each tetrahedron)."""
+    mesh, kw, _, eddy = xe1_level1
+    sigma = kw["electrical_conductivity"]
+    current = np.array([2.0 - 3.0j])
+    j = induction_current_density_3d(eddy, electrical_conductivity=sigma, current=current)
+    e = np.asarray(electric_field_at_centroids(eddy))[:, :, :1] @ port_coefficients(eddy, currents=np.conj(current))
+    s = np.asarray(sigma, dtype=float)                 # one value per tetrahedron
+    assert j.shape == (mesh.num_tets, 3) and j.dtype == complex and not j.flags.writeable
+    assert s.shape == (mesh.num_tets,) and np.array_equal(j, np.conj(s[:, None] * e))
+    unit = induction_current_density_3d(eddy, electrical_conductivity=sigma, current=[1.0])
+    assert np.max(abs(j - (2.0 - 3.0j) * unit)) <= 1e-12 * np.max(abs(j))
+    with pytest.raises(ValueError, match="EddyCurrent3DResult"):
+        induction_current_density_3d(object(), electrical_conductivity=sigma)
+    with pytest.raises(ValueError, match="differs from the conductivity"):
+        induction_current_density_3d(eddy, electrical_conductivity=2 * s, current=[1.0])
 
 
 def test_heat_balance_with_convection_and_flux(xe1_level1):
