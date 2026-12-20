@@ -44,6 +44,8 @@ def client():
     yield TestClient(app)
     model3d_api.runs.shutdown()
     model3d_api.jobs.shutdown()
+    model3d_api.jobs.kept.clear()     # leave no kept mesh or run for a later test file in this process
+    model3d_api.runs.runs.clear()
 
 
 def solved(client, doc):

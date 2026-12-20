@@ -56,6 +56,10 @@ CASES = {"model3d-elasticity-run-record.json": (fx.structure_card, "h3d-00000000
 
 @pytest.fixture
 def client():
+    # cleared before as well as after: a mesh another test file kept in this process would be reused, and the
+    # record's mesh.reused would then differ from the fixture's (False) by test order alone
+    model3d_api.jobs.kept.clear()
+    model3d_api.runs.runs.clear()
     yield TestClient(app)
     model3d_api.runs.shutdown()
     model3d_api.jobs.shutdown()
