@@ -303,6 +303,9 @@ class _Walker:
             self.error(slot["code"], path, slot["message"])
             return _MISSING
         if kind == "structural":
+            if slot.get("read_types") is not None and not self._physics_types() & set(slot["read_types"]):
+                self.error("E-CONTRACT", path, slot["unread_message"])     # an object no physics of this run reads
+                return _MISSING
             if "LIST" in slot["forms"]:
                 if not isinstance(value, list):
                     self.error("E-VALUE-FORM", path, "expected a list")

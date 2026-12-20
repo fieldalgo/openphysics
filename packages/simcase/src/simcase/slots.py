@@ -99,6 +99,7 @@ MATERIAL_PROPERTIES = {
     "speed_of_sound": LENGTH, "elasticity_tensor": ("TA",), "piezoelectric_stress_coefficient": ("TA",),
     "yield_stress": LENGTH, "isotropic_hardening_modulus": LENGTH, "kinematic_hardening_modulus": LENGTH,
     "mechanical_loss_factor": ("BD", "AV"), "loss_tangent": ("BD", "AV"),
+    "remanent_flux_density": ("SL",),
 }
 
 #: material properties only some physics types read (``read_types``); for any other type they are refused as
@@ -117,6 +118,14 @@ MATERIAL_READERS.update({
            "unread_message": f"{name} is a material loss read by piezoelectric.harmonic3d only; give the property "
                              "the physics reads"}
     for name in ("mechanical_loss_factor", "loss_tangent")})
+#: the physics types that read a material's ``bh_model`` and ``remanent_flux_density``
+MAGNETIC_MATERIAL_TYPES = ["em.magnetostatics3d"]
+MATERIAL_READERS["remanent_flux_density"] = {
+    "read_types": MAGNETIC_MATERIAL_TYPES,
+    "unread_message": "remanent_flux_density (a linear permanent magnet) is read by em.magnetostatics3d only; give the "
+                      "property the physics reads"}
+#: the types of a material's ``bh_model`` (a nonlinear B-H curve)
+BH_MODEL_TYPES = ("frohlich", "table")
 
 #: material properties whose tagged-array (tensor) form only some physics types read (``array_types``)
 MATERIAL_ARRAYS = {
@@ -246,7 +255,22 @@ def _materials() -> list[dict]:
                                  "in this release")]
     out += linear_resistivity_slots(f"{m}.electrical_conductivity")
     out += temperature_table_slots(f"{m}.thermal_conductivity")
+    out += bh_model_slots(f"{m}.bh_model")
     return out
+
+
+def bh_model_slots(m: str) -> list[dict]:
+    """A material's ``bh_model``, a nonlinear single-valued B-H curve read by em.magnetostatics3d only: ``frohlich``
+    (``initial_relative_permeability`` and ``saturation_flux_density``) or ``table`` (``magnetic_flux_density`` and
+    ``magnetic_field`` tagged arrays); the kind checks which keys a type needs."""
+    return [_obj(m, read_types=MAGNETIC_MATERIAL_TYPES,
+                 unread_message="bh_model (a nonlinear B-H curve) is read by em.magnetostatics3d only; give "
+                                "relative_permeability"),
+            _leaf(f"{m}.type", "enum", values=list(BH_MODEL_TYPES), required=True),
+            _q(f"{m}.initial_relative_permeability", "initial_relative_permeability", ("BD",)),
+            _q(f"{m}.saturation_flux_density", "saturation_flux_density", ("QS",)),
+            _q(f"{m}.magnetic_flux_density", "magnetic_flux_density", ("TA",)),
+            _q(f"{m}.magnetic_field", "magnetic_field", ("TA",))]
 
 
 def temperature_table_slots(m: str) -> list[dict]:
