@@ -205,9 +205,13 @@ class Krylov:
             return self._laplace_solve(y)
         return self.lumped_inv*r
 
-    def solve(self, matrix, rhs, eta):
+    def solve(self, matrix, rhs, eta, start=None):
         """Velocity (with the prescribed values), pressure and multiplier 0.0 of [[matrix, B^T], [B, 0]] x =
-        [rhs, 0] to the relative residual eta, and the GMRES iteration count."""
+        [rhs, 0] to the relative residual eta, and the GMRES iteration count.
+
+        start: None (the default: GMRES from zero on the whole system, eta relative to ||b||) or (velocity (3 n2,),
+        pressure (n_v,)), an iterate: GMRES then solves for the correction d of x = x_0 + d from zero, and eta is
+        relative to the residual ||b - K x_0|| of that iterate (the inexact-Newton form)."""
         setup, problem, free = self.setup, self.problem, self.free
         matrix = sp.csr_matrix(matrix)
         u = setup.u.copy()
@@ -261,8 +265,14 @@ class Krylov:
             return np.concatenate([velocity(r_u - Bf.T @ p), p])
 
         n = len(b)
+        x0 = None
+        if start is not None:
+            x0 = np.concatenate([np.asarray(start[0], dtype=float).ravel()[free], np.asarray(start[1], dtype=float)])
+            b = b - K @ x0
         norm_b = float(np.linalg.norm(b))
         if norm_b == 0.0:
+            if x0 is not None:
+                return self._finish(u, x0, nu, 0)
             u[free] = 0.0
             return u, np.zeros(problem.nv), 0.0, 0
         cap = INJECT["max_iterations"]
@@ -271,7 +281,7 @@ class Krylov:
             residual = float(np.linalg.norm(b - K @ x))/norm_b
             if not np.all(np.isfinite(x)) or residual > eta:
                 raise LinearStall(iterations, residual, eta)
-            return self._finish(u, x, nu, iterations)
+            return self._finish(u, x if x0 is None else x0 + x, nu, iterations)
         operator = LinearOperator((n, n), matvec=lambda y: K @ precondition(y), dtype=float)
         count = [0]
 
@@ -292,7 +302,7 @@ class Krylov:
                 break
         if not np.all(np.isfinite(x)) or residual > eta:
             raise LinearStall(count[0], residual, eta)
-        return self._finish(u, x, nu, count[0])
+        return self._finish(u, x if x0 is None else x0 + x, nu, count[0])
 
     def _p_multigrid(self, full):
         """z = F^-1 r by one two-level cycle: block Gauss-Seidel (SMOOTHING_SWEEPS forward), the P1 vertex coarse
