@@ -12,7 +12,8 @@ feature is added. k, E, nu, alpha and a constant heat source may each be one
 scalar or a `{region name: value}` mapping; the per-region contract, manifest
 record (`{'kind': 'per_region', ...}` for the source, sorted dictionaries for
 materials) and its coupled composite-cylinder validation are in
-[multimaterial](multimaterial.md).
+[multimaterial](multimaterial.md). For mechanics that feeds back into heat
+through a gas gap, see [two-way gap coupling](#two-way-gap-coupling) below.
 
 ## API and SI boundary
 
@@ -283,3 +284,119 @@ and actual direct-math wrong-PE/centroid-energy negative controls. These produce
 checks are separate from independent acceptance and release/installed evidence.
 No Windows, Actions or performance success is implied by the guide or by an
 example. The guide and examples are not shipped in the distributions.
+
+## Two-way gap coupling
+
+`solve_gap_coupled_thermoelasticity` couples the two stages both ways: the
+body faces a rigid wall at a fixed temperature across a gas gap, and its
+thermal expansion narrows the gap, which changes how much heat crosses it.
+
+```python
+from galerkin.thermal_mechanical import solve_gap_coupled_thermoelasticity
+
+result = solve_gap_coupled_thermoelasticity(
+    mesh, thermal_conductivity=20.0, prescribed_temperature={},
+    heat_source_density=1.25e7, youngs_modulus=200e9, poisson_ratio=0.0,
+    plane="stress", linear_expansion_coefficient=1.2e-5,
+    stress_free_temperature=300.0, prescribed_displacement=supports,
+    gap_conductance={"right": (0.03, 50e-6, 300.0)})   # W/(m K), m, K
+result.gap, result.iterations, result.heat, result.mechanics
+```
+
+- `gap_conductance` maps `boundary_edges` tags to (gas thermal conductivity
+  k_gas W/(m K) ≥ 0, initial gap g0 m > 0, wall temperature K ≥ 0). On those
+  edges the gap is g = g0 − u·n, with u the displacement taken linearly along
+  the edge and n the edge's outward unit normal, and the body loses
+  q·n = h (T − T_wall) with h = k_gas / g. The wall does not move. Every other
+  keyword is that of `solve_steady_thermoelasticity` (without `motion`). No
+  gap edge node may have a prescribed temperature.
+- The iteration works on the gap at both ends of every gap edge, starting
+  from g0. Each iteration solves heat with h(g), then mechanics with that
+  temperature, and forms the unrelaxed gap g̃ = g0 − u·n and its increment
+  d = g̃ − g. It has converged when max|d| ≤ `relative_tolerance` · max g0 and
+  the gap heat residual is at most `relative_tolerance` times the largest
+  nodal gap heat. That residual is the heat of T through the gap edges with
+  h(g̃) less that with h(g), integrated with two Gauss points per edge; it is
+  the only part of the heat equation that changes with the gap. Otherwise
+  g ← g + ω d with `relaxation_factor` ω, 0 < ω ≤ 1 (default 1). The test
+  uses the unrelaxed increment, so a small ω cannot fake convergence.
+- `GapCouplingError` (a `RuntimeError`) is raised instead of a result.
+  Its `reason` is `"gap_closed"` when a relaxed gap is ≤ 0 (contact is not
+  modelled), `"nonfinite"`, or `"iteration_limit"` after `iteration_limit`
+  (default 100) heat and mechanics solves. It carries the `history` (per
+  iteration: `max_increment` m, `relative_residual`, `min_gap` m) and the
+  `last_heat` and `last_mechanics` results. A stage failure raises
+  `WorkflowStageError` naming the stage and the iteration.
+- The result holds the converged iteration's `heat`, `temperature_snapshot`
+  and `mechanics`. `gap_nodes` (E × 2) holds the gap edges, and `gap` and
+  `heat_transfer_coefficient` (E × 2) hold the values at each edge's ends for
+  the converged mechanics. `iterations`, `gap_increments` and
+  `relative_residuals` complete it. There is no manifest.
+- With `gap_conductance=None` the result is that of
+  `solve_steady_thermoelasticity`. With no expansion (α = 0) the iteration
+  converges at once, and with k_gas = 0 within two iterations. In both cases
+  the result equals the one-way chain bit for bit: heat with convection
+  h = k_gas / g0, or with the gap edges insulated.
+
+### Validation
+
+`tests/galerkin/test_thermal_mechanical_gap_coupling.py` checks criteria fixed
+before the code was written. The setup is a strip 10 mm × 2 mm with k = 20 W/(m K),
+E = 200 GPa, ν = 0, plane stress, α = 1.2e-5 1/K, T_wall = stress-free
+temperature = 300 K, k_gas = 0.03 W/(m K) and g0 = 50 µm. u_x = 0 holds on the
+side away from the gap and u_y = 0 on top and bottom, so the exact
+displacement is u_x = α ∫θ. The gap error is that of g0 − u·n at the mean
+displacement of the gap side's nodes.
+
+- Case A has a uniform source Q = 1.25e7 W/m³ and the far side insulated. The
+  tip gap obeys g ↦ g0 − a − b g with a = αQL³/(3k) and b = αQL²/k_gas = 0.5,
+  so g* = (g0 − a)/(1 + b) = 31.667 µm.
+- Case B has no source and holds the far side at T_wall + 300 K. The gap is the
+  positive root of k g² + (k_gas L − k g0 + 2ck) g + (c − g0) k_gas L = 0,
+  with c = αLθ0/2, which gives 21.415 µm.
+
+| Check | Criterion | Result |
+|---|---|---|
+| A gap error, mesh 80 × 16 | ≤ 1e-5 | 2.03e-6, met |
+| A gap order, 40 × 8 → 80 × 16 | ≥ 1.8 | 1.98, met |
+| A temperature error / max θ, 80 × 16 | ≤ 1e-4 | 1.42e-5, met |
+| A temperature order | ≥ 1.5 | 1.76, met |
+| A increment ratios against −b, 40 × 8 | relative difference ≤ 1e-6 | 2.1e-7 and 2.2e-9, met |
+| A mirrored, gap on the left, 40 × 8 and 80 × 16 | ≤ 5e-5 and ≤ 1e-5 | 8.02e-6 and 2.03e-6, met |
+| A first residual against an independent Gauss integral | relative difference ≤ 1e-10 | 3.6e-16, met |
+| B gap error on single-row meshes 5 × 1, 20 × 1 and 80 × 1 | ≤ 1e-11 | 1.58e-6, 1.57e-7 and 1.02e-8: registered, not met |
+| B gap error, 80 × 16 | ≤ 1e-6 | 8.02e-8, met |
+| B gap order, 40 × 8 → 80 × 16 | ≥ 1.8 | 2.82, met |
+| No gap, no expansion, no gas conduction | equal to the one-way chain bit for bit | met; one iteration, then at most two |
+| b = 0.9 with `iteration_limit=5` | refused, exactly 5 heat and 5 mechanics solves | met |
+| b = 1.2 with ω = 1 | refused, `gap_closed` at iteration 1 | met |
+| b = 1.2 with ω = 0.5, 40 × 8 | gap error ≤ 5e-5; increment ratios against 1 − ω(1 + b) = −0.1 within 1e-6 | gap 2.06e-5, met; ratios 1.3e-6 and 6.4e-6: registered, not met |
+| ω = 1e-6 with `iteration_limit=20` | refused | met |
+| Invalid inputs, text | `ValueError` before any solve, `TypeError` | met |
+| Gap on a tilted edge, linear u | exact to 1e-14 · g0 | met |
+
+The two registered criteria marked above are measured and reported here,
+not asserted. On the single-row meshes the pilot runs had held h uniform along
+the edge and found the gap exact to rounding. The engine evaluates h at the
+local gap instead, and the nodal displacements of P1 triangles with
+element-constant thermal strain differ between the two ends of an edge. That
+makes h vary along the edge, so the result is second order (a post-hoc
+check asserts order ≥ 1.8 from 20 × 1 to 80 × 1) rather than exact. For the
+same reason the fixed-point map of the relaxed case is only nearly affine.
+
+The relaxed case also changed the refusal rule after the first run. As
+registered, a gap closure was any unrelaxed g̃ ≤ 0. That refused the
+b = 1.2, ω = 0.5 case at iteration 1, where its first unrelaxed gap is
+negative, before relaxation could act. The rule now applies to the relaxed
+gap, at which h is evaluated; with ω = 1 the two rules agree.
+
+### Limits
+
+Planar and steady only, P1 triangles. The wall is rigid and isothermal. There
+is no contact after the gap closes, no radiation across the gap, and no
+temperature-dependent material. The coupling is a fixed point with constant
+relaxation, not Newton. The nodal gap at an edge's ends carries the
+element-scale variation of the P1 displacement: in case B its largest
+endpoint error converges about first order (4.4e-5 at 80 × 16), while the
+mean gap converges second order. Uniqueness is not claimed: the solver
+reports the fixed point it reaches or refuses.
