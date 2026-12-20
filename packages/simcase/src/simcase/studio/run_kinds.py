@@ -12,7 +12,10 @@ physics entry is of a kind that is not in the table is refused in plain words be
 solid kinds ``mechanics.contact3d``, ``mechanics.plasticity3d`` and ``mechanics.hyperelasticity3d`` (N1), the
 last two of which answer one load step at a time (``STEPS = True``). A ``mechanics.contact3d`` document with a
 friction coefficient takes the row's ``variant`` (F1, ``FRICTION``): ``contact_friction3d_runs``, a load path,
-and the record ``mechanics-contact3d-friction-run-v1``.
+and the record ``mechanics-contact3d-friction-run-v1``. W1: the electromagnetic and acoustic kinds ``em.driven3d``,
+``em.induction_heating3d``, ``acoustics.pressure3d`` and ``acoustics.modes3d`` mesh as ``thermal.steady3d`` and
+solve with their public ``simcase.solve_*`` on the kept mesh; a driven port, a frequency or a mode is their menu
+entry (``MODES = True``).
 """
 
 from __future__ import annotations
@@ -23,8 +26,9 @@ from typing import Callable
 import simcase
 from simcase import reader
 
-from . import (contact3d_runs, contact_friction3d_runs, elasticity3d_runs, hyperelasticity3d_runs, joule3d_runs, modes3d_runs,
-               plasticity3d_runs, stress3d_runs)
+from . import (acoustic_modes3d_runs, acoustics3d_runs, contact3d_runs, contact_friction3d_runs, driven3d_runs,
+               elasticity3d_runs, hyperelasticity3d_runs, induction3d_runs, joule3d_runs, modes3d_runs, plasticity3d_runs,
+               stress3d_runs)
 
 
 @dataclass(frozen=True)
@@ -64,6 +68,15 @@ RUN_KINDS: dict[str, RunKind] = {
     "mechanics.hyperelasticity3d": RunKind("mechanics.hyperelasticity3d", "mechanics-hyperelasticity3d-run-v1",
                                            simcase.build_thermal3d_mesh, simcase.solve_hyperelasticity3d,
                                            answers=hyperelasticity3d_runs),
+    # W1: the electromagnetic and acoustic kinds
+    "em.driven3d": RunKind("em.driven3d", driven3d_runs.RECORD, simcase.build_thermal3d_mesh,
+                           simcase.solve_em_driven3d, answers=driven3d_runs),
+    "em.induction_heating3d": RunKind("em.induction_heating3d", induction3d_runs.RECORD, simcase.build_thermal3d_mesh,
+                                      simcase.solve_induction_heating3d, answers=induction3d_runs),
+    "acoustics.pressure3d": RunKind("acoustics.pressure3d", acoustics3d_runs.RECORD, simcase.build_thermal3d_mesh,
+                                    simcase.solve_acoustics3d, answers=acoustics3d_runs),
+    "acoustics.modes3d": RunKind("acoustics.modes3d", acoustic_modes3d_runs.RECORD, simcase.build_thermal3d_mesh,
+                                 simcase.solve_acoustics3d, answers=acoustic_modes3d_runs),
 }
 #: F1: a mechanics.contact3d document with a friction coefficient: a load path, its own answers and record format
 FRICTION = RunKind("mechanics.contact3d", contact_friction3d_runs.RECORD, simcase.build_thermal3d_mesh,
@@ -73,7 +86,7 @@ MESH_DEFAULT = "thermal.steady3d"
 NOT_WIRED = "Studio's 3D run does not take {kind} documents yet; it takes {wired}."
 NOT_A_NAME = ("Studio's 3D run takes a physics type written as a name in quotes; this entry's type is {shown}. "
               "It takes {wired}.")
-NO_KIND = "Run takes a {kinds} document (one physics entry of type {types})"
+NO_KIND = "Run takes {article} {kinds} document (one physics entry of type {types})"
 #: the longest part of a non-string type the refusal shows, as JSON
 SHOWN = 40
 
@@ -117,7 +130,9 @@ def kinds_words(names, form: str) -> str:
 def no_kind() -> str:
     """The refusal of a document with no single physics entry, naming the kinds in the table."""
     names = sorted(RUN_KINDS)
-    return NO_KIND.format(kinds=kinds_words(names, "or"), types=kinds_words((f"'{n}'" for n in names), "or"))
+    kinds = kinds_words(names, "or")
+    return NO_KIND.format(article="an" if kinds[:1] in "aeiou" else "a", kinds=kinds,
+                          types=kinds_words((f"'{n}'" for n in names), "or"))
 
 
 def mesher_for(doc) -> Callable:

@@ -61,7 +61,7 @@ CLOSED_FORM = 1e-6
 SOLVERS = {"mechanics.plasticity3d": simcase.solve_plasticity3d,
            "mechanics.hyperelasticity3d": simcase.solve_hyperelasticity3d,
            "mechanics.contact3d": simcase.solve_contact3d}
-NINE = ("joule.steady3d, mechanics.contact3d, mechanics.elasticity3d, mechanics.hyperelasticity3d, mechanics.modes3d, "
+NINE = ("acoustics.modes3d, acoustics.pressure3d, em.driven3d, em.induction_heating3d, joule.steady3d, mechanics.contact3d, mechanics.elasticity3d, mechanics.hyperelasticity3d, mechanics.modes3d, "
         "mechanics.plasticity3d, mechanics.thermoelastic3d, thermal.steady3d, thermal.transient3d")
 
 
