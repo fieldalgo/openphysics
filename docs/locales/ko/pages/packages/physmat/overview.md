@@ -84,7 +84,7 @@ Si, SiO2, Si3N4 및 금속에는 실온 밀도, 열전도율, 비열, Young 계�
 
 ## 열·기계 물성 레코드 (출처 있음, 293.15 K)
 
-`physmat.thermomechanical_names()`는 패키징·구조용 재료 23종의 레코드를 나열합니다. 이 레코드에는 **광학 모델이 없고**
+`physmat.thermomechanical_names()`는 패키징·구조용 재료 28종의 레코드를 나열합니다. 이 레코드에는 **광학 모델이 없고**
 밀도, 열전도율, 비열, 영률, 푸아송 비, 선팽창 계수를 기준 온도 **293.15 K**(유체는 101.325 kPa)의 상수로 줍니다.
 `physmat.material`은 광학 레코드와 마찬가지로 정확한 이름으로 찾습니다.
 
@@ -122,8 +122,9 @@ cu.description                                            # grade, anisotropy, w
 허용폭 안이면 1차 출처 값이 그대로 들어갑니다(평균이 아님). 허용폭의 1–2배이면 *wide* 표시와 함께 들어가고(`cross_check`에
 적힘), 2배를 넘거나 독립된 두 번째 출처가 없으면 들어가지 않으며 레코드에 그 물성이 없습니다. `relative_uncertainty`는
 `s`(ν는 `s`를 값으로 나눈 것)와 1차 출처가 밝힌 불확도 중 큰 값입니다. 두 출처가 같은 숫자를 주고 1차 출처가 불확도를 밝히지
-않으면 0이며, 이는 두 출처가 일치한다는 뜻일 뿐 값이 정확하다는 뜻이 아닙니다. 판정한 값 132개 중 89개가 들어갔고,
-15개가 *wide*로 들어갔으며, 28개는 들어가지 않았습니다.
+않으면 0이며, 이는 두 출처가 일치한다는 뜻일 뿐 값이 정확하다는 뜻이 아닙니다. 처음 23종에서 판정한 값 132개 중
+89개가 들어갔고, 15개가 *wide*로 들어갔으며, 28개는 들어가지 않았습니다. 나중에 더한 5종(tungsten부터 pet까지)에서
+판정한 값 30개 중 18개가 들어갔고, 3개가 *wide*로 들어갔으며, 9개는 들어가지 않았습니다.
 
 | name | class | ρ kg/m³ | k W/(m K) | c_p J/(kg K) | E GPa | ν | α 10⁻⁶/K |
 |---|---|---|---|---|---|---|---|
@@ -150,9 +151,26 @@ cu.description                                            # grade, anisotropy, w
 | `underfill_generic` | G | – | – | – | 11.5 w | – | 25 |
 | `dry_air` | R | 1.20457 | 0.02587 | 1006 |  |  |  |
 | `liquid_water` | R | 998.207 | 0.598 | 4184 |  |  |  |
+| `tungsten` | M | 19300 | 173 | 132.4 | – | – | 4.49 |
+| `molybdenum` | M | 10220 | 138 | 246 | – | – | 5.07 w |
+| `brass_c26000` | M | – | 121.2 | 376.8 | 110.3 | – | 19.98 |
+| `zirconia_3y` | C | 6070 | 3 w | – | 200 | 0.3 | 10.5 w |
+| `pet` | G | 1390 | 0.1548 | 1172 | – | – | 17 |
 
 `w`: *wide*로 들어감. `–`: 들어가지 않음(1차 출처나 독립된 두 번째 출처가 없거나, 두 출처 차이가 허용폭의 2배를 넘음; 데이터
 파일의 `not_entered`에 숫자와 사유를 남김). 유체는 열 물성만 있습니다.
+
+**나중에 더한 5종.** `tungsten`과 `molybdenum`의 밀도는 NIST SRD 126(두 번째: LANL), 열전도율은 Ho, Powell & Liley
+1972의 298.2 K 값, 열팽창은 NBS Monograph 29의 293 K 값(둘 다 두 번째: WebElements)이고, 비열은 White & Collocott
+1984의 300 K 값(텅스텐) 또는 NBS Monograph 21의 300 K 값(몰리브덴)이며 두 번째는 NIST-JANAF의 298.15 K 단일 값입니다.
+영률과 푸아송 비는 1차 출처를 찾지 못해(WebElements 값만 있음, `not_entered`에 남김) 넣지 않았습니다.
+`brass_c26000`(카트리지 황동 CuZn30)은 Copper Development Association 합금 페이지가 1차, Wieland M30 데이터 시트가
+두 번째입니다. 밀도는 넣지 않았고(8.53 대 8.82 g/cm³, 3.3 %), 푸아송 비도 넣지 않았습니다(출처 하나).
+`zirconia_3y`는 Kyocera Fineceramics Europe FZM/K와 Morgan Nilcra 3Y-TZP 데이터 시트입니다. 비열은 넣지 않았고
+(400 대 500 J/(kg K)), 열전도율은 20 °C의 3.0 W/(m K)를 100 °C의 2.5와 비교했으며, 팽창 계수는 20–1000 °C와
+25–400 °C의 평균입니다(둘 다 *wide*). `pet`(이축 연신 필름)은 DuPont Teijin Mylar 기술 자료 H-37232-3이 1차,
+Mitsubishi Polyester Film의 Hostaphan 자료가 두 번째이며, 탄성률과 푸아송 비는 출처가 하나씩이라 넣지 않았습니다.
+황동·지르코니아·PET 값은 생산자의 전형값이고, 황동과 지르코니아의 팽창 계수는 `condition`에 적은 범위의 평균입니다.
 
 **단일 값의 의미와 한계.**
 
@@ -173,8 +191,10 @@ cu.description                                            # grade, anisotropy, w
 ## 온도 표 (출처 있음, 선형, 외삽 없음)
 
 `physmat.temperature_table_names()`는 물성이 출처 자체의 온도별 표인 레코드를 나열합니다:
-`copper_vs_temperature`와 `aluminum_vs_temperature`. 잘 풀림 처리한 고순도 금속의 열전도율과
-전기전도도이고, 150 K부터 녹는점까지입니다. 이름이 새것이라 `copper`, `aluminum`과 다른 레코드의 값과 뜻은 그대로입니다.
+`copper_vs_temperature`와 `aluminum_vs_temperature`(잘 풀림 처리한 고순도 금속의 열전도율과
+전기전도도, 150 K부터 녹는점까지, 그리고 구리의 비열 300 K부터 1300 K까지), `silicon_vs_temperature`(비열,
+298.15 K부터 1600 K까지), `tungsten_vs_temperature`(열전도율 150 K부터 3400 K까지, 비열 300 K부터 3000 K까지).
+이름이 새것이라 `copper`, `aluminum`과 다른 레코드의 값과 뜻은 그대로입니다.
 `physmat.material`이 정확한 이름으로 찾습니다.
 
 ```python
@@ -190,12 +210,14 @@ k.source, k.cross_check, k.relative_uncertainty
 - **모형.** 출처의 점 사이에서 온도에 선형이고, 표에 있는 온도에서는 인쇄된 값을 줍니다. 처음과 마지막
   점 밖에서는 `physmat.OutOfRange`, NaN에는 `ValueError`를 냅니다. 외삽하거나 끝값에 묶는 선택지는 없습니다.
 - **값.** 각 점은 인쇄된 값을 십진 규칙으로 바꾼 것입니다(`float(Fraction(text) * Fraction(scale))`,
-  여기서는 W/(cm K) × 100). 모든 표를 쪽 이미지와 독립 OCR로 두 번 읽었고, 어긋난 곳은 300 dpi 확대로
-  정했습니다.
+  여기서는 W/(cm K) × 100). 몰 비열은 인쇄된 J/(mol K)를 정확한 배율 1000/M으로 둡니다. M은 출처가 쓰는
+  몰질량입니다(White & Collocott가 밝힌 구리 63.54 g/mol, 텅스텐 183.85 g/mol, Desai가 밝힌 규소 28.0855 g/mol).
+  모든 표를 쪽 이미지와 독립 OCR 또는 PDF 텍스트 층으로 두 번 읽었고, 어긋난 곳은 300 dpi 확대로 정했습니다.
 - **표가 들어가는 기준.** 상수와 같습니다. 두 번째 출처를 그 출처의 범위 안에 있는 표의 온도에서 위의
   등급 허용오차와 비교해, 허용오차 안이면 들어가고, 두 배까지는 *넓음*으로 들어가며, 그보다 크거나 독립
   두 번째 출처가 없으면 들어가지 않습니다(데이터 파일의 `not_entered`에 수치를 남김).
-  `relative_uncertainty`는 가장 큰 차이와 출처가 밝힌 불확도 중 큰 쪽입니다.
+  `relative_uncertainty`는 가장 큰 차이와 출처가 밝힌 불확도 중 큰 쪽입니다. 두 번째 출처가 표이면 두 출처가
+  모두 인쇄한 온도(세 개 이상)에서만 비교하고, 보간하지 않습니다.
 
 | 이름 | 물성 | 출처 | 범위 | 두 번째 출처, 가장 큰 차이 | 출처가 밝힌 불확도 |
 |---|---|---|---|---|---|
@@ -203,6 +225,10 @@ k.source, k.cross_check, k.relative_uncertainty
 | `aluminum_vs_temperature` | k | Ho, Powell & Liley 1972, 권장값, p. 305 | 150–933.52 K, 23점 | Hust & Lankford 1984, RRR 100: 150 K에서 3.81 %, 900 K까지 비교 (일부 종속) | 상온 아래 ±5 %, 위 ±2–3 % |
 | `copper_vs_temperature` | σ | Matula 1979, 전체 비저항, Table 2, p. 1161 | 150–1357.6 K, 20점 | Hust & Lankford 1984 비저항, RRR 100: 1357.6 K에서 4.48 % (일부 종속) | 500 K까지 0.5–1 %, 위 4 % |
 | `aluminum_vs_temperature` | σ | Desai, James & Ho 1984, 팽창 보정 비저항, Table 1, p. 1133 | 150–933.52 K, 13점 | Hust & Lankford 1984 비저항, RRR 100: 300 K에서 6.51 %, 900 K까지 비교 (일부 종속) | 400 K 아래 ±1 %, 위 ±2 % |
+| `copper_vs_temperature` | c_p | White & Collocott 1984, Table 2, p. 1252 | 300–1300 K, 16점 | NIST-JANAF Cu(cr), 공통 온도 11개: 400 K에서 0.26 % (일부 종속) | 800 K 위 최대 2 %, 아래는 밝히지 않음 |
+| `silicon_vs_temperature` | c_p | Desai 1986, Table 5, p. 979 | 298.15–1600 K, 22점 | NIST-JANAF Si(cr), 공통 온도 15개: 500 K에서 1.10 % (일부 종속) | ±3 % |
+| `tungsten_vs_temperature` | k | Ho, Powell & Liley 1972, 권장값, p. 408 | 150–3400 K, 59점 | Hust & Lankford 1984, RRR 100: 173.2 K에서 3.14 % (일부 종속) | 300 K 아래 ±5 %, 1500 K까지 ±3 %, 3000 K까지 ±5 %, 위 ±10 % |
+| `tungsten_vs_temperature` | c_p | White & Collocott 1984, Table 4, p. 1255 | 300–3000 K, 23점 | NIST-JANAF W(cr), 공통 온도 23개: 2600 K에서 3.11 %, *wide* (일부 종속) | 밝히지 않음(맞춤 rms 1.1 %) |
 
 **전기전도도.** 표는 인쇄된 비저항 ρ(10⁻⁸ Ω m)를 저장하고 σ = 1/ρ를 줍니다. 인쇄된 점 사이에서
 ρ가 온도에 선형입니다(`interpolation` `"reciprocal_of_linear"`): 출처가 인쇄한 양에서 선형입니다. σ에서
@@ -215,7 +241,10 @@ k.source, k.cross_check, k.relative_uncertainty
 
 알루미늄의 인쇄된 값은 223–250 K에서 2.35 W/(cm K)로 내려갔다가 350–400 K에서 2.40으로 오른 뒤
 녹는점까지 내려갑니다. 표는 인쇄된 그대로 둡니다. 150 K(알루미늄)와 100 K(구리) 아래의 출처 값은 한
-시편의 잔류 비저항에만 맞으므로 표는 150 K에서 시작합니다.
+시편의 잔류 비저항에만 맞으므로 표는 150 K에서 시작합니다. 텅스텐 표도 그렇습니다(200 K 아래 값은 한 잔류
+비저항에만 맞음). 텅스텐 열전도율 표는 인쇄된 대로 298.2 K의 1.73 W/(cm K)와 300 K의 1.74를 그대로 둡니다. 비열
+표는 NIST-JANAF를 두 출처가 모두 인쇄한 온도의 비교 값으로만 인용하고, JANAF 표를 옮기지 않습니다. 구리 비열 표는
+들어간 범위에서 출처의 첫 점인 300 K에서 시작하므로 293.15 K에서는 값을 주지 않습니다.
 
 **한계: 두 번째 독립 출처가 없어 넣지 않은 표.** 상수와 마찬가지로 표도 독립 두 번째 출처가 있어야
 들어갑니다. 출처가 하나뿐이면 표시를 붙여서도 넣지 않습니다. 이 이유로 넣지 않은 표: 규소의 온도별 열전도율
@@ -389,6 +418,14 @@ P. D. Desai, H. M. James, C. Y. Ho, *J. Phys. Chem. Ref. Data* **13**, 1131 (198
 인쇄된 비저항을 인용합니다(© 미국 상무부 장관, 미국을 대표, 저작권은 American Institute of Physics와
 American Chemical Society에 양도). 들어간 범위의 점만 옮깁니다. 비교 모형은 미국 정부 저작물인 Hust와
 Lankford의 NBSIR 84-3007입니다.
+
+비열 표는 G. K. White, S. J. Collocott, *J. Phys. Chem. Ref. Data* **13**, 1251 (1984)(구리 Table 2, 텅스텐
+Table 4)와 P. D. Desai, *J. Phys. Chem. Ref. Data* **15**, 967 (1986)(규소 Table 5)의 인쇄된 값을 쪽과 표를 밝혀
+인용하고, 텅스텐 열전도율 표는 Ho, Powell, Liley의 p. 408을 인용합니다. 들어간 범위의 점만 옮기고 그림이나 글은
+옮기지 않습니다. NIST-JANAF(NIST 표준 참조 자료, 15 U.S.C. 290e에 따라 저작권 확보)는 두 출처가 모두 인쇄한
+온도의 비교 값과 상수 레코드의 단일 값으로만 인용하며, JANAF 표를 옮기지 않습니다. 나중에 더한 5종 레코드는
+NIST·NBS 저작물(17 U.S.C. 105), JPCRD 논문, WebElements, 제조사 데이터 시트의 단일 값을 인용과 함께 옮깁니다.
+`thermomechanical.json`의 각 값 `redistribution` 칸에 읽은 문구를 기록합니다.
 
 비선형 레코드는 수치(사실)만, 각각 인용과 표를 붙여 인용합니다: 등급마다 SIJ Acroni 기술 자료표(2023;
 "정보 제공 목적일 뿐 … 보증하지 않음", 복제 제한 문구 없음)와 Cogent Power의 Surahammars Bruks AB 등급

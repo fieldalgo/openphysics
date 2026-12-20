@@ -1,0 +1,9 @@
+# Added
+
+## English
+
+- `physmat`: **Five more sourced materials and four more temperature tables.** New constant records `tungsten`, `molybdenum`, `brass_c26000`, `zirconia_3y` and `pet` follow the existing two-source rule: of 30 values, 18 entered, 3 entered *wide* and 9 did not enter, each with its numbers and reason. New tables: copper's specific heat (White & Collocott 1984, 300–1300 K), silicon's specific heat (Desai 1986, 298.15–1600 K), and tungsten's thermal conductivity (Ho, Powell & Liley 1972, 150–3400 K) and specific heat (White & Collocott 1984, 300–3000 K). A molar specific heat converts exactly with the source's own molar mass. A second source that is a table is compared only at the temperatures both sources print, here NIST-JANAF values. Every earlier record is unchanged. Registered before the data were entered: two-source agreement, exact conversion, consistency with the constant records, range refusal, determinism, unit closure, and injected errors. One injection (a molar scale rounded to a float first) is not caught at the registered 1e-15 tolerance; a post hoc check catches it. [Thermal and mechanical records](docs/packages/physmat/overview.md#thermal-and-mechanical-records-sourced-29315-k).
+
+## 한국어
+
+- `physmat`: **출처가 있는 재료 5종과 온도 표 4개 추가.** 새 상수 레코드 `tungsten`, `molybdenum`, `brass_c26000`, `zirconia_3y`, `pet`는 기존 두 출처 규칙을 따릅니다. 값 30개 중 18개가 들어갔고, 3개가 *wide*로 들어갔으며, 9개는 수치와 사유를 남기고 들어가지 않았습니다. 새 표: 구리 비열(White & Collocott 1984, 300–1300 K), 규소 비열(Desai 1986, 298.15–1600 K), 텅스텐 열전도율(Ho, Powell & Liley 1972, 150–3400 K)과 비열(White & Collocott 1984, 300–3000 K). 몰 비열은 출처의 몰질량으로 정확히 바꿉니다. 두 번째 출처가 표이면 두 출처가 모두 인쇄한 온도에서만 비교하며, 여기서는 NIST-JANAF 값입니다. 이전 레코드는 모두 그대로입니다. 자료를 넣기 전에 등록한 기준: 두 출처 일치, 정확한 변환, 상수 레코드와의 일치, 범위 밖 거부, 결정성, 단위 닫힘, 오류 주입. 주입 하나(몰 배율을 먼저 float로 반올림)는 등록한 1e-15 허용오차로는 잡히지 않고, 사후 검사가 잡습니다. [열·기계 레코드](packages/physmat/overview.md#열기계-물성-레코드-출처-있음-29315-k).

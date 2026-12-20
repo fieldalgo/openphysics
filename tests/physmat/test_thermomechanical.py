@@ -54,17 +54,24 @@ def _raw():
     return json.loads(text)
 
 
+def _earlier():
+    """The 23 records these checks were registered for (later records: test_materials_expansion.py)."""
+    records = [r for r in _raw()["materials"] if r["name"] in NAMES]
+    assert [r["name"] for r in records] == NAMES
+    return records
+
+
 def _values():
-    for record in _raw()["materials"]:
+    for record in _earlier():
         for key, entry in record["properties"].items():
             yield record, key, entry
 
 
 def test_the_registered_materials_in_order_with_their_classes():
     raw = _raw()
-    assert physmat.thermomechanical_names() == NAMES
+    assert physmat.thermomechanical_names()[:len(NAMES)] == NAMES               # later records follow, in file order
     assert raw["reference_temperature"] == 293.15 and raw["tolerances"] == TOLERANCE
-    for record in raw["materials"]:
+    for record in _earlier():
         assert record["class"] == ("R" if record["name"] in FLUIDS else record["class"])
         assert record["class"] in TOLERANCE and record["description"]
         allowed = set(TOLERANCE[record["class"]])
@@ -116,7 +123,7 @@ def test_t2_every_value_has_its_sources_and_meets_the_two_source_rule():
         assert prop.value == a and prop.unit == entry["unit"] and prop.reference_temperature == 293.15
         assert prop.source.startswith(entry["source"]) and prop.condition == entry["condition"]
         assert prop(temperature=293.15) == a
-    for record in _raw()["materials"]:
+    for record in _earlier():
         for key, why in record.get("not_entered", {}).items():
             assert why["reason"].strip() and key not in physmat.material(record["name"]).properties
     assert zero == ZERO_UNCERTAINTY
