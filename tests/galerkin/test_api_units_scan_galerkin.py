@@ -1077,6 +1077,26 @@ def _axisymmetric_eddy():
                                                  current_density=2.0)
 
 
+def _transient_eddy():
+    import numpy as np
+    from galerkin.mesh import rectangle_mesh
+    from galerkin.transient_eddy_current import solve_transient_eddy_current
+    mesh = rectangle_mesh(1e-3, 1e-3, 4, 4)
+    return solve_transient_eddy_current, dict(
+        mesh=mesh, time=np.linspace(0.0, 1e-4, 3), electrical_conductivity=5.8e7,
+        conductors={"m": np.arange(mesh.num_triangles)}, current={"m": 1.0}, relative_permeability=1.0,
+        prescribed_magnetic_vector_potential={"left": 0.0, "right": 0.0})
+
+
+def _transient_axisymmetric_eddy():
+    import numpy as np
+    from galerkin.transient_eddy_current import solve_transient_axisymmetric_eddy_current
+    inputs = _axisymmetric_eddy_inputs()
+    inputs.pop("frequency")
+    return solve_transient_axisymmetric_eddy_current, dict(inputs, time=np.linspace(0.0, 1e-4, 3),
+                                                           current={"coil": 1.0})
+
+
 def _induction_heat():
     from galerkin.eddy_current_axisymmetric import solve_axisymmetric_eddy_current
     from galerkin.induction_heating import solve_steady_induction_heat
@@ -1660,6 +1680,10 @@ STRING_CASES = {"galerkin.thermal:solve_steady_heat": _steady_heat,
                 "galerkin.eddy_current_axisymmetric:coil_impedance_matrix": _coil_impedance,
                 "galerkin.eddy_current_axisymmetric:solve_axisymmetric_eddy_current": _axisymmetric_eddy,
                 "galerkin.induction_heating:solve_steady_induction_heat": _induction_heat,
+                # 2D transient eddy currents (2026-12-20)
+                "galerkin.transient_eddy_current:solve_transient_eddy_current": _transient_eddy,
+                "galerkin.transient_eddy_current:solve_transient_axisymmetric_eddy_current":
+                    _transient_axisymmetric_eddy,
                 # 3D induction heating (2026-12-19)
                 "galerkin.induction_heating3d:induction_loss_density_3d": _induction_loss_density_3d,
                 "galerkin.induction_heating3d:induction_current_density_3d": _induction_current_density_3d,
