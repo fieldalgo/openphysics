@@ -43,6 +43,23 @@ python -m pytest -q tools/tests/test_markdown_links.py tools/tests/test_readme_l
 이 검사는 외부 URL을 가져오거나 물리 정확도를 검증하지 않습니다. 전체 기여·CI 절차는
 [기여 안내](../contributing.md)와 [개발·검증 안내](../development.md)를 따릅니다.
 
+## 등록 후 미충족 기준
+
+기준을 미충족이나 판정 불가로 기록하는 문단, 목록 항목, 표의 행(영어 문서는 "not met", "not decidable",
+"undecidable", "unmet", 한국어 문서는 그 밖에 미충족, 판정 불가, 미달, 충족하지 못을 담은 것)은 그 언어의
+[정리표](../validation/registered-not-met.md)에 있어야 하고, 정리표에는 그 밖의 것이 없어야 합니다. 필수 CI가
+이를 검사하며, 실패하면 문서와 행을 알려 줍니다. 그러면 다음을 실행합니다.
+
+```sh
+python tools/check_registered_not_met.py --update
+python tools/check_registered_not_met.py --check
+```
+
+`--update`는 바뀐 내용을 정리표에 옮기고 새 항목을 `TODO` 칸으로 더합니다. 새 항목의 원인과 다음 조치는
+문서의 같은 절에서 그대로 인용하거나 "문서에 없음"(영어판 "not documented")으로, 영향은
+`<문서 제목>: 확립되지 않음: "<항목의 일부>"`로 채웁니다. 관례만 설명하는 문장은 이유와 함께 "관례를
+설명하는 줄"에 둡니다.
+
 
 ## OpenPhysics의 분류 기준
 

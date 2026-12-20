@@ -6,413 +6,1340 @@
 
 검증 문서는 결과 전에 기준을 등록합니다. 측정값이 기준을 벗어나면 **registered, not met**(등록 후
 미충족)으로, 실행으로 판정할 수 없었으면 **not decidable**(판정 불가)로 기록합니다. 둘 다 원래 문서에
-수치와 함께 남고, 단언하지 않고 보고합니다. 이 문서는 패키지 문서의 그런 항목을 한곳에 모읍니다.
-문서, 절과 행, 그리고 원래 문서가 쓴 항목 내용(기준, 판정선, 측정값, 문서가 밝힌 경우 원인이나 다음
-단계)입니다. 새 결과를 더하지 않으며 기준 문서는 원래 문서입니다. 수치를 인용하기 전에 링크를 따라가세요.
+수치와 함께 남고, 단언하지 않고 보고합니다. 이 문서는 한국어 문서의 그런 항목을 한곳에 모아, 결과를
+믿기 전에 그 결과가 어디까지인지 한눈에 보게 합니다. 새 결과를 더하지 않으며 기준 문서는 원래
+문서입니다. 수치를 인용하기 전에 링크를 따라가세요.
 
-항목 내용은 기준 문서인 영어판에서 그대로 옮겼습니다. 각 항목은 영어판의 절로 연결하고, 같은 문서의
-한국어판도 함께 연결합니다. 행 번호는 이 목록을 만들 때 영어판의 행입니다. Studio CAD 수용·문서
-페이지(`docs/packages/simcase/cad_*`)는 자체 상태 열을 두므로 여기에 넣지 않았습니다.
+항목마다 다음을 적습니다.
 
-## galerkin-refsol
+- **항목**: 원래 문서의 절과 항목 내용. 문서에서 그대로 옮깁니다(문단·목록 항목은 쓰인 그대로, 표의
+  행은 `머리글: 칸; ...`). 그래서 수치는 그 문서의 것입니다.
+- **원인**과 **다음 조치**: 원래 문서의 같은 절에서 그대로 인용하거나, 절에 없으면 "문서에 없음".
+  추론하지 않습니다.
+- **영향**: 항목이 확립하지 못한 것, `<문서>: 확립되지 않음: "<항목의 일부>"`. 그 문서 결과의 그 부분은
+  문서 자체가 말하는 것 이상으로 믿지 마세요.
 
-### [permanent_magnet_3d.md](../../../../packages/galerkin-refsol/permanent_magnet_3d.md) · [한국어판](../packages/galerkin-refsol/permanent_magnet_3d.md)
+결과를 기록하지 않고 관례를 설명하는 표시 문장은 끝에 이유와 함께 둡니다.
+`tools/check_registered_not_met.py --check`가 필수 검증 워크플로에서 돌며, 이 문서와 문서들이 어느
+쪽으로든 어긋나면 실패합니다. [문서 지도](../development/documentation.md#등록-후-미충족-기준)를 보세요.
 
-- [Block checks](../../../../packages/galerkin-refsol/permanent_magnet_3d.md#block-checks), 행 144: `tests/refsol/test_permanent_magnet_3d_cuboid.py` rewrites the face-charge formulas in mpmath (50 digits). The gates were fixed before the results. A first implementation that summed the corners in double precision missed K1 and K5(a)(b) (1.07e-11, 1.9e-12 and 2.2e-12 against 1e-13), and its K3 was undecidable under its quadrature rule. That record stands. In the revised implementation, the mpmath rewrite first confirmed that the formulas themselves are symmetric (Newton 2.1e-47, mirror 2.5e-47). The corner sums then moved to 32-digit mpmath, with the gates unchanged.
-
-### [view_factors_2d.md](../../../../packages/galerkin-refsol/view_factors_2d.md) · [한국어판](../packages/galerkin-refsol/view_factors_2d.md)
-
-- [Self-checks](../../../../packages/galerkin-refsol/view_factors_2d.md#self-checks), 행 87: - **Small disc (measured, unmet registered check):** the registered check "the difference from the free strips at most halves when a halves" is not met. The measured ratios are 0.5105 and 0.5052, because the blocked measure is concave in a. The added check confirms the first-order term `a 2 atan(w/h)/w`: its relative correction halves with a (0.040, 0.020, 0.010).
+<!-- register:begin -->
 
 ## galerkin
 
-### [acoustics3d.md](../../../../packages/galerkin/acoustics3d.md) · [한국어판](../packages/galerkin/acoustics3d.md)
-
-- [Validation](../../../../packages/galerkin/acoustics3d.md#validation), 행 105: Criterion: (b) tube 1 × 0.1 × 0.1 m, f = 343 Hz, Z = ρc, 2ρc, ρc(0.5 + 0.5i); Reference: p = A e^{ikx} + B e^{−ikx}; Threshold: nodal L2 order P1 2 ± 0.2 (N 80 → 160), P2 ≥ 2.7 (N 40 → 80); Result: **not met**: P1 1.12, 1.41, 1.18; P2 2.50, 2.57, 2.47
-- [Validation](../../../../packages/galerkin/acoustics3d.md#validation), 행 109: Criterion: (d) pollution, tube Z = ρc, kh fixed (P1 2π/16, P2 element 2π/8), k = 2π·1, 2, 4; Reference: —; Threshold: error grows with k, each ratio > 1.5 (2 ± 0.4 reported); Result: P1 met: ratios 1.89, 1.76; **P2 not met**: 1.35, 1.62
-- [Second registration R2: the tube criteria on refined cross-sections](../../../../packages/galerkin/acoustics3d.md#second-registration-r2-the-tube-criteria-on-refined-cross-sections), 행 125: R1's (b) order and (d) P2 criteria are not met. They stay on the record and are asserted as registered in a separate commit. R2 is a new registration, made after R1's results. It checks R1's diagnosis of a one-cell cross-section by refining the cross-section too; its results do not turn R1 into a pass.
-- [Second registration R2: the tube criteria on refined cross-sections](../../../../packages/galerkin/acoustics3d.md#second-registration-r2-the-tube-criteria-on-refined-cross-sections), 행 138: Criterion: R2-d same, P2; Threshold: each ratio > 1.5; Result: **not met**: 1.07, 1.56. The first ratio, on the one-cell cross-section N = 8, was flagged at risk before running
-
-### [adaptive2d.md](../../../../packages/galerkin/adaptive2d.md) · [한국어판](../packages/galerkin/adaptive2d.md)
-
-- [Validation](../../../../packages/galerkin/adaptive2d.md#validation), 행 117: Criterion: B-P, B-W adaptive / uniform error at the adaptive N_end; Registered: <= 0.5 (P), <= 0.8 (W); Measured: registered, not decidable: the adaptive runs end at N 188312 and 144183, past the last uniform mesh (131585), and the rule does not extrapolate. Reported after the result: at N = 131585 the ratios are 0.119 (P) and 0.520 (W)
-
-### [adaptive3d.md](../../../../packages/galerkin/adaptive3d.md) · [한국어판](../packages/galerkin/adaptive3d.md)
-
-- [Validation](../../../../packages/galerkin/adaptive3d.md#validation), 행 86: Criterion: U three bisection sweeps of box_mesh(n) give box_mesh(2n)'s tetrahedra; Registered: identical sets; Measured (Linux x86-64, Python 3.12, one thread): registered, not met: the same nodes and tetrahedra congruent to box_mesh(2n)'s, but arranged as the reflected Kuhn triangulation (the registration's expectation was wrong; in 2D, bisection of the "criss" triangulation likewise gives "union jack")
-- [Validation](../../../../packages/galerkin/adaptive3d.md#validation), 행 99: Criterion: B-E′ uniform E slope (theory -2/9); Registered: in [-0.26, -0.18]; Measured: registered, not decidable: the uniform rule (three sweeps per step until N >= 2e5) ends at N = 815425, leaving 2 meshes in the window (registered: 4). Reported after the result: their slope is -0.225
-
-### [axisymmetric_tm0.md](../../../../packages/galerkin/axisymmetric_tm0.md) · [한국어판](../packages/galerkin/axisymmetric_tm0.md)
-
-- [Validation](../../../../packages/galerkin/axisymmetric_tm0.md#validation), 행 173: Case: L1 axis patch, V = z, f = 1 Hz to 1 GHz; Gate: after the `omega^2` extrapolation ≤ 1e-8; direct ≤ 2 (kL)^2 + 1e-8; Measured: 3.6e-15 to 3.7e-12 up to 100 MHz; **registered, not met: 3.7e-8 > 1e-8 at 1 GHz** (the O((kL)^4) remainder of the field); direct within the bound everywhere
-- [Validation](../../../../packages/galerkin/axisymmetric_tm0.md#validation), 행 178: Case: Refusal `kappa_1 eps > 1e-3`; Gate: predicted for the E formulation: 1 MHz accepted, 100 kHz and 10 kHz refused; Measured: all three refused (`kappa_1` 2.2e14, 2.2e16, 1.5e22): **registered, not met: at 1 MHz refused, `kappa_1 eps` about 4.9e-2 > 1e-3, where acceptance was predicted** (not asserted); the estimate is about 200 times the measured error there; A–φ: `kappa_1 eps` ≤ 5.2e-7, nothing refused
-- [Validation](../../../../packages/galerkin/axisymmetric_tm0.md#validation), 행 191: Two registered clauses are not met:
-- [Validation](../../../../packages/galerkin/axisymmetric_tm0.md#validation), 행 194: - **Criterion 3, truncation.** The registration asked that doubling the multipole count change the result by ≤ 1e-10. Registered, not met: 5.7e-4 > 1e-10 (level 0) down to 1.1e-6 > 1e-10 (level 4), and it is not asserted. The tangential trace of edge elements is constant on each arc edge, so its multipole coefficients decay only algebraically, and the truncation is part of the mesh error. On the T6 patch the relative change of the field from doubling is 5.7e-4, 5.7e-5, 1.5e-5, 4.0e-6 and 1.1e-6 at levels 0 to 4. Adding degrees until the terms fall below 1e-12 (the registered rule for N) still changed the field by 1e-2 at 10,048 degrees. The clause stays recorded as not met. The test that checks the difference shrinks is a post hoc check, added after the results, not a replacement for the gate.
-- [Frequency sweeps by model reduction](../../../../packages/galerkin/axisymmetric_tm0.md#frequency-sweeps-by-model-reduction), 행 260: - Blind stored values from an independent scikit-fem 12.0.2 axisymmetric Nédélec sweep of the level-2 coax section (41 frequencies): the reduced model 1.6e-9 and 1.3e-9 (criterion 1e-6). The public direct solve differs by 4.0e-9 and 3.5e-9 over the 41 frequencies (1.4e-9 and 1.1e-9 at the three the test solves); the registered 1e-9 is **not met** and is reported, not asserted (the public solver goes through the a–φ gauge, the generator solves for the edge values directly; the cause of the difference was not measured).
-- [Frequency sweeps by model reduction](../../../../packages/galerkin/axisymmetric_tm0.md#frequency-sweeps-by-model-reduction), 행 274: - Run time and memory (open flange, level 3, 99,776 triangles, 401 frequencies, one run each in a fresh process, one thread): reduced model 1151 s and peak 1130 MiB, per-frequency solver 3070 s and 5821 MiB, a ratio of 2.7; the registered ratio of at least 5 is **not met**. The two agree within 1.2e-8.
-
-### [buckling3d.md](../../../../packages/galerkin/buckling3d.md) · [한국어판](../packages/galerkin/buckling3d.md)
-
-- [Validation](../../../../packages/galerkin/buckling3d.md#validation), 행 66: Case: Clamped-free column, same meshes; Reference: Engesser; Result: within +0.22 % and +0.12 %, tail ≤ 7.6e-5, mode within 7.4e-4; **order registered, not met: 2.138 and 2.215 (L/b = 20), 2.103 and 2.175 (L/b = 40) < 3**
-- [Validation](../../../../packages/galerkin/buckling3d.md#validation), 행 69: Case: Simply supported square plate (soft support: w = 0 on the edge faces), t/b = 0.02 and 0.05, m = 8, 16, 32; Reference: Bryan's load reduced by a Mindlin estimate; Result: one half wave each way; **registered, not met: −1.107 % > 0.5 % and −2.945 % > 1 % in magnitude; order 2.754 and 2.214 < 3**
-
-### [cohesive_zone2d.md](../../../../packages/galerkin/cohesive_zone2d.md) · [한국어판](../packages/galerkin/cohesive_zone2d.md)
-
-- [Validation results](../../../../packages/galerkin/cohesive_zone2d.md#validation-results), 행 193: Criterion: D3 DCB propagation vs same-mesh LEFM, n_t = 8/16; Registered: ≤ 2 %; Result: 2.25 % / 0.57 %; Verdict: registered, not met (n_t = 8)
-- [Validation results](../../../../packages/galerkin/cohesive_zone2d.md#validation-results), 행 198: Criterion: L LEFM limit, n_t = 16, N = 15/30/60 MPa; Registered: e_peak decreasing; e3(60) ≤ e3(15); e_peak(60) ≤ 4 %; Result: e_peak 11.7 / 7.5 / 4.5 %; e3 0.48 / 0.57 / 0.70 %; Verdict: registered, not met (e3(60) > e3(15); e_peak(60) 4.5 % > 4 %)
-- [Validation results](../../../../packages/galerkin/cohesive_zone2d.md#validation-results), 행 199: Criterion: N1 ENF first-step compliance vs tied LEFM, n_t = 4/8/16; vs SBT at 16; Registered: ≤ 0.5 %; ≤ 3 %; Result: +0.014 / +0.018 % / not decidable (damage at the first step); +0.51 %; Verdict: met where decidable
-- [Validation results](../../../../packages/galerkin/cohesive_zone2d.md#validation-results), 행 200: Criterion: N2 ENF P_max / P_c,LEFM(a₀), n_t = 8/16; vs SBT; Registered: [0.90, 1.02]; [0.88, 1.03]; Result: 0.890 / 0.901; 0.901; Verdict: registered, not met (n_t = 8)
-- [Validation results](../../../../packages/galerkin/cohesive_zone2d.md#validation-results), 행 202: Criterion: N4 ENF load-point deflection drops after the peak, n_t = 4/8/16; Registered: ≥ 0.5 %; Result: 0.78 / 0.20 / 0.10 % (LEFM: 3.8 / 2.2 / 1.8 %); Verdict: registered, not met (n_t = 8, 16)
-- [Validation results](../../../../packages/galerkin/cohesive_zone2d.md#validation-results), 행 205: Criterion: I irreversibility under unloading and reloading, n_t = 8; Registered: I1–I4 (I3: \|P(0)\| ≤ 1e-6 P_max); Result: the run stopped at its first reload step from δ = 0; post hoc to δ = 0: \|P(0)\| = 1.05e-4 P_max; Verdict: registered, not decidable (I3's second clause would be registered, not met)
-- [Validation results](../../../../packages/galerkin/cohesive_zone2d.md#validation-results), 행 206: Criterion: C every registered run finishes; Registered: —; Result: all but the unloading run; dissipation-controlled substeps: DCB n_t = 4/8 60/48, DCB n_t = 16 at 60 MPa 468, step-halving run 128, others 0; Verdict: registered, not met
-
-### [conjugate_heat.md](../../../../packages/galerkin/conjugate_heat.md) · [한국어판](../packages/galerkin/conjugate_heat.md)
-
-- [Validation](../../../../packages/galerkin/conjugate_heat.md#validation), 행 113: Case: V2a uniform wall flux between plates, exact quartic profile, `ny = 8, 16, 32`; Criterion: nodal order P1 `>= 1.9`, P2 `>= 2.9`; Nusselt number at mid-length within `1e-3` (P1) / `1e-5` (P2) of 140/17; Measured: P1 none 1.97, P2 none 2.95, P2 SUPG 3.11; Nu `8.0e-4` (P1), `4.2e-6` (P2); **P1 SUPG order 1.22: not met**
-- [Validation](../../../../packages/galerkin/conjugate_heat.md#validation), 행 114: Case: V2b the same with solid walls (k 200), exact linear solid field; Criterion: as V2a, and the interface error at the same orders; Measured: P1 none 1.94 (interface 2.47), P2 none 2.96 (3.83), P2 SUPG 2.93 (3.91); Nu as V2a; **P1 SUPG 1.22: not met**
-- [Validation](../../../../packages/galerkin/conjugate_heat.md#validation), 행 115: Case: V2b with the velocity of `solve_navier_stokes` on the fluid (do-nothing outlet); Criterion: temperatures equal those with the exact profile to `1e-8` of the span; Measured: **not met: 1.3e-2**
-- [Validation](../../../../packages/galerkin/conjugate_heat.md#validation), 행 117: Case: V2c-2 P1 SUPG at Pe 1 to 200, `nx = 4, 8, 20`; Criterion: nodally exact (`<= 1e-9`) and `0 <= T <= 1`; Measured: **not met**: errors `3.1e-5` (Pe 1) to `0.23` (Pe 200); undershoot to `-0.18`
-- [Validation](../../../../packages/galerkin/conjugate_heat.md#validation), 행 126: Case: V6 P1 and P2 chip temperature rise on the finest mesh; Criterion: within 1%; Measured: **not met: 1.31%**
-- [Validation](../../../../packages/galerkin/conjugate_heat.md#validation), 행 128: **Not met: P1 SUPG order (V2a, V2b).** SUPG on linear elements drops `-k lap T` from its residual. The exact quartic profile has `lap T != 0`, and at cell Péclet numbers near 3 that inconsistency costs an order. With P2, where `lap T` is kept, the order is met.
-- [Validation](../../../../packages/galerkin/conjugate_heat.md#validation), 행 132: **Not met: Navier–Stokes velocity equals the exact profile (V2b).** In the symmetric-gradient form of `galerkin.navier_stokes`, the do-nothing outlet condition `sigma n = 0` does not admit Poiseuille flow: the shear `mu du/dy` is not zero there. The flow near the outlet deviates, and the temperatures differ by `1.3e-2` of the span. A post hoc check (added after the results) gives the outlet the traction of Poiseuille flow; the temperatures then agree to `4e-14`.
-- [Validation](../../../../packages/galerkin/conjugate_heat.md#validation), 행 138: **Not met: P1 SUPG nodally exact (V2c-2).** The registration expected the 1D argument (SUPG with this `tau` is nodally exact in 1D) to carry over. On `rectangle_mesh` it holds in the interior rows, but the rows of the insulated top and bottom edges are one-sided. The field becomes `y`-dependent there, with the largest error at the outflow corners. A polynomial solution in the discrete space is reproduced to `1e-15` with the same insulated edges at any Péclet number, so the scheme is consistent; the deviation belongs to the exponential layer.
-- [Validation](../../../../packages/galerkin/conjugate_heat.md#validation), 행 146: **Not met: P1 and P2 within 1% (V6).** The P1 chip temperature rise is still converging from below (ratio 3.8); 1.31% remains on the 0.25 mm mesh.
-
-### [conjugate_heat3d.md](../../../../packages/galerkin/conjugate_heat3d.md) · [한국어판](../packages/galerkin/conjugate_heat3d.md)
-
-- [Validation](../../../../packages/galerkin/conjugate_heat3d.md#validation), 행 97: Case: V2a uniform-flux plates (exact quartic, Nu = 140/17), box cells `(4n, n, 1)`, `n = 4, 8, 16`; Criterion: nodal order P1 none `>= 1.85`, P2 `>= 2.8`; Nu within `2e-3` (P1) / `2e-5` (P2); Measured: **not met**: orders P1 1.10, P2 2.33 (none), 2.52 (SUPG); Nu `3.1e-3` (P1), `1.5e-4` (P2)
-- [Validation](../../../../packages/galerkin/conjugate_heat3d.md#validation), 행 98: Case: V2b the same with 0.5 mm solid walls (k 200); Criterion: as V2a, interface error at the same orders; Measured: P2 interface orders 3.37 / 3.57 and Nu `5.6e-7` / `2.1e-7`: met; **not met**: nodal orders P1 0.97, P2 2.69 (none), 2.79 (SUPG); P1 interface 1.72
-- [Validation](../../../../packages/galerkin/conjugate_heat3d.md#validation), 행 101: Case: V2e the same with 0.25 mm walls, `k_s / k = 1e4`; Criterion: Nu between 3.091 and 3.608 and within 3% of 3.608 (H1); Measured: **not met: 3.736 (+3.6%)**
-- [Validation](../../../../packages/galerkin/conjugate_heat3d.md#validation), 행 105: Case: V3c P2 on the V6 velocity; Criterion: divergence term `<= 1e-3` of the throughput on the finest mesh and shrinking; Measured: **not met (mesh refused, below)**; measured `1.65e-3`, `6.0e-4` on levels 0, 1; V6′ below
-- [Validation](../../../../packages/galerkin/conjugate_heat3d.md#validation), 행 108: Case: V6 heated chip in a duct, Navier–Stokes flow at Re 20, box cells `(16, 4, 4) × 2^l`, `l = 0, 1, 2`; Criterion: chip rise and outlet bulk differences shrink by `>= 2` (P1) / `>= 3` (P2); P1 and P2 chip rise within 2% on `l = 2`; Measured: **not met (mesh refused)**: the `l = 2` flow has 423,328 unknowns, above the 300,000 limit; chip rise P1 84.8, 125.9 K, P2 136.8, 149.5 K on `l = 0, 1`
-- [Validation](../../../../packages/galerkin/conjugate_heat3d.md#validation), 행 109: Case: V6′ (registered after the V6 refusal, on a geometry not run before): chip 1 mm tall, box cells `(8, 2, 2) × 2^l`, `l = 0, 1, 2`; same criteria; Criterion: as V6, and V3c on `l = 2`; Measured: P1 outlet bulk ratio 11.6: met; V3a, V3b: met; **not met**: chip rise ratio P1 0.53 (64.4, 100.7, 168.9 K), P2 1.33 (127.8, 178.5, 216.7 K); P2 bulk ratio 2.70 (23.77, 26.11, 25.24 K); P1 and P2 chip rise on `l = 2` 22% apart; V3c `2.18e-3` (`1.28e-2`, `4.5e-3`, `2.2e-3`)
-- [Validation](../../../../packages/galerkin/conjugate_heat3d.md#validation), 행 114: **Not met: the slab orders and Nusselt numbers (V2a, V2b).** The registered slab meshes keep one 1 mm cell in depth while x and y refine, so the Kuhn tetrahedra become more and more stretched and lose the order. Post hoc (not part of the verdict), refining the depth with y (`dz = dy`) gives P1 1.98 and P2 2.85 on V2a. The interface orders of the P2 conjugate slab and its Nusselt number are met.
-- [Validation](../../../../packages/galerkin/conjugate_heat3d.md#validation), 행 119: **Not met: the conjugate duct (V2e).** The peripheral wall temperature is uniform to `1e-3` K, as H1 assumes, but the registered 4 mm duct is not thermally developed with walls this conductive: Nu falls along it (5.31, 4.03, 3.74 at 1, 2, 3 mm) and the bulk gradient is 9511 K/m against 10,000 K/m developed. Post hoc, an 8 mm duct gives `+0.38%` at 5 mm and `+0.05%` at 7 mm. An independent finite-difference solve of the fully developed cross-section gives `Nu_H1 = 3.6079`, confirming the reference and the Nusselt definition.
-- [Validation](../../../../packages/galerkin/conjugate_heat3d.md#validation), 행 125: **Not met: V6 and V3c (mesh refused), and V6′.** As registered, the refused V6 is recorded and not replaced. V6′ was registered afterwards on a geometry nobody had run (a 1 mm chip, so that its faces lie on cell faces at every level of the coarser cells; the original V6 levels 0 and 1 had already been measured and are the cells of V6′'s levels 1 and 2 for the 0.5 mm chip). On it the outlet bulk temperature agrees with the energy balance (about 24 K for 4 W over `rho_c U_m A` = 0.167 W/K), but the chip temperature rise is still far from converged on cells of 0.25 mm: it depends on the thermal boundary layer in the water, which these meshes do not resolve.
-
-### [contact2d.md](../../../../packages/galerkin/contact2d.md) · [한국어판](../packages/galerkin/contact2d.md)
-
-- [Validation of friction](../../../../packages/galerkin/contact2d.md#validation-of-friction), 행 349: Criterion: Stick half-width; Registered: within 1.5 h at k ≥ 1, steps 2–4; Result: **registered, not met**: 1.63 h at k = 4, step 3; all others ≤ 1.31 h
-- [Validation of friction](../../../../packages/galerkin/contact2d.md#validation-of-friction), 행 350: Criterion: Tangential traction L2 order, last two pairs; Registered: ≥ 0.85, steps 2–4; Result: **registered, not met**: step 2 0.794 / 0.235, step 3 1.277 / 0.394, step 4 1.221 / 0.724
-- [Validation of the dual multipliers](../../../../packages/galerkin/contact2d.md#validation-of-the-dual-multipliers), 행 442: Check: M2 tangential traction L2 order, last two pairs; Registered: ≥ 0.85, steps 2–4; Result: **registered, not met**: step 2 1.005 / 0.619, step 3 0.633 / 1.233, step 4 1.134 / 1.110
-- [Traction order on aligned meshes (M2′)](../../../../packages/galerkin/contact2d.md#traction-order-on-aligned-meshes-m2), 행 492: Check (dual multipliers, aligned nested slave mesh): M3′ pressure L2 order, step 3; Registered: ≥ 0.85; Result: **registered, not met**: 0.805 / 0.960
-- [Traction order on aligned meshes (M2′)](../../../../packages/galerkin/contact2d.md#traction-order-on-aligned-meshes-m2), 행 498: **Limit.** An aligned mesh needs the analytical ±c in advance. M2′ is the method's order separated from where the singular points fall. On general meshes the order (M2) is not met.
-- [Traction order on aligned meshes (M2′)](../../../../packages/galerkin/contact2d.md#traction-order-on-aligned-meshes-m2), 행 509: - **Discrete over interpolation error.** The ratio is 5–13 at k ≥ 1. Expected: 1.0–1.6; not met. The interpolation error on the aligned mesh is much smaller than on the uniform one, while the discrete error, set by where the discrete stick boundary lands, is not.
-
-### [contact3d.md](../../../../packages/galerkin/contact3d.md) · [한국어판](../packages/galerkin/contact3d.md)
-
-- [Validation](../../../../packages/galerkin/contact3d.md#validation), 행 197: All meet the registered minimums over the last two pairs. The pressure order alternates because the refinement ratios alternate (1.5, 1.33). The contact radius `sqrt(4A/π)` is within 0.35 h of a at every level (registered: 2 h). At N = 24 the force (0.57 %, registered 2 %) and the approach δ (0.08 %, registered 1 %) meet their criteria; **the peak pressure does not: 6.7 % against the registered 3 % (registered, not met)**. The peak multiplier converges slowly from above (34.6 %, 17.6 %, 10.6 %, 8.2 %, 6.7 %); no remedy was tried after the result.
-
-### [creep.md](../../../../packages/galerkin/creep.md) · [한국어판](../packages/galerkin/creep.md)
-
-- [Validation](../../../../packages/galerkin/creep.md#validation), 행 96: **Global Newton on the six-tetrahedron cube: registered, not met.** One step (Δt = 600 s) gives residuals 226, 4.52, 1.81e-2, 2.82e-5 and 3.74e-11 N, so the last two observed orders are 1.17 and 2.09 against ≥ 1.8: 1.17 < 1.8. The case is measured and reported, not asserted, and the criterion is unchanged. After the result was seen, the assembled tangent was compared with central differences of the residual and agreed to 3.9e-11 relative, which points to a pre-asymptotic iterate. That diagnosis does not replace the criterion.
-- [Anand viscoplasticity (`galerkin._anand`, private)](../../../../packages/galerkin/creep.md#anand-viscoplasticity-galerkin_anand-private), 행 148: Check: A3 two cycles of strain and temperature; Reference: Radau, split at the kinks; Threshold: order 1 ± 0.05, ≤ 1e-3; Result: **registered, not met**: orders 0.78, 0.87, 0.92, 0.95 outside 1 ± 0.05; finest 9.70e-5 meets 1e-3
-- [Anand viscoplasticity (`galerkin._anand`, private)](../../../../packages/galerkin/creep.md#anand-viscoplasticity-galerkin_anand-private), 행 166: A3 is registered, not met; it is measured and reported, not asserted, and the criterion is unchanged. Its orders rise toward 1 with refinement, which points to a pre-asymptotic range, but that diagnosis does not replace the criterion.
-- [3D creep on linear tetrahedra (`galerkin._creep3d`, private)](../../../../packages/galerkin/creep.md#3d-creep-on-linear-tetrahedra-galerkin_creep3d-private), 행 213: Check: B2 (a) elastic 1D reference; Reference: Timoshenko, generalized plane strain; Threshold: ≤ 1e-8; Result: **registered, not met**: 3.3e-6 > 1e-8 (diagnosis after the result: the P2 reference error is O(h²), so 1e-8 was out of reach at 400 elements)
-- [3D creep on linear tetrahedra (`galerkin._creep3d`, private)](../../../../packages/galerkin/creep.md#3d-creep-on-linear-tetrahedra-galerkin_creep3d-private), 행 214: Check: B2 1D reference, 200 vs 400 elements; Reference: —; Threshold: ≤ 1e-6; Result: **registered, not met**: 2.5e-5 (Garofalo), 7.1e-5 (Anand) > 1e-6
-- [3D creep on linear tetrahedra (`galerkin._creep3d`, private)](../../../../packages/galerkin/creep.md#3d-creep-on-linear-tetrahedra-galerkin_creep3d-private), 행 215: Check: B2 (b) quarter cylinder, nr = 8, 16, 32, thermal cycling; Reference: 1D axisymmetric reference on the same time grid; Threshold: order ≥ 0.9, ≤ 2e-2 at nr = 32; Result: **registered, not met**: 0.239, 0.155, 0.0908 (orders 0.62, 0.77) Garofalo; 0.596, 0.420, 0.275 (orders 0.51, 0.61) Anand
-- [3D creep on linear tetrahedra (`galerkin._creep3d`, private)](../../../../packages/galerkin/creep.md#3d-creep-on-linear-tetrahedra-galerkin_creep3d-private), 행 217: Check: B3 (b, c) global Newton; Reference: last observed order; e_{k+1}/e_k²; Threshold: ≥ 1.8; ≤ 1e3; Result: Garofalo met; **Anand registered, not met**: last order 1.783 < 1.8
-- [3D creep on linear tetrahedra (`galerkin._creep3d`, private)](../../../../packages/galerkin/creep.md#3d-creep-on-linear-tetrahedra-galerkin_creep3d-private), 행 221: Check: B7 dissipation; energy balance under halving; Reference: work − elastic energy − dissipation; Threshold: ≥ 0 and nondecreasing; order 1 ± 0.1; Result: dissipation met; **order registered, not met**: 1.79, 1.42, 1.31, 1.20 (Garofalo), 1.12, 1.19, 1.31, 1.37 (Anand)
-- [Why B2(b) converges slowly (registered study C1–C3)](../../../../packages/galerkin/creep.md#why-b2b-converges-slowly-registered-study-c1c3), 행 247: A separate study was registered before its results to answer one question. Is the slow B2(b) rate the pre-asymptotic range of P1's first-order stress convergence, or a difference between the compared models? The analysis before the results found that, with the B2 supports, Timoshenko's field is an exact 3D solution. Only the polygonal face and the element-mean temperature differ, and both are O(h²) effects. `tests/galerkin/test_creep3d_b2_cause.py` checks it; C3 is registered, not met (measured and reported, not asserted):
-- [Why B2(b) converges slowly (registered study C1–C3)](../../../../packages/galerkin/creep.md#why-b2b-converges-slowly-registered-study-c1c3), 행 256: Check: C3 B2 with Garofalo, nr = 8–64; Threshold: order ≥ 0.9 at 32 → 64; Result: **registered, not met**: errors 0.239, 0.155, 0.0908, 0.0492; orders 0.62, 0.77, 0.885
-- [Why B2(b) converges slowly (registered study C1–C3)](../../../../packages/galerkin/creep.md#why-b2b-converges-slowly-registered-study-c1c3), 행 259: By the reading registered with the criteria, C1 (a) and (b) both met means the cause is (i): P1's pre-asymptotic range, not a model difference. C3 stays registered, not met. Observation after the result, which does not replace the criterion: C3's orders rise toward 1 (0.62, 0.77, 0.885). The half cylinder of C2 is the half x ≥ 0 (−90 to 90°). The registration's "0–180°, symmetry x = 0" was inconsistent and was corrected before the results; the two are equivalent by a rotation.
-- [Registered, not met (summary)](../../../../packages/galerkin/creep.md#registered-not-met-summary), 행 270: Each criterion below was registered before its results and is not met. It is measured and reported here with its number, and it is not asserted by any test; the thresholds are unchanged.
-
-### [eddy_current_3d.md](../../../../packages/galerkin/eddy_current_3d.md) · [한국어판](../packages/galerkin/eddy_current_3d.md)
-
-- [Validation](../../../../packages/galerkin/eddy_current_3d.md#validation), 행 82: Case: E2, a/delta = 3; Reference: as above; Meshes: s = 1 → 0.18; Finest error: R' 3.2e-4; L' -2.5e-4; Observed orders: R 2.13, 2.37, 1.52, **0.40**; X **1.35, 1.30, 1.20, 1.36**; Extrapolated: R 3.1e-4; X 1.5e-4; Criterion: ≤ 1e-2, order ≥ 1.5, ≤ 2e-3; Verdict: final and extrapolation met; **order not met** (R levels off near 3e-4; the 2D solver on the same cross-section levels off at 2.7e-4, so the floor is the polygonal circle, not the 3D formulation)
-- [Stranded coils and current drive](../../../../packages/galerkin/eddy_current_3d.md#stranded-coils-and-current-drive), 행 122: Case: S2 toroid Z22; Reference: `j omega L'_t`, `L'_t = mu0 N^2/(2 pi) int f^2/r dr`; Finest error: 4.3e-3 (all three); Last orders: **0.48, 1.13**; Extrapolated (reported): no fit; Criterion: ≤ 1e-2, orders ≥ 1.0; Verdict: final met; **orders not met**
-
-### [eddy_current_axisymmetric.md](../../../../packages/galerkin/eddy_current_axisymmetric.md) · [한국어판](../packages/galerkin/eddy_current_axisymmetric.md)
-
-- [Validation](../../../../packages/galerkin/eddy_current_axisymmetric.md#validation), 행 151: **Registered, not met** (measured and reported, not asserted; the post hoc gates above pass and are the ones the tests assert). X-E1 on the registered four levels, `mu_r = 100` at `delta/a` = 3 and 1: registered, not met: `R` 6.39e-3 and 5.88e-3 > 2e-3, `L` 3.07e-3 and 2.65e-3 > 2e-3:
-- [Validation](../../../../packages/galerkin/eddy_current_axisymmetric.md#validation), 행 161: (the other X-E1 cases pass on four levels too.) X-E2 with the registered-design 40 mm box: registered, not met: the `Delta L` change on doubling to 80 mm is 1.46e-3 to 1.97e-2 > 1e-3, and the `Delta L` error at `delta/c = 3` is 2.22e-2 (1 mm plate) and 8.20e-3 (half-space) > 5e-3. Finest level, `Delta L` (`R` passes: errors `<= 8.4e-4`, box change `<= 5.8e-4`):
-
-### [elasticity3d.md](../../../../packages/galerkin/elasticity3d.md) · [한국어판](../packages/galerkin/elasticity3d.md)
-
-- [Optional AMG preconditioner](../../../../packages/galerkin/elasticity3d.md#optional-amg-preconditioner), 행 195: The iterations drop by 10 to 25 times, but one V-cycle costs about as much as 20 to 25 diagonal iterations here, so the AMG solve is faster than the diagonal one only from about 200,000 unknowns on; its peak memory is that of the diagonal iteration within 1 % on the cubes from 24^3 on. The AMG count grows with the mesh more slowly than the diagonal one (56, 77, 83, 94, 106 from 13,872 to 345,744 unknowns, a factor of 1.89, against 2.9 for the diagonal) but is not constant: the preregistered weak-scaling criterion, at most 1.6 from 16^3 to 48^3, is **not met**. Over OpenBLAS's Haswell, SkylakeX, Sandybridge and Nehalem kernels with one and four threads the counts differ by at most one; `test_elasticity3d_amg.py` holds them to `ceil(1.1 x` the largest`)`.
-
-### [elasticity_p2.md](../../../../packages/galerkin/elasticity_p2.md) · [한국어판](../packages/galerkin/elasticity_p2.md)
-
-- [Closed forms and a manufactured solution](../../../../packages/galerkin/elasticity_p2.md#closed-forms-and-a-manufactured-solution), 행 79: Gate: G-1; Threshold: curved: L2 order ≥ 2.7 and H1 order ≥ 1.8 over the last two level pairs, both planes; Result: met for E-1 and E-3; E-2: L2 met (3.26, 3.42; 3.26, 3.39), H1 **registered, not met** for the pair (8, 16): 1.76 (strain), 1.75 (stress); (16, 32) gives 1.91
-- [Closed forms and a manufactured solution](../../../../packages/galerkin/elasticity_p2.md#closed-forms-and-a-manufactured-solution), 행 81: Gate: G-3; Threshold: finest curved L2 at least 10 times below straight's, last order 0.5 higher; Result: met for E-1 (42 and 42 times); order part met everywhere; ratio **registered, not met** for E-2 (2.7, 2.9 times) and E-3 (5.9, 4.8 times)
-
-### [electrostatics_3d_open.md](../../../../packages/galerkin/electrostatics_3d_open.md) · [한국어판](../packages/galerkin/electrostatics_3d_open.md)
-
-- [Validation](../../../../packages/galerkin/electrostatics_3d_open.md#validation), 행 124: Id: K7; Case: disk a = 0.5 (zero thickness) in R = 1, h = 0.1, 0.07, 0.05, vs 8 eps0 a; Criterion: h = 0.1 < 5e-2; decreasing; order > 0.5; Measured: 7.26e-2, 4.96e-2, 3.50e-2; order 1.04 (0.07 to 0.05); Verdict: h = 0.1: registered, not met; decreasing and order: met
-- [Validation (half space)](../../../../packages/galerkin/electrostatics_3d_open.md#validation-half-space), 행 192: Id: H4; Case: sphere a = 0.5 at height 1.0, R = 1.6, h = 0.1, grounded; Criterion: < 1.5e-2; `; Measured: charge["infinity"]; Verdict: < 2e-2; C; `; 4.75e-3; 0.279; first met; second registered, not met (wrong premise: the infinity term is not a physical charge over a grounded plane, see above)
-- [Validation (half space)](../../../../packages/galerkin/electrostatics_3d_open.md#validation-half-space), 행 194: Id: H6; Case: two spheres a = 0.3 at (±0.45, 0, 0.6) over a grounded plane, R = 1.5, h = 0.1, 0.07, vs Bempp-cl; Criterion: h = 0.1 each entry < 2e-2; symmetric to 5e-3; C12 < 0; positive definite; decreasing; Measured: 2.03e-2, 8.01e-3; 6.1e-4; Verdict: level at h = 0.1: registered, not met; the rest met
-- [Validation (half space)](../../../../packages/galerkin/electrostatics_3d_open.md#validation-half-space), 행 195: Id: H7; Case: disk a = 0.5 at height 0.25 over a grounded plane, R = 1.2, h = 0.1, 0.07, 0.05, vs Love; Criterion: decreasing, order (0.07 to 0.05) > 0.5, h = 0.05 < 5e-2 (h = 0.1 recorded only); Measured: 1.12e-1, 7.46e-2, 5.18e-2; order 1.08; Verdict: level at h = 0.05: registered, not met; decreasing and order met
-
-### [electrostatics_p2.md](../../../../packages/galerkin/electrostatics_p2.md) · [한국어판](../packages/galerkin/electrostatics_p2.md)
-
-- [Curved edges](../../../../packages/galerkin/electrostatics_p2.md#curved-edges-1), 행 160: - **Vertex-ordered mesh hash (H-ord)** — registered, not met at all 16 levels (curved and straight). galerkin turns every triangle counter-clockwise while the registered polar rule (and the stored records) list them clockwise, so the engine's element order is (0, 2, 1) of the registered one; the registration described the mesh builder's order, not the engine's. The stored H-ord equals the hash of the registered order at every level and the order-free hash matches, so the meshes are the same.
-- [Curved edges](../../../../packages/galerkin/electrostatics_p2.md#curved-edges-1), 행 167: - **6 x 6 Gauss-Duffy rule** — the rule collapses at local vertex 1, so on curved triangles, whose integrand is rational, the two vertex orders sample different points. On the coarsest curved spherical capacitor (n = 2) only: registered, not met: capacitance 1.38e-10 > 1e-10 and vertex potential 2.3e-9 V > 1e-10 V. From n = 4 the same case gives 2.3e-15 and 7.4e-12 V, and straight-sided triangles (polynomial integrand) agree to rounding at every level.
-
-### [enclosure_radiation.md](../../../../packages/galerkin/enclosure_radiation.md) · [한국어판](../packages/galerkin/enclosure_radiation.md)
-
-- [Validation](../../../../packages/galerkin/enclosure_radiation.md#validation), 행 114: Gate: V5; Case and reference: A 10-gon off the centre of a 30-gon wall at 900 K and 400 K against `sigma (T1^4 - T2^4) L1 / (1/e1 + (L1/L2)(1/e2 - 1))`; Measured: (1, 1): 1.3e-16; **(0.8, 0.3): 2.60e-4 and (0.1, 0.9): 7.76e-6, NOT MET**; the exchange sums to zero within 4.2e-15; Gate value: 1e-10
-- [Validation](../../../../packages/galerkin/enclosure_radiation.md#validation), 행 119: Gate: V10; Case and reference: Grey plates (emissivity 0.6, 0.8; gap g = 1 cm) open to 300 K, plate 1's net heat against a 256-point Nyström solution of the radiosity integral equation, 8–64 patches; Measured: w/g = 2, 4, 8: finest 1.0e-6, 3.6e-6, 8.4e-6, orders ≥ 1.92, Richardson ≤ 1.7e-8; **w/g = 16: orders 1.522, 1.926, 1.991, NOT MET** (finest 1.7e-5, Richardson 1.4e-7); Gate value: finest 2e-3; orders ≥ 1.8; Richardson 2e-4
-- [Validation](../../../../packages/galerkin/enclosure_radiation.md#validation), 행 123: **V5 and V10 are not met as registered.** The failing comparisons are recorded in the test, not asserted. After the results (post hoc):
-
-### [enclosure_radiation_3d.md](../../../../packages/galerkin/enclosure_radiation_3d.md) · [한국어판](../packages/galerkin/enclosure_radiation_3d.md)
-
-- [Validation](../../../../packages/galerkin/enclosure_radiation_3d.md#validation), 행 113: Gate: W5; Case and reference: Reciprocity of the cube before symmetrization, relative to the largest A F; Measured: **4.08e-6, NOT MET**; Gate value: 1e-8
-- [Validation](../../../../packages/galerkin/enclosure_radiation_3d.md#validation), 행 118: Gate: W10; Case and reference: Grey (0.8, 0.3) and (0.1, 0.9) against the two-sphere formula with the spheres' areas; Measured: 7.1e-2 → **1.87e-2, 1.88e-2, NOT MET** (decreasing); Gate value: finest 1e-2, decreasing
-- [Validation](../../../../packages/galerkin/enclosure_radiation_3d.md#validation), 행 120: Gate: W12; Case and reference: Net exchange of W11, sum over sum of magnitudes; Measured: **1.11e-3 at level 1, NOT MET**; 1.95e-4 at level 2; 8.5e-5 at level 3; Gate value: 1e-3
-- [Validation](../../../../packages/galerkin/enclosure_radiation_3d.md#validation), 행 122: Gate: W14; Case and reference: W11 with k = 3 exp(1e-3 (T − 300 K)) against the Kirchhoff-transform solution; Measured: 9.08e-2, **2.42e-2 at level 2, NOT MET**; 6.15e-3 at level 3 (heavy tier); orders 1.910, 1.974; exchange 1.14e-3 (**NOT MET**), 2.0e-4, 8.7e-5; 6 Newton iterations, order 2.0; Gate value: W11–W13 gates
-- [Validation](../../../../packages/galerkin/enclosure_radiation_3d.md#validation), 행 127: **W5, W10, W12 at level 1 and W14's finest error in the default tier (level 2) are not met as registered.** With level 3 (`OPENPHYSICS_ENCLOSURE3D_GATES=1`) W14's finest error, 6.15e-3, is within the gate. The failing comparisons are recorded in the test, not asserted. W5: the outer quadrature of a pair sharing an edge stops at the depth limit, so the two directions differ there; the row sums pass. W10: the polyhedral areas differ from the spheres' by O(h²), and the error falls at an order of about 1.9. W12: the open fraction of the outer faces, which reaches the 320 K surroundings, is the first-order error of the hidden row sums (W7).
-
-### [fracture2d.md](../../../../packages/galerkin/fracture2d.md) · [한국어판](../packages/galerkin/fracture2d.md)
-
-- [Validation](../../../../packages/galerkin/fracture2d.md#validation), 행 117: Not met, and reported rather than asserted:
-
-### [homogenization.md](../../../../packages/galerkin/homogenization.md) · [한국어판](../packages/galerkin/homogenization.md)
-
-- [Validation](../../../../packages/galerkin/homogenization.md#validation), 행 81: H4; case: circles f = 0.2, 0.5, k_i/k_m = 10, 0.1, h = 0.04–0.005; criterion: inside the Hashin–Shtrikman bounds at every level; measured: **registered, not met** at f = 0.2: h = 0.04, 0.02 (k = 10) and h = 0.04–0.01 (k = 0.1) lie outside by 2.5e-5 to 2.0e-3 (relative); met at f = 0.5 and at h = 0.005
-
-### [hyperelasticity3d.md](../../../../packages/galerkin/hyperelasticity3d.md) · [한국어판](../packages/galerkin/hyperelasticity3d.md)
-
-- [Validation](../../../../packages/galerkin/hyperelasticity3d.md#validation), 행 110: H4c; Check: Newton on the cantilever with traction (0, 0, -4e3) Pa, 5 steps; Criterion: ln e_(k+1) / ln e_k ≥ 1.8 with full steps for every pair with e_k ≤ 1e-2, e_(k+1) ≥ 1e-12; Measured: **registered, not met**: pairs ending on the rounding floor give 1.00–1.40 (below)
-
-### [induction_heating.md](../../../../packages/galerkin/induction_heating.md) · [한국어판](../packages/galerkin/induction_heating.md)
-
-- [Validation](../../../../packages/galerkin/induction_heating.md#validation), 행 98: Criterion: H1(b) temperature in the cylinder / `(T(0) - T(a))`; `mu_r` 1, `delta/a` 0.3: `4.512e-2`, 2.006; 1, 1: `2.206e-3`, 2.005; 100, 0.3: `8.727e-2`, 1.996; Registered: `<= 2e-3`, `>= 1.8`: **not met** (order met)
-- [Validation](../../../../packages/galerkin/induction_heating.md#validation), 행 101: H1(b) is registered, not met. At `delta/a = 0.3` the cylinder is nearly isothermal (0.033 K across it of a 21.4 K rise), and its error is mostly the offset that the total-loss error (I4) carries through the low-conductivity gap: `7e-5` of 21.4 K is 1.6 mK, 5 % of the in-cylinder span. The bound was registered without that scale in mind; it is unchanged.
-
-### [induction_heating_3d.md](../../../../packages/galerkin/induction_heating_3d.md) · [한국어판](../packages/galerkin/induction_heating_3d.md)
-
-- [Validation](../../../../packages/galerkin/induction_heating_3d.md#validation), 행 145: Criterion: L1 element-mean loss density, relative L2; level 3 and last order: X-E1 `mu_r` 1, `delta/a` 0.3: `1.197e-2`, 1.007; 1, 1: `3.296e-4`, 1.087; 100, 0.3: `1.197e-2`, 1.007; W: `1.357e-2`, 1.008; Registered: `<= 5e-3`, `>= 1.8`: **not met** (value met for `delta/a` 1 only; order not met in any case)
-- [Validation](../../../../packages/galerkin/induction_heating_3d.md#validation), 행 152: Criterion: A(b) ring-mean temperature vs the axisymmetric engine / `(T(0) - T_D)`; level 3: `2.225e-4`, `9.411e-5`, `1.044e-3`; Registered: `<= 1e-3`: **not met** for `mu_r` 100 (met for the others)
-- [Validation](../../../../packages/galerkin/induction_heating_3d.md#validation), 행 158: L1 is registered, not met. Its order is 1, not 2, in every case. A post hoc diagnosis rules out the solve and the coupling: the Nédélec interpolant of the exact field, with no solve at all, gives the same first-order element means. Integrated quantities (L3, H1, A) converge at second order. The bound is unchanged.
-- [Validation](../../../../packages/galerkin/induction_heating_3d.md#validation), 행 166: A(b) for `mu_r = 100` is registered, not met by `4.4 %`: `1.044e-3 > 1e-3`, at order 1.99. The two engines' loss errors have opposite signs there, so their difference is about the sum of the two. The bound is unchanged.
-
-### [laminated_plate.md](../../../../packages/galerkin/laminated_plate.md) · [한국어판](../packages/galerkin/laminated_plate.md)
-
-- [Validation](../../../../packages/galerkin/laminated_plate.md#validation), 행 117: Case: One isotropic ply against `galerkin.mindlin_plate`, t = 0.1 and 1e-3; Reference: the same mesh and loads; Result: identical at t = 0.1; **registered, not met at t = 1e-3: 6.8e-11 (bound 1e-12)**, rounding of the thin-plate shear cancellation in a different operation order
-- [Validation](../../../../packages/galerkin/laminated_plate.md#validation), 행 120: Case: Simply supported (SS-1) cross-ply [0/90] and [0/90/90/0], a/h = 10, 100, 1000, sinusoidal and uniform pressure; Reference: exact FSDT Navier fields; Result: orders e_w 1.93–1.98, e_β 0.96–0.99, e_u ([0/90]) 1.99–2.00; e_w and e_β vary at most 1.8 and 1.2 times over a/h (no locking); centre at n = 64: [0/90] 7.8e-4 to 9.2e-4; **registered, not met: [0/90/90/0] 2.4e-3, 4.1e-3, 3.9e-3 (bound 2e-3)**, converging at order 2
-- [Validation](../../../../packages/galerkin/laminated_plate.md#validation), 행 122: Case: Free bimetal (steel-like 0.6 mm on aluminium-like 0.4 mm, ν equal and 0.3/0.33) on a meshine square and disk, ΔT = 100 K; Reference: Timoshenko's curvature (`refsol.bimetal`) and the exact free-plate solution; Result: **registered, not met: κ within 2.6e-10 to 1.2e-9 (bound 1e-10), κ_xy 1.4e-10 to 4.8e-10 (bound 1e-12), N, M, Q within 2.1e-8 (bound 1e-9)** on a/h = 1000: rounding. Post hoc row: the same bimetal at a/h = 10 is within 1.7e-13 and κ_xy 7e-14
-- [Validation](../../../../packages/galerkin/laminated_plate.md#validation), 행 125: Case: Same tool: a clamped bimetal (60 mm on 40 mm) under ΔT = 100·x K; Reference: as above; Result: **registered, not met: 1.8e-2 at n = 64 (bound 5e-3)**; the solver converges to the stored value at order 2 (1.6e-2 at n = 64, 4.1e-3 at n = 128, post hoc)
-
-### [magnetostatics.md](../../../../packages/galerkin/magnetostatics.md) · [한국어판](../packages/galerkin/magnetostatics.md)
-
-- [Force validation](../../../../packages/galerkin/magnetostatics.md#force-validation), 행 225: Case: F3 magnet over a `mu = inf` plane (natural boundary, image); Measured (finest error; last two orders; Richardson): `4.2e-5`; 2.00/2.00; `4.6e-8`; shells `2.0e-7` (difference at the meshes' noise: order clause not met, reported)
-
-### [magnetostatics_3d.md](../../../../packages/galerkin/magnetostatics_3d.md) · [한국어판](../packages/galerkin/magnetostatics_3d.md)
-
-- [Validation](../../../../packages/galerkin/magnetostatics_3d.md#validation), 행 91: Case: T1 toroid, rectangular section, `J = curl(Pi T)`, Kuhn box n = 14, 28, 42; Reference: `mu0/(2 pi) F (h + 2t/3)`, exact; no box error; Finest error: -1.116e-2; Observed orders: 1.77, 1.88; Extrapolated: +1.6e-3 (p = 1.71); Criterion: final ≤ 1e-2, order ≥ 1.0, extrapolated ≤ 3e-3; Verdict: final **not met** (1.116e-2); order and extrapolation met
-- [Nonlinear B–H](../../../../packages/galerkin/magnetostatics_3d.md#nonlinear-bh), 행 144: Case: M1, I3 = 1580259.8 A (2.5 T); Reference: as above; Meshes: as above; Finest error: Λ -6.44e-3; Observed orders: 1.14, **0.88**, 3.66; Extrapolated: **no fit** (no root of the three-point model); Criterion: as above; Verdict: final met; **order and extrapolation not met**
-- [Nonlinear B–H](../../../../packages/galerkin/magnetostatics_3d.md#nonlinear-bh), 행 145: Case: M2(a) coax with Froehlich sleeve, I = 20114.2 A; Reference: exact Λ′; Meshes: clmax 0.1 → 0.025; Finest error: 3D -4.6e-4; 2D -2.4e-3; Observed orders: 3D 2.55, 0.83, 2.18; Extrapolated: no fit; Criterion: 3D final ≤ 5e-3; 3D − 2D ≤ the larger error on every mesh; Verdict: 3D final met; **3D − 2D not met at clmax 0.05** (1.73e-3 > 1.30e-3), met on the other three
-- [Permanent magnets and force](../../../../packages/galerkin/magnetostatics_3d.md#permanent-magnets-and-force), 행 193: Case: P2 two spheres 0.35 m apart, force on sphere 2 (shell 0.03 / 0.06 m); Reference: dipole–dipole `grad(m2 . B1)`, -639.73 N; Finest error: -9.24e-3 / -5.96e-3; Last orders: **30.0, -25.8 / 4.41, -2.16**; Extrapolated: **-1.35e-2 / no fit**; Criterion: ≤ 2e-2, ≥ 1.0, ≤ 5e-3; Verdict: final met; **orders and extrapolation not met** (values -598, -659, -640, -634 N: not monotone)
-- [Permanent magnets and force](../../../../packages/galerkin/magnetostatics_3d.md#permanent-magnets-and-force), 행 194: Case: P3 sphere 0.2 m over a `mu = inf` plane (natural face), F_z; Reference: image dipole, -375.00 N; Finest error: -1.27e-3 / -3.73e-3; Last orders: 2.75, 11.6 / 4.16, 2.44; Extrapolated: **no fit / no fit**; Criterion: as P2; Verdict: final and orders met; **extrapolation not met**
-- [Permanent magnets and force](../../../../packages/galerkin/magnetostatics_3d.md#permanent-magnets-and-force), 행 202: Shell difference (finest mesh, criterion ≤ 2e-2): P2 3.3e-3, P3 2.5e-3, P4 8.6e-5 (met; on the coarsest meshes 2.9e-2, 1.1e-2, 1.7e-5). Components that vanish by symmetry, finest: P2 8.9e-3, P3 4.8e-3 of |F|, P4 force 1.1e-4 of |tau|/a (≤ 1e-2, met). Load against the independent surface-current path `int (M x n) . W dS` (three-point face rule): ≤ 4.3e-15 on every mesh; compatibility ≤ 3.8e-16. Virtual work (s = 1, steps 1e-4 a and 5e-5 a, Richardson, ≤ 1e-6): P2 force 2.5e-9 and moment 5.6e-8 (met), P4 moment 3.8e-10 (met), **P4 force 1.6e-6 (not met)** — a force that is zero by symmetry (|F| = 9.1 N against |tau|/a = 2e4 N), so the relative measure divides by a discretisation residue. Post hoc (after the first results): the first difference harness rotated the mesh but not the body's B_r, which is not the motion the moment is the derivative of (it gave 0.136 and 0.9994 relative); the harness now turns B_r with the body. P5 (reported only): with `n x A = 0` walls the mean-field shift is -2.3e-2, -6.8e-3, -2.9e-3 at box half-widths 0.3, 0.45, 0.6 m, exponent 3.00 in a/L (the dipole's). The registered judgements not met are asserted in `tests/galerkin/test_magnet_force3d_registered.py`, kept out of batches.
-- [Iterative solve (hx-pcg)](../../../../packages/galerkin/magnetostatics_3d.md#iterative-solve-hx-pcg), 행 255: Case: H2 S1 solenoid with sigma = 0, no flux walls, s = 1, 0.8, 0.63, 0.5; Free edges: 22,549 – 80,740; dB: —; dL linkage / energy: —; Iterations (corrections, AMG levels, Laplacian): first iteration stops after 18, 7, 30, 32; hx-pcg time, memory: —; direct time, memory: 0.3 – 1.1 s; Verdict: **(c) not met**: direct fallback on every mesh (B and L are then the direct solve's)
-- [Iterative solve (hx-pcg)](../../../../packages/galerkin/magnetostatics_3d.md#iterative-solve-hx-pcg), 행 275: - **Projected iteration.** The diagnosis above was revised: on the H2 meshes the recursive residual drifts into the kernel (its kernel measure grew from 1e-15 to 1e-1 near the target), so the iteration loses consistency. Projecting the residual and the preconditioner output each iteration kept every earlier mesh on the hx-pcg path, but the held-out T1 toroid without flux walls, n = 24, fell back: the first iteration converged in 31 iterations, and the residual projection before the correction stopped at rounding level (8.1e-16 to 9.1e-16) above the load's own measure (3.6e-16). Criterion not met.
-- [Derivatives (JAX, PyTorch)](../../../../packages/galerkin/magnetostatics_3d.md#derivatives-jax-pytorch), 행 355: Check: Layered boxes against their closed forms; Criterion: 1e-10, if κε·100 ≤ 1e-10; Measured: κ = 6.7e4 and 1.1e5: not decidable (errors ≤ 1.7e-15); Verdict: not decidable
-
-### [maxwell3d.md](../../../../packages/galerkin/maxwell3d.md) · [한국어판](../packages/galerkin/maxwell3d.md)
-
-- [Second order](../../../../packages/galerkin/maxwell3d.md#second-order), 행 163: Criterion: (a), (b) E L2 and curl relative errors; Threshold (last order, m = 4 → 8): 2 ± 0.3; Result (orders 2 → 4, 4 → 8): **not met as run**: 1.00–1.01 for each (see below)
-- [Frequency sweeps by model reduction](../../../../packages/galerkin/maxwell3d.md#frequency-sweeps-by-model-reduction), 행 293: Criterion: lossless coax C1: \|1 − Σ\|S\|²\|; Threshold: 1e-8; Result: **registered, not met**: 1.2e-5, the same value as the direct solve and the independent scikit-fem sweep
-- [Frequency sweeps by model reduction](../../../../packages/galerkin/maxwell3d.md#frequency-sweeps-by-model-reduction), 행 295: Criterion: resonances of C1 (9.48, 18.96 GHz); Threshold: 5e-3 relative; Result: **registered, not met**: 8.0e-3 and 1.4e-2; the direct solve has its minimum at the same frequency (discretization, not reduction)
-- [Frequency sweeps by model reduction](../../../../packages/galerkin/maxwell3d.md#frequency-sweeps-by-model-reduction), 행 297: Criterion: error decrease from the first to the last model; Threshold: 4 decades; Result: met for W2 (11.3); **registered, not met** for C1 (2.3: the three-sample model is already at 4e-9)
-
-### [mindlin_plate.md](../../../../packages/galerkin/mindlin_plate.md) · [한국어판](../packages/galerkin/mindlin_plate.md)
-
-- [Validation](../../../../packages/galerkin/mindlin_plate.md#validation), 행 102: Case: Pure-bending patch (quadratic w, β = ∇w, all edges prescribed), a disturbed 4 × 4 mesh and a meshine mesh, t = 0.1 and 1e-3; Reference: exact; Result: w, β within 2.3e-11, M within 1.8e-10 (bounds 1e-10, 1e-9); Q within 4.5e-13 of max M at t = 0.1. **Registered, not met: Q 5.6e-9 and 2.0e-9 of max M at t = 1e-3 (bound 1e-9).** The first run, before iterative refinement was added, also had M at 1.07e-9. Later, with OpenBLAS's Haswell kernels the working-precision refinement left β 1.10e-10 and M 1.4e-9 on the disturbed mesh at t = 1e-3 (2.3e-11 and 1.8e-10 with SkylakeX); the compensated residual gives β 1.0e-11, M 8.8e-11 and Q 2.9e-9 on every kernel (meshine mesh 1.4e-11, 1.3e-10, 3.0e-9)
-- [Validation](../../../../packages/galerkin/mindlin_plate.md#validation), 행 104: Case: Hard simply supported square, uniform p, t/a = 1e-1, 1e-2, 1e-3, 1e-4, n = 8 … 64; Reference: exact Mindlin field w_K + M_K/(kGt) (Lévy series); Result: orders e_w 2.00, e_β 0.99, e_M 1.00 at every t; e_Q order 1.00 at t ≥ 1e-2 (0.89 at t ≤ 1e-3, reported); at n = 64 e_w = 3.2e-4 to 3.3e-4 and e_β = 4.8e-2 for every t (ratios 1.01 and 1.0002: no locking); Kirchhoff limit t = 1e-3, centre 3.4e-4 from Navier. Reaction balance ≤ 4.6e-11 for t ≥ 1e-3; **registered, not met: 6.8e-9 at t = 1e-4 (bound 1e-10)**
-- [Validation](../../../../packages/galerkin/mindlin_plate.md#validation), 행 106: Case: Central point force, hard simply supported square, t/a = 1e-3; Reference: Navier (Kirchhoff); Mindlin differs by 4.2e-6 at (a/4, a/4); Result: at (a/4, a/4) 8.2e-4 at n = 64, order 2.00; ∫w dA within 3.4e-4. **Registered, not met: reaction balance 2.9e-10 at n = 64 (bound 1e-10).** At the load point w grows with refinement (log singular in Mindlin theory; reported only)
-
-### [mode_overlap.md](../../../../packages/galerkin/mode_overlap.md) · [한국어판](../packages/galerkin/mode_overlap.md)
-
-- [Validation](../../../../packages/galerkin/mode_overlap.md#validation), 행 234: Gate: B1 TE: the `grad E_z` term is zero, so the routes agree ≤ 1e-12; Measured (scale 1, 2, 4): share of the `G` term in the power 3.61e-9, 1.55e-10, 8.83e-12; Order: 4.54, 4.13; Result: **not met** (8.8e-12 > 1e-12 at the finest mesh)
-
-### [navier_stokes.md](../../../../packages/galerkin/navier_stokes.md) · [한국어판](../packages/galerkin/navier_stokes.md)
-
-- [Validation](../../../../packages/galerkin/navier_stokes.md#validation), 행 85: **Registered criterion missed: Newton's quadratic convergence.** The registered measure `log r_{k+1} / log r_k >= 1.8` gave 1.57 and 1.77 on the last two judged steps. A post-result diagnosis, which does not replace the judgement, finds `r_{k+1} / r_k²` of 29.9, 20.8 and 12.8. That ratio stays bounded, as quadratic convergence requires. The log-ratio measure assumes that constant is near 1, and the residuals here are only `1e-3` to `1e-5`. The criterion is left as registered and recorded as missed. A second attempt, registered before it ran on a new case (a manufactured flow at Re 100 on a `24 × 24` mesh, Newton from the Stokes solution), judged `K_k = r_{k+1} / r_k²` over the steps with `1e-10 < r_k < 1e-2`: `max K / min K <= 10` and `K_max <= 10`. It measured `K` = 4.5, 24.1 and 14.5 (residuals `7.9e-3, 2.8e-4, 1.9e-6, 5.1e-11`): the spread 5.33 met, `K_max` 24.1 did not, so it is **not met** as well. Replacing the Jacobian by the Picard matrix made the spread `1.3e8`, so the measure does detect linear convergence. Neither attempt is asserted by the tests; the measured values are reported, and the criteria are not relaxed.
-
-### [navier_stokes3d.md](../../../../packages/galerkin/navier_stokes3d.md) · [한국어판](../packages/galerkin/navier_stokes3d.md)
-
-- [Validation](../../../../packages/galerkin/navier_stokes3d.md#validation), 행 114: Check: G2 mesh independence; Case: mean GMRES iterations per linear solve (Stokes start excluded), M rho = 20 and B rho = 10, n = 4, 8; Gate: `it(8)/it(4) <= 1.5`; Measured: **registered, not met**: 84.8/46.0 = 1.84 (M), 67.0/40.3 = 1.66 (B)
-- [Validation](../../../../packages/galerkin/navier_stokes3d.md#validation), 행 116: Check: G4 discrimination; Case: the same ladder with `"pressure_mass"`; Gate: at Re 100, `it_lsc <= 0.5 it_pressure_mass`; Measured: **registered, not met**: 69.8 against 65.3
-- [Velocity-block variants tried after the single V-cycle](../../../../packages/galerkin/navier_stokes3d.md#velocity-block-variants-tried-after-the-single-v-cycle), 행 163: Check: K2' it(8)/it(4); Gate: `<= 1.3`, manufactured and Beltrami; Inner GMRES: **not met**: 84/29 = 2.90, 55/29 = 1.90; P2 → P1 two-level: **not met**: 30/23 = 1.304, 35/32 = 1.09
-- [Velocity-block variants tried after the single V-cycle](../../../../packages/galerkin/navier_stokes3d.md#velocity-block-variants-tried-after-the-single-v-cycle), 행 164: Check: K2' it(16)/it(8) (switch row); Gate: `<= 1.2`; Inner GMRES: not run; P2 → P1 two-level: **not met**: 49/30 = 1.63, 65/35 = 1.86
-- [Velocity-block variants tried after the single V-cycle](../../../../packages/galerkin/navier_stokes3d.md#velocity-block-variants-tried-after-the-single-v-cycle), 행 167: Check: K4' lid cavity Re 400, LSC against pressure mass; Gate: `it_lsc <= 0.5 it_pm`; Inner GMRES: n = 8: **not met**, 48 against 77 (0.62); P2 → P1 two-level: n = 8: met, 46 against 146 (0.32); n = 16: **not met**, 76 against 144 (0.528)
-- [Rows CI does not run](../../../../packages/galerkin/navier_stokes3d.md#rows-ci-does-not-run), 행 187: Row: G2 to n = 16, `"gmres"`; Gate: `it(16)/it(8) <= 1.3`; Measured: **registered, not met**: 124.8/84.8 = 1.47 (M), 124.3/67.0 = 1.86 (B)
-
-### [panel_electrostatics.md](../../../../packages/galerkin/panel_electrostatics.md) · [한국어판](../packages/galerkin/panel_electrostatics.md)
-
-- [Grounded corner solve time](../../../../packages/galerkin/panel_electrostatics.md#grounded-corner-solve-time), 행 308: The goal committed before these measurements, at most 0.5 times the previous time on each of the microstrip, the coupled microstrip and the 16 mm grounded coplanar line, was **not met** (the v1-box grounded coplanar line, SIPI's timing input, was measured afterwards); the bit-identity and memory (≤ 1.25×) criteria were met. Most of the remaining time is in the half-space pair integrals, which cannot be shortened further without changing the result's bits in one thread.
-- [Worker threads](../../../../packages/galerkin/panel_electrostatics.md#worker-threads), 행 349: The criteria committed before these measurements were met for bit identity and for one thread (at most 1.05 times), and **not met** at four threads: the time goal was at most 0.6 times and the memory limit 1.5 times. Most of the remaining time (power-panel pairs, the exact `math.fsum` residual sums) is Python-level work that threads do not shorten.
-
-### [phase_change.md](../../../../packages/galerkin/phase_change.md) · [한국어판](../packages/galerkin/phase_change.md)
-
-- [Phase change by the enthalpy method](../../../../packages/galerkin/phase_change.md#phase-change-by-the-enthalpy-method), 행 10: - **Validation:** one- and two-phase Stefan problems against the Neumann similarity solution, energy conservation, time and mesh convergence, the zero-latent-heat limit against [transient heat](../../../../packages/galerkin/transient_heat.md), mushy-range smoothing and scikit-fem on the same discretization. Several registered convergence orders were **not met** (see [Validation](../../../../packages/galerkin/phase_change.md#validation)).
-- [Validation](../../../../packages/galerkin/phase_change.md#validation), 행 164: Gate: P1; Case: one phase, k = c = 1, L = 10 (St = 1), n = 25 … 400; Threshold: finest e_s, L2 ≤ 5e-3, max ≤ 2e-2; orders ≥ 0.8; Measured: e_s 3.1e-7, L2 1.3e-4, max 2.3e-4; e_s orders 1.56, 2.04, 0.789, 9.76; L2 orders 1.79, 0.38, −0.15, 1.41; **registered, not met**: orders 0.789 (e_s) and −0.154 (L2); the magnitudes pass
-- [Validation](../../../../packages/galerkin/phase_change.md#validation), 행 165: Gate: P2; Case: two phase, k_s 2, c_s 1.5, T_i 263.15 K, X = 4 m, n = 50 … 800; Threshold: as P1; wall heat within 1e-2; Measured: e_s 2.0e-3 (orders 1.21, 1.39), L2 1.8e-4 (orders 0.882, 0.789), max 2.1e-3, wall heat 1.2e-3; **registered, not met**: L2 order 0.789; the rest passes
-- [Validation](../../../../packages/galerkin/phase_change.md#validation), 행 169: Gate: P6; Case: P2, n = 400, mushy width δ = 0 … 1.6 K; Threshold: converges in ≤ 20; δ = 1e-9 within 1e-6 of δ = 0; D(δ) ≤ 1e-2 for δ ≤ 0.4 K; Measured: ≤ 5 corrections; 4.7e-7, 2.9e-11; D 2.6e-3, 4.9e-3, 8.2e-3, **1.32e-2** at 0.05, 0.1, 0.2, 0.4 K; **registered, not met** at 0.4 K
-- [Validation](../../../../packages/galerkin/phase_change.md#validation), 행 170: Gate: P7; Case: P2 on a distorted 4 × 0.25 m strip (interior nodes moved up to 0.2 h), n_x = 64, 128, 256; Threshold: finest e_s, L2 ≤ 1e-2; orders ≥ 0.8; Measured: e_s 6.1e-3 (orders 3.16, −0.242), L2 3.1e-4 (orders 0.89, 2.19); **registered, not met**: e_s order −0.242
-
-### [piezoelectric.md](../../../../packages/galerkin/piezoelectric.md) · [한국어판](../packages/galerkin/piezoelectric.md)
-
-- [Validation](../../../../packages/galerkin/piezoelectric.md#validation), 행 99: Case: Stored values of an independent scikit-fem mixed `(u, phi)` solve on the same mesh, P1 and P2 (a `20 mm × 2 mm` strip, a driven, a grounded and a floating electrode, traction and surface charge; `tests/galerkin/test_crosscheck_skfem_piezoelectric2d.py`); Criterion: displacement, potential, electrode charges, floating potential: `max; Measured: difference; / max; stored; <= 1e-10`; P1: `8.2e-11`, `3.3e-11`, `5.2e-13`, `5.4e-12`, met. P2: potential `5.4e-11`, charges `3.1e-12`, floating `6.8e-12`, met; **displacement `1.18e-10`, not met** (reported, not asserted)
-- [Validation](../../../../packages/galerkin/piezoelectric.md#validation), 행 112: **Stored comparison, P2 displacement not met.** The registered gate was a fixed `1e-10`. The round-off floors of the two solves, measured before the values were compared, sum to about `7.6e-11` for the P2 displacement, so the gate left a margin of 1.3 times. The largest difference, `7.9e-16` m at the free corner against `max |u| = 6.7e-6` m, is of the size of that floor. This explanation came after the result and does not change the verdict: the gate stays `1e-10`, the stored values are unchanged, and the test reports the P2 displacement without asserting it.
-
-### [piezoelectric3d.md](../../../../packages/galerkin/piezoelectric3d.md) · [한국어판](../packages/galerkin/piezoelectric3d.md)
-
-- [Validation](../../../../packages/galerkin/piezoelectric3d.md#validation), 행 127: Row: S2; Case: quadratic patch with constant body force and free charge; Criterion: P2 `u`, `phi` `<= 1e-10`; P1 control error `> 1e-6`; Measured: P2 met (`7.4e-14`); P1 control (b) `0.23` met; **(a) `1.8e-16`, not met** (see below)
-- [Validation](../../../../packages/galerkin/piezoelectric3d.md#validation), 행 129: Row: S4; Case: electrode bookkeeping: grounded bottom, a 50 V and a floating top electrode, side traction, P1 and P2; Criterion: floating potential exactly shared; floating charge and charge balance `<= 1e-10`; energy identity `<= 1e-9`; stored energy from the element fields `<= 1e-9`; Measured: met (`5.8e-16` or less); **the element-field energy on P2: `7.1e-2`, not met** (see below)
-- [Validation](../../../../packages/galerkin/piezoelectric3d.md#validation), 행 141: **Registered, not met.** Both misses are reported by the tests and not asserted; the gates are unchanged.
-
-### [plasticity3d.md](../../../../packages/galerkin/plasticity3d.md) · [한국어판](../packages/galerkin/plasticity3d.md)
-
-- [Validation](../../../../packages/galerkin/plasticity3d.md#validation), 행 103: Q2; Check: Hill's pressurised thick sphere, a = 0.1 m, b = 0.2 m, perfect plasticity, pressures for plastic radii 1.2a and 1.5a; mean radial displacement of the inner and outer surfaces; Criterion: at n = 16: P1 ≤ 1e-2, P2 ≤ 2e-3; falling with n = 4, 8, 16; Measured: at n = 16: P1 1.2e-2 to 3.0e-2, P2 5.1e-3 to 6.0e-3; u(a) at the higher pressure P1 0.19, 0.083, 0.030 and P2 0.070, 0.020, 0.0055 for n = 4, 8, 16 (every error falls); **registered, not met** (bound at n = 16); falling: met
-- [Validation](../../../../packages/galerkin/plasticity3d.md#validation), 행 106: Q3c; Check: Newton on the sphere, n = 8: pairs with e_k ≤ 1e-3, e_(k+1) ≥ 1e-10; Criterion: ≥ 90 % with ln-ratio ≥ 1.8, at least 10 pairs; Measured: every pair ≥ 1.88, but 5 (P1) and 6 (P2) pairs; **registered, not met** (count)
-
-### [public_benchmarks.md](../../../../packages/galerkin/public_benchmarks.md) · [한국어판](../packages/galerkin/public_benchmarks.md)
-
-- [NAFEMS LE10: thick plate under pressure (3D)](../../../../packages/galerkin/public_benchmarks.md#nafems-le10-thick-plate-under-pressure-3d), 행 232: Criterion: LE10-b; Registered: Richardson value (n = 2, 4, 8) within 1 % of −5.38; Measured: −5.562 MPa (3.4 %), order 0.51; Verdict: **registered, not met**
-- [NAFEMS LE10: thick plate under pressure (3D)](../../../../packages/galerkin/public_benchmarks.md#nafems-le10-thick-plate-under-pressure-3d), 행 233: Criterion: LE10-c; Registered: \|σ(8) − σ(4)\| ≤ 0.6 \|σ(4) − σ(2)\|; Measured: 0.1030 > 0.0881 MPa (ratio 0.70); Verdict: **registered, not met**
-
-### [radiation3d.md](../../../../packages/galerkin/radiation3d.md) · [한국어판](../packages/galerkin/radiation3d.md)
-
-- [Validation](../../../../packages/galerkin/radiation3d.md#validation), 행 168: Id: B1; Criterion: D, g(L) = \|P_in − P_rad\|/P_rad: max(g(1.4), g(1.8)) ≤ 0.5 max(g(0.6), g(0.8)); Gate: as stated; Result: **B1 registered, not met (2026-12-18)**: 0.0435 > 0.0370; printed, not asserted
-- [Validation](../../../../packages/galerkin/radiation3d.md#validation), 행 178: **B1 registered, not met (2026-12-18):** max(g(1.4), g(1.8)) = 0.0435 > 0.5·max(g(0.6), g(0.8)) = 0.0370, with g = 0.0307, 0.0741, 0.0435 and 0.0243 at L = 0.6, 0.8, 1.4 and 1.8 m. The test prints the registered inequality and does not assert it; the verdict is recorded as not met, not relaxed. It asserts the four measured g values instead, as a post hoc pin of the measured values, not the B1 gate (relative tolerance 1e-6, six orders above the rounding differences between BLAS kernels).
-
-### [reduced_basis.md](../../../../packages/galerkin/reduced_basis.md) · [한국어판](../packages/galerkin/reduced_basis.md)
-
-- [Validation](../../../../packages/galerkin/reduced_basis.md#validation), 행 107: R5; Case and criterion: pyMOR 2026.2.0 (BSD-2-Clause AND BSD-3-Clause), stored values from a separate process on the R1 operators. (a) POD singular values within 1e-8 for those ≥ 1e-6 of the largest. (b) Same basis: reduced solutions within 1e-10 and bounds within 1e-6. (c) pyMOR's own greedy: N within ±3, and its test error ≤ 1e-4; Result: (a) **registered, not met**: 5.1e-6 (below). (b) 1.4e-15 and 1.2e-7. Pass. (c) N 20 against 20, 1.8e-7. Pass
-
-### [shape_derivative.md](../../../../packages/galerkin/shape_derivative.md) · [한국어판](../packages/galerkin/shape_derivative.md)
-
-- [3D steady heat](../../../../packages/galerkin/shape_derivative.md#3d-steady-heat), 행 425: Check: Order; Criterion: central-difference error orders at steps 1e-3, 5e-4, 2.5e-4 in [1.8, 2.2]; Result: weighted temperature: pass. Total convective rate: 1.996 and 2.301, **registered, not met: 2.301 > 2.2** (not asserted): the last step sits near the rounding of a rate computed as H T − hT∞A/3 (at steps 4e-3 to 5e-4 the orders are 2.000, 1.996, 1.994); its derivative is checked by the Richardson row
-
-### [shell.md](../../../../packages/galerkin/shell.md) · [한국어판](../packages/galerkin/shell.md)
-
-- [Validation](../../../../packages/galerkin/shell.md#validation), 행 111: Case: Patch on a disturbed flat 4 × 4 mesh: constant membrane strain, constant curvature, drilling equal to the in-plane rotation, all boundary points prescribed; Reference: exact; Verdict and first-run result: **registered, not met: the displacement at all points within 1e-10 — 2.0e-2**: the interior midpoints' normal displacement is the vertex mean by construction (the registered criterion contradicts the registered tie). Vertex displacement 2.5e-15, rotations ≤ 7.8e-11, N 2.9e-14, M 8.1e-10; Post hoc (alternating diagonals): same
-- [Validation](../../../../packages/galerkin/shell.md#validation), 행 112: Case: Cylinder R = 1, h = 0.01, length 2, ν = 0.3, internal pressure, clamped ends (quarter model); Reference: Donnell's edge solution w_∞[1 − e^(−λx)(cos λx + sin λx)], w_∞ = (1 − ν²) p R²/(E h); Verdict and first-run result: **registered, not met** at n_x = 128, n_θ = 16: centre 4.5e-2 (bound 5e-3), boundary-layer profile 1.06e-1 (bound 2e-2), order in n_x 0.01 (bound 1.5); Post hoc (alternating diagonals): not met: centre 5.0e-3, layer 1.05e-1, order −0.004
-- [Validation](../../../../packages/galerkin/shell.md#validation), 행 113: Case: Sphere R = 1, h = 0.01, external pressure, octant on a (θ, φ) grid; Reference: membrane solution u_r = −p R² (1 − ν)/(2 E h); Verdict and first-run result: **registered, not met**: 1.11, 0.45, 1.1e-1 at n = 8, 16, 32 (bound 1e-2 at n = 32), order 2.0 (bound 1.5); Post hoc (alternating diagonals): not met: 1.10, 0.30, 7.4e-2, order 2.0
-- [Validation of laminated shells](../../../../packages/galerkin/shell.md#validation-of-laminated-shells), 행 184: Case: [0/90] simply supported (w, β·τ, u·τ held) under sine pressure, z = 0; Reference: same; Verdict and first-run result: **registered, not met: w 1.6e-5, β 1.7e-4, u 8.8e-4 (bound 1e-9)**. The plate has no drilling term; the shell's θ·n is continuous while the facets' in-plane rotation is not, so the penalty adds membrane stiffness once B couples bending to stretching. Post hoc: the difference scales with the drilling modulus (5e-11 at ×1e-6) and falls at order 3 with the mesh (8.1e-3, 1.4e-3, 2.2e-4 for u at n = 8, 16, 32)
-- [Validation of laminated shells](../../../../packages/galerkin/shell.md#validation-of-laminated-shells), 행 187: Case: One isotropic ply against `solve_shell` (Scordelis–Lo n = 8, a clamped cylinder under varying pressure, a rotated plate); Reference: the isotropic shell; Verdict and first-run result: met for the two curved cases (all fields within 1.1e-11, bound 1e-10); **rotated plate registered, not met**: displacement, rotations, M and Q within 5.4e-12, but its membrane forces are zero up to rounding (3e-12 against M/h = 21), so their relative difference (1.6) is not a measure
-- [Validation of laminated shells](../../../../packages/galerkin/shell.md#validation-of-laminated-shells), 행 188: Case: Free thermal expansion of one isotropic ply (α ΔT = 1e-3, R/h = 100): cylinder, spherical patch, rotated plane; Reference: exact: u = α ΔT (x − x_A), θ = 0, N = M = Q = 0; Verdict and first-run result: **registered, not met**: u 1.7e-10 to 2.3e-9, θ 1.6e-10 to 2.1e-9 (bounds 1e-10); N, M, Q within 1.1e-11 (bound 1e-9). Rounding: a 1e-15 change of the load moves this nearly free shell's solution by 4e-9 (post hoc)
-- [Validation of laminated shells](../../../../packages/galerkin/shell.md#validation-of-laminated-shells), 행 189: Case: Free expansion of [0/90/90/0] with the material axis at 30° on the rotated plane; Reference: exact: u = ε_T x, ε_T = A⁻¹ N_T; Verdict and first-run result: **registered, not met**: u 4.0e-9, θ 4.3e-9 (bounds 1e-10); N, M within 9e-12
-- [Validation of laminated shells](../../../../packages/galerkin/shell.md#validation-of-laminated-shells), 행 190: Case: Free bimetal curvature on the rotated plane, a/h = 100 and 10; Reference: Timoshenko (`refsol.bimetal`); Verdict and first-run result: mean curvature within 1.2e-11 and 2.2e-13 (bound 1e-10); **registered, not met: twist κ_xy 4.7e-11 and 7.5e-12 of κ (bound 1e-12)**
-- [Validation of laminated shells](../../../../packages/galerkin/shell.md#validation-of-laminated-shells), 행 191: Case: [0/90/90/0] cylinder under internal pressure, symmetric ends (R/h = 100), n_x = 32; Reference: membrane state w = R ε_θ; Verdict and first-run result: **registered, not met: 6.3e-3 at n_θ = 32 (bound 2e-3)**; 1.6e-2, 1.1e-2 at n_θ = 8, 16. The registered ε_θ = N_θ A₁₁/(A₁₁A₂₂ − A₁₂²) is the N_x = 0 strain; with u_x held ε_x = 0 and w = pR²/A₂₂, 4e-4 away (5.9e-3 against it). Post hoc: at n_x = 64 the range is 0.998–1.0014, independent of the drilling modulus
-- [Validation of laminated shells](../../../../packages/galerkin/shell.md#validation-of-laminated-shells), 행 194: Case: A constant temperature as a callable against the scalar path; Reference: equal; Verdict and first-run result: **registered, not met: 4.3e-9 (bound 1e-13)**, the same rounding sensitivity
-
-### [stokes.md](../../../../packages/galerkin/stokes.md) · [한국어판](../packages/galerkin/stokes.md)
-
-- [Axisymmetric form](../../../../packages/galerkin/stokes.md#axisymmetric-form), 행 158: Case: Injection: the axis condition off; Criterion: must break the manufactured case; Measured: **not met**: still converges at 2.90 and 2.98
-- [Axisymmetric form](../../../../packages/galerkin/stokes.md#axisymmetric-form), 행 159: Case: The same injection, registered next attempt on a new manufactured solution (`psi = r² (1 - r²) cos(2 z)`, `n = 8, 16, 32`), with a threshold on the axis values of `u_r` derived from the hoop and viscous diagonals before the run; Criterion: the axis values of `u_r` or the H1 order must reveal the missing condition; Measured: **not met**: orders unchanged (L2 2.97 / 2.99, H1 1.99 / 2.00), largest axis `u_r` `6.5e-6` at `n = 32`, below its threshold
-- [Limits](../../../../packages/galerkin/stokes.md#limits), 행 185: - Axisymmetric form: no test detects a missing axis condition `u_r = 0`. Two registered injections that turn it off were not met: on these smooth cases the hoop term's large axis entries act as a penalty that holds `u_r` near zero by itself, so the condition and its absence give the same orders. The condition is always imposed; the tests that cover it are the refusals and the exact Hagen–Poiseuille case. The registered sphere-drag order was not met on the first ladder (1.51) and met on the registered next ladder (1.82, 1.94); the first verdict stands.
-
-### [stokes3d.md](../../../../packages/galerkin/stokes3d.md) · [한국어판](../packages/galerkin/stokes3d.md)
-
-- [Limits](../../../../packages/galerkin/stokes3d.md#limits), 행 78: - The pressure block is weakly felt: scaling `P_p` by 100 raised the count only 1.59 times (registered: at least 2 times, **not met**).
-- [Limits](../../../../packages/galerkin/stokes3d.md#limits), 행 81: - **Iteration growth with the first factor.** With the incomplete factor first registered (drop tolerance 1e-4, fill factor 10) the count grew faster than predicted: 118, 145 and 590 iterations for D2 at n = 4, 8 and 16 (registered: n = 16 at most 3 times n = 4, **not met**). A retry at drop 1e-6, fill 30 also failed on a duct of aspect 0.75 (3.62 times; gate 3). A diagnosis found that the incomplete factor stops resembling the scalar stiffness at n = 16, and the factor without dropping, registered next, meets the gate (see Validation). It is the default now.
-- [Validation](../../../../packages/galerkin/stokes3d.md#validation), 행 122: - **Flow rate.** At n = 16 the gate was ≤ 1e-4. The aspect-2 duct gives −1.17e-4, so **this clause is not met** (prediction about 1e-5). The failing assertion is kept in a separate commit outside the batch. The square duct at n = 16 is not evaluable, and neither is its wall-shear report.
-- [Iterative solver (MINRES)](../../../../packages/galerkin/stokes3d.md#iterative-solver-minres), 행 165: - **Injection checks.** An identity preconditioner raises the D2 n = 8 count from 145 to 4,298 (gate: at least 5 times, met). Scaling the pressure block by 100 raises it to 230 (1.59 times; gate: at least 2 times, **not met**; kept as a failing assertion in a separate commit outside the batch). A constant scale only moves the negative eigenvalue cluster of the preconditioned system toward zero, which MINRES barely feels. An injection registered after that failure scales the pressure block by 100 on the vertices with x < 0.5 only, which widens the cluster: 145 to 901 iterations (6.21 times; gate at least 2 times, met; predicted 3–10). A pressure block built with mu = 1 on the region table mu = (1, 3) raises the count only 1.40 times (reported), so such a bug is not caught.
-- [Iterative solver (MINRES)](../../../../packages/galerkin/stokes3d.md#iterative-solver-minres), 행 178: - Iteration growth: 118, 145, 590 for n = 4, 8, 16 (gate: at most 3 times from n = 4 to 16, **not met**; kept as a failing assertion in a separate commit outside the batch).
-
-### [thermal3d.md](../../../../packages/galerkin/thermal3d.md) · [한국어판](../packages/galerkin/thermal3d.md)
-
-- [Iteration for the ten-node solve](../../../../packages/galerkin/thermal3d.md#iteration-for-the-ten-node-solve), 행 357: `tests/galerkin/test_thermal3d_p2_g3prime.py` holds the registered balance gate G3': the iterated result's `relative_conservation_residual` is at most max(1e-11, 2 B_ex), B_ex being that of the same call with every system answered by the exact solution of the assembled system (the balance error's floor is the rounding of the free residual rates). CI runs Q1 (the harmonic field) and Q2 (two solids, conductivity ratio 1e8) at n = 14 with both preconditioners; every registered row (Q1 n = 14 to 26, Q2 ratio 1e4 and 1e8 at n = 14 and 18, Q3 a middle layer of ratio 1e8 at n = 16) runs with `OPENPHYSICS_P2_G3PRIME_ALL=1` (about 8 GB for the Q1 n = 26 reference). The registration's fault injection (refusals off, accepted iterates scaled by 1 + 1e-6) is asserted only where it is caught, Q1 n = 14. Registered, not met: G3' injection Q2r8-14 not caught (the injected run's balance 5.15e-15 is not above the threshold 1e-11; the exact solution's is 7.46e-15); it is not asserted.
-
-### [thermal_nonlinear_conductivity.md](../../../../packages/galerkin/thermal_nonlinear_conductivity.md) · [한국어판](../packages/galerkin/thermal_nonlinear_conductivity.md)
-
-- [Validation](../../../../packages/galerkin/thermal_nonlinear_conductivity.md#validation), 행 69: Gate: N1; Case: Kirchhoff slab 1 × 0.1 m, k = 10 (1 + 2e-3 (T − 300 K)), 300 → 600 K, (n, 2), n = 8 … 64; Threshold: finest ≤ 1e-6 ΔT and order ≥ 1.8, or ≤ 1e-9 ΔT at every n; Measured: 3.4e-6; orders 0.95, 0.92, 0.99; **registered, not met**: 3.4e-6 > 1e-6 ΔT and order 0.99 < 1.8
-- [Validation](../../../../packages/galerkin/thermal_nonlinear_conductivity.md#validation), 행 70: Gate: N2; Case: the same slab, k = 10 exp(2e-3 (T − 300 K)); Threshold: finest ≤ 1e-5 ΔT, order ≥ 1.8; Measured: 2.4e-6; orders 1.52, 1.28, 1.13; **registered, not met**: order 1.13 < 1.8 (the magnitude passes)
-- [Validation](../../../../packages/galerkin/thermal_nonlinear_conductivity.md#validation), 행 72: Gate: N4; Case: axisymmetric shell r 0.5–1, z 0–0.1 m, (n, 2), the same log solution; Threshold: n = 64 ≤ 1e-3 ΔT, order ≥ 1.8; Measured: 1.06e-5; orders 1.51, 1.31, 1.17; **registered, not met**: order 1.17 < 1.8 (the magnitude passes)
-- [Validation](../../../../packages/galerkin/thermal_nonlinear_conductivity.md#validation), 행 77: Gate: N7; Case: the same on N1, N2, N5 with radiation; Threshold: as stated; Measured: constants up to 3650 (N1), 19 (radiation); **registered, not met**: 3650 > 10 (N1), 19 > 10 (N5 with radiation)
-- [Steady 3D](../../../../packages/galerkin/thermal_nonlinear_conductivity.md#steady-3d), 행 114: Gate: M7; Case: the same on M1 at m = 8; Threshold: as stated; Measured: 16084; **registered, not met**: 16084 > 1e4
-- [Transient 2D](../../../../packages/galerkin/thermal_nonlinear_conductivity.md#transient-2d), 행 154: Gate: T4; Case: the same constant model's corrections; Threshold: ≤ 2 per step; Measured: 3 in the first step (2.5e-1, 1.8e-16, 9.0e-17, 9.0e-17), 2 after; **registered, not met**: 3 > 2 in the first step
-- [Transient 3D](../../../../packages/galerkin/thermal_nonlinear_conductivity.md#transient-3d), 행 197: Gate: X3; Case: manufactured, T = 300 + 50 sin πx sin πy sin πz (1 + sin(t / 200 s)), n = 8, Δt = 400/8 … 400/64 s, the solver's midpoint source; Threshold: self-convergence orders ≥ 0.9; Measured: 0.28, 0.74; **registered, not met**: orders 0.28, 0.74 < 0.9
-
-### [thermal_p2.md](../../../../packages/galerkin/thermal_p2.md) · [한국어판](../packages/galerkin/thermal_p2.md)
-
-- [Closed forms and a manufactured solution](../../../../packages/galerkin/thermal_p2.md#closed-forms-and-a-manufactured-solution), 행 89: Gate: G-3; Threshold: H-1b, H-2, H-3: finest curved L2 at least 10 times below straight's and its last order 0.5 higher; Result: met for H-1b (80 times; 2.95 against 2.02); **registered, not met** for the ratio of H-2 (9.7 times) and H-3 (1.5 times), whose order parts are met (2.96 against 1.97; 3.04 against 2.52)
-- [Closed forms and a manufactured solution](../../../../packages/galerkin/thermal_p2.md#closed-forms-and-a-manufactured-solution), 행 90: Gate: G-9; Threshold: free residual ≤ 1e-9 of the largest applied rate; the heat balance within 1e-10; Result: balance met everywhere (at most 4.4e-13); free residual met where heat is applied; **registered, not met** for H-1a and H-4, which apply no heat (the bound is 0): their free residual is 2.2e-12 to 4.2e-11 W/m, at most 3.4e-12 of the largest reaction
-- [Patch, Jacobian, unchanged P1, refusals](../../../../packages/galerkin/thermal_p2.md#patch-jacobian-unchanged-p1-refusals), 행 103: Gate: G-4 spherical shell, curved: `T = 0.4 + 1.3z + 0.2r`; Threshold: as above; Result: **registered, not met as written**: this field solves the axisymmetric equation only with the source `Q = -0.2 k / r`, which the registration did not list (without it the errors are 2.2e-2 to 2.1e-1 of max; T; ). With that source, every unknown is within 1.8e-14 and the flux within 8.3e-14 (asserted, labelled an interpretation)
-- [Patch, Jacobian, unchanged P1, refusals](../../../../packages/galerkin/thermal_p2.md#patch-jacobian-unchanged-p1-refusals), 행 104: Gate: G-6 every curved triangle on the 231-point lattice, n = 2 to 16; Threshold: `det J > 0`; Result: annulus 0.506, 0.804, 0.913, 0.959; shell 0.882, 0.952, 0.978, 0.990; two-layer annulus 0.334, 0.681, 0.843 for n = 4, 8, 16, **registered, not met** at n = 2 (−0.483, refused by the solve); a folded mesh (annulus 1..1.05, three 120° edges) is refused
-
-### [thermal_radiation.md](../../../../packages/galerkin/thermal_radiation.md) · [한국어판](../packages/galerkin/thermal_radiation.md)
-
-- [Transient 3D with a conductivity model](../../../../packages/galerkin/thermal_radiation.md#transient-3d-with-a-conductivity-model), 행 182: Check: B2; Case: manufactured slab T = 660 − 600 x + 200 (1 − e^(−t/1000 s)) φ(x/L), φ(u) = u(1 − u)², L = 0.1 m, k(T) = 5 (1 + 1e-3 (T − 300 K)), radiation ε = 0.7 on x1 to the matched constant 420.767 K, source per tetrahedron at its centroid and the interval midpoint; `box_mesh(0.1, 0.01, 0.01, nx, 1, 1)`, nx = 10, 20, 40 with 20, 80, 320 steps; Threshold: max nodal error at 2000 s over the amplitude 25.62 K: decreasing, order ≥ 1.8, finest ≤ 1e-2; Measured: 1.743e-2, 8.759e-3, 4.193e-3: decreasing and finest met; **order 0.99, 1.06: registered, not met**
-- [Transient 3D with a conductivity model](../../../../packages/galerkin/thermal_radiation.md#transient-3d-with-a-conductivity-model), 행 183: Check: B2′ (registered retry); Case: the B2 case refined in x, y and z together: (nx, ny = nz) = (10, 1), (20, 2), (40, 4), (80, 8), h = 10 to 1.25 mm, with 20, 80, 320, 1280 steps; Threshold: as B2; Measured: 1.743e-2, 6.825e-3, 2.319e-3, 7.330e-4: decreasing and finest met; **orders 1.35, 1.56, 1.66: registered, not met** (the finest level, 6,561 nodes, took 460 s and 966 MiB; its row runs only when `OPENPHYSICS_RADIATION3D_KT_GATES=1` is set: the main-only job `galerkin-order-gates` runs it on main pushes and manual dispatch, inside the required `tests` check, and pull request CI runs the three coarser levels only)
-- [Transient 3D with a conductivity model](../../../../packages/galerkin/thermal_radiation.md#transient-3d-with-a-conductivity-model), 행 191: B2's order clause, registered and not met, stays recorded. B2 does not exercise a time-varying radiated rate (φ has zero value and slope at x1, so the face sees a constant flux); B1 and B5 do. Post hoc (measured after the result, not gated): with k constant, a constant flux in place of the radiation, or a steady solve with a constant source and a quadratic solution, the largest nodal error on this one-cell-thick column is still first order at the x1 end. The cause is that the registered refinement kept the cross-section at one cell, so the cells grow more anisotropic with nx, not k(T) or the radiation. Refined in all directions, the steady quadratic case reaches orders 1.33 and 1.56 (0.01 m section) and 1.66 and 1.72 (0.1 m cube): the largest nodal error of P1 tetrahedra is still before its asymptotic order there. The registered retry B2′ refines the transient case the same way: its orders rise (1.35, 1.56, 1.66) but stay below 1.8 down to h = 1.25 mm.
-
-### [topology_optimization.md](../../../../packages/galerkin/topology_optimization.md) · [한국어판](../packages/galerkin/topology_optimization.md)
-
-- [Validation](../../../../packages/galerkin/topology_optimization.md#validation), 행 73: id: T4; what: dC/dx against central differences (step 1e-6) on 12 triangles of a random design; dV/dx likewise; threshold: ≤ 1e-6; ≤ 1e-10; measured: 1.6e-4; 1.7e-7; verdict: **registered, not met**
-- [Validation](../../../../packages/galerkin/topology_optimization.md#validation), 행 74: id: T5; what: Against galerkin's existing derivative path: `solve_elasticity` with one region per triangle and a JAX region table of moduli, `jax.grad` of F · u; threshold: C ≤ 1e-12; dC/drho ≤ 1e-8; measured: 5.7e-12; 1.9e-11; verdict: **compliance part registered, not met**; sensitivity met
-- [Validation](../../../../packages/galerkin/topology_optimization.md#validation), 행 78: id: T9; what: The same: converges to a design change ≤ 1e-2 within 300 updates; threshold: both meshes; measured: 60 × 20: 244 updates; 120 × 40: not converged at 300; verdict: **registered, not met** (fine mesh)
-
-### [transient_navier_stokes3d.md](../../../../packages/galerkin/transient_navier_stokes3d.md) · [한국어판](../packages/galerkin/transient_navier_stokes3d.md)
-
-- [Validation](../../../../packages/galerkin/transient_navier_stokes3d.md#validation), 행 93: Case: Impulsively started smooth-lid cavity, Re 100, unit cube `n = 4`, 20 steps of `0.05`, against an independent scikit-fem solve; Criterion: velocity and vertex pressure at `t = 1` within `1e-10`; Measured: registered, not met: `4.3e-4` / `1.0e-3` against the first independent run, which under-integrated the convection term; post hoc, against the same tool's rerun with an exact rule: `4.0e-14` / `3.8e-14`
-
-### [vibroacoustics3d.md](../../../../packages/galerkin/vibroacoustics3d.md) · [한국어판](../packages/galerkin/vibroacoustics3d.md)
-
-- [Validation](../../../../packages/galerkin/vibroacoustics3d.md#validation), 행 96: Criterion: V1, P1; Threshold: order (48 → 96) ≥ 1.8; Result: **not met**: 1.04 / 1.26 anechoic, 1.29 / 1.15 rigid
-- [Validation](../../../../packages/galerkin/vibroacoustics3d.md#validation), 행 97: Criterion: V1, P2; Threshold: e(96) ≤ 1e-4, order ≥ 2.7; Result: **not met**: e_p 1.46e-4 and 1.40e-4; orders 2.09 / 2.14, 1.90 / 2.12
-- [Validation](../../../../packages/galerkin/vibroacoustics3d.md#validation), 행 98: Criterion: V2 polymer shell 0.1 < r < 0.2 m in a water shell to 0.5 m, octant with symmetry planes, inner surface free, p = 1 Pa outside, 3400 Hz; (n, m) = (2s, 4s); Reference: radial closed form (below); Threshold: P1: order (s 2 → 4) ≥ 1.7, e(4) ≤ 5e-2, tangential ≤ 5e-2; Result: met: orders 2.12 / 2.12, e_u 4.15e-2, tangential 1.16e-2; **not met**: e_p 5.85e-2
-- [Validation](../../../../packages/galerkin/vibroacoustics3d.md#validation), 행 99: Criterion: V2, P2; Threshold: order (2 → 4) ≥ 1.7; errors below P1's at s = 4; tangential ≤ 5e-2; Result: met: u order 2.17, 2.76e-3 < 4.15e-2 and 5.59e-3 < 5.85e-2, tangential 1.93e-3; **not met**: p order 1.53
-
-### [viscoelastic.md](../../../../packages/galerkin/viscoelastic.md) · [한국어판](../packages/galerkin/viscoelastic.md)
-
-- [Validation](../../../../packages/galerkin/viscoelastic.md#validation), 행 104: - **V10 is registered, not met.** The creep strain reaches the long-term value, but in its last steps it moves by about 1e-18 either way. That is rounding: 4.6e-16 relative. The criterion asked for monotone. The test asserts the long-term parts and only measures monotonicity.
-- [Bilayer warpage (validation)](../../../../packages/galerkin/viscoelastic.md#bilayer-warpage-validation), 행 131: Criterion: W1; Check: elastic plate (glassy and relaxed mold) against the laminate on meshes 10×10×4, 20×20×8, 40×40×16; Measured: errors 0.284, 0.089, 0.022 (glassy) and 0.452, 0.180, 0.066 (relaxed); Richardson 0.0119 and 0.0169; Registered: monotone; finest ≤ 5e-2; Richardson ≤ 1e-2: **not met**
-- [Bilayer warpage (validation)](../../../../packages/galerkin/viscoelastic.md#bilayer-warpage-validation), 행 132: Criterion: W2; Check: relaxation after a cooling step to 398 K, 20×20×8; Measured: 0.207 against the envelope 0.185; shape 0.032; Registered: ≤ envelope; shape ≤ 1e-2: **not met**
-- [Bilayer warpage (validation)](../../../../packages/galerkin/viscoelastic.md#bilayer-warpage-validation), 행 137: - **W1 and W2 are registered, not met.** Their numbers are measured and reported, not asserted.
+### [acoustics3d.md](../packages/galerkin/acoustics3d.md)
+
+- **항목** ([검증](../packages/galerkin/acoustics3d.md#검증)): 판정: (b) 관 1 × 0.1 × 0.1 m, f = 343 Hz, Z = ρc, 2ρc, ρc(0.5 + 0.5i); 기준: p = A e^{ikx} + B e^{−ikx}; 공차: 절점 L2 차수 P1 2 ± 0.2(N 80 → 160), P2 ≥ 2.7(N 40 → 80); 결과: **미달**: P1 1.12, 1.41, 1.18; P2 2.50, 2.57, 2.47
+  - **원인:** "이 변동은 h에 비례해서만 줄어들어 (b)의 관측 차수와 (d)의 P2 비를 제한합니다."
+  - **다음 조치:** 문서에 없음
+  - **영향:** 시간 조화 3D 음향: 확립되지 않음: "절점 L2 차수 P1 2 ± 0.2(N 80 → 160), P2 ≥ 2.7(N 40 → 80)"
+- **항목** ([검증](../packages/galerkin/acoustics3d.md#검증)): 판정: (d) 파수 오염, 관 Z = ρc, kh 고정(P1 2π/16, P2 요소 2π/8), k = 2π·1, 2, 4; 기준: —; 공차: k에 따라 오차 증가, 비마다 > 1.5(2 ± 0.4는 보고); 결과: P1 충족: 비 1.89, 1.76; **P2 미달**: 1.35, 1.62
+  - **원인:** "이 변동은 h에 비례해서만 줄어들어 (b)의 관측 차수와 (d)의 P2 비를 제한합니다."
+  - **다음 조치:** 문서에 없음
+  - **영향:** 시간 조화 3D 음향: 확립되지 않음: "비마다 > 1.5(2 ± 0.4는 보고); 결과: P1 충족: 비 1.89, 1.76; **P2 미달**: 1.35, 1.62"
+- **항목** ([두 번째 등록 R2: 단면을 세분한 관 판정](../packages/galerkin/acoustics3d.md#두-번째-등록-r2-단면을-세분한-관-판정)): R1의 (b) 차수와 (d) P2 판정은 미달입니다. 이 미달은 기록에 그대로 남고, 별도 커밋에서 등록 그대로 단언합니다. R2는 R1 결과를 본 뒤 만든 새 등록입니다. 단면도 세분해 R1의 진단(단면 한 요소)을 검사할 뿐이고, 그 결과로 R1이 통과가 되지는 않습니다.
+  - **원인:** "단면도 세분해 R1의 진단(단면 한 요소)을 검사할 뿐이고"
+  - **다음 조치:** "R2는 R1 결과를 본 뒤 만든 새 등록입니다."
+  - **영향:** 시간 조화 3D 음향: 확립되지 않음: "R1의 (b) 차수와 (d) P2 판정은 미달입니다"
+- **항목** ([두 번째 등록 R2: 단면을 세분한 관 판정](../packages/galerkin/acoustics3d.md#두-번째-등록-r2-단면을-세분한-관-판정)): 판정: R2-d 같은 조건, P2; 공차: 비마다 > 1.5; 결과: **미달**: 1.07, 1.56. 단면 한 요소인 N = 8의 첫 비는 실행 전에 위험으로 적어 둠
+  - **원인:** "단면 한 요소인 N = 8의 첫 비는 실행 전에 위험으로 적어 둠"
+  - **다음 조치:** 문서에 없음
+  - **영향:** 시간 조화 3D 음향: 확립되지 않음: "R2-d 같은 조건, P2; 공차: 비마다 > 1.5; 결과: **미달**: 1.07, 1.56"
+- **항목** ([반복 풀이(GMRES)](../packages/galerkin/acoustics3d.md#반복-풀이gmres)): 검사: A2 메시 의존, x 방향 파장 3개의 방 R; 기준: h 반감당 반복 ≤ 1.5배; 측정: P1(파장당 8, 16, 32): 137, 151, 192 — 1.10, 1.27, 충족. P2(4, 8, 16): 194, 261, 424 — 1.35, 이어서 **1.62: 등록, 미충족**
+  - **원인:** 문서에 없음
+  - **다음 조치:** 문서에 없음
+  - **영향:** 시간 조화 3D 음향: 확립되지 않음: "A2 메시 의존, x 방향 파장 3개의 방 R; 기준: h 반감당 반복 ≤ 1.5배"
+
+### [adaptive2d.md](../packages/galerkin/adaptive2d.md)
+
+- **항목** ([검증](../packages/galerkin/adaptive2d.md#검증)): 기준: B-P, B-W 적응 N_end에서 적응 / 균일 오차; 등록: <= 0.5(P), <= 0.8(W); 측정: 등록, 판정 불가: 적응 실행이 N 188312·144183에서 끝나 마지막 균일 메시(131585)를 넘고, 규칙은 외삽하지 않는다. 결과 뒤 보고: N = 131585에서 비는 0.119(P), 0.520(W)
+  - **원인:** "적응 실행이 N 188312·144183에서 끝나 마지막 균일 메시(131585)를 넘고, 규칙은 외삽하지 않는다."
+  - **다음 조치:** 문서에 없음
+  - **영향:** 적응 2D 정상 열(사후 오차 추정과 재메시): 확립되지 않음: "B-P, B-W 적응 N_end에서 적응 / 균일 오차; 등록: <= 0.5(P), <= 0.8(W)"
+
+### [adaptive3d.md](../packages/galerkin/adaptive3d.md)
+
+- **항목** ([검증](../packages/galerkin/adaptive3d.md#검증)): 기준: U box_mesh(n)를 세 번 이분하면 box_mesh(2n)의 사면체; 등록: 같은 집합; 측정(Linux x86-64, Python 3.12, 1 스레드): 등록, 미충족: 노드가 같고 사면체는 box_mesh(2n)의 것과 합동이지만 반사된 Kuhn 삼각분할로 놓인다(등록의 기대가 틀림; 2D에서도 "criss" 삼각분할의 이분은 "union jack"이 된다)
+  - **원인:** "등록의 기대가 틀림"
+  - **다음 조치:** 문서에 없음
+  - **영향:** 적응 3D 정상 열(사후 오차 추정과 newest-vertex bisection): 확립되지 않음: "U box_mesh(n)를 세 번 이분하면 box_mesh(2n)의 사면체; 등록: 같은 집합"
+- **항목** ([검증](../packages/galerkin/adaptive3d.md#검증)): 기준: B-E′ 균일 E 기울기(이론 -2/9); 등록: [-0.26, -0.18] 안; 측정: 등록, 판정 불가: 균일 규칙(단계마다 세 번 이분, N >= 2e5까지)이 N = 815425에서 끝나 창에 메시 2개(등록: 4개). 결과 뒤 보고: 그 기울기 -0.225
+  - **원인:** "균일 규칙(단계마다 세 번 이분, N >= 2e5까지)이 N = 815425에서 끝나 창에 메시 2개(등록: 4개)"
+  - **다음 조치:** 문서에 없음
+  - **영향:** 적응 3D 정상 열(사후 오차 추정과 newest-vertex bisection): 확립되지 않음: "B-E′ 균일 E 기울기(이론 -2/9); 등록: [-0.26, -0.18] 안"
+
+### [axisymmetric_tm0.md](../packages/galerkin/axisymmetric_tm0.md)
+
+- **항목** ([검증](../packages/galerkin/axisymmetric_tm0.md#검증)): 사례: L1 축 패치, V = z, f = 1 Hz–1 GHz; 판정: `omega^2` 외삽 후 ≤ 1e-8; 직접 ≤ 2 (kL)^2 + 1e-8; 측정: 100 MHz까지 3.6e-15–3.7e-12; **등록, 미달: 1 GHz 3.7e-8 > 1e-8**(장의 O((kL)^4) 나머지); 직접 값은 모든 곳에서 범위 안
+  - **원인:** "장의 O((kL)^4) 나머지"
+  - **다음 조치:** 문서에 없음
+  - **영향:** 주파수 영역 축대칭 TM0: 확립되지 않음: "L1 축 패치, V = z, f = 1 Hz–1 GHz; 판정: `omega^2` 외삽 후 ≤ 1e-8"
+- **항목** ([검증](../packages/galerkin/axisymmetric_tm0.md#검증)): 사례: 거부 `kappa_1 eps > 1e-3`; 판정: E 정식화 예측: 1 MHz 통과, 100 kHz·10 kHz 거부; 측정: 셋 다 거부(`kappa_1` 2.2e14, 2.2e16, 1.5e22): **등록, 미달: 1 MHz에서 거부, `kappa_1 eps` 약 4.9e-2 > 1e-3, 예측은 통과**(단언하지 않음). 그 주파수에서 추정이 실측 오차의 약 200배입니다. A–φ: `kappa_1 eps` ≤ 5.2e-7, 거부 없음
+  - **원인:** "추정 대상이 행·열 스케일이 다른 비스케일 행렬입니다."
+  - **다음 조치:** "스케일한 추정을 쓰려면 새 사전 등록이 필요합니다."
+  - **영향:** 주파수 영역 축대칭 TM0: 확립되지 않음: "거부 `kappa_1 eps > 1e-3`; 판정: E 정식화 예측: 1 MHz 통과, 100 kHz·10 kHz 거부"
+- **항목** ([검증](../packages/galerkin/axisymmetric_tm0.md#검증)): 등록한 조항 둘은 충족하지 못합니다.
+  - **원인:** "변 요소의 접선 자취는 호의 변마다 상수라서 다중극 계수가 대수적으로만 감쇠하고, 절단은 메시 오차의 일부가 됩니다."
+  - **다음 조치:** 문서에 없음
+  - **영향:** 주파수 영역 축대칭 TM0: 확립되지 않음: "등록한 조항 둘은 충족하지 못합니다"
+- **항목** ([검증](../packages/galerkin/axisymmetric_tm0.md#검증)): - **기준 3, 절단.** 다중극 개수를 두 배로 늘렸을 때 결과 변화가 ≤ 1e-10이어야 한다는 조항은 등록, 미달입니다: 5.7e-4 > 1e-10(단계 0)에서 1.1e-6 > 1e-10(단계 4)까지이며, 단언하지 않습니다. 변 요소의 접선 자취는 호의 변마다 상수라서 다중극 계수가 대수적으로만 감쇠하고, 절단은 메시 오차의 일부가 됩니다. T6 패치에서 두 배로 늘렸을 때의 장의 상대 변화는 단계 0–4에서 5.7e-4, 5.7e-5, 1.5e-5, 4.0e-6, 1.1e-6입니다. 항 크기가 1e-12 아래가 될 때까지 차수를 늘리는 규칙(등록한 N 결정 규칙)으로도 10,048차에서 변화가 1e-2였습니다. 이 조항은 미충족으로 남깁니다. 이 값이 줄어드는지 보는 시험은 결과를 본 뒤 더한 사후(post hoc) 확인이며, 판정 기준을 대체하지 않습니다.
+  - **원인:** "변 요소의 접선 자취는 호의 변마다 상수라서 다중극 계수가 대수적으로만 감쇠하고, 절단은 메시 오차의 일부가 됩니다."
+  - **다음 조치:** 문서에 없음
+  - **영향:** 주파수 영역 축대칭 TM0: 확립되지 않음: "다중극 개수를 두 배로 늘렸을 때 결과 변화가 ≤ 1e-10이어야 한다는 조항"
+- **항목** ([모델 축소로 하는 주파수 스윕](../packages/galerkin/axisymmetric_tm0.md#모델-축소로-하는-주파수-스윕)): - 독립 scikit-fem 12.0.2 축대칭 Nédélec 스윕의 맹검 저장값(level 2 동축 단면, 41개 주파수): 축소 모델 1.6e-9와 1.3e-9(기준 1e-6). 공개 직접 풀이는 41개 주파수에서 4.0e-9와 3.5e-9 차이(시험이 푸는 세 주파수에서는 1.4e-9와 1.1e-9)로, 등록 기준 1e-9를 **충족하지 못했고** 단언하지 않고 보고합니다(공개 풀이는 a–φ 게이지를 거치고, 생성기는 변 값을 직접 풉니다. 차이의 원인은 측정하지 않았습니다).
+  - **원인:** 문서에 없음
+  - **다음 조치:** 문서에 없음
+  - **영향:** 주파수 영역 축대칭 TM0: 확립되지 않음: "공개 직접 풀이는 41개 주파수에서 4.0e-9와 3.5e-9 차이"
+- **항목** ([모델 축소로 하는 주파수 스윕](../packages/galerkin/axisymmetric_tm0.md#모델-축소로-하는-주파수-스윕)): - 실행 시간과 메모리(열린 플랜지 level 3, 삼각형 99,776개, 401개 주파수, 새 프로세스에서 한 번씩, 스레드 하나): 축소 모델 1151초·최대 1130 MiB, 주파수별 풀이 3070초·5821 MiB로 비율 2.7입니다. 등록 기준인 5 이상은 **충족하지 못했습니다**. 둘은 1.2e-8 이내로 같습니다.
+  - **원인:** 문서에 없음
+  - **다음 조치:** 문서에 없음
+  - **영향:** 주파수 영역 축대칭 TM0: 확립되지 않음: "비율 2.7입니다. 등록 기준인 5 이상은 **충족하지 못했습니다**"
+
+### [buckling3d.md](../packages/galerkin/buckling3d.md)
+
+- **항목** ([검증](../packages/galerkin/buckling3d.md#검증)): 사례: 고정-자유 기둥, 같은 메시; 기준값: Engesser; 결과: +0.22 %, +0.12 % 안, 꼬리 ≤ 7.6e-5, 모드 7.4e-4 안; **차수 등록, 미달: 2.138, 2.215(L/b = 20), 2.103, 2.175(L/b = 40) < 3**
+  - **원인:** 문서에 없음
+  - **다음 조치:** 문서에 없음
+  - **영향:** 3D 고체의 선형 좌굴: 확립되지 않음: "차수 등록, 미달: 2.138, 2.215(L/b = 20), 2.103, 2.175(L/b = 40) < 3"
+- **항목** ([검증](../packages/galerkin/buckling3d.md#검증)): 사례: 단순 지지 정사각 판(무른 지지: 가장자리 면에서 w = 0), t/b = 0.02, 0.05, m = 8, 16, 32; 기준값: Mindlin 추정으로 줄인 Bryan 하중; 결과: 양방향 반파 하나; **등록, 미달: 크기로 −1.107 % > 0.5 %, −2.945 % > 1 %; 차수 2.754, 2.214 < 3**
+  - **원인:** 문서에 없음
+  - **다음 조치:** 문서에 없음
+  - **영향:** 3D 고체의 선형 좌굴: 확립되지 않음: "크기로 −1.107 % > 0.5 %, −2.945 % > 1 %; 차수 2.754, 2.214 < 3"
+
+### [cohesive_zone2d.md](../packages/galerkin/cohesive_zone2d.md)
+
+- **항목** ([검증 결과](../packages/galerkin/cohesive_zone2d.md#검증-결과)): 기준: D3 DCB 전파 대 같은 메시 LEFM, n_t = 8/16; 등록값: ≤ 2 %; 결과: 2.25 % / 0.57 %; 판정: 등록, 미충족(n_t = 8)
+  - **원인:** "응집 영역당 15개(n_t = 8)에서는 전파 곡선이 톱니 모양이 되어 등록한 2 %에 대해 2.25 %이고"
+  - **다음 조치:** "추정 응집 영역 길이당 계면 요소 약 30개를 쓰세요."
+  - **영향:** 평면 탄성체의 응집 영역 박리: 확립되지 않음: "D3 DCB 전파 대 같은 메시 LEFM, n_t = 8/16; 등록값: ≤ 2 %; 결과: 2.25 % / 0.57 %"
+- **항목** ([검증 결과](../packages/galerkin/cohesive_zone2d.md#검증-결과)): 기준: L LEFM 극한, n_t = 16, N = 15/30/60 MPa; 등록값: e_peak 감소; e3(60) ≤ e3(15); e_peak(60) ≤ 4 %; 결과: e_peak 11.7 / 7.5 / 4.5 %; e3 0.48 / 0.57 / 0.70 %; 판정: 등록, 미충족(e3(60) > e3(15); e_peak(60) 4.5 % > 4 %)
+  - **원인:** 문서에 없음
+  - **다음 조치:** 문서에 없음
+  - **영향:** 평면 탄성체의 응집 영역 박리: 확립되지 않음: "e3(60) > e3(15); e_peak(60) 4.5 % > 4 %"
+- **항목** ([검증 결과](../packages/galerkin/cohesive_zone2d.md#검증-결과)): 기준: N1 ENF 첫 단계 컴플라이언스 대 묶은 LEFM, n_t = 4/8/16; 16에서 SBT 대비; 등록값: ≤ 0.5 %; ≤ 3 %; 결과: +0.014 / +0.018 % / 판정 불가(첫 단계에 손상); +0.51 %; 판정: 판정 가능한 곳에서 충족
+  - **원인:** "첫 단계에 손상"
+  - **다음 조치:** 문서에 없음
+  - **영향:** 평면 탄성체의 응집 영역 박리: 확립되지 않음: "N1 ENF 첫 단계 컴플라이언스 대 묶은 LEFM, n_t = 4/8/16"
+- **항목** ([검증 결과](../packages/galerkin/cohesive_zone2d.md#검증-결과)): 기준: N2 ENF P_max / P_c,LEFM(a₀), n_t = 8/16; SBT 대비; 등록값: [0.90, 1.02]; [0.88, 1.03]; 결과: 0.890 / 0.901; 0.901; 판정: 등록, 미충족(n_t = 8)
+  - **원인:** "최대 하중은 최대 하중 전에 과정 영역이 생기므로 LEFM보다 7–11 % 낮습니다(D2, N2)."
+  - **다음 조치:** "추정 응집 영역 길이당 계면 요소 약 30개를 쓰세요."
+  - **영향:** 평면 탄성체의 응집 영역 박리: 확립되지 않음: "N2 ENF P_max / P_c,LEFM(a₀), n_t = 8/16; SBT 대비; 등록값: [0.90, 1.02]"
+- **항목** ([검증 결과](../packages/galerkin/cohesive_zone2d.md#검증-결과)): 기준: N4 최대 하중 뒤 ENF 하중점 처짐 감소, n_t = 4/8/16; 등록값: ≥ 0.5 %; 결과: 0.78 / 0.20 / 0.10 %(LEFM: 3.8 / 2.2 / 1.8 %); 판정: 등록, 미충족(n_t = 8, 16)
+  - **원인:** "7 mm 모드 II 과정 영역이 둥글게 만듭니다(N4)."
+  - **다음 조치:** 문서에 없음
+  - **영향:** 평면 탄성체의 응집 영역 박리: 확립되지 않음: "N4 최대 하중 뒤 ENF 하중점 처짐 감소, n_t = 4/8/16; 등록값: ≥ 0.5 %"
+- **항목** ([검증 결과](../packages/galerkin/cohesive_zone2d.md#검증-결과)): 기준: I 제하·재하중의 비가역성, n_t = 8; 등록값: I1–I4(I3: \|P(0)\| ≤ 1e-6 P_max); 결과: δ = 0에서 첫 재하중 단계에서 멈춤; δ = 0까지 사후: \|P(0)\| = 1.05e-4 P_max; 판정: 등록, 판정 불가(I3 둘째 조항은 등록, 미충족에 해당)
+  - **원인:** "δ = 0의 힘은 닫힘 띠 때문에 −1.05e-4 P_max"
+  - **다음 조치:** 문서에 없음
+  - **영향:** 평면 탄성체의 응집 영역 박리: 확립되지 않음: "I 제하·재하중의 비가역성, n_t = 8; 등록값: I1–I4(I3: \|P(0)\| ≤ 1e-6 P_max)"
+- **항목** ([검증 결과](../packages/galerkin/cohesive_zone2d.md#검증-결과)): 기준: C 모든 등록 실행이 끝남; 등록값: —; 결과: 제하 실행만 빼고 끝남; 소산 제어 하위 단계: DCB n_t = 4/8 60/48, 60 MPa의 DCB n_t = 16 468, 단계 반감 실행 128, 나머지 0; 판정: 등록, 미충족
+  - **원인:** 문서에 없음
+  - **다음 조치:** 문서에 없음
+  - **영향:** 평면 탄성체의 응집 영역 박리: 확립되지 않음: "C 모든 등록 실행이 끝남; 등록값: —; 결과: 제하 실행만 빼고 끝남"
+
+### [conjugate_heat.md](../packages/galerkin/conjugate_heat.md)
+
+- **항목** ([검증](../packages/galerkin/conjugate_heat.md#검증)): 사례: V2a 평판 사이 일정 벽 열유속, 정확한 4차 분포, `ny = 8, 16, 32`; 기준: 절점 차수 P1 `>= 1.9`, P2 `>= 2.9`; 중간 위치 Nusselt 수가 140/17의 `1e-3`(P1) / `1e-5`(P2) 이내; 측정: P1 none 1.97, P2 none 2.95, P2 SUPG 3.11; Nu `8.0e-4`(P1), `4.2e-6`(P2); **P1 SUPG 차수 1.22: 미충족**
+  - **원인:** "정확한 4차 분포는 `lap T != 0`이고, 셀 Péclet 수 3 근처에서 이 불일치가 차수 하나를 잃게 합니다."
+  - **다음 조치:** 문서에 없음
+  - **영향:** 2D 정상 공액 열전달(대류–확산): 확립되지 않음: "P1 SUPG 차수 1.22: 미충족"
+- **항목** ([검증](../packages/galerkin/conjugate_heat.md#검증)): 사례: V2b 같은 문제에 고체 벽(k 200), 정확한 1차 고체 장; 기준: V2a와 같고, 계면 오차도 같은 차수; 측정: P1 none 1.94(계면 2.47), P2 none 2.96(3.83), P2 SUPG 2.93(3.91); Nu는 V2a와 같음; **P1 SUPG 1.22: 미충족**
+  - **원인:** "정확한 4차 분포는 `lap T != 0`이고, 셀 Péclet 수 3 근처에서 이 불일치가 차수 하나를 잃게 합니다."
+  - **다음 조치:** 문서에 없음
+  - **영향:** 2D 정상 공액 열전달(대류–확산): 확립되지 않음: "P1 SUPG 1.22: 미충족"
+- **항목** ([검증](../packages/galerkin/conjugate_heat.md#검증)): 사례: V2b 유체에서 `solve_navier_stokes`로 푼 속도(do-nothing 출구); 기준: 정확한 분포일 때의 온도와 폭의 `1e-8` 이내로 같음; 측정: **미충족: 1.3e-2**
+  - **원인:** "`galerkin.navier_stokes`의 대칭 기울기 형식에서는 do-nothing 출구 조건 `sigma n = 0`이 Poiseuille 유동을 허용하지 않습니다."
+  - **다음 조치:** "결과 뒤에 붙인 사후(post hoc) 검사는 출구에 Poiseuille 유동의 견인력을 주며, 이때 온도는 `4e-14`까지 일치합니다."
+  - **영향:** 2D 정상 공액 열전달(대류–확산): 확립되지 않음: "정확한 분포일 때의 온도와 폭의 `1e-8` 이내로 같음; 측정: **미충족: 1.3e-2**"
+- **항목** ([검증](../packages/galerkin/conjugate_heat.md#검증)): 사례: V2c-2 P1 SUPG, Pe 1–200, `nx = 4, 8, 20`; 기준: 절점에서 정확(`<= 1e-9`)하고 `0 <= T <= 1`; 측정: **미충족**: 오차 `3.1e-5`(Pe 1)–`0.23`(Pe 200); 최솟값 `-0.18`까지
+  - **원인:** "`rectangle_mesh`에서 내부 행은 그렇지만, 단열된 위·아래 변의 행은 한쪽으로 치우칩니다."
+  - **다음 조치:** 문서에 없음
+  - **영향:** 2D 정상 공액 열전달(대류–확산): 확립되지 않음: "절점에서 정확(`<= 1e-9`)하고 `0 <= T <= 1`; 측정: **미충족**: 오차 `3.1e-5`(Pe 1)–`0.23`(Pe 200)"
+- **항목** ([검증](../packages/galerkin/conjugate_heat.md#검증)): 사례: V6 가장 고운 메시의 P1·P2 칩 온도 상승; 기준: 1% 이내; 측정: **미충족: 1.31%**
+  - **원인:** "P1 칩 온도 상승은 아직 아래에서 수렴 중이며(비 3.8), 0.25 mm 메시에서 1.31%가 남습니다."
+  - **다음 조치:** 문서에 없음
+  - **영향:** 2D 정상 공액 열전달(대류–확산): 확립되지 않음: "V6 가장 고운 메시의 P1·P2 칩 온도 상승; 기준: 1% 이내; 측정: **미충족: 1.31%**"
+- **항목** ([검증](../packages/galerkin/conjugate_heat.md#검증)): **미충족: P1 SUPG 차수(V2a, V2b).** 선형 요소의 SUPG는 잔차에서 `-k lap T`를 뺍니다. 정확한 4차 분포는 `lap T != 0`이고, 셀 Péclet 수 3 근처에서 이 불일치가 차수 하나를 잃게 합니다. `lap T`를 남기는 P2에서는 차수를 충족합니다.
+  - **원인:** "정확한 4차 분포는 `lap T != 0`이고, 셀 Péclet 수 3 근처에서 이 불일치가 차수 하나를 잃게 합니다."
+  - **다음 조치:** 문서에 없음
+  - **영향:** 2D 정상 공액 열전달(대류–확산): 확립되지 않음: "P1 SUPG 차수(V2a, V2b)"
+- **항목** ([검증](../packages/galerkin/conjugate_heat.md#검증)): **미충족: Navier–Stokes 속도 = 정확한 분포(V2b).** `galerkin.navier_stokes`의 대칭 기울기 형식에서는 do-nothing 출구 조건 `sigma n = 0`이 Poiseuille 유동을 허용하지 않습니다. 그곳에서 전단 `mu du/dy`가 0이 아니기 때문입니다. 출구 근처 유동이 달라지고 온도가 폭의 `1.3e-2`만큼 다릅니다. 결과 뒤에 붙인 사후(post hoc) 검사는 출구에 Poiseuille 유동의 견인력을 주며, 이때 온도는 `4e-14`까지 일치합니다.
+  - **원인:** "`galerkin.navier_stokes`의 대칭 기울기 형식에서는 do-nothing 출구 조건 `sigma n = 0`이 Poiseuille 유동을 허용하지 않습니다."
+  - **다음 조치:** "결과 뒤에 붙인 사후(post hoc) 검사는 출구에 Poiseuille 유동의 견인력을 주며, 이때 온도는 `4e-14`까지 일치합니다."
+  - **영향:** 2D 정상 공액 열전달(대류–확산): 확립되지 않음: "Navier–Stokes 속도 = 정확한 분포(V2b)"
+- **항목** ([검증](../packages/galerkin/conjugate_heat.md#검증)): **미충족: P1 SUPG 절점 정확성(V2c-2).** 등록은 1D 논증(이 `tau`의 SUPG는 1D에서 절점 정확)이 그대로 옮겨진다고 보았습니다. `rectangle_mesh`에서 내부 행은 그렇지만, 단열된 위·아래 변의 행은 한쪽으로 치우칩니다. 그곳에서 장이 `y`에 의존하게 되고 오차는 유출 모서리에서 가장 큽니다. 이산 공간 안의 다항식 해는 같은 단열 변과 어떤 Péclet 수에서도 `1e-15`까지 재현되므로 방법은 일관되며, 차이는 지수 경계층에서 옵니다.
+  - **원인:** "`rectangle_mesh`에서 내부 행은 그렇지만, 단열된 위·아래 변의 행은 한쪽으로 치우칩니다."
+  - **다음 조치:** 문서에 없음
+  - **영향:** 2D 정상 공액 열전달(대류–확산): 확립되지 않음: "P1 SUPG 절점 정확성(V2c-2)"
+- **항목** ([검증](../packages/galerkin/conjugate_heat.md#검증)): **미충족: P1·P2 1% 이내(V6).** P1 칩 온도 상승은 아직 아래에서 수렴 중이며(비 3.8), 0.25 mm 메시에서 1.31%가 남습니다.
+  - **원인:** "P1 칩 온도 상승은 아직 아래에서 수렴 중이며(비 3.8), 0.25 mm 메시에서 1.31%가 남습니다."
+  - **다음 조치:** 문서에 없음
+  - **영향:** 2D 정상 공액 열전달(대류–확산): 확립되지 않음: "P1·P2 1% 이내(V6)"
+
+### [conjugate_heat3d.md](../packages/galerkin/conjugate_heat3d.md)
+
+- **항목** ([검증](../packages/galerkin/conjugate_heat3d.md#검증)): 사례: V2a 일정 열유속 평판(정확한 4차 분포, Nu = 140/17), 상자 셀 `(4n, n, 1)`, `n = 4, 8, 16`; 기준: 절점 차수 P1 none `>= 1.85`, P2 `>= 2.8`; Nu `2e-3`(P1) / `2e-5`(P2) 이내; 측정: **미충족**: 차수 P1 1.10, P2 2.33(none), 2.52(SUPG); Nu `3.1e-3`(P1), `1.5e-4`(P2)
+  - **원인:** "등록한 평판 메시는 깊이 방향을 1 mm 셀 하나로 두고 x와 y만 세분하므로, Kuhn 사면체가 점점 길쭉해져 차수를 잃습니다."
+  - **다음 조치:** "사후 측정(판정 밖)으로 깊이를 y와 함께 세분하면(`dz = dy`) V2a에서 P1 1.98, P2 2.85입니다."
+  - **영향:** 3D 정상 공액 열전달(대류–확산): 확립되지 않음: "절점 차수 P1 none `>= 1.85`, P2 `>= 2.8`; Nu `2e-3`(P1) / `2e-5`(P2) 이내"
+- **항목** ([검증](../packages/galerkin/conjugate_heat3d.md#검증)): 사례: V2b 같은 문제에 0.5 mm 고체 벽(k 200); 기준: V2a와 같고, 계면 오차도 같은 차수; 측정: P2 계면 차수 3.37 / 3.57, Nu `5.6e-7` / `2.1e-7`: 충족; **미충족**: 절점 차수 P1 0.97, P2 2.69(none), 2.79(SUPG); P1 계면 1.72
+  - **원인:** "등록한 평판 메시는 깊이 방향을 1 mm 셀 하나로 두고 x와 y만 세분하므로, Kuhn 사면체가 점점 길쭉해져 차수를 잃습니다."
+  - **다음 조치:** "사후 측정(판정 밖)으로 깊이를 y와 함께 세분하면(`dz = dy`) V2a에서 P1 1.98, P2 2.85입니다."
+  - **영향:** 3D 정상 공액 열전달(대류–확산): 확립되지 않음: "절점 차수 P1 0.97, P2 2.69(none), 2.79(SUPG); P1 계면 1.72"
+- **항목** ([검증](../packages/galerkin/conjugate_heat3d.md#검증)): 사례: V2e 같은 덕트에 0.25 mm 벽, `k_s / k = 1e4`; 기준: Nu가 3.091과 3.608 사이이고 3.608(H1)의 3% 이내; 측정: **미충족: 3.736(+3.6%)**
+  - **원인:** "이렇게 잘 전도하는 벽에서는 등록한 4 mm 덕트가 열적으로 완전히 발달하지 않습니다."
+  - **다음 조치:** "사후 측정으로 8 mm 덕트는 5 mm에서 `+0.38%`, 7 mm에서 `+0.05%`입니다."
+  - **영향:** 3D 정상 공액 열전달(대류–확산): 확립되지 않음: "Nu가 3.091과 3.608 사이이고 3.608(H1)의 3% 이내; 측정: **미충족: 3.736(+3.6%)**"
+- **항목** ([검증](../packages/galerkin/conjugate_heat3d.md#검증)): 사례: V3c V6 속도의 P2; 기준: 가장 고운 메시에서 발산 항이 처리량의 `1e-3` 이하이고 줄어듦; 측정: **미충족(메시 거부, 아래)**; 수준 0, 1에서 `1.65e-3`, `6.0e-4`; V6′은 아래
+  - **원인:** "`l = 2` 유동은 미지수 423,328개로 한도 300,000 초과"
+  - **다음 조치:** "V6′은 그 뒤에 아무도 실행하지 않은 기하로 등록했습니다"
+  - **영향:** 3D 정상 공액 열전달(대류–확산): 확립되지 않음: "가장 고운 메시에서 발산 항이 처리량의 `1e-3` 이하이고 줄어듦; 측정: **미충족(메시 거부, 아래)**"
+- **항목** ([검증](../packages/galerkin/conjugate_heat3d.md#검증)): 사례: V6 덕트 안 발열 칩, Re 20 Navier–Stokes 유동, 상자 셀 `(16, 4, 4) × 2^l`, `l = 0, 1, 2`; 기준: 칩 온도 상승과 출구 혼합 평균의 차이가 `>= 2`(P1) / `>= 3`(P2)배로 줄어듦; `l = 2`에서 P1·P2 칩 상승 2% 이내; 측정: **미충족(메시 거부)**: `l = 2` 유동은 미지수 423,328개로 한도 300,000 초과; `l = 0, 1`에서 칩 상승 P1 84.8, 125.9 K, P2 136.8, 149.5 K
+  - **원인:** "`l = 2` 유동은 미지수 423,328개로 한도 300,000 초과"
+  - **다음 조치:** "V6′은 그 뒤에 아무도 실행하지 않은 기하로 등록했습니다"
+  - **영향:** 3D 정상 공액 열전달(대류–확산): 확립되지 않음: "칩 온도 상승과 출구 혼합 평균의 차이가 `>= 2`(P1) / `>= 3`(P2)배로 줄어듦; `l = 2`에서 P1·P2 칩 상승 2% 이내"
+- **항목** ([검증](../packages/galerkin/conjugate_heat3d.md#검증)): 사례: V6′(V6 거부 뒤, 아무도 실행하지 않은 기하로 등록): 칩 높이 1 mm, 상자 셀 `(8, 2, 2) × 2^l`, `l = 0, 1, 2`; 기준은 같음; 기준: V6과 같고, `l = 2`에서 V3c; 측정: P1 출구 혼합 평균 비 11.6: 충족; V3a, V3b: 충족; **미충족**: 칩 상승 비 P1 0.53(64.4, 100.7, 168.9 K), P2 1.33(127.8, 178.5, 216.7 K); P2 혼합 평균 비 2.70(23.77, 26.11, 25.24 K); `l = 2`에서 P1·P2 칩 상승 차 22%; V3c `2.18e-3`(`1.28e-2`, `4.5e-3`, `2.2e-3`)
+  - **원인:** "물 쪽 열 경계층에 좌우되는데, 이 메시들은 그것을 분해하지 못합니다."
+  - **다음 조치:** 문서에 없음
+  - **영향:** 3D 정상 공액 열전달(대류–확산): 확립되지 않음: "칩 상승 비 P1 0.53(64.4, 100.7, 168.9 K), P2 1.33(127.8, 178.5, 216.7 K)"
+- **항목** ([검증](../packages/galerkin/conjugate_heat3d.md#검증)): **미충족: 평판 차수와 Nusselt 수(V2a, V2b).** 등록한 평판 메시는 깊이 방향을 1 mm 셀 하나로 두고 x와 y만 세분하므로, Kuhn 사면체가 점점 길쭉해져 차수를 잃습니다. 사후 측정(판정 밖)으로 깊이를 y와 함께 세분하면(`dz = dy`) V2a에서 P1 1.98, P2 2.85입니다. P2 공액 평판의 계면 차수와 Nusselt 수는 충족합니다.
+  - **원인:** "등록한 평판 메시는 깊이 방향을 1 mm 셀 하나로 두고 x와 y만 세분하므로, Kuhn 사면체가 점점 길쭉해져 차수를 잃습니다."
+  - **다음 조치:** "사후 측정(판정 밖)으로 깊이를 y와 함께 세분하면(`dz = dy`) V2a에서 P1 1.98, P2 2.85입니다."
+  - **영향:** 3D 정상 공액 열전달(대류–확산): 확립되지 않음: "평판 차수와 Nusselt 수(V2a, V2b)"
+- **항목** ([검증](../packages/galerkin/conjugate_heat3d.md#검증)): **미충족: 공액 덕트(V2e).** 둘레 방향 벽 온도는 H1이 가정하듯 `1e-3` K 이내로 균일하지만, 이렇게 잘 전도하는 벽에서는 등록한 4 mm 덕트가 열적으로 완전히 발달하지 않습니다. Nu가 덕트를 따라 줄어들고(1, 2, 3 mm에서 5.31, 4.03, 3.74), 혼합 평균 기울기는 발달값 10,000 K/m 대비 9511 K/m입니다. 사후 측정으로 8 mm 덕트는 5 mm에서 `+0.38%`, 7 mm에서 `+0.05%`입니다. 완전 발달 단면을 독립 유한차분으로 풀면 `Nu_H1 = 3.6079`로, 기준과 Nusselt 정의를 확인합니다.
+  - **원인:** "이렇게 잘 전도하는 벽에서는 등록한 4 mm 덕트가 열적으로 완전히 발달하지 않습니다."
+  - **다음 조치:** "사후 측정으로 8 mm 덕트는 5 mm에서 `+0.38%`, 7 mm에서 `+0.05%`입니다."
+  - **영향:** 3D 정상 공액 열전달(대류–확산): 확립되지 않음: "공액 덕트(V2e)"
+- **항목** ([검증](../packages/galerkin/conjugate_heat3d.md#검증)): **미충족: V6과 V3c(메시 거부), 그리고 V6′.** 등록대로, 거부된 V6은 기록하고 바꾸지 않습니다. V6′은 그 뒤에 아무도 실행하지 않은 기하로 등록했습니다(칩 높이 1 mm로 더 굵은 셀의 모든 수준에서 칩 면이 셀 면에 놓이게 함; 원래 V6의 수준 0, 1은 이미 측정했고, 0.5 mm 칩이면 V6′ 수준 1, 2의 셀과 같음). 여기서 출구 혼합 평균 온도는 에너지 수지와 맞지만(4 W를 `rho_c U_m A` = 0.167 W/K로 나눈 약 24 K), 칩 온도 상승은 0.25 mm 셀에서도 아직 수렴과 거리가 멉니다. 물 쪽 열 경계층에 좌우되는데, 이 메시들은 그것을 분해하지 못합니다.
+  - **원인:** "물 쪽 열 경계층에 좌우되는데, 이 메시들은 그것을 분해하지 못합니다."
+  - **다음 조치:** "V6′은 그 뒤에 아무도 실행하지 않은 기하로 등록했습니다"
+  - **영향:** 3D 정상 공액 열전달(대류–확산): 확립되지 않음: "V6과 V3c(메시 거부), 그리고 V6′"
+
+### [contact2d.md](../packages/galerkin/contact2d.md)
+
+- **항목** ([마찰 검증](../packages/galerkin/contact2d.md#마찰-검증)): 기준: 점착 반폭; 등록: k ≥ 1, 단계 2–4에서 1.5 h 안; 결과: **registered, not met**: k = 4 단계 3에서 1.63 h; 나머지는 모두 1.31 h 이하
+  - **원인:** "정확한 견인은 0인데, 이 비일치 메시에서는 점착 노드에 가짜 마찰 견인이 생깁니다."
+  - **다음 조치:** "위 메시를 아래와 일치시키면 k = 4 단계 3의 점착 반폭 오차가 1.63 h에서 0.63 h로 줄어듭니다."
+  - **영향:** 평면 탄성체의 마찰 없는 접촉: 확립되지 않음: "점착 반폭; 등록: k ≥ 1, 단계 2–4에서 1.5 h 안"
+- **항목** ([마찰 검증](../packages/galerkin/contact2d.md#마찰-검증)): 기준: 접선 견인 L2 차수, 마지막 두 쌍; 등록: 단계 2–4에서 ≥ 0.85; 결과: **registered, not met**: 단계 2 0.794 / 0.235, 단계 3 1.277 / 0.394, 단계 4 1.221 / 0.724
+  - **원인:** "정확한 견인은 0인데, 이 비일치 메시에서는 점착 노드에 가짜 마찰 견인이 생깁니다."
+  - **다음 조치:** 문서에 없음
+  - **영향:** 평면 탄성체의 마찰 없는 접촉: 확립되지 않음: "접선 견인 L2 차수, 마지막 두 쌍; 등록: 단계 2–4에서 ≥ 0.85"
+- **항목** ([이중 승수 검증](../packages/galerkin/contact2d.md#이중-승수-검증)): 확인: M2 접선 견인 L2 차수, 마지막 두 쌍; 등록: ≥ 0.85, 단계 2–4; 결과: **registered, not met**: 단계 2 1.005 / 0.619, 단계 3 0.633 / 1.233, 단계 4 1.134 / 1.110
+  - **원인:** "점착–미끄럼 경계가 노드 사이에 놓이고 수준마다 한 노드씩 옮겨 가서, 관측 차수가 고르지 않습니다."
+  - **다음 조치:** 문서에 없음
+  - **영향:** 평면 탄성체의 마찰 없는 접촉: 확립되지 않음: "M2 접선 견인 L2 차수, 마지막 두 쌍; 등록: ≥ 0.85, 단계 2–4"
+- **항목** ([이중 승수 검증](../packages/galerkin/contact2d.md#이중-승수-검증)): 견인 차수 기준 M2는 단계 2와 3에서 여전히 충족하지 못합니다. 점착–미끄럼 경계가 노드 사이에 놓이고 수준마다 한 노드씩 옮겨 가서, 관측 차수가 고르지 않습니다. 그래도 k = 4 오차는 표준 승수보다 2.1–2.6배 작습니다. 시험: `tests/galerkin/test_contact2d_friction_dual.py`(기본값 불변, 정확한 패치, 정확한 경사), `test_crosscheck_skfem_contact2d_friction_dual.py`.
+  - **원인:** "점착–미끄럼 경계가 노드 사이에 놓이고 수준마다 한 노드씩 옮겨 가서, 관측 차수가 고르지 않습니다."
+  - **다음 조치:** 문서에 없음
+  - **영향:** 평면 탄성체의 마찰 없는 접촉: 확립되지 않음: "견인 차수 기준 M2는 단계 2와 3에서"
+- **항목** ([정렬 메시에서의 견인 차수(M2′)](../packages/galerkin/contact2d.md#정렬-메시에서의-견인-차수m2)): M2가 왜 미달인지는 결과 뒤에 살폈습니다. 견인 오차는 점착–미끄럼 경계 ±c 옆에 몰려 있습니다. 등록한 균일 메시에서는 해법 없이 **정확한** 견인을 P1 보간해도 두 수준 차수가 0.12에서 1.70까지 흔들립니다. 견인이 제곱근 끝을 갖는 ±c가 수준마다 요소 안의 다른 위치에 놓이기 때문입니다. (±a는 늘 노드라서 Hertz 차수는 고릅니다.)
+  - **원인:** "견인이 제곱근 끝을 갖는 ±c가 수준마다 요소 안의 다른 위치에 놓이기 때문입니다."
+  - **다음 조치:** "새 기준 M2′는 M2의 문제·승수·오차 측도·문턱(마지막 두 쌍 ≥ 0.85, 단계 2–4)을 그대로 두고, 면을 따르는 slave 메시 선만 바꿉니다."
+  - **영향:** 평면 탄성체의 마찰 없는 접촉: 확립되지 않음: "M2가 왜 미달인지"
+- **항목** ([정렬 메시에서의 견인 차수(M2′)](../packages/galerkin/contact2d.md#정렬-메시에서의-견인-차수m2)): 확인(이중 승수, 정렬 내포 slave 메시): M3′ 압력 L2 차수, 단계 3; 등록: ≥ 0.85; 결과: **registered, not met**: 0.805 / 0.960
+  - **원인:** 문서에 없음
+  - **다음 조치:** 문서에 없음
+  - **영향:** 평면 탄성체의 마찰 없는 접촉: 확립되지 않음: "M3′ 압력 L2 차수, 단계 3; 등록: ≥ 0.85; 결과: **registered, not met**: 0.805 / 0.960"
+- **항목** ([정렬 메시에서의 견인 차수(M2′)](../packages/galerkin/contact2d.md#정렬-메시에서의-견인-차수m2)): **한계.** 정렬 메시는 해석해의 ±c를 미리 알아야 만들 수 있습니다. M2′는 특이점 배치와 분리한 방법 차수입니다. 일반 메시의 차수(M2)는 미충족입니다.
+  - **원인:** "견인이 제곱근 끝을 갖는 ±c가 수준마다 요소 안의 다른 위치에 놓이기 때문입니다."
+  - **다음 조치:** "새 기준 M2′는 M2의 문제·승수·오차 측도·문턱(마지막 두 쌍 ≥ 0.85, 단계 2–4)을 그대로 두고, 면을 따르는 slave 메시 선만 바꿉니다."
+  - **영향:** 평면 탄성체의 마찰 없는 접촉: 확립되지 않음: "일반 메시의 차수(M2)"
+
+### [contact3d.md](../packages/galerkin/contact3d.md)
+
+- **항목** ([검증](../packages/galerkin/contact3d.md#검증)): 마지막 두 쌍 모두 등록 최소값을 넘습니다. 접촉압 차수가 번갈아 흔들리는 것은 세분 비율이 1.5와 1.33으로 번갈아서입니다. 접촉 반지름 `sqrt(4A/π)`은 모든 수준에서 a와 0.35 h 이내입니다(등록 2 h). N = 24에서 합력(0.57 %, 등록 2 %)과 접근량 δ(0.08 %, 등록 1 %)는 기준을 만족하지만, **최대 압력은 6.7 %로 등록 3 %를 넘습니다(registered, not met)**. 최대 승수는 위에서 천천히 수렴합니다(34.6 %, 17.6 %, 10.6 %, 8.2 %, 6.7 %). 결과 뒤에 고치려 하지 않았습니다.
+  - **원인:** 문서에 없음
+  - **다음 조치:** 문서에 없음
+  - **영향:** 사면체 탄성체의 마찰 없는 접촉: 확립되지 않음: "최대 압력은 6.7 %로 등록 3 %를 넘습니다(registered, not met)"
+- **항목** ([마찰 검증](../packages/galerkin/contact3d.md#마찰-검증)): 기준: CM1 점착 반지름 `sqrt(2A/π)`; 등록: N ≥ 9, 단계 2–5에서 1.5 h 이내; 결과: **등록, 미달**: N = 18, 단계 4에서 1.56 h; 나머지는 모두 ≤ 1.36 h
+  - **원인:** 문서에 없음
+  - **다음 조치:** 문서에 없음
+  - **영향:** 사면체 탄성체의 마찰 없는 접촉: 확립되지 않음: "CM1 점착 반지름 `sqrt(2A/π)`; 등록: N ≥ 9, 단계 2–5에서 1.5 h 이내"
+- **항목** ([마찰 검증](../packages/galerkin/contact3d.md#마찰-검증)): 기준: CM2 N = 18의 힘; 등록: P 2 % 이내(단계 1–5); Q 3 % 이내(단계 2–4); 단계 5 \|Q\| ≤ μP의 3 %; 결과: **등록, 미달**: 단계 2의 Q 3.03 %(단계 3, 4는 1.52 %, 2.31 %); P ≤ 0.74 %; 단계 5는 0.35 %
+  - **원인:** 문서에 없음
+  - **다음 조치:** 문서에 없음
+  - **영향:** 사면체 탄성체의 마찰 없는 접촉: 확립되지 않음: "CM2 N = 18의 힘; 등록: P 2 % 이내(단계 1–5); Q 3 % 이내(단계 2–4)"
+- **항목** ([마찰 검증](../packages/galerkin/contact3d.md#마찰-검증)): 기준: CM3 L2 차수(최소제곱, N = 6–18); 등록: 압력 ≥ 0.85(단계 1, 3); 접선 견인 ≥ 0.7(단계 2–5); 결과: **등록, 미달**: 압력 1.08, 1.08; 견인 0.47, 0.85, 0.65, 0.41
+  - **원인:** "정확한 견인이 0인 단계 1에서도 붙은 노드가 N = 18에서 최대 0.6 μp0의 마찰 견인을 지니며, 그 L2 오차는 차수 0.62로만 줄어듭니다."
+  - **다음 조치:** 문서에 없음
+  - **영향:** 사면체 탄성체의 마찰 없는 접촉: 확립되지 않음: "CM3 L2 차수(최소제곱, N = 6–18); 등록: 압력 ≥ 0.85(단계 1, 3); 접선 견인 ≥ 0.7(단계 2–5)"
+
+### [creep.md](../packages/galerkin/creep.md)
+
+- **항목** ([검증](../packages/galerkin/creep.md#검증)): **사면체 여섯 개짜리 정육면체의 전역 Newton: 등록, 미달.** 한 단계(Δt = 600 s)의 잔차는 226, 4.52, 1.81e-2, 2.82e-5, 3.74e-11 N이고, 마지막 두 관측 차수는 1.17과 2.09로 기준 ≥ 1.8에 대해 1.17 < 1.8입니다. 이 경우는 측정해 보고만 하고 단언하지 않으며, 판정은 바꾸지 않습니다. 결과를 본 뒤 조립한 접선을 잔차의 중앙 차분과 비교했더니 상대 3.9e-11로 일치해, 점근 구간 전의 반복 때문으로 보입니다. 이 진단이 판정을 대신하지는 않습니다.
+  - **원인:** "결과를 본 뒤 조립한 접선을 잔차의 중앙 차분과 비교했더니 상대 3.9e-11로 일치해, 점근 구간 전의 반복 때문으로 보입니다."
+  - **다음 조치:** 문서에 없음
+  - **영향:** 물질점의 Garofalo 크리프 (첫 단계, 비공개): 확립되지 않음: "마지막 두 관측 차수는 1.17과 2.09로 기준 ≥ 1.8에 대해 1.17 < 1.8"
+- **항목** ([Anand 점소성 (`galerkin._anand`, 비공개)](../packages/galerkin/creep.md#anand-점소성-galerkin_anand-비공개)): 확인: A3 변형률·온도 두 주기; 기준: 꺾이는 점에서 나눈 Radau; 공차: 차수 1 ± 0.05, ≤ 1e-3; 결과: **등록, 미달**: 차수 0.78, 0.87, 0.92, 0.95로 1 ± 0.05 밖; 최세 9.70e-5는 1e-3 충족
+  - **원인:** "세분할수록 차수가 1로 올라가므로 점근 전 구간으로 보이지만"
+  - **다음 조치:** 문서에 없음
+  - **영향:** 물질점의 Garofalo 크리프 (첫 단계, 비공개): 확립되지 않음: "A3 변형률·온도 두 주기; 기준: 꺾이는 점에서 나눈 Radau; 공차: 차수 1 ± 0.05"
+- **항목** ([Anand 점소성 (`galerkin._anand`, 비공개)](../packages/galerkin/creep.md#anand-점소성-galerkin_anand-비공개)): A3는 등록, 미달입니다. 측정해 보고만 하고 단언하지 않으며 판정은 바꾸지 않습니다. 세분할수록 차수가 1로 올라가므로 점근 전 구간으로 보이지만, 이 진단이 판정을 대신하지는 않습니다.
+  - **원인:** "세분할수록 차수가 1로 올라가므로 점근 전 구간으로 보이지만"
+  - **다음 조치:** 문서에 없음
+  - **영향:** 물질점의 Garofalo 크리프 (첫 단계, 비공개): 확립되지 않음: "A3는 등록, 미달입니다"
+- **항목** ([선형 사면체의 3D 크리프 (`galerkin._creep3d`, 비공개)](../packages/galerkin/creep.md#선형-사면체의-3d-크리프-galerkin_creep3d-비공개)): 확인: B2 (a) 탄성 1D 기준; 기준: 일반화 평면 변형 Timoshenko 해; 공차: ≤ 1e-8; 결과: **등록, 미달**: 3.3e-6 > 1e-8 (결과 뒤 진단: P2 기준 오차가 O(h²)라 400요소에서 1e-8은 닿을 수 없었음)
+  - **원인:** "P2 기준 오차가 O(h²)라 400요소에서 1e-8은 닿을 수 없었음"
+  - **다음 조치:** 문서에 없음
+  - **영향:** 물질점의 Garofalo 크리프 (첫 단계, 비공개): 확립되지 않음: "B2 (a) 탄성 1D 기준; 기준: 일반화 평면 변형 Timoshenko 해; 공차: ≤ 1e-8"
+- **항목** ([선형 사면체의 3D 크리프 (`galerkin._creep3d`, 비공개)](../packages/galerkin/creep.md#선형-사면체의-3d-크리프-galerkin_creep3d-비공개)): 확인: B2 1D 기준 200 대 400요소; 기준: —; 공차: ≤ 1e-6; 결과: **등록, 미달**: 2.5e-5 (Garofalo), 7.1e-5 (Anand) > 1e-6
+  - **원인:** 문서에 없음
+  - **다음 조치:** 문서에 없음
+  - **영향:** 물질점의 Garofalo 크리프 (첫 단계, 비공개): 확립되지 않음: "B2 1D 기준 200 대 400요소; 기준: —; 공차: ≤ 1e-6"
+- **항목** ([선형 사면체의 3D 크리프 (`galerkin._creep3d`, 비공개)](../packages/galerkin/creep.md#선형-사면체의-3d-크리프-galerkin_creep3d-비공개)): 확인: B2 (b) 1/4 원통, nr = 8, 16, 32, 열 순환; 기준: 같은 시간 격자의 1D 축대칭 기준; 공차: 차수 ≥ 0.9, nr = 32에서 ≤ 2e-2; 결과: **등록, 미달**: 0.239, 0.155, 0.0908 (차수 0.62, 0.77) Garofalo; 0.596, 0.420, 0.275 (차수 0.51, 0.61) Anand
+  - **원인:** "따라서 느린 점근 전 수렴은 크리프 결합이 아니라 이 메시의 P1 이산화 때문으로 보입니다."
+  - **다음 조치:** "하나의 질문에 답하려고 결과 전에 따로 등록한 조각입니다."
+  - **영향:** 물질점의 Garofalo 크리프 (첫 단계, 비공개): 확립되지 않음: "B2 (b) 1/4 원통, nr = 8, 16, 32, 열 순환; 기준: 같은 시간 격자의 1D 축대칭 기준; 공차: 차수 ≥ 0.9, nr = 32에서 ≤ 2e-2"
+- **항목** ([선형 사면체의 3D 크리프 (`galerkin._creep3d`, 비공개)](../packages/galerkin/creep.md#선형-사면체의-3d-크리프-galerkin_creep3d-비공개)): 확인: B3 (b, c) 전역 Newton; 기준: 마지막 관측 차수, e_{k+1}/e_k²; 공차: ≥ 1.8, ≤ 1e3; 결과: Garofalo 충족; **Anand 등록, 미달**: 마지막 차수 1.783 < 1.8
+  - **원인:** 문서에 없음
+  - **다음 조치:** 문서에 없음
+  - **영향:** 물질점의 Garofalo 크리프 (첫 단계, 비공개): 확립되지 않음: "B3 (b, c) 전역 Newton; 기준: 마지막 관측 차수, e_{k+1}/e_k²; 공차: ≥ 1.8"
+- **항목** ([선형 사면체의 3D 크리프 (`galerkin._creep3d`, 비공개)](../packages/galerkin/creep.md#선형-사면체의-3d-크리프-galerkin_creep3d-비공개)): 확인: B7 소산, 반감에서의 에너지 수지; 기준: 일 − 탄성 에너지 − 소산; 공차: ≥ 0이고 단조 비감소, 차수 1 ± 0.1; 결과: 소산 충족; **차수 등록, 미달**: 1.79, 1.42, 1.31, 1.20 (Garofalo), 1.12, 1.19, 1.31, 1.37 (Anand)
+  - **원인:** 문서에 없음
+  - **다음 조치:** 문서에 없음
+  - **영향:** 물질점의 Garofalo 크리프 (첫 단계, 비공개): 확립되지 않음: "B7 소산, 반감에서의 에너지 수지; 기준: 일 − 탄성 에너지 − 소산; 공차: ≥ 0이고 단조 비감소, 차수 1 ± 0.1"
+- **항목** ([B2(b)가 느리게 수렴하는 이유 (등록 조각 C1–C3)](../packages/galerkin/creep.md#b2b가-느리게-수렴하는-이유-등록-조각-c1c3)): 하나의 질문에 답하려고 결과 전에 따로 등록한 조각입니다. B2(b)의 느린 차수가 P1 응력 1차 수렴의 점근 전 구간 때문인지, 비교 모델의 차이 때문인지를 확인합니다. 결과 전 분석에서 B2 지지 조건이면 Timoshenko 장이 3D 정확해임을 확인했습니다. 남는 차이는 다각형 면과 요소 평균 온도뿐이며, 둘 다 O(h²)입니다. `tests/galerkin/test_creep3d_b2_cause.py`가 확인합니다. C3는 등록, 미달입니다(측정해 보고만 하고 단언하지 않음).
+  - **원인:** "즉 비교 모델 차이가 아니라 P1의 점근 전 구간입니다."
+  - **다음 조치:** 문서에 없음
+  - **영향:** 물질점의 Garofalo 크리프 (첫 단계, 비공개): 확립되지 않음: "C3는 등록, 미달입니다"
+- **항목** ([B2(b)가 느리게 수렴하는 이유 (등록 조각 C1–C3)](../packages/galerkin/creep.md#b2b가-느리게-수렴하는-이유-등록-조각-c1c3)): 확인: C3 Garofalo B2, nr = 8–64; 공차: 32 → 64에서 차수 ≥ 0.9; 결과: **등록, 미달**: 오차 0.239, 0.155, 0.0908, 0.0492, 차수 0.62, 0.77, 0.885
+  - **원인:** "즉 비교 모델 차이가 아니라 P1의 점근 전 구간입니다."
+  - **다음 조치:** 문서에 없음
+  - **영향:** 물질점의 Garofalo 크리프 (첫 단계, 비공개): 확립되지 않음: "C3 Garofalo B2, nr = 8–64; 공차: 32 → 64에서 차수 ≥ 0.9"
+- **항목** ([B2(b)가 느리게 수렴하는 이유 (등록 조각 C1–C3)](../packages/galerkin/creep.md#b2b가-느리게-수렴하는-이유-등록-조각-c1c3)): 기준과 함께 등록한 해석에 따르면, C1 (a)와 (b)가 모두 충족되었으므로 원인은 (i)입니다. 즉 비교 모델 차이가 아니라 P1의 점근 전 구간입니다. C3는 등록, 미달로 둡니다. 결과 뒤 관찰(판정을 대신하지 않음): C3의 차수는 0.62, 0.77, 0.885로 1을 향해 올라갑니다. C2의 반원통은 x ≥ 0 쪽 반(−90~90°)입니다. 등록문의 "0–180°, 대칭면 x = 0"은 앞뒤가 맞지 않아 결과 전에 바로잡았으며, 두 설정은 회전으로 같습니다.
+  - **원인:** "즉 비교 모델 차이가 아니라 P1의 점근 전 구간입니다."
+  - **다음 조치:** 문서에 없음
+  - **영향:** 물질점의 Garofalo 크리프 (첫 단계, 비공개): 확립되지 않음: "C3는 등록, 미달로 둡니다"
+
+### [differentiation.md](../packages/galerkin/differentiation.md)
+
+- **항목** ([검증](../packages/galerkin/differentiation.md#검증)): - 살아 있는 입력 아홉 개(영역별 E와 ν, 체적력 세 성분, 끝단 견인력, 규정 변위)의 두 영역 막대에서 가중 변위 합과 전체 x 반력: Richardson 차분과 1e-8 안(측정 5.1e-11, 3.6e-11); 가중 합의 E·ν 중심차분 오차 차수 2.000 ± 0.001; 하중의 차분은 모든 간격에서 반올림 안. **등록대로는 미달:** 전체 x 반력의 차수입니다. 거기서 E·ν는 잴 수 있는 차수를 남기지 않았고, 그 실행은 나머지 입력을 평가하지 않았습니다.
+  - **원인:** "전체 x 반력의 E·ν 미분은 평형상 0입니다(작용 x 힘 합의 음수이므로)."
+  - **다음 조치:** 문서에 없음
+  - **영향:** JAX·PyTorch로 미분하기: 확립되지 않음: "전체 x 반력의 차수"
+- **항목** ([검증](../packages/galerkin/differentiation.md#검증)): - adjoint 대 직접법(단위 항 강성 행렬과 닫힌 식 ∂μ/∂E, ∂μ/∂ν, ∂λ/∂E, ∂λ/∂ν, 접선 계는 SciPy로 풂): 가장 큰 성분의 1.8e-14. JAX 대 PyTorch: 가중 합에서 8.6e-20. 전체 x 반력에서는 **등록대로는 미달:** 가장 큰 성분의 2.5e-7입니다.
+  - **원인:** "전체 x 반력의 E·ν 미분은 평형상 0입니다(작용 x 힘 합의 음수이므로)."
+  - **다음 조치:** 문서에 없음
+  - **영향:** JAX·PyTorch로 미분하기: 확립되지 않음: "전체 x 반력에서는 **등록대로는 미달:** 가장 큰 성분의 2.5e-7"
+
+### [eddy_current_3d.md](../packages/galerkin/eddy_current_3d.md)
+
+- **항목** ([검증](../packages/galerkin/eddy_current_3d.md#검증)): 사례: E2, a/delta = 3; 기준값: 위와 같음; 메시: s = 1 → 0.18; 가장 고운 메시 오차: R' 3.2e-4; L' -2.5e-4; 관측 차수: R 2.13, 2.37, 1.52, **0.40**; X **1.35, 1.30, 1.20, 1.36**; 외삽: R 3.1e-4; X 1.5e-4; 기준: ≤ 1e-2, 차수 ≥ 1.5, ≤ 2e-3; 판정: 최종과 외삽은 충족; **차수 미달**(R이 3e-4 근처에서 평탄; 같은 단면의 2D 풀이도 2.7e-4에서 평탄하므로 바닥은 3D 정식화가 아니라 다각형 원)
+  - **원인:** "R이 3e-4 근처에서 평탄; 같은 단면의 2D 풀이도 2.7e-4에서 평탄하므로 바닥은 3D 정식화가 아니라 다각형 원"
+  - **다음 조치:** 문서에 없음
+  - **영향:** 3D 와전류와 임피던스: 확립되지 않음: "관측 차수: R 2.13, 2.37, 1.52, **0.40**; X **1.35, 1.30, 1.20, 1.36**"
+- **항목** ([연선 코일과 전류 구동](../packages/galerkin/eddy_current_3d.md#연선-코일과-전류-구동)): 사례: S2 토로이드 Z22; 기준: `j omega L'_t`, `L'_t = mu0 N^2/(2 pi) int f^2/r dr`; 가장 고운 메시 오차: 4.3e-3(셋 모두); 마지막 차수: **0.48, 1.13**; 외삽(보고): 맞춤 없음; 판정 기준: ≤ 1e-2, 차수 ≥ 1.0; 판정: 최종 충족; **차수 미달**
+  - **원인:** "차수 미달은 와전류가 아니라 이산화된 권선 껍질(두께 0.005 m, `h_f = 0.005 s`에 비해 거침)의 성질입니다."
+  - **다음 조치:** 문서에 없음
+  - **영향:** 3D 와전류와 임피던스: 확립되지 않음: "마지막 차수: **0.48, 1.13**"
+- **항목** ([연선 코일과 전류 구동](../packages/galerkin/eddy_current_3d.md#연선-코일과-전류-구동)): 상호 임피던스는 세 주파수 사이에서 2.1e-9까지 주파수와 무관합니다(기준은 정확합니다: 토로이드가 도선을 감싸고 그 장이 0.04–0.075 m 안에 머물며 동축 귀환이 그 바깥을 지나므로, 공기 속 도선 장은 전류 분포와 상관없이 `I/(2 pi r)`이고, 끝면 자속 벽이 토로이드를 무한히 길게 만듭니다). 토로이드 자기 오차는 세 주파수에서 같으므로(그 장은 도선에 닿지 않음), 차수 미달은 와전류가 아니라 이산화된 권선 껍질(두께 0.005 m, `h_f = 0.005 s`에 비해 거침)의 성질입니다.
+  - **원인:** "차수 미달은 와전류가 아니라 이산화된 권선 껍질(두께 0.005 m, `h_f = 0.005 s`에 비해 거침)의 성질입니다."
+  - **다음 조치:** 문서에 없음
+  - **영향:** 3D 와전류와 임피던스: 확립되지 않음: "토로이드 자기 오차는 세 주파수에서 같으므로"
+
+### [eddy_current_axisymmetric.md](../packages/galerkin/eddy_current_axisymmetric.md)
+
+- **항목** ([검증](../packages/galerkin/eddy_current_axisymmetric.md#검증)): **등록, 미달**(측정해 보고만 하고 단언하지 않음. 시험이 단언하는 것은 위의 사후 관문이며 통과합니다). 등록한 네 단계의 X-E1, `mu_r = 100`, `delta/a` = 3, 1: 등록, 미달: `R` 6.39e-3, 5.88e-3 > 2e-3, `L` 3.07e-3, 2.65e-3 > 2e-3:
+  - **원인:** 문서에 없음
+  - **다음 조치:** "X-E1은 다섯 단계를 씁니다."
+  - **영향:** 축대칭 와전류와 코일 임피던스: 확립되지 않음: "`R` 6.39e-3, 5.88e-3 > 2e-3, `L` 3.07e-3, 2.65e-3 > 2e-3"
+- **항목** ([검증](../packages/galerkin/eddy_current_axisymmetric.md#검증)): (나머지 X-E1 사례는 네 단계로도 통과.) 처음 설계한 40 mm 상자의 X-E2: 등록, 미달: 80 mm로 두 배 할 때 `Delta L` 변화 1.46e-3–1.97e-2 > 1e-3, `delta/c = 3`의 `Delta L` 오차 2.22e-2(1 mm 판), 8.20e-3(반무한) > 5e-3. 가장 고운 단계 `Delta L` (`R`은 통과: 오차 `<= 8.4e-4`, 상자 변화 `<= 5.8e-4`):
+  - **원인:** 문서에 없음
+  - **다음 조치:** "X-E2는 160 mm 상자를 씁니다."
+  - **영향:** 축대칭 와전류와 코일 임피던스: 확립되지 않음: "80 mm로 두 배 할 때 `Delta L` 변화 1.46e-3–1.97e-2 > 1e-3"
+
+### [elasticity_p2.md](../packages/galerkin/elasticity_p2.md)
+
+- **항목** ([닫힌 꼴과 제조해](../packages/galerkin/elasticity_p2.md#닫힌-꼴과-제조해)): 기준: G-1; 문턱: 곡선: 마지막 두 쌍에서 L2 차수 ≥ 2.7, H1 차수 ≥ 1.8, 두 평면; 결과: E-1, E-3 충족; E-2 L2 충족(3.26, 3.42; 3.26, 3.39), H1은 쌍 (8, 16)에서 **등록했으나 미충족**: 1.76(변형률), 1.75(응력); (16, 32)는 1.91
+  - **원인:** "Kirsch 판에서는 이 단계들에서 두 풀이 모두 아직 점근 차수 전입니다."
+  - **다음 조치:** 문서에 없음
+  - **영향:** 2차(P2) 평면 탄성, 직선 변 또는 곡선 변: 확립되지 않음: "H1은 쌍 (8, 16)에서 **등록했으나 미충족**: 1.76(변형률), 1.75(응력)"
+- **항목** ([닫힌 꼴과 제조해](../packages/galerkin/elasticity_p2.md#닫힌-꼴과-제조해)): 기준: G-3; 문턱: 가장 고운 곡선 L2가 직선의 1/10 이하, 마지막 차수 0.5 이상 높음; 결과: E-1 충족(42배, 42배); 차수 부분은 모두 충족; 비율은 E-2(2.7, 2.9배)와 E-3(5.9, 4.8배)에서 **등록했으나 미충족**
+  - **원인:** 문서에 없음
+  - **다음 조치:** 문서에 없음
+  - **영향:** 2차(P2) 평면 탄성, 직선 변 또는 곡선 변: 확립되지 않음: "비율은 E-2(2.7, 2.9배)와 E-3(5.9, 4.8배)에서 **등록했으나 미충족**"
+
+### [electrostatics_3d_open.md](../packages/galerkin/electrostatics_3d_open.md)
+
+- **항목** ([검증](../packages/galerkin/electrostatics_3d_open.md#검증)): Id: K7; 경우: 원판 a = 0.5(두께 0), R = 1, h = 0.1, 0.07, 0.05, 8 eps0 a 대비; 기준: h = 0.1 < 5e-2; 감소; 차수 > 0.5; 측정값: 7.26e-2, 4.96e-2, 3.50e-2; 차수 1.04 (0.07에서 0.05); 판정: h = 0.1: registered, not met; 감소·차수: 충족
+  - **원인:** "얇은 원판의 전하 밀도는 가장자리에서 특이하므로(가장자리까지 거리의 `r^-1/2`꼴), 균일 메시에서 에너지와 정전용량은 2차가 아니라 `h`의 1차 정도로 수렴합니다."
+  - **다음 조치:** 문서에 없음
+  - **영향:** 개방 공간의 3D 정전기: 확립되지 않음: "기준: h = 0.1 < 5e-2; 감소; 차수 > 0.5; 측정값: 7.26e-2"
+- **항목** ([검증 (반공간)](../packages/galerkin/electrostatics_3d_open.md#검증-반공간)): Id: H4; 경우: 높이 1.0의 구 a = 0.5, R = 1.6, h = 0.1, 접지; 기준: < 1.5e-2; `; 측정값: charge["infinity"]; 판정: < 2e-2; C; `; 4.75e-3; 0.279; 첫째 충족; 둘째 registered, not met (잘못된 전제: 접지 평면 위에서 무한원 항은 물리 전하가 아님, 위 참조)
+  - **원인:** "잘못된 전제: 접지 평면 위에서 무한원 항은 물리 전하가 아님"
+  - **다음 조치:** 문서에 없음
+  - **영향:** 개방 공간의 3D 정전기: 확립되지 않음: "4.75e-3; 0.279; 첫째 충족; 둘째 registered, not met"
+- **항목** ([검증 (반공간)](../packages/galerkin/electrostatics_3d_open.md#검증-반공간)): Id: H6; 경우: (±0.45, 0, 0.6)의 구 a = 0.3 두 개, 접지 평면, R = 1.5, h = 0.1, 0.07, Bempp-cl 대비; 기준: h = 0.1 각 성분 < 2e-2; 대칭 5e-3; C12 < 0; 양의 정부호; 감소; 측정값: 2.03e-2, 8.01e-3; 6.1e-4; 판정: h = 0.1 수준: registered, not met; 나머지 충족
+  - **원인:** 문서에 없음
+  - **다음 조치:** 문서에 없음
+  - **영향:** 개방 공간의 3D 정전기: 확립되지 않음: "기준: h = 0.1 각 성분 < 2e-2; 대칭 5e-3; C12 < 0; 양의 정부호; 감소; 측정값: 2.03e-2"
+- **항목** ([검증 (반공간)](../packages/galerkin/electrostatics_3d_open.md#검증-반공간)): Id: H7; 경우: 높이 0.25의 원판 a = 0.5, 접지 평면, R = 1.2, h = 0.1, 0.07, 0.05, Love 대비; 기준: 감소, 차수(0.07에서 0.05) > 0.5, h = 0.05 < 5e-2 (h = 0.1은 기록만); 측정값: 1.12e-1, 7.46e-2, 5.18e-2; 차수 1.08; 판정: h = 0.05 수준: registered, not met; 감소·차수 충족
+  - **원인:** 문서에 없음
+  - **다음 조치:** 문서에 없음
+  - **영향:** 개방 공간의 3D 정전기: 확립되지 않음: "h = 0.05 < 5e-2 (h = 0.1은 기록만); 측정값: 1.12e-1, 7.46e-2, 5.18e-2"
+
+### [electrostatics_p2.md](../packages/galerkin/electrostatics_p2.md)
+
+- **항목** ([곡선 변](../packages/galerkin/electrostatics_p2.md#곡선-변-1)): **독립 대조**(결과 전 등록, C/eps0로 비교; `tests/galerkin/test_crosscheck_skfem_electrostatics_p2_curved.py`): 같은 극좌표 메시, 중점 규칙, 6 x 6 Gauss-Duffy 규칙으로 푼 scikit-fem MeshTri2 등매개 P2 저장값과 비교합니다. 대상은 평면 동축(1~3)과 축대칭 구 축전기(1~3), 곡선과 직선 변, n = 2, 4, 8, 16입니다. 메시는 같습니다(모든 단계에서 순서 무관 해시 일치). 직선 변은 모든 단계에서, 곡선은 n = 4부터 커패시턴스와 꼭짓점 전위가 1e-10 관문 안에서 일치합니다(최대 5.5e-14, 7.4e-12 V). 가장 거친 곡선 동축은 8.8e-11, 2.9e-11 V입니다. 등록한 관문 두 가지는 미달입니다. 숫자와 함께 기록만 하고 단언하지 않으며, 관문은 바꾸지 않습니다.
+  - **원인:** 문서에 없음
+  - **다음 조치:** 문서에 없음
+  - **영향:** 2차(P2) 정전기: 확립되지 않음: "등록한 관문 두 가지는 미달입니다."
+- **항목** ([곡선 변](../packages/galerkin/electrostatics_p2.md#곡선-변-1)): - **꼭짓점 순서 메시 해시(H-ord)** — 등록, 미달: 16개 단계 모두(곡선과 직선). galerkin은 모든 삼각형을 반시계 방향으로 돌리지만 등록한 극좌표 규칙(과 저장값)은 시계 방향으로 적으므로, 엔진의 요소 순서는 등록 순서의 (0, 2, 1)입니다. 등록은 엔진이 아니라 메시 빌더의 순서를 적었습니다. 저장된 H-ord는 모든 단계에서 등록 순서의 해시와 같고 순서 무관 해시도 일치하므로, 메시는 같습니다.
+  - **원인:** "등록은 엔진이 아니라 메시 빌더의 순서를 적었습니다."
+  - **다음 조치:** 문서에 없음
+  - **영향:** 2차(P2) 정전기: 확립되지 않음: "**꼭짓점 순서 메시 해시(H-ord)** — 등록, 미달: 16개 단계 모두(곡선과 직선)"
+- **항목** ([곡선 변](../packages/galerkin/electrostatics_p2.md#곡선-변-1)): - **6 x 6 Gauss-Duffy 규칙** — 규칙이 국소 꼭짓점 1에서 접히므로, 피적분 함수가 유리함수인 곡선 삼각형에서는 두 꼭짓점 순서가 다른 점을 씁니다. 가장 거친 곡선 구 축전기(n = 2)에서만: 등록, 미달: 커패시턴스 1.38e-10 > 1e-10, 꼭짓점 전위 2.3e-9 V > 1e-10 V. 같은 경우 n = 4부터는 2.3e-15, 7.4e-12 V이고, 직선 변 삼각형(다항식 피적분 함수)은 모든 단계에서 반올림 수준으로 일치합니다.
+  - **원인:** "규칙이 국소 꼭짓점 1에서 접히므로, 피적분 함수가 유리함수인 곡선 삼각형에서는 두 꼭짓점 순서가 다른 점을 씁니다."
+  - **다음 조치:** 문서에 없음
+  - **영향:** 2차(P2) 정전기: 확립되지 않음: "커패시턴스 1.38e-10 > 1e-10, 꼭짓점 전위 2.3e-9 V > 1e-10 V"
+
+### [enclosure_radiation.md](../packages/galerkin/enclosure_radiation.md)
+
+- **항목** ([검증](../packages/galerkin/enclosure_radiation.md#검증)): 관문: V5; 사례와 기준: 30각형 벽 안 중심을 비킨 10각형, 900 K와 400 K, `sigma (T1^4 - T2^4) L1 / (1/e1 + (L1/L2)(1/e2 - 1))`과 비교; 측정: (1, 1): 1.3e-16; **(0.8, 0.3): 2.60e-4, (0.1, 0.9): 7.76e-6, 미달**; 교환 합은 4.2e-15 안에서 0; 관문 값: 1e-10
+  - **원인:** "두 면 공식은 면마다 radiosity가 균일하다고 가정합니다."
+  - **다음 조치:** "따로 둔 사후 시험은 변 수가 같은 동심 정다각형을 써서 대칭으로 면마다 radiosity를 균일하게 합니다"
+  - **영향:** 면 사이 복사 교환(2D 함체): 확립되지 않음: "**(0.8, 0.3): 2.60e-4, (0.1, 0.9): 7.76e-6, 미달**"
+- **항목** ([검증](../packages/galerkin/enclosure_radiation.md#검증)): 관문: V10; 사례와 기준: 주변 300 K로 열린 회색 판(방사율 0.6, 0.8, 간격 g = 1 cm), 판 1 순 열 대 radiosity 적분 방정식의 256점 Nyström 해, 패치 8–64; 측정: w/g = 2, 4, 8: 최종 1.0e-6, 3.6e-6, 8.4e-6, 차수 ≥ 1.92, Richardson ≤ 1.7e-8; **w/g = 16: 차수 1.522, 1.926, 1.991, 미달**(최종 1.7e-5, Richardson 1.4e-7); 관문 값: 최종 2e-3; 차수 ≥ 1.8; Richardson 2e-4
+  - **원인:** "가장 굵은 8패치는 길이 2g로 핵 폭 g보다 굵습니다."
+  - **다음 조치:** 문서에 없음
+  - **영향:** 면 사이 복사 교환(2D 함체): 확립되지 않음: "**w/g = 16: 차수 1.522, 1.926, 1.991, 미달**"
+- **항목** ([검증](../packages/galerkin/enclosure_radiation.md#검증)): **V5와 V10은 등록대로 미달입니다.** 실패한 비교는 시험에 기록하고 assert하지 않습니다. 결과 뒤(사후):
+  - **원인:** 문서에 없음
+  - **다음 조치:** 문서에 없음
+  - **영향:** 면 사이 복사 교환(2D 함체): 확립되지 않음: "**V5와 V10은 등록대로 미달입니다.**"
+- **항목** ([검증](../packages/galerkin/enclosure_radiation.md#검증)): - V10: w/g = 16 미달은 같은 이산화를 쓴 이전 구현에서 이미 알려져 있었고(1.52, 1.93, 1.99) 실행 전에 등록에 적었습니다. 가장 굵은 8패치는 길이 2g로 핵 폭 g보다 굵습니다. 16–128 패치는 차수 1.926, 1.991, 1.998입니다(V10을 대신하지 않는 사후 시험).
+  - **원인:** "가장 굵은 8패치는 길이 2g로 핵 폭 g보다 굵습니다."
+  - **다음 조치:** 문서에 없음
+  - **영향:** 면 사이 복사 교환(2D 함체): 확립되지 않음: "w/g = 16 미달은 같은 이산화를 쓴 이전 구현에서 이미 알려져 있었고(1.52, 1.93, 1.99)"
+
+### [enclosure_radiation_3d.md](../packages/galerkin/enclosure_radiation_3d.md)
+
+- **항목** ([검증](../packages/galerkin/enclosure_radiation_3d.md#검증)): 관문: W5; 사례와 기준: 대칭화 전 정육면체 상호성, 가장 큰 A F에 대한 비; 측정: **4.08e-6, 미충족**; 관문 값: 1e-8
+  - **원인:** "변을 공유하는 쌍의 바깥 적분이 깊이 한도에서 멈춰 두 방향이 거기서 다릅니다."
+  - **다음 조치:** 문서에 없음
+  - **영향:** 면 사이 복사 교환(3D 함체): 확립되지 않음: "대칭화 전 정육면체 상호성, 가장 큰 A F에 대한 비; 측정: **4.08e-6, 미충족**"
+- **항목** ([검증](../packages/galerkin/enclosure_radiation_3d.md#검증)): 관문: W10; 사례와 기준: 회색 (0.8, 0.3), (0.1, 0.9), 구 넓이의 두 구 공식; 측정: 7.1e-2 → **1.87e-2, 1.88e-2, 미충족**(감소); 관문 값: 최종 1e-2, 감소
+  - **원인:** "다면체 넓이가 구 넓이와 O(h²)만큼 달라, 오차가 약 1.9 차수로 줄어듭니다."
+  - **다음 조치:** 문서에 없음
+  - **영향:** 면 사이 복사 교환(3D 함체): 확립되지 않음: "7.1e-2 → **1.87e-2, 1.88e-2, 미충족**(감소)"
+- **항목** ([검증](../packages/galerkin/enclosure_radiation_3d.md#검증)): 관문: W12; 사례와 기준: W11의 알짜 교환, 합 / 크기 합; 측정: **수준 1 1.11e-3, 미충족**; 수준 2 1.95e-4; 수준 3 8.5e-5; 관문 값: 1e-3
+  - **원인:** "320 K 주변에 닿는 바깥 면의 열린 몫이 가린 행 합의 1차 오차(W7)입니다."
+  - **다음 조치:** 문서에 없음
+  - **영향:** 면 사이 복사 교환(3D 함체): 확립되지 않음: "W11의 알짜 교환, 합 / 크기 합; 측정: **수준 1 1.11e-3, 미충족**"
+- **항목** ([검증](../packages/galerkin/enclosure_radiation_3d.md#검증)): 관문: W14; 사례와 기준: k = 3 exp(1e-3 (T − 300 K))인 W11, Kirchhoff 변환 해; 측정: 9.08e-2, **수준 2 2.42e-2, 미충족**; 수준 3(무거운 단계) 6.15e-3; 차수 1.910, 1.974; 교환 1.14e-3(**미충족**), 2.0e-4, 8.7e-5; Newton 6회, 차수 2.0; 관문 값: W11–W13 관문
+  - **원인:** 문서에 없음
+  - **다음 조치:** 문서에 없음
+  - **영향:** 면 사이 복사 교환(3D 함체): 확립되지 않음: "9.08e-2, **수준 2 2.42e-2, 미충족**"
+- **항목** ([검증](../packages/galerkin/enclosure_radiation_3d.md#검증)): **W5, 수준 1의 W12, 기본 단계(수준 2)에서 W14의 최종 오차는 등록대로 충족하지 못했습니다.** 수준 3(`OPENPHYSICS_ENCLOSURE3D_GATES=1`)에서는 W14 최종 오차 6.15e-3이 관문 안입니다. 실패한 비교는 시험에 기록하고 단언하지 않습니다. W5: 변을 공유하는 쌍의 바깥 적분이 깊이 한도에서 멈춰 두 방향이 거기서 다릅니다. 행 합은 충족합니다. W10: 다면체 넓이가 구 넓이와 O(h²)만큼 달라, 오차가 약 1.9 차수로 줄어듭니다. W12: 320 K 주변에 닿는 바깥 면의 열린 몫이 가린 행 합의 1차 오차(W7)입니다.
+  - **원인:** 문서에 없음
+  - **다음 조치:** 문서에 없음
+  - **영향:** 면 사이 복사 교환(3D 함체): 확립되지 않음: "**W5, 수준 1의 W12, 기본 단계(수준 2)에서 W14의 최종 오차는 등록대로 충족하지 못했습니다.**"
+
+### [fatigue.md](../packages/galerkin/fatigue.md)
+
+- **항목** ([검증](../packages/galerkin/fatigue.md#검증)): 등록했으나 미충족: 이동을 더한 사상 a·x + c의 상대 1e-14 기준. 사상된 입력의 반올림 때문에, a = 3.7, c = −40에서 거의 상쇄되는 범위의 상대 오차가 9.9e-13까지 간다. 센 반전점 쌍과 횟수는 그대로다. 모든 범위와 평균은 2.1e-16 × (|a| max|x| + |c|) 안에 있다. 사후에 더한 시험이 이를 1e-15로 묶는다.
+  - **원인:** "사상된 입력의 반올림 때문에, a = 3.7, c = −40에서 거의 상쇄되는 범위의 상대 오차가 9.9e-13까지 간다."
+  - **다음 조치:** "사후에 더한 시험이 이를 1e-15로 묶는다."
+  - **영향:** 하중 이력으로 피로 수명 구하기: 확립되지 않음: "이동을 더한 사상 a·x + c의 상대 1e-14 기준"
+
+### [fracture2d.md](../packages/galerkin/fracture2d.md)
+
+- **항목** ([검증](../packages/galerkin/fracture2d.md#검증)): 미달(단언하지 않고 보고만 함):
+  - **원인:** "노치 면의 어긋남, 열 경로의 한계 참고"
+  - **다음 조치:** "두 번째 등록도 결과 전에 정했고 `tests/galerkin/test_fracture2d_thermal_retry.py`가 확인합니다."
+  - **영향:** 균열 끝 J 적분과 응력 확대 계수 (2D): 확립되지 않음: "미달(단언하지 않고 보고만 함)"
+- **항목** ([검증](../packages/galerkin/fracture2d.md#검증)): - 더해지는 하중(미달): 전단을 뒤집어 열과 전단의 K_II가 더해지게 하면 J와 (K_I² + K_II²)/E′ 차이가 2.51e-3(평면 변형률), 3.92e-3(평면 응력)으로 2e-2 안이지만, 평면 변형률에서 열항을 두 배로 하면 9.47e-3에 그쳐 2e-2를 넘지 않으므로 이 검사로는 그 오류를 검출하지 못합니다.
+  - **원인:** "평면 변형률에서 열항을 두 배로 하면 9.47e-3에 그쳐 2e-2를 넘지 않으므로 이 검사로는 그 오류를 검출하지 못합니다."
+  - **다음 조치:** 문서에 없음
+  - **영향:** 균열 끝 J 적분과 응력 확대 계수 (2D): 확립되지 않음: "더해지는 하중(미달)"
+
+### [homogenization.md](../packages/galerkin/homogenization.md)
+
+- **항목** ([검증](../packages/galerkin/homogenization.md#검증)): H4; 경우: 원 f = 0.2, 0.5, k_i/k_m = 10, 0.1, h = 0.04–0.005; 기준: 모든 단계에서 Hashin–Shtrikman 경계 안; 측정: **registered, not met** (f = 0.2): h = 0.04, 0.02 (k = 10), h = 0.04–0.01 (k = 0.1)이 상대 2.5e-5–2.0e-3만큼 밖; f = 0.5와 h = 0.005에서는 충족
+  - **원인:** "그 넓이 오차(h = 0.04에서 5.9e-4, 2.1e-3)가 거친 단계를 경계 밖으로 보냅니다."
+  - **다음 조치:** 문서에 없음
+  - **영향:** 주기 단위 셀: 유효 전도도와 평면 강성: 확립되지 않음: "h = 0.04, 0.02 (k = 10), h = 0.04–0.01 (k = 0.1)이 상대 2.5e-5–2.0e-3만큼 밖"
+
+### [hyperelasticity3d.md](../packages/galerkin/hyperelasticity3d.md)
+
+- **항목** ([검증](../packages/galerkin/hyperelasticity3d.md#검증)): H4c; 검사: 표면력 (0, 0, -4e3) Pa 외팔, 5단계 Newton; 기준: e_k ≤ 1e-2, e_(k+1) ≥ 1e-12인 모든 쌍에서 ln e_(k+1) / ln e_k ≥ 1.8, 전체 갱신; 측정: **등록 기준 미충족**: 반올림 바닥에서 끝나는 쌍이 1.00–1.40(아래)
+  - **원인:** "등록한 1e-12 경계가 바닥에 걸려, 1.0e-12–1.5e-12에서 끝나는 P1 쌍 다섯과 P2 쌍 둘이 1.00–1.40으로 기준에 못 미칩니다."
+  - **다음 조치:** "1e-10 위에서 끝나는 쌍을 보는 사후(post hoc) 시험을 따로 둡니다."
+  - **영향:** 3D 초탄성 대변형(압축성 Neo-Hookean, Mooney–Rivlin, Ogden): 확립되지 않음: "**등록 기준 미충족**: 반올림 바닥에서 끝나는 쌍이 1.00–1.40(아래)"
+- **항목** ([Mooney–Rivlin과 Ogden](../packages/galerkin/hyperelasticity3d.md#mooneyrivlin과-ogden)): S5; 검사: H4c 외팔 5단계 Newton; 기준: e_k ≤ 0.1, e_(k+1) ≥ 1e-10인 모든 쌍에서 ln e_(k+1) / ln e_k ≥ 1.8, 전체 갱신; 측정: MR P1 ≥ 1.801, OG P1 ≥ 2.270, OG P2 ≥ 1.862; **MR P2 등록 기준 미충족**: 1.660, 1.439, 1.351(아래)
+  - **원인:** "첫 Newton 갱신이 0.05–0.08로 내리는데, 이 재료와 메시에서는 아직 2차 수렴 구간에 들지 않은 값입니다."
+  - **다음 조치:** "e_k ≤ 2e-2인 쌍을 보고 위 세 쌍을 고정하는 사후(post hoc) 시험을 따로 둡니다."
+  - **영향:** 3D 초탄성 대변형(압축성 Neo-Hookean, Mooney–Rivlin, Ogden): 확립되지 않음: "**MR P2 등록 기준 미충족**: 1.660, 1.439, 1.351(아래)"
+
+### [induction_heating.md](../packages/galerkin/induction_heating.md)
+
+- **항목** ([검증](../packages/galerkin/induction_heating.md#검증)): 기준: H1(b) 원통 안 온도 / `(T(0) - T(a))`; `mu_r` 1, `delta/a` 0.3: `4.512e-2`, 2.006; 1, 1: `2.206e-3`, 2.005; 100, 0.3: `8.727e-2`, 1.996; 등록: `<= 2e-3`, `>= 1.8`: **미충족**(차수는 충족)
+  - **원인:** "오차의 대부분은 총 손실 오차(I4)가 전도도가 낮은 틈을 지나며 만든 치우침입니다"
+  - **다음 조치:** 문서에 없음
+  - **영향:** 유도 가열: 와전류 손실 밀도에서 정상 열로: 확립되지 않음: "H1(b) 원통 안 온도 / `(T(0) - T(a))`; `mu_r` 1, `delta/a` 0.3: `4.512e-2`, 2.006"
+- **항목** ([검증](../packages/galerkin/induction_heating.md#검증)): H1(b)는 등록했으나 충족하지 못했습니다(registered, not met). `delta/a = 0.3`에서 원통은 거의 등온이며 (21.4 K 상승 가운데 원통 안 차이는 0.033 K), 오차의 대부분은 총 손실 오차(I4)가 전도도가 낮은 틈을 지나며 만든 치우침입니다: 21.4 K의 `7e-5`는 1.6 mK로 원통 안 폭의 5 %입니다. 이 척도를 생각하지 않고 등록한 한계이며, 그대로 둡니다.
+  - **원인:** "오차의 대부분은 총 손실 오차(I4)가 전도도가 낮은 틈을 지나며 만든 치우침입니다"
+  - **다음 조치:** 문서에 없음
+  - **영향:** 유도 가열: 와전류 손실 밀도에서 정상 열로: 확립되지 않음: "H1(b)는 등록했으나 충족하지 못했습니다(registered, not met)"
+
+### [induction_heating_3d.md](../packages/galerkin/induction_heating_3d.md)
+
+- **항목** ([검증](../packages/galerkin/induction_heating_3d.md#검증)): 기준: L1 요소 평균 손실 밀도, 상대 L2; X-E1 `mu_r` 1, `delta/a` 0.3: `1.197e-2`, 1.007; 1, 1: `3.296e-4`, 1.087; 100, 0.3: `1.197e-2`, 1.007; W: `1.357e-2`, 1.008; 등록: `<= 5e-3`, `>= 1.8`: **미충족**(값은 `delta/a` 1만 충족, 차수는 모든 사례 미충족)
+  - **원인:** "최저차 Whitney 장은 사면체 안에서 일정하지 않고, `|E|^2`의 요소 평균에는 요소마다 상쇄되지 않는 `O(h)` 오차가 있다."
+  - **다음 조치:** 문서에 없음
+  - **영향:** 3D 유도 가열: 와전류 손실 밀도를 3D 열로: 확립되지 않음: "등록: `<= 5e-3`, `>= 1.8`: **미충족**(값은 `delta/a` 1만 충족, 차수는 모든 사례 미충족)"
+- **항목** ([검증](../packages/galerkin/induction_heating_3d.md#검증)): 기준: A(b) 축대칭 엔진 대비 고리 평균 온도 / `(T(0) - T_D)`; X-E1 `mu_r` 1, `delta/a` 0.3: `2.225e-4`; 1, 1: `9.411e-5`; 100, 0.3: `1.044e-3`; W: —; 등록: `<= 1e-3`: `mu_r` 100에서 **미충족**(나머지 충족)
+  - **원인:** "그 사례에서 두 엔진의 손실 오차는 부호가 반대라(3D `+5.4e-4`, 축대칭 `-5.3e-4`) 차이가 둘의 합 정도다."
+  - **다음 조치:** 문서에 없음
+  - **영향:** 3D 유도 가열: 와전류 손실 밀도를 3D 열로: 확립되지 않음: "100, 0.3: `1.044e-3`; W: —; 등록: `<= 1e-3`: `mu_r` 100에서 **미충족**"
+- **항목** ([검증](../packages/galerkin/induction_heating_3d.md#검증)): **L1은 registered, not met.** 모든 사례에서 차수가 2가 아니라 1이다. 사후 진단은 풀이와 결합을 배제한다. 풀이 없이 정확한 장의 Nédélec 보간만으로도 X-E1(`1, 0.3`)에서 같은 1차 요소 평균이 나온다: level 0–2에서 `9.50e-2`, `4.77e-2`, `2.39e-2`(풀이: `1.04e-1`, `4.90e-2`, `2.41e-2`). 최저차 Whitney 장은 사면체 안에서 일정하지 않고, `|E|^2`의 요소 평균에는 요소마다 상쇄되지 않는 `O(h)` 오차가 있다. 적분량(L3, H1, A)은 2차로 수렴한다. 등록은 P1 퍼텐셜의 요소 평균이 2차로 수렴하는 축대칭의 상한을 그대로 가져왔다. 상한은 바꾸지 않는다.
+  - **원인:** "최저차 Whitney 장은 사면체 안에서 일정하지 않고, `|E|^2`의 요소 평균에는 요소마다 상쇄되지 않는 `O(h)` 오차가 있다."
+  - **다음 조치:** 문서에 없음
+  - **영향:** 3D 유도 가열: 와전류 손실 밀도를 3D 열로: 확립되지 않음: "모든 사례에서 차수가 2가 아니라 1이다."
+- **항목** ([검증](../packages/galerkin/induction_heating_3d.md#검증)): **`mu_r = 100`의 A(b)는 registered, not met**이다. `4.4 %` 차이다: `1.044e-3 > 1e-3`, 차수 1.99. 그 사례에서 두 엔진의 손실 오차는 부호가 반대라(3D `+5.4e-4`, 축대칭 `-5.3e-4`) 차이가 둘의 합 정도다. 상한은 바꾸지 않는다.
+  - **원인:** "그 사례에서 두 엔진의 손실 오차는 부호가 반대라(3D `+5.4e-4`, 축대칭 `-5.3e-4`) 차이가 둘의 합 정도다."
+  - **다음 조치:** 문서에 없음
+  - **영향:** 3D 유도 가열: 와전류 손실 밀도를 3D 열로: 확립되지 않음: "`1.044e-3 > 1e-3`, 차수 1.99"
+
+### [laminated_plate.md](../packages/galerkin/laminated_plate.md)
+
+- **항목** ([검증](../packages/galerkin/laminated_plate.md#검증)): 사례: 등방 1층 대 `galerkin.mindlin_plate`, t = 0.1과 1e-3; 기준: 같은 메시·하중; 결과: t = 0.1 동일; **registered, not met: t = 1e-3에서 6.8e-11(한계 1e-12)**, 다른 연산 순서에서 얇은 판 전단 상쇄의 반올림
+  - **원인:** "다른 연산 순서에서 얇은 판 전단 상쇄의 반올림"
+  - **다음 조치:** 문서에 없음
+  - **영향:** 적층 판과 열 굽힘: 확립되지 않음: "**registered, not met: t = 1e-3에서 6.8e-11(한계 1e-12)**"
+- **항목** ([검증](../packages/galerkin/laminated_plate.md#검증)): 사례: 단순지지(SS-1) 직교 적층 [0/90]과 [0/90/90/0], a/h = 10, 100, 1000, 정현·등분포 압력; 기준: 정확 FSDT Navier 장; 결과: 차수 e_w 1.93–1.98, e_β 0.96–0.99, e_u([0/90]) 1.99–2.00; a/h에 따른 e_w·e_β 변화 최대 1.8배·1.2배(잠김 없음); n = 64 중심: [0/90] 7.8e-4–9.2e-4; **registered, not met: [0/90/90/0] 2.4e-3, 4.1e-3, 3.9e-3(한계 2e-3)**, 2차로 수렴
+  - **원인:** 문서에 없음
+  - **다음 조치:** 문서에 없음
+  - **영향:** 적층 판과 열 굽힘: 확립되지 않음: "**registered, not met: [0/90/90/0] 2.4e-3, 4.1e-3, 3.9e-3(한계 2e-3)**"
+- **항목** ([검증](../packages/galerkin/laminated_plate.md#검증)): 사례: 자유 바이메탈(강 같은 0.6 mm 위 알루미늄 같은 0.4 mm, ν 같음과 0.3/0.33), meshine 정사각·원판, ΔT = 100 K; 기준: Timoshenko 곡률(`refsol.bimetal`)과 정확 자유 판 해; 결과: **registered, not met: a/h = 1000에서 κ 2.6e-10–1.2e-9(한계 1e-10), κ_xy 1.4e-10–4.8e-10(한계 1e-12), N·M·Q 2.1e-8 이내(한계 1e-9)**: 반올림. post hoc 행: 같은 바이메탈 a/h = 10은 1.7e-13, κ_xy 7e-14
+  - **원인:** "반올림"
+  - **다음 조치:** 문서에 없음
+  - **영향:** 적층 판과 열 굽힘: 확립되지 않음: "a/h = 1000에서 κ 2.6e-10–1.2e-9(한계 1e-10), κ_xy 1.4e-10–4.8e-10(한계 1e-12)"
+- **항목** ([검증](../packages/galerkin/laminated_plate.md#검증)): 사례: 같은 도구: clamped 바이메탈(60 mm 위 40 mm), ΔT = 100·x K; 기준: 위와 같음; 결과: **registered, not met: n = 64에서 1.8e-2(한계 5e-3)**; 솔버는 2차로 저장값에 수렴(n = 64 1.6e-2, n = 128 4.1e-3, post hoc)
+  - **원인:** 문서에 없음
+  - **다음 조치:** 문서에 없음
+  - **영향:** 적층 판과 열 굽힘: 확립되지 않음: "**registered, not met: n = 64에서 1.8e-2(한계 5e-3)**"
+
+### [magnetostatics.md](../packages/galerkin/magnetostatics.md)
+
+- **항목** ([힘 검증](../packages/galerkin/magnetostatics.md#힘-검증)): - 사전 등록 껍질은 메시 변의 고리 수였습니다. 고리 껍질은 메시와 함께 얇아지므로 F1, T1, A1, A2에서 차수 또는 가장 고운 오차 기준에 미달했습니다. 그래서 껍질을 물리 두께 `thickness`로 바꿨습니다.
+  - **원인:** "고리 껍질은 메시와 함께 얇아지므로 F1, T1, A1, A2에서 차수 또는 가장 고운 오차 기준에 미달했습니다."
+  - **다음 조치:** "그래서 껍질을 물리 두께 `thickness`로 바꿨습니다."
+  - **영향:** 2D 정자기: 확립되지 않음: "F1, T1, A1, A2에서 차수 또는 가장 고운 오차 기준에 미달했습니다"
+- **항목** ([힘 검증](../packages/galerkin/magnetostatics.md#힘-검증)): 사례: F3 `mu = inf` 평면 위 자석(자연 경계, 영상); 측정(가장 고운 오차; 마지막 두 차수; Richardson): `4.2e-5`; 2.00/2.00; `4.6e-8`; 두 껍질 `2.0e-7`(차가 메시 잡음 수준이라 차수 조항 미충족, 보고)
+  - **원인:** "차가 메시 잡음 수준이라 차수 조항 미충족"
+  - **다음 조치:** 문서에 없음
+  - **영향:** 2D 정자기: 확립되지 않음: "두 껍질 `2.0e-7`(차가 메시 잡음 수준이라 차수 조항 미충족, 보고)"
+
+### [magnetostatics_3d.md](../packages/galerkin/magnetostatics_3d.md)
+
+- **항목** ([검증](../packages/galerkin/magnetostatics_3d.md#검증)): 사례: T1 직사각 단면 토로이드, `J = curl(Pi T)`, Kuhn 상자 n = 14, 28, 42; 기준값: `mu0/(2 pi) F (h + 2t/3)`, 정확; 상자 오차 없음; 가장 고운 메시 오차: -1.116e-2; 관측 차수: 1.77, 1.88; 외삽: +1.6e-3 (p = 1.71); 기준: 최종 ≤ 1e-2, 차수 ≥ 1.0, 외삽 ≤ 3e-3; 판정: 최종 **미달**(1.116e-2); 차수와 외삽은 충족
+  - **원인:** 문서에 없음
+  - **다음 조치:** 문서에 없음
+  - **영향:** 3D 정자기와 인덕턴스 행렬: 확립되지 않음: "기준: 최종 ≤ 1e-2, 차수 ≥ 1.0, 외삽 ≤ 3e-3; 판정: 최종 **미달**(1.116e-2)"
+- **항목** ([비선형 B–H](../packages/galerkin/magnetostatics_3d.md#비선형-bh)): 사례: M1, I3 = 1580259.8 A(2.5 T); 기준값: 위와 같음; 메시: 위와 같음; 가장 고운 메시 오차: Λ -6.44e-3; 관측 차수: 1.14, **0.88**, 3.66; 외삽: **맞춤 없음**(세 점 모형의 근 없음); 기준: 위와 같음; 판정: 최종 충족; **차수와 외삽 미달**
+  - **원인:** "세 점 모형의 근 없음"
+  - **다음 조치:** 문서에 없음
+  - **영향:** 3D 정자기와 인덕턴스 행렬: 확립되지 않음: "관측 차수: 1.14, **0.88**, 3.66; 외삽: **맞춤 없음**(세 점 모형의 근 없음)"
+- **항목** ([비선형 B–H](../packages/galerkin/magnetostatics_3d.md#비선형-bh)): 사례: M2(a) Fröhlich 슬리브 동축, I = 20114.2 A; 기준값: 정확한 Λ′; 메시: clmax 0.1 → 0.025; 가장 고운 메시 오차: 3D -4.6e-4; 2D -2.4e-3; 관측 차수: 3D 2.55, 0.83, 2.18; 외삽: 맞춤 없음; 기준: 3D 최종 ≤ 5e-3; 모든 메시에서 3D − 2D ≤ 큰 오차; 판정: 3D 최종 충족; **clmax 0.05에서 3D − 2D 미달**(1.73e-3 > 1.30e-3), 나머지 세 메시는 충족
+  - **원인:** 문서에 없음
+  - **다음 조치:** 문서에 없음
+  - **영향:** 3D 정자기와 인덕턴스 행렬: 확립되지 않음: "**clmax 0.05에서 3D − 2D 미달**(1.73e-3 > 1.30e-3)"
+- **항목** ([비선형 B–H](../packages/galerkin/magnetostatics_3d.md#비선형-bh)): 일관성(M3, 모든 메시): 접선으로 구한 `dLambda/dI` 대 Richardson 중앙 차분(단계 1e-3 I, 5e-4 I) ≤ 7.8e-9, `dW'/dI = Lambda` ≤ 9.0e-9(기준 1e-6); 점별 항등식 `w + w* = H B` ≤ 1.1e-15; 두 도체 증분 행렬 대칭 1e-17, 그 L21 대 차분 ≤ 2.5e-12. `I Lambda = W + W'`(기준 1e-10): M1 I1 s = 0.8의 **1.5e-10**을 빼고 충족 — 그 자리에서 `a^T r / a^T b`도 같은 1.5e-10이므로 원인은 재료가 아니라 정지 잔차입니다. Newton(M4): 반복 최대 8회, 등록 풀이 어디서도 감쇠 단계 없음. 등록 차수 추정 `log r_(k+1) / log r_k`(`r_(k+1) ≥ 1e3 eps_floor`인 마지막 쌍, eps_floor = 2.03e-16은 결과 전 측정)는 메시 하나를 빼면 **1.25–1.85로 등록 기준 1.8 미달**입니다. 잔차열은 큰 상수(`r_(k+1) / r_k^2` 약 2e5)를 가진 2차 수렴이고, 이 추정은 그것을 더 낮은 차수로 읽습니다. 사후 진단(등록 아님): 같은 쌍의 세 점 차수 `log(r_(k+1)/r_k) / log(r_k/r_(k-1))`는 1.81–2.07(I3에서 1.62–1.73). 선형 곡선은 1회에 수렴하고 쇄교는 1단계와 ≤ 9.3e-13로 같음(충족). **B는 최대 3.6e-11 달라 등록 1e-12 미달**입니다. 사후 검사 "B 차 ≤ 적용하지 않은 마지막 단계의 B"(3.5e-11~2.8e-10)는 성립하며, 둘 다 1000:1 투자율 대비에서 두 풀이의 반올림입니다. 미달한 등록 판정은 `tests/galerkin/test_magnetostatics3d_nonlinear_registered.py`가 그대로 단언하고 배치에서 뺍니다.
+  - **원인:** "잔차열은 큰 상수(`r_(k+1) / r_k^2` 약 2e5)를 가진 2차 수렴이고, 이 추정은 그것을 더 낮은 차수로 읽습니다."
+  - **다음 조치:** 문서에 없음
+  - **영향:** 3D 정자기와 인덕턴스 행렬: 확립되지 않음: "**1.25–1.85로 등록 기준 1.8 미달**"
+- **항목** ([영구 자석과 힘](../packages/galerkin/magnetostatics_3d.md#영구-자석과-힘)): 사례: P2 0.35 m 떨어진 두 구, 구 2의 힘(껍질 0.03 / 0.06 m); 기준값: 쌍극자–쌍극자 `grad(m2 . B1)`, -639.73 N; 가장 고운 메시 오차: -9.24e-3 / -5.96e-3; 마지막 차수: **30.0, -25.8 / 4.41, -2.16**; 외삽: **-1.35e-2 / 맞춤 없음**; 기준: ≤ 2e-2, ≥ 1.0, ≤ 5e-3; 판정: 최종 충족; **차수·외삽 미달**(값 -598, -659, -640, -634 N: 단조 아님)
+  - **원인:** "s = 1에서 껍질 힘은 이산 에너지의 미분과 같으므로(위 가상일), 변동은 힘 후처리가 아니라 이산 에너지에 있습니다."
+  - **다음 조치:** 문서에 없음
+  - **영향:** 3D 정자기와 인덕턴스 행렬: 확립되지 않음: "**차수·외삽 미달**(값 -598, -659, -640, -634 N: 단조 아님)"
+- **항목** ([영구 자석과 힘](../packages/galerkin/magnetostatics_3d.md#영구-자석과-힘)): 사례: P3 `mu = inf` 평면(자연 면) 위 0.2 m의 구, F_z; 기준값: 영상 쌍극자, -375.00 N; 가장 고운 메시 오차: -1.27e-3 / -3.73e-3; 마지막 차수: 2.75, 11.6 / 4.16, 2.44; 외삽: **맞춤 없음 / 맞춤 없음**; 기준: P2와 같음; 판정: 최종·차수 충족; **외삽 미달**
+  - **원인:** "s = 1에서 껍질 힘은 이산 에너지의 미분과 같으므로(위 가상일), 변동은 힘 후처리가 아니라 이산 에너지에 있습니다."
+  - **다음 조치:** 문서에 없음
+  - **영향:** 3D 정자기와 인덕턴스 행렬: 확립되지 않음: "외삽: **맞춤 없음 / 맞춤 없음**"
+- **항목** ([영구 자석과 힘](../packages/galerkin/magnetostatics_3d.md#영구-자석과-힘)): 껍질 차(가장 고운 메시, 기준 ≤ 2e-2): P2 3.3e-3, P3 2.5e-3, P4 8.6e-5(충족; 가장 거친 메시에서는 2.9e-2, 1.1e-2, 1.7e-5). 대칭으로 0인 성분(가장 고운 메시): P2 8.9e-3, P3 4.8e-3(|F| 대비), P4 힘 1.1e-4(|tau|/a 대비; ≤ 1e-2, 충족). 독립 표면 전류 경로 `int (M x n) . W dS`(3점 면 규칙)와 하중: 모든 메시에서 ≤ 4.3e-15; 호환성 ≤ 3.8e-16. 가상일 (s = 1, 단계 1e-4 a와 5e-5 a, Richardson, ≤ 1e-6): P2 힘 2.5e-9, 모멘트 5.6e-8(충족), P4 모멘트 3.8e-10(충족), **P4 힘 1.6e-6(미달)** — 대칭으로 0인 힘(|F| = 9.1 N 대 |tau|/a = 2e4 N)이라 상대 측도가 이산화 잔여로 나눔. 사후(첫 결과 뒤): 처음 차분 장치는 메시를 돌리면서 몸체의 B_r는 돌리지 않았는데, 그것은 모멘트가 미분하는 운동이 아님(상대 0.136, 0.9994였음); 지금은 B_r를 몸체와 함께 돌림. P5(보고만): `n x A = 0` 벽이면 평균장 차이가 상자 반폭 0.3, 0.45, 0.6 m에서 -2.3e-2, -6.8e-3, -2.9e-3, a/L 지수 3.00(쌍극자). 미달한 등록 판정은 `tests/galerkin/test_magnet_force3d_registered.py`가 단언하며 배치에서 뺍니다.
+  - **원인:** "대칭으로 0인 힘(|F| = 9.1 N 대 |tau|/a = 2e4 N)이라 상대 측도가 이산화 잔여로 나눔"
+  - **다음 조치:** 문서에 없음
+  - **영향:** 3D 정자기와 인덕턴스 행렬: 확립되지 않음: "**P4 힘 1.6e-6(미달)**"
+- **항목** ([반복 풀이 (hx-pcg)](../packages/galerkin/magnetostatics_3d.md#반복-풀이-hx-pcg)): 사례: H2 S1 솔레노이드, sigma = 0, 자속 벽 없음, s = 1, 0.8, 0.63, 0.5; 자유 변: 22,549 – 80,740; dB: —; dL 쇄교 / 에너지: —; 반복(보정, AMG 레벨, 라플라시안): 첫 반복이 18, 7, 30, 32회 뒤 멈춤; hx-pcg 시간, 메모리: —; 직접 시간, 메모리: 0.3 – 1.1 s; 판정: **(c) 미달**: 모든 메시에서 직접 대체(B와 L은 직접 풀이의 것)
+  - **원인:** "H2 메시에서는 재귀 잔차가 커널로 흘러(목표 근처에서 커널 척도가 1e-15에서 1e-1로 커짐) 반복이 일관성을 잃습니다."
+  - **다음 조치:** "그 뒤 등록된 고침이 두 번 있었고, 각각 코드와 결과 전에 자체 기준과 함께 사전 등록했습니다."
+  - **영향:** 3D 정자기와 인덕턴스 행렬: 확립되지 않음: "**(c) 미달**: 모든 메시에서 직접 대체(B와 L은 직접 풀이의 것)"
+- **항목** ([반복 풀이 (hx-pcg)](../packages/galerkin/magnetostatics_3d.md#반복-풀이-hx-pcg)): - **투영 반복.** 위 진단은 고쳐졌습니다: H2 메시에서는 재귀 잔차가 커널로 흘러(목표 근처에서 커널 척도가 1e-15에서 1e-1로 커짐) 반복이 일관성을 잃습니다. 매 반복에서 잔차와 전처리 출력을 투영하자 앞 메시는 모두 hx-pcg 경로에 남았지만, 보류해 둔 자속 벽 없는 T1 토로이드 n = 24는 대체되었습니다: 첫 반복은 31회에 수렴했고, 보정 전 잔차 정사영이 반올림 수준(8.1e-16 – 9.1e-16)에서 멈춰 하중 자신의 척도(3.6e-16)에 닿지 못했습니다. 기준 미달.
+  - **원인:** "보정 전 잔차 정사영이 반올림 수준(8.1e-16 – 9.1e-16)에서 멈춰 하중 자신의 척도(3.6e-16)에 닿지 못했습니다."
+  - **다음 조치:** "그 정사영의 수락 목표를 하중의 척도와 `64 * 2**-52` 중 큰 값으로 바꿨습니다."
+  - **영향:** 3D 정자기와 인덕턴스 행렬: 확립되지 않음: "보류해 둔 자속 벽 없는 T1 토로이드 n = 24는 대체되었습니다"
+- **항목** ([반복 풀이 (hx-pcg)](../packages/galerkin/magnetostatics_3d.md#반복-풀이-hx-pcg)): 1단계 H2 메시와 T1 토로이드 n = 24는 당시 등록대로 기준 (c)에 미달했습니다. 반올림 바닥 뒤에는 둘 다 hx-pcg 경로에 남으므로(아래 표) 그 미달을 단언하던 시험은 두지 않았습니다.
+  - **원인:** 문서에 없음
+  - **다음 조치:** "그 정사영의 수락 목표를 하중의 척도와 `64 * 2**-52` 중 큰 값으로 바꿨습니다."
+  - **영향:** 3D 정자기와 인덕턴스 행렬: 확립되지 않음: "1단계 H2 메시와 T1 토로이드 n = 24는 당시 등록대로 기준 (c)에 미달했습니다."
+- **항목** ([미분 (JAX, PyTorch)](../packages/galerkin/magnetostatics_3d.md#미분-jax-pytorch)): 검사: 고정 전류 항등식(+ 부호), T1 토로이드 μ_r = 1; 기준: 1e-12; 측정: 1.71e-12(JAX), 2.50e-12(PyTorch); 판정: **미달**
+  - **원인:** "미달은 cotree 계의 조건수 수준에 있습니다."
+  - **다음 조치:** 문서에 없음
+  - **영향:** 3D 정자기와 인덕턴스 행렬: 확립되지 않음: "고정 전류 항등식(+ 부호), T1 토로이드 μ_r = 1; 기준: 1e-12; 측정: 1.71e-12(JAX), 2.50e-12(PyTorch)"
+- **항목** ([미분 (JAX, PyTorch)](../packages/galerkin/magnetostatics_3d.md#미분-jax-pytorch)): 검사: 층 상자 대 닫힌 꼴; 기준: 1e-10, κε·100 ≤ 1e-10일 때; 측정: κ = 6.7e4와 1.1e5: 판정 불가(오차 ≤ 1.7e-15); 판정: 판정 불가
+  - **원인:** 문서에 없음
+  - **다음 조치:** 문서에 없음
+  - **영향:** 3D 정자기와 인덕턴스 행렬: 확립되지 않음: "층 상자 대 닫힌 꼴; 기준: 1e-10, κε·100 ≤ 1e-10일 때"
+- **항목** ([미분 (JAX, PyTorch)](../packages/galerkin/magnetostatics_3d.md#미분-jax-pytorch)): 검사: 살아 있는 풀이 대 NumPy, 모든 필드; 기준: 1e-12; 측정: 벡터 퍼텐셜 4.5e-13; B 1.22e-12; 판정: B **미달**; 하중·에너지·원천 일은 평가되지 않음
+  - **원인:** "미달은 cotree 계의 조건수 수준에 있습니다."
+  - **다음 조치:** "살아 있는 필드와 미분 쌍 행은 아직 보지 않은 사례에서 다시 판정했습니다(2026-12-09 실행 전 등록, `tests/galerkin/test_magnetostatics3d_derivatives_retry.py`)."
+  - **영향:** 3D 정자기와 인덕턴스 행렬: 확립되지 않음: "B 1.22e-12; 판정: B **미달**"
+- **항목** ([미분 (JAX, PyTorch)](../packages/galerkin/magnetostatics_3d.md#미분-jax-pytorch)): 검사: adjoint 대 직접법(W), 쌍별; 기준: 1e-12; 측정: μ_core, I ≤ 7.6e-13; μ_rest 4.79e-12; 판정: μ_rest **미달**; L과 가중 B는 평가되지 않음
+  - **원인:** "조건수 규칙은 층 상자 닫힌 꼴 검사에만 있었고, 나머지의 1e-12 문턱은 넓은 μ_r = 1 영역에 대한 미분에서 풀이의 반올림이 허용하는 것보다 낮습니다."
+  - **다음 조치:** "살아 있는 필드와 미분 쌍 행은 아직 보지 않은 사례에서 다시 판정했습니다(2026-12-09 실행 전 등록, `tests/galerkin/test_magnetostatics3d_derivatives_retry.py`)."
+  - **영향:** 3D 정자기와 인덕턴스 행렬: 확립되지 않음: "μ_rest 4.79e-12; 판정: μ_rest **미달**"
+- **항목** ([미분 (JAX, PyTorch)](../packages/galerkin/magnetostatics_3d.md#미분-jax-pytorch)): 검사: JAX 대 PyTorch, 쌍별(W, L, 가중 B); 기준: 1e-12; 측정: μ_core, I ≤ 1.1e-14; μ_rest 9.8e-12–7.1e-11; 판정: μ_rest **미달**
+  - **원인:** "조건수 규칙은 층 상자 닫힌 꼴 검사에만 있었고, 나머지의 1e-12 문턱은 넓은 μ_r = 1 영역에 대한 미분에서 풀이의 반올림이 허용하는 것보다 낮습니다."
+  - **다음 조치:** "살아 있는 필드와 미분 쌍 행은 아직 보지 않은 사례에서 다시 판정했습니다(2026-12-09 실행 전 등록, `tests/galerkin/test_magnetostatics3d_derivatives_retry.py`)."
+  - **영향:** 3D 정자기와 인덕턴스 행렬: 확립되지 않음: "μ_rest 9.8e-12–7.1e-11; 판정: μ_rest **미달**"
+- **항목** ([미분 (JAX, PyTorch)](../packages/galerkin/magnetostatics_3d.md#미분-jax-pytorch)): 재시도 검사: W, L, 가중 B의 μ_core, μ_rest, I 미분(JAX, PyTorch, 둘의 차); 판정: 27행 중 23행 충족; **미달**: 가중 B의 μ_core 미분(7.4e-14, 7.8e-14 대 6.4e-14)과 I 미분(1.08e-13, 1.14e-13 대 8.0e-14)
+  - **원인:** "희소 LU가 BLAS를 부르므로 ρ와 오차는 OpenBLAS 커널을 따라 움직이고, 어느 미분 쌍 행이 미달하는지는 기계에 따라 다릅니다."
+  - **다음 조치:** 문서에 없음
+  - **영향:** 3D 정자기와 인덕턴스 행렬: 확립되지 않음: "**미달**: 가중 B의 μ_core 미분(7.4e-14, 7.8e-14 대 6.4e-14)과 I 미분(1.08e-13, 1.14e-13 대 8.0e-14)"
+- **항목** ([미분 (JAX, PyTorch)](../packages/galerkin/magnetostatics_3d.md#미분-jax-pytorch)): 사후 관측(2026-12-15): 희소 LU가 BLAS를 부르므로 ρ와 오차는 OpenBLAS 커널을 따라 움직이고, 어느 미분 쌍 행이 미달하는지는 기계에 따라 다릅니다. 가상 머신이 AVX-512를 보여 주지 않아 OpenBLAS가 Haswell 커널을 고른 CI 러너(AMD EPYC, BLAS 스레드 하나)에서는 가중 B의 μ_rest 미분이 5.34e-12 대 3.40e-12(ρ 3.4e-13)로, 등록 실행에서 충족한 행이 미달했습니다. 같은 휠을 한 Intel 기계에서 BLAS 스레드 하나로, `OPENBLAS_CORETYPE`을 커널마다 정해 돌린 결과:
+  - **원인:** "희소 LU가 BLAS를 부르므로 ρ와 오차는 OpenBLAS 커널을 따라 움직이고, 어느 미분 쌍 행이 미달하는지는 기계에 따라 다릅니다."
+  - **다음 조치:** 문서에 없음
+  - **영향:** 3D 정자기와 인덕턴스 행렬: 확립되지 않음: "가중 B의 μ_rest 미분이 5.34e-12 대 3.40e-12(ρ 3.4e-13)로, 등록 실행에서 충족한 행이 미달했습니다"
+- **항목** ([미분 (JAX, PyTorch)](../packages/galerkin/magnetostatics_3d.md#미분-jax-pytorch)): 토로이드의 고정 전류 항등식은 다시 판정하지 않았고 미달로 남습니다. 살아 있는 경로는 μ_r에 대한 미분을 사면체마다 조립된 행렬 성분에서 만드는데, 그 합에서 소거가 일어납니다. 사면체별로 B 형태로 쓴 float64 adjoint에서는 이 소거가 없습니다. 미달은 cotree 계의 조건수 수준에 있습니다. 6³ 층 상자에서 이미 κ 6.7e4이고, μ_r = 50 코어가 있는 토로이드에서는 여기서 쓴 생성 트리로 2.6e5입니다. 조건수 규칙은 층 상자 닫힌 꼴 검사에만 있었고, 나머지의 1e-12 문턱은 넓은 μ_r = 1 영역에 대한 미분에서 풀이의 반올림이 허용하는 것보다 낮습니다. 값을 바꾸지 않았고 문턱도 그대로 둡니다.
+  - **원인:** "미달은 cotree 계의 조건수 수준에 있습니다."
+  - **다음 조치:** 문서에 없음
+  - **영향:** 3D 정자기와 인덕턴스 행렬: 확립되지 않음: "토로이드의 고정 전류 항등식은 다시 판정하지 않았고 미달로 남습니다."
+
+### [maxwell3d.md](../packages/galerkin/maxwell3d.md)
+
+- **항목** ([2차](../packages/galerkin/maxwell3d.md#2차)): 판정: (a), (b) E L2·curl 상대 오차; 공차(마지막 차수, m = 4 → 8): 2 ± 0.3; 결과(차수 2 → 4, 4 → 8): **실행 그대로 미달**: 모두 1.00–1.01(아래 참조)
+  - **원인:** "처음 실행한 오차 함수는 2차 기저를 정렬한 꼭짓점 순서의 점에서 계산했지만, 물리 적분점은 원래 꼭짓점 순서로 놓았습니다."
+  - **다음 조치:** 문서에 없음
+  - **영향:** 구동 3D 시간 조화 전기장: 확립되지 않음: "**실행 그대로 미달**: 모두 1.00–1.01(아래 참조)"
+- **항목** ([2차](../packages/galerkin/maxwell3d.md#2차)): E L2·curl 행은 실행 그대로 미달입니다. 이 행을 등록 그대로 단언하는 시험은 별도 커밋에 있습니다.
+  - **원인:** "처음 실행한 오차 함수는 2차 기저를 정렬한 꼭짓점 순서의 점에서 계산했지만, 물리 적분점은 원래 꼭짓점 순서로 놓았습니다."
+  - **다음 조치:** 문서에 없음
+  - **영향:** 구동 3D 시간 조화 전기장: 확립되지 않음: "E L2·curl 행은 실행 그대로 미달입니다."
+- **항목** ([모델 축소로 하는 주파수 스윕](../packages/galerkin/maxwell3d.md#모델-축소로-하는-주파수-스윕)): 기준: 무손실 동축 C1: \|1 − Σ\|S\|²\|; 문턱: 1e-8; 결과: **등록, 미충족**: 1.2e-5, 직접 풀이와 독립 scikit-fem 스윕과 같은 값
+  - **원인:** "이산 모델은 사영된 전력을 정확히 보존하지 않으므로, 등록 기준은 성립하지 않는 항등식을 가정했습니다."
+  - **다음 조치:** 문서에 없음
+  - **영향:** 구동 3D 시간 조화 전기장: 확립되지 않음: "무손실 동축 C1: \|1 − Σ\|S\|²\|; 문턱: 1e-8; 결과: **등록, 미충족**: 1.2e-5"
+- **항목** ([모델 축소로 하는 주파수 스윕](../packages/galerkin/maxwell3d.md#모델-축소로-하는-주파수-스윕)): 기준: C1 공진(9.48, 18.96 GHz); 문턱: 상대 5e-3; 결과: **등록, 미충족**: 8.0e-3과 1.4e-2; 직접 풀이도 같은 주파수에서 극소(축소가 아니라 이산화 오차)
+  - **원인:** "직접 풀이도 같은 주파수에서 극소(축소가 아니라 이산화 오차)"
+  - **다음 조치:** 문서에 없음
+  - **영향:** 구동 3D 시간 조화 전기장: 확립되지 않음: "C1 공진(9.48, 18.96 GHz); 문턱: 상대 5e-3; 결과: **등록, 미충족**: 8.0e-3과 1.4e-2"
+- **항목** ([모델 축소로 하는 주파수 스윕](../packages/galerkin/maxwell3d.md#모델-축소로-하는-주파수-스윕)): 기준: 첫 모델에서 마지막 모델까지 오차 감소; 문턱: 4자리; 결과: W2 충족(11.3); C1 **등록, 미충족**(2.3: 표본 세 개 모델이 이미 4e-9)
+  - **원인:** "표본 세 개 모델이 이미 4e-9"
+  - **다음 조치:** 문서에 없음
+  - **영향:** 구동 3D 시간 조화 전기장: 확립되지 않음: "C1 **등록, 미충족**(2.3: 표본 세 개 모델이 이미 4e-9)"
+- **항목** ([반복 풀이(GMRES)](../packages/galerkin/maxwell3d.md#반복-풀이gmres)): 검사: M2 메시 의존, 빈 도파관 1.5 f_c, m = 6, 12, 24; 기준: it(24)/it(12) ≤ 1.5; 측정: 반복 157, 268.5, 929.5(두 구동 평균): 1.71, 이어서 **3.46: 등록, 미충족**(예측 1.6–2.0)
+  - **원인:** "보조 공간 전처리를 부정치가 아닌 정치 연산자 위에 만들기 때문"
+  - **다음 조치:** 문서에 없음
+  - **영향:** 구동 3D 시간 조화 전기장: 확립되지 않음: "it(24)/it(12) ≤ 1.5; 측정: 반복 157, 268.5, 929.5(두 구동 평균): 1.71, 이어서 **3.46: 등록, 미충족**"
+
+### [mindlin_plate.md](../packages/galerkin/mindlin_plate.md)
+
+- **항목** ([검증](../packages/galerkin/mindlin_plate.md#검증)): 사례: 순수 굽힘 패치(2차 w, β = ∇w, 모든 변 지정), 흔든 4 × 4 메시와 meshine 메시, t = 0.1과 1e-3; 기준: 정확; 결과: w, β 2.3e-11 이내, M 1.8e-10 이내(한계 1e-10, 1e-9); t = 0.1에서 Q는 최대 M의 4.5e-13 이내. **Registered, not met: t = 1e-3의 Q가 최대 M의 5.6e-9, 2.0e-9(한계 1e-9).** 반복 개선을 넣기 전 첫 실행에서는 M도 1.07e-9였음. 뒤에 OpenBLAS Haswell 커널에서는 작업 정밀도 개선만으로 흔든 메시 t = 1e-3의 β 1.10e-10, M 1.4e-9가 남았고(SkylakeX 2.3e-11, 1.8e-10), 보정 잔차로 모든 커널에서 β 1.0e-11, M 8.8e-11, Q 2.9e-9(meshine 메시 1.4e-11, 1.3e-10, 3.0e-9)
+  - **원인:** 문서에 없음
+  - **다음 조치:** 문서에 없음
+  - **영향:** Reissner–Mindlin 판: 확립되지 않음: "**Registered, not met: t = 1e-3의 Q가 최대 M의 5.6e-9, 2.0e-9(한계 1e-9).**"
+- **항목** ([검증](../packages/galerkin/mindlin_plate.md#검증)): 사례: hard 단순지지 정사각 등분포, t/a = 1e-1, 1e-2, 1e-3, 1e-4, n = 8 … 64; 기준: 정확 Mindlin 장 w_K + M_K/(kGt)(Lévy 급수); 결과: 모든 t에서 차수 e_w 2.00, e_β 0.99, e_M 1.00; e_Q 차수 t ≥ 1e-2에서 1.00(t ≤ 1e-3은 0.89, 보고만); n = 64에서 모든 t의 e_w = 3.2e-4–3.3e-4, e_β = 4.8e-2(비 1.01, 1.0002: 잠김 없음); Kirchhoff 극한 t = 1e-3 중심이 Navier와 3.4e-4. 반력 합 t ≥ 1e-3에서 ≤ 4.6e-11; **registered, not met: t = 1e-4에서 6.8e-9(한계 1e-10)**
+  - **원인:** 문서에 없음
+  - **다음 조치:** 문서에 없음
+  - **영향:** Reissner–Mindlin 판: 확립되지 않음: "반력 합 t ≥ 1e-3에서 ≤ 4.6e-11; **registered, not met: t = 1e-4에서 6.8e-9(한계 1e-10)**"
+- **항목** ([검증](../packages/galerkin/mindlin_plate.md#검증)): 사례: 중심 집중하중, hard 단순지지 정사각, t/a = 1e-3; 기준: Navier(Kirchhoff); (a/4, a/4)에서 Mindlin과의 차이 4.2e-6; 결과: (a/4, a/4)에서 n = 64 8.2e-4, 차수 2.00; ∫w dA 3.4e-4 이내. **Registered, not met: n = 64 반력 합 2.9e-10(한계 1e-10).** 하중점의 w는 세분할수록 커짐(Mindlin 이론에서 로그 특이; 보고만)
+  - **원인:** 문서에 없음
+  - **다음 조치:** 문서에 없음
+  - **영향:** Reissner–Mindlin 판: 확립되지 않음: "**Registered, not met: n = 64 반력 합 2.9e-10(한계 1e-10).**"
+
+### [mode_overlap.md](../packages/galerkin/mode_overlap.md)
+
+- **항목** ([검증](../packages/galerkin/mode_overlap.md#검증)): 기준: B1 TE: `grad E_z` 항이 0이므로 두 경로가 ≤ 1e-12로 일치; 측정(scale 1, 2, 4): 전력 중 `G` 항의 비율 3.61e-9, 1.55e-10, 8.83e-12; 차수: 4.54, 4.13; 결과: **미충족**(최세밀 메시에서 8.8e-12 > 1e-12)
+  - **원인:** "이 항은 차수 4~4.5로 수렴하는 이산화 양으로 고유값 solver 잡음보다 훨씬 크며, 사용한 최세밀 메시에서 사전 등록된 1e-12 한계에 이르지 못합니다."
+  - **다음 조치:** "테스트는 사후 기준임을 명시하고 항이 수렴한다는 것(차수 ≥ 1.8)만 단언합니다."
+  - **영향:** 모드 전력, 중첩과 결합: 확립되지 않음: "B1 TE: `grad E_z` 항이 0이므로 두 경로가 ≤ 1e-12로 일치"
+
+### [navier_stokes.md](../packages/galerkin/navier_stokes.md)
+
+- **항목** ([검증](../packages/galerkin/navier_stokes.md#검증)): 사례: Newton 2차 수렴(Kovasznay Re 40, `n = 32`); 기준: `1e-12` 위 마지막 두 단계에서 `log r_{k+1} / log r_k >= 1.8`; 측정: **등록 미달**: 1.57, 1.77(잔차 `5.5e-3, 8.9e-4, 1.7e-5, 3.5e-9, 7e-16`)
+  - **원인:** "log 비 지표는 그 상수가 1에 가깝다고 가정하는데, 여기서는 잔차가 `1e-3`–`1e-5` 범위밖에 안 됩니다."
+  - **다음 조치:** "실행 전에 등록한 두 번째 시도는 새 사례(`24 × 24` 격자의 Re 100 제조 유동, Stokes 해에서 바로 Newton)에서 `1e-10 < r_k < 1e-2`인 단계의 `K_k = r_{k+1} / r_k²`로 `max K / min K <= 10`과 `K_max <= 10`을 판정했습니다."
+  - **영향:** 2D 정상 Navier–Stokes 유동(Taylor–Hood): 확립되지 않음: "Newton 2차 수렴(Kovasznay Re 40, `n = 32`); 기준: `1e-12` 위 마지막 두 단계에서 `log r_{k+1} / log r_k >= 1.8`"
+- **항목** ([검증](../packages/galerkin/navier_stokes.md#검증)): **등록 미달: Newton 2차 수렴.** 등록 지표 `log r_{k+1} / log r_k >= 1.8`이 판정한 마지막 두 단계에서 1.57, 1.77이 나왔습니다. 판정을 대신하지 않는 사후 진단을 보면 `r_{k+1} / r_k²`가 29.9, 20.8, 12.8입니다. 2차 수렴이 요구하는 대로 이 비는 유계입니다. log 비 지표는 그 상수가 1에 가깝다고 가정하는데, 여기서는 잔차가 `1e-3`–`1e-5` 범위밖에 안 됩니다. 기준은 등록대로 두고 미달로 기록합니다. 실행 전에 등록한 두 번째 시도는 새 사례(`24 × 24` 격자의 Re 100 제조 유동, Stokes 해에서 바로 Newton)에서 `1e-10 < r_k < 1e-2`인 단계의 `K_k = r_{k+1} / r_k²`로 `max K / min K <= 10`과 `K_max <= 10`을 판정했습니다. `K`는 4.5, 24.1, 14.5(잔차 `7.9e-3, 2.8e-4, 1.9e-6, 5.1e-11`)로, 퍼짐 5.33은 충족했지만 `K_max` 24.1이 넘어 이것도 **미충족**입니다. Jacobian을 Picard 행렬로 바꾸면 퍼짐이 `1.3e8`이 되어 지표가 선형 수렴은 잡아냅니다. 두 시도 모두 시험에서 단언하지 않고 측정값을 보고하며, 기준은 완화하지 않습니다.
+  - **원인:** "log 비 지표는 그 상수가 1에 가깝다고 가정하는데, 여기서는 잔차가 `1e-3`–`1e-5` 범위밖에 안 됩니다."
+  - **다음 조치:** "실행 전에 등록한 두 번째 시도는 새 사례(`24 × 24` 격자의 Re 100 제조 유동, Stokes 해에서 바로 Newton)에서 `1e-10 < r_k < 1e-2`인 단계의 `K_k = r_{k+1} / r_k²`로 `max K / min K <= 10`과 `K_max <= 10`을 판정했습니다."
+  - **영향:** 2D 정상 Navier–Stokes 유동(Taylor–Hood): 확립되지 않음: "등록 지표 `log r_{k+1} / log r_k >= 1.8`이 판정한 마지막 두 단계에서 1.57, 1.77"
+
+### [navier_stokes3d.md](../packages/galerkin/navier_stokes3d.md)
+
+- **항목** ([검증](../packages/galerkin/navier_stokes3d.md#검증)): 점검: G2 메시 독립성; 사례: 선형 풀이당 평균 GMRES 반복(Stokes 시작 제외), M rho = 20과 B rho = 10, n = 4, 8; 문턱: `it(8)/it(4) <= 1.5`; 측정: **등록했으나 미달**: 84.8/46.0 = 1.84(M), 67.0/40.3 = 1.66(B)
+  - **원인:** "따라서 증가의 대부분은 P2 속도 블록에 건 평활 집계 V-cycle 1회에서 옵니다."
+  - **다음 조치:** 문서에 없음
+  - **영향:** 3D 정상 Navier–Stokes 유동(Taylor–Hood 사면체): 확립되지 않음: "G2 메시 독립성; 사례: 선형 풀이당 평균 GMRES 반복(Stokes 시작 제외), M rho = 20과 B rho = 10, n = 4, 8; 문턱: `it(8)/it(4) <= 1.5`"
+- **항목** ([검증](../packages/galerkin/navier_stokes3d.md#검증)): 점검: G4 판별력; 사례: 같은 사다리를 `"pressure_mass"`로; 문턱: Re 100에서 `it_lsc <= 0.5 it_pressure_mass`; 측정: **등록했으나 미달**: 69.8 대 65.3
+  - **원인:** "이 Reynolds 범위에서는 압력 질량 근사가 나빠지지 않았습니다(Re 1에서 69회, Re 100에서 65회)."
+  - **다음 조치:** 문서에 없음
+  - **영향:** 3D 정상 Navier–Stokes 유동(Taylor–Hood 사면체): 확립되지 않음: "G4 판별력; 사례: 같은 사다리를 `"pressure_mass"`로; 문턱: Re 100에서 `it_lsc <= 0.5 it_pressure_mass`"
+- **항목** ([단일 V-cycle 다음에 시도한 속도 블록](../packages/galerkin/navier_stokes3d.md#단일-v-cycle-다음에-시도한-속도-블록)): 점검: K2' it(8)/it(4); 문턱: `<= 1.3`, 제조해와 Beltrami; 내부 GMRES: **미달**: 84/29 = 2.90, 55/29 = 1.90; P2 → P1 두 수준: **미달**: 30/23 = 1.304, 35/32 = 1.09
+  - **원인:** 문서에 없음
+  - **다음 조치:** "내부 GMRES가 문턱에 못 미친 뒤 같은 기준으로 시도했습니다."
+  - **영향:** 3D 정상 Navier–Stokes 유동(Taylor–Hood 사면체): 확립되지 않음: "K2' it(8)/it(4); 문턱: `<= 1.3`, 제조해와 Beltrami"
+- **항목** ([단일 V-cycle 다음에 시도한 속도 블록](../packages/galerkin/navier_stokes3d.md#단일-v-cycle-다음에-시도한-속도-블록)): 점검: K2' it(16)/it(8)(스위치 행); 문턱: `<= 1.2`; 내부 GMRES: 돌리지 않음; P2 → P1 두 수준: **미달**: 49/30 = 1.63, 65/35 = 1.86
+  - **원인:** 문서에 없음
+  - **다음 조치:** 문서에 없음
+  - **영향:** 3D 정상 Navier–Stokes 유동(Taylor–Hood 사면체): 확립되지 않음: "K2' it(16)/it(8)(스위치 행); 문턱: `<= 1.2`"
+- **항목** ([단일 V-cycle 다음에 시도한 속도 블록](../packages/galerkin/navier_stokes3d.md#단일-v-cycle-다음에-시도한-속도-블록)): 점검: K4' 덮개 공동 Re 400, LSC 대 압력 질량; 문턱: `it_lsc <= 0.5 it_pm`; 내부 GMRES: n = 8: **미달**, 48 대 77(0.62); P2 → P1 두 수준: n = 8: 충족, 46 대 146(0.32); n = 16: **미달**, 76 대 144(0.528)
+  - **원인:** 문서에 없음
+  - **다음 조치:** "내부 GMRES가 문턱에 못 미친 뒤 같은 기준으로 시도했습니다."
+  - **영향:** 3D 정상 Navier–Stokes 유동(Taylor–Hood 사면체): 확립되지 않음: "K4' 덮개 공동 Re 400, LSC 대 압력 질량; 문턱: `it_lsc <= 0.5 it_pm`"
+- **항목** ([CI가 돌리지 않는 행](../packages/galerkin/navier_stokes3d.md#ci가-돌리지-않는-행)): 행: G2 n = 16까지, `"gmres"`; 문턱: `it(16)/it(8) <= 1.3`; 측정: **등록했으나 미달**: 124.8/84.8 = 1.47(M), 124.3/67.0 = 1.86(B)
+  - **원인:** 문서에 없음
+  - **다음 조치:** 문서에 없음
+  - **영향:** 3D 정상 Navier–Stokes 유동(Taylor–Hood 사면체): 확립되지 않음: "G2 n = 16까지, `"gmres"`; 문턱: `it(16)/it(8) <= 1.3`"
+- **항목** ([한계](../packages/galerkin/navier_stokes3d.md#한계)): - `"gmres"`: 반복 수가 메시에 따라 늘어납니다(등록한 메시 독립성 문턱은 미달). Re = 100까지 검증했고, 미지수가 1,000,000을 넘으면 거부합니다.
+  - **원인:** 문서에 없음
+  - **다음 조치:** 문서에 없음
+  - **영향:** 3D 정상 Navier–Stokes 유동(Taylor–Hood 사면체): 확립되지 않음: "반복 수가 메시에 따라 늘어납니다(등록한 메시 독립성 문턱은 미달)"
+
+### [phase_change.md](../packages/galerkin/phase_change.md)
+
+- **항목** ([엔탈피법 상변화](../packages/galerkin/phase_change.md#엔탈피법-상변화)): - **검증:** 1상·2상 Stefan 문제를 Neumann 유사해와 비교, 에너지 보존, 시간·메시 수렴, 잠열 0 극한을 [과도 열](../packages/galerkin/transient_heat.md)과 비교, mushy 구간 평활, 같은 이산의 scikit-fem. 등록한 수렴 차수 몇 개는 **미충족**입니다([검증](../packages/galerkin/phase_change.md#검증) 참고).
+  - **원인:** "등온 엔탈피법의 노드 온도와 녹은 길이는 단조롭게 수렴하지 않습니다."
+  - **다음 조치:** 문서에 없음
+  - **영향:** 엔탈피법 상변화: 확립되지 않음: "등록한 수렴 차수 몇 개는 **미충족**"
+- **항목** ([검증](../packages/galerkin/phase_change.md#검증)): 기준: P1; 사례: 1상, k = c = 1, L = 10(St = 1), n = 25 … 400; 문턱: 최세 e_s, L2 ≤ 5e-3, 최대 ≤ 2e-2; 차수 ≥ 0.8; 측정: e_s 3.1e-7, L2 1.3e-4, 최대 2.3e-4; e_s 차수 1.56, 2.04, 0.789, 9.76; L2 차수 1.79, 0.38, −0.15, 1.41; **registered, not met**: 차수 0.789(e_s), −0.154(L2); 크기는 통과
+  - **원인:** "등온 엔탈피법의 노드 온도와 녹은 길이는 단조롭게 수렴하지 않습니다."
+  - **다음 조치:** 문서에 없음
+  - **영향:** 엔탈피법 상변화: 확립되지 않음: "1상, k = c = 1, L = 10(St = 1), n = 25 … 400; 문턱: 최세 e_s, L2 ≤ 5e-3, 최대 ≤ 2e-2; 차수 ≥ 0.8"
+- **항목** ([검증](../packages/galerkin/phase_change.md#검증)): 기준: P2; 사례: 2상, k_s 2, c_s 1.5, T_i 263.15 K, X = 4 m, n = 50 … 800; 문턱: P1과 같음; 벽 열량 1e-2 안; 측정: e_s 2.0e-3(차수 1.21, 1.39), L2 1.8e-4(차수 0.882, 0.789), 최대 2.1e-3, 벽 열량 1.2e-3; **registered, not met**: L2 차수 0.789; 나머지는 통과
+  - **원인:** "등온 엔탈피법의 노드 온도와 녹은 길이는 단조롭게 수렴하지 않습니다."
+  - **다음 조치:** 문서에 없음
+  - **영향:** 엔탈피법 상변화: 확립되지 않음: "2상, k_s 2, c_s 1.5, T_i 263.15 K, X = 4 m, n = 50 … 800; 문턱: P1과 같음"
+- **항목** ([검증](../packages/galerkin/phase_change.md#검증)): 기준: P6; 사례: P2, n = 400, mushy 폭 δ = 0 … 1.6 K; 문턱: ≤ 20회로 수렴; δ = 1e-9가 δ = 0의 1e-6 안; δ ≤ 0.4 K에서 D(δ) ≤ 1e-2; 측정: 보정 ≤ 5; 4.7e-7, 2.9e-11; D 2.6e-3, 4.9e-3, 8.2e-3, **1.32e-2**(0.05, 0.1, 0.2, 0.4 K); 0.4 K에서 **registered, not met**
+  - **원인:** "P6(벽 과열 10 K)에서 녹은 길이는 mushy 폭 δ에 대략 비례해 등온 결과에서 벗어납니다."
+  - **다음 조치:** "경계 위치 1 %가 중요하면 δ를 구동 온도차의 약 2 % 이하로 두십시오."
+  - **영향:** 엔탈피법 상변화: 확립되지 않음: "δ ≤ 0.4 K에서 D(δ) ≤ 1e-2"
+- **항목** ([검증](../packages/galerkin/phase_change.md#검증)): 기준: P7; 사례: 찌그러진 4 × 0.25 m 띠(내부 노드를 0.2 h까지 이동)의 P2, n_x = 64, 128, 256; 문턱: 최세 e_s, L2 ≤ 1e-2; 차수 ≥ 0.8; 측정: e_s 6.1e-3(차수 3.16, −0.242), L2 3.1e-4(차수 0.89, 2.19); **registered, not met**: e_s 차수 −0.242
+  - **원인:** "등온 엔탈피법의 노드 온도와 녹은 길이는 단조롭게 수렴하지 않습니다."
+  - **다음 조치:** 문서에 없음
+  - **영향:** 엔탈피법 상변화: 확립되지 않음: "찌그러진 4 × 0.25 m 띠(내부 노드를 0.2 h까지 이동)의 P2, n_x = 64, 128, 256; 문턱: 최세 e_s, L2 ≤ 1e-2; 차수 ≥ 0.8"
+- **항목** ([검증](../packages/galerkin/phase_change.md#검증)): **미충족 읽기.** 실패한 기준은 모두 쌍별 수렴 차수이고, 크기 기준은 모두 통과했습니다. 등온 엔탈피법의 노드 온도와 녹은 길이는 단조롭게 수렴하지 않습니다. 비교 시각에 경계가 칸 안의 어디에 있느냐에 따라 오차가 달라지기 때문입니다(고정 격자 엔탈피법의 계단 현상). 시간 걸음만 줄이면(P3) 깨끗한 1차가 나옵니다. 이것은 결과 뒤의 관찰이며 기준은 등록한 그대로입니다.
+  - **원인:** "등온 엔탈피법의 노드 온도와 녹은 길이는 단조롭게 수렴하지 않습니다."
+  - **다음 조치:** 문서에 없음
+  - **영향:** 엔탈피법 상변화: 확립되지 않음: "실패한 기준은 모두 쌍별 수렴 차수"
+
+### [piezoelectric.md](../packages/galerkin/piezoelectric.md)
+
+- **항목** ([검증](../packages/galerkin/piezoelectric.md#검증)): 사례: 같은 메시에서 독립 scikit-fem 혼합 `(u, phi)` 풀이의 저장값, P1과 P2(`20 mm × 2 mm` 띠, 구동·접지·떠 있는 전극, traction과 표면 전하; `tests/galerkin/test_crosscheck_skfem_piezoelectric2d.py`); 기준: 변위, 전위, 전극 전하, 떠 있는 전위: `max; 측정: 차이; / max; 저장값; <= 1e-10`; P1: `8.2e-11`, `3.3e-11`, `5.2e-13`, `5.4e-12`, 충족. P2: 전위 `5.4e-11`, 전하 `3.1e-12`, 떠 있는 전위 `6.8e-12`, 충족; **변위 `1.18e-10`, 미충족**(보고만, 단언 안 함)
+  - **원인:** "값을 비교하기 전에 잰 두 풀이의 반올림 바닥은 P2 변위에서 합이 약 `7.6e-11`이라 문턱 여유가 1.3배였습니다."
+  - **다음 조치:** "새 사례로 등록한 다음 비교: `10 mm × 1 mm` PZT-5H 바이모프(층 분극 `+y`·`-y`, 왼쪽 고정, 위 `+50 V`, 아래 `-50 V`, 중간면 `0 V` 전극)의 독립 scikit-fem 풀이 저장값, P1과 P2(`tests/galerkin/test_crosscheck_skfem_piezoelectric_bimorph.py`)"
+  - **영향:** 2D 평면 변형률 압전: 확립되지 않음: "같은 메시에서 독립 scikit-fem 혼합 `(u, phi)` 풀이의 저장값, P1과 P2"
+- **항목** ([검증](../packages/galerkin/piezoelectric.md#검증)): **저장값 비교, P2 변위 미충족.** 등록 문턱은 고정값 `1e-10`이었습니다. 값을 비교하기 전에 잰 두 풀이의 반올림 바닥은 P2 변위에서 합이 약 `7.6e-11`이라 문턱 여유가 1.3배였습니다. 가장 큰 차이는 자유 모서리의 `7.9e-16` m로 `max |u| = 6.7e-6` m에 비해 그 바닥 크기입니다. 이 설명은 결과 뒤에 나온 것이라 판정을 바꾸지 않습니다. 문턱은 `1e-10`으로 두고 저장값도 그대로이며, 시험은 P2 변위를 단언하지 않고 보고합니다.
+  - **원인:** "값을 비교하기 전에 잰 두 풀이의 반올림 바닥은 P2 변위에서 합이 약 `7.6e-11`이라 문턱 여유가 1.3배였습니다."
+  - **다음 조치:** "새 사례로 등록한 다음 비교: `10 mm × 1 mm` PZT-5H 바이모프(층 분극 `+y`·`-y`, 왼쪽 고정, 위 `+50 V`, 아래 `-50 V`, 중간면 `0 V` 전극)의 독립 scikit-fem 풀이 저장값, P1과 P2(`tests/galerkin/test_crosscheck_skfem_piezoelectric_bimorph.py`)"
+  - **영향:** 2D 평면 변형률 압전: 확립되지 않음: "저장값 비교, P2 변위 미충족"
+
+### [piezoelectric3d.md](../packages/galerkin/piezoelectric3d.md)
+
+- **항목** ([검증](../packages/galerkin/piezoelectric3d.md#검증)): 행: S2; 사례: 상수 체적력과 자유 전하가 있는 2차 패치; 기준: P2 `u`, `phi` `<= 1e-10`; P1 대조 오차 `> 1e-6`; 측정: P2 충족(`7.4e-14`); P1 대조 (b) `0.23` 충족; **(a) `1.8e-16`, 미충족**(아래)
+  - **원인:** "`3 × 2 × 2` Kuhn 메시에는 내부 꼭짓점이 둘뿐이고, 이 평행이동 불변 메시의 상수 계수 P1 스텐실이 그곳에서 2차 장을 재현합니다."
+  - **다음 조치:** 문서에 없음
+  - **영향:** 3D 압전: 확립되지 않음: "P1 대조 오차 `> 1e-6`"
+- **항목** ([검증](../packages/galerkin/piezoelectric3d.md#검증)): 행: S4; 사례: 전극 부기: 접지 바닥, 50 V와 부유 윗면 전극, 옆면 견인력, P1·P2; 기준: 부유 전위가 정확히 하나; 부유 전하와 전하 균형 `<= 1e-10`; 에너지 항등식 `<= 1e-9`; 요소 장에서 구한 저장 에너지 `<= 1e-9`; 측정: 충족(`5.8e-16` 이하); **P2의 요소 장 에너지 `7.1e-2`, 미충족**(아래)
+  - **원인:** "P2 요소 장은 부피 평균이고 곱의 평균은 평균의 곱이 아니므로, 등록한 지표는 P1에서만 성립합니다(`4.1e-16`, 충족)."
+  - **다음 조치:** "사후로, 같은 적분을 자유도 값에서 구적하면 `1.5e-15`로 일치합니다."
+  - **영향:** 3D 압전: 확립되지 않음: "요소 장에서 구한 저장 에너지 `<= 1e-9`"
+- **항목** ([검증](../packages/galerkin/piezoelectric3d.md#검증)): **등록했으나 미충족.** 두 건 모두 시험이 값을 보고하고 단언하지 않습니다. 문턱은 그대로입니다.
+  - **원인:** 문서에 없음
+  - **다음 조치:** 문서에 없음
+  - **영향:** 3D 압전: 확립되지 않음: "등록했으나 미충족"
+
+### [plasticity3d.md](../packages/galerkin/plasticity3d.md)
+
+- **항목** ([검증](../packages/galerkin/plasticity3d.md#검증)): Q2; 검사: Hill의 내압 두꺼운 구, a = 0.1 m, b = 0.2 m, 완전 소성, 소성 반경 1.2a와 1.5a의 압력; 안·바깥 면 평균 반경 변위; 기준: n = 16에서 P1 ≤ 1e-2, P2 ≤ 2e-3; n = 4, 8, 16으로 감소; 측정: n = 16에서 P1 1.2e-2–3.0e-2, P2 5.1e-3–6.0e-3; 높은 압력의 u(a)는 n = 4, 8, 16에서 P1 0.19, 0.083, 0.030, P2 0.070, 0.020, 0.0055(모든 오차가 감소); **등록 기준 미충족**(n = 16 한계); 감소: 충족
+  - **원인:** "소성에서 P2 오차는 이 기하 오차이고, P1은 체적 불변 소성 흐름에서 선형 사면체가 잠기는 만큼 비슷한 크기를 더합니다."
+  - **다음 조치:** "곡면(후속 기준 C1–C5, 곡면 기하 전에 등록; 시험 `tests/galerkin/test_plasticity3d_curved.py`, `tests/galerkin/test_crosscheck_skfem_plasticity3d_curved.py`)"
+  - **영향:** 3D J2(von Mises) 소성: 확립되지 않음: "n = 16에서 P1 ≤ 1e-2, P2 ≤ 2e-3"
+- **항목** ([검증](../packages/galerkin/plasticity3d.md#검증)): Q3c; 검사: 구 n = 8 Newton: e_k ≤ 1e-3, e_(k+1) ≥ 1e-10인 쌍; 기준: 90 % 이상이 ln비 ≥ 1.8, 쌍 10개 이상; 측정: 모든 쌍 ≥ 1.88이나 쌍이 5개(P1), 6개(P2); **등록 기준 미충족**(개수)
+  - **원인:** "Newton이 대개 한 번에 1e-3 위에서 1e-10 아래로 넘어가 등록 구간에는 쌍이 5개, 6개뿐입니다."
+  - **다음 조치:** "n = 4에서 비 조건을 시험합니다."
+  - **영향:** 3D J2(von Mises) 소성: 확립되지 않음: "90 % 이상이 ln비 ≥ 1.8, 쌍 10개 이상"
+- **항목** ([검증](../packages/galerkin/plasticity3d.md#검증)): A4; 검사: 바꾼 규칙 다섯(제한 없음, 소성 항 없는 제한, 반복점 소성 변형률로 만든 제한, 반올림 조건 없음, 탄성력 없는 바닥)을 시험이 잡음; 기준: 모두 잡음; 측정: 넷을 잡음; **소성 항 없는 제한은 못 잡음**: 등록 경로(0 → 2 → 0 → 1 eps_y)에서 잔차가 그 작은 바닥의 0.19; **등록 기준 미충족**(다섯 중 하나)
+  - **원인:** "등록 경로(0 → 2 → 0 → 1 eps_y)에서 잔차가 그 작은 바닥의 0.19"
+  - **다음 조치:** 문서에 없음
+  - **영향:** 3D J2(von Mises) 소성: 확립되지 않음: "소성 항 없는 제한은 못 잡음"
+
+### [public_benchmarks.md](../packages/galerkin/public_benchmarks.md)
+
+- **항목** ([NAFEMS LE10: 압력을 받는 두꺼운 판(3D)](../packages/galerkin/public_benchmarks.md#nafems-le10-압력을-받는-두꺼운-판3d)): 기준: LE10-b; 등록: Richardson 값(n = 2, 4, 8)이 −5.38의 1 % 안; 측정: −5.562 MPa(3.4 %), 차수 0.51; 판정: **등록, 미충족**
+  - **원인:** "그곳에서 가한 견인이 불연속이므로 모서리 근처의 응력이 매끄러울 필요가 없고, 모서리 위의 값은 느리게 수렴하거나 아예 수렴하지 않을 수 있습니다."
+  - **다음 조치:** 문서에 없음
+  - **영향:** 공개 기준값 벤치마크와 측정 사례: 확립되지 않음: "LE10-b; 등록: Richardson 값(n = 2, 4, 8)이 −5.38의 1 % 안"
+- **항목** ([NAFEMS LE10: 압력을 받는 두꺼운 판(3D)](../packages/galerkin/public_benchmarks.md#nafems-le10-압력을-받는-두꺼운-판3d)): 기준: LE10-c; 등록: \|σ(8) − σ(4)\| ≤ 0.6 \|σ(4) − σ(2)\|; 측정: 0.1030 > 0.0881 MPa(비 0.70); 판정: **등록, 미충족**
+  - **원인:** "그곳에서 가한 견인이 불연속이므로 모서리 근처의 응력이 매끄러울 필요가 없고, 모서리 위의 값은 느리게 수렴하거나 아예 수렴하지 않을 수 있습니다."
+  - **다음 조치:** 문서에 없음
+  - **영향:** 공개 기준값 벤치마크와 측정 사례: 확립되지 않음: "LE10-c; 등록: \|σ(8) − σ(4)\| ≤ 0.6 \|σ(4) − σ(2)\|"
+
+### [radiation3d.md](../packages/galerkin/radiation3d.md)
+
+- **항목** ([검증](../packages/galerkin/radiation3d.md#검증)): Id: B1; 기준: D, g(L) = \|P_in − P_rad\|/P_rad: max(g(1.4), g(1.8)) ≤ 0.5 max(g(0.6), g(0.8)); 문턱: 식 그대로; 결과: **B1 registered, not met (2026-12-18)**: 0.0435 > 0.0370; 출력만 하고 단언하지 않음
+  - **원인:** "g는 원천에서 1차 경계 반사의 위상을 따르며 단조 감소하지 않습니다."
+  - **다음 조치:** 문서에 없음
+  - **영향:** 3D 방사장: 원거리장, 방사 전력, 지정 거리의 전계: 확립되지 않음: "D, g(L) = \|P_in − P_rad\|/P_rad: max(g(1.4), g(1.8)) ≤ 0.5 max(g(0.6), g(0.8))"
+- **항목** ([검증](../packages/galerkin/radiation3d.md#검증)): - **B1 registered, not met (2026-12-18):** max(g(1.4), g(1.8)) = 0.0435 > 0.5·max(g(0.6), g(0.8)) = 0.0370이고, L = 0.6, 0.8, 1.4, 1.8 m에서 g = 0.0307, 0.0741, 0.0435, 0.0243입니다. 시험은 등록 부등식을 출력만 하고 단언하지 않습니다. 기준을 완화하지 않고 판정을 미달 그대로 기록합니다. 대신 측정한 g 네 값을 단언하며, 이는 B1 게이트가 아닌 측정값의 사후 고정입니다(상대 허용폭 1e-6, BLAS 커널 간 반올림 차이보다 여섯 자릿수 큼).
+  - **원인:** "g는 원천에서 1차 경계 반사의 위상을 따르며 단조 감소하지 않습니다."
+  - **다음 조치:** 문서에 없음
+  - **영향:** 3D 방사장: 원거리장, 방사 전력, 지정 거리의 전계: 확립되지 않음: "max(g(1.4), g(1.8)) = 0.0435 > 0.5·max(g(0.6), g(0.8)) = 0.0370"
+- **항목** ([검증](../packages/galerkin/radiation3d.md#검증)): - g는 원천에서 1차 경계 반사의 위상을 따르며 단조 감소하지 않습니다. 포락선은 줄지만 진동하므로 등록한 2:1 형식을 충족하지 못했습니다.
+  - **원인:** "g는 원천에서 1차 경계 반사의 위상을 따르며 단조 감소하지 않습니다."
+  - **다음 조치:** 문서에 없음
+  - **영향:** 3D 방사장: 원거리장, 방사 전력, 지정 거리의 전계: 확립되지 않음: "등록한 2:1 형식"
+- **항목** ([완전 정합층(PML)](../packages/galerkin/radiation3d.md#완전-정합층pml)): Id: P2; 기준: L = 0.6, 0.8, 1.0 m에서 P_in의 산포 (max − min)/mean; 문턱: ≤ 5e-3; 결과: **P2 등록했으나 미달(2026-12-19)**: 2.17e-2
+  - **원인:** "0.1 m 셀에서 P_in은 원천 자체의 이산화 오차를 담으므로 층 반사의 척도로는 약합니다."
+  - **다음 조치:** 문서에 없음
+  - **영향:** 3D 방사장: 원거리장, 방사 전력, 지정 거리의 전계: 확립되지 않음: "L = 0.6, 0.8, 1.0 m에서 P_in의 산포 (max − min)/mean; 문턱: ≤ 5e-3"
+- **항목** ([완전 정합층(PML)](../packages/galerkin/radiation3d.md#완전-정합층pml)): Id: M1p; 기준: 안쪽 반변 h = 0.45 m 상자와 층 안의 사례 M: e; 문턱: ≤ 3.46e-2; 결과: **M1p 등록했으나 미달(2026-12-19)**: 7.72e-2
+  - **원인:** "0.1 m 셀 세 칸의 층이 이 메시에서 아직 반사합니다"
+  - **다음 조치:** 문서에 없음
+  - **영향:** 3D 방사장: 원거리장, 방사 전력, 지정 거리의 전계: 확립되지 않음: "안쪽 반변 h = 0.45 m 상자와 층 안의 사례 M: e; 문턱: ≤ 3.46e-2"
+- **항목** ([완전 정합층(PML)](../packages/galerkin/radiation3d.md#완전-정합층pml)): Id: M2p; 기준: σ_sca 오차, h = 0.45 m; 문턱: ≤ 3.20e-2; 결과: **M2p 등록했으나 미달**: 1.43e-1
+  - **원인:** "0.1 m 셀 세 칸의 층이 이 메시에서 아직 반사합니다"
+  - **다음 조치:** 문서에 없음
+  - **영향:** 3D 방사장: 원거리장, 방사 전력, 지정 거리의 전계: 확립되지 않음: "σ_sca 오차, h = 0.45 m; 문턱: ≤ 3.20e-2"
+- **항목** ([완전 정합층(PML)](../packages/galerkin/radiation3d.md#완전-정합층pml)): Id: M3p; 기준: h = 0.6 m: e; σ_sca 오차; 문턱: ≤ 3.46e-2; ≤ 3.20e-2; 결과: **M3p 등록했으나 미달**: 6.75e-2; 5.64e-2
+  - **원인:** "0.1 m 셀 세 칸의 층이 이 메시에서 아직 반사합니다"
+  - **다음 조치:** 문서에 없음
+  - **영향:** 3D 방사장: 원거리장, 방사 전력, 지정 거리의 전계: 확립되지 않음: "h = 0.6 m: e; σ_sca 오차; 문턱: ≤ 3.46e-2; ≤ 3.20e-2"
+
+### [reduced_basis.md](../packages/galerkin/reduced_basis.md)
+
+- **항목** ([검증](../packages/galerkin/reduced_basis.md#검증)): R5; 사례와 기준: pyMOR 2026.2.0(BSD-2-Clause AND BSD-3-Clause). R1 연산자로 별도 프로세스에서 만든 저장값. (a) 최댓값의 1e-6 이상인 POD 특잇값이 1e-8 이내 일치. (b) 같은 기저에서 축소 해 1e-10, 한계 1e-6 이내. (c) pyMOR 자체 greedy의 N이 ±3 이내, 그 시험 오차 ≤ 1e-4; 결과: (a) **등록 기준 미달**: 5.1e-6(아래). (b) 1.4e-15, 1.2e-7. 통과. (c) N 20 대 20, 1.8e-7. 통과
+  - **원인:** "pyMOR는 스냅숏의 X Gram 행렬로 POD를 구하는데(method of snapshots), 그 반올림이 특잇값 σ_i를 상대 ε (σ₁/σ_i)² 정도 움직인다."
+  - **다음 조치:** "시험은 그 값을 출력하고, 사후(post hoc)로 최댓값의 1e-4 이상인 값만 1e-8 이내로 단언한다."
+  - **영향:** 축소 기저 정상 열(영역별 전도도 파라미터 스윕): 확립되지 않음: "최댓값의 1e-6 이상인 POD 특잇값이 1e-8 이내 일치"
+
+### [shape_derivative.md](../packages/galerkin/shape_derivative.md)
+
+- **항목** ([3D 정상 열](../packages/galerkin/shape_derivative.md#3d-정상-열)): 검사: 차수; 기준: 걸음 1e-3, 5e-4, 2.5e-4에서 중앙 차분 오차의 차수가 [1.8, 2.2]; 결과: 가중 온도: 통과. 대류 열류 합: 1.996과 2.301, **등록 미달(registered, not met): 2.301 > 2.2**(단언하지 않음): 마지막 걸음이 H T − hT∞A/3로 계산한 열류의 반올림 가까이에 있습니다(걸음 4e-3~5e-4에서는 2.000, 1.996, 1.994). 그 미분은 Richardson 줄이 확인합니다
+  - **원인:** "마지막 걸음이 H T − hT∞A/3로 계산한 열류의 반올림 가까이에 있습니다"
+  - **다음 조치:** 문서에 없음
+  - **영향:** 형상 미분: 설계 변수로 메시 움직이기: 확립되지 않음: "걸음 1e-3, 5e-4, 2.5e-4에서 중앙 차분 오차의 차수가 [1.8, 2.2]"
+
+### [shell.md](../packages/galerkin/shell.md)
+
+- **항목** ([검증](../packages/galerkin/shell.md#검증)): 사례: 흔든 평면 4 × 4 메시 패치: 상수 막 변형, 상수 곡률, 면내 회전과 같은 drilling, 경계 모든 점 지정; 기준: 정확; 판정과 첫 실행 결과: **등록, 미충족: 모든 점 변위 1e-10 이내 — 2.0e-2**: 내부 중점의 법선 변위는 구성상 꼭짓점 평균(등록한 기준이 등록한 묶음과 모순). 꼭짓점 변위 2.5e-15, 회전 ≤ 7.8e-11, N 2.9e-14, M 8.1e-10; 사후(바둑판 대각선): 같음
+  - **원인:** "내부 중점의 법선 변위는 구성상 꼭짓점 평균(등록한 기준이 등록한 묶음과 모순)"
+  - **다음 조치:** 문서에 없음
+  - **영향:** 공간 쉘: 확립되지 않음: "모든 점 변위 1e-10 이내 — 2.0e-2"
+- **항목** ([검증](../packages/galerkin/shell.md#검증)): 사례: 원통 R = 1, h = 0.01, 길이 2, ν = 0.3, 내압, 양끝 clamped(4분의 1 모델); 기준: Donnell 끝단 해 w_∞[1 − e^(−λx)(cos λx + sin λx)], w_∞ = (1 − ν²) p R²/(E h); 판정과 첫 실행 결과: **등록, 미충족**(n_x = 128, n_θ = 16): 중앙 4.5e-2(한계 5e-3), 경계층 1.06e-1(한계 2e-2), n_x 차수 0.01(한계 1.5); 사후(바둑판 대각선): 미충족: 중앙 5.0e-3, 경계층 1.05e-1, 차수 −0.004
+  - **원인:** "축 방향으로 변하는 반경 변위는 평면 facet의 두 긴 변에 반대 부호의 면내 전단(약 w′ Δθ/2)을 주는데, 곡면 쉘에는 없는 것이며 그 막 에너지가 굽힘 경계층을 굳힙니다."
+  - **다음 조치:** 문서에 없음
+  - **영향:** 공간 쉘: 확립되지 않음: "중앙 4.5e-2(한계 5e-3), 경계층 1.06e-1(한계 2e-2), n_x 차수 0.01(한계 1.5)"
+- **항목** ([검증](../packages/galerkin/shell.md#검증)): 사례: 구 R = 1, h = 0.01, 외압, (θ, φ) 격자 팔분 모델; 기준: 막 해 u_r = −p R² (1 − ν)/(2 E h); 판정과 첫 실행 결과: **등록, 미충족**: n = 8, 16, 32에서 1.11, 0.45, 1.1e-1(n = 32 한계 1e-2), 차수 2.0(한계 1.5); 사후(바둑판 대각선): 미충족: 1.10, 0.30, 7.4e-2, 차수 2.0
+  - **원인:** 문서에 없음
+  - **다음 조치:** 문서에 없음
+  - **영향:** 공간 쉘: 확립되지 않음: "n = 8, 16, 32에서 1.11, 0.45, 1.1e-1(n = 32 한계 1e-2)"
+- **항목** ([적층 쉘 검증](../packages/galerkin/shell.md#적층-쉘-검증)): 사례: [0/90] 단순지지(w, β·τ, u·τ 고정), 정현 압력, z = 0; 기준: 같음; 판정과 첫 실행 결과: **등록, 미충족: w 1.6e-5, β 1.7e-4, u 8.8e-4(한계 1e-9)**. 판에는 drilling 항이 없고, 쉘의 θ·n은 연속이지만 facet 면내 회전은 불연속이라 B가 굽힘과 늘음을 묶으면 벌칙이 막 강성을 더합니다. 사후: 차이가 drilling 계수에 비례(×1e-6에서 5e-11)하고 메시에 대해 3차로 줄어듦(n = 8, 16, 32에서 u 8.1e-3, 1.4e-3, 2.2e-4)
+  - **원인:** "판에는 drilling 항이 없고, 쉘의 θ·n은 연속이지만 facet 면내 회전은 불연속이라 B가 굽힘과 늘음을 묶으면 벌칙이 막 강성을 더합니다."
+  - **다음 조치:** 문서에 없음
+  - **영향:** 공간 쉘: 확립되지 않음: "w 1.6e-5, β 1.7e-4, u 8.8e-4(한계 1e-9)"
+- **항목** ([적층 쉘 검증](../packages/galerkin/shell.md#적층-쉘-검증)): 사례: 등방 단층 대 `solve_shell`(Scordelis–Lo n = 8, 가변 압력 clamped 원통, 회전 평판); 기준: 등방 쉘; 판정과 첫 실행 결과: 곡면 두 사례 충족(모든 장 1.1e-11 이내, 한계 1e-10); **회전 평판 등록, 미충족**: 변위·회전·M·Q는 5.4e-12 이내지만 막력이 반올림 수준의 0(3e-12, M/h = 21 대비)이라 상대 차이(1.6)는 척도가 아님
+  - **원인:** "막력이 반올림 수준의 0(3e-12, M/h = 21 대비)이라 상대 차이(1.6)는 척도가 아님"
+  - **다음 조치:** 문서에 없음
+  - **영향:** 공간 쉘: 확립되지 않음: "회전 평판 등록, 미충족"
+- **항목** ([적층 쉘 검증](../packages/galerkin/shell.md#적층-쉘-검증)): 사례: 등방 단층 자유 열팽창(α ΔT = 1e-3, R/h = 100): 원통, 구 조각, 회전 평면; 기준: 정확: u = α ΔT (x − x_A), θ = 0, N = M = Q = 0; 판정과 첫 실행 결과: **등록, 미충족**: u 1.7e-10–2.3e-9, θ 1.6e-10–2.1e-9(한계 1e-10); N, M, Q 1.1e-11 이내(한계 1e-9). 반올림: 하중을 1e-15 바꾸면 거의 자유로운 이 쉘의 해가 4e-9 움직임(사후)
+  - **원인:** "반올림: 하중을 1e-15 바꾸면 거의 자유로운 이 쉘의 해가 4e-9 움직임(사후)"
+  - **다음 조치:** 문서에 없음
+  - **영향:** 공간 쉘: 확립되지 않음: "u 1.7e-10–2.3e-9, θ 1.6e-10–2.1e-9(한계 1e-10)"
+- **항목** ([적층 쉘 검증](../packages/galerkin/shell.md#적층-쉘-검증)): 사례: [0/90/90/0] 자유 팽창, 재료 축 30°, 회전 평면; 기준: 정확: u = ε_T x, ε_T = A⁻¹ N_T; 판정과 첫 실행 결과: **등록, 미충족**: u 4.0e-9, θ 4.3e-9(한계 1e-10); N, M 9e-12 이내
+  - **원인:** 문서에 없음
+  - **다음 조치:** 문서에 없음
+  - **영향:** 공간 쉘: 확립되지 않음: "u 4.0e-9, θ 4.3e-9(한계 1e-10)"
+- **항목** ([적층 쉘 검증](../packages/galerkin/shell.md#적층-쉘-검증)): 사례: 회전 평면 자유 바이메탈 곡률, a/h = 100과 10; 기준: Timoshenko(`refsol.bimetal`); 판정과 첫 실행 결과: 평균 곡률 1.2e-11, 2.2e-13 이내(한계 1e-10); **등록, 미충족: 비틀림 κ_xy가 κ의 4.7e-11, 7.5e-12(한계 1e-12)**
+  - **원인:** 문서에 없음
+  - **다음 조치:** 문서에 없음
+  - **영향:** 공간 쉘: 확립되지 않음: "비틀림 κ_xy가 κ의 4.7e-11, 7.5e-12(한계 1e-12)"
+- **항목** ([적층 쉘 검증](../packages/galerkin/shell.md#적층-쉘-검증)): 사례: [0/90/90/0] 원통 내압, 양끝 대칭(R/h = 100), n_x = 32; 기준: 막 상태 w = R ε_θ; 판정과 첫 실행 결과: **등록, 미충족: n_θ = 32에서 6.3e-3(한계 2e-3)**; n_θ = 8, 16에서 1.6e-2, 1.1e-2. 등록한 ε_θ = N_θ A₁₁/(A₁₁A₂₂ − A₁₂²)은 N_x = 0의 변형이며, u_x를 고정하면 ε_x = 0이고 w = pR²/A₂₂로 4e-4 차이(그것 대비 5.9e-3). 사후: n_x = 64에서 범위 0.998–1.0014, drilling 계수와 무관
+  - **원인:** "등록한 ε_θ = N_θ A₁₁/(A₁₁A₂₂ − A₁₂²)은 N_x = 0의 변형이며, u_x를 고정하면 ε_x = 0이고 w = pR²/A₂₂로 4e-4 차이(그것 대비 5.9e-3)."
+  - **다음 조치:** 문서에 없음
+  - **영향:** 공간 쉘: 확립되지 않음: "n_θ = 32에서 6.3e-3(한계 2e-3)"
+- **항목** ([적층 쉘 검증](../packages/galerkin/shell.md#적층-쉘-검증)): 사례: 상수 온도를 callable로 준 것 대 스칼라 경로; 기준: 같음; 판정과 첫 실행 결과: **등록, 미충족: 4.3e-9(한계 1e-13)**, 같은 반올림 민감도
+  - **원인:** "같은 반올림 민감도"
+  - **다음 조치:** 문서에 없음
+  - **영향:** 공간 쉘: 확립되지 않음: "상수 온도를 callable로 준 것 대 스칼라 경로"
+
+### [steady_joule_heat3d.md](../packages/galerkin/steady_joule_heat3d.md)
+
+- **항목** ([Newton 방법](../packages/galerkin/steady_joule_heat3d.md#newton-방법)): Newton은 이산화를 바꾸지 않습니다. 정확도는 일치하는 Picard 결과의 것이며, `joule.steady3d`에 기록한 검증 결과도 그대로 물려받습니다(거기서 미달인 관문은 Newton에서도 미달입니다).
+  - **원인:** "Newton은 이산화를 바꾸지 않습니다."
+  - **다음 조치:** 문서에 없음
+  - **영향:** 온도 의존 전도도의 정상 3D 줄 발열: 확립되지 않음: "거기서 미달인 관문은 Newton에서도 미달입니다"
+
+### [stokes.md](../packages/galerkin/stokes.md)
+
+- **항목** ([축대칭 형식](../packages/galerkin/stokes.md#축대칭-형식)): 사례: 구 주위 Stokes 흐름, 일관 반력 항력 대 `6 pi mu a U`; 기준: 마지막 차수 `>= 1.8`; 측정: **미달**: 1.51(상대오차 `1.1e-2`, `4.5e-4`, `8.5e-4`, `3.0e-4`)
+  - **원인:** "등록 메시에서 곧은 변 기하 오차와 이산 오차가 일부 상쇄되는 것으로 보입니다."
+  - **다음 조치:** "같은 항력, 미달 뒤 등록한 다음 시도: 새 기하급수 격자(`R_o = 8`, 반지름 기하급수 분할, `(6, 12) ... (48, 96)`, 격자 해시 먼저 고정; `test_a4_graded_sphere_drag_order`)"
+  - **영향:** 2D Stokes 유동(Taylor–Hood): 확립되지 않음: "구 주위 Stokes 흐름, 일관 반력 항력 대 `6 pi mu a U`; 기준: 마지막 차수 `>= 1.8`"
+- **항목** ([축대칭 형식](../packages/galerkin/stokes.md#축대칭-형식)): 사례: `(8, 16)` 메시 구 사례의 맹검 비교(독립 scikit-fem 구현), Stokes와 Navier–Stokes(`rho = 1`, `mu = 0.1`); 기준: 모든 양이 `1e-10` 이내(양쪽 반올림 바닥 `< 2e-14`); 측정: **미달**: Stokes 속도 `6.7e-7`, 압력 `7.6e-6`, 항력 `1.9e-9`, 축 `u_z` `1.3e-7`, Navier–Stokes 속도 `1.5e-6`, 압력 `9.7e-6`, 항력 `2.8e-10`, 축 `u_z` `1.2e-6`
+  - **원인:** "독립 구현은 둘레 항을 16점 차수 8 삼각형 규칙으로 적분했는데, 이 규칙은 다항식이 아닌 그 피적분 함수에 정확하지 않습니다."
+  - **다음 조치:** "실행 전에 등록한 재시도에서 양쪽 둘레 규칙을 고정했고 문턱을 충족했습니다."
+  - **영향:** 2D Stokes 유동(Taylor–Hood): 확립되지 않음: "맹검 비교(독립 scikit-fem 구현), Stokes와 Navier–Stokes(`rho = 1`, `mu = 0.1`); 기준: 모든 양이 `1e-10` 이내"
+- **항목** ([축대칭 형식](../packages/galerkin/stokes.md#축대칭-형식)): 사례: 주입: 축 조건 끄기; 기준: 제조해가 깨져야 함; 측정: **미충족**: 그래도 2.90, 2.98로 수렴
+  - **원인:** "그 큰 구적 값이 축의 `u_r`에 약한 벌점으로 작용해서, 조건을 꺼도 사례가 깨지지 않는 것으로 보입니다."
+  - **다음 조치:** "같은 주입, 새 제조해(`psi = r² (1 - r²) cos(2 z)`, `n = 8, 16, 32`)로 등록한 다음 시도."
+  - **영향:** 2D Stokes 유동(Taylor–Hood): 확립되지 않음: "주입: 축 조건 끄기; 기준: 제조해가 깨져야 함"
+- **항목** ([축대칭 형식](../packages/galerkin/stokes.md#축대칭-형식)): 사례: 같은 주입, 새 제조해(`psi = r² (1 - r²) cos(2 z)`, `n = 8, 16, 32`)로 등록한 다음 시도. 축 `u_r` 문턱은 실행 전에 둘레·점성 대각에서 유도; 기준: 축 `u_r` 값이나 H1 차수가 빠진 조건을 드러내야 함; 측정: **미충족**: 차수 그대로(L2 2.97 / 2.99, H1 1.99 / 2.00), 축 `u_r` 최대 `6.5e-6`(`n = 32`)로 문턱 미만
+  - **원인:** "그 큰 구적 값이 축의 `u_r`에 약한 벌점으로 작용해서, 조건을 꺼도 사례가 깨지지 않는 것으로 보입니다."
+  - **다음 조치:** 문서에 없음
+  - **영향:** 2D Stokes 유동(Taylor–Hood): 확립되지 않음: "축 `u_r` 값이나 H1 차수가 빠진 조건을 드러내야 함"
+- **항목** ([축대칭 형식](../packages/galerkin/stokes.md#축대칭-형식)): - **맹검 비교:** 차이의 크기는 6×6과 12×12 Duffy 규칙의 둘레 항 구적 차이(최대 `4.3e-7`)와 비슷합니다. 이 엔진의 해는 둘레 규칙을 6×6으로 바꾸면 최대 `2e-9`, 24×24나 40×40으로 바꾸면 반올림만큼 변하므로 자기 구적에서는 수렴해 있습니다. 나머지 항은 `2 pi r` 측도에서 다항식이라 정확히 적분됩니다(삼각형 6×6 Gauss–Duffy, 변 5점 Gauss). 독립 구현은 둘레 항을 16점 차수 8 삼각형 규칙으로 적분했는데, 이 규칙은 다항식이 아닌 그 피적분 함수에 정확하지 않습니다. 실행 전에 등록한 재시도에서 양쪽 둘레 규칙을 고정했고 문턱을 충족했습니다. 첫 비교는 미달로 남습니다.
+  - **원인:** "독립 구현은 둘레 항을 16점 차수 8 삼각형 규칙으로 적분했는데, 이 규칙은 다항식이 아닌 그 피적분 함수에 정확하지 않습니다."
+  - **다음 조치:** "실행 전에 등록한 재시도에서 양쪽 둘레 규칙을 고정했고 문턱을 충족했습니다."
+  - **영향:** 2D Stokes 유동(Taylor–Hood): 확립되지 않음: "첫 비교는 미달로 남습니다"
+- **항목** ([한계](../packages/galerkin/stokes.md#한계)): - 축대칭 형식: 축 조건 `u_r = 0`이 빠진 것을 잡는 시험이 없습니다. 조건을 끄는 등록 주입 두 번이 모두 미충족이었습니다. 이 매끄러운 사례들에서는 둘레 항의 큰 축 성분이 벌칙처럼 작용해 `u_r`를 스스로 0 가까이 붙잡아, 조건이 있든 없든 차수가 같습니다. 조건은 항상 걸리며, 이를 덮는 시험은 거부 시험과 정확한 Hagen–Poiseuille 사례입니다. 구 항력 등록 차수는 첫 격자에서 미달(1.51)이었고 등록한 다음 격자에서 충족(1.82, 1.94)했습니다. 첫 판정은 그대로 둡니다.
+  - **원인:** "이 매끄러운 사례들에서는 둘레 항의 큰 축 성분이 벌칙처럼 작용해 `u_r`를 스스로 0 가까이 붙잡아, 조건이 있든 없든 차수가 같습니다."
+  - **다음 조치:** 문서에 없음
+  - **영향:** 2D Stokes 유동(Taylor–Hood): 확립되지 않음: "조건을 끄는 등록 주입 두 번이 모두 미충족"
+
+### [stokes3d.md](../packages/galerkin/stokes3d.md)
+
+- **항목** ([한계](../packages/galerkin/stokes3d.md#한계)): - 압력 블록의 영향이 약합니다. `P_p`를 100배 하면 반복이 1.59배만 늘었습니다(등록 기준 2배 이상, **미충족**).
+  - **원인:** 문서에 없음
+  - **다음 조치:** 문서에 없음
+  - **영향:** Taylor–Hood 사면체 위 3D Stokes 유동: 확립되지 않음: "`P_p`를 100배 하면 반복이 1.59배만 늘었습니다"
+- **항목** ([한계](../packages/galerkin/stokes3d.md#한계)): - **처음 인수의 반복 증가.** 처음 등록한 불완전 인수(drop tolerance 1e-4, fill factor 10)에서는 세분할 때 반복이 예측보다 빨리 늘었습니다. D2의 n = 4, 8, 16에서 118, 145, 590회입니다(등록 기준: n = 16이 n = 4의 3배 이하, **미충족**). drop 1e-6, fill 30 재시도도 종횡비 0.75 덕트에서 미충족이었습니다(3.62배, 기준 3배). 진단해 보니 n = 16에서 불완전 인수가 스칼라 강성과 닮지 않게 되었고, 그다음 등록한 버림 없는 인수는 기준을 충족합니다(검증 참고). 지금은 이것이 기본입니다.
+  - **원인:** "진단해 보니 n = 16에서 불완전 인수가 스칼라 강성과 닮지 않게 되었고"
+  - **다음 조치:** "그다음 등록한 버림 없는 인수는 기준을 충족합니다(검증 참고)."
+  - **영향:** Taylor–Hood 사면체 위 3D Stokes 유동: 확립되지 않음: "등록 기준: n = 16이 n = 4의 3배 이하"
+- **항목** ([검증](../packages/galerkin/stokes3d.md#검증)): - **유량.** n = 16에서 판정은 ≤ 1e-4였습니다. 종횡비 2 덕트는 −1.17e-4라 **이 조항은 미충족**입니다(예측 약 1e-5). 실패 단언은 배치 밖 별도 커밋에 둡니다. n = 16 정사각 덕트와 그 벽 전단 보고는 평가 불가입니다.
+  - **원인:** 문서에 없음
+  - **다음 조치:** 문서에 없음
+  - **영향:** Taylor–Hood 사면체 위 3D Stokes 유동: 확립되지 않음: "n = 16에서 판정은 ≤ 1e-4였습니다. 종횡비 2 덕트는 −1.17e-4"
+- **항목** ([반복 풀이(MINRES)](../packages/galerkin/stokes3d.md#반복-풀이minres)): **재시작 규칙은 결과 뒤에 정했습니다.** 등록한 방법은 MINRES를 한 번 부릅니다. 첫 스모크 실행에서 압출 사례 E1은 전처리된 잔차로 멈췄고 진짜 잔차가 7.9e-9로 수용 기준 1e-9를 넘었습니다. 따라서 **등록한 방법은 E1에서 판정 기준을 충족하지 못합니다.** 그 뒤 재시작 규칙을 개정으로 등록하고, 이전에 풀지 않은 새 사례 다섯 개에서 메시 해시를 먼저 기록한 뒤 판정했습니다.
+  - **원인:** "첫 스모크 실행에서 압출 사례 E1은 전처리된 잔차로 멈췄고 진짜 잔차가 7.9e-9로 수용 기준 1e-9를 넘었습니다."
+  - **다음 조치:** "그 뒤 재시작 규칙을 개정으로 등록하고, 이전에 풀지 않은 새 사례 다섯 개에서 메시 해시를 먼저 기록한 뒤 판정했습니다."
+  - **영향:** Taylor–Hood 사면체 위 3D Stokes 유동: 확립되지 않음: "등록한 방법은 E1에서 판정 기준을 충족하지 못합니다"
+- **항목** ([반복 풀이(MINRES)](../packages/galerkin/stokes3d.md#반복-풀이minres)): - **주입 점검.** 항등 전처리는 D2 n = 8 반복을 145에서 4,298로 늘립니다(기준 5배 이상, 충족). 압력 블록을 100배 하면 230(1.59배, 기준 2배 이상, **미충족**)이며, 실패 단언은 배치 밖 별도 커밋에 둡니다. 일정한 배율은 전처리된 계의 음의 고윳값 묶음을 0 쪽으로 옮길 뿐이라 MINRES가 거의 느끼지 못합니다. 그 미충족 뒤에 등록한 주입은 x < 0.5인 꼭짓점에서만 압력 블록을 100배 해 묶음을 넓힙니다. 반복이 145에서 901회로 늡니다(6.21배, 기준 2배 이상, 충족, 예측 3–10). 영역 표 mu = (1, 3)에서 압력 블록을 mu = 1로 만들면 반복은 1.40배만 늘어(보고만) 이런 버그는 잡히지 않습니다.
+  - **원인:** "일정한 배율은 전처리된 계의 음의 고윳값 묶음을 0 쪽으로 옮길 뿐이라 MINRES가 거의 느끼지 못합니다."
+  - **다음 조치:** "그 미충족 뒤에 등록한 주입은 x < 0.5인 꼭짓점에서만 압력 블록을 100배 해 묶음을 넓힙니다."
+  - **영향:** Taylor–Hood 사면체 위 3D Stokes 유동: 확립되지 않음: "압력 블록을 100배 하면 230(1.59배, 기준 2배 이상"
+- **항목** ([반복 풀이(MINRES)](../packages/galerkin/stokes3d.md#반복-풀이minres)): - 반복 증가: n = 4, 8, 16에서 118, 145, 590회(기준 n = 4에서 16까지 3배 이하, **미충족**). 실패 단언은 배치 밖 별도 커밋에 둡니다.
+  - **원인:** 문서에 없음
+  - **다음 조치:** "버림 없는 인수의 반복 증가(위 두 미충족 뒤에 등록)"
+  - **영향:** Taylor–Hood 사면체 위 3D Stokes 유동: 확립되지 않음: "n = 4, 8, 16에서 118, 145, 590회(기준 n = 4에서 16까지 3배 이하"
+
+### [thermal3d.md](../packages/galerkin/thermal3d.md)
+
+- **항목** ([10절점 풀이의 반복](../packages/galerkin/thermal3d.md#10절점-풀이의-반복)): `tests/galerkin/test_thermal3d_p2_g3prime.py`에 등록한 열수지 관문 G3′이 있습니다. 반복 결과의 `relative_conservation_residual`이 max(1e-11, 2 B_ex) 이하여야 하며, B_ex는 같은 호출에서 모든 계를 조립한 계의 정확한 해로 답했을 때의 값입니다(열수지 오차의 바닥은 자유 잔차 열류의 반올림). CI는 Q1(조화 함수 장)과 Q2(두 고체, 전도도 비 1e8)를 n = 14에서 두 전처리로 돌리고, 등록한 모든 행(Q1 n = 14~26, Q2 비 1e4·1e8의 n = 14·18, Q3 비 1e8 가운데 층 n = 16)은 `OPENPHYSICS_P2_G3PRIME_ALL=1`로 돕니다(Q1 n = 26 기준값에 약 8 GB). 등록한 결함 주입(거부 끔, 받아들인 반복값에 1 + 1e-6 곱함)은 잡히는 곳, Q1 n = 14에서만 단언합니다. 등록 미달(registered, not met): G3′ injection Q2r8-14 not caught(주입한 실행의 열수지 5.15e-15가 문턱 1e-11을 넘지 않음; 정확한 해의 값은 7.46e-15). 단언하지 않습니다.
+  - **원인:** 문서에 없음
+  - **다음 조치:** 문서에 없음
+  - **영향:** 사면체 메시의 정상 열전도: 확립되지 않음: "G3′ injection Q2r8-14 not caught"
+
+### [thermal_nonlinear_conductivity.md](../packages/galerkin/thermal_nonlinear_conductivity.md)
+
+- **항목** ([검증](../packages/galerkin/thermal_nonlinear_conductivity.md#검증)): 관문: N1; 사례: 키르히호프 슬래브 1 × 0.1 m, k = 10 (1 + 2e-3 (T − 300 K)), 300 → 600 K, (n, 2), n = 8 … 64; 기준: 가장 고운 ≤ 1e-6 ΔT이고 차수 ≥ 1.8, 또는 모든 n에서 ≤ 1e-9 ΔT; 측정: 3.4e-6; 차수 0.95, 0.92, 0.99; **등록했으나 미달**(registered, not met): 3.4e-6 > 1e-6 ΔT, 차수 0.99 < 1.8
+  - **원인:** "한 칸의 두 삼각형이 칸의 1/3·2/3 지점에서 k를 잡고, 그 차가 띠를 가로지르는 흐름을 만드는데, x 방향으로만 세분한 메시는 그것을 줄이지 못합니다."
+  - **다음 조치:** "양방향으로 세분하면 (ny = n/5) 슬래브는 차수 1.91, 1.94, 1.99(2.0e-5에서 3.6e-7 ΔT)로 수렴합니다."
+  - **영향:** 정상 열전도의 온도 의존 열전도도: 확립되지 않음: "가장 고운 ≤ 1e-6 ΔT이고 차수 ≥ 1.8, 또는 모든 n에서 ≤ 1e-9 ΔT"
+- **항목** ([검증](../packages/galerkin/thermal_nonlinear_conductivity.md#검증)): 관문: N2; 사례: 같은 슬래브, k = 10 exp(2e-3 (T − 300 K)); 기준: 가장 고운 ≤ 1e-5 ΔT, 차수 ≥ 1.8; 측정: 2.4e-6; 차수 1.52, 1.28, 1.13; **등록했으나 미달**: 차수 1.13 < 1.8(크기는 통과)
+  - **원인:** "한 칸의 두 삼각형이 칸의 1/3·2/3 지점에서 k를 잡고, 그 차가 띠를 가로지르는 흐름을 만드는데, x 방향으로만 세분한 메시는 그것을 줄이지 못합니다."
+  - **다음 조치:** "양방향으로 세분하면 (ny = n/5) 슬래브는 차수 1.91, 1.94, 1.99(2.0e-5에서 3.6e-7 ΔT)로 수렴합니다."
+  - **영향:** 정상 열전도의 온도 의존 열전도도: 확립되지 않음: "가장 고운 ≤ 1e-5 ΔT, 차수 ≥ 1.8"
+- **항목** ([검증](../packages/galerkin/thermal_nonlinear_conductivity.md#검증)): 관문: N4; 사례: 축대칭 껍질 r 0.5–1, z 0–0.1 m, (n, 2), 같은 로그 해; 기준: n = 64에서 ≤ 1e-3 ΔT, 차수 ≥ 1.8; 측정: 1.06e-5; 차수 1.51, 1.31, 1.17; **등록했으나 미달**: 차수 1.17 < 1.8(크기는 통과)
+  - **원인:** "N1, N2, N4를 제한한 것은 풀이가 아니라 등록한 메시입니다."
+  - **다음 조치:** 문서에 없음
+  - **영향:** 정상 열전도의 온도 의존 열전도도: 확립되지 않음: "n = 64에서 ≤ 1e-3 ΔT, 차수 ≥ 1.8"
+- **항목** ([검증](../packages/galerkin/thermal_nonlinear_conductivity.md#검증)): 관문: N7; 사례: N1, N2, 복사 있는 N5에 같은 기준; 기준: 그대로; 측정: 상수 최대 3650(N1), 19(복사); **등록했으나 미달**: 3650 > 10(N1), 19 > 10(복사 있는 N5)
+  - **원인:** "접선은 잔차의 중앙 차분과 1e-11로 맞으므로 N7 실패는 정규화 잔차 단위의 상수이지 틀린 접선이 아닙니다."
+  - **다음 조치:** 문서에 없음
+  - **영향:** 정상 열전도의 온도 의존 열전도도: 확립되지 않음: "N1, N2, 복사 있는 N5에 같은 기준"
+- **항목** ([정상 3D](../packages/galerkin/thermal_nonlinear_conductivity.md#정상-3d)): 관문: M7; 사례: 같은 기준, M1 m = 8; 기준: 그대로; 측정: 16084; **등록했으나 미달**(registered, not met): 16084 > 1e4
+  - **원인:** "2차 상수는 정규화 잔차 단위에서 h가 반으로 줄 때마다 약 4–5배 커져, 등록한 1e4가 고려한 1/h 배보다 빠릅니다."
+  - **다음 조치:** 문서에 없음
+  - **영향:** 정상 열전도의 온도 의존 열전도도: 확립되지 않음: "M7; 사례: 같은 기준, M1 m = 8"
+- **항목** ([과도 2D](../packages/galerkin/thermal_nonlinear_conductivity.md#과도-2d)): 관문: T4; 사례: 같은 상수 모델의 보정 수; 기준: 걸음당 ≤ 2; 측정: 첫 걸음 3(2.5e-1, 1.8e-16, 9.0e-17, 9.0e-17), 이후 2; **등록했으나 미달**(registered, not met): 첫 걸음 3 > 2
+  - **원인:** "첫 걸음의 세 번째 보정은 반올림 바닥에서 공용 루프의 정지 규칙 때문입니다"
+  - **다음 조치:** 문서에 없음
+  - **영향:** 정상 열전도의 온도 의존 열전도도: 확립되지 않음: "같은 상수 모델의 보정 수; 기준: 걸음당 ≤ 2"
+- **항목** ([과도 3D](../packages/galerkin/thermal_nonlinear_conductivity.md#과도-3d)): 관문: X3; 사례: 제조해 T = 300 + 50 sin πx sin πy sin πz (1 + sin(t / 200 s)), n = 8, Δt = 400/8 … 400/64 s, 풀이기의 중점 원천; 기준: 자기 수렴 차수 ≥ 0.9; 측정: 0.28, 0.74; **등록했으나 미달**(registered, not met): 차수 0.28, 0.74 < 0.9
+  - **원인:** "풀이기는 원천을 구간 중점에서 표본하는데, 이 해에서는 그 오차와 후진 Euler의 오차가 거의 상쇄되어(차이가 원천을 구간 끝에서 줄 때보다 약 50배 작음) 등록한 걸음이 점근 영역 전입니다."
+  - **다음 조치:** "400/256 s까지 이으면 차수가 0.89, 0.95로 오르고, 원천을 구간 끝에서 주면 1.02, 1.01, 1.00, 1.00입니다."
+  - **영향:** 정상 열전도의 온도 의존 열전도도: 확립되지 않음: "n = 8, Δt = 400/8 … 400/64 s, 풀이기의 중점 원천; 기준: 자기 수렴 차수 ≥ 0.9"
+
+### [thermal_p2.md](../packages/galerkin/thermal_p2.md)
+
+- **항목** ([닫힌 꼴과 제조해](../packages/galerkin/thermal_p2.md#닫힌-꼴과-제조해)): 기준: G-3; 문턱: H-1b, H-2, H-3: 가장 고운 곡선 L2가 직선의 1/10 이하이고 마지막 차수가 0.5 이상 높음; 결과: H-1b 충족(80배; 2.95 대 2.02); H-2(9.7배)와 H-3(1.5배)의 비율은 **등록했으나 미충족**, 차수 부분은 충족(2.96 대 1.97; 3.04 대 2.52)
+  - **원인:** "직선 변 H-3은 안쪽 온도를 다각형 자신의 점에서 정확한 해로 받으므로 다각형 오차가 바깥 대류 자료에만 실리고, 2차보다 빨리 수렴합니다."
+  - **다음 조치:** 문서에 없음
+  - **영향:** 2차(P2) 정상 열, 직선 변 또는 곡선 변: 확립되지 않음: "H-2(9.7배)와 H-3(1.5배)의 비율은 **등록했으나 미충족**"
+- **항목** ([닫힌 꼴과 제조해](../packages/galerkin/thermal_p2.md#닫힌-꼴과-제조해)): 기준: G-9; 문턱: 자유 잔차 ≤ 가장 큰 가한 열률의 1e-9; 열 균형 1e-10 이내; 결과: 균형은 모두 충족(최대 4.4e-13); 자유 잔차는 열을 가한 경우 충족; 열을 가하지 않는 H-1a와 H-4는 문턱이 0이라 **등록했으나 미충족**: 자유 잔차 2.2e-12–4.2e-11 W/m, 가장 큰 반력의 3.4e-12 이하
+  - **원인:** "열을 가하지 않는 H-1a와 H-4는 문턱이 0이라"
+  - **다음 조치:** 문서에 없음
+  - **영향:** 2차(P2) 정상 열, 직선 변 또는 곡선 변: 확립되지 않음: "H-1a와 H-4는 문턱이 0이라 **등록했으나 미충족**: 자유 잔차 2.2e-12–4.2e-11 W/m"
+- **항목** ([패치, Jacobian, 그대로인 P1, 거부](../packages/galerkin/thermal_p2.md#패치-jacobian-그대로인-p1-거부)): 기준: G-4 구각, 곡선: `T = 0.4 + 1.3z + 0.2r`; 문턱: 위와 같음; 결과: **적힌 대로는 등록했으나 미충족**: 이 장은 열원 `Q = -0.2 k / r`이 있어야 축대칭 방정식의 해인데 등록에 이 열원이 없었습니다(없으면 max; T; 의 2.2e-2–2.1e-1). 그 열원을 주면 모든 미지수 1.8e-14, 열유속 8.3e-14 이내(단언, 해석으로 표시)
+  - **원인:** "이 장은 열원 `Q = -0.2 k / r`이 있어야 축대칭 방정식의 해인데 등록에 이 열원이 없었습니다"
+  - **다음 조치:** "그 열원을 주면 모든 미지수 1.8e-14, 열유속 8.3e-14 이내(단언, 해석으로 표시)"
+  - **영향:** 2차(P2) 정상 열, 직선 변 또는 곡선 변: 확립되지 않음: "G-4 구각, 곡선: `T = 0.4 + 1.3z + 0.2r`"
+- **항목** ([패치, Jacobian, 그대로인 P1, 거부](../packages/galerkin/thermal_p2.md#패치-jacobian-그대로인-p1-거부)): 기준: G-6 231점 격자의 모든 곡선 삼각형, n = 2–16; 문턱: `det J > 0`; 결과: 원환 0.506, 0.804, 0.913, 0.959; 구각 0.882, 0.952, 0.978, 0.990; 두 층 원환 n = 4, 8, 16에서 0.334, 0.681, 0.843, n = 2는 **등록했으나 미충족**(−0.483, 해석이 거부); 접힌 메시(원환 1..1.05, 120° 변 셋)는 거부
+  - **원인:** 문서에 없음
+  - **다음 조치:** 문서에 없음
+  - **영향:** 2차(P2) 정상 열, 직선 변 또는 곡선 변: 확립되지 않음: "두 층 원환 n = 4, 8, 16에서 0.334, 0.681, 0.843, n = 2는 **등록했으나 미충족**(−0.483, 해석이 거부)"
+
+### [thermal_radiation.md](../packages/galerkin/thermal_radiation.md)
+
+- **항목** ([열전도율 모델과 함께 쓰는 과도 3D](../packages/galerkin/thermal_radiation.md#열전도율-모델과-함께-쓰는-과도-3d)): 검사: B2; 사례: 제조해 슬래브 T = 660 − 600 x + 200 (1 − e^(−t/1000 s)) φ(x/L), φ(u) = u(1 − u)², L = 0.1 m, k(T) = 5 (1 + 1e-3 (T − 300 K)), x1에 ε = 0.7 복사와 맞춘 상수 주변 온도 420.767 K, 열원은 사면체 중심과 구간 중점의 값; `box_mesh(0.1, 0.01, 0.01, nx, 1, 1)`, nx = 10, 20, 40에 20, 80, 320걸음; 기준: 2000 s 절점 최대 오차를 진폭 25.62 K로 나눈 값: 감소, 차수 ≥ 1.8, 가장 고운 것 ≤ 1e-2; 측정: 1.743e-2, 8.759e-3, 4.193e-3: 감소와 가장 고운 것은 충족; **차수 0.99, 1.06: 등록했으나 미달**
+  - **원인:** "원인은 k(T)나 복사가 아니라, 등록한 세분이 단면을 한 칸으로 두어 nx가 커질수록 요소가 더 길쭉해지기 때문입니다."
+  - **다음 조치:** "등록한 재시도 B2′는 과도 사례를 같은 방식으로 세분하며, 차수가 오르지만(1.35, 1.56, 1.66) h = 1.25 mm까지 1.8 아래에 머뭅니다."
+  - **영향:** 열전도의 표면 복사: 확립되지 않음: "**차수 0.99, 1.06: 등록했으나 미달**"
+- **항목** ([열전도율 모델과 함께 쓰는 과도 3D](../packages/galerkin/thermal_radiation.md#열전도율-모델과-함께-쓰는-과도-3d)): 검사: B2′(등록한 재시도); 사례: B2 사례를 x, y, z 함께 세분: (nx, ny = nz) = (10, 1), (20, 2), (40, 4), (80, 8), h = 10에서 1.25 mm, 20, 80, 320, 1280걸음; 기준: B2와 같음; 측정: 1.743e-2, 6.825e-3, 2.319e-3, 7.330e-4: 감소와 가장 고운 것은 충족; **차수 1.35, 1.56, 1.66: 등록했으나 미달**(가장 고운 단계는 절점 6,561개, 460 s, 966 MiB; 그 행은 `OPENPHYSICS_RADIATION3D_KT_GATES=1`을 둘 때만 돌며, main 전용 job `galerkin-order-gates`가 main push와 수동 dispatch에서 필수 검사 `tests` 안에서 돌리고, pull request CI는 더 거친 세 단계만 돌림)
+  - **원인:** "P1 사면체의 절점 최대 오차가 아직 점근 차수에 이르기 전입니다."
+  - **다음 조치:** 문서에 없음
+  - **영향:** 열전도의 표면 복사: 확립되지 않음: "**차수 1.35, 1.56, 1.66: 등록했으나 미달**"
+- **항목** ([열전도율 모델과 함께 쓰는 과도 3D](../packages/galerkin/thermal_radiation.md#열전도율-모델과-함께-쓰는-과도-3d)): B2의 차수 조항은 등록했으나 미달이며 그대로 기록합니다. B2는 시간에 따라 변하는 복사 열률을 시험하지 않습니다(φ가 x1에서 값과 기울기 모두 0이라 면이 상수 유속을 봄). 그것은 B1과 B5가 시험합니다. 사후(post hoc, 결과 뒤에 판정 없이 잰 것): 상수 k, 복사 대신 같은 상수 유속, 상수 열원과 2차 해의 정상 풀이에서도 이 한 칸 두께 기둥의 절점 최대 오차는 x1 끝에서 1차입니다. 원인은 k(T)나 복사가 아니라, 등록한 세분이 단면을 한 칸으로 두어 nx가 커질수록 요소가 더 길쭉해지기 때문입니다. 모든 방향을 함께 세분하면 정상 2차 사례의 차수가 1.33, 1.56(단면 0.01 m), 1.66, 1.72(0.1 m 정육면체)로, P1 사면체의 절점 최대 오차가 아직 점근 차수에 이르기 전입니다. 등록한 재시도 B2′는 과도 사례를 같은 방식으로 세분하며, 차수가 오르지만(1.35, 1.56, 1.66) h = 1.25 mm까지 1.8 아래에 머뭅니다.
+  - **원인:** "원인은 k(T)나 복사가 아니라, 등록한 세분이 단면을 한 칸으로 두어 nx가 커질수록 요소가 더 길쭉해지기 때문입니다."
+  - **다음 조치:** "등록한 재시도 B2′는 과도 사례를 같은 방식으로 세분하며, 차수가 오르지만(1.35, 1.56, 1.66) h = 1.25 mm까지 1.8 아래에 머뭅니다."
+  - **영향:** 열전도의 표면 복사: 확립되지 않음: "B2의 차수 조항은 등록했으나 미달"
+
+### [topology_optimization.md](../packages/galerkin/topology_optimization.md)
+
+- **항목** ([검증](../packages/galerkin/topology_optimization.md#검증)): id: T4; 내용: 무작위 설계의 삼각형 12개에서 dC/dx를 중앙 차분(걸음 1e-6)과 비교; dV/dx도 같이; 임계값: ≤ 1e-6; ≤ 1e-10; 측정: 1.6e-4; 1.7e-7; 판정: **등록, 미충족**
+  - **원인:** "등록한 걸음 1e-6은 반올림이 지배하는 구간이고"
+  - **다음 조치:** "시험은 감도를 걸음 1e-3에서, 체적 기울기를 걸음 0.5에서 사후 검사로 확인합니다."
+  - **영향:** 2D 위상 최적화: 최소 순응도: 확립되지 않음: "dC/dx를 중앙 차분(걸음 1e-6)과 비교; dV/dx도 같이"
+- **항목** ([검증](../packages/galerkin/topology_optimization.md#검증)): id: T5; 내용: galerkin의 기존 미분 경로와 비교: 삼각형마다 영역 하나인 `solve_elasticity`에 JAX 영역 표로 탄성 계수를 주고 F · u의 `jax.grad`; 임계값: C ≤ 1e-12; dC/drho ≤ 1e-8; 측정: 5.7e-12; 1.9e-11; 판정: **순응도 부분 등록, 미충족**; 감도 충족
+  - **원인:** "T5 순응도 차(5.7e-12)는 scikit-fem과의 일치(5.1e-12)와 같은 크기이며"
+  - **다음 조치:** "시험은 사후 상한 1e-10으로 잡습니다."
+  - **영향:** 2D 위상 최적화: 최소 순응도: 확립되지 않음: "C ≤ 1e-12; dC/drho ≤ 1e-8; 측정: 5.7e-12"
+- **항목** ([검증](../packages/galerkin/topology_optimization.md#검증)): id: T9; 내용: 같은 문제: 300번 안에 설계 변화 ≤ 1e-2로 수렴; 임계값: 두 메시; 측정: 60 × 20: 244번; 120 × 40: 300번에서 미수렴; 판정: **등록, 미충족**(세밀 메시)
+  - **원인:** 문서에 없음
+  - **다음 조치:** 문서에 없음
+  - **영향:** 2D 위상 최적화: 최소 순응도: 확립되지 않음: "120 × 40: 300번에서 미수렴"
+- **항목** ([한계](../packages/galerkin/topology_optimization.md#한계)): - 고정 이동 한계의 최적성 기준 갱신은 순응도가 더 줄지 않는데도 회색 영역에서 설계가 진동할 수 있습니다 (120 × 40 보에서 T9 미충족). `iteration_limit`을 올리거나 `relative_tolerance`를 느슨하게 하고, 수렴은 `compliance_per_depth`로도 판단하십시오.
+  - **원인:** "고정 이동 한계의 최적성 기준 갱신은 순응도가 더 줄지 않는데도 회색 영역에서 설계가 진동할 수 있습니다"
+  - **다음 조치:** "`iteration_limit`을 올리거나 `relative_tolerance`를 느슨하게 하고, 수렴은 `compliance_per_depth`로도 판단하십시오."
+  - **영향:** 2D 위상 최적화: 최소 순응도: 확립되지 않음: "120 × 40 보에서 T9 미충족"
+
+### [transient_navier_stokes3d.md](../packages/galerkin/transient_navier_stokes3d.md)
+
+- **항목** ([검증](../packages/galerkin/transient_navier_stokes3d.md#검증)): 사례: 충격 출발 매끈한 덮개 공동, Re 100, 단위 정육면체 `n = 4`, `0.05` 간격 20단계, 독립 scikit-fem 풀이와 비교; 기준: `t = 1`의 속도·꼭짓점 압력이 `1e-10` 안; 측정: 등록 미충족: 대류항을 덜 적분한 첫 독립 실행과 `4.3e-4` / `1.0e-3`. 사후: 같은 도구를 정확한 규칙으로 다시 돌린 값과 `4.0e-14` / `3.8e-14`
+  - **원인:** "대류항을 덜 적분한 첫 독립 실행"
+  - **다음 조치:** "사후: 같은 도구를 정확한 규칙으로 다시 돌린 값과 `4.0e-14` / `3.8e-14`"
+  - **영향:** 3D 과도 Navier–Stokes 유동(Taylor–Hood 사면체, BDF2): 확립되지 않음: "`t = 1`의 속도·꼭짓점 압력이 `1e-10` 안"
+- **항목** ([반복 풀이(GMRES)](../packages/galerkin/transient_navier_stokes3d.md#반복-풀이gmres)): 검사: T1 직접 풀이 대비: TB n = 4(T/8 8단계), TB n = 8(T/16 4단계), K n = 4(6단계); 기준: 모든 단계 `<= 1e-10`; 모든 시각의 속도·압력·벽 힘 최대 차이가 규모의 `1e-8` 이하; 측정: 잔차 `<= 7.6e-11`; 속도 `<= 1.1e-9`; 벽 힘 `<= 1.8e-9`; 압력: K `5.6e-10`, TB에서 **등록, 미충족**: `1.2e-8`(n = 4), `1.7e-8`(n = 8)
+  - **원인:** "정확한 선형 풀이의 직접 경로는 같은 단계에서 약 `1e-16`에 닿고, 비정밀 풀이의 GMRES 경로는 약 `2e-11 … 8e-11`에서 멈춥니다."
+  - **다음 조치:** "시험은 충족한 조항을 확인하고 회귀를 막으려 압력 차이를 `1e-7`로 묶습니다."
+  - **영향:** 3D 과도 Navier–Stokes 유동(Taylor–Hood 사면체, BDF2): 확립되지 않음: "TB에서 **등록, 미충족**: `1.2e-8`(n = 4), `1.7e-8`(n = 8)"
+
+### [vibroacoustics3d.md](../packages/galerkin/vibroacoustics3d.md)
+
+- **항목** ([검증](../packages/galerkin/vibroacoustics3d.md#검증)): 기준: V1, P1; 참조: ; 문턱: 차수(48 → 96) ≥ 1.8; 결과: **미충족**: 무반사 1.04 / 1.26, 강체 1.29 / 1.15
+  - **원인:** "[3D 음향](../packages/galerkin/acoustics3d.md)이 자기 관에서 이미 진단한 단면 오차이므로 연성이 원인이 아닙니다."
+  - **다음 조치:** 문서에 없음
+  - **영향:** 시간 조화 3D 음향–구조 연성: 확립되지 않음: "차수(48 → 96) ≥ 1.8; 결과: **미충족**: 무반사 1.04 / 1.26, 강체 1.29 / 1.15"
+- **항목** ([검증](../packages/galerkin/vibroacoustics3d.md#검증)): 기준: V1, P2; 참조: ; 문턱: e(96) ≤ 1e-4, 차수 ≥ 2.7; 결과: **미충족**: e_p 1.46e-4, 1.40e-4; 차수 2.09 / 2.14, 1.90 / 2.12
+  - **원인:** "[3D 음향](../packages/galerkin/acoustics3d.md)이 자기 관에서 이미 진단한 단면 오차이므로 연성이 원인이 아닙니다."
+  - **다음 조치:** 문서에 없음
+  - **영향:** 시간 조화 3D 음향–구조 연성: 확립되지 않음: "e(96) ≤ 1e-4, 차수 ≥ 2.7; 결과: **미충족**: e_p 1.46e-4, 1.40e-4"
+- **항목** ([검증](../packages/galerkin/vibroacoustics3d.md#검증)): 기준: V2 0.1 < r < 0.2 m 고분자 구각과 0.5 m까지 물 구각, 대칭면이 있는 1/8, 안쪽 면 자유, 바깥 p = 1 Pa, 3400 Hz; (n, m) = (2s, 4s); 참조: 반경 닫힌 해(아래); 문턱: P1: 차수(s 2 → 4) ≥ 1.7, e(4) ≤ 5e-2, 접선 ≤ 5e-2; 결과: 충족: 차수 2.12 / 2.12, e_u 4.15e-2, 접선 1.16e-2; **미충족**: e_p 5.85e-2
+  - **원인:** "곡면 접촉면에서 직선 면이 두 요소의 차수를 묶습니다."
+  - **다음 조치:** 문서에 없음
+  - **영향:** 시간 조화 3D 음향–구조 연성: 확립되지 않음: "**미충족**: e_p 5.85e-2"
+- **항목** ([검증](../packages/galerkin/vibroacoustics3d.md#검증)): 기준: V2, P2; 참조: ; 문턱: 차수(2 → 4) ≥ 1.7; s = 4에서 P1보다 작은 오차; 접선 ≤ 5e-2; 결과: 충족: u 차수 2.17, 2.76e-3 < 4.15e-2와 5.59e-3 < 5.85e-2, 접선 1.93e-3; **미충족**: p 차수 1.53
+  - **원인:** "곡면 접촉면에서 직선 면이 두 요소의 차수를 묶습니다."
+  - **다음 조치:** 문서에 없음
+  - **영향:** 시간 조화 3D 음향–구조 연성: 확립되지 않음: "**미충족**: p 차수 1.53"
+
+### [viscoelastic.md](../packages/galerkin/viscoelastic.md)
+
+- **항목** ([검증](../packages/galerkin/viscoelastic.md#검증)): - **V10은 등록했으나 미충족입니다.** 크리프 변형률은 장기값에 이르지만 마지막 걸음들에서 약 1e-18씩 오르내립니다. 이는 반올림이며 상대 4.6e-16입니다. 기준은 단조를 요구했습니다. 시험은 장기값 부분을 단언하고 단조성은 측정만 합니다.
+  - **원인:** "이는 반올림이며 상대 4.6e-16입니다."
+  - **다음 조치:** 문서에 없음
+  - **영향:** 선형 사면체의 선형 점탄성 (비공개): 확립되지 않음: "**V10은 등록했으나 미충족입니다.**"
+- **항목** ([이층 휨 (검증)](../packages/galerkin/viscoelastic.md#이층-휨-검증)): 기준: W1; 확인: 탄성 판(유리·이완 몰드)을 10×10×4, 20×20×8, 40×40×16 메시에서 적층 이론과 비교; 측정: 오차 0.284, 0.089, 0.022(유리), 0.452, 0.180, 0.066(이완); Richardson 0.0119, 0.0169; 등록: 단조 감소; 가장 고운 메시 ≤ 5e-2; Richardson ≤ 1e-2: **미충족**
+  - **원인:** "P1 오차는 메시에 따라 줄지만 이 메시들에서는 아직 점근 영역 전이며"
+  - **다음 조치:** 문서에 없음
+  - **영향:** 선형 사면체의 선형 점탄성 (비공개): 확립되지 않음: "Richardson 0.0119, 0.0169; 등록: 단조 감소; 가장 고운 메시 ≤ 5e-2; Richardson ≤ 1e-2: **미충족**"
+- **항목** ([이층 휨 (검증)](../packages/galerkin/viscoelastic.md#이층-휨-검증)): 기준: W2; 확인: 398 K로 냉각 계단 뒤 이완, 20×20×8; 측정: 봉투 0.185에 대해 0.207; 모양 0.032; 등록: ≤ 봉투; 모양 ≤ 1e-2: **미충족**
+  - **원인:** "잠긴 굽힘이 판의 이완 시간 척도를 정하는 강성비를 왜곡하므로, 과도 응답이 두 탄성 끝 상태의 봉투를 벗어납니다."
+  - **다음 조치:** 문서에 없음
+  - **영향:** 선형 사면체의 선형 점탄성 (비공개): 확립되지 않음: "봉투 0.185에 대해 0.207; 모양 0.032; 등록: ≤ 봉투; 모양 ≤ 1e-2: **미충족**"
+- **항목** ([이층 휨 (검증)](../packages/galerkin/viscoelastic.md#이층-휨-검증)): - **W1과 W2는 등록했으나 미충족입니다.** 그 수치는 측정해 보고하며 단언하지 않습니다.
+  - **원인:** "P1 오차는 메시에 따라 줄지만 이 메시들에서는 아직 점근 영역 전이며"
+  - **다음 조치:** 문서에 없음
+  - **영향:** 선형 사면체의 선형 점탄성 (비공개): 확립되지 않음: "**W1과 W2는 등록했으나 미충족입니다.**"
+
+### [weak_form.md](../packages/galerkin/weak_form.md)
+
+- **항목** ([검증](../packages/galerkin/weak_form.md#검증)): C6; 기준: 2D P2 탄성(2 x 0.5 외팔보, 8 x 3 셀)과 `element_order=2` 비교; 등록한 한계: rel ≤ 1e-12; 측정값: **등록, 미충족: 1.02e-11**
+  - **원인:** "하중이 있을 때의 차이는 외팔보의 조건수가 키운 반올림 오차입니다."
+  - **다음 조치:** "사후 테스트가 차이를 4 eps cond(K_ff)로 제한합니다."
+  - **영향:** 약형식으로 쓰는 사용자 정의 PDE: 확립되지 않음: "rel ≤ 1e-12; 측정값: **등록, 미충족: 1.02e-11**"
+- **항목** ([검증](../packages/galerkin/weak_form.md#검증)): C11; 기준: 3D 탄성 P1, n = 2, 4, 8; 등록한 한계: L2 ≥ 1.85, H1 ≥ 0.9; 측정값: **등록, 미충족: L2 1.61**(H1 0.99)
+  - **원인:** "n = 2, 4, 8 메시는 성깁니다."
+  - **다음 조치:** "slow 테스트가 그 메시에서 등록한 한계를 확인합니다."
+  - **영향:** 약형식으로 쓰는 사용자 정의 PDE: 확립되지 않음: "L2 ≥ 1.85, H1 ≥ 0.9; 측정값: **등록, 미충족: L2 1.61**(H1 0.99)"
+
+## galerkin-refsol
+
+### [elasticity3d.md](../packages/galerkin-refsol/elasticity3d.md)
+
+- **항목** ([자체 검사](../packages/galerkin-refsol/elasticity3d.md#자체-검사)): 1. double 장 값, double 규칙: 2.06e-15 P(반지름 1), 2.16e-15 P(반지름 1e-3)로 미달. double 장 값의 반올림이며, 점을 1 ulp 옮기면 합이 3.7e-16 P, 5.5e-16 P 바뀝니다.
+  - **원인:** "double 장 값의 반올림이며"
+  - **다음 조치:** "3. 결과를 본 뒤: 등록대로 50자리 장 값, 50자리 규칙."
+  - **영향:** refsol.elasticity3d — 3D 선형 탄성 닫힌 꼴: 확립되지 않음: "2.06e-15 P(반지름 1), 2.16e-15 P(반지름 1e-3)로 미달"
+- **항목** ([자체 검사](../packages/galerkin-refsol/elasticity3d.md#자체-검사)): 2. 결과를 본 뒤: 50자리 장 값, double 규칙: 1.227e-15 P, |합 + P e_z| = 1.686e-15 P로 여전히 미달. double 마디와 가중치가 이 바닥을 정합니다.
+  - **원인:** "double 마디와 가중치가 이 바닥을 정합니다."
+  - **다음 조치:** "3. 결과를 본 뒤: 등록대로 50자리 장 값, 50자리 규칙."
+  - **영향:** refsol.elasticity3d — 3D 선형 탄성 닫힌 꼴: 확립되지 않음: "1.227e-15 P, |합 + P e_z| = 1.686e-15 P로 여전히 미달"
+
+### [permanent_magnet_3d.md](../packages/galerkin-refsol/permanent_magnet_3d.md)
+
+- **항목** ([직육면체 검사](../packages/galerkin-refsol/permanent_magnet_3d.md#직육면체-검사)): 모서리를 배정밀도로 더한 첫 구현은 K1과 K5(a)(b)가 미달이었고(1.07e-11, 1.9e-12, 2.2e-12, 기준 1e-13), K3는 그 구적 규칙으로 판정 불가였습니다. 그 기록은 그대로 둡니다.
+  - **원인:** "모서리를 배정밀도로 더한 첫 구현은 K1과 K5(a)(b)가 미달이었고"
+  - **다음 조치:** "그다음 모서리 합을 mpmath 32자리로 옮겼고, 기준은 바꾸지 않았습니다."
+  - **영향:** refsol.permanent_magnet_3d — 3D 영구 자석 장·힘·토크 닫힌 꼴: 확립되지 않음: "K1과 K5(a)(b)가 미달이었고(1.07e-11, 1.9e-12, 2.2e-12, 기준 1e-13), K3는 그 구적 규칙으로 판정 불가였습니다"
+- **항목** ([원통 검사](../packages/galerkin-refsol/permanent_magnet_3d.md#원통-검사)): 검사: M2: rho ≤ 1e-3 a에서 축 급수(B_z는 rho², B_rho는 rho³까지); 측정: B_z 5.7e-13, B_rho 1.9e-12: 미달(보고); 문턱: 1e-13, 1e-12
+  - **원인:** "그곳에서는 검사가 버린 급수 첫 항이 같은 크기(5.0e-13)이고"
+  - **다음 조치:** "두 검사는 등록한 재시도를 한 번 했습니다."
+  - **영향:** refsol.permanent_magnet_3d — 3D 영구 자석 장·힘·토크 닫힌 꼴: 확립되지 않음: "B_z 5.7e-13, B_rho 1.9e-12: 미달(보고)"
+- **항목** ([원통 검사](../packages/galerkin-refsol/permanent_magnet_3d.md#원통-검사)): 검사: M4: 면 점에서 H × n 연속; 측정: 36.2: 미달(보고); 문턱: 1e-12
+  - **원인:** "배정밀도로 만든 옆면 점은 면에서 약 7e-21 m 떨어져 있는데, 두 쪽을 1e-32 m 간격으로 계산했습니다."
+  - **다음 조치:** "두 검사는 등록한 재시도를 한 번 했습니다."
+  - **영향:** refsol.permanent_magnet_3d — 3D 영구 자석 장·힘·토크 닫힌 꼴: 확립되지 않음: "면 점에서 H × n 연속; 측정: 36.2: 미달(보고)"
+- **항목** ([원통 검사](../packages/galerkin-refsol/permanent_magnet_3d.md#원통-검사)): 미달 둘은 등록한 그대로 둡니다.
+  - **원인:** 문서에 없음
+  - **다음 조치:** "두 검사는 등록한 재시도를 한 번 했습니다."
+  - **영향:** refsol.permanent_magnet_3d — 3D 영구 자석 장·힘·토크 닫힌 꼴: 확립되지 않음: "미달 둘은 등록한 그대로 둡니다."
+- **항목** ([원통 검사](../packages/galerkin-refsol/permanent_magnet_3d.md#원통-검사)): - M2는 rho = 1e-3 a에서만 미달입니다. 그곳에서는 검사가 버린 급수 첫 항이 같은 크기(5.0e-13)이고, rho ≤ 1e-4 a에서는 차가 약 1e-16입니다.
+  - **원인:** "그곳에서는 검사가 버린 급수 첫 항이 같은 크기(5.0e-13)이고"
+  - **다음 조치:** "두 검사는 등록한 재시도를 한 번 했습니다."
+  - **영향:** refsol.permanent_magnet_3d — 3D 영구 자석 장·힘·토크 닫힌 꼴: 확립되지 않음: "M2는 rho = 1e-3 a에서만 미달입니다."
+- **항목** ([원통 검사](../packages/galerkin-refsol/permanent_magnet_3d.md#원통-검사)): - H × n 미달은 시험에서 생겼습니다. 배정밀도로 만든 옆면 점은 면에서 약 7e-21 m 떨어져 있는데, 두 쪽을 1e-32 m 간격으로 계산했습니다. 50자리로 옆면 바로 위에서 계산한 B_z의 점프는 10자리까지 B_r입니다.
+  - **원인:** "배정밀도로 만든 옆면 점은 면에서 약 7e-21 m 떨어져 있는데, 두 쪽을 1e-32 m 간격으로 계산했습니다."
+  - **다음 조치:** "두 검사는 등록한 재시도를 한 번 했습니다."
+  - **영향:** refsol.permanent_magnet_3d — 3D 영구 자석 장·힘·토크 닫힌 꼴: 확립되지 않음: "H × n 미달은 시험에서 생겼습니다."
+
+### [view_factors_2d.md](../packages/galerkin-refsol/view_factors_2d.md)
+
+- **항목** ([자체 점검](../packages/galerkin-refsol/view_factors_2d.md#자체-점검)): - **작은 원판(실측, 등록 판정 미달):** 등록한 판정 "a를 반으로 줄이면 자유 평판과의 차도 반 이하"는 미달입니다. 실측 비는 0.5105와 0.5052입니다. 막힌 측도가 a에 대해 오목하기 때문입니다. 추가 검사로 1차 항 `a 2 atan(w/h)/w`를 확인했습니다. 그 상대 보정은 a와 함께 반으로 줄어듭니다(0.040, 0.020, 0.010).
+  - **원인:** "막힌 측도가 a에 대해 오목하기 때문입니다."
+  - **다음 조치:** "추가 검사로 1차 항 `a 2 atan(w/h)/w`를 확인했습니다."
+  - **영향:** refsol.view_factors_2d — 2D 시야 인자 닫힌 꼴: 확립되지 않음: "등록한 판정 "a를 반으로 줄이면 자유 평판과의 차도 반 이하"는 미달입니다."
 
 ## simcase
 
-### [em_axisymmetric.md](../../../../packages/simcase/em_axisymmetric.md) · [한국어판](../packages/simcase/em_axisymmetric.md)
+### [em_axisymmetric.md](../packages/simcase/em_axisymmetric.md)
 
-- [Measured](../../../../packages/simcase/em_axisymmetric.md#measured), 행 178: Check: D2 unchanged; Measured: `slot_table.json` keeps every earlier line in order, its header's kinds map gains the two kinds (the registered wording, "only added lines", is not met for the header line); the 35 earlier examples, run with `python -m simcase run` on the base and on this change: the same output files (the two new examples add theirs); every file identical after removing wall times and the output path; byte for byte, every file is identical except those that also differ between two runs of the base, and two `log.txt` files (`hadley_rib`, `vector_slab`) whose only difference is a wall time that two base runs happened to print alike (registered, not met in letter for those two files)
+- **항목** ([측정](../packages/simcase/em_axisymmetric.md#측정)): 검사: D2 불변; 측정: `slot_table.json`은 이전 줄을 순서대로 모두 지키고, 머리글의 kinds 표에 두 종류가 더해짐(등록 문구 "줄 추가만"은 머리글 줄에서 충족하지 못함). 이전 예제 35개를 기준과 이 변경에서 `python -m simcase run`으로 돌림: 출력 파일 목록이 같음(새 예제 둘이 제 파일을 더함). 벽시계 시간과 출력 경로를 빼면 모든 파일이 같음. 바이트 단위로는 기준을 두 번 돌려도 달라지는 파일과, 벽시계 시간만 다르고 기준 두 번에서는 우연히 같게 찍힌 `log.txt` 두 개(`hadley_rib`, `vector_slab`)를 빼고 모두 같음(이 두 파일에서 등록 문구는 충족하지 못함)
+  - **원인:** "머리글의 kinds 표에 두 종류가 더해짐(등록 문구 "줄 추가만"은 머리글 줄에서 충족하지 못함)"
+  - **다음 조치:** 문서에 없음
+  - **영향:** 축대칭 전자기 문서(`em.eddy_current_axisymmetric`, `em.tm0_axisymmetric`): 확립되지 않음: "등록 문구 "줄 추가만"은 머리글 줄에서 충족하지 못함"
 
-### [joule_steady3d.md](../../../../packages/simcase/joule_steady3d.md) · [한국어판](../packages/simcase/joule_steady3d.md)
+### [joule_steady3d.md](../packages/simcase/joule_steady3d.md)
 
-- [Temperature-dependent conductivity](../../../../packages/simcase/joule_steady3d.md#temperature-dependent-conductivity), 행 166: Gate: G-K1 meshloom route (a box); Threshold: as G-K1; Measured: 8.6e-4; orders 1.49, 1.91; **registered, not met: 1.49 < 1.8** (first order; not asserted)
-- [Temperature-dependent conductivity](../../../../packages/simcase/joule_steady3d.md#temperature-dependent-conductivity), 행 167: Gate: G-K2 meshloom route; Threshold: as G-K2; Measured: 9.0e-5; orders 1.32, 1.81; **registered, not met: 1.32 < 1.8** (first order; not asserted)
-- [Temperature-dependent conductivity](../../../../packages/simcase/joule_steady3d.md#temperature-dependent-conductivity), 행 168: Gate: G-K3 a 4 × 4 × 2 mm block with a void hole, h = 0.5, 0.25 mm; Threshold: decreasing; ≤ 5e-3 θ_max at 0.25 mm; Measured: 1.6e-2, 6.92e-3; **registered, not met: 6.92e-3 > 5e-3** (not asserted)
-- [Temperature-dependent conductivity](../../../../packages/simcase/joule_steady3d.md#temperature-dependent-conductivity), 행 170: Gate: G-α0 α = 0 against constant σ; Threshold: V and T ≤ 1e-12; ≤ 2 iterations; Measured: equal exactly; 32 Picard iterations (relaxation 0.5); values passed; **registered, not met: 32 > 2 iterations** (Picard; not asserted)
+- **항목** ([온도 의존 전도도](../packages/simcase/joule_steady3d.md#온도-의존-전도도)): 관문: G-K1 meshloom 경로(상자); 기준: G-K1과 같음; 측정: 8.6e-4; 차수 1.49, 1.91; **등록 미달(registered, not met): 1.49 < 1.8**(첫 차수; 단언하지 않음)
+  - **원인:** "meshloom 경로의 첫 쌍(1 mm 단면에 h = 1.25 mm)은 점근 전으로 보입니다(추측)."
+  - **다음 조치:** 문서에 없음
+  - **영향:** 3D 구성 요소의 정상 Joule 가열(`joule.steady3d`): 확립되지 않음: "차수 1.49, 1.91; **등록 미달(registered, not met): 1.49 < 1.8**"
+- **항목** ([온도 의존 전도도](../packages/simcase/joule_steady3d.md#온도-의존-전도도)): 관문: G-K2 meshloom 경로; 기준: G-K2와 같음; 측정: 9.0e-5; 차수 1.32, 1.81; **등록 미달(registered, not met): 1.32 < 1.8**(첫 차수; 단언하지 않음)
+  - **원인:** "meshloom 경로의 첫 쌍(1 mm 단면에 h = 1.25 mm)은 점근 전으로 보입니다(추측)."
+  - **다음 조치:** 문서에 없음
+  - **영향:** 3D 구성 요소의 정상 Joule 가열(`joule.steady3d`): 확립되지 않음: "차수 1.32, 1.81; **등록 미달(registered, not met): 1.32 < 1.8**"
+- **항목** ([온도 의존 전도도](../packages/simcase/joule_steady3d.md#온도-의존-전도도)): 관문: G-K3 void 구멍이 있는 4 × 4 × 2 mm 블록, h = 0.5, 0.25 mm; 기준: 감소; 0.25 mm에서 ≤ 5e-3 θ_max; 측정: 1.6e-2, 6.92e-3; **등록 미달(registered, not met): 6.92e-3 > 5e-3**(단언하지 않음)
+  - **원인:** 문서에 없음
+  - **다음 조치:** 문서에 없음
+  - **영향:** 3D 구성 요소의 정상 Joule 가열(`joule.steady3d`): 확립되지 않음: "**등록 미달(registered, not met): 6.92e-3 > 5e-3**"
+- **항목** ([온도 의존 전도도](../packages/simcase/joule_steady3d.md#온도-의존-전도도)): 관문: G-α0 α = 0을 상수 σ와 비교; 기준: V와 T ≤ 1e-12; 반복 ≤ 2; 측정: 정확히 같음; Picard 반복 32(완화 0.5); 값 통과; **등록 미달(registered, not met): 반복 32 > 2**(Picard; 단언하지 않음)
+  - **원인:** "0.5에서는 반복마다 시작의 50 K 결함이 반으로만 줆"
+  - **다음 조치:** 문서에 없음
+  - **영향:** 3D 구성 요소의 정상 Joule 가열(`joule.steady3d`): 확립되지 않음: "**등록 미달(registered, not met): 반복 32 > 2**"
+- **항목** ([온도 의존 전도도](../packages/simcase/joule_steady3d.md#온도-의존-전도도)): **Newton**(위 Picard 결과를 본 뒤 2026-12-07 사전 등록; `tests/simcase/test_joule_steady3d_newton.py`와 [엔진 시험](../packages/galerkin/steady_joule_heat3d.md#검증)). Newton은 같은 이산 방정식을 풀므로 정확도는 일치 관문을 통해 Picard 결과를 물려받습니다. 위 판정도 그대로이며, Picard에서 미달인 관문은 Newton에서도 미달입니다.
+  - **원인:** "Newton은 같은 이산 방정식을 풀므로 정확도는 일치 관문을 통해 Picard 결과를 물려받습니다."
+  - **다음 조치:** 문서에 없음
+  - **영향:** 3D 구성 요소의 정상 Joule 가열(`joule.steady3d`): 확립되지 않음: "Picard에서 미달인 관문은 Newton에서도 미달입니다."
 
-### [mechanics2d.md](../../../../packages/simcase/mechanics2d.md) · [한국어판](../packages/simcase/mechanics2d.md)
+### [mechanics2d.md](../packages/simcase/mechanics2d.md)
 
-- [Validation of the crack-tip values](../../../../packages/simcase/mechanics2d.md#validation-of-the-crack-tip-values), 행 295: Gate: F1, a/b = 0.25; Criterion: the same; Measured: **registered, not met**: −1.59 % (strain), −1.61 % (stress); n = 32, 64, 128 give −4.7 %, −2.65 %, −1.59 %, converging at about first order
+- **항목** ([균열 끝 값 검증](../packages/simcase/mechanics2d.md#균열-끝-값-검증)): 관문: F1, a/b = 0.25; 기준: 같음; 측정: **등록, 미충족**: −1.59 %(변형), −1.61 %(응력); n = 32, 64, 128에서 −4.7 %, −2.65 %, −1.59 %, 대략 1차 수렴
+  - **원인:** "균일 격자가 정확도를 제한한다"
+  - **다음 조치:** "1 %에는 a/100 안팎 이하의 간격이 필요하다."
+  - **영향:** 선형탄성·열탄성 문서: 확립되지 않음: "**등록, 미충족**: −1.59 %(변형), −1.61 %(응력)"
 
-### [mechanics_buckling3d.md](../../../../packages/simcase/mechanics_buckling3d.md) · [한국어판](../packages/simcase/mechanics_buckling3d.md)
+### [mechanics_buckling3d.md](../packages/simcase/mechanics_buckling3d.md)
 
-- [Validation](../../../../packages/simcase/mechanics_buckling3d.md#validation), 행 180: Each injected fault was checked against these gates: the rise doubled before the engine (caught by BT2 and BT4), ten-node buckling given the vertex temperatures only (BT4), ten-node supports on the vertices only (BT1, BT2, BT4, BT5). **The mechanical loads dropped when a thermal prestress is given failed none of them** (registered, not met: no registered gate combines the two). A check added after that result (post hoc) runs the BT4 column with a 1 K rise and a body force of −1e7 N/m³ along z together against scikit-fem: within 1.5e-10 (P1) and 8.0e-11 (P2), and it catches that fault.
+- **항목** ([검증](../packages/simcase/mechanics_buckling3d.md#검증)): 주입한 결함마다 이 판정에 대어 보았습니다: 엔진 앞에서 상승 두 배(BT2와 BT4가 잡음), 10절점 좌굴에 꼭짓점 온도만 줌(BT4), 10절점 지지를 꼭짓점에만(BT1, BT2, BT4, BT5). **열 예응력을 주면 기계 하중을 버리는 결함은 어느 판정도 잡지 못했습니다**(등록, 미달: 둘을 함께 쓰는 등록 판정이 없음). 그 결과 뒤에 더한 검사(사후)는 BT4 기둥에 1 K 상승과 z 방향 체적력 −1e7 N/m³를 함께 주어 scikit-fem과 비교합니다: P1 1.5e-10, P2 8.0e-11 안이며 그 결함을 잡습니다.
+  - **원인:** "둘을 함께 쓰는 등록 판정이 없음"
+  - **다음 조치:** "그 결과 뒤에 더한 검사(사후)는 BT4 기둥에 1 K 상승과 z 방향 체적력 −1e7 N/m³를 함께 주어 scikit-fem과 비교합니다"
+  - **영향:** 지지된 3D 구성 요소의 선형 좌굴(`mechanics.buckling3d`): 확립되지 않음: "**열 예응력을 주면 기계 하중을 버리는 결함은 어느 판정도 잡지 못했습니다**"
 
-### [mechanics_thermoelastic3d.md](../../../../packages/simcase/mechanics_thermoelastic3d.md) · [한국어판](../packages/simcase/mechanics_thermoelastic3d.md)
+### [mechanics_thermoelastic3d.md](../packages/simcase/mechanics_thermoelastic3d.md)
 
-- [Ten-node tetrahedra (element_order 2)](../../../../packages/simcase/mechanics_thermoelastic3d.md#ten-node-tetrahedra-element_order-2), 행 442: Gate: slope e_σ ≥ 1.7; Measured: L1 2.08 (extrude), **1.54 (meshloom, not met)**; L3 2.08, 2.35
-- [Ten-node tetrahedra (element_order 2)](../../../../packages/simcase/mechanics_thermoelastic3d.md#ten-node-tetrahedra-element_order-2), 행 443: Gate: e_u(0.25 mm) ≤ 1e-3; Measured: L1 1.4e-5, 2.2e-5; **L3 1.49e-3, 2.05e-3 (not met)**
-- [Ten-node tetrahedra (element_order 2)](../../../../packages/simcase/mechanics_thermoelastic3d.md#ten-node-tetrahedra-element_order-2), 행 444: Gate: slope e_u ≥ 2.5; Measured: L1 2.91, **2.26 (meshloom, not met)**; L3 2.94, 2.76
-- [Ten-node tetrahedra (element_order 2)](../../../../packages/simcase/mechanics_thermoelastic3d.md#ten-node-tetrahedra-element_order-2), 행 446: Check: TQ2 and TQ3, P1; Gate: slope e_σ ≥ 0.8; Measured: L1 0.97, **0.72 (meshloom, not met)**; L3 **0.75 (extrude, not met)**, 0.98
-- [Ten-node tetrahedra (element_order 2)](../../../../packages/simcase/mechanics_thermoelastic3d.md#ten-node-tetrahedra-element_order-2), 행 447: Gate: slope e_u ≥ 1.7; Measured: L1 2.02, **1.62 (meshloom, not met)**; L3 1.78, 1.84
+- **항목** ([10절점 사면체(element_order 2)](../packages/simcase/mechanics_thermoelastic3d.md#10절점-사면체element_order-2)): 검사: ; 기준: e_σ 기울기 ≥ 1.7; 측정: L1 2.08(extrude), **1.54(meshloom, 미충족)**; L3 2.08, 2.35
+  - **원인:** "meshloom 경로는 크기 사이에서 사면체를 반으로 나누지 않습니다"
+  - **다음 조치:** 문서에 없음
+  - **영향:** 3D 구성 요소의 정상 열 후 열응력(`mechanics.thermoelastic3d`): 확립되지 않음: "e_σ 기울기 ≥ 1.7; 측정: L1 2.08(extrude), **1.54(meshloom, 미충족)**"
+- **항목** ([10절점 사면체(element_order 2)](../packages/simcase/mechanics_thermoelastic3d.md#10절점-사면체element_order-2)): 검사: ; 기준: e_u(0.25 mm) ≤ 1e-3; 측정: L1 1.4e-5, 2.2e-5; **L3 1.49e-3, 2.05e-3(미충족)**
+  - **원인:** "L3에서는 단단한 구리와 규소가 무른 가운데 층 위에 있습니다."
+  - **다음 조치:** 문서에 없음
+  - **영향:** 3D 구성 요소의 정상 열 후 열응력(`mechanics.thermoelastic3d`): 확립되지 않음: "e_u(0.25 mm) ≤ 1e-3; 측정: L1 1.4e-5, 2.2e-5; **L3 1.49e-3, 2.05e-3(미충족)**"
+- **항목** ([10절점 사면체(element_order 2)](../packages/simcase/mechanics_thermoelastic3d.md#10절점-사면체element_order-2)): 검사: ; 기준: e_u 기울기 ≥ 2.5; 측정: L1 2.91, **2.26(meshloom, 미충족)**; L3 2.94, 2.76
+  - **원인:** "meshloom 경로는 크기 사이에서 사면체를 반으로 나누지 않습니다"
+  - **다음 조치:** 문서에 없음
+  - **영향:** 3D 구성 요소의 정상 열 후 열응력(`mechanics.thermoelastic3d`): 확립되지 않음: "e_u 기울기 ≥ 2.5; 측정: L1 2.91, **2.26(meshloom, 미충족)**"
+- **항목** ([10절점 사면체(element_order 2)](../packages/simcase/mechanics_thermoelastic3d.md#10절점-사면체element_order-2)): 검사: TQ2, TQ3, P1; 기준: e_σ 기울기 ≥ 0.8; 측정: L1 0.97, **0.72(meshloom, 미충족)**; L3 **0.75(extrude, 미충족)**, 0.98
+  - **원인:** "meshloom 경로는 크기 사이에서 사면체를 반으로 나누지 않습니다"
+  - **다음 조치:** 문서에 없음
+  - **영향:** 3D 구성 요소의 정상 열 후 열응력(`mechanics.thermoelastic3d`): 확립되지 않음: "e_σ 기울기 ≥ 0.8; 측정: L1 0.97, **0.72(meshloom, 미충족)**; L3 **0.75(extrude, 미충족)**"
+- **항목** ([10절점 사면체(element_order 2)](../packages/simcase/mechanics_thermoelastic3d.md#10절점-사면체element_order-2)): 검사: ; 기준: e_u 기울기 ≥ 1.7; 측정: L1 2.02, **1.62(meshloom, 미충족)**; L3 1.78, 1.84
+  - **원인:** "meshloom 경로는 크기 사이에서 사면체를 반으로 나누지 않습니다"
+  - **다음 조치:** 문서에 없음
+  - **영향:** 3D 구성 요소의 정상 열 후 열응력(`mechanics.thermoelastic3d`): 확립되지 않음: "e_u 기울기 ≥ 1.7; 측정: L1 2.02, **1.62(meshloom, 미충족)**"
 
-### [mechanics_transient_thermoelastic3d.md](../../../../packages/simcase/mechanics_transient_thermoelastic3d.md) · [한국어판](../packages/simcase/mechanics_transient_thermoelastic3d.md)
+### [mechanics_transient_thermoelastic3d.md](../packages/simcase/mechanics_transient_thermoelastic3d.md)
 
-- [Validation](../../../../packages/simcase/mechanics_transient_thermoelastic3d.md#validation), 행 126: Check: TT2: dt τ/20 … τ/160 at 0.2τ, extrude route; Gate: slope of e_T ≥ 0.8; slope of e_σ ≥ 0.8; Measured: e_T 0.96; **e_σ 0.26, registered, not met**
-- [Validation](../../../../packages/simcase/mechanics_transient_thermoelastic3d.md#validation), 행 129: Check: TT4: scikit-fem 12.0.2 P1 with its own backward Euler, then elasticity at every time, same mesh (card 1, case T); Gate: T, u, σ, reactions per time ≤ 1e-9; Measured: case T ≤ 1.1e-13; **card 1 1.0, registered, not met** (see below); post hoc ≤ 6.0e-13
+- **항목** ([검증](../packages/simcase/mechanics_transient_thermoelastic3d.md#검증)): 검사: TT2: 0.2τ에서 dt τ/20 … τ/160, extrude 경로; 기준: e_T 기울기 ≥ 0.8; e_σ 기울기 ≥ 0.8; 측정: e_T 0.96; **e_σ 0.26, 등록 기준 미충족**
+  - **원인:** "h = 0.25 mm에서는 선형 사면체의 공간 오차(τ에서 3.0e-2)가 시간 오차보다 커서 닫힌 해에 대해 잰 기울기가 평탄해집니다."
+  - **다음 조치:** 문서에 없음
+  - **영향:** 3D 구성 요소의 과도 열 후 시각마다의 열응력(`mechanics.transient_thermoelastic3d`): 확립되지 않음: "e_σ 기울기 ≥ 0.8; 측정: e_T 0.96; **e_σ 0.26, 등록 기준 미충족**"
+- **항목** ([검증](../packages/simcase/mechanics_transient_thermoelastic3d.md#검증)): 검사: TT4: scikit-fem 12.0.2 P1, 자체 후방 Euler 뒤 시각마다 탄성, 같은 메시(card 1, 사례 T); 기준: 시각마다 T, u, σ, 반력 ≤ 1e-9; 측정: 사례 T ≤ 1.1e-13; **card 1 1.0, 등록 기준 미충족**(아래); 사후 ≤ 6.0e-13
+  - **원인:** "scikit-fem은 절대 온도 300 K를 풀기 때문에 2e-12 K의 반올림이 남아, 그 네 시각에서 1.0이 됩니다."
+  - **다음 조치:** "그 결과를 본 뒤 모든 시각의 참조 최대값으로 나누는 정규화를 더했습니다(사후, 기준 1e-9)."
+  - **영향:** 3D 구성 요소의 과도 열 후 시각마다의 열응력(`mechanics.transient_thermoelastic3d`): 확립되지 않음: "**card 1 1.0, 등록 기준 미충족**"
 
-### [thermal_conductivity_table.md](../../../../packages/simcase/thermal_conductivity_table.md) · [한국어판](../packages/simcase/thermal_conductivity_table.md)
+### [thermal_conductivity_table.md](../packages/simcase/thermal_conductivity_table.md)
 
-- [Validation (2026-12-15)](../../../../packages/simcase/thermal_conductivity_table.md#validation-2026-12-15), 행 107: Check: K3: a 10 mm slab, 300 K and 500 K at the ends, k = 10 (1 + 0.004 (T − 300)) W/(m K), against the Kirchhoff closed form; Result: h/2 error gate met; order gate **registered, not met** (below)
-- [Validation (2026-12-15)](../../../../packages/simcase/thermal_conductivity_table.md#validation-2026-12-15), 행 109: Check: K5: a narrow table (real input) → `E-DOMAIN` at the material; a stand-in Newton failure → the nonlinear refusal at `physics.<n>`; Result: met; the registration named `E-CONTRACT` for the Newton refusal, the existing nonlinear heat code `E-DOMAIN` is kept for consistency (**registered, not met** for the code)
-- [Validation (2026-12-15)](../../../../packages/simcase/thermal_conductivity_table.md#validation-2026-12-15), 행 120: The registered gate was error ≤ 1e-3 ΔT at h/2 (met) and order ≥ 1.8 between h and h/2 (not met: 1.07 and 0.59). The largest error is near the cold end; the order approaches 2 only below 0.5 mm (post hoc), so at these sizes the unstructured meshes are still pre-asymptotic. K1 shows that the document passes the model the engine is validated with.
-- [Validation (2026-12-15)](../../../../packages/simcase/thermal_conductivity_table.md#validation-2026-12-15), 행 134: Check: K5: a table the solve leaves (real input: the 2D example's insulation table stopping at 302 K; the 3D slab table stopping at 500 K) → `E-DOMAIN` at that material; a stand-in Newton failure, raised directly and inside the 2D step error → `E-DOMAIN` at `physics.<n>`; Result: met; code as in the steady kinds (**registered, not met** for the code)
+- **항목** ([검증(2026-12-15)](../packages/simcase/thermal_conductivity_table.md#검증2026-12-15)): 검사: K3: 10 mm 판, 양끝 300 K·500 K, k = 10 (1 + 0.004 (T − 300)) W/(m K), Kirchhoff 닫힌 해와 비교; 결과: h/2 오차 문턱 충족; 차수 문턱 **등록했으나 미충족**(아래)
+  - **원인:** "차수는 0.5 mm 아래에서야 2에 가까워지므로(사후) 이 크기의 비정렬 메시는 아직 점근 영역 전입니다."
+  - **다음 조치:** 문서에 없음
+  - **영향:** 열 문서의 온도 의존 열전도도(`temperature_table`): 확립되지 않음: "차수 문턱 **등록했으나 미충족**"
+- **항목** ([검증(2026-12-15)](../packages/simcase/thermal_conductivity_table.md#검증2026-12-15)): 검사: K5: 좁은 표(실제 입력) → 재료의 `E-DOMAIN`; 대역 Newton 실패 → `physics.<n>`의 비선형 거부; 결과: 충족; 등록은 Newton 거부를 `E-CONTRACT`로 적었으나 일관성을 위해 기존 비선형 열 코드 `E-DOMAIN`을 유지(코드는 **등록했으나 미충족**)
+  - **원인:** "일관성을 위해 기존 비선형 열 코드 `E-DOMAIN`을 유지"
+  - **다음 조치:** 문서에 없음
+  - **영향:** 열 문서의 온도 의존 열전도도(`temperature_table`): 확립되지 않음: "등록은 Newton 거부를 `E-CONTRACT`로 적었으나 일관성을 위해 기존 비선형 열 코드 `E-DOMAIN`을 유지"
+- **항목** ([검증(2026-12-15)](../packages/simcase/thermal_conductivity_table.md#검증2026-12-15)): 등록한 문턱은 h/2에서 오차 ≤ 1e-3 ΔT(충족)와 h, h/2 사이 차수 ≥ 1.8(미충족: 1.07, 0.59)입니다. 가장 큰 오차는 차가운 끝 가까이에 있고, 차수는 0.5 mm 아래에서야 2에 가까워지므로(사후) 이 크기의 비정렬 메시는 아직 점근 영역 전입니다. K1은 문서가 엔진이 검증된 그 모형을 넘긴다는 것을 보입니다.
+  - **원인:** "차수는 0.5 mm 아래에서야 2에 가까워지므로(사후) 이 크기의 비정렬 메시는 아직 점근 영역 전입니다."
+  - **다음 조치:** 문서에 없음
+  - **영향:** 열 문서의 온도 의존 열전도도(`temperature_table`): 확립되지 않음: "h, h/2 사이 차수 ≥ 1.8(미충족: 1.07, 0.59)"
+- **항목** ([검증(2026-12-15)](../packages/simcase/thermal_conductivity_table.md#검증2026-12-15)): 검사: K5: 풀이가 벗어나는 표(실제 입력: 2D 예제의 단열재 표를 302 K에서 끊음, 3D 판 표를 500 K에서 끊음) → 그 재료의 `E-DOMAIN`; 대역 Newton 실패(직접, 그리고 2D 걸음 오류 안에서) → `physics.<n>`의 `E-DOMAIN`; 결과: 충족; 코드는 정상 종류와 같음(**등록했으나 미충족**)
+  - **원인:** "일관성을 위해 기존 비선형 열 코드 `E-DOMAIN`을 유지"
+  - **다음 조치:** 문서에 없음
+  - **영향:** 열 문서의 온도 의존 열전도도(`temperature_table`): 확립되지 않음: "코드는 정상 종류와 같음(**등록했으나 미충족**)"
 
-### [thermal_enclosure_radiation.md](../../../../packages/simcase/thermal_enclosure_radiation.md) · [한국어판](../packages/simcase/thermal_enclosure_radiation.md)
+### [thermal_enclosure_radiation.md](../packages/simcase/thermal_enclosure_radiation.md)
 
-- [Validation (2026-12-15)](../../../../packages/simcase/thermal_enclosure_radiation.md#validation-2026-12-15), 행 82: Check: Per-boundary outward rate in the summary (the registered result); Result: **registered, not met**: the total only, since galerkin's rate is nodal and a node may border two listed names
+- **항목** ([검증(2026-12-15)](../packages/simcase/thermal_enclosure_radiation.md#검증2026-12-15)): 검사: 요약의 경계별 바깥 열률(등록한 결과); 결과: **등록했으나 미충족**: 합계만. galerkin 열률은 절점 값이고 한 절점이 나열 이름 둘에 걸칠 수 있음
+  - **원인:** "galerkin 열률은 절점 값이고 한 절점이 나열 이름 둘에 걸칠 수 있음"
+  - **다음 조치:** 문서에 없음
+  - **영향:** 열 문서의 면 사이 복사 교환(`enclosure_radiation`): 확립되지 않음: "요약의 경계별 바깥 열률(등록한 결과); 결과: **등록했으나 미충족**: 합계만"
 
-### [thermal_steady3d.md](../../../../packages/simcase/thermal_steady3d.md) · [한국어판](../packages/simcase/thermal_steady3d.md)
+### [thermal_steady3d.md](../packages/simcase/thermal_steady3d.md)
 
-- [Independent reference: scikit-fem on the Studio 3D cards](../../../../packages/simcase/thermal_steady3d.md#independent-reference-scikit-fem-on-the-studio-3d-cards), 행 437: Check: G1; Case: card 1 e(10 µm); Threshold: ≤ 1e-2 for q1–q4; Measured (Linux, 2026-11-29): **not met**: 3.9e-2, 4.0e-2, 1.7e-2, 3.9e-2
-- [Independent reference: scikit-fem on the Studio 3D cards](../../../../packages/simcase/thermal_steady3d.md#independent-reference-scikit-fem-on-the-studio-3d-cards), 행 438: Check: G2; Case: card 1 e(10 µm) / e(40 µm); Threshold: ≤ 0.5 for q1–q4; Measured (Linux, 2026-11-29): **not met for q3**: 0.51, 0.50, 0.73, 0.50
-- [Independent reference: scikit-fem on the Studio 3D cards](../../../../packages/simcase/thermal_steady3d.md#independent-reference-scikit-fem-on-the-studio-3d-cards), 행 456: **X2′, the oxide refined (not met).** X2′ was registered after that result and before measuring. It runs the card with `mesh.controls` `element_size` h_ox on the region `SiO2` and the feature `via`, background 40 µm, at three sizes (1.25 µm is over the estimate limit), against the same L2 reference. The gates were e(1.7 µm) ≤ 1e-2 and e(1.7 µm) ≤ 0.5 e(3.4 µm). Both failed for q1, q2 and q4; q3 passed both. X1, G3 and G4 held on all three meshes. The test was removed afterwards (2026-11-29). Measured on Linux, one core. The estimate column gives the estimate when the meshes were built and the estimate of the current estimator, which counts the graded layer beside the refined oxide (the 3.4 µm document's 134,278 below):
-- [Convection (2026-12-07)](../../../../packages/simcase/thermal_steady3d.md#convection-2026-12-07), 행 538: Check: C4; Case: source q = 1e9 W/m³ with C1's faces, T = T0 + a z − q z² / (2k); element sizes 0.25, 0.125, 0.0625 mm on a 1 × 1 mm footprint (10 × 10 mm registered, changed after running, post hoc: about 2.6 million tetrahedra at 0.0625 mm); Threshold: balance ≤ 1e-10; nodal error: when the finest exceeds 1e-10 of the rise, orders ≥ 1.8 and the finest ≤ 1e-3 of the rise; Measured: balance ≤ 3.6e-15; nodal error / rise 2.49e-2, 7.04e-3, 1.92e-3; orders 1.82, 1.87. **registered, not met: 1.92e-3 > 1e-3 of the rise**; not asserted ([limits](../../../../packages/simcase/thermal_steady3d.md#limits))
+- **항목** ([독립 참조: Studio 3D 카드의 scikit-fem 비교](../packages/simcase/thermal_steady3d.md#독립-참조-studio-3d-카드의-scikit-fem-비교)): 검사: G1; 사례: 카드 1 e(10 µm); 기준: q1–q4 모두 1e-2 이하; 측정(Linux, 2026-11-29): **미달**: 3.9e-2, 4.0e-2, 1.7e-2, 3.9e-2
+  - **원인:** "원인은 온도 상승의 약 470 K를 맡는 10 µm 산화막을 P1이 충분히 풀지 못하는 데 있습니다."
+  - **다음 조치:** "X2′는 그 결과 뒤, 측정 전에 등록했습니다."
+  - **영향:** 3D 구성 요소의 정상 열(`thermal.steady3d`): 확립되지 않음: "q1–q4 모두 1e-2 이하; 측정(Linux, 2026-11-29): **미달**: 3.9e-2, 4.0e-2, 1.7e-2, 3.9e-2"
+- **항목** ([독립 참조: Studio 3D 카드의 scikit-fem 비교](../packages/simcase/thermal_steady3d.md#독립-참조-studio-3d-카드의-scikit-fem-비교)): 검사: G2; 사례: 카드 1 e(10 µm) / e(40 µm); 기준: q1–q4 모두 0.5 이하; 측정(Linux, 2026-11-29): **q3 미달**: 0.51, 0.50, 0.73, 0.50
+  - **원인:** "원인은 온도 상승의 약 470 K를 맡는 10 µm 산화막을 P1이 충분히 풀지 못하는 데 있습니다."
+  - **다음 조치:** "X2′는 그 결과 뒤, 측정 전에 등록했습니다."
+  - **영향:** 3D 구성 요소의 정상 열(`thermal.steady3d`): 확립되지 않음: "**q3 미달**: 0.51, 0.50, 0.73, 0.50"
+- **항목** ([독립 참조: Studio 3D 카드의 scikit-fem 비교](../packages/simcase/thermal_steady3d.md#독립-참조-studio-3d-카드의-scikit-fem-비교)): **X2′, 산화막 세분화(미달).** X2′는 그 결과 뒤, 측정 전에 등록했습니다. 영역 `SiO2`와 형상 `via`에 `mesh.controls` `element_size` h_ox를 두고 배경 40 µm인 카드를 세 크기에서 풀어 (1.25 µm는 추정 한도를 넘음) 같은 L2 참조와 비교합니다. 기준은 e(1.7 µm) ≤ 1e-2와 e(1.7 µm) ≤ 0.5 e(3.4 µm)였습니다. q1, q2, q4에서 둘 다 실패했고, q3는 둘 다 통과했습니다. X1, G3, G4는 세 메시 모두에서 성립했습니다. 시험은 그 뒤 뺐습니다(2026-11-29). Linux 코어 하나에서 잰 값입니다. 추정 열은 메시를 만들 때의 추정값과, 세분화한 산화막 옆의 등급 층을 세는 지금 추정기의 값(아래 3.4 µm 문서의 134,278)을 함께 적습니다.
+  - **원인:** "나머지는 비아 옆 Si에 있습니다."
+  - **다음 조치:** 문서에 없음
+  - **영향:** 3D 구성 요소의 정상 열(`thermal.steady3d`): 확립되지 않음: "기준은 e(1.7 µm) ≤ 1e-2와 e(1.7 µm) ≤ 0.5 e(3.4 µm)였습니다. q1, q2, q4에서 둘 다 실패했고"
+- **항목** ([대류(2026-12-07)](../packages/simcase/thermal_steady3d.md#대류2026-12-07)): `tests/simcase/test_thermal3d_convection.py`. 결과 전에 등록했습니다(C4도 함께 등록했으나 미달이라 시험으로 단언하지 않습니다). 10 × 10 × 1 mm 판이고 옆면은 단열이라 답은 z의 1D입니다. `z0`에 T0 = 300 K, `z1`에 대류 h = 5000 W/(m² K), T∞ = 350 K입니다.
+  - **원인:** 문서에 없음
+  - **다음 조치:** 문서에 없음
+  - **영향:** 3D 구성 요소의 정상 열(`thermal.steady3d`): 확립되지 않음: "C4도 함께 등록했으나 미달이라"
+- **항목** ([대류(2026-12-07)](../packages/simcase/thermal_steady3d.md#대류2026-12-07)): 검사: C4; 사례: C1의 면에 원천 q = 1e9 W/m³, T = T0 + a z − q z² / (2k). 1 × 1 mm 바닥에서 요소 크기 0.25, 0.125, 0.0625 mm(등록은 10 × 10 mm, 돌려 본 뒤 바꿈(사후, post hoc): 0.0625 mm에서 사면체 약 260만 개); 기준: 균형 ≤ 1e-10. 절점 오차: 가장 고운 메시가 상승의 1e-10보다 크면 차수 ≥ 1.8, 가장 고운 오차 ≤ 상승의 1e-3; 측정: 균형 ≤ 3.6e-15. 절점 오차/상승 2.49e-2, 7.04e-3, 1.92e-3, 차수 1.82, 1.87. **등록했으나 미달(registered, not met): 1.92e-3 > 상승의 1e-3**, 단언하지 않음([한계](../packages/simcase/thermal_steady3d.md#한계))
+  - **원인:** 문서에 없음
+  - **다음 조치:** 문서에 없음
+  - **영향:** 3D 구성 요소의 정상 열(`thermal.steady3d`): 확립되지 않음: "**등록했으나 미달(registered, not met): 1.92e-3 > 상승의 1e-3**"
+- **항목** ([한계](../packages/simcase/thermal_steady3d.md#한계)): - **체적 원천이 있는 대류(위 C4):** 대류 면 가까이의 P1 온도에는 1D 모형에 없는 O(h²) 오차가 있습니다. 0.25, 0.125, 0.0625 mm에서 상승의 2.49e-2, 7.04e-3, 1.92e-3(차수 1.82, 1.87)이고, 가장 고운 메시의 등록 기준은 1e-3이었습니다. 등록했으나 미달입니다(1.92e-3 > 상승의 1e-3). 여기 기록하고 단언하지 않습니다. 같은 메시에서 두 면을 고정하면 1e-14까지 정확합니다. 대류 대신 정확한 열유속을 줘도, galerkin의 `box_mesh`에서도 같은 크기의 오차가 납니다. 그래서 대류 항이 아니라 자연 조건 면 가까이에서 2차 장을 나타내는 P1 사면체의 오차입니다. 열 균형은 3.6e-15까지 맞습니다.
+  - **원인:** "그래서 대류 항이 아니라 자연 조건 면 가까이에서 2차 장을 나타내는 P1 사면체의 오차입니다."
+  - **다음 조치:** 문서에 없음
+  - **영향:** 3D 구성 요소의 정상 열(`thermal.steady3d`): 확립되지 않음: "등록했으나 미달입니다(1.92e-3 > 상승의 1e-3)"
+
+## sipi
+
+### [volume_line.md](../packages/sipi/volume_line.md)
+
+- **항목** ([검증과 제한](../packages/sipi/volume_line.md#검증과-제한)): 검사: 유한 상자 microstrip, 금속 50→25→12.5 µm, 외부 .5→.25→.125 mm, grade .2→.1→.05; 기준과 측정: C 변화 1.3478%→.53066%, G 1.7727%→.75816%. 최종은 원래 1% 기준 충족, 앞의 거친 두 메시 조합은 미달.
+  - **원인:** 문서에 없음
+  - **다음 조치:** 문서에 없음
+  - **영향:** 동일 기하의 유한 금속·유전체 선로 모델: 확립되지 않음: "앞의 거친 두 메시 조합은 미달"
+- **항목** ([검증과 제한](../packages/sipi/volume_line.md#검증과-제한)): 초기 동축 메시(반경8·각도128)는 .22878%로 .1% 기준 미달이었고 허용값 변경 없이 세분했습니다. 유한 유전체 상자·전기 외곽은 기존 개방 상자 추출과 다르므로 값을 조용히 섞으면 안 됩니다. 이 문서는 표면 모델 입력 계약과 별개입니다. 도체마다 다른 전도도·투자율, 거칠기, 방사, 임의 마스크 윤곽, 3D 전이는 미구현입니다. 재료 fit도 별도의 실측 검증이 필요합니다.
+  - **원인:** 문서에 없음
+  - **다음 조치:** "허용값 변경 없이 세분했습니다."
+  - **영향:** 동일 기하의 유한 금속·유전체 선로 모델: 확립되지 않음: "초기 동축 메시(반경8·각도128)는 .22878%로 .1% 기준 미달"
+
+## docs
+
+### [reference-comparisons.md](../reference-comparisons.md)
+
+- **항목** ([Studio 3D 열 카드](../reference-comparisons.md#studio-3d-열-카드)): 검사: G1; 비교: 카드 1, h = 10 µm에서 참조와의 차이; 기준: 1e-2; 결과: **미달**(1.7e-2에서 4.0e-2). 이제 보고만
+  - **원인:** "G1과 G2가 실패한 이유는 카드의 메시가 10 µm 산화막을 사면체 한두 층으로만 풀기 때문입니다."
+  - **다음 조치:** 문서에 없음
+  - **영향:** 레퍼런스 도구 비교: 확립되지 않음: "기준: 1e-2; 결과: **미달**(1.7e-2에서 4.0e-2)"
+- **항목** ([Studio 3D 열 카드](../reference-comparisons.md#studio-3d-열-카드)): 검사: G2; 비교: 카드 1 차이 비 e(10 µm) / e(40 µm); 기준: 0.5; 결과: 네 비교량 중 하나 **미달**(0.73). 이제 보고만
+  - **원인:** "G1과 G2가 실패한 이유는 카드의 메시가 10 µm 산화막을 사면체 한두 층으로만 풀기 때문입니다."
+  - **다음 조치:** 문서에 없음
+  - **영향:** 레퍼런스 도구 비교: 확립되지 않음: "네 비교량 중 하나 **미달**(0.73)"
+- **항목** ([Studio 3D 열 카드](../reference-comparisons.md#studio-3d-열-카드)): 검사: X2′; 비교: 산화막과 비아를 3.4, 2.4, 1.7 µm로 세분화한 카드 1: e(1.7 µm)와 e(1.7) / e(3.4); 기준: 1e-2, 0.5; 결과: 네 비교량 중 셋 **미달**(1.2e-2에서 1.3e-2, 0.62에서 0.65). 시험은 뺌
+  - **원인:** "X2′가 실패한 이유는 비아 옆 Si가 40 µm로 남기 때문입니다."
+  - **다음 조치:** 문서에 없음
+  - **영향:** 레퍼런스 도구 비교: 확립되지 않음: "네 비교량 중 셋 **미달**(1.2e-2에서 1.3e-2, 0.62에서 0.65)"
+
+## 관례를 설명하는 줄
+
+- **줄** ([등록 후 미충족 기준](../development/documentation.md#등록-후-미충족-기준)): 기준을 미충족이나 판정 불가로 기록하는 문단, 목록 항목, 표의 행(영어 문서는 "not met", "not decidable", "undecidable", "unmet", 한국어 문서는 그 밖에 미충족, 판정 불가, 미달, 충족하지 못을 담은 것)은 그 언어의 [정리표](registered-not-met.md)에 있어야 하고, 정리표에는 그 밖의 것이 없어야 합니다. 필수 CI가 이를 검사하며, 실패하면 문서와 행을 알려 줍니다. 그러면 다음을 실행합니다.
+  - **항목이 아닌 이유:** 이 정리표를 갱신하는 기여 안내이며 결과가 아닙니다.
+- **줄** ([검증](../packages/galerkin/acoustics3d.md#검증)): `tests/galerkin/test_acoustics3d.py`에는 충족한 판정만 둡니다. 미달 판정을 등록 그대로 단언하는 시험은 별도 커밋에 있습니다.
+  - **항목이 아닌 이유:** 충족한 판정만 두는 시험 파일과 미달 판정을 단언하는 시험의 위치를 알리는 문장이며, 미달 결과는 표에서 개별 항목으로 기록됩니다.
+- **줄** ([두 번째 등록 R2: 단면을 세분한 관 판정](../packages/galerkin/acoustics3d.md#두-번째-등록-r2-단면을-세분한-관-판정)): 시험은 `tests/galerkin/test_acoustics3d_r2.py`이고, 미달 판정은 별도 커밋에 있습니다.
+  - **항목이 아닌 이유:** R2 시험 파일과 미달 판정을 단언하는 커밋의 위치를 알리는 문장이며, 미달 결과는 표에서 개별 항목으로 기록됩니다.
+- **줄** ([검증](../packages/galerkin/buckling3d.md#검증)): 강철 E = 200 GPa, ν = 0.3, α = 12e-6 1/K. 기준은 첫 실행 전에 정했습니다. "등록, 미달"로 적은 기준은 측정해 보고만 하고 단언하지 않으며, 등록한 그대로 둡니다. 시험: `tests/galerkin/test_buckling3d*.py`.
+  - **항목이 아닌 이유:** "등록, 미달" 표기의 뜻과 시험 파일 위치를 설명하는 머리말이며, 미달 결과는 표에서 개별 항목으로 기록됩니다.
+- **줄** ([검증](../packages/galerkin/conjugate_heat.md#검증)): 기준 V1–V6은 2026-12-15 실행 전에 등록했습니다. V5의 scikit-fem 값은 이 엔진이 그 사례를 풀기 전에 저장했습니다. 충족하지 못한 기준은 숫자와 함께 아래에 기록하고 시험에서 단언하지 않습니다. 임계값은 바꾸지 않았습니다. 시험: `tests/galerkin/test_conjugate_heat_manufactured.py`, `_plates.py`, `_exponential.py`, `_balance.py`, `_chip.py`, `tests/galerkin/test_crosscheck_skfem_conjugate_heat.py`(저장된 scikit-fem 값), 사례는 `tests/galerkin/conjugate_heat_cases.py`.
+  - **항목이 아닌 이유:** 충족하지 못한 기준을 기록하는 방식과 시험 파일을 설명하는 머리말이며, 미충족 결과는 표와 아래 문단에서 개별 항목으로 기록됩니다.
+- **줄** ([검증](../packages/galerkin/conjugate_heat3d.md#검증)): 기준 V1–V7은 2026-12-15 열 풀이 실행 전에 등록했고, V5의 scikit-fem 값은 이 엔진이 그 사례를 풀기 전에 저장했습니다. 충족하지 못한 기준은 숫자와 함께 기록하고 시험에서 단언하지 않습니다. 임계값은 바꾸지 않았습니다. 시험: `tests/galerkin/test_conjugate_heat3d_manufactured.py`, `_channels.py`, `_duct_flow.py`, `_balance.py`, `_chip.py`, `tests/galerkin/test_crosscheck_skfem_conjugate_heat3d.py`(저장된 scikit-fem 값), 사례는 `tests/galerkin/conjugate_heat3d_cases.py`.
+  - **항목이 아닌 이유:** 충족하지 못한 기준을 기록하는 방식과 시험 파일을 설명하는 머리말이며, 미충족 결과는 표와 아래 문단에서 개별 항목으로 기록됩니다.
+- **줄** ([선형 사면체의 3D 크리프 (`galerkin._creep3d`, 비공개)](../packages/galerkin/creep.md#선형-사면체의-3d-크리프-galerkin_creep3d-비공개)): 기준 B1–B7은 메시·걸음 수·slow 지정까지 코드보다 먼저 등록했습니다. "등록, 미달"로 적은 기준은 측정해 보고만 하고 단언하지 않으며, 등록한 그대로 둡니다. `tests/galerkin/test_creep3d.py`가 확인합니다. B2 원기둥 계산은 `tests/galerkin/creep3d_cylinder_cases.py`에 있으며 아무것도 단언하지 않습니다.
+  - **항목이 아닌 이유:** "등록, 미달" 표기의 뜻과 시험 파일 위치를 설명하는 머리말이며, 미달 결과는 표에서 개별 항목으로 기록됩니다.
+- **줄** ([선형 사면체의 3D 크리프 (`galerkin._creep3d`, 비공개)](../packages/galerkin/creep.md#선형-사면체의-3d-크리프-galerkin_creep3d-비공개)): 미달 판정은 등록한 공차 그대로 두며, 측정해 보고만 하고 단언하지 않습니다.
+  - **항목이 아닌 이유:** 미달 판정을 다루는 방식(공차 유지, 보고만 하고 단언하지 않음)을 설명하는 문장이며, 미달 결과는 표에서 개별 항목으로 기록됩니다.
+- **줄** ([등록, 미달 (요약)](../packages/galerkin/creep.md#등록-미달-요약)): 아래 기준은 결과 전에 등록했으나 미달입니다. 여기에 숫자와 함께 측정해 보고만 하고, 어떤 시험도 단언하지 않으며, 공차는 바꾸지 않습니다.
+  - **항목이 아닌 이유:** 요약 표의 머리말로 미달 기준을 다루는 방식을 설명하며, 각 미달 기준은 위 절들에서 개별 항목으로 기록됩니다.
+- **줄** ([연선 코일과 전류 구동](../packages/galerkin/eddy_current_3d.md#연선-코일과-전류-구동)): 미달한 기준은 `tests/galerkin/test_eddy_current3d_stranded_registered.py`가 그대로 단언하며, 이 시험은 일부러 실패하고 브랜치 끝의 별도 커밋에 있습니다.
+  - **항목이 아닌 이유:** 미달한 기준을 단언하는 시험의 위치를 밝히는 문장이며, 결과는 별도 항목으로 기록되어 있습니다.
+- **줄** ([검증](../packages/galerkin/fracture2d.md#검증)): 두 번째 등록도 결과 전에 정했고 `tests/galerkin/test_fracture2d_thermal_retry.py`가 확인합니다. 위의 두 미달 항목을 대신하지 않습니다.
+  - **항목이 아닌 이유:** 두 번째 등록과 그 시험 위치를 소개하고 앞의 미달 항목을 대신하지 않는다고 밝힐 뿐, 판정 결과를 기록하지 않습니다.
+- **줄** ([검증](../packages/galerkin/laminated_plate.md#검증)): 판정 기준은 결과 전에 정했습니다. "registered, not met"는 측정해 보고하되 단언하지 않고 기준을 그대로 둔 항목, "not applicable"은 퇴화로 드러난 등록 사례, "post hoc"는 첫 결과 뒤 바꾼 것입니다. 재료 M1: E2 = 1 MPa, E1 = 25 E2, G12 = G13 = 0.5 E2, G23 = 0.2 E2, ν12 = 0.25, α = (1, 3)·10⁻⁶ /K, 같은 두께 층, k = 5/6; 단위 정사각. 오차는 7점 규칙의 상대 L2(w, u)와 H1 반노름(β); 차수는 `rectangle_mesh` n = 32 → 64. 정확장: `refsol.laminated_plate`. 시험: `tests/galerkin/test_laminated_plate*.py`(수렴 행은 `OPENPHYSICS_LAMINATED_PLATE_FULL=1`), `tests/refsol/test_laminated_plate_reference.py`.
+  - **항목이 아닌 이유:** "registered, not met" 등 판정 표기의 뜻을 설명하는 머리말이며, 개별 결과는 표의 행으로 따로 기록됩니다.
+- **줄** ([명시적 모서리 멱함수 패널 적분](../packages/galerkin/laplace_boundary.md#명시적-모서리-멱함수-패널-적분)): `power_panel_shared_vertex_log(a, b, p, q)`는 공통 꼭짓점으로부터의 유한하고 길이가 양수인 평면 변위 벡터를 m 단위로 받는다. 두 패널은 그 꼭짓점에서만 만나야 하며 길이비는 64 이하이다. 겹치는 반직선은 거부한다. 결과는 `log(distance/1 metre)`의 이중 가중 평균이다. Duffy 분할로 반지름 방향의 로그 적분을 정확히 처리하고 각도 항에 Gauss–Jacobi 적분을 적용한다. 명시적 성긴 차수는 4–64, 기본값은 32이며 두 배 차수의 값을 반환한다. `abs(fine-coarse) <= 1e-12*max(1,abs(fine))`를 요구하고 미달하면 `ValueError`를 발생시킨다. 불변 결과는 두 값과 성긴 차수를 보존하며 `refinement_error`가 정규화 차이를 나타낸다. 비유한 입력, 표현 불가능한 Gram 값, 수렴하지 않은 적분을 거부한다.
+  - **항목이 아닌 이유:** '미달'은 적분 수렴 조건을 만족하지 못할 때 `ValueError`를 낸다는 API 동작을 일상적인 뜻으로 쓴 것이며, 등록 기준의 판정 결과가 아닙니다.
+- **줄** ([한 활성 도체와 두 고정 전위 유한 가드](../packages/galerkin/laplace_corner_harmonic_single_active_field.md#한-활성-도체와-두-고정-전위-유한-가드)): 압축 조화기저 방식의 제어·수치 조건을 유지한다. `panels_per_edge`는 짝수 10..512, `ground_modes`는 짝수64..4096, `interpolation_degree=24`이며 기본은 48/256/24다. 전체 기하는 물리 패널512개·밀도 기저1024개 이하여야 한다. 사각형 세 개의48분할은 물리 패널504개다. 패널마다 두 물리 방사형 기저와 원래 Gram 가중치를 유지한다. 기하·적분 조건을 충족하지 못하면 자동 재시도나 대체법 없이 거부한다. 내부 상호성·세분·전류/에너지·면 분할 조건은1e-10, 조건수 한도는1e10 미만이다. 이는 일관성 검사이며 절대 오차 추정이 아니다.
+  - **항목이 아닌 이유:** '충족하지 못하면'은 입력 조건을 만족하지 않을 때 거부한다는 API 동작을 설명할 뿐, 등록 기준의 판정 결과가 아닙니다.
+- **줄** ([검증](../packages/galerkin/mindlin_plate.md#검증)): 판정 기준은 결과 전에 정했습니다. "registered, not met"는 측정해 보고하되 단언하지 않고 기준을 그대로 둔 항목입니다. "post hoc"는 첫 결과 뒤에 바꾼 것입니다. E = 1 MPa, ν = 0.3, k = 5/6, p = 1 Pa, P = 1 N, 폭 1. 오차: e_w = ‖w_h − w‖_L2/‖w‖_L2, e_β = |β_h − β|_H1/|β|_H1, e_M, e_Q는 상대 L2 오차, 모두 7점 5차 규칙; 차수는 `rectangle_mesh(1, 1, n, n)`의 n = 32 → 64와 원판 meshine 크기 0.1 → 0.05. 정확장: `refsol.mindlin_plate`. 시험: `tests/galerkin/test_mindlin_plate*.py`(전체 표는 `OPENPHYSICS_MINDLIN_PLATE_FULL=1`), `tests/refsol/test_mindlin_plate_reference.py`.
+  - **항목이 아닌 이유:** "registered, not met"와 "post hoc" 표기의 뜻과 오차 정의를 설명하는 머리말이며, 개별 결과는 표의 행으로 따로 기록됩니다.
+- **줄** ([검증](../packages/galerkin/navier_stokes3d.md#검증)): GMRES 행은 `test_navier_stokes3d_krylov.py`, `_krylov_mesh.py`, `_krylov_reynolds.py`, `_krylov_pressure_mass.py`, `_krylov_orders.py`, `_krylov_orders_beltrami.py`에 있습니다. 미달한 두 문턱은 그곳에서 단언하지 않고 보고만 합니다.
+  - **항목이 아닌 이유:** 미달한 두 문턱을 어느 시험 파일에서 단언 없이 보고하는지 밝힐 뿐이며, 판정은 각 표 행에 따로 기록됩니다.
+- **줄** ([공개 값: NAFEMS LE1, NAFEMS LE10, Schäfer–Turek 2D-1, 측정 휨](../packages/galerkin/public_benchmarks.md#공개-값-nafems-le1-nafems-le10-schäferturek-2d-1-측정-휨)): 2026-12-18에 네 사례를 더했습니다. 기준값, 양, 메시 사다리, 허용 오차, 기대 수렴 차수는 어느 값도 계산하기 전에 등록했고, 아래 판정은 등록한 기준에 따른 것입니다. 충족하지 못한 기준은 숫자와 함께 적고, 시험은 그것을 단언하지 않습니다. 사례, 메시, 점 값 복원은 `tests/galerkin/published_benchmark_cases.py`에, 기준은 `tests/galerkin/test_public_benchmarks_published.py`에 있습니다. 엔진 코드는 바뀌지 않았습니다. 공개된 숫자만 인용하며, 문서의 그림·표·문장은 옮기지 않습니다.
+  - **항목이 아닌 이유:** 판정 기록 방식을 설명하는 도입 문단이며, 충족하지 못한 기준은 각 판정 표 행에 따로 기록됩니다.
+- **줄** ([검증](../packages/galerkin/shell.md#검증)): 기준은 결과 전에 정했습니다. "등록, 미충족"은 측정해 보고했으나 단언하지 않는, 등록 그대로 남은 기준이고, "사후"는 첫 결과 뒤의 변경입니다. 아래 기준값은 두 출처에서 널리 인용되는 값이며, **이 작업에서 원문은 확인하지 못했습니다**. 테스트: `tests/galerkin/test_shell.py`.
+  - **항목이 아닌 이유:** '등록, 미충족' 표기의 뜻과 기준값 출처를 설명하는 도입 문단이며, 미충족 판정은 각 표 행에 따로 기록됩니다.
+- **줄** ([축대칭 형식](../packages/galerkin/stokes.md#축대칭-형식)): 사례: 같은 항력, 미달 뒤 등록한 다음 시도: 새 기하급수 격자(`R_o = 8`, 반지름 기하급수 분할, `(6, 12) ... (48, 96)`, 격자 해시 먼저 고정; `test_a4_graded_sphere_drag_order`); 기준: 가장 고운 세 단계에서 오차 부호 하나, 두 차수 모두 `>= 1.8`, 각 오차 `>= 10 ×` 반올림 바닥; 측정: 충족: 차수 1.27, 1.82, 1.94(상대오차 `-3.9e-3`, `-1.6e-3`, `-4.6e-4`, `-1.2e-4`; 바닥 `<= 2.8e-14`)
+  - **항목이 아닌 이유:** 첫 시도가 미달한 뒤 등록한 재시도 행이며, 이 행의 판정은 충족입니다.
+- **줄** ([반복 풀이(MINRES)](../packages/galerkin/stokes3d.md#반복-풀이minres)): - **버림 없는 인수의 반복 증가(위 두 미충족 뒤에 등록).** 판정 사례는 종횡비 0.75 덕트(N1)이고, n = 16 메시는 이 인수로 풀기 전에 해시를 기록했습니다. 메모리는 n = 16 정사각 덕트로 판정합니다. 풀이마다 자식 프로세스 하나에서 BLAS 1스레드로 돌립니다.
+  - **항목이 아닌 이유:** 앞선 두 미충족 뒤에 등록한 후속 점검을 소개하는 항목이며, 그 판정은 충족입니다.
+- **줄** ([검증](../packages/galerkin/vibroacoustics3d.md#검증)): **미충족 기준.** 등록 기준은 바꾸지 않았습니다. 시험은 이 값을 재고 보고하며 단언하지 않습니다.
+  - **항목이 아닌 이유:** 미충족 기준 목록의 머리말로, 등록 기준을 바꾸지 않고 시험이 단언하지 않는다는 방침만 말하며 각 결과는 아래 항목에 따로 있습니다.
+- **줄** ([검증](../packages/galerkin/weak_form.md#검증)): 충족하지 못한 두 기준에 대한 설명입니다.
+  - **항목이 아닌 이유:** 두 미충족 기준(C6, C11)의 설명을 여는 문장일 뿐이며, 결과는 각 표 행과 설명 항목에 따로 있습니다.
+- **줄** ([직육면체 검사](../packages/galerkin-refsol/permanent_magnet_3d.md#직육면체-검사)): 검사: K3: 면전하 쿨롱 적분(mpmath 20·30자리 구적) 대 장, 50점; 측정: 50 통과, 판정 불가 0, 배정밀도 값 동일; 기준: 1e-12
+  - **항목이 아닌 이유:** K3 행은 50점 모두 통과했으며 '판정 불가 0'은 판정 불가 점의 개수일 뿐이라 미충족 결과가 아닙니다.
+- **줄** ([직육면체 검사](../packages/galerkin-refsol/permanent_magnet_3d.md#직육면체-검사)): 검사: K6(a): 두 직육면체 중심 각각에 대한 토크 대 직육면체 2 면 위 (r − o) × sigma2 mu0 H1 구적(K5(d) 규칙, 24 대 48 패널 2.1e-13); 측정: 1.3e-13, 통과 40, 판정 불가 0; 기준: 1e-10
+  - **항목이 아닌 이유:** K6(a) 행은 통과했으며 '판정 불가 0'은 판정 불가 점의 개수일 뿐이라 미충족 결과가 아닙니다.
+- **줄** ([10절점 사면체(element_order 2)](../packages/simcase/mechanics_thermoelastic3d.md#10절점-사면체element_order-2)): 구현 전에 등록했습니다(2026-12-15). `tests/simcase/test_mechanics_thermoelastic3d_p2.py`와 `tests/simcase/test_crosscheck_skfem_thermoelastic3d_p2.py`가 이를 담고, 시험 파일에 넣기에 큰 셋은 `studies/thermoelastic3d_p2.py`가 담습니다. 충족하지 못한 등록 기준은 시험이 값을 출력만 하고 단언하지 않으며, 아래에 숫자와 함께 적었습니다.
+  - **항목이 아닌 이유:** 미충족 기준을 시험이 출력만 하고 아래에 숫자와 함께 적는다는 방침을 말하는 머리말이며, 각 결과는 표 행에 따로 있습니다.
+- **줄** ([검증·벤치마크](index.md#검증벤치마크)): [등록 후 미충족 또는 판정 불가인 기준](registered-not-met.md)은 패키지 문서의 그런 항목을 절 링크와 함께 한곳에 모읍니다.
+  - **항목이 아닌 이유:** 미충족·판정 불가 기준을 한곳에 모은 등록부 페이지로 가는 안내 문장이며, 결과 항목 자체가 아닙니다.
+
+<!-- register:end -->
