@@ -108,6 +108,7 @@ references and fixed thresholds.
 | Quasistatic 3D thermoelasticity with optional perfect bonds, patch forces and moments | `galerkin.transient_thermoelasticity3d.solve_thermoelasticity_history_3d` | [Inputs and sample selection](transient_thermoelasticity3d.md) | [Heater pulse, bending and bond forces](../../../examples/galerkin/bonded_heater_3d.py) |
 | Total traction on the prescribed-temperature mechanical stage | `galerkin.thermoelasticity.solve_thermoelasticity` | [Contract](thermoelastic_traction.md), [validation](thermoelastic_traction_independent_validation.md) | [thermoelastic_traction.py](../../../examples/galerkin/thermoelastic_traction.py) |
 | Steady heat, then mechanics on the same mesh (one-way) | `galerkin.thermal_mechanical.solve_steady_thermoelasticity` | [Contract](thermal_mechanical_workflow.md), [validation](thermal_mechanical_independent_validation.md) | [thermal_mechanical_workflow.py](../../../examples/galerkin/thermal_mechanical_workflow.py) |
+| Steady heat and mechanics coupled both ways through a gas gap to a rigid wall (fixed point) | `galerkin.thermal_mechanical.solve_gap_coupled_thermoelasticity` | [Contract and validation](thermal_mechanical_workflow.md#two-way-gap-coupling) | — |
 | Quasistatic mechanics at selected stored transient-heat times (one-way) | `galerkin.transient_thermal_mechanical.solve_transient_thermoelasticity` | [Contract](transient_thermal_mechanical.md) | [transient_thermal_mechanical.py](../../../examples/galerkin/transient_thermal_mechanical.py) |
 | Node and element fields on one mesh, same-mesh transfer and one-way chains between physics (kernel interface) | `galerkin.coupling.Field`, `transfer`, `OneWayChain` | [Contract](coupling.md) | — |
 | Piecewise-constant materials on named mesh regions for steady and transient heat, elasticity, thermoelasticity and both heat-to-mechanics workflows | `{region name: value}` in place of a scalar k, c, Q, E, nu or alpha | [Contract and validation](multimaterial.md) | — |
@@ -222,6 +223,7 @@ src/galerkin/
   thermal_mechanical.py           # Steady heat -> mechanics workflow
   transient_thermal_mechanical.py # Stored transient heat -> quasistatic mechanics
   _thermal_mechanical_common.py   # Input isolation the two heat-to-mechanics workflows share (package-private)
+  _gap_coupling.py                # Gap edges, local gap and gap heat of the two-way gap coupling (package-private)
   _mechanics_kernels.py           # Elasticity/thermoelasticity helpers and the temperature-snapshot hashes (package-private)
   _moving.py                      # The moving-mesh solves behind motion= (package-private)
   core/           # Shared layer: checks, edge numbering and signs, element kernels, assembly, sparse solve and eigen adjoints, array backends
