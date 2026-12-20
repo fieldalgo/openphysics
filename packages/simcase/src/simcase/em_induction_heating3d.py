@@ -46,17 +46,16 @@ ENTRY_KEYS = frozenset({"type", "frequency", "coils", "flux_walls", "prescribed_
 COIL_KEYS = ("type", "center", "inner_radius", "outer_radius", "zmin", "zmax", "turns", "current")
 LABELS = {"prescribed_temperature": "Fixed temperature", "inward_heat_flux": "Heat flux", "convection": "Convection",
           "flux_walls": "Flux wall"}
-PHASE = ("magnetic_flux_density_real and _imag: the phasor at the coil currents in the public exp(-i omega t) "
-         "convention, B(t) = Re(B exp(-i omega t))")
+PHASE = ("magnetic_flux_density: the complex phasor at the coil currents in the public exp(-i omega t) convention, "
+         "B(t) = Re(B exp(-i omega t))")
 #: array name -> (registry quantity or None for a structural array, location, components)
 FIELDS = {
     "node_coordinates": ("node_coordinates", "nodes", ["x", "y", "z"]),
     "tetrahedra": (None, "tetrahedron_connectivity", None),
     "tetrahedron_regions": (None, "tetrahedra", None),
     "electrical_conductivity": ("electrical_conductivity", "tetrahedron_centroids", None),
-    "loss_density": ("heat_source_density", "tetrahedron_centroids", None),
-    "magnetic_flux_density_real": ("magnetic_flux_density", "tetrahedron_centroids", ["x", "y", "z"]),
-    "magnetic_flux_density_imag": ("magnetic_flux_density", "tetrahedron_centroids", ["x", "y", "z"]),
+    "heat_source_density": ("heat_source_density", "tetrahedron_centroids", None),
+    "magnetic_flux_density": ("magnetic_flux_density", "tetrahedron_centroids", ["x", "y", "z"]),
     "temperature": ("temperature", "nodes", None),
     "heat_flux": ("heat_flux", "tetrahedron_centroids", ["x", "y", "z"]),
     "generated_heat_rate": ("generated_heat_rate", "nodes", None),
@@ -510,9 +509,8 @@ class InductionHeating3DRunResult:
                 "tetrahedra": np.asarray(self.mesh.tets, dtype=np.int64),
                 "tetrahedron_regions": np.asarray(self.mesh.regions, dtype=np.int64),
                 "electrical_conductivity": np.asarray(self.sigma, dtype=float),
-                "loss_density": np.asarray(self.loss_density, dtype=float),
-                "magnetic_flux_density_real": np.ascontiguousarray(b.real, dtype=float),
-                "magnetic_flux_density_imag": np.ascontiguousarray(b.imag, dtype=float),
+                "heat_source_density": np.asarray(self.loss_density, dtype=float),
+                "magnetic_flux_density": np.ascontiguousarray(b, dtype=complex),
                 "temperature": np.asarray(h.temperature, dtype=float),
                 "heat_flux": np.asarray(h.heat_flux, dtype=float),
                 "generated_heat_rate": np.asarray(h.generated_heat_rate, dtype=float),

@@ -119,8 +119,8 @@ coil or its key), after meshing and before any solve:
 |---|---|---|---|
 | `node_coordinates`, `tetrahedra`, `tetrahedron_regions` | (N, 3), (T, 4), (T,) | m | the mesh |
 | `electrical_conductivity` | (T,) | S/m | per tetrahedron |
-| `loss_density` | (T,) | W/m³ | the time-averaged induced loss, galerkin's `induction_loss_density_3d` |
-| `magnetic_flux_density_real`, `_imag` | (T, 3) | T | the phasor at the coil currents, exp(−iωt) |
+| `heat_source_density` | (T,) | W/m³ | the time-averaged induced loss (the heat source), galerkin's `induction_loss_density_3d` |
+| `magnetic_flux_density` | (T, 3) complex | T | the phasor at the coil currents, exp(−iωt) |
 | `temperature` | (N,) | K | |
 | `heat_flux` | (T, 3) | W/m² | |
 | `generated_heat_rate`, `reaction_heat_rate`, `outward_convective_heat_rate` | (N,) | W | nodal |

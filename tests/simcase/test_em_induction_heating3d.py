@@ -245,8 +245,8 @@ def test_i3_two_half_height_coils_equal_one_coil():
     assert _rel(split.temperature, whole.temperature) <= 1e-9
     # post hoc (after an injected fault that took the flux density of the first coil only passed): the flux density
     # at the coil currents too
-    assert _rel(split.arrays()["magnetic_flux_density_imag"], whole.arrays()["magnetic_flux_density_imag"]) <= 1e-9
-    assert _rel(split.arrays()["magnetic_flux_density_real"], whole.arrays()["magnetic_flux_density_real"]) <= 1e-9
+    b_split, b_whole = split.arrays()["magnetic_flux_density"], whole.arrays()["magnetic_flux_density"]
+    assert _rel(b_split.imag, b_whole.imag) <= 1e-9 and _rel(b_split.real, b_whole.real) <= 1e-9
     assert len(split.summary()["coils"]) == 2
 
 
@@ -343,9 +343,11 @@ def test_s_explain_fix_and_the_saved_files(example, tmp_path, capsys):
     assert summary["result_format"] == "em.induction_heating3d-result-v1"
     assert summary["field_layout"] == "induction3d-p1-node-tet-regions-v1"
     assert summary["balance"]["induced_power"]["value"] == pytest.approx(example.induced_power, rel=1e-15)
-    assert summary["coils"]["solenoid"]["turns"] == 1 and summary["field_units"]["loss_density"] == "W/m^3"
+    assert summary["coils"]["solenoid"]["turns"] == 1 and summary["field_units"]["heat_source_density"] == "W/m^3"
     with np.load(out / "fields.npz") as z:
         assert z["temperature"].shape == (example.mesh.num_nodes,)
-        assert z["loss_density"].shape == (example.mesh.num_tets,)
-        assert z["magnetic_flux_density_real"].shape == (example.mesh.num_tets, 3)
+        assert z["heat_source_density"].shape == (example.mesh.num_tets,)
+        assert z["magnetic_flux_density"].shape == (example.mesh.num_tets, 3)
+        assert z["magnetic_flux_density"].dtype == np.complex128
+        assert np.array_equal(z["heat_source_density"], np.asarray(example.loss_density))
         assert np.array_equal(z["temperature"], np.asarray(example.temperature))
