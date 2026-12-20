@@ -439,6 +439,12 @@ def _magnets(mesh, permanent_magnet, mur):
 NEWTON_TOLERANCE = 1e-10
 _ARMIJO = 1e-4
 _HALVINGS = 30
+#: the line search's round-off regime: when the Armijo decrease it asks for, _ARMIJO |slope|, is at most this
+#: times the functional's scale |a.K0 a / 2| + |W| + |b . a|, the energy cannot tell a decrease from rounding. If the
+#: Armijo halvings then all fail, a trial is accepted when its free residual is below the current one; convergence is
+#: still decided only by NEWTON_TOLERANCE. Chosen after a Frohlich case that stalled with a free residual of
+#: 1.65e-10 and a slope of 1.3e-13 times the scale (energy noise about 1e-13 times the scale).
+_ROUNDOFF = 1e-12
 
 
 class _Material3D:
@@ -561,6 +567,11 @@ def _solve_nonlinear(mesh, *, current_density, relative_permeability, flux_walls
     def functional(a, st):
         return 0.5 * float(a @ (K0 @ a)) + material.energy(st) - float(b @ a)
 
+    def free_residual(a, st):
+        fnl = material.force(st)
+        scale = max(float(np.max(absK @ np.abs(a) + np.abs(b) + np.abs(fnl))), np.finfo(float).tiny)
+        return float(np.max(np.abs((K0 @ a + fnl - b)[cot])) / scale) if len(cot) else 0.0
+
     history, fraction = [], 1.0
     for count in range(1, iteration_limit + 1):
         st = material.state(a)
@@ -595,8 +606,19 @@ def _solve_nonlinear(mesh, *, current_density, relative_permeability, flux_walls
                 break
             fraction *= 0.5
         else:
-            raise ValueError(f"the line search found no decrease of the energy after {_HALVINGS} halvings "
-                             f"at Newton iteration {count}")
+            size = abs(0.5 * float(a @ (K0 @ a))) + abs(material.energy(st)) + abs(float(b @ a))
+            if not _ARMIJO * abs(slope) <= _ROUNDOFF * size:
+                raise ValueError(f"the line search found no decrease of the energy after {_HALVINGS} halvings "
+                                 f"at Newton iteration {count}")
+            fraction = 1.0                     # round-off regime: the free residual decides instead
+            for _ in range(_HALVINGS):
+                trial = a + fraction * step
+                if free_residual(trial, material.state(trial)) < relative:
+                    break
+                fraction *= 0.5
+            else:
+                raise ValueError(f"the line search found no decrease of the energy or the free residual after "
+                                 f"{_HALVINGS} halvings at Newton iteration {count}")
         a = trial
     raise ValueError(f"Newton did not reach a relative residual and correction of {NEWTON_TOLERANCE:g} "
                      f"within iteration_limit = {iteration_limit} iterates")
