@@ -2897,6 +2897,18 @@
    "hint": false,
    "description": {"en": "Effective electromechanical coupling factor of a mode, k_eff = sqrt(1 - (f_r/f_a)^2) from its resonance (short-circuit) and antiresonance (open-circuit) frequencies (output).", "ko": "모드의 유효 전기기계 결합계수 k_eff = sqrt(1 - (f_r/f_a)^2), 공진(단락)·반공진(개방) 주파수에서(출력)."}
   },
+  "mechanical_loss_factor": {
+   "dimension": {},
+   "unit": "1",
+   "menu": ["1"],
+   "kind": "ordinary",
+   "rank": ["scalar"],
+   "domain": {"min": "0", "max": "1"},
+   "band": null,
+   "places": ["material", "api"],
+   "hint": false,
+   "description": {"en": "Mechanical loss factor eta of a material, c^E (1 - i eta) in exp(-i omega t); the reciprocal of the mechanical quality factor Q_m.", "ko": "재료의 기계 손실 계수 eta, exp(-i omega t)에서 c^E (1 - i eta); 기계 품질 계수 Q_m의 역수."}
+  },
   "admittance": {
    "dimension": {"M": -1, "L": -2, "T": 3, "I": 2},
    "unit": "S",
