@@ -43,10 +43,10 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "The first ratio, on the one-cell cross-section N = 8, was flagged at risk before running"
   - **Next action:** not documented
   - **Impact:** Time-harmonic 3D acoustics: not established: "Criterion: R2-d same, P2; Threshold: each ratio > 1.5"
-- **Item** ([Iterative solver (GMRES)](../packages/galerkin/acoustics3d.md#iterative-solver-gmres)): Check: A2 mesh dependence, room R at 3 wavelengths across x; Gate: iterations per halving of h ≤ 1.5; Measured: P1 (8, 16, 32 elements per wavelength): 137, 151, 192 — 1.10, 1.27, met. P2 (4, 8, 16): 194, 261, 424 — 1.35, then **1.62: registered, not met**
-  - **Cause:** not documented
-  - **Next action:** not documented
-  - **Impact:** Time-harmonic 3D acoustics: not established: "A2 mesh dependence, room R at 3 wavelengths across x; Gate: iterations per halving of h ≤ 1.5"
+- **Item** ([Iterative solver (GMRES)](../packages/galerkin/acoustics3d.md#iterative-solver-gmres)): Check: A2 mesh dependence, room R at 3 wavelengths across x; Gate: iterations per halving of h ≤ 1.5; Measured: P1 (8, 16, 32 elements per wavelength): 137, 151, 192 — 1.10, 1.27, met. P2 (4, 8, 16), single V-cycle (2026-12-19): 194, 261, 424 — 1.35, then **1.62: registered, not met**; P2 two-level cycle (2026-12-20): 115, 142, 154 — 1.23, 1.08, **met**
+  - **Cause:** "smoothed aggregation built directly on the P2 node graph (edge midpoints as nodes) coarsened poorly"
+  - **Next action:** "With the two-level cycle the room R at 16 elements per wavelength (346,969 nodes) takes 154 iterations and 52 s"
+  - **Impact:** Time-harmonic 3D acoustics: not established: "P2 (4, 8, 16), single V-cycle (2026-12-19): 194, 261, 424 — 1.35, then **1.62: registered, not met**"
 
 ### [adaptive2d.md](../packages/galerkin/adaptive2d.md)
 
@@ -564,9 +564,13 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Next action:** not documented
   - **Impact:** Driven 3D time-harmonic electric field: not established: "error decrease from the first to the last model; Threshold: 4 decades"
 - **Item** ([Iterative solver (GMRES)](../packages/galerkin/maxwell3d.md#iterative-solver-gmres)): Check: M2 mesh dependence, empty guide at 1.5 f_c, m = 6, 12, 24; Gate: it(24)/it(12) ≤ 1.5; Measured: 157, 268.5, 929.5 iterations (mean of the two drives): 1.71, then **3.46: registered, not met** (predicted 1.6–2.0)
-  - **Cause:** "the auxiliary-space preconditioner is built on the definite operator, not on the indefinite one"
-  - **Next action:** not documented
+  - **Cause:** "on gradients the system acts with the opposite sign, so the preconditioned spectrum had a cluster at −1"
+  - **Next action:** "Subtracting it moves that cluster to +1 and cuts the iterations at every level (table)"
   - **Impact:** Driven 3D time-harmonic electric field: not established: "Gate: it(24)/it(12) ≤ 1.5; Measured: 157, 268.5, 929.5 iterations (mean of the two drives): 1.71, then **3.46: registered, not met**"
+- **Item** ([Iterative solver (GMRES)](../packages/galerkin/maxwell3d.md#iterative-solver-gmres)): Check: M2 with the gradient correction subtracted (2026-12-20); Gate: it(24)/it(12) ≤ 1.5; Measured: 123.5, 153, 271 iterations (mean of the two drives): 1.24, then **1.77: registered, not met** (predicted 1.6–1.8); fewer than before at every level
+  - **Cause:** "The remaining growth follows the auxiliary-space approximation of (K + k0² M)⁻¹ itself"
+  - **Next action:** not documented
+  - **Impact:** Driven 3D time-harmonic electric field: not established: "Gate: it(24)/it(12) ≤ 1.5; Measured: 123.5, 153, 271 iterations (mean of the two drives): 1.24, then **1.77: registered, not met**"
 
 ### [mindlin_plate.md](../packages/galerkin/mindlin_plate.md)
 
@@ -709,6 +713,10 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "The applied traction jumps there, so the stress near the edge need not be smooth, and the value at the edge itself converges slowly or not at all."
   - **Next action:** not documented
   - **Impact:** Public-reference benchmarks and a measured case: not established: "\|σ(8) − σ(4)\| ≤ 0.6 \|σ(4) − σ(2)\|"
+- **Item** ([Schäfer–Turek 3D-1Z: steady flow past a cylinder in a square channel at Re = 20](../packages/galerkin/public_benchmarks.md#schäferturek-3d-1z-steady-flow-past-a-cylinder-in-a-square-channel-at-re--20)): Criterion: ST3-b; Registered: c_L in [0.008, 0.010]; Measured (m = 8): 0.0167; Verdict: **registered, not met**
+  - **Cause:** "the tetrahedral split is not symmetric about the mid-plane z = 0.205, while the flow is"
+  - **Next action:** not documented
+  - **Impact:** Public-reference benchmarks and a measured case: not established: "Criterion: ST3-b; Registered: c_L in [0.008, 0.010]"
 
 ### [radiation3d.md](../packages/galerkin/radiation3d.md)
 
@@ -951,10 +959,14 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "which under-integrated the convection term"
   - **Next action:** not documented
   - **Impact:** 3D transient Navier–Stokes flow (Taylor–Hood tetrahedra, BDF2): not established: "Impulsively started smooth-lid cavity, Re 100, unit cube `n = 4`, 20 steps of `0.05`, against an independent scikit-fem solve; Criterion: velocity and vertex pressure at `t = 1` within `1e-10`"
-- **Item** ([Iterative solver (GMRES)](../packages/galerkin/transient_navier_stokes3d.md#iterative-solver-gmres)): Check: T1 against the direct solve: TB n = 4 (8 steps of T/8), TB n = 8 (4 steps of T/16), K n = 4 (6 steps); Gate: every step `<= 1e-10`; velocity, pressure and wall-force max differences at every instant `<= 1e-8` of their scales; Measured: residuals `<= 7.6e-11`; velocity `<= 1.1e-9`; wall force `<= 1.8e-9`; pressure: K `5.6e-10`, **registered, not met** on TB: `1.2e-8` (n = 4) and `1.7e-8` (n = 8)
-  - **Cause:** "with inexact ones the GMRES path stops at about `2e-11 … 8e-11`"
-  - **Next action:** "The test asserts the met clauses and bounds the pressure difference at `1e-7` against regressions"
-  - **Impact:** 3D transient Navier–Stokes flow (Taylor–Hood tetrahedra, BDF2): not established: "T1 against the direct solve: TB n = 4 (8 steps of T/8), TB n = 8 (4 steps of T/16), K n = 4 (6 steps); Gate: every step `<= 1e-10`; velocity, pressure and wall-force max differences at every instant `<= 1e-8` of their scales"
+- **Item** ([Iterative solver (GMRES)](../packages/galerkin/transient_navier_stokes3d.md#iterative-solver-gmres)): Check: T1 against the direct solve: TB n = 4 (8 steps of T/8), TB n = 8 (4 steps of T/16), K n = 4 (6 steps); Gate: every step `<= 1e-10`; velocity, pressure and wall-force max differences at every instant `<= 1e-8` of their scales; First form (2026-12-19): velocity `<= 1.1e-9`, wall force `<= 1.8e-9`; pressure K `5.6e-10`, **registered, not met** on TB: `1.2e-8` (n = 4), `1.7e-8` (n = 8); Correction form (2026-12-20): residuals `<= 5.2e-11`; velocity `<= 7.7e-10`; wall force `<= 8.3e-10`; pressure `1.0e-11` (TB n = 4), `1.1e-9` (TB n = 8), `7.3e-12` (K): **met**
+  - **Cause:** "Each Newton system was solved for the whole new iterate from a zero start, with the tolerance relative to the full right side."
+  - **Next action:** "Solving for the correction makes the tolerance relative to the current residual"
+  - **Impact:** 3D transient Navier–Stokes flow (Taylor–Hood tetrahedra, BDF2): not established: "pressure K `5.6e-10`, **registered, not met** on TB: `1.2e-8` (n = 4), `1.7e-8` (n = 8)"
+- **Item** ([Iterative solver (GMRES)](../packages/galerkin/transient_navier_stokes3d.md#iterative-solver-gmres)): - **Why the first form missed T1, and the fix (registered 2026-12-20 before the change).** Each Newton system was solved for the whole new iterate from a zero start, with the tolerance relative to the full right side. Near convergence the allowed linear error was far larger than the Newton correction and sat in the least well determined (pressure) directions. The direct path is not exact either (its final residuals reach about `7e-12`), but against a direct solve converged to `1e-13` it differs by `3.6e-11` (TB n = 4) and `4.2e-10` (n = 8), so the `1e-8` gate is sound. Solving for the correction makes the tolerance relative to the current residual: against that reference the GMRES path now differs by `3.9e-11` and `1.4e-9`. The registered effect gate asked for at least 100 times less than before; it is 322 times on n = 4 and **12 times on n = 8 (registered, not met)**, within the registered 10 times the direct path's own difference on both. The test now asserts the registered `1e-8`.
+  - **Cause:** not documented
+  - **Next action:** not documented
+  - **Impact:** 3D transient Navier–Stokes flow (Taylor–Hood tetrahedra, BDF2): not established: "it is 322 times on n = 4 and **12 times on n = 8 (registered, not met)**"
 
 ### [vibroacoustics3d.md](../packages/galerkin/vibroacoustics3d.md)
 
@@ -1225,6 +1237,8 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Why not an item:** Introduces the list of misses and states they are reported, not asserted; the outcomes (S2(a), S4 on P2) are listed as their own items.
 - **Line** ([Published values: NAFEMS LE1, NAFEMS LE10, Schäfer–Turek 2D-1, and a measured warpage](../packages/galerkin/public_benchmarks.md#published-values-nafems-le1-nafems-le10-schäferturek-2d-1-and-a-measured-warpage)): Four more cases, added on 2026-12-18. Each reference value, quantity, mesh ladder, tolerance and expected convergence order was registered before any of them was computed, and the verdicts below are those of the registered criteria. A criterion that was not met is reported with its numbers and is not asserted by the tests. The cases, meshes and point recovery are in `tests/galerkin/published_benchmark_cases.py`, and the gates are in `tests/galerkin/test_public_benchmarks_published.py`. No engine code changed. Only the published numbers are quoted; no figure, table or text of the documents is reproduced.
   - **Why not an item:** States the convention that unmet criteria are reported with their numbers and not asserted; the outcomes are listed as their own items.
+- **Line** ([Published values: NAFEMS LE11, Schäfer–Turek 3D-1Z and the lid-driven cavity at Re = 1000](../packages/galerkin/public_benchmarks.md#published-values-nafems-le11-schäferturek-3d-1z-and-the-lid-driven-cavity-at-re--1000)): Three more cases, added on 2026-12-20. They cover 3D thermal stress, 3D flow and a recirculating 2D flow. Each reference value, quantity, mesh ladder, tolerance and convergence check was registered before any of them was computed. The verdicts below are those of the registered criteria. A criterion that was not met is reported with its numbers.
+  - **Why not an item:** States the page's convention for reporting criteria that are not met; the outcomes are listed as their own items.
 - **Line** ([Validation](../packages/galerkin/shell.md#validation)): The criteria were fixed before results; "registered, not met" marks a criterion measured and reported, not asserted, that stays as registered; "post hoc" marks a change made after a first result. The benchmark values below are the widely quoted ones of the two sources named; **the original papers were not checked for this work**. Tests: `tests/galerkin/test_shell.py`.
   - **Why not an item:** Explains what "registered, not met" and "post hoc" mark; the unmet cases are listed as their own items.
 - **Line** ([Linear solve](../packages/galerkin/thermal3d.md#linear-solve)): The iteration is not accepted when the cap is reached, when a number is not finite or a step is not a descent, when the correction test is not met, or when the result fails one of the solver's checks above (residual, heat balance). The solve is then the direct one, as below 10,000 free unknowns, and its result or refusal is final; it carries no correction test. So a document that the direct solve solves is solved, with the direct solve's numbers when the iteration is not accepted.
