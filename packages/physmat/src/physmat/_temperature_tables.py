@@ -15,7 +15,10 @@ one rounding per point, so a value printed with at most 15 significant digits is
 double of the exact product. An electrical conductivity table stores the printed resistivity:
 its points are ``float(1 / (Fraction(text) * Fraction(scale)))`` and the table is linear in
 resistivity between them (``interpolation = "reciprocal_of_linear"``: sigma(T) = 1 / rho(T)),
-linear in the quantity the source prints. The second source is checked at the primary's temperatures
+linear in the quantity the source prints. A molar specific heat is stored as printed with the exact scale
+``1000000/M`` (M the molar mass in mg/mol that the source uses), so the same one-rounding rule holds. The second
+source is a model (Hust-Lankford) or a second table; a second table is compared only at the temperatures both
+sources print (at least three), never interpolated. The second source is checked at the primary's temperatures
 inside its own range, with the spread measure and the class tolerance of the constants file
 (``_thermomechanical``): beyond the tolerance a table is flagged as wide in its
 ``cross_check``; beyond twice the tolerance it is not entered, and loading refuses a file that
@@ -50,6 +53,8 @@ DATA = _data()
 #: the unit string of each property key a table may hold: the constants file's, and electrical conductivity
 UNIT = {**_thermomechanical.UNIT, "electrical_conductivity": "S/m"}
 INTERPOLATIONS = ("linear", "reciprocal_of_linear")
+#: the fewest temperatures a second table must share with the primary (registered before the comparison)
+MIN_COMMON = 3
 
 
 def si_value(text: str, scale: str) -> float:
@@ -162,6 +167,17 @@ def second_values(entry: dict, table: TemperatureTable) -> list[tuple[float, flo
         return [(T, float(1.0 / hust_lankford_resistivity(second["metal"], T, second["rrr"], second["parameters"],
                                                           second["exponent"])))
                 for T in table.temperature if lo <= T <= hi]
+    if second.get("form") == "points":
+        # a second table: compared only at the temperatures both sources print (no interpolation of the second)
+        own = {Fraction(T) for T, _v in second["points"]}
+        if len(own) != len(second["points"]):
+            raise ValueError(f"{table.name}.{table.key}: the second source repeats a temperature")
+        common = [(float(Fraction(T)), si_value(value, second["scale"])) for T, value in second["points"]
+                  if float(Fraction(T)) in table.temperature]
+        if len(common) < MIN_COMMON or len(common) != len(second["points"]):
+            raise ValueError(f"{table.name}.{table.key}: the second source's points must be at {MIN_COMMON} or more of "
+                             f"the table's own temperatures (got {len(common)} of {len(second['points'])})")
+        return common
     raise ValueError(f"{table.name}.{table.key}: unknown second-source form {second!r}")
 
 
