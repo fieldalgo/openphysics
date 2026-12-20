@@ -1,8 +1,8 @@
 # Copyright 2026 Yongha Kim (FieldAlgo)
 # SPDX-License-Identifier: Apache-2.0
 
-"""Inputs for ``meshloom.generate3d``: curved primitives (spheres and z-axis cylinder vias)
-and closed triangle surfaces (``triangle_surface``, at the end of this module).
+"""Inputs for ``meshloom.generate3d``: curved primitives (spheres, z-axis cylinder vias and
+z-axis tori) and closed triangle surfaces (``triangle_surface``, at the end of this module).
 
 Each builder returns a dict of keyword arguments for ``generate3d``: ``points``,
 ``facets``, ``facet_tags``, ``region_points`` and ``locked_facets``. The curved surfaces
@@ -18,6 +18,15 @@ geodesic subdivision of the icosahedron. The cylinder has rings rotated by half 
 step, so no four points form a rectangle. Each triangle's diametral ball therefore
 holds no other point of the surface, and boundary recovery finds every curved triangle
 without adding a point. See the M7 design note.
+
+``chord_height`` (keyword of every curved builder): the largest distance allowed between a
+curved surface and its triangles. The surface is then sampled with the smallest count of its
+scheme (sphere frequency, points per ring, torus ring counts) whose *measured* deviation (the
+largest distance from the surface to a triangle's centroid or edge midpoint) is at most
+``chord_height``, never coarser than ``h`` gives. When that makes the surface edge ``s`` finer
+than ``h``, the builder also returns ``h_field``, ``min(h, s + GRADING * d)`` with ``d`` the
+distance to the nearest of its curved surfaces, so the interior grades from the surface to
+``h``. Without ``chord_height`` the output is the same as before, bit for bit.
 """
 
 from __future__ import annotations
@@ -29,6 +38,12 @@ import numpy as np
 #: target surface edge over h for the curved surfaces (surface edges of about h, as the
 #: baseline's MeshSizeMax = h gives its surface mesher)
 SURFACE_EDGE = 1.0
+
+#: growth of the size away from a chord-height surface: h_field = min(h, s + GRADING * d)
+GRADING = 0.3
+
+#: the most points one curved surface may get from a chord height (refused above, before meshing)
+MAX_SURFACE_POINTS = 2_000_000
 
 _PHI = (1.0 + math.sqrt(5.0)) / 2.0
 _ICO = [(0.0, 1.0, _PHI), (0.0, -1.0, _PHI), (0.0, 1.0, -_PHI), (0.0, -1.0, -_PHI),
@@ -59,6 +74,89 @@ def _check_size(h):
     return float(h)
 
 
+def _check_chord(chord_height, radius, what="radius"):
+    """``chord_height`` as a float (None stays None); refused unless a finite number > 0 below ``radius``."""
+    if chord_height is None:
+        return None
+    if isinstance(chord_height, str):
+        raise TypeError(f"chord_height must be a number, got {chord_height!r}")
+    if not (isinstance(chord_height, (int, float, np.integer, np.floating)) and not isinstance(chord_height, bool)
+            and math.isfinite(chord_height) and chord_height > 0):
+        raise ValueError(f"chord_height must be a finite number > 0, got {chord_height!r}")
+    if chord_height >= radius:
+        raise ValueError(f"chord_height {chord_height!r} must be below the {what} {radius!r}")
+    return float(chord_height)
+
+
+def _chord_for(radius, chord_height):
+    """The chord whose sagitta on a circle of ``radius`` is ``chord_height``: 2 sqrt(2 R d - d^2)."""
+    return 2.0 * math.sqrt(2.0 * radius * chord_height - chord_height * chord_height)
+
+
+def _check_count(points, what):
+    if points > MAX_SURFACE_POINTS:
+        raise ValueError(f"chord_height asks for {points} points on the {what}, above MAX_SURFACE_POINTS = "
+                         f"{MAX_SURFACE_POINTS}; give a larger chord_height")
+
+
+def _deviations(xyz, tris, distance):
+    """Per triangle: the largest distance from the surface to its centroid and to its edge midpoints,
+    and which of them (0 centroid, 1, 2, 3 the edges (a, b), (b, c), (c, a))."""
+    p = np.asarray(xyz, dtype=float)[np.asarray(tris, dtype=np.int64)]
+    probes = np.stack([p.mean(axis=1), 0.5 * (p[:, 0] + p[:, 1]), 0.5 * (p[:, 1] + p[:, 2]),
+                       0.5 * (p[:, 2] + p[:, 0])], axis=1)
+    d = distance(probes.reshape(-1, 3)).reshape(-1, 4)
+    return d.max(axis=1), d.argmax(axis=1)
+
+
+def _sphere_distance(center, radius):
+    c = np.asarray(center, dtype=float)
+    return lambda x: np.abs(np.linalg.norm(x - c, axis=1) - radius)
+
+
+def _cylinder_distance(center_xy, radius):
+    c = np.asarray(center_xy, dtype=float)
+    return lambda x: np.abs(np.linalg.norm(x[:, :2] - c, axis=1) - radius)
+
+
+def _torus_distance(center, major, minor):
+    c = np.asarray(center, dtype=float)
+
+    def d(x):
+        y = x - c
+        rho = np.linalg.norm(y[:, :2], axis=1)
+        return np.abs(np.hypot(rho - major, y[:, 2]) - minor)
+    return d
+
+
+class _Graded:
+    """h_field of a chord-height builder: min(h, s + GRADING * d(x)), d the distance to the nearest
+    curved surface (closed form)."""
+
+    def __init__(self, h, surface_edge, distances):
+        self.h, self.surface_edge, self.distances = float(h), float(surface_edge), list(distances)
+
+    def __call__(self, x):
+        x = np.asarray(x, dtype=float)
+        d = np.min([f(x) for f in self.distances], axis=0)
+        return np.minimum(self.h, self.surface_edge + GRADING * d)
+
+
+def _longest_edge(xyz, tris):
+    p = np.asarray(xyz, dtype=float)[np.asarray(tris, dtype=np.int64)]
+    return float(max(np.linalg.norm(p[:, (k + 1) % 3] - p[:, k], axis=1).max() for k in range(3)))
+
+
+def _with_grading(out, h, chord_height, curved, distances):
+    """Add h_field to a builder's result when its chord height made the curved surface finer than h."""
+    if chord_height is None or not curved:
+        return out
+    s = _longest_edge(out["points"], curved)
+    if s < h:
+        out["h_field"] = _Graded(h, s, distances)
+    return out
+
+
 class _Points:
     """Points with bitwise identity by key: a point is computed once from its key."""
 
@@ -80,10 +178,28 @@ def _on_sphere(q, center, radius):
     return tuple(center[a] + radius * (q[a] / n) for a in range(3))
 
 
-def sphere_surface(pts: _Points, center, radius, h, tag):
+def sphere_surface(pts: _Points, center, radius, h, tag, chord_height=None):
     """Triangles (oriented outward) of a geodesic sphere; returns (triangles, frequency)."""
-    n = max(1, math.ceil(_ICO_EDGE * radius / (SURFACE_EDGE * h)))
+    if chord_height is None:
+        n = max(1, math.ceil(_ICO_EDGE * radius / (SURFACE_EDGE * h)))
+    else:
+        n = _sphere_frequency_for(radius, h, chord_height)
     return _sphere_tris(pts, center, radius, n, tag), n
+
+
+def _sphere_frequency_for(radius, h, chord_height):
+    """The smallest frequency, from both h's and the sagitta formula's, whose measured deviation is within
+    chord_height (measured on the sphere about the origin, so the count does not depend on the centre)."""
+    center = (0.0, 0.0, 0.0)
+    n = max(1, math.ceil(_ICO_EDGE * radius / (SURFACE_EDGE * h)),
+            math.ceil(_ICO_EDGE * radius / _chord_for(radius, chord_height)))
+    while True:
+        _check_count(10 * n * n + 2, "sphere")
+        scratch = _Points()
+        tris = _sphere_tris(scratch, center, radius, n, "sphere")
+        if _deviations(scratch.xyz, tris, _sphere_distance(center, radius))[0].max() <= chord_height:
+            return n
+        n += 1
 
 
 def _orient_out(pts, tris, center):
@@ -113,15 +229,20 @@ def _circle(k, half):
 
 
 def via_in_slab(h, *, slab=((-1.0, -1.0, 0.0), (1.0, 1.0, 1.0)), radius=0.3, axis=(0.0, 0.0),
-                names=("slab", "via")):
+                names=("slab", "via"), chord_height=None):
     """A z-axis cylinder via of ``radius`` at ``axis`` through the box ``slab``: two
-    regions, the via's side locked (C4: r = 0.3 through [-1,1]^2 x [0,1])."""
+    regions, the via's side locked (C4: r = 0.3 through [-1,1]^2 x [0,1]).
+    ``chord_height``: see the module."""
     h = _check_size(h)
     (x0, y0, z0), (x1, y1, z1) = slab
     ax, ay = axis
     if not (x0 < ax - radius and ax + radius < x1 and y0 < ay - radius and ay + radius < y1 and z0 < z1):
         raise ValueError("the via must lie inside the slab")
-    k = max(1, math.ceil(2 * math.pi * radius / (8 * SURFACE_EDGE * h)))
+    chord_height = _check_chord(chord_height, radius)
+    if chord_height is None:
+        k = max(1, math.ceil(2 * math.pi * radius / (8 * SURFACE_EDGE * h)))
+    else:
+        k = circle_segments(radius, h, chord_height=chord_height) // 8
     m = 8 * k
     chord = 2 * math.pi * radius / m
     layers = max(1, round((z1 - z0) / (math.sqrt(3.0) / 2.0 * chord)))
@@ -169,38 +290,46 @@ def via_in_slab(h, *, slab=((-1.0, -1.0, 0.0), (1.0, 1.0, 1.0)), radius=0.3, axi
         tags.append("via_side")
     zc = 0.5 * (z0 + z1)
     seeds = [((ax, ay, zc), names[1]), ((x0 + 0.5 * (ax - radius - x0), y0 + 0.5 * (ay - radius - y0), zc), names[0])]
-    return {"points": np.array(pts.xyz), "facets": facets, "facet_tags": tags, "region_points": seeds,
-            "locked_facets": locked}
+    out = {"points": np.array(pts.xyz), "facets": facets, "facet_tags": tags, "region_points": seeds,
+           "locked_facets": locked}
+    return _with_grading(out, h, chord_height, side, [_cylinder_distance((ax, ay), radius)])
 
 
-def _add_sphere(pts, facets, tags, locked, center, radius, h, tag):
-    tris, _ = sphere_surface(pts, center, radius, h, tag)
+def _add_sphere(pts, facets, tags, locked, center, radius, h, tag, chord_height=None):
+    tris, _ = sphere_surface(pts, center, radius, h, tag, chord_height)
     for t in tris:
         locked.append(len(facets))
         facets.append([list(t)])
         tags.append(tag)
+    return tris
 
 
-def sphere(h, *, center=(0.0, 0.0, 0.0), radius=1.0, name="ball"):
-    """A ball (C1: the unit sphere): one region, its surface locked."""
+def sphere(h, *, center=(0.0, 0.0, 0.0), radius=1.0, name="ball", chord_height=None):
+    """A ball (C1: the unit sphere): one region, its surface locked. ``chord_height``: see the module."""
     h = _check_size(h)
+    chord_height = _check_chord(chord_height, radius)
     pts, facets, tags, locked = _Points(), [], [], []
-    _add_sphere(pts, facets, tags, locked, center, radius, h, "sphere")
-    return {"points": np.array(pts.xyz), "facets": facets, "facet_tags": tags,
-            "region_points": [(tuple(center), name)], "locked_facets": locked}
+    tris = _add_sphere(pts, facets, tags, locked, center, radius, h, "sphere", chord_height)
+    out = {"points": np.array(pts.xyz), "facets": facets, "facet_tags": tags,
+           "region_points": [(tuple(center), name)], "locked_facets": locked}
+    return _with_grading(out, h, chord_height, tris, [_sphere_distance(center, radius)])
 
 
-def nested_spheres(h, *, center=(0.0, 0.0, 0.0), radii=(0.5, 0.75, 1.0), names=(None, "inner", "outer")):
+def nested_spheres(h, *, center=(0.0, 0.0, 0.0), radii=(0.5, 0.75, 1.0), names=(None, "inner", "outer"),
+                   chord_height=None):
     """Concentric spheres (C11: a = 0.5, b = 0.75, c = 1). ``names`` names the ball inside
-    the first sphere and each shell; None leaves it a hole (C11's inner conductor)."""
+    the first sphere and each shell; None leaves it a hole (C11's inner conductor).
+    ``chord_height``: see the module (below the smallest radius)."""
     h = _check_size(h)
     if list(radii) != sorted(radii) or len(set(radii)) != len(radii) or radii[0] <= 0:
         raise ValueError("radii must be positive and increasing")
     if len(names) != len(radii):
         raise ValueError("one name per sphere: the ball inside the first, then each shell")
+    chord_height = _check_chord(chord_height, radii[0], "smallest radius")
     pts, facets, tags, locked = _Points(), [], [], []
+    curved = []
     for i, r in enumerate(radii):
-        _add_sphere(pts, facets, tags, locked, center, r, h, f"sphere{i}")
+        curved += _add_sphere(pts, facets, tags, locked, center, r, h, f"sphere{i}", chord_height)
     seeds = [((center[0], center[1], center[2]), names[0])]
     for i in range(1, len(radii)):
         # each shell's seed on the ray through an icosahedron vertex, a vertex of every
@@ -209,14 +338,17 @@ def nested_spheres(h, *, center=(0.0, 0.0, 0.0), radii=(0.5, 0.75, 1.0), names=(
         # vertices, a shell thinner than the facets' sagitta left the seed outside)
         rm = 0.5 * (radii[i - 1] + radii[i])
         seeds.append((_on_sphere(_ICO[8], center, rm), names[i]))
-    return {"points": np.array(pts.xyz), "facets": facets, "facet_tags": tags, "region_points": seeds,
-            "locked_facets": locked}
+    out = {"points": np.array(pts.xyz), "facets": facets, "facet_tags": tags, "region_points": seeds,
+           "locked_facets": locked}
+    return _with_grading(out, h, chord_height, curved, [_sphere_distance(center, r) for r in radii])
 
 
 def sphere_in_box(h, *, box=((-1.0, -1.0, -1.0), (1.0, 1.0, 1.0)), center=(0.0, 0.0, 0.0), radius=0.5,
-                  names=("box", "ball")):
-    """A ball inside a box (C5: r = 0.5 inside [-1,1]^3): two regions, the sphere locked."""
+                  names=("box", "ball"), chord_height=None):
+    """A ball inside a box (C5: r = 0.5 inside [-1,1]^3): two regions, the sphere locked.
+    ``chord_height``: see the module."""
     h = _check_size(h)
+    chord_height = _check_chord(chord_height, radius)
     (x0, y0, z0), (x1, y1, z1) = box
     if not all(lo < center[a] - radius and center[a] + radius < hi
                for a, (lo, hi) in enumerate(((x0, x1), (y0, y1), (z0, z1)))):
@@ -236,12 +368,13 @@ def sphere_in_box(h, *, box=((-1.0, -1.0, -1.0), (1.0, 1.0, 1.0)), center=(0.0, 
                       ([c[1, 0, 0], c[1, 1, 0], c[1, 1, 1], c[1, 0, 1]], "x1")):
         facets.append([loop])
         tags.append(tag)
-    _add_sphere(pts, facets, tags, locked, center, radius, h, "sphere")
+    tris = _add_sphere(pts, facets, tags, locked, center, radius, h, "sphere", chord_height)
     corner = (x0 + 0.5 * (center[0] - radius - x0), y0 + 0.5 * (center[1] - radius - y0),
               z0 + 0.5 * (center[2] - radius - z0))
     seeds = [(corner, names[0]), (tuple(center), names[1])]
-    return {"points": np.array(pts.xyz), "facets": facets, "facet_tags": tags, "region_points": seeds,
-            "locked_facets": locked}
+    out = {"points": np.array(pts.xyz), "facets": facets, "facet_tags": tags, "region_points": seeds,
+           "locked_facets": locked}
+    return _with_grading(out, h, chord_height, tris, [_sphere_distance(center, radius)])
 
 
 
@@ -252,23 +385,40 @@ def _check_positive(name, value):
     return float(value)
 
 
-def sphere_frequency(radius, h):
+def sphere_frequency(radius, h, *, chord_height=None):
     """The geodesic frequency the builders use for a sphere of ``radius`` at size ``h``:
     each icosahedron edge is split in this many pieces, so the sphere has
-    10 n^2 + 2 points and 20 n^2 triangles, with edges of about ``SURFACE_EDGE * h``."""
+    10 n^2 + 2 points and 20 n^2 triangles, with edges of about ``SURFACE_EDGE * h``
+    (with ``chord_height``, the frequency that holds it; see the module)."""
     radius, h = _check_positive("radius", radius), _check_size(h)
+    chord_height = _check_chord(chord_height, radius)
+    if chord_height is not None:
+        return _sphere_frequency_for(radius, h, chord_height)
     return max(1, math.ceil(_ICO_EDGE * radius / (SURFACE_EDGE * h)))
 
 
-def circle_segments(radius, h):
+def circle_segments(radius, h, *, chord_height=None):
     """The number of points per ring the builders use for a z-axis cylinder of ``radius``
     at size ``h``: a multiple of 8 (an octagon with each edge split in k), with chords of
-    about ``SURFACE_EDGE * h``."""
+    about ``SURFACE_EDGE * h`` (with ``chord_height``, the count that holds it; see the module)."""
     radius, h = _check_positive("radius", radius), _check_size(h)
-    return 8 * max(1, math.ceil(2 * math.pi * radius / (8 * SURFACE_EDGE * h)))
+    chord_height = _check_chord(chord_height, radius)
+    k = max(1, math.ceil(2 * math.pi * radius / (8 * SURFACE_EDGE * h)))
+    if chord_height is None:
+        return 8 * k
+    k = max(k, math.ceil(2 * math.pi * radius / (8 * _chord_for(radius, chord_height))))
+    while True:
+        m = 8 * k
+        _check_count(2 * m, "cylinder ring pair")
+        layer = math.sqrt(3.0) / 2.0 * (2 * math.pi * radius / m)
+        side = cylinder_side((0.0, 0.0), radius, [0.0, layer], segments=m)
+        if _deviations(side["points"], side["triangles"], _cylinder_distance((0.0, 0.0), radius))[0].max() \
+                <= chord_height:
+            return m
+        k += 1
 
 
-def sphere_patch(center, radius, h=None, *, frequency=None):
+def sphere_patch(center, radius, h=None, *, frequency=None, chord_height=None):
     """A sphere's surface, to combine with other facets (request R1 of the geometry engine).
 
     Returns ``points`` (n x 3), ``triangles`` (m x 3 point indices, oriented outward) and
@@ -286,7 +436,9 @@ def sphere_patch(center, radius, h=None, *, frequency=None):
     if frequency is None:
         if h is None:
             raise ValueError("give h or frequency")
-        frequency = sphere_frequency(radius, h)
+        frequency = sphere_frequency(radius, h, chord_height=chord_height)
+    elif chord_height is not None:
+        raise ValueError("give frequency or chord_height, not both")
     elif isinstance(frequency, bool) or not isinstance(frequency, (int, np.integer)) or frequency < 1:
         raise ValueError(f"frequency must be an integer >= 1, got {frequency!r}")
     pts = _Points()
@@ -329,7 +481,7 @@ def _sphere_tris(pts, center, radius, n, tag):
 _MIN_INTERVAL = 0.5
 
 
-def cylinder_side(center_xy, radius, z_levels, h=None, *, segments=None):
+def cylinder_side(center_xy, radius, z_levels, h=None, *, segments=None, chord_height=None):
     """The side of a z-axis cylinder with rings at given heights, to combine with other
     facets (request R1 of the geometry engine).
 
@@ -359,11 +511,13 @@ def cylinder_side(center_xy, radius, z_levels, h=None, *, segments=None):
     if segments is None:
         if h is None:
             raise ValueError("give h or segments")
-        m = circle_segments(radius, h)
+        m = circle_segments(radius, h, chord_height=chord_height)
         dz_min = min(b - a for a, b in zip(levels, levels[1:]))
         while dz_min / (math.sqrt(3.0) / 2.0 * (2 * math.pi * radius / m)) < _MIN_INTERVAL:
             m += 8
     else:
+        if chord_height is not None:
+            raise ValueError("give segments or chord_height, not both")
         if isinstance(segments, bool) or not isinstance(segments, (int, np.integer)) or segments < 8 or segments % 8:
             raise ValueError(f"segments must be a positive multiple of 8, got {segments!r}")
         m = int(segments)
@@ -396,6 +550,135 @@ def cylinder_side(center_xy, radius, z_levels, h=None, *, segments=None):
                 side += [(a, b, hi[(i + 1) % m]), (hi[i], a, hi[(i + 1) % m])]
     return {"points": np.array(pts.xyz), "triangles": np.array(side, dtype=np.int64).reshape(-1, 3),
             "rings": [np.array(rings[r], dtype=np.int64) for r in ring_of_level], "segments": m}
+
+
+def _torus_counts(major, minor, h, chord_height):
+    """(points around the axis, points around the tube), each a multiple of 8: from ``h`` (chords of about
+    ``SURFACE_EDGE * h`` on the outer equator and on the tube), raised one step of 8 at a time in the
+    direction whose measured deviation exceeds ``chord_height``."""
+    ku = max(1, math.ceil(2 * math.pi * (major + minor) / (8 * SURFACE_EDGE * h)))
+    kv = max(1, math.ceil(2 * math.pi * minor / (8 * SURFACE_EDGE * h)))
+    if chord_height is None:
+        return 8 * ku, 8 * kv
+    ku = max(ku, math.ceil(2 * math.pi * (major + minor) / (8 * _chord_for(major + minor, chord_height))))
+    kv = max(kv, math.ceil(2 * math.pi * minor / (8 * _chord_for(minor, chord_height))))
+    distance = _torus_distance((0.0, 0.0, 0.0), major, minor)
+    while True:
+        _check_count(64 * ku * kv, "torus")
+        xyz, tris, ring = _torus_surface((0.0, 0.0, 0.0), major, minor, 8 * ku, 8 * kv)
+        tri = np.asarray(tris, dtype=np.int64)
+        p = np.asarray(xyz)[tri]
+        same = [ring[tri[:, a]] == ring[tri[:, b]] for a, b in ((0, 1), (1, 2), (2, 0))]
+        mids = [0.5 * (p[:, a] + p[:, b]) for a, b in ((0, 1), (1, 2), (2, 0))]
+        tube = max((distance(m[s]).max() for m, s in zip(mids, same) if s.any()), default=0.0)
+        across = max([distance(p.mean(axis=1)).max()] + [distance(m[~s]).max() for m, s in zip(mids, same)
+                                                         if (~s).any()])
+        if tube <= chord_height and across <= chord_height:
+            return 8 * ku, 8 * kv
+        kv += tube > chord_height
+        ku += across > chord_height
+
+
+def _torus_surface(center, major, minor, m_u, m_v, pts=None, tag="torus"):
+    """Points, outward triangles and the ring of each point of a z-axis torus: m_u tube circles of m_v
+    points; alternate circles rotated by half a step around the tube."""
+    pts = _Points() if pts is None else pts
+    cx, cy, cz = center
+    around = _circle(m_u // 8, False)
+    rings = []
+    for j, (ux, uy) in enumerate(around):
+        tube = _circle(m_v // 8, j % 2 == 1)
+        rings.append([pts.add((tag, j, i), lambda ux=ux, uy=uy, cv=cv, sv=sv: (
+            cx + (major + minor * cv) * ux, cy + (major + minor * cv) * uy, cz + minor * sv))
+            for i, (cv, sv) in enumerate(tube)])
+    tris = []
+    for j in range(m_u):
+        lo, hi = rings[j], rings[(j + 1) % m_u]
+        plo = [2 * i + (j % 2) for i in range(m_v)]
+        phi = [2 * i + ((j + 1) % 2) for i in range(m_v)]
+        for i in range(m_v):
+            a, b = lo[i], lo[(i + 1) % m_v]
+            if phi[i] > plo[i]:
+                tris += [(a, b, hi[i]), (hi[i], b, hi[(i + 1) % m_v])]
+            else:
+                tris += [(a, b, hi[(i + 1) % m_v]), (hi[i], a, hi[(i + 1) % m_v])]
+    xyz = np.array(pts.xyz)
+    out = []
+    for tri in tris:
+        x = xyz[list(tri)]
+        mid = x.mean(axis=0)
+        rho = math.hypot(mid[0] - cx, mid[1] - cy)
+        axis_point = np.array([cx + major * (mid[0] - cx) / rho, cy + major * (mid[1] - cy) / rho, cz])
+        nrm = np.cross(x[1] - x[0], x[2] - x[0])
+        out.append(tri if np.dot(nrm, mid - axis_point) > 0 else (tri[0], tri[2], tri[1]))
+    ring = np.empty(len(pts.xyz), dtype=np.int64)
+    for j, r in enumerate(rings):
+        ring[r] = j
+    return pts.xyz, out, ring
+
+
+def _check_torus(center, major_radius, minor_radius):
+    center = tuple(float(c) for c in center)
+    if len(center) != 3 or not all(math.isfinite(c) for c in center):
+        raise ValueError("center must be 3 finite coordinates")
+    major = _check_positive("major_radius", major_radius)
+    minor = _check_positive("minor_radius", minor_radius)
+    if minor >= major:
+        raise ValueError(f"minor_radius {minor_radius!r} must be below major_radius {major_radius!r} "
+                         "(the torus would intersect itself)")
+    return center, major, minor
+
+
+def torus_patch(center, major_radius, minor_radius, h=None, *, counts=None, chord_height=None):
+    """The surface of a torus about the z axis through ``center``, to combine with other facets.
+
+    Returns ``points`` (n x 3), ``triangles`` (m x 3 point indices, oriented outward) and ``counts``
+    (points around the axis, points around the tube; multiples of 8). The counts are ``counts`` when
+    given, else those of ``h`` (chords of about ``SURFACE_EDGE * h`` on the outer equator and on the tube),
+    raised by ``chord_height`` (see the module). Each point is c + (R + r cv) u + r sv z with unit
+    directions u, (cv, sv) computed with +, -, *, / and sqrt only, so the points are the same on every
+    platform; alternate tube circles are rotated by half a step. List the triangles in ``locked_facets``.
+    The triangulation is not checked to be Delaunay on the surface (its inner half is saddle-shaped):
+    where boundary recovery needs a point, the mesher moves it into the domain or raises
+    ``RecoveryError``.
+    """
+    center, major, minor = _check_torus(center, major_radius, minor_radius)
+    if counts is None:
+        if h is None:
+            raise ValueError("give h or counts")
+        h = _check_size(h)
+        chord_height = _check_chord(chord_height, minor, "minor radius")
+        m_u, m_v = _torus_counts(major, minor, h, chord_height)
+    else:
+        if chord_height is not None:
+            raise ValueError("give counts or chord_height, not both")
+        if (len(counts) != 2 or any(isinstance(c, bool) or not isinstance(c, (int, np.integer)) or c < 8 or c % 8
+                                    for c in counts)):
+            raise ValueError(f"counts must be two positive multiples of 8, got {counts!r}")
+        m_u, m_v = (int(c) for c in counts)
+    xyz, tris, _ = _torus_surface(center, major, minor, m_u, m_v)
+    return {"points": np.array(xyz), "triangles": np.array(tris, dtype=np.int64).reshape(-1, 3),
+            "counts": (m_u, m_v)}
+
+
+def torus(h, *, center=(0.0, 0.0, 0.0), major_radius=1.0, minor_radius=0.3, name="torus", chord_height=None):
+    """A solid torus about the z axis through ``center``: one region, its surface locked (see
+    ``torus_patch``). ``chord_height``: see the module."""
+    h = _check_size(h)
+    center, major, minor = _check_torus(center, major_radius, minor_radius)
+    chord_height = _check_chord(chord_height, minor, "minor radius")
+    m_u, m_v = _torus_counts(major, minor, h, chord_height)
+    pts = _Points()
+    _, tris, _ = _torus_surface(center, major, minor, m_u, m_v, pts)
+    facets, tags, locked = [], [], []
+    for tri in tris:
+        locked.append(len(facets))
+        facets.append([list(tri)])
+        tags.append("torus")
+    seed = (center[0] + major, center[1], center[2])
+    out = {"points": np.array(pts.xyz), "facets": facets, "facet_tags": tags, "region_points": [(seed, name)],
+           "locked_facets": locked}
+    return _with_grading(out, h, chord_height, tris, [_torus_distance(center, major, minor)])
 
 
 def triangle_surface(points, triangles, *, tags=None, region_points=None):
