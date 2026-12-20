@@ -278,3 +278,5 @@ EXAMPLES.update(induction_rod_in_solenoid=INDUCTION_ROD_IN_SOLENOID)
 from .piezoelectric_dynamic3d_examples import PIEZO_THICKNESS_ADMITTANCE, PIEZO_THICKNESS_RESONATOR
 EXAMPLES.update(piezo_thickness_resonator=PIEZO_THICKNESS_RESONATOR,
                 piezo_thickness_admittance=PIEZO_THICKNESS_ADMITTANCE)
+from .em_driven3d_examples import EM_DRIVEN3D_DIELECTRIC_SLAB
+EXAMPLES.update(em_driven3d_dielectric_slab=EM_DRIVEN3D_DIELECTRIC_SLAB)
