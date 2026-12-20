@@ -75,6 +75,7 @@ def values(result, run, base: dict, mesh: dict) -> dict:
             "minimum_stretch": common.scalar(lam.min(), RATIO), "maximum_stretch": common.scalar(lam.max(), RATIO),
             "steps": steps,
             "force_imbalance": common.vector((applied + reaction).sum(axis=0), "N"),
+            **{k: v for k, v in result.summary().items() if k == "model"},   # F1: the document's model, when given
             "mesh": mesh}
 
 
