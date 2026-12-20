@@ -64,8 +64,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
     `optical-rectangle-v3`, `optical-shapes-v4` and `optical-shapes-v5`.
 
 - The physics provider protocol of `simcase.providers` (protocol version 1, entry-point
-  group `openphysics.providers`) is unstable in 0.x: the provider attributes, the manifest
-  layout and the provider listing may change in any minor release. A provider declares
+  group `openphysics.providers`): its recorded surface (`simcase/provider_protocol_1.json`
+  and the behaviour the contract tests hold, listed in
+  [what protocol 1 holds fixed](docs/packages/simcase/providers.md#what-protocol-1-holds-fixed))
+  breaks in 0.x only with a new protocol version, and simcase keeps reading protocol 1 for
+  at least one minor release after the release that adds protocol 2. The rest of the
+  protocol is unstable in 0.x and may change in any minor release. A provider declares
   the protocol version it implements, and simcase lists a provider of another version as
   unavailable, by name.
 

@@ -11,9 +11,15 @@ kinds without editing simcase, and a user interface can list what is installed f
 data alone. The protocol is implemented in
 [`simcase.providers`](../../../packages/simcase/src/simcase/providers.py).
 
-**The protocol is unstable in 0.x** (protocol version 1). Its fields, the manifest
-layout and the listing may change in any minor release. A provider declares the
-version it implements, and simcase refuses another version by name.
+**Protocol version 1 has a recorded surface that does not break in 0.x; the rest of the
+protocol is unstable in 0.x.** The surface is [what protocol 1 holds fixed](#what-protocol-1-holds-fixed):
+the record `simcase/provider_protocol_1.json` and the behaviour the contract tests hold.
+Within 0.x a breaking change to it comes only with a new protocol version, and simcase keeps
+reading protocol 1 for at least one minor release after the release that adds protocol 2.
+An addition that keeps every protocol 1 provider working (a new optional field, a newly
+accepted value) may come in any release and is added to the record. Anything outside the
+surface may change in any minor release. A provider declares the version it implements, and
+simcase refuses another version by name.
 
 ## Purpose
 
@@ -89,7 +95,9 @@ separately installed packages, without Studio or the runner testing type strings
 5. **Trust.** A provider is ordinary installed Python code and runs with the user's
    rights, like any package. The listing gives each provider's name, version and
    distribution so the user can see what is installed.
-6. **Stability.** The protocol is unstable for 0.x (see the
+6. **Stability.** In 0.x the recorded protocol 1 surface breaks only with a new protocol
+   version, and protocol 1 stays readable for at least one minor release after protocol 2
+   arrives; the rest is unstable (above, and the
    [changelog](../../../CHANGELOG.md#stability-in-0x)). A provider declares the protocol
    version it implements (`protocol = 1`); simcase refuses a different version by name.
 
@@ -101,9 +109,9 @@ protocol yet, so a provider's kinds may declare input ports but cannot be couple
 
 ## What protocol 1 holds fixed
 
-The protocol stays unstable in 0.x (above). What follows is what this repository's tests
-hold fixed for protocol version 1 today: a change to any of it fails the tests, so it can
-not happen unnoticed. Nothing outside this list is held fixed.
+This is the protocol 1 surface that does not break in 0.x (above). This repository's tests
+hold each item: a change to any of it fails them, so it cannot happen unnoticed. Nothing
+outside this list is promised.
 
 The record is data shipped with simcase, `simcase/provider_protocol_1.json`, read without
 loading any provider:
