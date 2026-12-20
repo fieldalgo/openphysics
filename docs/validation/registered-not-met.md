@@ -744,6 +744,13 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Next action:** "The test prints it and, post hoc, asserts the values at or above 1e-4 of the largest within 1e-8."
   - **Impact:** Reduced-basis steady heat (parameter sweeps over region conductivity): not established: "(a) POD singular values within 1e-8 for those ≥ 1e-6 of the largest"
 
+### [response_spectrum3d.md](../packages/galerkin/response_spectrum3d.md)
+
+- **Item** ([Validation](../packages/galerkin/response_spectrum3d.md#validation)): - Registered, not met: K-orthogonality of the residual to the included modes, |φᵢᵀ K u_r| ≤ 1e-10 ‖K φᵢ‖ ‖u_r‖. It measures 4.5e-10 (Haswell) and 2.6e-10 (SkylakeX). The residual u_r is the 2.4e-4 part of K⁻¹ M r a₀ that the modes do not cancel. The eigenvector error (eigenpair residuals up to 1.2e-10) is magnified by that cancellation. Against the uncancelled scale ‖K φᵢ‖ ‖K⁻¹ M r a₀‖, the orthogonality is 1.1e-13 at worst, and a post hoc test bounds it at 1e-12.
+  - **Cause:** "The eigenvector error (eigenpair residuals up to 1.2e-10) is magnified by that cancellation."
+  - **Next action:** "a post hoc test bounds it at 1e-12"
+  - **Impact:** Response spectrum analysis of a supported 3D solid: not established: "K-orthogonality of the residual to the included modes"
+
 ### [shape_derivative.md](../packages/galerkin/shape_derivative.md)
 
 - **Item** ([3D steady heat](../packages/galerkin/shape_derivative.md#3d-steady-heat)): Check: Order; Criterion: central-difference error orders at steps 1e-3, 5e-4, 2.5e-4 in [1.8, 2.2]; Result: weighted temperature: pass. Total convective rate: 1.996 and 2.301, **registered, not met: 2.301 > 2.2** (not asserted): the last step sits near the rounding of a rate computed as H T − hT∞A/3 (at steps 4e-3 to 5e-4 the orders are 2.000, 1.996, 1.994); its derivative is checked by the Richardson row
