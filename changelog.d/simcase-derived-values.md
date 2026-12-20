@@ -1,0 +1,9 @@
+# Added
+
+## English
+
+- `simcase`: **Derived values: probes, integrals, fluxes and sections.** A document's `results.derived` lists named requests that a run evaluates on its saved fields and writes to `summary.json` under `derived`, each with its SI unit. The requests are point probes interpolated in the element, integrals and averages over the domain or regions, maxima and minima, fluxes of a vector field through a region boundary, an interface, the exterior or a plane, and 3D plane sections written as VTU. `simcase derive RESULTS requests.json` evaluates the same requests on a saved results folder, the MCP server gains the tool `simcase_derive`, and `simcase.derived` is the Python API. Integrals are exact for P1, P2 and cell fields, axisymmetric results are weighted by 2πr, and probes locate tetrahedra with galerkin's rule. Registered before the code: exactness on polynomial fields, the 2πr weighting, flux identities, the P2 section sampling limit, convergence on a spherical capacitor and a heated plate, agreement with the summary, mm and m documents, refusals by name, and ten injected errors each caught. [Derived values](docs/packages/simcase/overview.md#derived-values-probes-integrals-fluxes-and-sections).
+
+## 한국어
+
+- `simcase`: **파생값: 프로브, 적분, 플럭스, 단면.** 문서의 `results.derived`에 이름 붙은 요청을 나열하면, 실행이 저장한 장에서 계산하여 SI 단위와 함께 `summary.json`의 `derived`에 씁니다. 요청은 요소 안에서 보간하는 점 프로브, 영역 전체나 `regions`의 적분과 평균, 최댓값과 최솟값, 영역 경계·경계면·외부·평면을 지나는 벡터 장의 플럭스, VTU로 쓰는 3D 평면 단면입니다. `simcase derive RESULTS requests.json`은 저장된 결과 폴더에서 같은 요청을 계산하고, MCP 서버에 `simcase_derive` 도구가 생겼으며, Python API는 `simcase.derived`입니다. 적분은 P1, P2, 셀 장에 정확하고, 축대칭 결과는 2πr로 가중하며, 프로브는 galerkin의 규칙으로 사면체를 찾습니다. 코드 전에 등록한 기준: 다항식 장에서의 정확성, 2πr 가중, 플럭스 항등식, P2 단면의 표본화 한계, 구형 축전기와 가열판에서의 수렴, 요약과의 일치, mm와 m 문서, 이름을 밝힌 거절, 주입한 오류 열 개를 모두 잡음. [파생값](packages/simcase/overview.md#파생값-프로브-적분-플럭스-단면).

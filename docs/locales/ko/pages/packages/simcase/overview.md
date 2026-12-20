@@ -13,6 +13,7 @@ python -m simcase example soi_strip > model.json
 python -m simcase validate model.json
 python -m simcase run model.json                          # -> model_results/
 python -m simcase geometry model.json                     # 버전 1 형상 블록의 영역 복합체
+python -m simcase derive model_results requests.json      # 저장된 결과의 파생값
 ```
 
 패키지와 CLI의 이름은 `simcase`입니다. JSON 버전 필드는 `"openphysics": "0.3"`이며 import나 배포판 이름이 아닙니다. 형식 `"0.3"`(단위를 함께 쓴 값, 등록부 물리량 이름, 형상 구성 요소마다의 `length_unit`, 코드가 붙은 진단)은 열(`thermal.steady2d`, `thermal.transient2d`: 직사각형, 재료 영역, 버전 1 블록, 축대칭 형식)과 전기 전도·Joule 가열(`electric.steady2d`, `joule.steady2d`, `joule.temperature2d`: 직사각형과 재료 영역), 역학(`mechanics.elasticity2d`, `mechanics.thermoelastic2d`: 직사각형과 재료 영역), 도파 모드(`em.modes2d`: 평면 형상과 버전 1 블록, 스칼라, 벡터, PML, 굽힘, 추적·부분공간 sweep), 직육면체 공진기(`em.cavity3d`: 진공 PEC 상자, 상자 재료, 도체 벽)에서 읽습니다. 이제 어떤 종류도 형식 0.2를 읽지 않습니다. 0.2 문서는 무엇을 대신 써야 하는지와 함께 이름을 밝혀 거부합니다(`E-FORMAT`): [문서 형식 0.3](document_format.md). 별도의 `openphysics` 배포판은 0.0.2부터 완제품으로, OpenPhysics 패키지들을 Studio와 함께 설치하고 `openphysics` 명령을 제공합니다. PyPI의 0.0.1은 빈 이름 예약입니다. 전체 개발 설치는 [저장소 설치 안내](https://github.com/fieldalgo/openphysics/blob/main/docs/locales/ko/pages/overview.md)를 참조하세요. 위 편집 가능 경로에는 모노레포 checkout이 필요합니다. 개별 sdist에는 형제 패키지나 저장소 루트가 없습니다. 내려받은 배포물을 설치할 때는 형제 의존 패키지의 로컬 배포물 경로도 함께 pip에 전달하세요.
@@ -410,6 +411,72 @@ binary, appended(raw 또는 base64) 데이터, UInt32·UInt64 헤더, zlib 압�
 거절합니다. wedge는 VTK 절점 순서를 유지합니다(meshio 판독기는 순서를 바꿈).
 `simcase.export.write_vtu(data, path)`는 `read_vtu`가 읽은 것을 `export_fields`처럼 씁니다(meshio, zlib,
 FieldData 블록; `simcase[export]` 필요). 그래서 내보낸 파일을 읽고 다시 쓰면 같은 바이트가 됩니다.
+
+### 파생값: 프로브, 적분, 플럭스, 단면
+
+문서는 `results.derived`에 결과의 파생값을 요청할 수 있습니다. 이름을 붙인 요청의 목록이고, 요청마다
+`type`은 `probe`, `integral`, `average`, `maximum`, `minimum`, `flux`, `section` 중 하나입니다. 길이는
+아무 길이 단위의 양 문자열이나 미터 단위 숫자로 씁니다.
+
+```json
+"results": {
+  "save_fields": true,
+  "derived": [
+    {"name": "T_heater", "type": "probe", "field": "temperature", "points": [["20 mm", "8 mm"]]},
+    {"name": "T_plate", "type": "average", "field": "temperature", "regions": ["plate"]},
+    {"name": "heater_out", "type": "flux", "field": "heat_flux", "region_boundary": "heater"},
+    {"name": "mid", "type": "flux", "field": "heat_flux", "plane": {"point": ["0 m", "4 mm"], "normal": [0, -1]}}
+  ]
+}
+```
+
+실행은 저장한 뒤 저장된 `fields.npz`와 `summary.json`에서 요청을 계산합니다. 값마다 SI 단위를 붙여
+`summary.json`의 `derived`에 씁니다(적분의 단위는 장의 단위에 m^d를 곱하고 `/m`을 약분한 것이라, `W/m^3`를
+부피에서 적분하면 `W`). `run` 명령도 값을 출력합니다. `simcase derive RESULTS requests.json [--json]`은 같은
+요청의 JSON 목록을 저장된 결과 폴더에서 계산합니다. MCP 서버의 `simcase_derive` 도구가 이 명령을 실행합니다.
+Python API는 `simcase.derived.evaluate(path, requests)`이고, 요청은 `simcase.derived.resolve_requests`가 주는
+SI 형태입니다.
+
+요청은 `fields.npz`에 `node_coordinates`와 `triangles`(절점 3개나 6개) 또는 `tetrahedra`(절점 4개나 10개)가
+있는 모든 저장 레이아웃에서 동작합니다. 장은 절점 P1/P2 배열이나 셀 배열(요소마다 상수)입니다. 영역은
+저장된 `triangle_regions` / `tetrahedron_regions`입니다.
+
+- `probe`(`points`): 절점 장은 점을 담은 요소 안에서 보간합니다(P1은 선형, P2는 6절점·10절점 기저). 셀 장은
+  그 요소의 값입니다. 답에는 점마다 요소 번호가 있습니다. 사면체는 galerkin의 `coupling.transfer3d.locate`로
+  찾습니다. 점을 담는 요소(무게중심 좌표 ≥ −1e-12) 중 점이 가장 깊이 있는 요소, 그다음 가장 작은 번호를
+  고릅니다. 삼각형도 같은 규칙을 따릅니다. 메시 밖의 점은 거절합니다.
+- `integral`과 `average`(영역 전체나 `regions`): 저장된 장에 대해 정확합니다. P1은 요소 평균을 씁니다. P2는
+  사면체에서 꼭짓점 가중치 −1/20과 변 가중치 1/5, 삼각형에서 변 가중치 1/3을 씁니다. 셀 장은 값에 크기를
+  곱합니다. 장 `"1"`은 크기를 줍니다. 평면 2D 결과는 단위 깊이당 값입니다(`"per_depth": true`). 축대칭 결과
+  ((r, z) 점)는 가중치 2πr로 한 바퀴 전체를 적분합니다. P2 곱하기 r에 정확한 7점 5차 규칙을 씁니다.
+- `maximum`과 `minimum`: 선택한 절점값이나 셀값 위에서 구하고, 위치(`at`)를 함께 줍니다. P2 장의 절점 사이
+  극값은 찾지 않습니다.
+- `flux`(벡터 장): 대상을 정확히 하나 고릅니다.
+  - `region_boundary`(바깥쪽);
+  - `interface` `[a, b]`(a에서 b로);
+  - `exterior`(바깥쪽). `regions`로, 그리고 `points`에 가장 가까운 연결된 외부 면(예: 도체 하나의 표면)으로
+    좁힐 수 있습니다;
+  - `plane` `{point, normal}`(`regions`로 좁힐 수 있음).
+
+  평평한 면마다 정확히 적분합니다. 자르는 평면 위에 놓인 면은 한 번만 셉니다. 법선이 가리키는 쪽 요소에서,
+  또는 그 면을 가진 유일한 선택 요소에서 셉니다.
+- `section`(3D, `plane`과 `output`): 평면이 요소를 자른 단면을 결과 옆에 VTU로 씁니다(`simcase[export]` 필요).
+  P1 장은 정확히 자릅니다. P2 장은 10절점 사면체마다 선형 부분 사면체 8개 위에서 자르므로, P2 절점에서는
+  정확하고 그 사이는 선형입니다.
+
+벡터 장은 적분·평균·극값에 `component`(`x`, `y`, `z`, 성분 이름, `magnitude`)가 필요합니다. 절점 벡터 장의
+크기는 다항식이 아니어서 최댓값과 최솟값에만 씁니다. 과도 결과의 장은 `time_index`에서 가져옵니다(기본은
+마지막 저장 시각).
+
+이름을 밝혀 거절하는 것: 메시 밖의 점, 모르는 장·영역·경계면, 절점이나 셀에 있지 않은 장, 복소 장, 플럭스에
+쓴 스칼라 장, 아무것도 자르지 않는 평면, 저장 시각 범위 밖의 `time_index`, 2D 결과의 단면, 중복된 요청 이름,
+모서리 요소·도심 레이아웃(공진기, 구동 도파로, 모드, 와전류, TM0). 다중물리 문서와 `results.save_fields`가
+false인 문서는 `results.derived`를 거절합니다.
+
+저장된 결과에는 이름 붙은 경계 면이 없으므로, 이름 붙은 변을 지나는 플럭스는 영역 경계, 경계면, 외부, 평면으로
+구합니다. P1 `heat_flux`나 `electric_flux_density` 같은 셀 장의 플럭스는 메시에 따라 수렴하지만, 한 메시에서
+요약의 절점 반력 값과 같지는 않습니다. 제공된 테스트에서 구형 축전기 코어 밖으로 나가는 플럭스는 요약 전하보다
+요소 1 mm에서 20%, 0.5 mm에서 11% 작습니다.
 
 ## 브라우저 UI
 

@@ -74,9 +74,12 @@ Windows에서는 명령이 `C:\\path\\to\\venv\\Scripts\\simcase-mcp.exe`입니�
 | `simcase_run` | `model`, `out`, `strict`, `quiet` | `simcase run [--quiet] [--strict] [--out=OUT] MODEL` | 출력 폴더 |
 | `simcase_example` | `name`(예제 이름 중 하나) | `simcase example NAME` | 없음. 파일을 읽지 않음 |
 | `simcase_geometry` | `model`, `component` | `simcase geometry [--component=C] MODEL` | 없음 |
+| `simcase_derive` | `result`, `requests`, `json` | `simcase derive [--json] RESULT REQUESTS` | 단면 VTU 파일(`RESULT` 기준 `output` 위치) |
 
-`model`과 `out`은 작업 공간 루트 기준 상대 경로이고, `json`, `strict`, `in_place`, `quiet`는
-불리언(기본 false)이며, `out`과 `component`는 null일 수 있습니다. 모르는 인수는 거부합니다.
+`model`, `out`, `result`(저장된 결과 폴더), `requests`([파생값 요청](overview.md#파생값-프로브-적분-플럭스-단면)의
+JSON 목록)는 작업 공간 루트 기준 상대 경로이고, `json`, `strict`, `in_place`, `quiet`는 불리언(기본 false)이며,
+`out`과 `component`는 null일 수 있습니다. 모르는 인수는 거부합니다. 서버는 `simcase derive`를 시작하기 전에
+요청 파일을 읽고, 절대 경로이거나 작업 공간 루트 밖으로 풀리는 단면 `output`을 거부합니다.
 
 호출마다 작업 공간 루트를 작업 폴더로 하여 `python -X utf8 -P -m simcase ARGV`를 자식
 프로세스로 실행합니다. 결과는 그 명령이 출력한 내용 그대로입니다.
@@ -100,9 +103,10 @@ Windows에서는 명령이 `C:\\path\\to\\venv\\Scripts\\simcase-mcp.exe`입니�
   `out` 인수는 심볼릭 링크를 따라가고 `..`를 접은 결과가 루트 안에 있는 상대 경로여야 합니다.
   절대 경로(`/x`, `C:\x`, `C:x`, `\\server\share`), NUL 바이트, 루트를 벗어나는 경로는 프로세스를
   시작하기 전에 루트를 밝힌 메시지로 거부합니다. `simcase_run`의 기본 출력 폴더(모델 옆의
-  `<model>_results`)도 같은 방식으로 검사합니다. simcase 문서는 다른 파일을 가리키지 않으므로
+  `<model>_results`)와 `simcase_derive`의 `result` 폴더, `requests` 파일, 단면 `output`도 같은 방식으로
+  검사합니다. simcase 문서는 다른 파일을 가리키지 않으므로
   이 검사가 호출이 읽고 쓰는 것을 모두 덮습니다.
-* **옵션 주입 없음.** `-`로 시작하는 `model`은 `./<model>`로, `out`과 `component`는
+* **옵션 주입 없음.** `-`로 시작하는 `model`, `result`, `requests`는 `./<경로>`로, `out`과 `component`는
   `--out=<값>`, `--component=<값>`으로 넘기며, 예제 이름은 예제 중 하나여야 합니다. 작업 공간의
   `simcase` 폴더는 설치된 패키지를 가리지 못합니다(`-P`).
 * **한도.** 모델 파일 크기, 호출마다의 벽시계 시간(시간이 다하면 자식, POSIX에서는 그 세션의
