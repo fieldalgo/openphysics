@@ -39,7 +39,12 @@ from physmat import _thermomechanical
 
 SNAPSHOT = json.loads(Path(__file__).with_name("existing_records_eb7b721.json").read_text(encoding="utf-8"))
 
-ENTERED = [(r["name"], key, entry, r["class"]) for r in tables.DATA["materials"] for key, entry in r["properties"].items()]
+# The tables these checks were registered for. Tables added later (test_materials_expansion.py) carry their own
+# registration's criteria; every check here still runs on each of these four, unchanged.
+EARLIER = {("copper_vs_temperature", "thermal_conductivity"), ("copper_vs_temperature", "electrical_conductivity"),
+           ("aluminum_vs_temperature", "thermal_conductivity"), ("aluminum_vs_temperature", "electrical_conductivity")}
+ENTERED = [(r["name"], key, entry, r["class"]) for r in tables.DATA["materials"] for key, entry in r["properties"].items()
+           if (r["name"], key) in EARLIER]
 IDS = [f"{name}.{key}" for name, key, _e, _c in ENTERED]
 
 # Values pinned from the source pages (P1), independent of the data file: (record, temperature K, W/(m K)).
@@ -53,7 +58,8 @@ def _table(name, key):
 
 def test_names_are_new_and_disjoint():
     new = physmat.temperature_table_names()
-    assert new == ["copper_vs_temperature", "aluminum_vs_temperature"]
+    assert new[:2] == ["copper_vs_temperature", "aluminum_vs_temperature"]       # later tables follow, in file order
+    assert len(ENTERED) == len(EARLIER)
     assert not set(new) & set(physmat.names()) and not set(new) & set(physmat.thermomechanical_names())
     assert all(n.endswith("_vs_temperature") for n in new)
 
@@ -202,7 +208,8 @@ def test_p5_no_switch_to_extrapolate():
 
 def test_p6_existing_records_unchanged():
     assert physmat.names() == SNAPSHOT["names"]
-    assert physmat.thermomechanical_names() == SNAPSHOT["thermomechanical_names"]
+    earlier = SNAPSHOT["thermomechanical_names"]
+    assert physmat.thermomechanical_names()[:len(earlier)] == earlier          # new records only follow them
     for name, props in SNAPSHOT["properties"].items():
         material = physmat.material(name)
         assert sorted(material.properties) == sorted(props), name

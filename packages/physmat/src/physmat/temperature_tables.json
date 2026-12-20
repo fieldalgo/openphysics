@@ -12,7 +12,7 @@
    "name": "copper_vs_temperature",
    "class": "M",
    "base": "copper",
-   "description": "Well-annealed high-purity copper; thermal conductivity and electrical conductivity versus temperature, 150 K to the melting point.",
+   "description": "Well-annealed high-purity copper; thermal conductivity and electrical conductivity versus temperature, 150 K to the melting point; specific heat capacity versus temperature, 300 K to 1300 K.",
    "properties": {
     "thermal_conductivity": {
      "unit": "W/(m K)",
@@ -304,6 +304,149 @@
      },
      "independence": "CINDAS/Purdue (Matula 1979, Desai et al. 1984) vs NBS Boulder (Hust & Lankford 1984) evaluations; Hust & Lankford fitted the resistivity data of their own thermal-conductivity sources, which overlap the CINDAS literature -> partly independent.",
      "redistribution": "Numerical facts quoted with citation, page and table; the JPCRD article is (c) 1980 the U.S. Secretary of Commerce on behalf of the United States, copyright assigned to the American Institute of Physics and the American Chemical Society. Only the total-resistivity points of the entered range are copied; no figure, text or other column is reproduced."
+    },
+    "specific_heat": {
+     "unit": "J/(kg K)",
+     "source_unit": "J/(mol K)",
+     "scale": "50000/3177",
+     "molar_mass": "63.54 g/mol",
+     "temperature_unit": "K",
+     "interpolation": "linear",
+     "source_points": [
+      [
+       "300",
+       "24.45"
+      ],
+      [
+       "350",
+       "24.88"
+      ],
+      [
+       "400",
+       "25.25"
+      ],
+      [
+       "450",
+       "25.61"
+      ],
+      [
+       "500",
+       "25.91"
+      ],
+      [
+       "550",
+       "26.21"
+      ],
+      [
+       "600",
+       "26.48"
+      ],
+      [
+       "650",
+       "26.73"
+      ],
+      [
+       "700",
+       "26.99"
+      ],
+      [
+       "800",
+       "27.48"
+      ],
+      [
+       "900",
+       "28.04"
+      ],
+      [
+       "1000",
+       "28.66"
+      ],
+      [
+       "1100",
+       "29.48"
+      ],
+      [
+       "1200",
+       "30.53"
+      ],
+      [
+       "1250",
+       "31.12"
+      ],
+      [
+       "1300",
+       "32.16"
+      ]
+     ],
+     "source": "White, G.K. & Collocott, S.J., 'Heat Capacity of Reference Materials: Cu and W', J. Phys. Chem. Ref. Data 13, 1251 (1984), doi:10.1063/1.555728, Table 2 'Heat capacity of copper'",
+     "url": "https://srd.nist.gov/jpcrdreprint/1.555728.pdf",
+     "where": "Table 2, p. 1252, T = 300-1300 K",
+     "condition": "copper; 300-1300 K values selected by Hultgren et al. (1973), as the source states",
+     "stated_relative_uncertainty": [
+      [
+       "800",
+       "1300",
+       0.02
+      ]
+     ],
+     "how_obtained": "Transcribed from the page image (300 dpi) and checked against the PDF's text layer; disagreements were text-layer OCR noise only and are listed in the study. Converted with the source's 1 mol = 63.54 g. The source estimates the values above 800 K could be in error by as much as 2 %; it states no band for 300-800 K.",
+     "second": {
+      "form": "points",
+      "source": "NIST-JANAF Thermochemical Tables (NIST SRD 13; M.W. Chase, J. Phys. Chem. Ref. Data Monograph 9, 1998), table Cu(cr)",
+      "url": "https://janaf.nist.gov/tables/Cu-001.txt",
+      "source_unit": "J/(mol K)",
+      "scale": "500000/31773",
+      "molar_mass": "63.546 g/mol",
+      "points": [
+       [
+        "300",
+        "24.462"
+       ],
+       [
+        "400",
+        "25.318"
+       ],
+       [
+        "500",
+        "25.912"
+       ],
+       [
+        "600",
+        "26.481"
+       ],
+       [
+        "700",
+        "26.996"
+       ],
+       [
+        "800",
+        "27.494"
+       ],
+       [
+        "900",
+        "28.049"
+       ],
+       [
+        "1000",
+        "28.662"
+       ],
+       [
+        "1100",
+        "29.479"
+       ],
+       [
+        "1200",
+        "30.519"
+       ],
+       [
+        "1300",
+        "32.143"
+       ]
+      ],
+      "note": "JANAF Cp is used only at the temperatures both sources print (copied there as comparison values, not as the table); the full JANAF table is not reproduced."
+     },
+     "independence": "White & Collocott take Hultgren et al.'s selection; JANAF is a separate evaluation of partly the same calorimetry -> partly independent.",
+     "redistribution": "Numerical facts quoted with citation, page and table, as the existing temperature tables; no figure or text reproduced. JANAF (NIST SRD 13, copyright under 15 U.S.C. 290e) only as comparison values at common temperatures."
     }
    }
   },
@@ -538,6 +681,699 @@
      },
      "independence": "CINDAS/Purdue (Matula 1979, Desai et al. 1984) vs NBS Boulder (Hust & Lankford 1984) evaluations; Hust & Lankford fitted the resistivity data of their own thermal-conductivity sources, which overlap the CINDAS literature -> partly independent.",
      "redistribution": "Numerical facts quoted with citation, page and table; the JPCRD article is (c) 1984 the U.S. Secretary of Commerce on behalf of the United States, copyright assigned to the American Institute of Physics and the American Chemical Society. Only the corrected solid-phase points of the entered range are copied; no figure, text or other column is reproduced."
+    }
+   }
+  },
+  {
+   "name": "silicon_vs_temperature",
+   "class": "C",
+   "base": "silicon",
+   "description": "Crystalline silicon; specific heat capacity versus temperature, 298.15 K to 1600 K.",
+   "properties": {
+    "specific_heat": {
+     "unit": "J/(kg K)",
+     "source_unit": "J/(mol K)",
+     "scale": "2000000/56171",
+     "molar_mass": "28.0855 g/mol",
+     "temperature_unit": "K",
+     "interpolation": "linear",
+     "source_points": [
+      [
+       "298.15",
+       "20.007"
+      ],
+      [
+       "300",
+       "20.066"
+      ],
+      [
+       "350",
+       "21.324"
+      ],
+      [
+       "400",
+       "22.258"
+      ],
+      [
+       "450",
+       "23.000"
+      ],
+      [
+       "500",
+       "23.588"
+      ],
+      [
+       "550",
+       "24.047"
+      ],
+      [
+       "600",
+       "24.420"
+      ],
+      [
+       "650",
+       "24.748"
+      ],
+      [
+       "700",
+       "25.050"
+      ],
+      [
+       "750",
+       "25.334"
+      ],
+      [
+       "800",
+       "25.608"
+      ],
+      [
+       "850",
+       "25.865"
+      ],
+      [
+       "900",
+       "26.110"
+      ],
+      [
+       "950",
+       "26.344"
+      ],
+      [
+       "1000",
+       "26.569"
+      ],
+      [
+       "1100",
+       "26.988"
+      ],
+      [
+       "1200",
+       "27.360"
+      ],
+      [
+       "1300",
+       "27.707"
+      ],
+      [
+       "1400",
+       "28.045"
+      ],
+      [
+       "1500",
+       "28.372"
+      ],
+      [
+       "1600",
+       "28.674"
+      ]
+     ],
+     "source": "Desai, P.D., 'Thermodynamic Properties of Iron and Silicon', J. Phys. Chem. Ref. Data 15, 967 (1986), doi:10.1063/1.555761, Table 5 'Recommended high-temperature thermodynamic properties of silicon'",
+     "url": "https://srd.nist.gov/jpcrdreprint/1.555761.pdf",
+     "where": "Table 5, p. 979, condensed phase, T = 298.15-1600 K",
+     "condition": "silicon, crystal",
+     "stated_relative_uncertainty": [
+      [
+       "298.15",
+       "1600",
+       0.03
+      ]
+     ],
+     "how_obtained": "Transcribed from the page image (300 dpi) and checked against the PDF's text layer; disagreements were text-layer OCR noise only and are listed in the study. Converted with the source's atomic weight 28.0855. The source states +-3 % from 298.15 K to the melting point.",
+     "second": {
+      "form": "points",
+      "source": "NIST-JANAF Thermochemical Tables (NIST SRD 13; M.W. Chase, J. Phys. Chem. Ref. Data Monograph 9, 1998), table Si(cr)",
+      "url": "https://janaf.nist.gov/tables/Si-001.txt",
+      "source_unit": "J/(mol K)",
+      "scale": "2000000/56171",
+      "molar_mass": "28.0855 g/mol",
+      "points": [
+       [
+        "298.15",
+        "20.000"
+       ],
+       [
+        "300",
+        "20.050"
+       ],
+       [
+        "400",
+        "22.142"
+       ],
+       [
+        "500",
+        "23.330"
+       ],
+       [
+        "600",
+        "24.154"
+       ],
+       [
+        "700",
+        "24.803"
+       ],
+       [
+        "800",
+        "25.359"
+       ],
+       [
+        "900",
+        "25.874"
+       ],
+       [
+        "1000",
+        "26.338"
+       ],
+       [
+        "1100",
+        "26.778"
+       ],
+       [
+        "1200",
+        "27.196"
+       ],
+       [
+        "1300",
+        "27.614"
+       ],
+       [
+        "1400",
+        "28.033"
+       ],
+       [
+        "1500",
+        "28.451"
+       ],
+       [
+        "1600",
+        "28.870"
+       ]
+      ],
+      "note": "JANAF Cp is used only at the temperatures both sources print (copied there as comparison values, not as the table); the full JANAF table is not reproduced."
+     },
+     "independence": "CINDAS/Purdue evaluation (1986) vs JANAF evaluation; partly the same calorimetry -> partly independent.",
+     "redistribution": "Numerical facts quoted with citation, page and table, as the existing temperature tables; no figure or text reproduced. JANAF (NIST SRD 13, copyright under 15 U.S.C. 290e) only as comparison values at common temperatures."
+    }
+   }
+  },
+  {
+   "name": "tungsten_vs_temperature",
+   "class": "M",
+   "base": "tungsten",
+   "description": "Well-annealed high-purity tungsten; thermal conductivity (150 K to 3400 K) and specific heat capacity (300 K to 3000 K) versus temperature.",
+   "properties": {
+    "thermal_conductivity": {
+     "unit": "W/(m K)",
+     "source_unit": "W/(cm K)",
+     "scale": "100",
+     "temperature_unit": "K",
+     "interpolation": "linear",
+     "source_points": [
+      [
+       "150",
+       "1.92"
+      ],
+      [
+       "173.2",
+       "1.88"
+      ],
+      [
+       "200",
+       "1.85"
+      ],
+      [
+       "223.2",
+       "1.82"
+      ],
+      [
+       "250",
+       "1.80"
+      ],
+      [
+       "273.2",
+       "1.77"
+      ],
+      [
+       "298.2",
+       "1.73"
+      ],
+      [
+       "300",
+       "1.74"
+      ],
+      [
+       "323.2",
+       "1.71"
+      ],
+      [
+       "350",
+       "1.67"
+      ],
+      [
+       "373.2",
+       "1.63"
+      ],
+      [
+       "400",
+       "1.59"
+      ],
+      [
+       "473.2",
+       "1.50"
+      ],
+      [
+       "500",
+       "1.46"
+      ],
+      [
+       "573.2",
+       "1.39"
+      ],
+      [
+       "600",
+       "1.37"
+      ],
+      [
+       "673.2",
+       "1.32"
+      ],
+      [
+       "700",
+       "1.30"
+      ],
+      [
+       "773.2",
+       "1.27"
+      ],
+      [
+       "800",
+       "1.25"
+      ],
+      [
+       "873.2",
+       "1.22"
+      ],
+      [
+       "900",
+       "1.21"
+      ],
+      [
+       "973.2",
+       "1.19"
+      ],
+      [
+       "1000",
+       "1.18"
+      ],
+      [
+       "1073.2",
+       "1.16"
+      ],
+      [
+       "1100",
+       "1.15"
+      ],
+      [
+       "1173.2",
+       "1.13"
+      ],
+      [
+       "1200",
+       "1.12"
+      ],
+      [
+       "1273.2",
+       "1.11"
+      ],
+      [
+       "1300",
+       "1.10"
+      ],
+      [
+       "1373.2",
+       "1.08"
+      ],
+      [
+       "1400",
+       "1.08"
+      ],
+      [
+       "1473.2",
+       "1.06"
+      ],
+      [
+       "1500",
+       "1.06"
+      ],
+      [
+       "1573.2",
+       "1.04"
+      ],
+      [
+       "1600",
+       "1.04"
+      ],
+      [
+       "1673.2",
+       "1.03"
+      ],
+      [
+       "1700",
+       "1.02"
+      ],
+      [
+       "1773.2",
+       "1.01"
+      ],
+      [
+       "1800",
+       "1.01"
+      ],
+      [
+       "1873.2",
+       "0.997"
+      ],
+      [
+       "1900",
+       "0.994"
+      ],
+      [
+       "1973.2",
+       "0.984"
+      ],
+      [
+       "2000",
+       "0.980"
+      ],
+      [
+       "2073.2",
+       "0.971"
+      ],
+      [
+       "2173.2",
+       "0.960"
+      ],
+      [
+       "2200",
+       "0.957"
+      ],
+      [
+       "2273.2",
+       "0.950"
+      ],
+      [
+       "2400",
+       "0.937"
+      ],
+      [
+       "2473.2",
+       "0.931"
+      ],
+      [
+       "2600",
+       "0.920"
+      ],
+      [
+       "2673.2",
+       "0.914"
+      ],
+      [
+       "2800",
+       "0.906"
+      ],
+      [
+       "2873.2",
+       "0.902"
+      ],
+      [
+       "3000",
+       "0.895"
+      ],
+      [
+       "3073",
+       "0.892"
+      ],
+      [
+       "3200",
+       "0.887"
+      ],
+      [
+       "3273",
+       "0.885"
+      ],
+      [
+       "3400",
+       "0.882"
+      ]
+     ],
+     "source": "Ho, C.Y., Powell, R.W. & Liley, P.E., 'Thermal Conductivity of the Elements', J. Phys. Chem. Ref. Data 1, 279 (1972), doi:10.1063/1.3253100, recommended values, p. 408",
+     "url": "https://srd.nist.gov/jpcrdreprint/1.3253100.pdf",
+     "where": "p. 408, 'Recommended values', solid",
+     "condition": "well-annealed high-purity tungsten; points from 150 K (below 200 K the source's values hold only for rho_0 = 0.00170 uOhm cm) to 3400 K (the extrapolated 3600 and 3660 K values are not entered)",
+     "stated_relative_uncertainty": [
+      [
+       "150",
+       "300",
+       0.05
+      ],
+      [
+       "300",
+       "1500",
+       0.03
+      ],
+      [
+       "1500",
+       "3000",
+       0.05
+      ],
+      [
+       "3000",
+       "3400",
+       0.1
+      ]
+     ],
+     "how_obtained": "Transcribed from the page image (300 dpi) and checked against the PDF's text layer; disagreements were text-layer OCR noise only and are listed in the study. The remarks state +-3 % from 300 to 1500 K, +-5 % from 100 to 300 K and 1500 to 3000 K, +-10 % above 3000 K. The source prints 1.73 at 298.2 K and 1.74 at 300 K; both are entered as printed.",
+     "second": {
+      "model": "hust_lankford",
+      "metal": "W",
+      "rrr": 100,
+      "source": "Hust, J.G. & Lankford, A.B., 'Thermal Conductivity of Aluminum, Copper, Iron, and Tungsten for Temperatures from 1 K to the Melting Point', NBSIR 84-3007, NBS Boulder (1984), Eq. 1.1.3 at RRR 100 (physmat.thermal)",
+      "url": "https://doi.org/10.6028/NBS.IR.84-3007"
+     },
+     "independence": "TPRC/Purdue (1972) vs NBS Boulder (1984) evaluations; Hust & Lankford fitted the literature data themselves but the two share underlying measurements -> partly independent (as the copper and aluminum tables).",
+     "redistribution": "Numerical facts quoted with citation, page and table; the JPCRD article is (c) 1972 the U.S. Secretary of Commerce on behalf of the United States. Only the solid-phase points of the entered range are copied; no figure, text or other column is reproduced."
+    },
+    "specific_heat": {
+     "unit": "J/(kg K)",
+     "source_unit": "J/(mol K)",
+     "scale": "20000/3677",
+     "molar_mass": "183.85 g/mol",
+     "temperature_unit": "K",
+     "interpolation": "linear",
+     "source_points": [
+      [
+       "300",
+       "24.35"
+      ],
+      [
+       "350",
+       "24.69"
+      ],
+      [
+       "400",
+       "24.96"
+      ],
+      [
+       "500",
+       "25.44"
+      ],
+      [
+       "600",
+       "25.87"
+      ],
+      [
+       "700",
+       "26.27"
+      ],
+      [
+       "800",
+       "26.64"
+      ],
+      [
+       "900",
+       "27.01"
+      ],
+      [
+       "1000",
+       "27.36"
+      ],
+      [
+       "1100",
+       "27.72"
+      ],
+      [
+       "1200",
+       "28.08"
+      ],
+      [
+       "1300",
+       "28.45"
+      ],
+      [
+       "1400",
+       "28.84"
+      ],
+      [
+       "1500",
+       "29.24"
+      ],
+      [
+       "1600",
+       "29.67"
+      ],
+      [
+       "1700",
+       "30.13"
+      ],
+      [
+       "1800",
+       "30.63"
+      ],
+      [
+       "2000",
+       "31.74"
+      ],
+      [
+       "2200",
+       "33.04"
+      ],
+      [
+       "2400",
+       "34.57"
+      ],
+      [
+       "2600",
+       "36.36"
+      ],
+      [
+       "2800",
+       "38.44"
+      ],
+      [
+       "3000",
+       "40.86"
+      ]
+     ],
+     "source": "White, G.K. & Collocott, S.J., 'Heat Capacity of Reference Materials: Cu and W', J. Phys. Chem. Ref. Data 13, 1251 (1984), doi:10.1063/1.555728, Table 4 'Heat capacity of tungsten'",
+     "url": "https://srd.nist.gov/jpcrdreprint/1.555728.pdf",
+     "where": "Table 4, p. 1255, T = 300-3000 K (bracketed values above 3000 K not entered)",
+     "condition": "tungsten, purity generally > 99.9 %; 300-3000 K: the source's fit to ten selected data sets",
+     "stated_relative_uncertainty": null,
+     "how_obtained": "Transcribed from the page image (300 dpi) and checked against the PDF's text layer; disagreements were text-layer OCR noise only and are listed in the study. Converted with the source's 1 mol = 183.85 g. The source gives an rms deviation of its fit of 1.1 % and no stated uncertainty band.",
+     "second": {
+      "form": "points",
+      "source": "NIST-JANAF Thermochemical Tables (NIST SRD 13; M.W. Chase, J. Phys. Chem. Ref. Data Monograph 9, 1998), table W(cr)",
+      "url": "https://janaf.nist.gov/tables/W-001.txt",
+      "source_unit": "J/(mol K)",
+      "scale": "6250/1149",
+      "molar_mass": "183.84 g/mol",
+      "points": [
+       [
+        "300",
+        "24.313"
+       ],
+       [
+        "350",
+        "24.644"
+       ],
+       [
+        "400",
+        "24.928"
+       ],
+       [
+        "500",
+        "25.359"
+       ],
+       [
+        "600",
+        "25.790"
+       ],
+       [
+        "700",
+        "26.229"
+       ],
+       [
+        "800",
+        "26.669"
+       ],
+       [
+        "900",
+        "27.112"
+       ],
+       [
+        "1000",
+        "27.564"
+       ],
+       [
+        "1100",
+        "28.017"
+       ],
+       [
+        "1200",
+        "28.472"
+       ],
+       [
+        "1300",
+        "28.930"
+       ],
+       [
+        "1400",
+        "29.393"
+       ],
+       [
+        "1500",
+        "29.862"
+       ],
+       [
+        "1600",
+        "30.334"
+       ],
+       [
+        "1700",
+        "30.807"
+       ],
+       [
+        "1800",
+        "31.284"
+       ],
+       [
+        "2000",
+        "32.254"
+       ],
+       [
+        "2200",
+        "33.238"
+       ],
+       [
+        "2400",
+        "34.233"
+       ],
+       [
+        "2600",
+        "35.246"
+       ],
+       [
+        "2800",
+        "37.447"
+       ],
+       [
+        "3000",
+        "41.003"
+       ]
+      ],
+      "note": "JANAF Cp is used only at the temperatures both sources print (copied there as comparison values, not as the table); the full JANAF table is not reproduced."
+     },
+     "independence": "Different evaluations of partly the same calorimetry -> partly independent; above 2000 K White & Collocott state Hultgren's values (not JANAF's) lie much lower.",
+     "redistribution": "Numerical facts quoted with citation, page and table, as the existing temperature tables; no figure or text reproduced. JANAF (NIST SRD 13, copyright under 15 U.S.C. 290e) only as comparison values at common temperatures."
     }
    }
   }

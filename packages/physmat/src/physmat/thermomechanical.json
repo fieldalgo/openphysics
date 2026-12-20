@@ -2088,6 +2088,467 @@
      "how_obtained": "WebBook row 293.150 K: Cp 4.18405 J/(g K)"
     }
    }
+  },
+  {
+   "name": "tungsten",
+   "class": "M",
+   "description": "Pure tungsten (W), annealed, polycrystalline.",
+   "remarks": "Cubic and elastically nearly isotropic; E and nu lack a primary citation in this collection.",
+   "properties": {
+    "density": {
+     "value": 19300.0,
+     "unit": "kg/m^3",
+     "condition": "not stated (nominal)",
+     "source": "Hubbell, J.H. & Seltzer, S.M., NIST X-Ray Mass Attenuation Coefficients (NIST SRD 126), Table 1 'Material constants assumed in the present evaluations for elemental media'",
+     "url": "https://physics.nist.gov/PhysRefData/XrayMassCoef/tab1.html",
+     "stated_relative_uncertainty": null,
+     "second": {
+      "value": 19250.0,
+      "condition": "not stated",
+      "source": "Los Alamos National Laboratory, Periodic Table of Elements, 'tungsten' element page (Physical properties: Density)",
+      "url": "https://www.lanl.gov/science-engineering/periodic-table/element/tungsten"
+     },
+     "independence": "Different organisations (NIST PML vs LANL); origin of either value not stated.",
+     "how_obtained": "Table 1 lists Tungsten density 19.3 g/cm^3 (nominal).",
+     "redistribution": "NIST Standard Reference Data (copyright secured under 15 U.S.C. 290e); one value quoted with citation, as the existing records quote single values."
+    },
+    "thermal_conductivity": {
+     "value": 173.0,
+     "unit": "W/(m K)",
+     "condition": "298.2 K, well-annealed high-purity metal",
+     "source": "Ho, C.Y., Powell, R.W. & Liley, P.E., 'Thermal Conductivity of the Elements', J. Phys. Chem. Ref. Data 1, 279 (1972), doi:10.1063/1.3253100, recommended values, p. 408 'Thermal conductivity of tungsten'",
+     "url": "https://srd.nist.gov/jpcrdreprint/1.3253100.pdf",
+     "stated_relative_uncertainty": 0.03,
+     "second": {
+      "value": 174.0,
+      "condition": "not stated",
+      "source": "WebElements (M. Winter, University of Sheffield), 'Tungsten: physical properties' page",
+      "url": "https://winter.group.shef.ac.uk/webelements/tungsten/physics.html"
+     },
+     "independence": "WebElements is an aggregator (states most values come from compiled handbooks, no per-value citation or temperature); independent of the primary as far as can be told, but of lower provenance quality.",
+     "how_obtained": "Recommended value 1.73 W cm^-1 K^-1 at 298.2 K (read from the page image), x100.",
+     "redistribution": "Numerical facts quoted with citation, page and table, as the existing temperature tables; no figure or text reproduced."
+    },
+    "specific_heat": {
+     "value": 132.44,
+     "unit": "J/(kg K)",
+     "condition": "300 K (molar Cp per mole of 183.85 g, as the source states)",
+     "source": "White, G.K. & Collocott, S.J., 'Heat Capacity of Reference Materials: Cu and W', J. Phys. Chem. Ref. Data 13, 1251 (1984), doi:10.1063/1.555728, Table 4 'Heat capacity of tungsten'",
+     "url": "https://srd.nist.gov/jpcrdreprint/1.555728.pdf",
+     "stated_relative_uncertainty": null,
+     "second": {
+      "value": 132.15,
+      "condition": "298.15 K (Cp 24.295 J/(mol K), converted with 183.84 g/mol)",
+      "source": "NIST-JANAF Thermochemical Tables (NIST SRD 13; M.W. Chase, J. Phys. Chem. Ref. Data Monograph 9, 1998), table W(cr) <https://janaf.nist.gov/tables/W-001.txt>",
+      "url": "https://janaf.nist.gov/"
+     },
+     "independence": "Different evaluations (Reilly & Furukawa / White & Collocott fit vs JANAF), sharing older calorimetry -> partly independent.",
+     "how_obtained": "Table 4: Cp = 24.35 J/(mol K) at 300 K; converted with the source's 1 mol = 183.85 g.",
+     "redistribution": "Numerical facts quoted with citation, page and table, as the existing temperature tables; no figure or text reproduced."
+    },
+    "thermal_expansion": {
+     "value": 4.49e-06,
+     "unit": "1/K",
+     "condition": "293 K, instantaneous (dL/(L293 dT))",
+     "source": "Corruccini, R.J. & Gniewek, J.J., 'Thermal Expansion of Technical Solids at Low Temperatures', NBS Monograph 29 (issued May 19, 1961), Table 2.1, p. 8 (Tungsten)",
+     "url": "https://nvlpubs.nist.gov/nistpubs/Legacy/MONO/nbsmonograph29.pdf",
+     "stated_relative_uncertainty": null,
+     "second": {
+      "value": 4.5e-06,
+      "condition": "not stated",
+      "source": "WebElements (M. Winter, University of Sheffield), 'Tungsten: physical properties' page",
+      "url": "https://winter.group.shef.ac.uk/webelements/tungsten/physics.html"
+     },
+     "independence": "WebElements is an aggregator (states most values come from compiled handbooks, no per-value citation or temperature); independent of the primary as far as can be told, but of lower provenance quality.",
+     "how_obtained": "Table 2.1 Tungsten: 10^6 dL/(L293 dT) = 4.49 at 293 K (read from the page image); sources Nix and MacNair 1942.",
+     "redistribution": "Work of NIST/NBS employees (17 U.S.C. 105), not under copyright in the United States; cited."
+    }
+   },
+   "not_entered": {
+    "youngs_modulus": {
+     "reason": "no primary source reached (only the aggregator value)",
+     "value": null,
+     "second_value": 411000000000.0,
+     "note": "WebElements: Young's modulus 411 GPa."
+    },
+    "poisson_ratio": {
+     "reason": "no primary source reached (only the aggregator value)",
+     "value": null,
+     "second_value": 0.28,
+     "note": "WebElements: Poisson's ratio 0.28."
+    }
+   }
+  },
+  {
+   "name": "molybdenum",
+   "class": "M",
+   "description": "Pure molybdenum (Mo), annealed, polycrystalline.",
+   "remarks": "Cubic; E and nu lack a primary citation in this collection. The two thermal expansion values differ by 5.5 %.",
+   "properties": {
+    "density": {
+     "value": 10220.0,
+     "unit": "kg/m^3",
+     "condition": "not stated (nominal)",
+     "source": "Hubbell, J.H. & Seltzer, S.M., NIST X-Ray Mass Attenuation Coefficients (NIST SRD 126), Table 1 'Material constants assumed in the present evaluations for elemental media'",
+     "url": "https://physics.nist.gov/PhysRefData/XrayMassCoef/tab1.html",
+     "stated_relative_uncertainty": null,
+     "second": {
+      "value": 10223.0,
+      "condition": "not stated",
+      "source": "Los Alamos National Laboratory, Periodic Table of Elements, 'molybdenum' element page (Physical properties: Density)",
+      "url": "https://www.lanl.gov/science-engineering/periodic-table/element/molybdenum"
+     },
+     "independence": "Different organisations (NIST PML vs LANL); origin of either value not stated.",
+     "how_obtained": "Table 1 lists Molybdenum density 10.22 g/cm^3 (nominal).",
+     "redistribution": "NIST Standard Reference Data (copyright secured under 15 U.S.C. 290e); one value quoted with citation, as the existing records quote single values."
+    },
+    "thermal_conductivity": {
+     "value": 138.0,
+     "unit": "W/(m K)",
+     "condition": "298.2 K, well-annealed high-purity metal",
+     "source": "Ho, C.Y., Powell, R.W. & Liley, P.E., 'Thermal Conductivity of the Elements', J. Phys. Chem. Ref. Data 1, 279 (1972), doi:10.1063/1.3253100, recommended values, p. 365 'Thermal conductivity of molybdenum'",
+     "url": "https://srd.nist.gov/jpcrdreprint/1.3253100.pdf",
+     "stated_relative_uncertainty": 0.04,
+     "second": {
+      "value": 139.0,
+      "condition": "not stated",
+      "source": "WebElements (M. Winter, University of Sheffield), 'Molybdenum: physical properties' page",
+      "url": "https://winter.group.shef.ac.uk/webelements/molybdenum/physics.html"
+     },
+     "independence": "WebElements is an aggregator (states most values come from compiled handbooks, no per-value citation or temperature); independent of the primary as far as can be told, but of lower provenance quality.",
+     "how_obtained": "Recommended value 1.38 W cm^-1 K^-1 at 298.2 K (read from the page image), x100.",
+     "redistribution": "Numerical facts quoted with citation, page and table, as the existing temperature tables; no figure or text reproduced."
+    },
+    "specific_heat": {
+     "value": 246.0,
+     "unit": "J/(kg K)",
+     "condition": "300 K",
+     "source": "Corruccini, R.J. & Gniewek, J.J., 'Specific Heats and Enthalpies of Technical Solids at Low Temperatures', NBS Monograph 21 (issued Oct. 3, 1960), Table 4, p. 11 (Molybdenum)",
+     "url": "https://nvlpubs.nist.gov/nistpubs/Legacy/MONO/nbsmonograph21.pdf",
+     "stated_relative_uncertainty": null,
+     "second": {
+      "value": 249.43,
+      "condition": "298.15 K (Cp 23.933 J/(mol K), converted with 95.95 g/mol, IUPAC)",
+      "source": "NIST-JANAF Thermochemical Tables (NIST SRD 13; M.W. Chase, J. Phys. Chem. Ref. Data Monograph 9, 1998), table Mo(cr) <https://janaf.nist.gov/tables/Mo-001.txt>",
+      "url": "https://janaf.nist.gov/"
+     },
+     "independence": "NBS Boulder compilation (1960) vs JANAF evaluation; possibly shared calorimetry -> partly independent.",
+     "how_obtained": "Table 4 Molybdenum: Cp = 0.246 J g^-1 K^-1 at 300 K (read from the page image), x1000.",
+     "redistribution": "Work of NIST/NBS employees (17 U.S.C. 105), not under copyright in the United States; cited."
+    },
+    "thermal_expansion": {
+     "value": 5.07e-06,
+     "unit": "1/K",
+     "condition": "293 K, instantaneous (dL/(L293 dT))",
+     "source": "Corruccini, R.J. & Gniewek, J.J., 'Thermal Expansion of Technical Solids at Low Temperatures', NBS Monograph 29 (issued May 19, 1961), Table 2.1, p. 6 (Molybdenum)",
+     "url": "https://nvlpubs.nist.gov/nistpubs/Legacy/MONO/nbsmonograph29.pdf",
+     "stated_relative_uncertainty": null,
+     "second": {
+      "value": 4.8e-06,
+      "condition": "not stated",
+      "source": "WebElements (M. Winter, University of Sheffield), 'Molybdenum: physical properties' page",
+      "url": "https://winter.group.shef.ac.uk/webelements/molybdenum/physics.html"
+     },
+     "independence": "WebElements is an aggregator (states most values come from compiled handbooks, no per-value citation or temperature); independent of the primary as far as can be told, but of lower provenance quality.",
+     "how_obtained": "Table 2.1 Molybdenum: 10^6 dL/(L293 dT) = 5.07 at 293 K (read from the page image); sources Erfling 1939, Nix and MacNair 1942.",
+     "redistribution": "Work of NIST/NBS employees (17 U.S.C. 105), not under copyright in the United States; cited."
+    }
+   },
+   "not_entered": {
+    "youngs_modulus": {
+     "reason": "no primary source reached (only the aggregator value)",
+     "value": null,
+     "second_value": 329000000000.0,
+     "note": "WebElements: Young's modulus 329 GPa."
+    },
+    "poisson_ratio": {
+     "reason": "no primary source reached (only the aggregator value)",
+     "value": null,
+     "second_value": 0.31,
+     "note": "WebElements: Poisson's ratio 0.31."
+    }
+   }
+  },
+  {
+   "name": "brass_c26000",
+   "class": "M",
+   "description": "Cartridge brass C26000 (CuZn30, CW505L), wrought, annealed.",
+   "remarks": "Values are the producers' reference values at room temperature; the expansion coefficients are means over 20-300 C, not the instantaneous value at 293 K. Density and Poisson's ratio are not entered.",
+   "properties": {
+    "thermal_conductivity": {
+     "value": 121.2,
+     "unit": "W/(m K)",
+     "condition": "68 F (293 K)",
+     "source": "Copper Development Association Inc., 'C26000 Cartridge Brass' alloy page, Physical Properties (values at 68 F)",
+     "url": "https://alloys.copper.org/alloy/C26000",
+     "stated_relative_uncertainty": null,
+     "second": {
+      "value": 126.0,
+      "condition": "room temperature",
+      "source": "Wieland-Werke AG, 'Wieland-M30, CuZn30 | C26000 | CW505L' data sheet (06.21), Physical properties (reference values at room temperature)",
+      "url": "https://www.wieland.com/hu/content/download/12542/file/M30_RP_EN.pdf"
+     },
+     "independence": "Different organisations (US trade association vs German producer).",
+     "how_obtained": "Page: 70 Btu ft/(h ft^2 F) at 68 F, x 1.7307347 W/(m K).",
+     "redistribution": "Numerical facts from a published product data sheet, quoted with citation; no text or figure reproduced."
+    },
+    "specific_heat": {
+     "value": 376.8,
+     "unit": "J/(kg K)",
+     "condition": "68 F (293 K)",
+     "source": "Copper Development Association Inc., 'C26000 Cartridge Brass' alloy page, Physical Properties (values at 68 F)",
+     "url": "https://alloys.copper.org/alloy/C26000",
+     "stated_relative_uncertainty": null,
+     "second": {
+      "value": 377.0,
+      "condition": "room temperature",
+      "source": "Wieland-Werke AG, 'Wieland-M30, CuZn30 | C26000 | CW505L' data sheet (06.21), Physical properties (reference values at room temperature)",
+      "url": "https://www.wieland.com/hu/content/download/12542/file/M30_RP_EN.pdf"
+     },
+     "independence": "Different organisations; both print 0.090 Btu/(lb F), so the value may share one handbook origin -> possibly not independent.",
+     "how_obtained": "Page: 0.09 Btu/(lb F) at 68 F, x 4186.8 J/(kg K).",
+     "redistribution": "Numerical facts from a published product data sheet, quoted with citation; no text or figure reproduced."
+    },
+    "thermal_expansion": {
+     "value": 1.998e-05,
+     "unit": "1/K",
+     "condition": "mean over 68-572 F (20-300 C)",
+     "source": "Copper Development Association Inc., 'C26000 Cartridge Brass' alloy page, Physical Properties (values at 68 F)",
+     "url": "https://alloys.copper.org/alloy/C26000",
+     "stated_relative_uncertainty": null,
+     "second": {
+      "value": 1.97e-05,
+      "condition": "mean between 0 and 300 C",
+      "source": "Wieland-Werke AG, 'Wieland-M30, CuZn30 | C26000 | CW505L' data sheet (06.21), Physical properties (reference values at room temperature)",
+      "url": "https://www.wieland.com/hu/content/download/12542/file/M30_RP_EN.pdf"
+     },
+     "independence": "Different organisations; both are mean coefficients over similar ranges.",
+     "how_obtained": "Page: 11.1 x 10^-6 per F (68-572 F), x 1.8.",
+     "redistribution": "Numerical facts from a published product data sheet, quoted with citation; no text or figure reproduced."
+    },
+    "youngs_modulus": {
+     "value": 110300000000.0,
+     "unit": "Pa",
+     "condition": "tension, 68 F",
+     "source": "Copper Development Association Inc., 'C26000 Cartridge Brass' alloy page, Physical Properties (values at 68 F)",
+     "url": "https://alloys.copper.org/alloy/C26000",
+     "stated_relative_uncertainty": null,
+     "second": {
+      "value": 110000000000.0,
+      "condition": "room temperature",
+      "source": "Wieland-Werke AG, 'Wieland-M30, CuZn30 | C26000 | CW505L' data sheet (06.21), Physical properties (reference values at room temperature)",
+      "url": "https://www.wieland.com/hu/content/download/12542/file/M30_RP_EN.pdf"
+     },
+     "independence": "Different organisations; both print 16,000 ksi / 110 GPa -> possibly not independent.",
+     "how_obtained": "Page: 16000 ksi, x 6.894757 MPa/ksi.",
+     "redistribution": "Numerical facts from a published product data sheet, quoted with citation; no text or figure reproduced."
+    }
+   },
+   "not_entered": {
+    "density": {
+     "reason": "the two sources differ by 3.3 %, beyond twice the class M tolerance (1 %)",
+     "value": 8530.0,
+     "second_value": 8820.0,
+     "note": "CDA: specific gravity 8.53 (0.308 lb/in^3); Wieland: 8.82 g/cm^3 (0.309 lb/in^3)."
+    },
+    "poisson_ratio": {
+     "reason": "single source (Wieland 0.34); the CDA page gives the rigidity modulus, not nu",
+     "value": null,
+     "second_value": 0.34,
+     "note": "Not derived from E and G."
+    }
+   }
+  },
+  {
+   "name": "zirconia_3y",
+   "class": "C",
+   "description": "Yttria-stabilized tetragonal zirconia polycrystal, 3 mol % Y2O3 (3Y-TZP), sintered, dense.",
+   "remarks": "Manufacturers' typical values; the expansion coefficients are means over wide ranges (20-1000 C and 25-400 C) and differ by 15 %, and the conductivities are at 20 C and 100 C. Specific heat is not entered.",
+   "properties": {
+    "density": {
+     "value": 6070.0,
+     "unit": "kg/m^3",
+     "condition": "20 C",
+     "source": "Morgan Advanced Materials, 'Nilcra Zirconia 3Y-TZP Grade' data sheet (2013), Physical Properties",
+     "url": "https://morgantechnicalceramics.com/media/4499/nilcra-zirconia-3y-tzp-grade.pdf",
+     "stated_relative_uncertainty": null,
+     "second": {
+      "value": 6000.0,
+      "condition": "20 C, stated as a minimum (>= 6.00)",
+      "source": "Kyocera Fineceramics Europe GmbH, material data sheet FZM/K (Y-TZP), February 2025",
+      "url": "https://www.kyocera-fineceramics.de/fileadmin/user_upload/Download/werkstoffdatenblaetter/Zirkonoxid/KFEG_Data_sheets_EN_2025_FZM-K.pdf"
+     },
+     "independence": "Different manufacturers.",
+     "how_obtained": "Data sheet: 6.07 g/cm^3 at 20 C. The Kyocera sheet states only a minimum, so Morgan's typical value is the primary.",
+     "redistribution": "Numerical facts from a published product data sheet, quoted with citation; no text or figure reproduced."
+    },
+    "thermal_conductivity": {
+     "value": 3.0,
+     "unit": "W/(m K)",
+     "condition": "20 C",
+     "source": "Morgan Advanced Materials, 'Nilcra Zirconia 3Y-TZP Grade' data sheet (2013), Physical Properties",
+     "url": "https://morgantechnicalceramics.com/media/4499/nilcra-zirconia-3y-tzp-grade.pdf",
+     "stated_relative_uncertainty": null,
+     "second": {
+      "value": 2.5,
+      "condition": "100 C",
+      "source": "Kyocera Fineceramics Europe GmbH, material data sheet FZM/K (Y-TZP), February 2025",
+      "url": "https://www.kyocera-fineceramics.de/fileadmin/user_upload/Download/werkstoffdatenblaetter/Zirkonoxid/KFEG_Data_sheets_EN_2025_FZM-K.pdf"
+     },
+     "independence": "Different manufacturers; the second value is at 100 C.",
+     "how_obtained": "Data sheet: 3.0 W/(m K) at 20 C (Kyocera gives 2.5 at 100 C only).",
+     "redistribution": "Numerical facts from a published product data sheet, quoted with citation; no text or figure reproduced."
+    },
+    "thermal_expansion": {
+     "value": 1.05e-05,
+     "unit": "1/K",
+     "condition": "mean over 20-1000 C (DIN EN ISO 17562)",
+     "source": "Kyocera Fineceramics Europe GmbH, material data sheet FZM/K (Y-TZP), February 2025",
+     "url": "https://www.kyocera-fineceramics.de/fileadmin/user_upload/Download/werkstoffdatenblaetter/Zirkonoxid/KFEG_Data_sheets_EN_2025_FZM-K.pdf",
+     "stated_relative_uncertainty": null,
+     "second": {
+      "value": 9e-06,
+      "condition": "mean over 25-400 C",
+      "source": "Morgan Advanced Materials, 'Nilcra Zirconia 3Y-TZP Grade' data sheet (2013), Physical Properties",
+      "url": "https://morgantechnicalceramics.com/media/4499/nilcra-zirconia-3y-tzp-grade.pdf"
+     },
+     "independence": "Different manufacturers.",
+     "how_obtained": "Data sheet: 10.5 x 10^-6/K, mean 20-1000 C.",
+     "redistribution": "Numerical facts from a published product data sheet, quoted with citation; no text or figure reproduced."
+    },
+    "youngs_modulus": {
+     "value": 200000000000.0,
+     "unit": "Pa",
+     "condition": "20 C, dynamic (EN 843-2)",
+     "source": "Kyocera Fineceramics Europe GmbH, material data sheet FZM/K (Y-TZP), February 2025",
+     "url": "https://www.kyocera-fineceramics.de/fileadmin/user_upload/Download/werkstoffdatenblaetter/Zirkonoxid/KFEG_Data_sheets_EN_2025_FZM-K.pdf",
+     "stated_relative_uncertainty": null,
+     "second": {
+      "value": 205000000000.0,
+      "condition": "20 C",
+      "source": "Morgan Advanced Materials, 'Nilcra Zirconia 3Y-TZP Grade' data sheet (2013), Physical Properties",
+      "url": "https://morgantechnicalceramics.com/media/4499/nilcra-zirconia-3y-tzp-grade.pdf"
+     },
+     "independence": "Different manufacturers.",
+     "how_obtained": "Data sheet: 200 GPa.",
+     "redistribution": "Numerical facts from a published product data sheet, quoted with citation; no text or figure reproduced."
+    },
+    "poisson_ratio": {
+     "value": 0.3,
+     "unit": "-",
+     "condition": "20 C, resonance (EN 843-2)",
+     "source": "Kyocera Fineceramics Europe GmbH, material data sheet FZM/K (Y-TZP), February 2025",
+     "url": "https://www.kyocera-fineceramics.de/fileadmin/user_upload/Download/werkstoffdatenblaetter/Zirkonoxid/KFEG_Data_sheets_EN_2025_FZM-K.pdf",
+     "stated_relative_uncertainty": null,
+     "second": {
+      "value": 0.3,
+      "condition": "20 C",
+      "source": "Morgan Advanced Materials, 'Nilcra Zirconia 3Y-TZP Grade' data sheet (2013), Physical Properties",
+      "url": "https://morgantechnicalceramics.com/media/4499/nilcra-zirconia-3y-tzp-grade.pdf"
+     },
+     "independence": "Different manufacturers.",
+     "how_obtained": "Data sheet: 0.3.",
+     "redistribution": "Numerical facts from a published product data sheet, quoted with citation; no text or figure reproduced."
+    }
+   },
+   "not_entered": {
+    "specific_heat": {
+     "reason": "the two sources differ by 22 %, beyond twice the class C tolerance (5 %)",
+     "value": 400.0,
+     "second_value": 500.0,
+     "note": "Kyocera: 400 J/(kg K) at 20 C (DIN EN 821-3); Morgan: 0.5 J/(g K) at 20 C."
+    }
+   }
+  },
+  {
+   "name": "pet",
+   "class": "G",
+   "description": "Biaxially oriented polyethylene terephthalate (PET) film.",
+   "remarks": "Film producers' typical values; in-plane properties of oriented film. Young's modulus and Poisson's ratio are not entered (one source each). The DuPont bulletin is cited from an archived copy.",
+   "properties": {
+    "density": {
+     "value": 1390.0,
+     "unit": "kg/m^3",
+     "condition": "ASTM D 1505",
+     "source": "DuPont Teijin Films, 'Mylar polyester film, Physical-Thermal Properties' bulletin H-37232-3 (06/2003), Table 1 (typical values, 92 gauge type A)",
+     "url": "https://people.physics.carleton.ca/~msd/tpc_archival_reports/results_2004/docs/mylar.pdf",
+     "stated_relative_uncertainty": null,
+     "second": {
+      "value": 1400.0,
+      "condition": "not stated",
+      "source": "Mitsubishi Polyester Film GmbH, 'Hostaphan technical properties' page (typical values)",
+      "url": "https://www.m-petfilm.de/en/service/hostaphan-technical-properties/"
+     },
+     "independence": "Different producers.",
+     "how_obtained": "Bulletin: 1.390 g/cm^3.",
+     "redistribution": "Numerical facts from a published product data sheet, quoted with citation; no text or figure reproduced."
+    },
+    "thermal_conductivity": {
+     "value": 0.1548,
+     "unit": "W/(m K)",
+     "condition": "30-50 C (Mylar 1000A)",
+     "source": "DuPont Teijin Films, 'Mylar polyester film, Physical-Thermal Properties' bulletin H-37232-3 (06/2003), Table 1 (typical values, 92 gauge type A)",
+     "url": "https://people.physics.carleton.ca/~msd/tpc_archival_reports/results_2004/docs/mylar.pdf",
+     "stated_relative_uncertainty": null,
+     "second": {
+      "value": 0.13,
+      "condition": "VDE 0304 part 1",
+      "source": "Mitsubishi Polyester Film GmbH, 'Hostaphan technical properties' page (typical values)",
+      "url": "https://www.m-petfilm.de/en/service/hostaphan-technical-properties/"
+     },
+     "independence": "Different producers.",
+     "how_obtained": "Bulletin: 3.7 x 10^-4 cal cm/(cm^2 s C), x 418.4 (thermochemical calorie).",
+     "redistribution": "Numerical facts from a published product data sheet, quoted with citation; no text or figure reproduced."
+    },
+    "specific_heat": {
+     "value": 1172.0,
+     "unit": "J/(kg K)",
+     "condition": "not stated",
+     "source": "DuPont Teijin Films, 'Mylar polyester film, Physical-Thermal Properties' bulletin H-37232-3 (06/2003), Table 1 (typical values, 92 gauge type A)",
+     "url": "https://people.physics.carleton.ca/~msd/tpc_archival_reports/results_2004/docs/mylar.pdf",
+     "stated_relative_uncertainty": null,
+     "second": {
+      "value": 1300.0,
+      "condition": "not stated",
+      "source": "Mitsubishi Polyester Film GmbH, 'Hostaphan technical properties' page (typical values)",
+      "url": "https://www.m-petfilm.de/en/service/hostaphan-technical-properties/"
+     },
+     "independence": "Different producers.",
+     "how_obtained": "Bulletin: 0.28 cal/(g C), x 4184 (thermochemical calorie; the IT calorie gives 0.07 % more).",
+     "redistribution": "Numerical facts from a published product data sheet, quoted with citation; no text or figure reproduced."
+    },
+    "thermal_expansion": {
+     "value": 1.7e-05,
+     "unit": "1/K",
+     "condition": "ASTM D 696 (range not stated)",
+     "source": "DuPont Teijin Films, 'Mylar polyester film, Physical-Thermal Properties' bulletin H-37232-3 (06/2003), Table 1 (typical values, 92 gauge type A)",
+     "url": "https://people.physics.carleton.ca/~msd/tpc_archival_reports/results_2004/docs/mylar.pdf",
+     "stated_relative_uncertainty": null,
+     "second": {
+      "value": 2e-05,
+      "condition": "20-50 C, in-house method",
+      "source": "Mitsubishi Polyester Film GmbH, 'Hostaphan technical properties' page (typical values)",
+      "url": "https://www.m-petfilm.de/en/service/hostaphan-technical-properties/"
+     },
+     "independence": "Different producers.",
+     "how_obtained": "Bulletin: 1.7 x 10^-5 in/in/C.",
+     "redistribution": "Numerical facts from a published product data sheet, quoted with citation; no text or figure reproduced."
+    }
+   },
+   "not_entered": {
+    "youngs_modulus": {
+     "reason": "single source",
+     "value": 4805000000.0,
+     "second_value": null,
+     "note": "Bulletin: modulus MD 490 kg/mm^2 (710 kpsi), TD 510 kg/mm^2 (740 kpsi)."
+    },
+    "poisson_ratio": {
+     "reason": "single source",
+     "value": 0.38,
+     "second_value": null,
+     "note": "Bulletin: typically 0.38 before yield, 0.58 after yield."
+    }
+   }
   }
  ]
 }
