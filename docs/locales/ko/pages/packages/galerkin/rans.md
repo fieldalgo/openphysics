@@ -6,6 +6,9 @@
 깊이 1 m당으로 풉니다. 와점성은 Spalart–Allmaras 1방정식 모델에서 옵니다. galerkin 난류 모델링의 첫 단계입니다.
 모델 하나, 평면, 정상, 완전 난류이며 문서 타입은 없습니다.
 
+> **실험적.** 난류 평판 사례는 아직 유효한 수렴 해가 없습니다. 두 번째 격자에서 해가 벽 옆 역류를 보입니다
+> ([검증](#검증), [한계](#한계) 참고). 이 모듈은 검증과 방법 개발에만 쓰고, 난류 공학 결과에는 쓰지 마십시오.
+
 ```python
 from galerkin.rans import solve_rans_spalart_allmaras_2d, wall_distance
 ```
