@@ -53,31 +53,42 @@ def clenshaw_curtis(n):
 
 
 def numerical_mean(shape, beta, size, n=240):
-    """<w> by collocation: slit on [-h, h]; circle on the radius [0, r] with w'(0) = 0 at the axis."""
+    """<w> by collocation: slit on [-h, h]; circle on the radius [0, r] with w'(0) = 0 at the axis.
+
+    Post hoc (2026-12-20, after a CI run with OpenBLAS's Haswell kernel): the collocation matrix has a
+    condition number of about 1e8 at n = 240, so its solve rounds at about 1e-8, which depends on the BLAS
+    kernel. Each regime is therefore solved in the unknown that is of the size of the answer. A thick layer
+    (|beta size| < 1) solves for w itself. A thin layer solves for the boundary-layer part v = beta^2 (w -
+    1/beta^2), which satisfies lap v + beta^2 v = 0 with v = -1 on the wall, so that <w> = (1 + <v>)/beta^2.
+    That keeps the matrix scaled to the layer and leaves the leading 1/beta^2 exact.
+    """
     x, d = cheb(n)
+    thin = abs(beta*size) >= 1.0
     if shape == 'slit':
-        y = size*x
         dy = d/size
-        a = dy @ dy + beta**2*np.eye(n + 1)
-        rhs = np.ones(n + 1, dtype=complex)
+        a = dy @ dy/beta**2 + np.eye(n + 1) if thin else dy @ dy + beta**2*np.eye(n + 1)
+        rhs = np.zeros(n + 1, dtype=complex) if thin else np.ones(n + 1, dtype=complex)
         a[[0, -1]] = 0.0
         a[0, 0] = a[-1, -1] = 1.0
-        rhs[[0, -1]] = 0.0
-        w = np.linalg.solve(a, rhs)
-        return (clenshaw_curtis(n) @ w)/2.0
+        rhs[[0, -1]] = -1.0 if thin else 0.0
+        v = np.linalg.solve(a, rhs)
+        mean = (clenshaw_curtis(n) @ v)/2.0
+        return (1.0 + mean)/beta**2 if thin else mean
     rho = size*(x + 1)/2                                      # x = 1 is the wall, x = -1 the axis
     dr = 2*d/size
-    with np.errstate(divide='ignore'):
-        a = dr @ dr + np.diag(np.where(rho > 0, 1/np.where(rho > 0, rho, 1), 0.0)) @ dr + beta**2*np.eye(n + 1)
-    rhs = np.ones(n + 1, dtype=complex)
+    inverse_rho = np.where(rho > 0, 1/np.where(rho > 0, rho, 1), 0.0)
+    operator = dr @ dr + inverse_rho[:, None]*dr
+    a = operator/beta**2 + np.eye(n + 1) if thin else operator + beta**2*np.eye(n + 1)
+    rhs = np.zeros(n + 1, dtype=complex) if thin else np.ones(n + 1, dtype=complex)
     a[0] = 0.0
     a[0, 0] = 1.0                                             # wall
-    rhs[0] = 0.0
+    rhs[0] = -1.0 if thin else 0.0
     a[-1] = dr[-1]                                            # regularity at the axis: w'(0) = 0
     rhs[-1] = 0.0
-    w = np.linalg.solve(a, rhs)
+    v = np.linalg.solve(a, rhs)
     weights = clenshaw_curtis(n)*size/2                       # integral over [0, r] in rho
-    return 2.0/size**2*np.sum(weights*w*rho)
+    mean = 2.0/size**2*np.sum(weights*v*rho)
+    return (1.0 + mean)/beta**2 if thin else mean
 
 
 def size_for(s, omega):
