@@ -1891,6 +1891,8 @@ def test_p2_names_are_legal_with_their_unit_and_places():
     assert units.quantity("c01_fraction").places == ("document", "api")
     for name in ("ogden_relative_weight", "ogden_exponent"):
         assert (units.quantity(name).unit, units.quantity(name).places) == ("1", ("document",)), name
+    # simcase's em.magnetostatics3d B-H tables add the document place of magnetic_field (the H column).
+    assert units.quantity("magnetic_field").places == ("document", "api", "result")
     assert len(units._ENTRIES) == 462 and len(names) == 612
 
 
