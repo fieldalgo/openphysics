@@ -288,7 +288,7 @@ c_p = 1005 J/(kg K), T0 = 293.15 K. s는 전단 파수 r√(ωρ/η) 또는 h√
 
 | | 기준 | 한계 | 측정 | 판정 |
 |---|---|---|---|---|
-| C1 | 공개 등가 유체에서 얻은 ⟨w⟩, ⟨w_t⟩와 단면 문제의 Chebyshev collocation 풀이(원·틈, s = 0.01 … 100) | rel ≤ 1e-8 | 최대 2.9e-9(점성), 3.4e-9(열) | 충족 |
+| C1 | 공개 등가 유체에서 얻은 ⟨w⟩, ⟨w_t⟩와 단면 문제의 Chebyshev collocation 풀이(원·틈, s = 0.01 … 100) | rel ≤ 1e-8 | OpenBLAS Haswell·Nehalem·SkylakeX·Sandybridge 커널 중 최대 5.0e-11(점성), 1.8e-10(열) | 충족 |
 | C2 | s = 1e-3에서 ω Im ρ_eff와 Hagen–Poiseuille 8η/r²(원), 12η/g²(틈); Re ρ_eff/ρ와 4/3, 6/5; K_eff와 P0 | 1e-6; 1e-5; 1e-6 | 4e-16 / 1.6e-15; 3.4e-10 / 3.9e-12; 2.5e-8 / 6.7e-8 | 충족 |
 | C3 | 감쇠 Im k와 Kirchhoff의 (1/(rc))√(ωη/(2ρ))(1 + (γ − 1)/√Pr), s = 100 … 800 | s = 100에서 ≤ 5 %; 1/s 차수 ≥ 0.9 | 1.04 %; 차수 1.00 | 충족 |
 | C4 | `narrow_regions=None`과 인수 없음; η = κ = 1e-16(s > 1e6)과 무손실 풀이 | 비트 동일; rel ≤ 1e-4 | 동일; 2.1e-7 | 충족 |
