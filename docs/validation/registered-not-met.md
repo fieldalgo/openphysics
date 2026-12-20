@@ -953,6 +953,13 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Next action:** "raise `iteration_limit` or loosen `relative_tolerance`, and judge convergence on `compliance_per_depth` as well"
   - **Impact:** Topology optimization in 2D: minimum compliance: not established: "T9 not met on the 120 × 40 beam"
 
+### [transient_eddy_current.md](../packages/galerkin/transient_eddy_current.md)
+
+- **Item** ([Validation](../packages/galerkin/transient_eddy_current.md#validation)): Id: T4; Case: Axisymmetric cylinder `r < a = 0.01 m`, flux step `A_phi(a) = B₀a/2`, against the `J₁` series (2,000 terms) at 0.2 tau; Gate: max nodal error ≤ 1e-3 of `B₀a/2` at n_r = 32; order 32 → 64 ≥ 1.8; Measured: 3.6e-5, 1.4e-5; **order 1.36: registered, not met**
+  - **Cause:** "the cause near the axis is not determined"
+  - **Next action:** not documented
+  - **Impact:** 2D transient eddy currents (time domain): not established: "order 32 → 64 ≥ 1.8"
+
 ### [transient_navier_stokes3d.md](../packages/galerkin/transient_navier_stokes3d.md)
 
 - **Item** ([Validation](../packages/galerkin/transient_navier_stokes3d.md#validation)): Case: Impulsively started smooth-lid cavity, Re 100, unit cube `n = 4`, 20 steps of `0.05`, against an independent scikit-fem solve; Criterion: velocity and vertex pressure at `t = 1` within `1e-10`; Measured: registered, not met: `4.3e-4` / `1.0e-3` against the first independent run, which under-integrated the convection term; post hoc, against the same tool's rerun with an exact rule: `4.0e-14` / `3.8e-14`
