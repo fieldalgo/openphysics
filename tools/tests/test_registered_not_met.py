@@ -42,20 +42,20 @@ REGISTER = """# Register
 
 ## heat
 
-### [heat.md](../packages/heat.md)
+### [heat.md](../pages/heat.md)
 
-- **Item** ([Validation](../packages/heat.md#validation)): Check: A2 order; Gate: >= 2.9; Result: **registered, not met**: 2.41
+- **Item** ([Validation](../pages/heat.md#validation)): Check: A2 order; Gate: >= 2.9; Result: **registered, not met**: 2.41
   - **Cause:** "because the mesh is pre-asymptotic"
   - **Next action:** "A finer mesh is planned."
   - **Impact:** Heat solver: not established: ">= 2.9"
-- **Item** ([Validation](../packages/heat.md#validation)): The A2 order is not met because the mesh is pre-asymptotic. A finer mesh is planned.
+- **Item** ([Validation](../pages/heat.md#validation)): The A2 order is not met because the mesh is pre-asymptotic. A finer mesh is planned.
   - **Cause:** "because the mesh is pre-asymptotic"
   - **Next action:** not documented
   - **Impact:** Heat solver: not established: "The A2 order"
 
 ## Lines that describe the convention
 
-- **Line** ([Notes](../packages/heat.md#notes)): A gate that is not met is printed in bold.
+- **Line** ([Notes](../pages/heat.md#notes)): A gate that is not met is printed in bold.
   - **Why not an item:** States how results are printed.
 
 <!-- register:end -->
@@ -64,9 +64,9 @@ REGISTER = """# Register
 
 def _tree(tmp_path, page=PAGE, register=REGISTER):
     docs = tmp_path / "docs"
-    (docs / "packages").mkdir(parents=True)
+    (docs / "pages").mkdir(parents=True)
     (docs / "validation").mkdir()
-    (docs / "packages" / "heat.md").write_text(page, encoding="utf-8")
+    (docs / "pages" / "heat.md").write_text(page, encoding="utf-8")
     (docs / "validation" / "registered-not-met.md").write_text(register, encoding="utf-8")
     return dataclasses.replace(c.EN, sources=docs, register=docs / "validation" / "registered-not-met.md")
 
@@ -76,12 +76,12 @@ def test_a_consistent_tree_passes(tmp_path):
 
 
 @pytest.mark.parametrize("change, expect", [
-    (lambda p, r: (p, r.replace("""- **Item** ([Validation](../packages/heat.md#validation)): The A2 order is not met because the mesh is pre-asymptotic. A finer mesh is planned.
+    (lambda p, r: (p, r.replace("""- **Item** ([Validation](../pages/heat.md#validation)): The A2 order is not met because the mesh is pre-asymptotic. A finer mesh is planned.
   - **Cause:** "because the mesh is pre-asymptotic"
   - **Next action:** not documented
   - **Impact:** Heat solver: not established: "The A2 order"
 """, "")), "does not list"),                                                       # i1 an item deleted
-    (lambda p, r: (p, r.replace("## Lines that", """- **Item** ([Validation](../packages/heat.md#validation)): Check: A3 order; Result: not met
+    (lambda p, r: (p, r.replace("## Lines that", """- **Item** ([Validation](../pages/heat.md#validation)): Check: A3 order; Result: not met
   - **Cause:** not documented
   - **Next action:** not documented
   - **Impact:** Heat solver: not established: "A3"
