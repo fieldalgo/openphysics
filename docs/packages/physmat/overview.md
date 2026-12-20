@@ -127,7 +127,7 @@ convention, answer 3.8). `vacuum` has neither: n = 1 holds at every temperature.
 
 ## Thermal and mechanical records (sourced, 293.15 K)
 
-`physmat.thermomechanical_names()` lists 23 records of common packaging and structural
+`physmat.thermomechanical_names()` lists 28 records of common packaging and structural
 materials with **no optical model**: density, thermal conductivity, specific heat,
 Young's modulus, Poisson's ratio and linear thermal expansion coefficient, each a
 constant at the reference temperature **293.15 K** (fluids at 101.325 kPa).
@@ -175,7 +175,9 @@ without an independent second source, it does not enter and the record lacks tha
 property. `relative_uncertainty` is the larger of `s` (for ν, `s` over the value) and the
 primary source's own stated uncertainty; where both sources give the same number and the
 primary states none it is 0, which says only that the two sources agree, not that the
-value is exact. Of 132 decided values, 89 entered, 15 entered *wide* and 28 did not enter.
+value is exact. Of the 132 values decided for the first 23 records, 89 entered, 15 entered *wide* and 28 did
+not enter. Of the 30 decided for the five records added later (tungsten to pet), 18 entered, 3 entered *wide*
+and 9 did not enter.
 
 | name | class | ρ kg/m³ | k W/(m K) | c_p J/(kg K) | E GPa | ν | α 10⁻⁶/K |
 |---|---|---|---|---|---|---|---|
@@ -202,10 +204,30 @@ value is exact. Of 132 decided values, 89 entered, 15 entered *wide* and 28 did 
 | `underfill_generic` | G | – | – | – | 11.5 w | – | 25 |
 | `dry_air` | R | 1.20457 | 0.02587 | 1006 |  |  |  |
 | `liquid_water` | R | 998.207 | 0.598 | 4184 |  |  |  |
+| `tungsten` | M | 19300 | 173 | 132.4 | – | – | 4.49 |
+| `molybdenum` | M | 10220 | 138 | 246 | – | – | 5.07 w |
+| `brass_c26000` | M | – | 121.2 | 376.8 | 110.3 | – | 19.98 |
+| `zirconia_3y` | C | 6070 | 3 w | – | 200 | 0.3 | 10.5 w |
+| `pet` | G | 1390 | 0.1548 | 1172 | – | – | 17 |
 
 `w`: entered *wide*. `–`: not entered (no primary or no independent second source, or the
 sources differ by more than twice the tolerance; the data file keeps the numbers and the
 reason under `not_entered`). The fluids carry thermal properties only.
+
+**The five later records.** `tungsten` and `molybdenum` take density from NIST SRD 126 (second: LANL),
+thermal conductivity from Ho, Powell & Liley 1972 at 298.2 K, thermal expansion from NBS Monograph 29 at 293 K
+(second for both: WebElements), and specific heat from White & Collocott 1984 at 300 K (tungsten) or NBS
+Monograph 21 at 300 K (molybdenum), second the single NIST-JANAF value at 298.15 K. Their Young's modulus and
+Poisson's ratio are not entered: no primary source was reached, only WebElements' values (kept in
+`not_entered`). `brass_c26000` (cartridge brass CuZn30) takes the Copper Development Association's alloy page,
+second the Wieland M30 data sheet; its density is not entered (8.53 against 8.82 g/cm³, 3.3 %), nor its
+Poisson's ratio (one source). `zirconia_3y` takes the Kyocera Fineceramics Europe FZM/K and Morgan Nilcra 3Y-TZP
+data sheets; its specific heat is not entered (400 against 500 J/(kg K)), its conductivity compares 3.0 W/(m K)
+at 20 °C with 2.5 at 100 °C and its expansion coefficients are means over 20–1000 °C and 25–400 °C (both
+*wide*). `pet` (biaxially oriented film) takes DuPont Teijin's Mylar bulletin H-37232-3, second Mitsubishi
+Polyester Film's Hostaphan data; its modulus and Poisson's ratio have one source each and are not entered. The
+brass, zirconia and PET values are producers' typical values; the brass and zirconia expansion coefficients
+are means over a range, stated in `condition`.
 
 **What a single value means, and its limits.**
 
@@ -235,7 +257,10 @@ reason under `not_entered`). The fluids carry thermal properties only.
 
 `physmat.temperature_table_names()` lists records whose properties are a source's own table
 versus temperature: `copper_vs_temperature` and `aluminum_vs_temperature`, thermal and electrical
-conductivity of well-annealed high-purity metal from 150 K to the melting point. They have new names, so
+conductivity of well-annealed high-purity metal from 150 K to the melting point, with copper's specific heat
+from 300 K to 1300 K; `silicon_vs_temperature`, specific heat from 298.15 K to 1600 K; and
+`tungsten_vs_temperature`, thermal conductivity from 150 K to 3400 K and specific heat from 300 K to
+3000 K. They have new names, so
 `copper`, `aluminum` and every other record keep their values and meanings; `physmat.material`
 finds them by their exact names.
 
@@ -253,14 +278,17 @@ k.source, k.cross_check, k.relative_uncertainty
   the value is the printed one. Outside the first and last point it raises `physmat.OutOfRange`
   and a NaN raises `ValueError`. There is no option to extrapolate or clamp.
 - **Values.** Each point is the printed value converted with the decimal rule
-  (`float(Fraction(text) * Fraction(scale))`, here W/(cm K) × 100). Every table was read twice,
-  from the page image and from an independent OCR pass; each disagreement was settled on a
-  300 dpi zoom.
+  (`float(Fraction(text) * Fraction(scale))`, here W/(cm K) × 100). A molar specific heat keeps the
+  printed J/(mol K) with the exact scale 1000/M, M being the molar mass the source uses (63.54 g/mol for
+  copper and 183.85 g/mol for tungsten as White & Collocott state them, 28.0855 g/mol for silicon as Desai
+  does). Every table was read twice, from the page image and from an independent OCR pass or the
+  PDF's text layer; each disagreement was settled on a 300 dpi zoom.
 - **How a table entered.** As for the constants: a second source is compared at the table's
   temperatures inside its own range with the class tolerance above; within the tolerance it enters,
   up to twice it enters *wide*, beyond that or without an independent second source it does not
   enter (the data file keeps the numbers under `not_entered`). `relative_uncertainty` is the larger
-  of the largest spread and the source's stated uncertainty.
+  of the largest spread and the source's stated uncertainty. A second source that is itself a table
+  is compared only at the temperatures both sources print (at least three), never interpolated.
 
 | name | property | source | range | second source, largest spread | stated uncertainty |
 |---|---|---|---|---|---|
@@ -268,6 +296,10 @@ k.source, k.cross_check, k.relative_uncertainty
 | `aluminum_vs_temperature` | k | Ho, Powell & Liley 1972, recommended values, p. 305 | 150–933.52 K, 23 points | Hust & Lankford 1984, RRR 100: 3.81 % at 150 K, compared up to 900 K (partly dependent) | ±5 % below room temperature, ±2–3 % above |
 | `copper_vs_temperature` | σ | Matula 1979, total resistivity, Table 2, p. 1161 | 150–1357.6 K, 20 points | Hust & Lankford 1984 resistivity, RRR 100: 4.48 % at 1357.6 K (partly dependent) | 0.5–1 % to 500 K, 4 % above |
 | `aluminum_vs_temperature` | σ | Desai, James & Ho 1984, resistivity corrected for expansion, Table 1, p. 1133 | 150–933.52 K, 13 points | Hust & Lankford 1984 resistivity, RRR 100: 6.51 % at 300 K, compared up to 900 K (partly dependent) | ±1 % below 400 K, ±2 % above |
+| `copper_vs_temperature` | c_p | White & Collocott 1984, Table 2, p. 1252 | 300–1300 K, 16 points | NIST-JANAF Cu(cr) at 11 common temperatures: 0.26 % at 400 K (partly dependent) | as much as 2 % above 800 K; none stated below |
+| `silicon_vs_temperature` | c_p | Desai 1986, Table 5, p. 979 | 298.15–1600 K, 22 points | NIST-JANAF Si(cr) at 15 common temperatures: 1.10 % at 500 K (partly dependent) | ±3 % |
+| `tungsten_vs_temperature` | k | Ho, Powell & Liley 1972, recommended values, p. 408 | 150–3400 K, 59 points | Hust & Lankford 1984, RRR 100: 3.14 % at 173.2 K (partly dependent) | ±5 % below 300 K, ±3 % to 1500 K, ±5 % to 3000 K, ±10 % above |
+| `tungsten_vs_temperature` | c_p | White & Collocott 1984, Table 4, p. 1255 | 300–3000 K, 23 points | NIST-JANAF W(cr) at 23 common temperatures: 3.11 % at 2600 K, *wide* (partly dependent) | none stated (fit rms 1.1 %) |
 
 **Electrical conductivity.** The tables store the printed resistivity ρ (10⁻⁸ Ω m) and give σ = 1/ρ,
 with ρ linear in temperature between the printed points (`interpolation` `"reciprocal_of_linear"`):
@@ -283,7 +315,11 @@ simcase does not read these electrical conductivity tables yet.
 The printed aluminum values dip to 2.35 W/(cm K) at 223–250 K and rise to 2.40 at 350–400 K
 before falling to the melting point; the table keeps them as printed. Below 150 K (aluminum) and
 100 K (copper) the source's values hold only for one specimen's residual resistivity, so the
-tables start at 150 K.
+tables start at 150 K; so does tungsten's (its values below 200 K hold for one residual resistivity). The
+tungsten conductivity table keeps the printed 1.73 W/(cm K) at 298.2 K and 1.74 at 300 K as printed. The
+specific-heat tables cite NIST-JANAF only as comparison values at the temperatures both sources print; the
+JANAF tables are not reproduced. Copper's specific-heat table starts at 300 K, its source's first point in
+the entered range, so it does not answer at 293.15 K.
 
 **Limitations: tables not entered because no independent second source was found.** A table
 enters only with an independent second source, as the constants do; a single source is not
@@ -561,6 +597,16 @@ p. 1161) and P. D. Desai, H. M. James and C. Y. Ho, *J. Phys. Chem. Ref. Data* *
 assigned to the American Institute of Physics and the American Chemical Society; only the points of the
 entered range are copied. The comparison model is Hust and Lankford's NBSIR 84-3007, a work of the U.S.
 Government.
+
+The specific-heat tables quote the printed values of G. K. White and S. J. Collocott, *J. Phys. Chem. Ref.
+Data* **13**, 1251 (1984) (copper, Table 2; tungsten, Table 4) and P. D. Desai, *J. Phys. Chem. Ref. Data*
+**15**, 967 (1986) (silicon, Table 5), with page and table, and the tungsten conductivity table quotes Ho, Powell
+and Liley's p. 408; only the points of the entered range are copied, and no figure or text. NIST-JANAF
+(NIST Standard Reference Data, copyright secured under 15 U.S.C. 290e) is cited only as comparison values at
+the temperatures both sources print and as single values in the constant records; no JANAF table is reproduced.
+The five records added later quote single values with citation from NIST and NBS works (17 U.S.C. 105), JPCRD
+articles, WebElements and manufacturers' data sheets; each value's `redistribution` field in
+`thermomechanical.json` records the notice read.
 
 The nonlinear records quote numbers only (facts), each with its citation and table: three typical
 polarizations per grade from SIJ Acroni's technical data sheets (2023; "intended for informative
