@@ -1323,6 +1323,10 @@ HYPERELASTICITY_DOCUMENT_MENUS = {"load_step_count": ("1",)}
 # The registry addition of galerkin.hyperelasticity3d's compressible Mooney-Rivlin model (an api input).
 HYPERELASTIC_MODEL_MENUS = {"c01_fraction": ("1",)}
 # The registry additions of galerkin.fatigue (api inputs of the Basquin and Coffin-Manson damage sums).
+# The registry additions of galerkin.response_spectrum3d (api inputs of a design spectrum and its missing-mass term).
+RESPONSE_SPECTRUM_MENUS = {"period": ("s", "ms"), "spectral_acceleration": ("mm/s^2", "m/s^2"),
+                           "spectral_displacement": ("um", "mm", "m", "in"),
+                           "zero_period_acceleration": ("mm/s^2", "m/s^2")}
 FATIGUE_MENUS = {"fatigue_strength_coefficient": ("Pa", "kPa", "MPa", "GPa", "psi", "ksi"),
                  "fatigue_strength_exponent": ("1",), "fatigue_ductility_coefficient": ("1",),
                  "fatigue_ductility_exponent": ("1",),
@@ -1461,7 +1465,7 @@ def test_r11_every_menu_equals_the_design_table():
               PHASE_CHANGE_MENUS, PHASE_CHANGE_OUTPUT_ONLY, RANDOM_VIBRATION_MENUS, STRESS_OPTIC_MENUS,
               COHESIVE_MENUS, PLASTICITY_DOCUMENT_OUTPUT_ONLY, PLASTICITY_DOCUMENT_MENUS,
               HYPERELASTICITY_DOCUMENT_OUTPUT_ONLY, HYPERELASTICITY_DOCUMENT_MENUS, CONTACT_DOCUMENT_OUTPUT_ONLY,
-              CONTACT_DOCUMENT_MENUS, HYPERELASTIC_MODEL_MENUS, FATIGUE_MENUS,
+              CONTACT_DOCUMENT_MENUS, HYPERELASTIC_MODEL_MENUS, FATIGUE_MENUS, RESPONSE_SPECTRUM_MENUS,
               NONLINEAR_MATERIAL_MENUS, HYPERELASTIC_DOCUMENT_MENUS)
     assert set().union(*tables) == set(BASES) and sum(len(t) for t in tables) == len(BASES)
     for base, menu in {**DESIGN_MENUS, **PHASE2_MENUS, **PHASE3_MENUS, **PHASE3_L3_MENUS,
@@ -1475,7 +1479,7 @@ def test_r11_every_menu_equals_the_design_table():
                        **PHASE_CHANGE_MENUS, **RANDOM_VIBRATION_MENUS, **STRESS_OPTIC_MENUS,
                        **COHESIVE_MENUS, **PLASTICITY_DOCUMENT_MENUS,
                        **HYPERELASTICITY_DOCUMENT_MENUS, **CONTACT_DOCUMENT_MENUS,
-                       **HYPERELASTIC_MODEL_MENUS, **FATIGUE_MENUS,
+                       **HYPERELASTIC_MODEL_MENUS, **FATIGUE_MENUS, **RESPONSE_SPECTRUM_MENUS,
                        **NONLINEAR_MATERIAL_MENUS, **HYPERELASTIC_DOCUMENT_MENUS}.items():
         want = menu + ((CANONICAL_ADDED[base],) if base in CANONICAL_ADDED else ())
         assert units.menu(base) == want, (base, units.menu(base), want)
@@ -1891,7 +1895,11 @@ def test_p2_names_are_legal_with_their_unit_and_places():
     assert units.quantity("c01_fraction").places == ("document", "api")
     for name in ("ogden_relative_weight", "ogden_exponent"):
         assert (units.quantity(name).unit, units.quantity(name).places) == ("1", ("document",)), name
-    assert len(units._ENTRIES) == 462 and len(names) == 612
+    # galerkin.response_spectrum3d adds period, spectral_acceleration, spectral_displacement and
+    # zero_period_acceleration (api): 462 and 612 until then.
+    for name in RESPONSE_SPECTRUM_MENUS:
+        assert units.quantity(name).places == ("api",), name
+    assert len(units._ENTRIES) == 466 and len(names) == 616
 
 
 P3_L2_NAMES = {  # name: (canonical unit, places) for every name L2 commit 5 of the galerkin step makes legal

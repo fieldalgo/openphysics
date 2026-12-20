@@ -12,6 +12,7 @@
 - [구속된 고체의 고유진동수와 모드 형상](../packages/galerkin/structural_modes3d.md)
 - [조화 하중에 대한 변위·응력의 크기와 위상](../packages/galerkin/structural_harmonic3d.md)
 - [랜덤 기저 가속도에 대한 응답 PSD와 RMS](../packages/galerkin/random_vibration3d.md)
+- [지진·충격 설계 스펙트럼에 대한 최대 응답(SRSS, CQC)](../packages/galerkin/response_spectrum3d.md)
 - [전류가 흐르는 도체의 3D 열응력 계산](../packages/galerkin/electrothermomechanical_3d.md)
 - [3D 히터를 켜고 끌 때의 열응력 추적](../packages/galerkin/transient_heater_3d.md)
 - [응력 이력의 피로 수명: rainflow 세기와 Miner 손상](../packages/galerkin/fatigue.md)
