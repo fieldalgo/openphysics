@@ -1,6 +1,8 @@
 # Copyright 2026 Yongha Kim (FieldAlgo)
 # SPDX-License-Identifier: Apache-2.0
-"""Right-preconditioned restarted GMRES for complex systems, with complex Givens rotations.
+"""Right-preconditioned restarted GMRES for complex systems, with complex Givens rotations. A cycle that meets the
+tolerance on its recursive residual is followed by a check of the true residual b - A x, and the iteration restarts
+from x when that is still above the tolerance (until the iteration cap).
 
 Internal module: not part of galerkin's public API. Used by the solver="gmres" paths of galerkin.acoustics3d and
 galerkin.maxwell3d. The residual it stops on is that of the right-preconditioned system, i.e. the true one up to
@@ -66,6 +68,8 @@ def gmres(apply, precondition, b, rtol, restart, cap):
         for i in range(k - 1, -1, -1):
             y[i] = (g[i] - H[i, i + 1:k] @ y[i + 1:]) / H[i, i]
         x = x + Z[:k].T @ y
-        if abs(g[k]) <= rtol*norm_b or breakdown:
+        if breakdown:
             break
+        # the recursive residual can meet rtol while the true one does not (rounding): the next pass recomputes
+        # b - A x, stops if that meets rtol and otherwise restarts from x
     return x, count

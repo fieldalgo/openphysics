@@ -57,7 +57,9 @@ rounding level.
 iterations, zero start) on the free block. The preconditioner is one PyAMG smoothed-aggregation V-cycle for complex
 symmetric matrices (every option explicit, no random draw) on the shifted operator
 K − (1 + i) ω² M − iω B_Z, built from the system's own K and M (with the PML stretching when there is one); the
-imaginary part of the shift has the sign of the boundary damping. The result is accepted when the recomputed
+imaginary part of the shift has the sign of the boundary damping. With P2 elements the preconditioner is a two-level
+cycle instead: one forward Gauss–Seidel sweep on the P2 shifted operator, the coarse correction on the P1 vertex
+space (P2 interpolation R of vertex values, one such V-cycle on Rᵀ P R) and one backward sweep. The result is accepted when the recomputed
 residual ‖b − A x‖ ≤ `relative_tolerance` ‖b‖ (default 1e-10); otherwise a ValueError names the iterations and the
 residual and suggests the direct solve, since a frequency near a resonance of a closed cavity is the usual cause.
 It needs the optional PyAMG extra (`pip install "galerkin[amg]"`), otherwise `AMGUnavailableError`. It has no size
@@ -235,12 +237,19 @@ Tests: `tests/galerkin/test_acoustics3d_gmres.py` (A1, A5, A6 and the refusals);
 | Check | Gate | Measured |
 |---|---|---|
 | A1 against the direct solve: tube with impedance end (P1, P2), rigid box 1 × 0.7 × 0.5 driven by a patch at 0.8 f₁ and between modes 5 and 6 (P1, P2), room R at 2 wavelengths (P1, P2), PML monopole | relative 2-norm difference ≤ 1e-8 | ≤ 2.0e-10, 20–92 iterations |
-| A2 mesh dependence, room R at 3 wavelengths across x | iterations per halving of h ≤ 1.5 | P1 (8, 16, 32 elements per wavelength): 137, 151, 192 — 1.10, 1.27, met. P2 (4, 8, 16): 194, 261, 424 — 1.35, then **1.62: registered, not met** |
+| A2 mesh dependence, room R at 3 wavelengths across x | iterations per halving of h ≤ 1.5 | P1 (8, 16, 32 elements per wavelength): 137, 151, 192 — 1.10, 1.27, met. P2 (4, 8, 16), single V-cycle (2026-12-19): 194, 261, 424 — 1.35, then **1.62: registered, not met**; P2 two-level cycle (2026-12-20): 115, 142, 154 — 1.23, 1.08, **met** |
+| A1 re-run for P2 with the two-level cycle (2026-12-20), and the PML case lifted to P2 | relative 2-norm difference ≤ 1e-8 | ≤ 6.5e-11; PML P2 3.4e-11 (207 iterations) |
 | A3 frequency dependence, room R, P1, 10 elements per wavelength | converges within the cap up to 4 wavelengths | 1, 2, 4 wavelengths: 25, 63, 241 iterations, met; 8 wavelengths: not converged in 3,000 (residual 5.4e-6, reported) |
 | A4 size: tube, P1, 1,632,765 nodes | 13 GiB, 1,800 s, residual ≤ 1e-10, L∞ order against the plane wave ≥ 1.8 from the mesh with twice the spacing | 217 s, 9.31 GiB (mostly the 300 GMRES basis vectors), 116 iterations, residual 9.4e-11; L∞ error 6.6e-3 of ρc against 2.6e-2 on 210,743 nodes: order 2.00 — met |
 | A5 no shift, room R, P1, 3 wavelengths, 16 per wavelength | ≥ 2 times the iterations or no convergence | not converged in 3,000 (residual 1.6) against 151, met |
 | A6 rigid box driven at 1 + 1e-7 times its first non-zero discrete eigenfrequency | ValueError | refused: residual 1.6e-8 after 307 iterations, met |
 
+**P2 two-level cycle (2026-12-20).** Registered after A2 was missed and before the change: smoothed aggregation
+built directly on the P2 node graph (edge midpoints as nodes) coarsened poorly. With the two-level cycle the room R
+at 16 elements per wavelength (346,969 nodes) takes 154 iterations and 52 s, against 424 iterations and 281 s
+before. P1 keeps the single V-cycle and its results are unchanged bit for bit.
+
+## Limits
 
 - Straight-sided geometry only: P2 on a curved boundary is limited by the O(h²)
   geometry error.
@@ -255,4 +264,4 @@ Tests: `tests/galerkin/test_acoustics3d_gmres.py` (A1, A5, A6 and the refusals);
   Layer tetrahedra are integrated with a degree-5 rule, not exactly.
 - No flow, viscous or thermal losses; no time domain; no structural coupling.
 - The direct solve limits the problem size. `solver="gmres"` reaches larger systems (1,632,765 P1 nodes measured in 9.3 GiB), but its iteration
-  count grows with the frequency and, for P2, faster than registered with the mesh (A2).
+  count grows with the frequency.
