@@ -42,7 +42,7 @@ TABLE_FILE = "slot_table.json"
 TABLE_FORMAT = "simcase-slot-table/1"
 
 SLOT_KINDS = ("structural", "quantity", "material_property", "shape", "length_unit", "depth", "enum", "id", "ref",
-              "selector", "bool", "string", "path", "count_list", "study_values", "parameter", "accept",
+              "selector", "bool", "index", "string", "path", "count_list", "study_values", "parameter", "accept",
               "display_unit", "refused", "format", "override")
 #: QS quantity string, TA tagged array, SL short list, CO component object, AV annotated value,
 #: BD dimensionless number, BC count, CX {re, im}, NK {n, k}, MODEL an object with "model",
@@ -294,6 +294,22 @@ def _mesh() -> list[dict]:
     return out
 
 
+def _derived() -> list[dict]:
+    """``results.derived``: the derived-value requests (simcase.derived), evaluated on the saved result."""
+    r = "results.derived[]"
+    return [_list("results.derived"), _obj(r), _leaf(f"{r}.name", "id", required=True),
+            _leaf(f"{r}.type", "enum", required=True,
+                  values=["probe", "integral", "average", "maximum", "minimum", "flux", "section"]),
+            _leaf(f"{r}.field", "string"), _leaf(f"{r}.component", "string"),
+            _list(f"{r}.points"), _q(f"{r}.points[]", "position", ("SL",)),
+            _list(f"{r}.regions"), _leaf(f"{r}.regions[]", "string"),
+            _leaf(f"{r}.region_boundary", "string"), _list(f"{r}.interface"), _leaf(f"{r}.interface[]", "string"),
+            _leaf(f"{r}.exterior", "bool"), _obj(f"{r}.plane"),
+            _q(f"{r}.plane.point", "position", ("SL",), required=True),
+            _q(f"{r}.plane.normal", "normal_direction", ("SL",), required=True),
+            _leaf(f"{r}.time_index", "index"), _leaf(f"{r}.output", "string")]
+
+
 def shared_slots() -> list[dict]:
     """The slots every format 0.3 document shares, before any kind's physics entries."""
     out = [_leaf("openphysics", "format", required=True), _leaf("name", "string"),
@@ -305,6 +321,7 @@ def shared_slots() -> list[dict]:
            _leaf("study.parameter", "path"), _leaf("study.values", "study_values"),
            _q("study.time", "time", ("TA",)),
            _leaf("results.save_fields", "bool"), _leaf("results.plots", "bool")]
+    out += _derived()
     out += _geometry_flat("rect") + _geometry_flat("regions") + _geometry_v1() + _materials() + _mesh()
     return out
 
