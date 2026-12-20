@@ -52,6 +52,7 @@ export const PLASTIC_RECORD='mechanics-plasticity3d-run-v1';
 export const PLASTIC_KIND='mechanics.plasticity3d';
 export const HYPER_RECORD='mechanics-hyperelasticity3d-run-v1';
 export const HYPER_KIND='mechanics.hyperelasticity3d';
+export const FRICTION_RECORD='mechanics-contact3d-friction-run-v1';   // F1: a contact document with friction
 const STEADY_KIND='thermal.steady3d';
 /**
  * The kinds this Studio runs, one row per row of the server's kind table (studio/run_kinds.py): its run
@@ -69,8 +70,9 @@ const KIND_TABLE=Object.freeze([
  {kind:MODES_KIND,record:MODES_RECORD,version:2,fields:['mode_shapes'],heat:false},
  {kind:CONTACT_KIND,record:CONTACT_RECORD,version:2,fields:['displacement','von_mises_stress','contact_pressure'],heat:false},   // N1
  {kind:PLASTIC_KIND,record:PLASTIC_RECORD,version:2,fields:['displacement','von_mises_stress','equivalent_plastic_strain'],heat:false},
- {kind:HYPER_KIND,record:HYPER_RECORD,version:2,fields:['displacement','von_mises_stress','stretch'],heat:false}]);
-export const MODEL3D_KINDS=Object.freeze(KIND_TABLE.map(k=>k.kind));
+ {kind:HYPER_KIND,record:HYPER_RECORD,version:2,fields:['displacement','von_mises_stress','stretch'],heat:false},
+ {kind:CONTACT_KIND,record:FRICTION_RECORD,version:2,fields:['displacement','von_mises_stress','contact_pressure','contact_state'],heat:false}]);   // F1
+export const MODEL3D_KINDS=Object.freeze([...new Set(KIND_TABLE.map(k=>k.kind))]);   // F1: a kind may have two records
 const rowOfKind=kind=>KIND_TABLE.find(k=>k.kind===kind)||null;
 const rowOfRecord=result=>KIND_TABLE.find(k=>k.record===result)||null;
 const andList=items=>items.length<2?items.join(''):`${items.slice(0,-1).join(', ')} and ${items.at(-1)}`;

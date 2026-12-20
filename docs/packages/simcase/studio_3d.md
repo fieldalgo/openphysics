@@ -591,6 +591,20 @@ does; Contact starts with no pair, Plasticity with the load factors `[1]`, Large
 - **Words.** The three kinds' screen words are in English and Korean tables with the same keys; the
   screen shows the English ones.
 
+#### On the screen (friction and material models)
+
+- **Contact.** The Contact page has a *Friction coefficient* field (μ of every pair; empty: frictionless), the
+  pair form an optional μ of its own, and, once a coefficient is set, the *Load factors* field. The tree shows a
+  *Friction coefficient* row, each pair's μ and the load factors. A frictional run has a **Load step** menu and a
+  table of the steps (load factor, Newton iterations, stick / slip nodes per pair), and colours the surface by the
+  contact pressure, the contact state, |t_t|, |s|, the gap, |u|, its components or the stress.
+- **Large deformation.** A *Material model* menu (Neo-Hookean, Mooney–Rivlin, Ogden) with the C01 fraction or the
+  Ogden terms ("1:1.3, 0.0019:5, -0.0159:-2"), and a *Material model* tree row. The values name the model.
+- **Load factors.** Every load factor field writes a tagged array (`{"values": [...]}`), as the shipped examples
+  do.
+- **Projects.** A frictional record is a version 2 session; the Studio of the previous release refuses the file in
+  its own words. A model document needs no new record: that Studio reads it.
+
 ## Cylinders and spheres
 
 A `3d` component whose cylinders or spheres are in one of meshloom's builder shapes (C4 a via
@@ -851,6 +865,7 @@ Pre-registered (fixed before measuring; never loosened):
 | I2–I4 (friction, models) | the friction example, the same with a pair μ, Mooney–Rivlin and Ogden (also at element order 1), through the route | every array against `solve_<kind>` on the kept mesh and `simcase.run`; the CLI; the record's document and values: ≤ 1e-9 of each array's largest entry | 6/6, 2/2, 4/4; 0 (bit for bit) under OpenBLAS Haswell and SkylakeX, one thread | `tests/simcase/test_studio_friction_model3d.py` |
 | A1–A3 (friction, models) | the sheared block on a rigid plane, stick (0.99 of the threshold) and slip (1.01, 30°), both load factors; μ 0 against frictionless; Mooney–Rivlin and Ogden stretched to 1.5 | state, pressure, \|t_t\|, \|s\|, u_x against the uniform state; the principal-stretch laws: ≤ 1e-6 relative | holds (float32 surface answers; slip of the stick case ≤ 4.5e-21 m) | same |
 | F1 (records) | the friction, Mooney–Rivlin and Ogden record fixtures on stored meshes | the structure fixtures' rules | 3/3 under OpenBLAS SkylakeX, Haswell, Sandybridge, Nehalem and Prescott (largest float64 difference 5.2e-14) | `tests/simcase/test_studio_friction_model3d_fixtures.py` |
+| K1–K6 (friction and model screen) | the setters, the session and the drawing with the documents and record fixtures | removal gives the document back; the setters alone write the route tests' four documents (canonical JSON); refusals in named words; version 2 digests equal, the saved documents read back, a Studio before this change refuses the friction record and reads the model records; the record's contact pressure and state drawn | 6/6 | `studio_model3d_friction_model.cjs` |
 | M2 (frequencies) | axial bar 100 × 5 × 5 mm, ν 0, ρ 7850 kg/m³, x0 fixed, side rollers, 2.5 mm, 2 modes | f1 within 5e-3 and f2 within 1e-2 of (2n − 1)c/4L; both modes axial (x share ≥ 0.99); mass within 1e-12; residuals ≤ 1e-6 | 2.24e-5, 2.01e-4; 1.0, 1.0; 2.2e-16; 6.4e-13, 7.7e-14 (1,934 tetrahedra) | same |
 | C1, R1–R11 (structure, frequencies) | one mesh for a structure and a modes run; every refusal of the two kinds | the mesh reused; each refusal in its words, code and path, nothing started before the mesh step, no solve after it | met; for `mode_count` "six" the engine's code is `E-UNIT-UNKNOWN`, not the `E-DOMAIN` or `E-CONTRACT` registered | same |
 | K1–K9 (screen) | the Structure and Natural frequencies modules, the session, recovery and Compare with the route's records | add/remove and switching keep the document; version 2 digests equal and an older Studio refuses; the surfaces are the record's; words in English and Korean | 15/15 | `studio_model3d_structure.cjs`, `studio_model3d_modes.cjs` |

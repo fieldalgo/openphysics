@@ -64,13 +64,15 @@ test('K2: the setters write the engine keys; values outside the form are refused
  assert.throws(()=>N.setPrescribedDisplacement(d,'x1',{}),{message:'Give at least one of x, y and z.'});
  assert.throws(()=>N.setPrescribedDisplacement(d,'z0',{x:'1 mm'}),{message:'z0 also has a support; give that boundary one entry.'});
  assert.throws(()=>N.setSupport(d,'z0','pinned'),{message:'A support is Fixed or Roller.'});
- assert.throws(()=>N.setLoadFactors(d,'1'),{message:'Add Plasticity (3D) or Large deformation (3D) first (the load factors).'});
+ // F1: a contact takes load factors once it has a friction coefficient
+ assert.throws(()=>N.setLoadFactors(d,'1'),{message:'Set a friction coefficient first: a frictionless contact is one solve and takes no load factors.'});
  d=N.removeContactPair(N.removePrescribedDisplacement(d,'x1'),'face');
  assert.deepEqual(Object.keys(d.physics.solid.contact),['top']);assert.ok(!('prescribed_displacement' in d.physics.solid));
 
  let p=N.addPlasticity(card()).doc;
  p=N.setLoadFactors(p,'0.25, 0.5 1 0.5 0 -0.5');
- assert.deepEqual(p.physics.solid.load_factors,[0.25,0.5,1,0.5,0,-0.5]);
+ // F1 (post hoc fix): a tagged array; the plain list this setter wrote before is refused by the reader beyond 3 numbers
+ assert.deepEqual(p.physics.solid.load_factors,{values:[0.25,0.5,1,0.5,0,-0.5]});
  p=N.setPlasticProperty(p,'Cu','yield_stress','70 MPa');p=N.setPlasticProperty(p,'Cu','isotropic_hardening_modulus','1 GPa');
  assert.equal(p.materials.Cu.yield_stress,'70 MPa');assert.equal(p.materials.Cu.isotropic_hardening_modulus,'1 GPa');
  assert.ok(!('isotropic_hardening_modulus' in N.setPlasticProperty(p,'Cu','isotropic_hardening_modulus','').materials.Cu));
@@ -80,7 +82,7 @@ test('K2: the setters write the engine keys; values outside the form are refused
  assert.throws(()=>N.setLoadFactors(p,''),{message:'Give 1 to 200 load factors.'});
 
  let h=N.addLargeDeformation(card()).doc;
- h=N.setLoadFactors(h,'0.5, 0.8, 1');assert.deepEqual(h.physics.solid.load_factors,[0.5,0.8,1]);assert.ok(!('load_steps' in h.physics.solid));
+ h=N.setLoadFactors(h,'0.5, 0.8, 1');assert.deepEqual(h.physics.solid.load_factors,{values:[0.5,0.8,1]});assert.ok(!('load_steps' in h.physics.solid));
  assert.throws(()=>N.setLoadFactors(h,'0.5, 0.4, 1'),{message:'The load factors must increase from above 0 and end at 1.'});
  h=N.setLoadSteps(h,'20');assert.equal(h.physics.solid.load_steps,20);assert.ok(!('load_factors' in h.physics.solid));
  assert.throws(()=>N.setLoadSteps(h,'0'),{message:'Give 1 to 200 load steps.'});
@@ -98,7 +100,7 @@ test('K2: the tree rows of each kind; a missing yield stress is named; the run r
  assert.ok(!tree.some(r=>r.key==='heat'),'no Heat transfer row beside Plasticity');
  assert.equal(tree.at(-1).label,'Run 1 · Displacement (deformed) · equivalent plastic strain');
  const c=N.addContact(geometryOnly()).doc;
- assert.deepEqual(N.nonlinearRows(c).map(r=>[r.key,r.note]).at(-1),['nl:pair','not set: add a contact pair']);
+ assert.deepEqual(N.nonlinearRows(c).map(r=>[r.key,r.note]).slice(-2),[['nl:pair','not set: add a contact pair'],['nl:friction','frictionless']]);   // F1: the friction row
  assert.ok(N.markedNonlinearRows({run:{ok:false,path:'physics.solid.contact.ball.rigid_sphere'}}).has('nl:pair:ball'));
  assert.ok(N.markedNonlinearRows({run:{ok:false,path:'materials.steel.yield_stress'}}).has('solid:material'));
 });
