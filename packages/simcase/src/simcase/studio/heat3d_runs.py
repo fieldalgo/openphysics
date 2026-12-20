@@ -665,6 +665,13 @@ class Heat3DRuns:
             out.update({"time_index": i, "time": {"value": float(run.result.time[i]), "unit": "s"}})
         return out
 
+    def _geometry_of(self, run: Run) -> dict:
+        """W1: the kept surface without a field (a driven run that saved no fields)."""
+        answer = run.kept.answer
+        keep = ("component", "unit", "origin_m", "faces", "regions", "region_names", "counts", "positions",
+                "indices", "triangle_faces", "triangle_regions")
+        return {**{k: answer[k] for k in keep if k in answer}, "ok": True, "run": run.id, "field": None}
+
     def _surface_of(self, run: Run, name: str) -> dict:
         """J1: the surface answer of a Joule run's field other than the temperature."""
         answer = run.kept.answer
@@ -674,8 +681,7 @@ class Heat3DRuns:
         where, unit, _ = _answers(run).FIELDS[name]
         out = {k: answer[k] for k in keep if k in answer}
         out.update({"ok": True, "run": run.id, "field": name, "location": where, "values": _b64(values.astype(np.float32), "f4"),
-                    "minimum": {"value": float(values.min()), "unit": unit},
-                    "maximum": {"value": float(values.max()), "unit": unit}})
+                    **_extremes(values, unit)})
         if getattr(_answers(run), "STEPS", False):          # N1: the load step answered
             out.update({"step": run.result.step, "steps": run.result.count, "load_factor": run.result.load_factor})
         return out
@@ -759,8 +765,7 @@ class Heat3DRuns:
                 "counts": {"points": int(len(cut.points)), "triangles": int(len(cut.triangles))},
                 "positions": _b64((cut.points - origin).astype(np.float32), "f4"),
                 "indices": _b64(cut.triangles, "u4"), "values": _b64(np.asarray(values).astype(np.float32), "f4"),
-                "minimum": {"value": float(np.min(values)), "unit": unit} if len(values) else None,
-                "maximum": {"value": float(np.max(values)), "unit": unit} if len(values) else None}
+                **_extremes(values, unit)}
 
     def probe(self, run_id: str, point, time=None, mode=None, step=None) -> dict:
         run = self._mode(self.done(run_id, time), mode, time, step)
@@ -916,7 +921,18 @@ class Heat3DRuns:
                                  "surface_triangles": int(len(run.kept.surface["surface_triangles"]))}
             return out
         if maps == "kept":
-            out["surface"] = self.surface(run_id)
+            a = _answers(run)
+            try:
+                out["surface"] = self.surface(run_id)
+            except Refused:
+                if not hasattr(a, "record_menu"):
+                    raise
+                out["surface"] = self._geometry_of(run)     # W1: a driven run that saved no fields
+            if hasattr(a, "record_menu"):                   # W1: every menu entry's fields at the surface
+                arrays, extra = a.record_menu(run.result, run.kept, self._tri_tets(run))
+                for name, values in arrays.items():
+                    out["surface"][name] = _b64(values, "f4")
+                out["surface"].update(extra)
             if _answers(run) is not None:           # J1: the approved fields, V per node and |J| per triangle
                 fields = {name: self._field_surface(run, name).astype(np.float32) for name in _answers(run).RECORD_FIELDS}
                 for name, values in fields.items():
@@ -931,6 +947,16 @@ class Heat3DRuns:
             out["counts"] = {"surface_nodes": int(len(run.kept.surface["surface_nodes"])),
                              "surface_triangles": int(len(run.kept.surface["surface_triangles"]))}
         return out
+
+
+def _extremes(values, unit: str) -> dict:
+    """``minimum`` and ``maximum`` of a field's answered values over its finite entries (W1: a sound pressure level
+    has none where the pressure is 0); None when there is none."""
+    v = np.asarray(values, dtype=np.float64)
+    finite = v[np.isfinite(v)]
+    if not len(finite):
+        return {"minimum": None, "maximum": None}
+    return {"minimum": {"value": float(finite.min()), "unit": unit}, "maximum": {"value": float(finite.max()), "unit": unit}}
 
 
 def _face_name(face: dict) -> str:

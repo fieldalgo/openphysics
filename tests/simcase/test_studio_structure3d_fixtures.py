@@ -94,6 +94,10 @@ def _scale(path: str, record: dict) -> float:
     """The size of the quantity a solve-derived float belongs to (see the module docstring)."""
     if path.endswith("relative_residual"):
         return 1.0
+    if path.endswith("reciprocity_residual"):
+        # W1 (post hoc, 2026-12-20): |S[q, d] - S[d, q]| of a passive guide's scattering matrix, whose entries are at
+        # most 1: a round-off quantity (1e-15) on the scale of 1, as a relative residual is
+        return 1.0
     if ".complementarity_residual." in path or path.endswith(".complementarity_residual"):
         # N1: N m, of the contact forces times the domain diagonal; F1: also a load step's (a plain number)
         forces = [math.hypot(*c["contact_force"]["value"]) for c in record["values"]["contact"].values()]
