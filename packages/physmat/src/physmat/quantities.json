@@ -1249,6 +1249,29 @@
    "places": ["result"],
    "description": {"en": "Thermal energy functional per metre of depth (output).", "ko": "깊이 1 m당 열 에너지 범함수(출력)."}
   },
+  "spalart_allmaras_working_variable": {
+   "dimension": {"L": 2, "T": -1},
+   "unit": "m^2/s",
+   "menu": ["m^2/s"],
+   "kind": "ordinary",
+   "rank": ["scalar"],
+   "domain": null,
+   "band": null,
+   "places": ["api", "result"],
+   "qualifiers": {"role": ["initial", "prescribed"]},
+   "description": {"en": "Working variable nu-tilde of the Spalart-Allmaras turbulence model (a kinematic viscosity; negative values are allowed in the negative branch).", "ko": "Spalart-Allmaras 난류 모델의 작업 변수 nu-tilde(동점성 차원; 음수 갈래에서는 음수 허용)."}
+  },
+  "spalart_allmaras_source": {
+   "dimension": {"L": 2, "T": -2},
+   "unit": "m^2/s^2",
+   "menu": ["m^2/s^2"],
+   "kind": "ordinary",
+   "rank": ["scalar"],
+   "domain": null,
+   "band": null,
+   "places": ["api"],
+   "description": {"en": "Added source on the right side of the Spalart-Allmaras transport equation (rate of change of nu-tilde, as in a manufactured solution).", "ko": "Spalart-Allmaras 수송 방정식 오른쪽에 더하는 원천(nu-tilde의 변화율, 제작 해에서처럼)."}
+  },
   "thermal_diffusivity": {
    "dimension": {"L": 2, "T": -1},
    "unit": "m^2/s",
