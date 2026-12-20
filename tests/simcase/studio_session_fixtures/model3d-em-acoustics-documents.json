@@ -1,0 +1,318 @@
+{
+ "driven": {
+  "openphysics": "0.3",
+  "name": "Rectangular waveguide with a lossy dielectric slab, TE10 scattering",
+  "geometry": {
+   "version": 1,
+   "components": {
+    "guide": {
+     "dimension": "3d",
+     "length_unit": "mm",
+     "domain": {
+      "xmin": 0,
+      "xmax": 20,
+      "ymin": 0,
+      "ymax": 10,
+      "zmin": 0,
+      "zmax": 40
+     },
+     "background": {
+      "material": "physmat:vacuum"
+     },
+     "features": [
+      {
+       "name": "slab",
+       "type": "box",
+       "xmin": 0,
+       "xmax": 20,
+       "ymin": 0,
+       "ymax": 10,
+       "zmin": 15,
+       "zmax": 25,
+       "material": "dielectric"
+      }
+     ],
+     "selections": {
+      "port_in": {
+       "boundary": "domain.z0"
+      },
+      "port_out": {
+       "boundary": "domain.z1"
+      }
+     }
+    }
+   }
+  },
+  "materials": {
+   "dielectric": {
+    "relative_permittivity": {
+     "re": 2.2,
+     "im": 0.02
+    }
+   }
+  },
+  "physics": {
+   "guide": {
+    "type": "em.driven3d",
+    "frequency": "10 GHz",
+    "ports": [
+     "port_in",
+     "port_out"
+    ],
+    "element_order": 2
+   }
+  },
+  "mesh": {
+   "element_size": "5 mm"
+  }
+ },
+ "induction": {
+  "openphysics": "0.3",
+  "name": "Copper rod heated inside a long solenoid",
+  "geometry": {
+   "version": 1,
+   "components": {
+    "coax": {
+     "dimension": "3d",
+     "length_unit": "mm",
+     "domain": {
+      "xmin": -4,
+      "xmax": 4,
+      "ymin": -4,
+      "ymax": 4,
+      "zmin": 0,
+      "zmax": 0.5
+     },
+     "background": {
+      "material": null
+     },
+     "features": [
+      {
+       "id": "shell",
+       "name": "shell",
+       "type": "cylinder",
+       "cx": 0,
+       "cy": 0,
+       "r": 3,
+       "zmin": 0,
+       "zmax": 0.5,
+       "material": "air"
+      },
+      {
+       "id": "winding",
+       "name": "winding",
+       "type": "cylinder",
+       "cx": 0,
+       "cy": 0,
+       "r": 2,
+       "zmin": 0,
+       "zmax": 0.5,
+       "material": "air"
+      },
+      {
+       "id": "gap",
+       "name": "gap",
+       "type": "cylinder",
+       "cx": 0,
+       "cy": 0,
+       "r": 1.5,
+       "zmin": 0,
+       "zmax": 0.5,
+       "material": "air"
+      },
+      {
+       "id": "rod",
+       "name": "rod",
+       "type": "cylinder",
+       "cx": 0,
+       "cy": 0,
+       "r": 1,
+       "zmin": 0,
+       "zmax": 0.5,
+       "material": "copper",
+       "element_size": "0.25 mm"
+      }
+     ]
+    }
+   }
+  },
+  "materials": {
+   "copper": {
+    "electrical_conductivity": "5.8e7 S/m",
+    "thermal_conductivity": "50 W/(m K)"
+   },
+   "air": {
+    "thermal_conductivity": "0.5 W/(m K)"
+   }
+  },
+  "physics": {
+   "heat": {
+    "type": "em.induction_heating3d",
+    "frequency": "17469.2 Hz",
+    "coils": {
+     "solenoid": {
+      "type": "solenoid",
+      "center": [
+       "0 mm",
+       "0 mm"
+      ],
+      "inner_radius": "1.5 mm",
+      "outer_radius": "2 mm",
+      "zmin": "0 mm",
+      "zmax": "0.5 mm",
+      "turns": 1,
+      "current": "12 A"
+     }
+    },
+    "prescribed_temperature": {
+     "shell.side": "300 K"
+    },
+    "convection": {
+     "domain.z1": {
+      "heat_transfer_coefficient": "10 W/(m^2 K)",
+      "ambient_temperature": "300 K"
+     }
+    }
+   }
+  },
+  "mesh": {
+   "element_size": "0.5 mm"
+  }
+ },
+ "pressure": {
+  "openphysics": "0.3",
+  "name": "Air duct with a vibrating end and an anechoic end, acoustic pressure",
+  "geometry": {
+   "version": 1,
+   "components": {
+    "duct": {
+     "dimension": "3d",
+     "length_unit": "mm",
+     "domain": {
+      "xmin": 0,
+      "xmax": 200,
+      "ymin": 0,
+      "ymax": 150,
+      "zmin": 0,
+      "zmax": 1000
+     },
+     "background": {
+      "material": null
+     },
+     "features": [
+      {
+       "name": "stack",
+       "type": "layers",
+       "z0": 0,
+       "layers": [
+        {
+         "name": "air",
+         "thickness": 1000,
+         "material": "air"
+        }
+       ]
+      }
+     ]
+    }
+   }
+  },
+  "materials": {
+   "air": {
+    "speed_of_sound": "343 m/s",
+    "mass_density": "1.2 kg/m^3"
+   }
+  },
+  "physics": {
+   "response": {
+    "type": "acoustics.pressure3d",
+    "outward_normal_velocity": {
+     "z0": "1 mm/s"
+    },
+    "specific_acoustic_impedance": {
+     "z1": "411.6 Pa s/m"
+    },
+    "frequency": {
+     "unit": "Hz",
+     "values": [
+      200,
+      300,
+      343
+     ]
+    }
+   }
+  },
+  "mesh": {
+   "element_size": "50 mm"
+  },
+  "study": {
+   "type": "single"
+  },
+  "results": {
+   "save_fields": true,
+   "plots": false
+  }
+ },
+ "modes": {
+  "openphysics": "0.3",
+  "name": "Rigid-walled air box, acoustic modes",
+  "geometry": {
+   "version": 1,
+   "components": {
+    "box": {
+     "dimension": "3d",
+     "length_unit": "mm",
+     "domain": {
+      "xmin": 0,
+      "xmax": 500,
+      "ymin": 0,
+      "ymax": 400,
+      "zmin": 0,
+      "zmax": 300
+     },
+     "background": {
+      "material": null
+     },
+     "features": [
+      {
+       "name": "stack",
+       "type": "layers",
+       "z0": 0,
+       "layers": [
+        {
+         "name": "air",
+         "thickness": 300,
+         "material": "air"
+        }
+       ]
+      }
+     ]
+    }
+   }
+  },
+  "materials": {
+   "air": {
+    "speed_of_sound": "343 m/s",
+    "mass_density": "1.2 kg/m^3"
+   }
+  },
+  "physics": {
+   "modes": {
+    "type": "acoustics.modes3d",
+    "mode_count": 6,
+    "prescribed_acoustic_pressure": {
+     "z1": "0 Pa"
+    }
+   }
+  },
+  "mesh": {
+   "element_size": "50 mm"
+  },
+  "study": {
+   "type": "single"
+  },
+  "results": {
+   "save_fields": true,
+   "plots": false
+  }
+ }
+}
