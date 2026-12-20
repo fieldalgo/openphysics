@@ -29,6 +29,8 @@ import time
 import numpy as np
 
 from . import thermal3d as t3, thermal3d_natural
+from .coils3d import (COIL_KEYS, COIL_LEAK, COIL_TYPES, check_coil, coil_current_densities, coil_slots,  # noqa: F401
+                      count, winding_field)
 from .diagnostics import DocumentError
 from .registry import PhysicsKind, register
 
@@ -38,12 +40,8 @@ RESULT_FORMAT = "em.induction_heating3d-result-v1"
 FIELD_LAYOUT = "induction3d-p1-node-tet-regions-v1"
 #: the most coils one document gives
 MAXIMUM_COILS = 8
-#: a coil's current density must vanish in conducting tetrahedra to this fraction of its largest value (galerkin's)
-COIL_LEAK = 1e-9
-COIL_TYPES = ("solenoid",)
 ENTRY_KEYS = frozenset({"type", "frequency", "coils", "flux_walls", "prescribed_temperature", "inward_heat_flux",
                         "convection"})
-COIL_KEYS = ("type", "center", "inner_radius", "outer_radius", "zmin", "zmax", "turns", "current")
 LABELS = {"prescribed_temperature": "Fixed temperature", "inward_heat_flux": "Heat flux", "convection": "Convection",
           "flux_walls": "Flux wall"}
 PHASE = ("magnetic_flux_density: the complex phasor at the coil currents in the public exp(-i omega t) convention, "
@@ -84,16 +82,9 @@ def _slots():
     def refused(key, message, code="E-CONTRACT"):
         return {"pattern": f"{p}.{key}", "kind": "refused", "code": code, "message": message}
 
-    c = "coils.*"
     out = [{"pattern": f"{p}.type", "kind": "enum", "values": [TYPE], "required": True},
            q("frequency", "frequency", required=True),
-           obj("coils", required=True), obj(c),
-           {"pattern": f"{p}.{c}.type", "kind": "enum", "values": list(COIL_TYPES), "required": True},
-           q(f"{c}.center", "position", ("SL",), required=True),
-           q(f"{c}.inner_radius", "length", required=True), q(f"{c}.outer_radius", "length", required=True),
-           q(f"{c}.zmin", "length", required=True), q(f"{c}.zmax", "length", required=True),
-           q(f"{c}.turns", "turn_count", ("BC",), required=True),
-           q(f"{c}.current", "current", required=True),
+           *coil_slots(p, required=True),
            {"pattern": f"{p}.flux_walls", "kind": "structural", "forms": ["LIST"]},
            {"pattern": f"{p}.flux_walls[]", "kind": "string"},
            obj("prescribed_temperature"), q("prescribed_temperature.*", "prescribed_temperature"),
@@ -214,18 +205,7 @@ def validate_induction_heating3d(doc) -> None:
     if len(coils) > MAXIMUM_COILS:
         _refuse(f"at most {MAXIMUM_COILS} coils", f"{path}.coils", "E-DOMAIN")
     for coil, spec in coils.items():
-        where = f"{path}.coils.{coil}"
-        center = spec["center"]
-        if len(center) != 2:
-            _refuse("give the axis position [x, y] (two lengths)", f"{where}.center")
-        if not 0 <= float(spec["inner_radius"]) < float(spec["outer_radius"]):
-            _refuse("inner_radius must be at least 0 and below outer_radius", f"{where}.inner_radius", "E-DOMAIN")
-        if not float(spec["zmin"]) < float(spec["zmax"]):
-            _refuse("zmax must be above zmin", f"{where}.zmax", "E-DOMAIN")
-        if not int(spec["turns"]) >= 1:
-            _refuse("give at least one turn", f"{where}.turns", "E-DOMAIN")
-        if not float(spec["current"]) > 0:
-            _refuse("must be positive (the current amplitude)", f"{where}.current", "E-DOMAIN")
+        check_coil(f"{path}.coils.{coil}", spec)
     for group in LABELS:
         keys = p.get(group) or ([] if group != "flux_walls" else [])
         for key in keys:
@@ -244,69 +224,6 @@ def validate_induction_heating3d(doc) -> None:
 
 
 # ----------------------------------------------------------------------------- solver inputs
-
-def winding_field(spec):
-    """The field T of one solenoid (per ampere, A/m): ``z_hat n tau(r) chi(z)``; its curl is the winding."""
-    cx, cy = (float(v) for v in spec["center"])
-    b, c = float(spec["inner_radius"]), float(spec["outer_radius"])
-    z0, z1 = float(spec["zmin"]), float(spec["zmax"])
-    n = int(spec["turns"]) / (z1 - z0)
-
-    def field(points):
-        points = np.asarray(points, dtype=float)
-        r = np.hypot(points[:, 0] - cx, points[:, 1] - cy)
-        tau = np.clip((c - r) / (c - b), 0.0, 1.0)
-        chi = ((points[:, 2] >= z0) & (points[:, 2] <= z1)).astype(float)
-        out = np.zeros_like(points)
-        out[:, 2] = n * tau * chi
-        return out
-    return field
-
-
-def count(mask) -> int:
-    return int(np.count_nonzero(mask))
-
-
-def coil_current_densities(doc, mesh, sigma):
-    """``{coil: (T, 3) A/m^2 per ampere}`` in document order; refused (``E-CONTRACT`` at the coil) when a winding
-    carries no current on the mesh or passes through a conducting tetrahedron."""
-    from galerkin.eddy_current3d import EdgeSpace3D
-    from galerkin.magnetostatics3d import curl_current_density
-    name, p = next(iter(doc.si["physics"].items()))
-    space = EdgeSpace3D(mesh)
-    nodes = np.asarray(mesh.nodes, dtype=float)
-    tets = np.asarray(mesh.tets)
-    edges = np.unique(np.sort(tets[:, [[0, 1], [0, 2], [0, 3], [1, 2], [1, 3], [2, 3]]].reshape(-1, 2), axis=1), axis=0)
-    za, zb = nodes[edges[:, 0], 2], nodes[edges[:, 1], 2]
-    middle = nodes[edges].mean(axis=1)
-    tolerance = 1e-9 * max(float(np.ptp(nodes, axis=0).max()), np.finfo(float).tiny)
-    out = {}
-    for coil, spec in p["coils"].items():
-        where = f"physics.{name}.coils.{coil}"
-        cx, cy = (float(v) for v in spec["center"])
-        inside = np.hypot(middle[:, 0] - cx, middle[:, 1] - cy) < float(spec["outer_radius"])
-        for key in ("zmin", "zmax"):
-            z = float(spec[key])
-            crossing = inside & (np.minimum(za, zb) < z - tolerance) & (np.maximum(za, zb) > z + tolerance)
-            if crossing.any():
-                _refuse(f"{where}.{key}: {count(crossing)} mesh edge(s) inside the winding's outer radius cross "
-                        f"z = {z:.6g} m; the winding's current would be wrong there. Put the coil's zmin and zmax on "
-                        "mesh faces (give the coil region its own z range in the geometry) or extend the coil over "
-                        "the whole height", f"{where}.{key}")
-        density = curl_current_density(mesh, winding_field(spec), space)
-        size = np.linalg.norm(density, axis=1)
-        top = float(size.max(initial=0.0))
-        if not top > 0:
-            _refuse(f"{where}: the winding carries no current on the mesh; place the annulus and z range over "
-                    "meshed tetrahedra", where)
-        leak = (sigma > 0) & (size > COIL_LEAK * top)
-        if leak.any():
-            names = sorted({mesh.region_names[r] for r in np.asarray(mesh.regions)[leak].tolist()})
-            _refuse(f"{where}: the winding passes through the conducting region(s) {t3.plain(names)}; a stranded "
-                    "coil lies in non-conducting material", where)
-        out[coil] = density
-    return out, space
-
 
 def solver_inputs(doc, mesh, built):
     """``(eddy mesh, eddy kwargs, coil currents (A), heat mesh, heat kwargs, sigma (T,), by_key)`` of the two
