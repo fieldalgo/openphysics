@@ -363,4 +363,4 @@ def test_frictional_documents_take_the_variant_row():
     assert run_kinds.for_document(document("friction")) is run_kinds.FRICTION
     assert run_kinds.for_document(document("friction_pair")) is run_kinds.FRICTION
     assert run_kinds.for_document(mc.plane_block()) is run_kinds.RUN_KINDS["mechanics.contact3d"]
-    assert len(run_kinds.RUN_KINDS) == 13                    # W1 added the electromagnetic and acoustic kinds
+    assert len(run_kinds.RUN_KINDS) == 17                    # W1, M2 added the electromagnetic, acoustic, magnetic and piezoelectric kinds
