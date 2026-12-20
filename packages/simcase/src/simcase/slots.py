@@ -88,8 +88,7 @@ _V1_FEATURE_TYPES = ["rect", "circle", "polygon", "trapezoid", "segment", "path"
 _RESERVED = "reserved for a later version"
 #: registry properties a material record may name that no physics of this release reads
 NOT_READ_PROPERTIES = ("shear_modulus", "bulk_modulus", "mean_linear_expansion_coefficient",
-                       "volumetric_expansion_coefficient", "specific_heat_capacity", "loss_tangent",
-                       "reference_resistivity")
+                       "volumetric_expansion_coefficient", "specific_heat_capacity", "reference_resistivity")
 #: material properties of a record and their value forms
 MATERIAL_PROPERTIES = {
     "thermal_conductivity": ("QS", "AV", "MODEL"), "volumetric_heat_capacity": LENGTH,
@@ -99,6 +98,7 @@ MATERIAL_PROPERTIES = {
     "relative_permeability": ("BD", "CX"), "dynamic_viscosity": LENGTH,
     "speed_of_sound": LENGTH, "elasticity_tensor": ("TA",), "piezoelectric_stress_coefficient": ("TA",),
     "yield_stress": LENGTH, "isotropic_hardening_modulus": LENGTH, "kinematic_hardening_modulus": LENGTH,
+    "mechanical_loss_factor": ("BD", "AV"), "loss_tangent": ("BD", "AV"),
 }
 
 #: material properties only some physics types read (``read_types``); for any other type they are refused as
@@ -112,6 +112,11 @@ MATERIAL_READERS.update({
     name: {"read_types": ["mechanics.plasticity3d"],
            "unread_message": f"{name} is read by mechanics.plasticity3d only; give the property the physics reads"}
     for name in ("yield_stress", "isotropic_hardening_modulus", "kinematic_hardening_modulus")})
+MATERIAL_READERS.update({
+    name: {"read_types": ["piezoelectric.harmonic3d"],
+           "unread_message": f"{name} is a material loss read by piezoelectric.harmonic3d only; give the property "
+                             "the physics reads"}
+    for name in ("mechanical_loss_factor", "loss_tangent")})
 
 #: material properties whose tagged-array (tensor) form only some physics types read (``array_types``)
 MATERIAL_ARRAYS = {
