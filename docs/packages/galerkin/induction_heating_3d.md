@@ -49,6 +49,10 @@ the mesh and are not included.
 to the public `exp(-i omega t)`. `induction_port_impedance_3d(eddy_current_result)` returns the (p, p)
 complex port impedance in ohm, read-only, in the same convention: `R - i omega L`, solid conductors first.
 Both refuse anything that is not a `galerkin.eddy_current3d.EddyCurrent3DResult`.
+`induction_current_density_3d(eddy_current_result, *, electrical_conductivity, current=None,
+electric_potential=None)` returns the (T, 3) complex current density σE in A/m², read-only, at the
+tetrahedron centroids (`electric_field_at_centroids`) under the same port drive, in the same convention;
+the conductivity is checked as for the loss, and a stranded coil's own current is not included.
 
 ## Coupling
 
