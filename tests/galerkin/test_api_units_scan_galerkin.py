@@ -434,6 +434,39 @@ def _random_vibration_3d():
                                            mode_count=2, modal_damping_ratio=.05)
 
 
+def _design_spectrum():
+    from galerkin.response_spectrum3d import DesignSpectrum
+    return DesignSpectrum, dict(modal_damping_ratio=.05, frequency=[1., 100.], spectral_acceleration=[2., 2.])
+
+
+def _design_spectrum_at():
+    cls, kwargs = _design_spectrum()
+    return cls(**kwargs).spectral_acceleration_at, dict(frequency=[10.])
+
+
+def _cqc_correlation():
+    from galerkin.response_spectrum3d import cqc_correlation
+    return cqc_correlation, dict(frequency=[1., 2.], modal_damping_ratio=.05)
+
+
+def _combine_modal_responses():
+    from galerkin.response_spectrum3d import combine_modal_responses
+    return combine_modal_responses, dict(values=[1., -2.], frequency=[1., 2.], modal_damping_ratio=.05,
+                                         combination="cqc")
+
+
+def _response_spectrum_3d():
+    from galerkin.response_spectrum3d import solve_response_spectrum_3d
+    from galerkin.mesh3d import box_mesh
+    cls, kwargs = _design_spectrum()
+    mesh = box_mesh(1, 1, 1, 1, 1, 1)
+    fixed = {(node, axis): 0.0 for node in mesh.boundary["x0"] for axis in range(3)}
+    spectrum = cls(modal_damping_ratio=.05, frequency=[1e-3, 1e6], spectral_acceleration=[2., 2.])
+    return solve_response_spectrum_3d, dict(mesh=mesh, youngs_modulus=1e6, poisson_ratio=.25, mass_density=1000.,
+                                            prescribed_displacement=fixed, excitation_direction=(0., 0., 1.),
+                                            spectrum=spectrum, mode_count=2, zero_period_acceleration=1.)
+
+
 def _maxwell_field_3d():
     from galerkin.maxwell3d import solve_time_harmonic_electric_field_3d
     from galerkin.mesh3d import box_mesh
@@ -1525,6 +1558,12 @@ STRING_CASES = {"galerkin.thermal:solve_steady_heat": _steady_heat,
                 "galerkin.fatigue:basquin_damage": _basquin_damage,
                 "galerkin.fatigue:coffin_manson_damage": _coffin_manson_damage,
                 "galerkin.fatigue:equivalent_stress": _equivalent_stress,
+                # response spectrum analysis (2026-12-20): the design spectrum, its lookup, CQC and the 3D solve
+                "galerkin.response_spectrum3d:DesignSpectrum": _design_spectrum,
+                "galerkin.response_spectrum3d:DesignSpectrum.spectral_acceleration_at": _design_spectrum_at,
+                "galerkin.response_spectrum3d:cqc_correlation": _cqc_correlation,
+                "galerkin.response_spectrum3d:combine_modal_responses": _combine_modal_responses,
+                "galerkin.response_spectrum3d:solve_response_spectrum_3d": _response_spectrum_3d,
                 "galerkin.hyperelasticity3d:solve_neo_hookean_3d": _neo_hookean_3d,
                 # compressible Mooney-Rivlin and Ogden models (2026-12-19)
                 "galerkin.hyperelasticity3d:solve_hyperelastic_3d": _hyperelastic_3d,

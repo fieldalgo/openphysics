@@ -2645,6 +2645,54 @@
    "hint": false,
    "description": {"en": "Ultimate tensile strength S_u, used by the Goodman and Gerber mean stress corrections.", "ko": "Goodman·Gerber 평균 응력 보정에 쓰는 극한 인장 강도 S_u."}
   },
+  "period": {
+   "dimension": {"T": 1},
+   "unit": "s",
+   "menu": ["s", "ms"],
+   "kind": "ordinary",
+   "rank": ["scalar"],
+   "domain": {"min_exclusive": "0"},
+   "band": null,
+   "places": ["api"],
+   "hint": false,
+   "description": {"en": "Natural period T = 1/f: a breakpoint of a design response spectrum.", "ko": "고유 주기 T = 1/f: 설계 응답 스펙트럼의 꺾임점."}
+  },
+  "spectral_acceleration": {
+   "dimension": {"L": 1, "T": -2},
+   "unit": "m/s^2",
+   "menu": ["mm/s^2", "m/s^2"],
+   "kind": "ordinary",
+   "rank": ["scalar"],
+   "domain": {"min_exclusive": "0"},
+   "band": null,
+   "places": ["api"],
+   "hint": false,
+   "description": {"en": "Pseudo-acceleration ordinate Sa = omega^2 Sd of a design response spectrum.", "ko": "설계 응답 스펙트럼의 의사 가속도 세로값 Sa = omega^2 Sd."}
+  },
+  "spectral_displacement": {
+   "dimension": {"L": 1},
+   "unit": "m",
+   "menu": ["um", "mm", "m", "in"],
+   "kind": "ordinary",
+   "rank": ["scalar"],
+   "domain": {"min_exclusive": "0"},
+   "band": null,
+   "places": ["api"],
+   "hint": false,
+   "description": {"en": "Displacement ordinate Sd of a design response spectrum.", "ko": "설계 응답 스펙트럼의 변위 세로값 Sd."}
+  },
+  "zero_period_acceleration": {
+   "dimension": {"L": 1, "T": -2},
+   "unit": "m/s^2",
+   "menu": ["mm/s^2", "m/s^2"],
+   "kind": "ordinary",
+   "rank": ["scalar"],
+   "domain": {"min": "0"},
+   "band": null,
+   "places": ["api"],
+   "hint": false,
+   "description": {"en": "Zero-period acceleration a0 of a design spectrum, applied to the missing mass of a response spectrum analysis.", "ko": "응답 스펙트럼 해석의 누락 질량에 쓰는 설계 스펙트럼의 영주기 가속도 a0."}
+  },
   "plastic_strain": {
    "dimension": {},
    "unit": "1",

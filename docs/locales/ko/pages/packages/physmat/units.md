@@ -369,6 +369,9 @@ python -m physmat._unit_tables --write             # regenerate without reading 
 | `base_acceleration_spectral_density`([랜덤 진동](../galerkin/random_vibration3d.md)의 단측 기저 가속도 PSD, (m/s²)²/Hz, 0보다 큼) | m^2/s^3 | `m^2/s^3` |
 | `modal_damping_ratio`(구조 모드별 임계 감쇠 대비 비율, 0보다 큼) | 1 | `1` |
 | `excitation_direction`(균일 기저 가진 방향, 정규화됨) | 1 | `1` |
+| `period`, `frequency`([설계 응답 스펙트럼](../galerkin/response_spectrum3d.md)의 꺾임점, 0보다 큼) | s, Hz | `s ms` |
+| `spectral_acceleration`(의사 가속도 Sa = ω² Sd, 0보다 큼), `zero_period_acceleration`(누락 질량 보정의 a₀, 0 이상) | m/s^2 | `mm/s^2 m/s^2` |
+| `spectral_displacement`(Sd, 0보다 큼) | m | `um mm m in` |
 | `propagation_loss` | dB/m | `dB/m dB/cm dB/mm` |
 | `relative_humidity` | 1 | 맨 숫자, `%` |
 

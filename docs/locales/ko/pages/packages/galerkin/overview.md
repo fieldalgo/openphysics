@@ -84,6 +84,7 @@
 | 3D 구조 강제진동 | `galerkin.structural_harmonic3d.solve_structural_harmonic_3d` | [사용법과 검증](structural_harmonic3d.md) | |
 | 응력·소성 변형률 이력의 피로 수명(후처리): rainflow 세기(ASTM E1049 3점), Basquin S–N 또는 Coffin–Manson 저주기 손상과 Miner 합, Goodman·Gerber·SWT 평균 응력 보정, 응력 텐서의 부호 있는 스칼라 축약 | `galerkin.fatigue.rainflow_count`, `basquin_damage`, `coffin_manson_damage`, `equivalent_stress` | [계약, 검증, 한계](fatigue.md) | — |
 | 3D 랜덤 기저 진동 | `galerkin.random_vibration3d.solve_random_vibration_3d` | [사용법과 검증](random_vibration3d.md) | [가진기 위의 보](../../../../../../examples/galerkin/cantilever_random_vibration_3d.py) |
+| 3D 응답 스펙트럼 해석(지진·충격 설계 스펙트럼): 모드 최대 변위·응력·지점 반력·밑면 전단을 SRSS 또는 CQC(Der Kiureghian 상관)로 조합, 유효 질량 비율과 잡은 질량, 누락 질량 보정 선택 | `galerkin.response_spectrum3d.solve_response_spectrum_3d`, `DesignSpectrum`, `cqc_correlation`, `combine_modal_responses` | [계약, 검증, 한계](response_spectrum3d.md) | — |
 | 3D 과도 구조동역학 | `galerkin.structural_transient3d.solve_structural_transient_3d` | [시간 이력과 에너지 수지](structural_transient3d.md) | [외팔보 펄스 및 자유 진동](../../../../../../examples/galerkin/structural_transient_3d.py) |
 | 탄성의 전역 Cartesian 경계 표면하중 | `galerkin.elasticity.solve_elasticity` | [계약](elasticity_traction.md), [검증](elasticity_traction_independent_validation.md) | [elasticity_traction.py](../../../../../../examples/galerkin/elasticity_traction.py) |
 | 2D 위상 최적화: SIMP, 물리 반지름 밀도 필터, 최적성 기준 갱신으로 평면 고체의 최소 순응도 | `galerkin.topology_optimization.optimize_compliance`, `evaluate_compliance` | [계약, 검증, 한계](topology_optimization.md) | — |
@@ -158,6 +159,7 @@ src/galerkin/
   _waveguide_kernels.py # Mixed edge/nodal vector mode solver, A x = -beta^2 B x (package-private; galerkin.kernels re-exports it)
   mode_overlap.py # Mode power, overlaps, normalisation, coupling efficiency, confinement (vector and scalar)
   stress_optic.py # Stress-optic (photoelastic) permittivity tensor and modes of a strained cross-section
+  response_spectrum3d.py # Design spectra, SRSS and CQC combination, and the 3D response spectrum solve
   fatigue.py      # Rainflow counting and Miner damage (Basquin, Coffin-Manson, mean stress corrections) of load histories
   mesh3d.py       # Mesh3D (tagged outward faces, region checks) + box_mesh (Kuhn subdivision, six tets per cube)
   assembly3d.py   # P1 tetrahedron stiffness (scalar/tensor) and mass, closed form
