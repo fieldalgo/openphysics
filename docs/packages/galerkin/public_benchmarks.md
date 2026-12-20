@@ -5,7 +5,9 @@
 Problems whose answers are published and can be checked by anyone. The first two
 (a bimetal strip and NAFEMS T4) are below; NAFEMS LE1 and LE10, the Schäfer–Turek
 2D-1 cylinder flow and a measured warpage follow in
-[Published values](#published-values-nafems-le1-nafems-le10-schäferturek-2d-1-and-a-measured-warpage).
+[Published values](#published-values-nafems-le1-nafems-le10-schäferturek-2d-1-and-a-measured-warpage),
+and NAFEMS LE11, the Schäfer–Turek 3D-1Z cylinder flow and the lid-driven cavity at Re = 1000 in
+[a second set](#published-values-nafems-le11-schäferturek-3d-1z-and-the-lid-driven-cavity-at-re--1000).
 The first two are solved
 with the existing `galerkin` steady heat and prescribed-temperature mechanical
 stages and compared with exact references and mesh refinement. No engine code
@@ -346,6 +348,171 @@ A met criterion here is evidence for this strip under this elastic temperature s
 nothing about the annealing, plasticity or grain growth that the same paper reports outside
 50–90 °C. Required CI (`slow`, 167 s) runs k = 1, 2, 4 and asserts both criteria.
 
+## Published values: NAFEMS LE11, Schäfer–Turek 3D-1Z and the lid-driven cavity at Re = 1000
+
+Three more cases, added on 2026-12-20. They cover 3D thermal stress, 3D flow and a recirculating 2D
+flow. Each reference value, quantity, mesh ladder, tolerance and convergence check was registered before
+any of them was computed. The verdicts below are those of the registered criteria. A criterion that was
+not met is reported with its numbers.
+
+The meshes, point recovery and forces are in `tests/galerkin/published_benchmark_cases.py`. Required
+CI runs shorter ladders in `tests/galerkin/test_public_benchmarks_published.py`, with coarser bounds
+that were registered for CI together with the criteria. No engine code changed. Only the published
+numbers are quoted; no figure, table or text of the documents is reproduced.
+
+Judgement run: 2026-12-20, Linux x86_64, 4 cores, 15 GB, Python 3.12 with the pinned
+`tools/requirements-py312-linux.txt` (NumPy 2.5.4, SciPy 1.18.1) and PyAMG 5.4.1.
+
+### Sources
+
+| Case | Original source | Read, as quoted in | Accessed |
+|---|---|---|---|
+| LE11 | NAFEMS, *The Standard NAFEMS Benchmarks*, TNSB Rev. 3 (1990), test LE11 (not read) | Abaqus Benchmarks Guide, "LE11: Solid cylinder/taper/sphere—temperature loading": target, material, temperature field and supports; the profile coordinates from its figure and the node coordinates of its input deck `nle11fkc.inp`. Cross-checked against Altair OptiStruct verification problem OS-V: 0070 (same material, temperature field and target). | 2026-12-20 |
+| 3D-1Z | M. Schäfer, S. Turek, "Benchmark computations of laminar flow around a cylinder", Notes Numer. Fluid Mech. 52, 547–566 (1996) | the paper: geometry (Fig. 3), inflow, the definitions of c_D, c_L and ΔP, and the lower and upper bounds of Table 7 | 2026-12-20 |
+| Cavity | E. Erturk, T. C. Corke, C. Gökçöl, "Numerical solutions of 2-D steady incompressible driven cavity flow at high Reynolds numbers", Int. J. Numer. Meth. Fluids 48, 747–774 (2005) | [arXiv:cs/0411047](https://arxiv.org/abs/cs/0411047) v3: the Re = 1000 columns of Table 6 (u on x = 0.5) and Table 7 (v on y = 0.5), 601 × 601 grid | 2026-12-20 |
+
+NAFEMS T3 (one-dimensional transient heat) was considered and not registered. The only quoting
+document that could be read gives the bar length as both 0.02 m and 0.1 m, and the target time as
+both 32 s and 36 s.
+
+### NAFEMS LE11: solid cylinder/taper/sphere, temperature loading
+
+**Problem.** The solid is axisymmetric. Its profile in the r–z plane (m) is:
+
+- inner boundary: the arc of radius 1.0 from (1.0, 0) to 45°, then r = 0.7071 up to z = 1.79;
+- outer boundary: the arc of radius 1.4 from (1.4, 0) to D = (1.2124, 0.7), a straight taper through
+  (1.1062, 1.045) to G = (1.0, 1.39), then r = 1.0 up to z = 1.79.
+
+The material has E = 210 GPa, ν = 0.3 and α = 2.3 × 10⁻⁴ /°C. The temperature is
+T = √(x² + y²) + z in °C, with the solid stress-free at 0 °C. The supports are:
+
+- u_y = 0 on y = 0 and u_x = 0 on x = 0;
+- u_z = 0 on z = 0 and on the top face z = 1.79.
+
+The target is σ_zz = **−105 MPa** at A.
+
+**Point A.** The text does not give A's coordinates. A is read from the figure and the input deck as
+the inner bottom point (r = 1.0, z = 0) on the y axis, so this reading is not verified. The model is
+axisymmetric, so A' = (1, 0, 0) on the x axis is the same point of the profile. The tables give both;
+their difference shows the effect of the tetrahedral split.
+
+**Case.** `solve_thermoelasticity_3d` on ten-node tetrahedra (`QuadraticMesh3D.from_mesh`,
+straight-sided), a quarter model with `preconditioner="amg"`.
+
+- **Profile blocks.** The profile has five blocks, paired as the input deck pairs its element edges:
+  - the inner arc split at 15°, 30° and 45°;
+  - the inner straight in two halves;
+  - against these: the outer arc split at 15° and 30° (D), then D–F, F–G and G–top.
+- **Divisions.** Each block has n cells along the profile and 2n through the thickness, and the
+  quarter turn has 3n cells. Each cell is split into six tetrahedra.
+- **Temperatures.** The nodal temperatures are the field at every quadratic node.
+- **Recovery.** σ at a vertex is the mean, over the tetrahedra at that vertex, of the stress of the
+  quadratic displacement there, thermal part included.
+
+| n | ten-node tetrahedra | unknowns | σ_zz(A), MPa | error vs −105 | σ_zz(A'), MPa | seconds |
+|---|---|---|---|---|---|---|
+| 2 | 1 440 | 7 371 | −100.001 | −4.76 % | −102.286 | 0.4 |
+| 4 | 11 520 | 52 275 | −103.620 | −1.31 % | −103.751 | 48 |
+| 8 | 92 160 | 392 931 | −104.892 | −0.10 % | −104.649 | 422 |
+
+| Criterion | Registered | Measured | Verdict |
+|---|---|---|---|
+| LE11-a | \|σ_zz(A, 8) + 105\| ≤ 2 % | 0.10 % | met |
+| LE11-b | \|σ(8) − σ(4)\| ≤ 0.5 \|σ(4) − σ(2)\| | 1.272 ≤ 0.5 × 3.618 MPa (ratio 0.35) | met |
+| LE11-c | Richardson value (n = 2, 4, 8) within 2 % of −105 | −105.58 MPa (0.55 %), order 1.51 | met |
+
+At n = 8, A and A' differ by 0.24 MPa (0.23 %). Required CI (`slow`, 44 s) runs n = 2, 4 and asserts
+|σ_zz(A, 4) + 105| ≤ 6 %; the measured error is 1.31 %.
+
+### Schäfer–Turek 3D-1Z: steady flow past a cylinder in a square channel at Re = 20
+
+**Problem.** The channel is [0, 2.5] × [0, 0.41] × [0, 0.41] m. A cylinder of diameter 0.1 spans it
+in z, with centre (0.5, 0.2). The fluid has ρ = 1.0 kg/m³ and ν = 10⁻³ m²/s.
+
+- Inflow: U = 16 U_m y z (H − y)(H − z)/H⁴, with U_m = 0.45 m/s and H = 0.41.
+- No-slip on the walls and the cylinder; do-nothing at the outflow.
+- With Ū = 4 U_m/9 = 0.2 m/s: c_D = 2 F_D/(ρ Ū² D H) and c_L = 2 F_L/(ρ Ū² D H).
+- ΔP = P(0.45, 0.20, 0.205) − P(0.55, 0.20, 0.205).
+
+The paper's Table 7 bounds are the targets:
+
+- c_D ∈ [**6.05, 6.25**];
+- c_L ∈ [**0.008, 0.010**];
+- ΔP ∈ [**0.165, 0.175**].
+
+**Case.** `solve_navier_stokes_3d`, Taylor–Hood P2/P1 with the direct solver.
+
+- **Cross-section.** The O-grid of the 2D-1 case at level m: 4m segments on the circle and m layers
+  stretched towards it, in [0.295, 0.705] × [0, 0.41]. An upstream block and a downstream block
+  complete the channel.
+- **Extrusion.** The section is extruded in z with m uniform layers. Prisms are split into three
+  tetrahedra by a vertex rank that changes per layer, so no tetrahedron has all four vertices on the
+  prescribed boundary; the solver refuses such a tetrahedron. The upstream block's diagonals point away
+  from the channel corners for the same reason.
+- **Forces.** From the discrete momentum residual with the weight e_x or e_y on the cylinder's velocity
+  nodes, as in 2D-1.
+- **Outflow, a stated deviation.** The outflow is galerkin's natural zero symmetric-stress traction,
+  because the 3D outflow profile has no closed form for the gradient-form correction used in 2D-1. In
+  2D-1 the two conditions changed C_D by 8 × 10⁻¹⁰.
+
+| m | tetrahedra | unknowns | c_D | c_L | ΔP | Newton steps | seconds |
+|---|---|---|---|---|---|---|---|
+| 4 | 3 552 | 18 907 | 6.1555 | 0.0913 | 0.18870 | 7 | 23 |
+| 6 | 11 880 | 58 465 | 6.1384 | 0.0296 | 0.17614 | 7 | 388 |
+| 8 | 28 416 | 134 310 | 6.1485 | 0.0167 | 0.17359 | 7 | 2 136 |
+
+| Criterion | Registered | Measured (m = 8) | Verdict |
+|---|---|---|---|
+| ST3-a | c_D in [6.05, 6.25] | 6.1485 | met |
+| ST3-b | c_L in [0.008, 0.010] | 0.0167 | **registered, not met** |
+| ST3-c | ΔP in [0.165, 0.175] | 0.17359 | met |
+| ST3-d | \|c_D(8) − c_D(6)\| < \|c_D(6) − c_D(4)\| | 0.0101 < 0.0171 | met |
+
+The lift falls from 0.091 to 0.030 and 0.017 under refinement, but is still above the bound at m = 8.
+
+- **Size of the quantity.** c_L is about 0.3 % of c_D, a small difference of large surface forces.
+- **Possible cause.** Identified after the results and not verified: the tetrahedral split is not
+  symmetric about the mid-plane z = 0.205, while the flow is. A finer ladder was not run: m = 8 already
+  took 36 minutes with the direct solver.
+
+Required CI (`slow`, 325 s) runs m = 4 and 6 and asserts c_D(6) in [5.9, 6.4]; the measured value is 6.1384.
+
+### Lid-driven cavity at Re = 1000 (Erturk, Corke and Gökçöl 2005)
+
+**Problem.** The unit square, with the lid y = 1 moving at u = (1, 0) and no slip on the other walls;
+ρ = 1 and μ = 10⁻³. The lid velocity is applied at the lid's interior nodes and edge midpoints, and the
+two top corners take the wall value 0.
+
+**References.** The paper's Re = 1000 columns, quoted to four decimals:
+
+- u at the 21 tabulated points of x = 0.5 strictly inside the cavity (Table 6);
+- v at the 21 tabulated points of y = 0.5 strictly inside the cavity (Table 7).
+
+**Case.** `solve_navier_stokes`, Taylor–Hood P2/P1, with continuation Re = 100 → 400 → 1000 through
+`initial_velocity`. Point values are the P2 velocity of a triangle that contains the point.
+
+The mesh has n × n squares, each split on the diagonal that points away from the nearest corner. The
+registration named `rectangle_mesh`, but that mesh has two corner triangles with all three vertices on
+the walls, and the solver refuses them. The change was made before any value was computed.
+
+| n | triangles | unknowns | max \|q − q_ref\| | max change from previous n | Newton steps (Re 100, 400, 1000) | seconds |
+|---|---|---|---|---|---|---|
+| 32 | 2 048 | 9 539 | 8.17e-3 | | 6, 8, 8 | 11 |
+| 64 | 8 192 | 37 507 | 1.43e-3 | 6.79e-3 | 6, 8, 8 | 52 |
+| 128 | 32 768 | 148 739 | 9.02e-4 | 8.74e-4 | 6, 8, 8 | 756 |
+
+| Criterion | Registered | Measured | Verdict |
+|---|---|---|---|
+| CAV-a | max \|q(128) − q_ref\| ≤ 5e-3 | 9.02e-4 | met |
+| CAV-b | max \|q(128) − q(64)\| ≤ 0.5 max \|q(64) − q(32)\| | 8.74e-4 ≤ 0.5 × 6.79e-3 (ratio 0.13) | met |
+
+The remaining 9 × 10⁻⁴ is of the order of the reference's own last digit and of its grid error. The
+paper's 601 × 601 second-order solution and its sixth-order extrapolation differ by 0.14 % in the
+primary-vortex streamfunction (their Table 1).
+
+Required CI (`slow`, 58 s) runs n = 32 and 64 and asserts max |q(64) − q_ref| ≤ 2e-2; the measured value is
+1.43e-3.
+
 ## Scope and limits
 
 - Plane stress, small strain, uniform temperature, P1 triangles; the strip
@@ -353,17 +520,20 @@ nothing about the annealing, plasticity or grain growth that the same paper repo
 - The NAFEMS target is a published number quoted to 0.1 °C; the acceptance
   gates use the exact series of the stated problem, and the published value is
   checked at its quoted precision.
-- LE1 and LE10 use straight-sided quadratic elements on curved boundaries; the
-  2D-1 cylinder is a polygon. Point values come from the recoveries stated above.
-- Agreement with these references is evidence for the heat, mechanical and
-  flow stages on these problems. It says nothing about temperature-dependent
-  materials, contact, plasticity, creep or any lifetime quantity.
+- LE1, LE10 and LE11 use straight-sided quadratic elements on curved boundaries; the
+  2D-1 and 3D-1Z cylinders are polygons and prisms. Point values come from the recoveries stated above.
+- 3D-1Z uses the natural symmetric-stress outflow, not the gradient form of the paper. The cavity's
+  reference is a finite-difference solution quoted to four decimals, not an exact solution.
+- Agreement with these references is evidence for the heat, mechanical,
+  thermoelastic and flow stages on these problems. It says nothing about temperature-dependent
+  materials, contact, plasticity, creep, transient or turbulent flow, or any lifetime quantity.
 
 ## Reproduce
 
 ```bash
 python -m pytest -q tests/refsol/test_bimetal_reference.py tests/refsol/test_thermal_convection_reference.py tests/galerkin/test_public_benchmarks.py
 python examples/galerkin/public_benchmarks.py out-dir        # figure and numbers; --quick for coarse meshes
-python -m pytest -q tests/galerkin/test_public_benchmarks_published.py -s   # LE1, LE10, 2D-1, measured case
-python tests/galerkin/published_benchmark_cases.py out.json  # full judgement ladders (about 15 minutes)
+python -m pytest -q tests/galerkin/test_public_benchmarks_published.py -s   # LE1, LE10, 2D-1, measured case, LE11, 3D-1Z, cavity
+python tests/galerkin/published_benchmark_cases.py out.json le1 le10 st m   # first set of judgement ladders (about 15 minutes)
+python tests/galerkin/published_benchmark_cases.py out2.json le11 st3 cav   # second set (about 75 minutes, 3D-1Z m = 8 alone 36)
 ```
