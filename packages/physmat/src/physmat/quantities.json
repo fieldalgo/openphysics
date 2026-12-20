@@ -4757,6 +4757,28 @@
    "places": ["result"],
    "description": {"en": "Derivative of the compliance per metre of depth with respect to one design variable (output).", "ko": "깊이 1 m당 순응도의 설계 변수 하나에 대한 도함수(출력)."}
   },
+  "compliance": {
+   "dimension": {"M": 1, "L": 2, "T": -2},
+   "unit": "J",
+   "menu": ["J"],
+   "kind": "ordinary",
+   "rank": ["scalar"],
+   "domain": {"min": "0"},
+   "band": null,
+   "places": ["result"],
+   "description": {"en": "Compliance F . u (work of the loads) of a solid (output).", "ko": "고체의 순응도 F . u(하중이 한 일)(출력)."}
+  },
+  "compliance_sensitivity": {
+   "dimension": {"M": 1, "L": 2, "T": -2},
+   "unit": "J",
+   "menu": ["J"],
+   "kind": "ordinary",
+   "rank": ["scalar"],
+   "domain": null,
+   "band": null,
+   "places": ["result"],
+   "description": {"en": "Derivative of the compliance with respect to one design variable (output).", "ko": "순응도의 설계 변수 하나에 대한 도함수(출력)."}
+  },
   "relative_error_estimate": {
    "dimension": {},
    "unit": "1",
