@@ -1,0 +1,493 @@
+{
+ "magnetostatics": {
+  "openphysics": "0.3",
+  "name": "Saturating iron rod inside a long solenoid",
+  "geometry": {
+   "version": 1,
+   "components": {
+    "coax": {
+     "dimension": "3d",
+     "length_unit": "mm",
+     "domain": {
+      "xmin": -4,
+      "xmax": 4,
+      "ymin": -4,
+      "ymax": 4,
+      "zmin": 0,
+      "zmax": 0.5
+     },
+     "background": {
+      "material": null
+     },
+     "features": [
+      {
+       "id": "shell",
+       "name": "shell",
+       "type": "cylinder",
+       "cx": 0,
+       "cy": 0,
+       "r": 3,
+       "zmin": 0,
+       "zmax": 0.5,
+       "material": "air"
+      },
+      {
+       "id": "winding",
+       "name": "winding",
+       "type": "cylinder",
+       "cx": 0,
+       "cy": 0,
+       "r": 2,
+       "zmin": 0,
+       "zmax": 0.5,
+       "material": "air"
+      },
+      {
+       "id": "gap",
+       "name": "gap",
+       "type": "cylinder",
+       "cx": 0,
+       "cy": 0,
+       "r": 1.5,
+       "zmin": 0,
+       "zmax": 0.5,
+       "material": "air"
+      },
+      {
+       "id": "rod",
+       "name": "rod",
+       "type": "cylinder",
+       "cx": 0,
+       "cy": 0,
+       "r": 1,
+       "zmin": 0,
+       "zmax": 0.5,
+       "material": "iron"
+      }
+     ]
+    }
+   }
+  },
+  "materials": {
+   "iron": {
+    "bh_model": {
+     "type": "frohlich",
+     "initial_relative_permeability": 1000,
+     "saturation_flux_density": "1.5 T"
+    }
+   },
+   "air": {}
+  },
+  "physics": {
+   "field": {
+    "type": "em.magnetostatics3d",
+    "coils": {
+     "solenoid": {
+      "type": "solenoid",
+      "center": [
+       "0 mm",
+       "0 mm"
+      ],
+      "inner_radius": "1.5 mm",
+      "outer_radius": "2 mm",
+      "zmin": "0 mm",
+      "zmax": "0.5 mm",
+      "turns": 1,
+      "current": "5 A"
+     }
+    }
+   }
+  },
+  "mesh": {
+   "element_size": "0.5 mm"
+  }
+ },
+ "eddy": {
+  "openphysics": "0.3",
+  "name": "Coaxial line with skin effect in the inner conductor",
+  "geometry": {
+   "version": 1,
+   "components": {
+    "coax": {
+     "dimension": "3d",
+     "length_unit": "mm",
+     "domain": {
+      "xmin": -4,
+      "xmax": 4,
+      "ymin": -4,
+      "ymax": 4,
+      "zmin": 0,
+      "zmax": 0.5
+     },
+     "background": {
+      "material": null
+     },
+     "features": [
+      {
+       "id": "shell",
+       "name": "shell",
+       "type": "cylinder",
+       "cx": 0,
+       "cy": 0,
+       "r": 3,
+       "zmin": 0,
+       "zmax": 0.5,
+       "material": "air"
+      },
+      {
+       "id": "winding",
+       "name": "winding",
+       "type": "cylinder",
+       "cx": 0,
+       "cy": 0,
+       "r": 2,
+       "zmin": 0,
+       "zmax": 0.5,
+       "material": "air"
+      },
+      {
+       "id": "gap",
+       "name": "gap",
+       "type": "cylinder",
+       "cx": 0,
+       "cy": 0,
+       "r": 1.5,
+       "zmin": 0,
+       "zmax": 0.5,
+       "material": "air"
+      },
+      {
+       "id": "rod",
+       "name": "rod",
+       "type": "cylinder",
+       "cx": 0,
+       "cy": 0,
+       "r": 1,
+       "zmin": 0,
+       "zmax": 0.5,
+       "material": "copper",
+       "element_size": "0.25 mm"
+      }
+     ]
+    }
+   }
+  },
+  "materials": {
+   "copper": {
+    "electrical_conductivity": "5.8e7 S/m"
+   },
+   "air": {}
+  },
+  "physics": {
+   "line": {
+    "type": "em.eddy_current3d",
+    "frequency": "10 kHz",
+    "conductors": {
+     "inner": {
+      "region": "rod",
+      "terminals": [
+       "rod.bottom",
+       "rod.top"
+      ],
+      "current": "10 A"
+     }
+    },
+    "flux_walls": [
+     "z0",
+     "z1",
+     "shell.side"
+    ]
+   }
+  },
+  "mesh": {
+   "element_size": "0.5 mm"
+  }
+ },
+ "piezo_modes": {
+  "openphysics": "0.3",
+  "name": "Thickness-mode resonator: resonance, antiresonance and coupling",
+  "geometry": {
+   "version": 1,
+   "components": {
+    "column": {
+     "dimension": "3d",
+     "length_unit": "mm",
+     "domain": {
+      "xmin": 0,
+      "xmax": 0.0625,
+      "ymin": 0,
+      "ymax": 0.0625,
+      "zmin": 0,
+      "zmax": 1
+     },
+     "background": {
+      "material": null
+     },
+     "features": [
+      {
+       "name": "disc",
+       "type": "layers",
+       "z0": 0,
+       "layers": [
+        {
+         "name": "pzt",
+         "thickness": 1,
+         "material": "pzt4"
+        }
+       ]
+      }
+     ]
+    }
+   }
+  },
+  "materials": {
+   "pzt4": {
+    "elasticity_tensor": {
+     "unit": "GPa",
+     "values": [
+      139,
+      77.8,
+      74.3,
+      0,
+      0,
+      0,
+      77.8,
+      139,
+      74.3,
+      0,
+      0,
+      0,
+      74.3,
+      74.3,
+      115,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      25.6,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      25.6,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      30.6
+     ]
+    },
+    "piezoelectric_stress_coefficient": {
+     "unit": "C/m^2",
+     "values": [
+      0,
+      0,
+      0,
+      0,
+      12.7,
+      0,
+      0,
+      0,
+      0,
+      12.7,
+      0,
+      0,
+      -5.2,
+      -5.2,
+      15.1,
+      0,
+      0,
+      0
+     ]
+    },
+    "relative_permittivity": {
+     "values": [
+      730,
+      0,
+      0,
+      0,
+      730,
+      0,
+      0,
+      0,
+      635
+     ]
+    },
+    "mass_density": "7500 kg/m^3"
+   }
+  },
+  "physics": {
+   "thickness": {
+    "type": "piezoelectric.modes3d",
+    "supports": {
+     "left": "roller",
+     "right": "roller",
+     "bottom": "roller",
+     "top": "roller"
+    },
+    "ground_electrodes": [
+     "z0"
+    ],
+    "terminal_electrode": "z1",
+    "mode_count": 3,
+    "element_order": 2
+   }
+  },
+  "mesh": {
+   "element_size": "0.0625 mm"
+  }
+ },
+ "piezo_harmonic": {
+  "openphysics": "0.3",
+  "name": "Thickness-mode resonator: admittance and impedance over frequency",
+  "geometry": {
+   "version": 1,
+   "components": {
+    "column": {
+     "dimension": "3d",
+     "length_unit": "mm",
+     "domain": {
+      "xmin": 0,
+      "xmax": 0.0625,
+      "ymin": 0,
+      "ymax": 0.0625,
+      "zmin": 0,
+      "zmax": 1
+     },
+     "background": {
+      "material": null
+     },
+     "features": [
+      {
+       "name": "disc",
+       "type": "layers",
+       "z0": 0,
+       "layers": [
+        {
+         "name": "pzt",
+         "thickness": 1,
+         "material": "pzt4"
+        }
+       ]
+      }
+     ]
+    }
+   }
+  },
+  "materials": {
+   "pzt4": {
+    "elasticity_tensor": {
+     "unit": "GPa",
+     "values": [
+      139,
+      77.8,
+      74.3,
+      0,
+      0,
+      0,
+      77.8,
+      139,
+      74.3,
+      0,
+      0,
+      0,
+      74.3,
+      74.3,
+      115,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      25.6,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      25.6,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      30.6
+     ]
+    },
+    "piezoelectric_stress_coefficient": {
+     "unit": "C/m^2",
+     "values": [
+      0,
+      0,
+      0,
+      0,
+      12.7,
+      0,
+      0,
+      0,
+      0,
+      12.7,
+      0,
+      0,
+      -5.2,
+      -5.2,
+      15.1,
+      0,
+      0,
+      0
+     ]
+    },
+    "relative_permittivity": {
+     "values": [
+      730,
+      0,
+      0,
+      0,
+      730,
+      0,
+      0,
+      0,
+      635
+     ]
+    },
+    "mass_density": "7500 kg/m^3"
+   }
+  },
+  "physics": {
+   "drive": {
+    "type": "piezoelectric.harmonic3d",
+    "supports": {
+     "left": "roller",
+     "right": "roller",
+     "bottom": "roller",
+     "top": "roller"
+    },
+    "electric_potential": {
+     "z0": "0 V",
+     "z1": "1 V"
+    },
+    "frequency": {
+     "unit": "MHz",
+     "values": [
+      0.5,
+      1,
+      1.5
+     ]
+    },
+    "element_order": 2
+   }
+  },
+  "mesh": {
+   "element_size": "0.0625 mm"
+  }
+ }
+}
