@@ -679,6 +679,10 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "The P2 element fields are volume means, and the mean of a product is not the product of the means, so the registered metric holds only for P1 (`4.1e-16`, met)."
   - **Next action:** not documented
   - **Impact:** 3D piezoelectricity: not established: "stored energy from the element fields `<= 1e-9`"
+- **Item** ([Material loss (registered 2026-12-20)](../packages/galerkin/piezoelectric3d.md#material-loss-registered-2026-12-20)): **Registered, not met.** DT1 with `tan delta` alone at the resonance points. The errors at `f_r` and `f_a` are P2 `6.1e-3` and `1.1e-3` (gate `5e-4`) and P1 `0.64` and `0.15` (gate `5e-2`). They are reported by the test and not asserted; the gate is unchanged. The dielectric loss alone barely damps the resonance: the closed form's `|d ln(Q/V) / d ln f|` at `f_r` is about `1.3e4`, against about 200 with `eta = 0.01`. The discretization's frequency error is therefore amplified far beyond the `2/eta` the gate assumed. The P2 error at `f_r` falls at order 4.0 from `nz = 8` to `64`: `1.1e-1`, `6.1e-3`, `3.7e-4`, `2.3e-5`.
+  - **Cause:** "The dielectric loss alone barely damps the resonance: the closed form's `|d ln(Q/V) / d ln f|` at `f_r` is about `1.3e4`, against about 200 with `eta = 0.01`."
+  - **Next action:** not documented
+  - **Impact:** 3D piezoelectricity: not established: "DT1 with `tan delta` alone at the resonance points."
 
 ### [plasticity3d.md](../packages/galerkin/plasticity3d.md)
 
