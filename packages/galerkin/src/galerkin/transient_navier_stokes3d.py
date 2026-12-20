@@ -15,9 +15,10 @@ is solved by Newton's method with the exact Jacobian (mass term included), start
 normalized residual of at most 1e-10 (at most 10 solves), else TransientNavierStokes3DConvergenceError names the
 step. The initial velocity is used as given (not projected onto discretely divergence-free fields). Every linear
 system is solved by sparse LU, refused above 300,000 unknowns, or with solver="gmres" by the block-preconditioned GMRES
-of galerkin.navier_stokes3d (galerkin._navier_stokes3d_krylov) with the mass term in the velocity block, each Newton
-solve to the relative residual max(1e-12, min(1e-4, 1e-2 r)), r the normalized residual of the iterate it starts from
-(for a step's first solve: the start velocity with the previous step's pressure, zero before the first step). See
+of galerkin.navier_stokes3d (galerkin._navier_stokes3d_krylov) with the mass term in the velocity block. Each Newton
+solve is for the correction from the current iterate (velocity and pressure; for a step's first solve the start
+velocity with the previous step's pressure, zero before the first step), to the relative residual
+max(1e-12, min(1e-4, 1e-2 r)) of that correction system, r the normalized residual of the iterate. See
 docs/packages/galerkin/transient_navier_stokes3d.md.
 """
 from collections.abc import Mapping
@@ -43,6 +44,9 @@ _UNIFORM = 1e-12                # relative tolerance on equal time steps
 MAX_GMRES_UNKNOWNS = 470_799    # solver="gmres": the largest size measured within 13 GiB and 3,600 s (channel K, n = 26)
 _SCHUR = ("lsc", "pressure_mass")
 
+#: test hook for the registered effect check: False solves each Newton system for the whole iterate from zero (the
+#: form before the fix, whose tolerance was relative to the full right side)
+INJECT = {"correction": True}
 #: with solver="gmres", the GMRES iteration count of every linear solve of the last call (read by tests)
 LAST = {}
 
@@ -250,7 +254,8 @@ def _solve(mesh, *, mass_density, dynamic_viscosity, time, initial_velocity, pre
             u = 2.0*velocities[-1] - velocities[-2]
         residuals = []
         if krylov is not None:
-            r = problem.residual(u, pressures[-1] if pressures else np.zeros(system.nv), 0.0, coefficient, history)
+            pressure = pressures[-1] if pressures else np.zeros(system.nv)
+            r = problem.residual(u, pressure, 0.0, coefficient, history)
         for _ in range(_NEWTON_STEPS):
             C = system.oseen(u)
             jacobian = coefficient*problem.M + A + C + system.newton_part(u)
@@ -258,8 +263,9 @@ def _solve(mesh, *, mass_density, dynamic_viscosity, time, initial_velocity, pre
                 u, pressure, multiplier = system.solve(jacobian, problem.setup.load + history + C @ u)
             else:
                 try:
+                    start = (u, pressure) if INJECT["correction"] else None
                     u, pressure, multiplier, count = krylov.solve(jacobian, problem.setup.load + history + C @ u,
-                                                                  _forcing(r))
+                                                                  _forcing(r), start=start)
                 except _krylov.LinearStall as exc:
                     raise TransientNavierStokes3DConvergenceError(
                         f"time step {step} (t = {t[step]:.6g} s): the iterative linear solve did not converge: {exc}; "

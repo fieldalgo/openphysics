@@ -1,0 +1,9 @@
+# Fixed
+
+## English
+
+- `galerkin`: **3D transient Navier–Stokes with `solver="gmres"` now agrees with the direct solve to the registered `1e-8`.** Each Newton system was solved for the whole new iterate with a tolerance relative to the full right side, so near convergence the linear error exceeded the Newton correction and left the pressure up to `1.7e-8` of its scale away from the direct solve (registered, not met). Each solve is now for the correction from the current iterate, with the tolerance relative to its residual (inexact Newton): the pressure difference is `1.0e-11`, `1.1e-9` and `7.3e-12` on the three registered cases, the Newton counts equal the direct ones (18 instead of 25 on the Beltrami case at n = 4), and the iteration growth, time orders, the 470,799-unknown size run (3 steps in 1,331 s instead of 2,116 s) and refusals keep their registered gates. One registered effect gate is not met: on the Beltrami case at n = 8 the difference to a tightly converged direct solve fell 12 times, not the registered 100 times (it is within 10 times the direct path's own). Direct results are unchanged. [3D transient Navier–Stokes](docs/packages/galerkin/transient_navier_stokes3d.md#iterative-solver-gmres).
+
+## 한국어
+
+- `galerkin`: **`solver="gmres"`의 3D 과도 Navier–Stokes가 이제 직접 풀이와 등록한 `1e-8` 안에서 일치합니다.** Newton 계를 새 반복값 전체로 풀고 허용치를 우변 전체 기준으로 두어, 수렴 근처에서 선형 오차가 Newton 보정보다 컸고 압력이 직접 풀이와 규모의 `1.7e-8`까지 달랐습니다(등록, 미충족). 이제 현재 반복값에서의 보정을 풀고 허용치는 그 잔차 기준입니다(비정밀 Newton). 등록한 세 사례의 압력 차이는 `1.0e-11`, `1.1e-9`, `7.3e-12`이고, Newton 횟수는 직접 풀이와 같으며(n = 4 Beltrami에서 25 대신 18), 반복 증가·시간 차수·470,799 미지수 3단계 1,331 s(이전 2,116 s)·거부는 등록 기준을 지킵니다. 등록한 효과 기준 하나는 미충족입니다. n = 8 Beltrami에서 엄격히 수렴시킨 직접 풀이 대비 차이가 등록한 100배가 아니라 12배 줄었습니다(직접 경로 자체 차이의 10배 안). 직접 풀이 결과는 바뀌지 않습니다. [3D 과도 Navier–Stokes](packages/galerkin/transient_navier_stokes3d.md#반복-풀이gmres).
