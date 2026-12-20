@@ -400,3 +400,17 @@ def test_post_hoc_each_region_keeps_its_own_mass_density():
                 mode_count=3, element_order=2)
     short = solve_piezoelectric_modes_3d(mesh, electrodes={"z0": ("z0", 0.0), "z1": ("z1", 0.0)}, **base)
     assert _modes_sha(result.short) == _modes_sha(short)
+
+
+# ----------------------------------------------------------------------------- RF, registered rows added after b4f4ae3
+
+@pytest.mark.parametrize("change,path", [
+    (lambda d: d.update(results={"plots": True}), "results.plots"),
+    (lambda d: d.update(study={"type": "sweep"}), "study.type"),
+], ids=["plots", "study"])
+def test_registered_document_refusals(change, path, no_solve):
+    data = resonator()
+    change(data)
+    err = _refusal(lambda: Document.from_dict(data).validate())
+    assert (err.code, err.path) == ("E-CONTRACT", path)
+    assert str(err).count(path) == 1
