@@ -85,7 +85,8 @@ def test_the_fixture_is_the_route_s_record(client, name):
 
 #: the float32 arrays of a record's surface that hold a solve result (the others are mesh data)
 SOLVED_ARRAYS = {"values", "displacement", "von_mises_stress", "mode_shapes",
-                 "contact_pressure", "equivalent_plastic_strain", "stretch"}   # N1: the nonlinear kinds' fields
+                 "contact_pressure", "equivalent_plastic_strain", "stretch",   # N1: the nonlinear kinds' fields
+                 "contact_state"}   # F1: a frictional contact record's state (0, 1, 2 per surface node)
 F64, F32 = 1e-9, 1e-6
 
 
@@ -93,7 +94,8 @@ def _scale(path: str, record: dict) -> float:
     """The size of the quantity a solve-derived float belongs to (see the module docstring)."""
     if path.endswith("relative_residual"):
         return 1.0
-    if ".complementarity_residual." in path:          # N1: N m, of the contact forces times the domain diagonal
+    if ".complementarity_residual." in path or path.endswith(".complementarity_residual"):
+        # N1: N m, of the contact forces times the domain diagonal; F1: also a load step's (a plain number)
         forces = [math.hypot(*c["contact_force"]["value"]) for c in record["values"]["contact"].values()]
         return max(forces, default=0.0) * _diagonal(record)
     if ".force_imbalance." in path:
