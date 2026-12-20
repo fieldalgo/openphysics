@@ -4,8 +4,8 @@
 
 Cases: S the unit sphere, Y a via of radius 0.3 through the slab [-1, 1]^2 x [0, 1], R a torus of radii 1
 and 0.3, all at h = 0.2. Checks the deviation (K1), the O(chord height) convergence of the volume and the
-area (K2), the nodes on the surface (K3), validity and the CAD cases' floor on V / h^3 (K4, the parts
-met), that the default output is unchanged (K6) and the refusals (K7). See
+area (K2), the nodes on the surface (K3), validity, the quality floors and the CAD cases' floor on V / h^3 (K4),
+that the default output is unchanged (K6) and the refusals (K7). See
 docs/packages/meshloom/overview.md, "Curved surfaces to a chord height".
 """
 import hashlib
@@ -54,6 +54,24 @@ def _volumes(nodes, tets):
     return np.einsum("ij,ij->i", p[:, 1] - p[:, 0], np.cross(p[:, 2] - p[:, 0], p[:, 3] - p[:, 0])) / 6
 
 
+def _quality(nodes, tets):
+    """The plan's radius ratio q = 3 r_in / R and the smallest dihedral angle (degrees) of each tetrahedron."""
+    p = nodes[tets]
+    a, b, c = p[:, 1] - p[:, 0], p[:, 2] - p[:, 0], p[:, 3] - p[:, 0]
+    v6 = np.einsum("ij,ij->i", a, np.cross(b, c))
+    faces = ((1, 2, 3), (0, 3, 2), (0, 1, 3), (0, 2, 1))                   # outward for v6 > 0
+    normals = [np.cross(p[:, j] - p[:, i], p[:, k] - p[:, i]) for i, j, k in faces]
+    area2 = sum(np.linalg.norm(n, axis=1) for n in normals)
+    r_in = v6 / area2
+    la, lb, lc = (a * a).sum(1), (b * b).sum(1), (c * c).sum(1)
+    big_r = np.linalg.norm(la[:, None] * np.cross(b, c) + lb[:, None] * np.cross(c, a) + lc[:, None] * np.cross(a, b),
+                           axis=1) / (2 * v6)
+    unit = [n / np.linalg.norm(n, axis=1)[:, None] for n in normals]   # outward face normals
+    cos = [-(unit[i] * unit[j]).sum(1) for i in range(4) for j in range(i + 1, 4)]
+    theta = np.degrees(np.arccos(np.clip(np.max(cos, axis=0), -1.0, 1.0)))
+    return 3 * r_in / big_r, theta
+
+
 _MESHES = {}
 
 
@@ -87,6 +105,8 @@ def test_k1_k4_deviation_within_the_chord_height_and_a_valid_mesh(case, delta):
     field = kw.get("h_field")
     hloc = field(m["nodes"][m["tetrahedra"]].mean(axis=1)) if field is not None else H
     assert (vol / hloc ** 3).min() >= 1e-6                             # the CAD cases' K2 floor
+    q, theta = _quality(m["nodes"], m["tetrahedra"])
+    assert q.mean() >= 0.80 and q.min() >= 0.30 and theta.min() >= 15.0, (q.mean(), q.min(), theta.min())  # V9
 
 
 @pytest.mark.parametrize("case", "SYR")
@@ -144,7 +164,9 @@ def test_grading_field_is_returned_only_when_the_surface_is_finer_than_h():
     f = kw["h_field"]
     near, far = f(np.array([[1.0, 0.0, 0.0]])), f(np.array([[0.0, 0.0, 0.0]]))
     assert near[0] < 0.2 and far[0] == 0.2
-    assert f(np.array([[0.9, 0.0, 0.0]]))[0] == pytest.approx(min(0.2, f.surface_edge + builder.GRADING * 0.1))
+    # closed form: sqrt(6)/4 of the surface edge (a regular tetrahedron's circumradius) plus 0.3 per unit distance
+    assert f(np.array([[0.9, 0.0, 0.0]]))[0] == pytest.approx(min(0.2, math.sqrt(6) / 4 * f.surface_edge + 0.3 * 0.1))
+    assert near[0] == pytest.approx(math.sqrt(6) / 4 * f.surface_edge)
 
 
 def _digest(kw):
@@ -169,6 +191,13 @@ def test_k6_default_output_is_unchanged(case):
     make, digest = BASE[case]
     assert _digest(make(0.1)) == digest
     assert _digest(make(0.1, chord_height=None)) == digest
+
+
+def test_torus_without_chord_height_is_unchanged():
+    """Recorded before the torus ring-spacing raise, which applies only with chord_height."""
+    digest = "61ace364fe2e9093cafef30ccc4ffa39ac4b2f0bf6d189dbcf86793c5f95f4a4"
+    assert _digest(builder.torus(0.2)) == digest and _digest(builder.torus(0.2, chord_height=None)) == digest
+    assert builder.torus_patch((0, 0, 0), 1.0, 0.3, 0.2)["counts"] == (48, 16)
 
 
 @pytest.mark.parametrize("call, error, words", [
@@ -204,3 +233,27 @@ def test_patches_equal_the_builders_surfaces():
     assert np.array_equal(s["points"], kw["points"])
     t = builder.torus_patch((0.0, 0.0, 0.0), 1.0, 0.3, 0.2, chord_height=1e-3)
     assert np.array_equal(t["points"], builder.torus(0.2, chord_height=1e-3)["points"])
+
+
+def test_circumradius_per_edge_is_the_regular_tetrahedron_ratio_in_exact_arithmetic():
+    # Regular tetrahedron with vertices (1,1,1), (1,-1,-1), (-1,1,-1), (-1,-1,1): edge^2 = 8 and the
+    # circumcentre is the origin, so R^2 = 3 and (R / edge)^2 = 3/8 = (sqrt(6)/4)^2 exactly.
+    v = [(1, 1, 1), (1, -1, -1), (-1, 1, -1), (-1, -1, 1)]
+    edge2 = {sum((Fraction(a) - b) ** 2 for a, b in zip(v[i], v[j])) for i in range(4) for j in range(i + 1, 4)}
+    radius2 = {sum(Fraction(a) ** 2 for a in p) for p in v}
+    assert edge2 == {8} and radius2 == {3}
+    assert Fraction(radius2.pop(), edge2.pop()) == Fraction(6, 16)
+    c = Fraction(builder.CIRCUMRADIUS_PER_EDGE)
+    assert abs(c * c - Fraction(3, 8)) < Fraction(1, 2 ** 52)          # the float is sqrt(3/8) to an ulp
+
+
+@pytest.mark.parametrize("delta", DELTAS)
+def test_torus_surface_triangles_are_about_equilateral(delta):
+    kw = builder.torus(H, major_radius=1.0, minor_radius=0.3, chord_height=delta)
+    pts = np.asarray(kw["points"], dtype=float)
+    tris = np.array([t for facet in kw["facets"] for t in facet])
+    p = pts[tris]
+    lengths = np.stack([np.linalg.norm(p[:, (k + 1) % 3] - p[:, k], axis=1) for k in range(3)], axis=1)
+    area = 0.5 * np.linalg.norm(np.cross(p[:, 1] - p[:, 0], p[:, 2] - p[:, 0]), axis=1)
+    mean_ratio = 4 * math.sqrt(3) * area / (lengths ** 2).sum(1)      # 1 for an equilateral triangle
+    assert mean_ratio.mean() >= 0.95 and (lengths.max(1) / lengths.min(1)).max() <= 1.6

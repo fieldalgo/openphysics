@@ -176,12 +176,18 @@ kw = builder.torus(0.2, major_radius=1.0, minor_radius=0.3, chord_height=1e-3)
   The points stay on the surface to rounding, computed with +, −, ×, ÷ and √ only, the same on every
   platform; the triangles stay locked.
 - **Grading.** When the chord height makes the surface edge `s` finer than `h`, the builder also returns
-  `h_field`, `min(h, s + GRADING·d)` with `d` the distance to the nearest of its curved surfaces and
-  `GRADING` = 0.3, so the interior grows from the surface to `h`. Without `chord_height` nothing changes:
-  the output is the same as before, bit for bit.
+  `h_field`, `min(h, CIRCUMRADIUS_PER_EDGE·s + GRADING·d)` with `d` the distance to the nearest of its curved
+  surfaces, `CIRCUMRADIUS_PER_EDGE` = √6/4 ≈ 0.612 and `GRADING` = 0.3, so the interior grows from the surface
+  to `h`. The mesher bounds a tetrahedron's circumradius by the size, and a regular tetrahedron of edge `s` has
+  circumradius √6/4·`s`: with the factor, the tetrahedra next to the surface are about as large as its triangles.
+  Without the factor (the field `s + 0.3·d` used at first) they were about 1.6 times larger, and flat.
+  Without `chord_height` nothing changes: the output is the same as before, bit for bit.
 - **Torus.** `torus(h, major_radius=, minor_radius=)` is a solid torus about the z axis (one region, its
   surface locked) and `torus_patch(center, major_radius, minor_radius, h)` its surface, with alternate tube
-  circles rotated by half a step. Unlike the sphere's and the cylinder's, its triangulation is not shown to be
+  circles rotated by half a step. With `chord_height`, the count around the axis is at least
+  `k_v·R / (r·TORUS_RING_SPACING)` (`TORUS_RING_SPACING` = √3/2, `k_v` the tube count over 8), so the triangles are
+  about equilateral at the centre circle; the chord height alone allows tube circles about twice as far apart as
+  the points on them, and stretched triangles. Unlike the sphere's and the cylinder's, its triangulation is not shown to be
   Delaunay on the surface (the inner half is saddle-shaped); the measured cases below needed no recovery point.
 - **Refused** (`ValueError`, `TypeError` for a string): a chord height that is not a finite number > 0, one at
   or above the radius (the minor radius of a torus, the smallest radius of nested spheres), one that would put
@@ -197,45 +203,44 @@ and 0.3 (R), at `h` = 0.2.
 
 | case | chord height | surface triangles | tetrahedra | deviation / chord height | volume error | area error | min θ | min q | mean q | s |
 |---|---|---|---|---|---|---|---|---|---|---|
-| S | 0.004 | 1,620 | 3,941 | 0.89 | 6.82e-03 | 3.79e-03 | 19.5° | 0.429 | 0.775 | 0.4 |
-| S | 0.002 | 3,380 | 8,581 | 0.86 | 3.28e-03 | 1.82e-03 | 17.4° | 0.423 | 0.771 | 0.9 |
-| S | 0.001 | 6,480 | 16,937 | 0.90 | 1.71e-03 | 9.50e-04 | 16.5° | 0.386 | 0.765 | 1.9 |
-| S | 0.0005 | 12,500 | 34,162 | 0.93 | 8.88e-04 | 4.93e-04 | 15.2° | 0.267 | 0.763 | 3.9 |
-| Y | 0.004 | 720 | 6,817 | 0.70 | 8.58e-03 | 2.12e-03 | 15.0° | 0.317 | 0.777 | 0.8 |
-| Y | 0.002 | 1,280 | 11,163 | 0.80 | 4.84e-03 | 1.19e-03 | 20.2° | 0.395 | 0.775 | 1.4 |
-| Y | 0.001 | 2,784 | 21,857 | 0.71 | 2.15e-03 | 5.41e-04 | 17.2° | 0.365 | 0.774 | 2.7 |
-| Y | 0.0005 | 4,992 | 37,427 | 0.80 | 1.21e-03 | 3.03e-04 | 15.9° | 0.346 | 0.770 | 4.9 |
-| R | 0.004 | 2,688 | 6,303 | 0.94 | 1.07e-02 | 3.90e-03 | 14.0° | 0.340 | 0.775 | 0.6 |
-| R | 0.002 | 5,120 | 13,512 | 0.99 | 5.87e-03 | 2.08e-03 | 11.7° | 0.307 | 0.778 | 1.4 |
-| R | 0.001 | 10,752 | 32,297 | 0.94 | 2.68e-03 | 9.78e-04 | 3.2° | 0.062 | 0.777 | 3.6 |
-| R | 0.0005 | 20,480 | 63,150 | 0.99 | 1.47e-03 | 5.20e-04 | 14.4° | 0.297 | 0.777 | 7.3 |
+| S | 0.004 | 1,620 | 7,312 | 0.89 | 6.82e-03 | 3.79e-03 | 22.6° | 0.463 | 0.847 | 1.1 |
+| S | 0.002 | 3,380 | 16,422 | 0.86 | 3.28e-03 | 1.82e-03 | 22.1° | 0.445 | 0.840 | 2.5 |
+| S | 0.001 | 6,480 | 33,921 | 0.90 | 1.71e-03 | 9.50e-04 | 22.8° | 0.497 | 0.838 | 4.9 |
+| S | 0.0005 | 12,500 | 69,003 | 0.93 | 8.88e-04 | 4.93e-04 | 21.0° | 0.435 | 0.837 | 9.8 |
+| Y | 0.004 | 720 | 12,519 | 0.70 | 8.58e-03 | 2.12e-03 | 18.4° | 0.432 | 0.828 | 1.9 |
+| Y | 0.002 | 1,280 | 20,821 | 0.80 | 4.84e-03 | 1.19e-03 | 17.8° | 0.424 | 0.833 | 3.2 |
+| Y | 0.001 | 2,784 | 43,748 | 0.71 | 2.15e-03 | 5.41e-04 | 20.3° | 0.434 | 0.834 | 7.5 |
+| Y | 0.0005 | 4,992 | 75,913 | 0.80 | 1.21e-03 | 3.03e-04 | 19.9° | 0.321 | 0.835 | 13.5 |
+| R | 0.004 | 4,608 | 13,967 | 0.70 | 9.29e-03 | 2.50e-03 | 21.7° | 0.398 | 0.820 | 1.9 |
+| R | 0.002 | 8,192 | 28,115 | 0.80 | 5.24e-03 | 1.40e-03 | 18.9° | 0.379 | 0.819 | 4.5 |
+| R | 0.001 | 18,432 | 71,076 | 0.71 | 2.33e-03 | 6.24e-04 | 17.1° | 0.341 | 0.818 | 11.6 |
+| R | 0.0005 | 31,744 | 128,231 | 0.80 | 1.32e-03 | 3.62e-04 | 16.1° | 0.357 | 0.816 | 22.4 |
 
 - **Met:** the deviation is within the chord height in all 12 meshes; the volume and area errors fall as the
-  chord height (least-squares slopes 0.956 to 0.981; about 2 against the longest surface edge); the curved nodes
-  are on the surface (V5's measure at most 1.9e-16 on S and Y, torus distance at most 3.1e-16); no inverted
-  tetrahedron, and the smallest V / h_loc³ at least 5.9e-3 (the CAD cases' floor is 1e-6); the same SHA-256 per
-  case over 3 processes, 2 runs in one process, 4 threads and the Haswell and SkylakeX OpenBLAS kernels; the
-  builders' output without `chord_height` equals the previous one (C1, C4, C5, C11).
-- **Registered, not met: the quality floors.** The registered floors were a smallest dihedral angle of at least
-  15.0°, a smallest q of at least 0.30 and a mean q of at least 0.80 in every mesh. The mean q is 0.763 to 0.778
-  in all 12 meshes (below 0.80); the smallest angle is below 15° on the torus at all four chord heights (14.0°,
-  11.7°, 3.2°, 14.4°); the smallest q is below 0.30 on S at 0.0005 (0.267) and on R at 0.001 and 0.0005 (0.062,
-  0.297). The worst tetrahedra have two vertices on the curved surface, which the mesher may not move; the
-  tetrahedra touching the finer surface have a mean q of 0.72 to 0.75. Without the grading field the quality is
-  about the same (smallest angle 3.2° to 20.6°, mean q 0.751 to 0.777). Gmsh on the same shapes (below) has a mean
-  q of 0.768 to 0.795.
-- **Time.** The builder searches the counts in Python: 0.85 s and 2.1 s for S at 0.001 and 0.0005, about 3 s for R at
-  0.0005, beside 1.8 s and 4.0 s of meshing for S. Without `chord_height` the C1 times are unchanged (medians of 3
-  fresh processes: 1.47 s and 13.96 s at h = 0.1 and 0.05, against 1.68 s and 13.70 s before the change).
+  chord height (least-squares slopes 0.953 to 0.977; about 2 against the longest surface edge); the curved nodes
+  are on the surface (V5's measure at most 1.9e-16 on S and Y, torus distance at most 2.8e-16); no inverted
+  tetrahedron, and the smallest V / h_loc³ at least 1.3e-2 (the CAD cases' floor is 1e-6); the quality floors in
+  every mesh: smallest dihedral angle at least 15.0° (16.1° to 22.8°), smallest q at least 0.30 (0.321 to 0.497)
+  and mean q at least 0.80 (0.816 to 0.847); the same SHA-256 per case over 3 processes, 2 runs in one process, 4
+  threads and the Haswell and SkylakeX OpenBLAS kernels; the builders' output without `chord_height` equals the
+  previous one (C1, C4, C5, C11 and the torus).
+- **History.** The first version of this option, with the field `min(h, s + 0.3·d)` and stretched torus triangles,
+  measured mean q 0.763 to 0.778 and smallest angles down to 3.2° on these 12 meshes, below the same floors. The
+  floors stayed as registered. The field factor and the torus count raised the mean q above 0.80 in every mesh and
+  the smallest angle above 15°; one mesh, R at 0.001, kept a tetrahedron at q 0.278, and the
+  [floor repair](#kernel-building-blocks) moves it to 0.341 (the only one of the 12 meshes it changes).
+- **Cost.** The tetrahedra are 1.8 to 2.2 times as many as with the first field and meshing takes 1.5 to 2.2 times as long (medians of 3 fresh processes, the column s above); the builder takes 0.2 to 3.3 s on S and R and under 0.02 s on Y. Without `chord_height` the floor repair leaves C1 unchanged and its times too: 2.22 s and 18.86 s at h = 0.1 and 0.05, against 2.43 s and 19.67 s before (medians of 3 fresh processes).
 
 **Gmsh on the same shapes** (Gmsh 4.15.2 with OpenCASCADE, run as a separate process, `MeshSizeMax` 0.2,
 `Mesh.MeshSizeFromCurvature` = ⌈π / acos(1 − δ/ρ)⌉ elements per 2π, ρ the smallest radius of curvature,
-optimization on, one thread; reported, not gated): for the sphere its deviation is 4.6, 4.9, 3.1 and 2.7 times the
-chord height (meshloom's 0.86 to 0.93), with volume errors 1.12e-2, 5.74e-3, 2.78e-3 and 1.44e-3 (1.6 to 1.8 times
-meshloom's), smallest q 0.090 to 0.271, mean q 0.784 to 0.795 and 3,920 to 74,238 tetrahedra; on the via and the torus
-its deviation is 1.4 to 1.8 times the chord height, its volume errors are 1.3 to 1.5 times meshloom's on the via and
-1.0 to 1.2 times on the torus, its smallest angles are 10.3° to 13.1° and its tetrahedron counts are 1.1 to 1.5 times
-meshloom's on the via and 1.6 to 3.1 times on the torus. Gmsh meshes in 0.06 to 5.8 s, meshloom in 0.4 to 7.3 s plus its builder.
+optimization on, one thread; reported, not gated): its deviation is 2.7 to 4.9 times the chord height on the sphere
+and 1.4 to 1.8 times on the via and the torus (meshloom's 0.70 to 0.93), its volume errors are 1.6 to 1.8 times
+meshloom's on the sphere, 1.3 to 1.5 times on the via and 1.2 to 1.4 times on the torus, its smallest angles are
+10.3° to 13.2°, its smallest q 0.090 to 0.301 and its mean q 0.768 to 0.795. It makes 0.54 to 1.5 times as many
+tetrahedra. At about meshloom's tetrahedron count for the 0.001 chord height (`MeshSizeMax` lowered until its count is
+within 15%: 33,442, 42,413 and 68,563 tetrahedra on S, Y and R) Gmsh's mean q is 0.785 to 0.789 and its smallest
+angle 12.1° to 12.9°, against meshloom's 0.818 to 0.838 and 17.1° to 22.8°. Gmsh meshes in 0.08 to 7.4 s, meshloom
+in 1.1 to 22.4 s (the table) plus its builder.
 
 ## Facet triangulation
 
@@ -546,6 +551,17 @@ names may change before the mesher's public API.
   subfacets do not change. `stats` counts the caps found (`cap_targets`), those removed
   (`cap_removals`) and those removed with the layer (`cap_layers`). A mesh without a
   cap is the same, bit for bit, as without this step.
+- **Floor repair.** Last, after the final sliver moves: each tetrahedron inside the domain
+  whose q is below 0.30 or whose smallest dihedral angle is below 15° (V9's floors), in
+  index order, has its volume vertices moved one at a time by a compass search. It steps
+  along ±x, ±y and ±z from a fifth of the mean distance to the star's other vertices,
+  halving the step when none improves, down to 1/1000 of it (at most 200 rounds), and
+  maximizes min(worst q / 0.30, smallest dihedral / 15°) over the vertex's star. A position
+  is kept only when every tetrahedron of the star stays positive (exact orient3d), the
+  score rises, no floor that held in the star is broken, and V7's bound holds. `stats`
+  counts the moves (`floor_moves`). A mesh with no tetrahedron below the floors is the
+  same, bit for bit, as without this step: C1, C4, C5 and C11 at h = 0.1 are unchanged.
+  `torus(0.2)` changes, from a smallest dihedral angle of 13.7° to 15.0°.
 
 ```python
 import numpy as np
