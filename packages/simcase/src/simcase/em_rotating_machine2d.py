@@ -249,9 +249,13 @@ def _renamed(mesh, side_layers):
 
 
 def machine_meshes(doc):
-    """``(rotor mesh, stator mesh, seconds)`` of a validated machine document (metres)."""
+    """``(rotor mesh, stator mesh)`` of a machine document (metres): galerkin's disk_mesh and
+    layered_annulus_mesh with the document's divisions, regions renamed per element by sector."""
     from galerkin.mesh import disk_mesh, layered_annulus_mesh
-    start = time.perf_counter()
+    from .schema import Document
+    if not isinstance(doc, Document):
+        doc = Document.from_dict(doc)
+    doc.validate()
     m = _machine(doc)
     n = int(m["angular_divisions"])
     table = layer_table(doc)
@@ -262,7 +266,7 @@ def machine_meshes(doc):
     stator = layered_annulus_mesh(float(m["stator"]["inner_radius"]), [float(layer["outer_radius"]) for layer, _ in sl],
                                   [int(layer["radial_divisions"]) for layer, _ in sl], n,
                                   [layer["name"] for layer, _ in sl])
-    return _renamed(rotor, rl), _renamed(stator, sl), time.perf_counter() - start
+    return _renamed(rotor, rl), _renamed(stator, sl)
 
 
 # ----------------------------------------------------------------------------- validation
@@ -573,8 +577,9 @@ def solve(doc, meshes):
 
 def run(doc, verbose=True):
     doc.validate()
-    rotor, stator, mesh_seconds = machine_meshes(doc)
-    return _result(doc, (rotor, stator), mesh_seconds, verbose)
+    start = time.perf_counter()
+    meshes = machine_meshes(doc)
+    return _result(doc, meshes, time.perf_counter() - start, verbose)
 
 
 def _result(doc, meshes, mesh_seconds, verbose):
