@@ -14,6 +14,10 @@ export const CAD_EXPORT='/api/model3d/cad/export';
 // a record's heat part is transient when its values carry the grid (version 10 section 10)
 const heatPart=r=>{const n=typeof r?.result==='string'?cadResultName(r.result).replace(/-v\d+$/,''):null;return n==='cad-transient-heat'?r.values:n==='cad-joule'?r.values?.heat:n==='cad-structural'?r.values?.heat??null:null;};
 export const hasTimeSeries=r=>Array.isArray(heatPart(r)?.times_s);
+// the record's field keeps a map per saved time (field.saved_s; section 10): its VTU export is the ZIP of
+// every saved time. A coupled structural record keeps its heat part's times in its values but one map,
+// so its VTU export is one file, as for a record without saved times.
+export const hasSavedMaps=r=>Array.isArray(r?.field?.temperature_k);
 
 /**
  * The exports a record offers, in menu order: [{key, en, ko, where: 'browser' | 'server'}]. The tables
@@ -23,7 +27,7 @@ export function exportChoices(record){
  const maps=record?.maps==='kept',out=[{key:'summary',en:'Summary (CSV)',ko:'요약 (CSV)',where:'browser'}];
  if(hasTimeSeries(record))out.push({key:'time_series',en:'Time series (CSV)',ko:'시간 변화 (CSV)',where:'browser'});
  if(maps)out.push({key:'msh',en:'Mesh (Gmsh MSH)',ko:'메시 (Gmsh MSH)',where:'server'},
-  {key:'vtu',en:hasTimeSeries(record)?'Results (VTU per saved time, ZIP)':'Results (VTU)',ko:hasTimeSeries(record)?'결과 (저장 시각마다 VTU, ZIP)':'결과 (VTU)',where:'server'});
+  {key:'vtu',en:hasSavedMaps(record)?'Results (VTU per saved time, ZIP)':'Results (VTU)',ko:hasSavedMaps(record)?'결과 (저장 시각마다 VTU, ZIP)':'결과 (VTU)',where:'server'});
  out.push({key:'bundle',en:'Reproduction bundle (ZIP)',ko:'재현 꾸러미 (ZIP)',where:'server'});
  return out;
 }
@@ -34,9 +38,12 @@ export function dispositionName(header){
  return m?decodeURIComponent(m[1]??m[2]):null;
 }
 
-/** The request of a server export: [route, body]. */
+/**
+ * The request of a server export: [route, body]. The VTU of a record with saved maps leaves time_index
+ * out, which asks for the ZIP of every saved time (-1 is refused there); any other record's is -1.
+ */
 export function exportRequest(key,record){
- if(key==='vtu')return [`${CAD_EXPORT}/vtu`,{record,time_index:-1}];
+ if(key==='vtu')return [`${CAD_EXPORT}/vtu`,hasSavedMaps(record)?{record}:{record,time_index:-1}];
  return [`${CAD_EXPORT}/${key}`,{record}];
 }
 
@@ -55,7 +62,7 @@ export async function exportRecord(key,record,{fetchImpl=globalThis.fetch}={}){
   const r={code:a.code??null,params:a.params??{},path:a.path??null};
   return {refusal:r,words:cadRefusal(r,record.document)??{en:a.refused??`The export failed (${res.status}).`,ko:a.refused??`내보내기가 실패했습니다(${res.status}).`}};
  }
- const ext={msh:'msh',vtu:hasTimeSeries(record)?'zip':'vtu',bundle:'zip'}[key];
+ const ext={msh:'msh',vtu:hasSavedMaps(record)?'zip':'vtu',bundle:'zip'}[key];
  return {name:dispositionName(res.headers.get('content-disposition'))??exportName(record,ext),blob:await res.blob()};
 }
 
