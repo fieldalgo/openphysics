@@ -254,9 +254,33 @@ VTU export needs the optional extra `simcase[export]` (meshio).
 | The same document, settings and kernel on processors of different generations | The mesh can differ (seen on one transient case at h 0.5). The mesh key does not name the processor, so records from two machines may differ beyond `run` and `measured`. Open. |
 | A compact structural model on galerkin's direct path | Its memory was not measured; the structural slope comes from the iterative path and two elongated cantilevers. |
 | Runs above 112,414 tetrahedra, transient runs above 100 steps, another processor | Outside the measured range of the memory and time models. |
-| The memory cap on Windows and macOS | Written but not yet run there; Windows' backstop (3 × the limit plus 64 MB plus 512 MB of commit) is provisional. |
+| The memory cap on Windows and macOS | No passing record there yet: in the reporting platform run on main `0250f06ee` (run 50744409773) one memory-cap test failed on macOS and two on Windows, and the rest were skipped. macOS has no backstop; Windows' backstop (3 × the limit plus 64 MB plus 512 MB of commit) is provisional. |
 | A model at F = 400 on a slower processor | Its replay for meshing was measured at 12.2 s (version 9, 400 holes) and 14.9 to 16.0 s (stage 6c, a hole of 16 points patterned 25 times), against the worker's 20 s limit; a slower machine may still reach `CAD_WORKER` `timeout`. |
 | Steady heat sweep points cancelled while solving | The steady heat child runs to its end (at most 180 s) and its answer is discarded. |
+
+## Known limits at the close of the CAD work
+
+The CAD work closed on 2026-12-21. The limits below stay; each row names where it is described.
+
+| Limit | What it means |
+|---|---|
+| MQ5b, an imported smooth loft of squares, stays registered | At h 2 and 1 mm with curve tolerance 0.01 its mesh is the same, so its smallest V / h_loc³ differs by exactly 8; its four worst tetrahedra are flat slivers whose vertices all lie on the boundary (dihedral angle 1.6 degrees, longest edge 0.156 mm). The tolerance sets their sample spacing, which interior point insertion does not reach. K2's definition is unchanged (the user's decision of 2026-12-18; [version 9 section 7](cad_document_v9.md#7-meshing)). |
+| Registered cases not wired | MQ5b (above); TH1 and TH3 ([physics corpus](cad_physics_acceptance.md)) and RF8 ([structure corpus](cad_structure_acceptance.md)), each with its reason in its row; O7, T12, T13, T14, A12, U3 and N3b of the [face tracking corpus](cad_face_tracking_acceptance.md); the 11 transfer cases, whose status the acceptance track judges ([transfer corpus](cad_transfer_acceptance.md)). |
+| The mesher's size floor | Refinement skips a circumcentre, subfacet or subsegment split of an element with an edge shorter than 1e-9 × the input's bounding-box diagonal and counts it (`stats.floor_skips`); the mesh is returned with the small tetrahedra it holds there. The CAD route refuses such a mesh below its sliver ratio; the geometry engine's route does not refuse on quality, so there it goes out silently. It binds where refinement runs towards a very small input angle: the geometry engine's footprint G1-L seed 112 (two facets at 6.58 degrees; 7,497 tetrahedra within 1 µm of the vertex when the floor landed) and the 0.574-degree corner of meshloom's defect tests (41 splits stopped). No split reaches it on the 211 CAD mesh settings of [version 9 section 7](cad_document_v9.md#7-meshing). |
+| Gate EC3's margin | galerkin's gate EC3 (nested spheres, capacitance order over the two finest sizes) is at 1.8008 against its gate of 1.8, a margin of 0.0008. A mesher change can move it: the first form of MQ4's sliver points took it to 1.772, and its batch (#760) was reverted (#762) before the form that landed. |
+| G1-P prism set seed 33 | The geometry engine's prism set of seed 33 meshes in 12.2 s (13.9 s within the full geometry test) against 1.4 s before the points placed clear of unsplit subfacets, with 855 such points under their bound of 909 (half the boundary's points), which keeps the run finite. |
+| The memory cap on macOS and Windows | No passing record there yet (the server's known limits above). |
+| Refinement size floor: the small-angle protection does not hold for the size test and facet–facet wedges | Under investigation (track C); the result is added here when it comes. |
+| Seed 33 meshing time | Under investigation (track C); the result is added here when it comes. |
+| MQ5b's flat boundary slivers and K2 | Under investigation (track B); the result is added here when it comes. |
+| Platform-test CAD failures on macOS and Windows (R2's first integral against finite differences, N2's display arrays) | Under investigation (track B); the result is added here when it comes. |
+
+## Out of scope at the close of the CAD work
+
+| Not done | Why |
+|---|---|
+| New physics in CAD studies, such as fluids and the transfer of electromagnetic fields between meshes | Optional items of the roadmap, not taken up by the CAD work. |
+| The geometry key and the kept solids after stage 7d-2 (keeping the replay) | Keeping the replay saves 0.1 s or less, at most about 1.9 % of CA1x and 0.9 % of CA1x-3F ([stage 7d-2](cad_stage7d2.md), sections 3.1 and 7). |
 
 <!-- BEGIN generated by tools/cad_support_page.py; do not edit by hand -->
 ## Supported scale and accuracy
