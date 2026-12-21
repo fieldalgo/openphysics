@@ -370,6 +370,18 @@ def test_m7_the_magnet_patterns():
     assert [magnets[f"pole{k}"][1] for k in range(8)] == [(-1) ** k for k in range(8)]
 
 
+def test_m1_explicit_sectors_equal_their_repeat():
+    """Post hoc (added after injection X2's first run, which no test caught: every document used ``repeat``): the SL
+    machine with its four coil sides written as four explicit sectors gives bit-identical arrays to the repeat."""
+    explicit = scaled(example("machine_slotless_4pole"), 96)
+    band = explicit["geometry"]["machine"]["stator"]["layers"][1]
+    band["sectors"] = [{"name": f"side{k}", "centre": f"{90 * k} deg", "width": "30 deg", "material": "coil"}
+                       for k in range(4)]
+    a = run(Document.from_dict(explicit), verbose=False).arrays()
+    b = run(Document.from_dict(scaled(example("machine_slotless_4pole"), 96)), verbose=False).arrays()
+    assert [k for k in b if sha(a[k]) != sha(b[k])] == []
+
+
 # ----------------------------------------------------------------------------- M8
 
 def _geometry(doc):
