@@ -172,6 +172,7 @@ test('K5: version 2 digests; a Studio without these rows refuses each session in
    console.log(`K5 ${name}: ${sha(t)} ${sha(again)} equal ${t===again}`);
    assert.equal(back.version,2);assert.equal(t,again);
    assert.equal(S.canonicalDigest(back.runs[0]),S.canonicalDigest(r));
+   assert.equal(canon(back.document),canon(r.document));      // post hoc, after injection X9's first run
    assert.throws(()=>Old.readMagnetics2dSession(JSON.parse(t)),{message:/^This magnetics2d session holds a em\.(transient_eddy2d|rotating_machine2d|rotating_machine_static2d) record, which this Studio does not run; it runs /});
   }
  }finally{fs.rmSync(dir,{recursive:true,force:true});}
