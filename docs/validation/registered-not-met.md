@@ -834,6 +834,25 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Next action:** "a post hoc test bounds it at 1e-12"
   - **Impact:** Response spectrum analysis of a supported 3D solid: not established: "K-orthogonality of the residual to the included modes"
 
+### [rotating_machine.md](../packages/galerkin/rotating_machine.md)
+
+- **Item** ([Validation](../packages/galerkin/rotating_machine.md#validation)): Id: T2; Case: SL torque at 10 A over 24 angles against `T_max sin 2(theta - theta_0)` (`T_max` = 0.204 N m); Gate: max error / `T_max` ≤ 5e-3 at N = 192; error falls ≥ 3 times 192 → 384; Measured: 3.5e-2, **8.9e-3: registered, not met**, 2.2e-3; ratio 3.99: met
+  - **Cause:** "The Arkkio torque carries an offset that depends on the mesh's orientation."
+  - **Next action:** "A torque that does not depend on the mesh orientation (meshes with alternating diagonals, or a torque from the co-energy) is the next step"
+  - **Impact:** 2D rotating machines (magnetic transient with rotor motion): not established: "max error / `T_max` ≤ 5e-3 at N = 192"
+- **Item** ([Validation](../packages/galerkin/rotating_machine.md#validation)): Id: T3; Case: Torque methods: Arkkio against (a) the shell virtual-work moment of `solve_magnetostatics` on the merged mesh and (b) the co-energy's central difference; Gate: (a) SL ≤ 1e-2 of `T_max`; CG ≤ 3e-2 of the peak at N = 384, smaller at 384 than at 192. (b) ≤ 1e-2; Measured: (a) **SL 1.5e-2; CG 7.4e-2 (192), 2.0e-1 (384): registered, not met**. (b) 7.9e-3: met. The co-energy difference is 1.1e-3 from the closed form
+  - **Cause:** "The Arkkio torque carries an offset that depends on the mesh's orientation."
+  - **Next action:** "A torque that does not depend on the mesh orientation (meshes with alternating diagonals, or a torque from the co-energy) is the next step"
+  - **Impact:** 2D rotating machines (magnetic transient with rotor motion): not established: "(a) SL ≤ 1e-2 of `T_max`; CG ≤ 3e-2 of the peak at N = 384"
+- **Item** ([Validation](../packages/galerkin/rotating_machine.md#validation)): Id: T8; Case: CG cogging sweep. (a) periodicity over 15°; (b) odd symmetry about the aligned position; (c) mean over one period; (d) peak convergence; Gate: (a) ≤ 1e-8; (b), (c) ≤ 2e-2 of the peak; (d) the 384 → 768 change is smaller than the 192 → 384 change; Measured: (a) 5.0e-14: met. **(b) 0.70, (c) 0.34: registered, not met**. (d) 0.30 then 0.10: met (peaks 0.730, 0.431, 0.327 N m)
+  - **Cause:** "The Arkkio torque carries an offset that depends on the mesh's orientation."
+  - **Next action:** "A torque that does not depend on the mesh orientation (meshes with alternating diagonals, or a torque from the co-energy) is the next step"
+  - **Impact:** 2D rotating machines (magnetic transient with rotor motion): not established: "(b), (c) ≤ 2e-2 of the peak"
+- **Item** ([Validation](../packages/galerkin/rotating_machine.md#validation)): Id: T10; Case: Energy balance of SL turning with the winding shorted through 1 Ω and a conducting sleeve: `int -T Omega dt = int R I^2 dt + int P dt + Delta W`; Gate: ≤ 1e-2 (BDF2); Measured: **−5.3e-2: registered, not met** (backward Euler −5.2e-2, reported)
+  - **Cause:** "The Arkkio torque carries an offset that depends on the mesh's orientation."
+  - **Next action:** "A torque that does not depend on the mesh orientation (meshes with alternating diagonals, or a torque from the co-energy) is the next step"
+  - **Impact:** 2D rotating machines (magnetic transient with rotor motion): not established: "≤ 1e-2 (BDF2)"
+
 ### [shape_derivative.md](../packages/galerkin/shape_derivative.md)
 
 - **Item** ([3D steady heat](../packages/galerkin/shape_derivative.md#3d-steady-heat)): Check: Order; Criterion: central-difference error orders at steps 1e-3, 5e-4, 2.5e-4 in [1.8, 2.2]; Result: weighted temperature: pass. Total convective rate: 1.996 and 2.301, **registered, not met: 2.301 > 2.2** (not asserted): the last step sits near the rounding of a rate computed as H T − hT∞A/3 (at steps 4e-3 to 5e-4 the orders are 2.000, 1.996, 1.994); its derivative is checked by the Richardson row
@@ -1323,6 +1342,10 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Why not an item:** States the convention that unmet criteria are reported with their numbers and not asserted; the outcomes are listed as their own items.
 - **Line** ([Published values: NAFEMS LE11, Schäfer–Turek 3D-1Z and the lid-driven cavity at Re = 1000](../packages/galerkin/public_benchmarks.md#published-values-nafems-le11-schäferturek-3d-1z-and-the-lid-driven-cavity-at-re--1000)): Three more cases, added on 2026-12-20. They cover 3D thermal stress, 3D flow and a recirculating 2D flow. Each reference value, quantity, mesh ladder, tolerance and convergence check was registered before any of them was computed. The verdicts below are those of the registered criteria. A criterion that was not met is reported with its numbers.
   - **Why not an item:** States the page's convention for reporting criteria that are not met; the outcomes are listed as their own items.
+- **Line** ([Validation](../packages/galerkin/rotating_machine.md#validation)): **The unmet gates share one cause.** The Arkkio torque carries an offset that depends on the mesh's orientation. These polar meshes split every quadrilateral along the same diagonal, so they are not mirror-symmetric.
+  - **Why not an item:** Explains the cause shared by the outcomes listed as their own items.
+- **Line** ([Validation](../packages/galerkin/rotating_machine.md#validation)): The tests assert the met clauses only; the assertions of the unmet ones are kept outside the test suite.
+  - **Why not an item:** Says where the met and unmet criteria are asserted; the outcomes are listed as their own items.
 - **Line** ([Validation](../packages/galerkin/shell.md#validation)): The criteria were fixed before results; "registered, not met" marks a criterion measured and reported, not asserted, that stays as registered; "post hoc" marks a change made after a first result. The benchmark values below are the widely quoted ones of the two sources named; **the original papers were not checked for this work**. Tests: `tests/galerkin/test_shell.py`.
   - **Why not an item:** Explains what "registered, not met" and "post hoc" mark; the unmet cases are listed as their own items.
 - **Line** ([Linear solve](../packages/galerkin/thermal3d.md#linear-solve)): The iteration is not accepted when the cap is reached, when a number is not finite or a step is not a descent, when the correction test is not met, or when the result fails one of the solver's checks above (residual, heat balance). The solve is then the direct one, as below 10,000 free unknowns, and its result or refusal is final; it carries no correction test. So a document that the direct solve solves is solved, with the direct solve's numbers when the iteration is not accepted.

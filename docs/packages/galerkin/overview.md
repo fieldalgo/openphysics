@@ -47,6 +47,7 @@ references and fixed thresholds.
 | 3D time-harmonic eddy currents (A*–V) on lowest-order Nédélec tetrahedra (internal module, `exp(+j omega t)`): voltage-driven solid conductors or an applied wall field, the impedance matrix `Z = R + j omega L`, loss and B; the gauge tree runs through air only | `galerkin.eddy_current3d.solve_eddy_current_3d` | [Contract and validation](eddy_current_3d.md) | — |
 | Axisymmetric time-harmonic eddy currents (`A_phi`, full revolution): the impedance matrix `Z = R - i omega L` of stranded coaxial coils over conducting plates, cylinders and rings, induced current density, loss and energy | `galerkin.eddy_current_axisymmetric.coil_impedance_matrix`, `solve_axisymmetric_eddy_current` | [Contract and validation](eddy_current_axisymmetric.md) | — |
 | 2D transient (time-domain) eddy currents, planar `A_z` and axisymmetric `A_phi`: BDF2 or backward Euler from rest, current- or voltage-driven planar conductors with time-varying flux walls, current- or voltage-driven stranded coils with a winding resistance; fields, currents, voltages, loss and energy as time series | `galerkin.transient_eddy_current.solve_transient_eddy_current`, `solve_transient_axisymmetric_eddy_current` | [Contract and validation](transient_eddy_current.md) | — |
+| 2D rotating machines: rotor and stator meshes on a sliding circle (locked-step rotation), linear iron, permanent magnets, current- or voltage-driven windings and solid conductors; Arkkio torque, flux linkage, back-EMF and cogging sweeps | `galerkin.rotating_machine.solve_rotating_machine`, `solve_rotating_machine_static` | [Contract and validation](rotating_machine.md) | — |
 | Axisymmetric induction heating (one way, steady): the eddy-current loss density as an element heat source of axisymmetric steady heat on the same mesh | `galerkin.induction_heating.solve_steady_induction_heat` | [Contract and validation](induction_heating.md) | — |
 | 3D induction heating (one way, or with sigma(T) by Picard): the exact element loss density of a 3D eddy-current solve as the heat source of 3D steady heat on the same tetrahedra; total and per-region loss | `galerkin.induction_heating3d.solve_steady_induction_heat_3d`, `solve_steady_temperature_induction_heat_3d`, `induction_loss_density_3d`, `induction_flux_density_3d`, `induction_port_impedance_3d` | [Contract and validation](induction_heating_3d.md) | — |
 | Waveguide cutoffs and dielectric waveguide modes: scalar P1 and full-vector mixed Nédélec/nodal | `solve_waveguide_modes` (SI, exp(−iωt); `ModalPML`, `Bend`) → `WaveguideModes`; the kernel `galerkin.kernels.solve_modes` | [Waveguide formulation](waveguide_formulation.md), [eigenspace reliability](eigenspace_reliability.md), [milestone validation](milestone_validation.md) | `examples/galerkin/fiber_modes.py`, `examples/galerkin/waveguide_modes.py` |
@@ -214,6 +215,7 @@ src/galerkin/
   _magnetostatics3d_common.py # Whitney integrals and curls, flux walls, tree-cotree gauge, permeability and current load shared by magnetostatics3d and eddy_current3d (package-private)
   eddy_current_axisymmetric.py # axisymmetric eddy currents and coil impedance
   transient_eddy_current.py # 2D transient (time-domain) eddy currents, planar and axisymmetric
+  rotating_machine.py # 2D rotating machines: sliding circle, magnets, windings, torque
   induction_heating.py       # axisymmetric eddy-current loss -> steady heat, one way
   electrostatics3d.py # 3D electrostatics on tetrahedra and the capacitance matrix in F
   _electrostatics_common.py # Conductor, gauge and permittivity inputs the 2D and 3D electrostatics share (package-private)
@@ -467,6 +469,8 @@ project.
 [Axisymmetric eddy currents: coil impedance over plates and cylinders, validation](eddy_current_axisymmetric.md).
 
 [2D transient eddy currents: planar and axisymmetric time-domain solves, validation](transient_eddy_current.md).
+
+[2D rotating machines: torque, back-EMF and cogging with a turning rotor, validation](rotating_machine.md).
 
 [Induction heating: the axisymmetric eddy-current loss density as a steady heat source, validation](induction_heating.md).
 
