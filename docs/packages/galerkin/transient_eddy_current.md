@@ -6,7 +6,8 @@
 planar longitudinal vector potential `A_z(x, y)` per metre of depth, as the time-harmonic
 [planar eddy-current solver](eddy_current.md), and the axisymmetric hoop potential `A_phi(r, z)` over the full
 revolution, as the time-harmonic [axisymmetric solver](eddy_current_axisymmetric.md). Use it for switching transients,
-pulses and non-sinusoidal waveforms; for a single frequency the time-harmonic solvers are cheaper.
+pulses and non-sinusoidal waveforms; for a single frequency the time-harmonic solvers are cheaper. As a document:
+[`em.transient_eddy2d`](../simcase/em_transient_eddy2d.md).
 
 ```python
 from galerkin.transient_eddy_current import solve_transient_eddy_current, solve_transient_axisymmetric_eddy_current

@@ -1,0 +1,78 @@
+# 3D 구성 요소의 위상 최적화(`mechanics.topology3d`)
+
+[English](../../../../../packages/simcase/mechanics_topology3d.md) | **한국어**
+
+[문서 홈](../../index.md)
+
+`mechanics.topology3d`는 버전 1 기하 블록의 `3d` 구성 요소 하나에서 고체 재료 하나의 가장 단단한 배치, 곧 정한 부피
+분율에서 하중 아래 최소 순응도를 찾습니다. P1 사면체에서
+[`galerkin.topology_optimization3d.optimize_compliance_3d`](../galerkin/topology_optimization3d.md)를 부릅니다:
+SIMP 강성 법칙, 물리 반지름이 고정된 밀도 필터, 최적성 기준 갱신. 기하, 메시 경로, 경계 이름은
+[`mechanics.elasticity3d`](mechanics_elasticity3d.md)와 같고, 메시된 모든 영역이 설계 영역입니다. Studio의 3D 보기가
+이 타입을 설정하고 실행하고 보여 줍니다([Studio 3D](studio_3d.md#좁은-관로와-위상-최적화)).
+
+예제 [`examples/simcase/topology_cantilever3d.json`](../../../../../../examples/simcase/topology_cantilever3d.json)은
+3 × 1 × 0.5 m 강철 외팔보(E = 200 GPa, ν = 0.3)로, 왼쪽 면을 고정하고 오른쪽 면을 1 MPa로 아래로 당기며 f = 0.3,
+r = 0.15 m, 갱신 100번, 0.125 m 요소(사면체 8,616개, 약 20초)입니다. 반복 한계에서 멈추고 순응도는 10,441 J에서
+1,169.2 J로 내려갑니다.
+
+```python
+from simcase import Document, run
+
+result = run(Document.load("examples/simcase/topology_cantilever3d.json"))
+result.filtered_density           # (T,) 사면체마다 값 하나, 0은 빈 곳, 1은 고체
+result.compliance                 # (n + 1,) J, 처음과 갱신마다
+result.summary()["reason"]        # "converged" 또는 "iteration_limit"
+```
+
+## 키
+
+`materials.<m>`는 `youngs_modulus`와 `poisson_ratio`를 줍니다. 모든 영역은 같은 재료를 적습니다(둘째 고체 재료는
+`materials`에서 거부). `physics.<n>`:
+
+| 키 | 뜻 |
+|---|---|
+| `supports` | 필수: `{경계: "fixed"}`, 변위 0; 롤러와 `prescribed_displacement`는 거부(엔진은 지지의 모든 성분을 0으로 묶음) |
+| `traction` | `{경계: [x, y, z]}`, Pa, 전체 표면력 |
+| `body_force_density` | `[x, y, z]`, N/m³, 상수(밀도로 비례 조정하지 않음) |
+| `volume_fraction` | 필수: (0, 1), 모든 설계가 지키는 필터한 밀도의 부피 가중 평균 |
+| `filter_radius` | 필수: 길이 > 0 |
+| `penalization_exponent` | p ≥ 1, 기본 3 |
+| `minimum_stiffness_ratio` | 기본 1e-9 |
+| `move_limit` | 기본 0.2 |
+| `relative_tolerance` | 기본 1e-2: 갱신의 가장 큰 설계 변화가 이 값 이하이면 멈춤 |
+| `iteration_limit` | 0–1000, 기본 200 |
+
+문서에는 하중(표면력이나 체적력)이 있어야 합니다(없으면 `physics.<n>`에서 `E-KEY-MISSING`). 지지가 묶은 성분에 걸린
+하중은 엔진의 말로 거부합니다. 해석은 `{"type": "single"}`이고 `mesh.element_size`는 필수입니다. `gauge_pressure`,
+`force`, `element_order`와 엔진이 받지 않는 다른 `mechanics.elasticity3d` 키는 이름으로 거부합니다.
+
+## 결과
+
+`fields.npz`에는 메시, `design_density`와 `filtered_density` (T,), 마지막 설계의 `displacement` (N, 3),
+`compliance`와 `volume_fraction` (n + 1,), `relative_update` (n,)가 있습니다. `summary.json`에는 최적화기 설정,
+반복 수, `reason`, 처음과 마지막 순응도, 마지막 부피 분율, 마지막 상대 갱신량, 최대 |u|가 더해집니다.
+`simcase.solve_topology3d(doc, mesh)`는 있는 메시(meshloom 경로에서는 그 빌드 결과)에서 풀고,
+`simcase.check_topology3d(doc, mesh)`는 풀이 전에 `run`처럼 거부합니다.
+
+수렴은 순응도 이력으로도 판단하세요. 최적성 기준 갱신은 순응도가 자리 잡은 뒤에도 회색 밀도를 계속 바꿀 수 있습니다.
+
+## 검증
+
+`tests/simcase/test_topology3d.py`에 구현 전에 등록한 검사(2026-12-21)가 있습니다. (t1)은 예제이고, (t2)는 엔진의
+Q2/Q3 막대를 문서로 쓴 것입니다: 2 × 0.5 × 0.5 m(상자 피처), x0 고정, 축 방향 체적력, ν = 0, p = 1, f = 0.5,
+h = 0.05 m, r = 2h, 상대 허용차 1e-3, 갱신 300번. Linux에서 2026-12-21에 측정:
+
+| 검사 | 경우 | 기준 | 측정 |
+|---|---|---|---|
+| T1 | `simcase.run`, 실행의 메시에서 `solve_topology3d`, 시험이 면 태그로 만든 지지와 표면력으로 부른 엔진, (t1)과 (t2) | 모든 배열의 SHA-256 같음 | 배열 6개 중 6개 같음, 둘 다 |
+| T2 | (t2)를 막대의 하한 C_LB(V)와 최적 C* = b²AL³/(4E₀f)와 | 모든 반복에서 C ≥ C_LB(1 − 1e-12); \|C/C* − 1\| ≤ 1e-2; 2f(1 − x/L)에 대한 ρ의 부피 가중 L1 ≤ 5e-2 | 성립(가장 가까울 때 2.51e-5 위); 2.51e-5; 9.34e-4(갱신 16번, 수렴, 사면체 22,727개) |
+| T3 | (t1) 불변량 | 모든 반복에서 \|V − f\| ≤ 1e-6; 순응도가 상대 1e-9보다 더 오르지 않음 | 1.11e-16; 오르지 않음(가장 큰 상대 변화 −4.59e-5) |
+| T4 | (t1)을 한 프로세스에서 두 번, 새 프로세스에서 한 번 | 비트까지 같음 | 같음 |
+| T5 | 거부: 롤러, 0이 아닌 변위, f = 0, 1, 1.2, r = 0, p < 1, 1000보다 큰 반복 한계, 재료 둘, ν 없음, 묶인 성분의 하중, 하중 없음, 성분 둘인 표면력, `2d` 구성 요소 | 코드와 경로 | 15개 모두 |
+
+## 한계
+
+- 설계의 수렴은 엔진의 것입니다. T는 막대의 최적과 불변량을 확인하고, 외팔보의 수렴한 모양은 확인하지 않습니다
+  (엔진 문서는 수렴 검사 Q6c와 Q8을 열린 항목으로 둡니다).
+- 고체 재료 하나, 고정 지지, P1 사면체, 선형 탄성, 순응도만.

@@ -1184,6 +1184,13 @@
   - **다음 조치:** 문서에 없음
   - **영향:** 축대칭 전자기 문서(`em.eddy_current_axisymmetric`, `em.tm0_axisymmetric`): 확립되지 않음: "등록 문구 "줄 추가만"은 머리글 줄에서 충족하지 못함"
 
+### [em_transient_eddy2d.md](../packages/simcase/em_transient_eddy2d.md)
+
+- **항목** ([검증](../packages/simcase/em_transient_eddy2d.md#검증)): 등록은 연구 시각의 둘째 형식 `{"start", "stop", "steps"}`도 적었습니다: 등록, 미충족. 모든 과도 종류가 같이 쓰는 연구 스키마가 태그 붙은 시각 배열만 받으므로 구현하지 않았고, 문서는 시각을 나열합니다(예제는 모두 적어 둡니다).
+  - **원인:** "모든 과도 종류가 같이 쓰는 연구 스키마가 태그 붙은 시각 배열만 받으므로"
+  - **다음 조치:** 문서에 없음
+  - **영향:** 2D 과도 와전류(`em.transient_eddy2d`): 확립되지 않음: "연구 시각의 둘째 형식"
+
 ### [joule_steady3d.md](../packages/simcase/joule_steady3d.md)
 
 - **항목** ([온도 의존 전도도](../packages/simcase/joule_steady3d.md#온도-의존-전도도)): 관문: G-K1 meshloom 경로(상자); 기준: G-K1과 같음; 측정: 8.6e-4; 차수 1.49, 1.91; **등록 미달(registered, not met): 1.49 < 1.8**(첫 차수; 단언하지 않음)

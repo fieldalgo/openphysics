@@ -135,5 +135,5 @@ Where each criterion runs:
 - **Local optima.** For p > 1 the results are local optima of a nonconvex problem. They depend on the filter
   radius, the move limit and the start.
 - **Interfaces.** NumPy only: no JAX or PyTorch inputs. No MMA (use `evaluate_compliance_3d` with another
-  optimizer). No simcase document kind.
+  optimizer). As a document: [`mechanics.topology3d`](../simcase/mechanics_topology3d.md).
 - **Platforms.** Not verified on macOS or Windows.
