@@ -255,7 +255,7 @@ with no recorded source is not allowed.
   solving; the advisory per-path terms and the coupled advisory sum (version 14 section 9), the latter
   with the runs that set its factor; the typical iteration counts and the cases they were measured on; the
   memory cap during the solve: the watchdog on Linux with the `RLIMIT_AS` backstop, on macOS best effort
-  with its measured overshoot and no backstop, on Windows provisional and not yet run; and, per study
+  with its measured overshoot and no backstop, on Windows provisional, with no passing record on macOS or Windows yet; and, per study
   kind, the time model's measured error band, the recorded wall time over the estimate's `time_s`
   (section 3.2).
 - **Validity.** The shapes measured (the 4:2:1 plate, the 40:1 bar, the 10 mm cube), the platforms
