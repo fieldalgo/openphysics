@@ -15,7 +15,7 @@ from scipy.linalg import cho_factor, cho_solve
 
 from . import _laplace_corner_field as field
 from . import _laplace_panels as kernel
-from . import _parallel
+from .core import threads as _parallel
 from .dense_residual import bounded_dense_residual
 from .laplace_corner import power_panel_gram
 from .laplace_corner_geometry import prepare_grounded as _prepare_grounded

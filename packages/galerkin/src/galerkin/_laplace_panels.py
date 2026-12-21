@@ -13,7 +13,7 @@ import numpy as np
 from numpy.polynomial.legendre import leggauss
 from scipy.special import xlogy
 
-from . import _parallel
+from .core import threads as _parallel
 
 def _dd(dx, yt, ys, H):
     """Dirichlet strip Green function of height 2H, with common log(cosh) terms cancelled before evaluation."""

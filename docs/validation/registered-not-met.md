@@ -973,6 +973,13 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Next action:** "The registered retry B2′ refines the transient case the same way"
   - **Impact:** Surface radiation in heat conduction: not established: "B2's order clause, registered and not met"
 
+### [threads.md](../packages/galerkin/threads.md)
+
+- **Item** ([Measured](../packages/galerkin/threads.md#measured)): The registered first run, with 65,536-tetrahedron chunks at every thread count, gave an assembly speedup of 1.37: **registered, not met**, against a gate of 1.4. The element matrices gained little there, because NumPy's 3×3 `inv` and `det` hold the global interpreter lock. Its elasticity peak at 4 threads was 1.6 GiB. Dividing the chunk among the threads afterwards (post hoc) gave the numbers above, at the same results bit for bit.
+  - **Cause:** "The element matrices gained little there, because NumPy's 3×3 `inv` and `det` hold the global interpreter lock."
+  - **Next action:** "Dividing the chunk among the threads afterwards (post hoc) gave the numbers above, at the same results bit for bit."
+  - **Impact:** Worker threads: not established: "gave an assembly speedup of 1.37"
+
 ### [topology_optimization.md](../packages/galerkin/topology_optimization.md)
 
 - **Item** ([Validation](../packages/galerkin/topology_optimization.md#validation)): id: T4; what: dC/dx against central differences (step 1e-6) on 12 triangles of a random design; dV/dx likewise; threshold: ≤ 1e-6; ≤ 1e-10; measured: 1.6e-4; 1.7e-7; verdict: **registered, not met**

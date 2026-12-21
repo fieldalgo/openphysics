@@ -17,6 +17,14 @@ at their positions. The peak is then the matrix plus one chunk.
 Meshes of at most ``COO_UP_TO`` tetrahedra keep the COO route, so their matrices stay bit for bit
 those of before; the callers choose.
 
+With ``OPENPHYSICS_GALERKIN_THREADS`` above one (``galerkin.core.threads``), the work of each chunk (its
+element matrices, its entry positions, its sorted edge keys) runs on worker threads, at most one chunk
+per thread ahead; the additions into the matrix and the merges of edge keys stay in chunk order on the
+calling thread. Every entry is then summed in the same order as with one thread, so the matrix is the
+same bit for bit for any thread count. With T threads the default chunk is CHUNK / T tetrahedra, so the
+chunks in flight take about the memory of one chunk with one thread; the chunk size does not change the
+order of the additions, so it changes no bit either.
+
 The pattern is the one SciPy builds from the COO list (every pair of nodes of a
 tetrahedron, explicit zeros kept, indices sorted within each row), and the index
 type follows the rule of the COO route it replaces. Contributions to one entry are
@@ -24,6 +32,8 @@ added in the order of the tetrahedra; the COO route adds them in an order SciPy 
 not specify, so the two agree to rounding, not bit for bit.
 """
 import numpy as np
+
+from . import threads as _parallel
 
 #: meshes of at most this many tetrahedra keep the COO route (bit for bit the matrices of before): its
 #: lists are then below about 0.8 GB for the elastic stiffness, and it is the faster route
@@ -51,17 +61,20 @@ def _sorted_unique(keys):
 def _edges(tets, n, chunk=None):
     """``(lo, hi, used)``: the distinct edges lo < hi of the tetrahedra (int64, sorted by lo N + hi) and
     which nodes the tetrahedra use."""
-    chunk = chunk or CHUNK
+    chunk = _chunk(chunk)
     merged = np.empty(0, dtype=np.int64)
     pending, size = [], 0
     used = np.zeros(n, dtype=bool)
-    for start in range(0, len(tets), chunk):
+
+    def chunk_keys(start):
         t = np.asarray(tets[start:start + chunk], dtype=np.int64)
-        used[t.ravel()] = True
         a, b = t[:, _I].ravel(), t[:, _J].ravel()
         lo, hi = np.minimum(a, b), np.maximum(a, b)
         off = lo != hi
-        pending.append(_sorted_unique(lo[off] * n + hi[off]))
+        return t, _sorted_unique(lo[off] * n + hi[off])
+    for t, keys in _parallel.ordered_stream(chunk_keys, range(0, len(tets), chunk)):
+        used[t.ravel()] = True
+        pending.append(keys)
         size += len(pending[-1])
         if size > 2 * len(merged) + 6 * chunk:     # merge now and then: memory stays near the edge count
             merged = _sorted_unique(np.concatenate([merged, *pending]))
@@ -112,6 +125,11 @@ class NodePattern:
         return np.searchsorted(self.keys, rows * self.num_nodes + cols)
 
 
+def _chunk(chunk):
+    """The chunk size: the caller's, else CHUNK divided among the worker threads (at least 4,096)."""
+    return chunk or max(CHUNK // _parallel.thread_count(), 4096)
+
+
 def _index_type(fits):
     return np.int32 if fits else np.int64
 
@@ -122,15 +140,18 @@ def scalar_csr(pattern, tets, element, coo_length, chunk=None):
     ``coo_length`` is the length of the COO list the replaced route built; with the matrix size it decides
     32- or 64-bit indices as that route did.
     """
-    chunk = chunk or CHUNK
+    chunk = _chunk(chunk)
     data = np.zeros(pattern.nnz)
-    for start in range(0, len(tets), chunk):
+
+    def work(start):
         stop = min(start + chunk, len(tets))
         t = np.asarray(tets[start:stop], dtype=np.int64)
         rows = np.repeat(t, 4, axis=1).ravel()
         cols = np.tile(t, (1, 4)).ravel()
         values = np.asarray(element(start, stop), dtype=float).reshape(-1)
-        np.add.at(data, pattern.position(rows, cols), values)
+        return pattern.position(rows, cols), values
+    for positions, values in _parallel.ordered_stream(work, range(0, len(tets), chunk)):
+        np.add.at(data, positions, values)
     index = _index_type(max(pattern.num_nodes, coo_length) <= _INT32_MAX)
     return data, pattern.indices.astype(index), pattern.indptr.astype(index)
 
@@ -145,10 +166,11 @@ def vector_csr(pattern, tets, element, coo_length, chunk=None):
     n = pattern.num_nodes
     nptr = pattern.indptr
     degree = np.diff(nptr)
-    chunk = chunk or CHUNK
+    chunk = _chunk(chunk)
     data = np.zeros(9 * pattern.nnz)
     component = np.arange(3)
-    for start in range(0, len(tets), chunk):
+
+    def work(start):
         stop = min(start + chunk, len(tets))
         t = np.asarray(tets[start:stop], dtype=np.int64)
         r = np.repeat(t[:, :, None], 4, axis=2)                       # (C, a, b): row node
@@ -158,7 +180,9 @@ def vector_csr(pattern, tets, element, coo_length, chunk=None):
         pos = (base[:, :, None, :, None] + (width[:, :, None] * component)[:, :, :, None, None]
                + component[None, None, None, None, :])
         values = np.asarray(element(start, stop), dtype=float)
-        np.add.at(data, pos.reshape(-1), values.reshape(-1))
+        return pos.reshape(-1), values.reshape(-1)
+    for positions, values in _parallel.ordered_stream(work, range(0, len(tets), chunk)):
+        np.add.at(data, positions, values)
     index = _index_type(max(3 * n, coo_length) <= _INT32_MAX)
     indptr = np.empty(3 * n + 1, dtype=index)
     indptr[:-1] = (9 * nptr[:-1, None] + 3 * degree[:, None] * component).reshape(-1)
