@@ -1485,3 +1485,29 @@ def test_a_triangle_collapsed_to_zero_area_is_not_counted_as_folded():
         assert exact == 0
         uv = np.array(triple, dtype=np.float64)
         assert _negative_triangles(uv, np.array([[0, 1, 2], [0, 2, 1]])) == 0
+
+
+# ---- the drawn circles are the same on every platform ---------------------------------------------
+
+def test_the_drawn_unit_circle_is_correctly_rounded():
+    """cos and sin of the angles 2 pi k / n are each the double nearest the exact value (mpmath at 200 bits), so a
+    libm that rounds differently (macOS, Windows, or Linux for 85 values at n 48 to 256) draws the same n-gon."""
+    mp = pytest.importorskip("mpmath")
+    from simcase import geometry_display3d as G
+    mp.mp.prec = 200
+    for n in (48, 51, 76, 96, 101, 183, 256):
+        cos, sin = G._unit_circle(n)
+        t = 2 * math.pi * np.arange(n) / n
+        assert [float(mp.cos(mp.mpf(float(x)))) for x in t] == cos.tolist(), n
+        assert [float(mp.sin(mp.mpf(float(x)))) for x in t] == sin.tolist(), n
+
+
+def test_a_ring_does_not_depend_on_numpys_cos_and_sin(monkeypatch):
+    """numpy's cos and sin moved by one ulp (as another libm may round) leave a drawn ring as it was."""
+    from simcase import geometry_display3d as G
+    before = G._ring(0.25, -1.5, 3.0, 96).copy()
+    up = lambda f: (lambda x, *a, **k: np.nextafter(f(x, *a, **k), np.inf))
+    monkeypatch.setattr(G.np, "cos", up(np.cos))
+    monkeypatch.setattr(G.np, "sin", up(np.sin))
+    G._UNIT_CIRCLES.clear()
+    assert np.array_equal(G._ring(0.25, -1.5, 3.0, 96), before)
