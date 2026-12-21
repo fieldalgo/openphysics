@@ -1272,6 +1272,23 @@ Until a run of it has been read, the full suite on macOS and Windows stays
 `platform-install.yml` only. The slow studies, the preflight groups, the
 distribution builds and the Studio Node checks do not run in this workflow.
 
+The `meshloom wheels` workflow (`.github/workflows/meshloom-wheels.yml`) grades V30 of the
+[3D plan](packages/meshine/validation3d.md). It runs only on manual dispatch. It builds the release files with
+`release.yml`'s `build`, `kernel` and `assemble` jobs, copied unchanged (`build` does not wait for the gate job);
+`tools/tests/test_meshloom_wheels_workflow.py` fails if the copy drifts from `release.yml` and if the workflow gains a
+way to publish. Then `tools/check_meshloom_wheels.py` checks the meshloom files on the platforms they are built for:
+- each of the five platform wheels on a runner of its platform (`ubuntu-24.04`, `ubuntu-24.04-arm`,
+  `macos-15-intel`, `macos-15`, `windows-2022`), with Python 3.12 and 3.15;
+- meshloom built from its sdist on Linux, macOS and Windows.
+
+Each install goes into a fresh venv outside the checkout with `--only-binary=:all:` (the sdist job builds meshloom
+itself). The meshloom file must match `SHA256SUMS`. meshloom and meshine must import from the venv, with the kernel
+built as the package's version. `tests/meshloom` and `tests/meshine` (`-m "not slow"`) must pass with no skip under
+`tests/meshloom`. A second install with the kernel file removed must keep `meshine`'s 2D mesher and extruder working,
+and `generate3d` must raise `KernelUnavailable`. It uploads, tags and releases nothing, and it is not a required check.
+3.12 is the supported version and 3.15 the newest CPython the dependencies publish wheels for; 3.13 and 3.14 are not
+tested.
+
 #### Tests pinned by a Linux hash
 
 Some tests pin a mesh or a drawing by the SHA-256 of its arrays as Linux makes them. On Linux
