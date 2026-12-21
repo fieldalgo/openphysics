@@ -6,7 +6,9 @@ The first registration (test_topology_optimization3d.py) left Q6c and Q8 not met
 its cap of 300 updates. This step changed only the speed of galerkin._topology: SuperLU with the
 MMD_AT_PLUS_A ordering in symmetric mode, and the OC bisection on the linear volume
 volume(H x) = volume_gradient . x instead of a filter product per trial. Here:
-- R1: one update on 48 x 16 x 8 at the uniform design takes <= 1.5 s (mean of 10).
+- R1: one update on 48 x 16 x 8 at the uniform design takes <= 1.5 s (mean of 10): a lab measurement since
+  Amendment A1 (an absolute time depends on the runner). R1' (A1) is checked here instead: the median time of
+  one update on the new path over the previous path, alternating three times each in one process, <= 0.5.
 - R2: against the previous path (COLAMD factorization, filter-product bisection), re-implemented below from
   the code before this step: after 300 updates of Q6 the compliance within 1e-9, the design within 1e-6 and
   the same update count; on the 2D half MBB beam 60 x 20 the same, converging at the same update.
@@ -99,17 +101,26 @@ def digest(*arrays):
     return h.hexdigest()
 
 
-def test_r1_time_per_update_on_48_16_8():
+def test_r1_prime_update_time_against_the_previous_path_on_48_16_8():
+    """Amendment A1: R1 (<= 1.5 s per update) is a lab measurement; CI checks the time of one update on the
+    new path against the previous path in the same process, alternating three times each."""
     _, problem = q6_problem(48, 16, 8)
+    old = previous(problem)
     x = np.full(len(problem.areas), 0.3)
     _, gradient, _, _ = problem.evaluate(x)
-    start = time.perf_counter()
-    for _ in range(10):
-        x = problem.oc_update(x, gradient, 0.3, 0.2)
-        _, gradient, _, _ = problem.evaluate(x)
-    mean = (time.perf_counter() - start)/10
-    print(f"R1: {mean:.3f} s per update")
-    assert mean <= 1.5
+
+    def one_update(p):
+        start = time.perf_counter()
+        p.evaluate(p.oc_update(x, gradient, 0.3, 0.2))
+        return time.perf_counter() - start
+
+    times = {"old": [], "new": []}
+    for _ in range(3):
+        times["old"].append(one_update(old))
+        times["new"].append(one_update(problem))
+    ratio = float(np.median(times["new"])/np.median(times["old"]))
+    print(f"R1': old {np.round(times['old'], 3)} s, new {np.round(times['new'], 3)} s, ratio of medians {ratio:.3f}")
+    assert ratio <= 0.5
 
 
 @pytest.fixture(scope="module")
