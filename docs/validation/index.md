@@ -54,6 +54,7 @@ the package pages in one place, with links to their sections.
 ## Mesh generation plans
 
 - [Pre-registered validation plan: 3D tetrahedral meshing](../packages/meshine/validation3d.md)
+- [meshloom acceptance record](../packages/meshloom/acceptance.md): the plan graded row by row
 
 ## Historical cavity and milestone records
 
