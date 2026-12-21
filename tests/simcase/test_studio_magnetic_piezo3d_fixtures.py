@@ -58,6 +58,8 @@ def make(name):
 
 @pytest.fixture
 def client():
+    model3d_api.jobs.kept.clear()                # order-independent, as fixed in 2ac4ab3ed: clear before as well
+    model3d_api.runs.runs.clear()
     yield TestClient(app)
     model3d_api.runs.shutdown()
     model3d_api.jobs.shutdown()

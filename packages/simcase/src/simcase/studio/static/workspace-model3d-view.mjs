@@ -64,6 +64,7 @@ import {nonlinearOf,addContact,addPlasticity,addLargeDeformation,removeNonlinear
 import {waveOf,addWave,removeWave,isWaveRecord,STRINGS as WAVE_STRINGS,DRIVEN,INDUCTION,PRESSURE,AMODES,DRIVEN_RECORD,kindName as waveKindName,
  MAGNETOSTATICS,EDDY,PIEZO_MODES,PIEZO_HARMONIC,addConductor,setConductorValue,removeConductor,setRemanence,setBhModel,setSupport as setPiezoSupport,   // M2
  setGroundElectrodes,setTerminalElectrode,setFloatingElectrodes,setElectrodePotential,isComplexKind,isComplexRecord,
+ TOPOLOGY,setNarrowDuct,removeNarrowDuct,setTraction as setTopologyTraction,setBodyForce as setTopologyBodyForce,setTopologyValue,   // R12
  setFrequency as setWaveFrequency,setPorts,setAbsorbing,setElementOrder,setPermittivity,setMaterialValue,addCoil,setCoilValue,removeCoil,setFluxWalls,
  setCondition,setConvection,removeCondition,setWaveModeCount,quantitiesOf as waveQuantitiesOf,quantityOf as waveQuantityOf,menuOf,menuWord,waveSurface,
  waveCut,waveValueRows,scatteringRows,usedMaterials,waveProbeText,waveCompareRows,waveCompleteText,quantityNote,runWords as waveRunWords} from './workspace-model3d-wave.mjs';   // W1
@@ -387,7 +388,8 @@ export function createModel3dView(ctx){
     `<button type="button" data-m3-nl="contact">${esc(NW.add_contact)}</button><button type="button" data-m3-nl="plasticity">${esc(NW.add_plasticity)}</button>`+
     `<button type="button" data-m3-nl="hyper">${esc(NW.add_hyper)}</button>`+   // N1
     [[DRIVEN,VW.add_driven],[INDUCTION,VW.add_induction],[PRESSURE,VW.add_pressure],[AMODES,VW.add_modes],
-     [MAGNETOSTATICS,VW.add_magnetostatics],[EDDY,VW.add_eddy],[PIEZO_MODES,VW.add_piezo_modes],[PIEZO_HARMONIC,VW.add_piezo_harmonic]].map(([k,l])=>`<button type="button" data-m3-wave="${k}">${esc(l)}</button>`).join('')+`</div>`;   // W1
+     [MAGNETOSTATICS,VW.add_magnetostatics],[EDDY,VW.add_eddy],[PIEZO_MODES,VW.add_piezo_modes],[PIEZO_HARMONIC,VW.add_piezo_harmonic],
+     [TOPOLOGY,VW.add_topology]].map(([k,l])=>`<button type="button" data-m3-wave="${k}">${esc(l)}</button>`).join('')+`</div>`;   // W1
   }
   let m=/^heat:fixed:(.+)$/.exec(selection);
   // without a route for the current document (a check running, or the geometry refused) the page keeps the key's
@@ -620,6 +622,14 @@ export function createModel3dView(ctx){
   const e=waveOf(doc),[b,which]=[key.slice(0,key.lastIndexOf(':')),key.slice(key.lastIndexOf(':')+1)],c=e?.convection?.[b]||{};
   return which==='h'?[raw,c.ambient_temperature??'']:[c.heat_transfer_coefficient??'',raw];
  }
+ // R12: a narrow duct's field edits its size or temperature: the key is "<region>:size" or "<region>:ambient_temperature"
+ function narrowValues(key,raw){
+  const [r,which]=[key.slice(0,key.lastIndexOf(':')),key.slice(key.lastIndexOf(':')+1)],d=waveOf(doc)?.narrow_ducts?.[r]||{};
+  return {cross_section:d.cross_section,size:which==='size'?raw:(d.radius??d.gap),ambient_temperature:which==='size'?d.ambient_temperature:raw};
+ }
+ const TOPOLOGY_WORDS=Object.freeze({volume_fraction:VW.volume_fraction,filter_radius:VW.filter_radius,penalization_exponent:`${VW.penalization} (≥ 1, default 3)`,
+  minimum_stiffness_ratio:`${VW.minimum_stiffness} (default 1e-9)`,move_limit:`${VW.move_limit} (default 0.2)`,relative_tolerance:`${VW.relative_tolerance} (default 0.01)`,
+  iteration_limit:`${VW.iteration_limit} (0 to 1000, default 200)`});
  // M2: a Fröhlich field edits one of its two values: the key is "<material>:mu" or "<material>:bs"
  function bhPair(key,raw){
   const [n,which]=[key.slice(0,key.lastIndexOf(':')),key.slice(key.lastIndexOf(':')+1)],bh=doc.materials?.[n]?.bh_model||{};
@@ -633,7 +643,8 @@ export function createModel3dView(ctx){
   [MAGNETOSTATICS]:'The static magnetic field of DC port currents (em.magnetostatics3d): solenoid coils and solid conductors, linear, permanent-magnet or B-H materials; the flux linkage, the energy and, for a linear document, the inductance matrix. A conductor\'s terminals lie on flux walls.',
   [EDDY]:'The time-harmonic magnetic field at one frequency (em.eddy_current3d): the induced current, the Joule loss and the port impedance Z = R − iωL. A conductor\'s terminals lie on flux walls.',
   [PIEZO_MODES]:'The resonances (terminal shorted) and antiresonances (terminal open) of a piezoelectric body (piezoelectric.modes3d), paired, with each pair\'s coupling k². The tensors are kept as the file writes them.',
-  [PIEZO_HARMONIC]:'The steady response of a piezoelectric body to electrode voltages at each frequency (piezoelectric.harmonic3d), and the admittance Y = I / V of a single driven electrode. The tensors are kept as the file writes them.'});
+  [PIEZO_HARMONIC]:'The steady response of a piezoelectric body to electrode voltages at each frequency (piezoelectric.harmonic3d), and the admittance Y = I / V of a single driven electrode. The tensors are kept as the file writes them.',
+  [TOPOLOGY]:'Where to put material so that the solid is as stiff as possible for its loads with a given volume (mechanics.topology3d): SIMP, a density filter of fixed radius and the optimality-criteria update on every tetrahedron. Every outer face without a support or a traction is free; one solid material (E and ν from Materials).'});
  function waveSettings(){
   const e=waveOf(doc),t=e.type,refusedLine=check?.run?.ok===false?`<p class="m3-refused">${esc(check.run.refused)}</p>`:heat.failure?.message?`<p class="m3-refused">${esc(heat.failure.message)}</p>`:'';
   const list=v=>(v||[]).join(', ');
@@ -648,8 +659,15 @@ export function createModel3dView(ctx){
   const conductorForm=e=>`<form class="m3-heat-add" data-m3-wave-conductor><fieldset><legend>${esc(VW.conductor)}</legend><label>Name <input name="name" value="conductor${Object.keys(e.conductors||{}).length+1}" spellcheck="false" aria-label="conductor name"></label>`+
    [['region',VW.region,''],['terminals',VW.terminals,''],['current',VW.current,'1 A']]
     .map(([k,l,v])=>`<label>${esc(l)} <input name="${k}" value="${esc(v)}" spellcheck="false" aria-label="conductor ${esc(l)}"></label>`).join('')+`<button type="submit">Add conductor</button></fieldset></form>`;
-  const supportForm=()=>`<form class="m3-heat-add" data-m3-wave-support><label>${esc(VW.support)} on <input name="name" value="z0" spellcheck="false" aria-label="support boundary name"></label>`+
-   `<label>as <select name="kind" aria-label="support kind"><option value="fixed">${esc(VW.fixed)}</option><option value="roller">${esc(VW.roller)}</option></select></label><button type="submit">Add support</button></form>`;
+  const supportForm=(kinds=['fixed','roller'])=>`<form class="m3-heat-add" data-m3-wave-support><label>${esc(VW.support)} on <input name="name" value="z0" spellcheck="false" aria-label="support boundary name"></label>`+
+   `<label>as <select name="kind" aria-label="support kind">${kinds.map(k=>`<option value="${k}">${esc(VW[k])}</option>`).join('')}</select></label><button type="submit">Add support</button></form>`;
+  // R12: a narrow duct of a region (Acoustic pressure), a traction on a boundary (Topology optimization)
+  const narrowForm=()=>`<form class="m3-heat-add" data-m3-wave-narrow><fieldset><legend>${esc(VW.narrow_duct)}</legend><label>Region <input name="region" value="" spellcheck="false" aria-label="narrow duct region"></label>`+
+   `<label>${esc(VW.cross_section)} <select name="cross_section" aria-label="narrow duct cross-section"><option value="slit">${esc(VW.slit)}</option><option value="circle">${esc(VW.circle)}</option></select></label>`+
+   `<label>${esc(VW.duct_radius)} / ${esc(VW.duct_gap)} <input name="size" value="20 um" spellcheck="false" aria-label="narrow duct size"></label>`+
+   `<label>${esc(VW.ambient_temperature)} <input name="ambient" value="293.15 K" spellcheck="false" aria-label="narrow duct ambient temperature"></label><button type="submit">Add narrow duct</button></fieldset></form>`;
+  const tractionForm=()=>`<form class="m3-heat-add" data-m3-wave-traction><label>${esc(VW.traction)} on <input name="name" value="x1" spellcheck="false" aria-label="traction boundary name"></label>`+
+   `<label>of <input name="value" value="0 MPa, -1 MPa, 0 MPa" spellcheck="false" aria-label="traction x, y, z"></label><button type="submit">Add traction</button></form>`;
   const potentialForm=()=>`<form class="m3-heat-add" data-m3-wave-potential><label>${esc(VW.electric_potential)} on <input name="name" value="z1" spellcheck="false" aria-label="electrode boundary name"></label>`+
    `<label>of <input name="value" value="1 V" spellcheck="false" aria-label="electrode voltage"></label><button type="submit">Add voltage</button></form>`;
   if(selection==='wave'){
@@ -665,12 +683,21 @@ export function createModel3dView(ctx){
     heatField('wflt','floating',VW.floating_electrodes,list(e.floating_electrodes))+supportForm();
    else if(t===PIEZO_HARMONIC)body=freq()+heatField('wo','order',`${VW.element_order} (1 or 2)`,String(e.element_order??''))+potentialForm()+
     heatField('wflt','floating',VW.floating_electrodes,list(e.floating_electrodes))+supportForm();
-   else if(t===PRESSURE)body=freq()+condForm([['outward_normal_velocity',`${VW.normal_velocity} (m/s, mm/s)`],['prescribed_acoustic_pressure',`${VW.prescribed_pressure} (Pa)`],['specific_acoustic_impedance',`${VW.impedance} (Pa s/m)`]]);
+   else if(t===TOPOLOGY)body=heatField('wtv','volume_fraction',`${VW.volume_fraction} (0 to 1)`,String(e.volume_fraction??''))+   // R12
+    heatField('wtv','filter_radius',VW.filter_radius,e.filter_radius??'')+heatField('wbf','body',`${VW.body_force} (x, y, z)`,(e.body_force_density||[]).join(', '))+
+    supportForm(['fixed'])+tractionForm()+
+    ['penalization_exponent','minimum_stiffness_ratio','move_limit','relative_tolerance','iteration_limit'].map(k=>heatField('wtv',k,TOPOLOGY_WORDS[k],String(e[k]??''))).join('');
+   else if(t===PRESSURE)body=freq()+narrowForm()+condForm([['outward_normal_velocity',`${VW.normal_velocity} (m/s, mm/s)`],['prescribed_acoustic_pressure',`${VW.prescribed_pressure} (Pa)`],['specific_acoustic_impedance',`${VW.impedance} (Pa s/m)`]]);
    else body=heatField('wmc','count',`${VW.mode_count} (1 to 100)`,String(e.mode_count??''))+condForm([['prescribed_acoustic_pressure',`${VW.prescribed_pressure} (0 Pa)`]]);
    return `<h3>${esc(waveKindName(t))}</h3><p class="muted">${esc(WAVE_WHAT[t])}${isComplexKind(t)?` ${esc(VW.convention)}`:''}</p>`+refusedLine+body+
     `<div class="m3-actions"><button type="button" data-m3-wave="remove">Remove ${esc(waveKindName(t))}</button></div>`;
   }
   if(selection==='wave:frequency')return `<h3>${esc(t===PRESSURE||t===PIEZO_HARMONIC?VW.frequencies:VW.frequency)}</h3>`+refusedLine+freq();
+  if(selection==='wave:volume_fraction'||selection==='wave:filter_radius'){const k=selection.slice(5);   // R12
+   return `<h3>${esc(TOPOLOGY_WORDS[k])}</h3>`+refusedLine+heatField('wtv',k,TOPOLOGY_WORDS[k],String(e[k]??''));}
+  if(selection==='wave:body_force_density')return `<h3>${esc(VW.body_force)}</h3>`+refusedLine+heatField('wbf','body',`${VW.body_force} (x, y, z)`,(e.body_force_density||[]).join(', '));
+  if(selection==='wave:optimizer')return `<h3>${esc(VW.optimizer)}</h3>`+refusedLine+
+   ['penalization_exponent','minimum_stiffness_ratio','move_limit','relative_tolerance','iteration_limit'].map(k=>heatField('wtv',k,TOPOLOGY_WORDS[k],String(e[k]??''))).join('');
   if(selection==='wave:ground_electrodes')return `<h3>${esc(VW.ground_electrodes)}</h3>`+refusedLine+heatField('wgnd','ground',VW.ground_electrodes,list(e.ground_electrodes));   // M2
   if(selection==='wave:terminal_electrode')return `<h3>${esc(VW.terminal_electrode)}</h3>`+refusedLine+heatField('wterm','terminal',VW.terminal_electrode,e.terminal_electrode??'');
   if(selection==='wave:floating_electrodes')return `<h3>${esc(VW.floating_electrodes)}</h3>`+refusedLine+heatField('wflt','floating',VW.floating_electrodes,list(e.floating_electrodes));
@@ -687,6 +714,8 @@ export function createModel3dView(ctx){
       (bh&&bh.type==='table'?`<p class="muted">${esc(n)}: ${esc(VW.bh_table)}</p>`:heatField('wbh',`${n}:mu`,`${n}, ${VW.initial_permeability}`,String(bh?.initial_relative_permeability??''))+
        heatField('wbh',`${n}:bs`,`${n}, ${VW.saturation}`,bh?.saturation_flux_density??''));}):
     t===EDDY?names.map(n=>['electrical_conductivity','relative_permeability'].map(k=>heatField('wmat',`${n}:${k}`,`${n}, ${k==='electrical_conductivity'?'σ':'μr'}`,String(mat(n)[k]??''))).join('')):
+    t===TOPOLOGY?[`<p class="muted">${esc(VW.solid_kept)}: ${names.map(n=>`${esc(n)} E ${esc(String(mat(n).youngs_modulus??'—'))}, ν ${esc(String(mat(n).poisson_ratio??'—'))}`).join(' · ')}</p>`]:   // R12
+    t===PRESSURE&&e.narrow_ducts?names.map(n=>['speed_of_sound','mass_density','dynamic_viscosity','thermal_conductivity','specific_heat_capacity'].map(k=>heatField('wmat',`${n}:${k}`,`${n}, ${({speed_of_sound:'c',mass_density:'ρ',dynamic_viscosity:'η',thermal_conductivity:'κ',specific_heat_capacity:'c_p'})[k]}`,String(mat(n)[k]??''))).join('')):
     t===PIEZO_MODES||t===PIEZO_HARMONIC?names.map(n=>heatField('wmat',`${n}:mass_density`,`${n}, ρ`,String(mat(n).mass_density??''))+`<p class="muted">${esc(n)}: ${esc(VW.tensors)}</p>`):
     t===INDUCTION?names.map(n=>['electrical_conductivity','relative_permeability','thermal_conductivity'].map(k=>heatField('wmat',`${n}:${k}`,`${n}, ${({electrical_conductivity:'σ',relative_permeability:'μr',thermal_conductivity:'k'})[k]}`,String(mat(n)[k]??''))).join('')):
     names.map(n=>['speed_of_sound','mass_density'].map(k=>heatField('wmat',`${n}:${k}`,`${n}, ${k==='speed_of_sound'?'c':'ρ'}`,String(mat(n)[k]??''))).join(''));
@@ -703,6 +732,14 @@ export function createModel3dView(ctx){
    return `<h3>${esc(VW.conductor)} ${esc(m[1])}</h3>`+refusedLine+
     [['region',VW.region,c.region],['terminals',VW.terminals,(c.terminals||[]).join(', ')],['current',VW.current,c.current]].map(([k,l,v])=>heatField('wcond',`${m[1]}:${k}`,l,v??'')).join('')+
     `<div class="m3-actions"><button type="button" data-m3-wave-unconductor="${esc(m[1])}">Delete</button></div>`;}
+  m=/^wave:narrow:(.+)$/.exec(selection);   // R12
+  if(m&&e.narrow_ducts?.[m[1]]){const d=e.narrow_ducts[m[1]];
+   return `<h3>${esc(VW.narrow_duct)}</h3><p>In <code>${esc(m[1])}</code>: ${esc(VW[d.cross_section]??d.cross_section)}.</p>`+refusedLine+
+    heatField('wnd',`${m[1]}:size`,d.cross_section==='circle'?VW.duct_radius:VW.duct_gap,d.radius??d.gap??'')+heatField('wnd',`${m[1]}:ambient_temperature`,VW.ambient_temperature,d.ambient_temperature)+
+    `<div class="m3-actions"><button type="button" data-m3-wave-unnarrow="${esc(m[1])}">Delete</button></div>`;}
+  m=/^wave:traction:(.+)$/.exec(selection);
+  if(m&&e.traction?.[m[1]])return `<h3>${esc(VW.traction)}</h3><p>On <code>${esc(m[1])}</code>.</p>`+refusedLine+heatField('wtr',m[1],`${VW.traction} (x, y, z)`,e.traction[m[1]].join(', '))+
+   `<div class="m3-actions"><button type="button" data-m3-wave-untraction="${esc(m[1])}">Delete</button></div>`;
   m=/^wave:support:(.+)$/.exec(selection);
   if(m&&e.supports?.[m[1]]!==undefined)return `<h3>${esc(VW.support)}</h3><p>On <code>${esc(m[1])}</code>.</p>`+refusedLine+heatField('wsup',m[1],`${VW.support} (fixed or roller)`,e.supports[m[1]])+
    `<div class="m3-actions"><button type="button" data-m3-wave-unsupport="${esc(m[1])}">Delete</button></div>`;
@@ -913,6 +950,8 @@ export function createModel3dView(ctx){
      kind==='wbh'?setBhModel(doc,key.split(':')[0],bhPair(key,input.value)):kind==='wsup'?setPiezoSupport(doc,key,input.value):
      kind==='wgnd'?setGroundElectrodes(doc,input.value):kind==='wterm'?setTerminalElectrode(doc,input.value):kind==='wflt'?setFloatingElectrodes(doc,input.value):
      kind==='wpot'?setElectrodePotential(doc,key,input.value):
+     kind==='wnd'?setNarrowDuct(doc,key.split(':')[0],narrowValues(key,input.value)):kind==='wtr'?setTopologyTraction(doc,key,input.value):   // R12
+     kind==='wbf'?setTopologyBodyForce(doc,input.value):kind==='wtv'?setTopologyValue(doc,key,input.value):
      kind==='wbc'?setCondition(doc,key.split(':')[0],key.slice(key.indexOf(':')+1),input.value):
      kind==='wcv'?setConvection(doc,key.split(':')[0],...convectionPair(key,input.value)):
      kind==='sfree'?setStressFree(doc,input.value):setConductivity(doc,key,input.value);
@@ -1057,8 +1096,15 @@ export function createModel3dView(ctx){
   const wavePotential=host.querySelector('[data-m3-wave-potential]');
   if(wavePotential)wavePotential.onsubmit=e=>{e.preventDefault();const el=wavePotential.elements,name=el.name.value.trim();
    waveEdit(()=>setElectrodePotential(doc,name,el.value.value),`wave:potential:${name}`);};
+  const waveNarrow=host.querySelector('[data-m3-wave-narrow]');   // R12
+  if(waveNarrow)waveNarrow.onsubmit=e=>{e.preventDefault();const el=waveNarrow.elements,name=el.region.value.trim();
+   waveEdit(()=>setNarrowDuct(doc,name,{cross_section:el.cross_section.value,size:el.size.value,ambient_temperature:el.ambient.value}),`wave:narrow:${name}`);};
+  const waveTraction=host.querySelector('[data-m3-wave-traction]');
+  if(waveTraction)waveTraction.onsubmit=e=>{e.preventDefault();const el=waveTraction.elements,name=el.name.value.trim();
+   waveEdit(()=>setTopologyTraction(doc,name,el.value.value),`wave:traction:${name}`);};
   for(const [attr,fn,what] of [['m3WaveUnconductor',removeConductor,VW.conductor],['m3WaveUnsupport',(d,k)=>setPiezoSupport(d,k,''),VW.support],
-   ['m3WaveUnpotential',(d,k)=>setElectrodePotential(d,k,''),VW.electric_potential]])
+   ['m3WaveUnpotential',(d,k)=>setElectrodePotential(d,k,''),VW.electric_potential],['m3WaveUnnarrow',removeNarrowDuct,VW.narrow_duct],
+   ['m3WaveUntraction',(d,k)=>setTopologyTraction(d,k,''),VW.traction]])
    host.querySelectorAll(`[data-${attr.replace(/[A-Z]/g,c=>'-'+c.toLowerCase())}]`).forEach(b=>b.onclick=()=>{const key=b.dataset[attr];
     commit(fn(doc,key));selection='wave';lastNotice={text:`${what} ${key} deleted; Undo restores it.`,undo:true};ctx.render();});
   host.querySelectorAll('[data-m3-wave-uncoil]').forEach(b=>b.onclick=()=>{const key=b.dataset.m3WaveUncoil;
