@@ -295,7 +295,7 @@
   "gap": {"dimension": {"L": 1}, "unit": "m", "menu": ["pm", "nm", "Angstrom", "um", "mm", "cm", "m", "km", "in", "mil"], "kind": "ordinary", "rank": ["scalar"], "domain": {"min": "0"}, "band": null, "places": ["api", "result"], "description": {"en": "Gap: the clearance between two surfaces (0 when they touch).", "ko": "간격: 두 면 사이의 틈(맞닿으면 0)."}},
   "separation": {"dimension": {"L": 1}, "unit": "m", "menu": ["pm", "nm", "Angstrom", "um", "mm", "cm", "m", "km", "in", "mil"], "kind": "ordinary", "rank": ["scalar"], "domain": {"min_exclusive": "0"}, "band": null, "places": ["api"], "description": {"en": "Separation: the distance between two parallel planes, or from an axis to a plane.", "ko": "떨어진 거리: 평행한 두 평면 사이, 또는 축에서 평면까지의 거리."}},
   "offset": {"dimension": {"L": 1}, "unit": "m", "menu": ["pm", "nm", "Angstrom", "um", "mm", "cm", "m", "km", "in", "mil"], "kind": "ordinary", "rank": ["scalar"], "domain": null, "band": null, "places": ["api"], "description": {"en": "Offset: a signed lateral shift or position along a line, or the distance between two centres.", "ko": "어긋남: 선을 따른 부호 있는 옆 이동이나 위치, 또는 두 중심 사이 거리."}},
-  "arc_angle": {"dimension": {}, "unit": "rad", "menu": ["deg", "rad"], "kind": "ordinary", "rank": ["scalar"], "domain": {"min": "0", "max": "360 deg"}, "band": null, "places": ["api"], "description": {"en": "Arc angle: the angle an arc subtends at its centre, or an angular position on a circle.", "ko": "호의 각: 호가 중심에서 이루는 각, 또는 원 위의 각 위치."}},
+  "arc_angle": {"dimension": {}, "unit": "rad", "menu": ["deg", "rad"], "kind": "ordinary", "rank": ["scalar"], "domain": {"min": "0", "max": "360 deg"}, "band": null, "places": ["document", "api"], "description": {"en": "Arc angle: the angle an arc subtends at its centre, or an angular position on a circle.", "ko": "호의 각: 호가 중심에서 이루는 각, 또는 원 위의 각 위치."}},
   "included_angle": {"dimension": {}, "unit": "rad", "menu": ["deg", "rad"], "kind": "ordinary", "rank": ["scalar"], "domain": {"min_exclusive": "0", "max_exclusive": "180 deg"}, "band": null, "places": ["api"], "description": {"en": "Included angle between two plates with a common edge.", "ko": "공통 모서리를 가진 두 판 사이의 끼인각."}},
   "second_moment_of_area": {"dimension": {"L": 4}, "unit": "m^4", "menu": ["mm^4", "cm^4", "m^4"], "kind": "ordinary", "rank": ["scalar"], "domain": {"min_exclusive": "0"}, "band": null, "places": ["api"], "description": {"en": "Second moment of area of a cross-section about its bending axis.", "ko": "굽힘축에 대한 단면 2차 모멘트."}},
   "cross_section_area": {"dimension": {"L": 2}, "unit": "m^2", "menu": ["mm^2", "cm^2", "m^2"], "kind": "ordinary", "rank": ["scalar"], "domain": {"min_exclusive": "0"}, "band": null, "places": ["api"], "description": {"en": "Area of a member cross-section.", "ko": "부재 단면의 면적."}},
@@ -315,7 +315,7 @@
   "wall_shear_stress": {"dimension": {"M": 1, "L": -1, "T": -2}, "unit": "Pa", "menu": ["Pa"], "kind": "ordinary", "rank": ["scalar"], "domain": null, "band": null, "places": ["result"], "description": {"en": "Wall shear stress: the tangential force per area that the fluid exerts on a wall (the drag on the wall), signed along the stated direction (output).", "ko": "벽 전단 응력: 유체가 벽에 주는 단위 면적당 접선 힘(벽이 받는 끌림), 밝힌 방향으로 부호(출력)."}},
   "pressure_gradient": {"dimension": {"M": 1, "L": -2, "T": -2}, "unit": "Pa/m", "menu": ["Pa/m"], "kind": "ordinary", "rank": ["scalar"], "domain": null, "band": null, "places": ["api"], "description": {"en": "Pressure drop per length along a duct, G = -dp/dx (positive drives flow forward).", "ko": "관로를 따른 길이당 압력 강하 G = -dp/dx(양수면 앞으로 흐름)."}},
   "wall_velocity": {"dimension": {"L": 1, "T": -1}, "unit": "m/s", "menu": ["mm/s", "m/s"], "kind": "ordinary", "rank": ["scalar"], "domain": null, "band": null, "places": ["api"], "description": {"en": "Tangential speed of a moving wall, signed along the stated direction.", "ko": "움직이는 벽의 접선 속력, 밝힌 방향으로 부호."}},
-  "angular_velocity": {"dimension": {"T": -1}, "unit": "rad/s", "menu": ["rad/s"], "kind": "ordinary", "rank": ["scalar"], "domain": null, "band": null, "places": ["api"], "description": {"en": "Angular velocity of a rotating body, counterclockwise positive.", "ko": "회전체의 각속도, 반시계 방향이 양수."}},
+  "angular_velocity": {"dimension": {"T": -1}, "unit": "rad/s", "menu": ["deg/s", "rad/s"], "kind": "ordinary", "rank": ["scalar"], "domain": null, "band": null, "places": ["document", "api"], "description": {"en": "Angular velocity of a rotating body, counterclockwise positive.", "ko": "회전체의 각속도, 반시계 방향이 양수."}},
   "characteristic_velocity": {"dimension": {"L": 1, "T": -1}, "unit": "m/s", "menu": ["mm/s", "m/s"], "kind": "ordinary", "rank": ["scalar"], "domain": {"min_exclusive": "0"}, "band": null, "places": ["api"], "description": {"en": "Velocity scale of a flow (as in the Reynolds number rho U L/mu).", "ko": "유동의 속도 척도(레이놀즈 수 rho U L/mu의 U)."}},
   "moment_per_depth": {"dimension": {"M": 1, "L": 1, "T": -2}, "unit": "N", "menu": ["N"], "kind": "ordinary", "rank": ["vector"], "domain": null, "band": null, "places": ["result"], "description": {"en": "Moment per metre of depth of a planar solve, N m/m (output).", "ko": "평면 풀이의 깊이 1 m당 모멘트, N m/m(출력)."}},
   "deflection": {"dimension": {"L": 1}, "unit": "m", "menu": ["pm", "nm", "um", "mm", "m", "in", "mil"], "kind": "ordinary", "rank": ["scalar"], "domain": null, "band": null, "places": ["result"], "description": {"en": "Transverse deflection w of a plate mid-surface, along +z (output).", "ko": "판 중립면의 면외 처짐 w, +z 방향(출력)."}},
@@ -589,7 +589,7 @@
    "rank": ["scalar"],
    "domain": null,
    "band": null,
-   "places": ["api", "result"],
+   "places": ["document", "api", "result"],
    "description": {"en": "Angle of a machine's rotor, counter-clockwise from its reference position.", "ko": "기계 회전자의 각도, 기준 위치에서 반시계 방향."}
   },
   "incidence_angle": {
@@ -2075,6 +2075,28 @@
    "band": null,
    "places": ["result"],
    "description": {"en": "Magnetostatic coenergy per metre of depth (output).", "ko": "깊이 1 m당 정자기 공에너지(출력)."}
+  },
+  "torque": {
+   "dimension": {"M": 1, "L": 2, "T": -2},
+   "unit": "N m",
+   "menu": ["N mm", "N m"],
+   "kind": "ordinary",
+   "rank": ["scalar"],
+   "domain": null,
+   "band": null,
+   "places": ["result"],
+   "description": {"en": "Torque on a machine's rotor about its axis, counter-clockwise positive (output).", "ko": "기계 회전자에 그 축에 대해 걸리는 토크, 반시계 방향이 양수(출력)."}
+  },
+  "induced_voltage": {
+   "dimension": {"M": 1, "L": 2, "T": -3, "I": -1},
+   "unit": "V",
+   "menu": ["mV", "V"],
+   "kind": "ordinary",
+   "rank": ["scalar"],
+   "domain": null,
+   "band": null,
+   "places": ["result"],
+   "description": {"en": "Voltage a changing flux linkage induces in a winding, d lambda/dt (output).", "ko": "쇄교 자속의 변화가 권선에 유도하는 전압, d lambda/dt(출력)."}
   },
   "flux_linkage": {
    "dimension": {"M": 1, "L": 2, "T": -2, "I": -1},

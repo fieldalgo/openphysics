@@ -1,0 +1,134 @@
+{
+  "openphysics": "0.3",
+  "name": "A 12-slot 8-pole surface-magnet machine: cogging torque over one period",
+  "geometry": {
+    "machine": {
+      "version": 1,
+      "length_unit": "mm",
+      "angular_divisions": 192,
+      "axial_length": "50 mm",
+      "rotor": {
+        "layers": [
+          {
+            "name": "rotor_iron",
+            "outer_radius": 20,
+            "radial_divisions": 4,
+            "material": "iron"
+          },
+          {
+            "name": "magnets",
+            "outer_radius": 24,
+            "radial_divisions": 2,
+            "material": "air",
+            "remainder": "interpole",
+            "sectors": [
+              {
+                "name": "pole",
+                "centre": "0 deg",
+                "width": "37.5 deg",
+                "material": "ndfeb",
+                "repeat": {
+                  "count": 8,
+                  "step": "45 deg",
+                  "alternate": true
+                }
+              }
+            ]
+          },
+          {
+            "name": "rotor_gap",
+            "outer_radius": 25,
+            "radial_divisions": 1,
+            "material": "air"
+          }
+        ]
+      },
+      "stator": {
+        "inner_radius": 25,
+        "layers": [
+          {
+            "name": "stator_gap",
+            "outer_radius": 26,
+            "radial_divisions": 1,
+            "material": "air"
+          },
+          {
+            "name": "slots",
+            "outer_radius": 34,
+            "radial_divisions": 4,
+            "material": "iron",
+            "remainder": "teeth",
+            "sectors": [
+              {
+                "name": "slot",
+                "centre": "15 deg",
+                "width": "11.25 deg",
+                "material": "air",
+                "repeat": {
+                  "count": 12,
+                  "step": "30 deg"
+                }
+              }
+            ]
+          },
+          {
+            "name": "yoke",
+            "outer_radius": 40,
+            "radial_divisions": 2,
+            "material": "iron"
+          }
+        ]
+      }
+    }
+  },
+  "materials": {
+    "iron": {
+      "relative_permeability": 1000
+    },
+    "ndfeb": {
+      "relative_permeability": 1.05
+    },
+    "air": {
+      "relative_permeability": 1
+    }
+  },
+  "physics": {
+    "machine": {
+      "type": "em.rotating_machine_static2d",
+      "permanent_magnets": {
+        "pole": {
+          "remanent_flux_density": "1.2 T",
+          "pattern": "radial"
+        }
+      },
+      "rotor_angles": {
+        "unit": "deg",
+        "values": [
+          0.0,
+          1.875,
+          3.75,
+          5.625,
+          7.5,
+          9.375,
+          11.25,
+          13.125,
+          15.0
+        ]
+      },
+      "torque_band": [
+        "24 mm",
+        "26 mm"
+      ],
+      "prescribed_magnetic_vector_potential": {
+        "outer": "0 Wb/m"
+      }
+    }
+  },
+  "study": {
+    "type": "single"
+  },
+  "results": {
+    "save_fields": true,
+    "plots": false
+  }
+}
