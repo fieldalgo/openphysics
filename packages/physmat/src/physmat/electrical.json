@@ -274,13 +274,87 @@
      "terms_read": "Page notice 'Copyright (c) 2026 ... All Rights Reserved'; no clause forbids quoting its values."
     }
    }
+  },
+  {
+   "name": "stainless_steel_304_electrical",
+   "class": "M",
+   "description": "Austenitic stainless steel AISI 304 (1.4301); electrical conductivity at 20 C.",
+   "remarks": "A producer's data sheet (ATI) was not used: its site terms restrict copying its content.",
+   "properties": {
+    "electrical_conductivity": {
+     "value": 1394700.139470014,
+     "unit": "S/m",
+     "printed_quantity": "electrical resistivity",
+     "printed": "7.17",
+     "source_unit": "1e-7 Ohm m",
+     "scale": "1/10000000",
+     "conversion": "reciprocal",
+     "condition": "20 C; one sample of AISI 304; the report states the tabulated resistivity is in error by not more than 0.5 %",
+     "source": "Flynn, D.R., 'Thermal Conductivity and Electrical Resistivity of a Sample of AISI Type 304 Stainless Steel', NBS Report 9869 (1968), doi:10.6028/NBS.RPT.9869",
+     "url": "https://nvlpubs.nist.gov/nistpubs/Legacy/RPT/nbsreport9869.pdf",
+     "where": "report p. 12, table of smoothed values, 20 C row",
+     "stated_relative_uncertainty": null,
+     "second": {
+      "printed_quantity": "electrical resistivity",
+      "printed": "0.73",
+      "source_unit": "Ohm mm^2/m",
+      "scale": "1/1000000",
+      "conversion": "reciprocal",
+      "condition": "20 C; typical",
+      "source": "Swiss Steel Group, '1.4301' stainless steel data sheet",
+      "url": "https://www.swisssteel-group.com/content-media/documents/Data-Sheets/Stainless-Steel/Datenblatt_4301_UK.pdf",
+      "terms_read": "No terms notice on the sheet; the site's legal pages could not be reached (HTTP 403)."
+     },
+     "independence": "A government laboratory's measurement of one sample vs a producer's typical value.",
+     "how_obtained": "Read on the 300 dpi page image and checked against an independent tesseract pass; they agree. The report prints 7.17 (x 1e-7 Ohm m) at 20 C; sigma = 1/(7.17e-7 Ohm m), exact.",
+     "redistribution": "Work of NBS employees (17 U.S.C. 105), not under copyright in the United States; cited.",
+     "terms_read": "The report carries a notice that it is approved for public release by the director of NIST."
+    }
+   }
+  },
+  {
+   "name": "ti6al4v_electrical",
+   "class": "M",
+   "description": "Titanium alloy Ti-6Al-4V (grade 5); electrical conductivity at 20 C.",
+   "remarks": "A producer's data sheet (TIMET) was not used: its site terms restrict copying its content. The second source states no temperature.",
+   "properties": {
+    "electrical_conductivity": {
+     "value": 584795.3216374269,
+     "unit": "S/m",
+     "printed_quantity": "electrical resistivity",
+     "printed": "171",
+     "source_unit": "microhm cm",
+     "scale": "1/100000000",
+     "conversion": "reciprocal",
+     "condition": "20 C; typical",
+     "source": "Muraca, R.F. & Whittick, J.S., 'Materials Data Handbook: Titanium 6Al-4V', NASA-CR-123775 (1972), Western Applied Research & Development for NASA Marshall Space Flight Center",
+     "url": "https://ntrs.nasa.gov/citations/19720022814",
+     "where": "PDF p. 5, Typical Physical Properties",
+     "stated_relative_uncertainty": null,
+     "second": {
+      "printed_quantity": "electrical resistivity",
+      "printed": "0.000178",
+      "source_unit": "Ohm cm",
+      "scale": "1/100",
+      "conversion": "reciprocal",
+      "condition": "temperature not stated; solution treated and aged",
+      "source": "Aerospace Specification Metals (ASM), 'Titanium Ti-6Al-4V (Grade 5), STA' data sheet",
+      "url": "https://www.aerospacemetals.com/wp-content/uploads/2023/07/Titanium-Ti-6Al-4V-Grade-5-STA-Data-Sheet.pdf",
+      "terms_read": "No terms notice on the sheet; the site prints only 'Copyright 2023 (c) Aerospace Specification Metals'; no reuse clause found."
+     },
+     "independence": "A NASA materials handbook vs a distributor's sheet; neither names its underlying measurement, so they may share it: possibly not independent.",
+     "how_obtained": "Read on the 200 dpi page image and checked against an independent tesseract pass; they agree. The handbook prints 171 microhms-cm at 20 C; sigma = 1/(171e-8 Ohm m), exact.",
+     "redistribution": "NASA contractor report; the NASA Technical Reports Server marks it public with government public use permitted; one value quoted with citation.",
+     "terms_read": "NTRS record: distribution PUBLIC, 'GOV_PUBLIC_USE_PERMITTED'."
+    }
+   }
   }
  ],
  "not_entered": [
   {
    "name": "fused_silica_electrical",
    "property": "relative_permittivity",
-   "reason": "source terms restrict copying; held for decision",
+   "reason": "source terms restrict copying; not used (owner decision 2026-12-21)",
    "unit": "-",
    "value": null,
    "second_value": null,
@@ -290,7 +364,7 @@
   {
    "name": "aluminum_nitride_electrical",
    "property": "relative_permittivity",
-   "reason": "source terms restrict copying; held for decision",
+   "reason": "source terms restrict copying; not used (owner decision 2026-12-21)",
    "unit": "-",
    "value": 8.5,
    "second_value": null,
@@ -300,30 +374,12 @@
   {
    "name": "alumina_96_electrical",
    "property": "relative_permittivity",
-   "reason": "source terms restrict copying; held for decision",
+   "reason": "source terms restrict copying; not used (owner decision 2026-12-21)",
    "unit": "-",
    "value": 9.4,
    "second_value": null,
    "frequency_hz": "1000000",
    "note": "Kyocera Corporation, 'Characteristic Table of Fine Ceramics' (fine ceramics material catalog), material.pdf (1 MHz; JIS C 2141; AO476O (A476), Al2O3 content 96 %): 9.4 -; MARUWA Co., Ltd., 'Alumina Substrates (ceramic substrates)' product page, property table (1 MHz; HA-96-2 (96 % alumina substrate)). Numbers from a held source are not copied here. MARUWA site terms: 'An unauthorized copy or use of the contents is prohibited'."
-  },
-  {
-   "name": "ti6al4v_electrical",
-   "property": "electrical_conductivity",
-   "reason": "source terms restrict copying; held for decision",
-   "unit": "S/m",
-   "value": null,
-   "second_value": 561797.7528089888,
-   "note": "TIMET, 'TIMETAL 6-4' data sheet (0 C (32 F); typical); ASM Aerospace Specialty Metals, 'Titanium Ti-6Al-4V (Grade 5), STA' data sheet (temperature not stated; solution treated and aged): 561798 S/m. Numbers from a held source are not copied here. TIMET site terms: 'You must not reproduce, distribute ... any of the material on our Site'."
-  },
-  {
-   "name": "stainless_steel_304_electrical",
-   "property": "electrical_conductivity",
-   "reason": "source terms restrict copying; held for decision",
-   "unit": "S/m",
-   "value": null,
-   "second_value": 1369863.01369863,
-   "note": "ATI, 'ATI 302/304/304L/305 Stainless Steel' technical data sheet (20 C; typical); Swiss Steel Group, '1.4301' stainless steel data sheet (20 C; typical): 1.36986e+06 S/m. Numbers from a held source are not copied here. ATI site terms: 'Any reproduction, retransmission, distribution ... is prohibited'; content for personal noncommercial use."
   },
   {
    "name": "nickel_electrical",

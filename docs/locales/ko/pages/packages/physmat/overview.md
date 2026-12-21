@@ -393,15 +393,17 @@ physmat.material("tungsten_vs_temperature").property("electrical_conductivity", 
 | `tungsten_electrical` | 1.894×10⁷ | Desai, Chu, James & Ho 1984, Table 5, 293 K | WebElements: 2.25 % |
 | `molybdenum_electrical` | 1.873×10⁷ | Desai, Chu, James & Ho 1984, Table 3, 293 K | WebElements: 2.95 % |
 | `brass_c26000_electrical` | 1.624×10⁷ | Copper Development Association, 20 °C에서 28 %IACS | Wieland M30, 16 MS/m: 1.49 % (독립이 아닐 수 있음) |
+| `stainless_steel_304_electrical` | 1.395×10⁶ | Flynn, NBS Report 9869 (1968), AISI 304 시편 하나, 20 °C, ±0.5 % | Swiss Steel 1.4301 자료표, 20 °C: 1.80 % |
+| `ti6al4v_electrical` | 5.848×10⁵ | NASA-CR-123775 재료 자료 핸드북(1972), 20 °C | Aerospace Specification Metals 자료표, 온도 밝히지 않음: 4.01 % (독립이 아닐 수 있음) |
 
 WebElements는 값마다 출처를 밝히지 않으므로, 평가 자료와 같은 측정에 기댈 수 있습니다. 교차 검증 문구가 이를
 밝힙니다.
 
 **한계: 들어가지 않은 값.** 각 값은 `electrical.json`의 `not_entered`에 사유와 함께 남습니다.
 
-- **출처 이용 약관이 복제를 제한함(보류):** 스테인리스강 304와 Ti-6Al-4V의 σ, 96 % 알루미나·질화알루미늄·용융
-  실리카의 1 MHz ε_r. 각 값의 출처 하나가 이용 약관으로 내용 복제를 제한합니다. 그런 출처의 수치는 physmat에
-  복사하지 않고, 다른 출처의 값만 남깁니다.
+- **출처 이용 약관이 복제를 제한함(쓰지 않음):** 96 % 알루미나·질화알루미늄·용융 실리카의 1 MHz ε_r. 각 값의
+  출처 하나가 이용 약관으로 내용 복제를 제한합니다. 그런 출처의 수치는 physmat에 복사하지 않고, 다른 출처의 값만
+  남깁니다. 스테인리스강 304와 Ti-6Al-4V는 그런 약관의 제조사 자료표 대신 NBS와 NASA 보고서를 썼습니다.
 - **기본 평가 자료를 찾지 못함:** 니켈과 주석(웹 모음 자료만 있음).
 - **차이가 허용오차의 두 배를 넘음:** SAC305 솔더, 두 제조사 자료표 사이 23.9 %, 기준 2 × 10 %.
 - **손실 탄젠트:**
@@ -490,7 +492,9 @@ NIST·NBS 저작물(17 U.S.C. 105), JPCRD 논문, WebElements, 제조사 데이�
 `thermomechanical.json`의 각 값 `redistribution` 칸에 읽은 문구를 기록합니다.
 
 전기 레코드는 하나의 값(사실)을 인용·쪽·표와 함께 인용합니다. 출처는 Matula(1979)와 Desai 등(1984)의 JPCRD
-평가 자료, 그리고 WebElements, Copper Development Association, Wieland의 페이지와 자료표입니다. 텅스텐
+평가 자료, NBS Report 9869(미국 정부 저작물), NASA-CR-123775(NASA Technical Reports Server가 공공 이용 허용으로
+표시), 그리고 WebElements, Copper Development Association, Wieland, Swiss Steel, Aerospace Specification Metals의
+페이지와 자료표입니다. 텅스텐
 전도도 표는 Desai, Chu, James, Ho, *J. Phys. Chem. Ref. Data* **13**, 1069 (1984), Table 5, p. 1094의 보정 비저항
 점을 인용합니다. 이 글은 © the U.S. Secretary of Commerce on behalf of the United States이며, 저작권은 American
 Institute of Physics와 American Chemical Society에 양도되었습니다. 들어간 범위의 고체 점만 복사하고 그림과 글은
