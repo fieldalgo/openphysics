@@ -175,7 +175,30 @@ def annulus_mesh(r_inner: float, r_outer: float, n_r: int, n_theta: int) -> Mesh
     return Mesh(nodes, np.array(tris), boundary, boundary_edges)
 
 
-def disk_mesh(r_layers, n_r, n_theta: int, region_names=None) -> Mesh:
+def _diagonals(diagonals, n_theta):
+    if not isinstance(diagonals, str) or diagonals not in ("uniform", "alternating"):
+        raise ValueError(f"diagonals must be 'uniform' or 'alternating', not {diagonals!r}")
+    if diagonals == "alternating" and n_theta % 2:
+        raise ValueError("diagonals='alternating' needs an even n_theta, so that the pattern closes around the circle")
+    return diagonals == "alternating"
+
+
+def _split_quads(n00, n01, n10, n11, alternating):
+    """(K, n_theta, 2, 3) triangles of K rings of quadrilaterals (inner ring n00 -> n01, outer ring n10 -> n11).
+
+    Uniform: every quadrilateral is cut along n00-n11. Alternating: the quadrilateral of ring k and sector j takes the
+    other diagonal, n01-n10, when k + j is odd (a checkerboard)."""
+    tris = np.stack([np.stack([n00, n01, n11], axis=-1),
+                     np.stack([n00, n11, n10], axis=-1)], axis=2)
+    if alternating:
+        k, j = np.indices(n00.shape)
+        odd = (k + j) % 2 == 1
+        tris[odd, 0] = np.stack([n00, n01, n10], axis=-1)[odd]
+        tris[odd, 1] = np.stack([n01, n11, n10], axis=-1)[odd]
+    return tris
+
+
+def disk_mesh(r_layers, n_r, n_theta: int, region_names=None, diagonals="uniform") -> Mesh:
     """Structured triangulation of a disk built from concentric material layers.
 
     r_layers: increasing outer radii of the layers, e.g. (a, R) for a fibre core
@@ -197,6 +220,13 @@ def disk_mesh(r_layers, n_r, n_theta: int, region_names=None) -> Mesh:
 
     Boundary tag: 'outer'. Regions are the layers, named 'layer0', 'layer1', ...
     unless region_names is given.
+
+    diagonals: 'uniform' (the default) cuts every quadrilateral along the same
+    diagonal, so the mesh is chiral: its mirror image is the other-diagonal
+    mesh. 'alternating' (even n_theta only) alternates the diagonal in a
+    checkerboard of ring and sector; the mesh is then mapped onto itself by the
+    reflection about every node line theta = 2 pi j / n_theta. The centre fan
+    is the same in both. Same nodes, boundaries and regions either way.
     """
     r_layers = np.atleast_1d(np.asarray(r_layers, dtype=float))
     n_r = np.broadcast_to(np.atleast_1d(np.asarray(n_r, dtype=int)),
@@ -205,6 +235,7 @@ def disk_mesh(r_layers, n_r, n_theta: int, region_names=None) -> Mesh:
         raise ValueError("r_layers must be strictly increasing and positive")
     if n_theta < 3:
         raise ValueError("n_theta must be at least 3")
+    alternating = _diagonals(diagonals, n_theta)
 
     # Ring radii, plus the layer index of each radial band between two rings
     radii, band_layer, r_prev = [0.0], [], 0.0
@@ -232,8 +263,7 @@ def disk_mesh(r_layers, n_r, n_theta: int, region_names=None) -> Mesh:
     k = np.arange(1, n_rings)[:, None]        # inner ring of each band
     n00, n01 = nid(k, it[None, :]), nid(k, itp[None, :])
     n10, n11 = nid(k + 1, it[None, :]), nid(k + 1, itp[None, :])
-    bands = np.stack([np.stack([n00, n01, n11], axis=-1),
-                      np.stack([n00, n11, n10], axis=-1)], axis=2)  # (K, n_theta, 2, 3)
+    bands = _split_quads(n00, n01, n10, n11, alternating)  # (K, n_theta, 2, 3)
 
     triangles = np.concatenate([fan, bands.reshape(-1, 3)])
     regions = np.concatenate([np.full(n_theta, band_layer[0]),
@@ -298,7 +328,7 @@ def layered_rectangle_mesh(x_interfaces, height: float, nx, ny: int,
 
 
 def layered_annulus_mesh(r_inner: float, r_interfaces, n_r, n_theta: int,
-                         region_names=None) -> Mesh:
+                         region_names=None, diagonals="uniform") -> Mesh:
     """Structured annulus r_inner..r_interfaces[-1] built from concentric layers.
 
     Layer i spans r_interfaces[i-1]..r_interfaces[i] (r_interfaces[-1] is the
@@ -306,11 +336,14 @@ def layered_annulus_mesh(r_inner: float, r_interfaces, n_r, n_theta: int,
     piecewise-constant material carries no geometric error beyond the inscribed
     polygon (O(h^2)). Boundary tags 'inner' and 'outer' (nodes and edges).
     Regions are the layers, named 'layer0', ... unless region_names is given.
+    diagonals: 'uniform' (default) or 'alternating' (even n_theta), as in
+    disk_mesh; the ring next to r_inner has parity 0.
     """
     if not np.isfinite(r_inner) or r_inner <= 0:
         raise ValueError("r_inner must be positive")
     if n_theta < 3:
         raise ValueError("n_theta must be at least 3")
+    alternating = _diagonals(diagonals, n_theta)
     radii, band, count = _layer_coordinates(float(r_inner), r_interfaces, n_r,
                                             "r_interfaces")
     n_rings = len(radii)
@@ -322,8 +355,7 @@ def layered_annulus_mesh(r_inner: float, r_interfaces, n_r, n_theta: int,
     k = np.arange(n_rings - 1)[:, None]
     n00, n01 = k * n_theta + it, k * n_theta + itp
     n10, n11 = n00 + n_theta, n01 + n_theta
-    tris = np.stack([np.stack([n00, n01, n11], -1), np.stack([n00, n11, n10], -1)],
-                    axis=2).reshape(-1, 3)
+    tris = _split_quads(n00, n01, n10, n11, alternating).reshape(-1, 3)
     regions = np.repeat(band, 2 * n_theta)
     inner, outer = it, (n_rings - 1) * n_theta + it
     boundary = {"inner": inner, "outer": outer}
