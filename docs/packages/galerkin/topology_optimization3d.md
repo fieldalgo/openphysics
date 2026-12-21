@@ -186,5 +186,5 @@ slow (9.8 min; R1′, R2 and R8 take 41 s).
   depend on the filter radius, the move limit, the start and the mesh: with r = 0.15 m the converged
   24 × 8 × 4 and 48 × 16 × 8 designs differ in compliance by 10%.
 - **Interfaces.** NumPy only: no JAX or PyTorch inputs. No MMA (use `evaluate_compliance_3d` with another
-  optimizer). No simcase document kind.
+  optimizer). As a document: [`mechanics.topology3d`](../simcase/mechanics_topology3d.md).
 - **Platforms.** Not verified on macOS or Windows.

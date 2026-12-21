@@ -1178,6 +1178,13 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Next action:** not documented
   - **Impact:** Axisymmetric electromagnetic documents (`em.eddy_current_axisymmetric`, `em.tm0_axisymmetric`): not established: "D2 unchanged"
 
+### [em_transient_eddy2d.md](../packages/simcase/em_transient_eddy2d.md)
+
+- **Item** ([Validation](../packages/simcase/em_transient_eddy2d.md#validation)): The registration also named a second form of the study times, `{"start", "stop", "steps"}`: registered, not met. It is not implemented, because the shared study schema of every transient kind takes a tagged time array only; a document lists its times (the examples write them out).
+  - **Cause:** "the shared study schema of every transient kind takes a tagged time array only"
+  - **Next action:** not documented
+  - **Impact:** 2D transient eddy currents (`em.transient_eddy2d`): not established: "a second form of the study times"
+
 ### [joule_steady3d.md](../packages/simcase/joule_steady3d.md)
 
 - **Item** ([Temperature-dependent conductivity](../packages/simcase/joule_steady3d.md#temperature-dependent-conductivity)): Gate: G-K1 meshloom route (a box); Threshold: as G-K1; Measured: 8.6e-4; orders 1.49, 1.91; **registered, not met: 1.49 < 1.8** (first order; not asserted)

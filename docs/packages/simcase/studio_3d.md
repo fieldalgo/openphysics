@@ -141,9 +141,9 @@ the server.
   [electromagnetic and acoustic kinds](#electromagnetic-and-acoustic-kinds).
   A document whose one physics entry is of another kind is refused before anything starts, by the
   check and by Run (400, `E-CONTRACT`): *Studio's 3D run does not take thermal.transient2d documents
-  yet; it takes acoustics.modes3d, acoustics.pressure3d, em.driven3d, em.eddy_current3d, em.induction_heating3d, em.magnetostatics3d, joule.steady3d, mechanics.contact3d, mechanics.elasticity3d, mechanics.hyperelasticity3d, mechanics.modes3d, mechanics.plasticity3d, mechanics.thermoelastic3d, piezoelectric.harmonic3d, piezoelectric.modes3d, thermal.steady3d, thermal.transient3d.* A `type` that is not a string is shown as JSON
+  yet; it takes acoustics.modes3d, acoustics.pressure3d, em.driven3d, em.eddy_current3d, em.induction_heating3d, em.magnetostatics3d, joule.steady3d, mechanics.contact3d, mechanics.elasticity3d, mechanics.hyperelasticity3d, mechanics.modes3d, mechanics.plasticity3d, mechanics.thermoelastic3d, mechanics.topology3d, piezoelectric.harmonic3d, piezoelectric.modes3d, thermal.steady3d, thermal.transient3d.* A `type` that is not a string is shown as JSON
   (cut to 40 characters): *Studio's 3D run takes a physics type written as a name in quotes; this
-  entry's type is 5. It takes acoustics.modes3d, acoustics.pressure3d, em.driven3d, em.eddy_current3d, em.induction_heating3d, em.magnetostatics3d, joule.steady3d, mechanics.contact3d, mechanics.elasticity3d, mechanics.hyperelasticity3d, mechanics.modes3d, mechanics.plasticity3d, mechanics.thermoelastic3d, piezoelectric.harmonic3d, piezoelectric.modes3d, thermal.steady3d, thermal.transient3d.* A mesh-only document meshes with the
+  entry's type is 5. It takes acoustics.modes3d, acoustics.pressure3d, em.driven3d, em.eddy_current3d, em.induction_heating3d, em.magnetostatics3d, joule.steady3d, mechanics.contact3d, mechanics.elasticity3d, mechanics.hyperelasticity3d, mechanics.modes3d, mechanics.plasticity3d, mechanics.thermoelastic3d, mechanics.topology3d, piezoelectric.harmonic3d, piezoelectric.modes3d, thermal.steady3d, thermal.transient3d.* A mesh-only document meshes with the
   `thermal.steady3d` mesher, as before.
 - **Two steps.** `mesh`: when the component's kept mesh has the same reuse key it is taken at once
   (`reused: true`, no process); otherwise it is the [Mesh](#mesh) job itself, in its child process
@@ -735,6 +735,56 @@ Piezoelectric response**. Each replaces the model's physics entry with a notice 
   its own words, because it does not run these kinds. Compare takes a pair of one kind.
 - **Words.** These kinds' screen words join the English and Korean tables of the electromagnetic and acoustic kinds
   (the same keys); the screen shows the English ones.
+
+### Narrow ducts and topology optimization
+
+The 3D run also takes `mechanics.topology3d`, and an `acoustics.pressure3d` document may give `narrow_ducts`. Both
+mesh as `thermal.steady3d` (Mesh 1 is shared and reused) and are solved by their public `simcase` function on the
+kept mesh: `solve_acoustics3d` and `solve_topology3d`. The keys and the engine's limits are those of
+[3D acoustic pressure and modes](acoustics3d.md#narrow-tubes-and-slits) and
+[3D topology optimization](mechanics_topology3d.md).
+
+- **Narrow ducts.** A region named in `narrow_ducts` is a gas in a narrow tube (`circle`, `radius`) or slit
+  (`slit`, `gap`) at an ambient temperature; its material also gives η, κ and c_p. The values add, per region, the
+  cross-section, its size and per frequency the effective density ρ_eff and bulk modulus K_eff (re, im, |·|, phase in
+  degrees). A document without `narrow_ducts` saves the record it saved before, without the key.
+- **Topology optimization.** The values: the initial and final compliance, the compliance and volume fraction per
+  update, the final volume fraction, the last relative update, the number of updates and why the loop stopped
+  (`converged` or `iteration_limit`), the largest |u|. The fields: the filtered density ρ (the default) and the
+  design density per tetrahedron ("1"), |u| per corner node (m). A note under ρ says that 0 is void and 1 is solid
+  and to judge convergence on the compliance as well. The kind has no menu and refuses `mode`.
+- **Records.** `mechanics-topology3d-run-v1` keeps the three fields (each tetrahedron field per surface triangle,
+  |u| per surface node), so a run opened from a file draws every field.
+- **Identity with the engine.** The route's arrays have the SHA-256 of `simcase.solve_<kind>` on the route's kept
+  mesh and of `simcase.run` on the same document (bit for bit in one process).
+- **Refusals.** The engine's own words, code and path: an unknown narrow region, the size key of the other
+  cross-section, a gas property missing, a roller support, a second material, a document without a load.
+
+`em.transient_eddy2d` is a document kind for the command line and the API only; the Studio does not run it.
+
+Checks: `tests/simcase/test_studio_round12_engines.py` (identity, the record without narrow ducts, the surface
+fields against numpy, the menu refusal and the probe), `test_studio_round12_engines_fixtures.py` (two record
+fixtures on stored meshes) and `studio_model3d_round12.cjs` (the screen).
+
+#### On the screen (narrow ducts and topology optimization)
+
+The heat page also has **Add Topology optimization**; it replaces the model's physics entry with a notice that Undo
+answers. An Acoustic pressure entry has an **Add narrow duct** form.
+
+- **Tree.** Under Acoustic pressure, the narrow ducts (region, cross-section, size, temperature) and, with any, the
+  material note c, ρ, η, κ, c_p. Under Topology optimization: the supports, tractions, body force density, volume
+  fraction, filter radius and the optimizer's settings. A row the check refuses is marked.
+- **Setup.** A narrow duct: its region, slit or circle, the gap or radius and the ambient temperature; η, κ and c_p
+  per material. Topology optimization: a fixed support (a roller is refused in words), a traction (x, y, z in Pa) per
+  boundary, the body force density, the volume fraction, the filter radius, p, the minimum stiffness ratio, the move
+  limit, the relative tolerance and the iteration limit; E and ν are shown. A value outside the form is refused in
+  named words before the document changes (a volume fraction outside (0, 1), a filter radius that is not positive,
+  p below 1, an iteration limit outside 0 to 1000, a size or temperature that is not positive).
+- **Run.** A **Colour by** menu of the kind's fields and the values table; the probe answers at the point.
+- **Projects.** The record is a version 2 session; the Studio of the previous release refuses such a file in its own
+  words, because it does not run this kind. Compare takes a pair of one kind.
+- **Words.** These kinds' screen words join the English and Korean tables (the same keys); the screen shows the
+  English ones.
 
 ## Cylinders and spheres
 

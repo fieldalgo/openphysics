@@ -121,9 +121,9 @@ python -m simcase.studio            # 그다음 http://127.0.0.1:8765/geometry-l
   (`simcase.studio.run_kinds.RUN_KINDS`)에서 찾습니다: 기록 형식, 메셔, 솔버, 그리고 풀이를 자식 프로세스에서
   돌리는지. 표에는 `thermal.steady3d`, `thermal.transient3d`, `joule.steady3d`, `mechanics.thermoelastic3d`, 그다음 `mechanics.elasticity3d`, `mechanics.modes3d`, [비선형 고체 종류](#접촉-소성-대변형), [전자기와 음향 종류](#전자기와-음향-종류)가 있습니다. 물리 항목 하나가 다른 종류인 문서는
   확인과 실행 모두 아무것도 시작하기 전에 거부합니다(400, `E-CONTRACT`): *Studio's 3D run does not take
-  thermal.transient2d documents yet; it takes acoustics.modes3d, acoustics.pressure3d, em.driven3d, em.eddy_current3d, em.induction_heating3d, em.magnetostatics3d, joule.steady3d, mechanics.contact3d, mechanics.elasticity3d, mechanics.hyperelasticity3d, mechanics.modes3d, mechanics.plasticity3d, mechanics.thermoelastic3d, piezoelectric.harmonic3d, piezoelectric.modes3d, thermal.steady3d, thermal.transient3d.* 문자열이 아닌 `type`은
+  thermal.transient2d documents yet; it takes acoustics.modes3d, acoustics.pressure3d, em.driven3d, em.eddy_current3d, em.induction_heating3d, em.magnetostatics3d, joule.steady3d, mechanics.contact3d, mechanics.elasticity3d, mechanics.hyperelasticity3d, mechanics.modes3d, mechanics.plasticity3d, mechanics.thermoelastic3d, mechanics.topology3d, piezoelectric.harmonic3d, piezoelectric.modes3d, thermal.steady3d, thermal.transient3d.* 문자열이 아닌 `type`은
 JSON으로(40자까지) 보입니다: *Studio's 3D run takes a physics type written as a name in quotes; this entry's type
-is 5. It takes acoustics.modes3d, acoustics.pressure3d, em.driven3d, em.eddy_current3d, em.induction_heating3d, em.magnetostatics3d, joule.steady3d, mechanics.contact3d, mechanics.elasticity3d, mechanics.hyperelasticity3d, mechanics.modes3d, mechanics.plasticity3d, mechanics.thermoelastic3d, piezoelectric.harmonic3d, piezoelectric.modes3d, thermal.steady3d, thermal.transient3d.* 메시만 있는 문서는 전처럼
+is 5. It takes acoustics.modes3d, acoustics.pressure3d, em.driven3d, em.eddy_current3d, em.induction_heating3d, em.magnetostatics3d, joule.steady3d, mechanics.contact3d, mechanics.elasticity3d, mechanics.hyperelasticity3d, mechanics.modes3d, mechanics.plasticity3d, mechanics.thermoelastic3d, mechanics.topology3d, piezoelectric.harmonic3d, piezoelectric.modes3d, thermal.steady3d, thermal.transient3d.* 메시만 있는 문서는 전처럼
   `thermal.steady3d` 메셔로 메시합니다.
 - **두 단계.** `mesh`: 구성 요소에 보관한 메시의 재사용 키가 같으면 바로 씁니다(`reused: true`, 프로세스
   없음). 아니면 [메시](#메시) 작업 그 자체를 자식 프로세스에서 돌리고, **Mesh**처럼 그 구성 요소의 메시로
@@ -622,6 +622,49 @@ Fröhlich 막대, 표피 깊이 하나인 솔레노이드 속 막대, 두께 모
 - **프로젝트.** 네 기록은 버전 2 세션입니다. 이전 릴리스의 Studio는 이 종류를 실행하지 않으므로 그 파일을 자기 말로
   거부합니다. 비교는 같은 종류의 쌍을 받습니다.
 - **낱말.** 이 종류의 화면 낱말은 전자기와 음향 종류의 영어·한국어 표(같은 키)에 들어 있고, 화면은 영어를 보여 줍니다.
+
+### 좁은 관로와 위상 최적화
+
+3D 실행은 `mechanics.topology3d`도 받고, `acoustics.pressure3d` 문서는 `narrow_ducts`를 줄 수 있습니다. 둘 다
+`thermal.steady3d`처럼 메싱하고(메시 1을 같이 쓰고 다시 씁니다), 남긴 메시에서 공개 `simcase` 함수
+`solve_acoustics3d`, `solve_topology3d`로 풉니다. 키와 엔진의 한계는
+[3D 음압과 음향 모드](acoustics3d.md#좁은-관과-틈), [3D 위상 최적화](mechanics_topology3d.md)의 것입니다.
+
+- **좁은 관로.** `narrow_ducts`에 적은 영역은 주변 온도에서 좁은 관(`circle`, `radius`)이나 슬릿(`slit`, `gap`) 속의
+  기체이고, 그 재료는 η, κ, c_p도 줍니다. 값에 영역마다 단면, 그 크기, 주파수마다 유효 밀도 ρ_eff와 유효 체적
+  탄성률 K_eff(re, im, |·|, 위상(도))가 더해집니다. `narrow_ducts`가 없는 문서는 이전과 같은 기록을 키 없이
+  저장합니다.
+- **위상 최적화.** 값: 처음과 마지막 순응도, 갱신마다 순응도와 부피 분율, 마지막 부피 분율, 마지막 상대 갱신량, 갱신
+  수와 멈춘 까닭(`converged`나 `iteration_limit`), 최대 |u|. 장: 사면체마다 필터한 밀도 ρ(기본)와 설계 밀도("1"),
+  꼭짓점 절점마다 |u|(m). ρ 아래 주석은 0이 빈 곳, 1이 고체이며 수렴은 순응도로도 판단하라고 말합니다. 이 종류는
+  메뉴가 없고 `mode`를 거부합니다.
+- **기록.** `mechanics-topology3d-run-v1`은 세 장을 남깁니다(사면체 장은 표면 삼각형마다, |u|는 표면 절점마다).
+  그래서 파일에서 연 실행도 모든 장을 그립니다.
+- **엔진과 같음.** 경로의 배열은 경로가 남긴 메시에서의 `simcase.solve_<kind>`, 같은 문서의 `simcase.run`과 SHA-256이
+  같습니다(한 프로세스에서 비트까지 같음).
+- **거부.** 엔진 자신의 말, 코드, 경로: 모르는 좁은 영역, 다른 단면의 크기 키, 빠진 기체 물성, 롤러 지지, 둘째 재료,
+  하중 없는 문서.
+
+`em.transient_eddy2d`는 명령줄과 API에서만 쓰는 문서 종류이고, Studio는 실행하지 않습니다.
+
+검사: `tests/simcase/test_studio_round12_engines.py`(같음, 좁은 관로 없는 기록, numpy와 비교한 표면 장, 메뉴 거부와
+탐침), `test_studio_round12_engines_fixtures.py`(저장한 메시의 기록 고정물 둘), `studio_model3d_round12.cjs`(화면).
+
+#### 화면에서(좁은 관로와 위상 최적화)
+
+열 페이지에 **위상 최적화 추가**도 있습니다(화면은 영어 낱말을 보여 줍니다). 모형의 물리 항목을 바꾸고, 실행 취소로
+되돌리는 알림을 냅니다. 음압 항목에는 **좁은 관로 추가** 양식이 있습니다.
+
+- **트리.** 음압 아래 좁은 관로(영역, 단면, 크기, 온도)와, 하나라도 있으면 재료 주석 c, ρ, η, κ, c_p. 위상 최적화
+  아래: 지지, 표면력, 체적력 밀도, 부피 분율, 필터 반지름, 최적화기 설정. 검사가 거부한 행은 표시합니다.
+- **설정.** 좁은 관로: 영역, 슬릿이나 원, 간격이나 반지름, 주변 온도; 재료마다 η, κ, c_p. 위상 최적화: 고정 지지(롤러는
+  말로 거부), 경계마다 표면력(x, y, z, Pa), 체적력 밀도, 부피 분율, 필터 반지름, p, 최소 강성비, 이동 한계, 상대 허용차,
+  반복 한계; E와 ν는 보여 줍니다. 형식 밖의 값은 문서가 바뀌기 전에 이름을 밝힌 말로 거부합니다((0, 1) 밖의 부피
+  분율, 양수가 아닌 필터 반지름, 1보다 작은 p, 0–1000 밖의 반복 한계, 양수가 아닌 크기나 온도).
+- **실행.** 종류의 장을 고르는 **Colour by** 메뉴와 값 표. 탐침은 그 점에서 답합니다.
+- **프로젝트.** 기록은 버전 2 세션입니다. 이전 릴리스의 Studio는 이 종류를 실행하지 않으므로 그 파일을 자기 말로
+  거부합니다. 비교는 같은 종류의 쌍을 받습니다.
+- **낱말.** 이 종류의 화면 낱말은 영어·한국어 표(같은 키)에 들어 있고, 화면은 영어를 보여 줍니다.
 
 ## 원통과 구
 

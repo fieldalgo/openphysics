@@ -75,6 +75,39 @@ box.acoustic_pressure             # (7, N) 실수 모드, 각각 가장 큰 |p|�
 고체 키(`supports`, `traction`, `gauge_pressure`, `body_force_density`, `prescribed_displacement`, `force`,
 `gravitational_acceleration`), 항목에 적은 재료 키, `plane`, `pml`, `element_order`를 거부합니다.
 
+## 좁은 관과 틈
+
+`physics.<name>.narrow_ducts`(압력 형식만)는 엔진의
+[좁은 관과 틈의 유체](../galerkin/acoustics3d.md#좁은-관과-틈-점성열-손실)를 이름 붙은 영역에 둡니다. 점성·열
+경계층과 비슷한 폭의 통기구나 틈에서는 벽이 소리의 에너지를 빼앗습니다. 항목은 `{영역: {...}}`입니다:
+
+| 키 | 뜻 |
+|---|---|
+| `cross_section` | 필수: `circle`이나 `slit` |
+| `radius` | 원의 반지름(길이 > 0); 슬릿은 거부 |
+| `gap` | 슬릿의 전체 폭(길이 > 0); 원은 거부 |
+| `ambient_temperature` | 필수: T0 > 0 |
+
+영역의 재료는 `mass_density`, `speed_of_sound` 말고도 기체의 `dynamic_viscosity`, `thermal_conductivity`,
+`specific_heat_capacity`를 줍니다(하나가 없으면 `materials.<m>.<key>`에서 `E-PROPERTY-MISSING`). 모르는 영역은
+`E-SELECTION-UNKNOWN`, 다른 단면의 크기 키는 `E-CONTRACT`, 빠진 크기는 `E-KEY-MISSING`, 양수가 아닌 크기나 온도는
+`E-DOMAIN`입니다. 모드 형식은 이 키를 이름으로 거부하고, `specific_heat_capacity`는 이 형식만 읽습니다. 좁은
+영역에서 엔진은 ρ와 ρc² 대신 ρ_eff와 K_eff를 씁니다. 요약에는 `narrow_ducts`가 더해집니다: 영역마다 단면, 그 크기,
+T0, 주파수마다 ρ_eff와 K_eff(re, im). 이 키가 없는 문서는 이전처럼 엔진을 부르고 같은 파일을 저장합니다.
+
+구현 전에 등록한 검사(2026-12-21)는 `tests/simcase/test_acoustics3d_narrow_ducts.py`에 있습니다.
+(n1)은 `examples/simcase/acoustic_narrow_slit_duct.json`(10 mm 관, 0.4 × 0.4 mm: 20 µm 슬릿의 공기 5 mm, 그다음
+보통 공기 5 mm, z0에서 1 mm/s, 2 kHz)이고, (n2)는 관 전체가 좁은 것(0.2 mm 원)으로 1 kHz와 10 kHz입니다.
+Linux에서 2026-12-21에 측정:
+
+| 검사 | 경우 | 기준 | 측정 |
+|---|---|---|---|
+| N1 | `simcase.run`, 실행의 메시에서 `solve_acoustics3d`, 시험이 만든 `narrow_regions`로 부른 엔진 | SHA-256 같음 | 같음 (n1, n2) |
+| N2 | (n1)을 두 구간 정확해와, (n2)를 한 구간 정확해와, 모든 절점 | 0.1 mm에서 rel ≤ 5e-3; 0.2 mm 오차 ≥ 1.5 × 0.1 mm 오차 | (n1) 8.86e-5(0.2 mm에서 2.90e-4); (n2) 1.01e-6과 4.61e-5(3.52e-6, 1.53e-4) |
+| N3 | 키가 없을 때 | `narrow_regions` 인자 없음, 요약 키 없음, 기존 시험과 고정물 그대로 | 성립 |
+| N4 | 거부: 영역, 크기 키, 빠진 크기, 크기 ≤ 0, 단면, 기체 물성, 모드 형식 | 풀이 전에 코드와 경로 | 일곱 모두 |
+| N5 | 요약의 ρ_eff와 K_eff를 `NarrowDuct.effective_fluid`와 | 비트까지 같음 | 같음 |
+
 ## 실행
 
 풀이 전에 압력 미지수(절점당 하나)를 100,000개로(`mesh.element_size`에서 `E-MESH-COUNT`), 압력 배열을 F × N ≤
