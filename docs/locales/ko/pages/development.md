@@ -35,7 +35,9 @@ import하는 소스 옆에 확장 모듈을 둡니다. 빌드하지 않으면 `t
 `tools/requirements-py312-linux.txt`는 검증 도구와 그 하위 의존성을 고정한 것이며,
 패키지의 실행 의존성이 아닙니다. 고정 버전은 리뷰를 거친 변경에서 의도적으로 바꾸고,
 소스 검사와 배포 검사를 다시 실행합니다. 패키지 메타데이터는 Python >=3.12를
-선언하고, CI는 Python 3.12만 시험합니다. 하한 numpy 1.26, scipy 1.11.2, shapely 2.0.2,
+선언하고 분류자는 3.12만 적습니다. 필수 CI는 Python 3.12를 시험하고, 주 1회 보고 전용
+워크플로가 slow가 아닌 시험을 3.13과 3.14에서 돌립니다([새 Python 버전](#새-python-버전보고-전용)).
+하한 numpy 1.26, scipy 1.11.2, shapely 2.0.2,
 matplotlib 3.8은 Python 3.12 휠이 있는 첫 릴리스입니다. 정확히 그 버전들로 slow가 아닌
 시험 전체를 손으로 한 번 통과시켰고(2026-10-21, Linux, Python 3.12), CI는 고정 버전만
 시험합니다. SciPy 1.17 이상에서 galerkin과 simcase는 ARPACK 재시작 벡터에 고정 생성기
@@ -1067,6 +1069,36 @@ PR로는 실행되지 않고, PR이나 `main`을 막지 않으며, 자체 동시
 갑니다. 실패한 실행은 이슈 **Newer Python versions failed**를 열거나, 이미 열려 있으면 댓글을 답니다.
 통과한 실행은 그 이슈를 닫고, 취소된 실행은 보고하지 않습니다. 비용을 반으로 줄이려고 slow 연구는
 뺍니다.
+
+slow 연구를 포함한 시험 전체를 2026-12-19부터 2026-12-21까지 커밋 `00e6ab9b6`에서 Linux
+x86_64(CPU 4개, 메모리 15 GB)로, 필수 Linux 부분과 같은 고정 버전과 환경으로, CI의 18개 부분을
+하나씩 손으로 돌렸습니다. CPython 3.13.18(그 기계에 이미 있던 빌드)과 3.14.6(uv로 설치한
+python-build-standalone 빌드)에서 돌렸고, 3.12.13(같은 출처)을 대조군으로 썼습니다. Python 버전
+때문에 실패한 시험은 없었고 제품 코드는 바꾸지 않았습니다. 시험 27,741개 가운데 3.13에서
+26,932개, 3.14에서 26,934개가 통과했고, 두 버전 모두 801개를 건너뛰었습니다. 798개는 CAD 작업기가
+필요하고, units-batch 비교 3개는 기준 커밋이 필요해 3.12에서도 건너뜁니다. 나머지는 그 기계에서
+끝나지 않았습니다. 한 부분의 프로세스가 약 14 GB까지 커져 강제 종료(exit -9)되었습니다. 그렇게
+3.13에서 세 시험, 3.14에서 한 시험이 실패했고, 강제 종료된 부분을 다시 돌릴 때 다섯 시험을
+더 뺐습니다. 그 시험마다 세 버전에서 하나씩 따로 돌렸습니다(최대 상주 메모리는 GNU time 값,
+GB = 10^6 kB):
+
+| 시험 | 3.12 / 3.13 / 3.14에서 따로 | 최대 메모리(GB) |
+|---|---|---|
+| `galerkin/test_stokes3d_minres.py::test_large_agreement` | 세 버전 모두 통과 | 9.00 / 9.00 / 9.01 |
+| `galerkin/test_stokes3d_minres_exact.py::test_exact_scalar_factor` | 세 버전 모두 통과 | 3.36 / 3.36 / 3.37 |
+| `galerkin/test_elasticity3d_refsol_mixed.py::test_mixed_slow[2-B1]` | 세 버전 모두 통과 | 6.61 / 6.61 / 6.61 |
+| `simcase/test_open_boundary_mode_identity.py::test_v9_film_te_fraction_converges_to_one` | 세 버전 모두 통과 | 12.57 / 12.55 / 12.57 |
+| `simcase/test_open_boundary_group_index.py::test_v11_group_index_of_the_leaky_film` | 세 버전 모두 통과 | 12.89 / 13.01 / 12.87 |
+| `simcase/test_open_boundary_slab.py::test_v1_v2_leaky_slab_converges_to_the_analytic_pole[TE-2.85]` | 세 버전 모두 통과 | 12.53 / 12.54 / 12.56 |
+| `simcase/test_open_boundary_slab.py::test_v1_v2_leaky_slab_converges_to_the_analytic_pole[TM-2.06]` | 세 버전 모두 통과 | 12.59 / 12.56 / 12.60 |
+| `simcase/test_flow3d.py::test_f3_stokes_duct_converges_at_h_eighth_mm` | 3.12를 포함한 세 버전 모두 강제 종료 | 종료 시 13.94 |
+
+그래서 3.13과 3.14의 전체 시험은 통과로 기록하지 않습니다. slow 연구 하나가 15 GB 기계에서는 어느
+버전으로도 끝나지 않았습니다. 두 버전 모두 제품 코드에서 나온 DeprecationWarning은 없었습니다.
+분류자는 두 버전에서 전체 시험이 통과할 때까지 3.12만 둡니다. Linux·macOS·Windows에 cp313 / cp314
+휠이 있는 첫 릴리스는 numpy 2.1.0 / 2.3.2, scipy 1.14.1 / 1.16.1, shapely 2.0.6 / 2.1.2, matplotlib
+3.9.2 / 3.10.5, pyamg 5.2.1 / 5.4.0, PyYAML 6.0.2 / 6.0.3입니다. Linux 고정 목록의 모든 버전에 두 휠이
+다 있고(PyTorch CPU 인덱스의 torch 2.14.1+cpu 포함), meshloom 커널은 3.12 이상용 abi3 휠 하나입니다.
 
 ### macOS·Windows의 CAD
 
