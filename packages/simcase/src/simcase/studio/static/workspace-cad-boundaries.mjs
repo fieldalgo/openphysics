@@ -1,5 +1,6 @@
 // Copyright 2026 Yongha Kim (FieldAlgo)
 // SPDX-License-Identifier: Apache-2.0
+import {CONDITION_KINDS,ELECTRIC_KINDS,STRUCTURAL_KINDS} from './workspace-cad-ko.mjs';
 import {partitionSide} from './workspace-cad-topology.mjs';
 import {clickSelection,deleteCondition,useAllCandidates} from './workspace-cad-selection.mjs';
 import {resolveConditionItem} from './workspace-cad-physics.mjs';
@@ -54,16 +55,22 @@ export function cadFaceLabel(ref,word,doc=null){
 }
 
 /** The words for a condition kind (cad_document_v6.md section 6). */
-const KINDS={fixed_temperature:['fixed temperature','고정 온도'],convection:['convection','대류'],
- heat_flux:['heat flux','열유속'],mesh_size:['mesh size','메시 크기']};
-const kindWords=(kind,word)=>KINDS[kind]?word(...KINDS[kind]):String(kind);
-/** A condition's value in words: 300 K; 10 W/(m²·K) to 290 K; 500 W/m²; 0.5 <unit>. */
+// every condition kind's words, the thermal ones of version 6 with the electric (version 10) and structural
+// (version 11) ones: without these an electric or structural condition read as its id ("potential", "force")
+export const kindWords=(kind,word)=>{const w=CONDITION_KINDS[kind]??ELECTRIC_KINDS[kind]??STRUCTURAL_KINDS[kind];return w?word(...w):String(kind);};
+const signed=x=>String(x).replace('-','−');
+/** A condition's value in words: 300 K; 10 W/(m²·K) to 290 K; 500 W/m²; 0.5 <unit>; 0.1 V; x 0.25 <unit>;
+ * 2000 Pa; (1000, 0, 0) N; nothing for a fixed support or a symmetry. */
 export function conditionValue(c,word,unit='mm'){
  switch(c.kind){
   case 'fixed_temperature':return c.kelvin+' K';
   case 'convection':return word(`${c.coefficient} W/(m²·K) to ${c.ambient_kelvin} K`,`${c.coefficient} W/(m²·K), 주위 ${c.ambient_kelvin} K`);
   case 'heat_flux':return c.flux+' W/m²';
   case 'mesh_size':return word('size ','크기 ')+c.size+' '+unit;
+  case 'potential':return signed(c.volts)+' V';
+  case 'displacement':return ['dx','dy','dz'].filter(k=>Object.hasOwn(c,k)).map(k=>`${k[1]} ${signed(c[k])} ${unit}`).join(', ');
+  case 'pressure':return signed(c.pa)+' Pa';
+  case 'force':return `(${[c.fx,c.fy,c.fz].map(signed).join(', ')}) N`;
   default:return '';
  }
 }
@@ -155,7 +162,8 @@ export function mountBoundaryEditor(inspector,host,viewer,doc,reply,selection,{w
   }
   for(const c of doc.conditions){
    const box=document.createElement('fieldset');box.dataset.condition=c.id;
-   box.append(textNode('legend',c.id+' · '+kindWords(c.kind,word)+' · '+conditionValue(c,word,doc.unit)+(c.unresolved.length?' · '+word('Needs faces','면 선택 필요'):'')));
+   const value=conditionValue(c,word,doc.unit);
+   box.append(textNode('legend',c.id+' · '+kindWords(c.kind,word)+(value?' · '+value:'')+(c.unresolved.length?' · '+word('Needs faces','면 선택 필요'):'')));
    box.append(textNode('p',c.faces.length?c.faces.map(label).join(', '):word('No face','면 없음')));
    const pick=textNode('button',word('Select its faces','이 조건의 면 선택'));pick.type='button';pick.disabled=!c.faces.length;
    pick.onclick=()=>choose(c.faces.slice());
