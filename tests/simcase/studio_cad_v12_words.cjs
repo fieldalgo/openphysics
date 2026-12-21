@@ -18,8 +18,17 @@ const both=(t,what)=>{assert.ok(t&&t.en&&t.ko,what);assert.notEqual(t.en,t.ko,wh
 const R=(code,params={},path=null)=>K.cadRefusal({code,params,path},doc);
 
 test('every comparison and export reason has words',()=>{
- for(const reason of ['kind','mesh','maps'])assert.match(both(R('CAD_COMPARE',{reason}),reason).en,/^These two runs cannot be compared: /);
- assert.match(R('CAD_COMPARE',{reason:'mesh'}).en,/their meshes differ, so only their summaries compare/);
+ // a kind refusal compares nothing; a mesh or maps refusal still compares the summaries, so its headline
+ // names the field maps
+ const kind=both(R('CAD_COMPARE',{reason:'kind'}),'kind');
+ assert.equal(kind.en,'These two runs cannot be compared: they are not runs of the same kind of study.');
+ assert.equal(kind.ko,'이 두 실행은 비교할 수 없습니다: 같은 종류 스터디의 실행이 아닙니다.');
+ const mesh=both(R('CAD_COMPARE',{reason:'mesh'}),'mesh');
+ assert.equal(mesh.en,'The field maps of these two runs cannot be compared: their meshes differ, so only their summaries compare; the field maps need the same mesh.');
+ assert.equal(mesh.ko,'이 두 실행의 장 지도는 비교할 수 없습니다: 메시가 달라 요약만 비교할 수 있습니다. 장 지도는 같은 메시가 필요합니다.');
+ const maps=both(R('CAD_COMPARE',{reason:'maps'}),'maps');
+ assert.equal(maps.en,'The field maps of these two runs cannot be compared: one of them keeps no field maps, so only their summaries compare.');
+ assert.equal(maps.ko,'이 두 실행의 장 지도는 비교할 수 없습니다: 한쪽이 장 지도를 담지 않아 요약만 비교할 수 있습니다.');
  assert.match(both(R('CAD_EXPORT',{reason:'meshio'}),'meshio').en,/simcase\[export\] \(meshio\), which is not installed on the server/);
  assert.match(both(R('CAD_EXPORT',{reason:'maps'}),'maps').en,/keeps no field maps/);
  // the STEP export of version 7 keeps its words
