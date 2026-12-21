@@ -5,13 +5,15 @@
 [Documentation home](../../README.md)
 
 `galerkin.rans.solve_rans_spalart_allmaras_2d` solves the steady, incompressible Reynolds-averaged Navier–Stokes
-equations in 2D, per metre of depth. The eddy viscosity comes from the Spalart–Allmaras one-equation model. This is
-the first stage of turbulence modelling in galerkin: one model, planar, steady, fully turbulent, with no document
-type.
+equations in 2D, per metre of depth. The eddy viscosity comes from the Spalart–Allmaras one-equation model. These
+are the first stages of turbulence modelling in galerkin: one model, planar, steady, fully turbulent, with no
+document type.
 
-> **Experimental.** The turbulent flat-plate case has no valid converged solution yet: on the second mesh the
-> solution shows reversed near-wall flow (see [Validation](#validation) and [Limits](#limits)). Use the module for
-> verification and method development only, not for turbulent engineering results.
+> **Experimental.** The turbulent flat plate converges to a physical solution on all three validation meshes, but
+> its skin friction is not yet grid-converged within the registered 2 %, and the registered comparisons with the
+> Coles–Fernholz law and the momentum integral fail. No separated flow has been validated (see
+> [Validation](#validation) and [Limits](#limits)). Use the module for verification and method development only,
+> not for turbulent engineering results.
 
 ```python
 from galerkin.rans import solve_rans_spalart_allmaras_2d, wall_distance
@@ -49,10 +51,17 @@ d is the wall distance: the exact Euclidean distance to the union of the wall ed
 - **Elements:** Taylor–Hood on straight-sided triangles: P2 velocity, P1 pressure, and P2 ν̃. Element integrals use
   the 12-point degree-6 rule.
 - **Stabilization:** SUPG on the momentum and ν̃ equations. The strong residuals include the P2 second derivatives,
-  so the method is consistent. With h_u the element length along u and h_min the smallest altitude:
-  - momentum: τ_m = [(2|u|/h_u)² + (4 ν_eff/h_min²)²]^(−1/2);
-  - ν̃ equation: τ_s = [(2|u|/h_u)² + (4 ν_s/h_min²)² + s²]^(−1/2), with s = |∂(D − P)/∂ν̃| the reaction rate of the
-    source.
+  so the method is consistent. The parameters use the element metric G = p² Σ_a ∇λ_a ⊗ ∇λ_a (λ_a the barycentric
+  coordinates, p = 2):
+  - momentum: τ_m = [2 u·G u + 2 ν_eff² G:G]^(−1/2);
+  - ν̃ equation: τ_s = [2 u·G u + 2 ν_s² G:G + s²]^(−1/2), with s = |∂(D − P)/∂ν̃| the reaction rate of the source.
+
+  On an equilateral triangle of side h this is [(2|u|/(h/2))² + (4ν/(h/2)²)²]^(−1/2); on a thin wall cell the
+  advective part takes the length along u and the viscous part the wall-normal length.
+- **Gradient-jump penalty:** γ ∫_e ν_eff h_⊥ [∂_n φ][∂_n ψ] over every interior edge e, for φ = u, v and ν̃, with
+  γ = 1, [∂_n φ] the jump of the normal derivative, h_⊥ the mean height of the two triangles across e and
+  ν_eff = ν + ν̃ f_v1 on the edge. It damps the oscillation of the P2 fields between vertices and edge midpoints
+  along thin wall cells, and it vanishes for any field with a continuous gradient.
 - **Nonlinear solution:** Newton's method on the coupled system with pseudo-transient continuation.
   - The element Jacobians are the exact derivatives of the element residuals, by complex-step differentiation.
   - A local pseudo time step adds the mass of the velocity and ν̃ equations. It is the CFL number over the sum of the
@@ -95,11 +104,82 @@ Other boundaries are natural: the do-nothing traction and zero ν̃ flux.
 
 ## Validation
 
-The criteria were registered before the results. The stabilization was changed once, before any judged flat-plate
-run (amendment 1): the registered τ used h = sqrt(2 area) in the viscous bound of both equations and no reaction term.
+### Second stage (2026-12-21)
+
+The second stage registered new criteria and re-judged the first stage's with a changed method, before any judged
+run: the metric-tensor SUPG above (registered) and the gradient-jump penalty (an amendment written after the
+diagnosis below). The criteria, meshes, Re and boundary conditions did not change.
+
+**Diagnosis of the first stage's M2 backflow (not judged).** The P2/P1 inf–sup constant is about 0.41–0.42 on M1–M3,
+so the pressure is stable. The laminar M2 solution has no pressure sawtooth, and the turbulent M2 momentum with ν̃
+frozen to the M1 field is physical. The coupled M2 solution, by contrast, alternates between the vertices and the
+edge midpoints along every near-wall row (26 sign changes over 53 points). The metric-tensor τ alone, other
+triangulations of the same nodes and grad–div stabilization did not remove it; the gradient-jump penalty did.
+
+Verification (fast tests):
+
+| Check | Registered | Measured | Verdict |
+|---|---|---|---|
+| V1a (first-stage case and meshes) | u, v, ν̃ ≥ 2.7; p ≥ 1.8; errors fall | u 2.99, v 2.99, ν̃ 3.04, p 2.35 | met |
+| V1b | u, v, ν̃ ≥ 1.8; p ≥ 1.5 | u 2.79, v 2.77, ν̃ 2.86, p 2.24 | met |
+| V2, N2 (n = 16), I | as in the first stage | as in the first stage | met |
+| V4, MS1 (Eça et al. 2007, Re = 1e6, n × 2n cells stretched to the wall y = 0, n = 8, 16, 32): L2 orders | u, v, ν̃ ≥ 2.0; errors fall | n = 16 does not converge from ν̃ = 0 (residual 0.46 after 400 steps); n = 8 converges | registered, not met |
+| V5, MS1 wall drag on n = 32 against 16 ln 2 ν/√π = 6.2571e-6 | within 1 %; its error falls | no converged n = 16 and n = 32 solutions; n = 8: 6.572e-6 | registered, not met |
+
+The discrete SA problem on MS1 has more than one solution. From the default start the solver reaches a branch with a
+large ν̃ away from the wall (n = 16: ν̃ ≈ 2.2e4 ν where the exact value is 0.12 ν). Started from the exact fields,
+n = 16 converges in 6 steps to the solution close to the exact one (u error 3.4e-5, drag 6.06e-6); this run is a
+diagnostic, not the registered check. The cause of the failed V4 and V5 is that the iteration from ν̃ = 0 does not
+reach that solution on the finer MS1 meshes. The next action is a continuation in the source or in ν that keeps the
+iteration on the physical branch, with V4 and V5 judged again.
+
+Flat plate (the first stage's case and meshes, solved in sequence M1 → M2 → M3):
+
+| Check | Registered | Measured | Verdict |
+|---|---|---|---|
+| V3, laminar limit on M3 | ν̃ = 0; c_f/Blasius within 2 % | ν̃ = 0; 1.0120, 1.0119, 1.0101, 1.0072 | met |
+| N1, every turbulent solve converges | ≤ 1e-8 on M1–M3 | 26, 10 and 15 steps; M3 713 s on one thread | met |
+| T1, c_f against Coles–Fernholz at the computed Re_θ, M3 | within 5 % at x = 0.5, 0.97, 1.5, 1.9 | +16.8, +16.9, +13.2, +14.0 % | registered, not met |
+| T2, dθ/dx against c_f/2, M3 | within 3 % at x = 0.5, 0.97, 1.5 | +67, +179, +52 % | registered, not met |
+| T3a, sublayer y⁺ ≤ 2 at x = 0.97, M3 | \|u⁺/y⁺ − 1\| ≤ 2 % | 0.38 % | met |
+| T3b, log layer 50 ≤ y⁺ ≤ 300, M3 | within 4 % | 0.44 % | met |
+| T4, c_f(0.97) on M1, M2, M3 | differences fall; \|M3 − M2\| ≤ 2 % | 2.677e-3, 2.720e-3, 2.795e-3: differences 4.3e-5 then 7.4e-5; 2.66 % | registered, not met |
+| T5, peak of ν_t/ν at x = 0.97, M3 | 0.1 to 0.9 δ99 | 0.48 δ99 | met |
+| N2, two turbulent runs on M1 | bit-identical | bit-identical | met |
+
+T1 and T2 use a momentum thickness integrated over the whole 1 m height. The outer velocity falls slowly from 1.0018
+to 1.0000 across it, which adds about 75 % to θ at x = 0.97 (Re_θ 13 679 instead of about 7 800). Post hoc, with θ
+integrated only up to the edge of the layer, T1 reads +2.6, +5.4, +4.8 and +6.6 % and T2 +2.1, −6.4 and −9.0 %;
+these values are reported only and change no verdict. The cause of the failed T4 is that c_f still rises from M2 to
+M3. The next action for the plate is a finer mesh level and a corrected θ, registered again.
+
+**Backward-facing step (registered, not attempted).** The registration made the separated Driver–Seegmiller step
+(reattachment length within 5 % of the SA reference 6.02 of Rumsey and Thomas, NASA 2008, and four further checks)
+conditional on N1 and T4 being met on the flat plate. T4 is not met, so the step was not run: registered, not met
+(gate).
+
+Fault injections on the final sources: the metric built from edge vectors instead of barycentric gradients (N2, V1b);
+the c_b2 term dropped (V1a, V1b); the typed MS1 with σ = 5 (the check of the typed MS1 against the published drag).
+The isotropic viscous length h = sqrt(2 area) in τ, the reaction rate dropped from τ_s and the gradient-jump penalty
+removed are not caught by the fast tests; on the slow plate test, the penalty removed fails T3a
+(sublayer deviation 9.1 %), while the isotropic viscous length passes every plate check (in 50 min, over the 45-minute
+budget) and the dropped reaction rate passes every plate check too (c_f(0.97) moves by 8e-6 relative on M1 and 7e-9
+on M3). These two are not caught.
+
+Tests: `tests/galerkin/test_rans_spalart_allmaras.py`, `tests/galerkin/test_rans_spalart_allmaras_negative.py`,
+`tests/galerkin/test_rans_ms1.py` (the published drag, the typed MS1 against it and the n = 8 solve) and the slow
+`tests/galerkin/test_rans_flat_plate.py` (V3, N1, T1–T5, N2; 20 min on one thread).
+
+### First stage (2026-12-20)
+
+
+The first stage used τ_m = [(2|u|/h_u)² + (4 ν_eff/h_min²)²]^(−1/2) and τ_s = [(2|u|/h_u)² + (4 ν_s/h_min²)² +
+s²]^(−1/2), with h_u the element length along u and h_min the smallest altitude, and no gradient-jump penalty. The
+criteria were registered before the results. The stabilization was changed once, before any judged flat-plate run
+(amendment 1): the registered τ used h = sqrt(2 area) in the viscous bound of both equations and no reaction term.
 With it the flat plate did not converge on any mesh: the velocity next to the wall oscillated between −12 and 15 and
-ν̃ grew to ±5e2 and beyond. The amended τ is the one given in [Discretization and solution](#discretization-and-solution).
-The verification rows were run with both forms and both are listed; the verdicts use the amended form.
+ν̃ grew to ±5e2 and beyond. The verification rows were run with both forms and both are listed; the verdicts use the
+amended form.
 
 Manufactured solutions on the unit square (ν = 0.01, ρ = 1, d = y + 0.1 given as `wall_distance`; meshes n = 8, 16,
 32; L2 orders on the last pair):
@@ -141,14 +221,16 @@ from μ_t, the c_b2 term dropped and μ_t left out of the momentum equation (V1a
 branch (V1b); the wall distance measured to the wall nodes instead of the segments (V2). SUPG without its viscous
 part, an inconsistent stabilization, is caught by V1a (orders u 1.50, v 1.60, ν̃ 1.97, p 1.75).
 
-Tests: `tests/galerkin/test_rans_spalart_allmaras.py`, `tests/galerkin/test_rans_spalart_allmaras_negative.py` and
-the slow `tests/galerkin/test_rans_flat_plate.py` (V3, N2 on the plate, and the turbulent M1 solve recorded).
+The second stage re-ran these checks with its method; its results are in the section above.
 
 ## Limits
 
-- **The turbulent flat plate does not yet converge to a valid solution beyond the coarsest mesh** (see
-  [Validation](#validation)). The turbulent results are not validated; use the module for laminar limits, manufactured
-  solutions and method development only.
-- First stage: planar, steady, incompressible, fully turbulent (no trip, no transition), and SA-noft2 only. There is
+- **The turbulent results are not validated.** The flat plate converges on all three meshes, but c_f is not
+  grid-converged within 2 % and the registered comparisons T1 and T2 fail; MS1 does not converge from ν̃ = 0
+  on its finer meshes; no separated flow has been run (see [Validation](#validation)).
+- The discrete SA problem can have more than one solution: the start matters. The solver starts ν̃ at the largest
+  prescribed value; a start from a nearby solution (`initial_velocity`, `initial_spalart_allmaras_working_variable`)
+  is more reliable.
+- Planar, steady, incompressible, fully turbulent (no trip, no transition), and SA-noft2 only. There is
   no wall function, no compressibility and no rotation or curvature correction, and no simcase document type.
 - Each Newton step factors the coupled system directly, so the cost grows quickly with the mesh.

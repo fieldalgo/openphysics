@@ -787,35 +787,59 @@ workflow and fails when this page and the documentation disagree in either direc
 
 ### [rans.md](../packages/galerkin/rans.md)
 
-- **Item** ([Validation](../packages/galerkin/rans.md#validation)): Check: V1a, ν̃ = ν (19 + cos πx sin(πy + 0.3)) > 0, limiter and cap of r inactive; Registered: u, v, ν̃ ≥ 2.7; p ≥ 1.8; errors fall; Registered τ (first run): u 2.59, v 2.59, ν̃ 3.11, p 2.55; Amended τ: u 2.96, v 3.02, ν̃ 3.37, p 2.65; Verdict: met (amended τ); registered τ: u, v not met
+- **Item** ([Second stage (2026-12-21)](../packages/galerkin/rans.md#second-stage-2026-12-21)): Check: V4, MS1 (Eça et al. 2007, Re = 1e6, n × 2n cells stretched to the wall y = 0, n = 8, 16, 32): L2 orders; Registered: u, v, ν̃ ≥ 2.0; errors fall; Measured: n = 16 does not converge from ν̃ = 0 (residual 0.46 after 400 steps); n = 8 converges; Verdict: registered, not met
+  - **Cause:** "The cause of the failed V4 and V5 is that the iteration from ν̃ = 0 does not reach that solution on the finer MS1 meshes."
+  - **Next action:** "The next action is a continuation in the source or in ν that keeps the iteration on the physical branch, with V4 and V5 judged again."
+  - **Impact:** 2D RANS with the Spalart–Allmaras model: not established: "u, v, ν̃ ≥ 2.0; errors fall"
+- **Item** ([Second stage (2026-12-21)](../packages/galerkin/rans.md#second-stage-2026-12-21)): Check: V5, MS1 wall drag on n = 32 against 16 ln 2 ν/√π = 6.2571e-6; Registered: within 1 %; its error falls; Measured: no converged n = 16 and n = 32 solutions; n = 8: 6.572e-6; Verdict: registered, not met
+  - **Cause:** "The cause of the failed V4 and V5 is that the iteration from ν̃ = 0 does not reach that solution on the finer MS1 meshes."
+  - **Next action:** "The next action is a continuation in the source or in ν that keeps the iteration on the physical branch, with V4 and V5 judged again."
+  - **Impact:** 2D RANS with the Spalart–Allmaras model: not established: "within 1 %; its error falls"
+- **Item** ([Second stage (2026-12-21)](../packages/galerkin/rans.md#second-stage-2026-12-21)): Check: T1, c_f against Coles–Fernholz at the computed Re_θ, M3; Registered: within 5 % at x = 0.5, 0.97, 1.5, 1.9; Measured: +16.8, +16.9, +13.2, +14.0 %; Verdict: registered, not met
+  - **Cause:** "The cause of the failed T4 is that c_f still rises from M2 to M3."
+  - **Next action:** "The next action for the plate is a finer mesh level and a corrected θ, registered again."
+  - **Impact:** 2D RANS with the Spalart–Allmaras model: not established: "within 5 % at x = 0.5, 0.97, 1.5, 1.9"
+- **Item** ([Second stage (2026-12-21)](../packages/galerkin/rans.md#second-stage-2026-12-21)): Check: T2, dθ/dx against c_f/2, M3; Registered: within 3 % at x = 0.5, 0.97, 1.5; Measured: +67, +179, +52 %; Verdict: registered, not met
+  - **Cause:** "The cause of the failed T4 is that c_f still rises from M2 to M3."
+  - **Next action:** "The next action for the plate is a finer mesh level and a corrected θ, registered again."
+  - **Impact:** 2D RANS with the Spalart–Allmaras model: not established: "within 3 % at x = 0.5, 0.97, 1.5"
+- **Item** ([Second stage (2026-12-21)](../packages/galerkin/rans.md#second-stage-2026-12-21)): Check: T4, c_f(0.97) on M1, M2, M3; Registered: differences fall; \|M3 − M2\| ≤ 2 %; Measured: 2.677e-3, 2.720e-3, 2.795e-3: differences 4.3e-5 then 7.4e-5; 2.66 %; Verdict: registered, not met
+  - **Cause:** "The cause of the failed T4 is that c_f still rises from M2 to M3."
+  - **Next action:** "The next action for the plate is a finer mesh level and a corrected θ, registered again."
+  - **Impact:** 2D RANS with the Spalart–Allmaras model: not established: "differences fall; \|M3 − M2\| ≤ 2 %"
+- **Item** ([Second stage (2026-12-21)](../packages/galerkin/rans.md#second-stage-2026-12-21)): **Backward-facing step (registered, not attempted).** The registration made the separated Driver–Seegmiller step (reattachment length within 5 % of the SA reference 6.02 of Rumsey and Thomas, NASA 2008, and four further checks) conditional on N1 and T4 being met on the flat plate. T4 is not met, so the step was not run: registered, not met (gate).
+  - **Cause:** "T4 is not met, so the step was not run: registered, not met (gate)."
+  - **Next action:** "The next action for the plate is a finer mesh level and a corrected θ, registered again."
+  - **Impact:** 2D RANS with the Spalart–Allmaras model: not established: "reattachment length within 5 % of the SA reference 6.02 of Rumsey and Thomas, NASA 2008, and four further checks"
+- **Item** ([First stage (2026-12-20)](../packages/galerkin/rans.md#first-stage-2026-12-20)): Check: V1a, ν̃ = ν (19 + cos πx sin(πy + 0.3)) > 0, limiter and cap of r inactive; Registered: u, v, ν̃ ≥ 2.7; p ≥ 1.8; errors fall; Registered τ (first run): u 2.59, v 2.59, ν̃ 3.11, p 2.55; Amended τ: u 2.96, v 3.02, ν̃ 3.37, p 2.65; Verdict: met (amended τ); registered τ: u, v not met
   - **Cause:** "the registered τ used h = sqrt(2 area) in the viscous bound of both equations and no reaction term."
   - **Next action:** "The verification rows were run with both forms and both are listed; the verdicts use the amended form."
   - **Impact:** 2D RANS with the Spalart–Allmaras model: not established: "u, v, ν̃ ≥ 2.7; p ≥ 1.8; errors fall"
-- **Item** ([Validation](../packages/galerkin/rans.md#validation)): Check: N1, every turbulent plate solve converges; Registered: normalized residual ≤ 1e-8 on M1–M3; Measured (amended τ): M1: 77 steps, 9.0e-9. M2: converges, but to reversed near-wall flow (u down to −0.04 to −0.06 next to the wall, c_f < 0 near x = 0.7–0.95). M3: not run; Verdict: registered, not met
+- **Item** ([First stage (2026-12-20)](../packages/galerkin/rans.md#first-stage-2026-12-20)): Check: N1, every turbulent plate solve converges; Registered: normalized residual ≤ 1e-8 on M1–M3; Measured (amended τ): M1: 77 steps, 9.0e-9. M2: converges, but to reversed near-wall flow (u down to −0.04 to −0.06 next to the wall, c_f < 0 near x = 0.7–0.95). M3: not run; Verdict: registered, not met
   - **Cause:** "The defect lies in the turbulent coupling on the finer meshes and is not resolved."
   - **Next action:** "The next action is a stabilization that separates the streamwise and wall-normal lengths of the thin wall cells (anisotropic SUPG) and a fresh registration of T1–T5 and N1."
   - **Impact:** 2D RANS with the Spalart–Allmaras model: not established: "normalized residual ≤ 1e-8 on M1–M3"
-- **Item** ([Validation](../packages/galerkin/rans.md#validation)): Check: T1, c_f against Coles–Fernholz at the computed Re_θ, M3; Registered: within 5 % at x = 0.5, 0.97, 1.5, 1.9; Measured (amended τ): no valid M3 solution; Verdict: registered, not met
+- **Item** ([First stage (2026-12-20)](../packages/galerkin/rans.md#first-stage-2026-12-20)): Check: T1, c_f against Coles–Fernholz at the computed Re_θ, M3; Registered: within 5 % at x = 0.5, 0.97, 1.5, 1.9; Measured (amended τ): no valid M3 solution; Verdict: registered, not met
   - **Cause:** "The defect lies in the turbulent coupling on the finer meshes and is not resolved."
   - **Next action:** "The next action is a stabilization that separates the streamwise and wall-normal lengths of the thin wall cells (anisotropic SUPG) and a fresh registration of T1–T5 and N1."
   - **Impact:** 2D RANS with the Spalart–Allmaras model: not established: "within 5 % at x = 0.5, 0.97, 1.5, 1.9"
-- **Item** ([Validation](../packages/galerkin/rans.md#validation)): Check: T2, momentum integral dθ/dx against c_f/2, M3; Registered: within 3 % at x = 0.5, 0.97, 1.5; Measured (amended τ): no valid M3 solution; Verdict: registered, not met
+- **Item** ([First stage (2026-12-20)](../packages/galerkin/rans.md#first-stage-2026-12-20)): Check: T2, momentum integral dθ/dx against c_f/2, M3; Registered: within 3 % at x = 0.5, 0.97, 1.5; Measured (amended τ): no valid M3 solution; Verdict: registered, not met
   - **Cause:** "The defect lies in the turbulent coupling on the finer meshes and is not resolved."
   - **Next action:** "The next action is a stabilization that separates the streamwise and wall-normal lengths of the thin wall cells (anisotropic SUPG) and a fresh registration of T1–T5 and N1."
   - **Impact:** 2D RANS with the Spalart–Allmaras model: not established: "within 3 % at x = 0.5, 0.97, 1.5"
-- **Item** ([Validation](../packages/galerkin/rans.md#validation)): Check: T3a, viscous sublayer y⁺ ≤ 2, M3 (registered T3); Registered: \|u⁺/y⁺ − 1\| ≤ 2 % at x = 0.97; Measured (amended τ): no valid M3 solution; Verdict: registered, not met
+- **Item** ([First stage (2026-12-20)](../packages/galerkin/rans.md#first-stage-2026-12-20)): Check: T3a, viscous sublayer y⁺ ≤ 2, M3 (registered T3); Registered: \|u⁺/y⁺ − 1\| ≤ 2 % at x = 0.97; Measured (amended τ): no valid M3 solution; Verdict: registered, not met
   - **Cause:** "The defect lies in the turbulent coupling on the finer meshes and is not resolved."
   - **Next action:** "The next action is a stabilization that separates the streamwise and wall-normal lengths of the thin wall cells (anisotropic SUPG) and a fresh registration of T1–T5 and N1."
   - **Impact:** 2D RANS with the Spalart–Allmaras model: not established: "\|u⁺/y⁺ − 1\| ≤ 2 % at x = 0.97"
-- **Item** ([Validation](../packages/galerkin/rans.md#validation)): Check: T3b, log layer 50 ≤ y⁺ ≤ 300, M3 (registered T3); Registered: u⁺ against (1/0.41) ln y⁺ + 5.0 within 4 %; Measured (amended τ): no valid M3 solution; Verdict: registered, not met
+- **Item** ([First stage (2026-12-20)](../packages/galerkin/rans.md#first-stage-2026-12-20)): Check: T3b, log layer 50 ≤ y⁺ ≤ 300, M3 (registered T3); Registered: u⁺ against (1/0.41) ln y⁺ + 5.0 within 4 %; Measured (amended τ): no valid M3 solution; Verdict: registered, not met
   - **Cause:** "The defect lies in the turbulent coupling on the finer meshes and is not resolved."
   - **Next action:** "The next action is a stabilization that separates the streamwise and wall-normal lengths of the thin wall cells (anisotropic SUPG) and a fresh registration of T1–T5 and N1."
   - **Impact:** 2D RANS with the Spalart–Allmaras model: not established: "u⁺ against (1/0.41) ln y⁺ + 5.0 within 4 %"
-- **Item** ([Validation](../packages/galerkin/rans.md#validation)): Check: T4, c_f(0.97) on M1, M2, M3; Registered: differences fall; \|c_f(M3) − c_f(M2)\| ≤ 2 %; Measured (amended τ): M1 2.677e-3; M2 reversed flow; M3 not run; Verdict: registered, not met
+- **Item** ([First stage (2026-12-20)](../packages/galerkin/rans.md#first-stage-2026-12-20)): Check: T4, c_f(0.97) on M1, M2, M3; Registered: differences fall; \|c_f(M3) − c_f(M2)\| ≤ 2 %; Measured (amended τ): M1 2.677e-3; M2 reversed flow; M3 not run; Verdict: registered, not met
   - **Cause:** "The defect lies in the turbulent coupling on the finer meshes and is not resolved."
   - **Next action:** "The next action is a stabilization that separates the streamwise and wall-normal lengths of the thin wall cells (anisotropic SUPG) and a fresh registration of T1–T5 and N1."
   - **Impact:** 2D RANS with the Spalart–Allmaras model: not established: "differences fall; \|c_f(M3) − c_f(M2)\| ≤ 2 %"
-- **Item** ([Validation](../packages/galerkin/rans.md#validation)): Check: T5, peak of ν_t/ν at x = 0.97, M3; Registered: between 0.1 and 0.9 δ99; Measured (amended τ): no valid M3 solution (M1: 0.38 δ99, reported only); Verdict: registered, not met
+- **Item** ([First stage (2026-12-20)](../packages/galerkin/rans.md#first-stage-2026-12-20)): Check: T5, peak of ν_t/ν at x = 0.97, M3; Registered: between 0.1 and 0.9 δ99; Measured (amended τ): no valid M3 solution (M1: 0.38 δ99, reported only); Verdict: registered, not met
   - **Cause:** "The defect lies in the turbulent coupling on the finer meshes and is not resolved."
   - **Next action:** "The next action is a stabilization that separates the streamwise and wall-normal lengths of the thin wall cells (anisotropic SUPG) and a fresh registration of T1–T5 and N1."
   - **Impact:** 2D RANS with the Spalart–Allmaras model: not established: "between 0.1 and 0.9 δ99"
