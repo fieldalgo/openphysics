@@ -59,8 +59,8 @@ from .assembly3d import assemble_mass_3d as _assemble_mass_3d, assemble_stiffnes
 from .core.checks import refuse_live
 from .core.tets import tet_gradients as _tet_gradients
 
-__all__ = ["AcousticPressure3DResult", "AcousticModes3DResult", "PMLBox", "NarrowDuct", "solve_acoustic_pressure_3d",
-           "solve_acoustic_modes_3d"]
+__all__ = ["AcousticPressure3DResult", "AcousticModes3DResult", "AcousticTransient3DResult", "PMLBox", "NarrowDuct",
+           "solve_acoustic_pressure_3d", "solve_acoustic_modes_3d", "solve_acoustic_transient_3d"]
 
 @dataclass(frozen=True, eq=False)
 class AcousticPressure3DResult(ResultSurface):
@@ -70,6 +70,20 @@ class AcousticPressure3DResult(ResultSurface):
 
     BASIS = "3d"
     UNITS = MappingProxyType({"acoustic_pressure": "Pa"})
+
+
+@dataclass(frozen=True, eq=False)
+class AcousticTransient3DResult(ResultSurface):
+    """A transient acoustic field: ``time`` (T,) s; ``acoustic_pressure`` (T, N) Pa at every node of the mesh's
+    space and step; ``acoustic_energy`` (T,) J, the discrete energy 1/2 p^T M p + 1/2 Phi^T K Phi of the fluid
+    (Phi the time integral of p), which the scheme conserves exactly without drive or absorbing faces."""
+
+    time: np.ndarray
+    acoustic_pressure: np.ndarray
+    acoustic_energy: np.ndarray
+
+    BASIS = "3d"
+    UNITS = MappingProxyType({"time": "s", "acoustic_pressure": "Pa", "acoustic_energy": "J"})
 
 
 @dataclass(frozen=True, eq=False)
@@ -588,3 +602,111 @@ def solve_acoustic_modes_3d(mesh, *, mass_density, speed_of_sound, mode_count=1,
     freq.flags.writeable = False
     shapes.flags.writeable = False
     return AcousticModes3DResult(frequency=freq, acoustic_pressure=shapes)
+
+
+def _uniform_time(time):
+    refuse_text("time", time)
+    refuse_live(time, "time")
+    t = np.asarray(time, dtype=float)
+    if t.ndim != 1 or len(t) < 2 or not np.all(np.isfinite(t)):
+        raise ValueError("time must be a sequence of at least two finite times in s")
+    steps = np.diff(t)
+    dt = (t[-1] - t[0]) / (len(t) - 1)
+    if not dt > 0 or np.max(np.abs(steps - dt)) > 1e-9 * dt:
+        raise ValueError("time must be strictly increasing and uniformly spaced (to 1e-9 of the step)")
+    return t, dt
+
+
+def _velocity_history(value, times, name):
+    """v_n at every time (T,), from a number or a callable of t returning a number."""
+    if callable(value):
+        out = np.empty(len(times))
+        for i, t in enumerate(times):
+            v = value(float(t))
+            refuse_text(name, v)
+            refuse_live(v, name)
+            if isinstance(v, (bool, np.bool_)) or np.ndim(v) != 0 or np.iscomplexobj(v):
+                raise TypeError(f"{name} must return a real number at each time")
+            out[i] = float(v)
+        if not np.all(np.isfinite(out)):
+            raise ValueError(f"{name} must be finite")
+        return out
+    refuse_text(name, value)
+    if isinstance(value, (bool, np.bool_)) or not isinstance(value, (int, float, np.integer, np.floating)):
+        raise TypeError(f"{name} must be a real number or a callable of time")
+    if not np.isfinite(value):
+        raise ValueError(f"{name} must be finite")
+    return np.full(len(times), float(value))
+
+
+def solve_acoustic_transient_3d(mesh, *, mass_density, speed_of_sound, time, initial_acoustic_pressure=None,
+                                outward_normal_velocity=None, specific_acoustic_impedance=None):
+    """Transient acoustic pressure of the wave equation (1/(rho c^2)) p_tt - div((1/rho) grad p) = 0, in SI.
+
+    mesh, mass_density, speed_of_sound: as for solve_acoustic_pressure_3d. time (s): strictly increasing and
+    uniformly spaced (to 1e-9 of the step), at least two values; the field is computed and returned at each.
+    initial_acoustic_pressure (Pa): None (zero), a number or an (N,) array over the nodes of the mesh's space;
+    the fluid starts at rest (dp/dt = 0). outward_normal_velocity: {exterior face tag: m/s as a number or a
+    callable of t}, the boundary's outward normal velocity, (1/rho) dp/dn = -dv_n/dt.
+    specific_acoustic_impedance: {exterior face tag: Z in Pa s/m, real and > 0}, the first-order absorbing
+    condition (1/rho) dp/dn = -(1/Z) dp/dt (Z = rho c absorbs a normally incident plane wave). A tag appears in
+    at most one of the two; untagged faces are rigid.
+
+    The semi-discrete system M p'' + C p' + K p = -F'(t), F(t) = int v_n phi dS (the time-domain form of the
+    frequency-domain system (K - omega^2 M - i omega C) P = i omega F), is integrated once in time,
+    M p' + C p + K Phi = -F(t) + C p(0) + F(0) with Phi' = p, and stepped with the trapezoidal rule (Crank-Nicolson,
+    Newmark's average acceleration): second order, unconditionally stable, one sparse LU factorization of
+    M/dt + C/2 + dt K/4 reused at every step. Returns an AcousticTransient3DResult.
+    """
+    linear, quad, order = _space(mesh)
+    times, dt = _uniform_time(time)
+    rho, c = _material(linear, mass_density, speed_of_sound)
+    n = quad.num_nodes if quad is not None else linear.num_nodes
+    k_mat, m_mat = _matrices(linear, quad, rho, c)
+    velocity = _tag_faces(linear, quad, outward_normal_velocity or {}, "outward_normal_velocity")
+    impedance = _tag_faces(linear, quad, specific_acoustic_impedance or {}, "specific_acoustic_impedance")
+    clash = set(velocity) & set(impedance)
+    if clash:
+        raise ValueError(f"face tags {sorted(clash)} are given more than one boundary condition")
+    groups = []
+    for tag, (faces, value) in impedance.items():
+        z = _positive(value, f"specific_acoustic_impedance[{tag!r}]")
+        groups.append((faces, 1.0 / z))
+    c_mat = _boundary(linear, quad, n, groups)[0].real.tocsr() if groups else sp.csr_matrix((n, n))
+    load = np.zeros((len(times), n))
+    for tag, (faces, value) in velocity.items():
+        unit = _boundary(linear, quad, n, [(faces, 1.0)])[1].real
+        load -= np.outer(_velocity_history(value, times, f"outward_normal_velocity[{tag!r}]"), unit)
+    p = np.zeros(n)
+    if initial_acoustic_pressure is not None:
+        refuse_text("initial_acoustic_pressure", initial_acoustic_pressure)
+        refuse_live(initial_acoustic_pressure, "initial_acoustic_pressure")
+        p0 = np.asarray(initial_acoustic_pressure, dtype=float)
+        if p0.shape not in ((), (n,)) or not np.all(np.isfinite(p0)):
+            raise ValueError(f"initial_acoustic_pressure must be a finite number or an ({n},) array")
+        p = np.broadcast_to(p0, (n,)).astype(float)
+    k_mat, m_mat = k_mat.tocsr(), m_mat.tocsr()
+    step = (m_mat / dt + 0.5 * c_mat + 0.25 * dt * k_mat).tocsc()
+    keep = (m_mat / dt - 0.5 * c_mat - 0.25 * dt * k_mat).tocsr()
+    try:
+        lu = splu(step)
+    except RuntimeError as exc:
+        raise ValueError("singular transient acoustic system") from exc
+    constant = c_mat @ p - load[0]
+    phi = np.zeros(n)
+    pressure = np.empty((len(times), n))
+    energy = np.empty(len(times))
+    pressure[0] = p
+    energy[0] = 0.5 * p @ (m_mat @ p)
+    for i in range(1, len(times)):
+        rhs = keep @ p - k_mat @ phi + 0.5 * (load[i] + load[i - 1]) + constant
+        p_new = lu.solve(rhs)
+        phi = phi + 0.5 * dt * (p + p_new)
+        p = p_new
+        pressure[i] = p
+        energy[i] = 0.5 * p @ (m_mat @ p) + 0.5 * phi @ (k_mat @ phi)
+    if not np.all(np.isfinite(pressure)):
+        raise ValueError("the transient acoustic solve produced non-finite values")
+    for array in (times, pressure, energy):
+        array.flags.writeable = False
+    return AcousticTransient3DResult(time=times, acoustic_pressure=pressure, acoustic_energy=energy)

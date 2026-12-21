@@ -55,6 +55,34 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "The meshes refine along the duct only, with one cell across, and the lossless solve shows the same orders on them (P2 about 2.3, P1 about 1)"
   - **Next action:** "Next step: register the orders again on duct meshes refined in all three directions"
   - **Impact:** Time-harmonic 3D acoustics: not established: "The meshes refine along the duct only, with one cell across"
+- **Item** ([Transient criteria and results](../packages/galerkin/acoustics3d.md#transient-criteria-and-results)): C1-a; Criterion: order of rel on the last pair; Bound: ≥ 1.8 (P1 and P2); Measured: P1 1.17, 1.34; P2 1.46, 1.25; Verdict: **registered, not met**
+  - **Cause:** "The registered pulse sin²(πt/τ) has a jump in its second derivative at t = 0 and τ"
+  - **Next action:** "Next step: register the duct ladders again with a pulse whose third derivative is continuous"
+  - **Impact:** Time-harmonic 3D acoustics: not established: "C1-a; Criterion: order of rel on the last pair"
+- **Item** ([Transient criteria and results](../packages/galerkin/acoustics3d.md#transient-criteria-and-results)): C3-a; Criterion: order of rel on the last pair; Bound: ≥ 1.8; Measured: 0.88, 1.28; Verdict: **registered, not met**
+  - **Cause:** "At dt = h/(2c) the trapezoidal phase error dominates"
+  - **Next action:** "Next step: register the box again with a time step that resolves the phase, dt = h/(8c), and a finer level, m = 16"
+  - **Impact:** Time-harmonic 3D acoustics: not established: "C3-a; Criterion: order of rel on the last pair"
+- **Item** ([Transient criteria and results](../packages/galerkin/acoustics3d.md#transient-criteria-and-results)): C3-b; Criterion: rel at m = 8; Bound: ≤ 2e-2; Measured: 0.39; Verdict: **registered, not met**
+  - **Cause:** "At dt = h/(2c) the trapezoidal phase error dominates"
+  - **Next action:** "Next step: register the box again with a time step that resolves the phase, dt = h/(8c), and a finer level, m = 16"
+  - **Impact:** Time-harmonic 3D acoustics: not established: "C3-b; Criterion: rel at m = 8"
+- **Item** ([Transient criteria and results](../packages/galerkin/acoustics3d.md#transient-criteria-and-results)): C5-a; Criterion: transfer function against the frequency solve at ω̃, record until \|p\| < 1e-14 of its peak; Bound: rel ≤ 1e-6; Measured: the record cannot reach 1e-14 (2.3e-4 of the peak at 0.3 s); rel 8.1e-7 … 5.0e-6 (dt = 4 µs), 5.9e-7 … 3.3e-6 (2 µs); Verdict: **registered, not met**
+  - **Cause:** "transverse modes trapped between the rigid side walls touch the absorbing end only through its small area"
+  - **Next action:** "Next step: register the identity again on the duct with absorbing side walls"
+  - **Impact:** Time-harmonic 3D acoustics: not established: "C5-a; Criterion: transfer function against the frequency solve at ω̃"
+- **Item** ([Transient criteria and results](../packages/galerkin/acoustics3d.md#transient-criteria-and-results)): **C1-a, not met.** The registered pulse sin²(πt/τ) has a jump in its second derivative at t = 0 and τ. Its spectrum falls only as k⁻³. The phase errors of the space and time discretizations, which grow with k, then add up to a max-norm error close to first order in h at these resolutions. The P2 error bound (C1-b) holds.
+  - **Cause:** "The registered pulse sin²(πt/τ) has a jump in its second derivative at t = 0 and τ"
+  - **Next action:** "Next step: register the duct ladders again with a pulse whose third derivative is continuous"
+  - **Impact:** Time-harmonic 3D acoustics: not established: "a max-norm error close to first order in h at these resolutions"
+- **Item** ([Transient criteria and results](../packages/galerkin/acoustics3d.md#transient-criteria-and-results)): **C3, not met.** At dt = h/(2c) the trapezoidal phase error dominates. The Gaussian's significant wavenumbers reach about 3/σ, where ωdt ≈ 0.6 at m = 8, and after 1 ms that phase error is of order one.
+  - **Cause:** "At dt = h/(2c) the trapezoidal phase error dominates"
+  - **Next action:** "Next step: register the box again with a time step that resolves the phase, dt = h/(8c), and a finer level, m = 16"
+  - **Impact:** Time-harmonic 3D acoustics: not established: "after 1 ms that phase error is of order one"
+- **Item** ([Transient criteria and results](../packages/galerkin/acoustics3d.md#transient-criteria-and-results)): **C5-a, not met.** With the registered anechoic end alone, transverse modes trapped between the rigid side walls touch the absorbing end only through its small area. They keep |p| near 2e-4 of its peak after 0.3 s, so the premise "record until |p| < 1e-14 of its peak" cannot be met and the truncated record limits the identity to 5.0e-6.
+  - **Cause:** "transverse modes trapped between the rigid side walls touch the absorbing end only through its small area"
+  - **Next action:** "Next step: register the identity again on the duct with absorbing side walls"
+  - **Impact:** Time-harmonic 3D acoustics: not established: "the truncated record limits the identity to 5.0e-6"
 
 ### [adaptive2d.md](../packages/galerkin/adaptive2d.md)
 
