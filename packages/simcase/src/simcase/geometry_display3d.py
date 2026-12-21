@@ -174,10 +174,50 @@ def sphere_frequency(r: float, length: float) -> int:
     return min(FREQUENCY[1], max(FREQUENCY[0], math.ceil(1.05 * r / length)))
 
 
+_UNIT_CIRCLES: dict = {}
+_UNIT_LOCK = threading.Lock()
+
+
+def _cos_sin_rounded(x: float) -> tuple[float, float]:
+    """cos x and sin x of the double x, each correctly rounded: Taylor series in 60 decimal digits (|x| < 7, so
+    the largest term is below 1e3 and 50 digits remain), then the one rounding to the nearest double."""
+    with localcontext() as ctx:
+        ctx.prec = 60
+        d = Decimal(x)
+        x2 = d * d
+        c, s = Decimal(1), d
+        term_c, term_s, k = Decimal(1), d, 1
+        while True:
+            term_c = -term_c * x2 / ((2 * k - 1) * (2 * k))
+            term_s = -term_s * x2 / ((2 * k) * (2 * k + 1))
+            c, s = c + term_c, s + term_s
+            if abs(term_c) < Decimal("1e-58") and abs(term_s) < Decimal("1e-58"):
+                break
+            k += 1
+        return float(c), float(s)
+
+
+def _unit_circle(n: int) -> tuple[np.ndarray, np.ndarray]:
+    """cos and sin of the angles 2 pi k / n (k < n) as the doubles 2 * math.pi * k / n, each correctly rounded,
+    so that every platform draws the same n-gon to the last bit: the libm cos and sin of macOS and Windows (and
+    of Linux, for 85 of the values at n 48 to 256) differ in the last bit, and one bit moves which diagonal the
+    facet triangulation of a face's nearly cocircular ring points takes. Cached by n."""
+    with _UNIT_LOCK:
+        hit = _UNIT_CIRCLES.get(n)
+    if hit is None:
+        t = 2 * math.pi * np.arange(n) / n
+        pairs = [_cos_sin_rounded(float(x)) for x in t]
+        hit = (np.array([p[0] for p in pairs], dtype=np.float64), np.array([p[1] for p in pairs], dtype=np.float64))
+        hit[0].flags.writeable = hit[1].flags.writeable = False
+        with _UNIT_LOCK:
+            _UNIT_CIRCLES[n] = hit
+    return hit
+
+
 def _ring(cu: float, cv: float, r: float, n: int) -> np.ndarray:
     """The inscribed n-gon's vertices (n, 2), angles 2 pi k / n from the +u direction."""
-    t = 2 * math.pi * np.arange(n) / n
-    return np.stack([cu + r * np.cos(t), cv + r * np.sin(t)], axis=1)
+    cos, sin = _unit_circle(n)
+    return np.stack([cu + r * cos, cv + r * sin], axis=1)
 
 
 def _lift(uv: np.ndarray, axis: int, coord: float) -> np.ndarray:
@@ -214,8 +254,7 @@ def _annulus(axis, coord, lo, hi, centre, r, n):
     the corners between them), fanned from the n-gon vertex p_k."""
     cu, cv = centre
     ring = _ring(cu, cv, r, n)
-    t = 2 * math.pi * np.arange(n) / n
-    d = np.stack([np.cos(t), np.sin(t)], axis=1)
+    d = np.stack(_unit_circle(n), axis=1)
     with np.errstate(divide="ignore", invalid="ignore"):
         tu = np.where(d[:, 0] > 0, (hi[0] - cu) / d[:, 0], np.where(d[:, 0] < 0, (lo[0] - cu) / d[:, 0], np.inf))
         tv = np.where(d[:, 1] > 0, (hi[1] - cv) / d[:, 1], np.where(d[:, 1] < 0, (lo[1] - cv) / d[:, 1], np.inf))
