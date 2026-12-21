@@ -18,8 +18,9 @@ V9, V11, V12, V14, V15, V31의 값은 이 커밋에서 쟀습니다.
 - **meshloom 버전 1**(다각형 입력과 `meshloom.builder`의 입력): V20과 V34–V37을 뺀 모든 "yes" 행으로 판정합니다.
 - **삼각형 표면 import**(STL 파일 같은 닫힌 삼각형 표면): C14 게이트를 돌릴 때 V20과 V34–V37로 판정합니다.
 
-**버전 1 판정: 수용하지 않음.** 버전 1의 "yes" 행은 V30만 빼고 모두 충족이며, V30이 수용을 막습니다. V30은 CI가 도는
-플랫폼에서만 평가했습니다(`test_kernel.py`). 배포 휠과 sdist 설치는 이 커밋에서 돌리지 않았습니다.
+**버전 1 판정: 수용함.** 버전 1의 "yes" 행은 모두 충족입니다. V30은 `meshloom wheels` 워크플로의 실행 50864756190(main
+`fe3858ac`)으로 판정했습니다. 그 커밋의 meshloom·meshine 패키지는 `0250f06ee`와 같고, 그사이에는 시험만 더해졌습니다. 이 판정은
+이 코드에 대한 것이며, `fe3858ac` 뒤에 들어온 meshloom 변경(`bc619c68`부터)은 여기서 판정하지 않았습니다.
 
 **import 판정: 평가하지 않음.** C14 게이트 실행은 CDT 경로의 사전 점검이 고정 기계에서 통과할 때까지 미뤄 두었습니다.
 닫힌 삼각형 표면은 실험적으로 남습니다([개요](overview.md#한계) 참고).
@@ -63,7 +64,7 @@ V9, V11, V12, V14, V15, V31의 값은 이 커밋에서 쟀습니다.
 | V27 | yes | `met` | `test_determinism.py` |
 | V28 | yes | `met` | `test_determinism.py` |
 | V29 | report | `not evaluated` | 모든 휠 플랫폼이 필요합니다 |
-| V30 | yes | `not evaluated` | `test_kernel.py`는 CI가 도는 플랫폼마다 통과합니다. 배포 휠과 sdist 설치는 이 커밋에서 돌리지 않았습니다 |
+| V30 | yes | `met` | 실행 50864756190(`meshloom-wheels.yml`, main `fe3858ac`), job 20개 통과. meshloom 0.0.2 휠 다섯 개(manylinux_2_17 x86_64·aarch64, macosx_11_0 x86_64·arm64, win_amd64)를 각자 러너에서 Python 3.12와 3.15로, sdist를 Linux, macOS, Windows에서 빌드해 모두 `--only-binary=:all:`로 설치했고(sdist는 meshloom만) `SHA256SUMS`와 일치했습니다. 설치 13개가 각각 시험 1,639개(`tests/meshloom`, `tests/meshine`, slow 제외)를 통과했고 `tests/meshloom`에서는 skip이 없었습니다. `tests/meshine`에서 같은 5개가 skip되었는데, `gmshio`와 Gmsh 실행 파일이 필요한 `test_meshine_msh_names.py`의 Gmsh 왕복입니다. 커널을 뺀 설치는 2D 메셔와 extruder가 그대로 돌았고 `generate3d`는 `KernelUnavailable`을 냈습니다(`tools/check_meshloom_wheels.py`) |
 | V31 | yes | `met` | 0.12와 0.06의 C2, 0.8과 0.4의 C3: `write_msh` → `gmshio.read_msh` → `gmshio.to_fem3d`가 영역 이름, 절점(비트 단위), (사면체, 영역) 쌍, 경계 면을 그대로 유지(`test_msh_round_trip.py`) |
 | V32 | yes | `met` | `tests/galerkin/test_cavity_modes.py`, `tests/galerkin/test_interop.py` |
 | V33 | benchmark | `not applicable` | 층 압출기(`meshine.extrude`)의 행 |
