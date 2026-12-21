@@ -4,14 +4,14 @@
 
 [Documentation home](../../README.md) · [Experimental workspace](workspace.md#dimensioned-cad-documents) · [Version 14](cad_document_v14.md) · [Version 13](cad_document_v13.md) · [Version 12](cad_document_v12.md)
 
-**Status: planned contract (second draft for review, with the user's answers to Q1 to Q5).** This page is the
-contract for stage 7d of Studio CAD, first part: studies that use different meshes, and the transfer of
-fields between those meshes. Partial recompute of large models is a separate contract (stage 7d-2,
-question Q5). Studio and the CAD worker do not read or write version 15 yet, and implementation starts
-after version 14 lands. The tracks of section 14 implement it, and the acceptance cases of section 13 are
-registered apart from them. The questions of section 15 were the user's, answered on 2026-12-15. A
-later change may amend this page. The amending change must edit this page, its
-Korean counterpart and the affected tests together.
+**Status: contract, implemented.** This page is the contract for stage 7d of Studio CAD, first part:
+studies that use different meshes, and the transfer of fields between those meshes. Partial recompute of
+large models is a separate contract ([stage 7d-2](cad_stage7d2.md), question Q5). Studio and the CAD
+worker read and validate version 15 and upgrade earlier versions to it. The 11 cases of section 13 are in
+the [transfer acceptance corpus](cad_transfer_acceptance.md), where their status is the acceptance
+track's to judge. The questions of section 15 were the user's, answered on 2026-12-15. A later change
+may amend this page. The amending change must edit this page, its Korean counterpart and the affected
+tests together.
 
 Version 15 extends [version 14](cad_document_v14.md). Where this page does not restate a rule, the
 version 14 section applies unchanged, and through it versions 13 to 4. Version 15 adds:
