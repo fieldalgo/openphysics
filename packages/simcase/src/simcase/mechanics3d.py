@@ -895,7 +895,7 @@ class _SolidResult:
 
     @property
     def maximum_displacement(self) -> float:
-        return float(np.linalg.norm(self.solid.displacement[self.maximum_displacement_node]))
+        return float(np.linalg.norm(self.solid.displacement, axis=1).max())   # the same |u| that picks the node
 
     def reaction_force_by_support(self) -> dict:
         """N: the reaction force vector of each support, in document order (``support_forces``)."""
