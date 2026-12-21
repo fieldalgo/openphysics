@@ -105,7 +105,8 @@
 // WX VTU exports of runs with and without saved maps: a transient heat run's "Results (VTU per saved time,
 //    ZIP)" downloads a ZIP holding one fields_<k>.vtu per saved time and fields.pvd (its request leaves
 //    time_index out; -1 was refused, and the refusal saved as the file); a thermo-structural run, whose field
-//    keeps one map, offers "Results (VTU)" and downloads one VTU.
+//    keeps one map, offers "Results (VTU)" and downloads one VTU. A refusal, which the server answers with
+//    HTTP 200 and JSON, is worded beside the buttons and saves no file (it used to be saved as the file).
 // Writes report.json and screenshots; exits non-zero when a check fails.
 import {createRequire} from 'node:module';
 import {mkdir, readFile, writeFile} from 'node:fs/promises';
@@ -1558,6 +1559,14 @@ try {
       return {label, note, name: d.suggestedFilename(), zip: zipNames(bytes), head: bytes.subarray(0, 21).toString('latin1')};
     };
     const series = await vtu(0), single = await vtu(1);
+    // a refusal comes with HTTP 200 and JSON, as the CAD routes answer it (here the server without meshio)
+    await tab.route('**/api/model3d/cad/export/msh', r => r.fulfill({status: 200, contentType: 'application/json',
+      body: JSON.stringify({ok: false, code: 'CAD_EXPORT', refused: 'Install simcase[export] (meshio) to export the mesh.', params: {reason: 'meshio'}})}));
+    const mshButton = tab.locator('details[data-run]').nth(0).locator('button.cad-export-go[data-export="msh"]');
+    const [refusedDownload] = await Promise.all([tab.waitForEvent('download', {timeout: 5000}).catch(() => null), mshButton.click().catch(() => {})]);
+    await tab.waitForTimeout(500);
+    const refusal = await tab.locator('details[data-run]').nth(0).locator('.cad-export-note').evaluate(n => ({text: n.textContent, code: n.dataset.code ?? null})).catch(() => null);
+    await tab.unroute('**/api/model3d/cad/export/msh');
     await tab.close();
     const frames = (series.zip ?? []).filter(n => /^fields_\d+\.vtu$/.test(n)).sort();
     check('WX VTU exports: a transient heat run downloads the ZIP of its 3 saved times with fields.pvd; a thermo-structural run (one map) offers and downloads one VTU',
@@ -1565,6 +1574,9 @@ try {
       && frames.join() === 'fields_0.vtu,fields_1.vtu,fields_2.vtu' && series.zip.includes('fields.pvd')
       && single.label === 'Results (VTU)' && single.name === 'Bar-study99.vtu' && single.head === '<?xml version="1.0"?>',
       {series, single});
+    check('WX a refused export (HTTP 200, JSON) is worded beside the buttons and saves no file',
+      refusedDownload === null && refusal?.code === 'CAD_EXPORT' && /^This export cannot be written: result files need the optional extra simcase\[export\] \(meshio\)/.test(refusal?.text ?? ''),
+      {downloaded: refusedDownload?.suggestedFilename() ?? null, refusal});
   }
 
   // ---- L: Korean from data-cad-ko ----
