@@ -521,6 +521,40 @@
    "places": ["document", "api"],
    "description": {"en": "Minimum triangle angle requested from the mesher.", "ko": "메셔에 요청하는 삼각형 최소 각."}
   },
+  "advection_velocity": {
+   "dimension": {"L": 1, "T": -1},
+   "unit": "m/s",
+   "menu": ["mm/s", "m/s"],
+   "kind": "ordinary",
+   "rank": ["vector"],
+   "domain": null,
+   "band": null,
+   "places": ["api"],
+   "description": {"en": "Given velocity field that carries a transported quantity (such as a level set).", "ko": "수송되는 양(level set 등)을 실어 나르는 주어진 속도장."}
+  },
+  "level_set": {
+   "dimension": {"L": 1},
+   "unit": "m",
+   "menu": ["mm", "m"],
+   "kind": "ordinary",
+   "rank": ["scalar"],
+   "domain": null,
+   "band": null,
+   "places": ["api", "result"],
+   "qualifiers": {"role": ["initial"]},
+   "description": {"en": "Level-set function of an interface: negative in one phase, positive in the other, best a signed distance.", "ko": "경계면의 level set 함수: 한 상에서 음수, 다른 상에서 양수이며 부호 있는 거리가 가장 좋음."}
+  },
+  "surface_tension": {
+   "dimension": {"M": 1, "T": -2},
+   "unit": "N/m",
+   "menu": ["mN/m", "N/m"],
+   "kind": "ordinary",
+   "rank": ["scalar"],
+   "domain": {"min": "0"},
+   "band": null,
+   "places": ["api"],
+   "description": {"en": "Surface tension coefficient of an interface between two fluids.", "ko": "두 유체 사이 경계면의 표면장력 계수."}
+  },
   "rotation": {
    "dimension": {},
    "unit": "rad",

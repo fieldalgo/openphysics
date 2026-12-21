@@ -160,6 +160,7 @@
   "mJ/mm": {"angle": 0, "dimension": {"L": 1, "M": 1, "T": -2}, "factor": "1", "name": "millijoule per millimetre"},
   "mK": {"angle": 0, "dimension": {"Theta": 1}, "factor": "1/1000", "name": "millikelvin"},
   "mN": {"angle": 0, "dimension": {"L": 1, "M": 1, "T": -2}, "factor": "1/1000", "name": "millinewton"},
+  "mN/m": {"angle": 0, "dimension": {"M": 1, "T": -2}, "factor": "1/1000", "name": "millinewton per metre"},
   "mOhm": {"angle": 0, "dimension": {"I": -2, "L": 2, "M": 1, "T": -3}, "factor": "1/1000", "name": "milliohm"},
   "mOhm cm": {"angle": 0, "dimension": {"I": -2, "L": 3, "M": 1, "T": -3}, "factor": "1/100000", "name": "milliohm centimetre"},
   "mOhm/mm": {"angle": 0, "dimension": {"I": -2, "L": 1, "M": 1, "T": -3}, "factor": "1", "name": "milliohm per millimetre"},
@@ -668,6 +669,9 @@
   "mJ/mm": "mJ/mm",
   "mK": "mK",
   "mN": "mN",
+  "mN m^-1": "mN/m",
+  "mN*m^-1": "mN/m",
+  "mN/m": "mN/m",
   "mOhm": "mOhm",
   "mOhm cm": "mOhm cm",
   "mOhm mm^-1": "mOhm/mm",
@@ -2213,8 +2217,9 @@
   "mJ/m^3": {"angle": 0, "code": "E-UNIT-NOT-ACCEPTED", "dimension": {"L": -1, "M": 1, "T": -2}, "factor": "1/1000", "reading": "millijoule per cubic metre"},
   "mJ/mol": {"angle": 0, "code": "E-UNIT-NOT-ACCEPTED", "dimension": {"L": 2, "M": 1, "N": -1, "T": -2}, "factor": "1/1000", "reading": "millijoule per mole"},
   "mN m": {"angle": 0, "code": "E-UNIT-NOT-ACCEPTED", "dimension": {"L": 2, "M": 1, "T": -2}, "factor": "1/1000", "reading": "millinewton metre"},
+  "mN m-1": {"code": "E-UNIT-NOT-ACCEPTED", "fix": "mN/m", "reading": "mN/m written without ^"},
   "mN mm": {"angle": 0, "code": "E-UNIT-NOT-ACCEPTED", "dimension": {"L": 2, "M": 1, "T": -2}, "factor": "1/1000000", "reading": "millinewton millimetre"},
-  "mN/m": {"angle": 0, "code": "E-UNIT-NOT-ACCEPTED", "dimension": {"M": 1, "T": -2}, "factor": "1/1000", "reading": "millinewton per metre"},
+  "mN*m-1": {"code": "E-UNIT-NOT-ACCEPTED", "fix": "mN/m", "reading": "mN/m written without ^"},
   "mN/m^3": {"angle": 0, "code": "E-UNIT-NOT-ACCEPTED", "dimension": {"L": -2, "M": 1, "T": -2}, "factor": "1/1000", "reading": "millinewton per cubic metre"},
   "mN/mm": {"angle": 0, "code": "E-UNIT-NOT-ACCEPTED", "dimension": {"M": 1, "T": -2}, "factor": "1", "reading": "millinewton per millimetre"},
   "mN/mm^3": {"angle": 0, "code": "E-UNIT-NOT-ACCEPTED", "dimension": {"L": -2, "M": 1, "T": -2}, "factor": "1000000", "reading": "millinewton per cubic millimetre"},
@@ -2706,6 +2711,7 @@
   "acoustic_wavenumber": "acoustic_wavenumber",
   "activation_energy": "activation_energy",
   "admittance": "admittance",
+  "advection_velocity": "advection_velocity",
   "air_wavelength": "air_wavelength",
   "ambient_convective_heat_rate": "convective_heat_rate",
   "ambient_convective_heat_rate_per_depth": "convective_heat_rate_per_depth",
@@ -2915,6 +2921,7 @@
   "initial_displacement_x": "displacement",
   "initial_displacement_y": "displacement",
   "initial_displacement_z": "displacement",
+  "initial_level_set": "level_set",
   "initial_relative_permeability": "initial_relative_permeability",
   "initial_spalart_allmaras_working_variable": "spalart_allmaras_working_variable",
   "initial_temperature": "temperature",
@@ -2944,6 +2951,7 @@
   "largest_gross_heat_rate": "largest_gross_heat_rate",
   "layer_division_count": "layer_division_count",
   "length": "length",
+  "level_set": "level_set",
   "line_length": "line_length",
   "line_search_fraction": "line_search_fraction",
   "linear_expansion_coefficient": "linear_expansion_coefficient",
@@ -3251,6 +3259,7 @@
   "subdivision_count": "subdivision_count",
   "substep_count": "substep_count",
   "surface_charge_density": "surface_charge_density",
+  "surface_tension": "surface_tension",
   "sweep_index": "sweep_index",
   "tangential_force": "tangential_force",
   "target_effective_index": "target_effective_index",
@@ -3347,6 +3356,6 @@
   "prescribed_displacement": {"complex": false}
  },
  "display_groups": {
-  "length": {"menu": ["pm", "nm", "Angstrom", "um", "mm", "cm", "m", "in", "mil"], "quantities": ["air_wavelength", "beam_waist_radius", "bend_origin", "bend_radius", "box_size", "centroid", "control_displacement", "deflection", "delaminated_length", "depth", "design_velocity", "displacement", "displacement_r", "displacement_x", "displacement_y", "displacement_z", "element_size", "expected_extent", "filter_radius", "gap", "huray_sphere_radius", "initial_displacement", "initial_displacement_r", "initial_displacement_x", "initial_displacement_y", "initial_displacement_z", "integration_annulus_radii", "interface_separation", "length", "line_length", "load_point_displacement", "lower_corner_position", "maximum_displacement", "maximum_displacement_r", "maximum_displacement_x", "maximum_displacement_y", "maximum_displacement_z", "mode_field_diameter", "moment_origin", "node_coordinates", "offset", "outside_distance_limit", "perimeter", "pml_thickness", "position", "prescribed_displacement", "prescribed_displacement_r", "prescribed_displacement_x", "prescribed_displacement_y", "prescribed_displacement_z", "prestress_displacement", "process_zone_length", "radius", "refinement_distance", "resonance_wavelength", "rms_roughness", "separation", "sheet_thickness", "skin_depth", "spectral_displacement", "thickness", "unnormalized_electric_field_line_integral", "upper_corner_position", "vacuum_wavelength", "wavelength_step"], "shape_numbers": true}
+  "length": {"menu": ["pm", "nm", "Angstrom", "um", "mm", "cm", "m", "in", "mil"], "quantities": ["air_wavelength", "beam_waist_radius", "bend_origin", "bend_radius", "box_size", "centroid", "control_displacement", "deflection", "delaminated_length", "depth", "design_velocity", "displacement", "displacement_r", "displacement_x", "displacement_y", "displacement_z", "element_size", "expected_extent", "filter_radius", "gap", "huray_sphere_radius", "initial_displacement", "initial_displacement_r", "initial_displacement_x", "initial_displacement_y", "initial_displacement_z", "initial_level_set", "integration_annulus_radii", "interface_separation", "length", "level_set", "line_length", "load_point_displacement", "lower_corner_position", "maximum_displacement", "maximum_displacement_r", "maximum_displacement_x", "maximum_displacement_y", "maximum_displacement_z", "mode_field_diameter", "moment_origin", "node_coordinates", "offset", "outside_distance_limit", "perimeter", "pml_thickness", "position", "prescribed_displacement", "prescribed_displacement_r", "prescribed_displacement_x", "prescribed_displacement_y", "prescribed_displacement_z", "prestress_displacement", "process_zone_length", "radius", "refinement_distance", "resonance_wavelength", "rms_roughness", "separation", "sheet_thickness", "skin_depth", "spectral_displacement", "thickness", "unnormalized_electric_field_line_integral", "upper_corner_position", "vacuum_wavelength", "wavelength_step"], "shape_numbers": true}
  }
 }

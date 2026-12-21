@@ -531,6 +531,21 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Next action:** not documented
   - **Impact:** Laminated plates and thermal bending: not established: "Same tool: a clamped bimetal (60 mm on 40 mm) under ΔT = 100·x K; Reference: as above; Result: **registered, not met: 1.8e-2 at n = 64 (bound 5e-3)**"
 
+### [level_set.md](../packages/galerkin/level_set.md)
+
+- **Item** ([Validation](../packages/galerkin/level_set.md#validation)): Id: L4; Case: Single vortex with time reversal (T = 4), redistancing every 4 steps; Gate: area ≤ 1e-2 at n = 128; shape order 64 → 128 ≥ 1; Measured: **area 1.4e-1, 4.8e-2, 2.6e-2 (n = 32, 64, 128); shape 1.6e-2, 5.8e-3, 3.1e-3, orders 1.48, 0.90: registered, not met**
+  - **Cause:** "The cause is not determined."
+  - **Next action:** not documented
+  - **Impact:** 2D level sets and two-phase flow with surface tension: not established: "area ≤ 1e-2 at n = 128; shape order 64 → 128 ≥ 1"
+- **Item** ([Validation](../packages/galerkin/level_set.md#validation)): Id: L5; Case: Static bubble, R = 0.25, σ = 1, ρ = 1, μ = 0.1, dt = 0.01, 10 steps: jump against σ/R = 4; capillary number (largest speed × μ/σ); Gate: jump ≤ 2e-2 at n = 40, order 40 → 80 ≥ 0.8; Ca ≤ 5e-3 at n = 40; Measured: **jump 9.2e-3, 5.7e-1, 1.15 (n = 20, 40, 80); Ca 1.7e-2, 1.0e-1, 1.3e-1: registered, not met**
+  - **Cause:** "The registered dt is 6 and 18 times the capillary bound at n = 40 and 80"
+  - **Next action:** "A semi-implicit surface tension, which would relax the step limit, is the next step"
+  - **Impact:** 2D level sets and two-phase flow with surface tension: not established: "jump ≤ 2e-2 at n = 40, order 40 → 80 ≥ 0.8; Ca ≤ 5e-3 at n = 40"
+- **Item** ([Validation](../packages/galerkin/level_set.md#validation)): Id: L10; Case: Injections: (i) surface-tension sign; (ii) δ doubled; (iii) backward Euler in the advection; (iv) gravity reversed in L7 to t = 0.5; (v) redistancing shifted by h/4; Gate: each fails its gate by the factor; Measured: (i) 0.87 (≥ 0.2), (ii) 0.82 (≥ 0.1): detected, but the unperturbed L5 run already fails; (iii) order 0.97 (< 1.5): met; (iv) y_c(0.5) = 0.447 (< 0.5): met; **(v) 8.1e-3, 4.0× the L2 gate: detected, but the registered 10× is not met**
+  - **Cause:** not documented
+  - **Next action:** not documented
+  - **Impact:** 2D level sets and two-phase flow with surface tension: not established: "each fails its gate by the factor"
+
 ### [magnetostatics.md](../packages/galerkin/magnetostatics.md)
 
 - **Item** ([Force validation](../packages/galerkin/magnetostatics.md#force-validation)): Case: F3 magnet over a `mu = inf` plane (natural boundary, image); Measured (finest error; last two orders; Richardson): `4.2e-5`; 2.00/2.00; `4.6e-8`; shells `2.0e-7` (difference at the meshes' noise: order clause not met, reported)
@@ -1381,6 +1396,8 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Why not an item:** Introduces a second registration and records no new outcome; the two unmet rows it mentions are covered by the entry for the list introduction above.
 - **Line** ([Validation](../packages/galerkin/laminated_plate.md#validation)): The criteria were fixed before results; "registered, not met" marks a criterion measured and reported, not asserted, that stays as registered; "not applicable" marks a registered case found degenerate; "post hoc" marks a change made after a first result. Material M1: E2 = 1 MPa, E1 = 25 E2, G12 = G13 = 0.5 E2, G23 = 0.2 E2, ν12 = 0.25, α = (1, 3)·10⁻⁶ /K, equal plies, k = 5/6; unit square. Errors are relative L2 (w, u) and H1-seminorm (β) errors on a seven-point rule; orders from `rectangle_mesh` n = 32 → 64. Exact fields: `refsol.laminated_plate`. Tests: `tests/galerkin/test_laminated_plate*.py` (convergence rows with `OPENPHYSICS_LAMINATED_PLATE_FULL=1`), `tests/refsol/test_laminated_plate_reference.py`.
   - **Why not an item:** Defines what "registered, not met" marks in the table; the unmet criteria are listed as their own items.
+- **Line** ([Validation](../packages/galerkin/level_set.md#validation)): The tests assert the met clauses only; the assertions of the unmet ones are kept outside the test suite.
+  - **Why not an item:** Says where the met and unmet criteria are asserted; the outcomes are listed as their own items.
 - **Line** ([Second order](../packages/galerkin/maxwell3d.md#second-order)): The E L2 and curl rows are not met as run. These are the tests that assert them as registered, in a separate commit.
   - **Why not an item:** Introduces the outcomes listed as their own items.
 - **Line** ([Validation](../packages/galerkin/mindlin_plate.md#validation)): The criteria were fixed before results; "registered, not met" marks a criterion that was measured and is reported, not asserted, and stays as registered. "Post hoc" marks a change made after a first result. E = 1 MPa, ν = 0.3, k = 5/6, p = 1 Pa, P = 1 N, unit span. Errors: e_w = ‖w_h − w‖_L2/‖w‖_L2, e_β = |β_h − β|_H1/|β|_H1, e_M and e_Q relative L2 errors, all on a seven-point degree-5 rule; orders from n = 32 → 64 on `rectangle_mesh(1, 1, n, n)` and from meshine size 0.1 → 0.05 on the disk. Exact fields: `refsol.mindlin_plate`. Tests: `tests/galerkin/test_mindlin_plate*.py` (full tables with `OPENPHYSICS_MINDLIN_PLATE_FULL=1`), `tests/refsol/test_mindlin_plate_reference.py`.
