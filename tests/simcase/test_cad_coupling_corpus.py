@@ -115,7 +115,9 @@ def test_r2_first_integral_against_finite_differences():
     assert close(O.coupled_bar_midpoint_temperature(p) - 300, th.max(), 1e-6)
     for xi in (0.002, 0.005, 0.013):
         assert abs(O.coupled_bar_profile({**p, "x": xi}) - 300 - np.interp(xi, x, th)) < 1e-5
-    assert cur["value"] == O.coupled_bar_current(p)
+    # the recorded value is the oracle's, written on Linux; recomputed on macOS and Windows its last bit can
+    # differ (libm, scipy's quad and brentq), so within 4 ulp: far below the oracle's own epsrel of 1e-13
+    assert math.isclose(cur["value"], O.coupled_bar_current(p), rel_tol=4 * np.finfo(float).eps, abs_tol=0.0)
     assert close(temp["finest_max"], O.coupled_bar_temperature_bound({**p, "h": 5e-4, "margin": 2}))
     assert close(cur["finest_max"], O.coupled_bar_current_bound({**p, "h": 5e-4, "margin": 2, "c": 2}), 1e-9)
     # the coupling matters: the uncoupled bar's midpoint is 12.5 K above 300 K, 0.75 K (50 bounds) from R2's
