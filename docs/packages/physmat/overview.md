@@ -259,8 +259,8 @@ are means over a range, stated in `condition`.
 versus temperature: `copper_vs_temperature` and `aluminum_vs_temperature`, thermal and electrical
 conductivity of well-annealed high-purity metal from 150 K to the melting point, with copper's specific heat
 from 300 K to 1300 K; `silicon_vs_temperature`, specific heat from 298.15 K to 1600 K; and
-`tungsten_vs_temperature`, thermal conductivity from 150 K to 3400 K and specific heat from 300 K to
-3000 K. They have new names, so
+`tungsten_vs_temperature`, thermal conductivity from 150 K to 3400 K, specific heat from 300 K to
+3000 K and electrical conductivity from 200 K to 3600 K. They have new names, so
 `copper`, `aluminum` and every other record keep their values and meanings; `physmat.material`
 finds them by their exact names.
 
@@ -300,6 +300,7 @@ k.source, k.cross_check, k.relative_uncertainty
 | `silicon_vs_temperature` | c_p | Desai 1986, Table 5, p. 979 | 298.15–1600 K, 22 points | NIST-JANAF Si(cr) at 15 common temperatures: 1.10 % at 500 K (partly dependent) | ±3 % |
 | `tungsten_vs_temperature` | k | Ho, Powell & Liley 1972, recommended values, p. 408 | 150–3400 K, 59 points | Hust & Lankford 1984, RRR 100: 3.14 % at 173.2 K (partly dependent) | ±5 % below 300 K, ±3 % to 1500 K, ±5 % to 3000 K, ±10 % above |
 | `tungsten_vs_temperature` | c_p | White & Collocott 1984, Table 4, p. 1255 | 300–3000 K, 23 points | NIST-JANAF W(cr) at 23 common temperatures: 3.11 % at 2600 K, *wide* (partly dependent) | none stated (fit rms 1.1 %) |
+| `tungsten_vs_temperature` | σ | Desai, Chu, James & Ho 1984, resistivity corrected for expansion, Table 5, p. 1094 | 200–3600 K, 31 points | Hust & Lankford 1984 resistivity with its ρ_c term, RRR 100: 2.87 % at 200 K (partly dependent) | ±3 % to 300 K, ±2 % to 2500 K, ±3 % above |
 
 **Electrical conductivity.** The tables store the printed resistivity ρ (10⁻⁸ Ω m) and give σ = 1/ρ,
 with ρ linear in temperature between the printed points (`interpolation` `"reciprocal_of_linear"`):
@@ -310,7 +311,13 @@ comparison. Hust and Lankford's resistivity equation (NBSIR 84-3007, Eq. 1.2.5) 
 exponent P₂ − P₄: as printed (P₂ + P₄, with P₄ = +1.14 and +1.26) it gives a constant resistivity at
 every temperature, which contradicts the report's own curves (Figs. 2.3.7 and 3.3.7); this reading
 was chosen after a first comparison with the printed form had failed (199 %) and is labelled so.
-simcase does not read these electrical conductivity tables yet.
+For tungsten the equation also has the report's correction term ρ_c = 0.7×10⁻⁸ ln(T/560)
+exp(−(ln(T/1000)/0.6)²) Ω m (Section 5.3), added to the intrinsic resistivity. Before the tungsten
+table was compared, it was registered that this reading must reproduce at least two values read
+from the report's own Fig. 5.3.7: at RRR 100 it lies within the band read from the figure at 200,
+300, 500, 1000 and 2000 K, while the printed P₂ + P₄ lies within it at none. Tungsten's table ends at
+3600 K, the last solid point below the melting point (3660 K); below 200 K its source's values hold for
+one residual resistivity. simcase does not read these electrical conductivity tables yet.
 
 The printed aluminum values dip to 2.35 W/(cm K) at 223–250 K and rise to 2.40 at 350–400 K
 before falling to the melting point; the table keeps them as printed. Below 150 K (aluminum) and
@@ -440,6 +447,68 @@ OFHC copper (Johnson & Cook 1983 against Bonora et al. 2015: about 119 % at plas
 aluminium 6061-T6 (no fit with a stated plastic strain range) and SAC305 (no two open room-temperature
 flow curves; published Anand sets differ by an order of magnitude). physmat therefore has no flow-curve
 kind; `galerkin.plasticity3d` keeps taking its yield stress and hardening modulus directly.
+
+## Electrical and dielectric records (sourced, room temperature)
+
+`physmat.electrical_names()` lists records of electrical conductivity σ (S/m), relative
+permittivity ε_r and loss tangent tan δ (dimensionless) at room temperature, each with its source,
+condition, `relative_uncertainty` and an independent cross-check. The names end in `_electrical`, so
+`copper`, `copper_vs_temperature` and every other record keep their values and meanings.
+
+```python
+cu = physmat.material("copper_electrical")
+s = cu.properties["electrical_conductivity"]
+s.value, s.unit                  # 59594755.66150179 S/m: 1 / (1.678e-8 Ohm m), Matula 1979 at 293 K
+s.condition, s.cross_check       # the source's condition; WebElements, relative spread 2.47 %
+physmat.material("tungsten_vs_temperature").property("electrical_conductivity", temperature=1500.0)
+```
+
+- **How a value entered.** As for the thermal and mechanical constants: a primary and an independent
+  second source, the relative spread |a − b| / mean against a class tolerance fixed before any value was
+  collected (σ: metals 5 %, solders 10 %; ε_r: ceramics and glass 5 %, polymers and laminates 10 %;
+  tan δ: 50 %). Within the tolerance a value enters, up to twice it enters *wide*, beyond that it does
+  not enter and the data file keeps its numbers and reason under `not_entered`.
+- **Conversion.** A source that prints a resistivity is stored as printed with its exact scale, and σ is
+  `float(1 / (Fraction(printed) * Fraction(scale)))`, one rounding. A conductivity printed in %IACS uses
+  100 %IACS = 58 MS/m exactly. Loading refuses a stored value that is not the conversion of the printed
+  one.
+- **Frequency.** ε_r and tan δ are compared only when both sources state the same frequency (within 10 %).
+  The property's `condition` names the frequency. A source stating no frequency is not used, and loading
+  refuses a pair at different frequencies. A loss tangent printed only as "< x" is not used.
+
+| name | σ (S/m) | source | second source, relative spread |
+|---|---|---|---|
+| `copper_electrical` | 5.959×10⁷ | Matula 1979, Table 2, 293 K | WebElements: 2.47 % |
+| `aluminum_electrical` | 3.774×10⁷ | Desai, James & Ho 1984, Table 1, 293 K | WebElements: 1.87 % |
+| `gold_electrical` | 4.517×10⁷ | Matula 1979, Table 5, 293 K | WebElements: 0.63 % |
+| `silver_electrical` | 6.301×10⁷ | Matula 1979, Table 11, 293 K | WebElements: 2.67 % |
+| `tungsten_electrical` | 1.894×10⁷ | Desai, Chu, James & Ho 1984, Table 5, 293 K | WebElements: 2.25 % |
+| `molybdenum_electrical` | 1.873×10⁷ | Desai, Chu, James & Ho 1984, Table 3, 293 K | WebElements: 2.95 % |
+| `brass_c26000_electrical` | 1.624×10⁷ | Copper Development Association, 28 %IACS at 20 °C | Wieland M30, 16 MS/m: 1.49 % (possibly not independent) |
+
+WebElements gives no source per value, so it may share the evaluations' underlying measurements; each
+cross-check says so.
+
+**Limitations: values not entered.** Each is kept under `not_entered` in `electrical.json` with its reason:
+
+- **Source terms restrict copying (held):** the σ of stainless steel 304 and Ti-6Al-4V, and the 1 MHz ε_r
+  of 96 % alumina, aluminum nitride and fused silica. One source of each has terms of use that restrict
+  copying its content. No number from such a source is copied into physmat; only the other source's value
+  is kept.
+- **No primary evaluation reached:** nickel and tin (only a web compilation).
+- **Spread beyond twice the tolerance:** SAC305 solder, 23.9 % between two producers' sheets against
+  2 × 10 %.
+- **Loss tangent:**
+  - 96 % alumina and aluminum nitride: the second source prints a "dielectric loss factor" without
+    saying whether it is tan δ or ε_r tan δ.
+  - Fused silica: a single source.
+- **Package polymers, single source or none at a stated frequency:** FR-4 (Isola 370HR, 1 GHz), polyimide
+  film (DuPont Kapton HN, 1 kHz), epoxy mold compound (Resonac CEL-9220HF10, 1 MHz), solder mask (Taiyo
+  PSR-4000 D10ME, 1 MHz), underfill, and PTFE (two copies of one origin).
+
+There is no frequency dependence, no temperature dependence of ε_r or tan δ, no anisotropy and no
+semiconductor conductivity here. simcase does not read these records: its electromagnetic materials
+come from local records.
 
 ## Air (Ciddor 1996)
 
@@ -607,6 +676,16 @@ the temperatures both sources print and as single values in the constant records
 The five records added later quote single values with citation from NIST and NBS works (17 U.S.C. 105), JPCRD
 articles, WebElements and manufacturers' data sheets; each value's `redistribution` field in
 `thermomechanical.json` records the notice read.
+
+The electrical records quote single values (facts) with citation, page and table. The sources are the
+JPCRD evaluations of Matula (1979) and Desai and co-workers (1984), and WebElements, Copper Development
+Association and Wieland pages and sheets. Tungsten's conductivity table quotes the corrected-resistivity
+points of Desai, Chu, James and Ho, *J. Phys. Chem. Ref. Data* **13**, 1069 (1984), Table 5, p. 1094, ©
+the U.S. Secretary of Commerce on behalf of the United States, copyright assigned to the American Institute
+of Physics and the American Chemical Society. Only the solid points of the entered range are copied, and no
+figure or text. Each value's `redistribution` and `terms_read` fields in `electrical.json` record the
+notice read. Sources whose terms of use restrict copying their content are not used, and no number from
+them is copied.
 
 The nonlinear records quote numbers only (facts), each with its citation and table: three typical
 polarizations per grade from SIJ Acroni's technical data sheets (2023; "intended for informative

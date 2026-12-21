@@ -135,11 +135,16 @@ def table_of(name: str, key: str, entry: dict) -> TemperatureTable:
     return TemperatureTable(name, key, t, v, entry["unit"], entry.get("interpolation", "linear"))
 
 
-def hust_lankford_resistivity(metal: str, T, rrr: float, parameters, exponent: str = "P2-P4") -> np.ndarray:
+def hust_lankford_resistivity(metal: str, T, rrr: float, parameters, exponent: str = "P2-P4",
+                              rho_c: dict | None = None) -> np.ndarray:
     """Electrical resistivity (ohm m) of Hust and Lankford's Eq. 1.2.3-1.2.6 (NBSIR 84-3007, p. 8):
-    rho = rho0 + rhoi + rhoi0, rhoi = P1 T^P2 / (1 + P1 P3 T^e exp(-(P5/T)^P6)) (no rhoc terms are given for
-    Cu or Al), rhoi0 = P7 rhoi rho0 / (rhoi + rho0), rho0 = rho_i,273 / (RRR - 1) as in ``physmat.thermal``.
-    ``parameters`` are P1..P7 as printed (Sections 2.3 and 3.3).
+    rho = rho0 + rhoi + rhoi0, rhoi = P1 T^P2 / (1 + P1 P3 T^e exp(-(P5/T)^P6)) + rhoc,
+    rhoi0 = P7 rhoi rho0 / (rhoi + rho0), rho0 = rho_i,273 / (RRR - 1) as in ``physmat.thermal``.
+    ``parameters`` are P1..P7 as printed (Sections 2.3, 3.3 and 5.3).
+
+    ``rho_c`` is the metal's correction term of Eq. 1.2.5 where the report gives one (none for Cu or Al; tungsten,
+    Section 5.3: rhoc = 0.7e-8 ln(T/560) exp(-(ln(T/1000)/0.6)^2) ohm m), as the printed numbers
+    ``{"amplitude", "t_zero", "t_peak", "width"}``: rhoc = amplitude ln(T/t_zero) exp(-(ln(T/t_peak)/width)^2).
 
     The report prints e = P2 + P4 with P4 = +1.14 (Cu) and +1.26 (Al); read so, rhoi vanishes at high T and
     rho stays at rho0, which contradicts the report's own curves of Eq. 1.2.3 (Figs. 2.3.7 and 3.3.7). The
@@ -152,6 +157,9 @@ def hust_lankford_resistivity(metal: str, T, rrr: float, parameters, exponent: s
     T = np.asarray(T, dtype=float)
     rho0 = thermal._metal(metal).rho_i273 / (float(rrr) - 1.0)
     rhoi = p1 * T ** p2 / (1.0 + p1 * p3 * T ** e * np.exp(-(p5 / T) ** p6))
+    if rho_c is not None:
+        a, t0, tp, w = (float(Fraction(rho_c[k])) for k in ("amplitude", "t_zero", "t_peak", "width"))
+        rhoi = rhoi + a * np.log(T / t0) * np.exp(-(np.log(T / tp) / w) ** 2)
     return rho0 + rhoi + p7 * rhoi * rho0 / (rhoi + rho0)
 
 
@@ -165,7 +173,7 @@ def second_values(entry: dict, table: TemperatureTable) -> list[tuple[float, flo
     if second.get("model") == "hust_lankford_resistivity":
         lo, hi = thermal.HustLankford(second["metal"], float(second["rrr"])).range_k
         return [(T, float(1.0 / hust_lankford_resistivity(second["metal"], T, second["rrr"], second["parameters"],
-                                                          second["exponent"])))
+                                                          second["exponent"], second.get("rho_c"))))
                 for T in table.temperature if lo <= T <= hi]
     if second.get("form") == "points":
         # a second table: compared only at the temperatures both sources print (no interpolation of the second)

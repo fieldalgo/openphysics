@@ -782,7 +782,7 @@ def test_r11_menus_from_the_starter_registry():
 # The galerkin step (L1 commit 3) replaced the micrometre API by the SI surface of its spec section 4.2: the
 # model classes and the micrometre and electronvolt helpers are internal (physmat.kernels), with no aliases.
 PUBLIC = ["material", "names", "thermomechanical_names", "temperature_table_names", "nonlinear_names",
-          "MagnetizationCurve", "OgdenConstants", "Material", "Property", "OutOfRange", "ciddor_air", "metal_thermal_conductivity",
+          "electrical_names", "MagnetizationCurve", "OgdenConstants", "Material", "Property", "OutOfRange", "ciddor_air", "metal_thermal_conductivity",
           "MINIMUM_TEMPERATURE", "constant_model", "sellmeier_model", "rii", "__version__"]
 
 
@@ -793,7 +793,7 @@ def test_r12_public_physmat_api_is_pinned():
     assert set(PUBLIC) <= set(physmat.__all__) and set(physmat.__all__) - set(PUBLIC) == {"units"}
     modules = {"Material": "_material", "Property": "_material", "material": "_api", "names": "_api",
                "thermomechanical_names": "_api", "temperature_table_names": "_api", "nonlinear_names": "_api",
-               "MagnetizationCurve": "_nonlinear", "OgdenConstants": "_nonlinear",
+               "electrical_names": "_api", "MagnetizationCurve": "_nonlinear", "OgdenConstants": "_nonlinear",
                "ciddor_air": "_api", "metal_thermal_conductivity": "_api", "constant_model": "_api",
                "sellmeier_model": "_api", "OutOfRange": "dispersion", "MINIMUM_TEMPERATURE": "thermal"}
     for name in PUBLIC:
