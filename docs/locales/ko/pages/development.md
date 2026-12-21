@@ -996,6 +996,22 @@ Windows에서는 `pywin32`와 `pywin32-ctypes`도 있습니다(`sys_platform == 
 상태**입니다. 그 두 플랫폼에서 검증된 것은 `platform-install.yml`의 설치 수용뿐입니다. slow 연구,
 사전 검사 묶음, 배포물 빌드, Studio Node 검사는 이 워크플로에서 돌지 않습니다.
 
+`meshloom wheels` 워크플로(`.github/workflows/meshloom-wheels.yml`)는 [3D 계획](packages/meshine/validation3d.md)의
+V30을 판정합니다. 수동 실행으로만 돕니다. `release.yml`의 `build`, `kernel`, `assemble` job을 바꾸지 않고 그대로 옮겨
+릴리스 파일을 만듭니다(`build`는 gate job을 기다리지 않습니다). 옮긴 job이 `release.yml`과 달라지거나 워크플로에 배포 수단이
+생기면 `tools/tests/test_meshloom_wheels_workflow.py`가 실패합니다. 그다음 `tools/check_meshloom_wheels.py`가 meshloom
+파일을 그것이 빌드된 플랫폼에서 확인합니다.
+- 플랫폼 휠 다섯 개를 각자 플랫폼의 러너(`ubuntu-24.04`, `ubuntu-24.04-arm`, `macos-15-intel`, `macos-15`,
+  `windows-2022`)에서 Python 3.12와 3.15로;
+- Linux, macOS, Windows에서 sdist로 빌드한 meshloom.
+
+설치마다 체크아웃 밖의 새 venv에 `--only-binary=:all:`로 넣습니다(sdist job은 meshloom만 직접 빌드). meshloom 파일은
+`SHA256SUMS`와 맞아야 합니다. meshloom과 meshine은 venv에서 import되어야 하고, 커널은 패키지 버전으로 빌드된 것이어야
+합니다. `tests/meshloom`과 `tests/meshine`(`-m "not slow"`)이 통과하고 `tests/meshloom`에는 skip이 없어야 합니다. 커널
+파일을 지운 두 번째 설치에서도 `meshine`의 2D 메셔와 압출기가 돌아야 하고, `generate3d`는 `KernelUnavailable`을 내야
+합니다. 아무것도 올리거나 태그하거나 릴리스하지 않으며, 필수 검사가 아닙니다. 지원 버전은 3.12이고 3.15는 의존성이 휠을 내는
+최신 CPython입니다. 3.13과 3.14는 시험하지 않습니다.
+
 #### Linux 해시로 고정한 시험
 
 어떤 시험은 메시나 그림을 Linux가 만든 배열의 SHA-256으로 고정합니다. Linux(`sys.platform ==
