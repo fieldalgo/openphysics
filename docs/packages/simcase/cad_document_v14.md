@@ -4,12 +4,12 @@
 
 [Documentation home](../../README.md) · [Experimental workspace](workspace.md#dimensioned-cad-documents) · [Version 13](cad_document_v13.md) · [Version 15](cad_document_v15.md) · [Version 11](cad_document_v11.md) · [Version 10](cad_document_v10.md)
 
-**Status: planned contract (second draft for review, with the user's answers to Q1 to Q3).** This page is the contract for stage 7b of Studio
-CAD: physics that couple through temperature. Studio and the CAD worker do not read or write version 14
-yet, and implementation starts after version 13 lands. The tracks of section 13 implement it, and the
-acceptance cases are registered apart from them. Questions for review are in section 14; those marked
-**(user)** need the user's decision. A later change may amend this page. The amending change must edit
-this page, its Korean counterpart and the affected tests together.
+**Status: contract, implemented.** This page is the contract for stage 7b of Studio CAD: physics that
+couple through temperature. Studio and the CAD worker read and validate version 14 and upgrade it to the
+current version. All 19 cases registered for it in the
+[coupled physics acceptance corpus](cad_coupling_acceptance.md) are wired and run. The questions of
+section 14 were answered by the user (Q1 to Q3). A later change may amend this page. The amending change must edit this page, its Korean counterpart
+and the affected tests together.
 
 Version 14 extends [version 13](cad_document_v13.md). Where this page does not restate a rule, the
 version 13 section applies unchanged, and through it versions 12 to 4. Version 14 adds:

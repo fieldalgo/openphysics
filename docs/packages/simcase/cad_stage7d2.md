@@ -4,14 +4,15 @@
 
 [Documentation home](../../README.md) · [Experimental workspace](workspace.md#dimensioned-cad-documents) · [Version 15](cad_document_v15.md) · [Version 14](cad_document_v14.md) · [Version 13](cad_document_v13.md) · [Stage 7c](cad_stage7c.md)
 
-**Status: planned contract (second draft, with the user's answers to Q1 to Q6).** This page is the contract for stage 7d-2 of Studio
-CAD: after an edit, a run recomputes only what the edit changed and reuses the rest of an earlier run. It
-follows the user's answer to question Q5 of [version 15](cad_document_v15.md#15-questions-for-review): a
-separate contract after the field transfer lands, since a reused upstream result reaches another mesh by
-that transfer. The questions of section 9 were the user's, answered on 2026-12-17 as recommended;
-sections 1 to 8 follow the answers. The tracks of section 8 implement it; the acceptance cases of section 7 are
-registered apart from them. A later change may amend this page; the amending change edits this page, its
-Korean counterpart and the affected tests together.
+**Status: contract, implemented.** This page is the contract for stage 7d-2 of Studio CAD: after an
+edit, a run recomputes only what the edit changed and reuses the rest of an earlier run. It follows the
+user's answer to question Q5 of [version 15](cad_document_v15.md#15-questions-for-review): a separate
+contract after the field transfer lands, since a reused upstream result reaches another mesh by that
+transfer. The questions of section 9 were the user's, answered on 2026-12-17 as recommended; sections 1
+to 8 follow the answers. All 19 cases registered for it in the
+[partial recompute acceptance corpus](cad_partial_acceptance.md) are wired and run. A later change may
+amend this page; the amending change edits this page, its Korean counterpart and the affected tests
+together.
 
 **No new document version (Q1).** Nothing in this stage changes the document's grammar or what a
 document means. Reuse is the server's choice, and a run that reuses gives the same record as a run that

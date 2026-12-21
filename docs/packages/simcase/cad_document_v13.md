@@ -4,13 +4,13 @@
 
 [Documentation home](../../README.md) · [Experimental workspace](workspace.md#dimensioned-cad-documents) · [Version 12](cad_document_v12.md) · [Version 14](cad_document_v14.md) · [Version 6](cad_document_v6.md) · [Version 5](cad_document_v5.md)
 
-**Status: planned contract (draft for review).** This page is the contract for the first part of the
-seventh stage of Studio CAD (7a): assemblies. An assembly places several **instances** of reusable
-**part definitions**, positions them by a small set of **assembly constraints**, and carries the
-materials, conditions, contacts and studies of version 12 per instance. Studio and the CAD worker do not
-read or write version 13 yet, and implementation starts after version 12 lands. The tracks of section
-13 implement it, and the acceptance cases are registered apart from them. A later change may amend this
-page. The amending change must edit this page, its Korean counterpart and the affected tests together.
+**Status: contract, implemented.** This page is the contract for the first part of the seventh stage of
+Studio CAD (7a): assemblies. An assembly places several **instances** of reusable **part definitions**,
+positions them by a small set of **assembly constraints**, and carries the materials, conditions,
+contacts and studies of version 12 per instance. Studio and the CAD worker read and validate version 13
+and upgrade it to the current version. All 32 cases registered for it in the
+[assembly acceptance corpus](cad_assembly_acceptance.md) are wired and run. A later change may amend this page. The amending change must edit this page, its Korean counterpart
+and the affected tests together.
 
 Version 13 extends [version 12](cad_document_v12.md). Where this page does not restate a rule, the
 version 12 section applies unchanged, and through it versions 11 to 4. Version 13 adds:
