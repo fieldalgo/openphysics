@@ -268,7 +268,7 @@ async function choose3d(card){
   if(!leaveMultiphysics())return;m3View.show();topOfPage();return;}
  let doc;try{doc=card===BLANK3D?blankDocument():card===CAD_BLANK?blankCadDocument():card===CAD_CARD?rectangleDocument():await studioRequest('GET',card.asset);}catch(e){notice('The 3D model could not be loaded: '+e.message);return;}
  if(!leaveMultiphysics())return;fileScope++;projectId(m3Key());m3View.open(doc,{asTitle:card.title,card:card===BLANK3D||isCadDocument(doc)?null:card.id});m3Slot().savedRuns='';m3Slot().savedMapless=null;topOfPage();
- if(isCadDocument(doc))return;
+ // a CAD card says so too: without a notice, the page's opening "Choose a model to begin" stayed in Messages
  if(card===BLANK3D){notice('Place the first corner on the XY grid.');return;}
  notice(`${card.title} added to this project; the other models stay as they were. Nothing was computed.`);
 }
