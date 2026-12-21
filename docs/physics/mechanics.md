@@ -73,7 +73,7 @@ Mechanics is linear and small-strain; heat-to-mechanics is one-way, with no mech
 - [Piecewise-constant materials on named regions](../packages/galerkin/multimaterial.md)
 - [Two-dimensional steady Stokes (creeping) flow](../packages/galerkin/stokes.md); as a document: [2D flow documents (`flow.stokes2d`)](../packages/simcase/flow2d.md)
 - [Two-dimensional steady Navier–Stokes flow](../packages/galerkin/navier_stokes.md); as a document: [`flow.navier_stokes2d`](../packages/simcase/flow2d.md#navierstokes-flownavier_stokes2d)
-- [Two-dimensional RANS with the Spalart–Allmaras model](../packages/galerkin/rans.md) (the turbulent flat plate does not yet converge beyond the coarsest mesh)
+- [Two-dimensional RANS with the Spalart–Allmaras model](../packages/galerkin/rans.md) (experimental: the turbulent flat plate converges, but its c_f is not yet grid-converged within the registered 2 %)
 - [Three-dimensional steady Stokes flow](../packages/galerkin/stokes3d.md); as a document: [3D flow documents (`flow.stokes3d`)](../packages/simcase/flow3d.md)
 - [Three-dimensional steady Navier–Stokes flow](../packages/galerkin/navier_stokes3d.md); as a document: [`flow.navier_stokes3d`](../packages/simcase/flow3d.md#navierstokes-flownavier_stokes3d)
 - [Three-dimensional transient Navier–Stokes flow](../packages/galerkin/transient_navier_stokes3d.md)
