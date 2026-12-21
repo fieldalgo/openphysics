@@ -367,6 +367,11 @@ _BUILTIN_MANIFEST = {
     # plates and shells: the reaction forces at the mesh vertices (every engine path saves them)
     "mechanics_shell": {"field": "structure", "engine": "galerkin", "process": "in_process",
                         "ports": [_out("reaction_force", "reaction_force", "N", "node")]},
+    # 2D rotating machine: rotor and stator in one node set (rotor first, in its own frame)
+    "rotating_machine2d": {"field": "electromagnetics", "engine": "galerkin", "process": "in_process",
+                           "ports": [_out("magnetic_vector_potential", "magnetic_vector_potential", "Wb/m", "node"),
+                                     _out("magnetic_flux_density", "magnetic_flux_density", "T", "element"),
+                                     _out("torque", "torque", "N m", "scalar")]},
     "em.modes2d": {"field": "electromagnetics", "engine": "galerkin", "process": "in_process",
                    "ports": [_out("effective_index", "effective_index", "1", "scalar"),
                              {"name": "temperature", "direction": "input", "quantity": "temperature", "unit": "K",
