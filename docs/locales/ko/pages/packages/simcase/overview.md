@@ -34,6 +34,7 @@ python -m simcase optimize spec.json                      # 설계 최적화(opt
 | `em.tm0_axisymmetric` | `axisymmetric` 구성 요소에서 동축·방사형 포트의 TM0 산란 파라미터, 빈 영역인 완전 도체, 선택적 열린 구(exp(−iωt)) | `tm0_coax_slab` | [축대칭 전자기 문서](em_axisymmetric.md) |
 | `em.electrostatics2d` | `2d` 또는 `axisymmetric` 구성 요소의 재료 영역에서 정전기: 선형 유전체 안의 지정 전위 도체(키 순서가 공유 모서리를 정함); 도체별 전하와 저장 에너지; P1 | `em_electrostatics_two_layer_capacitor`, `em_electrostatics_coax_axisymmetric` | [2D 정전기 문서](em_electrostatics2d.md) |
 | `em.magnetostatics2d` | `2d`(A_z) 또는 `axisymmetric`(A_phi) 구성 요소의 재료 영역에서 선형 정자기: 전체 전류를 가진 도체, 지정 퍼텐셜(자속 벽; 키 순서가 공유 모서리를 정함); 에너지와 도체별 자속 쇄교; P1 | `em_magnetostatics_busbar_pair`, `em_magnetostatics_solenoid_axisymmetric` | [2D 정자기 문서](em_magnetostatics2d.md) |
+| `em.transient_eddy2d` | `2d`(A_z, 전류나 전기장으로 구동하는 고체 도체) 또는 `axisymmetric`(A_phi, 전류나 전압으로 구동하는 권선 코일) 구성 요소의 재료 영역에서 정지 상태부터 시간 영역 선형 와전류: 상수·사인·표 구동, 자속 벽, BDF2 또는 후진 Euler; 시각마다 퍼텐셜·B·J·전류·구동 값·손실·에너지; P1; Studio에 없음 | — | [2D 과도 와전류](em_transient_eddy2d.md) |
 | `em.electrostatics3d` | `3d` 구성 요소에서 정전기: 선형 유전체 안의 지정 전위 도체(바깥 면; 키 순서가 공유 절점을 정함); 도체별 전하, 저장 에너지, 선택적 맥스웰 정전 용량 행렬; P1 | `em_electrostatics3d_layered_plate`, `em_electrostatics3d_spherical_capacitor` | [3D 정전기 문서](em_electrostatics3d.md) |
 | `flow.stokes2d` | `2d` 또는 `axisymmetric` 구성 요소의 재료 영역에서 정상 크리핑(Stokes) 유동: 지정 속도(키 순서가 공유 모서리를 정함), 견인, 체적력; Taylor–Hood P2–P1 | `flow_channel_post`, `flow_pipe_axisymmetric` | [2D 유동 문서](flow2d.md) |
 | `flow.navier_stokes2d` | 같은 문서에 `mass_density`를 더한 정상 Navier–Stokes 유동: Stokes 유동에서 시작하는 Picard, 이어서 Newton | `flow_lid_cavity` | [2D 유동 문서](flow2d.md) |
@@ -56,9 +57,10 @@ python -m simcase optimize spec.json                      # 설계 최적화(opt
 | 영역이 있는 `mechanics.thermoelastic2d` | 영역 열전도 후 같은 메시에서 재료별 E·ν·α의 열응력 | `thermoelastic_regions` | [영역 문서](mechanics2d.md#재료-영역과-이름-있는-경계) |
 | `mechanics.modes3d` | 지지된 `3d` 구성 요소 하나의 가장 낮은 고유진동수와 질량 정규화 모드 형상: 재료별 E·ν·밀도, `"fixed"`·`"roller"` 지지, 1–100 모드, P1 사면체 | — | [3D 고유진동수](mechanics_modes3d.md) |
 | `mechanics.buckling3d` | 지지된 `3d` 구성 요소 하나가 자기 하중의 예응력 아래에서 갖는 가장 낮은 양의 선형 좌굴 하중 배수와 모드 형상: 재료별 E·ν, `"fixed"`·`"roller"` 지지, 견인력·게이지 압력·체적력, 1–100 모드, P1 사면체 | — | [3D 선형 좌굴](mechanics_buckling3d.md) |
+| `mechanics.topology3d` | 지지된 `3d` 구성 요소 하나에서 고체 재료 하나의 최소 순응도 위상 최적화: SIMP, 물리 반지름 밀도 필터, 최적성 기준 갱신, 고정 지지, 견인력·체적력, 부피 분율; 마지막 밀도·변위·순응도 이력, P1 사면체 | — | [3D 위상 최적화](mechanics_topology3d.md) |
 | `mechanics.harmonic3d` | 지지된 `3d` 구성 요소 하나가 주파수 1–100개에서 같은 위상의 하중에 내는 정상 조화 응답: 재료별 E·ν·밀도, `"fixed"`·`"roller"` 지지, 견인력·게이지 압력·체적력, Rayleigh 감쇠, 복소 변위·응력·반력, P1 사면체 | — | [3D 조화 응답](mechanics_harmonic3d.md) |
 | `mechanics.vibroacoustic3d` | 영역이 탄성 고체와 음향 유체인 `3d` 구성 요소 하나의 주파수 1–100개 연성 조화 응답: 재료로 고체·유체 구분, 고체에 지지·하중, 유체에 압력·법선 속도·임피던스, Rayleigh 감쇠, 복소 변위·압력, P1 사면체 | — | [3D 음향–구조 연성 응답](mechanics_vibroacoustic3d.md) |
-| `acoustics.pressure3d` | 영역이 모두 유체(재료별 밀도·음속)인 `3d` 구성 요소 하나의 주파수 1–100개 정상 음압: 경계별 지정 압력·바깥 법선 속도·비음향 임피던스, 나머지 면 강체, 복소 압력, P1 사면체 | — | [3D 음향](acoustics3d.md) |
+| `acoustics.pressure3d` | 영역이 모두 유체(재료별 밀도·음속)인 `3d` 구성 요소 하나의 주파수 1–100개 정상 음압: 경계별 지정 압력·바깥 법선 속도·비음향 임피던스, 나머지 면 강체, 이름 붙은 영역의 점성·열 손실이 있는 좁은 관과 틈, 복소 압력, P1 사면체 | — | [3D 음향](acoustics3d.md) |
 | `acoustics.modes3d` | 같은 유체 공동의 가장 낮은 고유 주파수와 압력 모드, 강체 또는 압력 해제 면, 모드 1–100개, 각 모드는 가장 큰 \|p\|가 1 Pa이 되게 비례 조정 | — | [3D 음향](acoustics3d.md) |
 | `mechanics.transient3d` | 지지된 `3d` 구성 요소 하나가 정지에서 계단 하중을 받을 때의 과도 응답, 연구 시각 2–2001개에서 평균 가속도 Newmark: 재료별 E·ν·밀도, `"fixed"`·`"roller"` 지지, 견인력·게이지 압력·체적력, Rayleigh 감쇠, 시각마다 변위·속도·가속도·응력·반력·에너지, P1 사면체 | — | [3D 과도 응답](mechanics_transient3d.md) |
 | `piezoelectric.static3d` | 지지된 `3d` 구성 요소 하나의 정적 압전: 재료별로 메시 축의 전체 `c^E`·`e`·`eps^S` 텐서, `"fixed"`·`"roller"` 지지, 전압 전극과 부유 전극, 견인력·게이지 압력·면전하·체적력; 변위·전위·응력·전기장·전기 변위·전극 전하, P1 사면체 | — | [3D 압전](piezoelectric_static3d.md) |
@@ -74,7 +76,7 @@ python -m simcase optimize spec.json                      # 설계 최적화(opt
 | `thermal.steady3d` | 버전 1 형상 블록의 `3d` 구성 요소 하나에서 정상 열전도: 고정 온도와 체적 열원, 나머지 외곽 면은 단열 | — | [3D 정상 열](thermal_steady3d.md) |
 | `thermal.transient3d` | `3d` 구성 요소 하나의 과도 열전도: P1 사면체, 후진 Euler, 명시 시간, 균일 초기 온도와 같은 상수 고정 온도, 내향 열유속, 대류, 선택적 켜짐·꺼짐 구간이 있는 체적 열원 | — | [3D 과도 열](thermal_transient3d.md) |
 
-Studio는 2D 광학 모델을 편집·실행하고, 직사각형이거나 재료 영역이 있는(Studio 영역 한도 안의) 정상·과도 열전도 문서의 전용 화면을 제공하고, 재료 영역이 있는 `joule.steady2d`·`joule.temperature2d` 문서를 Joule route에서 실행하며([Studio](electric_joule.md#studio-영역-문서), 작업 공간의 [Joule 가열 애플리케이션](workspace.md#이름-붙은-영역의-joule-가열)), 2D 경로는 공진기·기계해석 문서를 거절하고 형상·메시·재료 sweep이 없습니다. 작업 공간의 다중물리 모델은 정상 열전도를 광학 모드에 연결합니다. 3D 보기는 `thermal.steady3d`, `thermal.transient3d`, `joule.steady3d`, `mechanics.thermoelastic3d` 문서를 실행하고([Studio 3D](studio_3d.md)), 작업 공간의 CAD 문서는 자체 열·전기·Joule·구조 study와 매개변수 sweep을 갖습니다([Studio CAD](cad_support.md)). `em.cavity3d`는 손실 직육면체 재료를 받습니다.
+Studio는 2D 광학 모델을 편집·실행하고, 직사각형이거나 재료 영역이 있는(Studio 영역 한도 안의) 정상·과도 열전도 문서의 전용 화면을 제공하고, 재료 영역이 있는 `joule.steady2d`·`joule.temperature2d` 문서를 Joule route에서 실행하며([Studio](electric_joule.md#studio-영역-문서), 작업 공간의 [Joule 가열 애플리케이션](workspace.md#이름-붙은-영역의-joule-가열)), 2D 경로는 공진기·기계해석 문서를 거절하고 형상·메시·재료 sweep이 없습니다. 작업 공간의 다중물리 모델은 정상 열전도를 광학 모드에 연결합니다. 3D 보기는 `thermal.steady3d`, `thermal.transient3d`, `joule.steady3d`, `mechanics.thermoelastic3d` 문서와 그 밖에 `mechanics.topology3d`, 좁은 관로가 있는 `acoustics.pressure3d`를 실행하고([Studio 3D](studio_3d.md)), 작업 공간의 CAD 문서는 자체 열·전기·Joule·구조 study와 매개변수 sweep을 갖습니다([Studio CAD](cad_support.md)). `em.cavity3d`는 손실 직육면체 재료를 받습니다.
 
 ## 문서
 

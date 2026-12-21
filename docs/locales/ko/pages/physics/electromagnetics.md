@@ -75,6 +75,8 @@ SIPI는 [단면 템플릿·버전 JSON·목표 임피던스 설계](../packages/
 
 - [2D 정자기: 평면 A_z와 축대칭 A_phi, 인덕턴스 행렬](../packages/galerkin/magnetostatics.md); 문서로: [2D 정자기 문서(`em.magnetostatics2d`)](../packages/simcase/em_magnetostatics2d.md)
 
+- [2D 과도 와전류](../packages/galerkin/transient_eddy_current.md); 문서로: [2D 과도 와전류(`em.transient_eddy2d`)](../packages/simcase/em_transient_eddy2d.md)
+
 - [3D 정전기와 정전 용량 행렬](../packages/galerkin/electrostatics_3d.md); 문서로: [3D 정전기 문서(`em.electrostatics3d`)](../packages/simcase/em_electrostatics3d.md)
 
 - [3D 정자기](../packages/galerkin/magnetostatics_3d.md)와 [3D 와전류](../packages/galerkin/eddy_current_3d.md); 문서로: [3D 정자기·와전류 문서(`em.magnetostatics3d`, `em.eddy_current3d`)](../packages/simcase/em_magnetic3d.md)

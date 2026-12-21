@@ -78,6 +78,41 @@ refused. A pressure document needs a drive: a nonzero velocity or prescribed pre
 (`supports`, `traction`, `gauge_pressure`, `body_force_density`, `prescribed_displacement`, `force`,
 `gravitational_acceleration`), the material keys on the entry, `plane`, `pml` and `element_order`.
 
+## Narrow tubes and slits
+
+`physics.<name>.narrow_ducts` (pressure type only) puts the engine's
+[narrow-tube and slit fluid](../galerkin/acoustics3d.md#narrow-tubes-and-slits-viscous-and-thermal-losses) in named
+regions: in a vent or gap comparable with the viscous and thermal boundary layers, the walls take energy out of the
+sound. Each entry is `{region: {...}}`:
+
+| Key | Meaning |
+|---|---|
+| `cross_section` | required: `circle` or `slit` |
+| `radius` | the circle's radius (a length > 0); a slit refuses it |
+| `gap` | the slit's full width (a length > 0); a circle refuses it |
+| `ambient_temperature` | required: T0 > 0 |
+
+The region's material gives, besides `mass_density` and `speed_of_sound`, the gas's `dynamic_viscosity`,
+`thermal_conductivity` and `specific_heat_capacity` (`E-PROPERTY-MISSING` at `materials.<m>.<key>` when one is
+missing). An unknown region is `E-SELECTION-UNKNOWN`, the other cross-section's size key `E-CONTRACT`, a missing size
+`E-KEY-MISSING`, a size or temperature that is not positive `E-DOMAIN`. The modes type refuses the key by name, and
+`specific_heat_capacity` is read by this type only. In a narrow region the engine uses ρ_eff and K_eff in place of
+ρ and ρc²; the summary adds `narrow_ducts`: per region the cross-section, its size, T0 and per frequency ρ_eff and
+K_eff (re, im). A document without the key calls the engine as before and saves the same files.
+
+Checks registered before implementation (2026-12-21), in `tests/simcase/test_acoustics3d_narrow_ducts.py`.
+(n1) is `examples/simcase/acoustic_narrow_slit_duct.json` (a 10 mm duct, 0.4 × 0.4 mm: 5 mm of a 20 µm slit's air,
+then 5 mm of plain air, 1 mm/s at z0, 2 kHz); (n2) is the duct all narrow (a 0.2 mm circle) at 1 and 10 kHz.
+Measured on Linux, 2026-12-21:
+
+| Check | Case | Threshold | Measured |
+|---|---|---|---|
+| N1 | `simcase.run`, `solve_acoustics3d` on the run's mesh, the engine called with `narrow_regions` the test builds | SHA-256 identical | identical (n1, n2) |
+| N2 | (n1) against the exact two-segment solution, (n2) against the exact one-segment solution, every node | rel ≤ 5e-3 at 0.1 mm; error at 0.2 mm ≥ 1.5 × error at 0.1 mm | (n1) 8.86e-5 (2.90e-4 at 0.2 mm); (n2) 1.01e-6 and 4.61e-5 (3.52e-6, 1.53e-4) |
+| N3 | without the key | no `narrow_regions` argument, no summary key, the existing tests and fixtures unchanged | holds |
+| N4 | refusals: region, size key, missing size, size ≤ 0, cross-section, gas property, modes type | code and path before any solve | all seven |
+| N5 | the summary's ρ_eff and K_eff against `NarrowDuct.effective_fluid` | bit for bit | equal |
+
 ## Run
 
 Before the solve the runner bounds the pressure unknowns (one per node) at 100,000 (`E-MESH-COUNT` at

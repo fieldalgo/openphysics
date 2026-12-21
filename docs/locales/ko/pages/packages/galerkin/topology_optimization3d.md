@@ -170,5 +170,5 @@ R2와 R8은 기계의 기본 커널 말고 `OPENBLAS_CORETYPE=Haswell`에서도 
 - **국소 최적과 메시 의존.** p > 1이면 결과는 비볼록 문제의 국소 최적입니다. 필터 반지름, 이동 한계, 시작점,
   메시에 따라 달라집니다: r = 0.15 m에서 수렴한 24 × 8 × 4와 48 × 16 × 8 설계의 순응도는 10% 다릅니다.
 - **인터페이스.** NumPy만 받습니다: JAX·PyTorch 입력은 없습니다. MMA는 없습니다(`evaluate_compliance_3d`를 다른
-  최적화기와 쓰세요). simcase 문서 종류는 없습니다.
+  최적화기와 쓰세요). 문서로는 [`mechanics.topology3d`](../simcase/mechanics_topology3d.md).
 - **플랫폼.** macOS와 Windows에서는 확인하지 않았습니다.
