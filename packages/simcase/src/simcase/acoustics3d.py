@@ -17,6 +17,14 @@ routes and boundary names are those of the other 3d kinds. Boundary conditions a
 Every other exterior face is rigid (v_n = 0). The modes type takes only a zero prescribed pressure (a
 pressure-release face). The engine's perfectly matched layer and ten-node tetrahedra are not exposed.
 
+Narrow tubes and slits (``acoustics.pressure3d`` only): ``narrow_ducts`` maps a region to the cross-section of the
+ducts it stands for (``{"cross_section": "circle", "radius": ...}`` or ``{"cross_section": "slit", "gap": ...}``,
+the full width, and the gas's ``ambient_temperature``). The region's fluid is then the engine's
+low-reduced-frequency equivalent fluid (``galerkin.acoustics3d.NarrowDuct``): a complex effective density and
+bulk modulus carrying the viscous and thermal boundary-layer losses of the duct's walls. The gas properties come
+from the region's material: ``dynamic_viscosity``, ``thermal_conductivity`` and ``specific_heat_capacity``, with
+its ``mass_density`` and ``speed_of_sound``. A document without ``narrow_ducts`` calls the engine as before.
+
 The engine returns mode shapes at unit modal mass, int p^2 / (rho c^2) dV = 1, with the sign its eigensolver
 happens to return. The modes type saves each shape scaled to a largest nodal |p| of 1 Pa, signed so that the
 first node (lowest index) with |p| >= 0.1 Pa is positive: the saved shapes do not depend on the solver's start
@@ -46,6 +54,9 @@ RESULT_FORMAT_MODES = "acoustics.modes3d-result-v1"
 FIELD_LAYOUT_PRESSURE = "acoustics-pressure3d-p1-node-tet-regions-v1"
 FIELD_LAYOUT_MODES = "acoustics-modes3d-p1-node-tet-regions-v1"
 MATERIAL_KEYS = ("mass_density", "speed_of_sound")
+#: the gas properties a narrow duct's region reads from its material
+NARROW_MATERIAL_KEYS = ("dynamic_viscosity", "thermal_conductivity", "specific_heat_capacity")
+NARROW_SECTIONS = ("circle", "slit")
 ACOUSTIC_KEYS = ("prescribed_acoustic_pressure", "outward_normal_velocity", "specific_acoustic_impedance")
 #: the elastic keys that make a material a solid, which neither type reads
 SOLID_KEYS = ("youngs_modulus", "poisson_ratio")
@@ -56,7 +67,8 @@ MAXIMUM_MODES = m3.MAXIMUM_MODES
 MAXIMUM_UNKNOWNS = m3.MAXIMUM_FACTORED_UNKNOWNS
 #: the complex values the per-frequency pressure array may hold
 MAXIMUM_PRESSURE_VALUES = m3.MAXIMUM_HARMONIC_VALUES
-_WORDS = {"mass_density": "mass density", "speed_of_sound": "speed of sound"}
+_WORDS = {"mass_density": "mass density", "speed_of_sound": "speed of sound", "dynamic_viscosity": "dynamic viscosity",
+          "thermal_conductivity": "thermal conductivity", "specific_heat_capacity": "specific heat capacity"}
 _MESH = {"node_coordinates": ("node_coordinates", "nodes", ["x", "y", "z"]),
          "tetrahedra": (None, "tetrahedron_connectivity", None),
          "tetrahedron_regions": (None, "tetrahedra", None)}
@@ -95,7 +107,12 @@ def _slots(kind):
         out += [q("frequency", "frequency", ("QS", "AV", "TA"), required=True),
                 obj("outward_normal_velocity"), q("outward_normal_velocity.*", "outward_normal_velocity"),
                 obj("specific_acoustic_impedance"), q("specific_acoustic_impedance.*", "specific_acoustic_impedance"),
-                refused("mode_count", f"{PRESSURE} answers at the given frequencies; mode_count belongs to {MODES}")]
+                refused("mode_count", f"{PRESSURE} answers at the given frequencies; mode_count belongs to {MODES}"),
+                obj("narrow_ducts"), obj("narrow_ducts.*"),
+                {"pattern": f"{p}.narrow_ducts.*.cross_section", "kind": "enum", "values": list(NARROW_SECTIONS),
+                 "required": True},
+                q("narrow_ducts.*.radius", "length"), q("narrow_ducts.*.gap", "length"),
+                q("narrow_ducts.*.ambient_temperature", "ambient_temperature", required=True)]
     else:
         out += [{"pattern": f"{p}.mode_count", "kind": "quantity", "quantity": "mode_count", "forms": ["BC"],
                  "required": True},
@@ -104,7 +121,9 @@ def _slots(kind):
                 refused("outward_normal_velocity", f"{MODES} has no drive; faces are rigid unless "
                         "prescribed_acoustic_pressure gives them 0 Pa"),
                 refused("specific_acoustic_impedance", f"{MODES} solves the lossless cavity; an absorbing face "
-                        f"belongs to {PRESSURE}")]
+                        f"belongs to {PRESSURE}"),
+                refused("narrow_ducts", f"{MODES} solves the lossless cavity; the losses of narrow ducts belong to "
+                        f"{PRESSURE}")]
     out += [refused("plane", f"{kind} solves the 3d fluid; plane is a 2D key"),
             refused("pml", f"{kind} does not expose the engine's perfectly matched layer; close the domain with "
                     "specific_acoustic_impedance (rho c absorbs a wave leaving along the normal)"),
@@ -119,7 +138,7 @@ def all_slots():
     """The physics slots of both types and the document entries they share (``simcase.slots``), data only."""
     out = _slots(PRESSURE) + _slots(MODES)
     out += [{"pattern": "materials.*", "kind": "override", "library": "none",
-             "reads": {t: list(MATERIAL_KEYS) for t in TYPES}},
+             "reads": {PRESSURE: list(MATERIAL_KEYS + NARROW_MATERIAL_KEYS), MODES: list(MATERIAL_KEYS)}},
             {"pattern": "name", "kind": "override", "default": "untitled",
              "default_reason": "structural default: the document has no name"},
             {"pattern": "results", "kind": "override", "default": {"save_fields": True, "plots": False},
@@ -168,6 +187,54 @@ def _check_materials(doc, plan, kind):
                         f"{where}.{key}", "E-PROPERTY-MISSING")
 
 
+def _check_narrow(doc, plan, path, p):
+    """Refuse a ``narrow_ducts`` entry on an unknown region, with the wrong size key, a size or temperature that is
+    not positive, or a region whose material lacks a gas property."""
+    materials = doc.si["materials"]
+    for region, spec in (p.get("narrow_ducts") or {}).items():
+        where = f"{path}.narrow_ducts.{region}"
+        if region not in plan.regions:
+            _refuse(f"{where}: {region!r} is not a region of the component (its regions: "
+                    f"{', '.join(sorted(plan.regions))})", where, "E-SELECTION-UNKNOWN")
+        section = spec["cross_section"]
+        size, other = ("radius", "gap") if section == "circle" else ("gap", "radius")
+        if other in spec:
+            _refuse(f"{where}.{other}: a {section} takes {size}" + (" (the full width)" if size == "gap" else "")
+                    + f", not {other}", f"{where}.{other}")
+        if size not in spec:
+            _refuse(f"{where}.{size}: a {section} needs its {size}" + (" (the full width)" if size == "gap" else ""),
+                    f"{where}.{size}", "E-KEY-MISSING")
+        for key in (size, "ambient_temperature"):
+            v = float(spec[key])
+            if not (v > 0 and math.isfinite(v)):
+                _refuse(f"{where}.{key}: finite and above 0", f"{where}.{key}", "E-DOMAIN")
+        mname = plan.regions[region]
+        for key in NARROW_MATERIAL_KEYS:
+            if key not in (materials.get(mname) or {}):
+                at = f"materials.{mname}.{key}"
+                _refuse(f"{at}: {mname} gives no {_WORDS[key]}; the narrow duct of region {region!r} needs "
+                        f"{', '.join(NARROW_MATERIAL_KEYS)}", at, "E-PROPERTY-MISSING")
+
+
+def narrow_regions(doc) -> dict:
+    """``{region: galerkin.acoustics3d.NarrowDuct}`` of an ``acoustics.pressure3d`` document (empty without
+    ``narrow_ducts``)."""
+    from galerkin.acoustics3d import NarrowDuct
+    name, p = next(iter(doc.si["physics"].items()))
+    materials = doc.si["materials"]
+    plan = t3._plan(doc)
+    out = {}
+    for region, spec in (p.get("narrow_ducts") or {}).items():
+        m = materials[plan.regions[region]]
+        size = {"radius": float(spec["radius"])} if spec["cross_section"] == "circle" else {"gap": float(spec["gap"])}
+        out[region] = NarrowDuct(cross_section=spec["cross_section"], **size,
+                                 dynamic_viscosity=float(m["dynamic_viscosity"]),
+                                 thermal_conductivity=float(m["thermal_conductivity"]),
+                                 specific_heat_capacity=float(m["specific_heat_capacity"]),
+                                 ambient_temperature=float(spec["ambient_temperature"]))
+    return out
+
+
 def frequencies(p) -> list:
     """The ``acoustics.pressure3d`` entry's frequencies in Hz, in document order."""
     return m3.harmonic_frequencies(p)
@@ -211,6 +278,7 @@ def _validate(doc, kind):
                 _refuse(f"{where}: {MODES} takes a zero prescribed pressure only (a pressure-release face); a "
                         f"driven pressure belongs to {PRESSURE}", where, "E-DOMAIN")
     if kind == PRESSURE:
+        _check_narrow(doc, plan, path, p)
         drive = (any(float(np.real(v)) != 0 for v in (p.get("outward_normal_velocity") or {}).values())
                  or any(float(np.real(v)) != 0 for v in (p.get("prescribed_acoustic_pressure") or {}).values()))
         if not drive:
@@ -281,6 +349,9 @@ def solver_inputs(doc, mesh, built):
         kwargs["outward_normal_velocity"] = dict(sorted(conditions["outward_normal_velocity"].items())) or None
         kwargs["specific_acoustic_impedance"] = (dict(sorted(conditions["specific_acoustic_impedance"].items()))
                                                  or None)
+        narrow = narrow_regions(doc)
+        if narrow:                     # without narrow ducts the engine is called exactly as before
+            kwargs["narrow_regions"] = narrow
     else:
         kwargs["mode_count"] = int(p["mode_count"])
     return load_mesh, kwargs
@@ -513,12 +584,39 @@ class AcousticPressure3DRunResult(_AcousticResult):
         return {**self._mesh_arrays(), "frequency": np.asarray(self.frequency, dtype=float),
                 "acoustic_pressure": np.asarray(self.acoustic_pressure, dtype=complex)}
 
+    def effective_fluids(self) -> dict:
+        """Per narrow region: its duct and, per frequency, the effective density (kg/m^3) and bulk modulus (Pa),
+        complex, exp(-i omega t), from ``NarrowDuct.effective_fluid`` with the region's mass density and speed of
+        sound. Empty without ``narrow_ducts``."""
+        materials = self.doc.si["materials"]
+        plan = t3._plan(self.doc)
+        out = {}
+        for region, duct in narrow_regions(self.doc).items():
+            m = materials[plan.regions[region]]
+            rows = []
+            for j, fj in enumerate(self.frequency):
+                rho, k = duct.effective_fluid(frequency=float(fj), mass_density=float(m["mass_density"]),
+                                              speed_of_sound=float(m["speed_of_sound"]))
+                rows.append({"index": j + 1, "frequency": {"value": float(fj), "unit": "Hz"},
+                             "mass_density": {"re": float(rho.real), "im": float(rho.imag), "unit": "kg/m^3"},
+                             "bulk_modulus": {"re": float(k.real), "im": float(k.imag), "unit": "Pa"}})
+            size = ({"radius": {"value": float(duct.radius), "unit": "m"}} if duct.cross_section == "circle"
+                    else {"gap": {"value": float(duct.gap), "unit": "m"}})
+            out[region] = {"cross_section": duct.cross_section, **size,
+                           "ambient_temperature": {"value": float(duct.ambient_temperature), "unit": "K"},
+                           "effective_fluid": rows}
+        return out
+
     def summary(self) -> dict:
         from . import results_common
         vo = results_common.value_object
         amp = self.maximum_pressure_amplitude
         node = np.abs(np.asarray(self.acoustic_pressure)).argmax(axis=1)
-        return self._summary({
+        extra = {}
+        narrow = narrow_regions(self.doc)
+        if narrow:
+            extra["narrow_ducts"] = self.effective_fluids()
+        return self._summary({**extra,
             "time_convention": results_common.TIME_CONVENTION,
             "frequencies": [{"index": j + 1, "frequency": vo(float(fj), "frequency"),
                              "maximum_acoustic_pressure_amplitude": vo(float(amp[j]), "acoustic_pressure"),
@@ -566,6 +664,7 @@ def summary_acoustics3d(doc) -> str:
     where = f"physics.{name}"
     conditions = {key: {b: _authored(doc, f"{where}.{key}.{b}") for b in (p.get(key) or {})}
                   for key in ACOUSTIC_KEYS if p.get(key)}
+    narrow = sorted((p.get("narrow_ducts") or {}))
     what = (f"acoustic pressure at {len(frequencies(p))} frequency(ies)" if kind == PRESSURE
             else f"{p['mode_count']} acoustic mode(s)")
     out = [f'{doc.si["name"]} (openphysics 0.3)',
@@ -573,6 +672,7 @@ def summary_acoustics3d(doc) -> str:
            f"  component {comp.name}: {len(comp.features)} feature(s), mesh route {route}; element_size "
            f"{_authored(doc, 'mesh.element_size')}",
            f"  boundary conditions {conditions}; every other exterior face is rigid",
+           *([f"  narrow ducts (viscous and thermal losses) in region(s) {', '.join(narrow)}"] if narrow else []),
            f"  result: {RESULT_FORMAT_PRESSURE if kind == PRESSURE else RESULT_FORMAT_MODES}"]
     return "\n".join(out)
 
