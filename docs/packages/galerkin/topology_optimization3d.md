@@ -111,10 +111,56 @@ about 24 s (0.08 s per update).
 
 Where each criterion runs:
 - `tests/galerkin/test_topology_optimization3d.py` runs Q1–Q3, Q5–Q10, with Q3 on 40 × 10 × 10 and Q8
-  marked slow. Q8 takes about 30 min, against the registered 15 min.
+  marked slow. Q8 took about 30 min, against the registered 15 min; after the speedups of the
+  [second registration](#convergence-and-time-second-registration) it takes 6.1 min.
 - `test_crosscheck_skfem_topology_optimization3d.py` runs Q4.
 - The scikit-fem generator is
   `tests/galerkin/reference_values/scikit-fem/generate_topology_optimization3d.py`.
+
+## Convergence and time (second registration)
+
+A second registration (2026-12-21) addressed Q6c, Q8 and the Q8 test time without changing the first
+registration's criteria or verdicts above.
+
+**What it found.** The cantilever was not oscillating. A few gray elements drift slowly and monotonically,
+and the compliance keeps falling (1,104.56 J at update 300, 1,102.66 J at convergence). The optimality-criteria
+rule as registered converges once `iteration_limit` allows about 480 updates. Smaller move limits, damping,
+per-element move limits, continuation of p and an MMA prototype were measured and not adopted: none
+converged on both meshes within 300 updates.
+
+**What changed.** The update is faster and gives the same results to rounding. The public interface is
+unchanged.
+- The state solve factors the symmetric positive definite reduced stiffness with SuperLU's minimum-degree
+  ordering of AᵀA + A in symmetric mode, instead of COLAMD. On 48 × 16 × 8 this is about 3× faster to
+  factor, with 40% fewer factor nonzeros.
+- The optimality-criteria bisection uses the filtered volume as the linear function it is,
+  V(H x) = (Hᵀ w) · x, instead of one filter product per trial multiplier.
+- The 2D function shares this code and gets the same changes.
+
+| id | what | threshold | measured | verdict |
+|---|---|---|---|---|
+| R1 | One update on 48 × 16 × 8 at the uniform design (solve, sensitivity, OC), mean of 10 | ≤ 1.5 s | 1.21 s (3.75 s before) | met |
+| R2 | Against the previous path, re-implemented in the test: Q6 after 300 updates; the 2D half MBB beam 60 × 20 | compliance ≤ 1e-9, design ≤ 1e-6, same update count | 3D 3.8e-13, 2.9e-9, 300 and 300; 2D 1.6e-12, 1.3e-9, both converged at 244 | met |
+| R3 | The first registration's tests, 3D and 2D, with the new code | all pass | all pass; printed values unchanged to their digits except Q1 (1.1e-7 → 2.3e-8) | met |
+| R4 | The original Q8 slow test | ≤ 15 min | 6.1 min | met |
+| R5 | Q6 with `iteration_limit=600` on 24 × 8 × 4 and 48 × 16 × 8: converged, volume ≤ 1e-6, compliance never rises by more than 1e-9 | converged | converged at 479 (1,102.66 J) and 473 (1,215.40 J); volume within 1e-6 and no rise at every iterate | met |
+| R6 | The two converged designs of R5 (r = 0.15 m) | compliance ≤ 5e-2; mean cube-density difference ≤ 0.10 | fine/coarse − 1 = +1.02e-1; 0.062 | **compliance part registered, not met**; density met |
+| R7 | The same refinement at r = 0.3 m (2.4 coarse cells across r), `iteration_limit=1500`; a lab measurement | both converge; compliance ≤ 5e-2; density ≤ 0.10 | 24 × 8 × 4 converged at 753 (2,108.19 J); 48 × 16 × 8 not converged within 1,500 (smallest change 0.0150, last 0.0287; 2,259.75 J); fine/coarse − 1 = +7.19e-2; density 0.195 | **registered, not met** |
+| R8 | Q6 twice in one process with the new code | bit-identical | identical | met |
+| R9 | Relative KKT residual at the R5 designs (max, rms), recorded without a threshold | — | 24 × 8 × 4: 3.5e-2, 9.6e-3; 48 × 16 × 8: 2.3e-2, 6.1e-3 | recorded |
+
+R6's gap remains with both meshes converged, so it is mesh dependence: at r = 0.15 m the coarse mesh has only 1.2 cells across the filter radius. R7 repeats the comparison at a radius the coarse mesh resolves. There the fine mesh did not converge within 1,500 updates (36.6 min), so R7 does not settle whether the gap closes with a resolved radius.
+
+R2 and R8 also passed under `OPENBLAS_CORETYPE=Haswell` (R2 3D 2.9e-13), besides the machine's default
+kernel. Fault injections:
+- **F1:** the bisection weighted by area instead of `volume_gradient`. Caught by Q6a on the graded box.
+- **F2:** a stale displacement in the sensitivity. Caught by Q6 and Q9 and by the 2D T1–T3 and T7–T11, but
+  not by Q1 as registered: each Q1 evaluation is a fresh problem, so nothing is stale there.
+- **F3:** OC damping 0.3 instead of 1/2. Caught by R2.
+- **F4:** the full matrix factorized instead of the free block. Caught by Q4 and R2.
+
+`tests/galerkin/test_topology_optimization3d_convergence.py` runs R1, R2 and R8, and R5, R6 and R9 marked
+slow (9.8 min; R1, R2 and R8 take 37 s).
 
 ## Limitations
 
@@ -128,12 +174,15 @@ Where each criterion runs:
 - **Gray densities.** The density filter blurs boundaries over about r, so designs keep gray densities
   (measured grayness 4 · mean(rho (1 − rho)) = 0.41 on the Q6 cantilever). There is no projection step and
   no continuation of p.
-- **Convergence.** The optimality-criteria update with a fixed move limit can keep oscillating in gray
-  regions while the compliance has settled (Q6c not met). Judge convergence on `compliance` as well.
-- **Cost.** Each update factorizes the stiffness anew with a sparse direct solve. There is no iterative
-  solver for large meshes.
-- **Local optima.** For p > 1 the results are local optima of a nonconvex problem. They depend on the filter
-  radius, the move limit and the start.
+- **Convergence.** The optimality-criteria update with a fixed move limit converges slowly: a few gray
+  elements drift for hundreds of updates while the compliance has nearly settled (Q6c not met at 300
+  updates; about 480 needed). Give `iteration_limit` about 600 for 3D, and judge convergence on
+  `compliance` as well.
+- **Cost.** Each update factorizes the stiffness anew with a sparse direct solve: about 1.2 s per update on
+  36,864 tetrahedra. There is no iterative solver for large meshes.
+- **Local optima and mesh dependence.** For p > 1 the results are local optima of a nonconvex problem. They
+  depend on the filter radius, the move limit, the start and the mesh: with r = 0.15 m the converged
+  24 × 8 × 4 and 48 × 16 × 8 designs differ in compliance by 10%.
 - **Interfaces.** NumPy only: no JAX or PyTorch inputs. No MMA (use `evaluate_compliance_3d` with another
   optimizer). No simcase document kind.
 - **Platforms.** Not verified on macOS or Windows.
