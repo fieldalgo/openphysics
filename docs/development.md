@@ -38,7 +38,9 @@ changing `Cargo.lock` or the toolchain, regenerate the license notices with
 `tools/requirements-py312-linux.txt` pins the validation tools and their transitive
 dependencies, not the packages' runtime requirements. Update pins deliberately
 in a reviewed change and rerun the source and distribution checks. Package
-metadata declares Python >=3.12; CI tests Python 3.12 only. The lower bounds
+metadata declares Python >=3.12 and lists the 3.12 classifier only. The required CI tests
+Python 3.12; a weekly report-only workflow runs the non-slow suite on 3.13 and 3.14
+([Newer Python versions](#newer-python-versions-report-only)). The lower bounds
 numpy 1.26, scipy 1.11.2, shapely 2.0.2 and matplotlib 3.8 are the first
 releases with Python 3.12 wheels. The non-slow suite passed on exactly those
 versions once, by hand (2026-10-21, Linux, Python 3.12); CI tests only the pins.
@@ -1351,6 +1353,40 @@ each stopped at 90 minutes; the JUnit file of each part goes to the
 A failed run opens the issue **Newer Python versions failed**, or comments on it
 when it is already open; a passing run closes it; a cancelled run is not
 reported. The slow studies are left out to halve the cost.
+
+The whole suite, slow studies included, was run by hand from 2026-12-19 to
+2026-12-21 at commit `00e6ab9b6` on Linux x86_64 (4 CPUs, 15 GB of memory), with
+the pins and environment of the required Linux parts, as the 18 CI parts one at a
+time: on CPython 3.13.18 (a build already on the machine) and 3.14.6 (a
+python-build-standalone build installed with uv), with 3.12.13 (the same source)
+as the control. No test failed for a reason tied to the Python version, and no
+product code changed. Of 27,741 tests, 26,932 passed on 3.13 and 26,934 on 3.14,
+and 801 skipped on both: 798 need the CAD worker, and 3 units-batch comparisons need
+a baseline commit and skip on 3.12 too. The rest did not complete on that machine:
+a part's process grew to about 14 GB and was killed (exit -9). Three tests on 3.13
+and one on 3.14 failed that way, and five more were left out of the reruns of the
+parts that were killed. Each of them then ran alone on all three versions (peak
+resident memory from GNU time, in GB = 10^6 kB):
+
+| Test | Alone on 3.12 / 3.13 / 3.14 | Peak memory (GB) |
+|---|---|---|
+| `galerkin/test_stokes3d_minres.py::test_large_agreement` | passes on all three | 9.00 / 9.00 / 9.01 |
+| `galerkin/test_stokes3d_minres_exact.py::test_exact_scalar_factor` | passes on all three | 3.36 / 3.36 / 3.37 |
+| `galerkin/test_elasticity3d_refsol_mixed.py::test_mixed_slow[2-B1]` | passes on all three | 6.61 / 6.61 / 6.61 |
+| `simcase/test_open_boundary_mode_identity.py::test_v9_film_te_fraction_converges_to_one` | passes on all three | 12.57 / 12.55 / 12.57 |
+| `simcase/test_open_boundary_group_index.py::test_v11_group_index_of_the_leaky_film` | passes on all three | 12.89 / 13.01 / 12.87 |
+| `simcase/test_open_boundary_slab.py::test_v1_v2_leaky_slab_converges_to_the_analytic_pole[TE-2.85]` | passes on all three | 12.53 / 12.54 / 12.56 |
+| `simcase/test_open_boundary_slab.py::test_v1_v2_leaky_slab_converges_to_the_analytic_pole[TM-2.06]` | passes on all three | 12.59 / 12.56 / 12.60 |
+| `simcase/test_flow3d.py::test_f3_stokes_duct_converges_at_h_eighth_mm` | killed on all three, 3.12 included | 13.94 when killed |
+
+So the full suite on 3.13 and 3.14 is not recorded as passing: one slow study did
+not complete on a 15 GB machine on any version. No product code raised a
+DeprecationWarning on either version. The classifiers stay at 3.12 until the full
+suite passes on both. The first releases with cp313 / cp314 wheels on Linux, macOS
+and Windows are numpy 2.1.0 / 2.3.2, scipy 1.14.1 / 1.16.1, shapely 2.0.6 / 2.1.2,
+matplotlib 3.9.2 / 3.10.5, pyamg 5.2.1 / 5.4.0 and PyYAML 6.0.2 / 6.0.3; every pin
+in the Linux set has both, torch 2.14.1+cpu from the PyTorch CPU index included,
+and meshloom's kernel is one abi3 wheel for 3.12 and later.
 
 ### CAD on macOS and Windows
 
