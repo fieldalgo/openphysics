@@ -75,6 +75,24 @@ def test_a_consistent_tree_passes(tmp_path):
     assert c.check(_tree(tmp_path)) == []
 
 
+def test_a_tree_on_another_drive_is_checked(tmp_path, monkeypatch):
+    # On Windows the temporary directory can sit on another drive than the checkout, and
+    # os.path.relpath to the checkout then raises; messages fall back to the full path.
+    relpath = c.os.path.relpath
+
+    def other_drive(path, start=None):
+        if start is not None and Path(start) == c.ROOT:
+            raise ValueError("path is on mount 'C:', start on mount 'D:'")
+        return relpath(path, start)
+
+    monkeypatch.setattr(c.os.path, "relpath", other_drive)
+    lang = _tree(tmp_path)
+    assert c.check(lang) == []
+    assert c.shown(lang.register) == str(lang.register)
+    broken = _tree(tmp_path / "b", register=REGISTER.replace("<!-- register:begin -->", ""))
+    assert c.check(broken)[0].startswith(str(broken.register) + ": missing")
+
+
 @pytest.mark.parametrize("change, expect", [
     (lambda p, r: (p, r.replace("""- **Item** ([Validation](../pages/heat.md#validation)): The A2 order is not met because the mesh is pre-asymptotic. A finer mesh is planned.
   - **Cause:** "because the mesh is pre-asymptotic"
