@@ -23,7 +23,7 @@ import scipy.sparse as sp
 
 from .core import forms, kernels, p1csr
 from .core.checks import refuse_live
-from .core.tets import edge_matrix
+from .core.tets import cofactor_determinant, edge_matrix
 from .core.tets import tet_gradients  # noqa: F401 (re-exported here and by galerkin.kernels)
 from .mesh3d import Mesh3D
 
@@ -37,7 +37,7 @@ class _Chunk:
         self.num_tets = len(self.tets)
 
     def volumes(self):
-        return np.abs(np.linalg.det(edge_matrix(self))) / 6.0
+        return np.abs(cofactor_determinant(edge_matrix(self))) / 6.0
 
 
 def _per_tet(value, count, start, stop):
