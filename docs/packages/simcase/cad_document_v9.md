@@ -394,9 +394,10 @@ derivation.
   and the smallest V / L_max³ on 20. With the first form such losses came from the refinement and
   smoothing that follow, not from the new points: a variant that refused every candidate whose new
   tetrahedra were worse than those it removed left the same worst tetrahedra. Refinement also stops at a
-  size floor: no tetrahedron, subfacet or subsegment with an edge shorter than 1e-9 × the input's
-  bounding-box diagonal is split, and the mesh is returned with the small tetrahedra it holds there,
-  which the CAD route refuses below its sliver ratio; no split reaches the floor on these 211 settings. MQ5b, track C's imported loft of squares, stays an open item: at h 2
+  size floor: a circumcentre, subfacet or subsegment split of an element with an edge shorter than
+  1e-9 × the input's bounding-box diagonal is skipped and counted in `stats.floor_skips`, and the mesh
+  is returned with the small tetrahedra it holds there, which the CAD route refuses below its sliver
+  ratio; no split reaches the floor on these 211 settings. MQ5b, track C's imported loft of squares, stays an open item: at h 2
   and h 1 mm with tolerance 0.01 the mesh is the same, so its smallest V / h_loc³ differs by exactly 8,
   and its four worst tetrahedra are flat slivers whose vertices all lie on the boundary (dihedral angle
   1.6 degrees, longest edge 0.156 mm). The tolerance sets their sample spacing, which interior point
