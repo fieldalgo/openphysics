@@ -383,6 +383,11 @@ the material cavity reference in `galerkin-refsol`. Axisymmetric electrostatics 
 the totals over the revolution `applied_charge`, `reaction_charge`,
 `residual_charge` and `free_charge` (C, output only), the counterparts of the
 `_per_depth` charges.
+The rotating-machine document kinds added the results `torque` (N m, menu
+`N mm N m`; the torque on the rotor about its axis, counterclockwise positive) and
+`induced_voltage` (V, menu `mV V`; d lambda/dt of a winding's flux linkage), and gave
+`angular_velocity` (menu `deg/s rad/s`), `rotor_angle`, `arc_angle` and `radius`
+document places for `geometry.machine` and the rotor speed.
 
 Selected menus:
 
