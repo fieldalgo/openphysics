@@ -1,0 +1,9 @@
+# Fixed
+
+## English
+
+- meshloom: **refinement no longer cascades into a sharp corner.** A sharp apex is an input vertex where two input segments meet at less than 15°. Around each one, a ball of a quarter of the distance to the nearest other input point is protected: a tetrahedron whose circumcentre lies inside is split for its size only, not for its radius-edge ratio nor as a sliver. Near such a corner the domain narrows towards the vertex, so the ratio bound could only be met by grading without end, and a sliver at the vertex, whose small angle is the input's, came back at half the size each time it was split. These cascades used to stop only at the size floor: footprint G1-L seed 112 (segments at 6.58°) made 6 splits there, and the defect tests' 0.574° terrain wall made 41. Neither reaches the floor now, and seed 112 meshes with 18,619 tetrahedra instead of 30,065. `stats` counts the protected vertices (`protected_apexes`). The size floor stays as a safeguard. 12 of the 211 part-corpus and cone settings have sharp apexes; every recorded value of the 211 meshes (tetrahedra, point counts, quality) is unchanged, and the 35 G-RP2 mesh digests are too. [meshloom overview](docs/packages/meshloom/overview.md).
+
+## 한국어
+
+- meshloom: **세분화가 날카로운 모서리로 폭주하지 않습니다.** 날카로운 꼭짓점은 입력 선분 두 개가 15° 미만으로 만나는 입력 꼭짓점입니다. 그런 꼭짓점마다 가장 가까운 다른 입력 점까지 거리의 4분의 1을 반지름으로 하는 공을 보호합니다. 외심이 그 안에 있는 사면체는 크기로만 나누고, 반지름-변 비나 sliver로는 나누지 않습니다. 그런 모서리 근처의 영역은 꼭짓점 쪽으로 좁아지므로 비율 기준은 끝없이 등급을 매겨야만 맞출 수 있었고, 꼭짓점에 붙은 sliver는 작은 각이 입력 각이라서 나눌 때마다 반 크기로 다시 생겼습니다. 이 폭주들은 크기 하한에서야 멈췄습니다. footprint G1-L seed 112(6.58°로 만나는 선분)는 하한에서 분할 6개를 멈췄고, 결함 시험의 0.574° 지형 벽은 41개를 멈췄습니다. 이제 둘 다 하한에 닿지 않고, seed 112는 사면체 30,065개 대신 18,619개로 메시가 됩니다. `stats`가 보호한 꼭짓점을 셉니다(`protected_apexes`). 크기 하한은 안전망으로 남습니다. 부품 코퍼스·원뿔 설정 211개 중 12개에 날카로운 꼭짓점이 있지만 211개 메시의 기록값(사면체, 점 수, 품질)은 모두 그대로이고, G-RP2 메시 35개의 다이제스트도 그대로입니다. [meshloom 개요](packages/meshloom/overview.md).

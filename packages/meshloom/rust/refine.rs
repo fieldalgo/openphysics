@@ -86,6 +86,8 @@ pub struct RefineStats {
     pub off_locked_tries: u32,
     /// refinement splits not made because the element is below the floor (State::floor)
     pub floor_skips: u32,
+    /// sharp input vertices given a protecting ball (State::balls)
+    pub protected_apexes: u32,
 }
 
 /// Fewer faces than this in a 2-3 pass are tried without the prescan (flip_passes).
@@ -190,6 +192,11 @@ struct State<'a> {
     chain_of: HashMap<(u32, u32), Vec<u32>>,
     /// per input vertex: whether two segments meet there at less than 60 degrees
     small_apex: Vec<bool>,
+    /// Protecting balls (centre, radius): around each sharp apex, a ball of BALL_REL times the
+    /// distance to the nearest other input point (State::protected), sorted by the centre's x
+    balls: Vec<(P3, f64)>,
+    /// the largest radius among `balls`
+    ball_max: f64,
     /// per input vertex: the other end points of the input segments that end there
     seg_ends: Vec<Vec<u32>>,
     /// per chain: whether every input facet with that segment on its boundary is a single,
@@ -825,6 +832,12 @@ const OFF_BUDGET: f64 = 0.5;
 /// State::off_locked: a subfacet whose shortest edge is below this times the tetrahedron's size is
 /// left (the smallest such ratio met over the part corpus is 0.07)
 const OFF_FEATURE: f64 = 0.05;
+/// Radius of a sharp apex's protecting ball over the distance to the nearest other input
+/// point (State::balls). Measured: 0.5 and 0.25 both end the two cascades of State::protected
+/// above the size floor; at 0.5 the balls of a terrain with 216 sharp apexes (the defect
+/// tests' on_edge case) took in its two caps and left 537 slivers (before: 433), at 0.25 it
+/// keeps both caps and leaves 416.
+const BALL_REL: f64 = 0.25;
 
 fn sub3(a: &P3, b: &P3) -> P3 {
     [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
@@ -970,6 +983,26 @@ impl State<'_> {
         }
     }
 
+    /// Whether x lies inside a protecting ball (State::balls). Near the apex z of an input
+    /// angle below DIHEDRAL_MIN the domain is a wedge whose width shrinks with the distance
+    /// to z: tetrahedra there meet the ratio bound only by grading towards z without end, and
+    /// a sliver at z (its small dihedral angle the input's) comes back at half the size each
+    /// time it is split. A tetrahedron whose circumcentre lies inside is split for its size
+    /// only, not for its ratio nor as a sliver (Cheng, Dey, Ramos and Ray 2007 protect sharp
+    /// features with balls the same way). Both cascades ran down to the size floor before: a
+    /// footprint layer beside a prism (two segments at 6.58 degrees: one sliver halved 21
+    /// times) and a terrain wall at 0.574 degrees.
+    fn protected(&self, x: &P3) -> bool {
+        if self.balls.is_empty() {
+            return false;
+        }
+        let lo = self.balls.partition_point(|b| b.0[0] < x[0] - self.ball_max);
+        self.balls[lo..].iter().take_while(|b| b.0[0] <= x[0] + self.ball_max).any(|(z, r)| {
+            let d = sub3(x, z);
+            dot(&d, &d) < r * r
+        })
+    }
+
     fn quality(&self, id: u32) -> Option<f64> {
         let hs = self.hsz[id as usize];
         if hs < 0.0 {
@@ -992,7 +1025,7 @@ impl State<'_> {
             }
         }
         let mut bad: f64 = 0.0;
-        if self.opt.ratio > 0.0 {
+        if self.opt.ratio > 0.0 && !self.protected(&c) {
             // small-angle rule (Shewchuk 1998 section 9): a tetrahedron that is bad only by its
             // radius-edge ratio is exempt when its circumcentre's insertion radius (its
             // circumradius) would be smaller than its parent's, the newer end of its shortest edge
@@ -4198,6 +4231,7 @@ pub fn refine(plc: &crate::plc::Plc, b: &mut Boundary, opt: RefineOptions, seeds
     // input vertices where two segments meet at less than 60 degrees: the apexes of the
     // concentric shells of split_segment
     let mut small_apex = vec![false; xyz.len()];
+    let mut sharp_apex = vec![false; xyz.len()];
     let mut seg_ends: Vec<Vec<u32>> = vec![Vec::new(); xyz.len()];
     let fverts: Vec<Vec<u32>> = plc.facets.iter().map(|loops| {
         let mut v: Vec<u32> = loops.iter().flatten().copied().collect();
@@ -4254,6 +4288,10 @@ pub fn refine(plc: &crate::plc::Plc, b: &mut Boundary, opt: RefineOptions, seeds
                 dot(u, w) > 0.5 * dot(u, u).sqrt() * dot(w, w).sqrt()
             }));
             small_apex[v as usize] = small;
+            let sharp = DIHEDRAL_MIN.to_radians().cos();
+            sharp_apex[v as usize] = ds.iter().enumerate().any(|(i, u)| ds[i + 1..].iter().any(|w| {
+                dot(u, w) > sharp * dot(u, u).sqrt() * dot(w, w).sqrt()
+            }));
         }
     }
     let mut locked_facet = vec![false; plc.facets.len()];
@@ -4284,7 +4322,7 @@ pub fn refine(plc: &crate::plc::Plc, b: &mut Boundary, opt: RefineOptions, seeds
         (0..plc.points.len()).map(|v| all[v] > 0 && all[v] == tri[v]).collect()
     };
     let mut st = State {
-        g, cx, xyz, memo: TetMemo::default(), rins, inside, hsz, sub, seg, chains: b.plc.rec.chains.clone(), chain_of, small_apex, seg_ends, tri_chain, tri_vertex, clean_faces: std::collections::HashSet::with_hasher(FastKey), clean_e32: std::collections::HashSet::with_hasher(FastKey), clean_er: std::collections::HashSet::with_hasher(FastKey), track_clean: false, fverts, fedges, locked_facet, locked_edge, splitting: Vec::new(), frame, opt, stats: RefineStats::default(),
+        g, cx, xyz, memo: TetMemo::default(), rins, inside, hsz, sub, seg, chains: b.plc.rec.chains.clone(), chain_of, small_apex, balls: Vec::new(), ball_max: 0.0, seg_ends, tri_chain, tri_vertex, clean_faces: std::collections::HashSet::with_hasher(FastKey), clean_e32: std::collections::HashSet::with_hasher(FastKey), clean_er: std::collections::HashSet::with_hasher(FastKey), track_clean: false, fverts, fedges, locked_facet, locked_edge, splitting: Vec::new(), frame, opt, stats: RefineStats::default(),
         segq: VecDeque::new(), subq: VecDeque::new(), tetq: BinaryHeap::new(), dihq: BinaryHeap::new(), n: MixedCounters::default(),
         size,
         pileup: None,
@@ -4304,6 +4342,18 @@ pub fn refine(plc: &crate::plc::Plc, b: &mut Boundary, opt: RefineOptions, seeds
         let d = sub3(&hi, &lo);
         st.floor = FLOOR_REL * dot(&d, &d).sqrt();
     }
+    for z in (0..plc.points.len()).filter(|&z| sharp_apex[z]) {
+        let pz = st.xyz[z];
+        let near = (0..plc.points.len()).filter(|&q| q != z)
+            .map(|q| { let d = sub3(&st.xyz[q], &pz); dot(&d, &d).sqrt() })
+            .fold(f64::INFINITY, f64::min);
+        if near.is_finite() && near > 0.0 {
+            st.balls.push((pz, BALL_REL * near));
+        }
+    }
+    st.balls.sort_by(|a, b| a.0[0].total_cmp(&b.0[0]));
+    st.ball_max = st.balls.iter().map(|b| b.1).fold(0.0, f64::max);
+    st.stats.protected_apexes = st.balls.len() as u32;
     // the tetrahedra outside the domain (the rest of the convex hull and the holes) take no
     // part: every face between them and the domain is a subfacet, so without them the
     // domain's boundary is a hull boundary, as a convex domain's always is. Kept, their
@@ -4412,6 +4462,9 @@ pub fn refine(plc: &crate::plc::Plc, b: &mut Boundary, opt: RefineOptions, seeds
             }
             let x = st.cx.tets[t as usize].map(|q| st.xyz[q as usize]);
             let Some(c) = circumcentre(x) else { continue };
+            if st.protected(&c) {
+                continue; // near a sharp apex its shape is the input's (State::protected)
+            }
             let r = dot(&sub3(&c, &x[0]), &sub3(&c, &x[0])).sqrt();
             let hs = st.size_at(hs, &c);
             // the filter leaves small slivers to the perturbation, which moves volume vertices
