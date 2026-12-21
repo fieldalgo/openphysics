@@ -9,14 +9,15 @@ assembles the conduction and the edge integrals (P1, facet intorder 7, the same 
 rule), and the view factors come from this file. Pairs that nothing hides take Hottel's crossed
 strings after clipping each edge to the front of the other; pairs of wall edges hidden by the inner
 ring take the taut strings around its (convex) polygon, summed over the two sides of the obstacle
-(no quadrature). The radiosity system and the Newton iteration (on the sparse emission tangent, a
-quasi-Newton step) are written here too. The discrete problems are the same, so the temperatures
+(no quadrature). The radiosity system and the Newton iteration are written here too, with the exact
+Jacobian: the emission tangent plus the dense derivative of the absorbed term through E(T) -> J -> G. The discrete problems are the same, so the temperatures
 and the exchanged rates must agree to 1e-9 relative (the registered gate). Code-to-code evidence
 only: the analytical gates are in test_enclosure_radiation.py.
 """
 
 import numpy as np
 import pytest
+import scipy.sparse as sp
 from scipy.constants import Stefan_Boltzmann as SIGMA
 from scipy.spatial import ConvexHull
 
@@ -174,6 +175,23 @@ def _reference(skfem, mesh):
         Tf = fb.interpolate(T)
         return emitted.assemble(fb, eps=per_facet(eps), T=Tf)-absorbed.assemble(fb, eps=per_facet(eps), G=per_facet(G))
 
+    # facet-by-facet integrals of the basis functions: B[f, i] = int_f phi_i ds, the weights of the absorbed term
+    dofs = fb.element_dofs                                          # (local basis functions, facets)
+    facet = np.arange(len(edges))
+
+    def facet_integrals(weight):
+        out = np.zeros((len(edges), basis.N))
+        for local in range(dofs.shape[0]):
+            np.add.at(out, (facet, dofs[local]), np.sum(fb.basis[local][0].value*weight*fb.dx, axis=1))
+        return out
+    B = facet_integrals(1.0)
+    reflect = F@np.linalg.solve(R, np.diag(eps))                   # dG/dE: G = F J + ..., R J = eps E + ...
+
+    def absorbed_tangent(T):
+        """d(absorbed)/dT through E(T) -> J -> G: B^T diag(eps) F R^-1 diag(eps) dE/dT (dense, small)."""
+        dE = facet_integrals(4*SIGMA*fb.interpolate(T).value**3)/np.sum(fb.dx, axis=1)[:, None]
+        return B.T@(eps[:, None]*(reflect@dE))
+
     A = conduction.assemble(basis).tocsr()
     r = np.hypot(*mesh.nodes.T)
     fixed = np.flatnonzero(np.isclose(r, R0) | np.isclose(r, R3))
@@ -181,7 +199,9 @@ def _reference(skfem, mesh):
     T[np.isclose(r, R0)], T[np.isclose(r, R3)] = TA, TB
     for _ in range(200):
         residual = A@T+rate(T)
-        J = (A+tangent.assemble(fb, eps=per_facet(eps), T=fb.interpolate(T))).tocsr()
+        # the exact Jacobian: conduction, the emitted term and the absorbed term through the irradiation
+        J = sp.csr_matrix((A+tangent.assemble(fb, eps=per_facet(eps), T=fb.interpolate(T))).toarray()
+                          - absorbed_tangent(T))
         d = skfem.solve(*skfem.condense(J, -residual, D=fixed))
         T = T+d
         if np.max(abs(d)) <= 1e-14*np.max(abs(T)):
