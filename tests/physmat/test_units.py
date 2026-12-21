@@ -1326,7 +1326,9 @@ HYPERELASTIC_MODEL_MENUS = {"c01_fraction": ("1",)}
 # The registry additions of galerkin.rans (api inputs; the working variable is also a result).
 RANS_MENUS = {"spalart_allmaras_working_variable": ("m^2/s",), "spalart_allmaras_source": ("m^2/s^2",)}
 # The registry addition of galerkin.rotating_machine (an api input and a result).
-ROTATING_MACHINE_MENUS = {"rotor_angle": ("deg", "rad")}
+ROTATING_MACHINE_MENUS = {"rotor_angle": ("deg", "rad"),
+                          # simcase's rotating_machine2d kind: the rotor torque and the induced winding voltage (results)
+                          "torque": ("N mm", "N m"), "induced_voltage": ("mV", "V")}
 # The registry additions of galerkin.level_set (api inputs; the level set is also a result, with an initial_ role).
 LEVEL_SET_MENUS = {"level_set": ("mm", "m"), "surface_tension": ("mN/m", "N/m"), "advection_velocity": ("mm/s", "m/s")}
 # The registry additions of galerkin.response_spectrum3d (api inputs of a design spectrum and its missing-mass term).
@@ -1367,7 +1369,7 @@ BUCKLING_OUTPUT_ONLY = {"critical_force": "N", "critical_force_per_length": "N/m
 # The registry addition of refsol.stokes: the viscosity, duct and wall loads, the fluid pressure and flow outputs.
 # moment_per_depth is the same entry as the planar magnetostatic moment (output, N m/m).
 STOKES_MENUS = {"dynamic_viscosity": ("Pa s",), "pressure_gradient": ("Pa/m",), "wall_velocity": ("mm/s", "m/s"),
-                "angular_velocity": ("rad/s",), "characteristic_velocity": ("mm/s", "m/s")}
+                "angular_velocity": ("deg/s", "rad/s"), "characteristic_velocity": ("mm/s", "m/s")}
 STOKES_OUTPUT_ONLY = {"pressure": "Pa", "volumetric_flow_rate": "m^3/s", "volumetric_flow_rate_per_depth": "m^2/s",
                       "wall_shear_stress": "Pa", "moment_per_depth": "N"}
 # The registry addition of galerkin.stokes: the viscous dissipation (output) and the prescribed_ role of velocity.
@@ -1946,15 +1948,20 @@ def test_p2_names_are_legal_with_their_unit_and_places():
     initial = units.quantity("initial_acoustic_pressure")
     assert (initial.unit, initial.complex, "api" in initial.places) == ("Pa", False, True)
     # galerkin.rotating_machine adds rotor_angle (api, result): 474 and 627 until then.
-    assert units.quantity("rotor_angle").places == ("api", "result")
     # galerkin.level_set adds level_set (api, result; initial_ role), surface_tension and advection_velocity (api):
     # 475 and 628 until then.
     assert units.quantity("level_set").places == ("api", "result")
     assert units.quantity("surface_tension").places == ("api",)
     assert units.quantity("advection_velocity").places == ("api",)
     # galerkin.topology_optimization3d's MMA step adds optimality_residual (output) and optimality_tolerance
-    # (api): 478 and 632 until then.
-    assert len(units._ENTRIES) == 480 and len(names) == 634
+    # (api). simcase's rotating_machine2d kind writes rotor angles, sector angles, the rotor speed and the torque
+    # band in documents (document places; angular_velocity takes deg/s too) and adds torque and induced_voltage
+    # (results): 478 and 632 before both.
+    assert units.quantity("rotor_angle").places == ("document", "api", "result")
+    for name in ("arc_angle", "angular_velocity", "radius"):
+        assert units.quantity(name).places == ("document", "api"), name
+    assert units.quantity("torque").places == ("result",) and units.quantity("induced_voltage").places == ("result",)
+    assert len(units._ENTRIES) == 482 and len(names) == 636
 
 
 P3_L2_NAMES = {  # name: (canonical unit, places) for every name L2 commit 5 of the galerkin step makes legal
@@ -2028,7 +2035,7 @@ def test_p3_l3_names_are_legal_with_their_unit_and_places():
     assert q("1 C/m^2", "electric_flux_density") == 1.0 and convert("1 C/m2", "electric_flux_density").error.fix
 
 
-P3_L3_RADIUS = {"radius": ("m", ("api",))}  # name: (canonical unit, places), the name L3 commit 11d0 makes legal
+P3_L3_RADIUS = {"radius": ("m", ("document", "api"))}  # the document place: simcase's machine torque_band  # name: (canonical unit, places), the name L3 commit 11d0 makes legal
 
 
 def test_p3_l3_radius_is_legal_with_its_unit_and_places():
