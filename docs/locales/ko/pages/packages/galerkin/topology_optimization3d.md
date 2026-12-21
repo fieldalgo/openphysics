@@ -52,6 +52,16 @@ x = `volume_fraction`에서 시작하고 2D 함수의 최적성 기준 규칙으
 희소 직접 풀이 한 번(자유 변위에 SciPy SuperLU)과 이분법이 돕니다. 무작위 요소가 없어 실행 결과가 비트 단위로
 같습니다.
 
+**갱신 방법.** `method="oc"`(기본)는 위의 최적성 기준 규칙입니다. `method="mma"`는 대신 Svanberg의 이동 점근선
+방법을 씁니다:
+- 점근선은 x에서 0.2 떨어져 시작하고, 변수가 방향을 유지하면 1.2배 벌어지고 방향을 바꾸면 0.7배 좁혀집니다;
+- `move_limit`가 한 걸음을 제한합니다;
+- 승수는 OC처럼 걸러진 체적이 목표와 같게 합니다.
+
+모든 갱신은 최적성 잔차도 기록합니다: 체적 등식과 0 ≤ x ≤ 1 아래 최소 순응도의 1차(KKT) 조건 위반의 최댓값을
+max |dC/dx|로 나눈 값입니다. `optimality_tolerance`(> 0, 기본 None)를 주면 잔차가 그 이하가 될 때 `optimal`
+이유로 멈춥니다. [이동 점근선](#이동-점근선세-번째-등록)을 보세요.
+
 **다른 최적화기와 함께.** `evaluate_compliance_3d(..., design_density=x, filter_radius=...)`는 설계 하나에 대해
 다음을 돌려줍니다:
 - 순응도(J);
@@ -64,7 +74,8 @@ x = `volume_fraction`에서 시작하고 2D 함수의 최적성 기준 규칙으
 - 마지막 설계의 `displacement` (N, 3) m;
 - 시작과 매 갱신의 이력 `compliance`(J)와 `volume_fraction`;
 - `relative_update`, 갱신마다 최대 설계 변화;
-- `iteration_count`와 `reason`(`STOP_REASONS` 중 하나).
+- `optimality_residual`, 시작과 매 갱신의 최적성 잔차;
+- `iteration_count`와 `reason`(`STOP_REASONS` 중 하나: `converged`, `optimal`, `iteration_limit`).
 
 ## 검증
 
@@ -152,6 +163,46 @@ R2와 R8은 기계의 기본 커널 말고 `OPENBLAS_CORETYPE=Haswell`에서도 
 `tests/galerkin/test_topology_optimization3d_convergence.py`가 R1′, R2, R8을 돌리고 R5, R6, R9는 slow로
 표시합니다(9.8분; R1′, R2, R8은 41 s).
 
+## 이동 점근선(세 번째 등록)
+
+세 번째 등록(2026-12-21, 3D만으로 수정)은 `method="mma"`, 최적성 잔차, `optimality_tolerance`를 더했습니다. OC는
+기본으로 남고 결과는 전과 비트 단위로 같습니다. 독립 참조는 다음과 같습니다:
+- Svanberg(1987)의 변수 다섯 개 외팔보의 발표된 최적해;
+- 별도 환경에서 돌린 NLopt 2.11.0 LD_MMA의 저장값(컴파일된 라이브러리가 LGPL-2.1-or-later라 여기에는 설치하지
+  않음);
+- 볼록 막대의 닫힌 꼴 최적해.
+
+| id | 내용 | 임계값 | 측정 | 판정 |
+|---|---|---|---|---|
+| M1 | galerkin MMA로 Svanberg 외팔보 | f가 1.340의 5e-4 안; x가 NLopt의 1e-3 안; 제약 ≤ 1e-8 | f = 1.339956; x 3.1e-6; g = 0 | 충족 |
+| M2 | MMA로 볼록 막대(Q3 설정, p = 1) | 20 × 5 × 5와 40 × 10 × 10에서 C*의 1e-2 안, 세밀이 더 나쁘지 않음; C_LB 위; 수렴; NLopt와 C ≤ 1e-3, 분포 ≤ 2e-2 | 6.8e-6과 4.5e-6; 성립; 144번과 32번; 1.2e-6, 3.4e-4 | 충족 |
+| M3 | MMA로 Q6 외팔보 24 × 8 × 4, 상한 600 | 수렴; 체적 ≤ 1e-6; 오름 ≤ 1e-3; KKT ≤ 5e-3; C ≤ 1,102.66 J (1 + 1e-3) | 282번; 6.7e-16; 8.9e-7; 6.5e-4; 1,092.82 J | 충족 |
+| M4 | 48 × 16 × 8에서 같은 문제, 상한 600 | 설계 변화로 수렴; `optimality_tolerance=5e-3`이면 `optimal`로 멈춤; 체적, 오름 | 미수렴(최소 변화 0.021, 600번에서 KKT 1.9e-3); 98번에 `optimal`(1,214.79 J); 성립 | **설계 변화 부분 등록, 미충족**; 나머지 충족 |
+| M5 | M3 설계와 M4의 `optimal` 설계(r = 0.15 m) | 순응도 ≤ 5e-2; 밀도 ≤ 0.10 | +1.12e-1; 0.077 | **순응도 부분 등록, 미충족**; 밀도 충족 |
+| M6 | r = 0.3 m, 두 메시, 상한 1,500, `optimality_tolerance=5e-3`도; lab 측정 | 각 규칙으로 수렴; 순응도 ≤ 5e-2; 밀도 ≤ 0.10 | 설계 변화로 334번과 785번에 수렴, `optimal`로 202번과 596번; 세밀/거친 − 1 = +1.26e-1(두 규칙 모두); 밀도 0.392와 0.391 | 수렴 충족; **순응도와 밀도 부분 등록, 미충족** |
+| M7 | 비볼록 Q6에서 M3를 NLopt와 비교(참고) | 순응도 3e-2 안 | 1.02e-2(1,092.82 대 1,081.81 J) | 충족 |
+| M8 | 3D와 2D에서 `method="oc"`를 기본값, 이전 반복과 비교 | 비트 동일 | 동일 | 충족 |
+| M9 | KKT 잔차: 볼록 막대 최적에서 작고, 시작에서 크고, 독립 재구현과 같음 | ≤ 5e-3; ≥ 0.5; 1e-12 | 막대 20 × 5 × 5 3.0e-3, 40 × 10 × 10 8.8e-3; 시작 0.84; 같음 | **40 × 10 × 10 막대에서 등록, 미충족**; 나머지 충족 |
+| M10 | 한 프로세스에서 MMA 두 번 | 비트 동일 | 동일 | 충족 |
+| M11 | 거절: 다른 방법, 문자열, 허용치 ≤ 0 | 이름으로 거절 | 거절 | 충족 |
+| M12 | 48 × 16 × 8에서 MMA 갱신 하나와 OC 갱신 하나, 같은 프로세스 | 중앙값 비 ≤ 1.3 | 0.98 | 충족 |
+
+R6의 차이는 최적화기가 아니라 메시 의존입니다. 수렴하면 세밀 설계의 순응도는 MMA, OC, NLopt가 같습니다: MMA
+1,213.84 J, OC 1,215.40 J, NLopt 1,214.19 J(등록 뒤 측정한 사후 참고값). 거친 메시는 r = 0.15 m를 셀 1.2개로만
+해상합니다. 세밀 메시에서는 KKT 잔차가 이미 2e-3인데 설계 변화는 1e-2 위에 머물러, 거기서는
+`optimality_tolerance`가 더 나은 멈춤입니다.
+
+오류 주입은 모두 잡혔습니다:
+- **G1**, 점근선 계수 맞바꿈: M1, M3, `optimal` 멈춤 시험이 잡음.
+- **G2**, 아래 점근선 항 뺌: M1이 잡음.
+- **G3**, 같은 가중치로 이분법: M3의 체적 검사가 잡음.
+- **G4**, 잔차에서 모든 변수를 자유로 취급: M2와 M9가 잡음.
+- **G5**, OC를 MMA로 보냄: M8이 잡음.
+
+`tests/galerkin/test_topology_optimization_mma.py`가 M1–M3, M8–M12를 돌리고, 40 × 10 × 10 막대와 M4, M5는 slow로
+표시합니다. `test_crosscheck_nlopt_topology_mma.py`는 저장된 NLopt 값을 읽습니다. 생성기는
+`tests/galerkin/reference_values/nlopt/generate_mma_references.py`입니다.
+
 ## 한계
 
 - **범위.**
@@ -169,6 +220,6 @@ R2와 R8은 기계의 기본 커널 말고 `OPENBLAS_CORETYPE=Haswell`에서도 
   위한 반복 풀이는 없습니다.
 - **국소 최적과 메시 의존.** p > 1이면 결과는 비볼록 문제의 국소 최적입니다. 필터 반지름, 이동 한계, 시작점,
   메시에 따라 달라집니다: r = 0.15 m에서 수렴한 24 × 8 × 4와 48 × 16 × 8 설계의 순응도는 10% 다릅니다.
-- **인터페이스.** NumPy만 받습니다: JAX·PyTorch 입력은 없습니다. MMA는 없습니다(`evaluate_compliance_3d`를 다른
-  최적화기와 쓰세요). 문서로는 [`mechanics.topology3d`](../simcase/mechanics_topology3d.md).
+- **인터페이스.** NumPy만 받습니다: JAX·PyTorch 입력은 없습니다. MMA는 제약 하나(체적)만 받고 GCMMA 내부 반복은
+  없습니다; 2D 함수는 OC만 있습니다. 문서로는 [`mechanics.topology3d`](../simcase/mechanics_topology3d.md).
 - **플랫폼.** macOS와 Windows에서는 확인하지 않았습니다.

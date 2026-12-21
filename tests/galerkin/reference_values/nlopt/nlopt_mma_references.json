@@ -1,0 +1,234 @@
+{
+ "schema": "openphysics.reference-values/1",
+ "case": "nlopt_mma_references",
+ "physics": "minimum-compliance topology optimization (SIMP, density filter) and Svanberg's cantilever, solved by NLopt's moving-asymptotes method",
+ "comparison": "same-discretization",
+ "role": "independent optimizer reference for galerkin's MMA update: the published cantilever, the convex bar (one optimum) and the nonconvex 3D cantilever (informative, local optima may differ)",
+ "references": [
+  {
+   "tool": "nlopt",
+   "version": "2.11.0",
+   "build": "PyPI wheel nlopt-2.11.0 (nlopt-python)",
+   "modified": {
+    "value": false,
+    "description": "unmodified PyPI wheel"
+   },
+   "license": "LGPL-2.1-or-later",
+   "source": "https://github.com/stevengj/nlopt",
+   "install": {
+    "kind": "pip",
+    "command": "python -m pip install --require-hashes --only-binary :all: -r requirements.txt",
+    "lock": "tests/galerkin/reference_values/nlopt/requirements.txt"
+   },
+   "settings": {
+    "algorithm": "nlopt.LD_MMA",
+    "assembly": "scikit-fem 12.0.2 ElementVector(ElementTetP1), intorder 2, skfem.condense and skfem.solve (SciPy SuperLU)",
+    "objective scaling": "compliance over its value at the start"
+   },
+   "discretization": {
+    "kind": "P1 tetrahedra on Kuhn boxes 20 x 5 x 5 and 24 x 8 x 4"
+   },
+   "arrays": [
+    "*"
+   ],
+   "execution": "separate-process",
+   "independence": {
+    "product_loaded": false,
+    "inputs_from_product": false,
+    "note": "no openphysics code imported; mesh, filter and loads built here"
+   }
+  }
+ ],
+ "generator": {
+  "path": "tests/galerkin/reference_values/nlopt/generate_mma_references.py",
+  "sha256": "478571890044bf2f047b1af70eaed0af7e45725612a6b97046af22074467aa02",
+  "command": "python generate_mma_references.py OUTPUT.json --product-commit SHA",
+  "product_commit": "f92be519165a536dc265aaa22519a9bfda73fe8a",
+  "clean": true
+ },
+ "generated_utc": "2026-12-21T16:08:24Z",
+ "environment": {
+  "python": "3.12.3",
+  "numpy": "2.5.4",
+  "os": "Linux",
+  "cpu": "x86_64",
+  "dtype": "float64",
+  "backend/device": "cpu, SciPy 1.18.1, scikit-fem 12.0.2"
+ },
+ "cost": {
+  "compile_s": null,
+  "compute_s": null,
+  "wall_time_s": 441.4,
+  "peak_rss_mb": null,
+  "threads": null,
+  "not_measured": [
+   "compile time",
+   "compute time apart from wall time",
+   "peak memory",
+   "threads"
+  ]
+ },
+ "inputs": {
+  "svanberg": "minimize 0.0624 sum x s.t. 61/x1^3 + 37/x2^3 + 19/x3^3 + 7/x4^3 + 1/x5^3 <= 1, 1e-3 <= x <= 10, start x = 5 (Svanberg 1987); NLopt xtol_rel 1e-12, ftol_rel 1e-15",
+  "bar": {
+   "box": [
+    2.0,
+    0.5,
+    0.5
+   ],
+   "cubes": [
+    20,
+    5,
+    5
+   ],
+   "supports": "every displacement component zero on x = 0",
+   "body_force_N_per_m3": [
+    1000000.0,
+    0.0,
+    0.0
+   ],
+   "youngs_modulus_Pa": 200000000000.0,
+   "poisson_ratio": 0.0,
+   "penalization_exponent": 1.0,
+   "minimum_stiffness_ratio": 1e-09,
+   "filter_radius_m": 0.2,
+   "volume_fraction": 0.5,
+   "nlopt": "maxeval 2000, ftol_rel 1e-12, volume <= f",
+   "profile": "volume-weighted mean filtered density of the tetrahedra whose centroid lies in each of the 20 stations 0.1 m long along x"
+  },
+  "cantilever": {
+   "box": [
+    3.0,
+    1.0,
+    0.5
+   ],
+   "cubes": [
+    24,
+    8,
+    4
+   ],
+   "supports": "every displacement component zero on x = 0",
+   "traction_Pa_on_x3": [
+    0.0,
+    -1000000.0,
+    0.0
+   ],
+   "youngs_modulus_Pa": 200000000000.0,
+   "poisson_ratio": 0.3,
+   "penalization_exponent": 3.0,
+   "minimum_stiffness_ratio": 1e-09,
+   "filter_radius_m": 0.15,
+   "volume_fraction": 0.3,
+   "nlopt": "maxeval 600, volume <= f"
+  },
+  "mesh": "Kuhn subdivision, 6 tetrahedra per cube (galerkin box_mesh rule, written again here)"
+ },
+ "matched": [
+  "mesh rule, loads, supports, material, SIMP law, filter rule and volume fraction of the tests"
+ ],
+ "not_matched": [
+  "NLopt's MMA (CCSA with inner conservative iterations) against galerkin's 1987 MMA; volume as an inequality (<= f) against galerkin's equality; scikit-fem assembly"
+ ],
+ "reference_self_check": [
+  "cantilever (Svanberg): constraint 1.05e-07 after 2064 evaluations",
+  "bar: 2000 evaluations (NLopt result 5), filtered volume fraction 0.500000090276",
+  "3D cantilever: 600 evaluations (NLopt result 5), filtered volume fraction 0.299999893848"
+ ],
+ "failed_or_discarded": [],
+ "not_run": [
+  "macOS and Windows"
+ ],
+ "values": [
+  {
+   "name": "svanberg_x",
+   "unit": "1",
+   "dtype": "<f8",
+   "shape": [
+    5
+   ],
+   "data": [
+    6.01601550573789,
+    5.3091735990010935,
+    4.494329409695675,
+    3.501471905763129,
+    2.1526684533670917
+   ]
+  },
+  {
+   "name": "svanberg_objective",
+   "unit": "1",
+   "dtype": "<f8",
+   "shape": [
+    1
+   ],
+   "data": [
+    1.3399563137104484
+   ]
+  },
+  {
+   "name": "bar_compliance",
+   "unit": "J",
+   "dtype": "<f8",
+   "shape": [
+    1
+   ],
+   "data": [
+    5.000027959846683
+   ]
+  },
+  {
+   "name": "bar_density_profile",
+   "unit": "1",
+   "dtype": "<f8",
+   "shape": [
+    20
+   ],
+   "data": [
+    0.9732387557883484,
+    0.9272277253159212,
+    0.8733960276037231,
+    0.8261772620143762,
+    0.7744452102716887,
+    0.7251776851932114,
+    0.6753044478217123,
+    0.6245670498708159,
+    0.5755361296684094,
+    0.5246443410045699,
+    0.4751318131569292,
+    0.4252137481604128,
+    0.37446143397371834,
+    0.3258384839507478,
+    0.2740164012162114,
+    0.22608034900888418,
+    0.1740570725019591,
+    0.12581637936538187,
+    0.07456108538717517,
+    0.025110404238635312
+   ]
+  },
+  {
+   "name": "cantilever_compliance",
+   "unit": "J",
+   "dtype": "<f8",
+   "shape": [
+    1
+   ],
+   "data": [
+    1081.8145456446382
+   ]
+  }
+ ],
+ "values_sha256": "ea445d873df3a8c8a40036a10178b1dfb325e6d435dfe6fdbd5da4060219a326",
+ "content_sha256": "721cb59a132a7e67727f28bb81be1cf7d9b39c0bcf17b509b57bbda15c18a85d",
+ "consumers": [
+  "tests/galerkin/test_crosscheck_nlopt_topology_mma.py"
+ ],
+ "provenance_status": "complete",
+ "not_recorded": {
+  "cost.compile_s": "no compile step; source: generator",
+  "cost.compute_s": "only the wall time was recorded; source: generator",
+  "cost.peak_rss_mb": "not measured; source: generator",
+  "cost.threads": "BLAS threads left at the default and not logged; source: generator"
+ },
+ "regeneration": []
+}

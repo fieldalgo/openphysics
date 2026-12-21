@@ -55,6 +55,18 @@ rounding). It stops when the largest design change of an update is at most `rela
 solve (SciPy SuperLU on the free displacements) and the bisection. Nothing is random, so runs are
 bit-identical.
 
+**Update method.** `method="oc"` (the default) is the optimality-criteria rule above. `method="mma"` uses
+Svanberg's method of moving asymptotes instead:
+- asymptotes start 0.2 from x, then move apart by 1.2 where a variable keeps its direction and together by
+  0.7 where it reverses;
+- `move_limit` bounds each step;
+- the multiplier makes the filtered volume equal the target, as for OC.
+
+Every update also records the optimality residual: the largest violation of the first-order (KKT)
+conditions of minimum compliance under the volume equality and 0 ≤ x ≤ 1, over max |dC/dx|.
+`optimality_tolerance` (> 0, default None) also stops the run, with reason `optimal`, once the residual
+is at or below it. See [moving asymptotes](#moving-asymptotes-third-registration).
+
 **For other optimizers.** `evaluate_compliance_3d(..., design_density=x, filter_radius=...)` returns, for one
 design:
 - the compliance (J);
@@ -67,7 +79,8 @@ design:
 - `displacement` (N, 3) in m of the final design;
 - the histories `compliance` (J) and `volume_fraction`, for the start and every update;
 - `relative_update`, the largest design change of each update;
-- `iteration_count` and `reason` (one of `STOP_REASONS`).
+- `optimality_residual`, the optimality residual of the start and every update;
+- `iteration_count` and `reason` (one of `STOP_REASONS`: `converged`, `optimal`, `iteration_limit`).
 
 ## Validation
 
@@ -164,6 +177,47 @@ kernel. Fault injections:
 `tests/galerkin/test_topology_optimization3d_convergence.py` runs R1′, R2 and R8, and R5, R6 and R9 marked
 slow (9.8 min; R1′, R2 and R8 take 41 s).
 
+## Moving asymptotes (third registration)
+
+A third registration (2026-12-21, amended to 3D only) added `method="mma"`, the optimality residual and
+`optimality_tolerance`. OC stays the default, and its results are bit-identical to before. The independent
+references are:
+- the published optimum of Svanberg's (1987) five-variable cantilever;
+- stored values of NLopt 2.11.0's LD_MMA, run in its own environment (its compiled library is
+  LGPL-2.1-or-later, so it is not installed here);
+- the closed-form optimum of the convex bar.
+
+| id | what | threshold | measured | verdict |
+|---|---|---|---|---|
+| M1 | Svanberg's cantilever with galerkin's MMA | f within 5e-4 of 1.340; x within 1e-3 of NLopt; constraint ≤ 1e-8 | f = 1.339956; x 3.1e-6; g = 0 | met |
+| M2 | The convex bar (Q3's setup, p = 1) with MMA | within 1e-2 of C* on 20 × 5 × 5 and 40 × 10 × 10, finer no worse; above C_LB; converged; vs NLopt C ≤ 1e-3, profile ≤ 2e-2 | 6.8e-6 and 4.5e-6; held; 144 and 32 updates; 1.2e-6, 3.4e-4 | met |
+| M3 | Q6 cantilever 24 × 8 × 4 with MMA, cap 600 | converged; volume ≤ 1e-6; rise ≤ 1e-3; KKT ≤ 5e-3; C ≤ 1,102.66 J (1 + 1e-3) | 282 updates; 6.7e-16; 8.9e-7; 6.5e-4; 1,092.82 J | met |
+| M4 | The same on 48 × 16 × 8, cap 600 | converged by the design change; with `optimality_tolerance=5e-3`, stops `optimal`; volume, rise | not converged (smallest change 0.021, KKT 1.9e-3 at 600); `optimal` after 98 updates (1,214.79 J); held | **design-change part registered, not met**; the rest met |
+| M5 | M3's design against M4's `optimal` design (r = 0.15 m) | compliance ≤ 5e-2; density ≤ 0.10 | +1.12e-1; 0.077 | **compliance part registered, not met**; density met |
+| M6 | r = 0.3 m, both meshes, cap 1,500, also with `optimality_tolerance=5e-3`; a lab measurement | each rule converges; compliance ≤ 5e-2; density ≤ 0.10 | converged by the design change at 334 and 785 updates, and `optimal` at 202 and 596; fine/coarse − 1 = +1.26e-1 (both rules); density 0.392 and 0.391 | convergence met; **compliance and density parts registered, not met** |
+| M7 | M3 against NLopt on the nonconvex Q6 (informative) | compliance within 3e-2 | 1.02e-2 (1,092.82 against 1,081.81 J) | met |
+| M8 | `method="oc"` against the default and the previous loop, 3D and 2D | bit-identical | identical | met |
+| M9 | The KKT residual: small at the convex bar optimum, large at the start, equal to an independent re-implementation | ≤ 5e-3; ≥ 0.5; 1e-12 | bar 20 × 5 × 5 3.0e-3, 40 × 10 × 10 8.8e-3; start 0.84; equal | **registered, not met on the 40 × 10 × 10 bar**; the rest met |
+| M10 | MMA twice in one process | bit-identical | identical | met |
+| M11 | Refusals: other methods, text, tolerance ≤ 0 | refused by name | refused | met |
+| M12 | One MMA update against one OC update on 48 × 16 × 8, same process | median ratio ≤ 1.3 | 0.98 | met |
+
+The R6 gap is mesh dependence, not the optimizer. Converged, the fine designs of MMA, OC and NLopt agree in
+compliance: MMA 1,213.84 J, OC 1,215.40 J, and NLopt 1,214.19 J, a post hoc reference measured after the
+registration. The coarse mesh resolves r = 0.15 m with only 1.2 cells. On the fine mesh the design change
+stays above 1e-2 while the KKT residual is already 2e-3, so `optimality_tolerance` is the better stop there.
+
+Fault injections, each caught:
+- **G1**, the asymptote factors swapped: caught by M1, M3 and the `optimal` stop test.
+- **G2**, the lower-asymptote term dropped: caught by M1.
+- **G3**, the bisection on equal weights: caught by M3's volume check.
+- **G4**, every variable treated as free in the residual: caught by M2 and M9.
+- **G5**, OC routed through MMA: caught by M8.
+
+`tests/galerkin/test_topology_optimization_mma.py` runs M1–M3 and M8–M12, with the 40 × 10 × 10 bar and M4
+and M5 marked slow. `test_crosscheck_nlopt_topology_mma.py` reads the stored NLopt values. The generator
+is `tests/galerkin/reference_values/nlopt/generate_mma_references.py`.
+
 ## Limitations
 
 - **Scope.**
@@ -185,6 +239,6 @@ slow (9.8 min; R1′, R2 and R8 take 41 s).
 - **Local optima and mesh dependence.** For p > 1 the results are local optima of a nonconvex problem. They
   depend on the filter radius, the move limit, the start and the mesh: with r = 0.15 m the converged
   24 × 8 × 4 and 48 × 16 × 8 designs differ in compliance by 10%.
-- **Interfaces.** NumPy only: no JAX or PyTorch inputs. No MMA (use `evaluate_compliance_3d` with another
-  optimizer). As a document: [`mechanics.topology3d`](../simcase/mechanics_topology3d.md).
+- **Interfaces.** NumPy only: no JAX or PyTorch inputs. MMA has one constraint (the volume) and no GCMMA inner
+  loop; the 2D function has OC only. As a document: [`mechanics.topology3d`](../simcase/mechanics_topology3d.md).
 - **Platforms.** Not verified on macOS or Windows.

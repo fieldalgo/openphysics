@@ -4847,6 +4847,28 @@
    "places": ["result"],
    "description": {"en": "Derivative of the compliance with respect to one design variable (output).", "ko": "순응도의 설계 변수 하나에 대한 도함수(출력)."}
   },
+  "optimality_residual": {
+   "dimension": {},
+   "unit": "1",
+   "menu": ["1"],
+   "kind": "ordinary",
+   "rank": ["scalar"],
+   "domain": {"min": "0"},
+   "band": null,
+   "places": ["result"],
+   "description": {"en": "Relative first-order (KKT) residual of an optimization: the largest violation of the optimality conditions over the largest gradient entry (output).", "ko": "최적화의 상대 1차(KKT) 잔차: 최적성 조건의 최대 위반을 가장 큰 기울기 성분으로 나눈 값(출력)."}
+  },
+  "optimality_tolerance": {
+   "dimension": {},
+   "unit": "1",
+   "menu": ["1"],
+   "kind": "ordinary",
+   "rank": ["scalar"],
+   "domain": {"min_exclusive": "0"},
+   "band": null,
+   "places": ["api"],
+   "description": {"en": "Stop an optimization when its relative first-order (KKT) residual is at most this.", "ko": "상대 1차(KKT) 잔차가 이 값 이하가 되면 최적화를 멈춤."}
+  },
   "relative_error_estimate": {
    "dimension": {},
    "unit": "1",

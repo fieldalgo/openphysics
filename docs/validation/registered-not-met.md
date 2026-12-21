@@ -1107,6 +1107,22 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "There the fine mesh did not converge within 1,500 updates (36.6 min), so R7 does not settle whether the gap closes with a resolved radius."
   - **Next action:** not documented
   - **Impact:** Topology optimization in 3D: minimum compliance: not established: "The same refinement at r = 0.3 m (2.4 coarse cells across r), `iteration_limit=1500`; a lab measurement"
+- **Item** ([Moving asymptotes (third registration)](../packages/galerkin/topology_optimization3d.md#moving-asymptotes-third-registration)): id: M4; what: The same on 48 × 16 × 8, cap 600; threshold: converged by the design change; with `optimality_tolerance=5e-3`, stops `optimal`; volume, rise; measured: not converged (smallest change 0.021, KKT 1.9e-3 at 600); `optimal` after 98 updates (1,214.79 J); held; verdict: **design-change part registered, not met**; the rest met
+  - **Cause:** "On the fine mesh the design change stays above 1e-2 while the KKT residual is already 2e-3"
+  - **Next action:** "`optimality_tolerance` is the better stop there."
+  - **Impact:** Topology optimization in 3D: minimum compliance: not established: "The same on 48 × 16 × 8, cap 600; threshold: converged by the design change"
+- **Item** ([Moving asymptotes (third registration)](../packages/galerkin/topology_optimization3d.md#moving-asymptotes-third-registration)): id: M5; what: M3's design against M4's `optimal` design (r = 0.15 m); threshold: compliance ≤ 5e-2; density ≤ 0.10; measured: +1.12e-1; 0.077; verdict: **compliance part registered, not met**; density met
+  - **Cause:** "The R6 gap is mesh dependence, not the optimizer."
+  - **Next action:** not documented
+  - **Impact:** Topology optimization in 3D: minimum compliance: not established: "M3's design against M4's `optimal` design (r = 0.15 m); threshold: compliance ≤ 5e-2"
+- **Item** ([Moving asymptotes (third registration)](../packages/galerkin/topology_optimization3d.md#moving-asymptotes-third-registration)): id: M6; what: r = 0.3 m, both meshes, cap 1,500, also with `optimality_tolerance=5e-3`; a lab measurement; threshold: each rule converges; compliance ≤ 5e-2; density ≤ 0.10; measured: converged by the design change at 334 and 785 updates, and `optimal` at 202 and 596; fine/coarse − 1 = +1.26e-1 (both rules); density 0.392 and 0.391; verdict: convergence met; **compliance and density parts registered, not met**
+  - **Cause:** not documented
+  - **Next action:** not documented
+  - **Impact:** Topology optimization in 3D: minimum compliance: not established: "r = 0.3 m, both meshes, cap 1,500, also with `optimality_tolerance=5e-3`; a lab measurement"
+- **Item** ([Moving asymptotes (third registration)](../packages/galerkin/topology_optimization3d.md#moving-asymptotes-third-registration)): id: M9; what: The KKT residual: small at the convex bar optimum, large at the start, equal to an independent re-implementation; threshold: ≤ 5e-3; ≥ 0.5; 1e-12; measured: bar 20 × 5 × 5 3.0e-3, 40 × 10 × 10 8.8e-3; start 0.84; equal; verdict: **registered, not met on the 40 × 10 × 10 bar**; the rest met
+  - **Cause:** not documented
+  - **Next action:** not documented
+  - **Impact:** Topology optimization in 3D: minimum compliance: not established: "bar 20 × 5 × 5 3.0e-3, 40 × 10 × 10 8.8e-3"
 - **Item** ([Limitations](../packages/galerkin/topology_optimization3d.md#limitations)): - **Convergence.** The optimality-criteria update with a fixed move limit converges slowly: a few gray elements drift for hundreds of updates while the compliance has nearly settled (Q6c not met at 300 updates; about 480 needed). Give `iteration_limit` about 600 for 3D, and judge convergence on `compliance` as well.
   - **Cause:** "The optimality-criteria update with a fixed move limit converges slowly: a few gray elements drift for hundreds of updates while the compliance has nearly settled"
   - **Next action:** "Give `iteration_limit` about 600 for 3D, and judge convergence on `compliance` as well."
