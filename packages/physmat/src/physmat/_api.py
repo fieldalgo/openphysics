@@ -9,11 +9,12 @@ of a kernel of ``physmat.kernels`` (micrometres, degrees Celsius, ppm) with the 
 rule of ``physmat._si`` and builds or calls that kernel unchanged:
 
 - ``material(name)``, ``names()``, ``thermomechanical_names()``, ``temperature_table_names()``,
-  ``nonlinear_names()``: the
+  ``nonlinear_names()``, ``electrical_names()``: the
   built-in library, exact names (``names()`` lists the optical records, ``thermomechanical_names()``
   the sourced thermal and mechanical constants, ``temperature_table_names()`` the sourced temperature
   tables, ``nonlinear_names()`` the sourced magnetization curves and hyperelastic
-  constants; ``material`` finds all four);
+  constants, ``electrical_names()`` the sourced electrical and dielectric constants; ``material`` finds all
+  five);
 - ``ciddor_air(...)``: moist air at chosen conditions (kelvin, pascal, mole fraction);
 - ``metal_thermal_conductivity(metal, ...)``: the Hust and Lankford (1984) equation;
 - ``constant_model(...)`` and ``sellmeier_model(...)``: optical models of the two forms a
@@ -25,7 +26,7 @@ from __future__ import annotations
 import math
 from fractions import Fraction
 
-from . import _nonlinear, _si, _temperature_tables, _thermomechanical, air, library, thermal
+from . import _electrical, _nonlinear, _si, _temperature_tables, _thermomechanical, air, library, thermal
 from ._material import Material
 from .dispersion import Constant, OutOfRange, Sellmeier
 
@@ -59,16 +60,26 @@ def nonlinear_names() -> list[str]:
     return _nonlinear.names()
 
 
+def electrical_names() -> list[str]:
+    """The names of the built-in electrical records (``*_electrical``): no optical model; electrical conductivity
+    (S/m), relative permittivity and loss tangent (dimensionless, at the frequency stated in the property's
+    ``condition``) as constants at room temperature, each with its source, condition, relative uncertainty and an
+    independent cross-check."""
+    return _electrical.names()
+
+
 def material(name: str) -> Material:
     """The built-in material ``name``, matched exactly (no case folding, no aliases)."""
     if not isinstance(name, str):
         raise TypeError(f"a material name is a str, not {type(name).__name__}")
     found = (library.BY_NAME.get(name) or _thermomechanical.BY_NAME.get(name)
-             or _temperature_tables.BY_NAME.get(name) or _nonlinear.BY_NAME.get(name))
+             or _temperature_tables.BY_NAME.get(name) or _nonlinear.BY_NAME.get(name)
+             or _electrical.BY_NAME.get(name))
     if found is None:
         raise KeyError(f"unknown material {name!r}; names are exact (no case folding, no aliases); "
                        f"available: {library.names()}, physmat.thermomechanical_names() and "
-                       "physmat.temperature_table_names() and physmat.nonlinear_names()")
+                       "physmat.temperature_table_names(), physmat.nonlinear_names() and "
+                       "physmat.electrical_names()")
     return found
 
 

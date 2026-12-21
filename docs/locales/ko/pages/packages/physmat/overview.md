@@ -193,7 +193,8 @@ Mitsubishi Polyester Film의 Hostaphan 자료가 두 번째이며, 탄성률과 
 `physmat.temperature_table_names()`는 물성이 출처 자체의 온도별 표인 레코드를 나열합니다:
 `copper_vs_temperature`와 `aluminum_vs_temperature`(잘 풀림 처리한 고순도 금속의 열전도율과
 전기전도도, 150 K부터 녹는점까지, 그리고 구리의 비열 300 K부터 1300 K까지), `silicon_vs_temperature`(비열,
-298.15 K부터 1600 K까지), `tungsten_vs_temperature`(열전도율 150 K부터 3400 K까지, 비열 300 K부터 3000 K까지).
+298.15 K부터 1600 K까지), `tungsten_vs_temperature`(열전도율 150 K부터 3400 K까지, 비열 300 K부터 3000 K까지, 전기전도도 200 K부터
+3600 K까지).
 이름이 새것이라 `copper`, `aluminum`과 다른 레코드의 값과 뜻은 그대로입니다.
 `physmat.material`이 정확한 이름으로 찾습니다.
 
@@ -229,6 +230,7 @@ k.source, k.cross_check, k.relative_uncertainty
 | `silicon_vs_temperature` | c_p | Desai 1986, Table 5, p. 979 | 298.15–1600 K, 22점 | NIST-JANAF Si(cr), 공통 온도 15개: 500 K에서 1.10 % (일부 종속) | ±3 % |
 | `tungsten_vs_temperature` | k | Ho, Powell & Liley 1972, 권장값, p. 408 | 150–3400 K, 59점 | Hust & Lankford 1984, RRR 100: 173.2 K에서 3.14 % (일부 종속) | 300 K 아래 ±5 %, 1500 K까지 ±3 %, 3000 K까지 ±5 %, 위 ±10 % |
 | `tungsten_vs_temperature` | c_p | White & Collocott 1984, Table 4, p. 1255 | 300–3000 K, 23점 | NIST-JANAF W(cr), 공통 온도 23개: 2600 K에서 3.11 %, *wide* (일부 종속) | 밝히지 않음(맞춤 rms 1.1 %) |
+| `tungsten_vs_temperature` | σ | Desai, Chu, James & Ho 1984, 열팽창 보정 비저항, Table 5, p. 1094 | 200–3600 K, 31점 | Hust & Lankford 1984 비저항(ρ_c 항 포함), RRR 100: 200 K에서 2.87 % (일부 종속) | 300 K까지 ±3 %, 2500 K까지 ±2 %, 그 위 ±3 % |
 
 **전기전도도.** 표는 인쇄된 비저항 ρ(10⁻⁸ Ω m)를 저장하고 σ = 1/ρ를 줍니다. 인쇄된 점 사이에서
 ρ가 온도에 선형입니다(`interpolation` `"reciprocal_of_linear"`): 출처가 인쇄한 양에서 선형입니다. σ에서
@@ -236,8 +238,12 @@ k.source, k.cross_check, k.relative_uncertainty
 0.80 %입니다. 전기전도도의 등급 허용오차(금속 10 %)는 이 파일이 비교 전에 정한 것입니다. Hust와 Lankford의
 비저항 식(NBSIR 84-3007, Eq. 1.2.5)은 지수 P₂ − P₄로 계산합니다. 인쇄된 대로(P₂ + P₄, P₄ = +1.14, +1.26)
 계산하면 모든 온도에서 비저항이 일정해 보고서 자신의 곡선(Fig. 2.3.7, 3.3.7)과 어긋납니다. 이 읽기는
-인쇄된 식으로 한 첫 비교가 실패(199 %)한 뒤에 정했고, 그렇게 표시합니다. simcase는 아직 이 전기전도도
-표를 읽지 않습니다.
+인쇄된 식으로 한 첫 비교가 실패(199 %)한 뒤에 정했고, 그렇게 표시합니다. 텅스텐은 이 식에 보고서의 보정 항
+ρ_c = 0.7×10⁻⁸ ln(T/560) exp(−(ln(T/1000)/0.6)²) Ω m(5.3절)를 고유 비저항에 더합니다. 텅스텐 표를 비교하기
+전에, 이 읽기가 보고서 자신의 Fig. 5.3.7에서 읽은 값을 적어도 두 개 재현해야 한다고 등록했습니다. RRR 100에서
+이 읽기는 200, 300, 500, 1000, 2000 K 모두에서 그림에서 읽은 폭 안에 있고, 인쇄된 P₂ + P₄는 어느 온도에서도 그
+안에 들지 않습니다. 텅스텐 표는 녹는점(3660 K) 아래 마지막 고체 점인 3600 K에서 끝나며, 200 K 아래 출처
+값은 한 잔류 비저항에만 맞습니다. simcase는 아직 이 전기전도도 표를 읽지 않습니다.
 
 알루미늄의 인쇄된 값은 223–250 K에서 2.35 W/(cm K)로 내려갔다가 350–400 K에서 2.40으로 오른 뒤
 녹는점까지 내려갑니다. 표는 인쇄된 그대로 둡니다. 150 K(알루미늄)와 100 K(구리) 아래의 출처 값은 한
@@ -353,6 +359,62 @@ model = Ogden(rubber.terms)            # youngs_modulus = 2 * rubber.shear_modul
 유동 곡선 두 개 없음; 발표된 Anand 상수 묶음이 한 자릿수 차이). 그래서 physmat에는 유동 곡선 종류가 없고,
 `galerkin.plasticity3d`는 항복 응력과 경화 계수를 계속 직접 받습니다.
 
+## 전기·유전 레코드 (출처 있음, 상온)
+
+`physmat.electrical_names()`는 상온의 전기전도도 σ(S/m), 비유전율 ε_r, 손실 탄젠트 tan δ(무차원) 레코드를
+나열합니다. 값마다 출처, 조건, `relative_uncertainty`, 독립된 교차 검증이 붙습니다. 이름이 `_electrical`로
+끝나므로 `copper`, `copper_vs_temperature`와 다른 레코드의 값과 뜻은 그대로입니다.
+
+```python
+cu = physmat.material("copper_electrical")
+s = cu.properties["electrical_conductivity"]
+s.value, s.unit                  # 59594755.66150179 S/m: 1 / (1.678e-8 Ohm m), Matula 1979, 293 K
+s.condition, s.cross_check       # 출처의 조건; WebElements, 상대 차이 2.47 %
+physmat.material("tungsten_vs_temperature").property("electrical_conductivity", temperature=1500.0)
+```
+
+- **값이 들어가는 방식.** 열·기계 상수와 같습니다. 기본 출처와 독립된 두 번째 출처의 상대 차이
+  |a − b| / 평균을, 값을 모으기 전에 정한 등급 허용오차와 비교합니다(σ: 금속 5 %, 솔더 10 %; ε_r: 세라믹·유리
+  5 %, 고분자·적층판 10 %; tan δ: 50 %). 허용오차 안이면 들어가고, 두 배까지는 *wide*로 들어가며, 그 밖이면
+  들어가지 않고 데이터 파일의 `not_entered`에 수치와 사유가 남습니다.
+- **변환.** 비저항을 인쇄한 출처는 인쇄된 값과 정확한 배율로 저장하고, σ는
+  `float(1 / (Fraction(printed) * Fraction(scale)))`로 한 번만 반올림합니다. %IACS로 인쇄된 전도도는
+  100 %IACS = 58 MS/m를 정확히 씁니다. 저장된 값이 인쇄된 값의 변환이 아니면 불러오기가 거부합니다.
+- **주파수.** ε_r와 tan δ는 두 출처가 같은 주파수(10 % 이내)를 밝힐 때만 비교합니다. 물성의 `condition`에
+  주파수가 적혀 있습니다. 주파수를 밝히지 않은 출처는 쓰지 않고, 주파수가 다른 쌍은 불러오기가 거부합니다.
+  "< x"로만 인쇄된 손실 탄젠트는 쓰지 않습니다.
+
+| 이름 | σ (S/m) | 출처 | 두 번째 출처, 상대 차이 |
+|---|---|---|---|
+| `copper_electrical` | 5.959×10⁷ | Matula 1979, Table 2, 293 K | WebElements: 2.47 % |
+| `aluminum_electrical` | 3.774×10⁷ | Desai, James & Ho 1984, Table 1, 293 K | WebElements: 1.87 % |
+| `gold_electrical` | 4.517×10⁷ | Matula 1979, Table 5, 293 K | WebElements: 0.63 % |
+| `silver_electrical` | 6.301×10⁷ | Matula 1979, Table 11, 293 K | WebElements: 2.67 % |
+| `tungsten_electrical` | 1.894×10⁷ | Desai, Chu, James & Ho 1984, Table 5, 293 K | WebElements: 2.25 % |
+| `molybdenum_electrical` | 1.873×10⁷ | Desai, Chu, James & Ho 1984, Table 3, 293 K | WebElements: 2.95 % |
+| `brass_c26000_electrical` | 1.624×10⁷ | Copper Development Association, 20 °C에서 28 %IACS | Wieland M30, 16 MS/m: 1.49 % (독립이 아닐 수 있음) |
+
+WebElements는 값마다 출처를 밝히지 않으므로, 평가 자료와 같은 측정에 기댈 수 있습니다. 교차 검증 문구가 이를
+밝힙니다.
+
+**한계: 들어가지 않은 값.** 각 값은 `electrical.json`의 `not_entered`에 사유와 함께 남습니다.
+
+- **출처 이용 약관이 복제를 제한함(보류):** 스테인리스강 304와 Ti-6Al-4V의 σ, 96 % 알루미나·질화알루미늄·용융
+  실리카의 1 MHz ε_r. 각 값의 출처 하나가 이용 약관으로 내용 복제를 제한합니다. 그런 출처의 수치는 physmat에
+  복사하지 않고, 다른 출처의 값만 남깁니다.
+- **기본 평가 자료를 찾지 못함:** 니켈과 주석(웹 모음 자료만 있음).
+- **차이가 허용오차의 두 배를 넘음:** SAC305 솔더, 두 제조사 자료표 사이 23.9 %, 기준 2 × 10 %.
+- **손실 탄젠트:**
+  - 96 % 알루미나와 질화알루미늄: 두 번째 출처가 "dielectric loss factor"를 인쇄하지만 tan δ인지
+    ε_r tan δ인지 밝히지 않습니다.
+  - 용융 실리카: 출처가 하나입니다.
+- **패키지 고분자, 출처 하나 또는 주파수를 밝힌 출처 없음:** FR-4(Isola 370HR, 1 GHz), 폴리이미드 필름(DuPont
+  Kapton HN, 1 kHz), 에폭시 몰드 컴파운드(Resonac CEL-9220HF10, 1 MHz), 솔더 마스크(Taiyo PSR-4000 D10ME,
+  1 MHz), 언더필, PTFE(같은 기원의 사본 두 개).
+
+주파수 의존성, ε_r·tan δ의 온도 의존성, 이방성, 반도체 전도도는 없습니다. simcase는 이 레코드를 읽지 않으며,
+전자기 재료는 로컬 레코드에서 가져옵니다.
+
 ## 공기 (Ciddor 1996)
 
 `vacuum`은 n = 1입니다. `standard_air`는 P. E. Ciddor, "Refractive index of air: new equations for the visible and near infrared", *Appl. Opt.* **35**, 1566–1573 (1996)의 습한 공기 모델로, 출판된 식에서 구현했습니다. 표준 건조 공기의 분산과 CO2 보정, 수증기의 분산, BIPM 1981/91 습공기 밀도(포화 수증기압, 증강 계수, 압축률 Z), 밀도비 혼합 규칙으로 이루어집니다.
@@ -426,6 +488,14 @@ Table 4)와 P. D. Desai, *J. Phys. Chem. Ref. Data* **15**, 967 (1986)(규소 Ta
 온도의 비교 값과 상수 레코드의 단일 값으로만 인용하며, JANAF 표를 옮기지 않습니다. 나중에 더한 5종 레코드는
 NIST·NBS 저작물(17 U.S.C. 105), JPCRD 논문, WebElements, 제조사 데이터 시트의 단일 값을 인용과 함께 옮깁니다.
 `thermomechanical.json`의 각 값 `redistribution` 칸에 읽은 문구를 기록합니다.
+
+전기 레코드는 하나의 값(사실)을 인용·쪽·표와 함께 인용합니다. 출처는 Matula(1979)와 Desai 등(1984)의 JPCRD
+평가 자료, 그리고 WebElements, Copper Development Association, Wieland의 페이지와 자료표입니다. 텅스텐
+전도도 표는 Desai, Chu, James, Ho, *J. Phys. Chem. Ref. Data* **13**, 1069 (1984), Table 5, p. 1094의 보정 비저항
+점을 인용합니다. 이 글은 © the U.S. Secretary of Commerce on behalf of the United States이며, 저작권은 American
+Institute of Physics와 American Chemical Society에 양도되었습니다. 들어간 범위의 고체 점만 복사하고 그림과 글은
+복사하지 않습니다. `electrical.json`의 각 값에 있는 `redistribution`과 `terms_read` 필드가 읽은 고지를
+기록합니다. 이용 약관이 내용 복제를 제한하는 출처는 쓰지 않으며, 그 수치도 복사하지 않습니다.
 
 비선형 레코드는 수치(사실)만, 각각 인용과 표를 붙여 인용합니다: 등급마다 SIJ Acroni 기술 자료표(2023;
 "정보 제공 목적일 뿐 … 보증하지 않음", 복제 제한 문구 없음)와 Cogent Power의 Surahammars Bruks AB 등급

@@ -879,7 +879,7 @@
    "name": "tungsten_vs_temperature",
    "class": "M",
    "base": "tungsten",
-   "description": "Well-annealed high-purity tungsten; thermal conductivity (150 K to 3400 K) and specific heat capacity (300 K to 3000 K) versus temperature.",
+   "description": "Well-annealed high-purity tungsten; thermal conductivity (150 K to 3400 K), specific heat capacity (300 K to 3000 K) and electrical conductivity (200 K to 3600 K) versus temperature.",
    "properties": {
     "thermal_conductivity": {
      "unit": "W/(m K)",
@@ -1374,6 +1374,188 @@
      },
      "independence": "Different evaluations of partly the same calorimetry -> partly independent; above 2000 K White & Collocott state Hultgren's values (not JANAF's) lie much lower.",
      "redistribution": "Numerical facts quoted with citation, page and table, as the existing temperature tables; no figure or text reproduced. JANAF (NIST SRD 13, copyright under 15 U.S.C. 290e) only as comparison values at common temperatures."
+    },
+    "electrical_conductivity": {
+     "unit": "S/m",
+     "printed_quantity": "electrical resistivity",
+     "source_unit": "1e-8 Ohm m",
+     "scale": "1/100000000",
+     "conversion": "reciprocal",
+     "temperature_unit": "K",
+     "interpolation": "reciprocal_of_linear",
+     "source_points": [
+      [
+       "200",
+       "3.18"
+      ],
+      [
+       "250",
+       "4.30"
+      ],
+      [
+       "273",
+       "4.82"
+      ],
+      [
+       "293",
+       "5.28"
+      ],
+      [
+       "298",
+       "5.40"
+      ],
+      [
+       "300",
+       "5.44"
+      ],
+      [
+       "400",
+       "7.83"
+      ],
+      [
+       "500",
+       "10.35"
+      ],
+      [
+       "600",
+       "13.00"
+      ],
+      [
+       "700",
+       "15.76"
+      ],
+      [
+       "800",
+       "18.61"
+      ],
+      [
+       "900",
+       "21.53"
+      ],
+      [
+       "1000",
+       "24.51"
+      ],
+      [
+       "1100",
+       "27.57"
+      ],
+      [
+       "1200",
+       "30.68"
+      ],
+      [
+       "1300",
+       "33.84"
+      ],
+      [
+       "1400",
+       "37.06"
+      ],
+      [
+       "1500",
+       "40.33"
+      ],
+      [
+       "1600",
+       "43.65"
+      ],
+      [
+       "1700",
+       "47.01"
+      ],
+      [
+       "1800",
+       "50.41"
+      ],
+      [
+       "1900",
+       "53.85"
+      ],
+      [
+       "2000",
+       "57.33"
+      ],
+      [
+       "2200",
+       "64.41"
+      ],
+      [
+       "2400",
+       "71.63"
+      ],
+      [
+       "2600",
+       "79.00"
+      ],
+      [
+       "2800",
+       "86.51"
+      ],
+      [
+       "3000",
+       "94.18"
+      ],
+      [
+       "3200",
+       "102.0"
+      ],
+      [
+       "3400",
+       "110.0"
+      ],
+      [
+       "3600",
+       "118.3"
+      ]
+     ],
+     "source": "Desai, P.D., Chu, T.K., James, H.M. & Ho, C.Y., 'Electrical Resistivity of Selected Elements', J. Phys. Chem. Ref. Data 13, 1069 (1984), doi:10.1063/1.555723, Table 5, resistivity corrected for thermal expansion",
+     "url": "https://srd.nist.gov/jpcrdreprint/1.555723.pdf",
+     "where": "p. 1094, Table 5, column rho (corrected), solid",
+     "condition": "tungsten of 99.99 % or higher purity; values corrected for thermal expansion; points from 200 K (below it the source's values hold for one residual resistivity, 0.0000150e-8 Ohm m) to 3600 K, the last solid point below the melting point 3660 K",
+     "stated_relative_uncertainty": [
+      [
+       "200",
+       "300",
+       0.03
+      ],
+      [
+       "300",
+       "2500",
+       0.02
+      ],
+      [
+       "2500",
+       "3600",
+       0.03
+      ]
+     ],
+     "how_obtained": "Transcribed from the page image (300 dpi) and checked against an independent tesseract pass of the same image; they agree. The text layer prints the 700 K corrected value as '1:5.10' (damaged); the image and the tesseract pass read 15.76. The stored points are the printed resistivity; sigma is its reciprocal.",
+     "second": {
+      "model": "hust_lankford_resistivity",
+      "metal": "W",
+      "rrr": 100,
+      "parameters": [
+       "4.801e-16",
+       "3.839",
+       "1.88e10",
+       "1.22",
+       "55.63",
+       "2.391",
+       "0.0"
+      ],
+      "rho_c": {
+       "amplitude": "0.7e-8",
+       "t_zero": "560",
+       "t_peak": "1000",
+       "width": "0.6"
+      },
+      "source": "Hust, J.G. & Lankford, A.B., NBSIR 84-3007, NBS Boulder (1984), electrical resistivity Eq. 1.2.3-1.2.6 (report p. 8) with the parameters and rho_c term of Section 5.3 (report p. 204), rho_0 = rho_i,273 / (RRR - 1), RRR 100; exponent read as P2 - P4 (Amendment 1b of the earlier tables), which reproduces the report's Fig. 5.3.7 at 200, 300, 500, 1000 and 2000 K",
+      "url": "https://doi.org/10.6028/NBS.IR.84-3007",
+      "exponent": "P2-P4"
+     },
+     "independence": "CINDAS/Purdue (Desai et al. 1984) vs NBS Boulder (Hust & Lankford 1984) evaluations; Hust & Lankford fitted the resistivity data of their own thermal-conductivity sources, which overlap the CINDAS literature -> partly independent.",
+     "redistribution": "Numerical facts quoted with citation, page and table; the JPCRD article is (c) the U.S. Secretary of Commerce on behalf of the United States, copyright assigned to the American Institute of Physics and the American Chemical Society. Only the corrected-resistivity points of the entered range are copied; no figure, text or other column is reproduced."
     }
    }
   }

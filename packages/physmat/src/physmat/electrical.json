@@ -1,0 +1,474 @@
+{
+ "format": 1,
+ "note": "Electrical and dielectric constants at room temperature, read by _electrical.py. Class tolerances registered before any value was collected: electrical conductivity M 5 %, A 10 %; relative permittivity C 5 %, G 10 %; loss tangent C and G 50 %. Relative permittivity and loss tangent are compared only at the same stated frequency (within 10 %). A resistivity is stored as printed and converted exactly (sigma = 1 / (printed x scale), one rounding).",
+ "tolerances": {
+  "M": {
+   "electrical_conductivity": 0.05
+  },
+  "A": {
+   "electrical_conductivity": 0.1
+  },
+  "C": {
+   "relative_permittivity": 0.05,
+   "loss_tangent": 0.5
+  },
+  "G": {
+   "relative_permittivity": 0.1,
+   "loss_tangent": 0.5
+  }
+ },
+ "materials": [
+  {
+   "name": "copper_electrical",
+   "class": "M",
+   "description": "Annealed high-purity copper; electrical conductivity at 293 K.",
+   "remarks": "",
+   "properties": {
+    "electrical_conductivity": {
+     "value": 59594755.66150179,
+     "unit": "S/m",
+     "printed_quantity": "electrical resistivity",
+     "printed": "1.678",
+     "source_unit": "1e-8 Ohm m",
+     "scale": "1/100000000",
+     "conversion": "reciprocal",
+     "condition": "293 K; annealed 99.999 % or purer copper; total resistivity, residual 0.00200e-8 Ohm m",
+     "source": "Matula, R.A., 'Electrical Resistivity of Copper, Gold, Palladium, and Silver', J. Phys. Chem. Ref. Data 8, 1147 (1979), doi:10.1063/1.555614, Table 2",
+     "url": "https://srd.nist.gov/jpcrdreprint/1.555614.pdf",
+     "where": "p. 1161, Table 2, column rho (total), 293 K",
+     "stated_relative_uncertainty": null,
+     "second": {
+      "printed_quantity": "electrical resistivity",
+      "printed": "1.72",
+      "source_unit": "1e-8 Ohm m",
+      "scale": "1/100000000",
+      "conversion": "reciprocal",
+      "condition": "room temperature (not stated further)",
+      "source": "WebElements (M. Winter, University of Sheffield), 'Copper: physical properties' page",
+      "url": "https://winter.group.shef.ac.uk/webelements/copper/physics.html",
+      "terms_read": "WebElements gives no reuse clause on the page; used as a second source as in the existing constant records (one value quoted with citation)."
+     },
+     "independence": "Critical evaluation (CINDAS) vs a web compilation; WebElements does not give its source per value, so the two may share the underlying measurements.",
+     "how_obtained": "Read on the page image (300 dpi) and checked against an independent tesseract pass; they agree. The same printed value is the 293 K point of copper_vs_temperature.",
+     "redistribution": "Numerical facts quoted with citation, page and table, as the existing temperature tables; the JPCRD article is (c) the U.S. Secretary of Commerce on behalf of the United States, copyright assigned to the American Institute of Physics and the American Chemical Society. One value is copied; no figure, text or other column is reproduced.",
+     "terms_read": "JPCRD reprint served by NIST; no reuse restriction beyond the copyright notice."
+    }
+   }
+  },
+  {
+   "name": "aluminum_electrical",
+   "class": "M",
+   "description": "High-purity aluminum; electrical conductivity at 293 K.",
+   "remarks": "",
+   "properties": {
+    "electrical_conductivity": {
+     "value": 37735849.056603774,
+     "unit": "S/m",
+     "printed_quantity": "electrical resistivity",
+     "printed": "2.650",
+     "source_unit": "1e-8 Ohm m",
+     "scale": "1/100000000",
+     "conversion": "reciprocal",
+     "condition": "293 K; aluminum of 99.999 % or higher purity",
+     "source": "Desai, P.D., James, H.M. & Ho, C.Y., 'Electrical Resistivity of Aluminum and Manganese', J. Phys. Chem. Ref. Data 13, 1131 (1984), doi:10.1063/1.555725, Table 1",
+     "url": "https://srd.nist.gov/jpcrdreprint/1.555725.pdf",
+     "where": "p. 1133, Table 1, column rho (total), 293 K",
+     "stated_relative_uncertainty": null,
+     "second": {
+      "printed_quantity": "electrical resistivity",
+      "printed": "2.7",
+      "source_unit": "1e-8 Ohm m",
+      "scale": "1/100000000",
+      "conversion": "reciprocal",
+      "condition": "room temperature (not stated further)",
+      "source": "WebElements (M. Winter, University of Sheffield), 'Aluminium: physical properties' page",
+      "url": "https://winter.group.shef.ac.uk/webelements/aluminium/physics.html",
+      "terms_read": "WebElements gives no reuse clause on the page; used as a second source as in the existing constant records (one value quoted with citation)."
+     },
+     "independence": "Critical evaluation (CINDAS) vs a web compilation; WebElements does not give its source per value, so the two may share the underlying measurements.",
+     "how_obtained": "Read on the page image (300 dpi) and checked against an independent tesseract pass; they agree.",
+     "redistribution": "Numerical facts quoted with citation, page and table, as the existing temperature tables; the JPCRD article is (c) the U.S. Secretary of Commerce on behalf of the United States, copyright assigned to the American Institute of Physics and the American Chemical Society. One value is copied; no figure, text or other column is reproduced.",
+     "terms_read": "JPCRD reprint served by NIST; no reuse restriction beyond the copyright notice."
+    }
+   }
+  },
+  {
+   "name": "gold_electrical",
+   "class": "M",
+   "description": "Annealed high-purity gold; electrical conductivity at 293 K.",
+   "remarks": "",
+   "properties": {
+    "electrical_conductivity": {
+     "value": 45167118.33785004,
+     "unit": "S/m",
+     "printed_quantity": "electrical resistivity",
+     "printed": "2.214",
+     "source_unit": "1e-8 Ohm m",
+     "scale": "1/100000000",
+     "conversion": "reciprocal",
+     "condition": "293 K; annealed high-purity gold; total resistivity",
+     "source": "Matula, R.A., 'Electrical Resistivity of Copper, Gold, Palladium, and Silver', J. Phys. Chem. Ref. Data 8, 1147 (1979), doi:10.1063/1.555614, Table 5",
+     "url": "https://srd.nist.gov/jpcrdreprint/1.555614.pdf",
+     "where": "p. 1209, Table 5, column rho (total), 293 K",
+     "stated_relative_uncertainty": null,
+     "second": {
+      "printed_quantity": "electrical resistivity",
+      "printed": "2.2",
+      "source_unit": "1e-8 Ohm m",
+      "scale": "1/100000000",
+      "conversion": "reciprocal",
+      "condition": "room temperature (not stated further)",
+      "source": "WebElements (M. Winter, University of Sheffield), 'Gold: physical properties' page",
+      "url": "https://winter.group.shef.ac.uk/webelements/gold/physics.html",
+      "terms_read": "WebElements gives no reuse clause on the page; used as a second source as in the existing constant records (one value quoted with citation)."
+     },
+     "independence": "Critical evaluation (CINDAS) vs a web compilation; WebElements does not give its source per value, so the two may share the underlying measurements.",
+     "how_obtained": "Read on the page image (300 dpi) and checked against an independent tesseract pass; they agree.",
+     "redistribution": "Numerical facts quoted with citation, page and table, as the existing temperature tables; the JPCRD article is (c) the U.S. Secretary of Commerce on behalf of the United States, copyright assigned to the American Institute of Physics and the American Chemical Society. One value is copied; no figure, text or other column is reproduced.",
+     "terms_read": "JPCRD reprint served by NIST; no reuse restriction beyond the copyright notice."
+    }
+   }
+  },
+  {
+   "name": "silver_electrical",
+   "class": "M",
+   "description": "Annealed high-purity silver; electrical conductivity at 293 K.",
+   "remarks": "",
+   "properties": {
+    "electrical_conductivity": {
+     "value": 63011972.2747322,
+     "unit": "S/m",
+     "printed_quantity": "electrical resistivity",
+     "printed": "1.587",
+     "source_unit": "1e-8 Ohm m",
+     "scale": "1/100000000",
+     "conversion": "reciprocal",
+     "condition": "293 K; annealed high-purity silver; total resistivity",
+     "source": "Matula, R.A., 'Electrical Resistivity of Copper, Gold, Palladium, and Silver', J. Phys. Chem. Ref. Data 8, 1147 (1979), doi:10.1063/1.555614, Table 11",
+     "url": "https://srd.nist.gov/jpcrdreprint/1.555614.pdf",
+     "where": "p. 1260, Table 11, column rho (total), 293 K",
+     "stated_relative_uncertainty": null,
+     "second": {
+      "printed_quantity": "electrical resistivity",
+      "printed": "1.63",
+      "source_unit": "1e-8 Ohm m",
+      "scale": "1/100000000",
+      "conversion": "reciprocal",
+      "condition": "room temperature (not stated further)",
+      "source": "WebElements (M. Winter, University of Sheffield), 'Silver: physical properties' page",
+      "url": "https://winter.group.shef.ac.uk/webelements/silver/physics.html",
+      "terms_read": "WebElements gives no reuse clause on the page; used as a second source as in the existing constant records (one value quoted with citation)."
+     },
+     "independence": "Critical evaluation (CINDAS) vs a web compilation; WebElements does not give its source per value, so the two may share the underlying measurements.",
+     "how_obtained": "Read on the page image (300 dpi) and checked against an independent tesseract pass; they agree.",
+     "redistribution": "Numerical facts quoted with citation, page and table, as the existing temperature tables; the JPCRD article is (c) the U.S. Secretary of Commerce on behalf of the United States, copyright assigned to the American Institute of Physics and the American Chemical Society. One value is copied; no figure, text or other column is reproduced.",
+     "terms_read": "JPCRD reprint served by NIST; no reuse restriction beyond the copyright notice."
+    }
+   }
+  },
+  {
+   "name": "tungsten_electrical",
+   "class": "M",
+   "description": "High-purity tungsten; electrical conductivity at 293 K.",
+   "remarks": "",
+   "properties": {
+    "electrical_conductivity": {
+     "value": 18939393.939393938,
+     "unit": "S/m",
+     "printed_quantity": "electrical resistivity",
+     "printed": "5.28",
+     "source_unit": "1e-8 Ohm m",
+     "scale": "1/100000000",
+     "conversion": "reciprocal",
+     "condition": "293 K; tungsten of 99.99 % or higher purity",
+     "source": "Desai, P.D., Chu, T.K., James, H.M. & Ho, C.Y., 'Electrical Resistivity of Selected Elements', J. Phys. Chem. Ref. Data 13, 1069 (1984), doi:10.1063/1.555723, Table 5",
+     "url": "https://srd.nist.gov/jpcrdreprint/1.555723.pdf",
+     "where": "p. 1094, Table 5, column rho (corrected for thermal expansion), 293 K",
+     "stated_relative_uncertainty": null,
+     "second": {
+      "printed_quantity": "electrical resistivity",
+      "printed": "5.4",
+      "source_unit": "1e-8 Ohm m",
+      "scale": "1/100000000",
+      "conversion": "reciprocal",
+      "condition": "room temperature (not stated further)",
+      "source": "WebElements (M. Winter, University of Sheffield), 'Tungsten: physical properties' page",
+      "url": "https://winter.group.shef.ac.uk/webelements/tungsten/physics.html",
+      "terms_read": "WebElements gives no reuse clause on the page; used as a second source as in the existing constant records (one value quoted with citation)."
+     },
+     "independence": "Critical evaluation (CINDAS) vs a web compilation; WebElements does not give its source per value, so the two may share the underlying measurements.",
+     "how_obtained": "Read on the page image (300 dpi) and checked against an independent tesseract pass; they agree. The same printed value is the 293 K point of tungsten_vs_temperature.",
+     "redistribution": "Numerical facts quoted with citation, page and table, as the existing temperature tables; the JPCRD article is (c) the U.S. Secretary of Commerce on behalf of the United States, copyright assigned to the American Institute of Physics and the American Chemical Society. One value is copied; no figure, text or other column is reproduced.",
+     "terms_read": "JPCRD reprint served by NIST; no reuse restriction beyond the copyright notice."
+    }
+   }
+  },
+  {
+   "name": "molybdenum_electrical",
+   "class": "M",
+   "description": "High-purity molybdenum; electrical conductivity at 293 K.",
+   "remarks": "",
+   "properties": {
+    "electrical_conductivity": {
+     "value": 18726591.760299627,
+     "unit": "S/m",
+     "printed_quantity": "electrical resistivity",
+     "printed": "5.34",
+     "source_unit": "1e-8 Ohm m",
+     "scale": "1/100000000",
+     "conversion": "reciprocal",
+     "condition": "293 K; molybdenum of 99.99 % or higher purity",
+     "source": "Desai, P.D., Chu, T.K., James, H.M. & Ho, C.Y., 'Electrical Resistivity of Selected Elements', J. Phys. Chem. Ref. Data 13, 1069 (1984), doi:10.1063/1.555723, Table 3",
+     "url": "https://srd.nist.gov/jpcrdreprint/1.555723.pdf",
+     "where": "p. 1084, Table 3, column rho (corrected for thermal expansion), 293 K",
+     "stated_relative_uncertainty": null,
+     "second": {
+      "printed_quantity": "electrical resistivity",
+      "printed": "5.5",
+      "source_unit": "1e-8 Ohm m",
+      "scale": "1/100000000",
+      "conversion": "reciprocal",
+      "condition": "room temperature (not stated further)",
+      "source": "WebElements (M. Winter, University of Sheffield), 'Molybdenum: physical properties' page",
+      "url": "https://winter.group.shef.ac.uk/webelements/molybdenum/physics.html",
+      "terms_read": "WebElements gives no reuse clause on the page; used as a second source as in the existing constant records (one value quoted with citation)."
+     },
+     "independence": "Critical evaluation (CINDAS) vs a web compilation; WebElements does not give its source per value, so the two may share the underlying measurements.",
+     "how_obtained": "Read from the text layer and checked against an independent tesseract pass of the page image (300 dpi); they agree.",
+     "redistribution": "Numerical facts quoted with citation, page and table, as the existing temperature tables; the JPCRD article is (c) the U.S. Secretary of Commerce on behalf of the United States, copyright assigned to the American Institute of Physics and the American Chemical Society. One value is copied; no figure, text or other column is reproduced.",
+     "terms_read": "JPCRD reprint served by NIST; no reuse restriction beyond the copyright notice."
+    }
+   }
+  },
+  {
+   "name": "brass_c26000_electrical",
+   "class": "M",
+   "description": "Cartridge brass C26000 (Cu-30Zn); electrical conductivity at 20 C.",
+   "remarks": "Both producers print a conductivity near 28 %IACS; the Wieland sheet prints 28 %IACS beside 16 MS/m.",
+   "properties": {
+    "electrical_conductivity": {
+     "value": 16240000.0,
+     "unit": "S/m",
+     "printed_quantity": "electrical conductivity",
+     "printed": "28",
+     "source_unit": "%IACS",
+     "scale": "580000",
+     "condition": "68 F (20 C); typical",
+     "source": "Copper Development Association, 'C26000 Cartridge Brass, 70%' alloy page (physical properties)",
+     "url": "https://alloys.copper.org/alloy/C26000",
+     "where": "Physical Properties, Electrical Conductivity % IACS at 68 F",
+     "stated_relative_uncertainty": null,
+     "second": {
+      "printed_quantity": "electrical conductivity",
+      "printed": "16",
+      "source_unit": "MS/m",
+      "scale": "1000000",
+      "condition": "20 C; typical (also printed: 28 %IACS)",
+      "source": "Wieland-Werke AG, 'M30 / CuZn30' data sheet",
+      "url": "https://www.wieland.com/hu/content/download/12542/file/M30_RP_EN.pdf",
+      "terms_read": "Sheet notice read; no clause forbids quoting its values."
+     },
+     "independence": "Different producers' typical values; both are likely rounded from the same standard %IACS figure, so possibly not independent.",
+     "how_obtained": "The page prints 28 %IACS; sigma = 28 x 0.58 MS/m (100 %IACS = 58 MS/m by definition, IEC 60028), exact.",
+     "redistribution": "Numerical facts from a published product data sheet, quoted with citation; no text or figure reproduced.",
+     "terms_read": "Page notice 'Copyright (c) 2026 ... All Rights Reserved'; no clause forbids quoting its values."
+    }
+   }
+  }
+ ],
+ "not_entered": [
+  {
+   "name": "fused_silica_electrical",
+   "property": "relative_permittivity",
+   "reason": "source terms restrict copying; held for decision",
+   "unit": "-",
+   "value": null,
+   "second_value": null,
+   "frequency_hz": "1000000",
+   "note": "Heraeus Covantics, 'Clear Fused Quartz' properties page (1 MHz, 20 C; the page prints the same value for electrically fused quartz, flame fused quartz and fused silica); Momentive Technologies, 'Quartz Properties' page, Typical Electrical Properties of Fused Quartz (1 MHz, 20 C; typical). Numbers from a held source are not copied here. Heraeus Covantics disclaimer: content 'must not be copied, disseminated ... without the prior written consent of Heraeus'; Momentive site terms: material may be copied 'for your personal and non-commercial use'."
+  },
+  {
+   "name": "aluminum_nitride_electrical",
+   "property": "relative_permittivity",
+   "reason": "source terms restrict copying; held for decision",
+   "unit": "-",
+   "value": 8.5,
+   "second_value": null,
+   "frequency_hz": "1000000",
+   "note": "Kyocera Corporation, 'Aluminum Nitride (AlN)' semiconductor-package material page, Material Properties table (1 MHz; AlN170): 8.5 -; MARUWA Co., Ltd., 'Aluminum Nitride (AlN) Substrates' product page, property table (1 MHz; AN-170). Numbers from a held source are not copied here. MARUWA site terms: 'An unauthorized copy or use of the contents is prohibited'."
+  },
+  {
+   "name": "alumina_96_electrical",
+   "property": "relative_permittivity",
+   "reason": "source terms restrict copying; held for decision",
+   "unit": "-",
+   "value": 9.4,
+   "second_value": null,
+   "frequency_hz": "1000000",
+   "note": "Kyocera Corporation, 'Characteristic Table of Fine Ceramics' (fine ceramics material catalog), material.pdf (1 MHz; JIS C 2141; AO476O (A476), Al2O3 content 96 %): 9.4 -; MARUWA Co., Ltd., 'Alumina Substrates (ceramic substrates)' product page, property table (1 MHz; HA-96-2 (96 % alumina substrate)). Numbers from a held source are not copied here. MARUWA site terms: 'An unauthorized copy or use of the contents is prohibited'."
+  },
+  {
+   "name": "ti6al4v_electrical",
+   "property": "electrical_conductivity",
+   "reason": "source terms restrict copying; held for decision",
+   "unit": "S/m",
+   "value": null,
+   "second_value": 561797.7528089888,
+   "note": "TIMET, 'TIMETAL 6-4' data sheet (0 C (32 F); typical); ASM Aerospace Specialty Metals, 'Titanium Ti-6Al-4V (Grade 5), STA' data sheet (temperature not stated; solution treated and aged): 561798 S/m. Numbers from a held source are not copied here. TIMET site terms: 'You must not reproduce, distribute ... any of the material on our Site'."
+  },
+  {
+   "name": "stainless_steel_304_electrical",
+   "property": "electrical_conductivity",
+   "reason": "source terms restrict copying; held for decision",
+   "unit": "S/m",
+   "value": null,
+   "second_value": 1369863.01369863,
+   "note": "ATI, 'ATI 302/304/304L/305 Stainless Steel' technical data sheet (20 C; typical); Swiss Steel Group, '1.4301' stainless steel data sheet (20 C; typical): 1.36986e+06 S/m. Numbers from a held source are not copied here. ATI site terms: 'Any reproduction, retransmission, distribution ... is prohibited'; content for personal noncommercial use."
+  },
+  {
+   "name": "nickel_electrical",
+   "property": "electrical_conductivity",
+   "reason": "no primary evaluation reached",
+   "unit": "S/m",
+   "value": null,
+   "second_value": 13888888.888888888,
+   "note": "Only WebElements (7.2e-8 Ohm m) was reached; no NIST/NBS or JPCRD nickel evaluation."
+  },
+  {
+   "name": "tin_electrical",
+   "property": "electrical_conductivity",
+   "reason": "no primary evaluation reached",
+   "unit": "S/m",
+   "value": null,
+   "second_value": 8695652.173913043,
+   "note": "Only WebElements (11.5e-8 Ohm m) was reached; no NIST/NBS or JPCRD tin evaluation."
+  },
+  {
+   "name": "sac305_electrical",
+   "property": "electrical_conductivity",
+   "reason": "spread beyond twice the class A tolerance",
+   "unit": "S/m",
+   "value": 7575757.575757576,
+   "second_value": 9628000.0,
+   "note": "Indium Corporation Indalloy 256 (SAC305) preform data sheet: 13.2 microhm cm; MG Chemicals 4900 (SAC305) data sheet: 16.6 %IACS (the same sheet also prints a resistivity of '13 Ohm cm', inconsistent with its own %IACS). Relative spread 23.9 % against 2 x 10 %."
+  },
+  {
+   "name": "alumina_96_electrical",
+   "property": "loss_tangent",
+   "reason": "second source ambiguous",
+   "unit": "-",
+   "value": 0.0004,
+   "second_value": null,
+   "frequency_hz": "1000000",
+   "note": "Kyocera catalog, AO476O, 1 MHz: loss angle 4 x 1e-4 (and loss factor 38 x 1e-4 = epsilon_r tan delta). MARUWA HA-96-2 prints a 'dielectric loss factor' at 1 MHz without saying whether it is tan delta or epsilon_r tan delta (and its site terms restrict copying); not used. Kyocera's AO476O data sheet states no frequency."
+  },
+  {
+   "name": "aluminum_nitride_electrical",
+   "property": "loss_tangent",
+   "reason": "second source ambiguous",
+   "unit": "-",
+   "value": 0.0003,
+   "second_value": null,
+   "frequency_hz": "1000000",
+   "note": "Kyocera AlN170, 1 MHz: 3 x 1e-4. MARUWA AN-170 prints a 'dielectric loss factor' at 1 MHz, ambiguous as above; not used."
+  },
+  {
+   "name": "fused_silica_electrical",
+   "property": "loss_tangent",
+   "reason": "single source; source terms restrict copying",
+   "unit": "-",
+   "value": null,
+   "second_value": null,
+   "frequency_hz": "1000000",
+   "note": "Heraeus prints a value at 1 MHz (its site terms restrict copying; the number is not copied here). Momentive prints only 'less than' values, which the registration does not use. Corning 7980's sheet gives no dielectric data."
+  },
+  {
+   "name": "fr4_electrical",
+   "property": "relative_permittivity",
+   "reason": "single source",
+   "unit": "-",
+   "value": 4.17,
+   "second_value": null,
+   "frequency_hz": "1000000000",
+   "note": "Isola 370HR data sheet, 1 GHz: Dk 4.17 (Df 0.0161). The second laminate producer's sheet (Panasonic R-1755V) could not be fetched."
+  },
+  {
+   "name": "fr4_electrical",
+   "property": "loss_tangent",
+   "reason": "single source",
+   "unit": "-",
+   "value": 0.0161,
+   "second_value": null,
+   "frequency_hz": "1000000000",
+   "note": "Isola 370HR, 1 GHz; as above."
+  },
+  {
+   "name": "polyimide_electrical",
+   "property": "relative_permittivity",
+   "reason": "single source",
+   "unit": "-",
+   "value": 3.4,
+   "second_value": null,
+   "frequency_hz": "1000",
+   "note": "DuPont Kapton HN data sheet, 1 kHz, 25 um film: 3.4 (dissipation factor 0.0018). The Goodfellow Kapton HN page gives no dielectric values."
+  },
+  {
+   "name": "polyimide_electrical",
+   "property": "loss_tangent",
+   "reason": "single source",
+   "unit": "-",
+   "value": 0.0018,
+   "second_value": null,
+   "frequency_hz": "1000",
+   "note": "DuPont Kapton HN, 1 kHz; as above."
+  },
+  {
+   "name": "epoxy_mold_compound_electrical",
+   "property": "relative_permittivity",
+   "reason": "single source",
+   "unit": "-",
+   "value": 3.1,
+   "second_value": null,
+   "frequency_hz": "1000000",
+   "note": "Resonac CEL-9220HF10 data sheet, 1 MHz: 3.1 (dissipation factor 1.1 %). The Sumitomo Bakelite EME-S020R sheet gives no dielectric values."
+  },
+  {
+   "name": "epoxy_mold_compound_electrical",
+   "property": "loss_tangent",
+   "reason": "single source",
+   "unit": "-",
+   "value": 0.011,
+   "second_value": null,
+   "frequency_hz": "1000000",
+   "note": "Resonac CEL-9220HF10, 1 MHz; as above."
+  },
+  {
+   "name": "underfill_electrical",
+   "property": "relative_permittivity",
+   "reason": "no source with a stated frequency",
+   "unit": "-",
+   "value": null,
+   "second_value": null,
+   "note": "The Henkel Loctite Eccobond UF8830S sheet gives no dielectric values; the Panasonic CV5300 sheet could not be fetched."
+  },
+  {
+   "name": "solder_mask_electrical",
+   "property": "relative_permittivity",
+   "reason": "single source",
+   "unit": "-",
+   "value": 3.5,
+   "second_value": null,
+   "frequency_hz": "1000000",
+   "note": "Taiyo PSR-4000 D10ME technical data sheet, 1 MHz: 3.5 (initial). No second solder-mask producer's sheet with a value at a stated frequency was reached."
+  },
+  {
+   "name": "ptfe_electrical",
+   "property": "relative_permittivity",
+   "reason": "no independent second source",
+   "unit": "-",
+   "value": 2.1,
+   "second_value": null,
+   "note": "2.1 at 1 MHz in a distributor's sheet and in a copy of the DuPont (Chemours) handbook, likely of the same origin; the loss tangent is printed only as '< 0.0002'."
+  }
+ ]
+}
