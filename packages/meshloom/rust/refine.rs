@@ -38,6 +38,9 @@ pub struct RefineOptions {
     pub alpha: f64,
     /// radius-edge bound B (0: no quality bound)
     pub ratio: f64,
+    /// protecting balls at the sharp apexes (State::balls); off only in the defect tests,
+    /// which check that the size floor still stops the cascade they end
+    pub protect: bool,
     pub max_points: usize,
     /// threads of the flip prescans: 1 runs them not at all (the sequential pass alone);
     /// more expects the caller to run refine() inside a rayon pool of that size. The
@@ -4344,7 +4347,7 @@ pub fn refine(plc: &crate::plc::Plc, b: &mut Boundary, opt: RefineOptions, seeds
         let d = sub3(&hi, &lo);
         st.floor = FLOOR_REL * dot(&d, &d).sqrt();
     }
-    for z in (0..plc.points.len()).filter(|&z| sharp_apex[z]) {
+    for z in (0..plc.points.len()).filter(|&z| st.opt.protect && sharp_apex[z]) {
         let pz = st.xyz[z];
         let near = (0..plc.points.len()).filter(|&q| q != z)
             .map(|q| { let d = sub3(&st.xyz[q], &pz); dot(&d, &d).sqrt() })
@@ -4798,7 +4801,7 @@ mod tests {
         TEST_HOOK.with(|h| h.set(Some(pile_up_at_apex)));
         let plc = wedge();
         let mut b = crate::facetrec::recover_boundary(&plc, 60).unwrap();
-        let opt = RefineOptions { h: 0.0, alpha: 1.0, ratio: 2.0, max_points: 1_000_000, threads: 1 };
+        let opt = RefineOptions { h: 0.0, alpha: 1.0, ratio: 2.0, protect: true, max_points: 1_000_000, threads: 1 };
         refine(&plc, &mut b, opt, &[], &[], &[], None).unwrap();
     }
 
@@ -4810,7 +4813,7 @@ mod tests {
         TEST_HOOK.with(|h| h.set(Some(split_next_to_vertex)));
         let plc = cube(4.0);
         let mut b = crate::facetrec::recover_boundary(&plc, 60).unwrap();
-        let opt = RefineOptions { h: 0.0, alpha: 1.0, ratio: 2.0, max_points: 1_000_000, threads: 1 };
+        let opt = RefineOptions { h: 0.0, alpha: 1.0, ratio: 2.0, protect: true, max_points: 1_000_000, threads: 1 };
         refine(&plc, &mut b, opt, &[], &[], &[], None).unwrap();
     }
 }
