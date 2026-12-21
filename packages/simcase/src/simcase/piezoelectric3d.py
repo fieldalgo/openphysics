@@ -425,7 +425,7 @@ class Piezoelectric3DRunResult:
 
     @property
     def maximum_displacement(self) -> float:
-        return float(np.linalg.norm(self.solid.displacement[self.maximum_displacement_node]))
+        return float(np.linalg.norm(self.solid.displacement, axis=1).max())   # the same |u| that picks the node
 
     def reaction_force_by_support(self) -> dict:
         axes = self.axes if self.axes is not None else m3.support_inputs(self.doc, self.mesh, self.built)[2]
