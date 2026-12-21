@@ -331,6 +331,11 @@ python -m physmat._unit_tables --write             # regenerate without reading 
 더했고, `galerkin-refsol` 재료 공진기 참조해의 닫힌 형식 해를 위해 `resonant_frequency`와 `wavenumber_squared`에
 `api` 자리를 더했습니다. 축대칭 정전기는 `_per_depth` 전하에 대응하는 전체 회전의 총량
 `applied_charge`, `reaction_charge`, `residual_charge`, `free_charge`(C, 출력 전용)를 더했습니다.
+회전기 문서 kind는 결과 `torque`(N m, 메뉴 `N mm N m`;
+회전자에 그 축에 대해 걸리는 토크, 반시계 방향이 양수)와 `induced_voltage`(V, 메뉴 `mV V`;
+권선 쇄교 자속의 d lambda/dt)를 더했고, `geometry.machine`과
+회전자 속도를 위해 `angular_velocity`(메뉴 `deg/s rad/s`), `rotor_angle`, `arc_angle`,
+`radius`에 문서 자리를 주었습니다.
 
 메뉴 일부:
 
