@@ -81,7 +81,9 @@
     ]
    },
    "contract": "v15 sections 5, 9.2 and 13 (TR1)",
-   "status": "registered"
+   "status": "wired",
+   "runner": "pytest:tests/simcase/test_cad_transfer_runner.py::test_case[TR1]",
+   "wired": "Wired (2026-12-21) on main 0250f06ee: Validate packages run 50744406245 (Linux, the full suite) passed it, and CAD on macOS and Windows run 50744406192 ran and passed it on both; judged by the acceptance track."
   },
   {
    "id": "TR2",
@@ -149,7 +151,9 @@
     }
    },
    "contract": "v15 sections 5, 9.2 and 13 (TR2)",
-   "status": "registered",
+   "status": "wired",
+   "runner": "pytest:tests/simcase/test_cad_transfer_runner.py::test_case[TR2]",
+   "wired": "Wired (2026-12-21) on main 0250f06ee: Validate packages run 50744406245 (Linux, the full suite) passed it; judged by the acceptance track.",
    "notes": [
     "Prototype measurement (track F, claude/cad7d-transfer 8f17471, run exactly as registered): the nodal maximum error's order in the finest pair 1.501 against the bound 1.5, a margin of 0.001; the transferred-only order 1.54; per-node exactness to 7e-16. The bound stays (coordinator); not E's own run.",
     "The contract (0b7adac67) adds the two mesh-independent checks; the nodal maximum's order depends on the mesh sequence (1.12 on a 10 x 5 x 5 mm slab in F's run), and a change of the mesh sequence that brings it below 1.5 comes back as a decision, the levels unchanged."
@@ -211,7 +215,9 @@
     ]
    },
    "contract": "v15 sections 9.3 and 13 (TR3a)",
-   "status": "registered"
+   "status": "wired",
+   "runner": "pytest:tests/simcase/test_cad_transfer_runner.py::test_case[TR3a]",
+   "wired": "Wired (2026-12-21) on main 0250f06ee: Validate packages run 50744406245 (Linux, the full suite) passed it, and CAD on macOS and Windows run 50744406192 ran and passed it on both; judged by the acceptance track."
   },
   {
    "id": "TR3b",
@@ -326,7 +332,9 @@
     }
    },
    "contract": "v15 sections 9.3, 9.4 and 13 (TR3b)",
-   "status": "registered"
+   "status": "wired",
+   "runner": "pytest:tests/simcase/test_cad_transfer_runner.py::test_case[TR3b]",
+   "wired": "Wired (2026-12-21) on main 0250f06ee: Validate packages run 50744406245 (Linux, the full suite) passed it; judged by the acceptance track."
   },
   {
    "id": "TR4",
@@ -407,7 +415,9 @@
     "tip_displacement": "recorded at every level, not judged: a value at one point does not converge monotonically on unstructured meshes"
    },
    "contract": "v15 sections 9.3 and 13 (TR4)",
-   "status": "registered",
+   "status": "wired",
+   "runner": "pytest:tests/simcase/test_cad_transfer_runner.py::test_case[TR4]",
+   "wired": "Wired (2026-12-21) on main 0250f06ee: Validate packages run 50744406245 (Linux, the full suite) passed it; judged by the acceptance track.",
    "notes": [
     "Levels 2.8 / 1.4 / 0.7 / 0.35 (a22bf84ea) ran on track C's unmerged 9d003576e: x_k -3.864651622e-3, -4.751709732e-3, -5.718771175e-3, -6.002007124e-3 mm; stored_j 1374.102760, 1370.854081, 1369.570445, 1369.233131 J; D 8.871e-4, 9.671e-4, 2.832e-4 (not decreasing: the coarsest structure mesh, 3.64 mm, was coarser than the 5 mm plate). Replaced by the sqrt(2) levels; per the coordinator, their result is final.",
     "User decision 2026-12-15 (be93f481a): TR4 is judged on stored_j; the tip displacement is recorded, not judged."
@@ -541,7 +551,9 @@
     "iterations_per_interval_pinned": 7
    },
    "contract": "v15 sections 9.5 and 13 (TR5)",
-   "status": "registered"
+   "status": "wired",
+   "runner": "pytest:tests/simcase/test_cad_transfer_runner.py::test_case[TR5]",
+   "wired": "Wired (2026-12-21) on main 0250f06ee: Validate packages run 50744406245 (Linux, the full suite) passed it; judged by the acceptance track."
   },
   {
    "id": "TR6",
@@ -576,7 +588,9 @@
     "nodes_outside_by_construction": "the fine structural mesh puts its boundary nodes on the true cylinder, and the coarse heat mesh's chords lie inside the convex surface, so those nodes sit just outside it"
    },
    "contract": "v15 sections 5, 9.4 and 13 (TR6)",
-   "status": "registered"
+   "status": "wired",
+   "runner": "pytest:tests/simcase/test_cad_transfer_runner.py::test_case[TR6]",
+   "wired": "Wired (2026-12-21) on main 0250f06ee: Validate packages run 50744406245 (Linux, the full suite) passed it, and CAD on macOS and Windows run 50744406192 ran and passed it on both; judged by the acceptance track."
   },
   {
    "id": "TR6b",
@@ -617,7 +631,9 @@
     }
    },
    "contract": "v15 sections 9.4 and 13 (TR6b)",
-   "status": "registered",
+   "status": "wired",
+   "runner": "pytest:tests/simcase/test_cad_transfer_runner.py::test_case[TR6b]",
+   "wired": "Wired (2026-12-21) on main 0250f06ee: Validate packages run 50744406245 (Linux, the full suite) passed it; judged by the acceptance track.",
    "notes": [
     "Registered after the user's approval of section 9.4 option (a) on 2026-12-15 and track F's 15 measured cases, none with a ratio above 1 (the coordinator's condition)."
    ]
@@ -659,7 +675,9 @@
     "without_injection": "accepted (TR6)"
    },
    "contract": "v15 sections 9.4, 11 and 13 (TR7)",
-   "status": "registered"
+   "status": "wired",
+   "runner": "pytest:tests/simcase/test_cad_transfer_runner.py::test_case[TR7]",
+   "wired": "Wired (2026-12-21) on main 0250f06ee: Validate packages run 50744406245 (Linux, the full suite) passed it, and CAD on macOS and Windows run 50744406192 ran and passed it on both; judged by the acceptance track."
   },
   {
    "id": "TR8",
@@ -694,7 +712,9 @@
     ]
    },
    "contract": "v15 sections 10, 12 and 13 (TR8)",
-   "status": "registered"
+   "status": "wired",
+   "runner": "pytest:tests/simcase/test_cad_transfer_runner.py::test_case[TR8]",
+   "wired": "Wired (2026-12-21) on main 0250f06ee: Validate packages run 50744406245 (Linux, the full suite) passed it, and CAD on macOS and Windows run 50744406192 ran and passed it on both; judged by the acceptance track."
   },
   {
    "id": "TR9",
@@ -764,7 +784,9 @@
     "independent_1d_check": "E's 1D finite-difference model of the bar with sigma per element at its mean T (not a registered expectation): at relaxation 1 a two-cycle between mean rises 7.62 and 2.47 K (change 7.91 K per iterate); at 0.5 converged in 21 iterations to a mean rise of 4.04 K"
    },
    "contract": "v15 sections 9.5 and 13 (TR9); version 14 section 14",
-   "status": "registered"
+   "status": "wired",
+   "runner": "pytest:tests/simcase/test_cad_transfer_runner.py::test_case[TR9]",
+   "wired": "Wired (2026-12-21) on main 0250f06ee: Validate packages run 50744406245 (Linux, the full suite) passed it; judged by the acceptance track."
   }
  ]
 }
