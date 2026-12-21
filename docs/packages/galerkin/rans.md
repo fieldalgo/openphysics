@@ -129,7 +129,10 @@ Verification (fast tests):
 The discrete SA problem on MS1 has more than one solution. From the default start the solver reaches a branch with a
 large ν̃ away from the wall (n = 16: ν̃ ≈ 2.2e4 ν where the exact value is 0.12 ν). Started from the exact fields,
 n = 16 converges in 6 steps to the solution close to the exact one (u error 3.4e-5, drag 6.06e-6); this run is a
-diagnostic, not the registered check. The cause of the failed V4 and V5 is that the iteration from ν̃ = 0 does not
+diagnostic, not the registered check. From ν̃ = 0 the path of the iteration also depends on rounding: on n = 8 it took
+154 to 286 steps on Linux with other BLAS kernels or a 1e-12 change of the start, and did not reach 1e-8 within 400
+steps on macOS arm64, while every converged run gives the same solution. Whether the ν̃ = 0 start converges therefore
+depends on the platform; the CI test of n = 8 starts from the exact fields (6 to 8 steps). The cause of the failed V4 and V5 is that the iteration from ν̃ = 0 does not
 reach that solution on the finer MS1 meshes. The next action is a continuation in the source or in ν that keeps the
 iteration on the physical branch, with V4 and V5 judged again.
 
@@ -167,8 +170,9 @@ budget) and the dropped reaction rate passes every plate check too (c_f(0.97) mo
 on M3). These two are not caught.
 
 Tests: `tests/galerkin/test_rans_spalart_allmaras.py`, `tests/galerkin/test_rans_spalart_allmaras_negative.py`,
-`tests/galerkin/test_rans_ms1.py` (the published drag, the typed MS1 against it and the n = 8 solve) and the slow
-`tests/galerkin/test_rans_flat_plate.py` (V3, N1, T1–T5, N2; 20 min on one thread).
+`tests/galerkin/test_rans_ms1.py` (the published drag, the typed MS1 against it and the n = 8 solve from the exact
+fields) and the slow `tests/galerkin/test_rans_flat_plate.py` (V3, N1, T1–T5, N2; 20 min on one thread). The slow
+plate tests have run on Linux only; the macOS and Windows platform runs cover the fast tests.
 
 ### First stage (2026-12-20)
 
