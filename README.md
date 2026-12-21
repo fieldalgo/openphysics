@@ -226,7 +226,8 @@ python -m pytest -q
 | Installed-package acceptance | Linux, macOS, Windows, Python 3.12 | Linux: every Python test against all nine wheels, built from sdists and installed with their extras outside the checkout. Each OS: eight implementation sdists built into wheels and tested in a fresh environment for package bytes, bundled assets, public API/CLI/save behavior and heat save/I-O robustness |
 
 Installed acceptance is not a full macOS or Windows regression. Package metadata
-requires Python 3.12 or later, and CI tests only Python 3.12; `OS Independent` classifiers
+requires Python 3.12 or later, and the required CI tests only Python 3.12 (a weekly
+report-only run covers the non-slow suite on 3.13 and 3.14); `OS Independent` classifiers
 and `py3-none-any` wheels describe metadata, not a tested platform matrix. meshloom's compiled
 wheels are built for manylinux 2.17 x86_64 and aarch64, macOS 11 x86_64 and arm64, and
 Windows x64; CI installs and tests the ones for its own runners only. A
