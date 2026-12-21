@@ -437,6 +437,19 @@ project owner, who approved the plan for these rows (graded sizes, V26–V28) on
   runs do not fit one CI test part. CI runs V26 on the other eight cases; C3 runs with `MESHLOOM_V26_FULL=1`, and
   the full nine-case run on Python 3.12 and 3.15 is recorded with the pull request that adds V26.
 
+**2026-12-21, acceptance by input scope.** Old: the plan grades a mesher on every "yes" row together and names no
+input scope. New: for `meshloom`, acceptance is decided per scope.
+- **meshloom version 1:** polyhedral inputs and the inputs of `meshloom.builder`. Graded by every "yes" row except V20
+  and V34–V37.
+- **Triangle-surface import** (closed triangle surfaces such as STL files): graded by V20 and V34–V37 when the C14
+  gate runs.
+
+No threshold, row, case or size changes. Each row keeps its gate. Reason: V20 and V34–V37 grade only the import of
+closed triangle surfaces, which stays experimental. The run of the C14 gate is postponed until the boundary recovery
+path's readiness check passes on a fixed machine, so the rows that grade polyhedral and builder inputs could otherwise
+never decide anything. The project owner decided this on 2026-12-21. The acceptance record of each scope is in the
+[meshloom acceptance record](../meshloom/acceptance.md).
+
 ## Limits
 
 - The baseline constants come from one Linux machine. Time ratios (V14) are always

@@ -6,7 +6,7 @@
 [3D validation plan](../meshine/validation3d.md)
 
 This page grades meshloom against the [pre-registered 3D validation plan](../meshine/validation3d.md), row by row.
-The plan accepts a mesher when every row gated "yes" is met. Rows gated "report" are reported and rows gated
+The plan accepts a mesher when every row gated "yes" in its scope is met. Rows gated "report" are reported and rows gated
 "benchmark" are timed; neither decides acceptance. Thresholds are the plan's, unchanged.
 
 **Graded code:** openphysics main `0250f06ee` (the meshloom kernel, builder and Python package at that commit). The
@@ -14,10 +14,18 @@ tests named below were run on it, on 2026-12-21, Linux x86-64, Python 3.12.3, on
 quoted for V5, V6, V8, V21, V24 and V25 are the measurements recorded in the overview. On this commit their tests
 checked the thresholds again. The values for V9, V11, V12, V14, V15 and V31 were measured on this commit.
 
-**Verdict: not accepted.** Every "yes" row that was evaluated is met. Five "yes" rows were never evaluated: V20 and
-V34–V37, the import gate on the C14 population. V30 is evaluated only on the platforms CI runs. The C14 gate run is
-postponed until the CDT path's readiness check passes on a fixed machine. Closed triangle surfaces stay experimental
-(see the [overview](overview.md#limits)).
+The plan's amendment of 2026-12-21 splits meshloom's acceptance by input scope, changing no threshold or row:
+- **meshloom version 1** (polyhedral inputs and the inputs of `meshloom.builder`) is graded by every "yes" row except
+  V20 and V34–V37.
+- **Triangle-surface import** (closed triangle surfaces such as STL files) is graded by V20 and V34–V37 when the C14
+  gate runs.
+
+**Version 1 verdict: not accepted.** Every version-1 "yes" row is met except V30, which blocks it. V30 was evaluated
+only on the platforms CI runs (`test_kernel.py`); the installs of the published wheels and the sdist were not run on
+this commit.
+
+**Import verdict: not evaluated.** The C14 gate run is postponed until the CDT path's readiness check passes on a fixed
+machine. Closed triangle surfaces stay experimental (see the [overview](overview.md#limits)).
 
 Statuses:
 - `met`: the row's threshold holds on every case it names.
@@ -25,6 +33,8 @@ Statuses:
 - `not evaluated`: the row was not run on this commit.
 - `reported`: a report row, with its numbers.
 - `not applicable`: the row grades another mesher.
+
+## meshloom version 1 (polyhedral and builder inputs)
 
 | ID | Gate | Status | Evidence |
 |---|---|---|---|
@@ -47,7 +57,6 @@ Statuses:
 | V17 | yes | `met` | `test_delaunay.py` |
 | V18 | yes | `met` | `test_refine.py`, `test_adversarial.py` |
 | V19 | yes | `met` | `test_fuzz.py` |
-| V20 | yes | `not evaluated` | C14 import gate, postponed |
 | V21 | yes | `met` | C2 L2 2.08, H1 1.05; C1 L2 2.06 (`test_quality_sphere.py`, `test_generate3d.py`) |
 | V22 | yes | `met` | `test_generate3d.py` |
 | V23 | yes | `met` | `tests/galerkin/test_cavity_modes.py` |
@@ -61,6 +70,12 @@ Statuses:
 | V31 | yes | `met` | C2 at 0.12 and 0.06, C3 at 0.8 and 0.4: `write_msh` → `gmshio.read_msh` → `gmshio.to_fem3d` keeps region names, nodes bitwise, (tetrahedron, region) pairs and boundary faces (`test_msh_round_trip.py`) |
 | V32 | yes | `met` | `tests/galerkin/test_cavity_modes.py`, `tests/galerkin/test_interop.py` |
 | V33 | benchmark | `not applicable` | the layered extruder's row (`meshine.extrude`) |
+
+## Triangle-surface import
+
+| ID | Gate | Status | Evidence |
+|---|---|---|---|
+| V20 | yes | `not evaluated` | C14 import gate, postponed |
 | V34 | yes | `not evaluated` | C14, postponed |
 | V35 | yes | `not evaluated` | C14, postponed |
 | V36 | yes | `not evaluated` | C14, postponed |
@@ -71,4 +86,5 @@ Test totals on the graded code with this page's tests:
 - `tests/galerkin/test_cavity_modes.py` and `test_interop.py`, slow tests included: 20 passed.
 
 `tests/meshloom/test_acceptance_record.py` keeps this page and its Korean page in step with the plan. It checks that
-each of V1–V37 appears once, with the plan's gate and an allowed status, and the same status in both languages.
+each of V1–V37 appears once, with the plan's gate and an allowed status, and the same status in both languages, and that
+only V20 and V34–V37 are in the import scope.
