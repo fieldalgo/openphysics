@@ -66,7 +66,7 @@
 - [이름 있는 영역별 구간 상수 재료](../packages/galerkin/multimaterial.md)
 - [2D 정상 Stokes(크리핑) 유동](../packages/galerkin/stokes.md); 문서로는 [2D 유동 문서(`flow.stokes2d`)](../packages/simcase/flow2d.md)
 - [2D 정상 Navier–Stokes 유동](../packages/galerkin/navier_stokes.md); 문서로는 [`flow.navier_stokes2d`](../packages/simcase/flow2d.md#navierstokesflownavier_stokes2d)
-- [Spalart–Allmaras 모델의 2D RANS](../packages/galerkin/rans.md)(난류 평판은 가장 성긴 격자보다 고운 격자에서 아직 수렴하지 않음)
+- [Spalart–Allmaras 모델의 2D RANS](../packages/galerkin/rans.md)(실험적: 난류 평판은 수렴하지만 c_f가 아직 등록한 2 % 안으로 격자 수렴하지 않음)
 - [3D 정상 Stokes 유동](../packages/galerkin/stokes3d.md); 문서로는 [3D 유동 문서(`flow.stokes3d`)](../packages/simcase/flow3d.md)
 - [3D 정상 Navier–Stokes 유동](../packages/galerkin/navier_stokes3d.md); 문서로는 [`flow.navier_stokes3d`](../packages/simcase/flow3d.md#navierstokesflownavier_stokes3d)
 - [3D 과도 Navier–Stokes 유동](../packages/galerkin/transient_navier_stokes3d.md)
