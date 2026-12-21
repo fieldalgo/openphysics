@@ -120,9 +120,28 @@ def min_dihedral(m):
     return best
 
 
+class _Unprotected:
+    """The compiled kernel with refinement's protecting balls at sharp apexes turned off
+    (``mesh_plc``'s ``protect_apexes``, which meshloom's API never passes)."""
+
+    def __init__(self, kernel):
+        self._kernel = kernel
+
+    def __getattr__(self, name):
+        return getattr(self._kernel, name)
+
+    def mesh_plc(self, *args, **kwargs):
+        return self._kernel.mesh_plc(*args, protect_apexes=False, **kwargs)
+
+
 def run_child(name):
-    """Child process: one JSON line with the outcome of case `name`."""
+    """Child process: one JSON line with the outcome of case `name` (``corner_unprotected``: the
+    corner case without the protecting balls)."""
     from meshloom import RefineError
+    if name == "corner_unprotected":
+        import meshloom._core as core
+        core._kernel = _Unprotected(core._kernel)
+        name = "corner"
     case = {"on_edge": on_edge_case, "corner": corner_case}[name]()[0] if name in ("on_edge", "corner") else CASES[name]
     try:
         m = meshloom.generate3d(np.array(case["points"], dtype=float), case["facets"], h=case["h"],
@@ -202,6 +221,17 @@ def test_a_cascade_at_a_small_corner_ends_above_the_size_floor():
     assert r["invalid"] == "", r
     assert r["floor_skips"] == 0, r
     # no tetrahedron is better shaped than the input's angle at the corner, and none is worse
+    assert abs(r["min_dihedral"] - 0.574) < 5e-4, r
+
+
+def test_the_size_floor_stops_the_corner_cascade_without_the_protecting_balls():
+    # the size floor is the safeguard behind the protecting balls: with them off, the cascade at the
+    # corner runs down to the floor (41 splits stopped there when the balls landed) and the input
+    # still meshes, valid, its smallest dihedral angle the input's
+    r = outcome("corner_unprotected", ERROR_LIMIT)
+    assert r["outcome"] == "mesh", r
+    assert r["invalid"] == "", r
+    assert r["floor_skips"] >= 1, r
     assert abs(r["min_dihedral"] - 0.574) < 5e-4, r
 
 

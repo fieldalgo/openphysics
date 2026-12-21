@@ -398,15 +398,19 @@ fn recover_boundary<'py>(py: Python<'py>, coords: &Bound<'py, PyBytes>, segments
 /// facet per face, boundary faces, interface region pairs, interface faces, node
 /// sources, region count) as bytes, and counters. `seed_coords` (k x 3 doubles) and
 /// `seed_labels` (k int64; < 0 for a hole) are region seeds, regions mode only.
+/// `protect_apexes` false turns off refinement's protecting balls at sharp apexes; meshloom's
+/// own API never passes it (the defect tests do, to reach the size floor).
 #[pyfunction]
 #[pyo3(signature = (coords, segments, facets, domain, max_depth, seed_coords=None, seed_labels=None, h=0.0, ratio=0.0,
-                    alpha=1.0, max_points=0, label_h=None, locked=None, size_field=None, threads=1))]
+                    alpha=1.0, max_points=0, label_h=None, locked=None, size_field=None, threads=1,
+                    protect_apexes=true))]
 #[allow(clippy::too_many_arguments)]
 fn mesh_plc<'py>(py: Python<'py>, coords: &Bound<'py, PyBytes>, segments: &Bound<'py, PyBytes>,
                  facets: Vec<Vec<Bound<'py, PyBytes>>>, domain: &str, max_depth: u32,
                  seed_coords: Option<&Bound<'py, PyBytes>>, seed_labels: Option<&Bound<'py, PyBytes>>, h: f64,
                  ratio: f64, alpha: f64, max_points: usize, label_h: Option<Vec<f64>>, locked: Option<Vec<u32>>,
-                 size_field: Option<(Vec<f64>, Bound<'py, PyBytes>, Bound<'py, PyBytes>)>, threads: usize)
+                 size_field: Option<(Vec<f64>, Bound<'py, PyBytes>, Bound<'py, PyBytes>)>, threads: usize,
+                 protect_apexes: bool)
     -> PyResult<(Vec<Bound<'py, PyBytes>>, Bound<'py, PyDict>)> {
     check_environment()?;
     if threads == 0 {
@@ -495,7 +499,7 @@ fn mesh_plc<'py>(py: Python<'py>, coords: &Bound<'py, PyBytes>, segments: &Bound
         if h > 0.0 || ratio > 0.0 || size.is_some() {
             // refinement changes the tetrahedra: their face table would only hold memory
             b.faces = Vec::new();
-            let opt = refine::RefineOptions { h, alpha, ratio, max_points, threads };  // max_points 0: refine() derives the cap from the size field
+            let opt = refine::RefineOptions { h, alpha, ratio, protect: protect_apexes, max_points, threads };  // max_points 0: refine() derives the cap from the size field
             let lh = label_h.unwrap_or_default();
             let run = |b: &mut _| refine::refine(&plc, b, opt, &seeds, &lh, &locked, size.as_ref());
             // more than one thread: a pool of this call's own, never rayon's global pool
