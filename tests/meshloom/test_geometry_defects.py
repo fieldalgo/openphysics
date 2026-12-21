@@ -23,9 +23,10 @@ facet, without coming near the limit.
   leaving a subfacet whose area is a rounding error. Such a point is now not inserted.
 - ``corner`` (a readiness-generator terrain): wall segments meeting at 0.57 and 0.67 degrees;
   splitting towards the corner does not end. Points used to meet in doubles there, ending in
-  "subfacet ... is degenerate in doubles" naming the vertex and the angle; since the size
-  floor (1e-9 of the bounding-box diagonal) splitting stops at the floor and the input
-  meshes, its smallest dihedral angle the input's 0.574 degrees.
+  "subfacet ... is degenerate in doubles" naming the vertex and the angle; the size floor
+  (1e-9 of the bounding-box diagonal) then stopped the splitting there, and since the
+  protecting balls of the sharp apexes it ends above the floor; the input meshes, its
+  smallest dihedral angle the input's 0.574 degrees.
 - ``prism33`` (a G1-P prism set, seed 33): meshed in 1.4 s before meshloom's points clear of
   unsplit subfacets; with them, those points and the refinement they called for fed each other
   (after 90 s 3,431 such points and 8,295 volume points). Their number is now bounded by the
@@ -190,15 +191,16 @@ def test_caps_between_nearly_flat_facets_are_removed():
     assert r["min_dihedral"] > 1.0, r
 
 
-def test_a_cascade_at_a_small_corner_stops_at_the_size_floor():
+def test_a_cascade_at_a_small_corner_ends_above_the_size_floor():
     # until 2026-12-19 a RefineError naming input vertex 615, "the apex of a small input angle (its segments
-    # meet at 0.574 degrees at the least), met in doubles"; the size floor stops the cascade before that
+    # meet at 0.574 degrees at the least), met in doubles"; from then the size floor stopped the cascade (41
+    # splits); since 2026-12-21 the protecting balls of the sharp apexes stop it before the floor
     case, sha = corner_case()
     assert sha == CORNER_SHA256, "the readiness generator changed: rebuild this case from the old commit"
     r = outcome("corner", ERROR_LIMIT)
     assert r["outcome"] == "mesh", r
     assert r["invalid"] == "", r
-    assert r["floor_skips"] >= 1, r
+    assert r["floor_skips"] == 0, r
     # no tetrahedron is better shaped than the input's angle at the corner, and none is worse
     assert abs(r["min_dihedral"] - 0.574) < 5e-4, r
 
