@@ -1325,6 +1325,8 @@ HYPERELASTIC_MODEL_MENUS = {"c01_fraction": ("1",)}
 # The registry additions of galerkin.fatigue (api inputs of the Basquin and Coffin-Manson damage sums).
 # The registry additions of galerkin.rans (api inputs; the working variable is also a result).
 RANS_MENUS = {"spalart_allmaras_working_variable": ("m^2/s",), "spalart_allmaras_source": ("m^2/s^2",)}
+# The registry addition of galerkin.rotating_machine (an api input and a result).
+ROTATING_MACHINE_MENUS = {"rotor_angle": ("deg", "rad")}
 # The registry additions of galerkin.response_spectrum3d (api inputs of a design spectrum and its missing-mass term).
 RESPONSE_SPECTRUM_MENUS = {"period": ("s", "ms"), "spectral_acceleration": ("mm/s^2", "m/s^2"),
                            "spectral_displacement": ("um", "mm", "m", "in"),
@@ -1478,7 +1480,8 @@ def test_r11_every_menu_equals_the_design_table():
               HYPERELASTICITY_DOCUMENT_OUTPUT_ONLY, HYPERELASTICITY_DOCUMENT_MENUS, CONTACT_DOCUMENT_OUTPUT_ONLY,
               CONTACT_DOCUMENT_MENUS, HYPERELASTIC_MODEL_MENUS, FATIGUE_MENUS, RESPONSE_SPECTRUM_MENUS,
               NONLINEAR_MATERIAL_MENUS, HYPERELASTIC_DOCUMENT_MENUS, PIEZO_MODES_DOCUMENT_OUTPUT_ONLY,
-              PIEZO_HARMONIC_DOCUMENT_OUTPUT_ONLY, PIEZO_LOSS_MENUS, TOPOLOGY3D_OUTPUT_ONLY, RANS_MENUS)
+              PIEZO_HARMONIC_DOCUMENT_OUTPUT_ONLY, PIEZO_LOSS_MENUS, TOPOLOGY3D_OUTPUT_ONLY, RANS_MENUS,
+              ROTATING_MACHINE_MENUS)
     assert set().union(*tables) == set(BASES) and sum(len(t) for t in tables) == len(BASES)
     for base, menu in {**DESIGN_MENUS, **PHASE2_MENUS, **PHASE3_MENUS, **PHASE3_L3_MENUS,
                        **PHASE3_L3_RADIUS_MENUS, **GROUP_INDEX_MENUS, **PML_SEARCH_MENUS, **MAGNETOSTATICS_MENUS,
@@ -1493,7 +1496,7 @@ def test_r11_every_menu_equals_the_design_table():
                        **HYPERELASTICITY_DOCUMENT_MENUS, **CONTACT_DOCUMENT_MENUS,
                        **HYPERELASTIC_MODEL_MENUS, **FATIGUE_MENUS, **RESPONSE_SPECTRUM_MENUS,
                        **NONLINEAR_MATERIAL_MENUS, **HYPERELASTIC_DOCUMENT_MENUS, **PIEZO_LOSS_MENUS,
-                       **RANS_MENUS}.items():
+                       **RANS_MENUS, **ROTATING_MACHINE_MENUS}.items():
         want = menu + ((CANONICAL_ADDED[base],) if base in CANONICAL_ADDED else ())
         assert units.menu(base) == want, (base, units.menu(base), want)
     for base, unit in CANONICAL_ADDED.items():
@@ -1932,7 +1935,9 @@ def test_p2_names_are_legal_with_their_unit_and_places():
     # galerkin.acoustics3d's transient solve adds the initial_ role of acoustic_pressure (real): 626 names until then.
     initial = units.quantity("initial_acoustic_pressure")
     assert (initial.unit, initial.complex, "api" in initial.places) == ("Pa", False, True)
-    assert len(units._ENTRIES) == 474 and len(names) == 627
+    # galerkin.rotating_machine adds rotor_angle (api, result): 474 and 627 until then.
+    assert units.quantity("rotor_angle").places == ("api", "result")
+    assert len(units._ENTRIES) == 475 and len(names) == 628
 
 
 P3_L2_NAMES = {  # name: (canonical unit, places) for every name L2 commit 5 of the galerkin step makes legal

@@ -33,6 +33,7 @@
       "galerkin.shell",
       "galerkin.eddy_current_axisymmetric",
       "galerkin.transient_eddy_current",
+      "galerkin.rotating_machine",
       "galerkin.induction_heating",
       "galerkin.induction_heating3d",
       "galerkin.transient_navier_stokes",
