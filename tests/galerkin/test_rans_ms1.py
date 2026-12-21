@@ -7,8 +7,11 @@ V4 (L2 orders >= 2.0 over n = 8, 16, 32) and V5 (the wall drag on n = 32 within 
 registered and not met: from the start nt = 0 (amendment 1) the n = 16 solve does not converge (normalized residual
 0.46 after 400 steps), so there is no n = 16 or n = 32 solution to judge (docs/validation/registered-not-met.md).
 
-Asserted here: the published reference, the typed exact solution against it, and the n = 8 solve, which converges
-(its drag is recorded).
+Asserted here (regression guards, not registered criteria): the published reference, the typed exact solution
+against it, and the n = 8 solve started from the exact fields (amendment 2). From nt = 0 the pseudo-transient path
+depends on rounding (154 to 286 steps on Linux with other BLAS kernels or a 1e-12 change of the start, and no
+convergence within 400 steps on macOS arm64), while every converged run gives the same solution; from the exact
+fields it converges in 6 to 8 steps.
 """
 import numpy as np
 
@@ -17,11 +20,18 @@ import rans_cases as rc
 
 def test_ms1_n8_converges_and_its_drag_is_recorded(record_property):
     exact = rc.ms1()
-    result, _e, mesh = rc.solve_ms1(8, exact)
+    result, _e, mesh = rc.solve_ms1(8, exact, start="exact")
     record_property("steps", result.iteration_count)
     record_property("errors", rc.l2_errors(result, exact, mesh))
     record_property("drag", rc.wall_drag(result))
     assert result.residual_history[-1] <= 1e-8
+
+
+def test_ms1_n8_converges_quickly_from_a_perturbed_exact_start(record_property):
+    result, _e, _mesh = rc.solve_ms1(8, start="exact", velocity_scale=1.0 + 1e-3)
+    record_property("steps", result.iteration_count)
+    assert result.residual_history[-1] <= 1e-8
+    assert result.iteration_count <= 20, result.iteration_count
 
 
 def test_v5_reference_is_the_published_drag():

@@ -315,7 +315,9 @@ def ms1_mesh(n):
     return Mesh(nodes, np.concatenate([t1, t2]), {k: np.unique(v) for k, v in edges.items()}, edges)
 
 
-def solve_ms1(n, exact=None):
+def solve_ms1(n, exact=None, start="zero", velocity_scale=1.0):
+    """MS1 on ms1_mesh(n). start "zero": the Stokes velocity and nt = 0 (amendment 1, the start of the judged V4/V5);
+    "exact": the exact velocity (times velocity_scale) and nt (amendment 2, the CI regression test)."""
     exact = exact or ms1()
     mesh = ms1_mesh(n)
     sides = ("top", "left", "right")
@@ -324,8 +326,17 @@ def solve_ms1(n, exact=None):
         prescribed_velocity={k: exact["velocity"] for k in sides},
         prescribed_spalart_allmaras_working_variable={k: exact["nt"] for k in sides},
         body_force_density=exact["force"], spalart_allmaras_source=exact["source"], characteristic_velocity=1.0,
-        initial_spalart_allmaras_working_variable=0.0)                    # amendment 1: the start nt = 0
+        **_ms1_start(exact, start, velocity_scale))
     return result, exact, mesh
+
+
+def _ms1_start(exact, start, velocity_scale):
+    if start == "zero":
+        return {"initial_spalart_allmaras_working_variable": 0.0}
+    if start == "exact":
+        return {"initial_velocity": lambda X, Y: velocity_scale * exact["velocity"](X, Y),
+                "initial_spalart_allmaras_working_variable": exact["nt"]}
+    raise ValueError(f"unknown MS1 start {start!r}")
 
 
 def wall_drag(result, tag="bottom"):
