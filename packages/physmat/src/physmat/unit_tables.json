@@ -2908,6 +2908,7 @@
   "inductance": "inductance",
   "inductance_per_depth": "inductance_per_depth",
   "inductance_per_length": "inductance_per_length",
+  "initial_acoustic_pressure": "acoustic_pressure",
   "initial_damage": "damage",
   "initial_displacement": "displacement",
   "initial_displacement_r": "displacement",
@@ -3328,6 +3329,7 @@
  },
  "name_overrides": {
   "evaluation_temperature": {"places": ["api", "result"]},
+  "initial_acoustic_pressure": {"complex": false},
   "initial_displacement": {"complex": false},
   "initial_displacement_r": {"complex": false},
   "initial_displacement_x": {"complex": false},

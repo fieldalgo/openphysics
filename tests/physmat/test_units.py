@@ -1929,7 +1929,10 @@ def test_p2_names_are_legal_with_their_unit_and_places():
     # spalart_allmaras_source (api): 472 and 622 until then.
     assert units.quantity("spalart_allmaras_working_variable").places == ("api", "result")
     assert units.quantity("spalart_allmaras_source").places == ("api",)
-    assert len(units._ENTRIES) == 474 and len(names) == 626
+    # galerkin.acoustics3d's transient solve adds the initial_ role of acoustic_pressure (real): 626 names until then.
+    initial = units.quantity("initial_acoustic_pressure")
+    assert (initial.unit, initial.complex, "api" in initial.places) == ("Pa", False, True)
+    assert len(units._ENTRIES) == 474 and len(names) == 627
 
 
 P3_L2_NAMES = {  # name: (canonical unit, places) for every name L2 commit 5 of the galerkin step makes legal
