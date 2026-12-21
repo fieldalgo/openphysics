@@ -515,6 +515,23 @@ names may change before the mesher's public API.
   nested spheres (gate EC3) the improvement passes leave no sliver there, and such points
   only moved the mesh (72,258 to 72,224 nodes at h 0.035 m, the capacitance's order over
   the two finest sizes 1.801 to 1.772, below the gate's 1.8).
+- **Sharp corners.** Where two input segments meet at an input vertex z at less than 15°
+  (a sharp apex), a ball around z of a quarter of the distance to the nearest other input
+  point is protected: a tetrahedron whose circumcentre lies inside is split for its size
+  only, not for its radius-edge ratio nor as a sliver (below). Near such a corner the
+  domain is a wedge that narrows towards z, so the ratio bound can only be met by grading
+  towards z without end, and a sliver at z, whose small dihedral angle is the input's,
+  came back at half the size each time it was split. These cascades used to run down to
+  the size floor: a footprint layer beside a prism (G1-L seed 112, segments at 6.58°, one
+  sliver halved 21 times; 6 splits at the floor) and the defect tests' terrain wall at
+  0.574° (41). Neither reaches the floor now. `stats` counts the protected vertices
+  (`protected_apexes`). 12 of the 211 part-corpus and cone settings have such corners (up
+  to 2,044 on a swept helix); every recorded value of the 211 meshes (tetrahedra, point
+  counts, quality) is unchanged, and the 35 G-RP2 mesh digests are too.
+  A quarter rather than a half: with half, the balls of a terrain with 216 sharp apexes
+  (the defect tests' on_edge case) took in its two caps and left 537 slivers instead of
+  433; with a quarter it keeps both caps and leaves 416. Cheng, Dey, Ramos and Ray (2007)
+  protect sharp features with balls the same way.
 - **Size floor.** No tetrahedron, subfacet or subsegment with an edge shorter than 10⁻⁹ ×
   the input's bounding-box diagonal is split; `stats` counts the splits not made
   (`floor_skips`). Refinement only stops there: the mesh is returned, with the small
@@ -525,7 +542,8 @@ names may change before the mesher's public API.
   35 G-RP2 meshes no split reaches the floor.
 - **Mesh improvement (M6).** Once refinement ends: tetrahedra with a dihedral angle
   below 15° are split at their circumcentres (only those with circumradius at least 0.7
-  `alpha·h`, unless no vertex of the sliver can move; at most 10% more points);
+  `alpha·h`, unless no vertex of the sliver can move; none in a protecting ball; at most
+  10% more points);
   remaining slivers' volume vertices are moved in fixed directions; volume vertices are
   smoothed towards their neighbours' centroid, facet points within their facet's plane
   (exact facet coordinates) and segment points along their segment; 2-3 and 3-2 flips
