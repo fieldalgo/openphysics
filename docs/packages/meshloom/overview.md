@@ -496,7 +496,9 @@ names may change before the mesher's public API.
   radius-edge ratio above 1.5 is split even when nothing encroaches it, so the boundary
   is discretized to the size first. After each insertion, Lawson 2-3/3-2 flips restore
   the Delaunay property where a cavity was cut short. A tetrahedron whose circumcentre
-  cannot be inserted is retried at most 3 times; one far above the size whose
+  cannot be inserted is retried at most 3 times, and so is one that comes back with the
+  same vertices after its split (another insertion's cavity took every tetrahedron around
+  the point that removed it); one far above the size whose
   circumcentre lies beyond a subfacet is split at that point's projection on the facet.
 - **Points clear of unsplit subfacets.** A flat subfacet that is never split (exempt near
   a small angle) can leave a tetrahedron whose circumcentre encroaches it or

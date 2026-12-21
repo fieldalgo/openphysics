@@ -4380,6 +4380,12 @@ pub fn refine(plc: &crate::plc::Plc, b: &mut Boundary, opt: RefineOptions, seeds
     }
     let mut sliver_budget: Option<u32> = None;
     let mut retries: HashMap<[u32; 4], u8> = HashMap::new();
+    // per vertex set: how often a tetrahedron with those vertices was split. One that comes
+    // back after its split and is split again (another insertion's cavity took every
+    // tetrahedron around the point that removed it, and the same circumcentre went in again)
+    // is left after MAX_RETRIES: a prism set (G1-P seed 33, with fewer points beside unsplit
+    // subfacets) put 2,762 points at each of two positions that way until the point cap
+    let mut resplits: HashMap<[u32; 4], u8> = HashMap::new();
     loop {
         if st.pileup.is_some() {
             st.check_pileup()?;
@@ -4426,8 +4432,15 @@ pub fn refine(plc: &crate::plc::Plc, b: &mut Boundary, opt: RefineOptions, seeds
             let mut v = st.cx.tets[t as usize];
             v.sort_unstable();
             if st.cx.alive[t as usize] && v == s && st.quality(t).is_some() {
+                if resplits.get(&s).is_some_and(|&n| n > MAX_RETRIES) {
+                    st.stats.exempt += 1;
+                    continue;
+                }
                 let before = st.g.s.len();
                 st.split_tet(t)?;
+                if st.g.s.len() > before {
+                    *resplits.entry(s).or_insert(0u8) += 1;
+                }
                 if st.g.s.len() > before && st.cx.alive[t as usize] {
                     // a rejected circumcentre split a subsegment or subfacet that left t: retry t,
                     // a few times only (a circumcentre on a facet whose splits never reach t
