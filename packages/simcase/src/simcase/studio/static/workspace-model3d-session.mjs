@@ -71,6 +71,9 @@ export const PIEZO_MODES_RECORD='piezoelectric-modes3d-run-v1';
 export const PIEZO_MODES_KIND='piezoelectric.modes3d';
 export const PIEZO_HARMONIC_RECORD='piezoelectric-harmonic3d-run-v1';
 export const PIEZO_HARMONIC_KIND='piezoelectric.harmonic3d';
+// R12: topology optimization
+export const TOPOLOGY_RECORD='mechanics-topology3d-run-v1';
+export const TOPOLOGY_KIND='mechanics.topology3d';
 const STEADY_KIND='thermal.steady3d';
 /**
  * The kinds this Studio runs, one row per row of the server's kind table (studio/run_kinds.py): its run
@@ -99,7 +102,9 @@ const KIND_TABLE=Object.freeze([
  {kind:MAGNETOSTATICS_KIND,record:MAGNETOSTATICS_RECORD,version:2,fields:['magnetic_flux_density_magnitude','magnetic_flux_density_x','magnetic_flux_density_y','magnetic_flux_density_z','magnetic_field_magnitude','relative_permeability','current_density_magnitude'],heat:false},
  {kind:EDDY_KIND,record:EDDY_RECORD,version:2,fields:['magnetic_flux_density_magnitude','current_density_magnitude','joule_power_density'],heat:false},
  {kind:PIEZO_MODES_KIND,record:PIEZO_MODES_RECORD,version:2,fields:['mode_shapes'],heat:false},
- {kind:PIEZO_HARMONIC_KIND,record:PIEZO_HARMONIC_RECORD,version:2,fields:['frequency_fields'],heat:false}]);
+ {kind:PIEZO_HARMONIC_KIND,record:PIEZO_HARMONIC_RECORD,version:2,fields:['frequency_fields'],heat:false},
+ // R12: the densities per surface triangle, |u| of the final design per surface node
+ {kind:TOPOLOGY_KIND,record:TOPOLOGY_RECORD,version:2,fields:['filtered_density','design_density','displacement_magnitude'],heat:false}]);
 export const MODEL3D_KINDS=Object.freeze([...new Set(KIND_TABLE.map(k=>k.kind))]);   // F1: a kind may have two records
 const rowOfKind=kind=>KIND_TABLE.find(k=>k.kind===kind)||null;
 const rowOfRecord=result=>KIND_TABLE.find(k=>k.record===result)||null;

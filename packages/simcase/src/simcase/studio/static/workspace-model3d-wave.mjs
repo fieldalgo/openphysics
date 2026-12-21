@@ -33,6 +33,12 @@
 //   The magnetic records keep each field per surface triangle (the tetrahedron's value); a piezoelectric mode's
 //   shape per surface node is drawn deformed (as a natural frequency is); a frequency's |u|, |φ| and arg φ per
 //   surface node.
+// R12: Acoustic pressure takes narrow ducts (a region's circle radius or slit gap and the gas's ambient
+// temperature; the region's material gives η, κ and c_p): the engine's viscous and thermal losses; the record's
+// values list each narrow region's effective density and bulk modulus. Topology optimization
+// (mechanics.topology3d, topology3d_runs): fixed supports, tractions, a body force, the volume fraction, the
+// filter radius and the optimizer's limits; the record keeps the filtered and design densities per surface
+// triangle and |u| of the final design per surface node.
 import {perTriangle} from './workspace-model3d-fields.mjs';
 import {modesSurface} from './workspace-model3d-modes.mjs';
 
@@ -52,12 +58,14 @@ export const MAGNETOSTATICS_RECORD='em-magnetostatics3d-run-v1';
 export const EDDY_RECORD='em-eddy-current3d-run-v1';
 export const PIEZO_MODES_RECORD='piezoelectric-modes3d-run-v1';
 export const PIEZO_HARMONIC_RECORD='piezoelectric-harmonic3d-run-v1';
-export const WAVE_KINDS=Object.freeze([DRIVEN,INDUCTION,PRESSURE,AMODES,MAGNETOSTATICS,EDDY,PIEZO_MODES,PIEZO_HARMONIC]);
+export const TOPOLOGY='mechanics.topology3d';
+export const TOPOLOGY_RECORD='mechanics-topology3d-run-v1';
+export const WAVE_KINDS=Object.freeze([DRIVEN,INDUCTION,PRESSURE,AMODES,MAGNETOSTATICS,EDDY,PIEZO_MODES,PIEZO_HARMONIC,TOPOLOGY]);
 export const WAVE_RECORDS=Object.freeze([DRIVEN_RECORD,INDUCTION_RECORD,PRESSURE_RECORD,AMODES_RECORD,MAGNETOSTATICS_RECORD,EDDY_RECORD,
- PIEZO_MODES_RECORD,PIEZO_HARMONIC_RECORD]);
+ PIEZO_MODES_RECORD,PIEZO_HARMONIC_RECORD,TOPOLOGY_RECORD]);
 /** The physics entry name Studio writes for each kind. */
 export const ENTRY_KEY=Object.freeze({[DRIVEN]:'guide',[INDUCTION]:'heat',[PRESSURE]:'acoustics',[AMODES]:'modes',
- [MAGNETOSTATICS]:'field',[EDDY]:'field',[PIEZO_MODES]:'piezo',[PIEZO_HARMONIC]:'piezo'});
+ [MAGNETOSTATICS]:'field',[EDDY]:'field',[PIEZO_MODES]:'piezo',[PIEZO_HARMONIC]:'piezo',[TOPOLOGY]:'design'});
 const COIL_KINDS=Object.freeze([INDUCTION,MAGNETOSTATICS,EDDY]);
 const MAGNETIC=Object.freeze([MAGNETOSTATICS,EDDY]);
 const PIEZO=Object.freeze([PIEZO_MODES,PIEZO_HARMONIC]);
@@ -108,6 +116,18 @@ export const STRINGS=Object.freeze({
   admittance:'Admittance Y',driven_electrode:'Driven electrode',largest_u:'Largest |u|',no_admittance:'no admittance (no single driven electrode)',
   run_magnetostatics:'Magnetostatics · |B|',run_eddy:'Eddy currents · Z · |B|',run_piezo_modes:'Piezoelectric modes · f_r, f_a',
   run_piezo_harmonic:'Piezoelectric response · Y',shape_relative:'The shape is relative (mass-normalised), drawn on the deformed surface.',
+ topology:'Topology optimization (3D)',add_topology:'Add Topology optimization',narrow_duct:'Narrow duct',narrow_ducts:'Narrow ducts',
+  cross_section:'Cross-section',circle:'circle',slit:'slit',duct_radius:'Radius',duct_gap:'Gap (full width)',
+  dynamic_viscosity:'Dynamic viscosity η',specific_heat:'Specific heat capacity c_p',effective_density:'Effective density ρ_eff',
+  effective_bulk_modulus:'Effective bulk modulus K_eff',traction:'Traction',body_force:'Body force density',
+  volume_fraction:'Volume fraction',filter_radius:'Filter radius',optimizer:'Optimizer',penalization:'Penalization p',
+  minimum_stiffness:'Minimum stiffness ratio',move_limit:'Move limit',relative_tolerance:'Relative tolerance',
+  iteration_limit:'Iteration limit',no_support:'not set: add a fixed support',no_load:'not set: add a traction or a body force',
+  filtered_density:'Density ρ',design_density:'Design variable x',displacement_final:'|u| of the final design',
+  compliance:'Compliance',initial_compliance:'Compliance at the start',updates:'Updates',stopped:'Stopped',
+  final_volume:'Final volume fraction',last_update:'Largest change of the last update',largest_u:'Largest |u|',
+  run_topology:'Topology optimization · ρ',topology_note:'ρ is the filtered density: 0 is void, 1 is solid; gray values lie between. Judge convergence on the compliance as well.',
+  other_faces_traction_free:'every other outer face is traction free',solid_kept:'E and ν from the material',
  }),
  ko:Object.freeze({
   driven:'구동 도파관 (3D)',induction:'유도 가열 (3D)',pressure:'음압 (3D)',modes:'음향 모드 (3D)',
@@ -151,6 +171,18 @@ export const STRINGS=Object.freeze({
   admittance:'어드미턴스 Y',driven_electrode:'구동 전극',largest_u:'최대 |u|',no_admittance:'어드미턴스 없음 (구동 전극이 하나가 아님)',
   run_magnetostatics:'정자기 · |B|',run_eddy:'와전류 · Z · |B|',run_piezo_modes:'압전 모드 · f_r, f_a',
   run_piezo_harmonic:'압전 응답 · Y',shape_relative:'형상은 상대값(질량 정규화)이며 변형된 표면에 그립니다.',
+ topology:'위상 최적화 (3D)',add_topology:'위상 최적화 추가',narrow_duct:'좁은 관',narrow_ducts:'좁은 관들',
+  cross_section:'단면',circle:'원',slit:'슬릿',duct_radius:'반지름',duct_gap:'틈 (전체 폭)',
+  dynamic_viscosity:'점성 계수 η',specific_heat:'비열 c_p',effective_density:'유효 밀도 ρ_eff',
+  effective_bulk_modulus:'유효 체적 탄성률 K_eff',traction:'표면력',body_force:'체적력 밀도',
+  volume_fraction:'부피 비율',filter_radius:'필터 반지름',optimizer:'최적화기',penalization:'벌칙 지수 p',
+  minimum_stiffness:'최소 강성 비',move_limit:'이동 한계',relative_tolerance:'상대 허용 오차',
+  iteration_limit:'반복 한도',no_support:'미설정: 고정 지지를 추가하세요',no_load:'미설정: 표면력이나 체적력을 추가하세요',
+  filtered_density:'밀도 ρ',design_density:'설계 변수 x',displacement_final:'최종 설계의 |u|',
+  compliance:'순응도',initial_compliance:'시작 순응도',updates:'갱신 횟수',stopped:'멈춘 이유',
+  final_volume:'최종 부피 비율',last_update:'마지막 갱신의 최대 변화',largest_u:'최대 |u|',
+  run_topology:'위상 최적화 · ρ',topology_note:'ρ는 필터한 밀도입니다: 0은 빈 곳, 1은 고체, 그 사이는 회색입니다. 수렴은 순응도로도 판단하세요.',
+  other_faces_traction_free:'나머지 바깥 면은 표면력이 없습니다',solid_kept:'E와 ν는 재료에서',
  })});
 const W=STRINGS.en;
 const isObject=x=>x!==null&&typeof x==='object'&&!Array.isArray(x);
@@ -162,7 +194,8 @@ const keyOf=doc=>{const p=doc?.physics;const keys=isObject(p)?Object.keys(p).fil
 /** The electromagnetic or acoustic entry of the document, or null. */
 export const waveOf=doc=>{const e=entryOf(doc);return e&&WAVE_KINDS.includes(e.type)?e:null;};
 export const kindName=type=>({[DRIVEN]:W.driven,[INDUCTION]:W.induction,[PRESSURE]:W.pressure,[AMODES]:W.modes,
- [MAGNETOSTATICS]:W.magnetostatics,[EDDY]:W.eddy,[PIEZO_MODES]:W.piezo_modes,[PIEZO_HARMONIC]:W.piezo_harmonic})[type]??null;
+ [MAGNETOSTATICS]:W.magnetostatics,[EDDY]:W.eddy,[PIEZO_MODES]:W.piezo_modes,[PIEZO_HARMONIC]:W.piezo_harmonic,
+ [TOPOLOGY]:W.topology})[type]??null;
 export const isWaveRecord=r=>WAVE_RECORDS.includes(r?.result);
 
 // ---- adding and removing a kind --------------------------------------------------------------------
@@ -175,7 +208,8 @@ const DEFAULTS=Object.freeze({
  [MAGNETOSTATICS]:()=>({type:MAGNETOSTATICS}),
  [EDDY]:()=>({type:EDDY,frequency:'50 Hz'}),
  [PIEZO_MODES]:()=>({type:PIEZO_MODES,mode_count:6}),
- [PIEZO_HARMONIC]:()=>({type:PIEZO_HARMONIC,frequency:'1 kHz'})});
+ [PIEZO_HARMONIC]:()=>({type:PIEZO_HARMONIC,frequency:'1 kHz'}),
+ [TOPOLOGY]:()=>({type:TOPOLOGY,volume_fraction:0.3})});
 /** Add one of the eight kinds in place of the model's physics entry: {doc, notice}; a document already of the kind
  * is returned as it is. */
 export function addWave(doc,type){
@@ -217,9 +251,14 @@ const UNITS=Object.freeze({
  velocity:{'m/s':1,'mm/s':1e-3},
  impedance:{'Pa s/m':1},
  flux_density:{T:1,mT:1e-3},
+ viscosity:{'Pa s':1,'mPa s':1e-3},
+ heat_capacity:{'J/(kg K)':1,'kJ/(kg K)':1e3},
+ stress:{Pa:1,kPa:1e3,MPa:1e6,GPa:1e9},
+ force_density:{'N/m^3':1,'kN/m^3':1e3},
  voltage:{V:1,mV:1e-3,kV:1e3}});
 const SPELLINGS=Object.freeze({'W/(m·K)':'W/(m K)','W/m²':'W/m^2','kW/m²':'kW/m^2','W/(m² K)':'W/(m^2 K)','W/(m²·K)':'W/(m^2 K)',
- 'kg/m³':'kg/m^3','g/cm³':'g/cm^3','Pa·s/m':'Pa s/m','um':'um'});
+ 'kg/m³':'kg/m^3','g/cm³':'g/cm^3','Pa·s/m':'Pa s/m','um':'um','Pa·s':'Pa s','mPa·s':'mPa s','J/(kg·K)':'J/(kg K)',
+ 'kJ/(kg·K)':'kJ/(kg K)','N/m³':'N/m^3','kN/m³':'kN/m^3'});
 /** A quantity as the document writes it ("<number> <unit>") and its SI value: {text, si, value, unit}. */
 function quantity(raw,kind,what,{sign='positive',unit=null}={}){
  const m=QNUM.exec(String(raw??''));
@@ -329,7 +368,9 @@ export function setPermittivity(doc,name,raw){
 const MATERIAL_KEYS=Object.freeze({
  electrical_conductivity:{kinds:[INDUCTION,EDDY],kind:'conductivity',what:W.conductivity,sign:'nonnegative'},
  relative_permeability:{kinds:COIL_KINDS,number:true,what:W.permeability,sign:'positive'},
- thermal_conductivity:{kinds:[INDUCTION],kind:'thermal',what:W.thermal_conductivity,sign:'positive'},
+ thermal_conductivity:{kinds:[INDUCTION,PRESSURE],kind:'thermal',what:W.thermal_conductivity,sign:'positive'},
+ dynamic_viscosity:{kinds:[PRESSURE],kind:'viscosity',what:W.dynamic_viscosity,sign:'positive'},
+ specific_heat_capacity:{kinds:[PRESSURE],kind:'heat_capacity',what:W.specific_heat,sign:'positive'},
  speed_of_sound:{kinds:[PRESSURE,AMODES],kind:'speed',what:W.speed_of_sound,sign:'positive'},
  mass_density:{kinds:[PRESSURE,AMODES,...PIEZO],kind:'density',what:W.mass_density,sign:'positive'}});
 /** A material's value for the kind: σ (S/m, ≥ 0), μr (a number > 0), k (W/(m K), > 0), c (m/s, > 0) or ρ (kg/m^3,
@@ -498,13 +539,15 @@ export function setBhModel(doc,name,values){
  return out;
 }
 const SUPPORTS=Object.freeze(['fixed','roller']);
-/** A support of a piezoelectric kind on a boundary: fixed or roller; empty removes it. */
+/** A support of a piezoelectric kind on a boundary: fixed or roller; of Topology optimization: fixed only. Empty
+ * removes it. */
 export function setSupport(doc,boundary,raw){
- const {out,e}=withEntry(doc,PIEZO,W.support);
+ const {out,e}=withEntry(doc,[...PIEZO,TOPOLOGY],W.support);
  const b=names(boundary,'boundary',{atLeastOne:true});if(b.length!==1)fail('Name one boundary.');
  const t=String(raw??'').trim().toLowerCase();
  if(t===''){if(isObject(e.supports))delete e.supports[b[0]];if(isObject(e.supports)&&!Object.keys(e.supports).length)delete e.supports;return out;}
  if(!SUPPORTS.includes(t))fail('A support is fixed or roller.');
+ if(e.type===TOPOLOGY&&t!=='fixed')fail('Topology optimization (3D) takes fixed supports only (the engine holds every component of a support at zero).');
  if(!isObject(e.supports))e.supports={};
  e.supports[b[0]]=t;return out;
 }
@@ -551,6 +594,69 @@ export function setElectrodePotential(doc,boundary,raw){
  if(!isObject(e.electric_potential))e.electric_potential={};
  e.electric_potential[b[0]]=q.text;return out;
 }
+// ---- R12: narrow ducts (Acoustic pressure) and Topology optimization -------------------------------------------
+
+const DUCT_SIZE=Object.freeze({circle:'radius',slit:'gap'});
+/** A narrow duct of a region (Acoustic pressure): {cross_section: circle | slit, size: its radius or gap (the full
+ * width), ambient_temperature}. The region's material gives η, κ and c_p (set on Materials). */
+export function setNarrowDuct(doc,region,values){
+ const {out,e}=withEntry(doc,[PRESSURE],W.narrow_duct);
+ const r=String(region??'').trim();if(!NAMES.test(r))fail('Name the duct\'s region (its material or feature name), such as vent_air.');
+ const section=String(values?.cross_section??'').trim().toLowerCase();
+ if(!(section in DUCT_SIZE))fail('A narrow duct\'s cross-section is circle or slit.');
+ const key=DUCT_SIZE[section],size=quantity(values?.size,'length',key==='radius'?W.duct_radius:W.duct_gap,{unit:'um'});
+ const t0=quantity(values?.ambient_temperature,'temperature',W.ambient_temperature,{unit:'K'});
+ if(!isObject(e.narrow_ducts))e.narrow_ducts={};
+ e.narrow_ducts[r]={cross_section:section,[key]:size.text,ambient_temperature:t0.text};
+ return out;
+}
+export function removeNarrowDuct(doc,region){
+ const {out,e}=withEntry(doc,[PRESSURE],W.narrow_duct);
+ if(!isObject(e.narrow_ducts?.[region]))fail(`No narrow duct in ${region}.`);
+ delete e.narrow_ducts[region];if(!Object.keys(e.narrow_ducts).length)delete e.narrow_ducts;
+ return out;
+}
+function vector3(raw,kind,what,unit){
+ const parts=String(raw??'').split(',').map(p=>p.trim());
+ if(parts.length!==3||parts.some(p=>!p))fail(`Enter ${what.toLowerCase()} as three components x, y, z, such as 0 ${unit}, -1 ${unit}, 0 ${unit}.`);
+ return parts.map((p,k)=>quantity(p,kind,`${what} ${'xyz'[k]}`,{sign:'any',unit}).text);
+}
+/** A traction on a boundary (Topology optimization): "x, y, z" in Pa, kPa, MPa or GPa; empty removes it. */
+export function setTraction(doc,boundary,raw){
+ const {out,e}=withEntry(doc,[TOPOLOGY],W.traction);
+ const b=names(boundary,'boundary',{atLeastOne:true});if(b.length!==1)fail('Name one boundary.');
+ if(String(raw??'').trim()===''){if(isObject(e.traction))delete e.traction[b[0]];if(isObject(e.traction)&&!Object.keys(e.traction).length)delete e.traction;return out;}
+ if(!isObject(e.traction))e.traction={};
+ e.traction[b[0]]=vector3(raw,'stress',W.traction,'MPa');return out;
+}
+/** The body force density (Topology optimization): "x, y, z" in N/m^3; empty removes it. */
+export function setBodyForce(doc,raw){
+ const {out,e}=withEntry(doc,[TOPOLOGY],W.body_force);
+ if(String(raw??'').trim()===''){delete e.body_force_density;return out;}
+ e.body_force_density=vector3(raw,'force_density',W.body_force,'N/m^3');return out;
+}
+const TOPOLOGY_VALUES=Object.freeze({
+ volume_fraction:{what:W.volume_fraction,check:v=>v>0&&v<1,words:'between 0 and 1 (both excluded)',required:true},
+ filter_radius:{what:W.filter_radius,length:true,required:true},
+ penalization_exponent:{what:W.penalization,check:v=>v>=1,words:'at least 1'},
+ minimum_stiffness_ratio:{what:W.minimum_stiffness,check:v=>v>0&&v<1,words:'between 0 and 1 (both excluded)'},
+ move_limit:{what:W.move_limit,check:v=>v>0&&v<=1,words:'above 0 and at most 1'},
+ relative_tolerance:{what:W.relative_tolerance,check:v=>v>0,words:'above 0'},
+ iteration_limit:{what:W.iteration_limit,whole:true,check:v=>v>=0&&v<=1000,words:'a whole number from 0 to 1000'}});
+/** One value of Topology optimization: the volume fraction, the filter radius (a length) or one of the optimizer's
+ * limits; empty removes an optional one (the engine's default applies). */
+export function setTopologyValue(doc,key,raw){
+ const spec=TOPOLOGY_VALUES[key];if(!spec)fail(`Not a value of Topology optimization: ${key}.`);
+ const {out,e}=withEntry(doc,[TOPOLOGY],spec.what);
+ const text=String(raw??'').trim();
+ if(text===''){if(spec.required)fail(`${spec.what} is required.`);delete e[key];return out;}
+ if(spec.length){e[key]=quantity(text,'length',spec.what,{unit:'m'}).text;return out;}
+ const v=Number(text);
+ if(!new RegExp(`^${NUMBER}$`).test(text)||!Number.isFinite(v))fail(`Enter ${spec.what} as a number.`);
+ if(spec.whole&&!/^\d+$/.test(text))fail(`${spec.what} is ${spec.words}.`);
+ if(!spec.check(v))fail(`${spec.what} is ${spec.words}.`);
+ e[key]=v;return out;
+}
 /** The mode count of Acoustic modes or Piezoelectric modes: a whole number from 1 to 100. */
 export function setWaveModeCount(doc,raw){
  const {out,e}=withEntry(doc,[AMODES,PIEZO_MODES],'mode count');
@@ -569,6 +675,10 @@ export function markedWaveRows(check){
  m=/^physics\.[^.]+\.conductors\.([^.]+)/.exec(path);if(m)marks.add(`wave:conductor:${m[1]}`);
  m=/^physics\.[^.]+\.(supports|electric_potential)\.([^.\[]+)/.exec(path);if(m)marks.add(`wave:${m[1]==='supports'?'support':'potential'}:${m[2]}`);
  m=/^physics\.[^.]+\.(ground_electrodes|terminal_electrode|floating_electrodes)/.exec(path);if(m)marks.add(`wave:${m[1]}`);
+ m=/^physics\.[^.]+\.narrow_ducts\.([^.\[]+)/.exec(path);if(m)marks.add(`wave:narrow:${m[1]}`);
+ m=/^physics\.[^.]+\.traction\.([^.\[]+)/.exec(path);if(m)marks.add(`wave:traction:${m[1]}`);
+ m=/^physics\.[^.]+\.(body_force_density|volume_fraction|filter_radius)/.exec(path);if(m)marks.add(`wave:${m[1]}`);
+ m=/^physics\.[^.]+\.(penalization_exponent|minimum_stiffness_ratio|move_limit|relative_tolerance|iteration_limit)/.exec(path);if(m)marks.add('wave:optimizer');
  m=/^physics\.[^.]+\.(prescribed_temperature|inward_heat_flux|convection|prescribed_acoustic_pressure|outward_normal_velocity|specific_acoustic_impedance)\.([^.\[]+)/.exec(path);
  if(m)marks.add(`wave:bc:${m[1]}:${m[2]}`);
  m=/^physics\.[^.]+\.(frequency|ports|absorbing|element_order|mode_count|flux_walls)/.exec(path);if(m)marks.add(`wave:${m[1]}`);
@@ -610,6 +720,16 @@ export function waveRows(doc,check=null){
   coils.forEach(([n,c])=>row(`wave:coil:${n}`,`${W.coil} ${n}`,3,`${c.turns} turn${c.turns===1?'':'s'} · ${c.current} · r ${c.inner_radius} to ${c.outer_radius}`));
   if(e.flux_walls?.length)row('wave:flux_walls',W.flux_walls,3,e.flux_walls.join(', '));
   row('wave:material',W.materials,3,usedMaterials(doc).map(n=>`${n} ${magneticWords(doc.materials?.[n],e.type)}`).join(' · '));
+ }else if(e.type===TOPOLOGY){
+  const supports=Object.keys(e.supports||{}),loads=Object.keys(e.traction||{}).length+(e.body_force_density?1:0);
+  row('wave',W.topology,2,!supports.length?W.no_support:!loads?W.no_load:`f ${e.volume_fraction??'—'} · ${W.other_faces_traction_free}`,!supports.length||!loads);
+  for(const [b,v] of Object.entries(e.supports||{}))row(`wave:support:${b}`,W.support,3,`${b} · ${W[v]??v}`);
+  for(const [b,v] of Object.entries(e.traction||{}))row(`wave:traction:${b}`,W.traction,3,`${b} · (${v.join(', ')})`);
+  if(e.body_force_density)row('wave:body_force_density',W.body_force,3,`(${e.body_force_density.join(', ')})`);
+  row('wave:volume_fraction',W.volume_fraction,3,String(e.volume_fraction??'—'),e.volume_fraction===undefined);
+  row('wave:filter_radius',W.filter_radius,3,String(e.filter_radius??'—'),e.filter_radius===undefined);
+  row('wave:optimizer',W.optimizer,3,`p ${e.penalization_exponent??3} · ${W.iteration_limit.toLowerCase()} ${e.iteration_limit??200}`);
+  row('wave:material',W.materials,3,W.solid_kept);
  }else if(PIEZO.includes(e.type)){
   const modes=e.type===PIEZO_MODES,el=electrodesOf(e),drive=modes?el.ground.length&&el.terminal.length:el.driven.length;
   row('wave',kindName(e.type),2,drive?W.other_faces_free:modes?W.no_electrode:W.no_potential,!drive);
@@ -630,7 +750,9 @@ export function waveRows(doc,check=null){
   else row('wave:frequency',W.frequencies,3,frequencyWords(e.frequency));
   for(const key of ['prescribed_acoustic_pressure','outward_normal_velocity','specific_acoustic_impedance'])
    for(const [b,v] of Object.entries(e[key]||{}))row(`wave:bc:${key}:${b}`,CONDITION_LABEL[key],3,`${b} · ${v}`);
-  row('wave:material',W.materials,3,'c, ρ');
+  for(const [r,d] of Object.entries(e.narrow_ducts||{}))   // R12
+   row(`wave:narrow:${r}`,W.narrow_duct,3,`${r} · ${W[d.cross_section]??d.cross_section} ${d.radius??d.gap} · ${d.ambient_temperature}`);
+  row('wave:material',W.materials,3,e.narrow_ducts?'c, ρ, η, κ, c_p':'c, ρ');
  }
  return rows;
 }
@@ -645,7 +767,7 @@ function magneticWords(m,type){
 /** The run row's words of a record. */
 export const runWords=r=>({[DRIVEN_RECORD]:W.run_driven,[INDUCTION_RECORD]:W.run_induction,[PRESSURE_RECORD]:W.run_pressure,
  [AMODES_RECORD]:W.run_modes,[MAGNETOSTATICS_RECORD]:W.run_magnetostatics,[EDDY_RECORD]:W.run_eddy,[PIEZO_MODES_RECORD]:W.run_piezo_modes,
- [PIEZO_HARMONIC_RECORD]:W.run_piezo_harmonic})[r?.result]??'';
+ [PIEZO_HARMONIC_RECORD]:W.run_piezo_harmonic,[TOPOLOGY_RECORD]:W.run_topology})[r?.result]??'';
 
 // ---- results -------------------------------------------------------------------------------------
 
@@ -669,7 +791,9 @@ export const QUANTITIES=Object.freeze({
  [PIEZO_MODES_RECORD]:Object.freeze([q('mode_shape_magnitude',W.piezo_shape,'relative','nodes'),q('mode_shape_x',W.piezo_shape_x,'relative','nodes'),
   q('mode_shape_y',W.piezo_shape_y,'relative','nodes'),q('mode_shape_z',W.piezo_shape_z,'relative','nodes')]),
  [PIEZO_HARMONIC_RECORD]:Object.freeze([q('displacement_magnitude',W.displacement,'m','nodes'),
-  q('electric_potential_magnitude',W.potential_magnitude,'V','nodes'),q('electric_potential_phase',W.potential_phase,'degrees','nodes')])});
+  q('electric_potential_magnitude',W.potential_magnitude,'V','nodes'),q('electric_potential_phase',W.potential_phase,'degrees','nodes')]),
+ [TOPOLOGY_RECORD]:Object.freeze([q('filtered_density',W.filtered_density,'1','triangles'),q('design_density',W.design_density,'1','triangles'),
+  q('displacement_magnitude',W.displacement_final,'m','nodes')])});
 export const quantitiesOf=r=>QUANTITIES[r?.result]??[];
 export const quantityOf=(r,field)=>quantitiesOf(r).find(x=>x.field===field)??quantitiesOf(r)[0]??null;
 
@@ -770,6 +894,8 @@ const dB=m=>m>0?`${sig(20*Math.log10(m),4)} dB`:'—';
 export function scatteringRows(values){
  return (values.scattering_parameter||[]).map(s=>[`S[${s.port_out}, ${s.port_in}]`,`${sig(s.magnitude,6)}`,s.magnitude_db===null?'—':`${sig(s.magnitude_db,4)} dB`,`${sig(s.phase_degrees,5)}°`]);
 }
+/** |z| and its phase in degrees of {re, im}. */
+const polar=z=>({magnitude:Math.hypot(z.re,z.im),phase_degrees:Math.atan2(z.im,z.re)*180/Math.PI});
 /** A complex value in words: re ± im i unit (|z|, phase°). */
 const complexText=(z,unit)=>`${sig(z.re)} ${z.im<0?'−':'+'} ${sig(Math.abs(z.im))}i ${unit} (|·| ${sig(z.magnitude)} ${unit}, ${sig(z.phase_degrees,5)}°)`;
 /** A port matrix {values, unit} as rows [label[row, column], value]; none when it is null (a nonlinear document). */
@@ -788,8 +914,14 @@ export function waveValueRows(values,result){
   ...Object.entries(values.regions||{}).filter(([,p])=>p.value>0).map(([n,p])=>[`${W.region_power} ${n}`,`${sig(p.value)} W`]),
   ...Object.entries(values.heat_rate_by_boundary||{}).map(([n,p])=>[`${W.heat_rate} ${n}`,`${sig(p.value)} W`]),
   [W.tmin,`${sig(values.temperature_min.value)} K`],[W.tmax,`${sig(values.temperature_max.value)} K`]];
- if(result===PRESSURE_RECORD)return (values.frequencies||[]).map(f=>[`${W.largest_p} at ${frequencyText(f.frequency.value)}`,
-  `${sig(f.maximum_acoustic_pressure_amplitude.value)} Pa (${f.maximum_sound_pressure_level?`${sig(f.maximum_sound_pressure_level.value,4)} dB`:'—'})`]);
+ if(result===PRESSURE_RECORD)return [...(values.frequencies||[]).map(f=>[`${W.largest_p} at ${frequencyText(f.frequency.value)}`,
+  `${sig(f.maximum_acoustic_pressure_amplitude.value)} Pa (${f.maximum_sound_pressure_level?`${sig(f.maximum_sound_pressure_level.value,4)} dB`:'—'})`]),
+  ...Object.entries(values.narrow_ducts||{}).flatMap(([r,d])=>(d.effective_fluid||[]).flatMap(x=>[   // R12
+   [`${W.effective_density}, ${r} at ${frequencyText(x.frequency.value)}`,complexText({...x.mass_density,...polar(x.mass_density)},'kg/m³')],
+   [`${W.effective_bulk_modulus}, ${r} at ${frequencyText(x.frequency.value)}`,complexText({...x.bulk_modulus,...polar(x.bulk_modulus)},'Pa')]]))];
+ if(result===TOPOLOGY_RECORD)return [[W.initial_compliance,`${sig(values.initial_compliance.value)} J`],[W.compliance,`${sig(values.compliance.value)} J`],
+  [W.updates,`${values.iterations} (${W.stopped.toLowerCase()}: ${values.reason})`],[W.final_volume,String(sig(values.final_volume_fraction,6))],
+  [W.last_update,values.last_relative_update===null?'—':String(sig(values.last_relative_update,4))],[W.largest_u,`${sig(values.maximum_displacement.value)} m`]];
  if(result===AMODES_RECORD)return (values.frequencies||[]).map(f=>[`${W.natural_frequency} ${f.mode}`,frequencyText(f.frequency.value)]);
  if(result===MAGNETOSTATICS_RECORD)return [
   ...(values.ports||[]).map(p=>[`${W.flux_linkage}, ${p.port} (${p.current.value} A)`,`${sig(p.flux_linkage.value)} Wb`]),
@@ -821,6 +953,7 @@ export function waveProbeText(answer,unitShown){
  if(answer.electric_field_magnitude)return `${W.port} ${answer.port_index} (${answer.port}): |E| = ${sig(answer.electric_field_magnitude.value,4)} V/m, `+
   `phases ${answer.electric_field_phase.value.map(v=>v===null?'—':`${sig(v,4)}°`).join(', ')} ${at}`;
  if(answer.fields_saved===false)return `${W.port} ${answer.port_index} (${answer.port}): ${W.no_fields} ${at}`;
+ if(answer.filtered_density)return `ρ = ${sig(answer.filtered_density.value,4)}, x = ${sig(answer.design_density.value,4)}, |u| = ${sig(answer.displacement_magnitude.value,4)} m ${at}`;   // R12
  if(answer.displacement_magnitude){const p=answer.electric_potential;
   return `${frequencyText(answer.frequency.value)}: |u| = ${sig(answer.displacement_magnitude.value,4)} m, φ = ${sig(p.re,4)}${p.im<0?'−':'+'}${sig(Math.abs(p.im),4)}i V ${at}`;}
  if(answer.mode_shape_magnitude)return `${W.mode} ${answer.mode} (f_r ${frequencyText(answer.frequency.value)}): |u| = ${sig(answer.mode_shape_magnitude.value,4)} (relative) ${at}`;
@@ -855,6 +988,8 @@ export function waveCompareRows(a,b){
   for(let i=0;i<Math.max(ma.length,mb.length);i++)out.push(row(`${W.mode} ${i+1}: ${W.resonant}`,ma[i]?.resonant_frequency?.value,mb[i]?.resonant_frequency?.value,' Hz'),
    row(`${W.mode} ${i+1}: ${W.antiresonant}`,ma[i]?.antiresonant_frequency?.value,mb[i]?.antiresonant_frequency?.value,' Hz'));
   return out;}
+ if(a.result===TOPOLOGY_RECORD)return [row(W.compliance,va.compliance?.value,vb.compliance?.value,' J'),
+  row(W.final_volume,va.final_volume_fraction,vb.final_volume_fraction,''),row(W.updates,va.iterations,vb.iterations,'')];
  if(a.result===PIEZO_HARMONIC_RECORD){const fa=va.frequencies||[],fb=vb.frequencies||[],out=[];
   for(let i=0;i<Math.max(fa.length,fb.length);i++)out.push(row(`|${W.admittance}|, ${W.frequency.toLowerCase()} ${i+1}`,fa[i]?.admittance?.magnitude,fb[i]?.admittance?.magnitude,' S'));
   return out;}
@@ -871,12 +1006,13 @@ export function waveCompleteText(i,r){
  return `Run ${i+1} done: ${kindName(r.document&&entryOf(r.document)?.type)??''}${first?`, ${first[0]} ${first[1]}`:''}.`;
 }
 /** Whether a kind's values are complex (a static or modal kind has no exp(−iωt) note). */
-export const isComplexKind=type=>![MAGNETOSTATICS,PIEZO_MODES].includes(type);
-export const isComplexRecord=r=>![MAGNETOSTATICS_RECORD,PIEZO_MODES_RECORD].includes(r?.result);
+export const isComplexKind=type=>![MAGNETOSTATICS,PIEZO_MODES,TOPOLOGY].includes(type);
+export const isComplexRecord=r=>![MAGNETOSTATICS_RECORD,PIEZO_MODES_RECORD,TOPOLOGY_RECORD].includes(r?.result);
 /** The words under a result quantity (the phase and level notes), or ''. */
 export function quantityNote(field){
  if(/phase/.test(field))return W.phase_note;
  if(field==='sound_pressure_level')return W.spl_note;
  if(/^mode_shape/.test(field))return W.shape_relative;
+ if(/_density$/.test(field)&&/^(filtered|design)/.test(field))return W.topology_note;
  return '';
 }

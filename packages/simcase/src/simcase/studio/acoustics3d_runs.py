@@ -11,7 +11,8 @@ frequency count, in the document's order; the first when none is named).
 - Solving: ``simcase.solve_acoustics3d`` on a server thread; a resonance of the lossless cavity is refused at
   the solve, in the engine's words, at ``physics.<name>.frequency``.
 - Values: per frequency the largest pressure amplitude |p|, where it is, and the largest sound pressure
-  level; and the mesh.
+  level; with ``narrow_ducts``, each narrow region's duct and its effective density and bulk modulus per frequency
+  (``narrow_ducts``, the result's ``effective_fluids``); and the mesh.
 - Fields, per node (the complex amplitude p, exp(-i omega t)): ``acoustic_pressure_magnitude`` (|p|, Pa, the
   default), ``acoustic_pressure_phase`` (arg p, degrees; no value where |p| is below 1e-6 of
   the frequency's largest) and ``sound_pressure_level`` (SPL =
@@ -96,7 +97,12 @@ def values(result, run, base: dict, mesh: dict) -> dict:
                      "maximum_acoustic_pressure_position_m": nodes[node].tolist(),
                      "maximum_sound_pressure_level": (w.quantity(w.sound_pressure_level(amplitude[node]), "dB")
                                                       if amplitude[node] > 0 else None)})
-    return {**base, "frequencies": rows, "mesh": mesh}
+    out = {**base, "frequencies": rows}
+    narrow = result.effective_fluids()
+    if narrow:                       # only with narrow_ducts: a record without them is as before, byte for byte
+        out["narrow_ducts"] = narrow
+    out["mesh"] = mesh
+    return out
 
 
 def probe_values(view: FrequencyView, mesh, found) -> dict:
