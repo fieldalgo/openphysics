@@ -39,11 +39,12 @@ def _sector(theta, centre, width):
     return abs(d) < width/2
 
 
-def sl_meshes(n_theta=96):
+def sl_meshes(n_theta=96, diagonals="uniform"):
     s = n_theta//96
-    rotor = disk_mesh([20*MM, 24*MM, 25*MM], [8*s, 4*s, 2*s], n_theta, ["rotor_iron", "magnet", "rotor_gap"])
+    rotor = disk_mesh([20*MM, 24*MM, 25*MM], [8*s, 4*s, 2*s], n_theta, ["rotor_iron", "magnet", "rotor_gap"],
+                      diagonals=diagonals)
     stator = layered_annulus_mesh(25*MM, [26*MM, 30*MM, 40*MM], [2*s, 4*s, 5*s], n_theta,
-                                  ["stator_gap", "band", "yoke"])
+                                  ["stator_gap", "band", "yoke"], diagonals=diagonals)
 
     def side(old, r, th):
         if old != "band":
@@ -70,11 +71,11 @@ SL_MAGNET = {"magnet": (sl_remanence, RECOIL)}
 SL_NO_MAGNET = {"magnet": ((0.0, 0.0), RECOIL)}
 
 
-def sv_meshes(n_theta=96):
+def sv_meshes(n_theta=96, diagonals="uniform"):
     s = n_theta//96
-    rotor = disk_mesh([20*MM, 23*MM], [10*s, 3*s], n_theta, ["copper", "rotor_gap"])
+    rotor = disk_mesh([20*MM, 23*MM], [10*s, 3*s], n_theta, ["copper", "rotor_gap"], diagonals=diagonals)
     stator = layered_annulus_mesh(23*MM, [26*MM, 30*MM, 40*MM], [3*s, 4*s, 5*s], n_theta,
-                                  ["stator_gap", "band", "yoke"])
+                                  ["stator_gap", "band", "yoke"], diagonals=diagonals)
 
     def side(old, r, th):
         if old != "band":
@@ -93,12 +94,12 @@ SV_SPEED = 274.0
 SV_CURRENT = 100.0
 
 
-def cg_meshes(n_theta=384):
+def cg_meshes(n_theta=384, diagonals="uniform"):
     s = n_theta/384
     rotor = disk_mesh([20*MM, 24*MM, 25*MM], [int(8*s), int(4*s), int(2*s)], n_theta,
-                      ["rotor_iron", "magnet", "rotor_gap"])
+                      ["rotor_iron", "magnet", "rotor_gap"], diagonals=diagonals)
     stator = layered_annulus_mesh(25*MM, [26*MM, 34*MM, 40*MM], [int(2*s), int(8*s), int(5*s)], n_theta,
-                                  ["stator_gap", "slots", "yoke"])
+                                  ["stator_gap", "slots", "yoke"], diagonals=diagonals)
     def pole(old, r, th):
         if old != "magnet":
             return old
@@ -359,16 +360,16 @@ def sv_steady(n_max=199):
 
 # -- runs -----------------------------------------------------------------------------------------------------------
 
-def sl_static(n_theta, angles, current=0.0, magnet=True):
-    rotor, stator = sl_meshes(n_theta)
+def sl_static(n_theta, angles, current=0.0, magnet=True, diagonals="uniform"):
+    rotor, stator = sl_meshes(n_theta, diagonals)
     return rotor, stator, solve_rotating_machine_static(
         rotor, stator, rotor_angle=angles, relative_permeability=SL_MU, length=LENGTH,
         integration_annulus_radii=(24*MM, 26*MM), permanent_magnet=SL_MAGNET if magnet else SL_NO_MAGNET,
         windings=SL_WINDING, current={"a": current}, prescribed_magnetic_vector_potential=WALLS)
 
 
-def sl_turning(n_theta, periods=2, pitches=1, scheme="bdf2", **kw):
-    rotor, stator = sl_meshes(n_theta)
+def sl_turning(n_theta, periods=2, pitches=1, scheme="bdf2", diagonals="uniform", **kw):
+    rotor, stator = sl_meshes(n_theta, diagonals)
     speed = 50*np.pi                          # 50 Hz electrical, p = 2
     pitch = 2*np.pi/n_theta
     dt = pitches*pitch/speed
@@ -380,8 +381,8 @@ def sl_turning(n_theta, periods=2, pitches=1, scheme="bdf2", **kw):
         prescribed_magnetic_vector_potential=WALLS, initial_state="magnetostatic", time_integration=scheme, **kw)
 
 
-def sv_run(n_theta, duration, pitches=1, scheme="bdf2"):
-    rotor, stator = sv_meshes(n_theta)
+def sv_run(n_theta, duration, pitches=1, scheme="bdf2", diagonals="uniform"):
+    rotor, stator = sv_meshes(n_theta, diagonals)
     pitch = 2*np.pi/n_theta
     dt = pitches*pitch/SV_SPEED
     steps = int(round(duration/dt))
@@ -393,8 +394,8 @@ def sv_run(n_theta, duration, pitches=1, scheme="bdf2"):
         time_integration=scheme)
 
 
-def cg_static(n_theta, angles):
-    rotor, stator = cg_meshes(n_theta)
+def cg_static(n_theta, angles, diagonals="uniform"):
+    rotor, stator = cg_meshes(n_theta, diagonals)
     return rotor, stator, solve_rotating_machine_static(
         rotor, stator, rotor_angle=angles, relative_permeability=CG_MU, length=LENGTH,
         integration_annulus_radii=(24*MM, 26*MM), permanent_magnet=CG_MAGNET,
@@ -438,12 +439,12 @@ def magnetostatic_merged(rotor, stator, shift, mu, magnets, windings=None, curre
     return result, mesh, rotor_map
 
 
-def transient_still_rotor(n_theta=96, steps=40, dt=1e-4):
+def transient_still_rotor(n_theta=96, steps=40, dt=1e-4, diagonals="uniform"):
     """T5b: SV with the rotor held at 0 and the stator side0 a solid copper conductor driven by
     e(t) = sin(2 pi 50 t), the rotor shorted; against solve_transient_eddy_current on the merged mesh.
     Returns (relative max difference of A, relative max difference of the conductor currents)."""
     from galerkin.transient_eddy_current import solve_transient_eddy_current
-    rotor, stator = sv_meshes(n_theta)
+    rotor, stator = sv_meshes(n_theta, diagonals)
     t = dt*np.arange(steps + 1)
     field = lambda tt: np.sin(2*np.pi*50*tt)      # noqa: E731
     mu = {k: v for k, v in SV_MU.items()}
@@ -480,9 +481,9 @@ def transient_still_rotor(n_theta=96, steps=40, dt=1e-4):
     return da, dc
 
 
-def rl_run(n_theta, inductance, volts=1.0, ohms=0.1, per_tau=200, taus=5):
+def rl_run(n_theta, inductance, volts=1.0, ohms=0.1, per_tau=200, taus=5, diagonals="uniform"):
     """T9: SL without remanence, rotor still, winding a voltage-driven through R."""
-    rotor, stator = sl_meshes(n_theta)
+    rotor, stator = sl_meshes(n_theta, diagonals)
     tau = inductance/ohms
     dt = tau/per_tau
     t = dt*np.arange(taus*per_tau + 1)
@@ -495,17 +496,17 @@ def rl_run(n_theta, inductance, volts=1.0, ohms=0.1, per_tau=200, taus=5):
     return {"tau": tau, "relative_errors": rows}
 
 
-def sleeve_meshes(n_theta=192):
+def sleeve_meshes(n_theta=192, diagonals="uniform"):
     s = n_theta//96
     rotor = disk_mesh([19*MM, 20*MM, 24*MM, 25*MM], [8*s, 1*s, 4*s, 2*s], n_theta,
-                      ["rotor_iron", "sleeve", "magnet", "rotor_gap"])
-    return rotor, sl_meshes(n_theta)[1]
+                      ["rotor_iron", "sleeve", "magnet", "rotor_gap"], diagonals=diagonals)
+    return rotor, sl_meshes(n_theta, diagonals)[1]
 
 
-def energy_balance(n_theta, scheme, ohms=1.0, sleeve_sigma=1e6, periods=2):
+def energy_balance(n_theta, scheme, ohms=1.0, sleeve_sigma=1e6, periods=2, diagonals="uniform"):
     """T10: SL turning at 50 pi rad/s, winding a closed through R (V = 0), a conducting iron sleeve on the rotor:
     int -T Omega dt against int R I^2 dt + int P_sleeve dt + Delta W (trapezoidal)."""
-    rotor, stator = sleeve_meshes(n_theta)
+    rotor, stator = sleeve_meshes(n_theta, diagonals)
     speed = 50*np.pi
     pitch = 2*np.pi/n_theta
     dt = pitch/speed
