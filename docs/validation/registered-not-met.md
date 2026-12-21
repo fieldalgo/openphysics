@@ -1006,10 +1006,18 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "Neither mesh converged, so the compliance difference compares two unconverged designs."
   - **Next action:** not documented
   - **Impact:** Topology optimization in 3D: minimum compliance: not established: "Q6 on 48 × 16 × 8 against 24 × 8 × 4 (r fixed); threshold: compliance ≤ 5e-2"
-- **Item** ([Limitations](../packages/galerkin/topology_optimization3d.md#limitations)): - **Convergence.** The optimality-criteria update with a fixed move limit can keep oscillating in gray regions while the compliance has settled (Q6c not met). Judge convergence on `compliance` as well.
-  - **Cause:** "The optimality-criteria update with a fixed move limit can keep oscillating in gray regions while the compliance has settled"
-  - **Next action:** "Judge convergence on `compliance` as well."
-  - **Impact:** Topology optimization in 3D: minimum compliance: not established: "Q6c not met"
+- **Item** ([Convergence and time (second registration)](../packages/galerkin/topology_optimization3d.md#convergence-and-time-second-registration)): id: R6; what: The two converged designs of R5 (r = 0.15 m); threshold: compliance ≤ 5e-2; mean cube-density difference ≤ 0.10; measured: fine/coarse − 1 = +1.02e-1; 0.062; verdict: **compliance part registered, not met**; density met
+  - **Cause:** "R6's gap remains with both meshes converged, so it is mesh dependence: at r = 0.15 m the coarse mesh has only 1.2 cells across the filter radius."
+  - **Next action:** "R7 repeats the comparison at a radius the coarse mesh resolves."
+  - **Impact:** Topology optimization in 3D: minimum compliance: not established: "The two converged designs of R5 (r = 0.15 m); threshold: compliance ≤ 5e-2"
+- **Item** ([Convergence and time (second registration)](../packages/galerkin/topology_optimization3d.md#convergence-and-time-second-registration)): id: R7; what: The same refinement at r = 0.3 m (2.4 coarse cells across r), `iteration_limit=1500`; a lab measurement; threshold: both converge; compliance ≤ 5e-2; density ≤ 0.10; measured: 24 × 8 × 4 converged at 753 (2,108.19 J); 48 × 16 × 8 not converged within 1,500 (smallest change 0.0150, last 0.0287; 2,259.75 J); fine/coarse − 1 = +7.19e-2; density 0.195; verdict: **registered, not met**
+  - **Cause:** "There the fine mesh did not converge within 1,500 updates (36.6 min), so R7 does not settle whether the gap closes with a resolved radius."
+  - **Next action:** not documented
+  - **Impact:** Topology optimization in 3D: minimum compliance: not established: "The same refinement at r = 0.3 m (2.4 coarse cells across r), `iteration_limit=1500`; a lab measurement"
+- **Item** ([Limitations](../packages/galerkin/topology_optimization3d.md#limitations)): - **Convergence.** The optimality-criteria update with a fixed move limit converges slowly: a few gray elements drift for hundreds of updates while the compliance has nearly settled (Q6c not met at 300 updates; about 480 needed). Give `iteration_limit` about 600 for 3D, and judge convergence on `compliance` as well.
+  - **Cause:** "The optimality-criteria update with a fixed move limit converges slowly: a few gray elements drift for hundreds of updates while the compliance has nearly settled"
+  - **Next action:** "Give `iteration_limit` about 600 for 3D, and judge convergence on `compliance` as well."
+  - **Impact:** Topology optimization in 3D: minimum compliance: not established: "Q6c not met at 300 updates"
 
 ### [transient_eddy_current.md](../packages/galerkin/transient_eddy_current.md)
 
