@@ -54,6 +54,7 @@ from . import security
 from .heat3d_runs import Refused as Heat3dRefused, bounded_number
 from . import geometry_api
 from . import model3d_api
+from . import magnetics2d_runs
 from . import multiphysics_api
 
 STATIC = Path(__file__).parent / "static"
@@ -1410,6 +1411,7 @@ async def transient_history(job_id: str, request: Request):
 
 geometry_api.install(app)    # the experimental geometry lab, /geometry-lab
 model3d_api.install(app)     # its experimental 3D view: /api/model3d/display and /section
+magnetics2d_runs.install(app)  # 2D transient magnetics: /api/magnetics2d/run and /runs/...
 app.mount("/static", StaticFiles(directory=STATIC), name="static")
 
 
