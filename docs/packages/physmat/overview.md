@@ -485,16 +485,18 @@ physmat.material("tungsten_vs_temperature").property("electrical_conductivity", 
 | `tungsten_electrical` | 1.894×10⁷ | Desai, Chu, James & Ho 1984, Table 5, 293 K | WebElements: 2.25 % |
 | `molybdenum_electrical` | 1.873×10⁷ | Desai, Chu, James & Ho 1984, Table 3, 293 K | WebElements: 2.95 % |
 | `brass_c26000_electrical` | 1.624×10⁷ | Copper Development Association, 28 %IACS at 20 °C | Wieland M30, 16 MS/m: 1.49 % (possibly not independent) |
+| `stainless_steel_304_electrical` | 1.395×10⁶ | Flynn, NBS Report 9869 (1968), one AISI 304 sample, 20 °C, ±0.5 % | Swiss Steel 1.4301 sheet, 20 °C: 1.80 % |
+| `ti6al4v_electrical` | 5.848×10⁵ | NASA-CR-123775 materials data handbook (1972), 20 °C | Aerospace Specification Metals sheet, temperature not stated: 4.01 % (possibly not independent) |
 
 WebElements gives no source per value, so it may share the evaluations' underlying measurements; each
 cross-check says so.
 
 **Limitations: values not entered.** Each is kept under `not_entered` in `electrical.json` with its reason:
 
-- **Source terms restrict copying (held):** the σ of stainless steel 304 and Ti-6Al-4V, and the 1 MHz ε_r
-  of 96 % alumina, aluminum nitride and fused silica. One source of each has terms of use that restrict
-  copying its content. No number from such a source is copied into physmat; only the other source's value
-  is kept.
+- **Source terms restrict copying (not used):** the 1 MHz ε_r of 96 % alumina, aluminum nitride and fused
+  silica. One source of each has terms of use that restrict copying its content. No number from such a
+  source is copied into physmat; only the other source's value is kept. For stainless steel 304 and
+  Ti-6Al-4V, producer sheets with such terms were replaced by NBS and NASA reports.
 - **No primary evaluation reached:** nickel and tin (only a web compilation).
 - **Spread beyond twice the tolerance:** SAC305 solder, 23.9 % between two producers' sheets against
   2 × 10 %.
@@ -678,8 +680,9 @@ articles, WebElements and manufacturers' data sheets; each value's `redistributi
 `thermomechanical.json` records the notice read.
 
 The electrical records quote single values (facts) with citation, page and table. The sources are the
-JPCRD evaluations of Matula (1979) and Desai and co-workers (1984), and WebElements, Copper Development
-Association and Wieland pages and sheets. Tungsten's conductivity table quotes the corrected-resistivity
+JPCRD evaluations of Matula (1979) and Desai and co-workers (1984), NBS Report 9869 (a U.S. Government work),
+NASA-CR-123775 (public use permitted, as the NASA Technical Reports Server marks it), and WebElements, Copper
+Development Association, Wieland, Swiss Steel and Aerospace Specification Metals pages and sheets. Tungsten's conductivity table quotes the corrected-resistivity
 points of Desai, Chu, James and Ho, *J. Phys. Chem. Ref. Data* **13**, 1069 (1984), Table 5, p. 1094, ©
 the U.S. Secretary of Commerce on behalf of the United States, copyright assigned to the American Institute
 of Physics and the American Chemical Society. Only the solid points of the entered range are copied, and no

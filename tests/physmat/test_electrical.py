@@ -42,7 +42,7 @@ TOLERANCE = {"M": {"electrical_conductivity": 0.05}, "A": {"electrical_conductiv
              "G": {"relative_permittivity": 0.10, "loss_tangent": 0.50}}
 UNITS = {"electrical_conductivity": "S/m", "relative_permittivity": "-", "loss_tangent": "-"}
 RECORDS = ["copper_electrical", "aluminum_electrical", "gold_electrical", "silver_electrical", "tungsten_electrical",
-           "molybdenum_electrical", "brass_c26000_electrical"]
+           "molybdenum_electrical", "brass_c26000_electrical", "stainless_steel_304_electrical", "ti6al4v_electrical"]
 
 
 def _raw(name):
@@ -116,18 +116,15 @@ def _spread(a, b):
 # (record, key) -> outcome, fixed from the stored numbers when the data were entered (the results list them)
 OUTCOME = {(name, "electrical_conductivity"): "entered" for name in RECORDS}
 
+HELD = "source terms restrict copying; not used (owner decision 2026-12-21)"
 # every attempted value that is not entered: (name, property) -> (reason, value, second value)
 NOT_ENTERED = {
-    ("fused_silica_electrical", "relative_permittivity"): ("source terms restrict copying; held for decision", None,
+    ("fused_silica_electrical", "relative_permittivity"): (HELD, None,
                                                            None),
-    ("aluminum_nitride_electrical", "relative_permittivity"): ("source terms restrict copying; held for decision",
+    ("aluminum_nitride_electrical", "relative_permittivity"): (HELD,
                                                                8.5, None),
-    ("alumina_96_electrical", "relative_permittivity"): ("source terms restrict copying; held for decision", 9.4,
+    ("alumina_96_electrical", "relative_permittivity"): (HELD, 9.4,
                                                          None),
-    ("ti6al4v_electrical", "electrical_conductivity"): ("source terms restrict copying; held for decision", None,
-                                                        float(1 / (Fraction("0.000178") / 100))),
-    ("stainless_steel_304_electrical", "electrical_conductivity"): (
-        "source terms restrict copying; held for decision", None, float(1 / (Fraction("0.73") / 10 ** 6))),
     ("nickel_electrical", "electrical_conductivity"): ("no primary evaluation reached", None,
                                                        float(1 / (Fraction("7.2") / 10 ** 8))),
     ("tin_electrical", "electrical_conductivity"): ("no primary evaluation reached", None,
@@ -230,7 +227,9 @@ PINNED = {"copper_electrical": ("1.678", Fraction(1, 10 ** 8), True),
           "gold_electrical": ("2.214", Fraction(1, 10 ** 8), True),
           "tungsten_electrical": ("5.28", Fraction(1, 10 ** 8), True),
           "molybdenum_electrical": ("5.34", Fraction(1, 10 ** 8), True),
-          "brass_c26000_electrical": ("28", Fraction(58 * 10 ** 6, 100), False)}
+          "brass_c26000_electrical": ("28", Fraction(58 * 10 ** 6, 100), False),
+          "stainless_steel_304_electrical": ("7.17", Fraction(1, 10 ** 7), True),
+          "ti6al4v_electrical": ("171", Fraction(1, 10 ** 8), True)}
 
 
 def test_n4_units_bands_and_exact_conversion():
