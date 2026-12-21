@@ -15,6 +15,11 @@ test('the exports a record offers',()=>{
  assert.deepEqual(X.exportChoices(s.electric).map(c=>c.key),['summary','msh','vtu','bundle']);
  assert.deepEqual(X.exportChoices(s.transient_heat).map(c=>c.key),['summary','time_series','msh','vtu','bundle']);
  assert.match(X.exportChoices(s.transient_heat).find(c=>c.key==='vtu').en,/ZIP/);
+ // a record whose values keep a heat part's times but whose field keeps one map exports one VTU
+ const oneMap={...s.electric,result:'cad-structural-v2',values:{...s.electric.values,heat:{times_s:[0,1,2]}}};
+ assert.equal(X.hasTimeSeries(oneMap),true);
+ assert.equal(X.exportChoices(oneMap).find(c=>c.key==='vtu').en,'Results (VTU)');
+ assert.deepEqual(X.exportRequest('vtu',oneMap),['/api/model3d/cad/export/vtu',{record:oneMap,time_index:-1}]);
  assert.deepEqual(X.exportChoices({...s.electric,maps:'not kept'}).map(c=>c.key),['summary','bundle']);
 });
 
@@ -34,8 +39,13 @@ test('server exports: route, body, file name, refusal',async()=>{
  const m=await X.exportRecord('msh',s.electric,{fetchImpl:ok});
  assert.equal(m.name,'Busbar-study8.msh');
  assert.deepEqual(calls[0],['/api/model3d/cad/export/msh',{record:s.electric}]);
+ // a record with saved maps leaves time_index out (its ZIP; -1 is refused there); one without keeps -1
  await X.exportRecord('vtu',s.transient_heat,{fetchImpl:ok});
- assert.deepEqual(calls[1],['/api/model3d/cad/export/vtu',{record:s.transient_heat,time_index:-1}]);
+ assert.deepEqual(calls[1],['/api/model3d/cad/export/vtu',{record:s.transient_heat}]);
+ await X.exportRecord('vtu',s.joule,{fetchImpl:ok});
+ assert.deepEqual(calls[2],['/api/model3d/cad/export/vtu',{record:s.joule}]);
+ await X.exportRecord('vtu',s.electric,{fetchImpl:ok});
+ assert.deepEqual(calls[3],['/api/model3d/cad/export/vtu',{record:s.electric,time_index:-1}]);
  const noName=async()=>({ok:true,status:200,headers:{get:()=>null},blob:async()=>new Blob([])});
  assert.match((await X.exportRecord('vtu',s.transient_heat,{fetchImpl:noName})).name,/\.zip$/,'a time series comes as a ZIP');
  assert.match((await X.exportRecord('bundle',s.electric,{fetchImpl:noName})).name,/\.zip$/);
