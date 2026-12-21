@@ -19,6 +19,19 @@ inside the air gap. Each mesh must have exactly N nodes on that circle, at the a
 into slots, coil sides or magnet poles, rename regions per element by angle (build a new `Mesh` with the same nodes
 and triangles).
 
+Build both meshes with `diagonals="alternating"` (an even `n_theta`) for torque. The default split cuts every
+quadrilateral along the same diagonal, and the Arkkio torque then carries an offset tied to that orientation (see
+[Validation](#validation)). The alternating split uses the same nodes, boundaries and regions:
+
+```python
+from galerkin.mesh import disk_mesh, layered_annulus_mesh
+
+rotor = disk_mesh([20e-3, 24e-3, 25e-3], [8, 4, 2], 192, ["rotor_iron", "magnet", "rotor_gap"],
+                  diagonals="alternating")
+stator = layered_annulus_mesh(25e-3, [26e-3, 30e-3, 40e-3], [2, 4, 5], 192, ["stator_gap", "band", "yoke"],
+                              diagonals="alternating")
+```
+
 - **Locked step.** The rotor angle must be an integer multiple k of the pitch `2 pi / N` (to 1e-8 of a pitch). Rotor
   node j on the circle is then stator node `(j + k) mod N`, so the coupled mesh is conforming at every allowed angle
   and nothing is interpolated. Angles between pitches are refused in this release.
@@ -179,8 +192,24 @@ middle of the gap (24.5–25.5 mm: 0.057 and 0.014 N m at N = 384 and 768).
 - **Co-energy derivative.** The co-energy derivative has no such offset: its mean over a cogging period is exactly
   zero, and it is 1.1e-3 of `T_max` from the closed form on SL.
 
-A torque that does not depend on the mesh orientation (meshes with alternating diagonals, or a torque from the
-co-energy) is the next step; it is not in this release.
+**Alternating-diagonal meshes remove the offset.** With `diagonals="alternating"` each quadrilateral takes the other
+diagonal when its ring and sector indices have an odd sum. The mesh is then mapped onto itself by the reflection about
+every node line, and the orientation offset cancels. The same cases and gates were re-judged with both meshes built
+this way (registered before the code; `tests/galerkin/test_rotating_machine_alternating.py`). The uniform-mesh
+verdicts above stand as recorded.
+
+| Id | Gate (unchanged) | Measured on alternating meshes |
+|---|---|---|
+| T2 | max error / `T_max` ≤ 5e-3 at N = 192; error falls ≥ 3 times 192 → 384 | 4.65e-3, **1.17e-3**, 2.92e-4 (N = 96, 192, 384); ratio 4.00: met |
+| T3 | (a) SL ≤ 1e-2 of `T_max`; CG ≤ 3e-2 of the peak at N = 384, smaller at 384 than at 192. (b) ≤ 1e-2 | (a) SL 2.6e-4; CG 7.9e-2 (192), 8.4e-3 (384): met. (b) 8.7e-5: met |
+| T8 | (a) ≤ 1e-8; (b), (c) ≤ 2e-2 of the peak; (d) the 384 → 768 change is smaller than the 192 → 384 change | (a) 3.2e-13, (b) 3.1e-13, (c) 2.3e-14 at N = 384: met. (d) 0.040 then 0.0094: met (peaks 0.322, 0.283, 0.273 N m) |
+| T10 | ≤ 1e-2 (BDF2) | −2.3e-3: met (backward Euler −7.3e-4) |
+| T1, T4–T7, T9 | as above | all met: T1 7.1e-4 at N = 192 (order 2.00); T4 λ 3.7e-4, e 1.1e-3; T5 (a) 1.1e-12, (b) 2.5e-15 and 6.1e-15; T6 1.0e-3 and 1.1e-3; T7 BDF2 2.34 and 1.93, BE 0.96 and 1.02; T9 6.1e-6, 3.3e-7, 1.6e-7 |
+
+Two new checks were registered with these. N1 compares Arkkio with the co-energy's central difference over one CG
+cogging period, pointwise, against the co-energy peak; its gate (≤ 1e-2 at N = 384, and smaller than at 192) was set
+after a probe. Measured: 5.6e-2 at N = 192 and 4.3e-3 at N = 384, met. N2 checks that the alternating meshes are mirror-invariant and the uniform ones are
+not: met. The default meshes are unchanged, byte for byte (`tests/galerkin/test_polar_mesh_defaults.py`).
 
 The tests assert the met clauses only; the assertions of the unmet ones are kept outside the test suite.
 
@@ -195,8 +224,10 @@ The tests assert the met clauses only; the assertions of the unmet ones are kept
 ## Limits
 
 - **Angles.** Whole pitches only (locked step); no interpolation (mortar or moving band) between pitches.
-- **Torque accuracy.** The Arkkio torque has the mesh-orientation offset described above. Refine the mesh, put the
-  band in the middle of the gap, or use the co-energy difference of the static sweep for cogging values.
+- **Torque accuracy.** On the default (uniform) meshes the Arkkio torque has the mesh-orientation offset described
+  above; build both meshes with `diagonals="alternating"`. The exact cancellation needs a machine that is itself
+  symmetric about a node line; for a skewed or asymmetric design the alternating split removes the mesh's chirality,
+  but no exact cancellation is claimed.
 - **Not modelled.** Nonlinear iron, mechanical dynamics (the angle is prescribed), skew, end effects, external
   circuits beyond one resistance per winding, P2 elements and axisymmetric machines.
 - **Not validated against outside tools.** No commercial or third-party machine tool has been compared. The
