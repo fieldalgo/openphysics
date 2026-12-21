@@ -3189,6 +3189,7 @@
   "returned_mode_count": "returned_mode_count",
   "rms_roughness": "rms_roughness",
   "rotation": "rotation",
+  "rotor_angle": "rotor_angle",
   "saturation_flux_density": "saturation_flux_density",
   "scattering_parameter": "scattering_parameter",
   "search_mode_count": "search_mode_count",
