@@ -4,13 +4,14 @@
 
 [Documentation home](../../README.md) · [Experimental workspace](workspace.md#dimensioned-cad-documents) · [Version 10](cad_document_v10.md) · [Version 6](cad_document_v6.md) · [Version 12](cad_document_v12.md)
 
-**Status: planned contract (draft for review).** This page is the contract for the second part of the
-sixth stage of Studio CAD (6b): static linear elasticity on every model that version 10 can build, and
-the one-way coupling of a heat solve's temperature into it (thermal stress), with the materials, face
-selections, meshes, studies and run jobs of version 10. Studio and the CAD worker do not read or write
-version 11 yet. The tracks of section 13 implement it, and the acceptance cases are registered apart
-from them. A later change may amend this page. The amending change must edit this page, its Korean
-counterpart and the affected tests together.
+**Status: contract, implemented.** This page is the contract for the second part of the sixth stage of
+Studio CAD (6b): static linear elasticity on every model that version 10 can build, and the one-way
+coupling of a heat solve's temperature into it (thermal stress), with the materials, face selections,
+meshes, studies and run jobs of version 10. Studio and the CAD worker read and validate version 11 and
+upgrade it to the current version. Of the 22 cases registered for it in the
+[structure acceptance corpus](cad_structure_acceptance.md), 21 are wired and run; RF8 stays registered
+until the rounding floor of section 14 is decided. A later change may amend this page. The amending change must edit this page, its Korean counterpart
+and the affected tests together.
 
 Version 11 extends [version 10](cad_document_v10.md). Where this page does not restate a rule, the
 version 10 section applies unchanged, and through it versions 9 to 4. Version 11 adds:

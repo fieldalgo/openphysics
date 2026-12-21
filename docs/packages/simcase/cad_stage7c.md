@@ -4,12 +4,12 @@
 
 [Documentation home](../../README.md) · [Experimental workspace](workspace.md#dimensioned-cad-documents) · [Version 14](cad_document_v14.md) · [Version 13](cad_document_v13.md) · [CAD support](cad_support.md)
 
-**Status: planned contract (draft for review).** This page is the contract for stage 7c of Studio CAD.
-It has two parts, which the user chose from the stage 7 list: what happens to the contacts of an
-assembly when a part is replaced or a STEP file is imported again (section 1), and a published statement
-of the scale and accuracy the CAD studies support (section 2). Partial recomputation and field transfer
-between meshes are not in this stage. 7c lands after stage 7b (contract version 14). The tracks of
-section 4 implement it; the acceptance cases are registered apart from them. A later change may amend
+**Status: contract, implemented.** This page is the contract for stage 7c of Studio CAD. It has two
+parts, which the user chose from the stage 7 list: what happens to the contacts of an assembly when a
+part is replaced or a STEP file is imported again (section 1), and a published statement of the scale
+and accuracy the CAD studies support (section 2). Both are implemented: the cases RC1 to RC11 of
+section 1.7 run, and the [support page](cad_support.md) is generated and checked as section 2 says.
+Partial recomputation and field transfer between meshes are not in this stage. A later change may amend
 this page; the amending change edits this page, its Korean counterpart and the affected tests together.
 
 **No new document version.** Neither part changes the document's grammar: an interface is still
