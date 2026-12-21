@@ -94,6 +94,10 @@
 //    thermal strain lies above 0 and below the integral of α from 300 to 400 K, (1.14e-5 + 1.22e-5) / 2 x 100 =
 //    1.18e-3, the strain of a tetrahedron at 400 K.
 // L  the Korean page: a refusal shown with cadText reads its Korean from data-cad-ko.
+// WR the CAD wrap-up checks (2026-12-21): a CAD card opened from the Library replaces the opening "Choose a
+//    model to begin" in Messages; the conditions list names electric and structural kinds with their values
+//    (in English and Korean); a study run in the steady heat list cannot be recomputed there, which had
+//    replaced its record with a steady heat one, while a steady run still can.
 // Writes report.json and screenshots; exits non-zero when a check fails.
 import {createRequire} from 'node:module';
 import {mkdir, readFile, writeFile} from 'node:fs/promises';
@@ -1353,6 +1357,72 @@ try {
       && Number(strain[1]) > 0 && Number(strain[2]) > Number(strain[1]) && Number(strain[2]) < 1.18e-3
       && ts.time === 't = 4 s (5 of 5)' && ts.moved === 't = 0 s (1 of 5)' && ts.canvas === 1 && /^Blue .* — Red .* MPa$/.test(ts.legend),
       {...ts, expected: {strain_max_below: (1.14e-5 + 1.22e-5) / 2 * 100}});
+  }
+
+  // ---- WR: CAD wrap-up (card notice, condition legends, recompute of a study run) ----
+  {
+    const result = {};
+    for (const lang of ['en', 'ko']) {
+      const tab = await browser.newPage({viewport: {width: 1440, height: 900}});
+      tab.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
+      tab.on('pageerror', e => errors.push(String(e)));
+      await tab.goto(base + `/workspace?card=cad-blank&fresh=1&lang=${lang}`);
+      await tab.waitForSelector('#cad-face-sketch', {timeout: 30000}).catch(() => {});
+      await tab.waitForTimeout(1500);
+      result[`notice_${lang}`] = await tab.evaluate(() => document.getElementById('file-status').textContent);
+      await tab.close();
+    }
+    const tab = await browser.newPage({viewport: {width: 1440, height: 900}});
+    tab.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
+    tab.on('pageerror', e => errors.push(String(e)));
+    await tab.goto(base + '/workspace?fresh=1&lang=en'); await tab.waitForTimeout(1000);
+    const k = (id, kind, f) => ({id, kind, ...f});
+    const side = s => `body3/extrude2/sketch1/side/${s}`;
+    const bar = {format: 'openphysics-cad', version: 15, name: 'Bar', unit: 'mm', next_id: 100, files: [], workplanes: [],
+      commands: [{op: 'sketch', id: 'sketch1', plane: 'XY', points: [{id: 'a', xy: [0, 0]}, {id: 'b', xy: [20, 0]}, {id: 'c', xy: [20, 10]}, {id: 'd', xy: [0, 10]}],
+        lines: [{id: 'bottom', start: 'a', end: 'b'}, {id: 'right', start: 'b', end: 'c'}, {id: 'top', start: 'c', end: 'd'}, {id: 'left', start: 'd', end: 'a'}], arcs: [], circles: [],
+        constraints: [k('origin', 'origin', {point: 'a'}), k('h1', 'horizontal', {line: 'bottom'}), k('v1', 'vertical', {line: 'right'}), k('h2', 'horizontal', {line: 'top'}),
+          k('v2', 'vertical', {line: 'left'}), k('width', 'length', {line: 'bottom', value: 20}), k('height', 'length', {line: 'right', value: 10})]},
+        {op: 'extrude', id: 'extrude2', sketch: 'sketch1', body: 'body3', operation: 'new', depth: 5, flip: false}],
+      materials: [{id: 'mat90', name: 'Bar', thermal_conductivity: 50, electrical_conductivity: 1e6, young_modulus: 2e11, poisson_ratio: 0.3}],
+      bodies: [{body: 'body3', material: 'mat90'}], interfaces: [],
+      conditions: [{id: 'bc91', kind: 'fixed_temperature', kelvin: 320, faces: [side('left')], unresolved: []},
+        {id: 'bc92', kind: 'fixed_temperature', kelvin: 300, faces: [side('right')], unresolved: []},
+        {id: 'bc93', kind: 'potential', volts: 0.1, faces: [side('left')], unresolved: []},
+        {id: 'bc94', kind: 'potential', volts: -0.1, faces: [side('right')], unresolved: []},
+        {id: 'bc95', kind: 'fixed', faces: [side('left')], unresolved: []},
+        {id: 'bc96', kind: 'force', fx: 1000, fy: 0, fz: -5, faces: [side('right')], unresolved: []}],
+      studies: [{id: 'study97', name: 'Resistance', kind: 'electric'}]};
+    await tab.setInputFiles('#session-file', {name: 'bar.json', mimeType: 'application/json',
+      buffer: Buffer.from(JSON.stringify({format: 'openphysics-studio-session', version: 1, application: 'model3d', document: bar}))});
+    const opened = await tab.waitForSelector('#cad-study-run-button', {timeout: 60000}).then(() => true).catch(() => false);
+    const legends = () => tab.evaluate(() => [...document.querySelectorAll('fieldset[data-condition] > legend')].map(l => l.textContent));
+    result.legends_en = await legends();
+    // a steady run, then the electric study run
+    await tab.click('#cad-heat-run'); await tab.waitForFunction(() => document.querySelectorAll('[data-cad-heat-result]').length >= 1, null, {timeout: 120000}).catch(() => {});
+    await tab.click('#cad-study-run-button');
+    await tab.waitForFunction(() => document.querySelectorAll('[data-cad-heat-result]').length >= 2, null, {timeout: 120000}).catch(() => {});
+    const recompute = () => tab.evaluate(() => [...document.querySelectorAll('[data-cad-heat-result]')].map(a => {
+      const b = [...a.querySelectorAll('button')].find(x => /Recompute saved inputs|저장 입력으로 재계산/.test(x.textContent));
+      return {study: a.dataset.study ?? null, disabled: b?.disabled ?? null, title: b?.title ?? ''};
+    }));
+    result.recompute = await recompute();
+    // a click on the study run's button changes nothing
+    const before = await tab.evaluate(() => [...document.querySelectorAll('[data-cad-heat-result]')].map(a => a.innerText));
+    await tab.evaluate(() => [...document.querySelectorAll('[data-cad-heat-result][data-study] button')].find(x => /Recompute/.test(x.textContent))?.click());
+    await tab.waitForTimeout(3000);
+    result.unchanged = JSON.stringify(before) === JSON.stringify(await tab.evaluate(() => [...document.querySelectorAll('[data-cad-heat-result]')].map(a => a.innerText)));
+    await tab.selectOption('#cad-language', 'ko'); await tab.waitForTimeout(1500);
+    result.legends_ko = await legends();
+    await tab.screenshot({path: join(out, 'wr-wrap.png')});
+    await tab.close();
+    const steady = result.recompute.find(r => !r.study), study = result.recompute.find(r => r.study);
+    check('WR CAD wrap-up: a CAD card replaces the opening notice; electric and structural conditions named with their values; a study run is not recomputed as steady heat',
+      /^Blank CAD sketch added to this project/.test(result.notice_en) && /^빈 CAD 스케치 모델을 프로젝트에 추가했습니다/.test(result.notice_ko)
+      && opened && result.legends_en.includes('bc93 · potential · 0.1 V') && result.legends_en.includes('bc94 · potential · −0.1 V')
+      && result.legends_en.includes('bc95 · fixed support') && result.legends_en.includes('bc96 · force · (1000, 0, −5) N')
+      && result.legends_ko.includes('bc93 · 전위 · 0.1 V') && result.legends_ko.includes('bc95 · 고정 지지') && result.legends_ko.includes('bc96 · 힘 · (1000, 0, −5) N')
+      && steady?.disabled === false && study?.disabled === true && /Studies/.test(study?.title ?? '') && result.unchanged, result);
   }
 
   // ---- L: Korean from data-cad-ko ----
