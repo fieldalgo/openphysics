@@ -98,6 +98,10 @@
 //    model to begin" in Messages; the conditions list names electric and structural kinds with their values
 //    (in English and Korean); a study run in the steady heat list cannot be recomputed there, which had
 //    replaced its record with a steady heat one, while a steady run still can.
+// WG WebGL contexts of the results maps: with a structural and a thermo-structural run whose maps are shown, 24
+//    face clicks and 12 language changes (each a full render) create at most 8 WebGL contexts in all, and the
+//    main 3D view (cad-canvas) keeps its context and still draws; each render used to make new map viewers
+//    until the browser dropped the oldest context, the main view's.
 // Writes report.json and screenshots; exits non-zero when a check fails.
 import {createRequire} from 'node:module';
 import {mkdir, readFile, writeFile} from 'node:fs/promises';
@@ -1423,6 +1427,76 @@ try {
       && result.legends_en.includes('bc95 · fixed support') && result.legends_en.includes('bc96 · force · (1000, 0, −5) N')
       && result.legends_ko.includes('bc93 · 전위 · 0.1 V') && result.legends_ko.includes('bc95 · 고정 지지') && result.legends_ko.includes('bc96 · 힘 · (1000, 0, −5) N')
       && steady?.disabled === false && study?.disabled === true && /Studies/.test(study?.title ?? '') && result.unchanged, result);
+  }
+
+  // ---- WG: the results maps keep their WebGL contexts across renders ----
+  {
+    const tab = await browser.newPage({viewport: {width: 1440, height: 900}});
+    tab.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
+    tab.on('pageerror', e => errors.push(String(e)));
+    // count every WebGL context the page creates, before any page script runs
+    await tab.addInitScript(() => {
+      window.__glMade = 0; const get = HTMLCanvasElement.prototype.getContext;
+      HTMLCanvasElement.prototype.getContext = function (type, ...rest) {
+        const had = this.__gl; const context = get.call(this, type, ...rest);
+        if (context && /webgl/.test(type) && !had) { this.__gl = true; window.__glMade++; }
+        return context;
+      };
+    });
+    await tab.goto(base + '/workspace?fresh=1&lang=en'); await tab.waitForTimeout(1000);
+    const k = (id, kind, f) => ({id, kind, ...f});
+    const side = s => `body3/extrude2/sketch1/side/${s}`;
+    const bar = {format: 'openphysics-cad', version: 15, name: 'Bar', unit: 'mm', next_id: 100, files: [], workplanes: [],
+      commands: [{op: 'sketch', id: 'sketch1', plane: 'XY', points: [{id: 'a', xy: [0, 0]}, {id: 'b', xy: [20, 0]}, {id: 'c', xy: [20, 10]}, {id: 'd', xy: [0, 10]}],
+        lines: [{id: 'bottom', start: 'a', end: 'b'}, {id: 'right', start: 'b', end: 'c'}, {id: 'top', start: 'c', end: 'd'}, {id: 'left', start: 'd', end: 'a'}], arcs: [], circles: [],
+        constraints: [k('origin', 'origin', {point: 'a'}), k('h1', 'horizontal', {line: 'bottom'}), k('v1', 'vertical', {line: 'right'}), k('h2', 'horizontal', {line: 'top'}),
+          k('v2', 'vertical', {line: 'left'}), k('width', 'length', {line: 'bottom', value: 20}), k('height', 'length', {line: 'right', value: 10})]},
+        {op: 'extrude', id: 'extrude2', sketch: 'sketch1', body: 'body3', operation: 'new', depth: 5, flip: false}],
+      materials: [{id: 'mat90', name: 'Steel', thermal_conductivity: 50, density: 7800, specific_heat: 500, young_modulus: 2e11, poisson_ratio: 0.3, thermal_expansion: 1.2e-5}],
+      bodies: [{body: 'body3', material: 'mat90'}], interfaces: [],
+      conditions: [{id: 'bc91', kind: 'fixed_temperature', kelvin: 320, faces: [side('left')], unresolved: []},
+        {id: 'bc92', kind: 'fixed_temperature', kelvin: 300, faces: [side('right')], unresolved: []},
+        {id: 'bc95', kind: 'fixed', faces: [side('left')], unresolved: []},
+        {id: 'bc96', kind: 'force', fx: 1000, fy: 0, fz: 0, faces: [side('right')], unresolved: []}],
+      studies: [{id: 'study97', name: 'Load', kind: 'structural'},
+        {id: 'study98', name: 'Warm', kind: 'transient_heat', initial_kelvin: 300, time: {end_s: 2, steps: 2}},
+        {id: 'study99', name: 'Warm load', kind: 'thermo_structural', heat: 'study98', reference_kelvin: 300}]};
+    await tab.setInputFiles('#session-file', {name: 'bar.json', mimeType: 'application/json',
+      buffer: Buffer.from(JSON.stringify({format: 'openphysics-studio-session', version: 1, application: 'model3d', document: bar}))});
+    const opened = await tab.waitForSelector('#cad-study-run-button', {timeout: 60000}).then(() => true).catch(() => false);
+    for (const [id, n] of [['study97', 1], ['study99', 2]]) {
+      await tab.waitForSelector(`#cad-study-list button[data-study="${id}"]`, {timeout: 60000}).catch(() => {});
+      await tab.click(`#cad-study-list button[data-study="${id}"]`).catch(() => {}); await tab.waitForTimeout(500);
+      await tab.click('#cad-study-run-button').catch(() => {});
+      await tab.waitForFunction(m => document.querySelectorAll('[data-cad-heat-result]').length >= m, n, {timeout: 300000}).catch(() => {});
+    }
+    // open the runs so that their structure maps are drawn
+    const openRuns = () => tab.evaluate(() => { for (const m of document.querySelectorAll('.cad-structure-map')) for (let d = m.closest('details'); d; d = d.parentElement.closest('details')) d.open = true; });
+    await openRuns();
+    await tab.waitForTimeout(1500);
+    const state = () => tab.evaluate(() => {
+      const c = document.getElementById('cad-canvas'), g = c && (c.getContext('webgl2') || c.getContext('webgl'));
+      return {made: window.__glMade, maps: document.querySelectorAll('canvas.cad-structure-map-canvas').length, mainLost: !g || g.isContextLost()};
+    });
+    const before = await state();
+    for (let i = 0; i < 24; i++) {
+      await tab.click('#cad-face-list button >> nth=0'); await tab.waitForTimeout(150);
+      if (i % 2 === 1) { await tab.selectOption('#cad-language', i % 4 === 1 ? 'ko' : 'en'); await tab.waitForTimeout(800); }
+    }
+    await tab.selectOption('#cad-language', 'en'); await tab.waitForTimeout(800);
+    // a render opens only the newest run again; open the other one so that both maps are drawn once more
+    await openRuns(); await tab.waitForTimeout(800);
+    const after = await state();
+    // the main view still draws: a turn of the view changes its pixels
+    const main = tab.locator('#cad-canvas');
+    const pixels = async () => (await main.screenshot()).toString('base64');
+    const p0 = await pixels();
+    await tab.selectOption('#cad-view', {index: 1}).catch(() => {}); await tab.waitForTimeout(800);
+    const drawn = p0 !== await pixels();
+    await tab.screenshot({path: join(out, 'wg-contexts.png')});
+    await tab.close();
+    check('WG results maps keep their WebGL contexts: 24 face clicks and 12 language changes with two structural maps shown, at most 8 contexts, the main 3D view alive and drawing',
+      opened && before.maps === 2 && after.maps === 2 && after.made <= 8 && !after.mainLost && drawn, {before, after, drawn});
   }
 
   // ---- L: Korean from data-cad-ko ----
