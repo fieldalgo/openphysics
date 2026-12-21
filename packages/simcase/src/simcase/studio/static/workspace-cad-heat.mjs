@@ -115,6 +115,8 @@ export function createCadHeatControls(){
   async function solve(replace=null){
    if(busy||drafts.size||isChecking())return;
    const old=replace===null?null:records[replace];
+   // only a steady heat record is recomputed here (a study run's record is not a steady heat one)
+   if(old&&isStudyRecord(old))return;
    if(!old&&records.length>=MAX_RUNS){
     error=word('Run history is full. Recompute a saved run.','결과 이력이 가득 찼습니다. 저장된 결과를 재계산하세요.');ctx.render();return;
    }
@@ -204,7 +206,11 @@ export function createCadHeatControls(){
    // a study record's maps open in the Results panel (time slider, potential), not here
    map.type='button';map.disabled=r.maps!=='kept'||isStudyRecord(r);map.onclick=()=>{shown=shown===i?null:i;ctx.render();};
    const again=element('button',word('Recompute saved inputs','저장 입력으로 재계산'));
-   again.type='button';again.disabled=busy;again.onclick=()=>{
+   // a study run is not recomputed by the steady heat route: that replaced its record with a steady heat one.
+   // It is run again from Studies (or with Run again with nothing reused in Results)
+   again.type='button';again.disabled=busy||isStudyRecord(r);
+   if(isStudyRecord(r))again.title=word('A study run is run again from Studies.','스터디 실행은 스터디에서 다시 실행합니다.');
+   again.onclick=()=>{if(isStudyRecord(r))return;
     if(drafts.size){error=word('Apply or discard the CAD edit first.','CAD 편집을 적용하거나 취소하세요.');ctx.render();return;}solve(i);
    };
    article.append(map,again);section.append(article);
