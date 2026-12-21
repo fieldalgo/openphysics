@@ -1226,7 +1226,7 @@
 
 ### [acceptance.md](../packages/meshloom/acceptance.md)
 
-- **항목** ([meshloom 수용 기록](../packages/meshloom/acceptance.md#meshloom-수용-기록)): ID: V14; 판정: benchmark; 상태: `failed`; 근거: 등급 1M 정육면체, 사면체 1,005,617개, 새 프로세스 5회, 스레드 하나: peak RSS 0.81 GiB(≤ 1 GiB 지킴), 중앙값 109.7 s라서 ≤ 60 s 한도는 미충족입니다. 원인: 시간의 대부분이 개선 단계(flip과 smoothing)에 있습니다. 다음 조치: 계획한 것 없음, 한도는 그대로입니다. Gmsh 대비 시간 비율(i)은 이 커밋에서 재지 않았습니다
+- **항목** ([meshloom 버전 1(다각형·builder 입력)](../packages/meshloom/acceptance.md#meshloom-버전-1다각형builder-입력)): ID: V14; 판정: benchmark; 상태: `failed`; 근거: 등급 1M 정육면체, 사면체 1,005,617개, 새 프로세스 5회, 스레드 하나: peak RSS 0.81 GiB(≤ 1 GiB 지킴), 중앙값 109.7 s라서 ≤ 60 s 한도는 미충족입니다. 원인: 시간의 대부분이 개선 단계(flip과 smoothing)에 있습니다. 다음 조치: 계획한 것 없음, 한도는 그대로입니다. Gmsh 대비 시간 비율(i)은 이 커밋에서 재지 않았습니다
   - **원인:** "시간의 대부분이 개선 단계(flip과 smoothing)에 있습니다"
   - **다음 조치:** "계획한 것 없음, 한도는 그대로입니다"
   - **영향:** meshloom 수용 기록: 확립되지 않음: "중앙값 109.7 s라서 ≤ 60 s 한도는 미충족입니다"

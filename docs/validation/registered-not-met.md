@@ -1145,7 +1145,7 @@ workflow and fails when this page and the documentation disagree in either direc
 
 ### [acceptance.md](../packages/meshloom/acceptance.md)
 
-- **Item** ([meshloom acceptance record](../packages/meshloom/acceptance.md#meshloom-acceptance-record)): ID: V14; Gate: benchmark; Status: `failed`; Evidence: graded 1M cube, 1,005,617 tetrahedra, 5 fresh processes, one thread: peak RSS 0.81 GiB (≤ 1 GiB holds); median 109.7 s, so the ≤ 60 s bound is not met. Cause: most of the time is in the improvement passes (flips and smoothing). Next action: none planned; the bound stays. The time ratios to Gmsh, part (i), were not measured on this commit
+- **Item** ([meshloom version 1 (polyhedral and builder inputs)](../packages/meshloom/acceptance.md#meshloom-version-1-polyhedral-and-builder-inputs)): ID: V14; Gate: benchmark; Status: `failed`; Evidence: graded 1M cube, 1,005,617 tetrahedra, 5 fresh processes, one thread: peak RSS 0.81 GiB (≤ 1 GiB holds); median 109.7 s, so the ≤ 60 s bound is not met. Cause: most of the time is in the improvement passes (flips and smoothing). Next action: none planned; the bound stays. The time ratios to Gmsh, part (i), were not measured on this commit
   - **Cause:** "most of the time is in the improvement passes (flips and smoothing)"
   - **Next action:** "none planned; the bound stays"
   - **Impact:** meshloom acceptance record: not established: "median 109.7 s, so the ≤ 60 s bound is not met"
