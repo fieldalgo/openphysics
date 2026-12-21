@@ -356,6 +356,14 @@ _BUILTIN_MANIFEST = {
     # 3D magnetostatics and eddy currents: the permeability of every tetrahedron (the secant one in B-H media)
     "em_magnetic3d": {"field": "electromagnetics", "engine": "galerkin", "process": "in_process",
                       "ports": [_out("relative_permeability", "relative_permeability", "1", "element")]},
+    # 3D topology optimization: the filtered density of every tetrahedron and the final design's displacement
+    "topology3d": {"field": "structure", "engine": "galerkin", "process": "in_process",
+                   "ports": [_out("filtered_density", "filtered_density", "1", "element"),
+                             _out("displacement", "displacement", "m", "node")]},
+    # 2D transient eddy currents: the potential at the nodes and the flux density per triangle, at every instant
+    "em.transient_eddy2d": {"field": "electromagnetics", "engine": "galerkin", "process": "in_process",
+                            "ports": [_out("magnetic_vector_potential", "magnetic_vector_potential", "Wb/m", "node"),
+                                      _out("magnetic_flux_density", "magnetic_flux_density", "T", "element")]},
     "em.modes2d": {"field": "electromagnetics", "engine": "galerkin", "process": "in_process",
                    "ports": [_out("effective_index", "effective_index", "1", "scalar"),
                              {"name": "temperature", "direction": "input", "quantity": "temperature", "unit": "K",
