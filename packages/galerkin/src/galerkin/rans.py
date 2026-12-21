@@ -2,8 +2,9 @@
 # SPDX-License-Identifier: Apache-2.0
 """2D steady incompressible RANS flow with the Spalart–Allmaras one-equation model (SA-neg, noft2).
 
-Experimental: the turbulent flat-plate case has no valid converged solution yet (on the second mesh the solution
-shows reversed near-wall flow); use for verification and method development only.
+Experimental: the turbulent flat plate converges on its validation meshes, but its skin friction is not yet
+grid-converged within the registered 2 % and no separated flow has been validated; use for verification and method
+development only.
 
 Solves, per metre of depth, on straight-sided triangles in metres:
 
@@ -17,9 +18,14 @@ S-tilde limiting of Allmaras, Johnson and Spalart (ICCFD7-1902, 2012); the const
 The flow is fully turbulent; there is no transition model.
 
 Discretization: Galerkin with SUPG on the momentum and nt equations; the strong residuals include the P2 second
-derivatives, so the stabilization is consistent. With h_u the element length along u (2|u|/h_u = sum_a |u . grad
-lambda_a|) and h_min the smallest altitude: tau_m = [(2|u|/h_u)^2 + (4 nu_eff/h_min^2)^2]^(-1/2) for the momentum and
-tau_s = [(2|u|/h_u)^2 + (4 nu_s/h_min^2)^2 + s^2]^(-1/2) for nt, s = |d(D - P)/d nt| the reaction rate of the source.
+derivatives, so the stabilization is consistent. The SUPG parameters use the element metric
+G = p^2 sum_a grad lambda_a (x) grad lambda_a (lambda_a the barycentric coordinates, p = 2):
+tau_m = [2 u.G u + 2 nu_eff^2 G:G]^(-1/2) for the momentum and tau_s = [2 u.G u + 2 nu_s^2 G:G + s^2]^(-1/2) for nt,
+s = |d(D - P)/d nt| the reaction rate of the source. On a thin wall cell the advective part takes the length along u
+and the viscous part the wall-normal length.
+A gradient-jump penalty gamma int_e nu_eff h_perp [d_n phi][d_n psi] over the interior edges (gamma = 1, h_perp the
+mean height of the two triangles across the edge, phi = u, v, nt) damps the vertex-to-midpoint oscillation of the P2
+fields along thin wall cells; it vanishes for fields with a continuous gradient.
 The wall distance d is the exact distance to the wall edges (straight segments).
 
 Solution: Newton's method on the coupled system with pseudo-transient continuation. The element Jacobians are the
@@ -60,7 +66,8 @@ _CFL_MAX = 1e12
 _CFL_FLOOR = 1e-3
 _CFL_GROWTH = 5.0               # at most this factor per step (switched evolution relaxation)
 _REJECT = 10.0                  # a step that raises the residual by more than this is undone
-_STEP = 1e-30                   # the complex step
+_STEP = 1e-30                       # the complex step
+_CIP_GAMMA = 1.0                    # the edge-gradient-jump coefficient gamma (amendment 2)
 
 
 class RansConvergenceError(RuntimeError):
@@ -268,6 +275,9 @@ class _Problem:
         tri_nodes = nodes[self.t]
         longest = np.max(np.linalg.norm(tri_nodes - np.roll(tri_nodes, 1, axis=1), axis=2), axis=1)
         self.h_min = 2 * area / longest                                     # the smallest altitude
+        self.metric = 4.0 * np.einsum("tad,tae->tde", grad, grad)            # G = p^2 sum_a grad l_a grad l_a^T
+        self.metric_norm2 = np.einsum("tde,tde->t", self.metric, self.metric)  # G:G
+        self._interior_edges(nodes, area)
         self.area = area
         self._exterior()
         # wall distance at the quadrature points and the dofs
@@ -294,6 +304,90 @@ class _Problem:
         natural = self.natural_edges
         self.gauge = not len(natural)
         self.mean = np.bincount(self.t.ravel(), weights=np.repeat(area / 3.0, 3), minlength=self.n1)
+
+    def _interior_edges(self, nodes, area):
+        """Interior edges with their two triangles, unit normals, lengths, the mean height across them and the
+        P2 normal derivatives of both triangles' basis functions at three Gauss points of the edge."""
+        t = self.t
+        loc = [(0, 1), (1, 2), (2, 0)]
+        rows = []
+        for k, (a, b) in enumerate(loc):
+            rows.append(np.stack([np.minimum(t[:, a], t[:, b]), np.maximum(t[:, a], t[:, b]),
+                                  np.arange(len(t)), np.full(len(t), a), np.full(len(t), b)], axis=1))
+        allr = np.concatenate(rows)
+        order = np.lexsort((allr[:, 2], allr[:, 1], allr[:, 0]))
+        allr = allr[order]
+        same = np.all(allr[1:, :2] == allr[:-1, :2], axis=1)
+        first = np.flatnonzero(same)
+        A, B = allr[first], allr[first + 1]
+        self.cip_tri = np.stack([A[:, 2], B[:, 2]], axis=1)                  # (E, 2)
+        va, vb = nodes[A[:, 0]], nodes[A[:, 1]]
+        tangent = vb - va
+        length = np.linalg.norm(tangent, axis=1)
+        normal = np.stack([tangent[:, 1], -tangent[:, 0]], axis=1) / length[:, None]
+        self.cip_length, self.cip_normal = length, normal
+        self.cip_height = (area[A[:, 2]] + area[B[:, 2]]) / length           # mean of the two heights 2A/|e|
+        gs = np.array([0.5 - np.sqrt(0.15), 0.5, 0.5 + np.sqrt(0.15)])
+        self.cip_weights = np.array([5.0, 8.0, 5.0]) / 18.0
+        grad = self.lam_grad
+        dn = []
+        for side in (A, B):
+            tri = side[:, 2]
+            lam = np.zeros((len(side), 3, 3))
+            # the edge runs from the smaller to the larger global node: find their local indices in tri
+            ia = np.argmax(t[tri] == side[:, [0]], axis=1)
+            ib = np.argmax(t[tri] == side[:, [1]], axis=1)
+            lam[np.arange(len(side))[:, None], np.arange(3)[None, :], ia[:, None]] = 1.0 - gs[None, :]
+            lam[np.arange(len(side))[:, None], np.arange(3)[None, :], ib[:, None]] = gs[None, :]
+            g = grad[tri]                                                    # (E, 3, 2)
+            vert = [(4 * lam[:, :, i] - 1)[..., None] * g[:, None, i, :] for i in range(3)]
+            edge = [4 * (lam[:, :, j][..., None] * g[:, None, i, :] + lam[:, :, i][..., None] * g[:, None, j, :])
+                    for i, j in _p2.LOCAL_EDGES]
+            gb = np.stack(vert + edge, axis=2)                               # (E, 3, 6, 2)
+            dn.append(np.einsum("eqid,ed->eqi", gb, normal))
+        self.cip_dn = dn                                                     # two (E, 3, 6)
+        cells = self.space.cells
+        n1, n2 = self.n1, self.n2
+        side_dofs = [np.concatenate([cells[tri], cells[tri] + n2, cells[tri] + 2 * n2 + n1], axis=1)
+                     for tri in (A[:, 2], B[:, 2])]
+        self.cip_dofs = np.concatenate(side_dofs, axis=1)                    # (E, 36)
+        # the velocity at the Gauss points from side A (continuous across the edge)
+        lamA = np.zeros((len(A), 3, 3))
+        iaA = np.argmax(t[A[:, 2]] == A[:, [0]], axis=1)
+        ibA = np.argmax(t[A[:, 2]] == A[:, [1]], axis=1)
+        lamA[np.arange(len(A))[:, None], np.arange(3)[None, :], iaA[:, None]] = 1.0 - gs[None, :]
+        lamA[np.arange(len(A))[:, None], np.arange(3)[None, :], ibA[:, None]] = gs[None, :]
+        vert = [lamA[:, :, i] * (2 * lamA[:, :, i] - 1) for i in range(3)]
+        edge = [4 * lamA[:, :, i] * lamA[:, :, j] for i, j in _p2.LOCAL_EDGES]
+        self.cip_basis_a = np.stack(vert + edge, axis=2)                     # (E, 3, 6)
+
+    def cip_residual(self, Le):
+        """Edge residuals (E, 36) of the gradient-jump penalty gamma int_e nu_eff h_perp [d_n phi][d_n psi] over the
+        interior edges, for phi = u, v and nt; h_perp is the mean height of the two triangles across the edge and
+        nu_eff = nu + nt f_v1 (nt >= 0) on the edge. Le (E, 36): u, v, nt of both triangles."""
+        dA, dB = self.cip_dn
+        nta = np.einsum("eqi,ei->eq", self.cip_basis_a, Le[:, 12:18])
+        with np.errstate(all="ignore"):
+            chi = nta / self.nu
+            fv1 = np.where(np.real(nta) >= 0, chi ** 3 / (chi ** 3 + CV1 ** 3), 0.0)
+        nu_eff = self.nu + np.where(np.real(nta) >= 0, nta, 0.0) * fv1
+        weight = (_CIP_GAMMA * self.cip_length * self.cip_height)[:, None] * self.cip_weights[None, :] * nu_eff
+        partsA, partsB = [], []
+        for f in range(3):
+            phiA, phiB = Le[:, 6 * f:6 * f + 6], Le[:, 18 + 6 * f:18 + 6 * f + 6]
+            jump = np.einsum("eqi,ei->eq", dA, phiA) - np.einsum("eqi,ei->eq", dB, phiB)
+            partsA.append(np.einsum("eq,eq,eqi->ei", weight, jump, dA))
+            partsB.append(-np.einsum("eq,eq,eqi->ei", weight, jump, dB))
+        return np.concatenate(partsA + partsB, axis=1)
+
+    def cip_jacobian(self, Le):
+        J = np.empty((Le.shape[0], 36, 36))
+        base = Le.astype(complex)
+        for k in range(36):
+            Lc = base.copy()
+            Lc[:, k] += 1j * _STEP
+            J[:, :, k] = self.cip_residual(Lc).imag / _STEP
+        return J
 
     @staticmethod
     def _hessians(grad):
@@ -392,10 +486,9 @@ class _Problem:
         return np.concatenate([c, c + n2, self.t + 2 * n2, c + 2 * n2 + n1], axis=1)
 
     def tau(self, w, nu_eff, reaction=None):
-        """The SUPG parameter [(2|u|/h_u)^2 + (4 nu_eff/h_min^2)^2 + reaction^2]^(-1/2) at the quadrature points."""
-        proj = np.einsum("tqc,tac->tqa", w, self.lam_grad)
-        size = np.where(np.real(proj) >= 0, proj, -proj).sum(axis=2)        # 2 |u| / h_u
-        total = size ** 2 + (4 * nu_eff / self.h_min[:, None] ** 2) ** 2
+        """The SUPG parameter [2 u.G u + 2 nu_eff^2 G:G + reaction^2]^(-1/2) at the quadrature points."""
+        advective = np.einsum("tqd,tde,tqe->tq", w, self.metric, w)
+        total = 2.0 * advective + 2.0 * nu_eff ** 2 * self.metric_norm2[:, None]
         if reaction is not None:
             total = total + reaction ** 2
         return total ** -0.5
@@ -551,8 +644,9 @@ def solve_rans_spalart_allmaras_2d(mesh, *, mass_density, dynamic_viscosity, wal
                                    characteristic_velocity=None, max_steps=_MAX_STEPS):
     """Steady 2D RANS with the Spalart–Allmaras model; returns a :class:`RansSpalartAllmarasResult`.
 
-    Experimental: the turbulent flat-plate case has no valid converged solution yet (on the second mesh the
-    solution shows reversed near-wall flow); use for verification and method development only.
+    Experimental: the turbulent flat plate converges on its validation meshes, but its skin friction is not yet
+    grid-converged within the registered 2 % and no separated flow has been validated; use for verification and
+    method development only.
 
     mesh: a galerkin.mesh.Mesh in metres (straight-sided triangles). mass_density (kg/m^3) and dynamic_viscosity
     (Pa s): constant scalars > 0. wall_tags: boundary_edges tags (a tag or a sequence) with no-slip, nt = 0, from
@@ -601,6 +695,9 @@ def solve_rans_spalart_allmaras_2d(mesh, *, mass_density, dynamic_viscosity, wal
     if problem.gauge:
         flow_rows[-1] = True
     dofs = problem.dof_map()
+    edofs = problem.cip_dofs
+    rows36 = np.repeat(edofs, 36, axis=1).ravel()
+    cols36 = np.tile(edofs, (1, 36)).ravel()
     rows21 = np.repeat(dofs, 21, axis=1).ravel()
     cols21 = np.tile(dofs, (1, 21)).ravel()
     mass = problem.element_mass()
@@ -615,6 +712,10 @@ def solve_rans_spalart_allmaras_2d(mesh, *, mass_density, dynamic_viscosity, wal
         Re, mag = problem.residual(L, magnitude=True)
         R = np.bincount(dofs.ravel(), weights=Re.ravel(), minlength=size)
         scale = np.bincount(dofs.ravel(), weights=mag.ravel(), minlength=size)
+        if _CIP_GAMMA:
+            Ce = problem.cip_residual(xv[edofs])
+            R += np.bincount(edofs.ravel(), weights=Ce.ravel(), minlength=size)
+            scale += np.bincount(edofs.ravel(), weights=np.abs(Ce).ravel(), minlength=size)
         if problem.gauge:
             lam = xv[-1]
             R[prange] += lam * mean
@@ -686,6 +787,8 @@ def solve_rans_spalart_allmaras_2d(mesh, *, mass_density, dynamic_viscosity, wal
                                        f"(last residual {res:.3e})", history)
         Je = problem.jacobian(x[dofs])
         J = sp.csr_matrix((Je.ravel(), (rows21, cols21)), (size, size))
+        if _CIP_GAMMA:
+            J = J + sp.csr_matrix((problem.cip_jacobian(x[edofs]).ravel(), (rows36, cols36)), (size, size))
         if problem.gauge:
             J = J + gauge_matrix()
         dt = problem.local_dt(x, cfl)
