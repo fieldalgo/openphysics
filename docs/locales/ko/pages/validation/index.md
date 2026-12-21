@@ -54,6 +54,7 @@
 ## 메시 생성 계획
 
 - [사전 등록 검증 계획: 3D 사면체 메시 생성](../packages/meshine/validation3d.md)
+- [meshloom 수용 기록](../packages/meshloom/acceptance.md): 계획을 행마다 판정
 
 ## 과거 공동·단계별 기록
 
