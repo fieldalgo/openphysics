@@ -273,7 +273,7 @@ The CAD work closed on 2026-12-21. The limits below stay; each row names where i
 | Refinement size floor: the small-angle protection does not hold for the size test and facet–facet wedges | Under investigation (track C); the result is added here when it comes. |
 | Seed 33 meshing time | Under investigation (track C); the result is added here when it comes. |
 | MQ5b's flat boundary slivers and K2 | Under investigation (track B); the result is added here when it comes. |
-| Platform-test CAD failures on macOS and Windows (R2's first integral against finite differences, N2's display arrays) | Under investigation (track B); the result is added here when it comes. |
+| Platform-test CAD failures on macOS and Windows (the tests R2, a first integral against finite differences, and N2, recorded display arrays) | Fixed at the close: R2's recorded values were computed on Linux and differ in their last bit (1 ulp) on the other systems, so it now compares within a relative 4 × machine epsilon, far inside the reference's own accuracy (relative 1e-13). N2's display circle took its cosines and sines from each system's math library, 1 ulp apart, which changed a constrained Delaunay diagonal; it now uses a correctly rounded table, so the three systems draw the same arrays, and the recorded fingerprints and their exact comparison are unchanged. Both pass on macOS and Windows, as does a new test of the correctly rounded circle. |
 
 ## Out of scope at the close of the CAD work
 
