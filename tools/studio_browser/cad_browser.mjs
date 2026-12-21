@@ -102,6 +102,10 @@
 //    face clicks and 12 language changes (each a full render) create at most 8 WebGL contexts in all, and the
 //    main 3D view (cad-canvas) keeps its context and still draws; each render used to make new map viewers
 //    until the browser dropped the oldest context, the main view's.
+// WX VTU exports of runs with and without saved maps: a transient heat run's "Results (VTU per saved time,
+//    ZIP)" downloads a ZIP holding one fields_<k>.vtu per saved time and fields.pvd (its request leaves
+//    time_index out; -1 was refused, and the refusal saved as the file); a thermo-structural run, whose field
+//    keeps one map, offers "Results (VTU)" and downloads one VTU.
 // Writes report.json and screenshots; exits non-zero when a check fails.
 import {createRequire} from 'node:module';
 import {mkdir, readFile, writeFile} from 'node:fs/promises';
@@ -1497,6 +1501,70 @@ try {
     await tab.close();
     check('WG results maps keep their WebGL contexts: 24 face clicks and 12 language changes with two structural maps shown, at most 8 contexts, the main 3D view alive and drawing',
       opened && before.maps === 2 && after.maps === 2 && after.made <= 8 && !after.mainLost && drawn, {before, after, drawn});
+  }
+
+  // ---- WX: VTU exports of runs with and without saved maps ----
+  {
+    const tab = await browser.newPage({viewport: {width: 1440, height: 900}});
+    tab.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
+    tab.on('pageerror', e => errors.push(String(e)));
+    await tab.goto(base + '/workspace?fresh=1&lang=en'); await tab.waitForTimeout(1000);
+    const k = (id, kind, f) => ({id, kind, ...f});
+    const side = s => `body3/extrude2/sketch1/side/${s}`;
+    const bar = {format: 'openphysics-cad', version: 15, name: 'Bar', unit: 'mm', next_id: 100, files: [], workplanes: [],
+      commands: [{op: 'sketch', id: 'sketch1', plane: 'XY', points: [{id: 'a', xy: [0, 0]}, {id: 'b', xy: [20, 0]}, {id: 'c', xy: [20, 10]}, {id: 'd', xy: [0, 10]}],
+        lines: [{id: 'bottom', start: 'a', end: 'b'}, {id: 'right', start: 'b', end: 'c'}, {id: 'top', start: 'c', end: 'd'}, {id: 'left', start: 'd', end: 'a'}], arcs: [], circles: [],
+        constraints: [k('origin', 'origin', {point: 'a'}), k('h1', 'horizontal', {line: 'bottom'}), k('v1', 'vertical', {line: 'right'}), k('h2', 'horizontal', {line: 'top'}),
+          k('v2', 'vertical', {line: 'left'}), k('width', 'length', {line: 'bottom', value: 20}), k('height', 'length', {line: 'right', value: 10})]},
+        {op: 'extrude', id: 'extrude2', sketch: 'sketch1', body: 'body3', operation: 'new', depth: 5, flip: false}],
+      materials: [{id: 'mat90', name: 'Steel', thermal_conductivity: 50, density: 7800, specific_heat: 500, young_modulus: 2e11, poisson_ratio: 0.3, thermal_expansion: 1.2e-5}],
+      bodies: [{body: 'body3', material: 'mat90'}], interfaces: [],
+      conditions: [{id: 'bc91', kind: 'fixed_temperature', kelvin: 320, faces: [side('left')], unresolved: []},
+        {id: 'bc92', kind: 'fixed_temperature', kelvin: 300, faces: [side('right')], unresolved: []},
+        {id: 'bc95', kind: 'fixed', faces: [side('left')], unresolved: []}],
+      studies: [{id: 'study98', name: 'Warm', kind: 'transient_heat', initial_kelvin: 300, time: {end_s: 2, steps: 2}},
+        {id: 'study99', name: 'Warm load', kind: 'thermo_structural', heat: 'study98', reference_kelvin: 300}]};
+    await tab.setInputFiles('#session-file', {name: 'bar.json', mimeType: 'application/json',
+      buffer: Buffer.from(JSON.stringify({format: 'openphysics-studio-session', version: 1, application: 'model3d', document: bar}))});
+    const opened = await tab.waitForSelector('#cad-study-run-button', {timeout: 60000}).then(() => true).catch(() => false);
+    for (const [id, n] of [['study98', 1], ['study99', 2]]) {
+      await tab.waitForSelector(`#cad-study-list button[data-study="${id}"]`, {timeout: 60000}).catch(() => {});
+      await tab.click(`#cad-study-list button[data-study="${id}"]`).catch(() => {}); await tab.waitForTimeout(500);
+      await tab.click('#cad-study-run-button').catch(() => {});
+      await tab.waitForFunction(m => document.querySelectorAll('details[data-run]').length >= m, n, {timeout: 300000}).catch(() => {});
+    }
+    await tab.waitForTimeout(1000);
+    // the names in a ZIP's central directory
+    const zipNames = bytes => {
+      let e = bytes.length - 22; while (e >= 0 && bytes.readUInt32LE(e) !== 0x06054b50) e--;
+      if (e < 0) return null;
+      const names = []; let at = bytes.readUInt32LE(e + 16);
+      for (let i = 0; i < bytes.readUInt16LE(e + 10); i++) {
+        const n = bytes.readUInt16LE(at + 28), x = bytes.readUInt16LE(at + 30), c = bytes.readUInt16LE(at + 32);
+        names.push(bytes.subarray(at + 46, at + 46 + n).toString('utf8')); at += 46 + n + x + c;
+      }
+      return names;
+    };
+    const vtu = async i => {
+      await tab.evaluate(j => { document.querySelectorAll('details[data-run]')[j].open = true; }, i);
+      const button = tab.locator('details[data-run]').nth(i).locator('button.cad-export-go[data-export="vtu"]');
+      const label = await button.textContent().catch(() => null);
+      const [d] = await Promise.all([tab.waitForEvent('download', {timeout: 120000}).catch(() => null), button.click().catch(() => {})]);
+      await tab.waitForTimeout(500);
+      const note = await tab.locator('details[data-run]').nth(i).locator('.cad-export-note').textContent().catch(() => null);
+      if (!d) return {label, note, name: null};
+      const file = join(out, 'wx-' + i + '-' + d.suggestedFilename()); await d.saveAs(file);
+      const bytes = await readFile(file);
+      return {label, note, name: d.suggestedFilename(), zip: zipNames(bytes), head: bytes.subarray(0, 21).toString('latin1')};
+    };
+    const series = await vtu(0), single = await vtu(1);
+    await tab.close();
+    const frames = (series.zip ?? []).filter(n => /^fields_\d+\.vtu$/.test(n)).sort();
+    check('WX VTU exports: a transient heat run downloads the ZIP of its 3 saved times with fields.pvd; a thermo-structural run (one map) offers and downloads one VTU',
+      opened && series.label === 'Results (VTU per saved time, ZIP)' && series.name === 'Bar-study98.zip' && series.zip?.length === 4
+      && frames.join() === 'fields_0.vtu,fields_1.vtu,fields_2.vtu' && series.zip.includes('fields.pvd')
+      && single.label === 'Results (VTU)' && single.name === 'Bar-study99.vtu' && single.head === '<?xml version="1.0"?>',
+      {series, single});
   }
 
   // ---- L: Korean from data-cad-ko ----
