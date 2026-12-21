@@ -1141,6 +1141,15 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Next action:** "The added check confirms the first-order term `a 2 atan(w/h)/w`"
   - **Impact:** refsol.view_factors_2d — closed-form 2D view factors: not established: "the registered check "the difference from the free strips at most halves when a halves" is not met"
 
+## meshloom
+
+### [acceptance.md](../packages/meshloom/acceptance.md)
+
+- **Item** ([meshloom acceptance record](../packages/meshloom/acceptance.md#meshloom-acceptance-record)): ID: V14; Gate: benchmark; Status: `failed`; Evidence: graded 1M cube, 1,005,617 tetrahedra, 5 fresh processes, one thread: peak RSS 0.81 GiB (≤ 1 GiB holds); median 109.7 s, so the ≤ 60 s bound is not met. Cause: most of the time is in the improvement passes (flips and smoothing). Next action: none planned; the bound stays. The time ratios to Gmsh, part (i), were not measured on this commit
+  - **Cause:** "most of the time is in the improvement passes (flips and smoothing)"
+  - **Next action:** "none planned; the bound stays"
+  - **Impact:** meshloom acceptance record: not established: "median 109.7 s, so the ≤ 60 s bound is not met"
+
 ## simcase
 
 ### [cad_analysis_acceptance.md](../packages/simcase/cad_analysis_acceptance.md)
