@@ -579,6 +579,15 @@ def _acoustic_modes_3d():
                                          mode_count=2, prescribed_acoustic_pressure={"x1": 0.0})
 
 
+def _acoustic_transient_3d():
+    from galerkin.acoustics3d import solve_acoustic_transient_3d
+    from galerkin.mesh3d import box_mesh
+    return solve_acoustic_transient_3d, dict(mesh=box_mesh(1, .8, .6, 2, 2, 2), mass_density=1.2, speed_of_sound=343.,
+                                             time=[0.0, 1e-4, 2e-4], initial_acoustic_pressure=0.0,
+                                             outward_normal_velocity={"x0": 1e-3},
+                                             specific_acoustic_impedance={"x1": 411.6})
+
+
 def _vibroacoustic_box():
     import numpy as np
     from galerkin.mesh3d import Mesh3D, box_mesh
@@ -1615,6 +1624,8 @@ STRING_CASES = {"galerkin.thermal:solve_steady_heat": _steady_heat,
                 "galerkin.acoustics3d:NarrowDuct.effective_fluid": _narrow_duct_effective_fluid,
                 "galerkin.acoustics3d:solve_acoustic_modes_3d": _acoustic_modes_3d,
                 "galerkin.acoustics3d:PMLBox": _pml_box,
+                # transient 3D acoustics (2026-12-21)
+                "galerkin.acoustics3d:solve_acoustic_transient_3d": _acoustic_transient_3d,
                 "galerkin.vibroacoustics3d:solve_vibroacoustic_3d": _vibroacoustic_3d,
                 "galerkin.vibroacoustics3d:solve_vibroacoustic_modes_3d": _vibroacoustic_modes_3d,
                 "galerkin.section_convergence3d:check_section_mesh_convergence_3d": _section_convergence_3d,
