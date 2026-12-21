@@ -499,7 +499,8 @@ def _current_docs():
     docs = {f"builtin:{k}": v for k, v in EXAMPLES.items()}
     docs.update({p.name: json.loads(p.read_text(encoding="utf-8"))
                  for p in sorted((ROOT / "examples" / "simcase").glob("*.json"))})
-    return {k: v for k, v in docs.items() if "version" not in v.get("geometry", {})}
+    return {k: v for k, v in docs.items() if "version" not in v.get("geometry", {})
+            and "machine" not in v.get("geometry", {})}           # a machine block is not a flat block
 
 
 CURRENT = _current_docs()

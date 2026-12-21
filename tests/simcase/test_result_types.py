@@ -86,6 +86,9 @@ DOCUMENTS = {
     "em.transient_eddy2d": lambda: __import__("json").loads(
         (__import__("pathlib").Path(__file__).resolve().parents[2] / "examples" / "simcase"
          / "transient_eddy_busbar_pair.json").read_text(encoding="utf-8")),
+    "rotating_machine2d": lambda: __import__("json").loads(
+        (__import__("pathlib").Path(__file__).resolve().parents[2] / "examples" / "simcase"
+         / "machine_slotless_4pole.json").read_text(encoding="utf-8")),
 }
 
 
