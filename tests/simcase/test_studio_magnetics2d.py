@@ -118,9 +118,17 @@ def test_s2_s3_p_the_route_is_simcase_and_its_record_the_direct_one(client, name
     assert sha(instants) == sha(want)
 
 
-@pytest.mark.parametrize("name", ["e1", "m1", "m3"])
+def with_current():
+    """Post hoc: (m1') with 10 A in its winding, so a machine's J (turns I / area) is not zero everywhere; the
+    registered machine documents carry no winding current (open circuit, a cogging sweep)."""
+    d = copy.deepcopy(DOCUMENTS["m1"])
+    d["physics"]["machine"]["windings"]["a"]["current"] = "10 A"
+    return d
+
+
+@pytest.mark.parametrize("name", ["e1", "m1", "m3", "m1_current"])
 def test_s4_the_fields_at_the_kept_instants_are_numpy_s(client, name):
-    doc = DOCUMENTS[name]
+    doc = with_current() if name == "m1_current" else DOCUMENTS[name]
     run_id, _ = done(client, doc)
     record = client.get(f"/api/magnetics2d/runs/{run_id}/record").json()
     result = m.runs.get(run_id).result
