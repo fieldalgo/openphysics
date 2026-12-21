@@ -43,10 +43,10 @@
   "path": "tests/galerkin/reference_values/nlopt/generate_mma_references.py",
   "sha256": "478571890044bf2f047b1af70eaed0af7e45725612a6b97046af22074467aa02",
   "command": "python generate_mma_references.py OUTPUT.json --product-commit SHA",
-  "product_commit": "f92be519165a536dc265aaa22519a9bfda73fe8a",
+  "product_commit": "b06e219f36a0c61bedd4a0d28784e39d09b4282d",
   "clean": true
  },
- "generated_utc": "2026-12-21T16:08:24Z",
+ "generated_utc": "2026-12-21T21:06:01Z",
  "environment": {
   "python": "3.12.3",
   "numpy": "2.5.4",
@@ -58,7 +58,7 @@
  "cost": {
   "compile_s": null,
   "compute_s": null,
-  "wall_time_s": 441.4,
+  "wall_time_s": 454.3,
   "peak_rss_mb": null,
   "threads": null,
   "not_measured": [
