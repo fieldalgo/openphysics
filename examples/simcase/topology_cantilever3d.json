@@ -1,0 +1,35 @@
+{
+  "openphysics": "0.3",
+  "name": "Cantilever, minimum compliance with 30 % of the material",
+  "geometry": {
+    "version": 1,
+    "components": {
+      "beam": {
+        "dimension": "3d",
+        "length_unit": "m",
+        "domain": {"xmin": 0, "xmax": 3, "ymin": 0, "ymax": 1, "zmin": 0, "zmax": 0.5},
+        "background": {"material": null},
+        "features": [
+          {"name": "design", "type": "layers", "z0": 0,
+           "layers": [{"name": "solid", "thickness": 0.5, "material": "steel"}]}
+        ]
+      }
+    }
+  },
+  "materials": {
+    "steel": {"youngs_modulus": "200 GPa", "poisson_ratio": 0.3}
+  },
+  "physics": {
+    "design": {
+      "type": "mechanics.topology3d",
+      "supports": {"left": "fixed"},
+      "traction": {"right": ["0 MPa", "-1 MPa", "0 MPa"]},
+      "volume_fraction": 0.3,
+      "filter_radius": "0.15 m",
+      "iteration_limit": 100
+    }
+  },
+  "mesh": {"element_size": "0.125 m"},
+  "study": {"type": "single"},
+  "results": {"save_fields": true, "plots": false}
+}
