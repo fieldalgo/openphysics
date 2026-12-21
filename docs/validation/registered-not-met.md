@@ -975,7 +975,15 @@ workflow and fails when this page and the documentation disagree in either direc
 
 ### [threads.md](../packages/galerkin/threads.md)
 
-- **Item** ([Measured](../packages/galerkin/threads.md#measured)): The registered first run, with 65,536-tetrahedron chunks at every thread count, gave an assembly speedup of 1.37: **registered, not met**, against a gate of 1.4. The element matrices gained little there, because NumPy's 3×3 `inv` and `det` hold the global interpreter lock. Its elasticity peak at 4 threads was 1.6 GiB. Dividing the chunk among the threads afterwards (post hoc) gave the numbers above, at the same results bit for bit.
+- **Item** ([Measured](../packages/galerkin/threads.md#measured)): Two registered gates for the code with closed-form gradients are **registered, not met**:
+  - **Cause:** "The serial parts are the additions into the matrix and the merges of the pattern's keys."
+  - **Next action:** not documented
+  - **Impact:** Worker threads: not established: "Two registered gates for the code with closed-form gradients"
+- **Item** ([Measured](../packages/galerkin/threads.md#measured)): The agreement with LAPACK, at most 1e-11 relative on the jittered 3,072,000-tetrahedron box, is also **registered, not met**: it is 1.7e-11. On a 40³ box of the same kind and on the Gmsh sphere it holds.
+  - **Cause:** not documented
+  - **Next action:** not documented
+  - **Impact:** Worker threads: not established: "it is 1.7e-11"
+- **Item** ([Measured](../packages/galerkin/threads.md#measured)): There, the weak-scaling efficiencies were 0.60 and 0.33. The registered first run, with 65,536-tetrahedron chunks at every thread count, gave an assembly speedup of 1.37: **registered, not met**, against a gate of 1.4. The element matrices gained little there, because NumPy's 3×3 `inv` and `det` hold the global interpreter lock. Its elasticity peak at 4 threads was 1.6 GiB. Dividing the chunk among the threads afterwards (post hoc) gave the numbers above, at the same results bit for bit.
   - **Cause:** "The element matrices gained little there, because NumPy's 3×3 `inv` and `det` hold the global interpreter lock."
   - **Next action:** "Dividing the chunk among the threads afterwards (post hoc) gave the numbers above, at the same results bit for bit."
   - **Impact:** Worker threads: not established: "gave an assembly speedup of 1.37"

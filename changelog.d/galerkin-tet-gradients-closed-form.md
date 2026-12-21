@@ -1,0 +1,9 @@
+# Changed
+
+## English
+
+- `galerkin`: **closed-form P1 tetrahedron gradients and volumes, so 3D element matrices run in parallel.** `galerkin.core.tets.tet_gradients` (behind every 3D P1 heat, mass and elasticity kernel) now computes E⁻¹ and det E in closed form (cofactors over a · (b × c)) instead of NumPy's stacked `inv` and `det`, which hold the interpreter lock. Its chunks run on the worker threads of `OPENPHYSICS_GALERKIN_THREADS`. It is 2.2 times faster on one thread. On 4 cores, assembly runs 2.38 times faster and 3D elasticity 3.38 times. 3D P1 results change at the rounding level: 1.1e-12 and 1.9e-12 relative L2 on 32³ heat and elasticity solutions, and at most 1.7e-11 relative in the gradients on a jittered box of 3,072,000 tetrahedra. They stay the same bit for bit at any thread count. A degenerate tetrahedron is still refused with `LinAlgError`. Three registered gates are reported as not met: the 4-thread assembly speedup (2.38 against 2.5), the 4-thread weak-scaling efficiency (0.49 against 0.55), and the agreement with LAPACK on the jittered box (1.7e-11 against 1e-11). [Worker threads](docs/packages/galerkin/threads.md#closed-form-gradients).
+
+## 한국어
+
+- `galerkin`: **P1 사면체 기울기와 부피를 닫힌 꼴로 계산해 3D 요소 행렬이 병렬로 돕니다.** `galerkin.core.tets.tet_gradients`(모든 3D P1 열·질량·탄성 커널이 씀)는 이제 E⁻¹와 det E를 닫힌 꼴(여인수를 a · (b × c)로 나눔)로 계산합니다. 전에는 인터프리터 잠금을 쥐는 NumPy의 쌓인 `inv`와 `det`를 썼습니다. 청크는 `OPENPHYSICS_GALERKIN_THREADS`의 작업 스레드에서 돕니다. 한 스레드에서 2.2배 빠르고, 4코어에서 조립은 2.38배, 3D 탄성은 3.38배 빨라집니다. 3D P1 결과는 반올림 수준으로 바뀝니다: 32³ 열·탄성 해에서 상대 L2로 1.1e-12, 1.9e-12이고, 사면체 3,072,000개의 흔든 상자에서 기울기가 상대 최대 1.7e-11입니다. 스레드 수와 상관없이 비트 단위로 같다는 점은 그대로입니다. 퇴화한 사면체는 여전히 `LinAlgError`로 거부합니다. 등록 기준 셋은 미충족으로 보고합니다: 4스레드 조립 속도 향상(2.5에 대해 2.38), 4스레드 약한 확장 효율(0.55에 대해 0.49), 흔든 상자에서 LAPACK과의 일치(1e-11에 대해 1.7e-11). [작업 스레드](packages/galerkin/threads.md#닫힌-꼴-기울기).

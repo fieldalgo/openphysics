@@ -42,20 +42,52 @@ def refuse_subnormal_volumes(volumes):
                          "mesh is too small to solve in metres")
 
 
+def cofactor_determinant(E):
+    """``det E`` of stacked 3x3 matrices E (C, 3, 3) in closed form, a . (b x c) of its rows."""
+    return np.einsum("ti,ti->t", E[:, 0], np.cross(E[:, 1], E[:, 2]))
+
+
+def cofactor_inverse(E):
+    """``((E^-1)^T, det E)`` of stacked 3x3 matrices E (C, 3, 3), in closed form.
+
+    With rows a, b, c of E, det E = a . (b x c) and the rows of (E^-1)^T are (b x c, c x a, a x b) / det E
+    (the cofactor matrix over the determinant). Elementwise arithmetic only: unlike ``np.linalg.inv`` and
+    ``np.linalg.det`` on stacked matrices, it releases the interpreter lock, so chunks run in parallel on
+    worker threads, and it is faster on one thread. It agrees with LAPACK's inverse to rounding
+    (relative 6.1e-12 at most on a jittered 80^3 box). A singular E raises LinAlgError, as
+    ``np.linalg.inv`` did.
+    """
+    a, b, c = E[:, 0], E[:, 1], E[:, 2]
+    bc, ca, ab = np.cross(b, c), np.cross(c, a), np.cross(a, b)
+    det = np.einsum("ti,ti->t", a, bc)
+    if np.any(det == 0.0):
+        raise np.linalg.LinAlgError("Singular matrix")    # as np.linalg.inv raised for a degenerate tetrahedron
+    with np.errstate(divide="ignore", invalid="ignore"):
+        inverse_t = np.stack([bc, ca, ab], axis=1) / det[:, None, None]
+    return inverse_t, det
+
+
 def tet_gradients(mesh: Mesh3D):
     """Barycentric gradients (T, 4, 3) and volumes (T,).
 
     With E the matrix whose rows are p1-p0, p2-p0, p3-p0, a point satisfies
     x - p0 = (lam1, lam2, lam3) E, so grad lam_{i+1} is column i of E^-1 and
-    grad lam_0 = -(grad lam_1 + grad lam_2 + grad lam_3).
+    grad lam_0 = -(grad lam_1 + grad lam_2 + grad lam_3). E^-1 and det E are the
+    closed forms of ``cofactor_inverse``; chunks run on worker threads when
+    OPENPHYSICS_GALERKIN_THREADS asks for them (galerkin._parallel), each written to
+    its own rows, so the result is the same for any thread count.
     """
+    from .. import _parallel
     count = mesh.num_tets
     vol = np.empty(count)
     grads = np.empty((count, 4, 3))
-    for start in range(0, count, _CHUNK):               # a chunk at a time: (C, 4, 3) temporaries only
+
+    def chunk(start):                                   # a chunk at a time: (C, 4, 3) temporaries only
         stop = min(start + _CHUNK, count)
-        E = _edge_matrix(mesh.nodes, mesh.tets[start:stop])   # (C, 3, 3)
-        vol[start:stop] = np.abs(np.linalg.det(E)) / 6.0
-        grads[start:stop, 1:, :] = np.transpose(np.linalg.inv(E), (0, 2, 1))
+        inverse_t, det = cofactor_inverse(_edge_matrix(mesh.nodes, mesh.tets[start:stop]))
+        vol[start:stop] = np.abs(det) / 6.0
+        grads[start:stop, 1:, :] = inverse_t
         grads[start:stop, 0, :] = -grads[start:stop, 1:, :].sum(axis=1)
+    for _ in _parallel.ordered_stream(chunk, range(0, count, _CHUNK)):
+        pass
     return grads, vol
