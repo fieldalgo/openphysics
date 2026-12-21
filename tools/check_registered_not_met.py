@@ -40,6 +40,16 @@ ROOT = Path(__file__).resolve().parent.parent
 MARKER = re.compile(r"(?i)\b(not met|not decidable|undecidable|unmet)\b")
 MARKER_KO = re.compile(r"미충족|판정 불가|미달|충족하지 못|(?i:\bnot met\b|\bnot decidable\b|\bundecidable\b|\bunmet\b)")
 BEGIN, END = "<!-- register:begin -->", "<!-- register:end -->"
+
+
+def shown(path: Path) -> str:
+    """Path for a message: relative to the checkout, or as-is on another drive (Windows)."""
+    try:
+        return os.path.relpath(path, ROOT)
+    except ValueError:
+        return str(path)
+
+
 TODO = "TODO"
 
 
@@ -228,7 +238,7 @@ def parse_register(lang: Language) -> tuple[list[Entry], list[str]]:
     text = lang.register.read_text(encoding="utf-8")
     problems = []
     if BEGIN not in text or END not in text:
-        return [], [f"{os.path.relpath(lang.register, ROOT)}: missing {BEGIN} / {END}"]
+        return [], [f"{shown(lang.register)}: missing {BEGIN} / {END}"]
     head = text.split(BEGIN)[0].count("\n") + 1
     body = text.split(BEGIN, 1)[1].split(END, 1)[0].splitlines()
     entries, current, convention = [], None, False
@@ -242,7 +252,7 @@ def parse_register(lang: Language) -> tuple[list[Entry], list[str]]:
             label = m.group("label")
             want = lang.convention_line if convention else lang.item
             if label != want:
-                problems.append(f"{os.path.relpath(lang.register, ROOT)}:{number}: entry label {label!r}, expected {want!r}")
+                problems.append(f"{shown(lang.register)}:{number}: entry label {label!r}, expected {want!r}")
             page, anchor = _link_target(lang.register, m.group("target"))
             current = Entry("convention" if convention else "item", page, anchor, m.group("heading"),
                             m.group("text"), {}, number)
@@ -290,7 +300,7 @@ def _check_fields(lang: Language, entry: Entry, block: Block, where: str) -> lis
 def check(lang: Language) -> list[str]:
     blocks = scan(lang)
     entries, problems = parse_register(lang)
-    reg = os.path.relpath(lang.register, ROOT)
+    reg = shown(lang.register)
     pool = {}
     for b in blocks:
         pool.setdefault((b.page, rebase(b.text, b.page, lang.register)), []).append(b)
@@ -299,7 +309,7 @@ def check(lang: Language) -> list[str]:
         where = f"{reg}:{e.line}"
         candidates = [b for b in pool.get((e.page, e.text), []) if id(b) not in used]
         if not candidates:
-            problems.append(f"{where}: no marked block of {os.path.relpath(e.page, ROOT)} has this text "
+            problems.append(f"{where}: no marked block of {shown(e.page)} has this text "
                             f"(the page changed, or the entry is not in the docs); run "
                             f"python tools/check_registered_not_met.py --update")
             continue
@@ -310,7 +320,7 @@ def check(lang: Language) -> list[str]:
         problems += _check_fields(lang, e, b, where)
     for b in blocks:
         if id(b) not in used:
-            problems.append(f"{os.path.relpath(b.page, ROOT)}:{b.marked_line}: a marked line ({lang.marker.pattern!r}) "
+            problems.append(f"{shown(b.page)}:{b.marked_line}: a marked line ({lang.marker.pattern!r}) "
                             f"that {reg} does not list. Run python tools/check_registered_not_met.py --update, then fill "
                             f"its {lang.cause}, {lang.action} and {lang.impact} (or '{lang.undocumented}'), or move it to "
                             f"'{lang.convention_title}' with the reason")
