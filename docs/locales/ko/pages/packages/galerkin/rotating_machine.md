@@ -4,7 +4,8 @@
 
 `galerkin.rotating_machine`은 회전자가 도는 평면 자기 문제를 등각 P1 삼각형에서 SI 단위로 풉니다. 축 길이 `L`인 기계의
 토크, 쇄교 자속, 역기전력, 코깅 토크 시계열을 냅니다. [2D 과도 와전류](transient_eddy_current.md)와
-[정자기](magnetostatics.md)의 영구 자석을 바탕으로 합니다.
+[정자기](magnetostatics.md)의 영구 자석을 바탕으로 합니다. 문서로는
+[`em.rotating_machine2d`와 `em.rotating_machine_static2d`](../simcase/em_rotating_machine2d.md).
 
 ```python
 from galerkin.rotating_machine import solve_rotating_machine, solve_rotating_machine_static

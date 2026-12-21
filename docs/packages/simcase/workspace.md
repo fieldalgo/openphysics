@@ -2069,6 +2069,60 @@ real browser on Linux, macOS and Windows against installed wheels
 ([development guide](../../development.md)): Picard and Newton runs of the default model, a
 refused Newton run shown with its text, and constant materials.
 
+## Transient magnetics (2D)
+
+Choose **Library → Transient magnetics** to run 2D magnetics in time. The page runs three document types through
+`/api/magnetics2d/run`:
+
+- [`em.transient_eddy2d`](em_transient_eddy2d.md): eddy currents, planar or axisymmetric;
+- [`em.rotating_machine2d`](em_rotating_machine2d.md): a machine turning in time;
+- `em.rotating_machine_static2d`: an angle sweep of that machine.
+
+It opens with the two-bar eddy-current example.
+
+- **Open.** **Open example** lists four shipped documents: two copper bars, a coil over a plate, a slotless 4-pole
+  machine and a 12-slot 8-pole cogging sweep. **Open document** reads a document file; **Open session** reads a
+  session file of this page.
+- **Values.** The tree lists the kind, the materials, the drives or windings, the magnets, the flux walls, the times
+  (or the rotor angles) and the rotor speed. A row opens its settings:
+  - μr and σ per material;
+  - each source's drive (current, field or voltage; constant or sine) and resistance;
+  - a magnet's B_r and a flux wall's value;
+  - the stop time and number of steps;
+  - the rotor speed, which must turn the rotor a whole number of pitches per step (otherwise refused with the
+    nearest speed that does);
+  - the rotor angles, each a whole pitch.
+
+  A value outside its form is refused in named words before the document changes. Shapes (rectangles of an
+  eddy-current document, layers and sectors of a machine) are edited in the document, not on this page.
+- **Run.** Studio meshes first. A mesh above 50,000 nodes, or a sweep of more than 401 angles, is refused in its own
+  words before the solve.
+- **Fields.** A run keeps the time series at every instant. It keeps the field maps at the *kept instants*: every
+  m-th instant from 0, plus the last, with m the smallest that keeps the run's record within 8 MB. The **Instant**
+  menu lists them and says how many of how many are kept; a sweep keeps every angle. **Colour by** offers |B|, B_x,
+  B_y (T, per triangle), A (Wb/m, per node) and J (A/m², per triangle). A machine's J is its windings' turns · I / area;
+  a solid conductor's eddy-current density is not drawn. A machine's rotor is drawn turned by its angle at the
+  instant shown. Clicking the field reads the value there.
+- **Series and values.** **Time series** draws:
+  - for eddy currents: each source's current and drive, the loss and the energy;
+  - for a machine: the torque, each winding's flux linkage, current, voltage and induced voltage, the loss and the
+    energy;
+  - for a sweep: the co-energy, against the angle.
+
+  **Values** gives the values at the end. The torque is Arkkio's band formula with the engine's mesh-orientation
+  offset; the page says so.
+- **Sessions.** **Save session** writes `{format: "openphysics-studio-session", version: 2, application:
+  "magnetics2d", document, runs}` with up to four runs, and **Open session** reads it back. A Studio that does not
+  run a record's kind refuses the session in its own words. These sessions are not part of a project file in this
+  release.
+
+Checks:
+- `tests/simcase/test_studio_magnetics2d.py`: the route equals `simcase.run` and the solve on the route's mesh; the
+  kept instants; the fields against numpy; the budgets and refusals.
+- `test_studio_magnetics2d_fixtures.py`: four record fixtures on stored meshes.
+- `studio_magnetics2d.cjs`: setters, refusals, tree, menu, rotor drawing, series, sessions and words.
+- `tools/studio_browser/magnetics2d_browser.mjs`: a local browser check.
+
 ## Multiphysics models: heat → optical modes
 
 Choose **Library → Heated silicon waveguide** (“Heat → optical modes · coupled”) to open a
