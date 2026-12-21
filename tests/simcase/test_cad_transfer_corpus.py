@@ -25,7 +25,9 @@ def test_the_cases_are_tr1_to_tr9():
 @pytest.mark.parametrize("cid", sorted(CASES))
 def test_case_shape(cid):
     c = CASES[cid]
-    assert c["status"] == "registered" and "runner" not in c
+    assert c["status"] == "wired", c["status"]
+    assert c["runner"] == f"pytest:tests/simcase/test_cad_transfer_runner.py::test_case[{cid}]", c["runner"]
+    assert c["wired"].startswith("Wired (2026-12-21) on main 0250f06ee"), c["wired"]
     assert c["scheme"] and c["contract"].startswith("v15 section")
     assert c["reference"] and set(c["reference"]) <= set(CORPUS["references"]), c["reference"]
     assert c["platforms"] and set(c["platforms"]) <= set(CORPUS["platforms"]) and "linux" in c["platforms"]

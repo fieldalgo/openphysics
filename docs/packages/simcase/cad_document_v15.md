@@ -7,9 +7,8 @@
 **Status: contract, implemented.** This page is the contract for stage 7d of Studio CAD, first part:
 studies that use different meshes, and the transfer of fields between those meshes. Partial recompute of
 large models is a separate contract ([stage 7d-2](cad_stage7d2.md), question Q5). Studio and the CAD
-worker read and validate version 15 and upgrade earlier versions to it. The 11 cases of section 13 are in
-the [transfer acceptance corpus](cad_transfer_acceptance.md), where their status is the acceptance
-track's to judge. The questions of section 15 were the user's, answered on 2026-12-15. A later change
+worker read and validate version 15 and upgrade earlier versions to it. All 11 cases of section 13 in the
+[transfer acceptance corpus](cad_transfer_acceptance.md) are wired and run. The questions of section 15 were the user's, answered on 2026-12-15. A later change
 may amend this page. The amending change must edit this page, its Korean counterpart and the affected
 tests together.
 
