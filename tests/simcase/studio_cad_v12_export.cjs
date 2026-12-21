@@ -54,6 +54,12 @@ test('server exports: route, body, file name, refusal',async()=>{
  assert.equal(r.refusal.code,'CAD_EXPORT');
  assert.match(r.words.en,/simcase\[export\] \(meshio\)/);
  assert.equal(X.dispositionName("attachment; filename*=UTF-8''Bar%20x.vtu"),'Bar x.vtu');
+ // the server answers a refusal with HTTP 200 and JSON: worded, not saved as the file
+ const refused200=async()=>({ok:true,status:200,headers:{get:h=>h==='content-type'?'application/json':null},
+  json:async()=>({ok:false,code:'CAD_SCHEMA',refused:'time_index: an integer from 0 to 2 for this record, got -1',path:'/time_index'}),blob:async()=>new Blob(['{}'])});
+ const r200=await X.exportRecord('vtu',s.transient_heat,{fetchImpl:refused200});
+ assert.equal(r200.refusal.code,'CAD_SCHEMA');assert.equal(r200.refusal.path,'/time_index');
+ assert.equal(r200.blob,undefined);assert.ok(r200.words.en&&r200.words.ko);
 });
 
 test('a run\'s measured cost is shown in words, and its absence is fine',async()=>{

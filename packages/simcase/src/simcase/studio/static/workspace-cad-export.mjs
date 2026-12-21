@@ -57,7 +57,10 @@ export async function exportRecord(key,record,{fetchImpl=globalThis.fetch}={}){
  if(key==='time_series')return {name:exportName(record,'csv'),text:cadTimeSeriesCsv(record)};
  const [route,body]=exportRequest(key,record);
  const res=await fetchImpl(route,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body)});
- if(!res.ok){
+ // a file comes as a file; a refusal comes as JSON {ok: false, code, ...}, with HTTP 200 as the other CAD
+ // routes answer it (section 10), or with an error status
+ const json=/application\/json/i.test(res.headers?.get?.('content-type')??'');
+ if(!res.ok||json){
   let a={};try{a=await res.json();}catch{}
   const r={code:a.code??null,params:a.params??{},path:a.path??null};
   return {refusal:r,words:cadRefusal(r,record.document)??{en:a.refused??`The export failed (${res.status}).`,ko:a.refused??`내보내기가 실패했습니다(${res.status}).`}};
