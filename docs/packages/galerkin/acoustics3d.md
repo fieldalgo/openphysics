@@ -21,6 +21,10 @@ normal of the fluid.
 - `solve_acoustic_modes_3d(mesh, *, mass_density, speed_of_sound, mode_count=1,
   prescribed_acoustic_pressure=None)` returns the lowest eigenfrequencies in Hz,
   ascending, with real mode shapes of unit modal mass.
+- `solve_acoustic_transient_3d(mesh, *, mass_density, speed_of_sound, time,
+  initial_acoustic_pressure=None, outward_normal_velocity=None, specific_acoustic_impedance=None)` returns
+  `AcousticTransient3DResult` with `time` (s), `acoustic_pressure` (Pa, real, one row per time) and
+  `acoustic_energy` (J); see [Transient waves](#transient-waves-time-domain-with-absorbing-boundaries).
 - `NarrowDuct(*, cross_section, radius=None, gap=None, dynamic_viscosity, thermal_conductivity,
   specific_heat_capacity, ambient_temperature)`: a narrow circular tube (`radius`) or slit (`gap`, the full
   width) of a gas. Its `effective_fluid(*, frequency, mass_density, speed_of_sound)` returns the complex
@@ -361,6 +365,143 @@ run:
 - `pml` and `solver="gmres"` together with narrow regions (refused);
 - narrow regions in the mode solver.
 
+## Transient waves: time domain with absorbing boundaries
+
+`solve_acoustic_transient_3d` integrates the wave equation (1/(ρc²)) ∂²p/∂t² − ∇·((1/ρ)∇p) = 0 in time on
+the same P1 and P2 meshes, for pulses, impulse responses and other broadband signals.
+
+```python
+import numpy as np
+from galerkin import QuadraticMesh3D
+from galerkin.acoustics3d import solve_acoustic_transient_3d
+from galerkin.mesh3d import box_mesh
+
+# a 0.5 m duct, driven at x = 0 by a 0.5 ms sin^2 velocity pulse of 1 mm/s peak, anechoic at x = 0.5 m
+mesh = QuadraticMesh3D.from_mesh(box_mesh(0.5, 0.025, 0.025, 20, 1, 1))
+time = np.linspace(0.0, 2e-3, 113)                 # c dt = 0.245 element lengths
+pulse = lambda t: 1e-3 * np.sin(np.pi * t / 5e-4) ** 2 if t <= 5e-4 else 0.0
+result = solve_acoustic_transient_3d(mesh, mass_density=1.2, speed_of_sound=343.0, time=time,
+                                     outward_normal_velocity={"x0": pulse},
+                                     specific_acoustic_impedance={"x1": 1.2 * 343.0})
+print(f"peak |p| = {abs(result.acoustic_pressure).max():.4g} Pa against rho c V0 = {1.2 * 343.0 * 1e-3:.4g} Pa")
+```
+
+`tests/galerkin/test_acoustics3d_transient.py` runs this block from the English and Korean pages and compares
+it with d'Alembert's solution p(x, t) = −ρc v_n(t − x/c).
+
+### Transient inputs
+
+- `time` (s): at least two values, strictly increasing and uniformly spaced to 1e-9 of the step. The field
+  is returned at each value.
+- `initial_acoustic_pressure` (Pa): None (zero), a number or an (N,) array on the nodes of the mesh's
+  space. The fluid starts at rest, ∂p/∂t = 0.
+- `outward_normal_velocity`: {face tag: v_n in m/s, a number or a callable of t returning a real number}.
+  It is the boundary's outward normal velocity, (1/ρ)∂p/∂n = −∂v_n/∂t.
+- `specific_acoustic_impedance`: {face tag: Z in Pa s/m, real and positive}. It is the first-order absorbing
+  condition (1/ρ)∂p/∂n = −(1/Z)∂p/∂t; Z = ρc absorbs a plane wave leaving along the normal.
+- A tag carries one condition; untagged faces are rigid. Text, quantities with units and complex values are
+  refused.
+
+### Time stepping
+
+- **Semi-discrete system.** With the matrices of the frequency-domain solve, the system is
+  M p″ + C p′ + K p = −F′(t). Here F(t) = ∫ v_n φ dS and C = ∫ (1/Z) φφ dS. It is the time-domain form of
+  (K − ω²M − iωC) P = iωF with exp(−iωt).
+- **Integration.** The system is integrated once in time, M p′ + C p + KΦ = −F(t) + C p(0) + F(0) with
+  Φ′ = p. It is stepped with the trapezoidal rule (Crank–Nicolson; Newmark's average acceleration):
+  second order and unconditionally stable. One sparse LU factorization of M/dt + C/2 + dt K/4 is reused at
+  every step, and F enters as the average of its values at the two ends of the step.
+- **Energy.** `acoustic_energy` is E = ½ pᵀMp + ½ ΦᵀKΦ (J), the discrete acoustic energy. On rigid
+  and velocity faces it is conserved exactly while the drive is off. On absorbing faces it decreases by
+  dt p̄ᵀC p̄ per step, with p̄ the mean of the two ends.
+- **Discrete identity.** The discrete Fourier transform of the response equals the frequency-domain
+  solve at ω̃ = (2/dt) tan(ωdt/2). The phase error of the scheme is that of the substitution ω → ω̃, about
+  (ωdt)²/12 relative.
+
+### Transient criteria and results
+
+The criteria were registered before the code (air, ρ = 1.2 kg/m³, c = 343 m/s). "rel" is the largest
+|error| over the largest |reference| over the compared nodes and steps.
+
+- **C1, the duct.** The duct is 0.5 × 0.025 × 0.025 m, with n cells along and n/20 across each side. It is
+  driven by v_n = V0 sin²(πt/τ) on x = 0 (V0 = 1 mm/s, τ = 0.5 ms), anechoic at x = 0.5 m, to 2 ms, against
+  d'Alembert. The ladders are P1 n = 40, 80, 160 at c dt/h = 0.5 and P2 n = 20, 40, 80 at 0.25.
+- **C3, the box.** A rigid box of 0.3 × 0.2 × 0.1 m starts from a Gaussian p0 = exp(−|x − x0|²/σ²)
+  (σ = 0.03 m, x0 = (0.12, 0.09, 0.05)). The reference is its cosine-mode series, with coefficients from
+  Gauss–Legendre quadrature of the separable Gaussian. The P2 ladder is box_mesh(3m, 2m, m), m = 2, 4, 8,
+  dt = h/(2c), compared at 0.5 and 1 ms at every vertex.
+- **C5.** The duct (P2, n = 40), driven by the C1 pulse, is recorded for 0.3 s. The transfer function at
+  the node nearest (0.25, 0, 0) is compared with `solve_acoustic_pressure_3d` at 500, 1000, 2000 and 3000 Hz.
+
+| | Criterion | Bound | Measured | Verdict |
+|---|---|---|---|---|
+| C1-a | order of rel on the last pair | ≥ 1.8 (P1 and P2) | P1 1.17, 1.34; P2 1.46, 1.25 | **registered, not met** |
+| C1-b | rel at P2 n = 80 | ≤ 1e-2 | 7.3e-3 | met |
+| C2 | max \|p\| at 3.5 ms (P2 n = 80), after the pulse has left | ≤ 1e-3 ρcV0 | 3.9e-4 ρcV0 | met |
+| C3-a | order of rel on the last pair | ≥ 1.8 | 0.88, 1.28 | **registered, not met** |
+| C3-b | rel at m = 8 | ≤ 2e-2 | 0.39 | **registered, not met** |
+| C4-a | drift of `acoustic_energy` over 1000 steps, rigid box (m = 4) | ≤ 1e-10 | 3.7e-12 | met |
+| C4-b | energy loss per step against dt p̄ᵀC p̄ after the pulse, duct P2 n = 40 | ≤ 1e-10 of the peak energy | 6.8e-14 | met |
+| C5-a | transfer function against the frequency solve at ω̃, record until \|p\| < 1e-14 of its peak | rel ≤ 1e-6 | the record cannot reach 1e-14 (2.3e-4 of the peak at 0.3 s); rel 8.1e-7 … 5.0e-6 (dt = 4 µs), 5.9e-7 … 3.3e-6 (2 µs) | **registered, not met** |
+| C5-b | transfer function against the frequency solve at ω | rel ≤ 2e-2 at dt = 2 µs; order ≥ 1.8 from 4 to 2 µs | 1.6e-3 at most; orders 2.00–2.01 | met |
+| C6 | repeated solves; C1, C3, C4 under OpenBLAS Haswell and SkylakeX, one thread | bit-identical; same verdicts | bit-identical; same verdicts, values within 2.5e-11 relative (C4 at round-off: 3.2e-12 to 3.7e-12, 6.0e-14 to 6.8e-14) | met |
+| C8 | one step of P2 n = 80 after the factorization; the non-slow tests; the slow ladders | ≤ 50 ms; ≤ 60 s; ≤ 10 min | 11 ms; 4 s; 3.5 min | met |
+
+**C1-a, not met.** The registered pulse sin²(πt/τ) has a jump in its second derivative at t = 0 and τ.
+Its spectrum falls only as k⁻³. The phase errors of the space and time discretizations, which grow with
+k, then add up to a max-norm error close to first order in h at these resolutions. The P2 error bound
+(C1-b) holds.
+
+Post hoc, and not a criterion: with sin⁴(πt/τ), which has a continuous third derivative, the same
+ladders give P1 1.08e-1, 3.19e-2, 8.59e-3 (orders 1.75, 1.89) and P2 1.03e-1, 2.74e-2, 6.98e-3 (orders
+1.90, 1.97). The test asserts these with the registered bounds. Next step: register the duct ladders again
+with a pulse whose third derivative is continuous.
+
+**C3, not met.** At dt = h/(2c) the trapezoidal phase error dominates. The Gaussian's significant
+wavenumbers reach about 3/σ, where ωdt ≈ 0.6 at m = 8, and after 1 ms that phase error is of order one.
+
+Post hoc, and not a criterion: at dt = h/(8c) the errors are 1.40, 0.334, 0.048 (orders 2.07, 2.79). The
+spatial error is then resolved, but 4.8e-2 at m = 8 is still above 2e-2. The test asserts the order ≥ 1.8
+and rel ≤ 6e-2 at m = 8, both set post hoc. Next step: register the box again with a time step that
+resolves the phase, dt = h/(8c), and a finer level, m = 16.
+
+The modal reference keeps the 59,038 modes whose product of coefficients is at least 1e-9 of the largest.
+The registered cut was 1e-14 of the largest coefficient per axis, which keeps every one of the 400
+computed terms. The modes left out sum to at most 9.9e-7 in amplitude, and the series reproduces the
+initial Gaussian to 9.4e-6. This is a stated deviation, made for run time; it is 2e-3 of the C3-b bound.
+
+**C5-a, not met.** With the registered anechoic end alone, transverse modes trapped between the rigid side
+walls touch the absorbing end only through its small area. They keep |p| near 2e-4 of its peak after
+0.3 s, so the premise "record until |p| < 1e-14 of its peak" cannot be met and the truncated record limits
+the identity to 5.0e-6.
+
+Post hoc, and not a criterion: with Z = ρc on the four side walls as well, the record falls to 2.9e-14 of
+its peak, and the identity holds to 1.2e-9 (dt = 4 µs) and 5.0e-9 (2 µs). A P1 box absorbing on every face
+but the driven one meets it to 1e-10 in a non-slow test. C5-b is unaffected: it uses the registered setup.
+Next step: register the identity again on the duct with absorbing side walls.
+
+**Error injections.** Each was applied to a temporary copy, and the tests of the named criteria were run:
+
+- (a) the impedance term's sign flipped: C2 and C4-b fail (the field grows to 3.5e111 ρcV0; balance 1.16);
+- (b) the drive load taken at the start of the step instead of the mean of both ends: C1-b fails (1.74e-2),
+  and the post hoc sin⁴ ladders fall to first order (P1 1.15, P2 1.34). C1-a, which fails without the fault
+  as well, gives 1.11 and 1.18;
+- (c) the mass matrix built with 1/ρ instead of 1/(ρc²): C1 (0.77) and C3 (1.58; post hoc 1.47) fail;
+- (d) the step matrix with dt/2 K instead of dt/4 K: C4-a (0.93) and C3 (0.70; post hoc 0.26) fail;
+- (e) the velocity drive with the wrong sign: C1 fails (2.0).
+
+**Stated deviations.**
+- The registration wrote the semi-discrete system as M p″ + C p′ + K p = F′(t). The sign that matches the
+  frequency-domain solve, and d'Alembert, is −F′(t). This was a sign slip in the registration text.
+- The C3 mode cut is described above.
+
+**Not verified here.** These are left for later:
+
+- macOS and Windows;
+- oblique incidence on the first-order absorbing boundary, which reflects: that reflection is not quantified;
+- very long runs, where the phase error grows with time;
+- meshes from external meshers.
+
 ## Limits
 
 - Straight-sided geometry only: P2 on a curved boundary is limited by the O(h²)
@@ -374,7 +515,8 @@ run:
   assembly instead (above).
 - The PML is a Cartesian box with a quadratic σ profile; the modes solver takes no PML.
   Layer tetrahedra are integrated with a degree-5 rule, not exactly.
-- No flow; viscous and thermal losses only through the narrow-duct equivalent fluid above; no time domain; no
-  structural coupling.
+- No flow; viscous and thermal losses only through the narrow-duct equivalent fluid above; no structural
+  coupling. The time domain (above) has rigid, velocity and first-order absorbing faces only: no PML, narrow
+  regions or prescribed pressure.
 - The direct solve limits the problem size. `solver="gmres"` reaches larger systems (1,632,765 P1 nodes measured in 9.3 GiB), but its iteration
   count grows with the frequency.
