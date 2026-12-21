@@ -1351,6 +1351,10 @@ export function cadRefusal({code, params = {}, path = null} = {}, doc = null, {k
     // version 12 (cad_document_v12.md section 11)
     case 'CAD_COMPARE': {
       const [en, ko] = reason(COMPARE_REASONS, p.reason);
+      // a mesh or maps refusal still compares the summaries: only the field maps cannot be compared
+      if (p.reason === 'mesh' || p.reason === 'maps') {
+        return pair(`The field maps of these two runs cannot be compared: ${en}.`, `이 두 실행의 장 지도는 비교할 수 없습니다: ${ko}.`, false);
+      }
       return pair(`These two runs cannot be compared${en ? `: ${en}` : ''}.`, `이 두 실행은 비교할 수 없습니다${ko ? `: ${ko}` : ''}.`, false);
     }
     // version 11 (cad_document_v11.md section 11)
