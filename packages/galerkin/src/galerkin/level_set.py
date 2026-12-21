@@ -1,0 +1,661 @@
+# Copyright 2026 Yongha Kim (FieldAlgo)
+# SPDX-License-Identifier: Apache-2.0
+"""2D level sets and two-phase flow with surface tension: P2 level set on Taylor–Hood triangles, SI units.
+
+The level set phi lives on the P2 Lagrange space of the mesh (the dofs of the Taylor–Hood velocity: the nodes, then
+the edge midpoints). Phase "inside" is phi < 0 and phase "outside" phi > 0. Interface geometry (areas, centroids,
+the interface length, the zero contour) is that of phi's piecewise-linear interpolant on the 4 sub-triangles of each
+P2 triangle (its vertices and edge midpoints), integrated exactly.
+
+- Advection: ``phi_t + u . grad phi = 0`` by Galerkin with SUPG (``tau = h_K / (2 |u|)`` per element, h_K the
+  longest edge, |u| the largest quadrature-point speed) and Crank–Nicolson in time; one sparse LU per step. No
+  inflow condition is imposed (the equation is not integrated by parts).
+- Redistancing: every dof gets the exact distance to the zero contour of the piecewise-linear interpolant, with
+  phi's sign kept, so the contour moves only by that linearization. An optional area correction then adds the
+  constant that restores the initial inside area.
+- Two-phase flow: incompressible Navier–Stokes on Taylor–Hood (P2/P1) with BDF2 after one backward-Euler step and
+  Newton per step (normalized residual <= 1e-10, at most 10 solves), as galerkin.transient_navier_stokes. Density
+  and viscosity follow ``rho = rho_out + (rho_in - rho_out)(1 - H_eps(phi))`` at the quadrature points with the
+  smoothed Heaviside ``H_eps = 1/2 (1 + phi/eps + sin(pi phi/eps)/pi)`` on |phi| <= eps, eps = 1.5 h (h the longest
+  mesh edge). Surface tension is the smoothed-delta Laplace–Beltrami form ``-sigma int (I - n n) : grad v
+  delta_eps(phi) dx``, n = grad phi / |grad phi|, treated explicitly. Gravity is ``rho(phi) g``. Each step first
+  advances phi with the velocity extrapolated ``2 u^n - u^(n-1)`` (u^0 on the first step), redistances, then solves
+  the flow with the new phi.
+
+See docs/packages/galerkin/level_set.md. NumPy and SciPy only.
+"""
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
+from types import MappingProxyType
+
+import numpy as np
+import scipy.sparse as sp
+from scipy.sparse.linalg import splu
+
+from . import _navier_stokes_common as _ns_common
+from . import _p2_geometry as _p2
+from . import _stokes_common as _stokes
+from .core.backend import is_live
+from .core.checks import readonly_copy
+from .mesh import Mesh
+from ._public import ResultSurface, refuse_text
+
+__all__ = ["LevelSetAdvectionResult", "TwoPhaseFlowResult", "TwoPhaseFlowConvergenceError", "advect_level_set",
+           "redistance_level_set", "solve_two_phase_flow"]
+
+_UNIFORM = 1e-12
+_NEWTON_STEPS = 10
+_TOLERANCE = 1e-10
+_THICKNESS = 1.5                  # eps = 1.5 h
+
+#: test hooks for the registered injection checks (never set outside tests)
+INJECT = {"surface_tension_sign": 1.0, "delta_scale": 1.0, "crank_nicolson": True, "redistance_shift": 0.0}
+
+# the 4 sub-triangles of a P2 triangle, as local dofs (vertices 0-2, then edges (0 1), (1 2), (2 0))
+_SUB = np.array([[0, 3, 5], [3, 1, 4], [5, 4, 2], [3, 4, 5]])
+_LOCAL_BARY = np.array([[1, 0, 0], [0, 1, 0], [0, 0, 1], [.5, .5, 0], [0, .5, .5], [.5, 0, .5]])
+
+
+@dataclass(frozen=True, eq=False)
+class LevelSetAdvectionResult(ResultSurface):
+    """An advected level set, per metre of depth.
+
+    time (S+1,) s; level_set (S+1, N+E) m at the P2 dofs (the nodes, then the midpoints of ``edges``); edges (E, 2);
+    area (S+1,) m^2 of the inside phase (phi < 0). Arrays are read-only.
+    """
+
+    time: np.ndarray
+    level_set: np.ndarray
+    edges: np.ndarray
+    area: np.ndarray
+
+    coordinate_system = "cartesian"
+    BASIS = "planar"
+    PER_DEPTH_KIND = "areas"
+    UNITS = MappingProxyType({"time": "s", "level_set": "m", "area": "m^2"})
+
+
+@dataclass(frozen=True, eq=False)
+class TwoPhaseFlowResult(ResultSurface):
+    """A two-phase flow, per metre of depth.
+
+    time (S+1,) s; velocity (S+1, N+E, 2) m/s at the P2 dofs; pressure (S, N) Pa at the nodes, where pressure[k]
+    belongs to time[k+1]; level_set (S+1, N+E) m; edges (E, 2); for the inside phase (phi < 0): area (S+1,) m^2,
+    centroid (S+1, 2) m, mean_velocity (S+1, 2) m/s (``int_inside u / area``) and circularity (S+1,) (the
+    perimeter of the circle of equal area over the length of the zero contour); newton_residuals (S,).
+    Arrays are read-only.
+    """
+
+    time: np.ndarray
+    velocity: np.ndarray
+    pressure: np.ndarray
+    level_set: np.ndarray
+    edges: np.ndarray
+    area: np.ndarray
+    centroid: np.ndarray
+    mean_velocity: np.ndarray
+    circularity: np.ndarray
+    newton_residuals: tuple
+
+    coordinate_system = "cartesian"
+    BASIS = "planar"
+    PER_DEPTH_KIND = "areas"
+    UNITS = MappingProxyType({"time": "s", "velocity": "m/s", "pressure": "Pa", "level_set": "m", "area": "m^2",
+                              "centroid": "m", "mean_velocity": "m/s", "circularity": "1"})
+
+
+class TwoPhaseFlowConvergenceError(RuntimeError):
+    """Newton's method did not converge in a time step; ``time_index`` is the index into ``time`` of the instant
+    that step reaches and ``history`` the normalized residuals after each Newton solve."""
+
+    def __init__(self, message, time_index, history):
+        super().__init__(message)
+        self.time_index = int(time_index)
+        self.history = tuple(float(r) for r in history)
+
+
+# -- inputs --------------------------------------------------------------------------------------------------------
+
+def _refuse(**values):
+    for name, value in values.items():
+        if value is None or callable(value):
+            continue
+        if isinstance(value, Mapping):
+            for key, item in value.items():
+                if not callable(item):
+                    refuse_text(f"{name}[{key!r}]", item)
+                    if is_live(item):
+                        raise TypeError(f"{name}: galerkin.level_set takes NumPy values only")
+            continue
+        refuse_text(name, value)
+        if is_live(value) or (isinstance(value, (tuple, list)) and any(is_live(v) for v in value)):
+            raise TypeError(f"{name}: galerkin.level_set takes NumPy values only")
+        if isinstance(value, (tuple, list)):
+            for item in value:
+                refuse_text(name, item)
+
+
+def _times(time):
+    t = np.array(time, dtype=float) if not isinstance(time, (str, bytes)) and not is_live(time) else None
+    if t is None or t.ndim != 1 or len(t) < 2 or not np.all(np.isfinite(t)):
+        raise ValueError("time must be a finite 1D array of at least two instants (s)")
+    dt = np.diff(t)
+    if np.any(dt <= 0):
+        raise ValueError("time must be strictly increasing")
+    if np.max(np.abs(dt - dt[0])) > _UNIFORM*dt[0]:
+        raise ValueError("time must be uniformly spaced (to 1e-12 relative)")
+    return t, float(dt[0])
+
+
+def _positive(value, name, allow_zero=False):
+    if isinstance(value, (bool, np.bool_)) or np.ndim(value) != 0 or np.asarray(value).dtype.kind not in "iuf" \
+            or not np.isfinite(value) or (value < 0 if allow_zero else value <= 0):
+        raise ValueError(f"{name} must be a finite number {'>= 0' if allow_zero else '> 0'}")
+    return float(value)
+
+
+def _pair(value, name):
+    if not isinstance(value, (tuple, list)) or len(value) != 2:
+        raise ValueError(f"{name} must be a pair (inside phase phi < 0, outside phase phi > 0)")
+    return tuple(_positive(v, f"{name} (each phase)") for v in value)
+
+
+def _count(value, name):
+    if isinstance(value, (bool, np.bool_)) or not isinstance(value, (int, np.integer)) or value < 0:
+        raise ValueError(f"{name} must be an integer >= 0")
+    return int(value)
+
+
+def _flag(value, name):
+    if not isinstance(value, (bool, np.bool_)):
+        raise ValueError(f"{name} must be True or False")
+    return bool(value)
+
+
+# -- the P2 level-set space ----------------------------------------------------------------------------------------
+
+class _Space:
+    """The P2 dofs of a mesh, element arrays, the sub-triangles and the interface geometry of a level set."""
+
+    def __init__(self, mesh):
+        if not isinstance(mesh, Mesh):
+            raise ValueError("mesh must be a galerkin.mesh.Mesh")
+        self.mesh = mesh
+        self.space = _p2.space(mesh)
+        self.n1, self.n2 = len(mesh.nodes), self.space.size
+        p = mesh.nodes
+        self.coords = np.concatenate([p, 0.5*(p[self.space.edges[:, 0]] + p[self.space.edges[:, 1]])])
+        grad, area, bary, weights, points = _p2.affine_geometry(mesh)
+        self.area = area
+        self.values = _p2.basis(bary)                                   # (Q, 6)
+        self.gradients = _p2.basis_gradients(grad, bary)                # (T, Q, 6, 2)
+        self.weights = area[:, None]*weights[None, :]                   # (T, Q)
+        self.points = points
+        tri = mesh.triangles
+        edges = np.linalg.norm(p[tri] - p[np.roll(tri, -1, axis=1)], axis=2)
+        self.h_element = edges.max(axis=1)
+        self.h = float(self.h_element.max())
+        self.vertices = p[tri]                                          # (T, 3, 2)
+        cells = self.space.cells
+        self.sub_dofs = cells[:, _SUB].reshape(-1, 3)                   # (4T, 3)
+        self.sub_parent = np.repeat(np.arange(len(tri)), 4)
+        self.sub_bary = np.tile(_LOCAL_BARY[_SUB], (len(tri), 1, 1))    # (4T, 3, 3) parent barycentrics
+        self.mass = self.matrix(np.einsum("tq,qi,qj->tij", self.weights, self.values, self.values))
+        extent = np.ptp(p, axis=0)
+        self.extent = float(extent.min())
+
+    def matrix(self, local):
+        cells, n = self.space.cells, self.n2
+        rows = np.repeat(cells, 6, axis=1).ravel()
+        cols = np.tile(cells, (1, 6)).ravel()
+        return sp.csr_matrix((local.ravel(), (rows, cols)), shape=(n, n))
+
+    def at_quadrature(self, phi):
+        return np.einsum("qi,ti->tq", self.values, phi[self.space.cells])
+
+    def gradient_at_quadrature(self, phi):
+        return np.einsum("tqid,ti->tqd", self.gradients, phi[self.space.cells])
+
+    def physical(self, parent, bary):
+        """Points (..., 2) of parent barycentrics (..., 3) in the parent triangles."""
+        return np.einsum("k...a,kad->k...d", bary, self.vertices[parent])
+
+    # -- clipping ----------------------------------------------------------------------------------------------
+    def pieces(self, phi):
+        """The inside phase as triangles: (parent (K,), parent barycentrics (K, 3, 3)) and the zero contour as
+        segments: (parent (S,), parent barycentrics (S, 2, 3))."""
+        vals = phi[self.sub_dofs]
+        return _clip(self.sub_parent, self.sub_bary, vals)
+
+    def measures(self, phi, velocity=None):
+        """Inside area, centroid, mean velocity (if a P2 velocity (n2, 2) is given) and contour length."""
+        parent, tri, seg_parent, seg = self.pieces(phi)
+        area, centroid, mean_u = 0.0, np.full(2, np.nan), np.full(2, np.nan)
+        if len(parent):
+            lam = tri[:, :, 1:]                                            # (K, 3, 2) in (lambda1, lambda2)
+            d1, d2 = lam[:, 1] - lam[:, 0], lam[:, 2] - lam[:, 0]
+            pieces_area = self.area[parent]*np.abs(d1[:, 0]*d2[:, 1] - d1[:, 1]*d2[:, 0])
+            area = float(pieces_area.sum())
+            corners = self.physical(parent, tri)                           # (K, 3, 2)
+            centroid = (pieces_area[:, None]*corners.mean(axis=1)).sum(axis=0)/area
+            if velocity is not None:
+                mids = 0.5*(tri + np.roll(tri, -1, axis=1))                  # (K, 3, 3) edge midpoints: degree 2
+                values = _p2.basis(mids.reshape(-1, 3)).reshape(len(parent), 3, 6)
+                local = velocity[self.space.cells[parent]]                   # (K, 6, 2)
+                u = np.einsum("kqi,kid->kqd", values, local).mean(axis=1)
+                mean_u = (pieces_area[:, None]*u).sum(axis=0)/area
+        length = 0.0
+        if len(seg_parent):
+            ends = self.physical(seg_parent, seg)                          # (S, 2, 2)
+            length = float(np.linalg.norm(ends[:, 1] - ends[:, 0], axis=1).sum())
+        return area, centroid, mean_u, length
+
+    def segments(self, phi):
+        _parent, _tri, seg_parent, seg = self.pieces(phi)
+        return self.physical(seg_parent, seg)
+
+
+def _clip(parent, bary, vals):
+    """Clip triangles (parent barycentric corners (K, 3, 3), corner values (K, 3) of a linear function) to the
+    region value < 0. Returns (parent of each inside triangle, its corners) and (parent of each zero-contour segment,
+    its two ends), all in parent barycentrics."""
+    neg = vals < 0
+    count = neg.sum(axis=1)
+    out_parent, out_tri = [parent[count == 3]], [bary[count == 3]]
+    seg_parent, seg = [], []
+
+    def cut(a, b, va, vb):                                                 # the zero of the edge a -> b
+        t = va/(va - vb)
+        return a + t[:, None]*(b - a)
+    for c in (1, 2):
+        rows = np.flatnonzero(count == c)
+        if not len(rows):
+            continue
+        # the odd corner: the negative one (c = 1) or the non-negative one (c = 2)
+        odd = np.argmax(neg[rows] if c == 1 else ~neg[rows], axis=1)
+        j1, j2 = (odd + 1) % 3, (odd + 2) % 3
+        corner = bary[rows, odd]
+        b1, b2 = bary[rows, j1], bary[rows, j2]
+        v0, v1, v2 = vals[rows, odd], vals[rows, j1], vals[rows, j2]
+        p1, p2 = cut(corner, b1, v0, v1), cut(corner, b2, v0, v2)
+        seg_parent.append(parent[rows])
+        seg.append(np.stack([p1, p2], axis=1))
+        if c == 1:
+            out_parent.append(parent[rows])
+            out_tri.append(np.stack([corner, p1, p2], axis=1))
+        else:
+            out_parent += [parent[rows], parent[rows]]
+            out_tri += [np.stack([b1, b2, p2], axis=1), np.stack([b1, p2, p1], axis=1)]
+    cat = (lambda xs, shape: np.concatenate(xs) if xs else np.zeros(shape))    # noqa: E731
+    return (cat(out_parent, (0,)).astype(int), cat(out_tri, (0, 3, 3)), cat(seg_parent, (0,)).astype(int),
+            cat(seg, (0, 2, 3)))
+
+
+def _distance(points, segments, chunk=4096):
+    """(P,) distance of every point (P, 2) to the nearest segment (S, 2, 2)."""
+    if not len(segments):
+        raise ValueError("the level set has no zero contour (only one phase): it cannot be redistanced")
+    a, b = segments[:, 0], segments[:, 1]
+    ab = b - a
+    length2 = np.maximum(np.einsum("sd,sd->s", ab, ab), np.finfo(float).tiny)
+    out = np.empty(len(points))
+    for start in range(0, len(points), chunk):
+        x = points[start:start + chunk, None, :]                           # (C, 1, 2)
+        t = np.clip(np.einsum("csd,sd->cs", x - a[None], ab)/length2[None], 0.0, 1.0)
+        nearest = a[None] + t[..., None]*ab[None]
+        out[start:start + chunk] = np.sqrt(np.min(np.sum((x - nearest)**2, axis=2), axis=1))
+    return out
+
+
+def _redistance(space, phi):
+    d = _distance(space.coords, space.segments(phi))
+    out = np.where(phi < 0, -d, d)
+    return out + INJECT["redistance_shift"]*space.h
+
+
+def _correct_area(space, phi, target):
+    """phi + c with the inside area equal to target (secant iteration on c)."""
+    def area(c):
+        return space.measures(phi + c)[0]
+    c0, c1 = 0.0, 1e-3*space.h
+    a0, a1 = area(c0) - target, area(c1) - target
+    for _ in range(50):
+        if abs(a1) <= 1e-13*target or a1 == a0:
+            break
+        c0, c1, a0 = c1, c1 - a1*(c1 - c0)/(a1 - a0), a1
+        a1 = area(c1) - target
+    return phi + c1
+
+
+def _initial_level_set(space, value):
+    if callable(value):
+        raw = value(space.coords[:, 0], space.coords[:, 1])
+        if is_live(raw):
+            raise TypeError("initial_level_set: galerkin.level_set takes NumPy values only")
+        phi = np.asarray(raw, dtype=float) if np.asarray(raw).dtype.kind in "iuf" else None
+    else:
+        phi = np.asarray(value, dtype=float) if np.asarray(value).dtype.kind in "iuf" else None
+    if phi is None or phi.shape != (space.n2,) or not np.all(np.isfinite(phi)):
+        raise ValueError(f"initial_level_set must be finite real values at the {space.n2} P2 dofs (the nodes, then "
+                         "the edge midpoints) or a callback (x, y) -> m")
+    if not (np.any(phi < 0) and np.any(phi > 0)):
+        raise ValueError("initial_level_set must have both phases (values < 0 and > 0)")
+    return phi.copy()
+
+
+# -- advection -----------------------------------------------------------------------------------------------------
+
+def _advection_step(space, phi, u_q, dt):
+    """One Crank–Nicolson SUPG step with the quadrature-point velocity u_q (T, Q, 2)."""
+    adv = np.einsum("tqd,tqjd->tqj", u_q, space.gradients)                 # u . grad N_j
+    speed = np.sqrt(np.max(np.sum(u_q**2, axis=2), axis=1))
+    tau = np.where(speed > 0, space.h_element/(2*np.maximum(speed, np.finfo(float).tiny)), 0.0)
+    w = space.weights
+    weighted = (w[:, :, None]*space.values[None])                          # (T, Q, 6): w N_i
+    streamline = (w*tau[:, None])[:, :, None]*adv                          # (T, Q, 6): w tau u . grad N_i
+    test = np.swapaxes(weighted + streamline, 1, 2)                         # (T, 6, Q): the SUPG test functions
+    mass = space.mass + space.matrix(np.swapaxes(streamline, 1, 2) @ space.values[None])
+    transport = space.matrix(test @ adv)
+    theta = 0.5 if INJECT["crank_nicolson"] else 1.0
+    lhs = (mass/dt + theta*transport).tocsc()
+    rhs = (mass/dt - (1 - theta)*transport) @ phi
+    return splu(lhs).solve(rhs)
+
+
+def _velocity_callback(velocity, space):
+    if not callable(velocity):
+        raise ValueError("advection_velocity must be a callback (x, y, t) -> (..., 2) in m/s")
+
+    def at(t):
+        x, y = space.points[..., 0], space.points[..., 1]
+        raw = velocity(x, y, t)
+        if is_live(raw):
+            raise TypeError("advection_velocity: galerkin.level_set takes NumPy values only")
+        u = np.asarray(raw)
+        if u.dtype.kind not in "iuf":
+            raise ValueError("advection_velocity must return real values")
+        u = np.broadcast_to(u.astype(float), x.shape + (2,))
+        if not np.all(np.isfinite(u)):
+            raise ValueError("advection_velocity must be finite")
+        return u
+    return at
+
+
+def advect_level_set(mesh, *, time, advection_velocity, initial_level_set, reinitialization_interval=0,
+                     area_correction=False) -> LevelSetAdvectionResult:
+    """Advect a P2 level set in a given velocity, in SI; returns a LevelSetAdvectionResult.
+
+    time: (S+1,) instants in s, uniformly spaced. advection_velocity: a callback (x, y, t) -> (..., 2) m/s, read at the
+    middle of each step (Crank–Nicolson). initial_level_set: (N+E,) m at the P2 dofs or a callback (x, y) -> m; both
+    phases present. reinitialization_interval: redistance every that many steps (0: never). area_correction: after
+    each redistancing, restore the initial inside area by a constant shift.
+    """
+    _refuse(time=time, advection_velocity=advection_velocity, initial_level_set=initial_level_set)
+    t, dt = _times(time)
+    every = _count(reinitialization_interval, "reinitialization_interval")
+    correct = _flag(area_correction, "area_correction")
+    space = _Space(mesh)
+    phi = _initial_level_set(space, initial_level_set)
+    at = _velocity_callback(advection_velocity, space)
+    target = space.measures(phi)[0]
+    out, areas = [phi], [target]
+    for step in range(1, len(t)):
+        phi = _advection_step(space, phi, at(0.5*(t[step - 1] + t[step])), dt)
+        if every and step % every == 0:
+            phi = _redistance(space, phi)
+            if correct:
+                phi = _correct_area(space, phi, target)
+        out.append(phi)
+        areas.append(space.measures(phi)[0])
+    return LevelSetAdvectionResult(readonly_copy(t), readonly_copy(np.array(out)),
+                                   readonly_copy(space.space.edges), readonly_copy(np.array(areas)))
+
+
+def redistance_level_set(mesh, *, level_set) -> np.ndarray:
+    """The signed distance (N+E,) m to the zero contour of a P2 level set's piecewise-linear interpolant on the
+    4 sub-triangles of each triangle, at the P2 dofs, with the level set's sign kept. Read-only."""
+    _refuse(level_set=level_set)
+    space = _Space(mesh)
+    phi = _initial_level_set(space, level_set)
+    return readonly_copy(_redistance(space, phi))
+
+
+# -- two-phase flow ------------------------------------------------------------------------------------------------
+
+def heaviside(phi, eps):
+    """The smoothed Heaviside H_eps and its derivative delta_eps."""
+    x = np.clip(phi/eps, -1.0, 1.0)
+    h = np.where(phi < -eps, 0.0, np.where(phi > eps, 1.0, 0.5*(1 + x + np.sin(np.pi*x)/np.pi)))
+    d = np.where(np.abs(phi) <= eps, 0.5/eps*(1 + np.cos(np.pi*x)), 0.0)
+    return h, d
+
+
+class _TwoPhase(_ns_common.NavierStokes):
+    """The Taylor–Hood system with quadrature-point density and viscosity, per-component walls and the loads."""
+
+    def __init__(self, mesh, walls, slips):
+        super().__init__(mesh, 1.0, 1.0, None, None, None)
+        nn = np.einsum("qi,qj->qij", self.p2_values, self.p2_values)
+        self._nn = nn
+        self.fixed_x, self.fixed_y, self.held = self._walls(walls, slips)
+
+    def _walls(self, walls, slips):
+        fixed = [dict(), dict()]
+        for tag, value in (walls or {}).items():
+            dofs = set()
+            for a, b in self.tag_edges(tag, "prescribed_velocity").tolist():
+                dofs.update((a, b, self._edge_dof(a, b)))
+            dofs = np.array(sorted(dofs), dtype=int)
+            values = _stokes.vector_field(value, self.coords[dofs, 0], self.coords[dofs, 1],
+                                          f"prescribed_velocity[{tag!r}]")
+            for dof, v in zip(dofs.tolist(), values):
+                fixed[0].setdefault(dof, float(v[0]))
+                fixed[1].setdefault(dof, float(v[1]))
+        for tag in slips or ():
+            edges = self.tag_edges(tag, "slip_walls")
+            ends = self.mesh.nodes[edges]
+            d = ends[:, 1] - ends[:, 0]
+            if np.all(np.abs(d[:, 0]) <= 1e-12*np.abs(d).max()):
+                component = 0                                        # a wall x = const: u_x = 0
+            elif np.all(np.abs(d[:, 1]) <= 1e-12*np.abs(d).max()):
+                component = 1
+            else:
+                raise ValueError(f"slip_walls tag {tag!r} must be a straight wall parallel to the x or y axis")
+            for a, b in edges.tolist():
+                for dof in (a, b, self._edge_dof(a, b)):
+                    fixed[component].setdefault(dof, 0.0)
+        exterior = all(any(self._edge_dof(a, b) in fixed[c] for c in (0, 1)) for a, b in self.exterior.tolist())
+        self.closed = exterior and all(self._edge_dof(a, b) in fixed[0] or self._edge_dof(a, b) in fixed[1]
+                                       for a, b in self.exterior.tolist())
+        return (np.array(sorted(fixed[0]), dtype=int), np.array(sorted(fixed[1]), dtype=int),
+                (fixed[0], fixed[1]))
+
+    def set_phase(self, rho_q, mu_q):
+        self.weights_rho = self.weights*rho_q
+        self.M = self._matrix({(0, 0): np.einsum("tq,qij->tij", self.weights_rho, self._nn),
+                               (1, 1): np.einsum("tq,qij->tij", self.weights_rho, self._nn)})
+        wm = self.weights*mu_q
+        g = self.gradients
+        gg = np.einsum("tq,tqid,tqjd->tij", wm, g, g)
+        blocks = {}
+        for c in range(2):
+            for d in range(2):
+                cross = np.einsum("tq,tqi,tqj->tij", wm, g[..., d], g[..., c])
+                blocks[c, d] = (gg if c == d else 0.0) + cross
+        self.A = self._matrix(blocks)
+
+    def loads(self, rho_q, gravity, sigma, delta_q, normal_q):
+        out = np.zeros(2*self.n2)
+        cells = self.space.cells
+        for d in range(2):
+            if gravity[d]:
+                local = np.einsum("tq,qi->ti", self.weights*rho_q*gravity[d], self.p2_values)
+                out += np.bincount((cells + d*self.n2).ravel(), weights=local.ravel(), minlength=2*self.n2)
+        if sigma:
+            scale = -INJECT["surface_tension_sign"]*sigma*INJECT["delta_scale"]
+            w = self.weights*delta_q*scale
+            for d in range(2):
+                # (I - n n)_{dc} dN_i/dx_c
+                proj = np.stack([(1.0 if d == c else 0.0) - normal_q[..., d]*normal_q[..., c] for c in range(2)],
+                                axis=-1)                                     # (T, Q, 2)
+                local = np.einsum("tq,tqc,tqic->ti", w, proj, self.gradients)
+                out += np.bincount((cells + d*self.n2).ravel(), weights=local.ravel(), minlength=2*self.n2)
+        return out
+
+    def solve_step(self, matrix, rhs):
+        n2, n1 = self.n2, self.n1
+        fixed = np.concatenate([self.fixed_x, self.fixed_y + n2])
+        u = np.zeros(2*n2)
+        u[self.fixed_x] = [self.held[0][d] for d in self.fixed_x.tolist()]
+        u[self.fixed_y + n2] = [self.held[1][d] for d in self.fixed_y.tolist()]
+        free = np.setdiff1d(np.arange(2*n2), fixed)
+        # a closed domain fixes the pressure only up to a constant and its continuity rows sum to the (zero) boundary
+        # flux: pin the pressure at node 0, drop that node's continuity row (implied), then shift to zero mean. A
+        # dense mean-value row would fill the LU factors.
+        rows = np.arange(n1)[1:] if self.closed else np.arange(n1)
+        bp = self.B[rows]
+        blocks = [[matrix[free][:, free], bp[:, free].T], [bp[:, free], None]]
+        system = sp.bmat(blocks, format="csc")
+        b = np.concatenate([(rhs - matrix @ u)[free], -(bp @ u)])
+        lu = splu(system)
+        x = lu.solve(b)
+        for _ in range(2):
+            x += lu.solve(b - system @ x)
+        u[free] = x[:len(free)]
+        pressure = np.zeros(n1)
+        pressure[rows] = x[len(free):]
+        if self.closed:
+            pressure -= (self.mean @ pressure)/self.mean.sum()
+        return u, pressure, 0.0, free
+
+    def residual(self, u, pressure, multiplier, free, coefficient, load, history):
+        C = self.oseen(u)
+        momentum = coefficient*(self.M @ u) + self.A @ u + C @ u + self.B.T @ pressure - load - history
+        scale = (coefficient*(abs(self.M) @ np.abs(u)) + abs(self.A) @ np.abs(u) + abs(C) @ np.abs(u)
+                 + abs(self.B.T) @ np.abs(pressure) + np.abs(load) + np.abs(history))
+        parts = [momentum[free], self.B @ u + (multiplier*self.mean if self.closed else 0.0)]
+        scales = [scale[free], abs(self.B) @ np.abs(u) + (abs(multiplier)*self.mean if self.closed else 0.0)]
+        if self.closed:
+            parts.append(np.array([self.mean @ pressure]))
+            scales.append(np.array([self.mean @ np.abs(pressure)]))
+        bound = max(max(float(np.max(s)) if len(s) else 0.0 for s in scales), np.finfo(float).tiny)
+        return max(float(np.max(np.abs(r))) if len(r) else 0.0 for r in parts)/bound
+
+
+def solve_two_phase_flow(mesh, *, time, initial_level_set, mass_density, dynamic_viscosity, surface_tension,
+                         gravitational_acceleration=None, prescribed_velocity=None, slip_walls=None,
+                         initial_velocity=None, reinitialization_interval=1,
+                         area_correction=False) -> TwoPhaseFlowResult:
+    """Two-phase incompressible flow with a level-set interface and surface tension, in SI; returns a
+    TwoPhaseFlowResult.
+
+    time: (S+1,) s, uniformly spaced. initial_level_set: (N+E,) m at the P2 dofs or a callback (x, y) -> m, best a
+        signed distance; inside phase phi < 0. mass_density, dynamic_viscosity: pairs (inside, outside) in kg/m^3 and
+        Pa s, each > 0. surface_tension: sigma in N/m, >= 0. gravitational_acceleration: (2,) m/s^2 (default None:
+        no gravity).
+    prescribed_velocity: {tag: (2,) m/s or callback (x, y) -> (..., 2)}, both components (constant in time).
+    slip_walls: tags of straight walls parallel to the x or y axis with zero normal velocity and zero tangential
+        traction. Boundaries in neither are traction-free.
+    initial_velocity: (N+E, 2) m/s or a callback (x, y) -> (..., 2); default 0.
+    reinitialization_interval: redistance every that many steps (0: never; default 1). area_correction: restore the
+        initial inside area after each redistancing.
+    Raises TwoPhaseFlowConvergenceError when a step's Newton iteration does not reach 1e-10 in 10 solves.
+    """
+    _refuse(time=time, initial_level_set=initial_level_set, mass_density=mass_density,
+            dynamic_viscosity=dynamic_viscosity, surface_tension=surface_tension,
+            gravitational_acceleration=gravitational_acceleration, prescribed_velocity=prescribed_velocity,
+            initial_velocity=initial_velocity)
+    t, dt = _times(time)
+    rho_in, rho_out = _pair(mass_density, "mass_density")
+    mu_in, mu_out = _pair(dynamic_viscosity, "dynamic_viscosity")
+    sigma = _positive(surface_tension, "surface_tension", allow_zero=True)
+    g = np.zeros(2) if gravitational_acceleration is None else np.asarray(gravitational_acceleration)
+    if g.dtype.kind not in "iuf" or g.shape != (2,) or not np.all(np.isfinite(g)):
+        raise ValueError("gravitational_acceleration must be two finite real components (m/s^2)")
+    g = g.astype(float)
+    every = _count(reinitialization_interval, "reinitialization_interval")
+    correct = _flag(area_correction, "area_correction")
+    if prescribed_velocity is not None and not isinstance(prescribed_velocity, Mapping):
+        raise ValueError("prescribed_velocity must map boundary tags to velocities (m/s)")
+    if slip_walls is not None and (isinstance(slip_walls, str) or not isinstance(slip_walls, Sequence)):
+        raise ValueError("slip_walls must be a list of boundary tags")
+    space = _Space(mesh)
+    eps = _THICKNESS*space.h
+    if eps > 0.1*space.extent:
+        raise ValueError(f"the interface thickness 1.5 h = {eps:.3g} m exceeds a tenth of the domain's smaller side; "
+                         "refine the mesh")
+    phi = _initial_level_set(space, initial_level_set)
+    flow = _TwoPhase(mesh, prescribed_velocity, slip_walls)
+    n2 = space.n2
+    if initial_velocity is None:
+        u0 = np.zeros((n2, 2))
+    elif callable(initial_velocity):
+        u0 = _stokes.vector_field(initial_velocity, space.coords[:, 0], space.coords[:, 1], "initial_velocity")
+    else:
+        u0 = np.asarray(initial_velocity, dtype=float)
+    if u0.shape != (n2, 2) or not np.all(np.isfinite(u0)):
+        raise ValueError(f"initial_velocity must be finite ({n2}, 2) values at the P2 dofs or a callback")
+    target = space.measures(phi)[0]
+    velocities = [np.concatenate([u0[:, 0], u0[:, 1]])]
+    levels, pressures, finals = [phi], [], []
+
+    def measure(phi_, u_):
+        area, centroid, mean_u, length = space.measures(phi_, np.stack([u_[:n2], u_[n2:]], axis=1))
+        circ = 2*np.sqrt(np.pi*area)/length if length > 0 else np.nan
+        return area, centroid, mean_u, circ
+    stats = [measure(phi, velocities[0])]
+    for step in range(1, len(t)):
+        # 1. the level set, advected with the extrapolated velocity
+        u_prev = velocities[-1]
+        u_star = u_prev if step == 1 else 2*velocities[-1] - velocities[-2]
+        u_q = np.stack([np.einsum("qi,ti->tq", space.values, u_star[:n2][space.space.cells]),
+                        np.einsum("qi,ti->tq", space.values, u_star[n2:][space.space.cells])], axis=-1)
+        phi = _advection_step(space, phi, u_q, dt)
+        if every and step % every == 0:
+            phi = _redistance(space, phi)
+            if correct:
+                phi = _correct_area(space, phi, target)
+        # 2. the flow with the new phase
+        phi_q = space.at_quadrature(phi)
+        heavy, delta = heaviside(phi_q, eps)
+        rho_q = rho_out + (rho_in - rho_out)*(1 - heavy)
+        mu_q = mu_out + (mu_in - mu_out)*(1 - heavy)
+        flow.set_phase(rho_q, mu_q)
+        grad = space.gradient_at_quadrature(phi)
+        norm = np.linalg.norm(grad, axis=2)
+        normal = grad/np.maximum(norm, np.finfo(float).tiny)[..., None]
+        load = flow.loads(rho_q, g, sigma, delta, normal)
+        if step == 1:
+            coefficient, history = 1.0/dt, flow.M @ velocities[-1]/dt
+            u = velocities[-1].copy()
+        else:
+            coefficient = 1.5/dt
+            history = flow.M @ (2.0*velocities[-1] - 0.5*velocities[-2])/dt
+            u = 2.0*velocities[-1] - velocities[-2]
+        residuals = []
+        for _ in range(_NEWTON_STEPS):
+            C = flow.oseen(u)
+            matrix = coefficient*flow.M + flow.A + C + flow.newton_part(u)
+            u, pressure, multiplier, free = flow.solve_step(matrix, load + history + C @ u)
+            r = flow.residual(u, pressure, multiplier, free, coefficient, load, history)
+            residuals.append(r)
+            if r <= _TOLERANCE:
+                break
+        else:
+            raise TwoPhaseFlowConvergenceError(
+                f"time step {step} (t = {t[step]:.6g} s): no convergence in {_NEWTON_STEPS} Newton solves (normalized "
+                f"residual {residuals[-1]:.3e}); a smaller time step may help", step, residuals)
+        velocities.append(u)
+        pressures.append(pressure)
+        levels.append(phi)
+        finals.append(residuals[-1])
+        stats.append(measure(phi, u))
+    vel = np.array(velocities)
+    area = np.array([s[0] for s in stats])
+    centroid = np.array([s[1] for s in stats])
+    mean_u = np.array([s[2] for s in stats])
+    circ = np.array([s[3] for s in stats])
+    frozen = readonly_copy
+    return TwoPhaseFlowResult(frozen(t), frozen(np.stack([vel[:, :n2], vel[:, n2:]], axis=-1)),
+                              frozen(np.array(pressures)), frozen(np.array(levels)), frozen(space.space.edges),
+                              frozen(area), frozen(centroid), frozen(mean_u), frozen(circ), tuple(finals))
