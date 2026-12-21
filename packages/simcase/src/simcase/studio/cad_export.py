@@ -20,6 +20,7 @@ from . import cad_sweep
 
 #: the record kinds a CAD run writes (cad_document_v13.md section 10), and the earlier names it reads
 RECORDS = ("cad-steady-heat-v4", "cad-transient-heat-v2", "cad-electric-v2", "cad-joule-v2", "cad-structural-v2",
+           "cad-joule-v3", "cad-structural-v3",
            "cad-steady-heat-v3", "cad-transient-heat-v1", "cad-electric-v1", "cad-joule-v1", "cad-structural-v1")
 SWEEPS = ("cad-sweep-v2", "cad-sweep-v1")
 TABLES = ("summary", "sweep", "time_series")
