@@ -4,12 +4,13 @@
 
 [Documentation home](../../README.md) · [Experimental workspace](workspace.md#dimensioned-cad-documents) · [Version 9](cad_document_v9.md) · [Version 6](cad_document_v6.md) · [Version 11](cad_document_v11.md)
 
-**Status: planned contract (draft for review).** This page is the contract for the first part of the
-sixth stage of Studio CAD (6a): transient heat, steady electric conduction and Joule heating on every
-model that version 9 can build, with the materials, face selections and meshes of the stage 4 heat
-route. Studio and the CAD worker do not read or write version 10 yet. The tracks of section 13
-implement it, and the acceptance cases are registered apart from them. A later change may amend this
-page. The amending change must edit this page, its Korean counterpart and the affected tests together.
+**Status: contract, implemented.** This page is the contract for the first part of the sixth stage of
+Studio CAD (6a): transient heat, steady electric conduction and Joule heating on every model that
+version 9 can build, with the materials, face selections and meshes of the stage 4 heat route. Studio
+and the CAD worker read and validate version 10 and upgrade it to the current version. Of the 18 cases
+registered for it in the [physics acceptance corpus](cad_physics_acceptance.md), 16 are wired and run;
+TH1 and TH3 stay registered, with the reasons in their rows. A later change may amend this page. The amending change must edit this page, its Korean counterpart
+and the affected tests together.
 
 Version 10 extends [version 9](cad_document_v9.md), and through it the physics of
 [version 6](cad_document_v6.md). Where this page does not restate a rule, the version 9 section

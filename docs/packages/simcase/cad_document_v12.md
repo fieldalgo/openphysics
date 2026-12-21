@@ -4,13 +4,13 @@
 
 [Documentation home](../../README.md) · [Experimental workspace](workspace.md#dimensioned-cad-documents) · [Version 11](cad_document_v11.md) · [Version 10](cad_document_v10.md) · [Version 13](cad_document_v13.md)
 
-**Status: planned contract (draft for review).** This page is the contract for the third part of the
-sixth stage of Studio CAD (6c): running one study over several values of one parameter of the model,
-comparing two runs, exporting the mesh and the results, size limits known before a run, and the
-notices and checks of what is distributed. Studio and the CAD worker do not read or write version 12
-yet. The tracks of section 13 implement it, and the acceptance cases are registered apart from them. A
-later change may amend this page. The amending change must edit this page, its Korean counterpart and
-the affected tests together.
+**Status: contract, implemented.** This page is the contract for the third part of the sixth stage of
+Studio CAD (6c): running one study over several values of one parameter of the model, comparing two
+runs, exporting the mesh and the results, size limits known before a run, and the notices and checks of
+what is distributed. Studio and the CAD worker read and validate version 12 and upgrade it to the
+current version. All 29 cases registered for it in the [sweep acceptance corpus](cad_sweep_acceptance.md)
+are wired and run. A later change may amend this page. The amending change must edit this page, its Korean counterpart
+and the affected tests together.
 
 Version 12 extends [version 11](cad_document_v11.md). Where this page does not restate a rule, the
 version 11 section applies unchanged, and through it versions 10 to 4. Version 12 adds:
