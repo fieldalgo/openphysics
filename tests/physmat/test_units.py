@@ -1860,8 +1860,13 @@ def test_p2_names_are_legal_with_their_unit_and_places():
         ("m", ("api",))
     # galerkin.topology_optimization adds the 6 bases of TOPOLOGY_MENUS (api; volume_fraction and design_density also
     # results) and the 3 of TOPOLOGY_OUTPUT_ONLY: 404 and 548 until then.
-    for name in ("volume_fraction", "design_density"):
-        assert units.quantity(name).places == ("api", "result"), name
+    # simcase's mechanics.topology3d documents set volume_fraction, filter_radius, penalization_exponent,
+    # minimum_stiffness_ratio and move_limit (document places); its summary echoes filter_radius (a result place)
+    assert units.quantity("design_density").places == ("api", "result")
+    assert units.quantity("volume_fraction").places == ("document", "api", "result")
+    assert units.quantity("filter_radius").places == ("document", "api", "result")
+    for name in ("penalization_exponent", "minimum_stiffness_ratio", "move_limit"):
+        assert units.quantity(name).places == ("document", "api"), name
     # galerkin.phase_change adds volumetric_latent_heat, solidus_temperature, liquidus_temperature (material, api and
     # result) and the outputs liquid_fraction and volumetric_enthalpy: 413 and 557 until then (404 and 548 before both).
     for name in PHASE_CHANGE_MENUS:
