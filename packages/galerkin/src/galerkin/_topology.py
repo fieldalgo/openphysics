@@ -154,3 +154,60 @@ def iterate(problem, fraction, move, tolerance, limit):
             reason = "converged"
             break
     return x, rho, u, np.asarray(history), np.asarray(volumes), np.asarray(updates), reason
+
+
+#: a design variable within this of a bound counts as at that bound in the optimality residual
+BOUND_TOLERANCE = 1e-9
+#: the MMA initial asymptote distance (the share of the [0, 1] design range)
+MMA_INITIAL_ASYMPTOTE = 0.2
+
+
+def optimality_residual(problem, x, gradient):
+    """Relative first-order (KKT) residual of min C subject to the volume equality and 0 <= x <= 1.
+
+    The volume multiplier is the least-squares one over the variables strictly between the bounds; the
+    residual of a free variable is |dC/dx + lambda dV/dx|, of one at a bound its sign-violating part.
+    Returns the largest residual over max |dC/dx|.
+    """
+    v = problem.volume_gradient
+    free = (x > BOUND_TOLERANCE) & (x < 1 - BOUND_TOLERANCE)
+    multiplier = -float(np.dot(gradient[free], v[free])/np.dot(v[free], v[free])) if free.any() else 0.0
+    r = gradient + multiplier*v
+    residual = np.where(free, np.abs(r), np.where(x <= BOUND_TOLERANCE, np.maximum(-r, 0.0), np.maximum(r, 0.0)))
+    return float(residual.max()/max(float(np.abs(gradient).max()), np.finfo(float).tiny))
+
+
+def iterate_methods(problem, fraction, move, tolerance, limit, *, method="oc", optimality_tolerance=None):
+    """``iterate`` with a choice of update ("oc" or "mma"), the optimality residual history and an optional
+    stop on it: (x, rho, u, compliance history, volume history, design changes, residual history, reason).
+
+    With method "oc" the designs are those of ``iterate``, operation for operation.
+    """
+    from . import _mma
+
+    x = np.full(len(problem.areas), fraction)
+    compliance, gradient, rho, u = problem.evaluate(x)
+    history, volumes, updates = [compliance], [problem.volume(rho)], []
+    residuals = [optimality_residual(problem, x, gradient)]
+    asymptotes = _mma.Asymptotes(np.zeros_like(x), np.ones_like(x), initial=MMA_INITIAL_ASYMPTOTE)
+    reason = "iteration_limit"
+    for _ in range(limit):
+        if method == "oc":
+            new = problem.oc_update(x, gradient, fraction, move)
+        else:
+            new = _mma.step_linear(x, gradient, problem.volume_gradient, fraction, asymptotes, move)
+        change = float(np.max(np.abs(new - x)))
+        x = new
+        compliance, gradient, rho, u = problem.evaluate(x)
+        history.append(compliance)
+        volumes.append(problem.volume(rho))
+        updates.append(change)
+        residuals.append(optimality_residual(problem, x, gradient))
+        if change <= tolerance:
+            reason = "converged"
+            break
+        if optimality_tolerance is not None and residuals[-1] <= optimality_tolerance:
+            reason = "optimal"
+            break
+    return (x, rho, u, np.asarray(history), np.asarray(volumes), np.asarray(updates), np.asarray(residuals),
+            reason)

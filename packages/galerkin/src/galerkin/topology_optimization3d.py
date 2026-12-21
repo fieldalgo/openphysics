@@ -28,12 +28,16 @@ from . import _elasticity3d
 from .core.checks import finite_scalar, real_array, refuse_live
 from .mesh3d import Mesh3D
 from ._public import ResultSurface, refuse_tagged_text, refuse_text
-from ._topology import Problem, fraction as _fraction, iterate
-from .topology_optimization import STOP_REASONS
+from ._topology import Problem, fraction as _fraction, iterate_methods
 
-__all__ = ["STOP_REASONS", "ComplianceEvaluation3D", "TopologyOptimization3DResult", "evaluate_compliance_3d",
+__all__ = ["STOP_REASONS", "METHODS", "ComplianceEvaluation3D", "TopologyOptimization3DResult", "evaluate_compliance_3d",
            "optimize_compliance_3d"]
 
+
+#: why ``optimize_compliance_3d`` stopped: the design change, the optimality residual or the update count
+STOP_REASONS = ("converged", "optimal", "iteration_limit")
+#: the design updates of ``optimize_compliance_3d``: optimality criteria, moving asymptotes
+METHODS = ("oc", "mma")
 
 @dataclass(frozen=True)
 class ComplianceEvaluation3D(ResultSurface):
@@ -61,11 +65,14 @@ class TopologyOptimization3DResult(ResultSurface):
     design_density (T,): the final design variables x. filtered_density (T,): the final physical density
     rho. displacement (N, 3) in m for the final design. compliance (n+1,) in J and volume_fraction (n+1,):
     the start (uniform design) and every update. relative_update (n,): the largest design change of each
-    update. iteration_count: n. reason: one of STOP_REASONS.
+    update. optimality_residual (n+1,): the relative first-order (KKT) residual of the start and every update,
+    the largest violation of the optimality conditions of minimum compliance under the volume equality and
+    0 <= x <= 1 (least-squares volume multiplier) over max |dC/dx|. iteration_count: n. reason: one of
+    STOP_REASONS.
     """
     UNITS = MappingProxyType({"design_density": "1", "filtered_density": "1", "displacement": "m",
                               "compliance": "J", "volume_fraction": "1", "relative_update": "1",
-                              "iteration_count": "1"})
+                              "optimality_residual": "1", "iteration_count": "1"})
     BASIS = "3d"
 
     design_density: np.ndarray
@@ -74,6 +81,7 @@ class TopologyOptimization3DResult(ResultSurface):
     compliance: np.ndarray
     volume_fraction: np.ndarray
     relative_update: np.ndarray
+    optimality_residual: np.ndarray
     iteration_count: int
     reason: str
 
@@ -171,18 +179,27 @@ def evaluate_compliance_3d(mesh, *, youngs_modulus, poisson_ratio, prescribed_di
 def optimize_compliance_3d(mesh, *, youngs_modulus, poisson_ratio, prescribed_displacement, volume_fraction,
                            filter_radius, body_force_density=None, traction=None, penalization_exponent=3.0,
                            minimum_stiffness_ratio=1e-9, move_limit=0.2, relative_tolerance=1e-2,
-                           iteration_limit=200):
-    """Minimum-compliance topology optimization of a solid on P1 tetrahedra (SIMP, density filter, OC).
+                           iteration_limit=200, method="oc", optimality_tolerance=None):
+    """Minimum-compliance topology optimization of a solid on P1 tetrahedra (SIMP, density filter).
 
     The arguments shared with ``evaluate_compliance_3d`` mean the same. volume_fraction in (0, 1): the
     volume-weighted mean of the filtered density every design keeps. move_limit in (0, 1]: the largest change
     of a design variable per update. The run starts from x = volume_fraction everywhere and stops when the
     largest design change of an update is at most relative_tolerance (> 0) or after iteration_limit (>= 0)
-    updates. Each update is one sparse direct solve. Returns TopologyOptimization3DResult. NumPy values only.
+    updates. method: "oc" (the default, optimality criteria) or "mma" (Svanberg's method of moving
+    asymptotes, with move_limit as its move bound and the volume held exactly). optimality_tolerance (> 0 or
+    None): also stop, with reason "optimal", when the optimality residual of an update is at most it. Each
+    update is one sparse direct solve. Returns TopologyOptimization3DResult. NumPy values only.
     """
     for name, value in (("volume_fraction", volume_fraction), ("move_limit", move_limit),
-                        ("relative_tolerance", relative_tolerance), ("iteration_limit", iteration_limit)):
+                        ("relative_tolerance", relative_tolerance), ("iteration_limit", iteration_limit),
+                        ("optimality_tolerance", optimality_tolerance)):
         refuse_text(name, value)
+    if not isinstance(method, str) or method not in METHODS:
+        raise ValueError(f"method must be one of {METHODS}, got {method!r}")
+    if optimality_tolerance is not None:
+        optimality_tolerance = _fraction(optimality_tolerance, "optimality_tolerance", low=0.0, high=np.inf,
+                                         low_open=True, high_open=True)
     fraction = _fraction(volume_fraction, "volume_fraction", low=0.0, high=1.0, low_open=True, high_open=True)
     move = _fraction(move_limit, "move_limit", low=0.0, high=1.0, low_open=True, high_open=False)
     tolerance = _fraction(relative_tolerance, "relative_tolerance", low=0.0, high=np.inf, low_open=True,
@@ -192,5 +209,8 @@ def optimize_compliance_3d(mesh, *, youngs_modulus, poisson_ratio, prescribed_di
         raise ValueError("iteration_limit must be a nonnegative integer")
     problem = _elastic_problem_3d(mesh, youngs_modulus, poisson_ratio, prescribed_displacement, body_force_density,
                                   traction, filter_radius, penalization_exponent, minimum_stiffness_ratio)
-    x, rho, u, history, volumes, updates, reason = iterate(problem, fraction, move, tolerance, int(iteration_limit))
-    return TopologyOptimization3DResult(x, rho, u.reshape(-1, 3), history, volumes, updates, len(updates), reason)
+    x, rho, u, history, volumes, updates, residuals, reason = iterate_methods(
+        problem, fraction, move, tolerance, int(iteration_limit), method=method,
+        optimality_tolerance=optimality_tolerance)
+    return TopologyOptimization3DResult(x, rho, u.reshape(-1, 3), history, volumes, updates, residuals,
+                                        len(updates), reason)

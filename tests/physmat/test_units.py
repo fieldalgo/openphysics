@@ -1354,6 +1354,9 @@ PIEZO_HARMONIC_DOCUMENT_OUTPUT_ONLY = {"admittance": "S"}
 PIEZO_LOSS_MENUS = {"mechanical_loss_factor": ("1",)}
 #: galerkin.topology_optimization3d: the compliance of a solid and its design derivative (output only)
 TOPOLOGY3D_OUTPUT_ONLY = {"compliance": "J", "compliance_sensitivity": "J"}
+#: galerkin.topology_optimization3d's MMA step: the optimality residual (output) and its stop tolerance (api)
+TOPOLOGY_MMA_OUTPUT_ONLY = {"optimality_residual": "1"}
+TOPOLOGY_MMA_MENUS = {"optimality_tolerance": ("1",)}
 
 
 # The registry addition of refsol.buckling: column and plate geometry, the shear correction factor, the load ratio
@@ -1483,7 +1486,7 @@ def test_r11_every_menu_equals_the_design_table():
               CONTACT_DOCUMENT_MENUS, HYPERELASTIC_MODEL_MENUS, FATIGUE_MENUS, RESPONSE_SPECTRUM_MENUS,
               NONLINEAR_MATERIAL_MENUS, HYPERELASTIC_DOCUMENT_MENUS, PIEZO_MODES_DOCUMENT_OUTPUT_ONLY,
               PIEZO_HARMONIC_DOCUMENT_OUTPUT_ONLY, PIEZO_LOSS_MENUS, TOPOLOGY3D_OUTPUT_ONLY, RANS_MENUS,
-              ROTATING_MACHINE_MENUS, LEVEL_SET_MENUS)
+              ROTATING_MACHINE_MENUS, LEVEL_SET_MENUS, TOPOLOGY_MMA_OUTPUT_ONLY, TOPOLOGY_MMA_MENUS)
     assert set().union(*tables) == set(BASES) and sum(len(t) for t in tables) == len(BASES)
     for base, menu in {**DESIGN_MENUS, **PHASE2_MENUS, **PHASE3_MENUS, **PHASE3_L3_MENUS,
                        **PHASE3_L3_RADIUS_MENUS, **GROUP_INDEX_MENUS, **PML_SEARCH_MENUS, **MAGNETOSTATICS_MENUS,
@@ -1498,7 +1501,7 @@ def test_r11_every_menu_equals_the_design_table():
                        **HYPERELASTICITY_DOCUMENT_MENUS, **CONTACT_DOCUMENT_MENUS,
                        **HYPERELASTIC_MODEL_MENUS, **FATIGUE_MENUS, **RESPONSE_SPECTRUM_MENUS,
                        **NONLINEAR_MATERIAL_MENUS, **HYPERELASTIC_DOCUMENT_MENUS, **PIEZO_LOSS_MENUS,
-                       **RANS_MENUS, **ROTATING_MACHINE_MENUS, **LEVEL_SET_MENUS}.items():
+                       **RANS_MENUS, **ROTATING_MACHINE_MENUS, **LEVEL_SET_MENUS, **TOPOLOGY_MMA_MENUS}.items():
         want = menu + ((CANONICAL_ADDED[base],) if base in CANONICAL_ADDED else ())
         assert units.menu(base) == want, (base, units.menu(base), want)
     for base, unit in CANONICAL_ADDED.items():
@@ -1514,7 +1517,7 @@ def test_r11_every_menu_equals_the_design_table():
                        **PHASE_CHANGE_OUTPUT_ONLY, **PLASTICITY_DOCUMENT_OUTPUT_ONLY,
                        **HYPERELASTICITY_DOCUMENT_OUTPUT_ONLY, **CONTACT_DOCUMENT_OUTPUT_ONLY,
                        **PIEZO_MODES_DOCUMENT_OUTPUT_ONLY, **PIEZO_HARMONIC_DOCUMENT_OUTPUT_ONLY,
-                       **TOPOLOGY3D_OUTPUT_ONLY}.items():
+                       **TOPOLOGY3D_OUTPUT_ONLY, **TOPOLOGY_MMA_OUTPUT_ONLY}.items():
         assert units.menu(base) == (unit,), (base, units.menu(base), unit)
         assert units.quantity(base).places == ("result",) or base in OUTPUT_AND_API, base
 
@@ -1949,7 +1952,9 @@ def test_p2_names_are_legal_with_their_unit_and_places():
     assert units.quantity("level_set").places == ("api", "result")
     assert units.quantity("surface_tension").places == ("api",)
     assert units.quantity("advection_velocity").places == ("api",)
-    assert len(units._ENTRIES) == 478 and len(names) == 632
+    # galerkin.topology_optimization3d's MMA step adds optimality_residual (output) and optimality_tolerance
+    # (api): 478 and 632 until then.
+    assert len(units._ENTRIES) == 480 and len(names) == 634
 
 
 P3_L2_NAMES = {  # name: (canonical unit, places) for every name L2 commit 5 of the galerkin step makes legal
