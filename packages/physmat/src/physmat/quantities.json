@@ -532,6 +532,17 @@
    "places": ["document", "api", "result"],
    "description": {"en": "Rotation angle of a feature; as a result, the section rotation beta of a plate (small angles).", "ko": "형상 요소의 회전각. 결과로는 판 단면 회전 beta(작은 각)."}
   },
+  "rotor_angle": {
+   "dimension": {},
+   "unit": "rad",
+   "menu": ["deg", "rad"],
+   "kind": "ordinary",
+   "rank": ["scalar"],
+   "domain": null,
+   "band": null,
+   "places": ["api", "result"],
+   "description": {"en": "Angle of a machine's rotor, counter-clockwise from its reference position.", "ko": "기계 회전자의 각도, 기준 위치에서 반시계 방향."}
+  },
   "incidence_angle": {
    "dimension": {},
    "unit": "rad",
@@ -4987,7 +4998,7 @@
    "domain": {"min_exclusive": "0"},
    "band": null,
    "places": ["document", "api", "result"],
-   "description": {"en": "Inner and outer radii (r_in, r_out) of the annuli of an equivalent domain integral around a crack tip.", "ko": "균열 끝 둘레 등가 영역 적분 고리의 안쪽·바깥 반지름 (r_in, r_out)."}
+   "description": {"en": "Inner and outer radii (r_in, r_out) of an integration annulus: the equivalent domain integral around a crack tip, or the air-gap band of a machine torque.", "ko": "적분 고리의 안쪽·바깥 반지름 (r_in, r_out): 균열 끝 둘레 등가 영역 적분, 또는 기계 토크의 공극 띠."}
   },
   "j_integral": {
    "dimension": {"M": 1, "T": -2},
