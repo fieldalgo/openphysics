@@ -472,7 +472,7 @@ Stage 5c. The [version 9 contract](cad_document_v9.md) fixes sweeps along a path
 
 ### Transient heat, electric conduction and Joule heating (version 10)
 
-Status: being built (stage 6a). The planned version 10 contract adds material densities, specific heats and electrical conductivities, electric conditions on faces, and studies kept in the document: transient heat, steady electric conduction and Joule heating, each run as a job that Studio follows and can cancel. This section grows as each part lands.
+Status: in Studio (stage 6a). The [version 10 contract](cad_document_v10.md) adds material densities, specific heats and electrical conductivities, electric conditions on faces, and studies kept in the document: transient heat, steady electric conduction and Joule heating, each run as a job that Studio follows and can cancel.
 
 **Studies.** For a version 10 model the inspector adds *Studies*, saved in the model. **Add study** makes a transient heat, electric conduction or Joule heating study; select one to rename it, change its kind, and for a transient study (or a Joule study ticked *Time dependent*) set the initial temperature, the end time, the number of time steps (at most 10,000) and how often the fields are saved (at most 201 saved times). Changing the kind drops the fields the new kind does not take; the panel keeps them for the session, so changing back restores them. Each change is one **Undo** step. When the model has a mesh, the panel says how many temperature values a transient run would save and, past the record's limit, the smallest saving interval that fits. Steady heat runs without a study, as before.
 
@@ -493,7 +493,11 @@ Status: being built (stage 6a). The planned version 10 contract adds material de
 
 CAD document version 15 ([contract](cad_document_v15.md)) lets a study state its own mesh settings, so
 that two studies of one run, or two parts of one study, mesh at different sizes, and moves fields between
-those meshes. Studio's support for it is being added; this section grows with it.
+those meshes. Studio has it: the study editor gives a study its own **Mesh**, **Electric mesh** or **Heat
+mesh** settings (an empty field takes the run's setting), and the results of a run on several meshes list
+the meshes it used and the field transfers between them (field, method, nodes outside the source mesh and,
+for a conservative projection, the totals before and after the rescale), with the maps kept on the other
+meshes shown in the temperature viewer.
 
 **Mesh settings of a study.** The study editor has a *Mesh* fieldset for every study kind except a sweep
 (whose points use the settings of the study they run), an *Electric mesh* for a Joule study's electric
@@ -550,10 +554,9 @@ Korean:
 
 ### Temperature tables and coupled solves (version 14)
 
-**Status: in progress (stage 7b).** [Version 14](cad_document_v14.md) gives the electrical
+**Status: in Studio (stage 7b).** [Version 14](cad_document_v14.md) gives the electrical
 conductivity, Young's modulus and thermal expansion of a material as a table against temperature, and
-couples the electric, heat and structural solves through temperature. Studio's screens for it are being
-built; this section grows with them.
+couples the electric, heat and structural solves through temperature.
 
 **Temperature tables.** Under *Materials*, the electrical conductivity, Young's modulus and thermal
 expansion of a version 14 model each have *Table…* (or *Edit table* when the property holds one). The
@@ -616,7 +619,7 @@ the estimate's words.
 
 ### Assemblies (version 13)
 
-Status: being built (stage 7a). The planned [version 13 contract](cad_document_v13.md) adds assemblies:
+Status: in Studio (stage 7a). The [version 13 contract](cad_document_v13.md) adds assemblies:
 instances of part definitions, each placed by a rigid motion and positioned by `fixed`, `mate` and
 `concentric` constraints, with materials, conditions and contacts per instance.
 
@@ -685,7 +688,7 @@ Korean.
 
 ### Parameter sweeps, comparison and export (version 12)
 
-Status: being built (stage 6c). The planned [version 12 contract](cad_document_v12.md) adds sweeps (one
+Status: in Studio (stage 6c). The [version 12 contract](cad_document_v12.md) adds sweeps (one
 study run over 2 to 16 values of one parameter of the model), the comparison of two runs, exports of the
 mesh and the results, and size limits known before a run.
 
@@ -748,7 +751,7 @@ measure it; this is not part of what the run means, and a run is current or earl
 
 ### Linear structures and heat to structure (version 11)
 
-Status: being built (stage 6b). The planned [version 11 contract](cad_document_v11.md) adds elastic
+Status: in Studio (stage 6b). The [version 11 contract](cad_document_v11.md) adds elastic
 material properties, structural conditions on faces (supports and loads), and two study kinds: static
 linear elasticity, and the same loaded by the temperature of a heat solve (thermal stress).
 
