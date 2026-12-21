@@ -67,8 +67,8 @@ one unit. A thermo-elastic loop, a coupled loop that feeds nothing, any part of 
 unit that feeds nothing (the run's last) are computed in every run and recorded as `not_kept` (the
 coordinator's scope for this stage, 2026-12-17, widened the same day for the `joule` loop after track
 B's measurement). The gain is where a downstream edit is solved again on a kept upstream result; a run of an
-unchanged document still computes its last unit. The geometry column says what a later piece will keep (section 3.1); in
-this stage every run replays the geometry. The table says which stages an edit makes stale;
+unchanged document still computes its last unit. The geometry column says what a geometry key would keep (section 3.1, not done); every
+run replays the geometry. The table says which stages an edit makes stale;
 every stage downstream of a stale one is stale too. "Kept" means the stage may be reused if its key
 (section 3) is unchanged.
 
@@ -111,9 +111,10 @@ The part definition as the worker replays it (its commands, parameters and impor
 hash), and the CAD kernel's commit and protocol. Placement is not in it. An instance whose definition's
 key is kept takes the kept solid and is placed as written.
 
-**Deferred.** The geometry key and the kept solids are not in this stage; they come with a later piece
-that keeps the replay. Until then every run replays every part definition, and the record has no
-geometry key and no `geometry` stage (section 5).
+**Not done.** The geometry key and the kept solids are not in this stage, and no later piece of the CAD
+work added them: keeping the replay saves 0.1 s or less, at most about 1.9 % of CA1x and 0.9 % of
+CA1x-3F (section 7), so the work was closed without it (2026-12-21). Every run replays every part
+definition, and the record has no geometry key and no `geometry` stage (section 5).
 
 ### 3.2 Mesh key
 
@@ -279,7 +280,7 @@ user's report; no time is a pass or fail item.
 
 What this stage can save follows from it:
 - **A geometry edit** (one part's dimension) saves almost nothing: every mesh and solve is computed again,
-  and only the replay could be kept, 0.1 s or less (section 3.1, deferred). At most about 1.9 % of CA1x
+  and only the replay could be kept, 0.1 s or less (section 3.1, not done). At most about 1.9 % of CA1x
   and 0.9 % of CA1x-3F.
 - **An edit downstream of a kept upstream unit** saves that unit and the mesh. TR4's study is
   thermo-elastic (`coupling.thermoelastic`), so its heat is inside a loop this stage does not keep: a
@@ -321,7 +322,7 @@ limited to structural or heat factors (TR4: 9.6 s).
 | Track | Changes |
 |---|---|
 | A — schema and editing | This page; the record readers accept `measured.reuse` (section 5); the editing operations are unchanged. |
-| B — worker and measurement | The baseline and the saved times of section 7; the geometry key and the kept solids (section 3.1) in a later piece. |
+| B — worker and measurement | The baseline and the saved times of section 7; the geometry key and the kept solids (section 3.1) were not done. |
 | C — server and solve | The keys of sections 3.3 and 3.4, the kept entries, their budget and their checks (section 6), the request for a full recompute, `measured.reuse`, and reuse in runs and sweeps. |
 | D — Studio | Shows what a run reused and why the rest was recomputed, from `measured.reuse`, beside the run's time, and offers to run again with nothing reused (section 6). |
 | E — acceptance | The cases of section 7. |
