@@ -5,7 +5,8 @@
 `galerkin.rotating_machine` solves planar magnetics with a turning rotor on conforming P1 triangles, in SI units. It
 gives torque, flux linkage, back-EMF and cogging-torque time series for a machine of axial length `L`. It builds on
 the [2D transient eddy currents](transient_eddy_current.md) and on the permanent magnets of
-[magnetostatics](magnetostatics.md).
+[magnetostatics](magnetostatics.md). As a document: [`em.rotating_machine2d` and
+`em.rotating_machine_static2d`](../simcase/em_rotating_machine2d.md).
 
 ```python
 from galerkin.rotating_machine import solve_rotating_machine, solve_rotating_machine_static
