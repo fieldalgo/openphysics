@@ -953,8 +953,8 @@ class Refused(ValueError):
 
 
 CAD_RECORDS = ("cad-steady-heat-v4", "cad-transient-heat-v2", "cad-electric-v2", "cad-joule-v2",
-               "cad-structural-v2", "cad-steady-heat-v3", "cad-transient-heat-v1", "cad-electric-v1", "cad-joule-v1",
-               "cad-structural-v1")
+               "cad-structural-v2", "cad-joule-v3", "cad-structural-v3", "cad-steady-heat-v3", "cad-transient-heat-v1",
+               "cad-electric-v1", "cad-joule-v1", "cad-structural-v1")
 #: a record's field array -> (exported name, point or cell data); the names are physmat's quantities
 _CAD_POINT = {"temperature_k": "temperature", "potential_v": "electric_potential", "displacement_m": "displacement"}
 _CAD_CELL = {"current_density_a_m2": "current_density", "von_mises_pa": "von_mises_stress"}
@@ -989,21 +989,23 @@ def _cad_field(record):
 
 
 def _cad_arrays(field, count, frame=None):
-    """Point and cell data of a CAD field; ``frame`` picks one saved time of a transient temperature."""
+    """Point and cell data of a CAD field; ``frame`` picks one saved time of an array kept at every saved time
+    (a transient temperature, and in a coupled record, cad_coupled_studies.md, the displacement and stresses
+    too), the last one when None."""
+    def at(value):
+        return value[-1 if frame is None else frame] if isinstance(value, list) else value
+
     point_data, cell_data = {}, {}
     for key, name in _CAD_POINT.items():
         if key not in field:
             continue
-        value = field[key]
-        if isinstance(value, list):
-            value = value[-1 if frame is None else frame]
         width = 3 if key == "displacement_m" else None
-        point_data[name] = _unpacked(value, "<f8", width).copy()
+        point_data[name] = _unpacked(at(field[key]), "<f8", width).copy()
     for key, name in _CAD_CELL.items():
         if key in field:
-            cell_data[name] = [_unpacked(field[key], "<f8", 3 if key == "current_density_a_m2" else None).copy()]
+            cell_data[name] = [_unpacked(at(field[key]), "<f8", 3 if key == "current_density_a_m2" else None).copy()]
     if "principal_stress_pa" in field:
-        principal = _unpacked(field["principal_stress_pa"], "<f8", 3)
+        principal = _unpacked(at(field["principal_stress_pa"]), "<f8", 3)
         for k, name in enumerate(_CAD_PRINCIPAL):
             cell_data[name] = [principal[:, k].copy()]
     return point_data, cell_data
