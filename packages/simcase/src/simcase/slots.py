@@ -88,7 +88,7 @@ _V1_FEATURE_TYPES = ["rect", "circle", "polygon", "trapezoid", "segment", "path"
 _RESERVED = "reserved for a later version"
 #: registry properties a material record may name that no physics of this release reads
 NOT_READ_PROPERTIES = ("shear_modulus", "bulk_modulus", "mean_linear_expansion_coefficient",
-                       "volumetric_expansion_coefficient", "specific_heat_capacity", "reference_resistivity")
+                       "volumetric_expansion_coefficient", "reference_resistivity")
 #: material properties of a record and their value forms
 MATERIAL_PROPERTIES = {
     "thermal_conductivity": ("QS", "AV", "MODEL"), "volumetric_heat_capacity": LENGTH,
@@ -100,6 +100,7 @@ MATERIAL_PROPERTIES = {
     "yield_stress": LENGTH, "isotropic_hardening_modulus": LENGTH, "kinematic_hardening_modulus": LENGTH,
     "mechanical_loss_factor": ("BD", "AV"), "loss_tangent": ("BD", "AV"),
     "remanent_flux_density": ("SL",),
+    "specific_heat_capacity": LENGTH,
 }
 
 #: material properties only some physics types read (``read_types``); for any other type they are refused as
@@ -118,6 +119,10 @@ MATERIAL_READERS.update({
            "unread_message": f"{name} is a material loss read by piezoelectric.harmonic3d only; give the property "
                              "the physics reads"}
     for name in ("mechanical_loss_factor", "loss_tangent")})
+MATERIAL_READERS["specific_heat_capacity"] = {
+    "read_types": ["acoustics.pressure3d"],
+    "unread_message": "specific_heat_capacity is read by acoustics.pressure3d only (the gas of a narrow duct); give "
+                      "the property the physics reads"}
 #: the physics types that read a material's ``bh_model`` and ``remanent_flux_density``
 MAGNETIC_MATERIAL_TYPES = ["em.magnetostatics3d"]
 MATERIAL_READERS["remanent_flux_density"] = {
