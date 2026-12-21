@@ -1,0 +1,156 @@
+{
+ "narrow": {
+  "openphysics": "0.3",
+  "name": "Duct half filled by a 20 um slit vent, viscous and thermal losses, acoustic pressure",
+  "geometry": {
+   "version": 1,
+   "components": {
+    "duct": {
+     "dimension": "3d",
+     "length_unit": "mm",
+     "domain": {
+      "xmin": 0,
+      "xmax": 0.4,
+      "ymin": 0,
+      "ymax": 0.4,
+      "zmin": 0,
+      "zmax": 10
+     },
+     "background": {
+      "material": null
+     },
+     "features": [
+      {
+       "name": "stack",
+       "type": "layers",
+       "z0": 0,
+       "layers": [
+        {
+         "name": "vent",
+         "thickness": 5,
+         "material": "vent_air"
+        },
+        {
+         "name": "open",
+         "thickness": 5,
+         "material": "air"
+        }
+       ]
+      }
+     ]
+    }
+   }
+  },
+  "materials": {
+   "vent_air": {
+    "speed_of_sound": "343 m/s",
+    "mass_density": "1.2 kg/m^3",
+    "dynamic_viscosity": "1.81e-5 Pa s",
+    "thermal_conductivity": "0.0257 W/(m K)",
+    "specific_heat_capacity": "1005 J/(kg K)"
+   },
+   "air": {
+    "speed_of_sound": "343 m/s",
+    "mass_density": "1.2 kg/m^3"
+   }
+  },
+  "physics": {
+   "response": {
+    "type": "acoustics.pressure3d",
+    "outward_normal_velocity": {
+     "z0": "1 mm/s"
+    },
+    "frequency": "2 kHz",
+    "narrow_ducts": {
+     "vent_air": {
+      "cross_section": "slit",
+      "gap": "20 um",
+      "ambient_temperature": "293.15 K"
+     }
+    }
+   }
+  },
+  "mesh": {
+   "element_size": "0.1 mm"
+  },
+  "study": {
+   "type": "single"
+  },
+  "results": {
+   "save_fields": true,
+   "plots": false
+  }
+ },
+ "topology": {
+  "openphysics": "0.3",
+  "name": "Cantilever, minimum compliance with 30 % of the material",
+  "geometry": {
+   "version": 1,
+   "components": {
+    "beam": {
+     "dimension": "3d",
+     "length_unit": "m",
+     "domain": {
+      "xmin": 0,
+      "xmax": 3,
+      "ymin": 0,
+      "ymax": 1,
+      "zmin": 0,
+      "zmax": 0.5
+     },
+     "background": {
+      "material": null
+     },
+     "features": [
+      {
+       "name": "design",
+       "type": "layers",
+       "z0": 0,
+       "layers": [
+        {
+         "name": "solid",
+         "thickness": 0.5,
+         "material": "steel"
+        }
+       ]
+      }
+     ]
+    }
+   }
+  },
+  "materials": {
+   "steel": {
+    "youngs_modulus": "200 GPa",
+    "poisson_ratio": 0.3
+   }
+  },
+  "physics": {
+   "design": {
+    "type": "mechanics.topology3d",
+    "supports": {
+     "left": "fixed"
+    },
+    "traction": {
+     "right": [
+      "0 MPa",
+      "-1 MPa",
+      "0 MPa"
+     ]
+    },
+    "volume_fraction": 0.3,
+    "filter_radius": "0.15 m",
+    "iteration_limit": 100
+   }
+  },
+  "mesh": {
+   "element_size": "0.125 m"
+  },
+  "study": {
+   "type": "single"
+  },
+  "results": {
+   "save_fields": true,
+   "plots": false
+  }
+ }
+}
