@@ -15,7 +15,7 @@ import math
 import numpy as np
 from numpy.polynomial.legendre import leggauss
 from galerkin import _laplace_panels as kernel
-from galerkin import _parallel
+from galerkin.core import threads as _parallel
 from galerkin.laplace_corner import (power_panel_self_log,power_panel_shared_vertex_log,
     power_panel_separated_log,power_panel_constant_log)
 

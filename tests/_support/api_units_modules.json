@@ -169,6 +169,7 @@
       "galerkin.core.spaces",
       "galerkin.core.sparse",
       "galerkin.core.tets",
+      "galerkin.core.threads",
       "galerkin.core.triangles",
       "galerkin.coupling.chain",
       "galerkin.coupling.field",

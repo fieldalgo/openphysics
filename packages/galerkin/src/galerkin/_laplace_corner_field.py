@@ -11,7 +11,7 @@ import math
 import numpy as np
 from scipy.linalg import cho_factor, cho_solve
 from . import _laplace_panels as kernel
-from . import _parallel
+from .core import threads as _parallel
 from . import laplace_two_ground as two
 from .laplace_corner import power_panel_quadrature, power_panel_gram
 from .laplace_corner import (
