@@ -659,7 +659,7 @@ See [third-party software](../../third-party.md).
     1,005,634 tetrahedra at 0.77 GiB peak RSS, **within** ≤ 1 GiB, in a median of 131 s
     (5 fresh processes, one thread), which **fails** ≤ 60 s (2026-11-27; 255 s and
     2.12 GiB on 2026-11-26, before the shape memo was removed). On 2026-12-21 (main `0250f06ee`, the
-    [acceptance record](acceptance.md)): 1,005,617 tetrahedra, median 109.7 s, 0.81 GiB.
+    [acceptance record](acceptance.md)): 1,005,617 tetrahedra, median 109.7 s, 0.81 GiB; on main `42233693`, median 112.1 s.
   - V6: sphere volume slope 1.87, e(0.05) = 1.15e-3.
   - V5 on C1, C4, C5 and C11 (at most 2.5e-16).
   - V21 at the plan's CI sizes on C2 (L2 slope 2.08, H1 1.05) and on C1 (L2 2.06).
