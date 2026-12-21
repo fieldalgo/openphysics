@@ -384,7 +384,9 @@ derivation.
   the circumsphere, when a vertex is nearer than max(0.2 × the tetrahedron's shortest edge, 0.25 × the
   subfacet's shortest edge), or when its cavity passes 1,000 tetrahedra, misses the tetrahedron or
   encroaches; nothing is tried against a subfacet shorter than 0.05 × the tetrahedron's size, and these
-  points number at most half the boundary's points. Beside a locked (curved) subfacet none is tried: the
+  points number at most 0.2 of the boundary's points (half until the maintainer decision of 2026-12-21:
+  the most the 211 settings below use is 0.139, and the prism set of the geometry engine's seed 33 used
+  0.47 and took 13 s, 5.4 s at 0.2). Beside a locked (curved) subfacet none is tried: the
   first form, which tried there too, moved the meshes of galerkin's nested spheres and took gate EC3's
   capacitance order below 1.8, and was reverted. On 211 mesh settings (the part corpus's fixture meshes,
   and T4's neck and the 19 cone profiles at h 2, 1 and 0.5 with tolerance 0.01 and the default): MQ4 is
