@@ -137,7 +137,6 @@ def balance_values(result) -> dict:
 def extra_values(result, run) -> dict:
     """The approved stress values, merged after F3's heat values by ``heat3d_runs``, as JSON values."""
     mesh = result.mesh
-    u = np.asarray(result.displacement, dtype=np.float64)
     i = int(result.maximum_displacement_node)
     vm = np.asarray(result.von_mises_stress, dtype=np.float64)
     nodes, tets, regions = np.asarray(mesh.nodes), np.asarray(mesh.tets), np.asarray(mesh.regions)
@@ -149,7 +148,7 @@ def extra_values(result, run) -> dict:
         t = int(mine[int(np.argmax(vm[mine]))])
         by_region[name] = {"value": float(vm[t]), "unit": "Pa", "tetrahedron": t,
                            "position_m": nodes[tets[t]].mean(axis=0).tolist()}
-    return {"maximum_displacement": {"value": float(np.linalg.norm(u[i])), "unit": "m", "node": i,
+    return {"maximum_displacement": {"value": float(result.maximum_displacement), "unit": "m", "node": i,
                                      "position_m": nodes[i].tolist(), "region": _region_of_node(mesh, i)},
             "maximum_von_mises_stress_by_region": by_region,
             "reaction_force_by_support": {k: {"value": [float(v) for v in f], "unit": "N"}

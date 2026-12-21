@@ -1278,7 +1278,7 @@ class _NonlinearResult:
 
     @property
     def maximum_displacement(self) -> float:
-        return float(np.linalg.norm(np.asarray(self.solid.displacement)[self.maximum_displacement_node]))
+        return float(np.linalg.norm(np.asarray(self.solid.displacement), axis=1).max())   # the same |u| that picks the node
 
     def _by_name(self, reaction):
         faces = _faces_by_key(self.doc, self.mesh, self.built, self.axes, self.quadratic)
