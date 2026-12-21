@@ -727,7 +727,8 @@ or without maps, Studio says why and shows the table only.
 of *Export* buttons, above its maps, each downloading a file named `<model name>-<study ID or steady>.<extension>`: the summary as
 CSV and, for a transient heat part, the time series as CSV, both written in the browser from the run;
 and, from the server, the mesh as Gmsh MSH 4.1 and the results as VTU (a ZIP of one VTU per saved time
-for a time series) for a run that keeps its maps, and a reproduction bundle (a ZIP of the document, the
+and `fields.pvd` for a run that keeps a map per saved time; one VTU for a thermo-structural run without
+coupling, which keeps one map) for a run that keeps its maps, and a reproduction bundle (a ZIP of the document, the
 run and a manifest). A server without the optional extra `simcase[export]`, a run without maps and a name
 the MSH format refuses are said in words.
 A run that carries its measured cost shows how long it took and its peak memory where the server could
