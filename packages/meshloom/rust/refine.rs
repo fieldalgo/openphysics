@@ -827,8 +827,10 @@ const FLOOR_REL: f64 = 1e-9;
 /// search stops there); the cavities that remove the slivers along a narrow neck reach a few hundred
 const OFF_CAVITY_MAX: usize = 1000;
 /// State::off_locked: at most this many such points per boundary point (input, segment and
-/// facet points) of the mesh
-const OFF_BUDGET: f64 = 0.5;
+/// facet points) of the mesh. Over the 211 part-corpus and cone settings the most any uses is
+/// 0.139 (cone hourglass 5-2-4 at h 2, 142 points); at 0.5 a prism set (G1-P seed 33) used
+/// 0.47 and took 13 s, at 0.2 it takes 5.4 s with 361 such points
+const OFF_BUDGET: f64 = 0.2;
 /// State::off_locked: a subfacet whose shortest edge is below this times the tetrahedron's size is
 /// left (the smallest such ratio met over the part corpus is 0.07)
 const OFF_FEATURE: f64 = 0.05;
