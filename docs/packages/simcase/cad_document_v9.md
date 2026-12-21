@@ -375,26 +375,28 @@ derivation.
   inserted before it (track C's diagnosis of 2026-12-18; an earlier text said every candidate
   encroaches a locked surface facet). A larger seam jitter (0.45 to 0.7 of the gap) lifted T4 to
   1.3e-4 to 1.7e-4 but dropped other cones to 3.9e-6 to 3.4e-5, so it was not adopted. **(decided; the user's
-  decision of 2026-12-18, C: `claude/cad5open-mesh @ 1ecfe9ad0`)** The mesher places points clear of
-  unsplit subfacets beside slivers. When a tetrahedron's circumcentre encroaches, or lies beyond, a
-  subfacet that is never split (locked, or exempt near a small angle) and its smallest dihedral angle is
-  below 15 degrees, points between its circumcentre and centroid (at 0.25, 0.5, 0.75 and 1 of the way)
-  are tried in its place, each pushed along the subfacet's inward normal out of 1.05 times its
-  equatorial ball; the first one left is inserted. A candidate is skipped when it lies outside the
-  circumsphere, when a vertex is nearer than max(0.2 × the tetrahedron's shortest edge, 0.25 × the
+  decision of 2026-12-18; meshloom since 2026-12-19, as its
+  [overview](../meshloom/overview.md) states)** The mesher places points clear of a flat subfacet that is
+  never split (exempt near a small angle) beside slivers. When a tetrahedron's circumcentre encroaches
+  such a subfacet, or lies beyond it, and its smallest dihedral angle is below 15 degrees, points between
+  its circumcentre and centroid are tried in its place, each pushed along the subfacet's inward normal
+  out of its equatorial ball; the first one left is inserted. A candidate is skipped when it lies outside
+  the circumsphere, when a vertex is nearer than max(0.2 × the tetrahedron's shortest edge, 0.25 × the
   subfacet's shortest edge), or when its cavity passes 1,000 tetrahedra, misses the tetrahedron or
-  encroaches; nothing is tried against a subfacet shorter than 0.05 × the tetrahedron's size, or once
-  these points number half the others. On 189 mesh settings (the part corpus's fixture meshes, and
-  T4's neck and the 19 cone profiles at h 2, 1 and 0.5 with tolerance 0.01 and the default): MQ4 rises
-  from 4.16e-6 to 1.15e-4 (smallest dihedral angle 0.02 to 13.5 degrees); no setting falls newly below
-  1e-6; the slivers left after improvement fall from 71,131 to 29,910 (−58%); meshing takes 11% longer
-  in total (605 to 671 s on the 186 settings both kernels mesh; the largest single increase 0.68 to
-  3.33 s). A limit: the smallest dihedral angle falls on 27 settings, most on the cone 4-1-4/8 at h 0.5
-  and 0.01 mm (9.4 to 1.5 degrees) and on MQ5b at h 0.5 with the default tolerance (0.44 to 0.15
-  degrees). It is an effect of the path, not of the new points: they change the refinement and
-  smoothing that follow, and a variant that refused every candidate whose new tetrahedra were worse
-  than those it removed left the same worst tetrahedra (and lowered MQ4 to 8.4e-5), so no local
-  condition at the insertion prevents it. MQ5b, track C's imported loft of squares, stays an open item: at h 2
+  encroaches; nothing is tried against a subfacet shorter than 0.05 × the tetrahedron's size, and these
+  points number at most half the boundary's points. Beside a locked (curved) subfacet none is tried: the
+  first form, which tried there too, moved the meshes of galerkin's nested spheres and took gate EC3's
+  capacitance order below 1.8, and was reverted. On 211 mesh settings (the part corpus's fixture meshes,
+  and T4's neck and the 19 cone profiles at h 2, 1 and 0.5 with tolerance 0.01 and the default): MQ4 is
+  1.15e-4 (from 4.16e-6); no setting falls newly below 1e-6; the slivers left after improvement fall
+  from 71,131 to 29,956; total meshing time is 614 s against 606 s without these points. A limit: on the
+  187 settings measured both ways the smallest dihedral angle is worse on 24, the smallest V / h³ on 31
+  and the smallest V / L_max³ on 20. With the first form such losses came from the refinement and
+  smoothing that follow, not from the new points: a variant that refused every candidate whose new
+  tetrahedra were worse than those it removed left the same worst tetrahedra. Refinement also stops at a
+  size floor: no tetrahedron, subfacet or subsegment with an edge shorter than 1e-9 × the input's
+  bounding-box diagonal is split, and the mesh is returned with the small tetrahedra it holds there,
+  which the CAD route refuses below its sliver ratio; no split reaches the floor on these 211 settings. MQ5b, track C's imported loft of squares, stays an open item: at h 2
   and h 1 mm with tolerance 0.01 the mesh is the same, so its smallest V / h_loc³ differs by exactly 8,
   and its four worst tetrahedra are flat slivers whose vertices all lie on the boundary (dihedral angle
   1.6 degrees, longest edge 0.156 mm). The tolerance sets their sample spacing, which interior point
