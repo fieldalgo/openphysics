@@ -41,6 +41,7 @@ the returned vector above ``RESIDUAL_LIMIT`` (a check on what is returned: it bo
 import math
 
 import numpy as np
+from .core import threads as _parallel
 
 ITERATIVE_ABOVE = 10_000
 CG_RTOL = 1e-13
@@ -95,13 +96,19 @@ def pcg(A, diagonal, b, maxiter, apply=None):
         return x, False, 0                         # the norm overflowed, or underflowed to zero: not a solve
     if float(np.linalg.norm(r)) <= target:
         return x, True, 0
+    with _parallel.RowSplitMatvec(A) as matvec:
+        return _pcg_loop(matvec, diagonal, b, maxiter, apply, x, r, target)
+
+
+def _pcg_loop(matvec, diagonal, b, maxiter, apply, x, r, target):
+    """The iterations of ``pcg``; ``matvec(p)`` is ``A @ p`` (row blocks on threads, the same bits)."""
     z = r / diagonal if apply is None else apply(r)
     p = z.copy()
     rz = float(r @ z)
     for iteration in range(1, maxiter + 1):
         if not (rz > 0.0 and np.isfinite(rz)):
             return x, False, iteration - 1
-        Ap = A @ p
+        Ap = matvec(p)
         curvature = float(p @ Ap)
         if not (curvature > 0.0 and np.isfinite(curvature)):
             return x, False, iteration - 1

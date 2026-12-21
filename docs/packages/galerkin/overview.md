@@ -157,6 +157,9 @@ automatically appear there.
   Read their contracts for near-target search limitations.
 - The 3D sparse direct factorization is comfortable to about 25k edge degrees
   of freedom on four cores; larger problems need iterative solvers.
+- Worker threads (`OPENPHYSICS_GALERKIN_THREADS`, default one) reach large 3D P1 assembly, the
+  conjugate-gradient products of the 3D heat and elasticity solves and the panel corner solves only, with
+  the same results bit for bit ([worker threads](threads.md)).
 
 ## Layout
 

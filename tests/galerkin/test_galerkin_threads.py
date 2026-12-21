@@ -14,7 +14,7 @@ import threading
 import numpy as np
 import pytest
 
-from galerkin import _parallel
+from galerkin.core import threads as _parallel
 from galerkin.laplace_boundary import solve_grounded_corner_rectangle_edges as grounded
 from galerkin.laplace_two_ground import solve_two_ground_corner_rectangle_edges as two_ground
 
