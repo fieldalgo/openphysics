@@ -6,6 +6,7 @@
 // the temperature that loads a thermo-structural run, and the maps of the surface (von Mises first,
 // the principal stresses, the displacement and the load temperature) drawn on the deformed shape.
 // The deformation scale is Studio's (section 14, Q5): automatic unless the user gives one, never stored.
+import {keptMapViewer,dropMapViewer} from './workspace-cad-map-viewers.mjs';
 import {cadText,STRUCTURAL_KINDS} from './workspace-cad-ko.mjs';
 import {timeText} from './workspace-cad-studies.mjs';
 import {cadResultName} from './workspace-cad-heat-record.mjs';
@@ -252,18 +253,19 @@ export function mountStructureResults(host,record,state,{word}){
    cadText(scaleNote,s===0?{en:'nothing moves',ko:'움직임 없음'}:s===1?{en:'true scale',ko:'실제 크기'}
     :{en:`displacements drawn × ${s.toLocaleString('en-US')}${isAuto?' (automatic: the largest as 5 % of the model)':''}`,ko:`변위를 ${s.toLocaleString('ko-KR')}배로 그림${isAuto?'(자동: 가장 큰 변위를 모델의 5 %로)':''}`});
   };
-  let viewer=null;
+  // the run's map viewer is kept in state across renders (workspace-cad-map-viewers.mjs)
+  state.viewers??={};
   const show=async k=>{
    state.map[key]=k;words();
    timeWords();
    const surface=k?structureSurface(record,k,shownScale(),time?time.valueAsNumber:null):null;
-   if(!surface){view.replaceChildren();legend.textContent='';viewer=null;return;}
-   if(!viewer){
-    const {TemperatureView3D}=await import('./workspace-model3d-results.mjs');
+   if(!surface){view.replaceChildren();legend.textContent='';dropMapViewer(state.viewers,key);return;}
+   const {TemperatureView3D}=await import('./workspace-model3d-results.mjs');
+   const {canvas,viewer}=await keptMapViewer(state.viewers,key,()=>{
     const canvas=document.createElement('canvas');canvas.tabIndex=0;canvas.className='cad-structure-map-canvas';
-    canvas.setAttribute('aria-label',word('Saved field of the run on the deformed shape','변형된 형상 위의 실행 장'));
-    viewer=new TemperatureView3D(canvas,{});view.replaceChildren(canvas);
-   }
+    return {canvas,viewer:new TemperatureView3D(canvas,{})};});
+   canvas.setAttribute('aria-label',word('Saved field of the run on the deformed shape','변형된 형상 위의 실행 장'));
+   if(canvas.parentElement!==view)view.replaceChildren(canvas);
    viewer.load(surface);
    const unit=surface.temperature_min.unit;
    cadText(legend,{en:`Blue ${rangeText(surface.temperature_min,surface.temperature_max,unit).replace(' — ',' — Red ')}`,
@@ -279,7 +281,7 @@ export function mountStructureResults(host,record,state,{word}){
    ...time?[el('p',{className:'cad-structure-time'},el('label',{},word('Time ','시각 '),time),' ',timeLabel)]:[],legend,view);
   timeWords();
   // a closed run (a <details> host) draws its map when first opened
-  const start=()=>{if(choose.value&&!viewer)show(choose.value);};
+  const start=()=>{if(choose.value&&!view.firstChild)show(choose.value);};
   if(host.tagName==='DETAILS'&&!host.open)host.addEventListener('toggle',()=>{if(host.open)start();});else start();
  }
  host.append(box);

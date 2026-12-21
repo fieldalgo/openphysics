@@ -5,6 +5,7 @@
 // maps on the same mesh, the map of a surface field's difference b − a (with the same mesh the surfaces
 // have the same vertices in the same order). Records of other kinds, other meshes or without maps are
 // refused with CAD_COMPARE, worded from its code; the summary table still shows for the last two.
+import {keptMapViewer,dropMapViewer} from './workspace-cad-map-viewers.mjs';
 import {cadRefusal,cadText} from './workspace-cad-ko.mjs';
 import {compareCadRecords,cadSummaryUnit} from './workspace-cad-summary.mjs';
 import {cadResultName} from './workspace-cad-heat-record.mjs';
@@ -94,13 +95,17 @@ export function mountCompare(host,records,r,state,{word}){
   for(const m of maps)sel.add(new Option(word(`${m.en}: this − run ${n}`,`${m.ko}: 이것 − 결과 ${n}`),m.key));
   sel.value=state.map[key]??'';
   const legend=el('p',{className:'cad-compare-legend'}),view=el('div',{className:'cad-compare-map'});
+  // the comparison's map viewer is kept in state across renders (workspace-cad-map-viewers.mjs)
+  state.viewers??={};
   const show=async()=>{
-   state.map[key]=sel.value;view.replaceChildren();legend.textContent='';
-   const surface=sel.value?differenceSurface(a,r,sel.value):null;if(!surface)return;
+   state.map[key]=sel.value;legend.textContent='';
+   const surface=sel.value?differenceSurface(a,r,sel.value):null;if(!surface){view.replaceChildren();dropMapViewer(state.viewers,key);return;}
    const {TemperatureView3D}=await import('./workspace-model3d-results.mjs');
-   const canvas=document.createElement('canvas');canvas.tabIndex=0;canvas.className='cad-compare-canvas';
+   const {canvas,viewer}=await keptMapViewer(state.viewers,key,()=>{
+    const canvas=document.createElement('canvas');canvas.tabIndex=0;canvas.className='cad-compare-canvas';
+    return {canvas,viewer:new TemperatureView3D(canvas,{})};});
    canvas.setAttribute('aria-label',word('Difference of the two runs','두 실행의 차이'));
-   const viewer=new TemperatureView3D(canvas,{});view.append(canvas);viewer.load(surface);
+   if(canvas.parentElement!==view)view.replaceChildren(canvas);viewer.load(surface);
    const lo=surface.temperature_min,hi=surface.temperature_max;
    cadText(legend,{en:`Blue ${g(lo.value)} ${lo.unit} (lower here) — Red ${g(hi.value)} ${hi.unit} (higher here)`,ko:`파랑 ${g(lo.value)} ${lo.unit}(여기가 낮음) — 빨강 ${g(hi.value)} ${hi.unit}(여기가 높음)`});
   };

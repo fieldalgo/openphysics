@@ -7,6 +7,7 @@
 // errors; for a transient or coupled run the number of transfers and the largest values over all of them),
 // and the maps kept on the meshes other than the study's own (the electric mesh's potential, the heat
 // mesh's temperature), shown in the temperature viewer. A run on one mesh has none of this: v14's view.
+import {keptMapViewer,dropMapViewer} from './workspace-cad-map-viewers.mjs';
 import {cadText} from './workspace-cad-ko.mjs';
 import {recordMaps,mapSurface} from './workspace-cad-study-results.mjs';
 
@@ -123,13 +124,17 @@ export function mountTransfers(host,record,state,{word}){
   for(const m of maps)choose.add(new Option(word(m.en,m.ko),m.key));
   choose.value=state.map[key]??'';
   const legend=el('p',{className:'cad-transfer-map-legend'}),view=el('div',{className:'cad-transfer-map'});
+  // the run's map viewer is kept in state across renders (workspace-cad-map-viewers.mjs)
+  state.viewers??={};
   const show=async k=>{
-   state.map[key]=k;view.replaceChildren();legend.textContent='';
-   const surface=k?otherMeshSurface(record,k):null;if(!surface)return;
+   state.map[key]=k;legend.textContent='';
+   const surface=k?otherMeshSurface(record,k):null;if(!surface){view.replaceChildren();dropMapViewer(state.viewers,key);return;}
    const {TemperatureView3D}=await import('./workspace-model3d-results.mjs');
-   const canvas=document.createElement('canvas');canvas.tabIndex=0;canvas.className='cad-transfer-map-canvas';
+   const {canvas,viewer}=await keptMapViewer(state.viewers,key,()=>{
+    const canvas=document.createElement('canvas');canvas.tabIndex=0;canvas.className='cad-transfer-map-canvas';
+    return {canvas,viewer:new TemperatureView3D(canvas,{})};});
    canvas.setAttribute('aria-label',word('Saved field on another mesh of the run','실행의 다른 메시에 저장된 장'));
-   const viewer=new TemperatureView3D(canvas,{});view.append(canvas);viewer.load(surface);
+   if(canvas.parentElement!==view)view.replaceChildren(canvas);viewer.load(surface);
    const lo=surface.temperature_min,hi=surface.temperature_max;
    cadText(legend,{en:`Blue ${g(lo.value)} ${lo.unit} — Red ${g(hi.value)} ${hi.unit}`,ko:`파랑 ${g(lo.value)} ${lo.unit} — 빨강 ${g(hi.value)} ${hi.unit}`});
   };
