@@ -1325,6 +1325,8 @@ HYPERELASTIC_MODEL_MENUS = {"c01_fraction": ("1",)}
 # The registry additions of galerkin.fatigue (api inputs of the Basquin and Coffin-Manson damage sums).
 # The registry additions of galerkin.rans (api inputs; the working variable is also a result).
 RANS_MENUS = {"spalart_allmaras_working_variable": ("m^2/s",), "spalart_allmaras_source": ("m^2/s^2",)}
+# The registry additions of galerkin.level_set (api inputs; the level set is also a result, with an initial_ role).
+LEVEL_SET_MENUS = {"level_set": ("mm", "m"), "surface_tension": ("mN/m", "N/m"), "advection_velocity": ("mm/s", "m/s")}
 # The registry additions of galerkin.response_spectrum3d (api inputs of a design spectrum and its missing-mass term).
 RESPONSE_SPECTRUM_MENUS = {"period": ("s", "ms"), "spectral_acceleration": ("mm/s^2", "m/s^2"),
                            "spectral_displacement": ("um", "mm", "m", "in"),
@@ -1478,7 +1480,8 @@ def test_r11_every_menu_equals_the_design_table():
               HYPERELASTICITY_DOCUMENT_OUTPUT_ONLY, HYPERELASTICITY_DOCUMENT_MENUS, CONTACT_DOCUMENT_OUTPUT_ONLY,
               CONTACT_DOCUMENT_MENUS, HYPERELASTIC_MODEL_MENUS, FATIGUE_MENUS, RESPONSE_SPECTRUM_MENUS,
               NONLINEAR_MATERIAL_MENUS, HYPERELASTIC_DOCUMENT_MENUS, PIEZO_MODES_DOCUMENT_OUTPUT_ONLY,
-              PIEZO_HARMONIC_DOCUMENT_OUTPUT_ONLY, PIEZO_LOSS_MENUS, TOPOLOGY3D_OUTPUT_ONLY, RANS_MENUS)
+              PIEZO_HARMONIC_DOCUMENT_OUTPUT_ONLY, PIEZO_LOSS_MENUS, TOPOLOGY3D_OUTPUT_ONLY, RANS_MENUS,
+              LEVEL_SET_MENUS)
     assert set().union(*tables) == set(BASES) and sum(len(t) for t in tables) == len(BASES)
     for base, menu in {**DESIGN_MENUS, **PHASE2_MENUS, **PHASE3_MENUS, **PHASE3_L3_MENUS,
                        **PHASE3_L3_RADIUS_MENUS, **GROUP_INDEX_MENUS, **PML_SEARCH_MENUS, **MAGNETOSTATICS_MENUS,
@@ -1493,7 +1496,7 @@ def test_r11_every_menu_equals_the_design_table():
                        **HYPERELASTICITY_DOCUMENT_MENUS, **CONTACT_DOCUMENT_MENUS,
                        **HYPERELASTIC_MODEL_MENUS, **FATIGUE_MENUS, **RESPONSE_SPECTRUM_MENUS,
                        **NONLINEAR_MATERIAL_MENUS, **HYPERELASTIC_DOCUMENT_MENUS, **PIEZO_LOSS_MENUS,
-                       **RANS_MENUS}.items():
+                       **RANS_MENUS, **LEVEL_SET_MENUS}.items():
         want = menu + ((CANONICAL_ADDED[base],) if base in CANONICAL_ADDED else ())
         assert units.menu(base) == want, (base, units.menu(base), want)
     for base, unit in CANONICAL_ADDED.items():
@@ -1929,7 +1932,12 @@ def test_p2_names_are_legal_with_their_unit_and_places():
     # spalart_allmaras_source (api): 472 and 622 until then.
     assert units.quantity("spalart_allmaras_working_variable").places == ("api", "result")
     assert units.quantity("spalart_allmaras_source").places == ("api",)
-    assert len(units._ENTRIES) == 474 and len(names) == 626
+    # galerkin.level_set adds level_set (api, result; initial_ role), surface_tension and advection_velocity (api):
+    # 474 and 626 until then.
+    assert units.quantity("level_set").places == ("api", "result")
+    assert units.quantity("surface_tension").places == ("api",)
+    assert units.quantity("advection_velocity").places == ("api",)
+    assert len(units._ENTRIES) == 477 and len(names) == 630
 
 
 P3_L2_NAMES = {  # name: (canonical unit, places) for every name L2 commit 5 of the galerkin step makes legal

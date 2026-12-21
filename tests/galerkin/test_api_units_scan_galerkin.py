@@ -1118,6 +1118,35 @@ def _transient_axisymmetric_eddy():
                                                            current={"coil": 1.0})
 
 
+def _level_set_mesh():
+    from galerkin.mesh import rectangle_mesh
+    return rectangle_mesh(1.0, 1.0, 24, 24)
+
+
+def _advect_level_set():
+    import numpy as np
+    from galerkin.level_set import advect_level_set
+    return advect_level_set, dict(mesh=_level_set_mesh(), time=np.linspace(0.0, 0.01, 2),
+                                  advection_velocity=lambda x, y, t: np.stack([0*x + 1.0, 0*y], axis=-1),
+                                  initial_level_set=lambda x, y: np.hypot(x - 0.5, y - 0.5) - 0.25)
+
+
+def _redistance_level_set():
+    from galerkin.level_set import redistance_level_set
+    return redistance_level_set, dict(mesh=_level_set_mesh(),
+                                      level_set=lambda x, y: (x - 0.5)**2 + (y - 0.5)**2 - 0.0625)
+
+
+def _two_phase_flow():
+    import numpy as np
+    from galerkin.level_set import solve_two_phase_flow
+    walls = {tag: (0.0, 0.0) for tag in ("left", "right", "bottom", "top")}
+    return solve_two_phase_flow, dict(mesh=_level_set_mesh(), time=np.linspace(0.0, 0.001, 2),
+                                      initial_level_set=lambda x, y: np.hypot(x - 0.5, y - 0.5) - 0.25,
+                                      mass_density=(1.0, 1.0), dynamic_viscosity=(0.1, 0.1), surface_tension=1.0,
+                                      prescribed_velocity=walls)
+
+
 def _induction_heat():
     from galerkin.eddy_current_axisymmetric import solve_axisymmetric_eddy_current
     from galerkin.induction_heating import solve_steady_induction_heat
@@ -1733,6 +1762,10 @@ STRING_CASES = {"galerkin.thermal:solve_steady_heat": _steady_heat,
                 "galerkin.transient_eddy_current:solve_transient_eddy_current": _transient_eddy,
                 "galerkin.transient_eddy_current:solve_transient_axisymmetric_eddy_current":
                     _transient_axisymmetric_eddy,
+                # 2D level set and two-phase flow (2026-12-21)
+                "galerkin.level_set:advect_level_set": _advect_level_set,
+                "galerkin.level_set:redistance_level_set": _redistance_level_set,
+                "galerkin.level_set:solve_two_phase_flow": _two_phase_flow,
                 # 3D induction heating (2026-12-19)
                 "galerkin.induction_heating3d:induction_loss_density_3d": _induction_loss_density_3d,
                 "galerkin.induction_heating3d:induction_current_density_3d": _induction_current_density_3d,
