@@ -1175,6 +1175,15 @@
   - **다음 조치:** "추가 검사로 1차 항 `a 2 atan(w/h)/w`를 확인했습니다."
   - **영향:** refsol.view_factors_2d — 2D 시야 인자 닫힌 꼴: 확립되지 않음: "등록한 판정 "a를 반으로 줄이면 자유 평판과의 차도 반 이하"는 미달입니다."
 
+## meshloom
+
+### [acceptance.md](../packages/meshloom/acceptance.md)
+
+- **항목** ([meshloom 수용 기록](../packages/meshloom/acceptance.md#meshloom-수용-기록)): ID: V14; 판정: benchmark; 상태: `failed`; 근거: 등급 1M 정육면체, 사면체 1,005,617개, 새 프로세스 5회, 스레드 하나: peak RSS 0.81 GiB(≤ 1 GiB 지킴), 중앙값 109.7 s라서 ≤ 60 s 한도는 미충족입니다. 원인: 시간의 대부분이 개선 단계(flip과 smoothing)에 있습니다. 다음 조치: 계획한 것 없음, 한도는 그대로입니다. Gmsh 대비 시간 비율(i)은 이 커밋에서 재지 않았습니다
+  - **원인:** "시간의 대부분이 개선 단계(flip과 smoothing)에 있습니다"
+  - **다음 조치:** "계획한 것 없음, 한도는 그대로입니다"
+  - **영향:** meshloom 수용 기록: 확립되지 않음: "중앙값 109.7 s라서 ≤ 60 s 한도는 미충족입니다"
+
 ## simcase
 
 ### [em_axisymmetric.md](../packages/simcase/em_axisymmetric.md)
