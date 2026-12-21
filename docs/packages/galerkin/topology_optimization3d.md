@@ -139,7 +139,8 @@ unchanged.
 
 | id | what | threshold | measured | verdict |
 |---|---|---|---|---|
-| R1 | One update on 48 × 16 × 8 at the uniform design (solve, sensitivity, OC), mean of 10 | ≤ 1.5 s | 1.21 s (3.75 s before) | met |
+| R1 | One update on 48 × 16 × 8 at the uniform design (solve, sensitivity, OC), mean of 10; a lab measurement on the registered machine since Amendment A1, because an absolute time depends on the runner | ≤ 1.5 s | 1.21 s (3.75 s before) | met |
+| R1′ | Amendment A1, checked in CI: one update on 48 × 16 × 8, new path against the previous path in the same process, alternating three times each | median ratio ≤ 0.5 | 0.305–0.312 (0.283–0.321 with four copies running at once) | met |
 | R2 | Against the previous path, re-implemented in the test: Q6 after 300 updates; the 2D half MBB beam 60 × 20 | compliance ≤ 1e-9, design ≤ 1e-6, same update count | 3D 3.8e-13, 2.9e-9, 300 and 300; 2D 1.6e-12, 1.3e-9, both converged at 244 | met |
 | R3 | The first registration's tests, 3D and 2D, with the new code | all pass | all pass; printed values unchanged to their digits except Q1 (1.1e-7 → 2.3e-8) | met |
 | R4 | The original Q8 slow test | ≤ 15 min | 6.1 min | met |
@@ -158,9 +159,10 @@ kernel. Fault injections:
   not by Q1 as registered: each Q1 evaluation is a fresh problem, so nothing is stale there.
 - **F3:** OC damping 0.3 instead of 1/2. Caught by R2.
 - **F4:** the full matrix factorized instead of the free block. Caught by Q4 and R2.
+- **F5 (Amendment A1):** the state solve back on SuperLU's default COLAMD ordering. Caught by R1′ (ratio 0.806).
 
-`tests/galerkin/test_topology_optimization3d_convergence.py` runs R1, R2 and R8, and R5, R6 and R9 marked
-slow (9.8 min; R1, R2 and R8 take 37 s).
+`tests/galerkin/test_topology_optimization3d_convergence.py` runs R1′, R2 and R8, and R5, R6 and R9 marked
+slow (9.8 min; R1′, R2 and R8 take 41 s).
 
 ## Limitations
 
