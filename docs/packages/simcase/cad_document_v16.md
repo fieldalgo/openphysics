@@ -535,6 +535,34 @@ the document and its mesh keys do not depend on a mesh setting. Studio may propo
 size (by default 0.05 h, track C's measurement); the document stores the size the user applies, as an
 absolute size.
 
+**The sizes a body has (draft).** Studio's defeature editor shows, before the user picks sizes, which
+holes, fillets and chamfers a body has ("smallest hole ⌀ 3 mm, smallest fillet R 1 mm") and proposes sizes
+from them. The face table cannot tell a hole from a boss or which blends form one group, and a preview at
+large sizes would run the removal. So the replay takes a survey of one body, which runs this section's
+search and removes nothing.
+
+- **Request.** The worker's option `--defeature-survey=<body>` on a replay, and the key
+  `"defeature_survey": "<body>"` on the server's replay request, which passes it on. Studio sends the document
+  as it stands where the feature goes: for a new `defeature`, the document up to the place it is added; for an
+  edited one, without that `defeature` and the commands after it. The option is not part of the document and
+  enters no mesh key.
+- **Search.** This section's rules on the body as the replay leaves it, with each of the three sizes the body's
+  bounding-box diagonal, the largest a `defeature` accepts, so every group the rules find is found; no `keep`,
+  no deletion. The same body gives the same groups in the same order.
+- **Reply.** The replay's reply, unchanged, with `defeature_survey`:
+  `{"body", "groups", "kinds", "complete", "params"}`, in this order. `groups` lists `[{"group", "kind", "size_mm", "faces"}]` in face order, as a
+  `defeature`'s groups are listed without `kept`. `kinds` holds, for each kind found, in the order `hole`,
+  `fillet`, `chamfer`, `{"count", "smallest_mm", "largest_mm"}`; a kind not found is absent, and a body with none
+  has `"groups": []` and `"kinds": {}`. `params` are the recognition's settings, as for a `defeature`.
+- **Limits.** The search stops at the budget of a `defeature`'s halving (the request's time left less 2 s, or
+  18 s without a limit); `complete` is then `false`, `groups` and `kinds` hold what was found so far, and
+  neither the server nor Studio stores the reply. Section 7's limit of 500 removed faces does not apply: nothing
+  is removed.
+- **Refusals.** The replay's refusals come first. A `<body>` that the document does not make is `CAD_ID_UNKNOWN`
+  at `defeature_survey`; a body the search cannot read (the kernel refuses its faces' classification) is
+  `CAD_DEFEATURE` `kernel` with `message`, without `failed`.
+- **Same bytes.** The rest of the reply is byte for byte the reply of the same replay without the option.
+
 ### 5.3 Merging faces (not in this version)
 
 Joining faces on one surface into one face (`merge_faces`) is left to a later version: the pinned kernel
@@ -755,6 +783,9 @@ the worker's preprocessing and the kernel's restatement give the same exchange f
 section 4.4 is replaced by `open_kind` (`"surface_model"` or `"open_solid"`), and the free-edge keys are
 `null` for a surface model. A reader of the earlier key breaks, so the worker's listing and Studio's reading
 of it change together, in one change.
+
+**Defeature survey (draft).** A replay takes the option `--defeature-survey=<body>` (section 5.2), which adds
+`defeature_survey` to its reply and changes nothing else in it.
 
 **Import preview (planned, Q11).** No request of its own: `--step-list` and `--iges-list` take an optional
 request key `"preview": true`, off by default. With it, each listed solid also carries a coarse preview
