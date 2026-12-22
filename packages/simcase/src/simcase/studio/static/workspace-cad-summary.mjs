@@ -214,7 +214,7 @@ export function isCadSweepRecord(r){
  const keys=['result','run','document','study','settings','versions','values',...(Object.hasOwn(r,'measured')?['measured']:[])];
  if(!exactly(r,keys)||typeof r.run!=='string'||!r.run)return false;
  const d=r.document;
- if(!isCadDocument(d)||![12,13,14,15].includes(d.version))return false;
+ if(!isCadDocument(d)||![12,13,14,15,16].includes(d.version))return false;
  try{validateCadDocument(d,d.version);}catch{return false;}
  const sweep=d.studies.find(x=>x.id===r.study);
  if(!sweep||sweep.kind!=='sweep')return false;
