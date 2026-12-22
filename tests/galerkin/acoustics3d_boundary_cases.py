@@ -140,6 +140,12 @@ def monopole(k, points, source):
     return p, (p * (1j * k * r - 1.0) / r ** 2)[..., None] * d
 
 
+def monopole_pair_power(k, distance, first, second):
+    """Radiated power, W, of ``first`` and ``second`` times the monopole above, ``distance`` apart, in the fluid."""
+    cross = 2.0 * (first * np.conj(second)).real * np.sinc(k * distance / np.pi)
+    return (abs(first) ** 2 + abs(second) ** 2 + cross) / (8.0 * np.pi * RHO * C)
+
+
 def mean_flux(k, nodes, triangles, sources, order=5):
     """Mean of dp/dn over each triangle for monopoles at ``sources`` (independent tensor Gauss rule)."""
     x, w = np.polynomial.legendre.leggauss(order)
