@@ -357,7 +357,10 @@ Protocol 6 keeps the protocol 5 reply and adds:
   edge (the second 2³²−1 for an edge with one face), and `edge_first` the index of each edge's first
   segment, so Studio can pick an edge and show its two faces;
 - `--step-list`: input `{"protocol": 6, "text"}`, reply `{"schema", "system", "warnings", "solids"}` as
-  section 4 lists, or a `CAD_IMPORT` refusal;
+  section 4 lists, or a `CAD_IMPORT` refusal (stage 8 adds, without changing these, each solid's `color`,
+  `layer`, `hidden`, `instance`, `face_colors` and `measure_reliable`, and `issues`, the warnings as
+  structured entries `{"code", "item", "part", "paths", "values", "message"}`: version 16 sections 4.1
+  and 4.5);
 - `--step-export`: input the document, reply `{"text", "sha256", "bytes"}` or a refusal;
 - the refusals of sections 4, 6 and 7.
 
