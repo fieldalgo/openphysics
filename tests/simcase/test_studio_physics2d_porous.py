@@ -1,7 +1,7 @@
 # Copyright 2026 Yongha Kim (FieldAlgo)
 # SPDX-License-Identifier: Apache-2.0
 """Studio's 2D physics page, the porous-media adapter (``physics2d_porous`` and its page module): ``flow.darcy2d``
-and (the T tests) ``flow.darcy_transient2d``.
+(the T tests) ``flow.darcy_transient2d`` and (the C tests) ``mechanics.poroelasticity2d``.
 
 Pre-registered (2026-12-22, before implementation; thresholds never loosened). Cases: the shipped sheet-pile seepage
 (regions, gravity, P2), the same at P1, and a rectangle built in the test (properties on the entry, a pressure, an
@@ -132,14 +132,16 @@ def f32(b64):
 
 def test_the_types_route_names_the_porous_adapter(client):
     got = client.get("/api/physics2d/types").json()["adapters"]
-    assert {"adapter": "porous2d", "title": physics2d_porous.TITLE, "types": ["flow.darcy2d", "flow.darcy_transient2d"],
+    assert {"adapter": "porous2d", "title": physics2d_porous.TITLE, "types": ["flow.darcy2d", "flow.darcy_transient2d",
+                                                                        "mechanics.poroelasticity2d"],
             "max_triangles": 100_000} in got
     assert physics2d_runs.ADAPTERS["porous2d"] == "simcase.studio.physics2d_porous"
 
 
 def test_the_shipped_example_is_the_example_file():
     shipped = json.loads((STATIC / "physics2d-porous-examples.json").read_text(encoding="utf-8"))
-    assert [x["name"] for x in shipped][:2] == ["porous_sheet_pile_seepage", "porous_drained_layer"]
+    assert [x["name"] for x in shipped] == ["porous_sheet_pile_seepage", "porous_drained_layer", "porous_terzaghi_column"]
+    assert shipped[2]["document"] == example("porous_terzaghi_column")
     assert shipped[0]["document"] == sheet()
     assert shipped[1]["document"] == example("porous_drained_layer")
 
@@ -338,7 +340,7 @@ def test_k_every_unit_the_setters_accept_is_the_readers():
            "flux": lambda d, u: entry(d).update({"inward_volumetric_flux": {"left": f"1e-6 {u}"}}),
            "source": lambda d, u: entry(d).update({"fluid_source_density": {"background": f"1e-6 {u}"}}),
            "length": lambda d, u: d["mesh"].update({"element_size": f"{ {'m': 0.5, 'mm': 500, 'cm': 50}[u]} {u}"})}
-    assert set(units) == set(put) | {"storage", "time"}       # those two in test_t_k_the_time_units_are_the_readers
+    assert set(units) == set(put) | {"storage", "time", "modulus", "displacement", "traction"}   # the rest in T and C
     for kind, spellings in units.items():
         if kind not in put:
             continue
@@ -536,7 +538,7 @@ def test_t_l_the_estimate_is_never_below_the_record(client):
         doc, _status, record, _ = routed(client, name)
         result = direct(name)
         estimate = physics2d_porous.record_bytes(len(result.mesh.nodes), len(result.mesh.triangles),
-                                                 len(record["time"]["values"]))
+                                                 len(record["time"]["values"]), names=len(record["boundary"]["rows"]))
         assert len(text_of(record)) <= estimate <= 1.1 * len(text_of(record)), name
 
 
@@ -588,3 +590,168 @@ def test_t_k_the_time_units_are_the_readers():
         d = layer()
         d["study"]["time"]["unit"] = u
         Document.from_dict(d).validate()
+
+
+# --------------------------------------------------------------------------- C: mechanics.poroelasticity2d
+# Cases: the shipped Terzaghi column (2 x 16, 208 steps: 101 of its 209 instants kept) and the column at 4 x 32 with 40
+# steps (every instant kept).
+
+def terzaghi() -> dict:
+    return example("porous_terzaghi_column")
+
+
+def terzaghi_fine() -> dict:
+    d = terzaghi()
+    d["mesh"]["subdivision_count"] = [4, 32]
+    d["study"]["time"]["values"] = [5.0 * k for k in range(41)]
+    return d
+
+
+CASES.update(terzaghi=terzaghi, terzaghi_fine=terzaghi_fine)
+BIOT_FIELDS = ["pore_pressure", "darcy_flux", "darcy_flux_x", "darcy_flux_y", "displacement", "displacement_x",
+               "displacement_y", "volumetric_strain", "fluid_content", "effective_stress_xx", "effective_stress_yy",
+               "effective_stress_xy"]
+
+
+@pytest.mark.parametrize("name", ["terzaghi", "terzaghi_fine"])
+def test_c_n1_the_route_solves_what_simcase_run_solves(client, name):
+    _doc, status, record, seconds = routed(client, name)
+    assert status["status"] == "done", status
+    assert record["result_sha256"] == {k: sha(v) for k, v in sorted(direct(name).arrays().items())}
+    assert record["kind"] == "mechanics.poroelasticity2d" and [f["name"] for f in record["fields"]] == BIOT_FIELDS
+    if name == "terzaghi":
+        print(f"P terzaghi: {seconds:.1f} s")
+        assert seconds <= TIME_BOUND
+
+
+@pytest.mark.parametrize("name", ["terzaghi", "terzaghi_fine"])
+def test_c_n2_every_kept_instant_is_the_results(client, name):
+    _doc, _status, record, _ = routed(client, name)
+    result = direct(name)
+    s, a = result.summary(), result.arrays()
+    n = len(a["node_coordinates"])
+    kept = physics2d_porous.kept_instants(len(a["time"]))
+    steps = record["steps"]
+    assert record["time"]["values"] == [float(a["time"][k]) for k in kept]
+    tags = sorted(result.mesh.boundary_edges)
+
+    def pair(key, tag, k):
+        v = s[key].get(tag)
+        return (None, None) if v is None else tuple(v["values"][k])
+    for j, k in enumerate(kept):
+        u = a["displacement"][k][:n]
+        stress = a["effective_stress"][k]
+        want = {"pore_pressure": a["pore_pressure"][k][:n], "displacement": np.hypot(u[:, 0], u[:, 1]),
+                "displacement_x": u[:, 0], "displacement_y": u[:, 1], "volumetric_strain": a["volumetric_strain"][k],
+                "fluid_content": a["fluid_content"][k], "effective_stress_xx": stress[:, 0],
+                "effective_stress_yy": stress[:, 1], "effective_stress_xy": stress[:, 2]}
+        for fname, v in want.items():
+            assert np.array_equal(f32(steps["fields"][fname][j]), v.astype(np.float32)), (fname, k)
+        assert np.array_equal(f32(steps["vector"][j]).reshape(-1, 2), a["darcy_velocity"][k].astype(np.float32))
+        rows = []
+        for tag in tags:
+            flow = s["outward_volumetric_flow_rate_per_depth"].get(tag)
+            (rx, ry), (ax, ay), (ux, uy) = (pair("reaction_force_per_depth", tag, k), pair("applied_force_per_depth", tag, k),
+                                            pair("mean_displacement", tag, k))
+            rows.append({"name": tag, "flow_rate": None if flow is None else flow["values"][k], "reaction_x": rx,
+                         "reaction_y": ry, "applied_x": ax, "applied_y": ay, "mean_u_x": ux, "mean_u_y": uy})
+        assert steps["boundary_rows"][j] == rows
+        got = {label: value for label, value, _u in steps["values"][j] if isinstance(value, float)}
+        assert got["Largest displacement |u|"] == s["maximum_displacement"]["values"][k]
+        assert got["Force balance residual (engine)"] == s["force_balance_residual"]["values"][k]
+        assert got["Fluid balance residual (engine)"] == s["fluid_balance_residual"]["values"][k]
+        assert got["Pore pressure maximum"] == float(a["pore_pressure"][k][:n].max())
+    assert record["history"]["series"] == [{"name": "largest |u|", "values": s["maximum_displacement"]["values"]}]
+    assert record["values"] == steps["values"][-1] and record["boundary"]["rows"] == steps["boundary_rows"][-1]
+
+
+def test_c_n3_the_page_shows_an_instant_of_the_column(client):
+    _doc, _status, record, _ = routed(client, "terzaghi")
+    assert page({"action": "check", "record": record}) == {"ok": True}
+    k = 20
+    got = page({"action": "tables", "record": record, "instant": k})
+    assert got["boundary"]["head"][:3] == ["Boundary", "outward flow rate per depth (m²/s)", "reaction force x per depth (N/m)"]
+    rows = {r[0]: r[1:] for r in got["boundary"]["rows"]}
+    for r in record["steps"]["boundary_rows"][k]:
+        for i, col in enumerate(record["boundary"]["columns"]):
+            v = r[col["key"]]
+            assert rows[r["name"]][i] == "—" if v is None else float(rows[r["name"]][i]) == float(f"{v:.6g}")
+    bars = {name: (lo, hi) for name, lo, hi, _flat in got["bars"]}
+    for fname in ("displacement_y", "effective_stress_yy", "pore_pressure"):
+        v = f32(record["steps"]["fields"][fname][k])
+        assert bars[fname] == (float(v.min()), float(v.max())), fname
+
+
+def test_c_l_the_records_size_refuses_before_solving(client):
+    doc = terzaghi()
+    doc["mesh"]["subdivision_count"] = [16, 128]
+    status, record, seconds = route(client, doc)
+    assert status["status"] == "failed" and record is None
+    assert status["error"]["path"] == "study.time.values" and "4096 triangles" in status["error"]["detail"]
+    print(f"L column refused in {seconds:.1f} s")
+    assert seconds < 30.0
+
+
+def test_c_l_the_estimate_is_never_below_the_record(client):
+    from simcase.studio.physics2d_runs import text_of
+    for name in ("terzaghi", "terzaghi_fine"):
+        _doc, _status, record, _ = routed(client, name)
+        result = direct(name)
+        estimate = physics2d_porous.record_bytes(len(result.mesh.nodes), len(result.mesh.triangles),
+                                                 len(record["time"]["values"]), physics2d_porous.BIOT,
+                                                 len(result.mesh.boundary_edges))
+        assert len(text_of(record)) <= estimate <= 1.15 * len(text_of(record)), (name, len(text_of(record)), estimate)
+
+
+def test_c_k_the_setters_of_the_skeleton():
+    ops = [["setSkeleton", "entry", {"youngs_modulus": "12 MPa", "poisson_ratio": "0.3", "biot_coefficient": "0.9"}],
+           ["setMechanics", "top", {"condition": "traction", "x": "", "y": "-20 kPa"}],
+           ["setMechanics", "right", {"condition": "support", "x": "0 m", "y": ""}],
+           ["setMechanics", "left", {"condition": "free"}],
+           ["setBoundary", "top", {"condition": "pressure", "value": "0 Pa"}], ["setStudyTimes", "100 s", 20]]
+    d = page({"action": "edit", "doc": terzaghi(), "ops": ops})["doc"]
+    Document.from_dict(d).validate()
+    e = entry(d)
+    assert e["youngs_modulus"] == "12 MPa" and e["poisson_ratio"] == 0.3 and e["biot_coefficient"] == 0.9
+    assert e["traction"] == {"top": {"x": "0 Pa", "y": "-20 kPa"}} and e["prescribed_displacement"]["right"] == {"x": "0 m"}
+    assert "left" not in e["prescribed_displacement"]
+    rows = dict((r[0], r[2]) for r in page({"action": "rows", "doc": d}))
+    assert rows["mechanics.right"] == "Support (x 0 m, y free)" and rows["skeleton.entry"] == "E 12 MPa, ν 0.3, α 0.9"
+    assert "element_order" not in rows
+
+
+@pytest.mark.parametrize("ops, words", [
+    ([["setSkeleton", "entry", {"youngs_modulus": "10 MPa", "poisson_ratio": "0.5", "biot_coefficient": "1"}]],
+     "Poisson's ratio is from 0 up to (not including) 0.5."),
+    ([["setSkeleton", "entry", {"youngs_modulus": "10 MPa", "poisson_ratio": "0.25", "biot_coefficient": "1.2"}]],
+     "The Biot coefficient is above 0 and at most 1."),
+    ([["setSkeleton", "entry", {"youngs_modulus": "10 N", "poisson_ratio": "0.25", "biot_coefficient": "1"}]],
+     "N is not a unit of Young's modulus"),
+    ([["setMechanics", "top", {"condition": "support", "x": "", "y": ""}]], "A support fixes x, y or both"),
+    ([["setMechanics", "top", {"condition": "clamp"}]], "a support, a traction or neither"),
+    ([["setElementOrder", 2]], "Taylor–Hood"),
+    ([["setType", "flow.darcy2d"]], "opens from its shipped example")])
+def test_c_k_the_setters_refuse_in_named_words(ops, words):
+    got = page({"action": "edit", "doc": terzaghi(), "ops": ops})
+    assert words in got["error"], got
+
+
+def test_c_k_the_skeleton_units_are_the_readers():
+    units = page({"action": "units"})
+    for u in units["modulus"]:
+        Document.from_dict(with_entry(terzaghi(), youngs_modulus=f"{ {'Pa': 1e7, 'kPa': 1e4, 'MPa': 10, 'GPa': 0.01}[u]} {u}")).validate()
+    for u in units["displacement"]:
+        d = terzaghi()
+        entry(d)["prescribed_displacement"]["bottom"] = {"x": f"0 {u}", "y": f"0 {u}"}
+        Document.from_dict(d).validate()
+    for u in units["traction"]:
+        d = terzaghi()
+        entry(d)["traction"]["top"] = {"x": f"0 {u}", "y": f"-10 {u}"}
+        Document.from_dict(d).validate()
+    Document.from_dict(with_entry(terzaghi(), poisson_ratio=0.0)).validate()
+
+
+def test_c_a_refusal_names_the_skeletons_row():
+    assert page({"action": "paths", "doc": terzaghi(), "paths": [
+        "physics.column.youngs_modulus", "physics.column.traction.top", "physics.column.prescribed_displacement.bottom.y"]}) == [
+        "skeleton.entry", "mechanics.top", "mechanics.bottom"]
