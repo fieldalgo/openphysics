@@ -1507,6 +1507,15 @@ TM0_OUTPUT_ONLY = {"input_impedance": "Ohm", "propagation_constant": "1/m", "inc
                    "radiated_power": "W"}
 
 
+# The registry addition of galerkin.non_newtonian: the viscosity-law parameters, the shear rate and the output
+# equivalent_stress.
+NON_NEWTONIAN_MENUS = {"shear_rate": ("1/s",), "equivalent_stress": ("Pa", "kPa", "MPa"),
+                       "zero_shear_viscosity": ("Pa s",), "infinite_shear_viscosity": ("Pa s",),
+                       "plastic_viscosity": ("Pa s",), "flow_behavior_index": ("1",), "transition_exponent": ("1",),
+                       "rate_exponent": ("1",), "time_constant": ("us", "ms", "s"),
+                       "regularization_time": ("us", "ms", "s"), "activation_temperature": ("K",)}
+
+
 # The registry addition of galerkin.mindlin_plate: the plate outputs (all output-only places).
 PLATE_MENUS = {"deflection": ("pm", "nm", "um", "mm", "m", "in", "mil"),
                "shear_force_per_width": ("N/m", "N/mm", "kN/m"),
@@ -1538,7 +1547,7 @@ def test_r11_every_menu_equals_the_design_table():
               ROTATING_MACHINE_MENUS, LEVEL_SET_MENUS, TOPOLOGY_MMA_OUTPUT_ONLY, TOPOLOGY_MMA_MENUS,
               ELECTROCHEMISTRY_MENUS, ELECTROCHEMISTRY_OUTPUT_ONLY, SHELL_DOCUMENT_MENUS,
               ELECTROCHEMISTRY_DOCUMENT_MENUS, ELECTROCHEMISTRY_DOCUMENT_OUTPUT_ONLY, POROELASTICITY_MENUS,
-              POROELASTICITY_OUTPUT_ONLY, FRAME_MENUS, FRAME_OUTPUT_ONLY)
+              POROELASTICITY_OUTPUT_ONLY, FRAME_MENUS, FRAME_OUTPUT_ONLY, NON_NEWTONIAN_MENUS)
     assert set().union(*tables) == set(BASES) and sum(len(t) for t in tables) == len(BASES)
     for base, menu in {**DESIGN_MENUS, **PHASE2_MENUS, **PHASE3_MENUS, **PHASE3_L3_MENUS,
                        **PHASE3_L3_RADIUS_MENUS, **GROUP_INDEX_MENUS, **PML_SEARCH_MENUS, **MAGNETOSTATICS_MENUS,
@@ -1555,7 +1564,7 @@ def test_r11_every_menu_equals_the_design_table():
                        **NONLINEAR_MATERIAL_MENUS, **HYPERELASTIC_DOCUMENT_MENUS, **PIEZO_LOSS_MENUS,
                        **RANS_MENUS, **ROTATING_MACHINE_MENUS, **LEVEL_SET_MENUS, **TOPOLOGY_MMA_MENUS,
                        **ELECTROCHEMISTRY_MENUS, **ELECTROCHEMISTRY_DOCUMENT_MENUS, **POROELASTICITY_MENUS,
-                       **FRAME_MENUS}.items():
+                       **FRAME_MENUS, **NON_NEWTONIAN_MENUS}.items():
         want = menu + ((CANONICAL_ADDED[base],) if base in CANONICAL_ADDED else ())
         assert units.menu(base) == want, (base, units.menu(base), want)
     for base, unit in CANONICAL_ADDED.items():
@@ -2058,7 +2067,17 @@ def test_p2_names_are_legal_with_their_unit_and_places():
     # nodal moments and the mode outputs; FRAME_MENUS, FRAME_OUTPUT_ONLY) and an api place for moment: 522 and 691
     # until then.
     assert units.quantity("moment").places == ("api", "result")
-    assert len(units._ENTRIES) == 540 and len(names) == 709
+    # galerkin.non_newtonian adds shear_rate (api, result; reference_ role), equivalent_stress (output), the
+    # viscosity-law parameters zero_shear_viscosity, infinite_shear_viscosity, plastic_viscosity, flow_behavior_index,
+    # transition_exponent, rate_exponent, time_constant, regularization_time and activation_temperature (material,
+    # api), and the reference_, minimum_ and maximum_ roles of dynamic_viscosity: 540 and 709 until then.
+    for name, unit in (("shear_rate", "1/s"), ("zero_shear_viscosity", "Pa s"), ("flow_behavior_index", "1"),
+                       ("regularization_time", "s"), ("activation_temperature", "K")):
+        assert units.quantity(name).unit == unit
+    assert units.quantity("equivalent_stress").places == ("result",)
+    assert units.quantity("minimum_dynamic_viscosity").unit == "Pa s"
+    assert units.q("2 ms", "time_constant") == 0.002
+    assert len(units._ENTRIES) == 551 and len(names) == 724
 
 
 P3_L2_NAMES = {  # name: (canonical unit, places) for every name L2 commit 5 of the galerkin step makes legal

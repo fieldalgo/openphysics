@@ -858,6 +858,25 @@
   - **다음 조치:** 문서에 없음
   - **영향:** 3D 정상 Navier–Stokes 유동(Taylor–Hood 사면체): 확립되지 않음: "등록한 메시 독립성 문턱은 미달"
 
+### [non_newtonian.md](../packages/galerkin/non_newtonian.md)
+
+- **항목** ([검증](../packages/galerkin/non_newtonian.md#검증)): 관문: G3; 확인: 닫힌 꼴과 1D 근 풀이에 대한 평판 Poiseuille, ny = 32: ≤ 1e-4(Carreau, Carreau–Yasuda, Cross, 멱법칙 n = 1.5), ≤ 1e-3(멱법칙 n = 0.5, Bingham, Herschel–Bulkley); 벽 전단 ≤ 1e-3; 플러그 반폭 H/32 안; 결과: 멱법칙 n = 1.5의 속도만 1.78e-4 > 1e-4로 **registered, not met**(유량과 벽 전단은 충족; 오차는 중심선에 있고, 중심선 쪽으로 모은 메시에서 2.9e-5로 줄어듦), 나머지 충족
+  - **원인:** "오차는 중심선에 있고, 중심선 쪽으로 모은 메시에서 2.9e-5로 줄어듦"
+  - **다음 조치:** 문서에 없음
+  - **영향:** 2D 비뉴턴(일반화 뉴턴) 유동: 확립되지 않음: "멱법칙 n = 1.5의 속도만 1.78e-4 > 1e-4"
+- **항목** ([검증](../packages/galerkin/non_newtonian.md#검증)): 관문: G5 (b); 확인: 2차 수렴, 마지막 두 비 ≥ 1.8; 결과: 1.743, 1.935로 **registered, not met**(전체 Newton 단계; 허용 오차를 줄여 재면 반올림 전까지 비가 1.35, 1.74, 1.93으로 커짐: 점근 수렴에 들어가는 중)
+  - **원인:** "점근 수렴에 들어가는 중"
+  - **다음 조치:** 문서에 없음
+  - **영향:** 2D 비뉴턴(일반화 뉴턴) 유동: 확립되지 않음: "2차 수렴, 마지막 두 비 ≥ 1.8"
+- **항목** ([검증](../packages/galerkin/non_newtonian.md#검증)): 관문: G7; 확인: Re 100 덮개 구동 공동 대 Ghia 외(1982), 0.02 U 안; 결과: n = 1 충족(−0.2140, −0.2091 대 −0.2109, −0.2058). n = 0.5, 1.5는 **registered, not met: no source**(닿는 출판 표 없음)
+  - **원인:** "닿는 출판 표 없음"
+  - **다음 조치:** 문서에 없음
+  - **영향:** 2D 비뉴턴(일반화 뉴턴) 유동: 확립되지 않음: "n = 0.5, 1.5는 **registered, not met: no source**"
+- **항목** ([검증](../packages/galerkin/non_newtonian.md#검증)): 관문: G9; 확인: Arrhenius: 균일 온도가 다시 맞춘 법칙과 ≤ 1e-14; 채널을 가로지르는 온도 ≤ 1e-4; 결과: Linux에서 3.49e-14로 **registered, not met**(반올림, 추정); 9.996e-5, 충족
+  - **원인:** "반올림, 추정"
+  - **다음 조치:** 문서에 없음
+  - **영향:** 2D 비뉴턴(일반화 뉴턴) 유동: 확립되지 않음: "균일 온도가 다시 맞춘 법칙과 ≤ 1e-14"
+
 ### [phase_change.md](../packages/galerkin/phase_change.md)
 
 - **항목** ([검증](../packages/galerkin/phase_change.md#검증)): 기준: P1; 사례: 1상, k = c = 1, L = 10(St = 1), n = 25 … 400; 문턱: 최세 e_s, L2 ≤ 5e-3, 최대 ≤ 2e-2; 차수 ≥ 0.8; 측정: e_s 3.1e-7, L2 1.3e-4, 최대 2.3e-4; e_s 차수 1.56, 2.04, 0.789, 9.76; L2 차수 1.79, 0.38, −0.15, 1.41; **registered, not met**: 차수 0.789(e_s), −0.154(L2); 크기는 통과
@@ -1688,6 +1707,8 @@
   - **항목이 아닌 이유:** "registered, not met"와 "post hoc" 표기의 뜻과 오차 정의를 설명하는 머리말이며, 개별 결과는 표의 행으로 따로 기록됩니다.
 - **줄** ([검증](../packages/galerkin/navier_stokes3d.md#검증)): GMRES 행은 `test_navier_stokes3d_krylov.py`, `_krylov_mesh.py`, `_krylov_reynolds.py`, `_krylov_pressure_mass.py`, `_krylov_orders.py`, `_krylov_orders_beltrami.py`에 있습니다. 미달한 두 문턱은 그곳에서 단언하지 않고 보고만 합니다.
   - **항목이 아닌 이유:** 미달한 두 문턱을 어느 시험 파일에서 단언 없이 보고하는지 밝힐 뿐이며, 판정은 각 표 행에 따로 기록됩니다.
+- **줄** ([검증](../packages/galerkin/non_newtonian.md#검증)): 시험은 `tests/galerkin/test_non_newtonian_*.py`와 `test_crosscheck_skfem_non_newtonian.py`입니다. 충족하지 못한 관문은 시험이 "registered, not met"을 기록하고 측정값을 고정합니다(post hoc 표시).
+  - **항목이 아닌 이유:** 게이트를 담은 시험과, 충족하지 못한 게이트는 측정값을 고정해 기록한다는 관례를 알리는 문장이며, 결과는 개별 항목으로 기록됩니다.
 - **줄** ([엔탈피법 상변화](../packages/galerkin/phase_change.md#엔탈피법-상변화)): - **검증:** 1상·2상 Stefan 문제를 Neumann 유사해와 비교, 에너지 보존, 시간·메시 수렴, 잠열 0 극한을 [과도 열](../packages/galerkin/transient_heat.md)과 비교, mushy 구간 평활, 같은 이산의 scikit-fem. 등록한 수렴 차수 몇 개는 **미충족**입니다([검증](../packages/galerkin/phase_change.md#검증) 참고).
   - **항목이 아닌 이유:** 같은 문서에서 각자 개별 항목으로 기록된 미달 결과를 요약하는 문장입니다.
 - **줄** ([검증](../packages/galerkin/phase_change.md#검증)): **미충족 읽기.** 실패한 기준은 모두 쌍별 수렴 차수이고, 크기 기준은 모두 통과했습니다. 등온 엔탈피법의 노드 온도와 녹은 길이는 단조롭게 수렴하지 않습니다. 비교 시각에 경계가 칸 안의 어디에 있느냐에 따라 오차가 달라지기 때문입니다(고정 격자 엔탈피법의 계단 현상). 시간 걸음만 줄이면(P3) 깨끗한 1차가 나옵니다. 이것은 결과 뒤의 관찰이며 기준은 등록한 그대로입니다.

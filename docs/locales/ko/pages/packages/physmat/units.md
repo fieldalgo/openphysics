@@ -388,6 +388,12 @@ python -m physmat._unit_tables --write             # regenerate without reading 
 | `spectral_displacement`(Sd, 0보다 큼) | m | `um mm m in` |
 | `propagation_loss` | dB/m | `dB/m dB/cm dB/mm` |
 | `relative_humidity` | 1 | 맨 숫자, `%` |
+| `shear_rate`(유동의 γ = sqrt(2 ε:ε); [비뉴턴 유동](../galerkin/non_newtonian.md) 멱법칙의 `reference_` 역할 포함) | 1/s | `1/s` |
+| `equivalent_stress`(μγ, 일반화 뉴턴 유체 점성 응력의 크기; 출력) | Pa | `Pa kPa MPa` |
+| `zero_shear_viscosity`, `infinite_shear_viscosity`, `plastic_viscosity`(Carreau, Carreau–Yasuda, Cross의 μ₀와 μ∞ ≥ 0; Bingham의 μ_p)와 `dynamic_viscosity`의 `reference_`, `minimum_`, `maximum_` 역할 | Pa s | `Pa s` |
+| `flow_behavior_index`, `transition_exponent`, `rate_exponent`(점성 법칙의 n, a, m; > 0) | 1 | `1` |
+| `time_constant`, `regularization_time`(Carreau와 Cross의 λ; Papanastasiou m_r; > 0) | s | `us ms s` |
+| `activation_temperature`(Arrhenius 이동의 E/R; ≥ 0) | K | `K` |
 
 Garofalo 크리프 상수(`creep_coefficient`, `creep_stress_scale`, `creep_stress_exponent`,
 `activation_energy`)는 등록한 재료 데이터입니다. 아직 이를 쓰는 공개 솔버는 없고, 이를 쓰는 크리프
