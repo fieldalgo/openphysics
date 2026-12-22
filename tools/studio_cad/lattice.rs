@@ -1229,32 +1229,66 @@ fn fill_whole_sphere(
 
 /// The rows and triangles of a sphere's face in the stereographic plane `st`, its boundary `ploops`
 /// there (the outer loop first, as `sphere_plane` gives them).
+/// The loops of a cap in the plane, each vertex at the position it first has (see [`fill_cap`]).
+fn cap_polys(st: &Stereo, ploops: &[Vec<(u32, f64, f64)>]) -> Vec<Vec<(f64, f64)>> {
+    let mut first: std::collections::HashMap<u32, (f64, f64)> = std::collections::HashMap::new();
+    ploops.iter().map(|l| l.iter().map(|&(v, sg, t)| *first.entry(v).or_insert_with(|| st.plane(sg, t))).collect()).collect()
+}
+
 fn fill_cap(st: &Stereo, ploops: &[Vec<(u32, f64, f64)>], step: f64, add: &mut dyn FnMut(Vec3) -> u32) -> Result<Vec<[u32; 3]>, NotLattice> {
     let radius = st.radius;
-    let polys: Vec<Vec<(f64, f64)>> = ploops.iter().map(|l| l.iter().map(|&(_, sg, t)| st.plane(sg, t)).collect()).collect();
-    let mut cdt: ConstrainedDelaunayTriangulation<Point2<f64>> = ConstrainedDelaunayTriangulation::new();
-    let mut vertex_of: Vec<u32> = Vec::new();
-    let put = |cdt: &mut ConstrainedDelaunayTriangulation<Point2<f64>>, vertex_of: &mut Vec<u32>, x: f64, y: f64, v: u32| {
+    type Cdt = ConstrainedDelaunayTriangulation<Point2<f64>>;
+    // The loops entered and joined (no sample is added before this). Each vertex at its computed position;
+    // where that cannot be joined, each vertex at the position it first has instead: a seam running to the
+    // pole comes back at an angle 2 pi on, whose position differs in the last bits, and the same vertex
+    // entered twice at two positions can leave constraints that cross (a public STEP sphere cap, NIST
+    // FTC-06). A cap joined as computed is unchanged (a spherical shell's caps repeat vertices at other
+    // positions and join as they are).
+    let boundary = |polys: &[Vec<(f64, f64)>]| -> Result<(Cdt, Vec<u32>), NotLattice> {
+        let mut cdt: Cdt = ConstrainedDelaunayTriangulation::new();
+        let mut vertex_of: Vec<u32> = Vec::new();
+        let put = |cdt: &mut Cdt, vertex_of: &mut Vec<u32>, x: f64, y: f64, v: u32| {
+            let handle = cdt.insert(Point2::new(level(x), level(y))).map_err(|_| NotLattice::Boundary)?;
+            if handle.index() >= vertex_of.len() {
+                vertex_of.resize(handle.index() + 1, v);
+            }
+            Ok::<_, NotLattice>(handle)
+        };
+        for (l, poly) in ploops.iter().zip(polys) {
+            let handles: Vec<_> = l.iter().zip(poly).map(|(&(v, _, _), &(x, y))| put(&mut cdt, &mut vertex_of, x, y, v)).collect::<Result<_, _>>()?;
+            for k in 0..handles.len() {
+                let (a, b) = (handles[k], handles[(k + 1) % handles.len()]);
+                // a seam runs in and back out along the same segments: each once
+                if a == b || cdt.exists_constraint(a, b) {
+                    continue;
+                }
+                if !cdt.can_add_constraint(a, b) {
+                    return Err(NotLattice::Boundary);
+                }
+                cdt.add_constraint(a, b);
+            }
+        }
+        Ok((cdt, vertex_of))
+    };
+    let computed: Vec<Vec<(f64, f64)>> = ploops.iter().map(|l| l.iter().map(|&(_, sg, t)| st.plane(sg, t)).collect()).collect();
+    let (polys, (mut cdt, mut vertex_of)) = match boundary(&computed) {
+        Ok(joined) => (computed, joined),
+        Err(e) => {
+            let first = cap_polys(st, ploops);
+            if first == computed {
+                return Err(e);
+            }
+            let joined = boundary(&first)?;
+            (first, joined)
+        }
+    };
+    let put = |cdt: &mut Cdt, vertex_of: &mut Vec<u32>, x: f64, y: f64, v: u32| {
         let handle = cdt.insert(Point2::new(level(x), level(y))).map_err(|_| NotLattice::Boundary)?;
         if handle.index() >= vertex_of.len() {
             vertex_of.resize(handle.index() + 1, v);
         }
         Ok::<_, NotLattice>(handle)
     };
-    for (l, poly) in ploops.iter().zip(&polys) {
-        let handles: Vec<_> = l.iter().zip(poly).map(|(&(v, _, _), &(x, y))| put(&mut cdt, &mut vertex_of, x, y, v)).collect::<Result<_, _>>()?;
-        for k in 0..handles.len() {
-            let (a, b) = (handles[k], handles[(k + 1) % handles.len()]);
-            // a seam runs in and back out along the same segments: each once
-            if a == b || cdt.exists_constraint(a, b) {
-                continue;
-            }
-            if !cdt.can_add_constraint(a, b) {
-                return Err(NotLattice::Boundary);
-            }
-            cdt.add_constraint(a, b);
-        }
-    }
     let boundary_count = cdt.num_vertices();
     let segments: Vec<((f64, f64), (f64, f64))> = polys.iter().flat_map(|p| (0..p.len()).map(move |i| (p[i], p[(i + 1) % p.len()]))).collect();
     // the polar range of the outer loop: rows from its far edge in to its near edge (the pole when
@@ -1444,7 +1478,30 @@ pub fn fill_plane(
 #[cfg(test)]
 mod tests {
     use super::level;
+    use solidcraft_kernel as kernel;
     use spade::{ConstrainedDelaunayTriangulation, Point2, Triangulation};
+
+    #[test]
+    fn a_cap_vertex_entered_twice_keeps_its_first_position() {
+        use super::{Revolution, Shape, Stereo, cap_polys};
+        use kernel::api::record::Vec3;
+        let rev = Revolution::frame(Vec3::new(0., 0., 0.), Vec3::new(0., 0., 1.), Shape::Sphere { radius: 5. }).expect("a frame");
+        let st = Stereo { rev, radius: 5., sign: 1. };
+        // a seam from the rim (sigma 3) to the pole and back: vertex 7 at angle 0.3, then again at 0.3 + 2 pi
+        let t = 0.3;
+        let back = t + 2. * std::f64::consts::PI;
+        assert_ne!(st.plane(3., t), st.plane(3., back), "the two angles give different bits");
+        let loops = vec![vec![(7, 3., t), (8, 0., t), (7, 3., back), (9, 3., 1.5)]];
+        let polys = cap_polys(&st, &loops);
+        assert_eq!(polys[0][0], polys[0][2]);
+        assert_eq!(polys[0][0], st.plane(3., t));
+        // without repeats every position is as computed, to the bit
+        let loops = vec![vec![(1, 3., 0.1), (2, 3., 1.2), (3, 2., 2.3)]];
+        let polys = cap_polys(&st, &loops);
+        for (p, &(_, sg, t)) in polys[0].iter().zip(&loops[0]) {
+            assert_eq!(*p, st.plane(sg, t));
+        }
+    }
 
     #[test]
     fn a_residue_below_the_triangulations_minimum_is_zero() {
