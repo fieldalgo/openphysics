@@ -121,9 +121,11 @@ export function treeOperations(features){
  });
 }
 
-/** Whether an edit changes the geometry (commands, workplanes or unit), so conditions must be carried across. */
+/** Whether an edit changes the geometry (commands, workplanes or unit), so conditions must be carried across. An
+ * import's name and appearance (version 16 section 4.1) are display only: renaming or recolouring moves nothing. */
 export function movesGeometry(before,after){
- const shape=d=>JSON.stringify([d?.unit,d?.workplanes,d?.commands]);
+ const shown=c=>c?.op==='import'&&('name' in c||'appearance' in c)?Object.fromEntries(Object.entries(c).filter(([k])=>k!=='name'&&k!=='appearance')):c;
+ const shape=d=>JSON.stringify([d?.unit,d?.workplanes,(d?.commands??[]).map(shown)]);
  return shape(before)!==shape(after);
 }
 

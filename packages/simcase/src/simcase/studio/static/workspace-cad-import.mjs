@@ -349,6 +349,25 @@ export function mountStepFiles(host,doc,{word,apply,ops,say=null,refusal,request
     `${r.import}은(는) 이제 새 파일의 솔리드 #${r.to}을(를) 읽습니다(이전 #${r.from}). 면 번호가 새로 매겨졌으니 면을 다시 고르세요.`);
   box.append(p);
  }
+ // version 16 section 4.3: names and colours the replacement kept although the new file differs, and those it filled
+ const hex=c=>'#'+c.map(x=>Math.round(x*255).toString(16).padStart(2,'0')).join('');
+ for(const d of notice?.appearance??[]){
+  const p=el('p',{className:'cad-step-files-kept',dataset:{import:d.import}});
+  const en=[],ko=[];
+  if(d.name){en.push(`the name “${d.name.file}”`);ko.push(`이름 “${d.name.file}”`);}
+  if(d.color){en.push(`the colour ${hex(d.color.file)}`);ko.push(`색 ${hex(d.color.file)}`);}
+  const kept=[d.name?`“${d.name.kept}”`:'',d.color?hex(d.color.kept):''].filter(Boolean).join(', ');
+  p.textContent=word(`The new file gives ${d.import} ${en.join(' and ')}; the model keeps its own (${kept}). Rename or recolour it to take the file's.`,
+   `새 파일은 ${d.import}에 ${ko.join('과(와) ')}을(를) 줍니다. 모델은 자기 값(${kept})을 지킵니다. 파일 값을 쓰려면 이름이나 색을 바꾸세요.`);
+  box.append(p);
+ }
+ for(const d of notice?.filled??[]){
+  const p=el('p',{className:'cad-step-files-filled',dataset:{import:d.import}});
+  const keys=d.keys.map(k=>k==='name'?['name','이름']:['colour','색']);
+  p.textContent=word(`${d.import} had no ${keys.map(k=>k[0]).join(' or ')}; it now has the new file's.`,
+   `${d.import}에 ${keys.map(k=>k[1]).join('과(와) ')}이(가) 없어 새 파일의 값을 넣었습니다.`);
+  box.append(p);
+ }
  const note=el('p',{role:'status',className:'cad-step-files-note'});
  say??=t=>{if(t)note.textContent=word(t.en,t.ko);};
  box.append(ul,note);host.append(box);
