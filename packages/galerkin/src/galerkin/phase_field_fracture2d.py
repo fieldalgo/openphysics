@@ -92,7 +92,8 @@ class PhaseFieldFracture2DResult(ResultSurface):
     g(d) sigma+ + sigma- (g from the element's mean of (1 - d)^2). load_factor (K,); displacement_history
     (K, N, 2); damage_history (K, N); reaction_force_per_depth_history (K, N, 2), zero off the prescribed
     components. strain_energy_per_depth, fracture_energy_per_depth and external_work_per_depth (K,) in J/m
-    (the work by the trapezoidal rule along the path from the unloaded state). staggered_iterations (K,).
+    (the work by the trapezoidal rule along the path from the unloaded state). staggered_iterations (K,) and
+    staggered_damage_change (K,): the iterations of each step and the largest nodal damage change of its last one.
     resolution (K,): the largest longest-edge / length_scale among triangles with d >= 0.5 at a node (0 if
     none).
     """
@@ -100,6 +101,7 @@ class PhaseFieldFracture2DResult(ResultSurface):
         "displacement": "m", "damage": "1", "stress": "Pa", "load_factor": "1", "displacement_history": "m",
         "damage_history": "1", "reaction_force_per_depth_history": "N/m", "strain_energy_per_depth": "J/m",
         "fracture_energy_per_depth": "J/m", "external_work_per_depth": "J/m", "staggered_iterations": "1",
+        "staggered_damage_change": "1",
         "resolution": "1"})
     BASIS = "planar"
     PER_DEPTH_KIND = "forces and energies"
@@ -115,6 +117,7 @@ class PhaseFieldFracture2DResult(ResultSurface):
     fracture_energy_per_depth: np.ndarray
     external_work_per_depth: np.ndarray
     staggered_iterations: np.ndarray
+    staggered_damage_change: np.ndarray
     resolution: np.ndarray
     plane: str
     model: str
@@ -602,7 +605,7 @@ def solve_phase_field_fracture_2d(mesh, *, youngs_modulus, poisson_ratio, plane,
     work, prev_ext = 0.0, np.zeros(body.size)
     fixed_mask = np.zeros(body.size, dtype=bool)
     fixed_mask[fixed] = True
-    history = {name: [] for name in ("s", "u", "d", "r", "el", "fr", "w", "it", "res")}
+    history = {name: [] for name in ("s", "u", "d", "r", "el", "fr", "w", "it", "dd", "res")}
     s_done = 0.0
     for step, s in enumerate(factors):
         lower = d.copy()
@@ -660,6 +663,7 @@ def solve_phase_field_fracture_2d(mesh, *, youngs_modulus, poisson_ratio, plane,
         history["fr"].append(body.fracture_energy(d))
         history["w"].append(work)
         history["it"].append(it)
+        history["dd"].append(change)
         history["res"].append(resolution)
     stress = np.zeros((len(mesh.triangles), 2, 2))
     stress[:, 0, 0], stress[:, 1, 1] = state["stress"][:, 0], state["stress"][:, 1]
@@ -670,4 +674,5 @@ def solve_phase_field_fracture_2d(mesh, *, youngs_modulus, poisson_ratio, plane,
         reaction_force_per_depth_history=np.array(history["r"]),
         strain_energy_per_depth=np.array(history["el"]), fracture_energy_per_depth=np.array(history["fr"]),
         external_work_per_depth=np.array(history["w"]), staggered_iterations=np.array(history["it"]),
+        staggered_damage_change=np.array(history["dd"]),
         resolution=np.array(history["res"]), plane=plane, model=model, split=split)
