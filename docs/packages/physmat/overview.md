@@ -340,6 +340,54 @@ A steady heat document names a table as `"physmat:copper_vs_temperature"`; simca
 points to the solver as the same [temperature table](../simcase/thermal_conductivity_table.md)
 a local record gives.
 
+### Structural alloys
+
+`structural_alloy_tables.json` holds the alloy records, read by the same loader and listed by
+`physmat.temperature_table_names()` after the element tables. A property is either the source's
+printed points (as above) or its **printed equation**: the coefficients as printed (strings), the
+form (a polynomial in T), the stated range and the exact scale to SI. The equation is evaluated on
+demand, refused outside its stated range (`OutOfRange`) and never joined with another source. A
+closed list of exact rules turns the printed quantity into physmat's: `identity`;
+`alpha_from_mean_coefficient` (a mean coefficient B from T_ref gives the instantaneous
+α = B + (T − T_ref) B′); `alpha_from_density` (a density D with room-temperature D₀ gives the strain
+(D₀/D)^(1/3) − 1 of a free isotropic solid and α = −D′ D₀^(1/3) / (3 D^(4/3))). Where a source
+states no uncertainty, the class tolerance is shown, labelled as such. A pair enters only with an
+independent second source; one that takes its values from the primary, or appears in the
+primary's own reference list, is shared and does not count.
+
+| name | property | source | range | second source, largest spread | stated uncertainty |
+|---|---|---|---|---|---|
+| `stainless_steel_316l_vs_temperature` | c_p | Pichler, Simonds, Sowards & Pottlacher 2020 (NIST SRM 1155a, AISI 316L, DSC), Table 7 (CC BY 4.0) | 473–1253 K, 40 points | Kim 1975, ANL-75-55, Eq. (7) (an estimate fitted to older data, thermochemical calorie): 3.47 % at 893 K, *wide* (independent) | ±2.1 % (largest printed k = 2 value relative to its point) |
+
+Kim recommends the same values for Type 316 and 316L, so the table also stands for 316 within its
+spread. Kim's values are estimates: least-squares fits to older measurements, extrapolated to the
+melting range.
+
+**Registered, not entered.** Each item keeps its numbers under `not_entered` in the data file:
+
+- 316L thermal expansion, 500–1675 K: Pichler's density fit (the wire's length is held in pulse
+  heating, so D₀/D is the volume ratio) against Kim's Eq. (24). The spread is 20.96 % at 500 K,
+  falling to 0.37 % at 1650 K, beyond twice the class tolerance (10 %) below 1100 K.
+- 316L thermal conductivity, 304L c_p, k and α (Kim, 300–1700 K): no independent second source.
+- E(T) of 304 and 316 above 300 K: no openly reusable printed source found.
+- All 4–300 K data of 304, 316, 5083, 6061-T6, Ti-6Al-4V, OFHC copper, Inconel 718 and Invar
+  (the NIST cryogenic material pages, fit equations kept verbatim): the second sources found
+  (NBS Monograph 29, NIST Monograph 177, *LNG Materials and Fluids*, the Battelle superconducting
+  machinery handbook, TPRC) are in those pages' own reference lists.
+- Carbon steel, aluminium 5083 and 6061, Ti-6Al-4V, Inconel 718, Invar and copper above 300 K: no
+  printed table from a US-government or openly licensed source; producer data sheets are not used.
+
+Two checks of the sources against their own printed values are registered, not met. Neither
+changes an entered value: Kim's Eq. (24) reproduces his Table 7 within half the last printed digit
+at 12 of 14 temperatures (0.561 digit off at 800 K, 0.500 at 1200 K; Table 7 was computed from
+densities and Eq. (24) fitted to it), and Pichler's Table 6 V/V0 is not D₀/D to 5×10⁻⁴ (up to
+1.44×10⁻³ at 1000 K; the column rises linearly by 0.008 per 100 K).
+
+Terms. Pichler et al.: an official NIST contribution, not subject to copyright in the United States,
+and CC BY 4.0. ANL-75-55: a contractor report whose notice claims no copyright. The NIST cryogenic
+pages are not Standard Reference Data; NIST's statement for non-SRD data (17 U.S.C. §105) is kept with
+their numbers.
+
 ## Nonlinear material data (sourced, refused outside the source's range)
 
 `physmat.nonlinear_names()` lists records whose properties are nonlinear material data: 16
