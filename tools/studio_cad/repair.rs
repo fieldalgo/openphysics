@@ -60,11 +60,21 @@ fn checks(body: &kernel::Body) -> (Vec<&'static str>, String) {
     (names, message.join("; "))
 }
 
-/// The `open` refusal for a body still open after the feature, with section 4.4's measures.
-fn still_open(body: &kernel::Body) -> Error {
-    let message = "The body is still open after the repair";
-    let mut params = step::open_measures(body);
+/// The `open` refusal for a body still open after the feature, with section 4.4's measures: of the
+/// result, or of the imported body `before` when the kernel cannot count the result's open edges
+/// (`measured_on` says which, section 5.1).
+fn still_open(body: &kernel::Body, before: &kernel::Body) -> Error {
+    let (mut params, on, message) = if body.open_edge_count().is_ok() {
+        (step::open_measures(body), "result", "The body is still open after the repair")
+    } else {
+        (
+            step::open_measures(before),
+            "import",
+            "The body is still open after the repair; the kernel cannot measure its result, so the measures are the imported body's",
+        )
+    };
     params["message"] = json!(message);
+    params["measured_on"] = json!(on);
     refused("open", message, params)
 }
 
@@ -220,7 +230,7 @@ fn repaired(
     let mut planes = 0;
     if body.open_edge_count().unwrap_or(0) > 0 {
         if !patch_holes {
-            return Err(still_open(&body));
+            return Err(still_open(&body, &target.body));
         }
         let mut patches = Vec::new();
         for (picks, points) in free_loops(&body)? {
@@ -248,7 +258,7 @@ fn repaired(
         body = stitched;
     }
     if body.open_edge_count().unwrap_or(1) > 0 {
-        return Err(still_open(&body));
+        return Err(still_open(&body, &target.body));
     }
     let (failed, message) = checks(&body);
     if !failed.is_empty() {
