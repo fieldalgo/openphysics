@@ -14,7 +14,7 @@ first round: what a STEP file brings into a model (stage 8b), the operations tha
 built shape for analysis (stage 8c), and the regions an analysis needs beside the parts (stage 8d).
 The tracks of section 13 implement it, and
 the acceptance cases are registered apart from them (section 12). The user decided Q3, Q5 and Q9 on 2026-12-22
-(stay within the pinned kernel), Q10 and Q13, and the coordinator Q1, Q2, Q4, Q4a, Q6 to Q8, Q11 and Q12; Q14 waits for the user
+(stay within the pinned kernel), Q10, Q13 and Q14, and the coordinator Q1, Q2, Q4, Q4a, Q6 to Q8, Q11 and Q12
 (section 14). A later change may amend this page. The amending change must edit this
 page, its Korean counterpart and the affected tests together.
 
@@ -162,7 +162,8 @@ Importing such a solid stays refused with `CAD_IMPORT` `open` (version 7 section
 the same keys. Studio offers, beside the refusal, to import it with a `repair` at `repairable_at_mm`
 (section 5.1) when that is not `null` and within its limit, and says that the value is an estimate: whether
 the shell closes is the `repair`'s result (section 5.1 lists gaps that the stitch leaves open at any `gap_mm`), and a `repair` that leaves it open is refused with `open`
-(the user's decision of 2026-12-22). In the document this is the `import` followed by a `repair` of the
+(the user's decision of 2026-12-22). A shell the `repair` sews at a gap wider than the body's own tolerance
+passes the validity check only under section 5.1's excuse of the kernel's tolerance tests (Q14). In the document this is the `import` followed by a `repair` of the
 same body: where the first command after an `import` that names its body is a `repair`, the import's
 `open` refusal is deferred and the open body is handed to that `repair`, which closes it or is refused
 with its own `open`; with any other command first, the import is refused with `open` as before. This
@@ -331,7 +332,8 @@ curve, apart from the tolerance-scale heal. The model reply lists what the featu
 `import` of the body: `bodies[i].repairs`, one entry per `repair` of the body in order,
 `{"id", "nothing", "method", "repaired"}`, `method` `"kernel"` (the kernel's repair) or `"worker"` (the
 worker's planar patch and stitch), `repaired` version 7's `repaired` keys with `patched`,
-`collapsed_edges` and `removed_slivers`, or `null` when `nothing` is true. A loop that is not planar and
+`collapsed_edges` and `removed_slivers`, or `null` when `nothing` is true, and `tolerance_excused` and
+`largest_tolerance_mm` (below; `false` and `null` when `nothing` is true). A loop that is not planar and
 that the kernel cannot patch tangent to its neighbours is refused `kernel`, with the kernel's message.
 
 Refusals, `CAD_REPAIR` at `/commands/<i>` with `params.reason`, the first that applies:
@@ -346,10 +348,19 @@ Refusals, `CAD_REPAIR` at `/commands/<i>` with `params.reason`, the first that a
 A body that needs nothing is not refused: the feature is kept, changes nothing and its reply says
 `"nothing": true`, so a model built before a file was fixed replays.
 
-The validity check of `invalid` is the kernel's whole check. A sewn edge carries a tolerance as large as the
-gap it closed, so a result sewn at a `gap_mm` above the body's own tolerance fails the kernel's
-tolerance-bound tests and is refused `invalid` in this version; whether those tests are excused for sewn
-edges is question Q14. **Known not to work:** a gap made by a face moved off its own plane (not a face
+The validity check of `invalid` is the kernel's whole check, with one excuse (the user's decision of
+2026-12-22, Q14). A sewn edge carries a tolerance a few times the gap it closed, so a result sewn at a gap
+above the body's own tolerance fails the kernel's tolerance-bound tests, SMLib tests #5, #6, #59 and #82.
+Those four tests are excused when every failure they report lies on an edge this `repair` sewed or on an
+end vertex of such an edge, and that edge's or vertex's tolerance is at most 4.1 times the gap the kernel
+reports it closed at that place. Where the kernel reports no gap for the place, or another test fails as
+well, nothing is excused and the result is `invalid` as before. There is no bound by `gap_mm`. The factor
+follows track F's measurements: a sewn straight edge carried 2.83 times its gap, a sewn curved edge 4.00 to
+4.006 times. Each entry of `bodies[i].repairs` says what was excused: `tolerance_excused` (true when the
+check passed only by this excuse) and `largest_tolerance_mm` (the largest tolerance of an edge or vertex the
+`repair` sewed; `null` when it sewed none). A body with such tolerances is exact only to them: later
+features, meshing and measures on it hold within those tolerances, not within the body's own.
+**Known not to work:** a gap made by a face moved off its own plane (not a face
 shrunk within it) is not sewn on an imported body, at any `gap_mm` (the kernel's stitch refuses it); nor is
 a gap within a face's plane of about 0.3 mm or more, even at a `gap_mm` above `repairable_at_mm`. Such a
 body is refused `open`.
@@ -601,7 +612,8 @@ its code and `params`.
 Protocol 11 keeps protocol 10's requests ([stage 7c section 1.1](cad_stage7c.md)) and replies and adds: the features of sections 5 and 6 in a
 replay; in `--step-list` and `--iges-list` (section 4.6), per solid `name`, `color`, `instance`, `hidden`, `layer`, `unit`, `measure_reliable`, `face_colors` and the open-shell keys
 of section 4.4, in `--iges-list` alone `naming` (section 4.6), the structured `issues` of section 4.5 (beside version 7's `warnings` strings), and the file's product tree (each node's name, its transform in mm and its children); and
-the replies of sections 5 and 6 (`repaired`, the groups of `defeature`, the enclosure's and cavity's faces).
+the replies of sections 5 and 6 (`repaired`, with `tolerance_excused` and `largest_tolerance_mm` of section
+5.1, the groups of `defeature`, the enclosure's and cavity's faces).
 Studio and the Python side check protocol 11 and the pinned kernel, as before.
 
 **The import cache.** Version 7's cache of STEP reads ([version 7 section 10](cad_document_v7.md)) holds as
@@ -714,15 +726,14 @@ Answered:
   `"preview": true` of `--step-list` and `--iges-list`, off by default, not a request of its own: each
   solid then carries a coarse preview mesh and `open_edge_count` (section 10). Planned; a preview costs well
   under the listing's own time.
+- **Q14 (user, 2026-12-22, on track F's measurements).** The validity check of a `repair` excuses the
+  kernel's tolerance tests #5, #6, #59 and #82 where they fail only on the edges the `repair` sewed and
+  their end vertices, with a tolerance at most 4.1 times the gap the kernel reports it closed there, and the
+  reply reports it (`tolerance_excused`, `largest_tolerance_mm`); an earlier draft's bound by `gap_mm` is
+  dropped (section 5.1). A sewn edge measured above 4.1 times its gap goes back to the user.
 - **Q12 (coordinator).** In this version a shell sewn from 144 and 143 surfaces keeps the restated numbers,
   marked `"naming": "translation"`; matching them back to DE numbers waits for measurements on public IGES
   files written by other systems (of the NIST CTC 01–05 parts), in a later version (section 4.6). All five
   of those files read as sewn shells (`"naming": "translation"`).
 
-Open. Until it is answered, its section's rule stands as written, so this page can be implemented with it
-open:
-
-- **Q14 (tolerance tests of a sewn result).** Whether the validity check of a `repair` excuses the kernel's
-  tolerance-bound tests on the edges and vertices it sewed, where their tolerance is at most the `gap_mm`
-  used, and reports what it excused (section 5.1). **Waits for** the user's decision, on track F's evidence
-  (whether a sewn body meshes, its volume error, its tolerances); until then such a result is `invalid`.
+None is open.
