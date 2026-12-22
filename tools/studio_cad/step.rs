@@ -110,6 +110,8 @@ pub fn read_for_list(text: &str) -> Result<kernel::StepImport, Error> {
 /// solids in reader order. Kept apart from the request so that the listing's shape changes in one
 /// place (track B's import report).
 pub fn list_reply(imp: &kernel::StepImport, protocol: u32) -> Value {
+    // The import report once SMLib's check of the parts has ended (a whole read waits for it).
+    let report = imp.report.settled().unwrap_or_else(|| imp.report.clone());
     let places = placements(imp);
     let solids: Vec<Value> = imp
         .bodies
@@ -120,13 +122,63 @@ pub fn list_reply(imp: &kernel::StepImport, protocol: u32) -> Value {
             // its faces, edges and vertices (SMLib's tight box); none for a body the kernel cannot
             // measure.
             let measure = kernel::measure(&b.body).ok();
+            // The faces' own colours, each by its STEP face (the reference's last part), in face order.
+            let face_colors: Vec<Value> = b
+                .body
+                .paint()
+                .map(|p| p.faces.iter().filter_map(|f| {
+                    let face = *b.face_origin.get(f.face)?;
+                    Some(json!({"face": face, "color": rgb(f.color), "opacity": short(f.opacity)}))
+                }).collect())
+                .unwrap_or_default();
+            // cad_document_v16.md section 4.5: the kernel's check fails the part (its import report's
+            // needs_repair for the solid's item), so its measures are not to be trusted, closed or not.
+            let measure_reliable = !report.issues.iter()
+                .any(|i| i.kind == kernel::IssueKind::NeedsRepair && i.item == Some(b.source_item));
             json!({"item": b.source_item, "occurrence": occurrence, "names": names, "name": b.name,
                    "closed": b.closed, "faces": b.body.face_count(), "file_faces": b.file_faces,
-                   "measure": measure, "validation": Value::Null})
+                   "measure": measure, "validation": Value::Null,
+                   "color": b.color.map(rgb), "layer": b.layer, "hidden": b.hidden, "instance": b.instance,
+                   "face_colors": face_colors, "measure_reliable": measure_reliable})
         })
         .collect();
     json!({"ok": true, "protocol": protocol, "kernel_commit": env!("SOLIDCRAFT_REVISION"),
-           "schema": imp.schema, "system": imp.system, "warnings": warnings_reply(imp), "solids": solids})
+           "schema": imp.schema, "system": imp.system, "warnings": warnings_reply(imp),
+           "issues": issues_reply(&report), "solids": solids})
+}
+
+/// A colour component as the shortest decimal that reads back as the same `f32` (0.8, not 0.800000011920929).
+fn short(c: f32) -> f64 {
+    format!("{c}").parse().unwrap_or(c as f64)
+}
+
+fn rgb(c: [f32; 3]) -> [f64; 3] {
+    c.map(short)
+}
+
+/// One structured warning (cad_document_v16.md section 4.5): `{"code", "item", "part", "paths",
+/// "values", "message"}`. The IGES listing makes its own notes with it.
+pub fn issue(code: &str, item: Option<u64>, part: Option<&str>, paths: &[Vec<String>], values: Value, message: &str) -> Value {
+    json!({"code": code, "item": item, "part": part.filter(|p| !p.is_empty()), "paths": paths, "values": values,
+           "message": message})
+}
+
+/// The reader's warnings as cad_document_v16.md section 4.5 gives them, one per issue of the kernel's
+/// import report, in its order, `code` the issue's kind. The listing keeps version 7's `warnings` strings
+/// beside them until Studio reads these (protocol 11 makes them `warnings`).
+pub fn issues_reply(report: &kernel::ImportReport) -> Vec<Value> {
+    report
+        .issues
+        .iter()
+        .map(|i| {
+            let code = serde_json::to_value(i.kind).ok().and_then(|c| c.as_str().map(String::from)).unwrap_or_default();
+            let mut values = json!({"times": i.times});
+            if matches!(i.kind, kernel::IssueKind::FaceLeftOut | kernel::IssueKind::FacesNotShown) {
+                values["faces"] = json!(i.faces);
+            }
+            issue(&code, i.item, Some(&i.part), &i.paths, values, &i.detail)
+        })
+        .collect()
 }
 
 /// The listing's warnings: the reader's, as its text.
