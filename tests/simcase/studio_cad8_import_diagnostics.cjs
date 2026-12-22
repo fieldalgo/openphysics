@@ -63,3 +63,18 @@ test('an unknown warning keeps the reader text, marked verbatim',()=>{
  const d=D.diagnoseReply({...R.box_mm,warnings:['the file is odd']});
  assert.deepEqual(d.file.map(n=>n.kind),['reader']);
 });
+
+test('surface kinds and status words for the solid list',()=>{
+ assert.deepEqual(D.surfacesText({surfaces:{plane:4,cylinder:3}}),{en:'4 planes, 3 cylinders',ko:'평면 4, 원기둥 3'});
+ assert.deepEqual(D.surfacesText({surfaces:{plane:1}}),{en:'1 plane',ko:'평면 1'});
+ assert.equal(D.surfacesText({surfaces:{}}),null);
+ const rows=D.diagnoseReply(R.nist_ctc_05_asme1_rd).rows;
+ assert.deepEqual(rows.map(r=>D.STATUS_WORDS[r.status]),[['✕','Open shell','열린 셸'],['✓','Ready','가져올 수 있음']]);
+ assert.deepEqual(Object.keys(D.SEVERITY_WORDS),[...D.SEVERITIES]);
+});
+
+test('a coded warning (the stage 8 contract) is attached to its solid and shown as the reader wrote it',()=>{
+ const d=D.diagnoseReply({...R.box_mm,warnings:[{code:'future_code',solid:168,message:'something the reader found'}]});
+ assert.deepEqual(d.rows[0].notes.map(n=>[n.kind,n.code,n.en,n.verbatim]),[['reader','future_code','something the reader found',true]]);
+ assert.deepEqual(d.file,[]);
+});

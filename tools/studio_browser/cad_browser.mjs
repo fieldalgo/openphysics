@@ -105,6 +105,12 @@
 //    0) and says why it cannot be imported. The solid list of nist_ctc_05_asme1_rd.stp (a long schema line)
 //    shows all its columns inside the dialog at 1440 and 700 px, where a 480 px dialog hid Volume, Area and
 //    Size behind a horizontal scroll.
+// SD STEP import diagnostics (CAD stage 8, item 1): the solid list of nist_ctc_05_asme1_rd.stp sums up the
+//    file (2 solids, 1 can be imported, 1 open single face, 47 faces to merge), marks each solid's status with
+//    a symbol and a word, says the open face is a sheet to leave out, and explains under the part that the
+//    0.187 % gap between the file's stated area and the solids read is that sheet's 1612.9 mm²; in Korean too.
+//    box_vertex_off.step's solid is "Repaired on import" with a worded note, and the kernel's own test text
+//    is no longer shown; the surface kinds of grooved_two_bands.step are listed under its face count.
 // WG WebGL contexts of the results maps: with a structural and a thermo-structural run whose maps are shown, 24
 //    face clicks and 12 language changes (each a full render) create at most 8 WebGL contexts in all, and the
 //    main 3D view (cad-canvas) keeps its context and still draws; each render used to make new map viewers
@@ -1644,6 +1650,47 @@ try {
     }
     check('SI the STEP solid list shows all its columns inside the dialog at 1440 and 700 px wide',
       widths[1440]?.hidden.length === 0 && !widths[1440].scrolls && widths[700]?.hidden.length === 0 && !widths[700].scrolls && widths[700].dialog <= 700 - 32, widths);
+  }
+
+  // ---- SD: STEP import diagnostics in the solid list ----
+  {
+    const stepFile = name => new URL(`../../tests/simcase/data/cad_step/${name}`, import.meta.url).pathname;
+    const listOf = async (lang, name) => {
+      const tab = await browser.newPage({viewport: {width: 1440, height: 900}});
+      tab.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
+      tab.on('pageerror', e => errors.push(String(e)));
+      await tab.goto(base + `/workspace?fresh=1&lang=${lang}`); await tab.waitForTimeout(800);
+      await tab.setInputFiles('#step-file', stepFile(name));
+      await tab.waitForSelector('#cad-step-dialog[open]', {timeout: 60000}).catch(() => {}); await tab.waitForTimeout(300);
+      const list = await tab.evaluate(() => {
+        const d = document.getElementById('cad-step-dialog'); if (!d) return null;
+        return {summary: d.querySelector('#cad-step-summary')?.textContent ?? null,
+          rows: [...d.querySelectorAll('#cad-step-solids tr[data-solid]')].map(tr => ({key: tr.dataset.solid,
+            status: tr.querySelector('.cad-step-status')?.dataset.status ?? null, word: tr.querySelector('.cad-step-status')?.textContent ?? null,
+            notes: [...tr.querySelectorAll('.cad-step-notes li')].map(li => `${li.dataset.kind}:${li.dataset.severity}`),
+            surfaces: tr.querySelector('.cad-step-surfaces')?.textContent ?? null})),
+          parts: [...d.querySelectorAll('#cad-step-part-notes > li')].map(li => li.textContent),
+          warnings: [...d.querySelectorAll('#cad-step-warnings li')].map(li => li.textContent),
+          kernelText: /SmBrep|SMLib/.test(d.textContent)};
+      });
+      await tab.locator('#cad-step-dialog').screenshot({path: join(out, `sd-${name.replace(/^.*\//, '').replace(/\.\w+$/, '')}-${lang}.png`)}).catch(() => {});
+      await tab.close();
+      return list;
+    };
+    const nist = await listOf('en', 'nist/nist_ctc_05_asme1_rd.stp'), nistKo = await listOf('ko', 'nist/nist_ctc_05_asme1_rd.stp');
+    const repaired = await listOf('en', 'box_vertex_off.step'), grooved = await listOf('ko', 'grooved_two_bands.step');
+    check('SD the STEP solid list sums up the file, marks each solid, explains a stated area by an open sheet, and words the repair, in English and Korean',
+      nist?.summary === '2 solids · 1 can be imported · 1 open (1 single face) · 47 faces to merge'
+      && JSON.stringify(nist.rows.map(r => [r.key, r.status, r.word, r.notes])) === JSON.stringify([
+        ['6535@0', 'open', '✕ Open shell', ['sheet:info']], ['6534@0', 'ok', '✓ Ready', ['mergeable:info']]])
+      && nist.parts.length === 1 && nist.parts[0].includes('The difference is the area of the open sheet #6535 (1612.9 mm²), which the file counts and the bodies leave out.')
+      && nist.warnings.length === 0
+      && nistKo?.summary === '솔리드 2개 · 가져올 수 있음 1개 · 열림 1개(면 하나짜리 1개) · 합칠 면 47개'
+      && nistKo.rows[0].word === '✕ 열린 셸' && nistKo.parts[0].includes('차이는 열린 면 #6535의 넓이(1612.9 mm²)로, 파일은 이를 세고 바디에서는 빠집니다.')
+      && repaired?.summary === '1 solid · 1 can be imported · 1 repaired on import' && repaired.rows[0].status === 'repair'
+      && JSON.stringify(repaired.rows[0].notes) === JSON.stringify(['needs_repair:repair']) && repaired.kernelText === false
+      && grooved?.rows[0].surfaces === '평면 4, 원기둥 3' && JSON.stringify(grooved.rows[0].notes) === JSON.stringify(['bands_split:info', 'seams_added:info']),
+      {nist, nistKo, repaired, grooved});
   }
 
   // ---- L: Korean from data-cad-ko ----
