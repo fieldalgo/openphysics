@@ -9,11 +9,16 @@ point loads and the portal on springs. ``compare`` holds a fresh record to a sto
   result arrays (bits that differ with the BLAS kernel) are not compared;
 - float64 arrays and summary numbers within 1e-9 of their scale; float32 shapes within 1e-6 of their largest entry;
   integer arrays exactly;
-- post hoc (after the first comparison under Haswell): the relative equilibrium residuals and the torsion energy
-  fractions are compared absolutely, within 1e-9 of their natural scale 1 (they are rounding-level numbers when a
-  frame balances or a mode does not twist: 3e-17 against 2e-17, 4e-59 against 1e-37); the shapes of repeated modes
-  (equal factors within 1e-9, as a square section gives) are compared as the subspace they span, since either kernel
-  may return any basis of it: each fresh shape lies in the stored span within 1e-6.
+- post hoc (after the first comparison under Haswell):
+  - the equilibrium residuals are compared absolutely, within 1e-9. They are already normalised: the summary divides
+    the force (moment) imbalance by the sum of the absolute applied, reaction and spring forces (moments) of the
+    document, so 1e-9 is 1e-9 of its loads whatever the unit of force. Measured under Haswell against the SkylakeX
+    fixtures: the registered relative comparison of each value failed at 2.8e-4 (points, force: 2.355e-13 against
+    2.354e-13) and 2.1e-3 (springs, moment); the normalised differences are 6.6e-17 and 1.4e-16 of the loads;
+  - the torsion energy fractions are compared absolutely, within 1e-9 (a fraction of the mode's energy: 4e-59
+    against 1e-37 when a mode does not twist);
+  - the shapes of repeated modes (equal factors within 1e-9, as a square section gives) are compared as the subspace
+    they span, since either kernel may return any basis of it: each fresh shape lies in the stored span within 1e-6.
 
     python tests/simcase/studio_frame_fixtures.py --write     # once, under OPENBLAS_CORETYPE=SkylakeX
 """
