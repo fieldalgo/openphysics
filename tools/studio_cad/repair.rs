@@ -26,6 +26,9 @@ use solidcraft_kernel as kernel;
 use solidcraft_kernel::api::record::Vec3;
 use std::collections::HashSet;
 
+#[path = "repair_extend.rs"]
+mod extend;
+
 /// The widest gap a repair sews, mm (section 5.1).
 pub const MAX_GAP_MM: f64 = 1.0;
 
@@ -116,6 +119,25 @@ fn widened(body: &kernel::Body, margin: f64) -> Option<kernel::Body> {
         return None;
     }
     kernel::Body::from_record(record).ok().filter(|b| b.face_count() == body.face_count())
+}
+
+/// Section 5.1's volume check: `Err` with the volume (`None` when it cannot be measured) when the body
+/// encloses none, its volume at most 1e-9 of the cube of its bounding-box diagonal.
+fn encloses_volume(body: &kernel::Body) -> Result<(), Option<f64>> {
+    let volume = kernel::measure(body).ok().filter(|m| m.volume.is_finite()).map(|m| {
+        let (lo, hi) = (m.bbox.min, m.bbox.max);
+        let diagonal = ((hi.x - lo.x).powi(2) + (hi.y - lo.y).powi(2) + (hi.z - lo.z).powi(2)).sqrt();
+        (m.volume, diagonal)
+    });
+    if volume.is_some_and(|(v, d)| d.is_finite() && v > 1e-9 * d.powi(3)) { Ok(()) } else { Err(volume.map(|(v, _)| v)) }
+}
+
+/// Whether the reply's display mesh (chord 0.01, as the model reply's) gives every face a triangle.
+fn drawn(body: &kernel::Body) -> bool {
+    body.mesh(&kernel::MeshTolerance::chord(0.01)).is_ok_and(|m| {
+        let faces: HashSet<usize> = m.tri_face.iter().map(|&f| f as usize).collect();
+        (0..body.face_count()).all(|f| faces.contains(&f))
+    })
 }
 
 fn no_history(message: String) -> Error {
@@ -458,6 +480,27 @@ fn repaired(
         }
     }
     // The kernel's repair, its own patches off: heal, gap repair, faces rebuilt, edges sewn.
+    // The exact path first (section 5.1): the faces beside each gap extended on their own surfaces until
+    // they meet, no tolerance widened and nothing excused; the result must pass every check below.
+    if target.body.open_edge_count().unwrap_or(0) > 0 {
+        let passes = |b: &kernel::Body| checks(b).0.is_empty() && encloses_volume(b).is_ok() && drawn(b);
+        if let Some(x) = extend::extended(target, gap_mm, &passes) {
+            let sources: Vec<Vec<String>> = x.kept.iter().map(|&f| target.sources.get(f).cloned().unwrap_or_default()).collect();
+            let reply = json!({
+                "id": id,
+                "nothing": false,
+                "method": "extend",
+                "tolerance_excused": false,
+                "largest_tolerance_mm": x.largest_tolerance,
+                "repaired": {
+                    "rebuilt": 0, "refused": 0, "sewn": x.pairs, "healed": false, "moved_vertices": 0, "grown_vertices": 0,
+                    "grown_edges": 0, "largest_gap_mm": x.largest_gap, "patched": 0, "planar_patches": 0,
+                    "collapsed_edges": 0, "removed_slivers": 0,
+                },
+            });
+            return Ok((Solid { body: x.body, sources }, Vec::new(), reply));
+        }
+    }
     let options = kernel::RepairOptions { gap: gap_mm, patch_holes: false, heal_first: true };
     // The faces' parameter ranges widened (same surfaces, same faces in the same order), so that an edge
     // sewn a gap away still lies in the domain of each face beside it; else the result is used as read.
@@ -561,14 +604,8 @@ fn repaired(
     }
     // A closed, valid body that encloses no volume (v16 section 5.1): unmeasurable, or at most 1e-9 of
     // the cube of its bounding-box diagonal.
-    let volume = kernel::measure(&body).ok().filter(|m| m.volume.is_finite()).map(|m| {
-        let (lo, hi) = (m.bbox.min, m.bbox.max);
-        let diagonal = ((hi.x - lo.x).powi(2) + (hi.y - lo.y).powi(2) + (hi.z - lo.z).powi(2)).sqrt();
-        (m.volume, diagonal)
-    });
-    if !volume.is_some_and(|(v, d)| d.is_finite() && v > 1e-9 * d.powi(3)) {
+    if let Err(volume_mm3) = encloses_volume(&body) {
         let message = "The repaired body encloses no volume";
-        let volume_mm3 = volume.map(|(v, _)| v);
         return Err(refused("invalid", message, json!({"checks": ["volume"], "message": message, "volume_mm3": volume_mm3})));
     }
     let made: Vec<String> = (0..patched).map(|k| format!("{id}/patch/{k}")).collect();
