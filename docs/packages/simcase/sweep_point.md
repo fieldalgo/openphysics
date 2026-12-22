@@ -290,11 +290,13 @@ optimizer runs a point: read, run, and the run's `summary.json` as data. The unc
 its samples through the same function.
 
 ```python
-from simcase import run_points, sweep_point, sweep_values
-values = sweep_values({"unit": "W/m^2", "from": 1e4, "to": 1e5, "count": 10}, base=base)
-points = [sweep_point(tree, "physics.heat1.inward_heat_flux.right", v) for v in values]
-if __name__ == "__main__":                    # needed with workers: see below
-    results = run_points(points, workers=4)
+from simcase import examples, run_points, sweep_point, sweep_values
+
+tree = examples.EXAMPLES["thermal_boundary"]
+values = sweep_values({"unit": "W/(m K)", "values": [1, 2, 4, 8]}, base="2 W/(m K)")
+points = [sweep_point(tree, "physics.heat1.thermal_conductivity", v) for v in values]
+if __name__ == "__main__":                    # a script needs this guard with workers: see below
+    results = run_points(points, workers=2)
     for r in results:
         print(r["index"], r["status"], r["summary"]["maximum_temperature"] if r["status"] == "ok" else r["error"])
 ```
