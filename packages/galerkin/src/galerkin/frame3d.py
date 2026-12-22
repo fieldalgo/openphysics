@@ -450,6 +450,88 @@ def _element_loads(p, length, planes, q_local, d_t, grad):
     return f
 
 
+def _segment_rule(a, b):
+    """Gauss points (m) and weights of [a, b] (5 points: exact for the cubic shape functions times a linear load)."""
+    x = a + (b - a) * (_GAUSS_X + 1.0) / 2.0
+    return x, _GAUSS_W * (b - a) / 2.0
+
+
+def _extra_loads(p, length, planes, extra):
+    """Consistent local load vector (12,) of the loads inside a member (local axes): point forces and moments and
+    linear segment loads, from the element's own shape functions (exact homogeneous solutions, so nodal values stay
+    exact). Axial and torsional parts use the linear functions."""
+    f = np.zeros(12)
+
+    def lin(x):
+        x = np.atleast_1d(np.asarray(x, float))
+        return np.stack([1.0 - x / length, x / length], -1)
+
+    for a, F in extra["points"]:
+        f[_AX] += F[0] * lin(a)[0]
+    for a, C in extra["moments"]:
+        f[_TO] += C[0] * lin(a)[0]
+    for a, b, qa, qb in extra["segments"]:
+        x, w = _segment_rule(a, b)
+        q0 = qa[0] + (qb[0] - qa[0]) * (x - a) / (b - a)
+        f[_AX] += (w * q0) @ lin(x)
+    if p.beam:
+        # x-y plane: transverse y, moment about z (θ = rz); x-z plane: transverse z, moment about y (θ = -ry)
+        for (idx, sign, plane, _), comp, mcomp, msign in zip(planes, (1, 2), (2, 1), (1.0, -1.0)):
+            fp = np.zeros(4)
+            for a, F in extra["points"]:
+                v, _, th, _, _ = plane._rows(np.array([a / length]))
+                fp += F[comp] * v[0]
+            for a, C in extra["moments"]:
+                v, _, th, _, _ = plane._rows(np.array([a / length]))
+                fp += msign * C[mcomp] * th[0]
+            for a, b, qa, qb in extra["segments"]:
+                x, w = _segment_rule(a, b)
+                qx = qa[comp] + (qb[comp] - qa[comp]) * (x - a) / (b - a)
+                v, _, _, _, _ = plane._rows(x / length)
+                fp += (w * qx) @ v
+            f[idx] += sign * fp
+    return f
+
+
+def _section(fe, q, extra, s):
+    """Section forces (6, len(s)) of ``_internal`` plus the loads inside the member. At a point load's position the
+    value after the load (towards the end) is returned: a load at a acts on every cut s >= a."""
+    out = _internal(fe, q, s)
+    if extra is None:
+        return out
+    s = np.asarray(s, float)
+    zero = np.zeros_like(s)
+    for a, F in extra["points"]:
+        on = (s >= a).astype(float)
+        out[0:3] -= F[:, None] * on[None, :]
+        out[4] += (a - s) * F[2] * on
+        out[5] -= (a - s) * F[1] * on
+    for a, C in extra["moments"]:
+        on = (s >= a).astype(float)
+        out[3:6] -= C[:, None] * on[None, :]
+    for a, b, qa, qb in extra["segments"]:
+        d = np.clip(np.minimum(s, b) - a, 0.0, None)
+        r = s - a
+        beta = (qb - qa) / (b - a)
+        i0 = qa[:, None] * d + beta[:, None] * d ** 2 / 2.0
+        i1 = qa[:, None] * d ** 2 / 2.0 + beta[:, None] * d ** 3 / 3.0 - r * i0
+        out[0:3] -= i0
+        out[4] += i1[2] + zero
+        out[5] -= i1[1]
+    return out
+
+
+def _pieces(breaks):
+    """Gauss points and weights over [0, L] split at the breaks (each piece smooth)."""
+    xs, ws = [], []
+    for a, b in zip(breaks[:-1], breaks[1:]):
+        if b > a:
+            x, w = _segment_rule(a, b)
+            xs.append(x)
+            ws.append(w)
+    return np.concatenate(xs), np.concatenate(ws)
+
+
 # ---------------------------------------------------------------------------------------------- the model
 
 class _Model:
@@ -615,19 +697,107 @@ def _prescribed(prescribed, n, held):
     return vals
 
 
+def _member_list(mapping, count, name):
+    """{member: [entries]} checked for member indices; entries as given."""
+    if mapping is None:
+        return {}
+    _check_inputs(name, mapping)
+    if not isinstance(mapping, Mapping):
+        raise ValueError(f"{name} must map member indices to lists of loads")
+    out = {}
+    for idx, items in mapping.items():
+        if not (isinstance(idx, (int, np.integer)) and 0 <= idx < count):
+            raise ValueError(f"{name}: member index {idx!r} is out of range 0..{count - 1}")
+        if isinstance(items, (str, bytes)) or not hasattr(items, "__iter__"):
+            raise ValueError(f"{name}: member {idx}: give a list of loads")
+        out[int(idx)] = list(items)
+    return out
+
+
+def _vector3(value, name, idx):
+    v = np.asarray(value, dtype=float).reshape(3)
+    if not np.all(np.isfinite(v)):
+        raise ValueError(f"{name}: member {idx}: values must be finite")
+    return v
+
+
+def _distance(value, name, idx, length, closed=False):
+    _check_inputs(name, value)
+    a = float(value)
+    inside = (0.0 <= a <= length) if closed else (0.0 < a < length)
+    if not (math.isfinite(a) and inside):
+        where = "within [0, L]" if closed else "strictly inside the member (0 < a < L); put a load at an end on the node"
+        raise ValueError(f"member {idx}: {name} position {a!r} m must lie {where} (L = {length:.9g} m)")
+    return a
+
+
 class _Loads:
     def __init__(self, model, force, moment, line_force_density, line_force_axes, temperature_change,
-                 temperature_gradient):
+                 temperature_gradient, line_loads=None, point_forces=None, point_moments=None,
+                 member_load_axes="global"):
         if line_force_axes not in ("global", "local"):
             raise ValueError(f"line_force_axes must be 'global' or 'local' (got {line_force_axes!r})")
+        if member_load_axes not in ("global", "local"):
+            raise ValueError(f"member_load_axes must be 'global' or 'local' (got {member_load_axes!r})")
         n, m = model.n, len(model.members)
         self.force = _node_vectors(force, n, "force")
         self.moment = _node_vectors(moment, n, "moment")
+        # a (2, 3) line_force_density is a linear load from its start value to its end value: a segment [0, L]
+        linear = {}
+        if line_force_density is not None and isinstance(line_force_density, Mapping):
+            _check_inputs("line_force_density", line_force_density)
+            uniform = {}
+            for idx, value in line_force_density.items():
+                if np.asarray(value, dtype=float).shape == (2, 3):
+                    linear[idx] = np.asarray(value, dtype=float)
+                else:
+                    uniform[idx] = value
+            line_force_density = uniform
         q = _member_values(line_force_density, m, "line_force_density", 3)
         self.q_local = np.array([model.frames[i] @ q[i] if line_force_axes == "global" else q[i] for i in range(m)])
         self.q_global = np.array([q[i] if line_force_axes == "global" else model.frames[i].T @ q[i] for i in range(m)])
         self.d_t = _member_values(temperature_change, m, "temperature_change", 1)[:, 0]
         self.grad = _member_values(temperature_gradient, m, "temperature_gradient", 2)
+        # loads inside members, in local axes: points [(a, F)], moments [(a, C)], segments [(a, b, q_a, q_b)]
+        self.extra = [{"points": [], "moments": [], "segments": []} for _ in range(m)]
+
+        def local(i, v, axes):
+            return model.frames[i] @ v if axes == "global" else v
+
+        for idx, value in linear.items():
+            if not (isinstance(idx, (int, np.integer)) and 0 <= idx < m):
+                raise ValueError(f"line_force_density: member index {idx!r} is out of range 0..{m - 1}")
+            if not np.all(np.isfinite(value)):
+                raise ValueError(f"line_force_density: member {idx}: values must be finite")
+            self.extra[idx]["segments"].append((0.0, model.lengths[idx], local(idx, value[0], line_force_axes),
+                                                local(idx, value[1], line_force_axes)))
+        for idx, items in _member_list(line_loads, m, "line_loads").items():
+            for item in items:
+                if len(item) != 4:
+                    raise ValueError(f"line_loads: member {idx}: a segment is (a, b, q_a (3,), q_b (3,))")
+                a = _distance(item[0], "line_loads", idx, model.lengths[idx], closed=True)
+                b = _distance(item[1], "line_loads", idx, model.lengths[idx], closed=True)
+                if not a < b:
+                    raise ValueError(f"member {idx}: a line load segment needs a < b (got {a!r}, {b!r})")
+                self.extra[idx]["segments"].append((a, b, local(idx, _vector3(item[2], "line_loads", idx),
+                                                                member_load_axes),
+                                                    local(idx, _vector3(item[3], "line_loads", idx), member_load_axes)))
+        for key, name in (("points", "point_forces"), ("moments", "point_moments")):
+            source = point_forces if key == "points" else point_moments
+            for idx, items in _member_list(source, m, name).items():
+                for item in items:
+                    if len(item) != 2:
+                        raise ValueError(f"{name}: member {idx}: a point load is (a, (3,) vector)")
+                    a = _distance(item[0], name, idx, model.lengths[idx])
+                    self.extra[idx][key].append((a, local(idx, _vector3(item[1], name, idx), member_load_axes)))
+        for i, p in enumerate(model.props):
+            e = self.extra[i]
+            if not p.beam and (any(np.any(v[1:] != 0) for _, v in e["points"])
+                               or any(np.any(qa[1:] != 0) or np.any(qb[1:] != 0) for _, _, qa, qb in e["segments"])):
+                raise ValueError(f"member {i}: a truss bar takes no transverse load inside it (only along its axis)")
+            if not p.beam and e["moments"]:
+                raise ValueError(f"member {i}: a truss bar takes no moment inside it (it has no rotations)")
+        self.has_extra = [bool(e["points"] or e["moments"] or e["segments"]) for e in self.extra]
         for i, p in enumerate(model.props):
             if not p.beam and np.any(self.q_local[i, 1:] != 0):
                 raise ValueError(f"member {i}: a truss bar takes no transverse line force (only along its axis)")
@@ -641,6 +811,24 @@ class _Loads:
     def thermal(self):
         return bool(np.any(self.d_t != 0) or np.any(self.grad != 0))
 
+    def member_vector(self, model, i):
+        """The member's local load vector (12,): uniform loads and temperatures, then the loads inside it."""
+        fl = _element_loads(model.props[i], model.lengths[i], model.elements[i][2], self.q_local[i], self.d_t[i],
+                            self.grad[i])
+        if self.has_extra[i]:
+            fl = fl + _extra_loads(model.props[i], model.lengths[i], model.elements[i][2], self.extra[i])
+        return fl
+
+    def breaks(self, model, i):
+        """The member's piece ends: 0, L and every load position and segment end inside it, sorted."""
+        e = self.extra[i]
+        pts = {0.0, model.lengths[i]}
+        pts.update(a for a, _ in e["points"])
+        pts.update(a for a, _ in e["moments"])
+        for a, b, _, _ in e["segments"]:
+            pts.update((a, b))
+        return np.array(sorted(pts))
+
     def vector(self, model):
         f = np.zeros(model.size)
         for a in range(model.n):
@@ -648,8 +836,7 @@ class _Loads:
             if model.dof[a, 3] >= 0:
                 f[model.dof[a, 3:]] += self.moment[a]
         for i in range(len(model.members)):
-            fl = _element_loads(model.props[i], model.lengths[i], model.elements[i][2], self.q_local[i], self.d_t[i],
-                                self.grad[i])
+            fl = self.member_vector(model, i)
             if np.any(fl):
                 f += model.gather(i).T @ fl
         return f
@@ -763,12 +950,14 @@ class FrameResult(ResultSurface):
     bending_moment (M, S, 2) (My, Mz) N m; reaction_force and reaction_moment (N, 3) at the held and prescribed
     components; applied_force and applied_moment (N, 3), the nodal loads given; strain_energy (J);
     station_displacement and station_rotation (M, S, 3) in global axes, the element's exact displacement and rotation
-    at the stations, integrated from the member's end values and its section forces (a released end's own values)."""
+    at the stations, integrated from the member's end values and its section forces (a released end's own values);
+    spring_force and spring_moment (N, 3), -k u of the springs; strain_energy includes the springs' k u^2 / 2. At a
+    station exactly on a point load the section forces are the values after the load (towards the end)."""
     UNITS = MappingProxyType({"displacement": "m", "rotation": "rad", "position": "m", "normal_force": "N",
                               "shear_force": "N", "torsional_moment": "N m", "bending_moment": "N m",
                               "reaction_force": "N", "reaction_moment": "N m", "applied_force": "N",
                               "applied_moment": "N m", "strain_energy": "J", "station_displacement": "m",
-                              "station_rotation": "rad"})
+                              "station_rotation": "rad", "spring_force": "N", "spring_moment": "N m"})
     BASIS = "3d"
 
     displacement: np.ndarray
@@ -787,6 +976,8 @@ class FrameResult(ResultSurface):
     sections: tuple = field(repr=False, default=())
     station_displacement: np.ndarray = None
     station_rotation: np.ndarray = None
+    spring_force: np.ndarray = None
+    spring_moment: np.ndarray = None
 
     def normal_stress(self, member, section_points=None):
         """σ = N/A - Mz y/Iz + My z/Iy (Pa) at every station of ``member`` and section point (y, z) in m (default:
@@ -807,8 +998,11 @@ class FrameResult(ResultSurface):
         pts = sec.section_points if section_points is None else np.asarray(section_points, dtype=float).reshape(-1, 2)
         if len(pts) == 0:
             raise ValueError(f"member {member}: its section has no section points; give section_points")
-        c = self._polynomials[member]                       # (6, 3): N, Vy, Vz, T, My, Mz as c0 + c1 x + c2 x^2
         iy, iz = sec.second_moment_of_area
+        breaks = getattr(self, "_breaks", [None] * (member + 1))[member]
+        if breaks is not None:
+            return self._largest_piecewise(member, sec, pts, breaks)
+        c = self._polynomials[member]                       # (6, 3): N, Vy, Vz, T, My, Mz as c0 + c1 x + c2 x^2
         coef = (c[0][None, :] / sec.cross_section_area - c[5][None, :] * pts[:, 0:1] / iz
                 + c[4][None, :] * pts[:, 1:2] / iy)          # (P, 3)
         length = float(self.position[member][-1])
@@ -823,6 +1017,33 @@ class FrameResult(ResultSurface):
                 value = a0 + a1 * x + a2 * x * x
                 if abs(value) > abs(best[0]):
                     best = (float(value), float(x), k)
+        return best
+
+    def _largest_piecewise(self, member, sec, pts, breaks):
+        """Between load positions σ at a point is a cubic at most: fitted per piece through 4 interior points, then
+        evaluated at both piece ends (each side of a jump) and at the interior roots of its derivative."""
+        loads, fe = self._loads, self._ends[member]
+        iy, iz = sec.second_moment_of_area
+        best = (0.0, 0.0, 0)
+        nodes = np.cos(np.pi * (np.arange(4) + 0.5) / 4)       # Chebyshev points of the first kind on [-1, 1]
+        for a, b in zip(breaks[:-1], breaks[1:]):
+            if not b > a:
+                continue
+            x = a + (b - a) * (nodes + 1.0) / 2.0
+            g = _section(fe, loads.q_local[member], loads.extra[member], x)
+            sig = (g[0][None, :] / sec.cross_section_area - g[5][None, :] * pts[:, 0:1] / iz
+                   + g[4][None, :] * pts[:, 1:2] / iy)          # (P, 4)
+            t = (x - a) / (b - a)
+            for k, row in enumerate(sig):
+                coef = np.polynomial.polynomial.polyfit(t, row, 3)
+                cand = [0.0, 1.0]
+                for r in np.polynomial.polynomial.polyroots(np.polynomial.polynomial.polyder(coef)):
+                    if abs(r.imag) < 1e-12 and 0.0 < r.real < 1.0:
+                        cand.append(float(r.real))
+                for tc in cand:
+                    value = float(np.polynomial.polynomial.polyval(tc, coef))
+                    if abs(value) > abs(best[0]):
+                        best = (value, float(a + (b - a) * tc), k)
         return best
 
 
@@ -866,9 +1087,7 @@ def _end_forces(model, u, loads):
     out = []
     for i in range(len(model.members)):
         ue = model.gather(i) @ u
-        fl = _element_loads(model.props[i], model.lengths[i], model.elements[i][2], loads.q_local[i], loads.d_t[i],
-                            loads.grad[i])
-        out.append(model.elements[i][0] @ ue - fl)
+        out.append(model.elements[i][0] @ ue - loads.member_vector(model, i))
     return out
 
 
@@ -902,7 +1121,24 @@ def _integrals(c, s):
     return one, two
 
 
-def _station_fields(model, u, loads, polys, position):
+def _piecewise_integrals(fe, loads, model, i, stations):
+    """(6, S) ∫_0^s f and ∫_0^s (s - τ) f(τ) dτ of each section force f at the stations s, integrated piece by piece
+    between the member's load positions (5-point Gauss per piece: exact for the polynomials of each piece)."""
+    breaks = loads.breaks(model, i)
+    one = np.zeros((6, len(stations)))
+    two = np.zeros((6, len(stations)))
+    for k, s in enumerate(stations):
+        if s <= 0:
+            continue
+        cuts = np.concatenate([[0.0], breaks[(breaks > 0) & (breaks < s)], [s]])
+        x, w = _pieces(cuts)
+        g = _section(fe, loads.q_local[i], loads.extra[i], x)
+        one[:, k] = g @ w
+        two[:, k] = g @ (w * (s - x))
+    return one, two
+
+
+def _station_fields(model, u, loads, polys, position, ends):
     """(M, S, 3) displacement and rotation along each member, global axes: the element's exact field from its local
     end values ue (a released end's own unknowns) and its section forces. Kinematics of the element (local axes):
     u' = N/EA + α ΔT; φ' = T/GJ; x-y plane θ = rz, θ' = Mz/EIz + c_y, v' = θ + Vy/(κy G A); x-z plane θ = -ry,
@@ -915,23 +1151,31 @@ def _station_fields(model, u, loads, polys, position):
         s = position[i]
         ue = model.gather(i) @ u
         alpha_dt = p.alpha * loads.d_t[i]
-        n1, _ = _integrals(c[0], s)
+        if loads.has_extra[i]:
+            one, two = _piecewise_integrals(ends[i], loads, model, i, s)
+
+            def integrals(row, _one=one, _two=two):
+                return _one[row], _two[row]
+        else:
+            def integrals(row, _c=c, _s=s):
+                return _integrals(_c[row], _s)
+        n1, _ = integrals(0)
         local_u = np.zeros((stations, 3))
         local_r = np.zeros((stations, 3))
         local_u[:, 0] = ue[0] + n1 / p.ea + alpha_dt * s
         if p.beam:
-            t1, _ = _integrals(c[3], s)
+            t1, _ = integrals(3)
             local_r[:, 0] = ue[3] + t1 / p.gj
             targets = (-p.alpha * loads.grad[i][0], -p.alpha * loads.grad[i][1])
             # x-y plane: v = local y, θ = rz
-            mz1, mz2 = _integrals(c[5], s)
-            vy1, _ = _integrals(c[1], s)
+            mz1, mz2 = integrals(5)
+            vy1, _ = integrals(1)
             theta0, v0 = ue[5], ue[1]
             local_r[:, 2] = theta0 + mz1 / p.ei[1] + targets[0] * s
             local_u[:, 1] = v0 + theta0 * s + mz2 / p.ei[1] + targets[0] * s ** 2 / 2.0 + vy1 / p.ga[0]
             # x-z plane: w = local z, θ = -ry
-            my1, my2 = _integrals(c[4], s)
-            vz1, _ = _integrals(c[2], s)
+            my1, my2 = integrals(4)
+            vz1, _ = integrals(2)
             theta0, w0 = -ue[4], ue[2]
             theta = theta0 - my1 / p.ei[0] + targets[1] * s
             local_r[:, 1] = -theta
@@ -946,8 +1190,46 @@ def _station_fields(model, u, loads, polys, position):
     return disp, rot
 
 
-def _static(model, held, prescribed, loads, stations):
+def _springs(springs, model, held, prescribed):
+    """(size,) spring stiffness on the global unknowns: {node: {component: k}}, N/m for ux, uy, uz and N m (per
+    radian) for rx, ry, rz, in global axes. Refused on a held or prescribed component and on a missing rotation."""
+    out = np.zeros(model.size)
+    if springs is None:
+        return out
+    _check_inputs("springs", springs)
+    if not isinstance(springs, Mapping):
+        raise ValueError("springs must map node indices to {component: stiffness}")
+    for node, comps in springs.items():
+        if not (isinstance(node, (int, np.integer)) and 0 <= node < model.n):
+            raise ValueError(f"springs: node index {node!r} is out of range 0..{model.n - 1}")
+        if not isinstance(comps, Mapping):
+            raise ValueError(f"springs: node {node}: give {{component: stiffness}} (N/m or N m)")
+        for c, v in comps.items():
+            _check_inputs("springs", v)
+            if c not in COMPONENTS:
+                raise ValueError(f"springs: node {node}: component {c!r} is not one of {COMPONENTS}")
+            ci = COMPONENTS.index(c)
+            if held[node, ci]:
+                raise ValueError(f"node {node}: component {c!r} is held and has a spring; give one or the other")
+            if (node, ci) in prescribed:
+                raise ValueError(f"node {node}: component {c!r} is prescribed and has a spring; give one or the other")
+            v = float(v)
+            if not (math.isfinite(v) and v >= 0):
+                raise ValueError(f"springs: node {node}: {c} must be a finite stiffness >= 0 (got {v!r})")
+            d = model.dof[node, ci]
+            if d < 0:
+                if v != 0:
+                    raise ValueError(f"node {node}: a rotational spring on a node that only truss bars meet (it has "
+                                     "no rotations)")
+                continue
+            out[d] += v
+    return out
+
+
+def _static(model, held, prescribed, loads, stations, spring=None):
     k = model.assemble(0)
+    if spring is not None and np.any(spring):
+        k = (k + sp.diags(spring)).tocsr()
     f = loads.vector(model)
     fixed, value = _constraints(model, held, prescribed)
     idle = _drop_idle(k, fixed, f)
@@ -983,23 +1265,43 @@ def _static(model, held, prescribed, loads, stations):
     for i in range(m_count):
         length = model.lengths[i]
         position[i] = s_frac * length
-        sec_forces[i] = _internal(ends[i], loads.q_local[i], position[i])
-        g = _internal(ends[i], loads.q_local[i], xi * length)
-        w = _GAUSS_W * length / 2.0
+        extra = loads.extra[i] if loads.has_extra[i] else None
+        sec_forces[i] = _section(ends[i], loads.q_local[i], extra, position[i])
+        if extra is None:
+            g = _internal(ends[i], loads.q_local[i], xi * length)
+            w = _GAUSS_W * length / 2.0
+        else:
+            x, w = _pieces(loads.breaks(model, i))
+            g = _section(ends[i], loads.q_local[i], extra, x)
         p = model.props[i]
         dens = g[0] ** 2 / p.ea
         if p.beam:
             dens = dens + g[1] ** 2 / p.ga[0] + g[2] ** 2 / p.ga[1] + g[3] ** 2 / p.gj + g[4] ** 2 / p.ei[0] \
                 + g[5] ** 2 / p.ei[1]
         energy += 0.5 * float(w @ dens)
+    spring_f = np.zeros((n, 3))
+    spring_m = np.zeros((n, 3))
+    if spring is not None and np.any(spring):
+        energy += 0.5 * float(spring @ (u * u))
+        for a in range(n):
+            for c in range(6):
+                d = model.dof[a, c]
+                if d >= 0 and spring[d]:
+                    (spring_f if c < 3 else spring_m)[a, c % 3] = -spring[d] * u[d]
     result = FrameResult(disp, rot, np.array(model.frames), position, sec_forces[:, 0], sec_forces[:, 1:3].transpose(0, 2, 1),
                          sec_forces[:, 3], sec_forces[:, 4:6].transpose(0, 2, 1), react_f, react_m, loads.force.copy(),
                          loads.moment.copy(), energy, tuple(mbr.section for mbr in model.members))
     polys = np.array([_polynomial(ends[i], loads.q_local[i]) for i in range(m_count)])
-    station_disp, station_rot = _station_fields(model, u, loads, polys, position)
+    station_disp, station_rot = _station_fields(model, u, loads, polys, position, ends)
     object.__setattr__(result, "station_displacement", station_disp)
     object.__setattr__(result, "station_rotation", station_rot)
     object.__setattr__(result, "_polynomials", polys)
+    object.__setattr__(result, "spring_force", spring_f)
+    object.__setattr__(result, "spring_moment", spring_m)
+    object.__setattr__(result, "_ends", ends)
+    object.__setattr__(result, "_loads", loads)
+    object.__setattr__(result, "_breaks", [loads.breaks(model, i) if loads.has_extra[i] else None
+                                           for i in range(m_count)])
     return result, k, free, u, ends
 
 
@@ -1011,21 +1313,27 @@ def _check_stations(stations):
 
 def solve_frame_3d(nodes, members, *, held=None, prescribed=None, force=None, moment=None, line_force_density=None,
                    line_force_axes="global", temperature_change=None, temperature_gradient=None,
-                   stations=11) -> FrameResult:
+                   line_loads=None, point_forces=None, point_moments=None, member_load_axes="global",
+                   springs=None, stations=11) -> FrameResult:
     """Linear static frame (see the module docstring and docs/packages/galerkin/frame3d.md).
 
     nodes (N, 3) m; members a sequence of ``Member``; held = {node: "clamped" | "pinned" | component names};
     prescribed = {node: {component: value}} (m, rad); force and moment = {node: (3,)} N and N m in global axes;
-    line_force_density = {member: (3,)} N/m uniform along the member, in ``line_force_axes`` "global" or "local";
-    temperature_change = {member: ΔT} K (uniform); temperature_gradient = {member: (dT/dy, dT/dz)} K/m across the
-    section in local axes; stations: points along each member where section forces are reported."""
+    line_force_density = {member: (3,)} N/m uniform along the member, or (2, 3) its start and end values of a linear
+    load, in ``line_force_axes`` "global" or "local"; temperature_change = {member: ΔT} K (uniform);
+    temperature_gradient = {member: (dT/dy, dT/dz)} K/m across the section in local axes. Loads inside members, in
+    ``member_load_axes``: line_loads = {member: [(a, b, q_a (3,), q_b (3,)), ...]} m and N/m, linear on [a, b];
+    point_forces = {member: [(a, F (3,)), ...]} and point_moments = {member: [(a, C (3,)), ...]} at 0 < a < L (m,
+    N, N m); loads at one position or on overlapping segments add. springs = {node: {component: k}} in global axes,
+    N/m and N m (per radian). stations: points along each member where section forces are reported."""
     stations = _check_stations(stations)
     need_alpha = temperature_change is not None or temperature_gradient is not None
     model = _Model(nodes, members, need_alpha=need_alpha)
     h = _held(held, model.n)
     pres = _prescribed(prescribed, model.n, h)
-    loads = _Loads(model, force, moment, line_force_density, line_force_axes, temperature_change, temperature_gradient)
-    return _static(model, h, pres, loads, stations)[0]
+    loads = _Loads(model, force, moment, line_force_density, line_force_axes, temperature_change, temperature_gradient,
+                   line_loads, point_forces, point_moments, member_load_axes)
+    return _static(model, h, pres, loads, stations, _springs(springs, model, h, pres))[0]
 
 
 def _torsion_fraction(model, vectors, k):
@@ -1064,13 +1372,16 @@ def _mode_count(mode_count, size):
     return int(mode_count)
 
 
-def solve_frame_modes_3d(nodes, members, *, held=None, mode_count=1) -> FrameModesResult:
+def solve_frame_modes_3d(nodes, members, *, held=None, springs=None, mode_count=1) -> FrameModesResult:
     """Natural frequencies of the frame with consistent mass (translational ρA, rotary ρI and torsional ρ(Iy + Iz));
-    held as in ``solve_frame_3d``. Every member needs mass_density."""
+    held and springs as in ``solve_frame_3d``. Every member needs mass_density."""
     model = _Model(nodes, members, need_mass=True)
     h = _held(held, model.n)
     fixed, _ = _constraints(model, h, {})
     k = model.assemble(0)
+    spring = _springs(springs, model, h, {})
+    if np.any(spring):
+        k = (k + sp.diags(spring)).tocsr()
     m = model.assemble(1)
     idle = (~fixed) & (np.abs(k.diagonal()) == 0) & (np.abs(m.diagonal()) == 0)
     free = ~fixed & ~idle
@@ -1112,12 +1423,21 @@ def _geometric(model, ends, loads, torsional_buckling=True):
     for i in range(len(model.members)):
         length = model.lengths[i]
         p = model.props[i]
-        n_g = _internal(ends[i], loads.q_local[i], xi * length)[0]
-        n_int = float((w01 * length) @ n_g)
+        if loads.has_extra[i]:                     # N jumps at axial point loads: integrate piece by piece
+            x, w = _pieces(loads.breaks(model, i))
+            n_g = _section(ends[i], loads.q_local[i], loads.extra[i], x)[0]
+            n_int = float(w @ n_g)
+        else:
+            n_g = _internal(ends[i], loads.q_local[i], xi * length)[0]
+            n_int = float((w01 * length) @ n_g)
         kg = np.zeros((12, 12))
         if p.beam:
             for idx, sign, plane, _ in model.elements[i][2]:
-                _place(kg, idx, sign, plane.geometric(n_g))
+                if loads.has_extra[i]:
+                    _, dv, _, _, _ = plane._rows(x / length)
+                    _place(kg, idx, sign, np.einsum("q,q,qa,qb->ab", w, n_g, dv, dv))
+                else:
+                    _place(kg, idx, sign, plane.geometric(n_g))
             if torsional_buckling:
                 kg[np.ix_(_TO, _TO)] += n_int * p.ip / p.area / length ** 2 * bar
         else:
@@ -1130,7 +1450,9 @@ def _geometric(model, ends, loads, torsional_buckling=True):
 
 def solve_frame_buckling_3d(nodes, members, *, held=None, prescribed=None, force=None, moment=None,
                             line_force_density=None, line_force_axes="global", temperature_change=None,
-                            temperature_gradient=None, mode_count=1, torsional_buckling=True) -> FrameBucklingResult:
+                            temperature_gradient=None, line_loads=None, point_forces=None, point_moments=None,
+                            member_load_axes="global", springs=None, mode_count=1,
+                            torsional_buckling=True) -> FrameBucklingResult:
     """Linear buckling: the static solve of the given loads (as ``solve_frame_3d``) sets each member's axial force
     N(x); (K + λ K_G) φ = 0 with K_G = ∫ N (v'ᵀ v' + w'ᵀ w') dx + ∫ N (Ip/A) θx'ᵀ θx' dx. Left out: the geometric
     terms of bending moments (lateral-torsional buckling), warping and a shear-centre offset.
@@ -1144,8 +1466,9 @@ def solve_frame_buckling_3d(nodes, members, *, held=None, prescribed=None, force
     model = _Model(nodes, members, need_alpha=need_alpha)
     h = _held(held, model.n)
     pres = _prescribed(prescribed, model.n, h)
-    loads = _Loads(model, force, moment, line_force_density, line_force_axes, temperature_change, temperature_gradient)
-    pre, k, free, _, ends = _static(model, h, pres, loads, 11)
+    loads = _Loads(model, force, moment, line_force_density, line_force_axes, temperature_change, temperature_gradient,
+                   line_loads, point_forces, point_moments, member_load_axes)
+    pre, k, free, _, ends = _static(model, h, pres, loads, 11, _springs(springs, model, h, pres))
     if not any(np.any(pre.normal_force[i] < 0) for i in range(len(model.members))):
         raise ValueError("no member is in compression under the given loads: there is nothing to buckle")
     if not isinstance(torsional_buckling, bool):
