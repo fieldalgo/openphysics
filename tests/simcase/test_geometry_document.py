@@ -73,8 +73,9 @@ def plate(features, **extra):
 
 def test_all_current_documents_are_walked():
     # 51 until the plate and shell documents came (four built-in examples and their four files); 59 until the
-    # three porous-media rectangle examples came (the sheet-pile example is a version 1 component)
-    assert len(DOCS) == 62
+    # three porous-media rectangle examples came (the sheet-pile example is a version 1 component); 62 until
+    # the radiating bar of the verification collection came
+    assert len(DOCS) == 63
 
 
 @pytest.mark.parametrize("name", sorted(DOCS))
