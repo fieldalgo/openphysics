@@ -418,13 +418,17 @@ def magnetic_field(inputs, B):
     for r, curve in inputs.curves.items():
         mask = regions == names.index(r)
         size = np.linalg.norm(B[mask], axis=1)
-        if hasattr(curve, "saturation_flux_density"):
-            h = frohlich_h(size, curve.initial_relative_permeability, curve.saturation_flux_density)
-        else:
-            h = table_h(size, np.asarray(curve.magnetic_flux_density), np.asarray(curve.magnetic_field))
+        h = curve_h(curve, size)
         scale = np.divide(h, size, out=np.zeros_like(size), where=size > 0)
         H[mask] = B[mask] * scale[:, None]
     return H
+
+
+def curve_h(curve, B):
+    """H >= 0 of one curve (``FrohlichBH`` or ``BHCurve``) at the flux densities |B|, in any shape."""
+    if hasattr(curve, "saturation_flux_density"):
+        return frohlich_h(B, curve.initial_relative_permeability, curve.saturation_flux_density)
+    return table_h(B, np.asarray(curve.magnetic_flux_density), np.asarray(curve.magnetic_field))
 
 
 def frohlich_h(B, initial_relative_permeability, saturation_flux_density):

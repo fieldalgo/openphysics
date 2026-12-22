@@ -543,13 +543,12 @@ class TransientEddy3DRunResult:
         from scipy.constants import mu_0
         H = self.magnetic_flux_density / (mu_0 * self.inputs.relative_permeability[None, :, None])
         if self.nonlinear:
-            from galerkin import _bh_laws
             regions = np.asarray(self.mesh.regions)
             for r, curve in self.inputs.curves.items():
                 mask = regions == list(self.mesh.region_names).index(r)
                 B = self.magnetic_flux_density[:, mask]
                 b = np.linalg.norm(B, axis=2)
-                h = _bh_laws.material_law(curve).h(b)
+                h = em3.curve_h(curve, b)
                 H[:, mask] = np.where(b[..., None] > 0, B * (h / np.where(b > 0, b, 1.0))[..., None], 0.0)
         return H
 
