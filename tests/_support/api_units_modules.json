@@ -35,6 +35,7 @@
       "galerkin.transient_eddy_current",
       "galerkin.rotating_machine",
       "galerkin.level_set",
+      "galerkin.compressible_flow",
       "galerkin.induction_heating",
       "galerkin.induction_heating3d",
       "galerkin.transient_navier_stokes",

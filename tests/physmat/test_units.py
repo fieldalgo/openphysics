@@ -1256,7 +1256,8 @@ PHASE3_L3_OUTPUT_ONLY = {"electric_flux_density": "C/m^2", "applied_charge_per_d
 OUTPUT_AND_API = ("unnormalized_electric_field", "unnormalized_electric_field_line_integral", "resonant_frequency",
                   "wavenumber_squared", "magnetic_field",       # magnetic_field: the H column of a BHCurve table
                   "surface_charge_density",                     # also a boundary charge load of galerkin.piezoelectric
-                  "plastic_strain")                             # also the history of galerkin.fatigue.coffin_manson_damage
+                  "plastic_strain",                             # also the history of galerkin.fatigue.coffin_manson_damage
+                  "pressure")                                   # also the boundary and initial pressures of galerkin.compressible_flow
 # The registry addition of L3 commit 11d0 (spec rule R(3), map M3 Q18's first name): the fiber core and
 # scattering cylinder radii.
 PHASE3_L3_RADIUS_MENUS = {"radius": L_MENU}
@@ -1329,6 +1330,10 @@ RANS_MENUS = {"spalart_allmaras_working_variable": ("m^2/s",), "spalart_allmaras
 ROTATING_MACHINE_MENUS = {"rotor_angle": ("deg", "rad")}
 # The registry additions of galerkin.level_set (api inputs; the level set is also a result, with an initial_ role).
 LEVEL_SET_MENUS = {"level_set": ("mm", "m"), "surface_tension": ("mN/m", "N/m"), "advection_velocity": ("mm/s", "m/s")}
+# The registry additions of galerkin.compressible_flow (api inputs; pressure and mass_density gain the initial_ role).
+COMPRESSIBLE_FLOW_MENUS = {"heat_capacity_ratio": ("1",), "specific_gas_constant": ("J/(kg K)", "kJ/(kg K)"),
+                           "total_pressure": ("Pa", "kPa"), "total_temperature": ("K", "mK", "degC"),
+                           "end_time": ("us", "ms", "s"), "courant_number": ("1",), "translation": ("mm", "m")}
 # The registry additions of galerkin.response_spectrum3d (api inputs of a design spectrum and its missing-mass term).
 RESPONSE_SPECTRUM_MENUS = {"period": ("s", "ms"), "spectral_acceleration": ("mm/s^2", "m/s^2"),
                            "spectral_displacement": ("um", "mm", "m", "in"),
@@ -1486,7 +1491,8 @@ def test_r11_every_menu_equals_the_design_table():
               CONTACT_DOCUMENT_MENUS, HYPERELASTIC_MODEL_MENUS, FATIGUE_MENUS, RESPONSE_SPECTRUM_MENUS,
               NONLINEAR_MATERIAL_MENUS, HYPERELASTIC_DOCUMENT_MENUS, PIEZO_MODES_DOCUMENT_OUTPUT_ONLY,
               PIEZO_HARMONIC_DOCUMENT_OUTPUT_ONLY, PIEZO_LOSS_MENUS, TOPOLOGY3D_OUTPUT_ONLY, RANS_MENUS,
-              ROTATING_MACHINE_MENUS, LEVEL_SET_MENUS, TOPOLOGY_MMA_OUTPUT_ONLY, TOPOLOGY_MMA_MENUS)
+              ROTATING_MACHINE_MENUS, LEVEL_SET_MENUS, TOPOLOGY_MMA_OUTPUT_ONLY, TOPOLOGY_MMA_MENUS,
+              COMPRESSIBLE_FLOW_MENUS)
     assert set().union(*tables) == set(BASES) and sum(len(t) for t in tables) == len(BASES)
     for base, menu in {**DESIGN_MENUS, **PHASE2_MENUS, **PHASE3_MENUS, **PHASE3_L3_MENUS,
                        **PHASE3_L3_RADIUS_MENUS, **GROUP_INDEX_MENUS, **PML_SEARCH_MENUS, **MAGNETOSTATICS_MENUS,
@@ -1501,7 +1507,8 @@ def test_r11_every_menu_equals_the_design_table():
                        **HYPERELASTICITY_DOCUMENT_MENUS, **CONTACT_DOCUMENT_MENUS,
                        **HYPERELASTIC_MODEL_MENUS, **FATIGUE_MENUS, **RESPONSE_SPECTRUM_MENUS,
                        **NONLINEAR_MATERIAL_MENUS, **HYPERELASTIC_DOCUMENT_MENUS, **PIEZO_LOSS_MENUS,
-                       **RANS_MENUS, **ROTATING_MACHINE_MENUS, **LEVEL_SET_MENUS, **TOPOLOGY_MMA_MENUS}.items():
+                       **RANS_MENUS, **ROTATING_MACHINE_MENUS, **LEVEL_SET_MENUS, **TOPOLOGY_MMA_MENUS,
+                       **COMPRESSIBLE_FLOW_MENUS}.items():
         want = menu + ((CANONICAL_ADDED[base],) if base in CANONICAL_ADDED else ())
         assert units.menu(base) == want, (base, units.menu(base), want)
     for base, unit in CANONICAL_ADDED.items():
@@ -1954,7 +1961,14 @@ def test_p2_names_are_legal_with_their_unit_and_places():
     assert units.quantity("advection_velocity").places == ("api",)
     # galerkin.topology_optimization3d's MMA step adds optimality_residual (output) and optimality_tolerance
     # (api): 478 and 632 until then.
-    assert len(units._ENTRIES) == 480 and len(names) == 634
+    # galerkin.compressible_flow adds heat_capacity_ratio, specific_gas_constant, total_pressure, total_temperature,
+    # end_time, courant_number and translation (api), the api place and initial_ role of pressure and the initial_
+    # role of mass_density: 480 and 634 until then.
+    for name in COMPRESSIBLE_FLOW_MENUS:
+        assert units.quantity(name).places == ("api",), name
+    assert units.quantity("initial_pressure").places == ("api", "result")
+    assert "api" in units.quantity("initial_mass_density").places
+    assert len(units._ENTRIES) == 487 and len(names) == 643
 
 
 P3_L2_NAMES = {  # name: (canonical unit, places) for every name L2 commit 5 of the galerkin step makes legal

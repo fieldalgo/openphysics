@@ -42,6 +42,7 @@ references and fixed thresholds.
 | 3D linear static piezoelectricity on P1 or P2 tetrahedra: displacement, potential, stress, electric field and flux density, electrode charges and floating-electrode potentials; fully anisotropic Voigt `c^E`, `e`, `eps^S` in the mesh axes; natural frequencies with shorted or open electrodes and the lossless harmonic response | `galerkin.piezoelectric3d.solve_piezoelectric_3d`, `solve_piezoelectric_modes_3d`, `solve_piezoelectric_harmonic_3d` | [Contract and validation](piezoelectric3d.md) | — |
 | 2D transient incompressible Navier–Stokes flow on Taylor–Hood (P2–P1) triangles, per metre of depth: BDF2 after one backward Euler step, Newton with the exact Jacobian in every step, time-dependent boundary data and loads | `galerkin.transient_navier_stokes.solve_transient_navier_stokes` | [Contract and validation](transient_navier_stokes.md) | — |
 | 2D level sets and two-phase flow with surface tension: P2 level-set advection (SUPG, Crank–Nicolson), geometric redistancing with optional area correction, Taylor–Hood flow with phase-dependent density and viscosity, smoothed-delta Laplace–Beltrami surface tension, gravity and free-slip walls; bubble area, centroid, rise velocity and circularity | `galerkin.level_set.advect_level_set`, `redistance_level_set`, `solve_two_phase_flow` | [Contract and validation](level_set.md) | — |
+| 2D compressible inviscid flow of an ideal gas (Euler equations) on triangles, per metre of depth: cell-centred finite volumes (DG0) with HLLC/HLLE fluxes and a carbuncle remedy, limited least-squares reconstruction, SSP-RK3; supersonic and subsonic inflow and outflow, slip walls and periodic pairs; refusal instead of clipping on loss of positivity | `galerkin.compressible_flow.solve_compressible_flow_2d` | [Contract and validation](compressible_flow.md) | — |
 | 2D steady conjugate heat transfer, per metre of depth: advection–diffusion of heat through solid and fluid regions together on P1 or P2 triangles, a given velocity (a Navier–Stokes or Stokes result on the fluid sub-mesh, an array or a callable), SUPG or the plain Galerkin form, enthalpy flows and the heat-rate identities | `galerkin.conjugate_heat.solve_conjugate_heat` | [Contract and validation](conjugate_heat.md) | — |
 | 2D planar time-harmonic eddy currents (magnetoquasistatic `A_z`, per metre of depth): the series impedance matrix `Z' = R' - i omega L'` of long conductors at each frequency (skin and proximity effects), conductor current density, loss and energy; flux walls or a return conductor | `galerkin.eddy_current.impedance_matrix`, `solve_eddy_current` | [Contract and validation](eddy_current.md) | — |
 | 3D linear magnetostatics on lowest-order Nédélec tetrahedra (internal module until its public SI surface lands): tree–cotree gauge, flux and magnetic walls, region `mu_r`, divergence-free sources from DC conduction (terminals or a loop cut) or `curl(Pi T)`, and the inductance matrix in H by the linkage and energy routes | `galerkin.magnetostatics3d.solve_magnetostatics_3d`, `inductance_matrix_3d` | [Contract and validation](magnetostatics_3d.md) | — |
@@ -206,6 +207,7 @@ src/galerkin/
   _navier_stokes_common.py # The Navier–Stokes system (mass density, convection and its Newton part, residual) on the Taylor–Hood system (package-private)
   transient_navier_stokes.py # 2D transient Navier–Stokes flow (BDF2, Newton per step)
   level_set.py # 2D level sets, redistancing and two-phase flow with surface tension
+  compressible_flow.py # 2D compressible inviscid flow (Euler equations, cell-centred finite volumes, HLLC)
   conjugate_heat.py # 2D steady conjugate heat transfer (advection–diffusion through solid and fluid, SUPG)
   _stokes3d_common.py # The 3D Taylor–Hood Stokes system (quadrature, viscous and divergence matrices, loads, prescribed velocities, input checks, flow and shear summaries) behind stokes3d (package-private)
   navier_stokes3d.py # 3D steady Navier–Stokes flow (Taylor–Hood tetrahedra, Picard then Newton)
@@ -460,6 +462,8 @@ project.
 [2D transient Navier–Stokes flow: BDF2, Newton per step, validation](transient_navier_stokes.md).
 
 [2D level sets and two-phase flow: advection, redistancing, surface tension, rising bubble, validation](level_set.md).
+
+[2D compressible flow: Euler equations, HLLC, boundary conditions, shocks and expansions, validation](compressible_flow.md).
 
 [2D steady conjugate heat transfer: advection–diffusion, SUPG, validation](conjugate_heat.md).
 
