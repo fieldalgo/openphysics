@@ -6,6 +6,8 @@
   deforming solid (no solution for a moving interface: refused by name, not hidden by the pressure gauge); two runs of
   5 steps on the plate cavity of fsi_transient_cases are bit-identical, and IQN-ILS and Aitken reach the same state to
   the coupling tolerance.
+- The coupling's interface force equals the transient flow's wall_force_per_depth on the interface to 1e-11
+  (added 2026-12-22, once that field was in the base).
 """
 import hashlib
 
@@ -78,3 +80,50 @@ def test_n_runs_are_bit_identical_and_the_couplings_agree(cavity):
     tip = lambda r: r.solid.evaluate([(0.4, 0.5)])[-1, 0]                     # noqa: E731
     assert np.allclose(tip(aitken), tip(first), rtol=1e-5, atol=1e-9)
     assert len(first.coupling_iterations) == 5 and max(first.coupling_iterations) <= 100
+
+
+def test_the_interface_force_equals_the_transient_flow_wall_force(cavity, monkeypatch):
+    """The coupling's force on the interface (its own residual with inertia, galerkin.fsi._interface_force) against
+    wall_force_per_depth of galerkin.transient_navier_stokes, an independent computation of the same force: the fluid
+    alone on the coupled run's mesh motion with the coupled run's interface velocity, 5 steps of the plate cavity.
+    They agree to 1e-11 of the force: the two fluid solves themselves differ by about 3e-13 of the velocity, since the
+    standalone solve takes the interface value from the scheme's BDF2 formula and the coupling from its difference
+    form, equal up to rounding."""
+    from scipy.spatial import cKDTree
+
+    import galerkin.fsi as fsi
+    from galerkin.transient_navier_stokes import solve_transient_navier_stokes
+
+    mesh, kw = _base(cavity)
+    loads, plain_force, plain_step = [], fsi._interface_force, fsi._Coupling.step
+
+    def capture(*a, **k):
+        capture.last = plain_force(*a, **k)
+        return capture.last
+
+    def step(self, k):
+        plain_step(self, k)
+        loads.append(capture.last.sum(axis=0))        # the last force of a step is that of its converged iterate
+    monkeypatch.setattr(fsi, "_interface_force", capture)
+    monkeypatch.setattr(fsi._Coupling, "step", step)
+    r = solve_transient_fsi_2d(mesh, **kw)
+    monkeypatch.undo()
+    fluid, time = r.flow.mesh, np.asarray(r.time)
+    X, xs, ws, e = (np.asarray(fluid.nodes), np.asarray(r.flow.node_coordinates), np.asarray(r.flow.mesh_velocity),
+                    np.asarray(r.flow.edges))
+    tables = [(cKDTree(np.concatenate([xs[k], 0.5 * (xs[k][e[:, 0]] + xs[k][e[:, 1]])])),
+               np.concatenate([ws[k], 0.5 * (ws[k][e[:, 0]] + ws[k][e[:, 1]])])) for k in range(len(time))]
+
+    def interface(x, y, t):
+        tree, values = tables[int(round((t - time[0]) / (time[1] - time[0])))]
+        dist, idx = tree.query(np.stack([np.ravel(x), np.ravel(y)], axis=-1))
+        assert np.max(dist) <= 1e-12
+        return values[idx].reshape(np.shape(x) + (2,))
+    alone = solve_transient_navier_stokes(fluid, mass_density=c.RHO_F, dynamic_viscosity=c.MU_F, time=time,
+                                          initial_velocity=np.zeros((len(X) + len(e), 2)),
+                                          prescribed_velocity=dict(WALL, interface=interface),
+                                          mesh_displacement=xs - X[None])
+    wall = np.asarray(alone.wall_force_per_depth["interface"])
+    coupled = np.array(loads)
+    assert coupled.shape == wall.shape == (len(time) - 1, 2)
+    assert np.max(np.abs(coupled - wall)) <= 1e-11 * np.max(np.abs(wall)), np.max(np.abs(coupled - wall))
