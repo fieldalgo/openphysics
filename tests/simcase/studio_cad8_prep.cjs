@@ -2,8 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Contract version 16 sections 5 and 6 (stages 8c, 8d): the commands Studio builds for defeature, repair, enclosure
 // and cavity, and what their preview shows. The feature replies here are
-// fixtures in the shape of sections 5 and 6 (`features: [{id, op, ...}]`, an assumption until the worker tracks fix
-// it); no worker was asked.
+// fixtures in the contract's shape (a body's `repairs`, `defeatures` and `voids`); no worker was asked.
 const test=require('node:test'),assert=require('node:assert/strict');
 const root='../../packages/simcase/src/simcase/studio/static/';
 let P,K;
@@ -38,12 +37,12 @@ test('enclosure and cavity: margins by shape, around all or listed, defaults lef
  assert.equal(studio(()=>P.cavitySpec({from:'body3',voidNumber:0})),'void');
 });
 
-const reply=(body,measure,features)=>({bodies:[{id:body,measure}],...(features?{features}:{})});
+const reply=(body,measure,extra={})=>({bodies:[{id:body,measure,...extra}]});
 const groups=[{group:0,kind:'hole',size_mm:4,faces:['body3/hole4/side','body3/hole4/bottom'],kept:false},
  {group:1,kind:'fillet',size_mm:1,faces:['?body3/40'],kept:false},{group:2,kind:'chamfer',size_mm:0.5,faces:['body3/chamfer7/face/1'],kept:true}];
 
 test('a defeature preview: measures before and after, groups with keep, confirmation for any removal',()=>{
- const before=reply('body3',{volume:1000,area:700,faces:20}),after=reply('body3',{volume:1012.6,area:690,faces:14},[{id:'defeature9',op:'defeature',body:'body3',groups}]);
+ const before=reply('body3',{volume:1000,area:700,faces:20}),after=reply('body3',{volume:1012.6,area:690,faces:14},{defeatures:[{id:'defeature9',groups}]});
  const change=P.bodyChange(before,after,'body3');
  assert.deepEqual([change.volume,change.area,change.faces],[[1000,1012.6],[700,690],[20,14]]);
  assert.ok(Math.abs(change.change-0.0142857)<1e-6);
@@ -59,9 +58,14 @@ test('a defeature preview: measures before and after, groups with keep, confirma
 });
 
 test('a repair report: what it did, or that there was nothing to do',()=>{
- const f={id:'repair5',op:'repair',body:'body3',repaired:{sewn:4,largest_gap_mm:0.05,patched:1,collapsed_edges:2}};
+ const r=reply('body3',{volume:1000,faces:6},{repairs:[{id:'repair5',nothing:false,method:'kernel',repaired:{sewn:4,largest_gap_mm:0.05,patched:1,collapsed_edges:2}}]});
+ const f=P.featureReply(r,'repair5');
+ assert.deepEqual([f.op,f.body],['repair','body3']);
  assert.deepEqual(P.repairReport(f).map(l=>l.en),['Free-edge pairs sewn: 4','Largest gap closed: 0.05 mm','Holes covered with new faces: 1','Short edges collapsed: 2']);
- assert.match(P.repairReport({id:'repair5',op:'repair',nothing:true})[0].en,/^Nothing to repair: the body was closed and valid\./);
+ assert.equal(P.repairReport({...f,method:'worker'})[0].en,"Covered by the worker's planar patch and stitch");
+ assert.equal(P.featureReply(r,'repair9'),null);
+ assert.deepEqual([P.voidCount(reply('body3',{},{voids:2}),'body3'),P.voidCount(reply('body3',{}),'body3')],[2,null]);
+ assert.match(P.repairReport({id:'repair5',op:'repair',nothing:true,repaired:null})[0].en,/^Nothing to repair: the body was closed and valid\./);
  assert.match(P.repairReport({id:'repair5',op:'repair',repaired:{}})[0].en,/no change/);
  assert.deepEqual(P.repairReport(null),[]);
 });

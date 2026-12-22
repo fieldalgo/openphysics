@@ -14,7 +14,10 @@ test('the refusals of the four new codes and the ranges are worded in English an
   'Feature repair5 leaves the body open (8 free edges, the largest gap 0.05 mm). Sewing at a gap of about 0.05 mm may close it (an estimate). The last valid model is kept.');
  assert.match(w('CAD_REPAIR',{reason:'open',free_edges:4,largest_gap_mm:10,repairable_at_mm:null},'/commands/0').ko,/"빠진 면 덮기"를 켜세요/);
  assert.match(w('CAD_REPAIR',{reason:'unsupported',key:'sliver_mm',value:0.2,tolerance_mm:0.001},'/commands/0').en,/the sliver width 0\.2 mm is more than the body's tolerance of 0\.001 mm/);
- assert.match(w('CAD_REPAIR',{reason:'invalid',checks:['shell']},'/commands/0').en,/fails the validity check \(shell\)/);
+ assert.match(w('CAD_REPAIR',{reason:'invalid',checks:['shell']},'/commands/0').en,/fails the kernel's validity check \(shell\)\. In this version a gap sewn wider than the body's own tolerance fails it/);
+ assert.match(w('CAD_REPAIR',{reason:'invalid',checks:['volume'],volume_mm3:0},'/commands/0').en,/closes the body but it encloses no volume \(0 mm³\), so it is not a solid/);
+ assert.match(w('CAD_REPAIR',{reason:'open',free_edges:4,largest_gap_mm:1,measured_on:'import'},'/commands/0').en,/\(4 free edges, the largest gap 1 mm; measured before the repair\)/);
+ assert.match(w('CAD_REPAIR',{reason:'open',free_edges:4,largest_gap_mm:1,measured_on:'import'},'/commands/0').ko,/수리 전에 잰 값\)/);
  assert.match(w('CAD_REPAIR',{reason:'kernel',message:'x',faces:[],edges:[]},'/commands/0').en,/the CAD kernel cannot repair the body\./);
  assert.match(w('CAD_DEFEATURE',{reason:'too_many',count:612,limit:500},'/commands/1').en,/would remove 612 faces, more than the 500 one removal may take/);
  assert.match(w('CAD_DEFEATURE',{reason:'kernel',group:3,faces:['body3/hole4/side']},'/commands/1').ko,/묶음 4\(body3\/hole4\/side\)/);
