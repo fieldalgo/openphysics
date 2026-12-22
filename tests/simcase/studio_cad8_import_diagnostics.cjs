@@ -19,10 +19,11 @@ test('a clean box and an assembly placed twice have no notes',()=>{
  assert.deepEqual(D.summaryWords(D.diagnosisSummary(pair)),{en:'2 solids · 2 can be imported',ko:'솔리드 2개 · 가져올 수 있음 2개'});
 });
 
-test('a vertex off its curves is repaired on import',()=>{
+test('a vertex off its curves needs repair, and its measure is uncertain',()=>{
  const d=D.diagnoseReply(R.box_vertex_off);
- assert.equal(d.rows[0].status,'repair');
- assert.deepEqual(kinds(d.rows[0]),['needs_repair:repair']);
+ assert.equal(d.rows[0].status,'uncertain');
+ assert.deepEqual(kinds(d.rows[0]),['needs_repair:repair','measure_unreliable:check']);
+ assert.deepEqual([d.rows[0].volume_mm3,d.rows[0].area_mm2],[null,null]);
  assert.equal(d.rows[0].notes[0].values.failed,3);
  assert.match(d.rows[0].notes[0].ko,/0\.001 mm/);
 });
@@ -89,9 +90,9 @@ test('coded warnings in the worker track\'s planned shape: worded kinds, the res
  const [sheet,solid]=d.rows;
  assert.deepEqual(sheet.notes.map(n=>[n.kind,n.severity,n.code??null]),[['open_shell','blocks','open_body'],['sheet','info',null]]);
  assert.deepEqual(solid.notes.map(n=>[n.kind,n.severity,n.code??null]),
-  [['needs_repair','repair','needs_repair'],['face_left_out','check','face_left_out'],['reader','info','faces_not_shown'],['mergeable','info',null]]);
+  [['needs_repair','repair','needs_repair'],['face_left_out','check','face_left_out'],['measure_unreliable','check',null],['reader','info','faces_not_shown'],['mergeable','info',null]]);
  assert.equal(solid.notes.find(n=>n.kind==='face_left_out').ko,'파일의 면 2개를 읽지 못해 뺐습니다.');
- assert.equal(solid.status,'repair');
+ assert.equal(solid.status,'uncertain');
  // a part's file warning keeps the kernel's detail: its figures are only in the text
  assert.deepEqual(d.parts.NIST_CTC_05_ASME1_RD.map(n=>[n.kind,n.severity,n.verbatim]),[['reader','check',true]]);
 });
