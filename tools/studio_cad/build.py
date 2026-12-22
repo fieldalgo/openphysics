@@ -44,7 +44,7 @@ def build(source, output, test=False):
     args = ["rustc", pin, "--edition=2024", "-C", "opt-level=2", "-C", "debug-assertions=on",
             "-C", "overflow-checks=on", *(["--test"] if test else []), Path(__file__).with_name("replay.rs").resolve(),
             "-L", f"dependency={libs['serde_json'].parent}"]
-    for name in ("solidcraft_sketch", "solidcraft_kernel", "serde", "serde_json", "robust", "sha2", "spade"):
+    for name in ("solidcraft_sketch", "solidcraft_kernel", "solidcraft_smlib", "serde", "serde_json", "robust", "sha2", "spade"):
         args += ["--extern", f"{name}={libs[name]}"]
     args += remap
     output.parent.mkdir(parents=True, exist_ok=True)
