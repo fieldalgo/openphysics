@@ -172,6 +172,7 @@ main.choosing .workspace>.note{display:none}
 .cards button[data-template=joule]::before{content:'ϟ';background:#f8ebe6;color:#b0603f}
 .cards button[data-template=multi]::before,.cards button[data-template=heated-waveguide]::before{content:'⇄';background:#ecedf6;color:#7973ac}
 .cards button[data-template=transient-magnetics]::before{content:'∮';background:#e7f0ee;color:#3f7d72}
+.cards button[data-template=plates-shells]::before{content:'⌓';background:#f1ecf4;color:#7a4e8f}
 .cards strong{display:block;font-size:16px;font-weight:600;margin-bottom:10px}
 /* round 16: the description line also says the runs stay; tighter spacing keeps the card height */
 .cards p{font-size:12px;margin:8px 0}
@@ -495,7 +496,8 @@ dialog::backdrop{background:#162a4b66}
 /* one row per port: inputs on the left edge, outputs on the right, each dot on the node edge */
 .mp-stage .graph-ports.mp-ports{grid-template-columns:1fr}
 .mp-neff th:last-child{white-space:normal}
-@media (min-width:1200px){.cards{grid-template-columns:repeat(5,minmax(0,1fr))}.cards button[data-template]::before{height:88px}}
+@media (min-width:1200px){.cards{grid-template-columns:repeat(6,minmax(0,1fr))}.cards button[data-template]::before{height:88px}}
+@media (min-width:1400px){.cards{max-width:1240px}}
 .mp-file-details{margin:8px 0;font-size:11px}.mp-file-details>summary{cursor:pointer;color:var(--accent);padding:6px 0}
 .next-run{font-weight:600;margin:8px 0}
 
@@ -665,3 +667,21 @@ svg.m3-triad{position:absolute;left:8px;bottom:8px;width:56px;height:56px;max-wi
 .mag-series svg{max-width:100%;height:auto}
 .mag-values{border-collapse:collapse}
 .mag-values th,.mag-values td{text-align:left;padding:2px 8px;vertical-align:top}
+/* Plates and shells (workspace-shell-view.mjs) */
+.shell-tree li{display:block;padding:3px 6px;margin:1px 0;cursor:pointer;border-radius:2px}
+.shell-tree li[aria-selected="true"]{font-weight:600;background:#e8eef8}
+.shell-tree li:focus{outline:2px solid #285db1;outline-offset:1px}
+.shell-stage{display:flex;gap:8px;align-items:stretch;max-width:100%}
+.shell-canvas{display:block;flex:1 1 auto;min-width:0;width:100%;max-width:960px;height:420px;border:1px solid #d6dfec}
+.shell-bar{display:flex;flex-direction:column;align-items:center;justify-content:space-between;font-size:11px;width:84px;flex:none}
+.shell-gradient{flex:1;width:14px;margin:4px 0;background:linear-gradient(to top,#3054bf,#21a8d6,#4dba5c,#f5cc33,#d63d2e)}
+.shell-plies{margin:6px 0;max-width:100%}
+.shell-ply{display:grid;grid-template-columns:repeat(auto-fit,minmax(7.5em,1fr));gap:4px 8px;align-items:end;padding:6px 0;border-top:1px solid #e5eaf0}
+.shell-ply>strong{grid-column:1/-1}
+.shell-ply input,.shell-ply select{width:100%;box-sizing:border-box}
+.shell-ply-actions{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:4px}
+.shell-sketch{display:block;width:100%;max-width:330px;height:auto}
+.shell-laminate{display:flex;flex-wrap:wrap;gap:12px}
+.shell-laminate table{border-collapse:collapse;font-size:11px}
+.shell-laminate td{padding:1px 6px;text-align:right;font-variant-numeric:tabular-nums}
+@media (max-width:520px){.shell-canvas{height:300px}.shell-bar{width:64px}}

@@ -48,6 +48,8 @@ MODEL3D_BODY_ROUTES = frozenset({"/api/model3d/display", "/api/model3d/section",
                                  "/api/model3d/run"})
 #: the 2D transient magnetics routes that read a body (``magnetics2d_runs``)
 MAGNETICS2D_BODY_ROUTES = frozenset({"/api/magnetics2d/run", "/api/magnetics2d/check"})
+#: the plate and shell routes that read a body (``shell_runs``)
+SHELL_BODY_ROUTES = frozenset({"/api/shell/run", "/api/shell/check"})
 _MODEL3D_RUN_BODY = re.compile(r"/api/model3d/runs/[^/]+/(?:cut|probe)")
 _DIGITS = re.compile(r"[0-9]{1,20}")  # ASCII only: str.isdigit() accepts "²", which int() refuses
 
@@ -55,6 +57,7 @@ _DIGITS = re.compile(r"[0-9]{1,20}")  # ASCII only: str.isdigit() accepts "²", 
 def _capped(path: str) -> bool:
     """Whether a POST to this path is read under the body cap."""
     return (path in OPTICAL_BODY_ROUTES or path in MODEL3D_BODY_ROUTES or path in MAGNETICS2D_BODY_ROUTES
+            or path in SHELL_BODY_ROUTES
             or _MODEL3D_RUN_BODY.fullmatch(path) is not None)
 
 
