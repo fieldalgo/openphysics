@@ -2462,6 +2462,10 @@ try {
       await tab.waitForFunction(() => !document.getElementById('cad-mesh-generate')?.disabled, null, {timeout: 300000}).catch(() => {});
       await tab.waitForTimeout(800);
       r.mesh = await tab.evaluate(() => (document.querySelector('#cad-mesh-form')?.innerText.match(/(Nodes|절점)[^\n]*/) ?? [null])[0]);
+      // stage 8: the steady heat's own estimate, before the run
+      await tab.click('#cad-heat-estimate').catch(() => {});
+      await tab.waitForFunction(() => (document.getElementById('cad-heat-estimate-text')?.textContent ?? '') !== '', null, {timeout: 60000}).catch(() => {});
+      r.estimate = await tab.evaluate(() => document.getElementById('cad-heat-estimate-text')?.textContent ?? null);
       await tab.click('#cad-heat-run').catch(() => {});
       await tab.waitForSelector('article[data-cad-heat-result]', {timeout: 300000}).catch(() => {});
       await tab.waitForTimeout(1000);
@@ -2484,6 +2488,10 @@ try {
     }
     const en = result.en ?? {}, ko = result.ko ?? {};
     const range = t => { const m = (t ?? '').match(/(\d[\d.]*)–(\d[\d.]*) K/); return m ? [Number(m[1]), Number(m[2])] : null; };
+    check('HE Estimate size beside Run steady heat, with no study: the steady heat run\'s tetrahedra, nodes, memory and time against the limits, in English and Korean',
+      /^About [\d,]+ tetrahedra, [\d,]+ nodes, [\d,]+ MB and [\d,]+ s \(limits 600,000 tetrahedra, [\d,]+ MB, [\d,]+ s\)\.$/.test(en.estimate ?? '')
+      && /^사면체 약 [\d,]+개, 절점 [\d,]+개, [\d,]+ MB, [\d,]+초\(한도 사면체 600,000개, [\d,]+ MB, [\d,]+초\)\.$/.test(ko.estimate ?? ''),
+      {en: en.estimate, ko: ko.estimate, mesh: en.mesh});
     check('CP the customer\'s path: an imported plate cleaned up, in an air region, with materials, 300 K outside, meshed and run, in English and Korean',
       result.made && /^Imported 1 solid from cp-plate\.step into the new model cp-plate: body3\./.test(en.imported?.message ?? '')
       && en.defeature?.state === 'shown' && en.defeature.summary === '5 groups found · 5 removed · 0 kept' && en.defeature.confirm === true
