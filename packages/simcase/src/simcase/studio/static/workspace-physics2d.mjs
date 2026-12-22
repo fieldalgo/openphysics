@@ -24,7 +24,9 @@ export const STRINGS=Object.freeze({
   click_mode:'A click',click_probe:'reads a value',click_seed:'places a streamline seed',
   probe:'Click the field to read a value',outside:'Outside the mesh.',boundaries:'Boundaries',balance:'Balance',
   balance_line:'sum of the outward flow rates {sum} {unit}; {ratio} of the largest inflow ({inflow} {unit})',
-  balance_none:'sum {sum} {unit}; no inflow',history:'Convergence',values:'Values',stale:'Run {n} does not match the model',
+  balance_none:'sum {sum} {unit}; no inflow',
+  balance_energy:'source {source} {unit} + heat in by conduction {conductive} {unit} − enthalpy out {enthalpy} {unit} = {sum} {unit}; {ratio} of the largest term',
+  warnings:'Warnings',warning_at:'at {path}',history:'Convergence',values:'Values',stale:'Run {n} does not match the model',
   current:'Run {n} matches the model',refused:'Refused',estimate:'Estimate before the run: about {triangles} triangles, about {seconds} s',
   flat_field:'{field} is zero to round-off (|values| ≤ {size} {unit}, below 1e-12 of the flow\'s scale): drawn in one colour.',
   zoom_in:'Zoom in',zoom_out:'Zoom out',zoom_reset:'Fit',view_help:'Arrow keys pan, + and − zoom, Enter places a streamline seed at the centre.',
@@ -43,7 +45,9 @@ export const STRINGS=Object.freeze({
   click_mode:'클릭하면',click_probe:'값을 읽음',click_seed:'유선 시작점을 놓음',
   probe:'장을 눌러 값을 읽으세요',outside:'메시 밖입니다.',boundaries:'경계',balance:'수지',
   balance_line:'바깥 방향 유량의 합 {sum} {unit}; 가장 큰 유입({inflow} {unit})의 {ratio}',
-  balance_none:'합 {sum} {unit}; 유입 없음',history:'수렴',values:'값',stale:'실행 {n}은 모델과 맞지 않습니다',
+  balance_none:'합 {sum} {unit}; 유입 없음',
+  balance_energy:'발열 {source} {unit} + 전도로 들어온 열 {conductive} {unit} − 나간 엔탈피 {enthalpy} {unit} = {sum} {unit}; 가장 큰 항의 {ratio}',
+  warnings:'경고',warning_at:'위치 {path}',history:'수렴',values:'값',stale:'실행 {n}은 모델과 맞지 않습니다',
   current:'실행 {n}은 모델과 맞습니다',refused:'거부됨',estimate:'실행 전 추정: 삼각형 약 {triangles}개, 약 {seconds}초',
   flat_field:'{field}는 반올림 오차 수준에서 0입니다(|값| ≤ {size} {unit}, 유동 척도의 1e-12 미만): 한 색으로 그립니다.',
   zoom_in:'확대',zoom_out:'축소',zoom_reset:'맞춤',view_help:'화살표 키로 이동, + 와 − 로 확대·축소, Enter로 가운데에 유선 시작점을 놓습니다.',
@@ -101,6 +105,7 @@ function bytesOf(b64){
 export const f64=b64=>{const b=bytesOf(b64);if(b.length%8)fail('A float64 array has a whole number of values.');return new Float64Array(b.buffer.slice(b.byteOffset,b.byteOffset+b.byteLength));};
 export const f32=b64=>{const b=bytesOf(b64);if(b.length%4)fail('A float32 array has a whole number of values.');return new Float32Array(b.buffer.slice(b.byteOffset,b.byteOffset+b.byteLength));};
 export const u32=b64=>{const b=bytesOf(b64);if(b.length%4)fail('An index array has a whole number of values.');return new Uint32Array(b.buffer.slice(b.byteOffset,b.byteOffset+b.byteLength));};
+const WARNING_KEYS=['code','path','message'];
 export const isRecord=r=>isObject(r)&&r.result===RECORD&&typeof r.adapter==='string'&&isObject(r.mesh)&&Array.isArray(r.fields);
 export function checkRecord(r,what='The record'){
  if(!isRecord(r))fail(`${what} is not a ${RECORD} record.`);
@@ -111,6 +116,11 @@ export function checkRecord(r,what='The record'){
   if(v.length!==want)fail(`${what}'s field ${f.name} has ${v.length} values, not ${want}.`);}
  if(r.vector){const v=f32(r.vector.values),want=2*(n+(r.vector.interpolation==='p2'?m.edge_count:0));
   if(v.length!==want)fail(`${what}'s vector field has ${v.length} values, not ${want}.`);}
+ if(r.warnings!==undefined&&r.warnings!==null){
+  if(!Array.isArray(r.warnings))fail(`${what}'s warnings are a list.`);
+  for(const w of r.warnings)if(!isObject(w)||WARNING_KEYS.some(k=>typeof w[k]!=='string'&&!(k==='path'&&w[k]===null)))
+   fail(`${what}'s warnings each give a code, a path (or null) and a message.`);}
+ if(r.balance&&r.balance.what!==undefined&&!['flow','energy'].includes(r.balance.what))fail(`${what}'s balance is of flow or energy, not ${JSON.stringify(r.balance.what)}.`);
  return r;
 }
 
@@ -298,7 +308,7 @@ export function probeText(record,field,p){
  const r=probeAt(record,field,p);if(!r)return W.outside;
  const v=r.vector?`; ${record.vector.title} = (${sig(r.vector[0])}, ${sig(r.vector[1])}) ${record.vector.unit}`:'';
  const c=record.mesh.coordinates||['x','y'];
- return `${r.field} = ${sig(r.value)} ${r.unit}${v} at ${c[0]} = ${sig(p[0],4)} m, ${c[1]} = ${sig(p[1],4)} m`;
+ return `${r.field} = ${sig(r.value)}${r.unit?` ${r.unit}`:''}${v} at ${c[0]} = ${sig(p[0],4)} m, ${c[1]} = ${sig(p[1],4)} m`;
 }
 
 // -- the tables
@@ -309,12 +319,18 @@ export function boundaryTable(record){
  return {head:['Boundary',...b.columns.map(c=>`${c.title} (${c.unit.replace('^2','²').replace('^3','³')})`)],
   rows:b.rows.map(r=>[r.name,...b.columns.map(c=>shown(r[c.key]))]),depth:b.depth,note:b.note??''};
 }
+/** The balance line: the record's balance of flow (the sum of the outward flow rates, as the flow adapter gives it)
+ * or of energy (balance.what 'energy': source + conductive in − enthalpy out, with its relative size). */
 export function balanceText(record){
  const b=record.balance;if(!b)return '';
  const unit=b.unit.replace('^2','²').replace('^3','³');
+ if(b.what==='energy')return words('balance_energy',{source:shown(b.source),conductive:shown(b.conductive_in),
+  enthalpy:shown(b.enthalpy_outflow),sum:shown(b.sum),unit,ratio:shown(b.ratio,3)});
  return b.ratio===null||b.ratio===undefined?words('balance_none',{sum:shown(b.sum),unit})
   :words('balance_line',{sum:shown(b.sum),unit,ratio:shown(b.ratio,3),inflow:shown(b.largest_inflow)});
 }
+/** The record's warnings ({code, path, message}; an older record has none): [] when there are none. */
+export const warningsOf=record=>Array.isArray(record?.warnings)?record.warnings.map(w=>({code:w.code,path:w.path??null,message:w.message})):[];
 export const valueRows=record=>(record.values||[]).map(([label,value,unit])=>[label,unit?`${shown(value)} ${unit}`:shown(value)]);
 /** The convergence history: [[step, value]...], logarithmic when the adapter says so. */
 export function historyOf(record){
