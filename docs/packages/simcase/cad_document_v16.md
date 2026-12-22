@@ -165,6 +165,16 @@ the shell closes is the `repair`'s result, and a `repair` that leaves it open is
 (the user's decision of 2026-12-22). A face set with no shell at all is a
 `surface_model`.
 
+**Faces that share an edge with a solid.** Where the reader gives no solid at all (version 7's `empty`)
+and the file's faces have edges each used by three or more faces, the faces could not be split into shells,
+so a solid and a face beside it that shares its edges (a fill or construction surface) came in as one face
+set. Such a file is refused with `CAD_IMPORT` `nonmanifold` in place of `empty`, `params`
+`{"edges_over_two", "faces"}`: the number of such edges, and the faces that use them by the numbers the
+format names faces with (STEP face entity numbers; for IGES the 144 or 143 directory entry numbers), at most
+20, in increasing order. The worker does not guess which faces to leave out: the user removes the extra face
+in the CAD system that wrote the file. A face set apart from the solid, sharing none of its edges, is listed
+as its own `surface_model` beside the solid, as before.
+
 **What is checked.** On the NIST MBE PMI test parts every listed solid that is not closed is one its file
 declares as a surface model, so `open_kind` is checked there. None of those files holds an open solid: the
 measures of an `open_solid` are checked only on hand-made test files.
@@ -484,7 +494,7 @@ work. Until then it says the stage is planned.
 
 | Code | Reasons |
 |---|---|
-| `CAD_IMPORT` | gains `format` (sections 3 and 4.6), `units` (section 4.6), `placement` and `assembly_size` (section 4.2); `open` gains the keys of section 4.4 |
+| `CAD_IMPORT` | gains `format` (sections 3 and 4.6), `units` (section 4.6), `placement` and `assembly_size` (section 4.2), and `nonmanifold` (section 4.4); `open` gains the keys of section 4.4 |
 | `CAD_REPAIR` (new) | `unsupported`, `open`, `invalid`, `kernel` |
 | `CAD_DEFEATURE` (new) | `too_many`, `kernel`, `disconnected`, `invalid` |
 | `CAD_ENCLOSURE` (new) | `empty`, `kernel`, `invalid` |
