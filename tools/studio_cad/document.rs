@@ -431,6 +431,13 @@ pub struct Unresolved {
     #[allow(dead_code)]
     pub part: Option<String>,
 }
+/// An import's appearance (version 16 section 4.1): `{"color": [r, g, b]}`, each in [0, 1].
+#[derive(Deserialize, Clone)]
+#[serde(deny_unknown_fields)]
+#[allow(dead_code)]
+pub struct Appearance {
+    pub color: [f64; 3],
+}
 #[derive(Deserialize, Clone)]
 #[serde(tag = "op", rename_all = "snake_case", deny_unknown_fields)]
 #[allow(dead_code)]
@@ -486,6 +493,12 @@ pub enum Command {
         body: String,
         item: u64,
         occurrence: Vec<u64>,
+        /// Version 16 section 4.1: the solid's display name; display only, the replay ignores it.
+        #[serde(default)]
+        name: Option<String>,
+        /// Version 16 section 4.1: the solid's display colour; display only, the replay ignores it.
+        #[serde(default)]
+        appearance: Option<Appearance>,
     },
     /// Version 7 section 7: the edits of an existing body.
     Fillet {
@@ -832,6 +845,22 @@ fn pattern_keys(kind: &str) -> Option<&'static [&'static str]> {
         _ => return None,
     })
 }
+/// The display keys an import may carry from version 16 on, in the writers' order after the version 7
+/// keys (version 16 section 4.1). Display only: no mesh key or record reads them.
+const IMPORT_DISPLAY_KEYS: [&str; 2] = ["name", "appearance"];
+/// An import's appearance at `path` (version 16 section 4.1): exactly {color}, CAD_SCHEMA at the object
+/// (or at the unknown or missing key); `color` an array of 3 finite numbers, CAD_SCHEMA at `path`/color
+/// (or at `path`/color/i); then each component in [0, 1], CAD_RANGE at `path`/color/i.
+fn check_appearance(v: &Value, path: &str) -> Result<()> {
+    let map = object(v, path, &["color"], &[])?;
+    let color = vector(&map["color"], &format!("{path}/color"), 3)?;
+    for (i, x) in color.iter().enumerate() {
+        if !(*x >= 0. && *x <= 1.) {
+            return Err(range(format!("{path}/color/{i}"), "A colour component is a number from 0 to 1."));
+        }
+    }
+    Ok(())
+}
 fn op_keys(op: &str, grammar: u64) -> Option<&'static [&'static str]> {
     Some(match (op, grammar) {
         ("sweep", 9) => &["op", "id", "sketch", "body", "operation", "path"],
@@ -924,6 +953,8 @@ fn direction(v: &Value, path: &str) -> Result<()> {
 /// shells, patterns and drafts.
 fn check_commands(v: &Value, grammar: u64) -> Result<()> {
     let ops = if grammar >= 7 { grammar.min(9) } else { grammar.min(5) };
+    // version 16 section 4.1: an import's display keys (unknown keys before grammar 16)
+    let display: &[&str] = if grammar >= 16 { &IMPORT_DISPLAY_KEYS } else { &[] };
     let grammar = grammar.min(5);
     for (i, c) in list(v, "/commands", 128)?.iter().enumerate() {
         let path = format!("/commands/{i}");
@@ -947,7 +978,7 @@ fn check_commands(v: &Value, grammar: u64) -> Result<()> {
         } else {
             keys
         };
-        let map = object(c, &path, keys, &[])?;
+        let map = object(c, &path, keys, if op == "import" { display } else { &[] })?;
         // a pattern's axis is an object (version 8 section 3); every other of these keys is text
         for k in ["id", "plane", "sketch", "body", "line", "target", "axis", "neutral"] {
             if let Some(x) = map.get(k).filter(|_| !(op == "pattern" && k == "axis")) {
@@ -1081,6 +1112,17 @@ fn check_commands(v: &Value, grammar: u64) -> Result<()> {
                     if safe_integer(x).is_none() {
                         return Err(schema(&format!("{path}/occurrence/{k}")));
                     }
+                }
+                // version 16 section 4.1: the display name and appearance
+                if map.get("name").is_some_and(|n| !material_name(n)) {
+                    return Err(Error::new(
+                        "CAD_SCHEMA",
+                        format!("{path}/name"),
+                        "An import name is 1 to 80 characters, not only spaces.",
+                    ));
+                }
+                if let Some(a) = map.get("appearance") {
+                    check_appearance(a, &format!("{path}/appearance"))?;
                 }
             }
             "fillet" | "chamfer" => {
@@ -4174,6 +4216,12 @@ fn key_order(place: Place, map: &Map<String, Value>) -> Vec<&'static str> {
         Place::Path if map.contains_key("sketch") => vec!["sketch"],
         Place::Path => vec!["axis", "pitch", "turns", "hand"],
         Place::Section => vec!["sketch"],
+        // version 16 section 4.1: an import's display keys follow its version 7 keys
+        Place::Command if s("op") == "import" => {
+            let mut keys = op_keys("import", VERSION).unwrap_or(&[]).to_vec();
+            keys.extend_from_slice(&IMPORT_DISPLAY_KEYS);
+            keys
+        }
         Place::Command => op_keys(s("op"), VERSION).unwrap_or(&[]).to_vec(),
         Place::Direction if map.contains_key("face") => vec!["face", "flip"],
         Place::Direction => vec!["plane", "axis", "flip"],
