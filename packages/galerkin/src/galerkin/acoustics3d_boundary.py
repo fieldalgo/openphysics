@@ -33,6 +33,10 @@ __all__ = ["ClosedSurface3D", "PlaneWave", "AcousticExterior3DResult", "solve_ac
 _DEGENERATE = 1e-10
 #: fewest longest edges per wavelength before the solver warns
 ELEMENTS_PER_WAVELENGTH = 6.0
+#: facing surfaces of one body closer than this fraction of the longest edge there make the solver warn
+THIN_RATIO = 0.5
+#: two bodies closer than this fraction of the longest edge there touch
+_TOUCHING = 1e-12
 
 
 class ClosedSurface3D:
@@ -40,9 +44,10 @@ class ClosedSurface3D:
     their normals point out of the bodies, into the fluid.
 
     ``face_tags`` maps names to triangle ids. The constructor refuses an open surface, an edge shared by more than two
-    triangles, a vertex where two sheets touch, mixed or inward winding, a degenerate triangle, an unused node and a
-    body inside another. It does not detect bodies or faces that cut through each other. ``triangle_body`` (T,) numbers
-    each triangle's body and ``body_volume`` holds the volumes, m^3; ``geometry`` is the solver's own precomputed record.
+    triangles, a vertex where two sheets touch, mixed or inward winding, a degenerate triangle, an unused node, a
+    body inside another and two bodies that touch. It does not detect bodies or faces that cut through each other. ``triangle_body`` (T,) numbers
+    each triangle's body and ``body_volume`` holds the volumes, m^3; ``geometry`` and ``near_triangles`` are the solver's
+    own precomputed records.
     """
 
     def __init__(self, nodes, triangles, *, face_tags=None):
@@ -110,6 +115,13 @@ class ClosedSurface3D:
         self.body_volume = readonly_copy(np.bincount(body, volume, minlength=bodies))
         if np.any(self.body_volume <= 0.0):
             raise ValueError("inward winding: the triangles' normals must point out of the body, into the fluid")
+        near = elements.near_pairs(geometry, elements.DEFAULT.near, elements.touching_pairs(t, len(self.nodes)))
+        self.near_triangles = tuple(readonly_copy(v) for v in near)
+        i, j = (v[body[near[0]] != body[near[1]]] for v in near)
+        if len(i):
+            gap, edge = elements.pair_gaps(geometry, i, j)
+            if np.any(gap <= _TOUCHING * edge):
+                raise ValueError("two bodies touch; join them into one closed surface or leave a gap")
         for inner in range(bodies):
             point = geometry.nodes[t[np.argmax(body == inner), 0]]
             for outer in range(bodies):
@@ -191,7 +203,7 @@ class AcousticExterior3DResult(ResultSurface):
         """(P,) complex total pressure, Pa, at ``points`` (P, 3) m in the fluid.
 
         A point inside a body or on the surface is refused. A point closer to the surface than the longest edge of
-        its nearest triangle is computed with a warning: the surface's flat triangles limit the accuracy there.
+        its nearest triangle is computed with a warning: its error is that of the surface pressure around it.
         """
         points = _positions(points, "points")
         geometry, k = self.surface.geometry, self._wavenumber
@@ -208,7 +220,7 @@ class AcousticExterior3DResult(ResultSurface):
             out[n] = elements.layer_potential(geometry, k, self.acoustic_pressure, self._derivative, point)
         if close:
             warnings.warn(f"{close} of {len(points)} points are closer to the surface than its local longest edge; "
-                          "refine the surface there for an accurate pressure", stacklevel=2)
+                          "the error there is that of the surface pressure, which refining the surface reduces", stacklevel=2)
         if self.incident is not None:
             out += self.incident.acoustic_pressure * np.exp(1j * k * (points @ np.array(self.incident.direction)))
         return out
@@ -257,18 +269,23 @@ def _warn_resolution(surface, k, speed_of_sound):
     if longest * ELEMENTS_PER_WAVELENGTH > 2.0 * np.pi / k:
         warnings.warn(f"the longest edge, {longest:.3g} m, is over 1/{ELEMENTS_PER_WAVELENGTH:g} of the wavelength, "
                       f"{2.0 * np.pi / k:.3g} m; refine the surface or lower the frequency", stacklevel=3)
-    if surface.num_bodies > 1:
-        i, j = elements.near_pairs(geometry, elements.DEFAULT.near,
-                                   elements.touching_pairs(surface.triangles, surface.num_nodes))
-        other = surface.triangle_body[i] != surface.triangle_body[j]
-        for a in np.unique(i[other]):
-            facing = geometry.corners[j[other & (i == a)]]
-            gap = min(elements.closest_distance(p, facing).min()
-                      for p in (*geometry.corners[a], geometry.centroid[a]))
-            if gap < geometry.longest[a]:
-                warnings.warn(f"two bodies are {gap:.3g} m apart, closer than the longest edge there, "
-                              f"{geometry.longest[a]:.3g} m; refine the facing surfaces", stacklevel=3)
-                break
+    i, j = surface.near_triangles
+    other = surface.triangle_body[i] != surface.triangle_body[j]
+    if np.any(other):
+        gap, edge = elements.pair_gaps(geometry, i[other], j[other])
+        if np.any(gap < edge):
+            narrow = np.flatnonzero(gap < edge)
+            n = narrow[np.argmin(gap[narrow])]
+            warnings.warn(f"two bodies are {gap[n]:.3g} m apart, closer than the longest edge there, {edge[n]:.3g} m; "
+                          "refine the facing surfaces", stacklevel=3)
+    i, j = i[~other], j[~other]
+    gap = elements.facing_distance(geometry, i, j)
+    edge = np.maximum(geometry.longest[i], geometry.longest[j])
+    if np.any(gap < THIN_RATIO * edge):
+        narrow = np.flatnonzero(gap < THIN_RATIO * edge)
+        n = narrow[np.argmin(gap[narrow])]
+        warnings.warn(f"facing surfaces of one body are {gap[n]:.3g} m apart, under {THIN_RATIO:g} of the longest edge "
+                      f"there, {edge[n]:.3g} m; refine them", stacklevel=3)
 
 
 def _incident_load(geometry, k, alpha, wave):
@@ -314,7 +331,8 @@ def solve_acoustic_exterior_3d(surface, *, frequency, mass_density, speed_of_sou
     integration's temporary arrays, is compared with it before the matrix is allocated; a larger problem raises
     MemoryError. The default is 4 GiB, about 16,000 nodes.
 
-    Warns when the longest edge is over 1/6 of the wavelength, or two bodies are closer than an edge there.
+    Warns when the longest edge is over 1/6 of the wavelength, two bodies are closer than an edge there, or facing
+    surfaces of one body are closer than half an edge there.
     """
     if not isinstance(surface, ClosedSurface3D):
         raise TypeError("surface must be a ClosedSurface3D")
