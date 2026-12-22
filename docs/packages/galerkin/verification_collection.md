@@ -53,6 +53,7 @@ python examples/galerkin/verification_radiating_bar.py
 | Coupled | [NAFEMS T1: thermal stress around a hot spot](#nafems-t1-thermal-stress-around-a-hot-spot) (this page) | [`verification_hot_spot.py`](../../../examples/galerkin/verification_hot_spot.py) |
 | Coupled | [NAFEMS fracture test 1.2: a crack opened by temperature](#nafems-fracture-test-12-a-crack-opened-by-temperature) (this page) | [`verification_thermal_crack.py`](../../../examples/galerkin/verification_thermal_crack.py) |
 | Coupled | [Resonance of a piezoelectric cube](#resonance-of-a-piezoelectric-cube) (this page) | [`verification_piezoelectric_cube.py`](../../../examples/galerkin/verification_piezoelectric_cube.py) |
+| Coupled | [Buoyant air in a square cavity](#buoyant-air-in-a-square-cavity) (this page) | [`verification_natural_convection.py`](../../../examples/galerkin/verification_natural_convection.py) |
 | Coupled | [Timoshenko bimetal strip](public_benchmarks.md) | — |
 | Coupled | [NAFEMS LE11: thermal stress in a solid](public_benchmarks.md) | — |
 
@@ -574,3 +575,35 @@ material data; they are listed as a second reference.
 `solve_piezoelectric_modes_3d` runs with quadratic elements on a quarter of the cube. The body has many other modes; the script keeps those that
 are symmetric under the exchange of x and y and odd in u_z about the mid-plane. The density, 7500 kg/m³, is not in the guide's text; it is
 from the guide's input file. The test runs 2 elements and allows 6 %.
+
+### Buoyant air in a square cavity
+
+The left wall of a square cavity is hot, the right wall cold, and the other two are insulated; Pr = 0.71. **Compared with the solution
+of de Vahl Davis (1983), Int. J. Numer. Meth. Fluids 3, 249–264, Table V** (read from a scan of the paper).
+
+`galerkin` has no buoyancy coupling between flow and heat. The script couples `solve_navier_stokes` and `solve_conjugate_heat` itself: the
+temperature gives the body force, the flow carries the heat, and the two repeat until the temperature changes by less than 10⁻⁸ of the
+difference between the walls. Anderson's method chooses each next temperature; this takes 6, 11 and 46 rounds at n = 64.
+
+| Ra | Quantity | Published | n = 16 | n = 32 | n = 64 | Difference |
+|---|---|---|---|---|---|---|
+| 10³ | mean Nusselt number | 1.118 | 1.1178 | 1.1178 | 1.1178 | −0.02 % |
+| 10³ | largest u on the vertical midline | 3.649 | 3.6482 | 3.6496 | 3.6494 | +0.01 % |
+| 10³ | largest w on the horizontal midline | 3.697 | 3.6991 | 3.6973 | 3.6974 | +0.01 % |
+| 10⁴ | mean Nusselt number | 2.243 | 2.2447 | 2.2448 | 2.2448 | +0.08 % |
+| 10⁴ | largest u on the vertical midline | 16.178 | 16.193 | 16.182 | 16.183 | +0.03 % |
+| 10⁴ | largest w on the horizontal midline | 19.617 | 19.655 | 19.626 | 19.628 | +0.05 % |
+| 10⁵ | mean Nusselt number | 4.519 | 4.5202 | 4.5216 | 4.5216 | +0.06 % |
+| 10⁵ | largest u on the vertical midline | 34.73 | 34.762 | 34.735 | 34.741 | +0.03 % |
+| 10⁵ | largest w on the horizontal midline | 68.59 | 68.929 | 68.601 | 68.641 | +0.07 % |
+
+| Criterion, fixed before the run | Measured at n = 64 | Verdict |
+|---|---|---|
+| C1-a: Nu within 1 % | 0.08 % at most | met |
+| C1-b: both velocities within 1.5 % | 0.07 % at most | met |
+| C1-c: Nu at the hot and the cold wall agree to 0.5 % | to rounding | met |
+
+An independent scikit-fem program on the same mesh (n = 16, all unknowns in one Newton solve, no stabilization) gives Nu = 2.2447167 at
+Ra = 10⁴; the loop gives the same 2.2447167 without the heat solver's stabilization and 2.2447119 with it, the default. A trial at Ra = 10⁶ on n = 32, outside the criteria, stopped because the
+flow solver did not converge. The test runs
+Ra = 10³ and 10⁴ at n = 16 and allows 4 %.
