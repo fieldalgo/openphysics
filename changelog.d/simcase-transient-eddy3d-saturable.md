@@ -1,0 +1,9 @@
+# Added
+
+## English
+
+- `simcase`: **saturable iron in `em.transient_eddy3d`.** A material may give the `bh_model` of `em.magnetostatics3d` (Frohlich or a B-H table, the same keys, checks and messages); the curve reaches the 3D transient engine's saturable iron per region, any ports may drive the document and the iron may conduct. A nonlinear document adds the arrays `magnetic_coenergy`, `iteration_count` (Newton iterates per step) and `maximum_magnetic_flux_density` (the largest |B| over the iron), and a `saturable_iron` block in the summary; linear documents are unchanged. `physics.<n>.backward_euler_steps` passes the engine's start rule through, and a current step from rest under the defaults gets the new warning `W-CURRENT-STEP`, which names it. The example `transient_eddy3d_saturable_rod_inrush.json` is a voltage-driven solenoid with a saturating iron rod, checked against the circuit equation dλ/dt = V − R i(λ) with the closed-form λ(i). The registry adds `backward_euler_step_count` and the `maximum_` statistic of `magnetic_flux_density`. [Saturable iron](docs/packages/simcase/em_transient_eddy3d.md#saturable-iron).
+
+## 한국어
+
+- `simcase`: **`em.transient_eddy3d`의 포화 철심.** 재료가 `em.magnetostatics3d`의 `bh_model`(Frohlich 또는 B-H 표, 같은 키·확인·문구)을 줄 수 있습니다. 곡선은 영역마다 3D 과도 엔진의 포화 철심으로 넘어가고, 어느 포트로도 문서를 구동할 수 있으며 철은 전도할 수 있습니다. 비선형 문서는 배열 `magnetic_coenergy`, `iteration_count`(걸음마다의 Newton 반복 수), `maximum_magnetic_flux_density`(철에 걸친 가장 큰 |B|)와 요약의 `saturable_iron`을 더하며, 선형 문서는 그대로입니다. `physics.<n>.backward_euler_steps`는 엔진의 시작 규칙을 넘기고, 기본값에서 정지 상태의 전류 계단은 그 키를 알려 주는 새 경고 `W-CURRENT-STEP`을 받습니다. 예제 `transient_eddy3d_saturable_rod_inrush.json`은 포화 철 막대가 든 전압 구동 솔레노이드로, 닫힌 λ(i)를 쓴 회로식 dλ/dt = V − R i(λ)와 비교합니다. 등록부에 `backward_euler_step_count`와 `magnetic_flux_density`의 `maximum_` 통계가 더해집니다. [포화 철심](packages/simcase/em_transient_eddy3d.md#포화-철심).
