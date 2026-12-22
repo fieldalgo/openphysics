@@ -70,15 +70,17 @@ Studio runs those documents. The last column links the page that holds its valid
 | Random base vibration | 3D | frequency | linear | `random_vibration3d` | Python only | no | [page](packages/galerkin/random_vibration3d.md#validation) |
 | Linear buckling | 3D | modal | linear | `buckling3d` | `mechanics.buckling3d` | no | [page](packages/simcase/mechanics_buckling3d.md#validation) |
 | Plasticity | 3D | steady (load steps) | nonlinear | `plasticity3d` | `mechanics.plasticity3d` | yes | [page](packages/simcase/mechanics_plasticity3d.md#validation) |
+| Finite-strain plasticity (J2) | 3D | steady (load steps) | nonlinear | `finite_strain_plasticity3d` | Python only | no | [page](packages/galerkin/finite_strain_plasticity3d.md#validation) |
 | Hyperelasticity, large deformation | 3D | steady (load steps) | nonlinear | `hyperelasticity3d` | `mechanics.hyperelasticity3d` | yes | [page](packages/simcase/mechanics_hyperelasticity3d.md#validation) |
-| Frictionless contact | 3D | steady (load steps) | nonlinear | `contact3d` | `mechanics.contact3d` | yes | [page](packages/simcase/mechanics_contact3d.md#validation) |
-| Frictionless contact | 2D | steady (load steps) | nonlinear | `contact2d` | Python only | no | [page](packages/galerkin/contact2d.md#validation) |
+| Contact, frictionless or with friction | 3D | steady (load steps) | nonlinear | `contact3d` | `mechanics.contact3d` | yes | [page](packages/simcase/mechanics_contact3d.md#validation) |
+| Contact, frictionless or with friction, large sliding | 2D | steady (load steps) | nonlinear | `contact2d` | Python only | no | [page](packages/galerkin/contact2d.md#validation) |
 | Creep and viscoplasticity (private API) | 3D | transient | nonlinear | `_creep`, `_creep3d`, `_anand` (private) | Python only | no | [page](packages/galerkin/creep.md#validation) |
 | Linear viscoelasticity (private API) | 3D | transient | linear | `_viscoelastic3d` (private) | Python only | no | [page](packages/galerkin/viscoelastic.md#validation) |
 | Cohesive-zone delamination | 2D | steady (load steps) | nonlinear | `cohesive_zone2d` | Python only | no | [page](packages/galerkin/cohesive_zone2d.md#validation) |
 | Crack-tip J-integral and stress intensity | 2D | steady | linear | `fracture` | Python only | no | [page](packages/galerkin/fracture2d.md#validation) |
 | Fatigue life from a load history | post-processing | — | — | `fatigue` | Python only | no | [page](packages/galerkin/fatigue.md#validation) |
 | Plates and shells | 2D plate, 3D shell | steady | linear | `mindlin_plate`, `laminated_plate`, `shell` | `mechanics.plate2d`, `mechanics.shell3d` | yes | [page](packages/simcase/mechanics_shell.md#validation) |
+| Frames and trusses: forces, modes and buckling | 3D beams | steady, modal | linear | `frame3d` | Python only | no | [page](packages/galerkin/frame3d.md#validation) |
 | Topology optimization (minimum compliance) | 2D | steady | linear state | `topology_optimization` | Python only | no | [page](packages/galerkin/topology_optimization.md#validation) |
 | Topology optimization (minimum compliance) | 3D | steady | linear state | `topology_optimization3d` | `mechanics.topology3d` | yes | [page](packages/simcase/mechanics_topology3d.md#validation) |
 | Poroelasticity (Biot), quasistatic | 2D | transient | linear | `poroelasticity` | Python only | no | [page](packages/galerkin/poroelasticity.md#validation) |
@@ -94,6 +96,7 @@ Studio runs those documents. The last column links the page that holds its valid
 | Stokes and Navier-Stokes flow | 3D | steady | linear (Stokes); nonlinear (Navier-Stokes) | `stokes3d`, `navier_stokes3d` | `flow.stokes3d`, `flow.navier_stokes3d` | no | [page](packages/simcase/flow3d.md#verification-2026-12-16) |
 | Transient Navier-Stokes flow | 2D | transient | nonlinear | `transient_navier_stokes` | Python only | no | [page](packages/galerkin/transient_navier_stokes.md#validation) |
 | Transient Navier-Stokes flow | 3D | transient | nonlinear | `transient_navier_stokes3d` | Python only | no | [page](packages/galerkin/transient_navier_stokes3d.md#validation) |
+| Non-Newtonian flow | 2D | steady | nonlinear | `non_newtonian` | Python only | no | [page](packages/galerkin/non_newtonian.md#validation) |
 | Turbulence (RANS, Spalart-Allmaras) | 2D | steady | nonlinear | `rans` | Python only | no | [page](packages/galerkin/rans.md#validation) |
 | Two-phase flow with surface tension (level set) | 2D | transient | nonlinear | `level_set` | Python only | no | [page](packages/galerkin/level_set.md#validation) |
 | Darcy flow in porous media | 2D | steady, transient | linear | `porous_flow` | Python only | no | [page](packages/galerkin/porous_flow.md#validation) |
