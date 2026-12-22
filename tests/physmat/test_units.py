@@ -918,9 +918,11 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # W-ENERGY-BALANCE (a relative energy balance above 1e-2): 82 and 23 until then;
     # W-CURRENT-STEP of em.transient_eddy3d (a current step from rest under BDF2 started after one backward-Euler
     # step): 83 and 24 until then.
-    assert len(codes) == 85
-    assert sum(1 for c in codes.values() if c["severity"] == "error") == 41
-    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 26
+    # E-BIAS-LENGTHS, E-CONTACT-MATERIAL, E-CONTACT-SPAN, E-HETEROJUNCTION, E-SHAPE, E-SOLVE-STOPPED, E-STATISTICS,
+    # E-UNREAD, E-VALUE and W-DEGENERATE of semiconductor.steady2d: 84, 41 and 25 until then.
+    assert len(codes) == 95
+    assert sum(1 for c in codes.values() if c["severity"] == "error") == 50
+    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 27
     assert sum(1 for c in codes.values() if c["severity"] == "info") == 18
     for code, c in codes.items():
         assert code.startswith({"error": "E-", "warning": "W-", "info": "I-"}[c["severity"]])
