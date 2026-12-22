@@ -37,6 +37,7 @@ __all__ = ["Document", "DocumentError", "FORMAT", "examples", "__version__",
            "conjugate_heat2d_mesh", "solve_conjugate_heat2d",
            "solve_flow3d", "check_flow3d",
            "porous2d_mesh", "solve_porous2d",
+           "solve_contact2d", "frame_model", "frame_member_axes",
            "providers", "multiphysics", "registry", "result_types", "slots", "sweep_point", "sweep_values", "export",
            "frame_model", "frame_member_axes",
            "optimize", "OptimizationResult", "OptimizationError",
@@ -115,6 +116,7 @@ def _import_runner() -> None:
     from .mechanics_nonlinear3d import check_contact3d, contact3d_supports, solve_contact3d
     from .mechanics_nonlinear3d import (check_finite_strain_plasticity3d, finite_strain_plasticity3d_supports,
                                         solve_finite_strain_plasticity3d)
+    from .mechanics_contact2d import solve_contact2d
     from .mechanics_frame import build_model as frame_model, frame_member_axes
     from .em_induction_heating3d import solve_induction_heating3d
     from .em_magnetic3d import solve_magnetic3d
