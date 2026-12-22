@@ -109,3 +109,26 @@ def test_a_replay_gives_the_same_reply_with_and_without_the_cache(worker, cache)
     assert held(cache)                              # it ended within its limit: the read is kept
     warm = cad_replay.replay(copy.deepcopy(doc))
     assert warm == cold
+
+
+def test_an_iges_listing_keeps_its_read_only_within_its_budget(worker, cache):
+    """--iges-list reads the file's translation as --step-list reads a STEP file: what it read reaches the
+    cache only when the request ended within its budget (here 0, then a budget it meets)."""
+    import cad_iges_cards
+    text = cad_iges_cards.box()[0]
+
+    def listed(budget):
+        env = {k: v for k, v in os.environ.items() if k != cad_replay.CACHE_BUDGET_ENV}
+        env.update(OPENPHYSICS_CAD_STEP_CACHE=str(cache), **{cad_replay.CACHE_BUDGET_ENV: str(budget)})
+        done = subprocess.run([worker, "--iges-list"], input=json.dumps(dict(protocol=8, text=text)).encode(),
+                              capture_output=True, check=True, env=env, timeout=120)
+        reply = json.loads(done.stdout)
+        assert reply["ok"] is True, reply
+        return reply
+
+    listed(0)
+    assert held(cache) == []
+    listed(600)
+    kept = held(cache)
+    assert any(name.endswith(".slots.json") for name in kept), kept
+    assert not any(name.endswith(".tmp") for name in kept), kept
