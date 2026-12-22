@@ -69,7 +69,8 @@ import {waveOf,addWave,removeWave,isWaveRecord,STRINGS as WAVE_STRINGS,DRIVEN,IN
  TOPOLOGY,CONJUGATE,waveRows,setNarrowDuct,removeNarrowDuct,setTraction as setTopologyTraction,setBodyForce as setTopologyBodyForce,setTopologyValue,   // R12
  setFrequency as setWaveFrequency,setPorts,setAbsorbing,setElementOrder,setPermittivity,setMaterialValue,addCoil,setCoilValue,removeCoil,setFluxWalls,
  setCondition,setConvection,removeCondition,setWaveModeCount,quantitiesOf as waveQuantitiesOf,quantityOf as waveQuantityOf,menuOf,menuWord,waveSurface,
- waveCut,waveValueRows,scatteringRows,usedMaterials,waveProbeText,waveCompareRows,waveCompleteText,quantityNote,runWords as waveRunWords} from './workspace-model3d-wave.mjs';   // W1
+ waveCut,waveValueRows,scatteringRows,usedMaterials,waveProbeText,waveCompareRows,waveCompleteText,quantityNote,runWords as waveRunWords,   // W1
+ STOKES3D,NAVIER_STOKES3D,isFlowKind,setFlowVelocity,setFlowType} from './workspace-model3d-wave.mjs';   // 3D flow
 const VW=WAVE_STRINGS.en;
 const NW=NL_STRINGS.en;
 const isSolidRecord=r=>r?.result===ELASTIC_RECORD||r?.result===MODES_RECORD||isNonlinearRecord(r)||isWaveRecord(r);   // W1: answered by their own modules too
@@ -401,7 +402,7 @@ export function createModel3dView(ctx){
     `<button type="button" data-m3-nl="hyper">${esc(NW.add_hyper)}</button><button type="button" data-m3-nl="finite">${esc(NW.add_finite)}</button>`+   // N1
     [[DRIVEN,VW.add_driven],[INDUCTION,VW.add_induction],[PRESSURE,VW.add_pressure],[AMODES,VW.add_modes],
      [MAGNETOSTATICS,VW.add_magnetostatics],[EDDY,VW.add_eddy],[PIEZO_MODES,VW.add_piezo_modes],[PIEZO_HARMONIC,VW.add_piezo_harmonic],
-     [TOPOLOGY,VW.add_topology]].map(([k,l])=>`<button type="button" data-m3-wave="${k}">${esc(l)}</button>`).join('')+`</div>`;   // W1
+     [TOPOLOGY,VW.add_topology],[STOKES3D,VW.add_stokes3d],[NAVIER_STOKES3D,VW.add_navier_stokes3d]].map(([k,l])=>`<button type="button" data-m3-wave="${k}">${esc(l)}</button>`).join('')+`</div>`;   // W1
   }
   let m=/^heat:fixed:(.+)$/.exec(selection);
   // without a route for the current document (a check running, or the geometry refused) the page keeps the key's
@@ -677,7 +678,9 @@ export function createModel3dView(ctx){
   [PIEZO_MODES]:'The resonances (terminal shorted) and antiresonances (terminal open) of a piezoelectric body (piezoelectric.modes3d), paired, with each pair\'s coupling k². The tensors are kept as the file writes them.',
   [PIEZO_HARMONIC]:'The steady response of a piezoelectric body to electrode voltages at each frequency (piezoelectric.harmonic3d), and the admittance Y = I / V of a single driven electrode. The tensors are kept as the file writes them.',
   [CONJUGATE]:'Steady conjugate heat transfer (thermal.conjugate3d): the document\'s flow block is solved first (laminar Stokes or Navier–Stokes in the fluid regions), and its velocity carries heat through the fluid while the solids conduct, one way, with constant properties and no buoyancy. Every outer face without a heat condition is insulated; every fluid face without a prescribed velocity or a traction is a no-slip wall.',   // C1
-  [TOPOLOGY]:'Where to put material so that the solid is as stiff as possible for its loads with a given volume (mechanics.topology3d): SIMP, a density filter of fixed radius and the optimality-criteria update on every tetrahedron. Every outer face without a support or a traction is free; one solid material (E and ν from Materials).'});
+  [TOPOLOGY]:'Where to put material so that the solid is as stiff as possible for its loads with a given volume (mechanics.topology3d): SIMP, a density filter of fixed radius and the optimality-criteria update on every tetrahedron. Every outer face without a support or a traction is free; one solid material (E and ν from Materials).',
+  [STOKES3D]:'Steady creeping flow (flow.stokes3d): P2 velocity and P1 pressure (Taylor–Hood) on the tetrahedra, from a velocity (a wall is 0, 0, 0) or a traction on each named boundary and a body force. Every outer face without a condition is stress free, so fluid may cross it. Studio solves at most 10,000 tetrahedra (after the corner split) and shows an estimate before the solve; a larger mesh runs with Python or the command line.',
+  [NAVIER_STOKES3D]:'Steady incompressible flow with convection (flow.navier_stokes3d): Newton steps from the Stokes field, on the same P2-P1 tetrahedra and conditions; each fluid also needs its mass density. Every outer face without a condition is stress free. Studio solves at most 10,000 tetrahedra (after the corner split) and shows an estimate before the solve; a larger mesh runs with Python or the command line.'});
  function waveSettings(){
   const e=waveOf(doc),t=e.type,refusedLine=check?.run?.ok===false?`<p class="m3-refused">${esc(check.run.refused)}</p>`:heat.failure?.message?`<p class="m3-refused">${esc(heat.failure.message)}</p>`:'';
   const list=v=>(v||[]).join(', ');
@@ -699,8 +702,12 @@ export function createModel3dView(ctx){
    `<label>${esc(VW.cross_section)} <select name="cross_section" aria-label="narrow duct cross-section"><option value="slit">${esc(VW.slit)}</option><option value="circle">${esc(VW.circle)}</option></select></label>`+
    `<label>${esc(VW.duct_radius)} / ${esc(VW.duct_gap)} <input name="size" value="20 um" spellcheck="false" aria-label="narrow duct size"></label>`+
    `<label>${esc(VW.ambient_temperature)} <input name="ambient" value="293.15 K" spellcheck="false" aria-label="narrow duct ambient temperature"></label><button type="submit">Add narrow duct</button></fieldset></form>`;
-  const tractionForm=()=>`<form class="m3-heat-add" data-m3-wave-traction><label>${esc(VW.traction)} on <input name="name" value="x1" spellcheck="false" aria-label="traction boundary name"></label>`+
-   `<label>of <input name="value" value="0 MPa, -1 MPa, 0 MPa" spellcheck="false" aria-label="traction x, y, z"></label><button type="submit">Add traction</button></form>`;
+  const tractionForm=(name='x1',value='0 MPa, -1 MPa, 0 MPa')=>`<form class="m3-heat-add" data-m3-wave-traction><label>${esc(VW.traction)} on <input name="name" value="${esc(name)}" spellcheck="false" aria-label="traction boundary name"></label>`+
+   `<label>of <input name="value" value="${esc(value)}" spellcheck="false" aria-label="traction x, y, z"></label><button type="submit">Add traction</button></form>`;
+  // 3D flow: a velocity on a boundary (a wall is 0, 0, 0), added in the document's order
+  const velocityForm=()=>`<form class="m3-heat-add" data-m3-wave-velocity><label>${esc(VW.prescribed_velocity)} on <input name="name" value="z0" spellcheck="false" aria-label="velocity boundary name"></label>`+
+   `<label>of <input name="value" value="0 m/s, 0 m/s, 1 mm/s" spellcheck="false" aria-label="velocity x, y, z"></label><button type="submit">Add velocity</button></form>`;
+  const flowType=()=>`<label class="m3-field">${esc(VW.flow_type)} <select data-m3-flow-type aria-label="flow type">${[STOKES3D,NAVIER_STOKES3D].map(k=>`<option value="${k}"${k===t?' selected':''}>${esc(waveKindName(k))}</option>`).join('')}</select></label>`;
   const potentialForm=()=>`<form class="m3-heat-add" data-m3-wave-potential><label>${esc(VW.electric_potential)} on <input name="name" value="z1" spellcheck="false" aria-label="electrode boundary name"></label>`+
    `<label>of <input name="value" value="1 V" spellcheck="false" aria-label="electrode voltage"></label><button type="submit">Add voltage</button></form>`;
   if(t===CONJUGATE){   // C1: shown as the file writes it; the page edits none of its keys
@@ -726,6 +733,8 @@ export function createModel3dView(ctx){
     heatField('wtv','filter_radius',VW.filter_radius,e.filter_radius??'')+heatField('wbf','body',`${VW.body_force} (x, y, z)`,(e.body_force_density||[]).join(', '))+
     supportForm(['fixed'])+tractionForm()+
     ['penalization_exponent','minimum_stiffness_ratio','move_limit','relative_tolerance','iteration_limit'].map(k=>heatField('wtv',k,TOPOLOGY_WORDS[k],String(e[k]??''))).join('');
+   else if(isFlowKind(t))body=flowType()+velocityForm()+tractionForm('z1','0 Pa, 0 Pa, 0 Pa')+   // 3D flow
+    heatField('wbf','body',`${VW.body_force} (x, y, z)`,(e.body_force_density||[]).join(', '));
    else if(t===PRESSURE)body=freq()+narrowForm()+condForm([['outward_normal_velocity',`${VW.normal_velocity} (m/s, mm/s)`],['prescribed_acoustic_pressure',`${VW.prescribed_pressure} (Pa)`],['specific_acoustic_impedance',`${VW.impedance} (Pa s/m)`]]);
    else body=heatField('wmc','count',`${VW.mode_count} (1 to 100)`,String(e.mode_count??''))+condForm([['prescribed_acoustic_pressure',`${VW.prescribed_pressure} (0 Pa)`]]);
    return `<h3>${esc(waveKindName(t))}</h3><p class="muted">${esc(WAVE_WHAT[t])}${isComplexKind(t)?` ${esc(VW.convention)}`:''}</p>`+refusedLine+body+
@@ -753,6 +762,8 @@ export function createModel3dView(ctx){
       (bh&&bh.type==='table'?`<p class="muted">${esc(n)}: ${esc(VW.bh_table)}</p>`:heatField('wbh',`${n}:mu`,`${n}, ${VW.initial_permeability}`,String(bh?.initial_relative_permeability??''))+
        heatField('wbh',`${n}:bs`,`${n}, ${VW.saturation}`,bh?.saturation_flux_density??''));}):
     t===EDDY?names.map(n=>['electrical_conductivity','relative_permeability'].map(k=>heatField('wmat',`${n}:${k}`,`${n}, ${k==='electrical_conductivity'?'σ':'μr'}`,String(mat(n)[k]??''))).join('')):
+    isFlowKind(t)?names.map(n=>heatField('wmat',`${n}:dynamic_viscosity`,`${n}, η (Pa s)`,String(mat(n).dynamic_viscosity??''))+   // 3D flow
+     (t===NAVIER_STOKES3D?heatField('wmat',`${n}:mass_density`,`${n}, ρ`,String(mat(n).mass_density??'')):'')):
     t===TOPOLOGY?[`<p class="muted">${esc(VW.solid_kept)}: ${names.map(n=>`${esc(n)} E ${esc(String(mat(n).youngs_modulus??'—'))}, ν ${esc(String(mat(n).poisson_ratio??'—'))}`).join(' · ')}</p>`]:   // R12
     t===PRESSURE&&e.narrow_ducts?names.map(n=>['speed_of_sound','mass_density','dynamic_viscosity','thermal_conductivity','specific_heat_capacity'].map(k=>heatField('wmat',`${n}:${k}`,`${n}, ${({speed_of_sound:'c',mass_density:'ρ',dynamic_viscosity:'η',thermal_conductivity:'κ',specific_heat_capacity:'c_p'})[k]}`,String(mat(n)[k]??''))).join('')):
     t===PIEZO_MODES||t===PIEZO_HARMONIC?names.map(n=>heatField('wmat',`${n}:mass_density`,`${n}, ρ`,String(mat(n).mass_density??''))+`<p class="muted">${esc(n)}: ${esc(VW.tensors)}</p>`):
@@ -779,6 +790,9 @@ export function createModel3dView(ctx){
   m=/^wave:traction:(.+)$/.exec(selection);
   if(m&&e.traction?.[m[1]])return `<h3>${esc(VW.traction)}</h3><p>On <code>${esc(m[1])}</code>.</p>`+refusedLine+heatField('wtr',m[1],`${VW.traction} (x, y, z)`,e.traction[m[1]].join(', '))+
    `<div class="m3-actions"><button type="button" data-m3-wave-untraction="${esc(m[1])}">Delete</button></div>`;
+  m=/^wave:velocity:(.+)$/.exec(selection);   // 3D flow
+  if(m&&e.prescribed_velocity?.[m[1]])return `<h3>${esc(VW.prescribed_velocity)}</h3><p>On <code>${esc(m[1])}</code>.</p>`+refusedLine+heatField('wvel',m[1],`${VW.prescribed_velocity} (x, y, z)`,e.prescribed_velocity[m[1]].join(', '))+
+   `<div class="m3-actions"><button type="button" data-m3-wave-unvelocity="${esc(m[1])}">Delete</button></div>`;
   m=/^wave:support:(.+)$/.exec(selection);
   if(m&&e.supports?.[m[1]]!==undefined)return `<h3>${esc(VW.support)}</h3><p>On <code>${esc(m[1])}</code>.</p>`+refusedLine+heatField('wsup',m[1],`${VW.support} (fixed or roller)`,e.supports[m[1]])+
    `<div class="m3-actions"><button type="button" data-m3-wave-unsupport="${esc(m[1])}">Delete</button></div>`;
@@ -1001,7 +1015,8 @@ export function createModel3dView(ctx){
      kind==='wgnd'?setGroundElectrodes(doc,input.value):kind==='wterm'?setTerminalElectrode(doc,input.value):kind==='wflt'?setFloatingElectrodes(doc,input.value):
      kind==='wpot'?setElectrodePotential(doc,key,input.value):
      kind==='wnd'?setNarrowDuct(doc,key.split(':')[0],narrowValues(key,input.value)):kind==='wtr'?setTopologyTraction(doc,key,input.value):   // R12
-     kind==='wbf'?setTopologyBodyForce(doc,input.value):kind==='wtv'?setTopologyValue(doc,key,input.value):
+     kind==='wbf'?setTopologyBodyForce(doc,input.value):kind==='wvel'?setFlowVelocity(doc,key,input.value):   // 3D flow
+     kind==='wtv'?setTopologyValue(doc,key,input.value):
      kind==='wbc'?setCondition(doc,key.split(':')[0],key.slice(key.indexOf(':')+1),input.value):
      kind==='wcv'?setConvection(doc,key.split(':')[0],...convectionPair(key,input.value)):
      kind==='sfree'?setStressFree(doc,input.value):setConductivity(doc,key,input.value);
@@ -1012,7 +1027,7 @@ export function createModel3dView(ctx){
     renderDock();
    }catch(e){drafts.set(id,{raw:input.value,problem:e.message});ctx.render();ctx.onHistory();}
   }));
-  host.querySelectorAll('[data-m3-restore]').forEach(b=>{if(/^(fixed|source|k|c|initial|sigma|pot|E|nu|alpha|sfree|rho|modes|sy|hiso|hkin|lf|ls|mu|c01|ogden|wf|wp|wa|wo|weps|wfw|wmc|wmat|wcoil|wbc|wcv):/.test(b.dataset.m3Restore))b.onclick=()=>{drafts.delete(b.dataset.m3Restore);ctx.render();ctx.onHistory();};});
+  host.querySelectorAll('[data-m3-restore]').forEach(b=>{if(/^(fixed|source|k|c|initial|sigma|pot|E|nu|alpha|sfree|rho|modes|sy|hiso|hkin|lf|ls|mu|c01|ogden|wf|wp|wa|wo|weps|wfw|wmc|wmat|wcoil|wbc|wcv|wvel|wtr|wbf):/.test(b.dataset.m3Restore))b.onclick=()=>{drafts.delete(b.dataset.m3Restore);ctx.render();ctx.onHistory();};});
   host.querySelectorAll('[data-m3-unfixed]').forEach(b=>b.onclick=()=>{commit(removeFixedFeature(doc,routeNow(),b.dataset.m3Unfixed));selection='heat';lastNotice={text:`Fixed temperature on ${b.dataset.m3Unfixed} deleted; Undo restores it.`,undo:true};ctx.render();});
   host.querySelectorAll('[data-m3-unsource]').forEach(b=>b.onclick=()=>{commit(removeHeatSource(doc,b.dataset.m3Unsource));selection='heat';lastNotice={text:`Heat source in ${b.dataset.m3Unsource} deleted; Undo restores it.`,undo:true};ctx.render();});
   const addFixed=host.querySelector('[data-m3-add-fixed]');
@@ -1159,7 +1174,11 @@ export function createModel3dView(ctx){
   const waveTraction=host.querySelector('[data-m3-wave-traction]');
   if(waveTraction)waveTraction.onsubmit=e=>{e.preventDefault();const el=waveTraction.elements,name=el.name.value.trim();
    waveEdit(()=>setTopologyTraction(doc,name,el.value.value),`wave:traction:${name}`);};
-  for(const [attr,fn,what] of [['m3WaveUnconductor',removeConductor,VW.conductor],['m3WaveUnsupport',(d,k)=>setPiezoSupport(d,k,''),VW.support],
+  const waveVelocity=host.querySelector('[data-m3-wave-velocity]');   // 3D flow
+  if(waveVelocity)waveVelocity.onsubmit=e=>{e.preventDefault();const el=waveVelocity.elements,name=el.name.value.trim();
+   waveEdit(()=>setFlowVelocity(doc,name,el.value.value),`wave:velocity:${name}`);};
+  host.querySelector('[data-m3-flow-type]')?.addEventListener('change',e=>waveEdit(()=>setFlowType(doc,e.target.value),'wave'));
+  for(const [attr,fn,what] of [['m3WaveUnvelocity',(d,k)=>setFlowVelocity(d,k,''),VW.prescribed_velocity],['m3WaveUnconductor',removeConductor,VW.conductor],['m3WaveUnsupport',(d,k)=>setPiezoSupport(d,k,''),VW.support],
    ['m3WaveUnpotential',(d,k)=>setElectrodePotential(d,k,''),VW.electric_potential],['m3WaveUnnarrow',removeNarrowDuct,VW.narrow_duct],
    ['m3WaveUntraction',(d,k)=>setTopologyTraction(d,k,''),VW.traction]])
    host.querySelectorAll(`[data-${attr.replace(/[A-Z]/g,c=>'-'+c.toLowerCase())}]`).forEach(b=>b.onclick=()=>{const key=b.dataset[attr];
@@ -1325,8 +1344,9 @@ export function createModel3dView(ctx){
   return [0,0.25,0.5,0.75,1].map(u=>lo+(hi-lo)*u).map(t=>`rgb(${color(t,lo,hi).map(c=>Math.round(c*255)).join(',')})`).join(',');}
  /** U5: the cut's legend, over its own colour range. */
  function cutBar(){
-  const c=heat.cut.answer,lo=c.temperature_min.value,hi=c.temperature_max.value,text=cutLegend({...c,axis:heat.cut.axis,at:heat.cut.at},heat.records[heat.cut.run].surface.unit);
-  return `<div class="m3-colourbar m3-cut-bar" id="m3-cut-bar" role="img" aria-label="${esc(text)} (blue to red)"><span class="m3-cb-title">${esc(text.slice(0,text.indexOf(':')))}</span><span>${Number(lo.toPrecision(6))} K</span><span class="m3-ramp" data-ramp="linear-gradient(to right,${ramp(lo,hi,cutColor)})"></span><span>${Number(hi.toPrecision(6))} K</span></div>`+
+  const c=heat.cut.answer,lo=c.temperature_min.value,hi=c.temperature_max.value,unit=c.temperature_min.unit||'K',text=cutLegend({...c,axis:heat.cut.axis,at:heat.cut.at},heat.records[heat.cut.run].surface.unit);
+  return `<div class="m3-colourbar m3-cut-bar" id="m3-cut-bar" role="img" aria-label="${esc(text)} (blue to red)"><span class="m3-cb-title">${esc(text.slice(0,text.indexOf(':')))}</span><span>${Number(lo.toPrecision(6))} ${esc(unit)}</span><span class="m3-ramp" data-ramp="linear-gradient(to right,${ramp(lo,hi,cutColor)})"></span><span>${Number(hi.toPrecision(6))} ${esc(unit)}</span></div>`+
+   (c.arrows?.count?`<p class="m3-cb-note" id="m3-cut-arrows">${esc(`Arrows: the in-plane velocity at ${c.arrows.count} points; the longest is ${Number(c.arrows.largest_in_plane.value.toPrecision(4))} m/s.`)}</p>`:'')+   // 3D flow
    `<p class="m3-cb-note" id="m3-cut-span">${esc(cutSpanText(c,heat.cut.axis,heat.cut.at,heat.records[heat.cut.run].surface.unit))}</p>`+      // Y4
    `<details class="m3-help" id="m3-cut-help"><summary>${esc(CUT_STEPS_SUMMARY)}</summary><p>${esc(CUT_STEPS_HELP)}</p></details>`;      // Q7
  }

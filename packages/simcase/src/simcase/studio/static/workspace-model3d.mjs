@@ -967,11 +967,11 @@ export const hasLayers=doc=>!!component(doc)?.features?.some(f=>f.type==='layers
 export const runCutName=(i,cut,unit)=>`Cut (CSV) of Run ${i+1} at ${cut.axis} = ${cut.at} ${shownUnit(unit)}`;
 export const SECTION_CUT_NAME='Cut (CSV) of the section shown';
 // Q7: in plain words; why mesh-scale steps show goes under the line's Details (CUT_STEPS_HELP)
-export const cutSpanText=(cut,axis,at,unit)=>{const lo=cut.temperature_min.value,hi=cut.temperature_max.value;
- return `Colours use this cut's range, ${sig6(lo)}–${sig6(hi)} K (${String(Number((hi-lo).toPrecision(3)))} K).`;};
+export const cutSpanText=(cut,axis,at,unit)=>{const lo=cut.temperature_min.value,hi=cut.temperature_max.value,u=cut.temperature_min.unit||'K';
+ return `Colours use this cut's range, ${sig6(lo)}–${sig6(hi)} ${u} (${String(Number((hi-lo).toPrecision(3)))} ${u}).`;};
 export const CUT_STEPS_SUMMARY='Why steps show';
 export const CUT_STEPS_HELP='The colours stretch the cut\'s own range, so the mesh-scale steps of the P1 field show; they halve or better when the element size halves.';
-export const cutLegend=(cut,unit)=>`Cut ${cut.axis} = ${cut.at} ${shownUnit(unit)}: ${sig6(cut.temperature_min.value)}–${sig6(cut.temperature_max.value)} K`;
+export const cutLegend=(cut,unit)=>`Cut ${cut.axis} = ${cut.at} ${shownUnit(unit)}: ${sig6(cut.temperature_min.value)}–${sig6(cut.temperature_max.value)} ${cut.temperature_min.unit||'K'}`;
 /** U5: a saved cut's file name, with the model and the plane: "via-in-a-layer-stack-3d-heat-cut-z-505um.csv"
  * (the unit as the document writes it, in ASCII). The CSV's columns stay in metres (F7). */
 export function cutFileName(model,axis,at,unit){
@@ -1020,7 +1020,13 @@ export function runProgress(s){
  if(s.status==='error')return 'Run failed: '+(s.error?.message||'unknown error');
  if(s.status==='done')return 'Done';
  if(s.status==='stopped')return 'Stopped: '+(s.error?.message||'the load path stopped');   // a load path's converged part is kept
- return `${{mesh:'Meshing',solve:'Solving',done:'Done'}[s.step]||'Running'} · ${clock(s.elapsed_s||0)}`+(s.longer_than_estimate?' · taking longer than the estimate':'');
+ return `${{mesh:'Meshing',solve:'Solving',done:'Done'}[s.step]||'Running'} · ${clock(s.elapsed_s||0)}`+(s.longer_than_estimate?' · taking longer than the estimate':'')+solveEstimateText(s.solve_estimate);
+}
+/** 3D flow: the solve's estimate the run shows before the solve (fitted to runs on one machine), or ''. */
+export function solveEstimateText(e){
+ if(!e)return '';
+ const t=e.seconds<90?`${Math.max(1,Math.round(e.seconds))} s`:`${Math.round(e.seconds/60)} min`;
+ return ` · estimate for ${e.tetrahedra.toLocaleString('en-US')} tetrahedra: about ${t} and ${e.memory_mb.toLocaleString('en-US')} MB (${e.note})`;
 }
 /**
  * The boundary name "Use for → Fixed temperature" writes for a picked face: of the names that select

@@ -2032,6 +2032,10 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "the 3D model page shows the English word table for every kind"
   - **Next action:** not documented
   - **Impact:** 3D view in Studio (experimental): not established: "a check of the page in Korean"
+- **Item** ([Steady flow (Stokes and Navier–Stokes)](../packages/simcase/studio_3d.md#steady-flow-stokes-and-navierstokes)): The boundary forces are the direct integral of the stress, which carries the discretization error of the stress (and, where an inlet meets a no-slip wall, its singular shear). Registered, not met (2026-12-22): the force balance of the shipped Stokes duct within 1e-8 of the largest force (measured 1.5e-3 at 0.25 mm); on 3D Couette flow the forces are the closed forms within 2.3e-15 and balance to 3.1e-15.
+  - **Cause:** "The boundary forces are the direct integral of the stress, which carries the discretization error of the stress (and, where an inlet meets a no-slip wall, its singular shear)."
+  - **Next action:** not documented
+  - **Impact:** 3D view in Studio (experimental): not established: "the force balance of the shipped Stokes duct within 1e-8 of the largest force"
 
 ### [thermal_conductivity_table.md](../packages/simcase/thermal_conductivity_table.md)
 
