@@ -1,0 +1,789 @@
+# Copyright 2026 Yongha Kim (FieldAlgo)
+# SPDX-License-Identifier: Apache-2.0
+
+"""``species.transport2d``: transport of diluted species with mass-action reactions, as a document (format 0.3).
+
+A format 0.3 document with one version 1 component of dimension ``2d`` (planar, per metre of depth), meshed by
+``mesh.element_size`` on the region route of ``flow.stokes2d`` (``thermal_regions.build_region_mesh_03``), is solved
+by ``galerkin.species_transport.solve_species_transport`` on linear (P1) triangles, steady (study ``single``) or by
+TR-BDF2 at the study's times (``{"type": "transient", "time": ...}``).
+
+The physics entry gives ``species`` (each with ``diffusion_coefficient``, or ``diffusion_coefficient_per_region``,
+and optional ``elements``), ``reactions`` and ``surface_reactions`` (mass action with integer orders 0 to 3, each
+rate constant a quantity string or an Arrhenius record), a constant ``advection_velocity``, ``temperature`` (for
+Arrhenius rates), the boundary maps ``prescribed_concentration``, ``inward_species_flux`` and ``mass_transfer``,
+``stabilization`` and, in a transient study, ``initial_concentration``, ``time_stepping``, ``relative_tolerance``
+and ``concentration_tolerance``. A boundary that no map names has zero diffusive flux (``I-DEFAULT-BOUNDARY``).
+
+**A rate constant's unit is tied to its reaction's order.** For each direction of a reaction, n is the sum of
+its orders (as given, or the default |nu| of its reactants or products). The constant is read as the registry
+quantity of that n and place (``RATE_QUANTITIES``), so a unit of any other dimension is refused before meshing,
+naming the reaction, the direction, n and where n came from. Non-integer orders and orders above 3 in total, an
+Arrhenius temperature exponent other than 0, position or time callbacks, volume sources, axisymmetric and 3D
+components are refused by name; the Python API (``galerkin.species_transport``) keeps them. Headless (Python and
+the CLI). See docs/packages/simcase/species_transport2d.md.
+"""
+
+from __future__ import annotations
+
+import math
+import time
+import warnings
+from dataclasses import dataclass
+from pathlib import Path
+
+import numpy as np
+
+from . import em_axisymmetric as common
+from . import results_common
+from .registry import PhysicsKind, register
+
+PHYSICS = "species.transport2d"
+KIND_NAME = "species_transport2d"
+RESULT_FORMAT = "species.transport2d-result-v1"
+FIELD_LAYOUT = "species-transport2d-p1-v1"
+#: (total order, place) -> the registry quantity a rate constant of that order is read as
+RATE_QUANTITIES = {(0, "volume"): "zeroth_order_rate_constant", (1, "volume"): "first_order_rate_constant",
+                   (2, "volume"): "second_order_rate_constant", (3, "volume"): "third_order_rate_constant",
+                   (0, "surface"): "surface_zeroth_order_rate_constant",
+                   (1, "surface"): "surface_first_order_rate_constant",
+                   (2, "surface"): "surface_second_order_rate_constant",
+                   (3, "surface"): "surface_third_order_rate_constant"}
+MAX_ORDER = 3
+BOUNDARY_MAPS = ("prescribed_concentration", "inward_species_flux", "mass_transfer")
+REACTION_KEYS = frozenset({"stoichiometry", "forward_rate_constant", "forward_arrhenius", "reverse_rate_constant",
+                           "reverse_arrhenius", "forward_orders", "reverse_orders", "reaction_enthalpy"})
+TRANSIENT_KEYS = ("initial_concentration", "time_stepping", "relative_tolerance", "concentration_tolerance")
+ENTRY_KEYS = frozenset({"type", "species", "reactions", "surface_reactions", "advection_velocity", "temperature",
+                        "stabilization", *BOUNDARY_MAPS, *TRANSIENT_KEYS})
+#: keys the engine has that documents do not take in this version, refused by name
+_REFUSED = {
+    "species_source_density": "volume sources are not taken in documents (galerkin.species_transport takes them as "
+                              "callbacks, for manufactured solutions)",
+    "element_order": f"{PHYSICS} solves on linear (P1) triangles only",
+    "velocity": f"{PHYSICS} takes a constant advection_velocity [x, y]",
+}
+#: the Arrhenius record's keys a document takes; temperature_exponent is refused unless it is 0
+ARRHENIUS_KEYS = frozenset({"pre_exponential_factor", "activation_energy", "temperature_exponent"})
+
+
+def _refuse(message, path=None, code="E-CONTRACT"):
+    common.refuse(message, path, code)
+
+
+# ----------------------------------------------------------------------------- slots
+
+def _reaction_slots(r):
+    obj = lambda key, **extra: {"pattern": f"{r}.{key}", "kind": "structural", "forms": ["OBJECT"], **extra}
+    # a rate constant's quantity depends on the reaction's order, which the slot table cannot know: the kind reads
+    # the text with the quantity of that order (rate_constant)
+    rate = lambda key: {"pattern": f"{r}.{key}", "kind": "string"}
+    return [obj("stoichiometry", required=True),
+            {"pattern": f"{r}.stoichiometry.*", "kind": "quantity", "quantity": "stoichiometric_number",
+             "forms": ["BD"]},
+            rate("forward_rate_constant"), rate("reverse_rate_constant"),
+            obj("forward_arrhenius"), obj("reverse_arrhenius"),
+            rate("forward_arrhenius.pre_exponential_factor"), rate("reverse_arrhenius.pre_exponential_factor"),
+            {"pattern": f"{r}.forward_arrhenius.activation_energy", "kind": "quantity",
+             "quantity": "activation_energy", "forms": ["QS", "AV"], "required": True},
+            {"pattern": f"{r}.reverse_arrhenius.activation_energy", "kind": "quantity",
+             "quantity": "activation_energy", "forms": ["QS", "AV"], "required": True},
+            {"pattern": f"{r}.forward_arrhenius.temperature_exponent", "kind": "quantity",
+             "quantity": "reaction_order", "forms": ["BD"]},
+            {"pattern": f"{r}.reverse_arrhenius.temperature_exponent", "kind": "quantity",
+             "quantity": "reaction_order", "forms": ["BD"]},
+            obj("forward_orders"), obj("reverse_orders"),
+            {"pattern": f"{r}.forward_orders.*", "kind": "quantity", "quantity": "reaction_order", "forms": ["BD"]},
+            {"pattern": f"{r}.reverse_orders.*", "kind": "quantity", "quantity": "reaction_order", "forms": ["BD"]},
+            {"pattern": f"{r}.reaction_enthalpy", "kind": "quantity", "quantity": "reaction_enthalpy",
+             "forms": ["QS", "AV"]}]
+
+
+def species_slots():
+    """The physics slots of ``species.transport2d`` (``simcase.slots``), data only."""
+    p = "physics.*{" + PHYSICS + "}"
+    obj = lambda pattern, **extra: {"pattern": pattern, "kind": "structural", "forms": ["OBJECT"], **extra}
+    q = lambda pattern, quantity, forms=("QS", "AV"), **extra: {"pattern": pattern, "kind": "quantity",
+                                                                "quantity": quantity, "forms": list(forms), **extra}
+    out = [{"pattern": f"{p}.type", "kind": "enum", "values": [PHYSICS], "required": True},
+           obj(f"{p}.species", required=True), obj(f"{p}.species.*"),
+           q(f"{p}.species.*.diffusion_coefficient", "diffusion_coefficient"),
+           obj(f"{p}.species.*.diffusion_coefficient_per_region"),
+           q(f"{p}.species.*.diffusion_coefficient_per_region.*", "diffusion_coefficient"),
+           obj(f"{p}.species.*.elements"),
+           {"pattern": f"{p}.species.*.elements.*", "kind": "quantity", "quantity": "stoichiometric_number",
+            "forms": ["BD"]},
+           {"pattern": f"{p}.reactions", "kind": "structural", "forms": ["LIST"]},
+           obj(f"{p}.reactions[]"), *_reaction_slots(f"{p}.reactions[]"),
+           obj(f"{p}.surface_reactions"),
+           {"pattern": f"{p}.surface_reactions.*", "kind": "structural", "forms": ["LIST"]},
+           obj(f"{p}.surface_reactions.*[]"), *_reaction_slots(f"{p}.surface_reactions.*[]"),
+           q(f"{p}.advection_velocity", "advection_velocity", ("SL", "TA")),
+           q(f"{p}.temperature", "temperature"),
+           obj(f"{p}.prescribed_concentration"), obj(f"{p}.prescribed_concentration.*"),
+           q(f"{p}.prescribed_concentration.*.*", "prescribed_concentration"),
+           obj(f"{p}.inward_species_flux"), obj(f"{p}.inward_species_flux.*"),
+           q(f"{p}.inward_species_flux.*.*", "inward_species_flux"),
+           obj(f"{p}.mass_transfer"), obj(f"{p}.mass_transfer.*"), obj(f"{p}.mass_transfer.*.*"),
+           q(f"{p}.mass_transfer.*.*.mass_transfer_coefficient", "mass_transfer_coefficient", required=True),
+           q(f"{p}.mass_transfer.*.*.bulk_concentration", "bulk_concentration", required=True),
+           {"pattern": f"{p}.stabilization", "kind": "enum", "values": ["none", "supg"], "default": "none",
+            "default_reason": "the engine's default: Galerkin, accurate where the cell Peclet number is at most 1"},
+           obj(f"{p}.initial_concentration"), q(f"{p}.initial_concentration.*", "initial_concentration"),
+           {"pattern": f"{p}.time_stepping", "kind": "enum", "values": ["adaptive", "fixed"], "default": "adaptive",
+            "default_reason": "the engine's default: error-controlled TR-BDF2 steps that land on every study time"},
+           q(f"{p}.relative_tolerance", "relative_tolerance", ("BD", "AV"), default=1e-6,
+             default_reason="the engine's default relative tolerance of an error-controlled step"),
+           q(f"{p}.concentration_tolerance", "concentration_tolerance", default="1e-12 mol/m^3",
+             default_reason="the engine's default absolute tolerance of an error-controlled step")]
+    out += [{"pattern": f"{p}.{key}", "kind": "refused", "code": "E-CONTRACT", "message": message}
+            for key, message in _REFUSED.items()]
+    out += [{"pattern": "materials.*", "kind": "override", "library": "none", "reads": {PHYSICS: []}}]
+    return tuple(out + common.common_slots("species transport documents", False))
+
+
+def _refuse_03(tree):
+    """A species document has a version 1 block with one ``2d`` component."""
+    message = (f"{PHYSICS} takes a version 1 geometry block with exactly one component, of dimension 2d (planar; "
+               "the engine has no axisymmetric form)")
+    g = tree.get("geometry") if isinstance(tree, dict) else None
+    comps = g.get("components") if isinstance(g, dict) else None
+    if not isinstance(comps, dict) or len(comps) != 1:
+        return ("geometry", message)
+    (cname, comp), = comps.items()
+    if not isinstance(comp, dict) or comp.get("dimension") != "2d":
+        return (f"geometry.components.{cname}.dimension", message)
+    return None
+
+
+# ----------------------------------------------------------------------------- reading
+
+def species_names(p) -> list:
+    return list(p.get("species") or {})
+
+
+def _integer(value, at, what):
+    v = float(value)
+    if not math.isfinite(v) or v != round(v) or v < 0:
+        _refuse(f"{at}: {what} is a whole number >= 0 in documents (got {value}); non-integer orders are taken by "
+                "galerkin.species_transport in Python", at, "E-DOMAIN")
+    return int(round(v))
+
+
+def orders(rx, at, species, direction):
+    """``({species: order}, total n, "given" or "default")`` of one direction of a reaction record."""
+    key = f"{direction}_orders"
+    nu = {nm: float(v) for nm, v in (rx.get("stoichiometry") or {}).items()}
+    if rx.get(key):
+        out = {nm: _integer(v, f"{at}.{key}.{nm}", "a reaction order") for nm, v in rx[key].items()}
+        how = "given"
+    else:
+        sign = -1 if direction == "forward" else 1
+        out = {}
+        for nm, v in nu.items():
+            if v * sign > 0:
+                out[nm] = _integer(abs(v), f"{at}.stoichiometry.{nm}", "a default order (|nu|)")
+        how = "default"
+    for nm in out:
+        if nm not in species:
+            _refuse(f"{at}.{key}.{nm}: {nm!r} is not a name of species (its names: {species})", f"{at}.{key}.{nm}",
+                    "E-SELECTION-UNKNOWN")
+    return out, sum(out.values()), how
+
+
+def rate_constant(text, at, n, how, place, direction, label):
+    """The SI value of the rate-constant string ``text`` (at ``at``), read as the quantity of total order ``n``."""
+    from physmat import units
+    from .diagnostics import DocumentError
+    if n > MAX_ORDER:
+        _refuse(f"{at}: the {direction} rate of {label} has total order n = {n}; documents take n <= {MAX_ORDER} "
+                "(galerkin.species_transport takes higher orders in Python)", at, "E-DOMAIN")
+    quantity = RATE_QUANTITIES[(n, place)]
+    expected = units.quantity(quantity).unit
+    if not isinstance(text, str):
+        _refuse(f'{at}: a rate constant is a quantity string such as "1 {expected}"', at, "E-VALUE-FORM")
+    try:
+        value = units.q(text, quantity)
+    except units.UnitError as exc:
+        code = getattr(exc, "code", "E-UNIT-DIMENSION")
+        raise DocumentError(
+            f"{at}: the {direction} rate of {label} has total order n = {n} ({'its orders' if how == 'given' else 'the default orders |nu|'}"
+            f"{' as given' if how == 'given' else ''}), so its constant is a {quantity} in {expected} "
+            f"({place} reaction); {text!r} does not read as one ({code}). With n = {n} the constant's SI unit is "
+            f"{expected}", path=at, code=code) from None
+    if not value > 0:
+        _refuse(f"{at}: a rate constant must be > 0 (got {text!r}); leave the direction out to switch it off", at,
+                "E-DOMAIN")
+    return float(value)
+
+
+def _reaction(doc, rx, at, species, place, label, temperature):
+    """The SI pieces of one reaction record, every rule checked: a ``galerkin.species_transport``
+    ``MassActionReaction`` is made from them by ``reaction_record``."""
+    extra = sorted(set(rx) - REACTION_KEYS)
+    if extra:
+        _refuse(f"{at}.{extra[0]}: a reaction takes {sorted(REACTION_KEYS)}", f"{at}.{extra[0]}", "E-KEY-UNKNOWN")
+    for nm in rx["stoichiometry"]:
+        if nm not in species:
+            _refuse(f"{at}.stoichiometry.{nm}: {nm!r} is not a name of species (its names: {species})",
+                    f"{at}.stoichiometry.{nm}", "E-SELECTION-UNKNOWN")
+    out = {"stoichiometry": {nm: float(v) for nm, v in rx["stoichiometry"].items()}}
+    for direction in ("forward", "reverse"):
+        plain, arr = f"{direction}_rate_constant", f"{direction}_arrhenius"
+        if plain in rx and arr in rx:
+            _refuse(f"{at}: give {plain} or {arr}, not both", f"{at}.{arr}")
+        if direction == "forward" and plain not in rx and arr not in rx:
+            _refuse(f"{at}: give forward_rate_constant (or forward_arrhenius)", f"{at}.forward_rate_constant",
+                    "E-KEY-MISSING")
+        if plain not in rx and arr not in rx:
+            if rx.get("reverse_orders"):
+                _refuse(f"{at}.reverse_orders: a reverse order needs a reverse rate constant", f"{at}.reverse_orders")
+            continue
+        given, n, how = orders(rx, at, species, direction)
+        if plain in rx:
+            out[direction] = rate_constant(rx[plain], f"{at}.{plain}", n, how, place, direction, label)
+        else:
+            a = rx[arr]
+            exponent = float(a.get("temperature_exponent", 0))
+            if exponent != 0:
+                _refuse(f"{at}.{arr}.temperature_exponent: documents take Arrhenius constants with exponent 0 (A "
+                        "would then carry a K^-beta unit); galerkin.species_transport takes beta in Python",
+                        f"{at}.{arr}.temperature_exponent", "E-DOMAIN")
+            if temperature is None:
+                _refuse(f"{at}.{arr}: an Arrhenius rate needs the entry's temperature", f"{at}.{arr}", "E-KEY-MISSING")
+            out[direction] = ("arrhenius", rate_constant(a.get("pre_exponential_factor"), f"{at}.{arr}.pre_exponential_factor",
+                                                         n, how, place, direction, label),
+                              float(a["activation_energy"]))
+        out[f"{direction}_orders"] = given if how == "given" else None
+    if "reaction_enthalpy" in rx:
+        out["reaction_enthalpy"] = float(rx["reaction_enthalpy"])
+    return out
+
+
+def reaction_record(pieces):
+    """A ``galerkin.species_transport.MassActionReaction`` from ``_reaction``'s SI pieces."""
+    from galerkin import species_transport as st
+
+    def constant(v):
+        if isinstance(v, tuple):
+            return st.ArrheniusRateConstant(pre_exponential_factor=v[1], activation_energy=v[2])
+        return v
+    return st.MassActionReaction(
+        stoichiometry=dict(pieces["stoichiometry"]), forward_rate_constant=constant(pieces["forward"]),
+        reverse_rate_constant=constant(pieces["reverse"]) if "reverse" in pieces else None,
+        forward_orders=pieces.get("forward_orders"), reverse_orders=pieces.get("reverse_orders"),
+        reaction_enthalpy=pieces.get("reaction_enthalpy"))
+
+
+def read_reactions(doc):
+    """``(volume pieces [list], {boundary: [surface pieces]})`` of a validated document."""
+    name, p, path = common.entry(doc)
+    species = species_names(p)
+    temperature = float(p["temperature"]) if p.get("temperature") is not None else None
+    volume = [_reaction(doc, rx, f"{path}.reactions[{k}]", species, "volume", f"reactions[{k}]", temperature)
+              for k, rx in enumerate(p.get("reactions") or [])]
+    surface = {tag: [_reaction(doc, rx, f"{path}.surface_reactions.{tag}[{k}]", species, "surface",
+                               f"surface_reactions.{tag}[{k}]", temperature) for k, rx in enumerate(rxs)]
+               for tag, rxs in (p.get("surface_reactions") or {}).items()}
+    return volume, surface
+
+
+# ----------------------------------------------------------------------------- validation
+
+def validate(doc) -> None:
+    from .geometry import dropped_features
+    from .thermal_regions import handoff_03, mesh_controls_03, region_mesh_settings_03
+    if doc.si is None:
+        _refuse(f'{PHYSICS} reads format 0.3 documents only ("openphysics": "0.3")', "openphysics", "E-FORMAT")
+    name, p, path = common.entry(doc)
+    if not doc.is_version_1:
+        _refuse(f"{PHYSICS} takes a version 1 geometry block with exactly one 2d component", "geometry")
+    comp = doc.component
+    where = f"geometry.components.{comp.name}"
+    region_mesh_settings_03(doc, f"a {PHYSICS} document")
+    h = handoff_03(doc)
+    if h.background.get("material") is None:
+        _refuse(f"{where}.background.material: {PHYSICS} needs a background material (the medium the species move "
+                "in); a hole is a void feature", f"{where}.background.material", "E-KEY-MISSING")
+    dropped = dropped_features(h)
+    if dropped:
+        _refuse(" ".join(dropped) + f" A {PHYSICS} document refuses a feature that contributes nothing.",
+                f"{where}.features")
+    mesh_controls_03(doc, h)
+    regions = sorted({"background"} | {r["name"] for r in h.regions() if r["material"] is not None})
+    _check_materials(doc, h, where)
+    species = species_names(p)
+    if not species:
+        _refuse(f"{path}.species: give at least one species", f"{path}.species", "E-KEY-MISSING")
+    for nm, sp in p["species"].items():
+        at = f"{path}.species.{nm}"
+        has_d, has_r = "diffusion_coefficient" in sp, "diffusion_coefficient_per_region" in sp
+        if has_d == has_r:
+            _refuse(f"{at}: give diffusion_coefficient (one value) or diffusion_coefficient_per_region (one value per "
+                    f"material region {regions}), one of them", f"{at}.diffusion_coefficient", "E-KEY-MISSING")
+        values = [sp["diffusion_coefficient"]] if has_d else list(sp["diffusion_coefficient_per_region"].values())
+        if has_r and sorted(sp["diffusion_coefficient_per_region"]) != regions:
+            _refuse(f"{at}.diffusion_coefficient_per_region: give one value for each material region {regions} (got "
+                    f"{sorted(sp['diffusion_coefficient_per_region'])})", f"{at}.diffusion_coefficient_per_region",
+                    "E-SELECTION-UNKNOWN")
+        if not all(float(v) > 0 for v in values):
+            _refuse(f"{at}: a diffusion coefficient must be > 0", at, "E-DOMAIN")
+    _check_study(doc, p, path, species)
+    if doc.si["results"].get("plots"):
+        _refuse(f"results.plots: {PHYSICS} is headless; set results.plots to false", "results.plots")
+    velocity = p.get("advection_velocity")
+    if velocity is not None and len(velocity) != 2:
+        _refuse(f"{path}.advection_velocity: a constant vector of two entries [x, y]", f"{path}.advection_velocity",
+                "E-VALUE-FORM")
+    volume, surface = read_reactions(doc)
+    _check_elements(p, path, species, volume)
+    if p.get("temperature") is not None and not any(
+            isinstance(r.get(d), tuple) for r in volume + [s for v in surface.values() for s in v]
+            for d in ("forward", "reverse")):
+        _note(doc, "I-UNUSED-PROPERTY", f"{path}.temperature",
+              "no rate is Arrhenius; temperature is checked and not used")
+    _check_boundaries(doc, h, p, path, name, species)
+
+
+def _note(doc, code, where, message):
+    from physmat.units import Diagnostic
+    found = Diagnostic(code, where, message)
+    if not any(d.code == found.code and d.path == found.path for d in doc.diagnostics):
+        doc.diagnostics.append(found)
+
+
+def _check_materials(doc, h, where):
+    materials = doc.si.get("materials") or {}
+    used = [h.background.get("material")] + [r["material"] for r in h.regions()]
+    for mname in dict.fromkeys(m for m in used if m is not None):
+        if mname not in materials:
+            _refuse(f"{where}: material {mname!r} is not a name of materials (a species document's materials are "
+                    "local records that only name the regions)", "materials", "E-MATERIAL-UNKNOWN")
+
+
+def _check_study(doc, p, path, species):
+    from .transient_thermal_contract import study_times_03
+    study = doc.si["study"]
+    transient = study.get("type") == "transient"
+    if transient:
+        study_times_03(doc)
+        given = p.get("initial_concentration") or {}
+        for nm in given:
+            if nm not in species:
+                _refuse(f"{path}.initial_concentration.{nm}: {nm!r} is not a name of species",
+                        f"{path}.initial_concentration.{nm}", "E-SELECTION-UNKNOWN")
+        missing = [nm for nm in species if nm not in given]
+        if missing:
+            _refuse(f"{path}.initial_concentration: give every species' initial value (missing {missing})",
+                    f"{path}.initial_concentration", "E-KEY-MISSING")
+    elif study != {"type": "single"}:
+        _refuse(f'study: {PHYSICS} takes {{"type": "single"}} (steady) or {{"type": "transient", "time": ...}}',
+                "study.type")
+    else:
+        for key in TRANSIENT_KEYS:
+            if key in doc.data["physics"][common.entry(doc)[0]]:
+                _refuse(f"{path}.{key}: {key} belongs to a transient study", f"{path}.{key}")
+
+
+def _check_elements(p, path, species, volume):
+    comps = {nm: sp.get("elements") for nm, sp in p["species"].items()}
+    if all(c is None for c in comps.values()):
+        return
+    if any(c is None for c in comps.values()):
+        _refuse(f"{path}.species: give elements for every species or for none", f"{path}.species", "E-KEY-MISSING")
+    names = sorted({e for c in comps.values() for e in c})
+    for k, rx in enumerate(volume):
+        imbalance = {e: sum(rx["stoichiometry"].get(nm, 0.0) * float(comps[nm].get(e, 0)) for nm in species)
+                     for e in names}
+        bad = {e: v for e, v in imbalance.items() if abs(v) > 1e-12}
+        if bad:
+            _refuse(f"{path}.reactions[{k}].stoichiometry: the reaction does not conserve the elements ("
+                    + ", ".join(f"{e} {v:+g}" for e, v in bad.items()) + ")",
+                    f"{path}.reactions[{k}].stoichiometry")
+
+
+#: outward normals of the domain sides, for the inflow check before meshing
+_SIDE_NORMALS = {"left": (-1.0, 0.0), "right": (1.0, 0.0), "bottom": (0.0, -1.0), "top": (0.0, 1.0)}
+
+
+def _check_boundaries(doc, h, p, path, name, species):
+    from .thermal_regions import boundary_names, exterior_sides
+    allowed, _axis = common.boundary_choices(h)
+    interior = common.interior_selections(h)
+    owner = {}
+    for key in BOUNDARY_MAPS:
+        for tag, per in (p.get(key) or {}).items():
+            at = f"{path}.{key}.{tag}"
+            common.check_boundary_name(tag, at, allowed, None, what=key, interior=interior)
+            for nm in per:
+                if nm not in species:
+                    _refuse(f"{at}.{nm}: {nm!r} is not a name of species (its names: {species})", f"{at}.{nm}",
+                            "E-SELECTION-UNKNOWN")
+                if (tag, nm) in owner:
+                    _refuse(f"{at}.{nm}: species {nm!r} on {tag!r} is also in {owner[(tag, nm)]}; a species takes "
+                            "one condition per boundary", f"{at}.{nm}")
+                owner[(tag, nm)] = key
+    for tag in (p.get("surface_reactions") or {}):
+        common.check_boundary_name(tag, f"{path}.surface_reactions.{tag}", allowed, None, what="surface_reactions",
+                                   interior=interior)
+    voids = any(r["material"] is None for r in h.regions())
+    tags = sorted(t for t in boundary_names(h)[0] if t != "outer" or voids)
+    named = {t for t, _ in owner} | set(p.get("surface_reactions") or {})
+    for side in [*exterior_sides(h)[1], *tags]:
+        if side not in named:
+            _note(doc, "I-DEFAULT-BOUNDARY", f"physics.{name}.inward_species_flux.{side}",
+                  f"boundary {side!r} has no condition: its diffusive species flux is zero (outflow or symmetry); name "
+                  "it in a boundary map to give it one")
+    velocity = p.get("advection_velocity")
+    if velocity is not None:
+        u = (float(velocity[0]), float(velocity[1]))
+        scale = max(abs(u[0]), abs(u[1]))
+        for side in exterior_sides(h)[1]:
+            normal = _SIDE_NORMALS.get(side)
+            if normal is None or scale == 0 or u[0] * normal[0] + u[1] * normal[1] >= -1e-12 * scale:
+                continue
+            missing = [nm for nm in species if owner.get((side, nm)) not in ("prescribed_concentration",
+                                                                               "mass_transfer")]
+            if missing:
+                inflow_warning(doc, path, side, missing)
+
+
+def inflow_warning(doc, path, tag, missing):
+    """``W-INFLOW-NO-INLET`` at the boundary: the velocity enters where species have no inlet value."""
+    _note(doc, "W-INFLOW-NO-INLET", f"{path}.prescribed_concentration.{tag}",
+          f"the velocity enters through {tag!r}, where {', '.join(missing)} {'has' if len(missing) == 1 else 'have'} "
+          "neither a prescribed concentration nor a mass transfer: the advective form needs an inlet value there "
+          "(give prescribed_concentration, or mass_transfer with k_m = u.n for a Danckwerts inlet), or Newton can "
+          "stall")
+
+
+# ----------------------------------------------------------------------------- solving
+
+def solver_arguments(doc, mesh):
+    """The keyword arguments of ``solve_species_transport`` for a validated document on its mesh."""
+    from galerkin import species_transport as st
+    name, p, path = common.entry(doc)
+    region_names = list(mesh.region_names or [])
+    species = []
+    for nm, sp in p["species"].items():
+        if "diffusion_coefficient" in sp:
+            d = float(sp["diffusion_coefficient"])
+        else:
+            d = {r: float(v) for r, v in sp["diffusion_coefficient_per_region"].items() if r in region_names}
+        elements = ({e: float(v) for e, v in sp["elements"].items()} if sp.get("elements") else None)
+        species.append(st.DilutedSpecies(name=nm, diffusion_coefficient=d, elements=elements))
+    volume, surface = read_reactions(doc)
+    kwargs = {"species": species, "reactions": [reaction_record(r) for r in volume],
+              "surface_reactions": ({tag: [reaction_record(r) for r in rs] for tag, rs in surface.items()}
+                                    if surface else None),
+              "advection_velocity": (None if p.get("advection_velocity") is None
+                                     else tuple(float(v) for v in p["advection_velocity"])),
+              "temperature": float(p["temperature"]) if p.get("temperature") is not None else None,
+              "prescribed_concentration": ({tag: {nm: float(v) for nm, v in per.items()}
+                                            for tag, per in p["prescribed_concentration"].items()}
+                                           if p.get("prescribed_concentration") else None),
+              "inward_species_flux": ({tag: {nm: float(v) for nm, v in per.items()}
+                                       for tag, per in p["inward_species_flux"].items()}
+                                      if p.get("inward_species_flux") else None),
+              "mass_transfer": ({tag: {nm: st.MassTransfer(mass_transfer_coefficient=float(m["mass_transfer_coefficient"]),
+                                                           bulk_concentration=float(m["bulk_concentration"]))
+                                       for nm, m in per.items()} for tag, per in p["mass_transfer"].items()}
+                                if p.get("mass_transfer") else None),
+              "stabilization": p.get("stabilization", "none")}
+    if doc.si["study"].get("type") == "transient":
+        kwargs.update(time=np.asarray(doc.si["study"]["time"], dtype=float),
+                      initial_concentration={nm: float(v) for nm, v in p["initial_concentration"].items()},
+                      time_stepping=p.get("time_stepping", "adaptive"),
+                      relative_tolerance=float(p.get("relative_tolerance", 1e-6)),
+                      concentration_tolerance=float(p.get("concentration_tolerance", 1e-12)))
+    return kwargs
+
+
+def _refuse_missing_edges(doc, mesh):
+    _name, p, path = common.entry(doc)
+    for key in (*BOUNDARY_MAPS, "surface_reactions"):
+        for tag in p.get(key) or {}:
+            if tag not in (mesh.boundary_edges or {}):
+                at = f"{path}.{key}.{tag}"
+                _refuse(f"{at}: no mesh edge lies on {tag!r} (a side that borders a void only, or a selection without "
+                        "mesh edges)", at, "E-SELECTION-UNKNOWN")
+
+
+def species_transport2d_mesh(doc):
+    """``(mesh, {region: material})`` of a ``species.transport2d`` document: the region mesh ``run`` solves on."""
+    from .schema import Document
+    if not isinstance(doc, Document):
+        doc = Document.from_dict(doc)
+    doc.validate()
+    mesh, region_materials, _seconds = common.mesh(doc)
+    _refuse_missing_edges(doc, mesh)
+    return mesh, region_materials
+
+
+def run(doc, verbose=True):
+    from galerkin import species_transport as st
+    doc.validate()
+    name, p, path = common.entry(doc)
+    mesh, region_materials, mesh_seconds = common.mesh(doc)
+    _refuse_missing_edges(doc, mesh)
+    kwargs = solver_arguments(doc, mesh)
+    start = time.perf_counter()
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always", st.InflowWithoutInletValueWarning)
+        try:
+            solved = st.solve_species_transport(mesh, **kwargs)
+        except st.SpeciesTransportConvergenceError as exc:
+            _refuse(f"{path}: the species solve did not converge ({exc}); refine the mesh, use stabilization "
+                    '"supg" where the cell Peclet number is above 1, or take smaller steps', path, "E-DOMAIN")
+        except ValueError as exc:
+            common.solver_refusal(exc, path)
+    seconds = time.perf_counter() - start
+    if any(issubclass(w.category, st.InflowWithoutInletValueWarning) for w in caught):
+        problem_tags = _inflow_tags(mesh, kwargs)
+        for tag, missing in problem_tags.items():
+            inflow_warning(doc, path, tag, missing)
+    for w in caught:
+        if not issubclass(w.category, st.InflowWithoutInletValueWarning):
+            warnings.warn_explicit(w.message, w.category, w.filename, w.lineno)
+    result = SpeciesRunResult(doc, mesh, region_materials, kwargs, solved, {"mesh": mesh_seconds, "solve": seconds},
+                              [])
+    result.log = [results_common.log_header(doc).rstrip("\n"), *result.result_lines()]
+    if verbose:
+        print("\n".join(result.log))
+    return result
+
+
+def _inflow_tags(mesh, kwargs):
+    """``{tag: [species]}``: the tagged edges where the constant velocity enters (u . n < 0 beyond 1e-12 of |u|) and
+    species have neither a prescribed concentration nor a mass transfer there, the rule of the engine's
+    ``InflowWithoutInletValueWarning``."""
+    u = kwargs["advection_velocity"]
+    if u is None or max(abs(u[0]), abs(u[1])) == 0:
+        return {}
+    nodes = np.asarray(mesh.nodes, dtype=float)
+    tri = np.asarray(mesh.triangles, dtype=int)
+    owner = {}
+    for t in tri.tolist():
+        for a, b, c in ((t[0], t[1], t[2]), (t[1], t[2], t[0]), (t[2], t[0], t[1])):
+            owner[(min(a, b), max(a, b))] = c
+    inlet = set()
+    for key in ("prescribed_concentration", "mass_transfer"):
+        for tag, per in (kwargs[key] or {}).items():
+            inlet |= {(tag, nm) for nm in per}
+    names = [sp.name for sp in kwargs["species"]]
+    scale = max(abs(u[0]), abs(u[1]))
+    out = {}
+    for tag, edges in (mesh.boundary_edges or {}).items():
+        entering = False
+        for a, b in np.asarray(edges, dtype=int).reshape(-1, 2).tolist():
+            t = nodes[b] - nodes[a]
+            normal = np.array([t[1], -t[0]])
+            if np.dot(normal, nodes[owner[(min(a, b), max(a, b))]] - nodes[a]) > 0:
+                normal = -normal                                    # outward: away from the owning triangle
+            if np.dot(u, normal) / np.linalg.norm(normal) < -1e-12 * scale:
+                entering = True
+                break
+        missing = [nm for nm in names if (tag, nm) not in inlet]
+        if entering and missing:
+            out[tag] = missing
+    return out
+
+
+# ----------------------------------------------------------------------------- results
+
+@dataclass
+class SpeciesRunResult:
+    """A ``species.transport2d`` result in SI, per metre of depth: ``solved`` is galerkin's
+    ``SpeciesTransportResult`` (steady) or ``TransientSpeciesTransportResult``."""
+    doc: object
+    mesh: object
+    region_materials: dict
+    solver_arguments: dict
+    solved: object
+    timings: dict
+    log: list
+
+    result_format = RESULT_FORMAT
+    field_layout = FIELD_LAYOUT
+
+    @property
+    def transient(self) -> bool:
+        return hasattr(self.solved, "states")
+
+    @property
+    def species(self) -> list:
+        return [s.name for s in self.solver_arguments["species"]]
+
+    @property
+    def final(self):
+        """The steady result, or the last state of a transient run."""
+        return self.solved.states[-1] if self.transient else self.solved
+
+    @property
+    def concentration(self) -> dict:
+        """``{species: (N,)}`` mol/m^3 at the nodes (the last state of a transient run)."""
+        return {nm: np.asarray(v) for nm, v in self.final.concentration.items()}
+
+    def result_lines(self) -> list:
+        f = self.final
+        lines = [f"mesh: {len(self.mesh.nodes)} nodes, {len(self.mesh.triangles)} triangles (P1)"]
+        for nm, c in self.concentration.items():
+            lines.append(f"concentration {nm}: {float(c.min()):.8g} to {float(c.max()):.8g} mol/m^3; "
+                         f"{int(f.negative_node_count[nm])} nodes below 0")
+        if self.transient:
+            lines.append(f"steps: {self.solved.accepted_steps} accepted, {self.solved.rejected_steps} rejected")
+        else:
+            lines.append(f"Newton: {f.iteration_count} iterations, scaled residual {f.relative_residual:.3g}")
+        return lines
+
+    def arrays(self) -> dict:
+        """The mesh, ``concentration`` (species, N) (transient: (K, species, N) at every study time, state 0 the
+        initial state), ``reaction_rate_density`` (reactions, N) of the last state and, when a reaction gives its
+        enthalpy, the reaction heat ``heat_source_density`` (N,)."""
+        out = {"node_coordinates": np.asarray(self.mesh.nodes, dtype=float),
+               "triangles": np.asarray(self.mesh.triangles, dtype=np.int64),
+               "triangle_regions": np.asarray(self.mesh.regions, dtype=np.int64)}
+        if self.transient:
+            out["time"] = np.asarray(self.solved.time, dtype=float)
+            out["concentration"] = np.array([[s.concentration[nm] for nm in self.species]
+                                             for s in self.solved.states])
+        else:
+            out["concentration"] = np.array([self.solved.concentration[nm] for nm in self.species])
+        out["reaction_rate_density"] = np.asarray(self.final.reaction_rate, dtype=float)
+        if self.final.reaction_heat_source_density is not None:
+            out["heat_source_density"] = np.asarray(self.final.reaction_heat_source_density, dtype=float)
+        return out
+
+    def field_specs(self) -> dict:
+        n, m = len(self.mesh.nodes), len(self.mesh.triangles)
+        a = self.arrays()
+        out = {"node_coordinates": {"quantity": "node_coordinates", "location": "nodes", "shape": [n, 2],
+                                    "components": ["x", "y"]},
+               "triangles": {"quantity": None, "location": "triangle_connectivity", "shape": [m, 3]},
+               "triangle_regions": {"quantity": None, "location": "triangles", "shape": [m]},
+               "concentration": {"quantity": "concentration", "location": "nodes",
+                                 "shape": list(a["concentration"].shape), "components": self.species},
+               "reaction_rate_density": {"quantity": "reaction_rate_density", "location": "nodes",
+                                         "shape": list(a["reaction_rate_density"].shape)}}
+        if self.transient:
+            out["time"] = {"quantity": "time", "location": "requested_times", "shape": [len(a["time"])]}
+            out["concentration"]["time_axis"] = "time"
+        if "heat_source_density" in a:
+            out["heat_source_density"] = {"quantity": "heat_source_density", "location": "nodes", "shape": [n]}
+        return out
+
+    def balance(self) -> dict:
+        """Per species: the engine's balance table, steady or summed over the run (SI, per metre of depth)."""
+        return {k: dict(v) for k, v in self.solved.balance.items()}
+
+    def summary(self) -> dict:
+        vo = results_common.value_object
+        doc = self.doc
+        name, p, _path = common.entry(doc)
+        f = self.final
+
+        def table(b):
+            return {key: ({t: float(v) for t, v in val.items()} if isinstance(val, dict) else float(val))
+                    for key, val in b.items()}
+        out = {"name": doc.si["name"], "physics_name": name, "physics_type": PHYSICS,
+               **results_common.envelope(doc, result_format=RESULT_FORMAT, field_layout=FIELD_LAYOUT,
+                                         timing_=results_common.timing(self.timings["mesh"], self.timings["solve"])),
+               **results_common.field_maps(self.field_specs()),
+               "engine": "galerkin.species_transport.solve_species_transport",
+               "region_names": list(self.mesh.region_names),
+               "regions": {r: {"material": self.region_materials[r],
+                               "triangles": int(np.sum(np.asarray(self.mesh.regions) == i))}
+                           for i, r in enumerate(self.mesh.region_names)},
+               "mesh": {"nodes": int(len(self.mesh.nodes)), "triangles": int(len(self.mesh.triangles)),
+                        "boundary_tags": sorted(self.mesh.boundary_edges)},
+               "species": self.species,
+               "stabilization": self.solver_arguments["stabilization"],
+               "study": ({"type": "transient", "accepted_steps": int(self.solved.accepted_steps),
+                          "rejected_steps": int(self.solved.rejected_steps),
+                          "time_stepping": self.solver_arguments["time_stepping"]}
+                         if self.transient else {"type": "single", "newton_iterations": int(f.iteration_count),
+                                                 "relative_residual": float(f.relative_residual)}),
+               "minimum_concentration": {nm: vo(float(v), "concentration") for nm, v in f.minimum_concentration.items()},
+               "negative_node_count": {nm: int(v) for nm, v in f.negative_node_count.items()},
+               "maximum_cell_peclet_number": float(f.maximum_cell_peclet_number),
+               "balance_basis": ("per metre of depth, SI: mol/s (steady)" if not self.transient else
+                                 "per metre of depth, SI: mol over the run (transient)"),
+               "balance": {k: table(v) for k, v in self.solved.balance.items()},
+               "save_fields": doc.si["results"]["save_fields"]}
+        results_common.dumps_summary(out)
+        return out
+
+    def save(self, outdir) -> Path:
+        """Write a result without overwriting or mixing earlier result files."""
+        outdir = Path(outdir)
+        reserved = ("summary.json", "model.json", "log.txt", "fields.npz")
+        existing = [n for n in reserved if (outdir / n).exists() or (outdir / n).is_symlink()]
+        if existing:
+            raise FileExistsError(f"{PHYSICS} output already contains result paths: {', '.join(existing)}; choose a "
+                                  "fresh output directory")
+        outdir.mkdir(parents=True, exist_ok=True)
+        summary = self.summary()
+        (outdir / "summary.json").write_text(results_common.dumps_summary(summary), encoding="utf-8")
+        (outdir / "log.txt").write_text("\n".join(self.log) + "\n", encoding="utf-8")
+        results_common.write_model_json(self.doc, outdir / "model.json")
+        if self.doc.si["results"]["save_fields"]:
+            np.savez_compressed(outdir / "fields.npz", **self.arrays(), result_format=np.array(RESULT_FORMAT),
+                                field_layout=np.array(FIELD_LAYOUT),
+                                metadata_json=results_common.metadata_json(summary))
+        return outdir
+
+
+def summary_text(doc) -> str:
+    shown = common.shown
+    doc.validate()
+    name, p, path = common.entry(doc)
+    species = species_names(p)
+    volume, surface = read_reactions(doc)
+    lines = [f"{doc.si['name']} (openphysics 0.3)",
+             f"  physics {name}: {PHYSICS}, diluted species {', '.join(species)} on material regions (planar, per "
+             f"depth), P1, {'steady' if doc.si['study'].get('type') != 'transient' else 'transient (TR-BDF2)'}"]
+    for k, rx in enumerate(p.get("reactions") or []):
+        lines.append(f"  reactions[{k}]: {_equation(rx)}; " + _rates_text(doc, rx, f"{path}.reactions[{k}]",
+                                                                         species))
+    for tag, rxs in (p.get("surface_reactions") or {}).items():
+        for k, rx in enumerate(rxs):
+            lines.append(f"  surface_reactions.{tag}[{k}]: {_equation(rx)}; "
+                         + _rates_text(doc, rx, f"{path}.surface_reactions.{tag}[{k}]", species))
+    if p.get("advection_velocity") is not None:
+        lines.append(f"  advection_velocity {shown(doc, f'{path}.advection_velocity')}")
+    for key in BOUNDARY_MAPS:
+        if p.get(key):
+            lines.append(f"  {key} on " + ", ".join(p[key]))
+    lines.append("  other boundaries: zero diffusive flux")
+    lines.append(f"  element_size {shown(doc, 'mesh.element_size')}")
+    lines.append(f"  result: {RESULT_FORMAT}; layout: {FIELD_LAYOUT}")
+    del volume, surface
+    return "\n".join(lines)
+
+
+def _equation(rx):
+    nu = rx["stoichiometry"]
+    side = lambda sign: " + ".join(f"{'' if abs(float(v)) == 1 else f'{abs(float(v)):g} '}{nm}"
+                                   for nm, v in nu.items() if float(v) * sign > 0) or "0"
+    arrow = " <=> " if ("reverse_rate_constant" in rx or "reverse_arrhenius" in rx) else " -> "
+    return side(-1) + arrow + side(1)
+
+
+def _rates_text(doc, rx, at, species):
+    out = []
+    for direction in ("forward", "reverse"):
+        if f"{direction}_rate_constant" not in rx and f"{direction}_arrhenius" not in rx:
+            continue
+        _given, n, how = orders(rx, at, species, direction)
+        text = (rx[f"{direction}_rate_constant"] if f"{direction}_rate_constant" in rx else
+                "Arrhenius A " + str(rx[f"{direction}_arrhenius"].get("pre_exponential_factor")))
+        out.append(f"{direction} order {n} ({how}), k {text}")
+    return "; ".join(out)
+
+
+#: the kind this module registers; the built-in provider openphysics-fem reads it here
+KIND = register(PhysicsKind(
+    name=KIND_NAME, types=frozenset({PHYSICS}), precedence=72,
+    validate=validate, run=run, summary=summary_text, result_types=(SpeciesRunResult,), fresh_output=True,
+    stage_refusal="{stage} is not a species stage; use run(document) for species.transport2d", slots=species_slots(),
+    forms_03=frozenset({"v1"}), refuse_03=_refuse_03))

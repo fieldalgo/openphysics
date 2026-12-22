@@ -59,6 +59,7 @@ BUILTIN = {
     "mechanics.explicit_dynamics3d": {"mechanics.explicit_dynamics3d"},
     "mechanics_contact2d": {"mechanics.contact2d"},
     "thermal_phase_change2d": {"thermal.phase_change2d"},
+    "species_transport2d": {"species.transport2d"},
     "em.modes2d": {"em.modes2d"},
 }
 
@@ -127,6 +128,7 @@ def test_stage_refusals_keep_their_messages():
         "mechanics_contact2d": "{stage} is not a stage of mechanics.contact2d; use run(document)",
         "thermal_phase_change2d": "{stage} is an EM 2D stage; use run(document) for thermal.phase_change2d",
         "mechanics.explicit_dynamics3d": "{stage} is an EM 2D stage; use run(document) for mechanics.explicit_dynamics3d",
+        "species_transport2d": "{stage} is not a species stage; use run(document) for species.transport2d",
         "em.modes2d": None,
     }
     assert [k.name for k in registry.kinds() if k.fresh_output] == [
@@ -141,7 +143,8 @@ def test_stage_refusals_keep_their_messages():
         "topology2d", "thermoelectric3d",
         "mechanics_contact2d",
         "mechanics.explicit_dynamics3d",
-        "thermal_phase_change2d"]
+        "thermal_phase_change2d",
+        "species_transport2d"]
 
 
 @pytest.mark.parametrize("types, kind", [
@@ -212,7 +215,8 @@ def test_unknown_type_error_lists_every_registered_type():
     # 72 until mechanics.contact2d
     # 73 until thermal.phase_change2d
     # 74 until mechanics.explicit_dynamics3d
-    assert len(listed) == 75
+    # 75 until species.transport2d
+    assert len(listed) == 76
     with pytest.raises(DocumentError) as error:
         Document.from_dict(data)
     assert [(d.code, d.path) for d in error.value.diagnostics] == [("E-VALUE-FORM", "physics.em1.type")]
