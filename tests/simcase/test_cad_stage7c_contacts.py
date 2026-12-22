@@ -626,7 +626,11 @@ def test_rc12b_the_same_solids_at_a_changed_size_are_allowed_and_matched(worker)
     out = studio("replacePartFile", doc=before, file="file1", name="boxes-taller.step", text=taller,
                  listed=dict(before=listed, after=relisted))
     after = out["doc"]
-    assert [c for c in after["commands"]] == before["commands"] and after["files"][0]["id"] == "file1"
+    # version 16 section 4.3: the imports, made before version 16, take the solids' names from the new file; nothing else changes
+    names = [s["name"] for s in relisted["solids"]]
+    assert names == ["body3", "body6"]
+    assert after["commands"] == [dict(c, name=n) for c, n in zip(before["commands"], names)] and after["files"][0]["id"] == "file1"
+    assert out["notice"]["filled"] == [{"import": "import2", "keys": ["name"]}, {"import": "import4", "keys": ["name"]}]
     ra = replay(after)
     m = studio("match", before=before, after=after, rb=rb, ra=ra, scope=None)
     # the patch grew to 120 mm² and its centroid rose 1 mm, past the centroid tolerance: changed (section 1.3)
