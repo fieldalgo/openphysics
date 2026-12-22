@@ -31,8 +31,8 @@ Follow-up (added after the structural-alloy stage 2 was accepted, not a register
 three properties enter one galerkin transient heat run together: k(T) as a ThermalConductivityModel over the
 equation's range 298-800 K, and rho c_p as a constant volumetric heat capacity (the density is the 293 K value and
 c_p is taken at one chosen temperature, as the transient solve takes a constant capacity); an initial or prescribed
-temperature outside 298-800 K is refused with galerkin's ValueError, and c_p outside it with physmat's OutOfRange. simcase's transient heat kinds read no library
-material, so the run goes through galerkin directly.
+temperature outside 298-800 K is refused with galerkin's ValueError, and c_p outside it with physmat's OutOfRange.
+simcase's transient heat kinds read no library material, so the run goes through galerkin directly.
 
 S2 errors, measured: h = 1 mm and 0.5 mm, 2D 6.19e-3 and 3.31e-3 K (order 0.90), 3D 7.82e-3 and 7.26e-3 K
 (order 0.11). Post hoc, at 0.25 mm: 2D 8.43e-4 K, 3D 1.73e-3 K (orders 0.5 -> 0.25 mm 1.97 and 2.07); a
@@ -274,7 +274,7 @@ def test_inconel_718_record_runs_in_a_transient_heat_solve():
 
 
 @pytest.mark.parametrize("initial, hot, capacity_at, message", [
-    (290.0, 400.0, 400.0, r"initial_temperature: thermal conductivity model 'all': temperature \[.*290\.0.*\] K "
+    (290.0, 400.0, 400.0, r"initial_temperature: thermal conductivity model 'all': temperature \[290\.0, 400\.0\] K "
                    r"outside \[298\.0, 800\.0\] K"),
     (400.0, 850.0, 400.0, r"prescribed_temperature 850\.0 K at node \d+ lies outside the range \[298\.0, 800\.0\] K "
                    r"of thermal conductivity model 'all'"),
