@@ -1391,6 +1391,9 @@ PIEZO_HARMONIC_DOCUMENT_OUTPUT_ONLY = {"admittance": "S"}
 EXPLICIT_DYNAMICS_MENUS = {"stable_time_step": ("ns", "us", "ms", "s"), "energy_balance_error": ("mJ", "J", "kJ"),
                            "safety_factor": ("1",)}
 EXPLICIT_DYNAMICS_OUTPUT_ONLY = {"linear_momentum": "kg m/s", "angular_momentum": "kg m^2/s", "impulse": "N s"}
+#: the outputs of galerkin's transient Navier-Stokes engines and simcase's transient flow documents: the force a
+#: flow exerts on a boundary with a prescribed velocity, per depth in 2D
+TRANSIENT_FLOW_OUTPUT_ONLY = {"wall_force": "N", "wall_force_per_depth": "N/m"}
 #: galerkin.piezoelectric3d's harmonic loss: the mechanical loss factor (material and api)
 PIEZO_LOSS_MENUS = {"mechanical_loss_factor": ("1",)}
 #: galerkin.topology_optimization3d: the compliance of a solid and its design derivative (output only)
@@ -1577,7 +1580,7 @@ def test_r11_every_menu_equals_the_design_table():
               ELECTROCHEMISTRY_MENUS, ELECTROCHEMISTRY_OUTPUT_ONLY, SHELL_DOCUMENT_MENUS,
               ELECTROCHEMISTRY_DOCUMENT_MENUS, ELECTROCHEMISTRY_DOCUMENT_OUTPUT_ONLY, POROELASTICITY_MENUS,
               POROELASTICITY_OUTPUT_ONLY, FRAME_MENUS, FRAME_OUTPUT_ONLY, NON_NEWTONIAN_MENUS, REACTING_SPECIES_MENUS,
-              EXPLICIT_DYNAMICS_MENUS, EXPLICIT_DYNAMICS_OUTPUT_ONLY, SEMICONDUCTOR_MENUS,
+              EXPLICIT_DYNAMICS_MENUS, EXPLICIT_DYNAMICS_OUTPUT_ONLY, TRANSIENT_FLOW_OUTPUT_ONLY, SEMICONDUCTOR_MENUS,
               FRAME_DOCUMENT_MENUS, FINITE_PLASTICITY_DOCUMENT_MENUS)
     assert set().union(*tables) == set(BASES) and sum(len(t) for t in tables) == len(BASES)
     for base, menu in {**DESIGN_MENUS, **PHASE2_MENUS, **PHASE3_MENUS, **PHASE3_L3_MENUS,
@@ -1615,7 +1618,7 @@ def test_r11_every_menu_equals_the_design_table():
                        **PIEZO_MODES_DOCUMENT_OUTPUT_ONLY, **PIEZO_HARMONIC_DOCUMENT_OUTPUT_ONLY,
                        **TOPOLOGY3D_OUTPUT_ONLY, **TOPOLOGY_MMA_OUTPUT_ONLY, **ELECTROCHEMISTRY_OUTPUT_ONLY,
                        **ELECTROCHEMISTRY_DOCUMENT_OUTPUT_ONLY, **POROELASTICITY_OUTPUT_ONLY, **FRAME_OUTPUT_ONLY,
-                       **EXPLICIT_DYNAMICS_OUTPUT_ONLY}.items():
+                       **EXPLICIT_DYNAMICS_OUTPUT_ONLY, **TRANSIENT_FLOW_OUTPUT_ONLY}.items():
         assert units.menu(base) == (unit,), (base, units.menu(base), unit)
         assert units.quantity(base).places == ("result",) or base in OUTPUT_AND_API, base
 
@@ -2138,7 +2141,11 @@ def test_p2_names_are_legal_with_their_unit_and_places():
     # simcase's mechanics.finite_strain_plasticity3d documents save the plastic metric inverse_plastic_right_cauchy_green
     # (a result): 580 and 761 until then.
     assert units.quantity("inverse_plastic_right_cauchy_green").places == ("result",)
-    assert len(units._ENTRIES) == 581 and len(names) == 762
+    # galerkin's transient Navier-Stokes boundary fields and simcase's transient flow documents add wall_force and
+    # wall_force_per_depth (results): 581 and 762 until then.
+    assert units.quantity("wall_force").places == ("result",) and units.quantity("wall_force").unit == "N"
+    assert units.quantity("wall_force_per_depth").unit == "N/m"
+    assert len(units._ENTRIES) == 583 and len(names) == 764
 
 
 P3_L2_NAMES = {  # name: (canonical unit, places) for every name L2 commit 5 of the galerkin step makes legal

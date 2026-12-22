@@ -67,6 +67,8 @@ prints a supplied example.
 | `mechanics.frame_buckling3d` | Linear buckling load factors of the same frames about the static state of their loads | `frame_column_buckling` | [3D frames](../../docs/packages/simcase/frame3d.md) |
 | `flow.stokes3d` | Steady creeping (Stokes) flow in one `3d` component: prescribed velocities (key order decides shared edges), tractions, a body force; Taylor–Hood P2–P1 tetrahedra, direct solve | `flow_duct_stokes3d` | [3D flow documents](../../docs/packages/simcase/flow3d.md) |
 | `flow.navier_stokes3d` | Steady Navier–Stokes flow on the same documents with `mass_density`: Picard then Newton from the Stokes flow | `flow_duct_navier_stokes3d` | [3D flow documents](../../docs/packages/simcase/flow3d.md) |
+| `flow.transient_navier_stokes2d` | Transient Navier–Stokes flow on the documents of `flow.navier_stokes2d` (planar): a transient study, an initial velocity, boundary values as time tables; BDF2 with Newton steps; per-boundary flow rate and wall force histories | `transient_channel_startup` | [Transient flow documents](../../docs/packages/simcase/transient_flow.md) |
+| `flow.transient_navier_stokes3d` | The same in a `3d` component, on the documents of `flow.navier_stokes3d` | `transient_duct_startup3d` | [Transient flow documents](../../docs/packages/simcase/transient_flow.md) |
 | `electric.steady2d` | Homogeneous rectangle steady conduction | `electric_rectangle` | [JSON/CLI](../../docs/packages/simcase/electric_joule.md) |
 | `joule.steady2d` | Constant-property steady Joule heating | `joule_rectangle` | [JSON/CLI](../../docs/packages/simcase/electric_joule.md) |
 | `joule.temperature2d` | Temperature-dependent steady Joule heating | `joule_temperature` | [JSON/CLI](../../docs/packages/simcase/electric_joule.md) |
