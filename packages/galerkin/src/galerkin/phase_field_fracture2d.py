@@ -1,0 +1,673 @@
+# Copyright 2026 Yongha Kim (FieldAlgo)
+# SPDX-License-Identifier: Apache-2.0
+"""Quasi-static brittle fracture of planar P1 bodies by the phase-field (variational) regularisation.
+
+The crack path is not given in advance: a damage field d (P1, 0 intact, 1 broken) minimises, together with
+the displacement u (P1), the regularised Griffith energy per metre of depth (Bourdin, Francfort and Marigo,
+J. Mech. Phys. Solids 48 (2000) 797):
+
+    E(u, d) = int [ g(d) psi+(eps) + psi-(eps) ] dA + Gc / c_w int [ w(d) / l + l |grad d|^2 ] dA - W(u),
+    g(d) = (1 - d)^2 + k.
+
+AT2: w(d) = d^2, c_w = 2 (damage from the first load). AT1: w(d) = d, c_w = 8/3 (an elastic stage).
+Splits of the strain energy (only psi+ is degraded): "none" (psi+ = psi), "volumetric-deviatoric" (Amor,
+Marigo and Maurini, J. Mech. Phys. Solids 57 (2009) 1209: psi+ = K <tr eps>+^2 / 2 + mu |dev eps|^2, with
+the 3D deviator of the plane-strain state) and "spectral" (Miehe, Welschinger and Hofacker, Int. J. Numer.
+Meth. Eng. 83 (2010) 1273: psi+ = lam <tr eps>+^2 / 2 + mu sum <eps_i>+^2 over the principal strains).
+The splits are offered in plane strain only; plane stress takes "none".
+
+Irreversibility: the bound d_n >= d_(n-1) at every node (and d <= 1). Each damage subproblem at fixed u is
+then a bound-constrained convex quadratic program, solved exactly by a primal-dual active set method
+(Hintermueller, Ito and Kunisch, SIAM J. Optim. 13 (2002) 865) and checked by its KKT residual. The
+alternate minimisation therefore decreases E at every half-step; the history-field variant is not offered.
+
+Per load factor: alternate minimisation (u at fixed d by Newton's method on the convex, piecewise quadratic
+energy; d at fixed u by the QP) until the largest damage change is at most damage_tolerance and the
+energy decrease of the iteration is at most energy_tolerance of the energy scale.
+See docs/packages/galerkin/phase_field_fracture2d.md.
+"""
+from __future__ import annotations
+
+import warnings
+from collections.abc import Mapping
+from dataclasses import dataclass
+from types import MappingProxyType
+
+import numpy as np
+import scipy.sparse as sp
+import scipy.sparse.linalg as spla
+
+from ._mechanics_kernels import PLANES, constitutive as _constitutive, lame as _lame
+from ._public import ResultSurface, refuse_tagged_text, refuse_text
+from .core.checks import contains_live, one_of
+from .core.triangles import vector_strain
+from .mesh import Mesh
+
+__all__ = ["MODELS", "SPLITS", "RESOLUTION_LIMIT", "KKT_TOLERANCE", "PhaseFieldFracture2DResult",
+           "PhaseFieldConvergenceError", "PhaseFieldResolutionWarning", "solve_phase_field_fracture_2d"]
+
+MODELS = ("AT1", "AT2")
+SPLITS = ("none", "volumetric-deviatoric", "spectral")
+#: largest longest-edge / length-scale ratio that resolves the damage band
+RESOLUTION_LIMIT = 0.5
+#: KKT residual (in units of damage) the damage subproblem must reach
+KKT_TOLERANCE = 1e-10
+#: active-set sweeps of one damage subproblem
+ACTIVE_SET_SWEEPS = 100
+#: sweeps from the previous damage before the interior-point start
+QUICK_SWEEPS = 8
+#: Newton iterations of one displacement subproblem
+NEWTON_LIMIT = 50
+#: relative energy increase between staggered half-steps that is an internal error
+ENERGY_INCREASE = 1e-12
+_C_W = {"AT1": 8.0 / 3.0, "AT2": 2.0}
+_EPS = np.finfo(float).eps
+
+
+class PhaseFieldConvergenceError(RuntimeError):
+    """A load step did not converge: staggered iteration limit, an active-set cycle or a KKT residual.
+
+    load_factor, displacement (N, 2) and damage (N,) are those of the last converged step (the unloaded state
+    if none); step_index is the failing step; iterate_damage (N,) is the damage of the last iterate.
+    """
+
+    def __init__(self, message, *, step_index, load_factor, displacement, damage, iterate_damage):
+        super().__init__(message)
+        self.step_index = step_index
+        self.load_factor = load_factor
+        self.displacement = displacement
+        self.damage = damage
+        self.iterate_damage = iterate_damage
+
+
+class PhaseFieldResolutionWarning(UserWarning):
+    """A damaged element (d >= 0.5 at a node) is longer than RESOLUTION_LIMIT times the length scale."""
+
+
+@dataclass(frozen=True)
+class PhaseFieldFracture2DResult(ResultSurface):
+    """Load steps of ``solve_phase_field_fracture_2d`` (K steps, N nodes, T triangles; per metre of depth).
+
+    displacement (N, 2) and damage (N,): the last step; stress (T, 2, 2): its degraded in-plane stress
+    g(d) sigma+ + sigma- (g from the element's mean of (1 - d)^2). load_factor (K,); displacement_history
+    (K, N, 2); damage_history (K, N); reaction_force_per_depth_history (K, N, 2), zero off the prescribed
+    components. strain_energy_per_depth, fracture_energy_per_depth and external_work_per_depth (K,) in J/m
+    (the work by the trapezoidal rule along the path from the unloaded state). staggered_iterations (K,).
+    resolution (K,): the largest longest-edge / length_scale among triangles with d >= 0.5 at a node (0 if
+    none).
+    """
+    UNITS = MappingProxyType({
+        "displacement": "m", "damage": "1", "stress": "Pa", "load_factor": "1", "displacement_history": "m",
+        "damage_history": "1", "reaction_force_per_depth_history": "N/m", "strain_energy_per_depth": "J/m",
+        "fracture_energy_per_depth": "J/m", "external_work_per_depth": "J/m", "staggered_iterations": "1",
+        "resolution": "1"})
+    BASIS = "planar"
+    PER_DEPTH_KIND = "forces and energies"
+
+    displacement: np.ndarray
+    damage: np.ndarray
+    stress: np.ndarray
+    load_factor: np.ndarray
+    displacement_history: np.ndarray
+    damage_history: np.ndarray
+    reaction_force_per_depth_history: np.ndarray
+    strain_energy_per_depth: np.ndarray
+    fracture_energy_per_depth: np.ndarray
+    external_work_per_depth: np.ndarray
+    staggered_iterations: np.ndarray
+    resolution: np.ndarray
+    plane: str
+    model: str
+    split: str
+
+
+# ----------------------------------------------------------------------------- energy densities
+
+_VOL = np.array([[1.0, 1.0, 0.0], [1.0, 1.0, 0.0], [0.0, 0.0, 0.0]])
+_UNIT_TENSORS = np.array([[[1.0, 0.0], [0.0, 0.0]], [[0.0, 0.0], [0.0, 1.0]], [[0.0, 0.5], [0.5, 0.0]]])
+
+
+def _voigt_stress(tensor):
+    return np.stack([tensor[..., 0, 0], tensor[..., 1, 1], tensor[..., 0, 1]], axis=-1)
+
+
+def _tensor(strain):
+    t = np.empty(strain.shape[:-1] + (2, 2))
+    t[..., 0, 0], t[..., 1, 1] = strain[..., 0], strain[..., 1]
+    t[..., 0, 1] = t[..., 1, 0] = strain[..., 2] / 2
+    return t
+
+
+def _positive_part(strain):
+    """Positive part eps+ (T, 2, 2) of the in-plane strain and its derivative (T, 3, 3) in Voigt form
+    (rows xx, yy, xy of d eps+, columns d exx, d eyy, d gamma_xy)."""
+    eps = _tensor(strain)
+    m = (strain[:, 0] + strain[:, 1]) / 2
+    r = np.hypot((strain[:, 0] - strain[:, 1]) / 2, strain[:, 2] / 2)
+    e1, e2 = m + r, m - r
+    plus = np.zeros_like(eps)
+    deriv = np.zeros((len(strain), 3, 3))
+    both_pos = e2 >= 0
+    plus[both_pos] = eps[both_pos]
+    deriv[both_pos] = np.diag([1.0, 1.0, 0.5])
+    mixed = (e1 > 0) & (e2 < 0)
+    if np.any(mixed):
+        em, e1m, e2m, rm = eps[mixed], e1[mixed], e2[mixed], r[mixed]
+        p1 = (em - e2m[:, None, None] * np.eye(2)) / (2 * rm)[:, None, None]
+        p2 = np.eye(2) - p1
+        plus[mixed] = e1m[:, None, None] * p1
+        ratio = e1m / (2 * rm)
+        for j in range(3):
+            de = _UNIT_TENSORS[j]
+            d_plus = (np.einsum("tij,jk,tkl->til", p1, de, p1)
+                      + ratio[:, None, None] * (np.einsum("tij,jk,tkl->til", p1, de, p2)
+                                                + np.einsum("tij,jk,tkl->til", p2, de, p1)))
+            deriv[mixed, :, j] = _voigt_stress(d_plus)
+    return plus, deriv
+
+
+def energy_density(strain, *, youngs_modulus, poisson_ratio, plane, split, tangent=True):
+    """psi+ (T,), psi- (T,), sigma+ and sigma- (T, 3) [xx, yy, xy] and, with tangent, C+ and C- (T, 3, 3) of
+    engineering strains (T, 3) [exx, eyy, gamma_xy]; plane-strain splits use the 3D energy of the state."""
+    strain = np.asarray(strain, dtype=float)
+    n = len(strain)
+    lam, mu = _lame(youngs_modulus, poisson_ratio, plane)
+    if split == "none":
+        d = _constitutive(np, np.float64(youngs_modulus), np.float64(poisson_ratio), plane)
+        sig = strain @ d.T
+        psi = 0.5 * np.einsum("ti,ti->t", sig, strain)
+        out = [psi, np.zeros(n), sig, np.zeros_like(sig)]
+        if tangent:
+            out += [np.broadcast_to(d, (n, 3, 3)).copy(), np.zeros((n, 3, 3))]
+        return tuple(out)
+    tr = strain[:, 0] + strain[:, 1]
+    tp, tm = np.maximum(tr, 0.0), np.minimum(tr, 0.0)
+    hp = (tr > 0).astype(float)
+    if split == "volumetric-deviatoric":
+        k = lam + 2 * mu / 3
+        dxx, dyy, dzz, exy = strain[:, 0] - tr / 3, strain[:, 1] - tr / 3, -tr / 3, strain[:, 2] / 2
+        dev2 = dxx ** 2 + dyy ** 2 + dzz ** 2 + 2 * exy ** 2
+        psi_p = k / 2 * tp ** 2 + mu * dev2
+        psi_m = k / 2 * tm ** 2
+        sig_p = k * tp[:, None] * np.array([1.0, 1.0, 0.0]) + 2 * mu * np.column_stack([dxx, dyy, exy])
+        sig_m = k * tm[:, None] * np.array([1.0, 1.0, 0.0])
+        out = [psi_p, psi_m, sig_p, sig_m]
+        if tangent:
+            cdev = 2 * mu * np.array([[2 / 3, -1 / 3, 0.0], [-1 / 3, 2 / 3, 0.0], [0.0, 0.0, 0.5]])
+            out += [k * hp[:, None, None] * _VOL + cdev, k * (1 - hp)[:, None, None] * _VOL]
+        return tuple(out)
+    # spectral
+    plus, deriv = _positive_part(strain)
+    eps = _tensor(strain)
+    minus = eps - plus
+    psi_p = lam / 2 * tp ** 2 + mu * np.einsum("tij,tij->t", plus, plus)
+    psi_m = lam / 2 * tm ** 2 + mu * np.einsum("tij,tij->t", minus, minus)
+    sig_p = lam * tp[:, None] * np.array([1.0, 1.0, 0.0]) + 2 * mu * _voigt_stress(plus)
+    sig_m = lam * tm[:, None] * np.array([1.0, 1.0, 0.0]) + 2 * mu * _voigt_stress(minus)
+    out = [psi_p, psi_m, sig_p, sig_m]
+    if tangent:
+        full = 2 * mu * np.diag([1.0, 1.0, 0.5])
+        out += [lam * hp[:, None, None] * _VOL + 2 * mu * deriv,
+                lam * (1 - hp)[:, None, None] * _VOL + full - 2 * mu * deriv]
+    return tuple(out)
+
+
+# ----------------------------------------------------------------------------- inputs
+
+def _positive_scalar(name, value, *, upper=None, allow_zero=False):
+    refuse_text(name, value)
+    if contains_live(value):
+        raise TypeError(f"{name}: phase_field_fracture2d takes NumPy numbers only (JAX/PyTorch values are not supported)")
+    if isinstance(value, bool) or not isinstance(value, (int, float, np.integer, np.floating)):
+        raise ValueError(f"{name}: a real scalar")
+    v = float(value)
+    if not np.isfinite(v) or v < 0 or (v == 0 and not allow_zero) or (upper is not None and v > upper):
+        bound = f" and at most {upper:g}" if upper is not None else ""
+        raise ValueError(f"{name}: a finite number {'>= 0' if allow_zero else '> 0'}{bound}, got {value!r}")
+    return v
+
+
+def _nodes_of(target, mesh, name):
+    if isinstance(target, str):
+        if target not in mesh.boundary_edges:
+            raise ValueError(f"{name}: unknown boundary edge tag {target!r}")
+        return np.unique(np.asarray(mesh.boundary_edges[target], dtype=int))
+    if isinstance(target, (int, np.integer)) and not isinstance(target, bool) and 0 <= target < len(mesh.nodes):
+        return np.array([int(target)])
+    raise ValueError(f"{name}: node index out of range or not an integer: {target!r}")
+
+
+def _dirichlet(prescribed_displacement, mesh):
+    refuse_tagged_text("prescribed_displacement", prescribed_displacement)
+    if not isinstance(prescribed_displacement, Mapping) or not prescribed_displacement:
+        raise ValueError("prescribed_displacement: a nonempty mapping of (node or boundary_edges tag, component) to m")
+    values = {}
+    for key, value in prescribed_displacement.items():
+        if not (isinstance(key, tuple) and len(key) == 2) or isinstance(key[1], bool) or key[1] not in (0, 1):
+            raise ValueError("prescribed_displacement: keys are (node or boundary_edges tag, component 0 or 1)")
+        if contains_live(value):
+            raise TypeError("prescribed_displacement: NumPy numbers only (JAX/PyTorch values are not supported)")
+        if isinstance(value, bool) or not isinstance(value, (int, float, np.integer, np.floating)) \
+                or not np.isfinite(value):
+            raise ValueError(f"prescribed_displacement[{key!r}]: a finite number in m")
+        for node in _nodes_of(key[0], mesh, "prescribed_displacement"):
+            dof = 2 * int(node) + key[1]
+            if dof in values and values[dof] != float(value):
+                raise ValueError(f"prescribed_displacement: node {node} component {key[1]} is given two values")
+            values[dof] = float(value)
+    dofs = np.array(sorted(values), dtype=int)
+    return dofs, np.array([values[d] for d in dofs])
+
+
+def _traction_load(traction, mesh):
+    load = np.zeros(2 * len(mesh.nodes))
+    if traction is None:
+        return load
+    refuse_tagged_text("traction", traction)
+    if not isinstance(traction, Mapping):
+        raise ValueError("traction: a mapping of boundary_edges tags to (2,) vectors in Pa")
+    for tag, vector in traction.items():
+        if contains_live(vector):
+            raise TypeError("traction: NumPy numbers only (JAX/PyTorch values are not supported)")
+        if not isinstance(tag, str) or tag not in mesh.boundary_edges:
+            raise ValueError(f"traction: unknown boundary edge tag {tag!r}")
+        v = np.asarray(vector, dtype=float)
+        if v.shape != (2,) or not np.all(np.isfinite(v)):
+            raise ValueError(f"traction[{tag!r}]: a finite (2,) vector in Pa")
+        edges = np.asarray(mesh.boundary_edges[tag], dtype=int).reshape(-1, 2)
+        length = np.linalg.norm(mesh.nodes[edges[:, 1]] - mesh.nodes[edges[:, 0]], axis=1)
+        for c in (0, 1):
+            np.add.at(load, 2 * edges[:, 0] + c, v[c] * length / 2)
+            np.add.at(load, 2 * edges[:, 1] + c, v[c] * length / 2)
+    return load
+
+
+def _damage_field(name, value, mesh, *, per_node):
+    if value is None:
+        return None
+    refuse_tagged_text(name, value) if not per_node else refuse_text(name, value)
+    if contains_live(value):
+        raise TypeError(f"{name}: NumPy numbers only (JAX/PyTorch values are not supported)")
+    if per_node:
+        d = np.asarray(value, dtype=float)
+        if d.shape != (len(mesh.nodes),) or not np.all(np.isfinite(d)) or np.any(d < 0) or np.any(d > 1):
+            raise ValueError(f"{name}: (N,) finite values in [0, 1]")
+        return d
+    if not isinstance(value, Mapping):
+        raise ValueError(f"{name}: a mapping of nodes or boundary_edges tags to damage values in [0, 1]")
+    fixed = {}
+    for key, v in value.items():
+        if isinstance(v, bool) or not isinstance(v, (int, float, np.integer, np.floating)) or not np.isfinite(v) \
+                or not 0 <= v <= 1:
+            raise ValueError(f"{name}[{key!r}]: a damage value in [0, 1]")
+        for node in _nodes_of(key, mesh, name):
+            if int(node) in fixed and fixed[int(node)] != float(v):
+                raise ValueError(f"{name}: node {node} is given two damage values")
+            fixed[int(node)] = float(v)
+    return fixed
+
+
+def _load_factors(value):
+    refuse_text("load_factors", value)
+    if contains_live(value):
+        raise TypeError("load_factors: NumPy numbers only (JAX/PyTorch values are not supported)")
+    s = np.asarray(value, dtype=float)
+    if s.ndim != 1 or not len(s) or not np.all(np.isfinite(s)):
+        raise ValueError("load_factors: a nonempty sequence of finite load factors")
+    return s
+
+
+# ----------------------------------------------------------------------------- the solver
+
+class _Body:
+    def __init__(self, mesh, e, nu, plane, split, gc, ell, model, k):
+        self.p, self.t = mesh.nodes, mesh.triangles
+        q = self.p[self.t]
+        self.area = 0.5 * ((q[:, 1, 0] - q[:, 0, 0]) * (q[:, 2, 1] - q[:, 0, 1])
+                           - (q[:, 2, 0] - q[:, 0, 0]) * (q[:, 1, 1] - q[:, 0, 1]))
+        if np.any(~np.isfinite(self.area)) or np.any(self.area <= 0):
+            raise ValueError("mesh: every triangle must have a positive area")
+        self.b, self.dofs = vector_strain(self.p, self.t)
+        self.bt = np.ascontiguousarray(np.swapaxes(self.b, 1, 2))
+        self._k0 = None
+        self.size = 2 * len(self.p)
+        self.material = dict(youngs_modulus=e, poisson_ratio=nu, plane=plane, split=split)
+        self.gc, self.ell, self.model, self.k = gc, ell, model, k
+        self.cw = _C_W[model]
+        edges = np.stack([q[:, 1] - q[:, 0], q[:, 2] - q[:, 1], q[:, 0] - q[:, 2]], axis=1)
+        self.h = np.linalg.norm(edges, axis=2).max(axis=1)
+        # scalar P1 matrices
+        inv = np.linalg.inv(q[:, 1:] - q[:, :1])
+        grad = np.stack([-inv.sum(axis=2), inv[:, :, 0], inv[:, :, 1]], axis=1)       # (T, 3, 2)
+        rows = np.repeat(self.t, 3, axis=1).ravel()
+        cols = np.tile(self.t, (1, 3)).ravel()
+        self.rows, self.cols = rows, cols
+        lap = np.einsum("t,tid,tjd->tij", self.area, grad, grad)
+        self.laplacian = sp.csr_matrix((lap.ravel(), (rows, cols)), shape=(len(self.p),) * 2)
+        self.mass_hat = (np.ones((3, 3)) + np.eye(3)) / 12.0                           # M_e / area
+        mass = self.area[:, None, None] * self.mass_hat
+        self.mass = sp.csr_matrix((mass.ravel(), (rows, cols)), shape=(len(self.p),) * 2)
+        self.lumped = np.asarray(self.mass.sum(axis=1)).ravel()
+        n = len(self.t)
+        self.urows = np.repeat(self.dofs, 6, axis=1).ravel()
+        self.ucols = np.tile(self.dofs, (1, 6)).ravel()
+        self._n = n
+
+    def strain(self, u):
+        return np.einsum("tij,tj->ti", self.b, u[self.dofs])
+
+    def degradation(self, d):
+        a = 1.0 - d[self.t]
+        return (np.sum(a * a, axis=1) + a.sum(axis=1) ** 2) / 12.0 + self.k
+
+    def fracture_energy(self, d):
+        grad_term = self.ell * float(d @ (self.laplacian @ d))
+        if self.model == "AT2":
+            local = float(d @ (self.mass @ d)) / self.ell
+        else:
+            local = float(self.lumped @ d) / self.ell
+        return self.gc / self.cw * (local + grad_term)
+
+    def elastic(self, u, d, *, tangent):
+        out = energy_density(self.strain(u), **self.material, tangent=tangent)
+        psi_p, psi_m, sig_p, sig_m = out[:4]
+        g = self.degradation(d)
+        energy = float(self.area @ (g * psi_p + psi_m))
+        sig = g[:, None] * sig_p + sig_m
+        force = np.zeros(self.size)
+        np.add.at(force, self.dofs, self.area[:, None] * np.matmul(sig[:, None, :], self.b)[:, 0, :])
+        result = dict(energy=energy, force=force, psi_p=psi_p, psi_m=psi_m, stress=sig, scale=np.zeros(self.size))
+        bounds = (np.abs(sig_p) + np.abs(sig_m))[:, None, :]
+        np.add.at(result["scale"], self.dofs, self.area[:, None] * np.abs(np.matmul(bounds, self.b)[:, 0, :]))
+        if tangent:
+            if self.material["split"] == "none":
+                if self._k0 is None:
+                    self._k0 = (self.area[:, None, None] * np.matmul(self.bt, np.matmul(out[4], self.b))).reshape(len(g), -1)
+                data = g[:, None] * self._k0
+            else:
+                c = g[:, None, None] * out[4] + out[5]
+                data = (self.area[:, None, None] * np.matmul(self.bt, np.matmul(c, self.b))).reshape(len(g), -1)
+            result["matrix"] = sp.csr_matrix((data.ravel(), (self.urows, self.ucols)), shape=(self.size,) * 2)
+        return result
+
+    def total(self, u, d, s, load):
+        return self.elastic(u, d, tangent=False)["energy"] + self.fracture_energy(d) - s * float(load @ u)
+
+
+def _spd_solve(matrix, rhs):
+    """Solve a sparse symmetric positive-definite system by LU with a symmetric fill-reducing ordering."""
+    return spla.splu(sp.csc_matrix(matrix), permc_spec="MMD_AT_PLUS_A").solve(rhs)
+
+
+def _solve_u(body, u, d, s, load, fixed, values, rtol):
+    """Minimise E over u at fixed d (Newton with energy backtracking); u holds the prescribed values."""
+    free = np.setdiff1d(np.arange(body.size), fixed)
+    u = u.copy()
+    u[fixed] = s * values
+    state = body.elastic(u, d, tangent=False)
+    for _ in range(NEWTON_LIMIT):
+        residual = state["force"] - s * load
+        norm = np.linalg.norm(residual[free])
+        scale = max(np.linalg.norm(state["force"]), np.linalg.norm(s * load))
+        floor = 16 * _EPS * max(np.linalg.norm(state["scale"]), scale)
+        if norm <= rtol * scale or norm <= floor:
+            return u, state
+        k = body.elastic(u, d, tangent=True)["matrix"][free][:, free]
+        step = _spd_solve(k, -residual[free])
+        energy = state["energy"] - s * float(load @ u)
+        alpha = 1.0
+        while True:
+            trial = u.copy()
+            trial[free] += alpha * step
+            trial_state = body.elastic(trial, d, tangent=False)
+            trial_energy = trial_state["energy"] - s * float(load @ trial)
+            if trial_energy <= energy + 1e-14 * max(abs(energy), 1e-300) or alpha < 2 ** -30:
+                break
+            alpha /= 2
+        u, state = trial, trial_state
+    raise _Failure(f"the displacement subproblem did not converge in {NEWTON_LIMIT} Newton iterations")
+
+
+class _Failure(Exception):
+    pass
+
+
+def _active_set(a, b, diag, d, lower, upper, pinned, budget):
+    """Primal-dual active-set sweeps; (settled, d, sweeps used). A repeated active set is a cycle (_Failure)."""
+    seen, previous = set(), None
+    for sweep in range(1, budget + 1):
+        g = a @ d - b
+        trial = d - g / diag
+        at_lower = ~pinned & (trial < lower)
+        at_upper = ~pinned & (trial > upper)
+        key = (at_lower.tobytes(), at_upper.tobytes())
+        if key == previous:
+            return True, d, sweep
+        if key in seen:
+            raise _Failure("the damage active set cycles")
+        seen.add(key)
+        previous = key
+        d = d.copy()
+        d[at_lower] = lower[at_lower]
+        d[at_upper] = upper[at_upper]
+        inactive = ~(pinned | at_lower | at_upper)
+        if np.any(inactive):
+            idx = np.flatnonzero(inactive)
+            rhs = b[idx] - a[idx] @ np.where(inactive, 0.0, d)
+            d[idx] = _spd_solve(a[idx][:, idx], rhs)
+    return False, d, budget
+
+
+def _interior_point(a, b, d, pinned, loose, lo, up, iterations=60):
+    """Approximate minimiser on the loose nodes of 1/2 x^T A x - c^T x, lo <= x <= up (primal-dual path
+    following); only its active set is used, so it stops at a duality measure of 1e-8 of the diagonal."""
+    a_ll = a[loose][:, loose].tocsr()
+    c = b[loose] - a[loose] @ np.where(pinned, d, 0.0)
+    width = up - lo
+    x = lo + 0.5 * width
+    scale = float(np.mean(a_ll.diagonal()))
+    z1 = np.full(len(x), scale)
+    z2 = np.full(len(x), scale)
+    for _ in range(iterations):
+        s1, s2 = x - lo, up - x
+        mu = float((s1 @ z1 + s2 @ z2) / (2 * len(x)))
+        r = a_ll @ x - c - z1 + z2
+        if mu <= 1e-8 * scale and np.abs(r).max() <= 1e-8 * scale:
+            break
+        target = 0.1 * mu
+        matrix = a_ll + sp.diags(z1 / s1 + z2 / s2)
+        dx = _spd_solve(matrix, -r + (target / s1 - z1) - (target / s2 - z2))
+        dz1 = (target - s1 * z1 - z1 * dx) / s1
+        dz2 = (target - s2 * z2 + z2 * dx) / s2
+        step = 1.0
+        for v, dv in ((s1, dx), (s2, -dx), (z1, dz1), (z2, dz2)):
+            neg = dv < 0
+            if np.any(neg):
+                step = min(step, 0.99 * float(np.min(-v[neg] / dv[neg])))
+        x, z1, z2 = x + step * dx, z1 + step * dz1, z2 + step * dz2
+    return x
+
+
+def _solve_d(body, psi_p, d_start, lower, fixed_nodes, fixed_values):
+    """Minimise E over d at fixed u subject to lower <= d <= 1 and the prescribed damages (exact QP)."""
+    weights = body.area[:, None, None] * body.mass_hat * psi_p[:, None, None]
+    m_psi = sp.csr_matrix((weights.ravel(), (body.rows, body.cols)), shape=body.mass.shape)
+    a = 2 * m_psi + (2 * body.gc * body.ell / body.cw) * body.laplacian
+    b = 2 * (m_psi @ np.ones(len(body.p)))
+    if body.model == "AT2":
+        a = a + (2 * body.gc / (body.cw * body.ell)) * body.mass
+    else:
+        b = b - body.gc / (body.cw * body.ell) * body.lumped
+    a = a.tocsr()
+    diag = a.diagonal()
+    n = len(body.p)
+    upper = np.ones(n)
+    held = np.zeros(n, dtype=bool)
+    held[fixed_nodes] = True
+    lower = lower.copy()
+    lower[fixed_nodes] = fixed_values
+    upper[fixed_nodes] = fixed_values
+    pinned = held | (lower >= upper)
+    d = np.clip(d_start, lower, upper)
+    d[pinned] = upper[pinned]
+    # The active-set test frees a node at a bound only when its neighbours pull it, so from a poor start the
+    # free set grows by one node layer per sweep. When a few sweeps from the previous damage do not settle,
+    # interior-point iterations find the active set of the whole field and the sweeps restart from there.
+    loose = np.flatnonzero(~pinned)
+    d0 = d.copy()
+    sweeps = 0
+    for restart in (False, True):
+        if restart:
+            d = d0.copy()
+            d[loose] = _interior_point(a, b, d0, pinned, loose, lower[loose], upper[loose])
+        budget = QUICK_SWEEPS if not restart else ACTIVE_SET_SWEEPS - sweeps
+        settled, d, used = _active_set(a, b, diag, d, lower, upper, pinned, budget)
+        sweeps += used
+        if settled:
+            break
+    else:
+        raise _Failure(f"the damage active set did not settle in {ACTIVE_SET_SWEEPS} sweeps")
+    g = a @ d - b
+    free = ~pinned
+    kkt = np.abs(np.minimum(d - lower, np.maximum(d - upper, g / diag)))[free]
+    residual = float(kkt.max()) if kkt.size else 0.0
+    if residual > KKT_TOLERANCE:
+        raise _Failure(f"the damage subproblem's KKT residual {residual:.3g} exceeds {KKT_TOLERANCE:g}")
+    return d
+
+
+def solve_phase_field_fracture_2d(mesh, *, youngs_modulus, poisson_ratio, plane, critical_energy_release_rate,
+                                  length_scale, prescribed_displacement, load_factors, model="AT2", split="none",
+                                  traction=None, prescribed_damage=None, initial_damage=None,
+                                  residual_stiffness=1e-6, damage_tolerance=1e-4, energy_tolerance=1e-8,
+                                  staggered_iteration_limit=2000, relative_tolerance=1e-10):
+    """Quasi-static phase-field brittle fracture along load factors; returns ``PhaseFieldFracture2DResult``.
+
+    mesh: a ``galerkin.mesh.Mesh`` (P1). youngs_modulus (Pa, > 0), poisson_ratio (-1 < nu < 0.5) and
+    plane ("strain" or "stress") give the elasticity. critical_energy_release_rate Gc (N/m, > 0),
+    length_scale l (m, > 0), model "AT1" or "AT2", split "none", "volumetric-deviatoric" or "spectral" (the
+    last two in plane strain only). residual_stiffness k in [0, 1e-2]. prescribed_displacement
+    {(node or boundary_edges tag, component): m} and traction {tag: (2,) Pa} are multiplied by each load
+    factor (any finite sequence: loading, unloading). prescribed_damage {node or tag: value in [0, 1]} is held
+    from the start (e.g. an initial crack); initial_damage (N,) values in [0, 1] start the damage, which then
+    only grows (d_n >= d_(n-1), d <= 1). The mesh is refused when no triangle has a longest edge of at most
+    RESOLUTION_LIMIT * l; a step that leaves a damaged triangle (d >= 0.5 at a node) longer than that warns
+    (PhaseFieldResolutionWarning). The staggered loop of a step stops when the largest damage change is at
+    most damage_tolerance and the energy decrease of the iteration is at most energy_tolerance times the
+    energy scale; staggered_iteration_limit iterations, an active-set cycle or a KKT residual above
+    KKT_TOLERANCE raise PhaseFieldConvergenceError. relative_tolerance is the displacement Newton test.
+    """
+    if not isinstance(mesh, Mesh):
+        raise TypeError("solve_phase_field_fracture_2d takes a 2D galerkin.mesh.Mesh")
+    e = _positive_scalar("youngs_modulus", youngs_modulus)
+    refuse_text("poisson_ratio", poisson_ratio)
+    if contains_live(poisson_ratio):
+        raise TypeError("poisson_ratio: NumPy numbers only (JAX/PyTorch values are not supported)")
+    if isinstance(poisson_ratio, bool) or not isinstance(poisson_ratio, (int, float, np.integer, np.floating)) \
+            or not -1 < float(poisson_ratio) < 0.5:
+        raise ValueError("poisson_ratio: a real scalar with -1 < nu < 0.5")
+    nu = float(poisson_ratio)
+    one_of(plane, PLANES, "plane")
+    one_of(model, MODELS, "model")
+    one_of(split, SPLITS, "split")
+    if plane == "stress" and split != "none":
+        raise ValueError("split: plane stress takes split='none' only (the out-of-plane strain of a split "
+                         "plane-stress state is an unknown of the split itself)")
+    gc = _positive_scalar("critical_energy_release_rate", critical_energy_release_rate)
+    ell = _positive_scalar("length_scale", length_scale)
+    k = _positive_scalar("residual_stiffness", residual_stiffness, upper=1e-2, allow_zero=True)
+    dtol = _positive_scalar("damage_tolerance", damage_tolerance)
+    etol = _positive_scalar("energy_tolerance", energy_tolerance)
+    rtol = _positive_scalar("relative_tolerance", relative_tolerance)
+    refuse_text("staggered_iteration_limit", staggered_iteration_limit)
+    if isinstance(staggered_iteration_limit, bool) or not isinstance(staggered_iteration_limit, (int, np.integer)) \
+            or staggered_iteration_limit < 1:
+        raise ValueError("staggered_iteration_limit: a positive integer")
+    factors = _load_factors(load_factors)
+    fixed, values = _dirichlet(prescribed_displacement, mesh)
+    load = _traction_load(traction, mesh)
+    held = _damage_field("prescribed_damage", prescribed_damage, mesh, per_node=False) or {}
+    start = _damage_field("initial_damage", initial_damage, mesh, per_node=True)
+    body = _Body(mesh, e, nu, plane, split, gc, ell, model, k)
+    if body.h.min() > RESOLUTION_LIMIT * ell:
+        raise ValueError(f"mesh: too coarse for length_scale {ell:g} m: the shortest longest-edge is "
+                         f"{body.h.min() / ell:.3g} l, and the damage band needs triangles of at most "
+                         f"{RESOLUTION_LIMIT:g} l")
+    nodes = len(mesh.nodes)
+    held_nodes = np.array(sorted(held), dtype=int)
+    held_values = np.array([held[i] for i in held_nodes])
+    d = np.zeros(nodes) if start is None else start.copy()
+    d[held_nodes] = held_values
+    u = np.zeros(body.size)
+    work, prev_ext = 0.0, np.zeros(body.size)
+    fixed_mask = np.zeros(body.size, dtype=bool)
+    fixed_mask[fixed] = True
+    history = {name: [] for name in ("s", "u", "d", "r", "el", "fr", "w", "it", "res")}
+    s_done = 0.0
+    for step, s in enumerate(factors):
+        lower = d.copy()
+        u_k, d_k = u, d
+        e_prev = None
+        converged = False
+        try:
+            for it in range(1, int(staggered_iteration_limit) + 1):
+                u_k, state = _solve_u(body, u_k, d_k, s, load, fixed, values, rtol)
+                work_term = s * float(load @ u_k)
+                e_u = state["energy"] + body.fracture_energy(d_k) - work_term
+                scale = max(abs(e_u), 1e-300)
+                if e_prev is not None and e_u > e_prev + ENERGY_INCREASE * scale:
+                    raise _Failure(f"the energy rose in the displacement half-step ({e_prev!r} to {e_u!r})")
+                d_new = _solve_d(body, state["psi_p"], d_k, lower, held_nodes, held_values)
+                e_d = (float(body.area @ (body.degradation(d_new) * state["psi_p"] + state["psi_m"]))
+                       + body.fracture_energy(d_new) - work_term)
+                if e_d > e_u + ENERGY_INCREASE * scale:
+                    raise _Failure(f"the energy rose in the damage half-step ({e_u!r} to {e_d!r})")
+                change = float(np.abs(d_new - d_k).max()) if nodes else 0.0
+                decrease = (e_prev if e_prev is not None else e_u) - e_d
+                d_k = d_new
+                e_prev = e_d
+                if change <= dtol and decrease <= etol * max(abs(e_d), 1e-300):
+                    converged = True
+                    break
+        except _Failure as exc:
+            raise PhaseFieldConvergenceError(
+                f"load step {step} (factor {s:g}): {exc}", step_index=step, load_factor=s_done,
+                displacement=u.reshape(-1, 2).copy(), damage=d.copy(), iterate_damage=d_k.copy()) from None
+        if not converged:
+            raise PhaseFieldConvergenceError(
+                f"load step {step} (factor {s:g}): no convergence in {staggered_iteration_limit} staggered "
+                f"iterations (last damage change {change:.3g})", step_index=step, load_factor=s_done,
+                displacement=u.reshape(-1, 2).copy(), damage=d.copy(), iterate_damage=d_k.copy())
+        # the converged displacement for the final damage
+        u_k, state = _solve_u(body, u_k, d_k, s, load, fixed, values, rtol)
+        u, d, s_done = u_k, d_k, float(s)
+        reaction = np.where(fixed_mask, state["force"] - s * load, 0.0)
+        external = np.where(fixed_mask, state["force"], s * load)
+        work += 0.5 * float((external + prev_ext) @ (u - (history["u"][-1].ravel() if history["u"] else 0.0)))
+        prev_ext = external
+        damaged = (d[body.t] >= 0.5).any(axis=1)
+        resolution = float((body.h[damaged] / ell).max()) if damaged.any() else 0.0
+        if resolution > RESOLUTION_LIMIT:
+            coarse = int(np.count_nonzero(damaged & (body.h > RESOLUTION_LIMIT * ell)))
+            warnings.warn(f"load factor {s:g}: {coarse} damaged triangle(s) longer than {RESOLUTION_LIMIT:g} "
+                          f"length_scale (largest {resolution:.3g} l); refine the mesh where the crack runs",
+                          PhaseFieldResolutionWarning, stacklevel=2)
+        history["s"].append(float(s))
+        history["u"].append(u.reshape(-1, 2).copy())
+        history["d"].append(d.copy())
+        history["r"].append(reaction.reshape(-1, 2))
+        history["el"].append(state["energy"])
+        history["fr"].append(body.fracture_energy(d))
+        history["w"].append(work)
+        history["it"].append(it)
+        history["res"].append(resolution)
+    stress = np.zeros((len(mesh.triangles), 2, 2))
+    stress[:, 0, 0], stress[:, 1, 1] = state["stress"][:, 0], state["stress"][:, 1]
+    stress[:, 0, 1] = stress[:, 1, 0] = state["stress"][:, 2]
+    return PhaseFieldFracture2DResult(
+        displacement=u.reshape(-1, 2), damage=d, stress=stress, load_factor=np.array(history["s"]),
+        displacement_history=np.array(history["u"]), damage_history=np.array(history["d"]),
+        reaction_force_per_depth_history=np.array(history["r"]),
+        strain_energy_per_depth=np.array(history["el"]), fracture_energy_per_depth=np.array(history["fr"]),
+        external_work_per_depth=np.array(history["w"]), staggered_iterations=np.array(history["it"]),
+        resolution=np.array(history["res"]), plane=plane, model=model, split=split)
