@@ -402,6 +402,13 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Next action:** not documented
   - **Impact:** Frictionless contact of tetrahedral elastic bodies: not established: "CM3 L2 orders (least squares, N = 6–18); Registered: pressure ≥ 0.85 (steps 1, 3); tangential traction ≥ 0.7 (steps 2–5)"
 
+### [core_loss.md](../packages/galerkin/core_loss.md)
+
+- **Item** ([Validation](../packages/galerkin/core_loss.md#validation)): C5 under time reversal: registered, not met. Reversing a random waveform changes its loss by up to 8.6e-2 > 1e-11 (median 1.7e-2), because a minor loop closes on the return to the value it left, so another piece of the reversed path closes it. The expectation was wrong and the rule was kept. Waveforms without minor loops and the Bertotti hysteresis part do not depend on the direction.
+  - **Cause:** "The expectation was wrong and the rule was kept."
+  - **Next action:** not documented
+  - **Impact:** Core loss of a magnetic field solve: not established: "Reversing a random waveform changes its loss by up to 8.6e-2 > 1e-11 (median 1.7e-2)"
+
 ### [creep.md](../packages/galerkin/creep.md)
 
 - **Item** ([Validation](../packages/galerkin/creep.md#validation)): **Global Newton on the six-tetrahedron cube: registered, not met.** One step (Δt = 600 s) gives residuals 226, 4.52, 1.81e-2, 2.82e-5 and 3.74e-11 N, so the last two observed orders are 1.17 and 2.09 against ≥ 1.8: 1.17 < 1.8. The case is measured and reported, not asserted, and the criterion is unchanged. After the result was seen, the assembled tangent was compared with central differences of the residual and agreed to 3.9e-11 relative, which points to a pre-asymptotic iterate. That diagnosis does not replace the criterion.

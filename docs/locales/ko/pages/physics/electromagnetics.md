@@ -88,6 +88,8 @@ SIPI는 [단면 템플릿·버전 JSON·목표 임피던스 설계](../packages/
 
 - [축대칭 와전류: 도체 판·원통 위 코일 임피던스](../packages/galerkin/eddy_current_axisymmetric.md)
 
+- [이미 구한 자기장의 철손: Steinmetz, iGSE, Bertotti 분리](../packages/galerkin/core_loss.md)
+
 - [균질 Laplace 경계 패널: 계약과 검증](../packages/galerkin/laplace_boundary.md)
 
 - [양면 접지 균질 Laplace 패널](../packages/galerkin/two-ground.md)

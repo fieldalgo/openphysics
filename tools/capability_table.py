@@ -167,6 +167,8 @@ ROWS: tuple[Row, ...] = (
         G + "eddy_current_axisymmetric.md#validation"),
     Row("em", "Inductance of a loop current", "루프 전류의 인덕턴스", ("axisymmetric_inductance",), (),
         "axisymmetric", "steady", "linear", G + "axisymmetric_inductance.md#validation"),
+    Row("em", "Core loss of a computed magnetic field", "이미 구한 자기장의 철손", ("core_loss",), (),
+        "2D, axisymmetric", "post-processing", "—", G + "core_loss.md#validation"),
     Row("em", "Transient eddy currents", "과도 와전류", ("transient_eddy_current",), ("em.transient_eddy2d",),
         "2D", "transient", "linear", G + "transient_eddy_current.md#validation"),
     Row("em", "Transient eddy currents", "과도 와전류", ("transient_eddy_current3d",), ("em.transient_eddy3d",),

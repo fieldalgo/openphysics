@@ -99,6 +99,7 @@ references and fixed thresholds.
 | 3D harmonic structural response | `galerkin.structural_harmonic3d.solve_structural_harmonic_3d` | [Contract and verification](structural_harmonic3d.md) | |
 | 3D random base vibration | `galerkin.random_vibration3d.solve_random_vibration_3d` | [Contract and verification](random_vibration3d.md) | [Beam on a shaker](../../../examples/galerkin/cantilever_random_vibration_3d.py) |
 | 3D response spectrum analysis (seismic or shock design spectrum): peak modal displacement, stress, support reaction and base shear combined by SRSS or CQC (Der Kiureghian correlation), effective-mass ratios and mass captured, optional missing-mass correction | `galerkin.response_spectrum3d.solve_response_spectrum_3d`, `DesignSpectrum`, `cqc_correlation`, `combine_modal_responses` | [Contract, validation and limits](response_spectrum3d.md) | — |
+| Magnetic core loss of a computed 2D or axisymmetric field (post-processing): Steinmetz for sinusoidal fields, iGSE with minor loops for periodic waveforms, Bertotti separation into hysteresis, classical and excess parts, totals per region; no feedback on the field | `galerkin.core_loss.sinusoidal_core_loss`, `waveform_core_loss`, `core_loss_total`, `SteinmetzLoss`, `BertottiLoss` | [Contract, validation and limits](core_loss.md) | — |
 | Fatigue life from a stress or plastic-strain history (post-processing): rainflow counting (ASTM E1049 3-point), Basquin S–N or Coffin–Manson low-cycle damage with Miner's sum, Goodman, Gerber or SWT mean stress correction, signed scalar reductions of stress tensors | `galerkin.fatigue.rainflow_count`, `basquin_damage`, `coffin_manson_damage`, `equivalent_stress` | [Contract, validation and limits](fatigue.md) | — |
 | 3D transient structural response | `galerkin.structural_transient3d.solve_structural_transient_3d` | [Time histories and energy balance](structural_transient3d.md) | [Cantilever pulse and release](../../../examples/galerkin/structural_transient_3d.py) |
 | Global Cartesian boundary traction for elasticity | `galerkin.elasticity.solve_elasticity` | [Contract](elasticity_traction.md), [validation](elasticity_traction_independent_validation.md) | [elasticity_traction.py](../../../examples/galerkin/elasticity_traction.py) |
@@ -189,6 +190,7 @@ src/galerkin/
   mode_overlap.py # Mode power, overlaps, normalisation, coupling efficiency, confinement (vector and scalar)
   stress_optic.py # Stress-optic (photoelastic) permittivity tensor and modes of a strained cross-section
   response_spectrum3d.py # Design spectra, SRSS and CQC combination, and the 3D response spectrum solve
+  core_loss.py    # Magnetic core loss of computed fields (Steinmetz, iGSE, Bertotti), post-processing
   fatigue.py      # Rainflow counting and Miner damage (Basquin, Coffin-Manson, mean stress corrections) of load histories
   mesh3d.py       # Mesh3D (tagged outward faces, region checks) + box_mesh (Kuhn subdivision, six tets per cube)
   assembly3d.py   # P1 tetrahedron stiffness (scalar/tensor) and mass, closed form
