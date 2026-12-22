@@ -239,7 +239,7 @@ export function chooseSolids(reply,fileName,word,{repair=false}={}){
    box.onchange=()=>{r.repairWith=box.checked?{gap_mm:offer.gap_mm,...(offer.patch_holes?{patch_holes:true}:{})}:null;pick.disabled=!box.checked;pick.checked=box.checked;if(box.checked)picked.add(r.key);else picked.delete(r.key);update();};
    const n=offer.holes;
    nameCell.append(el('br'),el('label',{className:'cad-step-repair-offer'},box,' ',offer.patch_holes
-    ?word(`Import with a repair that covers its ${n===1?'missing face':`${n} holes`} with new flat ${n===1?'face':'faces'} (if the shell does not close, the import is refused)`,
+    ?word(`Import with a repair that covers its ${n===1?'missing face':`${n} holes`} with ${n===1?'a new flat face':'new flat faces'} (if the shell does not close, the import is refused)`,
      `빠진 면 ${n}곳을 새 평면으로 덮는 수리와 함께 가져오기(셸이 닫히지 않으면 가져오기가 거부됩니다)`)
     :word(`Import with a repair at a sewing gap of about ${offer.gap_mm} mm (an estimate; if the shell does not close, the import is refused)`,
      `틈 약 ${offer.gap_mm} mm로 꿰매는 수리와 함께 가져오기(추정값이며, 셸이 닫히지 않으면 가져오기가 거부됩니다)`)));

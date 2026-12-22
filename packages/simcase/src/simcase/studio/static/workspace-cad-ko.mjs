@@ -1246,8 +1246,9 @@ export function cadRefusal({code, params = {}, path = null} = {}, doc = null, {k
       if (p.reason === 'invalid')
         return pair(`${subject[0]} gives a body that fails the kernel's validity check${p.checks?.length ? ' (' + list(p.checks) + ')' : ''}. In this version a gap sewn wider than the body's own tolerance fails it; use a smaller gap or Cover missing faces, or fix the part in the CAD program that wrote it.`,
           `${subject[1]}의 결과 바디가 커널의 유효성 검사${p.checks?.length ? '(' + list(p.checks) + ')' : ''}를 통과하지 못합니다. 이 버전에서는 바디 자체의 허용오차보다 넓은 틈을 꿰매면 통과하지 못합니다. 틈을 줄이거나 빠진 면 덮기를 쓰거나, 부품을 쓴 CAD 프로그램에서 고치세요.`);
-      return pair(`${subject[0]} is refused: the CAD kernel cannot repair the body${p.faces?.length ? ' (at ' + list(p.faces) + ')' : ''}.`,
-        `${subject[1]}을(를) 할 수 없습니다: CAD 커널이 바디를 고치지 못합니다${p.faces?.length ? '(' + list(p.faces) + ')' : ''}.`);
+      // the kernel's own refusal (its stitch leaves the body worse, a hole it cannot meet tangent): what the user can try
+      return pair(`${subject[0]} is refused: the CAD kernel cannot repair the body${p.faces?.length ? ' (at ' + list(p.faces) + ')' : ''}. Try a smaller gap or Cover missing faces, or fix the part in the CAD program that wrote it.`,
+        `${subject[1]}을(를) 할 수 없습니다: CAD 커널이 바디를 고치지 못합니다${p.faces?.length ? '(' + list(p.faces) + ')' : ''}. 틈을 줄이거나 빠진 면 덮기를 쓰거나, 부품을 쓴 CAD 프로그램에서 고치세요.`);
     }
     case 'CAD_DEFEATURE': {
       const subject = at ? [capital(at.en), at.ko] : ['Removing small features', '작은 형상 지우기'];
