@@ -464,6 +464,57 @@ try {
       && ml.kept.temperature === '600' && ml.kept.chosen === 'physmat:Al', ml);
   }
 
+  // ---- SB: the bodies a study map shows, on track C's two-body records ----
+  {
+    const tab = await browser.newPage({viewport: {width: 1440, height: 900}});
+    tab.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
+    tab.on('pageerror', e => errors.push(String(e)));
+    await tab.goto(base + '/workspace?fresh=1&lang=en'); await tab.waitForTimeout(800);
+    const structure = JSON.parse(await readFile(new URL('../../tests/simcase/cad_structure_records.json', import.meta.url), 'utf8')).records.structural_separated_overlap;
+    const joule = JSON.parse(await readFile(new URL('../../tests/simcase/cad_study_records.json', import.meta.url), 'utf8')).records.joule_insulating_bonded;
+    const sb = await tab.evaluate(async ({structure, joule}) => {
+      const SR = await import('/workspace-assets/workspace-cad-structure-results.mjs');
+      const ST = await import('/workspace-assets/workspace-cad-study-results.mjs');
+      const host = document.createElement('div'); host.id = 'sb-check';
+      host.style.cssText = 'position:fixed;inset:20px;overflow:auto;background:#fff;z-index:9999;padding:8px';
+      document.body.append(host);
+      const pause = ms => new Promise(r => setTimeout(r, ms));
+      const legendOf = box => box.querySelector('.cad-structure-legend, .cad-study-map-legend')?.textContent ?? null;
+      const out = {};
+      const sbox = document.createElement('div'); host.append(sbox);
+      const sstate = {};
+      SR.mountStructureResults(sbox, structure, sstate, {word: e => e}); await pause(800);
+      out.ticks = [...sbox.querySelectorAll('.cad-map-bodies input[data-body]')].map(i => [i.dataset.body, i.checked]);
+      out.all = legendOf(sbox);
+      const tick = b => { const i = sbox.querySelector(`.cad-map-bodies input[data-body="${b}"]`); i.click(); };
+      tick('body7'); await pause(800);
+      out.body3 = legendOf(sbox); out.body3Canvas = !!sbox.querySelector('.cad-structure-map canvas');
+      tick('body3'); await pause(500);
+      out.none = legendOf(sbox); out.noneCanvas = !!sbox.querySelector('.cad-structure-map canvas');
+      tick('body3'); tick('body7'); await pause(800);
+      out.back = legendOf(sbox);
+      // the Joule run: the potential with an insulating body (its nodes have none: NaN), of it alone, and its temperature
+      const jbox = document.createElement('div'); host.append(jbox);
+      const jstate = {map: {[joule.run]: 'potential'}};
+      ST.mountStudyResults(jbox, joule, jstate, {word: e => e}); await pause(800);
+      out.jAll = legendOf(jbox);
+      jbox.querySelector('.cad-map-bodies input[data-body="body3"]').click(); await pause(600);
+      out.jInsulating = legendOf(jbox);
+      const choose = jbox.querySelector('select'); choose.value = 'temperature'; choose.dispatchEvent(new Event('change')); await pause(800);
+      out.jTemperature = legendOf(jbox); out.jCanvas = !!jbox.querySelector('.cad-study-map canvas');
+      return out;
+    }, {structure, joule});
+    await tab.screenshot({path: join(out, 'study-bodies.png')});
+    await tab.close();
+    check('SB study maps: a body choice for two bodies; one body shows its own surface and scale, none asks for one; an insulator\'s nodes without a potential are grey, not an error',
+      JSON.stringify(sb.ticks) === '[["body3",true],["body7",true]]'
+      && /^Blue [^·]+$/.test(sb.all ?? '') && sb.back === sb.all
+      && /· colour scale over the surface of the bodies shown \(body3\); the whole run: /.test(sb.body3 ?? '') && sb.body3Canvas
+      && sb.none === 'Choose at least one body to show.' && !sb.noneCanvas
+      && sb.jAll === 'Blue 0 V — Red 0.1 V' && sb.jInsulating === 'Blue 0 V — Red 0.1 V · colour scale over the surface of the bodies shown (body7); the whole run: 0–0.1 V'
+      && /^Blue .+ K — Red .+ K · colour scale over the surface of the bodies shown \(body7\); the whole run: .+ K$/.test(sb.jTemperature ?? '') && sb.jCanvas, sb);
+  }
+
   // ---- CC: stage 7c contact rows, the warning before a run and Replace of a STEP file ----
   const contacts = await page.evaluate(async () => {
     const C = await import('/workspace-assets/workspace-cad-contacts.mjs');

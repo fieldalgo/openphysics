@@ -11,6 +11,7 @@ import {lineGraph} from './workspace-model3d-time.mjs';
 import {timeText} from './workspace-cad-studies.mjs';
 import {cadResultName} from './workspace-cad-heat-record.mjs';
 import {cadResultFamily} from './workspace-cad-run.mjs';
+import {bodyFieldSurface,bodyChoice,shownBodies,partialScaleText,NO_BODY_TEXT} from './workspace-cad-body-surface.mjs';
 
 /** The heat values of a record (a transient heat run, or the heat part of a Joule run), or null. */
 export const heatValues=r=>{const n=cadResultFamily(r?.result);return n==='cad-transient-heat'?r.values:n==='cad-joule'?r.values?.heat??null:null;};
@@ -105,10 +106,11 @@ export function recordMaps(record){
  */
 export function mapSurface(record,key){
  const s=record?.surface;if(!s||!recordMaps(record).some(m=>m.key===key))return null;
- const {temperature,potential,...rest}=s;
+ const {temperature,potential,potential_min,potential_max,...rest}=s;
  if(key==='potential'){
+  // the surface of chosen bodies (bodyFieldSurface) carries its own range
   const b=Object.values(electricValues(record)?.bodies??{});
-  const lo=Math.min(...b.map(x=>x.minimum_v)),hi=Math.max(...b.map(x=>x.maximum_v));
+  const lo=potential_min?.value??Math.min(...b.map(x=>x.minimum_v)),hi=potential_max?.value??Math.max(...b.map(x=>x.maximum_v));
   return {...rest,temperature:potential,temperature_min:{value:lo,unit:'V'},temperature_max:{value:hi===lo?lo+1e-12:hi,unit:'V'}};
  }
  const i=key.includes(':')?Number(key.split(':')[1]):null;
@@ -178,9 +180,19 @@ export function mountStudyResults(host,record,state,{word}){
   const legend=el('p',{className:'cad-study-map-legend'}),view=el('div',{className:'cad-study-map'});
   // the run's map viewer is kept in state across renders (workspace-cad-map-viewers.mjs)
   state.viewers??={};
+  // stage 8: the bodies drawn, as on a steady heat map: some bodies show their own boundary from the kept field
+  state.hidden??={};state.hidden[key]??=new Set();
+  const hidden=state.hidden[key];
+  const choice=bodyChoice(record,hidden,{word,onChange:()=>show(choose.value)});
   const show=async k=>{
    state.map[key]=k;legend.textContent='';
-   const surface=k?mapSurface(record,k):null;if(!surface){view.replaceChildren();dropMapViewer(state.viewers,key);return;}
+   const {shown,partial}=shownBodies(record,hidden);
+   const sub=partial&&k&&shown.length?bodyFieldSurface(record,shown):null;
+   // a potential on insulating bodies only has no finite value to draw
+   const usable=sub&&!(k==='potential'&&!Number.isFinite(sub.potential_min?.value));
+   const surface=!k||(partial&&!usable)?null:mapSurface(partial?{...record,surface:sub}:record,k);
+   if(!surface){view.replaceChildren();dropMapViewer(state.viewers,key);
+    if(k&&partial)cadText(legend,shown.length?{en:'The bodies shown carry no potential: they do not conduct.',ko:'보이는 바디는 전류가 흐르지 않아 전위가 없습니다.'}:NO_BODY_TEXT);return;}
    const {TemperatureView3D}=await import('./workspace-model3d-results.mjs');
    const {canvas,viewer}=await keptMapViewer(state.viewers,key,()=>{
     const canvas=document.createElement('canvas');canvas.tabIndex=0;canvas.className='cad-study-map-canvas';
@@ -188,10 +200,12 @@ export function mountStudyResults(host,record,state,{word}){
    canvas.setAttribute('aria-label',word('Saved field of the run','실행에 저장된 장'));
    if(canvas.parentElement!==view)view.replaceChildren(canvas);viewer.load(surface);
    const lo=surface.temperature_min,hi=surface.temperature_max;
-   cadText(legend,{en:`Blue ${g(lo.value)} ${lo.unit} — Red ${g(hi.value)} ${hi.unit}`,ko:`파랑 ${g(lo.value)} ${lo.unit} — 빨강 ${g(hi.value)} ${hi.unit}`});
+   const whole=partial?mapSurface(record,k):null;
+   const tail=whole?partialScaleText(shown,`${g(whole.temperature_min.value)}–${g(whole.temperature_max.value)} ${whole.temperature_max.unit}`):{en:'',ko:''};
+   cadText(legend,{en:`Blue ${g(lo.value)} ${lo.unit} — Red ${g(hi.value)} ${hi.unit}${tail.en}`,ko:`파랑 ${g(lo.value)} ${lo.unit} — 빨강 ${g(hi.value)} ${hi.unit}${tail.ko}`});
   };
   choose.onchange=()=>show(choose.value);
-  box.append(el('p',{},el('label',{},word('Map ','지도 '),choose)),legend,view);
+  box.append(el('p',{},el('label',{},word('Map ','지도 '),choose)),...choice?[choice]:[],legend,view);
   if(choose.value)show(choose.value);
  }
  host.append(box);

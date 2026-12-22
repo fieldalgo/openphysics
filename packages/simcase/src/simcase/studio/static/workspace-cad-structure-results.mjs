@@ -11,6 +11,7 @@ import {cadText,STRUCTURAL_KINDS} from './workspace-cad-ko.mjs';
 import {timeText} from './workspace-cad-studies.mjs';
 import {cadResultName} from './workspace-cad-heat-record.mjs';
 import {ELEMENT_MEANS,recordOrderText} from './workspace-cad-element-order.mjs';
+import {bodyFieldSurface,bodyChoice,shownBodies,partialScaleText,NO_BODY_TEXT} from './workspace-cad-body-surface.mjs';
 
 export const STRUCTURAL_RECORD='cad-structural-v2';
 // cad-structural-v1 and, version 14, cad-structural-v3 too
@@ -261,11 +262,19 @@ export function mountStructureResults(host,record,state,{word}){
   };
   // the run's map viewer is kept in state across renders (workspace-cad-map-viewers.mjs)
   state.viewers??={};
+  // stage 8: the bodies drawn. All: the run's outer surface. Some: their own boundary from the kept field, each
+  // stress averaged over their tetrahedra, coloured over that surface's range, which the legend says
+  state.hidden??={};state.hidden[key]??=new Set();
+  const hidden=state.hidden[key];
+  const choice=bodyChoice(record,hidden,{word,onChange:()=>show(choose.value)});
   const show=async k=>{
    state.map[key]=k;words();
    timeWords();
-   const surface=k?structureSurface(record,k,shownScale(),time?time.valueAsNumber:null):null;
-   if(!surface){view.replaceChildren();legend.textContent='';dropMapViewer(state.viewers,key);return;}
+   const {shown,partial}=shownBodies(record,hidden);
+   const index=time?time.valueAsNumber:null;
+   const sub=partial&&k&&shown.length?bodyFieldSurface(record,shown):null;
+   const surface=!k||(partial&&!sub)?null:structureSurface(partial?{...record,surface:sub}:record,k,shownScale(),index);
+   if(!surface){view.replaceChildren();if(k&&partial)cadText(legend,NO_BODY_TEXT);else legend.textContent='';dropMapViewer(state.viewers,key);return;}
    const {TemperatureView3D}=await import('./workspace-model3d-results.mjs');
    const {canvas,viewer}=await keptMapViewer(state.viewers,key,()=>{
     const canvas=document.createElement('canvas');canvas.tabIndex=0;canvas.className='cad-structure-map-canvas';
@@ -274,8 +283,10 @@ export function mountStructureResults(host,record,state,{word}){
    if(canvas.parentElement!==view)view.replaceChildren(canvas);
    viewer.load(surface);
    const unit=surface.temperature_min.unit;
-   cadText(legend,{en:`Blue ${rangeText(surface.temperature_min,surface.temperature_max,unit).replace(' — ',' — Red ')}`,
-    ko:`파랑 ${rangeText(surface.temperature_min,surface.temperature_max,unit).replace(' — ',' — 빨강 ')}`});
+   const whole=partial?structureSurface(record,k,shownScale(),index):null;
+   const tail=whole?partialScaleText(shown,rangeText(whole.temperature_min,whole.temperature_max,unit).replace(' — ','–')):{en:'',ko:''};
+   cadText(legend,{en:`Blue ${rangeText(surface.temperature_min,surface.temperature_max,unit).replace(' — ',' — Red ')}${tail.en}`,
+    ko:`파랑 ${rangeText(surface.temperature_min,surface.temperature_max,unit).replace(' — ',' — 빨강 ')}${tail.ko}`});
    legend.dataset.unit=unit;
   };
   choose.onchange=()=>show(choose.value);
@@ -284,7 +295,7 @@ export function mountStructureResults(host,record,state,{word}){
   if(time)time.oninput=()=>{state.time[key]=time.valueAsNumber;show(choose.value);};
   words();
   box.append(el('p',{},el('label',{},word('Map ','지도 '),choose),' ',el('label',{},word('Deformation scale ','변형 배율 '),scale),' ',autoButton,' ',scaleNote),
-   ...time?[el('p',{className:'cad-structure-time'},el('label',{},word('Time ','시각 '),time),' ',timeLabel)]:[],legend,view);
+   ...time?[el('p',{className:'cad-structure-time'},el('label',{},word('Time ','시각 '),time),' ',timeLabel)]:[],...choice?[choice]:[],legend,view);
   timeWords();
   // a closed run (a <details> host) draws its map when first opened
   const start=()=>{if(choose.value&&!view.firstChild)show(choose.value);};
