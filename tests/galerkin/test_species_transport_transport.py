@@ -1,14 +1,13 @@
 # Copyright 2026 Yongha Kim (FieldAlgo)
 # SPDX-License-Identifier: Apache-2.0
-"""V4 (Fisher-KPP front), V6 (Taylor-Aris), V8 (rotating Gaussian) and V8b (steep layer) of the 2D
-reacting-species verification, with the setups of amendments 1 and 2."""
+"""V4 (Fisher-KPP front), V6 (Taylor-Aris) and V8b (steep layer) of the 2D reacting-species verification,
+with the setups of amendments 1 and 2. V8 runs as a study (studies/species_transport_long_runs.py)."""
 import numpy as np
 import pytest
 
 from galerkin import species_transport as st
 from galerkin.mesh import rectangle_mesh
 from refsol import reacting_species as rs
-from species_transport_cases import l2_error, orders
 
 
 # ---- V4 Fisher-KPP ------------------------------------------------------------------------------------
@@ -76,43 +75,10 @@ def test_v6_taylor_aris_dispersion():
     assert abs(measured - exact) / exact <= 0.03
 
 
-# ---- V8 rotating Gaussian (SUPG) and V8b steep layer --------------------------------------------------
-
-def _rotating(nx, stabilization):
-    ref = rs.rotating_gaussian(angular_velocity=2 * np.pi, diffusion_coefficient=1e-4, length=0.05,
-                               position=(0.25, 0.0), reference_concentration=1.0)
-    mesh = rectangle_mesh(1.0, 1.0, nx, nx)
-    mesh.nodes[:] -= 0.5                                                 # the domain [-0.5, 0.5]^2
-    tags = list(mesh.boundary)
-    result = st.solve_species_transport(
-        mesh, species=[st.DilutedSpecies(name="A", diffusion_coefficient=1e-4)],
-        advection_velocity=lambda X, Y, T: np.stack([-2 * np.pi * Y, 2 * np.pi * X], -1),
-        prescribed_concentration={tag: {"A": lambda p: ref.concentration(p, time=0.0)} for tag in tags},
-        initial_concentration={"A": lambda p: ref.concentration(p, time=0.0)}, time=[0.0, 1.0],
-        relative_tolerance=1e-5, stabilization=stabilization)
-    c = result.states[-1].concentration["A"]
-    return mesh, c, l2_error(mesh, c, lambda p: ref.concentration(p, time=1.0)), result
-
-
-@pytest.mark.slow
-def test_v8_rotating_gaussian_with_supg():
-    errors, minima = [], []
-    for nx in (64, 128, 256):
-        _, c, e, _ = _rotating(nx, "supg")
-        errors.append(e)
-        minima.append(float(c.min()))
-    print(f"\nV8 SUPG: L2 {errors}, orders {orders(errors)}, minima {minima}")
-    assert errors[1] <= 0.10
-    assert orders(errors)[-1] >= 1.4
-    assert min(minima) >= -0.01
-
-
-@pytest.mark.slow
-def test_v8_rotating_gaussian_without_supg_is_reported():
-    _, c, e, result = _rotating(128, "none")
-    print(f"\nV8 Galerkin (report only): L2 {e:.4e}, minimum {c.min():.4e}, "
-          f"max cell Peclet {result.states[-1].maximum_cell_peclet_number:.1f}")
-
+# ---- V8b steep layer --------------------------------------------------------------------------------
+# V8, the rotating Gaussian (SUPG ladder 64, 128, 256 and the Galerkin report), and V7's temporal series run
+# for more than an hour on one core; they are study runs (studies/species_transport_long_runs.py), and their
+# judged numbers are on docs/packages/galerkin/species_transport.md.
 
 def _layer(stabilization):
     L, u = 1.0, 1.0
