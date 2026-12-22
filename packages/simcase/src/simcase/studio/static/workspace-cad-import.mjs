@@ -149,14 +149,34 @@ export function openShellLine(row){
  * commands of `after` that `before` does not have), and, for a new model, its name. `before` is null when
  * the import made a new model.
  */
-export function importNotice(fileName,before,after){
+export function importNotice(fileName,before,after,checked=null){
  const had=new Set((before?.commands??[]).map(c=>c.id));
  const bodies=(after?.commands??[]).filter(c=>c.op==='import'&&!had.has(c.id)).map(c=>c.body);
  const n=bodies.length,list=bodies.join(', ');
- if(!before)return {en:`Imported ${n===1?'1 solid':n+' solids'} from ${fileName} into the new model ${after.name}: ${list}. Each solid is one body; the file is kept in the model.`,
-  ko:`${fileName}에서 솔리드 ${n}개를 가져와 새 모델 ${after.name}을(를) 만들었습니다: ${list}. 솔리드마다 바디 하나이고, 파일은 모델 안에 보관됩니다.`};
- return {en:`Imported ${n===1?'1 solid':n+' solids'} from ${fileName} into ${after.name}: ${list}. Each solid is one body; the file is kept in the model.`,
-  ko:`${fileName}에서 솔리드 ${n}개를 ${after.name}(으)로 가져왔습니다: ${list}. 솔리드마다 바디 하나이고, 파일은 모델 안에 보관됩니다.`};
+ const read=surfaceReadingText(checked,bodies);
+ const join=(t,r)=>r?`${t} ${r}`:t;
+ if(!before)return {en:join(`Imported ${n===1?'1 solid':n+' solids'} from ${fileName} into the new model ${after.name}: ${list}. Each solid is one body; the file is kept in the model.`,read?.en),
+  ko:join(`${fileName}에서 솔리드 ${n}개를 가져와 새 모델 ${after.name}을(를) 만들었습니다: ${list}. 솔리드마다 바디 하나이고, 파일은 모델 안에 보관됩니다.`,read?.ko)};
+ return {en:join(`Imported ${n===1?'1 solid':n+' solids'} from ${fileName} into ${after.name}: ${list}. Each solid is one body; the file is kept in the model.`,read?.en),
+  ko:join(`${fileName}에서 솔리드 ${n}개를 ${after.name}(으)로 가져왔습니다: ${list}. 솔리드마다 바디 하나이고, 파일은 모델 안에 보관됩니다.`,read?.ko)};
+}
+
+/**
+ * Version 16 section 4.1: the sentence on how the new bodies' surfaces were read, from the replay reply's
+ * bodies[].import.surfaces {read, converted, kept[, fallback]}, or null when no face was converted (a file
+ * without revolved lines, or a solid read again as written) — the import then reads as it always did.
+ */
+export function surfaceReadingText(checked,bodies){
+ const by=new Map((checked?.bodies??[]).map(b=>[b.id,b.import?.surfaces]));
+ const hits=bodies.map(b=>[b,by.get(b)]).filter(([,s])=>s?.read==='analytic'&&s.converted>0);
+ if(!hits.length)return null;
+ const converted=hits.reduce((a,[,s])=>a+s.converted,0),kept=hits.reduce((a,[,s])=>a+(s.kept??0),0);
+ const names=hits.map(([b])=>b).join(', ');
+ const faces=n=>n===1?'1 face':`${n} faces`;
+ return {en:`${faces(converted)} written as revolved lines ${converted===1?'was':'were'} read as the cylinders, cones and planes they are (${names})`
+   +(kept?`; ${faces(kept)} that ${kept===1?'is':'are'} not exactly one of these ${kept===1?'stays':'stay'} as written.`:'.'),
+  ko:`회전 직선으로 적힌 면 ${converted}개를 원래의 원기둥·원뿔·평면으로 읽었습니다(${names}).`
+   +(kept?` 정확히 그런 면이 아닌 ${kept}개는 적힌 그대로 둡니다.`:'')};
 }
 
 // ---- the File menu flows ---------------------------------------------------------------------------
@@ -313,7 +333,7 @@ export async function importStepFile(file,{into,ops,request,word,apply,openNew,s
  // refusal, and Messages must not say the import was made. A host that answers nothing (undefined) is
  // taken as accepting.
  const checked=await (into?apply(next,label(file.name,solids.length)):openNew(next));
- if(checked===undefined||checked?.ok)say(importNotice(file.name,into,next));
+ if(checked===undefined||checked?.ok)say(importNotice(file.name,into,next,checked));
 }
 
 /**
