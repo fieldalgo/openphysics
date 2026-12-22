@@ -452,8 +452,9 @@ kept as printed.
 The second sources for α print a length, L = L₀ (1 + a t + b t²) with t in °C. The exact rule
 `alpha_from_length_polynomial` gives α = a + 2 b t; the different reference lengths (0 °C and 293 K) change α by less
 than 0.05 % and are not adjusted. The certificates reach further (copper 20–800 K, tungsten 80–1800 K), but outside the
-ranges above they are the only source, so those parts are not entered. Tungsten's spread at 180 K is close to the
-tolerance.
+ranges above they are the only source, so those parts are not entered. As for every record, a spread is the
+difference divided by the mean of the two values. Tungsten's 4.96 % at 180 K is close to the 5 % tolerance; divided
+by the primary value instead it would be 5.09 %, just outside.
 
 **Registered, not entered.** Each item keeps its reason under `not_entered`:
 
