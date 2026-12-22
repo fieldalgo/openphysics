@@ -34,7 +34,8 @@ BUILTIN = {
     "acoustics3d": {"acoustics.pressure3d", "acoustics.modes3d"},
     "flow3d": {"flow.stokes3d", "flow.navier_stokes3d"},
     "em.electrostatics3d": {"em.electrostatics3d"},
-    "mechanics_nonlinear3d": {"mechanics.plasticity3d", "mechanics.hyperelasticity3d", "mechanics.contact3d"},
+    "mechanics_nonlinear3d": {"mechanics.plasticity3d", "mechanics.hyperelasticity3d", "mechanics.contact3d",
+                              "mechanics.finite_strain_plasticity3d"},
     "em_induction_heating3d": {"em.induction_heating3d"},
     "piezoelectric_dynamic3d": {"piezoelectric.modes3d", "piezoelectric.harmonic3d"},
     "em_magnetic3d": {"em.magnetostatics3d", "em.eddy_current3d"},
@@ -177,8 +178,9 @@ def test_unknown_type_error_lists_every_registered_type():
     data = copy.deepcopy(examples.EXAMPLES["cavity_box"])
     data["physics"]["em1"]["type"] = "no.such.type"
     listed = sorted(registry.physics_types())
-    # 49 until the two electrochemistry types, 51 until the three porous-media types, 54 until the three frame types
-    assert len(listed) == 57
+    # 49 until the two electrochemistry types, 51 until the three porous-media types, 54 until the three frame types,
+    # 57 until mechanics.finite_strain_plasticity3d
+    assert len(listed) == 58
     with pytest.raises(DocumentError) as error:
         Document.from_dict(data)
     assert [(d.code, d.path) for d in error.value.diagnostics] == [("E-VALUE-FORM", "physics.em1.type")]
