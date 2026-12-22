@@ -172,8 +172,8 @@ export function chooseSolids(reply,fileName,word){
    el('span',{className:'cad-step-status',dataset:{status:r.status}},el('span',{'aria-hidden':'true'},symbol),' ',word(en,ko)));
   const open=openShellLine(r);
   if(open)nameCell.append(el('br'),el('span',{className:'muted cad-step-open'},word(open.en,open.ko)));
-  // the row's own notes; the open shell's is the line above, a part's notes are listed once below the table
-  const notes=r.notes.filter(n=>n.kind!=='open_shell'&&!/^stated_/.test(n.kind));
+  // the row's own notes (a part's are listed once below the table); the open shell's is the line above
+  const notes=r.notes.filter(n=>n.kind!=='open_shell');
   if(notes.length)nameCell.append(noteList(notes,word,'cad-step-notes'));
   const kinds=surfacesText(r);
   table.append(el('tr',{dataset:{solid:r.key,closed:String(r.closed)}},el('td',{},pick),nameCell,el('td',{},where),el('td',{},faces,...(kinds?[el('br'),el('span',{className:'muted cad-step-surfaces'},word(kinds.en,kinds.ko))]:[])),
