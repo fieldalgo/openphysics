@@ -1175,6 +1175,51 @@ def _two_phase_flow():
                                       prescribed_velocity=walls)
 
 
+def _ec_strip():
+    from galerkin.mesh import rectangle_mesh
+    return rectangle_mesh(1e-3, 1e-4, 4, 1)
+
+
+def _ec_species():
+    from galerkin.electrochemistry import Species
+    return Species, dict(name="M", charge_number=2, diffusion_coefficient=1e-9)
+
+
+def _ec_reaction():
+    from galerkin.electrochemistry import ElectrodeReaction
+    return ElectrodeReaction, dict(electrode_potential=-0.01, exchange_current_density=1.0,
+                                   anodic_transfer_coefficient=0.5, cathodic_transfer_coefficient=0.5,
+                                   equilibrium_potential=0.0, electrons=2, stoichiometry={"M": 1.0},
+                                   cathodic_orders={"M": 1.0}, reference_concentration={"M": 100.0})
+
+
+def _ec_bulk():
+    from galerkin.electrochemistry import ElectrolyteBulk
+    return ElectrolyteBulk, dict(concentration={"M": 100.0, "X": 200.0}, electric_potential=0.0)
+
+
+def _ec_secondary():
+    from galerkin.electrochemistry import ElectrodeReaction, solve_secondary_current_distribution
+    return solve_secondary_current_distribution, dict(
+        mesh=_ec_strip(), electrical_conductivity=1.0, temperature=298.15, prescribed_electric_potential={"right": 0.0},
+        electrodes={"left": ElectrodeReaction(electrode_potential=0.01, exchange_current_density=1.0)})
+
+
+def _ec_tertiary():
+    import numpy as np
+    from galerkin.electrochemistry import (ElectrodeReaction, ElectrolyteBulk, Species,
+                                           solve_tertiary_current_distribution)
+    rx = ElectrodeReaction(electrode_potential=-0.01, exchange_current_density=1.0, electrons=2,
+                           stoichiometry={"M": 1.0}, cathodic_orders={"M": 1.0}, reference_concentration={"M": 100.0})
+    return solve_tertiary_current_distribution, dict(
+        mesh=_ec_strip(), species=[Species(name="M", charge_number=2, diffusion_coefficient=1e-9)], temperature=298.15,
+        bulk={"right": ElectrolyteBulk(concentration={"M": 100.0}, electric_potential=0.0)}, electrodes={"left": rx},
+        transport="supporting-electrolyte", electrical_conductivity=1.0, prescribed_concentration={"top": {"M": 100.0}},
+        prescribed_electric_potential={"right": 0.0}, inward_species_flux={"bottom": {"M": 0.0}},
+        species_source_density={"M": lambda p: np.zeros(len(p))}, initial_concentration={"M": 100.0},
+        time=np.array([0.0, 1.0]))
+
+
 def _induction_heat():
     from galerkin.eddy_current_axisymmetric import solve_axisymmetric_eddy_current
     from galerkin.induction_heating import solve_steady_induction_heat
@@ -1795,6 +1840,12 @@ STRING_CASES = {"galerkin.thermal:solve_steady_heat": _steady_heat,
                 # 2D rotating machine (2026-12-21)
                 "galerkin.rotating_machine:solve_rotating_machine": _rotating_machine,
                 "galerkin.rotating_machine:solve_rotating_machine_static": _rotating_machine_static,
+                # 2D electrochemistry (2026-12-22)
+                "galerkin.electrochemistry:Species": _ec_species,
+                "galerkin.electrochemistry:ElectrodeReaction": _ec_reaction,
+                "galerkin.electrochemistry:ElectrolyteBulk": _ec_bulk,
+                "galerkin.electrochemistry:solve_secondary_current_distribution": _ec_secondary,
+                "galerkin.electrochemistry:solve_tertiary_current_distribution": _ec_tertiary,
                 # 2D level set and two-phase flow (2026-12-21)
                 "galerkin.level_set:advect_level_set": _advect_level_set,
                 "galerkin.level_set:redistance_level_set": _redistance_level_set,
