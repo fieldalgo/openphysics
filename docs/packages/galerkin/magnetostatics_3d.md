@@ -153,7 +153,9 @@ round-off factor 1e-12 was chosen after seeing that case; `tests/galerkin/test_m
 Whether a full solve reaches the regime depends on the platform's rounding (that case stalled with
 one Linux BLAS kernel only), so the tests check the line search on constructed inputs and the full
 solve only for its convergence.
-The tree–cotree gauge is unchanged; the tangent is refactorised every iteration. The result adds
+The tree–cotree gauge is unchanged; the tangent is refactorised every iteration. The material, its tangent and the
+line search are shared, unchanged, with the [3D transient engine](transient_eddy_current_3d.md#saturable-iron)
+(`galerkin._magnetostatics3d_common`). The result adds
 `magnetic_coenergy`, `newton_history`, `tangent`, `residual` and `last_step`. Discretely
 `I Lambda - (W + W') = a^T r` exactly (r the residual at the stop), which the record reports beside
 the identity.

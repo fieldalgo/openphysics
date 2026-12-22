@@ -164,6 +164,93 @@ registered measure.
 
 The new tests run in 52 s by default, single thread; the fine meshes are marked slow. Linux only so far.
 
+## Saturable iron
+
+`solve_transient_eddy_current_3d(..., magnetic_material={region: FrohlichBH | BHCurve}, iteration_limit=50)` takes
+the single-valued isotropic B–H curves of [3D magnetostatics](magnetostatics_3d.md#nonlinear-bh), with the same laws:
+interpolation, extrapolation and the energy density w(|B|) = ∫H dB. A curve region keeps `relative_permeability` 1.
+The nonlinear material, its consistent tangent and the line search are magnetostatics3d's own, shared through
+`galerkin._magnetostatics3d_common`; there is one B–H implementation. Iron may conduct: its eddy currents and loss are
+part of the solve. With `magnetic_material=None` the engine is the linear one, bit for bit.
+
+Each step minimises a convex functional of a over the cotree:
+½ a·(K0 + c M_σ) a + Σ V_T [w(|B_T|) − ν0 |B_T|²/2] − a·(loads), with K0 using the curves' initial reluctivity ν0.
+The circuit unknowns are eliminated into it: a voltage-driven coil adds (c/2R)(b·a)², and a current-driven conductor's
+voltage is eliminated through its DC conductance. Newton starts from the previous step. Its matrix is the consistent
+tangent K0 + c M_σ + V curlᵀ[ν I + (dH/dB − ν) b̂b̂ᵀ] curl, bordered by the circuit rows as in the linear engine and
+factorised at every iterate. Its step is damped by magnetostatics3d's Armijo line search on the functional. Newton
+stops by magnetostatics3d's rule: the free residual and the correction both ≤ 1e-10. It also stops when the free
+residual is ≤ 1e-13. The residual is a max norm over the cotree, divided by the largest of the step's load, its
+σ-mass history term and the magnetic force, so the test keeps its meaning when the drive passes through zero. The
+second rule was added after a probe on the solenoid core, where the residual reached 1e-16 while the correction
+stayed at 2–8e-10. A step that does not converge within `iteration_limit` raises a ValueError naming the step, its
+time and the last residual and correction. Steps are not rejected or shortened: the time grid stays uniform.
+
+The result adds `magnetic_coenergy`, and `newton_iterations` and `newton_stop` per step (1 for the first rule, 2 for
+the floor). `magnetic_energy` is ∫H·dB over iron plus ½ν|B|² elsewhere.
+
+**Choosing the step.** In saturation the incremental permeability falls by about μ_i, which is 1000 for the test
+curve, so the circuit's time constant L_inc/R falls with it. A uniform step that resolves the unsaturated rise
+crosses the saturation knee in a few steps. The flux linkage stays accurate, because it changes at the bounded rate
+V − R i. The current can be off by tens of per cent in the steps around the knee (N3r below: 11 % at 100 steps, 2.4 %
+at 400). To follow the current, take dt ≲ L_inc/(10 R) at the largest current, with L_inc ≈ L0/μ_r,inc and
+μ_r,inc = (1/μ0) dB/dH at the peak flux density.
+
+### Saturable iron: validation
+
+Registered before the code (2026-12-22, with one amendment before the code). The thresholds of N2–N5 were set after a
+probe that stepped the problem with the existing pieces on the unchanged code, at two to five times its values or at
+its trend. N1 and N6 are blind. The curve is Frohlich, μ_i = 1000, B_s = 1.6 T; steel σ = 2e6 S/m. Measured on Linux
+with the Haswell and SkylakeX OpenBLAS kernels (one thread), equal to the digits shown:
+
+| Gate | Case and reference | Criterion | Measured | Verdict |
+|---|---|---|---|---|
+| N0 | linear runs unchanged (the linear digest under each kernel) | bit-identical | identical | met |
+| N0b | magnetostatics3d after the move (nonlinear toroid core, two curves, two currents) | bit-identical | identical | met |
+| N1 | DC limit: a conducting core after 30 τ against `solve_magnetostatics_3d` with the curve | B ≤ 1e-8 | 3.4e-10 | met |
+| N2 | slab \|x\| < 5 mm, a 1 T flux step, 0.1 ms (a sharp saturated front), against a 1D finite-volume solution written in the test (4,000 cells, SciPy BDF); B in L2 | ≤ 2.5e-2 at n_x = 64; orders ≥ 0.8 | 4.48e-2, 2.31e-2, 1.11e-2; 0.95, 1.07 | met |
+| N2b | B in the middle (the front has not arrived) | ≤ 1e-4 | 2.0e-8 | met |
+| N2c | 50 → 200 steps change the error by | ≤ 0.1 × the mesh error | 1.3e-5 | met |
+| N3 | inrush: magnetostatics3d's solenoid with a saturating core, 10 V through 0.5 Ω (20 A steady, B = 1.53 T in the core), against dλ/dt = V − R i(λ) solved by SciPy with λ(i) in closed form; max λ error over time | ≤ 2e-2 at 400 steps; decreasing | 3.93e-2, 1.48e-2, 6.62e-3 (100, 200, 400 steps) | met |
+| N3b | the steady current against V/R | ≤ 1e-9 | 6.7e-16 | met |
+| N3c | λ at the end against the closed form (the mesh error) | ≤ 5e-3, smaller on the finer mesh | 2.6e-3, 1.3e-3 | met |
+| N3r | max current error over time (reported) | — | 0.109, 0.082, 0.024 | reported |
+| N4 | tangent against a central difference of the force | ≤ 1e-8 | 7.1e-9 | met |
+| N5 | Newton iterates per step | ≤ 30 | ≤ 30 in every judged run (asserted); 13 in N1, the only maximum recorded | met |
+| N5b | steps stopped by the floor rule: five more full Newton iterates change B by | ≤ 1e-9 | ≤ 4.5e-10 (86 of 100 steps; 14 by the first rule) | met |
+| N6 | energy balance ∫ Σ V I dt = W(T) + ∫ P dt (BDF2) | ≤ 1e-2 | inrush −1.4e-3; conducting core −4.0e-4; current-driven iron wire −5.3e-3; **DC limit (a current step) −2.87e-2** | **registered, not met** on the DC-limit case; met on the other three |
+| N7 | two runs and a fresh process | identical bytes | identical | met |
+| N8 | refusals (a curve with μ_r ≠ 1, a curve that is not FrohlichBH/BHCurve, an unknown region, an empty map, a bad `iteration_limit`, non-convergence naming the step) | named errors | named | met |
+| N9 | four injected faults | each detected | all four (below) | met |
+
+Backward Euler on the inrush balance: 2.2e-3 (reported).
+
+**N6 on the DC limit, investigated after the results.** That case drives the coil with a 20 A current step. Summing
+the scheme's own per-step work instead of the trapezoid gives the same −2.87e-2, so the quadrature is not the cause.
+The first step's work is 1.78 times the whole run's, so the following steps return energy: the coil voltage after a
+current step undershoots below zero (0.65 V, then −0.26 V). With backward Euler the same case gives +0.50: the first
+step dissipates the work of the jump instead. Both come from discretising a discontinuous current drive in time: the
+coil's air flux jumps at t = 0⁺. Saturation is not the cause. A voltage drive, or a current that starts at its
+steady value, balances to within 5.3e-3 (N3 and the other N6 cases).
+
+The four injections, each in a scratch checkout of the code:
+
+| Injection | Expected | Result |
+|---|---|---|
+| J1 the tangent's dH/dB term replaced by ν (a secant tangent) | N4 ≥ 1e3 × its bound | 3.2e-2 |
+| J2 the σ mass dropped on the nonlinear path | N2 fails | detected: the line search refuses the slab's first step |
+| J3 the energy reported as ½νB² (secant) instead of ∫H dB | N6 ≥ 10 × its bound | iron wire 0.156 |
+| J4 the coil's (c/R) b bᵀ term left out of the Newton matrix | N5 or N3 fails | Newton does not converge in the first step (named) |
+
+TEAM problem 10 (steel plates around a coil) was not evaluated: it is not on COMPUMAG's TEAM problems page, so there
+is no description or data to use. The 2D transient engine takes no B–H curve, so there is no nonlinear 2D twin.
+
+**Size.** The largest measured case, the solenoid at 33,874 cotree unknowns, peaked at 0.35 GB (one process, ten
+steps, one BLAS thread). At these sizes the fixed cost of the process dominates the peak, so a fit does not
+extrapolate. An estimate from the linear engine's records: a complex sparse LU of 1.8e5 unknowns took 11.8 GB, and a
+real one needs about half the memory per entry. That puts about 2.5e5 cotree unknowns in 13 GB for one factorisation,
+plus the time series, about 8 (K + 1)(3E + 3T) bytes. This is an estimate, not a measurement.
+
 ## Limits
 
 - **TEAM problems are not evaluated.** TEAM 7 (a plate with a hole) and TEAM 4 (a brick with a hole) make the air
@@ -174,7 +261,12 @@ The new tests run in 52 s by default, single thread; the fine meshes are marked 
   second order on the slab.
 - The direct sparse LU limits the mesh size as for the time-harmonic engine (see its
   [size limits](eddy_current_3d.md#size-limits)). There is no iterative solve.
-- Linear materials only. Not offered: motion, P2 edges, adaptive time steps, or external circuits beyond one
+- Saturable iron through single-valued isotropic B–H curves ([Saturable iron](#saturable-iron)). Not offered:
+  hysteresis, anisotropy, laminated cores (no homogenisation), temperature dependence, rejected or adaptive steps.
+  A current step's energy balance misses its bound (N6); prefer a voltage drive or a ramp.
+- A current-driven solid conductor that fills the whole domain (no air for the gauge tree) leaves the step matrix
+  singular; the gauge needs air around a current-driven conductor.
+- Not offered: motion, P2 edges, adaptive time steps, or external circuits beyond one
   resistance per coil. Losses inside the strands are not modelled.
 - An internal module: no unit surface or registry names yet.
 - Validated on Linux. Other platforms are checked by the project's platform tests.
