@@ -10,6 +10,8 @@ import math
 from pathlib import Path
 
 import pytest
+import cad_worker
+
 
 from simcase.studio import cad_limits
 
@@ -84,13 +86,11 @@ def test_a_refusals_estimate_is_rounded_up_and_keeps_its_verdict(monkeypatch):
     assert cad_limits.before_meshing_refusal(estimate, kinds) is None
 
 
-# ---- the refusals on live runs (they need OPENPHYSICS_CAD_WORKER and the compiled mesher) -----------------
+# ---- the refusals on live runs (they need the CAD worker and the compiled mesher) -----------------
 
 @pytest.fixture
 def native():
-    import os
-    import shutil
-    worker = os.environ.get("OPENPHYSICS_CAD_WORKER") or shutil.which("openphysics-cad-worker")
+    worker = cad_worker.worker_path()
     if not worker or not pytest.importorskip("meshloom").kernel_available():
         pytest.skip("Pinned CAD worker and compiled mesher required")
 

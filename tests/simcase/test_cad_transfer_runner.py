@@ -7,7 +7,7 @@ tetrahedron intersections by scipy, the section 9.4 limit computed here from the
 
 These cases were registered before the implementation and failed until it existed, with no skip and no expected
 failure. The implementation has landed, so ``test_case`` now uses the guard of the other CAD runners: without
-OPENPHYSICS_CAD_WORKER (or the worker on PATH) and the compiled mesher (the ``native`` fixture) it is skipped,
+the CAD worker and the compiled mesher (the ``native`` fixture) it is skipped,
 and a skip is not a pass. The expectations are unchanged, and the tests that need no implementation
 (test_runners_cover_the_corpus, test_independent_integrations, test_sphere_depth_bound) still run without them.
 scikit-fem and scipy are imported only inside the functions that use them.
@@ -22,13 +22,13 @@ import contextlib
 import copy
 import json
 import math
-import os
-import shutil
 from itertools import pairwise
 from pathlib import Path
 
 import numpy as np
 import pytest
+import cad_worker
+
 
 HERE = Path(__file__).parent
 CORPUS = json.loads((HERE / "cad_transfer_cases.json").read_text(encoding="utf-8"))
@@ -1319,7 +1319,7 @@ def test_runners_cover_the_corpus():
 
 @pytest.fixture
 def native():
-    worker = os.environ.get("OPENPHYSICS_CAD_WORKER") or shutil.which("openphysics-cad-worker")
+    worker = cad_worker.worker_path()
     if not worker or not pytest.importorskip("meshloom").kernel_available():
         pytest.skip("Pinned CAD worker and compiled mesher required")
 

@@ -10,18 +10,18 @@ a bar held by axial supports (one component on each of three orthogonal faces) u
 stretches by F L / (E A) with sigma_xx = F / A; a pressure p compresses it by p L / E; heated uniformly
 by dT from the reference it expands by alpha dT L without stress, and held at both ends it carries
 sigma_xx = -E alpha dT. The work and the force balance of section 10 then hold to the solver's
-rounding. The tests need OPENPHYSICS_CAD_WORKER (a worker that reads version 11) and the compiled
+rounding. The tests need the CAD worker (a worker that reads version 11) and the compiled
 mesher; without them they are skipped, not passed.
 """
 import base64
 import copy
 import json
-import os
-import shutil
 from pathlib import Path
 
 import numpy as np
 import pytest
+import cad_worker
+
 
 from simcase.studio import cad_heat, cad_study
 
@@ -43,7 +43,7 @@ class Jobs:
 
 @pytest.fixture
 def native():
-    worker = os.environ.get("OPENPHYSICS_CAD_WORKER") or shutil.which("openphysics-cad-worker")
+    worker = cad_worker.worker_path()
     if not worker or not pytest.importorskip("meshloom").kernel_available():
         pytest.skip("Pinned CAD worker and compiled mesher required")
 

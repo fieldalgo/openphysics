@@ -5,12 +5,13 @@ each phase in the order the run went through them, and the solve child's own pea
 import copy
 import json
 import os
-import shutil
 import sys
 import time
 from pathlib import Path
 
 import pytest
+import cad_worker
+
 
 from simcase.studio import cad_measured
 
@@ -76,7 +77,7 @@ def test_a_child_does_not_report_its_parents_peak():
 
 @pytest.fixture
 def native():
-    if not (os.environ.get("OPENPHYSICS_CAD_WORKER") or shutil.which("openphysics-cad-worker")):
+    if not cad_worker.worker_path():
         pytest.skip("Pinned CAD worker required")
     if not pytest.importorskip("meshloom").kernel_available():
         pytest.skip("Compiled mesher required")

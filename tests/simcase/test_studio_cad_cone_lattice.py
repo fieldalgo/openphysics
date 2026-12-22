@@ -16,7 +16,7 @@ lattice:
 
 Each profile, as (radius, height) pairs, is closed along the axis and revolved a full turn about y.
 Every mesh must be accepted, and its smallest V/h^3 must be at least 1e-6, the floor of case K2.
-With h_loc <= h, V/h^3 is the stricter ratio. The test needs OPENPHYSICS_CAD_WORKER and the compiled
+With h_loc <= h, V/h^3 is the stricter ratio. The test needs the CAD worker and the compiled
 mesher; without them it is skipped, not passed.
 
 Narrow necks, from the margin check that followed B's review, at curve tolerance 0.01:
@@ -34,11 +34,11 @@ inside it). A frustum r 5 -> 0.5 over 6 mm at size 2 and curve tolerance 0.01 ha
 than version 6 sampling gave it (15,690): the stage 5b lattice gave 31,725, a step set by the face's
 least radius everywhere; graded rows give 4,794.
 """
-import os
-import shutil
 
 import numpy as np
 import pytest
+import cad_worker
+
 
 from simcase.studio import cad_mesh
 
@@ -95,7 +95,7 @@ class Jobs:
 
 @pytest.fixture
 def native():
-    worker = os.environ.get("OPENPHYSICS_CAD_WORKER") or shutil.which("openphysics-cad-worker")
+    worker = cad_worker.worker_path()
     if not worker or not pytest.importorskip("meshloom").kernel_available():
         pytest.skip("Pinned CAD worker and compiled mesher required")
 

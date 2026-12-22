@@ -7,11 +7,12 @@ checkout in the cad-worker CI job; these checks need no checkout: the notices na
 build.py pins and carry solidcore's NOTICE, and a worker built from this tree prints them.
 """
 import importlib.util
-import os
 import subprocess
 from pathlib import Path
 
 import pytest
+import cad_worker
+
 
 ROOT = Path(__file__).resolve().parents[2]
 NOTICES = ROOT / "tools/studio_cad/THIRD_PARTY_NOTICES"
@@ -34,9 +35,9 @@ def test_the_notices_name_the_pinned_solidcraft_and_carry_solidcore_s_notice():
         assert part in text, part
 
 
-@pytest.mark.skipif(not os.environ.get("OPENPHYSICS_CAD_WORKER"), reason="OPENPHYSICS_CAD_WORKER is not set")
+@pytest.mark.skipif(not cad_worker.worker_path(), reason="the CAD worker is not installed")
 def test_the_worker_prints_its_notices():
-    worker = os.environ["OPENPHYSICS_CAD_WORKER"]
+    worker = cad_worker.worker_path()
     out = subprocess.run([worker, "--notices"], capture_output=True, check=True).stdout
     assert out == NOTICES.read_bytes()
     beside = Path(worker + ".notices.txt")

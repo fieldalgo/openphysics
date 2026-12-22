@@ -9,14 +9,14 @@ without a study is the version 6 steady heat run. Cancel ends the child at once 
 (CAD_RUN_CANCELLED); a run over the time limit ends the same way (CAD_RUN_TIMEOUT); the compute slot
 is free again afterwards.
 
-The tests need OPENPHYSICS_CAD_WORKER and the compiled mesher; without them they are skipped, not
+The tests need the CAD worker and the compiled mesher; without them they are skipped, not
 passed.
 """
-import os
-import shutil
 import time
 
 import pytest
+import cad_worker
+
 
 from test_studio_cad_study import POTENTIALS, START, document
 
@@ -25,7 +25,7 @@ URL = "/api/model3d/cad/runs"
 
 @pytest.fixture
 def client():
-    worker = os.environ.get("OPENPHYSICS_CAD_WORKER") or shutil.which("openphysics-cad-worker")
+    worker = cad_worker.worker_path()
     if not worker or not pytest.importorskip("meshloom").kernel_available():
         pytest.skip("Pinned CAD worker and compiled mesher required")
     from fastapi.testclient import TestClient

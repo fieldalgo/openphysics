@@ -27,7 +27,7 @@ every face's mesh area within 1e-6 A + s * its chord factor where the measures g
 own deviation_mm for a curved face, the body's largest for a planar one: the stage 4 face bound; for the
 caps of T3, T4 and T5 the larger of that and the body's largest boundary_sag_mm, by the user's decision
 of 2026-12-13), and at the planar tolerance otherwise (sampled planar faces too: a lattice in a plane keeps its area).
-Tests need OPENPHYSICS_CAD_WORKER, the compiled meshloom kernel and Node.js; without them they are
+Tests need the CAD worker, the compiled meshloom kernel and Node.js; without them they are
 skipped, and a skip is not a pass.
 """
 import base64
@@ -35,7 +35,6 @@ import copy
 import hashlib
 import json
 import math
-import os
 import re
 import shutil
 import subprocess
@@ -45,6 +44,8 @@ from pathlib import Path
 
 import numpy as np
 import pytest
+import cad_worker
+
 
 pytest.importorskip("fastapi")
 from fastapi.testclient import TestClient  # noqa: E402
@@ -68,7 +69,7 @@ WIRED = [c["id"] for c in CORPUS["cases"] if c["status"] == "wired"
 
 @pytest.fixture
 def native():
-    if not os.environ.get("OPENPHYSICS_CAD_WORKER") or not pytest.importorskip("meshloom").kernel_available():
+    if not cad_worker.worker_path() or not pytest.importorskip("meshloom").kernel_available():
         pytest.skip("Pinned CAD worker and compiled mesher required")
     pytest.importorskip("galerkin")
     if not shutil.which("node"):

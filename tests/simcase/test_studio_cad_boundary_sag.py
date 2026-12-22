@@ -9,17 +9,17 @@ caps of the part corpus's steeper hourglass (case T3) are 16-gons in their r = 5
 the default curve tolerance, 0.098 mm inside the circle in their plane, while the cones' deviation
 is 0.056 mm. The new key holds the sag; `deviation_mm` keeps its meaning.
 
-The tests need OPENPHYSICS_CAD_WORKER; without it they are skipped, not passed.
+The tests need the CAD worker; without it they are skipped, not passed.
 """
 import copy
 import json
 import math
-import os
-import shutil
 from pathlib import Path
 
 import numpy as np
 import pytest
+import cad_worker
+
 
 from simcase.studio import cad_mesh
 
@@ -28,7 +28,7 @@ FIXTURES = json.loads((Path(__file__).parent / "cad_part_cases.json").read_text(
 
 @pytest.fixture
 def native():
-    worker = os.environ.get("OPENPHYSICS_CAD_WORKER") or shutil.which("openphysics-cad-worker")
+    worker = cad_worker.worker_path()
     if not worker:
         pytest.skip("Pinned CAD worker required")
 

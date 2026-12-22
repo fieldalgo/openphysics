@@ -9,7 +9,7 @@ A case's document is its fixture upgraded to version 6 by Studio's reader of ste
 given the version 12 keys the corpus's steps set: materials, bodies, conditions and studies. A summary name
 written ``name@faces`` in the corpus stands for the name with the ID of the condition on those faces.
 
-Tests need OPENPHYSICS_CAD_WORKER and the compiled mesher; without them they are skipped, and a skip is
+Tests need the CAD worker and the compiled mesher; without them they are skipped, and a skip is
 not a pass. Steps that call Studio's modules need Node. Registered cases are not run, and neither is PK1,
 which checks the source build's notices and runs in tools/tests/test_cad_worker_linked_notices.py.
 """
@@ -26,6 +26,8 @@ from pathlib import Path
 
 import numpy as np
 import pytest
+import cad_worker
+
 
 HERE = Path(__file__).parent
 sys.path.insert(0, str(HERE))
@@ -57,7 +59,7 @@ class Jobs:
 
 @pytest.fixture
 def native():
-    worker = os.environ.get("OPENPHYSICS_CAD_WORKER") or shutil.which("openphysics-cad-worker")
+    worker = cad_worker.worker_path()
     if not worker or not pytest.importorskip("meshloom").kernel_available():
         pytest.skip("Pinned CAD worker and compiled mesher required")
 

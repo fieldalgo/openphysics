@@ -5,13 +5,14 @@ refused point recorded and the next run, progress, cancelling, mesh reuse, and t
 track A's reader (isCadSweepRecord) accepts. Needs the pinned CAD worker and the compiled mesher."""
 import copy
 import json
-import os
 import shutil
 import subprocess
 import time
 from pathlib import Path
 
 import pytest
+import cad_worker
+
 
 from simcase.studio import cad_runs, cad_sweep
 
@@ -30,7 +31,7 @@ STATIC = Path(cad_runs.__file__).parent / "static"    # the installed package's,
 
 @pytest.fixture(autouse=True)
 def native():
-    if not (os.environ.get("OPENPHYSICS_CAD_WORKER") or shutil.which("openphysics-cad-worker")):
+    if not cad_worker.worker_path():
         pytest.skip("Pinned CAD worker required")
     if not pytest.importorskip("meshloom").kernel_available():
         pytest.skip("Compiled mesher required")

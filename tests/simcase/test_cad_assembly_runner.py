@@ -9,7 +9,7 @@ steps: instances, constraints, body entries (a part definition's default or an i
 interfaces and studies, every body and face named with its instance. Files are read from this directory
 and from the installed simcase package only.
 
-Tests need OPENPHYSICS_CAD_WORKER and the compiled mesher (the ``native`` fixture); without them they are
+Tests need the CAD worker and the compiled mesher (the ``native`` fixture); without them they are
 skipped, and a skip is not a pass. Steps that call Studio's modules need Node (its absence fails them).
 Registered cases are not run.
 """
@@ -23,6 +23,8 @@ from pathlib import Path
 
 import numpy as np
 import pytest
+import cad_worker
+
 
 HERE = Path(__file__).parent
 CORPUS = json.loads((HERE / "cad_assembly_cases.json").read_text(encoding="utf-8"))
@@ -49,7 +51,7 @@ class Jobs:
 
 @pytest.fixture
 def native():
-    worker = os.environ.get("OPENPHYSICS_CAD_WORKER") or shutil.which("openphysics-cad-worker")
+    worker = cad_worker.worker_path()
     if not worker or not pytest.importorskip("meshloom").kernel_available():
         pytest.skip("Pinned CAD worker and compiled mesher required")
 

@@ -7,12 +7,12 @@ moved by (0, 0, 5) mm, k 10 by the part's default and 40 by the second instance'
 the first and 300 K over the second. Needs the pinned CAD worker (protocol 9) and the compiled mesher."""
 import copy
 import json
-import os
-import shutil
 import numpy as np
 from pathlib import Path
 
 import pytest
+import cad_worker
+
 
 from simcase.studio import cad_heat, cad_sweep
 
@@ -22,7 +22,7 @@ TAG = "~inst1:body3|inst2:body3"
 
 @pytest.fixture(autouse=True)
 def native():
-    if not (os.environ.get("OPENPHYSICS_CAD_WORKER") or shutil.which("openphysics-cad-worker")):
+    if not cad_worker.worker_path():
         pytest.skip("Pinned CAD worker required")
     if not pytest.importorskip("meshloom").kernel_available():
         pytest.skip("Compiled mesher required")

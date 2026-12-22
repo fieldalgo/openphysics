@@ -10,17 +10,18 @@ RC10's edges are tested on hand-made patches in studio_cad_7c_contact_match.cjs.
 area's x0.5 edge are tested here again on the worker's patches. The normal's edge and the area's x2 edge use
 hand-made patches only: both faces of a contact turn together, and a patch cannot outgrow the smaller face.
 
-Needs OPENPHYSICS_CAD_WORKER, the compiled mesher (runs) and Node; without the worker or the mesher the
+Needs the CAD worker, the compiled mesher (runs) and Node; without the worker or the mesher the
 tests are skipped, and a skip is not a pass.
 """
 import json
 import math
-import os
 import shutil
 import subprocess
 from pathlib import Path
 
 import pytest
+import cad_worker
+
 
 
 
@@ -32,7 +33,7 @@ def static_dir():
 
 @pytest.fixture
 def worker():
-    if not (os.environ.get("OPENPHYSICS_CAD_WORKER") or shutil.which("openphysics-cad-worker")):
+    if not cad_worker.worker_path():
         pytest.skip("The pinned CAD worker is required")
 
 
@@ -283,7 +284,7 @@ def test_rc7_a_new_touching_pair_appears_bonded(worker):
 
 def step_text(part):
     """The STEP text the worker writes for a part definition (as a part document), and its first solid."""
-    exe = os.environ.get("OPENPHYSICS_CAD_WORKER") or shutil.which("openphysics-cad-worker")
+    exe = cad_worker.worker_path()
     d = dict(format="openphysics-cad", version=13, name="Slab", unit="mm", next_id=part["next_id"], files=[],
              workplanes=part["workplanes"], commands=part["commands"], materials=[], bodies=[], interfaces=[], conditions=[], studies=[])
     out = json.loads(subprocess.run([exe, "--step-export"], input=json.dumps(d), capture_output=True, text=True, check=True).stdout)

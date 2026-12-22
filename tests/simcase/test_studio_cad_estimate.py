@@ -6,11 +6,11 @@ compiled mesher."""
 import copy
 import json
 import math
-import os
-import shutil
 from pathlib import Path
 
 import pytest
+import cad_worker
+
 
 from simcase.studio import cad_limits, cad_mesh, cad_study
 
@@ -20,7 +20,7 @@ KEYS = ["ok", "tetrahedra", "nodes", "memory_mb", "memory_advice_mb", "time_s", 
 
 @pytest.fixture(autouse=True)
 def native():
-    if not (os.environ.get("OPENPHYSICS_CAD_WORKER") or shutil.which("openphysics-cad-worker")):
+    if not cad_worker.worker_path():
         pytest.skip("Pinned CAD worker required")
     if not pytest.importorskip("meshloom").kernel_available():
         pytest.skip("Compiled mesher required")

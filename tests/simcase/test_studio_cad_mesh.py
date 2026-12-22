@@ -2,10 +2,11 @@
 # SPDX-License-Identifier: Apache-2.0
 """Named tetrahedral boundaries from Studio's CAD document entry point."""
 import base64
-import os
 
 import numpy as np
 import pytest
+import cad_worker
+
 
 pytest.importorskip("fastapi")
 from fastapi.testclient import TestClient
@@ -26,7 +27,7 @@ def test_invalid_mesh_envelope():
 
 
 def test_native_concave_extrusion_and_geometry_cache(monkeypatch):
-    if not os.environ.get("OPENPHYSICS_CAD_WORKER") or not pytest.importorskip("meshloom").kernel_available():
+    if not cad_worker.worker_path() or not pytest.importorskip("meshloom").kernel_available():
         pytest.skip("Pinned CAD worker and compiled mesher required")
     # The vertex mean is outside the L. The coordinates are metres in the document.
     corners = [(2, 3), (14, 3), (14, 5), (4, 5), (4, 15), (2, 15)]

@@ -9,10 +9,11 @@ not come from the worker: V = pi (15^2 - 10^2) 2 mm^3, A = 2 pi (10 + 15) 2 + 2 
 import hashlib
 import json
 import math
-import os
 from pathlib import Path
 
 import pytest
+import cad_worker
+
 
 pytest.importorskip("fastapi")
 from fastapi.testclient import TestClient
@@ -26,7 +27,7 @@ AREA = 2 * math.pi * (10 + 15) * 2 + 2 * math.pi * (15**2 - 10**2)
 
 @pytest.fixture
 def client(monkeypatch, tmp_path):
-    if not os.environ.get("OPENPHYSICS_CAD_WORKER"):
+    if not cad_worker.worker_path():
         pytest.skip("Pinned CAD worker required")
     monkeypatch.setenv("OPENPHYSICS_CAD_CACHE", str(tmp_path / "cache"))
     return TestClient(app)
