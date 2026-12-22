@@ -130,6 +130,56 @@ the conjugate duct's axial gradient used the inner perimeter (V2e first gave 5.6
 exactly zero on the walls so that the flow solver accepts the inflow. V2e's solid inlet and outlet carry the
 developed conduction `-+k_s C`, as V2b's outlet does. A proposed helper for per-tag boundary heat flux was not added.
 
+### Causes of the criteria not met
+
+Each stated cause above was tested on 2026-12-22, and each miss has a next action. E1 on V2b, G1 and H1 were
+registered before their runs and are new measurements. E1 on V2a and F1 re-register setups whose results were
+known from the post hoc checks above. The verdicts above stay as recorded. Tests:
+`tests/galerkin/test_conjugate_heat3d_causes.py` (E1's P1 orders and F1, marked slow). E1's P2 solves at `n = 16`,
+G1 and H1 were measured outside the test suite (memory and time below).
+
+| Experiment | Rule or criterion | Result |
+|---|---|---|
+| E1 V2a on box cells `(4n, n, n)`, `n = 4, 8, 16` (re-registered with the result known) | nodal order P1 none `>= 1.85`, P2 `>= 2.8`; Nu within `2e-3` (P1) / `2e-5` (P2) | orders P1 1.99, P2 2.88 (none), 3.15 (SUPG): met; **registered, not met: Nu `3.2e-3` (P1), `3.4e-5` / `3.2e-5` (P2)** |
+| E1 V2b on the same cells | as V2a, and the interface error at the same orders | P1 2.02 (interface 2.46), Nu P2 `3.7e-7`: met; **registered, not met: P2 nodal order 2.66 (none); Nu P1 `3.2e-3`**; P2 SUPG at `n = 16` not evaluated (the LU ran out of a 13 GiB limit; `n = 4, 8` give 2.21, interface 3.59) |
+| E1 cause rule | confirmed if every order criterion is met; refuted if an order is below 1.5 (P1) or 2.5 (P2) | not decided: the P1 orders and V2a's P2 orders recover, V2b's P2 nodal order stays 2.66 (2.69 with one cell in depth) |
+| F1 V2e with an 8 mm duct, P2 on cells `(32, 8)` (re-registered with the result known) | Nu at 7 mm: (i) between 3.091 and 3.608; (ii) within 3% of 3.608 | 3.6096 (none), 3.6097 (SUPG): (ii) met; **registered, not met: clause (i), `+0.044%` above 3.608**, as written before the run |
+| F1 cause rule | confirmed if clause (ii) holds and the bulk gradient over the millimetre before 7 mm is within 1% of 10,000 K/m | 9994 K/m (`-0.056%`): confirmed |
+| G1 V6 on `l = 0, 1, 2` with the flow of `solve_navier_stokes_3d(..., solver="gmres")` | chip rise and outlet bulk differences shrink by `>= 2` (P1) / `>= 3` (P2) | chip P1 84.8, 125.9, 145.5 K (2.10), P2 136.8, 149.5, 151.3 K (6.9), bulk P1 11.32, 11.91, 11.96 K (12.9): met; **registered, not met: P2 bulk ratio 0.17** (12.33, 12.28, 12.02 K) |
+| G1, the 2% criterion | P1 and P2 chip rise within 2% on `l = 2` | **registered, not met: `3.85%`** |
+| G1, V3c | P2 divergence term `<= 1e-3` of the throughput on `l = 2` and shrinking | `1.65e-3`, `6.0e-4`, `1.03e-4`: met |
+| H1 V6′ on `l = 1, 2`, uniform and graded toward the chip (same cells; the fluid cell next to each chip face half the uniform size) | cause confirmed if the graded `l = 2` P1–P2 chip-rise gap is at most 11% and the graded P2 change from `l = 1` to `l = 2` is smaller than the uniform one; refuted if the gap is at least 22% | uniform P1 100.7, 169.0 K, P2 178.5, 216.7 K (gap `22.0%`, as recorded); graded P1 131.6, 193.5 K, P2 207.3, 223.5 K (gap `13.4%`; P2 change 16.2 K against 38.2 K): not decided |
+
+**Slab orders (E): cause not established.** Refining the depth with `y` restores the P1 orders of both slabs and
+the P2 orders of V2a. V2b's P2 nodal order is 2.66 with refined depth and 2.69 with one cell in depth, so the
+stretched cells do not account for it. Not tested: what does account for it. The Nusselt numbers converge at
+second order (P1 `5.3e-2`, `1.3e-2`, `3.2e-3` on V2a) but are still above the bound at `n = 16`. Next action: a
+setup change (depth refined with `y`) for the P1 orders, met. The P2 order of the conjugate slab and the Nusselt
+numbers are a documented limit at these mesh sizes. Finer P2 meshes need an iterative heat solve.
+
+**The conjugate duct (F): cause confirmed.** At 7 mm in the 8 mm duct the bulk gradient is within `0.06%` of
+the developed value and Nu is within `0.05%` of 3.608. Clause (i) asks for Nu at or below 3.608, and the
+measured value is `0.044%` above it. Whether a conjugate duct's Nu can exceed the H1 value at this wall
+conductivity was not tested. Next action: a setup change (8 mm duct) for clause (ii), met. Clause (i)'s upper
+bound is a separate question, recorded here.
+
+**The refused 3D chip (G): the limit was the cause.** With the GMRES flow (423,328 unknowns; 20 minutes and a
+peak of 7.7 GiB on one thread), V6 runs on `l = 2`. On `l = 0, 1` the GMRES flow equals the direct one to
+`9e-10` of the largest speed, and the heat results equal the recorded ones. The P2 bulk temperature is the P1 bulk
+plus the P2 divergence term over `rho_c` times the flow rate, on every level to `1e-6` (`1.00`, `0.37`, `0.063`
+K). P1's bulk follows the energy balance, so the P2 bulk's differences mix two contributions of opposite sign,
+and its ratio is 0.17. The P1 chip rise converges from below (ratio 2.10), and `3.85%` separates P1 and P2 on
+`l = 2`. Next action: a setup change (the GMRES flow), met for the chip ratios and V3c. The P2 bulk ratio and the
+2% criterion are recorded with these numbers.
+
+**The V6′ chip rise (H): cause not established.** The thermal boundary layer over the chip is estimated as
+`x Pe_x^(-1/3)` with `x` the chip length (2 mm): about 0.39 mm at the mean speed and 0.31 mm at twice it, the flow
+squeezed over the 1 mm chip. The uniform `l = 2` cells are 0.25 mm and the graded ones 0.125 mm next to the chip.
+Halving those cells cuts the P1–P2 gap from `22%` to `13.4%` and the P2 change from 38.2 K to 16.2 K. Both
+point the stated way, but the gap stays above the registered 11%. Ruled out: the gap is not insensitive to the
+cells next to the chip. Next action: a documented limit (the chip rise of V6′ is not converged on these meshes).
+Finer graded meshes are the next setup to register.
+
 ## Limits
 
 - Steady, one-way coupling: no buoyancy (Boussinesq), no time dependence, radiation or `k(T)`; NumPy only, no
@@ -139,4 +189,6 @@ developed conduction `-+k_s C`, as V2b's outlet does. A proposed helper for per-
 - SUPG adds streamline diffusion only; P1 SUPG loses accuracy where the solution has curvature at cell Péclet numbers
   above 1.
 - Strongly stretched tetrahedra lose the convergence order (V2a, V2b).
+- The direct LU's memory limits P2 well below the 300,000-unknown bound. The conjugate slab at 208,593 unknowns
+  took 11.8 GiB without stabilization, and with SUPG it ran out of 13 GiB (E1).
 - Boundary data are scalars per face tag (no callbacks).
