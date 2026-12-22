@@ -56,7 +56,7 @@ result.save("out/")                                           # summary.json, fi
 | `physics.<name>.prescribed_displacement` | `{boundary: {"x"?: L, "y"?: L, "z"?: L}}`: the displacement at load factor 1 of the named components at every node of the boundary's faces (every ten-node dof at `element_order` 2) |
 | `physics.<name>.traction`, `gauge_pressure`, `body_force_density` | as `mechanics.elasticity3d` (a gauge pressure only on a plane face normal to x, y or z) |
 | `physics.<name>.load_factors` | required: 1 to 200 finite numbers, the path after the stress-free state; may fall and change sign. A short list (`[0.5, 1]`) or a tagged array (`{"values": [...]}`) |
-| `physics.<name>.element_order` | `1` (the default) or `2` (ten-node tetrahedra on the same mesh) |
+| `physics.<name>.element_order` | `1` (the default) or `2` (ten-node tetrahedra on the same mesh). [`mechanics.finite_strain_plasticity3d`](mechanics_finite_plasticity3d.md) defaults to 2 instead: at large strain linear tetrahedra lock under isochoric plastic flow (its engine measured 20 % to 232 % pressure error on a thick sphere); this type keeps 1, its default since it was added |
 | `mesh.element_size` | required |
 
 Every load and every prescribed displacement is multiplied by the load factor; supports stay at zero. At

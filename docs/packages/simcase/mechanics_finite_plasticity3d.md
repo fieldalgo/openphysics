@@ -1,0 +1,200 @@
+# Finite-strain J2 plasticity of a 3D component (`mechanics.finite_strain_plasticity3d`)
+
+**English** | [한국어](../../locales/ko/pages/packages/simcase/mechanics_finite_plasticity3d.md)
+
+[Documentation home](../../README.md)
+
+`mechanics.finite_strain_plasticity3d` follows one `3d` component of a version 1 geometry block through a path of
+load factors at large strain (stretching, compression, unloading), with the permanent deformation, the
+Cauchy stress and the plastic metric at the end. The kinematics are multiplicative (F = Fe Fp), the elastic law is
+Hencky's (logarithmic elastic strain), and the yield function is von Mises' with linear isotropic hardening. The
+solve is [`galerkin.finite_strain_plasticity3d.solve_finite_strain_j2_plasticity_3d`](../galerkin/finite_strain_plasticity3d.md).
+It is a type of the kind `mechanics_nonlinear3d`, beside its small-strain counterpart
+[`mechanics.plasticity3d`](mechanics_plasticity3d.md). Geometry, mesh routes, boundary names, supports and
+prescribed displacements are those of `mechanics.plasticity3d`; the loads are those of
+[`mechanics.hyperelasticity3d`](mechanics_hyperelasticity3d.md) (dead, nominal). Studio does not open this type.
+
+```json
+{
+  "openphysics": "0.3",
+  "name": "Steel bar stretched to 1.5 times its length and partly unloaded",
+  "geometry": {"version": 1, "components": {"bar": {
+    "dimension": "3d", "length_unit": "mm",
+    "domain": {"xmin": 0, "xmax": 40, "ymin": 0, "ymax": 10, "zmin": 0, "zmax": 10},
+    "background": {"material": null},
+    "features": [{"name": "bar", "type": "layers", "z0": 0,
+                  "layers": [{"name": "steel", "thickness": 10, "material": "steel"}]}]}}},
+  "materials": {"steel": {"youngs_modulus": "200 GPa", "poisson_ratio": 0.3, "yield_stress": "250 MPa",
+                          "isotropic_hardening_modulus": "10 GPa"}},
+  "physics": {"stretch": {"type": "mechanics.finite_strain_plasticity3d",
+    "supports": {"left": "roller", "bottom": "roller", "z0": "roller"},
+    "prescribed_displacement": {"right": {"x": "20 mm"}},
+    "load_factors": {"values": [0.25, 0.5, 0.75, 1, 0.99]}}},
+  "mesh": {"element_size": "5 mm"}
+}
+```
+
+This is `examples/simcase/finite_plasticity_bar_stretch.json`: the bar is stretched to 1.5 times its length and
+released by 1 % of the stretch. `examples/simcase/finite_plasticity_cavity_block.json` pulls a 40 mm steel cube
+with a spherical cavity of radius 8 mm at its centre by 2 mm; the cavity's faces are curved.
+
+```python
+from simcase import Document, run
+result = run(Document.load("finite_plasticity_bar_stretch.json"))
+arrays = result.arrays()
+arrays["stress"], arrays["volume_ratio"]           # Cauchy stress (T, 3, 3) Pa and det F (T,) at the end
+arrays["equivalent_plastic_strain"]                # (K, T): every converged load factor
+result.table()                                     # the rows of force_displacement.csv
+result.summary()["steps"]                          # per factor: Newton updates, largest ep, smallest det F
+result.save("out/")                                # summary.json, fields.npz, model.json, log.txt, force_displacement.csv
+```
+
+## Keys
+
+| Key | Meaning |
+|---|---|
+| `materials.<m>.youngs_modulus`, `poisson_ratio` | the Hencky elasticity |
+| `materials.<m>.yield_stress` | required, > 0: the initial yield stress σ_y (Kirchhoff) |
+| `materials.<m>.isotropic_hardening_modulus` | ≥ 0, absent 0: the slope of the yield stress against the equivalent plastic strain |
+| `physics.<name>.supports`, `prescribed_displacement` | as `mechanics.plasticity3d` |
+| `physics.<name>.traction` | `{boundary: [Px, Py, Pz]}`: a dead nominal traction, Pa per **reference** area (first Piola–Kirchhoff) |
+| `physics.<name>.body_force_density` | `[x, y, z]` N/m³ per reference volume |
+| `physics.<name>.load_factors` | required: 1 to 200 finite numbers; may fall and change sign |
+| `physics.<name>.element_order` | `2` (the default: ten-node tetrahedra) or `1` |
+| `physics.<name>.mean_dilatation` | `true` (the default) or `false`: the mean-dilatation element, F̄ = (J̄/J)^(1/3) F; at order 1 J is constant per tetrahedron, so it has no effect |
+| `physics.<name>.curved_faces` | `true` or `false`; absent: `true` at order 2 when the component has spherical cavities |
+| `physics.<name>.accept` | `{"W-P1-LOCKING": "reason"}`: acknowledges the linear-tetrahedron warning |
+| `mesh.element_size` | required |
+
+**`element_order` defaults to 2 here and to 1 in `mechanics.plasticity3d`.** Linear tetrahedra lock under
+isochoric plastic flow. The engine measured the inner pressure of an expanding thick sphere 232 %, 72 % and 20 %
+off on linear tetrahedra at three refinements, against 0.54 %, 0.11 % and 0.066 % with the mean-dilatation
+ten-node element. A default that silently locks at large strain would be the wrong default.
+
+Every load and every prescribed displacement is multiplied by the load factor. A traction is fixed in direction and
+magnitude per reference area: it does not follow the deforming face.
+
+Refused by name:
+- `materials.<m>.kinematic_hardening_modulus`: "mechanics.finite_strain_plasticity3d has no kinematic hardening
+  (its finite-strain form is not unique); remove it, or use mechanics.plasticity3d";
+- `gauge_pressure`: a pressure follows the deforming face, which this type does not model; give a nominal traction;
+- E, ν, σ_y and the hardening moduli on the physics entry ("… takes it from materials.<m>");
+- `curved_faces: true` at order 1, or with no spherical cavity ("… curves only spherical cavities; this component
+  has none").
+
+`simcase.finite_strain_plasticity3d_supports(doc, mesh)` gives the components each name holds;
+`simcase.check_finite_strain_plasticity3d(doc, mesh)` refuses as `run` does before the solve;
+`simcase.solve_finite_strain_plasticity3d(doc, mesh)` solves on `build_thermal3d_mesh`'s mesh or its
+`mesh3d_from_arrays` read-back and returns `run`'s result bit for bit.
+
+## Curved cavities
+
+In a `3d` component the only spherical exterior faces are spherical cavities: a `sphere` feature with material
+`null` strictly inside a block. At order 2 the run splits the cavity faces into one tag per sphere (`cavity.<feature
+name>`, by the sphere each face's vertices lie on, to 1e-8 of the radius) and passes each tag with the feature's
+centre and radius as the engine's `curved_faces`. The saved `node_coordinates` are the curved geometry nodes: the
+nodes of a cavity face lie on its sphere (measured 1.7e-18 m on the example's 8 mm sphere). A sphere with a
+material is an interface, not an exterior face, and stays straight-sided; so do cylinders.
+
+## A path that stops
+
+Past the limit load of a perfectly plastic body the engine cannot converge, however small the increment. The run
+then **raises** `DocumentError` with the error `E-PATH-STOPPED` at `physics.<name>.load_factors`, naming the last
+converged factor, the factor it was going to and the engine's reason. The error carries **`partial`**, the result
+of the converged part:
+- its summary has `complete: false` and `stopped` (`at_load_factor`, `target`, `reason`); a complete result has
+  `complete: true` and no `stopped`;
+- its arrays are those of the converged factors, equal bit for bit to a run along those factors;
+- its `save()` writes every file.
+
+The stop is an error and cannot be acknowledged. `simcase run` writes the partial result to its output directory,
+prints "stopped at load factor x (target y); the converged part is in <dir>" and exits 2. `simcase derive` on a
+saved partial prints "stopped at load factor x of y" as its first line (on standard error with `--json`); the
+values are computed from the saved converged state. `simcase optimize` records such an evaluation as failed
+(`run_failed`). A bar under 1.2 σ_y of nominal traction in factors 0.5, 1 (limit 5/6) stops at 0.83170228079.
+
+Two other rules end a path:
+- **the path backstop** of the kind: a converged step whose free residual exceeds 10⁻⁶ of the force scale stops the
+  path there, with the same error and a partial result solved again along the factors before it;
+- an increment that inverts an element is halved by the engine; when the halvings run out, the path stops.
+
+## The P1 warning
+
+At `element_order: 1`, `W-P1-LOCKING` (a warning, at `physics.<name>.element_order`) follows the solve when a
+tetrahedron's equivalent plastic strain exceeds 10 σ_y/E of its material (ten yield strains). It gives the count
+and the share: "384 of 384 tetrahedra (100 %) exceed 10 yield strains of equivalent plastic strain (largest 0.385,
+tetrahedron 153, material steel); linear tetrahedra lock under isochoric plastic flow …; use element_order 2". It
+never fires at order 2. `accept` acknowledges it; `simcase run --strict` exits 3 when it is not acknowledged.
+
+## Results
+
+`mechanics.finite_strain_plasticity3d-result-v1`, layout `finite-strain-plasticity3d-p2-node-tet-regions-v1`
+(node arrays over every ten-node dof, `tetrahedra` (T, 10)) or `finite-strain-plasticity3d-p1-node-tet-regions-v1`.
+`simcase export` does not convert these layouts (they are not among its supported layouts) and names the layout
+when it refuses.
+
+| Array | Shape | Unit | |
+|---|---|---|---|
+| `load_factor` | (K,) | 1 | every converged factor, halved increments included |
+| `displacement`, `reaction_force` | (K, N, 3) | m, N | at every converged factor; the last row is the end |
+| `equivalent_plastic_strain` | (K, T) | 1 | at every converged factor |
+| `deformation_gradient` | (T, 3, 3) | 1 | F at the end (not F̄) |
+| `volume_ratio` | (T,) | 1 | det F |
+| `stress` | (T, 3, 3) | Pa | the Cauchy stress; with the mean dilatation τ(F̄)/J̄ |
+| `first_piola_kirchhoff_stress` | (T, 3, 3) | Pa | τ(F̄) F̄⁻ᵀ |
+| `von_mises_stress` | (T,) | Pa | of the Cauchy stress |
+| `inverse_plastic_right_cauchy_green` | (T, 3, 3) | 1 | Cp⁻¹ |
+| `residual_force`, `applied_force` | (N, 3) | N | at the end; the load at factor 1 |
+| `prescribed_node_ids`, `prescribed_components` | | | the held (node, component) pairs |
+
+Per-tetrahedron values are the engine's element means (|det J|-weighted on curved elements). The Kirchhoff stress
+is J̄ times `stress`, and the elastic left Cauchy–Green tensor follows from F and Cp⁻¹ (be = F Cp⁻¹ Fᵀ); neither is
+saved. The summary adds `complete` (and `stopped`), `load_factors`, `element_order`, `mean_dilatation`,
+`curved_cavities`, `hardening_taken_as_zero`, `maximum_equivalent_plastic_strain` with its tetrahedron and region,
+`minimum_volume_ratio` with its tetrahedron, `maximum_volume_ratio`, `yielded_tetrahedra`,
+`reaction_force_by_support` at the end, `p1_locking` when the warning fired, and `steps`: per converged factor its
+value, the Newton updates, the largest equivalent plastic strain, the smallest det F and the reaction by name.
+
+**`force_displacement.csv`**: a header row, then one row per converged factor: the load factor and, for every
+support and prescribed name, `<name>.mean_node_displacement_<x|y|z> (m)` and `<name>.reaction_force_<x|y|z> (N)`.
+The displacement is the arithmetic mean over the name's nodes (every ten-node dof at order 2): on a face with
+unequal node spacing it is not the area mean, with a prescribed traction it is not the work-conjugate displacement,
+and on a prescribed face it equals the prescribed value exactly. The reactions are the summary's.
+
+The bar example: 745 nodes (ten-node), 384 tetrahedra, 5 factors with 3 to 5 Newton updates each, 3.6 s at one
+thread. The equivalent plastic strain reaches 0.385 and det F 1.00689; the reaction on `right` is 273.3 kN at the
+stretch of 1.5. The cavity example: 2,237 nodes, 1,185 tetrahedra, 18 s; every tetrahedron yields, ep reaches
+0.0746 and det F lies between 0.99847 and 1.00416.
+
+## Validation
+
+Criteria were registered before the implementation (2026-12-22, with one amendment before any code). Tests:
+`tests/simcase/test_mechanics_finite_plasticity3d.py` (49 tests, about 90 s at one thread).
+
+| | Check | Criterion | Measured |
+|---|---|---|---|
+| I1 | the bar (P2 with and without the mean dilatation, P1), the cavity block (curved P2) and the stopping bar against the engine called by the test with its own arguments; also on the `mesh3d_from_arrays` read-back | SHA-256 of every saved array equal | equal |
+| I2 | the bar in mm and in m | ≤ 1e-10 | met |
+| V1 | uniaxial stress, stretches 1 → 1.5 → elastic unloading and 1 → 0.7, H = 10 GPa, P1 and P2 (both mean-dilatation settings), against the closed form in principal log strains | displacement, Cauchy stress, ep, Cp⁻¹, reactions ≤ 1e-10 | met |
+| V2 | plane-strain compression to 0.7, P2, against the return mapping in principal log strains with the free lateral strain found by root finding | ≤ 1e-10 | met |
+| V3 | a nominal end traction of 400 MPa, P1 and P2, against the closed form solved for the stretch | ≤ 1e-10 | met |
+| T1, S1 | the table and the summary against the saved arrays | bit for bit; 1e-15 for the prescribed mean displacement | met |
+| W1 | the P1 warning: fires with the count, not below ten yield strains nor at order 2; `accept`; `--strict` | as stated | met |
+| X1, X1b | a stopped path: the error, the partial result equal to the engine's, the saved files, the CLI's exit 2; the converged prefix equal bit for bit to the runs along its factors | as stated | met |
+| C1 | curved cavity nodes on their sphere; two cavities, two tags; straight faces with `curved_faces: false` or at order 1 | ≤ 1e-12 of the radius | met |
+| R | refusals before the solve (the engine replaced by a function that fails if called) | code and path | met |
+
+Perfect plasticity is left out of V1: the engine recorded the Cauchy stress of a perfectly plastic mean-dilatation
+state at 2.0e-10 on one BLAS kernel (the rounding of K ln J̄), and this layer adds no arithmetic there. The
+homogeneous states are exact on any mesh; the engine's thick-sphere convergence study stays the reference for
+non-uniform fields.
+
+## Limitations
+
+- The engine's limits apply ([finite-strain J2 plasticity](../galerkin/finite_strain_plasticity3d.md)): linear
+  isotropic hardening only, no kinematic hardening, rate or temperature dependence; with perfect plasticity the
+  results depend on how the load path is divided, so compare at a stated factor sequence.
+- No follower loads: a traction keeps its reference value; a gauge pressure is refused.
+- Curved faces are spherical cavities only. A thick-sphere case cannot be written as a document (simcase geometry
+  refuses a sphere that touches the domain, so an octant does not exist), so the documents are checked against
+  homogeneous closed forms and tied to the engine by I1.

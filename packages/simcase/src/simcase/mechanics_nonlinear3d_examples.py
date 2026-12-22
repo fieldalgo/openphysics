@@ -1,7 +1,7 @@
 # Copyright 2026 Yongha Kim (FieldAlgo)
 # SPDX-License-Identifier: Apache-2.0
 """The shipped nonlinear 3D solid examples (``examples/simcase/plasticity_*.json``, ``hyperelastic_*.json``,
-``contact_*.json``), as
+``contact_*.json``, ``finite_plasticity_*.json``), as
 ``simcase.examples`` lists them."""
 
 PLASTICITY_BAR_CYCLE = {'openphysics': '0.3',
@@ -87,3 +87,50 @@ CONTACT_SPHERE_ON_BLOCK = {'openphysics': '0.3',
                                                                                '0 mm',
                                                                                '-0.02 mm']}}}}},
  'mesh': {'element_size': '0.5 mm'}}
+
+FINITE_PLASTICITY_BAR_STRETCH = {'openphysics': '0.3',
+ 'name': 'Steel bar stretched to 1.5 times its length and partly unloaded',
+ 'geometry': {'version': 1,
+              'components': {'bar': {'dimension': '3d',
+                                     'length_unit': 'mm',
+                                     'domain': {'xmin': 0, 'xmax': 40, 'ymin': 0, 'ymax': 10, 'zmin': 0, 'zmax': 10},
+                                     'background': {'material': None},
+                                     'features': [{'name': 'bar',
+                                                   'type': 'layers',
+                                                   'z0': 0,
+                                                   'layers': [{'name': 'steel',
+                                                               'thickness': 10,
+                                                               'material': 'steel'}]}]}}},
+ 'materials': {'steel': {'youngs_modulus': '200 GPa',
+                         'poisson_ratio': 0.3,
+                         'yield_stress': '250 MPa',
+                         'isotropic_hardening_modulus': '10 GPa'}},
+ 'physics': {'stretch': {'type': 'mechanics.finite_strain_plasticity3d',
+                         'supports': {'left': 'roller', 'bottom': 'roller', 'z0': 'roller'},
+                         'prescribed_displacement': {'right': {'x': '20 mm'}},
+                         'load_factors': {'values': [0.25, 0.5, 0.75, 1, 0.99]}}},
+ 'mesh': {'element_size': '5 mm'}}
+
+FINITE_PLASTICITY_CAVITY_BLOCK = {'openphysics': '0.3',
+ 'name': 'Steel block with a spherical cavity pulled past yield',
+ 'geometry': {'version': 1,
+              'components': {'block': {'dimension': '3d',
+                                       'length_unit': 'mm',
+                                       'domain': {'xmin': 0, 'xmax': 40, 'ymin': 0, 'ymax': 40, 'zmin': 0, 'zmax': 40},
+                                       'background': {'material': 'steel'},
+                                       'features': [{'name': 'hole',
+                                                     'type': 'sphere',
+                                                     'cx': 20,
+                                                     'cy': 20,
+                                                     'cz': 20,
+                                                     'r': 8,
+                                                     'material': None}]}}},
+ 'materials': {'steel': {'youngs_modulus': '200 GPa',
+                         'poisson_ratio': 0.3,
+                         'yield_stress': '250 MPa',
+                         'isotropic_hardening_modulus': '10 GPa'}},
+ 'physics': {'pull': {'type': 'mechanics.finite_strain_plasticity3d',
+                      'supports': {'x0': 'roller', 'y0': 'roller', 'z0': 'roller'},
+                      'prescribed_displacement': {'x1': {'x': '2 mm'}},
+                      'load_factors': {'values': [0.25, 0.5, 0.75, 1]}}},
+ 'mesh': {'element_size': '8 mm'}}
