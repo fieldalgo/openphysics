@@ -771,7 +771,8 @@ with its implementation; the worker does not implement it yet.
 - **Second-order elements.** A study without `element_order`, or with 1, runs and records as in
   version 15 bit for bit; section 15 gives the rest.
 - **Records.** A run of a version 16 document that uses none of the new features gives the records of
-  version 15 bit for bit apart from the embedded document's `version`. A run that uses them embeds its
+  version 15 bit for bit apart from the embedded document's `version` and the `mesh`'s `amounts` (section 16),
+  which a run with a condition given per area or per volume gains. A run that uses them embeds its
   document; the record versions are unchanged (the coordinator's decision, Q8).
 - **Older Studio builds** read at most version 15 and refuse version 16 with `CAD_VERSION_NEWER`.
 - **Freezing.** A document version freezes when the first release whose Studio writes it is published; a key
@@ -1054,3 +1055,29 @@ Answered by the coordinator:
   shared fixtures; the planned order of section 15.3 (section 15.3).
 - **Thresholds.** The 10⁻⁹ thresholds stay; a ratio above them goes to the coordinator with track C's
   measurement (section 15.5).
+
+## 16. Condition amounts on the mesh
+
+**Status: planned.** The server side is being built; Studio's display follows it. A curved face is meshed as
+flat triangles whose vertices lie on the face (version 9 section 7), so the mesh's area of a curved face,
+and its volume of a curved body, are smaller than the geometry's. A condition given per area or per volume
+then applies less than the amount the user meant: a round end face of 8 segments gets about 90 %. The
+solve does not change. The record states, beside it, the amount meant and the amount applied.
+
+- **Where.** The record's `mesh` gains `amounts` (`mesh` takes added keys in every record reader, so the record
+  kinds and versions stay as they are, Q8): `{"conditions": {<id>: entry}, "bodies": {<id>: entry}}`, each
+  entry `{"quantity", "asked", "applied", "differs"}`. `asked` is the amount the condition gives on the exact
+  geometry, `applied` the amount the mesh applies, and `differs` is true where they differ by more than 1 % of
+  `asked`.
+- **What is counted.** `quantity` is `"heat_w"` for a heat flux condition (the flux times the face's exact area
+  and the mesh's) and a body's heat generation (its density times the body's exact volume and the mesh's);
+  `"area_mm2"` for a convection condition, whose heat depends on the result, so its area alone; `"force_n"` for a
+  pressure, the sum of p·A over its plane faces only. A pressure on a curved face is taken over the projected
+  area, which a polygonal face keeps between opposite vertices, so comparing areas would report a loss that
+  is not there: a pressure on plane and curved faces lists the counted faces in `"faces"`, and one on curved
+  faces only has no entry. A total force, a fixed temperature, a displacement and a potential have no entry.
+- **Faces in a contact.** Where a condition's face is partly covered by a touching body, the amount meant is
+  not stated: `asked` and `differs` are `null`, and the entry carries `"reason": "partly_covered"`.
+- **Several meshes** (version 15): a thermal condition is counted on the heat mesh and a load on the structure's
+  mesh, in one table in the record's main `mesh`.
+- **Nothing to count.** A record with no entry has no `amounts`.
