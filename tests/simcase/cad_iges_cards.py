@@ -237,3 +237,34 @@ def revolved_cylinder(radius=5.0, height=10.0, frame=None, placement=None, **tex
     solid = w.add(186, [shell, 1, 0], xform=xform)
     return w.text(**text_options), dict(solid=solid, side=side, volume=math.pi * r * r * h,
                                         area=2 * math.pi * r * h + 2 * math.pi * r * r)
+
+
+def revolved_cone(radius=5.0, height=10.0, apex_first=False, frame=None, **text_options):
+    """``(text, made)``: a closed cone (base disc at z = 0, apex at z = ``height``) as a 186 whose side is a
+    surface of revolution (120 form 0) of a line (110) with one end on the axis, the apex. The side face has
+    one bound, the base circle, and covers the apex.
+
+    ``apex_first``: the profile runs from the apex down to the rim, so the surface's normal points in and the
+    shell uses the side face reversed. ``frame``: 3 x 4 rows of a 124 that the 120 uses as its own
+    transform. ``made`` gives the solid's DE, the line's and the cone's volume and area."""
+    w = Writer()
+    r, h = radius, height
+    vl = w.add(502, [1, r, 0.0, 0.0], form=1)
+    circle = w.add(100, [0.0, 0.0, 0.0, r, 0.0, r, 0.0])
+    el = w.add(504, [1, circle, vl, 1, vl, 1], form=1)
+    axis = w.add(110, [0.0, 0.0, 0.0, 0.0, 0.0, 1.0])
+    line = w.add(110, [0.0, 0.0, h, r, 0.0, 0.0] if apex_first else [r, 0.0, 0.0, 0.0, 0.0, h])
+    frame_de = w.add(124, [x for row in frame for x in row]) if frame is not None else 0
+    side = w.add(120, [axis, line, 0.0, 2 * math.pi], xform=frame_de)
+    base = w.add(190, [w.add(116, [0.0, 0.0, 0.0]), w.add(123, [0.0, 0.0, -1.0]), w.add(123, [1.0, 0.0, 0.0])], form=1)
+    # loops run counter-clockwise about their surface's normal: the base's points down, the side's out,
+    # or in when the profile starts at the apex
+    faces = []
+    for surface, agrees in ((base, 0), (side, 0 if apex_first else 1)):
+        lp = w.add(508, [1, 0, el, 1, agrees, 0], form=1)
+        faces.append(w.add(510, [surface, 1, 1, lp], form=1))
+    shell = w.add(514, [2, faces[0], 1, faces[1], 0 if apex_first else 1], form=1)
+    solid = w.add(186, [shell, 1, 0])
+    slant = math.hypot(r, h)
+    return w.text(**text_options), dict(solid=solid, line=line, side=side, volume=math.pi * r * r * h / 3,
+                                        area=math.pi * r * slant + math.pi * r * r)
