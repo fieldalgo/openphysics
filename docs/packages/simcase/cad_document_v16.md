@@ -7,7 +7,7 @@ first round: what a STEP file brings into a model (stage 8b), the operations tha
 built shape for analysis (stage 8c), and the regions an analysis needs beside the parts (stage 8d).
 Studio and the CAD worker do not read or write version 16 yet. The tracks of section 13 implement it, and
 the acceptance cases are registered apart from them (section 12). The user decided Q3, Q5 and Q9 on 2026-12-22
-(stay within the pinned kernel), and the coordinator Q6 to Q8; Q1, Q2 and Q4 wait for tracks F and B
+(stay within the pinned kernel), and the coordinator Q1 and Q6 to Q8; Q2, Q4 and Q10 wait for tracks B and C
 (section 14). The Korean counterpart is
 written when the contract settles. A later change may amend this page. The amending change must edit this
 page, its Korean counterpart and the affected tests together.
@@ -19,7 +19,7 @@ version 15 section applies unchanged, and through it versions 14 to 4. Version 1
   definition, each placement an instance; names and colours kept for display (section 4);
 - **diagnostics of open shells and face sets** in the file listing and in the `open` refusal, with what a
   repair would close (section 4.4);
-- a reserved place for **IGES** files, closed until its coverage is surveyed (section 4.6);
+- **IGES** import through the same reader, with its coverage and face references (section 4.6);
 - two **clean-up features**: `repair` (gaps, and short edges and sliver faces at the kernel's tolerance
   scale) and `defeature` (small holes, fillets and chamfers removed by size) (section 5);
 - two **region features**: `enclosure` (a box, cylinder or sphere around bodies, with a margin) and
@@ -66,10 +66,10 @@ does not decode, or holds a control character other than TAB, LF and CR, is refu
 `encoding`). The 10 MiB total of version 7 is unchanged.
 
 `format` is chosen when the file is added, from its first line and not from its name: a file whose first
-line is `ISO-10303-21;` is STEP; a file whose line 1 ends with `S      1` in columns 73 to 80 is IGES.
-Any other file is refused with `CAD_IMPORT` `format`, `params` `{"found"}` (the first 80 characters). In
-this version an IGES file is refused at import (section 4.6); it may still be added, so that a later
-version reads the same entry.
+line is `ISO-10303-21;` is STEP; a file whose line 1 has `S` in column 73 and `1` in column 80 (the
+fixed-column ASCII form) is IGES. A compressed IGES file (`C` in column 73) or a binary one (`B`) is refused
+with `CAD_IMPORT` `format`, `params` `{"found": "iges_compressed"}` or `{"found": "iges_binary"}`. Any other
+file is refused with `CAD_IMPORT` `format`, `params` `{"found"}` (the first 80 characters).
 
 ## 4. Import
 
@@ -151,19 +151,44 @@ product name, or `null`; `paths` the occurrence paths (version 7 section 4) of t
 `values` the numbers the issue gives (such as a gap or a tolerance, in mm), as an object; `message` the
 kernel's English text. Studio words an issue from `code` and `values` and shows `message` beside it. The
 list of codes is the kernel's and is given with the worker (track B); a code Studio does not know is shown
-by its message. The listing also gives, per solid, `name`, `color`, `layer`, `hidden` and `instance`
-(section 10). This section follows track B's implementation and is checked against it before the contract
+by its message. The listing also gives, per solid, `name`, `color`, `layer`, `hidden`, `instance` and
+`unit` (sections 4.6 and 10). This section follows track B's implementation and is checked against it before the contract
 settles.
 
-### 4.6 IGES (reserved)
+### 4.6 IGES
 
-**Placeholder.** The pinned kernel reads IGES 5.3 by restating manifold solid B-reps (type 186) and
-trimmed or bounded surfaces (types 144 and 143, sewn into shells by their shared edges) as an equivalent
-STEP exchange, read by the STEP reader (`iges_import`). Which entities Studio accepts, how a face of an
-IGES solid is referenced (STEP's face entity numbers do not exist in IGES: the directory entry number of
-the face is the candidate) and how units and placements (type 124) are read are being surveyed by track F
-**(question Q1)**. Until this section is written, an `import` of a file with `format` `iges` is refused
-with `CAD_IMPORT` `format`, `params` `{"found": "iges"}`.
+The pinned kernel reads IGES 5.3 by restating it as an equivalent STEP exchange, read by the STEP reader
+(`iges_import`). The listing, the bodies, the product tree and the refusals therefore have the shape of
+STEP's (sections 4.1 to 4.5), and no other reader is added. What Studio accepts:
+
+| IGES | Read as |
+|---|---|
+| 186 manifold solid B-rep | a solid |
+| 144 trimmed and 143 bounded surfaces | faces, sewn into a shell by their shared edges; a shell that closes is a solid, else an open body (`open`, section 4.4) |
+| 124 transformation matrix | placements, rigid only (a mirror or a scale is `placement`, section 4.2) |
+| 314 colour definitions and the directory entry's colour number | `appearance.color` |
+| 406 form 15 (name) and the directory entry's label | `name` |
+| 402 associativity, 308 subfigure definition and 408 singular subfigure instance | the product tree (section 4.2) |
+| Global parameters 14 and 15 (unit flag and unit name) | the length unit, converted to millimetres as STEP's |
+
+Not read: levels (the directory entry's level number and 406 form 3 lists), so a body's layer is `null`.
+A 104 conic arc of form 0 (a general conic) is restated by the worker as the conic it is before the kernel
+reads the file **(the worker's preprocessing, track B)**.
+
+**References.** `item` is the directory entry (DE) number of the solid's entity (186), or of the first
+face entity of a sewn shell; `occurrence` is the path in the product tree, as for STEP. A face of an
+imported IGES body is referenced as `<body>/<import>/face/<n>`, n the DE number of its face entity (510, or
+the 144 or 143 the face comes from), the decision on Q1. This relies on the kernel restating the entities in
+a fixed order; track F fixes that order by a test, and if the test cannot hold it, n becomes the number of
+the face's entity in the restated exchange instead, decided before implementation.
+
+**Refusals.** As STEP's (section 4.1), and: a compressed or binary file is `CAD_IMPORT` `format` (section 3);
+a Global parameter 13 (model space scale) other than 1 is `CAD_IMPORT` `units`, `params` `{"scale"}`, since
+the file's lengths would then not be in its stated unit.
+
+**The unit read.** The listing gives the length unit each solid was read in, `unit` (such as `"mm"` or
+`"in"`), where the worker knows it, else `null`: IGES gives it in its Global parameters; for STEP the pinned
+kernel keeps no record of it, so it is `null` until the worker reads it from the file itself (track B).
 
 ## 5. Clean-up features (stage 8c)
 
@@ -336,7 +361,7 @@ time one operation takes on the largest registered case, with the margin [stage 
 |---|---|---|
 | STEP assembly tree, names, colours, hidden, layers | the reader's product tree and imported bodies (`name`, `color`, `path`, `instance`, `hidden`, `layer`) | yes |
 | open-shell diagnostics | the reader's `closed`, `file_faces`, `refused`; free-edge pairing as the repair does | partly: the free-edge measures need the worker's own pass **(Q2)** |
-| IGES | `iges_import` (restated as STEP) | yes, coverage to survey **(Q1)** |
+| IGES | `iges_import` (restated as STEP) | yes (section 4.6) |
 | `repair` gaps, patches | `repair` (`gap`, `patch_holes`, `heal_first`) | yes |
 | `repair` short edges, slivers above tolerance | none | no: limited to tolerance (Q3) |
 | `defeature` | `delete_faces` (gap closed by extending neighbours) | yes; recognition by the worker **(Q4)** |
@@ -353,7 +378,7 @@ work. Until then it says the stage is planned.
 
 | Code | Reasons |
 |---|---|
-| `CAD_IMPORT` | gains `format` (section 3, 4.6), `placement` and `assembly_size` (section 4.2); `open` gains the keys of section 4.4 |
+| `CAD_IMPORT` | gains `format` (sections 3 and 4.6), `units` (section 4.6), `placement` and `assembly_size` (section 4.2); `open` gains the keys of section 4.4 |
 | `CAD_REPAIR` (new) | `unsupported`, `open`, `invalid`, `kernel` |
 | `CAD_DEFEATURE` (new) | `too_many`, `kernel`, `disconnected`, `invalid` |
 | `CAD_ENCLOSURE` (new) | `empty`, `kernel`, `invalid` |
@@ -372,7 +397,7 @@ its code and `params`.
 ## 10. Worker protocol 11
 
 Protocol 11 keeps protocol 10's requests ([stage 7c section 1.1](cad_stage7c.md)) and replies and adds: the features of sections 5 and 6 in a
-replay; in `--step-list`, per solid `name`, `color`, `instance`, `hidden`, `layer` and the open-shell keys
+replay; in `--step-list` (for STEP and IGES files), per solid `name`, `color`, `instance`, `hidden`, `layer`, `unit` and the open-shell keys
 of section 4.4, the structured `warnings` of section 4.5, and the file's product tree (each node's name, its transform in mm and its children); and
 the replies of sections 5 and 6 (`repaired`, `removed`, the merged face, the enclosure's and cavity's faces).
 Studio and the Python side check protocol 11 and the pinned kernel, as before.
@@ -417,7 +442,7 @@ acceptance track:
 | C — server | the protocol 11 check; meshing of region bodies and shared faces; the limits |
 | D — Studio | the import dialog for assemblies and open solids; the clean-up and region features' forms, their replies and notices |
 | E — acceptance | the corpus of section 12 |
-| F — survey | IGES coverage (section 4.6) |
+| F — survey | IGES coverage (section 4.6) and the test that fixes the restatement order |
 
 ## 14. Questions for review
 
@@ -435,11 +460,12 @@ Answered:
 - **Q9 (user, 2026-12-22).** Mid-surfaces, virtual topology beyond merging faces, and parametric links to
   other CAD systems are out of scope.
 
-Open, to be decided on the reports of tracks F and B:
+- **Q1 (coordinator, on track F's survey).** IGES is read through the kernel's restatement as STEP; a face
+  is referenced by its DE number, with the restated entity's number as the fallback if the order cannot be
+  fixed; compressed and binary files and a scale other than 1 are refused (section 4.6).
 
-- **Q1 (IGES).** Which IGES entities are accepted, how an IGES face is referenced (the directory entry
-  number is proposed), and how units and placements are read (track F's survey; until then IGES import is
-  refused, section 4.6).
+Open, to be decided on the reports of track B and C:
+
 - **Q2 (open-shell diagnostics).** Whether the free-edge measures of section 4.4 come from the worker's own
   pass over the reader's open body (proposed) or wait for a kernel call, and whether `repairable_at_mm` is
   worth its cost on files with many free edges (the kernel pairs at most 20 000).
