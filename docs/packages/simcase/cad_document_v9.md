@@ -581,6 +581,14 @@ derivation.
   h 2 and 1), the 132 without a cone or a thin wall are byte-identical. The wall is then one
   tetrahedron thick (aspect about h/t = 5), so the acceptance case K6 checks conduction across it
   against an independent reference (1789.4 W, tolerance 0.05).
+  **(C, stage 8: `d6b35b422`)** A wall is thin only when its gap is also less than 0.5 times the smaller
+  of the median segments of its two faces' outlines (K3: a 0.2 mm wall, outline segments of 0.83 mm at
+  h 1, stays locked). A wall whose outline is already sampled about as finely as twice its thickness, such
+  as curved edges at the curve tolerance on a part much larger than the wall, is left to the mesher, since
+  locked triangles at the size would meet those samples at angles of a few degrees. A planar face on the
+  lattice (a thin wall's or a tilted face's) takes a step of twice its outline's median segment, at least
+  h/2 and at most h, where it took h. The 211 mesh settings of the part corpus give the same tetrahedra,
+  quality, point counts and refusals.
 - **X3 and the K2 floor (stage 7c section 3.3, user's decision).** The K2 floor of `V / h³` at least 1e-6
   is not applied to X3 (NIST CTC-05). Its smallest `V / h³` is recorded per size: 1.85e-6 at h 8,
   9.61e-7 at h 10, and 6.73e-8 to 1.31e-7 at h 12 to 20, set by a 0.205 mm feature beside its curved
