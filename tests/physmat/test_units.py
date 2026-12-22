@@ -1382,7 +1382,10 @@ ELECTROCHEMISTRY_DOCUMENT_MENUS = {"stoichiometric_number": ("1",), "reaction_or
                                    "electrode_potential": ("mV", "V")}
 ELECTROCHEMISTRY_DOCUMENT_OUTPUT_ONLY = {"relative_charge_balance": "1", "relative_species_balance": "1"}
 # The registry addition of refsol.reacting_species (api input of its first-order closed forms).
-REACTING_SPECIES_MENUS = {"first_order_rate_constant": ("1/s",)}
+REACTING_SPECIES_MENUS = {"first_order_rate_constant": ("1/s",),
+                          # galerkin.species_transport (api inputs; concentration gains the bulk_ role)
+                          "mass_transfer_coefficient": ("m/s",), "reaction_enthalpy": ("J/mol",),
+                          "concentration_tolerance": ("mol/m^3",)}
 # The registry additions of galerkin.response_spectrum3d (api inputs of a design spectrum and its missing-mass term).
 RESPONSE_SPECTRUM_MENUS = {"period": ("s", "ms"), "spectral_acceleration": ("mm/s^2", "m/s^2"),
                            "spectral_displacement": ("um", "mm", "m", "in"),
@@ -1637,7 +1640,8 @@ def test_r11_every_menu_equals_the_design_table():
               FINITE_PLASTICITY_DOCUMENT_MENUS, PARTICLE_MENUS, RAY_MENUS, RAY_OUTPUT_ONLY, APPLIED_FIELD_MENUS,
               CORE_LOSS_MENUS, CORE_LOSS_OUTPUT_ONLY, PLASTIC_MODELS_MENUS, FRAME_SPRING_MENUS,
               TRANSIENT_FLOW_OUTPUT_ONLY, EXPLICIT_CONTACT_MENUS, TRANSIENT_EDDY3D_MENUS,
-              TRANSIENT_EDDY3D_OUTPUT_ONLY, PHASE_CHANGE_DOCUMENT_MENUS, EXPLICIT_CONTACT_CAP_MENUS)
+              TRANSIENT_EDDY3D_OUTPUT_ONLY, PHASE_CHANGE_DOCUMENT_MENUS,
+              EXPLICIT_CONTACT_CAP_MENUS)
     assert set().union(*tables) == set(BASES) and sum(len(t) for t in tables) == len(BASES)
     for base, menu in {**DESIGN_MENUS, **PHASE2_MENUS, **PHASE3_MENUS, **PHASE3_L3_MENUS,
                        **PHASE3_L3_RADIUS_MENUS, **GROUP_INDEX_MENUS, **PML_SEARCH_MENUS, **MAGNETOSTATICS_MENUS,
@@ -2248,9 +2252,12 @@ def test_p2_names_are_legal_with_their_unit_and_places():
     # melted_length (results): 598 and 781 until then.
     for name in ("latent_heat_per_depth", "sensible_heat_per_depth", "melted_area", "melted_length"):
         assert units.quantity(name).places == ("result",), name
+    # galerkin.species_transport adds mass_transfer_coefficient, reaction_enthalpy, concentration_tolerance (api)
+    # and the bulk_ role of concentration: 602 and 785 until then.
+    assert units.quantity("bulk_concentration").unit == "mol/m^3"
     # the contact step cap of explicit dynamics adds contact_step_limit (api) and contact_step_product (result):
     # 627 and 815 until then.
-    assert len(units._ENTRIES) == 629 and len(names) == 817
+    assert len(units._ENTRIES) == 632 and len(names) == 821
 
 
 P3_L2_NAMES = {  # name: (canonical unit, places) for every name L2 commit 5 of the galerkin step makes legal

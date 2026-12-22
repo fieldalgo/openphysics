@@ -1396,6 +1396,13 @@
   - **다음 조치:** 문서에 없음
   - **영향:** 공간 쉘: 확립되지 않음: "상수 온도를 callable로 준 것 대 스칼라 경로"
 
+### [species_transport.md](../packages/galerkin/species_transport.md)
+
+- **항목** ([검증](../packages/galerkin/species_transport.md#검증)): Id: V8b; 사례: 유출 경계층, 셀 Péclet 10, 정사각 셀 50 × 1 띠; 기준: SUPG: 절점 값이 [0, 1]에서 1e-3 이내, 절점 오차 ≤ 1e-2; Galerkin: 0 아래 절점이 예상 관찰; 측정: SUPG: 최솟값 −0.1375, 최대 절점 오차 0.1925: **등록, 미충족**; Galerkin 최솟값 −1.392: 예상대로 관찰
+  - **원인:** "V8b 원인: SUPG의 절점 정확성은 1D 성질입니다."
+  - **다음 조치:** "다음 조치: 횡방향이나 요소 대각선을 고려하는 τ를"
+  - **영향:** 반응이 있는 희석 화학종의 2D 수송: 확립되지 않음: "SUPG: 최솟값 −0.1375, 최대 절점 오차 0.1925"
+
 ### [steady_joule_heat3d.md](../packages/galerkin/steady_joule_heat3d.md)
 
 - **항목** ([Newton 방법](../packages/galerkin/steady_joule_heat3d.md#newton-방법)): Newton은 이산화를 바꾸지 않습니다. 정확도는 일치하는 Picard 결과의 것이며, `joule.steady3d`에 기록한 검증 결과도 그대로 물려받습니다(거기서 미달인 관문은 Newton에서도 미달입니다).

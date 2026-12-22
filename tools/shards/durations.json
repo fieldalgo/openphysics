@@ -1386,6 +1386,9 @@
     "tests/galerkin/test_level_set_stage2_bubble.py": 98.5,
     "tests/galerkin/test_explicit_dynamics3d_contact.py": 2.3,
     "tests/galerkin/test_explicit_dynamics3d_contact_ladders.py": 733.0,
-    "tests/galerkin/test_explicit_dynamics3d_contact_hertz.py": 1348.6
+    "tests/galerkin/test_explicit_dynamics3d_contact_hertz.py": 1348.6,
+    "tests/galerkin/test_crosscheck_skfem_species_transport.py": 1.3,
+    "tests/galerkin/test_species_transport_closed_forms.py": 3.5,
+    "tests/galerkin/test_species_transport_kinetics.py": 32.1
   }
 }
