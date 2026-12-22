@@ -240,6 +240,7 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "On split squares the boundary triangle's average sits h/3 along the wall from the triangle that would be across the edge, so an extrapolated ghost is not exact for a flow uniform along the inward normal"
   - **Next action:** "Prescribe the state (`SupersonicInflow`) where gas enters."
   - **Impact:** 2D compressible flow: the Euler equations of an ideal gas: not established: "The difference sits where gas enters through the extrapolated left and bottom sides"
+
 ### [conjugate_heat.md](../packages/galerkin/conjugate_heat.md)
 
 - **Item** ([Validation](../packages/galerkin/conjugate_heat.md#validation)): Case: V2a uniform wall flux between plates, exact quartic profile, `ny = 8, 16, 32`; Criterion: nodal order P1 `>= 1.9`, P2 `>= 2.9`; Nusselt number at mid-length within `1e-3` (P1) / `1e-5` (P2) of 140/17; Measured: P1 none 1.97, P2 none 2.95, P2 SUPG 3.11; Nu `8.0e-4` (P1), `4.2e-6` (P2); **P1 SUPG order 1.22: not met**
@@ -720,7 +721,7 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Next action:** not documented
   - **Impact:** 2D fluid–structure interaction: not established: "consecutive ratios of the modal acceleration within ±0.03 of −ρ∞"
 - **Item** ([Validation](../packages/galerkin/fsi.md#validation-1)): Check: E, order; Registered: δ falls with order ≥ 1.5 over Δt = 0.01, 0.005, 0.0025; Registered method: **not met**: 2.44e-3, 2.30e-3, 2.55e-3; With restarts: **not met**, the same
-  - **Cause:** "½∫ρ|u|² div w, which the non-conservative ALE form does not conserve on a deforming mesh, accounts for 0.77e-3"
+  - **Cause:** "its cause at small Δt is not established"
   - **Next action:** not documented
   - **Impact:** 2D fluid–structure interaction: not established: "δ falls with order ≥ 1.5 over Δt = 0.01, 0.005, 0.0025"
 - **Item** ([Validation](../packages/galerkin/fsi.md#validation-1)): Check: T; Registered: order ≥ 1.7 of the tip u_y at 0.5 s over Δt down to 0.00125; Registered method: **not decidable**: the Δt = 0.00125 run fails at t = 0.344 s (solid Newton); With restarts: **not decidable**: the same, after 2 restarts
@@ -1759,6 +1760,7 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "small sliding ignores a tangential translation, and large sliding moves the arc with the cylinder"
   - **Next action:** not documented
   - **Impact:** Contact of planar bodies, small or large sliding (`mechanics.contact2d`): not established: "D as registered is not met as worded"
+
 ### [mechanics_explicit3d.md](../packages/simcase/mechanics_explicit3d.md)
 
 - **Item** ([Validation](../packages/simcase/mechanics_explicit3d.md#validation)): Check: G4; Case: a free 1000 × 50 × 50 mm steel bar at 1 m/s against a rigid wall, 12.5 mm mesh (13,704 tetrahedra); Threshold: contact time within 1.5 % of 2 L/c; rebound within 1 %; impulse over the contact within 1 % of ρcVA; Measured: +0.00 % / +0.50 % (output spacing 0.5 %); 0.9952 / 0.9993; **registered, not met**: −1.68 % / −1.96 % (below)
