@@ -1,5 +1,7 @@
 # CAD document version 16: imports, clean-up for analysis and regions
 
+**English** | [한국어](../../locales/ko/pages/packages/simcase/cad_document_v16.md)
+
 [Documentation home](../../README.md) · [Experimental workspace](workspace.md#dimensioned-cad-documents) · [Version 15](cad_document_v15.md) · [Version 13](cad_document_v13.md) · [Version 7](cad_document_v7.md) · [Support](cad_support.md)
 
 **Status: planned contract (draft for review).** This page is the contract for stage 8 of Studio CAD, its
@@ -8,8 +10,7 @@ built shape for analysis (stage 8c), and the regions an analysis needs beside th
 Studio and the CAD worker do not read or write version 16 yet. The tracks of section 13 implement it, and
 the acceptance cases are registered apart from them (section 12). The user decided Q3, Q5 and Q9 on 2026-12-22
 (stay within the pinned kernel), and the coordinator Q1, Q6 to Q8 and Q12; Q2, Q4, Q10, Q11 and Q13 wait for tracks B, C and F
-(section 14). The Korean counterpart is
-written when the contract settles. A later change may amend this page. The amending change must edit this
+(section 14). A later change may amend this page. The amending change must edit this
 page, its Korean counterpart and the affected tests together.
 
 Version 16 extends [version 15](cad_document_v15.md). Where this page does not restate a rule, the
@@ -53,7 +54,7 @@ assembly `source` (section 4). Nothing else changes.
 
 ## 2. Identifiers
 
-The prefixes of version 4 and version 13, and `repair`, `defeature`, `merge`, `enclosure` and `cavity` for
+The prefixes of version 4 and version 13, and `repair`, `defeature`, `enclosure` and `cavity` for
 the new features. A body made by `enclosure` or `cavity` takes a new body ID from the document's
 `next_id`, as an `import` does.
 
@@ -68,9 +69,7 @@ does not decode, or holds a control character other than TAB, LF and CR, is refu
 `format` is chosen when the file is added, from its first line and not from its name: a file whose first
 line is `ISO-10303-21;` is STEP; a file whose line 1 has `S` in column 73 and `1` in column 80 (the
 fixed-column ASCII form) is IGES. A compressed IGES file (`C` in column 73) or a binary one (`B`) is refused
-with `CAD_IMPORT` `format`, `params` `{"format": "iges", "form": "compressed"}` or `{"format": "iges",
-"form": "binary"}`. Any other file is refused with `CAD_IMPORT` `format`, `params` `{"format": null,
-"found"}`, `found` the first 80 characters.
+with `CAD_IMPORT` `format`, `params` `{"format": "iges", "form": "compressed"}` or `{"format": "iges", "form": "binary"}`. Any other file is refused with `CAD_IMPORT` `format`, `params` `{"format": null, "found"}`, `found` the first 80 characters.
 
 ## 4. Import
 
@@ -107,11 +106,9 @@ Importing a STEP file whose product tree places parts (`NEXT_ASSEMBLY_USAGE_OCCU
   `replaceCadFile` and a re-import can match instances (section 4.3).
 
 A placement must be a proper rigid motion. A transform that mirrors (determinant −1) or scales (a column
-not of unit length within 1e-9) is refused with `CAD_IMPORT` `placement`, `params` `{"occurrence",
-"determinant", "scale"}`, `scale` the lengths of the three columns and `occurrence` `null` when the
+not of unit length within 1e-9) is refused with `CAD_IMPORT` `placement`, `params` `{"occurrence", "determinant", "scale"}`, `scale` the lengths of the three columns and `occurrence` `null` when the
 transform is the solid's own (an IGES 124 on a 186): version 13 has no mirrored instance. Version 13's limits hold: more than 64
-instances or 32 part definitions is refused with `CAD_IMPORT` `assembly_size`, `params` `{"instances",
-"instance_limit", "part_definitions", "part_definition_limit"}`, before any part is read. The user may instead import chosen solids into a
+instances or 32 part definitions is refused with `CAD_IMPORT` `assembly_size`, `params` `{"instances", "instance_limit", "part_definitions", "part_definition_limit"}`, before any part is read. The user may instead import chosen solids into a
 part document as in version 7 (section 4.1).
 
 Names: a part definition's or instance's name is the file's, cut to 80 characters (at a character
@@ -192,6 +189,11 @@ for third-party IGES files, in a later version (Q12).
 **Refusals.** As STEP's (section 4.1), and: a compressed or binary file is `CAD_IMPORT` `format` (section 3);
 a Global parameter 13 (model space scale) other than 1 is `CAD_IMPORT` `units`, `params` `{"scale"}`, since
 the file's lengths would then not be in its stated unit.
+
+**A limit of IGES.** An IGES file states one resolution for the whole model (Global parameter 19), and the
+reader cuts it to 0.05 mm, while a STEP file states the tolerances its own system kept. So a part that closes
+only in a narrow window near its original tolerance can replay from STEP and read as needing repair from
+IGES; in this version such a part is refused as a wide gap is (Q13).
 
 **The unit read.** Every length the listing and the reply give is in millimetres, converted from the file's
 unit. The listing also gives the unit each solid was read in, `unit` (such as `"mm"` or `"in"`), only where
@@ -481,16 +483,14 @@ Answered:
 - **Q8 (coordinator).** The record versions are unchanged (section 11).
 - **Q9 (user, 2026-12-22).** Mid-surfaces, virtual topology beyond merging faces, and parametric links to
   other CAD systems are out of scope.
-
-- **Q1 (coordinator, on track F's survey).** IGES is read through the kernel's restatement as STEP; a face
-  is referenced by its DE number, with the restated entity's number as the fallback if the order cannot be
-  fixed; compressed and binary files and a scale other than 1 are refused (section 4.6).
-
+- **Q1 (coordinator, on track F's survey).** IGES is read through the kernel's restatement as STEP; a solid
+  is named by its 186 DE number and its faces by their 510 DE numbers, in an order track F's test fixes;
+  compressed and binary files and a scale other than 1 are refused (section 4.6).
 - **Q12 (coordinator).** In this version a shell sewn from 144 and 143 surfaces keeps the restated numbers,
   marked `"names": "translation"`; matching them back to DE numbers waits for third-party IGES files, in a
   later version (section 4.6).
 
-Open, to be decided on the reports of track B and C:
+Open, to be decided on the reports of tracks B, C and F:
 
 - **Q2 (open-shell diagnostics).** Whether the free-edge measures of section 4.4 come from the worker's own
   pass over the reader's open body (proposed) or wait for a kernel call, and whether `repairable_at_mm` is
@@ -500,8 +500,8 @@ Open, to be decided on the reports of track B and C:
 - **Q10 (gaps without contact).** Whether a small gap between two bodies that are not in contact, which a
   run now meshes silently as empty space, is refused or warned about (section 9), after track C's
   measurement on the corpus.
+- **Q11 (import preview).** Whether the worker adds `--step-preview` (section 10), a coarse triangulation and
+  the free edges of a listed solid before import, after track B measures its time on the largest files.
 - **Q13 (IGES edge gaps).** How wide an edge gap the worker repairs when it reads an IGES file. In this
   version a wide gap stays refused as the STEP path refuses it; the width is decided after the gaps of
   third-party IGES files have been seen.
-- **Q11 (import preview).** Whether the worker adds `--step-preview` (section 10), a coarse triangulation and
-  the free edges of a listed solid before import, after track B measures its time on the largest files.
