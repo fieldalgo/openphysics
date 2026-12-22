@@ -248,4 +248,6 @@ depend on this.
 - A transient document takes one constant volumetric heat capacity: physmat's c_p(T) tables are
   not read.
 - With a named physmat table, any constant ambient temperature outside the table is refused before
-  the solve. This holds even where the solved temperatures might have stayed inside it.
+  the solve. This holds even where the solved temperatures might have stayed inside it: radiation to a
+  cold sky, or convection to a hot gas, whose ambient lies outside the table is refused although the
+  solid stays inside. A `linear_resistivity` model refuses an ambient outside its range the same way.
