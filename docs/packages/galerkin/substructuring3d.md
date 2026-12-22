@@ -93,16 +93,18 @@ These are errors of the reduction. The mesh adds its own, as in the [supported s
 ## Verification
 
 - Reduced matrices and assembled frequencies agree with a separate dense reduction of scikit-fem matrices to
-  1.7e−12 and 3.7e−11.
+  1.7e−12 and 2.6e−11.
 - With every mode kept, the frequencies equal those of the full scikit-fem model and of
-  `solve_structural_modes_3d` to 2.2e−12.
+  `solve_structural_modes_3d` to 3.4e−12.
 - An axial rod in two parts converges, with order 2.02 to 2.06, to the exact Craig–Bampton frequencies of a
   uniform rod, truncation included. At 40 divisions the first three elastic modes are within 0.19%.
 - Rigid motions carry no interface force (2.5e−15) and give the scikit-fem mass and inertia (2.6e−14).
 - Zero-energy modes: 6 for a free pair, 0 clamped, 3 on a roller face, 7 for two blocks sharing an edge, 12 for
   two unjoined parts.
-- A part reduced once and placed twice equals parts meshed in place to 5.7e−13. Turning the whole assembly by
-  37° about (1, 2, 3) and moving it changes the frequencies by 5.8e−13.
+- A part reduced once and placed twice equals parts meshed in place to 1.8e−12. Turning the whole assembly by
+  37° about (1, 2, 3) and moving it changes the frequencies by 4.6e−13.
+- Size does not matter: a bar 1 µm, 0.1 mm, 1 mm or 1 km long has the same dimensionless frequencies as one of 1 m, to
+  1e−10, free or clamped, alone or joined to a second one.
 - One mesh of two solids that share only an edge: refused with one end as the interface; with both ends it has 7
   zero-energy modes, and every elastic frequency equals the full scikit-fem model to 1e−9.
 
