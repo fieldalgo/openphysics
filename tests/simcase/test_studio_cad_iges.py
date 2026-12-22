@@ -21,7 +21,7 @@ from pathlib import Path
 import pytest
 
 sys.path.insert(0, str(Path(__file__).parent))
-from cad_iges_cards import box  # noqa: E402
+from cad_iges_cards import box, sewn_box  # noqa: E402
 
 from simcase.studio import cad_replay  # noqa: E402
 
@@ -164,3 +164,21 @@ def test_the_same_box_from_step_and_from_iges_has_the_same_measures(worker):
     m = from_iges["bodies"][0]["measure"]
     assert step["measure"]["volume"] == pytest.approx(m["volume"], rel=1e-12) == pytest.approx(1000.0, rel=1e-12)
     assert step["measure"]["area"] == pytest.approx(m["area"], rel=1e-12) == pytest.approx(700.0, rel=1e-12)
+
+
+def test_a_body_sewn_from_trimmed_surfaces_keeps_the_translation_s_names(worker):
+    """Six trimmed planes (144) and no B-rep: the kernel sews them into a closed shell, a solid of the box's
+    measures. Such a body has no directory entry of its own: it is listed with its translation's item and
+    "names": "translation" (coordinator's decision, 2026-12-22: DE names for 186 solids only in the first
+    version), against the 186 box's "de"."""
+    text, surfaces = sewn_box()
+    reply = iges_list(worker, text)
+    assert reply["ok"], reply
+    [solid] = reply["solids"]
+    assert (solid["names"], solid["closed"], solid["faces"]) == ("translation", True, 6)
+    assert solid["item"] not in surfaces
+    assert solid["measure"]["volume"] == pytest.approx(1000.0, rel=1e-12)
+    assert solid["measure"]["area"] == pytest.approx(700.0, rel=1e-12)
+    result = cad_replay.replay(document(text, solid["item"], solid["occurrence"]))
+    assert result["ok"], result
+    assert result["bodies"][0]["measure"]["volume"] == pytest.approx(1000.0, rel=1e-12)
