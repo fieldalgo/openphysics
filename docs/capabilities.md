@@ -1,0 +1,136 @@
+# What OpenPhysics can solve
+
+**English** | [한국어](locales/ko/pages/capabilities.md)
+
+[Documentation home](README.md)
+
+One row per capability: a physics in one dimension, with the Python engine modules of
+`galerkin` that solve it, the `simcase` JSON document types that run it, and whether
+Studio runs those documents. The last column links the page that holds its validation.
+
+| Column | Meaning |
+|---|---|
+| Dimension | 2D (plane, per unit depth), axisymmetric or 3D; "2D plate, 3D shell" for the structural plate and shell models |
+| Time | steady; transient (time stepping); modal (eigenvalues: modes, natural frequencies, buckling); frequency (time-harmonic response). "steady (load steps)" is a quasistatic nonlinear solve in increments |
+| Linearity | linear, nonlinear, or "linear; nonlinear X": linear by default, nonlinear only when X is used, for example k(T), σ(T), radiation or a B-H curve |
+| Python engine | modules of `galerkin`; "(private)" marks modules whose names start with an underscore and may change without notice |
+| JSON document | document types for `python -m simcase run` and `simcase.run`; "Python only" means no document runs it |
+| Studio | "yes" when Studio runs every document type of the row, "partly" when it runs some, "no" otherwise |
+
+<!-- capability-table:begin -->
+| Physics | Dimension | Time | Linearity | Python engine | JSON document | Studio | Validation |
+|---|---|---|---|---|---|---|---|
+| **Heat** | | | | | | | |
+| Steady heat conduction | 2D | steady | linear; nonlinear k(T) | `thermal` | `thermal.steady2d` | yes | [page](packages/galerkin/thermal_independent_validation.md) |
+| Transient heat conduction | 2D | transient | linear; nonlinear k(T) | `transient_heat` | `thermal.transient2d` | yes | [page](packages/galerkin/transient_heat_validation.md) |
+| Steady heat conduction | 3D | steady | linear; nonlinear k(T), radiation, natural convection | `thermal3d` | `thermal.steady3d` | yes | [page](packages/galerkin/thermal3d.md#validation) |
+| Transient heat conduction | 3D | transient | linear; nonlinear k(T), radiation | `transient_heat3d` | `thermal.transient3d` | yes | [page](packages/simcase/thermal_transient3d.md#validation) |
+| Phase change (enthalpy method) | 2D | transient | nonlinear | `phase_change` | Python only | no | [page](packages/galerkin/phase_change.md#validation) |
+| Conjugate heat transfer in a given flow | 2D | steady | linear | `conjugate_heat` | Python only | no | [page](packages/galerkin/conjugate_heat.md#validation) |
+| Conjugate heat transfer in a given flow | 3D | steady | linear | `conjugate_heat3d` | Python only | no | [page](packages/galerkin/conjugate_heat3d.md#validation) |
+| Adaptive mesh refinement for steady heat | 2D | steady | linear | `adaptive` | Python only | no | [page](packages/galerkin/adaptive2d.md#validation) |
+| Adaptive mesh refinement for steady heat | 3D | steady | linear | `adaptive3d` | Python only | no | [page](packages/galerkin/adaptive3d.md#validation) |
+| Reduced-basis sweeps of region conductivity | 2D | steady | linear | `reduced_basis` | Python only | no | [page](packages/galerkin/reduced_basis.md#validation) |
+| Periodic unit cells: effective conductivity and stiffness | 2D | steady | linear | `homogenization` | Python only | no | [page](packages/galerkin/homogenization.md#validation) |
+| **Electric conduction and Joule heating** | | | | | | | |
+| Steady electric conduction | 2D | steady | linear | `electric` | `electric.steady2d` | no | [page](packages/galerkin/electric_steady2d.md#validation-and-limits) |
+| Steady Joule heating | 2D | steady | linear; nonlinear σ(T) | `joule_heating`, `temperature_joule_heating` | `joule.steady2d`, `joule.temperature2d` | yes | [page](packages/galerkin/temperature_joule_heating.md#validation) |
+| Steady Joule heating | 3D | steady | linear; nonlinear σ(T) | `steady_joule_heat3d`, `electric3d` | `joule.steady3d` | yes | [page](packages/galerkin/steady_joule_heat3d.md#validation) |
+| Transient Joule heating | 3D | transient | linear; nonlinear σ(T) | `transient_joule_heat3d` | `joule.transient3d` | no | [page](packages/simcase/joule_transient3d.md#validation) |
+| **Electromagnetics** | | | | | | | |
+| Waveguide modes and wavelength sweeps | 2D | modal | linear | `waveguide` | `em.modes2d` | yes | [page](packages/galerkin/waveguide_formulation.md#8-validation-pointers-and-limitations) |
+| Stress-optic waveguide modes | 2D | modal | linear | `stress_optic` | Python only | no | [page](packages/galerkin/stress_optic_modes.md#validation-registered-criteria-and-measured-values) |
+| Electrostatics and capacitance | 2D, axisymmetric | steady | linear | `electrostatics` | `em.electrostatics2d` | no | [page](packages/galerkin/electrostatics.md#validation) |
+| Electrostatics and capacitance | 3D | steady | linear | `electrostatics3d`, `electrostatics3d_open` | `em.electrostatics3d` | no | [page](packages/galerkin/electrostatics_3d.md#validation) |
+| Boundary-element (panel) electrostatics | 3D | steady | linear | `panel_electrostatics` | Python only | no | [page](packages/galerkin/panel_electrostatics.md#validation) |
+| Magnetostatics | 2D, axisymmetric | steady | linear; nonlinear B-H | `magnetostatics` | `em.magnetostatics2d` | no | [page](packages/galerkin/magnetostatics.md#validation) |
+| Magnetostatics and eddy currents | 3D | steady, frequency | linear; nonlinear B-H (static) | `magnetostatics3d`, `eddy_current3d` | `em.magnetostatics3d`, `em.eddy_current3d` | yes | [page](packages/simcase/em_magnetic3d.md#validation) |
+| Eddy currents and series impedance | 2D | frequency | linear | `eddy_current` | Python only | no | [page](packages/galerkin/eddy_current.md#validation) |
+| Coil impedance over bodies of revolution | axisymmetric | frequency | linear | `eddy_current_axisymmetric` | `em.eddy_current_axisymmetric` | no | [page](packages/galerkin/eddy_current_axisymmetric.md#validation) |
+| Inductance of a loop current | axisymmetric | steady | linear | `axisymmetric_inductance` | Python only | no | [page](packages/galerkin/axisymmetric_inductance.md#validation) |
+| Transient eddy currents | 2D | transient | linear | `transient_eddy_current` | `em.transient_eddy2d` | yes | [page](packages/galerkin/transient_eddy_current.md#validation) |
+| Transient eddy currents | 3D | transient | linear | `transient_eddy_current3d` | `em.transient_eddy3d` | no | [page](packages/simcase/em_transient_eddy3d.md#validation) |
+| Rotating machine with a prescribed angle | 2D | steady, transient | linear | `rotating_machine` | `em.rotating_machine2d`, `em.rotating_machine_static2d` | yes | [page](packages/galerkin/rotating_machine.md#validation) |
+| Induction heating | axisymmetric | frequency, steady | linear | `induction_heating` | Python only | no | [page](packages/galerkin/induction_heating.md#validation) |
+| Induction heating | 3D | frequency, steady | linear; nonlinear k(T) | `induction_heating3d` | `em.induction_heating3d` | yes | [page](packages/galerkin/induction_heating_3d.md#validation) |
+| Driven 3D fields with ports and far field | 3D | frequency | linear | `maxwell3d`, `radiation3d` | `em.driven3d` | yes | [page](packages/galerkin/maxwell3d.md#validation) |
+| Cavity eigenmodes, vacuum or lossy | 3D | modal | linear | `cavity`, `material_cavity` | `em.cavity3d` | no | [page](packages/galerkin/cavity3d_validation.md) |
+| TM0 ports on bodies of revolution | axisymmetric | frequency | linear | `axisymmetric_tm0` | `em.tm0_axisymmetric` | no | [page](packages/galerkin/axisymmetric_tm0.md#validation) |
+| **Structures** | | | | | | | |
+| Linear elasticity | 2D | steady | linear | `elasticity` | `mechanics.elasticity2d` | no | [page](packages/galerkin/elasticity2d_independent_validation.md) |
+| Steady heat then thermal stress | 2D | steady | linear | `thermal_mechanical`, `thermoelasticity` | `mechanics.thermoelastic2d` | no | [page](packages/galerkin/thermal_mechanical_independent_validation.md) |
+| Transient heat then quasistatic stress | 2D | transient | linear | `transient_thermal_mechanical` | Python only | no | [page](packages/galerkin/transient_thermal_mechanical.md#independent-validation-and-reproduction) |
+| Linear elasticity | 3D | steady | linear | `elasticity3d` | `mechanics.elasticity3d` | yes | [page](packages/simcase/mechanics_elasticity3d.md#validation) |
+| Steady heat then thermal stress | 3D | steady | linear | `thermoelasticity3d` | `mechanics.thermoelastic3d` | yes | [page](packages/simcase/mechanics_thermoelastic3d.md#validation) |
+| Transient heat then quasistatic stress | 3D | transient | linear | `transient_thermoelasticity3d` | `mechanics.transient_thermoelastic3d` | no | [page](packages/simcase/mechanics_transient_thermoelastic3d.md#validation) |
+| Natural frequencies and mode shapes | 3D | modal | linear | `structural_modes3d` | `mechanics.modes3d` | yes | [page](packages/simcase/mechanics_modes3d.md#validation) |
+| Forced harmonic vibration | 3D | frequency | linear | `structural_harmonic3d` | `mechanics.harmonic3d` | no | [page](packages/simcase/mechanics_harmonic3d.md#validation) |
+| Transient structural dynamics | 3D | transient | linear | `structural_transient3d` | `mechanics.transient3d` | no | [page](packages/simcase/mechanics_transient3d.md#validation) |
+| Response spectrum analysis | 3D | modal | linear | `response_spectrum3d` | Python only | no | [page](packages/galerkin/response_spectrum3d.md#validation) |
+| Random base vibration | 3D | frequency | linear | `random_vibration3d` | Python only | no | [page](packages/galerkin/random_vibration3d.md#validation) |
+| Linear buckling | 3D | modal | linear | `buckling3d` | `mechanics.buckling3d` | no | [page](packages/simcase/mechanics_buckling3d.md#validation) |
+| Plasticity | 3D | steady (load steps) | nonlinear | `plasticity3d` | `mechanics.plasticity3d` | yes | [page](packages/simcase/mechanics_plasticity3d.md#validation) |
+| Hyperelasticity, large deformation | 3D | steady (load steps) | nonlinear | `hyperelasticity3d` | `mechanics.hyperelasticity3d` | yes | [page](packages/simcase/mechanics_hyperelasticity3d.md#validation) |
+| Frictionless contact | 3D | steady (load steps) | nonlinear | `contact3d` | `mechanics.contact3d` | yes | [page](packages/simcase/mechanics_contact3d.md#validation) |
+| Frictionless contact | 2D | steady (load steps) | nonlinear | `contact2d` | Python only | no | [page](packages/galerkin/contact2d.md#validation) |
+| Creep and viscoplasticity (private API) | 3D | transient | nonlinear | `_creep`, `_creep3d`, `_anand` (private) | Python only | no | [page](packages/galerkin/creep.md#validation) |
+| Linear viscoelasticity (private API) | 3D | transient | linear | `_viscoelastic3d` (private) | Python only | no | [page](packages/galerkin/viscoelastic.md#validation) |
+| Cohesive-zone delamination | 2D | steady (load steps) | nonlinear | `cohesive_zone2d` | Python only | no | [page](packages/galerkin/cohesive_zone2d.md#validation) |
+| Crack-tip J-integral and stress intensity | 2D | steady | linear | `fracture` | Python only | no | [page](packages/galerkin/fracture2d.md#validation) |
+| Fatigue life from a load history | post-processing | — | — | `fatigue` | Python only | no | [page](packages/galerkin/fatigue.md#validation) |
+| Plates and shells | 2D plate, 3D shell | steady | linear | `mindlin_plate`, `laminated_plate`, `shell` | `mechanics.plate2d`, `mechanics.shell3d` | yes | [page](packages/simcase/mechanics_shell.md#validation) |
+| Topology optimization (minimum compliance) | 2D | steady | linear state | `topology_optimization` | Python only | no | [page](packages/galerkin/topology_optimization.md#validation) |
+| Topology optimization (minimum compliance) | 3D | steady | linear state | `topology_optimization3d` | `mechanics.topology3d` | yes | [page](packages/simcase/mechanics_topology3d.md#validation) |
+| Poroelasticity (Biot), quasistatic | 2D | transient | linear | `poroelasticity` | Python only | no | [page](packages/galerkin/poroelasticity.md#validation) |
+| Shape derivatives | 2D, 3D | steady | linear | `shape` | Python only | no | [page](packages/galerkin/shape_derivative.md#validation) |
+| **Acoustics** | | | | | | | |
+| Acoustic pressure and modes | 3D | frequency, modal | linear | `acoustics3d` | `acoustics.pressure3d`, `acoustics.modes3d` | yes | [page](packages/simcase/acoustics3d.md#validation) |
+| Vibroacoustics (structure and air) | 3D | frequency | linear | `vibroacoustics3d` | `mechanics.vibroacoustic3d` | no | [page](packages/simcase/mechanics_vibroacoustic3d.md#validation) |
+| **Piezoelectricity** | | | | | | | |
+| Piezoelectricity | 2D | steady | linear | `piezoelectric` | Python only | no | [page](packages/galerkin/piezoelectric.md#validation) |
+| Piezoelectricity | 3D | steady, modal, frequency | linear | `piezoelectric3d` | `piezoelectric.static3d`, `piezoelectric.modes3d`, `piezoelectric.harmonic3d` | partly | [page](packages/galerkin/piezoelectric3d.md#validation) |
+| **Fluids** | | | | | | | |
+| Stokes and Navier-Stokes flow | 2D | steady | linear (Stokes); nonlinear (Navier-Stokes) | `stokes`, `navier_stokes` | `flow.stokes2d`, `flow.navier_stokes2d` | no | [page](packages/simcase/flow2d.md#validation-2026-12-15) |
+| Stokes and Navier-Stokes flow | 3D | steady | linear (Stokes); nonlinear (Navier-Stokes) | `stokes3d`, `navier_stokes3d` | `flow.stokes3d`, `flow.navier_stokes3d` | no | [page](packages/simcase/flow3d.md#verification-2026-12-16) |
+| Transient Navier-Stokes flow | 2D | transient | nonlinear | `transient_navier_stokes` | Python only | no | [page](packages/galerkin/transient_navier_stokes.md#validation) |
+| Transient Navier-Stokes flow | 3D | transient | nonlinear | `transient_navier_stokes3d` | Python only | no | [page](packages/galerkin/transient_navier_stokes3d.md#validation) |
+| Turbulence (RANS, Spalart-Allmaras) | 2D | steady | nonlinear | `rans` | Python only | no | [page](packages/galerkin/rans.md#validation) |
+| Two-phase flow with surface tension (level set) | 2D | transient | nonlinear | `level_set` | Python only | no | [page](packages/galerkin/level_set.md#validation) |
+| Darcy flow in porous media | 2D | steady, transient | linear | `porous_flow` | Python only | no | [page](packages/galerkin/porous_flow.md#validation) |
+| Fluid-structure interaction | 2D | steady | nonlinear | `fsi` | Python only | no | [page](packages/galerkin/fsi.md#validation) |
+| **Electrochemistry** | | | | | | | |
+| Current distribution (dilute transport, Butler-Volmer) | 2D | steady, transient | nonlinear | `electrochemistry` | `electrochemistry.secondary2d`, `electrochemistry.tertiary2d` | no | [page](packages/galerkin/electrochemistry.md#validation) |
+| **General** | | | | | | | |
+| User-defined PDEs as weak forms | 2D, 3D | steady | linear | `weak_form` | Python only | no | [page](packages/galerkin/weak_form.md#validation) |
+<!-- capability-table:end -->
+
+## What the table does not show
+
+- The studies of the Studio CAD workspace (steady and transient heat, electric, Joule
+  heating, structural and thermo-structural, and parameter sweeps on dimensioned parts
+  and assemblies) are listed in [CAD support](packages/simcase/cad_support.md), not here:
+  the Studio column counts only the routes that run JSON documents.
+- Each capability has further limits (boundary conditions, materials, mesh sizes). Read
+  the page linked in its row and, for a document type, its entry in
+  [simcase's supported documents](packages/simcase/overview.md#supported-documents).
+- Export formats are listed in [Viewing in ParaView](packages/simcase/overview.md#viewing-in-paraview).
+
+## How the table is kept current
+
+`tools/capability_table.py` holds the rows. The dimension, time and linearity columns
+are written by hand; everything else is checked against the code:
+
+- every document type registered in `simcase.registry` is in exactly one row;
+- every public module of `galerkin` is in one row or in a list of infrastructure modules
+  (meshes, assembly, solvers), each with a reason;
+- the Studio column is computed from the run tables Studio dispatches on, and a registered
+  document type named in Studio's source but in none of those tables is reported;
+- every validation link points to an existing page and heading.
+
+```sh
+python tools/capability_table.py --check   # list every disagreement; exit 1 if any
+python tools/capability_table.py --write   # regenerate this table and the summaries
+```
+
+CI runs the check. Each message names the document type or module and the line of
+`tools/capability_table.py` to change.

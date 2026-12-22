@@ -13,7 +13,9 @@ ROWS below is the one hand-written list. Everything that can drift is checked ag
   on (``simcase.studio.run_kinds.RUN_KINDS`` and the 2D route constants in STUDIO_SOURCES);
 * every validation link points to an existing page and heading.
 
-The rendered table sits between BEGIN and END in the English and Korean capability pages.
+The rendered table sits between BEGIN and END in the English and Korean capability pages, and a
+short summary with the counts between SUMMARY_BEGIN and SUMMARY_END in the README and the overview
+pages.
 
     python tools/capability_table.py --check   # exit 1 and list every disagreement
     python tools/capability_table.py --write   # rewrite the two tables from ROWS and the code
@@ -26,6 +28,7 @@ from __future__ import annotations
 import argparse
 import importlib
 import os
+import re
 import sys
 from dataclasses import dataclass
 from pathlib import Path
@@ -40,6 +43,13 @@ PAGES = {
     "ko": ROOT / "docs" / "locales" / "ko" / "pages" / "capabilities.md",
 }
 BEGIN, END = "<!-- capability-table:begin -->", "<!-- capability-table:end -->"
+# Pages that carry the generated summary between SUMMARY_BEGIN and SUMMARY_END.
+SUMMARY_PAGES = {
+    ROOT / "README.md": "en",
+    ROOT / "docs" / "overview.md": "en",
+    ROOT / "docs" / "locales" / "ko" / "pages" / "overview.md": "ko",
+}
+SUMMARY_BEGIN, SUMMARY_END = "<!-- capability-summary:begin -->", "<!-- capability-summary:end -->"
 
 # (module, attribute, how to read it): the document types each Studio route runs.
 STUDIO_SOURCES = (
@@ -49,7 +59,20 @@ STUDIO_SOURCES = (
     ("simcase.studio.thermal_api", "KIND", "one"),
     ("simcase.studio.transient_thermal_api", "KIND", "one"),
     ("simcase.studio.multiphysics_api", "STUDIO_TYPES", "keys"),
+    ("simcase.studio.shell_runs", "TYPES", "items"),
 )
+STUDIO_DIR = ROOT / "packages" / "simcase" / "src" / "simcase" / "studio"
+# Registered types that Studio's source names without running them, with where and why. Any other
+# registered type named in a Studio module but absent from STUDIO_SOURCES is reported: a new Studio
+# route needs its run table added above.
+STUDIO_NAMED_NOT_RUN = {
+    "electric.steady2d": "server.py refuses it on the generic 2D routes",
+    "mechanics.elasticity2d": "server.py refuses it on the generic 2D routes",
+    "mechanics.thermoelastic2d": "server.py refuses it; multiphysics_api lists it as a compound type it does not run",
+    "em.eddy_current_axisymmetric": "server.py refuses it on the generic 2D routes",
+    "em.tm0_axisymmetric": "server.py refuses it on the generic 2D routes",
+    "em.cavity3d": "server.py and thermal_api.py refuse it (Python and the CLI only)",
+}
 
 
 @dataclass(frozen=True)
@@ -207,6 +230,8 @@ ROWS: tuple[Row, ...] = (
     Row("structures", "Topology optimization (minimum compliance)", "위상 최적화(최소 컴플라이언스)",
         ("topology_optimization3d",), ("mechanics.topology3d",), "3D", "steady", "linear state",
         S + "mechanics_topology3d.md#validation"),
+    Row("structures", "Poroelasticity (Biot), quasistatic", "준정적 다공탄성(Biot)", ("poroelasticity",), (),
+        "2D", "transient", "linear", G + "poroelasticity.md#validation"),
     Row("structures", "Shape derivatives", "형상 미분", ("shape",), (),
         "2D, 3D", "steady", "linear", G + "shape_derivative.md#validation"),
     # Acoustics
@@ -236,11 +261,14 @@ ROWS: tuple[Row, ...] = (
         "2D", "steady", "nonlinear", G + "rans.md#validation"),
     Row("fluids", "Two-phase flow with surface tension (level set)", "표면장력이 있는 2상 유동(레벨셋)", ("level_set",), (),
         "2D", "transient", "nonlinear", G + "level_set.md#validation"),
+    Row("fluids", "Darcy flow in porous media", "다공성 매질의 Darcy 유동", ("porous_flow",), (),
+        "2D", "steady, transient", "linear", G + "porous_flow.md#validation"),
     Row("fluids", "Fluid-structure interaction", "유체-구조 연성", ("fsi",), (),
         "2D", "steady", "nonlinear", G + "fsi.md#validation"),
     # Electrochemistry
     Row("chemistry", "Current distribution (dilute transport, Butler-Volmer)", "전류 분포(묽은 용액 수송, Butler-Volmer)",
-        ("electrochemistry",), (), "2D", "steady, transient", "nonlinear", G + "electrochemistry.md#validation"),
+        ("electrochemistry",), ("electrochemistry.secondary2d", "electrochemistry.tertiary2d"), "2D",
+        "steady, transient", "nonlinear", G + "electrochemistry.md#validation"),
     # General
     Row("general", "User-defined PDEs as weak forms", "약형식으로 정의한 사용자 PDE", ("weak_form",), (),
         "2D, 3D", "steady", "linear", G + "weak_form.md#validation"),
@@ -302,48 +330,94 @@ def studio_cell(row: Row, studio: set[str]) -> str:
     return "yes" if len(hit) == len(row.documents) else ("partly" if hit else "no")
 
 
+SOURCE = Path(__file__).resolve()
+HERE = "tools/capability_table.py"
+
+
+def source_lines() -> dict[str, object]:
+    """Line numbers in this file: each Row( in ROWS in order, the end of ROWS, and INFRASTRUCTURE."""
+    lines = SOURCE.read_text(encoding="utf-8").splitlines()
+    begin = next(n for n, line in enumerate(lines, 1) if line.startswith("ROWS:"))
+    end = next(n for n, line in enumerate(lines, 1) if n > begin and line == ")")
+    rows = [n for n, line in enumerate(lines, 1) if begin < n < end and line.lstrip().startswith("Row(")]
+    infrastructure = next(n for n, line in enumerate(lines, 1) if line.startswith("INFRASTRUCTURE = {"))
+    return {"rows": rows, "end": end, "infrastructure": infrastructure}
+
+
+def where(index: int, rows, lines) -> str:
+    """'tools/capability_table.py:<line>: row "<name>" (<dimension>)' for a row of ROWS."""
+    row = rows[index]
+    line = lines["rows"][index] if len(rows) == len(lines["rows"]) else None
+    return f"{HERE}:{line}: " * (line is not None) + f"row \"{row.en}\" ({row.dimension})"
+
+
 def check(rows=ROWS) -> list[str]:
-    """Every disagreement between ROWS and the code or the docs, as messages."""
+    """Every disagreement between ROWS and the code or the docs, as messages that name the type or
+    module and the line of this file to change."""
     problems: list[str] = []
+    lines = source_lines()
+    new_row = f"add a Row(...) naming it to ROWS ({HERE}:{lines['end']} closes ROWS; keep rows of one area together)"
+    add_row = f"{new_row} or add it to the documents of the row whose engine solves it"
+    add_module = f"{new_row} or add it to the engine of the row whose physics it solves"
     types = registered_types()
     seen: dict[str, int] = {}
     for index, row in enumerate(rows):
         if row.area not in AREAS:
-            problems.append(f"row {index} ({row.en}): unknown area {row.area!r}")
+            problems.append(f"{where(index, rows, lines)}: unknown area {row.area!r}; use one of {', '.join(AREAS)}")
         for t in row.documents:
             if t not in types:
-                problems.append(f"row {index} ({row.en}): {t} is not a registered document type")
+                problems.append(f"{where(index, rows, lines)} names document type {t}, which simcase.registry "
+                                "does not register; correct or remove it")
             if t in seen:
-                problems.append(f"{t} is in rows {seen[t]} and {index}")
+                problems.append(f"{where(index, rows, lines)} names document type {t}, which "
+                                f"{where(seen[t], rows, lines)} also names; keep it in one row")
             seen[t] = index
     for t in sorted(set(types) - set(seen)):
-        problems.append(f"{t} (kind {types[t]}) is registered but in no row")
+        problems.append(f"document type {t} (simcase kind {types[t]}) is registered but in no row: {add_row}")
+
+    studio = studio_types()
+    sources = next(n for n, line in enumerate(SOURCE.read_text(encoding="utf-8").splitlines(), 1)
+                   if line.startswith("STUDIO_SOURCES"))
+    for module in sorted(STUDIO_DIR.rglob("*.py")):
+        named_types = set(re.findall(r"[\"']([a-z0-9_]+\.[a-z0-9_]+)[\"']", module.read_text(encoding="utf-8")))
+        for t in sorted((named_types & set(types)) - studio - set(STUDIO_NAMED_NOT_RUN)):
+            problems.append(f"{module.relative_to(ROOT).as_posix()} names document type {t}, which no run table in "
+                            f"STUDIO_SOURCES ({HERE}:{sources}) holds: add the run table of the route that runs it, "
+                            "or list it in STUDIO_NAMED_NOT_RUN with the reason Studio names it")
+    for t in sorted(set(STUDIO_NAMED_NOT_RUN) & studio):
+        problems.append(f"STUDIO_NAMED_NOT_RUN lists {t}, but a Studio run table holds it; remove it from the list")
 
     named: dict[str, int] = {}
     for index, row in enumerate(rows):
         for module in row.engine:
             if not (GALERKIN / f"{module}.py").is_file():
-                problems.append(f"row {index} ({row.en}): galerkin has no module {module}")
+                problems.append(f"{where(index, rows, lines)} names galerkin.{module}, but "
+                                f"packages/galerkin/src/galerkin/{module}.py does not exist")
             if module in named:
-                problems.append(f"galerkin.{module} is in rows {named[module]} and {index}")
+                problems.append(f"{where(index, rows, lines)} names galerkin.{module}, which "
+                                f"{where(named[module], rows, lines)} also names; keep it in one row")
             named[module] = index
     for module in sorted(public_modules()):
         infrastructure = module in INFRASTRUCTURE or any(module.startswith(p) for p in INFRASTRUCTURE_PREFIXES)
         if module in named and infrastructure:
-            problems.append(f"galerkin.{module} is both in a row and listed as infrastructure")
+            problems.append(f"{where(named[module], rows, lines)} names galerkin.{module}, which INFRASTRUCTURE "
+                            f"({HERE}:{lines['infrastructure']}) also lists; keep one")
         elif module not in named and not infrastructure:
-            problems.append(f"galerkin.{module} is in no row and not listed as infrastructure")
+            problems.append(f"public module galerkin.{module} (packages/galerkin/src/galerkin/{module}.py) is in "
+                            f"no row: {add_module}, or list it in INFRASTRUCTURE "
+                            f"({HERE}:{lines['infrastructure']}) with a reason if it solves no physics itself")
     for module in sorted(set(INFRASTRUCTURE) - public_modules()):
-        problems.append(f"INFRASTRUCTURE names galerkin.{module}, which does not exist")
+        problems.append(f"INFRASTRUCTURE ({HERE}:{lines['infrastructure']}) lists galerkin.{module}, but "
+                        f"packages/galerkin/src/galerkin/{module}.py does not exist")
 
     cache: dict[Path, set[str]] = {}
     for index, row in enumerate(rows):
         path, _, anchor = row.validation.partition("#")
         page = ROOT / path
         if not page.is_file():
-            problems.append(f"row {index} ({row.en}): validation page {path} does not exist")
+            problems.append(f"{where(index, rows, lines)}: validation page {path} does not exist")
         elif anchor and anchor not in anchors(page, cache):
-            problems.append(f"row {index} ({row.en}): {path} has no heading #{anchor}")
+            problems.append(f"{where(index, rows, lines)}: {path} has no heading #{anchor}")
     return problems
 
 
@@ -440,9 +514,36 @@ def summary(rows=ROWS) -> dict[str, int]:
     }
 
 
-def replace_between(text: str, body: str) -> str:
-    start, end = text.index(BEGIN), text.index(END)
-    return text[: start + len(BEGIN)] + "\n" + body + "\n" + text[end:]
+def render_summary(page: Path, language: str, rows=ROWS) -> str:
+    """The summary list for a page that links to the capability page of its language."""
+    n = summary(rows)
+    target = Path(os.path.relpath(PAGES[language], page.parent)).as_posix()
+    areas = [AREAS[a][0 if language == "en" else 1] for a in dict.fromkeys(r.area for r in rows) if a != "general"]
+    if language == "en":
+        listed = ", ".join(a[0].lower() + a[1:] for a in areas[:-1]) + " and " + areas[-1].lower()
+        return "\n".join((
+            f"- **{n['rows']} capabilities** in the [capability table]({target}): {listed}, plus "
+            "user-defined weak forms.",
+            f"- **{n['document types']} JSON document types**, run from Python or the command line, cover "
+            f"{n['rows with a JSON document']} of them; the other {n['rows in Python only']} are Python engines only.",
+            f"- **Studio** runs {n['document types Studio runs']} of the {n['document types']} document types "
+            f"({n['rows Studio runs fully']} capabilities fully), besides the studies of its CAD workspace.",
+            "- Every row names its dimension, time behaviour and linearity and links the page with its validation.",
+        ))
+    listed = ", ".join(areas)
+    return "\n".join((
+        f"- [기능 표]({target})의 **기능 {n['rows']}개**: {listed}, 그리고 사용자 정의 약형식.",
+        f"- Python이나 명령줄에서 실행하는 **JSON 문서 유형 {n['document types']}개**가 그중 "
+        f"{n['rows with a JSON document']}개를 다루고, 나머지 {n['rows in Python only']}개는 Python 엔진으로만 씁니다.",
+        f"- **Studio**는 문서 유형 {n['document types']}개 중 {n['document types Studio runs']}개를 실행합니다"
+        f"(기능 {n['rows Studio runs fully']}개는 전부). CAD 작업 공간의 study는 따로 실행합니다.",
+        "- 각 행은 차원, 시간 거동, 선형성을 적고 검증이 실린 문서로 연결합니다.",
+    ))
+
+
+def replace_between(text: str, body: str, begin: str = BEGIN, end: str = END) -> str:
+    start, stop = text.index(begin), text.index(end)
+    return text[: start + len(begin)] + "\n" + body + "\n" + text[stop:]
 
 
 def main(argv=None) -> int:
@@ -456,19 +557,23 @@ def main(argv=None) -> int:
         print(render(args.print))
         return 0
     problems = check()
-    for language, page in PAGES.items():
+    targets = [(page, language, BEGIN, END, render) for language, page in PAGES.items()]
+    targets += [(page, language, SUMMARY_BEGIN, SUMMARY_END, lambda lang, page=page: render_summary(page, lang))
+                for page, language in SUMMARY_PAGES.items()]
+    for page, language, begin, end, make in targets:
         if not page.is_file():
             problems.append(f"{shown(page)} does not exist")
             continue
         text = page.read_text(encoding="utf-8")
-        if BEGIN not in text or END not in text:
-            problems.append(f"{shown(page)} lacks the {BEGIN} and {END} markers")
+        if begin not in text or end not in text:
+            problems.append(f"{shown(page)} lacks the {begin} and {end} markers")
             continue
-        new = replace_between(text, render(language))
+        new = replace_between(text, make(language), begin, end)
         if args.write and not problems:
             page.write_text(new, encoding="utf-8", newline="\n")
         elif args.check and new != text:
-            problems.append(f"{shown(page)}: the table is out of date; run --write")
+            problems.append(f"{shown(page)}: the block between {begin} and {end} is out of date; run "
+                            "python tools/capability_table.py --write")
     for problem in problems:
         print(problem)
     return 1 if problems else 0

@@ -9,6 +9,8 @@ and Studio support differ; check the overview feature matrix and each workflowâ€
 
 ## 1. Install and understand the suite
 
+- [The first 15 minutes](first-15-minutes.md): install from the repository, run a heat model, open it in Studio
+- [What OpenPhysics can solve](../capabilities.md)
 - [OpenPhysics](../overview.md)
 - [OpenPhysics architecture](../architecture.md)
 
