@@ -160,3 +160,32 @@ def test_a_third_finished_run_drops_the_oldest_on_the_server(client):
     assert client.get(f"{URL}/{ids[0]}").json()["code"] == "CAD_ID_UNKNOWN"
     for run in ids[1:]:
         assert client.get(f"{URL}/{run}").json()["record"]["run"] == run
+
+
+@pytest.mark.parametrize("study, code, path", [
+    (dict(kind="heat"), "CAD_SCHEMA", "/studies/0/kind"),
+    (dict(), "CAD_SCHEMA", "/studies/0/kind"),
+    (dict(kind=["structural"]), "CAD_SCHEMA", "/studies/0/kind"),
+    (dict(kind="structural", mesh=[1]), "CAD_SCHEMA", "/studies/0/mesh"),
+    (dict(kind="thermo_structural", reference_kelvin=300.0, heat="study77"), "CAD_ID_UNKNOWN", "/studies/0/heat"),
+])
+def test_a_study_the_reader_refuses_is_refused_by_a_run_and_its_estimate(client, study, code, path):
+    """The answer is the document reader's, as a replay gives it, not a server error."""
+    doc = document("plate", POTENTIALS, dict(kind="electric"))
+    doc["version"], doc["studies"] = 15, [dict(id="study99", name="Study", **study)]
+    replayed = client.post("/api/model3d/cad/replay", json={"doc": doc}).json()
+    assert (replayed["ok"], replayed["code"], replayed["path"]) == (False, code, path)
+    for route in (URL, "/api/model3d/cad/estimate"):
+        reply = client.post(route, json={"doc": doc, "study": "study99", "h_mm": 1})
+        assert reply.status_code == 200, (route, reply.text)
+        assert reply.json() == replayed, route
+
+
+def test_an_error_in_a_study_the_reader_accepts_is_not_hidden(monkeypatch):
+    from simcase.studio import cad_parts, cad_study
+
+    def broken(*args):
+        raise KeyError("a defect of ours")
+    monkeypatch.setattr(cad_parts, "resolved", broken)
+    with pytest.raises(KeyError, match="a defect of ours"):
+        cad_study.check(document("plate", POTENTIALS, dict(kind="electric")), "study99", 1)
