@@ -76,7 +76,6 @@ STUDIO_NAMED_NOT_RUN = {
     "em.eddy_current_axisymmetric": "server.py refuses it on the generic 2D routes",
     "em.tm0_axisymmetric": "server.py refuses it on the generic 2D routes",
     "em.cavity3d": "server.py and thermal_api.py refuse it (Python and the CLI only)",
-    "mechanics.poroelasticity2d": "server.py refuses it as a headless kind (Python and the CLI only)",
     "semiconductor.steady2d": "server.py refuses it as a headless kind (Python and the CLI only)",
     "thermal.phase_change2d": "server.py refuses it as a headless kind (Python and the CLI only)",
     "mechanics.explicit_dynamics3d": "server.py refuses it as a headless kind (Python and the CLI only)",

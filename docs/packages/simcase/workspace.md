@@ -2184,8 +2184,8 @@ Choose **Library → 2D physics** to run a 2D problem on its own page. The page 
 type is an adapter that gives its values, fields and boundary rows, and the page draws them the same way. This
 release has three adapters through `/api/physics2d/run`: steady flow, the two document types of [2D
 flow](flow2d.md), `flow.stokes2d` and `flow.navier_stokes2d` (planar or axisymmetric); conjugate heat,
-`thermal.conjugate2d` ([below](#conjugate-heat-on-the-2d-page)); and porous media, `flow.darcy2d` and
-`flow.darcy_transient2d` ([below](#porous-media-on-the-2d-page)). It opens with the channel past a post.
+`thermal.conjugate2d` ([below](#conjugate-heat-on-the-2d-page)); and porous media, `flow.darcy2d`,
+`flow.darcy_transient2d` and `mechanics.poroelasticity2d` ([below](#porous-media-on-the-2d-page)). It opens with the channel past a post.
 
 - **Open.** **Open example** lists the three shipped flow documents (the channel past a post, the axisymmetric pipe
   inlet and the lid-driven cavity at Re 100) and planar Couette flow with end tractions ±μU/H. **Open document**
@@ -2319,8 +2319,16 @@ included), and the history and the values every instant; a run whose record woul
 meshing and before the solve, at `study.time.values`, with its estimated size. There is no balance line in time:
 storage changes the fluid volume, which the values give with the engine's fluid balance residual at each instant.
 
+**Consolidation** (`mechanics.poroelasticity2d`, Biot in plane strain, Taylor–Hood; **Problem types → Poroelastic
+consolidation (Biot)** opens Terzaghi's column). The tree adds the skeleton (Young's modulus, Poisson's ratio from 0 up
+to 0.5, the Biot coefficient above 0 and at most 1) and each boundary's mechanics (a support with a displacement per
+component, a traction, or traction-free), and has no element order. **Colour by** adds |u| and the displacement
+components (from the P2 displacement's vertex values), the volumetric strain, the fluid content and σ'xx, σ'yy, σ'xy
+of the effective stress; the **Boundaries** table adds each name's reaction force, applied force and mean displacement
+at the instant; **Over time** draws the largest displacement; the values add the engine's force balance residual.
+
 Checks: `tests/simcase/test_studio_physics2d_porous.py` and `tools/studio_browser/physics2d_porous_browser.mjs` (the
-sheet pile and the drained layer at 1440 and 390 pixels wide).
+sheet pile, the drained layer and Terzaghi's column at 1440 and 390 pixels wide).
 
 ## 3D frames
 
