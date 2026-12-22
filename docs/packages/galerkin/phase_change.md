@@ -2,6 +2,8 @@
 
 **English** | [한국어](../../locales/ko/pages/packages/galerkin/phase_change.md)
 
+New here? Start with the guided example: [First freezing calculation: ice growing from a cold wall](phase_change_tutorial.md).
+
 **At a glance**
 
 - **What it does:** `galerkin.phase_change.solve_phase_change_heat` advances 2D transient heat conduction with solid–liquid phase change on a fixed P1 triangle mesh. Latent heat is absorbed at one melting temperature (isothermal) or released linearly across a mushy range between a solidus and a liquidus temperature. The unknown is the nodal volumetric enthalpy. Each backward-Euler step is solved by a semismooth Newton method.
