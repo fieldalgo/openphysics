@@ -190,8 +190,20 @@ finest-mesh thresholds, and the rigid sphere at ka = 3 to 2,562 nodes. The rest 
 - A thin body, or two facing surfaces closer than their elements, needs elements as small as the gap. On a rigid plate
   the surface pressure was off by 0.4 % at a thickness of 0.3 edges, 12 % at 0.1 and about 87 % at 0.02, against a finer
   quadrature. The solver warns below 0.5.
+  - The warning looks for faces whose normals are opposite within 30 degrees, so it misses bars with an odd number of
+    sides. A triangular bar 1 m long with elements of 1/3 m along it was off by 1.9 % at a circumradius of 0.05 m and
+    9.5 % at 0.02 m, with no warning.
 - With an incident wave, the error of `radiated_power` is a small part of the sum of the body's own power and the size
   of the wave's work (table above), not of their total: where the two nearly cancel, or the wave's work is large and
-  out of phase, the total is less accurate.
+  out of phase, the total is less accurate. That size is the amplitude ½|∮ p v* dS|, not the work done, which is its
+  real part. A wave whose work is nearly zero only because of its phase still brings an error in proportion to the
+  amplitude: 4 % of the body's own power at ka = 1 with an amplitude 100 times that power, and 60 % in an independent
+  review's case at ka = 0.03.
+- **Net flow at low frequency.** Check the sum of velocity times area over the triangles of each body. A motion that
+  should displace no net volume, such as a bending mode carried over from a structural solve, usually leaves a small
+  remainder when it is sampled per triangle, and at low frequency that remainder radiates far more than the motion. A
+  quadrupole motion of a sphere, on an irregular mesh of 642 nodes with a mean velocity of 5e-6 of the peak left over,
+  gave 132 times the power at ka = 0.003, and 1.00 times once the mean was subtracted; a coarser mesh in the review gave
+  5,700 times. The solver solves the velocity it is given, and does not warn. A rigid translation has no net flow.
 - Every frequency is assembled and factored again.
 - macOS and Windows are not measured here.
