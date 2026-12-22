@@ -15,6 +15,8 @@ rho du/dt + rho (u . grad) u - div(2 mu eps(u)) + grad p = f,     div u = 0
 from galerkin.transient_navier_stokes import solve_transient_navier_stokes
 ```
 
+With `mesh_displacement` the mesh moves in time; see [Flow on a moving mesh](ale_navier_stokes.md).
+
 ## Inputs
 
 | Argument | Meaning |

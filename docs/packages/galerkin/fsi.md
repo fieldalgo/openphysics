@@ -5,13 +5,18 @@
 [Documentation home](../../README.md)
 
 `galerkin.fsi` couples a steady incompressible flow with a large-deformation elastic solid in 2D, per metre of
-depth. The solid is a plane-strain St. Venant–Kirchhoff material. This is the first stage of fluid–structure
-interaction in galerkin: steady problems only, one conforming mesh with a fluid and a solid region, no document
-type.
+depth. The solid is a plane-strain St. Venant–Kirchhoff material. The coupling is steady: one conforming mesh with a
+fluid and a solid region, and no document type.
 
 ```python
 from galerkin.fsi import solve_fsi_steady_2d, solve_st_venant_kirchhoff_2d, fluid_boundary_force, region_submesh
+from galerkin.fsi import solve_st_venant_kirchhoff_dynamic_2d, fluid_boundary_force_history
 ```
+
+The module also holds the solid's dynamics (`solve_st_venant_kirchhoff_dynamic_2d`, see
+[Solid dynamics](#solid-dynamics)) and the force history of a transient flow (`fluid_boundary_force_history`, see
+[the moving-mesh flow](ale_navier_stokes.md)). They are the pieces that transient fluid–structure interaction will
+use; that coupling itself is a later stage.
 
 ## Equations
 
@@ -111,10 +116,67 @@ changes sign).
 Tests: `tests/galerkin/test_fsi_solid.py` (V1–V3, I, N2) and the slow `tests/galerkin/test_fsi_turek_hron.py` (F1,
 G1, M1, N1; about 13 min on one thread).
 
+## Solid dynamics
+
+`solve_st_venant_kirchhoff_dynamic_2d(mesh, *, youngs_modulus, poisson_ratio, mass_density, time,
+prescribed_displacement, body_force_density=None, initial_displacement=None, initial_velocity=None)` adds inertia
+to the solid, ρ u'' − Div P = b, in the total Lagrangian form on P2 triangles.
+
+- **Time integration.** Newmark's average-acceleration rule (β = 1/4, γ = 1/2) on a uniform `time` grid. It is second
+  order and adds no numerical damping, but it does not conserve energy exactly for a nonlinear material (check E1).
+- **Newton per step.** The tangent is the stage-1 tangent plus 4/Δt² times the mass. Each step starts from
+  u + Δt v. Starting from u + Δt v + Δt² a / 2 instead would be an explicit step, unstable for the stiff modes that a
+  point load or a large step excites. A step stops at the larger of two levels:
+  - 1e-10 of the largest force magnitude at a degree of freedom;
+  - the rounding level of the residual, 1e3 eps times the magnitudes at which it rounds. These are the operands of
+    the inertia term and (λ + 2μ) ∫ |∇N|, the scale at which the Green–Lagrange strain rounds.
+- **Prescribed displacements.** A callable `(X, Y, t)` is allowed; its velocity and acceleration are taken by central
+  differences. `body_force_density` may also depend on t.
+- **Result.** `StVenantKirchhoffDynamic2DResult` holds:
+  - `time`;
+  - `displacement` and `velocity` (S+1, N + E, 2);
+  - `kinetic_energy` and `strain_energy` (S+1,), in J/m;
+  - `newton_iterations` (S,);
+  - `evaluate(points)`, which gives (S+1, M, 2) histories at reference points.
+
+| Check | Registered | Measured | Verdict |
+|---|---|---|---|
+| E1, the Turek–Hron bar released from its static deflection under g = 2 and left free, B2, Δt = 0.005, 9.1 s (about 10 periods) | max over t of \|E(t) − E(0)\|/E(0) ≤ 1e-3 | 4.4e-5 | met |
+| E2, a motion exact in space on the unit square (P2 holds it), Δt = 1/20, 1/40, 1/80 | errors fall; order ≥ 1.8 | 2.37e-3, 5.89e-4, 1.47e-4; order 2.01 | met |
+| E3, the bar under 1e-4 of its gravity load, B2, Δt = 0.005, 10 s | period of u_y(A) within 0.5 % of the first linear eigenfrequency (the solid's tangent at u = 0 and its mass) | 1.0740 Hz against 1.0721 Hz (+0.17 %) | met |
+| I | input refusals naming the argument | as registered | met |
+
+**CSM3.** The bar alone was run on the solid parts of B1–B3: gravity g = 2 from rest in its undeformed state,
+Δt = 0.005, 10 s. It was compared over the last full period of u_y(A) with the published values of Turek and Hron
+(2006) for Δt = 0.005.
+
+- On B3, the means and amplitudes of u_x(A) and u_y(A) met their bounds (2 % for u_y, 3 % for u_x).
+- The frequency (bound 0.5 %) is **registered, not met**. Our frequency over the last period on B3 is 1.0911 Hz.
+- Over the run's periods the period varies from 0.899 to 0.917 s. The start from rest excites higher modes besides
+  the first, so a frequency taken from one period carries that spread. The same spread appears in the
+  small-amplitude run of E3, whose motion is linear. The mean frequency over all periods of the B3 run is 1.0960 Hz
+  (recorded, not judged).
+- The published table's blocks of time steps are not labelled. The verdict uses the block read as Δt = 0.005. Read as
+  either of the other two blocks, the frequency would meet its bound for one and miss it for the other; the other
+  verdicts would not change.
+- The reference values and our errors against them are kept with the study records, not printed here.
+
+Fault injections on the final sources:
+- Newmark γ = 0.6 (numerical damping): caught by E1 (drift 0.20) and by the CSM3 amplitude, 10 % low on B2.
+- The density left out of one component of the mass: caught by E3 (21.5 Hz against 1.07 Hz), and the CSM3 run
+  diverges.
+
 ## Limits
 
-- Steady problems only: there is no mesh velocity and no time stepping. The oscillating benchmarks FSI2 and FSI3,
-  CSM3 and CFD3 are a later stage.
+- The coupling is steady only. The solid has dynamics and the flow can run on a moving mesh
+  ([moving-mesh flow](ale_navier_stokes.md)), but the transient coupling, with the oscillating benchmarks FSI2 and
+  FSI3, is a later stage.
+- Newmark's average-acceleration rule does not conserve energy exactly for St. Venant–Kirchhoff (E1 measures the
+  drift). The dynamic solver has no line search and no step control.
+- CSM3 on B3 runs at Δt = 0.005, 0.01 and 0.02. With Newton started from the explicit guess u + Δt v + Δt² a/2,
+  an earlier version diverged at the two larger steps.
+- A frequency taken from one period of a motion started from rest carries the spread of the higher modes (CSM3
+  above).
 - The interface edges are straight in the fluid and P2 in the solid; their midpoints can differ by the curvature of
   the deformed interface over one edge.
 - The coupling is partitioned; strongly added-mass-dominated problems (light solids in dense fluids) may converge

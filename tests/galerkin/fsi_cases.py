@@ -173,3 +173,45 @@ def flow_conditions(mean_velocity):
 
 def lame_to_youngs(shear_modulus, poisson_ratio):
     return 2.0 * shear_modulus * (1.0 + poisson_ratio)
+
+
+# ----------------------------------------------------------------------------- periodic records (stage 2)
+
+def ramp(t):
+    """The smooth start of the unsteady tests, (1 - cos(pi t / 2)) / 2 for t < 2 s, then 1 (Turek et al., LNCSE 73,
+    2010, eq. (11))."""
+    return 0.5 * (1.0 - np.cos(np.pi * t / 2.0)) if t < 2.0 else 1.0
+
+
+def refined_extremum(t, y, k):
+    """(time, value) of the parabola through samples k - 1, k, k + 1 at its vertex (uniform t)."""
+    a, b, c = y[k - 1], y[k], y[k + 1]
+    den = a - 2.0 * b + c
+    s = 0.0 if den == 0 else 0.5 * (a - c) / den
+    return t[k] + s * (t[1] - t[0]), b - 0.25 * (a - c) * s
+
+
+def maxima(t, y):
+    """Refined local maxima [(time, value)] of a sampled series."""
+    return [refined_extremum(t, y, k) for k in range(1, len(y) - 1) if y[k] >= y[k - 1] and y[k] > y[k + 1]]
+
+
+def window_extrema(t, y, t0, t1):
+    """Refined (max, min) of y over samples with t0 <= t <= t1."""
+    idx = np.nonzero((t >= t0) & (t <= t1))[0]
+    kmax, kmin = idx[np.argmax(y[idx])], idx[np.argmin(y[idx])]
+    vmax = refined_extremum(t, y, kmax)[1] if 0 < kmax < len(y) - 1 else y[kmax]
+    vmin = -refined_extremum(t, -y, kmin)[1] if 0 < kmin < len(y) - 1 else y[kmin]
+    return vmax, vmin
+
+
+def last_period_by_maxima(t, y, others=()):
+    """Mean, amplitude and frequency of y over its last full period between consecutive refined maxima, and the
+    same mean and amplitude of every series in ``others`` over that period."""
+    m = maxima(t, y)
+    (t0, _a), (t1, _b) = m[-2], m[-1]
+    out = []
+    for z in (y,) + tuple(others):
+        hi, lo = window_extrema(t, z, t0, t1)
+        out.append((0.5 * (hi + lo), 0.5 * (hi - lo)))
+    return out, 1.0 / (t1 - t0), (t0, t1)

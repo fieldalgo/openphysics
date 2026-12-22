@@ -40,6 +40,7 @@
 | P1·P2 삼각형 위 2D 평면 변형률 선형 정적 압전, 깊이 1 m당: 변위, 전위, 응력(평면 밖 `sigma_zz` 포함), 전기장과 전기 변위, 전극 전하와 부유 전극 전위; 재료 (1, 3) 평면의 전체 Voigt `c^E`, `e`, `eps^S` 입력 | `galerkin.piezoelectric.solve_piezoelectric` | [계약과 검증](piezoelectric.md) | — |
 | P1·P2 사면체 위 3D 선형 정적 압전: 변위, 전위, 응력, 전기장과 전기 변위, 전극 전하와 부유 전극 전위; 메시 축의 완전 이방성 Voigt `c^E`, `e`, `eps^S` 입력; 단락·개방 전극의 고유 진동수와 무손실 조화 응답 | `galerkin.piezoelectric3d.solve_piezoelectric_3d`, `solve_piezoelectric_modes_3d`, `solve_piezoelectric_harmonic_3d` | [계약과 검증](piezoelectric3d.md) | — |
 | Taylor–Hood(P2–P1) 삼각형 위 2D 과도 비압축성 Navier–Stokes 유동, 깊이 1 m당: 후진 Euler 한 단계 뒤 BDF2, 단계마다 정확 Jacobian Newton, 시간 의존 경계·하중 | `galerkin.transient_navier_stokes.solve_transient_navier_stokes` | [계약과 검증](transient_navier_stokes.md) | — |
+| 움직이는 격자 위의 2D 과도 Navier–Stokes 유동(임의 라그랑주–오일러, 비보존형), 깊이 1 m당: 절점값과 절점 위치의 BDF2, 새 형상에서의 행렬; 이산 잔차로 얻는 과도 벽 힘; 평면 변형 St. Venant–Kirchhoff 동역학(Newmark 평균 가속도) | `galerkin.transient_navier_stokes.solve_transient_navier_stokes(mesh_displacement=...)`, `galerkin.fsi.fluid_boundary_force_history`, `galerkin.fsi.solve_st_venant_kirchhoff_dynamic_2d` | [계약과 검증](ale_navier_stokes.md) | — |
 | 2D level set과 표면장력이 있는 2상 유동: P2 level set 이류(SUPG, Crank–Nicolson), 선택적 면적 보정이 있는 기하 재거리화, 상에 따른 밀도·점성의 Taylor–Hood 유동, 매끈한 델타 Laplace–Beltrami 표면장력, 중력과 미끄럼 벽; 기포 면적·무게중심·상승 속도·원형도 | `galerkin.level_set.advect_level_set`, `redistance_level_set`, `solve_two_phase_flow` | [계약과 검증](level_set.md) | — |
 | 희석 전해질의 2D 전기화학 전류 분포, 깊이 1 m당: 1차·2차(옴 전해질, Butler–Volmer 또는 선형화 반응)와 3차(전기중성 Nernst–Planck 또는 지지 전해질 확산; 반응 차수, bulk·농도·플럭스 경계, 정상 또는 후진 Euler); 다공성 전극(부피 반응이 있는 고체상, 기공률과 유효 수송); 주어진 속도의 대류(셀 Péclet ≤ 1, 안정화 없음); Newton을 쓰는 P1, 잔차에서 얻는 전류 | `galerkin.electrochemistry.solve_secondary_current_distribution`, `solve_tertiary_current_distribution` | [계약과 검증](electrochemistry.md) | — |
 | P1 삼각형 위 2D 정상 반도체 drift–diffusion, 깊이 1 m당: Poisson과 전자·정공 연속식, Scharfetter–Gummel 흐름의 box 방법, Boltzmann 통계, SRH와 Auger 재결합, ohmic 접촉과 절연체 위 게이트, 평형 후 Newton 또는 Gummel 바이어스 램프; 전위, 운반자, 준페르미 전위, 접촉 전류. 강한 반전은 아직 수렴하지 않고, 작은 역방향 전류는 반올림에 묶임 | `galerkin.semiconductor.solve_drift_diffusion` | [계약과 검증](semiconductor.md) | — |
@@ -440,6 +441,7 @@ Gmsh는 GPL-2.0-or-later의 별도 프로그램입니다. 이 엔진에 배포�
 [3D 압전: 규약, 전극, 검증](piezoelectric3d.md).
 
 [2D 과도 Navier–Stokes 유동: BDF2, 단계별 Newton, 검증](transient_navier_stokes.md).
+[움직이는 격자 위의 2D 유동(ALE)과 고체 동역학: 기하 보존, 시간 차수, CFD3과 CSM3](ale_navier_stokes.md).
 
 [2D level set과 2상 유동: 이류, 재거리화, 표면장력, 상승 기포와 검증](level_set.md).
 

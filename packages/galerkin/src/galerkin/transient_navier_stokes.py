@@ -15,6 +15,17 @@ stops at a normalized residual of at most 1e-10 (at most 10 solves), else
 TransientNavierStokesConvergenceError names the step. The initial velocity is used as given (it is not
 projected onto discretely divergence-free fields), so the pressure of the first steps can carry an initial
 layer. NumPy only. See docs/packages/galerkin/transient_navier_stokes.md.
+
+With ``mesh_displacement`` the mesh moves (arbitrary Lagrangian–Eulerian form, non-conservative): node k sits at
+X_k + d_k(t), the P2 midpoints follow the straight edges, and every step solves
+
+    rho (du/dt|_mesh + ((u - w) . grad) u) - div(2 mu eps(u)) + grad p = f,     div u = 0
+
+on the configuration of its new time level, where du/dt|_mesh is BDF2 (backward Euler in the first step) of the
+nodal values and the mesh velocity w is the same difference of the node positions (consistent with them, so the
+scheme reproduces the area change of every triangle exactly for motions linear in time from the second step on).
+All matrices are assembled on the new configuration; boundary values and loads are evaluated there. See
+docs/packages/galerkin/ale_navier_stokes.md.
 """
 from collections.abc import Mapping
 from dataclasses import dataclass
@@ -54,7 +65,9 @@ class TransientNavierStokesResult(ResultSurface):
     ``edges``), velocity[0] the initial velocity as used; pressure (S, N) Pa at the nodes, where **pressure[k]
     is the pressure at time[k+1]** (no pressure is defined at time[0]: only a velocity is given there);
     newton_residuals (S,) the final normalized residual of every step; iteration_count the number of Newton
-    solves over all steps. Arrays are read-only.
+    solves over all steps. With a mesh displacement, node_coordinates (S+1, N, 2) m holds the node positions at every
+    instant and mesh_velocity (S+1, N, 2) m/s the mesh velocity the scheme used at every instant (zero at time[0]);
+    the velocity and pressure live on the mesh of their instant. Without one both are None. Arrays are read-only.
     """
     mesh: Mesh
     time: np.ndarray
@@ -63,11 +76,14 @@ class TransientNavierStokesResult(ResultSurface):
     pressure: np.ndarray
     newton_residuals: tuple
     iteration_count: int
+    node_coordinates: np.ndarray = None
+    mesh_velocity: np.ndarray = None
 
     coordinate_system = "cartesian"
     BASIS = "planar"
     PER_DEPTH_KIND = "flow rates and powers"
-    UNITS = MappingProxyType({"time": "s", "velocity": "m/s", "pressure": "Pa", "iteration_count": "1"})
+    UNITS = MappingProxyType({"time": "s", "velocity": "m/s", "pressure": "Pa", "iteration_count": "1",
+                              "node_coordinates": "m"})
 
 
 def _at(value, t):
@@ -108,10 +124,11 @@ class _Transient(_ns_common.NavierStokes):
             load += self._edge_load(edges, value, f"traction[{tag!r}]")
         self.load = load
 
-    def step_residual(self, u, pressure, multiplier, gauge, free, mass_coefficient, history_load):
+    def step_residual(self, u, pressure, multiplier, gauge, free, mass_coefficient, history_load, advecting=None):
         """The normalized residual of one time step's nonlinear system:
-        mass_coefficient M u + A u + C(u) u + B^T p - load - history_load at the free dofs, continuity, gauge."""
-        C = self.oseen(u)
+        mass_coefficient M u + A u + C(a) u + B^T p - load - history_load at the free dofs, continuity, gauge, with
+        the advecting velocity a = u (a = u - w on a moving mesh)."""
+        C = self.oseen(u if advecting is None else advecting)
         mu_ = mass_coefficient * (self.M @ u)
         momentum = mu_ + self.A @ u + C @ u + self.B.T @ pressure - self.load - history_load
         scale = (mass_coefficient * (abs(self.M) @ np.abs(u)) + abs(self.A) @ np.abs(u) + abs(C) @ np.abs(u)
@@ -135,6 +152,47 @@ def _times(time):
     if np.max(np.abs(dt - dt[0])) > _UNIFORM * dt[0]:
         raise ValueError("time must be uniformly spaced (to 1e-12 relative): BDF2 here has a fixed step")
     return t, float(dt[0])
+
+
+def _moved(mesh, nodes):
+    return Mesh(nodes, mesh.triangles, {k: v.copy() for k, v in mesh.boundary.items()},
+                {k: v.copy() for k, v in mesh.boundary_edges.items()},
+                None if mesh.regions is None else mesh.regions.copy(), mesh.region_names)
+
+
+def _node_coordinates(mesh, mesh_displacement, t):
+    """(S+1, N, 2) node positions X + d(t_k); refuses inverted triangles."""
+    X = np.asarray(mesh.nodes, dtype=float)
+    if callable(mesh_displacement):
+        d = np.stack([_stokes.vector_field(lambda x, y, tk=tk: mesh_displacement(x, y, tk), X[:, 0], X[:, 1],
+                                           "mesh_displacement") for tk in t])
+    else:
+        d = np.asarray(mesh_displacement, dtype=float)
+        if d.shape != (len(t), len(X), 2):
+            raise ValueError(f"mesh_displacement must be an ({len(t)}, {len(X)}, 2) array (m) of node displacements "
+                             "at every instant, or a callback (X, Y, t) -> (..., 2)")
+    if not np.all(np.isfinite(d)):
+        raise ValueError("mesh_displacement must be finite")
+    x = X[None] + d
+    tri = np.asarray(mesh.triangles)
+    p0, p1, p2 = x[:, tri[:, 0]], x[:, tri[:, 1]], x[:, tri[:, 2]]
+    area2 = ((p1[..., 0] - p0[..., 0]) * (p2[..., 1] - p0[..., 1])
+             - (p2[..., 0] - p0[..., 0]) * (p1[..., 1] - p0[..., 1]))
+    ref = ((X[tri[:, 1], 0] - X[tri[:, 0], 0]) * (X[tri[:, 2], 1] - X[tri[:, 0], 1])
+                                  - (X[tri[:, 2], 0] - X[tri[:, 0], 0]) * (X[tri[:, 1], 1] - X[tri[:, 0], 1]))
+    bad = np.argwhere(area2 * np.sign(ref)[None] <= 0)
+    if len(bad):
+        k, e = bad[0]
+        raise ValueError(f"mesh_displacement inverts or collapses triangle {int(e)} at time index {int(k)} "
+                         f"(t = {t[k]:.6g} s)")
+    return x
+
+
+def _p2_vector(problem, nodal):
+    """(2 n2,) components of a nodal (N, 2) field extended linearly to the P2 midpoints."""
+    e = problem.space.edges
+    full = np.concatenate([nodal, 0.5 * (nodal[e[:, 0]] + nodal[e[:, 1]])])
+    return np.concatenate([full[:, 0], full[:, 1]])
 
 
 def _solve(mesh, *, mass_density, dynamic_viscosity, time, initial_velocity, prescribed_velocity=None, traction=None,
@@ -194,8 +252,74 @@ def _solve(mesh, *, mass_density, dynamic_viscosity, time, initial_velocity, pre
     return problem, t, np.array(velocities), np.array(pressures), finals, counts
 
 
+def _solve_ale(mesh, *, mass_density, dynamic_viscosity, time, initial_velocity, prescribed_velocity, traction,
+               body_force_density, element_order, mesh_displacement):
+    """As _solve on the moving mesh; also returns the node positions and mesh velocities (S+1, N, 2)."""
+    _stokes.refuse(mass_density=mass_density, dynamic_viscosity=dynamic_viscosity, time=time,
+                   prescribed_velocity=prescribed_velocity, traction=traction, body_force_density=body_force_density,
+                   initial_velocity=initial_velocity, mesh_displacement=mesh_displacement)
+    if isinstance(element_order, (bool, np.bool_)) or element_order != 2:
+        raise ValueError("element_order must be 2 (Taylor–Hood P2 velocity, P1 pressure): equal-order P1–P1 "
+                         "violates the discrete inf-sup condition and is not offered")
+    t, dt = _times(time)
+    x = _node_coordinates(mesh, mesh_displacement, t)
+    problem = _Transient(_moved(mesh, x[0]), mass_density, dynamic_viscosity, prescribed_velocity, traction,
+                         body_force_density, t[0])
+    n2 = problem.n2
+    if callable(initial_velocity):
+        e = problem.space.edges
+        pts = np.concatenate([x[0], 0.5 * (x[0][e[:, 0]] + x[0][e[:, 1]])])
+        start = _stokes.vector_field(initial_velocity, pts[:, 0], pts[:, 1], "initial_velocity")
+    else:
+        start = np.asarray(initial_velocity, dtype=float)
+    if start.shape != (n2, 2) or not np.all(np.isfinite(start)):
+        raise ValueError(f"initial_velocity must be a finite ({n2}, 2) array at the P2 degrees of freedom (the "
+                         "nodes, then the edge midpoints), or a callback (x, y) -> (..., 2)")
+    velocities = [np.concatenate([start[:, 0], start[:, 1]])]
+    w_nodes = np.zeros_like(x)
+    pressures, finals, counts = [], [], []
+    for step in range(1, len(t)):
+        problem = _Transient(_moved(mesh, x[step]), mass_density, dynamic_viscosity, prescribed_velocity, traction,
+                             body_force_density, t[step])                 # every matrix on the new configuration
+        problem.at_time(t[step])
+        fixed = np.concatenate([problem.fixed, problem.fixed + n2])
+        free = np.setdiff1d(np.arange(2 * n2), fixed)
+        gauge = problem.enclosed()
+        if step == 1:                                             # backward Euler start
+            coefficient, history = 1.0 / dt, problem.M @ velocities[-1] / dt
+            u = velocities[-1].copy()
+            w_nodes[step] = (x[step] - x[step - 1]) / dt
+        else:                                                     # BDF2 of the nodal values and of the positions
+            coefficient = 1.5 / dt
+            history = problem.M @ (2.0 * velocities[-1] - 0.5 * velocities[-2]) / dt
+            u = 2.0 * velocities[-1] - velocities[-2]
+            w_nodes[step] = (3.0 * x[step] - 4.0 * x[step - 1] + x[step - 2]) / (2.0 * dt)
+        w = _p2_vector(problem, w_nodes[step])
+        residuals = []
+        pressure, multiplier = None, 0.0
+        for _ in range(_NEWTON_STEPS):
+            N = problem.newton_part(u)
+            matrix = coefficient * problem.M + problem.A + problem.oseen(u - w) + N
+            u, pressure, multiplier, _reaction = problem.solve(matrix, problem.load + history + N @ u)
+            r = problem.step_residual(u, pressure, multiplier, gauge, free, coefficient, history, advecting=u - w)
+            residuals.append(r)
+            if r <= _TOLERANCE:
+                break
+        else:
+            raise TransientNavierStokesConvergenceError(
+                f"time step {step} (t = {t[step]:.6g} s): no convergence in {_NEWTON_STEPS} Newton solves "
+                f"(normalized residual {residuals[-1]:.3e} > {_TOLERANCE:g}); a smaller time step may help",
+                step, residuals)
+        velocities.append(u)
+        pressures.append(pressure)
+        finals.append(residuals[-1])
+        counts.append(len(residuals))
+    return problem, t, np.array(velocities), np.array(pressures), finals, counts, x, w_nodes
+
+
 def solve_transient_navier_stokes(mesh, *, mass_density, dynamic_viscosity, time, initial_velocity,
-                                  prescribed_velocity=None, traction=None, body_force_density=None, element_order=2):
+                                  prescribed_velocity=None, traction=None, body_force_density=None, element_order=2,
+                                  mesh_displacement=None):
     """Solve 2D transient incompressible Navier–Stokes flow (BDF2, Newton per step); returns a
     TransientNavierStokesResult.
 
@@ -206,18 +330,29 @@ def solve_transient_navier_stokes(mesh, *, mass_density, dynamic_viscosity, time
     prescribed_velocity, traction, body_force_density: as in galerkin.stokes.solve_stokes, where every callback
         takes (x, y, t) (constants are constant in time); the prescribed boundary must keep the tags it has.
     element_order: 2, Taylor–Hood.
+    mesh_displacement: None (a fixed mesh) or the displacement of the mesh nodes from ``mesh.nodes`` (m), an
+        (S+1, N, 2) array or a callback (X, Y, t) -> (..., 2) of the reference node coordinates; the mesh then moves
+        (arbitrary Lagrangian–Eulerian form, see the module docstring). Boundary values, loads and the initial
+        velocity are evaluated on the moved mesh. A displacement that inverts a triangle raises ValueError.
 
     The result's pressure[k] belongs to time[k+1]. Raises TransientNavierStokesConvergenceError when a step's
     Newton iteration does not reach a normalized residual of 1e-10 in 10 solves.
     """
-    problem, t, velocities, pressures, finals, counts = _solve(
-        mesh, mass_density=mass_density, dynamic_viscosity=dynamic_viscosity, time=time,
-        initial_velocity=initial_velocity, prescribed_velocity=prescribed_velocity, traction=traction,
-        body_force_density=body_force_density, element_order=element_order)
+    args = dict(mass_density=mass_density, dynamic_viscosity=dynamic_viscosity, time=time,
+                initial_velocity=initial_velocity, prescribed_velocity=prescribed_velocity, traction=traction,
+                body_force_density=body_force_density, element_order=element_order)
+    if mesh_displacement is None:
+        problem, t, velocities, pressures, finals, counts = _solve(mesh, **args)
+        positions = mesh_velocity = None
+    else:
+        problem, t, velocities, pressures, finals, counts, positions, mesh_velocity = _solve_ale(
+            mesh, mesh_displacement=mesh_displacement, **args)
     n2 = problem.n2
     snapshot = Mesh(mesh.nodes.copy(), mesh.triangles.copy(), {k: v.copy() for k, v in mesh.boundary.items()},
                     {k: v.copy() for k, v in mesh.boundary_edges.items()},
                     None if mesh.regions is None else mesh.regions.copy(), mesh.region_names)
     return TransientNavierStokesResult(
         snapshot, readonly_copy(t), readonly_copy(np.stack([velocities[:, :n2], velocities[:, n2:]], axis=-1)),
-        readonly_copy(problem.space.edges), readonly_copy(pressures), tuple(finals), int(sum(counts)))
+        readonly_copy(problem.space.edges), readonly_copy(pressures), tuple(finals), int(sum(counts)),
+        None if positions is None else readonly_copy(positions),
+        None if mesh_velocity is None else readonly_copy(mesh_velocity))
