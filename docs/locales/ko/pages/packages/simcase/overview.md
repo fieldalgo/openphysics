@@ -37,6 +37,8 @@ python -m simcase optimize spec.json                      # 설계 최적화(opt
 | `em.transient_eddy2d` | `2d`(A_z, 전류나 전기장으로 구동하는 고체 도체) 또는 `axisymmetric`(A_phi, 전류나 전압으로 구동하는 권선 코일) 구성 요소의 재료 영역에서 정지 상태부터 시간 영역 선형 와전류: 상수·사인·표 구동, 자속 벽, BDF2 또는 후진 Euler; 시각마다 퍼텐셜·B·J·전류·구동 값·손실·에너지; P1; Studio에 없음 | — | [2D 과도 와전류](em_transient_eddy2d.md) |
 | `em.rotating_machine2d` | 축 방향 길이를 가진 회전자가 도는 2D 기계: 기계 기하 블록(각도로 섹터를 나눈 층으로 된 회전자 원판과 고정자 고리, 미끄럼 원에서 만남), 선형 철심과 자석, 전류나 전압으로 구동하는 권선, 고체 도체, 피치 격자 위의 회전자 속도; 시각마다 토크(Arkkio)·쇄교 자속·전압·손실·에너지; P1 | — | [2D 회전기](em_rotating_machine2d.md) |
 | `em.rotating_machine_static2d` | 같은 기계를 권선 전류를 상수로 두고 회전자 각도로 정자기 훑기: 각도마다 코깅 토크·쇄교 자속·에너지·공에너지; P1 | — | [2D 회전기](em_rotating_machine2d.md) |
+| `electrochemistry.secondary2d` | `2d` 성분의 재료 영역에서 1차 또는 2차 전류 분포: 옴 전해질, Butler–Volmer·선형 전극과 다공성 전극; 전극마다의 전류, 전하 균형, 최대 과전압; P1 | — | [2D 전기화학](electrochemistry2d.md) |
+| `electrochemistry.tertiary2d` | 3차 분포: Nernst–Planck(전기적 중성)이나 지지 전해질 속 희박 화학종, 정상 또는 과도, 다공성 전극과 분리막; 화학종 균형; P1 | — | [2D 전기화학](electrochemistry2d.md) |
 | `em.electrostatics3d` | `3d` 구성 요소에서 정전기: 선형 유전체 안의 지정 전위 도체(바깥 면; 키 순서가 공유 절점을 정함); 도체별 전하, 저장 에너지, 선택적 맥스웰 정전 용량 행렬; P1 | `em_electrostatics3d_layered_plate`, `em_electrostatics3d_spherical_capacitor` | [3D 정전기 문서](em_electrostatics3d.md) |
 | `flow.stokes2d` | `2d` 또는 `axisymmetric` 구성 요소의 재료 영역에서 정상 크리핑(Stokes) 유동: 지정 속도(키 순서가 공유 모서리를 정함), 견인, 체적력; Taylor–Hood P2–P1 | `flow_channel_post`, `flow_pipe_axisymmetric` | [2D 유동 문서](flow2d.md) |
 | `flow.navier_stokes2d` | 같은 문서에 `mass_density`를 더한 정상 Navier–Stokes 유동: Stokes 유동에서 시작하는 Picard, 이어서 Newton | `flow_lid_cavity` | [2D 유동 문서](flow2d.md) |

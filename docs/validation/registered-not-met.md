@@ -1304,6 +1304,17 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Next action:** "the judged pair moved to h = 0.5 and 0.25 mm (order 1.79 there, independent 1.75)"
   - **Impact:** CAD analysis meshes and steady heat acceptance (pre-registration): not established: "Its order between h = 1 and 0.5 was 1.44, below the registered 1.5."
 
+### [electrochemistry2d.md](../packages/simcase/electrochemistry2d.md)
+
+- **Item** ([Validation](../packages/simcase/electrochemistry2d.md#validation)): Check: T3; Case: Cottrell (a concentration step), dt ∝ h²; Threshold: ≤ 1e-3 at T on the finer level, order ≥ 1.8 at T and T/4; Measured: **at the levels first chosen (h = 0.02, 0.01 mm), 1.19e-3: registered, not met**; orders 2.13 and 2.09. Post hoc, h = 0.005 mm: 3.0e-4, orders 1.99 and 2.00
+  - **Cause:** not documented
+  - **Next action:** "Post hoc, h = 0.005 mm: 3.0e-4, orders 1.99 and 2.00"
+  - **Impact:** 2D electrochemistry (`electrochemistry.secondary2d`, `electrochemistry.tertiary2d`): not established: "at the levels first chosen (h = 0.02, 0.01 mm), 1.19e-3"
+- **Item** ([Validation](../packages/simcase/electrochemistry2d.md#validation)): - **G6, the overpotential written as φ − V_e + U: registered, not met.** The summary gives the largest |η|, so the sign changes no output and K1's check cannot see it. Post hoc, a test of the per-node η of `overpotentials` was added; it catches G6.
+  - **Cause:** "The summary gives the largest |η|, so the sign changes no output and K1's check cannot see it."
+  - **Next action:** "Post hoc, a test of the per-node η of `overpotentials` was added; it catches G6."
+  - **Impact:** 2D electrochemistry (`electrochemistry.secondary2d`, `electrochemistry.tertiary2d`): not established: "the overpotential written as φ − V_e + U"
+
 ### [em_axisymmetric.md](../packages/simcase/em_axisymmetric.md)
 
 - **Item** ([Measured](../packages/simcase/em_axisymmetric.md#measured)): Check: D2 unchanged; Measured: `slot_table.json` keeps every earlier line in order, its header's kinds map gains the two kinds (the registered wording, "only added lines", is not met for the header line); the 35 earlier examples, run with `python -m simcase run` on the base and on this change: the same output files (the two new examples add theirs); every file identical after removing wall times and the output path; byte for byte, every file is identical except those that also differ between two runs of the base, and two `log.txt` files (`hadley_rib`, `vector_slab`) whose only difference is a wall time that two base runs happened to print alike (registered, not met in letter for those two files)
