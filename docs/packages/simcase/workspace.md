@@ -2307,6 +2307,76 @@ Checks:
 - `studio_shell.cjs`: setters and their inverses, refusals, tree, sessions and words.
 - `tools/studio_browser/shell_browser.mjs`: a local browser check.
 
+## 2D physics
+
+Choose **Library → 2D physics** to run a 2D problem on its own page. The page is a shell over problem types; each
+type is an adapter that gives its values, fields and boundary rows, and the page draws them the same way. This
+release has one adapter, steady flow: the two document types of [2D flow](flow2d.md), `flow.stokes2d` and
+`flow.navier_stokes2d` (planar or axisymmetric), through `/api/physics2d/run`. It opens with the channel past a post.
+
+- **Open.** **Open example** lists the three shipped flow documents (the channel past a post, the axisymmetric pipe
+  inlet and the lid-driven cavity at Re 100) and planar Couette flow with end tractions ±μU/H. **Open document**
+  reads a document file; **Open session** reads a session file of this page. **Problem types** switches the type
+  between Stokes and Navier–Stokes.
+- **Edit.** The tree lists the type, each material (dynamic viscosity, and the mass density Navier–Stokes reads), each
+  boundary name (a prescribed velocity, a traction, or neither: stress-free), the body force and the element size.
+  A boundary's row sets its condition and both components, and moves it up or down in its key's order. Shapes are
+  edited in the document. A value outside its form is refused in named words before the document changes, in the
+  unit spellings the reader accepts (Pa s; kg/m^3, g/cm^3; m/s, mm/s; Pa, kPa, MPa; N/m^3, kN/m^3; m, mm, cm). The
+  check route answers every edit: a refusal is shown at the tree row its path names, in the kind's words.
+- **Run.** The check gives an estimated Reynolds number ρ U L / μ (U the largest prescribed speed, L the domain's
+  smallest extent), the estimated number of triangles (4 A / h²) and an estimated solve time, each labelled as an
+  estimate; nothing is refused for them. The run meshes and solves in a child process: **Cancel** ends it, and no
+  result is kept. After meshing, a mesh above 40,000 triangles is refused before the solve, with its count. A
+  Navier–Stokes iteration that does not converge is refused in the engine's words (its steps and last residual);
+  no field is drawn for it.
+- **Results.** **Colour by** offers |u|, the two velocity components and the pressure (with its gauge), drawn in the
+  page's own view: the mouse wheel or + and − zoom, dragging or the arrow keys pan, **Fit** or 0 fits. **Arrows**
+  draws the velocity on a grid of fixed spacing on screen at every zoom, the longest arrow as long as the spacing and
+  the others in proportion to |u|; an arrow that would leave the fluid or cross a wall or a post is not drawn. With
+  **A click places a streamline seed** (or Enter on the view, at its centre) a streamline is integrated from the
+  seed through the P2 velocity (fourth-order Runge–Kutta, a step of a quarter of the median edge length) until it
+  reaches a boundary, 3,000 steps or a point where the velocity vanishes. A click otherwise reads the field and the
+  velocity there. The **Boundaries** table gives, for each boundary name, the outward volumetric flow rate (the
+  summary's) and the force on the fluid through that boundary, ∫ (−p n + μ (∇u + ∇uᵀ) n) ds on its edges (per depth
+  in a planar run; the axial component over the revolution in an axisymmetric one). **Balance** is the sum of the
+  outward flow rates and its ratio to the largest inflow; **Convergence** draws a Navier–Stokes run's residuals on a
+  log axis. Every number is shown to six significant digits. A field whose range is at most 1e-12 of its scale (the
+  largest speed for a velocity field, μ U / L for the pressure) is round-off, as u_y and p are in Couette flow: it
+  is drawn in one colour, its colour bar reads 0 and a note gives the round-off's size. After any edit, the results
+  are labelled "Run n does not match the model" until a run of the edited document.
+- **Sessions.** **Save session** writes `{format: "openphysics-studio-session", version: 1, application:
+  "physics2d", document, runs}` with up to four runs, and **Open session** reads it back. These sessions are not
+  part of a project file in this release.
+
+The boundary force is the direct integral of the stress on the edges. On an axisymmetric component the summary's
+`reaction_force` is the engine's consistent nodal reaction instead; the two agree as the mesh is refined, not at a
+given mesh. Registered, not met (2026-12-22): the force on each prescribed name of the shipped pipe against
+`reaction_force` within 1e-8 (measured 2.5e-2 at the inlet, 6.7e-2 at the wall, 0.24 at the outlet), and the
+equilibrium of the boundary forces within 1e-8 of the largest (measured 7.3e-3 for the channel past a post, 8.1e-3
+for the pipe); for planar Couette flow the forces are the closed forms within 1e-15 and balance to 1e-16.
+
+Beside the table the page says that the forces are approximate and, for Stokes flow, how far they and the body
+force are from balance. Post hoc (2026-12-22): a force from the nodal residual of each boundary degree of freedom,
+with each corner shared between its names, balanced to 1e-15, was exact on Couette and plane Poiseuille flow and
+equalled the engine's reaction where one name holds a degree of freedom; but it was not closer to a fine-mesh
+reference than the direct integral at every size (where an inlet meets a wall the shear is singular, so the wall
+force keeps growing as the mesh is refined), so the page keeps the direct integral.
+
+Registered, not met (2026-12-22): the Couette record fixture against its float32 maps within 1e-6 of each map's
+largest entry under the Haswell, Sandybridge, Nehalem and Prescott kernels (measured up to 1.3), because u_y and the
+pressure are exactly zero in the closed form and the record holds round-off only; against the flow's scales (the
+largest speed, μ U / L) it agrees within 2.2e-14.
+
+Checks:
+- `tests/simcase/test_studio_physics2d.py`: the route against `simcase.run` (SHA-256 of every array); the forces
+  against Couette, a plane Poiseuille record built in the test and the test's own integration; the balance; the
+  refusals before and after meshing; a run that does not converge; Cancel; the record fixtures; the streamlines
+  against stream functions (Couette, Poiseuille, a rigid rotation, the cavity), arrows and drawn values against numpy;
+  the shown numbers; the setters' units against the reader; sessions; an adapter of the test's own through the shell.
+- `studio_physics2d.cjs`: words, out-of-date labels, the test's adapter through the page shell, setters, sessions.
+- `tools/studio_browser/physics2d_browser.mjs`: a local browser check.
+
 ## Multiphysics models: heat → optical modes
 
 Choose **Library → Heated silicon waveguide** (“Heat → optical modes · coupled”) to open a
