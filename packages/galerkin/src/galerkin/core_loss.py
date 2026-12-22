@@ -273,22 +273,23 @@ def sinusoidal_core_loss(*, magnetic_flux_density, frequency, loss, mesh=None):
 
 # -- waveforms -------------------------------------------------------------------------------------------------------
 
-def _cut(pieces, level):
-    """Split a monotone run of (start, end, duration) pieces where it reaches ``level``: (before, after)."""
-    before, after = [], []
+def _cut(pieces, level, tolerance):
+    """Split a monotone run of (start, end, duration) pieces where it reaches ``level``: (before, after).
+
+    A piece that ends within ``tolerance`` of the level, or starts there, is not divided. Both parts of a divided
+    piece therefore keep a duration > 0: a rounded one of 0 or below has no slope."""
+    rising = pieces[0][1] > pieces[0][0]
+    before = []
     for index, (p, q, h) in enumerate(pieces):
-        if min(p, q) < level < max(p, q):
-            part = h * (level - p) / (q - p)
-            before.append((p, level, part))
-            after.append((level, q, h - part))
-        elif (q <= level) if p < q else (q >= level):
+        short, past = (level - q, p - level) if rising else (q - level, level - p)
+        if short >= -tolerance:                                              # ends before the level or at it
             before.append((p, q, h))
             continue
-        else:
-            after.append((p, q, h))
-        after.extend(pieces[index + 1:])
-        break
-    return before, after
+        if past >= -tolerance:                                               # starts at the level
+            return before, pieces[index:]
+        part = h * (level - p) / (q - p)
+        return before + [(p, level, part)], [(level, q, h - part)] + pieces[index + 1:]
+    return before, []
 
 
 def _closed_loops(y, steps):
@@ -329,7 +330,7 @@ def _excursion_loops(values, steps, tolerance):
             size = abs(minor[1] - minor[0])
             if size > abs(back[1] - back[0]) + tolerance or size > abs(outer[1] - outer[0]) + tolerance:
                 break
-            closing, rest = _cut(back[2], minor[0])
+            closing, rest = _cut(back[2], minor[0], tolerance)
             loops.append((size, minor[2] + closing))
             stack[-3:] = [[outer[0], back[1], outer[2] + rest]]
     if stack:
