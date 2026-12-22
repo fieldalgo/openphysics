@@ -4,12 +4,10 @@
 
 [Documentation home](../../README.md) · [Experimental workspace](workspace.md#dimensioned-cad-documents) · [Version 15](cad_document_v15.md) · [Version 13](cad_document_v13.md) · [Version 7](cad_document_v7.md) · [Support](cad_support.md)
 
-**Status: partly implemented.** Version 16 is partly implemented: the IGES listing and import (sections 3
-and 4.6) in the CAD worker and Studio; the reader's structured `issues` and the per-solid keys of section 4.5
-(`color`, `layer`, `hidden`, `instance`, `face_colors`, `measure_reliable`) and the open-shell keys of
-section 4.4 (`open_kind`, the free-edge measures and the estimate `repairable_at_mm`) in the CAD worker's
-listing, which Studio reads and shows when the user picks solids (the `repair` command of section 5.1 is
-not there yet); the other sections are planned, and Studio and the worker do not read or write them yet. This page is the contract for stage 8 of Studio CAD, its
+**Status: implemented, apart from three parts.** The CAD worker and Studio read, check and run sections 3 to 7:
+the IGES listing and import, the listing's `issues`, per-solid keys and open-shell keys, and the `repair`,
+`defeature`, `enclosure` and `cavity` commands. Not built yet: the enclosure around an assembly (section 6.1,
+planned), the import preview (section 10, planned, Q11) and second-order elements (section 15, a draft). This page is the contract for stage 8 of Studio CAD, its
 first round: what a STEP file brings into a model (stage 8b), the operations that prepare an imported or
 built shape for analysis (stage 8c), and the regions an analysis needs beside the parts (stage 8d).
 The tracks of section 13 implement it, and
@@ -408,11 +406,11 @@ follows track F's measurements: a sewn straight edge carried 2.83 times its gap,
 check passed only by this excuse) and `largest_tolerance_mm` (the largest tolerance of an edge or vertex the
 `repair` sewed; `null` when it sewed none). A body with such tolerances is exact only to them: later
 features, meshing and measures on it hold within those tolerances, not within the body's own.
-**Known not to work** in the kernel's repair: a gap made by a face moved off its own plane (not a face
-shrunk within it) is not sewn on an imported body, at any `gap_mm` (the kernel's stitch refuses it); the
-extension above closes it where the faces beside it are planes or cylinders. Nor is
-a gap within a face's plane of about 0.3 mm or more, even at a `gap_mm` above `repairable_at_mm`. Such a
-body is refused `open`.
+**Known not to work.** The extension closes a lid lifted off its walls (measured from 0.01 to 1 mm) and one
+inset within its plane (up to 0.45 mm) exactly, where the faces are planes or cylinders and one face meets
+the others. A gap off both sides at once (a lid smaller than its walls and lifted off them), a gap whose
+partner is a spline, and a gap above `gap_mm` are outside it: there the kernel sews within a tolerance as
+wide as the gap, and the shape is uncertain by that much (its volume and area can follow different sides).
 
 ### 5.2 `defeature`
 
@@ -648,7 +646,7 @@ one) stay refused as in version 6. A mesh with such a piece settles within 16 ro
 
 The [support page](cad_support.md) gains a table for stage 8, filled from the registered cases when they
 run: for each operation, what is supported, the measured time and face counts, and what is known not to
-work. Until then it says the stage is planned.
+work.
 
 ## 9. Refusal codes
 

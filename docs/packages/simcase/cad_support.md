@@ -92,7 +92,7 @@ runs: every run, and every point of a sweep, replays its whole document.
   reader cuts it to 0.05 mm, while a STEP file states the tolerances its own system kept. So a part that
   closes only in a narrow window near its original tolerance can replay from STEP and read as needing
   repair from IGES; in this version such a part is refused as a wide gap is, with `CAD_IMPORT` `invalid`
-  (version 16 draft, section 4.6, question Q13). NIST CTC-05, written to IGES by cadmpeg from the STEP
+  (version 16 section 4.6, question Q13). NIST CTC-05, written to IGES by cadmpeg from the STEP
   file in the test data, is such a part; the worker does not choose a tolerance the file does not state.
   The refusal ends by saying that the same part saved as STEP, whose tolerances are its system's own, may
   read where the IGES file does not.
@@ -107,10 +107,16 @@ runs: every run, and every point of a sweep, replays its whole document.
 
 - **Repair (stage 8c).** `repair` heals tolerance-scale defects and sews free edges paired within `gap_mm`
   (at most 1 mm) on one body; with `patch_holes`, a planar loop gets a plane patch and a non-planar loop a
-  tangent patch when the kernel can make one (refused `kernel` otherwise). Bodies whose sewn edges carry
-  the gap as tolerance fail the kernel's tests #59 and #82 and are refused `invalid` (question Q14).
-  Not sewn: gaps from a face lifted off its plane, and in-plane gaps of about 0.3 mm and more; an `open`
-  refusal then reports the imported body's measures (`measured_on` `"import"`).
+  tangent patch when the kernel can make one (refused `kernel` otherwise). Gaps between planes or cylinders
+  are first closed exactly by extending the faces beside them (`method` `"extend"`): a lid lifted off its
+  walls or inset within its plane closes with no tolerance growth. Where the kernel sews instead, a sewn edge
+  carries the gap as tolerance; the kernel's tolerance tests are excused when it is at most 4.1 times the gap
+  closed there (Q14), and the body is refused `invalid` beyond it. Where a gap lies off both sides at once (a
+  lid smaller than its walls and lifted off them), the exact path does not apply and the kernel sews within a
+  tolerance as wide as the gap; the shape is then uncertain by that much (its volume and area can follow
+  different sides). An `open` refusal reports the measures of the body it could measure (`measured_on`).
+- **Defeature (stage 8c).** `defeature` removes holes, fillets and chamfers at or under the given sizes,
+  each a group kept whole; groups the kernel cannot remove are named in the refusal for `keep`.
 - **Enclosure (stage 8d).** `enclosure` makes a box, a cylinder about x, y or z, or a sphere on the exact
   bounding box of bodies of one part, subtracted by default; inner faces carry no reference (select the
   shared face through the solid's reference or the contact). Assemblies are planned.
@@ -121,8 +127,7 @@ runs: every run, and every point of a sweep, replays its whole document.
 
 | Case | What happens |
 |---|---|
-| A `repair` of a gap made by a face moved off its own plane on an imported body (version 16 section 5.1; stage 8c, planned) | the kernel's stitch does not sew it at any `gap_mm`, and the body stays open (`CAD_REPAIR` `open`) |
-| A `repair` of a gap of about 0.3 mm or more within a face's plane on an imported body (version 16 section 5.1; stage 8c, planned) | not sewn, even at a `gap_mm` above the listing's `repairable_at_mm`, which is an estimate; the body stays open (`CAD_REPAIR` `open`) |
+| A `repair` of a gap off both sides at once (a lid smaller than its walls and lifted off them), a gap whose partner is a spline, or a gap above `gap_mm` (version 16 section 5.1) | not closed exactly: the kernel sews within a tolerance as wide as the gap, so the shape is uncertain by that much, or the body stays open (`CAD_REPAIR` `open`) |
 | A STEP or IGES file whose faces share edges three ways, so that the reader makes no solid (a fill or construction face sharing a solid's edges, as trimmed surfaces in one face set) | `CAD_IMPORT` `nonmanifold`, with the number of such edges and the faces using them (STEP face entity numbers; IGES 144 or 143 entry numbers); the worker does not guess which face to leave out, so the extra face is removed in the CAD system that wrote the file. A face that shares none of the solid's edges is listed beside it as a surface model |
 | A sweep or sweep point whose value breaks a sketch (a constraint that cannot be met) | `CAD_SKETCH_CONSTRAINTS` for that document or point |
 | A loft that the pinned kernel cannot skin (acceptance case T-156) | `CAD_LOFT` `kernel` |
