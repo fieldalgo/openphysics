@@ -413,7 +413,11 @@ def solve_st_venant_kirchhoff_dynamic_2d(mesh, *, youngs_modulus, poisson_ratio,
     SolidConvergenceError names the step).
     youngs_modulus (Pa) > 0, poisson_ratio in (-1, 0.5), mass_density (kg/m^3) > 0: constants.
     prescribed_displacement {tag: (u_x, u_y) or callable (X, Y, t) -> (..., 2)} (m), at least one tag; the
-    velocity and acceleration of a callable are taken by central differences in time. body_force_density
+    velocity and acceleration of a callable are taken by central differences in time of step dt/100, so the callable
+    is also evaluated up to dt/50 before time[0] and after time[-1]: a callable with a jump there, or undefined
+    before time[0], gives a wrong start velocity and acceleration. Make it constant before time[0]: a ramp that starts
+    with zero slope then starts at rest up to the stencil's error (of order dt/100 times its acceleration), with the
+    mean of the one-sided accelerations. body_force_density
     (N/m^3 per reference volume): a constant 2-vector or a callable (X, Y, t) -> (..., 2). force_per_depth: nodal
     loads (N per metre of depth) at the P2 degrees of freedom, an (N + E, 2) array or a callable t -> (N + E, 2).
     initial_displacement and initial_velocity: (N + E, 2) arrays (zero by default); the initial acceleration is the
@@ -621,7 +625,8 @@ def _tag_dofs(mesh, edges, tags):
 def fluid_boundary_force(result, tags, *, mass_density, dynamic_viscosity):
     """The force (F_x, F_y) in N per metre that the fluid of a ``galerkin.navier_stokes`` result exerts on the
     boundary ``tags`` (a tag or a sequence), from the discrete momentum residual tested with w = e on their degrees
-    of freedom (consistent with the discrete solution)."""
+    of freedom (consistent with the discrete solution). The residual has no body-force term: for a flow driven by
+    ``body_force_density`` the result leaves out the body force's share on those degrees of freedom."""
     if isinstance(tags, str):
         tags = (tags,)
     rho = _positive(mass_density, "mass_density")
@@ -637,7 +642,8 @@ def fluid_boundary_force_history(result, tags, *, mass_density, dynamic_viscosit
     the boundary ``tags`` at time[1:], each from the discrete momentum residual of its time step tested with w = e
     on their degrees of freedom: the steady terms on the step's mesh (moved, if the result has node positions, with
     the convecting velocity u - w) plus the inertia rho D_t u of the scheme (backward Euler in the first step, BDF2
-    after)."""
+    after). The residual has no body-force term: for a flow driven by ``body_force_density`` the forces leave out the
+    body force's share on those degrees of freedom."""
     if isinstance(tags, str):
         tags = (tags,)
     rho = _positive(mass_density, "mass_density")
