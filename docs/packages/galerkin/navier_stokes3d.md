@@ -247,8 +247,9 @@ to 1e-6 on one Newton system. It uses the engine's block preconditioner, and onl
 | Lid cavity, Re 400 (enclosed) | exact | 47 / 47 / 79 | 44 / 53 / 63 | 70 / 99 / 126 |
 | | single V-cycle | 68 / 73 / 137 | 280 / 179 / 174 | 437 / 332 / 387 |
 
-- **What PCD fixes.** With the velocity block solved exactly, PCD's counts do not grow on the open flows. It is the
-  only approximation tried that does not grow on all three of the manufactured, Beltrami and duct cases.
+- **What PCD fixes.** With the velocity block solved exactly, PCD's counts hardly grow on the open flows: by at most
+  1.3 times (the duct, 28 to 36) for four times as many cells per side. It is the only approximation tried that
+  stays within that on all three of the manufactured, Beltrami and duct cases.
 - **Where it loses.** On the enclosed cavity, which has no inflow or outflow, PCD reduces to its Neumann form. At
   Re 400 it is worse than LSC and the pressure mass: 126 against 79 and 63 at n = 16 with F exact.
 - **With the engine's V-cycle,** PCD is no better than LSC in the duct (117 against 116 at n = 12).
