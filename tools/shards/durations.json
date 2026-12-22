@@ -1218,6 +1218,18 @@
     "tests/galerkin/test_level_set_flow.py": 49.4,
     "tests/galerkin/test_polar_mesh_defaults.py": 0.4,
     "tests/galerkin/test_rotating_machine_alternating.py": 72.0,
-    "tests/galerkin/test_polar_mesh_alternating.py": 0.5
+    "tests/galerkin/test_polar_mesh_alternating.py": 0.5,
+    "tests/galerkin/test_crosscheck_skfem_non_newtonian.py": 3.7,
+    "tests/galerkin/test_non_newtonian_arrhenius.py": 0.5,
+    "tests/galerkin/test_non_newtonian_cavity.py": 66.8,
+    "tests/galerkin/test_non_newtonian_newton.py": 1.2,
+    "tests/galerkin/test_non_newtonian_newtonian_identity.py": 1.5,
+    "tests/galerkin/test_non_newtonian_orders_carreau.py": 49.4,
+    "tests/galerkin/test_non_newtonian_orders_carreau_inertia.py": 35.2,
+    "tests/galerkin/test_non_newtonian_orders_power.py": 20.4,
+    "tests/galerkin/test_non_newtonian_poiseuille.py": 4.0,
+    "tests/galerkin/test_non_newtonian_refusals.py": 0.1,
+    "tests/galerkin/test_non_newtonian_regularization.py": 6.0,
+    "tests/galerkin/test_non_newtonian_result_surface.py": 0.1
   }
 }

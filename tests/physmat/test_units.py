@@ -1458,6 +1458,15 @@ TM0_OUTPUT_ONLY = {"input_impedance": "Ohm", "propagation_constant": "1/m", "inc
                    "radiated_power": "W"}
 
 
+# The registry addition of galerkin.non_newtonian: the viscosity-law parameters, the shear rate and the output
+# equivalent_stress.
+NON_NEWTONIAN_MENUS = {"shear_rate": ("1/s",), "equivalent_stress": ("Pa", "kPa", "MPa"),
+                       "zero_shear_viscosity": ("Pa s",), "infinite_shear_viscosity": ("Pa s",),
+                       "plastic_viscosity": ("Pa s",), "flow_behavior_index": ("1",), "transition_exponent": ("1",),
+                       "rate_exponent": ("1",), "time_constant": ("us", "ms", "s"),
+                       "regularization_time": ("us", "ms", "s"), "activation_temperature": ("K",)}
+
+
 # The registry addition of galerkin.mindlin_plate: the plate outputs (all output-only places).
 PLATE_MENUS = {"deflection": ("pm", "nm", "um", "mm", "m", "in", "mil"),
                "shear_force_per_width": ("N/m", "N/mm", "kN/m"),
@@ -1486,7 +1495,8 @@ def test_r11_every_menu_equals_the_design_table():
               CONTACT_DOCUMENT_MENUS, HYPERELASTIC_MODEL_MENUS, FATIGUE_MENUS, RESPONSE_SPECTRUM_MENUS,
               NONLINEAR_MATERIAL_MENUS, HYPERELASTIC_DOCUMENT_MENUS, PIEZO_MODES_DOCUMENT_OUTPUT_ONLY,
               PIEZO_HARMONIC_DOCUMENT_OUTPUT_ONLY, PIEZO_LOSS_MENUS, TOPOLOGY3D_OUTPUT_ONLY, RANS_MENUS,
-              ROTATING_MACHINE_MENUS, LEVEL_SET_MENUS, TOPOLOGY_MMA_OUTPUT_ONLY, TOPOLOGY_MMA_MENUS)
+              ROTATING_MACHINE_MENUS, LEVEL_SET_MENUS, TOPOLOGY_MMA_OUTPUT_ONLY, TOPOLOGY_MMA_MENUS,
+              NON_NEWTONIAN_MENUS)
     assert set().union(*tables) == set(BASES) and sum(len(t) for t in tables) == len(BASES)
     for base, menu in {**DESIGN_MENUS, **PHASE2_MENUS, **PHASE3_MENUS, **PHASE3_L3_MENUS,
                        **PHASE3_L3_RADIUS_MENUS, **GROUP_INDEX_MENUS, **PML_SEARCH_MENUS, **MAGNETOSTATICS_MENUS,
@@ -1501,7 +1511,8 @@ def test_r11_every_menu_equals_the_design_table():
                        **HYPERELASTICITY_DOCUMENT_MENUS, **CONTACT_DOCUMENT_MENUS,
                        **HYPERELASTIC_MODEL_MENUS, **FATIGUE_MENUS, **RESPONSE_SPECTRUM_MENUS,
                        **NONLINEAR_MATERIAL_MENUS, **HYPERELASTIC_DOCUMENT_MENUS, **PIEZO_LOSS_MENUS,
-                       **RANS_MENUS, **ROTATING_MACHINE_MENUS, **LEVEL_SET_MENUS, **TOPOLOGY_MMA_MENUS}.items():
+                       **RANS_MENUS, **ROTATING_MACHINE_MENUS, **LEVEL_SET_MENUS, **TOPOLOGY_MMA_MENUS,
+                       **NON_NEWTONIAN_MENUS}.items():
         want = menu + ((CANONICAL_ADDED[base],) if base in CANONICAL_ADDED else ())
         assert units.menu(base) == want, (base, units.menu(base), want)
     for base, unit in CANONICAL_ADDED.items():
@@ -1954,7 +1965,17 @@ def test_p2_names_are_legal_with_their_unit_and_places():
     assert units.quantity("advection_velocity").places == ("api",)
     # galerkin.topology_optimization3d's MMA step adds optimality_residual (output) and optimality_tolerance
     # (api): 478 and 632 until then.
-    assert len(units._ENTRIES) == 480 and len(names) == 634
+    # galerkin.non_newtonian adds shear_rate (api, result; reference_ role), equivalent_stress (output), the
+    # viscosity-law parameters zero_shear_viscosity, infinite_shear_viscosity, plastic_viscosity, flow_behavior_index,
+    # transition_exponent, rate_exponent, time_constant, regularization_time and activation_temperature (material,
+    # api), and the reference_, minimum_ and maximum_ roles of dynamic_viscosity: 480 and 634 until then.
+    for name, unit in (("shear_rate", "1/s"), ("zero_shear_viscosity", "Pa s"), ("flow_behavior_index", "1"),
+                       ("regularization_time", "s"), ("activation_temperature", "K")):
+        assert units.quantity(name).unit == unit
+    assert units.quantity("equivalent_stress").places == ("result",)
+    assert units.quantity("minimum_dynamic_viscosity").unit == "Pa s"
+    assert units.q("2 ms", "time_constant") == 0.002
+    assert len(units._ENTRIES) == 491 and len(names) == 649
 
 
 P3_L2_NAMES = {  # name: (canonical unit, places) for every name L2 commit 5 of the galerkin step makes legal
