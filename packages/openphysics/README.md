@@ -37,7 +37,8 @@ without Studio, install that package on its own (for example `pip install simcas
 
 Nothing installs Gmsh. `gmshio` runs Gmsh as a separate program; install it on its
 own (for example `pip install "gmsh<5"`) if you need it, under Gmsh's own license.
-`meshloom`, the compiled 3D mesher, is installed separately for now.
+`meshloom`, the compiled 3D mesher, is not part of 0.0.2 on PyPI, where its name holds only the
+empty `0.0.1` reservation. 3D models that mesh through it need it [built from source](../../docs/packages/meshloom/overview.md#platforms-and-build).
 
 Every package can also be installed on its own. Version `0.0.1` of every name was an
 empty name reservation and installs nothing.

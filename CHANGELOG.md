@@ -2,7 +2,7 @@
 
 All nine OpenPhysics distributions (`galerkin`, `galerkin-refsol`, `meshine`,
 `meshloom`, `gmshio`, `physmat`, `simcase`, `sipi` and the `openphysics` meta distribution)
-release together under one version number. This file records what each release changes.
+share one version number; a release uploads all of them to PyPI but `meshloom`. This file records what each release changes.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 [한국어](docs/locales/ko/pages/changelog.md)
 

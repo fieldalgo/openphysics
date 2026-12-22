@@ -3,8 +3,8 @@
 [English](../../../../CHANGELOG.md) | **한국어**
 
 OpenPhysics 배포판 아홉 개(`galerkin`, `galerkin-refsol`, `meshine`, `meshloom`,
-`gmshio`, `physmat`, `simcase`, `sipi`, 그리고 `openphysics` 메타 배포판)는 하나의 버전 번호로 함께
-릴리스됩니다. 이 문서는 릴리스마다 바뀐 점을 기록합니다. 형식은
+`gmshio`, `physmat`, `simcase`, `sipi`, 그리고 `openphysics` 메타 배포판)는 버전 번호 하나를 함께
+씁니다. 릴리스는 `meshloom`을 뺀 나머지를 PyPI에 올립니다. 이 문서는 릴리스마다 바뀐 점을 기록합니다. 형식은
 [Keep a Changelog](https://keepachangelog.com/ko/1.1.0/)를 따릅니다. 기준 문서는 영어판
 `CHANGELOG.md`입니다.
 

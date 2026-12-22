@@ -1277,8 +1277,11 @@ distribution builds and the Studio Node checks do not run in this workflow.
 
 The `meshloom wheels` workflow (`.github/workflows/meshloom-wheels.yml`) grades V30 of the
 [3D plan](packages/meshine/validation3d.md). It runs only on manual dispatch. It builds the release files with
-`release.yml`'s `build`, `kernel` and `assemble` jobs, copied unchanged (`build` does not wait for the gate job);
-`tools/tests/test_meshloom_wheels_workflow.py` fails if the copy drifts from `release.yml` and if the workflow gains a
+`release.yml`'s `build` job, copied unchanged except that it does not wait for the gate job, and its own `kernel` and
+`assemble` jobs: they build meshloom's wheel from its sdist on each platform (manylinux 2.17 x86_64 and aarch64, macOS
+11 x86_64 and arm64, Windows x64), and `check_distributions.py --assemble` replaces the local wheel by them and rewrites
+`SHA256SUMS`. A release does not upload meshloom yet, so `release.yml` has neither job.
+`tools/tests/test_meshloom_wheels_workflow.py` fails if `build` drifts from `release.yml` and if the workflow gains a
 way to publish. Then `tools/check_meshloom_wheels.py` checks the meshloom files on the platforms they are built for:
 - each of the five platform wheels on a runner of its platform (`ubuntu-24.04`, `ubuntu-24.04-arm`,
   `macos-15-intel`, `macos-15`, `windows-2022`), with Python 3.12 and 3.15;
@@ -1522,8 +1525,8 @@ same mesher input in nm, um and m); say why in the test.
 
 ## Publishing
 
-The `Release` workflow (`.github/workflows/release.yml`) uploads the nine
-distributions to PyPI when a GitHub release is published. Pushing a tag alone
+The `Release` workflow (`.github/workflows/release.yml`) uploads eight of the
+nine distributions (all but `meshloom`) to PyPI when a GitHub release is published. Pushing a tag alone
 uploads nothing, and validation never starts it. Its jobs run in order:
 
 1. **gate**: `validate.yml` has already passed on the release commit; the suite
@@ -1532,14 +1535,13 @@ uploads nothing, and validation never starts it. Its jobs run in order:
 2. **build**: `tools/check_release_version.py --tag <tag>`, then
    `tools/check_distributions.py --build-only` with `OPENPHYSICS_DOCS_REF` set to
    the tag.
-   **kernel** and **assemble**: meshloom's wheels are built from its sdist on each
-   release platform (manylinux 2.17 x86_64 and aarch64, macOS 11 x86_64 and arm64,
-   Windows x64) with the pinned toolchain and maturin; `check_distributions.py
-   --assemble` replaces the local meshloom wheel by them, checks each one and
-   writes `SHA256SUMS`.
+   **select**: `check_distributions.py --select-release` drops the files of
+   `meshloom` (`NOT_RELEASED` in that script), which is built and checked with the
+   others but not uploaded yet, and rewrites `SHA256SUMS` for the 16 files left.
 3. **install**: `tools/check_release_install.py --wheels` on Linux, macOS and
    Windows with Python 3.12 and 3.15, third-party requirements resolved from
-   PyPI. It is a smoke check of the installed packages, not the test suite.
+   PyPI. It is a smoke check of the installed packages, not the test suite, and
+   requires that `meshloom` is absent and that simcase names it when a mesh needs it.
 4. **publish**: PyPI trusted publishing (OIDC; no token is stored) from the
    `pypi` GitHub environment, which accepts only `v*` tags. Dependencies are
    uploaded before the packages that require them, `openphysics` last. Each PyPI
@@ -1565,7 +1567,7 @@ python -m build --no-isolation --outdir .validation/simcase packages/simcase
 python -m twine check --strict .validation/simcase/*
 ```
 
-All nine distributions release together under one version. A version change
+All nine distributions share one version. A version change
 sets it in every `packages/<name>/pyproject.toml` and in each import package's
 `__version__`, and meshloom's `Cargo.toml`, keeps the requirements between our own distributions inside that
 minor series (`>=0.0.2,<0.1` for 0.0.2; `>=0.1.0,<0.2` for 0.1.x), except that `simcase` pins
