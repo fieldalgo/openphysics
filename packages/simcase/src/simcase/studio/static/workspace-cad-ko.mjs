@@ -796,7 +796,29 @@ const replaceCandidates = p => {
     : ['The file was not replaced; the new file has no solid of the same name', '파일을 바꾸지 않았습니다. 새 파일에는 이름이 같은 솔리드가 없습니다'];
 };
 // CAD_IMPORT reasons (cad_document_v7.md sections 3 and 4); params.message stays in the details view
+// cad_document_v16.md sections 3, 4.2 and 4.6: a file that is neither STEP nor Fixed ASCII IGES, an IGES
+// model space scale, and a placement that is not a rigid motion
+const IGES_FORMS = {compressed: ['Compressed ASCII', '압축 ASCII'], binary: ['Binary', '바이너리']};
+const placementWords = p => {
+  const scale = Array.isArray(p.scale) ? p.scale : [], mirrors = Number(p.determinant) < 0;
+  const scales = scale.some(x => Math.abs(Number(x) - 1) > 1e-9);
+  const what = mirrors && scales ? ['mirrors and scales', '대칭하고 축척합니다'] : mirrors ? ['mirrors', '대칭합니다'] : ['scales', '축척합니다'];
+  const at = Array.isArray(p.occurrence) && p.occurrence.length ? [`the placement [${p.occurrence.join('.')}]`, `배치 [${p.occurrence.join('.')}]이(가)`]
+    : ['the transformation of the solid', '솔리드의 변환이'];
+  const detail = [Number.isFinite(Number(p.determinant)) ? `determinant ${fmt(p.determinant)}` : null, scale.length ? `column lengths ${scale.map(fmt).join(', ')}` : null].filter(Boolean).join('; ');
+  const detailKo = [Number.isFinite(Number(p.determinant)) ? `행렬식 ${fmt(p.determinant)}` : null, scale.length ? `열 길이 ${scale.map(fmt).join(', ')}` : null].filter(Boolean).join('; ');
+  return [`${at[0]} ${what[0]} it${detail ? ` (${detail})` : ''}, and a body is placed by rotations and translations only. Remove the mirror or the scale in its CAD program and export it again`,
+    `${at[1]} 솔리드를 ${what[1]}${detailKo ? `(${detailKo})` : ''}. 바디는 회전과 이동으로만 배치합니다. 원래 CAD 프로그램에서 대칭이나 축척을 없애고 다시 내보내세요`];
+};
 const IMPORT_REASONS = {
+  format: p => p.format === 'iges'
+    ? [`the file is IGES in the ${IGES_FORMS[p.form]?.[0] ?? String(p.form ?? 'unknown')} form, which this version does not read. Save it from its CAD program as IGES in the Fixed ASCII form (the usual one), or as STEP`,
+      `이 파일은 ${IGES_FORMS[p.form]?.[1] ?? String(p.form ?? '알 수 없는')} 형식의 IGES로, 이 버전은 읽지 못합니다. 원래 CAD 프로그램에서 고정 ASCII 형식(보통 형식)의 IGES나 STEP으로 저장하세요`]
+    : [`the file is neither STEP (its first line is not ISO-10303-21;) nor IGES (its first line has no S in column 73 and 1 in column 80)${p.found ? `; its first line reads "${String(p.found)}"` : ''}`,
+      `이 파일은 STEP(첫 줄이 ISO-10303-21;)도 IGES(첫 줄 73열에 S, 80열에 1)도 아닙니다${p.found ? `. 첫 줄: "${String(p.found)}"` : ''}`],
+  units: p => [`the IGES file's model space scale is ${Number.isFinite(Number(p.scale)) ? fmt(p.scale) : 'not 1'}, so its lengths are not in the unit it states. Export it again with a model space scale of 1`,
+    `IGES 파일의 모델 공간 축척${Number.isFinite(Number(p.scale)) ? `(${fmt(p.scale)})` : ''}이 1이 아니어서, 길이가 파일이 밝힌 단위로 되어 있지 않습니다. 모델 공간 축척 1로 다시 내보내세요`],
+  placement: p => placementWords(p),
   encoding: () => ['it is not a text file in UTF-8 with only CR, LF and TAB as control characters, as STEP files are. Studio does not convert files',
     'STEP 파일처럼 제어 문자가 CR, LF, TAB뿐인 UTF-8 텍스트가 아닙니다. Studio는 파일을 변환하지 않습니다'],
   size: p => [`the files of a model hold at most ${mib(p.limit ?? 10485760)} together, and this one would make ${mib(p.bytes ?? 0)}`,
@@ -1011,12 +1033,14 @@ export function cadRefusal({code, params = {}, path = null} = {}, doc = null, {k
     case 'CAD_IMPORT': {
       const [en, ko] = IMPORT_REASONS[p.reason]?.(p, doc) ?? [`the reason is ${p.reason ?? 'unknown'}`, `이유: ${p.reason ?? '알 수 없음'}`];
       // a file that cannot be added changes nothing; an import that cannot be made keeps the last model
-      const adding = ['encoding', 'size'].includes(p.reason);
+      const adding = ['encoding', 'size', 'format'].includes(p.reason);
       // stage 7c section 1.4: a replacement refused because its imports would read other solids
       if (p.import && ['item', 'renumbered'].includes(p.reason))
         return pair(`This STEP file cannot replace the old one: ${en}.`, `이 STEP 파일로 이전 파일을 바꿀 수 없습니다: ${ko}.`, false);
-      return pair(`${adding ? 'This STEP file cannot be added' : `The import cannot be made${where[0]}`}: ${en}.`,
-        `${adding ? '이 STEP 파일을 더할 수 없습니다' : `가져오기를 할 수 없습니다${where[1]}`}: ${ko}.`, !adding);
+      // a file of another format is not a STEP file (cad_document_v16.md section 3)
+      const added = p.reason === 'format' ? ['This file cannot be added', '이 파일을 더할 수 없습니다'] : ['This STEP file cannot be added', '이 STEP 파일을 더할 수 없습니다'];
+      return pair(`${adding ? added[0] : `The import cannot be made${where[0]}`}: ${en}.`,
+        `${adding ? added[1] : `가져오기를 할 수 없습니다${where[1]}`}: ${ko}.`, !adding);
     }
     case 'CAD_EDGE': {
       const [en, ko] = EDGE_REASONS[p.reason]?.(p) ?? [String(p.reason ?? 'unknown reason'), String(p.reason ?? '알 수 없는 이유')];
