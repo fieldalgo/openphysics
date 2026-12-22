@@ -81,6 +81,10 @@ The G1 threshold was set from the J2 solver's results, before this model was mea
 
 ## Limits
 
+- **Proportional loading only.** One load factor multiplies every load, so all loads and prescribed displacements rise,
+  fall and reverse together. Cycles with loads out of phase, such as tension with torsion a quarter period apart, or a
+  constant load under a cyclic one, cannot be given. The material update itself handles such paths (C2), but the solver
+  has no input for them.
 - Small strain, constant temperature, no rate dependence, damage or strain-range memory.
 - The Armstrong–Frederick law tends to overpredict ratcheting. Calibrate it on ratcheting tests, not only on
   hysteresis loops.

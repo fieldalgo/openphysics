@@ -170,6 +170,8 @@ def solve_drucker_prager_3d(mesh, *, youngs_modulus, poisson_ratio, friction_ang
     With dilation_angle 0 the flow has no volume change and cannot reach the apex. A point past it is
     then cut to the apex stress, a tension cut-off; hardening is refused in that case.
 
+    One load factor multiplies every load and prescribed displacement: loading is proportional.
+
     mesh, elasticity, loads, load_factors, curved_faces, the Newton iteration and its tolerances are
     those of ``solve_j2_plasticity_3d``, which also defines PlasticityConvergenceError. The
     initial state is free of stress.
