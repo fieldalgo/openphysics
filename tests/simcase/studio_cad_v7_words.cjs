@@ -23,7 +23,7 @@ test('every CAD_IMPORT reason has words; a file that cannot be added does not sp
   const t=both(K.cadRefusal({code:'CAD_IMPORT',params:{reason,message,bytes:12582912,limit:10485760,item:187,faces:40,file_faces:42,checks:['structure','geometry'],field:'sha256'},
    path:reason==='hash'?'/files/0':'/commands/0'},doc),reason);
   assert.ok(!t.en.includes(message)&&!t.ko.includes(message),`${reason}: the kernel message stays out`);
-  if(reason==='encoding'||reason==='size'){assert.match(t.en,/^This STEP file cannot be added: /);assert.doesNotMatch(t.en,KEPT);}
+  if(reason==='encoding'||reason==='size'){assert.match(t.en,/^This file cannot be added: /);assert.doesNotMatch(t.en,KEPT);}
   else assert.match(t.en,KEPT,reason);
  }
  assert.match(K.cadRefusal({code:'CAD_IMPORT',params:{reason:'size',bytes:12582912,limit:10485760}},doc).en,/at most 10 MiB together, and this one would make 12 MiB/);
