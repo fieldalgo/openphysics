@@ -339,7 +339,7 @@ Refusals, `CAD_REPAIR` at `/commands/<i>` with `params.reason`, the first that a
 | Reason | When | Extra `params` |
 |---|---|---|
 | `unsupported` | above | `key`, `value`, `tolerance_mm` |
-| `open` | the body is still open after the feature | `free_edges`, `largest_gap_mm`, `repairable_at_mm` (section 4.4) |
+| `open` | the body is still open after the feature | `free_edges`, `largest_gap_mm`, `repairable_at_mm` (section 4.4), and `measured_on`: `"result"`, or `"import"` when the repaired body cannot be measured (the kernel's open-edge count fails on it) and the keys are the imported body's |
 | `invalid` | the result fails the validity check, or is closed and valid but encloses no volume: its volume cannot be measured or is at most 1e-9 of the cube of its bounding-box diagonal (`checks` then holds `"volume"`) | `checks`, `message`, and `volume_mm3` (`null` when it cannot be measured) for `"volume"` |
 | `kernel` | the kernel refuses | `message`, and `faces` and `edges` the kernel names (references or tags; empty when it names none) |
 
@@ -366,9 +366,10 @@ body's bounding-box diagonal (`CAD_RANGE`):
   which is not removed. Through and blind holes are both found; a counterbore is two holes.
 - **fillets**: a blend face, a cylinder or torus face (`face_surface`) of radius (a torus's minor radius)
   ≤ `fillets_mm` with exactly two neighbours besides its corner faces, tangent to each along the edges it
-  shares with it, with the corner faces (a sphere or torus) that join it to other blends. The kernel has no
-  tangency call: the worker compares the two surfaces' normals at points of each shared edge, within an
-  angle tolerance the worker sets and reports in the reply's `params` (Q4a).
+  shares with it, with the corner faces (a sphere or torus) that join it to other blends. Tangency is the
+  kernel's test on the body's mesh (`Body::tangent_joins`, the normals of the two faces compared at
+  stations along each shared edge, splines included), within an angle tolerance the worker sets and
+  reports in the reply's `params` (Q4a).
 - **chamfers**: a planar face between two neighbours whose width across, measured by the worker as the
   distance between its two long edges, is ≤ `chamfers_mm` and whose two long edges are the only edges it
   shares with them.
@@ -393,7 +394,7 @@ Refusals, `CAD_DEFEATURE` with `params.reason`: `too_many` (more than the limit 
 **Recognition (Q4).** The pinned kernel has no public feature recognition, and no call that tells a convex
 edge from a concave one. The rules above are the worker's, on the kernel's public face classification and
 adjacency (`face_surface`, `face_neighbours`, `face_edge_indices`, `edge_circle`, `common_axis`,
-`classify_point`) and its face deletion; the kernel's own fillet records (`rounds`) cover only fillets it
+`classify_point`, `tangent_joins`) and its face deletion; the kernel's own fillet records (`rounds`) cover only fillets it
 built itself, so they are not used. Not found in this version: holes and fillets on spline faces (which
 have no analytic surface), variable-radius fillets, bosses, ribs and slots. Features that meet are not
 separated: a hole that meets a fillet is two groups, removed in face order, and a removal the kernel cannot
@@ -523,7 +524,7 @@ faces two bodies share one surface of the mesh, imprinted on both (version 6 sec
 |---|---|---|
 | `repair` `gap_mm` | at most 1 mm | `CAD_RANGE` |
 | `repair` `short_edge_mm`, `sliver_mm` | at most the body's tolerance (Q3) | `CAD_REPAIR` `unsupported` |
-| faces one `defeature` removes | 500 **(to be measured)** | `CAD_DEFEATURE` `too_many` |
+| faces one `defeature` removes | 500 (measured by track B: a plate with 500 holes defeatures in under a second) | `CAD_DEFEATURE` `too_many` |
 | face references in one `defeature`'s `keep` | 128; one face of a group keeps the whole group | `CAD_SCHEMA` |
 | a `defeature` with none of the three sizes | refused | `CAD_SCHEMA` at `/commands/<i>` |
 | bodies an `enclosure` is built around | 64 (version 13's instances) | `CAD_SCHEMA` |
@@ -531,9 +532,6 @@ faces two bodies share one surface of the mesh, imprinted on both (version 6 sec
 | worker time | version 7's 20 s plus 3 s per MiB, the replay for meshing 30 s ([stage 7c section 3.6](cad_stage7c.md#36-the-replay-for-meshing-waits-30-s)); a clean-up feature counts toward the replay that holds it | `CAD_WORKER` `timeout` |
 | imported assembly | 64 instances, 32 part definitions (version 13) | `CAD_IMPORT` `assembly_size` |
 | surface samples of the gap check, per pair of bodies (section 9) | 200 000, both bodies together; past it the samples are spaced wider | none: the check stays exact at any spacing |
-
-Each value marked **(to be measured)** is fixed by track B's measurement before implementation lands: the
-time one operation takes on the largest registered case, with the margin [stage 7c section 3.4](cad_stage7c.md#34-x3s-worker-time-is-a-registered-timing-case) uses.
 
 ## 8. Kernel calls and the support table
 
@@ -547,7 +545,7 @@ time one operation takes on the largest registered case, with the margin [stage 
 | `defeature` | `delete_faces` (gap closed by extending neighbours) | yes; recognition by the worker (Q4), its tolerances **(Q4a)** |
 | merging faces | internal only | no: not in this version (Q5) |
 | `enclosure` | box, cylinder and sphere builders; Boolean cut | yes |
-| `cavity` | the body's shells; a solid from an inner shell | to confirm by track B |
+| `cavity` | the body's shells; a solid from an inner shell | yes (track B: one void gives two shells and one region of exact volume, valid, and reads back from STEP) |
 | shared faces | `imprint` (as the PLC does today) | yes |
 
 The [support page](cad_support.md) gains a table for stage 8, filled from the registered cases when they
@@ -713,9 +711,3 @@ stands as written, so this page can be implemented with them open:
   tolerance-bound tests on the edges and vertices it sewed, where their tolerance is at most the `gap_mm`
   used, and reports what it excused (section 5.1). **Waits for** the user's decision, on track F's evidence
   (whether a sewn body meshes, its volume error, its tolerances); until then such a result is `invalid`.
-
-Values awaiting confirmation (not questions; each is fixed before its implementation lands):
-
-- The most faces one `defeature` removes, 500 in section 7, is provisional until track B measures it.
-- The `cavity` row of section 8 (a solid from an inner shell on the pinned kernel) waits for track B's
-  confirmation.
