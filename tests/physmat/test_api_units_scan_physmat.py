@@ -170,7 +170,8 @@ def test_structural_list_is_closed_and_keeps_the_seed(rules):
     for category, names in SEED.items():
         for name in names.split():
             assert rules.structural[name].category == category, name
-    assert rules.structural["points"].scope == ("refsol", "galerkin.radiation3d", "galerkin.rans", "galerkin.fsi")
+    assert rules.structural["points"].scope == ("refsol", "galerkin.radiation3d", "galerkin.rans", "galerkin.fsi",
+                                                  "galerkin.acoustics3d_boundary")
     assert "tol" not in rules.structural and "sigma" not in rules.structural
     assert {e.category for e in rules.structural.values()} == set(api_scan.CATEGORIES)
 

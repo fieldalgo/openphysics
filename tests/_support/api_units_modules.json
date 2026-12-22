@@ -63,6 +63,7 @@
       "galerkin.maxwell3d",
       "galerkin.radiation3d",
       "galerkin.acoustics3d",
+      "galerkin.acoustics3d_boundary",
       "galerkin.vibroacoustics3d",
       "galerkin.structural_transient3d",
       "galerkin.thermoelasticity",
