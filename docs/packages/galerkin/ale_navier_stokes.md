@@ -118,5 +118,7 @@ inflow ramp of Turek et al. (2010, eq. (11)). It was run on the fixed meshes B1 
 - The non-conservative form preserves a uniform flow by construction. Mass and momentum are conserved on a moving
   mesh only to the accuracy of the time steps.
 - The P2 midpoints follow the straight edges. A moving curved boundary is represented by straight-sided triangles.
-- The flow is the non-conservative ALE form. On a deforming mesh it does not conserve ½∫ρ|u|² div w, which is part
-  of the transient coupling's energy defect ([transient coupling](fsi.md#transient-coupling)).
+- The flow is the non-conservative ALE form. Whether a deforming mesh costs it kinetic energy beyond the time error
+  is not established. An earlier version of this page said it does not conserve ½∫ρ|u|² div w and that this was
+  part of the transient coupling's energy defect. That was withdrawn on 2026-12-22: the fluid's own balance in that
+  coupling does not show such a term ([transient coupling](fsi.md#transient-coupling)).
