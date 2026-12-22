@@ -112,6 +112,10 @@
 //    0.187 % gap between the file's stated area and the solids read is that sheet's 1612.9 mm²; in Korean too.
 //    box_vertex_off.step's solid "Needs repair (measure uncertain)" with worded notes, and the kernel's own test text
 //    is no longer shown; the surface kinds of grooved_two_bands.step are listed under its face count.
+// SO version 16 sections 4.4 and 4.5 (CAD stage 8): box_mm.step with its top lifted 0.05 mm lists as an open solid with
+//    its free edges, loops, largest gap and the worker's estimate of the sewing gap, worded as an estimate;
+//    nist_ctc_01_asme1_rd.stp is repaired on import (seam edges), with its colour and layer under its name and the
+//    reader's text behind "Reader text"; in English and Korean.
 // SR refusals of the public STEP corpus (CAD stage 8): a file with no solid (no_solid.step) says what the file may
 //    hold and to export a solid; a worker timeout while meshing (answered by the mesh route) says it was the
 //    preparation for meshing, its limit, and to export a simpler part; in English and Korean.
@@ -1844,6 +1848,59 @@ try {
       && JSON.stringify(ko.shift?.uncertain) === JSON.stringify(['불확실(수리 필요)', '불확실'])
       && ko.shift.summary === '솔리드 1개 · 가져올 수 있음 1개 · 수리 필요(측정 불확실) 1개' && JSON.stringify(ko.shift.status) === JSON.stringify(['⚠ 수리 필요(측정 불확실)']),
       {en: en.shift ?? null, ko: ko.shift ?? null});
+  }
+
+  // ---- SO: version 16 sections 4.4 and 4.5, open entries, issues and presentation in the solid list ----
+  {
+    // box_mm.step with its top face lifted 0.05 mm (the worker track's open-shell test), written to the output folder
+    let lifted = null;
+    try {
+      lifted = execFileSync(process.env.PYTHON ?? 'python3', ['-c', ['import sys', 'from test_studio_cad_open_shells import lifted_top',
+        'sys.stdout.write(lifted_top(open("data/cad_step/box_mm.step").read(), 0.05))'].join('\n')],
+        {cwd: new URL('../../tests/simcase/', import.meta.url).pathname, encoding: 'utf8'});
+    } catch (e) { lifted = null; }
+    const files = {nist01: new URL('../../tests/simcase/data/cad_step/nist/nist_ctc_01_asme1_rd.stp', import.meta.url).pathname};
+    if (lifted) { files.lifted = join(out, 'so-lifted.step'); await writeFile(files.lifted, lifted); }
+    const result = {made: !!lifted};
+    for (const lang of lifted ? ['en', 'ko'] : []) {
+      const tab = await browser.newPage({viewport: {width: 1440, height: 900}});
+      tab.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
+      tab.on('pageerror', e => errors.push(String(e)));
+      await tab.goto(base + `/workspace?fresh=1&lang=${lang}`); await tab.waitForTimeout(800);
+      const r = result[lang] = {};
+      for (const key of ['lifted', 'nist01']) {
+        await tab.setInputFiles('#step-file', files[key]);
+        await tab.waitForSelector('#cad-step-dialog[open]', {timeout: 120000}).catch(() => {});
+        r[key] = await tab.evaluate(() => { const d = document.getElementById('cad-step-dialog'); if (!d) return null;
+          const tr = d.querySelector('#cad-step-solids tr[data-solid]');
+          return {summary: d.querySelector('#cad-step-summary')?.textContent ?? null, open: tr?.querySelector('.cad-step-open')?.textContent ?? null,
+            pickable: !tr?.querySelector('input')?.disabled, status: tr?.querySelector('.cad-step-status')?.textContent ?? null,
+            shown: tr?.querySelector('.cad-step-presentation')?.textContent.trim() ?? null,
+            swatch: tr?.querySelector('.cad-step-swatch') ? getComputedStyle(tr.querySelector('.cad-step-swatch')).backgroundColor : null,
+            notes: [...(tr?.querySelectorAll('.cad-step-notes li') ?? [])].map(li => `${li.dataset.kind}:${li.dataset.severity}`),
+            reader: [...(tr?.querySelectorAll('details.cad-step-reader') ?? [])].map(x => x.querySelector('summary').textContent),
+            readerHidden: !/wind around their surface/.test(d.innerText)}; });
+        if (key === 'nist01') {
+          await tab.click('#cad-step-solids details.cad-step-reader summary').catch(() => {});
+          r.opened = await tab.evaluate(() => /12 seam edges added to faces that wind around their surface/.test(document.getElementById('cad-step-dialog')?.innerText ?? ''));
+        }
+        await tab.locator('#cad-step-dialog').screenshot({path: join(out, `so-${key}-${lang}.png`)}).catch(() => {});
+        await tab.click('#cad-step-cancel').catch(() => {});
+      }
+      await tab.close();
+    }
+    const en = result.en ?? {}, ko = result.ko ?? {};
+    check('SO an open solid says what is missing and the estimated sewing gap; a repaired solid shows its colour, layer and reader text, in English and Korean',
+      result.made && en.lifted?.summary === '1 solid · 0 can be imported · 1 open (1 open solid)' && en.lifted.pickable === false
+      && en.lifted.open === 'Open solid: the file gives a solid whose shell does not close: 8 free edges in 2 loops (60 mm, 60 mm), the largest gap 0.05 mm. Sewing at a gap of about 0.05 mm looks likely to close it (an estimate). If it does not close, the import is refused. It cannot be imported as it is.'
+      && ko.lifted?.summary === '솔리드 1개 · 가져올 수 있음 0개 · 열림 1개(열린 솔리드 1개)'
+      && ko.lifted.open === '열린 솔리드: 파일이 준 솔리드의 셸이 닫히지 않습니다(자유 모서리 8개, 고리 2개 60 mm·60 mm, 가장 큰 틈 0.05 mm). 꿰매기 틈 약 0.05 mm로 닫힐 것으로 보입니다(추정). 닫히지 않으면 가져오기가 거부됩니다. 이대로는 가져올 수 없습니다.'
+      && en.nist01?.summary === '1 solid · 1 can be imported · 1 repaired on import' && en.nist01.status === '⟳ Repaired on import'
+      && en.nist01.shown === 'Colour #98aaaf · layer 1' && en.nist01.swatch === 'rgb(152, 170, 175)'
+      && JSON.stringify(en.nist01.notes) === JSON.stringify(['seams_added:info']) && JSON.stringify(en.nist01.reader) === JSON.stringify(['Reader text'])
+      && en.nist01.readerHidden === true && en.opened === true
+      && ko.nist01?.status === '⟳ 가져올 때 복구' && ko.nist01.shown === '색 #98aaaf · 레이어 1' && JSON.stringify(ko.nist01.reader) === JSON.stringify(['읽기 원문(영어)']),
+      result);
   }
 
   // ---- L: Korean from data-cad-ko ----
