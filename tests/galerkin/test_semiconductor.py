@@ -468,12 +468,15 @@ def test_g11_contacts_must_lie_on_their_material():
                               **{**base, "insulator_regions": ["oxide", "near", "far"]})
 
 
-def test_g11_text_and_live_values_raise_type_error(bar):
-    import torch
+def test_g11_text_values_raise_type_error(bar):
     with pytest.raises(TypeError, match="SI numbers only"):
         _solve(bar, temperature="300 K")
     with pytest.raises(TypeError, match="SI numbers only"):
         _solve(bar, donor_concentration={"x": "1e16 1/cm^3"})
+
+
+def test_g11_live_values_raise_type_error(bar):
+    torch = pytest.importorskip("torch")
     with pytest.raises(TypeError, match="would cut the derivative"):
         _solve(bar, temperature=torch.tensor(300.0, dtype=torch.float64, requires_grad=True))
     with pytest.raises(TypeError, match="would cut the derivative"):
