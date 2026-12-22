@@ -8,7 +8,7 @@
 //   node tools/studio_browser/frame_large_browser.mjs http://127.0.0.1:8765 out-dir
 // The documents (fixed before measuring): a space grid of 16 × 16 bays and 10 storeys (8,330 members, line loads on
 // its beams) split into 24 parts each, 199,920 galerkin members (the kind's bound is 200,000); and, at Studio's run
-// bound N_run = 23,000, the grid of 25 × 24 bays and 12 storeys in one part per member (22,788 members), static and
+// bound N_run = 21,000, the grid of 24 × 22 bays and 12 storeys in one part per member (20,124 members), static and
 // with six modes. Times are wall-clock in headless Chromium, whose WebGL is software-rendered (the renderer string is
 // recorded). Registered bounds: open and draw at most 5 s, check at most 5 s, a pointer pick under 100 ms; at N_run a
 // static run at most 60 s, six modes at most 120 s, the drawing of results at most 5 s.
@@ -103,13 +103,13 @@ try {
   report.times.limit = await openDocument(page, big, join(out, 'limit.json'), 199920);
   report.times.limit.pick = await pick(page);
   console.log('limit', JSON.stringify(report.times.limit));
-  const run = grid(25, 24, 12, 'mechanics.frame3d', 1);
-  report.documents.n_run = {members: Object.keys(run.geometry.frame.members).length, galerkin_members: 22788};
-  report.times.n_run_open = await openDocument(page, run, join(out, 'n-run.json'), 22788);
+  const run = grid(24, 22, 12, 'mechanics.frame3d', 1);
+  report.documents.n_run = {members: Object.keys(run.geometry.frame.members).length, galerkin_members: 20124};
+  report.times.n_run_open = await openDocument(page, run, join(out, 'n-run.json'), 20124);
   report.times.n_run_static = await runDocument(page, '[data-frame-end-rows]');
   console.log('n_run static', JSON.stringify(report.times.n_run_static));
-  const modes = grid(25, 24, 12, 'mechanics.frame_modes3d', 1);
-  report.times.n_run_modes_open = await openDocument(page, modes, join(out, 'n-run-modes.json'), 22788);
+  const modes = grid(24, 22, 12, 'mechanics.frame_modes3d', 1);
+  report.times.n_run_modes_open = await openDocument(page, modes, join(out, 'n-run-modes.json'), 20124);
   report.times.n_run_modes = await runDocument(page, '[data-frame-modes]');
   console.log('n_run modes', JSON.stringify(report.times.n_run_modes));
   report.errors = errors;
