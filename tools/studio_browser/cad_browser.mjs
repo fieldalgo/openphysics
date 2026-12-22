@@ -102,7 +102,9 @@
 //    says so in Messages, in English and in Korean, naming the new model and its bodies (Messages kept the
 //    opening "Choose a model to begin"); importing box_mm.step into the open model names that model and the
 //    new body. An open shell (box_missing_face.step) in the solid list shows no volume ("—", where it showed
-//    0) and says why it cannot be imported.
+//    0) and says why it cannot be imported. The solid list of nist_ctc_05_asme1_rd.stp (a long schema line)
+//    shows all its columns inside the dialog at 1440 and 700 px, where a 480 px dialog hid Volume, Area and
+//    Size behind a horizontal scroll.
 // WG WebGL contexts of the results maps: with a structural and a thermo-structural run whose maps are shown, 24
 //    face clicks and 12 language changes (each a full render) create at most 8 WebGL contexts in all, and the
 //    main 3D view (cad-canvas) keeps its context and still draws; each render used to make new map viewers
@@ -1623,6 +1625,25 @@ try {
       && result.open_en?.why === 'Open shell: its faces do not close, so it has no inside and no volume, and cannot be imported.'
       && result.open_ko?.volume === '—' && result.open_ko?.why === '열린 셸: 면이 닫히지 않아 안쪽도 부피도 없으므로 가져올 수 없습니다.',
       {open_en: result.open_en, open_ko: result.open_ko});
+    // every column of the solid list inside the dialog, on a wide and a narrow window (a long schema line)
+    const widths = {};
+    for (const width of [1440, 700]) {
+      const tab = await browser.newPage({viewport: {width, height: 900}});
+      tab.on('pageerror', e => errors.push(String(e)));
+      await tab.goto(base + '/workspace?fresh=1&lang=en'); await tab.waitForTimeout(800);
+      await tab.setInputFiles('#step-file', stepFile('nist/nist_ctc_05_asme1_rd.stp'));
+      await tab.waitForSelector('#cad-step-dialog[open]', {timeout: 60000}).catch(() => {}); await tab.waitForTimeout(300);
+      widths[width] = await tab.evaluate(() => {
+        const d = document.getElementById('cad-step-dialog'), t = document.getElementById('cad-step-solids'); if (!d || !t) return null;
+        const r = d.getBoundingClientRect(), cs = getComputedStyle(d), inner = r.right - parseFloat(cs.paddingRight) - parseFloat(cs.borderRightWidth);
+        return {dialog: Math.round(r.width), hidden: [...t.querySelectorAll('th')].filter(th => th.getBoundingClientRect().right > inner + 0.5).map(th => th.textContent),
+          scrolls: d.scrollWidth > d.clientWidth};
+      });
+      await tab.screenshot({path: join(out, `si-dialog-${width}.png`)});
+      await tab.close();
+    }
+    check('SI the STEP solid list shows all its columns inside the dialog at 1440 and 700 px wide',
+      widths[1440]?.hidden.length === 0 && !widths[1440].scrolls && widths[700]?.hidden.length === 0 && !widths[700].scrolls && widths[700].dialog <= 700 - 32, widths);
   }
 
   // ---- L: Korean from data-cad-ko ----
