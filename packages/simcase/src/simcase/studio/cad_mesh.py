@@ -465,7 +465,8 @@ def gap_refusal(doc, solid):
         return None
     pair, gap, limit, area, faces = found
     return _refused("CAD_MESH_UNSUPPORTED", f"Bodies {pair[0]} and {pair[1]} face each other {gap:.3g} mm apart without "
-                    "touching, closer than the mesh can resolve: close the gap so that they touch, or widen it.",
+                    "touching, closer than the mesh can resolve: close the gap so that the bodies touch, or set a mesh "
+                    "size that fits the gap.",
                     reason="gap", bodies=pair, gap_mm=gap, limit_mm=limit, area_mm2=area, faces=faces)
 
 
