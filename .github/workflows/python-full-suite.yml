@@ -1,0 +1,166 @@
+# The whole source suite, slow studies included, on CPython 3.13 and 3.14, by hand.
+#
+# Package metadata declares Python >=3.12, and the required validation (validate.yml)
+# runs every test on Python 3.12 only; python-versions.yml runs the non-slow suite on
+# 3.13 and 3.14 once a week. This workflow runs the whole suite on 3.13 and 3.14 the
+# way the required job runs it on 3.12: eighteen parts (tools/shards/openphysics_shard.py,
+# --shard k/18), one part per standard ubuntu-24.04 runner, the same pins, the pinned
+# RII database and the reference-tool comparisons required. Each part's test needs fit
+# that runner's memory: the required 3.12 job runs the same parts on the same runner
+# type. Python 3.12.14, the required job's version, runs alongside as the control by
+# default (input `control`), so that a failure on 3.13 or 3.14 can be told apart from
+# one that the runner or the commit causes on 3.12 too.
+#
+# Not a required check: it runs only on manual dispatch (no schedule, no push or pull
+# request trigger), never gates a PR or main, and its own concurrency group never
+# cancels or queues behind the main validation. The CAD worker is not built, so the
+# tests that need it skip; it is a Rust program that does not depend on the Python
+# version. No test is selected or left out by name.
+#
+# Results: per part, the artifact python-full-<python>-<k>-of-18 holds the JUnit file,
+# the full log (unbuffered, so a killed part's log ends at the running test), the
+# machine facts (lscpu, nproc, /proc/meminfo, uname, tools/report_numeric_runtime.py)
+# and pip freeze; the step summary shows the machine facts and the pytest tally.
+name: Full suite on newer Pythons (manual)
+
+on:
+  workflow_dispatch:
+    inputs:
+      control:
+        description: Also run the suite on Python 3.12.14 as the control
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: python-full-suite
+  cancel-in-progress: false
+
+jobs:
+  plan:
+    name: choose the Python versions
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      python: ${{ steps.versions.outputs.python }}
+    steps:
+      - name: List the versions
+        id: versions
+        env:
+          CONTROL: ${{ inputs.control }}
+        run: |
+          # The patch versions of the full suite run by hand (docs/development.md); 3.12.14
+          # is the required job's version.
+          if [ "$CONTROL" = "true" ]; then
+            echo 'python=["3.12.14", "3.13.18", "3.14.6"]' >> "$GITHUB_OUTPUT"
+          else
+            echo 'python=["3.13.18", "3.14.6"]' >> "$GITHUB_OUTPUT"
+          fi
+
+  suite:
+    name: full suite on Python ${{ matrix.python }} (${{ matrix.part }}/18)
+    needs: plan
+    runs-on: ubuntu-24.04
+    # The required 3.12 job's parts took 43-66 min in all on 2026-12-21 (limit 90); the
+    # slowest part run by hand on 3.14 took 70 min of tests on 4 CPUs. The limit only
+    # stops hung parts, and a part stopped by it shows as cancelled.
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ${{ fromJSON(needs.plan.outputs.python) }}
+        part: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18]
+    env:
+      MPLBACKEND: Agg
+      OPENBLAS_NUM_THREADS: "1"
+      OMP_NUM_THREADS: "1"
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: ${{ matrix.python }}
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+        with:
+          node-version: "24.19.0"
+      - name: Record the machine
+        run: |
+          mkdir -p .validation
+          {
+            echo "## lscpu"; lscpu
+            echo; echo "## nproc"; nproc
+            echo; echo "## /proc/meminfo"; cat /proc/meminfo
+            echo; echo "## uname -a"; uname -a
+          } > .validation/machine.txt
+          {
+            echo '### Machine'
+            echo '```'
+            grep -E '^(Model name|CPU\(s\)):' .validation/machine.txt
+            grep -E '^(MemTotal|MemAvailable):' .validation/machine.txt
+            uname -r
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Install Gmsh system libraries
+        # Bounded like validate.yml's step: a stalled apt fetch ends at the timeout.
+        timeout-minutes: 5
+        run: |
+          sudo apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30 update
+          sudo apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30 install -y libglu1-mesa libxrender1 libxcursor1 libxinerama1
+      # meshloom's compiled kernel: the toolchain pinned in packages/meshloom/rust-toolchain.toml.
+      - name: Install the Rust toolchain
+        run: rustup toolchain install 1.97.0 --profile minimal --component rust-src --no-self-update
+      - name: Install pinned validation environment
+        id: install
+        run: |
+          python -m pip install -r tools/requirements-py312-linux.txt
+          # Optional array libraries for galerkin[jax] and galerkin[torch]; torch is
+          # the CPU build (the PyPI Linux wheel pulls CUDA packages).
+          python -m pip install --index-url https://download.pytorch.org/whl/cpu torch==2.14.1+cpu
+          python -m pip install -r tools/requirements-py312-linux-backends.txt
+          python -m pip install --no-deps --no-build-isolation \
+            -e packages/galerkin -e packages/galerkin-refsol -e packages/meshine \
+            -e packages/meshloom \
+            -e packages/gmshio -e packages/physmat -e packages/simcase -e packages/sipi
+          python -m pip check
+          gmsh --version
+          # The backend tests skip when a library is absent; here an absent one fails the job.
+          python -c "import array_api_compat, jax, torch; print(jax.__version__, torch.__version__)"
+          python -m pip freeze > .validation/pip-freeze.txt
+      - name: Record CPU model and BLAS kernel
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: python tools/report_numeric_runtime.py --json .validation/numeric-runtime.json
+      - name: Fetch pinned RII database
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: python tools/fetch_rii.py "$RUNNER_TEMP/rii"
+      - name: Run part ${{ matrix.part }} of 18 of the Python source suite (including RII and convergence studies)
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        # bash with pipefail: the step fails when pytest does, not when tee succeeds.
+        shell: bash
+        env:
+          PHYSMAT_RII_PATH: ${{ runner.temp }}/rii/database
+          # Reference-tool comparisons must run, not skip, and keep their records.
+          OPENPHYSICS_REQUIRE_CROSSCHECK: "1"
+          OPENPHYSICS_CROSSCHECK_DIR: .validation/crosscheck
+          PYTHONPATH: ${{ github.workspace }}/tools/shards
+          # Logging only: a part killed mid-test still shows that test in its log.
+          PYTHONUNBUFFERED: "1"
+        run: |
+          python -m pytest -q -ra -p openphysics_shard --shard ${{ matrix.part }}/18 \
+            --junitxml=.validation/source-tests-${{ matrix.part }}.xml 2>&1 | tee .validation/pytest.log
+      - name: Summarize the part
+        if: always()
+        run: |
+          {
+            echo '### Part ${{ matrix.part }} of 18 on Python ${{ matrix.python }}'
+            echo '```'
+            tail -n 1 .validation/pytest.log 2>/dev/null || echo "no pytest log"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        if: always()
+        with:
+          name: python-full-${{ matrix.python }}-${{ matrix.part }}-of-18
+          path: .validation/
+          include-hidden-files: true
+          if-no-files-found: warn
