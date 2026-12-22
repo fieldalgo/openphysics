@@ -53,6 +53,7 @@ import {importStepFile,exportStepFile} from './workspace-cad-import.mjs';
 import {contactSavePrompt} from './workspace-cad-contacts.mjs';
 import * as cadFeatureOps from './workspace-cad-features.mjs';
 import {cadRefusal,korean} from './workspace-cad-ko.mjs';
+import {createCadTasks} from './workspace-cad-task.mjs';
 import {BLANK3D,blankDocument} from './workspace-sketch-solid.mjs';
 import {CARD3D,CARDS3D,NOT_SAVED_NOT_REPLACED,OTHER_CARD_ACTION,card3dOf,fileHeading,freshCard,newTabUrl,openOtherQuestion} from './workspace-model3d.mjs';
 import {model3dRecoveryStore,loadModel3dRecovery,readModel3dRecovery,model3dRecoveryMake,notKeptText,model3dRecoveryWanted,model3dStamp,model3dRecordExtra,model3dFooter,restoredModel3dText,model3dReviewWords,model3dOfferItem} from './workspace-model3d-recovery.mjs';
@@ -134,7 +135,10 @@ function active(){return ['Electric currents',...(state.heat?['Heat transfer']:[
 // ---- Steady heat plate: a form over the public thermal.steady2d routes (thermal.js controller). ----
 const HEAT_NODES=['Geometry','Materials','Heat transfer','Mesh','Study'];
 const heatDrafts=new Map();let heatSide='left',heatField='temperature',heatArrows=true,heatRun=null,heatState={supported:false,busy:false,error:null,result:null},heatProbe=null,heatResize=null;
-async function studioRequest(method,url,body){const response=await fetch(url,method==='GET'?undefined:{method,headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});let reply;try{reply=await response.json();}catch{throw new Error('Use the Studio server for heat and Joule calculations. Response is not JSON.');}if(!response.ok)throw new Error(reply.error?.message||reply.detail||('HTTP '+response.status));return reply;}
+async function studioRequest(method,url,body,{signal}={}){const response=await fetch(url,method==='GET'?{signal}:{method,headers:{'Content-Type':'application/json'},body:JSON.stringify(body),signal});let reply;try{reply=await response.json();}catch{throw new Error('Use the Studio server for heat and Joule calculations. Response is not JSON.');}if(!response.ok)throw new Error(reply.error?.message||reply.detail||('HTTP '+response.status));return reply;}
+// stage 8: the CAD requests that wait on the worker (replay, solid list, STEP export, mesh), shown with their seconds
+// and limit once they take long, and stoppable (workspace-cad-task.mjs)
+const cadTasks=createCadTasks({send:studioRequest,word:(en,ko)=>document.documentElement.lang==='ko'?ko:en});
 const heatController=globalThis.ThermalStudio?.createController({
  request:studioRequest,
  onState:next=>{heatState=next;refreshHeatControls();jouleView.refreshControls();},
@@ -225,7 +229,7 @@ const m3Slots=[{view:null,savedRuns:'',savedMapless:null,askedMapless:[]}];
 let m3Current=0;
 const m3Slot=()=>m3Slots[m3Current];
 const m3Key=()=>model3dKey(m3Current);
-const m3View=m3Slots[0].view=createModel3dView({$,ui,notice:text=>notice(text),render:()=>render(),request:(url,body)=>studioRequest('POST',url,body),get:url=>studioRequest('GET',url),
+const m3View=m3Slots[0].view=createModel3dView({$,ui,notice:text=>notice(text),render:()=>render(),request:(url,body)=>cadTasks.request(url,body),get:url=>studioRequest('GET',url),
  onDraft:()=>refreshInputIssues(),onHistory:()=>{updateHistory();refreshPersistence();},projectLine:()=>projectLine(),onOpened:()=>{m3Baseline=m3View.contentStamp();},
  applications:host=>{renderApplications(host,resumeOffer(),null,libraryOptions());host.querySelectorAll('[data-template]').forEach(b=>b.onclick=()=>chooseTemplate(b.dataset.template));library3d(host);}});
 // Transient magnetics (2D): its own page, like the 3D view's; Save and Open of its sessions are its own.
@@ -2625,7 +2629,7 @@ setupMenus([$('file-menu-button'),$('edit-menu-button')]);
  const word=(en,ko)=>document.documentElement.lang==='ko'?ko:en;
  const say=t=>notice(word(t.en,t.ko));
  const refusal=(e,doc)=>cadRefusal({code:e?.code,params:e?.params??{},path:e?.path??null},doc)??{en:e?.message??String(e),ko:e?.message??String(e)};
- const post=(url,body)=>studioRequest('POST',url,body);
+ const post=(url,body)=>cadTasks.request(url,body);
  $('menu-import-step').onclick=()=>$('step-file').click();
  $('step-file').onchange=async event=>{
   const file=event.target.files[0];event.target.value='';if(!file)return;
@@ -2669,7 +2673,7 @@ async function saveOpticalSession({keepSelected=false,saveAs=false}={}){
 // leave question, when some model's runs are in no file; nothing is run.
 async function checkCadSession(session){
  if(isCadDocument(session?.document))
-  session.cadReplay=await replayCad(session.document,(url,body)=>studioRequest('POST',url,body));
+  session.cadReplay=await replayCad(session.document,(url,body)=>cadTasks.request(url,body));
 }
 async function openProjectFile(file){
  try{
