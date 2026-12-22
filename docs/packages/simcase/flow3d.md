@@ -89,6 +89,15 @@ split mesh. The split is deterministic.
 - galerkin's own refusals after meshing (a nonzero net flux with every face prescribed), `E-CONTRACT` at the
   physics entry, in its words.
 
+## Mesh once, solve on it (Python)
+
+`simcase.solve_flow3d(doc, mesh)` solves on a kept mesh: `simcase.build_thermal3d_mesh(doc)`'s result (the route the
+kind meshes on) or its `mesh3d_to_arrays` arrays read back with `mesh3d_from_arrays`. It tags the boundary names,
+splits the corner tetrahedra and checks the size bound as `run` does, and its result equals `run`'s arrays bit for bit
+(`tests/simcase/test_flow3d_exports.py`). `simcase.check_flow3d(doc, mesh)` does the same up to the solve and returns
+the solve mesh's `tetrahedra` (after the split), `split_corner_tetrahedra`, `velocity_nodes`, `pressure_nodes` and
+`unknowns`; nothing is solved. A mesh of another route or component is refused by both.
+
 ## Results
 
 `flow.stokes3d-result-v1` or `flow.navier_stokes3d-result-v1`, field layout `flow3d-taylor-hood-p2p1-v1`:
