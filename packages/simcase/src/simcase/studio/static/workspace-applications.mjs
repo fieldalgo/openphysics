@@ -4,19 +4,22 @@
 // Workspace adapter availability, not a claim about the entire solver library.
 export const APPLICATIONS=Object.freeze([
  Object.freeze({id:'optical',title:'Optical waveguide',status:'Optical mode solver',available:true,description:'Edit the core, calculate optical modes, compare fields and save results.',scope:'2D cross section in silica · rectangles, circles, polygons · wavelength and core mesh',physics:Object.freeze({electric:false,heat:false,structure:false,optics:true})}),
- Object.freeze({id:'heat',title:'Steady heat conduction',status:'Heat conduction solver',available:true,description:'Edit a rectangular plate, its conductivity, heat source and side conditions, then compute temperature and heat flux.',scope:'2D rectangle · uniform k and source · fixed temperature, insulation, flux or convection per side',physics:Object.freeze({electric:false,heat:true,structure:false,optics:false})}),
- Object.freeze({id:'joule',title:'Joule heating',status:'Electric current and heat solver',available:true,description:'Place conductors of named materials in a rectangle, give each its electrical and thermal conductivity (constant or temperature-dependent), set side potentials and thermal conditions, then compute temperature, potential, current and Joule power.',scope:'2D named material regions in mm · constant or linear-resistivity σ(T) · potential or current and temperature, flux or convection per side',physics:Object.freeze({electric:true,heat:true,structure:false,optics:false})}),
+ Object.freeze({id:'heat',title:'Steady heat conduction',status:'Heat conduction solver',available:true,description:'Set a plate\'s conductivity, heat source and sides, then compute temperature and heat flux.',scope:'2D rectangle · uniform k and source · fixed temperature, insulation, flux or convection per side',physics:Object.freeze({electric:false,heat:true,structure:false,optics:false})}),
+ Object.freeze({id:'joule',title:'Joule heating',status:'Electric current and heat solver',available:true,description:'Place conductors in a rectangle, set potentials and cooling, then compute Joule heating.',scope:'2D named material regions in mm · constant or linear-resistivity σ(T) · potential or current and temperature, flux or convection per side',physics:Object.freeze({electric:true,heat:true,structure:false,optics:false})}),
 ]);
 // Coupled models (contract D2): the card opens a multiphysics document; one Run solves every
 // physics in the order its couplings give.
 export const COUPLED_TEMPLATES=Object.freeze([
- Object.freeze({id:'heated-waveguide',title:'Heated silicon waveguide',status:'Heat → optical modes · coupled',available:true,description:'A silicon core under a heater: steady heat gives the temperature, and the optical modes take n(T) from it on one shared mesh.',scope:'500 × 220 nm core on oxide · 2 µm heater 1.1 µm above · bottom at 300 K · λ 1550 nm'})
+ Object.freeze({id:'heated-waveguide',title:'Heated silicon waveguide',status:'Heat → optical modes · coupled',available:true,description:'Steady heat under a heater gives n(T) to a silicon core\'s optical modes on one mesh.',scope:'500 × 220 nm core on oxide · 2 µm heater 1.1 µm above · bottom at 300 K · λ 1550 nm'})
 ]);
-// Transient magnetics (2D; workspace-magnetics2d-view.mjs) and plates and shells (workspace-shell-view.mjs): each its own
-// page, opened from its card (not a physics selection of the workspace).
+// Transient magnetics (2D; workspace-magnetics2d-view.mjs), plates and shells (workspace-shell-view.mjs) and 2D physics
+// (workspace-physics2d-view.mjs): each its own page, opened from its card (not a physics selection of the workspace).
+// From seven cards on, each card's description is short (about 90 characters, three lines at 262 px); what a page
+// can do in full is said on the page itself.
 export const VIEW_TEMPLATES=Object.freeze([
- Object.freeze({id:'transient-magnetics',title:'Transient magnetics',status:'Transient eddy currents and rotating machines · 2D',available:true,description:'Open an eddy-current or machine example or document, edit its values, run it, and step through its fields in time or by rotor angle.',scope:'2D planar or axisymmetric · eddy currents in time · machines turning or swept by angle · shapes edited in the document'}),
- Object.freeze({id:'plates-shells',title:'Plates and shells',status:'Static plates and shells · laminates',available:true,description:'Open a plate or shell example or document, edit its section, plies, edges and loads, run it, and read the deflection and the forces per width on the deformed surface.',scope:'Rectangular plates · cylinder, sphere or plane shells · isotropic or ply stacks · static only'})
+ Object.freeze({id:'transient-magnetics',title:'Transient magnetics',status:'Transient eddy currents and rotating machines · 2D',available:true,description:'Run eddy-current or machine examples, then step through their fields in time or angle.',scope:'2D planar or axisymmetric · eddy currents in time · machines turning or swept by angle · shapes edited in the document'}),
+ Object.freeze({id:'plates-shells',title:'Plates and shells',status:'Static plates and shells · laminates',available:true,description:'Edit a plate\'s or shell\'s plies, edges and loads, then read deflection and forces.',scope:'Rectangular plates · cylinder, sphere or plane shells · isotropic or ply stacks · static only'}),
+ Object.freeze({id:'physics2d',title:'2D physics',status:'Steady flow on a 2D mesh',available:true,description:'Open a 2D flow example or document, edit its values, run it, and read its fields and flows.',scope:'Stokes or Navier–Stokes · planar or axisymmetric · arrows, streamlines, boundary forces'})
 ]);
 export function templatePhysics(id){
  const application=APPLICATIONS.find(a=>a.id===id);
@@ -218,7 +221,10 @@ export const CHOOSER_NOTES=Object.freeze([
  'Optical: up to 8 rectangles, circles or polygons of ten lossless materials (silicon, silicon nitride, silica, air, sapphire, lithium niobate, InP, GaAs, CaF2, MgF2) in a silica background; wavelength 1400–1700 nm, core mesh 20–60 nm, 1 to 8 modes (Modes to find, 2 by default). File › Save keeps the inputs, the runs and the comparison.',
  'Steady heat: one homogeneous rectangle with constant conductivity and source; each side insulated, at fixed temperature, with inward heat flux or with convection. File › Save keeps the plate inputs; heat results stay in this tab.',
  'Joule heating: a rectangle in mm with up to 8 rectangles, circles or polygons over a background material, up to 6 materials with thermal conductivity and a constant or linear-resistivity electrical conductivity; each side insulating, at fixed potential or with inward current, and insulated, at fixed temperature, with inward heat flux or with convection. Temperature-dependent materials iterate (Picard, or Newton chosen under Study). File › Save keeps the inputs; Joule heating results stay in this tab.',
- 'Heated silicon waveguide: a multiphysics model of steady heat and optical modes on one mesh. Add or remove physics and couplings, check them before running, and run every physics in solve order. File › Save keeps the model with its runs, their names and pins, and the without-heater results.'
+ 'Heated silicon waveguide: a multiphysics model of steady heat and optical modes on one mesh. Add or remove physics and couplings, check them before running, and run every physics in solve order. File › Save keeps the model with its runs, their names and pins, and the without-heater results.',
+ 'Transient magnetics: 2D planar or axisymmetric eddy currents in time, rotating machines turning in time or swept by rotor angle; shapes are edited in the document, the page edits values.',
+ 'Plates and shells: static rectangular plates and cylinder, sphere or plane shells, isotropic or ply stacks, with their edges and loads.',
+ '2D physics: steady Stokes or Navier–Stokes flow, planar or axisymmetric, with arrows, streamlines, per-boundary flow rates and forces, the mass balance and the convergence history; Cancel ends a run.'
 ]);
 export const CHOOSER_CHOICE='Choosing a model sets which physics it solves. Dimensions you entered and runs you completed are kept, and Undo takes the choice back between the optical, steady heat and Joule heating models. The heated silicon waveguide has its own Undo for its edits: to leave it, choose another model here.';
 // The restore box waits until the stored records have been read: the latest record and the
@@ -286,10 +292,11 @@ export function renderApplications(host,resume=null,_unused=null,{onOpenFile=nul
   const title=document.createElement('strong');title.textContent=app.title;
   const status=document.createElement('span');status.className='application-status'+(app.available?' available':'');status.textContent=app.status;
   const description=document.createElement('p');description.textContent=app.description+' '+CARD_STAY_TEXT;
-  const scope=document.createElement('span');scope.className='card-scope';scope.textContent=app.scope;
+  // from seven cards on the card's scope line is not drawn (C7: both rows' titles show without scrolling); the scope is
+  // in "What this workspace supports" below the cards (CHOOSER_NOTES) and on the model's own page
   // what the card does (round 15; words of round 16): it opens the model; the description says the runs stay
   const action=document.createElement('span');action.className='card-action';action.textContent=CARD_OPEN_TEXT;if(returnTo[app.id]!==undefined)action.textContent=returnToModelText(returnTo[app.id],app.title);
-  button.append(title,status,description,scope,action);
+  button.append(title,status,description,action);
   // a model of the project not shown (P3): "In this project · N runs"
   if(inProject[app.id]!==undefined){const here=document.createElement('span');here.className='card-project';here.textContent=inProjectText(inProject[app.id]);button.append(here);}
   // a kept record of this model not in the tab: where to restore it, not a second restore control
