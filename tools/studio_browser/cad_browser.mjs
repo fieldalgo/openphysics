@@ -122,7 +122,8 @@
 // SP version 16 sections 4.4, 5 and 6 (CAD stage 8c, 8d), before the worker has the features: box_mm.step with its top
 //    lifted 0.05 mm offers "Import with a repair at a sewing gap of about 0.05 mm", which makes the open solid pickable; a
 //    version 16 model's "Clean-up and regions" proposes 0.05 x the mesh size for each defeature size, switches its
-//    fields by kind, and refuses a sewing gap above 1 mm in words; in English and Korean.
+//    fields by kind, refuses a sewing gap above 1 mm in words, and previews a valid repair, which this worker reads and
+//    refuses as not built yet, with Apply off; in English and Korean.
 // SR refusals of the public STEP corpus (CAD stage 8): a file with no solid (no_solid.step) says what the file may
 //    hold and to export a solid; a worker timeout while meshing (answered by the mesh route) says it was the
 //    preparation for meshing, its limit, and to export a simpler part; in English and Korean.
@@ -2064,11 +2065,19 @@ try {
       await tab.fill('#cad-repair-gap', '2').catch(() => {}); await tab.dispatchEvent('#cad-repair-gap', 'change').catch(() => {});
       await tab.click('#cad-prep-preview').catch(() => {});
       r.gapNote = await tab.evaluate(() => document.getElementById('cad-prep-note')?.textContent ?? null);
+      // a valid repair is previewed by its replay: this worker reads the command and does not build it yet, so the
+      // bar shows that refusal and Apply stays off
+      await tab.fill('#cad-repair-gap', '0.05').catch(() => {}); await tab.dispatchEvent('#cad-repair-gap', 'change').catch(() => {});
+      await tab.click('#cad-prep-preview').catch(() => {});
+      await tab.waitForSelector('#cad-preview-bar[data-state=refused]', {timeout: 120000}).catch(() => {});
+      r.preview = await tab.evaluate(() => ({state: document.getElementById('cad-preview-bar')?.dataset.state ?? null,
+        text: document.getElementById('cad-preview-text')?.textContent ?? null, apply: document.getElementById('cad-preview-apply')?.disabled ?? null}));
+      await tab.click('#cad-preview-cancel').catch(() => {});
       await tab.locator('#cad-prep-editor').screenshot({path: join(out, `sp-editor-${lang}.png`)}).catch(() => {});
       await tab.close();
     }
     const en = result.en ?? {}, ko = result.ko ?? {};
-    check('SP an open solid offers an import with a repair at the estimated gap; the clean-up editor proposes 0.05 h and refuses a gap above 1 mm in words, in English and Korean',
+    check('SP an open solid offers an import with a repair at the estimated gap; the clean-up editor proposes 0.05 h, refuses a gap above 1 mm in words and previews a repair the worker does not build yet (Apply off), in English and Korean',
       result.made && en.offer?.text === ' Import with a repair at a sewing gap of about 0.05 mm (an estimate; if the shell does not close, the import is refused)'
       && en.offer.pickDisabled === true && en.offer.importDisabled === true && en.ticked?.pickChecked === true && en.ticked.importDisabled === false
       && ko.offer?.text === ' 틈 약 0.05 mm로 꿰매는 수리와 함께 가져오기(추정값이며, 셸이 닫히지 않으면 가져오기가 거부됩니다)'
@@ -2076,7 +2085,10 @@ try {
       && JSON.stringify(en.editor.kinds) === JSON.stringify(['Remove small features', 'Repair', 'Enclosure', 'Cavity'])
       && JSON.stringify(ko.editor?.kinds) === JSON.stringify(['작은 형상 지우기', '수리', '둘러싼 영역', '빈 공간'])
       && en.enclosure?.shown === true && en.enclosure.bodyRow === false
-      && en.gapNote === 'The sewing gap must be more than 0 and at most 1 mm.' && ko.gapNote === '꿰매기 틈은 0보다 크고 1 mm 이하여야 합니다.',
+      && en.gapNote === 'The sewing gap must be more than 0 and at most 1 mm.' && ko.gapNote === '꿰매기 틈은 0보다 크고 1 mm 이하여야 합니다.'
+      && en.preview?.state === 'refused' && en.preview.apply === true && /^This CAD worker does not build repair features yet/.test(en.preview.text ?? '')
+      && ko.preview?.state === 'refused' && /^이 CAD 작업기는 아직 repair 형상을 만들지 않습니다/.test(ko.preview.text ?? ''),
+
       result);
   }
 
