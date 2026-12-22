@@ -88,6 +88,30 @@ result.save("out/")                                         # summary.json, fiel
 묶인 띠는 초기 균열의 에너지를 Gc 곱하기 길이보다 크게 합니다. 예제에서 첫 하중계수의 띠 파괴 에너지는 1.14 J/m로
 Gc a = 0.81 J/m의 1.41배입니다.
 
+## 메시 해상도
+
+엔진은 가장 긴 변 h_e가 l/2 이하인 삼각형에서만 손상 띠를 해상하며, 문서는 그 한계만 씁니다(다른 기준은 없음;
+[상장 파괴](../galerkin/phase_field_fracture2d.md)의 띠 규칙): 균열이 시작하거나 지날 수 있는 곳에서 h_e ≤ l/2.
+더 거친 메시는 코드와 경로로 다음을 냅니다.
+- h_e ≤ l/2인 삼각형이 하나도 없음: 엔진의 거부, `physics.<name>.length_scale`의 `E-DOMAIN`;
+- 풀기 전, 메시의 가장 긴 변이 l/2 초과: `mesh`의 `W-RESOLUTION`(비율 포함). 예상 경로를 따라서만 고운 메시도
+  이 경고를 냅니다. 알림이지 거부가 아닙니다;
+- 푼 뒤, 손상된 삼각형(절점에서 d ≥ 0.5)이 l/2보다 긴 하중 단계: `physics.<name>.load_factors`의 `W-RESOLUTION`
+  (단계 번호는 0부터, 가장 큰 비율 포함). 균열이 너무 거친 메시로 들어갔으므로 그곳의 장은 해상되지 않았다는 뜻입니다.
+
+함께 배포되는 예제는 l = 0.06 mm라서 균열 근처에서 h_e ≤ 0.03 mm입니다. 제어가 삼각형을 경로를 따라 0.012 mm에서
+경로로부터 0.3 mm 너머 0.1 mm까지 키우며, 실행은 두 경고를 모두 냅니다.
+
+```text
+W-RESOLUTION at mesh: the longest triangle edge is 1.51 length_scale (above 0.5): ...
+W-RESOLUTION at physics.crack.load_factors: load steps [2] leave damaged triangles (damage >= 0.5 at a node)
+  longer than 0.5 length_scale (largest 0.533); ...
+```
+
+마지막 계수(1.6, 단계 2)에서 균열은 세분 영역 가장자리의 0.533 l 삼각형에 닿습니다. 그곳의 장을 믿으려면 두 번째
+경고가 사라질 때까지 제어의 `refinement_distance`를 늘리거나 `far` 크기를 줄이세요.
+`refinement_distance` 0.6 mm에서 두 번째 경고는 사라지고 첫 번째만 남습니다(한 스레드 40초).
+
 ## 실행
 
 실행기는 한 번 메시하고, 풀이 전에:
