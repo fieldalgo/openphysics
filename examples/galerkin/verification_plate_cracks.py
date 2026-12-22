@@ -92,8 +92,9 @@ def cracked_plate(width, height, start, end, tips, tip_size, bulk=16):
     return Mesh(nodes, triangles, {k: np.unique(v) for k, v in tags.items()}, tags)
 
 
-def plate(name, refinement, bulk=16):
-    """((K_I, K_II) of the wider annulus, of the narrower one), over K0."""
+def plate(name, refinement, bulk=16, rollers=True):
+    """((K_I, K_II) of the wider annulus, of the narrower one), over K0. ``rollers=False`` pulls test 3 at both ends, as our
+    first model did."""
     b, h, a, angle = PLATES[name]
     if name == "edge crack":                # one crack of length a from the left edge of a plate of width b
         width, start, tip = b, (-b/2, 0.0), np.array((-b/2 + a, 0.0))
@@ -104,7 +105,7 @@ def plate(name, refinement, bulk=16):
         tips = [start, tip]
     mesh = cracked_plate(width, 2*h, start, tip, tips, a/refinement, bulk)
     corner = [int(np.argmin(np.linalg.norm(mesh.nodes - (x, -h), axis=1))) for x in (-width/2, width/2)]
-    if "deg" in name:                       # test 3 is held on rollers along the whole lower edge
+    if "deg" in name and rollers:           # test 3 is held on rollers along the whole lower edge
         pull = {'top': (0.0, STRESS)}
         held = {(int(i), 1): 0.0 for i in mesh.boundary['bottom']} | {(corner[1], 0): 0.0}
     else:                                   # tests 1.1 and 2.1 are symmetric: pulled at both ends
