@@ -665,22 +665,28 @@ pub fn planar(points: &[P3]) -> bool {
     if n < 4 {
         return true;
     }
-    let mut normal = [0.0f64; 3];
-    for i in 0..n {
-        let (p, q) = (points[i], points[(i + 1) % n]);
-        normal[0] += (p[1] - q[1]) * (p[2] + q[2]);
-        normal[1] += (p[2] - q[2]) * (p[0] + q[0]);
-        normal[2] += (p[0] - q[0]) * (p[1] + q[1]);
-    }
-    let norm = (normal[0] * normal[0] + normal[1] * normal[1] + normal[2] * normal[2]).sqrt();
     let c = points.iter().fold([0.0; 3], |s, p| [s[0] + p[0], s[1] + p[1], s[2] + p[2]]).map(|v| v / n as f64);
-    let size = points.iter().map(|p| dist_point_segment(*p, c, c)).fold(0.0, f64::max);
+    let sub = |a: P3, b: P3| [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+    let dot = |a: P3, b: P3| a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+    let cross = |a: P3, b: P3| [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+    // A normal that does not depend on the points' order (a loop's points may come in any order): the
+    // point farthest from the centroid, then the point farthest from the line through it and the centroid.
+    let far = *points.iter().max_by(|a, b| dot(sub(**a, c), sub(**a, c)).total_cmp(&dot(sub(**b, c), sub(**b, c)))).unwrap_or(&c);
+    let size = dot(sub(far, c), sub(far, c)).sqrt();
+    let axis = sub(far, c);
+    let off = |p: P3| {
+        let k = cross(axis, sub(p, c));
+        dot(k, k)
+    };
+    let side = *points.iter().max_by(|a, b| off(**a).total_cmp(&off(**b))).unwrap_or(&c);
+    let normal = cross(axis, sub(side, c));
+    let norm = dot(normal, normal).sqrt();
     if norm <= 1e-12 * size.max(1.0) * size.max(1.0) {
         return size <= 1e-9; // collinear points: a plane holds them, but no loop of edges is that
     }
     let u = normal.map(|v| v / norm);
     // within 1e-6 of the loop's size (v16 sections 4.4 and 5.1), however small the loop
-    points.iter().all(|p| ((p[0] - c[0]) * u[0] + (p[1] - c[1]) * u[1] + (p[2] - c[2]) * u[2]).abs() <= 1e-6 * size)
+    points.iter().all(|p| dot(sub(*p, c), u).abs() <= 1e-6 * size)
 }
 
 /// The section 4.4 keys of a listed solid: all `null` for a closed solid; for one that is not closed its
@@ -763,4 +769,53 @@ pub fn open_measures(body: &kernel::Body) -> Value {
     });
     let repairable = paired.then(|| (0..k).map(|i| near[i].1.max(near[near[i].0].1)).fold(0.0, f64::max));
     json!({"free_edges": free_edges, "largest_gap_mm": largest, "loops": loops, "repairable_at_mm": repairable})
+}
+
+#[cfg(test)]
+mod tests {
+    use super::planar;
+
+    /// A 20 x 10 rectangle's outline at z = 5, sampled along its sides, in order.
+    fn rectangle(scale: f64) -> Vec<[f64; 3]> {
+        let mut p = Vec::new();
+        for k in 0..10 {
+            let t = k as f64 / 10.0;
+            p.push([20.0 * t, 0.0, 5.0]);
+            p.push([20.0, 10.0 * t, 5.0]);
+            p.push([20.0 * (1.0 - t), 10.0, 5.0]);
+            p.push([0.0, 10.0 * (1.0 - t), 5.0]);
+        }
+        p.into_iter().map(|q| q.map(|v| v * scale)).collect()
+    }
+
+    #[test]
+    fn a_planar_loop_is_planar_in_any_order() {
+        let mut p = rectangle(1.0);
+        assert!(planar(&p));
+        // the sides' samples interleaved, as a search over unoriented edges may give them
+        p.sort_by(|a, b| (a[0] + 7.0 * a[1]).total_cmp(&(b[0] + 7.0 * b[1])));
+        assert!(planar(&p));
+        p.reverse();
+        assert!(planar(&p));
+    }
+
+    #[test]
+    fn a_point_off_the_plane_by_more_than_1e_6_of_the_size_is_not_planar() {
+        // size: the farthest point from the centroid, sqrt(10^2 + 5^2) = 11.18 mm
+        let mut p = rectangle(1.0);
+        p[7][2] += 2e-5;
+        assert!(!planar(&p));
+        let mut p = rectangle(1.0);
+        p[7][2] += 5e-6;
+        assert!(planar(&p));
+    }
+
+    #[test]
+    fn a_small_loop_is_held_to_1e_6_of_its_own_size() {
+        // a 0.02 x 0.01 mm loop: 1e-6 of its size is about 1.1e-8 mm, not 1e-6 mm
+        let mut p = rectangle(0.001);
+        assert!(planar(&p));
+        p[7][2] += 1e-7;
+        assert!(!planar(&p));
+    }
 }
