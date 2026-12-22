@@ -8,7 +8,8 @@
 //! one body with the other, which cuts each face of the first where the second meets it, and every
 //! piece whose interior lies on the boundary of the second body, facing it, is part of the contact
 //! area. Its area is the exact face area of the piece. Bodies whose volumes overlap are found by
-//! the kernel's intersection.
+//! the kernel's intersection. A body that touches many others is asked about a group of them at a time
+//! (`meeting`), with the pairs' answers.
 use super::Error;
 use kernel::api::BoolOp;
 use kernel::api::record::Vec3;
@@ -338,6 +339,111 @@ fn pieces(a: &kernel::Body, b: &kernel::Body, with_patch: bool) -> Result<Vec<Pi
     Ok(out)
 }
 
+/// [`pieces`] of `a` against each of `tools` at once: `a` imprinted once with the tools joined as one
+/// body `joined` ([`kernel::join_apart`]), its faces sampled once, and each touching point given to the
+/// tool whose box holds it. The tools are pairwise apart ([`kernel::apart`]), so no point lies on two.
+/// `with_patch[k]` asks for the patches of the pieces on tool k. Each tool's pieces come in the order
+/// of the imprinted body's faces, with the tool's own pieces toward `a` where they are whole faces of
+/// the tool (below); any kernel failure, or a point no single tool's box holds, is an error, and the
+/// caller then asks the pairs one by one ([`pieces`]).
+fn pieces_grouped(a: &kernel::Body, tools: &[&kernel::Body], joined: &kernel::Body, with_patch: &[bool]) -> Result<Vec<(Vec<Piece>, Option<Vec<Piece>>)>, String> {
+    let (sa, sj) = (a.smlib().map_err(|e| e.to_string())?, joined.smlib().map_err(|e| e.to_string())?);
+    let cut = sa.imprint(&sj).map_err(|e| e.to_string())?;
+    let cut = match cut {
+        Some(cut) => kernel::body_from_smlib(&cut).map_err(|e| e.to_string())?,
+        None => a.clone(),
+    };
+    let points = face_points_normals(&cut, true)?;
+    let at: Vec<(usize, Vec3, Option<Vec3>)> = points.iter().enumerate().filter_map(|(f, p)| p.map(|(p, n)| (f, p, n))).collect();
+    let classes = joined.classify_points(&at.iter().map(|(_, p, _)| *p).collect::<Vec<_>>()).map_err(|e| e.to_string())?;
+    let tols: Vec<f64> = tools.iter().map(|t| (a.size().max(t.size()) * 1e-6).max(1e-6)).collect();
+    let boxes: Vec<_> = tools
+        .iter()
+        .zip(&tols)
+        .map(|(t, &tol)| t.exact_bounds().map(|b| b.inflated(tol)).map_err(|e| e.to_string()))
+        .collect::<Result<_, _>>()?;
+    // the touching points by tool, each with its face of `cut`, its point and the normal found there
+    let mut by_tool: Vec<Vec<(usize, Vec3, Option<Vec3>)>> = vec![Vec::new(); tools.len()];
+    for (x, class) in at.into_iter().zip(classes) {
+        if !matches!(class, kernel::PointClass::OnBoundary) {
+            continue;
+        }
+        let mut owners = boxes.iter().enumerate().filter(|(_, b)| b.contains(x.1)).map(|(k, _)| k);
+        match (owners.next(), owners.next()) {
+            (Some(k), None) => by_tool[k].push(x),
+            _ => return Err(format!("a contact piece at {} lies in no single tool's box", x.1)),
+        }
+    }
+    // The face each point lies on, on `a` and on its tool, by sample.rs's rule as in `pieces`: `a`'s
+    // faces asked once for each tolerance the tools give.
+    let mut faces_a: Vec<Vec<Option<usize>>> = vec![Vec::new(); tools.len()];
+    let mut asked: Vec<(f64, Vec<usize>)> = Vec::new();
+    for (k, &tol) in tols.iter().enumerate() {
+        if by_tool[k].is_empty() {
+            continue;
+        }
+        match asked.iter_mut().find(|(t, _)| *t == tol) {
+            Some((_, ks)) => ks.push(k),
+            None => asked.push((tol, vec![k])),
+        }
+    }
+    for (tol, ks) in asked {
+        let spots: Vec<Option<Vec3>> = ks.iter().flat_map(|&k| by_tool[k].iter().map(|x| Some(x.1))).collect();
+        let mut found = sample::faces_at(a, &spots, tol).into_iter();
+        for &k in &ks {
+            faces_a[k] = found.by_ref().take(by_tool[k].len()).collect();
+        }
+    }
+    let mut mesh = None;
+    let mut out = Vec::with_capacity(tools.len());
+    for (k, touching) in by_tool.into_iter().enumerate() {
+        let b = tools[k];
+        let spots: Vec<Option<Vec3>> = touching.iter().map(|x| Some(x.1)).collect();
+        let faces_b = sample::faces_at(b, &spots, tols[k]);
+        let mut found = Vec::new();
+        for (((f, p, normal), face), other) in touching.into_iter().zip(std::mem::take(&mut faces_a[k])).zip(faces_b) {
+            let (Some(face), Some(other)) = (face, other) else {
+                return Err(format!("a contact piece at {p} lies on no face"));
+            };
+            let na = match normal {
+                Some(n) => Some(n),
+                None => cut.face_normal_at(f, p).map_err(|e| e.to_string())?,
+            };
+            let nb = b.face_normal_at(other, p).map_err(|e| e.to_string())?;
+            if !matches!((na, nb), (Some(na), Some(nb)) if dot(na, nb) < 0.) {
+                continue;
+            }
+            let area = cut.face_area(f).map_err(|e| e.to_string())?.ok_or("a contact piece has no area")?;
+            let patch = if with_patch[k] { Some(patch(&cut, f, na.expect("checked above"), &mut mesh)?) } else { None };
+            found.push(Piece { face, other, area, patch });
+        }
+        // The tool's own pieces, where `a`'s pieces show they are whole faces of the tool: each face of the
+        // tool that `a` touches is touched by one piece of `a`, of that face's area to 10⁻⁹. `a` then cuts
+        // no face of the tool, and imprinting the tool with `a` would give these faces back as they are.
+        // Only where `a` comes first in the pair (`with_patch[k]`): the tool's side then has no patches.
+        let whole = with_patch[k].then(|| -> Option<Vec<Piece>> {
+            let mut back: Vec<Piece> = Vec::with_capacity(found.len());
+            for p in &found {
+                let full = b.face_area(p.other).ok()??;
+                if !((p.area - full).abs() <= 1e-9 * full) {
+                    return None;
+                }
+                back.push(Piece { face: p.other, other: p.face, area: full, patch: None });
+            }
+            back.sort_by_key(|p| p.face);
+            back.windows(2).all(|w| w[0].face != w[1].face).then_some(back)
+        });
+        out.push((found, whole.flatten()));
+    }
+    Ok(out)
+}
+
+/// Whether the grouped route is to fail as a kernel failure would (`OPENPHYSICS_CAD_FORCE_GROUP_FAILURE`
+/// set to 1): for the test that such a model falls back to its pairs and gives what they give.
+fn forced_group_failure() -> bool {
+    std::env::var_os("OPENPHYSICS_CAD_FORCE_GROUP_FAILURE").is_some_and(|v| v == "1")
+}
+
 /// The patch of face `f` of the imprinted body `cut` (stage 7c section 1.1); `na` its outward normal at
 /// an interior point. The centroid is exact (`faces::exact_measure`) where the kernel measures the face,
 /// else the area centroid of its fine tessellation (`mesh`, made once per imprinted body when needed).
@@ -510,6 +616,9 @@ fn construction(bodies: &[&kernel::Body], r: usize, from: &[usize]) -> Option<Ve
 /// `made_from[j]` lists the positions of the bodies region j was made from (version 16 section 6),
 /// empty for any other body: those pairs take their contacts from the construction where it
 /// accounts for them ([`construction`]), the others, and those where it does not, are imprinted.
+/// A body with many partners is imprinted, sampled and intersected once per group of partners apart
+/// from one another ([`apart_groups`], [`pieces_grouped`]); what a group cannot answer, its pairs do,
+/// and every answer is read in the pairs' order, so an overlap names the pair it named before.
 pub fn meeting(bodies: &[&kernel::Body], made_from: &[Vec<usize>]) -> Result<Meeting, Error> {
     let mut found = Meeting::default();
     let built: Vec<Option<Vec<Contact>>> = (0..bodies.len())
@@ -549,40 +658,91 @@ pub fn meeting(bodies: &[&kernel::Body], made_from: &[Vec<usize>]) -> Result<Mee
         }
     }
     let volume_of = |k: usize| -> Result<f64, String> { volumes[k].clone().expect("measured above") };
-    // The kernel calls of the pairs, on up to as many threads as the machine has cores; each result
-    // is read below in the pairs' order, as one call after another read them.
     let pairs: Vec<(usize, usize)> = jobs.iter().filter_map(|j| if let Job::Pair(i, j) = *j { Some((i, j)) } else { None }).collect();
-    let workers = std::thread::available_parallelism().map_or(1, |n| n.get()).min(pairs.len()).max(1);
-    type Answer = (kernel::Result<Option<kernel::Body>>, std::thread::Result<Result<Vec<Piece>, String>>, std::thread::Result<Result<Vec<Piece>, String>>);
-    let answers: Vec<std::sync::Mutex<Option<Answer>>> = pairs.iter().map(|_| std::sync::Mutex::new(None)).collect();
-    let next = std::sync::atomic::AtomicUsize::new(0);
-    let solve = |(i, j): (usize, usize)| -> Answer {
+    // A body that touches many others (a package's underfill around its bumps) is asked about them a
+    // group at a time: its partners in groups of bodies pairwise apart, each group one imprint, one
+    // sampling of the body's faces and one intersection, where a pair at a time would imprint and
+    // sample the whole body once for every partner.
+    let mut partners: Vec<Vec<usize>> = vec![Vec::new(); bodies.len()];
+    for &(i, j) in &pairs {
+        partners[i].push(j);
+        partners[j].push(i);
+    }
+    struct Group {
+        hub: usize,
+        members: Vec<usize>,
+    }
+    let mut groups: Vec<Group> = Vec::new();
+    for (hub, around) in partners.iter().enumerate() {
+        groups.extend(apart_groups(bodies, around).into_iter().map(|members| Group { hub, members }));
+    }
+    type Grouped = (Result<Vec<(Vec<Piece>, Option<Vec<Piece>>)>, String>, bool);
+    let grouped: Vec<Grouped> = each_at_once(groups.len(), |g| {
+        let Group { hub, members } = &groups[g];
+        let (h, tools) = (bodies[*hub], members.iter().map(|&m| bodies[m]).collect::<Vec<_>>());
+        let owned: Vec<kernel::Body> = tools.iter().map(|&t| t.clone()).collect();
+        let joined = match kernel::join_apart(&owned) {
+            _ if forced_group_failure() => return (Err("a grouped imprint failed (forced)".into()), false),
+            Ok(Some(joined)) => joined,
+            Ok(None) => return (Err("tools that cannot be joined".into()), false),
+            Err(e) => return (Err(e.to_string()), false),
+        };
+        let with_patch: Vec<bool> = members.iter().map(|&m| *hub < m).collect();
+        std::thread::scope(|s| {
+            let found = at_once(s, || pieces_grouped(h, &tools, &joined, &with_patch));
+            // The group overlaps none of its members by more than any pair's threshold when the whole
+            // intersection is at most the smallest of them: each pair's part of it is no larger.
+            let limit = members.iter().map(|&m| Ok::<f64, String>(1e-9 * volume_of(*hub)?.min(volume_of(m)?))).collect::<Result<Vec<_>, _>>();
+            let cleared = match (kernel::boolean(h, &joined, BoolOp::Intersect), limit) {
+                (Ok(None), Ok(_)) => true,
+                (Ok(Some(common)), Ok(limit)) => volume(&common).is_ok_and(|v| v <= limit.into_iter().fold(f64::INFINITY, f64::min)),
+                _ => false,
+            };
+            (found.join().unwrap_or_else(|panic| std::panic::resume_unwind(panic)), cleared)
+        })
+    });
+    // (hub, partner) -> its group and the partner's place in it
+    let mut place: std::collections::HashMap<(usize, usize), (usize, usize)> = std::collections::HashMap::new();
+    for (g, group) in groups.iter().enumerate() {
+        for (k, &m) in group.members.iter().enumerate() {
+            place.insert((group.hub, m), (g, k));
+        }
+    }
+    // x's pieces toward y from a group: x's own group pass with y in it, else y's with x in it where
+    // x's side came back as whole faces
+    let from_group = |x: usize, y: usize| -> Option<Vec<Piece>> {
+        if let Some(&(g, k)) = place.get(&(x, y)) {
+            return grouped[g].0.as_ref().ok().map(|found| found[k].0.clone());
+        }
+        let &(g, k) = place.get(&(y, x))?;
+        grouped[g].0.as_ref().ok().and_then(|found| found[k].1.clone())
+    };
+    let cleared = |i: usize, j: usize| [(i, j), (j, i)].iter().any(|key| place.get(key).is_some_and(|&(g, _)| grouped[g].1));
+    // The kernel calls of the pairs that no group answered, on up to as many threads as the machine
+    // has cores; each result is read below in the pairs' order, as one call after another read them.
+    type Answer = (
+        Option<kernel::Result<Option<kernel::Body>>>,
+        std::thread::Result<Result<Vec<Piece>, String>>,
+        std::thread::Result<Result<Vec<Piece>, String>>,
+    );
+    let answers: Vec<Answer> = each_at_once(pairs.len(), |k| {
+        let (i, j) = pairs[k];
         let (a, b) = (bodies[i], bodies[j]);
+        let (ga, gb) = (from_group(i, j), from_group(j, i));
         // The intersection and the two imprints are independent kernel calls, each answering the
         // same on any of the kernel's pooled kernels: they run at once (`at_once`), and their
         // answers are read in the order the pair was decided one call after another, the
         // imprints' only where there is no overlap, b's only after a's succeeded.
         std::thread::scope(|s| {
-            let pb = at_once(s, || pieces(b, a, false));
-            let pa = at_once(s, || pieces(a, b, true));
-            let common = kernel::boolean(a, b, BoolOp::Intersect);
-            (common, pa.join(), pb.join())
+            let pb = gb.is_none().then(|| at_once(s, || pieces(b, a, false)));
+            let pa = ga.is_none().then(|| at_once(s, || pieces(a, b, true)));
+            let common = (!cleared(i, j)).then(|| kernel::boolean(a, b, BoolOp::Intersect));
+            let pa = pa.map_or_else(|| Ok(Ok(ga.expect("from its group"))), |h| h.join());
+            let pb = pb.map_or_else(|| Ok(Ok(gb.expect("from its group"))), |h| h.join());
+            (common, pa, pb)
         })
-    };
-    std::thread::scope(|s| {
-        let work = || loop {
-            let k = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-            let Some(&pair) = pairs.get(k) else { break };
-            let answer = solve(pair);
-            *answers[k].lock().unwrap_or_else(std::sync::PoisonError::into_inner) = Some(answer);
-        };
-        let handles: Vec<_> = (1..workers).map(|_| at_once(s, work)).collect();
-        work();
-        for h in handles {
-            h.join().unwrap_or_else(|panic| std::panic::resume_unwind(panic));
-        }
     });
-    let mut answers = answers.into_iter().map(|m| m.into_inner().unwrap_or_else(std::sync::PoisonError::into_inner));
+    let mut answers = answers.into_iter();
     for job in jobs {
         let (i, j) = match job {
             Job::Built(i, j) => {
@@ -592,10 +752,10 @@ pub fn meeting(bodies: &[&kernel::Body], made_from: &[Vec<usize>]) -> Result<Mee
             }
             Job::Pair(i, j) => (i, j),
         };
-        let (common, pa, pb) = answers.next().flatten().expect("every pair answered");
+        let (common, pa, pb) = answers.next().expect("every pair answered");
         // An overlap above 1e-9 of the smaller volume is an overlap; below, kernel tolerance.
         let smaller = volume_of(i)?.min(volume_of(j)?);
-        match common {
+        match common.unwrap_or(Ok(None)) {
             Ok(Some(common)) if volume(&common)? > 1e-9 * smaller => {
                 found.overlaps.push((i, j));
                 continue;
@@ -620,6 +780,32 @@ pub fn meeting(bodies: &[&kernel::Body], made_from: &[Vec<usize>]) -> Result<Mee
         }
     }
     Ok(found)
+}
+
+/// The fewest bodies a body must touch before its partners are asked about a group at a time.
+const GROUPED_FROM: usize = 8;
+
+/// `around` (positions, in their order) in groups of bodies pairwise apart ([`kernel::apart`]), each
+/// partner in the first group it is apart from all of; only the groups of two or more, and none unless
+/// there are at least [`GROUPED_FROM`] partners and at most half as many groups (a body whose partners
+/// mostly touch one another is asked a pair at a time).
+fn apart_groups(bodies: &[&kernel::Body], around: &[usize]) -> Vec<Vec<usize>> {
+    if around.len() < GROUPED_FROM {
+        return Vec::new();
+    }
+    let mut groups: Vec<Vec<usize>> = Vec::new();
+    for &p in around {
+        let fits = |g: &Vec<usize>| g.iter().all(|&m| kernel::apart(bodies[m], bodies[p]).unwrap_or(false));
+        match groups.iter_mut().find(|g| fits(g)) {
+            Some(g) => g.push(p),
+            None => groups.push(vec![p]),
+        }
+    }
+    if 2 * groups.len() > around.len() {
+        return Vec::new();
+    }
+    groups.retain(|g| g.len() >= 2);
+    groups
 }
 
 /// `f(k)` for each k below `n`, on up to as many threads as the machine has cores, in k's order.
