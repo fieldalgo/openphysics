@@ -1,0 +1,214 @@
+# Uncertainty and sensitivity analysis
+
+**English** | [한국어](../../locales/ko/pages/packages/simcase/uncertainty.md)
+
+[simcase overview](overview.md)
+
+`simcase.uncertainty` gives some inputs of a model document a probability distribution. It returns the
+statistics of the run's summary values and how much of their variance each input explains: the mean,
+the standard deviation, quantiles, exceedance probabilities, and first-order and total Sobol indices.
+It can also run Morris screening.
+
+Each sample is an ordinary run of an ordinary document. It is a [sweep point](sweep_point.md) with
+each input's leaf replaced, read by the public reader and run as the [optimizer](optimization.md) runs
+a point. The document format does not change; the analysis is described by a separate spec.
+
+```python
+from simcase import uncertainty, uncertainty_plan
+spec = {"model": "slab.json",
+        "inputs": [{"name": "q", "path": "physics.heat1.inward_heat_flux.right",
+                    "distribution": {"type": "lognormal", "median": "1e5 W/m^2", "sigma_log": 0.1}},
+                   {"name": "k", "path": "materials.steel.thermal_conductivity",
+                    "distribution": {"type": "uniform", "lower": "40 W/(m K)", "upper": "60 W/(m K)"}}],
+        "outputs": [{"name": "T_max", "result": "maximum_temperature"}],
+        "design": {"method": "sobol", "samples": 256, "replicates": 8, "seed": 1},
+        "analysis": {"sobol_indices": True, "quantiles": [0.05, 0.5, 0.95],
+                     "exceedance": {"T_max": "350 K"}}}
+uncertainty_plan(spec)                       # the run budget, before anything runs
+result = uncertainty(spec, out="uq")         # uq/samples.jsonl as it runs, then uq/uncertainty.json
+result.statistics["T_max"]["mean"]           # {"value": ..., "interval": [lo, hi], "replicates": [...]}
+result.sobol_indices["T_max"]["k"]["total"]
+```
+
+```sh
+python -m simcase uncertainty spec.json --plan             # the budget only
+python -m simcase uncertainty spec.json -o uq [--json]     # prints the budget, then runs
+python -m simcase uncertainty spec.json -o uq --resume     # continues an interrupted run
+```
+
+The command exits with:
+
+- 0 when every sample ran;
+- 3 when some samples failed (they are listed);
+- 2 for a refused spec.
+
+## The spec
+
+- **`model`.** A document (a path relative to the spec, a dict or a `Document`), or a Python
+  callable that maps `{input: SI array}` to `{output: array}`. The callable is used for analytic
+  models. Everything except the evaluation is the same code for both.
+- **`inputs`.** Each input has a `name`, a `path` and a `distribution`.
+  - The path is a leaf `sweep_point` takes: `geometry.parameters.<name>.value`, one quantity of a
+    physics entry, or a scalar property of a local material record (`materials.<m>.<key>`).
+  - A library material (`physmat:…`), a table, a model and an annotated value are refused by name.
+  - Inputs are independent: a `correlation` is refused.
+- **`outputs`.** Each output has a `name` and a `result`: a dotted path to one scalar of the run's
+  `summary.json`, read as the optimizer reads it. A callable names its own outputs.
+- **`design`.**
+  - `method` is `latin_hypercube` or `sobol` (scrambled; `samples` must be a power of 2).
+  - `samples` is N per replicate.
+  - `replicates` is R ≥ 2, default 8.
+  - `seed` is a non-negative integer.
+- **`analysis`.**
+  - `sobol_indices` (true or false);
+  - `morris` (`{"trajectories": r, "levels": p}`, bounded inputs only);
+  - `quantiles` (default 0.05, 0.5, 0.95);
+  - `exceedance` (`{output: threshold}`);
+  - `confidence` (default 0.95).
+- **`failures`.** `report` (default) or `exclude`; see [Failed samples](#failed-samples).
+- **`max_runs`.** Default 20,000: a larger plan is refused before any run.
+- **`max_nodes`.** The node limit per run, as the optimizer's.
+
+| `type` | parameters |
+|---|---|
+| `normal` | `mean`, `std` |
+| `lognormal` | `median`, `sigma_log` (the standard deviation of ln X, a number) |
+| `uniform` | `lower`, `upper` |
+| `triangular` | `lower`, `mode`, `upper` |
+| `truncated_normal` | `mean`, `std`, `lower`, `upper` (keeping at least 1e-6 of the probability) |
+
+Parameter values:
+
+- **Units.** For a document, every parameter of an input is a quantity text in one unit. For a
+  callable, it is a number.
+- **Spreads in offset units.** A spread (`std`) in an offset unit is a difference: `{"mean":
+  "26.85 degC", "std": "2 degC"}` is 300 K and 2 K. A lognormal temperature in degC or degF is refused;
+  write it in K.
+
+## How it samples
+
+- **The design.** R independent replicate designs are drawn, their seeds spawned from `seed` with
+  `numpy.random.SeedSequence(seed).spawn(R)`. A replicate is a Latin hypercube or a scrambled Sobol
+  sequence (`scipy.stats.qmc`) of N points in (0, 1)^d.
+- **Sample values.** Each point becomes SI values through each distribution's inverse CDF (`ppf`),
+  with the parameters converted exactly to SI first. The value is then written as the shortest decimal
+  text in the input's unit that the reader reads back as the same SI float. A model written in mm and
+  one in m therefore get bit-identical samples.
+- **Sobol indices.** A replicate draws N points in 2d dimensions. Its first d columns are matrix A and
+  its last d are matrix B. AB_i is A with column i from B. That makes N (d + 2) runs per replicate
+  (Saltelli 2010).
+- **Morris.** r trajectories on a p-level grid, d + 1 runs each, step Δ = p / (2 (p − 1)) in the
+  design's coordinates.
+
+## What it reports
+
+Every statistic is estimated in each replicate. The report gives:
+
+- the mean of the replicate estimates;
+- a Student t interval over the R replicates at `confidence`;
+- the replicate estimates themselves.
+
+The estimates, per replicate:
+
+- **Mean.** The sample mean.
+- **Standard deviation.** `ddof = 0`. In a stratified or QMC sample, `ddof = 1` would overestimate the
+  variance by nearly V/N.
+- **Quantile.** `numpy.quantile(method="hazen")`, the plotting position (k − 0.5)/n, which is the centre
+  of each equal-probability cell of a stratified sample.
+- **Exceedance P(Y > t).** The fraction of samples above t. When no sample exceeds t, the upper limit
+  3/(N R) is reported as a conservative figure from the rule of three. The rule assumes independent
+  samples, so this is not an exact bound for these designs.
+- **First-order index S_i.** mean(y(B) (y(AB_i) − y(A))) / V (Saltelli 2010). y is the output centred
+  by its replicate mean over every row (A, B and all AB_i), and V is the variance (`ddof = 0`) of the A
+  and B rows.
+- **Total index S_Ti.** mean((y(A) − y(AB_i))²) / (2V) (Jansen).
+
+  This is SALib 1.6.0's computation: on the same outputs the two agree to 2.2e-16.
+- **Morris.** μ, μ* (the mean of |EE|) and σ (`ddof = 1`) of the elementary effects
+  EE = (y at the higher level − y at the lower) / Δ.
+
+What the intervals cover, measured over 400 seeds (Sobol, R = 8):
+
+- the mean 0.953 and the standard deviation 0.950 (the linear model, N = 512);
+- the 0.05, 0.5 and 0.95 quantiles 0.935, 0.958 and 0.938;
+- P(Y > 7) 0.953;
+- Ishigami's S_1 0.968, S_2 0.973, S_T1 0.953 and S_T3 0.960 (N = 1024).
+
+A t interval over few replicates of scrambled Sobol can undercover a little, because the replicate
+errors are not normal. Another probe of the mean found 0.905, so expect about 0.90 to 0.96 for a
+nominal 0.95. A Latin hypercube's standard deviation keeps an O(1/N) downward bias from the
+interaction part of the variance. G1 measured 0.0036 relative at N = 4096.
+
+## Failed samples
+
+A sample whose document the reader refuses, or whose run raises, is a failed sample. It is never
+dropped silently: `failures` lists it by index, part, replicate and row, with the reader's or the
+run's words.
+
+- **`report`** (default). The statistics and indices of every output are withheld:
+  `{"withheld": "<k> samples failed"}`.
+- **`exclude`.** The moments, quantiles and exceedance use the successful samples. A Sobol block (a
+  base row's A, B and AB_i runs) or a Morris trajectory with a failed run is excluded whole. Every
+  such statistic carries `"conditional_on_success": true` and the words "conditional on the run
+  succeeding: k of n samples failed and are excluded". It describes the runs that succeeded, not the
+  input distribution.
+
+## Resume and the report
+
+- **`samples.jsonl`.** With `out`, each finished sample is appended to `out/samples.jsonl` and flushed.
+  Its first line holds the SHA-256 of the spec and the model.
+- **Resume.** `resume=True` (`--resume`) checks that digest and runs only the samples that are not
+  recorded. The final `uncertainty.json` is then byte-identical to an uninterrupted run's. Samples of
+  another spec in the folder are refused.
+- **`uncertainty.json`.** Format `simcase-uncertainty-v1`. It holds:
+  - the spec, its digest and the model's digest;
+  - the plan, the inputs with their SI parameters and the outputs with their units;
+  - every statistic and index with its interval and replicate estimates;
+  - the failures;
+  - every sample (its inputs as SI value and text, and its outputs or error);
+  - the versions of numpy and scipy.
+- **Reproducibility.** The same spec and seed give a byte-identical report. Across OpenBLAS kernels
+  the design is identical, and an analytic model's statistics are identical too. A document's
+  statistics follow its solve's rounding, within 1e-12 here. Bit reproducibility across SciPy versions
+  is not claimed, because `scipy.stats.qmc`'s streams may change.
+
+## Validation
+
+Pre-registered thresholds, measured on Linux with OpenBLAS's SkylakeX and Haswell kernels (one
+thread). The analytic models are Python callables through `uncertainty()`.
+
+| check | threshold | measured |
+|---|---|---|
+| G1 linear model, five distributions, Sobol N = 4096, R = 8 | mean ≤ 1e-3 σ, std ≤ 5e-3, S and S_T ≤ 0.01 | 2.0e-5 σ, 3.7e-5, 1.3e-4, 1.6e-4 |
+| G1 the same, Latin hypercube | twice those | 1.8e-6 σ, 3.6e-3, 4.5e-3, 1.3e-3 |
+| G2 Ishigami, Sobol N = 16384, R = 4 | S, S_T ≤ 0.015 | ≤ 2.7e-4 |
+| G3 g-function (d = 6), Sobol N = 16384, R = 4 | S, S_T ≤ 0.015; Morris μ* ranking | ≤ 1.8e-4; ranking met |
+| G4 convergence of the Ishigami mean, N = 2^8 to 2^14 | slope: Latin hypercube ≤ −0.40, Sobol ≤ −0.85 | −0.495, −2.03 |
+| G5 coverage of 95 % intervals, 400 seeds | 0.92 to 0.98 (quantiles and exceedance 0.90 to 0.99) | 0.935 to 0.973 |
+| G6 heat slab, T_max = T0 + qL/k exactly (P1) | every sample ≤ 1e-9 | 3.8e-12 |
+| G6 Latin hypercube N = 256, R = 4 | mean ≤ 0.01 σ, std ≤ 0.02, P(T > 322 K) ≤ 0.02 | 1.6e-3 σ; **0.0204, registered, not met**; 3.8e-3 |
+| G6 Sobol indices N = 128, R = 4 | S, S_T ≤ 0.05 | ≤ 5.4e-3 |
+| G7 same seed twice; across kernels | identical; analytic ≤ 1e-12 relative, document ≤ 1e-9 relative | identical; 0; about 1e-13 |
+| G8 stopped after sample 37, resumed | identical report, each sample run once | identical, 64 runs for 64 samples |
+| G9 reader refusals (k ≤ 0) and a raising callable | listed by index and words, statistics withheld or conditional | met |
+| G10 mm and m, W/m² and kW/m², degC and K | bit-identical samples and statistics | identical |
+| G11 SALib 1.6.0 on the same outputs | S, S_T ≤ 1e-12; Morris ≤ 1e-12 relative | 2.2e-16; 2.5e-16 |
+| G12 k ~ uniform(40, 60) W/(m K) in the material record | G6's thresholds | 3.8e-12; 2.3e-3 σ, 3.4e-3, 6.6e-4; S and S_T ≤ 4.8e-3 |
+
+G6's standard deviation is 0.0204 against the registered 0.02: registered, not met. The exact σ_Y was
+checked against 2e7 Monte Carlo samples, and the registered seed is kept. The miss was not attributed:
+it may be the estimate's random error at N = 256, R = 4, or the Latin hypercube's O(1/N) downward
+bias. A run with more samples or replicates would separate the two; none has been run.
+
+Tests: `tests/simcase/test_uncertainty.py`, `test_uncertainty_documents.py`,
+`test_uncertainty_salib.py`, and the material cases of `test_sweep_point.py`. SALib is not a
+dependency: `studies/uncertainty_salib_reference.py` ran it once and stored its values.
+
+## Limits
+
+- **Inputs.** Inputs are independent. Inputs are scalar: no tables, models, library materials or
+  categorical inputs.
+- **Methods.** No second-order Sobol indices, no surrogate models, no adaptive sampling.
+- **Running.** Samples run one at a time in one process.
+- **Statistics.** Statistics are of the summary values only, not of fields.
+- **Studio.** Studio does not run these specs yet.
