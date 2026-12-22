@@ -32,7 +32,8 @@ from .mesh import Mesh
 from .core import kernels
 from ._public import ResultSurface, refuse_text
 
-__all__ = ["PhaseChangeConvergenceError", "PhaseChangeHeatResult", "solve_phase_change_heat"]
+__all__ = ["PhaseChangeConvergenceError", "PhaseChangeHeatResult", "PhaseChangeRegionsHeatResult",
+           "solve_phase_change_heat", "solve_phase_change_heat_regions"]
 
 #: Newton limits (module constants, not arguments): iterations, line-search halvings,
 #: normalized residual target and the rounding-floor test.
@@ -573,4 +574,181 @@ def solve_phase_change_heat(mesh, *, thermal_conductivity, volumetric_heat_capac
         solidus_temperature=Ts, liquidus_temperature=Tl,
         iteration_count=np.array(history["its"], dtype=int), newton_residuals=tuple(history["res"]),
         outward_prescribed_heat_rate_per_depth=stack("G") if natural else None,
+        outward_convective_heat_rate_per_depth=stack("C") if natural else None)
+
+
+@dataclass(frozen=True, eq=False)
+class PhaseChangeRegionsHeatResult(ResultSurface):
+    """A planar phase-change history over several material regions (rates in W, heat in J, per metre of depth).
+
+    As PhaseChangeHeatResult for the nodal fields; volumetric_enthalpy is the node's lumped mixture enthalpy
+    (each region's H weighted by its share of the node's lumped weight), and liquid_fraction at a node shared
+    by regions is their latent-heat-weighted mean (a mixture value). heat_flux (Nt,M,2) is -grad of each
+    triangle's own region Kirchhoff interpolant. latent_heat_per_depth, sensible_heat_per_depth and
+    melted_area are (Nt,R), one column per region in ``regions`` order (mesh.region_names): sum_i w_i^r L_r
+    f_r,i, the region's stored heat minus that, and sum_i w_i^r f_r,i. ``regions`` keeps the material
+    values as given, by region name.
+    """
+    time: np.ndarray
+    temperature: np.ndarray
+    liquid_fraction: np.ndarray
+    volumetric_enthalpy: np.ndarray
+    heat_flux: np.ndarray
+    generated_heat_rate_per_depth: np.ndarray
+    reaction_heat_rate_per_depth: np.ndarray
+    residual_heat_rate_per_depth: np.ndarray
+    heat_storage_rate_per_depth: np.ndarray
+    stored_heat_per_depth: np.ndarray
+    latent_heat_per_depth: np.ndarray
+    sensible_heat_per_depth: np.ndarray
+    melted_area: np.ndarray
+    prescribed_node_ids: np.ndarray
+    prescribed_temperature: np.ndarray
+    node_coordinates: np.ndarray
+    triangles: np.ndarray
+    regions: dict
+    iteration_count: np.ndarray
+    newton_residuals: tuple
+    outward_prescribed_heat_rate_per_depth: np.ndarray | None = None
+    outward_convective_heat_rate_per_depth: np.ndarray | None = None
+
+    BASIS = "planar"
+    UNITS = MappingProxyType({
+        "time": "s", "temperature": "K", "liquid_fraction": "1", "volumetric_enthalpy": "J/m^3",
+        "heat_flux": "W/m^2", "generated_heat_rate_per_depth": "W/m", "reaction_heat_rate_per_depth": "W/m",
+        "residual_heat_rate_per_depth": "W/m", "heat_storage_rate_per_depth": "W/m",
+        "stored_heat_per_depth": "J/m", "latent_heat_per_depth": "J/m", "sensible_heat_per_depth": "J/m",
+        "melted_area": "m^2", "prescribed_temperature": "K", "node_coordinates": "m", "iteration_count": "1",
+        "outward_prescribed_heat_rate_per_depth": "W/m", "outward_convective_heat_rate_per_depth": "W/m"})
+
+    def __post_init__(self):
+        integer = {"prescribed_node_ids", "triangles", "iteration_count"}
+        for f in fields(self):
+            value = getattr(self, f.name)
+            if isinstance(value, np.ndarray):
+                copy = np.array(value, dtype="<i8" if f.name in integer else "<f8", copy=True)
+                copy.flags.writeable = False
+                object.__setattr__(self, f.name, copy)
+
+
+def _frozen_material(spec):
+    def freeze(v):
+        if isinstance(v, Mapping):
+            return MappingProxyType({k: freeze(x) for k, x in v.items()})
+        if isinstance(v, (list, tuple, np.ndarray)):
+            return tuple(float(x) for x in v)
+        return v
+    return freeze(spec)
+
+
+def solve_phase_change_heat_regions(mesh, *, regions, time, initial_temperature, prescribed_temperature,
+                                    heat_source_density=None, inward_heat_flux=None, convection=None, lumped_mass=True):
+    """Transient heat conduction with solid-liquid phase change over several material regions, backward Euler, SI.
+
+    regions: {region name: material} over mesh.region_names exactly (mesh.regions per triangle). A material
+    takes thermal_conductivity and volumetric_heat_capacity (each a value, or {"solid", "liquid"} for a region
+    with a melting range), and, for a region that melts, solidus_temperature and liquidus_temperature (K,
+    equal for an isothermal change) with volumetric_latent_heat >= 0 (J/m^3). A region without them is inert:
+    one phase, one c. A phase's thermal_conductivity may be a table {"temperature": [K...], "value": [W/(m K)...]},
+    linear between strictly increasing points; a temperature outside it is refused, not extrapolated. In the
+    mushy range k is linear in T between the solid value at the solidus and the liquid value at the liquidus.
+
+    All regions meeting at a node share its temperature; the node's unknown is its lumped mixture enthalpy, and
+    each region's conduction is evaluated on its own triangles from its Kirchhoff function (no contact
+    resistance). lumped_mass=False is refused when a node shared by regions belongs to one with latent heat.
+    time, initial_temperature, prescribed_temperature, heat_source_density (one constant over all regions),
+    inward_heat_flux and convection are as in solve_phase_change_heat. Newton limits, stopping test and the
+    step balance check are those of solve_phase_change_heat; a step that does not converge raises
+    PhaseChangeConvergenceError. See docs/packages/galerkin/phase_change.md.
+    """
+    from . import _phase_change_regions as _regions
+    for name, value in (("regions", regions), ("time", time), ("initial_temperature", initial_temperature),
+                        ("prescribed_temperature", prescribed_temperature),
+                        ("heat_source_density", heat_source_density), ("inward_heat_flux", inward_heat_flux),
+                        ("convection", convection)):
+        refuse_text(name, value)
+    if not isinstance(mesh, Mesh):
+        raise ValueError("mesh must be a galerkin.mesh.Mesh")
+    if not isinstance(lumped_mass, bool):
+        raise ValueError("lumped_mass must be True or False")
+    if mesh.regions is None or mesh.region_names is None:
+        raise ValueError("solve_phase_change_heat_regions needs mesh.regions and mesh.region_names")
+    if not isinstance(regions, Mapping):
+        raise ValueError("regions must map each of mesh.region_names to its material values")
+    names = list(mesh.region_names)
+    missing = [n for n in names if n not in regions]
+    unknown = [k for k in regions if k not in names]
+    if missing or unknown:
+        raise ValueError(f"regions must match mesh.region_names exactly; missing {missing}, unknown {unknown}")
+    reg = np.asarray(mesh.regions)
+    if reg.shape != (mesh.num_triangles,) or np.any(reg < 0) or np.any(reg >= len(names)):
+        raise ValueError("mesh.regions must give one index into mesh.region_names per triangle")
+    times = np.array(time, dtype=float) if not isinstance(time, (str, bytes)) else None
+    if times is None or times.ndim != 1 or len(times) < 2 or not np.all(np.isfinite(times)) \
+            or np.any(times < 0) or np.any(np.diff(times) <= 0):
+        raise ValueError("time must be a 1D array of at least two finite, nonnegative, strictly increasing seconds")
+    n = mesh.num_nodes
+    T0 = np.array(initial_temperature, dtype=float)
+    if T0.shape != (n,) or not np.all(np.isfinite(T0)):
+        raise ValueError(f"initial_temperature must be finite with shape ({n},)")
+    source = 0.0 if heat_source_density is None else _real(heat_source_density, "heat_source_density")
+    dirichlet = _dirichlet(prescribed_temperature, n)
+    fixed = np.array(list(dirichlet), dtype=int)
+    if len(fixed):
+        d0 = _sample(dirichlet, times[0])
+        tol = 32 * np.finfo(float).eps * np.maximum(1.0, np.maximum(np.abs(T0[fixed]), np.abs(d0)))
+        if np.any(np.abs(T0[fixed] - d0) > tol):
+            raise ValueError("initial_temperature disagrees with the prescribed temperature at time[0]")
+    G, Hc, B = _boundary(mesh, inward_heat_flux, convection)
+    natural = bool(inward_heat_flux) or bool(convection)
+    out = _regions.solve(mesh, regions, times, T0, dirichlet, lambda t, i: _sample(dirichlet, t), G, Hc, B, source,
+                         lumped_mass, (MAX_ITERATIONS, MAX_HALVINGS, RELAXATION_STEPS), PhaseChangeConvergenceError)
+    hist, laws, node, wr = out["hist"], out["laws"], out["node"], out["weights_by_region"]
+    R = len(laws)
+    Ts, Hs = np.array(hist["T"]), np.array(hist["H"])
+    # nodal liquid fraction: the latent-heat-weighted mean over the node's regions with L > 0 (else over its
+    # regions with a melting range; 0 at a node of inert regions only)
+    latent_weight = np.array([wr[r] * law.latent for r, law in enumerate(laws)])
+    range_weight = np.array([wr[r] * float(law.phase_change) for r, law in enumerate(laws)])
+    mix = np.where(latent_weight.sum(axis=0) > 0, latent_weight, range_weight)
+    mix_total = mix.sum(axis=0)
+    safe_total = np.where(mix_total > 0, mix_total, 1.0)
+    stored, stored_r, latent, melted, fraction = [], [], [], [], []
+    for T, H in zip(Ts, Hs):
+        Hr, f = node.region_enthalpy(H, T)
+        stored_r.append([float(np.sum(wr[r] * Hr[r])) for r in range(R)])
+        stored.append(float(np.sum(wr.sum(axis=0) * H)) if lumped_mass else
+                      float(sum(np.sum(out["masses"][r] @ Hr[r]) for r in range(R))))
+        latent.append([float(np.sum(wr[r] * laws[r].latent * f[r])) for r in range(R)])
+        melted.append([float(np.sum(wr[r] * f[r])) if laws[r].phase_change else 0.0 for r in range(R)])
+        fraction.append(np.where(mix_total > 0, (mix * f).sum(axis=0) / safe_total, 0.0))
+    stored_r, latent = np.array(stored_r), np.array(latent)
+    tri = mesh.triangles
+    p = mesh.nodes[tri]
+    bb = np.roll(p[:, :, 1], -1, axis=1) - np.roll(p[:, :, 1], 1, axis=1)
+    cc = np.roll(p[:, :, 0], 1, axis=1) - np.roll(p[:, :, 0], -1, axis=1)
+    area = mesh.areas()
+    flux = []
+    for T in Ts:
+        us, _ = out["kirchhoff"](T)
+        u_tri = np.zeros(tri.shape)
+        for r in range(R):
+            sel = reg == r
+            u_tri[sel] = us[r][tri[sel]]
+        flux.append(-np.stack([(bb * u_tri).sum(axis=1), (cc * u_tri).sum(axis=1)], axis=1) / (2.0 * area)[:, None])
+    Nt = len(times)
+    empty = np.zeros((0, n))
+    stack = lambda key: np.array(hist[key]) if hist[key] else empty   # noqa: E731
+    G_hist = np.tile(G, (Nt - 1, 1))
+    return PhaseChangeRegionsHeatResult(
+        time=times, temperature=Ts, liquid_fraction=np.array(fraction), volumetric_enthalpy=Hs,
+        heat_flux=np.array(flux), generated_heat_rate_per_depth=np.tile(out["F"], (Nt, 1)),
+        reaction_heat_rate_per_depth=stack("reaction"), residual_heat_rate_per_depth=stack("residual"),
+        heat_storage_rate_per_depth=stack("storage"), stored_heat_per_depth=np.array(stored),
+        latent_heat_per_depth=latent, sensible_heat_per_depth=stored_r - latent, melted_area=np.array(melted),
+        prescribed_node_ids=fixed, prescribed_temperature=np.array(hist["d"]).reshape(Nt, len(fixed)),
+        node_coordinates=mesh.nodes.copy(), triangles=tri.copy(),
+        regions=MappingProxyType({name: _frozen_material(regions[name]) for name in names}),
+        iteration_count=np.array(hist["its"], dtype=int), newton_residuals=tuple(hist["res"]),
+        outward_prescribed_heat_rate_per_depth=G_hist if natural else None,
         outward_convective_heat_rate_per_depth=stack("C") if natural else None)

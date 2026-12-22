@@ -1010,6 +1010,14 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "the full Newton step moves almost every node across the solidus kink"
   - **Next action:** "Next action: a new registration that keeps the clipped step and today's residual scale and adds only a condition on the residual's sum, or stops on the step's heat balance itself"
   - **Impact:** Phase change by the enthalpy method: not established: "Newton failures on nearly uniform strips"
+- **Item** ([Several material regions (registered 2026-12-22)](../packages/galerkin/phase_change.md#several-material-regions-registered-2026-12-22)): Gate: R3; Case: each step: the heat entering the substrate and the PCM sums to zero (100 cells, 200 steps); Threshold: ≤ 1e-12 of the step's largest region rate; Measured: first, from differences of the regions' stored-heat totals: 2.09e-12, **registered, not met** in that form; post hoc, from each region's per-node storage: 7.1e-14; see below
+  - **Cause:** "Those totals are about 1e4 times a step's change, and every node's region enthalpy was rebuilt from T"
+  - **Next action:** "A node inside one region now keeps its own enthalpy"
+  - **Impact:** Phase change by the enthalpy method: not established: "first, from differences of the regions' stored-heat totals: 2.09e-12"
+- **Item** ([Several material regions (registered 2026-12-22)](../packages/galerkin/phase_change.md#several-material-regions-registered-2026-12-22)): Gate: R4; Case: two inert layers with three-point k(T) tables between fixed walls, steady; Threshold: nodal max ≤ 1e-4 of the wall difference at n = 200; orders ≥ 1.8 at n = 50, 100, 200; Measured: 2.9e-10 at every n; orders −8.8e-5 and 8.1e-5; magnitude met; orders **registered, not met**
+  - **Cause:** "P1 with each region's Kirchhoff function is nodally exact for layered steady conduction, so no order can be measured"
+  - **Next action:** not documented
+  - **Impact:** Phase change by the enthalpy method: not established: "orders −8.8e-5 and 8.1e-5"
 - **Item** ([Limitations](../packages/galerkin/phase_change.md#limitations)): - Newton can fail when nearly every node crosses the melting range in the same step, for example a thin, highly conducting strip under a constant flux (registered, not met; see [The conduction sum](../packages/galerkin/phase_change.md#the-conduction-sum-and-the-newton-failures)). The step raises. In the strip runs, fewer cells or fewer, longer steps avoided it, but no rule predicts which runs fail.
   - **Cause:** "when nearly every node crosses the melting range in the same step"
   - **Next action:** not documented
