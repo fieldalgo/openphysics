@@ -37,7 +37,7 @@ function runReads(d,run){
  * The part of a document that a run of `study` (an ID, or null for the steady heat route) reads, for
  * deciding whether a saved run is current (cad_document_v10.md section 10, cad_document_v11.md
  * section 10): the document without the model `name`, every material and study `name`, `next_id`,
- * every study the run does not read, the conditions of categories the run does not read, and the
+ * every import's display `name` and `appearance` (version 16 section 4.1), every study the run does not read, the conditions of categories the run does not read, and the
  * optional material properties it does not use. A record is current when this view of its document
  * equals this view of the current document (and its settings equal the run settings shown). A document
  * of an older version is read as the current version first (an upgrade adds nothing a run reads), so a
@@ -47,6 +47,9 @@ export function cadRecordView(doc,study=null){
  let d;
  try{d=doc?.version<CAD_DOCUMENT_VERSION?readCadDocument(doc):structuredClone(doc);}catch{d=structuredClone(doc);}
  delete d.name;delete d.next_id;
+ // version 16 section 4.1: an import's name and appearance are display only (no mesh key, no record)
+ for(const commands of [d.commands,...(d.parts??[]).map(p=>p?.commands)])
+  if(Array.isArray(commands))for(const c of commands)if(c?.op==='import'){delete c.name;delete c.appearance;}
  const run=study===null?null:(d.studies??[]).find(x=>x.id===study)??null;
  const found=study===null?{reads:READS.steady_heat,studies:[]}:runReads(d,run);
  const reads=found.reads??{categories:['thermal','electric','structural','mesh_size'],unused:[]};

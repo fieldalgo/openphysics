@@ -704,3 +704,108 @@ def test_a_version_15_study_mesh_is_refused_alike(tools):
     mine, worker = studio("read", v14)["error"], cad_replay.upgrade(v14)
     assert (mine["code"], mine["path"]) == ("CAD_SCHEMA", "/studies/0/mesh")
     assert (worker["code"], worker.get("path")) == ("CAD_SCHEMA", "/studies/0/mesh")
+
+
+def v16_import_document(name=None, appearance=None, version=16):
+    """A part document of one import of a hand-written STEP text (as in the version 7 test), with the
+    import's version 16 display keys in the writers' order when given."""
+    import hashlib
+    text = "ISO-10303-21;\r\nHEADER;\r\nENDSEC;\r\nDATA;\r\n#187=MANIFOLD_SOLID_BREP('',#188);\r\nENDSEC;\r\nEND-ISO-10303-21;\r\n"
+    raw = text.encode("utf-8")
+    command = {"op": "import", "id": "import2", "file": "file1", "body": "body3", "item": 187, "occurrence": [0, 1]}
+    if name is not None:
+        command["name"] = name
+    if appearance is not None:
+        command["appearance"] = appearance
+    return {"format": "openphysics-cad", "version": version, "name": "Bracket", "unit": "mm", "next_id": 5,
+            "files": [{"id": "file1", "name": "bracket.step", "sha256": hashlib.sha256(raw).hexdigest(),
+                       "bytes": len(raw), "text": text}],
+            "workplanes": [], "commands": [command],
+            "materials": [{"id": "mat4", "name": "Aluminium", "thermal_conductivity": 167}],
+            "bodies": [{"body": "body3", "material": "mat4"}], "interfaces": [], "conditions": [], "studies": []}
+
+
+def test_a_version_16_import_name_and_appearance_read_alike(tools):
+    # cad_document_v16.md section 4.1: an import may carry `name` (1 to 80 characters, not only spaces) and
+    # `appearance` {"color": [r, g, b]}, each in [0, 1]; Studio and the worker read them alike, write them
+    # back key for key, and refuse each fault with the same code and path: the key's type or shape is
+    # CAD_SCHEMA at the key (or at the element), a component outside [0, 1] CAD_RANGE at the component
+    for name, appearance in (("Bracket", {"color": [0.8, 0.5, 0.25]}), ("x" * 80, {"color": [0, 1, 1]}),
+                             (" Bracket, left ", None), (None, {"color": [0.0, 0.0, 0.0]})):
+        good = v16_import_document(name, appearance)
+        mine, worker = studio("read", good), cad_replay.upgrade(good)
+        assert worker["ok"], worker
+        assert ordered(worker["document"]) == ordered(mine) == ordered(good), (name, appearance)
+    at = "/commands/0"
+    refused = [
+        ("an empty name", dict(name=""), "CAD_SCHEMA", at + "/name"),
+        ("a name of spaces", dict(name="   "), "CAD_SCHEMA", at + "/name"),
+        ("a name of ideographic spaces", dict(name="\u3000\u3000"), "CAD_SCHEMA", at + "/name"),
+        ("a name of 81 characters", dict(name="x" * 81), "CAD_SCHEMA", at + "/name"),
+        ("a name that is not text", dict(name=5), "CAD_SCHEMA", at + "/name"),
+        ("an appearance that is not an object", dict(appearance=[0.5, 0.5, 0.5]), "CAD_SCHEMA", at + "/appearance"),
+        ("an appearance with an extra key", dict(appearance={"color": [0.5, 0.5, 0.5], "opacity": 1}),
+         "CAD_SCHEMA", at + "/appearance/opacity"),
+        ("an appearance without color", dict(appearance={}), "CAD_SCHEMA", at + "/appearance/color"),
+        ("a color of 2 numbers", dict(appearance={"color": [0.5, 0.5]}), "CAD_SCHEMA", at + "/appearance/color"),
+        ("a color of 4 numbers", dict(appearance={"color": [0.5, 0.5, 0.5, 1]}), "CAD_SCHEMA", at + "/appearance/color"),
+        ("a color that is not a list", dict(appearance={"color": "red"}), "CAD_SCHEMA", at + "/appearance/color"),
+        ("a component that is not a number", dict(appearance={"color": [0.5, "0.5", 0.5]}),
+         "CAD_SCHEMA", at + "/appearance/color/1"),
+        ("a boolean component", dict(appearance={"color": [True, 0.5, 0.5]}), "CAD_SCHEMA", at + "/appearance/color/0"),
+        ("a type before a range", dict(appearance={"color": [-0.1, 0.5, None]}), "CAD_SCHEMA", at + "/appearance/color/2"),
+        ("a component of -0.1", dict(appearance={"color": [0.5, -0.1, 0.5]}), "CAD_RANGE", at + "/appearance/color/1"),
+        ("a component of 1.5", dict(appearance={"color": [0.5, 0.5, 1.5]}), "CAD_RANGE", at + "/appearance/color/2"),
+    ]
+    for label, keys, code, path in refused:
+        doc = v16_import_document(**keys)
+        mine, worker = studio("read", doc)["error"], cad_replay.upgrade(doc)
+        assert (mine["code"], mine["path"]) == (code, path), (label, mine)
+        assert worker["ok"] is False and (worker["code"], worker.get("path")) == (code, path), (label, worker)
+    # a version 15 import has no display keys: either is an unknown key at its path, as before
+    for keys, path in ((dict(name="Bracket"), at + "/name"), (dict(appearance={"color": [0.5, 0.5, 0.5]}), at + "/appearance")):
+        doc = v16_import_document(**keys, version=15)
+        mine, worker = studio("read", doc)["error"], cad_replay.upgrade(doc)
+        assert (mine["code"], mine["path"]) == ("CAD_SCHEMA", path), (keys, mine)
+        assert (worker["code"], worker.get("path")) == ("CAD_SCHEMA", path), (keys, worker)
+
+
+def test_a_version_15_import_upgrades_to_16_by_its_version_only(tools):
+    # cad_document_v16.md section 11: a version 15 file is checked against the version 15 grammar, then only
+    # `version` becomes 16, alike in Studio, the worker and the oracle
+    v15 = v16_import_document(version=15)
+    mine, worker = studio("read", v15), cad_replay.upgrade(v15)
+    assert worker["ok"], worker
+    assert ordered(worker["document"]) == ordered(mine) == ordered(upgrade_v15(v15)) == ordered({**v15, "version": 16})
+    assert v15["version"] == 15, "the input is left unchanged"
+    # a version 16 document upgrades to itself
+    assert ordered(cad_replay.upgrade(mine)["document"]) == ordered(mine)
+
+
+def test_an_import_name_and_appearance_change_no_geometry_and_no_mesh_input(tools):
+    # cad_document_v16.md sections 4.1 and 11: name and appearance are display only, so a document with them
+    # replays to the same bodies, face table and PLC as without them, and the inputs of the mesh key beside
+    # the PLC (cad_mesh._size_inputs) are the same: the mesh key is the same
+    from simcase.studio import cad_mesh
+    ring = json.loads((HERE / "cad_analysis_cases.json").read_text(encoding="utf-8"))["fixtures"]["ring"]
+    exported = cad_replay.step_export(ring)
+    assert exported["ok"], exported
+    listed = cad_replay.step_list("ring.step", exported["text"])
+    assert listed["ok"], listed
+    (solid,) = listed["solids"]
+    plain = {"format": "openphysics-cad", "version": 16, "name": "Ring", "unit": "mm", "next_id": 4,
+             "files": [{"id": "file1", "name": "ring.step", "sha256": exported["sha256"], "bytes": exported["bytes"],
+                        "text": exported["text"]}],
+             "workplanes": [],
+             "commands": [{"op": "import", "id": "import2", "file": "file1", "body": "body3", "item": solid["item"],
+                           "occurrence": solid["occurrence"]}],
+             "materials": [], "bodies": [{"body": "body3", "mesh_size": 1.5}], "interfaces": [],
+             "conditions": [], "studies": []}
+    named = copy.deepcopy(plain)
+    named["commands"][0].update(name="Ring, renamed", appearance={"color": [0.9, 0.1, 0.2]})
+    for for_mesh in (False, True):
+        a = cad_replay.replay(plain, for_mesh=for_mesh, h_mm=2.0 if for_mesh else None)
+        b = cad_replay.replay(named, for_mesh=for_mesh, h_mm=2.0 if for_mesh else None)
+        assert a["ok"] and b["ok"], (a, b)
+        assert json.dumps(a, sort_keys=True) == json.dumps(b, sort_keys=True), for_mesh
+    assert cad_mesh._size_inputs(plain) == cad_mesh._size_inputs(named)

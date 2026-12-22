@@ -496,6 +496,16 @@ implemented: STEP assemblies, open-shell diagnostics and structured reader warni
 clean-up for analysis (`repair`, `defeature`) and regions (`enclosure`, `cavity`). Of these, the IGES
 listing and import are in the CAD worker and Studio; the rest is planned.
 
+### Imported solid names and colours (version 16)
+
+CAD document version 16 (stage 8) lets an `import` carry a display `name` (1 to 80 characters, not only
+spaces) and an `appearance` `{"color": [r, g, b]}`, each component from 0 to 1. Studio and the CAD worker
+read, check and save both keys alike; a version 15 import, without them, reads and replays as before, and
+in a version 15 file either key is an unknown key. A wrong type or shape is refused with `CAD_SCHEMA` at the
+key (or at the colour component), a component outside 0 to 1 with `CAD_RANGE` at the component. Both keys
+are display only: they change no face, condition or mesh key, and a saved run stays current when only they
+change. Studio does not yet fill or edit them; the rest of version 16 is planned.
+
 ### Meshes per study (version 15)
 
 CAD document version 15 ([contract](cad_document_v15.md)) lets a study state its own mesh settings, so
