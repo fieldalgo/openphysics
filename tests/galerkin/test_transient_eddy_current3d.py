@@ -62,12 +62,12 @@ def at_grid(t, values):
 
 # ------------------------------------------------------------------------------------------------------ slab
 
-def _slab(nx, steps, scheme="bdf2"):
+def _slab(nx, steps, scheme="bdf2", **kw):
     mesh, h = slab_mesh(nx)
     t = np.linspace(0, 0.2 * SLAB_TAU, steps + 1)
     r = solve_transient_eddy_current_3d(mesh, time=t, electrical_conductivity=SIGMA,
                                         flux_walls=["x0", "x1", "y0", "y1"], wall_vector_potential=slab_wall(),
-                                        time_integration=scheme)
+                                        time_integration=scheme, **kw)
     return r, h
 
 
@@ -154,7 +154,7 @@ def test_g4_sphere_in_a_stepped_field(record_property):
 
 # ------------------------------------------------------------------------------------------------------ sine
 
-def _sine(per_period, periods=5, tree="bfs"):
+def _sine(per_period, periods=5, tree="bfs", **kw):
     from refsol.eddy_current_3d import sphere_fields
     a, b0 = SPHERE["a"], SPHERE["b0"]
     w = 2 / (mu_0 * SIGMA * (a / 2) ** 2)
@@ -166,12 +166,13 @@ def _sine(per_period, periods=5, tree="bfs"):
         return np.conj(sphere_fields(p, **kw).magnetic_vector_potential)
     t = np.linspace(0, periods * 2 * np.pi / w, periods * per_period + 1)
     r = solve_transient_eddy_current_3d(mesh, time=t, electrical_conductivity=sig, flux_walls=["box"], tree=tree,
-                                        wall_vector_potential=lambda p, s: (field(p) * np.exp(1j * w * s)).real)
+                                        wall_vector_potential=lambda p, s: (field(p) * np.exp(1j * w * s)).real,
+                                        **kw)
     return r, mesh, sig, field, w, t
 
 
-def _sine_errors(per_period):
-    r, mesh, sig, field, w, t = _sine(per_period)
+def _sine_errors(per_period, **kw):
+    r, mesh, sig, field, w, t = _sine(per_period, **kw)
     h = solve_eddy_current_3d(mesh, angular_frequency=w, electrical_conductivity=sig, flux_walls=["box"],
                               wall_vector_potential=field)
     inside = mesh.regions == 0
