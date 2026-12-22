@@ -89,6 +89,25 @@ d is the wall distance: the exact Euclidean distance to the union of the wall ed
 
 Other boundaries are natural: the do-nothing traction and zero ν̃ flux.
 
+**Starting on a fine mesh.** Solve a coarser mesh first and start each finer mesh from its solution. On MS1 this
+converges in 6 steps on n = 16 and 7 steps on n = 32, where the start from ν̃ = 0 needs about 2100 steps on n = 16;
+the flat-plate validation is solved the same way (M1 → M2 → M3). `conditions` holds the other arguments:
+
+```python
+import numpy as np
+
+def start_from(previous):
+    """Starting fields interpolated from the solution on the previous, coarser mesh."""
+    def field(name, shape):
+        return lambda x, y: previous.evaluate(np.column_stack([x.ravel(), y.ravel()]))[name].reshape(x.shape + shape)
+    return {"initial_velocity": field("velocity", (2,)),
+            "initial_spalart_allmaras_working_variable": field("spalart_allmaras_working_variable", ())}
+
+result = solve_rans_spalart_allmaras_2d(meshes[0], **conditions)
+for mesh in meshes[1:]:
+    result = solve_rans_spalart_allmaras_2d(mesh, **conditions, **start_from(result))
+```
+
 ## Results
 
 `RansSpalartAllmarasResult`:
@@ -126,8 +145,10 @@ Verification (fast tests):
 | V4, MS1 (Eça et al. 2007, Re = 1e6, n × 2n cells stretched to the wall y = 0, n = 8, 16, 32): L2 orders | u, v, ν̃ ≥ 2.0; errors fall | n = 16 does not converge from ν̃ = 0 (residual 0.46 after 400 steps); n = 8 converges | registered, not met |
 | V5, MS1 wall drag on n = 32 against 16 ln 2 ν/√π = 6.2571e-6 | within 1 %; its error falls | no converged n = 16 and n = 32 solutions; n = 8: 6.572e-6 | registered, not met |
 
-The discrete SA problem on MS1 has more than one solution. From the default start the solver reaches a branch with a
-large ν̃ away from the wall (n = 16: ν̃ ≈ 2.2e4 ν where the exact value is 0.12 ν). Started from the exact fields,
+From the default start, after the default 400 steps the n = 16 iterate has a large ν̃ away from the wall (ν̃ ≈ 2.2e4 ν
+where the exact value is 0.12 ν). This was first read as a second solution of the discrete problem; the study below
+shows that the state is transient: continued, the iteration reaches the physical solution after 2112 steps, and no
+second solution was found. Started from the exact fields,
 n = 16 converges in 6 steps to the solution close to the exact one (u error 3.4e-5, drag 6.06e-6); this run is a
 diagnostic, not the registered check. From ν̃ = 0 the path of the iteration also depends on rounding: on n = 8 it took
 154 to 286 steps on Linux with other BLAS kernels or a 1e-12 change of the start, and did not reach 1e-8 within 400
@@ -182,7 +203,7 @@ written only where an experiment's predicted signature appeared and the competin
 thresholds above are unchanged. Linux, one OpenBLAS thread, SkylakeX kernel only (each run once).
 
 The study's measurements reproduced the second stage first:
-- MS1 n = 8 from ν̃ = 0: 158 steps, drag 6.572e-6.
+- MS1 n = 8 from ν̃ = 0: 157 steps, drag 6.572e-6.
 - MS1 n = 16 from ν̃ = 0: residual 0.463 after 400 steps.
 - The plate, M1 → M2 → M3: c_f(0.97) 2.677e-3, 2.720e-3 and 2.795e-3 in 26, 10 and 15 steps (M3 720 s, 2.9 GB).
 - The post hoc T1 and T2 values above, digit for digit.
@@ -190,7 +211,7 @@ The study's measurements reproduced the second stage first:
 **V4, V5 (MS1): the iteration from ν̃ = 0 is slow, not trapped.**
 
 - **Continued for longer.** n = 16 from ν̃ = 0 with up to 3000 steps reaches a residual of 6.1e-12 after
-  2113 steps.
+  2112 steps.
 - **The state it reaches is the physical solution:** u error 3.40e-5 and drag 6.0587e-6, the same as the
   solution started from the exact fields.
 - **The 400-step state is transient.** The residual stays between 0.1 and 0.6 for about 1800 steps, then falls.
@@ -199,7 +220,7 @@ The study's measurements reproduced the second stage first:
   not supported. Neither registered signature (a second solution far from the exact one, or a stall above 1e-3)
   appears, so the cause is not decided beyond too few steps.
 - **Mesh sequencing.** Starting each mesh from the previous mesh's solution (n = 8 → 16 → 32), n = 16 converges
-  in 7 steps (u error 3.40e-5, drag −3.2 %) and n = 32 in 8 steps (u error 7.48e-6, drag +0.09 %).
+  in 6 steps (u error 3.40e-5, drag −3.2 %) and n = 32 in 7 steps (u error 7.48e-6, drag +0.09 %).
 - **Next action.** Mesh sequencing, with V4 and V5 judged again under a new registration. These values are
   reported only and judge nothing.
 
