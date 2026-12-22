@@ -519,6 +519,8 @@ fn main() {
             None => Ok(()),
         };
         let reply = extra.and_then(|()| read_input(&mut raw)).and_then(|()| iges::list(&raw));
+        // the translation's whole read and slot index, as --step-list keeps them (step::commit_cache)
+        step::commit_cache(started.elapsed());
         println!("{}", reply.unwrap_or_else(|e| e.reply()));
         return;
     }
