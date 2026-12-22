@@ -330,6 +330,14 @@ c_p = 1005 J/(kg K), T0 = 293.15 K. s는 전단 파수 r√(ωρ/η) 또는 h√
 - 좁은 영역과 함께 쓰는 `pml`, `solver="gmres"`(거부);
 - 모드 풀이의 좁은 영역.
 
+**고침: 큰 P1 메시의 벽 손실.** 좁은 영역을 더한 릴리스(커밋 1e1b0c5c, 2026-12-20)부터 이 수정 전까지, 사면체가
+131,072개를 넘는 P1 메시에서는 1/ρ_eff와 1/K_eff의 허수부가 사라졌습니다. 그 크기에서 쓰는 청크 조립(커밋 7a8b738f,
+2026-12-18)이 실수만 저장했고, 표시는 ComplexWarning뿐이었습니다. 그 결과 장에서 벽 손실이 빠졌습니다. 해당 크기의 P1
+메시에서 `solve_acoustic_pressure_3d(..., narrow_regions=...)`와 `narrow_ducts`가 있는 simcase 문서 종류
+`acoustics.pressure3d`가 영향을 받았고, P2 메시와 더 작은 P1 메시는 영향이 없습니다. 그런 실행의 결과는 다시 계산해야
+합니다. 7a8b738f 이후로는 그 크기의 메시에서 복소 계수로 부른 `galerkin.kernels.assemble_stiffness_3d`와
+`assemble_mass_3d`도 마찬가지였습니다.
+
 ## 과도 파동: 흡수 경계가 있는 시간 영역
 
 `solve_acoustic_transient_3d`는 같은 P1·P2 메시에서 파동 방정식 (1/(ρc²)) ∂²p/∂t² − ∇·((1/ρ)∇p) = 0을
