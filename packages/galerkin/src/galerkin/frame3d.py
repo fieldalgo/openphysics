@@ -20,6 +20,7 @@ SI units, keyword-only registry names. Text values and JAX or PyTorch values rai
 """
 from __future__ import annotations
 
+import dataclasses
 import math
 from collections.abc import Mapping
 from dataclasses import KW_ONLY, dataclass, field
@@ -244,12 +245,17 @@ def _rotation(xi, xj, member, index):
         trial = np.asarray(member.orientation, dtype=float).reshape(3)
         if not np.all(np.isfinite(trial)):
             raise ValueError(f"member {index}: orientation must be finite")
-        if np.linalg.norm(np.cross(trial, ex)) < _PARALLEL * np.linalg.norm(trial):
+        if np.linalg.norm(_cross(trial, ex)) < _PARALLEL * np.linalg.norm(trial):
             raise ValueError(f"member {index}: orientation is parallel to the member; give a vector across it")
     ey = trial - (trial @ ex) * ex
     ey /= np.linalg.norm(ey)
-    ez = np.cross(ex, ey)
-    return np.stack([ex, ey, ez]), length
+    ez = _cross(ex, ey)
+    return np.array([ex, ey, ez]), length
+
+
+def _cross(a, b):
+    """a × b of two (3,) vectors, as np.cross computes it, without its per-call overhead."""
+    return np.array([a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]])
 
 
 def member_axes(nodes, members):
@@ -387,6 +393,16 @@ class _Plane:
         m = rho_a * np.einsum("q,qa,qb->ab", w, v, v) + rho_i * np.einsum("q,qa,qb->ab", w, th, th)
         return k, m, v, dv, dth, w, xi
 
+    def load_rows(self):
+        """∫ v and ∫ θ' of the four nodal functions (5-point Gauss), cached: the consistent loads of a uniform line
+        force and of a thermal curvature."""
+        if not hasattr(self, "_load_rows"):
+            xi = (_GAUSS_X + 1.0) / 2.0
+            w = _GAUSS_W * self.L / 2.0
+            v, _, _, dth, _ = self.rows(xi)
+            self._load_rows = (w @ v, w @ dth)
+        return self._load_rows
+
     def geometric(self, n_at_gauss):
         L = self.L
         xi = (_GAUSS_X + 1.0) / 2.0
@@ -444,8 +460,8 @@ def _element_loads(p, length, planes, q_local, d_t, grad):
         # thermal curvatures: θ' target in each plane (x-y: kz = -α dT/dy; x-z with θ = -ry: θ' = -α dT/dz)
         targets = (-p.alpha * grad[0], -p.alpha * grad[1])
         for (idx, sign, plane, ei), q, c in zip(planes, (q_local[1], q_local[2]), targets):
-            _, _, v, _, dth, w, _ = plane.matrices(ei, 0.0, 0.0, 0.0)
-            fp = q * (w @ v) + ei * c * (w @ dth)
+            wv, wdth = plane.load_rows()
+            fp = q * wv + ei * c * wdth
             f[idx] += sign * fp
     return f
 
@@ -578,6 +594,7 @@ class _Model:
                     count += 1
         self.private = []
         self.maps = []
+        self.local = []
         for i, mbr in enumerate(members):
             rmat = self.frames[i]
             rows, cols, vals = [], [], []
@@ -600,20 +617,54 @@ class _Model:
                             rows.append(local)
                             cols.append(gd[gc])
                             vals.append(rmat[lc, gc])
-            self.maps.append((np.array(rows, int), np.array(cols, int), np.array(vals)))
+            rows, cols, vals = np.array(rows, int), np.array(cols, int), np.array(vals)
+            self.maps.append((rows, cols, vals))
+            ucols, where = np.unique(cols, return_inverse=True)
+            dense = np.zeros((12, len(ucols)))
+            np.add.at(dense, (rows, where), vals)
+            self.local.append((ucols, dense))                 # local u_e = dense @ u[ucols]
         self.size = count
-        self.elements = [_element(p, length, need_mass) for p, length in zip(self.props, self.lengths)]
+        cache = {}
+        self.elements = []
+        for p, length in zip(self.props, self.lengths):       # identical members share their element matrices
+            key = (dataclasses.astuple(p), length, need_mass)
+            if key not in cache:
+                cache[key] = _element(p, length, need_mass)
+            self.elements.append(cache[key])
 
     def gather(self, i):
         rows, cols, vals = self.maps[i]
         return sp.csr_matrix((vals, (rows, cols)), shape=(12, self.size))
 
+    def to_local(self, i, u):
+        """The member's local end values (12,) or (12, k) of the global vector(s) u."""
+        ucols, dense = self.local[i]
+        return dense @ u[ucols]
+
+    def add_global(self, f, i, fl):
+        """f += T_iᵀ fl, in place."""
+        ucols, dense = self.local[i]
+        np.add.at(f, ucols, dense.T @ fl)
+
+    def assemble_local(self, matrices):
+        """Σ T_iᵀ k_i T_i of local 12 x 12 matrices (one per member, or None), built once from COO triplets."""
+        rows, cols, vals = [], [], []
+        for (ucols, dense), k in zip(self.local, matrices):
+            if k is None:
+                continue
+            g = dense.T @ k @ dense
+            rows.append(np.repeat(ucols, len(ucols)))
+            cols.append(np.tile(ucols, len(ucols)))
+            vals.append(g.ravel())
+        if not rows:
+            return sp.csr_matrix((self.size, self.size))
+        out = sp.coo_matrix((np.concatenate(vals), (np.concatenate(rows), np.concatenate(cols))),
+                            shape=(self.size, self.size)).tocsr()
+        out.eliminate_zeros()        # the pattern of the nonzero couplings only, as a per-member sparse sum gives it
+        return out
+
     def assemble(self, which):
-        total = sp.csr_matrix((self.size, self.size))
-        for i in range(len(self.members)):
-            t = self.gather(i)
-            total = total + t.T @ sp.csr_matrix(self.elements[i][which]) @ t
-        return total.tocsr()
+        return self.assemble_local([e[which] for e in self.elements])
 
 
 def _node_vectors(mapping, n, name, width=3):
@@ -838,7 +889,7 @@ class _Loads:
         for i in range(len(model.members)):
             fl = self.member_vector(model, i)
             if np.any(fl):
-                f += model.gather(i).T @ fl
+                model.add_global(f, i, fl)
         return f
 
 
@@ -933,7 +984,9 @@ def _factor(kff, free_index, model):
         if (np.abs(np.diag(c[0])) ** 2).min() <= _SINGULAR:
             _mechanism(ks, free_index, model)
         return (lambda b: s * la.cho_solve(c, s * b, check_finite=False)), s, ks
-    lu = sp.linalg.splu(ks.tocsc())
+    # K_s is symmetric positive definite: a symmetric minimum-degree ordering, no pivoting off the diagonal
+    lu = sp.linalg.splu(ks.tocsc(), permc_spec="MMD_AT_PLUS_A", diag_pivot_thresh=0.0,
+                        options={"SymmetricMode": True})
     d = np.abs(lu.U.diagonal())
     if d.min() <= _SINGULAR * d.max():
         _mechanism(ks, free_index, model)
@@ -1086,7 +1139,7 @@ def _end_forces(model, u, loads):
     """Local end forces (12,) of every member: k u_e - f_e (forces the nodes apply to the member)."""
     out = []
     for i in range(len(model.members)):
-        ue = model.gather(i) @ u
+        ue = model.to_local(i, u)
         out.append(model.elements[i][0] @ ue - loads.member_vector(model, i))
     return out
 
@@ -1149,16 +1202,18 @@ def _station_fields(model, u, loads, polys, position, ends):
     for i in range(m_count):
         p, length, c = model.props[i], model.lengths[i], polys[i]
         s = position[i]
-        ue = model.gather(i) @ u
+        ue = model.to_local(i, u)
         alpha_dt = p.alpha * loads.d_t[i]
         if loads.has_extra[i]:
             one, two = _piecewise_integrals(ends[i], loads, model, i, s)
 
             def integrals(row, _one=one, _two=two):
                 return _one[row], _two[row]
-        else:
-            def integrals(row, _c=c, _s=s):
-                return _integrals(_c[row], _s)
+        else:                                    # all six rows at once: the same arithmetic as _integrals per row
+            one, two = _integrals(c.T[:, :, None], s[None, :])
+
+            def integrals(row, _one=one, _two=two):
+                return _one[row], _two[row]
         n1, _ = integrals(0)
         local_u = np.zeros((stations, 3))
         local_r = np.zeros((stations, 3))
@@ -1338,16 +1393,15 @@ def solve_frame_3d(nodes, members, *, held=None, prescribed=None, force=None, mo
 
 def _torsion_fraction(model, vectors, k):
     out = np.zeros(vectors.shape[1])
+    total = np.einsum("ij,ij->j", vectors, k @ vectors)
+    tors = np.zeros(vectors.shape[1])
+    for i, p in enumerate(model.props):
+        if p.beam:
+            ue = model.to_local(i, vectors)
+            d = ue[3] - ue[9]
+            tors += p.gj / model.lengths[i] * d * d
     for col in range(vectors.shape[1]):
-        phi = vectors[:, col]
-        total = float(phi @ (k @ phi))
-        tors = 0.0
-        for i, p in enumerate(model.props):
-            if p.beam:
-                ue = model.gather(i) @ phi
-                d = ue[3] - ue[9]
-                tors += p.gj / model.lengths[i] * d * d
-        out[col] = tors / total if total > 0 else 0.0
+        out[col] = tors[col] / total[col] if total[col] > 0 else 0.0
     return out
 
 
@@ -1416,7 +1470,7 @@ def _scale(model, disp, rot, full):
 
 
 def _geometric(model, ends, loads, torsional_buckling=True):
-    total = sp.csr_matrix((model.size, model.size))
+    local = []
     xi = (_GAUSS_X + 1.0) / 2.0
     w01 = _GAUSS_W / 2.0
     bar = np.array([[1.0, -1.0], [-1.0, 1.0]])
@@ -1443,9 +1497,8 @@ def _geometric(model, ends, loads, torsional_buckling=True):
         else:
             for c in (1, 2):
                 kg[np.ix_([c, c + 6], [c, c + 6])] += n_int / length ** 2 * bar
-        t = model.gather(i)
-        total = total + t.T @ sp.csr_matrix(kg) @ t
-    return total.tocsr()
+        local.append(kg)
+    return model.assemble_local(local)
 
 
 def solve_frame_buckling_3d(nodes, members, *, held=None, prescribed=None, force=None, moment=None,

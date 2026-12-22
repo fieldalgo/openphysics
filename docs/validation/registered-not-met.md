@@ -707,6 +707,14 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "The difference is exactly the shear term E/(4κG)(h/L)², which a correct Timoshenko element keeps"
   - **Next action:** not documented
   - **Impact:** 3D frames: beams and truss bars: not established: "cantilever, L/h = 1000, against Euler–Bernoulli"
+- **Item** ([Validation](../packages/galerkin/frame3d.md#validation)): check: E1; case: the faster assembly (one COO build, shared element matrices, a symmetric ordering of the sparse factorization) against the earlier engine on nine frames, per family; result: ≤ 1e-12 on eight of them; the 9 × 9 × 6 space grid's mode shapes **registered, not met**: 2.6e-12 (gate 1e-12), its frequencies 1.1e-13. The stiffness matrices differ by 1.3e-16 and the eigenvectors of close modes amplify that (post hoc: the earlier engine moved by 1.8e-13 with its members reordered)
+  - **Cause:** "The stiffness matrices differ by 1.3e-16 and the eigenvectors of close modes amplify that"
+  - **Next action:** not documented
+  - **Impact:** 3D frames: beams and truss bars: not established: "the 9 × 9 × 6 space grid's mode shapes"
+- **Item** ([Validation](../packages/galerkin/frame3d.md#validation)): check: E2; case: time of a 16 × 16-bay, 10-storey space grid of 8,330 members with line loads on its beams, one thread (before the faster assembly: static 30.2 s, six modes 31.9 s); result: static **registered, not met**: median 5.1 s over eight runs, 4.1 to 6.0 s (gate 5 s); six modes median 9.1 s, 8.1 to 10.9 s (gate 10 s). The sparse factorization is about half of the static time
+  - **Cause:** "The sparse factorization is about half of the static time"
+  - **Next action:** not documented
+  - **Impact:** 3D frames: beams and truss bars: not established: "time of a 16 × 16-bay, 10-storey space grid of 8,330 members"
 
 ### [fsi.md](../packages/galerkin/fsi.md)
 
