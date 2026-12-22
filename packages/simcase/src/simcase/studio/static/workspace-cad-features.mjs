@@ -430,10 +430,12 @@ export function addImport(doc,{name,text,solids}){
   next={...next,files:[...next.files,{id:file,name,sha256,bytes,text}]};
  }
  const ids=[],bodies=[],commands=[];
- for(const {item,occurrence} of solids){
+ for(const {item,occurrence,name:label,appearance} of solids){
   const made=allocateIds(next,['import','body']);next=made.doc;
   const [id,body]=made.ids;ids.push(id);bodies.push(body);
-  commands.push({op:'import',id,file,body,item,occurrence:structuredClone(occurrence)});
+  // version 16 section 4.1: the display name and colour the reader gives, in a version 16 document only
+  const shown=doc.version>=16?importShown({name:label,color:appearance?.color}):{};
+  commands.push({op:'import',id,file,body,item,occurrence:structuredClone(occurrence),...shown});
  }
  return {doc:checked(doc,{...next,commands:[...next.commands,...commands]}),file,ids,bodies};
 }
@@ -477,18 +479,61 @@ export function replaceCadFile(doc,file,{name,text,listed=null}={}){
   if(refused)throw new CadDocumentError('CAD_IMPORT',`/commands/${doc.commands.indexOf(imports.find(c=>c.id===refused.import))}`,
    refused.reason==='item'?'The new file has no solid at an import\'s number: it numbers its solids differently.'
     :'Another solid is at an import\'s number in the new file: it numbers its solids differently.',refused);
-  if(remaps.length){
-   // a remap rewrites the import's item and occurrence in this same history entry
-   const by=new Map(remaps.map(r=>[r.import,r]));
-   const commands=doc.commands.map(c=>by.has(c.id)?{...c,item:by.get(c.id).to,occurrence:[...by.get(c.id).occurrence]}:c);
-   const moved=cadRemapEffects({...doc,commands},doc.commands.filter(c=>by.has(c.id)).map(c=>({id:c.id,body:c.body})));
+  // a remap rewrites the import's item and occurrence in this same history entry
+  const by=new Map(remaps.map(r=>[r.import,r]));
+  let commands=doc.commands.map(c=>by.has(c.id)?{...c,item:by.get(c.id).to,occurrence:[...by.get(c.id).occurrence]}:c);
+  // version 16 section 4.3: names and colours are kept, missing ones filled from the new file, differences named
+  const shown=doc.version>=16?keepShown(commands,listed.after.solids,new Set(imports.map(c=>c.id))):{commands,filled:[],differs:[]};
+  commands=shown.commands;
+  if(remaps.length||shown.filled.length||shown.differs.length){
+   const moved=remaps.length?cadRemapEffects({...doc,commands},doc.commands.filter(c=>by.has(c.id)).map(c=>({id:c.id,body:c.body}))):{...doc,commands};
    const files=[...doc.files];files[at]={id:f.id,name,sha256,bytes,text};
    return markCadOperationNotice(validateCadDocument({...moved,files}),
-    {...(cadOperationNotice(doc)??{}),remapped:remaps.map(r=>({import:r.import,from:r.from,to:r.to}))});
+    {...(cadOperationNotice(doc)??{}),...(remaps.length?{remapped:remaps.map(r=>({import:r.import,from:r.from,to:r.to}))}:{}),
+     ...(shown.filled.length?{filled:shown.filled}:{}),...(shown.differs.length?{appearance:shown.differs}:{})});
   }
  }
  const files=[...doc.files];files[at]={id:f.id,name,sha256,bytes,text};
  return validateCadDocument({...doc,files});
+}
+
+/** The section 4.1 keys {name?, appearance?} of an import from a reader's name and colour, each only when valid
+ * (a name of 1 to 80 characters, not only spaces; a colour of three values in [0, 1]). */
+function importShown({name,color}){
+ const out={};
+ if(typeof name==='string'&&[...name].length<=80&&name.trim())out.name=name;
+ if(Array.isArray(color)&&color.length===3&&color.every(x=>Number.isFinite(x)&&x>=0&&x<=1))out.appearance={color:[...color]};
+ return out;
+}
+/** The name and colour a listed solid gives its import (version 16 section 4.1): its label, else its part's name, cut to
+ * 80 characters at a character boundary, and its colour. */
+function listedShown(s){
+ let name=null;
+ for(const n of [s?.name,Array.isArray(s?.names)?s.names.at(-1):null]){const cut=[...String(n??'')].slice(0,80).join('');if(cut.trim()){name=cut;break;}}
+ return importShown({name,color:s?.color});
+}
+const sameColor=(a,b)=>a.length===b.length&&a.every((x,i)=>Math.abs(x-b[i])<=1e-6);
+/**
+ * Version 16 section 4.3: after a replacement, each import keeps its name and appearance; a key the import lacks
+ * (an import made before version 16) is filled from the new file's solid, and a key that differs from the new
+ * file's is kept and named. Returns {commands, filled: [{import, keys}], differs: [{import, name?: {kept, file},
+ * color?: {kept, file}}]}.
+ */
+function keepShown(commands,after,ids){
+ const filled=[],differs=[];
+ const out=commands.map(c=>{
+  if(c.op!=='import'||!ids.has(c.id))return c;
+  const fileShown=listedShown(solidAt(after,c.item,c.occurrence));
+  const add={},keys=[],diff={};
+  if(fileShown.name!==undefined){if(c.name===undefined){add.name=fileShown.name;keys.push('name');}else if(c.name!==fileShown.name)diff.name={kept:c.name,file:fileShown.name};}
+  const color=fileShown.appearance?.color;
+  if(color){const kept=c.appearance?.color;
+   if(!kept){add.appearance={color};keys.push('appearance');}else if(!sameColor(kept,color))diff.color={kept:[...kept],file:color};}
+  if(keys.length)filled.push({import:c.id,keys});
+  if(Object.keys(diff).length)differs.push({import:c.id,...diff});
+  return keys.length?{...c,...add}:c;
+ });
+ return {commands:out,filled,differs};
 }
 
 /** The acceptance tolerances for files from other CAD systems (cad_part_acceptance.md, Tolerances):
