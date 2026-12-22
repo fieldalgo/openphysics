@@ -23,7 +23,7 @@ test('the unknowns at each order: three per node, the edges from Euler\'s relati
 
 test('a study at second order says what it costs on the current mesh, or that the mesh gives the count; nothing at first order',()=>{
  const doc={conditions:[]},study={id:'study1',kind:'structural',element_order:2};
- assert.deepEqual(O.orderNotes(doc,{...study,element_order:undefined},null,{nodes:10,tetrahedra:20}),[]);
+ assert.deepEqual(O.orderNotes(doc,{...study,element_order:undefined},null,{nodes:10,tetrahedra:20}).map(n=>n.key),['bending']);
  const [cost]=O.orderNotes(doc,study,null,{nodes:3831,tetrahedra:16891});
  assert.equal(cost.key,'cost');
  assert.match(cost.en,/^At second order each tetrahedron gains a node at the middle of each edge: on the current mesh about 73,659 unknowns instead of 11,493\. The direct solver's time and memory grow much faster than the count: a solve of about 70,000 second-order unknowns took 283 s and 4\.8 GB\. Above 76,000 unknowns only the iterative solver runs, and it can fail to converge\.$/);
