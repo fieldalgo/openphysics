@@ -1,0 +1,468 @@
+{
+ "about": "Worker --step-list replies (protocol 8) of files in tests/simcase/data/cad_step, from a worker built with tools/studio_cad/build.py on the pinned SolidCraft v0.55.0 (kernel_commit in each reply); for the stage 8 import diagnostics prototype.",
+ "replies": {
+  "box_mm": {
+   "kernel_commit": "021f71592a29056834e713a49926b41980b15825",
+   "ok": true,
+   "protocol": 8,
+   "schema": "AUTOMOTIVE_DESIGN { 1 0 10303 214 1 1 1 1 }",
+   "solids": [
+    {
+     "closed": true,
+     "faces": 6,
+     "file_faces": 6,
+     "item": 168,
+     "measure": {
+      "area": 700.0,
+      "bbox": {
+       "max": [
+        20.0,
+        10.0,
+        5.0
+       ],
+       "min": [
+        0.0,
+        0.0,
+        0.0
+       ]
+      },
+      "centroid": [
+       10.0,
+       5.0,
+       2.5
+      ],
+      "edges": 12,
+      "faces": 6,
+      "measured_by": "smlib",
+      "merged": {
+       "edges": 12,
+       "face_types": {
+        "plane": 6
+       },
+       "faces": 6,
+       "vertices": 8
+      },
+      "shells": 1,
+      "vertices": 8,
+      "volume": 1000.0
+     },
+     "name": "box",
+     "names": [
+      "part"
+     ],
+     "occurrence": [
+      0
+     ],
+     "validation": null
+    }
+   ],
+   "system": "",
+   "warnings": []
+  },
+  "assembly_pair": {
+   "kernel_commit": "021f71592a29056834e713a49926b41980b15825",
+   "ok": true,
+   "protocol": 8,
+   "schema": "AUTOMOTIVE_DESIGN { 1 0 10303 214 1 1 1 1 }",
+   "solids": [
+    {
+     "closed": true,
+     "faces": 6,
+     "file_faces": 6,
+     "item": 168,
+     "measure": {
+      "area": 700.0,
+      "bbox": {
+       "max": [
+        50.0,
+        10.0,
+        5.0
+       ],
+       "min": [
+        30.0,
+        0.0,
+        0.0
+       ]
+      },
+      "centroid": [
+       40.0,
+       5.0,
+       2.5
+      ],
+      "edges": 12,
+      "faces": 6,
+      "measured_by": "smlib",
+      "merged": {
+       "edges": 12,
+       "face_types": {
+        "plane": 6
+       },
+       "faces": 6,
+       "vertices": 8
+      },
+      "shells": 1,
+      "vertices": 8,
+      "volume": 1000.0
+     },
+     "name": "box",
+     "names": [
+      "pair",
+      "box"
+     ],
+     "occurrence": [
+      0,
+      0
+     ],
+     "validation": null
+    },
+    {
+     "closed": true,
+     "faces": 6,
+     "file_faces": 6,
+     "item": 168,
+     "measure": {
+      "area": 700.0,
+      "bbox": {
+       "max": [
+        0.0,
+        70.0,
+        15.0
+       ],
+       "min": [
+        -10.0,
+        50.0,
+        10.0
+       ]
+      },
+      "centroid": [
+       -5.0,
+       60.0,
+       12.5
+      ],
+      "edges": 12,
+      "faces": 6,
+      "measured_by": "smlib",
+      "merged": {
+       "edges": 12,
+       "face_types": {
+        "plane": 6
+       },
+       "faces": 6,
+       "vertices": 8
+      },
+      "shells": 1,
+      "vertices": 8,
+      "volume": 1000.0
+     },
+     "name": "box",
+     "names": [
+      "pair",
+      "box"
+     ],
+     "occurrence": [
+      0,
+      1
+     ],
+     "validation": null
+    }
+   ],
+   "system": "",
+   "warnings": []
+  },
+  "box_vertex_off": {
+   "kernel_commit": "021f71592a29056834e713a49926b41980b15825",
+   "ok": true,
+   "protocol": 8,
+   "schema": "AUTOMOTIVE_DESIGN { 1 0 10303 214 1 1 1 1 }",
+   "solids": [
+    {
+     "closed": true,
+     "faces": 6,
+     "file_faces": 6,
+     "item": 164,
+     "measure": {
+      "area": 700.0037500000001,
+      "bbox": {
+       "max": [
+        20.0005,
+        10.0,
+        5.0
+       ],
+       "min": [
+        0.0,
+        0.0,
+        0.0
+       ]
+      },
+      "centroid": [
+       10.0,
+       5.0,
+       2.5
+      ],
+      "edges": 12,
+      "faces": 6,
+      "measured_by": "smlib",
+      "merged": {
+       "edges": 12,
+       "face_types": {
+        "plane": 6
+       },
+       "faces": 6,
+       "vertices": 8
+      },
+      "shells": 1,
+      "vertices": 8,
+      "volume": 1000.0
+     },
+     "name": "box",
+     "names": [
+      "box"
+     ],
+     "occurrence": [
+      0
+     ],
+     "validation": null
+    }
+   ],
+   "system": "",
+   "warnings": [
+    "solid 'box': needs repair before it can be modelled: SMLib's check fails it: 3 failed tests: SmBrep::Test #61 Valid: Bad Edge fails pE->ValidateGeometry(FALSE) check (×2); SmBrep::Test #82 Tolerance: Vertex tolerance is too wide to excuse by clearance"
+   ]
+  },
+  "box_missing_face": {
+   "kernel_commit": "021f71592a29056834e713a49926b41980b15825",
+   "ok": true,
+   "protocol": 8,
+   "schema": "AUTOMOTIVE_DESIGN { 1 0 10303 214 1 1 1 1 }",
+   "solids": [
+    {
+     "closed": false,
+     "faces": 5,
+     "file_faces": 5,
+     "item": 156,
+     "measure": {
+      "area": 500.0,
+      "bbox": {
+       "max": [
+        20.0,
+        10.0,
+        5.0
+       ],
+       "min": [
+        0.0,
+        0.0,
+        0.0
+       ]
+      },
+      "centroid": [
+       10.0,
+       5.0,
+       1.4999999999999998
+      ],
+      "edges": 12,
+      "faces": 5,
+      "measured_by": "smlib",
+      "merged": {
+       "edges": 12,
+       "face_types": {
+        "plane": 5
+       },
+       "faces": 5,
+       "vertices": 8
+      },
+      "shells": 1,
+      "vertices": 8,
+      "volume": 0.0
+     },
+     "name": "box",
+     "names": [
+      "box"
+     ],
+     "occurrence": [
+      0
+     ],
+     "validation": null
+    }
+   ],
+   "system": "",
+   "warnings": [
+    "solid 'box': imported as surfaces: the outer shell is not closed"
+   ]
+  },
+  "grooved_two_bands": {
+   "kernel_commit": "021f71592a29056834e713a49926b41980b15825",
+   "ok": true,
+   "protocol": 8,
+   "schema": "AUTOMOTIVE_DESIGN { 1 0 10303 214 1 1 1 1 }",
+   "solids": [
+    {
+     "closed": true,
+     "faces": 7,
+     "file_faces": 7,
+     "item": 140,
+     "measure": {
+      "area": 546.637121724624,
+      "bbox": {
+       "max": [
+        5.0,
+        5.000000000000001,
+        10.000000000000002
+       ],
+       "min": [
+        -5.0,
+        -5.0,
+        0.0
+       ]
+      },
+      "centroid": [
+       -2.5449842900230062e-16,
+       5.205778354616229e-17,
+       5.000000000000001
+      ],
+      "edges": 9,
+      "faces": 7,
+      "measured_by": "smlib",
+      "merged": {
+       "edges": 9,
+       "face_types": {
+        "cylinder": 3,
+        "plane": 4
+       },
+       "faces": 7,
+       "vertices": 6
+      },
+      "shells": 1,
+      "vertices": 6,
+      "volume": 684.8671984825748
+     },
+     "name": "grooved",
+     "names": [
+      "grooved"
+     ],
+     "occurrence": [
+      0
+     ],
+     "validation": null
+    }
+   ],
+   "system": "",
+   "warnings": [
+    "solid 'grooved': 1 faces on a periodic surface with several bands split into one face per band",
+    "solid 'grooved': 3 seam edges added to faces that wind around their surface"
+   ]
+  },
+  "nist_ctc_05_asme1_rd": {
+   "kernel_commit": "021f71592a29056834e713a49926b41980b15825",
+   "ok": true,
+   "protocol": 8,
+   "schema": "AP203_CONFIGURATION_CONTROLLED_3D_DESIGN_OF_MECHANICAL_PARTS_AND_ASSEMBLIES_MIM_LF { 1 0 10303 403 2 1 2 }",
+   "solids": [
+    {
+     "closed": false,
+     "faces": 1,
+     "file_faces": 1,
+     "item": 6535,
+     "measure": {
+      "area": 1612.8999999999999,
+      "bbox": {
+       "max": [
+        263.525,
+        25.4,
+        45.72
+       ],
+       "min": [
+        263.525,
+        -25.4,
+        13.97
+       ]
+      },
+      "centroid": [
+       263.525,
+       0.0,
+       29.845
+      ],
+      "edges": 4,
+      "faces": 1,
+      "measured_by": "smlib",
+      "merged": {
+       "edges": 1,
+       "face_types": {
+        "plane": 1
+       },
+       "faces": 1,
+       "vertices": 1
+      },
+      "shells": 1,
+      "vertices": 4,
+      "volume": 0.0
+     },
+     "name": "NIST_CTC_05_ASME1_RD",
+     "names": [
+      "NIST_CTC_05_ASME1_RD"
+     ],
+     "occurrence": [
+      0
+     ],
+     "validation": null
+    },
+    {
+     "closed": true,
+     "faces": 208,
+     "file_faces": 208,
+     "item": 6534,
+     "measure": {
+      "area": 861242.9139019653,
+      "bbox": {
+       "max": [
+        263.5250000000028,
+        279.4,
+        482.60000000004186
+       ],
+       "min": [
+        -263.5250000000029,
+        -279.4,
+        0.0
+       ]
+      },
+      "centroid": [
+       -0.004456220183446717,
+       -1.0106201498368361,
+       99.72358225142781
+      ],
+      "edges": 510,
+      "faces": 208,
+      "measured_by": "smlib",
+      "merged": {
+       "edges": 355,
+       "face_types": {
+        "cone": 13,
+        "cylinder": 67,
+        "other": 15,
+        "plane": 62,
+        "sphere": 4
+       },
+       "faces": 161,
+       "vertices": 258
+      },
+      "shells": 1,
+      "vertices": 329,
+      "volume": 12694908.879106976
+     },
+     "name": "NIST_CTC_05_ASME1_RD",
+     "names": [
+      "NIST_CTC_05_ASME1_RD"
+     ],
+     "occurrence": [
+      0
+     ],
+     "validation": null
+    }
+   ],
+   "system": "",
+   "warnings": [
+    "part 'NIST_CTC_05_ASME1_RD': the file states its surface area as 862855.816539 mm²; it imported as 861242.913902 mm² (0.187% off)",
+    "solid #6535: imported as an open body (the shell is not closed)"
+   ]
+  }
+ }
+}
