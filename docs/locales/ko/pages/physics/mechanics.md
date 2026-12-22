@@ -94,6 +94,7 @@
 - [처방 온도장 기계단계의 독립 수용 검증](../packages/galerkin/prescribed_temperature_thermoelasticity_independent_validation.md)
 - [처방 온도 열탄성 traction 독립 수용](../packages/galerkin/thermoelastic_traction_independent_validation.md)
 - [정상 열전도 → 기계 workflow 독립 수용](../packages/galerkin/thermal_mechanical_independent_validation.md)
+- [검증 문제 모음: 직접 돌려 보는 공개 문제, 분야별](../packages/galerkin/verification_collection.md)
 - [공개 기준값 벤치마크: 바이메탈 띠, NAFEMS T4·LE1·LE10, Schäfer–Turek 2D-1, 측정 휨](../packages/galerkin/public_benchmarks.md)
 
 
