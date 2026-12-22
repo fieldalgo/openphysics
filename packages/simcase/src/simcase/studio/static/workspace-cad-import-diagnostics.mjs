@@ -45,15 +45,34 @@ const PATTERNS=[
    ko:`파일이 밝힌 ${area?'넓이':'부피'}는 ${fmt(num(m[3]))} ${m[4]}이고, 읽은 솔리드는 ${fmt(num(m[5]))} ${m[4]}입니다(${m[6]} % 차이).`};}},
 ];
 
+// the coded kinds worded here (the kernel report's kinds; cad_document_v16, to be confirmed by the contract)
+const OPEN={kind:'open_shell',severity:'blocks',en:'The shell does not close, so the solid has no inside and cannot become a body.',
+ ko:'셸이 닫히지 않아 안쪽이 없으므로 바디가 될 수 없습니다.'};
+const CODED={
+ open_body:()=>({...OPEN}),
+ imported_as_surfaces:()=>({...OPEN}),
+ needs_repair:()=>({kind:'needs_repair',severity:'repair',
+  en:"The kernel's check fails this solid; the import snaps vertices and repairs gaps up to 0.001 mm, and is refused if the solid is still invalid.",
+  ko:'커널 검사가 이 솔리드를 통과시키지 않습니다. 가져올 때 꼭짓점을 맞추고 0.001 mm까지의 틈을 고치며, 그래도 유효하지 않으면 거절됩니다.'}),
+ face_left_out:v=>Number.isFinite(v.faces)?{kind:'face_left_out',severity:'check',values:{faces:v.faces},
+  en:`${v.faces} face${v.faces===1?'':'s'} of the file could not be read and ${v.faces===1?'was':'were'} left out.`,
+  ko:`파일의 면 ${v.faces}개를 읽지 못해 뺐습니다.`}:null,
+};
+
 /** One reader warning as {solid: {name}|{item}|null, part: name|null, note}; an unknown text gives a
  * note of kind `reader` that keeps the text (in English, translate=no in the page). */
 export function warningNote(text){
- // placeholder for the stage 8 contract: a coded warning {code, solid?, part?, message?}; its words come
- // with the codes, until then its message is shown as the reader's text
+ // a coded warning, in the shape the worker track plans for the stage 8 contract: {code (the kernel
+ // report's kind), item, part, paths, values: {faces, times}, message (the kernel's detail)}; an older
+ // {solid} names the solid by item or name. The kinds whose meaning is fixed are worded here; the others
+ // (and every figure that is only in the detail, such as a stated area) keep the reader's text.
  if(text&&typeof text==='object'){
-  const solid=text.solid===undefined?null:typeof text.solid==='number'?{item:text.solid}:{name:String(text.solid)};
+  const by=text.item??text.solid;
+  const solid=by===undefined||by===null?null:typeof by==='number'?{item:by}:{name:String(by)};
   const message=String(text.message??text.code??'');
-  return {solid,part:text.part??null,note:{kind:'reader',code:text.code??null,severity:'info',text:message,en:message,ko:message,verbatim:true}};
+  const worded=CODED[text.code]?.(text.values??{});
+  const note=worded?{...worded,code:text.code,text:message}:{kind:'reader',code:text.code??null,severity:text.code==='file'?'check':'info',text:message,en:message,ko:message,verbatim:true};
+  return {solid,part:solid?null:text.part??null,note};
  }
  for(const p of PATTERNS){
   const m=p.re.exec(text);
@@ -101,8 +120,8 @@ export function diagnoseReply(reply){
      note.ko+=` 차이는 열린 면 ${ids}의 넓이(${fmt(sheetArea)} mm²)로, 파일은 이를 세고 바디에서는 빠집니다.`;
     }
    }
+   // listed once under its part, not on each of its solids
    (parts[w.part]??=[]).push(note);
-   for(const r of holders)r.notes.push(note);
    continue;
   }
   const row=w.solid&&rows.find(r=>w.solid.name!==undefined?r.name===w.solid.name:r.item===w.solid.item);
