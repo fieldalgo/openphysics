@@ -704,3 +704,5 @@ svg.m3-triad{position:absolute;left:8px;bottom:8px;width:56px;height:56px;max-wi
 .p2d-warnings li{margin:3px 0;overflow-wrap:anywhere}
 .p2d-tree li.p2d-warned{box-shadow:inset 3px 0 0 #c98a00}
 .p2d-warn-mark{color:#a86a00}
+.p2d-time{display:inline-flex;align-items:center;gap:6px;min-width:0}
+.p2d-time input[type=range]{width:min(240px,50vw)}
