@@ -219,11 +219,126 @@ pub fn prepare(text: &str) -> Result<Prepared, Error> {
         line.replace_range(32..40, &format!("{form:>8}"));
         notes.push(format!("IGES DE {}: conic arc of form 0 read as form {form}", e.seq));
     }
+    profiles(&mut cards, p_start, &des, delim, rdelim, &mut notes);
     let fixed: String = cards.iter().map(|l| format!("{l}\n")).collect();
     let (step_text, mut warnings) = kernel::iges_to_step(&fixed).map_err(|e| refused("read", e.clone(), json!({"message": e})))?;
     warnings.extend(notes);
     let solids = names(&cards, p_start, &des, delim, rdelim, &step_text, &warnings);
     Ok(Prepared { step: step_text, warnings, solids, unit })
+}
+
+/// The 3 x 4 matrix (rows of R and T) of entity `seq`'s own transform, its 124 chain composed;
+/// the identity when it has none.
+fn own_matrix(cards: &[String], p_start: usize, by_seq: &HashMap<usize, &Entry>, seq: usize, delim: char, rdelim: char) -> [[f64; 4]; 3] {
+    let mut m = [[1.0, 0.0, 0.0, 0.0], [0.0, 1.0, 0.0, 0.0], [0.0, 0.0, 1.0, 0.0]];
+    let mut next = by_seq.get(&seq).map(|e| e.xform).unwrap_or(0);
+    for _ in 0..64 {
+        let Some(t) = usize::try_from(next).ok().filter(|t| *t > 0).and_then(|t| by_seq.get(&t)).filter(|t| t.typ == 124) else { break };
+        let p = parameters(cards, p_start, t, delim, rdelim);
+        let a = |k: usize| p.get(1 + k).and_then(|s| real(s)).unwrap_or(0.0);
+        let outer = [[a(0), a(1), a(2), a(3)], [a(4), a(5), a(6), a(7)], [a(8), a(9), a(10), a(11)]];
+        // the chain applies the inner matrix first: m = outer * m
+        let mut out = [[0.0; 4]; 3];
+        for i in 0..3 {
+            for j in 0..4 {
+                out[i][j] = (0..3).map(|k| outer[i][k] * m[k][j]).sum::<f64>() + if j == 3 { outer[i][3] } else { 0.0 };
+            }
+        }
+        m = out;
+        next = t.xform;
+    }
+    m
+}
+
+fn apply(m: &[[f64; 4]; 3], p: [f64; 3]) -> [f64; 3] {
+    [0, 1, 2].map(|i| m[i][0] * p[0] + m[i][1] * p[1] + m[i][2] * p[2] + m[i][3])
+}
+
+/// The kernel restates a surface of revolution (120) whose profile is a line (110) as a STEP
+/// surface of revolution of an unbounded line, and the reader then finds no pole where the profile
+/// meets the axis: a face with one bound there (a cone's side up to its apex) is refused ("a face
+/// around an open surface of revolution with one bound"). Such a line, with an end on the axis
+/// (within 1e-9 of the distance, as the reader's pole), is restated here as the same segment written
+/// as a B-spline of degree 1 (126, knots 0 0 1 1, its two end points), whose ends the reader keeps:
+/// its directory entry takes the new type and parameter lines, appended to the Parameter section,
+/// so every entity that names it sees the same segment.
+fn profiles(cards: &mut Vec<String>, p_start: usize, des: &[Entry], delim: char, rdelim: char, notes: &mut Vec<String>) {
+    let by_seq: HashMap<usize, &Entry> = des.iter().map(|e| (e.seq, e)).collect();
+    let mut lines: Vec<(usize, Vec<String>)> = Vec::new();
+    for e in des.iter().filter(|e| e.typ == 120) {
+        let p = parameters(cards, p_start, e, delim, rdelim);
+        let entry = |k: usize| p.get(k).and_then(|s| s.parse::<usize>().ok()).and_then(|s| by_seq.get(&s).copied());
+        let (Some(axis), Some(line)) = (entry(1), entry(2)) else { continue };
+        if axis.typ != 110 || line.typ != 110 || lines.iter().any(|(s, _)| *s == line.seq) {
+            continue;
+        }
+        let ends = |e: &Entry| -> Option<([f64; 3], [f64; 3], Vec<String>)> {
+            let q = parameters(cards, p_start, e, delim, rdelim);
+            let v: Vec<f64> = (1..7).map(|k| q.get(k).and_then(|s| real(s))).collect::<Option<_>>()?;
+            let m = own_matrix(cards, p_start, &by_seq, e.seq, delim, rdelim);
+            Some((apply(&m, [v[0], v[1], v[2]]), apply(&m, [v[3], v[4], v[5]]), q[1..7].to_vec()))
+        };
+        let (Some((o, b, _)), Some((g0, g1, text))) = (ends(axis), ends(line)) else { continue };
+        let d = [b[0] - o[0], b[1] - o[1], b[2] - o[2]];
+        let dn = (d[0] * d[0] + d[1] * d[1] + d[2] * d[2]).sqrt();
+        if !(dn > 0.0) {
+            continue;
+        }
+        let on_axis = |q: [f64; 3]| {
+            let w = [q[0] - o[0], q[1] - o[1], q[2] - o[2]];
+            let t = (w[0] * d[0] + w[1] * d[1] + w[2] * d[2]) / (dn * dn);
+            let off = [w[0] - t * d[0], w[1] - t * d[1], w[2] - t * d[2]];
+            let len = (w[0] * w[0] + w[1] * w[1] + w[2] * w[2]).sqrt();
+            (off[0] * off[0] + off[1] * off[1] + off[2] * off[2]).sqrt() <= 1e-9 * (1.0 + len)
+        };
+        if on_axis(g0) || on_axis(g1) {
+            notes.push(format!("IGES DE {}: the line profile of the surface of revolution DE {} read as a B-spline of degree 1 (an end on the axis)", line.seq, e.seq));
+            lines.push((line.seq, text));
+        }
+    }
+    if lines.is_empty() {
+        return;
+    }
+    let last_p = cards.iter().rposition(|l| l.as_bytes().get(72) == Some(&b'P')).unwrap_or(cards.len().saturating_sub(1));
+    let zeros = cards.get(last_p).and_then(|l| l.get(73..74)) == Some("0");
+    let mut count = cards.iter().filter(|l| l.as_bytes().get(72) == Some(&b'P')).count();
+    let mut added = Vec::new();
+    for (seq, text) in lines {
+        let Some(e) = by_seq.get(&seq) else { continue };
+        // K = 1, degree 1, planar, open, polynomial, not periodic; knots, weights, the two ends,
+        // parameters 0 to 1, a zero normal.
+        let mut tokens: Vec<String> = ["126", "1", "1", "1", "0", "1", "0", "0.", "0.", "1.", "1.", "1.", "1."].map(String::from).to_vec();
+        tokens.extend(text);
+        tokens.extend(["0.", "1.", "0.", "0.", "0."].map(String::from));
+        let mut records = vec![String::new()];
+        let n = tokens.len();
+        for (k, t) in tokens.into_iter().enumerate() {
+            let piece = format!("{t}{}", if k + 1 == n { rdelim } else { delim });
+            if records.last().is_some_and(|r| r.len() + piece.len() > 64) {
+                records.push(String::new());
+            }
+            if let Some(r) = records.last_mut() {
+                r.push_str(&piece);
+            }
+        }
+        let first = count + 1;
+        for r in &records {
+            count += 1;
+            added.push(if zeros { format!("{r:<64}{seq:>8}P{count:0>7}") } else { format!("{r:<64}{seq:>8}P{count:>7}") });
+        }
+        // Directory fields are right-justified integers; blanks before them are always read.
+        let (one, two) = (e.second - 1, e.second);
+        cards[one].replace_range(0..16, &format!("{:>8}{first:>8}", 126));
+        cards[two].replace_range(0..8, &format!("{:>8}", 126));
+        cards[two].replace_range(24..40, &format!("{:>8}{:>8}", records.len(), 0));
+    }
+    let at = last_p + 1;
+    cards.splice(at..at, added);
+    if let Some(t) = cards.iter_mut().find(|l| l.as_bytes().get(72) == Some(&b'T')) {
+        if t.get(24..25) == Some("P") {
+            t.replace_range(25..32, &if zeros { format!("{count:0>7}") } else { format!("{count:>7}") });
+        }
+    }
 }
 
 /// The length unit of Global fields 14 (flag) and 15 (name), as v16 section 4.6's `unit`: the flag's

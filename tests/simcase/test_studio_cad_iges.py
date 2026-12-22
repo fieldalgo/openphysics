@@ -21,7 +21,7 @@ from pathlib import Path
 import pytest
 
 sys.path.insert(0, str(Path(__file__).parent))
-from cad_iges_cards import assembly, box, revolved_cylinder, sewn_box  # noqa: E402
+from cad_iges_cards import assembly, box, revolved_cone, revolved_cylinder, sewn_box  # noqa: E402
 
 from simcase.studio import cad_replay  # noqa: E402
 
@@ -248,7 +248,7 @@ def test_an_iges_file_is_told_by_its_first_sequence_number_padded_either_way(wor
     text, made = box(zeros=zeros)
     assert text.splitlines()[0][72:80] == ("S0000001" if zeros else "S      1")
     reply = iges_list(worker, text)
-    assert (reply["ok"], reply["format"]), reply
+    assert reply["ok"] and reply["format"] == "iges", reply
     [solid] = reply["solids"]
     assert (solid["item"], solid["naming"], solid["faces"]) == (made["solid"], "de", 6)
     result = cad_replay.replay(document(text, solid["item"], solid["occurrence"]))
@@ -297,3 +297,34 @@ def test_a_mirror_that_places_a_body_is_still_refused(worker):
         assert (reply["ok"], reply["code"]) == (False, "CAD_IMPORT"), reply
         assert reply["params"] == {"reason": "placement", "occurrence": None, "determinant": -1.0,
                                    "scale": [1.0, 1.0, 1.0]}
+
+
+@pytest.mark.parametrize("apex_first", [False, True], ids=["rim-to-apex", "apex-to-rim"])
+@pytest.mark.parametrize("frame", [None, MIRROR_Y], ids=["plain", "mirror-frame"])
+@pytest.mark.parametrize("zeros", [False, True], ids=["blank-padded", "zero-padded"])
+def test_a_cone_whose_line_profile_ends_on_the_axis_reads_closed(worker, apex_first, frame, zeros):
+    """A cone's side as a 120 of a line that ends on the axis, with one bound (the base circle): the kernel
+    restates the line as an unbounded STEP line and the reader finds no pole at the apex, so the side was left
+    out ("a face around an open surface of revolution with one bound"). The worker restates that line as the
+    same segment written as a degree 1 B-spline (126) and says so; the cone reads closed with its volume and
+    area, whichever way the profile runs, under a mirror frame too, and replays."""
+    text, made = revolved_cone(apex_first=apex_first, frame=frame, zeros=zeros)
+    reply = iges_list(worker, text)
+    assert reply["ok"], reply
+    [solid] = reply["solids"]
+    assert (solid["item"], solid["closed"], solid["faces"]) == (made["solid"], True, 2), reply["warnings"]
+    assert solid["measure"]["volume"] == pytest.approx(made["volume"], rel=1e-12)
+    assert solid["measure"]["area"] == pytest.approx(made["area"], rel=1e-12)
+    assert f"IGES DE {made['line']}: the line profile of the surface of revolution DE {made['side']} read as a " \
+           "B-spline of degree 1 (an end on the axis)" in reply["warnings"]
+    assert not any("one bound" in w for w in reply["warnings"]), reply["warnings"]
+    result = cad_replay.replay(document(text, solid["item"], solid["occurrence"], name="cone.igs"))
+    assert result["ok"], result
+    assert result["bodies"][0]["measure"]["volume"] == pytest.approx(made["volume"], rel=1e-12)
+
+
+def test_a_line_profile_off_the_axis_is_left_as_a_line(worker):
+    """A cylinder's side is a 120 of a line parallel to the axis, off it: no pole, nothing restated."""
+    reply = iges_list(worker, revolved_cylinder()[0])
+    assert reply["ok"], reply
+    assert not any("line profile" in w for w in reply["warnings"]), reply["warnings"]
