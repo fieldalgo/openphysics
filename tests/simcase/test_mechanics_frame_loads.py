@@ -190,3 +190,48 @@ def test_refusals(case):
     d = _refusal(_with(change))
     assert (d.code, d.path) == (code, path), (d.code, d.path, d.message)
     assert words in d.message, d.message
+
+
+def _split_sweep_cases():
+    out = []
+    for direction in ((1.0, 0.0, 0.0), (0.0, 0.6, 0.8), (0.3, -0.5, 0.7)):
+        for parts in (3, 7, 10):
+            for j in range(1, parts):
+                out.append((direction, parts, j))
+    return out
+
+
+def _sweep_document(direction, parts, entry_load):
+    d = np.asarray(direction) / np.linalg.norm(direction)
+    orient = [0, 0, 1] if abs(d[2]) < 0.9 else [1, 0, 0]
+    data = {"openphysics": "0.3", "name": "sweep",
+            "geometry": {"frame": {"version": 1, "length_unit": "m",
+                                   "nodes": {"a": [0, 0, 0], "b": [float(v) for v in d]},
+                                   "sections": {"bar": {"shape": "rectangle", "width": "0.02 m",
+                                                        "height": "0.03 m"}},
+                                   "members": {"m": {"start": "a", "end": "b", "section": "bar", "material": "steel",
+                                                     "orientation": orient}}}},
+            "materials": {"steel": {"youngs_modulus": "210 GPa", "poisson_ratio": 0.3}},
+            "physics": {"frame": {"type": "mechanics.frame3d", "held": {"a": ["clamped"]},
+                                  "member_loads": [entry_load]}}}
+    if parts > 1:
+        data["geometry"]["frame"]["subdivision_count"] = parts
+    return data
+
+
+@pytest.mark.parametrize("direction, parts, j", _split_sweep_cases())
+@pytest.mark.parametrize("kind", ("segment", "point"))
+def test_loads_on_split_points_run_and_equal_one_part(direction, parts, j, kind):
+    """Post hoc (review): a load position on a split point j L/parts, in exact arithmetic, is snapped to it rather
+    than refused through rounding; the split frame gives the one-part nodal values."""
+    length = 1.0
+    at = j * length / parts
+    if kind == "segment":
+        load = {"member": "m", "from": "0 m", "to": f"{at!r} m", "line_force_density": ["0 N/m", "0 N/m", "-100 N/m"]}
+    else:
+        load = {"member": "m", "distance": f"{at!r} m", "force": ["0 N", "0 N", "-100 N"]}
+    split = run(Document.from_dict(_sweep_document(direction, parts, load)), verbose=False)
+    one = run(Document.from_dict(_sweep_document(direction, 1, load)), verbose=False)
+    tip_split = split.solved.displacement[split.model.node_index["b"]]
+    tip_one = one.solved.displacement[one.model.node_index["b"]]
+    assert np.max(np.abs(tip_split - tip_one)) <= 1e-10 * np.max(np.abs(tip_one))
