@@ -1993,6 +1993,25 @@
   - **다음 조치:** 문서에 없음
   - **영향:** 열 문서의 면 사이 복사 교환(`enclosure_radiation`): 확립되지 않음: "요약의 경계별 바깥 열률(등록한 결과); 결과: **등록했으나 미충족**: 합계만"
 
+### [thermal_phase_change2d.md](../packages/simcase/thermal_phase_change2d.md)
+
+- **항목** ([직사각형의 상변화(`thermal.phase_change2d`)](../packages/simcase/thermal_phase_change2d.md#직사각형의-상변화thermalphase_change2d)): - **한계:** 재료 하나, 평면 2D, 상수 열유속·대류·열원, 복사 없음. 엔진의 등록, 미충족 항목이 그대로 적용됩니다(아래 [경계 위치 오차](../packages/simcase/thermal_phase_change2d.md#경계-위치-오차-메시와-시간-걸음)).
+  - **원인:** 문서에 없음
+  - **다음 조치:** 문서에 없음
+  - **영향:** 직사각형의 상변화(`thermal.phase_change2d`): 확립되지 않음: "엔진의 등록, 미충족 항목이 그대로 적용됩니다"
+- **항목** ([경계 위치 오차: 메시와 시간 걸음](../packages/simcase/thermal_phase_change2d.md#경계-위치-오차-메시와-시간-걸음)): 고정 격자의 엔탈피법은 경계를 칸 단위로 옮깁니다. 비교할 때 경계가 칸 안 어디에 있느냐에 따라 오차가 달라지므로, 오차가 h와 함께 단조롭게 **줄지 않습니다**. galerkin은 다음 수렴 차수를 등록했으나 충족하지 못했습니다([그 검증](../packages/galerkin/phase_change.md#검증)):
+  - **원인:** "비교할 때 경계가 칸 안 어디에 있느냐에 따라 오차가 달라지므로"
+  - **다음 조치:** "h를 반으로 해도 경계 오차가 반이 되지 않을 수 있음: 메시 하나가 아니라 둘을 비교"
+  - **영향:** 직사각형의 상변화(`thermal.phase_change2d`): 확립되지 않음: "galerkin은 다음 수렴 차수를 등록했으나 충족하지 못했습니다"
+- **항목** ([검증(2026-12-22)](../packages/simcase/thermal_phase_change2d.md#검증2026-12-22)): 검사: D8 한 걸음의 열 보존; 기준: ≤ 1e-12; 잰 값: 1.45e-11(등온), 1.77e-11(혼합); **등록, 미충족**
+  - **원인:** "한 걸음의 에너지 오차는 큰 걸음 하나에 걸린 엔진의 Newton 정지 기준입니다"
+  - **다음 조치:** 문서에 없음
+  - **영향:** 직사각형의 상변화(`thermal.phase_change2d`): 확립되지 않음: "D8 한 걸음의 열 보존"
+- **항목** ([검증(2026-12-22)](../packages/simcase/thermal_phase_change2d.md#검증2026-12-22)): 검사: D8 혼합 띠를 200걸음에; 기준: 돌아감; 잰 값: 수렴하지 않음: 1980 s에서 끝나는 걸음이 Newton 반복 50회에 닿음; **등록, 미충족**
+  - **원인:** "거의 균일한 띠가 녹는 범위를 한꺼번에 지나갈 때입니다"
+  - **다음 조치:** 문서에 없음
+  - **영향:** 직사각형의 상변화(`thermal.phase_change2d`): 확립되지 않음: "D8 혼합 띠를 200걸음에"
+
 ### [thermal_steady3d.md](../packages/simcase/thermal_steady3d.md)
 
 - **항목** ([독립 참조: Studio 3D 카드의 scikit-fem 비교](../packages/simcase/thermal_steady3d.md#독립-참조-studio-3d-카드의-scikit-fem-비교)): 검사: G1; 사례: 카드 1 e(10 µm); 기준: q1–q4 모두 1e-2 이하; 측정(Linux, 2026-11-29): **미달**: 3.9e-2, 4.0e-2, 1.7e-2, 3.9e-2

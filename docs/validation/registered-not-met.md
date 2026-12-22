@@ -1923,6 +1923,21 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Next action:** not documented
   - **Impact:** Radiation exchange between surfaces in heat documents (`enclosure_radiation`): not established: "Per-boundary outward rate in the summary (the registered result)"
 
+### [thermal_phase_change2d.md](../packages/simcase/thermal_phase_change2d.md)
+
+- **Item** ([Phase change on a rectangle (`thermal.phase_change2d`)](../packages/simcase/thermal_phase_change2d.md#phase-change-on-a-rectangle-thermalphase_change2d)): - **Limits:** one material, planar 2D, constant flux, convection and source, no radiation; the engine's registered, not met items apply (below, [front error](../packages/simcase/thermal_phase_change2d.md#front-error-mesh-and-time-step)).
+  - **Cause:** not documented
+  - **Next action:** not documented
+  - **Impact:** Phase change on a rectangle (`thermal.phase_change2d`): not established: "the engine's registered, not met items apply"
+- **Item** ([Validation (2026-12-22)](../packages/simcase/thermal_phase_change2d.md#validation-2026-12-22)): Check: D8 one-step heat kept; Gate: ≤ 1e-12; Measured: 1.45e-11 (isothermal), 1.77e-11 (mushy); **registered, not met**
+  - **Cause:** "The one-step energy error is the engine's Newton stopping test over one huge step"
+  - **Next action:** not documented
+  - **Impact:** Phase change on a rectangle (`thermal.phase_change2d`): not established: "D8 one-step heat kept"
+- **Item** ([Validation (2026-12-22)](../packages/simcase/thermal_phase_change2d.md#validation-2026-12-22)): Check: D8 mushy strip in 200 steps; Gate: runs; Measured: does not converge: the step ending at 1980 s reaches 50 Newton iterations; **registered, not met**
+  - **Cause:** "a nearly uniform strip that crosses the melting range all at once"
+  - **Next action:** not documented
+  - **Impact:** Phase change on a rectangle (`thermal.phase_change2d`): not established: "D8 mushy strip in 200 steps"
+
 ### [thermal_steady3d.md](../packages/simcase/thermal_steady3d.md)
 
 - **Item** ([Independent reference: scikit-fem on the Studio 3D cards](../packages/simcase/thermal_steady3d.md#independent-reference-scikit-fem-on-the-studio-3d-cards)): Check: G1; Case: card 1 e(10 µm); Threshold: ≤ 1e-2 for q1–q4; Measured (Linux, 2026-11-29): **not met**: 3.9e-2, 4.0e-2, 1.7e-2, 3.9e-2
