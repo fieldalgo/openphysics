@@ -148,11 +148,15 @@ The carrier fields are NaN on insulator nodes, as the engine gives them.
 **The summary, per contact and point:**
 - the voltage;
 - the inward electron, hole and total current (A/m, or A with a `depth`);
-- `rounding_bound`, the engine's rounding scale for that current;
-- `below_rounding`, true when |I| ≤ the bound.
+- `rounding_bound`, the engine's rounding scale for that current: the rounding of its flux terms plus its share
+  of the residual the solve left;
+- `below_rounding`, true when |I| ≤ the bound, or when every ohmic contact is held at the same voltage at that point
+  (the exact terminal currents are then zero, so any computed current is error).
 
-A current under its bound is rounding noise, not leakage: the MOS capacitor's body current of about 5e-15 A/m
-is under a bound of 2.7e-10 A/m. The summary also gives:
+A current under its bound is rounding noise, not leakage. In the shipped pn diode the equilibrium and 0 V
+currents (about 1e-45 and 1e-39 A/m) are flagged for both reasons; the −0.5 V leakage of 1.28e-11 A/m is 4e11 times
+its bound of 3.1e-23 A/m. The MOS capacitor's body is its only ohmic contact, so its current (at most 3e-24 A/m) is
+flagged at every point by the second reason. The summary also gives:
 - the current imbalance and its bound (the rounding scales plus 1e-12 of the largest current);
 - the potential range;
 - the Newton iterations.
@@ -165,21 +169,22 @@ the flag.
 `tests/simcase/test_semiconductor2d.py` and `tests/simcase/test_crosscheck_semiconductor2d_devsim.py` hold the
 checks registered before implementation (2026-12-22, with one amendment). Measured on Linux x86-64, Python
 3.12, one BLAS thread, 2026-12-22. Every number below is the same under `OPENBLAS_CORETYPE=SkylakeX` and
-`Haswell`, except S5's current at 0.6 V (1.46e-13 and 1.94e-13).
+`Haswell`, except S3 (H2)'s −2 V anode ratio (2.49e11 and 2.51e11). (With the first solver, S5's current at 0.6 V
+differed: 1.46e-13 and 1.94e-13; it is now 5.7e-14 under both.)
 
 | Check | Case | Threshold | Measured |
 |---|---|---|---|
 | S1 | the run against `solve_drift_diffusion` on a mesh the test builds: (a) an abrupt pn strip at two biases; (b) a 2D diode with a partial top contact and a 0.9 µm interval at 0.03 µm, two contacts biased with different lists; (c) a MOS capacitor, 10 nm oxide, φ_ms = −0.3 V | nodes equal; SHA-256 of every field and the bits of every current equal | equal, all three |
 | S2 | µm against m; `1/cm^3` against `1/m^3`; `cm^2/(V s)` against `m^2/(V s)`; ns against s; mV against V | byte-identical | identical, all five |
 | S3 | the current balance at every point of S1(a, b) and S4; a `depth` of 1 µm | \|Σ I\| ≤ 1e-12 max\|I\| + the rounding bound; depth × the per-depth current exactly | met at every point; exact |
-| S3 (H2) | the abrupt strip at −2 V | the flag equals \|I\| ≤ bound | \|I\|/bound 325 (anode) and 105 (cathode), not flagged; 0.0098 at the equilibrium, flagged |
+| S3 (H2) | the abrupt strip at −2 V | the flag equals \|I\| ≤ bound (or equal ohmic voltages) | \|I\|/bound 2.5e11 (anode) and 1.5e12 (cathode), not flagged; 0.26 at the equilibrium, flagged [first solver: 325, 105; 0.0098] |
 | S4(a) | G1, equilibrium at 1e22 and 1e24 m⁻³ | n p/ni² − 1 ≤ 1e-9; built-in potential ≤ 1e-12 V; currents ≤ 1e-10 I_s | met |
 | S4(b) | G2, depletion width at 1e23 m⁻³ | ≤ 1e-3 of the depletion approximation with its 2 V_T term | 2.1e-4 (0 V), 9.0e-5 (1 V), 2.8e-5 (5 V) |
 | S4(c) | G3, the long diode's ideal law, 0.10–0.30 V, SRH in the far regions only (the `recombination` object form) | I_0 within 1e-2, \|m − 1\| ≤ 5e-3 | −1.6e-3; 1.4e-4 |
 | S4(d) | G10, MOS surface potential, the galerkin test's finest mesh | ≤ 1e-3 V | 2.5e-4 V (−1 V), 6.3e-7 V (0 V), 4.3e-7 V (0.5 V) |
-| S5 | DEVSIM 2.13.1's erf-graded diode (the stored record) as a µm document, 100 µm × 0.1 µm, 10 rows | current ≤ 1e-6 relative; ψ ≤ 1e-6 V at every node | 1.0e-7 at −2 V, ≤ 1e-10 elsewhere; 3.4e-14 V |
+| S5 | DEVSIM 2.13.1's erf-graded diode (the stored record) as a µm document, 100 µm × 0.1 µm, 10 rows | current ≤ 1e-6 relative; ψ ≤ 1e-6 V at every node | 3.1e-8 at −2 V [1.0e-7], ≤ 1e-10 elsewhere; 3.4e-14 V |
 | S5 | the same: bottom-row x against the record's | ≤ 1 ulp | **2 ulp: registered, not met.** 303 of 601 differ |
-| S6 | every refusal by code and path with no solve started; `E-VALUE`; `E-SOLVE-STOPPED` (the MOS gate at 2 V); `W-DEGENERATE` and accepting it | all | all 20, and the three cases |
+| S6 | every refusal by code and path with no solve started; `E-VALUE`; `E-SOLVE-STOPPED` (the MOS gate at 2 V with the engine held to one Newton iteration after the first point; the quasi-Fermi engine reaches 2 V on that mesh); `W-DEGENERATE` and accepting it | all | all 20, and the three cases |
 
 S5's coordinate criterion assumed that the record's nodes come from the nearest doubles of the µm numbers.
 The record's 49 µm layer end is 4.9000000000000005e-05 m, 1 ulp above the nearest double, so the equal spacings
