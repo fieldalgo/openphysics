@@ -22,13 +22,15 @@ from pathlib import Path
 
 import numpy as np
 
+import simcase
+
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 from studio_shell_cases import document_text, js_json, js_precision, node_exe  # noqa: E402,F401
 
 ROOT = HERE.parents[1]
 EXAMPLES = ROOT / "examples" / "simcase"
-STATIC = ROOT / "packages" / "simcase" / "src" / "simcase" / "studio" / "static"
+STATIC = Path(simcase.__file__).resolve().parent / "studio" / "static"
 RUNNER = HERE / "studio_frame_runner.mjs"
 NAMES = ("frame_portal_lateral_load", "frame_cantilever_tip_load", "frame_beam_modes", "frame_column_buckling")
 STEEL = "physmat:structural_steel"
@@ -131,7 +133,7 @@ UNIT_SCRIPT = ("portal", ["force"], "N")
 
 
 def page(request: dict) -> dict:
-    done = subprocess.run([node_exe(), str(RUNNER), (STATIC / "workspace-frame.mjs").as_uri()],
+    done = subprocess.run([node_exe(), str(RUNNER), STATIC.as_uri() + "/"],
                           input=json.dumps(request), capture_output=True, text=True, encoding="utf-8")
     assert done.returncode == 0, done.stdout + done.stderr
     return json.loads(done.stdout)
