@@ -128,8 +128,10 @@ The order is log2 of the error ratio over the last two levels, and each level ha
 
 **Injected faults.** Each was made on a scratch copy of the solver.
 - Caught by their registered checks: the migration term dropped (EC5b); the anodic sign flipped (EC4a); α_a and α_c
-  swapped (EC4c); explicit species fluxes (EC6); boundary rates from the steady residual without storage (EC7); and
-  the concentration factor dropped from the cathodic term (EC5a).
+  swapped (EC4c); explicit species fluxes (EC6); the electrode current from element gradients instead of the residual
+  (EC7a, and EC6's conservation check); and the concentration factor dropped from the cathodic term (EC5a).
+- An extra injection, not registered: boundary rates from the steady residual without storage. It was first run in
+  place of the registered gradient form, which was then run as registered. It is caught by EC7a.
 
 | Id | Case | Gate | Measured |
 |---|---|---|---|
@@ -138,6 +140,10 @@ The order is log2 of the error ratio over the last two levels, and each level ha
 Post hoc, after the registered injection run, a case with two anions (z = 2, −1, −1) exposes the fault at once: the
 electroneutrality residual is 0.4 of the largest concentration. `test_electroneutrality_with_two_anions` now guards it.
 It does not re-grade j6.
+
+Post hoc, a Nernst layer with three ions (z = +2 reacting, +1 and −2 inert) is checked against a closed form: Boltzmann
+profiles of the inert ions and the reacting flux integrated in φ. At f V = −4, −1 and 1 the current error on
+nx = 128 is 2.1e-8, 2.4e-10 and 2.0e-10, order 2.00 (`test_three_ion_nernst_layer`).
 
 **EC9 (report).** A 1 × 0.5 mm cell holds a binary electrolyte as in EC5b.
 - **Setup:**
