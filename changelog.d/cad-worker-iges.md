@@ -1,0 +1,19 @@
+# Added
+
+## English
+
+- CAD worker (stage 8b): **IGES files are read through the pinned kernel.** The new `--iges-list` request lists an IGES file's solids in the form of `--step-list`, with `"format": "iges"`. An import command whose file is IGES reads its solid the same way. The kernel restates manifold solid B-reps (186) and trimmed or bounded surfaces (144, 143) as a STEP exchange, and the worker's STEP path (healing, the closed and valid checks, repair, the cache) reads that unchanged.
+  - A solid is named by its 186 directory entry number, and each of its faces by its 510 entry (`<import>/face/<DE>`). A body sewn from surfaces keeps the translation's numbers and is listed with `"names": "translation"`.
+  - Compressed ASCII and Binary files are refused with `CAD_IMPORT` `format`. A model space scale other than 1 (Global field 13, which the kernel does not apply) is refused with `CAD_IMPORT` `units`. Levels are not read.
+  - Conic arcs (104) written with form 0 get the form their coefficients give, in the text handed to the kernel only. The kernel reads form 1 alone.
+  - Measured on IGES written from NIST CTC-01, CTC-05 and FTC-11 by the kernel's and cadmpeg's IGES writers: volumes and areas agree with the STEP read within 1.3e-12 and 8.2e-8. Without the conic forms, the cadmpeg file of CTC-01 read 125 of its 139 faces.
+  - Studio and the document format do not offer IGES yet; contract version 16 section 4.6 decides that.
+
+## 한국어
+
+- CAD 작업기(8b단계): **고정 커널로 IGES 파일을 읽습니다.** 새 `--iges-list` 요청은 IGES 파일의 솔리드를 `--step-list`와 같은 꼴로, `"format": "iges"`를 붙여 나열합니다. 파일이 IGES인 가져오기 명령도 같은 방식으로 솔리드를 읽습니다. 커널은 다양체 솔리드 B-rep(186)과 다듬은·경계 곡면(144, 143)을 STEP 교환으로 다시 쓰고, 작업기의 STEP 경로(치유, 닫힘·유효 검사, 수리, 캐시)가 그것을 그대로 읽습니다.
+  - 솔리드는 186 디렉터리 항목 번호로, 그 면은 510 항목 번호로 이름을 짓습니다(`<import>/face/<DE>`). 곡면을 꿰매 만든 바디는 번역의 번호를 쓰고 `"names": "translation"`으로 나열됩니다.
+  - Compressed ASCII와 Binary 파일은 `CAD_IMPORT` `format`으로 거부합니다. 모델 공간 축척이 1이 아니면(Global 13번 필드, 커널이 적용하지 않음) `CAD_IMPORT` `units`로 거부합니다. 레벨은 읽지 않습니다.
+  - form 0으로 쓴 원뿔 곡선(104)은 계수가 주는 form으로 바꿉니다. 커널에 넘기는 텍스트에서만 바꾸며, 커널은 form 1만 읽습니다.
+  - 커널과 cadmpeg의 IGES 작성기로 NIST CTC-01, CTC-05, FTC-11을 쓴 IGES에서 쟀습니다. 부피와 면적이 STEP 읽기와 1.3e-12, 8.2e-8 안에서 맞습니다. 원뿔 곡선 form을 고치지 않으면 CTC-01의 cadmpeg 파일은 139면 중 125면만 읽혔습니다.
+  - Studio와 문서 형식은 아직 IGES를 내놓지 않습니다. 계약 버전 16 4.6절이 정합니다.

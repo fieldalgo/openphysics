@@ -1,0 +1,364 @@
+// Copyright 2026 Yongha Kim (FieldAlgo)
+// SPDX-License-Identifier: Apache-2.0
+//! IGES files (stage 8b): the `--iges-list` request and the import of an IGES solid.
+//!
+//! The pinned kernel reads IGES 5.3 by restating it as a STEP exchange (`iges_to_step`: manifold
+//! solid B-reps, type 186, and trimmed or bounded surfaces, 144 and 143, sewn into shells) and
+//! reading that with its STEP reader. The worker does the same in two steps, so that the STEP
+//! path of `step.rs` (healing, the closed and valid checks, repair, the cache) applies unchanged,
+//! and it adds three things of its own, all from the card layout of the IGES 5.3 specification:
+//!
+//! - a check of the file before translation: Fixed ASCII only (`CAD_IMPORT` `format` for the
+//!   Compressed ASCII and Binary forms) and a model space scale (Global field 13) of 1
+//!   (`CAD_IMPORT` `units`: the kernel does not apply it);
+//! - the conic arcs (type 104) whose form number is 0 get the form their coefficients give
+//!   (1 ellipse, 2 hyperbola, 3 parabola), in the text handed to the kernel only: the kernel reads
+//!   form 1 alone, and form 0 is what some writers put;
+//! - the names of the solids and faces by their IGES directory entry (DE) numbers: a solid of a
+//!   manifold solid B-rep is its 186 entity, each of its faces its 510 entity. The translation
+//!   writes the 186 solids in DE order and each solid's faces in the order of its shells' face
+//!   lists (outer shell first, then the voids), leaving out the faces and solids it could not read
+//!   with a warning that names their DE number; the face counts are checked against that.
+//!
+//! A body the translation sewed from trimmed surfaces has no DE of its own: it keeps the
+//! translation's entity numbers, and `--iges-list` says so (`"names": "translation"`).
+use crate::document::Error;
+use crate::step;
+use serde_json::{Value, json};
+use solidcraft_kernel as kernel;
+use std::collections::HashMap;
+
+fn refused(reason: &str, message: impl Into<String>, params: Value) -> Error {
+    let mut params = params;
+    params["reason"] = json!(reason);
+    Error::coded("CAD_IMPORT", message).with_params(params)
+}
+
+/// Whether `text` is an IGES file: its first line has the Start section letter and sequence
+/// number 1 in columns 73 to 80 (IGES 5.3 section 2.1, as the v16 contract section 3 decides it),
+/// whatever its form letter: `S` (Fixed ASCII), `C` (Compressed ASCII) or a Binary file's flag.
+pub fn is_iges(text: &str) -> bool {
+    let first = text.lines().next().unwrap_or("");
+    let b = first.as_bytes();
+    b.len() >= 80 && b[73..80] == *b"      1" && matches!(b[72], b'S' | b'C' | b'B')
+}
+
+/// The lines of a Fixed ASCII file, each padded to 80 columns (a writer may drop trailing blanks).
+fn cards(text: &str) -> Vec<String> {
+    text.lines().filter(|l| !l.is_empty()).map(|l| format!("{l:<80}")).collect()
+}
+
+/// Splits the Global section's free-format data into its fields: `delim` between parameters,
+/// `rdelim` at the end, Hollerith strings (`nH...`) read whole.
+fn global_fields(data: &str) -> Vec<String> {
+    let b: Vec<char> = data.chars().collect();
+    let mut i = 0usize;
+    // Fields 1 and 2 name the delimiters; a field left empty keeps the default (`,` and `;`).
+    let mut delim = ',';
+    let mut rdelim = ';';
+    let read_delim = |i: &mut usize, delim: char| -> Option<char> {
+        // "1Hx" then the delimiter, or the delimiter alone (empty field: default).
+        if b.get(*i) == Some(&'1') && b.get(*i + 1) == Some(&'H') {
+            let c = *b.get(*i + 2)?;
+            *i += 3;
+            if b.get(*i) == Some(&delim) || Some(&c) == b.get(*i) {
+                *i += 1;
+            }
+            Some(c)
+        } else {
+            if b.get(*i) == Some(&delim) {
+                *i += 1;
+            }
+            None
+        }
+    };
+    if let Some(c) = read_delim(&mut i, delim) {
+        delim = c;
+    }
+    if let Some(c) = read_delim(&mut i, delim) {
+        rdelim = c;
+    }
+    let mut out = vec![delim.to_string(), rdelim.to_string()];
+    let mut cur = String::new();
+    while i < b.len() {
+        let c = b[i];
+        if c.is_ascii_digit() && cur.trim().is_empty() {
+            // A Hollerith string: digits, H, then that many characters.
+            let start = i;
+            let mut j = i;
+            while j < b.len() && b[j].is_ascii_digit() {
+                j += 1;
+            }
+            if j < b.len() && b[j] == 'H' {
+                let n: usize = b[start..j].iter().collect::<String>().parse().unwrap_or(0);
+                let end = (j + 1 + n).min(b.len());
+                cur = b[j + 1..end].iter().collect();
+                i = end;
+                continue;
+            }
+        }
+        if c == delim || c == rdelim {
+            out.push(std::mem::take(&mut cur));
+            i += 1;
+            if c == rdelim {
+                break;
+            }
+            continue;
+        }
+        cur.push(c);
+        i += 1;
+    }
+    out
+}
+
+/// A real field of IGES free format (`1.5`, `1.5D3`, `-2.E-1`, blank as `None`).
+fn real(s: &str) -> Option<f64> {
+    let t = s.trim().replace(['D', 'd'], "E");
+    if t.is_empty() { None } else { t.parse().ok() }
+}
+
+/// The file's directory entries: `(sequence number, type, form, parameter line, line count)`,
+/// with the index of each entry's second line among `cards`.
+struct Entry {
+    seq: usize,
+    typ: i64,
+    form: i64,
+    param_line: usize,
+    param_count: usize,
+    second: usize,
+}
+
+fn field(line: &str, k: usize) -> &str {
+    line.get(8 * k..8 * k + 8).unwrap_or("").trim()
+}
+
+fn directory(cards: &[String]) -> Vec<Entry> {
+    let d: Vec<usize> = (0..cards.len()).filter(|&i| cards[i].as_bytes().get(72) == Some(&b'D')).collect();
+    d.chunks(2)
+        .filter(|pair| pair.len() == 2)
+        .enumerate()
+        .map(|(k, pair)| Entry {
+            seq: 2 * k + 1,
+            typ: field(&cards[pair[0]], 0).parse().unwrap_or(0),
+            form: field(&cards[pair[1]], 4).parse().unwrap_or(0),
+            param_line: field(&cards[pair[0]], 1).parse().unwrap_or(0),
+            param_count: field(&cards[pair[1]], 3).parse().unwrap_or(0),
+            second: pair[1],
+        })
+        .collect()
+}
+
+/// The parameters of an entry (columns 1 to 64 of its Parameter lines), split at `delim`.
+fn parameters(cards: &[String], p_start: usize, e: &Entry, delim: char, rdelim: char) -> Vec<String> {
+    let mut data = String::new();
+    for k in 0..e.param_count {
+        if let Some(line) = cards.get(p_start + e.param_line.saturating_sub(1) + k) {
+            data.push_str(line.get(0..64).unwrap_or(""));
+        }
+    }
+    let data = data.split(rdelim).next().unwrap_or("");
+    data.split(delim).map(|s| s.trim().to_string()).collect()
+}
+
+/// What the worker hands the kernel and how its result is named.
+pub struct Prepared {
+    /// The STEP exchange the kernel restated the file as.
+    pub step: String,
+    /// The translation's warnings, then the worker's notes (a conic's form set).
+    pub warnings: Vec<String>,
+    /// Per translated solid item: the 186 DE number, and per face (in the solid's face order) the
+    /// 510 DE number; `None` for a body sewn from surfaces (named by the translation).
+    pub solids: HashMap<u64, (u64, Vec<u64>)>,
+}
+
+/// The checks and the conic forms, then the translation and its names (module comment).
+pub fn prepare(text: &str) -> Result<Prepared, Error> {
+    let first = text.lines().next().unwrap_or("").as_bytes();
+    match first.get(72) {
+        Some(b'C') => return Err(refused("format", "Compressed ASCII IGES files are not read; save the file as Fixed ASCII IGES", json!({"found": "iges_compressed"}))),
+        Some(b'B') => return Err(refused("format", "Binary IGES files are not read; save the file as Fixed ASCII IGES", json!({"found": "iges_binary"}))),
+        _ => {}
+    }
+    let mut cards = cards(text);
+    let global: String = cards.iter().filter(|l| l.as_bytes().get(72) == Some(&b'G')).map(|l| l.get(0..72).unwrap_or("")).collect();
+    let g = global_fields(&global);
+    let delim = g[0].chars().next().unwrap_or(',');
+    let rdelim = g[1].chars().next().unwrap_or(';');
+    // Global field 13 (model space scale): fields are numbered from 1, the delimiters are 1 and 2.
+    let scale = g.get(12).and_then(|s| real(s)).unwrap_or(1.0);
+    if (scale - 1.0).abs() > 1e-12 {
+        return Err(refused(
+            "units",
+            format!("The IGES file's model space scale is {scale}, not 1; it is not applied, so the file is not read"),
+            json!({"scale": scale}),
+        ));
+    }
+    let p_start = cards.iter().position(|l| l.as_bytes().get(72) == Some(&b'P')).unwrap_or(cards.len());
+    let des = directory(&cards);
+    let mut notes = Vec::new();
+    for e in des.iter().filter(|e| e.typ == 104 && e.form == 0) {
+        let p = parameters(&cards, p_start, e, delim, rdelim);
+        let c = |k: usize| p.get(k).and_then(|s| real(s)).unwrap_or(0.0);
+        let (a, b, cc) = (c(1), c(2), c(3));
+        let disc = b * b - 4.0 * a * cc;
+        let scale = (b * b).abs().max((4.0 * a * cc).abs()).max(f64::MIN_POSITIVE);
+        let form = if disc.abs() <= 1e-12 * scale { 3 } else if disc < 0.0 { 1 } else { 2 };
+        let line = &mut cards[e.second];
+        line.replace_range(32..40, &format!("{form:>8}"));
+        notes.push(format!("IGES DE {}: conic arc of form 0 read as form {form}", e.seq));
+    }
+    let fixed: String = cards.iter().map(|l| format!("{l}\n")).collect();
+    let (step_text, mut warnings) = kernel::iges_to_step(&fixed).map_err(|e| refused("read", e.clone(), json!({"message": e})))?;
+    warnings.extend(notes);
+    let solids = names(&cards, p_start, &des, delim, rdelim, &step_text, &warnings);
+    Ok(Prepared { step: step_text, warnings, solids })
+}
+
+/// The translated solids that come from 186 entities, by item: the DE of each and of its faces.
+fn names(cards: &[String], p_start: usize, des: &[Entry], delim: char, rdelim: char, step_text: &str, warnings: &[String]) -> HashMap<u64, (u64, Vec<u64>)> {
+    let by_seq: HashMap<usize, &Entry> = des.iter().map(|e| (e.seq, e)).collect();
+    let ints = |e: &Entry| -> Vec<i64> { parameters(cards, p_start, e, delim, rdelim).iter().map(|s| s.parse().unwrap_or(0)).collect() };
+    let unread_solid = |seq: usize| warnings.iter().any(|w| w.contains(&format!(", DE {seq} (type 186")) && w.contains("not read"));
+    let unread_face = |seq: i64| warnings.iter().any(|w| w.starts_with(&format!("face {seq}: not read")));
+    // The faces of a 514 shell, in list order, without those the translation could not read.
+    let shell_faces = |shell: i64| -> Vec<u64> {
+        let Some(e) = usize::try_from(shell).ok().and_then(|s| by_seq.get(&s)) else { return Vec::new() };
+        if e.typ != 514 {
+            return Vec::new();
+        }
+        let p = ints(e);
+        let n = p.get(1).copied().unwrap_or(0).max(0) as usize;
+        (0..n).filter_map(|k| p.get(2 + 2 * k).copied()).filter(|&f| !unread_face(f)).map(|f| f as u64).collect()
+    };
+    let expected: Vec<(u64, Vec<u64>)> = des
+        .iter()
+        .filter(|e| e.typ == 186 && !unread_solid(e.seq))
+        .map(|e| {
+            let p = ints(e);
+            let mut faces = shell_faces(p.get(1).copied().unwrap_or(0));
+            let voids = p.get(3).copied().unwrap_or(0).clamp(0, 10_000) as usize;
+            for k in 0..voids {
+                faces.extend(shell_faces(p.get(4 + 2 * k).copied().unwrap_or(0)));
+            }
+            (e.seq as u64, faces)
+        })
+        .collect();
+    // The translation's solids in order, each with its faces in order.
+    let entities = step_entities(step_text);
+    let solid_items: Vec<u64> = entities
+        .iter()
+        .filter(|(_, t)| t.starts_with("MANIFOLD_SOLID_BREP(") || t.starts_with("BREP_WITH_VOIDS("))
+        .map(|(n, _)| *n)
+        .take(expected.len())
+        .collect();
+    let mut out = HashMap::new();
+    for (item, (de, faces)) in solid_items.into_iter().zip(expected) {
+        let got = solid_faces(&entities, item);
+        // The names hold only when the counts agree (a face with no bounds is left out silently).
+        if got.len() == faces.len() {
+            out.insert(item, (de, faces));
+        }
+    }
+    out
+}
+
+/// `#n=TEXT;` lines of a STEP exchange the kernel wrote (one entity per line).
+fn step_entities(text: &str) -> HashMap<u64, String> {
+    text.lines()
+        .filter_map(|l| {
+            let l = l.strip_prefix('#')?;
+            let (n, rest) = l.split_once('=')?;
+            Some((n.parse().ok()?, rest.trim_end_matches(';').to_string()))
+        })
+        .collect()
+}
+
+/// The references `#k` of a STEP entity's text, in order.
+fn refs(text: &str) -> Vec<u64> {
+    let mut out = Vec::new();
+    let b = text.as_bytes();
+    let mut i = 0;
+    while i < b.len() {
+        if b[i] == b'#' {
+            let j = (i + 1..b.len()).find(|&j| !b[j].is_ascii_digit()).unwrap_or(b.len());
+            if let Ok(n) = text[i + 1..j].parse() {
+                out.push(n);
+            }
+            i = j;
+        } else {
+            i += 1;
+        }
+    }
+    out
+}
+
+/// The ADVANCED_FACE entities of a translated solid, outer shell first, in their shells' order.
+fn solid_faces(entities: &HashMap<u64, String>, item: u64) -> Vec<u64> {
+    let Some(solid) = entities.get(&item) else { return Vec::new() };
+    let mut faces = Vec::new();
+    for shell in refs(solid) {
+        if let Some(t) = entities.get(&shell).filter(|t| t.starts_with("CLOSED_SHELL(") || t.starts_with("ORIENTED_CLOSED_SHELL(")) {
+            faces.extend(refs(t).into_iter().filter(|f| entities.get(f).is_some_and(|t| t.starts_with("ADVANCED_FACE("))));
+        }
+    }
+    faces
+}
+
+/// `--iges-list`: input `{"protocol": 8, "text"}`; the reply of `--step-list` for the file's
+/// translation, with `"format": "iges"`, each solid's `item` its 186 DE number and `"names":
+/// "de"`, or its translation's item and `"names": "translation"` for a body sewn from surfaces.
+pub fn list(raw: &[u8]) -> Result<Value, Error> {
+    let input: Value = serde_json::from_slice(raw).map_err(|e| Error::new("CAD_SCHEMA", "", format!("Invalid IGES list request: {e}")))?;
+    let object = input.as_object().ok_or_else(|| Error::new("CAD_SCHEMA", "", "An IGES list request is an object"))?;
+    if let Some(key) = object.keys().find(|k| !matches!(k.as_str(), "protocol" | "text")) {
+        return Err(Error::new("CAD_SCHEMA", format!("/{key}"), "Unknown key in an IGES list request"));
+    }
+    if object.get("protocol") != Some(&json!(step::PROTOCOL)) {
+        return Err(Error::new("CAD_WORKER", "/protocol", format!("An IGES list request takes protocol {}", step::PROTOCOL)));
+    }
+    let text = object.get("text").and_then(Value::as_str).ok_or_else(|| Error::new("CAD_SCHEMA", "/text", "An IGES list request needs its text"))?;
+    if !is_iges(text) {
+        return Err(refused("format", "The file is not an IGES file", json!({"found": text.chars().take(80).collect::<String>()})));
+    }
+    let prepared = prepare(text)?;
+    let mut reply = step::list(&serde_json::to_vec(&json!({"protocol": step::PROTOCOL, "text": prepared.step})).unwrap_or_default())?;
+    reply["format"] = json!("iges");
+    let mut warnings = prepared.warnings.clone();
+    if let Some(w) = reply["warnings"].as_array() {
+        warnings.extend(w.iter().filter_map(Value::as_str).map(String::from));
+    }
+    reply["warnings"] = json!(warnings);
+    if let Some(solids) = reply["solids"].as_array_mut() {
+        for s in solids {
+            let item = s["item"].as_u64().unwrap_or(0);
+            match prepared.solids.get(&item) {
+                Some((de, _)) => {
+                    s["item"] = json!(de);
+                    s["names"] = json!("de");
+                }
+                None => s["names"] = json!("translation"),
+            }
+        }
+    }
+    Ok(reply)
+}
+
+/// The solid `item` at `occurrence` of IGES `text`: `step::import` of the translation, with its
+/// faces named by their 510 DE numbers when `item` is a 186 DE (`--iges-list`'s `"names": "de"`),
+/// else by the translation's face numbers.
+pub fn import(text: &str, item: u64, occurrence: &[usize]) -> Result<step::Imported, Error> {
+    let prepared = prepare(text)?;
+    let found = prepared.solids.iter().find(|(_, (de, _))| *de == item).map(|(t, (_, faces))| (*t, faces.clone()));
+    let (translated, faces) = match found {
+        Some((t, faces)) => (t, Some(faces)),
+        None => (item, None),
+    };
+    let mut imported = step::import(&prepared.step, translated, occurrence)?;
+    if let Some(faces) = faces {
+        // The translation's face of each kernel face, renamed by the 510 it came from.
+        let order: Vec<u64> = solid_faces(&step_entities(&prepared.step), translated);
+        let to_de: HashMap<u64, u64> = order.into_iter().zip(faces).collect();
+        imported.face_origin = imported.face_origin.iter().map(|f| to_de.get(f).copied().unwrap_or(*f)).collect();
+    }
+    Ok(imported)
+}
