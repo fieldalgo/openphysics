@@ -314,6 +314,14 @@ the core's loss (0.551 of 0.554 J). With 600 and 1200 steps the work (0.80, 0.91
 a conducting saturating core is concentrated at t = 0⁺ and is not resolved in time at 300 steps. The earlier
 formula's −4.1e-3 on this case was a cancellation of its first-order error against that, not a balance.
 
+**The start refined, after the results (post hoc).** The time grid is uniform, so the span of the first two coarse
+steps (0 to 0.2 τ) was run on its own from rest with 2 to 128 steps. The residual over that span falls from +5.3e-2
+(2 steps) to −2.1e-2 (8), −1.4e-2 (16) and −1.0e-2 (32), then stays at −1.1e-2 (64) and −1.6e-2 (128). The magnetic
+energy at its end converges (0.2069 J), but the work (0.80 → 1.38 J) and the loss (0.55 → 1.20 J) still grow at 128
+steps (Δt = τ/640). Refining the start removes most of the residual, so the coarse grid's +4.9e-2 is a time-resolution
+effect. The jump's work and loss themselves are not converged at the finest step tried, so the balance of this case
+is not established at any step size tried.
+
 ## Limits
 
 - **TEAM problems are not evaluated.** A conductor with a hole, such as a ring or the plate of TEAM 7, can be solved when
