@@ -33,7 +33,7 @@ BUILTIN_MODULES = ("electric_joule", "mechanics", "transient_thermal", "thermal"
                    "mechanics3d", "piezoelectric3d", "acoustics3d", "mechanics_transient3d", "cavity", "em_driven3d",
                    "em_eddy_axisymmetric", "em_tm0_axisymmetric", "flow2d", "em_electrostatics2d", "em_magnetostatics2d",
                    "flow3d", "em_electrostatics3d", "mechanics_nonlinear3d", "em_induction_heating3d", "piezoelectric_dynamic3d",
-                   "em_magnetic3d", "topology3d", "em_transient_eddy2d", "mechanics_shell",
+                   "em_magnetic3d", "topology3d", "em_transient_eddy2d", "em_transient_eddy3d", "mechanics_shell",
                    "em_rotating_machine2d", "runner")
 
 
