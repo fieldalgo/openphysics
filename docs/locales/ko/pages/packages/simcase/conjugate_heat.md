@@ -1,0 +1,154 @@
+# 층류 유동 속 공액 열전달(`thermal.conjugate2d`, `thermal.conjugate3d`)
+
+[English](../../../../../packages/simcase/conjugate_heat.md) | **한국어**
+
+[문서 홈](../../index.md)
+
+`thermal.conjugate2d`와 `thermal.conjugate3d`는 고체와 그 옆을 흐르는 유체를 지나는 정상 열전달을 풉니다. 문서 하나가
+둘을 다 지닙니다. `flow` 블록은 유체 영역에서 층류 Stokes 또는 Navier–Stokes 풀이이고([`flow.navier_stokes2d`](flow2d.md)와
+[`flow.navier_stokes3d`](flow3d.md)의 키), 그 속도가 유체 속으로 열을 나르는 동안 고체는 전도합니다. 결합은 한
+방향입니다: 유동은 온도에 따르지 않습니다. 열 풀이는 2D에서 [`galerkin.conjugate_heat`](../galerkin/conjugate_heat.md),
+3D에서 [`galerkin.conjugate_heat3d`](../galerkin/conjugate_heat3d.md)이며, 모든 영역의 메시 하나에서 유체–고체 경계면마다
+온도가 연속입니다.
+
+한계는 엔진의 것입니다: 일정한 물성, 층류, 부력 없음, 정상. 그 이상을 묻는 문서는 이름을 밝혀 거부합니다([키](#키)
+참고).
+
+예제 두 개:
+
+- [`examples/simcase/conjugate_chip_channel.json`](../../../../../../examples/simcase/conjugate_chip_channel.json)(2D):
+  20 × 3 mm 물 채널 바닥의 3 × 1 mm 실리콘 칩, 칩에 1e7 W/m³, 물은 왼쪽에서 5 mm/s, 300 K로 들어옵니다. 요소 0.25 mm,
+  P2, 약 6 s.
+- [`examples/simcase/conjugate_block_duct3d.json`](../../../../../../examples/simcase/conjugate_block_duct3d.json)(3D):
+  10 × 2 × 2 mm 물 덕트 바닥의 2 × 2 × 0.6 mm 구리 블록, 블록에 1e8 W/m³, 물은 10 mm/s, 300 K로 들어옵니다. meshloom
+  경로의 요소 0.4 mm(사면체 5,489개), P2, 1분 안. Studio의 3D 모형 페이지가 열고 실행합니다
+  ([Studio 3D](studio_3d.md#공액-열전달)).
+
+```python
+from simcase import Document, run
+
+result = run(Document.load("examples/simcase/conjugate_chip_channel.json"))
+s = result.summary()
+s["temperature_by_region"]["chip"]["maximum"]      # {"value": ..., "unit": "K"}
+s["mixing_cup_temperature"]                        # 유출 경계마다
+s["energy_balance"]["relative_energy_balance"]
+```
+
+## 키
+
+기하는 구성 요소 하나인 버전 1 블록입니다: `thermal.conjugate2d`는 `2d`(평면, `depth` 포함), `thermal.conjugate3d`는
+`3d`(`thermal.steady3d`의 층과 돌출 경로, 이름 붙인 선택을 쓰는 meshloom 경로). 영역과 경계 이름은 정상 열 종류의
+것입니다.
+
+`materials.<m>`은 모든 영역에 `thermal_conductivity`를 줍니다. `dynamic_viscosity`도 주는 재료는 유체입니다: 유체는
+`volumetric_heat_capacity`(ρc_p, J/(m³ K))와, Navier–Stokes이면 `mass_density`가 필요합니다. 모든 물성은 상수
+하나이며, 온도 표나 모형은 그 경로에서 거부합니다. `linear_expansion_coefficient`를 준 유체는 거부합니다(부력은
+모형화하지 않습니다). 문서에는 유체 영역과 고체 영역이 적어도 하나씩 있어야 합니다.
+
+`physics.<n>`:
+
+| 키 | 뜻 |
+|---|---|
+| `type` | `thermal.conjugate2d` 또는 `thermal.conjugate3d` |
+| `flow.model` | `flow.navier_stokes2d`/`3d`(기본) 또는 `flow.stokes2d`/`3d` |
+| `flow.prescribed_velocity` | 필수: `{boundary: [x, y(, z)]}`, 유체의 입구와 움직이거나 미끄럼 없는 벽 |
+| `flow.traction` | `{boundary: [x, y(, z)]}`, 출구(표면력 0은 열린 출구) |
+| `flow.body_force_density` | `[x, y(, z)]` N/m³, 상수 |
+| `prescribed_temperature` | `{boundary: T}` |
+| `inward_heat_flux` | `{boundary: q}` W/m² |
+| `convection` | `{boundary: {heat_transfer_coefficient, ambient_temperature}}` |
+| `heat_source_density` | 모든 영역에 값 하나, 또는 `{region: value}` W/m³ |
+| `element_order` | 1 또는 2(기본 2: P2 온도, Taylor–Hood 유동) |
+| `stabilization` | `supg`(기본) 또는 `none` |
+
+`flow.prescribed_velocity`도 `flow.traction`도 없는 유체 면은 미끄럼 없는 벽이고, 유체–고체 경계면은 언제나 미끄럼이
+없습니다(이름 `interface`는 예약). 열 조건이 없는 바깥 면은 단열입니다. 유동의 모서리 규칙은 유동 종류의 것입니다
+(꼭짓점이 모두 벽에 있는 유체 요소는 나눕니다).
+
+유체가 들어오는 경계에는 `prescribed_temperature`가 필요합니다. 입구에 그것이 없는 문서는 메시 전에 거부합니다
+(`physics.<n>.prescribed_temperature`에서 `E-CONTRACT`, 경계 이름을 밝힘). 풀린 유동이 출구로도 들어오면(역류) 실행은
+그 경계의 유입 몫과 함께 `W-BACKFLOW-TEMPERATURE`를 경고하고, 혼합 평균 온도는 순유량으로 잡습니다.
+
+이름을 밝혀 거부(`E-CONTRACT`): `radiation`, `enclosure_radiation`, `natural_convection`, `buoyancy`, `turbulence`,
+`initial_temperature`, 그리고 항목의 `thermal_conductivity`나 `volumetric_heat_capacity`(이 둘은 `materials`에서
+옵니다). 축대칭 구성 요소와 `results.plots`는 거부합니다. 연구는 `{"type": "single"}`입니다. 온도 미지수가
+300,000개를 넘는 3D 메시는 풀이 전에 거부하고(`E-MESH-COUNT`), 유동 종류의 한계를 넘는 유동도 그렇습니다.
+
+## 결과
+
+`summary.json`:
+
+- `temperature_by_region`: 영역마다 그 온도 미지수의 최솟값과 최댓값, 넓이(2D) 또는 부피(3D) 가중 평균.
+- `inward_heat_rate`: 이름 붙은 경계마다 들어오는 열(3D는 W). 2D에서는 모든 열률과 유량이 깊이 1 m당 값이며 키가
+  `_per_depth`로 끝납니다(`inward_heat_rate_per_depth` 등).
+- `solid_to_fluid_heat_rate`와 `solid_balance`: 고체 영역마다 유체에 주는 열과 그 자신의 수지(열원 + 바깥 면으로
+  들어온 열 − 유체로 간 열, 가장 큰 항에 대한 비).
+- 유동 경계마다 `outward_enthalpy_flow`, `volumetric_flow_rate`, `mean_pressure`; `pressure_drop`(유입 경계의 유량
+  가중 평균 압력에서 유출 경계의 것을 뺀 값); 유출 경계마다 `mixing_cup_temperature`.
+- `energy_balance`: 열원, 전도와 이류 항, 엔진의 두 열률 항등식, `relative_energy_balance`.
+- `maximum_cell_peclet_number`(전체와 영역마다), 유동 모형, 요소 차수와 안정화, 모서리 나눔, `warnings`.
+
+엔진 문서의 페클레 한계는 경고 둘을 냅니다: `W-CELL-PECLET-UNSTABILIZED`(`stabilization: none`에서 셀 페클레 수가
+1보다 큼)와 `W-CELL-PECLET-P1-SUPG`(P1 SUPG에서 1보다 큼; 온도가 휘는 곳에서 차수 하나를 잃습니다).
+
+`fields.npz`에는 영역 메시, `temperature`, 요소마다 `heat_flux`와 `cell_peclet_number`, 그리고 부분 메시 위의 유동이
+있습니다: `flow_triangles`(2D) 또는 `flow_tetrahedra`(3D), `flow_edges`, `flow_node_to_node`(유동 절점마다 영역
+메시에서의 번호이므로 좌표는 `node_coordinates[flow_node_to_node]`), `velocity`(유동 절점, 그다음 변 중점),
+`pressure`(유동 절점). `simcase.solve_conjugate_heat3d(doc, mesh)`는 있는 메시에서 3D 문서를 풀고,
+`simcase.check_conjugate_heat3d(doc, mesh)`는 풀이 전에 `run`처럼 거부합니다.
+
+## 검증
+
+`tests/simcase/test_conjugate_heat.py`와 `tests/simcase/test_studio_conjugate3d.py`가 구현 전(2026-12-22)에 등록한
+검사를 담습니다. 닫힌 해는 두께 t인 고체 층 위 높이 H의 평면 Couette 유동이며, 유체는 고체 바닥의 열유속 q로
+데워지고 위쪽 단열 벽을 따라 나갑니다: T = A x + f(y) + C, A = 2q/(ρc U H), 유체에서 f = q y³/(3 k_f H²) − q y/k_f,
+고체에서 기울기 −q/k_s(L = 60 mm, H = 2 mm, t = 1 mm, U = 1 mm/s, k_f = 0.6, k_s = 2 W/(m K), ρc = 4.18e6 J/(m³ K),
+q = 2000 W/m²; Couette 유동은 양 끝 표면력 ∓μU/H로 움직입니다). 오차는 0.4 L ≤ x ≤ 0.6 L인 절점에서 C를 맞춘 뒤의
+가장 큰 차이를 f의 폭으로 나눈 값입니다. Linux, 2026-12-22 측정:
+
+| 검사 | 경우 | 기준 | 측정 |
+|---|---|---|---|
+| K1 | 유체 부분 메시의 유동 풀이 다음 테스트가 만든 인수로 부른 `solve_conjugate_heat[_3d]`와 `run` 비교; 2D와 3D, P1과 P2 | 온도, 속도, 압력의 SHA-256 동일 | 4개 중 4개 동일 |
+| K2 | 2D 닫힌 해, 비정렬 h = 1, 0.5, 0.25 mm(H/2, H/4, H/8) | P2(SUPG와 none)는 H/8에서 ≤ 1e-3, 마지막 쌍의 관측 차수 ≥ 1.8; P1은 보고 | P2 SUPG 6.64e-4, 1.93e-4, 2.55e-5(차수 1.78, 2.92); P2 none 8.42e-4, 1.64e-4, 2.22e-5(2.36, 2.88); Navier–Stokes는 Stokes와 같음. P1 SUPG 1.27e-2, 7.85e-3, 2.42e-3(0.69, 1.70); P1 none 1.31e-2, 5.44e-3, 1.70e-3(1.27, 1.68) |
+| K3 | z 방향 층 위 3D 닫힌 해, h = 1.5, 0.75, 0.375 mm(아래 참고) | P2 SUPG는 가장 고운 메시에서 ≤ 3e-3, 마지막 쌍의 차수 ≥ 1.5; P1은 보고 | P2 3.39e-3, 7.83e-4, 1.29e-4(차수 2.12, 2.61; 가장 고운 메시 111 s). P1 3.78e-2, 1.68e-2, 5.16e-3 |
+| K4 | 엔진의 두 열률 항등식, K1–K3과 예제의 모든 실행 | 절댓값 합의 ≤ 1e-10 | ≤ 2.1e-13 |
+| K4 | `relative_energy_balance`, 닫힌 해(2D 1, 0.5, 0.25 mm; 3D 1.5, 0.75 mm), P1과 P2 | P1 ≤ 1e-6; P2는 가장 고운 메시에서 ≤ 1e-3 | ≤ 6.3e-14 |
+| K4 | `relative_energy_balance`, 2D 예제 0.125 mm(P2) | ≤ 1e-3 | 1.10e-4 |
+| K4 | `relative_energy_balance`, 3D 예제 0.4 mm(P2), 등록한 단계 중 가장 고운 것 | ≤ 1e-3 | 5.25e-3: 등록했으나 미충족 |
+| K5 | 2D 예제 0.5, 0.25, 0.125 mm: 칩의 최고 온도 상승과 출구 혼합 평균 온도 상승 | 연속한 차이가 비 ≥ 2로 줄어듦 | 상승 4.6786, 4.6493, 4.6405 K(비 3.31); 혼합 평균 0.5102, 0.4897, 0.4835 K(비 3.25) |
+| K5 | 3D 예제 1.6, 0.8, 0.4 mm, 같은 두 값 | 비 ≥ 2 | 상승 16.161, 14.812, 16.830 K(비 0.67); 혼합 평균 2.766, 2.022, 1.585 K(비 1.70): 등록했으나 미충족 |
+| K6 | 거부: 한계를 넘는 키 하나하나, 유체의 팽창 계수, 온도 표, 온도 없는 입구, 유체나 ρc 없음, 축대칭 구성 요소, plots, 온도 한계를 넘는 3D 메시 | 코드와 경로 | 모두 |
+| K6 | 경고: `W-CELL-PECLET-UNSTABILIZED`, `W-CELL-PECLET-P1-SUPG`, `W-BACKFLOW-TEMPERATURE` | 경우가 요구하는 곳에서 나고 예제에서는 나지 않음 | 셋 모두; 역류 몫은 유입의 0.3–0.7 |
+| K7 | 주입: (b) 경계면이 벽이 아님; (c) 모서리 나눔 생략; (d) 입구와 출구를 바꾼 압력 강하; (e) 고체의 열원을 유체로 옮김 | K1–K6이 잡음 | (b) 미끄럼 없음으로 거부; (c) 거부(`E-CONTRACT`); (d) 독립 압력 강하와 다름; (e) 칩의 수지 0.957 대 1.2e-12 |
+| K7 | 주입 (a): 유체의 ρc를 고체에 줌 | K1–K6이 잡음 | 잡지 못함: 고체에서 ρc는 u = 0에 곱해지므로 온도가 비트 단위로 같습니다. 등록했으나 미충족 |
+| Studio | Studio 3D 경로로 3D 예제 0.8 mm | 모든 배열의 SHA-256이 보관한 메시에서의 `solve_conjugate_heat3d`, `simcase.run`과 같음; 기록이 직접 기록과 같음; numpy와 비교한 표면 장 상대 ≤ 1e-6 | 배열 12개 중 12개 동일; 기록 같음; 4.8e-8과 2.9e-8 |
+| 예제 | 이 기계(4코어)에서 각각 | ≤ 2분 | 2D 5.5 s, 3D 48.6 s; 3D 예제는 Studio에서 열리고 실행됨(37 s, 두 장 모두 그림) |
+
+등록과 달라진 점(발견한 대로 기록):
+
+- K3은 1.5, 0.75, 0.375 mm를 썼습니다: H/8 = 0.25 mm는 유동 미지수가 496,701개로 유동 종류의 한계 300,000개를
+  넘고, 0.375 mm가 그 아래에서 가장 고운 반감 단계입니다.
+- 등록은 유체의 팽창 키를 `thermal_expansion_coefficient`라고 적었습니다. 재료 레지스트리의 키는
+  `linear_expansion_coefficient`이고, 유체는 이것으로 거부합니다(등록 뒤에 고침).
+- 2D 예제 테스트는 혼합 평균 온도를 출구 열유속의 ρc 가중 손 계산과도 비교합니다. 둘은 상대 에너지 수지의 두 배
+  안에서 맞으며, 이 허용차는 측정 뒤에 정했습니다(사후).
+
+사후 확인(3D 예제가 K5와 K4를 놓친 뒤): 같은 예제를 0.8, 0.4, 0.2 mm로(0.2 mm에서 사면체 31,281개, 18분). 블록의
+상승은 14.812, 16.830, 17.207 K(비 5.36), 혼합 평균 상승은 2.022, 1.585, 1.510 K(비 5.85)이므로, 가장 거친 단계가
+덕트를 풀면 예제는 수렴합니다. 0.2 mm의 `relative_energy_balance`는 2.23e-3으로 여전히 1e-3보다 큽니다(열률 항등식
+1.7e-12). 이 실행은 위의 등록 판정을 바꾸지 않습니다.
+
+위 K4, K5, K7(a) 항목이 실패한 이유와 그 뒤: 1.6 mm 단계는 2 mm 덕트를 가로질러 요소가 둘도 안 되어 유동에
+너무 거칠고, P2 수지는 h와 함께 천천히 줄어드는 유동의 이산 발산을 따릅니다. 3D 결과는 에너지 수지와 더 고운 두 번째
+메시로 판단하세요. 이 종류는 ρc를 유체 영역에서만 읽고 고체에서 u = 0이므로 주입 (a)는 검사가 볼 수 있는 것을 아무것도
+바꾸지 않으며, 그것을 위한 검사는 더하지 않습니다.
+
+## 한계
+
+- 일정한 물성, 층류, 부력 없음, 정상, 한 방향: 유동은 온도를 보지 않습니다.
+- 3D 예제는 등록한 단계에서 수렴하지 않고(K5) 0.4 mm에서 에너지 수지가 5.25e-3입니다(K4). 1.6 mm 요소는 2 mm 덕트의
+  유동을 풀기에 너무 거칠고, 수지는 P2 유동의 이산 발산을 따릅니다. 3D 결과는 수지와 두 번째 메시로 판단하세요.
+- 고체에서 유체의 ρc는 영향이 없으므로(K7a) 고체에 유체의 열용량을 준 것을 잡는 검사는 없습니다. 이 종류는 ρc를
+  유체 영역에서만 읽습니다.
+- 3D 메시는 온도 미지수 300,000개와 유동 종류의 유동 미지수 한계 300,000개로 제한됩니다.
+- Studio 페이지는 3D 문서를 보여 주고 실행하지만 키는 고치지 않습니다. 2D 종류는 헤드리스입니다.

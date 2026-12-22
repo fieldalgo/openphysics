@@ -119,11 +119,11 @@ python -m simcase.studio            # 그다음 http://127.0.0.1:8765/geometry-l
   문서, 이 종류의 읽기가 거부하는 문서(그 코드와 함께), `mesh.element_count_limit`를 넘는 메시 추정.
 - **종류에 따라.** 실행, 확인의 `run` 부분, 메시 자식 프로세스는 문서의 종류를 표 하나
   (`simcase.studio.run_kinds.RUN_KINDS`)에서 찾습니다: 기록 형식, 메셔, 솔버, 그리고 풀이를 자식 프로세스에서
-  돌리는지. 표에는 `thermal.steady3d`, `thermal.transient3d`, `joule.steady3d`, `mechanics.thermoelastic3d`, 그다음 `mechanics.elasticity3d`, `mechanics.modes3d`, [비선형 고체 종류](#접촉-소성-대변형), [전자기와 음향 종류](#전자기와-음향-종류)가 있습니다. 물리 항목 하나가 다른 종류인 문서는
+  돌리는지. 표에는 `thermal.steady3d`, `thermal.transient3d`, `joule.steady3d`, `mechanics.thermoelastic3d`, 그다음 `mechanics.elasticity3d`, `mechanics.modes3d`, [비선형 고체 종류](#접촉-소성-대변형), [전자기와 음향 종류](#전자기와-음향-종류), [공액 열전달](#공액-열전달)이 있습니다. 물리 항목 하나가 다른 종류인 문서는
   확인과 실행 모두 아무것도 시작하기 전에 거부합니다(400, `E-CONTRACT`): *Studio's 3D run does not take
-  thermal.transient2d documents yet; it takes acoustics.modes3d, acoustics.pressure3d, em.driven3d, em.eddy_current3d, em.induction_heating3d, em.magnetostatics3d, joule.steady3d, mechanics.contact3d, mechanics.elasticity3d, mechanics.hyperelasticity3d, mechanics.modes3d, mechanics.plasticity3d, mechanics.thermoelastic3d, mechanics.topology3d, piezoelectric.harmonic3d, piezoelectric.modes3d, thermal.steady3d, thermal.transient3d.* 문자열이 아닌 `type`은
+  thermal.transient2d documents yet; it takes acoustics.modes3d, acoustics.pressure3d, em.driven3d, em.eddy_current3d, em.induction_heating3d, em.magnetostatics3d, joule.steady3d, mechanics.contact3d, mechanics.elasticity3d, mechanics.hyperelasticity3d, mechanics.modes3d, mechanics.plasticity3d, mechanics.thermoelastic3d, mechanics.topology3d, piezoelectric.harmonic3d, piezoelectric.modes3d, thermal.conjugate3d, thermal.steady3d, thermal.transient3d.* 문자열이 아닌 `type`은
 JSON으로(40자까지) 보입니다: *Studio's 3D run takes a physics type written as a name in quotes; this entry's type
-is 5. It takes acoustics.modes3d, acoustics.pressure3d, em.driven3d, em.eddy_current3d, em.induction_heating3d, em.magnetostatics3d, joule.steady3d, mechanics.contact3d, mechanics.elasticity3d, mechanics.hyperelasticity3d, mechanics.modes3d, mechanics.plasticity3d, mechanics.thermoelastic3d, mechanics.topology3d, piezoelectric.harmonic3d, piezoelectric.modes3d, thermal.steady3d, thermal.transient3d.* 메시만 있는 문서는 전처럼
+is 5. It takes acoustics.modes3d, acoustics.pressure3d, em.driven3d, em.eddy_current3d, em.induction_heating3d, em.magnetostatics3d, joule.steady3d, mechanics.contact3d, mechanics.elasticity3d, mechanics.hyperelasticity3d, mechanics.modes3d, mechanics.plasticity3d, mechanics.thermoelastic3d, mechanics.topology3d, piezoelectric.harmonic3d, piezoelectric.modes3d, thermal.conjugate3d, thermal.steady3d, thermal.transient3d.* 메시만 있는 문서는 전처럼
   `thermal.steady3d` 메셔로 메시합니다.
 - **두 단계.** `mesh`: 구성 요소에 보관한 메시의 재사용 키가 같으면 바로 씁니다(`reused: true`, 프로세스
   없음). 아니면 [메시](#메시) 작업 그 자체를 자식 프로세스에서 돌리고, **Mesh**처럼 그 구성 요소의 메시로
@@ -665,6 +665,30 @@ Fröhlich 막대, 표피 깊이 하나인 솔레노이드 속 막대, 두께 모
 - **프로젝트.** 기록은 버전 2 세션입니다. 이전 릴리스의 Studio는 이 종류를 실행하지 않으므로 그 파일을 자기 말로
   거부합니다. 비교는 같은 종류의 쌍을 받습니다.
 - **낱말.** 이 종류의 화면 낱말은 영어·한국어 표(같은 키)에 들어 있고, 화면은 영어를 보여 줍니다.
+
+### 공액 열전달
+
+3D 실행은 `thermal.conjugate3d`([공액 열전달](conjugate_heat.md))도 받습니다. `thermal.steady3d`처럼 메시를 만들고(메시 1을
+함께 쓰고 다시 씁니다) 보관한 메시에서 `simcase.solve_conjugate_heat3d`로 풉니다. 실행 전에
+`simcase.check_conjugate_heat3d`가 그 메시에서 경계 이름, 유동의 모서리와 크기 한계, 온도 미지수를 검사합니다.
+
+- **페이지는 보여 주고 실행하며, 키는 고치지 않습니다.** 트리는 유동 모형, 지정 속도와 표면력 하나하나, 열 조건,
+  열원, 안정화와 함께 요소 차수, 재료를 보여 줍니다(지정 속도나 고정 온도가 없는 문서는 표시합니다). 행을 고르면
+  파일에 쓰인 값과 키를 파일에 쓰라는 안내를 보여 주며, 이 페이지는 공액 열전달 항목을 추가하지 않습니다. 물리는
+  지울 수 있습니다(실행 취소로 되돌립니다).
+- **값.** 영역마다 최고와 평균 온도, 유출 경계마다 혼합 평균 온도, 고체마다 유체로 주는 열, 압력 강하, 상대 에너지
+  수지, 최대 셀 페클레 수, 경고.
+- **장.** 꼭짓점 노드마다 온도(K, 기본)와 유속 |u|(m/s, 고체에서 0). 이 종류는 메뉴가 없어 `mode`를 거부하고,
+  탐침은 두 장을 답합니다.
+- **기록.** `thermal-conjugate3d-run-v1`은 열 기록처럼 표면 노드마다 온도를, 그리고 표면 노드마다 유속을 지니므로
+  파일에서 연 실행도 두 장을 그립니다. 비교는 이 종류의 쌍을 받습니다(영역마다 최고 온도와 압력 강하).
+- **엔진과의 동일성.** 경로의 배열은 경로가 보관한 메시에서의 `simcase.solve_conjugate_heat3d`, 같은 문서의
+  `simcase.run`과 SHA-256이 같습니다.
+
+`thermal.conjugate2d`는 명령줄과 API 전용 문서 종류이며, Studio는 이를 헤드리스로 거부합니다.
+
+검사: `tests/simcase/test_studio_conjugate3d.py`(동일성과 기록, numpy와 비교한 표면 장, 메뉴 거부와 탐침)와 화면의
+종류·세션 테스트(`studio_model3d_session_kinds.cjs`와 다른 model3d 세션 테스트).
 
 ## 원통과 구
 
