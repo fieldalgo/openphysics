@@ -38,6 +38,9 @@ from .core.tets import tet_gradients
 #: the starting value of each step's a0 solve: the previous step's a0 (True) or zero (False); fixed by the
 #: registered rule on the selection cases before the judged runs
 WARM_START = False
+#: solve each step for the increment a0_k - a0_{k-1} (the relative target on its own load, with an absolute floor)
+#: instead of a0_k; amendment 2 (post hoc), after the registered solve missed on a port voltage
+INCREMENT = True
 
 
 class SolveFailed(Exception):
@@ -82,6 +85,7 @@ class StepSolver:
         As = A.copy()
         As.data = np.ldexp(As.data, -self.matrix_exponent)
         self.A = As
+        self.absA = abs(As).tocsr()
         mesh = space.mesh
         Pi = _curl_iterate.nodal_interpolation(space, free)
         vertices = np.unique(mesh.tets[conducting]) if conducting.any() else np.zeros(0, dtype=int)
@@ -119,20 +123,39 @@ class StepSolver:
         full[self.free] = x
         return np.einsum("te,ted->td", full[self.space.tet_edges], self.curls)
 
-    def solve(self, rhs, x0=None):
-        """(x, iterations, corrections) of A_c x = rhs on the free edges; SolveFailed if not accepted."""
+    def solve(self, rhs, x0=None, previous=None):
+        """(x, iterations, corrections, floor) of A_c x = rhs on the free edges; SolveFailed if not accepted.
+
+        previous (amendment 2): the previous step's solution; then the increment d = x - previous is solved,
+        A_c d = rhs - A_c previous, with the absolute floor 2^-52 || |A_c| |previous| + |rhs| ||_2 on its residual;
+        floor is True when the solve stopped there (d = 0 when the increment's load is already below it)."""
+        if previous is not None:
+            full_load = rhs
+            rhs = rhs - self.A @ np.ldexp(previous, self.matrix_exponent)
         largest = float(np.max(np.abs(rhs))) if len(rhs) else 0.0
         if largest == 0.0:
-            return np.zeros(self.n), 0, 0
+            return (np.zeros(self.n) if previous is None else previous.copy()), 0, 0, previous is not None
         if not np.all(np.isfinite(rhs)):
             raise SolveFailed("a load that is not finite", dict(self.counts))
         load_exponent = _spd_solve.exponent(largest)
         b = np.ldexp(rhs, -load_exponent)
         start = None if x0 is None else np.ldexp(x0, self.matrix_exponent - load_exponent)
+        base = np.zeros(self.n)
+        floor = 0.0
+        if previous is not None:
+            base = np.ldexp(previous, self.matrix_exponent - load_exponent)
+            floor = 2.0 ** -52 * float(np.linalg.norm(self.absA @ np.abs(base) + np.abs(np.ldexp(full_load,
+                                                                                                -load_exponent))))
+            projected = self.project(b, self.counts)
+            if projected is None:
+                raise SolveFailed("the increment's load projection did not converge", dict(self.counts))
+            if float(np.linalg.norm(projected)) <= floor:
+                return previous.copy(), 0, 0, True
         target = max(_curl_iterate.kernel_measure(self.G, b), _curl_iterate.EDDY_PROJECTION_FLOOR)
         A = _Timed(self.A, self.counts)
+        at_floor = floor > _curl_iterate.CG_RTOL * float(np.linalg.norm(b))
         x, converged, used = _curl_iterate.projected_pcg(A, b, self.cap, self.apply, self.inner_project,
-                                                         self.counts, x0=start)
+                                                         self.counts, x0=start, floor=floor)
         total, corrections = used, 0
         if not converged:
             raise SolveFailed(f"not converged within {used} iterations (cap {self.cap})", dict(self.counts))
@@ -153,21 +176,21 @@ class StepSolver:
             if not ok:
                 break
             correction, converged, used = _curl_iterate.projected_pcg(A, residual, self.cap - total, self.apply,
-                                                                      self.inner_project, self.counts)
+                                                                      self.inner_project, self.counts, floor=floor)
             total += used
             corrections += 1
             if not converged:
                 break
             x = x + correction
-            Bx = np.abs(self.curl_of(x)).max()
+            Bx = np.abs(self.curl_of(base + x)).max()         # B of the full field (the increment's base included)
             Be = np.abs(self.curl_of(correction)).max()
             if not (np.isfinite(Bx) and Bx > 0.0 and np.isfinite(Be)):
                 break
             if Be / Bx <= _curl_iterate.ACCEPT_B:
-                out = np.ldexp(x, load_exponent - self.matrix_exponent)
+                out = np.ldexp(base + x, load_exponent - self.matrix_exponent)
                 if not np.all(np.isfinite(out)):
                     break
-                return out, total, corrections
+                return out, total, corrections, at_floor
         raise SolveFailed(f"no correction accepted after {total} iterations ({corrections} corrections)",
                           dict(self.counts))
 
@@ -189,7 +212,7 @@ class Stepper:
         self.info = {"path": "hx-pcg", "iterations": [], "corrections": [], "schur_iterations": [],
                      "setup_seconds": [], "levels": [], "solve_seconds": 0.0, "matvec_seconds": 0.0,
                      "precondition_seconds": 0.0, "projection_seconds": 0.0, "laplacian_iterations": 0,
-                     "warm_start": WARM_START}
+                     "warm_start": WARM_START, "increment": INCREMENT, "floor_steps": []}
 
     def _coefficient(self, c):
         if c == self.c:
@@ -204,7 +227,7 @@ class Stepper:
         Y = np.zeros((len(self.free), columns.shape[1]))
         used = []
         for j in range(columns.shape[1]):
-            Y[:, j], it, _ = self.solver.solve(columns[:, j])
+            Y[:, j], it, _, _ = self.solver.solve(columns[:, j])
             used.append(it)
         self.info["schur_iterations"].append(used)
         self.Y = Y
@@ -216,7 +239,8 @@ class Stepper:
         if m:
             D[n:] = c * self.inject["coil_term"] * (self.bw.T @ Y)
         self.D0 = D
-        self.previous = None
+        if not INCREMENT:
+            self.previous = None              # a warm start begins again; the increment keeps a0 across coefficients
 
     def _collect(self):
         if self.solver is not None:
@@ -228,8 +252,11 @@ class Stepper:
         """(a on the free edges, V of the current-driven conductors, I of the voltage-driven coils)."""
         t0 = time.perf_counter()
         self._coefficient(c)
-        x0 = self.previous if WARM_START else None
-        a0, it, corr = self.solver.solve(f, x0)
+        x0 = self.previous if WARM_START and not INCREMENT else None
+        previous = self.previous if INCREMENT else None
+        a0, it, corr, at_floor = self.solver.solve(f, x0, previous)
+        if at_floor:
+            self.info["floor_steps"].append(len(self.info["iterations"]) + 1)
         self.previous = a0
         self.info["iterations"].append(it)
         self.info["corrections"].append(corr)
