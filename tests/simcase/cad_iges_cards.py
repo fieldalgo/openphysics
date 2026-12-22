@@ -307,7 +307,8 @@ def revolved_cone(radius=5.0, height=10.0, apex_first=False, frame=None, mirror_
                                         area=math.pi * r * slant + math.pi * r * r)
 
 
-def half_cylinder(radius=5.0, height=10.0, mirrored=False, mirror_form="kept", arc_frame=False, **text_options):
+def half_cylinder(radius=5.0, height=10.0, mirrored=False, mirror_form="kept", arc_frame=False, leave_out=(),
+                  **text_options):
     """``(text, made)``: a half cylinder (y >= 0, axis z, from z = 0 to ``height``) as a 186: its side a surface
     of revolution (120) of a line turned from 0 to pi, its ends half discs, its flat side the plane y = 0.
 
@@ -316,7 +317,9 @@ def half_cylinder(radius=5.0, height=10.0, mirrored=False, mirror_form="kept", a
     every loop the other way; the 120's side face is written as ``mirror_form`` says (see ``MIRROR_FORMS``).
     ``arc_frame``: the two half circles (100) are written under a frame (124) that mirrors in y, their own
     coordinates mirrored so that they are the same arcs, run the same way (as OCCT writes arcs).
-    ``made`` gives the solid's and the 120's DE and the volume and area."""
+    ``leave_out``: faces (``"side"``, ``"bottom"``, ``"top"``, ``"flat"``) written but not listed in the shell, so
+    that the solid is open there. ``made`` gives the solid's and the 120's DE and the volume and area of the whole
+    half cylinder."""
     s = -1.0 if mirrored else 1.0
     r, h = radius, height
 
@@ -366,7 +369,8 @@ def half_cylinder(radius=5.0, height=10.0, mirrored=False, mirror_form="kept", a
                 loop = [(e, 1 - a) for e, a in reversed(loop)]
         lp = w.add(508, [len(loop)] + [x for e, a in loop for x in (0, el, e, a, 0)], form=1)
         flipped = mirrored and name == "side" and mirror_form == "flipped"
-        faces.append((w.add(510, [surface, 1, 1, lp], form=1), 0 if flipped else 1))
+        if name not in leave_out:
+            faces.append((w.add(510, [surface, 1, 1, lp], form=1), 0 if flipped else 1))
     shell = w.add(514, [len(faces)] + [x for f, o in faces for x in (f, o)], form=1)
     solid = w.add(186, [shell, 1, 0])
     return w.text(**text_options), dict(solid=solid, side=side, volume=math.pi * r * r * h / 2,

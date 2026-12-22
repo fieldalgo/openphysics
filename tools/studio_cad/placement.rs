@@ -329,6 +329,9 @@ pub fn replay(doc: Document, request: Option<plc::Request>) -> Result<Value, Err
         if let Some(import) = replayed[p.part].part.imports.get(&replayed[p.part].part.bodies[p.body].0) {
             entry["import"] = import.clone();
         }
+        if let Some(repairs) = replayed[p.part].part.repairs.get(&replayed[p.part].part.bodies[p.body].0) {
+            entry["repairs"] = json!(repairs);
+        }
         out.push(entry);
         tables.push(index);
     }

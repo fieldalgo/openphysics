@@ -1,0 +1,206 @@
+# Copyright 2026 Yongha Kim (FieldAlgo)
+# SPDX-License-Identifier: Apache-2.0
+"""The `repair` command of CAD document version 16 (cad_document_v16.md section 5.1) on imported bodies.
+
+Hand-made files whose expected values are closed forms: ``box_mm.step`` (a 20 x 10 x 5 mm box, 1000 mm3,
+700 mm2), ``box_missing_face.step`` (the same box without its top), the box with its top face shrunk within its
+own plane so that its edges lie 0.05 mm inside the walls' (a gap the kernel sews), and the half cylinder of
+cad_iges_cards (radius 5, height 10) as an IGES B-rep with its top or its curved side left out of the shell.
+
+An import whose solid is not closed is kept for a `repair` of its body that follows (section 4.4), which then
+answers for it. The tests need the CAD worker; without it they are skipped, not passed.
+"""
+import copy
+import json
+import math
+import re
+import subprocess
+from pathlib import Path
+
+import pytest
+import cad_worker
+from cad_iges_cards import half_cylinder
+
+from simcase.studio import cad_replay
+
+DATA = Path(__file__).parent / "data" / "cad_step"
+
+
+@pytest.fixture(scope="module")
+def worker():
+    path = cad_worker.worker_path()
+    if not path:
+        pytest.skip("the CAD worker is not installed")
+    return path
+
+
+def listed(worker, text, iges=False):
+    raw = json.dumps({"protocol": 8, "text": text}).encode()
+    done = subprocess.run([worker, "--iges-list" if iges else "--step-list"], input=raw, capture_output=True,
+                          timeout=600, check=True)
+    reply = json.loads(done.stdout)
+    assert reply["ok"], reply
+    return reply["solids"][0]
+
+
+def replayed(worker, text, repair=None, iges=False):
+    """A version 16 document importing the file's first solid as body3, then `repair` on it when given."""
+    solid = listed(worker, text, iges)
+    sha256, size = cad_replay.text_digest(text)
+    doc = {"format": "openphysics-cad", "version": 9, "name": "Repair", "unit": "mm", "next_id": 4,
+           "files": [{"id": "file1", "name": "part.igs" if iges else "part.step", "sha256": sha256, "bytes": size,
+                      "text": text}],
+           "workplanes": [], "commands": [{"op": "import", "id": "import2", "file": "file1", "body": "body3",
+                                           "item": solid["item"], "occurrence": solid["occurrence"]}],
+           "materials": [], "bodies": [], "interfaces": [], "conditions": []}
+    upgraded = cad_replay.upgrade(doc)
+    assert upgraded["ok"], upgraded
+    doc = upgraded["document"]
+    if repair is not None:
+        doc["commands"].append(dict({"op": "repair", "id": "repair4", "body": "body3"}, **repair))
+        doc["next_id"] = max(doc["next_id"], 5)
+    return cad_replay.replay(doc)
+
+
+def inset_top(text, gap):
+    """box_mm.step with its top face's boundary moved `gap` mm inward within its own plane, on vertices and lines
+    of its own: eight free edges, each top edge `gap` from the wall's top edge beside it."""
+    ents = {int(m.group(1)): m.group(2) for m in re.finditer(r"#(\d+)=(.*?);\s*$", text, re.M)}
+    nxt = max(ents) + 1
+
+    def new(body):
+        nonlocal nxt
+        ents[nxt] = body
+        nxt += 1
+        return nxt - 1
+
+    def ref(s):
+        return [int(x) for x in re.findall(r"#(\d+)", s)]
+
+    top = next(i for i, b in ents.items() if b.startswith("ADVANCED_FACE('z1'"))
+    loop = ref(ents[ref(ents[top])[0]])[0]
+    moved_point, moved_vertex = {}, {}
+
+    def move_point(p):
+        if p not in moved_point:
+            x, y, z = map(float, re.search(r"\(([^()]*)\)\)", ents[p]).group(1).split(","))
+            x += gap if x < 10 else -gap
+            y += gap if y < 5 else -gap
+            moved_point[p] = new(f"CARTESIAN_POINT('',({x!r},{y!r},{z!r}))")
+        return moved_point[p]
+
+    def move_vertex(v):
+        if v not in moved_vertex:
+            moved_vertex[v] = new(f"VERTEX_POINT('',#{move_point(ref(ents[v])[0])})")
+        return moved_vertex[v]
+
+    for o in ref(ents[loop]):
+        edge = ref(ents[o])[0]
+        v1, v2, curve = ref(ents[edge])[:3]
+        pt, vec = ref(ents[curve])[:2]
+        line = new(f"LINE('',#{move_point(pt)},#{vec})")
+        sense = ents[edge].rsplit(",", 1)[1]
+        copy_ = new(f"EDGE_CURVE('',#{move_vertex(v1)},#{move_vertex(v2)},#{line},{sense}")
+        ents[o] = re.sub(r"#\d+(,\.[TF]\.\))$", f"#{copy_}\\1", ents[o])
+    head, _, rest = text.partition("DATA;")
+    tail = rest[rest.index("ENDSEC;"):]
+    return f"{head}DATA;\n" + "".join(f"#{i}={b};\n" for i, b in sorted(ents.items())) + tail
+
+
+def entry(reply):
+    assert reply["ok"], reply
+    (body,) = reply["bodies"]
+    return body
+
+
+def test_a_missing_planar_face_is_patched_in_its_plane(worker):
+    """The box without its top, repaired with patch_holes: the loop of four free edges lies in one plane, so its
+    patch is that plane (the worker's patch, section 5.1), and the box is whole: 1000 mm3, 700 mm2. The patch is
+    the new face <repair>/patch/0, the 20 x 10 top at z = 5."""
+    body = entry(replayed(worker, (DATA / "box_missing_face.step").read_text(encoding="utf-8"),
+                          {"gap_mm": 0.01, "patch_holes": True}))
+    assert body["measure"]["volume"] == pytest.approx(1000.0, rel=1e-12)
+    assert body["measure"]["area"] == pytest.approx(700.0, rel=1e-12)
+    assert body["repairs"] == [{"id": "repair4", "nothing": False, "path": "worker_patch", "repaired": {
+        "rebuilt": 0, "refused": 0, "sewn": 0, "healed": False, "moved_vertices": 0, "grown_vertices": 0,
+        "grown_edges": 0, "largest_gap_mm": None, "patched": 1, "planar_patches": 1, "collapsed_edges": 0,
+        "removed_slivers": 0}}]
+    patch = body["face_table"][-1]
+    assert (patch["reference"], patch["sources"], patch["surface"]) == ("body3/repair4/patch/0", ["repair4/patch/0"], "plane")
+    assert patch["area_mm2"] == pytest.approx(200.0, rel=1e-12)
+    assert patch["centroid_mm"] == pytest.approx([10.0, 5.0, 5.0], abs=1e-9)
+    assert [f["reference"] for f in body["face_table"][:-1]] == [
+        f"body3/import2/face/{n}" for n in (66, 98, 120, 142, 154)]
+
+
+def test_a_planar_hole_beside_a_curved_face_is_patched_flat(worker):
+    """The half cylinder with its top left out (IGES, a 186 B-rep): the hole is a half circle and its diameter,
+    in one plane though one neighbour is curved, so its patch is that plane and the half cylinder is whole:
+    pi r^2 h / 2 and its area, the patch the half disc pi r^2 / 2."""
+    text, made = half_cylinder(leave_out=("top",))
+    body = entry(replayed(worker, text, {"gap_mm": 0.01, "patch_holes": True}, iges=True))
+    assert body["measure"]["volume"] == pytest.approx(made["volume"], rel=1e-12)
+    assert body["measure"]["area"] == pytest.approx(made["area"], rel=1e-12)
+    patch = body["face_table"][-1]
+    assert (patch["reference"], patch["surface"]) == ("body3/repair4/patch/0", "plane")
+    assert patch["area_mm2"] == pytest.approx(math.pi * 25 / 2, rel=1e-12)
+    assert body["repairs"][0]["repaired"]["planar_patches"] == 1
+
+
+def test_a_hole_the_kernel_cannot_meet_tangent_is_refused(worker):
+    """The half cylinder with its curved side left out: the loop (two half circles, two lines) is not planar,
+    and the kernel's patch meeting the neighbours tangent is refused (their planes meet the loop at right
+    angles): CAD_REPAIR kernel, the kernel's reason in the message."""
+    text, _ = half_cylinder(leave_out=("side",))
+    reply = replayed(worker, text, {"gap_mm": 0.01, "patch_holes": True}, iges=True)
+    assert (reply["ok"], reply["code"], reply["path"], reply["params"]["reason"]) == (False, "CAD_REPAIR", "/commands/1", "kernel")
+    assert reply["params"]["message"].startswith("A hole could not be patched: ")
+    assert (reply["params"]["faces"], reply["params"]["edges"]) == ([], [])
+
+
+def test_an_open_body_without_patches_is_still_open(worker):
+    """The box without its top, repaired without patch_holes: nothing pairs within the gap, the body stays open
+    and the repair is refused open with section 4.4's measures (one planar loop of four edges, 60 mm)."""
+    reply = replayed(worker, (DATA / "box_missing_face.step").read_text(encoding="utf-8"), {"gap_mm": 0.01})
+    assert (reply["ok"], reply["code"], reply["path"], reply["params"]["reason"]) == (False, "CAD_REPAIR", "/commands/1", "open")
+    assert reply["params"]["free_edges"] == 4
+    assert reply["params"]["loops"] == [{"edges": 4, "length_mm": pytest.approx(60.0, abs=1e-9), "planar": True}]
+    assert reply["params"]["largest_gap_mm"] == pytest.approx(10.0, abs=1e-9)
+    assert reply["params"]["repairable_at_mm"] is None
+
+
+def test_an_open_import_without_a_repair_is_refused_as_before(worker):
+    """Without a repair of its body after it, the import of the box without its top is refused open, as in
+    version 15."""
+    reply = replayed(worker, (DATA / "box_missing_face.step").read_text(encoding="utf-8"))
+    assert (reply["ok"], reply["code"], reply["path"], reply["params"]["reason"]) == (False, "CAD_IMPORT", "/commands/0", "open")
+
+
+def test_a_body_that_needs_nothing_is_kept(worker):
+    """The closed box: the repair changes nothing and says so."""
+    body = entry(replayed(worker, (DATA / "box_mm.step").read_text(encoding="utf-8"), {"gap_mm": 0.01}))
+    assert body["measure"]["volume"] == pytest.approx(1000.0, rel=1e-12)
+    assert body["repairs"] == [{"id": "repair4", "nothing": True, "path": "kernel", "repaired": None}]
+
+
+@pytest.mark.parametrize("key", ["short_edge_mm", "sliver_mm"])
+def test_a_size_above_the_body_tolerance_is_unsupported(worker, key):
+    """The kernel heals short edges and slivers only at the body's own tolerance (Q3): 1 mm is refused
+    unsupported, with the body's tolerance."""
+    reply = replayed(worker, (DATA / "box_mm.step").read_text(encoding="utf-8"), {"gap_mm": 0.01, key: 1})
+    assert (reply["ok"], reply["code"], reply["path"]) == (False, "CAD_REPAIR", "/commands/1")
+    params = reply["params"]
+    assert (params["reason"], params["key"], params["value"]) == ("unsupported", key, 1.0)
+    assert 0 < params["tolerance_mm"] < 1
+
+
+def test_a_gap_sewn_above_the_body_tolerance_is_refused_invalid(worker):
+    """The box whose top lies 0.05 mm inside the walls' edges, repaired at 0.11 mm: the kernel sews the four
+    pairs and the box closes, but each sewn edge carries its gap as its tolerance, above the body's, so the
+    kernel's check fails its tolerance tests #59 and #82 and nothing else; section 5.1 refuses that as invalid
+    in this version (Q14)."""
+    text = inset_top((DATA / "box_mm.step").read_text(encoding="utf-8"), 0.05)
+    reply = replayed(worker, text, {"gap_mm": 0.11})
+    assert (reply["ok"], reply["code"], reply["path"], reply["params"]["reason"]) == (False, "CAD_REPAIR", "/commands/1", "invalid")
+    assert reply["params"]["checks"] == ["smlib"]
+    assert set(re.findall(r"Test #(\d+)", reply["params"]["message"])) == {"59", "82"}
