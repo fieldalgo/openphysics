@@ -28,12 +28,16 @@ const report = {status: 'incomplete', checks: {}, console: [], exceptions: [], f
 const owned = [];
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const fail = (id, message) => { report.checks[id] = {ok: false, message}; throw Error(id + ': ' + message); };
+// A page's text as a literal inside the code evaluated in Studio, with no character that could end it early
+const literal = value => JSON.stringify(value).replace(/[<>\u2028\u2029]/g, c => '\\u' + c.charCodeAt(0).toString(16).padStart(4, '0'));
 const pass = (id, detail) => { report.checks[id] = {ok: true, ...(detail ? {detail} : {})}; };
 
 // What the page says, sections 3 and 4 only
 const start = page.indexOf('\n## 3.'), stop = page.indexOf('\n## ', page.indexOf('\n## 4.') + 1);
 if (start < 0 || stop < 0) throw Error('sections 3 and 4 not found in the page');
-const steps = page.slice(start, stop).replace(/<!--[\s\S]*?-->/g, '').replace(/```[\s\S]*?```/g, '');
+let prose = page.slice(start, stop);
+for (let before = ''; before !== prose;) { before = prose; prose = prose.replace(/<!--[\s\S]*?-->/g, ''); }
+const steps = prose.replace(/```[\s\S]*?```/g, '');
 const labels = [...steps.matchAll(/\*\*([^*]+)\*\*/g)].map(m => m[1]);
 const statuses = [...steps.matchAll(/(?<!\*)\*([^*\s][^*]*)\*(?!\*)/g)].map(m => m[1]);
 const edit = steps.match(/`"([^"`]+)"`[^`]*`"([^"`]+)"`/);
@@ -91,13 +95,13 @@ try {
   await wait(() => cdp.eval("document.readyState==='complete' && !!document.querySelector('#openFile') && document.querySelector('#log').textContent.includes('loaded example')"), 'Studio page and its first example');
 
   // B1: every bold label is the exact text of an element
-  const missing = await cdp.eval(`(()=>{const want=${JSON.stringify(labels)};const own=e=>[...e.childNodes].filter(n=>n.nodeType===3).map(n=>n.textContent).join('').trim();
+  const missing = await cdp.eval(`(()=>{const want=${literal(labels)};const own=e=>[...e.childNodes].filter(n=>n.nodeType===3).map(n=>n.textContent).join('').trim();
     const all=[...document.querySelectorAll('button,option,label,span,a,summary,th,td,h1,h2,h3')];return want.filter(w=>!all.some(e=>own(e)===w||e.textContent.trim()===w));})()`);
   if (missing.length) fail('B1', 'labels of the page that Studio does not show: ' + JSON.stringify(missing));
   pass('B1', labels);
 
   const status = () => cdp.eval("document.querySelector('#status').textContent.trim()");
-  const byText = async (text, kind) => cdp.eval(`(()=>{const e=[...document.querySelectorAll(${JSON.stringify(kind)})].find(e=>e.textContent.trim()===${JSON.stringify(text)});if(!e||e.disabled)throw Error('missing or disabled: '+${JSON.stringify(text)});e.click();return true})()`);
+  const byText = async (text, kind) => cdp.eval(`(()=>{const e=[...document.querySelectorAll(${literal(kind)})].find(e=>e.textContent.trim()===${literal(text)});if(!e||e.disabled)throw Error('missing or disabled: '+${literal(text)});e.click();return true})()`);
   const tab = text => byText(text, '.tabs button');
   const button = text => byText(text, 'button');
 
@@ -120,7 +124,7 @@ try {
     await cdp.eval("(()=>{const s=document.querySelector('#thermalField');s.value='temperature';s.dispatchEvent(new Event('change',{bubbles:true}));return true})()");
     await sleep(300);
     const temperature = await cdp.eval("document.querySelector('#resInfo').textContent");
-    const option = await cdp.eval(`(()=>{const s=document.querySelector('#thermalField');const o=[...s.options].find(o=>o.textContent.trim()===${JSON.stringify(labels.find(l => l.startsWith('qx')))});if(!o)throw Error('no qx option');s.value=o.value;s.dispatchEvent(new Event('change',{bubbles:true}));return o.value})()`);
+    const option = await cdp.eval(`(()=>{const s=document.querySelector('#thermalField');const o=[...s.options].find(o=>o.textContent.trim()===${literal(labels.find(l => l.startsWith('qx')))});if(!o)throw Error('no qx option');s.value=o.value;s.dispatchEvent(new Event('change',{bubbles:true}));return o.value})()`);
     await sleep(300);
     const flux = await cdp.eval("document.querySelector('#resInfo').textContent");
     const range = s => { const m = s.match(/raw\s+([-+\d.eE]+)\s+…\s+([-+\d.eE]+)/); return m && [Number(m[1]), Number(m[2])]; };
@@ -142,7 +146,7 @@ try {
   // B5: the page's edit
   await tab('JSON');
   const [from, to] = [edit[1], edit[2]];
-  const replaced = await cdp.eval(`(()=>{const e=document.querySelector('#json');const t=e.value;const n=t.split(${JSON.stringify('"' + from + '"')}).length-1;if(n!==1)return n;e.value=t.replace(${JSON.stringify('"' + from + '"')},${JSON.stringify('"' + to + '"')});e.dispatchEvent(new Event('input',{bubbles:true}));return 1})()`);
+  const replaced = await cdp.eval(`(()=>{const e=document.querySelector('#json');const t=e.value;const n=t.split(${literal('"' + from + '"')}).length-1;if(n!==1)return n;e.value=t.replace(${literal('"' + from + '"')},${literal('"' + to + '"')});e.dispatchEvent(new Event('input',{bubbles:true}));return 1})()`);
   if (replaced !== 1) fail('B5', `the JSON holds ${replaced} copies of "${from}", the page edits one`);
   await button('Apply JSON');
   const second = await runAndRead('B5', Number(to.split(' ')[0]));
