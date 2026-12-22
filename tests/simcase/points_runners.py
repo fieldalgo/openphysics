@@ -100,3 +100,15 @@ def with_process(point, max_nodes):
 def process_only(point, max_nodes):
     """"_process" of a worker that has imported simcase and runs nothing: the import cost."""
     return {"_process": _process({})}
+
+
+def stopped(point, max_nodes):
+    """Raises a DocumentError carrying an unpicklable ``partial`` for a point marked "_test": "stopped"."""
+    from simcase.diagnostics import DocumentError
+    point = dict(point)
+    if point.pop("_test", None) == "stopped":
+        exc = DocumentError("physics.solid: the load path stopped at step 7 of 20 (E-PATH-STOPPED)")
+        import threading
+        exc.partial = {"lock": threading.Lock(), "field": bytearray(50_000_000)}
+        raise exc
+    return _run_point(point, max_nodes)

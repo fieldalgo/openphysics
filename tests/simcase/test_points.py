@@ -226,3 +226,17 @@ def test_q8_workers_that_is_not_a_positive_integer_is_refused(workers):
 def test_no_points_start_no_worker():
     assert run_points([], workers=4) == []
     assert not multiprocessing.active_children()
+
+
+def test_a_failure_carrying_an_unpicklable_attribute_arrives_as_its_words_only():
+    """A DocumentError with a large, unpicklable attribute (a kind's converged part) is a failed point
+    with the same words in this process and from a worker; the attribute never crosses the pipe."""
+    points = slab_points(3)
+    points[1] = {**points[1], "_test": "stopped"}
+    serial = run_points(points, _runner="points_runners:stopped")
+    parallel = run_points(points, workers=2, _runner="points_runners:stopped")
+    want = {"index": 1, "status": "failed",
+            "error": "DocumentError: physics.solid: the load path stopped at step 7 of 20 (E-PATH-STOPPED)"}
+    assert serial[1] == parallel[1] == want
+    assert without_timing(serial) == without_timing(parallel)
+    assert no_worker_left()
