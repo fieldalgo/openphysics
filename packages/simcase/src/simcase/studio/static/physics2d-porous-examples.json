@@ -1,0 +1,118 @@
+[
+ {
+  "name": "porous_sheet_pile_seepage",
+  "title": "Seepage under a sheet pile",
+  "document": {
+   "openphysics": "0.3",
+   "name": "Seepage under a sheet pile",
+   "geometry": {
+    "version": 1,
+    "components": {
+     "ground": {
+      "dimension": "2d",
+      "length_unit": "m",
+      "depth": null,
+      "domain": {
+       "xmin": -30,
+       "xmax": 30,
+       "ymin": 0,
+       "ymax": 10
+      },
+      "background": {
+       "material": "sand"
+      },
+      "features": [
+       {
+        "name": "pile",
+        "type": "rect",
+        "x": -0.1,
+        "y": 5,
+        "w": 0.2,
+        "h": 5,
+        "material": null
+       },
+       {
+        "name": "up_surface",
+        "type": "segment",
+        "points": [
+         [
+          -30,
+          10
+         ],
+         [
+          -0.1,
+          10
+         ]
+        ]
+       },
+       {
+        "name": "down_surface",
+        "type": "segment",
+        "points": [
+         [
+          0.1,
+          10
+         ],
+         [
+          30,
+          10
+         ]
+        ]
+       }
+      ],
+      "boundary_tags": [
+       {
+        "tag": "upstream",
+        "select": {
+         "boundary": {
+          "feature": "up_surface"
+         }
+        }
+       },
+       {
+        "tag": "downstream",
+        "select": {
+         "boundary": {
+          "feature": "down_surface"
+         }
+        }
+       }
+      ]
+     }
+    }
+   },
+   "materials": {
+    "sand": {
+     "permeability": "1e-11 m^2",
+     "dynamic_viscosity": "0.001 Pa s",
+     "fluid_mass_density": "1000 kg/m^3",
+     "source": "document value (fine sand, water)"
+    }
+   },
+   "physics": {
+    "seepage": {
+     "type": "flow.darcy2d",
+     "element_order": 2,
+     "gravitational_acceleration": [
+      "0 m/s^2",
+      "-9.81 m/s^2"
+     ],
+     "prescribed_pore_pressure": {
+      "upstream": "29.43 kPa",
+      "downstream": "0 kPa"
+     }
+    }
+   },
+   "mesh": {
+    "element_size": "0.5 m"
+   },
+   "study": {
+    "type": "single"
+   },
+   "results": {
+    "save_fields": true,
+    "plots": false
+   }
+  }
+ }
+]
