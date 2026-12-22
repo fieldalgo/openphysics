@@ -39,5 +39,5 @@ include = ["physmat*"]
 [tool.setuptools.package-data]
 # physmat.units: the quantity registry and its generated unit tables; the thermal and mechanical records
 physmat = ["quantities.json", "unit_tables.json", "thermomechanical.json", "temperature_tables.json",
-           "structural_alloy_tables.json",
+           "structural_alloy_tables.json", "fluid_tables.json",
            "nonlinear_materials.json", "electrical.json"]

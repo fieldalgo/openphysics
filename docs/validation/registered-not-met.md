@@ -1398,6 +1398,14 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "Table 7 was computed from densities and Eq. (24) fitted to it"
   - **Next action:** not documented
   - **Impact:** physmat — material properties for physics solvers: not established: "Pichler's Table 6 V/V0 is not D₀/D to 5×10⁻⁴"
+- **Item** ([Fluids at 1 atm](../packages/physmat/overview.md#fluids-at-1-atm)): - Air thermal conductivity, 200–600 K: Circular 564 Table 2-9 against TP-1906 is registered, not met. The largest spread is 4.85 % at 500 K, beyond twice the class tolerance (4 %) at 400–600 K; Circular 564 states its conductivity "within 4 percent".
+  - **Cause:** not documented
+  - **Next action:** not documented
+  - **Impact:** physmat — material properties for physics solvers: not established: "The largest spread is 4.85 % at 500 K"
+- **Item** ([Fluids at 1 atm](../packages/physmat/overview.md#fluids-at-1-atm)): Four checks of the sources against their own equations are registered, not met. None changes an entered value: Circular 564's viscosity equation misses its table by more than half the last printed digit at 20 of 65 entered temperatures (worst 1.3 digits at 780 K), its conductivity equation at 6 of 41 (worst 0.87 digit at 230 K); Bingham & Jackson's Eq. (10), in the form they print, misses their Table 6 at 42 of 91 entered points (worst 4.8 digits at 6 °C, 0.03 %); Osborne et al.'s equation misses their Table 6 at 3 of 91 points (by 0.51 digit).
+  - **Cause:** not documented
+  - **Next action:** not documented
+  - **Impact:** physmat — material properties for physics solvers: not established: "Circular 564's viscosity equation misses its table"
 
 ## simcase
 
