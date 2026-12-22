@@ -110,6 +110,9 @@ MATERIAL_PROPERTIES = {
     "fatigue_strength_coefficient": LENGTH, "fatigue_strength_exponent": ("BD", "AV"),
     "ultimate_tensile_strength": LENGTH,
     "seebeck_coefficient": ("QS", "AV", "MODEL"),
+    "intrinsic_carrier_concentration": LENGTH, "electron_mobility": LENGTH, "hole_mobility": LENGTH,
+    "electron_lifetime": LENGTH, "hole_lifetime": LENGTH, "electron_auger_coefficient": LENGTH,
+    "hole_auger_coefficient": LENGTH,
 }
 
 #: material properties only some physics types read (``read_types``); for any other type they are refused as
@@ -150,6 +153,14 @@ MATERIAL_READERS["seebeck_coefficient"] = {
     "read_types": THERMOELECTRIC_TYPES,
     "unread_message": "seebeck_coefficient is read by thermoelectric.steady3d and thermoelectric.transient3d only; give "
                       "the property the physics reads"}
+#: the semiconductor properties (``simcase.semiconductor2d``), read by semiconductor.steady2d only
+SEMICONDUCTOR_PROPERTIES = ("intrinsic_carrier_concentration", "electron_mobility", "hole_mobility", "electron_lifetime",
+                            "hole_lifetime", "electron_auger_coefficient", "hole_auger_coefficient")
+MATERIAL_READERS.update({
+    name: {"read_types": ["semiconductor.steady2d"],
+           "unread_message": f"{name} is a semiconductor property read by semiconductor.steady2d only; give the "
+                             "property the physics reads"}
+    for name in SEMICONDUCTOR_PROPERTIES})
 #: the physics types of the frame documents (``simcase.mechanics_frame``), the only readers of ``shear_modulus``
 FRAME_TYPES = ["mechanics.frame3d", "mechanics.frame_modes3d", "mechanics.frame_buckling3d"]
 MATERIAL_READERS["shear_modulus"] = {

@@ -88,6 +88,7 @@ STUDIO_NAMED_NOT_RUN = {
     "thermoelectric.steady3d": "server.py refuses it as a headless kind (Python and the CLI only)",
     "thermoelectric.transient3d": "server.py refuses it as a headless kind (Python and the CLI only)",
     "thermal.conjugate2d": "server.py refuses it as a headless kind (Python and the CLI only)",
+    "semiconductor.steady2d": "server.py refuses it as a headless kind (Python and the CLI only)",
 }
 
 
@@ -176,8 +177,8 @@ ROWS: tuple[Row, ...] = (
         ("electrostatic_actuation",), (), "2D", "steady", "nonlinear", G + "electrostatic_actuation.md#validation"),
     Row("em", "Boundary-element (panel) electrostatics", "경계요소(패널) 정전기", ("panel_electrostatics",), (),
         "3D", "steady", "linear", G + "panel_electrostatics.md#validation"),
-    Row("em", "Semiconductor drift-diffusion", "반도체 drift-diffusion", ("semiconductor", "_drift_diffusion"), (),
-        "2D", "steady", "nonlinear", G + "semiconductor.md#validation"),
+    Row("em", "Semiconductor drift-diffusion", "반도체 drift-diffusion", ("semiconductor", "_drift_diffusion"),
+        ("semiconductor.steady2d",), "2D", "steady", "nonlinear", G + "semiconductor.md#validation"),
     Row("em", "Charged particles and small spheres with drag in given fields", "주어진 장 속 전하 입자와 항력 입자",
         ("particle_tracing",), (), "3D", "transient", "nonlinear", G + "particle_tracing.md#validation"),
     Row("em", "Rays of geometrical optics in regions of given index", "굴절률이 주어진 영역 속 기하광학 광선",

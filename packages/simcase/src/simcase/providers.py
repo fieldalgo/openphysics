@@ -371,6 +371,11 @@ _BUILTIN_MANIFEST = {
     "porous2d": {"field": "flow", "engine": "galerkin", "process": "in_process",
                  "ports": [_out("pore_pressure", "pore_pressure", "Pa", "node"),
                            _out("darcy_velocity", "darcy_velocity", "m/s", "element")]},
+    # 2D drift-diffusion: the potential and the carrier densities per node, at each point (the equilibrium first)
+    "semiconductor2d": {"field": "electromagnetics", "engine": "galerkin", "process": "in_process",
+                        "ports": [_out("electric_potential", "electric_potential", "V", "node"),
+                                  _out("electron_concentration", "electron_concentration", "1/m^3", "node"),
+                                  _out("hole_concentration", "hole_concentration", "1/m^3", "node")]},
     "em.transient_eddy2d": {"field": "electromagnetics", "engine": "galerkin", "process": "in_process",
                             "ports": [_out("magnetic_vector_potential", "magnetic_vector_potential", "Wb/m", "node"),
                                       _out("magnetic_flux_density", "magnetic_flux_density", "T", "element")]},

@@ -47,7 +47,7 @@
 | 도체와 유전체가 받는 정전기력 | 2D, 축대칭, 3D | 정상 | 선형 | `electrostatic_force` | Python만 | 아니요 | [문서](packages/galerkin/electrostatic_force.md#검증) |
 | 탄성 전극의 정전 구동과 풀인 | 2D | 정상 | 비선형 | `electrostatic_actuation` | Python만 | 아니요 | [문서](packages/galerkin/electrostatic_actuation.md#검증) |
 | 경계요소(패널) 정전기 | 3D | 정상 | 선형 | `panel_electrostatics` | Python만 | 아니요 | [문서](packages/galerkin/panel_electrostatics.md#검증) |
-| 반도체 drift-diffusion | 2D | 정상 | 비선형 | `semiconductor`, `_drift_diffusion` (비공개) | Python만 | 아니요 | [문서](packages/galerkin/semiconductor.md#검증) |
+| 반도체 drift-diffusion | 2D | 정상 | 비선형 | `semiconductor`, `_drift_diffusion` (비공개) | `semiconductor.steady2d` | 아니요 | [문서](packages/galerkin/semiconductor.md#검증) |
 | 주어진 장 속 전하 입자와 항력 입자 | 3D | 과도 | 비선형 | `particle_tracing` | Python만 | 아니요 | [문서](packages/galerkin/particle_tracing.md#검증) |
 | 굴절률이 주어진 영역 속 기하광학 광선 | 3D | — | 비선형 | `ray_tracing` | Python만 | 아니요 | [문서](packages/galerkin/ray_tracing.md#검증) |
 | 정자기 | 2D, 축대칭 | 정상 | 선형; 비선형 B-H | `magnetostatics` | `em.magnetostatics2d` | 아니요 | [문서](packages/galerkin/magnetostatics.md#검증) |
