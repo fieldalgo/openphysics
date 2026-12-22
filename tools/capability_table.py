@@ -199,6 +199,8 @@ ROWS: tuple[Row, ...] = (
         (), "2D", "transient", "linear", G + "transient_thermal_mechanical.md#independent-validation-and-reproduction"),
     Row("structures", "Linear elasticity", "선형 탄성", ("elasticity3d",), ("mechanics.elasticity3d",),
         "3D", "steady", "linear", S + "mechanics_elasticity3d.md#validation"),
+    Row("structures", "Linear elasticity and steady heat on hexahedra", "육면체 메시의 선형 탄성과 정상 열전도", ("hexahedra",), (),
+        "3D", "steady", "linear", G + "hexahedra.md#validation"),
     Row("structures", "Steady heat then thermal stress", "정상 열 후 열응력", ("thermoelasticity3d",),
         ("mechanics.thermoelastic3d",), "3D", "steady", "linear", S + "mechanics_thermoelastic3d.md#validation"),
     Row("structures", "Transient heat then quasistatic stress", "과도 열 후 준정적 응력", ("transient_thermoelasticity3d",),
