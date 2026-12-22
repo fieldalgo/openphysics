@@ -2392,8 +2392,9 @@ Checks:
 
 Choose **Library → 2D physics** to run a 2D problem on its own page. The page is a shell over problem types; each
 type is an adapter that gives its values, fields and boundary rows, and the page draws them the same way. This
-release has one adapter, steady flow: the two document types of [2D flow](flow2d.md), `flow.stokes2d` and
-`flow.navier_stokes2d` (planar or axisymmetric), through `/api/physics2d/run`. It opens with the channel past a post.
+release has two adapters through `/api/physics2d/run`: steady flow, the two document types of [2D flow](flow2d.md),
+`flow.stokes2d` and `flow.navier_stokes2d` (planar or axisymmetric), and conjugate heat, `thermal.conjugate2d`
+([below](#conjugate-heat-on-the-2d-page)). It opens with the channel past a post.
 
 - **Open.** **Open example** lists the three shipped flow documents (the channel past a post, the axisymmetric pipe
   inlet and the lid-driven cavity at Re 100) and planar Couette flow with end tractions ±μU/H. **Open document**
@@ -2461,6 +2462,39 @@ Checks:
   the shown numbers; the setters' units against the reader; sessions; an adapter of the test's own through the shell.
 - `studio_physics2d.cjs`: words, out-of-date labels, the test's adapter through the page shell, setters, sessions.
 - `tools/studio_browser/physics2d_browser.mjs`: a local browser check.
+
+### Conjugate heat on the 2D page
+
+The second adapter runs [`thermal.conjugate2d`](conjugate_heat.md): heat in solids cooled by a fluid whose flow the
+same document solves, on the same mesh and with the same two solves as `simcase.run` (the page's numbers are
+`simcase.run`'s bit for bit; the record keeps the SHA-256 of every result array). **Problem types → Conjugate heat
+transfer** opens the shipped chip in a water channel.
+
+- **Edit.** The tree lists the flow model (Navier–Stokes or Stokes), each material (k; for a fluid, a material with a
+  dynamic viscosity, also μ, ρ and ρc), each boundary name twice (its flow condition: a prescribed velocity, a
+  traction or stress-free; its heat condition: a temperature, an inward heat flux, convection or insulated), the heat
+  source of each region, the temperature's element order and stabilization, and the element size. The units are the
+  reader's (W/(m K); J/(m^3 K); K; W/m^2; W/(m^2 K); W/m^3, and the flow's). The last prescribed velocity cannot be
+  removed, and `interface`, the fluid–solid wall the kind adds, takes no condition.
+- **Run.** The check estimates the triangles (4 A / h²) and the time to mesh and solve (fitted on the chip with one
+  thread: 4.4 s at 3,684 triangles, 29 s at 15,886). A mesh above 20,000 triangles is refused after meshing and
+  before the solve, at `mesh.element_size`.
+- **Results.** **Colour by** offers the temperature (for P2, drawn from its vertex values), |u| and the velocity
+  components (zero in the solids), the heat flux magnitude and the cell Peclet number per triangle; the arrows and
+  streamlines follow the flow's P2 velocity. The **Boundaries** table gives, per boundary name and per metre of depth,
+  the heat entering through it (a prescribed temperature's reaction, a flux, convection), the enthalpy flowing out
+  and the outward flow rate. **Balance** is the energy balance: source + heat in by conduction − enthalpy out, and
+  its size against the largest term (the summary's relative energy balance). The values give each region's
+  temperature range and mean, the pressure drop, the outlet mixing-cup temperatures, the heat each solid gives the
+  fluid and the largest cell Peclet number.
+- **Warnings.** The kind's warnings (`W-CELL-PECLET-UNSTABILIZED`, `W-CELL-PECLET-P1-SUPG`,
+  `W-BACKFLOW-TEMPERATURE`) are listed above the values with their paths; the tree marks the row each path names,
+  and the warning's button selects that row.
+
+Checks: `tests/simcase/test_studio_physics2d_conjugate.py` (the route against `simcase.run`, every shown number
+against the summary, the warnings, the refusals, the bound, the setters' units against the reader, sessions) and
+`tools/studio_browser/physics2d_conjugate_browser.mjs` (the chip, a warning and a refused document at 1440 and 390
+pixels wide).
 
 ## Multiphysics models: heat → optical modes
 
