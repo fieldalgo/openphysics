@@ -366,20 +366,18 @@ def test_a3_insulator_nodes_are_nan_and_interface_nodes_keep_their_semiconductor
 # ---- A4 / G14: step independence -------------------------------------------------------------------------------
 
 def test_g14_results_do_not_depend_on_the_bias_step():
-    """Registered: 1e-8 relative in every contact current. Met at 0.3 and 0.5 V. At -1 V the cathode's leakage
-    (3.7e-9 A/m) differs by 7.7e-7 relative, 2.9e-15 A/m absolute: registered, not met. Post hoc, the
-    difference is checked against the reported rounding scale (2.1e-11 A/m), which it is far below."""
+    """Registered: 1e-8 relative in every contact current, at 0.3, 0.5 and -1 V. The first solver met it at 0.3
+    and 0.5 V only (-1 V: 7.7e-7, the cathode's 3.7e-9 A/m leakage moving by 2.9e-15 A/m); the quasi-Fermi solver
+    is held to it at -1 V too (gate Q3)."""
     mesh, inputs = partial_contact_diode(32, 16)
     runs = [solve_drift_diffusion(mesh, ohmic_contacts={"bottom": [0.3, 0.5, -1.0], "cathode": 0.0},
                                   bias_step=step, **inputs) for step in (0.05, 0.0125)]
     for coarse, fine in zip(*runs):
-        forward = coarse.electrode_potential["bottom"] > 0
         for tag, value in coarse.inward_current_per_depth.items():
-            if forward:
-                assert value == pytest.approx(fine.inward_current_per_depth[tag], rel=1e-8, abs=0.0)
-            else:
-                assert abs(value - fine.inward_current_per_depth[tag]) <= \
-                    coarse.solver["current_rounding_scale_per_depth"][tag]
+            other = fine.inward_current_per_depth[tag]
+            print(f"G14/Q3 {coarse.electrode_potential['bottom']:+g} V {tag}: {value:.6e} A/m, "
+                  f"relative difference {abs(value / other - 1):.3g}")
+            assert value == pytest.approx(other, rel=1e-8, abs=0.0)
         assert np.max(np.abs(coarse.electric_potential - fine.electric_potential)) <= 1e-8 * VT
 
 

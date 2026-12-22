@@ -3,7 +3,8 @@
 """Private numerical core of ``galerkin.semiconductor``: box geometry, Scharfetter–Gummel, Newton, Gummel.
 
 Everything here works on NumPy arrays in SI units; the public module checks and converts the inputs.
-The unknowns are scaled: ``psi / V_T`` and ``n / C0``, ``p / C0`` with ``C0 = max(ni, max |N|)``.
+The unknowns are ``psi / V_T`` and the quasi-Fermi potentials ``phi / V_T = ref + delta`` (``State``); densities
+are scaled by ``C0 = max(ni, max |N|)``.
 
 Box method on P1 triangles: for an element and its edge ``ij``, the coupling is ``cot(theta_k) / 2``
 (``theta_k`` the angle opposite the edge), whose sum over the elements of the edge is the dual Voronoi
@@ -33,6 +34,11 @@ HALVINGS = 8
 FLOOR_UPDATE = 1e-7
 FLOOR_WINDOW = 5
 FLOOR_RATIO = 100.0
+#: quasi-Fermi piece: the largest change of psi or delta (V_T) in one Newton update, the largest exponent argument
+#: of a trial update, and how often a trial is halved for it
+STEP_LIMIT = 5.0
+EXPONENT_LIMIT = 700.0
+EXPONENT_HALVINGS = 30
 EQUATIONS = ("Poisson", "electron continuity", "hole continuity")
 
 
@@ -133,6 +139,7 @@ class Device:
     ni: np.ndarray                # (N,) intrinsic density (nan off the semiconductor)
     pieces: dict                  # recombination pieces: node, volume, tau_n, tau_p, srh, c_n, c_p
     contacts: list                # [(name, node ids, "ohmic" | "gate", phi_ms)]
+    semi_coupling: np.ndarray     # (M,) sum cot/2 over semiconductor elements (the contact weights' Laplacian)
 
     @property
     def thermal_voltage(self):
@@ -204,14 +211,18 @@ def build_device(nodes, triangles, *, semi_elements, eps_r, mu_n, mu_p, tau_n, t
                   c_n=np.repeat(c_n[semi_elements], 3), c_p=np.repeat(c_p[semi_elements], 3))
     pieces["srh"] = np.isfinite(pieces["tau_n"])
     return Device(nodes, triangles, geometry, float(temperature), semi_nodes, semi_index, eps_edge, an_edge,
-                  ap_edge, carrier_edges, volume, doping_integral, ni, pieces, contacts)
+                  ap_edge, carrier_edges, volume, doping_integral, ni, pieces, contacts, semi_coupling)
 
 
-def recombination(device, n, p, ni):
-    """Per piece: rate r (m^-3 s^-1) and its derivatives in n and p, at the piece's node values (SI)."""
+def recombination(device, n, p, ni, excess=None):
+    """Per piece: rate r (m^-3 s^-1) and its derivatives in n and p, at the piece's node values (SI).
+
+    ``excess`` (per piece, ``n p - ni^2``) may be given in its cancellation-free form; by default it is formed
+    from n and p."""
     pc = device.pieces
     nn, pp, nii = n[pc["node"]], p[pc["node"]], ni[pc["node"]]
-    excess = nn * pp - nii * nii
+    if excess is None:
+        excess = nn * pp - nii * nii
     r = np.zeros_like(nn)
     dn = np.zeros_like(nn)
     dp = np.zeros_like(nn)
@@ -233,9 +244,77 @@ def recombination(device, n, p, ni):
 
 @dataclass
 class State:
-    psi: np.ndarray   # (N,) scaled potential psi / V_T
-    n: np.ndarray     # (N,) scaled electrons n / C0 (nan off the semiconductor)
-    p: np.ndarray
+    """The unknowns, in ``V_T`` units: ``psi``, and the quasi-Fermi potentials ``phi = ref + delta``.
+
+    ``ref`` is fixed for a bias point: the applied voltage of the ohmic contact on the node's majority region
+    (``Problem.reference``); delta is then small where the carrier density is large, so the quasi-Fermi
+    difference of an edge keeps its digits. ``delta_n``, ``delta_p`` and ``ref`` are nan off the semiconductor."""
+    psi: np.ndarray
+    delta_n: np.ndarray
+    delta_p: np.ndarray
+    ref: np.ndarray
+
+    def copy(self):
+        return State(self.psi.copy(), self.delta_n.copy(), self.delta_p.copy(), self.ref.copy())
+
+    def assign(self, other):
+        self.psi[:], self.delta_n[:], self.delta_p[:], self.ref[:] = \
+            other.psi, other.delta_n, other.delta_p, other.ref
+
+
+def majority_contacts(device):
+    """Per node, the index (in sorted contact-name order) of the ohmic contact that feeds its majority carrier, or -1.
+
+    The majority region of a node is the connected set of semiconductor nodes, along carrier edges, with the same
+    sign of net doping. The contact is the nearest one in edge count; a tie goes to the smallest name (code-point
+    order), so the result depends neither on the node numbering nor on the order of the contacts. A node with zero
+    net doping, or in a region that touches no ohmic contact, gets -1."""
+    names = sorted(c[0] for c in device.contacts if c[2] == "ohmic")
+    rank = {name: k for k, name in enumerate(names)}
+    n_nodes = len(device.nodes)
+    sign = np.sign(device.net_doping)
+    owner = np.full(n_nodes, -1)
+    edges = device.geometry.edges[device.carrier_edges]
+    same = sign[edges[:, 0]] == sign[edges[:, 1]]
+    same &= sign[edges[:, 0]] != 0
+    a, b = edges[same, 0], edges[same, 1]
+    src = np.concatenate([a, b])
+    dst = np.concatenate([b, a])
+    order = np.argsort(src, kind="stable")
+    src, dst = src[order], dst[order]
+    start = np.searchsorted(src, np.arange(n_nodes + 1))
+    frontier_nodes, frontier_rank = [], []
+    for name, nodes, kind, _ in device.contacts:
+        if kind != "ohmic":
+            continue
+        nodes = np.asarray(nodes)
+        nodes = nodes[sign[nodes] != 0]
+        frontier_nodes.append(nodes)
+        frontier_rank.append(np.full(len(nodes), rank[name]))
+    if not frontier_nodes:
+        return owner, names
+    nodes = np.concatenate(frontier_nodes)
+    ranks = np.concatenate(frontier_rank)
+    best = np.full(n_nodes, np.iinfo(np.int64).max)
+    np.minimum.at(best, nodes, ranks)
+    frontier = np.unique(nodes)
+    owner[frontier] = best[frontier]
+    while len(frontier):
+        counts = start[frontier + 1] - start[frontier]
+        if not counts.sum():
+            break
+        rep = np.repeat(frontier, counts)
+        idx = np.concatenate([np.arange(start[f], start[f + 1]) for f in frontier]) if len(frontier) else []
+        neighbours = dst[idx]
+        fresh = owner[neighbours] < 0
+        neighbours, rep = neighbours[fresh], rep[fresh]
+        if not len(neighbours):
+            break
+        cand = np.full(n_nodes, np.iinfo(np.int64).max)
+        np.minimum.at(cand, neighbours, owner[rep])
+        frontier = np.unique(neighbours)
+        owner[frontier] = cand[frontier]
+    return owner, names
 
 
 class Problem:
@@ -266,64 +345,147 @@ class Problem:
             else np.zeros(0, dtype=int)
         self.carrier_fixed = (np.unique(np.concatenate([c[1] for c in ohmic])) if ohmic
                               else np.zeros(0, dtype=int))
+        self.semi = device.semi_index >= 0
+        self.owner, self.owner_names = majority_contacts(device)
+        self._weights = None
+
+    # ---- the reference -------------------------------------------------------------------------------
+    def reference(self, voltages):
+        """``ref`` in V_T units for {contact name: volts}: the voltage of the node's majority contact, else 0."""
+        ref = np.full(self.N, np.nan)
+        volts = np.array([voltages[name] / self.vt for name in self.owner_names] + [0.0])
+        ref[self.s] = volts[self.owner[self.s]]          # owner -1 picks the trailing 0
+        return ref
+
+    def set_bias(self, state, voltages):
+        """Move ``state`` to the reference of ``voltages``, keeping every quasi-Fermi potential, then set the
+        Dirichlet values."""
+        new = self.reference(voltages)
+        s = self.s
+        shift = state.ref[s] - new[s]
+        state.delta_n[s] += shift
+        state.delta_p[s] += shift
+        state.ref[:] = new
+        self.apply_dirichlet(state, self.dirichlet(voltages, new))
+
+    # ---- densities -----------------------------------------------------------------------------------
+    def densities(self, state):
+        """Scaled n, p (``/C0``): 0 off the semiconductor."""
+        n = np.zeros(self.N)
+        p = np.zeros(self.N)
+        s = self.s
+        n[s] = self.ni_hat[s] * np.exp(state.psi[s] - state.ref[s] - state.delta_n[s])
+        p[s] = self.ni_hat[s] * np.exp(state.ref[s] + state.delta_p[s] - state.psi[s])
+        return n, p
+
+    def exponent_arguments(self, state):
+        """The largest |argument| of any exponential the residual takes (amendment: <= EXPONENT_LIMIT)."""
+        s = self.s
+        args = [np.abs(state.psi[s] - state.ref[s] - state.delta_n[s]),
+                np.abs(state.ref[s] + state.delta_p[s] - state.psi[s])]
+        if len(self.ci):
+            dphin, dphip = self._dphi(state)
+            args += [np.abs(dphin), np.abs(dphip)]
+        return float(max((np.max(a) for a in args if len(a)), default=0.0))
 
     # ---- boundary values -------------------------------------------------------------------------
-    def dirichlet(self, voltages):
-        """Scaled potential and carriers at the contact nodes for {contact name: volts}."""
+    def dirichlet(self, voltages, ref):
+        """Scaled potential and deltas at the contact nodes for {contact name: volts} and the reference ``ref``.
+
+        At an ohmic contact ``phi = V`` for both carriers, so ``delta = V / V_T - ref`` (amendment 1.1: not 0 where
+        the node's reference is another contact's voltage or 0)."""
         d = self.d
         net = d.net_doping
-        psi, n, p = {}, {}, {}
+        psi, dn, dp = {}, {}, {}
         for name, nodes, kind, phi_ms in d.contacts:
             v = voltages[name]
             if kind == "ohmic":
                 ni = d.ni[nodes]
-                half = net[nodes] / 2.0
-                # n = N/2 + sqrt(N^2/4 + ni^2) without cancellation for N < 0
-                root = np.hypot(half, ni)
-                nn = np.where(half >= 0, half + root, ni * ni / (root - half))
-                pp = ni * ni / nn
                 psi_val = v / self.vt + np.arcsinh(net[nodes] / (2.0 * ni))
                 for k, node in enumerate(nodes):
-                    psi[node], n[node], p[node] = psi_val[k], nn[k] / self.c0, pp[k] / self.c0
+                    psi[node] = psi_val[k]
+                    dn[node] = dp[node] = v / self.vt - ref[node]
             else:
                 for node in nodes:
                     psi[node] = (v - phi_ms) / self.vt
-        return psi, n, p
+        return psi, dn, dp
 
     def apply_dirichlet(self, state, values):
-        psi, n, p = values
+        psi, dn, dp = values
         for node, value in psi.items():
             state.psi[node] = value
-        for node, value in n.items():
-            state.n[node] = value
-        for node, value in p.items():
-            state.p[node] = value
+        for node, value in dn.items():
+            state.delta_n[node] = value
+        for node, value in dp.items():
+            state.delta_p[node] = value
 
     # ---- residual -----------------------------------------------------------------------------------
+    def _dphi(self, state):
+        ci, cj = self.ci, self.cj
+        dref = state.ref[cj] - state.ref[ci]
+        return (dref + (state.delta_n[cj] - state.delta_n[ci]),
+                dref + (state.delta_p[cj] - state.delta_p[ci]))
+
     def fluxes(self, state):
-        delta = state.psi[self.cj] - state.psi[self.ci]
+        """Per carrier edge: Delta, B(Delta), B(-Delta), the scaled fluxes g (electrons) and h (holes) and the
+        pieces the Jacobian needs. The Scharfetter–Gummel fluxes without cancellation:
+        ``g = a n_i B(-Delta) expm1(-dphi_n)``, ``h = -a p_i B(Delta) expm1(dphi_p)``."""
+        n, p = self.densities(state)
+        ci, cj = self.ci, self.cj
+        delta = state.psi[cj] - state.psi[ci]
         bp, bm = bernoulli(delta), bernoulli(-delta)
-        g = self.an * (state.n[self.cj] * bp - state.n[self.ci] * bm)
-        h = self.ap * (state.p[self.ci] * bp - state.p[self.cj] * bm)
-        return delta, bp, bm, g, h
+        dphin, dphip = self._dphi(state)
+        en, ep = np.expm1(-dphin), np.expm1(dphip)
+        gn = self.an * n[ci]           # the flux's prefactors before the Bernoulli and the exponential
+        hp = self.ap * p[ci]
+        g = gn * bm * en
+        h = -hp * bp * ep
+        return dict(delta=delta, bp=bp, bm=bm, dphin=dphin, dphip=dphip, en=en, ep=ep, gn=gn, hp=hp, g=g, h=h,
+                    n=n, p=p)
+
+    def term_magnitudes(self, state, f=None):
+        """Per carrier edge, the rounding magnitude of g and h: their relative errors from n_i, B and the products
+        (``|psi_i| + |psi_j| + |ref_i| + |delta_i|`` from the exponent and Delta arguments) and the absolute error of
+        dphi from its operands ``|ref_j - ref_i| + |delta_i| + |delta_j|``."""
+        f = self.fluxes(state) if f is None else f
+        ci, cj = self.ci, self.cj
+        psi_mag = 1.0 + np.abs(state.psi[ci]) + np.abs(state.psi[cj]) + np.abs(state.ref[ci])
+        dref = np.abs(state.ref[cj] - state.ref[ci])
+        gm = f["gn"] * f["bm"] * (np.abs(f["en"]) * (psi_mag + np.abs(state.delta_n[ci]))
+                                  + np.exp(-f["dphin"]) * (dref + np.abs(state.delta_n[ci]) + np.abs(state.delta_n[cj])))
+        hm = f["hp"] * f["bp"] * (np.abs(f["ep"]) * (psi_mag + np.abs(state.delta_p[ci]))
+                                  + np.exp(f["dphip"]) * (dref + np.abs(state.delta_p[ci]) + np.abs(state.delta_p[cj])))
+        return gm, hm
+
+    def recombination(self, state, n, p):
+        """Per piece: r and its derivatives in psi, delta_n and delta_p; ``n p - ni^2 = ni^2 expm1(delta_p - delta_n)``."""
+        d = self.d
+        node = d.pieces["node"]
+        nii = d.ni[node]
+        excess = nii * nii * np.expm1(state.delta_p[node] - state.delta_n[node])
+        nsi, psi_ = n * self.c0, p * self.c0
+        r, dr_n, dr_p = recombination(d, nsi, psi_, d.ni, excess=excess)
+        nn, pp = nsi[node], psi_[node]
+        # chain rule: dn/dpsi = n, dn/ddelta_n = -n, dp/dpsi = -p, dp/ddelta_p = p
+        return r, dr_n * nn - dr_p * pp, -dr_n * nn, dr_p * pp
 
     def residual(self, state, parts=False):
         N = self.N
         d = self.d
+        n, p = self.densities(state)
         fpsi = np.bincount(self.ei, self.b * (state.psi[self.ei] - state.psi[self.ej]), minlength=N) \
             + np.bincount(self.ej, self.b * (state.psi[self.ej] - state.psi[self.ei]), minlength=N)
-        n = np.where(self.d.semi_index >= 0, state.n, 0.0)
-        p = np.where(self.d.semi_index >= 0, state.p, 0.0)
         fpsi -= self.kappa * (self.vol * (p - n) + self.dop_hat)
-        _, bp, bm, g, h = self.fluxes(state)
+        f = self.fluxes(state)
+        g, h = f["g"], f["h"]
         fn = np.bincount(self.ci, g, minlength=N) - np.bincount(self.cj, g, minlength=N)
         fp = np.bincount(self.ci, h, minlength=N) - np.bincount(self.cj, h, minlength=N)
-        r, _, _ = recombination(d, n * self.c0, p * self.c0, d.ni)
+        r, _, _, _ = self.recombination(state, n, p)
         rho = np.bincount(d.pieces["node"], self.rec_weight * r, minlength=N)
         fn -= rho
         fp += rho
         if parts:
-            return fpsi, fn, fp, g, h, rho
+            return fpsi, fn, fp, f, rho
         return fpsi, fn, fp
 
     def residual_ratios(self, state):
@@ -331,16 +493,12 @@ class Problem:
         N = self.N
         d = self.d
         eps = np.finfo(float).eps
-        fpsi, fn, fp, g, h, rho = self.residual(state, parts=True)
+        fpsi, fn, fp, f, rho = self.residual(state, parts=True)
+        n, p = f["n"], f["p"]
         lap = np.abs(self.b) * (np.abs(state.psi[self.ei]) + np.abs(state.psi[self.ej]))
-        n = np.where(d.semi_index >= 0, state.n, 0.0)
-        p = np.where(d.semi_index >= 0, state.p, 0.0)
         mag_psi = (np.bincount(self.ei, lap, minlength=N) + np.bincount(self.ej, lap, minlength=N)
                    + self.kappa * (self.vol * (np.abs(p) + np.abs(n)) + np.abs(self.dop_hat)))
-        delta = state.psi[self.cj] - state.psi[self.ci]
-        bp, bm = bernoulli(delta), bernoulli(-delta)
-        gm = self.an * (np.abs(state.n[self.cj] * bp) + np.abs(state.n[self.ci] * bm))
-        hm = self.ap * (np.abs(state.p[self.ci] * bp) + np.abs(state.p[self.cj] * bm))
+        gm, hm = self.term_magnitudes(state, f)
         mag_n = np.bincount(self.ci, gm, minlength=N) + np.bincount(self.cj, gm, minlength=N) + np.abs(rho)
         mag_p = np.bincount(self.ci, hm, minlength=N) + np.bincount(self.cj, hm, minlength=N) + np.abs(rho)
         free_psi = np.ones(N, dtype=bool)
@@ -349,10 +507,10 @@ class Problem:
         free_c[d.semi_nodes] = True
         free_c[self.carrier_fixed] = False
         out = []
-        for f, mag, free in ((fpsi, mag_psi, free_psi), (fn, mag_n, free_c), (fp, mag_p, free_c)):
+        for fv, mag, free in ((fpsi, mag_psi, free_psi), (fn, mag_n, free_c), (fp, mag_p, free_c)):
             with np.errstate(invalid="ignore", divide="ignore"):
-                ratio = np.where(free, np.abs(f) / (eps * np.where(mag > 0, mag, np.inf)), 0.0)
-            ratio = np.where(np.isfinite(ratio), ratio, np.where(free & (f != 0), np.inf, 0.0))
+                ratio = np.where(free, np.abs(fv) / (eps * np.where(mag > 0, mag, np.inf)), 0.0)
+            ratio = np.where(np.isfinite(ratio), ratio, np.where(free & (fv != 0), np.inf, 0.0))
             k = int(np.argmax(ratio))
             out.append((float(ratio[k]), k))
         return out
@@ -389,6 +547,7 @@ class Problem:
 
     # ---- Newton -------------------------------------------------------------------------------------
     def jacobian(self, state):
+        """Jacobian of the stacked residual in (psi, delta_n, delta_p); carrier rows and columns from N on."""
         N, Ns, s_index = self.N, self.Ns, self.d.semi_index
         rows, cols, vals = [], [], []
 
@@ -397,40 +556,44 @@ class Problem:
             cols.append(c)
             vals.append(v)
 
+        f = self.fluxes(state)
+        n, p = f["n"], f["p"]
         # Poisson: Laplacian and the charge of the semiconductor nodes
         ei, ej, b = self.ei, self.ej, self.b
         add(ei, ei, b); add(ei, ej, -b); add(ej, ej, b); add(ej, ei, -b)
         sn = self.d.semi_nodes
         kv = self.kappa * self.vol[sn]
-        add(sn, N + np.arange(Ns), kv)
-        add(sn, N + Ns + np.arange(Ns), -kv)
+        add(sn, sn, kv * (n[sn] + p[sn]))
+        add(sn, N + np.arange(Ns), -kv * n[sn])
+        add(sn, N + Ns + np.arange(Ns), -kv * p[sn])
         # carrier fluxes
-        delta, bp, bm, g, h = self.fluxes(state)
-        dbp, dbm = bernoulli_derivative(delta), bernoulli_derivative(-delta)
         ci, cj = self.ci, self.cj
+        dbp, dbm = bernoulli_derivative(f["delta"]), bernoulli_derivative(-f["delta"])
+        g, h = f["g"], f["h"]
         ni_, nj_ = N + s_index[ci], N + s_index[cj]
         pi_, pj_ = N + Ns + s_index[ci], N + Ns + s_index[cj]
-        g_nj, g_ni = self.an * bp, -self.an * bm
-        g_psij = self.an * (state.n[cj] * dbp + state.n[ci] * dbm)
-        h_pi, h_pj = self.ap * bp, -self.ap * bm
-        h_psij = self.ap * (state.p[ci] * dbp + state.p[cj] * dbm)
+        g_side = f["gn"] * dbm * f["en"]                    # d g / d psi_i from B(-Delta), minus that for psi_j
+        g_psii, g_psij = g + g_side, -g_side
+        g_tail = f["gn"] * f["bm"] * np.exp(-f["dphin"])
+        g_di, g_dj = -g + g_tail, -g_tail
+        h_side = f["hp"] * dbp * f["ep"]
+        h_psii, h_psij = -h + h_side, -h_side
+        h_tail = f["hp"] * f["bp"] * np.exp(f["dphip"])
+        h_di, h_dj = h + h_tail, -h_tail
         for row, sign in ((ni_, 1.0), (nj_, -1.0)):
-            add(row, nj_, sign * g_nj); add(row, ni_, sign * g_ni)
-            add(row, cj, sign * g_psij); add(row, ci, -sign * g_psij)
+            add(row, ci, sign * g_psii); add(row, cj, sign * g_psij)
+            add(row, ni_, sign * g_di); add(row, nj_, sign * g_dj)
         for row, sign in ((pi_, 1.0), (pj_, -1.0)):
-            add(row, pi_, sign * h_pi); add(row, pj_, sign * h_pj)
-            add(row, cj, sign * h_psij); add(row, ci, -sign * h_psij)
-        # recombination
+            add(row, ci, sign * h_psii); add(row, cj, sign * h_psij)
+            add(row, pi_, sign * h_di); add(row, pj_, sign * h_dj)
+        # recombination: fn -= rho, fp += rho
         d = self.d
-        n_si = np.where(s_index >= 0, state.n, 0.0) * self.c0
-        p_si = np.where(s_index >= 0, state.p, 0.0) * self.c0
-        _, dr_n, dr_p = recombination(d, n_si, p_si, d.ni)
+        _, dr_psi, dr_dn, dr_dp = self.recombination(state, n, p)
         node = d.pieces["node"]
-        wn = self.rec_weight * dr_n * self.c0
-        wp = self.rec_weight * dr_p * self.c0
+        w = self.rec_weight
         nrow, prow = N + s_index[node], N + Ns + s_index[node]
-        add(nrow, nrow, -wn); add(nrow, prow, -wp)
-        add(prow, nrow, wn); add(prow, prow, wp)
+        add(nrow, node, -w * dr_psi); add(nrow, nrow, -w * dr_dn); add(nrow, prow, -w * dr_dp)
+        add(prow, node, w * dr_psi); add(prow, nrow, w * dr_dn); add(prow, prow, w * dr_dp)
         rows = np.concatenate(rows)
         cols = np.concatenate(cols)
         vals = np.concatenate(vals)
@@ -450,6 +613,31 @@ class Problem:
         s = self.d.semi_nodes
         return np.concatenate([fpsi, fn[s], fp[s]])
 
+    def _limited_update(self, state, dpsi, ddn, ddp):
+        """Apply an update with the registered limits; returns (applied scale, psi log-damped) or None on failure.
+
+        The update is scaled so that no psi or delta moves by more than STEP_LIMIT (V_T); then psi keeps the first
+        solver's log damping above 1 V_T. A trial whose exponent arguments exceed EXPONENT_LIMIT is halved, at most
+        EXPONENT_HALVINGS times."""
+        s = self.s
+        biggest = max(float(np.max(np.abs(dpsi))) if len(dpsi) else 0.0,
+                      float(np.max(np.abs(ddn))) if len(ddn) else 0.0,
+                      float(np.max(np.abs(ddp))) if len(ddp) else 0.0)
+        t = 1.0 if biggest <= STEP_LIMIT else STEP_LIMIT / biggest
+        big = np.abs(t * dpsi) > 1.0
+        saved = state.copy()
+        for _ in range(EXPONENT_HALVINGS + 1):
+            step_psi = t * dpsi
+            step_psi = np.where(np.abs(step_psi) > 1.0, np.sign(step_psi) * np.log1p(np.abs(step_psi)), step_psi)
+            state.psi += step_psi
+            state.delta_n[s] += t * ddn
+            state.delta_p[s] += t * ddp
+            if self.exponent_arguments(state) <= EXPONENT_LIMIT:
+                return t, bool(np.any(big)), step_psi
+            state.assign(saved)
+            t *= 0.5
+        return None
+
     def newton(self, state):
         """Full Newton from ``state`` (Dirichlet values already set). Returns (converged, iterations, norms)."""
         N, s = self.N, self.d.semi_nodes
@@ -462,63 +650,46 @@ class Problem:
             rhs[is_fixed] = 0.0
             if not np.all(np.isfinite(rhs)) or not np.all(np.isfinite(jac.values)):
                 return False, it, norms
-            # Column scaling by the current carriers (the solve returns dn/n, dp/p, so tiny minority
-            # densities keep their relative accuracy) and row equilibration by the largest entry.
-            col = np.concatenate([np.ones(N), state.n[s], state.p[s]])
-            values = jac.values * col[jac.cols]
-            row = np.zeros(len(col))
-            np.maximum.at(row, jac.rows, np.abs(values))
+            # row equilibration by the largest entry (the unknowns are all in V_T units)
+            row = np.zeros(jac.shape[0])
+            np.maximum.at(row, jac.rows, np.abs(jac.values))
             row[row == 0.0] = 1.0
-            values = values / row[jac.rows]
+            values = jac.values / row[jac.rows]
             try:
-                step = _sparse_solve(CooMatrix(jac.rows, jac.cols, values, jac.shape), rhs / row) * col
+                step = _sparse_solve(CooMatrix(jac.rows, jac.cols, values, jac.shape), rhs / row)
             except ValueError:
                 return False, it, norms
             if not np.all(np.isfinite(step)):
                 return False, it, norms
-            dpsi = step[:N]
-            dn = step[N:N + len(s)]
-            dp = step[N + len(s):]
-            big = np.abs(dpsi) > 1.0
-            dpsi = np.where(big, np.sign(dpsi) * np.log1p(np.abs(dpsi)), dpsi)
-            n_old, p_old = state.n[s], state.p[s]
-            t = 1.0
-            for _ in range(60):
-                if np.all(n_old + t * dn > 0) and np.all(p_old + t * dp > 0):
-                    break
-                t *= 0.5
-            else:
+            applied = self._limited_update(state, step[:N], step[N:N + len(s)], step[N + len(s):])
+            if applied is None:
                 return False, it, norms
-            state.psi += dpsi
-            state.n[s] = n_old + t * dn
-            state.p[s] = p_old + t * dp
-            norms = (float(np.max(np.abs(dpsi))),
-                     float(np.max(np.abs(t * dn) / state.n[s])) if len(s) else 0.0,
-                     float(np.max(np.abs(t * dp) / state.p[s])) if len(s) else 0.0)
+            t, damped, step_psi = applied
+            norms = (float(np.max(np.abs(step_psi))),
+                     float(np.max(np.abs(t * step[N:N + len(s)]))) if len(s) else 0.0,
+                     float(np.max(np.abs(t * step[N + len(s):]))) if len(s) else 0.0)
             history.append(norms)
-            if t == 1.0 and not np.any(big) and max(norms) <= NEWTON_TOLERANCE:
+            if t == 1.0 and not damped and max(norms) <= NEWTON_TOLERANCE:
                 self._converged_info(state, history)
                 return True, it, norms
-            if t == 1.0 and not np.any(big) and self.floor_reached(state, history):
+            if t == 1.0 and not damped and self.floor_reached(state, history):
                 return True, it, norms
         self.floor_reached(state, history)
         return False, NEWTON_ITERATIONS, norms
 
     # ---- Gummel -------------------------------------------------------------------------------------
-    def _poisson_frozen(self, state, phin, phip):
-        """Nonlinear Poisson in psi with frozen scaled quasi-Fermi potentials (Newton on psi)."""
+    def _poisson_frozen(self, state):
+        """Nonlinear Poisson in psi with the quasi-Fermi potentials frozen (Newton on psi)."""
         N, s = self.N, self.d.semi_nodes
-        ni = self.ni_hat[s]
         fixed = np.zeros(N, dtype=bool)
         fixed[self.psi_fixed] = True
         lap_rows = np.concatenate([self.ei, self.ei, self.ej, self.ej])
         lap_cols = np.concatenate([self.ei, self.ej, self.ej, self.ei])
         lap_vals = np.concatenate([self.b, -self.b, self.b, -self.b])
         for _ in range(NEWTON_ITERATIONS):
-            state.n[s] = ni * np.exp(state.psi[s] - phin)
-            state.p[s] = ni * np.exp(phip - state.psi[s])
             fpsi, _, _ = self.residual(state)
-            diag = self.kappa * self.vol[s] * (state.n[s] + state.p[s])
+            n, p = self.densities(state)
+            diag = self.kappa * self.vol[s] * (n[s] + p[s])
             rows = np.concatenate([lap_rows, s])
             cols = np.concatenate([lap_cols, s])
             vals = np.concatenate([lap_vals, diag])
@@ -534,56 +705,31 @@ class Problem:
             state.psi += step
             if not np.any(big) and np.max(np.abs(step)) <= NEWTON_TOLERANCE * 0.1:
                 break
-        state.n[s] = ni * np.exp(state.psi[s] - phin)
-        state.p[s] = ni * np.exp(phip - state.psi[s])
 
     def _continuity(self, state, carrier):
-        """Linear SG solve for one carrier with psi and the other carrier frozen (recombination linearised)."""
-        N, Ns, s_index, s = self.N, self.Ns, self.d.semi_index, self.d.semi_nodes
-        d = self.d
-        delta, bp, bm, _, _ = self.fluxes(state)
-        ci, cj = s_index[self.ci], s_index[self.cj]
-        if carrier == "n":
-            a = self.an
-            # g = a (x_j bp - x_i bm): row i +, row j -
-            entries = [(ci, cj, a * bp), (ci, ci, -a * bm), (cj, cj, -a * bp), (cj, ci, a * bm)]
-        else:
-            a = self.ap
-            # h = a (x_i bp - x_j bm)
-            entries = [(ci, ci, a * bp), (ci, cj, -a * bm), (cj, ci, -a * bp), (cj, cj, a * bm)]
-        rows = [r for r, _, _ in entries]
-        cols = [c for _, c, _ in entries]
-        vals = [v for _, _, v in entries]
-        # recombination r = (n p - ni^2) G with G from the current n, p: linear in this carrier
-        n_si = np.where(s_index >= 0, state.n, 0.0) * self.c0
-        p_si = np.where(s_index >= 0, state.p, 0.0) * self.c0
-        pc = d.pieces
-        node = pc["node"]
-        nn, pp, nii = n_si[node], p_si[node], d.ni[node]
-        G = np.zeros_like(nn)
-        srh = pc["srh"]
-        G[srh] = 1.0 / (pc["tau_p"][srh] * (nn[srh] + nii[srh]) + pc["tau_n"][srh] * (pp[srh] + nii[srh]))
-        G += pc["c_n"] * nn + pc["c_p"] * pp
-        w = self.rec_weight * G
-        other = pp if carrier == "n" else nn
-        # residual term for n: - w (n p - ni^2); for p: + w (n p - ni^2)
-        sign = -1.0 if carrier == "n" else 1.0
-        rows.append(s_index[node]); cols.append(s_index[node]); vals.append(sign * w * other * self.c0)
-        rhs = np.bincount(s_index[node], sign * w * nii * nii, minlength=Ns)   # moved to the right side
-        rows = np.concatenate(rows)
-        cols = np.concatenate(cols)
-        vals = np.concatenate(vals)
-        fixed_rows = s_index[self.carrier_fixed]
-        is_fixed = np.zeros(Ns, dtype=bool)
-        is_fixed[fixed_rows] = True
-        keep = ~is_fixed[rows]
-        current = state.n[s] if carrier == "n" else state.p[s]
-        rows = np.concatenate([rows[keep], fixed_rows])
-        cols = np.concatenate([cols[keep], fixed_rows])
-        vals = np.concatenate([vals[keep], np.ones(len(fixed_rows))])
-        rhs = np.where(is_fixed, current, rhs)
-        x = _sparse_solve(CooMatrix(rows.astype(np.int64), cols.astype(np.int64), vals, (Ns, Ns)), rhs)
-        return x
+        """One carrier's continuity in its delta with psi and the other carrier frozen: Newton on that block."""
+        N, Ns = self.N, self.Ns
+        s = self.s
+        lo = N if carrier == "n" else N + Ns
+        target = state.delta_n if carrier == "n" else state.delta_p
+        for _ in range(NEWTON_ITERATIONS):
+            jac, is_fixed = self.jacobian(state)
+            sel = (jac.rows >= lo) & (jac.rows < lo + Ns) & (jac.cols >= lo) & (jac.cols < lo + Ns)
+            rows, cols, vals = jac.rows[sel] - lo, jac.cols[sel] - lo, jac.values[sel]
+            rhs = -self.stacked_residual(state)[lo:lo + Ns]
+            rhs[is_fixed[lo:lo + Ns]] = 0.0
+            row = np.zeros(Ns)
+            np.maximum.at(row, rows, np.abs(vals))
+            row[row == 0.0] = 1.0
+            step = _sparse_solve(CooMatrix(rows, cols, vals / row[rows], (Ns, Ns)), rhs / row)
+            if not np.all(np.isfinite(step)):
+                return False
+            biggest = float(np.max(np.abs(step))) if Ns else 0.0
+            t = 1.0 if biggest <= STEP_LIMIT else STEP_LIMIT / biggest
+            target[s] += t * step
+            if t == 1.0 and biggest <= NEWTON_TOLERANCE * 0.1:
+                break
+        return True
 
     def gummel(self, state):
         s = self.d.semi_nodes
@@ -591,23 +737,14 @@ class Problem:
         history = []
         self.last_info = None
         for it in range(1, GUMMEL_ITERATIONS + 1):
-            psi_old, n_old, p_old = state.psi.copy(), state.n[s].copy(), state.p[s].copy()
-            ni = self.ni_hat[s]
-            phin = state.psi[s] - np.log(state.n[s] / ni)
-            phip = state.psi[s] + np.log(state.p[s] / ni)
-            self._poisson_frozen(state, phin, phip)
-            n_new = self._continuity(state, "n")
-            if not np.all(n_new > 0):
+            old = state.copy()
+            self._poisson_frozen(state)
+            if not self._continuity(state, "n") or not self._continuity(state, "p"):
                 return False, it, norms
-            state.n[s] = n_new
-            p_new = self._continuity(state, "p")
-            if not np.all(p_new > 0):
-                return False, it, norms
-            state.p[s] = p_new
-            norms = (float(np.max(np.abs(state.psi - psi_old))),
-                     float(np.max(np.abs(state.n[s] - n_old) / state.n[s])),
-                     float(np.max(np.abs(state.p[s] - p_old) / state.p[s])))
-            if not all(np.isfinite(norms)):
+            norms = (float(np.max(np.abs(state.psi - old.psi))),
+                     float(np.max(np.abs(state.delta_n[s] - old.delta_n[s]))),
+                     float(np.max(np.abs(state.delta_p[s] - old.delta_p[s]))))
+            if not all(np.isfinite(norms)) or self.exponent_arguments(state) > EXPONENT_LIMIT:
                 return False, it, norms
             history.append(norms)
             if max(norms) <= NEWTON_TOLERANCE:
@@ -620,44 +757,101 @@ class Problem:
 
     # ---- start ----------------------------------------------------------------------------------------
     def neutral_guess(self, voltages):
-        """Charge-neutral equilibrium guess, then the nonlinear Poisson at zero quasi-Fermi potentials."""
+        """Charge-neutral equilibrium guess (phi = 0), then the nonlinear Poisson at frozen quasi-Fermi potentials."""
         d = self.d
         s = d.semi_nodes
         psi = np.zeros(self.N)
         net = d.net_doping
         psi[s] = np.arcsinh(net[s] / (2.0 * d.ni[s]))
-        n = np.full(self.N, np.nan)
-        p = np.full(self.N, np.nan)
-        state = State(psi, n, p)
-        state.n[s] = self.ni_hat[s] * np.exp(psi[s])
-        state.p[s] = self.ni_hat[s] * np.exp(-psi[s])
-        self.apply_dirichlet(state, self.dirichlet(voltages))
-        self._poisson_frozen(state, np.zeros(len(s)), np.zeros(len(s)))
-        self.apply_dirichlet(state, self.dirichlet(voltages))
+        ref = self.reference(voltages)
+        dn = np.full(self.N, np.nan)
+        dp = np.full(self.N, np.nan)
+        dn[s] = -ref[s]
+        dp[s] = -ref[s]
+        state = State(psi, dn, dp, ref)
+        self.apply_dirichlet(state, self.dirichlet(voltages, ref))
+        self._poisson_frozen(state)
+        self.apply_dirichlet(state, self.dirichlet(voltages, ref))
         return state
 
     def solve(self, state, method):
         return self.newton(state) if method == "newton" else self.gummel(state)
 
     # ---- currents -------------------------------------------------------------------------------------
+    def contact_weights(self):
+        """{ohmic contact name: w} with w = 1 on the contact, 0 on the other ohmic contacts and discrete-harmonic
+        (cot couplings of the semiconductor elements) on the other semiconductor nodes; 0 off the semiconductor and
+        in parts that touch no ohmic contact."""
+        if self._weights is not None:
+            return self._weights
+        d = self.d
+        s, Ns, s_index = self.s, self.Ns, d.semi_index
+        coupling = d.semi_coupling[d.carrier_edges]
+        ci, cj = s_index[self.ci], s_index[self.cj]
+        ohmic = [(name, np.asarray(nodes)) for name, nodes, kind, _ in d.contacts if kind == "ohmic"]
+        fixed = np.zeros(Ns, dtype=bool)
+        for _, nodes in ohmic:
+            fixed[s_index[nodes]] = True
+        # nodes connected to some ohmic contact
+        from scipy.sparse import coo_matrix
+        from scipy.sparse.csgraph import connected_components
+        graph = coo_matrix((np.ones(len(ci)), (ci, cj)), shape=(Ns, Ns))
+        _, label = connected_components(graph, directed=False)
+        live = np.isin(label, np.unique(label[fixed]))
+        free = live & ~fixed
+        rows = np.concatenate([ci, cj, ci, cj])
+        cols = np.concatenate([ci, cj, cj, ci])
+        vals = np.concatenate([coupling, coupling, -coupling, -coupling])
+        keep = free[rows]
+        rows, cols, vals = rows[keep], cols[keep], vals[keep]
+        ident = np.flatnonzero(~free)
+        rows = np.concatenate([rows, ident])
+        cols = np.concatenate([cols, ident])
+        vals = np.concatenate([vals, np.ones(len(ident))])
+        out = {}
+        for name, nodes in ohmic:
+            rhs = np.zeros(Ns)
+            rhs[s_index[nodes]] = 1.0
+            w = _sparse_solve(CooMatrix(rows.astype(np.int64), cols.astype(np.int64), vals, (Ns, Ns)), rhs)
+            w = np.where(live, w, 0.0)
+            full = np.zeros(self.N)
+            full[s] = w
+            out[name] = full
+        self._weights = out
+        return out
+
     def contact_currents(self, state):
-        """{name: (I_n, I_p, rounding scale)} in A/m (positive enters the device)."""
-        _, fn, fp, g, h, rho = self.residual(state, parts=True)
+        """{name: (I_n, I_p, flux magnitude, I_weighted, its flux magnitude, residual share)} in A/m (positive enters
+        the device), the recombination current and its magnitude.
+
+        I_n and I_p are the contact residual (a); I_weighted is the weighted residual (b),
+        ``sum over edges of (g + h)(w_i - w_j)`` with the harmonic weight of ``contact_weights``. The residual share is
+        ``sum_i w_i (|F_n,i| + |F_p,i|)`` over the free carrier nodes: the part of the residual the solve left that the
+        contact carries. The weights sum to 1 at every node connected to an ohmic contact, so the shares of all contacts
+        bound the current imbalance and each carrier's balance with the recombination current."""
+        _, fn, fp, f, rho = self.residual(state, parts=True)
         unit = ELEMENTARY_CHARGE * self.vt * self.c0 * self.mu
-        # magnitudes before cancellation, per node
-        delta = state.psi[self.cj] - state.psi[self.ci]
-        bp, bm = bernoulli(delta), bernoulli(-delta)
-        gmag = self.an * (np.abs(state.n[self.cj] * bp) + np.abs(state.n[self.ci] * bm))
-        hmag = self.ap * (np.abs(state.p[self.ci] * bp) + np.abs(state.p[self.cj] * bm))
-        mag = (np.bincount(self.ci, gmag + hmag, minlength=self.N) + np.bincount(self.cj, gmag + hmag, minlength=self.N)
+        gm, hm = self.term_magnitudes(state, f)
+        mag = (np.bincount(self.ci, gm + hm, minlength=self.N) + np.bincount(self.cj, gm + hm, minlength=self.N)
                + 2.0 * np.abs(rho))
+        weights = self.contact_weights()
+        total = f["g"] + f["h"]
+        # the residual the solve left at the free carrier nodes, both carriers
+        free = np.zeros(self.N, dtype=bool)
+        free[self.s] = True
+        free[self.carrier_fixed] = False
+        left = np.where(free, np.abs(fn) + np.abs(fp), 0.0)
         out = {}
         for name, nodes, kind, _ in self.d.contacts:
             if kind == "gate":
-                out[name] = (0.0, 0.0, 0.0)
+                out[name] = (0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
                 continue
+            w = weights[name]
+            dw = w[self.ci] - w[self.cj]
             out[name] = (unit * float(np.sum(fn[nodes])), unit * float(np.sum(fp[nodes])),
-                         unit * float(np.sum(mag[nodes])))
+                         unit * float(np.sum(mag[nodes])),
+                         unit * float(np.sum(total * dw)), unit * float(np.sum((gm + hm) * np.abs(dw))),
+                         unit * float(np.sum(w * left)))
         total_rec = unit * float(np.sum(rho))
         rec_mag = unit * float(np.sum(np.abs(rho)))
         return out, total_rec, rec_mag
