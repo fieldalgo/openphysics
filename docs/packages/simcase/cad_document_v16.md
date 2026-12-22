@@ -161,7 +161,7 @@ from the file's own entities, not from the warnings: the kernel's `imported_as_s
 Importing such a solid stays refused with `CAD_IMPORT` `open` (version 7 section 4), whose `params` gain
 the same keys. Studio offers, beside the refusal, to import it with a `repair` at `repairable_at_mm`
 (section 5.1) when that is not `null` and within its limit, and says that the value is an estimate: whether
-the shell closes is the `repair`'s result, and a `repair` that leaves it open is refused with `open`
+the shell closes is the `repair`'s result (section 5.1 lists gaps that the stitch leaves open at any `gap_mm`), and a `repair` that leaves it open is refused with `open`
 (the user's decision of 2026-12-22). In the document this is the `import` followed by a `repair` of the
 same body: where the first command after an `import` that names its body is a `repair`, the import's
 `open` refusal is deferred and the open body is handed to that `repair`, which closes it or is refused
@@ -350,7 +350,9 @@ The validity check of `invalid` is the kernel's whole check. A sewn edge carries
 gap it closed, so a result sewn at a `gap_mm` above the body's own tolerance fails the kernel's
 tolerance-bound tests and is refused `invalid` in this version; whether those tests are excused for sewn
 edges is question Q14. **Known not to work:** a gap made by a face moved off its own plane (not a face
-shrunk within it) is not sewn on an imported body, at any `gap_mm` (the kernel's stitch refuses it).
+shrunk within it) is not sewn on an imported body, at any `gap_mm` (the kernel's stitch refuses it); nor is
+a gap within a face's plane of about 0.3 mm or more, even at a `gap_mm` above `repairable_at_mm`. Such a
+body is refused `open`.
 
 ### 5.2 `defeature`
 
