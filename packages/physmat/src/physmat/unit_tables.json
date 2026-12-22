@@ -3587,6 +3587,7 @@
   "maximum_displacement_y": "displacement",
   "maximum_displacement_z": "displacement",
   "maximum_dynamic_viscosity": "dynamic_viscosity",
+  "maximum_element_steps": "maximum_element_steps",
   "maximum_equivalent_plastic_strain": "equivalent_plastic_strain",
   "maximum_magnetic_flux_density": "magnetic_flux_density",
   "maximum_normal_stress": "normal_stress",
