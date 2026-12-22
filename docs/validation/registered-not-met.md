@@ -1134,8 +1134,12 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Impact:** Phase change by the enthalpy method: not established: "Neither one more Newton step nor a tighter stopping test can remove it"
 - **Item** ([The conduction sum and the Newton failures](../packages/galerkin/phase_change.md#the-conduction-sum-and-the-newton-failures)): **Newton failures on nearly uniform strips (registered, not met).**
   - **Cause:** "the full Newton step moves almost every node across the solidus kink"
-  - **Next action:** "Next action: a new registration that keeps the clipped step and today's residual scale and adds only a condition on the residual's sum, or stops on the step's heat balance itself"
+  - **Next action:** not documented
   - **Impact:** Phase change by the enthalpy method: not established: "Newton failures on nearly uniform strips"
+- **Item** ([The conduction sum and the Newton failures](../packages/galerkin/phase_change.md#the-conduction-sum-and-the-newton-failures)): - The Newton method and its stopping test are unchanged (the last candidate was registered, not met). A run that does not converge raises `PhaseChangeConvergenceError` and returns nothing.
+  - **Cause:** "it met every gate but one, a case meant to test a step that starts converged"
+  - **Next action:** not documented
+  - **Impact:** Phase change by the enthalpy method: not established: "the last candidate was registered, not met"
 - **Item** ([Several material regions (registered 2026-12-22)](../packages/galerkin/phase_change.md#several-material-regions-registered-2026-12-22)): Gate: R3; Case: each step: the heat entering the substrate and the PCM sums to zero (100 cells, 200 steps); Threshold: ≤ 1e-12 of the step's largest region rate; Measured: first, from differences of the regions' stored-heat totals: 2.09e-12, **registered, not met** in that form; post hoc, from each region's per-node storage: 7.1e-14; see below
   - **Cause:** "Those totals are about 1e4 times a step's change, and every node's region enthalpy was rebuilt from T"
   - **Next action:** "A node inside one region now keeps its own enthalpy"
@@ -1144,7 +1148,7 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "P1 with each region's Kirchhoff function is nodally exact for layered steady conduction, so no order can be measured"
   - **Next action:** not documented
   - **Impact:** Phase change by the enthalpy method: not established: "orders −8.8e-5 and 8.1e-5"
-- **Item** ([Limitations](../packages/galerkin/phase_change.md#limitations)): - Newton can fail when nearly every node crosses the melting range in the same step, for example a thin, highly conducting strip under a constant flux (registered, not met; see [The conduction sum](../packages/galerkin/phase_change.md#the-conduction-sum-and-the-newton-failures)). The step raises. In the strip runs, fewer cells or fewer, longer steps avoided it, but no rule predicts which runs fail.
+- **Item** ([Limitations](../packages/galerkin/phase_change.md#limitations)): - Newton can fail when nearly every node crosses the melting range in the same step, for example a thin, highly conducting strip under a constant flux (registered, not met; see [The conduction sum](../packages/galerkin/phase_change.md#the-conduction-sum-and-the-newton-failures)). The step raises. In the strip runs, half the cells converted 14 of the 24 failures and twice the steps 7; no single change converts two thirds of them.
   - **Cause:** "when nearly every node crosses the melting range in the same step"
   - **Next action:** not documented
   - **Impact:** Phase change by the enthalpy method: not established: "Newton can fail when nearly every node crosses the melting range in the same step"
@@ -2054,7 +2058,7 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Impact:** Phase change on a rectangle (`thermal.phase_change2d`): not established: "1.45e-11 (isothermal) and 1.77e-11 (mushy) on the engine it was registered on"
 - **Item** ([Validation (2026-12-22)](../packages/simcase/thermal_phase_change2d.md#validation-2026-12-22)): Check: D8 mushy strip in 200 steps; Gate: runs; Measured: does not converge: the step ending at 1980 s reaches 50 Newton iterations; **registered, not met**
   - **Cause:** "a nearly uniform strip that crosses the melting range all at once"
-  - **Next action:** "Next action: a new engine registration that keeps the clipped Newton step and adds only a condition on the residual's sum, or stops on the step's heat balance"
+  - **Next action:** not documented
   - **Impact:** Phase change on a rectangle (`thermal.phase_change2d`): not established: "D8 mushy strip in 200 steps"
 
 ### [thermal_steady3d.md](../packages/simcase/thermal_steady3d.md)
