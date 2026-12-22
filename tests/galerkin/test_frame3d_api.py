@@ -188,3 +188,30 @@ def test_a_large_frame_buckles_at_the_same_bits_every_time():
         assert getattr(first, name).tobytes() == getattr(second, name).tobytes(), name
     euler = [math.pi ** 2 * E * i / (4.0 * length ** 2) for i in sorted(section.second_moment_of_area)]
     np.testing.assert_allclose(first.load_factor, euler, rtol=1e-4)
+
+
+def test_plain_values_skip_the_input_checks_and_others_take_them():
+    """The member checks' fast path: exact float, int, NumPy float64, None and tuples of them are accepted at once;
+    a bool, an IntEnum member, a Decimal, a Fraction, NumPy integer and float32 scalars, lists and arrays take the
+    full check, which refuses text and live arrays as before."""
+    import enum
+    from decimal import Decimal
+    from fractions import Fraction
+
+    import numpy as np
+
+    from galerkin import frame3d
+
+    class Count(enum.IntEnum):
+        ONE = 1
+
+    for v in (1.0, 2, np.float64(3.0), None, (1.0, 2, np.float64(0.5)), ()):
+        assert frame3d._plain(v)
+    for v in (True, Count.ONE, Decimal("1"), Fraction(1, 2), np.int64(1), np.float32(1), [1.0], np.ones(3),
+              (1.0, "2"), (1.0, True), "1 GPa", {"a": 1.0}):
+        assert not frame3d._plain(v)
+    with pytest.raises(TypeError, match="SI numbers only"):
+        frame3d._check_inputs("youngs_modulus", (1.0, "2"))
+    with pytest.raises(TypeError, match="SI numbers only"):
+        frame3d._check_inputs("youngs_modulus", "210 GPa")
+    frame3d._check_inputs("youngs_modulus", Decimal("1"))        # the full check accepts it, as before
