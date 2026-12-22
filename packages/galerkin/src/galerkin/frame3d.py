@@ -31,6 +31,7 @@ import scipy.sparse as sp
 
 from .core.checks import contains_live
 from ._public import ResultSurface, refuse_text
+from ._plate_common import _compensated_residual
 from ._structural_eigen import lowest_modes
 
 __all__ = ["COMPONENTS", "Section", "rectangle_section", "circle_section", "tube_section", "i_section",
@@ -43,6 +44,8 @@ _RELEASABLE = ("ux", "rx", "ry", "rz")
 _ENDS = ("start", "end")
 _GAUSS_X, _GAUSS_W = np.polynomial.legendre.leggauss(5)       # exact to degree 9 on each member
 _PARALLEL = 1e-6
+#: a pivot of the Jacobi-scaled stiffness (unit diagonal) at or below this marks a mechanism
+_SINGULAR = 1e-12
 
 
 def _check_inputs(name, value):
@@ -658,12 +661,33 @@ def _drop_idle(k, fixed, f):
     return idle
 
 
-def _mechanism(kff, free_index, model):
-    """ValueError naming the free rigid or mechanism motions of a singular stiffness."""
-    dense = kff.toarray()
-    w, v = np.linalg.eigh(dense)
-    scale = max(float(np.max(np.abs(w))), np.finfo(float).tiny)
-    zero = np.flatnonzero(np.abs(w) <= 1e-11 * scale)
+def _jacobi(kff):
+    """``(s, K_s)``: s = D^-1/2 with D the diagonal of a free stiffness, and K_s = S K S (S = diag s). K_s is
+    dimensionless with a unit diagonal, so a singularity test on it, and its factorization, do not depend on the
+    units of length (the unknowns mix m and rad). A free unknown without stiffness keeps s = 0 and a zero row."""
+    d = np.abs(kff.diagonal())
+    s = np.zeros_like(d)
+    s[d > 0] = 1.0 / np.sqrt(d[d > 0])
+    scale = sp.diags(s)
+    return s, (scale @ kff @ scale).tocsr()
+
+
+def _mechanism(ks, free_index, model):
+    """ValueError naming the free rigid or mechanism motions of a singular scaled stiffness ``K_s``."""
+    n = ks.shape[0]
+    if n <= 3000:
+        w, v = np.linalg.eigh(ks.toarray())
+        bound = n
+    else:
+        bound = min(12, n - 2)
+        w, v = sp.linalg.eigsh(ks.tocsc(), k=bound, sigma=-1e-3, which="LM",
+                               v0=np.random.default_rng(0).standard_normal(n))
+        order = np.argsort(w)
+        w, v = w[order], v[:, order]
+    norm = max(float(abs(ks).sum(axis=1).max()), np.finfo(float).tiny)
+    zero = np.flatnonzero(np.abs(w) <= _SINGULAR * norm)
+    if zero.size == 0:
+        zero = np.array([int(np.argmin(np.abs(w)))])
     names = []
     owners = {}
     for a in range(model.n):
@@ -676,29 +700,33 @@ def _mechanism(kff, free_index, model):
     for z in zero[:6]:
         top = np.argsort(-np.abs(v[:, z]))[:3]
         names.append(", ".join(owners[free_index[t]] for t in top))
-    raise ValueError(f"the frame is a mechanism or not supported enough: {len(zero)} free motion(s), led by "
+    count = f"at least {len(zero)}" if len(zero) == bound < n else f"{len(zero)}"
+    raise ValueError(f"the frame is a mechanism or not supported enough: {count} free motion(s), led by "
                      + "; ".join(f"[{n}]" for n in names))
 
 
 def _factor(kff, free_index, model):
-    n = kff.shape[0]
+    """``(solve, s, K_s)`` of a free stiffness: the mechanism test and the factorization are those of the
+    Jacobi-scaled K_s (``_jacobi``), and solve(b) = s * K_s^-1 (s * b). ``(None, s, K_s)`` without unknowns."""
+    s, ks = _jacobi(kff)
+    n = ks.shape[0]
     if n == 0:
-        return None
+        return None, s, ks
+    if np.any(s == 0):
+        _mechanism(ks, free_index, model)
     if n <= 3000:
-        dense = kff.toarray()
         try:
-            c = la.cho_factor(dense, lower=True, check_finite=False)
+            c = la.cho_factor(ks.toarray(), lower=True, check_finite=False)
         except la.LinAlgError:
-            _mechanism(kff, free_index, model)
-        piv = np.abs(np.diag(c[0])) ** 2
-        if piv.min() <= 1e-12 * np.abs(np.diag(dense)).max():
-            _mechanism(kff, free_index, model)
-        return lambda b: la.cho_solve(c, b, check_finite=False)
-    lu = sp.linalg.splu(kff.tocsc())
+            _mechanism(ks, free_index, model)
+        if (np.abs(np.diag(c[0])) ** 2).min() <= _SINGULAR:
+            _mechanism(ks, free_index, model)
+        return (lambda b: s * la.cho_solve(c, s * b, check_finite=False)), s, ks
+    lu = sp.linalg.splu(ks.tocsc())
     d = np.abs(lu.U.diagonal())
-    if d.min() <= 1e-12 * d.max():
-        _mechanism(kff, free_index, model)
-    return lu.solve
+    if d.min() <= _SINGULAR * d.max():
+        _mechanism(ks, free_index, model)
+    return (lambda b: s * lu.solve(s * b)), s, ks
 
 
 # ------------------------------------------------------------------------------------------------- results
@@ -800,6 +828,32 @@ def _internal(fe, q, s):
     return np.vstack([f, m])
 
 
+def _refined(solve, kff, rhs, steps=3):
+    """solve(rhs) refined as ``galerkin._plate_common.solve_refined`` refines: up to ``steps`` rounds with the
+    working-precision residual while it falls, then up to ``steps`` rounds with a compensated (twice working
+    precision) residual while the correction shrinks, so the result does not depend on the BLAS kernel."""
+    x = solve(rhs)
+    r = rhs - kff @ x
+    norm = np.linalg.norm(r)
+    for _ in range(steps):
+        x_new = x + solve(r)
+        r_new = rhs - kff @ x_new
+        norm_new = np.linalg.norm(r_new)
+        if not norm_new < norm:
+            break
+        x, r, norm = x_new, r_new, norm_new
+    previous = np.inf
+    for _ in range(steps):
+        dx = solve(_compensated_residual(kff, x, rhs))
+        size = np.linalg.norm(dx)
+        if not size < previous:
+            break
+        x, previous = x + dx, size
+        if size <= 1e-17 * np.linalg.norm(x):
+            break
+    return x
+
+
 def _static(model, held, prescribed, loads, stations):
     k = model.assemble(0)
     f = loads.vector(model)
@@ -810,9 +864,9 @@ def _static(model, held, prescribed, loads, stations):
     kff = k[free][:, free]
     u = value.copy()
     rhs = f[free] - k[free][:, fixed] @ value[fixed]
-    solve = _factor(kff, free_index, model)
+    solve, _, _ = _factor(kff, free_index, model)
     if solve is not None:
-        u[free] = solve(rhs)
+        u[free] = _refined(solve, kff, rhs)
     residual = k @ u - f
     n = model.n
     disp = np.zeros((n, 3))
@@ -926,10 +980,11 @@ def solve_frame_modes_3d(nodes, members, *, held=None, mode_count=1) -> FrameMod
     free_index = np.flatnonzero(free)
     count = _mode_count(mode_count, int(free.sum()))
     kff, mff = k[free][:, free], m[free][:, free]
-    _factor(kff, free_index, model)
-    values, vectors = lowest_modes(kff.tocsc(), mff.tocsc(), count)
+    _, sc, ks = _factor(kff, free_index, model)
+    scale = sp.diags(sc)
+    values, vectors = lowest_modes(ks.tocsc(), (scale @ mff @ scale).tocsc(), count)
     full = np.zeros((model.size, count))
-    full[free] = vectors
+    full[free] = sc[:, None] * vectors
     disp, rot = _split(model, full)
     _scale(model, disp, rot, full)
     modal = np.array([float(full[:, j] @ (m @ full[:, j])) for j in range(count)])
@@ -1001,11 +1056,14 @@ def solve_frame_buckling_3d(nodes, members, *, held=None, prescribed=None, force
     kg = _geometric(model, ends, loads, torsional_buckling)
     kff, gff = k[free][:, free], kg[free][:, free]
     count = _mode_count(mode_count, int(free.sum()))
-    n = kff.shape[0]
+    _, sc, ks = _factor(kff, np.flatnonzero(free), model)
+    gs = sp.diags(sc) @ gff @ sp.diags(sc)
+    n = ks.shape[0]
     if n <= 3000:
-        mu, vec = la.eigh(-gff.toarray(), kff.toarray())
+        mu, vec = la.eigh(-gs.toarray(), ks.toarray())
     else:
-        mu, vec = sp.linalg.eigsh(-gff, k=min(n - 1, count + 6), M=kff.tocsc(), which="LA")
+        mu, vec = sp.linalg.eigsh(-gs, k=min(n - 1, count + 6), M=ks.tocsc(), which="LA")
+    vec = sc[:, None] * vec
     scale = max(float(np.max(np.abs(mu))), np.finfo(float).tiny)
     positive = np.flatnonzero(mu > 1e-12 * scale)
     if positive.size == 0:
