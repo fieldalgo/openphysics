@@ -232,6 +232,7 @@ A rectangle ends with `subdivision_count 32 x 16 = 1024 triangles`, a cavity wit
 | `W-CELSIUS-AS-KELVIN` | an absolute temperature written in K or mK below 150 K while another one is at least 250 K |
 | `E-TEMPERATURE-NONPOSITIVE` | a transient 3D result with a solved temperature at or below 0 K, refused at `physics.<name>` before it is returned; the message gives the lowest value, its time and its node position (a temperature that is not finite is refused first, with `E-CONTRACT`) |
 | `W-PHASE-STEP` | a `thermal.phase_change2d` result in which more than 5 % of the nodes go from fully solid to fully liquid (or back) within one step; at `study.time`, naming the worst step's end time and share and how many steps are over 5 % ([phase change](thermal_phase_change2d.md#results)) |
+| `W-INFLOW-NO-INLET` | a `species.transport2d` document or result in which the velocity enters a boundary where a species has neither a prescribed concentration nor a mass transfer; at the boundary's `prescribed_concentration` path, naming the species ([species transport](species_transport2d.md#results)) |
 
 Not checked yet: `W-TIME-SCALE`, `W-WIEDEMANN-FRANZ`, `W-SOUND-SPEED`, `W-STRAIN-LARGE`,
 `W-DATUM-FAR`, `W-LIBRARY-RATIO`, `W-TEMPERATURE-RANGE`, `W-EFFECTIVE-INDEX-RANGE`,

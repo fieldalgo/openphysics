@@ -861,8 +861,9 @@ if (HARNESS / "compare.py").is_file():
     #: 150 until the two semiconductor ones,
     #: 152 until the two 2D contact ones,
     #: 154 until the phase-change one,
-    #: 155 until the two explicit dynamics ones
-    PHASE3_CORPUS_SIZE = 157
+    #: 155 until the two explicit dynamics ones,
+    #: 157 until the species-transport one
+    PHASE3_CORPUS_SIZE = 158
 
     def test_the_phase3_corpus_size_matches_its_documents():
         """P3-1's corpus count, checked on every run without solving (P3-1 itself runs only on manual
