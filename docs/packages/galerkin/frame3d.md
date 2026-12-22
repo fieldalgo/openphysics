@@ -85,10 +85,21 @@ Not taken: sections whose axes are not principal (Iyz ≠ 0), and sections whose
 | `held` | {node: `"clamped"` \| `"pinned"` (translations) \| component names}, held at zero |
 | `prescribed` | {node: {component: value}} m or rad |
 | `force`, `moment` | {node: (3,)} N and N m in global axes |
-| `line_force_density` | {member: (3,)} N/m, uniform along the member, in `line_force_axes` `"global"` (default) or `"local"` |
+| `line_force_density` | {member: (3,)} N/m, uniform along the member, or (2, 3), its start and end values of a linear load; in `line_force_axes` `"global"` (default) or `"local"` |
+| `line_loads` | {member: [(a, b, q_a, q_b), ...]}: a load linear from q_a (3,) at a to q_b at b, 0 ≤ a < b ≤ L, m and N/m |
+| `point_forces`, `point_moments` | {member: [(a, F or C (3,)), ...]} at 0 < a < L, m, N and N m (a load at an end goes on the node) |
+| `member_load_axes` | the axes of `line_loads`, `point_forces` and `point_moments`: `"global"` (default) or `"local"` |
+| `springs` | {node: {component: k}}: elastic supports in global axes, N/m for `ux`, `uy`, `uz` and N m per radian for `rx`, `ry`, `rz`; refused on a held or prescribed component |
 | `temperature_change` | {member: ΔT} K, uniform |
 | `temperature_gradient` | {member: (∂T/∂y, ∂T/∂z)} K/m across the section, in local axes. The hotter side expands, so the member bends away from it: thermal curvatures κz = −α ∂T/∂y and κy = +α ∂T/∂z |
 | `stations` | points along each member where section forces are reported (default 11) |
+
+**Loads inside members** add up: point loads at one position, and overlapping segments. Their load vectors come from
+the element's own shape functions, so the nodal values stay exact, and the section forces, the station fields and
+`largest_normal_stress` follow them piece by piece: N, V and T jump at point forces, M at point moments, and between
+load points M is at most a cubic (its interior extremes are found). A station exactly at a point load reports the
+section forces **after** the load (towards the member's end). Buckling integrates the geometric stiffness piece by
+piece between load points. `springs` enter statics, modes and buckling; a frame held by springs alone is solved.
 | `mode_count` | modes or buckling factors wanted |
 | `torsional_buckling` | buckling only: include the axial-force torsion term (default `True`); `False` gives bending factors only |
 
@@ -99,6 +110,7 @@ Not taken: sections whose axes are not principal (Iyz ≠ 0), and sections whose
   `shear_force` (M, S, 2) (Vy, Vz), `torsional_moment` (M, S) and `bending_moment` (M, S, 2) (My, Mz). Moments are
   right-handed about x̂, ŷ and ẑ;
 - `reaction_force` and `reaction_moment` (N, 3) at held and prescribed components;
+- `spring_force` and `spring_moment` (N, 3), −k u of the springs (`strain_energy` includes their k u²/2);
 - `applied_force` and `applied_moment`, the nodal loads given;
 - `strain_energy`, ∫ (N²/EA + V²/κGA + T²/GJ + M²/EI)/2;
 - `normal_stress(member, section_points=None)`, which returns σ = N/A − Mz y/Iz + My z/Iy at each station and

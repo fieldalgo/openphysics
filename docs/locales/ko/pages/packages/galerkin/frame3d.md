@@ -78,10 +78,20 @@ r.reaction_force[0], r.reaction_moment[0]
 | `held` | {절점: `"clamped"` \| `"pinned"`(병진) \| 성분 이름}, 0으로 고정 |
 | `prescribed` | {절점: {성분: 값}} m 또는 rad |
 | `force`, `moment` | {절점: (3,)} 전역 축의 N과 N m |
-| `line_force_density` | {부재: (3,)} N/m, 부재를 따라 균일, `line_force_axes`가 `"global"`(기본) 또는 `"local"` |
+| `line_force_density` | {부재: (3,)} N/m, 부재를 따라 균일. 또는 (2, 3)이면 선형 하중의 시작값과 끝값. `line_force_axes`가 `"global"`(기본) 또는 `"local"` |
+| `line_loads` | {부재: [(a, b, q_a, q_b), ...]}: a의 q_a (3,)에서 b의 q_b로 선형인 하중, 0 ≤ a < b ≤ L, m와 N/m |
+| `point_forces`, `point_moments` | {부재: [(a, F 또는 C (3,)), ...]}, 0 < a < L, m, N, N m(끝의 하중은 절점에 둠) |
+| `member_load_axes` | `line_loads`, `point_forces`, `point_moments`의 축: `"global"`(기본) 또는 `"local"` |
+| `springs` | {절점: {성분: k}}: 전역 축의 탄성 지지. `ux`, `uy`, `uz`는 N/m, `rx`, `ry`, `rz`는 rad당 N m. 잡거나 지정한 성분에는 거부 |
 | `temperature_change` | {부재: ΔT} K, 균일 |
 | `temperature_gradient` | {부재: (∂T/∂y, ∂T/∂z)} 국소 축의 단면 가로 방향 K/m. 더운 쪽이 늘어나므로 부재는 그 반대쪽으로 휩니다: 열 곡률 κz = −α ∂T/∂y, κy = +α ∂T/∂z |
 | `stations` | 단면력을 보고하는 부재별 점의 개수(기본 11) |
+
+**부재 안의 하중**은 더해집니다: 한 위치의 집중 하중들, 겹치는 구간 하중들. 하중 벡터는 요소 자신의 형상 함수에서 나오므로
+절점 값은 정확하게 남습니다. 단면력, 지점 장, `largest_normal_stress`는 조각마다 하중을 따릅니다: 집중 힘에서 N, V, T가,
+집중 모멘트에서 M이 뜁니다. 하중점 사이에서 M은 많아야 삼차식이고, 안쪽의 극값을 찾습니다. 지점이 집중 하중 위에 정확히
+놓이면 하중 **뒤**(부재 끝 쪽)의 단면력을 보고합니다. 좌굴은 하중점 사이 조각마다 기하 강성을 적분합니다. `springs`는 정적,
+고유진동, 좌굴에 모두 들어가며, 스프링만으로 지지한 골조도 풉니다.
 | `mode_count` | 원하는 모드 또는 좌굴 계수의 개수 |
 | `torsional_buckling` | 좌굴만: 축력 비틀림 항을 넣음(기본 `True`); `False`면 굽힘 계수만 |
 
@@ -91,6 +101,7 @@ r.reaction_force[0], r.reaction_moment[0]
 - 바깥 법선이 +x̂인 면의 국소 축 단면력: `normal_force` (M, S)(인장 양수), `shear_force` (M, S, 2)(Vy, Vz),
   `torsional_moment` (M, S), `bending_moment` (M, S, 2)(My, Mz). 모멘트는 x̂, ŷ, ẑ에 대해 오른손 규약입니다;
 - 고정·지정 성분의 `reaction_force`와 `reaction_moment` (N, 3);
+- 스프링의 −k u인 `spring_force`와 `spring_moment` (N, 3)(`strain_energy`에 스프링의 k u²/2가 들어감);
 - 준 절점 하중 `applied_force`와 `applied_moment`;
 - `strain_energy` ∫ (N²/EA + V²/κGA + T²/GJ + M²/EI)/2;
 - `normal_stress(member, section_points=None)`: 각 지점과 단면점에서 σ = N/A − Mz y/Iz + My z/Iy를 돌려줍니다;
