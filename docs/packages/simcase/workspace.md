@@ -436,7 +436,7 @@ its peak before it is stopped.
 **Refusals.** Studio words each new refusal from its code and parameters in English and Korean. The CAD kernel's own English text, when a refusal carries one, stays in the log and the details view.
 
 - **File checks.** A file that is not UTF-8 text with only CR, LF and TAB as control characters is refused before any request; Studio does not convert files. So is a file that would take the model's files past 10 MiB together.
-- **Imports.** An import the reader cannot make says why: unreadable, no solid, no solid at that placement, a solid that is not closed (with the faces read of the file's faces), or a solid that repair cannot make valid (with the failing checks).
+- **Imports.** An import the reader cannot make says why: unreadable, no solid, no solid at that placement, a solid that is not closed (with the faces read of the file's faces), a solid that repair cannot make valid (with the failing checks), or (version 16) a face of the file that shares edges with a solid, so that no solid could be made (with the count of such edges and up to five of the faces, and the advice to remove the extra face in the CAD program that wrote the file).
 - **Fillets.** A fillet that does not fit suggests the largest radius that does, in the document unit.
 - **Edges.** An edge whose two faces share no edge, or meet along several separate chains, names the edge and its feature, for example *Edge e5 of fillet4*.
 
