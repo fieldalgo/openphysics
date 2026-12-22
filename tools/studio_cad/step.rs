@@ -636,6 +636,15 @@ fn open_kind(text: &str, item: u64) -> &'static str {
     }
 }
 
+/// A gap estimate rounded up to the next multiple of 1e-6 mm, never below the estimate (section 4.4).
+pub fn round_up_gap(gap: f64) -> f64 {
+    // in micrometres, divided back by the exact 1e6 so that 10000 um reads 0.01 mm to the bit
+    let n = (gap * 1e6).ceil();
+    let up = n / 1e6;
+    // never below the estimate itself, whatever the rounding of the division
+    if up < gap { (n + 1.0) / 1e6 } else { up }
+}
+
 pub type P3 = [f64; 3];
 
 fn dist_point_segment(p: P3, a: P3, b: P3) -> f64 {
@@ -783,7 +792,10 @@ pub fn open_measures(body: &kernel::Body) -> Value {
         let (j, d) = near[i];
         j != usize::MAX && near[j].0 == i && d.max(near[j].1) <= 0.5 * length(&lines[i]).min(length(&lines[j]))
     });
-    let repairable = paired.then(|| (0..k).map(|i| near[i].1.max(near[near[i].0].1)).fold(0.0, f64::max));
+    // Rounded up (v16 section 4.4) to the next multiple of 1e-6 mm, so that the value read and typed in
+    // pairs every edge the estimate pairs, the kernel measuring the same gap a few ulps wider (a lid lifted
+    // 0.01 mm: estimate 0.009999999999999787, not sewn at it; sewn at 0.01).
+    let repairable = paired.then(|| round_up_gap((0..k).map(|i| near[i].1.max(near[near[i].0].1)).fold(0.0, f64::max)));
     json!({"free_edges": free_edges, "largest_gap_mm": largest, "loops": loops, "repairable_at_mm": repairable})
 }
 
@@ -824,6 +836,18 @@ mod tests {
         let mut p = rectangle(1.0);
         p[7][2] += 5e-6;
         assert!(planar(&p));
+    }
+
+    #[test]
+    fn a_gap_estimate_rounds_up_to_a_micrometre() {
+        use super::round_up_gap;
+        assert_eq!(round_up_gap(0.009999999999999787), 0.01);
+        assert_eq!(round_up_gap(0.5), 0.5);
+        assert!((round_up_gap(0.05000000000000071) - 0.050001).abs() < 1e-15);
+        for g in [1e-7, 0.0123456789, 0.25, 0.999999, 1.0] {
+            let r = round_up_gap(g);
+            assert!(r >= g && r - g <= 1e-6 + 1e-15, "{g} -> {r}");
+        }
     }
 
     #[test]
