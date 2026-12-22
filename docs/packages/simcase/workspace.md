@@ -585,10 +585,9 @@ the same code, pointer and `params`; a version 15 file holding one is refused as
 A feature that edits or names a body is that body's dependent: deleting the feature that makes the body is
 refused with `CAD_FEATURE_IN_USE`, as is deleting a repair whose patch a `keep` names, and moving a feature
 before what it names is `CAD_FEATURE_ORDER`. The feature tree lists the four commands and the condition
-editor words their faces (a repair's patch, an enclosure's sides, a cavity's walls). The worker does not
-build them yet: a replay of a document that holds one is refused at that command with `CAD_WORKER`,
-`params` `{"reason": "not_implemented", "op"}`, until the clean-up (track B, `defeature`; track F,
-`repair`) and region (track F) features land.
+editor words their faces (a repair's patch, an enclosure's sides, a cavity's walls). The worker
+builds all four; what each does not cover is in the [support page](cad_support.md), and the refusals
+`CAD_REPAIR`, `CAD_DEFEATURE`, `CAD_ENCLOSURE` and `CAD_CAVITY` name the command and the reason.
 
 ### Meshes per study (version 15)
 
