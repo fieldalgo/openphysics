@@ -25,6 +25,9 @@
 # 46212623560), so the scheduled runs of 2026-11-27, -28 and -29 reached 10-19 % of
 # it and were cancelled by the 90-minute limit.
 #
+# The first-run jobs run the first-15-minutes page as written without the pins, on
+# Linux (with its Studio steps) and Windows, and report through the same issue.
+#
 # Reporting (report job): a failed scheduled or manual run opens the issue
 # "Latest dependencies canary failed" or comments on it if it is already open,
 # with the run URL and the resolved versions of the key packages next to the pins;
@@ -267,13 +270,48 @@ jobs:
           include-hidden-files: true
           if-no-files-found: warn
 
+  # The first-15-minutes page run as written without the pins: what a stranger who follows it today
+  # gets (tools/first_run_check.py, as the required first-run job in platform-install.yml runs it,
+  # minus PIP_CONSTRAINT and the pin-coverage check). Its pip freeze is kept in the artifact.
+  first-run:
+    name: the first-15-minutes page with the newest dependencies (${{ matrix.system }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {os: ubuntu-24.04, system: linux, studio: "--studio"}
+          - {os: windows-2022, system: windows, studio: ""}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: "3.12.10"
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+        if: ${{ matrix.system == 'linux' }}
+        with:
+          node-version: "24.19.0"
+      - name: Run the first-15-minutes page as written, unpinned
+        run: >-
+          python -X utf8 tools/first_run_check.py --run --system ${{ matrix.system }}
+          --output .validation-first-run/${{ matrix.system }} ${{ matrix.studio }}
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always()
+        with:
+          name: latest-deps-first-run-${{ matrix.system }}
+          path: .validation-first-run/
+          include-hidden-files: true
+          if-no-files-found: warn
+
   report:
     name: open, update or close the canary issue
-    needs: canary
+    needs: [canary, first-run]
     # Failure and success are reported; a cancelled run says nothing about the
     # dependencies, so it leaves the issue as it is. With the matrix, the result is
-    # failure when any part failed and success only when all eight passed.
-    if: ${{ always() && (needs.canary.result == 'success' || needs.canary.result == 'failure') }}
+    # failure when any part failed and success only when all eight passed; the
+    # first-run jobs count the same way.
+    if: ${{ always() && (needs.canary.result == 'success' || needs.canary.result == 'failure') && (needs.first-run.result == 'success' || needs.first-run.result == 'failure') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
@@ -291,7 +329,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
-          RESULT: ${{ needs.canary.result }}
+          RESULT: ${{ (needs.canary.result == 'failure' || needs.first-run.result == 'failure') && 'failure' || 'success' }}
+          FIRST_RUN_RESULT: ${{ needs.first-run.result }}
           EVENT: ${{ github.event_name }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
           TITLE: Latest dependencies canary failed
@@ -301,6 +340,8 @@ jobs:
             --jq "map(select(.pull_request == null and .title == \"$TITLE\")) | .[0].number // empty")
           {
             echo "Latest dependencies canary: **$RESULT** ($EVENT run $RUN_URL)."
+            echo
+            echo "First-15-minutes page run as written without the pins (Linux with Studio, Windows): **$FIRST_RUN_RESULT**; its reports are in the \`latest-deps-first-run-<system>\` artifacts."
             echo
             if [ -f results/latest-deps-key.md ]; then
               echo "Resolved versions of the key packages next to the pins in \`tools/requirements-py312-linux*.txt\`:"
