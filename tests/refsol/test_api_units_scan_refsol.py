@@ -370,7 +370,12 @@ _EM_CAVITY = [
 _COLUMN = dict(youngs_modulus=200e9, second_moment_of_area=2e-8, length=1.0, kind="pinned-pinned")
 _SHEAR = dict(_COLUMN, shear_modulus=77e9, cross_section_area=6e-4, shear_correction_factor=0.85,
               shear_model="engesser")
+_BEAM = dict(youngs_modulus=210e9, shear_modulus=80e9, second_moment_of_area=1e-6, cross_section_area=1e-3,
+             shear_correction_factor=5 / 6, length=1.0)
 _BUCKLING = [
+    ("beams", "cantilever_tip", dict(_BEAM, force=1.0)),
+    ("beams", "simply_supported_midspan", dict(_BEAM, line_force_density=1.0)),
+    ("beams", "frequencies", dict(_BEAM, mass_density=7850.0, kind="pinned-pinned", mode_count=1)),
     ("buckling", "cowper_shear_correction", dict(poisson_ratio=0.3, kind="rectangle")),
     ("buckling", "euler_column", _COLUMN),
     ("buckling", "shear_column", _SHEAR),
