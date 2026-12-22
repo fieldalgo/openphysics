@@ -1,0 +1,529 @@
+# Copyright 2026 Yongha Kim (FieldAlgo)
+# SPDX-License-Identifier: Apache-2.0
+"""Steady 2D fluid–structure interaction and a plane-strain St. Venant–Kirchhoff solid (per metre of depth, SI).
+
+``solve_st_venant_kirchhoff_2d`` solves large-deformation plane-strain elasticity in the total Lagrangian form on
+straight-sided P2 triangles: div P(F) + b = 0 in the reference configuration, P = F S,
+S = lambda tr(E) I + 2 mu E, E = (F^T F - I)/2, F = I + grad u. Newton's method with the exact element tangent
+(complex-step differentiation of the element residual), with load stepping when a step fails.
+
+``solve_fsi_steady_2d`` couples the steady incompressible Navier–Stokes flow of ``galerkin.navier_stokes`` with
+that solid on one conforming mesh holding a fluid and a solid region. Partitioned Dirichlet–Neumann iteration with
+Aitken relaxation:
+
+- the interface displacement moves the fluid mesh: it is extended into the fluid region by a Laplace problem whose
+  element stiffness is scaled by 1/area (small cells near the interface move almost rigidly), zero on every other
+  fluid boundary (an arbitrary Lagrangian–Eulerian map; the flow is steady, so the mesh velocity is zero);
+- the flow is solved on the moved mesh, no-slip on the interface; its viscous term is 2 mu eps(u):eps(v), so a
+  boundary without data is stress free (sigma n = 0 with the symmetric gradient);
+- the fluid force on the interface is the discrete momentum residual at the interface degrees of freedom
+  (consistent nodal forces), applied to the solid as nodal loads;
+- the coupling stops when the change of the interface displacement is at most ``relative_tolerance`` of its
+  size.
+
+``fluid_boundary_force`` returns the force the fluid exerts on boundary tags of a flow result by the same residual
+method (drag and lift of a body).
+"""
+from collections.abc import Mapping
+from dataclasses import dataclass
+from types import MappingProxyType
+
+import numpy as np
+import scipy.sparse as sp
+from scipy.sparse.linalg import splu
+
+from . import _p2_geometry as _p2
+from ._public import ResultSurface, refuse_text
+from .core.checks import readonly_copy
+from .core.quadrature import triangle_symmetric_rule
+from .mesh import Mesh
+from .navier_stokes import solve_navier_stokes
+
+__all__ = ["SolidConvergenceError", "FsiConvergenceError", "StVenantKirchhoff2DResult", "SteadyFsi2DResult",
+           "solve_st_venant_kirchhoff_2d", "solve_fsi_steady_2d", "fluid_boundary_force", "region_submesh"]
+
+_STEP = 1e-30                       # the complex step
+_NEWTON_TOL = 1e-10                 # the solid residual relative to the load
+_NEWTON_MAX = 30
+_RULE = triangle_symmetric_rule(6)
+
+
+class SolidConvergenceError(RuntimeError):
+    """The St. Venant–Kirchhoff Newton iteration did not converge; ``history`` holds the residual norms."""
+
+    def __init__(self, message, history=()):
+        super().__init__(message)
+        self.history = tuple(history)
+
+
+class FsiConvergenceError(RuntimeError):
+    """The fluid–structure coupling did not converge; ``history`` holds the interface changes."""
+
+    def __init__(self, message, history=()):
+        super().__init__(message)
+        self.history = tuple(history)
+
+
+def _positive(value, name):
+    if isinstance(value, str):
+        refuse_text(name, value)
+    if isinstance(value, bool) or not np.isscalar(value) or not np.isreal(value):
+        raise ValueError(f"{name} must be a real number")
+    value = float(value)
+    if not (np.isfinite(value) and value > 0):
+        raise ValueError(f"{name} must be finite and > 0")
+    return value
+
+
+def _poisson(value):
+    if isinstance(value, str):
+        refuse_text("poisson_ratio", value)
+    if isinstance(value, bool) or not np.isscalar(value) or not np.isreal(value):
+        raise ValueError("poisson_ratio must be a real number")
+    value = float(value)
+    if not (np.isfinite(value) and -1.0 < value < 0.5):
+        raise ValueError("poisson_ratio must lie in (-1, 0.5)")
+    return value
+
+
+def _lame(youngs_modulus, poisson_ratio):
+    E = _positive(youngs_modulus, "youngs_modulus")
+    nu = _poisson(poisson_ratio)
+    return E * nu / ((1 + nu) * (1 - 2 * nu)), E / (2 * (1 + nu))
+
+
+def _vector_values(value, x, y, name):
+    raw = value(x, y) if callable(value) else value
+    if isinstance(raw, str):
+        refuse_text(name, raw)
+    arr = np.broadcast_to(np.asarray(raw, dtype=float), x.shape + (2,)).astype(float)
+    if not np.all(np.isfinite(arr)):
+        raise ValueError(f"{name} must be finite")
+    return arr
+
+
+# ============================================================================= submeshes
+
+def region_submesh(mesh, region):
+    """(submesh, node_map) of the triangles of one named region of ``mesh``: node_map (n_sub,) holds the parent node
+    of every submesh node. The submesh keeps the parent's boundary_edges tags that lie on its own exterior and adds
+    the tag "interface" for its edges shared with triangles of other regions."""
+    if not isinstance(mesh, Mesh):
+        raise ValueError("mesh must be a galerkin.mesh.Mesh")
+    if mesh.regions is None or mesh.region_names is None:
+        raise ValueError("mesh must have regions and region_names")
+    if region not in mesh.region_names:
+        raise ValueError(f"region {region!r} is not one of the mesh's region_names {list(mesh.region_names)}")
+    rid = mesh.region_names.index(region)
+    tri = np.asarray(mesh.triangles)
+    inside = np.asarray(mesh.regions) == rid
+    if not np.any(inside):
+        raise ValueError(f"region {region!r} has no triangles")
+    sub = tri[inside]
+    nodes_used = np.unique(sub)
+    new = -np.ones(len(mesh.nodes), dtype=int)
+    new[nodes_used] = np.arange(len(nodes_used))
+    edges_of = lambda t: np.sort(np.concatenate([t[:, [0, 1]], t[:, [1, 2]], t[:, [2, 0]]]), axis=1)   # noqa: E731
+    mine = {tuple(e) for e in edges_of(sub).tolist()}
+    others = {tuple(e) for e in edges_of(tri[~inside]).tolist()}
+    interface = np.array(sorted(mine & others), dtype=int).reshape(-1, 2)
+    boundary_edges = {}
+    for tag, e in mesh.boundary_edges.items():
+        e = np.sort(np.asarray(e, dtype=int).reshape(-1, 2), axis=1)
+        keep = np.array([tuple(x) in mine and tuple(x) not in others for x in e.tolist()], dtype=bool)
+        if np.any(keep):
+            boundary_edges[tag] = new[e[keep]]
+    if len(interface):
+        boundary_edges["interface"] = new[interface]
+    boundary = {tag: np.unique(e) for tag, e in boundary_edges.items()}
+    out = Mesh(np.asarray(mesh.nodes, dtype=float)[nodes_used], new[sub], boundary, boundary_edges)
+    return out, nodes_used
+
+
+# ============================================================================= the solid
+
+@dataclass(frozen=True, eq=False)
+class StVenantKirchhoff2DResult(ResultSurface):
+    """A plane-strain St. Venant–Kirchhoff equilibrium, per metre of depth.
+
+    displacement (N + E, 2) m at the P2 degrees of freedom of ``mesh`` (the nodes, then the midpoints of
+    ``edges``); residual_history, the Newton residual norms of the last load step; load_steps, the number of load
+    steps used. ``evaluate(points)`` interpolates the displacement at reference points (M, 2)."""
+    mesh: Mesh
+    edges: np.ndarray
+    displacement: np.ndarray
+    residual_history: tuple
+    load_steps: int
+
+    UNITS = MappingProxyType({"displacement": "m", "residual_history": "N/m", "load_steps": "1"})
+
+    def evaluate(self, points):
+        return _interpolate_p2(self.mesh, self.displacement, points)
+
+
+def _interpolate_p2(mesh, values, points):
+    pts = np.asarray(points, dtype=float).reshape(-1, 2)
+    nodes = np.asarray(mesh.nodes, dtype=float)
+    tri = np.asarray(mesh.triangles)
+    p0, p1, p2 = nodes[tri[:, 0]], nodes[tri[:, 1]], nodes[tri[:, 2]]
+    det = (p1[:, 0] - p0[:, 0]) * (p2[:, 1] - p0[:, 1]) - (p2[:, 0] - p0[:, 0]) * (p1[:, 1] - p0[:, 1])
+    space = _p2.space(mesh)
+    out = []
+    for q in pts:
+        l1 = ((q[0] - p0[:, 0]) * (p2[:, 1] - p0[:, 1]) - (p2[:, 0] - p0[:, 0]) * (q[1] - p0[:, 1])) / det
+        l2 = ((p1[:, 0] - p0[:, 0]) * (q[1] - p0[:, 1]) - (q[0] - p0[:, 0]) * (p1[:, 1] - p0[:, 1])) / det
+        lam = np.stack([1 - l1 - l2, l1, l2], axis=1)
+        worst = lam.min(axis=1)
+        t = int(np.argmax(worst))
+        if worst[t] < -1e-9:
+            raise ValueError(f"point {q.tolist()} is outside the mesh")
+        lt = lam[t]
+        n6 = np.concatenate([lt * (2 * lt - 1), [4 * lt[i] * lt[j] for i, j in _p2.LOCAL_EDGES]])
+        out.append(n6 @ np.asarray(values)[space.cells[t]])
+    return np.array(out)
+
+
+class _Solid:
+    def __init__(self, mesh, lam, mu):
+        self.mesh = mesh
+        self.lam, self.mu = lam, mu
+        self.space = _p2.space(mesh)
+        grad, area, _b, _w, _p = _p2.affine_geometry(mesh)
+        bary, weights = _RULE
+        self.G = _p2.basis_gradients(grad, bary)                            # (T, Q, 6, 2)
+        self.N = _p2.basis(bary)                                            # (Q, 6)
+        self.w = area[:, None] * weights[None, :]
+        nodes = np.asarray(mesh.nodes, dtype=float)
+        self.points = np.einsum("qa,tad->tqd", bary, nodes[np.asarray(mesh.triangles)])
+        n2 = self.space.size
+        self.n2 = n2
+        cells = self.space.cells
+        self.dofs = np.concatenate([cells, cells + n2], axis=1)            # (T, 12): u_x then u_y
+        self.coords = np.concatenate([nodes, 0.5 * (nodes[self.space.edges[:, 0]] + nodes[self.space.edges[:, 1]])])
+
+    def stress(self, F):
+        """First Piola–Kirchhoff stress P = F S of St. Venant–Kirchhoff, F (..., 2, 2) real or complex."""
+        E = 0.5 * (np.einsum("...ki,...kj->...ij", F, F) - np.eye(2))
+        tr = E[..., 0, 0] + E[..., 1, 1]
+        S = self.lam * tr[..., None, None] * np.eye(2) + 2 * self.mu * E
+        return np.einsum("...ik,...kj->...ij", F, S)
+
+    def residual(self, L, body):
+        """Element residuals (T, 12) of the internal minus the body forces for local displacements L (T, 12)."""
+        U = np.stack([L[:, :6], L[:, 6:]], axis=-1)                         # (T, 6, 2)
+        F = np.eye(2) + np.einsum("tqid,tic->tqcd", self.G, U)              # F[c, d] = delta + du_c/dX_d
+        P = self.stress(F)
+        inner = np.einsum("tq,tqcd,tqid->tic", self.w, P, self.G)          # (T, 6, 2)
+        if body is not None:
+            inner = inner - np.einsum("tq,qi,tqc->tic", self.w, self.N, body)
+        return np.concatenate([inner[..., 0], inner[..., 1]], axis=1)
+
+    def jacobian(self, L):
+        J = np.empty((L.shape[0], 12, 12))
+        base = L.astype(complex)
+        for k in range(12):
+            Lc = base.copy()
+            Lc[:, k] += 1j * _STEP
+            J[:, :, k] = self.residual(Lc, None).imag / _STEP
+        return J
+
+
+def _held_displacement(solid, prescribed):
+    if not isinstance(prescribed, Mapping) or not prescribed:
+        raise ValueError("prescribed_displacement must map at least one boundary tag to a displacement (m)")
+    held = {}
+    space = solid.space
+    for tag, value in prescribed.items():
+        if tag not in solid.mesh.boundary_edges:
+            raise ValueError(f"prescribed_displacement tag {tag!r} is not a tag of mesh.boundary_edges")
+        edges = np.sort(np.asarray(solid.mesh.boundary_edges[tag], dtype=int).reshape(-1, 2), axis=1)
+        dofs = sorted(set(edges.ravel().tolist()) | {space.edge_dof[(a, b)] for a, b in edges.tolist()})
+        x, y = solid.coords[dofs, 0], solid.coords[dofs, 1]
+        vals = _vector_values(value, x, y, f"prescribed_displacement[{tag!r}]")
+        for d, v in zip(dofs, vals):
+            held[d] = v
+    dofs = np.array(sorted(held), dtype=int)
+    return dofs, np.array([held[d] for d in dofs.tolist()])
+
+
+def solve_st_venant_kirchhoff_2d(mesh, *, youngs_modulus, poisson_ratio, prescribed_displacement,
+                                 body_force_density=None, force_per_depth=None, initial_displacement=None,
+                                 load_steps=1):
+    """Plane-strain St. Venant–Kirchhoff equilibrium on ``mesh`` (straight-sided triangles, m); returns a
+    :class:`StVenantKirchhoff2DResult`.
+
+    youngs_modulus (Pa) > 0 and poisson_ratio in (-1, 0.5): constants. prescribed_displacement {tag: (u_x, u_y) or
+    callable (X, Y) -> (..., 2)} (m), at least one tag. body_force_density (N/m^3 per reference volume): a constant
+    2-vector or a callable (X, Y) -> (..., 2). force_per_depth: an (N + E, 2) array of nodal loads (N per metre of
+    depth) at the P2 degrees of freedom. initial_displacement: an (N + E, 2) start. load_steps: the loads are applied
+    in this many equal increments; a failed increment is halved (at most 8 times)."""
+    for name, value in (("prescribed_displacement", prescribed_displacement), ("body_force_density", body_force_density),
+                        ("force_per_depth", force_per_depth), ("initial_displacement", initial_displacement)):
+        refuse_text(name, value)
+    if not isinstance(mesh, Mesh):
+        raise ValueError("mesh must be a galerkin.mesh.Mesh")
+    lam, mu = _lame(youngs_modulus, poisson_ratio)
+    if isinstance(load_steps, bool) or not isinstance(load_steps, (int, np.integer)) or load_steps < 1:
+        raise ValueError("load_steps must be an integer >= 1")
+    solid = _Solid(mesh, lam, mu)
+    n2 = solid.n2
+    held_dofs, held_vals = _held_displacement(solid, prescribed_displacement)
+    body = (None if body_force_density is None else
+            _vector_values(body_force_density, solid.points[..., 0], solid.points[..., 1], "body_force_density"))
+    f_nodal = np.zeros((n2, 2))
+    if force_per_depth is not None:
+        f_nodal = np.asarray(force_per_depth, dtype=float)
+        if f_nodal.shape != (n2, 2) or not np.all(np.isfinite(f_nodal)):
+            raise ValueError(f"force_per_depth must be a finite ({n2}, 2) array")
+    u = np.zeros((n2, 2)) if initial_displacement is None else np.array(initial_displacement, dtype=float)
+    if u.shape != (n2, 2):
+        raise ValueError(f"initial_displacement must be an ({n2}, 2) array")
+    size = 2 * n2
+    held = np.concatenate([held_dofs, held_dofs + n2])
+    free = np.ones(size, dtype=bool)
+    free[held] = False
+    rows = np.repeat(solid.dofs, 12, axis=1).ravel()
+    cols = np.tile(solid.dofs, (1, 12)).ravel()
+    ext_body = (np.bincount(solid.dofs.ravel(), weights=(-solid.residual(np.zeros((len(solid.dofs), 12)), body)
+                                                         + solid.residual(np.zeros((len(solid.dofs), 12)), None)).ravel(),
+                            minlength=size) if body is not None else np.zeros(size))
+    ext_nodal = np.concatenate([f_nodal[:, 0], f_nodal[:, 1]])
+    load_norm = float(np.linalg.norm((ext_body + ext_nodal)[free]))
+    floor = 1e-13 * _positive(youngs_modulus, "youngs_modulus") * float(np.sum(solid.w))   # the round-off level
+    x = np.concatenate([u[:, 0], u[:, 1]])
+
+    def residual(xv, factor):
+        R = np.bincount(solid.dofs.ravel(), weights=solid.residual(xv[solid.dofs], None).ravel(), minlength=size)
+        return R - factor * (ext_body + ext_nodal)
+
+    done, step = 0.0, 1.0 / load_steps
+    history = []
+    halvings, increments = 0, 0
+    while done < 1.0 - 1e-14:
+        target = min(1.0, done + step)
+        trial = x.copy()
+        trial[held] = target * np.concatenate([held_vals[:, 0], held_vals[:, 1]])
+        history = []
+        ok = False
+        for _it in range(_NEWTON_MAX):
+            R = residual(trial, target)
+            norm = float(np.linalg.norm(R[free]))
+            history.append(norm)
+            if not np.isfinite(norm):
+                break
+            if norm <= max(_NEWTON_TOL * target * load_norm, floor):
+                ok = True
+                break
+            Je = solid.jacobian(trial[solid.dofs])
+            K = sp.csr_matrix((Je.ravel(), (rows, cols)), (size, size)).tocsc()
+            Kff = K[free][:, free]
+            trial[free] -= splu(Kff.tocsc()).solve(R[free])
+        if ok:
+            x, done = trial, target
+            increments += 1
+            continue
+        halvings += 1
+        if halvings > 8:
+            raise SolidConvergenceError("the St. Venant–Kirchhoff Newton iteration did not converge "
+                                        f"(load factor {target:.4g}, last residual {history[-1]:.3e})", history)
+        step /= 2.0
+    disp = np.stack([x[:n2], x[n2:]], axis=1)
+    return StVenantKirchhoff2DResult(mesh=mesh, edges=readonly_copy(solid.space.edges),
+                                     displacement=readonly_copy(disp), residual_history=tuple(history),
+                                     load_steps=increments)
+
+
+# ============================================================================= fluid forces
+
+def _fluid_element_residual(mesh, velocity, pressure, edges, rho, mu, weight):
+    """Assembled momentum residual (N + E, 2) of a flow solution tested with w = weight (N + E,) per component."""
+    space = _p2.space(mesh)
+    n = len(mesh.nodes)
+    own = {tuple(e): n + k for k, e in enumerate(np.asarray(edges).tolist())}
+    remap = np.arange(space.size)
+    for k, e in enumerate(space.edges.tolist()):
+        remap[n + k] = own[tuple(e)]
+    cells = remap[space.cells]                                               # dofs in the result's numbering
+    grad, area, _b, _w, _p = _p2.affine_geometry(mesh)
+    bary, weights = _RULE
+    G = _p2.basis_gradients(grad, bary)
+    N = _p2.basis(bary)
+    W = area[:, None] * weights[None, :]
+    U = velocity[cells]                                                     # (T, 6, 2)
+    u = np.einsum("qi,tic->tqc", N, U)
+    gu = np.einsum("tqid,tic->tqcd", G, U)
+    p = np.einsum("qa,ta->tq", bary, pressure[np.asarray(mesh.triangles)])
+    conv = np.einsum("tqd,tqcd->tqc", u, gu)
+    sym = gu + np.swapaxes(gu, -1, -2)
+    Re = (np.einsum("tq,qi,tqc->tic", W * rho, N, conv) + np.einsum("tq,tqcd,tqid->tic", W * mu, sym, G)
+          - np.einsum("tq,tq,tqic->tic", W, p, G))
+    out = np.zeros((space.size, 2))
+    np.add.at(out, cells, Re * weight[cells][..., None])
+    return out, cells
+
+
+def _tag_dofs(mesh, edges, tags):
+    n = len(mesh.nodes)
+    own = {tuple(e): n + k for k, e in enumerate(np.asarray(edges).tolist())}
+    on = np.zeros(n + len(edges), dtype=bool)
+    for tag in tags:
+        if tag not in mesh.boundary_edges:
+            raise ValueError(f"tag {tag!r} is not a tag of mesh.boundary_edges")
+        e = np.sort(np.asarray(mesh.boundary_edges[tag], dtype=int).reshape(-1, 2), axis=1)
+        on[e.ravel()] = True
+        on[[own[tuple(x)] for x in e.tolist()]] = True
+    return on
+
+
+def fluid_boundary_force(result, tags, *, mass_density, dynamic_viscosity):
+    """The force (F_x, F_y) in N per metre that the fluid of a ``galerkin.navier_stokes`` result exerts on the
+    boundary ``tags`` (a tag or a sequence), from the discrete momentum residual tested with w = e on their degrees
+    of freedom (consistent with the discrete solution)."""
+    if isinstance(tags, str):
+        tags = (tags,)
+    rho = _positive(mass_density, "mass_density")
+    mu = _positive(dynamic_viscosity, "dynamic_viscosity")
+    on = _tag_dofs(result.mesh, result.edges, tags)
+    R, _cells = _fluid_element_residual(result.mesh, np.asarray(result.velocity), np.asarray(result.pressure),
+                                        result.edges, rho, mu, on.astype(float))
+    return -R[on].sum(axis=0)
+
+
+# ============================================================================= mesh motion
+
+def _extend(mesh, fixed_nodes, fixed_values, weighting):
+    """The displacement (N, 2) of a P1 Laplace extension with element stiffness 1/area ("area") or 1 ("uniform")."""
+    nodes = np.asarray(mesh.nodes, dtype=float)
+    tri = np.asarray(mesh.triangles)
+    p = nodes[tri]
+    d1, d2 = p[:, 1] - p[:, 0], p[:, 2] - p[:, 0]
+    area = 0.5 * np.abs(d1[:, 0] * d2[:, 1] - d1[:, 1] * d2[:, 0])
+    grad, _a, _b, _w, _pp = _p2.affine_geometry(mesh)
+    k = np.einsum("tad,tbd->tab", grad, grad) * area[:, None, None]
+    if weighting == "area":
+        k = k / area[:, None, None]
+    K = sp.csr_matrix((k.ravel(), (np.repeat(tri, 3, axis=1).ravel(), np.tile(tri, (1, 3)).ravel())),
+                      (len(nodes), len(nodes)))
+    free = np.ones(len(nodes), dtype=bool)
+    free[fixed_nodes] = False
+    out = np.zeros((len(nodes), 2))
+    out[fixed_nodes] = fixed_values
+    if np.any(free):
+        rhs = -K[free][:, ~free] @ out[~free]
+        out[free] = splu(K[free][:, free].tocsc()).solve(rhs)
+    return out
+
+
+# ============================================================================= the coupled problem
+
+@dataclass(frozen=True, eq=False)
+class SteadyFsi2DResult(ResultSurface):
+    """A steady fluid–structure equilibrium, per metre of depth.
+
+    flow: the ``galerkin.navier_stokes`` result on the deformed fluid mesh; solid: the
+    :class:`StVenantKirchhoff2DResult` on the solid region (reference configuration); fluid_node_map and
+    solid_node_map: the parent node of each submesh node; interface_force (N + E, 2) N/m: the force of the fluid on
+    the solid at its P2 degrees of freedom; coupling_history: the relative interface changes of the iterations."""
+    flow: object
+    solid: StVenantKirchhoff2DResult
+    fluid_node_map: np.ndarray
+    solid_node_map: np.ndarray
+    interface_force: np.ndarray
+    coupling_history: tuple
+
+    UNITS = MappingProxyType({"interface_force": "N/m", "coupling_history": "1"})
+
+
+def solve_fsi_steady_2d(mesh, *, mass_density, dynamic_viscosity, prescribed_velocity, youngs_modulus,
+                        poisson_ratio, prescribed_displacement, fluid_region="fluid", solid_region="solid",
+                        relative_tolerance=1e-8, iteration_limit=50, mesh_stiffness="area"):
+    """Steady fluid–structure interaction; returns a :class:`SteadyFsi2DResult`.
+
+    mesh: a ``galerkin.mesh.Mesh`` with the regions ``fluid_region`` and ``solid_region`` sharing nodes on their
+    interface. mass_density (kg/m^3) and dynamic_viscosity (Pa s) of the fluid; prescribed_velocity {tag: value}
+    for the fluid as in ``galerkin.navier_stokes`` (the interface is no-slip; other fluid boundaries without data
+    are stress free). youngs_modulus, poisson_ratio and prescribed_displacement {tag: value} of the solid
+    (St. Venant–Kirchhoff, plane strain). relative_tolerance: the coupling stops when the change of the interface
+    displacement is at most this fraction of its size. mesh_stiffness "area" (the extension's element stiffness
+    1/area) or "uniform"."""
+    for name, value in (("prescribed_velocity", prescribed_velocity), ("prescribed_displacement", prescribed_displacement)):
+        refuse_text(name, value)
+    if not isinstance(mesh, Mesh):
+        raise ValueError("mesh must be a galerkin.mesh.Mesh")
+    rho = _positive(mass_density, "mass_density")
+    mu = _positive(dynamic_viscosity, "dynamic_viscosity")
+    _lame(youngs_modulus, poisson_ratio)
+    if isinstance(iteration_limit, str):
+        refuse_text("iteration_limit", iteration_limit)
+    if isinstance(iteration_limit, bool) or not isinstance(iteration_limit, (int, np.integer)) or iteration_limit < 1:
+        raise ValueError("iteration_limit must be an integer >= 1")
+    tolerance = _positive(relative_tolerance, "relative_tolerance")
+    if mesh_stiffness not in ("area", "uniform"):
+        raise ValueError('mesh_stiffness must be "area" or "uniform"')
+    if not isinstance(prescribed_velocity, Mapping):
+        raise ValueError("prescribed_velocity must map boundary tags to velocities (m/s)")
+    fluid, fmap = region_submesh(mesh, fluid_region)
+    solid, smap = region_submesh(mesh, solid_region)
+    if "interface" not in fluid.boundary_edges:
+        raise ValueError(f"the regions {fluid_region!r} and {solid_region!r} share no interface edges")
+    solid_space = _p2.space(solid)
+    # interface correspondence: parent node -> fluid node, solid node
+    f_of = {int(g): k for k, g in enumerate(fmap.tolist())}
+    s_of = {int(g): k for k, g in enumerate(smap.tolist())}
+    iface_f = np.unique(fluid.boundary_edges["interface"])
+    iface_s = np.array([s_of[int(fmap[k])] for k in iface_f.tolist()], dtype=int)
+    fixed_f = np.unique(np.concatenate([np.asarray(e).ravel() for t, e in fluid.boundary_edges.items()]))
+    other_f = np.setdiff1d(fixed_f, iface_f)
+    velocity_bc = dict(prescribed_velocity)
+    velocity_bc["interface"] = (0.0, 0.0)
+    disp_s = np.zeros((solid_space.size, 2))
+    history, flow, prev_r, omega, iface_force = [], None, None, 0.5, None
+    fluid_nodes0 = np.asarray(fluid.nodes, dtype=float)
+    for it in range(iteration_limit + 1):
+        d_iface = disp_s[iface_s]
+        motion = _extend(fluid, np.concatenate([other_f, iface_f]),
+                         np.concatenate([np.zeros((len(other_f), 2)), d_iface]), mesh_stiffness)
+        moved = Mesh(fluid_nodes0 + motion, np.asarray(fluid.triangles), fluid.boundary, fluid.boundary_edges)
+        flow = solve_navier_stokes(moved, mass_density=rho, dynamic_viscosity=mu, prescribed_velocity=velocity_bc,
+                                   initial_velocity=None if flow is None else np.asarray(flow.velocity))
+        on = _tag_dofs(flow.mesh, flow.edges, ("interface",))
+        R, _c = _fluid_element_residual(flow.mesh, np.asarray(flow.velocity), np.asarray(flow.pressure), flow.edges,
+                                        rho, mu, on.astype(float))
+        force_f = -R                                                         # on the body, fluid P2 numbering
+        # to solid P2 dofs
+        n_f = len(fluid.nodes)
+        f_edge = {tuple(e): n_f + k for k, e in enumerate(np.asarray(flow.edges).tolist())}
+        nodal = np.zeros((solid_space.size, 2))
+        for kf, ks in zip(iface_f.tolist(), iface_s.tolist()):
+            nodal[ks] = force_f[kf]
+        for a, b in np.sort(np.asarray(fluid.boundary_edges["interface"]), axis=1).tolist():
+            sa, sb = s_of[int(fmap[a])], s_of[int(fmap[b])]
+            nodal[solid_space.edge_dof[(min(sa, sb), max(sa, sb))]] = force_f[f_edge[(a, b)]]
+        iface_force = nodal
+        sres = solve_st_venant_kirchhoff_2d(solid, youngs_modulus=youngs_modulus, poisson_ratio=poisson_ratio,
+                                            prescribed_displacement=prescribed_displacement, force_per_depth=nodal,
+                                            initial_displacement=disp_s)
+        new = np.asarray(sres.displacement)
+        r = (new - disp_s)[iface_s].ravel()
+        size_ = max(float(np.linalg.norm(new[iface_s])), np.finfo(float).tiny)
+        change = float(np.linalg.norm(r)) / size_
+        history.append(change)
+        if change <= tolerance:
+            disp_s = new
+            break
+        if it == iteration_limit:
+            raise FsiConvergenceError(f"the coupling did not converge in {iteration_limit} iterations "
+                                      f"(last change {change:.3e})", history)
+        if prev_r is not None:
+            dr = r - prev_r
+            denom = float(dr @ dr)
+            if denom > 0:
+                omega = -omega * float(prev_r @ dr) / denom
+        prev_r = r
+        disp_s = disp_s + omega * (new - disp_s)
+    solid_out = StVenantKirchhoff2DResult(mesh=solid, edges=readonly_copy(solid_space.edges),
+                                          displacement=readonly_copy(disp_s),
+                                          residual_history=sres.residual_history, load_steps=sres.load_steps)
+    return SteadyFsi2DResult(flow=flow, solid=solid_out, fluid_node_map=readonly_copy(fmap),
+                             solid_node_map=readonly_copy(smap), interface_force=readonly_copy(iface_force),
+                             coupling_history=tuple(history))

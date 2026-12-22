@@ -35,6 +35,7 @@ references and fixed thresholds.
 | 3D steady Stokes flow on Taylor–Hood (P2–P1) tetrahedra: velocity, pressure, flow rates, wall shear and viscous dissipation; per-component prescribed velocity (slip walls), traction and region viscosity | `galerkin.stokes3d.solve_stokes_3d` | [Contract and validation](stokes3d.md) | — |
 | 2D steady incompressible Navier–Stokes flow on Taylor–Hood (P2–P1) triangles, per metre of depth: Picard then Newton with the exact Jacobian, the Stokes boundary conditions and results, residual history; continuation through an initial velocity | `galerkin.navier_stokes.solve_navier_stokes` | [Contract and validation](navier_stokes.md) | — |
 | 2D steady incompressible RANS with the Spalart–Allmaras model (SA-neg, noft2) on Taylor–Hood (P2–P1) triangles with P2 ν̃, per metre of depth: metric-tensor SUPG and a gradient-jump penalty, Newton with pseudo-transient continuation, exact wall distance, wall shear and c_f. Experimental: the turbulent flat plate converges but c_f is not yet grid-converged within the registered 2 % | `galerkin.rans.solve_rans_spalart_allmaras_2d` | [Contract and validation](rans.md) | — |
+| 2D steady fluid–structure interaction, per metre of depth: Taylor–Hood flow on the deformed fluid region coupled to a plane-strain St. Venant–Kirchhoff solid (P2, total Lagrangian) by partitioned Dirichlet–Neumann iteration with Aitken relaxation; the Turek–Hron FSI1 benchmark | `galerkin.fsi.solve_fsi_steady_2d`, `solve_st_venant_kirchhoff_2d` | [Contract and validation](fsi.md) | — |
 | 3D steady incompressible Navier–Stokes flow on Taylor–Hood (P2–P1) tetrahedra: Picard then Newton with the exact Jacobian, the 3D Stokes boundary conditions and results, residual history; continuation through an initial velocity | `galerkin.navier_stokes3d.solve_navier_stokes_3d` | [Contract and validation](navier_stokes3d.md) | — |
 | 3D transient incompressible Navier–Stokes flow on Taylor–Hood (P2–P1) tetrahedra: BDF2 after one backward Euler step, Newton with the exact Jacobian in every step, time-dependent boundary data and loads, wall forces from consistent reactions | `galerkin.transient_navier_stokes3d.solve_transient_navier_stokes_3d` | [Contract and validation](transient_navier_stokes3d.md) | — |
 | 3D steady conjugate heat transfer: advection–diffusion of heat through solid and fluid regions together on P1 or P2 tetrahedra, a given velocity (a 3D Navier–Stokes or Stokes result on the fluid sub-mesh, an array or a callable), SUPG or the plain Galerkin form, enthalpy flows and the heat-rate identities | `galerkin.conjugate_heat3d.solve_conjugate_heat_3d` | [Contract and validation](conjugate_heat3d.md) | — |
@@ -452,6 +453,8 @@ project.
 [2D steady Navier–Stokes flow: solver, continuation, validation](navier_stokes.md).
 
 [2D RANS with the Spalart–Allmaras model: SUPG, Newton, validation and the flat-plate limit](rans.md).
+
+[Steady 2D fluid–structure interaction: St. Venant–Kirchhoff solid, partitioned coupling, Turek–Hron FSI1](fsi.md).
 [3D steady Navier–Stokes flow: Taylor–Hood tetrahedra, Newton, validation](navier_stokes3d.md).
 
 [3D transient Navier–Stokes flow: BDF2, Newton per step, wall forces, validation](transient_navier_stokes3d.md).
