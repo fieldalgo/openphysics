@@ -387,13 +387,19 @@ def run(system: str, output: Path, constraints: list[Path], studio: bool, worksp
     python = venv_python(clone)
     if python.is_file():
         probe = subprocess.run([str(python), "-c", "import site, sys; print(sys.flags.no_user_site, site.ENABLE_USER_SITE)"],
-                               env=env, capture_output=True, text=True)
+                               env=env, capture_output=True, text=True, encoding="utf-8", errors="replace")
         report["user_site"] = probe.stdout.strip()
         if probe.stdout.split()[:1] != ["1"] or "True" in probe.stdout:
             problems.append(f"the user site is not off in the page's environment: {probe.stdout.strip()!r}")
-        freeze = subprocess.run([str(python), "-m", "pip", "freeze", "--exclude-editable"], env=env,
-                                capture_output=True, text=True).stdout
+        # pip may print the folder's name in the ANSI code page on Windows: decode leniently, and
+        # never let an empty or failed freeze pass the pin check
+        frozen = subprocess.run([str(python), "-m", "pip", "freeze", "--exclude-editable"], env=env,
+                                capture_output=True, text=True, encoding="utf-8", errors="replace")
+        freeze = frozen.stdout
         report["freeze"] = freeze.splitlines()
+        report["freeze_stderr"] = frozen.stderr[-4000:]
+        if frozen.returncode or not any("==" in line for line in freeze.splitlines()):
+            problems.append(f"pip freeze gave no packages (exit {frozen.returncode}); the pin check cannot run")
         if constraints:
             problems += [f"installed but pinned by no constraint file: {p}" for p in unpinned(freeze, constraints)]
         if studio and not problems:

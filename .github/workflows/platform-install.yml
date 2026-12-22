@@ -125,4 +125,5 @@ jobs:
         with:
           name: first-run-${{ matrix.system }}-${{ github.run_id }}
           path: .validation-first-run/
+          include-hidden-files: true
           if-no-files-found: error
