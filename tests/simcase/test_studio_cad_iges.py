@@ -58,7 +58,10 @@ def test_a_box_lists_as_one_solid_named_by_its_186(worker):
     reply = iges_list(worker, text)
     assert reply["ok"] and reply["format"] == "iges", reply
     [solid] = reply["solids"]
-    assert (solid["item"], solid["names"], solid["faces"], solid["closed"]) == (made["solid"], "de", 6, True)
+    assert (solid["item"], solid["naming"], solid["faces"], solid["closed"]) == (made["solid"], "de", 6, True)
+    # names keeps --step-list's meaning: the product names along the solid's path, as many as its occurrence
+    assert isinstance(solid["names"], list) and all(isinstance(n, str) for n in solid["names"])
+    assert len(solid["names"]) == len(solid["occurrence"])
     assert solid["unit"] == "mm"
     assert solid["measure"]["volume"] == pytest.approx(20 * 10 * 5, rel=1e-12)
     assert solid["measure"]["area"] == pytest.approx(2 * (20 * 10 + 10 * 5 + 5 * 20), rel=1e-12)
@@ -166,16 +169,17 @@ def test_the_same_box_from_step_and_from_iges_has_the_same_measures(worker):
     assert step["measure"]["area"] == pytest.approx(m["area"], rel=1e-12) == pytest.approx(700.0, rel=1e-12)
 
 
-def test_a_body_sewn_from_trimmed_surfaces_keeps_the_translation_s_names(worker):
+def test_a_body_sewn_from_trimmed_surfaces_keeps_the_translation_s_numbers(worker):
     """Six trimmed planes (144) and no B-rep: the kernel sews them into a closed shell, a solid of the box's
     measures. Such a body has no directory entry of its own: it is listed with its translation's item and
-    "names": "translation" (coordinator's decision, 2026-12-22: DE names for 186 solids only in the first
-    version), against the 186 box's "de"."""
+    "naming": "translation" (coordinator's decision, 2026-12-22: DE names for 186 solids only in the first
+    version), against the 186 box's "de"; "names" stays the product names, as for STEP."""
     text, surfaces = sewn_box()
     reply = iges_list(worker, text)
     assert reply["ok"], reply
     [solid] = reply["solids"]
-    assert (solid["names"], solid["closed"], solid["faces"]) == ("translation", True, 6)
+    assert (solid["naming"], solid["closed"], solid["faces"]) == ("translation", True, 6)
+    assert isinstance(solid["names"], list) and len(solid["names"]) == len(solid["occurrence"])
     assert solid["item"] not in surfaces
     assert solid["measure"]["volume"] == pytest.approx(1000.0, rel=1e-12)
     assert solid["measure"]["area"] == pytest.approx(700.0, rel=1e-12)
