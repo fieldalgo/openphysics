@@ -52,6 +52,7 @@ BUILTIN = {
     "transient_flow": {"flow.transient_navier_stokes2d", "flow.transient_navier_stokes3d"},
     "semiconductor2d": {"semiconductor.steady2d"},
     "mechanics_contact2d": {"mechanics.contact2d"},
+    "thermal_phase_change2d": {"thermal.phase_change2d"},
     "em.modes2d": {"em.modes2d"},
 }
 
@@ -114,6 +115,7 @@ def test_stage_refusals_keep_their_messages():
         "transient_flow": "{stage} is not a flow stage; use run(document) for transient flow",
         "semiconductor2d": "{stage} is not a stage of the semiconductor kind; use run(document)",
         "mechanics_contact2d": "{stage} is not a stage of mechanics.contact2d; use run(document)",
+        "thermal_phase_change2d": "{stage} is an EM 2D stage; use run(document) for thermal.phase_change2d",
         "em.modes2d": None,
     }
     assert [k.name for k in registry.kinds() if k.fresh_output] == [
@@ -127,7 +129,7 @@ def test_stage_refusals_keep_their_messages():
         "piezoelectric_dynamic3d", "em_magnetic3d", "topology3d", "em.transient_eddy2d", "mechanics_shell",
         "rotating_machine2d", "electrochemistry2d", "em.transient_eddy3d", "porous2d",
         "frame3d", "thermal.conjugate2d", "thermal.conjugate3d",
-        "transient_flow", "semiconductor2d", "mechanics_contact2d"]
+        "transient_flow", "semiconductor2d", "mechanics_contact2d", "thermal_phase_change2d"]
 
 
 @pytest.mark.parametrize("types, kind", [
@@ -192,8 +194,8 @@ def test_unknown_type_error_lists_every_registered_type():
     # 49 until the two electrochemistry types, 51 until the three porous-media types, 54 until the three frame types,
     # 57 until mechanics.finite_strain_plasticity3d, 58 until the two conjugate heat types,
     # 60 until the two transient flow types, 62 until semiconductor.steady2d,
-    # 63 until mechanics.contact2d
-    assert len(listed) == 64
+    # 63 until mechanics.contact2d, 64 until thermal.phase_change2d
+    assert len(listed) == 65
     with pytest.raises(DocumentError) as error:
         Document.from_dict(data)
     assert [(d.code, d.path) for d in error.value.diagnostics] == [("E-VALUE-FORM", "physics.em1.type")]
