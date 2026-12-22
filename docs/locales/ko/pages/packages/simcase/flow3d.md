@@ -83,6 +83,15 @@ galerkin은 값이 둘인 점을 거부합니다. 뒤의 이름은 그 점에서
 - 메시 뒤 galerkin 자체의 거부(모든 면이 지정일 때 0이 아닌 순 유량)는 물리 항목에서 `E-CONTRACT`로, galerkin의
   문장으로 알립니다.
 
+## 한 번 메시하고 그 위에서 풀기(Python)
+
+`simcase.solve_flow3d(doc, mesh)`는 보관한 메시 위에서 풉니다: `simcase.build_thermal3d_mesh(doc)`의 결과(이 종류가 메시하는
+경로) 또는 그 `mesh3d_to_arrays` 배열을 `mesh3d_from_arrays`로 다시 읽은 것. `run`처럼 경계 이름을 붙이고, 모서리 사면체를
+나누고, 크기 한도를 검사하며, 결과는 `run`의 배열과 비트 단위로 같습니다(`tests/simcase/test_flow3d_exports.py`).
+`simcase.check_flow3d(doc, mesh)`는 풀기 직전까지 같은 일을 하고, 풀이 메시의 `tetrahedra`(나눈 뒤),
+`split_corner_tetrahedra`, `velocity_nodes`, `pressure_nodes`, `unknowns`를 돌려줍니다. 아무것도 풀지 않습니다. 다른 경로나
+구성 요소의 메시는 둘 다 거부합니다.
+
 ## 결과
 
 `flow.stokes3d-result-v1` 또는 `flow.navier_stokes3d-result-v1`, 필드 배치 `flow3d-taylor-hood-p2p1-v1`:
