@@ -372,6 +372,7 @@ C·C++ 소스는 들어 있지 않습니다.
 | VTK 9.5.2와 netCDF4 1.7.2(PyPI 배포 `vtk`, `netCDF4`, meshio 5.3.5와 함께; 휠에 SEACAS Exodus, netCDF-C, HDF5 동봉) | BSD-3-Clause(VTK); MIT(netCDF4) | Exodus II·VTU 판독기의 레퍼런스 도구. `tests/simcase/data/exodus/`와 `tests/simcase/data/vtu/`의 고정 파일을 쓰고, 그 파일과 simcase가 쓴 Exodus 파일을 별도 환경에서 한 번 읽음(비공개 연구 저장소의 연구 스크립트). 의존성이 아니고 이 저장소의 CI가 설치하지 않음. 판독값만 `tests/simcase/reference_values/vtk/`에 저장하며 코드는 복사하지 않음 |
 | VTK 9.7.3과 PlasmaPy 2026.2.0(PyPI 배포 `vtk`, `plasmapy`) | BSD-3-Clause(둘 다) | [입자 추적](packages/galerkin/particle_tracing.md)의 레퍼런스 도구. 항력을 받는 구의 끝점(VTK의 Lagrangian 입자 추적기)과 균일장 속 양성자의 끝점(PlasmaPy의 Boris 단계). 별도 환경에 설치하며 의존이 아니고 이 저장소의 CI가 설치하지 않음. 수치만 `tests/galerkin/reference_values/vtk/`와 `tests/galerkin/reference_values/plasmapy/`에 저장하고 코드는 복사하지 않음 |
 | Optiland 0.7.0(PyPI 배포 `optiland`) | MIT. 휠에는 refractiveindex.info 자료(CC0 1.0), Lucide 아이콘(ISC), GUI 글꼴(OFL-1.1)도 들어 있음 | [광선 추적](packages/galerkin/ray_tracing.md)의 레퍼런스 도구. 유리구를 지나는 광선 40개. 별도 환경에 설치하며 의존이 아니고 이 저장소의 CI가 설치하지 않음. 수치만 `tests/galerkin/reference_values/optiland/`에 저장하고 코드나 자료는 복사하지 않음 |
+| GetDP 3.2.0과 ngspice 42(Ubuntu 24.04 패키지 `getdp`, `ngspice`) | GPL-2.0-or-later(GetDP); BSD-3-Clause, 일부 파일은 다른 라이선스(ngspice) | 2D 과도 와전류와 회로의 결합을 비교하는 레퍼런스 도구(`tests/galerkin/test_crosscheck_circuit_eddy_current.py`). 비공개 연구 저장소의 생성기가 이 비교를 위해 쓴 입력으로 각각 별도 프로그램으로 실행함. GetDP 소스는 읽지 않음. 의존성이 아니고 이 저장소의 CI가 설치하지 않음. 수치 결과만 저장함 |
 | Node.js | MIT | CI에서 Studio JavaScript 검사 실행 |
 | Chrome 또는 Chromium | Chrome 약관 / BSD-3-Clause | CI Studio 브라우저 검사에 이미 설치된 브라우저 사용 |
 | Pyodide 314.0.8(npm 패키지 `pyodide`와 그 npm 의존성 `ws`, `@types/emscripten`, 그리고 Pyodide CDN의 NumPy 2.4.6·SciPy 1.18.0 빌드) | MPL-2.0(Pyodide), MIT(`ws`, `@types/emscripten`), BSD-3-Clause(NumPy와 SciPy, 그 wheel이 담은 구성 요소 포함) | CI에서 Node로 [브라우저 런타임 스모크 검사](development.md#ci가-돌리는-것)를 실행(`tools/pyodide_smoke/`). 실행 때 수정 없이 내려받고 `package-lock.json`과 SHA-256으로 고정하며, 저장소나 배포판에 복사하지 않고 패키지 코드가 import하지 않음 |
@@ -474,6 +475,8 @@ NGSolve 항목은 stored 방식이며 아직 값 기록은 없습니다. basix(`
 | `plasmapy` | stored | 별도 생성 환경; 값 기록 하나(`tests/galerkin/reference_values/plasmapy/particle_boris.json`); 옆의 추적되는 생성기만 import함 |
 | `optiland` | stored | 별도 생성 환경; 값 기록 하나(`tests/galerkin/reference_values/optiland/ball_lens.json`); 옆의 추적되는 생성기만 import함 |
 | `netCDF4` | stored | vtk·meshio와 같은 별도 생성 환경; 값 기록 하나(`tests/simcase/reference_values/vtk/exodus_foreign_files.json`); 추적되는 importer 없음 |
+| `getdp` | stored | 이 저장소 밖에서 실행한 별도 프로그램(GPL); 값 기록 하나(`tests/galerkin/reference_values/getdp/circuit_half_solenoid.json`); 추적되는 importer 없음 |
+| `ngspice` | stored | 이 저장소 밖에서 실행한 별도 프로그램; 값 기록 하나(`tests/galerkin/reference_values/ngspice/circuit_transformer.json`); 추적되는 importer 없음 |
 
 정적 구역 검사는 git 추적 Python 소스를 읽으며 실행하거나 import하지 않습니다.
 비허용형 레퍼런스는 목록에 등록된 시험 함수 안에서 늦게, 또는 등록된 생성기·연구에서만
