@@ -3314,6 +3314,8 @@
   "contact_heat_rate": "contact_heat_rate",
   "contact_penalty_factor": "contact_penalty_factor",
   "contact_pressure": "contact_pressure",
+  "contact_step_limit": "contact_step_limit",
+  "contact_step_product": "contact_step_product",
   "control_displacement": "control_displacement",
   "convective_heat_rate": "convective_heat_rate",
   "convective_heat_rate_per_depth": "convective_heat_rate_per_depth",
