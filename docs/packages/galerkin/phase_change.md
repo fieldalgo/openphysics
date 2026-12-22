@@ -76,8 +76,10 @@ M (H_n - H_{n-1})/dt_n + K1 u(H_n) + Hc T(H_n) - B + G - F = 0
 ```
 
 - K1 is the P1 stiffness of k = 1. The residual evaluates K1 u edge by edge: each edge (i, j) gives one flux
-  K1_ij (u_j − u_i), added to row i and subtracted from row j. That is K1 u in exact arithmetic, but the node sum is
-  exactly zero and rounding sees differences of u, not u. The tangent uses K1 with each diagonal set to minus its
+  K1_ij (u_j − u_i), added to row i and subtracted from row j. That is K1 u in exact arithmetic. Each pair of fluxes
+  cancels exactly; only the additions into a row round, so the node sum is of the order of eps Σ |f_ij|, which
+  depends on differences of u, not u (measured on the D8 one-step strip: 1.7e-15 against eps Σ |f_ij| = 1.1e-13,
+  where K1 u summed to 1.4e-10). The tangent uses K1 with each diagonal set to minus its
   row's off-diagonal sum. See [The conduction sum](#the-conduction-sum-and-the-newton-failures).
 - M is the P1 mass of density 1: lumped (`lumped_mass=True`, the default) or consistent.
 - Hc and B are the convection edge mass and ambient load; G is the outward flux load
