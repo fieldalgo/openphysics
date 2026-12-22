@@ -290,21 +290,27 @@ def _compensated_residual(matrix, x, rhs):
 
 
 def solve_refined(matrix, rhs, steps=3):
-    """Sparse LU solve with iterative refinement.
+    """Sparse LU solve with iterative refinement (``refine``).
 
-    Up to ``steps`` rounds with the working-precision residual (stops when the residual stops falling),
-    then up to ``steps`` rounds with a compensated residual, stopping when the correction stops shrinking.
     The transverse shear strain is a near-cancellation of beta and grad w for thin plates, so its
     rounding error grows like (span/thickness)^2. Refinement with a working-precision residual leaves an
     error of that size that depends on the BLAS kernel (about 1e-10 of the rotation at span/thickness
     1000); the compensated residual takes it to the error of the assembled system itself.
     """
-    lu = spla.splu(matrix)
-    x = lu.solve(rhs)
+    return refine(spla.splu(matrix).solve, matrix, rhs, steps)
+
+
+def refine(solve, matrix, rhs, steps=3):
+    """``solve(rhs)`` refined, where ``solve`` applies a factorization of ``matrix``.
+
+    Up to ``steps`` rounds with the working-precision residual (stops when the residual stops falling),
+    then up to ``steps`` rounds with a compensated residual, stopping when the correction stops shrinking.
+    """
+    x = solve(rhs)
     r = rhs - matrix @ x
     norm = np.linalg.norm(r)
     for _ in range(steps):
-        x_new = x + lu.solve(r)
+        x_new = x + solve(r)
         r_new = rhs - matrix @ x_new
         norm_new = np.linalg.norm(r_new)
         if not norm_new < norm:
@@ -312,7 +318,7 @@ def solve_refined(matrix, rhs, steps=3):
         x, r, norm = x_new, r_new, norm_new
     previous = np.inf
     for _ in range(steps):
-        dx = lu.solve(_compensated_residual(matrix, x, rhs))
+        dx = solve(_compensated_residual(matrix, x, rhs))
         size = np.linalg.norm(dx)
         if not size < previous:
             break
