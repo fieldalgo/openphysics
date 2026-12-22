@@ -664,6 +664,21 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Next action:** not documented
   - **Impact:** Steady 2D fluid–structure interaction: not established: "The frequency (bound 0.5 %) is **registered, not met**"
 
+### [hexahedra.md](../packages/galerkin/hexahedra.md)
+
+- **Item** ([Validation](../packages/galerkin/hexahedra.md#validation)): Case (length over thickness): Plate 5, 8 nodes; Registered: field, derivative: 1.8, 0.9; Regular: 1.94, 0.95; Warped: 1.76, 0.88 (**registered, not met**)
+  - **Cause:** "The layer interfaces stay plane, so the coarse mesh is less distorted than the fine one and the pair understates the order."
+  - **Next action:** not documented
+  - **Impact:** Hexahedral meshes: steady heat and linear elasticity: not established: "1.76, 0.88 (**registered, not met**)"
+- **Item** ([Validation](../packages/galerkin/hexahedra.md#validation)): Case (length over thickness): Plate 20, 8 nodes; Registered: field, derivative: 1.8, 0.9; Regular: 1.88, 0.899 (**the stress order is registered, not met**); Warped: 1.41, 0.59 (**registered, not met**)
+  - **Cause:** "The layer interfaces stay plane, so the coarse mesh is less distorted than the fine one and the pair understates the order."
+  - **Next action:** not documented
+  - **Impact:** Hexahedral meshes: steady heat and linear elasticity: not established: "1.41, 0.59 (**registered, not met**)"
+- **Item** ([Validation](../packages/galerkin/hexahedra.md#validation)): Case (length over thickness): Slab 20, 8 nodes; Registered: field, derivative: 1.8, 0.9; Regular: 2.04, 1.01; Warped: 1.82, 0.84 (**the flux order is registered, not met**)
+  - **Cause:** "The layer interfaces stay plane, so the coarse mesh is less distorted than the fine one and the pair understates the order."
+  - **Next action:** not documented
+  - **Impact:** Hexahedral meshes: steady heat and linear elasticity: not established: "1.82, 0.84 (**the flux order is registered, not met**)"
+
 ### [homogenization.md](../packages/galerkin/homogenization.md)
 
 - **Item** ([Validation](../packages/galerkin/homogenization.md#validation)): H4; case: circles f = 0.2, 0.5, k_i/k_m = 10, 0.1, h = 0.04–0.005; criterion: inside the Hashin–Shtrikman bounds at every level; measured: **registered, not met** at f = 0.2: h = 0.04, 0.02 (k = 10) and h = 0.04–0.01 (k = 0.1) lie outside by 2.5e-5 to 2.0e-3 (relative); met at f = 0.5 and at h = 0.005
