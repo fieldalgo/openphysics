@@ -693,9 +693,18 @@ pub fn open_report(text: &str, item: u64, closed: bool, body: &kernel::Body) -> 
     if kind == "surface_model" {
         return json!({"open_kind": kind, "free_edges": null, "largest_gap_mm": null, "loops": null, "repairable_at_mm": null});
     }
+    let mut out = open_measures(body);
+    out["open_kind"] = json!(kind);
+    out
+}
+
+/// The section 4.4 measures of a body that is not closed, from the body alone: `free_edges`,
+/// `largest_gap_mm`, `loops` and `repairable_at_mm` (the `open` refusal of the import and of a
+/// `repair`, section 5.1).
+pub fn open_measures(body: &kernel::Body) -> Value {
     let free_edges = body.open_edge_count().ok();
     let Ok(mesh) = body.mesh(&kernel::MeshTolerance::chord(0.01)) else {
-        return json!({"open_kind": kind, "free_edges": free_edges, "largest_gap_mm": null, "loops": null, "repairable_at_mm": null});
+        return json!({"free_edges": free_edges, "largest_gap_mm": null, "loops": null, "repairable_at_mm": null});
     };
     let topo = body.topology();
     let free: Vec<usize> = (0..mesh.edges.len()).filter(|&e| mesh.edge_faces.get(e).is_some_and(|f| f.len() == 1)).collect();
@@ -746,6 +755,5 @@ pub fn open_report(text: &str, item: u64, closed: bool, body: &kernel::Body) -> 
         j != usize::MAX && near[j].0 == i && d.max(near[j].1) <= 0.5 * length(&lines[i]).min(length(&lines[j]))
     });
     let repairable = paired.then(|| (0..k).map(|i| near[i].1.max(near[near[i].0].1)).fold(0.0, f64::max));
-    json!({"open_kind": kind, "free_edges": free_edges, "largest_gap_mm": largest, "loops": loops,
-           "repairable_at_mm": repairable})
+    json!({"free_edges": free_edges, "largest_gap_mm": largest, "loops": loops, "repairable_at_mm": repairable})
 }
