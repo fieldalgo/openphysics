@@ -690,10 +690,10 @@ def test_a_a_scalar_adapter_runs_through_the_server_shell_unchanged(client, monk
     assert time.monotonic() - start <= 2.0
 
 
-# --------------------------------------------------------------------------- A3 (post hoc, 2026-12-22)
+# --------------------------------------------------------------------------- post hoc (2026-12-22)
 
-def test_a3_1_post_hoc_the_nodal_residual_analysis_behind_the_direct_force(client):
-    """A3.1 (post hoc): the nodal-residual force with corners shared is exact on Couette and Poiseuille and balances
+def test_post_hoc_the_nodal_residual_analysis_behind_the_direct_force(client):
+    """Post hoc: the nodal-residual force with corners shared is exact on Couette and Poiseuille and balances
     to rounding, and the route's residual is the engine's consistent reaction where one name holds a degree of
     freedom; its convergence gate was not met (see the results), so the page keeps the direct integral. Asserted as
     the analysis' own guards; never a registered verdict."""
@@ -731,13 +731,13 @@ def test_a3_1_post_hoc_the_nodal_residual_analysis_behind_the_direct_force(clien
         got = np.array([[mine[d][k] for k in comps] for d in single])
         want_r = np.array([[reaction[d + k * problem.n2] for k in comps] for d in single])
         reactions[name] = float(np.abs(got - want_r).max() / np.abs(want_r).max())
-    print(f"A3.1 (post hoc): (k) {k_rel:.1e}, (P) {p_rel:.1e}, equilibrium {sums}, residual = engine reaction {reactions}")
+    print(f"Post hoc: (k) {k_rel:.1e}, (P) {p_rel:.1e}, equilibrium {sums}, residual = engine reaction {reactions}")
     assert k_rel <= 1e-10 and p_rel <= 1e-10
     assert all(v <= 1e-8 for v in sums.values()) and all(v <= 1e-10 for v in reactions.values())
 
 
 @pytest.mark.parametrize("name", ["c", "a", "k", "e"])
-def test_a3_1_the_page_says_the_direct_forces_are_approximate_with_their_balance(client, name):
+def test_the_page_says_the_direct_forces_are_approximate_with_their_balance(client, name):
     doc, _status, record, _ = routed(client, name)
     b = record["boundary"]
     if name == "e":
@@ -748,13 +748,13 @@ def test_a3_1_the_page_says_the_direct_forces_are_approximate_with_their_balance
     largest = max(abs(v) for pair in mine.values() for v in pair)
     total = np.sum(list(mine.values()), axis=0)                   # no body force in these documents
     ratio = float(np.abs(total).max() / largest)
-    print(f"A3.1 note {name}: balance {b['equilibrium']['ratio']:.3e} (the test's {ratio:.3e})")
+    print(f"force note {name}: balance {b['equilibrium']['ratio']:.3e} (the test's {ratio:.3e})")
     assert abs(b["equilibrium"]["ratio"] - ratio) <= 1e-6 * max(ratio, 1e-12) or (ratio < 1e-12 and b["equilibrium"]["ratio"] < 1e-12)
     assert b["note"].startswith("The forces are the stress integrated on each boundary's edges, which is approximate")
     assert f"{b['equilibrium']['ratio']:.2g}" in b["note"]
 
 
-def test_a3_3_a_field_that_is_round_off_is_drawn_flat_and_says_so(client):
+def test_a_field_that_is_round_off_is_drawn_flat_and_says_so(client):
     _doc, _status, record, _ = routed(client, "k")
     models = {m["name"]: m for m in c.page({"action": "models", "record": record})}
     assert models["velocity_y"]["flat"] and models["pressure"]["flat"]
@@ -770,5 +770,58 @@ def test_a3_3_a_field_that_is_round_off_is_drawn_flat_and_says_so(client):
         next(f for f in edited["fields"] if f["name"] == "pressure")["scale"] = spread / (factor * 1e-12)
         got = {m["name"]: m["flat"] for m in c.page({"action": "models", "record": edited})}
         assert got["pressure"] is flat, (factor, got)
-    print(f"A3.3: u_y and p flat ({models['pressure']['flatNote']})")
+    print(f"round-off fields: u_y and p flat ({models['pressure']['flatNote']})")
+
+
+def test_post_hoc_the_residual_quadrature_is_exact_for_navier_stokes(client):
+    """Post hoc: the collapsed 6 × 6 rule (degree 10) against 7 × 7 (degree 12) on the
+    Navier–Stokes channel (e), whose convective integrand is P2 · P1 · P2 (degree 5): equal within 1e-13."""
+    result = direct(c.case("e"))
+    six = c.a3_nodal_residuals(result)
+    seven = c.a3_nodal_residuals(result, rule=c.triangle_rule(7))
+    a = np.array(list(six.values()))
+    b = np.array(list(seven.values()))
+    rel = float(np.abs(a - b).max() / np.abs(b).max())
+    print(f"residual quadrature (Navier–Stokes, 6 × 6 against 7 × 7): {rel:.1e}")
+    assert rel <= 1e-13
+
+
+def _box_with_gravity():
+    box = c.couette()
+    flow = box["physics"]["flow"]
+    flow["prescribed_velocity"] = {k: ["0 mm/s", "0 mm/s"] for k in ("bottom", "top", "left", "right")}
+    flow.pop("traction")
+    flow["body_force_density"] = ["0 N/m^3", "-9810 N/m^3"]
+    return box
+
+
+def test_a_fluid_at_rest_has_flat_speeds_and_an_ordinary_hydrostatic_pressure(client):
+    """Post hoc: in a closed box under gravity the speeds are round-off; the velocity's
+    scale from the loads (f L² / μ) flattens them, and the hydrostatic pressure is drawn as a map."""
+    status, record, _ = route(client, _box_with_gravity())
+    assert status["status"] == "done"
+    models = {m["name"]: m for m in c.page({"action": "models", "record": record})}
+    assert all(models[n]["flat"] for n in ("speed", "velocity_x", "velocity_y")), models
+    assert not models["pressure"]["flat"]
+    drawn = c.page({"action": "drawn", "record": record, "field": "pressure", "width": 160, "height": 110})
+    assert drawn["colours"] > 20
+    print(f"fluid at rest: speed {models['speed']['flatNote']}; pressure {models['pressure']['min']:.4g} to "
+          f"{models['pressure']['max']:.4g} Pa")
+
+
+def test_a_record_of_zeros_draws_without_a_division_by_zero(client):
+    _doc, _status, record, _ = routed(client, "k")
+    zero = copy.deepcopy(record)
+    for f in zero["fields"]:
+        f["values"] = base64.b64encode(np.zeros(len(c.f32(f["values"])), "<f4").tobytes()).decode("ascii")
+        f["scale"] = 0.0
+    zero["vector"]["values"] = base64.b64encode(np.zeros(len(c.f32(zero["vector"]["values"])), "<f4").tobytes()).decode("ascii")
+    models = c.page({"action": "models", "record": zero})
+    assert all(m["flat"] for m in models), models
+    for f in zero["fields"]:
+        drawn = c.page({"action": "drawn", "record": zero, "field": f["name"], "width": 80, "height": 60})
+        assert drawn["colours"] == 1 and all(v == 0 for v in drawn["values"] if v is not None)
+    assert c.page({"action": "arrows", "record": zero, "width": 200, "height": 100, "spacing": 28})["arrows"] == []
+    line = c.page({"action": "streamlines", "record": zero, "seeds": [[4e-3, 1e-3]]})[0]
+    assert line["stopped"] == "stagnation" and line["steps"] == 0
 

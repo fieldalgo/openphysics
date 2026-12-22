@@ -2219,8 +2219,9 @@ release has one adapter, steady flow: the two document types of [2D flow](flow2d
   summary's) and the force on the fluid through that boundary, ∫ (−p n + μ (∇u + ∇uᵀ) n) ds on its edges (per depth
   in a planar run; the axial component over the revolution in an axisymmetric one). **Balance** is the sum of the
   outward flow rates and its ratio to the largest inflow; **Convergence** draws a Navier–Stokes run's residuals on a
-  log axis. Every number is shown to six significant digits. A field whose range is at most 1e-12 of its scale (the
-  largest speed for a velocity field, μ U / L for the pressure) is round-off, as u_y and p are in Couette flow: it
+  log axis. Every number is shown to six significant digits. A field whose range is at most 1e-12 of its scale (for a
+  velocity field the larger of the largest speed and the loads' speed f L² / μ or |t| L / μ, so that a fluid at rest
+  counts; for the pressure the largest of μ U / L, |f| L and |t|) is round-off, as u_y and p are in Couette flow: it
   is drawn in one colour, its colour bar reads 0 and a note gives the round-off's size. After any edit, the results
   are labelled "Run n does not match the model" until a run of the edited document.
 - **Sessions.** **Save session** writes `{format: "openphysics-studio-session", version: 1, application:
@@ -2228,8 +2229,11 @@ release has one adapter, steady flow: the two document types of [2D flow](flow2d
   part of a project file in this release.
 
 The boundary force is the direct integral of the stress on the edges. On an axisymmetric component the summary's
-`reaction_force` is the engine's consistent nodal reaction instead; the two agree as the mesh is refined, not at a
-given mesh. Registered, not met (2026-12-22): the force on each prescribed name of the shipped pipe against
+`reaction_force` is the engine's consistent nodal reaction instead. The two differ in two ways: `reaction_force`
+counts a corner's held degrees of freedom in every name it belongs to, so their sums differ by definition; and where
+an inlet meets a no-slip wall the shear is singular, so the wall force does not converge as the mesh is refined (the
+shipped pipe's wall, direct integral: 5.27e-5 N at 0.4 mm, 5.58e-5 N at 0.2 mm, 5.76e-5 N at 0.1 mm, 5.99e-5 N at
+0.05 mm). Registered, not met (2026-12-22): the force on each prescribed name of the shipped pipe against
 `reaction_force` within 1e-8 (measured 2.5e-2 at the inlet, 6.7e-2 at the wall, 0.24 at the outlet), and the
 equilibrium of the boundary forces within 1e-8 of the largest (measured 7.3e-3 for the channel past a post, 8.1e-3
 for the pipe); for planar Couette flow the forces are the closed forms within 1e-15 and balance to 1e-16.
