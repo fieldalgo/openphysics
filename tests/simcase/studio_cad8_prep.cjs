@@ -79,12 +79,15 @@ test('the clean-up or region command a candidate adds',()=>{
 
 test('the import dialog offers a repair only for an open solid the listing estimates within 1 mm',async()=>{
  const I=await import(root+'workspace-cad-import.mjs');
- assert.equal(I.repairOffer({open_kind:'open_solid',repairable_at_mm:0.04999999999999982}),0.05);
+ assert.deepEqual(I.repairOffer({open_kind:'open_solid',repairable_at_mm:0.04999999999999982}),{gap_mm:0.05,patch_holes:false});
  assert.equal(I.repairOffer({open_kind:'open_solid',repairable_at_mm:2.5}),null);
  assert.equal(I.repairOffer({open_kind:'open_solid',repairable_at_mm:null}),null);
- assert.equal(I.repairOffer({open_kind:'surface_model',repairable_at_mm:null}),null);
- const rows=[{key:'168@0',item:168,occurrence:[0],name:'box',path:['part'],pickable:false,repairGap:0.05,color:null},{key:'9@',item:9,occurrence:[],name:'b',path:[],pickable:false,color:null}];
- assert.deepEqual(I.pickedSelections(rows,new Set(['168@0','9@'])),[{item:168,occurrence:[0],name:'box',repair:{gap_mm:0.05}}]);
+ // a missing flat face (every loop planar): covering it with a new face
+ assert.deepEqual(I.repairOffer({open_kind:'open_solid',repairable_at_mm:null,loops:[{edges:4,length_mm:60,planar:true}]}),{gap_mm:0.01,patch_holes:true,holes:1});
+ assert.equal(I.repairOffer({open_kind:'open_solid',repairable_at_mm:null,loops:[{edges:4,length_mm:60,planar:false}]}),null);
+ assert.equal(I.repairOffer({open_kind:'surface_model',repairable_at_mm:null,loops:null}),null);
+ const rows=[{key:'168@0',item:168,occurrence:[0],name:'box',path:['part'],pickable:false,repairWith:{gap_mm:0.01,patch_holes:true},color:null},{key:'9@',item:9,occurrence:[],name:'b',path:[],pickable:false,color:null}];
+ assert.deepEqual(I.pickedSelections(rows,new Set(['168@0','9@'])),[{item:168,occurrence:[0],name:'box',repair:{gap_mm:0.01,patch_holes:true}}]);
 });
 
 test('with track A\'s grammar the four commands are added, edited and undone through the history, one entry each',async()=>{
