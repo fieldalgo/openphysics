@@ -587,11 +587,18 @@ pub fn import(text: &str, item: u64, occurrence: &[usize]) -> Result<step::Impor
         }
         e
     })?;
-    if let Some(faces) = faces {
-        // The translation's face of each kernel face, renamed by the 510 it came from.
-        let order: Vec<u64> = solid_faces(&step_entities(&prepared.step), translated);
-        let to_de: HashMap<u64, u64> = order.into_iter().zip(faces).collect();
+    if faces.is_some() {
+        let to_de = face_names(&prepared, translated);
         imported.face_origin = imported.face_origin.iter().map(|f| to_de.get(f).copied().unwrap_or(*f)).collect();
     }
     Ok(imported)
+}
+
+/// The face numbers of the translated solid `translated` as its listing names them: each restated
+/// STEP face (ADVANCED_FACE) to the 510 DE it came from, for a solid named by its 186 (`"naming":
+/// "de"`); empty for one named by the translation, whose faces keep the restated numbers. For any
+/// per-face value a listing or an import gives by face (face references, `face_colors`).
+pub fn face_names(prepared: &Prepared, translated: u64) -> HashMap<u64, u64> {
+    let Some((_, faces)) = prepared.solids.get(&translated) else { return HashMap::new() };
+    solid_faces(&step_entities(&prepared.step), translated).into_iter().zip(faces.iter().copied()).collect()
 }
