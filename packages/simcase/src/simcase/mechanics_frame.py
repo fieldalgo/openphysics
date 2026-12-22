@@ -36,6 +36,8 @@ BLOCK = "geometry.frame"
 MAX_ELEMENTS = 200_000
 #: node-on-member check: distance and end margin as fractions of the member's length; skipped above this many pairs
 ON_MEMBER_TOLERANCE = 1e-9
+#: a load position within this fraction of a member's length of a split point is on it (rounding of j L / parts)
+SPLIT_TOLERANCE = 1e-12
 ON_MEMBER_PAIRS = 10_000_000
 MATERIAL_KEYS = ["youngs_modulus", "poisson_ratio", "shear_modulus", "mass_density", "linear_expansion_coefficient"]
 LOAD_KEYS = ("prescribed", "nodal_loads", "member_loads", "gravitational_acceleration")
@@ -341,11 +343,15 @@ def solver_inputs(doc, model):
         parts = model.elements_of[load["member"]]
         total = _doc_length(block, load["member"])
         part = total / len(parts)
+        tol = SPLIT_TOLERANCE * total
+        own = [float(np.linalg.norm(model.nodes[model.members[i].end] - model.nodes[model.members[i].start]))
+               for i in parts]                   # each part's length as the engine computes it
         if "distance" in load:                   # a point load: inside a part, or on an interior node
-            k = min(int(load["distance"] // part), len(parts) - 1)
+            nearest = int(round(load["distance"] / part))
+            on_node = 0 < nearest < len(parts) and abs(load["distance"] - nearest * part) <= tol
+            k = nearest if on_node else min(int(load["distance"] // part), len(parts) - 1)
             a = load["distance"] - k * part
             i = parts[k]
-            on_node = k > 0 and a <= 1e-12 * total
             for key, inside, nodal in (("force", points, force), ("moment", couples, moment)):
                 if key not in load:
                     continue
@@ -362,11 +368,13 @@ def solver_inputs(doc, model):
             qb = np.asarray(load.get("line_force_density_end", load["line_force_density"]), dtype=float)
             for k, i in enumerate(parts):
                 lo, hi = max(f0, k * part), min(f1, (k + 1) * part)
-                if not hi > lo:
+                if not hi - lo > tol:                # no overlap, or a sliver left by rounding at a split point
                     continue
                 at = [qa + (qb - qa) * ((x - f0) / (f1 - f0)) for x in (lo, hi)]
-                segments.setdefault(i, []).append((lo - k * part, hi - k * part, to_global(i, at[0], load),
-                                                   to_global(i, at[1], load)))
+                a, b = lo - k * part, hi - k * part
+                a = 0.0 if a <= tol else a           # ends within the tolerance of the part's ends snap to them
+                b = own[k] if b >= part - tol else min(b, own[k])
+                segments.setdefault(i, []).append((a, b, to_global(i, at[0], load), to_global(i, at[1], load)))
             continue
         for i in parts:
             if "line_force_density" in load:
