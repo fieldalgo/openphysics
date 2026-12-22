@@ -61,8 +61,10 @@ with linear tetrahedra, which are too stiff in bending, so a coarse mesh gives *
 
 - Start with a size about a third of the thickness of the whole part. The package is 1.6 mm thick, so start at 0.5 mm.
 - Use **Estimate size** before you run: it gives the elements, memory and time.
-- If meshing stops with *nearly flat tetrahedra*, no result is made. Try a size 10 to 30 % away. This happens often with
-  layers near 0.1 mm: of 17 sizes from 0.25 to 3 mm tried on this package, 0.7, 0.5, 0.45, 0.35, 0.3 and 0.25 mm meshed.
+- If meshing stops with *nearly flat tetrahedra*, no result is made. Try a size 10 to 30 % away. Studio removes most of them
+  itself: this quarter meshes at every size tried from 0.25 to 3 mm. The whole package, not cut along its symmetry planes,
+  meshed at 7 of 10 sizes from 0.5 to 3 mm and stops at 1.6, 1.5 and 0.8 mm.
+- A size that meshes is not a size that is accurate: at the default 2 mm this package's warpage is 35 % too small.
 
 Choose **Run study**.
 
