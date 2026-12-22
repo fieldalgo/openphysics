@@ -14,7 +14,7 @@ made (the ``CAD worker wheels`` workflow's build jobs) and their SHA256SUMS. On 
 3. with ``OPENPHYSICS_CAD_WORKER`` unset and no worker elsewhere on PATH, ``openphysics_cad_worker`` imports
    from the venv at the release version, its executable is in the venv, ``simcase``'s
    ``cad_replay.worker_path()`` names that executable, and ``--notices`` prints the notices the wheel carries;
-4. ``TEST_FILES`` run with ``python -I -m pytest -m "not slow"`` from a copy of the tracked tests, docs and
+4. ``TEST_FILES`` (tools/studio_cad/wheel_checks.py among them, copied in) run with ``python -I -m pytest -m "not slow"`` from a copy of the tracked tests, docs and
    pytest configuration: no test may fail, error or be skipped. ``--all-cad`` also runs every other CAD test
    file (``tests/simcase/test_*cad*.py``); its skips are reported, not refused.
 
@@ -38,7 +38,10 @@ ROOT = Path(__file__).resolve().parents[1]
 TOOLS = ROOT / "tools"
 SOURCES = ("meshloom", "meshine", "physmat", "galerkin", "galerkin-refsol", "simcase[studio,test]")
 # Studio replays and meshes through the wheel's worker; the worker's refusals and estimates with the mesher.
-TEST_FILES = ("tests/simcase/test_cad_worker_wheel.py", "tests/simcase/test_studio_cad_replay.py",
+# tools/studio_cad/wheel_checks.py is copied into the suite as WHEEL_CHECKS (it needs the wheel, so the default
+# and installed runs do not collect it)
+WHEEL_CHECKS = "tests/simcase/cad_worker_wheel_checks.py"
+TEST_FILES = (WHEEL_CHECKS, "tests/simcase/test_studio_cad_replay.py",
               "tests/simcase/test_studio_cad_estimate.py", "tests/simcase/test_studio_cad_limits.py")
 
 
@@ -165,6 +168,7 @@ def copy_suite(work):
         target = suite / relative
         target.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(ROOT / relative, target)
+    shutil.copy2(TOOLS / "studio_cad" / "wheel_checks.py", suite / WHEEL_CHECKS)
     return suite
 
 
