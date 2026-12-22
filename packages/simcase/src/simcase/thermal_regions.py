@@ -600,7 +600,11 @@ def region_summary_03(doc, label, lines, versions):
                               else f'{k} {spec[k]:g} W/(m K) ({library_value_note(mname[len("physmat:"):], k)})'
                               for k in spec)
         else:
-            props = ', '.join(f'{k} {_authored(doc, f"materials.{mname}.{k}")}' for k in spec if k != 'source')
+            from .materials import library_table_note
+            props = ', '.join(f'{k} {_authored(doc, f"materials.{mname}.{k}")}'
+                              + (f' ({library_table_note(spec[k]["record"][len("physmat:"):], k, spec[k])})'
+                                 if isinstance(spec[k], dict) and 'record' in spec[k] else '')
+                              for k in spec if k != 'source')
         out.append(f'  material {mname}: {props}')
     source = p.get('heat_source_density')
     coupled_source = doc._resolution is not None and 'heat_source_density' in doc._resolution.coupled_inputs
@@ -1131,8 +1135,13 @@ def run_region_thermal(doc, verbose=True, *, mesh_limits=None, prepared=None, el
     t0 = time.perf_counter()
     from galerkin.thermal import HeatNewtonError
     from .thermal_nonlinear import newton_refusal
+    arguments = views.galerkin_heat_arguments(kwargs)
+    from .thermal_conductivity_table import input_refusal
+    refusal = input_refusal(arguments, region_materials, doc.si.get('materials') or {}, mesh)
+    if refusal is not None:
+        raise refusal
     try:
-        solution = solve_steady_heat(mesh, **views.galerkin_heat_arguments(kwargs),
+        solution = solve_steady_heat(mesh, **arguments,
                                      coordinate_system='axisymmetric' if axisymmetric else 'cartesian')
     except HeatNewtonError as exc:
         from .thermal_conductivity_table import is_table, range_refusal

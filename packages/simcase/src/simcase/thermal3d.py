@@ -1173,6 +1173,10 @@ def _solve(doc, mesh, route, built, t_mesh, verbose):
     t_mesh += time.perf_counter() - t0
     t0 = time.perf_counter()
     from galerkin.thermal3d import HeatNewtonError
+    from .thermal_conductivity_table import input_refusal
+    refusal = input_refusal(kwargs, _region_materials(doc, solver_mesh), doc.si.get("materials") or {}, solver_mesh)
+    if refusal is not None:
+        raise refusal
     try:
         solution = solve_steady_heat_3d(solver_mesh, **kwargs)
     except HeatNewtonError as exc:
