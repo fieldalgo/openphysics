@@ -52,6 +52,8 @@
   `3d` 구성 요소 하나, 재료별 E·ν·항복 응력·선형 경화, 지지와 지정 변위, 부하·제하·반전
 - [3D 구성 요소의 대변형 J2 소성(`mechanics.finite_strain_plasticity3d`)](../packages/simcase/mechanics_finite_plasticity3d.md):
   `3d` 구성 요소 하나, 로그 탄성 변형률의 F = Fe Fp, 재료별 E·ν·항복 응력·선형 등방 경화, 사하중 공칭 견인력, 평균 팽창 10절점 사면체, 곡면 구형 공동, 멈춘 경로는 부분 결과로 보존
+- [3D 금속 부품의 반복 소성(Chaboche)](../packages/galerkin/chaboche_plasticity3d.md):
+  하중 경로를 따른 이력 곡선, 반복 경화·연화, 라체팅, 소변형
 - [초탄성 3D 구성 요소의 대변형(`mechanics.hyperelasticity3d`)](../packages/simcase/mechanics_hyperelasticity3d.md):
   `3d` 구성 요소 하나, Neo-Hookean·Mooney–Rivlin·Ogden, 재료별 E·ν, 지지와 지정 변위, 사하중 공칭 견인력과 체적력, 하중 걸음
 - [3D 몸체의 접촉, 마찰 없음 또는 Coulomb 마찰(`mechanics.contact3d`)](../packages/simcase/mechanics_contact3d.md):

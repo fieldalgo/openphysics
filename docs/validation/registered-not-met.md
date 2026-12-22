@@ -171,6 +171,13 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Next action:** not documented
   - **Impact:** Linear buckling of 3D solids: not established: "Simply supported square plate (soft support: w = 0 on the edge faces), t/b = 0.02 and 0.05, m = 8, 16, 32; Reference: Bryan's load reduced by a Mindlin estimate"
 
+### [chaboche_plasticity3d.md](../packages/galerkin/chaboche_plasticity3d.md)
+
+- **Item** ([Validation](../packages/galerkin/chaboche_plasticity3d.md#validation)): T3; Check: Newton order estimated from three successive residuals, sphere n = 4; Criterion: ≥ 90 % with order ≥ 1.8; Measured: 50 % of 24, smallest 1.64; **registered, not met**
+  - **Cause:** "With a factor near or above 1 the registered estimate reaches 2 only when the residual is already tiny"
+  - **Next action:** "The threshold is kept"
+  - **Impact:** 3D Chaboche cyclic plasticity: not established: "≥ 90 % with order ≥ 1.8"
+
 ### [cohesive_zone2d.md](../packages/galerkin/cohesive_zone2d.md)
 
 - **Item** ([Validation results](../packages/galerkin/cohesive_zone2d.md#validation-results)): Criterion: D3 DCB propagation vs same-mesh LEFM, n_t = 8/16; Registered: ≤ 2 %; Result: 2.25 % / 0.57 %; Verdict: registered, not met (n_t = 8)
