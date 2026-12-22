@@ -120,7 +120,7 @@ solenoid with an exact 1D field (100 turns, 0.5 m, 10 mm core, exact air-core in
 | E8 | Two coils in air, the secondary on R; on R and C: against the matrix exponential of the equivalent circuit, 2,000 steps; order | ≤ 5e-5; ≥ 1.8 | 1.1e-5, 1.2e-5; 2.01, 2.01 |
 | E9 | Open secondary: its voltage against `(M/L)(V - R i)`; its current | ≤ 1e-9; ≤ 1e-12 | 1.7e-13; 3e-32 |
 | E10 | Sinusoidal steady state through R and C, 200 steps per period, against the frequency-domain impedance: a coil over a copper plate; two bars; error ratio 100 → 200 | ≤ 1e-3; ≥ 3.5 | 4.6e-4; 5.2e-4; 4.0 |
-| E11 | GetDP 3.2.0 on the same mesh, backward Euler, a copper core, one and two windings (stored values) | ≤ 1e-9 | 7.8e-14 |
+| E11 | GetDP 3.2.0 on the same mesh, backward Euler, a copper core, one and two windings (stored values) | ≤ 1e-9 | 1.5e-13 |
 | E12 | ngspice 42 on the equivalent circuit of E8 (stored values), judged once; the test reports it | ≤ 5e-5 | 9.8e-6 |
 | E13 | The scheme's exact power identity, four cases, both schemes, over the largest stored energy `E`. The dissipation of a step is `dt` (sources − losses) − energy change, the change of `E(x_n)` for a backward-Euler step and of `(E(x_n) + E(2x_n − x_{n−1}))/2` for a BDF2 step; it is compared with its squared-difference form, and must not be negative | sum and each step ≤ 1e-11; dissipation ≥ −1e-14 | 1.6e-12, 1.6e-14; smallest 3.3e-13 |
 | E14 | Physical energy balance by the trapezoidal rule, S with a copper core, 800 steps of BDF2 | ≤ 1e-3 | 2.0e-4 |
