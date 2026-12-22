@@ -16,7 +16,8 @@ friction coefficient takes the row's ``variant`` (F1, ``FRICTION``): ``contact_f
 and the record ``mechanics-contact3d-friction-run-v1``. W1: the electromagnetic and acoustic kinds ``em.driven3d``,
 ``em.induction_heating3d``, ``acoustics.pressure3d`` and ``acoustics.modes3d`` mesh as ``thermal.steady3d`` and
 solve with their public ``simcase.solve_*`` on the kept mesh; a driven port, a frequency or a mode is their menu
-entry (``MODES = True``). M2: ``em.magnetostatics3d`` and ``em.eddy_current3d`` (``simcase.solve_magnetic3d``),
+entry (``MODES = True``). 3D flow: ``flow.stokes3d`` and ``flow.navier_stokes3d`` (``simcase.solve_flow3d``) solve in
+a spawn child that Cancel ends, with their own bound and estimate (``flow3d_runs``). M2: ``em.magnetostatics3d`` and ``em.eddy_current3d`` (``simcase.solve_magnetic3d``),
 ``piezoelectric.modes3d`` and ``piezoelectric.harmonic3d`` likewise; a piezoelectric mode or frequency is the menu
 entry. R12: ``mechanics.topology3d`` (``simcase.solve_topology3d``) likewise, without a menu.
 """
@@ -30,8 +31,8 @@ import simcase
 from simcase import reader
 
 from . import (acoustic_modes3d_runs, acoustics3d_runs, conjugate3d_runs, contact3d_runs, contact_friction3d_runs,
-               driven3d_runs, eddy_current3d_runs, elasticity3d_runs, finite_plasticity3d_runs, hyperelasticity3d_runs,
-               induction3d_runs, joule3d_runs,
+               driven3d_runs, eddy_current3d_runs, elasticity3d_runs, finite_plasticity3d_runs, flow3d_runs,
+               hyperelasticity3d_runs, induction3d_runs, joule3d_runs,
                magnetostatics3d_runs, modes3d_runs, piezo_harmonic3d_runs, piezo_modes3d_runs, plasticity3d_runs,
                stress3d_runs, topology3d_runs)
 
@@ -101,6 +102,12 @@ RUN_KINDS: dict[str, RunKind] = {
     # the conjugate heat kind: the flow, then the temperature, on the kept mesh
     "thermal.conjugate3d": RunKind("thermal.conjugate3d", conjugate3d_runs.RECORD, simcase.build_thermal3d_mesh,
                                    simcase.solve_conjugate_heat3d, answers=conjugate3d_runs),
+    # 3D steady flow: meshed as thermal.steady3d, solved by simcase.solve_flow3d in a spawn child that Cancel ends
+    "flow.stokes3d": RunKind("flow.stokes3d", flow3d_runs.RECORDS["flow.stokes3d"], simcase.build_thermal3d_mesh,
+                             simcase.solve_flow3d, child_solve=True, answers=flow3d_runs),
+    "flow.navier_stokes3d": RunKind("flow.navier_stokes3d", flow3d_runs.RECORDS["flow.navier_stokes3d"],
+                                    simcase.build_thermal3d_mesh, simcase.solve_flow3d, child_solve=True,
+                                    answers=flow3d_runs),
 }
 #: F1: a mechanics.contact3d document with a friction coefficient: a load path, its own answers and record format
 FRICTION = RunKind("mechanics.contact3d", contact_friction3d_runs.RECORD, simcase.build_thermal3d_mesh,
