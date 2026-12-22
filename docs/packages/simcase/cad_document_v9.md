@@ -426,7 +426,11 @@ derivation.
   step apart along the meridian, each with cone_count of its own radius points per turn (a power of
   two, at least four) and a phase shared by no plane of symmetry with the row before (mirror_margin,
   as on cones; the first row's reference is the far rim's samples, and a last row also keeps the
-  margin with the near rim); a pole on the boundary is one sample. The triangulation is the
+  margin with the near rim); a pole on the boundary is one sample. A cap with no pole on its boundary
+  whose loops enclose one pole of the axis (where the kernel gives the face a normal at that pole: an
+  imported sphere whose own axis is not its boundary circle's, as NIST FTC-06 face 351) is filled about
+  that pole, its rows running in to it and the pole one sample. **(F, stage 8: `b5c4e1f3c`)** The
+  triangulation is the
   constrained Delaunay one in the stereographic plane about the pole, which is conformal and keeps
   circles circles. The step is min(h, √(4R·tol)): a sphere curves both ways, so a triangle's middle
   lies farther from it than a chord's sag. Measured on the ball in its cup, √(8R·tol) gave deviations
