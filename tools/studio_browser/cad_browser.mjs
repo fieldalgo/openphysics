@@ -501,7 +501,7 @@ try {
     check('V version 7: STEP export and import, edge picking and a 1 mm fillet',
       exported.name === 'Two boxes.step' && exported.solids === 2 && !control.dialog && control.words
       && JSON.stringify(listed) === JSON.stringify(['20 × 10 × 5', '10 × 10 × 5']) && imported.name === 'Two boxes'
-      && /Faces 12 · Volume 1,500 mm³/.test(imported.measure) && imported.tree.length === 2 && /^import\d+ · body\d+ from Two boxes\.step/.test(imported.tree[0])
+      && /Faces 12 · Volume 1,500 mm³/.test(imported.measure) && imported.tree.length === 2 && /^import\d+ · body\d+ “body3” from Two boxes\.step/.test(imported.tree[0])
       && !!pair && /^body\d+\/import\d+\/face\/\d+\|body\d+\/import\d+\/face\/\d+$/.test(pair) && length !== undefined
       && /^fillet\d+ · round body\d+ · r 1 mm · 1 edge$/.test(filleted.tree.at(-1)) && filleted.undo === 'Undo: Add fillet',
       {exported, control, listed, imported, pair, filleted, removed, length});
