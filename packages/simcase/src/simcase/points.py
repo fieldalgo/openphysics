@@ -33,7 +33,7 @@ import time
 
 from .diagnostics import DocumentError
 
-__all__ = ["run_points", "RunPointsError", "BLAS_VARIABLES", "ATTEMPTS"]
+__all__ = ["run_points", "WorkerPool", "RunPointsError", "BLAS_VARIABLES", "ATTEMPTS"]
 
 #: the variables that bound a worker's BLAS and OpenMP threads; each worker starts with them at 1
 BLAS_VARIABLES = ("OPENBLAS_NUM_THREADS", "OMP_NUM_THREADS", "MKL_NUM_THREADS", "VECLIB_MAXIMUM_THREADS")
@@ -110,7 +110,8 @@ def run_points(points, *, workers=None, max_nodes=50_000, on_result=None, _runne
             finish(entry)
         return results
     if points:
-        _Pool(min(workers, len(points)), _runner).run(points, max_nodes, finish)
+        with WorkerPool(workers, _runner) as pool:
+            pool.run(points, max_nodes, finish)
     return results
 
 
@@ -176,124 +177,163 @@ class _Worker:
             self.conn.send(None)
 
 
-class _Pool:
-    def __init__(self, workers: int, runner: str):
-        self.workers = workers
-        self.runner = runner
+class WorkerPool:
+    """Worker processes that stay for several ``run`` calls, so each worker starts once.
 
-    def _start(self, ctx) -> _Worker:
-        """A started worker once it reports ready; refused in words when it ends first."""
-        return self._ready(_Worker(ctx, self.runner))
+    ``with WorkerPool(workers) as pool: pool.run(points, max_nodes, finish)`` runs each list as
+    ``run_points`` does. Workers start at the first ``run`` (up to ``workers``, and no more than that
+    run's points) and stay until the ``with`` block ends. An exception in a ``run`` (an interrupt, or
+    one raised by ``finish``) ends every worker before it propagates; the next ``run`` starts new
+    ones. Leaving the block ends every worker in any case. Each worker is also a daemon process and
+    ends when its pipe closes, so none outlives this process. ``started`` counts the worker
+    processes started."""
 
-    @staticmethod
-    def _ready(w: _Worker) -> _Worker:
-        from multiprocessing.connection import wait
-        while True:
-            ready = wait([w.conn, w.process.sentinel])
-            if w.conn in ready:
-                try:
-                    if w.conn.recv()[0] == "ready":
-                        return w
-                except EOFError:
-                    pass
-            if w.process.sentinel in ready or not w.process.is_alive():
-                w.process.join(_STOP_WAIT)
-                raise RunPointsError("workers", f"a worker process could not start (exit code {w.process.exitcode}). "
-                                     "A worker is started with the spawn start method and imports the main module "
-                                     "of the program that called run_points; a script must run its work under "
-                                     "if __name__ == \"__main__\":, or that import starts the work again")
+    def __init__(self, workers: int, runner: str | None = None):
+        self.workers = check_workers(workers)
+        if self.workers is None:
+            raise RunPointsError("workers", "a pool needs a positive integer")
+        self.runner = runner or RUNNER
+        self.started = 0
+        self._pool: list[_Worker] = []
+        self._ctx = None
+
+    def __enter__(self) -> "WorkerPool":
+        return self
+
+    def __exit__(self, *exc) -> None:
+        self.close()
+
+    def close(self) -> None:
+        """End every worker (a busy one is terminated)."""
+        pool, self._pool = self._pool, []
+        _shutdown(pool)
+
+    def _launch(self) -> _Worker:
+        self.started += 1
+        return _Worker(self._ctx, self.runner)
+
+    def _ensure(self, wanted: int) -> None:
+        """Up to ``wanted`` ready workers: the missing ones start together, then each reports ready."""
+        import multiprocessing
+        if self._ctx is None:
+            missing = _main_has_no_file()
+            if missing is not None:
+                raise RunPointsError("workers", f"the main module of this program has no file a worker process "
+                                     f"can import ({missing!r}: code read from standard input); run it from a "
+                                     "file, or with workers=None")
+            self._ctx = multiprocessing.get_context("spawn")
+        started = []
+        try:
+            for _ in range(wanted - len(self._pool)):
+                started.append(self._launch())
+            for w in started:
+                self._pool.append(_ready(w))
+        finally:
+            for w in started:
+                if w not in self._pool:
+                    self._pool.append(w)                  # ended with the rest when one cannot start
 
     def run(self, points: list, max_nodes, finish) -> None:
-        import multiprocessing
+        """Run ``points`` (a list), calling ``finish(entry)`` here as each one finishes."""
+        if not points:
+            return
+        try:
+            self._run(points, max_nodes, finish)
+        except BaseException:
+            self.close()                              # busy workers would answer for points no longer asked
+            raise
+
+    def _run(self, points: list, max_nodes, finish) -> None:
         from multiprocessing.connection import wait
-        missing = _main_has_no_file()
-        if missing is not None:
-            raise RunPointsError("workers", f"the main module of this program has no file a worker process can "
-                                 f"import ({missing!r}: code read from standard input); run it from a file, or "
-                                 "with workers=None")
-        ctx = multiprocessing.get_context("spawn")
+        self._ensure(min(self.workers, len(points)))
+        pool = self._pool
         queue = collections.deque(range(len(points)))
         attempts = collections.Counter()
-        pool: list[_Worker] = []
         done = 0
-        try:
-            started = []
-            try:
-                for _ in range(self.workers):             # all start together, then each reports ready
-                    started.append(_Worker(ctx, self.runner))
-                for w in started:
-                    pool.append(self._ready(w))
-            finally:
-                for w in started:
-                    if w not in pool:
-                        pool.append(w)                    # shut down with the rest when one cannot start
-            for w in pool:
-                self._give(w, queue, points, max_nodes)
-            while done < len(points):
-                busy = [w for w in pool if w.index is not None]
-                ready = wait([w.conn for w in busy] + [w.process.sentinel for w in busy])
-                for w in busy:
-                    got = None
-                    if w.conn in ready:
-                        try:
-                            got = w.conn.recv()
-                        except (EOFError, OSError):
-                            got = None
-                    elif w.process.sentinel not in ready:
-                        continue
-                    if got is not None:
-                        i, status, value = got
-                        w.index = None
-                        done += 1
-                        finish({"index": i, "status": status, ("summary" if status == "ok" else "error"): value})
-                        self._give(w, queue, points, max_nodes)
-                        continue
-                    # the worker ended without a result: its point again, or failed after ATTEMPTS
-                    i = w.index
-                    w.process.join(_STOP_WAIT)
-                    code = w.process.exitcode
-                    attempts[i] += 1
-                    pool.remove(w)
-                    if attempts[i] >= ATTEMPTS:
-                        done += 1
-                        finish({"index": i, "status": "failed", "error": _ended_words(code)})
-                    else:
-                        queue.appendleft(i)
-                    if queue:
-                        fresh = self._start(ctx)
-                        pool.append(fresh)
-                        self._give(fresh, queue, points, max_nodes)
-                # idle workers take points another worker's end put back
-                for w in pool:
-                    if w.index is None and queue:
-                        self._give(w, queue, points, max_nodes)
-        finally:
-            self._shutdown(pool)
-
-    @staticmethod
-    def _give(w: _Worker, queue, points, max_nodes) -> None:
-        if not queue:
-            w.index = None
-            return
-        i = queue.popleft()
-        w.index = i
-        try:
-            w.conn.send((i, points[i], max_nodes))
-        except (OSError, ValueError):
-            pass                                      # the worker has ended; its sentinel says so next
-
-    @staticmethod
-    def _shutdown(pool: list) -> None:
         for w in pool:
-            if w.index is None:
-                w.stop()
-            else:
-                w.process.terminate()
-        deadline = time.monotonic() + _STOP_WAIT
-        for w in pool:
-            w.process.join(max(0.0, deadline - time.monotonic()))
-            if w.process.is_alive():
-                w.process.kill()
+            _give(w, queue, points, max_nodes)
+        while done < len(points):
+            busy = [w for w in pool if w.index is not None]
+            ready = wait([w.conn for w in busy] + [w.process.sentinel for w in busy])
+            for w in busy:
+                got = None
+                if w.conn in ready:
+                    try:
+                        got = w.conn.recv()
+                    except (EOFError, OSError):
+                        got = None
+                elif w.process.sentinel not in ready:
+                    continue
+                if got is not None:
+                    i, status, value = got
+                    w.index = None
+                    done += 1
+                    finish({"index": i, "status": status, ("summary" if status == "ok" else "error"): value})
+                    _give(w, queue, points, max_nodes)
+                    continue
+                # the worker ended without a result: its point again, or failed after ATTEMPTS
+                i = w.index
                 w.process.join(_STOP_WAIT)
-            with contextlib.suppress(OSError):
-                w.conn.close()
+                code = w.process.exitcode
+                attempts[i] += 1
+                pool.remove(w)
+                if attempts[i] >= ATTEMPTS:
+                    done += 1
+                    finish({"index": i, "status": "failed", "error": _ended_words(code)})
+                else:
+                    queue.appendleft(i)
+                if queue:
+                    fresh = _ready(self._launch())
+                    pool.append(fresh)
+                    _give(fresh, queue, points, max_nodes)
+            # idle workers take points another worker's end put back
+            for w in pool:
+                if w.index is None and queue:
+                    _give(w, queue, points, max_nodes)
+
+
+def _ready(w: _Worker) -> _Worker:
+    """``w`` once it reports ready; refused in words when it ends first."""
+    from multiprocessing.connection import wait
+    while True:
+        ready = wait([w.conn, w.process.sentinel])
+        if w.conn in ready:
+            try:
+                if w.conn.recv()[0] == "ready":
+                    return w
+            except EOFError:
+                pass
+        if w.process.sentinel in ready or not w.process.is_alive():
+            w.process.join(_STOP_WAIT)
+            raise RunPointsError("workers", f"a worker process could not start (exit code {w.process.exitcode}). "
+                                 "A worker is started with the spawn start method and imports the main module "
+                                 "of the program that called run_points; a script must run its work under "
+                                 "if __name__ == \"__main__\":, or that import starts the work again")
+
+
+def _give(w: _Worker, queue, points, max_nodes) -> None:
+    if not queue:
+        w.index = None
+        return
+    i = queue.popleft()
+    w.index = i
+    try:
+        w.conn.send((i, points[i], max_nodes))
+    except (OSError, ValueError):
+        pass                                          # the worker has ended; its sentinel says so next
+
+
+def _shutdown(pool: list) -> None:
+    for w in pool:
+        if w.index is None:
+            w.stop()
+        else:
+            w.process.terminate()
+    deadline = time.monotonic() + _STOP_WAIT
+    for w in pool:
+        w.process.join(max(0.0, deadline - time.monotonic()))
+        if w.process.is_alive():
+            w.process.kill()
+            w.process.join(_STOP_WAIT)
+        with contextlib.suppress(OSError):
+            w.conn.close()
