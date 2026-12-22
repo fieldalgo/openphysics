@@ -4,7 +4,7 @@
  "registered": "2026-12-22",
  "registered_against": "claude/cad8-batch-3 66b7e552d (docs/packages/simcase/cad_document_v16.md, sections 4.4, 5, 6, 7, 9 and 12)",
  "page": "docs/packages/simcase/cad_cleanup_acceptance.md",
- "about": "CAD stage 8c (repair, defeature) and 8d (enclosure, cavity) and section 4.4's open-shell listing. Registered before implementation. Every expected value comes from the construction: the hand-made STEP files of cad_cleanup_steps.py, the documents' dimensions, or a closed form; no value is fitted or taken from an implementation.",
+ "about": "CAD stage 8c (repair, defeature) and 8d (enclosure, cavity) and section 4.4's open-shell listing. Registered before implementation. Every expected value comes from the construction: the hand-made STEP files of cad_cleanup_steps.py, the documents' dimensions, or a closed form; no value is fitted or taken from an implementation. The RA cases (an enclosure around an assembly) are registered against the planned text of section 6.1 at claude/cad8-prep-grammar 096093fc3.",
  "references": {
   "construction": "exact volumes, areas, counts and gaps from each case's dimensions, recomputed by test_cad_cleanup_corpus.py",
   "files": "free edges, loops and gaps recomputed from the STEP files' own vertices",
@@ -1667,6 +1667,362 @@
     "params": {
      "from": "the plate's id"
     }
+   },
+   "platforms": [
+    "linux",
+    "macos",
+    "windows"
+   ],
+   "contract_gaps": [],
+   "status": "registered"
+  },
+  {
+   "id": "RA1",
+   "family": "RA",
+   "title": "An air box around two instances placed apart: volume and contact areas exact",
+   "contract": "v16 6.1 (planned: assembly regions), 6.3; version 13 sections 4 and 7",
+   "setup": {
+    "registered_against": "claude/cad8-prep-grammar 096093fc3 (cad_document_v16.md section 6.1, 'Planned: an enclosure around an assembly')",
+    "parts": {
+     "partdef1": "the stage 7a fixture plate (cad_assembly_cases.json fixtures.plate: 20 x 10 x 5 mm, x 0 to 20, y 0 to 10, z 0 to 5)"
+    },
+    "instances": [
+     {
+      "instance": "inst1"
+     },
+     {
+      "instance": "inst2",
+      "placement": {
+       "translation": [
+        30,
+        0,
+        0
+       ]
+      }
+     }
+    ],
+    "regions": [
+     {
+      "op": "enclosure",
+      "shape": "box",
+      "around": "all",
+      "margin": 5
+     }
+    ]
+   },
+   "expect": {
+    "region_body": "named <enclosure id>:<body id>, its faces <enclosure id>:<body id>/<enclosure id>/x_low ... z_high",
+    "bbox_mm": {
+     "value": [
+      [
+       -5,
+       -5,
+       -5
+      ],
+      [
+       55,
+       15,
+       10
+      ]
+     ],
+     "abs": 1e-09
+    },
+    "volume_mm3": {
+     "value": 16000.0,
+     "rel": 1e-09
+    },
+    "contacts": [
+     {
+      "between": [
+       "region",
+       "inst1:body3"
+      ],
+      "area_mm2": {
+       "value": 700.0,
+       "rel": 1e-09
+      },
+      "state": "bonded"
+     },
+     {
+      "between": [
+       "region",
+       "inst2:body3"
+      ],
+      "area_mm2": {
+       "value": 700.0,
+       "rel": 1e-09
+      },
+      "state": "bonded"
+     }
+    ],
+    "contact_area_total_mm2": {
+     "value": 1400.0,
+     "rel": 1e-09
+    }
+   },
+   "platforms": [
+    "linux",
+    "macos",
+    "windows"
+   ],
+   "contract_gaps": [],
+   "status": "registered"
+  },
+  {
+   "id": "RA1b",
+   "family": "RA",
+   "title": "Two instances touching face to face: the region touches 650 mm2 of each, they share 50 mm2",
+   "contract": "v16 6.1 (planned), 6.3; version 13 section 7",
+   "setup": {
+    "registered_against": "claude/cad8-prep-grammar 096093fc3 (cad_document_v16.md section 6.1, 'Planned: an enclosure around an assembly')",
+    "parts": {
+     "partdef1": "the stage 7a fixture plate (cad_assembly_cases.json fixtures.plate: 20 x 10 x 5 mm, x 0 to 20, y 0 to 10, z 0 to 5)"
+    },
+    "instances": [
+     {
+      "instance": "inst1"
+     },
+     {
+      "instance": "inst2",
+      "placement": {
+       "translation": [
+        20,
+        0,
+        0
+       ]
+      }
+     }
+    ],
+    "regions": [
+     {
+      "op": "enclosure",
+      "shape": "box",
+      "around": "all",
+      "margin": 5
+     }
+    ]
+   },
+   "expect": {
+    "bbox_mm": {
+     "value": [
+      [
+       -5,
+       -5,
+       -5
+      ],
+      [
+       45,
+       15,
+       10
+      ]
+     ],
+     "abs": 1e-09
+    },
+    "volume_mm3": {
+     "value": 13000.0,
+     "rel": 1e-09
+    },
+    "contacts": [
+     {
+      "between": [
+       "inst1:body3",
+       "inst2:body3"
+      ],
+      "area_mm2": {
+       "value": 50.0,
+       "rel": 1e-09
+      }
+     },
+     {
+      "between": [
+       "region",
+       "inst1:body3"
+      ],
+      "area_mm2": {
+       "value": 650.0,
+       "rel": 1e-09
+      },
+      "state": "bonded"
+     },
+     {
+      "between": [
+       "region",
+       "inst2:body3"
+      ],
+      "area_mm2": {
+       "value": 650.0,
+       "rel": 1e-09
+      },
+      "state": "bonded"
+     }
+    ]
+   },
+   "platforms": [
+    "linux",
+    "macos",
+    "windows"
+   ],
+   "contract_gaps": [],
+   "status": "registered"
+  },
+  {
+   "id": "RA2",
+   "family": "RA",
+   "title": "A turned rod: the region's box is the placed cylinder's exact box, not the turned box's box",
+   "contract": "v16 6.1 (planned: 'not the box of a turned box'); version 13 section 4",
+   "setup": {
+    "registered_against": "claude/cad8-prep-grammar 096093fc3 (cad_document_v16.md section 6.1, 'Planned: an enclosure around an assembly')",
+    "parts": {
+     "partdef1": "a rod: a circle of radius 5 mm at the origin on XY extruded 20 mm (z 0 to 20)"
+    },
+    "instances": [
+     {
+      "instance": "inst1",
+      "placement": {
+       "rotation": {
+        "axis": [
+         1,
+         1,
+         1
+        ],
+        "angle": 90
+       }
+      }
+     }
+    ],
+    "regions": [
+     {
+      "op": "enclosure",
+      "shape": "box",
+      "around": [
+       "inst1:body3"
+      ],
+      "margin": 2
+     }
+    ]
+   },
+   "expect": {
+    "axis_after_turn": [
+     0.910683602523,
+     -0.244016935856,
+     0.333333333333
+    ],
+    "bbox_mm": {
+     "value": [
+      [
+       -4.06552279155,
+       -11.7291935691,
+       -6.71404520791
+      ],
+      [
+       22.279194842,
+       6.84885485196,
+       13.3807118746
+      ]
+     ],
+     "abs": 1e-09,
+     "rule": "per axis: centre +- (L/2 |a_i| + r sqrt(1 - a_i^2)) + margin, a the turned axis"
+    },
+    "not_bbox_half_extents_mm": [
+     11.9935873712,
+     8.66025403784,
+     9.10683602523
+    ],
+    "volume_mm3": {
+     "value": 8264.24975473,
+     "rel": 1e-09
+    },
+    "contacts": [
+     {
+      "between": [
+       "region",
+       "inst1:body3"
+      ],
+      "area_mm2": {
+       "value": 785.398163397,
+       "rel": 1e-09
+      },
+      "state": "bonded"
+     }
+    ]
+   },
+   "platforms": [
+    "linux",
+    "macos",
+    "windows"
+   ],
+   "contract_gaps": [],
+   "status": "registered"
+  },
+  {
+   "id": "RA2b",
+   "family": "RA",
+   "title": "A plate turned 45 degrees about z: the region's box from the placed corners",
+   "contract": "v16 6.1 (planned); version 13 section 4",
+   "setup": {
+    "registered_against": "claude/cad8-prep-grammar 096093fc3 (cad_document_v16.md section 6.1, 'Planned: an enclosure around an assembly')",
+    "parts": {
+     "partdef1": "the stage 7a fixture plate (cad_assembly_cases.json fixtures.plate: 20 x 10 x 5 mm, x 0 to 20, y 0 to 10, z 0 to 5)"
+    },
+    "instances": [
+     {
+      "instance": "inst1",
+      "placement": {
+       "rotation": {
+        "axis": [
+         0,
+         0,
+         1
+        ],
+        "angle": 45
+       }
+      }
+     }
+    ],
+    "regions": [
+     {
+      "op": "enclosure",
+      "shape": "box",
+      "around": [
+       "inst1:body3"
+      ],
+      "margin": 2
+     }
+    ]
+   },
+   "expect": {
+    "bbox_mm": {
+     "value": [
+      [
+       -9.07106781187,
+       -2,
+       -2
+      ],
+      [
+       16.1421356237,
+       23.2132034356,
+       7
+      ]
+     ],
+     "abs": 1e-09
+    },
+    "volume_mm3": {
+     "value": 4721.35064736,
+     "rel": 1e-09
+    },
+    "contacts": [
+     {
+      "between": [
+       "region",
+       "inst1:body3"
+      ],
+      "area_mm2": {
+       "value": 700.0,
+       "rel": 1e-09
+      },
+      "state": "bonded"
+     }
+    ]
    },
    "platforms": [
     "linux",
