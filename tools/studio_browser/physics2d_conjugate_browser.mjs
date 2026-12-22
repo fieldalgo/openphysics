@@ -13,6 +13,9 @@
 //      Save and Open give a version 1 session holding the run; no horizontal scroll; no console error or CSP violation.
 //  B2  a warning: element order P1 set through its row, run: W-CELL-PECLET-P1-SUPG listed with its path, the
 //      element order row marked in the tree, and the warning's button selects that row.
+//  B2e the energy-balance warning (added 2026-12-22): the chip at 1 mm (P2) gives W-ENERGY-BALANCE at
+//      mesh.element_size, and the element size row is marked.
+//  B1  also probes a point in the chip: u = (0, 0), and the speed's legend says a solid's 0 is not a fluid at rest.
 //  B3  a refused document (the chip with silicon's thermal_conductivity removed) opened from a file: the reader's
 //      words at materials.silicon, the tree row marked, and Run solves nothing (no run request is sent).
 // It writes report.json and screenshots to out-dir and exits non-zero if a check fails.
@@ -84,6 +87,14 @@ async function b1(browser, v) {
   const box = await page.$eval('[data-p2d-canvas]', cv => { cv.scrollIntoView({block: 'center'}); const r = cv.getBoundingClientRect(); return {x: r.left, y: r.top, w: r.width, h: r.height}; });
   await page.mouse.click(box.x + box.w * 0.37, box.y + box.h * 0.5); await settle(page);
   d.probe = await page.textContent('[data-p2d-probe]');
+  // a point in the chip (x 7.5 mm, y 0.5 mm): the solid carries no flow, and the speed's legend says so
+  const box2 = await page.$eval('[data-p2d-canvas]', cv => { cv.scrollIntoView({block: 'center'}); const r = cv.getBoundingClientRect(); return {x: r.left, y: r.top, w: r.width, h: r.height}; });
+  const scale = Math.min((box2.w - 24) / 20e-3, (box2.h - 24) / 3e-3);
+  await page.mouse.click(box2.x + box2.w / 2 + (7.5e-3 - 10e-3) * scale, box2.y + box2.h / 2 - (0.5e-3 - 1.5e-3) * scale); await settle(page);
+  d.solidProbe = await page.textContent('[data-p2d-probe]');
+  await page.selectOption('[data-p2d-field]', 'speed'); await settle(page);
+  d.speedNote = await page.$$eval('.p2d-menus ~ p.note', ps => ps.map(p => p.textContent).join(' | '));
+  await page.selectOption('[data-p2d-field]', 'temperature'); await settle(page);
   d.boundaries = await page.$$eval('[data-p2d-boundaries] tbody tr th', rs => rs.map(r => r.textContent));
   d.head = await page.$$eval('[data-p2d-boundaries] thead th', rs => rs.map(r => r.textContent));
   d.balance = await page.textContent('[data-p2d-balance]').catch(() => null);
@@ -100,7 +111,8 @@ async function b1(browser, v) {
   const csp = await page.evaluate(() => window.__csp);
   const ok = d.label === 'Run 1 matches the model' && d.field === 'temperature' && Object.keys(d.fields).length === 6 &&
     Object.values(d.fields).every(f => f.painted > 1000 && f.bar.every(Boolean)) && withArrows !== without &&
-    /^T = [-\d.e+]+ K; u = \(/.test(d.probe) && ['bottom', 'left', 'right', 'top'].every(n => d.boundaries.includes(n)) &&
+    /^T = [-\d.e+]+ K; u = \(/.test(d.probe) && /; u = \(0, 0\) m\/s at x = 0\.007\d* m, y = 0\.000[4-6]\d* m$/.test(d.solidProbe ?? '') &&
+    /the solids carry no flow: the map shows 0 there, which is not a fluid at rest/.test(d.speedNote ?? '') && ['bottom', 'left', 'right', 'top'].every(n => d.boundaries.includes(n)) &&
     d.head.some(h => /\(W\/m\)/.test(h)) && /^Balance: source .* W\/m \+ heat in by conduction .* − enthalpy out .* = .*; .* of the largest term$/.test(d.balance ?? '') &&
     d.values.includes('Relative energy balance') && !d.warnings && d.noScroll &&
     saved.version === 1 && saved.application === 'physics2d' && saved.runs.length === 1 && saved.runs[0].adapter === 'conjugate2d' &&
@@ -130,6 +142,23 @@ async function b2(browser, v) {
     d.marked.length === 1 && d.marked[0][0] === 'element_order' && d.marked[0][1] === 'W-CELL-PECLET-P1-SUPG' &&
     d.selected === 'element_order' && d.noScroll && !seen.console.length && !seen.pageErrors.length && !csp.length;
   record(`B2 warning ${v.name}`, ok, {...d, console: seen.console, pageErrors: seen.pageErrors, csp});
+  await page.close();
+}
+
+async function b2e(browser, v) {
+  const {page, seen} = await openPage(browser, v.viewport);
+  await openChip(page);
+  await page.click('[data-p2d-select="element_size"]');
+  await page.waitForSelector('[data-cj-size]');
+  await page.fill('[data-cj-size] [name="element_size"]', '1 mm');
+  await page.click('[data-cj-size] button[type="submit"]'); await settle(page, 800);
+  await runAndWait(page);
+  const d = {warnings: await page.$$eval('[data-p2d-warning]', ws => ws.map(w => [w.dataset.p2dWarning, w.textContent])),
+    marked: await page.$$eval('[data-p2d-warned]', rs => rs.map(r => [r.dataset.p2dSelect, r.dataset.p2dWarned]))};
+  const csp = await page.evaluate(() => window.__csp);
+  const ok = d.warnings.length === 1 && d.warnings[0][0] === 'W-ENERGY-BALANCE' && /at mesh\.element_size/.test(d.warnings[0][1]) &&
+    d.marked.length === 1 && d.marked[0][0] === 'element_size' && !seen.console.length && !seen.pageErrors.length && !csp.length;
+  record(`B2e energy warning ${v.name}`, ok, {...d, console: seen.console, pageErrors: seen.pageErrors, csp});
   await page.close();
 }
 
@@ -163,6 +192,7 @@ try {
   for (const v of VIEWPORTS) {
     await b1(browser, v);
     await b2(browser, v);
+    await b2e(browser, v);
     await b3(browser, v, shipped[0].document);
   }
 } finally {

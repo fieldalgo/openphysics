@@ -28,7 +28,7 @@ const a=request.action;
 if(a==='tables'){
  const r=request.record;
  answer={boundary:P.boundaryTable(r),balance:P.balanceText(r),values:P.valueRows(r),warnings:P.warningsOf(r),
-  bars:r.fields.map(f=>{const m=P.fieldModel(r,f.name);return [f.name,m.min,m.max,m.flat];})};
+  bars:r.fields.map(f=>{const m=P.fieldModel(r,f.name,request.range?{range:request.range}:{});return [f.name,m.min,m.max,m.flat,m.rangeNote??null];})};
 }else if(a==='check'){
  try{P.checkRecord(request.record);answer={ok:true};}catch(e){answer={error:e.message};}
 }else if(a==='edit'){

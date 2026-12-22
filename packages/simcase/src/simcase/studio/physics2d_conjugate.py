@@ -40,6 +40,8 @@ TYPES = ("thermal.conjugate2d",)
 #: 15,886 triangles in 29 s (Navier–Stokes), so the bound runs in well under a minute and its record is under 2 MB
 MAX_TRIANGLES = 20_000
 INTERFACE = "interface"
+#: the velocity fields' legend: a solid's 0 is not a fluid at rest
+SOLID_NOTE = "the solids carry no flow: the map shows 0 there, which is not a fluid at rest"
 #: the time to mesh and solve, SECONDS_FACTOR * triangles**SECONDS_POWER (one thread, Navier–Stokes; Stokes
 #: STOKES_SHARE of it), fitted to the chip at 0.25, 0.15 and 0.12 mm (3,684 to 15,886 triangles): 4.4 s to 29 s
 SECONDS_FACTOR, SECONDS_POWER, STOKES_SHARE = 1.65e-4, 1.25, 0.28
@@ -177,11 +179,11 @@ def record(result) -> dict:
     fields = [{"name": "temperature", "title": "T", "unit": "K", "where": "nodes", "values": b64(temperature, "f4"),
                "scale": float(np.abs(temperature).max()), **({"note": order_note} if order_note else {})},
               {"name": "speed", "title": "|u|", "unit": "m/s", "where": "nodes", "values": b64(speed, "f4"),
-               "scale": speed_scale, "note": "zero in the solids"},
+               "scale": speed_scale, "note": SOLID_NOTE},
               {"name": "velocity_x", "title": "u_x", "unit": "m/s", "where": "nodes", "values": b64(nodal[:, 0], "f4"),
-               "scale": speed_scale},
+               "scale": speed_scale, "note": SOLID_NOTE},
               {"name": "velocity_y", "title": "u_y", "unit": "m/s", "where": "nodes", "values": b64(nodal[:, 1], "f4"),
-               "scale": speed_scale},
+               "scale": speed_scale, "note": SOLID_NOTE},
               {"name": "heat_flux", "title": "|q|", "unit": "W/m²", "where": "triangles",
                "values": b64(flux_size, "f4"), "scale": float(flux_size.max()) if len(flux_size) else 0.0},
               {"name": "cell_peclet_number", "title": "Cell Peclet number", "unit": "", "where": "triangles",

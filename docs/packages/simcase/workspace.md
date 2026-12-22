@@ -2271,14 +2271,14 @@ transfer** opens the shipped chip in a water channel.
   thread: 4.4 s at 3,684 triangles, 29 s at 15,886). A mesh above 20,000 triangles is refused after meshing and
   before the solve, at `mesh.element_size`.
 - **Results.** **Colour by** offers the temperature (for P2, drawn from its vertex values), |u| and the velocity
-  components (zero in the solids), the heat flux magnitude and the cell Peclet number per triangle; the arrows and
+  components (0 in the solids, which carry no flow; their legend says that this 0 is not a fluid at rest), the heat flux magnitude and the cell Peclet number per triangle; the arrows and
   streamlines follow the flow's P2 velocity. The **Boundaries** table gives, per boundary name and per metre of depth,
   the heat entering through it (a prescribed temperature's reaction, a flux, convection), the enthalpy flowing out
   and the outward flow rate. **Balance** is the energy balance: source + heat in by conduction − enthalpy out, and
   its size against the largest term (the summary's relative energy balance). The values give each region's
   temperature range and mean, the pressure drop, the outlet mixing-cup temperatures, the heat each solid gives the
   fluid and the largest cell Peclet number.
-- **Warnings.** The kind's warnings (`W-CELL-PECLET-UNSTABILIZED`, `W-CELL-PECLET-P1-SUPG`,
+- **Warnings.** The kind's warnings (`W-CELL-PECLET-UNSTABILIZED`, `W-CELL-PECLET-P1-SUPG`, `W-ENERGY-BALANCE`,
   `W-BACKFLOW-TEMPERATURE`) are listed above the values with their paths; the tree marks the row each path names,
   and the warning's button selects that row.
 
@@ -2315,8 +2315,12 @@ steps; uneven times are edited in the document). A **Time** slider, at the last 
 arrows, the boundary rows and the values at an instant (the keyboard's arrows, Home and End move it); **Over time**
 draws each named boundary's outward flow rate against time and marks the shown instant. The record keeps the fields
 of at most 101 instants (all of them when there are no more; otherwise evenly spaced, the first and the last
-included), and the history and the values every instant; a run whose record would still exceed 8 MB is refused after
-meshing and before the solve, at `study.time.values`, with its estimated size. There is no balance line in time:
+included), and the history and the values every instant; beside the slider the page then says "fields kept at N of
+M instants", and a saved session keeps the same note (the record's `time.note`). The colour range is one range over
+all kept instants by default; **Colour range → at this instant** gives each instant its own, and a line under the map
+says which. A run whose record would still exceed 8 MB is refused after meshing and before the solve, at
+`study.time.values`, with its estimated size and what to change (fewer study times or a coarser mesh); the document
+still runs in full from Python and the command line. There is no balance line in time:
 storage changes the fluid volume, which the values give with the engine's fluid balance residual at each instant.
 
 **Consolidation** (`mechanics.poroelasticity2d`, Biot in plane strain, Taylor–Hood; **Problem types → Poroelastic

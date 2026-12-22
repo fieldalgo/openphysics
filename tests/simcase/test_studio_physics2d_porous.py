@@ -225,7 +225,7 @@ def test_n3_the_page_shows_the_records_numbers_to_six_digits(client, name):
     else:
         assert line == (f"sum of the outward flow rates {_six(b['sum'])} m²/s; {_six(b['ratio'], 3)} of the largest "
                         f"inflow ({_six(b['largest_inflow'])} m²/s)")
-    for fname, lo, hi, _flat in got["bars"]:
+    for fname, lo, hi, _flat, _note in got["bars"]:
         v = f32(next(f for f in record["fields"] if f["name"] == fname)["values"])
         assert lo == float(v.min()) and hi == float(v.max())
 
@@ -464,7 +464,8 @@ def test_t_n2_every_kept_instant_is_the_results(client, name):
     n = len(a["node_coordinates"])
     times = a["time"]
     kept = physics2d_porous.kept_instants(len(times))
-    assert record["time"] == {"values": [float(times[k]) for k in kept], "unit": "s"}
+    assert {k_: v for k_, v in record["time"].items() if k_ != "note"} == {
+        "values": [float(times[k]) for k in kept], "unit": "s", "of": len(times)}
     steps = record["steps"]
     rates = s["outward_volumetric_flow_rate_per_depth"]
     for j, k in enumerate(kept):
@@ -495,7 +496,7 @@ def test_t_n3_the_page_shows_an_instant(client):
     _doc, _status, record, _ = routed(client, "layer")
     assert page({"action": "check", "record": record}) == {"ok": True}
     k = 37
-    got = page({"action": "tables", "record": record, "instant": k})
+    got = page({"action": "tables", "record": record, "instant": k, "range": "instant"})
     assert got["instants"] == 101
     t = record["time"]["values"][k]
     assert got["time"] == f"t = {_six(t)} s (instant {k + 1} of 101)"
@@ -509,7 +510,7 @@ def test_t_n3_the_page_shows_an_instant(client):
             assert float(number) == float(f"{value:.6g}"), (label, shown[label], value)
     # |q| at the instant is computed from the instant's vector, bit for bit the float32 of the arrays' magnitude
     q = f32(record["steps"]["vector"][k]).reshape(-1, 2).astype(np.float64)
-    bars = {name: (lo, hi) for name, lo, hi, _flat in got["bars"]}
+    bars = {name: (lo, hi) for name, lo, hi, _flat, _note in got["bars"]}
     p_k = f32(record["steps"]["fields"]["pore_pressure"][k])
     assert bars["pore_pressure"] == (float(p_k.min()), float(p_k.max()))
     assert bars["pore_pressure"] != (float(f32(record["fields"][0]["values"]).min()), float(f32(record["fields"][0]["values"]).max()))
@@ -669,14 +670,14 @@ def test_c_n3_the_page_shows_an_instant_of_the_column(client):
     _doc, _status, record, _ = routed(client, "terzaghi")
     assert page({"action": "check", "record": record}) == {"ok": True}
     k = 20
-    got = page({"action": "tables", "record": record, "instant": k})
+    got = page({"action": "tables", "record": record, "instant": k, "range": "instant"})
     assert got["boundary"]["head"][:3] == ["Boundary", "outward flow rate per depth (m²/s)", "reaction force x per depth (N/m)"]
     rows = {r[0]: r[1:] for r in got["boundary"]["rows"]}
     for r in record["steps"]["boundary_rows"][k]:
         for i, col in enumerate(record["boundary"]["columns"]):
             v = r[col["key"]]
             assert rows[r["name"]][i] == "—" if v is None else float(rows[r["name"]][i]) == float(f"{v:.6g}")
-    bars = {name: (lo, hi) for name, lo, hi, _flat in got["bars"]}
+    bars = {name: (lo, hi) for name, lo, hi, _flat, _note in got["bars"]}
     for fname in ("displacement_y", "effective_stress_yy", "pore_pressure"):
         v = f32(record["steps"]["fields"][fname][k])
         assert bars[fname] == (float(v.min()), float(v.max())), fname
@@ -755,3 +756,49 @@ def test_c_a_refusal_names_the_skeletons_row():
     assert page({"action": "paths", "doc": terzaghi(), "paths": [
         "physics.column.youngs_modulus", "physics.column.traction.top", "physics.column.prescribed_displacement.bottom.y"]}) == [
         "skeleton.entry", "mechanics.top", "mechanics.bottom"]
+
+
+# --------------------------------------------------------------------------- S4 follow-ups (2026-12-22, coordinator)
+
+@pytest.mark.parametrize("name", ["layer", "terzaghi"])
+def test_s4_the_default_colour_range_is_over_all_kept_instants(client, name):
+    _doc, _status, record, _ = routed(client, name)
+    k = 10
+    got = page({"action": "tables", "record": record, "instant": k})
+    steps = record["steps"]["fields"]["pore_pressure"]
+    every = np.concatenate([f32(v) for v in steps])
+    lo, hi, note = next((lo, hi, note) for f, lo, hi, _flat, note in got["bars"] if f == "pore_pressure")
+    assert (lo, hi) == (float(every.min()), float(every.max()))
+    assert note.startswith(f"Colour range over all {len(steps)} instants: ")
+    q = np.concatenate([f32(v).reshape(-1, 2) for v in record["steps"]["vector"]])
+    size = np.hypot(q[:, 0].astype(np.float64), q[:, 1].astype(np.float64)).astype(np.float32)
+    assert next((lo, hi) for f, lo, hi, _flat, _note in got["bars"] if f == "darcy_flux") == (float(size.min()), float(size.max()))
+    one = page({"action": "tables", "record": record, "instant": k, "range": "instant"})
+    assert next(n for f, _lo, _hi, _flat, n in one["bars"] if f == "pore_pressure").startswith("Colour range at this instant: ")
+
+
+def test_s4_a_static_record_has_no_time_and_no_range_note(client):
+    _doc, _status, record, _ = routed(client, "sheet")
+    assert "time" not in record and "steps" not in record
+    got = page({"action": "tables", "record": record})
+    assert all(note is None for *_rest, note in got["bars"]) and got["kept"] == ""
+
+
+def test_s4_the_kept_instants_are_said_beside_the_slider_and_in_the_record(client):
+    _doc, _status, record, _ = routed(client, "layer")
+    assert record["time"]["of"] == 401
+    assert record["time"]["note"] == ("fields kept at 101 of 401 instants (evenly spaced); the history and the values "
+                                      "have every instant")
+    assert page({"action": "tables", "record": record, "instant": 0})["kept"] == record["time"]["note"]
+    _doc, _status, short, _ = routed(client, "layer_short")
+    assert short["time"]["of"] == 41 and "note" not in short["time"]
+    assert page({"action": "tables", "record": short, "instant": 0})["kept"] == ""
+
+
+def test_s4_the_size_refusal_says_what_to_change(client):
+    doc = layer()
+    doc["mesh"]["subdivision_count"] = [16, 256]
+    status, _record, _ = route(client, doc)
+    detail = status["error"]["detail"]
+    assert "(fewer study times or a coarser mesh)" in detail
+    assert detail.endswith("the document still runs in full from Python and the command line")
