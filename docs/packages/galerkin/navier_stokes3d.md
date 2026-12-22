@@ -218,6 +218,76 @@ takes 79 and the pressure mass 63 (1.25). LSC grows ×1.68 from n = 8 while the 
 two-level block the counts were 76 against 144 (0.528). By the rule fixed before the run, the n = 16 miss of the
 two-level variant follows from LSC's own growth with the mesh.
 
+## Schur approximations, stretched cells and size (studies, not gates)
+
+These are studies run after the gates above. They registered nothing, changed no option and changed no limit. Scripts:
+`studies/navier_stokes3d_pcd.py` and `studies/flow3d_stretched_and_size.py`. Linux container, 4 vCPUs, 15 GiB, one BLAS
+thread, each row in its own process.
+
+**Pressure convection–diffusion (PCD) against LSC.** The measure is the K2' measure above: outer flexible-GMRES iterations
+to 1e-6 on one Newton system. It uses the engine's block preconditioner, and only `S^-1` was swapped.
+
+- The PCD tried: `S^-1 = M_p^-1 F_p A_p^-1` on the P1 pressure space, with `F_p = mu A_p + rho N_p(w)` at the
+  linearization velocity `w`. The boundary conditions on `A_p` and `F_p` are Dirichlet at the outflow, the Robin term
+  `-rho int (w . n) p q` on the inflow, and Neumann on walls, after Elman and Tuminaro.
+- Variants also tried: Neumann everywhere, Dirichlet at the outflow only, Dirichlet at the inflow only, and LSC with a
+  boundary-weighted `D^-1`.
+- Counts on the Haswell kernel at n = 4 / 8 / 16 (the duct at n = 3 / 6 / 12, whose n = 16 did not fit in 15 GiB).
+  The Beltrami case at n = 8 was also run on SkylakeX, with identical counts for every approximation and velocity
+  block.
+
+| Case | Velocity block | LSC | Pressure mass | PCD |
+|---|---|---|---|---|
+| Manufactured, rho = 20 | exact (LU of F) | 16 / 20 / 30 | 14 / 15 / 12 | 15 / 14 / 13 |
+| | single V-cycle | 38 / 69 / 99 | 32 / 46 / 58 | 29 / 45 / 66 |
+| Beltrami, rho = 10 | exact | 25 / 30 / 42 | 23 / 35 / 44 | 27 / 27 / 29 |
+| | single V-cycle | 42 / 75 / 142 | 68 / 87 / 87 | 47 / 61 / 99 |
+| Developing duct, Re 50 | exact | 29 / 40 / 50 | 28 / 37 / 44 | 28 / 32 / 36 |
+| | single V-cycle | 38 / 59 / 116 | 101 / 93 / 98 | 50 / 70 / 117 |
+| Lid cavity, Re 400 (enclosed) | exact | 47 / 47 / 79 | 44 / 53 / 63 | 70 / 99 / 126 |
+| | single V-cycle | 68 / 73 / 137 | 280 / 179 / 174 | 437 / 332 / 387 |
+
+- **What PCD fixes.** With the velocity block solved exactly, PCD's counts do not grow on the open flows. It is the
+  only approximation tried that does not grow on all three of the manufactured, Beltrami and duct cases.
+- **Where it loses.** On the enclosed cavity, which has no inflow or outflow, PCD reduces to its Neumann form. At
+  Re 400 it is worse than LSC and the pressure mass: 126 against 79 and 63 at n = 16 with F exact.
+- **With the engine's V-cycle,** PCD is no better than LSC in the duct (117 against 116 at n = 12).
+- **Other variants.** Dirichlet at the outflow without the Robin term reached the 1,000-iteration cap in the duct at
+  n = 6 and 12. Dirichlet at the inflow did well in the duct (31 at n = 12 with F exact) and badly on Beltrami at
+  n = 4 (85). Boundary-weighted LSC matched LSC.
+- **The velocity block is the limit.** With PCD and the single V-cycle, the counts still grow (manufactured 29 → 45
+  → 66, Beltrami 47 → 61 → 99). This is the growth the earlier diagnosis attributed to the velocity block. PCD is
+  therefore not added as a `schur_complement` value.
+
+**Stretched cells.** The plane Poiseuille flow (exact for P2–P1 and for Navier–Stokes) in the box 2 × 1 × 1/a with
+(8, 8, 8) cells, so the y/z cell aspect ratio is a. No-slip on y, slip on z, closed-form tractions on x, mu = 0.05,
+G = 1 (Re 50). Iterations of the Stokes start for `solve_navier_stokes_3d(solver="gmres")`, and the MINRES iterations
+of `solve_stokes_3d(solver="minres-amg")`. Both kernels give the same outcome; counts differ by at most 2.
+
+| a | `"minres-amg"` | `"gmres"` (LSC) |
+|---|---|---|
+| 1 | 223, velocity / pressure errors 1.2e-10 / 1.1e-9 | 84 (then one Newton step of 249), 2.6e-9 / 2.0e-9 |
+| 4 | 609, 6.4e-11 / 1.1e-9 | 389, 7.3e-9 / 5.9e-9 |
+| 16 | 2,788, 6.8e-11 / 3.1e-10 | stops: 1,000 iterations at a relative residual of 0.38 |
+| 64 | stops: 5,000 iterations at a relative residual of 7.0e-4 | stops: 1,000 iterations at 0.48 |
+
+Both solvers stop with their convergence error when they do not reach the tolerance, with no fallback. Neither
+iterative solver is for cells stretched beyond about 4:1. For those, use `solver="direct"`, which this mesh size
+allows. The GMRES message advises raising the Reynolds number gradually, which does not help here: the cause is the
+cell shape.
+
+**Size of `"minres-amg"`.** This is channel C of [3D Stokes](stokes3d.md#iterative-solver-minres-with-an-amg-velocity-block),
+3 × 1 × 0.5, with (3n, n, n/2) cells. The refusal limit (1,071,949 unknowns) was raised in the measuring process
+only. Haswell kernel only.
+
+| n | Unknowns | MINRES iterations | Wall time | Peak memory | Velocity / pressure errors |
+|---|---|---|---|---|---|
+| 34 | 1,550,115 | 345 | 331 s | 6.70 GiB | 2.3e-10 / 8.5e-9 |
+| 38 | 2,152,761 | 348 | 460 s | 9.49 GiB | 3.6e-10 / 1.6e-8 |
+
+The memory grows about linearly: 4.71 GiB at 1,071,949 unknowns, about 4.4 GiB per million. The limit stays at
+1,071,949 until a registered criterion changes it.
+
 ## Rows CI does not run
 
 The rows below are defined only when `OPENPHYSICS_NS3D_HEAVY=1` is set, and no CI job sets it. They were run
