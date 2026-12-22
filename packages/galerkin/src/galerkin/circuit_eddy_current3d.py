@@ -13,6 +13,9 @@ elements are
 A step solves K + c M_sigma on the cotree edges. The factorization for backward Euler, c = 1/dt, is always kept; that
 for BDF2, c = 1.5/dt, is kept too or replaced by conjugate gradients preconditioned with the first one. The trial step
 of the interruption rule, c = 100/dt, is always solved that way, so no circuit needs a third factorization.
+
+A mesh with a hole (a void shaped like a ring) makes that matrix singular. A coil whose current goes through the hole is
+refused before anything is factorized; other problems on such a mesh are solved (galerkin._mesh_holes3d).
 See docs/packages/galerkin/circuit_eddy_current_3d.md. NumPy and SciPy only.
 """
 from __future__ import annotations
@@ -28,6 +31,7 @@ from . import circuit_eddy_current as _circuit
 from . import transient_eddy_current3d as _engine
 from ._magnetostatics3d_common import current_load, curls, reluctivity, region_mask, wall_faces
 from ._magnetostatics3d_common import gauge as _gauge
+from ._mesh_holes3d import held_edges, hole_fields, net_currents
 from .core.backend import is_live
 from .core.checks import readonly_copy, real_array
 from .core.spaces import EdgeSpace3D
@@ -44,13 +48,18 @@ _FACTORIZATIONS = ("two", "one")
 #: [1, 1.5]) and for the trial step of the interruption rule (spectrum in [1, 100])
 _BDF2 = (1e-12, 60)
 _TRIAL = (1e-10, 500)
+#: every solve of a step must reach this relative residual; sound models stay below 4e-12, a singular matrix gives 0.3
+_RESIDUAL = 1e-8
+#: a coil links a hole when its net current through it exceeds this part of the terms it is summed from
+_LINKED = 1e-9
 
 #: test hooks for the registered injection checks (never set outside tests)
-INJECT = {"coil_reaction": 1.0, "conductance": 1.0, "iterations": None, "unchecked": False, "trial_factorized": False}
+INJECT = {"coil_reaction": 1.0, "conductance": 1.0, "iterations": None, "unchecked": False, "trial_factorized": False,
+          "holes": True, "residual": True}
 
 
 class CircuitFieldSolveError(ValueError):
-    """The conjugate gradients of a step coefficient did not reach their tolerance."""
+    """The field system of a step could not be solved to its tolerance."""
 
 
 @dataclass(frozen=True, eq=False)
@@ -91,6 +100,30 @@ class CircuitEddyCurrent3DResult:
 
 # -- the field -----------------------------------------------------------------------------------------------------
 
+def _checked(matrix, x, b, c):
+    """x if matrix @ x = b to _RESIDUAL, column by column; a sparse LU of a singular matrix need not fail."""
+    size = np.linalg.norm(b, axis=0)
+    left = np.linalg.norm(matrix @ x - b, axis=0)
+    if INJECT["residual"] and not np.all(left <= _RESIDUAL*size):
+        worst = float(np.max(left/np.where(size > 0, size, 1.0)))
+        raise CircuitFieldSolveError(
+            f"the field system of the step coefficient {c:.6g} 1/s was solved to a relative residual of {worst:.3g} "
+            f"only (needed: {_RESIDUAL:g}): the matrix is singular or nearly so; check the mesh for extreme element "
+            "sizes and the model for a part without a unique solution")
+    return x
+
+
+class _Factorized:
+    """Checked solves with a sparse LU."""
+
+    def __init__(self, matrix, c):
+        self.matrix, self.c = matrix, c
+        self.lu = splu(matrix.tocsc(), permc_spec="MMD_AT_PLUS_A")
+
+    def solve(self, b):
+        return _checked(self.matrix, self.lu.solve(b), b, self.c)
+
+
 class _Preconditioned:
     """Solves with one step matrix by conjugate gradients, preconditioned with the factorization of another."""
 
@@ -119,7 +152,7 @@ class _Preconditioned:
                 f"the conjugate gradients of the step coefficient {self.c:.6g} 1/s stopped after {count} iterations at "
                 f"a relative residual of {left:.3g} (needed: {self.tolerance:g}); use factorizations='two', a "
                 "different step, or a mesh without extreme element sizes")
-        return x
+        return x if INJECT["unchecked"] else _checked(self.matrix, x, b, self.c)
 
 
 class _Field3D(_circuit._FixedField):
@@ -140,12 +173,12 @@ class _Field3D(_circuit._FixedField):
             trial = c > 2*self.base
             if c == self.base or (INJECT["trial_factorized"] if trial else self.factorizations == "two"):
                 try:
-                    solver = splu(block.tocsc(), permc_spec="MMD_AT_PLUS_A")
+                    solver = _Factorized(block, c)
                 except RuntimeError:
                     raise ValueError("the cotree block is singular: the domain is not topologically trivial") from None
                 self.factorized += 1
             else:
-                solver = _Preconditioned(block, self._factor(self.base).lu, c, _TRIAL if trial else _BDF2, self)
+                solver = _Preconditioned(block, self._factor(self.base).lu.lu, c, _TRIAL if trial else _BDF2, self)
             response = solver.solve(np.ascontiguousarray(self.reaction*self.load[self.free]))
             if not np.all(np.isfinite(response)):
                 raise ValueError("the cotree block is singular: the domain is not topologically trivial")
@@ -182,6 +215,24 @@ def _coil_loads(space, coils, gauge, conducting):
             raise ValueError(f"current_density of {name!r} is not divergence free on the mesh (compatibility "
                              f"{left:.2e}); galerkin.magnetostatics3d.curl_current_density gives one that is")
     return loads
+
+
+def _regular_edges(space, gauge, conducting, loads):
+    """The cotree edges less one per hole through the mesh; refuses a coil whose current goes through a hole."""
+    edges = gauge.cotree_edges
+    if not INJECT["holes"]:
+        return edges
+    metal = np.unique(space.tet_edges[conducting])
+    fields = hole_fields(space, np.concatenate([gauge.wall_edges, gauge.tree_edges, metal]))
+    for name, load in loads.items():
+        net, size = net_currents(fields, load)
+        linked = np.flatnonzero(np.abs(net) > _LINKED*size)
+        if len(linked):
+            raise ValueError(
+                f"the coil {name!r} links a hole through the mesh: {abs(net[linked[0]]):.4g} ampere-turns per ampere "
+                "go through a void shaped like a ring, whose surface no flux wall closes. Its inductance would be "
+                "infinite, as around a core of infinite permeability. Mesh the void with its material")
+    return np.setdiff1d(edges, held_edges(fields, edges)) if fields.shape[1] else edges
 
 
 def _conductor_potentials(mesh, conductors, sigma, wall_nodes):
@@ -256,8 +307,9 @@ def solve_circuit_eddy_current_3d(mesh: Mesh3D, *, time, circuit, coils=None, co
     wall_nodes = np.unique(walls) if len(wall_edges) else np.zeros(0, dtype=int)
     stiffness = assemble_curlcurl_3d(space, nu).tocsr()
     mass = assemble_edge_mass_3d(space, sigma).tocsr()
-    branches = {name: _circuit._Branch(load, 1.0)
-                for name, load in _coil_loads(space, coils, gauge, conducting).items()}
+    loads = _coil_loads(space, coils, gauge, conducting)
+    edges = _regular_edges(space, gauge, conducting, loads)
+    branches = {name: _circuit._Branch(load, 1.0) for name, load in loads.items()}
     gradients = {}
     for name, phi in _conductor_potentials(mesh, conductors, sigma, wall_nodes).items():
         d = gradients[name] = phi[space.edges[:, 1]] - phi[space.edges[:, 0]]
@@ -271,7 +323,7 @@ def solve_circuit_eddy_current_3d(mesh: Mesh3D, *, time, circuit, coils=None, co
     reaction = np.array([INJECT["coil_reaction"] if e.name in coils else 1.0
                          for e in circuit.elements if isinstance(e, _circuit.FieldBranch)])
     system = _circuit._System(circuit, branches, lambda load, scale: _Field3D(
-        stiffness, mass, gauge.cotree_edges, load, scale, held, 1.0/dt, factorizations, reaction))
+        stiffness, mass, edges, load, scale, held, 1.0/dt, factorizations, reaction))
     a, rate, x, volts, amps, record = _circuit._march(system, t, dt, scheme)
 
     e = -rate
