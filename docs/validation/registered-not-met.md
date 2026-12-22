@@ -560,6 +560,25 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Next action:** "a post hoc test bounds this at 1e-15"
   - **Impact:** Fatigue life from a load history: not established: "the 1e-14 relative criterion for a shifted map a·x + c"
 
+### [finite_strain_plasticity3d.md](../packages/galerkin/finite_strain_plasticity3d.md)
+
+- **Item** ([Validation](../packages/galerkin/finite_strain_plasticity3d.md#validation)): F1; Check: uniaxial stress on a 2 × 2 × 2 block, rollers, stretch 1 → 1.5 then elastic unloading, and 1 → 0.7; H = 0 and 10 GPa; P1, full, MD; against R2; Criterion: displacement, Cauchy stress, ep, Cp^-1, reaction ≤ 1e-10; Measured: ≤ 5.0e-11 on SkylakeX; on Haswell the Cauchy stress of MD, H = 0, tension is 2.0e-10, every other value ≤ 1e-10; **registered, not met** (one case on Haswell)
+  - **Cause:** "K/sigma_y ≈ 1300 turns the last digits of the displacement into the stress"
+  - **Next action:** not documented
+  - **Impact:** 3D finite-strain J2 (von Mises) plasticity: not established: "on Haswell the Cauchy stress of MD, H = 0, tension is 2.0e-10"
+- **Item** ([Validation](../packages/galerkin/finite_strain_plasticity3d.md#validation)): F4; Check: small-strain limit against `solve_j2_plasticity_3d` (H = 10 GPa; full P2): uniaxial block (P1), pure shear (P2), sphere n = 4 (curved P2); amplitudes 16, 8, 4, 2 εy; Criterion: d ≤ 10 × the largest strain; log₂ of each consecutive ratio in [0.8, 1.2]; Measured: bound: met for every case (largest d/strain 8.5, pure-shear stress); order: met for the displacement (uniaxial 1.01–1.08, sphere 0.90–0.95) and the sphere stress (1.03–1.10); not met for the pure-shear stress (1.73–1.87) and ep (0.69–1.85), the uniaxial stress (0.63–1.33) and ep (0.41–0.89) and the sphere ep (0.55–0.85); the pure-shear displacement is identical to rounding; **registered, not met** (order clause, 5 of 9)
+  - **Cause:** "The pure-shear stress differs at second order"
+  - **Next action:** "The test asserts the bound for every case and the order for the three pairs where it holds."
+  - **Impact:** 3D finite-strain J2 (von Mises) plasticity: not established: "not met for the pure-shear stress (1.73–1.87)"
+- **Item** ([Validation](../packages/galerkin/finite_strain_plasticity3d.md#validation)): F5c; Check: Newton order estimates q on the sphere n = 4 G1 paths (P1, full, MD): triples of scaled residuals in (1.24e-10, 1e-1]; Criterion: ≥ 90 % with q ≥ 1.8; ≥ 10 triples; Measured: 231 triples; q ≥ 1.8: full 98 %, P1 36 %, MD 53 % (pooled 60 %); **registered, not met** (share)
+  - **Cause:** "reaches 2 only asymptotically"
+  - **Next action:** not documented
+  - **Impact:** 3D finite-strain J2 (von Mises) plasticity: not established: "q ≥ 1.8: full 98 %, P1 36 %, MD 53 % (pooled 60 %)"
+- **Item** ([Validation](../packages/galerkin/finite_strain_plasticity3d.md#validation)): B; Check: both OpenBLAS kernels, Haswell and SkylakeX; Criterion: the same verdicts; Measured: F1 differs (above); **registered, not met**
+  - **Cause:** "so it is rounding, not convergence"
+  - **Next action:** not documented
+  - **Impact:** 3D finite-strain J2 (von Mises) plasticity: not established: "F1 differs (above)"
+
 ### [fracture2d.md](../packages/galerkin/fracture2d.md)
 
 - **Item** ([Validation](../packages/galerkin/fracture2d.md#validation)): Not met, and reported rather than asserted:
