@@ -1064,7 +1064,7 @@ mod tests {
     #[test]
     fn the_units_of_a_file_are_read_once_and_are_those_each_solid_has() {
         let text = include_str!("../../tests/simcase/data/cad_step/two_solids.step");
-        // a unit the file states and does not hold, for every solid
+        // an SI prefix that does not exist, for every solid
         let broken = text.replace(".MILLI.,.METRE.", ".MILI.,.METRE.");
         assert!(broken != text);
         for text in [text, &broken] {
