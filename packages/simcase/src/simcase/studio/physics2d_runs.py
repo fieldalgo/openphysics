@@ -14,8 +14,9 @@ The shell knows no physics. Each problem type is an **adapter** (``ADAPTERS``; t
   ``result_sha256`` (the record's fields are float32);
 - ``record(result) -> dict``: the mesh (``nodes``, ``triangles``, ``boundary`` edges per name), ``fields`` (name,
   title, unit, ``where`` nodes or triangles, values), at most one ``vector`` field (values at the nodes and, for a
-  ``p2`` interpolation, the edge midpoints of ``edges``), ``values`` rows, ``boundary`` rows (``columns``, ``rows``),
-  ``balance`` (or None) and ``history`` (or None).
+  ``p2`` interpolation, the edge midpoints of ``edges``; for a ``p0`` interpolation one per triangle), ``values``
+  rows, ``boundary`` rows (``columns``, ``rows``), ``balance`` (or None: of flow, or of energy with ``what``),
+  ``history`` (or None) and ``warnings`` (optional: ``code``, ``path``, ``message``).
 
 A run meshes, checks the bound and solves in a **spawn child process** (``Cancel`` terminates it); the parent keeps
 the record. At most one run runs; a few finished runs are kept. The record is ``studio-physics2d-run-v1``:
