@@ -82,6 +82,7 @@ PNG 하나를 씁니다.
 | [첫 배치 최적화: 단단한 외팔보](packages/galerkin/topology_optimization_tutorial.md) | [`cantilever_layout.py`](../../../../examples/galerkin/cantilever_layout.py) | 최적화한 재료 배치와 갱신마다의 순응도 |
 | [첫 전동기 해석: 자속선과 토크](packages/galerkin/rotating_machine_tutorial.md) | [`magnet_motor_torque.py`](../../../../examples/galerkin/magnet_motor_torque.py) | 자속선과 회전자 각도에 따른 토크 |
 | [첫 음향 해석: 소음기](packages/galerkin/acoustics3d_tutorial.md) | [`muffler_transmission_loss.py`](../../../../examples/galerkin/muffler_transmission_loss.py) | 소음기 내부 압력, 투과 손실과 평면파 식의 비교 |
+| [첫 응고 해석: 차가운 벽에서 자라는 얼음](packages/galerkin/phase_change_tutorial.md) | [`freezing_front.py`](../../../../examples/galerkin/freezing_front.py) | 온도와 얼음 두께, 계산값과 정확해 |
 
 ## 한계
 

@@ -52,3 +52,9 @@ def test_muffler_transmission_loss(tmp_path):
     values = quick("muffler_transmission_loss", tmp_path)
     assert abs(values["difference"]).max() < 0.5  # dB, all three frequencies are well below the first cross mode
     assert values["transmission_loss"][1] < 0.2  # a chamber half a wave long lets the sound pass
+
+
+def test_freezing_front(tmp_path):
+    (values,) = quick("freezing_front", tmp_path)
+    assert abs(values["relative_front_error"]) < 0.005
+    assert values["maximum_temperature_error"] < 0.5  # K, of a 15 K range
