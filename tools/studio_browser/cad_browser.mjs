@@ -119,6 +119,10 @@
 // SA version 16 sections 4.1 and 4.3 (CAD stage 8): importing nist_ctc_01_asme1_rd.stp writes its name and colour into
 //    the import, which the tree shows (name and swatch) and a saved session reopens with; Replace… by the same file
 //    with the solid's colour made red keeps the import's colour and names the file's, in English and Korean.
+// SP version 16 sections 4.4, 5 and 6 (CAD stage 8c, 8d), before the worker has the features: box_mm.step with its top
+//    lifted 0.05 mm offers "Import with a repair at a sewing gap of about 0.05 mm", which makes the open solid pickable; a
+//    version 16 model's "Clean-up and regions" proposes 0.05 x the mesh size for each defeature size, switches its
+//    fields by kind, and refuses a sewing gap above 1 mm in words; in English and Korean.
 // SR refusals of the public STEP corpus (CAD stage 8): a file with no solid (no_solid.step) says what the file may
 //    hold and to export a solid; a worker timeout while meshing (answered by the mesh route) says it was the
 //    preparation for meshing, its limit, and to export a simpler part; in English and Korean.
@@ -2013,6 +2017,66 @@ try {
       && result.en.heat === en && result.en.heatButton === 'Select the two faces'
       && result.ko?.status === ko && result.ko.button === '두 면 선택' && JSON.stringify(result.ko.after) === JSON.stringify(faces)
       && result.ko.heat === ko && result.ko.heatButton === '두 면 선택',
+      result);
+  }
+
+  // ---- SP: version 16 sections 4.4, 5 and 6, the clean-up and region forms before the worker has the features ----
+  {
+    let lifted = null;
+    try {
+      lifted = execFileSync(process.env.PYTHON ?? 'python3', ['-c', ['import sys', 'from test_studio_cad_open_shells import lifted_top',
+        'sys.stdout.write(lifted_top(open("data/cad_step/box_mm.step").read(), 0.05))'].join('\n')],
+        {cwd: new URL('../../tests/simcase/', import.meta.url).pathname, encoding: 'utf8'});
+    } catch (e) { lifted = null; }
+    const result = {made: !!lifted};
+    const two = {format: 'openphysics-cad', version: 16, name: 'Prep', unit: 'mm', next_id: 20, workplanes: [],
+      commands: [{op: 'sketch', id: 'sketch1', plane: 'XY', points: [{id: 'p1', xy: [0, 0]}, {id: 'p2', xy: [10, 0]}, {id: 'p3', xy: [10, 10]}, {id: 'p4', xy: [0, 10]}],
+        lines: [{id: 'l1', start: 'p1', end: 'p2'}, {id: 'l2', start: 'p2', end: 'p3'}, {id: 'l3', start: 'p3', end: 'p4'}, {id: 'l4', start: 'p4', end: 'p1'}], arcs: [], circles: [],
+        constraints: ['p1', 'p2', 'p3', 'p4'].flatMap((p, i) => [{id: `c${i}x`, kind: 'coordinate', point: p, axis: 'x', value: [0, 10, 10, 0][i]}, {id: `c${i}y`, kind: 'coordinate', point: p, axis: 'y', value: [0, 0, 10, 10][i]}])},
+        {op: 'extrude', id: 'extrude2', sketch: 'sketch1', body: 'body3', operation: 'new', depth: 5, flip: false}],
+      files: [], materials: [], bodies: [], interfaces: [], conditions: [], studies: []};
+    for (const lang of lifted ? ['en', 'ko'] : []) {
+      const tab = await browser.newPage({viewport: {width: 1440, height: 900}});
+      tab.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
+      tab.on('pageerror', e => errors.push(String(e)));
+      await tab.goto(base + `/workspace?fresh=1&lang=${lang}`); await tab.waitForTimeout(800);
+      const r = result[lang] = {};
+      // the import dialog's offer for an open solid the listing estimates sewing closes
+      const file = join(out, 'sp-lifted.step'); await writeFile(file, lifted);
+      await tab.setInputFiles('#step-file', file);
+      await tab.waitForSelector('#cad-step-dialog[open]', {timeout: 120000}).catch(() => {});
+      r.offer = await tab.evaluate(() => { const b = document.querySelector('.cad-step-repair'); const pick = document.querySelector('#cad-step-solids tr[data-solid] input[type=checkbox]:not(.cad-step-repair)');
+        return {text: b?.closest('label')?.textContent ?? null, pickDisabled: pick?.disabled ?? null, importDisabled: document.getElementById('cad-step-import')?.disabled ?? null}; });
+      await tab.click('.cad-step-repair').catch(() => {});
+      r.ticked = await tab.evaluate(() => { const pick = document.querySelector('#cad-step-solids tr[data-solid] input[type=checkbox]:not(.cad-step-repair)');
+        return {pickChecked: pick?.checked ?? null, importDisabled: document.getElementById('cad-step-import')?.disabled ?? null}; });
+      await tab.click('#cad-step-cancel').catch(() => {});
+      // the editor of a version 16 model: the sizes proposed from the mesh size (2 mm), and each kind's fields
+      await tab.setInputFiles('#session-file', {name: 'prep.json', mimeType: 'application/json',
+        buffer: Buffer.from(JSON.stringify({format: 'openphysics-studio-session', version: 1, application: 'model3d', document: two}))});
+      await tab.waitForSelector('#cad-prep-editor', {timeout: 120000}).catch(() => {});
+      r.editor = await tab.evaluate(() => ({sizes: ['holes', 'fillets', 'chamfers'].map(k => document.getElementById(`cad-defeature-${k}`)?.value ?? null),
+        hint: document.getElementById('cad-defeature-hint')?.textContent ?? null, kinds: [...(document.getElementById('cad-prep-kind')?.options ?? [])].map(o => o.textContent)}));
+      await tab.selectOption('#cad-prep-kind', 'enclosure').catch(() => {});
+      r.enclosure = await tab.evaluate(() => ({shown: !document.querySelector('#cad-prep-editor [data-kind=enclosure]')?.hidden, bodyRow: !document.getElementById('cad-prep-body')?.closest('p')?.hidden}));
+      // a form that cannot make a command is refused in words before anything is built
+      await tab.selectOption('#cad-prep-kind', 'repair').catch(() => {});
+      await tab.fill('#cad-repair-gap', '2').catch(() => {}); await tab.dispatchEvent('#cad-repair-gap', 'change').catch(() => {});
+      await tab.click('#cad-prep-preview').catch(() => {});
+      r.gapNote = await tab.evaluate(() => document.getElementById('cad-prep-note')?.textContent ?? null);
+      await tab.locator('#cad-prep-editor').screenshot({path: join(out, `sp-editor-${lang}.png`)}).catch(() => {});
+      await tab.close();
+    }
+    const en = result.en ?? {}, ko = result.ko ?? {};
+    check('SP an open solid offers an import with a repair at the estimated gap; the clean-up editor proposes 0.05 h and refuses a gap above 1 mm in words, in English and Korean',
+      result.made && en.offer?.text === ' Import with a repair at a sewing gap of about 0.05 mm (an estimate; if the shell does not close, the import is refused)'
+      && en.offer.pickDisabled === true && en.offer.importDisabled === true && en.ticked?.pickChecked === true && en.ticked.importDisabled === false
+      && ko.offer?.text === ' 틈 약 0.05 mm로 꿰매는 수리와 함께 가져오기(추정값이며, 셸이 닫히지 않으면 가져오기가 거부됩니다)'
+      && JSON.stringify(en.editor?.sizes) === JSON.stringify(['0.1', '0.1', '0.1']) && /^Proposed: 0\.05 × the mesh size 2 mm\./.test(en.editor.hint ?? '')
+      && JSON.stringify(en.editor.kinds) === JSON.stringify(['Remove small features', 'Repair', 'Enclosure', 'Cavity'])
+      && JSON.stringify(ko.editor?.kinds) === JSON.stringify(['작은 형상 지우기', '수리', '둘러싼 영역', '빈 공간'])
+      && en.enclosure?.shown === true && en.enclosure.bodyRow === false
+      && en.gapNote === 'The sewing gap must be more than 0 and at most 1 mm.' && ko.gapNote === '꿰매기 틈은 0보다 크고 1 mm 이하여야 합니다.',
       result);
   }
 
