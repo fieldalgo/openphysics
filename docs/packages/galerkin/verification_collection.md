@@ -82,30 +82,37 @@ Benchmarks Guide 2016, 4.7.1, 4.7.3 and 4.7.4.**
 |---|---|---|---|---|---|
 | 1.1, centre crack, a/b = 0.5, h/b = 1 | K_I/K0 | 1.325 | 1.3117 | 1.3191 | 1.3225 |
 | 2.1, edge crack, a/b = 0.5, h/b = 0.5 | K_I/K0 | 3.0 | 2.8781 | 2.9169 | 2.9538 |
-| 3, crack at 22.5° to the load | K_I/K0 | 0.190 | 0.1833 | 0.1845 | 0.1848 |
+| 3, crack at 22.5° to the load, first model | K_I/K0 | 0.190 | 0.1785 | 0.1796 | 0.1798 |
+| | K_II/K0 | 0.405 | 0.4049 | 0.4066 | 0.4076 |
+| 3, crack at 67.5° to the load, first model | K_I/K0 | 1.030 | 1.0507 | 1.0559 | 1.0585 |
+| | K_II/K0 | 0.370 | 0.3945 | 0.3961 | 0.3978 |
+| 3, 22.5°, corrected model, *post hoc* | K_I/K0 | 0.190 | 0.1833 | 0.1845 | 0.1848 |
 | | K_II/K0 | 0.405 | 0.4002 | 0.4018 | 0.4027 |
-| 3, crack at 67.5° to the load | K_I/K0 | 1.030 | 1.0428 | 1.0478 | 1.0502 |
+| 3, 67.5°, corrected model, *post hoc* | K_I/K0 | 1.030 | 1.0428 | 1.0478 | 1.0502 |
 | | K_II/K0 | 0.370 | 0.3709 | 0.3720 | 0.3734 |
 
 The columns give the element size at the crack tip. The rest of the plate keeps its mesh.
 
-| Criterion, fixed before the run | Measured at a/80 | Verdict |
-|---|---|---|
-| S5-a, centre crack: within 1 % | 0.19 % | met |
-| S5-a, edge crack: within 1 % | 1.54 % | **registered, not met** |
-| S5-b, 22.5°: K_I and K_II within 0.015 | 0.0052, 0.0023 | met |
-| S5-b, 67.5°: K_I within 0.015 | 0.0202 | **registered, not met** |
-| S5-b, 67.5°: K_II within 0.015 | 0.0034 | met |
-| S5-c: two integration rings agree to 0.5 % of K0 | 0.12 % at most | met |
+| Criterion, fixed before the run | Measured at a/80, first model | Verdict | Corrected model, *post hoc* |
+|---|---|---|---|
+| S5-a, centre crack: within 1 % | 0.19 % | met | unchanged |
+| S5-a, edge crack: within 1 % | 1.54 % | **registered, not met** | unchanged |
+| S5-b, 22.5°: K_I and K_II within 0.015 | 0.0102, 0.0026 | met | 0.0052, 0.0023 |
+| S5-b, 67.5°: K_I within 0.015 | 0.0285 | **registered, not met** | 0.0202 |
+| S5-b, 67.5°: K_II within 0.015 | 0.0278 | **registered, not met** | 0.0034 |
+| S5-c: two integration rings agree to 0.5 % of K0 | 0.12 % at most | met | 0.12 % at most |
 
 - **Edge crack.** Refining only the tip leaves the error of the coarse plate. *Post hoc*, with the whole plate refined
   too (`plate("edge crack", 80, bulk=64)`), it is 2.9823, 0.59 % below the target.
-- **67.5° crack.** Refining the whole plate does not help: 1.0548. The plate stands on rollers along its lower edge, so the two crack
+- **Support of test 3.** Our first model pulled the lower edge as well (`plate(name, 80, rollers=False)`). The source holds that edge on
+  rollers, so the model was wrong, and we saw that only after the first results. The verdicts stay with the first model. The corrected model, which
+  the script now uses, would bring K_II at 67.5° inside its bound; K_I stays outside.
+- **67.5° crack.** Refining the whole plate does not help the corrected model either: 1.0548. On rollers the two crack
   tips differ, and the source does not say which one it means. The table gives the upper tip. The lower tip gives
-  K_I 1.0275 and K_II 0.3920 on the refined plate, so there K_II is the one outside 0.015.
-- **Corrected after the first run.** Our first model of test 3 pulled the lower edge instead of holding it on rollers, as the source
-  states. It gave 1.0585 and 0.3978 at 67.5°. The table is the corrected model on the same meshes. The correction
-  turned K_II at 67.5° from outside its bound (0.028 against 0.015) to inside it; K_I stays outside.
+  K_I 1.0275 and K_II 0.3920 on the refined plate, so there K_II is the one outside 0.015. An independent review with another method found the same:
+  1.057 and 0.375 at the upper tip, 1.030 and 0.393 at the lower one. Neither tip matches both targets.
+- **Centre crack.** Part of the 0.19 % is chance. The reviewer's own solution is 1.334, 0.65 % above the target, and with the whole plate refined ours passes the
+  target too, to 1.3299. Both stay within 1 %.
 
 The test runs the centre crack at a/20 and a/40 and allows 3 %.
 
@@ -115,8 +122,9 @@ A rhombus with 1 m sides and angles of 30° and 150° is 0.01 m thick and carrie
 held in deflection only. **Compared with the NAFEMS target 0.802 MPa, the largest principal stress on the lower surface at the
 centre, quoted by the Abaqus Benchmarks Guide 2016, 4.2.6.**
 
-The text of that guide prints 7.0 kPa. Its input files apply 0.7 kPa, and so does another published model of the test (Altair OS-V 0050). With
-7.0 kPa the stress would be ten times the target, so 0.7 kPa is used here.
+The text of that guide prints 7.0 kPa. Its input files apply 0.7 kPa, and so does another published model of the test (Altair OS-V 0050).
+We noticed this only after the first run. We had copied 7 kPa from the text into the criteria, and the first run gave 8.196 MPa at n = 128, ten times the target. We
+then corrected the load to 0.7 kPa. The problem is linear, so the first run gives the values below times ten, and the result is outside both criteria with either load.
 
 | Elements per side | Principal stress | Difference |
 |---|---|---|
@@ -172,6 +180,8 @@ The test runs the thick beam on the first two meshes and allows 10 %.
 A simply supported plate of 10 × 10 × 1 m (E = 200 GPa, ν = 0.3, 8000 kg/m³) is solved as a solid with linear tetrahedra.
 **Compared with the NAFEMS R0016 test 21 values quoted by the Abaqus Benchmarks Guide 2016, 4.5.9.** They come from thick-plate theory, so a
 solid need not reproduce them exactly.
+
+The text of that guide prints a thickness of 0.05 m. Its input files use 1.0 m, and so does another published model of the test (Altair OS-V 0470). A plate 0.05 m thick would have its first frequency near 2.4 Hz, not 45.9 Hz. We used 1 m from the start.
 
 | Mode | Quoted | 2 elements in thickness | 4 | 8 | Extrapolated | Order | Difference of the extrapolated value |
 |---|---|---|---|---|---|---|---|
@@ -372,7 +382,8 @@ is the step. Re = 800 with the channel height and the mean inflow speed. **Compa
 | F2-b: every change falls with the mesh size | yes | met |
 
 The eddies end where the wall shear changes sign. The Reynolds number rises in steps from 100 to 800; larger steps failed on the coarse
-mesh. The outflow is free of traction at x = 30. The test runs 10 rows and allows 5 %.
+mesh. The outflow is free of traction at x = 30. The test runs 10 rows and allows 5 %; it was planned with 20 rows as well, which we dropped after
+seeing that they take 80 s.
 
 ## Electromagnetics
 
@@ -457,25 +468,30 @@ metre of length.
 **The current is our reading.** The document does not say whether 310 A/cm² is a peak or an rms value. We took it as rms because the closed form of the
 layered motor, computed without `galerkin`, then gives the published table to about 3·10⁻⁴; as a peak value it gives half of it.
 
-| Speed | Quantity | Published | 96 nodes on the air-gap circle | 192 | 384 | Difference |
-|---|---|---|---|---|---|---|
-| 0 rad/s | torque | 3.82586 N m | 3.8184 | 3.8223 | 3.8232 | −0.07 % |
-| 0 rad/s | rotor loss | 1455.64 W | 1461.2 | 1456 | 1454.7 | −0.07 % |
-| 0 rad/s | steel loss | 17.4054 W | 17.532 | 17.426 | 17.399 | −0.04 % |
-| 200 rad/s | torque | 6.50501 N m | 6.5033 | 6.5002 | 6.4996 | −0.08 % |
-| 200 rad/s | rotor loss | 1179.54 W | 1183.5 | 1179.7 | 1178.7 | −0.07 % |
-| 200 rad/s | steel loss | 16.9861 W | 17.005 | 16.977 | 16.97 | −0.10 % |
+The columns give the nodes on the air-gap circle. The first model has its outer wall, A = 0, at 0.12 m; the later one, *post hoc*, at 0.6 m.
 
-| Criterion, fixed before the run | Measured with 384 | Verdict |
-|---|---|---|
-| E4-a: torque and rotor loss within 2 % at both speeds | 0.08 % at most | met |
-| E4-b: steel loss within 5 % | 0.10 % at most | met |
-| E4-c: every change falls with the mesh size | yes | met |
+| Speed | Quantity | Published | First model, 96 | 192 | 384 | Difference | Later model, 96 | 192 | 384 | Difference |
+|---|---|---|---|---|---|---|---|---|---|---|
+| 0 rad/s | torque | 3.82586 N m | 3.7491 | 3.7523 | 3.7531 | −1.90 % | 3.8184 | 3.8223 | 3.8232 | −0.07 % |
+| 0 rad/s | rotor loss | 1455.64 W | 1434.9 | 1429.6 | 1428.2 | −1.88 % | 1461.2 | 1456 | 1454.7 | −0.07 % |
+| 0 rad/s | steel loss | 17.4054 W | 17.216 | 17.109 | 17.082 | −1.86 % | 17.532 | 17.426 | 17.399 | −0.04 % |
+| 200 rad/s | torque | 6.50501 N m | 6.3592 | 6.3551 | 6.3543 | −2.32 % | 6.5033 | 6.5002 | 6.4996 | −0.08 % |
+| 200 rad/s | rotor loss | 1179.54 W | 1158 | 1154 | 1153 | −2.25 % | 1183.5 | 1179.7 | 1178.7 | −0.07 % |
+| 200 rad/s | steel loss | 16.9861 W | 16.633 | 16.603 | 16.595 | −2.30 % | 17.005 | 16.977 | 16.97 | −0.10 % |
+
+| Criterion, fixed before the run | First model, 384 | Verdict | Later model, *post hoc* |
+|---|---|---|---|
+| E4-a: torque and rotor loss within 2 % at both speeds | 2.32 % at most | **registered, not met** | 0.08 % at most |
+| E4-b: steel loss within 5 % | 2.30 % at most | met | 0.10 % at most |
+| E4-c: every change falls with the mesh size | yes | met | yes |
+
+**Why the first model misses.** Its wall is too close. The motor stands in open space, and the criteria did not say where the model ends. The first runs,
+with 96 and 192 nodes, gave torques 1.9 % and 2.3 % low; then we moved the wall to 0.6 m. The closed form with a wall at 0.12 m is low by the same
+amount, and with one at 0.6 m by 0.1 %. The verdict stays with the first model, whose 384 column was computed later to complete the ladder
+(`solve(384, air=FIRST_AIR)`).
 
 `solve_rotating_machine` steps in time from rest. The script runs six periods and averages over the last; the period before differs by
-0.12 % at most. The motor stands in open space. Our first model had its outer wall, A = 0, at 0.12 m, and the torque came out 2 % low; the
-closed form with the same wall is low by the same amount. The wall is now at 0.6 m, where the closed form loses 0.1 %. The test runs 96 nodes at
-standstill and allows 10 %.
+0.12 % at most. The test runs the later model with 96 nodes at standstill and allows 10 %.
 
 ## Acoustics
 
@@ -565,8 +581,9 @@ of the triangles just outside.
 | C2-a: within 2 % | 0.72 % | met |
 | C2-b: the change falls with the mesh size | 3.66, 0.29, 0.05 MPa | met |
 
-The values settle near 50.4 MPa, not at 50.0. In an unbounded plate the exact value is E ε/2 = 50 MPa; we have not checked
-whether the plate's finite size explains the 0.7 %. The test runs the first three meshes and allows 5 %.
+The values settle near 50.4 MPa, not at 50.0. In an unbounded plate the exact value is E ε/2 = 50 MPa. The
+difference is the finite size of the plate: an independent review solved the free 20 × 20 mm plate by a series and found 50.446 MPa, and there the script
+gives 50.450 MPa at 128 and 256 elements. The test runs the first three meshes and allows 5 %.
 
 ### NAFEMS fracture test 1.2: a crack opened by temperature
 

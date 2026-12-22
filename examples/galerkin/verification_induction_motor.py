@@ -30,16 +30,18 @@ OMEGA, CURRENT = 2*np.pi*60.0, 2045.175*np.sqrt(2.0)       # A, peak, of one coi
 CONDUCTIVITY = {'rotor steel': 1.6e6, 'aluminium': 3.72e7}
 #: coil side: (its middle in degrees, phase, direction); the field turns counter-clockwise
 SIDES = {'a': (0, 'A', 1), 'c-': (60, 'C', -1), 'b': (120, 'B', 1), 'a-': (180, 'A', -1), 'c': (240, 'C', 1), 'b-': (300, 'B', -1)}
-OUTER = 0.6                                 # m; A = 0 there. At 0.12 m the wall would take 2 % off the torque
+#: rings of air outside the motor: (outer radius in m, cells across it over n/96); A = 0 on the last one. FIRST_AIR is our first model,
+#: whose wall takes 2 % off the torque.
+AIR = ((0.08, 3), (0.12, 3), (0.2, 3), (0.35, 3), (0.6, 3))
+FIRST_AIR = ((0.12, 6),)
 LAG = {'A': 0.0, 'B': 2*np.pi/3, 'C': 4*np.pi/3}
 
 
-def meshes(n):
+def meshes(n, air=AIR):
     k = n//96
     rotor = disk_mesh([0.020, 0.030, 0.031], [8*k, 4*k, k], n, ['rotor steel', 'aluminium', 'rotor air'], diagonals='alternating')
-    beyond = [0.08, 0.12, 0.2, 0.35, OUTER]                    # air around the motor, in wider and wider rings
-    stator = layered_annulus_mesh(0.031, [0.032, 0.052, 0.057, *beyond], [k, 8*k, 2*k] + [3*k]*len(beyond), n,
-                                  ['stator air', 'coils', 'stator steel'] + [f'air {i}' for i in range(len(beyond))],
+    stator = layered_annulus_mesh(0.031, [0.032, 0.052, 0.057] + [r for r, _ in air], [k, 8*k, 2*k] + [c*k for _, c in air], n,
+                                  ['stator air', 'coils', 'stator steel'] + [f'air {i}' for i in range(len(air))],
                                   diagonals='alternating')
     centre = stator.nodes[stator.triangles].mean(axis=1)
     angle = np.degrees(np.arctan2(centre[:, 1], centre[:, 0])) % 360
@@ -60,8 +62,8 @@ def steel_loss(rotor, potential, step):
     return CONDUCTIVITY['rotor steel']*mean_square @ rotor.areas()[inside]
 
 
-def solve(n, speeds=(0, 200), periods=6):
-    rotor, stator = meshes(n)
+def solve(n, speeds=(0, 200), periods=6, air=AIR):
+    rotor, stator = meshes(n, air)
     step = 2*np.pi/n/200.0                  # one pitch per step at 200 rad/s, the same step at standstill
     period = 2*np.pi/OMEGA/step             # in steps
     time = step*np.arange(int(np.ceil(periods*period)) + 1)
