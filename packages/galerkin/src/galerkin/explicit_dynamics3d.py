@@ -15,8 +15,9 @@ K_e the element's current tangent (material and geometric) and M_e its lumped ma
 docs/packages/galerkin/explicit_dynamics3d.md.
 """
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import KW_ONLY, dataclass
 from types import MappingProxyType
+from typing import Any
 
 import numpy as np
 from scipy import sparse
@@ -29,7 +30,8 @@ from .hyperelasticity3d import (MooneyRivlin, NeoHookean, Ogden, mooney_rivlin_s
                                 ogden_stress)
 from .mesh3d import Mesh3D
 
-__all__ = ["ExplicitDynamics3DResult", "ExplicitDynamicsError", "solve_explicit_dynamics_3d"]
+__all__ = ["ExplicitDynamics3DResult", "ExplicitDynamicsError", "RigidPlane3D", "RigidSphere3D",
+           "solve_explicit_dynamics_3d"]
 
 #: largest supported Poisson ratio (linear tetrahedra lock volumetrically as nu -> 0.5)
 MAX_POISSON_RATIO = 0.45
@@ -92,6 +94,11 @@ class ExplicitDynamics3DResult(ResultSurface):
     time_step: np.ndarray
     reaction_force: np.ndarray
     interpolated: np.ndarray
+    contact_force: np.ndarray
+    contact_energy: np.ndarray
+    frictional_dissipated_energy: np.ndarray
+    rigid_surface_work: np.ndarray
+    minimum_gap: np.ndarray
     step_count: int
     rollback_count: int
 
@@ -100,8 +107,218 @@ class ExplicitDynamics3DResult(ResultSurface):
         "time": "s", "displacement": "m", "velocity": "m/s", "kinetic_energy": "J", "strain_energy": "J",
         "external_work": "J", "dissipated_energy": "J", "energy_balance_error": "J",
         "linear_momentum": "kg m/s", "angular_momentum": "kg m^2/s", "impulse": "N s", "stable_time_step": "s",
-        "time_step": "s", "reaction_force": "N"})
+        "time_step": "s", "reaction_force": "N", "contact_force": "N", "contact_energy": "J",
+        "frictional_dissipated_energy": "J", "rigid_surface_work": "J", "minimum_gap": "m"})
 
+
+
+def _point(value, name):
+    refuse_text(name, value)
+    refuse_live(value, name)
+    out = real_array(value, name)
+    if out.shape != (3,) or not np.all(np.isfinite(out)):
+        raise ValueError(f"{name} must be a finite vector of three components")
+    return out.astype(float)
+
+
+def _friction(value):
+    refuse_text("friction_coefficient", value)
+    refuse_live(value, "friction_coefficient")
+    if isinstance(value, (bool, np.bool_)) or not isinstance(value, (int, float, np.integer, np.floating)) \
+            or not np.isfinite(value) or value < 0:
+        raise ValueError("friction_coefficient must be a finite number >= 0")
+    return float(value)
+
+
+def _displacement_history(value, name):
+    """The translation of a rigid surface: None, a (3,) vector in m, or a callable t -> (3,) in m."""
+    if value is None:
+        return lambda t: np.zeros(3)
+    if callable(value):
+        def history(t, value=value):
+            out = value(float(t))
+            refuse_text(name, out)
+            refuse_live(out, name)
+            out = np.asarray(out, dtype=float) if not isinstance(out, (bool, np.bool_)) else None
+            if out is None or out.shape != (3,) or not np.all(np.isfinite(out)):
+                raise ValueError(f"{name} must return a finite vector of three components in m")
+            return out
+        return history
+    shift = _point(value, name)
+    return lambda t, shift=shift: shift
+
+
+@dataclass(frozen=True)
+class RigidPlane3D:
+    """A rigid plane through point (3,) m with normal (3,) toward the body, translated by displacement.
+
+    displacement is None, a (3,) vector in m or a callable t -> (3,) in m; friction_coefficient is Coulomb's mu
+    (0, the default, is frictionless). The body is on the side the normal points to: gap = (x - p - d(t)) . n.
+    """
+    point: Any
+    normal: Any
+    _: KW_ONLY
+    displacement: Any = None
+    friction_coefficient: float = 0.0
+
+    def __post_init__(self):
+        point = _point(self.point, "point")
+        normal = _point(self.normal, "normal")
+        length = float(np.linalg.norm(normal))
+        if not length > 0:
+            raise ValueError("RigidPlane3D normal must not be zero")
+        refuse_text("displacement", self.displacement)
+        refuse_live(self.displacement, "displacement")
+        object.__setattr__(self, "point", point)
+        object.__setattr__(self, "normal", normal/length)
+        object.__setattr__(self, "friction_coefficient", _friction(self.friction_coefficient))
+        _displacement_history(self.displacement, "displacement")
+
+
+@dataclass(frozen=True)
+class RigidSphere3D:
+    """A rigid sphere about center (3,) m with radius= (m), translated by displacement; the body is outside it.
+
+    gap = |x - c - d(t)| - R with the normal (x - c - d(t))/|x - c - d(t)| pointing away from the centre.
+    """
+    center: Any
+    _: KW_ONLY
+    radius: float
+    displacement: Any = None
+    friction_coefficient: float = 0.0
+
+    def __post_init__(self):
+        center = _point(self.center, "center")
+        refuse_text("radius", self.radius)
+        refuse_live(self.radius, "radius")
+        if isinstance(self.radius, (bool, np.bool_)) or not isinstance(self.radius, (int, float, np.integer,
+                                                                                    np.floating)) \
+                or not np.isfinite(self.radius) or not self.radius > 0:
+            raise ValueError("RigidSphere3D radius must be a positive finite length in m")
+        refuse_text("displacement", self.displacement)
+        refuse_live(self.displacement, "displacement")
+        object.__setattr__(self, "center", center)
+        object.__setattr__(self, "radius", float(self.radius))
+        object.__setattr__(self, "friction_coefficient", _friction(self.friction_coefficient))
+        _displacement_history(self.displacement, "displacement")
+
+
+class _CenterReached(Exception):
+    def __init__(self, node):
+        super().__init__(node)
+        self.node = node
+
+
+class _Contact:
+    """Node-to-surface penalty contact of the declared (node, surface) pairs, with Coulomb friction.
+
+    The normal spring of a pair is k = kappa m_a omega_0^2 (m_a the lumped mass of its node), the stick spring has
+    the same stiffness; a node with p declared pairs adds at most p k I to the stiffness, so the stable-step bound
+    adds kappa omega_0^2 max_a p_a (Weyl's inequality on M^-1/2 (K + C) M^-1/2).
+    """
+
+    def __init__(self, mesh, body, contact, kappa, omega0_sq, prescribed_nodes):
+        if not isinstance(contact, Mapping) or not contact:
+            raise ValueError("contact must map exterior face tags to RigidPlane3D or RigidSphere3D surfaces "
+                             "(or lists of them)")
+        nodes, surface_of = [], []
+        self.surfaces = []
+        for tag, value in contact.items():
+            if tag not in mesh.tagged_faces or not len(mesh.tagged_faces[tag]):
+                raise ValueError(f"contact requires a nonempty exterior face tag, got {tag!r}")
+            on = np.unique(np.asarray(mesh.tagged_faces[tag]).ravel())
+            items = list(value) if isinstance(value, (list, tuple)) else [value]
+            if not items:
+                raise ValueError(f"contact[{tag!r}] holds no surface")
+            for surface in items:
+                if not isinstance(surface, (RigidPlane3D, RigidSphere3D)):
+                    raise TypeError(f"contact[{tag!r}] must hold RigidPlane3D or RigidSphere3D surfaces")
+                nodes.append(on)
+                surface_of.append(np.full(len(on), len(self.surfaces)))
+                self.surfaces.append(surface)
+        self.node = np.concatenate(nodes)
+        self.surface = np.concatenate(surface_of)
+        # a node with all three components prescribed cannot respond to contact; one with some prescribed
+        # components (a symmetry plane) takes the contact force on them into its reaction
+        held = np.asarray(sorted(k for k in set(prescribed_nodes) if prescribed_nodes.count(k) == 3)
+                          if isinstance(prescribed_nodes, list) else [], dtype=int)
+        both = np.intersect1d(self.node, held)
+        if both.size:
+            raise ValueError(f"contact node(s) {', '.join(str(int(k)) for k in both[:10])} have all three components "
+                             "prescribed")
+        self.multiplicity = int(np.bincount(self.node).max())
+        self.k = kappa*body.mass[self.node]*omega0_sq
+        self.extra = kappa*omega0_sq*self.multiplicity
+        self.reference = body.nodes[self.node]
+        self.mu = np.array([s.friction_coefficient for s in self.surfaces])[self.surface]
+        self.sphere = np.array([isinstance(s, RigidSphere3D) for s in self.surfaces])[self.surface]
+        self.origin = np.array([s.center if isinstance(s, RigidSphere3D) else s.point
+                                for s in self.surfaces])[self.surface]
+        self.normal = np.array([np.zeros(3) if isinstance(s, RigidSphere3D) else s.normal
+                                for s in self.surfaces])[self.surface]
+        self.radius = np.array([s.radius if isinstance(s, RigidSphere3D) else 0.0
+                                for s in self.surfaces])[self.surface]
+        self.histories = [_displacement_history(s.displacement, f"contact surface {i} displacement")
+                          for i, s in enumerate(self.surfaces)]
+        self.n = body.n
+
+    def shift(self, t):
+        """The surface translations at t, per pair (P, 3)."""
+        return np.array([h(t) for h in self.histories])[self.surface]
+
+    def geometry(self, u, shift):
+        """Gap (P,) and unit normal (P, 3) of every pair for the nodal displacement u (N, 3)."""
+        r = self.reference + u[self.node] - self.origin - shift
+        plane_gap = np.einsum("pi,pi->p", r, self.normal)
+        if not self.sphere.any():
+            return plane_gap, self.normal
+        length = np.linalg.norm(r, axis=1)
+        reached = self.sphere & ~(length > 0)
+        if reached.any():
+            raise _CenterReached(int(self.node[np.flatnonzero(reached)[0]]))
+        safe = np.where(self.sphere, length, 1.0)
+        gap = np.where(self.sphere, length - self.radius, plane_gap)
+        normal = np.where(self.sphere[:, None], r/safe[:, None], self.normal)
+        return gap, normal
+
+    def step(self, u0, u1, shift0, shift1, stick):
+        """Pair forces (P, 3), new stick forces, friction dissipation and contact energy of the step u0 -> u1.
+
+        The stick force of the last step is projected on the new tangent plane, loaded by the relative tangential
+        increment and returned to the Coulomb cone. The dissipation is the work of the tangential forces on the
+        relative motion (trapezoidal in the step, as the integrator applies them) less the change of the stick
+        energy: 0 while sticking, mu f_N |slide| in steady sliding; it includes the stick energy a separating pair
+        releases and the energy the projection drops on a curved surface.
+        """
+        gap, normal = self.geometry(u1, shift1)
+        active = gap < 0
+        k = self.k
+        normal_force = np.where(active, -k*gap, 0.0)
+        projected = stick - normal*np.einsum("pi,pi->p", stick, normal)[:, None]
+        held = np.einsum("pi,pi->p", stick, stick)
+        slide = (u1 - u0)[self.node] - (shift1 - shift0)
+        slide = slide - normal*np.einsum("pi,pi->p", slide, normal)[:, None]
+        trial = projected - k[:, None]*slide
+        size = np.sqrt(np.einsum("pi,pi->p", trial, trial))
+        limit = self.mu*normal_force
+        slipping = size > limit
+        scale = np.where(slipping, limit/np.where(size > 0, size, 1.0), 1.0)
+        new_stick = np.where(active[:, None], trial*scale[:, None], 0.0)
+        # the dissipation of the step from the work the friction force does on the relative slide (trapezoidal, as
+        # every other force) less the change of the stick energy: exactly 0 while sticking, mu f_N |slide| in
+        # steady sliding, and closing the energy balance when f_N changes from step to step
+        relative = (u1 - u0)[self.node] - (shift1 - shift0)
+        work = -0.5*np.einsum("pi,pi->p", stick + new_stick, relative)
+        stored = (np.einsum("pi,pi->p", new_stick, new_stick) - held)/(2*k)
+        dissipated = work - stored
+        forces = normal_force[:, None]*normal + new_stick
+        energy = float(np.sum(0.5*k*np.minimum(gap, 0.0)**2 + np.einsum("pi,pi->p", new_stick, new_stick)/(2*k)))
+        return forces, new_stick, float(np.sum(dissipated)), energy, float(np.min(gap))
+
+    def nodal(self, forces):
+        out = np.zeros((self.n, 3))
+        np.add.at(out, self.node, forces)
+        return out.ravel()
 
 
 def _stress_function(model):
@@ -226,13 +443,14 @@ class _Body:
         _, p = self.stress(f[None], self.shear[element:element + 1], self.lame[element:element + 1])
         return self.volumes[element]*np.einsum("iJ,aJ->ai", p[0], self.gradients[element])
 
-    def stable_step(self, u):
+    def stable_step(self, u, extra=0.0):
         """dt_est = 2/omega_bound, omega_bound^2 = max_e (4/rho) lambda_max((I x G^1/2) A (I x G^1/2)).
 
         For the default law the maximum is found without evaluating every element: a cheap upper bound of each
         element's value (``screening_bounds``) orders the elements, and the 9 x 9 bound is evaluated in that order
         until the next cheap bound is below the largest value found. Every element left out has a value at most
-        its cheap bound, hence at most that largest value, so the result is the maximum over all elements.
+        its cheap bound, hence at most that largest value, so the result is the maximum over all elements. extra
+        (1/s^2) is added to that maximum: the bound of the contact springs.
         """
         if self.neo_hookean:
             cheap = self.screening_bounds(u)
@@ -250,6 +468,7 @@ class _Body:
                 if not np.all(j > 0):
                     raise _Inverted(int(part.start + np.flatnonzero(~(j > 0))[0]))
                 largest = max(largest, float(np.max(self.element_bounds(u, part))))
+        largest += extra
         if not largest > 0:
             return np.inf
         return 2.0/np.sqrt(largest)
@@ -402,7 +621,8 @@ def _initial(value, name, n):
 def solve_explicit_dynamics_3d(mesh, *, youngs_modulus, poisson_ratio, mass_density, time, model=None,
                                prescribed_displacement=None, prescribed_velocity=None, initial_displacement=None,
                                initial_velocity=None, body_force_density=None, traction=None,
-                               mass_proportional_damping_coefficient=None, time_step=None, safety_factor=0.9):
+                               mass_proportional_damping_coefficient=None, time_step=None, safety_factor=0.9,
+                               contact=None, contact_penalty_factor=1.0):
     """Explicit finite-strain dynamics on linear tetrahedra (Mesh3D), in SI units.
 
     youngs_modulus (Pa), poisson_ratio (-1 < nu <= 0.45; above is refused: linear tetrahedra lock) and
@@ -434,20 +654,27 @@ def solve_explicit_dynamics_3d(mesh, *, youngs_modulus, poisson_ratio, mass_dens
                   prescribed_velocity=prescribed_velocity, initial_displacement=initial_displacement,
                   initial_velocity=initial_velocity, body_force_density=body_force_density, traction=traction,
                   mass_proportional_damping_coefficient=mass_proportional_damping_coefficient, time_step=time_step,
-                  safety_factor=safety_factor, check_step=True)
+                  safety_factor=safety_factor, contact=contact, contact_penalty_factor=contact_penalty_factor,
+                  check_step=True)
 
 
 def _solve(mesh, *, youngs_modulus, poisson_ratio, mass_density, time, model=None, prescribed_displacement=None,
            prescribed_velocity=None, initial_displacement=None, initial_velocity=None, body_force_density=None,
            traction=None, mass_proportional_damping_coefficient=None, time_step=None, safety_factor=0.9,
-           check_step=True, _hook=None):
+           contact=None, contact_penalty_factor=1.0, check_step=True, _hook=None):
     """The integrator; check_step=False (tests only) runs a fixed step without the stable-step check."""
     for name, value in (("youngs_modulus", youngs_modulus), ("poisson_ratio", poisson_ratio),
                         ("mass_density", mass_density), ("time", time), ("initial_displacement", initial_displacement),
                         ("initial_velocity", initial_velocity), ("body_force_density", body_force_density),
                         ("traction", traction), ("time_step", time_step), ("safety_factor", safety_factor),
-                        ("mass_proportional_damping_coefficient", mass_proportional_damping_coefficient)):
+                        ("mass_proportional_damping_coefficient", mass_proportional_damping_coefficient),
+                        ("contact_penalty_factor", contact_penalty_factor)):
         refuse_text(name, value)
+    refuse_live(contact_penalty_factor, "contact_penalty_factor")
+    if isinstance(contact_penalty_factor, (bool, np.bool_)) or not isinstance(
+            contact_penalty_factor, (int, float, np.integer, np.floating)) \
+            or not np.isfinite(contact_penalty_factor) or not contact_penalty_factor > 0:
+        raise ValueError("contact_penalty_factor must be a positive finite number")
     if not isinstance(mesh, Mesh3D):
         raise TypeError("explicit dynamics takes a galerkin.Mesh3D (linear tetrahedra)")
     refuse_live(time, "time")
@@ -493,25 +720,58 @@ def _solve(mesh, *, youngs_modulus, poisson_ratio, mass_density, time, model=Non
         estimate = body.stable_step(u.reshape(-1, 3))
     except _Inverted as exc:
         raise ValueError(f"the initial state has an inverted element ({exc.element})") from None
+    # contact: penalty springs k = kappa m_a omega_0^2, omega_0^2 the element bound at the initial state
+    touch = None
+    extra = 0.0
+    if contact is not None:
+        touch = _Contact(mesh, body, contact, float(contact_penalty_factor), (2.0/estimate)**2,
+                         [k//3 for k in list(pd) + list(pv)])
+        extra = touch.extra
+        estimate = body.stable_step(u.reshape(-1, 3), extra)
+        shift = touch.shift(t)
+        try:
+            gap0, _ = touch.geometry(u.reshape(-1, 3), shift)
+        except _CenterReached as exc:
+            raise ValueError(f"contact node {exc.node} is at the centre of a rigid sphere") from None
+        inside = np.flatnonzero(gap0 < 0)
+        if inside.size:
+            shown = ", ".join(str(int(k)) for k in np.unique(touch.node[inside])[:10])
+            raise ValueError(f"the initial state penetrates a rigid surface at contact node(s) {shown}: start with "
+                             "every contact node on or outside its surfaces")
+        stick = np.zeros((len(touch.node), 3))
+        pair_force = np.zeros((len(touch.node), 3))
+        f_c = np.zeros(3*n)
+        contact_energy = 0.0
+        min_gap = float(np.min(gap0))
     if check_step and fixed_step is not None and fixed_step > estimate:
         raise ValueError(f"time_step {fixed_step:.6g} s is above the stable-step estimate {estimate:.6g} s")
     f_ext = loads(t, n).ravel()
     f_int = f_int.ravel()
     record = {k: [] for k in ("time", "u", "v", "k", "w", "ext", "damp", "err", "lin", "ang", "imp", "est", "dt",
-                              "reaction", "interp")}
+                              "reaction", "interp", "fc", "ec", "df", "ws", "gap")}
     last_reaction = [np.zeros(3*n)]
-    acc = dict(ext=0.0, damp=0.0, imp=np.zeros(3))
+    acc = dict(ext=0.0, damp=0.0, imp=np.zeros(3), fric=0.0, surf=0.0)
+    # the contact state at the current step: nodal contact force, pair forces, stick forces, energy, smallest gap
+    cs = dict(f_c=np.zeros(3*n), pair=None, stick=None, energy=0.0, gap=np.nan)
+    if touch is not None:
+        cs.update(pair=pair_force, stick=stick, gap=min_gap)
     start_energy = 0.5*float(mass @ (v*v)) + energy
     last_dt = [0.0]
 
+    def balance(kin, energy, contact_energy):
+        """K + W + E_c - W_ext - W_s + D + D_f - (K + W + E_c)(t0) of the current bookkeeping."""
+        return (kin + energy + contact_energy - acc["ext"] - acc["surf"] + acc["damp"] + acc["fric"]
+                - start_energy)
+
     def store(t, u, v, energy, estimate, interpolated=False, books=None):
-        """Append an output. books = (ext, damp, imp, err, reaction) overrides the current values (interpolation)."""
+        """Append an output. books = (ext, damp, imp, err, reaction, contact force, contact energy, friction
+        dissipation, surface work, gap) overrides the current values (interpolation)."""
         x = body.nodes + u.reshape(-1, 3)
         mv = (mass*v).reshape(-1, 3)
         kin = 0.5*float(mass @ (v*v))
-        ext, damp, imp, err, reaction = books if books is not None else (
-            acc["ext"], acc["damp"], acc["imp"].copy(), kin + energy - acc["ext"] + acc["damp"] - start_energy,
-            last_reaction[0])
+        ext, damp, imp, err, reaction, f_c, e_c, d_f, w_s, gap = books if books is not None else (
+            acc["ext"], acc["damp"], acc["imp"].copy(), balance(kin, energy, cs["energy"]), last_reaction[0],
+            cs["f_c"], cs["energy"], acc["fric"], acc["surf"], cs["gap"])
         record["time"].append(t)
         record["u"].append(u.reshape(-1, 3).copy())
         record["v"].append(v.reshape(-1, 3).copy())
@@ -527,6 +787,11 @@ def _solve(mesh, *, youngs_modulus, poisson_ratio, mass_density, time, model=Non
         record["dt"].append(last_dt[0])
         record["reaction"].append(reaction.reshape(-1, 3).copy())
         record["interp"].append(interpolated)
+        record["fc"].append(f_c.reshape(-1, 3).copy())
+        record["ec"].append(e_c)
+        record["df"].append(d_f)
+        record["ws"].append(w_s)
+        record["gap"].append(gap)
 
     def result():
         if not record["time"]:
@@ -537,11 +802,14 @@ def _solve(mesh, *, youngs_modulus, poisson_ratio, mass_density, time, model=Non
             strain_energy=arrays["w"], external_work=arrays["ext"], dissipated_energy=arrays["damp"],
             energy_balance_error=arrays["err"], linear_momentum=arrays["lin"], angular_momentum=arrays["ang"],
             impulse=arrays["imp"], stable_time_step=arrays["est"], time_step=arrays["dt"],
-            reaction_force=arrays["reaction"], interpolated=arrays["interp"].astype(bool), step_count=steps[0],
+            reaction_force=arrays["reaction"], interpolated=arrays["interp"].astype(bool),
+            contact_force=arrays["fc"], contact_energy=arrays["ec"], frictional_dissipated_energy=arrays["df"],
+            rigid_surface_work=arrays["ws"], minimum_gap=arrays["gap"], step_count=steps[0],
             rollback_count=rollbacks_total[0])
         for name in ("time", "displacement", "velocity", "kinetic_energy", "strain_energy", "external_work",
                      "dissipated_energy", "energy_balance_error", "linear_momentum", "angular_momentum",
-                     "impulse", "stable_time_step", "time_step", "reaction_force", "interpolated"):
+                     "impulse", "stable_time_step", "time_step", "reaction_force", "interpolated", "contact_force",
+                     "contact_energy", "frictional_dissipated_energy", "rigid_surface_work", "minimum_gap"):
             getattr(out, name).flags.writeable = False
         return out
 
@@ -577,7 +845,8 @@ def _solve(mesh, *, youngs_modulus, poisson_ratio, mass_density, time, model=Non
         if checkpoint is None:
             checkpoint = (t, u.copy(), v.copy(), f_int.copy(), f_ext.copy(), energy, dict(acc, imp=acc["imp"].copy()),
                           steps[0], output, {k: len(x) for k, x in record.items()}, h,
-                          None if plan is None else list(plan), on_output, last_reaction[0].copy())
+                          None if plan is None else list(plan), on_output, last_reaction[0].copy(),
+                          {key: (value.copy() if isinstance(value, np.ndarray) else value) for key, value in cs.items()})
             max_used = 0.0
         cap = fixed_step if fixed_step is not None else safety_factor*estimate
         if h is None:
@@ -618,7 +887,7 @@ def _solve(mesh, *, youngs_modulus, poisson_ratio, mass_density, time, model=Non
         final = landing and plan[0] == last
         t_new = goal_time if landing else t + dt
         # first half-step
-        a = (f_ext - f_int)/mass
+        a = (f_ext - f_int)/mass if touch is None else (f_ext + cs["f_c"] - f_int)/mass
         damp = alpha*dt/4
         v_half = np.where(free, ((1 - damp)*v + 0.5*dt*a)/(1 + damp), v + 0.5*dt*a)
         u_new = u + dt*v_half
@@ -637,7 +906,19 @@ def _solve(mesh, *, youngs_modulus, poisson_ratio, mass_density, time, model=Non
                 result=failed(t, u, v, energy, estimate), element=exc.element) from None
         f_int_new = f_int_new.ravel()
         f_ext_new = loads(t_new, n).ravel()
-        a_new = (f_ext_new - f_int_new)/mass
+        if touch is None:
+            a_new = (f_ext_new - f_int_new)/mass
+        else:
+            shift0, shift1 = touch.shift(t), touch.shift(t_new)
+            try:
+                pair_new, stick_new, friction, contact_energy_new, gap_new = touch.step(
+                    u.reshape(-1, 3), u_new.reshape(-1, 3), shift0, shift1, cs["stick"])
+            except _CenterReached as exc:
+                raise ExplicitDynamicsError(
+                    f"contact node {exc.node} reached the centre of a rigid sphere in the step from t = {t:.9g} s",
+                    result=failed(t, u, v, energy, estimate)) from None
+            f_c_new = touch.nodal(pair_new)
+            a_new = (f_ext_new + f_c_new - f_int_new)/mass
         v_new = np.where(free, ((1 - damp)*v_half + 0.5*dt*a_new)/(1 + damp), v_half + 0.5*dt*a_new)
         for k in pv_keys:
             v_new[k] = pv[k](t_new)
@@ -649,10 +930,15 @@ def _solve(mesh, *, youngs_modulus, poisson_ratio, mass_density, time, model=Non
             else:
                 v_new[k] = (pd[k](t_new + 0.5*dt) - pd[k](t_new - 0.5*dt))/dt
         # reaction forces on prescribed components over each half-step, and the bookkeeping
-        r1 = np.where(free, 0.0, mass*(v_half - v)/(0.5*dt) - (f_ext - f_int))
-        r2 = np.where(free, 0.0, mass*(v_new - v_half)/(0.5*dt) - (f_ext_new - f_int_new))
-        before = (acc["ext"], acc["damp"], acc["imp"].copy(),
-                  0.5*float(mass @ (v*v)) + energy - acc["ext"] + acc["damp"] - start_energy, last_reaction[0])
+        if touch is None:
+            r1 = np.where(free, 0.0, mass*(v_half - v)/(0.5*dt) - (f_ext - f_int))
+            r2 = np.where(free, 0.0, mass*(v_new - v_half)/(0.5*dt) - (f_ext_new - f_int_new))
+        else:
+            # the contact force on a prescribed component is taken by its reaction
+            r1 = np.where(free, 0.0, mass*(v_half - v)/(0.5*dt) - (f_ext + cs["f_c"] - f_int))
+            r2 = np.where(free, 0.0, mass*(v_new - v_half)/(0.5*dt) - (f_ext_new + f_c_new - f_int_new))
+        before = (acc["ext"], acc["damp"], acc["imp"].copy(), balance(0.5*float(mass @ (v*v)), energy, cs["energy"]),
+                  last_reaction[0], cs["f_c"], cs["energy"], acc["fric"], acc["surf"])
         du = u_new - u
         acc["ext"] += 0.5*float((f_ext + f_ext_new) @ du)
         acc["ext"] += 0.5*dt*float(r1 @ (0.5*(v + v_half)) + r2 @ (0.5*(v_half + v_new)))
@@ -660,6 +946,11 @@ def _solve(mesh, *, youngs_modulus, poisson_ratio, mass_density, time, model=Non
             m_free = np.where(free, mass, 0.0)
             acc["damp"] += alpha*0.5*dt*float(m_free @ (0.25*(v + v_half)**2 + 0.25*(v_half + v_new)**2))
         acc["imp"] += (0.5*dt*(f_ext + f_ext_new + r1 + r2)).reshape(-1, 3).sum(axis=0)
+        if touch is not None:
+            acc["imp"] += (0.5*dt*(cs["f_c"] + f_c_new)).reshape(-1, 3).sum(axis=0)
+            acc["fric"] += friction
+            # the work of the moving surfaces on the body: the pair forces along the surface translations
+            acc["surf"] += 0.5*float(np.sum((cs["pair"] + pair_new)*(shift1 - shift0)))
         if _hook is not None:
             _hook(t_new, u_new, v_new)
         # outputs strictly inside this step: cubic Hermite interpolation of the two states
@@ -675,15 +966,26 @@ def _solve(mesh, *, youngs_modulus, poisson_ratio, mass_density, time, model=Non
                 w_i = body.internal(u_i.reshape(-1, 3))[1]
             except _Inverted:
                 w_i = (1 - q)*energy + q*energy_new
-            after_err = 0.5*float(mass @ (v_new*v_new)) + energy_new - acc["ext"] + acc["damp"] - start_energy
+            e_c_new = 0.0 if touch is None else contact_energy_new
+            f_c_after = cs["f_c"] if touch is None else f_c_new
+            after_err = balance(0.5*float(mass @ (v_new*v_new)), energy_new, e_c_new)
+            gap_i = np.nan
+            if touch is not None:
+                try:
+                    gap_i = float(np.min(touch.geometry(u_i.reshape(-1, 3), touch.shift(tau))[0]))
+                except _CenterReached:
+                    gap_i = np.nan
             books = ((1 - q)*before[0] + q*acc["ext"], (1 - q)*before[1] + q*acc["damp"],
                      (1 - q)*before[2] + q*acc["imp"], (1 - q)*before[3] + q*after_err,
-                     (1 - q)*before[4] + q*r2)
+                     (1 - q)*before[4] + q*r2, (1 - q)*before[5] + q*f_c_after, (1 - q)*before[6] + q*e_c_new,
+                     (1 - q)*before[7] + q*acc["fric"], (1 - q)*before[8] + q*acc["surf"], gap_i)
             last_dt[0] = dt
             store(tau, u_i, v_i, w_i, estimate, interpolated=True, books=books)
             output += 1
         t, u, v, f_int, f_ext, energy = t_new, u_new, v_new, f_int_new, f_ext_new, energy_new
         last_reaction[0] = r2
+        if touch is not None:
+            cs.update(f_c=f_c_new, pair=pair_new, stick=stick_new, energy=contact_energy_new, gap=gap_new)
         steps[0] += 1
         last_dt[0] = dt
         max_used = max(max_used, dt)
@@ -698,7 +1000,7 @@ def _solve(mesh, *, youngs_modulus, poisson_ratio, mass_density, time, model=Non
         if since_check >= ESTIMATE_INTERVAL or reached:
             since_check = 0
             try:
-                estimate = body.stable_step(u.reshape(-1, 3))
+                estimate = body.stable_step(u.reshape(-1, 3), extra)
             except _Inverted as exc:
                 raise ExplicitDynamicsError(f"element {exc.element} inverted (det F <= 0) at t = {t:.9g} s",
                                             result=failed(t, u, v, energy, None), element=exc.element) from None
@@ -714,7 +1016,10 @@ def _solve(mesh, *, youngs_modulus, poisson_ratio, mass_density, time, model=Non
                         f"the stable step kept falling below the step used ({ROLLBACK_LIMIT} returns in a row) at "
                         f"t = {t:.9g} s", result=failed(t, u, v, energy, estimate))
                 (t, u, v, f_int, f_ext, energy, acc_saved, steps[0], output, lengths, _, plan, on_output,
-                 reaction_saved) = checkpoint
+                 reaction_saved, contact_saved) = checkpoint
+                # the contact state too: stick forces, contact force and energy (friction and surface work are in acc)
+                cs.update({key: (value.copy() if isinstance(value, np.ndarray) else value)
+                           for key, value in contact_saved.items()})
                 # the step stays as small as it became (it never increases); the plan is rebuilt under the new estimate
                 u, v, f_int, f_ext = u.copy(), v.copy(), f_int.copy(), f_ext.copy()
                 plan = None if plan is None else list(plan)
