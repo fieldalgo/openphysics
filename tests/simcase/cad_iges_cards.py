@@ -201,15 +201,18 @@ def assembly(instance_transform=None, plate_vertex_shift=None, **text_options):
     return w.text(**text_options), dict(plate=plate, peg=peg, loose=loose, fixture=fixture, boxes=boxes)
 
 
-def sewn_box(size=(20.0, 10.0, 5.0), **text_options):
+def sewn_box(size=(20.0, 10.0, 5.0), leave_out=None, **text_options):
     """``(text, surfaces)``: the same box as six trimmed planes (144) and no B-rep: each a plane (190)
     bounded by a curve on the surface (142) whose model-space curve is a composite (102) of four lines
     (110), the sides meeting at shared corners so that the kernel sews them into a closed shell.
+    ``leave_out``: the index of a side (0 to 5) not written, so that the shell does not close.
     ``surfaces`` lists the 144 DE numbers."""
     w = Writer()
     sides = [(0, 0, -1.0), (0, size[0], 1.0), (1, 0, -1.0), (1, size[1], 1.0), (2, 0, -1.0), (2, size[2], 1.0)]
     surfaces = []
-    for axis, at, sign in sides:
+    for k_side, (axis, at, sign) in enumerate(sides):
+        if k_side == leave_out:
+            continue
         normal = [0.0, 0.0, 0.0]
         normal[axis] = sign
         u, v = [(axis + 1) % 3, (axis + 2) % 3] if sign > 0 else [(axis + 2) % 3, (axis + 1) % 3]

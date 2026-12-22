@@ -79,6 +79,8 @@ runs: every run, and every point of a sweep, replays its whole document.
   repair from IGES; in this version such a part is refused as a wide gap is, with `CAD_IMPORT` `invalid`
   (version 16 draft, section 4.6, question Q13). NIST CTC-05, written to IGES by cadmpeg from the STEP
   file in the test data, is such a part; the worker does not choose a tolerance the file does not state.
+  The refusal ends by saying that the same part saved as STEP, whose tolerances are its system's own, may
+  read where the IGES file does not.
 - **Loop directions.** IGES leaves the direction of a trimmed surface's loops to the file, and the
   kernel turns whole faces only to make shared edges agree. Each loop is read the way the file writes it;
   a loop of two pieces sharing both ends in model space alone (a hole of two arcs, a D of an arc and its

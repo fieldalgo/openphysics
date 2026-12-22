@@ -1057,6 +1057,9 @@ const ROOT: &str = "Import";
 /// The solid `item` at `occurrence` of IGES `text`: `step::import` of the translation, with its
 /// faces named by their 510 DE numbers when `item` is a 186 DE (`--iges-list`'s `"naming": "de"`),
 /// else by the translation's face numbers.
+/// The sentence an IGES import's refusal for a part that does not close ends with (v16 section 4.6, Q13).
+pub const STEP_HINT: &str = "The IGES file is read at the resolution it states; the same part saved as a STEP file, which keeps its system's own tolerances, may read where this file does not.";
+
 pub fn import(text: &str, item: u64, occurrence: &[usize]) -> Result<step::Imported, Error> {
     let prepared = prepare(text)?;
     let found = prepared.solids.iter().find(|(_, (de, _))| *de == item).map(|(t, (_, faces))| (*t, faces.clone()));
@@ -1070,6 +1073,20 @@ pub fn import(text: &str, item: u64, occurrence: &[usize]) -> Result<step::Impor
     let mut imported = step::import(&prepared.step, translated, &rooted).map_err(|e| nonmanifold_reason(e, text, &prepared.step, mm)).map_err(|mut e| {
         if let Some(p) = e.params.as_mut().filter(|p| p.get("occurrence").is_some()) {
             p["occurrence"] = json!(occurrence);
+        }
+        // v16 section 4.6 (Q13): the part is read at the resolution the file states, and a part that does not
+        // close there is refused; the same part saved as STEP, with its system's own tolerances, may read.
+        let reason = e.params.as_ref().and_then(|p| p.get("reason")).and_then(Value::as_str);
+        if e.code == "CAD_IMPORT" && matches!(reason, Some("invalid" | "open")) {
+            let sep = match e.message.trim_end_matches(' ').chars().last() {
+                None | Some('\n') => "",
+                Some('.') => " ",
+                Some(_) => ". ",
+            };
+            let kept = e.message.trim_end_matches(' ').len();
+            e.message.truncate(kept);
+            e.message.push_str(sep);
+            e.message.push_str(STEP_HINT);
         }
         e
     })?;
