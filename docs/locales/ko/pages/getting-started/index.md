@@ -9,6 +9,8 @@
 
 ## 1. 설치와 도구 이해
 
+- [처음 15분](first-15-minutes.md): 저장소에서 설치하고 열전도 모델을 실행해 Studio에서 열기
+- [OpenPhysics로 풀 수 있는 문제](../capabilities.md)
 - [OpenPhysics](../overview.md)
 - [OpenPhysics 구조](../architecture.md)
 
