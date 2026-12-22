@@ -1365,7 +1365,10 @@ ELECTROCHEMISTRY_DOCUMENT_MENUS = {"stoichiometric_number": ("1",), "reaction_or
                                    "electrode_potential": ("mV", "V")}
 ELECTROCHEMISTRY_DOCUMENT_OUTPUT_ONLY = {"relative_charge_balance": "1", "relative_species_balance": "1"}
 # The registry addition of refsol.reacting_species (api input of its first-order closed forms).
-REACTING_SPECIES_MENUS = {"first_order_rate_constant": ("1/s",)}
+REACTING_SPECIES_MENUS = {"first_order_rate_constant": ("1/s",),
+                          # galerkin.species_transport (api inputs; concentration gains the bulk_ role)
+                          "mass_transfer_coefficient": ("m/s",), "reaction_enthalpy": ("J/mol",),
+                          "concentration_tolerance": ("mol/m^3",)}
 # The registry additions of galerkin.response_spectrum3d (api inputs of a design spectrum and its missing-mass term).
 RESPONSE_SPECTRUM_MENUS = {"period": ("s", "ms"), "spectral_acceleration": ("mm/s^2", "m/s^2"),
                            "spectral_displacement": ("um", "mm", "m", "in"),
@@ -2178,7 +2181,10 @@ def test_p2_names_are_legal_with_their_unit_and_places():
     assert units.quantity("backward_euler_step_count").places == ("document",)
     assert "result" in units.quantity("maximum_magnetic_flux_density").places
     assert units.quantity("source_work").places == units.quantity("relative_energy_balance").places == ("result",)
-    assert len(units._ENTRIES) == 594 and len(names) == 777
+    # galerkin.species_transport adds mass_transfer_coefficient, reaction_enthalpy, concentration_tolerance (api)
+    # and the bulk_ role of concentration: 594 and 777 until then.
+    assert units.quantity("bulk_concentration").unit == "mol/m^3"
+    assert len(units._ENTRIES) == 597 and len(names) == 781
 
 
 P3_L2_NAMES = {  # name: (canonical unit, places) for every name L2 commit 5 of the galerkin step makes legal
