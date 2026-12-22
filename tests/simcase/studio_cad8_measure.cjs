@@ -5,8 +5,8 @@
 // the measures that confirm a solid when a file is replaced (stage 7c section 1.4).
 const test=require('node:test'),assert=require('node:assert/strict');
 const base='../../packages/simcase/src/simcase/studio/static/';
-let D;
-test.before(async()=>{D=await import(base+'workspace-cad-import-diagnostics.mjs');});
+let D,F;
+test.before(async()=>{D=await import(base+'workspace-cad-import-diagnostics.mjs');F=await import(base+'workspace-cad-features.mjs');});
 const measure={volume:1000.4,area:700.2,bbox:{min:[0,0,0],max:[20,10,5]},centroid:[10,5,2.5],shells:1,edges:12,vertices:8,faces:6,merged:{faces:6,face_types:{plane:6}}};
 const solid=(over={})=>({item:103,occurrence:[],names:[],naming:'de',name:'Body1',closed:true,faces:6,file_faces:6,unit:'mm',measure,validation:null,...over});
 
@@ -22,3 +22,15 @@ test('a solid with an unreliable measure shows no volume or area, says why, and 
  assert.equal(D.diagnoseReply({solids:[solid()],warnings:[]}).rows[0].reliable,true);
 });
 
+test('an unreliable measure confirms no solid when a file is replaced',()=>{
+ const imports=[{op:'import',id:'import2',item:204,occurrence:[0]}];
+ const listing=(...rows)=>rows.map(([item,volume,centroid,reliable])=>({item,occurrence:[0],names:['Boxes'],faces:6,measure:{volume,centroid},...(reliable===undefined?{}:{measure_reliable:reliable})}));
+ const before=listing([204,1000,[5,5,5]]);
+ // two same-named candidates; the one that meets the old measures is taken (stage 7c RC13)
+ assert.deepEqual(F.resolveCadFileSolids(imports,before,listing([210,1000,[5,5,5]],[211,1000,[40,5,5]])).remaps,[{import:'import2',from:204,to:210,occurrence:[0]}]);
+ // the same, but the meeting candidate's measure is unreliable: nothing confirms it, so both are offered
+ const unsure=F.resolveCadFileSolids(imports,before,listing([210,1000,[5,5,5],false],[211,1000,[40,5,5]]));
+ assert.deepEqual(unsure.refused,{reason:'item',import:'import2',item:204,occurrence:[0],candidates:[{item:210,occurrence:[0]},{item:211,occurrence:[0]}]});
+ // the old solid's own measure unreliable: likewise
+ assert.equal(F.resolveCadFileSolids(imports,listing([204,1000,[5,5,5],false]),listing([210,1000,[5,5,5]],[211,1000,[40,5,5]])).refused.reason,'item');
+});
