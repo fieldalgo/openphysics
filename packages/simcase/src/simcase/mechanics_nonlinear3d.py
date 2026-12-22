@@ -1870,9 +1870,10 @@ def _slots_finite():
 
 
 def finite_order(doc) -> int:
-    """``physics.<name>.element_order`` of a finite-strain document: ``FINITE_DEFAULT_ORDER`` when absent."""
+    """``physics.<name>.element_order`` of a finite-strain document. The default (``FINITE_DEFAULT_ORDER``) lives in
+    the slot table (``_slots_finite``), which fills ``doc.si`` before any kind code reads it."""
     _name, p = next(iter(doc.si["physics"].items()))
-    return int(p.get("element_order", FINITE_DEFAULT_ORDER))
+    return int(p["element_order"])
 
 
 def cavities(doc) -> list:
@@ -1888,7 +1889,7 @@ def cavities(doc) -> list:
 def curved(doc) -> bool:
     """Whether the run curves the spherical cavities: the key, or absent, element_order 2 with a cavity."""
     _name, p = next(iter(doc.si["physics"].items()))
-    if p.get("curved_faces") is not None:
+    if p.get("curved_faces") is not None:          # the slot table fills None when absent: "decide here"
         return bool(p["curved_faces"])
     return finite_order(doc) == 2 and bool(cavities(doc))
 
@@ -1957,7 +1958,7 @@ def finite_plasticity_inputs(doc, mesh, fixed):
     _name, p = next(iter(doc.si["physics"].items()))
     m = material_inputs(doc, mesh, PLASTIC_KEYS, ("isotropic_hardening_modulus",))
     return {**m, "prescribed_displacement": fixed, "load_factors": load_factors(p),
-            "body_force_density": _body_force(p), "mean_dilatation": bool(p.get("mean_dilatation", True))}
+            "body_force_density": _body_force(p), "mean_dilatation": bool(p["mean_dilatation"])}   # default: slot table
 
 
 def _prepare_finite(doc, mesh, built, route):
@@ -2041,7 +2042,7 @@ def _solve_finite(doc, mesh, route, built, t_mesh, verbose):
     t0 = time.perf_counter()
     fixed, by_key, axes, traction, load_mesh, quadratic = _prepare_finite(doc, mesh, built, route)
     nodes = mesh.num_nodes if quadratic is None else quadratic.num_nodes
-    _check_history(doc, nodes, mesh.num_tets, 6, 1)
+    _check_history(doc, nodes, mesh.num_tets, 6, 2)   # per factor: u and the reactions (N x 3), ep and det F (T)
     kwargs = finite_plasticity_inputs(doc, mesh, fixed)
     spheres = None
     if curved(doc):
@@ -2266,7 +2267,7 @@ class FinitePlasticity3DRunResult(_NonlinearResult):
             result["stopped"] = {"at_load_factor": vo(reached, "load_factor"), "target": vo(target, "load_factor"),
                                  "reason": reason}
         result["load_factors"] = load_factors(p)
-        result["mean_dilatation"] = bool(p.get("mean_dilatation", True))
+        result["mean_dilatation"] = bool(p["mean_dilatation"])        # filled by the slot table
         result["curved_cavities"] = ([name for name, _c, _r in cavities(self.doc)] if curved(self.doc) else [])
         result["hardening_taken_as_zero"] = {m: [k for k in keys if k != "kinematic_hardening_modulus"]
                                              for m, keys in hardening_defaults(self.doc, self.mesh).items()
