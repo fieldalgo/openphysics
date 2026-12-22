@@ -48,6 +48,10 @@ ARGS = {
     "simcase/layered_wall.py": ["{out}"],
     "simcase/record_wall_run.py": ["{out}"],
 }
+# The verification collection: the coarsest mesh only. Its short ladders run once, in
+# tests/galerkin/test_verification_*.py.
+ARGS |= {f"galerkin/{path.name}": ["--smoke"] for path in (EXAMPLES / "galerkin").glob("verification_*.py")
+         if path.name != "verification_common.py"}
 
 # Scripts that load a file another script saves in the working directory.
 NEEDS = {
