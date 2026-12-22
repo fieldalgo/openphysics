@@ -319,7 +319,7 @@ def solve_transient_darcy(mesh, *, permeability, dynamic_viscosity, storage_coef
         flux, given = data.flux_load(times[step])
         rhs = src + flux + gravity_rhs - Ms @ (a1 * previous + a2 * older) / dt
         storage = Ms.astype(np.longdouble) * (a0 / dt)
-        p, residual = pc.constrained_solve(A, rhs, data.rows.values(times[step]), cache, (round(dt, 15), a0),
+        p, residual = pc.constrained_solve(A, rhs, data.rows.values(times[step]), cache, pc.step_key(dt, a0),
                                            "solve_transient_darcy",
                                            apply=lambda v: storage @ v + pc.level_free_product(H, v))
         history.append(p)

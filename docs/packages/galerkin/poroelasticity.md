@@ -65,6 +65,8 @@ component. The reaction of a row prescribed by several tags is split equally amo
 - Plane strain, linear isotropic skeleton, small strains, and a single saturated phase.
 - Constant material per region.
 - The rigid-motion check treats the mesh as one body.
+- The step refinement uses `np.longdouble`; where it is plain double (Windows, macOS on ARM) the balances can be
+  larger. See [the note on extended precision](porous_flow.md#numerics).
 
 **Early-time overshoot.** Taylor–Hood is inf-sup stable, but it is not monotone. Next to a drained face, the
 boundary layer `sqrt(c dt)` can be thinner than one cell. A very small first step then overshoots the undrained
@@ -96,12 +98,18 @@ any solver code, against [`refsol.poroelasticity`](../galerkin-refsol/poroelasti
 | B3 | undrained inf-sup, S = 0, n = 8, 16, 32 | p L2 at n = 32 ≤ 1e-3; p order ≥ 1.9; u order ≥ 2.8 | 4.6e-4; 2.16; 3.09 |
 | B4 | undrained Terzaghi, one step of 1e-8 T_c | `|p − sigma0| / sigma0` away from the face ≤ 0.1 | 0.043 |
 | B5 | fixed skeleton vs `solve_transient_darcy`; `alpha = 0` vs `solve_elasticity(element_order=2)` | ≤ 1e-12 | met; 1.5e-14 |
-| B6 | fluid and force balances, every step, on T, M, the manufactured runs and SK | ≤ 1e-10 | ≈ 1e-13 |
+| B6 | fluid and force balances, every step, on T, M, the manufactured runs and SK | ≤ 1e-10 of the step's own absolute sum (registered) | under the registered normalization T3's drained steps read 1.0 (every term at rounding): **registered, not met** for those steps, met everywhere else; with the run-wide normalization of `fluid_balance_residual`, chosen after this result (post hoc), all within the bound |
 | SH | every corner shared, BE and BDF2 | tag sums ≤ 1e-12 | met |
 | SK | stored [scikit-fem](../../stored-reference-values.md) values, two regions, anisotropic, gravity, BE 3 steps and BDF2 4 steps | ≤ 1e-9 of the span | u 2.0e-14, p 1.9e-14 |
 | G1, G2 | determinism (in process and in a fresh process); named refusals | identical; named errors | met |
 
-Fault injections (each in a scratch copy, each failing its gate): coupling dropped (T1 × 2155), the `alpha p` sign
-flipped (T1 and M1 refuse the step as singular), equal-order P1/P1 (B3 × 18, B4 × 25), the BDF2 3/2 → 1.45
-(B2 order −1.2), the tensor not rotated (D2 order −0.02), gravity dropped (D3 × 1e12), storage dropped (D4 × 1.5e5,
-T1 × 349), the Mandel face impermeable (M1 × 683).
+Fault injections, each in a scratch copy, each required to fail its gate by a registered factor:
+
+- I1 coupling dropped: T1 × 2155.
+- I2 the `alpha p` sign flipped, required to fail T1 or M1 by ≥ 10×: **registered, not met** (no factor measurable; caught by refusal: both T1 and M1 refuse the first step as singular).
+- I3 equal-order P1/P1: B3 × 18, B4 × 25.
+- I4 the BDF2 3/2 → 1.45: B2 order −1.2.
+- I5 the tensor not rotated: D2 order −0.02.
+- I6 gravity dropped: D3 × 1e12.
+- I7 storage dropped: D4 × 1.5e5, T1 × 349.
+- I8 the Mandel face impermeable: M1 × 683.

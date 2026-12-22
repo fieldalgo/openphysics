@@ -326,7 +326,7 @@ def solve_poroelasticity(mesh, *, youngs_modulus, poisson_ratio, biot_coefficien
                               - dt * (src + flux + gravity_rhs)])
         fixed = dict(mech.rows.values(times[step]))
         fixed.update({offset + row: value for row, value in flow.rows.values(times[step]).items()})
-        x, residual = pc.constrained_solve(A, rhs, fixed, cache, (round(dt, 15), a0), "solve_poroelasticity",
+        x, residual = pc.constrained_solve(A, rhs, fixed, cache, pc.step_key(dt, a0), "solve_poroelasticity",
                                            apply=lambda v, a0=a0, dt=dt: _apply(wide_blocks, H, v, nu_dof, a0, dt))
         states.append(x)
         mech_res = residual[:nu_dof]
