@@ -17,7 +17,8 @@ def _entities(text):
     """(head, [entity statements of DATA], tail)"""
     a = text.index("DATA;") + 5
     b = text.rindex("ENDSEC;")
-    parts = re.findall(r"\s*#\d+\s*=(?:'(?:[^']|'')*'|[^;'])*;", text[a:b])
+    # a doubled quote in a string reads as two strings side by side: the same statements, and only one way to match
+    parts = re.findall(r"\s*#\d+\s*=(?:'[^']*'|[^;'])*;", text[a:b])
     return text[:a], parts, text[b:]
 
 
