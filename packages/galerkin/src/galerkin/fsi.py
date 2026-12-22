@@ -1082,6 +1082,7 @@ class _Coupling:
             W_cur = [out_hist[i] - out_hist[i - 1] for i in range(len(out_hist) - 1, 0, -1)]
             V_cols = V_cur + [c for block in self.old_V for c in block]
             W_cols = W_cur + [c for block in self.old_W for c in block]
+            del V_cols[len(r):], W_cols[len(r):]                      # at most as many columns as unknowns, newest kept
             while V_cols:
                 Q, Rm = np.linalg.qr(np.stack(V_cols, axis=1))
                 diag = np.abs(np.diag(Rm))
