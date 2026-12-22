@@ -238,6 +238,23 @@ def test_k6_backflow_through_a_boundary_without_a_temperature_is_warned():
     assert any("'outer'" in d.message for d in result.warnings)
 
 
+def test_a_coarse_3d_mesh_warns_that_the_energy_balance_is_off_and_the_2d_example_does_not():
+    # the 1e-2 limit was fixed before this check; the 3D example at 1.6 mm (two elements across its 2 mm duct)
+    # balances to 0.232 in K5's ladder
+    from simcase.conjugate_heat2d import ENERGY_BALANCE_LIMIT
+    coarse = run(with_(BLOCK, lambda d: d["mesh"].update(element_size="1.6 mm")))
+    s = coarse.summary()
+    print(f"3D example at 1.6 mm: relative energy balance {s['energy_balance']['relative_energy_balance']:.3g}")
+    assert "W-ENERGY-BALANCE" in s["warnings"]
+    found = next(d for d in coarse.warnings if d.code == "W-ENERGY-BALANCE")
+    assert found.path == "mesh.element_size" and "finer mesh" in found.message
+    assert f"{s['energy_balance']['relative_energy_balance']:.3g}" in found.message
+    chip = run(CHIP).summary()
+    print(f"2D example: relative energy balance {chip['energy_balance']['relative_energy_balance']:.3g}")
+    assert chip["energy_balance"]["relative_energy_balance"] <= ENERGY_BALANCE_LIMIT
+    assert "W-ENERGY-BALANCE" not in chip["warnings"]
+
+
 # ---------------------------------------------------------------------------------------------- K7 fault injections
 
 def test_k7a_the_fluid_heat_capacity_in_a_solid_has_no_effect(monkeypatch):
