@@ -21,7 +21,8 @@
 //!   with a warning that names their DE number; the face counts are checked against that.
 //!
 //! A body the translation sewed from trimmed surfaces has no DE of its own: it keeps the
-//! translation's entity numbers, and `--iges-list` says so (`"names": "translation"`).
+//! translation's entity numbers, and `--iges-list` says so (`"naming": "translation"`). `names` keeps the
+//! meaning it has in `--step-list`: the solid's product names.
 use crate::document::Error;
 use crate::step;
 use serde_json::{Value, json};
@@ -353,8 +354,9 @@ fn solid_faces(entities: &HashMap<u64, String>, item: u64) -> Vec<u64> {
 }
 
 /// `--iges-list`: input `{"protocol": 8, "text"}`; the reply of `--step-list` for the file's
-/// translation, with `"format": "iges"`, each solid's `item` its 186 DE number and `"names":
-/// "de"`, or its translation's item and `"names": "translation"` for a body sewn from surfaces.
+/// translation, with `"format": "iges"`, each solid's `item` its 186 DE number and `"naming":
+/// "de"`, or its translation's item and `"naming": "translation"` for a body sewn from surfaces.
+/// `names` stays the product names of `--step-list` (version 7 section 4).
 pub fn list(raw: &[u8]) -> Result<Value, Error> {
     let input: Value = serde_json::from_slice(raw).map_err(|e| Error::new("CAD_SCHEMA", "", format!("Invalid IGES list request: {e}")))?;
     let object = input.as_object().ok_or_else(|| Error::new("CAD_SCHEMA", "", "An IGES list request is an object"))?;
@@ -383,9 +385,9 @@ pub fn list(raw: &[u8]) -> Result<Value, Error> {
             match prepared.solids.get(&item) {
                 Some((de, _)) => {
                     s["item"] = json!(de);
-                    s["names"] = json!("de");
+                    s["naming"] = json!("de");
                 }
-                None => s["names"] = json!("translation"),
+                None => s["naming"] = json!("translation"),
             }
         }
     }
@@ -393,7 +395,7 @@ pub fn list(raw: &[u8]) -> Result<Value, Error> {
 }
 
 /// The solid `item` at `occurrence` of IGES `text`: `step::import` of the translation, with its
-/// faces named by their 510 DE numbers when `item` is a 186 DE (`--iges-list`'s `"names": "de"`),
+/// faces named by their 510 DE numbers when `item` is a 186 DE (`--iges-list`'s `"naming": "de"`),
 /// else by the translation's face numbers.
 pub fn import(text: &str, item: u64, occurrence: &[usize]) -> Result<step::Imported, Error> {
     let prepared = prepare(text)?;
