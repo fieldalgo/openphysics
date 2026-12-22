@@ -373,6 +373,22 @@ def _neo_hookean_3d():
                                       traction={"x1": (1e3, 0., 0.)}, load_steps=1)
 
 
+def _non_newtonian_flow():
+    from galerkin.mesh import rectangle_mesh
+    from galerkin.non_newtonian import Carreau, solve_non_newtonian_flow
+    mesh = rectangle_mesh(1.0, 1.0, 2, 2)
+    law = Carreau(zero_shear_viscosity=1.0, infinite_shear_viscosity=0.0, time_constant=1.0, flow_behavior_index=0.5)
+    return solve_non_newtonian_flow, dict(mesh=mesh, viscosity_model=law, mass_density=0.0,
+                                          traction={"right": (1.0, 0.0)}, body_force_density=(0.0, 0.0))
+
+
+def _law(name, **kwargs):
+    def case():
+        import galerkin.non_newtonian as nn
+        return getattr(nn, name), kwargs
+    return case
+
+
 def _hyperelastic_3d():
     from galerkin.hyperelasticity3d import MooneyRivlin, solve_hyperelastic_3d
     from galerkin.mesh3d import box_mesh
@@ -1925,6 +1941,28 @@ STRING_CASES = {"galerkin.thermal:solve_steady_heat": _steady_heat,
                 # compressible Mooney-Rivlin and Ogden models (2026-12-19)
                 "galerkin.hyperelasticity3d:solve_hyperelastic_3d": _hyperelastic_3d,
                 "galerkin.hyperelasticity3d:MooneyRivlin": _mooney_rivlin,
+                # 2D non-Newtonian flow (2026-12-22): the solve, the laws and the Arrhenius shift
+                "galerkin.non_newtonian:solve_non_newtonian_flow": _non_newtonian_flow,
+                "galerkin.non_newtonian:Newtonian": _law("Newtonian", dynamic_viscosity=1.0),
+                "galerkin.non_newtonian:PowerLaw": _law(
+                    "PowerLaw", reference_dynamic_viscosity=1.0, reference_shear_rate=1.0, flow_behavior_index=0.5,
+                    minimum_dynamic_viscosity=0.01, maximum_dynamic_viscosity=100.0),
+                "galerkin.non_newtonian:Carreau": _law(
+                    "Carreau", zero_shear_viscosity=1.0, infinite_shear_viscosity=0.0, time_constant=1.0,
+                    flow_behavior_index=0.5),
+                "galerkin.non_newtonian:CarreauYasuda": _law(
+                    "CarreauYasuda", zero_shear_viscosity=1.0, infinite_shear_viscosity=0.0, time_constant=1.0,
+                    flow_behavior_index=0.5, transition_exponent=2.0),
+                "galerkin.non_newtonian:Cross": _law(
+                    "Cross", zero_shear_viscosity=1.0, infinite_shear_viscosity=0.0, time_constant=1.0, rate_exponent=1.0),
+                "galerkin.non_newtonian:Bingham": _law(
+                    "Bingham", plastic_viscosity=1.0, yield_stress=1.0, regularization_time=10.0),
+                "galerkin.non_newtonian:HerschelBulkley": _law(
+                    "HerschelBulkley", reference_dynamic_viscosity=1.0, reference_shear_rate=1.0, flow_behavior_index=0.5,
+                    minimum_dynamic_viscosity=0.01, maximum_dynamic_viscosity=100.0, yield_stress=1.0,
+                    regularization_time=10.0),
+                "galerkin.non_newtonian:ArrheniusShift": _law(
+                    "ArrheniusShift", activation_temperature=1000.0, reference_temperature=300.0),
                 "galerkin.plasticity3d:solve_j2_plasticity_3d": _j2_plasticity_3d,
                 # finite-strain J2 plasticity (2026-12-22)
                 "galerkin.finite_strain_plasticity3d:solve_finite_strain_j2_plasticity_3d": _finite_strain_j2_plasticity_3d,

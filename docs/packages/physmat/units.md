@@ -443,6 +443,12 @@ Selected menus:
 | `spectral_displacement` (Sd; > 0) | m | `um mm m in` |
 | `propagation_loss` | dB/m | `dB/m dB/cm dB/mm` |
 | `relative_humidity` | 1 | a bare number, `%` |
+| `shear_rate` (γ = sqrt(2 ε:ε) of a flow; + `reference_` for the power laws of [non-Newtonian flow](../galerkin/non_newtonian.md)) | 1/s | `1/s` |
+| `equivalent_stress` (μγ, the viscous stress magnitude of a generalized Newtonian fluid; output) | Pa | `Pa kPa MPa` |
+| `zero_shear_viscosity`, `infinite_shear_viscosity`, `plastic_viscosity` (μ₀, μ∞ ≥ 0 of Carreau, Carreau–Yasuda and Cross; μ_p of Bingham) and the `reference_`, `minimum_`, `maximum_` roles of `dynamic_viscosity` | Pa s | `Pa s` |
+| `flow_behavior_index`, `transition_exponent`, `rate_exponent` (n, a, m of the viscosity laws; > 0) | 1 | `1` |
+| `time_constant`, `regularization_time` (λ of Carreau and Cross; Papanastasiou m_r; > 0) | s | `us ms s` |
+| `activation_temperature` (E/R of an Arrhenius shift; ≥ 0) | K | `K` |
 
 The Garofalo creep constants (`creep_coefficient`, `creep_stress_scale`, `creep_stress_exponent`,
 `activation_energy`) are registered material data. No public solver consumes them yet: the creep
