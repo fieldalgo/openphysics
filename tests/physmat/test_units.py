@@ -920,10 +920,12 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # step): 83 and 24 until then.
     # E-BIAS-LENGTHS, E-CONTACT-MATERIAL, E-CONTACT-SPAN, E-HETEROJUNCTION, E-SHAPE, E-SOLVE-STOPPED, E-STATISTICS,
     # E-UNREAD, E-VALUE and W-DEGENERATE of semiconductor.steady2d: 84, 41 and 25 until then.
-    assert len(codes) == 94
-    assert sum(1 for c in codes.values() if c["severity"] == "error") == 50
-    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 26
-    assert sum(1 for c in codes.values() if c["severity"] == "info") == 18
+    # I-EXPLICIT-COST, W-EXPLICIT-COST, E-EXPLICIT-COST, W-EXPLICIT-ENERGY-BALANCE and W-PENETRATION of
+    # mechanics.explicit_dynamics3d: 94, 50, 26 and 18 until then.
+    assert len(codes) == 99
+    assert sum(1 for c in codes.values() if c["severity"] == "error") == 51
+    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 29
+    assert sum(1 for c in codes.values() if c["severity"] == "info") == 19
     for code, c in codes.items():
         assert code.startswith({"error": "E-", "warning": "W-", "info": "I-"}[c["severity"]])
         assert c["en"] and c["ko"]
@@ -1409,6 +1411,8 @@ TRANSIENT_FLOW_OUTPUT_ONLY = {"wall_force": "N", "wall_force_per_depth": "N/m"}
 #: surfaces (results) and the penalty factor (api)
 EXPLICIT_CONTACT_MENUS = {"contact_energy": ("mJ", "J", "kJ"), "frictional_dissipated_energy": ("mJ", "J", "kJ"),
                           "rigid_surface_work": ("mJ", "J", "kJ"), "contact_penalty_factor": ("1",)}
+#: simcase's mechanics.explicit_dynamics3d documents: the element-step limit of a run (document)
+EXPLICIT_DOCUMENT_MENUS = {"maximum_element_steps": ("1",)}
 #: galerkin.piezoelectric3d's harmonic loss: the mechanical loss factor (material and api)
 PIEZO_LOSS_MENUS = {"mechanical_loss_factor": ("1",)}
 #: galerkin.topology_optimization3d: the compliance of a solid and its design derivative (output only)
@@ -1601,7 +1605,7 @@ def test_r11_every_menu_equals_the_design_table():
               POROELASTICITY_OUTPUT_ONLY, FRAME_MENUS, FRAME_OUTPUT_ONLY, NON_NEWTONIAN_MENUS, REACTING_SPECIES_MENUS,
               EXPLICIT_DYNAMICS_MENUS, EXPLICIT_DYNAMICS_OUTPUT_ONLY, TRANSIENT_FLOW_OUTPUT_ONLY, SEMICONDUCTOR_MENUS,
               FRAME_DOCUMENT_MENUS, FINITE_PLASTICITY_DOCUMENT_MENUS, FRAME_SPRING_MENUS, EXPLICIT_CONTACT_MENUS,
-              TRANSIENT_EDDY3D_MENUS, TRANSIENT_EDDY3D_OUTPUT_ONLY)
+              TRANSIENT_EDDY3D_MENUS, TRANSIENT_EDDY3D_OUTPUT_ONLY, EXPLICIT_DOCUMENT_MENUS)
     assert set().union(*tables) == set(BASES) and sum(len(t) for t in tables) == len(BASES)
     for base, menu in {**DESIGN_MENUS, **PHASE2_MENUS, **PHASE3_MENUS, **PHASE3_L3_MENUS,
                        **PHASE3_L3_RADIUS_MENUS, **GROUP_INDEX_MENUS, **PML_SEARCH_MENUS, **MAGNETOSTATICS_MENUS,
@@ -1621,7 +1625,8 @@ def test_r11_every_menu_equals_the_design_table():
                        **FRAME_MENUS, **NON_NEWTONIAN_MENUS, **REACTING_SPECIES_MENUS,
                        **EXPLICIT_DYNAMICS_MENUS, **SEMICONDUCTOR_MENUS,
                        **FRAME_DOCUMENT_MENUS, **FINITE_PLASTICITY_DOCUMENT_MENUS,
-                       **FRAME_SPRING_MENUS, **EXPLICIT_CONTACT_MENUS, **TRANSIENT_EDDY3D_MENUS}.items():
+                       **FRAME_SPRING_MENUS, **EXPLICIT_CONTACT_MENUS, **TRANSIENT_EDDY3D_MENUS,
+                       **EXPLICIT_DOCUMENT_MENUS}.items():
         want = menu + ((CANONICAL_ADDED[base],) if base in CANONICAL_ADDED else ())
         assert units.menu(base) == want, (base, units.menu(base), want)
     for base, unit in CANONICAL_ADDED.items():
@@ -2178,7 +2183,9 @@ def test_p2_names_are_legal_with_their_unit_and_places():
     assert units.quantity("backward_euler_step_count").places == ("document",)
     assert "result" in units.quantity("maximum_magnetic_flux_density").places
     assert units.quantity("source_work").places == units.quantity("relative_energy_balance").places == ("result",)
-    assert len(units._ENTRIES) == 594 and len(names) == 777
+    # simcase's mechanics.explicit_dynamics3d documents add maximum_element_steps (document;
+    # EXPLICIT_DOCUMENT_MENUS): 594 and 777 until then.
+    assert len(units._ENTRIES) == 595 and len(names) == 778
 
 
 P3_L2_NAMES = {  # name: (canonical unit, places) for every name L2 commit 5 of the galerkin step makes legal
