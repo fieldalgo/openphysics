@@ -636,8 +636,9 @@ class TransientEddy3DRunResult:
                "magnetic_energy_at_end": vo(float(self.magnetic_energy[-1]), "magnetic_energy"),
                "save_fields": doc.si["results"]["save_fields"]}
         work = float(self.solved.source_work[-1])
-        balance = None if work == 0 else float(
-            (work - self.magnetic_energy[-1] - np.trapezoid(self.joule_power, self.time)) / work)
+        scale = float(np.max(np.abs(self.solved.source_work)))        # the largest |work| of the run
+        balance = None if scale == 0 else float(
+            (work - self.magnetic_energy[-1] - np.trapezoid(self.joule_power, self.time)) / scale)
         out["source_work_at_end"] = vo(work, "source_work")
         out["relative_energy_balance"] = vo(balance, "relative_energy_balance")
         if self.inputs.backward_euler_steps != 1:
