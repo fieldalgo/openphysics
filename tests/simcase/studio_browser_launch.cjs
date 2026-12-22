@@ -7,10 +7,28 @@ const test=require('node:test');const assert=require('node:assert/strict');
 const path=require('node:path');const {spawn}=require('node:child_process');const net=require('node:net');const {pathToFileURL}=require('node:url');
 const HELPER=pathToFileURL(path.join(__dirname,'..','..','tools','studio_browser','browser_launch.mjs')).href;
 // A fake browser: "exit" writes to stderr and exits 3; "answer-on-2" serves /json/list with one
-// page only on attempt 2 and exits 3 on attempt 1; "silent" runs and never answers.
+// page only on attempt 2 and exits 3 on attempt 1; "silent" runs and never answers; "mute-on-1" lists
+// its page on both attempts, but on attempt 1 the page leaves Page.enable without an answer, and
+// "mute" does so on both. The page's WebSocket is a minimal server: short text frames only.
 const FAKE=`const [mode,port,attempt]=process.argv.slice(1);
+function browser(mute){
+ const s=require('node:http').createServer((q,r)=>{r.setHeader('content-type','application/json');r.end(JSON.stringify([{type:'page',webSocketDebuggerUrl:'ws://127.0.0.1:'+port+'/devtools/page/1'}]));});
+ s.on('upgrade',(q,c)=>{
+  const key=require('node:crypto').createHash('sha1').update(q.headers['sec-websocket-key']+'258EAFA5-E914-47DA-95CA-C5AB0DC85B11').digest('base64');
+  c.write(['HTTP/1.1 101 Switching Protocols','Upgrade: websocket','Connection: Upgrade','Sec-WebSocket-Accept: '+key,'',''].join('\\r\\n'));
+  let b=Buffer.alloc(0);c.on('error',()=>{});
+  c.on('data',x=>{b=Buffer.concat([b,x]);
+   while(b.length>=6){const n=b[1]&127;if(b.length<6+n)return;const f=b.subarray(0,6+n);b=b.subarray(6+n);
+    if((f[0]&15)!==1){c.end();return;}
+    const m=JSON.parse(Buffer.from(f.subarray(6).map((v,i)=>v^f[2+i%4])));
+    if(mute&&m.method==='Page.enable')continue;
+    const o=Buffer.from(JSON.stringify({id:m.id,result:{}}));c.write(Buffer.concat([Buffer.from([129,o.length]),o]));}});
+ });
+ s.listen(+port,'127.0.0.1');
+}
 if(mode==='silent'){setInterval(()=>{},1000);}
-else if(mode==='answer-on-2'&&attempt==='2'){require('node:http').createServer((q,r)=>{r.setHeader('content-type','application/json');r.end(JSON.stringify([{type:'page',webSocketDebuggerUrl:'ws://127.0.0.1:'+port+'/devtools/page/1'}]));}).listen(+port,'127.0.0.1');}
+else if(mode==='answer-on-2'&&attempt==='2')browser(false);
+else if(mode==='mute'||mode==='mute-on-1')browser(mode==='mute'||attempt==='1');
 else{process.stderr.write('fake browser failed to start on '+port+'\\n');process.exit(3);}`;
 const freePort=()=>new Promise(r=>{const s=net.createServer();s.listen(0,'127.0.0.1',()=>{const p=s.address().port;s.close(()=>r(p));});});
 function harness(mode){
@@ -50,6 +68,21 @@ test('a browser that never answers is stopped before the relaunch, and its signa
   for(const a of report.browserLaunch){assert.equal(a.ok,false);assert.ok(a.signal==='SIGTERM'||a.exit!==null,JSON.stringify(a));assert.ok(a.ms>=1500);}
   assert.ok(owned.every(c=>c.exitCode!==null||c.signalCode!==null),'each attempt was stopped');
  }finally{for(const c of owned)c.kill();}
+});
+test('a page that is listed but does not answer its first commands counts as a failed launch',async()=>{
+ const {launchBrowser}=await import(HELPER);
+ const once=harness('mute-on-1'),report={};
+ try{
+  const got=await launchBrowser({...once.options,report});
+  assert.equal(got.attempt,2);
+  assert.deepEqual(report.browserLaunch.map(a=>[a.attempt,a.ok,a.listed]),[[1,false,true],[2,true,undefined]]);
+  assert.ok(once.owned[0].exitCode!==null||once.owned[0].signalCode!==null,'the mute browser was stopped');
+ }finally{for(const c of once.owned)c.kill();}
+ const both=harness('mute'),failed={};
+ try{
+  await assert.rejects(launchBrowser({...both.options,report:failed}),/Browser DevTools endpoint unavailable after 2 launches/);
+  assert.deepEqual(failed.browserLaunch.map(a=>[a.ok,a.listed]),[[false,true],[false,true]]);
+ }finally{for(const c of both.owned)c.kill();}
 });
 // endScript: a browser script ends even when a process it started ignores SIGTERM, or a process it
 // did not start itself (a browser's helper) keeps its stdout pipe open. On 2026-11-24 the project

@@ -90,7 +90,8 @@ Optional tools and data:
   installed browser. If none is found, the check fails; it is never skipped. The workspace,
   multiphysics, multiphysics session and project scripts start it through
   `tools/studio_browser/browser_launch.mjs`: they wait up to 60 s for its DevTools endpoint to list
-  a page and, when it does not, stop it and start it once more on a new port with a new profile
+  a page, then up to 60 s for that blank page to answer its first commands, and when either does not
+  happen, stop it and start it once more on a new port with a new profile
   directory. Every failed attempt is recorded in `report.json` (`browserLaunch`: the command line,
   the exit code or signal and the last 4000 characters of stderr), and a second failure fails the
   check. Only the launch is retried, never a Studio stage; `tests/simcase/studio_browser_launch.cjs`
