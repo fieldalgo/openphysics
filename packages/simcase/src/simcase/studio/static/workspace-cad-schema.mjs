@@ -5,7 +5,7 @@
 // conditions.
 // tools/studio_cad/document.rs applies the same checks with the same codes and pointers.
 import {textDigest} from './workspace-cad-sha256.mjs';
-export const CAD_DOCUMENT_VERSION=15;
+export const CAD_DOCUMENT_VERSION=16;
 /** Exact millimetres per document unit. */
 export const CAD_UNITS=Object.freeze({mm:1,cm:10,m:1000,in:25.4});
 /** Right-handed built-in planes: sketch x, sketch y and normal in model coordinates. */
@@ -89,6 +89,13 @@ const RULES5={...RULES4,coincident:['id','kind','points'],point_on:['id','kind',
 const OPS7={...OPS5,import:['op','id','file','body','item','occurrence'],
  fillet:['op','id','body','radius','edges'],chamfer:['op','id','body','distance','edges'],
  offset_faces:['op','id','body','distance','faces'],delete_faces:['op','id','body','faces']};
+/**
+ * The display keys an import may carry from version 16 on, in the writers' order after the version 7 keys
+ * (version 16 section 4.1): `name` and `appearance`. Display only: no mesh key or record reads them.
+ */
+export const CAD_IMPORT_DISPLAY_KEYS=Object.freeze(['name','appearance']);
+/** The keys of an import's appearance (version 16 section 4.1). */
+export const CAD_APPEARANCE_KEYS=Object.freeze(['color']);
 /** The keys of a pattern by kind (version 8 section 4). */
 export const CAD_PATTERN_KEYS=Object.freeze({
  linear:Object.freeze(['op','id','body','features','kind','direction','spacing','count']),
@@ -103,7 +110,7 @@ const OPS9={...OPS8,sweep:['op','id','sketch','body','operation','path'],loft:['
 /** The keys of a sweep's path: a path sketch or a helix (version 9 section 4). */
 export const CAD_SWEEP_PATH_KEYS=Object.freeze({sketch:Object.freeze(['sketch']),helix:Object.freeze(['axis','pitch','turns','hand'])});
 const GRAMMARS={3:{ops:OPS3,rules:RULES4},4:{ops:OPS4,rules:RULES4},5:{ops:OPS5,rules:RULES5},6:{ops:OPS5,rules:RULES5},
- 7:{ops:OPS7,rules:RULES5},8:{ops:OPS8,rules:RULES5},9:{ops:OPS9,rules:RULES5},10:{ops:OPS9,rules:RULES5},11:{ops:OPS9,rules:RULES5},12:{ops:OPS9,rules:RULES5},13:{ops:OPS9,rules:RULES5},14:{ops:OPS9,rules:RULES5},15:{ops:OPS9,rules:RULES5}};
+ 7:{ops:OPS7,rules:RULES5},8:{ops:OPS8,rules:RULES5},9:{ops:OPS9,rules:RULES5},10:{ops:OPS9,rules:RULES5},11:{ops:OPS9,rules:RULES5},12:{ops:OPS9,rules:RULES5},13:{ops:OPS9,rules:RULES5},14:{ops:OPS9,rules:RULES5},15:{ops:OPS9,rules:RULES5},16:{ops:OPS9,rules:RULES5}};
 /** The features a pattern can repeat (version 8 section 4). */
 const PATTERNABLE=['extrude','revolve','hole'];
 /** The feature applications that the patterns of one document may make together (version 8 section 4). */
@@ -237,6 +244,16 @@ function direction(value,path){
  if(typeof value.flip!=='boolean')fail('CAD_SCHEMA',path+'/flip');
 }
 function pair(value,path){list(value,path,2);if(value.length!==2)fail('CAD_SCHEMA',path);value.forEach((x,k)=>text(x,`${path}/${k}`));}
+/**
+ * An import's appearance at path q (version 16 section 4.1): exactly {color}, CAD_SCHEMA at q (or at the
+ * unknown or missing key); `color` an array of 3 finite numbers, CAD_SCHEMA at q/color (or at q/color/i);
+ * then each component in [0, 1], CAD_RANGE at q/color/i.
+ */
+function appearance(a,q){
+ shape(a,q,CAD_APPEARANCE_KEYS);
+ vector(a.color,q+'/color',3);
+ a.color.forEach((x,i)=>{if(!(x>=0&&x<=1))fail('CAD_RANGE',`${q}/color/${i}`,'A colour component is a number from 0 to 1.');});
+}
 function construction(curve,q){if(Object.hasOwn(curve,'construction')&&typeof curve.construction!=='boolean')fail('CAD_SCHEMA',q+'/construction');}
 
 /** Keys and types of the commands of one grammar; pointers into the file as written. */
@@ -246,7 +263,7 @@ function checkCommands(commands,grammar){
   const path='/commands/'+i;
   if(!isObject(c)||!Object.hasOwn(ops,c.op))fail('CAD_SCHEMA',path+'/op',`Unknown CAD command ${JSON.stringify(c?.op)}.`);
   if(c.op==='pattern'&&!Object.hasOwn(CAD_PATTERN_KEYS,c.kind))fail('CAD_SCHEMA',path+'/kind',`Unknown CAD pattern kind ${JSON.stringify(c.kind)}.`);
-  shape(c,path,c.op==='pattern'?CAD_PATTERN_KEYS[c.kind]:ops[c.op]);
+  shape(c,path,c.op==='pattern'?CAD_PATTERN_KEYS[c.kind]:ops[c.op],c.op==='import'&&grammar>=16?CAD_IMPORT_DISPLAY_KEYS:[]);
   // a pattern's axis is an object (version 8 section 3); every other of these keys is text
   for(const key of ['id','plane','sketch','body','line','target','axis','neutral'])
    if(Object.hasOwn(c,key)&&!(c.op==='pattern'&&key==='axis'))text(c[key],pointer(path,key));
@@ -286,6 +303,9 @@ function checkCommands(commands,grammar){
    text(c.file,path+'/file');
    if(!Number.isSafeInteger(c.item)||c.item<1)fail('CAD_SCHEMA',path+'/item','A STEP item is a positive entity number.');
    list(c.occurrence,path+'/occurrence',64).forEach((x,k)=>{if(!Number.isSafeInteger(x)||x<0)fail('CAD_SCHEMA',`${path}/occurrence/${k}`);});
+   // version 16 section 4.1: the display name and appearance (the keys are unknown before grammar 16)
+   if(Object.hasOwn(c,'name')&&!materialName(c.name))fail('CAD_SCHEMA',path+'/name','An import name is 1 to 80 characters, not only spaces.');
+   if(Object.hasOwn(c,'appearance'))appearance(c.appearance,path+'/appearance');
   }
   if(c.op==='fillet'||c.op==='chamfer'){
    number(c.op==='fillet'?c.radius:c.distance,path+(c.op==='fillet'?'/radius':'/distance'));
@@ -523,10 +543,19 @@ function upgradeV14(doc){
  return {...structuredClone(doc),version:15};
 }
 
-/** A document of version 1-14 as a version 15 copy: checked against its own grammar, then upgraded. */
+/**
+ * Version 15 to version 16 (version 16 section 11): `version` becomes 16; a part document or an assembly
+ * keeps its kind. Nothing else changes.
+ */
+function upgradeV15(doc){
+ return {...structuredClone(doc),version:16};
+}
+
+/** A document of version 1-15 as a version 16 copy: checked against its own grammar, then upgraded. */
 export function upgradeCadDocument(doc){
- if(doc?.version===14)return upgradeV14(validateCadDocument(doc,14));
- return upgradeV14(doc?.version===13?upgradeV13(validateCadDocument(doc,13)):upgradeV13(upgradeToV13(doc)));
+ if(doc?.version===15)return upgradeV15(validateCadDocument(doc,15));
+ if(doc?.version===14)return upgradeV15(upgradeV14(validateCadDocument(doc,14)));
+ return upgradeV15(upgradeV14(doc?.version===13?upgradeV13(validateCadDocument(doc,13)):upgradeV13(upgradeToV13(doc))));
 }
 /** A document of version 1-12 as a version 13 copy. */
 function upgradeToV13(doc){
@@ -1459,7 +1488,7 @@ export function readCadDocument(doc){
  if(!isObject(doc)||doc.format!=='openphysics-cad')fail('CAD_SCHEMA','/format');
  if(Number.isInteger(doc.version)&&doc.version>CAD_DOCUMENT_VERSION)fail('CAD_VERSION_NEWER','/version',
   `This CAD document is version ${doc.version}, newer than this Studio reads (version ${CAD_DOCUMENT_VERSION}). Open it in a newer Studio.`);
- if([1,2,3,4,5,6,7,8,9,10,11,12,13,14].includes(doc.version))return validateCadDocument(upgradeCadDocument(doc));
+ if([1,2,3,4,5,6,7,8,9,10,11,12,13,14,15].includes(doc.version))return validateCadDocument(upgradeCadDocument(doc));
  if(doc.version!==CAD_DOCUMENT_VERSION)fail('CAD_VERSION','/version');
  return validateCadDocument(structuredClone(doc));
 }

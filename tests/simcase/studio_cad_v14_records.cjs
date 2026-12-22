@@ -15,9 +15,9 @@ test.before(async()=>{
 });
 const load=(name,key)=>structuredClone(JSON.parse(fs.readFileSync(path.join(__dirname,name),'utf8')).records[key]);
 const table=x=>({kelvin:[1,5000],values:[x,x]});
-/** A record of `name` with its document brought to the current version (15; a record with one mesh is the
- * version 14 record apart from its document's version, version 15 section 10). */
-function current(name,key){const r=load(name,key);r.document=S.upgradeCadDocument(r.document);assert.equal(r.document.version,15);return r;}
+/** A record of `name` with its document brought to the current version (16; a record with one mesh is the
+ * version 14 record apart from its document's version, version 15 section 10 and version 16 section 11). */
+function current(name,key){const r=load(name,key);r.document=S.upgradeCadDocument(r.document);assert.equal(r.document.version,16);return r;}
 /** Insert `key` after `after` in `o`, keeping the key order. */
 const insertAfter=(o,after,key,value)=>Object.fromEntries(Object.entries(o).flatMap(e=>e[0]===after?[e,[key,value]]:[e]));
 

@@ -21091,14 +21091,14 @@
     {
      "op": "upgrade",
      "expect": {
-      "version": 15,
+      "version": 16,
       "files": [],
       "same_measures": true,
       "same_mesh_key_h_mm": 2
      }
     }
    ],
-   "expect_text": "The stage 4 plate with a hole saved as version 6 (here version 5, upgraded through 6): read as version 15 through versions 7, 8, 9, 10, 11, 12, 13 and 14: files [] inserted after next_id, studies [] after conditions, the version 15, nothing else changed; on the same worker it replays with the same measures and the same mesh key at h = 2 mm as the original read without upgrading (the lattice changes keys against version 6 builds, which this case does not compare).",
+   "expect_text": "The stage 4 plate with a hole saved as version 6 (here version 5, upgraded through 6): read as version 16 through versions 7, 8, 9, 10, 11, 12, 13, 14 and 15: files [] inserted after next_id, studies [] after conditions, the version 16, nothing else changed; on the same worker it replays with the same measures and the same mesh key at h = 2 mm as the original read without upgrading (the lattice changes keys against version 6 builds, which this case does not compare).",
    "needs": [
     "upgrade"
    ]
@@ -21797,7 +21797,7 @@
       },
       {
        "quantity": "record_document",
-       "version": 15,
+       "version": 16,
        "files_text_sha256": [
         "517227dbea13930bd93144a9f554d29b44842b64a40ce78019a150c3dad356ee"
        ]
@@ -21809,7 +21809,7 @@
      ]
     }
    ],
-   "expect_text": "H1's run saves a cad-steady-heat-v4 record (cad-steady-heat-v3 before contract version 13) whose embedded current-version document (version 7 in stage 5a, 8 in 5b, 9 in 5c, 10 in 6a, 11 in 6b, 12 in 6c, 13 in 7a, 14 in 7b, 15 since 7d) holds the file's text (same SHA-256), and recomputing from the record alone gives the same values.",
+   "expect_text": "H1's run saves a cad-steady-heat-v4 record (cad-steady-heat-v3 before contract version 13) whose embedded current-version document (version 7 in stage 5a, 8 in 5b, 9 in 5c, 10 in 6a, 11 in 6b, 12 in 6c, 13 in 7a, 14 in 7b, 15 in 7d, 16 since 8) holds the file's text (same SHA-256), and recomputing from the record alone gives the same values.",
    "needs": [
     "step",
     "heat",
@@ -22117,13 +22117,13 @@
     {
      "op": "upgrade",
      "expect": {
-      "version": 15,
+      "version": 16,
       "same_measures": true,
       "same_mesh_key_h_mm": 1
      }
     }
    ],
-   "expect_text": "The stage 5a plate with one rounded edge (version 7, no face on a cone): read as version 15 (through versions 8, 9, 10, 11, 12, 13 and 14) with only the version changed and studies [] added; it replays with the same measures and the same mesh key at h = 1 mm (a model with a face on a cone would get a new key, version 8 section 9 and version 9 section 7; none is registered here).",
+   "expect_text": "The stage 5a plate with one rounded edge (version 7, no face on a cone): read as version 16 (through versions 8, 9, 10, 11, 12, 13, 14 and 15) with only the version changed and studies [] added; it replays with the same measures and the same mesh key at h = 1 mm (a model with a face on a cone would get a new key, version 8 section 9 and version 9 section 7; none is registered here).",
    "needs": [
     "upgrade"
    ]

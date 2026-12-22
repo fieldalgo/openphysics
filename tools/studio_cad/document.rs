@@ -13,7 +13,7 @@ use std::collections::{HashMap, HashSet};
 #[path = "assembly_constraints.rs"]
 pub mod constraints;
 
-pub const VERSION: u64 = 15;
+pub const VERSION: u64 = 16;
 const MAX_SAFE: u64 = (1 << 53) - 1;
 
 #[derive(Debug)]
@@ -431,6 +431,13 @@ pub struct Unresolved {
     #[allow(dead_code)]
     pub part: Option<String>,
 }
+/// An import's appearance (version 16 section 4.1): `{"color": [r, g, b]}`, each in [0, 1].
+#[derive(Deserialize, Clone)]
+#[serde(deny_unknown_fields)]
+#[allow(dead_code)]
+pub struct Appearance {
+    pub color: [f64; 3],
+}
 #[derive(Deserialize, Clone)]
 #[serde(tag = "op", rename_all = "snake_case", deny_unknown_fields)]
 #[allow(dead_code)]
@@ -486,6 +493,12 @@ pub enum Command {
         body: String,
         item: u64,
         occurrence: Vec<u64>,
+        /// Version 16 section 4.1: the solid's display name; display only, the replay ignores it.
+        #[serde(default)]
+        name: Option<String>,
+        /// Version 16 section 4.1: the solid's display colour; display only, the replay ignores it.
+        #[serde(default)]
+        appearance: Option<Appearance>,
     },
     /// Version 7 section 7: the edits of an existing body.
     Fillet {
@@ -832,10 +845,27 @@ fn pattern_keys(kind: &str) -> Option<&'static [&'static str]> {
         _ => return None,
     })
 }
+/// The display keys an import may carry from version 16 on, in the writers' order after the version 7
+/// keys (version 16 section 4.1). Display only: no mesh key or record reads them.
+const IMPORT_DISPLAY_KEYS: [&str; 2] = ["name", "appearance"];
+/// An import's appearance at `path` (version 16 section 4.1): exactly {color}, CAD_SCHEMA at the object
+/// (or at the unknown or missing key); `color` an array of 3 finite numbers, CAD_SCHEMA at `path`/color
+/// (or at `path`/color/i); then each component in [0, 1], CAD_RANGE at `path`/color/i.
+fn check_appearance(v: &Value, path: &str) -> Result<()> {
+    let map = object(v, path, &["color"], &[])?;
+    let color = vector(&map["color"], &format!("{path}/color"), 3)?;
+    for (i, x) in color.iter().enumerate() {
+        if !(*x >= 0. && *x <= 1.) {
+            return Err(range(format!("{path}/color/{i}"), "A colour component is a number from 0 to 1."));
+        }
+    }
+    Ok(())
+}
 fn op_keys(op: &str, grammar: u64) -> Option<&'static [&'static str]> {
     Some(match (op, grammar) {
         ("sweep", 9) => &["op", "id", "sketch", "body", "operation", "path"],
         ("loft", 9) => &["op", "id", "body", "operation", "sections"],
+        (_, 16) => return op_keys(op, 15),
         (_, 15) => return op_keys(op, 14),
         (_, 14) => return op_keys(op, 13),
         (_, 13) => return op_keys(op, 12),
@@ -923,6 +953,8 @@ fn direction(v: &Value, path: &str) -> Result<()> {
 /// shells, patterns and drafts.
 fn check_commands(v: &Value, grammar: u64) -> Result<()> {
     let ops = if grammar >= 7 { grammar.min(9) } else { grammar.min(5) };
+    // version 16 section 4.1: an import's display keys (unknown keys before grammar 16)
+    let display: &[&str] = if grammar >= 16 { &IMPORT_DISPLAY_KEYS } else { &[] };
     let grammar = grammar.min(5);
     for (i, c) in list(v, "/commands", 128)?.iter().enumerate() {
         let path = format!("/commands/{i}");
@@ -946,7 +978,7 @@ fn check_commands(v: &Value, grammar: u64) -> Result<()> {
         } else {
             keys
         };
-        let map = object(c, &path, keys, &[])?;
+        let map = object(c, &path, keys, if op == "import" { display } else { &[] })?;
         // a pattern's axis is an object (version 8 section 3); every other of these keys is text
         for k in ["id", "plane", "sketch", "body", "line", "target", "axis", "neutral"] {
             if let Some(x) = map.get(k).filter(|_| !(op == "pattern" && k == "axis")) {
@@ -1080,6 +1112,17 @@ fn check_commands(v: &Value, grammar: u64) -> Result<()> {
                     if safe_integer(x).is_none() {
                         return Err(schema(&format!("{path}/occurrence/{k}")));
                     }
+                }
+                // version 16 section 4.1: the display name and appearance
+                if map.get("name").is_some_and(|n| !material_name(n)) {
+                    return Err(Error::new(
+                        "CAD_SCHEMA",
+                        format!("{path}/name"),
+                        "An import name is 1 to 80 characters, not only spaces.",
+                    ));
+                }
+                if let Some(a) = map.get("appearance") {
+                    check_appearance(a, &format!("{path}/appearance"))?;
                 }
             }
             "fillet" | "chamfer" => {
@@ -1786,6 +1829,13 @@ fn upgrade_v13(doc: &Value) -> Value {
 fn upgrade_v14(doc: &Value) -> Value {
     let mut out = doc.clone();
     out["version"] = json!(15);
+    out
+}
+/// Version 15 to version 16 (version 16 section 11): `version` becomes 16; a part document or an
+/// assembly keeps its kind. Nothing else changes.
+fn upgrade_v15(doc: &Value) -> Value {
+    let mut out = doc.clone();
+    out["version"] = json!(16);
     out
 }
 /// Version 7 to version 8 (version 8 section 9): `version` becomes 8. Nothing else changes.
@@ -4046,50 +4096,54 @@ fn upgrade_value(raw: &[u8]) -> Result<Value> {
                 ),
             ));
         }
-        Some(1..=3) => upgrade_v14(&upgrade_v13(&upgrade_v12(&upgrade_v11(&upgrade_v10(&upgrade_v9(&upgrade_v8(&upgrade_v7(&upgrade_v6(&upgrade_v5(&upgrade_v4(&upgrade_legacy(&value)?))))))))))),
+        Some(1..=3) => upgrade_v15(&upgrade_v14(&upgrade_v13(&upgrade_v12(&upgrade_v11(&upgrade_v10(&upgrade_v9(&upgrade_v8(&upgrade_v7(&upgrade_v6(&upgrade_v5(&upgrade_v4(&upgrade_legacy(&value)?)))))))))))),
         Some(4) => {
             validate(&value, 4)?;
-            upgrade_v14(&upgrade_v13(&upgrade_v12(&upgrade_v11(&upgrade_v10(&upgrade_v9(&upgrade_v8(&upgrade_v7(&upgrade_v6(&upgrade_v5(&upgrade_v4(&value)))))))))))
+            upgrade_v15(&upgrade_v14(&upgrade_v13(&upgrade_v12(&upgrade_v11(&upgrade_v10(&upgrade_v9(&upgrade_v8(&upgrade_v7(&upgrade_v6(&upgrade_v5(&upgrade_v4(&value))))))))))))
         }
         Some(5) => {
             validate(&value, 5)?;
-            upgrade_v14(&upgrade_v13(&upgrade_v12(&upgrade_v11(&upgrade_v10(&upgrade_v9(&upgrade_v8(&upgrade_v7(&upgrade_v6(&upgrade_v5(&value))))))))))
+            upgrade_v15(&upgrade_v14(&upgrade_v13(&upgrade_v12(&upgrade_v11(&upgrade_v10(&upgrade_v9(&upgrade_v8(&upgrade_v7(&upgrade_v6(&upgrade_v5(&value)))))))))))
         }
         Some(6) => {
             validate(&value, 6)?;
-            upgrade_v14(&upgrade_v13(&upgrade_v12(&upgrade_v11(&upgrade_v10(&upgrade_v9(&upgrade_v8(&upgrade_v7(&upgrade_v6(&value)))))))))
+            upgrade_v15(&upgrade_v14(&upgrade_v13(&upgrade_v12(&upgrade_v11(&upgrade_v10(&upgrade_v9(&upgrade_v8(&upgrade_v7(&upgrade_v6(&value))))))))))
         }
         Some(7) => {
             validate(&value, 7)?;
-            upgrade_v14(&upgrade_v13(&upgrade_v12(&upgrade_v11(&upgrade_v10(&upgrade_v9(&upgrade_v8(&upgrade_v7(&value))))))))
+            upgrade_v15(&upgrade_v14(&upgrade_v13(&upgrade_v12(&upgrade_v11(&upgrade_v10(&upgrade_v9(&upgrade_v8(&upgrade_v7(&value)))))))))
         }
         Some(8) => {
             validate(&value, 8)?;
-            upgrade_v14(&upgrade_v13(&upgrade_v12(&upgrade_v11(&upgrade_v10(&upgrade_v9(&upgrade_v8(&value)))))))
+            upgrade_v15(&upgrade_v14(&upgrade_v13(&upgrade_v12(&upgrade_v11(&upgrade_v10(&upgrade_v9(&upgrade_v8(&value))))))))
         }
         Some(9) => {
             validate(&value, 9)?;
-            upgrade_v14(&upgrade_v13(&upgrade_v12(&upgrade_v11(&upgrade_v10(&upgrade_v9(&value))))))
+            upgrade_v15(&upgrade_v14(&upgrade_v13(&upgrade_v12(&upgrade_v11(&upgrade_v10(&upgrade_v9(&value)))))))
         }
         Some(10) => {
             validate(&value, 10)?;
-            upgrade_v14(&upgrade_v13(&upgrade_v12(&upgrade_v11(&upgrade_v10(&value)))))
+            upgrade_v15(&upgrade_v14(&upgrade_v13(&upgrade_v12(&upgrade_v11(&upgrade_v10(&value))))))
         }
         Some(11) => {
             validate(&value, 11)?;
-            upgrade_v14(&upgrade_v13(&upgrade_v12(&upgrade_v11(&value))))
+            upgrade_v15(&upgrade_v14(&upgrade_v13(&upgrade_v12(&upgrade_v11(&value)))))
         }
         Some(12) => {
             validate(&value, 12)?;
-            upgrade_v14(&upgrade_v13(&upgrade_v12(&value)))
+            upgrade_v15(&upgrade_v14(&upgrade_v13(&upgrade_v12(&value))))
         }
         Some(13) => {
             validate(&value, 13)?;
-            upgrade_v14(&upgrade_v13(&value))
+            upgrade_v15(&upgrade_v14(&upgrade_v13(&value)))
         }
         Some(14) => {
             validate(&value, 14)?;
-            upgrade_v14(&value)
+            upgrade_v15(&upgrade_v14(&value))
+        }
+        Some(15) => {
+            validate(&value, 15)?;
+            upgrade_v15(&value)
         }
         Some(VERSION) => value,
         _ => {
@@ -4162,6 +4216,12 @@ fn key_order(place: Place, map: &Map<String, Value>) -> Vec<&'static str> {
         Place::Path if map.contains_key("sketch") => vec!["sketch"],
         Place::Path => vec!["axis", "pitch", "turns", "hand"],
         Place::Section => vec!["sketch"],
+        // version 16 section 4.1: an import's display keys follow its version 7 keys
+        Place::Command if s("op") == "import" => {
+            let mut keys = op_keys("import", VERSION).unwrap_or(&[]).to_vec();
+            keys.extend_from_slice(&IMPORT_DISPLAY_KEYS);
+            keys
+        }
         Place::Command => op_keys(s("op"), VERSION).unwrap_or(&[]).to_vec(),
         Place::Direction if map.contains_key("face") => vec!["face", "flip"],
         Place::Direction => vec!["plane", "axis", "flip"],
