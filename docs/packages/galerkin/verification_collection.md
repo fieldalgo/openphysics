@@ -29,6 +29,7 @@ python examples/galerkin/verification_radiating_bar.py
 | Structure | [NAFEMS fracture tests 1.1, 2.1 and 3: cracks in plates](#nafems-fracture-tests-11-21-and-3-cracks-in-plates) (this page) | [`verification_plate_cracks.py`](../../../examples/galerkin/verification_plate_cracks.py) |
 | Structure | [NAFEMS LE6: a skew plate under pressure](#nafems-le6-a-skew-plate-under-pressure) (this page) | [`verification_skew_plate.py`](../../../examples/galerkin/verification_skew_plate.py) |
 | Structure | [MacNeal–Harder twisted beam](#macnealharder-twisted-beam) (this page) | [`verification_twisted_beam.py`](../../../examples/galerkin/verification_twisted_beam.py) |
+| Structure | [NAFEMS test 21: frequencies of a thick plate](#nafems-test-21-frequencies-of-a-thick-plate) (this page) | [`verification_thick_plate_modes.py`](../../../examples/galerkin/verification_thick_plate_modes.py) |
 | Structure | [NAFEMS LE1: elliptic membrane](public_benchmarks.md) | — |
 | Structure | [NAFEMS LE10: thick plate](public_benchmarks.md) | — |
 | Structure | [Measured warpage of a silicon strip with copper](public_benchmarks.md) | — |
@@ -141,6 +142,28 @@ the centre of the tip, along the tip's width (in plane) or across it (out of pla
 | S2-b: the last change is smaller than the one before, for all four | yes | met |
 
 The test runs the thick beam on the first two meshes and allows 10 %.
+
+### NAFEMS test 21: frequencies of a thick plate
+
+A simply supported plate of 10 × 10 × 1 m (E = 200 GPa, ν = 0.3, 8000 kg/m³) is solved as a solid with linear tetrahedra.
+**Compared with the NAFEMS R0016 test 21 values quoted by the Abaqus Benchmarks Guide 2016, 4.5.9.** They come from thick-plate theory, so a
+solid need not reproduce them exactly.
+
+| Mode | Quoted | 2 elements in thickness | 4 | 8 | Extrapolated | Order | Difference of the extrapolated value |
+|---|---|---|---|---|---|---|---|
+| (1, 1) | 45.897 Hz | 59.49 | 49.85 | 46.99 | 45.78 | 1.75 | −0.26 % |
+| (2, 1) | 109.41 Hz | 146.44 | 120.64 | 112.70 | 109.17 | 1.70 | −0.22 % |
+| (2, 2) | 167.89 Hz | 219.83 | 183.81 | 172.76 | 167.88 | 1.71 | −0.01 % |
+
+| Criterion, fixed before the run | Measured | Verdict |
+|---|---|---|
+| S3-a: extrapolated values within 1 % | 0.26 % at most | met |
+| S3-b: order at least 1.5 | 1.70 at least | met |
+| S3-c: the finest mesh within 4 % | 3.00 % at most | met |
+
+Linear tetrahedra are too stiff in bending, so every frequency comes from above; look at the extrapolated column, not at one mesh. The model is a
+quarter of the upper half of the plate, with symmetry conditions that pick one mode each. The test runs the first two meshes and allows 12 %
+for the first mode.
 
 ## Heat
 
