@@ -150,13 +150,14 @@ class KernelProjection:
         return r - self.G @ full
 
 
-def projected_pcg(A, b, maxiter, apply, project, counts):
+def projected_pcg(A, b, maxiter, apply, project, counts, x0=None):
     """``(x, converged, iterations)``: conjugate gradients with the residual and the preconditioner
     output projected onto the range each iteration (module docstring). ``project(v, counts)`` is one
-    pass of KernelProjection; None from it ends the iteration as not converged."""
-    x = np.zeros(len(b))
+    pass of KernelProjection; None from it ends the iteration as not converged. x0: a starting value
+    (default zero); the target stays CG_RTOL times the norm of the load b, not of the starting residual."""
+    x = np.zeros(len(b)) if x0 is None else np.array(x0, dtype=float)
     target = CG_RTOL * float(np.linalg.norm(b))
-    r = project(b, counts)
+    r = project(b if x0 is None else b - A @ x, counts)
     if r is None or not np.isfinite(target):
         return x, False, 0
     z = project(apply(r), counts)
@@ -306,11 +307,12 @@ def vertex_gradients(space, free_edges, vertices) -> sp.csr_array:
                         shape=(len(e), len(vertices)))
 
 
-def eddy_preconditioner(A_r, Pi, Gc, gradient_sign=1.0):
+def eddy_preconditioner(A_r, Pi, Gc, gradient_sign=1.0, real_only=False):
     """``(apply, levels)``: the real auxiliary-space preconditioner of the complex block (section above),
     applied to complex vectors part by part; levels = (nodal vector levels, conductor gradient levels).
     gradient_sign (default +1, the eddy-current solves) multiplies the gradient correction; the indefinite
-    time-harmonic Maxwell solve passes -1, the sign of its own operator on discrete gradients."""
+    time-harmonic Maxwell solve passes -1, the sign of its own operator on discrete gradients. real_only:
+    apply takes and returns real vectors (the transient eddy-current solve's real symmetric step matrix)."""
     from . import _amg
     _amg.require()
     from pyamg.relaxation.relaxation import gauss_seidel
@@ -340,6 +342,9 @@ def eddy_preconditioner(A_r, Pi, Gc, gradient_sign=1.0):
         if grad is not None:
             z = z + gradient_sign * (Gc @ grad(GcT @ r))
         return z
+
+    if real_only:
+        return real, (nodal_levels, grad_levels)
 
     def apply(r):
         return real(np.ascontiguousarray(r.real)) + 1j * real(np.ascontiguousarray(r.imag))

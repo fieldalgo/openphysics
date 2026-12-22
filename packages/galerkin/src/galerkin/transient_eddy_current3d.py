@@ -36,6 +36,7 @@ sigma and mu_r are real, linear and constant per tetrahedron. NumPy and SciPy on
 """
 from __future__ import annotations
 
+import dataclasses
 from collections.abc import Mapping
 from dataclasses import dataclass
 
@@ -67,7 +68,8 @@ _SCHEMES = ("bdf2", "backward_euler")
 #: test hooks for the registered injection checks (never set outside tests)
 INJECT = {"mass": 1.0, "bdf2": 1.5, "current_sign": 1.0, "resistance": 1.0, "wall_time": True, "merge": True,
           "secant_tangent": False, "nonlinear_mass": 1.0, "linear_energy": False, "coil_term": 1.0,
-          "start_steps": True, "work_current": "trapezoid", "work_voltage": "scheme"}
+          "start_steps": True, "work_current": "trapezoid", "work_voltage": "scheme",
+          "hx_gradient": True, "hx_schur_sign": 1.0, "hx_projection": True}
 
 #: saturable iron: Newton also stops when the free residual is at most this (the round-off floor; see the docs)
 NEWTON_FLOOR = 1e-13
@@ -113,6 +115,7 @@ class TransientEddyCurrent3DResult:
     newton_iterations: np.ndarray | None = None
     newton_stop: np.ndarray | None = None
     post_stop_change: np.ndarray | None = None
+    solver_info: dict | None = None
 
 
 # -- inputs --------------------------------------------------------------------------------------------------------
@@ -233,13 +236,40 @@ def _steps(t, dt, scheme, backward_euler_steps=1):
     return out
 
 
+_SOLVERS = ("direct", "hx-pcg")
+_FALLBACKS = ("auto", "direct", "raise")
+#: the direct solve's peak memory in GiB, about DIRECT_MEMORY[0] * N^DIRECT_MEMORY[1] for N cotree unknowns: the fit
+#: to the one-factorization ladder of a conducting cube in a box (n = 16-36); other geometries fill differently
+DIRECT_MEMORY = (2.88e-6, 1.20)
+
+
+def _available_memory():
+    """Bytes the system reports available (Linux MemAvailable), or None where it is unknown."""
+    try:
+        with open("/proc/meminfo", encoding="ascii") as f:
+            for line in f:
+                if line.startswith("MemAvailable:"):
+                    return int(line.split()[1]) * 1024
+    except OSError:
+        return None
+    return None
+
+
 def solve_transient_eddy_current_3d(mesh: Mesh3D, *, time, electrical_conductivity, relative_permeability=1.0,
                                     flux_walls=(), conductors=(), conductor_voltage=None, conductor_current=None,
                                     stranded_coils=(), coil_current=None, coil_voltage=None,
                                     wall_vector_potential=None, time_integration="bdf2", tree="bfs",
                                     space: EdgeSpace3D | None = None, magnetic_material=None,
-                                    iteration_limit=50, backward_euler_steps=1) -> TransientEddyCurrent3DResult:
+                                    iteration_limit=50, backward_euler_steps=1, solver="direct",
+                                    fallback="auto") -> TransientEddyCurrent3DResult:
     """3D transient eddy currents from rest; see the module docstring.
+
+    solver: "direct" (default: the tree-cotree gauge and sparse LU, unchanged) or "hx-pcg" (conjugate gradients on
+    every edge off the flux walls with the auxiliary-space preconditioner, galerkin._transient_eddy3d_iterative; needs
+    the optional PyAMG dependency, galerkin[amg]; linear materials only). fallback, on the hx-pcg path when a step
+    solve is not accepted: "auto" (default) solves the whole run directly unless the direct solve's estimated peak
+    memory exceeds the memory available, then raises ValueError naming both; "direct" always solves directly;
+    "raise" raises ValueError naming the step. ``solver_info`` says which path ran.
 
     conductors: galerkin.eddy_current3d.Conductor entries; conductor_voltage / conductor_current map their indices to
     numbers (constant) or callbacks t -> number (V, A); a conductor named in neither is held at 0 V. stranded_coils:
@@ -258,6 +288,48 @@ def solve_transient_eddy_current_3d(mesh: Mesh3D, *, time, electrical_conductivi
     differences across the jump at t = 0+ and the port voltage undershoots. Ignored by time_integration =
     "backward_euler".
     """
+    if isinstance(solver, bool) or solver not in _SOLVERS:
+        raise ValueError(f"solver must be one of {_SOLVERS}, not {solver!r}")
+    if isinstance(fallback, bool) or fallback not in _FALLBACKS:
+        raise ValueError(f"fallback must be one of {_FALLBACKS}, not {fallback!r}")
+    args = {"time": time, "electrical_conductivity": electrical_conductivity,
+            "relative_permeability": relative_permeability, "flux_walls": flux_walls, "conductors": conductors,
+            "conductor_voltage": conductor_voltage, "conductor_current": conductor_current,
+            "stranded_coils": stranded_coils, "coil_current": coil_current, "coil_voltage": coil_voltage,
+            "wall_vector_potential": wall_vector_potential, "time_integration": time_integration, "tree": tree,
+            "space": space, "magnetic_material": magnetic_material, "iteration_limit": iteration_limit,
+            "backward_euler_steps": backward_euler_steps}
+    if solver == "direct":
+        return _solve(mesh, hx=False, **args)
+    if magnetic_material is not None:
+        raise ValueError('solver="hx-pcg" takes linear materials only; saturable iron (magnetic_material) is solved '
+                         'with solver="direct"')
+    from . import _amg
+    _amg.require('solver="hx-pcg"')
+    from ._transient_eddy3d_iterative import SolveFailed
+    try:
+        return _solve(mesh, hx=True, **args)
+    except SolveFailed as failed:
+        where = f"step {failed.step} (t = {failed.time:.6g} s): {failed.what}"
+        if fallback == "raise":
+            raise ValueError(f'solver="hx-pcg": a step solve was not accepted at {where}') from None
+        estimate = DIRECT_MEMORY[0] * failed.cotree ** DIRECT_MEMORY[1] * 1024 ** 3
+        available = _available_memory()
+        if fallback == "auto" and available is not None and estimate > available:
+            raise ValueError(f'solver="hx-pcg": a step solve was not accepted at {where}; the direct solve was not '
+                             f"run: its estimated peak memory {estimate / 1024 ** 3:.3g} GiB "
+                             f"({failed.cotree} cotree unknowns) exceeds the {available / 1024 ** 3:.3g} GiB "
+                             "available") from None
+        result = _solve(mesh, hx=False, **args)
+        info = {"path": "direct-fallback", "failed": where, "estimated_direct_memory": estimate,
+                "available_memory": available, "hx": failed.info}
+        return dataclasses.replace(result, solver_info=info)
+
+
+def _solve(mesh, *, time, electrical_conductivity, relative_permeability, flux_walls, conductors, conductor_voltage,
+           conductor_current, stranded_coils, coil_current, coil_voltage, wall_vector_potential, time_integration,
+           tree, space, magnetic_material, iteration_limit, backward_euler_steps, hx):
+    """The solve of solve_transient_eddy_current_3d (hx: the hx-pcg step solve instead of sparse LU)."""
     if not isinstance(mesh, Mesh3D):
         raise TypeError("mesh must be a galerkin Mesh3D")
     t, dt = _times(time)
@@ -471,11 +543,23 @@ def solve_transient_eddy_current_3d(mesh: Mesh3D, *, time, electrical_conductivi
     Ic = np.zeros((S_steps, m))
     Vc = np.zeros((S_steps, m))
     schedule = _steps(t, dt, scheme, start)
+    stepper = None
+    if hx:
+        from . import _transient_eddy3d_iterative as _hx
+        stepper = _hx.Stepper(space, gauge, K, M, Md, bw, res, cc, kv, conducting, wall_nodes, INJECT)
+        free = gauge.free_edges
+        hx_c = None
     for k, (c, (w1, w2)) in enumerate(schedule, start=1):
         tk = t[k]
-        if material is None and c not in lus:
-            S = lu = system = None        # drop this loop's reference to the previous factorization first
-        S, lu, system = factor(c) if material is None else ((K + c * INJECT["mass"] * M).tocsr(), None, None)
+        if hx:
+            if c != hx_c:
+                S = (K + c * INJECT["mass"] * M).tocsr()
+                S_wall = S[free][:, we]
+                hx_c = c
+        else:
+            if material is None and c not in lus:
+                S = lu = system = None    # drop this loop's reference to the previous factorization first
+            S, lu, system = factor(c) if material is None else ((K + c * INJECT["mass"] * M).tocsr(), None, None)
         hist = w1 * a[k - 1] + (w2 * a[k - 2] if k >= 2 and w2 else 0.0)
         x = np.zeros(E)
         if wall_vector_potential is not None and len(we):
@@ -489,7 +573,7 @@ def solve_transient_eddy_current_3d(mesh: Mesh3D, *, time, electrical_conductivi
         for j in kv:
             Vc[k, j] = kdrive[j][1](tk)
         rhs_full = M @ hist - Md[:, vc] @ V[k, vc] + bw[:, kc] @ Ic[k, kc]
-        rhs = [rhs_full[cot] - S[cot][:, we] @ x[we]]
+        rhs = [None if hx else rhs_full[cot] - S[cot][:, we] @ x[we]]
         if cc:
             # I_j = d_j^T M (c a - hist) + sum_i G_ji V_i, the voltage-driven V_i known
             r = I[k, cc] + Md[:, cc].T @ hist - INJECT["current_sign"] * c * (Md[we][:, cc].T @ x[we]) \
@@ -500,6 +584,15 @@ def solve_transient_eddy_current_3d(mesh: Mesh3D, *, time, electrical_conductivi
         if material is not None:          # saturable iron: Newton from the previous state
             x, V[k, cc], Ic[k, kv], newton[k], stop[k], post[k] = nonlinear_step(
                 k, tk, c, hist, x, a[k - 1], V[k], Ic[k], Vc[k], I[k])
+        elif hx:                          # the hx-pcg step solve (ports by a Schur complement)
+            f = rhs_full[free] - S_wall @ x[we]
+            try:
+                x[free], V[k, cc], Ic[k, kv] = stepper.step(
+                    c, f, rhs[1] if cc else np.zeros(0), rhs[-1] if kv else np.zeros(0), G[np.ix_(cc, cc)])
+            except _hx.SolveFailed as failed:
+                failed.step, failed.time, failed.cotree = k, float(tk), len(cot)
+                failed.info = stepper.finish()
+                raise
         else:
             rhs = np.concatenate(rhs)
             sol = lu.solve(rhs)
@@ -540,6 +633,8 @@ def solve_transient_eddy_current_3d(mesh: Mesh3D, *, time, electrical_conductivi
             arr.flags.writeable = False
     for arr in (t, a, B, e, V, I, Ic, Vc, power, energy, phi, bw, work):
         arr.flags.writeable = False
+    if hx:
+        extra["solver_info"] = stepper.finish()
     return TransientEddyCurrent3DResult(mesh, space, gauge, t, a, B, e, V, I, Ic, Vc, power, energy, phi, bw, M, K,
                                         scheme, work, start, **extra)
 
