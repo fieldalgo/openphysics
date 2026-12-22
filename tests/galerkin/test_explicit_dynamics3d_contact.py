@@ -234,3 +234,32 @@ def test_runs_without_contact_do_not_see_the_cap():
     mesh = _cube()
     r = ed.solve_explicit_dynamics_3d(mesh, **_kwargs(initial_velocity=np.ones((mesh.num_nodes, 3))))
     assert not np.any(r.contact_step_limited) and np.all(np.isnan(r.contact_step_product))
+
+
+def test_a_rollback_with_the_contact_step_cap_on_restores_the_contact_state():
+    # the default path has a rollback check too: at kappa = 0.05 the cap (omega_c dt <= 0.5) does not bind, the
+    # falling element estimate forces a return, and contact, friction, the tallies and contact_step_product come
+    # back with it; the run agrees with one at a fixed step below the smallest step used, which never returns
+    captured = {}
+    solve = ed.solve_explicit_dynamics_3d
+
+    def keep(*args, **kwargs):
+        captured["r"] = solve(*args, **kwargs)
+        return captured["r"]
+
+    cases.ed.solve_explicit_dynamics_3d = keep
+    try:
+        run = cases.rollback_stick(kappa=0.05, contact_step_limit=0.5)
+        r = captured["r"]
+        fixed = cases.rollback_stick(kappa=0.05, contact_step_limit=0.5, time_step=0.999*run["smallest_step"])
+    finally:
+        cases.ed.solve_explicit_dynamics_3d = solve
+    assert run["rollbacks"] >= 1 and fixed["rollbacks"] == 0
+    assert not np.any(r.contact_step_limited)
+    omega_c = r.contact_step_product[1:]/r.time_step[1:]
+    assert np.allclose(omega_c, omega_c[0], rtol=1e-12)
+    assert run["energy"] <= 1e-3 and fixed["energy"] <= 1e-3, (run, fixed)
+    for key in ("contact_force_z", "reaction_z", "contact_energy"):
+        assert abs(run[key]/fixed[key] - 1) <= 2e-2, (key, run[key], fixed[key])
+    # the cube sticks at this penalty: friction does rounding-level work in both runs
+    assert abs(run["friction"] - fixed["friction"]) <= 1e-9*fixed["contact_energy"], (run, fixed)

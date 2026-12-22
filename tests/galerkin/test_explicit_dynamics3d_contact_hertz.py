@@ -28,3 +28,16 @@ def test_k2_hertz_indentation():
     for level, row in enumerate(rows):
         for key, value in JUDGED[level].items():
             assert abs(row[key] - value) <= 5e-3, (level, key, row)
+
+
+# the default contact step cap (omega_c dt <= 0.5), measured after the judgement at h_min = a/3: a separate record,
+# not a replacement of the judged values above
+DEFAULT_CAP_LEVEL0 = dict(force_rel_half=0.30099, force_rel_full=0.1428)
+
+
+@pytest.mark.slow
+def test_k2_hertz_indentation_with_the_default_contact_step_cap():
+    row = cases.hertz_indentation(0, contact_step_limit=0.5)
+    assert row["energy_over_work"] <= 2e-3, row
+    for key, value in DEFAULT_CAP_LEVEL0.items():
+        assert abs(row[key] - value) <= 5e-3, (key, row)
