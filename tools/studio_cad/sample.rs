@@ -139,12 +139,22 @@ impl Surf {
                 let n = unit(p - ring)?;
                 Some((ring + n * minor, n))
             }
+            // The kernel's closest point and outward normal, each query copying the whole body for
+            // its rollback (13.6 ms a call on a 663-face part): asked once per point and face in a
+            // sampling, then read from `PROJECTED` (three in four calls on NIST CTC-02 repeat one).
             Surf::Other { body, face } => {
-                let cut = &cuts[body];
-                let c = cut.closest_to_point(&[face], &[], [p.x, p.y, p.z]).ok()??;
-                let q = Vec3::new(c.to[0], c.to[1], c.to[2]);
-                let n = cut.face_normal_at(face, q).ok()??;
-                Some((q, n))
+                let key = (body, face, [p.x.to_bits(), p.y.to_bits(), p.z.to_bits()]);
+                if let Some(known) = PROJECTED.with(|m| m.borrow().get(&key).copied()) {
+                    return known;
+                }
+                let found = (|| {
+                    let cut = &cuts[body];
+                    let c = cut.closest_to_point(&[face], &[], [p.x, p.y, p.z]).ok()??;
+                    let q = Vec3::new(c.to[0], c.to[1], c.to[2]);
+                    Some((q, normal_at(cut, face, q)?))
+                })();
+                PROJECTED.with(|m| m.borrow_mut().insert(key, found));
+                found
             }
             Surf::Plane { point, normal } => Some((p - normal * dot(p - point, normal), normal)),
         }
@@ -550,7 +560,7 @@ impl Chart {
                 let e = (r[d][1] - r[d][0]) * 1e-9;
                 (r[d][0] - e..=r[d][1] + e).contains(&uv[d])
             }),
-            None => matches!(cut.face_normal_at(face, q), Ok(Some(_))),
+            None => normal_at(cut, face, q).is_some(),
         }
     }
 }
@@ -1417,6 +1427,29 @@ impl Sampler {
     }
 }
 
+thread_local! {
+    /// The projections of points onto free-form faces in the current sampling (`Surf::project`), by
+    /// cut body, face and the point's bits: a pure function of them for the sampling's cut bodies,
+    /// emptied when a sampling starts.
+    static PROJECTED: std::cell::RefCell<HashMap<(usize, usize, [u64; 3]), Option<(Vec3, Vec3)>>> = std::cell::RefCell::new(HashMap::new());
+    /// The kernel's outward normals of faces at points in the current sampling (`normal_at`), by the
+    /// cut body's address, face and the point's bits; emptied when a sampling starts.
+    static NORMALS: std::cell::RefCell<HashMap<(usize, usize, [u64; 3]), Option<Vec3>>> = std::cell::RefCell::new(HashMap::new());
+}
+
+/// The kernel's outward normal of face `face` of `cut` at `q` (`None` off the face or where it has
+/// none), asked once per point and face in a sampling: each query copies the whole body for its
+/// rollback.
+fn normal_at(cut: &kernel::Body, face: usize, q: Vec3) -> Option<Vec3> {
+    let key = (cut as *const kernel::Body as usize, face, [q.x.to_bits(), q.y.to_bits(), q.z.to_bits()]);
+    if let Some(known) = NORMALS.with(|m| m.borrow().get(&key).copied()) {
+        return known;
+    }
+    let found = cut.face_normal_at(face, q).ok().flatten();
+    NORMALS.with(|m| m.borrow_mut().insert(key, found));
+    found
+}
+
 /// The PLC version 2 of the model's bodies (`ids[i]`, `bodies[i]`, each with its face names
 /// `name(body, kernel face)`), with the contact areas of `meeting` imprinted and shared.
 pub fn build(
@@ -1426,6 +1459,8 @@ pub fn build(
     name: &dyn Fn(usize, usize) -> String,
     sizing: Sizing,
 ) -> Result<Result<Value, Unsampled>, Error> {
+    PROJECTED.with(|m| m.borrow_mut().clear());
+    NORMALS.with(|m| m.borrow_mut().clear());
     let size = bodies.iter().map(|b| b.size()).fold(0., f64::max);
     let mut s = Sampler {
         centroids_from: 0,
