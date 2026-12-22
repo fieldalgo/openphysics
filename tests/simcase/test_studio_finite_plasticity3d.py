@@ -393,14 +393,15 @@ def test_s3_a_stop_before_the_first_factor_is_an_error(client, monkeypatch):
 
 def test_st_every_status_reader_knows_every_status(client):
     server = heat3d_runs.RUN_STATUSES
-    assert set(server) == {"running", "done", "stopped", "error", "cancelled"}
+    assert set(server) == {"running", "done", "stopped", "error", "cancelled", "confirm"}   # confirm: 3D flow's long solve
     body = {"calls": [{"module": "N", "const": "RUN_STATUSES"}]}
     out = subprocess.run(["node", str(PAGE), STATIC.as_uri() + "/"], input=json.dumps(body), capture_output=True, text=True, timeout=60)
     page_table = json.loads(out.stdout)[0]["value"]
     assert set(page_table) == set(server)
     for status in server:
         row, srow = page_table[status], server[status]
-        assert set(srow) == {"busy", "bucket", "result"} and set(row) == {"poll", "record", "stopped", "failure", "words"}
+        assert set(srow) == {"busy", "bucket", "result"} and set(row) == {"poll", "record", "stopped", "failure", "ask", "words"}
+        assert row["ask"] == (status == "confirm"), status            # only a long 3D flow solve waits to be asked
         assert row["poll"] == srow["busy"], status                    # the page polls what the server runs
         assert row["record"] == (srow["result"] and status != "running"), status
         assert row["stopped"] == (status == "stopped")
