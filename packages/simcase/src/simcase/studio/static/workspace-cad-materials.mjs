@@ -19,6 +19,7 @@ import {mountCoupledResults} from './workspace-cad-coupled-results.mjs';
 import {mountTransfers} from './workspace-cad-transfers.mjs';
 import {isTable,mountTableEditor,TABLE_UNITS} from './workspace-cad-tables.mjs';
 import {unconfirmedRunText} from './workspace-cad-contacts.mjs';
+import {cadFaceLabel} from './workspace-cad-boundaries.mjs';
 
 // ---- bodies -----------------------------------------------------------------------------------------
 
@@ -503,11 +504,15 @@ function resultsSection(doc,{word,records,settings,state={},runPoint=null,runFre
  if(!current)box.append(el('p',{id:'cad-results-none'},word('No result of the current model yet.','현재 모델의 결과가 아직 없습니다.')));
  else{
   const rows=resultRows(current.record),w=x=>`${Number(x.toPrecision(6))} W`;
-  const table=(caption,head,body)=>{const t=el('table',{},el('caption',{},caption));const h=el('tr');for(const x of head)h.append(el('th',{},x));t.append(h);
-   for(const r of body){const tr=el('tr');for(const x of r)tr.append(el('td',{},x));t.append(tr);}return t;};
+  const table=(caption,head,body,keys=null)=>{const t=el('table',{},el('caption',{},caption));const h=el('tr');for(const x of head)h.append(el('th',{},x));t.append(h);
+   body.forEach((r,i)=>{const tr=el('tr',keys?{dataset:keys[i]}:{});for(const x of r)tr.append(el('td',{},x));t.append(tr);});return t;};
+  // a face by its body and the words the face list uses (an enclosure's "Enclosure · z high"), its reference as the
+  // cell's title; a reference without words is shown as it is
+  const faceCell=ref=>{const words=cadFaceLabel(ref,word,current.record.document??doc);
+   return words===ref?idText(ref):el('span',{translate:false,title:ref},`${String(ref).split('/')[0]} · ${words}`);};
   box.append(
    table(word('Faces: heat out of the solid','면: 입체 밖으로 나가는 열'),[word('Face','면'),word('Condition','조건'),word('Heat rate','열유량')],
-    rows.faces.map(r=>[idText(r.face),r.condition?idText(r.condition):word('insulated','단열'),w(r.w)])),
+    rows.faces.map(r=>[faceCell(r.face),r.condition?idText(r.condition):word('insulated','단열'),w(r.w)]),rows.faces.map(r=>({face:r.face}))),
    table(word('Conditions','조건'),[word('Condition','조건'),word('Kind','종류'),word('Value','값'),word('Heat rate','열유량')],
     rows.conditions.map(r=>{const [en,ko]=kindWords(r.kind);return [idText(r.condition),word(en,ko),r.value,w(r.w)];})),
    table(word('Interfaces: heat from the first body to the second','경계면: 첫 바디에서 둘째 바디로 가는 열'),[word('Bodies','바디'),word('State','상태'),word('Heat rate','열유량'),word('Area','면적'),word('Mean flux','평균 열유속')],
