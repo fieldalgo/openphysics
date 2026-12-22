@@ -115,6 +115,12 @@
 // SR refusals of the public STEP corpus (CAD stage 8): a file with no solid (no_solid.step) says what the file may
 //    hold and to export a solid; a worker timeout while meshing (answered by the mesh route) says it was the
 //    preparation for meshing, its limit, and to export a simpler part; in English and Korean.
+// SG IGES import (CAD stage 8b; cad_document_v16.md sections 3 and 4.6): files written card by card by
+//    tests/simcase/cad_iges_cards.py (the worker track's). A 20 x 10 x 5 mm box lists as "Import IGES" with
+//    the unit read (mm), imports as a body of 1000 mm³ and meshes; the same box in inches lists "in" and is
+//    50.8 x 25.4 x 12.7 mm; a box sewn from trimmed surfaces says its faces carry the translation's numbers; a
+//    Compressed ASCII file, a model space scale of 2 and a mirroring transform are refused in words; English
+//    and Korean.
 // WG WebGL contexts of the results maps: with a structural and a thermo-structural run whose maps are shown, 24
 //    face clicks and 12 language changes (each a full render) create at most 8 WebGL contexts in all, and the
 //    main 3D view (cad-canvas) keeps its context and still draws; each render used to make new map viewers
@@ -126,6 +132,7 @@
 //    HTTP 200 and JSON, is worded beside the buttons and saves no file (it used to be saved as the file).
 // Writes report.json and screenshots; exits non-zero when a check fails.
 import {createRequire} from 'node:module';
+import {execFileSync} from 'node:child_process';
 import {mkdir, readFile, writeFile} from 'node:fs/promises';
 import {join} from 'node:path';
 
@@ -1747,6 +1754,68 @@ try {
       && /Export a simpler version of the part from its CAD program \(fewer faces\)\. The model is unchanged\.$/.test(result.mesh_en.status) && result.mesh_en.again
       && /메시를 위해 면을 준비하는 동안 제때 답하지 않아\(30 s에 파일 텍스트 MiB당 3 s까지\)/.test(result.mesh_ko?.status ?? ''),
       result);
+  }
+
+  // ---- SG: IGES import ----
+  {
+    // the IGES files of the worker track's cards (Python), written to the output folder
+    let made = null;
+    try {
+      made = JSON.parse(execFileSync(process.env.PYTHON ?? 'python3', ['-c', [
+        'import json, sys', 'from cad_iges_cards import box, sewn_box',
+        'print(json.dumps({"box": box()[0], "inch": box(size=(2.0, 1.0, 0.5), units="in")[0], "sewn": sewn_box()[0],',
+        '  "compressed": box(first_letter="C")[0], "scale": box(scale=2.0)[0], "mirror": box(rotation=((1, 0, 0), (0, 1, 0), (0, 0, -1)))[0]}))'].join('\n')],
+        {cwd: new URL('../../tests/simcase/', import.meta.url).pathname, encoding: 'utf8'}));
+    } catch (e) { made = null; }
+    const files = {};
+    if (made) for (const [key, text] of Object.entries(made)) { files[key] = join(out, `sg-${key}.igs`); await writeFile(files[key], text); }
+    const result = {cards: !!made};
+    const listOf = async (tab, key) => {
+      const initial = await tab.evaluate(() => document.getElementById('file-status').textContent);
+      await tab.setInputFiles('#step-file', files[key]);
+      const got = await Promise.race([tab.waitForSelector('#cad-step-dialog[open]', {timeout: 60000}).then(() => 'dialog'),
+        tab.waitForFunction(s0 => document.getElementById('file-status').textContent !== s0, initial, {timeout: 60000}).then(() => 'status')]).catch(() => 'none');
+      if (got !== 'dialog') return {status: await tab.evaluate(() => document.getElementById('file-status').textContent)};
+      return tab.evaluate(() => { const d = document.getElementById('cad-step-dialog');
+        return {title: d.querySelector('#cad-step-title').textContent, facts: d.querySelector('#cad-step-facts').textContent,
+          units: d.querySelector('.cad-step-units')?.textContent ?? null, size: d.querySelector('#cad-step-solids tr[data-solid]')?.cells[6].textContent ?? null,
+          notes: [...d.querySelectorAll('.cad-step-notes li')].map(li => li.dataset.kind), warnings: d.querySelectorAll('#cad-step-warnings li').length}; });
+    };
+    for (const lang of made ? ['en', 'ko'] : []) {
+      const tab = await browser.newPage({viewport: {width: 1440, height: 900}});
+      tab.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
+      tab.on('pageerror', e => errors.push(String(e)));
+      await tab.goto(base + `/workspace?fresh=1&lang=${lang}`); await tab.waitForTimeout(800);
+      const r = result[lang] = {};
+      r.inch = await listOf(tab, 'inch'); await tab.click('#cad-step-cancel').catch(() => {});
+      r.sewn = await listOf(tab, 'sewn'); await tab.click('#cad-step-cancel').catch(() => {});
+      for (const key of ['compressed', 'scale', 'mirror']) r[key] = (await listOf(tab, key)).status ?? null;
+      r.box = await listOf(tab, 'box');
+      await tab.click('#cad-step-import').catch(() => {});
+      await tab.waitForSelector('#cad-mesh-generate', {timeout: 60000}).catch(() => {}); await tab.waitForTimeout(2000);
+      r.imported = await tab.evaluate(() => document.getElementById('file-status').textContent);
+      if (lang === 'en') {
+        await tab.click('#cad-mesh-generate').catch(() => {});
+        await tab.waitForFunction(() => document.getElementById('cad-mesh-stats') || (document.querySelector('#cad-mesh-form p[role=status]')?.textContent ?? ''), null, {timeout: 120000}).catch(() => {});
+        r.mesh = await tab.evaluate(() => document.getElementById('cad-mesh-stats')?.textContent ?? document.querySelector('#cad-mesh-form p[role=status]')?.textContent ?? '');
+      }
+      await tab.screenshot({path: join(out, `sg-${lang}.png`)});
+      await tab.close();
+    }
+    const en = result.en ?? {}, ko = result.ko ?? {};
+    check('SG IGES files list, import and mesh as STEP files do, with the unit read and the IGES refusals in words, in English and Korean',
+      result.cards && en.box?.title === 'Import IGES' && /^sg-box\.igs · IGES · /.test(en.box.facts) && en.box.units === 'length unit read: mm, shown in mm'
+      && en.inch?.units === 'length unit read: in, shown in mm' && en.inch.size === '50.8 × 25.4 × 12.7' && en.inch.warnings === 0
+      && JSON.stringify(en.sewn?.notes) === JSON.stringify(['translation_names'])
+      && en.compressed === 'This file cannot be added: the file is IGES in the Compressed ASCII form, which this version does not read. Save it from its CAD program as IGES in the Fixed ASCII form (the usual one), or as STEP.'
+      && en.scale === "The import cannot be made: the IGES file's model space scale is 2, so its lengths are not in the unit it states. Export it again with a model space scale of 1. The last valid model is kept."
+      && /^The import cannot be made: the transformation of the solid mirrors it \(determinant -1; column lengths 1, 1, 1\)/.test(en.mirror ?? '')
+      && en.imported === 'Imported 1 solid from sg-box.igs into the new model sg-box: body3. Each solid is one body; the file is kept in the model.'
+      && /^Nodes \d+ · Tetrahedra \d+ · Volume 1,000 mm³/.test(en.mesh ?? '')
+      && ko.box?.title === 'IGES 가져오기' && ko.inch?.units === '읽은 길이 단위: in, mm로 보임'
+      && ko.compressed === '이 파일을 더할 수 없습니다: 이 파일은 압축 ASCII 형식의 IGES로, 이 버전은 읽지 못합니다. 원래 CAD 프로그램에서 고정 ASCII 형식(보통 형식)의 IGES나 STEP으로 저장하세요.'
+      && /^sg-box\.igs에서 솔리드 1개를 가져와 새 모델 sg-box을\(를\) 만들었습니다: body3\./.test(ko.imported ?? ''),
+      result.cards ? result : {cards: false, why: 'tests/simcase/cad_iges_cards.py (the worker track\'s IGES cards) is not in this tree'});
   }
 
   // ---- L: Korean from data-cad-ko ----

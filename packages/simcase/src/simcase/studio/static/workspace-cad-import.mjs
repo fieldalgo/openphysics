@@ -5,7 +5,7 @@
 // and the export file name. The document operations (adding a file with its imports in one history
 // entry, reusing a file of the same SHA-256) are track A's.
 
-import {diagnoseReply,diagnosisSummary,summaryWords,surfacesText,STATUS_WORDS,SEVERITY_WORDS} from './workspace-cad-import-diagnostics.mjs';
+import {diagnoseReply,diagnosisSummary,summaryWords,surfacesText,unitLine,rowUnit,STATUS_WORDS,SEVERITY_WORDS} from './workspace-cad-import-diagnostics.mjs';
 
 /** The files of a document hold at most this many bytes together (section 3). */
 export const FILES_LIMIT=10485760;
@@ -50,7 +50,8 @@ const fmt=(x,digits=6)=>Number.isFinite(x)?Number(x.toPrecision(digits)):null;
 
 /**
  * The rows of the solid list from a --step-list reply (worker protocol 6), in reader order. Each row:
- * {key, item, occurrence, path (the product names along the occurrence, for display), name, closed,
+ * {key, item, occurrence, path (the product names along the occurrence, for display; an IGES listing
+ * gives `names` as a string, how its faces are named, so its path is empty), name, closed,
  * faces (read), file_faces, volume_mm3, area_mm2, size_mm (exact bounding box extents), measured
  * (false when the kernel could not measure the solid), pickable}. A solid's `measure` is the kernel's
  * body measure in mm, as in the model reply. Only closed solids can be picked (an open one would be
@@ -60,7 +61,7 @@ const fmt=(x,digits=6)=>Number.isFinite(x)?Number(x.toPrecision(digits)):null;
 export function solidRows(reply){
  return (reply?.solids??[]).map(s=>{
   const m=s.measure??null,box=m?.bbox,size=box?.min&&box?.max?box.max.map((v,i)=>fmt(v-box.min[i])):null;
-  return {key:`${s.item}@${(s.occurrence??[]).join('.')}`,item:s.item,occurrence:s.occurrence??[],path:s.names??[],name:s.name??'',
+  return {key:`${s.item}@${(s.occurrence??[]).join('.')}`,item:s.item,occurrence:s.occurrence??[],path:Array.isArray(s.names)?s.names:[],name:s.name??'',
    closed:!!s.closed,faces:s.faces??null,file_faces:s.file_faces??null,volume_mm3:m?fmt(m.volume):null,area_mm2:m?fmt(m.area):null,
    size_mm:size,measured:!!m,pickable:!!s.closed};
  });
@@ -155,6 +156,10 @@ function noteList(notes,word,className){
 export function chooseSolids(reply,fileName,word){
  // stage 8: each row carries its status and the reader's warnings about it (workspace-cad-import-diagnostics.mjs)
  const diagnosis=diagnoseReply(reply),rows=diagnosis.rows,head=listHeader(reply),picked=new Set();
+ // stage 8b: an IGES file (the server chose --iges-list from its first line) is listed as STEP's, read
+ // through the kernel's translation; its schema is the translation's, so the dialog says IGES instead
+ const iges=reply?.format==='iges',units=unitLine(diagnosis);
+ const unitNote=r=>{const u=rowUnit(r,diagnosis);return u?[el('br'),el('span',{className:'muted cad-step-unit'},word(u.en,u.ko))]:[];};
  const closed=rows.filter(r=>r.pickable);if(closed.length===1)picked.add(closed[0].key);
  const dialog=el('dialog',{id:'cad-step-dialog',className:'cad-step-dialog','aria-labelledby':'cad-step-title'});
  const go=el('button',{type:'button',id:'cad-step-import'},word('Import','가져오기'));
@@ -177,18 +182,20 @@ export function chooseSolids(reply,fileName,word){
   if(notes.length)nameCell.append(noteList(notes,word,'cad-step-notes'));
   const kinds=surfacesText(r);
   table.append(el('tr',{dataset:{solid:r.key,closed:String(r.closed)}},el('td',{},pick),nameCell,el('td',{},where),el('td',{},faces,...(kinds?[el('br'),el('span',{className:'muted cad-step-surfaces'},word(kinds.en,kinds.ko))]:[])),
-   el('td',{},num(shownVolume(r))),el('td',{},num(r.area_mm2)),el('td',{},r.size_mm?r.size_mm.join(' × '):'—')));
+   el('td',{},num(shownVolume(r))),el('td',{},num(r.area_mm2)),el('td',{},r.size_mm?r.size_mm.join(' × '):'—',...unitNote(r))));
  }
- const facts=el('p',{id:'cad-step-facts'},el('span',{translate:false},fileName),` · ${head.schema??'—'}${head.system?' · '+head.system:''}`);
+ const facts=el('p',{id:'cad-step-facts'},el('span',{translate:false},fileName),` · ${iges?'IGES':head.schema??'—'}${head.system?' · '+head.system:''}`,
+  ...(units?[' · ',el('span',{className:'cad-step-units'},word(units.en,units.ko))]:[]));
  // the warnings about no solid in particular; those about a solid or a part are shown with it
- const warnings=noteList(diagnosis.file,word,null);warnings.id='cad-step-warnings';warnings.setAttribute('aria-label',word('Reader warnings','읽기 경고'));
+ const fileNotes=diagnosis.file.filter(n=>n.kind!=='units_read');      // the unit read is in the facts line
+ const warnings=noteList(fileNotes,word,null);warnings.id='cad-step-warnings';warnings.setAttribute('aria-label',word('Reader warnings','읽기 경고'));
  const parts=Object.entries(diagnosis.parts),partNotes=el('ul',{id:'cad-step-part-notes','aria-label':word('Notes about parts','부품 알림')});
  for(const [part,list] of parts)partNotes.append(el('li',{},el('strong',{},word('Part ','부품 '),el('span',{translate:false},part)),noteList(list,word,null)));
  const words=summaryWords(diagnosisSummary(diagnosis));
  const cancel=el('button',{type:'button',id:'cad-step-cancel'},word('Cancel','취소'));
- dialog.append(el('h2',{id:'cad-step-title'},word('Import STEP','STEP 가져오기')),facts,
+ dialog.append(el('h2',{id:'cad-step-title'},iges?word('Import IGES','IGES 가져오기'):word('Import STEP','STEP 가져오기')),facts,
   rows.length?el('p',{id:'cad-step-summary',role:'status'},word(words.en,words.ko)):'',
-  diagnosis.file.length?el('section',{},el('h3',{},word('Warnings','경고')),warnings):'',
+  fileNotes.length?el('section',{},el('h3',{},word('Warnings','경고')),warnings):'',
   rows.length?table:el('p',{},word('The file holds no solid.','파일에 솔리드가 없습니다.')),
   parts.length?partNotes:'',
   el('p',{className:'muted'},word('Each picked solid becomes one body; the file is kept in the model. What repair did shows with the import once it replays.',
