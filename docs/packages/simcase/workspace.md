@@ -544,13 +544,14 @@ build them yet: a replay of a document that holds one is refused at that command
 
 A `structural` or `thermo_structural` study of a version 16 document may carry `element_order`, the whole
 number 1 or 2, after its other keys and before `mesh`, `heat_mesh` and `coupling`
-([contract section 15](cad_document_v16.md#15-second-order-elements-in-structural-studies-draft)). Absent,
+([contract section 15](cad_document_v16.md#15-second-order-elements-in-structural-studies)). Absent,
 the study is first order, as before; writers leave out a 1, and readers accept a written 1. Studio and the
 CAD worker read and check the key alike: on another study kind, in a version 15 file, as a value that is not
 a whole number or out of order it is refused with `CAD_SCHEMA` at `/studies/<i>/element_order`, and a whole
 number other than 1 or 2 with `CAD_RANGE` there. Studio's `addStudy` and `editStudy` take it as any other
-study field; setting it to 1 removes it. The second-order solve and the study panel's setting are being
-built; until they land, a run solves at first order whatever the key says.
+study field; setting it to 1 removes it. At 2 the run solves on ten-node tetrahedra, and the study panel
+sets the order and shows the unknowns it adds; the ten-node VTU export and the order 2 counts in the estimate
+before a run are not built yet.
 
 ### Meshes per study (version 15)
 
