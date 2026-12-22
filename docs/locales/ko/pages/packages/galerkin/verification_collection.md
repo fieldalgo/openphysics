@@ -45,6 +45,7 @@ python examples/galerkin/verification_radiating_bar.py
 | 전자기 | [TEAM 문제 6의 변형: 균일한 자기장 속의 속 빈 구](#team-문제-6의-변형-균일한-자기장-속의-속-빈-구) (이 쪽) | [`verification_sphere_shell_eddy.py`](../../../../../../examples/galerkin/verification_sphere_shell_eddy.py) |
 | 음향 | [절반 높이 벽이 있는 단단한 공동](#절반-높이-벽이-있는-단단한-공동) (이 쪽) | [`verification_baffled_cavity.py`](../../../../../../examples/galerkin/verification_baffled_cavity.py) |
 | 음향 | [옆면의 압력이 0인 L자 공동](#옆면의-압력이-0인-l자-공동) (이 쪽) | [`verification_l_cavity_acoustics.py`](../../../../../../examples/galerkin/verification_l_cavity_acoustics.py) |
+| 음향 | [플랜지가 있는 관의 끝 보정](#플랜지가-있는-관의-끝-보정) (이 쪽) | [`verification_flanged_pipe.py`](../../../../../../examples/galerkin/verification_flanged_pipe.py) |
 | 연성 | [NAFEMS T1: 열점 둘레의 열응력](#nafems-t1-열점-둘레의-열응력) (이 쪽) | [`verification_hot_spot.py`](../../../../../../examples/galerkin/verification_hot_spot.py) |
 | 연성 | [NAFEMS 균열 시험 1.2: 온도가 여는 균열](#nafems-균열-시험-12-온도가-여는-균열) (이 쪽) | [`verification_thermal_crack.py`](../../../../../../examples/galerkin/verification_thermal_crack.py) |
 | 연성 | [압전 정육면체의 공진](#압전-정육면체의-공진) (이 쪽) | [`verification_piezoelectric_cube.py`](../../../../../../examples/galerkin/verification_piezoelectric_cube.py) |
@@ -384,6 +385,25 @@ NAFEMS 목표값, r = z = 0.04 m의 59.82 °C와 비교합니다.**
 | A3-c: 매끄러운 셋째 모드의 차수 1.8 이상 | 2.00 | 충족 |
 
 첫째 모드의 차수는 1.6이고, 모서리 때문에 예상한 대로입니다. 시험은 앞의 두 메시를 돌리고 5 %까지 허용합니다.
+
+### 플랜지가 있는 관의 끝 보정
+
+반지름 a인 관의 열린 끝에서 음파가 단단한 벽 앞의 반공간으로 나갑니다. 관은 l만큼 더 긴 것처럼 움직입니다. **[arXiv:2612.01816](https://arxiv.org/abs/2612.01816)이
+인용한 Norris와 Sheng(1989)의 저주파 값 l/a = 0.8216과 비교합니다.** 여기서 ka = 0.05입니다.
+
+| 반지름 방향 요소 수 | l/a | 차이 | (ka)²/2로 나눈 저항 |
+|---|---|---|---|
+| 4 | 0.7558 | −8.01 % | 1.0118 |
+| 8 | 0.8028 | −2.29 % | 1.0027 |
+| 16 | 0.8161 | −0.67 % | 1.0003 |
+
+| 실행 전에 정한 기준 | 16개에서 측정 | 판정 |
+|---|---|---|
+| A2-a: 1.5 % 이내 | 0.67 % | 충족 |
+| A2-b: 메시를 줄이면 변화가 줄어든다 | 0.0470, 다음 0.0133 | 충족 |
+
+마지막 열은 따로 하는 확인입니다. 저주파에서 플랜지가 있는 구멍은 (ka)²/2로 방사합니다. 메시는 평평한 관 입구에서 반지름 10a인 구까지 편구면
+좌표를 따라 펼쳐지고, 날카로운 테두리에 요소가 모입니다. 시험은 앞의 두 메시를 돌리고 4 %까지 허용합니다.
 
 ## 연성
 
