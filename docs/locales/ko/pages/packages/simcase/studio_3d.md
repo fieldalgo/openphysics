@@ -121,9 +121,9 @@ python -m simcase.studio            # 그다음 http://127.0.0.1:8765/geometry-l
   (`simcase.studio.run_kinds.RUN_KINDS`)에서 찾습니다: 기록 형식, 메셔, 솔버, 그리고 풀이를 자식 프로세스에서
   돌리는지. 표에는 `thermal.steady3d`, `thermal.transient3d`, `joule.steady3d`, `mechanics.thermoelastic3d`, 그다음 `mechanics.elasticity3d`, `mechanics.modes3d`, [비선형 고체 종류](#접촉-소성-대변형), [전자기와 음향 종류](#전자기와-음향-종류), [공액 열전달](#공액-열전달)이 있습니다. 물리 항목 하나가 다른 종류인 문서는
   확인과 실행 모두 아무것도 시작하기 전에 거부합니다(400, `E-CONTRACT`): *Studio's 3D run does not take
-  thermal.transient2d documents yet; it takes acoustics.modes3d, acoustics.pressure3d, em.driven3d, em.eddy_current3d, em.induction_heating3d, em.magnetostatics3d, joule.steady3d, mechanics.contact3d, mechanics.elasticity3d, mechanics.hyperelasticity3d, mechanics.modes3d, mechanics.plasticity3d, mechanics.thermoelastic3d, mechanics.topology3d, piezoelectric.harmonic3d, piezoelectric.modes3d, thermal.conjugate3d, thermal.steady3d, thermal.transient3d.* 문자열이 아닌 `type`은
+  thermal.transient2d documents yet; it takes acoustics.modes3d, acoustics.pressure3d, em.driven3d, em.eddy_current3d, em.induction_heating3d, em.magnetostatics3d, joule.steady3d, mechanics.contact3d, mechanics.elasticity3d, mechanics.finite_strain_plasticity3d, mechanics.hyperelasticity3d, mechanics.modes3d, mechanics.plasticity3d, mechanics.thermoelastic3d, mechanics.topology3d, piezoelectric.harmonic3d, piezoelectric.modes3d, thermal.conjugate3d, thermal.steady3d, thermal.transient3d.* 문자열이 아닌 `type`은
 JSON으로(40자까지) 보입니다: *Studio's 3D run takes a physics type written as a name in quotes; this entry's type
-is 5. It takes acoustics.modes3d, acoustics.pressure3d, em.driven3d, em.eddy_current3d, em.induction_heating3d, em.magnetostatics3d, joule.steady3d, mechanics.contact3d, mechanics.elasticity3d, mechanics.hyperelasticity3d, mechanics.modes3d, mechanics.plasticity3d, mechanics.thermoelastic3d, mechanics.topology3d, piezoelectric.harmonic3d, piezoelectric.modes3d, thermal.conjugate3d, thermal.steady3d, thermal.transient3d.* 메시만 있는 문서는 전처럼
+is 5. It takes acoustics.modes3d, acoustics.pressure3d, em.driven3d, em.eddy_current3d, em.induction_heating3d, em.magnetostatics3d, joule.steady3d, mechanics.contact3d, mechanics.elasticity3d, mechanics.finite_strain_plasticity3d, mechanics.hyperelasticity3d, mechanics.modes3d, mechanics.plasticity3d, mechanics.thermoelastic3d, mechanics.topology3d, piezoelectric.harmonic3d, piezoelectric.modes3d, thermal.conjugate3d, thermal.steady3d, thermal.transient3d.* 메시만 있는 문서는 전처럼
   `thermal.steady3d` 메셔로 메시합니다.
 - **두 단계.** `mesh`: 구성 요소에 보관한 메시의 재사용 키가 같으면 바로 씁니다(`reused: true`, 프로세스
   없음). 아니면 [메시](#메시) 작업 그 자체를 자식 프로세스에서 돌리고, **Mesh**처럼 그 구성 요소의 메시로
@@ -520,6 +520,51 @@ heated by its current only. Undo restores them.*라는 알림과 함께 사라�
 - **하중 계수.** 모든 하중 계수 칸은 배포 예제처럼 태그 배열(`{"values": [...]}`)을 씁니다.
 - **프로젝트.** 마찰 기록은 버전 2 세션이며, 이전 릴리스의 Studio는 그 파일을 자기 말로 거부합니다. 모형 문서는
   새 기록이 필요 없어 그 Studio도 읽습니다.
+
+#### 대변형 소성과 하중 경로 곡선
+
+`mechanics.finite_strain_plasticity3d`([그 페이지](mechanics_finite_plasticity3d.md))는 여기서 네 번째 비선형 고체
+종류로 실행됩니다. **Add Large-strain plasticity**는 하중 계수 `[1]`로 `physics.solid`에 씁니다.
+
+- **트리와 설정.** *대변형 소성 (3D)*, 그리고 재료(σy와 등방 경화 계수; 이 종류에는 이동 경화가 없어 그 줄을 내놓지
+  않음), 지지, 지정 변위, 하중 계수, *요소 차수*(1 또는 2; 없으면 2), *평균 팽창*(없으면 켬), 구성 요소에 구형 공동이
+  있으면 *곡면 공동 면*, 차수 1에서는 `W-P1-LOCKING`의 인정. 견인력은 공칭(기준 면적당 Pa)이며 설정이 그렇게 밝힙니다.
+- **실행.** 경로는 보관한 메시에서 `simcase.solve_finite_strain_plasticity3d`로 풉니다(기록
+  `mechanics-finite-strain-plasticity3d-run-v1`). u, 등가 소성 변형률, det F는 수렴한 하중 계수마다 남고, Cauchy
+  응력(von Mises와 성분), 제1 Piola–Kirchhoff 응력, F, Cp⁻¹은 마지막 계수에만 남으며 페이지가 그런 필드의 수를
+  밝힙니다. 실행 전에는 설정이 추정 사면체 수와 하중 계수를 보여 주고, 실행의 메시 줄이 절점 수를 줍니다(미지수는
+  절점의 3배). 실행 중에는 취소하면 곧바로 취소로 표시되고 풀이는 뒤에서 끝난다고 밝힙니다. 막대 예제는 4 s, 공동
+  예제는 스레드 하나로 약 20 s입니다.
+- **곡선.** 종류 자체의 표(`force_displacement.csv`의 행)에서 그린 힘–변위 그래프입니다. 가로와 세로는 그 열의
+  메뉴입니다. 기본은 값이 0이 아닌 첫 지정 이름과 그런 첫 성분이고(모든 성분이 0인 이름은 지지), 없으면 하중 계수에
+  대한 마지막 계수에서 크기가 가장 큰 지지 반력입니다. 점 하나가 수렴한 하중 계수 하나이며, 점을 누르면 그 단계를
+  보여 줍니다(단계 메뉴, 표의 표시 줄, 표시선, 3D 보기가 따라감). **Force–displacement (CSV)**는 `simcase.run`이 쓰는
+  것과 같은 바이트를 내려받습니다.
+- **멈추는 경로.** 실행은 *stopped*(*done*이 아닌 고유 상태)로 끝납니다. 배너가 도달한 하중 계수, 목표, 종류의
+  말(`E-PATH-STOPPED`)을 보이고, 실행 줄은 *Run n · Stopped at load factor x of y*로 읽힙니다. 곡선, 표, 내보내기,
+  3D 보기는 수렴한 부분이며 내보내기가 그렇게 밝힙니다(`# stopped at load factor …`, `"complete": false`). 프로젝트는
+  멈춘 실행을 멈춘 채로 두고, 비교는 그것을 거부합니다(*Compare takes complete runs; run n stopped at load factor
+  x.*). 첫 계수 전에 멈추면 아무것도 남지 않으며 보통 오류입니다.
+- **P1 경고.** 요소 차수 1에서는 `W-P1-LOCKING`을 실행 페이지와 트리의 *요소 차수* 줄에 보이며, `accept`가 이유를
+  주면 그 이유와 함께 인정으로 표시합니다.
+- **다른 비선형 종류.** 소성은 단계 행에서 같은 곡선을 그립니다: 하중 계수, 또는 지정 이름의 값 × 계수(지정된 면에서는
+  평균 절점 변위와 정확히 같음)에 대한 계수별 지지 반력. 마찰 접촉도 같으며, 이제 그 단계가 이름별 반력을 담습니다.
+  대변형은 계수별 반력을 남기지 않아 하중 계수에 대한 변형 에너지 그래프입니다. 마찰 없는 접촉은 풀이 한 번이라
+  그래프가 없습니다.
+
+확인(구현 전에 등록; `tests/simcase/test_studio_finite_plasticity3d.py`, 테스트 34개; 페이지 함수는 node에서 실행):
+경로의 배열이 `simcase.run`의 것과 비트 단위로 같음(차수 2와 1의 막대, 공동 블록, 멈추는 막대의 수렴한 부분); 기록이
+직접 결과로 만든 기록과 같음; 곡선이 표와 같음; 모든 단계의 표면(u, ep, det F)이 이력 행과 1e-6 안에서 같음; 끝에만
+남는 필드는 앞 단계에서 거부; 보이는 모든 숫자가 페이지가 반올림하듯 반올림한 엔진 값과 같음; 실행 상태를 읽는 모든
+곳이 모든 상태를 앎; CSV가 `simcase.run`의 것과 바이트 단위로 같음; 경고, 낡음 표시, 세션, 두 언어의 말, 페이지의 편집과
+거부 여섯 가지; 주입한 결함 열여섯 가지를 모두 잡음. `tools/studio_browser/model3d_finite_plasticity_browser.mjs`는
+1440 × 900과 390 × 844에서 곡선, 점 누르기, 끝에만 남는 필드, 멈춤 배너, 경고를 확인합니다.
+
+B1의 마지막 항목인 한국어 페이지 확인은 **등록했으나 미충족**입니다: 3D 모델 페이지는 모든 종류에서 영어 말 표를
+보여 주므로(한국어 표는 키 하나하나 같게 두며 L3가 확인함) 확인할 한국어 페이지가 없었습니다.
+
+한 항목은 적힌 대로 등록을 넘어섰습니다: 실행 전에 설정이 추정 사면체 수와 하중 계수를 보여 주고, 메시 추정이 사면체 수만
+주므로 미지수는 실행과 함께 나옵니다.
 
 ### 전자기와 음향 종류
 

@@ -10,7 +10,8 @@ physics entry is of a kind that is not in the table is refused in plain words be
 ``thermal.steady3d`` mesher, as it did before the table. ``mechanics.elasticity3d`` and
 ``mechanics.modes3d`` have no temperature: their answers modules say ``HEAT = False``; so do the nonlinear
 solid kinds ``mechanics.contact3d``, ``mechanics.plasticity3d`` and ``mechanics.hyperelasticity3d`` (N1), the
-last two of which answer one load step at a time (``STEPS = True``). A ``mechanics.contact3d`` document with a
+last two of which answer one load step at a time (``STEPS = True``), as does ``mechanics.finite_strain_plasticity3d``,
+whose path that stops ends the run as ``stopped`` with its converged part (``PARTIAL = True``). A ``mechanics.contact3d`` document with a
 friction coefficient takes the row's ``variant`` (F1, ``FRICTION``): ``contact_friction3d_runs``, a load path,
 and the record ``mechanics-contact3d-friction-run-v1``. W1: the electromagnetic and acoustic kinds ``em.driven3d``,
 ``em.induction_heating3d``, ``acoustics.pressure3d`` and ``acoustics.modes3d`` mesh as ``thermal.steady3d`` and
@@ -28,8 +29,9 @@ from typing import Callable
 import simcase
 from simcase import reader
 
-from . import (acoustic_modes3d_runs, acoustics3d_runs, conjugate3d_runs, contact3d_runs, contact_friction3d_runs, driven3d_runs,
-               eddy_current3d_runs, elasticity3d_runs, hyperelasticity3d_runs, induction3d_runs, joule3d_runs,
+from . import (acoustic_modes3d_runs, acoustics3d_runs, conjugate3d_runs, contact3d_runs, contact_friction3d_runs,
+               driven3d_runs, eddy_current3d_runs, elasticity3d_runs, finite_plasticity3d_runs, hyperelasticity3d_runs,
+               induction3d_runs, joule3d_runs,
                magnetostatics3d_runs, modes3d_runs, piezo_harmonic3d_runs, piezo_modes3d_runs, plasticity3d_runs,
                stress3d_runs, topology3d_runs)
 
@@ -71,6 +73,10 @@ RUN_KINDS: dict[str, RunKind] = {
     "mechanics.hyperelasticity3d": RunKind("mechanics.hyperelasticity3d", "mechanics-hyperelasticity3d-run-v1",
                                            simcase.build_thermal3d_mesh, simcase.solve_hyperelasticity3d,
                                            answers=hyperelasticity3d_runs),
+    "mechanics.finite_strain_plasticity3d": RunKind("mechanics.finite_strain_plasticity3d",
+                                                    finite_plasticity3d_runs.RECORD, simcase.build_thermal3d_mesh,
+                                                    simcase.solve_finite_strain_plasticity3d,
+                                                    answers=finite_plasticity3d_runs),
     # W1: the electromagnetic and acoustic kinds
     "em.driven3d": RunKind("em.driven3d", driven3d_runs.RECORD, simcase.build_thermal3d_mesh,
                            simcase.solve_em_driven3d, answers=driven3d_runs),

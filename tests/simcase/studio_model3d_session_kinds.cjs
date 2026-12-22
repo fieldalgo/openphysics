@@ -18,7 +18,7 @@ const session=(document,version,runs)=>({format:'openphysics-studio-session',ver
 const throwsWords=(fn,words)=>assert.throws(fn,{message:words});
 const of=kind=>{const d=card();d.physics.heat.type=kind;return d;};
 const READS='thermal.steady3d, thermal.transient3d, joule.steady3d, mechanics.thermoelastic3d, mechanics.elasticity3d, mechanics.modes3d, '+
- 'mechanics.contact3d, mechanics.plasticity3d, mechanics.hyperelasticity3d, em.driven3d, em.induction_heating3d, acoustics.pressure3d, '+
+ 'mechanics.contact3d, mechanics.plasticity3d, mechanics.hyperelasticity3d, mechanics.finite_strain_plasticity3d, em.driven3d, em.induction_heating3d, acoustics.pressure3d, '+
  'acoustics.modes3d, em.magnetostatics3d, em.eddy_current3d, piezoelectric.modes3d, piezoelectric.harmonic3d, '+
  'mechanics.topology3d and thermal.conjugate3d';   // E1, M1, N1, W1, M2, R12, C1
 
@@ -36,8 +36,8 @@ test('a document of a kind this Studio does not run is refused by name in every 
 test('the kinds this Studio runs read as before; version 1 keeps its words for a later kind',()=>{
  assert.deepEqual(S.MODEL3D_KINDS,['thermal.steady3d','thermal.transient3d','joule.steady3d','mechanics.thermoelastic3d',
   'mechanics.elasticity3d','mechanics.modes3d','mechanics.contact3d','mechanics.plasticity3d','mechanics.hyperelasticity3d',
-  'em.driven3d','em.induction_heating3d','acoustics.pressure3d','acoustics.modes3d','em.magnetostatics3d','em.eddy_current3d',
-  'piezoelectric.modes3d','piezoelectric.harmonic3d','mechanics.topology3d','thermal.conjugate3d']);   // E1, M1 added two kinds, N1 three, W1 four, M2 four, R12 one, C1 one
+  'mechanics.finite_strain_plasticity3d','em.driven3d','em.induction_heating3d','acoustics.pressure3d','acoustics.modes3d','em.magnetostatics3d','em.eddy_current3d',
+  'piezoelectric.modes3d','piezoelectric.harmonic3d','mechanics.topology3d','thermal.conjugate3d']);   // E1, M1 added two kinds, N1 three, W1 four, M2 four, R12 one, C1 one; large-strain plasticity
  assert.equal(S.readModel3dSession(session(card(),1)).document.physics.heat.type,'thermal.steady3d');
  for(const kind of ['thermal.transient3d','joule.steady3d','mechanics.thermoelastic3d']){
   assert.equal(S.readModel3dSession(session(of(kind),2)).version,2);
