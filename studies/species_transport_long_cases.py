@@ -1,15 +1,16 @@
 # Copyright 2026 Yongha Kim (FieldAlgo)
 # SPDX-License-Identifier: Apache-2.0
-"""The long registered runs of galerkin.species_transport, judged outside required CI.
+"""The long registered cases of galerkin.species_transport, judged by hand outside required CI.
 
-Each command runs one registered case with its registered bounds and prints the numbers with "met" or
-"not met"; it asserts nothing. The judged runs and their times are on
-docs/packages/galerkin/species_transport.md (Validation).
+Each command runs one registered case with its registered setup and bounds, prints the numbers with "met" or
+"not met" and asserts nothing. These runs are the judgment; the tests keep a short case of each as a regression
+check. The judged numbers and times are on docs/packages/galerkin/species_transport.md (Validation).
 
-    python studies/species_transport_long_runs.py v7-temporal   # V7 temporal order (hours on one core)
-    python studies/species_transport_long_runs.py v8            # V8 SUPG ladder 64, 128, 256 (about 85 min)
-    python studies/species_transport_long_runs.py v8-galerkin   # V8 without SUPG, report only (about 10 min)
-    python studies/species_transport_long_runs.py v8b-1d        # V8b: the registered tau on a 1D line
+    python studies/species_transport_long_cases.py v6            # V6 Taylor-Aris, 1600 x 16 (about 7 min)
+    python studies/species_transport_long_cases.py v7-temporal   # V7 temporal order, nx = 128 (hours)
+    python studies/species_transport_long_cases.py v8            # V8 SUPG ladder 64, 128, 256 (about an hour)
+    python studies/species_transport_long_cases.py v8-galerkin   # V8 without SUPG, report only (about 10 min)
+    python studies/species_transport_long_cases.py v8b-1d        # V8b: the registered tau on a 1D line
 """
 import argparse
 import sys
@@ -18,7 +19,7 @@ import numpy as np
 
 sys.path[:0] = ["tests/galerkin", "tests/_support"]
 
-from species_transport_cases import orders, rotating  # noqa: E402
+from species_transport_cases import orders, rotating, taylor_aris  # noqa: E402
 
 from galerkin import species_transport as st  # noqa: E402
 from galerkin import _p1_transport as p1  # noqa: E402
@@ -26,6 +27,13 @@ from galerkin import _p1_transport as p1  # noqa: E402
 
 def verdict(ok):
     return "met" if ok else "not met"
+
+
+def v6():
+    measured, exact, pe = taylor_aris(1600, 16, np.arange(10.0, 20.0 + 1e-9, 0.5))
+    deviation = abs(measured - exact) / exact
+    print(f"V6: D_eff measured {measured:.6e}, Taylor-Aris {exact:.6e}, deviation {deviation:.3%}, max cell Peclet "
+          f"{pe:.2f}; within 3%: {verdict(deviation <= 0.03)}")
 
 
 def v7_temporal():
@@ -84,7 +92,7 @@ def v8b_1d():
           f"{np.abs(c - exact).max():.3e}, minimum {c.min():.3e}")
 
 
-COMMANDS = {"v7-temporal": v7_temporal, "v8": v8, "v8-galerkin": v8_galerkin, "v8b-1d": v8b_1d}
+COMMANDS = {"v6": v6, "v7-temporal": v7_temporal, "v8": v8, "v8-galerkin": v8_galerkin, "v8b-1d": v8b_1d}
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)

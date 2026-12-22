@@ -1,13 +1,15 @@
 # Copyright 2026 Yongha Kim (FieldAlgo)
 # SPDX-License-Identifier: Apache-2.0
-"""V4 (Fisher-KPP front), V6 (Taylor-Aris) and V8b (steep layer) of the 2D reacting-species verification,
-with the setups of amendments 1 and 2. V8 runs as a study (studies/species_transport_long_runs.py)."""
+"""V4 (Fisher-KPP front), V8b (steep layer) and a V6 (Taylor-Aris) regression case of the 2D reacting-species
+verification, with the setups of amendments 1 and 2. The judged V6 and V8 are study runs
+(studies/species_transport_long_cases.py)."""
 import numpy as np
 import pytest
 
 from galerkin import species_transport as st
 from galerkin.mesh import rectangle_mesh
 from refsol import reacting_species as rs
+from species_transport_cases import taylor_aris
 
 
 # ---- V4 Fisher-KPP ------------------------------------------------------------------------------------
@@ -46,39 +48,25 @@ def test_v4_fisher_kpp_front_speed():
 
 # ---- V6 Taylor-Aris -----------------------------------------------------------------------------------
 
+# The judged V6 (1600 x 16 cells, the registered setup) is a study run: studies/species_transport_long_cases.py v6.
+# This short case is a regression check, not the judgment: 600 x 12 cells, the variance fitted over 5-10 s; its
+# bound is the registered 3% (measured 1.55% on 2026-12-22).
+
+# In the frame moving with the mean speed the velocity enters through the channel ends, which carry no inlet value;
+# the pulse stays far from them, so the warning is expected here.
+@pytest.mark.filterwarnings("ignore::galerkin.species_transport.InflowWithoutInletValueWarning")
 @pytest.mark.slow
-def test_v6_taylor_aris_dispersion():
-    h, D, Pe = 1e-3, 1e-6, 20.0
-    U = Pe * D / h
-    mesh = rectangle_mesh(0.1, h, 1600, 16)                              # amendment 1: cell Peclet <= 0.625
-    velocity = lambda X, Y, T: np.stack([6 * U * (Y / h) * (1 - Y / h) - U, 0 * Y], -1)  # noqa: E731
-    sigma0 = 2e-3
-    outputs = np.arange(10.0, 20.0 + 1e-9, 0.5)
-    result = st.solve_species_transport(
-        mesh, species=[st.DilutedSpecies(name="A", diffusion_coefficient=D)], advection_velocity=velocity,
-        initial_concentration={"A": lambda p: np.exp(-(p[:, 0] - 0.05) ** 2 / (2 * sigma0 ** 2))},
-        time=np.concatenate([[0.0], outputs]), relative_tolerance=1e-6)
-    assert result.states[-1].maximum_cell_peclet_number <= 0.63
-    xs = np.unique(mesh.nodes[:, 0])
-    variances = []
-    for state in result.states[1:]:
-        c = state.concentration["A"]
-        # gap-integrated concentration along x (trapezoid across the gap on each column of nodes)
-        m = np.array([np.trapezoid(c[np.isclose(mesh.nodes[:, 0], x0)][np.argsort(mesh.nodes[np.isclose(mesh.nodes[:, 0], x0), 1])],
-                                   np.sort(mesh.nodes[np.isclose(mesh.nodes[:, 0], x0), 1])) for x0 in xs])
-        mean = np.trapezoid(xs * m, xs) / np.trapezoid(m, xs)
-        variances.append(np.trapezoid((xs - mean) ** 2 * m, xs) / np.trapezoid(m, xs))
-    slope = np.polyfit(outputs, variances, 1)[0]
-    measured = slope / 2
-    exact = rs.taylor_aris_dispersion(gap=h, diffusion_coefficient=D, advection_velocity=(U, 0.0))
-    print(f"\nV6: D_eff measured {measured:.6e}, Taylor-Aris {exact:.6e}, deviation {abs(measured - exact) / exact:.3%}")
+def test_v6_taylor_aris_regression():
+    measured, exact, pe = taylor_aris(600, 12, np.linspace(5.0, 10.0, 11))
+    print(f"\nV6 regression (600 x 12): D_eff {measured:.6e}, Taylor-Aris {exact:.6e}, "
+          f"deviation {abs(measured - exact) / exact:.3%}, max cell Peclet {pe:.2f}")
     assert abs(measured - exact) / exact <= 0.03
 
 
 # ---- V8b steep layer --------------------------------------------------------------------------------
-# V8, the rotating Gaussian (SUPG ladder 64, 128, 256 and the Galerkin report), and V7's temporal series run
-# for more than an hour on one core; they are study runs (studies/species_transport_long_runs.py), and their
-# judged numbers are on docs/packages/galerkin/species_transport.md.
+# V8 (the rotating Gaussian) and V7's temporal series are judged by study runs
+# (studies/species_transport_long_cases.py); their short regression cases are in
+# test_species_transport_rotation.py and test_species_transport_manufactured.py.
 
 def _layer(stabilization):
     L, u = 1.0, 1.0
