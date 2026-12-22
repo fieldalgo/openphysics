@@ -8,7 +8,7 @@ from ``GET /api/form/{type}`` (``form_api``).
 
 - The check answers the reader's verdict (code, path and message), the counts (document and galerkin members, nodes),
   the information items (``I-NODE-ON-MEMBER``, shown on the node its path names), the model the page draws (nodes in
-  metres, the document members' ends and each document member's local axes from ``galerkin.frame3d.member_axes``),
+  metres, the document members' ends and each document member's local axes from ``simcase.frame_member_axes``),
   the members of a modes or buckling document that are solved in one part, and an estimated solve time.
 - Studio runs at most ``N_RUN`` galerkin members. The registered bound was 23,000, from static runs through the route
   without the page (23,725 members took 55.0 s and 27,729 took 80.0 s); timed through the page (Run to drawn results,
@@ -44,7 +44,7 @@ from fastapi import APIRouter, Request
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import JSONResponse
 
-from simcase import Document, DocumentError
+from simcase import Document, DocumentError, frame_member_axes, frame_model
 
 from .bodies import RequestRefused, exact_json, read_envelope
 
@@ -138,9 +138,13 @@ def size_refusal(count) -> Refused | None:
 
 def model_of(document):
     """The kind's galerkin model of a read document; a refusal it raises (a section galerkin cannot use) in its words."""
-    from simcase.mechanics_frame import build_model
+    return _refusing(frame_model, document)
+
+
+def _refusing(function, *args):
+    """``function(*args)``; a refusal of the kind as the page's answer, with its code and path."""
     try:
-        return build_model(document)
+        return function(*args)
     except DocumentError as exc:
         raise Refused(400, str(exc), code=getattr(exc, "code", None), path=getattr(exc, "path", None)) from exc
 
@@ -157,10 +161,9 @@ def drawn_model(model, document) -> dict:
     """What the page draws before a run: the galerkin nodes (m; the document's nodes first, by name, then the interior
     nodes of split members), the document members' ends and axes, and each document member's section (shape and SI
     dimensions) for the true-size outline."""
-    from galerkin.frame3d import member_axes
     first = [model.elements_of[name][0] for name in model.member_names]
     last = [model.elements_of[name][-1] for name in model.member_names]
-    axes = member_axes(model.nodes, [model.members[i] for i in first])
+    axes = _refusing(frame_member_axes, document, model)
     ends = np.array([[model.members[i].start, model.members[j].end] for i, j in zip(first, last)], dtype=np.int64)
     return {"nodes": b64(model.nodes, "f8"), "node_count": int(len(model.nodes)), "doc_nodes": int(model.doc_nodes),
             "node_names": list(model.node_names[:model.doc_nodes]), "member_names": list(model.member_names),
@@ -175,11 +178,9 @@ def drawn_loads(document, model) -> dict:
     with that member's axes): nodal forces and moments at node indices, point forces and moments, linear segments and
     whole-member line loads at a document member index and a distance from its start, gravity, and per member the
     station spacing (part length over station count - 1, static only) that a jump at a point load is read against."""
-    from galerkin.frame3d import member_axes
     p = next(iter(document.si["physics"].values()))
     names = {name: k for k, name in enumerate(model.member_names)}
-    first = [model.elements_of[name][0] for name in model.member_names]
-    axes = np.asarray(member_axes(model.nodes, [model.members[i] for i in first]))
+    axes = np.asarray(frame_member_axes(document, model))
 
     def turned(k, value, load):
         v = np.asarray(value, dtype=float)
@@ -202,7 +203,7 @@ def drawn_loads(document, model) -> dict:
             qa = turned(k, load["line_force_density"], load)
             qb = turned(k, load.get("line_force_density_end", load["line_force_density"]), load)
             if "from" in load or "line_force_density_end" in load:
-                start = model.nodes[model.members[first[k]].start]
+                start = model.nodes[model.members[model.elements_of[load["member"]][0]].start]
                 end = model.nodes[model.members[model.elements_of[load["member"]][-1]].end]
                 total = float(np.linalg.norm(end - start))
                 f0, f1 = (float(load["from"]), float(load["to"])) if "from" in load else (0.0, total)
@@ -222,21 +223,6 @@ def drawn_loads(document, model) -> dict:
     return out
 
 
-def axes_refusal(document, model) -> Refused:
-    """The engine's refusal of a member's axes (an orientation along the member), in the kind's words and at the
-    member's path, as a run would give it."""
-    from galerkin.frame3d import member_axes
-    from simcase.mechanics_frame import translate_refusal
-    kind = kind_of(document.data)
-    name = next(iter(document.data["physics"]))
-    try:
-        member_axes(model.nodes, model.members)
-    except ValueError as exc:
-        where, text = translate_refusal(str(exc), model, f"physics.{name}")
-        return Refused(400, f"{where}: the {kind} solve refused the document: {text}", code="E-CONTRACT", path=where)
-    return Refused(400, "the member axes could not be computed", code="E-CONTRACT", path=BLOCK)
-
-
 def check(doc: dict) -> dict:
     """The page's check of a document: the reader's verdict, then the counts and the drawn model."""
     document = read(doc)
@@ -245,10 +231,7 @@ def check(doc: dict) -> dict:
     info = [{"code": d.code, "path": d.path, "message": d.message} for d in document.diagnostics
             if str(d.code).startswith("I-")]
     over = size_refusal(count)
-    try:
-        drawn = drawn_model(model, document)
-    except ValueError:
-        raise axes_refusal(document, model) from None
+    drawn = drawn_model(model, document)
     return {"ok": True, "kind": kind_of(doc), "members": len(model.member_names), "galerkin_members": count,
             "run_bound": N_RUN,
             "nodes": int(len(model.nodes)), "document_nodes": int(model.doc_nodes), "information": info,
