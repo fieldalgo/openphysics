@@ -142,7 +142,7 @@ solid carries the same five keys, all `null`.
 | `free_edges` | for an `open_solid`, the number of edges used by one face only; `null` for a surface model |
 | `largest_gap_mm` | for an `open_solid`, the largest distance between a free edge and the free edge nearest to it, along its length; `null` for a surface model |
 | `loops` | for an `open_solid`, the free edges joined through their shared vertices, one entry per connected set, each `{"edges", "length_mm", "planar"}`, `planar` when the set lies within 1e-6 of its size of its best-fit (Newell) plane; `null` for a surface model |
-| `repairable_at_mm` | for an `open_solid`, the smallest `gap_mm` of section 5.1 at which sewing alone would close the shell, or `null` when a loop no pair of edges explains remains (a missing face); `null` for a surface model |
+| `repairable_at_mm` | for an `open_solid`, an **estimate** of the `gap_mm` of section 5.1 at which sewing would close the shell: when every free edge is the nearest of its nearest free edge and the two run alongside each other (their distance at most half the shorter one's length), the largest such distance; else `null` (such as a missing face). The worker does not sew to find it; `null` for a surface model |
 
 The worker computes the measures in its own pass over the reader's open body (Q2). `open_kind` is read
 from the file's own entities, not from the warnings: the kernel's `imported_as_surfaces` and `open_body`
@@ -150,7 +150,9 @@ from the file's own entities, not from the warnings: the kernel's `imported_as_s
 
 Importing such a solid stays refused with `CAD_IMPORT` `open` (version 7 section 4), whose `params` gain
 the same keys. Studio offers, beside the refusal, to import it with a `repair` at `repairable_at_mm`
-(section 5.1) when that is not `null` and within its limit. A face set with no shell at all is a
+(section 5.1) when that is not `null` and within its limit, and says that the value is an estimate: whether
+the shell closes is the `repair`'s result, and a `repair` that leaves it open is refused with `open`
+(the user's decision of 2026-12-22). A face set with no shell at all is a
 `surface_model`.
 
 **What is checked.** On the NIST MBE PMI test parts every listed solid that is not closed is one its file
