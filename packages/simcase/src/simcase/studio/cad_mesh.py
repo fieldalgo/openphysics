@@ -332,6 +332,45 @@ def _inward_surface(plc, body):
     return np.concatenate(tris), np.concatenate(inward), names, np.concatenate(owner)
 
 
+#: sample pairs _wall_thickness holds at once, about 150 bytes each while they are compared
+PAIRS_AT_ONCE = 1_000_000
+
+
+def _wall_thickness(points, n, reach, least):
+    """For each sample the distance along its inward unit normal ``n`` to the nearest sample within ``reach``
+    that faces it (normals within about 26 degrees of opposite) and lies more than ``least`` ahead, or inf.
+
+    Every triangle has at least one sample, so where the triangles are much smaller than ``reach`` the pairs
+    within it grow with the square of their number: 7.6 GB of them for 64 bumps of 16 pieces each. Most are on
+    one face or on faces at right angles, which the search leaves out: it looks for x_p, reach n_p near x_q,
+    -reach n_q, whose squared distance is |x_p - x_q|² + reach² |n_p + n_q|², the last factor at most 0.2 where
+    two samples face each other, 2 at right angles and 4 where the normals are equal. What it finds within
+    sqrt(1.2) reach is then judged by the distance and the normals themselves, in blocks of about
+    PAIRS_AT_ONCE."""
+    from scipy.spatial import cKDTree
+
+    radius = reach * math.sqrt(1.2) * (1 + 1e-9)
+    ours, facing_us = np.hstack([points, reach * n]), cKDTree(np.hstack([points, -reach * n]))
+    thickness = np.full(len(points), np.inf)
+    total = np.cumsum(facing_us.query_ball_point(ours, radius, return_length=True))
+    start = 0
+    while start < len(points):
+        done = total[start - 1] if start else 0
+        stop = max(start + 1, int(np.searchsorted(total, done + PAIRS_AT_ONCE, side="right")))
+        if total[stop - 1] > done:
+            pairs = cKDTree(ours[start:stop]).sparse_distance_matrix(facing_us, radius, output_type="ndarray")
+            p, q = pairs["i"] + start, pairs["j"]
+            del pairs
+            facing = np.einsum("ij,ij->i", n[p], n[q]) < -0.9
+            p, q = p[facing], q[facing]
+            d = points[q] - points[p]
+            ahead = np.einsum("ij,ij->i", d, n[p])
+            ok = (ahead > least) & (np.einsum("ij,ij->i", d, d) <= reach * reach)
+            np.minimum.at(thickness, p[ok], ahead[ok])
+        start = stop
+    return thickness
+
+
 def thin_wall_excess(plc, body, size):
     """The integral of (1 / (THIN_SIZE t)³ - 1 / size³) over the walls of ``body`` thinner than
     size / THIN_SIZE, t the local thickness (cad_document_v8.md section 7). The boundary is sampled
@@ -348,25 +387,13 @@ def thin_wall_excess(plc, body, size):
     triangles, cad_document_v9.md section 7) is not refined: its samples add nothing to the integral,
     and each locked triangle of a tag with thin samples counts LOCKED_THIN_TETRAHEDRA tetrahedra
     instead (divided by TETRAHEDRA_PER_VOLUME, the caller's factor). Returns (excess, thin samples)."""
-    from scipy.spatial import cKDTree
-
     tri, inward, names, owner_tag = _inward_surface(plc, body)
     if not len(tri):
         return 0.0, 0
     points, weights, owner = _surface_samples(tri, size / 2)
     n = inward[owner]
     reach = size / THIN_SIZE
-    pairs = cKDTree(points).query_pairs(reach, output_type="ndarray")
-    if not len(pairs):
-        return 0.0, 0
-    p, q = pairs[:, 0], pairs[:, 1]
-    facing = np.einsum("ij,ij->i", n[p], n[q]) < -0.9
-    p, q = p[facing], q[facing]
-    d = points[q] - points[p]
-    thickness = np.full(len(points), np.inf)
-    for a, b, ahead in ((p, q, np.einsum("ij,ij->i", d, n[p])), (q, p, -np.einsum("ij,ij->i", d, n[q]))):
-        ok = ahead > 1e-9 * size
-        np.minimum.at(thickness, a[ok], ahead[ok])
+    thickness = _wall_thickness(points, n, reach, 1e-9 * size)
     thin = thickness < reach
     locked_facets = set(plc.locked)
     locked_tag = np.array([all(i in locked_facets for i in plc.tag_facets[name]) for name in names])
