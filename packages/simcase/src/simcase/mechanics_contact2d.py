@@ -305,7 +305,8 @@ def validate_contact2d(doc) -> None:
         _refuse(f"{where}: every column of the load path has one entry per step; the lengths are {lengths}", where)
     count = next(iter(lengths.values()), 1)
     if not 1 <= count <= MAXIMUM_STEPS:
-        _refuse(f"{where}: give 1 to {MAXIMUM_STEPS} steps", where, "E-DOMAIN")
+        at = f"{path}.load_factors" if table is None else where
+        _refuse(f"{at}: give 1 to {MAXIMUM_STEPS} steps", at, "E-DOMAIN")
     factors, _translation = steps_table(p)
     if not all(np.isfinite(factors)):
         _refuse(f"{where}: every load factor must be finite", where, "E-DOMAIN")
@@ -643,7 +644,12 @@ def contact_rows(doc, mesh, inputs, step, row):
             polyline, shape, motions = inputs["rigid"][pair]
             act = rows["state"] > 0
             if act.any():
-                seg, _t = _nearest_segment(xy[nodes[act]] + u[nodes[act]], polyline + motions[row])
+                # small sliding pairs the reference slave with the reference polyline; large sliding the current
+                # slave with the translated one
+                if sliding(p) == "large":
+                    seg, _t = _nearest_segment(xy[nodes[act]] + u[nodes[act]], polyline + motions[row])
+                else:
+                    seg, _t = _nearest_segment(xy[nodes[act]], polyline)
                 ends = (seg == 0) | (seg == len(polyline) - 2)
                 if ends.any():
                     node = int(nodes[act][np.flatnonzero(ends)[0]])
@@ -684,7 +690,6 @@ def tangential_motion(doc, mesh, inputs, step, row, rows):
             um = np.repeat(motions[row][None, :], len(nodes), axis=0)
         else:
             segments = xy[edges]
-            seg, t = _nearest_segment(xy[nodes], np.zeros((0, 2))) if False else (None, None)
             a, b = segments[:, 0], segments[:, 1]
             d = b - a
             tt = np.clip(np.einsum("psk,sk->ps", xy[nodes][:, None, :] - a[None], d) / np.einsum("sk,sk->s", d, d), 0, 1)
