@@ -133,7 +133,7 @@ bonded contact at an edge or a corner.
 | Time: F, the analytic curved faces of hole tools and pattern copies, counted in the worker's replay for meshing | at most 400 | `CAD_MESH_LIMIT` `reason` `time`, `params` `{estimate: F, limit: 400}` |
 | Elements: the expected tetrahedra (version 6 section 8) | at most 600,000 | `CAD_MESH_LIMIT` `reason` `elements` |
 | Memory: the solve's calibrated peak memory before meshing | at most the memory limit | `CAD_MESH_LIMIT` `reason` `memory` |
-| Mesh quality: positive volumes, every body and face present, face areas within 10⁻⁶ and body volumes within 10⁻⁶ plus the curved faces' deviation, no sliver (`V / h³` at least 10⁻¹²), a cone face sampled on its lattice with no angle below 15 degrees | as versions 6 and 9 state | `CAD_MESH_QUALITY` `reason` `orientation`, `missing`, `area`, `volume`, `sliver`, `angle`, `mesher` |
+| Mesh quality: positive volumes, every body and face present, face areas within 10⁻⁶ and body volumes within 10⁻⁶ plus the curved faces' deviation, no sliver (`V / h³` at least 10⁻¹²; flat tetrahedra are first removed where possible, version 9 section 7), a cone face sampled on its lattice with no angle below 15 degrees | as versions 6 and 9 state | `CAD_MESH_QUALITY` `reason` `orientation`, `missing`, `area`, `volume`, `sliver`, `angle`, `mesher` |
 | A worker replay longer than its limit | 20 s | `CAD_WORKER` `timeout` |
 
 The checks before meshing come in the order time (in the worker, during the replay), elements,

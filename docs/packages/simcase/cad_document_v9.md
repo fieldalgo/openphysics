@@ -589,6 +589,19 @@ derivation.
   lattice (a thin wall's or a tilted face's) takes a step of twice its outline's median segment, at least
   h/2 and at most h, where it took h. The 211 mesh settings of the part corpus give the same tetrahedra,
   quality, point counts and refusals.
+- **Flat tetrahedra in thin layers.** **(stage 8)** The two faces of a thin wall carry the same lattice, so many groups
+  of four samples lie exactly in one plane, and the mesher can leave a tetrahedron on such a group: V / h³ of 1e-16 to
+  1e-19, refused as `sliver`. A mesh refused for that alone has these tetrahedra, and no others, removed before it is
+  refused. First the tetrahedra round one of the flat one's edges are replaced by the best other set on the same nodes;
+  where that does not work and its nodes form a convex quadrilateral, one node goes where the diagonals cross and the
+  tetrahedra round both diagonals are cut there. An edge on a body's face or a contact is never removed or cut, so faces,
+  contacts, areas and names stay as they were. The floor of 10⁻¹² is unchanged. Every check of version 6 section 8 then
+  runs again on the result, and a mesh that cannot be cleaned, or fails a check, is refused as it was. The mesh's `stats`
+  gain `flat_removed` `{"flips", "nodes"}`, the edge removals made and the nodes added; a mesh that passed the checks as
+  the mesher made it has no such key and is not changed. Measured on a chip package (16 × 16 × 1.6 mm, a 0.1 mm attach
+  layer): a quarter of it meshes at all of 15 sizes from 0.25 to 3 mm (before: 4), the whole at 7 of 10 (before: none), with 0 to 6
+  nodes added. Limit: at h 1.6, 1.5 and 0.8 mm the whole package is still refused; where examined (1.5 and 0.8) the mesh holds nodes
+  the mesher put 1e-15 to 1e-14 mm off a plane.
 - **X3 and the K2 floor (stage 7c section 3.3, user's decision).** The K2 floor of `V / h³` at least 1e-6
   is not applied to X3 (NIST CTC-05). Its smallest `V / h³` is recorded per size: 1.85e-6 at h 8,
   9.61e-7 at h 10, and 6.73e-8 to 1.31e-7 at h 12 to 20, set by a 0.205 mm feature beside its curved

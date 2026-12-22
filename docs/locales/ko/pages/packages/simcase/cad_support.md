@@ -127,7 +127,7 @@ Studio와 작업기는 같은 문서 문법을 읽습니다. 작업기는 SolidC
 | 시간: 작업기의 메시용 재생에서 센 구멍 도구와 패턴 복사본의 해석 곡면 수 F | 400 이하 | `CAD_MESH_LIMIT` `reason` `time`, `params` `{estimate: F, limit: 400}` |
 | 요소: 예상 사면체 수(버전 6 8절) | 600,000 이하 | `CAD_MESH_LIMIT` `reason` `elements` |
 | 메모리: 메시 전 보정한 풀이 최대 메모리 | 메모리 한도 이하 | `CAD_MESH_LIMIT` `reason` `memory` |
-| 메시 품질: 양의 부피, 모든 바디와 면이 있음, 면 넓이 10⁻⁶ 이내, 바디 부피 10⁻⁶에 곡면 편차를 더한 값 이내, 슬리버 없음(`V / h³` 10⁻¹² 이상), 격자로 표본을 뜬 원뿔 면의 각 15도 이상 | 버전 6과 9대로 | `CAD_MESH_QUALITY` `reason` `orientation`, `missing`, `area`, `volume`, `sliver`, `angle`, `mesher` |
+| 메시 품질: 양의 부피, 모든 바디와 면이 있음, 면 넓이 10⁻⁶ 이내, 바디 부피 10⁻⁶에 곡면 편차를 더한 값 이내, 슬리버 없음(`V / h³` 10⁻¹² 이상. 납작한 사면체는 가능하면 먼저 없앰, 버전 9 7절), 격자로 표본을 뜬 원뿔 면의 각 15도 이상 | 버전 6과 9대로 | `CAD_MESH_QUALITY` `reason` `orientation`, `missing`, `area`, `volume`, `sliver`, `angle`, `mesher` |
 | 한도보다 긴 작업기 재생 | 20 s | `CAD_WORKER` `timeout` |
 
 메시 전 검사는 시간(작업기 안, 재생 중), 요소, 메모리 순서입니다. 메시는 키(문서의 형상과 메시
