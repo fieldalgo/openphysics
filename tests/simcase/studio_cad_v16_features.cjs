@@ -124,6 +124,10 @@ test('editing a version 16 feature: its fields, not its body; the reader checks 
  refused(()=>F.editFeature(doc,'repair10',{gap_mm:2}),'CAD_RANGE','/commands/4/gap_mm',undefined);
  const cylinder=F.editFeature(doc,'enclosure11',{shape:'cylinder',margin:{axial:[0,1],radial:4},axis:'y'}).commands[5];
  assert.deepEqual(Object.keys(cylinder.margin),['radial','axial']);
+ // only a cylinder has an axis (version 16 section 6.1): back to a box drops it; a box given one is refused
+ const cyl=F.editFeature(doc,'enclosure11',{shape:'cylinder',margin:{axial:[0,1],radial:4},axis:'y'});
+ assert.equal(Object.hasOwn(F.editFeature(cyl,'enclosure11',{shape:'box',margin:2}).commands[5],'axis'),false);
+ refused(()=>F.editFeature(doc,'enclosure11',{axis:'z'}),'CAD_SCHEMA','/commands/5/axis',undefined);
  refused(()=>F.editFeature(doc,'enclosure11',{shape:'cylinder'}),'CAD_SCHEMA','/commands/5/margin',undefined);
  assert.deepEqual(T.FEATURE_PARAMETERS.enclosure,F.CAD_FEATURE_PARAMETERS.enclosure);
  for(const op of ['repair','defeature','enclosure','cavity'])assert.ok(T.FEATURE_OPS.includes(op)&&!T.FEATURE_PARAMETERS[op].includes('body'));

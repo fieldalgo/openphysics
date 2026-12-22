@@ -242,6 +242,8 @@ export function editFeature(doc,id,set){
  if(hasEdges(command)&&Array.isArray(change.edges)){const made=namedEdges(doc,change.edges);next=made.doc;change.edges=made.edges;}
  const commands=[...next.commands];
  commands[index]={...command,...change};
+ // version 16 section 6.1: only a cylinder has an axis, so changing an enclosure to a box or sphere drops it
+ if(command.op==='enclosure'&&commands[index].shape!=='cylinder'&&!Object.hasOwn(set,'axis')){const {axis,...rest}=commands[index];commands[index]=rest;}
  // a new feature that names another body renames the body in its entry and interfaces (version 6
  // section 7) and in the face references of workplanes (version 7 section 6)
  const rename=createsBody(command)&&createsBody(commands[index])?{from:command.body,to:commands[index].body}:null;
