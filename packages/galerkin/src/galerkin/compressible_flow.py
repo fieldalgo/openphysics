@@ -36,6 +36,7 @@ from types import MappingProxyType
 import numpy as np
 
 import scipy.sparse as sp
+from scipy.spatial import cKDTree
 
 from ._public import ResultSurface, refuse_text
 from .core.backend import is_live
@@ -49,10 +50,8 @@ _PRESSURE_RATIO = 1.5            # carbuncle sensor
 _VENKATAKRISHNAN_K = 5.0
 _CONDITION = 1e12
 _PERIODIC_MATCH = 1e-9
+_ENTERING = 1e-3       # inward velocity, over the sound speed, that counts as gas entering an extrapolation
 
-#: test hooks for the registered injection checks (never set outside tests)
-INJECT = {"hllc_star_sign": 1.0, "ignore_limiter": False, "flip_normal": None, "rk_weight": 0.25,
-          "energy_gamma": False, "carbuncle_off": False}
 
 
 # ----------------------------------------------------------------------------------------------- inputs
@@ -205,12 +204,16 @@ class CompressibleFlow2DResult(ResultSurface):
     """A 2D compressible flow, per metre of depth.
 
     time (K,) s; cell_centroids (T, 2) m; density (K, T) kg/m^3, velocity (K, T, 2) m/s, pressure (K, T) Pa,
-    temperature (K, T) K and mach_number (K, T) per triangle; density_residual (S,) kg/(m^3 s): the area-weighted RMS
-    of d(rho)/dt at the start of each step; first_order_cell_stages: cell-stages whose gradients were set to zero
-    because a reconstructed state was not positive; first_order_cells: cells whose least-squares normal matrix is
-    singular (always first order); boundary_impulse_per_depth (B, 2) N s/m: the momentum the gas passed out through
-    each boundary tag of ``boundary_tags`` (B,) over the run, per metre of depth (on a slip wall the time integral of
-    the pressure force on it). Arrays are read-only.
+    temperature (K, T) K and mach_number (K, T) per triangle; density_residual (S,) kg/(m^3 s): the area-weighted
+    RMS of d(rho)/dt at the start of each step; first_order_cell_stages: cell-stages whose gradients were set to
+    zero because a reconstructed state was not positive; first_order_cells: cells whose least-squares normal matrix
+    is singular (always first order); extrapolated_inflow_edge_stages: boundary edge-stages at a SupersonicOutflow
+    whose boundary cell's velocity points inward by more than 1e-3 of its sound speed (gas entering through an
+    extrapolation, not exact on triangles; 0 in a correct use); clipped_inflow_edge_stages: SubsonicInflow edge-
+    stages whose inflow speed or discriminant was clipped at 0 (the gas inside pushing outward);
+    boundary_impulse_per_depth (B, 2) N s/m: the momentum the gas passed out through each boundary tag of
+    ``boundary_tags`` (B,) over the run, per metre of depth (on a slip wall the time integral of the pressure force
+    on it). Arrays are read-only.
     """
 
     time: np.ndarray
@@ -226,6 +229,8 @@ class CompressibleFlow2DResult(ResultSurface):
     step_count: int
     first_order_cell_stages: int
     first_order_cells: int
+    extrapolated_inflow_edge_stages: int
+    clipped_inflow_edge_stages: int
 
     coordinate_system = "cartesian"
     BASIS = "planar"
@@ -429,28 +434,48 @@ class _Geometry:
 # ----------------------------------------------------------------------------------------------- physics
 
 def _match(a, b, length):
-    """Index array k with b[k] matching a (row by row) to 1e-9 of ``length``, or None."""
+    """Index array k with b[k] matching a (row by row) to 1e-9 of ``length``, one to one, or None."""
     if len(a) != len(b):
         return None
-    scale = float(np.min(length))
-    ka, kb = np.lexsort(np.round(a / scale, 4).T[::-1]), np.lexsort(np.round(b / scale, 4).T[::-1])
-    if np.any(np.linalg.norm(a[ka] - b[kb], axis=1) > _PERIODIC_MATCH * length[ka]):
+    if len(a) == 0:
+        return np.empty(0, dtype=int)
+    distance, k = cKDTree(b).query(a)
+    if np.any(distance > _PERIODIC_MATCH * length) or len(np.unique(k)) != len(k):
         return None
-    out = np.empty(len(a), dtype=int)
-    out[ka] = kb
-    return out
+    return np.asarray(k, dtype=int)
 
 
 def _conserved(rho, u, v, p, g):
     return np.stack([rho, rho * u, rho * v, p / (g - 1.0) + 0.5 * rho * (u * u + v * v)], axis=-1)
 
 
+def _pressure(rho, u, v, energy, g):
+    """p from the total energy per volume of an ideal gas."""
+    return (g - 1.0) * (energy - 0.5 * rho * (u * u + v * v))
+
+
 def _primitive(U, g):
     rho = U[..., 0]
     u, v = U[..., 1] / rho, U[..., 2] / rho
-    gm = g if INJECT["energy_gamma"] else g - 1.0
-    p = gm * (U[..., 3] - 0.5 * rho * (u * u + v * v))
-    return rho, u, v, p
+    return rho, u, v, _pressure(rho, u, v, U[..., 3], g)
+
+
+def _star_speed(num, den):
+    """HLLC's contact speed S* (Toro, Spruce and Speares 1994) from its numerator and denominator."""
+    return num / den
+
+
+def _stage_two_weight():
+    """The weight of the second SSP-RK3 stage: U2 = 3/4 U + w (U1 + dt L(U1)), w = 1/4 (Shu and Osher)."""
+    return 0.25
+
+
+def _shocked_cells(geo, p, ghost_p):
+    """Cells next to a pressure ratio max/min above 1.5 (an interior edge, or a boundary edge with its ghost)."""
+    ratio_f = np.maximum(p[geo.f_l], p[geo.f_r]) / np.minimum(p[geo.f_l], p[geo.f_r])
+    ratio_b = np.maximum(p[geo.b_cell], ghost_p) / np.minimum(p[geo.b_cell], ghost_p)
+    return (geo.face_touch @ (ratio_f > _PRESSURE_RATIO).astype(float)
+            + geo.bnd_touch @ (ratio_b > _PRESSURE_RATIO).astype(float)) > 0
 
 
 def _flux(states_l, states_r, n, g, use_hlle):
@@ -482,7 +507,7 @@ def _flux(states_l, states_r, n, g, use_hlle):
     # HLLC
     num = pr - pl + rl * unl * (s_l - unl) - rr * unr * (s_r - unr)
     den = rl * (s_l - unl) - rr * (s_r - unr)
-    s_star = INJECT["hllc_star_sign"] * num / den
+    s_star = _star_speed(num, den)
 
     def star(r, un, ut, e, p, s):
         factor = r * (s - un) / (s - s_star)
@@ -513,19 +538,20 @@ class _Boundary:
             idx = np.flatnonzero(geo.b_tag == k)
             if len(idx):
                 self.groups.append((idx, cond, tag))
+        self.clipped_inflow = 0
         self.extrapolated = np.zeros(len(geo.b_tag), dtype=bool)
         for idx, cond, _tag in self.groups:
             if isinstance(cond, SupersonicOutflow):
                 self.extrapolated[idx] = True
 
-    def ghost(self, inside):
-        """inside (B, 4) primitive states at the boundary edges, reconstructed from their cells."""
-        g, n = self.g, self.geo.b_n.copy()
-        flip = INJECT["flip_normal"]
+    def ghost(self, inside, count=False):
+        """inside (B, 4) primitive states at the boundary edges, reconstructed from their cells; ``count`` adds the
+        edges of this call to the clipped SubsonicInflow count."""
+        g, n = self.g, self.geo.b_n
         ghost = np.empty_like(inside)
         for idx, cond, tag in self.groups:
             q = inside[idx]
-            nn = -n[idx] if flip is not None and isinstance(cond, flip) else n[idx]
+            nn = n[idx]
             rho, u, v, p = q.T
             if isinstance(cond, SupersonicInflow):
                 ghost[idx] = (cond.mass_density, *cond.prescribed_velocity, cond.pressure)
@@ -547,25 +573,36 @@ class _Boundary:
                 out[supersonic] = q[supersonic]
                 ghost[idx] = out
             elif isinstance(cond, SubsonicInflow):
-                c = np.sqrt(g * p / rho)
-                un = u * nn[:, 0] + v * nn[:, 1]
-                jp = un + 2.0 * c / (g - 1.0)              # outgoing invariant: it travels outward at un + c > 0
-                d = np.asarray(cond.flow_direction)
-                dn = nn @ d                                                        # < 0 for inflow
-                cp = g * self.R / (g - 1.0)
-                h0 = cp * cond.total_temperature
-                # V dn + 2 c / (g - 1) = jp, c^2 = (g - 1)(h0 - V^2 / 2)  ->  quadratic in V; with dn < 0 the
-                # product of the roots is negative for subsonic states, and the inflow speed is the positive root
-                a_ = dn * dn + 2.0 / (g - 1.0)
-                b_ = -2.0 * jp * dn
-                c_ = jp * jp - 4.0 * h0 / (g - 1.0)
-                disc = np.sqrt(np.maximum(b_ * b_ - 4 * a_ * c_, 0.0))
-                speed = np.maximum((-b_ + disc) / (2 * a_), 0.0)
-                tb = cond.total_temperature - speed * speed / (2 * cp)
-                pb = cond.total_pressure * (tb / cond.total_temperature) ** (g / (g - 1.0))
-                rb = pb / (self.R * tb)
-                ghost[idx] = np.column_stack([rb, speed * d[0] + 0 * rb, speed * d[1] + 0 * rb, pb])
+                ghost[idx], clipped = _subsonic_inflow_ghost(q, nn, cond, g, self.R)
+                if count:
+                    self.clipped_inflow += int(clipped)
         return ghost
+
+
+def _subsonic_inflow_ghost(q, nn, cond, g, R):
+    """Ghost states (B, 4) of a SubsonicInflow from the inside states q (B, 4) and outward normals nn (B, 2), and
+    the number of edges whose speed or discriminant had to be clipped at 0 (the gas inside pushes outward)."""
+    rho, u, v, p = q.T
+    c = np.sqrt(g * p / rho)
+    un = u * nn[:, 0] + v * nn[:, 1]
+    jp = un + 2.0 * c / (g - 1.0)              # outgoing invariant: it travels outward at un + c > 0
+    d = np.asarray(cond.flow_direction)
+    dn = nn @ d                                                        # < 0 for inflow
+    cp = g * R / (g - 1.0)
+    h0 = cp * cond.total_temperature
+    # V dn + 2 c / (g - 1) = jp, c^2 = (g - 1)(h0 - V^2 / 2)  ->  quadratic in V; with dn < 0 the
+    # product of the roots is negative for subsonic states, and the inflow speed is the positive root
+    a_ = dn * dn + 2.0 / (g - 1.0)
+    b_ = -2.0 * jp * dn
+    c_ = jp * jp - 4.0 * h0 / (g - 1.0)
+    disc2 = b_ * b_ - 4 * a_ * c_
+    root = (-b_ + np.sqrt(np.maximum(disc2, 0.0))) / (2 * a_)
+    clipped = (disc2 < 0) | (root < 0)
+    speed = np.maximum(root, 0.0)
+    tb = cond.total_temperature - speed * speed / (2 * cp)
+    pb = cond.total_pressure * (tb / cond.total_temperature) ** (g / (g - 1.0))
+    rb = pb / (R * tb)
+    return np.column_stack([rb, speed * d[0] + 0 * rb, speed * d[1] + 0 * rb, pb]), int(clipped.sum())
 
 
 # ----------------------------------------------------------------------------------------------- solver
@@ -574,13 +611,14 @@ class _Scheme:
     def __init__(self, geo, boundary, gas, riemann_solver, carbuncle_remedy, reconstruction, limiter, scales):
         self.geo, self.bnd, self.g = geo, boundary, gas.heat_capacity_ratio
         self.hlle_only = riemann_solver == "hlle"
-        self.carbuncle = carbuncle_remedy and not INJECT["carbuncle_off"]
+        self.carbuncle = carbuncle_remedy
         self.linear = reconstruction == "linear"
         self.limiter = limiter
         self.scale = np.array([scales[0], scales[2], scales[2], scales[1]])     # rho, u, v, p
         diam = 2.0 * geo.inscribed / geo.ref_length
         self.eps2 = (_VENKATAKRISHNAN_K * diam) ** 3
         self.first_order_stages = 0
+        self.extrapolated_inflow = 0
 
     def _differences(self, w):
         """Unlimited reconstructed changes r_k . grad from the centroid to the three edge midpoints, (T, 3, 4)."""
@@ -594,7 +632,7 @@ class _Scheme:
 
     def _limit(self, w, raw):
         """Limiter factors phi (T, 4) for the unlimited changes ``raw`` (T, 3, 4)."""
-        if self.limiter == "none" or INJECT["ignore_limiter"]:
+        if self.limiter == "none":
             return np.ones_like(w)
         geo = self.geo
         around = w[geo.v_cell]
@@ -633,19 +671,21 @@ class _Scheme:
             cell_states = np.broadcast_to(w[:, None, :], (len(w), 3, 4))
         wl, wr = cell_states[geo.f_l, geo.f_kl], cell_states[geo.f_r, geo.f_kr]
         wb = cell_states[geo.b_cell, geo.b_k]
-        ghost = self.bnd.ghost(wb)
+        ghost = self.bnd.ghost(wb, count=True)
         # SupersonicOutflow's ghost is the cell average, not the reconstructed edge state: the same flux where the
         # outflow is supersonic (upwind), and a stable one where it is used with a subsonic state (shock-tube
         # ends): the reconstructed copy is linearly unstable there (growth rate ~ 100 per unit time at h = 1/200)
-        ghost[self.bnd.extrapolated] = w[geo.b_cell[self.bnd.extrapolated]]
+        ext = self.bnd.extrapolated
+        ghost[ext] = w[geo.b_cell[ext]]
+        if ext.any():
+            cells = geo.b_cell[ext]
+            inward = -(w[cells, 1] * geo.b_n[ext, 0] + w[cells, 2] * geo.b_n[ext, 1])
+            entering = inward > _ENTERING * np.sqrt(g * w[cells, 3] / w[cells, 0])
+            self.extrapolated_inflow += int(entering.sum())
         if self.hlle_only:
             use_f, use_b = np.ones(len(wl), dtype=bool), np.ones(len(wb), dtype=bool)
         elif self.carbuncle:
-            ratio_f = np.maximum(p[geo.f_l], p[geo.f_r]) / np.minimum(p[geo.f_l], p[geo.f_r])
-            pg = self.bnd.ghost(w[geo.b_cell])[:, 3]
-            ratio_b = np.maximum(p[geo.b_cell], pg) / np.minimum(p[geo.b_cell], pg)
-            flagged = (geo.face_touch @ (ratio_f > _PRESSURE_RATIO).astype(float)
-                       + geo.bnd_touch @ (ratio_b > _PRESSURE_RATIO).astype(float)) > 0
+            flagged = _shocked_cells(geo, p, self.bnd.ghost(w[geo.b_cell])[:, 3])
             use_f = flagged[geo.f_l] | flagged[geo.f_r]
             use_b = flagged[geo.b_cell]
         else:
@@ -760,7 +800,7 @@ def solve_compressible_flow_2d(mesh, *, gas=None, initial_mass_density, initial_
     out = [U.copy()]
     impulse = np.zeros((len(boundary.groups), 2))
     residuals = []
-    t, step, w2 = 0.0, 0, INJECT["rk_weight"]
+    t, step, w2 = 0.0, 0, _stage_two_weight()
     area = geo.area
 
     def check(V, stage):
@@ -800,4 +840,6 @@ def solve_compressible_flow_2d(mesh, *, gas=None, initial_mass_density, initial_
         a.flags.writeable = False
     return CompressibleFlow2DResult(**arrays, boundary_tags=tuple(tag for _i, _c, tag in boundary.groups),
                                     step_count=step, first_order_cell_stages=scheme.first_order_stages,
-                                    first_order_cells=int(geo.singular.sum()))
+                                    first_order_cells=int(geo.singular.sum()),
+                                    extrapolated_inflow_edge_stages=scheme.extrapolated_inflow,
+                                    clipped_inflow_edge_stages=boundary.clipped_inflow)

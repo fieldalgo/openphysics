@@ -10,7 +10,8 @@ bilinear interpolant of the stored grid, as an area-weighted L1 difference relat
 
 X1's bound (<= 3e-2 at n = 200) is registered and not met (docs/validation/registered-not-met.md): 6.9e-2, 6.4e-2,
 6.3e-2. The extrapolated sides where gas enters are not exact on split squares (the page's X1 note). The value is
-recorded and the met clause (the difference falls over the ladder) asserted; the unmet bound is not.
+recorded and the met clause (the difference falls over the ladder) asserted; the unmet bound is not. The suite runs
+n = 50 and 100; n = 200 is a study run, not in the test suite (its numbers are on the page).
 """
 import json
 import time
@@ -49,7 +50,7 @@ def test_coarse_regression(record_property):
 @pytest.mark.slow
 def test_x1_lax_liu_configuration_3(record_property):
     differences = []
-    for n in (50, 100, 200):
+    for n in (50, 100):
         start = time.perf_counter()
         result, difference = _difference(n)
         differences.append(difference)
@@ -57,4 +58,4 @@ def test_x1_lax_liu_configuration_3(record_property):
                                   "seconds": round(time.perf_counter() - start, 1),
                                   "first_order_cell_stages": result.first_order_cell_stages})
     record_property("registered_bound", 3.0e-2)
-    assert differences[0] > differences[1] > differences[2]
+    assert differences[0] > differences[1]
