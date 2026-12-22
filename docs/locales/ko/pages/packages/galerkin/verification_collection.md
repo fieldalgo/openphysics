@@ -28,6 +28,7 @@ python examples/galerkin/verification_radiating_bar.py
 | 구조 | [NAFEMS 균열 시험 1.1, 2.1, 3: 판의 균열](#nafems-균열-시험-11-21-3-판의-균열) (이 쪽) | [`verification_plate_cracks.py`](../../../../../../examples/galerkin/verification_plate_cracks.py) |
 | 구조 | [NAFEMS LE6: 압력을 받는 기울어진 판](#nafems-le6-압력을-받는-기울어진-판) (이 쪽) | [`verification_skew_plate.py`](../../../../../../examples/galerkin/verification_skew_plate.py) |
 | 구조 | [MacNeal–Harder 비틀린 보](#macnealharder-비틀린-보) (이 쪽) | [`verification_twisted_beam.py`](../../../../../../examples/galerkin/verification_twisted_beam.py) |
+| 구조 | [NAFEMS 시험 21: 두꺼운 판의 고유진동수](#nafems-시험-21-두꺼운-판의-고유진동수) (이 쪽) | [`verification_thick_plate_modes.py`](../../../../../../examples/galerkin/verification_thick_plate_modes.py) |
 | 구조 | [NAFEMS LE1: 타원 막](public_benchmarks.md) | — |
 | 구조 | [NAFEMS LE10: 두꺼운 판](public_benchmarks.md) | — |
 | 구조 | [구리 막을 입힌 실리콘 띠의 측정 휨](public_benchmarks.md) | — |
@@ -135,6 +136,26 @@ Benchmarks Guide 2016, 2.3.7이 인용한 MacNeal·Harder(1985)와 Simo 외(1989
 | S2-b: 네 값 모두 마지막 변화가 그 앞 변화보다 작다 | 그렇다 | 충족 |
 
 시험은 두꺼운 보를 앞의 두 메시에서 돌리고 10 %까지 허용합니다.
+
+### NAFEMS 시험 21: 두꺼운 판의 고유진동수
+
+단순지지된 10 × 10 × 1 m 판(E = 200 GPa, ν = 0.3, 8000 kg/m³)을 선형 사면체의 3차원 고체로 풉니다. **Abaqus Benchmarks Guide 2016,
+4.5.9가 인용한 NAFEMS R0016 시험 21의 값과 비교합니다.** 인용값은 두꺼운 판 이론의 값이라 고체 해가 꼭 같을 필요는 없습니다.
+
+| 모드 | 인용값 | 두께에 요소 2개 | 4개 | 8개 | 외삽값 | 차수 | 외삽값의 차이 |
+|---|---|---|---|---|---|---|---|
+| (1, 1) | 45.897 Hz | 59.49 | 49.85 | 46.99 | 45.78 | 1.75 | −0.26 % |
+| (2, 1) | 109.41 Hz | 146.44 | 120.64 | 112.70 | 109.17 | 1.70 | −0.22 % |
+| (2, 2) | 167.89 Hz | 219.83 | 183.81 | 172.76 | 167.88 | 1.71 | −0.01 % |
+
+| 실행 전에 정한 기준 | 측정 | 판정 |
+|---|---|---|
+| S3-a: 외삽값이 1 % 이내 | 최대 0.26 % | 충족 |
+| S3-b: 차수 1.5 이상 | 최소 1.70 | 충족 |
+| S3-c: 가장 고운 메시가 4 % 이내 | 최대 3.00 % | 충족 |
+
+선형 사면체는 굽힘에 지나치게 뻣뻣해서 진동수가 모두 위쪽에서 다가옵니다. 메시 하나의 값이 아니라 외삽값을 보십시오. 모델은 판 위쪽
+절반의 1/4이고, 대칭 조건으로 모드를 하나씩 고릅니다. 시험은 앞의 두 메시를 돌리고 첫 모드에 12 %까지 허용합니다.
 
 ## 열
 
