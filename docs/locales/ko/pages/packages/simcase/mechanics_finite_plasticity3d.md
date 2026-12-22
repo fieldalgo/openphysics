@@ -11,7 +11,7 @@
 종류 `mechanics_nonlinear3d`의 한 형식으로, 미소 변형 짝인 [`mechanics.plasticity3d`](mechanics_plasticity3d.md)
 옆에 있습니다. 형상, 메시 경로, 경계 이름, 지지, 지정 변위는 `mechanics.plasticity3d`와 같고, 하중은
 [`mechanics.hyperelasticity3d`](mechanics_hyperelasticity3d.md)와 같습니다(사하중, 공칭). Studio는 이 형식을
-열지 않습니다.
+힘–변위 곡선과 함께 실행합니다: [Studio 3D](studio_3d.md#대변형-소성과-하중-경로-곡선).
 
 ```json
 {

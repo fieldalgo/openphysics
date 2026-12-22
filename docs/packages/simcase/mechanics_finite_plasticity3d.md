@@ -12,7 +12,7 @@ solve is [`galerkin.finite_strain_plasticity3d.solve_finite_strain_j2_plasticity
 It is a type of the kind `mechanics_nonlinear3d`, beside its small-strain counterpart
 [`mechanics.plasticity3d`](mechanics_plasticity3d.md). Geometry, mesh routes, boundary names, supports and
 prescribed displacements are those of `mechanics.plasticity3d`; the loads are those of
-[`mechanics.hyperelasticity3d`](mechanics_hyperelasticity3d.md) (dead, nominal). Studio does not open this type.
+[`mechanics.hyperelasticity3d`](mechanics_hyperelasticity3d.md) (dead, nominal). Studio runs it, with its force–displacement curve: [Studio 3D](studio_3d.md#large-strain-plasticity-and-the-load-path-curve).
 
 ```json
 {

@@ -1649,6 +1649,13 @@
   - **다음 조치:** "그 결과를 본 뒤 모든 시각의 참조 최대값으로 나누는 정규화를 더했습니다(사후, 기준 1e-9)."
   - **영향:** 3D 구성 요소의 과도 열 후 시각마다의 열응력(`mechanics.transient_thermoelastic3d`): 확립되지 않음: "TT4: scikit-fem 12.0.2 P1, 자체 후방 Euler 뒤 시각마다 탄성, 같은 메시(card 1, 사례 T); 기준: 시각마다 T, u, σ, 반력 ≤ 1e-9"
 
+### [studio_3d.md](../packages/simcase/studio_3d.md)
+
+- **항목** ([대변형 소성과 하중 경로 곡선](../packages/simcase/studio_3d.md#대변형-소성과-하중-경로-곡선)): B1의 마지막 항목인 한국어 페이지 확인은 **등록했으나 미충족**입니다: 3D 모델 페이지는 모든 종류에서 영어 말 표를 보여 주므로(한국어 표는 키 하나하나 같게 두며 L3가 확인함) 확인할 한국어 페이지가 없었습니다.
+  - **원인:** "확인할 한국어 페이지가 없었습니다"
+  - **다음 조치:** 문서에 없음
+  - **영향:** Studio 3D 보기(실험적): 확립되지 않음: "한국어 페이지 확인"
+
 ### [thermal_conductivity_table.md](../packages/simcase/thermal_conductivity_table.md)
 
 - **항목** ([검증(2026-12-15)](../packages/simcase/thermal_conductivity_table.md#검증2026-12-15)): 검사: K3: 10 mm 판, 양끝 300 K·500 K, k = 10 (1 + 0.004 (T − 300)) W/(m K), Kirchhoff 닫힌 해와 비교; 결과: h/2 오차 문턱 충족; 차수 문턱 **등록했으나 미충족**(아래)

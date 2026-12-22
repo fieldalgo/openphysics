@@ -56,6 +56,24 @@ from .thermal_regions_api import ENCLOSURE_REFUSED, TABLE_REFUSED, conductivity_
 _log = logging.getLogger("simcase.studio")
 
 STEPS = ("mesh", "solve", "done")
+#: what each reader of a run's status does with it, one row per status and one column per reader (the page holds
+#: the same statuses, ``workspace-model3d-view.mjs`` RUN_STATUSES):
+#: ``busy`` (one run at a time; Cancel and shutdown take it), ``bucket`` (which pruning limit counts it: MAX_DONE
+#: or MAX_FAILED), ``result`` (``has_result``; its answers, exports and record are given; the byte cap of the stepped
+#: kinds counts it). ``stopped``: a load path that stopped, with its converged part (a kind whose answers say
+#: ``PARTIAL = True``).
+RUN_STATUSES = {
+    "running": {"busy": True, "bucket": None, "result": False},
+    "done": {"busy": False, "bucket": "done", "result": True},
+    "stopped": {"busy": False, "bucket": "done", "result": True},
+    "error": {"busy": False, "bucket": "failed", "result": False},
+    "cancelled": {"busy": False, "bucket": "failed", "result": False},
+}
+
+
+def _is(status: str, column: str):
+    """A reader's column of ``RUN_STATUSES`` for a status; a status the table does not hold is a programming error."""
+    return RUN_STATUSES[status][column]
 BUSY = "Studio is already running one 3D heat model; wait for it or cancel it."
 CANCELLED = "Run cancelled; nothing kept."
 UNANCHORED = ("Fixed temperature is missing on the connected group of regions {regions}: each connected group "
@@ -276,7 +294,7 @@ class Heat3DRuns:
         key = mesh3d_jobs.reuse_key(doc)
         run_id = RUN_PREFIX + uuid.uuid4().hex[:12]
         with self.lock:
-            if any(r.status == "running" for r in self.runs.values()):
+            if any(_is(r.status, "busy") for r in self.runs.values()):
                 raise Refused(429, BUSY)
             run = Run(run_id, key, comp, doc, est["seconds"], unit=str(model_comp.length_unit),
                       pm_per_unit=int(model_comp.pm_per_unit))
@@ -311,8 +329,8 @@ class Heat3DRuns:
     def _prune(self) -> None:
         """Free the oldest finished runs beyond the newest MAX_DONE done and MAX_FAILED failed or
         cancelled runs; the caller holds the lock."""
-        for wanted, limit in ((lambda r: r.status == "done", MAX_DONE),
-                              (lambda r: r.status not in ("running", "done"), MAX_FAILED)):
+        for wanted, limit in ((lambda r: _is(r.status, "bucket") == "done", MAX_DONE),
+                              (lambda r: _is(r.status, "bucket") == "failed", MAX_FAILED)):
             finished = [k for k, r in self.runs.items() if wanted(r)]
             for k in finished[:-limit] if len(finished) > limit else []:
                 del self.runs[k]
@@ -362,6 +380,10 @@ class Heat3DRuns:
             result = run_kinds.for_document(doc).solver(Document.from_dict(doc), mesh, verbose=False)
         except ValueError as exc:                           # DocumentError and GeometryError included
             answers = _answers(run)
+            partial = getattr(exc, "partial", None) if getattr(answers, "PARTIAL", False) else None
+            if partial is not None and isinstance(exc, DocumentError):
+                self._stopped(run, exc, partial, kept)
+                return
             if answers is not None and isinstance(exc, (DocumentError, GeometryError)):
                 # J1: the engine's words, its keys as the tree's labels
                 errors = [d for d in getattr(exc, "diagnostics", None) or [] if getattr(d, "severity", None) == "error"]
@@ -387,6 +409,18 @@ class Heat3DRuns:
         self._finish(run, result=result, values=values)
         if run.nbytes:
             self._hold_steps()
+
+    def _stopped(self, run: Run, exc, partial, kept) -> None:
+        """A load path that stopped (``E-PATH-STOPPED`` with ``partial``): the run keeps the converged part, its values
+        say ``complete: false`` and ``stopped``, and ``error`` holds the kind's words, code and path."""
+        errors = [d for d in getattr(exc, "diagnostics", None) or [] if getattr(d, "severity", None) == "error"]
+        message = errors[0].message if len(errors) == 1 else str(exc)
+        error = {"message": _answers(run).studio_words(run.doc, message), "code": getattr(exc, "code", None),
+                 "path": errors[0].path if len(errors) == 1 else getattr(exc, "path", None)}
+        values = self._values(run, partial, kept)
+        run.nbytes = held_bytes(partial)
+        self._finish(run, result=partial, values=values, error=error)
+        self._hold_steps()
 
     def _solve_child(self, run: Run) -> None:
         """A transient run's solve: after the size check, ``heat3d_transient.child`` in a spawn child that
@@ -454,7 +488,7 @@ class Heat3DRuns:
         """Keep the finished runs of the stepped kinds within ``HELD_STEP_BYTES``: the oldest are freed first;
         the newest is always kept."""
         with self.lock:
-            held = [r for r in self.runs.values() if r.status == "done" and r.nbytes]
+            held = [r for r in self.runs.values() if _is(r.status, "result") and r.nbytes]
             total = sum(r.nbytes for r in held)
             for r in held[:-1]:
                 if total <= HELD_STEP_BYTES:
@@ -478,11 +512,15 @@ class Heat3DRuns:
                 del self.dropped[next(iter(self.dropped))]
 
     def _finish(self, run: Run, *, result=None, values=None, error=None) -> None:
+        """``done`` (a result), ``error`` (an error), or ``stopped`` (both: a load path's converged part and the
+        kind's words for the stop)."""
         with self.lock:
             if run.cancel or run.status != "running":
                 return                                      # a cancelled run keeps nothing
             run.ended = time.monotonic()
-            if error is not None:
+            if result is not None and error is not None:
+                run.status, run.step, run.result, run.values, run.error = "stopped", "done", result, values, error
+            elif error is not None:
                 run.status, run.error, run.kept = "error", error, None
             else:
                 run.status, run.step, run.result, run.values = "done", "done", result, values
@@ -563,12 +601,12 @@ class Heat3DRuns:
                     "longer_than_estimate": run.status == "running" and run.step == "mesh"
                     and elapsed > 2 * run.expected,
                     "reused": run.reused, "route": run.route, "error": run.error,
-                    "has_result": run.status == "done", "key": run.key, "mesh_job": run.mesh_job}
+                    "has_result": _is(run.status, "result"), "key": run.key, "mesh_job": run.mesh_job}
 
     def cancel(self, run_id: str) -> dict:
         run = self.get(run_id)
         with self.lock:
-            if run.status != "running":
+            if not _is(run.status, "busy"):
                 return {"run": run.id, "status": run.status, "cancelled": False}
             run.cancel = True
             step = run.step
@@ -585,13 +623,13 @@ class Heat3DRuns:
 
     def shutdown(self) -> None:
         with self.lock:
-            running = [r.id for r in self.runs.values() if r.status == "running"]
+            running = [r.id for r in self.runs.values() if _is(r.status, "busy")]
         for run_id in running:
             self.cancel(run_id)
 
     def done(self, run_id: str, time=None) -> Run:
         run = self.get(run_id, time)
-        if run.status != "done":
+        if not _is(run.status, "result"):
             raise Refused(409, f"the 3D heat run is {run.status}; it has no result")
         return run
 
@@ -955,6 +993,8 @@ class Heat3DRuns:
             raise Refused(400, "frames: a steady run has no study times")
         out = {"result": run_kinds.for_document(run.doc).record, "run": run.id, "document": run.doc, "document_sha256": run.values["document_sha256"],
                "values": run.values, "mesh": run.values["mesh"], "maps": maps}
+        if run.status == "stopped":                 # a load path's converged part; a done record has no status key
+            out["status"], out["error"] = "stopped", run.error
         if transient:
             chosen = self._frames(run, frames) if maps == "kept" else []
             out["frames"] = chosen
