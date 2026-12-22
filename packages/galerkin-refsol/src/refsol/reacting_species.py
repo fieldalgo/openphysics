@@ -31,7 +31,7 @@ first-order reaction, in 1/s. A str for a quantity raises TypeError.
 from dataclasses import dataclass
 
 import numpy as np
-from scipy.special import i0, i1
+from scipy.special import i0e, i1e
 
 from ._checks import pair, refuse_text
 
@@ -80,10 +80,12 @@ class DanckwertsReactor:
 
     @property
     def exit_ratio(self):
-        """Levenspiel's closed form ``4q e^{Pe/2} / ((1+q)^2 e^{qPe/2} - (1-q)^2 e^{-qPe/2})``."""
+        """Levenspiel's closed form ``4q e^{Pe/2} / ((1+q)^2 e^{qPe/2} - (1-q)^2 e^{-qPe/2})``, evaluated with the
+        growing exponential factored out, ``4q e^{(1-q)Pe/2} / ((1+q)^2 - (1-q)^2 e^{-q Pe})``, so a large Pe
+        does not overflow."""
         pe, da = self.peclet_number, self.damkohler_number
         q = np.sqrt(1 + 4 * da / pe)
-        return float(4 * q * np.exp(pe / 2) / ((1 + q) ** 2 * np.exp(q * pe / 2) - (1 - q) ** 2 * np.exp(-q * pe / 2)))
+        return float(4 * q * np.exp((1 - q) * pe / 2) / ((1 + q) ** 2 - (1 - q) ** 2 * np.exp(-q * pe)))
 
 
 def danckwerts_reactor(*, length, advection_velocity, diffusion_coefficient, first_order_rate_constant,
@@ -116,9 +118,10 @@ class ThieleSlab:
     surface_concentration: float
 
     def concentration(self, points):
-        x = _x(points)
-        phi, L = self.thiele_modulus, self.thickness
-        return self.surface_concentration * np.cosh(phi * x / L) / np.cosh(phi)
+        s = _x(points) / self.thickness
+        phi = self.thiele_modulus
+        # cosh(phi s) / cosh(phi) with the growing exponential factored out (no overflow at large phi)
+        return self.surface_concentration * np.exp(phi * (s - 1)) * (1 + np.exp(-2 * phi * s)) / (1 + np.exp(-2 * phi))
 
     @property
     def effectiveness_factor(self):
@@ -146,14 +149,15 @@ class ThieleCylinder:
 
     def concentration(self, points):
         p = np.asarray(points, dtype=float)
-        r = np.hypot(p[..., 0], p[..., 1])
+        rho = np.hypot(p[..., 0], p[..., 1]) / self.radius
         phi = self.thiele_modulus
-        return self.surface_concentration * i0(phi * r / self.radius) / i0(phi)
+        # I0(phi rho) / I0(phi) by the exponentially scaled i0e (no overflow at large phi)
+        return self.surface_concentration * i0e(phi * rho) / i0e(phi) * np.exp(phi * (rho - 1))
 
     @property
     def effectiveness_factor(self):
         phi = self.thiele_modulus
-        return float(2 * i1(phi) / (phi * i0(phi)))
+        return float(2 * i1e(phi) / (phi * i0e(phi)))
 
 
 def thiele_cylinder(*, radius, diffusion_coefficient, first_order_rate_constant, prescribed_concentration):
@@ -169,7 +173,8 @@ def thiele_cylinder(*, radius, diffusion_coefficient, first_order_rate_constant,
 
 @dataclass(frozen=True)
 class LinearNetworkSlab:
-    """``c(x) = sum_m V[:, m] a_m f_m(x)``, ``f_m = cosh(sqrt(lambda_m) (L - x))`` or 1 for ``lambda_m = 0``."""
+    """``c(x) = sum_m V[:, m] a_m f_m(x)``, ``f_m = cosh(sqrt(lambda_m) (L - x)) / cosh(sqrt(lambda_m) L)`` (1 at
+    x = 0; evaluated with the growing exponential factored out) or 1 for ``lambda_m = 0``."""
     length: float
     eigenvalues: tuple
     modes: tuple
@@ -180,7 +185,9 @@ class LinearNetworkSlab:
         x = _x(points)
         out = np.zeros((len(self.modes),) + x.shape)
         for lam, vector, amplitude in zip(self.eigenvalues, np.asarray(self.modes).T, self.amplitudes):
-            shape = np.cosh(np.sqrt(lam) * (self.length - x)) if lam > 0 else np.ones_like(x)
+            r = np.sqrt(lam)
+            shape = (np.exp(-r * x) * (1 + np.exp(-2 * r * (self.length - x))) / (1 + np.exp(-2 * r * self.length))
+                     if lam > 0 else np.ones_like(x))
             out += np.multiply.outer(np.asarray(vector) * amplitude, shape)
         return out
 
@@ -190,9 +197,12 @@ def linear_network_slab(*, length, diffusion_coefficient, first_order_rate_const
     of the conversion of species ``i`` into species ``j`` (``i != j``; diagonal ignored);
     ``prescribed_concentration[i]`` at ``x = 0``; zero flux at ``x = length``.
 
-    Each ``D_i c_i'' = sum_j (K_ij c_i - K_ji c_j)``. ``diag(1/D) K`` must have real eigenvalues
-    ``lambda >= 0`` with independent eigenvectors (any network of first-order reactions does: it is similar
-    to a symmetric matrix when detailed balance holds; otherwise ``ValueError``).
+    Each ``D_i c_i'' = sum_j (K_ij c_i - K_ji c_j)``. The closed form needs ``diag(1/D) K`` to have real
+    eigenvalues ``lambda >= 0`` and independent eigenvectors. Not every network has them: a network that
+    satisfies detailed balance is similar to a symmetric matrix and does, but a cycle such as A -> B -> C -> A
+    with equal rates has complex eigenvalues, and A -> B -> C with ``k1/D_A = k2/D_B`` is defective (one
+    repeated eigenvalue, one eigenvector). Those, and eigenvectors so close to dependent that the closed form
+    would lose more than about 8 digits (condition number above 1e8), raise ``ValueError``.
     """
     refuse_text(length=length, diffusion_coefficient=diffusion_coefficient, first_order_rate_constant=first_order_rate_constant,
                 prescribed_concentration=prescribed_concentration)
@@ -209,12 +219,15 @@ def linear_network_slab(*, length, diffusion_coefficient, first_order_rate_const
     k = k - np.diag(np.diag(k))
     K = np.diag(k.sum(axis=1)) - k.T
     w, V = np.linalg.eig(np.diag(1 / D) @ K)
-    if np.max(np.abs(w.imag)) > 1e-12 * max(1.0, np.max(np.abs(w.real))) or np.min(w.real) < -1e-12 * np.max(
-            np.abs(w.real)) or abs(np.linalg.cond(V.real)) > 1e12:
-        raise ValueError("diag(1/D) K has no real nonnegative eigen-decomposition; not a closed form here")
+    scale = max(1.0, float(np.max(np.abs(w.real))))
+    if np.max(np.abs(w.imag)) > 1e-12 * scale or np.min(w.real) < -1e-12 * scale:
+        raise ValueError("diag(1/D) K has complex or negative eigenvalues (a cycle without detailed balance?); "
+                         "not a closed form here")
+    if np.linalg.cond(V.real) > 1e8:
+        raise ValueError("diag(1/D) K is defective or nearly so (eigenvector condition number "
+                         f"{np.linalg.cond(V.real):.1e}); not a closed form here")
     w = np.where(np.abs(w.real) <= 1e-14 * np.max(np.abs(w.real)), 0.0, w.real)
-    at0 = np.array([np.cosh(np.sqrt(lam) * L) if lam > 0 else 1.0 for lam in w])
-    a = np.linalg.solve(V.real * at0, c0)
+    a = np.linalg.solve(V.real, c0)                                       # every mode is 1 at x = 0
     return LinearNetworkSlab(L, tuple(float(v) for v in w), tuple(map(tuple, V.real)), tuple(float(v) for v in a))
 
 
