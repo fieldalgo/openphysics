@@ -843,11 +843,18 @@ pub fn list(raw: &[u8]) -> Result<Value, Error> {
         warnings.extend(w.iter().filter_map(Value::as_str).map(String::from));
     }
     reply["warnings"] = json!(warnings);
-    // The translation's own warnings and the worker's notes, first, as whole-file issues (in the same order
-    // as their strings); the kernel's issues after them, their items the 186 DE numbers where the solids'
-    // are.
-    let mut issues: Vec<Value> =
-        prepared.warnings.iter().map(|w| step::issue("file", None, None, &[], json!({"times": 1}), w)).collect();
+    // The translation's own warnings and the worker's notes, first (in the same order as their strings):
+    // a note of the worker's pre-pass is `repaired`, its item the IGES DE it names; the translation's own
+    // are whole-file issues. The kernel's issues after them, their items the 186 DE numbers where the
+    // solids' are.
+    let mut issues: Vec<Value> = prepared
+        .warnings
+        .iter()
+        .map(|w| match repaired_note(w) {
+            Some(de) => step::issue("repaired", Some(de), None, &[], json!({"times": 1}), w),
+            None => step::issue("file", None, None, &[], json!({"times": 1}), w),
+        })
+        .collect();
     if let Some(found) = reply["issues"].as_array() {
         for i in found {
             let mut i = i.clone();
@@ -931,6 +938,20 @@ pub fn import(text: &str, item: u64, occurrence: &[usize]) -> Result<step::Impor
         imported.face_origin = imported.face_origin.iter().map(|f| to_de.get(f).copied().unwrap_or(*f)).collect();
     }
     Ok(imported)
+}
+
+/// The IGES DE a note of the worker's pre-pass names ("IGES DE n: …", what it rewrote before the
+/// kernel read the file), or `None` for any other warning.
+fn repaired_note(w: &str) -> Option<u64> {
+    const NOTES: [&str; 4] = [
+        ": conic arc of form 0 read as form ",
+        ": the line profile of the surface of revolution DE ",
+        ": a circular arc under a mirror frame read under a proper frame ",
+        " of its model-space curve runs against its parameter-space curve; read the other way round ",
+    ];
+    let rest = w.strip_prefix("IGES DE ")?;
+    let digits: String = rest.chars().take_while(char::is_ascii_digit).collect();
+    if NOTES.iter().any(|n| w.contains(n)) { digits.parse().ok() } else { None }
 }
 
 /// The face numbers of the translated solid `translated` as its listing names them: each restated

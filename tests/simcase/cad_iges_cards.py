@@ -54,8 +54,9 @@ class Writer:
     def __init__(self):
         self.entities = []                  # (type, form, params, transform DE)
 
-    def add(self, typ, params, form=0, xform=0):
-        self.entities.append((typ, form, params, xform))
+    def add(self, typ, params, form=0, xform=0, color=0):
+        """``color``: the directory entry's colour number (1 to 8, IGES 5.3's black to white), 0 for none."""
+        self.entities.append((typ, form, params, xform, color))
         return 2 * len(self.entities) - 1   # the DE sequence number
 
     def text(self, units="mm", scale=1.0, first_letter="S", name="box.igs", zeros=False):
@@ -71,14 +72,14 @@ class Writer:
              1e-6, 1000.0, _hollerith(""), _hollerith(""), 11, 0, _hollerith("20261222.000000")]
         glob = _section(_wrap(_free(g), 72), "G", zeros)
         directory, parameters = [], []
-        for k, (typ, form, params, xform) in enumerate(self.entities):
+        for k, (typ, form, params, xform, color) in enumerate(self.entities):
             seq = 2 * k + 1
             data = _wrap(_free([typ] + list(params)), 64)
             first = len(parameters) + 1
             for line in data:
                 parameters.append(f"{line:<64}{seq:>8}")
             d1 = f"{typ:>8}{first:>8}{0:>8}{0:>8}{0:>8}{0:>8}{xform:>8}{0:>8}{'00000000':>8}"
-            d2 = f"{typ:>8}{0:>8}{0:>8}{len(data):>8}{form:>8}{'':>8}{'':>8}{'':>8}{0:>8}"
+            d2 = f"{typ:>8}{0:>8}{color:>8}{len(data):>8}{form:>8}{'':>8}{'':>8}{'':>8}{0:>8}"
             directory += [d1, d2]
         dsec = _section(directory, "D", zeros)
         psec = [f"{line}P{k + 1:0>7}" if zeros else f"{line}P{k + 1:>7}" for k, line in enumerate(parameters)]
@@ -89,26 +90,27 @@ class Writer:
 
 
 def box(size=(20.0, 10.0, 5.0), order=None, translate=None, rotation=None, conics=(), vertex_shift=None,
-        **text_options):
+        face_colors=None, **text_options):
     """``(text, faces)``: the box [0, a] x [0, b] x [0, c] (before ``translate``), its shell listing
     the faces in ``order`` (indices into the six faces: -x, +x, -y, +y, -z, +z; default as listed),
     placed by a 124 of ``rotation`` (3 x 3 rows, default the identity) and ``translate`` when either is given;
     ``faces`` maps each face's 510 DE number to its outward normal. ``conics``: (A, B, C) triples
     written as unused conic arcs of form 0. ``vertex_shift``: (index, (dx, dy, dz)) moves one vertex of the
-    vertex list (502) off the lines that end there, which stay where they were."""
+    vertex list (502) off the lines that end there, which stay where they were. ``face_colors``: {side index:
+    colour number} given to those faces' 510 entries."""
     w = Writer()
     xform = 0
     if translate is not None or rotation is not None:
         t = translate or (0.0, 0.0, 0.0)
         r = rotation or ((1, 0, 0), (0, 1, 0), (0, 0, 1))
         xform = w.add(124, [x for i in range(3) for x in (*r[i], t[i])])
-    solid, faces = _brep_box(w, size, order, xform, vertex_shift)
+    solid, faces = _brep_box(w, size, order, xform, vertex_shift, face_colors)
     for A, B, C in conics:
         w.add(104, [A, B, C, 0, 0, -1.0, 0, 1.0, 0, 1.0, 0], form=0)
     return w.text(**text_options), dict(solid=solid, faces=faces)
 
 
-def _brep_box(w, size, order=None, xform=0, vertex_shift=None):
+def _brep_box(w, size, order=None, xform=0, vertex_shift=None, face_colors=None):
     """The box [0, a] x [0, b] x [0, c] as a 186 in ``w``, placed by the 124 ``xform`` (0: none):
     ``(solid DE, {510 DE: outward normal})``."""
     a, b, c = size
@@ -161,7 +163,7 @@ def _brep_box(w, size, order=None, xform=0, vertex_shift=None):
             forward = 1 if lines[e - 1] == (p, q) else 0
             loop += [0, el, e, forward, 0]
         lp = w.add(508, loop, form=1)
-        f = w.add(510, [plane, 1, 1, lp], form=1)
+        f = w.add(510, [plane, 1, 1, lp], form=1, color=(face_colors or {}).get(len(face_de), 0))
         faces[f] = tuple(normal)
         face_de.append(f)
     order = list(range(6)) if order is None else list(order)
