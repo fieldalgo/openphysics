@@ -39,11 +39,17 @@
       "bundled_files of entries without external_process load into the OpenPhysics process: a GPL term passes only with a listed runtime exception (runtime_exceptions) or inside an OR with another option"
     ]
   },
-  "first_party": ["galerkin", "galerkin-refsol", "gmshio", "meshine", "meshloom", "openphysics", "physmat", "simcase", "sipi"],
+  "first_party": ["galerkin", "galerkin-refsol", "gmshio", "meshine", "meshloom", "openphysics", "openphysics-cad-worker", "physmat",
+                  "simcase", "sipi"],
   "first_party_compiled": {
     "meshloom": {"extension": ["meshloom/_kernel.abi3.so", "meshloom/_kernel.pyd"], "notices": "THIRD_PARTY_NOTICES",
                  "linked": "Rust crates pyo3, pyo3-ffi, libc, once_cell and the Rust standard library, statically; every component offers a permissive license. tools/build_meshloom_notices.py generates THIRD_PARTY_NOTICES from Cargo and the toolchain's rust-src and refuses anything else.",
-                 "review": "Compiled code is allowed in meshloom only, with permissive components only and no third-party C/C++ code; redistribution follows the checklist without a separate legal review (project owner, 2026-10-29 and 2026-10-30)."}
+                 "review": "Compiled code is allowed in meshloom only, with permissive components only and no third-party C/C++ code; redistribution follows the checklist without a separate legal review (project owner, 2026-10-29 and 2026-10-30)."},
+    "openphysics-cad-worker": {"executable": ["openphysics_cad_worker/bin/openphysics-cad-worker",
+                                              "openphysics_cad_worker/bin/openphysics-cad-worker.exe"],
+                               "notices": "THIRD_PARTY_NOTICES",
+                               "linked": "The Studio CAD worker (tools/studio_cad/build.py): SolidCraft v0.55.0 (MIT OR Apache-2.0), its solidcore crates (Apache-2.0), their Rust crates from SolidCraft's Cargo.lock and the Rust standard library, statically; every component offers a permissive license. tools/studio_cad/build_worker_notices.py generates THIRD_PARTY_NOTICES from the lockfile and the toolchain's rust-src and refuses anything else.",
+                               "review": "Stage 8 prototype: tools/studio_cad/build_wheel.py builds this wheel in the manual 'CAD worker wheels' workflow only, and it is not published. Publishing it, a second first-party distribution with compiled code, waits for the project owner's decision; this entry lets the license check cover the built wheel until then."}
   },
   "external_tools": {
     "ngsolve": {

@@ -1014,13 +1014,26 @@ V30을 판정합니다. 수동 실행으로만 돕니다. `release.yml`의 `buil
 합니다. 아무것도 올리거나 태그하거나 릴리스하지 않으며, 필수 검사가 아닙니다. 지원 버전은 3.12이고 3.15는 의존성이 휠을 내는
 최신 CPython입니다. 3.13과 3.14는 시험하지 않습니다.
 
-`CAD worker wheels` 워크플로(`.github/workflows/cad-worker-wheels.yml`)는 초안입니다. 수동 실행으로만 돌고, 아무것도
-배포하지 않으며, 필수 검사가 아닙니다. 고정 리비전의 SolidCraft로 `tools/studio_cad/build_wheel.py`를 실행해 플랫폼마다
-`openphysics-cad-worker` 휠 하나를 만듭니다(manylinux2014 컨테이너의 `manylinux_2_17` x86_64와 aarch64,
-`macosx_11_0` arm64와 x86_64, `win_amd64`). 그다음 각 플랫폼의 러너에서 Python 3.12와 3.15로, 새 venv에 빌드한 파일만으로
-그 휠을 설치하고 패키지는 소스에서 설치한 뒤, `OPENPHYSICS_CAD_WORKER`를 지운 채 시험 사본에서
-`tests/simcase/test_cad_worker_wheel.py`와 `tests/simcase/test_studio_cad_replay.py`를 실행합니다. 아직 실행 결과를 읽지
-않았으므로 macOS, Windows, Linux aarch64의 휠은 **미검증**입니다.
+`CAD worker wheels` 워크플로(`.github/workflows/cad-worker-wheels.yml`)는 CAD 작업자의 플랫폼 휠을 확인합니다.
+수동 실행으로만 돌고, 아무것도 배포하지 않으며, 필수 검사가 아닙니다.
+- `build`는 고정 리비전의 SolidCraft로 `tools/studio_cad/build_wheel.py`를 실행해 플랫폼마다
+  `openphysics-cad-worker` 휠 하나를 만듭니다. Linux 휠(`manylinux_2_17` x86_64와 aarch64)은 manylinux2014
+  이미지 안에서 `docker run`으로 빌드하므로 액션 자체는 호스트에서 돕니다. 나머지는 `macosx_11_0` arm64와
+  x86_64, `win_amd64`입니다.
+- `sums`는 모든 휠을 `check_distributions.check_cad_worker_wheel`로 확인하고 `SHA256SUMS`를 씁니다. 이 검사는
+  패키지·실행 파일·고지만 정확히 들어 있고 체크아웃과 바이트가 같으며, 릴리스 플랫폼 태그가 하나이고, 태그보다
+  새 glibc를 요구하지 않을 것을 요구합니다.
+- `install`은 각 플랫폼의 러너에서 Python 3.12와 3.15로 `tools/check_cad_worker_wheels.py`를 실행합니다.
+  체크아웃 밖의 새 venv에 그 플랫폼의 휠은 빌드한 파일로만, 다른 패키지는 이 커밋의 소스로 설치합니다(meshloom
+  커널을 컴파일하므로 job이 meshloom의 Rust 도구 모음을 먼저 설치하고 걸린 시간을 단계 요약에 적습니다).
+  `OPENPHYSICS_CAD_WORKER`를 지우고 PATH에 다른 작업자가 없을 때 simcase가 휠의 실행 파일을 찾아야 하고, 추적
+  중인 시험 사본에서 CAD 작업자 휠과 Studio CAD 시험(`TEST_FILES`)이 skip 없이 통과해야 합니다.
+
+`tools/check_licenses.py`는 설치된 휠을 실행 파일을 담은 유일한 자체 배포판으로 다루고,
+`tools/check_release_version.py`는 그 버전을 lockstep으로 맞추며, `check_distributions.py --assemble`과
+`tools/audit_distribution_artifacts.py`는 그 휠을 다른 배포물과 함께 받습니다(하나라도 있으면 다섯 플랫폼 모두).
+`release.yml`은 아직 그것을 빌드하지 않습니다. 아직 워크플로 실행 결과를 읽지 않았으므로 macOS, Windows, Linux
+aarch64의 휠은 **미검증**입니다.
 
 #### Linux 해시로 고정한 시험
 

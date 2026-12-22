@@ -1291,14 +1291,27 @@ and `generate3d` must raise `KernelUnavailable`. It uploads, tags and releases n
 3.12 is the supported version and 3.15 the newest CPython the dependencies publish wheels for; 3.13 and 3.14 are not
 tested.
 
-The `CAD worker wheels` workflow (`.github/workflows/cad-worker-wheels.yml`) is a draft. It runs only on manual
-dispatch, publishes nothing and is not a required check. It builds the CAD worker with
-`tools/studio_cad/build_wheel.py` from SolidCraft at the pinned revision into one `openphysics-cad-worker` wheel per
-platform (`manylinux_2_17` x86_64 and aarch64 in the manylinux2014 containers, `macosx_11_0` arm64 and x86_64,
-`win_amd64`). Then, on a runner of each platform with Python 3.12 and 3.15, it installs that wheel into a fresh venv
-from the built files only, installs the packages from source, and runs `tests/simcase/test_cad_worker_wheel.py` and
-`tests/simcase/test_studio_cad_replay.py` from a copy of the tests with `OPENPHYSICS_CAD_WORKER` unset. A run of it
-has not been read, so the wheels on macOS, Windows and Linux aarch64 are **unverified**.
+The `CAD worker wheels` workflow (`.github/workflows/cad-worker-wheels.yml`) checks the CAD worker's
+platform wheels. It runs only on manual dispatch, publishes nothing and is not a required check.
+- `build` runs `tools/studio_cad/build_wheel.py` from SolidCraft at the pinned revision, one
+  `openphysics-cad-worker` wheel per platform. The Linux wheels (`manylinux_2_17` x86_64 and aarch64) build
+  inside the manylinux2014 image with `docker run`, so the actions themselves run on the host. The others are
+  `macosx_11_0` arm64 and x86_64 and `win_amd64`.
+- `sums` checks every wheel with `check_distributions.check_cad_worker_wheel` and writes `SHA256SUMS`. The
+  check requires exactly the package, the executable and the notices, byte-identical to the checkout, one
+  release platform tag, and no glibc newer than the tag.
+- `install` runs `tools/check_cad_worker_wheels.py` on a runner of each platform with Python 3.12 and 3.15.
+  It installs the platform's wheel from the built files only into a fresh venv outside the checkout, and the
+  other packages from this commit's sources (meshloom's kernel is compiled, so the job installs meshloom's
+  Rust toolchain first and writes how long that took to the step summary). With `OPENPHYSICS_CAD_WORKER`
+  unset and no other worker on PATH, simcase must find the wheel's executable, and the CAD worker wheel and
+  Studio CAD tests (`TEST_FILES`) must pass from a copy of the tracked tests with no skip.
+
+`tools/check_licenses.py` treats the installed wheel as the one first-party distribution with an executable,
+`tools/check_release_version.py` keeps its version in lockstep, and `check_distributions.py --assemble` and
+`tools/audit_distribution_artifacts.py` accept its wheels beside the others (all five platforms when any is
+present); `release.yml` does not build it yet. A run of the workflow has not been read, so the wheels on
+macOS, Windows and Linux aarch64 are **unverified**.
 
 #### Tests pinned by a Linux hash
 
