@@ -210,17 +210,6 @@ def _numbers(a, b, path=""):
         assert a == b, path
 
 
-def _avx512_exp_and_log():
-    """Whether NumPy runs its AVX-512 float64 exp and log, as on the reference's machine (None: NumPy does not say)."""
-    try:
-        from numpy.lib.introspect import opt_func_info
-    except ImportError:
-        return None
-    current = [loop["current"] for name in ("exp", "log")
-               for loop in opt_func_info(func_name=f"^{name}$", signature="float64")[name].values()]
-    return bool(current) and all(c.startswith(("X86_V4", "AVX512")) for c in current)
-
-
 def test_g7_the_design_and_statistics_equal_the_stored_reference():
     """The reference was written on Linux x86_64 with OpenBLAS's SkylakeX kernel; on another kernel the design
     must be identical and every statistic within 1e-12 relative (G7).
@@ -238,7 +227,7 @@ def test_g7_the_design_and_statistics_equal_the_stored_reference():
     assert rows.shape == stored.shape == (112, 5) and spread <= 1e-12
     if platform.system() == "Linux" and platform.machine() == "x86_64":
         assert got["design_x1_x3_x4_sha256"] == ref["design_x1_x3_x4_sha256"]
-        if _avx512_exp_and_log():
+        if M.avx512_loops("exp", "log"):
             assert got["design_sha256"] == ref["design_sha256"]
     worst = 0.0
     for path, x, z in _numbers(got["statistics"], ref["statistics"]):

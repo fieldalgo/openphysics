@@ -14,6 +14,19 @@ import numpy as np
 from scipy import stats
 from scipy.signal import fftconvolve
 
+
+def avx512_loops(*names):
+    """Whether NumPy runs its AVX-512 float64 loops for these functions, as on the stored references' machine
+    (None: NumPy does not say). Its other loops differ from them in the last digit."""
+    try:
+        from numpy.lib.introspect import opt_func_info
+    except ImportError:
+        return None
+    current = [loop["current"] for name in names
+               for loop in opt_func_info(func_name=f"^{name}$", signature="float64")[name].values()]
+    return bool(current) and all(c.startswith(("X86_V4", "AVX512")) for c in current)
+
+
 WEIGHTS = (1.0, -2.0, 0.5, 1.5, 3.0)
 LINEAR_INPUTS = [
     {"name": "x1", "distribution": {"type": "normal", "mean": 1, "std": 0.2}},
