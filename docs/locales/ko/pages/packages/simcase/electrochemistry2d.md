@@ -132,9 +132,9 @@ layer.summary()["relative_species_balance"]
 - **분포:** 1차, 2차, 또는 수송 방식과 함께 3차.
 - **풀이:** Newton 반복 수와 마지막 상대 잔차.
 
-전류, 속도, Faraday 전류는 엔진이 낸 수입니다. 그래서 균형도 엔진이 보고하는 그대로를 보여 주며, 알려진 엔진
-사례 하나도 포함합니다. 지지 전해질 모드에서 `prescribed_concentration` 경계가 전위(bulk) 경계와 모서리 절점을
-공유하면, 보고되는 전류가 균형을 이루지 않습니다. 엔진 쪽에 보고했습니다.
+전류, 속도, Faraday 전류는 엔진이 낸 수이므로, 균형은 엔진이 보고하는 수를 검사합니다. `prescribed_concentration`
+경계가 bulk 경계와 모서리에서 만나는 경우도 검사하는 사례 하나입니다
+(`test_a_concentration_tag_meeting_the_bulk_at_a_corner_balances`).
 
 ## 검증
 
