@@ -685,7 +685,27 @@ workflow and fails when this page and the documentation disagree in either direc
 - **Item** ([Solid dynamics](../packages/galerkin/fsi.md#solid-dynamics)): - The frequency (bound 0.5 %) is **registered, not met**. Our frequency over the last period on B3 is 1.0911 Hz.
   - **Cause:** "The start from rest excites higher modes besides the first, so a frequency taken from one period carries that spread"
   - **Next action:** not documented
-  - **Impact:** Steady 2D fluid–structure interaction: not established: "The frequency (bound 0.5 %) is **registered, not met**"
+  - **Impact:** 2D fluid–structure interaction: not established: "The frequency (bound 0.5 %) is **registered, not met**"
+- **Item** ([Validation](../packages/galerkin/fsi.md#validation-1)): Check: E, order; Registered: δ falls with order ≥ 1.5 over Δt = 0.01, 0.005, 0.0025; Registered method: **not met**: 2.44e-3, 2.30e-3, 2.55e-3; With restarts: **not met**, the same
+  - **Cause:** "½∫ρ|u|² div w, which the non-conservative ALE form does not conserve on a deforming mesh, accounts for 0.77e-3"
+  - **Next action:** not documented
+  - **Impact:** 2D fluid–structure interaction: not established: "δ falls with order ≥ 1.5 over Δt = 0.01, 0.005, 0.0025"
+- **Item** ([Validation](../packages/galerkin/fsi.md#validation-1)): Check: T; Registered: order ≥ 1.7 of the tip u_y at 0.5 s over Δt down to 0.00125; Registered method: **not decidable**: the Δt = 0.00125 run fails at t = 0.344 s (solid Newton); With restarts: **not decidable**: the same, after 2 restarts
+  - **Cause:** "The registered failures are of the coupling at its default tolerance: an iterate loads the solid beyond what its Newton step converges from"
+  - **Next action:** not documented
+  - **Impact:** 2D fluid–structure interaction: not established: "order ≥ 1.7 of the tip u_y at 0.5 s"
+- **Item** ([Validation](../packages/galerkin/fsi.md#validation-1)): Check: M; Registered: frequency within 2 % of Re ω at p = 1, Δt = 0.004; Registered method: **not met**: the coupling fails at t = 0.252 s; With restarts: **not met**: fails at t = 0.172 s
+  - **Cause:** "The registered failures are of the coupling at its default tolerance: an iterate loads the solid beyond what its Newton step converges from"
+  - **Next action:** not documented
+  - **Impact:** 2D fluid–structure interaction: not established: "frequency within 2 % of Re ω at p = 1, Δt = 0.004"
+- **Item** ([Validation](../packages/galerkin/fsi.md#validation-1)): Check: M′; Registered: IQN-ILS converges at every step, and needs fewer iterations than Aitken; Registered method: **not met**; Aitken fails at t = 0.012 s; With restarts: **not met**; Aitken fails at t = 0.008 s
+  - **Cause:** "The registered failures are of the coupling at its default tolerance: an iterate loads the solid beyond what its Newton step converges from"
+  - **Next action:** not documented
+  - **Impact:** 2D fluid–structure interaction: not established: "IQN-ILS converges at every step, and needs fewer iterations than Aitken"
+- **Item** ([Validation](../packages/galerkin/fsi.md#validation-1)): Check: S; Registered: FSI1 from rest with a ramped inflow, Δt = 0.5, to 30 s, equals the steady result to 1e-4; Registered method: **not met**: u_x(A) +2.0e-3, u_y(A) −2.9e-4, drag −1.6e-6, lift +1.8e-3; With restarts: —
+  - **Cause:** "S misses because Newmark's average-acceleration rule has no numerical damping"
+  - **Next action:** not documented
+  - **Impact:** 2D fluid–structure interaction: not established: "equals the steady result to 1e-4"
 
 ### [homogenization.md](../packages/galerkin/homogenization.md)
 

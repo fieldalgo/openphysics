@@ -1425,6 +1425,9 @@ POROELASTICITY_OUTPUT_ONLY = {"darcy_velocity": "m/s", "effective_stress": "Pa",
                               "volumetric_strain": "1", "fluid_content": "1", "fluid_source_rate_per_depth": "m^2/s",
                               "fluid_volume_per_depth": "m^2", "balance_residual": "1", "fluid_balance_residual": "1",
                               "force_balance_residual": "1"}
+# The registry addition of galerkin.fsi's transient coupling: the solid's density and its velocity (initial_ role),
+# beside the fluid's mass_density and velocity.
+FSI_MENUS = {"solid_mass_density": ("kg/m^3",), "solid_velocity": ("m/s",)}
 
 # The registry addition of galerkin.frame3d: section dimensions and the torsion constant, the line force density,
 # section forces and nodal moments (outputs), and the mode outputs.
@@ -1601,7 +1604,7 @@ def test_r11_every_menu_equals_the_design_table():
               POROELASTICITY_OUTPUT_ONLY, FRAME_MENUS, FRAME_OUTPUT_ONLY, NON_NEWTONIAN_MENUS, REACTING_SPECIES_MENUS,
               EXPLICIT_DYNAMICS_MENUS, EXPLICIT_DYNAMICS_OUTPUT_ONLY, TRANSIENT_FLOW_OUTPUT_ONLY, SEMICONDUCTOR_MENUS,
               FRAME_DOCUMENT_MENUS, FINITE_PLASTICITY_DOCUMENT_MENUS, FRAME_SPRING_MENUS, EXPLICIT_CONTACT_MENUS,
-              TRANSIENT_EDDY3D_MENUS, TRANSIENT_EDDY3D_OUTPUT_ONLY)
+              TRANSIENT_EDDY3D_MENUS, TRANSIENT_EDDY3D_OUTPUT_ONLY, FSI_MENUS)
     assert set().union(*tables) == set(BASES) and sum(len(t) for t in tables) == len(BASES)
     for base, menu in {**DESIGN_MENUS, **PHASE2_MENUS, **PHASE3_MENUS, **PHASE3_L3_MENUS,
                        **PHASE3_L3_RADIUS_MENUS, **GROUP_INDEX_MENUS, **PML_SEARCH_MENUS, **MAGNETOSTATICS_MENUS,
@@ -1621,7 +1624,8 @@ def test_r11_every_menu_equals_the_design_table():
                        **FRAME_MENUS, **NON_NEWTONIAN_MENUS, **REACTING_SPECIES_MENUS,
                        **EXPLICIT_DYNAMICS_MENUS, **SEMICONDUCTOR_MENUS,
                        **FRAME_DOCUMENT_MENUS, **FINITE_PLASTICITY_DOCUMENT_MENUS,
-                       **FRAME_SPRING_MENUS, **EXPLICIT_CONTACT_MENUS, **TRANSIENT_EDDY3D_MENUS}.items():
+                       **FRAME_SPRING_MENUS, **EXPLICIT_CONTACT_MENUS, **TRANSIENT_EDDY3D_MENUS,
+                       **FSI_MENUS}.items():
         want = menu + ((CANONICAL_ADDED[base],) if base in CANONICAL_ADDED else ())
         assert units.menu(base) == want, (base, units.menu(base), want)
     for base, unit in CANONICAL_ADDED.items():
@@ -2178,7 +2182,11 @@ def test_p2_names_are_legal_with_their_unit_and_places():
     assert units.quantity("backward_euler_step_count").places == ("document",)
     assert "result" in units.quantity("maximum_magnetic_flux_density").places
     assert units.quantity("source_work").places == units.quantity("relative_energy_balance").places == ("result",)
-    assert len(units._ENTRIES) == 594 and len(names) == 777
+    # galerkin.fsi's transient coupling adds solid_mass_density (material, api) and solid_velocity (api, with the
+    # initial_ role): 594 and 777 until then.
+    assert units.quantity("solid_mass_density").unit == "kg/m^3"
+    assert units.quantity("initial_solid_velocity").unit == "m/s"
+    assert len(units._ENTRIES) == 596 and len(names) == 780
 
 
 P3_L2_NAMES = {  # name: (canonical unit, places) for every name L2 commit 5 of the galerkin step makes legal
