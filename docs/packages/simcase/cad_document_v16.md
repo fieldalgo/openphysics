@@ -469,6 +469,11 @@ of section 4.4, in `--iges-list` alone `naming` (section 4.6), the structured `w
 the replies of sections 5 and 6 (`repaired`, the groups of `defeature`, the enclosure's and cavity's faces).
 Studio and the Python side check protocol 11 and the pinned kernel, as before.
 
+**Changed in protocol 11: `surface_model` → `open_kind`.** The boolean `surface_model` of earlier drafts of
+section 4.4 is replaced by `open_kind` (`"surface_model"` or `"open_solid"`), and the free-edge keys are
+`null` for a surface model. A reader of the earlier key breaks, so the worker's listing and Studio's reading
+of it change together, in one change.
+
 **Reserved: `--step-preview`.** A request for a coarse triangulation and the free edges of a listed solid,
 so Studio can show it before importing, is reserved for protocol 11; whether it is added is decided after
 track B measures its cost (Q11).
@@ -547,16 +552,19 @@ Answered:
   marked `"naming": "translation"`; matching them back to DE numbers waits for third-party IGES files, in a
   later version (section 4.6).
 
-Open, to be decided on the reports of tracks B, C and F:
+Open, to be decided on the reports of tracks B, C and F. Until each is answered, its section's rule
+stands as written, so this page can be implemented with them open:
 
 - **Q4a (recognition tolerances).** The angle tolerance within which the worker takes two normals as equal
   (tangency of a fillet), and the position on the axis of the point given to `classify_point` (a hole or a
   boss), after tracks B and C measure them on the NIST MBE PMI test parts (section 5.2).
 - **Q10 (gaps without contact).** Whether a small gap between two bodies that are not in contact, which a
-  run now meshes silently as empty space, is refused or warned about (section 9), after track C's
-  measurement on the corpus.
+  run now meshes silently as empty space, is refused or warned about (section 9). **Waits for** track C's
+  gap check on the registered corpus; until then such a gap is meshed as today and the reserved code of
+  section 9 is not raised.
 - **Q11 (import preview).** Whether the worker adds `--step-preview` (section 10), a coarse triangulation and
-  the free edges of a listed solid before import, after track B measures its time on the largest files.
+  the free edges of a listed solid before import. **Waits for** track B's measurement of its time on the
+  largest registered files; until then the request is not part of protocol 11.
 - **Q13 (IGES edge gaps).** How wide an edge gap the worker repairs when it reads an IGES file. In this
-  version a wide gap stays refused as the STEP path refuses it; the width is decided after the gaps of
-  third-party IGES files have been seen.
+  version a wide gap stays refused as the STEP path refuses it. **Waits for** third-party IGES files (the IGES
+  files of the tests are written card by card by the tests themselves), whose gaps decide the width.
