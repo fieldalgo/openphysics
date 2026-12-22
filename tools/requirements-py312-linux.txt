@@ -14,7 +14,7 @@ click==8.5.0
 contourpy==1.4.0
 cryptography==50.0.2
 cycler==0.12.1
-docutils==0.23
+docutils==0.23.1
 fastapi==0.143.1
 fonttools==4.67.0
 gmsh==4.15.2
