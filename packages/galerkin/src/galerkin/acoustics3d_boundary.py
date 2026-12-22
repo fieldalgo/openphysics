@@ -165,7 +165,9 @@ class AcousticExterior3DResult(ResultSurface):
 
     acoustic_pressure: (N,) complex total surface pressure at the nodes, Pa, the incident wave included;
     outward_normal_velocity: (T,) complex, m/s, as solved, positive out of the fluid; radiated_power: W, the mean
-    power the moving surface gives to the fluid (without an incident wave, the power radiated to infinity).
+    power the moving surface gives to the fluid. The part of the surface's own sound is the integral of its far field,
+    because at low frequency the resistive part of the surface pressure is far below the discretization error; the
+    part of the incident wave, if any, is integrated on the surface.
     """
     surface: ClosedSurface3D
     frequency: float
@@ -291,6 +293,12 @@ def _solve_loads(surface, k, derivatives, waves, quadrature=elements.DEFAULT):
     return elements.solve(matrix, loads)
 
 
+def _surface_power(surface, pressure, velocity):
+    """The mean power, W, that a surface moving with ``velocity`` gives to a fluid at ``pressure``."""
+    mean = pressure[surface.triangles].mean(axis=1)
+    return -0.5 * float(np.sum(surface.geometry.area * (mean.real * velocity.real + mean.imag * velocity.imag)))
+
+
 def solve_acoustic_exterior_3d(surface, *, frequency, mass_density, speed_of_sound, outward_normal_velocity=None,
                                incident=None, memory_limit=4 * 2 ** 30):
     """A body that expands into the fluid has a NEGATIVE ``outward_normal_velocity``: positive leaves the fluid.
@@ -327,9 +335,16 @@ def solve_acoustic_exterior_3d(surface, *, frequency, mass_density, speed_of_sou
     k = omega / c
     _warn_resolution(surface, k, c)
     derivative = -1j * omega * rho * velocity                         # along the normal into the fluid
-    pressure = _solve_loads(surface, k, derivative[:, None], [incident])[:, 0]
-    mean = pressure[surface.triangles].mean(axis=1)
-    power = -0.5 * float(np.sum(surface.geometry.area * (mean.real * velocity.real + mean.imag * velocity.imag)))
+    moving = bool(np.any(velocity))
+    # the velocity's and the wave's pressures apart: one matrix, one load each
+    columns = ([(derivative, None)] if moving else []) + ([(0.0 * derivative, incident)] if incident is not None else [])
+    parts = _solve_loads(surface, k, np.stack([c[0] for c in columns], axis=1), [c[1] for c in columns])
+    pressure = parts.sum(axis=1)
+    power = 0.0
+    if moving:
+        power = elements.far_intensity(surface.geometry, k, parts[:, 0], derivative) / (2.0 * rho * c)
+        if incident is not None:
+            power += _surface_power(surface, parts[:, 1], velocity)
     return AcousticExterior3DResult(surface, frequency, rho, c, incident, readonly_copy(pressure),
                                     readonly_copy(velocity), power, readonly_copy(derivative))
 

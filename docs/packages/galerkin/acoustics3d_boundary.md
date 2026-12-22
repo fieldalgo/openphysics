@@ -58,12 +58,13 @@ echo = solve_acoustic_exterior_3d(surface, frequency=1000.0, mass_density=1.2, s
   `acoustic_pressure` and `acoustic_pressure_at` are total pressures, and `far_field_amplitude` is that of the
   radiated and scattered wave only.
 - **Power.** `radiated_power` is the mean power the moving surface gives to the fluid. Without an incident wave that is
-  the power radiated to infinity. It is zero for rigid bodies.
+  the power radiated to infinity. With one, it also holds the work done against the wave's pressure on the body held
+  rigid, and can be negative. It is zero for rigid bodies.
 - **Points.** `acoustic_pressure_at` refuses a point inside a body or on the surface.
 - **Memory.** The matrix is dense: 16 bytes per pair of nodes. The estimated peak (the matrix, factored in place, and
   the integration's temporary arrays) is compared with `memory_limit` before the matrix is allocated, and a larger
   problem raises `MemoryError`. The default, 4 GiB, admits about 16,000 nodes.
-- **Warnings.** The solve goes on, with a warning, in three cases:
+- **Warnings.** The computation goes on, with a warning, in three cases:
   - the longest edge is over 1/6 of the wavelength;
   - two bodies are closer than the longest edge there;
   - a field point is closer to the surface than the longest edge of its nearest triangle.
@@ -88,7 +89,12 @@ integrals remain.
   multiplies the discretization error: 2.6e-2 against 1.9e-3 for a pulsating sphere at ka = 1e-3 with 642 nodes.
 - **Quadrature.** Triangle pairs that share a vertex, an edge or all vertices use Sauter–Schwab coordinates with 4
   Gauss points per direction. Pairs with centroids closer than 2.5 longest edges use 9 × 9 points, all others 3 × 3.
-- **Solve.** One LU factorization in place.
+- **Solve.** One LU factorization in place. A velocity and an incident wave are two loads of it.
+- **Power.** The power of the surface's own sound is the integral of |F|²/(2ρc) over all directions, F the far-field
+  amplitude, with a Gauss rule whose order follows k times the size of the bodies. The surface integral of pressure and
+  velocity is the same quantity, but at low frequency the part of the pressure in phase with the velocity is far below
+  the discretization error: for a sphere of 642 nodes translating at ka = 0.01 it gives 77 times the power. Only the
+  work of an incident wave is integrated on the surface.
 
 The blocks of the matrix run on [worker threads](threads.md); the result is bit for bit the same at any thread count.
 
@@ -107,6 +113,8 @@ halving of the mesh.
 | its pressure at r = 1.1, 1.5 and 3 m, ka = 3 | series | order ≥ 1.8; ≤ 2e-2, 1e-2, 1e-2 | 2.02 each; 1.5e-3, 1.2e-3, 5.4e-4 |
 | oscillating sphere's power, ka = 3: surface against closed form, far field against closed form, far field against surface | closed form | ≤ 1e-2 | 1.6e-3, 1.6e-3, 3.9e-6 |
 | optical theorem of the rigid sphere, ka = 3 | extinction = scattering | ≤ 1e-2 | 8.1e-5 |
+| power of a translating and a pulsating sphere, ka = 1e-3 to 3, 642 nodes | closed form | ≤ 3e-2; order ≥ 1.8 from 162 nodes | at most 1.7e-2 and 9.6e-3; 1.96 to 1.98 |
+| power of a sphere translating in a plane wave, ka = 0.01 to 3, four phases, 642 nodes | closed form | ≤ 3e-2 of own power + size of the wave's work | at most 1.3e-2; at most 3.0e-2 of the total, also with 1,000 times more work than own power |
 | interior resonances | see below | see below | met |
 | 61 frequencies, ka = 2 to 7, 162 nodes, rigid sphere | mean of the two neighbours | error ≤ 1.2 times; condition number ≤ 10 | at most 1.00 times; at most 3.94 |
 | point source inside a unit cube, k = 2, 6 rad/m, 1,538 nodes | exact | order ≥ 1.8; ≤ 1e-2 | 1.99, 2.07; 1.4e-3, 3.3e-3 |
@@ -116,9 +124,11 @@ halving of the mesh.
 | rotated mesh and wave; mesh moved by 100 m | the unmoved solution | ≤ 1e-9; ≤ 1e-8 | met |
 | Bempp-cl 0.4.2 on the same mesh, two rigid spheres and a rigid cube | stored values | finer quadrature ≤ 1e-5; default ≤ 1e-3 | 1.9e-7, 4.8e-6; 6.0e-5, 2.6e-4 |
 | same velocity number as `solve_acoustic_pressure_3d`, pulsating sphere, ka = 1 | finite elements to r = 4 m with an absorbing face | ≤ 0.25 (a check of the sign) | 0.19 |
-| peak memory, 2,562 and 10,242 nodes | the estimate | ≤ 1.15 times | 0.49, 0.87 times |
+| peak memory, 2,562 and 10,242 nodes | the estimate | ≤ 1.15 times | 0.47, 0.86 times |
 
-The values are the same, to the digits shown, with OpenBLAS's Haswell and SkylakeX kernels requested.
+The power rows were registered on 2026-12-23, after an independent review found the low-frequency defect in the first
+version. The values are the same, to the
+digits shown, with OpenBLAS's Haswell and SkylakeX kernels.
 
 ### Interior resonances
 
@@ -145,10 +155,10 @@ Python 3.12.3, NumPy 2.5.4, SciPy 1.18.1 and `OPENPHYSICS_GALERKIN_THREADS=4`:
 
 | Nodes | Time | Peak memory | Estimate |
 |---|---|---|---|
-| 2,562 | 16 s | 0.23 GiB | 0.45 GiB |
-| 10,242 | 163 s | 1.97 GiB | 2.27 GiB |
+| 2,562 | 19 s | 0.21 GiB | 0.45 GiB |
+| 10,242 | 186 s | 1.95 GiB | 2.27 GiB |
 
-Time grows with the square of the number of triangles, and with its cube once the factorization dominates.
+The far-field integral of the power takes 0.5 s and 3.5 s of it. Time grows with the square of the number of triangles, and with its cube once the factorization dominates.
 
 ### What runs where
 
@@ -161,5 +171,8 @@ finest-mesh thresholds, and the rigid sphere at ka = 3 to 2,562 nodes. The rest 
 - Flat triangles: errors fall as h². The rigid sphere's surface error was 1.2 % with 13 longest edges per wavelength
   (ka = 3, 642 nodes) and 1.9 % with 9 (ka = 8, 2,562 nodes).
 - A thin body, or two facing surfaces closer than their elements, needs elements as small as the gap.
+- With an incident wave, the error of `radiated_power` is a small part of the sum of the body's own power and the size
+  of the wave's work (table above), not of their total: where the two nearly cancel, or the wave's work is large and
+  out of phase, the total is less accurate.
 - Every frequency is assembled and factored again.
 - macOS and Windows are not measured here.
