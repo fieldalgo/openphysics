@@ -219,12 +219,58 @@ def test_power_directions_suffice(size, monkeypatch):
     k = size / 4.0
     pressure = np.exp(1j * k * (nodes @ [0.3, 0.5, 0.81])) * (1.0 + nodes[:, 0])
     derivative = (cases.normals(nodes, triangles) @ [0.2, 0.1, 1.0]).astype(complex)
-    value = elements.far_intensity(geometry, k, pressure, derivative)
+    body = np.zeros(len(triangles), dtype=int)
+    value = elements.far_intensity(geometry, k, pressure, derivative, body)
     rule = elements.sphere_rule
-    count = np.sqrt(len(rule(size)[1]) / 2)
-    larger = next(x for x in np.arange(size, size + 40, 0.25) if np.sqrt(len(rule(x)[1]) / 2) >= count + 10)
-    monkeypatch.setattr(elements, "sphere_rule", lambda _: rule(larger))
-    assert elements.far_intensity(geometry, k, pressure, derivative) == pytest.approx(value, rel=1e-10, abs=0)
+    monkeypatch.setattr(elements, "sphere_rule", lambda count: rule(count + 10))
+    assert elements.far_intensity(geometry, k, pressure, derivative, body) == pytest.approx(value, rel=1e-10, abs=0)
+
+
+def _spheres(m, distance):
+    """Two unit spheres and a point off the centre of each."""
+    sources = np.array([[0.1 - distance / 2, 0.2, 0.1], [distance / 2 - 0.15, -0.1, 0.2]])
+    return ClosedSurface3D(*cases.two_spheres_mesh(m, distance)), sources
+
+
+@pytest.mark.parametrize("k, distance, sign", [(1e-2, 2.5, 1), (1e-2, 2.5, -1), (3.0, 100.0, 1), (3.0, 1000.0, -1)])
+def test_power_of_two_bodies(k, distance, sign):
+    """Point sources of equal or opposite strength: opposite ones at low frequency nearly cancel."""
+    surface, sources = _spheres(4, distance)
+    q = sum(a * cases.mean_flux(k, surface.nodes, surface.triangles, [s]) for a, s in zip((1, sign), sources))
+    power = _solve(surface, k, outward_normal_velocity=_outward(q, k)).radiated_power
+    exact = cases.monopole_pair_power(k, np.linalg.norm(sources[0] - sources[1]), 1, sign)
+    print(f"two spheres {distance:g} m apart, k={k:g}, sign {sign}: {power / exact - 1:.3e}")
+    assert power == pytest.approx(exact, rel=3e-2, abs=0)
+
+
+@pytest.mark.parametrize("k", [1e-2, 3.0])
+@pytest.mark.parametrize("sign", [1, -1])
+def test_power_by_body_is_the_whole_integral(k, sign):
+    nodes, faces = cases.sphere_mesh(3)
+    cube, sides = cases.cube_mesh(2)
+    surface = ClosedSurface3D(np.concatenate([nodes, 0.4 * nodes + [8.0, 0.3, 0.0], cube + [0.0, -8.0, 0.5]]),
+                              np.concatenate([faces, faces + len(nodes), sides + 2 * len(nodes)]))
+    body, geometry = surface.triangle_body, surface.geometry
+    velocity = np.where(body == 1, sign, 1.0) * geometry.normal[:, 0] * (1 + 0j)
+    pressure = module._solve_loads(surface, k, velocity[:, None], [None])[:, 0]
+    whole = elements.far_degree(k * np.linalg.norm(geometry.nodes, axis=1).max()) + 1
+    parts = 2 * elements._body_degrees(geometry, k, body)[1].max() + 1
+    assert elements._intensity_by_body(geometry, k, pressure, velocity, body, parts) == pytest.approx(
+        elements._whole_intensity(geometry, k, pressure, velocity, whole), rel=1e-9, abs=0)
+
+
+@pytest.mark.filterwarnings("ignore:the longest edge")
+def test_power_directions_do_not_grow_with_the_distance_and_are_bounded():
+    plans = [elements._intensity_plan(s.geometry, 3.0, s.triangle_body)
+             for s in (_spheres(3, d)[0] for d in (30.0, 100.0, 1e3, 1e4))]
+    assert [p[0] for p in plans] == ["bodies"] * 4 and len({p[1] for p in plans}) == 1
+    surface = ClosedSurface3D(*cases.sphere_mesh(2))
+    velocity = np.full(surface.num_triangles, -1e-3)
+    with pytest.warns(UserWarning, match="integrated on the surface instead"):
+        result = solve_acoustic_exterior_3d(surface, frequency=cases.frequency(1000.0), **FLUID,
+                                            outward_normal_velocity=velocity)
+    assert result.radiated_power == module._surface_power(surface, result.acoustic_pressure,
+                                                          result.outward_normal_velocity)
 
 
 def test_rotation_translation_and_threads(monkeypatch):

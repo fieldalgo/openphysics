@@ -12,6 +12,8 @@ monopoles NAME K cube or two spheres with point sources inside (exact outside), 
 quadrature K     the default against the refined quadrature, 642 nodes
 power            radiated power of the translating and the pulsating sphere, ka = 1e-3 to 3, 162 and 642 nodes, and of
                  the sphere translating in a plane wave, against closed forms
+pair M D         power and cost of two spheres of mesh M, centres D m apart, with a point source of equal or opposite
+                 strength in each, against the sources' closed form
 near             pressure 1e-1 to 1e-6 m from a cube with a point source inside, against the exact field
 cost M           time and peak memory of one public solve on the sphere mesh M (10 M^2 + 2 nodes)
 
@@ -231,6 +233,39 @@ def power():
                   f"{max(total):.3e} of the total", flush=True)
 
 
+def _time_power():
+    """A list that receives the seconds of every power integral from now on."""
+    spent = []
+    integrate = elements.far_intensity
+
+    def timed(*arguments):
+        begin = time.perf_counter()
+        value = integrate(*arguments)
+        spent.append(time.perf_counter() - begin)
+        return value
+    elements.far_intensity = timed
+    return spent
+
+
+def pair(m, distance):
+    distance, m = float(distance), int(m)
+    mesh = cases.two_spheres_mesh(m, distance)
+    surface = _surface(mesh)
+    sources = np.array([[0.1 - distance / 2, 0.2, 0.1], [distance / 2 - 0.15, -0.1, 0.2]])
+    spent = _time_power()
+    for k in (1e-2, 3.0):
+        q = np.stack([cases.mean_flux(k, *mesh, [s]) for s in sources], axis=1).astype(complex)
+        for sign in (1, -1):
+            start = time.perf_counter()
+            result = _public(surface, k, q @ [1, sign] / (-1j * k * cases.C * cases.RHO))
+            seconds = time.perf_counter() - start
+            exact = cases.monopole_pair_power(k, np.linalg.norm(sources[0] - sources[1]), 1, sign)
+            by_surface = module._surface_power(surface, result.acoustic_pressure, result.outward_normal_velocity)
+            print(f"nodes={surface.num_nodes} apart={distance:g} k={k:g} sign={sign}: {result.radiated_power / exact - 1:.3e}"
+                  f", surface integral {by_surface / exact - 1:.3e}; power {spent.pop():.2f} s of {seconds:.1f} s",
+                  flush=True)
+
+
 def near():
     k, source = 2.0, np.array([0.1, 0.05, -0.08])
     for m in (4, 8, 16):
@@ -260,15 +295,7 @@ def cost(m):
     surface = _surface(mesh)
     estimate = elements.workspace_bytes(surface.num_triangles, surface.num_nodes)
     before = _status("VmRSS")
-    spent = []
-    integrate = elements.far_intensity
-
-    def timed(*arguments):
-        begin = time.perf_counter()
-        value = integrate(*arguments)
-        spent.append(time.perf_counter() - begin)
-        return value
-    elements.far_intensity = timed
+    spent = _time_power()
     start = time.perf_counter()
     result = module.solve_acoustic_exterior_3d(surface, frequency=cases.frequency(3.0), mass_density=cases.RHO,
                                                speed_of_sound=cases.C, incident=WAVE,
@@ -281,4 +308,4 @@ def cost(m):
 
 if __name__ == "__main__":
     {"spheres": spheres, "fictitious": fictitious, "sweep": sweep, "monopoles": monopoles, "quadrature": quadrature,
-     "power": power, "near": near, "cost": cost}[sys.argv[1]](*sys.argv[2:])
+     "power": power, "pair": pair, "near": near, "cost": cost}[sys.argv[1]](*sys.argv[2:])
