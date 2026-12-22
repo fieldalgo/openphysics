@@ -63,6 +63,8 @@ Mechanics is linear and small-strain; heat-to-mechanics is one-way, with no mech
   the separate bodies of one `3d` component, or a body and a rigid plane or sphere, per-material E and ν, small strain, Coulomb friction along a load path
 - [Steady heat, then thermal stress, on a 3D component (`mechanics.thermoelastic3d`)](../packages/simcase/mechanics_thermoelastic3d.md):
   one `3d` component, per-material E, ν and α, fixed and roller supports, no loads yet
+- [Plates and shells on a rectangle document (`mechanics.plate2d`, `mechanics.shell3d`)](../packages/simcase/mechanics_shell.md):
+  isotropic Mindlin and laminated plates; isotropic and laminated shells on a plane, cylinder or sphere
 
 ## Python contracts and formulations
 

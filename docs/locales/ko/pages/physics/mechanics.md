@@ -56,6 +56,8 @@
   `3d` 구성 요소 하나의 분리된 몸체들, 또는 몸체와 강체 평면·구, 재료별 E·ν, 미소 변형, 하중 경로를 따른 Coulomb 마찰
 - [3D 구성 요소의 정상 열 후 열응력(`mechanics.thermoelastic3d`)](../packages/simcase/mechanics_thermoelastic3d.md):
   `3d` 구성 요소 하나, 재료별 E·ν·α, fixed·roller 지지, 아직 하중 없음
+- [직사각형 문서의 판과 쉘(`mechanics.plate2d`, `mechanics.shell3d`)](../packages/simcase/mechanics_shell.md):
+  등방 Mindlin 판과 적층판, 평면·원통·구면의 등방·적층 쉘
 
 ## Python 계약과 수식
 

@@ -1,0 +1,130 @@
+# 판과 쉘(`mechanics.plate2d`, `mechanics.shell3d`)
+
+[English](../../../../../packages/simcase/mechanics_shell.md) | **한국어**
+
+[문서 홈](../../index.md)
+
+두 문서 형식이 직사각형 문서(기하 형식 `rect`, `mesh.subdivision_count` [nx, ny] 칸의 구조 격자)에서 정적인 판과
+쉘을 풉니다.
+
+- `mechanics.plate2d`: 직사각형이 판의 중립면입니다. `layers`가 없으면 등방 [Reissner–Mindlin 판](../galerkin/mindlin_plate.md)
+  (`galerkin.mindlin_plate.solve_mindlin_plate`), `layers`가 있으면 [적층판](../galerkin/laminated_plate.md)
+  (`galerkin.laminated_plate.solve_laminated_plate`)입니다.
+- `mechanics.shell3d`: 직사각형이 `surface`(평면, 원통, 구면)의 매개변수 영역이며, 칸 대각선을 번갈아 놓는
+  `galerkin.mesh.parametric_shell_mesh`로 메시합니다. `layers`가 없으면 등방 [쉘](../galerkin/shell.md)
+  (`galerkin.shell.solve_shell`), `layers`와 `material_axis`가 있으면 적층 쉘(`galerkin.shell.solve_laminated_shell`)입니다.
+
+두 형식 모두 헤드리스이며 Studio는 열지 않습니다. 직사각형의 변은 `left`, `right`, `bottom`, `top`입니다.
+
+```json
+{
+  "openphysics": "0.3",
+  "name": "Scordelis-Lo roof under self-weight",
+  "geometry": {"length_unit": "m", "depth": null,
+               "domain": {"xmin": 0, "xmax": 25, "ymin": 0, "ymax": 17.453292519943}},
+  "materials": {},
+  "mesh": {"subdivision_count": [32, 32]},
+  "physics": {"roof": {"type": "mechanics.shell3d", "surface": {"type": "cylinder", "radius": "25 m"},
+    "youngs_modulus": "432 MPa", "poisson_ratio": 0, "thickness": "0.25 m",
+    "traction": ["0 Pa", "0 Pa", "-90 Pa"],
+    "held": {"left": ["uy", "uz"], "right": ["ux", "ry", "rz"], "bottom": ["uy", "rx", "rz"]}}}
+}
+```
+
+`examples/simcase/shell_scordelis_lo_roof.json`입니다: Scordelis–Lo 지붕의 4분의 1(반지름 25 m, 반길이 25 m, 40°의
+호를 그 길이 R θ로 적음)이며, 끝(`left`)에 강체 격벽, 가운데(`right`)와 마루(`bottom`)에 대칭 조건을 두고 `top` 변은
+자유입니다. 다른 예제는 `plate_mindlin_square.json`(등방 고정판), `plate_angle_ply_clamped.json`(고정된 [45/−45]
+적층), `shell_cross_ply_panel.json`(재료 축이 원통 축과 다른 고정 [0/90] 원통 패널)입니다.
+
+```python
+from simcase import Document, run
+roof = run(Document.load("shell_scordelis_lo_roof.json"))
+roof.solved.displacement          # (N + E, 3) m, 꼭짓점 다음 모서리 중점, 전역 축(galerkin의 ShellResult)
+roof.arrays()["moment_per_width"] # (T, 3) N m/m 삼각형마다, 그 좌표계(frame_transform)에서
+roof.summary()["strain_energy"]
+```
+
+## 키
+
+| 키 | 형식 | 뜻 |
+|---|---|---|
+| `youngs_modulus`, `poisson_ratio`, `thickness` | 둘 다 | 등방 단면, 물리 항목에(`layers` 없이) |
+| `layers` | 둘 다 | `[{"material": m, "thickness": t, "rotation": θ}]`, 아래에서 위로; θ(없으면 0)는 x(판) 또는 투영한 `material_axis`(쉘)에서 잼 |
+| `shear_correction_factor` | 둘 다 | k, 없으면 5/6 |
+| `gauge_pressure` | 둘 다 | Pa, 균일. 판: 윗면에, 하중 −p(z 방향). 쉘: 면 법선이 향하지 않는 쪽에, 하중 −p n |
+| `point_forces` | 둘 다 | `[{"position": [x, y], "force": Fz}]`(판, z 방향 N) 또는 `[{"position": [x, y, z], "force": [Fx, Fy, Fz]}]`(쉘); 위치는 메시 꼭짓점이어야 함 |
+| `temperature_change`, `temperature_gradient` | 둘 다, 층만 | 중립면의 K와 두께 방향 K/m, 균일 |
+| `supports` | 판, 필수 | `{변: "clamped" \| "simply_supported" \| "simply_supported_soft"}` |
+| `membrane_supports` | 판, 층만 | `{변: "fixed" \| "normal" \| "tangential"}`: 면내 변위 |
+| `surface` | 쉘, 필수 | `{"type": "plane"}`, `{"type": "cylinder", "radius": R}`, `{"type": "sphere", "radius": R}` |
+| `material_axis` | 쉘, 층만(그때 필수) | `[x, y, z]`, 전역: 각 면에 투영하면 섬유 각 0 |
+| `traction` | 쉘 | `[x, y, z]` 중립면 단위 면적당 Pa, 전역(자중, 눈) |
+| `held` | 쉘, 필수 | `{변: ["clamped"] 또는 성분}`, 성분은 ux, uy, uz, rx, ry, rz(전역 축)이며 그 변의 모든 꼭짓점과 모서리 중점에서 0으로 고정 |
+| `materials.<m>` | 층 | 등방 층(`youngs_modulus`, `poisson_ratio`, 선택 `linear_expansion_coefficient`) 또는 `orthotropic` |
+| `materials.<m>.orthotropic` | 층 | `{"youngs_modulus": [E1, E2], "poisson_ratio": ν12, "shear_modulus": [G12, G13, G23], "linear_expansion_coefficient": [α1, α2]}`(마지막은 선택) |
+
+곡면은 매개변수(x 방향 u, y 방향 v, 둘 다 길이)를 공간으로 옮깁니다: 평면 (u, v, 0); x축 원통
+(u, R sin(v/R), R cos(v/R)), v는 +z에서 잰 호의 길이; 구면은 θ = u/R가 여위도, φ = v/R가 경도이며
+(R sin θ cos φ, R sin θ sin φ, R cos θ)입니다. 등방 단면은 `materials`를 받지 않습니다(재료를 물리 항목에 적는
+모든 직사각형 문서와 같음). 적층의 재료는 그 층들입니다. `orthotropic`은 이 두 형식만 읽고, 다른 물리는 이름으로
+거부합니다.
+
+풀이 전에 거부(오류 진단은 하나씩):
+- 단면: `thickness`, `youngs_modulus`, `poisson_ratio`와 함께 쓴 `layers`, 빈 `layers`; 단면 없음; 재료를 모르거나,
+  등방 성질도 `orthotropic`도 없거나, 둘 다 있는 층; 개수가 틀리거나 galerkin `OrthotropicPly`가 거부하는(그
+  메시지, 예: ν12² E2/E1 ≥ 1) 직교 이방 기록;
+- 하중과 지지: 층 없는 온도나 `membrane_supports`; 모르는 변이나 성분; 성분을 반복하거나 `"clamped"`와 성분을
+  섞은 `held`; 메시 꼭짓점(영역 크기의 1e-9 안)에 있지 않거나 한 꼭짓점에 둘인 점하중; 반지름 없는 곡면, 반지름 있는
+  평면, 곡면을 넘는 매개변수 범위(원통 v가 ±πR 밖, 구면 u가 [0, πR] 밖); 등방 쉘의 `material_axis`, 그것이 없는
+  적층 쉘;
+- 다른 키: 다른 형식의 키(쉘의 `supports`, 판의 `held`·`traction`·`surface`), `element_order`,
+  `prescribed_displacement`, `body_force_density`, `frequency`; `subdivision_count` 밖의 메시 키.
+
+강체 운동을 남기는 지지는 엔진이 거부하고, 그 메시지가 물리 항목의 `E-CONTRACT`로 돌아옵니다.
+
+## 결과
+
+`mechanics.plate2d-result-v1`(배치 `plate2d-p2-tri-v1`)과 `mechanics.shell3d-result-v1`(배치
+`shell3d-p2-facet-v1`)이며, `summary.json`, `fields.npz`, `model.json`, `log.txt`로 저장합니다.
+
+| 배열 | 모양 | 단위 | |
+|---|---|---|---|
+| `node_coordinates`, `triangles`, `edges` | (N, 2 또는 3), (T, 3), (E, 2) | m | 메시(쉘: 옮긴 꼭짓점); `edges`가 중점의 순서 |
+| `deflection` | (N,) | m | 판 |
+| `rotation`, `displacement` | (N + E, 2 또는 3) | rad, m | 꼭짓점 다음 모서리 중점; 등방 판은 면내 변위를 풀지 않음 |
+| `curvature`, `strain` | (T, 3) | 1/m, 1 | 판, 삼각형 무게중심, [xx, yy, xy](`strain`은 적층만) |
+| `membrane_force_per_width`, `moment_per_width`, `shear_force_per_width`, `transverse_shear_strain` | (T, 3), (T, 3), (T, 2), (T, 2) | N/m, N m/m, N/m, 1 | 삼각형마다(쉘: 각 면 좌표계, `transverse_shear_strain` 없음) |
+| `frame_transform` | (T, 3, 3) | — | 쉘: 각 면의 좌표계, 행 e₁, e₂, n |
+| `applied_force`, `reaction_force` | (N,) 또는 (N, 3) | N | 꼭짓점에서 |
+
+요약은 엔진 함수, 메시 개수, 변형 에너지, 가장 큰 변위, 반력 합과, 적층이면 층과 적층의 A, B, D, A_s
+(`galerkin.laminated_plate.laminate_stiffness`)를 더합니다.
+
+## 검증
+
+기준은 구현 전(2026-12-22, 같은 날 결과 전에 수정)에 등록했습니다. 시험: `tests/simcase/test_mechanics_shell.py`(46개,
+스레드 하나로 약 70초).
+
+| | 검사 | 기준 | 측정 |
+|---|---|---|---|
+| I1 | 예제마다(Mindlin 판, 적층판, 쉘, 적층 쉘), 시험이 자기 메시·곡면 사상·층·지지·하중으로 부른 엔진과 비교 | 모든 결과 배열의 SHA-256 같음 | 넷 다 같음 |
+| V1 | 32 × 32 Scordelis–Lo 지붕: 자유 변 중점의 수직 변위를 0.3024(T. Belytschko 외, *Comput. Methods Appl. Mech. Engrg.* 51 (1985) 221–258)와 비교 | ≤ 2e-2 | 0.30139, 3.3e-3 |
+| V1(보고) | 각도를 매개변수로 만든 같은 지붕(엔진 시험처럼) | 단언하지 않음 | 꼭짓점 2.3e-13 m 안, 중점 변위 4.5e-11 m 안 |
+| V2 | [45/−45], E2 = 1 MPa, E1 = 25 E2, h = 0.1, 고정·면내 고정, 1 Pa, 64 × 64, 독립 scikit-fem 모델의 저장값과 비교(엔진 [시험](../galerkin/laminated_plate.md#검증)) | 가장 큰 저장값의 w ≤ 5e-3, u ≤ 1e-2 | w 1.1e-3, u 7.6e-4 |
+| V3 | 요약의 [0/90] 흑연/에폭시 A, B, D를 D. Roylance의 인쇄 값(*Laminated Composite Plates*, MIT 3.11 노트, 2000)과 비교 | 마지막 인쇄 자리의 반 단위 | 그 0.97 안 |
+| I2 | 등방 판과 적층 패널을 길이·두께 mm로 | ≤ 1e-10 | 0(동일) |
+| 사후 | 온도 기울기가 있는 등방 단일 층 적층(mm)을 엔진 직접 호출과 비교(등방 층 경로에 넣은 오류가 잡히지 않은 뒤 더함: 등방 층을 쓰는 예제가 없었음) | SHA-256 같음 | 같음 |
+| R | 위의 거부(풀이 전), 격자 밖 점하중과 지지 없는 판 | 오류 하나씩, 그 코드와 경로 | 충족 |
+| S | `simcase fix`가 `"0.25mm"`를 `"0.25 mm"`로; `simcase explain`이 층, 곡면 반지름, 직교 이방 기록, 재료 축을 SI로 나열; 저장 배열이 결과와 같음 | | 충족 |
+
+같은 시험이 Haswell과 SkylakeX OpenBLAS 커널(스레드 하나)에서도 통과합니다.
+
+## 한계
+
+- 직사각형만: 판은 그 직사각형, 쉘은 그 직사각형을 평면·x축 원통·구면에 옮긴 상입니다. 직사각형이 아닌 판, 3D
+  기하에서 나온 쉘, 갈라지는 쉘은 문서가 아닙니다.
+- 균일한 압력·표면력·온도, 격자 꼭짓점의 점하중. 변위·회전 지정, 균일하지 않은(호출 가능) 하중, 동역학·좌굴·기하
+  비선형, 층 응력은 없습니다.
+- 판이나 쉘 전체에 단면 하나.
+- 엔진의 한계가 그대로입니다: 평면 면은 굽힘 경계층에서 면 각이 작아야 하고, 아주 얇은 굽힘 지배 쉘의 거친 메시는
+  잠기며, 반올림은 (폭/두께)²처럼 커집니다([쉘](../galerkin/shell.md#한계), [적층판](../galerkin/laminated_plate.md#한계)).
