@@ -93,6 +93,18 @@ def test_t5_identity_schur_needs_three_times_the_iterations(monkeypatch, record_
     assert stalled or identity >= 3*lsc
 
 
+def test_a_stall_on_stretched_cells_names_the_cell_shape(monkeypatch):
+    # The K channel with its cells squeezed 16 times in z: the stall names the cell shape, not the time step.
+    monkeypatch.setitem(krylov.INJECT, "max_iterations", 10)
+    _, kwargs = _k()
+    mesh = box_mesh(2.0, 1.0, 0.5/16, 8, 4, 2)
+    with pytest.raises(TransientNavierStokes3DConvergenceError) as info:
+        solve_transient_navier_stokes_3d(mesh, solver="gmres", **kwargs)
+    message = str(info.value)
+    assert "times its shortest (above 4)" in message and 'use solver="direct"' in message
+    assert "smaller time step" not in message
+
+
 def test_gmres_refusals(monkeypatch):
     mesh, kwargs = _tb(2, 8, 1)
     monkeypatch.setattr(tns, "MAX_GMRES_UNKNOWNS", 10)

@@ -86,6 +86,10 @@ Each linear system is solved to a relative residual of `max(1e-12, min(1e-4, 1e-
 before the step (inexact Newton; `1e-8` for the Stokes start). A linear system that does not reach it within 1,000
 iterations raises `NavierStokesConvergenceError`. The iterative solver is validated up to Re = 100.
 
+The error's advice depends on the cells. When some tetrahedron's longest edge is more than 4 times its shortest,
+the message says so and names `solver="direct"`, since this solver is not validated on stretched cells. Otherwise it
+suggests the direct solve or raising the Reynolds number gradually through `initial_velocity`.
+
 ## Validation
 
 The cases, criteria and measurement definitions were registered before any code or result on 2026-12-15.
