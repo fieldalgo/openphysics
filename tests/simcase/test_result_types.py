@@ -107,6 +107,9 @@ DOCUMENTS = {
     "transient_flow": lambda: __import__("json").loads(
         (__import__("pathlib").Path(__file__).resolve().parents[2] / "examples" / "simcase"
          / "transient_duct_startup3d.json").read_text(encoding="utf-8")),
+    "semiconductor2d": lambda: __import__("json").loads(
+        (__import__("pathlib").Path(__file__).resolve().parents[2] / "examples" / "simcase"
+         / "semiconductor_pn_diode.json").read_text(encoding="utf-8")),
 }
 
 
