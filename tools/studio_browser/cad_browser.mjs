@@ -391,6 +391,64 @@ try {
     && physics.unknown.contact === 'unknown' && physics.unknown.choosable && JSON.stringify(physics.unknown.cover) === '["unknown","unknown","unknown"]', physics);
   await page.evaluate(() => document.querySelector('#v6-check')?.remove());
 
+  // ---- ML: the physmat picker of the materials panel, on the real route and track A's operations ----
+  {
+    const tab = await browser.newPage({viewport: {width: 1440, height: 900}});
+    tab.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
+    tab.on('pageerror', e => errors.push(String(e)));
+    await tab.goto(base + '/workspace?fresh=1&lang=en'); await tab.waitForTimeout(800);
+    const ml = await tab.evaluate(async () => {
+      const M = await import('/workspace-assets/workspace-cad-materials.mjs');
+      const P = await import('/workspace-assets/workspace-cad-physics.mjs');
+      const {CAD_DOCUMENT_VERSION} = await import('/workspace-assets/workspace-cad-schema.mjs');
+      const doc = {format: 'openphysics-cad', version: CAD_DOCUMENT_VERSION, name: 'Plate', unit: 'mm', next_id: 100, files: [], workplanes: [], commands: [],
+        materials: [], bodies: [], interfaces: [], conditions: [], studies: []};
+      const host = document.createElement('div'); host.id = 'ml-check';
+      host.style.cssText = 'position:fixed;inset:20px;overflow:auto;background:#fff;z-index:9999;padding:8px';
+      document.body.append(host);
+      const applied = [], state = {};
+      const wait = async (ok) => { for (let i = 0; i < 100 && !ok(); i++) await new Promise(r => setTimeout(r, 50)); };
+      const mount = (word = en => en) => { host.replaceChildren(); M.mountPhysicsPanels(host, doc, null, {word, apply: (next, label) => applied.push({next, label}), ops: P, state, records: [], settings: {}}); };
+      mount();
+      const select = () => host.querySelector('#cad-material-library select');
+      await wait(() => select()?.options.length > 1);
+      const options = [...select().options].map(o => o.value).filter(Boolean);
+      const leftOut = host.querySelector('.cad-library-left-out').textContent;
+      select().value = 'physmat:SiO2'; select().dispatchEvent(new Event('change'));
+      const form = host.querySelector('#cad-material-add');
+      const filled = [form.querySelector('input[type=text]').value, form.querySelector('input[type=number]').value];
+      const lines = [...host.querySelectorAll('#cad-material-library-values li')].map(l => l.textContent);
+      const status = host.querySelector('.cad-library-status').textContent;
+      form.requestSubmit();
+      const added = applied[0]?.next.materials.at(-1);
+      // aluminium's law at 600 K
+      const t = host.querySelector('#cad-material-library input[type=number]'); t.value = '600'; t.dispatchEvent(new Event('change'));
+      await wait(() => /at 600 K/.test(host.querySelector('#cad-material-library-values')?.textContent ?? '') || select().value === '');
+      select().value = 'physmat:Al'; select().dispatchEvent(new Event('change'));
+      await wait(() => /at 600 K/.test(host.querySelector('#cad-material-library-values').textContent));
+      const al = {k: form.querySelector('input[type=number]').value, lines: [...host.querySelectorAll('#cad-material-library-values li')].map(l => l.textContent),
+        status: host.querySelector('.cad-library-status').textContent};
+      mount(en => en === 'From the library ' ? '라이브러리에서 ' : en);
+      await wait(() => select()?.options.length > 1);
+      const kept = {temperature: host.querySelector('#cad-material-library input[type=number]').value, chosen: select().value};
+      return {options, leftOut, filled, lines, status, label: applied[0]?.label, added, al, kept};
+    });
+    await tab.screenshot({path: join(out, 'material-library.png')});
+    await tab.close();
+    check('ML physmat picker: values with source and temperature, missing ones named, one labelled add with the version\'s fields',
+      JSON.stringify(ml.options) === JSON.stringify(['physmat:SiO2', 'physmat:Si', 'physmat:Si3N4', 'physmat:GaAs', 'physmat:Al2O3', 'physmat:Au', 'physmat:Ag', 'physmat:Cu', 'physmat:Al'])
+      && /standard_air/.test(ml.leftOut) && /no thermal conductivity/.test(ml.leftOut)
+      && JSON.stringify(ml.filled) === '["SiO2","1.38"]'
+      && ml.lines[0] === 'Thermal conductivity 1.38 W/(m·K), stated at 300 K · source: handbook value, 300 K'
+      && ml.lines.some(l => l === "Young's modulus 72000000000 Pa, no temperature stated · source: handbook value")
+      && ml.status === 'Not in physmat, left unset: electrical conductivity.'
+      && ml.label?.en === 'Add material SiO2'
+      && JSON.stringify(ml.added) === JSON.stringify({id: ml.added?.id, name: 'SiO2', thermal_conductivity: 1.38, density: 2203, specific_heat: 740, young_modulus: 72e9, poisson_ratio: 0.17, thermal_expansion: 5.5e-7})
+      && ml.al.k === '229.5193857788989' && /^Thermal conductivity 229\.519 W\/\(m·K\), at 600 K, from physmat's temperature law · source: J\. G\. Hust and A\. B\. Lankford/.test(ml.al.lines[0])
+      && /Not in physmat, left unset: specific heat, Young's modulus, Poisson's ratio, thermal expansion coefficient\./.test(ml.al.status)
+      && ml.kept.temperature === '600' && ml.kept.chosen === 'physmat:Al', ml);
+  }
+
   // ---- CC: stage 7c contact rows, the warning before a run and Replace of a STEP file ----
   const contacts = await page.evaluate(async () => {
     const C = await import('/workspace-assets/workspace-cad-contacts.mjs');
