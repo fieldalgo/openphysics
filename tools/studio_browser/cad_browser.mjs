@@ -154,8 +154,8 @@
 // CP the customer's path with an imported part (CAD stage 8): a plate with holes, fillets and a chamfer, written to STEP by
 //    the worker, is imported with File › Import CAD file…; Clean-up and regions removes its holes to 4 mm, fillets and
 //    chamfers to 1.5 mm (5 groups, confirmed before Apply) and adds a box enclosure of air 5 mm around it; Materials
-//    adds aluminium and air, the bodies take them and the plate 1 MW/m³; the enclosure's six outer faces are held at
-//    300 K; the volume mesh is made at 3 mm; Run steady heat answers a run from 300 K up; in English and Korean.
+//    adds aluminium and air, the bodies take them and the plate 1 MW/m³; the enclosure's six outer faces, selected with
+//    one button, are held at 300 K; the volume mesh is made at 3 mm; Run steady heat answers a run from 300 K up; in English and Korean.
 // EO second-order elements in structural studies (cad_document_v16.md section 15, draft), on a server that solves them:
 //    the shared fixture's plate with a structural study at element_order 2 shows Element order 2 and what it costs
 //    (the ratio before a mesh, then the unknowns the run's mesh gives exactly); the run says it solved at second order
@@ -2527,9 +2527,11 @@ try {
       r.bodies = await tab.evaluate(() => [...document.querySelectorAll('#cad-bodies li')].map(l => l.textContent.trim()));
       // 300 K on the enclosure's six outer faces
       const outer = ['x_low', 'x_high', 'y_low', 'y_high', 'z_low', 'z_high'].map(s => (r.enclosed.at(-1) ?? '').split(' · ')[0] ? `${enclosureBody}/${(r.enclosed.at(-1) ?? '').split(' · ')[0]}/${s}` : s);
-      await tab.click(`#cad-face-list button[data-face="${outer[0]}"]`).catch(() => {});
-      for (const f of outer.slice(1)) await tab.click(`#cad-face-list button[data-face="${f}"]`, {modifiers: ['Shift']}).catch(() => {});
+      // the enclosure's outer faces in one click
+      r.selectButton = await tab.evaluate(() => document.querySelector('.cad-select-enclosure')?.textContent ?? null);
+      await tab.click('.cad-select-enclosure').catch(() => {}); await tab.waitForTimeout(500);
       r.picked = await tab.evaluate(() => [...document.querySelectorAll('#cad-face-list button[aria-pressed="true"]')].map(b => b.dataset.face));
+      r.pickedAll = JSON.stringify([...r.picked].sort()) === JSON.stringify([...outer].sort());
       await tab.selectOption('#cad-condition-form select', 'fixed_temperature').catch(() => {});
       await tab.fill('#cad-condition-fields input[data-field=kelvin]', '300').catch(() => {});
       await tab.click('#cad-condition-form button >> nth=-1').catch(() => {}); await tab.waitForTimeout(2500);
@@ -2568,7 +2570,8 @@ try {
       && /^defeature\d+ · defeature body3 · holes ⌀ ≤ 4 mm/.test(en.cleaned?.at(-1) ?? '')
       && en.enclosure?.state === 'shown' && /Volume 40650 mm³/.test(en.enclosure.measures ?? '') && /^enclosure\d+ · new body\d+ · box around all bodies$/.test(en.enclosed?.at(-1) ?? '')
       && en.bodies?.length === 2 && /Aluminium \(mat\d+\) · 1000000 W\/m³/.test(en.bodies[0]) && /Air \(mat\d+\)/.test(en.bodies[1])
-      && en.picked?.length === 6 && /^(Nodes|절점) \d+/.test(en.mesh ?? '')
+      && en.picked?.length === 6 && en.pickedAll === true && en.selectButton === 'Select the outer faces of enclosure5 (body6, 6)'
+      && ko.selectButton === 'enclosure5(body6)의 바깥 면 6개 고르기' && ko.pickedAll === true && /^(Nodes|절점) \d+/.test(en.mesh ?? '')
       && en.run?.error === null && range(en.run.result)?.[0] === 300 && range(en.run.result)[1] > 300
       && /^h = 3 mm · 300–\d{3}\.\d{1,3} K$/m.test(en.run.result) && /^Steady heat run 1 finished: 300–\d{3}\.\d{1,3} K\. It is listed under Steady heat and in Results\.$/.test(en.run.message)
       && en.run.faces.length === 6 && en.run.faces.every(([f, text, title]) => title === f && text === `${f.split('/')[0]} · Enclosure · ${f.split('/')[2].replace('_', ' ')}`)
