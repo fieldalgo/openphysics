@@ -460,6 +460,39 @@ fn settled(imp: &kernel::StepImport, index: usize) -> (kernel::Body, Vec<u64>) {
     }
 }
 
+/// SMLib's whole check of body `index` of `imp` is known to pass: the import's own check of its
+/// part ran to the end and found nothing to repair in `item`, and `body` is the body it checked.
+/// The check job of a part is the body of its first instance, as placed there (later instances
+/// in the same class of placements share its verdict only up to the rounding of the placement,
+/// so they are checked again), and a healed part is checked again. A mesh, or a body SMLib
+/// cannot hold, is not the import's to check.
+fn smlib_passed(imp: &kernel::StepImport, index: usize, item: u64, body: &kernel::Body) -> bool {
+    let checks = &imp.report.checks;
+    if checks.is_empty() || checks.stopped() || body.is_mesh() || body.smlib_refusal().is_some() {
+        return false;
+    }
+    let read = &imp.bodies[index];
+    if read.refused.is_some() || imp.bodies.iter().position(|b| b.source_item == item) != Some(index) {
+        return false;
+    }
+    if checks.heals().is_some_and(|h| h.body(index).is_some()) {
+        return false;
+    }
+    let Some(report) = imp.report.settled() else { return false };
+    !report.issues.iter().any(|i| i.kind == kernel::IssueKind::NeedsRepair && i.item == Some(item))
+}
+
+/// [`kernel::validity`] without SMLib's check: the record's structure, then its geometry
+/// against its topology, with the same messages.
+fn record_validity(body: &kernel::Body) -> kernel::Validity {
+    let record = kernel::brep_record(body).map_err(|e| e.to_string());
+    let checked = record.as_ref().map_err(Clone::clone).and_then(|r| {
+        solidcore_ops::record_check::validate_built(r).map_err(|e| format!("structure: {e}"))?;
+        solidcore_ops::record_check::agreement(r).map_err(|e| format!("geometry: {e}"))
+    });
+    kernel::Validity { record: checked, smlib: None }
+}
+
 /// One imported solid: the placed body, the STEP face of each of its faces, and what repair did.
 pub struct Imported {
     pub body: kernel::Body,
@@ -537,8 +570,17 @@ pub fn import_with(text: &str, item: u64, occurrence: &[usize], open_ok: bool) -
         }
         return Err(refused("open", message.clone(), params));
     }
-    let checks = |b: &kernel::Body| -> (Vec<&'static str>, String) {
-        let v = kernel::validity(b);
+    // The kernel's import check already ran SMLib's whole check (`CheckLevel::All`, as
+    // `kernel::validity` runs it) on this very body: it is the first body of its item, the one the
+    // import's check job holds, and nothing healed or moved it since. Its verdict stands then, and
+    // only the record's own checks, which the import does not run, run here.
+    let smlib_known = smlib_passed(&imp, index, item, &body);
+    let checks = |b: &kernel::Body, smlib_known: bool, stage: &'static str| -> (Vec<&'static str>, String) {
+        #[cfg(test)]
+        tests::CHECKS_RUN.with(|run| run.borrow_mut().push((stage, smlib_known)));
+        #[cfg(not(test))]
+        let _ = stage;
+        let v = if smlib_known { record_validity(b) } else { kernel::validity(b) };
         let mut names = Vec::new();
         let mut message = Vec::new();
         if let Err(e) = &v.record {
@@ -551,7 +593,7 @@ pub fn import_with(text: &str, item: u64, occurrence: &[usize], open_ok: bool) -
         }
         (names, message.join("; "))
     };
-    let (failed, message) = checks(&body);
+    let (failed, message) = checks(&body, smlib_known, "import");
     if failed.is_empty() {
         return Ok(Imported { body, face_origin, repaired: Value::Null });
     }
@@ -564,7 +606,7 @@ pub fn import_with(text: &str, item: u64, occurrence: &[usize], open_ok: bool) -
     let snap_gap = snapped.as_ref().map(|s| s.largest);
     let body = match snapped {
         Some(s) => {
-            let (still, _) = checks(&s.body);
+            let (still, _) = checks(&s.body, false, "snap");
             if still.is_empty() && s.body.face_count() == face_origin.len() {
                 let repaired = json!({
                     "rebuilt": 0, "refused": 0, "sewn": 0, "healed": false,
@@ -580,7 +622,7 @@ pub fn import_with(text: &str, item: u64, occurrence: &[usize], open_ok: bool) -
     // Repair once with the fixed options (section 4); a valid result is accepted.
     let options = kernel::RepairOptions { gap: GAP_MM, patch_holes: false, heal_first: true };
     let (repaired_body, report) = kernel::repair(&body, &options).map_err(|_| invalid(failed.clone(), message.clone()))?;
-    let (still, after) = checks(&repaired_body);
+    let (still, after) = checks(&repaired_body, false, "repair");
     if !still.is_empty() {
         return Err(invalid(still, after));
     }
@@ -802,6 +844,34 @@ pub fn open_measures(body: &kernel::Body) -> Value {
 #[cfg(test)]
 mod tests {
     use super::planar;
+    use std::cell::RefCell;
+
+    thread_local! {
+        /// Each check `import_with` ran on this thread: its stage (`import`, `snap`, `repair`) and
+        /// whether SMLib's verdict came from the import's own check.
+        pub(super) static CHECKS_RUN: RefCell<Vec<(&'static str, bool)>> = const { RefCell::new(Vec::new()) };
+    }
+
+    /// U7's box (tests/simcase/data/cad_step/box_vertex_off.step): its vertex #29 written at `x`
+    /// instead of 20, and its z edge's line moved by `skew` mm in x.
+    fn u7_box(x: &str, skew: f64) -> String {
+        let base = include_str!("../../tests/simcase/data/cad_step/box_vertex_off.step");
+        let text = base.replace("#29=CARTESIAN_POINT('',(20.0005,10.0,5.0));", &format!("#29=CARTESIAN_POINT('',({x},10.0,5.0));"));
+        assert!(text != base || x == "20.0005", "the vertex #29");
+        if skew == 0.0 {
+            return text;
+        }
+        let moved = text.replace("#69=CARTESIAN_POINT('',(20.0,10.0,0.0));", &format!("#69=CARTESIAN_POINT('',({},10.0,0.0));", 20.0 + skew));
+        assert!(moved != text, "the line #69");
+        moved
+    }
+
+    /// The checks `import_with` ran on `text`'s item 164, and what it made of it.
+    fn checks_of(text: &str) -> (Vec<(&'static str, bool)>, Result<serde_json::Value, String>) {
+        CHECKS_RUN.with(|run| run.borrow_mut().clear());
+        let made = super::import_with(text, 164, &[0], false).map(|i| i.repaired).map_err(|e| format!("{e:?}"));
+        (CHECKS_RUN.with(|run| run.borrow().clone()), made)
+    }
 
     /// A 20 x 10 rectangle's outline at z = 5, sampled along its sides, in order.
     fn rectangle(scale: f64) -> Vec<[f64; 3]> {
@@ -858,4 +928,32 @@ mod tests {
         p[7][2] += 1e-7;
         assert!(!planar(&p));
     }
+
+    #[test]
+    fn a_body_the_import_checked_is_not_checked_by_smlib_again() {
+        let (run, made) = checks_of(&u7_box("20.0", 0.0));
+        assert!(made.is_ok(), "{made:?}");
+        assert_eq!(run, [("import", true)]);
+    }
+
+    #[test]
+    fn a_body_the_vertex_snap_moved_is_checked_whole_again() {
+        // The import's check found the vertex off its edges, so the import's body is checked
+        // whole too; the snapped body is a new one.
+        let (run, made) = checks_of(&u7_box("20.0009", 0.0));
+        let made = made.expect("the snapped box");
+        assert_eq!(made["moved_vertices"], 1);
+        assert_eq!(run, [("import", false), ("snap", false)]);
+    }
+
+    #[test]
+    fn a_body_the_repair_changed_is_checked_whole_again() {
+        // 0.0011 mm off is past the snap's gap: the kernel's repair runs, and SMLib's check of
+        // what it made is the refusal's.
+        let (run, made) = checks_of(&u7_box("20.0011", 0.0));
+        assert_eq!(run, [("import", false), ("repair", false)]);
+        let refusal = made.expect_err("the box stays invalid");
+        assert!(refusal.contains("SMLib check: 1 failed tests") && refusal.contains("\"smlib\""), "{refusal}");
+    }
 }
+
