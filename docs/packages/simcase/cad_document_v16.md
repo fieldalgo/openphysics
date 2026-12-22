@@ -152,7 +152,7 @@ solid carries the same five keys, all `null`.
 | `free_edges` | for an `open_solid`, the number of edges used by one face only; `null` for a surface model |
 | `largest_gap_mm` | for an `open_solid`: the distance from a free edge to another is the largest, along the first, of its distance to the second; each free edge's nearest is the one at the smallest such distance, and the key is the largest of those distances over the free edges. Where a loop has no pairs (a missing face), each of its edges' nearest is another edge of the same loop, so the value measures the hole's span, not a gap that sewing could close; `null` for a surface model |
 | `loops` | for an `open_solid`, the free edges joined through their shared vertices, one entry per connected set, each `{"edges", "length_mm", "planar"}`, `planar` when the set lies within 1e-6 of its size of its best-fit (Newell) plane; `null` for a surface model |
-| `repairable_at_mm` | for an `open_solid`, an **estimate** of the `gap_mm` of section 5.1 at which sewing would close the shell: when every free edge is the nearest of its nearest free edge and the two run alongside each other (their distance at most half the shorter one's length), the largest such distance; else `null` (such as a missing face). The worker does not sew to find it; `null` for a surface model |
+| `repairable_at_mm` | for an `open_solid`, an **estimate** of the `gap_mm` of section 5.1 at which sewing would close the shell: when every free edge is the nearest of its nearest free edge and the two run alongside each other (their distance at most half the shorter one's length), the largest such distance, rounded up to the next multiple of 1e-6 mm (never below it), since the kernel pairs edges by its own distance, which can be a few units in the last place wider than the worker's (on track E's tilted lid the distance 0.05000000000000071 mm sews at 0.050001 mm and not at 0.05); else `null` (such as a missing face). The worker does not sew to find it; `null` for a surface model |
 
 The worker computes the measures in its own pass over the reader's open body (Q2). `open_kind` is read
 from the file's own entities, not from the warnings: the kernel's `imported_as_surfaces` and `open_body`
@@ -327,12 +327,20 @@ history for the step, the feature is refused with `CAD_WORKER` `history`, as ver
   feature is refused (`open`). A patch is a new face: its source is `<repair>/patch/<k>`, k in the order the
   kernel reports the loops, and its reference `<body>/<repair>/patch/<k>`.
 
+**Extension first.** Before the kernel's repair, the worker closes each gap it can by extending the faces
+beside it to their counterpart: where the faces on both sides of a gap are planes or cylinders, a face is
+extended along its own surface (its surface unchanged, its boundary moved) until it meets the surface of the
+face across the gap, so the shell closes with no edge tolerance above the body's own, and the extended faces
+keep their sources. `gap_mm` is the upper limit of this path as of the other. The gaps it leaves go to the
+kernel's repair as above, and only that path can need the excuse of Q14.
+
 Faces rebuilt or sewn keep their sources: the kernel's repair does not move a face's surface or an edge's
 curve, apart from the tolerance-scale heal. The model reply lists what the feature did, beside version 7's
 `import` of the body: `bodies[i].repairs`, one entry per `repair` of the body in order,
-`{"id", "nothing", "method", "repaired"}`, `method` `"kernel"` (the kernel's repair) or `"worker"` (the
-worker's planar patch and stitch), `repaired` version 7's `repaired` keys with `patched`,
-`collapsed_edges` and `removed_slivers`, or `null` when `nothing` is true, and `tolerance_excused` and
+`{"id", "nothing", "method", "repaired"}`, `method` the last path that closed the body: `"extend"` (the
+extension alone), `"kernel"` (the kernel's repair) or `"worker"` (patches the worker made, plane or tangent,
+sewn in), `repaired` version 7's `repaired` keys with `patched`, `planar_patches` (how many of the patches
+are planes; the rest meet their neighbours tangent), `collapsed_edges` and `removed_slivers`, or `null` when `nothing` is true, and `tolerance_excused` and
 `largest_tolerance_mm` (below; `false` and `null` when `nothing` is true). A loop that is not planar and
 that the kernel cannot patch tangent to its neighbours is refused `kernel`, with the kernel's message.
 
@@ -343,6 +351,7 @@ Refusals, `CAD_REPAIR` at `/commands/<i>` with `params.reason`, the first that a
 | `unsupported` | above | `key`, `value`, `tolerance_mm` |
 | `open` | the body is still open after the feature | `free_edges`, `largest_gap_mm`, `repairable_at_mm` (section 4.4), and `measured_on`: `"result"`, or `"import"` when the repaired body cannot be measured (the kernel's open-edge count fails on it) and the keys are the imported body's |
 | `invalid` | the result fails the validity check, or is closed and valid but encloses no volume: its volume cannot be measured or is at most 1e-9 of the cube of its bounding-box diagonal (`checks` then holds `"volume"`) | `checks`, `message`, and `volume_mm3` (`null` when it cannot be measured) for `"volume"` |
+| `display` | the result passes the validity check but the reply's display mesh (chord 0.01 mm) gives one of its faces no triangle, as a large sewn tolerance can; checked right after the validity check, so the refusal names the repair rather than a later `CAD_WORKER` | `face` (`?<body>/<n>`, the face's position in the repaired body, as version 9 section 8's display tag), `largest_tolerance_mm`, `message` |
 | `kernel` | the kernel refuses | `message`, and `faces` and `edges` the kernel names (references or tags; empty when it names none) |
 
 A body that needs nothing is not refused: the feature is kept, changes nothing and its reply says
@@ -354,14 +363,20 @@ above the body's own tolerance fails the kernel's tolerance-bound tests, SMLib t
 Those four tests are excused when every failure they report lies on an edge this `repair` sewed or on an
 end vertex of such an edge, and that edge's or vertex's tolerance is at most 4.1 times the gap the kernel
 reports it closed at that place. Where the kernel reports no gap for the place, or another test fails as
-well, nothing is excused and the result is `invalid` as before. There is no bound by `gap_mm`. The factor
+well, nothing is excused and the result is `invalid` as before. There is no bound by `gap_mm`. The
+kernel's failure names no edge, so the worker places it by tolerance: every edge and vertex whose tolerance
+grew above the imported body's largest must be an edge the kernel reports it sewed (matched by its two
+faces, at the nearest reported point among pairs of the same faces) or an end vertex of one, within 4.1
+times that edge's gap (a vertex: the largest gap of its sewn edges), and the imported body must not fail
+tests #5, #6, #59 or #82 itself. The factor
 follows track F's measurements: a sewn straight edge carried 2.83 times its gap, a sewn curved edge 4.00 to
 4.006 times. Each entry of `bodies[i].repairs` says what was excused: `tolerance_excused` (true when the
 check passed only by this excuse) and `largest_tolerance_mm` (the largest tolerance of an edge or vertex the
 `repair` sewed; `null` when it sewed none). A body with such tolerances is exact only to them: later
 features, meshing and measures on it hold within those tolerances, not within the body's own.
-**Known not to work:** a gap made by a face moved off its own plane (not a face
-shrunk within it) is not sewn on an imported body, at any `gap_mm` (the kernel's stitch refuses it); nor is
+**Known not to work** in the kernel's repair: a gap made by a face moved off its own plane (not a face
+shrunk within it) is not sewn on an imported body, at any `gap_mm` (the kernel's stitch refuses it); the
+extension above closes it where the faces beside it are planes or cylinders. Nor is
 a gap within a face's plane of about 0.3 mm or more, even at a `gap_mm` above `repairable_at_mm`. Such a
 body is refused `open`.
 
@@ -587,7 +602,7 @@ work. Until then it says the stage is planned.
 | Code | Reasons |
 |---|---|
 | `CAD_IMPORT` | gains `format` (sections 3 and 4.6), `units` (section 4.6), `placement` and `assembly_size` (section 4.2), and `nonmanifold` (section 4.4); `open` gains the keys of section 4.4 |
-| `CAD_REPAIR` (new) | `unsupported`, `open`, `invalid`, `kernel` |
+| `CAD_REPAIR` (new) | `unsupported`, `open`, `invalid`, `display`, `kernel` |
 | `CAD_DEFEATURE` (new) | `too_many`, `kernel`, `disconnected`, `invalid` |
 | `CAD_ENCLOSURE` (new) | `empty`, `kernel`, `invalid` |
 | `CAD_CAVITY` (new) | `none`, `void`, `kernel` |
