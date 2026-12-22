@@ -1,15 +1,34 @@
 // Copyright 2026 Yongha Kim (FieldAlgo)
 // SPDX-License-Identifier: Apache-2.0
 //! The `defeature` feature (CAD document version 16 section 5.2; owner: track B): small holes,
-//! fillets and chamfers found by size and removed from one body in place, except the groups `keep`
-//! holds. Not implemented yet: the command is refused by name.
+//! fillets and chamfers found on a body by size, and removed by the kernel's face deletion, which closes
+//! each gap by extending the neighbours: all groups in one deletion, or one group at a time where the
+//! kernel refuses that; the groups `keep` holds stay.
+//!
+//! The pinned kernel has no feature recognition, so the rules are the worker's, on the kernel's public
+//! face classification and adjacency (`face_surface`, `face_neighbours`, `face_edge_indices`,
+//! `edge_circle`, `common_axis`, `classify_point`) and its tangency of edges (`tangent_joins`, the
+//! kernel's half-degree test at eight stations of each edge, which also measures spline faces).
+//! Every rule reads the body as it is, in face order, so the same body and sizes give the same groups.
+
 use super::Error;
+use crate::faces::{self, Solid};
 use crate::features;
-use serde_json::json;
-use std::collections::HashSet;
+use serde_json::{Value, json};
+use solidcraft_kernel as kernel;
+use std::collections::{BTreeSet, HashMap, HashSet};
+
+/// The most faces one `defeature` removes (version 16 section 7).
+pub const MAX_FACES: usize = 500;
+/// The angle within which two faces are tangent along an edge: the kernel's (`tangent_joins`), in
+/// degrees, reported in the reply (Q4a).
+pub const TANGENT_DEG: f64 = 0.5;
+/// Where on a ring's axis, as a fraction of the way from one end to the other, `classify_point` tells
+/// a hole from a boss when the wall's mesh normals do not (Q4a; see `is_hole`).
+pub const AXIS_POINT: f64 = 0.5;
 
 /// Replays `defeature` command `index` on `body`; sizes in mm as written (`scale` for the document's
-/// other lengths), `keep` face references.
+/// other lengths, which the sizes do not take), `keep` face references.
 #[allow(clippy::too_many_arguments, unused_variables)]
 pub fn defeature(
     model: &mut features::Features,
@@ -23,6 +42,592 @@ pub fn defeature(
     keep: Vec<String>,
     scale: f64,
 ) -> Result<(), Error> {
-    Err(Error::new("CAD_WORKER", format!("/commands/{index}"), "defeature is not implemented in this worker yet")
-        .with_params(json!({"reason": "not_implemented", "op": "defeature"})))
+    model.defeature(ids, index, id, body, Sizes { holes: holes_mm, fillets: fillets_mm, chamfers: chamfers_mm }, keep)
+}
+
+type P3 = [f64; 3];
+
+fn sub(a: P3, b: P3) -> P3 {
+    [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
+}
+fn dot(a: P3, b: P3) -> f64 {
+    a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
+}
+fn norm(a: P3) -> f64 {
+    dot(a, a).sqrt()
+}
+fn unit(a: P3) -> Option<P3> {
+    let n = norm(a);
+    (n > 1e-15).then(|| [a[0] / n, a[1] / n, a[2] / n])
+}
+fn along(p: P3, d: P3, t: f64) -> P3 {
+    [p[0] + d[0] * t, p[1] + d[1] * t, p[2] + d[2] * t]
+}
+fn p3(v: kernel::api::record::Vec3) -> P3 {
+    [v.x, v.y, v.z]
+}
+
+/// What a group is (section 5.2).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Kind {
+    Hole,
+    Fillet,
+    Chamfer,
+}
+
+impl Kind {
+    pub fn name(self) -> &'static str {
+        match self {
+            Kind::Hole => "hole",
+            Kind::Fillet => "fillet",
+            Kind::Chamfer => "chamfer",
+        }
+    }
+}
+
+/// A hole, a fillet with its corner faces, or a chamfer: removed or kept whole.
+#[derive(Clone, Debug)]
+pub struct Group {
+    pub kind: Kind,
+    /// The hole's diameter, the fillet's largest radius, the chamfer's width (mm).
+    pub size: f64,
+    /// Its faces in the body's face order.
+    pub faces: Vec<usize>,
+}
+
+/// The sizes of a `defeature` (section 5.2): a feature is found when its size is at most the size.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Sizes {
+    pub holes: Option<f64>,
+    pub fillets: Option<f64>,
+    pub chamfers: Option<f64>,
+}
+
+/// What the recognition reads of a body once.
+struct View<'a> {
+    body: &'a kernel::Body,
+    /// The analytic surface of each face, where it has one.
+    surface: Vec<Option<kernel::FaceSurface>>,
+    /// Per edge: the faces it bounds and its exact polyline.
+    edges: Vec<(Vec<u32>, Vec<P3>)>,
+    /// Per edge: its faces meet with one tangent plane all along it (the kernel's test).
+    tangent: Vec<bool>,
+    /// Per face: its triangles in the body's mesh (chord 0.01 mm), wound outward.
+    facets: Vec<Vec<[P3; 3]>>,
+    /// The body's size (its box's diagonal), for relative tolerances.
+    size: f64,
+}
+
+impl<'a> View<'a> {
+    fn new(body: &'a kernel::Body) -> Result<Self, String> {
+        let n = body.face_count();
+        let surface = (0..n)
+            .map(|f| match kernel::face_surface_kind(body, f) {
+                kernel::FaceSurfaceKind::Analytic(s) => Some(s),
+                _ => None,
+            })
+            .collect();
+        let edges: Vec<(Vec<u32>, Vec<P3>)> =
+            body.edge_faces_and_points().into_iter().map(|(f, p)| (f, p.into_iter().map(p3).collect())).collect();
+        let mesh = body.mesh(&kernel::MeshTolerance::chord(0.01)).map_err(|e| e.to_string())?;
+        let tangent = body.tangent_joins(&mesh);
+        if tangent.len() != edges.len() {
+            return Err("The CAD kernel could not tell which edges are tangent.".into());
+        }
+        let mut lo = [f64::INFINITY; 3];
+        let mut hi = [f64::NEG_INFINITY; 3];
+        for (_, pts) in &edges {
+            for p in pts {
+                for k in 0..3 {
+                    lo[k] = lo[k].min(p[k]);
+                    hi[k] = hi[k].max(p[k]);
+                }
+            }
+        }
+        let size = if lo[0].is_finite() { norm(sub(hi, lo)) } else { 1.0 };
+        let mut facets = vec![Vec::new(); n];
+        for (tri, &f) in mesh.triangles.iter().zip(&mesh.tri_face) {
+            if let Some(list) = facets.get_mut(f as usize) {
+                list.push(tri.map(|v| p3(mesh.positions[v as usize])));
+            }
+        }
+        Ok(View { body, surface, edges, tangent, facets, size })
+    }
+
+    fn eps(&self) -> f64 {
+        1e-7 * self.size.max(1.0)
+    }
+
+    fn face_edges(&self, f: usize) -> Vec<usize> {
+        kernel::face_edge_indices(self.body, f)
+    }
+
+    /// The edges `f` shares with `g`.
+    fn shared(&self, f: usize, g: usize) -> Vec<usize> {
+        self.face_edges(f)
+            .into_iter()
+            .filter(|&e| self.edges.get(e).is_some_and(|(fs, _)| fs.contains(&(g as u32))))
+            .collect()
+    }
+
+    fn length(&self, e: usize) -> f64 {
+        self.edges[e].1.windows(2).map(|w| norm(sub(w[1], w[0]))).sum()
+    }
+
+    /// A planar face's outward unit normal, from its mesh triangles.
+    fn outward(&self, f: usize) -> Option<P3> {
+        let mut sum = [0.0; 3];
+        for &[a, b, c] in &self.facets[f] {
+            let (u, w) = (sub(b, a), sub(c, a));
+            sum = [sum[0] + u[1] * w[2] - u[2] * w[1], sum[1] + u[2] * w[0] - u[0] * w[2], sum[2] + u[0] * w[1] - u[1] * w[0]];
+        }
+        unit(sum)
+    }
+
+    /// A cylinder's or torus's radius (a torus's minor radius), a sphere's radius.
+    fn blend_radius(&self, f: usize) -> Option<f64> {
+        match self.surface[f]? {
+            kernel::FaceSurface::Cylinder { radius, .. } => Some(radius),
+            kernel::FaceSurface::Torus { minor, .. } => Some(minor),
+            kernel::FaceSurface::Sphere { radius, .. } => Some(radius),
+            _ => None,
+        }
+    }
+}
+
+/// The groups of `body` that `sizes` reach, in face order of each group's first face.
+pub fn find(body: &kernel::Body, sizes: &Sizes) -> Result<Vec<Group>, String> {
+    let view = View::new(body)?;
+    let mut taken = vec![false; body.face_count()];
+    let mut groups = Vec::new();
+    if let Some(d) = sizes.holes {
+        for g in holes(&view, d)? {
+            g.faces.iter().for_each(|&f| taken[f] = true);
+            groups.push(g);
+        }
+    }
+    if let Some(r) = sizes.fillets {
+        for g in fillets(&view, r, &taken) {
+            g.faces.iter().for_each(|&f| taken[f] = true);
+            groups.push(g);
+        }
+    }
+    if let Some(w) = sizes.chamfers {
+        for g in chamfers(&view, w, &taken) {
+            g.faces.iter().for_each(|&f| taken[f] = true);
+            groups.push(g);
+        }
+    }
+    groups.sort_by_key(|g| g.faces[0]);
+    Ok(groups)
+}
+
+// ---- holes ---------------------------------------------------------------------------------------
+
+/// A ring of cylinder faces of one radius on one axis, closed by circles at both ends, with its bottom
+/// when it is blind, with the material outside the cylinder (a boss, with it inside, is not taken).
+fn holes(view: &View, diameter: f64) -> Result<Vec<Group>, String> {
+    let mut out = Vec::new();
+    for ring in rings(view, diameter) {
+        if ring.closed[0] && ring.closed[1] {
+            continue; // a closed pocket of the material: no opening
+        }
+        if !is_hole(view, &ring)? {
+            continue;
+        }
+        let mut faces: Vec<usize> = ring.faces.into_iter().chain(ring.bottom).collect();
+        faces.sort_unstable();
+        faces.dedup();
+        out.push(Group { kind: Kind::Hole, size: 2.0 * ring.radius, faces });
+    }
+    Ok(out)
+}
+
+/// Whether the material lies outside `ring`'s cylinder (a hole) rather than inside it (a boss): the
+/// outward normals of the wall's mesh triangles point toward the axis in a hole and away from it on a
+/// boss (their sum over the wall, against the direction away from the axis, is at least half the
+/// wall's area in size). Where that does not decide, the kernel's `classify_point` of the axis point
+/// at `AXIS_POINT` between the ends decides (outside the body: a hole). The mesh is the one the
+/// tangency test already made; `classify_point` costs about 30 ms a call on a plate of 500 faces, and
+/// the kernel's `face_normal_at` grows with the body too (Q4a).
+fn is_hole(view: &View, ring: &Ring) -> Result<bool, String> {
+    let (mut outward, mut area) = (0.0, 0.0);
+    for &[a, b, c] in ring.faces.iter().flat_map(|&f| &view.facets[f]) {
+        let (u, w) = (sub(b, a), sub(c, a));
+        let n = [u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0]];
+        let centre = [(a[0] + b[0] + c[0]) / 3.0, (a[1] + b[1] + c[1]) / 3.0, (a[2] + b[2] + c[2]) / 3.0];
+        let d = sub(centre, ring.origin);
+        let Some(away) = unit(sub(d, [ring.axis[0] * dot(d, ring.axis), ring.axis[1] * dot(d, ring.axis), ring.axis[2] * dot(d, ring.axis)])) else { continue };
+        outward += dot(n, away);
+        area += norm(n);
+    }
+    if area > 0.0 && outward.abs() >= 0.5 * area {
+        return Ok(outward < 0.0);
+    }
+    let mid = along(ring.origin, ring.axis, ring.ends[0] + AXIS_POINT * (ring.ends[1] - ring.ends[0]));
+    let class = view.body.classify_point(kernel::api::record::Vec3::new(mid[0], mid[1], mid[2])).map_err(|e| e.to_string())?;
+    Ok(matches!(class, kernel::PointClass::Outside))
+}
+
+/// A ring of cylinder faces of one radius on one axis whose two ends are whole circles.
+pub(crate) struct Ring {
+    pub faces: Vec<usize>,
+    /// The faces that close an end (a blind hole's bottom).
+    pub bottom: Vec<usize>,
+    pub radius: f64,
+    pub origin: P3,
+    pub axis: P3,
+    /// The ends' positions along the axis from `origin`, in increasing order.
+    pub ends: [f64; 2],
+    pub closed: [bool; 2],
+}
+
+/// The rings of diameter at most `diameter`, in face order of their first face.
+fn rings(view: &View, diameter: f64) -> Vec<Ring> {
+    let n = view.body.face_count();
+    let radius_of = |f: usize| match view.surface[f] {
+        Some(kernel::FaceSurface::Cylinder { radius, .. }) => Some(radius),
+        _ => None,
+    };
+    let mut seen = vec![false; n];
+    let mut out = Vec::new();
+    for start in 0..n {
+        let Some(r) = radius_of(start) else { continue };
+        if seen[start] || 2.0 * r > diameter * (1.0 + 1e-12) {
+            continue;
+        }
+        // the ring: cylinder faces of the same radius on the same axis, joined by adjacency
+        let mut ring = vec![start];
+        seen[start] = true;
+        let mut k = 0;
+        while k < ring.len() {
+            for g in kernel::face_neighbours(view.body, ring[k]) {
+                if seen[g] || radius_of(g).is_none_or(|rg| (rg - r).abs() > view.eps()) {
+                    continue;
+                }
+                if matches!(kernel::common_axis(&[(view.body, start), (view.body, g)]), Ok(kernel::CommonAxis::About { .. })) {
+                    seen[g] = true;
+                    ring.push(g);
+                }
+            }
+            k += 1;
+        }
+        let Some(kernel::FaceSurface::Cylinder { origin, axis, .. }) = view.surface[start] else { continue };
+        let (o, a) = (p3(origin), p3(axis.vec()));
+        let ring_set: BTreeSet<usize> = ring.iter().copied().collect();
+        // the circles at its ends, by their position along the axis: each end must close (2π)
+        let mut ends: Vec<(f64, f64, Vec<usize>)> = Vec::new(); // (t, angle, edges)
+        for &f in &ring {
+            for e in view.face_edges(f) {
+                let Some(c) = kernel::edge_circle(view.body, e) else { continue };
+                if (c.radius - r).abs() > view.eps() || dot(p3(c.axis.vec()), a).abs() < 1.0 - 1e-9 {
+                    continue;
+                }
+                let t = dot(sub(p3(c.center), o), a);
+                match ends.iter_mut().find(|(s, _, _)| (s - t).abs() <= view.eps()) {
+                    Some(end) => {
+                        if !end.2.contains(&e) {
+                            end.1 += c.angle;
+                            end.2.push(e);
+                        }
+                    }
+                    None => ends.push((t, c.angle, vec![e])),
+                }
+            }
+        }
+        ends.sort_by(|x, y| x.0.total_cmp(&y.0));
+        if ends.len() != 2 || ends.iter().any(|(_, angle, _)| (angle - std::f64::consts::TAU).abs() > 1e-6) {
+            continue;
+        }
+        // a bottom: a plane across the axis or a cone on it, every neighbour of which is in the ring
+        let mut bottom = Vec::new();
+        let mut closed = [false; 2];
+        for (side, (_, _, edges)) in ends.iter().enumerate() {
+            let across: BTreeSet<usize> = edges
+                .iter()
+                .flat_map(|&e| view.edges[e].0.iter().map(|&f| f as usize))
+                .filter(|f| !ring_set.contains(f))
+                .collect();
+            let floors: Vec<usize> = across
+                .iter()
+                .copied()
+                .filter(|&f| {
+                    let shaped = match view.surface[f] {
+                        Some(kernel::FaceSurface::Plane { normal, .. }) => dot(p3(normal.vec()), a).abs() >= 1.0 - 1e-9,
+                        Some(kernel::FaceSurface::Cone { .. }) => {
+                            matches!(kernel::common_axis(&[(view.body, start), (view.body, f)]), Ok(kernel::CommonAxis::About { .. }))
+                        }
+                        _ => false,
+                    };
+                    shaped && kernel::face_neighbours(view.body, f).iter().all(|g| ring_set.contains(g))
+                })
+                .collect();
+            if !floors.is_empty() && floors.len() == across.len() {
+                closed[side] = true;
+                bottom.extend(floors);
+            }
+        }
+        out.push(Ring { faces: ring, bottom, radius: r, origin: o, axis: a, ends: [ends[0].0, ends[1].0], closed });
+    }
+    out
+}
+
+// ---- fillets -------------------------------------------------------------------------------------
+
+/// Blend faces: cylinders and tori of radius (minor radius) at most `radius`, each tangent along its
+/// edges to exactly two faces that are not blends themselves, and turning less than half a circle
+/// between them (a slot's half-round end, between two parallel walls, is not a fillet); with the
+/// sphere and torus corners that join them. Faces joined across tangent edges are one group.
+fn fillets(view: &View, radius: f64, taken: &[bool]) -> Vec<Group> {
+    let n = view.body.face_count();
+    let small = |f: usize| !taken[f] && view.blend_radius(f).is_some_and(|r| r <= radius * (1.0 + 1e-12));
+    let tangent_to = |f: usize, g: usize| {
+        let shared = view.shared(f, g);
+        !shared.is_empty() && shared.iter().all(|&e| view.tangent[e])
+    };
+    let mut blend = vec![false; n];
+    for f in 0..n {
+        if !small(f) || matches!(view.surface[f], Some(kernel::FaceSurface::Sphere { .. })) {
+            continue;
+        }
+        let supports: Vec<usize> =
+            kernel::face_neighbours(view.body, f).into_iter().filter(|&g| tangent_to(f, g) && !small(g)).collect();
+        if supports.len() == 2 && turns_less_than_half(view, f, &supports) {
+            blend[f] = true;
+        }
+    }
+    // spheres and small tori tangent to a blend on every edge they share with blends: corners
+    for f in 0..n {
+        if blend[f] || !small(f) {
+            continue;
+        }
+        let nb = kernel::face_neighbours(view.body, f);
+        let blends: Vec<usize> = nb.iter().copied().filter(|&g| blend[g]).collect();
+        if !blends.is_empty() && blends.iter().all(|&g| tangent_to(f, g)) {
+            blend[f] = true;
+        }
+    }
+    let mut seen = vec![false; n];
+    let mut out = Vec::new();
+    for start in 0..n {
+        if !blend[start] || seen[start] {
+            continue;
+        }
+        let mut members = vec![start];
+        seen[start] = true;
+        let mut k = 0;
+        while k < members.len() {
+            for g in kernel::face_neighbours(view.body, members[k]) {
+                if blend[g] && !seen[g] && tangent_to(members[k], g) {
+                    seen[g] = true;
+                    members.push(g);
+                }
+            }
+            k += 1;
+        }
+        members.sort_unstable();
+        let size = members.iter().filter_map(|&f| view.blend_radius(f)).fold(0.0, f64::max);
+        out.push(Group { kind: Kind::Fillet, size, faces: members });
+    }
+    out
+}
+
+/// Whether blend face `f` turns through less than half a circle between its two supports: the angle
+/// about its axis between the points of the edges it shares with each.
+fn turns_less_than_half(view: &View, f: usize, supports: &[usize]) -> bool {
+    let (centre, axis): (P3, P3) = match view.surface[f] {
+        Some(kernel::FaceSurface::Cylinder { origin, axis, .. }) => (p3(origin), p3(axis.vec())),
+        // a torus turns about its tube's centre circle: measured at the edges' nearest ring points below
+        Some(kernel::FaceSurface::Torus { center, axis, .. }) => (p3(center), p3(axis.vec())),
+        _ => return false,
+    };
+    let radial = |p: P3, c: P3| {
+        let d = sub(p, c);
+        unit(sub(d, [axis[0] * dot(d, axis), axis[1] * dot(d, axis), axis[2] * dot(d, axis)]))
+    };
+    let mid = |g: usize| -> Option<P3> {
+        let e = *view.shared(f, g).first()?;
+        let pts = &view.edges[e].1;
+        pts.get(pts.len() / 2).copied()
+    };
+    let (Some(p), Some(q)) = (mid(supports[0]), mid(supports[1])) else { return false };
+    let (dp, dq) = match view.surface[f] {
+        Some(kernel::FaceSurface::Torus { major, .. }) => {
+            // the tube centre nearest each point, then the direction from it to the point
+            let ring = |x: P3| radial(x, centre).map(|u| along(centre, u, major));
+            let (Some(cp), Some(cq)) = (ring(p), ring(q)) else { return false };
+            (unit(sub(p, cp)), unit(sub(q, cq)))
+        }
+        _ => (radial(p, centre), radial(q, centre)),
+    };
+    let (Some(dp), Some(dq)) = (dp, dq) else { return false };
+    dot(dp, dq) > -1.0 + 1e-6
+}
+
+// ---- chamfers ------------------------------------------------------------------------------------
+
+/// A planar face between two planar neighbours that are not parallel, whose two longest edges are
+/// straight, each the only edge it shares with one of them, and not tangent, its outward normal leaning
+/// toward both of theirs; its width (the largest distance between the two long edges) at most `width`
+/// and less than their lengths.
+fn chamfers(view: &View, width: f64, taken: &[bool]) -> Vec<Group> {
+    let n = view.body.face_count();
+    let mut out = Vec::new();
+    for f in 0..n {
+        if taken[f] || !matches!(view.surface[f], Some(kernel::FaceSurface::Plane { .. })) {
+            continue;
+        }
+        let mut edges = view.face_edges(f);
+        if edges.len() < 3 {
+            continue;
+        }
+        edges.sort_by(|&x, &y| view.length(y).total_cmp(&view.length(x)).then(x.cmp(&y)));
+        let (e1, e2) = (edges[0], edges[1]);
+        let other = |e: usize| view.edges[e].0.iter().map(|&g| g as usize).find(|&g| g != f);
+        let (Some(a), Some(b)) = (other(e1), other(e2)) else { continue };
+        if a == b || view.tangent[e1] || view.tangent[e2] || view.shared(f, a).len() != 1 || view.shared(f, b).len() != 1 {
+            continue;
+        }
+        let (Some(la), Some(lb)) = (straight(&view.edges[e1].1), straight(&view.edges[e2].1)) else { continue };
+        // both neighbours planes that meet (a narrow step's floor and top are parallel, a flat on a
+        // shaft lies between two strips of one cylinder: neither is a chamfer), the face turned
+        // part of the way from each to the other (its outward normal leans toward both of theirs)
+        let plane = |g: usize| matches!(view.surface[g], Some(kernel::FaceSurface::Plane { .. }));
+        if !plane(a) || !plane(b) {
+            continue;
+        }
+        let (Some(na), Some(nb), Some(nf)) = (view.outward(a), view.outward(b), view.outward(f)) else { continue };
+        if dot(na, nb).abs() >= 1.0 - 1e-9 || dot(nf, na) <= 1e-9 || dot(nf, nb) <= 1e-9 {
+            continue;
+        }
+        let w = width_between(la, lb);
+        if w <= width * (1.0 + 1e-12) && w < view.length(e1).min(view.length(e2)) {
+            out.push(Group { kind: Kind::Chamfer, size: w, faces: vec![f] });
+        }
+    }
+    out
+}
+
+/// A straight polyline's ends, or `None` when a point is off the line through them.
+fn straight(points: &[P3]) -> Option<(P3, P3)> {
+    let (&p, &q) = (points.first()?, points.last()?);
+    let d = unit(sub(q, p))?;
+    let len = norm(sub(q, p));
+    points
+        .iter()
+        .all(|&x| {
+            let v = sub(x, p);
+            norm(sub(v, [d[0] * dot(v, d), d[1] * dot(v, d), d[2] * dot(v, d)])) <= 1e-7 * len.max(1.0)
+        })
+        .then_some((p, q))
+}
+
+fn distance_to_line(x: P3, (p, q): (P3, P3)) -> f64 {
+    let Some(d) = unit(sub(q, p)) else { return norm(sub(x, p)) };
+    let v = sub(x, p);
+    norm(sub(v, [d[0] * dot(v, d), d[1] * dot(v, d), d[2] * dot(v, d)]))
+}
+
+fn width_between(a: (P3, P3), b: (P3, P3)) -> f64 {
+    [distance_to_line(a.0, b), distance_to_line(a.1, b), distance_to_line(b.0, a), distance_to_line(b.1, a)]
+        .into_iter()
+        .fold(0.0, f64::max)
+}
+
+// ---- removal ---------------------------------------------------------------------------------------
+
+fn refuse(reason: &str, message: impl Into<String>, params: Value) -> Error {
+    let mut params = params;
+    params["reason"] = json!(reason);
+    Error::coded("CAD_DEFEATURE", message).with_params(params)
+}
+
+/// Remove the groups of `target` that `keep` does not hold: all in one kernel face deletion, or, where
+/// the kernel refuses that, one deletion per group in order, each group's faces carried to the body as
+/// it is by the kernel's history. `name` writes a face
+/// of `target` (a reference or tag) for the reply. The reply's `groups` lists every group found,
+/// `removed` the indices of those removed. Refusals: `too_many`, `kernel`, `disconnected`, `invalid`,
+/// and `CAD_WORKER` when the kernel's history does not carry a group's faces one to one.
+pub fn remove(target: &Solid, groups: &[Group], keep: &dyn Fn(usize) -> bool, name: &dyn Fn(usize) -> Value) -> Result<(Solid, Value), Error> {
+    let kept: Vec<bool> = groups.iter().map(|g| g.faces.iter().any(|&f| keep(f))).collect();
+    let count: usize = groups.iter().zip(&kept).filter(|(_, k)| !**k).map(|(g, _)| g.faces.len()).sum();
+    if count > MAX_FACES {
+        return Err(refuse(
+            "too_many",
+            format!("The defeature would remove {count} faces, more than the {MAX_FACES} one defeature removes."),
+            json!({"count": count, "limit": MAX_FACES}),
+        ));
+    }
+    let listed: Vec<Value> = groups
+        .iter()
+        .zip(&kept)
+        .enumerate()
+        .map(|(i, (g, k))| {
+            json!({"group": i, "kind": g.kind.name(), "size_mm": g.size, "faces": g.faces.iter().map(|&f| name(f)).collect::<Vec<_>>(),
+                   "kept": k})
+        })
+        .collect();
+    let params = json!({"tangent_deg": TANGENT_DEG, "axis_point": AXIS_POINT});
+    let todo: Vec<usize> = kept.iter().enumerate().filter(|(_, k)| !**k).map(|(i, _)| i).collect();
+    if todo.is_empty() {
+        return Ok((target.clone(), json!({"groups": listed, "removed": [], "params": params})));
+    }
+    // All groups in one face deletion first: on a plate of 100 holes it takes 3 ms where one
+    // deletion per group takes 29 s, each costing in proportion to the body. Only when the kernel
+    // refuses it, or its result is in pieces or not valid, are the groups removed one by one, which
+    // names the group the kernel cannot remove.
+    let all: Vec<usize> = todo.iter().flat_map(|&i| groups[i].faces.iter().copied()).collect();
+    if let Ok(made) = kernel::delete_faces(&target.body, &all)
+        && made.material_region_count() == 1
+        && made.validity().is_empty()
+    {
+        let solid = faces::modified(target, made, &|_| None)?;
+        return Ok((solid, json!({"groups": listed, "removed": todo, "params": params})));
+    }
+    // where each face of `target` is in the body as it is (None: removed)
+    let mut now: Vec<Option<usize>> = (0..target.body.face_count()).map(Some).collect();
+    let mut solid = target.clone();
+    let mut removed = Vec::new();
+    for (i, (g, k)) in groups.iter().zip(&kept).enumerate() {
+        if *k {
+            continue;
+        }
+        let faces: Vec<usize> = g
+            .faces
+            .iter()
+            .map(|&f| now[f])
+            .collect::<Option<Vec<usize>>>()
+            .ok_or_else(|| Error::coded("CAD_WORKER", "The CAD kernel's history does not carry a defeature group's faces.").with_params(json!({"reason": "history", "group": i})))?;
+        let made = kernel::delete_faces(&solid.body, &faces).map_err(|e| {
+            refuse("kernel", format!("The CAD kernel could not remove a {}: {e}", g.kind.name()),
+                   json!({"message": e.to_string(), "group": i, "faces": g.faces.iter().map(|&f| name(f)).collect::<Vec<_>>()}))
+        })?;
+        let pieces = made.material_region_count();
+        if pieces != 1 {
+            return Err(refuse("disconnected", "The defeature leaves the body in pieces.", json!({"pieces": pieces})));
+        }
+        let invalid = made.validity();
+        if !invalid.is_empty() {
+            return Err(refuse("invalid", format!("The defeatured body is not valid: {}", invalid.join("; ")), json!({"message": invalid.join("; ")})));
+        }
+        // the history over the body before this deletion: each new face's origin there
+        let history = made.history().ok_or_else(|| Error::coded("CAD_WORKER", "The CAD kernel gave no history for a defeature.").with_params(json!({"reason": "history"})))?;
+        let mut moved: HashMap<usize, Vec<usize>> = HashMap::new();
+        for (j, face) in history.faces.iter().enumerate() {
+            for origin in &face.origins {
+                if let kernel::history::FaceOrigin::Face { operand: 0, face: old } = *origin {
+                    moved.entry(old).or_default().push(j);
+                }
+            }
+        }
+        for slot in now.iter_mut() {
+            *slot = slot.and_then(|old| match moved.get(&old).map(Vec::as_slice) {
+                Some([one]) => Some(*one),
+                _ => None,
+            });
+        }
+        solid = faces::modified(&solid, made, &|_| None)?;
+        removed.push(i);
+    }
+    Ok((solid, json!({"groups": listed, "removed": removed, "params": params})))
 }
