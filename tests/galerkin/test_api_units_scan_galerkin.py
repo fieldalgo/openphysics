@@ -1510,6 +1510,21 @@ def _rans_spalart_allmaras():
         spalart_allmaras_source=0.0, characteristic_velocity=1.0)
 
 
+def _buoyant_flow():
+    import numpy as np
+    from galerkin.buoyant_flow import solve_buoyant_flow
+    from galerkin.mesh import Mesh, rectangle_mesh
+    m = rectangle_mesh(1.0, 1.0, 4, 4)
+    mesh = Mesh(m.nodes, m.triangles, m.boundary, m.boundary_edges, np.zeros(len(m.triangles), dtype=int), ["fluid"])
+    return solve_buoyant_flow, dict(mesh=mesh, fluid_regions="fluid", mass_density=1.0, dynamic_viscosity=1.0,
+                                    thermal_conductivity=1.0, volumetric_heat_capacity=1.0,
+                                    volumetric_expansion_coefficient=1e-3, reference_temperature=300.0,
+                                    gravitational_acceleration=(0.0, -9.81), prescribed_velocity={"bottom": (0.0, 0.0)},
+                                    traction={"top": (0.0, 0.0)}, prescribed_temperature={"left": 300.0},
+                                    inward_heat_flux={"right": 1.0}, convection={"top": (1.0, 290.0)},
+                                    heat_source_density=1.0, body_force_density=(0.0, 0.0))
+
+
 def _conjugate_heat():
     from galerkin.conjugate_heat import solve_conjugate_heat
     from galerkin.mesh import rectangle_mesh
@@ -2587,6 +2602,8 @@ STRING_CASES = {"galerkin.thermal:solve_steady_heat": _steady_heat,
 
                 # 2D conjugate heat (2026-12-15)
                 "galerkin.conjugate_heat:solve_conjugate_heat": _conjugate_heat,
+                # 2D buoyant flow (2026-12-22)
+                "galerkin.buoyant_flow:solve_buoyant_flow": _buoyant_flow,
                 "galerkin.porous_flow:solve_darcy": _darcy,
                 "galerkin.porous_flow:solve_transient_darcy": _transient_darcy,
                 "galerkin.poroelasticity:solve_poroelasticity": _poroelasticity,

@@ -231,6 +231,16 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "The registration overlooked that an opening switch restarts BDF2 with a backward-Euler step."
   - **Next action:** not documented
   - **Impact:** Circuits coupled to a 2D rotating machine: not established: "equal to the run in which that switch stays closed"
+### [buoyant_flow.md](../packages/galerkin/buoyant_flow.md)
+
+- **Item** ([Validation](../packages/galerkin/buoyant_flow.md#validation)): Check: B7; Case: beta = 0 with a body force, solid layer: against galerkin.navier_stokes on the fluid sub-mesh, then galerkin.conjugate_heat; Threshold: u, p, T within 1e-10 relative; Measured: u 1.6e-9, p 2.6e-9, T 1.0e-10: registered, not met (see below)
+  - **Cause:** "galerkin.navier_stokes stops at a normalized residual just under 1e-10, which leaves its own solution 1.6e-9 from converged"
+  - **Next action:** "Post hoc, against navier_stokes restarted once from its result, the agreement is u 9.8e-11, p 8.5e-11, T 9.4e-12."
+  - **Impact:** Buoyant flow in 2D: steady laminar natural convection (Boussinesq): not established: "u 1.6e-9, p 2.6e-9, T 1.0e-10"
+- **Item** ([Validation](../packages/galerkin/buoyant_flow.md#validation)): - **B7, registered, not met.** galerkin.navier_stokes stops at a normalized residual just under 1e-10, which leaves its own solution 1.6e-9 from converged: restarted from its own result it moves by that much. Post hoc, against navier_stokes restarted once from its result, the agreement is u 9.8e-11, p 8.5e-11, T 9.4e-12. The threshold of 1e-10 was tighter than the comparison's own solver.
+  - **Cause:** "galerkin.navier_stokes stops at a normalized residual just under 1e-10, which leaves its own solution 1.6e-9 from converged"
+  - **Next action:** "Post hoc, against navier_stokes restarted once from its result, the agreement is u 9.8e-11, p 8.5e-11, T 9.4e-12."
+  - **Impact:** Buoyant flow in 2D: steady laminar natural convection (Boussinesq): not established: "which leaves its own solution 1.6e-9 from converged"
 
 ### [cohesive_zone2d.md](../packages/galerkin/cohesive_zone2d.md)
 
