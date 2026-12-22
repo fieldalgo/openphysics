@@ -88,6 +88,33 @@ in both directions (ny = n/5) the slab converges at order 1.91, 1.94, 1.99 (2.0e
 alternating the diagonals does not help (1.5e-4 to 2.8e-5). The registered meshes, not the solve,
 limit N1, N2 and N4.
 
+**Causes of the N1, N2, N4 and N7 misses (study after the results).** Rules were fixed before the runs
+(`studies/thermal_nonlinear_conductivity_unmet_causes.py n` and `quad`). Both BLAS kernels give the same verdicts.
+
+- **N1 and N2: confirmed; the meshes limit them, not the solve.**
+  - Refined in every direction ((n, n/5), n = 10 … 80), the orders are 1.91, 1.94, 1.99 (N1) and 1.99,
+    2.00, 2.00 (N2).
+  - Refined across the slab only ((64, m), m = 2 … 16), the error falls to 0.132 and 0.238 of its value; the
+    rule asked for at most 0.25.
+  - An independent assembly of the same discretization, with its own Newton loop, agrees to at most
+    8.3e-15 ΔT.
+- **N4: not established, by one rule.** Refined in every direction, the shell converges at 1.99, 2.00 and
+  2.00, and one more correction from the returned temperature changes it by at most 7.8e-15 ΔT. Refined
+  across the shell only, its error falls to 0.2503 of its value, just above the rule's 0.25.
+- **N7: not established by the registered rule; every evaluated number fits an exact tangent, with the
+  constant set by the residual's units.**
+  - The iterate errors in units of ΔT are the same on every mesh: 5.77e-2, 7.94e-4 and 1.48e-7 for N1 at
+    n = 16 … 64.
+  - In those units the constant is 0.238 to 0.242 along the N1 ladder, 0.305 on N2 and 0.133 on N5 with
+    radiation. The residual's constant grows from 118 to 3636 along the same ladder.
+  - The last error ratio is at most 1.9e-4, against at least 0.1 for an inexact tangent.
+  - The Taylor test of the residual and its tangent gives slope 2.000 wherever the floor rule leaves three
+    ε: N1 at n ≤ 32, and N5 with radiation.
+  - At N1 n = 64 and N2 n = 64, only two ε stay above 100 times the rounding floor, so the slope there is not
+    evaluated.
+- Next action: gates on a varying k use meshes refined in every direction, as M1–M3 and T2 do. A
+  quadratic-convergence gate is stated in temperature units, e_(k+1) ≤ C e_k² with C fixed in 1/ΔT.
+
 ## Steady 3D
 
 `solve_steady_heat_3d(mesh, thermal_conductivity=ThermalConductivityModel(...) or a region table, ...)`
@@ -121,6 +148,14 @@ h in normalized residual units, faster than the factor 1/h the registered 1e4 al
 registration's text said its temperatures run from 300 to about 790 K, a slip in that text; the
 definition (ΔT the span of the fixed temperatures) is unchanged and the fixed temperatures span
 56.8 K (300 to 356.8 K), inside the model's range of 200 to 900 K. M1 and M2 at m = 8 (23,409 nodes) take about 10 s and M3 at n = 32 (35,937 nodes) 39 s.
+
+**Cause of the M7 miss (study after the results).** Confirmed, with rules fixed before the runs (`studies/thermal_nonlinear_conductivity_unmet_causes.py quad`),
+on both BLAS kernels.
+
+- The tangent is exact: the Taylor slope is 2.000 on M1 at m = 1, 2, 4 and 8.
+- The constant in temperature units is 0.239 to 0.242 at every m, while the normalized-residual constant
+  grows 80.2, 644, 3490 and 16084, by 8.0, 5.4 and 4.6 per halving of h.
+- Next action: a quadratic-convergence gate stated in temperature units, as for N7.
 
 ## Transient 2D
 
@@ -161,6 +196,16 @@ Gates registered 2026-12-07 before the results (`tests/galerkin/test_transient_h
 The tests run the passing gates at their thresholds; the failure is recorded here, not tested. Observed after
 the result (post hoc), not a gate: the first step's third correction is the shared loop's stopping rule at the rounding
 floor (the residual halved once more, 1.8e-16 to 9.0e-17, so the loop took one more correction).
+
+**Cause of the T4 miss (study after the results).** Confirmed, with rules fixed before the runs (`studies/thermal_nonlinear_conductivity_unmet_causes.py t4`),
+on both BLAS kernels.
+
+- Over 21 step sizes from 95 to 105 s, the first step takes 2 or 3 corrections: 3 at 8 sizes on one kernel
+  and at 7 on the other.
+- Replaying the stopping rule on each recorded residual sequence gives the count taken, in every step.
+- Every correction after the first changes T by at most 1.9e-16 of max|T|.
+- Every extra correction starts from a normalized residual of at most 3.1e-16.
+- Next action: correction-count gates allow the rule's floor corrections, as X4 and X6 do.
 
 ## Transient 3D
 
@@ -209,6 +254,25 @@ solver samples the source at each interval's midpoint, and on this solution that
 nearly cancel (the differences are about 50 times smaller than with the source at the interval's end), so the
 registered steps are pre-asymptotic: continued to 400/256 s the orders rise to 0.89 and 0.95, and with the
 source at the interval's end they are 1.02, 1.01, 1.00, 1.00.
+
+**Cause of the X3 miss (study after the results).** Rules and a predicted ratio were fixed before the runs
+(`studies/thermal_nonlinear_conductivity_unmet_causes.py x3`). Both BLAS kernels give the same numbers.
+
+- **The prediction.** For y′ = −λy + f, sampling f at the midpoint leaves a leading error forcing
+  −(Δt/2)λy′ in place of backward Euler's (Δt/2)y″. On this solution that is about λ·200 s ≈ 0.06 of it.
+- **The model.**
+  - Continued to Δt = 400/1024 s, the midpoint orders are 0.283, 0.740, 0.885, 0.946, 0.974 and 0.987.
+  - With the source at the interval's end, the orders are 1.016 down to 1.001.
+  - The fitted first-order coefficient with the midpoint source is 0.047 of the end-source one.
+- **Constant k** (a scalar, so the solve has no model) shows the same pre-asymptotic orders at the registered
+  steps, more strongly: 0.031 and 0.683, against the model's 0.283 and 0.740. Its coefficient ratio is
+  0.038.
+- **Verdict.** The rule asked the constant-k orders to agree with the model's within 0.15, so the cause is not
+  established by the registered rule. No number points to the conductivity model.
+- The 2D transient solve samples the source at the end of each step, which is why T3 met its order with the
+  same time function.
+- Next action: a time-order gate with the midpoint source takes steps in the asymptotic range (here from
+  Δt = 400/64 s), or samples the test source at the interval's end, as X2 does.
 
 ## Limits
 

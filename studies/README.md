@@ -33,3 +33,5 @@ the tests in `tests/` and the checks in `tools/` are.
 Run a study from the repository root in the pinned environment of the
 [development guide](../docs/development.md), for example
 `python studies/cavity3d_convergence_diagnosis.py`.
+| `radiation3d_unmet_causes.py` | Causes of the radiated-field misses B1, P2 and M1p–M3p: `r0` the pinned values, `b1` g against h and L, `p2` the source mesh, the layer strength and 0.05 m cells (one process per box, 12 GB and 30 min limits), `m` the sphere's layer thickness and mesh ([radiated fields](../docs/packages/galerkin/radiation3d.md#causes-of-the-b1-miss-study-after-the-results)) |
+| `thermal_nonlinear_conductivity_unmet_causes.py` | Causes of the k(T) heat misses N1, N2, N4, N7, M7, T4 and X3: `r0`, `n` the meshes and an independent assembly, `quad` the Taylor test and quadratic constants in temperature units, `t4` the stopping rule over 21 step sizes, `x3` midpoint and end source with the model and constant k ([temperature-dependent conductivity](../docs/packages/galerkin/thermal_nonlinear_conductivity.md#validation)) |

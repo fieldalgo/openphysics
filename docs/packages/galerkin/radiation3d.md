@@ -191,6 +191,25 @@ Reported:
 - **Cost:** at n = 18 (43 794 edges), the factorization took 23 s and the process peaked
   at 1.8 GB. One far-field pattern with its power grid took 25–50 s.
 
+### Causes of the B1 miss (study after the results)
+
+A study after the results tested the stated cause with rules fixed before the runs
+(`studies/radiation3d_unmet_causes.py b1`). Both BLAS kernels give the same numbers. The cause is confirmed:
+g is the reflection of the first-order condition, whose phase at the source turns with the round trip kL.
+
+- g does not fall with h, so it belongs to the first-order condition, not to the mesh. g at the finest mesh
+  is 0.887 of its value at 0.1 m for L = 0.6 m (n = 6, 12, 18) and 1.348 of it for L = 0.8 m (n = 8, 16, 24).
+  The rule asked for at least 0.5; at most 0.35 would have pointed to the mesh.
+- At 0.1 m cells, the signed (P_in − P_rad)/P_rad for L = 0.6, 0.8, …, 2.0 m is +3.07e-2, −7.41e-2,
+  −4.18e-3, +5.39e-2, +4.35e-2, +2.42e-2, +2.43e-2 and +2.91e-2.
+  - An oscillation with the phase kL fixed, c0 + (a cos kL + b sin kL)/L², fits these values with
+    R² = 0.941. Its residuals are +4.1e-3, −1.0e-2, +3.0e-3, −6.8e-4, −1.5e-2, −4.3e-3, +1.4e-2 and +9.3e-3.
+    With 1/L in place of 1/L², R² is 0.762.
+  - A monotone c0 + c1/L gives R² = 0.130.
+  - The rule asked for at least 0.9 for the oscillation and at most 0.5 for the monotone fit.
+- Next action: a boundary-distance criterion for the first-order condition samples L over at least one
+  wavelength and bounds the envelope; the reflection itself is measured with the layer (P1).
+
 ### Case M: a perfectly conducting sphere
 
 The gates M1–M3 were registered with the rest. The S-boundary refusal was moved to S
@@ -283,3 +302,34 @@ Reported:
 - **Cost:** with SuperLU's symmetric mode, 2 s for the 1.2 m box at 0.1 m cells (partial pivoting:
   19 s and 3.7 times the fill), with partial pivoting as the fallback on a zero pivot or a failed check, as in
   [Driven 3D time-harmonic electric field](maxwell3d.md); P1–P5 at 0.1 m cells about 90 s; P3 201 s; case M 26 s.
+
+**Causes of the P2 and M1p–M3p misses (study after the results).** Rules were fixed before the runs
+(`studies/radiation3d_unmet_causes.py p2` and `m`). Both BLAS kernels give the same numbers.
+
+- **P2: not established.** The source's own discretization is ruled out as the cause of the spread.
+  - The tetrahedra with centroid max-norm below 0.35 m are the same 1 764 in the three boxes, so the source's
+    discretization cannot differ between them. The sentence above about the source's discretization error
+    holds for the P_in error, not for the spread.
+  - The two remaining readings were not separated. As the layer's target falls from 1e-2 to 1e-6, the spread
+    goes 2.81e-2, 1.82e-2 and 2.17e-2. Its ratio, 0.772, lies between the rule's 0.5 (the continuous layer
+    reflects) and 0.8 (a discretization effect).
+  - At 0.05 m cells, the L = 1.0 m box needed more than the 12 GB set beforehand and was stopped. The
+    L = 0.6 and 0.8 m boxes give P_in = 15.3579 and 15.2932 W (peaks 5.4 and 11.5 GB), 4.2e-3 apart; at
+    0.1 m cells the same pair is 2.2e-2 apart.
+  - Next action: the spread at 0.05 m cells over L = 0.6, 0.8 and 1.0 m, which needs more than 12 GB with
+    the direct solve.
+- **M1p–M3p: not established; both the layer and the sphere mesh contribute.**
+  - Thickening the layer from 0.3 to 0.7 m at the same cells lowers e to 0.586 (h = 0.45 m) and 0.682
+    (h = 0.6 m) of its value. For d = 0.3, 0.5 and 0.7 m, e is 7.72e-2, 5.10e-2 and 4.53e-2 at h = 0.45 m,
+    and 6.75e-2, 4.83e-2 and 4.60e-2 at h = 0.6 m.
+  - The far fields of the two boxes then agree to 2.8e-3 (1.0e-2 at d = 0.5 m, 6.0e-2 at d = 0.3 m), so the
+    thicker layer removes the dependence on the box.
+  - Refining the sphere region at d = 0.3 m lowers e to 0.838 of its value: 7.72e-2, 6.92e-2 and 6.47e-2 for
+    sizes a/5, a/6 and a/7 near the sphere, with 0.1 m far from it.
+  - That ratio lies between the rule's bounds: 0.85–1.15 would have meant the layer alone, and at most 0.8
+    the mesh alone.
+  - At d = 0.7 m, e (4.5e-2 and 4.6e-2) and the σ_sca errors (6.4e-2 and 6.3e-2) remain above the gates.
+    The gates copy the best first-order point (3.46e-2 at R_out = 0.9 m), which lies on an oscillating
+    sequence.
+  - Next action: a layer of 0.7 m with a finer sphere mesh, judged against a gate set from the sphere mesh's
+    own convergence, not from one first-order point.
