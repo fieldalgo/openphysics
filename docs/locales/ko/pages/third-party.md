@@ -473,7 +473,7 @@ NGSolve 항목은 stored 방식이며 아직 값 기록은 없습니다. basix(`
 | `plasmapy` | stored | 별도 생성 환경; 값 기록 하나(`tests/galerkin/reference_values/plasmapy/particle_boris.json`); 옆의 추적되는 생성기만 import함 |
 | `optiland` | stored | 별도 생성 환경; 값 기록 하나(`tests/galerkin/reference_values/optiland/ball_lens.json`); 옆의 추적되는 생성기만 import함 |
 | `netCDF4` | stored | vtk·meshio와 같은 별도 생성 환경; 값 기록 하나(`tests/simcase/reference_values/vtk/exodus_foreign_files.json`); 추적되는 importer 없음 |
-| `getdp` | stored | 이 저장소 밖에서 실행한 별도 프로그램(GPL); 값 기록 하나(`tests/galerkin/reference_values/getdp/circuit_half_solenoid.json`); 추적되는 importer 없음 |
+| `getdp` | stored | 이 저장소 밖에서 실행한 별도 프로그램(GPL); 값 기록 둘(`tests/galerkin/reference_values/getdp/`의 `circuit_half_solenoid.json`과 `circuit_wire_3d.json`); 추적되는 importer 없음 |
 | `ngspice` | stored | 이 저장소 밖에서 실행한 별도 프로그램; 값 기록 하나(`tests/galerkin/reference_values/ngspice/circuit_transformer.json`); 추적되는 importer 없음 |
 
 정적 구역 검사는 git 추적 Python 소스를 읽으며 실행하거나 import하지 않습니다.
