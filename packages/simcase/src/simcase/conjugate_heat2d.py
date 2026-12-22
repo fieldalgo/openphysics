@@ -1,0 +1,822 @@
+# Copyright 2026 Yongha Kim (FieldAlgo)
+# SPDX-License-Identifier: Apache-2.0
+
+"""``thermal.conjugate2d``: steady heat in solids cooled by a fluid whose flow the same document solves.
+
+A format 0.3 document with one version 1 component of dimension ``2d`` (per metre of depth), meshed by
+``mesh.element_size`` on the region route of ``thermal.steady2d``. One physics entry holds two solves, coupled
+one way: first the flow, on the fluid regions only, with galerkin's ``solve_navier_stokes`` (or ``solve_stokes``)
+on Taylor–Hood triangles; then the heat, ``rho_c u . grad T - div(k grad T) = Q``, on every region with
+``galerkin.conjugate_heat.solve_conjugate_heat``. The flow does not depend on the temperature (constant properties,
+no buoyancy).
+
+A material that gives ``dynamic_viscosity`` is a fluid; it also needs ``thermal_conductivity``,
+``volumetric_heat_capacity`` (rho c_p) and, for Navier–Stokes, ``mass_density``. Every other material is a solid
+and needs ``thermal_conductivity``. The fluid–solid border is a no-slip wall the kind adds by itself, named
+``interface`` (as ``galerkin.conjugate_heat.region_submesh`` names it); a document cannot use that name.
+
+The entry's ``flow`` block takes the keys and meanings of ``flow.stokes2d`` / ``flow.navier_stokes2d``
+(``prescribed_velocity``, ``traction``, ``body_force_density``; the first name written wins at a shared point) and
+``model``, the flow type that solves it. The heat keys are those of a ``thermal.steady2d`` region document
+(``prescribed_temperature``, ``inward_heat_flux``, ``convection``, ``heat_source_density``), with the engine's
+``element_order`` and ``stabilization``. Radiation, natural convection, temperature tables, buoyancy, turbulence,
+studies other than single and axisymmetric components are refused by name. See
+docs/packages/simcase/conjugate_heat.md.
+"""
+
+from __future__ import annotations
+
+import time
+from dataclasses import dataclass, field
+from pathlib import Path
+
+import numpy as np
+
+from . import em_axisymmetric as common
+from . import flow2d
+from . import results_common
+from .diagnostics import DocumentError
+from .registry import PhysicsKind, register
+from .schema import Document
+
+TYPE = "thermal.conjugate2d"
+RESULT_FORMAT = "thermal.conjugate2d-result-v1"
+FIELD_LAYOUT = "conjugate2d-p1-or-p2-temperature-taylor-hood-flow-v1"
+FLOW_MODELS = ("flow.navier_stokes2d", "flow.stokes2d")
+INTERFACE = "interface"
+HEAT_KEYS = ("prescribed_temperature", "inward_heat_flux", "convection", "heat_source_density")
+ENTRY_KEYS = frozenset({"type", "flow", "element_order", "stabilization", *HEAT_KEYS})
+FLOW_KEYS = frozenset({"model", "prescribed_velocity", "traction", "body_force_density"})
+#: the engine's own Limits (docs/packages/galerkin/conjugate_heat.md): above a cell Peclet number of 1
+PECLET_LIMIT = 1.0
+#: inflow below this share of the largest boundary throughput is round-off on a wall (amendment A1)
+BACKFLOW_FLOOR = 1e-9
+_EDGE_POINTS, _EDGE_WEIGHTS = np.polynomial.legendre.leggauss(5)
+_EDGE_POINTS, _EDGE_WEIGHTS = (_EDGE_POINTS + 1) / 2, _EDGE_WEIGHTS / 2
+
+LIMITS = ("constant properties, laminar flow, no buoyancy, steady, planar 2d (thermal.conjugate2d solves the flow "
+          "first and then the heat, one way)")
+REFUSED = {
+    "radiation": "surface radiation is not in this kind (thermal.steady2d takes it without a flow)",
+    "natural_convection": "natural convection is not in this kind: the flow is solved, not modelled by a coefficient",
+    "enclosure_radiation": "radiation exchange is not in this kind (thermal.steady2d takes it without a flow)",
+    "buoyancy": "buoyancy (Boussinesq) is not modelled: the flow does not depend on the temperature",
+    "turbulence": "the flow is laminar: no turbulence model is solved here",
+    "initial_temperature": "the kind is steady: there is no initial temperature",
+    "thermal_conductivity": "a region document takes thermal_conductivity from materials.<m>",
+    "volumetric_heat_capacity": "a region document takes volumetric_heat_capacity from materials.<m>",
+}
+
+
+# ----------------------------------------------------------------------------- slots
+
+def conjugate_slots(type_name=TYPE, dimension_quantities=("velocity", "traction", "body_force_density")):
+    """The physics slots of the conjugate heat entry (``simcase.slots``), data only."""
+    p = "physics.*{" + type_name + "}"
+
+    def q(key, quantity, forms=("QS", "AV"), **extra):
+        return {"pattern": f"{p}.{key}", "kind": "quantity", "quantity": quantity, "forms": list(forms), **extra}
+
+    def obj(key, **extra):
+        return {"pattern": f"{p}.{key}", "kind": "structural", "forms": ["OBJECT"], **extra}
+
+    velocity, traction, body = dimension_quantities
+    models = list(FLOW_MODELS) if type_name == TYPE else ["flow.navier_stokes3d", "flow.stokes3d"]
+    out = [{"pattern": f"{p}.type", "kind": "enum", "values": [type_name], "required": True},
+           obj("flow", required=True),
+           {"pattern": f"{p}.flow.model", "kind": "enum", "values": models, "default": models[0],
+            "default_reason": "the flow has inertia unless the document asks for creeping flow"},
+           obj("flow.prescribed_velocity", required=True),
+           q("flow.prescribed_velocity.*", velocity, ("SL", "TA")),
+           obj("flow.traction"), q("flow.traction.*", traction, ("SL", "TA")),
+           q("flow.body_force_density", body, ("SL", "TA"), default=None,
+             default_reason="absent: no body force (no value is assumed)"),
+           q("heat_source_density", "heat_source_density", ("QS", "AV", "OBJECT"), default=None,
+             default_reason="absent: no heat source (no value is assumed)"),
+           q("heat_source_density.*", "heat_source_density"),
+           obj("prescribed_temperature"), q("prescribed_temperature.*", "prescribed_temperature"),
+           obj("inward_heat_flux"), q("inward_heat_flux.*", "inward_heat_flux"),
+           obj("convection"), obj("convection.*"),
+           q("convection.*.heat_transfer_coefficient", "heat_transfer_coefficient", required=True),
+           q("convection.*.ambient_temperature", "ambient_temperature", required=True),
+           {"pattern": f"{p}.element_order", "kind": "enum", "values": [1, 2], "default": 2,
+            "default_reason": "quadratic temperature: the engine's P1 SUPG loses an order where the temperature "
+                              "has curvature"},
+           {"pattern": f"{p}.stabilization", "kind": "enum", "values": ["supg", "none"], "default": "supg",
+            "default_reason": "the engine's default: streamline upwind Petrov–Galerkin, zero where u = 0"}]
+    out += [{"pattern": f"{p}.{key}", "kind": "refused", "code": "E-CONTRACT",
+             "message": f"{key}: {why}; {LIMITS.replace('2d', '2d' if type_name == TYPE else '3d')}"}
+            for key, why in REFUSED.items()]
+    out.append({"pattern": "materials.*", "kind": "override", "library": "none",
+                "reads": {type_name: ["thermal_conductivity", "volumetric_heat_capacity", "dynamic_viscosity",
+                                      "mass_density"]}})
+    return tuple(out + common.common_slots(type_name, True))
+
+
+def _refuse_03(tree):
+    """A thermal.conjugate2d document has a version 1 block with one ``2d`` component."""
+    g = tree.get("geometry") if isinstance(tree, dict) else None
+    comps = g.get("components") if isinstance(g, dict) else None
+    if not isinstance(comps, dict) or len(comps) != 1:
+        return "geometry", f"{TYPE} takes a version 1 geometry block with exactly one component, of dimension 2d"
+    (cname, comp), = comps.items()
+    if not isinstance(comp, dict) or comp.get("dimension") != "2d":
+        return (f"geometry.components.{cname}.dimension",
+                f"{TYPE} takes a 2d component: the engine is planar (an axisymmetric component is refused)")
+    return None
+
+
+# ----------------------------------------------------------------------------- reading
+
+def fluid_materials(doc) -> set:
+    """The materials that give ``dynamic_viscosity``: the fluids."""
+    return {m for m, rec in (doc.si.get("materials") or {}).items()
+            if isinstance(rec, dict) and "dynamic_viscosity" in rec}
+
+
+def _constant(doc, material, key, label):
+    value = (doc.si.get("materials") or {}).get(material, {}).get(key)
+    if value is not None and not isinstance(value, (int, float)):
+        common.refuse(f"materials.{material}.{key}: {label} takes one constant value (a temperature table or a model "
+                      f"is not in this kind: {LIMITS})", f"materials.{material}.{key}", "E-CONTRACT")
+
+
+def validate(doc) -> None:
+    from .thermal_regions import (boundary_names, default_boundaries_03, exterior_sides, handoff_03,
+                                  mesh_controls_03, region_geometry_03, region_materials_table_03,
+                                  region_mesh_settings_03, region_source_03, sides_03)
+    if doc.si is None:
+        common.refuse(f'{TYPE} reads format 0.3 documents only ("openphysics": "0.3")', "openphysics", "E-FORMAT")
+    name, p, path = common.entry(doc)
+    if not doc.is_version_1:
+        common.refuse(f"{TYPE} takes a version 1 geometry block with one 2d component", "geometry")
+    region_mesh_settings_03(doc, f"a {TYPE} document")
+    h = handoff_03(doc)
+    names = region_geometry_03(doc, h)
+    mesh_controls_03(doc, h)
+    used = region_materials_table_03(doc, h, ("thermal_conductivity",), TYPE)
+    fluids = [m for m in used if m in fluid_materials(doc)]
+    if not fluids:
+        common.refuse(f"materials: {TYPE} needs a fluid region (a material with dynamic_viscosity)", "materials",
+                      "E-PROPERTY-MISSING")
+    flow = p["flow"]
+    model = flow.get("model", FLOW_MODELS[0])
+    fluid_keys = ("volumetric_heat_capacity", "mass_density") if model == FLOW_MODELS[0] else ("volumetric_heat_capacity",)
+    for m in used:
+        _constant(doc, m, "thermal_conductivity", TYPE)
+        if m in fluids:
+            for key in fluid_keys:
+                if key not in doc.si["materials"][m]:
+                    common.refuse(f"materials.{m}.{key}: the fluid {m!r} (it gives dynamic_viscosity) needs {key} "
+                                  f"for {TYPE} with flow model {model}", f"materials.{m}.{key}", "E-PROPERTY-MISSING")
+                _constant(doc, m, key, TYPE)
+            if "linear_expansion_coefficient" in doc.si["materials"][m]:
+                common.refuse(f"materials.{m}.linear_expansion_coefficient: buoyancy (Boussinesq) is not modelled; "
+                              f"{LIMITS}", f"materials.{m}.linear_expansion_coefficient", "E-CONTRACT")
+    region_source_03(p, names, path)
+    allowed, _axis = common.boundary_choices(h)
+    interior = common.interior_selections(h)
+    if INTERFACE in allowed:
+        common.refuse(f"geometry: a boundary named {INTERFACE!r} is the fluid–solid wall {TYPE} adds; rename it",
+                      "geometry", "E-CONTRACT")
+    fpath = f"{path}.flow"
+    owner = {}
+    for key in flow2d.BOUNDARY_KEYS:
+        for bname, value in (flow.get(key) or {}).items():
+            at = f"{fpath}.{key}.{bname}"
+            common.check_boundary_name(bname, at, allowed, None, what=key, interior=interior)
+            if bname in owner:
+                common.refuse(f"{at}: {bname!r} is also in {owner[bname]}; give each boundary one condition", at)
+            owner[bname] = key
+            flow2d._vector(value, at, key)
+    if flow.get("body_force_density") is not None:
+        flow2d._vector(flow["body_force_density"], f"{fpath}.body_force_density", "body_force_density")
+    if not flow.get("prescribed_velocity"):
+        common.refuse(f"{fpath}.prescribed_velocity: name at least one boundary with a prescribed velocity (a wall is "
+                      "[0, 0] m/s)", f"{fpath}.prescribed_velocity", "E-KEY-MISSING")
+    sides = exterior_sides(h)[1]
+    sides_03(p, name, sides, boundary_names(h))
+    default_boundaries_03(doc, name, p, sides)
+    _refuse_inlet_without_temperature(p, path)
+    if doc.si["study"] != {"type": "single"}:
+        common.refuse(f"study: {TYPE} supports only {{\"type\": \"single\"}} (it is steady)", "study.type")
+    if doc.si["results"].get("plots"):
+        common.refuse(f"results.plots: {TYPE} is headless; set results.plots to false", "results.plots")
+
+
+#: the outward normal of each domain side
+SIDE_NORMALS = {"left": (-1.0, 0.0), "right": (1.0, 0.0), "bottom": (0.0, -1.0), "top": (0.0, 1.0)}
+
+
+def _refuse_inlet_without_temperature(p, path, normals=SIDE_NORMALS):
+    """Amendment A1: a domain side whose prescribed velocity points into the domain declares an inlet; the
+    temperature of the entering fluid must be given there."""
+    prescribed = p.get("prescribed_temperature") or {}
+    for bname, value in (p["flow"].get("prescribed_velocity") or {}).items():
+        normal = normals.get(bname)
+        if normal is None:
+            continue
+        inward = -sum(float(v) * n for v, n in zip(value, normal))
+        if inward > 0 and bname not in prescribed:
+            at = f"{path}.prescribed_temperature"
+            common.refuse(f"{at}: fluid enters through {bname!r} (its prescribed velocity points into the domain) and "
+                          f"{bname!r} has no prescribed_temperature, so the temperature of the entering fluid is not "
+                          "defined; give it one", at, "E-CONTRACT")
+
+
+# ----------------------------------------------------------------------------- meshing and solving
+
+def split_fluid_corners(mesh, fluid_regions, prescribed_tags):
+    """``(mesh, count)``: the parent mesh with each fluid triangle whose three vertices all carry a prescribed
+    velocity (a node of a ``prescribed_tags`` edge or of the fluid–solid interface) split at its centroid, as
+    ``flow2d.split_corner_triangles`` splits it on the flow's own mesh. Splitting the parent keeps every flow
+    node a node of the heat mesh."""
+    from galerkin.mesh import Mesh
+    regions = np.asarray(mesh.regions)
+    fluid = np.isin(regions, [mesh.region_names.index(r) for r in fluid_regions])
+    triangles = np.asarray(mesh.triangles, dtype=int)
+    held = set()
+    for tag in prescribed_tags:
+        held.update(np.asarray(mesh.boundary_edges[tag], dtype=int).ravel().tolist())
+    fluid_nodes = set(np.unique(triangles[fluid]).tolist())
+    solid_nodes = set(np.unique(triangles[~fluid]).tolist())
+    held |= fluid_nodes & solid_nodes                                   # the interface
+    corner = [i for i in np.flatnonzero(fluid).tolist() if all(v in held for v in triangles[i].tolist())]
+    if not corner:
+        return mesh, 0
+    nodes = np.asarray(mesh.nodes, dtype=float)
+    keep = np.ones(len(triangles), dtype=bool)
+    keep[corner] = False
+    added_nodes, added_triangles, added_regions = [], [], []
+    for k, i in enumerate(corner):
+        a, b, c = (int(v) for v in triangles[i])
+        centre = len(nodes) + k
+        added_nodes.append((nodes[a] + nodes[b] + nodes[c]) / 3.0)
+        added_triangles += [[a, b, centre], [b, c, centre], [c, a, centre]]
+        added_regions += [regions[i]] * 3
+    split = Mesh(np.concatenate([nodes, np.array(added_nodes)]),
+                 np.concatenate([triangles[keep], np.array(added_triangles, dtype=int)]),
+                 {k: np.array(v, copy=True) for k, v in mesh.boundary.items()},
+                 {k: np.array(v, copy=True) for k, v in mesh.boundary_edges.items()},
+                 np.concatenate([regions[keep], np.array(added_regions, dtype=regions.dtype)]), mesh.region_names)
+    return split, len(corner)
+
+
+def flow_arguments(doc, fluid_mesh, region_materials):
+    """``(keyword arguments of the flow solve on the fluid sub-mesh, corner points taken)``: the interface is a
+    no-slip wall written first, so it wins at the points it shares."""
+    _name, p, _path = common.entry(doc)
+    flow = p["flow"]
+    materials = doc.si["materials"]
+    regions = list(fluid_mesh.region_names)
+    prescribed = {INTERFACE: (0.0, 0.0)} if INTERFACE in fluid_mesh.boundary_edges else {}
+    prescribed.update({tag: tuple(float(c) for c in v) for tag, v in flow["prescribed_velocity"].items()})
+    prescribed, taken = flow2d.corner_rule(fluid_mesh, prescribed)
+    traction = {tag: tuple(float(c) for c in v) for tag, v in (flow.get("traction") or {}).items()}
+    body = flow.get("body_force_density")
+    kwargs = {"dynamic_viscosity": {r: float(materials[region_materials[r]]["dynamic_viscosity"]) for r in regions},
+              "prescribed_velocity": prescribed, "traction": traction or None,
+              "body_force_density": None if body is None else tuple(float(c) for c in body)}
+    if flow.get("model", FLOW_MODELS[0]) == FLOW_MODELS[0]:
+        kwargs["mass_density"] = {r: float(materials[region_materials[r]]["mass_density"]) for r in regions}
+    return kwargs, taken
+
+
+def solve_flow(model, fluid_mesh, kwargs):
+    if model == FLOW_MODELS[0]:
+        from galerkin.navier_stokes import solve_navier_stokes
+        return solve_navier_stokes(fluid_mesh, **kwargs)
+    from galerkin.stokes import solve_stokes
+    return solve_stokes(fluid_mesh, **kwargs)
+
+
+def heat_arguments(doc, mesh, region_materials, fluid_regions):
+    """The keyword arguments of ``solve_conjugate_heat`` for the document on the (split) parent mesh, but the
+    velocity."""
+    _name, p, path = common.entry(doc)
+    materials = doc.si["materials"]
+    for key in ("prescribed_temperature", "inward_heat_flux", "convection"):
+        for tag in p.get(key) or {}:
+            if tag not in mesh.boundary_edges:
+                at = f"{path}.{key}.{tag}"
+                common.refuse(f"{at}: no exterior mesh edge lies on {tag!r} (a side that borders a void only, or a "
+                              "selection without mesh edges)", at, "E-SELECTION-UNKNOWN")
+    source = p.get("heat_source_density")
+    if isinstance(source, dict):
+        missing = set(source) - set(mesh.region_names)
+        if missing:
+            raise DocumentError(f"{path}.heat_source_density: regions {sorted(missing)} are not in the meshed geometry",
+                                path=f"{path}.heat_source_density", code="E-SELECTION-UNKNOWN")
+        source = {r: float(source.get(r, 0.0)) for r in mesh.region_names}
+    elif source is not None:
+        source = float(source)
+    return {"thermal_conductivity": {r: float(materials[m]["thermal_conductivity"]) for r, m in region_materials.items()},
+            "volumetric_heat_capacity": {r: (float(materials[m]["volumetric_heat_capacity"]) if r in fluid_regions
+                                             else 0.0) for r, m in region_materials.items()},
+            "prescribed_temperature": {t: float(v) for t, v in (p.get("prescribed_temperature") or {}).items()},
+            "heat_source_density": source,
+            "inward_heat_flux": {t: float(v) for t, v in (p.get("inward_heat_flux") or {}).items()} or None,
+            "convection": {t: (float(c["heat_transfer_coefficient"]), float(c["ambient_temperature"]))
+                           for t, c in (p.get("convection") or {}).items()} or None,
+            "element_order": int(p.get("element_order", 2)), "stabilization": p.get("stabilization", "supg")}
+
+
+@dataclass
+class Prepared:
+    """What the two solves of one document read: the split parent mesh, the fluid sub-mesh and their arguments."""
+    mesh: object
+    region_materials: dict
+    fluid_regions: list
+    fluid_mesh: object
+    flow_model: str
+    flow_kwargs: dict
+    corner_points_taken_from: dict
+    heat_kwargs: dict
+    split: int
+    mesh_seconds: float
+
+
+def prepare(doc) -> Prepared:
+    from galerkin.conjugate_heat import region_submesh
+    _name, p, path = common.entry(doc)
+    region_mesh, region_materials, mesh_seconds = common.mesh(doc)
+    fluids = fluid_materials(doc)
+    fluid_regions = [r for r in region_mesh.region_names if region_materials[r] in fluids]
+    flow = p["flow"]
+    for key in flow2d.BOUNDARY_KEYS:
+        for tag in flow.get(key) or {}:
+            if tag not in region_mesh.boundary_edges:
+                at = f"{path}.flow.{key}.{tag}"
+                common.refuse(f"{at}: no exterior mesh edge lies on {tag!r}", at, "E-SELECTION-UNKNOWN")
+    mesh, split = split_fluid_corners(region_mesh, fluid_regions, list(flow["prescribed_velocity"]))
+    fluid_mesh = region_submesh(mesh, fluid_regions, INTERFACE)
+    for key in flow2d.BOUNDARY_KEYS:
+        for tag in flow.get(key) or {}:
+            if tag not in fluid_mesh.boundary_edges:
+                at = f"{path}.flow.{key}.{tag}"
+                common.refuse(f"{at}: {tag!r} has no edge on the fluid's border (it borders solids only); flow data "
+                              "go on boundaries of the fluid", at, "E-SELECTION-UNKNOWN")
+    flow_kwargs, taken = flow_arguments(doc, fluid_mesh, region_materials)
+    heat_kwargs = heat_arguments(doc, mesh, region_materials, fluid_regions)
+    return Prepared(mesh, region_materials, fluid_regions, fluid_mesh, flow.get("model", FLOW_MODELS[0]), flow_kwargs,
+                    taken, heat_kwargs, split, mesh_seconds)
+
+
+def run(doc, verbose=True):
+    doc.validate()
+    _name, _p, path = common.entry(doc)
+    prep = prepare(doc)
+    from galerkin.conjugate_heat import solve_conjugate_heat
+    from galerkin.navier_stokes import NavierStokesConvergenceError
+    start = time.perf_counter()
+    try:
+        flow = solve_flow(prep.flow_model, prep.fluid_mesh, prep.flow_kwargs)
+    except NavierStokesConvergenceError as exc:
+        flow2d.convergence_refusal(exc, path)
+    except ValueError as exc:
+        common.solver_refusal(exc, path)
+    flow_seconds = time.perf_counter() - start
+    try:
+        heat = solve_conjugate_heat(prep.mesh, prescribed_velocity=flow, **prep.heat_kwargs)
+    except ValueError as exc:
+        common.solver_refusal(exc, path)
+    result = ConjugateRunResult(doc, prep, flow, heat,
+                                {"mesh": prep.mesh_seconds, "flow": flow_seconds,
+                                 "solve": time.perf_counter() - start}, [])
+    result.add_warnings()
+    result.log = [results_common.log_header(doc).rstrip("\n"), *result.result_lines()]
+    if verbose:
+        print("\n".join(result.log))
+    return result
+
+
+# ----------------------------------------------------------------------------- post-processing
+
+def _edge_shape(order, s):
+    if order == 1:
+        return np.stack([1 - s, s], axis=1)
+    return np.stack([(1 - s) * (1 - 2 * s), s * (2 * s - 1), 4 * s * (1 - s)], axis=1)
+
+
+def _exterior_edges(triangles):
+    """``{(low, high): (a, b, triangle)}`` of the exterior edges, (a, b) counterclockwise in the triangle."""
+    from collections import Counter
+    t = np.asarray(triangles, dtype=int)
+    count = Counter()
+    owner = {}
+    for k, (a, b, c) in enumerate(t.tolist()):
+        for u, v in ((a, b), (b, c), (c, a)):
+            key = (min(u, v), max(u, v))
+            count[key] += 1
+            owner[key] = (u, v, k)
+    return {key: owner[key] for key, c in count.items() if c == 1}
+
+
+def tag_edge_rows(mesh, tag, exterior=None):
+    """(E, 3) rows (a, b, triangle) of the exterior edges of ``tag``, counterclockwise (outward normal on the right)."""
+    exterior = _exterior_edges(mesh.triangles) if exterior is None else exterior
+    rows = [exterior[(min(a, b), max(a, b))] for a, b in np.asarray(mesh.boundary_edges[tag], dtype=int).tolist()
+            if (min(a, b), max(a, b)) in exterior]
+    return np.array(rows, dtype=int).reshape(-1, 3)
+
+
+def _p2_edge_values(nodes_values, mid_values, a, b, s):
+    """Values of a P2 field along edges (a, b) at the parameters s, from node and midpoint values."""
+    shape = _edge_shape(2, s)                                   # (Q, 3)
+    return np.einsum("qi,eic->eqc", shape, np.stack([nodes_values[a], nodes_values[b], mid_values], axis=1))
+
+
+def flow_boundary_values(flow, rho_c_by_region, temperature=None, heat_mesh=None, order=None, edge_dof=None):
+    """Per exterior tag of the fluid mesh: outward volumetric flow, inflow part int max(0, -u.n), mean pressure, and
+    with a temperature, int rho_c u.n and int rho_c T u.n (the enthalpy flow), all per metre of depth."""
+    fm = flow.mesh
+    nodes = np.asarray(fm.nodes, dtype=float)
+    n = len(nodes)
+    velocity = np.asarray(flow.velocity, dtype=float)
+    edge_index = {(min(a, b), max(a, b)): k for k, (a, b) in enumerate(np.asarray(flow.edges, dtype=int).tolist())}
+    pressure = np.asarray(flow.pressure, dtype=float)
+    regions = np.asarray(fm.regions)
+    exterior = _exterior_edges(fm.triangles)
+    s, w = _EDGE_POINTS, _EDGE_WEIGHTS
+    out = {}
+    parent = None
+    if temperature is not None:
+        from scipy.spatial import cKDTree
+        _d, parent = cKDTree(np.asarray(heat_mesh.nodes, dtype=float)).query(nodes)
+    for tag in fm.boundary_edges:
+        rows = tag_edge_rows(fm, tag, exterior)
+        if not len(rows):
+            continue
+        a, b, tri = rows[:, 0], rows[:, 1], rows[:, 2]
+        mids = velocity[n + np.array([edge_index[(min(x, y), max(x, y))] for x, y in zip(a.tolist(), b.tolist())])]
+        u = _p2_edge_values(velocity[:n], mids, a, b, s)                       # (E, Q, 2)
+        tangent = nodes[b] - nodes[a]
+        normal = np.stack([tangent[:, 1], -tangent[:, 0]], axis=1)             # outward, |n| = length
+        un = np.einsum("eqc,ec->eq", u, normal)
+        length = np.linalg.norm(tangent, axis=1)
+        rho_c = np.array([rho_c_by_region[fm.region_names[int(r)]] for r in regions[tri]])
+        entry = {"flow": float(np.einsum("q,eq->", w, un)), "inflow": float(np.einsum("q,eq->", w, np.maximum(0, -un))),
+                 "outflow": float(np.einsum("q,eq->", w, np.maximum(0, un))),
+                 "length": float(length.sum()),
+                 "mean_pressure": float(np.sum(length * 0.5 * (pressure[a] + pressure[b])) / length.sum()),
+                 "rho_c_flow": float(np.einsum("e,q,eq->", rho_c, w, un))}
+        if temperature is not None:
+            pa, pb = parent[a], parent[b]
+            if order == 1:
+                T = np.einsum("qi,ei->eq", _edge_shape(1, s), np.stack([temperature[pa], temperature[pb]], axis=1))
+            else:
+                tm = temperature[[edge_dof[(min(x, y), max(x, y))] for x, y in zip(pa.tolist(), pb.tolist())]]
+                T = np.einsum("qi,ei->eq", _edge_shape(2, s), np.stack([temperature[pa], temperature[pb], tm], axis=1))
+            entry["enthalpy_flow"] = float(np.einsum("e,q,eq,eq->", rho_c, w, un, T))
+        out[tag] = entry
+    return out
+
+
+# ----------------------------------------------------------------------------- results
+
+@dataclass
+class ConjugateRunResult:
+    """A thermal.conjugate2d result in SI, per metre of depth (its rate keys end in ``_per_depth``): ``flow`` is galerkin's flow result on the fluid sub-mesh, ``heat`` its ConjugateHeatResult on the
+    (split) region mesh."""
+    doc: Document
+    prepared: Prepared
+    flow: object
+    heat: object
+    timings: dict
+    log: list
+    warnings: list = field(default_factory=list)
+
+    physics_type = TYPE
+    result_format = RESULT_FORMAT
+    field_layout = FIELD_LAYOUT
+
+    @property
+    def mesh(self):
+        return self.prepared.mesh
+
+    @property
+    def temperature(self) -> np.ndarray:
+        """The temperature at the region mesh's vertices (K), in the mesh's vertex order."""
+        return np.asarray(self.heat.temperature, dtype=np.float64)[:len(self.mesh.nodes)]
+
+    @property
+    def rho_c(self) -> dict:
+        return self.prepared.heat_kwargs["volumetric_heat_capacity"]
+
+    def boundary_flows(self) -> dict:
+        from galerkin import _electrostatics_p2 as p2
+        edge_dof = p2.space(self.mesh).edge_dof if self.heat.element_order == 2 else None
+        return flow_boundary_values(self.flow, self.rho_c, np.asarray(self.heat.temperature), self.mesh,
+                                    self.heat.element_order, edge_dof)
+
+    def flow_node_map(self) -> np.ndarray:
+        """(n_flow,) the parent-mesh node of each flow node."""
+        from scipy.spatial import cKDTree
+        return cKDTree(np.asarray(self.mesh.nodes, dtype=float)).query(np.asarray(self.flow.mesh.nodes))[1]
+
+    def region_temperatures(self) -> dict:
+        """Per region: minimum and maximum over its temperature dofs, and the area-weighted mean."""
+        from galerkin import _electrostatics_p2 as p2
+        order = self.heat.element_order
+        T = np.asarray(self.heat.temperature, dtype=float)
+        t = np.asarray(self.mesh.triangles, dtype=int)
+        nodes = np.asarray(self.mesh.nodes, dtype=float)
+        e1, e2 = nodes[t[:, 1]] - nodes[t[:, 0]], nodes[t[:, 2]] - nodes[t[:, 0]]
+        area = 0.5 * np.abs(e1[:, 0] * e2[:, 1] - e1[:, 1] * e2[:, 0])
+        cells = t if order == 1 else p2.space(self.mesh).cells
+        # exact cell means: P1 the vertex mean; P2 the mean of the three edge midpoints
+        cell_mean = T[cells].mean(axis=1) if order == 1 else T[cells[:, 3:]].mean(axis=1)
+        out = {}
+        regions = np.asarray(self.mesh.regions)
+        for i, r in enumerate(self.mesh.region_names):
+            mask = regions == i
+            dofs = np.unique(cells[mask])
+            out[r] = {"minimum": float(T[dofs].min()), "maximum": float(T[dofs].max()),
+                      "mean": float(np.sum(area[mask] * cell_mean[mask]) / area[mask].sum())}
+        return out
+
+    def heat_by_tag(self) -> dict:
+        """Per heat boundary name: the heat entering the body through it (W/m of depth)."""
+        prep = self.prepared
+        hk = prep.heat_kwargs
+        nodes = np.asarray(self.mesh.nodes, dtype=float)
+        exterior = _exterior_edges(self.mesh.triangles)
+        out = {}
+        for tag, q_in in (hk["inward_heat_flux"] or {}).items():
+            rows = tag_edge_rows(self.mesh, tag, exterior)
+            out[tag] = float(q_in * np.linalg.norm(nodes[rows[:, 1]] - nodes[rows[:, 0]], axis=1).sum())
+        from galerkin import _electrostatics_p2 as p2
+        order = self.heat.element_order
+        edge_dof = p2.space(self.mesh).edge_dof if order == 2 else None
+        T = np.asarray(self.heat.temperature, dtype=float)
+        shape = _edge_shape(order, _EDGE_POINTS)
+        for tag, (h, ambient) in (hk["convection"] or {}).items():
+            total = 0.0
+            for a, b, _k in tag_edge_rows(self.mesh, tag, exterior).tolist():
+                dofs = [a, b] + ([edge_dof[(min(a, b), max(a, b))]] if order == 2 else [])
+                total += float(h * np.linalg.norm(nodes[b] - nodes[a]) * (_EDGE_WEIGHTS @ (ambient - shape @ T[dofs])))
+            out[tag] = total
+        reaction = np.asarray(self.heat.reaction_heat_rate_per_depth, dtype=float)
+        claimed = set()
+        for tag in hk["prescribed_temperature"]:            # a shared dof counts to the name written first
+            dofs = set()
+            for a, b, _k in tag_edge_rows(self.mesh, tag, exterior).tolist():
+                dofs.update([a, b] + ([edge_dof[(min(a, b), max(a, b))]] if order == 2 else []))
+            dofs -= claimed
+            claimed |= dofs
+            out[tag] = float(reaction[sorted(dofs)].sum()) if dofs else 0.0
+        return out
+
+    def energy_balance(self, flows=None) -> dict:
+        """source + heat entering by conduction - net enthalpy outflow, and the engine's two identities."""
+        h = self.heat
+        flows = self.boundary_flows() if flows is None else flows
+        source = float(np.sum(h.generated_heat_rate_per_depth))
+        conductive = float(np.sum(h.reaction_heat_rate_per_depth))
+        if h.outward_prescribed_heat_rate_per_depth is not None:
+            conductive -= float(np.sum(h.outward_prescribed_heat_rate_per_depth))
+        if h.outward_convective_heat_rate_per_depth is not None:
+            conductive -= float(np.sum(h.outward_convective_heat_rate_per_depth))
+        enthalpy = float(h.exterior_enthalpy_outflow_per_depth)
+        scale = max(abs(source), abs(conductive), abs(enthalpy), np.finfo(float).tiny)
+        advective = float(np.sum(h.advective_heat_rate_per_depth))
+        identity_terms = (abs(source) + abs(conductive) + abs(advective))
+        identity = abs(source + conductive - advective) / max(identity_terms, np.finfo(float).tiny)
+        split = abs(advective - enthalpy - h.velocity_divergence_heat_rate_per_depth
+                    - h.interior_jump_heat_rate_per_depth) / max(abs(advective) + abs(enthalpy), np.finfo(float).tiny)
+        return {"source": source, "conductive_in": conductive, "enthalpy_outflow": enthalpy,
+                "relative_energy_balance": abs(source + conductive - enthalpy) / scale,
+                "velocity_divergence": float(h.velocity_divergence_heat_rate_per_depth),
+                "interior_jump": float(h.interior_jump_heat_rate_per_depth),
+                "heat_rate_identity": identity, "advective_identity": split}
+
+    def backflow(self, flows) -> dict:
+        """Amendment A1: the flow boundaries without a prescribed temperature through which fluid enters."""
+        prescribed = set(self.prepared.heat_kwargs["prescribed_temperature"])
+        floor = self.floor(flows)
+        out = {}
+        for tag, v in flows.items():
+            if tag in prescribed or tag == INTERFACE:
+                continue
+            if v["inflow"] > floor:
+                out[tag] = {"inflow": v["inflow"], "share": v["inflow"] / (v["inflow"] + v["outflow"])}
+        return out
+
+    def add_warnings(self):
+        from physmat.units import Diagnostic
+        name, p, path = common.entry(self.doc)
+        h = self.heat
+        pe = np.asarray(h.peclet_number)
+        regions = np.asarray(self.mesh.regions)
+        top = int(np.argmax(pe)) if len(pe) else 0
+        largest = float(pe[top]) if len(pe) else 0.0
+        where = self.mesh.region_names[int(regions[top])] if len(pe) else None
+        notes = []
+        if largest > PECLET_LIMIT and h.stabilization == "none":
+            notes.append(Diagnostic("W-CELL-PECLET-UNSTABILIZED", f"{path}.stabilization",
+                                    f"the largest cell Peclet number is {largest:.3g} (region {where!r}) without "
+                                    "stabilization; the engine's temperature oscillates once it exceeds about 1 near a "
+                                    "layer: use stabilization \"supg\" or a smaller element_size"))
+        if largest > PECLET_LIMIT and h.element_order == 1 and h.stabilization == "supg":
+            notes.append(Diagnostic("W-CELL-PECLET-P1-SUPG", f"{path}.element_order",
+                                    f"the largest cell Peclet number is {largest:.3g} (region {where!r}); P1 with SUPG "
+                                    "loses accuracy where the temperature has curvature at cell Peclet numbers above "
+                                    "1: use element_order 2 or a smaller element_size"))
+        for tag, v in self.backflow(self.boundary_flows()).items():
+            notes.append(Diagnostic("W-BACKFLOW-TEMPERATURE", f"{path}.flow",
+                                    f"fluid enters through {tag!r} ({v['share']:.3g} of its flow) and {tag!r} has no "
+                                    "prescribed_temperature: the temperature of the entering fluid there is what the "
+                                    "outflow condition (zero conductive flux) gives, not a value you chose"))
+        self.warnings = notes
+        self.doc.diagnostics.extend(notes)
+
+    def result_lines(self) -> list:
+        flows = self.boundary_flows()
+        balance = self.energy_balance(flows)
+        temps = self.region_temperatures()
+        lines = [f"mesh: {len(self.mesh.nodes)} nodes, {len(self.mesh.triangles)} triangles "
+                 f"({self.prepared.split} corner triangle(s) split); flow on {', '.join(self.prepared.fluid_regions)} "
+                 f"({self.prepared.flow_model}); temperature P{self.heat.element_order}, {self.heat.stabilization}",
+                 "temperature: " + "; ".join(f"{r} {v['minimum']:.6g} to {v['maximum']:.6g} K (mean {v['mean']:.6g})"
+                                             for r, v in temps.items()),
+                 f"energy: source {balance['source']:.6g} W/m, conductive in {balance['conductive_in']:.6g} W/m, "
+                 f"enthalpy out {balance['enthalpy_outflow']:.6g} W/m (relative balance "
+                 f"{balance['relative_energy_balance']:.3g})",
+                 f"pressure drop {self.pressure_drop(flows):.6g} Pa; largest cell Peclet number "
+                 f"{float(np.max(self.heat.peclet_number)):.4g}"]
+        return lines
+
+    @staticmethod
+    def floor(flows) -> float:
+        """A net flow below this is round-off on a wall (BACKFLOW_FLOOR of the largest boundary throughput)."""
+        return BACKFLOW_FLOOR * max([abs(v["inflow"]) + abs(v["outflow"]) for v in flows.values()]
+                                    + [np.finfo(float).tiny])
+
+    def pressure_drop(self, flows) -> float:
+        """Flow-rate weighted mean pressure of the inflow boundaries minus that of the outflow boundaries."""
+        floor = self.floor(flows)
+        inlets = {t: v for t, v in flows.items() if v["flow"] < -floor and t != INTERFACE}
+        outlets = {t: v for t, v in flows.items() if v["flow"] > floor and t != INTERFACE}
+        if not inlets or not outlets:
+            return 0.0
+
+        def mean(group):
+            weight = sum(abs(v["flow"]) for v in group.values())
+            return sum(abs(v["flow"]) * v["mean_pressure"] for v in group.values()) / weight
+        return mean(inlets) - mean(outlets)
+
+    def arrays(self) -> dict:
+        h = self.heat
+        out = {"node_coordinates": np.asarray(self.mesh.nodes, dtype=float),
+               "triangles": np.asarray(self.mesh.triangles, dtype=np.int64),
+               "triangle_regions": np.asarray(self.mesh.regions, dtype=np.int64),
+               "temperature": np.asarray(h.temperature, dtype=float),
+               "heat_flux": np.asarray(h.heat_flux, dtype=float),
+               "cell_peclet_number": np.asarray(h.peclet_number, dtype=float),
+               "flow_triangles": np.asarray(self.flow.mesh.triangles, dtype=np.int64),
+               "flow_node_to_node": np.asarray(self.flow_node_map(), dtype=np.int64),
+               "flow_edges": np.asarray(self.flow.edges, dtype=np.int64),
+               "velocity": np.asarray(self.flow.velocity, dtype=float),
+               "pressure": np.asarray(self.flow.pressure, dtype=float)}
+        if h.element_order == 2:
+            out["edges"] = np.asarray(h.edges, dtype=np.int64)
+        return out
+
+    def field_specs(self) -> dict:
+        h = self.heat
+        n, m = len(self.mesh.nodes), len(self.mesh.triangles)
+        nt = len(h.temperature)
+        fn, fm, fe = len(self.flow.mesh.nodes), len(self.flow.mesh.triangles), len(self.flow.edges)
+        specs = {"node_coordinates": {"quantity": "node_coordinates", "location": "nodes", "shape": [n, 2],
+                                      "components": ["x", "y"]},
+                 "triangles": {"quantity": None, "location": "triangle_connectivity", "shape": [m, 3]},
+                 "triangle_regions": {"quantity": None, "location": "triangles", "shape": [m]},
+                 "temperature": {"quantity": "temperature",
+                                 "location": "nodes" if h.element_order == 1 else "p2_nodes_then_edge_midpoints",
+                                 "shape": [nt]},
+                 "heat_flux": {"quantity": "heat_flux", "location": "triangle_centroids", "shape": [m, 2],
+                               "components": ["x", "y"]},
+                 "cell_peclet_number": {"quantity": "cell_peclet_number", "location": "triangle_centroids", "shape": [m]},
+                 "flow_triangles": {"quantity": None, "location": "flow_triangle_connectivity", "shape": [fm, 3]},
+                 "flow_node_to_node": {"quantity": None, "location": "flow_nodes", "shape": [fn]},
+                 "flow_edges": {"quantity": None, "location": "flow_edge_connectivity", "shape": [fe, 2]},
+                 "velocity": {"quantity": "velocity", "location": "flow_p2_nodes_then_edge_midpoints",
+                              "shape": [fn + fe, 2], "components": ["x", "y"]},
+                 "pressure": {"quantity": "pressure", "location": "flow_nodes", "shape": [fn]}}
+        if h.element_order == 2:
+            specs["edges"] = {"quantity": None, "location": "edge_connectivity", "shape": [len(h.edges), 2]}
+        return specs
+
+    def summary(self) -> dict:
+        vo = results_common.value_object
+        doc = self.doc
+        name, p, _path = common.entry(doc)
+        prep = self.prepared
+        flows = self.boundary_flows()
+        balance = self.energy_balance(flows)
+        backflow = self.backflow(flows)
+        pe = np.asarray(self.heat.peclet_number)
+        regions = np.asarray(self.mesh.regions)
+        out = {"name": doc.si["name"], "physics_name": name, "physics_type": TYPE,
+               **results_common.envelope(doc, result_format=RESULT_FORMAT, field_layout=FIELD_LAYOUT,
+                                         timing_=results_common.timing(self.timings["mesh"], self.timings["solve"])),
+               **results_common.field_maps(self.field_specs()),
+               "region_names": list(self.mesh.region_names),
+               "regions": {r: {"material": prep.region_materials[r],
+                               "role": "fluid" if r in prep.fluid_regions else "solid",
+                               "triangles": int(np.sum(regions == i))}
+                           for i, r in enumerate(self.mesh.region_names)},
+               "mesh": {"nodes": int(len(self.mesh.nodes)), "triangles": int(len(self.mesh.triangles)),
+                        "flow_nodes": int(len(self.flow.mesh.nodes)), "boundary_tags": sorted(self.mesh.boundary_edges)},
+               "flow_model": prep.flow_model, "element_order": int(self.heat.element_order),
+               "stabilization": self.heat.stabilization,
+               "split_corner_triangles": prep.split, "corner_points_taken_from": prep.corner_points_taken_from,
+               "temperature_by_region": {r: {k: vo(v, "temperature") for k, v in t.items()}
+                                         for r, t in self.region_temperatures().items()},
+               "inward_heat_rate_per_depth": {t: vo(v, "heat_rate_per_depth") for t, v in self.heat_by_tag().items()},
+               "outward_enthalpy_flow_per_depth": {t: vo(v["enthalpy_flow"], "heat_rate_per_depth")
+                                                   for t, v in flows.items() if t != INTERFACE},
+               "energy_balance": {"source_per_depth": vo(balance["source"], "heat_rate_per_depth"),
+                                  "conductive_in_per_depth": vo(balance["conductive_in"], "heat_rate_per_depth"),
+                                  "enthalpy_outflow_per_depth": vo(balance["enthalpy_outflow"], "heat_rate_per_depth"),
+                                  "velocity_divergence_per_depth": vo(balance["velocity_divergence"],
+                                                                      "heat_rate_per_depth"),
+                                  "interior_jump_per_depth": vo(balance["interior_jump"], "heat_rate_per_depth"),
+                                  "relative_energy_balance": balance["relative_energy_balance"],
+                                  "heat_rate_identity": balance["heat_rate_identity"],
+                                  "advective_identity": balance["advective_identity"]},
+               "solid_to_fluid_heat_rate_per_depth": {}, "solid_balance": {},
+               "volumetric_flow_rate_per_depth": {t: vo(v["flow"], "volumetric_flow_rate_per_depth")
+                                                  for t, v in flows.items() if t != INTERFACE},
+               "mean_pressure": {t: vo(v["mean_pressure"], "pressure") for t, v in flows.items() if t != INTERFACE},
+               "pressure_drop": vo(self.pressure_drop(flows), "pressure"),
+               "mixing_cup_temperature": {}, "backflow": {t: {"inflow_per_depth": vo(v["inflow"],
+                                                                                    "volumetric_flow_rate_per_depth"),
+                                                             "share": v["share"]} for t, v in backflow.items()},
+               "maximum_cell_peclet_number": float(pe.max()) if len(pe) else 0.0,
+               "maximum_cell_peclet_number_by_region": {r: float(pe[regions == i].max())
+                                                        for i, r in enumerate(self.mesh.region_names)
+                                                        if np.any(regions == i)}}
+        for tag, v in flows.items():
+            if tag != INTERFACE and v["flow"] > self.floor(flows) and v["rho_c_flow"] != 0:
+                out["mixing_cup_temperature"][tag] = vo(v["enthalpy_flow"] / v["rho_c_flow"], "temperature")
+        notes = {t: "defined with the net flow (int rho_c T u.n / int rho_c u.n); fluid also enters here"
+                 for t in backflow if t in out["mixing_cup_temperature"]}
+        if notes:
+            out["mixing_cup_temperature_note"] = notes
+        from .conjugate_common import solid_balances
+        for r, b in solid_balances(self.mesh, self.heat.temperature, self.heat.element_order, prep.heat_kwargs,
+                                   prep.fluid_regions, 2).items():
+            out["solid_to_fluid_heat_rate_per_depth"][r] = vo(b["to_fluid"], "heat_rate_per_depth")
+            out["solid_balance"][r] = {"source_per_depth": vo(b["source"], "heat_rate_per_depth"),
+                                       "exterior_intake_per_depth": vo(b["exterior_intake"], "heat_rate_per_depth"),
+                                       "to_fluid_per_depth": vo(b["to_fluid"], "heat_rate_per_depth"),
+                                       "to_other_solids_per_depth": {o: vo(v, "heat_rate_per_depth")
+                                                                     for o, v in b["to_other_solids"].items()},
+                                       "relative_balance": b["relative_balance"]}
+        out["warnings"] = [d.code for d in self.warnings]
+        out["save_fields"] = doc.si["results"]["save_fields"]
+        results_common.dumps_summary(out)
+        return out
+
+    def save(self, outdir) -> Path:
+        """Write a result without overwriting or mixing earlier result files."""
+        outdir = Path(outdir)
+        reserved = ("summary.json", "model.json", "log.txt", "fields.npz")
+        existing = [n for n in reserved if (outdir / n).exists() or (outdir / n).is_symlink()]
+        if existing:
+            raise FileExistsError(f"{TYPE} output already contains result paths: {', '.join(existing)}; choose a "
+                                  "fresh output directory")
+        outdir.mkdir(parents=True, exist_ok=True)
+        summary = self.summary()
+        (outdir / "summary.json").write_text(results_common.dumps_summary(summary), encoding="utf-8")
+        (outdir / "log.txt").write_text("\n".join(self.log) + "\n", encoding="utf-8")
+        results_common.write_model_json(self.doc, outdir / "model.json")
+        if self.doc.si["results"]["save_fields"]:
+            np.savez_compressed(outdir / "fields.npz", **self.arrays(), result_format=np.array(RESULT_FORMAT),
+                                field_layout=np.array(FIELD_LAYOUT), metadata_json=results_common.metadata_json(summary))
+        return outdir
+
+
+def summary_text(doc) -> str:
+    doc.validate()
+    name, p, path = common.entry(doc)
+    flow = p["flow"]
+    shown = common.shown
+    flows = "; ".join(f"{t} {shown(doc, f'{path}.flow.prescribed_velocity.{t}')}" for t in flow["prescribed_velocity"])
+    return (f"{doc.si['name']} (openphysics 0.3)\n"
+            f"  physics {name}: {TYPE}, steady conjugate heat; flow first ({flow.get('model', FLOW_MODELS[0])} on the "
+            "fluid regions, interface no-slip), then the temperature on every region (one way)\n"
+            f"  prescribed velocity {flows}\n"
+            f"  temperature P{p.get('element_order', 2)}, stabilization {p.get('stabilization', 'supg')}; "
+            f"element_size {shown(doc, 'mesh.element_size')}\n"
+            "  output: temperature (K), velocity (m/s), pressure (Pa), heat rates per boundary, energy balance, "
+            "pressure drop, cell Peclet number")
+
+
+#: the kind this module registers; the built-in provider openphysics-fem reads it here
+KIND = register(PhysicsKind(
+    name="thermal.conjugate2d", types=frozenset({TYPE}), precedence=65,
+    validate=validate, run=run, summary=summary_text, result_types=(ConjugateRunResult,), fresh_output=True,
+    stage_refusal="{stage} is not a conjugate heat stage; use run(document)", slots=conjugate_slots(),
+    forms_03=frozenset({"v1"}), refuse_03=_refuse_03))

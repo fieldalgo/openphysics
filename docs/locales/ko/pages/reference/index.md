@@ -69,6 +69,7 @@
 - [열 문서의 면 사이 복사 교환(`enclosure_radiation`)](../packages/simcase/thermal_enclosure_radiation.md)
 - [3D 구성 요소의 정상 Joule 가열(`joule.steady3d`)](../packages/simcase/joule_steady3d.md)
 - [3D 구성 요소의 과도 열(`thermal.transient3d`)](../packages/simcase/thermal_transient3d.md)
+- [층류 유동 속 공액 열전달(`thermal.conjugate2d`, `thermal.conjugate3d`)](../packages/simcase/conjugate_heat.md)
 - [3D 구성 요소의 과도 Joule 가열(`joule.transient3d`)](../packages/simcase/joule_transient3d.md)
 - [3D 구성 요소의 열전 냉각기와 발전 소자(`thermoelectric.steady3d`, `thermoelectric.transient3d`)](../packages/simcase/thermoelectric3d.md)
 - [3D 구성 요소의 유도 가열(`em.induction_heating3d`)](../packages/simcase/em_induction_heating3d.md)

@@ -137,13 +137,14 @@ the server.
   table (`simcase.studio.run_kinds.RUN_KINDS`): its record format, mesher and solver, and whether
   its solve runs in a child process. The table holds `thermal.steady3d`, `thermal.transient3d`,
   `joule.steady3d` and `mechanics.thermoelastic3d`, then `mechanics.elasticity3d`, `mechanics.modes3d`
-  the [nonlinear solid kinds](#contact-plasticity-and-large-deformation) and the
-  [electromagnetic and acoustic kinds](#electromagnetic-and-acoustic-kinds).
+  the [nonlinear solid kinds](#contact-plasticity-and-large-deformation), the
+  [electromagnetic and acoustic kinds](#electromagnetic-and-acoustic-kinds) and
+  [conjugate heat](#conjugate-heat).
   A document whose one physics entry is of another kind is refused before anything starts, by the
   check and by Run (400, `E-CONTRACT`): *Studio's 3D run does not take thermal.transient2d documents
-  yet; it takes acoustics.modes3d, acoustics.pressure3d, em.driven3d, em.eddy_current3d, em.induction_heating3d, em.magnetostatics3d, joule.steady3d, mechanics.contact3d, mechanics.elasticity3d, mechanics.hyperelasticity3d, mechanics.modes3d, mechanics.plasticity3d, mechanics.thermoelastic3d, mechanics.topology3d, piezoelectric.harmonic3d, piezoelectric.modes3d, thermal.steady3d, thermal.transient3d.* A `type` that is not a string is shown as JSON
+  yet; it takes acoustics.modes3d, acoustics.pressure3d, em.driven3d, em.eddy_current3d, em.induction_heating3d, em.magnetostatics3d, joule.steady3d, mechanics.contact3d, mechanics.elasticity3d, mechanics.hyperelasticity3d, mechanics.modes3d, mechanics.plasticity3d, mechanics.thermoelastic3d, mechanics.topology3d, piezoelectric.harmonic3d, piezoelectric.modes3d, thermal.conjugate3d, thermal.steady3d, thermal.transient3d.* A `type` that is not a string is shown as JSON
   (cut to 40 characters): *Studio's 3D run takes a physics type written as a name in quotes; this
-  entry's type is 5. It takes acoustics.modes3d, acoustics.pressure3d, em.driven3d, em.eddy_current3d, em.induction_heating3d, em.magnetostatics3d, joule.steady3d, mechanics.contact3d, mechanics.elasticity3d, mechanics.hyperelasticity3d, mechanics.modes3d, mechanics.plasticity3d, mechanics.thermoelastic3d, mechanics.topology3d, piezoelectric.harmonic3d, piezoelectric.modes3d, thermal.steady3d, thermal.transient3d.* A mesh-only document meshes with the
+  entry's type is 5. It takes acoustics.modes3d, acoustics.pressure3d, em.driven3d, em.eddy_current3d, em.induction_heating3d, em.magnetostatics3d, joule.steady3d, mechanics.contact3d, mechanics.elasticity3d, mechanics.hyperelasticity3d, mechanics.modes3d, mechanics.plasticity3d, mechanics.thermoelastic3d, mechanics.topology3d, piezoelectric.harmonic3d, piezoelectric.modes3d, thermal.conjugate3d, thermal.steady3d, thermal.transient3d.* A mesh-only document meshes with the
   `thermal.steady3d` mesher, as before.
 - **Two steps.** `mesh`: when the component's kept mesh has the same reuse key it is taken at once
   (`reused: true`, no process); otherwise it is the [Mesh](#mesh) job itself, in its child process
@@ -785,6 +786,35 @@ answers. An Acoustic pressure entry has an **Add narrow duct** form.
   words, because it does not run this kind. Compare takes a pair of one kind.
 - **Words.** These kinds' screen words join the English and Korean tables (the same keys); the screen shows the
   English ones.
+
+### Conjugate heat
+
+The 3D run also takes `thermal.conjugate3d` ([conjugate heat transfer](conjugate_heat.md)). It meshes as
+`thermal.steady3d` (Mesh 1 is shared and reused) and is solved by `simcase.solve_conjugate_heat3d` on the kept
+mesh; `simcase.check_conjugate_heat3d` checks the boundary names, the flow's corner and size bounds and the
+temperature unknowns on that mesh before Run.
+
+- **The page shows and runs it; it edits none of its keys.** The tree lists the flow model, each prescribed
+  velocity and traction, the heat conditions, the sources, the element order with the stabilization, and the
+  materials (a document without a prescribed velocity or a fixed temperature is marked). Selecting a row shows its
+  value as the file writes it and a note to write the keys in the file; the page adds no conjugate heat entry. The
+  physics can be removed (Undo restores it).
+- **Values.** Per region the largest and mean temperature, the mixing-cup temperature per outflow boundary, the
+  heat each solid gives the fluid, the pressure drop, the relative energy balance, the largest cell Péclet number
+  and the warnings.
+- **Fields.** The temperature (K, the default) and the flow speed |u| (m/s, zero in the solids) per corner node.
+  The kind has no menu and refuses `mode`; the probe answers both fields.
+- **Records.** `thermal-conjugate3d-run-v1` keeps the temperature per surface node, as a heat record does, and the
+  flow speed per surface node, so a run opened from a file draws both. Compare takes a pair of this kind (the
+  largest temperature per region and the pressure drop).
+- **Identity with the engine.** The route's arrays have the SHA-256 of `simcase.solve_conjugate_heat3d` on the
+  route's kept mesh and of `simcase.run` on the same document.
+
+`thermal.conjugate2d` is a document kind for the command line and the API only; the Studio refuses it as headless.
+
+Checks: `tests/simcase/test_studio_conjugate3d.py` (identity and the record, the surface fields against numpy, the
+menu refusal and the probe) and the screen's kind and session tests (`studio_model3d_session_kinds.cjs` and the
+other model3d session tests).
 
 ## Cylinders and spheres
 
