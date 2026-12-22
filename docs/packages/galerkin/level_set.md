@@ -50,6 +50,22 @@ from galerkin.level_set import advect_level_set, redistance_level_set, solve_two
 `sqrt(rho_mean h^3 / (2 pi sigma))` and the viscous-capillary bound of order `mu h / sigma`. Above them the
 spurious currents grow without bound (see L5 below). The solver does not check this bound.
 
+**Options (stage 2).** Every default keeps the behaviour above.
+- **`surface_tension_scheme="semi_implicit"`** adds the implicit part of the interface moved by the new velocity:
+  `+ dt sigma int delta_eps (grad(u - u*) P) : (grad v P) dx`, with `P = I - n n` and `u*` the extrapolated velocity
+  that advected `phi`. It is symmetric and positive semi-definite in `u`, and vanishes when `u = u*`.
+  **Limitation: it delays spurious currents, it does not stop them.** On the static bubble at n = 40 over 100 steps
+  the capillary number reaches 0.021 at dt = 0.01, 0.10 at dt = 0.02 and 0.13 at dt = 0.05, against 5.6e-4 after the
+  first 10 steps at dt = 0.01 (G1, G2 below). On an oscillating drop at 3.1 times the capillary bound the shape
+  does not oscillate as it should (G3). Keep the step below the explicit capillary bound for runs longer than
+  a few tens of steps; use larger steps only for short runs, and check the spurious velocity of the run itself.
+- **`redistancing="interface_preserving"`** (also on `advect_level_set` and `redistance_level_set`) keeps the
+  values on the sub-triangles that the zero contour cuts. Redistancing then leaves the contour and the area exactly
+  unchanged.
+- **`newton_jacobian="reused"`** factorizes the Newton Jacobian once per time step and iterates Newton corrections
+  with it. It refactorizes when a correction contracts the residual less than tenfold, with the same 1e-10 stop and
+  10-solve cap.
+
 ## Inputs
 
 | Argument | Meaning |
@@ -64,6 +80,9 @@ spurious currents grow without bound (see L5 below). The solver does not check t
 | `prescribed_velocity`, `slip_walls` | boundary tags, as above |
 | `initial_velocity` | (N+E, 2) m/s or a callback; default 0 |
 | `reinitialization_interval`, `area_correction` | redistance every that many steps (0: never); restore the area |
+| `surface_tension_scheme` | `"explicit"` (default) or `"semi_implicit"` |
+| `redistancing` | `"geometric"` (default) or `"interface_preserving"` |
+| `newton_jacobian` | `"exact"` (default) or `"reused"` |
 
 The solvers refuse the following, each with a named error:
 
@@ -168,9 +187,67 @@ The tests assert the met clauses only; the assertions of the unmet ones are kept
 - The default of `gravitational_acceleration` is None instead of (0, 0).
 - physmat adds `level_set` (with `initial_level_set`), `surface_tension` and `advection_velocity`.
 
+### Stage 2: semi-implicit surface tension, interface-preserving redistancing, reused Jacobian
+
+A second set of gates (G1–G12) was registered before the stage-2 code. Stage-1 verdicts above are unchanged.
+
+**References.**
+- **Laplace jump.** The closed-form jump `sigma/R`.
+- **Capillary oscillation.** The mode-2 period of a viscous 2D drop, from the linear normal mode with both fluids
+  viscous: stream function `r^n + I_n(q r)` inside and `r^-n + K_n(q r)` outside, `q^2 = lambda rho/mu`. The
+  conditions are continuity of both velocity components and of the shear stress, and the normal-stress jump
+  `sigma (n^2 - 1) eta / R^2`. For R = 0.25, ρ = 1, μ = 1e-2 and σ = 1 the period is 0.49085 s, 8.25% above Lamb's
+  inviscid value 0.45345 s.
+- **Rising bubble.** Hysing et al. (2009) as above. Test case 2 values come from Table XIII (TP2D, 1/h = 640;
+  first rise-velocity maximum 0.2524 at t = 0.7332, final centroid 1.1380), with MooNMD's 1.1376 (Table XV). After the
+  bubble breaks up (t ≳ 2.3) the paper's groups disagree, so only these two quantities are judged and the minimum
+  circularity is reported.
+- **Exact by construction.** The area with `area_correction=True` is exact by construction, so the area gates run
+  without the correction.
+
+| Id | Case | Gate | Measured |
+|---|---|---|---|
+| G1 | Static bubble, semi-implicit, dt = 0.01 (the stage-1 L5 step), 10 steps | jump ≤ 2e-2 at n = 40, order 40 → 80 ≥ 0.8; Ca ≤ 5e-3 at n = 40 | jump 1.6e-2, 4.0e-3, 1.1e-3 (n = 20, 40, 80), order 1.91; Ca 5.6e-4: met. The 10-step window is too short to show the growth of spurious currents (G2) |
+| G2 | The same at n = 40, dt = 0.05 (about 30 times the capillary bound), 100 steps | Ca ≤ 5e-3 at every step; jump ≤ 2e-2 at t = 5 | **Ca grows from 1.8e-4 to 0.13; jump 0.73: registered, not met** |
+| G3 | Capillary oscillation, mode 2, semi-implicit, dt = T/100 | period within 3% of 0.49085 s | **no period: registered, not met.** The second moment crosses zero at t = 0.120 (T/4 = 0.123) but then grows to −8.2e-4, 3.3 times its initial 2.45e-4, instead of returning; it crosses again only at t = 0.830, so only 2 of the 4 crossings occur in 2 T. dt = 4.9e-3 is 3.1 times the capillary bound (1.9 h) |
+| G4 | The same with explicit surface tension (dt above its bound) | reported | dt = 4.9e-3 is 3.1 times the capillary bound 1.6e-3 and 20 times the viscous-capillary bound 2.5e-4: Newton fails at step 20 (t = 0.098 s), its residual stopping at 1.5e-10 against the 1e-10 stop (reported) |
+| G5a | Reused against exact Jacobian, coarse rising bubble | ≤ 1e-8 relative | 3.2e-9 (velocity), others ≤ 2.9e-10: met |
+| G5b | Cost per step at h = 1/40 | reused ≥ 2× faster | **1.57× (9.03 against 5.76 s/step): registered, not met**. Old main with the stage-1 defaults, measured the same way afterwards: 10.04 s/step, so `reused` with the new options is 1.74× faster than before |
+| G6a | Rising bubble, case 1, h = 1/40, the three new options | as stage-1 L7 | y_c(3) 1.0806 (−0.07%); maximum rise velocity 0.2419 at t = 0.928 (+0.09%); minimum circularity 0.9000 at t = 1.91 (−0.14%): met (2.7 h) |
+| G6b | The same at h = 1/80 | errors smaller | not evaluated: estimated 19 h from 20 measured steps, above the registered 12 h cap |
+| G7 | Rising bubble, case 2, h = 1/40 | first rise-velocity maximum within 3% and its time within 0.03; y_c(3) within 1.5%; minimum circularity reported | 0.2500 (−0.97%) at t = 0.7325 (−0.0007): met. **y_c(3) 1.1073 (−2.7%): registered, not met**. Minimum circularity 0.487 at t = 3 (reported) |
+| G8 | Single vortex without area correction, interface-preserving | area ≤ 1e-2 at n = 128; shape order 64 → 128 ≥ 1.5 | area 2.3e-2, 1.3e-3, 5.8e-3 (n = 32, 64, 128); shape 1.0e-2, 3.3e-3, 1.3e-3, orders 1.59 and **1.37: registered, not met** (stage-1 geometric: 2.6e-2, order 0.90). Registered budget of 6 h exceeded (6.9 h) |
+| G9 | Zalesak's disk, interface-preserving, no correction, n = 100 | area ≤ 5e-3 | 6.2e-4 (geometric in stage 1: 6.6e-3): met |
+| G10 | One interface-preserving redistancing | area and contour unchanged | exactly unchanged: met |
+| G11 | Injections: (i) flipped semi-implicit sign; (ii) a single reused solve; (iii) geometric instead of interface-preserving; (iv) σ × 4 in G3 | each detected | (i) Newton fails at step 3; (ii) 1.8e-5 (≥ 1e-6); (iii) area change 1.6e-4 (≥ 1e-6): detected; (iv) **not decidable**: the run with σ × 4 fails at step 49 (t = 0.24 s, Newton residual 2.9e-10), but the uninjected G3 gives no period either, so the rule (period error ≥ 10 times the gate) cannot be applied |
+| G12 | Determinism, refusals, rest with every option | identical; named errors; exactly 0 | met |
+
+**Post hoc.**
+- **G2.** At n = 40 over 100 steps, the semi-implicit static bubble also grows at dt = 0.01, after about 50 steps,
+  to Ca 0.021. At dt = 0.02 it reaches Ca 0.10. So the term extends the usable step for short runs (G1's 10 steps) but
+  does not suppress the slow growth of spurious currents over long runs at steps above the explicit bound.
+- **G7.** The paper's own codes at h = 1/40 give final centroids from 1.0843 (FreeLIFE) to 1.1303 (TP2D). The gate
+  is against the converged 1.1380 and stays missed.
+- **G3.** The miss agrees with G2: at 3.1 times the capillary bound the semi-implicit term keeps the run going
+  (the explicit scheme fails at step 20, G4) but does not keep the drop's dynamics. A run at a step below the bound
+  (dt = T/400, about 8 h on this mesh) was not made.
+- **Stage-1 defaults.** Stage 2 registered that the stage-1 defaults stay byte-identical. That is
+  **registered, not met**: their results change by up to 6e-13 relative, because the two-phase element integrals are
+  now summed in a different order (batched products). Added after that measurement: the stage-1 pins still hold at
+  their 1e-8 tolerance, and no pin was regenerated.
+- **Next.** A surface-tension coupling that stays stable over long runs at steps above the capillary bound is the
+  next step; G2, G3 and G11 (iv) are judged again with it. A profile after the batched rewrite is the next step for
+  the cost (G5b). Test case 2 at h = 1/80 is the next run for its centroid (G7). The single vortex at n = 256 would
+  show whether the shape order recovers (G8); the cause of its drop at n = 128 is not determined.
+- **G5b.** A profile of 4 reused steps at h = 1/40, taken before the assembly was rewritten as batched products,
+  spent 17 of 43 s in factorizations and 19 s in element assembly. Reusing the Jacobian removes only the repeated
+  factorizations, so the speedup is bounded by the share of the rest. No profile was taken after the rewrite.
+
 ## Limits
 
-- **Time step.** Explicit surface tension: keep the time step below the capillary and viscous-capillary bounds.
+- **Time step.** With explicit surface tension, keep the time step below the capillary and viscous-capillary bounds.
+  `semi_implicit` delays spurious currents but does not stop them, so it allows larger steps for short runs only
+  (G2).
 - **Mass.** Area is conserved only to the accuracy of the advection and redistancing unless `area_correction` is on.
   The correction is global (one constant).
 - **Interface width.** The interface is smeared over `2 eps = 3 h`, so the pressure jump is spread over that width.
