@@ -223,7 +223,10 @@ def test_c11_ring_core_in_a_time_harmonic_solve():
                                       loss={"outer_conductor": LAW})
         assert np.all(result.core_loss_density[np.asarray(mesh.regions) != 2] == 0)
         loss = core_loss_total(mesh, core_loss_density=result.core_loss_density)
-        assert loss == core_loss_total(mesh, core_loss_density=result.core_loss_density, regions="outer_conductor")
+        # the same nonnegative terms, with and without the zeros of the other regions: the order of summation, and so
+        # the last digits, depend on the CPU; pairwise summation of 1e4 terms keeps about 14 eps = 3e-15
+        named = core_loss_total(mesh, core_loss_density=result.core_loss_density, regions="outer_conductor")
+        assert abs(named / loss - 1) <= 1e-13
         error.append(loss / (K * F ** ALPHA * 5.0 ** BETA * _ring_integral()) - 1)
     assert abs(error[-1]) <= 1e-3
     assert planar_cases.observed_order(error)[-1] >= 1.8
