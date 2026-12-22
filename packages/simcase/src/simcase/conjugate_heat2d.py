@@ -339,10 +339,15 @@ class Prepared:
     mesh_seconds: float
 
 
-def prepare(doc) -> Prepared:
+def prepare(doc, meshed=None) -> Prepared:
+    """The split meshes and both solves' arguments; ``meshed`` = ``conjugate_heat2d_mesh(doc)`` reuses a region mesh
+    (as ``run`` would mesh it), otherwise the document is meshed here."""
     from galerkin.conjugate_heat import region_submesh
     _name, p, path = common.entry(doc)
-    region_mesh, region_materials, mesh_seconds = common.mesh(doc)
+    if meshed is None:
+        region_mesh, region_materials, mesh_seconds = common.mesh(doc)
+    else:
+        (region_mesh, region_materials), mesh_seconds = meshed, 0.0
     fluids = fluid_materials(doc)
     fluid_regions = [r for r in region_mesh.region_names if region_materials[r] in fluids]
     flow = p["flow"]
@@ -365,10 +370,32 @@ def prepare(doc) -> Prepared:
                     taken, heat_kwargs, split, mesh_seconds)
 
 
+def conjugate_heat2d_mesh(doc):
+    """``(mesh, {region: material})`` of a ``thermal.conjugate2d`` document: the region mesh ``run`` meshes, before
+    its corner split, and the region materials."""
+    if not isinstance(doc, Document):
+        doc = Document.from_dict(doc)
+    doc.validate()
+    region_mesh, region_materials, _seconds = common.mesh(doc)
+    return region_mesh, region_materials
+
+
+def solve_conjugate_heat2d(doc, meshed, verbose=False):
+    """Solve a ``thermal.conjugate2d`` document on ``meshed`` = ``conjugate_heat2d_mesh(doc)``: the corner split, both
+    solves and the result, as ``run`` does on the same mesh (equal arrays)."""
+    if not isinstance(doc, Document):
+        doc = Document.from_dict(doc)
+    doc.validate()
+    return _finish(doc, prepare(doc, meshed), verbose)
+
+
 def run(doc, verbose=True):
     doc.validate()
+    return _finish(doc, prepare(doc), verbose)
+
+
+def _finish(doc, prep, verbose):
     _name, _p, path = common.entry(doc)
-    prep = prepare(doc)
     from galerkin.conjugate_heat import solve_conjugate_heat
     from galerkin.navier_stokes import NavierStokesConvergenceError
     start = time.perf_counter()
