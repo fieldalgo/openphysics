@@ -257,7 +257,11 @@ fn level(cut: &kernel::Body, face: usize) -> Option<(usize, f64)> {
     let (n, p) = (normal.vec(), point);
     let (n, p) = ([n.x, n.y, n.z], [p.x, p.y, p.z]);
     let axis = (0..3).find(|&k| n[k].abs() > 1. - 1e-12)?;
-    (0..3).all(|k| k == axis || n[k].abs() < 1e-12).then_some((axis, p[axis]))
+    // A plane through the origin can carry a rounding residue as its point (-4.2e-47 on a public STEP
+    // part), which would put every point of the face out of the mesher's range (0, or 2^-120 to 2^120
+    // in magnitude): below 1e-30 the coordinate is 0.
+    let at = if p[axis].abs() < 1e-30 { 0. } else { p[axis] };
+    (0..3).all(|k| k == axis || n[k].abs() < 1e-12).then_some((axis, at))
 }
 
 /// What stops a PLC from being built: the face (body position, face of the original body) the
