@@ -327,7 +327,7 @@ def solve_axisymmetric_eddy_current(mesh, *, frequency, electrical_conductivity,
         B_r = 0, real or complex (exp(-i omega t)): the field there would be in the whole mesh
         if it were vacuum without currents. The flux walls then carry its potential
         ``A_phi = B_z r / 2`` instead of 0: they are the far boundary, which must lie well
-        outside the conducting regions and touch none. Every other exterior edge must be
+        outside the conducting regions and any magnetic material and touch neither. Every other exterior edge must be
         normal to the field (a plane z = constant) or on the axis. The fields and the energy
         are totals, applied field included; ``coils`` and ``current`` may be empty.
 

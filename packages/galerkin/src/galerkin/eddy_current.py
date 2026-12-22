@@ -440,7 +440,7 @@ def solve_eddy_current(mesh, *, frequency, electrical_conductivity, conductors, 
         complex (exp(-i omega t)): the field there would be in the whole mesh if it were
         vacuum without currents. The flux walls then carry its potential
         ``A_z = B_x y - B_y x`` instead of 0: they are the far boundary, which must lie well
-        outside the conductors and touch none. A return conductor (ground) is refused, and so
+        outside the conductors and any magnetic material and touch neither. A return conductor (ground) is refused, and so
         is a natural exterior edge that is not normal to the field. A conductor not named in
         ``current`` carries no net current, as a long conductor isolated from the others does.
         The fields and the energy are totals, applied field included.
