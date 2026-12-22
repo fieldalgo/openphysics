@@ -4,6 +4,7 @@
 """Command line:  simcase run model.json [-o outdir]  |  simcase validate model.json  |  simcase example NAME
 |  simcase derive <result dir> <requests.json>
 |  simcase optimize spec.json [-o outdir] [--json]
+|  simcase uncertainty spec.json [-o outdir] [--plan] [--resume] [--json]
 
 Format 0.3 documents (``"openphysics": "0.3"``) also get ``simcase explain`` (every input with
 its authored text and SI value) and ``simcase fix`` (apply the value-preserving fixes);
@@ -12,6 +13,9 @@ gives the same as JSON and ``--strict`` refuses warnings. Exit codes: 0 valid (a
 succeeded), 1 run failure, 2 document errors, 3 refused only because of ``--strict``.
 ``optimize`` runs a design optimization spec (``simcase.optimize``): exit 0 when it converged,
 1 when it did not (not converged, infeasible or a failed run), 2 when the spec is refused.
+``uncertainty`` runs an uncertainty and sensitivity spec (``simcase.uncertainty``) after printing
+its run budget (``--plan``: the budget only): exit 0 when every sample ran, 3 when some samples
+failed (they are listed), 2 when the spec is refused.
 """
 
 from __future__ import annotations
@@ -58,6 +62,13 @@ def main(argv=None) -> int:
     o.add_argument("spec")
     o.add_argument("-o", "--out", default=None, help="write optimization.json and the optimum's model.json here")
     o.add_argument("--json", action="store_true", help="print the result as JSON")
+    u = sub.add_parser("uncertainty", help="run an uncertainty and sensitivity spec (its model path is relative to "
+                                           "the spec)")
+    u.add_argument("spec")
+    u.add_argument("-o", "--out", default=None, help="write samples.jsonl and uncertainty.json here")
+    u.add_argument("--plan", action="store_true", help="print the run budget and stop")
+    u.add_argument("--resume", action="store_true", help="continue the samples recorded in the out folder")
+    u.add_argument("--json", action="store_true", help="print the report as JSON")
     args = ap.parse_args(argv)
 
     if args.cmd == "example":
@@ -69,6 +80,8 @@ def main(argv=None) -> int:
         return _derive(args)
     if args.cmd == "optimize":
         return _optimize(args)
+    if args.cmd == "uncertainty":
+        return _uncertainty(args)
     try:
         raw = Path(args.model).read_bytes()
     except FileNotFoundError as exc:
@@ -334,6 +347,31 @@ def _optimize(args) -> int:
             return 1
     print(json.dumps(result.as_dict(), indent=2, allow_nan=False) if args.json else result.report())
     return 0 if result.converged else 1
+
+
+def _uncertainty(args) -> int:
+    from .uncertainty import uncertainty, uncertainty_plan
+    try:
+        plan = uncertainty_plan(args.spec)
+    except DocumentError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 2
+    words = (f"plan: {plan['total']} runs ({plan['replicates']} replicates of {plan['per_replicate']}"
+             + (f", and {plan['morris']} Morris runs" if plan["morris"] else "") + ")")
+    if args.plan:
+        print(json.dumps(plan) if args.json else words)
+        return 0
+    if args.resume and args.out is None:
+        print("error: --resume needs -o, the folder of the samples to continue", file=sys.stderr)
+        return 2
+    print(words, file=sys.stderr if args.json else sys.stdout, flush=True)
+    try:
+        result = uncertainty(args.spec, out=args.out, resume=args.resume)
+    except DocumentError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 2
+    print(json.dumps(result.as_dict(), indent=1, allow_nan=False) if args.json else result.report())
+    return 0 if not result.failures else 3
 
 
 def _geometry(path: str, component: str | None) -> int:
