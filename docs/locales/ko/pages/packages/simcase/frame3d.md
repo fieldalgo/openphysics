@@ -2,7 +2,7 @@
 
 [English](../../../../../packages/simcase/frame3d.md) | **한국어**
 
-[문서 홈](../../../README.md)
+[문서 홈](../../index.md)
 
 세 문서 유형은 곧은 부재로 된 3D 골조를 JSON으로 쓰고, Python 없이 [galerkin.frame3d](../galerkin/frame3d.md)로 풉니다:
 
