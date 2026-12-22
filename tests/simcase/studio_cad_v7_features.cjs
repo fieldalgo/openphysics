@@ -29,8 +29,8 @@ test('adding an import adds its file and one import per solid, in one operation'
  assert.equal(text(doc),before,'the input is unchanged');
  assert.deepEqual([out.file,out.ids,out.bodies],['file1',['import2','import4'],['body3','body5']]);
  assert.deepEqual(out.doc.files,[{id:'file1',name:'bracket.step',sha256:sha(STEP),bytes:Buffer.byteLength(STEP),text:STEP}]);
- assert.deepEqual(out.doc.commands,[{op:'import',id:'import2',file:'file1',body:'body3',item:187,occurrence:[0,1]},
-  {op:'import',id:'import4',file:'file1',body:'body5',item:187,occurrence:[0,2]}]);
+ assert.deepEqual(out.doc.commands,[{op:'import',id:'import2',file:'file1',body:'body3',item:187,occurrence:[0,1],surfaces:'analytic'},
+  {op:'import',id:'import4',file:'file1',body:'body5',item:187,occurrence:[0,2],surfaces:'analytic'}]);
  assert.deepEqual(Object.keys(out.doc),['format','version','name','unit','next_id','files','workplanes','commands','materials','bodies','interfaces','conditions','studies']);
  // the same text again reuses its entry; the body of an import is a body of the model
  const again=F.addImport(out.doc,{name:'copy.step',text:STEP,solids:[{item:187,occurrence:[]}]});

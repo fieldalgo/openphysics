@@ -15,8 +15,8 @@ const imported=sel=>F.addImport(D.blankCadDocument('m','mm'),{name:'a.step',text
 test('addImport writes the name and colour it is given into a version 16 document, and only valid ones',()=>{
  const doc=imported({name:'Slab',appearance:{color:[0.5,0.25,1]}});
  assert.equal(doc.version,16);
- assert.deepEqual(doc.commands.at(-1),{op:'import',id:'import2',file:'file1',body:'body3',item:1,occurrence:[],name:'Slab',appearance:{color:[0.5,0.25,1]}});
- assert.deepEqual(imported({}).commands.at(-1),{op:'import',id:'import2',file:'file1',body:'body3',item:1,occurrence:[]});
+ assert.deepEqual(doc.commands.at(-1),{op:'import',id:'import2',file:'file1',body:'body3',item:1,occurrence:[],surfaces:'analytic',name:'Slab',appearance:{color:[0.5,0.25,1]}});
+ assert.deepEqual(imported({}).commands.at(-1),{op:'import',id:'import2',file:'file1',body:'body3',item:1,occurrence:[],surfaces:'analytic'});
  const bad=imported({name:'  ',appearance:{color:[0,0,2]}}).commands.at(-1);
  assert.equal('name' in bad||'appearance' in bad,false,'a blank name and a colour out of range are not written');
 });
@@ -34,7 +34,7 @@ test('a replacement keeps the import\'s name and colour and names the new file\'
 test('an import made before version 16 takes the new file\'s name and colour, and the notice says so',()=>{
  const doc=imported({});
  const out=F.replaceCadFile(doc,'file1',{name:'b.step',text:next,listed:{before:{solids:[solid()]},after:{solids:[solid({name:'',color:[0,0.5,0]})]}}});
- assert.deepEqual(out.commands.at(-1),{op:'import',id:'import2',file:'file1',body:'body3',item:1,occurrence:[],name:'Slab',appearance:{color:[0,0.5,0]}});
+ assert.deepEqual(out.commands.at(-1),{op:'import',id:'import2',file:'file1',body:'body3',item:1,occurrence:[],surfaces:'analytic',name:'Slab',appearance:{color:[0,0.5,0]}});
  assert.deepEqual(P.cadOperationNotice(out).filled,[{import:'import2',keys:['name','appearance']}]);
  // in an assembly, the part edit's notice carries them
  const asm=A.makeCadAssembly(doc),pid=asm.parts[0].id;
