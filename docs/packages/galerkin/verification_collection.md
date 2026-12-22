@@ -36,6 +36,7 @@ python examples/galerkin/verification_radiating_bar.py
 | Heat | [NAFEMS T4: conduction with convection](public_benchmarks.md) | — |
 | Flow | [Schäfer–Turek 2D-1 and 3D-1Z: flow past a cylinder](public_benchmarks.md) | — |
 | Flow | [Lid-driven cavity at Re = 1000](public_benchmarks.md) | — |
+| Coupled | [NAFEMS T1: thermal stress around a hot spot](#nafems-t1-thermal-stress-around-a-hot-spot) (this page) | [`verification_hot_spot.py`](../../../examples/galerkin/verification_hot_spot.py) |
 | Coupled | [Timoshenko bimetal strip](public_benchmarks.md) | — |
 | Coupled | [NAFEMS LE11: thermal stress in a solid](public_benchmarks.md) | — |
 
@@ -130,3 +131,29 @@ Conduction".**
 | T4-b: the change falls with the mesh size | 0.094, then 0.024 K | met |
 
 The test runs the full case.
+
+## Coupled
+
+### NAFEMS T1: thermal stress around a hot spot
+
+A disc of radius 1 mm at the centre of a 20 × 20 mm plate has a thermal strain of 10⁻³; the plate around it has none
+(E = 100 GPa, ν = 0.3, plane stress). **Compared with the NAFEMS target σ_yy = 50.0 MPa at D = (1 mm, 0), just outside the disc,
+quoted by the Abaqus Benchmarks Guide 2016, 4.3.1.**
+
+The stress of `solve_thermoelasticity` is constant on each triangle and jumps across the disc's edge, so the value at D is a linear fit
+of the triangles just outside.
+
+| Elements on the quarter arc | σ_yy at D | Difference |
+|---|---|---|
+| 8 | 46.355 MPa | −7.3 % |
+| 16 | 50.015 MPa | +0.03 % |
+| 32 | 50.308 MPa | +0.62 % |
+| 64 | 50.359 MPa | +0.72 % |
+
+| Criterion, fixed before the run | Measured | Verdict |
+|---|---|---|
+| C2-a: within 2 % | 0.72 % | met |
+| C2-b: the change falls with the mesh size | 3.66, 0.29, 0.05 MPa | met |
+
+The values settle near 50.4 MPa, not at 50.0. In an unbounded plate the exact value is E ε/2 = 50 MPa; we have not checked
+whether the plate's finite size explains the 0.7 %. The test runs the first three meshes and allows 5 %.
