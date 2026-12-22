@@ -2722,6 +2722,8 @@ MOVED_HELPERS = {"elasticity": ["lame", "constitutive", "element_materials", "el
                  "mode_coordinates": ["mode_coordinates", "scalar_coordinate_system", "solve_scalar_coordinates"]}
 MOVED_HELPERS["core.checks"] = ["uniform_step"]                  # never moved: always in galerkin.core
 NEVER_PUBLIC = {"region_property", "uniform_step", *MOVED_HELPERS["mode_coordinates"]}
+# names that galerkin.kernels added later and no public module ever held: kernel name -> (module, name there)
+ADDED = {"p2_space": ("galerkin._p2_geometry", "space")}
 
 
 HEAT_KERNELS = {"scalar_boundary_system", "source_load_3d", "dirichlet_from_faces"}
@@ -2738,7 +2740,10 @@ def test_kernels_reexport_the_moved_names_unchanged(rules):
     import galerkin
     import galerkin.kernels as kernels
     moved = {**MOVED_TOP_LEVEL, **MOVED_HELPERS}
-    assert sorted(kernels.__all__) == sorted(n for names in moved.values() for n in names)
+    assert sorted(kernels.__all__) == sorted([n for names in moved.values() for n in names] + list(ADDED))
+    for name, (module, original) in ADDED.items():
+        assert getattr(kernels, name) is getattr(importlib.import_module(module), original), name
+        assert not hasattr(galerkin, name), name
     for module, names in moved.items():
         for name in names:
             # L2 commits 6 and 8: the heat and mechanics helpers and the moving-mesh solves moved to package-private
@@ -2751,7 +2756,7 @@ def test_kernels_reexport_the_moved_names_unchanged(rules):
     assert not public & set(kernels.__all__)
     removed = {r.name for r in rules.removed if r.package == PACKAGE and r.kind == "name"}
     # galerkin.materials and galerkin.mode_coordinates were never public
-    assert removed == set(kernels.__all__) - NEVER_PUBLIC
+    assert removed == set(kernels.__all__) - NEVER_PUBLIC - set(ADDED)
     assert "galerkin.kernels" in rules.internal[PACKAGE]
 
 

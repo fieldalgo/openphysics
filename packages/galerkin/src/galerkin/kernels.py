@@ -31,6 +31,9 @@ matrices these assembly functions place, for galerkin's own modules.
   (all three from the package-private ``galerkin._heat_kernels`` since L2 commit 6, so
   that the clean public heat modules hold no removed name); and the region table
   look-up ``region_property`` (``galerkin.materials``);
+- quadratic triangles: ``p2_space(mesh)``, the numbering of the P2 unknowns that the 2D
+  P2 solves return (the vertices, then one per edge: ``edges``, ``cells`` and
+  ``edge_dof``; the package-private ``galerkin._p2_geometry``);
 - mechanics: ``lame``, ``constitutive``, ``element_materials``,
   ``element_constitutive``, ``stiffness_and_stress``, ``stress_of``, ``body_load``,
   ``check_solution``, ``displacement``, ``at_fixed`` and ``vector_stiffness`` (the
@@ -91,6 +94,7 @@ from .pml import radial_pml_coeffs
 from .materials import region_property
 from .solver import solve_dirichlet
 from ._heat_kernels import dirichlet_from_faces, scalar_boundary_system, source_load_3d
+from ._p2_geometry import space as p2_space
 from ._mechanics_kernels import (at_fixed, body_load, check_solution, constitutive, displacement,
                                  element_constitutive, element_materials, lame, physical_energy,
                                  stiffness_and_stress, stress_of, thermal_coefficient, vector_stiffness,
@@ -108,6 +112,8 @@ __all__ = [
     "uniform_step",
     # heat
     "scalar_boundary_system", "source_load_3d", "dirichlet_from_faces", "region_property",
+    # quadratic triangles: the numbering of the P2 dofs
+    "p2_space",
     # mechanics
     "lame", "constitutive", "element_materials", "element_constitutive", "stiffness_and_stress", "stress_of",
     "body_load", "check_solution", "displacement", "at_fixed", "vector_stiffness",

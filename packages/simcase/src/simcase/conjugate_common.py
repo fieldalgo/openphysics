@@ -29,8 +29,8 @@ def _dof_coordinates(mesh, order, dimension):
     if order == 1:
         return nodes
     if dimension == 2:
-        from galerkin import _electrostatics_p2 as p2
-        edges = np.asarray(p2.space(mesh).edges, dtype=int)
+        from galerkin.kernels import p2_space
+        edges = np.asarray(p2_space(mesh).edges, dtype=int)
         return np.concatenate([nodes, 0.5 * (nodes[edges[:, 0]] + nodes[edges[:, 1]])])
     from galerkin import QuadraticMesh3D
     return np.asarray(QuadraticMesh3D(mesh).nodes, dtype=float)
@@ -41,8 +41,8 @@ def _dof_cells(mesh, order, dimension):
     if dimension == 2:
         if order == 1:
             return np.asarray(mesh.triangles, dtype=int)
-        from galerkin import _electrostatics_p2 as p2
-        return np.asarray(p2.space(mesh).cells, dtype=int)
+        from galerkin.kernels import p2_space
+        return np.asarray(p2_space(mesh).cells, dtype=int)
     if order == 1:
         return np.asarray(mesh.tets, dtype=int)
     from galerkin import QuadraticMesh3D
@@ -57,8 +57,8 @@ def fixed_dofs(mesh, order, dimension, tags) -> set:
         exterior = _exterior_edges(mesh.triangles)
         edge_dof = None
         if order == 2:
-            from galerkin import _electrostatics_p2 as p2
-            edge_dof = p2.space(mesh).edge_dof
+            from galerkin.kernels import p2_space
+            edge_dof = p2_space(mesh).edge_dof
         for tag in tags:
             for a, b, _k in tag_edge_rows(mesh, tag, exterior).tolist():
                 out.update([a, b] + ([edge_dof[(min(a, b), max(a, b))]] if order == 2 else []))
