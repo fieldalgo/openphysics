@@ -192,6 +192,16 @@ closed forms:
 - **Repeat runs:** a re-run and a fresh process give bit-identical histories.
 - **Refusals and failures:** each refusal above, a design point the reader refuses, a runner
   that raises, a spent budget, and scipy reporting no success.
+- **Worker processes** ([`test_optimize_workers.py`](../../../tests/simcase/test_optimize_workers.py)):
+  `optimization.json` is byte-identical for 1, 2 and 4 workers and a serial run at one BLAS thread,
+  on five SLSQP cases, a failure at a gradient point and multi-start, under OpenBLAS's SkylakeX and
+  Haswell kernels.
+  - **At the default 4 OpenBLAS threads**, the 3-variable multi-start and the finishing-order check are
+    **registered, not met**. The serial run's threaded BLAS rounds a few solves differently from a
+    worker's one thread. The reports first differ at start 0, evaluation 24, and a later objective
+    differs by up to 0.35 % as the iterates drift; the optimum agrees within 2e-16.
+  - On a 20,000-node slab the 4-start report differs by 1.2e-10 relative. A serial run that must match
+    a parallel one runs at one thread (see [Worker processes](#worker-processes)).
 
 ## Limits
 
