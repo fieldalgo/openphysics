@@ -232,6 +232,12 @@ every mesh gives the same number and it is the root of the end's heat balance.
 | T1-a: within 0.5 K of 927 K | 0.004 K | met |
 | T1-b: within 1e-6 K of the root of k (1000 − T)/L = ε σ (T⁴ − 300⁴) | 2e-12 K | met |
 
+The same problem is also a `simcase` document. On the same mesh it gives the temperature of the script to 10⁻⁹ or better, which a test checks:
+
+```sh
+simcase run examples/simcase/verification_radiating_bar.json
+```
+
 The test runs the full case.
 
 ### NAFEMS T3: a bar with an oscillating end temperature
