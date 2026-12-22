@@ -124,6 +124,7 @@ series integrated term by term), and x0 carries F = −∫σ_xx dA. The errors e
 | TT1: the run against `solve_transient_heat_3d` and `ThermoelasticOperator3D` called directly, a fresh `solve_thermoelasticity_3d` per time, and the run on the mesh and its read-back (card 1) | identical bytes at every time | identical |
 | TT2: case T at {0.05, 0.1, 0.2, 0.5, 1}τ, h 0.25 mm, dt τ/160, both routes | e_T ≤ 2e-2, e_σ ≤ 5e-2, e_u ≤ 2e-2, e_F ≤ 2e-2 | e_T ≤ 1.6e-2, e_σ ≤ 3.6e-2, e_u ≤ 1.1e-2, e_F ≤ 1.1e-2 (largest at 0.05τ) |
 | TT2: dt τ/20 … τ/160 at 0.2τ, extrude route | slope of e_T ≥ 0.8; slope of e_σ ≥ 0.8 | e_T 0.96; **e_σ 0.26, registered, not met** |
+| TT2d (registered 2026-12-22 after that slope): the same runs compared with each other, dt against dt/2 at 0.2τ on the one mesh, largest difference over the finest run's largest value | both orders in [0.8, 1.2], for the temperature rise and for the stress | 0.911, 0.951; 0.911, 0.951 |
 | TT2w: case Tw at 0.2, 0.5 and τ | e_T ≤ 2e-2, e_σ ≤ 5e-2; the window's effect at 0.5τ over 10 e_σ | ≤ 7.9e-3, ≤ 3.0e-2; 38.7 e_σ |
 | TT3: the last of 41 times up to 50τ against `mechanics.thermoelastic3d` (case T, card 1) | u, σ, reactions ≤ 1e-6 | ≤ 4.9e-13 |
 | TT4: scikit-fem 12.0.2 P1 with its own backward Euler, then elasticity at every time, same mesh (card 1, case T) | T, u, σ, reactions per time ≤ 1e-9 | case T ≤ 1.1e-13; **card 1 1.0, registered, not met** (see below); post hoc ≤ 6.0e-13 |
@@ -133,7 +134,8 @@ series integrated term by term), and x0 carries F = −∫σ_xx dA. The errors e
 
 - e_σ at 0.2τ falls from 5.3e-2 to 3.1e-2 as dt goes from τ/20 to τ/160, and levels off. At h = 0.25 mm the
   spatial error of linear tetrahedra (3.0e-2 at τ) is larger than the time error, so the slope measured against the
-  closed form flattens. The registration expected this and kept the gate. e_T, whose spatial error is smaller,
+  closed form flattens. The registration expected this and kept the gate. Compared on one mesh (TT2d), the
+  stress converges in time at first order, as the temperature does. e_T, whose spatial error is smaller,
   falls at slope 0.96.
 - In TT4 the registered rule divides each time's difference by that time's largest reference value. Card 1 has no
   source before 0.1 ms. There the run's temperature rise is exactly 0 (the solve works on the rise), while
