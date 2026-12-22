@@ -207,7 +207,9 @@ def _interior_block(stiffness, mass, coupling, count):
     scaled.data *= scale[scaled.indices] * np.repeat(scale, np.diff(scaled.indptr))
     try:
         factor = splu(scaled, permc_spec="MMD_AT_PLUS_A", diag_pivot_thresh=0., options={"SymmetricMode": True})
-        # An independent check of the solve itself, whatever left the stiffness singular.
+        # An independent check of the solve itself, whatever left the stiffness singular. The limit 1 is
+        # empirical. Observed: at most 0.04 for bars up to 2000 times as long as thick, at least 130 for
+        # solids hanging on an edge or a node.
         singular = not (_inverse_norm(factor) * 64 * np.finfo(float).eps < 1)      # true for NaN too
     except RuntimeError:
         singular = True
