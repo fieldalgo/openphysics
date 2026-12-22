@@ -509,7 +509,9 @@ the server also gives `OPENPHYSICS_CAD_STEP_CACHE_BUDGET_S`, the shortest time l
 request on the same text (20 s + 3 s per MiB, also for the `--plc` replay, whose own limit is longer). The
 worker keeps what a request read in memory and writes it into the cache only when the request ends within
 that budget, so a request the server stops at its limit, or one that only a longer limit let finish, leaves
-the cache as it was, and the next request on the text reads as it did.
+the cache as it was, and the next request on the text reads as it did. An IGES file uses the same cache,
+keyed by the restated STEP exchange the worker hands the reader (its SHA-256) rather than by the IGES text;
+the worker's preprocessing and the kernel's restatement give the same exchange for the same file.
 
 **Changed in protocol 11: `surface_model` → `open_kind`.** The boolean `surface_model` of earlier drafts of
 section 4.4 is replaced by `open_kind` (`"surface_model"` or `"open_solid"`), and the free-edge keys are
