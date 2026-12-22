@@ -1,0 +1,10 @@
+# The DEVSIM reference environment of generate_devsim_diode.py, CPython 3.12 on Linux x86_64.
+# Install into its own virtual environment: python -m pip install --require-hashes --only-binary :all: -r requirements.txt
+devsim==2.13.1 \
+    --hash=sha256:486a89f10d1020fbd089053b87194373a09585cfe8f132079a0ff6805f66bdef
+numpy==2.5.5 \
+    --hash=sha256:704d819265e5d1064d932968e9ee85fff2103ccc78c05b878c06943ba27b8507
+scipy==1.18.1 \
+    --hash=sha256:f55fa87b6c612ecd6b058f167c53231b1d14e412efe361d3d6e38b3631c73218
+scipy-openblas32==0.3.34.481.7 \
+    --hash=sha256:b55275763ab5653836fd8fe309792a1d47aa92baccb894471db327a6b0613def

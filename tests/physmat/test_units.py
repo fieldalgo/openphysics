@@ -1375,6 +1375,17 @@ TOPOLOGY3D_OUTPUT_ONLY = {"compliance": "J", "compliance_sensitivity": "J"}
 #: galerkin.topology_optimization3d's MMA step: the optimality residual (output) and its stop tolerance (api)
 TOPOLOGY_MMA_OUTPUT_ONLY = {"optimality_residual": "1"}
 TOPOLOGY_MMA_MENUS = {"optimality_tolerance": ("1",)}
+# The registry additions of galerkin.semiconductor (drift-diffusion inputs and outputs).
+SEMICONDUCTOR_MENUS = {
+    "intrinsic_carrier_concentration": ("1/m^3", "1/cm^3"), "donor_concentration": ("1/m^3", "1/cm^3"),
+    "acceptor_concentration": ("1/m^3", "1/cm^3"), "electron_concentration": ("1/m^3", "1/cm^3"),
+    "hole_concentration": ("1/m^3", "1/cm^3"), "electron_mobility": ("m^2/(V s)", "cm^2/(V s)"),
+    "hole_mobility": ("m^2/(V s)", "cm^2/(V s)"), "electron_lifetime": ("ns", "us", "ms", "s"),
+    "hole_lifetime": ("ns", "us", "ms", "s"), "electron_auger_coefficient": ("m^6/s", "cm^6/s"),
+    "hole_auger_coefficient": ("m^6/s", "cm^6/s"), "recombination_rate": ("1/(m^3 s)", "1/(cm^3 s)"),
+    "electron_quasi_fermi_potential": ("mV", "V"), "hole_quasi_fermi_potential": ("mV", "V"),
+    "work_function_difference": ("mV", "V"), "bias_step": ("mV", "V"),
+    "electron_current_per_depth": ("A/m", "mA/mm"), "hole_current_per_depth": ("A/m", "mA/mm")}
 
 
 # The registry addition of refsol.buckling: column and plate geometry, the shear correction factor, the load ratio
@@ -1505,7 +1516,8 @@ def test_r11_every_menu_equals_the_design_table():
               NONLINEAR_MATERIAL_MENUS, HYPERELASTIC_DOCUMENT_MENUS, PIEZO_MODES_DOCUMENT_OUTPUT_ONLY,
               PIEZO_HARMONIC_DOCUMENT_OUTPUT_ONLY, PIEZO_LOSS_MENUS, TOPOLOGY3D_OUTPUT_ONLY, RANS_MENUS,
               ROTATING_MACHINE_MENUS, LEVEL_SET_MENUS, TOPOLOGY_MMA_OUTPUT_ONLY, TOPOLOGY_MMA_MENUS,
-              ELECTROCHEMISTRY_MENUS, ELECTROCHEMISTRY_OUTPUT_ONLY, SHELL_DOCUMENT_MENUS)
+              ELECTROCHEMISTRY_MENUS, ELECTROCHEMISTRY_OUTPUT_ONLY, SHELL_DOCUMENT_MENUS,
+              SEMICONDUCTOR_MENUS)
     assert set().union(*tables) == set(BASES) and sum(len(t) for t in tables) == len(BASES)
     for base, menu in {**DESIGN_MENUS, **PHASE2_MENUS, **PHASE3_MENUS, **PHASE3_L3_MENUS,
                        **PHASE3_L3_RADIUS_MENUS, **GROUP_INDEX_MENUS, **PML_SEARCH_MENUS, **MAGNETOSTATICS_MENUS,
@@ -1521,7 +1533,7 @@ def test_r11_every_menu_equals_the_design_table():
                        **HYPERELASTIC_MODEL_MENUS, **FATIGUE_MENUS, **RESPONSE_SPECTRUM_MENUS,
                        **NONLINEAR_MATERIAL_MENUS, **HYPERELASTIC_DOCUMENT_MENUS, **PIEZO_LOSS_MENUS,
                        **RANS_MENUS, **ROTATING_MACHINE_MENUS, **LEVEL_SET_MENUS, **TOPOLOGY_MMA_MENUS,
-                       **ELECTROCHEMISTRY_MENUS}.items():
+                       **ELECTROCHEMISTRY_MENUS, **SEMICONDUCTOR_MENUS}.items():
         want = menu + ((CANONICAL_ADDED[base],) if base in CANONICAL_ADDED else ())
         assert units.menu(base) == want, (base, units.menu(base), want)
     for base, unit in CANONICAL_ADDED.items():
@@ -1999,7 +2011,14 @@ def test_p2_names_are_legal_with_their_unit_and_places():
     assert units.quantity("torque").places == ("result",) and units.quantity("induced_voltage").places == ("result",)
     # its convection adds cell_peclet_number (result, with the maximum_ statistic): 498 and 658 until then.
     assert units.quantity("maximum_cell_peclet_number").places == ("result",)
-    assert len(units._ENTRIES) == 499 and len(names) == 660
+    # galerkin.semiconductor adds the 18 bases of SEMICONDUCTOR_MENUS and the inward_ names of its two carrier
+    # currents: 499 and 660 until then.
+    for name in ("inward_electron_current_per_depth", "inward_hole_current_per_depth"):
+        assert units.quantity(name).places == ("result",), name
+    assert units.quantity("electron_mobility").places == ("material", "api")
+    assert units.q("1400 cm^2/(V s)", "electron_mobility") == 0.14
+    assert units.q("1e16 1/cm^3", "donor_concentration") == 1e22
+    assert len(units._ENTRIES) == 517 and len(names) == 680
 
 
 P3_L2_NAMES = {  # name: (canonical unit, places) for every name L2 commit 5 of the galerkin step makes legal
