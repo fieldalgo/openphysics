@@ -2,6 +2,8 @@
 
 **English** | [한국어](../../locales/ko/pages/packages/galerkin/navier_stokes.md)
 
+New here? Start with the guided example: [First cooling calculation: a chip in an air channel](conjugate_heat_tutorial.md).
+
 `galerkin.navier_stokes` solves steady incompressible Navier–Stokes flow in 2D, per metre of depth,
 in SI units, on Taylor–Hood triangles: quadratic (P2) velocity and linear (P1) pressure. It is
 [`galerkin.stokes`](stokes.md) with the convective term.

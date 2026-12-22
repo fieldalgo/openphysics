@@ -15,7 +15,8 @@ import pytest
 ROOT = Path(__file__).resolve().parents[2]
 PAGES = [
     *[f'packages/galerkin/{name}_tutorial.md' for name in
-      ('thermal', 'joule', 'thermoelastic', 'transient', 'temperature_joule')],
+      ('thermal', 'joule', 'thermoelastic', 'transient', 'temperature_joule',
+       'conjugate_heat')],
     'packages/simcase/layered_wall_tutorial.md',
     'modeling/boundaries-units.md', 'results/saved-results.md',
     'validation/convergence.md', 'guide/troubleshooting.md',

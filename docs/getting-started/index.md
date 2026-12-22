@@ -28,6 +28,8 @@ and Studio support differ; check the overview feature matrix and each workflowâ€
 - [Tutorial: stress in a bracket from a STEP file](../packages/galerkin/step_stress_tutorial.md)
 - [Tutorial: effective properties of one cell, against laminate theory](../packages/galerkin/unit_cell_tutorial.md)
 
+- [First cooling calculation: a chip in an air channel](../packages/galerkin/conjugate_heat_tutorial.md)
+
 ## 3. Choose the next workflow
 
 Choose a workflow in the [user guide](../guide/index.md), then check its [API and document contract](../reference/index.md).

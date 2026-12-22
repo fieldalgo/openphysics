@@ -2,6 +2,8 @@
 
 [English](../../../../../packages/galerkin/conjugate_heat.md) | **한국어**
 
+처음이라면 따라 하기 예제부터 보세요: [첫 냉각 해석: 공기 채널 속의 칩](conjugate_heat_tutorial.md).
+
 `galerkin.conjugate_heat`는 고체와 유체 영역을 함께 지나는 정상 열 전달을 2D, 깊이 1 m당, SI 단위로 풉니다.
 유체는 주어진 속도로 열을 나르고, 모든 영역이 열을 전도합니다.
 

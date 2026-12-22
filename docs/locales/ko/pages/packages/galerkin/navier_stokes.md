@@ -2,6 +2,8 @@
 
 [English](../../../../../packages/galerkin/navier_stokes.md) | **한국어**
 
+처음이라면 따라 하기 예제부터 보세요: [첫 냉각 해석: 공기 채널 속의 칩](conjugate_heat_tutorial.md).
+
 `galerkin.navier_stokes`는 정상 비압축성 Navier–Stokes 유동을 2D, 깊이 1 m당, SI 단위로 풉니다. 요소는
 Taylor–Hood 삼각형(2차 P2 속도, 1차 P1 압력)입니다. [`galerkin.stokes`](stokes.md)에 대류항을 더한 것입니다.
 

@@ -75,6 +75,15 @@ frequencies are compared with the analytical box modes from `galerkin-refsol`:
   [search semantics](packages/simcase/cavity3d.md#search-and-failure-semantics)).
 - Validation: [cavity API, units and convergence](packages/galerkin/cavity_solver.md).
 
+## Guided examples
+
+Each guide has one script, the picture it computes and a page that explains the input, the result and the
+limits. Each script is run on its own and writes one PNG.
+
+| Guide | Script | What the picture shows |
+|---|---|---|
+| [First cooling calculation: a chip in an air channel](packages/galerkin/conjugate_heat_tutorial.md) | [`chip_cooling_channel.py`](../examples/galerkin/chip_cooling_channel.py) | Air speed, and temperature in the air, board and chip |
+
 ## Limits
 
 - The script guards against a broken picture: the heated plate must warm up, the
