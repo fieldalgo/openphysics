@@ -39,3 +39,10 @@ def test_cantilever_layout_quick_run_is_marked_unconverged(tmp_path, capsys):
     assert not values["converged"] and "NOT CONVERGED" in capsys.readouterr().out
     assert values["volume_fraction"] == pytest.approx(0.4, abs=1e-6)
     assert values["final_compliance"] < 0.5 * values["initial_compliance"]
+
+
+def test_magnet_motor_torque(tmp_path):
+    (values,) = quick("magnet_motor_torque", tmp_path)
+    assert values["maximum_torque"] == pytest.approx(0.2272, rel=0.01)  # the finest mesh of the guide
+    assert values["difference"] < 0.01  # against the slope of the flux linkage
+    assert values["cogging_torque"] < 1e-9

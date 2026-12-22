@@ -2,6 +2,8 @@
 
 **English** | [한국어](../../locales/ko/pages/packages/galerkin/rotating_machine.md)
 
+New here? Start with the guided example: [First motor calculation: flux lines and torque](rotating_machine_tutorial.md).
+
 `galerkin.rotating_machine` solves planar magnetics with a turning rotor on conforming P1 triangles, in SI units. It
 gives torque, flux linkage, back-EMF and cogging-torque time series for a machine of axial length `L`. It builds on
 the [2D transient eddy currents](transient_eddy_current.md) and on the permanent magnets of
