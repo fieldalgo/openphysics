@@ -302,6 +302,22 @@ def test_tt2_time_convergence_on_the_extrude_route():
         gate(f"TT2 slope {name}(0.2 tau)", "extrude", slope, slope >= 0.8)
 
 
+def test_tt2_time_order_on_one_mesh():
+    """Registered after TT2's stress slope, measured against the closed form, was hidden by the spatial error: the
+    differences of runs with dt and dt / 2 on the same mesh at 0.2 tau, relative to the finest run's largest
+    magnitude (temperature rise, stress), fall by a ratio whose log2 lies in [0.8, 1.2]."""
+    fields = []
+    for steps in (20, 40, 80, 160):
+        result, _ = _case("extrude", steps)
+        fields.append((result.temperature[steps // 5] - 300.0, result.stress[steps // 5]))
+    for i, name in ((0, "T"), (1, "sigma")):
+        size = np.abs(fields[-1][i]).max()
+        gaps = [np.abs(a[i] - b[i]).max() / size for a, b in zip(fields[:-1], fields[1:])]
+        orders = np.log2(np.array(gaps[:-1]) / np.array(gaps[1:]))
+        print("TT2 same mesh", name, gaps, orders)
+        assert np.all((orders >= 0.8) & (orders <= 1.2)), (name, gaps, orders)
+
+
 def test_tt2w_the_source_window():
     window = (0.0, 0.3 * TAU)
     windowed, tags = _case("extrude", 160, window)
