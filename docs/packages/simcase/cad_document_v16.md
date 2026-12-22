@@ -9,7 +9,7 @@ first round: what a STEP file brings into a model (stage 8b), the operations tha
 built shape for analysis (stage 8c), and the regions an analysis needs beside the parts (stage 8d).
 Studio and the CAD worker do not read or write version 16 yet. The tracks of section 13 implement it, and
 the acceptance cases are registered apart from them (section 12). The user decided Q3, Q5 and Q9 on 2026-12-22
-(stay within the pinned kernel), and the coordinator Q1, Q4, Q6 to Q8 and Q12; Q2, Q4a, Q10, Q11 and Q13 wait for tracks B, C and F
+(stay within the pinned kernel), and the coordinator Q1, Q2, Q4, Q6 to Q8 and Q12; Q4a, Q10, Q11 and Q13 wait for tracks B, C and F
 (section 14). A later change may amend this page. The amending change must edit this
 page, its Korean counterpart and the affected tests together.
 
@@ -126,20 +126,28 @@ in the operation's notice and kept with its last placement and its old part defi
 ### 4.4 Open shells and face sets
 
 The file listing (`--step-list`, version 7 section 10) reports, for every solid it lists that is not
-closed, what is missing, so that Studio can say why before the user picks it:
+closed, what it is and what is missing, so that Studio can say why before the user picks it:
 
 | Key | Meaning |
 |---|---|
-| `free_edges` | the number of edges used by one face only |
-| `largest_gap_mm` | the largest distance between a free edge and the free edge nearest to it, along its length |
-| `loops` | the free edges joined into closed loops, each `{"edges", "length_mm", "planar"}` |
-| `repairable_at_mm` | the smallest `gap_mm` of section 5.1 at which sewing alone would close the shell, or `null` when a loop no pair of edges explains remains (a missing face) |
-| `surface_model` | true for a `SHELL_BASED_SURFACE_MODEL` or another face set the file gives without a solid |
+| `open_kind` | `"surface_model"` when the file declares the faces as a surface model (a `SHELL_BASED_SURFACE_MODEL` or another face set it gives without a solid); `"open_solid"` when the file gives a solid whose shell does not close |
+| `free_edges` | for an `open_solid`, the number of edges used by one face only; `null` for a surface model |
+| `largest_gap_mm` | for an `open_solid`, the largest distance between a free edge and the free edge nearest to it, along its length; `null` for a surface model |
+| `loops` | for an `open_solid`, the free edges joined into closed loops, each `{"edges", "length_mm", "planar"}`; `null` for a surface model |
+| `repairable_at_mm` | for an `open_solid`, the smallest `gap_mm` of section 5.1 at which sewing alone would close the shell, or `null` when a loop no pair of edges explains remains (a missing face); `null` for a surface model |
+
+The worker computes the measures in its own pass over the reader's open body (Q2). `open_kind` is read
+from the file's own entities, not from the warnings: the kernel's `imported_as_surfaces` and `open_body`
+(section 4.5) still come as the kernel gives them, and Studio words the entry from `open_kind`.
 
 Importing such a solid stays refused with `CAD_IMPORT` `open` (version 7 section 4), whose `params` gain
 the same keys. Studio offers, beside the refusal, to import it with a `repair` at `repairable_at_mm`
-(section 5.1) when that is not `null` and within its limit. A face set with no shell at all
-(`surface_model` with faces that share no edge) is `open` with `free_edges` equal to every edge.
+(section 5.1) when that is not `null` and within its limit. A face set with no shell at all is a
+`surface_model`.
+
+**What is checked.** On the NIST MBE PMI test parts every listed solid that is not closed is one its file
+declares as a surface model, so `open_kind` is checked there. None of those files holds an open solid: the
+measures of an `open_solid` are checked only on hand-made test files.
 
 ### 4.5 The reader's warnings
 
@@ -419,7 +427,7 @@ time one operation takes on the largest registered case, with the margin [stage 
 | Operation | Pinned kernel call | Public on the pin |
 |---|---|---|
 | STEP assembly tree, names, colours, hidden, layers | the reader's product tree and imported bodies (`name`, `color`, `path`, `instance`, `hidden`, `layer`) | yes |
-| open-shell diagnostics | the reader's `closed`, `file_faces`, `refused`; free-edge pairing as the repair does | partly: the free-edge measures need the worker's own pass **(Q2)** |
+| open-shell diagnostics | the reader's `closed`, `file_faces`, `refused`; free-edge pairing as the repair does | yes: the free-edge measures are the worker's own pass (Q2) |
 | IGES | `iges_import` (restated as STEP) | yes (section 4.6) |
 | `repair` gaps, patches | `repair` (`gap`, `patch_holes`, `heal_first`) | yes |
 | `repair` short edges, slivers above tolerance | none | no: limited to tolerance (Q3) |
@@ -530,15 +538,17 @@ Answered:
   bosses, ribs and slots are out of scope, and features that meet are separate groups. Studio proposes each
   size from the mesh size (by default 0.05 h); the document stores it as an absolute size (section 5.2). The
   tolerances wait for Q4a.
+- **Q2 (coordinator, 2026-12-22, on track F's classification of the NIST MBE PMI test parts).** The
+  listing says of each solid that is not closed whether the file declares it a surface model or gives an
+  open solid (`open_kind`); an open solid carries its free-edge count and largest gap, from the worker's
+  own pass (section 4.4). The first part is checked on the NIST parts; open solids are checked only on
+  hand-made test files, since those parts hold none.
 - **Q12 (coordinator).** In this version a shell sewn from 144 and 143 surfaces keeps the restated numbers,
   marked `"naming": "translation"`; matching them back to DE numbers waits for third-party IGES files, in a
   later version (section 4.6).
 
 Open, to be decided on the reports of tracks B, C and F:
 
-- **Q2 (open-shell diagnostics).** Whether the free-edge measures of section 4.4 come from the worker's own
-  pass over the reader's open body (proposed) or wait for a kernel call, and whether `repairable_at_mm` is
-  worth its cost on files with many free edges (the kernel pairs at most 20 000).
 - **Q4a (recognition tolerances).** The angle tolerance within which the worker takes two normals as equal
   (tangency of a fillet), and the position on the axis of the point given to `classify_point` (a hole or a
   boss), after tracks B and C measure them on the NIST MBE PMI test parts (section 5.2).
