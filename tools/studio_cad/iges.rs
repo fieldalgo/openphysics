@@ -54,6 +54,14 @@ fn cards(text: &str) -> Vec<String> {
     text.lines().filter(|l| !l.is_empty()).map(|l| format!("{l:<80}")).collect()
 }
 
+/// Whether the cards of a section are numbered 1, 2, 3 and so on in columns 74 to 80, as IGES 5.3 section
+/// 2.1 has them. A section with a number that is not one (a writer that leaves the columns blank) is not judged.
+fn in_sequence(cards: &[String], letter: u8) -> bool {
+    let numbers: Option<Vec<usize>> =
+        cards.iter().filter(|l| l.as_bytes().get(72) == Some(&letter)).map(|l| l.get(73..80).and_then(|n| n.trim().parse().ok())).collect();
+    numbers.is_none_or(|n| n.iter().enumerate().all(|(k, &v)| v == k + 1))
+}
+
 /// Splits the Global section's free-format data into its fields: `delim` between parameters,
 /// `rdelim` at the end, Hollerith strings (`nH...`) read whole.
 fn global_fields(data: &str) -> Vec<String> {
@@ -97,7 +105,8 @@ fn global_fields(data: &str) -> Vec<String> {
             }
             if j < b.len() && b[j] == 'H' {
                 let n: usize = b[start..j].iter().collect::<String>().parse().unwrap_or(0);
-                let end = (j + 1 + n).min(b.len());
+                // a declared length may be any number, up to the largest there is
+                let end = (j + 1).saturating_add(n).min(b.len());
                 cur = b[j + 1..end].iter().collect();
                 i = end;
                 continue;
@@ -190,17 +199,25 @@ pub fn prepare(text: &str) -> Result<Prepared, Error> {
         _ => {}
     }
     let mut cards = cards(text);
+    // The Global section states the unit and the delimiters: with a card missing, doubled or out of place its
+    // fields shift, and another field is read as the unit.
+    if !in_sequence(&cards, b'G') {
+        let message = "The IGES file is damaged: the cards of its Global section, which states its unit, are not numbered 1, 2, 3 and so on (a card is missing, doubled or out of place)";
+        return Err(refused("read", message, json!({"message": message, "section": "G"})));
+    }
     let global: String = cards.iter().filter(|l| l.as_bytes().get(72) == Some(&b'G')).map(|l| l.get(0..72).unwrap_or("")).collect();
     let g = global_fields(&global);
     let delim = g[0].chars().next().unwrap_or(',');
     let rdelim = g[1].chars().next().unwrap_or(';');
     // Global field 13 (model space scale): fields are numbered from 1, the delimiters are 1 and 2.
-    let scale = g.get(12).and_then(|s| real(s)).unwrap_or(1.0);
-    if (scale - 1.0).abs() > 1e-12 {
+    // Blank, it is 1; anything else that is not a number leaves the lengths' size unknown.
+    let stated = g.get(12).map(|s| s.trim()).filter(|s| !s.is_empty());
+    let scale = stated.map_or(Some(1.0), real).unwrap_or(f64::NAN);
+    if !((scale - 1.0).abs() <= 1e-12) {
         return Err(refused(
             "units",
-            format!("The IGES file's model space scale is {scale}, not 1; it is not applied, so the file is not read"),
-            json!({"scale": scale}),
+            format!("The IGES file's model space scale is {}, not 1; it is not applied, so the file is not read", stated.unwrap_or("")),
+            json!({"scale": if scale.is_finite() { json!(scale) } else { Value::Null }}),
         ));
     }
     let p_start = cards.iter().position(|l| l.as_bytes().get(72) == Some(&b'P')).unwrap_or(cards.len());
@@ -208,6 +225,12 @@ pub fn prepare(text: &str) -> Result<Prepared, Error> {
     rigid(&cards, p_start, &des, delim, rdelim)?;
     let unit = unit_name(g.get(13).map(String::as_str).unwrap_or(""), g.get(14).map(String::as_str).unwrap_or(""));
     let mut notes = Vec::new();
+    // Entities are pairs of Directory cards, named by their place: one card too few or too many pairs the
+    // wrong halves from there on, and what they were (a solid, say) is lost without a word.
+    let d_cards = cards.iter().filter(|l| l.as_bytes().get(72) == Some(&b'D')).count();
+    if d_cards % 2 == 1 || !in_sequence(&cards, b'D') {
+        notes.push("The Directory section is damaged: its cards are not pairs numbered 1, 2, 3 and so on (a card is missing, doubled or out of place), so solids may be missing or wrong".to_string());
+    }
     for e in des.iter().filter(|e| e.typ == 104 && e.form == 0) {
         let p = parameters(&cards, p_start, e, delim, rdelim);
         let c = |k: usize| p.get(k).and_then(|s| real(s)).unwrap_or(0.0);
