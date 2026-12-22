@@ -169,6 +169,8 @@ MATERIAL_READERS["remanent_flux_density"] = {
     "read_types": MAGNETIC_MATERIAL_TYPES,
     "unread_message": "remanent_flux_density (a linear permanent magnet) is read by em.magnetostatics3d only; give the "
                       "property the physics reads"}
+#: the physics types that read a material's ``bh_model`` (a nonlinear B-H curve)
+BH_MODEL_READ_TYPES = ["em.magnetostatics3d", "em.transient_eddy3d"]
 #: the types of a material's ``bh_model`` (a nonlinear B-H curve)
 BH_MODEL_TYPES = ("frohlich", "table")
 
@@ -397,12 +399,13 @@ def orthotropic_ply_slots(m: str) -> list[dict]:
 
 
 def bh_model_slots(m: str) -> list[dict]:
-    """A material's ``bh_model``, a nonlinear single-valued B-H curve read by em.magnetostatics3d only: ``frohlich``
+    """A material's ``bh_model``, a nonlinear single-valued B-H curve read by em.magnetostatics3d and
+    em.transient_eddy3d: ``frohlich``
     (``initial_relative_permeability`` and ``saturation_flux_density``) or ``table`` (``magnetic_flux_density`` and
     ``magnetic_field`` tagged arrays); the kind checks which keys a type needs."""
-    return [_obj(m, read_types=MAGNETIC_MATERIAL_TYPES,
-                 unread_message="bh_model (a nonlinear B-H curve) is read by em.magnetostatics3d only; give "
-                                "relative_permeability"),
+    return [_obj(m, read_types=BH_MODEL_READ_TYPES,
+                 unread_message="bh_model (a nonlinear B-H curve) is read by em.magnetostatics3d and "
+                                "em.transient_eddy3d only; give relative_permeability"),
             _leaf(f"{m}.type", "enum", values=list(BH_MODEL_TYPES), required=True),
             _q(f"{m}.initial_relative_permeability", "initial_relative_permeability", ("BD",)),
             _q(f"{m}.saturation_flux_density", "saturation_flux_density", ("QS",)),

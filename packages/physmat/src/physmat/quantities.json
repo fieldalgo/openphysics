@@ -265,6 +265,7 @@
   "W-PRESCRIBED-FLOW": {"severity": "warning", "en": "The solved flow rate through a boundary is off that of its prescribed velocity.", "ko": "경계를 지나는 풀린 유량이 지정한 속도의 유량과 다름."},
   "W-LAMINAR-LIMIT": {"severity": "warning", "en": "The Reynolds number of a pipe or channel is above the laminar range, so the laminar solution may not be the real pressure loss.", "ko": "관이나 채널의 레이놀즈 수가 층류 범위를 넘어, 층류 답이 실제 압력 손실이 아닐 수 있음."},
   "W-PIECE-DROPPED": {"severity": "warning", "en": "A piece under the sliver limit is left out of the mesh.", "ko": "가는 조각 한도보다 작은 조각을 메시에서 뺌."},
+  "W-CURRENT-STEP": {"severity": "warning", "en": "A current step from rest under BDF2 started after one backward-Euler step: the voltage after the step undershoots.", "ko": "후진 Euler 한 걸음 뒤에 시작한 BDF2에서 정지 상태의 전류 계단: 계단 뒤 전압이 아래로 넘침."},
   "I-PM-ROUNDING": {"severity": "info", "en": "A geometry value moved by less than 1e-3 pm onto the pm grid.", "ko": "형상 값이 pm 격자로 1e-3 pm 미만 옮겨짐.", "raised_by": ["physmat.units"]},
   "I-VERTEX-SNAPPED": {"severity": "info", "en": "A mesher dropped or merged an input vertex.", "ko": "메셔가 입력 꼭짓점을 버리거나 합침."},
   "I-DEFAULT-BOUNDARY": {"severity": "info", "en": "An omitted boundary gets the physics' natural condition.", "ko": "생략된 경계에 물리의 자연 조건을 씀."},
@@ -2133,9 +2134,31 @@
    "domain": null,
    "band": null,
    "places": ["document", "api", "result"],
-   "qualifiers": {"role": ["reference"]},
+   "qualifiers": {"role": ["reference"], "statistic": ["maximum"]},
    "symbols": ["B"],
    "description": {"en": "Magnetic flux density B (a uniform field of a reference case as input; per element as output).", "ko": "자속 밀도 B(입력은 기준 사례의 균일 자기장, 출력은 요소별 값)."}
+  },
+  "source_work": {
+   "dimension": {"M": 1, "L": 2, "T": -2},
+   "unit": "J",
+   "menu": ["J"],
+   "kind": "ordinary",
+   "rank": ["scalar"],
+   "domain": null,
+   "band": null,
+   "places": ["result"],
+   "description": {"en": "Work done by the electric sources (conductors and coils) since rest (output).", "ko": "정지 상태부터 전기 원천(도체와 코일)이 한 일(출력)."}
+  },
+  "relative_energy_balance": {
+   "dimension": {},
+   "unit": "1",
+   "menu": ["1"],
+   "kind": "ordinary",
+   "rank": ["scalar"],
+   "domain": null,
+   "band": null,
+   "places": ["result"],
+   "description": {"en": "Source work minus stored energy minus dissipated energy, over the source work (output).", "ko": "원천의 일에서 저장 에너지와 소산 에너지를 뺀 값을 원천의 일로 나눈 값(출력)."}
   },
   "core_loss_density": {"dimension": {"M": 1, "L": -1, "T": -3}, "unit": "W/m^3", "menu": ["W/m^3", "W/cm^3"], "kind": "ordinary", "rank": ["scalar"], "domain": {"min": "0"}, "band": null, "places": ["api", "result"], "qualifiers": {"role": ["reference"]}, "description": {"en": "Time-averaged magnetic core loss per unit volume (reference_: at the reference frequency and peak flux density of a loss law).", "ko": "단위 부피당 시간 평균 철손(reference_: 손실 법칙의 기준 주파수와 최대 자속 밀도에서의 값)."}},
   "hysteresis_loss_density": {"dimension": {"M": 1, "L": -1, "T": -3}, "unit": "W/m^3", "menu": ["W/m^3", "W/cm^3"], "kind": "ordinary", "rank": ["scalar"], "domain": {"min": "0"}, "band": null, "places": ["api", "result"], "qualifiers": {"role": ["reference"]}, "description": {"en": "Hysteresis part of the core loss per unit volume.", "ko": "단위 부피당 철손의 히스테리시스 성분."}},
@@ -3118,6 +3141,18 @@
    "places": ["result"],
    "hint": false,
    "description": {"en": "Second Piola-Kirchhoff stress S = F^-1 P, on the reference configuration.", "ko": "제2 Piola-Kirchhoff 응력 S = F^-1 P(기준 형상에서)."}
+  },
+  "backward_euler_step_count": {
+   "dimension": {},
+   "unit": "1",
+   "menu": ["1"],
+   "kind": "count",
+   "rank": ["scalar"],
+   "domain": {"min": "1"},
+   "band": null,
+   "places": ["document"],
+   "hint": false,
+   "description": {"en": "Number of backward-Euler steps before BDF2 starts.", "ko": "BDF2를 시작하기 전의 후진 Euler 걸음 수."}
   },
   "load_step_count": {
    "dimension": {},
