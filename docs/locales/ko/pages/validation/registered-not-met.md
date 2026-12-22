@@ -856,6 +856,17 @@
   - **다음 조치:** 문서에 없음
   - **영향:** 3D J2(von Mises) 소성: 확립되지 않음: "소성 항 없는 제한은 못 잡음"
 
+### [poroelasticity.md](../packages/galerkin/poroelasticity.md)
+
+- **항목** ([검증](../packages/galerkin/poroelasticity.md#검증)): 관문: B6; 확인: T, M, 제조해 실행, SK의 모든 단계에서 유체 수지와 힘 수지; 한계: 단계 자신의 절댓값 합의 1e-10 이하(등록); 측정: 등록한 정규화에서는 T3의 배수된 단계가 1.0(모든 항이 반올림 오차): 그 단계에서 **등록 기준 미충족**, 나머지는 충족; 이 결과를 본 뒤 정한(사후) `fluid_balance_residual`의 실행 전체 정규화로는 모두 한계 이내
+  - **원인:** "모든 항이 반올림 오차"
+  - **다음 조치:** 문서에 없음
+  - **영향:** 2D 준정적 다공 탄성(Biot), 평면 변형: 확립되지 않음: "T3의 배수된 단계가 1.0"
+- **항목** ([검증](../packages/galerkin/poroelasticity.md#검증)): - I2 `alpha p` 부호 반전, T1 또는 M1을 10배 이상 실패시켜야 함: **등록 기준 미충족**(배수를 잴 수 없음; 거부로 잡힘: T1과 M1 모두 첫 단계를 특이로 거부).
+  - **원인:** "첫 단계를 특이로 거부"
+  - **다음 조치:** 문서에 없음
+  - **영향:** 2D 준정적 다공 탄성(Biot), 평면 변형: 확립되지 않음: "배수를 잴 수 없음"
+
 ### [public_benchmarks.md](../packages/galerkin/public_benchmarks.md)
 
 - **항목** ([NAFEMS LE10: 압력을 받는 두꺼운 판(3D)](../packages/galerkin/public_benchmarks.md#nafems-le10-압력을-받는-두꺼운-판3d)): 기준: LE10-b; 등록: Richardson 값(n = 2, 4, 8)이 −5.38의 1 % 안; 측정: −5.562 MPa(3.4 %), 차수 0.51; 판정: **등록, 미충족**
