@@ -401,3 +401,23 @@ def test_results_are_read_only_and_carry_units():
     assert r.units["flux_linkage"] == "Wb" and r.units["electric_power"] == "W"
     assert set(r.flux_linkage) == {"w"} and r.stored_energy == {}
     assert r.electric_power["v"][-1] < 0 < r.electric_power["r"][-1]
+
+
+@pytest.mark.parametrize("scheme, start, later", [("bdf2", [1.0, -0.5, 0.0], [1.5, -0.5, 0.0]),
+                                                  ("backward_euler", [1.0, 0.0, 0.0], [1.0, 0.0, 0.0])])
+def test_impulses_of_an_ideal_step_as_documented(scheme, start, later):
+    """A voltage step on a capacitor and a current step into a winding, in units of C V/dt and L I/dt (docs, Limits)."""
+    dt = 1e-5
+    time = np.arange(9)*dt
+
+    def step(t):
+        return float(t > 3.5*dt)
+    for source, first, expected in ((1.0, 1, start), (step, 4, later)):
+        r = c.solenoid(8, [VoltageSource("v", "a", "0", electric_potential=source),
+                           Capacitor("c", "a", "0", capacitance=c.CAPACITANCE),
+                           CurrentSource("i", "0", "x", current=source), FieldBranch("w", "x", "0")], time, scheme=scheme)
+        charge = r.current["c"][first:first + 3]*dt/c.CAPACITANCE
+        flux = r.electric_potential["w"][first:first + 3]*dt/r.flux_linkage["w"][-1]
+        np.testing.assert_allclose(charge, expected, atol=1e-9)
+        np.testing.assert_allclose(flux, expected, atol=1e-9)
+        np.testing.assert_allclose(r.electric_potential["c"][first:], 1.0, rtol=1e-12)
