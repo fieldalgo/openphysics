@@ -7,7 +7,9 @@ The records in tests/simcase/reference_values/vtk/ hold what VTK 9.5.2, meshio 5
 once, in a separate study environment, from the Exodus files simcase writes for the cases M1-M3
 (exodus_simcase_files.json, digests of canonical arrays), from the Exodus fixtures in data/exodus
 (exodus_foreign_files.json) and from the VTU fixtures VTK wrote in data/vtu (vtu_written_by_vtk.json).
-None of those tools is imported here.
+tests/simcase/reference_values/meshio/vtu_read_by_meshio.json holds what meshio 5.3.5 reads from the same VTU
+fixtures, made by the generator beside it on CPython 3.12: from CPython 3.13.13 and 3.14.4 (gh-145264) meshio
+5.3.5 cannot read files with an AppendedData section. None of those tools is imported here.
 """
 
 import hashlib
@@ -29,6 +31,7 @@ RECORDS = HERE / "reference_values" / "vtk"
 OURS = load_reference(RECORDS / "exodus_simcase_files.json")
 FOREIGN = load_reference(RECORDS / "exodus_foreign_files.json")
 VTU_RECORD = load_reference(RECORDS / "vtu_written_by_vtk.json")
+MESHIO_RECORD = load_reference(HERE / "reference_values" / "meshio" / "vtu_read_by_meshio.json")
 
 
 def _hex(name, ref=OURS):
@@ -161,3 +164,44 @@ def test_vtk_written_vtu_files_read_as_vtk_reads_them(name):
     for array_name, blocks in data.cell_data.items():
         values, expected = np.concatenate(blocks), a[p + f"cell__{array_name}"]
         assert values.dtype == expected.dtype and np.array_equal(values, expected), array_name
+
+
+def _meshio_reading(stem):
+    """``(points, [(type, nodes)], {name: array}, {name: [array per block]})`` of the stored meshio reading,
+    in meshio's order (the indices in the array names)."""
+    a, p = MESHIO_RECORD.arrays, f"meshio__{stem}__"
+    rest = {k[len(p):]: v for k, v in a.items() if k.startswith(p)}
+    cells = sorted((int(k.split("__")[1]), k.split("__")[2], v) for k, v in rest.items() if k.startswith("cells__"))
+    points = sorted((int(k.split("__")[1]), k.split("__")[2], v) for k, v in rest.items() if k.startswith("point__"))
+    blocks = sorted((int(k.split("__")[1]), k.split("__")[2], int(k.split("__")[3]), v)
+                    for k, v in rest.items() if k.startswith("cell__"))
+    cell_data = {}
+    for _, name, _, value in blocks:
+        cell_data.setdefault(name, []).append(value)
+    assert set(rest) == {"points"} | {f"cells__{k}__{t}" for k, t, _ in cells} | \
+        {f"point__{i}__{n}" for i, n, _ in points} | {f"cell__{i}__{n}__{k}" for i, n, k, _ in blocks}
+    return rest["points"], [(t, v) for _, t, v in cells], {n: v for _, n, v in points}, cell_data
+
+
+@pytest.mark.parametrize("name", sorted(MESHIO_RECORD.inputs["fixtures_sha256"]))
+def test_vtk_written_vtu_files_read_as_the_stored_meshio_readings(name):
+    """V3 on every VTU fixture against meshio's stored readings: the checks of
+    test_exodus_vtu.py::test_vtk_written_vtu_files_read_as_meshio_reads_them, which reads meshio live only
+    for the fixtures without an AppendedData section."""
+    path = VTU / name
+    assert hashlib.sha256(path.read_bytes()).hexdigest() == MESHIO_RECORD.inputs["fixtures_sha256"][name]
+    points, cells, point_data, cell_data = _meshio_reading(name.removesuffix(".vtu"))
+    data = export.read_vtu(path)
+    assert np.array_equal(points, data.points)
+    # meshio stores wedges in its own node order (VTK nodes 0, 2, 1, 3, 5, 4); read_vtu keeps VTK's
+    assert [(t, b.tolist()) for t, b in cells] == \
+        [(t, (b[:, [0, 2, 1, 3, 5, 4]] if t == "wedge" else b).tolist()) for t, b in data.cells]
+    assert list(point_data) == list(data.point_data) and list(cell_data) == list(data.cell_data)
+    # same numeric type; read_vtu gives native byte order where meshio keeps a big-endian file's
+    native = lambda dtype: dtype.newbyteorder("=")  # noqa: E731
+    for array_name, value in point_data.items():
+        assert native(value.dtype) == data.point_data[array_name].dtype
+        assert np.array_equal(value, data.point_data[array_name])
+    for array_name, value in cell_data.items():
+        assert len(value) == len(data.cell_data[array_name])
+        assert all(native(a.dtype) == b.dtype and np.array_equal(a, b) for a, b in zip(value, data.cell_data[array_name]))
