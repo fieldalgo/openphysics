@@ -486,7 +486,9 @@ def test_each_pre_pass_note_is_a_repaired_issue_naming_its_entity(worker, case):
     if case == "line_profile":
         assert [i["item"] for i in notes] == [made["line"]]
     if case == "full_circle":
-        assert [i["item"] for i in notes] == [made["cos"]]
+        # every full circle is split (the side's two, each end plate's one); the one turned is the side's bottom
+        assert len(notes) == 4 and [i["item"] for i in notes].count(made["cos"]) == 2, notes
+        assert [i["item"] for i in notes if "runs against its parameter-space curve" in i["message"]] == [made["cos"]]
     # the issues from the worker's and the translation's warnings come first, in the warnings' order
     head = reply["issues"][:len(notes)]
     assert [i["message"] for i in head] == reply["warnings"][:len(notes)]
