@@ -164,3 +164,20 @@ def test_docs_contact_example_runs():
     assert "rebound" in out.getvalue()
     result = namespace["result"]
     assert abs(result.linear_momentum[-1, 0]/(7800.0*0.05**2) - 1.0) <= 0.05
+
+
+def test_contact_setup_is_linear_in_the_prescribed_components():
+    # the count of prescribed components per node was quadratic in their number (hours at 1e5 components)
+    import time
+    import explicit_dynamics_cases as base
+    mesh = box_mesh(1.0, 1.0, 0.01, 100, 100, 1)
+    body = base.body_of(mesh, 1e6, 0.3, 1000.0)
+    top = np.flatnonzero(np.isclose(mesh.nodes[:, 2], 0.01))
+    plane = {"z0": ed.RigidPlane3D([0.0, 0.0, -1.0], [0.0, 0.0, 1.0])}
+    seconds = []
+    for count in (len(top)//4, len(top)):
+        prescribed = [int(k) for k in top[:count] for _ in range(3)]
+        start = time.perf_counter()
+        ed._Contact(mesh, body, plane, 1.0, 1.0, prescribed)
+        seconds.append(time.perf_counter() - start)
+    assert seconds[1] <= 1.0 and seconds[1] <= 8*seconds[0] + 0.05, seconds
