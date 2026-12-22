@@ -38,7 +38,7 @@ the two-phase Neumann problem, 400 cells and 800 steps to 0.25 s.
 | `mesh.subdivision_count` | `[nx, ny]`, the structured `galerkin.rectangle_mesh` the engine was validated on (a 1D problem is a strip with `ny = 1`) |
 | `materials.<m>.phase_change` | `solid` and `liquid`, each with `thermal_conductivity` and `volumetric_heat_capacity`; `volumetric_latent_heat` (≥ 0); and either `melting_temperature` (isothermal) or `solidus_temperature` and `liquidus_temperature` (solidus < liquidus). Read by this kind only. |
 | `materials.<m>.source` | Required: physmat has no phase-change record, so the author gives the values and their source. A `physmat:` name is refused. |
-| `physics.<n>.material` | The local material |
+| `physics.<n>.material` | The local material. A later version with several materials will take the version 1 region form, with `background.material` and feature materials, beside this rectangle form, as `thermal.transient2d` has both; this key does not carry over to it. |
 | `physics.<n>.initial_temperature` | Uniform |
 | `physics.<n>.prescribed_temperature` | Per side: a constant, or one value per study time (`{"unit": "K", "values": [...]}`) |
 | `physics.<n>.inward_heat_flux`, `convection` | Per side, constant (`convection`: `heat_transfer_coefficient`, `ambient_temperature`) |
