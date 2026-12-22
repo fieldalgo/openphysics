@@ -404,6 +404,10 @@ def _core_loss_total():
     from galerkin.mesh import rectangle_mesh
     mesh = rectangle_mesh(1.0, 1.0, 2, 2)
     return core_loss_total, dict(mesh=mesh, core_loss_density=np.ones(8))
+def _large_sliding_frictional_contact_3d():
+    from galerkin.contact3d import solve_large_sliding_frictional_contact_3d
+    _, kwargs = _frictional_contact_3d()
+    return solve_large_sliding_frictional_contact_3d, kwargs
 
 
 def _basquin_damage():
@@ -2784,6 +2788,8 @@ STRING_CASES = {"galerkin.thermal:solve_steady_heat": _steady_heat,
                 "galerkin.contact3d:RigidSurface3D": _rigid_surface_3d,
                 # frictional contact 3D (2026-12-19): the load-path solver takes friction_coefficient
                 "galerkin.contact3d:solve_frictional_contact_3d": _frictional_contact_3d,
+                # large-sliding frictional contact 3D (2026-12-22): the load-path solver takes friction_coefficient
+                "galerkin.contact3d:solve_large_sliding_frictional_contact_3d": _large_sliding_frictional_contact_3d,
                 # fatigue post-processor (2026-12-19): the damage sums and the stress reduction take quantities
                 # particle tracing (2026-12-22): particle, field and fluid quantities by registry name
                 "galerkin.particle_tracing:trace_charged_particles_3d": _charged_particles,
