@@ -339,6 +339,29 @@ impl Features {
         self.repairs.entry(body.to_string()).or_default().push(reply);
     }
 
+    /// The bodies made so far and not consumed, in the order they were made.
+    pub fn body_ids(&self) -> Vec<String> {
+        self.bodies.iter().map(|(b, _)| b.clone()).collect()
+    }
+
+    /// A region body `body` made by command `id` of kind `op` (version 16 section 6: `enclosure` or
+    /// `cavity`), with its own sources, a source given to several faces counted as a group.
+    pub fn add_region(&mut self, op: &'static str, id: String, body: String, solid: Solid) {
+        let mut count: HashMap<String, usize> = HashMap::new();
+        for s in solid.sources.iter().flatten() {
+            *count.entry(s.clone()).or_default() += 1;
+        }
+        for (s, k) in count {
+            if k > 1 {
+                self.owners.groups.insert(s, k);
+            }
+        }
+        self.created.extend(solid.sources.iter().flatten().cloned());
+        self.owners.ops.insert(id.clone(), op);
+        self.kinds.insert(id, op);
+        self.bodies.push((body, solid));
+    }
+
     fn body(&self, id: &str) -> Option<&Solid> {
         self.bodies.iter().find(|(b, _)| b == id).map(|(_, s)| s)
     }
@@ -1758,6 +1781,7 @@ impl Features {
             if let Some(repairs) = self.repairs.get(*id) {
                 entry["repairs"] = json!(repairs);
             }
+            entry["voids"] = json!(crate::region::void_count(&solid.body));
             out.push(entry);
         }
         // Protocol 5: the touching pairs and the exposed part of each face (contract version 6,
