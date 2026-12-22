@@ -162,8 +162,10 @@ Studio는 모든 code에 수를 약속하지 않습니다. code는 핀의 커널
 
 `times`는 그 문제가 나온 횟수입니다(읽지 못한 부품은 배치마다 그렇다고 알림). `faces`는 면에 관한 두
 code에만 줍니다. 이 표에 없는 code는 나중 커널과 함께 올 수 있으며, Studio는 그것을 `message`로 보입니다.
- 목록은 솔리드마다 `name`, `color`, `layer`, `hidden`, `instance`,
-`unit`도 줍니다(4.6절과 10절).
+목록은 솔리드마다 `name`, `color`, `layer`, `hidden`, `instance`,
+`unit`(4.6절과 10절)과 `measure_reliable`도 줍니다. 이 값은 커널 검사가 그 부품을 통과시키지 않으면
+(솔리드의 `item`에 대한 `needs_repair`) 닫힌 솔리드라도 `false`이고, 아니면 `true`입니다. 그런 솔리드의 측정값,
+특히 부피는 믿을 수 없으므로 Studio는 그렇다고 보이고 다른 곳에 넘기지 않습니다.
 
 ### 4.6 IGES
 
@@ -444,7 +446,7 @@ Q5). `"op": "merge_faces"`를 가진 문서는 다른 모르는 명령처럼 `CA
 
 프로토콜 11은 프로토콜 10의 요청과 응답([7c단계 1.1절](cad_stage7c.md))을 지키고 다음을 더합니다. 재생에서 5절과
 6절의 형상. `--step-list`와 `--iges-list`(4.6절)에서 솔리드마다 `name`, `color`, `instance`, `hidden`, `layer`,
-`unit`과 4.4절의 열린 셸 키, `--iges-list`에서만 `naming`(4.6절), 4.5절의 구조화된 `warnings`, 파일의 제품 트리(마디마다 이름, mm로 본 변환, 자식).
+`unit`, `measure_reliable`과 4.4절의 열린 셸 키, `--iges-list`에서만 `naming`(4.6절), 4.5절의 구조화된 `warnings`, 파일의 제품 트리(마디마다 이름, mm로 본 변환, 자식).
 그리고 5절과 6절의 응답(`repaired`, `defeature`의 묶음, 둘러싼 영역과 공동의 면). Studio와 Python 쪽은 전처럼
 프로토콜 11과 고정 커널을 확인합니다.
 

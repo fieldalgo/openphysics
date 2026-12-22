@@ -180,8 +180,10 @@ pin:
 `times` is how many times the issue came (a part not imported says so at each of its placements); `faces`
 is given only for the two codes that concern faces. A code not in this table may come with a later kernel:
 Studio shows it by its `message`.
- The listing also gives, per solid, `name`, `color`, `layer`, `hidden`, `instance` and
-`unit` (sections 4.6 and 10).
+The listing also gives, per solid, `name`, `color`, `layer`, `hidden`, `instance` and
+`unit` (sections 4.6 and 10), and `measure_reliable`: `false` when the kernel's check fails the part
+(`needs_repair` for the solid's `item`), even for a closed solid, else `true`. The measures of such a solid,
+the volume first, are not to be trusted: Studio shows them as such and does not hand them on.
 
 ### 4.6 IGES
 
@@ -487,7 +489,7 @@ its code and `params`.
 ## 10. Worker protocol 11
 
 Protocol 11 keeps protocol 10's requests ([stage 7c section 1.1](cad_stage7c.md)) and replies and adds: the features of sections 5 and 6 in a
-replay; in `--step-list` and `--iges-list` (section 4.6), per solid `name`, `color`, `instance`, `hidden`, `layer`, `unit` and the open-shell keys
+replay; in `--step-list` and `--iges-list` (section 4.6), per solid `name`, `color`, `instance`, `hidden`, `layer`, `unit`, `measure_reliable` and the open-shell keys
 of section 4.4, in `--iges-list` alone `naming` (section 4.6), the structured `warnings` of section 4.5, and the file's product tree (each node's name, its transform in mm and its children); and
 the replies of sections 5 and 6 (`repaired`, the groups of `defeature`, the enclosure's and cavity's faces).
 Studio and the Python side check protocol 11 and the pinned kernel, as before.
