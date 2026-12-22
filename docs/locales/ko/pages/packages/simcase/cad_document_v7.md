@@ -320,7 +320,9 @@ AP242, 밀리미터, 바디마다 바디 ID 이름의 `MANIFOLD_SOLID_BREP`을 �
   하나인 모서리는 둘째가 2³²−1), `edge_first`는 각 모서리의 첫 선분 번호를 담으므로, Studio가 모서리를
   고르고 두 면을 보여 줄 수 있습니다;
 - `--step-list`: 입력 `{"protocol": 6, "text"}`, 응답은 4절대로 `{"schema", "system", "warnings",
-  "solids"}` 또는 `CAD_IMPORT` 거부;
+  "solids"}` 또는 `CAD_IMPORT` 거부(8단계는 이것들을 바꾸지 않고 솔리드마다 `color`, `layer`, `hidden`,
+  `instance`, `face_colors`, `measure_reliable`을, 그리고 경고를 구조화한 항목 `{"code", "item", "part",
+  "paths", "values", "message"}`의 목록 `issues`를 더합니다. 버전 16의 4.1절과 4.5절);
 - `--step-export`: 입력은 문서, 응답은 `{"text", "sha256", "bytes"}` 또는 거부;
 - 4, 6, 7절의 거부.
 
