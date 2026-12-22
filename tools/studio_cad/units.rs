@@ -10,6 +10,7 @@
 //! not, and none.
 use crate::document::Error;
 use serde_json::{Value, json};
+use solidcraft_kernel as kernel;
 use solidcore_step::p21::{Entity, Exchange, Param, parse};
 
 /// What a file says about the length unit of one solid.
@@ -145,6 +146,29 @@ impl Units {
         found
     }
 
+    /// The solids the file defines, by entity number.
+    fn solids(&self) -> impl Iterator<Item = u64> + '_ {
+        const KINDS: [&str; 3] = ["MANIFOLD_SOLID_BREP", "BREP_WITH_VOIDS", "FACETED_BREP"];
+        self.ex.entities.iter().filter(|(_, e)| KINDS.iter().any(|k| e.has(k))).map(|(id, _)| *id)
+    }
+
+    /// The entities the file refers to and does not hold.
+    fn dangling(&self) -> std::collections::BTreeSet<u64> {
+        let mut out = std::collections::BTreeSet::new();
+        let mut stack: Vec<&Param> = self.ex.entities.values().flat_map(|e| &e.records).flat_map(|r| &r.params).collect();
+        while let Some(p) = stack.pop() {
+            match p {
+                Param::Ref(id) if self.ex.get(*id).is_none() => {
+                    out.insert(*id);
+                }
+                Param::List(inner) => stack.extend(inner),
+                Param::Typed(_, inner) => stack.extend(inner),
+                _ => {}
+            }
+        }
+        out
+    }
+
     /// Whether the file places products in one another.
     pub fn assembly(&self) -> bool {
         self.ex.entities.values().any(|e| e.has("NEXT_ASSEMBLY_USAGE_OCCURRENCE"))
@@ -157,10 +181,22 @@ pub fn refusal(item: u64, why: &str) -> Error {
         .with_params(json!({"reason": "units", "format": "step", "item": item, "message": why}))
 }
 
+fn count(n: usize, one: &str, many: &str) -> String {
+    format!("{n} {}", if n == 1 { one } else { many })
+}
+
+/// `#12, #15, #18 and 4 more`: at most five.
+fn first_few<'a>(ids: impl ExactSizeIterator<Item = &'a u64>) -> String {
+    let n = ids.len();
+    let shown: Vec<String> = ids.take(5).map(|id| format!("#{id}")).collect();
+    if n > 5 { format!("{} and {} more", shown.join(", "), n - 5) } else { shown.join(", ") }
+}
+
 /// Puts what the file says of its units into a `--step-list` reply: each solid's `unit`, and an issue
 /// (with its line among the `warnings`) for a solid without one, for one whose unit cannot be read
 /// (its measures are then not reliable, and importing it is refused) and for one that hangs outside
-/// the file's assembly. Refused when no solid has a unit that can be used and one is unreadable.
+/// the file's assembly; and whole-file issues for entities the file refers to and lacks, and for solids it
+/// defines that are not listed. Refused when no solid has a unit that can be used and one is unreadable.
 pub fn into_listing(reply: &mut Value, units: &Units) -> Result<(), Error> {
     let assembly = units.assembly();
     let mut notes: Vec<(&str, u64, String, String)> = Vec::new();
@@ -193,8 +229,31 @@ pub fn into_listing(reply: &mut Value, units: &Units) -> Result<(), Error> {
             notes.push(("outside_products", item, name, format!("solid #{item}: it belongs to none of the file's products, so its places in the assembly are not known; it is read once, where it is drawn")));
         }
     }
+    // What the file holds and the listing does not: a damaged file loses solids and placements this way, and the
+    // reader says nothing of a solid that no representation it reads names.
+    let mut whole = Vec::new();
+    let absent = units.dangling();
+    if !absent.is_empty() {
+        whole.push(format!("the file refers to {} that it does not hold ({}): it is damaged or incomplete, so solids or their places may be missing",
+            count(absent.len(), "entity", "entities"), first_few(absent.iter())));
+    }
+    let named: std::collections::HashSet<u64> = reply["issues"].as_array().into_iter().flatten().filter_map(|i| i["item"].as_u64()).collect();
+    let lost: Vec<u64> = units.solids().filter(|id| !seen.contains(id) && !named.contains(id)).collect();
+    // a listing cut at the reader's limit says so itself
+    if !lost.is_empty() && reply["solids"].as_array().is_some_and(|s| s.len() < kernel::IMPORT_MAX_BODIES) {
+        whole.push(format!("{} of the file ({}) could not be reached through its products and representations, and {} not listed",
+            count(lost.len(), "solid", "solids"), first_few(lost.iter()), if lost.len() == 1 { "is" } else { "are" }));
+    }
     if let (Some((item, why)), false) = (&unreadable, usable) {
         return Err(refusal(*item, why));
+    }
+    for message in whole {
+        if let Some(issues) = reply["issues"].as_array_mut() {
+            issues.push(crate::step::issue("file", None, None, &[], json!({"times": 1}), &message));
+        }
+        if let Some(warnings) = reply["warnings"].as_array_mut() {
+            warnings.push(json!(message));
+        }
     }
     for (code, item, part, message) in notes {
         if let Some(issues) = reply["issues"].as_array_mut() {
