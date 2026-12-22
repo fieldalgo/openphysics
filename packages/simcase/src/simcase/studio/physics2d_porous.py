@@ -172,7 +172,8 @@ def bound(document, meshed):
         return None
     return {"detail": f"the record of {instants} instants on this mesh ({len(meshed[0].triangles)} triangles) would "
                       f"hold about {size / 1e6:.3g} MB; Studio keeps at most {RECORD_BYTES / 1e6:.3g} MB (fewer "
-                      "study times or a coarser mesh; or run the document with simcase)",
+                      "study times or a coarser mesh); the document still runs in full from Python and the "
+                      "command line",
             "code": "E-MESH-COUNT", "path": "study.time.values"}
 
 
@@ -372,7 +373,9 @@ def transient_record(result) -> dict:
             "boundary": {"columns": columns, "rows": rows[-1], "depth": None, "note": note_text},
             "balance": None,
             "warnings": [],
-            "time": {"values": [float(times[k]) for k in kept], "unit": "s"},
+            "time": {"values": [float(times[k]) for k in kept], "unit": "s", "of": len(times),
+                     **({"note": f"fields kept at {len(kept)} of {len(times)} instants (evenly spaced); the history "
+                                 "and the values have every instant"} if len(kept) < len(times) else {})},
             "steps": {"fields": steps_fields, "vector": [b64(q[k], "f4") for k in kept],
                       "boundary_rows": rows, "values": values},
             "history": history}
