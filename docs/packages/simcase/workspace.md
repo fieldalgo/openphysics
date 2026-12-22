@@ -533,6 +533,8 @@ defeature removes, needs the box *I have checked this change* before **Apply**.
 In the feature tree each of the four has its own fields (the sizes, gap and heal sizes, a margin as the command holds it,
 a cylinder's axis, *Leave out the enclosed bodies*, the hollow body and void number, and the kept faces or enclosed
 bodies, each with **Drop**); a change to them is made only through **Preview** and the preview bar's **Apply**.
+A defeature's row counts the faces it keeps ("keeps 2 faces"), and a cavity's row numbers its void from 1, as the
+form does ("void 1 of body3").
 
 Not yet checked against the worker: the CAD worker reads the four commands and refuses each as not built yet,
 which the preview bar shows (Apply stays off). Studio reads each feature's reply from its body's entry, as the
