@@ -411,8 +411,8 @@ and let the user keep it. The list is `bodies[i].defeatures`, one entry `{"id", 
 
 Refusals, `CAD_DEFEATURE` with `params.reason`: `too_many` (more than the limit of section 7; `count`,
 `limit`), `kernel` (`message`, and `failed`: every group that cannot be removed,
-`[{"group", "kind", "size_mm", "faces", "message"}]`, with `"complete": false` when the search stopped at
-the worker's time budget before trying every group), `disconnected` (the result falls into pieces;
+`[{"group", "kind", "size_mm", "faces", "message"}]`, and `complete`, always given: `true` when every group
+was tried, `false` when the search stopped at the worker's time budget before trying every group), `disconnected` (the result falls into pieces;
 `pieces`), `invalid`. Nothing found is not refused: `"groups": []`.
 
 **Recognition (Q4, Q4a).** The pinned kernel has no public feature recognition. The rules above are the
@@ -463,6 +463,11 @@ parts:
 
 The bounding box is the exact axis-aligned box of version 7 (`measures.bbox`), so the enclosure is the same
 on every replay. An enclosure takes a material and conditions like any body.
+
+**Pieces (draft, to be confirmed on track F's worker).** Where `subtract` leaves the enclosure in pieces
+that meet only along lines or at points (a plate whose long edges lie on a cylinder's side, with margin 0),
+the pieces are taken as separate bodies: they share no face, so no contact joins them. A result the kernel
+does not accept is refused `invalid`.
 
 Faces: the outer faces have the enclosure's own sources: `<enclosure>/x_low`, `x_high`, `y_low`, `y_high`,
 `z_low`, `z_high` for a box; `<enclosure>/side`, `low`, `high` for a cylinder; `<enclosure>/surface` for a

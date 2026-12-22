@@ -373,7 +373,8 @@ stitch가 거부함). 면의 평면 안에서 약 0.3 mm 이상인 틈도 `repai
 
 거부는 `CAD_DEFEATURE`와 `params.reason`입니다: `too_many`(7절의 한도를 넘음, `count`, `limit`),
 `kernel`(`message`, 그리고 `failed`: 지울 수 없는 묶음 모두, `[{"group", "kind", "size_mm", "faces", "message"}]`,
-작업기의 시간 예산에 걸려 모든 묶음을 해 보기 전에 멈췄으면 `"complete": false`), `disconnected`(결과가 조각으로
+그리고 늘 주는 `complete`: 모든 묶음을 해 보았으면 `true`, 작업기의 시간 예산에 걸려 모든 묶음을 해 보기 전에
+멈췄으면 `false`), `disconnected`(결과가 조각으로
 갈라짐, `pieces`), `invalid`. 찾은 것이 없으면 거부하지 않습니다: `"groups": []`.
 
 **인식(Q4, Q4a).** 고정 커널에는 공개 형상 인식이 없습니다. 위 규칙은 작업기의 것이며, 커널의 공개 면 분류,
@@ -417,6 +418,10 @@ Q5). `"op": "merge_faces"`를 가진 문서는 다른 모르는 명령처럼 `CA
 
 경계 상자는 버전 7의 정확한 축 정렬 상자(`measures.bbox`)이므로 둘러싼 영역은 재생마다 같습니다. 둘러싼 영역은
 다른 바디처럼 재료와 조건을 받습니다.
+
+**조각(초안, 갈래 F의 작업기로 확인할 것).** `subtract`가 둘러싼 영역을 선이나 점으로만 만나는 조각으로 남기면(긴
+모서리가 원기둥 옆면에 놓인 판, 여유 0) 조각은 서로 다른 바디로 봅니다. 면을 함께 갖지 않으므로 접촉이 잇지
+않습니다. 커널이 받지 않는 결과는 `invalid`로 거부됩니다.
 
 면: 바깥 면은 둘러싼 영역 자신의 출처를 가집니다. 상자는 `<enclosure>/x_low`, `x_high`, `y_low`, `y_high`,
 `z_low`, `z_high`, 원통은 `<enclosure>/side`, `low`, `high`, 구는 `<enclosure>/surface`이고, 참조는
