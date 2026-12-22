@@ -233,6 +233,11 @@ fn enclosed(
                     );
                     return refused("CAD_ENCLOSURE", "pieces", message, json!({"count": count, "bodies": named}));
                 }
+                // Section 6.1: a subtract that leaves no region (a box with margin 0 around a box) is `empty`.
+                if e.params.as_ref().and_then(|p| p["reason"].as_str()) == Some("empty") {
+                    let message = "Nothing is left of the enclosure around the bodies; give a margin above 0.";
+                    return refused("CAD_ENCLOSURE", "empty", message, json!({"bodies": named}));
+                }
                 let message = e.message.clone();
                 refused("CAD_ENCLOSURE", "kernel", message.clone(), json!({"message": message, "bodies": [b]}))
             })?;

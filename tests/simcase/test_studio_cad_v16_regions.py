@@ -219,3 +219,13 @@ def test_an_enclosure_in_pieces_is_refused(worker):
     assert reply["params"] == {"reason": "pieces", "count": 4, "bodies": ["body3"]}
     air = body(replayed(plate, enclosure(shape="cylinder", axis="x", margin={"radial": 0, "axial": [1, 1]})), "body51")
     assert air["measure"]["volume"] == pytest.approx(math.pi * (100 + 4) / 4 * 22 - 400, rel=1e-12)
+
+
+def test_an_enclosure_that_subtract_leaves_empty_is_refused(worker):
+    """Section 6.1: a box with margin 0 around a box is the box itself, and `subtract` leaves no region: refused
+    `empty` with the bodies of `around`. With margin 0.5 it is 11^3 - 10^3 mm3."""
+    reply = replayed(cube(), enclosure(shape="box", margin=0))
+    assert (reply["ok"], reply["code"], reply["path"]) == (False, "CAD_ENCLOSURE", "/commands/2")
+    assert reply["params"] == {"reason": "empty", "bodies": ["body3"]}
+    air = body(replayed(cube(), enclosure(shape="box", margin=0.5)), "body51")
+    assert air["measure"]["volume"] == pytest.approx(11 ** 3 - 1000, rel=1e-12)
