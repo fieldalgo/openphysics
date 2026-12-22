@@ -172,17 +172,5 @@ def test_v7_manufactured_steady_orders(stabilization):
         assert np.all((orders(h1[n])[-2:] >= 0.9) & (orders(h1[n])[-2:] <= 1.1)), (n, orders(h1[n]))
 
 
-@pytest.mark.slow
-def test_v7_manufactured_temporal_order():
-    mesh, kwargs, exact, gradients = _problem(128, transient=True)
-    T = 0.5
-    initial = {n: (lambda f: lambda p: f(p[:, 0], p[:, 1], 0.0) + 0 * p[:, 0])(exact[n]) for n in "ABC"}
-
-    def final(steps):
-        r = st.solve_species_transport(mesh, time=np.linspace(0.0, T, steps + 1), time_stepping="fixed",
-                                       initial_concentration=initial, **kwargs)
-        return np.concatenate([r.states[-1].concentration[n] for n in "ABC"])
-    reference = final(1024)
-    errors = [np.linalg.norm(final(T_steps) - reference) for T_steps in (8, 16, 32, 64)]
-    print(f"\nV7 temporal: errors {errors}, orders {orders(errors)}")
-    assert np.all((orders(errors)[-2:] >= 1.85) & (orders(errors)[-2:] <= 2.15)), orders(errors)
+# V7's temporal series (nx = 128, fixed TR-BDF2 steps T/8 ... T/64 against T/1024) runs for hours on one core;
+# it is a study run (studies/species_transport_long_runs.py v7-temporal), with its judged numbers on the page.
