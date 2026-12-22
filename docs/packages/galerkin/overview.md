@@ -52,6 +52,7 @@ references and fixed thresholds.
 | 2D electrochemical current distributions in dilute electrolytes, per metre of depth: primary and secondary (Ohmic electrolyte, Butler–Volmer or linearised kinetics) and tertiary (Nernst–Planck with electroneutrality, or diffusion with a supporting electrolyte; reaction orders, bulk, concentration and flux boundaries, steady or backward Euler); porous electrodes (a solid phase with a volumetric reaction, porosity and effective transport); convection by a given velocity (cell Péclet ≤ 1, no stabilisation); P1 with Newton, currents from the residual | `galerkin.electrochemistry.solve_secondary_current_distribution`, `solve_tertiary_current_distribution` | [Contract and validation](electrochemistry.md) | — |
 | 2D steady semiconductor drift–diffusion on P1 triangles, per metre of depth: Poisson with electron and hole continuity, box method with Scharfetter–Gummel fluxes, Boltzmann statistics, SRH and Auger recombination, ohmic contacts and gates on an insulator, equilibrium then a bias ramp with Newton or Gummel; potential, carriers, quasi-Fermi potentials and contact currents. Strong inversion does not converge yet, and small reverse currents are rounding-limited | `galerkin.semiconductor.solve_drift_diffusion` | [Contract and validation](semiconductor.md) | — |
 | 2D transport of diluted species with mass-action reactions, per metre of depth: scalar, tensor or region-wise diffusion; advection by a given velocity or a Stokes or Navier–Stokes result; Arrhenius rate constants, explicit orders, surface reactions, mass transfer, element balances and a one-way heat of reaction; steady (Newton) or transient (TR-BDF2, fixed or error-controlled steps); optional SUPG; P1, balances from the residual | `galerkin.species_transport.solve_species_transport` | [Contract and validation](species_transport.md) | — |
+| 2D compressible inviscid flow of an ideal gas (Euler equations) on triangles, per metre of depth: cell-centred finite volumes (DG0) with HLLC/HLLE fluxes and a carbuncle remedy, limited least-squares reconstruction, SSP-RK3; supersonic and subsonic inflow and outflow, slip walls and periodic pairs; refusal instead of clipping on loss of positivity | `galerkin.compressible_flow.solve_compressible_flow_2d` | [Contract and validation](compressible_flow.md) | — |
 | 2D steady conjugate heat transfer, per metre of depth: advection–diffusion of heat through solid and fluid regions together on P1 or P2 triangles, a given velocity (a Navier–Stokes or Stokes result on the fluid sub-mesh, an array or a callable), SUPG or the plain Galerkin form, enthalpy flows and the heat-rate identities | `galerkin.conjugate_heat.solve_conjugate_heat` | [Contract and validation](conjugate_heat.md) | — |
 | 2D Darcy flow in porous media, per metre of depth: steady and transient (BE, BDF2) pore pressure on P1 or P2 triangles, anisotropic permeability per region, gravity, per-tag flow rates and the fluid balance | `galerkin.porous_flow.solve_darcy`, `solve_transient_darcy` | [Contract and validation](porous_flow.md) | — |
 | 2D quasi-static poroelasticity (Biot), plane strain: Taylor–Hood P2/P1, fully coupled BE or BDF2 steps, reactions, effective and total stress, fluid and force balances; Terzaghi, Mandel–Cryer and the undrained limit | `galerkin.poroelasticity.solve_poroelasticity` | [Contract and validation](poroelasticity.md) | — |
@@ -250,6 +251,7 @@ src/galerkin/
   _drift_diffusion.py # its box geometry, residuals, Newton and Gummel
   species_transport.py # 2D transport of diluted species with mass-action reactions (Newton, TR-BDF2, SUPG)
   _p1_transport.py # P1 triangle geometry, midpoint and edge rules, streamline length and SUPG tau behind species_transport (package-private)
+  compressible_flow.py # 2D compressible inviscid flow (Euler equations, cell-centred finite volumes, HLLC)
   conjugate_heat.py # 2D steady conjugate heat transfer (advection–diffusion through solid and fluid, SUPG)
   porous_flow.py # 2D steady and transient Darcy flow (P1, P2)
   poroelasticity.py # 2D quasi-static Biot poroelasticity, plane strain (Taylor–Hood)
@@ -527,6 +529,7 @@ project.
 
 [2D electrochemical current distributions: transport, kinetics, porous electrodes, convection, limiting current, Cottrell, validation](electrochemistry.md).
 [2D semiconductor drift–diffusion: box method, Scharfetter–Gummel, contacts, bias ramp, limits and validation](semiconductor.md).
+[2D compressible flow: Euler equations, HLLC, boundary conditions, shocks and expansions, validation](compressible_flow.md).
 
 [2D transport of diluted species with reactions: kinetics, boundary conditions, SUPG, TR-BDF2, balances, validation](species_transport.md).
 
