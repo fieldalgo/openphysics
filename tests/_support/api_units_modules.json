@@ -51,6 +51,7 @@
       "galerkin.section_convergence3d",
       "galerkin.structural_harmonic3d",
       "galerkin.structural_modes3d",
+      "galerkin.substructuring3d",
       "galerkin.random_vibration3d",
       "galerkin.response_spectrum3d",
       "galerkin.maxwell3d",

@@ -51,6 +51,7 @@ Python API를 직접 호출하거나, 지원하는 모델을 JSON으로 실행�
 | 3D 정상 열전도→열응력 | `simcase.run`, `simcase.solve_thermoelastic3d`; 솔버 [`galerkin.solve_thermoelasticity_3d`](packages/galerkin/thermoelasticity3d.md) | `3d` 구성 요소의 `mechanics.thermoelastic3d`: 고정·롤러 지지, 하중 없음, 크기 제한 직접 풀이 | 실험적 3D 보기 |
 | 3D 정적 탄성·지정 온도 열탄성 및 선택적 완전 접합 | [사면체 고체](packages/galerkin/elasticity3d.md)와 [열응력](packages/galerkin/thermoelasticity3d.md) | [`mechanics.elasticity3d`](packages/simcase/mechanics_elasticity3d.md): 지지와 하중, 열 없음 | 미지원 |
 | 구속된 고체의 3D 고유진동 | [주파수와 모드 형상](packages/galerkin/structural_modes3d.md) | [`mechanics.modes3d`](packages/simcase/mechanics_modes3d.md) | 미지원 |
+| 축소한 3D 부품을 이은 조립체의 고유진동(Craig–Bampton) | [부품 축소, 조립, 한계](packages/galerkin/substructuring3d.md) | 미지원 | 미지원 |
 | 3D 고체 사이의 불완전 접촉을 통한 열전달 | [정상 상태](packages/galerkin/thermal3d.md#고체-사이의-유한한-열접촉) · [히터 펄스](packages/galerkin/transient_heat3d.md#히터-펄스-동안의-열접촉) | 미지원 | 미지원 |
 | 구속된 3D 고체의 강제진동 | [복소 변위·응력](packages/galerkin/structural_harmonic3d.md) | [`mechanics.harmonic3d`](packages/simcase/mechanics_harmonic3d.md) | 미지원 |
 | 구속된 3D 고체의 랜덤 기저 진동 | [응답 PSD·RMS·유효 질량](packages/galerkin/random_vibration3d.md) | 미지원 | 미지원 |

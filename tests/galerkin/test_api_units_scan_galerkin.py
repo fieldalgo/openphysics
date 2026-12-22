@@ -434,6 +434,22 @@ def _random_vibration_3d():
                                            mode_count=2, modal_damping_ratio=.05)
 
 
+def _reduce_substructure_3d():
+    from galerkin.substructuring3d import reduce_substructure_3d
+    from galerkin.mesh3d import box_mesh
+    mesh = box_mesh(1, 1, 1, 2, 1, 1)
+    return reduce_substructure_3d, dict(mesh=mesh, youngs_modulus=1e6, poisson_ratio=.25, mass_density=1000.,
+                                        interface_nodes={"joint": mesh.boundary["x1"]}, mode_count=1,
+                                        prescribed_displacement={(int(mesh.boundary["x0"][0]), 0): 0.})
+
+
+def _assembled_modes_3d():
+    from galerkin.substructuring3d import solve_assembled_modes_3d
+    reduce, kwargs = _reduce_substructure_3d()
+    return solve_assembled_modes_3d, dict(parts=[reduce(**kwargs)], connections=[], mode_count=1,
+                                          placements=[None])
+
+
 def _design_spectrum():
     from galerkin.response_spectrum3d import DesignSpectrum
     return DesignSpectrum, dict(modal_damping_ratio=.05, frequency=[1., 100.], spectral_acceleration=[2., 2.])
@@ -1802,6 +1818,9 @@ STRING_CASES = {"galerkin.thermal:solve_steady_heat": _steady_heat,
                 "galerkin.fatigue:basquin_damage": _basquin_damage,
                 "galerkin.fatigue:coffin_manson_damage": _coffin_manson_damage,
                 "galerkin.fatigue:equivalent_stress": _equivalent_stress,
+                # Craig-Bampton substructuring (2026-12-22)
+                "galerkin.substructuring3d:reduce_substructure_3d": _reduce_substructure_3d,
+                "galerkin.substructuring3d:solve_assembled_modes_3d": _assembled_modes_3d,
                 # response spectrum analysis (2026-12-20): the design spectrum, its lookup, CQC and the 3D solve
                 "galerkin.response_spectrum3d:DesignSpectrum": _design_spectrum,
                 "galerkin.response_spectrum3d:DesignSpectrum.spectral_acceleration_at": _design_spectrum_at,

@@ -10,6 +10,7 @@
 
 - [3D 하중과 변위 구속](../packages/galerkin/elasticity3d.md)
 - [구속된 고체의 고유진동수와 모드 형상](../packages/galerkin/structural_modes3d.md)
+- [축소한 부품을 이은 조립체의 고유진동(Craig–Bampton)](../packages/galerkin/substructuring3d.md)
 - [조화 하중에 대한 변위·응력의 크기와 위상](../packages/galerkin/structural_harmonic3d.md)
 - [랜덤 기저 가속도에 대한 응답 PSD와 RMS](../packages/galerkin/random_vibration3d.md)
 - [지진·충격 설계 스펙트럼에 대한 최대 응답(SRSS, CQC)](../packages/galerkin/response_spectrum3d.md)
