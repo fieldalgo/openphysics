@@ -404,8 +404,8 @@ the symbol `mmol` was added, and there is no litre), `diffusion_coefficient` (`c
 `W-NEGATIVE-CONCENTRATION`.
 
 The saturable iron of `em.transient_eddy3d` added `backward_euler_step_count` (document, a count from 1), the
-`maximum_` statistic to `magnetic_flux_density` (the result `maximum_magnetic_flux_density`), and the diagnostic
-`W-CURRENT-STEP`.
+`maximum_` statistic to `magnetic_flux_density` (the result `maximum_magnetic_flux_density`), the results
+`source_work` (J) and `relative_energy_balance`, and the diagnostic `W-CURRENT-STEP`.
 
 Selected menus:
 

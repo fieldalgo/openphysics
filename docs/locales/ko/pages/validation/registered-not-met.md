@@ -1830,6 +1830,14 @@
 
 ### [em_transient_eddy3d.md](../packages/simcase/em_transient_eddy3d.md)
 
+- **항목** ([포화 철심: 검증](../packages/simcase/em_transient_eddy3d.md#포화-철심-검증)): 확인: S4; 사례: 선형 예제 둘의 전후; 기준: 배열 SHA-256 같음; 요약은 옛 키에 둘을 더하고 옛 값 그대로; 측정: 배열 같음; 요약은 **등록 미달(registered, not met)**: `defaults_applied`에 `backward_euler_steps: 1`이 들어가고, 스스로 정지 상태의 10 A 전류 계단인 막대 계단 예제가 이제 `W-CURRENT-STEP`을 받습니다. 다른 값은 모두 그대로
+  - **원인:** "`defaults_applied`에 `backward_euler_steps: 1`이 들어가고, 스스로 정지 상태의 10 A 전류 계단인 막대 계단 예제가 이제 `W-CURRENT-STEP`을 받습니다"
+  - **다음 조치:** 문서에 없음
+  - **영향:** 3D 과도 와전류(`em.transient_eddy3d`): 확립되지 않음: "옛 값 그대로"
+- **항목** ([포화 철심: 검증](../packages/simcase/em_transient_eddy3d.md#포화-철심-검증)): 확인: S11; 사례: 주입 결함(J1 곡선을 엔진에 넘기지 않음; J2 최대를 모든 사면체에서); 기준: 모두 잡힘; 측정: J1 잡힘(λ 오차 0.92); J2는 S6에서 **등록 미달(registered, not met)**: 예제에서는 막대가 가장 큰 \|B\|를 가져 두 최대가 같음; S6b(사후)에서 잡힘
+  - **원인:** "예제에서는 막대가 가장 큰 \|B\|를 가져 두 최대가 같음"
+  - **다음 조치:** "S6b(사후)에서 잡힘"
+  - **영향:** 3D 과도 와전류(`em.transient_eddy3d`): 확립되지 않음: "J2는 S6에서 **등록 미달(registered, not met)**"
 - **항목** ([검증](../packages/simcase/em_transient_eddy3d.md#검증)): 주입: J2 도체 단자를 뒤바꿈; 등록한 판정: K2 전압 오차 ≥ 1; 결과: **등록 미달(registered, not met): K2 통과(3.1e-4)**. 단자를 뒤바꾸면 포트의 전류와 전압이 함께 뒤집혀 K2가 비교하는 임피던스가 그대로입니다. 결과 뒤에 확인하니 K1이 이 뒤바꿈을 검출합니다(배열의 SHA-256이 다름)
   - **원인:** "단자를 뒤바꾸면 포트의 전류와 전압이 함께 뒤집혀 K2가 비교하는 임피던스가 그대로입니다"
   - **다음 조치:** 문서에 없음

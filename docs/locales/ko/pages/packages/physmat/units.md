@@ -350,7 +350,8 @@ python -m physmat._unit_tables --write             # regenerate without reading 
 `W-NEGATIVE-CONCENTRATION`을 더했습니다.
 
 `em.transient_eddy3d`의 포화 철심은 `backward_euler_step_count`(문서, 1부터의 개수), `magnetic_flux_density`의
-`maximum_` 통계(결과 `maximum_magnetic_flux_density`), 진단 `W-CURRENT-STEP`을 더했습니다.
+`maximum_` 통계(결과 `maximum_magnetic_flux_density`), 결과 `source_work`(J)와 `relative_energy_balance`, 진단
+`W-CURRENT-STEP`을 더했습니다.
 
 메뉴 일부:
 
