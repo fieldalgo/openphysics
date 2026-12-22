@@ -847,7 +847,7 @@ OPENBLAS_NUM_THREADS=1. h is the slave element size.
 | C every step: sets settle; λ_N ≥ 0, zeros off the set; \|λ_T\| ≤ μλ_N; slipping nodes on the bound; stick slip ≤ 1e-12·max\|u\|; complementarity, gaps, balance, geometry change | as stage 1 | met: stick slip ≤ 3.0e-14·max\|u\|, gap ≥ −2.5e-13, complementarity ≤ 7.0e-14, balance ≤ 3.3e-11, change ≤ 2.0e-11 |
 | C dissipation ≥ −1e-15 of μ·max λ·max\|u\| | registered | **registered, not met**: −1.8e-14, the round-off slip of stuck nodes (within their 1e-12·max\|u\| bound) times their traction |
 | E injected errors E1–E6, each failing a registered test; E1, E2, E5 failing F3 or F4 | each | **registered, not met for E5** (E1–E4 and E6 met). E5 passes every registered test; a post hoc test catches it |
-| K new tests, B0 and F5 at k = 0..2 under Haswell and SkylakeX | same verdicts; F5 within 1e-9, same sets | RESULT_K |
+| K new tests, B0 and F5 at k = 0..2 under Haswell and SkylakeX | same verdicts; F5 within 1e-9, same sets | met: the 47 contact2d tests pass under both; B0 identical; F5 within 8.2e-14 (Haswell) and identical (SkylakeX), same sets |
 | X0 stored values of another solver | optional | not done |
 
 **Amendment (after results, before the final runs).** The registration measured the
@@ -860,16 +860,16 @@ module with only that rule changed, behaved as registered. The rule was then cha
 the reference configuration. F2's registered verdict stays not met. Every other result
 here is from the corrected engine.
 
-**Injected errors**, each applied once and reverted, with the 9 tests of
-`tests/galerkin/test_contact2d_large_sliding_friction.py`:
+**Injected errors**, each applied once to the final engine and reverted, with the 11
+tests of `tests/galerkin/test_contact2d_large_sliding_friction.py`:
 
-- E1, slip from absolute positions: 3 tests failed.
+- E1, slip from absolute positions: 5 tests failed.
 - E2, the master's motion left out of the slip: 2 failed.
 - E3, the coupling of the previous geometry in the slip: 2 failed.
-- E4, the slip's tangent sign flipped (not the force's): 5 failed.
-- E5, a rigid master's total translation instead of its step increment: only the post
-  hoc moving-line test failed.
-- E6, the tangential multipliers at half weight in the displacement: 4 failed.
+- E4, the slip's tangent sign flipped (not the force's): 7 failed.
+- E5, a rigid master's total translation instead of its step increment: only the two
+  post hoc moving-line tests failed.
+- E6, the tangential multipliers at half weight in the displacement: 6 failed.
 
 **Post hoc additions**, made after their first results and labelled in the tests:
 
