@@ -87,8 +87,8 @@ The SRH trap sits at the intrinsic level (`n1 = p1 = ni`). The outputs include t
 - **Gummel** alternates the nonlinear Poisson with frozen quasi-Fermi potentials and the two linear continuity
   solves.
 - **Convergence.** A step converges when every scaled update is at most 1e-10, or at the rounding floor. The floor
-  needs all three: updates at most 1e-7 that have not decreased for 5 iterations, and every node's residual within
-  100 eps of the sum of its terms' magnitudes. The result reports which (`solver["rounding_floor"]`) and the largest
+  needs all three: updates at most 1e-7; each update at most 1e-10 or with a running best that has not halved over
+  the last 5 iterations; and every node's residual within 100 eps of the sum of its terms' magnitudes. The result reports which (`solver["rounding_floor"]`) and the largest
   residual ratio.
 
 ## Inputs
