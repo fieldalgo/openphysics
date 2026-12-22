@@ -54,8 +54,13 @@ fn checks(body: &kernel::Body) -> (Vec<&'static str>, String) {
         message.push(e.clone());
     }
     if let Some(kernel::SmlibCheck::Invalid(e)) = &v.smlib {
-        names.push("smlib");
-        message.push(e.clone());
+        // MEASUREMENT ONLY (Q14, maintainer decision 2026-12-22): the tolerance-bound tests (#5, #6, #59,
+        // #82) excused when they are all SMLib fails. Not for claude/cad8-repair.
+        let tests: Vec<u32> = e.lines().filter_map(|l| l.split("Test #").nth(1)).filter_map(|r| r.split(|c: char| !c.is_ascii_digit()).next()?.parse().ok()).collect();
+        if tests.is_empty() || !tests.iter().all(|t| [5, 6, 59, 82].contains(t)) {
+            names.push("smlib");
+            message.push(e.clone());
+        }
     }
     (names, message.join("; "))
 }
@@ -277,6 +282,13 @@ fn repaired(
             "planar_patches": planes,
             "collapsed_edges": heal.map_or(0, |h| h.squeezed_edges),
             "removed_slivers": heal.map_or(0, |h| h.collapsed_faces),
+        },
+        // MEASUREMENT ONLY (Q14): the body's tolerance and its largest edge and vertex tolerances.
+        "q14": {
+            "body_tolerance_mm": body.record().tolerance,
+            "largest_edge_tolerance_mm": body.record().edges.iter().map(|e| e.tolerance).fold(0.0, f64::max),
+            "largest_vertex_tolerance_mm": body.record().vertices.iter().map(|v| v.tolerance).fold(0.0, f64::max),
+            "smlib": match kernel::validity(&body).smlib { Some(kernel::SmlibCheck::Invalid(e)) => e, _ => String::new() },
         },
     });
     Ok((Solid { body, sources }, made, reply))
