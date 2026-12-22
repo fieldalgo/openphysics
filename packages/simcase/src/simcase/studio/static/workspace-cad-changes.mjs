@@ -311,6 +311,8 @@ function sourceFeature(doc,source){
  if((op==='pattern'&&/^[1-9]\d*$/.test(kind))||(op==='shell'&&kind==='inner'))return sourceFeature(doc,source.split('/').slice(2).join('/'));
  // a sweep's or loft's source <feature>/<sketch>/<kind>/<curve> (version 9 section 5)
  if(op==='sweep'||op==='loft'||kind==='cap'||kind==='wall'||kind==='floor')return first;
+ // version 16: a repair's patch, an enclosure's outer face and a cavity's wall belong to the feature
+ if(op==='repair'||op==='enclosure'||op==='cavity')return first;
  return commandsOf(doc).find(c=>FEATURES.has(c.op)&&c.sketch===first)?.id;
 }
 

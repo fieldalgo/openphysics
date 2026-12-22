@@ -575,6 +575,110 @@ pub enum Command {
         flip: bool,
         faces: Vec<String>,
     },
+    /// Version 16 section 5.1: gaps sewn, and short edges and slivers healed, on one body in place.
+    Repair {
+        id: String,
+        body: String,
+        gap_mm: f64,
+        #[serde(default)]
+        short_edge_mm: Option<f64>,
+        #[serde(default)]
+        sliver_mm: Option<f64>,
+        #[serde(default)]
+        patch_holes: bool,
+    },
+    /// Version 16 section 5.2: small holes, fillets and chamfers removed by size from one body in place.
+    Defeature {
+        id: String,
+        body: String,
+        #[serde(default)]
+        holes_mm: Option<f64>,
+        #[serde(default)]
+        fillets_mm: Option<f64>,
+        #[serde(default)]
+        chamfers_mm: Option<f64>,
+        /// Face references never removed; absent is none.
+        #[serde(default)]
+        keep: Vec<String>,
+    },
+    /// Version 16 section 6.1: a new body, a box, cylinder or sphere around other bodies.
+    Enclosure {
+        id: String,
+        body: String,
+        shape: EnclosureShape,
+        around: Around,
+        margin: Margin,
+        #[serde(default)]
+        axis: Axis,
+        #[serde(default = "default_subtract")]
+        subtract: bool,
+    },
+    /// Version 16 section 6.2: a new body, the void inside the body `from` (the first by the kernel's
+    /// shell order when `void` is absent).
+    Cavity {
+        id: String,
+        body: String,
+        from: String,
+        #[serde(default)]
+        void: Option<u64>,
+    },
+}
+/// An enclosure subtracts the bodies it is built around unless it says otherwise (version 16 section 6.1).
+fn default_subtract() -> bool {
+    true
+}
+/// The shape of an enclosure (version 16 section 6.1).
+#[derive(Deserialize, Clone, Copy, PartialEq, Eq, Debug)]
+#[serde(rename_all = "snake_case")]
+#[allow(dead_code)]
+pub enum EnclosureShape {
+    Box,
+    Cylinder,
+    Sphere,
+}
+/// A cylinder enclosure's axis (version 16 section 6.1), z when absent.
+#[derive(Deserialize, Clone, Copy, PartialEq, Eq, Debug, Default)]
+#[serde(rename_all = "snake_case")]
+#[allow(dead_code)]
+pub enum Axis {
+    X,
+    Y,
+    #[default]
+    Z,
+}
+/// The bodies an enclosure is built around (version 16 section 6.1): IDs, or every body (`"all"`).
+#[derive(Deserialize, Clone, Debug, PartialEq, Eq)]
+#[serde(try_from = "AroundIn")]
+#[allow(dead_code)]
+pub enum Around {
+    All,
+    Bodies(Vec<String>),
+}
+#[derive(Deserialize)]
+#[serde(untagged)]
+enum AroundIn {
+    Bodies(Vec<String>),
+    Word(String),
+}
+impl TryFrom<AroundIn> for Around {
+    type Error = String;
+    fn try_from(v: AroundIn) -> std::result::Result<Self, String> {
+        match v {
+            AroundIn::Bodies(ids) => Ok(Around::Bodies(ids)),
+            AroundIn::Word(w) if w == "all" => Ok(Around::All),
+            AroundIn::Word(w) => Err(format!("an enclosure is built around body IDs or \"all\", not {w:?}")),
+        }
+    }
+}
+/// An enclosure's margin in the document unit (version 16 section 6.1): one length (a box or a
+/// sphere), `[low, high]` per axis (a box), or radial and axial (a cylinder).
+#[derive(Deserialize, Clone, Debug, PartialEq)]
+#[serde(untagged, deny_unknown_fields)]
+#[allow(dead_code)]
+pub enum Margin {
+    Length(f64),
+    Box { x: [f64; 2], y: [f64; 2], z: [f64; 2] },
+    Cylinder { radial: f64, axial: [f64; 2] },
 }
 /// The path of a sweep (version 9 sections 3 and 4): a path sketch, or a helix about an axis.
 #[derive(Deserialize, Clone, Debug)]
@@ -861,10 +965,75 @@ fn check_appearance(v: &Value, path: &str) -> Result<()> {
     }
     Ok(())
 }
+/// The limits of version 16 section 7: face references in a defeature's `keep`, bodies an enclosure is
+/// built around, the largest repair gap (mm) and the largest enclosure margin (mm).
+const KEEP_LIMIT: usize = 128;
+const AROUND_LIMIT: usize = 64;
+const GAP_LIMIT_MM: f64 = 1.;
+const MARGIN_LIMIT_MM: f64 = 1e6;
+/// The sizes of a defeature, at least one of which is given (version 16 section 5.2).
+const DEFEATURE_SIZES: [&str; 3] = ["holes_mm", "fillets_mm", "chamfers_mm"];
+/// The lengths of an enclosure's margin with their pointers under `q`, in the writers' order (version 16
+/// section 6.1): one length; radial, axial low and high; or the low and high of x, y and z. The form is
+/// checked first (check_margin).
+fn margin_lengths(m: &Value, q: &str) -> Vec<(f64, String)> {
+    let at = |v: &Value| v.as_f64().unwrap_or(f64::NAN);
+    if m.is_number() {
+        return vec![(at(m), q.to_string())];
+    }
+    if m.get("radial").is_some() {
+        return vec![
+            (at(&m["radial"]), format!("{q}/radial")),
+            (at(&m["axial"][0]), format!("{q}/axial/0")),
+            (at(&m["axial"][1]), format!("{q}/axial/1")),
+        ];
+    }
+    ["x", "y", "z"]
+        .iter()
+        .flat_map(|k| [(at(&m[*k][0]), format!("{q}/{k}/0")), (at(&m[*k][1]), format!("{q}/{k}/1"))])
+        .collect()
+}
+/// The optional keys of the commands of version 16 sections 5 and 6, in the writers' order after
+/// their required keys (op_keys); none for any other command.
+fn op_optional(op: &str) -> &'static [&'static str] {
+    match op {
+        "repair" => &["short_edge_mm", "sliver_mm", "patch_holes"],
+        "defeature" => &["holes_mm", "fillets_mm", "chamfers_mm", "keep"],
+        "enclosure" => &["axis", "subtract"],
+        "cavity" => &["void"],
+        _ => &[],
+    }
+}
+/// An enclosure's margin at `path` for its shape (version 16 section 6.1): the form only; the
+/// ranges are checked with the references.
+fn check_margin(v: &Value, shape: &str, path: &str) -> Result<()> {
+    match (shape, v) {
+        ("box" | "sphere", Value::Number(_)) => Ok(()),
+        ("box", Value::Object(_)) => {
+            let m = object(v, path, &["x", "y", "z"], &[])?;
+            for k in ["x", "y", "z"] {
+                vector(&m[k], &format!("{path}/{k}"), 2)?;
+            }
+            Ok(())
+        }
+        ("cylinder", _) => {
+            let m = object(v, path, &["radial", "axial"], &[])?;
+            number(&m["radial"], &format!("{path}/radial"))?;
+            vector(&m["axial"], &format!("{path}/axial"), 2)?;
+            Ok(())
+        }
+        _ => Err(schema(path)),
+    }
+}
 fn op_keys(op: &str, grammar: u64) -> Option<&'static [&'static str]> {
     Some(match (op, grammar) {
         ("sweep", 9) => &["op", "id", "sketch", "body", "operation", "path"],
         ("loft", 9) => &["op", "id", "body", "operation", "sections"],
+        // version 16 sections 5 and 6: the required keys; op_optional has the others
+        ("repair", 16) => &["op", "id", "body", "gap_mm"],
+        ("defeature", 16) => &["op", "id", "body"],
+        ("enclosure", 16) => &["op", "id", "body", "shape", "around", "margin"],
+        ("cavity", 16) => &["op", "id", "body", "from"],
         (_, 16) => return op_keys(op, 15),
         (_, 15) => return op_keys(op, 14),
         (_, 14) => return op_keys(op, 13),
@@ -952,7 +1121,14 @@ fn direction(v: &Value, path: &str) -> Result<()> {
 /// keeps the commands of version 5; version 7 adds the import and the edits of any body; version 8
 /// shells, patterns and drafts.
 fn check_commands(v: &Value, grammar: u64) -> Result<()> {
-    let ops = if grammar >= 7 { grammar.min(9) } else { grammar.min(5) };
+    // version 16 adds the commands of sections 5 and 6; before it they are unknown commands
+    let ops = if grammar >= 16 {
+        16
+    } else if grammar >= 7 {
+        grammar.min(9)
+    } else {
+        grammar.min(5)
+    };
     // version 16 section 4.1: an import's display keys (unknown keys before grammar 16)
     let display: &[&str] = if grammar >= 16 { &IMPORT_DISPLAY_KEYS } else { &[] };
     let grammar = grammar.min(5);
@@ -978,7 +1154,8 @@ fn check_commands(v: &Value, grammar: u64) -> Result<()> {
         } else {
             keys
         };
-        let map = object(c, &path, keys, if op == "import" { display } else { &[] })?;
+        let optional = if op == "import" { display } else { op_optional(op) };
+        let map = object(c, &path, keys, optional)?;
         // a pattern's axis is an object (version 8 section 3); every other of these keys is text
         for k in ["id", "plane", "sketch", "body", "line", "target", "axis", "neutral"] {
             if let Some(x) = map.get(k).filter(|_| !(op == "pattern" && k == "axis")) {
@@ -1247,6 +1424,74 @@ fn check_commands(v: &Value, grammar: u64) -> Result<()> {
                     number(&map["count"], &format!("{path}/count"))?;
                 }
             }
+            // version 16 sections 5 and 6: keys and types; ranges and references come later
+            "repair" => {
+                number(&map["gap_mm"], &format!("{path}/gap_mm"))?;
+                for k in ["short_edge_mm", "sliver_mm"] {
+                    if let Some(x) = map.get(k) {
+                        number(x, &format!("{path}/{k}"))?;
+                    }
+                }
+                if map.get("patch_holes").is_some_and(|x| !x.is_boolean()) {
+                    return Err(schema(&format!("{path}/patch_holes")));
+                }
+            }
+            "defeature" => {
+                let mut sizes = 0;
+                for k in DEFEATURE_SIZES {
+                    if let Some(x) = map.get(k) {
+                        number(x, &format!("{path}/{k}"))?;
+                        sizes += 1;
+                    }
+                }
+                if sizes == 0 {
+                    return Err(Error::new(
+                        "CAD_SCHEMA",
+                        path,
+                        "A defeature gives at least one of holes_mm, fillets_mm and chamfers_mm.",
+                    ));
+                }
+                if let Some(keep) = map.get("keep") {
+                    for (k, f) in list(keep, &format!("{path}/keep"), KEEP_LIMIT)?.iter().enumerate() {
+                        reference(f, &format!("{path}/keep/{k}"))?;
+                    }
+                }
+            }
+            "enclosure" => {
+                let shape = map["shape"].as_str().unwrap_or("");
+                if !matches!(shape, "box" | "cylinder" | "sphere") {
+                    return Err(schema(&format!("{path}/shape")));
+                }
+                let around = &map["around"];
+                if *around != "all" {
+                    let around = list(around, &format!("{path}/around"), AROUND_LIMIT)?;
+                    let mut unique = HashSet::new();
+                    for (k, x) in around.iter().enumerate() {
+                        unique.insert(text(x, &format!("{path}/around/{k}"))?);
+                    }
+                    if unique.len() != around.len() {
+                        return Err(Error::new(
+                            "CAD_SCHEMA",
+                            format!("{path}/around"),
+                            "An enclosure names each body once.",
+                        ));
+                    }
+                }
+                check_margin(&map["margin"], shape, &format!("{path}/margin"))?;
+                // version 16 section 6.1: only a cylinder has an axis; a box's or sphere's would have no effect
+                if map.get("axis").is_some_and(|a| shape != "cylinder" || !matches!(a.as_str(), Some("x" | "y" | "z"))) {
+                    return Err(schema(&format!("{path}/axis")));
+                }
+                if map.get("subtract").is_some_and(|x| !x.is_boolean()) {
+                    return Err(schema(&format!("{path}/subtract")));
+                }
+            }
+            "cavity" => {
+                text(&map["from"], &format!("{path}/from"))?;
+                if map.get("void").is_some_and(|x| safe_integer(x).is_none()) {
+                    return Err(schema(&format!("{path}/void")));
+                }
+            }
             "offset_faces" | "delete_faces" => {
                 if op == "offset_faces" {
                     number(&map["distance"], &format!("{path}/distance"))?;
@@ -1281,7 +1526,8 @@ fn check_commands(v: &Value, grammar: u64) -> Result<()> {
 /// Whether a feature creates the body it names: every extrusion before version 5, an extrusion,
 /// revolve, sweep or loft with operation new, and an import (versions 5, 7 and 9).
 fn creates_body(c: &Value) -> bool {
-    c["op"] == "import"
+    // version 16 section 6: an enclosure and a cavity are new bodies
+    matches!(c["op"].as_str(), Some("import" | "enclosure" | "cavity"))
         || matches!(c["op"].as_str(), Some("extrude" | "revolve" | "sweep" | "loft"))
             && matches!(c.get("operation").and_then(Value::as_str), None | Some("new"))
 }
@@ -3944,6 +4190,68 @@ fn check_features(
                     .with_params(json!({"reason": "limit", "applications": applications, "limit": PATTERN_LIMIT})));
                 }
             }
+            // version 16 section 5: an edit of an earlier body in place
+            op @ ("repair" | "defeature") => {
+                earlier(&defs.bodies, s("body"), i, &path, "/body")?;
+                alive(&consumed, s("body"), i, &path)?;
+                if op == "repair" {
+                    let gap = c["gap_mm"].as_f64().unwrap_or(f64::NAN);
+                    if !(gap > 0. && gap <= GAP_LIMIT_MM) {
+                        return Err(range(format!("{path}/gap_mm"), "A repair gap must be above 0 and at most 1 mm."));
+                    }
+                    for k in ["short_edge_mm", "sliver_mm"] {
+                        if c.get(k).is_some_and(|v| !(v.as_f64().unwrap_or(f64::NAN) >= 0.)) {
+                            return Err(range(format!("{path}/{k}"), &format!("A repair's {k} must be at least 0 mm.")));
+                        }
+                    }
+                } else {
+                    for k in DEFEATURE_SIZES {
+                        if c.get(k).is_some_and(|v| !(v.as_f64().unwrap_or(f64::NAN) > 0.)) {
+                            return Err(range(format!("{path}/{k}"), &format!("A defeature's {k} must be above 0 mm.")));
+                        }
+                    }
+                    for r in c.get("keep").and_then(Value::as_array).into_iter().flatten() {
+                        face_order(r.as_str().unwrap_or_default(), i, &path)?;
+                    }
+                }
+            }
+            // version 16 section 6.1: the bodies before it that it is built around, and its margin's lengths
+            "enclosure" => {
+                if c["around"] == "all" {
+                    if !defs.bodies.iter().any(|(b, at)| *at < i && !consumed.contains_key(b)) {
+                        return Err(Error::new(
+                            "CAD_ENCLOSURE",
+                            path,
+                            "There is no body before the enclosure to build it around.",
+                        )
+                        .with_params(json!({"reason": "empty"})));
+                    }
+                } else {
+                    let around = c["around"].as_array().unwrap();
+                    for (k, b) in around.iter().enumerate() {
+                        let b = b.as_str().unwrap_or_default();
+                        earlier(&defs.bodies, b, i, &path, &format!("/around/{k}"))?;
+                        alive(&consumed, b, i, &path)?;
+                    }
+                    if around.is_empty() {
+                        return Err(Error::new("CAD_ENCLOSURE", path, "An enclosure is built around at least one body.")
+                            .with_params(json!({"reason": "empty"})));
+                    }
+                }
+                for (value, q) in margin_lengths(&c["margin"], &format!("{path}/margin")) {
+                    let mm = value * scale;
+                    if !(value >= 0. && mm <= MARGIN_LIMIT_MM) {
+                        return Err(range(q, "An enclosure margin must be between 0 and 1000000 mm.").with_params(
+                            json!({"value": value, "value_mm": mm, "limit_mm": if value < 0. { 0. } else { MARGIN_LIMIT_MM }}),
+                        ));
+                    }
+                }
+            }
+            // version 16 section 6.2: the void of an earlier body
+            "cavity" => {
+                earlier(&defs.bodies, s("from"), i, &path, "/from")?;
+                alive(&consumed, s("from"), i, &path)?;
+            }
             _ => {}
         }
     }
@@ -4167,6 +4475,7 @@ enum Place {
     Direction,
     Path,
     Section,
+    Margin,
     Workplane,
     Command,
     Point,
@@ -4216,13 +4525,20 @@ fn key_order(place: Place, map: &Map<String, Value>) -> Vec<&'static str> {
         Place::Path if map.contains_key("sketch") => vec!["sketch"],
         Place::Path => vec!["axis", "pitch", "turns", "hand"],
         Place::Section => vec!["sketch"],
+        // version 16 section 6.1: a cylinder's margin, or a box's per axis
+        Place::Margin if map.contains_key("radial") => vec!["radial", "axial"],
+        Place::Margin => vec!["x", "y", "z"],
         // version 16 section 4.1: an import's display keys follow its version 7 keys
         Place::Command if s("op") == "import" => {
             let mut keys = op_keys("import", VERSION).unwrap_or(&[]).to_vec();
             keys.extend_from_slice(&IMPORT_DISPLAY_KEYS);
             keys
         }
-        Place::Command => op_keys(s("op"), VERSION).unwrap_or(&[]).to_vec(),
+        Place::Command => {
+            let mut keys = op_keys(s("op"), VERSION).unwrap_or(&[]).to_vec();
+            keys.extend_from_slice(op_optional(s("op")));
+            keys
+        }
         Place::Direction if map.contains_key("face") => vec!["face", "flip"],
         Place::Direction => vec!["plane", "axis", "flip"],
         Place::Point => vec!["id", "xy"],
@@ -4262,6 +4578,7 @@ fn child(place: Place, key: &str) -> Place {
         (Place::Command, "edges") => Place::Edge,
         (Place::Command, "direction" | "axis") => Place::Direction,
         (Place::Command, "path") => Place::Path,
+        (Place::Command, "margin") => Place::Margin,
         (Place::Path, "axis") => Place::Direction,
         (Place::Command, "sections") => Place::Section,
         (Place::Top, "workplanes") => Place::Workplane,

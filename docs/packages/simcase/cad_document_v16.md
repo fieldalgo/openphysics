@@ -14,7 +14,7 @@ first round: what a STEP file brings into a model (stage 8b), the operations tha
 built shape for analysis (stage 8c), and the regions an analysis needs beside the parts (stage 8d).
 The tracks of section 13 implement it, and
 the acceptance cases are registered apart from them (section 12). The user decided Q3, Q5 and Q9 on 2026-12-22
-(stay within the pinned kernel), Q10 and Q13, and the coordinator Q1, Q2, Q4, Q6 to Q8, Q11 and Q12; Q4a waits for tracks B and C
+(stay within the pinned kernel), Q10 and Q13, and the coordinator Q1, Q2, Q4, Q6 to Q8, Q11 and Q12; Q4a waits for tracks B and C, and Q14 for the user
 (section 14). A later change may amend this page. The amending change must edit this
 page, its Korean counterpart and the affected tests together.
 
@@ -150,7 +150,7 @@ solid carries the same five keys, all `null`.
 |---|---|
 | `open_kind` | `"open_solid"` when the file gives a solid (`MANIFOLD_SOLID_BREP`, `BREP_WITH_VOIDS`, `FACETED_BREP` or another `SOLID_MODEL`) whose shell does not close; `"surface_model"` for any other face set, such as a `SHELL_BASED_SURFACE_MODEL`, which the file declares without a solid |
 | `free_edges` | for an `open_solid`, the number of edges used by one face only; `null` for a surface model |
-| `largest_gap_mm` | for an `open_solid`, the largest distance between a free edge and the free edge nearest to it, along its length; `null` for a surface model |
+| `largest_gap_mm` | for an `open_solid`: the distance from a free edge to another is the largest, along the first, of its distance to the second; each free edge's nearest is the one at the smallest such distance, and the key is the largest of those distances over the free edges. Where a loop has no pairs (a missing face), each of its edges' nearest is another edge of the same loop, so the value measures the hole's span, not a gap that sewing could close; `null` for a surface model |
 | `loops` | for an `open_solid`, the free edges joined through their shared vertices, one entry per connected set, each `{"edges", "length_mm", "planar"}`, `planar` when the set lies within 1e-6 of its size of its best-fit (Newell) plane; `null` for a surface model |
 | `repairable_at_mm` | for an `open_solid`, an **estimate** of the `gap_mm` of section 5.1 at which sewing would close the shell: when every free edge is the nearest of its nearest free edge and the two run alongside each other (their distance at most half the shorter one's length), the largest such distance; else `null` (such as a missing face). The worker does not sew to find it; `null` for a surface model |
 
@@ -286,6 +286,10 @@ the body's ID stays). Each is deterministic: the same document, kernel and worke
 the same order. Each replays; none stores a shape. Undo is version 4's: adding, editing or deleting the
 feature is one history entry, and undo restores the document before it.
 
+The sizes of these features named `*_mm` (`gap_mm`, `short_edge_mm`, `sliver_mm`, `holes_mm`, `fillets_mm`,
+`chamfers_mm`) are absolute millimetres whatever the document unit, as a mesh size `h_mm` is: a unit change
+leaves them as they are. An enclosure's `margin` is a length in the document unit (section 6.1).
+
 **Preview and apply.** A preview of a feature is the replay of the document with the feature added; applying
 it adds the same command as one history entry. Both give the same answer, so a preview is never kept and
 needs no key of its own, as for version 8's shell, pattern and draft. Studio shows what changed from the
@@ -311,8 +315,9 @@ history for the step, the feature is refused with `CAD_WORKER` `history`, as ver
   each value is limited to the body's tolerance (the user's decision of 2026-12-22, Q3): a value above it
   is refused with `CAD_REPAIR` `unsupported`, `params` `{"key", "value", "tolerance_mm"}`. The keys stay so
   that a later kernel can widen the limit without a new grammar.
-- `patch_holes` (default false): a loop of free edges no pair explains is closed by a new face (planar where
-  its neighbours are that plane, else meeting them tangent). Off, such a loop leaves the body open and the
+- `patch_holes` (default false): a loop of free edges no pair explains is closed by a new face: planar when
+  every edge of the loop lies in one plane (the test of section 4.4's `planar`, within 1e-6 of the loop's
+  size, made by the worker on the loop's points), else meeting its neighbours tangent. Off, such a loop leaves the body open and the
   feature is refused (`open`). A patch is a new face: its source is `<repair>/patch/<k>`, k in the order the
   kernel reports the loops, and its reference `<body>/<repair>/patch/<k>`.
 
@@ -331,6 +336,12 @@ Refusals, `CAD_REPAIR` at `/commands/<i>` with `params.reason`, the first that a
 
 A body that needs nothing is not refused: the feature is kept, changes nothing and its reply says
 `"nothing": true`, so a model built before a file was fixed replays.
+
+The validity check of `invalid` is the kernel's whole check. A sewn edge carries a tolerance as large as the
+gap it closed, so a result sewn at a `gap_mm` above the body's own tolerance fails the kernel's
+tolerance-bound tests and is refused `invalid` in this version; whether those tests are excused for sewn
+edges is question Q14. **Known not to work:** a gap made by a face moved off its own plane (not a face
+shrunk within it) is not sewn on an imported body, at any `gap_mm` (the kernel's stitch refuses it).
 
 ### 5.2 `defeature`
 
@@ -359,7 +370,8 @@ The faces are chosen at replay, from the body as it is, in face order: the same 
 same choice. They are removed by the kernel's face deletion (`delete_faces`, one call per group), which closes each gap by extending the
 neighbours; a gap the neighbours cannot close is refused (`kernel`). The neighbours keep their sources
 (modified); the removed faces lose theirs. Each hole, fillet (with its corner faces) or chamfer found is
-one **group**, removed or kept whole. The reply lists the groups found, removed and kept:
+one **group**, removed or kept whole. The reply lists the groups found at or under the sizes given, removed
+or kept (a feature larger than its size is not found and not listed):
 `[{"group", "kind", "size_mm", "faces", "kept"}]`, `group` its index in face order of its first face, `kind`
 `hole`, `fillet` or `chamfer`, `size_mm` the diameter, radius or width, `faces` its faces by reference or tag,
 `kept` true for a group `keep` holds; so Studio can show each and let the user keep it.
@@ -400,10 +412,14 @@ parts:
 
 - `shape`: `box`, `cylinder` or `sphere`.
 - `around`: the bodies (IDs of this part, or qualified IDs in an assembly) whose bounding box the
-  enclosure is built on, or `"all"`.
+  enclosure is built on, or `"all"`, every body before the enclosure in the part (enclosures and cavities
+  made earlier included). Each body is named once (`CAD_SCHEMA` at `/around`); an empty list, or `"all"`
+  with no body before it, is `CAD_ENCLOSURE` `empty`. **Implemented for the bodies of one part only:**
+  qualified IDs of an assembly are planned and refused with `CAD_ID_UNKNOWN` in this version.
 - `margin`: for a box, either one length or `{"x": [low, high], "y": [low, high], "z": [low, high]}`, each
   ≥ 0, added beyond the bounding box on each side; for a cylinder `{"radial", "axial": [low, high]}` beyond
-  the smallest cylinder about `axis` (`"x"`, `"y"` or `"z"`, default `"z"`) that holds the box; for a sphere
+  the smallest cylinder about `axis` (`"x"`, `"y"` or `"z"`, default `"z"`; only a cylinder has one, and a
+  box or sphere given `axis` is refused with `CAD_SCHEMA` at `/commands/<i>/axis`) that holds the box; for a sphere
   one length beyond the sphere about the box's centre through its corners. Lengths are in the document unit.
 - `subtract` (default true): the bodies of `around` are removed from the enclosure, so the region is the
   space between them and its outer surface. With false the enclosure overlaps them, and the overlap is
@@ -462,6 +478,8 @@ faces two bodies share one surface of the mesh, imprinted on both (version 6 sec
 | `repair` `gap_mm` | at most 1 mm | `CAD_RANGE` |
 | `repair` `short_edge_mm`, `sliver_mm` | at most the body's tolerance (Q3) | `CAD_REPAIR` `unsupported` |
 | faces one `defeature` removes | 500 **(to be measured)** | `CAD_DEFEATURE` `too_many` |
+| face references in one `defeature`'s `keep` | 128; one face of a group keeps the whole group | `CAD_SCHEMA` |
+| a `defeature` with none of the three sizes | refused | `CAD_SCHEMA` at `/commands/<i>` |
 | bodies an `enclosure` is built around | 64 (version 13's instances) | `CAD_SCHEMA` |
 | features of sections 5 and 6 in one part | counted with every feature in version 8's feature limit | version 8's |
 | worker time | version 7's 20 s plus 3 s per MiB, the replay for meshing 30 s ([stage 7c section 3.6](cad_stage7c.md#36-the-replay-for-meshing-waits-30-s)); a clean-up feature counts toward the replay that holds it | `CAD_WORKER` `timeout` |
@@ -645,6 +663,10 @@ stands as written, so this page can be implemented with them open:
 - **Q4a (recognition tolerances).** The angle tolerance within which the worker takes two normals as equal
   (tangency of a fillet), and the position on the axis of the point given to `classify_point` (a hole or a
   boss), after tracks B and C measure them on the NIST MBE PMI test parts (section 5.2).
+- **Q14 (tolerance tests of a sewn result).** Whether the validity check of a `repair` excuses the kernel's
+  tolerance-bound tests on the edges and vertices it sewed, where their tolerance is at most the `gap_mm`
+  used, and reports what it excused (section 5.1). **Waits for** the user's decision, on track F's evidence
+  (whether a sewn body meshes, its volume error, its tolerances); until then such a result is `invalid`.
 
 Values awaiting confirmation (not questions; each is fixed before its implementation lands):
 

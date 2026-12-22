@@ -511,6 +511,35 @@ it and the mesh shown stays. **Replace…** keeps an import's name and colour: w
 and says the model kept its own; an import without them (made before version 16) takes the new file's, and the
 panel says so. Studio does not yet edit them by hand; the rest of version 16 is planned.
 
+### Clean-up and region commands (version 16)
+
+Studio and the CAD worker read, check and save the four commands of version 16 sections 5 and 6 alike, with
+the same code, pointer and `params`; a version 15 file holding one is refused as an unknown command
+(`CAD_SCHEMA` at its `op`), and so is `merge_faces` in any version:
+
+- `repair` `{"op", "id", "body", "gap_mm", "short_edge_mm"?, "sliver_mm"?, "patch_holes"?}` and `defeature`
+  `{"op", "id", "body", "holes_mm"?, "fillets_mm"?, "chamfers_mm"?, "keep"?}` edit an earlier body in place
+  (`CAD_ID_UNKNOWN` at `body` when no feature makes it). `gap_mm` is above 0 and at most 1 mm,
+  `short_edge_mm` and `sliver_mm` at least 0, each defeature size above 0 (`CAD_RANGE` at the key); these
+  sizes are in millimetres in any document unit. A defeature gives at least one size (`CAD_SCHEMA` at the
+  command) and keeps at most 128 face references in `keep` (`CAD_SCHEMA` at `keep`).
+- `enclosure` `{"op", "id", "body", "shape", "around", "margin", "axis"?, "subtract"?}` and `cavity`
+  `{"op", "id", "body", "from", "void"?}` make a new body. `around` is `"all"` or up to 64 earlier bodies,
+  each once (`CAD_SCHEMA`; an unknown one `CAD_ID_UNKNOWN` at `around/<k>`); an enclosure with no body to
+  build around is `CAD_ENCLOSURE` `empty`. A box takes one margin or `{"x", "y", "z"}` of `[low, high]`, a
+  cylinder `{"radial", "axial"}` about `axis` (`x`, `y` or `z`, default `z`; a box or sphere given `axis` is
+  `CAD_SCHEMA` at `axis`, and changing an enclosure to one drops its axis), a sphere one margin; each
+  margin is in the document unit, from 0 to 10^6 mm (`CAD_RANGE` with `value`, `value_mm` and `limit_mm`),
+  and a unit change scales it. `from` names an earlier body and `void` is a whole number from 0.
+
+A feature that edits or names a body is that body's dependent: deleting the feature that makes the body is
+refused with `CAD_FEATURE_IN_USE`, as is deleting a repair whose patch a `keep` names, and moving a feature
+before what it names is `CAD_FEATURE_ORDER`. The feature tree lists the four commands and the condition
+editor words their faces (a repair's patch, an enclosure's sides, a cavity's walls). The worker does not
+build them yet: a replay of a document that holds one is refused at that command with `CAD_WORKER`,
+`params` `{"reason": "not_implemented", "op"}`, until the clean-up (track B, `defeature`; track F,
+`repair`) and region (track F) features land.
+
 ### Meshes per study (version 15)
 
 CAD document version 15 ([contract](cad_document_v15.md)) lets a study state its own mesh settings, so
