@@ -79,3 +79,10 @@ test('the listing words a missing or unreadable STEP unit and a solid outside th
   assert.match(note.en,en);assert.match(note.ko,ko);assert.equal(note.text,'the text');
  }
 });
+
+test('a damaged IGES Global section is worded as a damaged file',()=>{
+ const t=R('CAD_IMPORT',{reason:'read',section:'G',message:'The IGES file is damaged: ...'});
+ assert.match(t.en,/the IGES file is damaged: a line of its Global section, which states its unit, is missing/);
+ assert.match(t.ko,/IGES 파일이 손상되었습니다/);
+ assert.match(R('CAD_IMPORT',{reason:'read'}).en,/the STEP reader cannot read the file/);
+});
