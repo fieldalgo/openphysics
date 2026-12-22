@@ -519,8 +519,8 @@ def test_g_determinism(tmp_path):
     path.write_text(json.dumps(doc), encoding="utf-8")
     code = (DIGEST + "\nimport json\nfrom simcase import Document, run\n"
             f"print(digest(run(Document.from_dict(json.load(open({str(path)!r}))), verbose=False)))\n")
-    sources = [str(p) for p in sorted((ROOT / "packages").glob("*/src"))]
+    # the fresh process imports what this one does (the root conftest puts the checkout's packages first)
     env = {**os.environ, "OPENBLAS_NUM_THREADS": os.environ.get("OPENBLAS_NUM_THREADS", "1"),
-           "PYTHONPATH": os.pathsep.join([*sources, os.environ.get("PYTHONPATH", "")])}
+           "PYTHONPATH": os.pathsep.join(p for p in sys.path if p)}
     out = subprocess.run([sys.executable, "-c", code], cwd=ROOT, env=env, capture_output=True, text=True, check=True)
     assert out.stdout.strip().splitlines()[-1] == first
