@@ -15,6 +15,7 @@ mod plc;
 mod sketch;
 mod iges;
 mod snap;
+mod repair;
 mod step;
 mod sweeps;
 use document::{Command, Direction, Document, Error, Hand, PatternKind, PlaneAxis, SweepPath};
