@@ -139,6 +139,9 @@ export function diagnoseReply(reply){
  for(const r of rows){
   if(r.sheet)r.notes.push({kind:'sheet',severity:'info',en:'A single face, not a solid: often a construction or reference surface. Leave it out.',
    ko:'솔리드가 아닌 면 하나입니다. 흔히 작도·기준면이니 빼세요.'});
+  // contract version 16 section 4.5: measure_reliable false is the same as a needs_repair warning on the
+  // solid, so a worker that sends the warning without the key gets the same row
+  if(r.notes.some(n=>n.kind==='needs_repair')){r.reliable=false;r.volume_mm3=null;r.area_mm2=null;}
   if(!r.reliable)r.notes.push({kind:'measure_unreliable',severity:'check',
    en:'The kernel\'s check fails this solid, so its volume and area are uncertain until it is repaired; Studio does not use them.',
    ko:'커널 검사가 이 솔리드를 통과시키지 않아, 수리하기 전에는 부피와 넓이가 불확실합니다. Studio는 이 값을 쓰지 않습니다.'});
@@ -151,8 +154,10 @@ export function diagnoseReply(reply){
    en:`${r.mergeable} face${r.mergeable===1?' lies':'s lie'} on one surface with a neighbour.`,
    ko:`면 ${r.mergeable}개가 이웃과 같은 곡면 위에 있습니다.`});
   r.notes.sort((a,b)=>SEVERITIES.indexOf(a.severity)-SEVERITIES.indexOf(b.severity));
-  // a solid whose measure stays unreliable still needs repair: it is not counted as repaired on import
-  r.status=!r.closed?'open':!r.measured?'unmeasured':!r.reliable?'uncertain':r.notes.some(n=>n.kind==='needs_repair')?'repair':'ok';
+  // a solid that needs repair (an unreliable measure) is never counted as repaired on import; "repaired"
+  // names section 4.5's `repaired` issue (edges split at a pole, faces turned, gaps covered), whose note
+  // kind is `repaired` once the structured issues are read
+  r.status=!r.closed?'open':!r.measured?'unmeasured':!r.reliable?'uncertain':r.notes.some(n=>n.kind==='repaired')?'repair':'ok';
   r.severity=worst(r.notes);
  }
  return {rows,file,parts};
