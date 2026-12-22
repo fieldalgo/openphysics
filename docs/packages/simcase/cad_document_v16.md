@@ -7,7 +7,7 @@ first round: what a STEP file brings into a model (stage 8b), the operations tha
 built shape for analysis (stage 8c), and the regions an analysis needs beside the parts (stage 8d).
 Studio and the CAD worker do not read or write version 16 yet. The tracks of section 13 implement it, and
 the acceptance cases are registered apart from them (section 12). The user decided Q3, Q5 and Q9 on 2026-12-22
-(stay within the pinned kernel), and the coordinator Q1 and Q6 to Q8; Q2, Q4, Q10, Q11 and Q12 wait for tracks B, C and F
+(stay within the pinned kernel), and the coordinator Q1, Q6 to Q8 and Q12; Q2, Q4, Q10 and Q11 wait for tracks B and C
 (section 14). The Korean counterpart is
 written when the contract settles. A later change may amend this page. The amending change must edit this
 page, its Korean counterpart and the affected tests together.
@@ -186,8 +186,8 @@ then the voids), leaving out a face it cannot read with the warning "face <DE>: 
 counts; track F's test fixes this order (each face's centroid lies on its 510's surface, whatever order the
 file lists the faces in). For a shell sewn from 144 and 143 surfaces, which faces fall into which shell is
 not given by the restatement: `item` and n are the numbers of the restated exchange, and the listing marks
-such a solid `"names": "translation"`; whether a later round matches them back to the DE numbers of the
-144 and 143 entities is question Q12.
+such a solid `"names": "translation"`; matching them back to the DE numbers of the 144 and 143 entities waits
+for third-party IGES files, in a later version (Q12).
 
 **Refusals.** As STEP's (section 4.1), and: a compressed or binary file is `CAD_IMPORT` `format` (section 3);
 a Global parameter 13 (model space scale) other than 1 is `CAD_IMPORT` `units`, `params` `{"scale"}`, since
@@ -486,6 +486,10 @@ Answered:
   is referenced by its DE number, with the restated entity's number as the fallback if the order cannot be
   fixed; compressed and binary files and a scale other than 1 are refused (section 4.6).
 
+- **Q12 (coordinator).** In this version a shell sewn from 144 and 143 surfaces keeps the restated numbers,
+  marked `"names": "translation"`; matching them back to DE numbers waits for third-party IGES files, in a
+  later version (section 4.6).
+
 Open, to be decided on the reports of track B and C:
 
 - **Q2 (open-shell diagnostics).** Whether the free-edge measures of section 4.4 come from the worker's own
@@ -496,9 +500,5 @@ Open, to be decided on the reports of track B and C:
 - **Q10 (gaps without contact).** Whether a small gap between two bodies that are not in contact, which a
   run now meshes silently as empty space, is refused or warned about (section 9), after track C's
   measurement on the corpus.
-- **Q12 (IGES sewn shells).** Whether the faces of a shell sewn from 144 and 143 surfaces are matched back
-  to the DE numbers of their entities, through the base surface each restated face names (proposed by track
-  F, except where two 144 entities share one base surface), or keep the restated numbers in this version
-  (section 4.6, `"names": "translation"`).
 - **Q11 (import preview).** Whether the worker adds `--step-preview` (section 10), a coarse triangulation and
   the free edges of a listed solid before import, after track B measures its time on the largest files.
