@@ -606,13 +606,17 @@ def test_an_extra_face_with_edges_of_its_own_is_listed_apart_from_the_solid(work
     assert (extra["closed"], extra["faces"], extra["open_kind"]) == (False, 1, "surface_model")
 
 
-def test_an_extra_face_sharing_the_solids_edges_empties_the_listing(worker):
-    """A known limit, kept as it reads: the extra ring sharing the hole's two edges with the plate (each edge then
-    used by three faces). The kernel sews every face into one shell that does not close, the solid is lost with
-    it, and the listing is refused as having no solid (CAD_IMPORT empty)."""
-    text, _ = holed_plate(extra_ring="shared")
+def test_an_extra_face_sharing_the_solids_edges_is_refused_as_nonmanifold(worker):
+    """The extra ring sharing the hole's two edges with the plate (each edge then used by three faces). The kernel
+    sews every face into one shell that does not close and makes no solid; the listing is refused as
+    nonmanifold (cad_document_v16.md section 4.4), with the two edges and the faces using them by their IGES
+    numbers, increasing: the hole wall, the bottom plate and the ring. The worker does not guess which to leave
+    out."""
+    text, made = holed_plate(extra_ring="shared")
     reply = iges_list(worker, text)
-    assert (reply["ok"], reply["code"], reply["params"]["reason"]) == (False, "CAD_IMPORT", "empty"), reply
+    assert (reply["ok"], reply["code"], reply["params"]["reason"]) == (False, "CAD_IMPORT", "nonmanifold"), reply
+    assert reply["params"]["edges_over_two"] == 2
+    assert reply["params"]["faces"] == sorted([made["wall"], made["bottom"], made["ring"]])
 
 
 def test_a_step_face_set_sharing_edges_three_ways_is_refused_as_nonmanifold(worker):
