@@ -97,6 +97,11 @@ state; `element` is the inverted tetrahedron, or None.
 
 The arrays are read-only. Units are SI throughout; text quantities and JAX or PyTorch values are refused.
 
+**strain_energy at small strain.** W carries a relative rounding error of about 1e-16/eps^2 at a strain eps
+(see [Limits](#limits)): about 1e-4 at eps = 1e-6 and 1e-2 at eps = 1e-7. In a wave or vibration problem at such
+strains, `strain_energy` and `energy_balance_error` can look wrong while the motion is right; the forces,
+displacements and velocities are not affected. Judge the energy at strains of about 1e-4 or more.
+
 ## Validation
 
 The criteria were registered before the code; an amendment, written before the judged runs, changed the
@@ -115,7 +120,7 @@ Measured with one OpenBLAS thread.
 | C6 | the bar held on x = 0 with a 1e3 Pa transverse traction step on x = L, ν = 0.3, to 12 ms, against `solve_structural_transient_3d` (consistent mass, Newmark, Δt_est/2) | tip history rel ≤ 3e-2 at n = 80, and smaller than at n = 40 | 4.3e-4 (n = 80), 2.4e-3 (n = 40) |
 | C7 | bookkeeping | a: energy_balance_error ≤ 1e-3 (C1 n = 160, C3 n = 16) and ≤ 1e-4 (C4) of max(K + W + \|W_ext\|); b: momentum change against impulse ≤ 1e-9; c: 200 periods of C2 at n = 20, energy drift ≤ 1e-4 | a: 3.5e-5, 2.4e-7, 1.5e-7; b: 4.7e-14; c: 1.7e-8 |
 | C8 | stops and refusals | an impact at 0.3 c_d inverts an element and raises with the last valid state; ν > 0.45, ν ≤ −1, a step above Δt_est, text and live inputs, a component both prescribed, non-increasing times, safety_factor outside (0, 1] are refused | all as registered |
-| C9 | six defects injected into a copy | each named criterion fails | all six caught (below) |
+| C9 | six defects injected into a copy, and a seventh added after the first judged attempt | each named criterion fails | all seven caught (below) |
 | C10 | two runs; OpenBLAS kernels | bit-identical; C1, C3, C5 hold under Haswell and SkylakeX | bit-identical; the C1, C3 and C5 tests and the non-slow tests pass under both kernels |
 | C11 | cost | non-slow tests ≤ 60 s; slow ladders ≤ 20 min in total; one step at 10⁵ tetrahedra ≤ 0.5 s | non-slow 13 s; one step 0.34 s at 105,456 tetrahedra; slow: **registered, not met**, 43.5 min of process time (below) |
 | C12 | scikit-fem 12.0.2 internal force (its own Neo-Hookean form) and mass, the test's own leapfrog; box 1 × 0.2 × 0.2 at 15 × 3 × 3, 400 steps, tip moving 0.29 m, shear to 0.64 | displacement histories ≤ 1e-12 of the peak | 1.0e-14 |
@@ -147,6 +152,13 @@ divided into equal steps. `test_equal_steps_keep_dense_outputs_stable` (C2 at n 
 per period) fails on the old landing and passes now. The judged run was restarted after the fix, and the
 earlier numbers were discarded.
 
+**C5, how the runs at 1.01 Δt_true end (reported, after the first judged attempt).** All three stop with an
+inverted element: the bar at step 75, the cube at step 147 and the perturbed cube at step 90. Before the stop, the
+amplitude of the top eigenvector grows by 1.3265857, 1.3265848 and 1.3265873 per step (fitted over steps 15 to 55),
+against 1.3265844 for one mode of the scheme at Δt = 1.01 Δt_true. So the stop comes from the scheme's instability
+and not from a wrong force. On the cube the growth saturates at finite strain from about step 70 until the stop.
+Injection (g) passes C5: the step limit alone does not catch an unequal-step defect.
+
 **Injections (C9).** Each was applied by hand to a copy of the module:
 
 | Injected defect | Measure | Injected | Clean |
@@ -157,6 +169,7 @@ earlier numbers were discarded.
 | (d) the traction sign reversed | C6 rel (n = 20) | 2.0 | 7.5e-3 |
 | (e) the −μ ln J term left out of the stress | C3-a l2 at n = 4, 8 | 1.43e-2, 8.6e-3 (order 0.73) | 8.4e-3, 2.0e-3 |
 | (f) the reaction work left out of W_ext | C7-a (C1 n = 40) | 1.0 | 5.9e-4 |
+| (g) only the last step of each output interval shortened (the first version's landing; added after the first judged attempt) | C2 at n = 80 (the first judged attempt); the regression case (n = 40, 8 periods, 50 outputs per period) | an element inverts at 5.88 ms (about 7.4 periods); at 4.25 ms | 3.4e-6 (judged C2-a); 1.4e-5 |
 
 ## Limits
 
