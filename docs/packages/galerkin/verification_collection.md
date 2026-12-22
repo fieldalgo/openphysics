@@ -32,6 +32,7 @@ python examples/galerkin/verification_radiating_bar.py
 | Heat | [NAFEMS T2: a bar that radiates from its end](#nafems-t2-a-bar-that-radiates-from-its-end) (this page) | [`verification_radiating_bar.py`](../../../examples/galerkin/verification_radiating_bar.py) |
 | Heat | [NAFEMS T3: a bar with an oscillating end temperature](#nafems-t3-a-bar-with-an-oscillating-end-temperature) (this page) | [`verification_transient_bar.py`](../../../examples/galerkin/verification_transient_bar.py) |
 | Heat | [NAFEMS axisymmetric transient: a cylinder heated at its surface](#nafems-axisymmetric-transient-a-cylinder-heated-at-its-surface) (this page) | [`verification_cylinder_heating.py`](../../../examples/galerkin/verification_cylinder_heating.py) |
+| Heat | [NAFEMS axisymmetric steady: an annulus with a heated band](#nafems-axisymmetric-steady-an-annulus-with-a-heated-band) (this page) | [`verification_heated_annulus.py`](../../../examples/galerkin/verification_heated_annulus.py) |
 | Heat | [NAFEMS T4: conduction with convection](public_benchmarks.md) | — |
 | Flow | [Schäfer–Turek 2D-1 and 3D-1Z: flow past a cylinder](public_benchmarks.md) | — |
 | Flow | [Lid-driven cavity at Re = 1000](public_benchmarks.md) | — |
@@ -109,3 +110,23 @@ document "Axisymmetric Transient Heat Transfer".**
 `solve_transient_heat` wants one temperature per node at the start, so the surface nodes start at 1000 °C. The test runs the
 first two sizes and allows 4 K. The finest size takes about 40 s. Solving the same rectangle as a planar section, a
 deliberate mistake, gives 182.9 °C.
+
+### NAFEMS axisymmetric steady: an annulus with a heated band
+
+An annulus spans r = 0.02 to 0.1 m and z = 0 to 0.14 m (k = 52 W/(m K)). A flux of 5·10⁵ W/m² enters the bore between
+z = 0.04 and 0.1 m; the rest of the bore is insulated and the other faces are at 0 °C. **Compared with the NAFEMS target
+59.82 °C at r = z = 0.04 m, quoted by the COMSOL 6.2 model document "Steady-State 2D Axisymmetric Heat Transfer with
+Conduction".**
+
+| Element size | Temperature | Difference |
+|---|---|---|
+| 4 mm | 59.695 °C | −0.125 K |
+| 2 mm | 59.789 °C | −0.031 K |
+| 1 mm | 59.813 °C | −0.007 K |
+
+| Criterion, fixed before the run | Measured | Verdict |
+|---|---|---|
+| T4-a: within 0.2 K | 0.007 K | met |
+| T4-b: the change falls with the mesh size | 0.094, then 0.024 K | met |
+
+The test runs the full case.
