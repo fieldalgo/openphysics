@@ -23,6 +23,7 @@
       "galerkin.stokes3d",
       "galerkin.navier_stokes",
       "galerkin.rans",
+      "galerkin.fsi",
       "galerkin.navier_stokes3d",
       "galerkin.transient_navier_stokes3d",
       "galerkin.conjugate_heat3d",
@@ -35,6 +36,7 @@
       "galerkin.transient_eddy_current",
       "galerkin.rotating_machine",
       "galerkin.level_set",
+      "galerkin.electrochemistry",
       "galerkin.induction_heating",
       "galerkin.induction_heating3d",
       "galerkin.transient_navier_stokes",
@@ -206,7 +208,8 @@
       "galerkin.mode_coordinates",
       "galerkin.mode_overlap",
       "galerkin.pml",
-      "galerkin.solver"
+      "galerkin.solver",
+      "galerkin.transient_eddy_current3d"
     ],
     "refsol": [],
     "physmat": [

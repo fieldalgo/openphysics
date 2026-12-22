@@ -48,7 +48,7 @@ SLOT_KINDS = ("structural", "quantity", "material_property", "shape", "length_un
 #: BD dimensionless number, BC count, CX {re, im}, NK {n, k}, MODEL an object with "model",
 #: OBJECT an object whose keys are slots, NULL JSON null, REF a material reference
 FORMS = ("QS", "TA", "SL", "CO", "AV", "BD", "BC", "CX", "NK", "MODEL", "OBJECT", "LIST", "NULL", "REF", "BG", "EX")
-GEOMETRY_FORMS = ("rect", "regions", "v1")
+GEOMETRY_FORMS = ("rect", "regions", "v1", "machine")
 
 LENGTH = ("QS", "AV")
 UNITS_MESSAGE = ("units travel with each value; give geometry.length_unit (or geometry.components.<c>.length_unit) "
@@ -206,6 +206,33 @@ def _feature(f: str, *, profile: bool = False) -> list[dict]:
     return out
 
 
+def _machine_layers(side: str) -> list[dict]:
+    lay, sec = f"{side}.layers[]", f"{side}.layers[].sectors[]"
+    return [_list(f"{side}.layers", required=True), _obj(lay),
+            _leaf(f"{lay}.name", "id", rule="name", required=True),
+            _leaf(f"{lay}.outer_radius", "shape", required=True),
+            _q(f"{lay}.radial_divisions", "layer_division_count", ("BC",), required=True),
+            _leaf(f"{lay}.material", "ref", required=True), _leaf(f"{lay}.remainder", "string"),
+            _list(f"{lay}.sectors"), _obj(sec), _leaf(f"{sec}.name", "id", rule="name", required=True),
+            _q(f"{sec}.centre", "arc_angle", required=True), _q(f"{sec}.width", "arc_angle", required=True),
+            _leaf(f"{sec}.material", "ref", required=True), _obj(f"{sec}.repeat"),
+            _q(f"{sec}.repeat.count", "subdivision_count", ("BC",), required=True),
+            _q(f"{sec}.repeat.step", "arc_angle", required=True), _leaf(f"{sec}.repeat.alternate", "bool")]
+
+
+def _geometry_machine() -> list[dict]:
+    """The ``machine`` block of the rotating-machine types: a rotor disk and a stator annulus of concentric
+    layers split by angle into sectors, meeting on a sliding circle (``simcase.em_rotating_machine2d``)."""
+    m = "geometry<machine>.machine"
+    return [_obj(m, required=True), _leaf(f"{m}.version", "enum", values=[1], required=True),
+            _leaf(f"{m}.length_unit", "length_unit", required=True),
+            _q(f"{m}.angular_divisions", "layer_division_count", ("BC",), required=True),
+            _q(f"{m}.axial_length", "length", required=True),
+            _obj(f"{m}.rotor", required=True), *_machine_layers(f"{m}.rotor"),
+            _obj(f"{m}.stator", required=True), _leaf(f"{m}.stator.inner_radius", "shape", required=True),
+            *_machine_layers(f"{m}.stator")]
+
+
 def _geometry_v1() -> list[dict]:
     g, c = "geometry<v1>", "geometry<v1>.components.*"
     out = [_leaf(f"{g}.version", "enum", values=[1], required=True),
@@ -261,7 +288,24 @@ def _materials() -> list[dict]:
     out += linear_resistivity_slots(f"{m}.electrical_conductivity")
     out += temperature_table_slots(f"{m}.thermal_conductivity")
     out += bh_model_slots(f"{m}.bh_model")
+    out += orthotropic_ply_slots(f"{m}.orthotropic")
     return out
+
+
+#: the physics types that read a material's ``orthotropic`` ply record
+ORTHOTROPIC_PLY_TYPES = ["mechanics.plate2d", "mechanics.shell3d"]
+
+
+def orthotropic_ply_slots(m: str) -> list[dict]:
+    """A material's ``orthotropic`` ply record (galerkin's ``OrthotropicPly``), read by the plate and shell
+    documents only: [E1, E2], nu12, [G12, G13, G23] and optional [alpha1, alpha2]; the kind checks the counts."""
+    return [_obj(m, read_types=ORTHOTROPIC_PLY_TYPES,
+                 unread_message="orthotropic (a ply record) is read by mechanics.plate2d and mechanics.shell3d "
+                                "only; give the properties the physics reads"),
+            _q(f"{m}.youngs_modulus", "youngs_modulus", ("SL",), required=True),
+            _q(f"{m}.poisson_ratio", "poisson_ratio", ("BD",), required=True),
+            _q(f"{m}.shear_modulus", "shear_modulus", ("SL",), required=True),
+            _q(f"{m}.linear_expansion_coefficient", "linear_expansion_coefficient", ("SL",))]
 
 
 def bh_model_slots(m: str) -> list[dict]:
@@ -356,7 +400,8 @@ def shared_slots() -> list[dict]:
            _q("study.time", "time", ("TA",)),
            _leaf("results.save_fields", "bool"), _leaf("results.plots", "bool")]
     out += _derived()
-    out += _geometry_flat("rect") + _geometry_flat("regions") + _geometry_v1() + _materials() + _mesh()
+    out += (_geometry_flat("rect") + _geometry_flat("regions") + _geometry_v1() + _geometry_machine() + _materials()
+            + _mesh())
     return out
 
 
@@ -423,9 +468,12 @@ def compile_pattern(pattern: str) -> tuple[Segment, ...]:
 
 
 def geometry_form(geometry) -> str | None:
-    """``v1`` for a block with ``version``, ``regions`` with a background or shapes, else ``rect``."""
+    """``machine`` for a block with ``machine``, ``v1`` with ``version``, ``regions`` with a background or shapes,
+    else ``rect``."""
     if not isinstance(geometry, dict):
         return None
+    if "machine" in geometry:
+        return "machine"
     if "version" in geometry:
         return "v1"
     if "background" in geometry or "shapes" in geometry:

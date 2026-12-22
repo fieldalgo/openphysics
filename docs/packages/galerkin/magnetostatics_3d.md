@@ -119,6 +119,22 @@ The DC residual shows no clean `eps L / h` trend (it is flat in box size and not
 incompatible sources sit at least eight decades above it. Changing the limit is a decision recorded
 outside this change; until then the limit stays 1e-12 and such meshes are refused.
 
+**Cause of the T1 miss (post hoc, 2026-12-22; the verdict above stands).** The T1 error is an ordinary
+discretization error whose constant is larger than the registration assumed. The source T has kinks on the
+cylinders r = a, b, c and on the planes z = −t, h + t, which the Kuhn box does not align with.
+
+The experiment carried the same series to n = 56 and n = 70, solved with `solver="hx-pcg"`. On this case
+hx-pcg agrees with the direct solve to 1e-10, and the re-run reproduces n = 14, 28, 42 as −8.183e-2,
+−2.393e-2, −1.116e-2.
+
+The prediction was fixed before these runs: the three-point fit through n = 14, 28, 42 (p = 1.70,
+e_inf = +1.7e-3) gives −6.21e-3 at n = 56 and −3.71e-3 at n = 70, within 30 %.
+
+The measured errors are −6.38e-3 and −4.11e-3, 2.8 % and 11 % from the fit. The observed orders rise to
+1.94 and 1.97, and |e| < 1e-2 from n = 56 on. So the n = 42 value of 1.116e-2 is the error constant of a
+mesh one level too coarse for the 1e-2 bound, not a defect. The positive fitted limit is a pre-asymptotic
+fit value: the errors stay negative and approach 0 at an order near 2.
+
 ## Nonlinear B–H
 
 `solve_magnetostatics_3d(..., magnetic_material={region: FrohlichBH | BHCurve}, iteration_limit=50)`
@@ -173,6 +189,46 @@ contrast. The registered judgements that were not met are asserted unchanged in
 An independent scikit-fem comparison (same coarsest M1 mesh, I2, gate 1e-8 on Λ) is assigned to a
 separate record.
 
+**Causes of the M1 (I3) and M2(a) misses (post hoc, 2026-12-22; the verdicts above stand).** Two
+experiments were defined before the runs. The registered ladders were reproduced first: M1 at s = 1,
+0.8, 0.63, 0.5, finest −6.44e-3; M2(a) at clmax 0.1, 0.05, 0.035, 0.025, finest −4.6e-4, the orders on h
+= clmax.
+
+The jitter experiment tests mesh-realization noise. The finer mesh of the first anomalous pair is
+re-meshed at five scales (×0.98 … ×1.02), each error is detrended by order 2, and the range R is compared
+with the smallest anomalous step S. The verdict is "noise" if R ≥ 0.5 S, "not noise" if R ≤ 0.2 S, and
+"not decided" in between.
+
+The region split checks which region carries the error. It splits I Λ = W + W′ = Σ V H·B into regions,
+each against its exact share.
+
+- **M1 at I3 (2.5 T).**
+  - Jitter at s = 0.63: R = 5.4e-4 against S = 3.5e-3 (0.15 S). Mesh-realization noise is ruled out; the
+    I1 control gives 2.2e-4.
+  - Region split: the core's error is smooth (−5.1e-3, −3.1e-3, −1.7e-3, −9.0e-4). The anomaly sits in
+    the air, whose relative error is −12.5 %, −10.2 %, −8.7 %, −3.6 % at I3 and almost the same, −12.0 %,
+    −9.9 %, −8.5 %, −3.5 %, at I1.
+  - The air's irregular convergence on this ladder (orders 0.9, 0.7, 3.8) is therefore a property of the
+    air field on these meshes, independent of the current and of the nonlinear solve.
+  - At I1 the air holds 0.075 % of I Λ and is invisible. At I3 the saturated core passes 15.7 % of I Λ to
+    the air, which makes the anomaly visible in Λ.
+  - Ruled out as well: the core's faceted volume (≤ 1.8e-4 off) and the Newton stop (the energy identity
+    holds to ≤ 1.4e-10).
+  - Why the air error converges irregularly on these Gmsh meshes is not identified.
+- **M2(a) at clmax 0.05.**
+  - Jitter at clmax 0.035: R = 7.5e-4 against S = 2.3e-3 (0.33 S): not decided.
+  - Region split: the anomaly sits in the iron sleeve, whose error changes sign at clmax 0.05 (−6.6e-3,
+    +1.5e-3, −9.3e-4, −4.4e-4). Its faceted volume is off by only 1.8e-4 there.
+  - The registered 0.035 mesh is itself an outlier among its re-meshed neighbours (−9.6e-4 against −1.4e-3
+    to −1.7e-3). The cause of the sign change is not identified.
+  - The clause's own quantity, d = 3D/2D − 1, was also measured per sample. The 2D twin is the 3D mesh's z0
+    triangulation, as in the registered check (public commit 4bb397d4c), so each re-meshed sample moves both.
+    The ladder is d = 2.96e-3, 1.73e-3, 3.46e-3, 1.91e-3. At clmax 0.035, R = 6.1e-4 against the flagged step
+    1.7e-3 (0.35 times): not decided.
+  - The rule is "noise" if R ≥ 0.5 × the largest flagged step and "not noise" if R ≤ 0.2 × the smallest; five
+    samples can underestimate the range. M1 at I3 has two flagged steps, 3.5e-3 and 8.6e-3. R is 0.15 and 0.06
+    times them, so "not noise" holds against the smaller one too.
+
 ## Permanent magnets and force
 
 `solve_magnetostatics_3d(..., permanent_magnet={region: (remanent_flux_density (3,), recoil_relative_permeability)})`
@@ -225,6 +281,35 @@ volume), but leaves the P2 and P3 values non-monotone (P2 spread 9.5e-2 → 8.7e
 So volume and position do not explain the P2/P3 behaviour; its cause is not identified. At s = 1 the
 shell force equals the derivative of the discrete energy (virtual work above), so the variation is in
 the discrete energy, not in the force post-processing.
+
+**Cause of the P2 force orders (post hoc, 2026-12-22; the verdicts above stand).** The cause is
+mesh-realization noise in the discrete energy. The test was the jitter rule fixed before the runs: the
+finer mesh of the first anomalous pair is re-meshed at five scales (×0.98 … ×1.02), each error is detrended
+by order 2, and the range R is compared with the smallest anomalous step S. The verdict is "noise" if
+R ≥ 0.5 S and "not noise" if R ≤ 0.2 S.
+
+The registered ladder was reproduced first: −598.4, −659.3, −639.7, −633.8 N on the 0.03 m shell at s = 1,
+0.8, 0.63, 0.5.
+
+At s = 0.63 × 0.98 … 1.02, the 0.03 m shell force error is +9.3e-3, −1.7e-3, −2.3e-5, +3.2e-4, −2.75e-2. So
+R = 3.6e-2 against S = 9.2e-3, that is 3.9 S. The 0.06 m shell gives R = 1.8e-2 against S = 2.3e-3
+(7.5 S). Both are confirmed as noise. A 2 % change of the mesh size moves the force by up to 2.8 %, more
+than the steps between ladder levels, so orders and three-point extrapolations taken from single meshes of
+this family do not measure convergence. Supporting observation: at a fixed size the P1 mesh at s = 0.8
+came out with 24,966 or 24,994 tetrahedra depending only on how the numbers were written in the .geo.
+
+The verdict rule used here is "noise" if R ≥ 0.5 × the largest flagged step and "not noise" if R ≤ 0.2 × the
+smallest. Five samples can underestimate the range, so "not noise" is the weaker verdict. Against every flagged
+pair, P2 gives R = 1.18 and 3.9 times the steps (0.03 m) and 1.26 and 7.5 times (0.06 m).
+
+P3, the sphere over the μ = ∞ plane, follows the same rule. Its registered ladder was reproduced: −2.47e-2,
+−3.58e-2, +1.85e-2, −1.27e-3 (0.03 m shell) and −1.38e-2, −1.77e-2, +6.55e-3, −3.73e-3 (0.06 m shell), at
+s = 1, 0.8, 0.63, 0.5.
+- Shell 0.03 m: re-meshed at s = 0.5 × 0.98 … 1.02, R = 8.8e-3 against the flagged step 2.0e-2 (0.45 times).
+- Shell 0.06 m: at s = 0.63, R = 7.9e-3 against 2.4e-2 (0.33 times).
+
+Both are not decided. The error also changes sign between s = 0.8 and 0.63 on both shells. The cause of the P3
+extrapolation failure is not identified.
 
 ## Iterative solve (hx-pcg)
 
@@ -407,6 +492,20 @@ box, and 2.6e5 on the toroid with the μ_r = 50 core, with the spanning tree use
 layered-box closed-form check carried a condition-number rule; the 1e-12 thresholds of the others are below what the solve's rounding
 allows for the derivatives with respect to the large μ_r = 1 region. The values are not adjusted, and
 the thresholds stand.
+
+**Why the layered-box check could not be decided (post hoc, 2026-12-22; the verdict above stands).** The
+decidability rule κε·100 ≤ 1e-10 needs κ ≤ 4.5e3. The registered 1-norm estimate of the cotree block grows
+with both the layer contrast μ2/μ1 and the mesh:
+
+| Boxes | Contrast 1 | Contrast 20 | Contrast 50 (registered) | Contrast 1000 |
+|---|---|---|---|---|
+| Normal field, n³ = 2³ / 4³ / 6³ | 1.3e2 / 1.1e3 / 3.8e3 | 4.9e2 / 7.8e3 / 2.8e4 | 1.1e3 / 1.9e4 / 6.7e4 | 1.2e4 / 3.7e5 / 1.3e6 |
+| Parallel field, n³ = 2³ / 4³ / 6³ | 2.8e2 / 2.1e3 / 6.9e3 | 1.2e3 / 1.3e4 / 4.7e4 | 2.1e3 / 3.1e4 / 1.1e5 | 3.9e4 / 6.1e5 / 2.2e6 |
+
+The registered case, contrast 50 on 6³, therefore sits 15 to 25 times above the limit. A box of that size
+would have been decidable only at contrast 1 in the normal orientation. So the rule could not be applied by the
+choice of case, not by a defect of the solve, whose errors were ≤ 1.7e-15. The hypothesis written before
+the runs, a κ above the limit at every contrast, is refuted by the contrast-1 normal box.
 
 ## Size limits
 

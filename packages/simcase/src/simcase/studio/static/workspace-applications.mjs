@@ -12,6 +12,11 @@ export const APPLICATIONS=Object.freeze([
 export const COUPLED_TEMPLATES=Object.freeze([
  Object.freeze({id:'heated-waveguide',title:'Heated silicon waveguide',status:'Heat → optical modes · coupled',available:true,description:'A silicon core under a heater: steady heat gives the temperature, and the optical modes take n(T) from it on one shared mesh.',scope:'500 × 220 nm core on oxide · 2 µm heater 1.1 µm above · bottom at 300 K · λ 1550 nm'})
 ]);
+// Transient magnetics (2D; workspace-magnetics2d-view.mjs): its own page, opened from its card (not a physics
+// selection of the workspace).
+export const VIEW_TEMPLATES=Object.freeze([
+ Object.freeze({id:'transient-magnetics',title:'Transient magnetics',status:'Transient eddy currents and rotating machines · 2D',available:true,description:'Open an eddy-current or machine example or document, edit its values, run it, and step through its fields in time or by rotor angle.',scope:'2D planar or axisymmetric · eddy currents in time · machines turning or swept by angle · shapes edited in the document'})
+]);
 export function templatePhysics(id){
  const application=APPLICATIONS.find(a=>a.id===id);
  if(!application)throw new Error('Unknown model template.');
@@ -275,7 +280,7 @@ export function renderApplications(host,resume=null,_unused=null,{onOpenFile=nul
  const heading=document.createElement('h2');heading.textContent='Choose a starting model';
  const intro=document.createElement('p');intro.textContent='One workspace for model setup, studies and results. Check what can run before you start.';
  const cards=document.createElement('div');cards.className='cards';
- for(const app of [...APPLICATIONS,...COUPLED_TEMPLATES]){
+ for(const app of [...APPLICATIONS,...COUPLED_TEMPLATES,...VIEW_TEMPLATES]){
   const button=document.createElement('button');button.dataset.template=app.id;
   const title=document.createElement('strong');title.textContent=app.title;
   const status=document.createElement('span');status.className='application-status'+(app.available?' available':'');status.textContent=app.status;

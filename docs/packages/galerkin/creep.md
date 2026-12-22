@@ -237,6 +237,60 @@ refused for rigid modes, and the 1D reference Newton now stops on a correction a
 rounding level. One implementation fix was also needed: the equivalent-stress
 Newton could cycle between neighbouring floats, so it now stops within 16 eps.
 
+### Causes of three B misses (study after the results)
+
+A study registered after these results, before its own experiments, looked for the cause of three misses
+above whose cause was not recorded. `studies/creep3d_unmet_causes.py` reruns it. Each experiment decides a
+cause only when its predicted signature appears and the competing one does not. The verdicts and
+thresholds above are unchanged. Measurements on Linux, one OpenBLAS thread, Haswell and SkylakeX kernels:
+both give the same verdicts and, except where stated, the same digits.
+
+**B2, the 1D reference at 200 against 400 elements: consistent with a limit of the reference, not formally confirmed.**
+- The reference itself converges at order 2 in the compared stress. Successive differences at
+  100/200/400/800/1600 elements are:
+  - Garofalo: 1.01e-4, 2.51e-5, 6.39e-6, 1.59e-6 (orders 2.02, 1.97, 2.01);
+  - Anand: 2.83e-4, 7.08e-5, 1.77e-5 (orders 2.00, 2.00);
+  - elastic B2 (a) case: 4.06e-5, 1.02e-5, 2.54e-6, 6.33e-7.
+- Four times the 400-against-800 difference predicts the registered 200-against-400 difference within
+  2 % for all three laws.
+- 1e-6 between two halvings needs about 800 elements without creep and more than 1600 with it. At 400
+  elements the threshold is below the reference's own discretization error.
+- The reference's Newton did not converge for Anand at 1600 elements (Haswell) and 800 (SkylakeX), so the
+  Anand sequence stops there.
+- An exactness check: with a temperature linear in r (exact u_r quadratic, which P2 represents), the
+  reference at 100, 200 and 400 elements agrees to 1.74e-12 and 2.95e-12 (Haswell), 1.22e-12 and
+  4.93e-13 (SkylakeX). That check's registered bound, ≤ 1e-12, is registered, not met, by up to a factor of 3
+  at rounding level. Its values change with the BLAS kernel.
+- Post hoc, with its rule fixed before the run: against the exact stress of that temperature, the reference
+  is within 1.22e-12, 2.95e-12 and 3.2e-13 to 5.3e-13 at 100, 200 and 400 elements (Haswell; the last varies
+  between runs) and 1.22e-12, 2.01e-13 and 5.63e-13 (SkylakeX). The rule needed the error to grow with the
+  element count, and it does not, so the miss is not attributed by it.
+- So the measured order and the Richardson prediction agree with the 200-against-400 difference, but with
+  the exactness check missed, the cause is not formally confirmed by the study's own rule.
+
+**B3 (b), the Anand Newton order 1.783: cause not established.**
+- Ruled out: the tangent (B3 (a), central differences within 1e-8). Also the material-point stopping
+  tolerance: scaling it from 2 eps to 1e-10 relative leaves every residual and order unchanged.
+- Observed: along the iteration the orders rise 0.68, 1.20, 1.78, 1.98. The last of these uses a residual
+  at 2.2e-15 of the first, below the 1e-13 cut of the criterion.
+- Larger load steps raise the last order above the cut to 1.798, 1.832 and 1.863 (stretch increment ×2,
+  ×4, ×8).
+- The quadratic constants e_{k+1}/e_k² (70, 168, then 197 at the rounding floor) do not settle above the
+  cut. So the registered signature of a pre-asymptotic range did not appear.
+
+**B7, the energy-balance order: the backward-Euler energy defect, in its pre-asymptotic range for Garofalo.**
+- The original measurement judges the balance accumulated over the history at the last instant. The
+  registered text words it per step. Both readings were measured.
+- Per step, the residual of the balance is −½ Δσ:Δε_c V, the energy defect of backward Euler, within
+  8.2e-11 of the largest step residual.
+- Garofalo: halving further gives orders 1.113 and 1.061. A fit c₁ Δt + c₂ Δt² to the five finest levels
+  predicts every measured order's excess over 1 within 19 %.
+- Anand: the orders peak at 1.37 and fall to 1.216 and 1.126. The two-term fit does not describe them
+  (excess ratios 0.54 to 5.6), so for Anand the cause of the order pattern is not established. The
+  per-step identity rules out an accounting error.
+- Per step, max |r_n| / ΔW_n falls at orders 0.94, 1.07, 1.00 and 1.01 for Garofalo, and 0.84 and 0.99
+  at the two finest levels for Anand.
+
 ### Why B2(b) converges slowly (registered study C1–C3)
 
 A separate study was registered before its results to answer one question. Is the
@@ -280,6 +334,7 @@ reported here with its number, and it is not asserted by any test; the threshold
 | B3 (b), global Newton, Anand | last observed order ≥ 1.8 | 1.783 |
 | B7, energy balance under halving | order 1 ± 0.1 | 1.79, 1.42, 1.31, 1.20 (Garofalo); 1.12, 1.19, 1.31, 1.37 (Anand) |
 | C3, B2 with Garofalo to nr = 64 | order ≥ 0.9 at 32 → 64 | 0.62, 0.77, 0.885 |
+| Study after the results: the 1D reference with a temperature linear in r, 100/200/400 elements | ≤ 1e-12 | 1.74e-12, 2.95e-12 (Haswell); 1.22e-12, 4.93e-13 (SkylakeX) |
 
 ## Limits
 

@@ -1,0 +1,70 @@
+{
+  "openphysics": "0.3",
+  "name": "Clamped [45/-45] angle-ply plate under pressure",
+  "geometry": {
+    "length_unit": "m",
+    "depth": null,
+    "domain": {
+      "xmin": 0,
+      "xmax": 1,
+      "ymin": 0,
+      "ymax": 1
+    }
+  },
+  "materials": {
+    "m1": {
+      "orthotropic": {
+        "youngs_modulus": [
+          "25 MPa",
+          "1 MPa"
+        ],
+        "poisson_ratio": 0.25,
+        "shear_modulus": [
+          "0.5 MPa",
+          "0.5 MPa",
+          "0.2 MPa"
+        ],
+        "linear_expansion_coefficient": [
+          "1e-6 1/K",
+          "3e-6 1/K"
+        ]
+      }
+    }
+  },
+  "mesh": {
+    "subdivision_count": [
+      64,
+      64
+    ]
+  },
+  "physics": {
+    "plate": {
+      "type": "mechanics.plate2d",
+      "layers": [
+        {
+          "material": "m1",
+          "thickness": "50 mm",
+          "rotation": "45 deg"
+        },
+        {
+          "material": "m1",
+          "thickness": "50 mm",
+          "rotation": "-45 deg"
+        }
+      ],
+      "supports": {
+        "left": "clamped",
+        "right": "clamped",
+        "bottom": "clamped",
+        "top": "clamped"
+      },
+      "membrane_supports": {
+        "left": "fixed",
+        "right": "fixed",
+        "bottom": "fixed",
+        "top": "fixed"
+      },
+      "gauge_pressure": "1 Pa"
+    }
+  }
+}

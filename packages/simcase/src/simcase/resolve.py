@@ -233,7 +233,7 @@ def _unread_kind(tree, kind) -> Diagnostic:
 
 
 _FORM_WORDS = {"rect": "a flat rectangle", "regions": "flat regions (background and shapes)",
-               "v1": "a version 1 geometry block"}
+               "v1": "a version 1 geometry block", "machine": "a machine geometry block (geometry.machine)"}
 
 
 def _unread_form(tree, kind, form) -> Diagnostic:
@@ -257,7 +257,11 @@ class _Walker:
         self.table = result.table
         self.form = slots.geometry_form(self.tree.get("geometry"))
         geometry = self.tree.get("geometry")
-        unit = geometry.get("length_unit") if isinstance(geometry, dict) and self.form != "v1" else None
+        if self.form == "machine":            # the machine block's radii are read in its own length_unit
+            machine = geometry.get("machine")
+            unit = machine.get("length_unit") if isinstance(machine, dict) else None
+        else:
+            unit = geometry.get("length_unit") if isinstance(geometry, dict) and self.form != "v1" else None
         grid = units.length_to_pm(1, unit) if isinstance(unit, str) else None
         self.flat_unit = grid.unit if grid is not None and grid.error is None else None
         self.refs: list[tuple[list, Any]] = []

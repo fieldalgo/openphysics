@@ -25,8 +25,10 @@ def _docs():
     docs = {f"builtin:{k}": v for k, v in EXAMPLES.items()}
     docs.update({p.name: json.loads(p.read_text(encoding="utf-8"))
                  for p in sorted((ROOT / "examples" / "simcase").glob("*.json"))})
-    # The walk covers the flat documents; version 1 examples are checked below.
-    return {k: v for k, v in docs.items() if "version" not in v.get("geometry", {})}
+    # The walk covers the flat documents; version 1 examples are checked below, and a machine block
+    # (geometry.machine, the rotating-machine types) is neither.
+    return {k: v for k, v in docs.items() if "version" not in v.get("geometry", {})
+            and "machine" not in v.get("geometry", {})}
 
 
 DOCS = _docs()
@@ -70,7 +72,8 @@ def plate(features, **extra):
 # ----------------------------------------------------------------- S1-1: flat block round trip
 
 def test_all_current_documents_are_walked():
-    assert len(DOCS) == 51
+    # 51 until the plate and shell documents came (four built-in examples and their four files)
+    assert len(DOCS) == 59
 
 
 @pytest.mark.parametrize("name", sorted(DOCS))

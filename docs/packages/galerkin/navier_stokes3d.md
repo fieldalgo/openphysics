@@ -172,6 +172,52 @@ against 95 (n = 8), 63 against 79 and 69 against 107 (n = 16). The rows beyond K
 `OPENPHYSICS_NS3D_HEAVY=1` (`tests/galerkin/test_navier_stokes3d_fgmres.py`, `test_navier_stokes3d_pmg.py`); the
 n = 24 memory was measured again alone because the first chained run's peak was masked by an earlier row's.
 
+**Causes behind the missed K2', G2 and K4' gates (post hoc, 2026-12-22; the verdicts stand).**
+
+The experiment separates the two approximations of the preconditioner on the K2' measure: the first
+Jacobian system at the direct Stokes solution, flexible GMRES, 1e-6. The engine's own operators were used,
+and the two-level counts reproduce the K2' rows (23, 30, 49 and 32, 35, 65).
+
+- **Velocity block alone:** GMRES on F x = r_u.
+- **Schur approximation alone:** the outer count with F⁻¹ applied exactly (sparse LU of F).
+
+| Measure, n = 4 / 8 / 16 | Manufactured, rho = 20 | Beltrami, rho = 10 |
+|---|---|---|
+| F alone, one V-cycle | 15 / 24 / 30 | 24 / 42 / 67 |
+| F alone, P2 → P1 two-level | 8 / 10 / 13 | 13 / 17 / 24 |
+| outer, F exact, LSC | 16 / 20 / 30 | 25 / 30 / 42 |
+| outer, F exact, pressure mass | 14 / 15 / 12 | 23 / 35 / 44 |
+
+**Growth per halving of h.** The velocity block grows:
+- manufactured: 1.60 and 1.25 (V-cycle), 1.25 and 1.30 (two-level);
+- Beltrami: 1.75 and 1.60 (V-cycle), 1.31 and 1.41 (two-level).
+
+LSC with F exact grows 1.25 and 1.50 (manufactured) and 1.20 and 1.40 (Beltrami).
+
+By the decision rule fixed before these runs, every level pair of both cases and both velocity blocks
+reads **both contribute**. The velocity approximation degrades with h, and so does LSC itself.
+
+LSC's own growth with F exact (×1.5 from n = 8 to 16 on the manufactured case) is about the same size as
+the gates. So a stronger velocity block alone cannot meet `it(16)/it(8) <= 1.2` with this Schur
+approximation.
+
+**What this rules out.**
+- On the manufactured case the pressure mass with F exact is mesh-independent (14, 15, 12). The same
+  holds with the two-level block (24, 24, 23).
+- A boundary-weighted LSC tried as a test-only variant (D⁻¹ divided by 10 on velocity nodes next to
+  prescribed ones, after Elman et al.) did not remove the growth: 16 → 21 and 24 → 29 from n = 4 to 8,
+  against 16 → 20 and 25 → 30.
+- Why LSC degrades here is not identified.
+
+**K4'.** With F exact on the Re-400 cavity at n = 8, LSC takes 47 and the pressure mass 53 (0.89). With the
+two-level block the counts were 46 against 146 (0.32), and with inner GMRES 48 against 77 (0.62). The gate's
+"at most half" therefore did not measure the Schur approximations themselves. LSC's advantage at n = 8
+comes from the pressure mass degrading with an inexact velocity block. The inner-GMRES miss at n = 8 is not
+caused by its loose inner tolerance: with F exact the ratio is still 0.89. At n = 16, with F exact, LSC
+takes 79 and the pressure mass 63 (1.25). LSC grows ×1.68 from n = 8 while the pressure mass grows ×1.19. With the
+two-level block the counts were 76 against 144 (0.528). By the rule fixed before the run, the n = 16 miss of the
+two-level variant follows from LSC's own growth with the mesh.
+
 ## Rows CI does not run
 
 The rows below are defined only when `OPENPHYSICS_NS3D_HEAVY=1` is set, and no CI job sets it. They were run
@@ -199,6 +245,10 @@ Size and time of the manufactured case at rho = 20 (4 nonlinear steps each):
 | 16 | 115,700 | 49 min | 9.2 GiB | 3.6 min | 2.2 GiB | 125 |
 | 24 | 373,084 | — (above the limit) | — | 16.4 min | 7.2 GiB | 198 |
 
+The G2 growth to n = 16 has the same two sources, measured in "Causes behind the missed K2', G2 and K4' gates"
+above (post hoc): the single V-cycle on F alone grows 1.25 and 1.60 from n = 8 to 16, and LSC with F exact grows
+1.50 and 1.40 (manufactured, Beltrami).
+
 At rho = 10 the Beltrami velocity orders stay above the nominal 3 and 2 through n = 16, so the convective
 case is not yet in its asymptotic range at these meshes. The gates hold all the same.
 
@@ -212,6 +262,8 @@ Its iteration counts grow with the mesh (above), so its time grows faster than t
 - Straight tetrahedra; the convective rule is exact only for affine elements.
 - `"direct"`: memory grows quickly with the mesh; above 300,000 unknowns the solver refuses. `"gmres"`: the
   iteration count grows with the mesh (the registered mesh-independence gate is not met), it is validated up to
-  Re = 100, and it refuses above 1,000,000 unknowns.
+  Re = 100, and it refuses above 1,000,000 unknowns. The growth comes from both the velocity V-cycle and LSC
+  itself, each about 1.2 to 1.75 per halving of h (post hoc measurement, "Causes behind the missed K2', G2 and
+  K4' gates").
 - Newton from the Stokes start can fail at high Reynolds number: continue in Reynolds number through
   `initial_velocity`.

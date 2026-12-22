@@ -1256,7 +1256,8 @@ PHASE3_L3_OUTPUT_ONLY = {"electric_flux_density": "C/m^2", "applied_charge_per_d
 OUTPUT_AND_API = ("unnormalized_electric_field", "unnormalized_electric_field_line_integral", "resonant_frequency",
                   "wavenumber_squared", "magnetic_field",       # magnetic_field: the H column of a BHCurve table
                   "surface_charge_density",                     # also a boundary charge load of galerkin.piezoelectric
-                  "plastic_strain")                             # also the history of galerkin.fatigue.coffin_manson_damage
+                  "plastic_strain",                             # also the history of galerkin.fatigue.coffin_manson_damage
+                  "electrode_potential")                        # also the applied potential of galerkin.electrochemistry
 # The registry addition of L3 commit 11d0 (spec rule R(3), map M3 Q18's first name): the fiber core and
 # scattering cylinder radii.
 PHASE3_L3_RADIUS_MENUS = {"radius": L_MENU}
@@ -1326,9 +1327,23 @@ HYPERELASTIC_MODEL_MENUS = {"c01_fraction": ("1",)}
 # The registry additions of galerkin.rans (api inputs; the working variable is also a result).
 RANS_MENUS = {"spalart_allmaras_working_variable": ("m^2/s",), "spalart_allmaras_source": ("m^2/s^2",)}
 # The registry addition of galerkin.rotating_machine (an api input and a result).
-ROTATING_MACHINE_MENUS = {"rotor_angle": ("deg", "rad")}
+ROTATING_MACHINE_MENUS = {"rotor_angle": ("deg", "rad"),
+                          # simcase's rotating_machine2d kind: the rotor torque and the induced winding voltage (results)
+                          "torque": ("N mm", "N m"), "induced_voltage": ("mV", "V")}
 # The registry additions of galerkin.level_set (api inputs; the level set is also a result, with an initial_ role).
 LEVEL_SET_MENUS = {"level_set": ("mm", "m"), "surface_tension": ("mN/m", "N/m"), "advection_velocity": ("mm/s", "m/s")}
+# The registry additions of galerkin.electrochemistry (api inputs; concentration is also a result, with initial_,
+# prescribed_ and reference_ roles; species_flux has the inward_ direction) and its output species_rate_per_depth.
+ELECTROCHEMISTRY_MENUS = {"concentration": ("mol/m^3",), "diffusion_coefficient": ("m^2/s",),
+                          "species_flux": ("mol/(m^2 s)",), "species_source_density": ("mol/(m^3 s)",),
+                          "exchange_current_density": ("A/m^2", "mA/cm^2", "A/cm^2"),
+                          "anodic_transfer_coefficient": ("1",), "cathodic_transfer_coefficient": ("1",),
+                          "charge_number": ("1",), "equilibrium_potential": ("mV", "V"),
+                          # porous electrodes
+                          "porosity": ("1",), "effective_transport_factor": ("1",),
+                          "specific_interfacial_area": ("1/m",), "current_source_density": ("A/m^3",)}
+ELECTROCHEMISTRY_OUTPUT_ONLY = {"species_rate_per_depth": "mol/(m s)", "faradaic_current_per_depth": "A/m",
+                               "cell_peclet_number": "1"}
 # The registry additions of galerkin.response_spectrum3d (api inputs of a design spectrum and its missing-mass term).
 RESPONSE_SPECTRUM_MENUS = {"period": ("s", "ms"), "spectral_acceleration": ("mm/s^2", "m/s^2"),
                            "spectral_displacement": ("um", "mm", "m", "in"),
@@ -1345,6 +1360,9 @@ HYPERELASTIC_DOCUMENT_MENUS = {"ogden_relative_weight": ("1",), "ogden_exponent"
 # plane (a document key); gap gains the result place.
 CONTACT_DOCUMENT_OUTPUT_ONLY = {"contact_pressure": "Pa", "contact_force": "N", "contact_area": "m^2"}
 CONTACT_DOCUMENT_MENUS = {"normal_direction": ("1",)}
+# The registry addition of simcase's mechanics.plate2d and mechanics.shell3d documents: a laminated shell's material
+# axis (a document direction); thickness, radius and shear_correction_factor gain the document place.
+SHELL_DOCUMENT_MENUS = {"material_axis": ("1",)}
 #: the outputs of simcase's piezoelectric.modes3d documents: the coupling of a resonance/antiresonance pair and the
 #: modal assurance criterion of its shapes
 PIEZO_MODES_DOCUMENT_OUTPUT_ONLY = {"electromechanical_coupling_factor": "1", "modal_assurance_criterion": "1"}
@@ -1376,7 +1394,7 @@ BUCKLING_OUTPUT_ONLY = {"critical_force": "N", "critical_force_per_length": "N/m
 # The registry addition of refsol.stokes: the viscosity, duct and wall loads, the fluid pressure and flow outputs.
 # moment_per_depth is the same entry as the planar magnetostatic moment (output, N m/m).
 STOKES_MENUS = {"dynamic_viscosity": ("Pa s",), "pressure_gradient": ("Pa/m",), "wall_velocity": ("mm/s", "m/s"),
-                "angular_velocity": ("rad/s",), "characteristic_velocity": ("mm/s", "m/s")}
+                "angular_velocity": ("deg/s", "rad/s"), "characteristic_velocity": ("mm/s", "m/s")}
 STOKES_OUTPUT_ONLY = {"pressure": "Pa", "volumetric_flow_rate": "m^3/s", "volumetric_flow_rate_per_depth": "m^2/s",
                       "wall_shear_stress": "Pa", "moment_per_depth": "N"}
 # The registry addition of galerkin.stokes: the viscous dissipation (output) and the prescribed_ role of velocity.
@@ -1496,7 +1514,8 @@ def test_r11_every_menu_equals_the_design_table():
               NONLINEAR_MATERIAL_MENUS, HYPERELASTIC_DOCUMENT_MENUS, PIEZO_MODES_DOCUMENT_OUTPUT_ONLY,
               PIEZO_HARMONIC_DOCUMENT_OUTPUT_ONLY, PIEZO_LOSS_MENUS, TOPOLOGY3D_OUTPUT_ONLY, RANS_MENUS,
               ROTATING_MACHINE_MENUS, LEVEL_SET_MENUS, TOPOLOGY_MMA_OUTPUT_ONLY, TOPOLOGY_MMA_MENUS,
-              POROELASTICITY_MENUS, POROELASTICITY_OUTPUT_ONLY)
+              ELECTROCHEMISTRY_MENUS, ELECTROCHEMISTRY_OUTPUT_ONLY, SHELL_DOCUMENT_MENUS,
+               POROELASTICITY_MENUS, POROELASTICITY_OUTPUT_ONLY)
     assert set().union(*tables) == set(BASES) and sum(len(t) for t in tables) == len(BASES)
     for base, menu in {**DESIGN_MENUS, **PHASE2_MENUS, **PHASE3_MENUS, **PHASE3_L3_MENUS,
                        **PHASE3_L3_RADIUS_MENUS, **GROUP_INDEX_MENUS, **PML_SEARCH_MENUS, **MAGNETOSTATICS_MENUS,
@@ -1508,10 +1527,11 @@ def test_r11_every_menu_equals_the_design_table():
                        **PLASTICITY_MENUS, **ADAPTIVE_MENUS, **TRANSFER_MENUS, **TOPOLOGY_MENUS,
                        **PHASE_CHANGE_MENUS, **RANDOM_VIBRATION_MENUS, **STRESS_OPTIC_MENUS,
                        **COHESIVE_MENUS, **PLASTICITY_DOCUMENT_MENUS,
-                       **HYPERELASTICITY_DOCUMENT_MENUS, **CONTACT_DOCUMENT_MENUS,
+                       **HYPERELASTICITY_DOCUMENT_MENUS, **CONTACT_DOCUMENT_MENUS, **SHELL_DOCUMENT_MENUS,
                        **HYPERELASTIC_MODEL_MENUS, **FATIGUE_MENUS, **RESPONSE_SPECTRUM_MENUS,
                        **NONLINEAR_MATERIAL_MENUS, **HYPERELASTIC_DOCUMENT_MENUS, **PIEZO_LOSS_MENUS,
                        **RANS_MENUS, **ROTATING_MACHINE_MENUS, **LEVEL_SET_MENUS, **TOPOLOGY_MMA_MENUS,
+                       **ELECTROCHEMISTRY_MENUS,
                        **POROELASTICITY_MENUS}.items():
         want = menu + ((CANONICAL_ADDED[base],) if base in CANONICAL_ADDED else ())
         assert units.menu(base) == want, (base, units.menu(base), want)
@@ -1528,7 +1548,8 @@ def test_r11_every_menu_equals_the_design_table():
                        **PHASE_CHANGE_OUTPUT_ONLY, **PLASTICITY_DOCUMENT_OUTPUT_ONLY,
                        **HYPERELASTICITY_DOCUMENT_OUTPUT_ONLY, **CONTACT_DOCUMENT_OUTPUT_ONLY,
                        **PIEZO_MODES_DOCUMENT_OUTPUT_ONLY, **PIEZO_HARMONIC_DOCUMENT_OUTPUT_ONLY,
-                       **TOPOLOGY3D_OUTPUT_ONLY, **TOPOLOGY_MMA_OUTPUT_ONLY, **POROELASTICITY_OUTPUT_ONLY}.items():
+                       **TOPOLOGY3D_OUTPUT_ONLY, **TOPOLOGY_MMA_OUTPUT_ONLY, **ELECTROCHEMISTRY_OUTPUT_ONLY,
+                       **POROELASTICITY_OUTPUT_ONLY}.items():
         assert units.menu(base) == (unit,), (base, units.menu(base), unit)
         assert units.quantity(base).places == ("result",) or base in OUTPUT_AND_API, base
 
@@ -1957,18 +1978,44 @@ def test_p2_names_are_legal_with_their_unit_and_places():
     initial = units.quantity("initial_acoustic_pressure")
     assert (initial.unit, initial.complex, "api" in initial.places) == ("Pa", False, True)
     # galerkin.rotating_machine adds rotor_angle (api, result): 474 and 627 until then.
-    assert units.quantity("rotor_angle").places == ("api", "result")
     # galerkin.level_set adds level_set (api, result; initial_ role), surface_tension and advection_velocity (api):
     # 475 and 628 until then.
     assert units.quantity("level_set").places == ("api", "result")
     assert units.quantity("surface_tension").places == ("api",)
     assert units.quantity("advection_velocity").places == ("api",)
     # galerkin.topology_optimization3d's MMA step adds optimality_residual (output) and optimality_tolerance
-    # (api): 478 and 632 until then. refsol.poroelasticity adds permeability, biot_coefficient and
-    # storage_coefficient (api) and pore_pressure (output): 480 and 634 until then. galerkin's porous flow and
-    # poroelasticity add the bases of POROELASTICITY_MENUS and POROELASTICITY_OUTPUT_ONLY, the roles prescribed_ and
-    # initial_pore_pressure and the outward_ direction of volumetric_flow_rate_per_depth: 484 and 638 until then.
-    assert len(units._ENTRIES) == 497 and len(names) == 656
+    # (api): 478 and 632 until then.
+    # galerkin.electrochemistry adds concentration (api, result; initial_, prescribed_ and reference_ roles),
+    # diffusion_coefficient, species_flux (inward_), species_source_density, exchange_current_density, the anodic and
+    # cathodic transfer coefficients, charge_number, equilibrium_potential (api), species_rate_per_depth (result,
+    # inward_) and the api place of electrode_potential: 480 and 634 until then.
+    assert units.quantity("prescribed_concentration").places == ("api", "result")
+    assert units.quantity("inward_species_flux").unit == "mol/(m^2 s)"
+    assert units.quantity("electrode_potential").places == ("api", "result")
+    # its porous electrodes add porosity, effective_transport_factor, specific_interfacial_area,
+    # current_source_density (api), faradaic_current_per_depth (result) and the prescribed_ role of
+    # electrode_potential: 490 and 649 until then.
+    assert units.quantity("prescribed_electrode_potential").places == ("api", "result")
+    assert units.quantity("faradaic_current_per_depth").places == ("result",)
+    # simcase's mechanics.plate2d and mechanics.shell3d documents add material_axis (document) and the document place
+    # of thickness, radius and shear_correction_factor (thickness also the result place): 495 and 655 until then.
+    assert units.quantity("material_axis").places == ("document",) and units.quantity("material_axis").unit == "1"
+    for name in ("thickness", "radius", "shear_correction_factor"):
+        assert "document" in units.quantity(name).places, name
+    # simcase's rotating_machine2d kind writes rotor angles, sector angles, the rotor speed and the torque band in
+    # documents (document places; angular_velocity takes deg/s too) and adds torque and induced_voltage (results):
+    # 496 and 656 until then.
+    assert units.quantity("rotor_angle").places == ("document", "api", "result")
+    for name in ("arc_angle", "angular_velocity", "radius"):
+        assert units.quantity(name).places == ("document", "api"), name
+    assert units.quantity("torque").places == ("result",) and units.quantity("induced_voltage").places == ("result",)
+    # its convection adds cell_peclet_number (result, with the maximum_ statistic): 498 and 658 until then.
+    assert units.quantity("maximum_cell_peclet_number").places == ("result",)
+    # refsol.poroelasticity adds permeability, biot_coefficient and storage_coefficient (api) and pore_pressure
+    # (output); galerkin's porous flow and poroelasticity add the bases of POROELASTICITY_MENUS and
+    # POROELASTICITY_OUTPUT_ONLY, the roles prescribed_ and initial_pore_pressure and the outward_ direction of
+    # volumetric_flow_rate_per_depth: 499 and 660 until then, 516 and 682 with them (counted on the merged registry).
+    assert len(units._ENTRIES) == 516 and len(names) == 682
 
 
 P3_L2_NAMES = {  # name: (canonical unit, places) for every name L2 commit 5 of the galerkin step makes legal
@@ -1978,7 +2025,8 @@ P3_L2_NAMES = {  # name: (canonical unit, places) for every name L2 commit 5 of 
     "angular_frequency": ("rad/s", ("api",)),
     "curvature": ("1/m", ("api", "result")),
     "decay_rate": ("1/s", ("api", "result")),
-    "thickness": ("m", ("api",)),
+    # the document and result places: simcase's plate and shell documents (their summaries echo the plies)
+    "thickness": ("m", ("document", "api", "result")),
     "displacement_gradient": ("1", ("api", "result")),
     "strain_energy_density": ("J/m^3", ("result",)),
 }
@@ -2042,7 +2090,7 @@ def test_p3_l3_names_are_legal_with_their_unit_and_places():
     assert q("1 C/m^2", "electric_flux_density") == 1.0 and convert("1 C/m2", "electric_flux_density").error.fix
 
 
-P3_L3_RADIUS = {"radius": ("m", ("api",))}  # name: (canonical unit, places), the name L3 commit 11d0 makes legal
+P3_L3_RADIUS = {"radius": ("m", ("document", "api"))}  # document place: simcase's shell surfaces and machine torque_band  # name: (canonical unit, places), the name L3 commit 11d0 makes legal
 
 
 def test_p3_l3_radius_is_legal_with_its_unit_and_places():

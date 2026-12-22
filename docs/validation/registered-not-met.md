@@ -83,6 +83,30 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "transverse modes trapped between the rigid side walls touch the absorbing end only through its small area"
   - **Next action:** "Next step: register the identity again on the duct with absorbing side walls"
   - **Impact:** Time-harmonic 3D acoustics: not established: "the truncated record limits the identity to 5.0e-6"
+- **Item** ([Third registration R3: the unmet criteria with a documented next step](../packages/galerkin/acoustics3d.md#third-registration-r3-the-unmet-criteria-with-a-documented-next-step)): - **R3-C3, the box.** As C3, at dt = h/(8c), with m = 4, 8, 16. R3-C3-b is rel at m = 16 ≤ 2e-2. It asks a different question from C3-b: C3-b (m = 8) stays not met, at 4.8e-2 even with the smaller step, and R3-C3-b asks whether one more refinement reaches 2e-2. m = 16 is a study run, not a repository test: the factorization of its step matrix alone takes about 24 minutes and 11.9 GB.
+  - **Cause:** not documented
+  - **Next action:** "R3-C3-b asks whether one more refinement reaches 2e-2"
+  - **Impact:** Time-harmonic 3D acoustics: not established: "C3-b (m = 8) stays not met"
+- **Item** ([Third registration R3: the unmet criteria with a documented next step](../packages/galerkin/acoustics3d.md#third-registration-r3-the-unmet-criteria-with-a-documented-next-step)): R3-C5; Criterion: P2 order on k = 4 → 8; rel at k = 8; Bound: ≥ 2.8; ≤ 1e-4; Measured: 10 kHz: 2.99 (rigid), 2.98 (anechoic); 1 kHz: −3.94, −0.19; rel at most 1.6e-8; Verdict: **R3-C5 registered, not met** (the P2 order at 1 kHz); met at 10 kHz; the error bound met
+  - **Cause:** "Post hoc evidence points to the solve's rounding floor"
+  - **Next action:** not documented
+  - **Impact:** Time-harmonic 3D acoustics: not established: "P2 order on k = 4 → 8"
+- **Item** ([Third registration R3: the unmet criteria with a documented next step](../packages/galerkin/acoustics3d.md#third-registration-r3-the-unmet-criteria-with-a-documented-next-step)): R3-C5; Criterion: P1 order on k = 8 → 16; Bound: ≥ 1.8; Measured: 1.74 (1 kHz rigid), 1.72 (1 kHz anechoic), 1.72 (10 kHz rigid), 1.74 (10 kHz anechoic); Verdict: **registered, not met**
+  - **Cause:** not documented
+  - **Next action:** not documented
+  - **Impact:** Time-harmonic 3D acoustics: not established: "P1 order on k = 8 → 16"
+- **Item** ([Third registration R3: the unmet criteria with a documented next step](../packages/galerkin/acoustics3d.md#third-registration-r3-the-unmet-criteria-with-a-documented-next-step)): R3-C3-a; Criterion: order on m = 8 → 16; Bound: ≥ 1.8; Measured: 2.79 (4 → 8), then 1.74 (rel 0.334, 4.81e-2, 1.44e-2); Verdict: **R3-C3-a registered, not met**
+  - **Cause:** "The cause is therefore not established"
+  - **Next action:** not documented
+  - **Impact:** Time-harmonic 3D acoustics: not established: "order on m = 8 → 16"
+- **Item** ([Third registration R3: the unmet criteria with a documented next step](../packages/galerkin/acoustics3d.md#third-registration-r3-the-unmet-criteria-with-a-documented-next-step)): **R3-C5, not met.** Two clauses miss, for two different reasons.
+  - **Cause:** "Post hoc evidence points to the solve's rounding floor"
+  - **Next action:** not documented
+  - **Impact:** Time-harmonic 3D acoustics: not established: "Two clauses miss"
+- **Item** ([Third registration R3: the unmet criteria with a documented next step](../packages/galerkin/acoustics3d.md#third-registration-r3-the-unmet-criteria-with-a-documented-next-step)): **R3-C3-a, not met; cause not established.** The order falls from 2.79 (4 → 8) to 1.74 (8 → 16) while R3-C3-b is met. A post hoc observation at m = 8: the largest error is at 0.5 ms, and it grows as the step shrinks, 4.81e-2 at h/(8c), 5.42e-2 at h/(16c) and 5.83e-2 at h/(32c), so there the scheme's phase error and the spatial error partly cancel. Whether that cancellation sets the m = 8 → 16 order needs the same split at m = 16. The run of m = 16 at h/(16c) that would give it was stopped by a restart of the machine at 10.4 GB; it needs more memory than this machine has (twice the stored steps of the 11.9 GB registered run) and was not repeated. The cause is therefore not established. A rough estimate of the time part at m = 16, (ωdt)²/12 with ωdt ≈ kh/8 = 0.08 for k ≈ 3/σ, accumulated over ωt ≈ 17 to 34 rad, is 0.9e-2 to 1.7e-2 rad, the size of the measured error; it is an estimate, not a measurement.
+  - **Cause:** "The cause is therefore not established"
+  - **Next action:** not documented
+  - **Impact:** Time-harmonic 3D acoustics: not established: "The order falls from 2.79 (4 → 8) to 1.74 (8 → 16)"
 
 ### [adaptive2d.md](../packages/galerkin/adaptive2d.md)
 
@@ -174,80 +198,104 @@ workflow and fails when this page and the documentation disagree in either direc
 ### [conjugate_heat.md](../packages/galerkin/conjugate_heat.md)
 
 - **Item** ([Validation](../packages/galerkin/conjugate_heat.md#validation)): Case: V2a uniform wall flux between plates, exact quartic profile, `ny = 8, 16, 32`; Criterion: nodal order P1 `>= 1.9`, P2 `>= 2.9`; Nusselt number at mid-length within `1e-3` (P1) / `1e-5` (P2) of 140/17; Measured: P1 none 1.97, P2 none 2.95, P2 SUPG 3.11; Nu `8.0e-4` (P1), `4.2e-6` (P2); **P1 SUPG order 1.22: not met**
-  - **Cause:** "SUPG on linear elements drops `-k lap T` from its residual."
-  - **Next action:** not documented
+  - **Cause:** "The error therefore arises at the outlet flux condition. Why it arises there was not tested."
+  - **Next action:** "a documented limit (P1 SUPG with an outlet flux condition loses the order at the outlet, Limits)"
   - **Impact:** 2D steady conjugate heat transfer (advection–diffusion): not established: "V2a uniform wall flux between plates, exact quartic profile, `ny = 8, 16, 32`; Criterion: nodal order P1 `>= 1.9`"
 - **Item** ([Validation](../packages/galerkin/conjugate_heat.md#validation)): Case: V2b the same with solid walls (k 200), exact linear solid field; Criterion: as V2a, and the interface error at the same orders; Measured: P1 none 1.94 (interface 2.47), P2 none 2.96 (3.83), P2 SUPG 2.93 (3.91); Nu as V2a; **P1 SUPG 1.22: not met**
-  - **Cause:** "SUPG on linear elements drops `-k lap T` from its residual."
-  - **Next action:** not documented
+  - **Cause:** "The error therefore arises at the outlet flux condition. Why it arises there was not tested."
+  - **Next action:** "a documented limit (P1 SUPG with an outlet flux condition loses the order at the outlet, Limits)"
   - **Impact:** 2D steady conjugate heat transfer (advection–diffusion): not established: "P1 SUPG 1.22: not met"
 - **Item** ([Validation](../packages/galerkin/conjugate_heat.md#validation)): Case: V2b with the velocity of `solve_navier_stokes` on the fluid (do-nothing outlet); Criterion: temperatures equal those with the exact profile to `1e-8` of the span; Measured: **not met: 1.3e-2**
-  - **Cause:** "the do-nothing outlet condition `sigma n = 0` does not admit Poiseuille flow"
-  - **Next action:** not documented
+  - **Cause:** "The deviation from Poiseuille flow is confined to the last two channel heights."
+  - **Next action:** "Give a developed channel outlet the traction of the developed flow, not the do-nothing condition"
   - **Impact:** 2D steady conjugate heat transfer (advection–diffusion): not established: "V2b with the velocity of `solve_navier_stokes` on the fluid (do-nothing outlet); Criterion: temperatures equal those with the exact profile to `1e-8` of the span"
 - **Item** ([Validation](../packages/galerkin/conjugate_heat.md#validation)): Case: V2c-2 P1 SUPG at Pe 1 to 200, `nx = 4, 8, 20`; Criterion: nodally exact (`<= 1e-9`) and `0 <= T <= 1`; Measured: **not met**: errors `3.1e-5` (Pe 1) to `0.23` (Pe 200); undershoot to `-0.18`
-  - **Cause:** "On `rectangle_mesh` it holds in the interior rows, but the rows of the insulated top and bottom edges are one-sided."
-  - **Next action:** not documented
+  - **Cause:** "With exact data on the top and bottom, P1 SUPG is nodally exact and bounded at every Péclet number of V2c-2."
+  - **Next action:** "a documented limit (P1 SUPG is nodally exact for a 1D layer only away from insulated edges parallel to the flow, Limits)"
   - **Impact:** 2D steady conjugate heat transfer (advection–diffusion): not established: "V2c-2 P1 SUPG at Pe 1 to 200, `nx = 4, 8, 20`; Criterion: nodally exact (`<= 1e-9`) and `0 <= T <= 1`"
 - **Item** ([Validation](../packages/galerkin/conjugate_heat.md#validation)): Case: V6 P1 and P2 chip temperature rise on the finest mesh; Criterion: within 1%; Measured: **not met: 1.31%**
-  - **Cause:** "The P1 chip temperature rise is still converging from below (ratio 3.8)"
-  - **Next action:** not documented
+  - **Cause:** "P1 converges from below."
+  - **Next action:** "a setup change (level 3) for the 1% criterion, met"
   - **Impact:** 2D steady conjugate heat transfer (advection–diffusion): not established: "V6 P1 and P2 chip temperature rise on the finest mesh; Criterion: within 1%"
 - **Item** ([Validation](../packages/galerkin/conjugate_heat.md#validation)): **Not met: P1 SUPG order (V2a, V2b).** SUPG on linear elements drops `-k lap T` from its residual. The exact quartic profile has `lap T != 0`, and at cell Péclet numbers near 3 that inconsistency costs an order. With P2, where `lap T` is kept, the order is met.
-  - **Cause:** "SUPG on linear elements drops `-k lap T` from its residual."
-  - **Next action:** not documented
+  - **Cause:** "The error therefore arises at the outlet flux condition. Why it arises there was not tested."
+  - **Next action:** "a documented limit (P1 SUPG with an outlet flux condition loses the order at the outlet, Limits)"
   - **Impact:** 2D steady conjugate heat transfer (advection–diffusion): not established: "Not met: P1 SUPG order (V2a, V2b)"
 - **Item** ([Validation](../packages/galerkin/conjugate_heat.md#validation)): **Not met: Navier–Stokes velocity equals the exact profile (V2b).** In the symmetric-gradient form of `galerkin.navier_stokes`, the do-nothing outlet condition `sigma n = 0` does not admit Poiseuille flow: the shear `mu du/dy` is not zero there. The flow near the outlet deviates, and the temperatures differ by `1.3e-2` of the span. A post hoc check (added after the results) gives the outlet the traction of Poiseuille flow; the temperatures then agree to `4e-14`.
-  - **Cause:** "the do-nothing outlet condition `sigma n = 0` does not admit Poiseuille flow"
-  - **Next action:** not documented
+  - **Cause:** "The deviation from Poiseuille flow is confined to the last two channel heights."
+  - **Next action:** "Give a developed channel outlet the traction of the developed flow, not the do-nothing condition"
   - **Impact:** 2D steady conjugate heat transfer (advection–diffusion): not established: "Not met: Navier–Stokes velocity equals the exact profile (V2b)"
 - **Item** ([Validation](../packages/galerkin/conjugate_heat.md#validation)): **Not met: P1 SUPG nodally exact (V2c-2).** The registration expected the 1D argument (SUPG with this `tau` is nodally exact in 1D) to carry over. On `rectangle_mesh` it holds in the interior rows, but the rows of the insulated top and bottom edges are one-sided. The field becomes `y`-dependent there, with the largest error at the outflow corners. A polynomial solution in the discrete space is reproduced to `1e-15` with the same insulated edges at any Péclet number, so the scheme is consistent; the deviation belongs to the exponential layer.
-  - **Cause:** "On `rectangle_mesh` it holds in the interior rows, but the rows of the insulated top and bottom edges are one-sided."
-  - **Next action:** not documented
+  - **Cause:** "With exact data on the top and bottom, P1 SUPG is nodally exact and bounded at every Péclet number of V2c-2."
+  - **Next action:** "a documented limit (P1 SUPG is nodally exact for a 1D layer only away from insulated edges parallel to the flow, Limits)"
   - **Impact:** 2D steady conjugate heat transfer (advection–diffusion): not established: "Not met: P1 SUPG nodally exact (V2c-2)"
 - **Item** ([Validation](../packages/galerkin/conjugate_heat.md#validation)): **Not met: P1 and P2 within 1% (V6).** The P1 chip temperature rise is still converging from below (ratio 3.8); 1.31% remains on the 0.25 mm mesh.
-  - **Cause:** "The P1 chip temperature rise is still converging from below (ratio 3.8)"
-  - **Next action:** not documented
+  - **Cause:** "P1 converges from below."
+  - **Next action:** "a setup change (level 3) for the 1% criterion, met"
   - **Impact:** 2D steady conjugate heat transfer (advection–diffusion): not established: "Not met: P1 and P2 within 1% (V6)"
+- **Item** ([Causes of the criteria not met](../packages/galerkin/conjugate_heat.md#causes-of-the-criteria-not-met)): Experiment: D1 ratios over levels 1, 2, 3; Rule or criterion: `>= 2` (P1) / `>= 3` (P2) for the chip rise and the outlet bulk temperature; Result: P1 chip 4.5, P2 bulk 6.6: met; **registered, not met: P2 chip rise ratio 2.76** (211.29, 211.91, 212.14 K) **and P1 bulk ratio 0.52**: its differences, `2.3e-12` and `4.5e-12` K, are rounding
+  - **Cause:** "why the ratio fell below 3 was not tested"
+  - **Next action:** not documented
+  - **Impact:** 2D steady conjugate heat transfer (advection–diffusion): not established: "registered, not met: P2 chip rise ratio 2.76"
 
 ### [conjugate_heat3d.md](../packages/galerkin/conjugate_heat3d.md)
 
 - **Item** ([Validation](../packages/galerkin/conjugate_heat3d.md#validation)): Case: V2a uniform-flux plates (exact quartic, Nu = 140/17), box cells `(4n, n, 1)`, `n = 4, 8, 16`; Criterion: nodal order P1 none `>= 1.85`, P2 `>= 2.8`; Nu within `2e-3` (P1) / `2e-5` (P2); Measured: **not met**: orders P1 1.10, P2 2.33 (none), 2.52 (SUPG); Nu `3.1e-3` (P1), `1.5e-4` (P2)
-  - **Cause:** "The registered slab meshes keep one 1 mm cell in depth while x and y refine, so the Kuhn tetrahedra become more and more stretched and lose the order."
-  - **Next action:** not documented
+  - **Cause:** "Refining the depth with `y` restores the P1 orders of both slabs and the P2 orders of V2a."
+  - **Next action:** "a setup change (depth refined with `y`) for the P1 orders, met"
   - **Impact:** 3D steady conjugate heat transfer (advection–diffusion): not established: "V2a uniform-flux plates (exact quartic, Nu = 140/17), box cells `(4n, n, 1)`, `n = 4, 8, 16`; Criterion: nodal order P1 none `>= 1.85`, P2 `>= 2.8`; Nu within `2e-3` (P1) / `2e-5` (P2)"
 - **Item** ([Validation](../packages/galerkin/conjugate_heat3d.md#validation)): Case: V2b the same with 0.5 mm solid walls (k 200); Criterion: as V2a, interface error at the same orders; Measured: P2 interface orders 3.37 / 3.57 and Nu `5.6e-7` / `2.1e-7`: met; **not met**: nodal orders P1 0.97, P2 2.69 (none), 2.79 (SUPG); P1 interface 1.72
-  - **Cause:** "The registered slab meshes keep one 1 mm cell in depth while x and y refine, so the Kuhn tetrahedra become more and more stretched and lose the order."
-  - **Next action:** not documented
+  - **Cause:** "V2b's P2 nodal order is 2.66 with refined depth and 2.69 with one cell in depth, so the stretched cells do not account for it."
+  - **Next action:** "The P2 order of the conjugate slab and the Nusselt numbers are a documented limit at these mesh sizes."
   - **Impact:** 3D steady conjugate heat transfer (advection–diffusion): not established: "V2b the same with 0.5 mm solid walls (k 200); Criterion: as V2a, interface error at the same orders"
 - **Item** ([Validation](../packages/galerkin/conjugate_heat3d.md#validation)): Case: V2e the same with 0.25 mm walls, `k_s / k = 1e4`; Criterion: Nu between 3.091 and 3.608 and within 3% of 3.608 (H1); Measured: **not met: 3.736 (+3.6%)**
-  - **Cause:** "the registered 4 mm duct is not thermally developed with walls this conductive"
-  - **Next action:** not documented
+  - **Cause:** "At 7 mm in the 8 mm duct the bulk gradient is within `0.06%` of the developed value and Nu is within `0.05%` of 3.608."
+  - **Next action:** "a setup change (8 mm duct) for clause (ii), met"
   - **Impact:** 3D steady conjugate heat transfer (advection–diffusion): not established: "V2e the same with 0.25 mm walls, `k_s / k = 1e4`; Criterion: Nu between 3.091 and 3.608 and within 3% of 3.608 (H1)"
 - **Item** ([Validation](../packages/galerkin/conjugate_heat3d.md#validation)): Case: V3c P2 on the V6 velocity; Criterion: divergence term `<= 1e-3` of the throughput on the finest mesh and shrinking; Measured: **not met (mesh refused, below)**; measured `1.65e-3`, `6.0e-4` on levels 0, 1; V6′ below
-  - **Cause:** "the `l = 2` flow has 423,328 unknowns, above the 300,000 limit"
-  - **Next action:** "V6′ was registered afterwards on a geometry nobody had run"
+  - **Cause:** "the limit was the cause"
+  - **Next action:** "a setup change (the GMRES flow), met for the chip ratios and V3c"
   - **Impact:** 3D steady conjugate heat transfer (advection–diffusion): not established: "V3c P2 on the V6 velocity; Criterion: divergence term `<= 1e-3` of the throughput on the finest mesh and shrinking"
 - **Item** ([Validation](../packages/galerkin/conjugate_heat3d.md#validation)): Case: V6 heated chip in a duct, Navier–Stokes flow at Re 20, box cells `(16, 4, 4) × 2^l`, `l = 0, 1, 2`; Criterion: chip rise and outlet bulk differences shrink by `>= 2` (P1) / `>= 3` (P2); P1 and P2 chip rise within 2% on `l = 2`; Measured: **not met (mesh refused)**: the `l = 2` flow has 423,328 unknowns, above the 300,000 limit; chip rise P1 84.8, 125.9 K, P2 136.8, 149.5 K on `l = 0, 1`
-  - **Cause:** "the `l = 2` flow has 423,328 unknowns, above the 300,000 limit"
-  - **Next action:** "V6′ was registered afterwards on a geometry nobody had run"
+  - **Cause:** "the limit was the cause"
+  - **Next action:** "a setup change (the GMRES flow), met for the chip ratios and V3c"
   - **Impact:** 3D steady conjugate heat transfer (advection–diffusion): not established: "V6 heated chip in a duct, Navier–Stokes flow at Re 20, box cells `(16, 4, 4) × 2^l`, `l = 0, 1, 2`; Criterion: chip rise and outlet bulk differences shrink by `>= 2` (P1) / `>= 3` (P2); P1 and P2 chip rise within 2% on `l = 2`"
 - **Item** ([Validation](../packages/galerkin/conjugate_heat3d.md#validation)): Case: V6′ (registered after the V6 refusal, on a geometry not run before): chip 1 mm tall, box cells `(8, 2, 2) × 2^l`, `l = 0, 1, 2`; same criteria; Criterion: as V6, and V3c on `l = 2`; Measured: P1 outlet bulk ratio 11.6: met; V3a, V3b: met; **not met**: chip rise ratio P1 0.53 (64.4, 100.7, 168.9 K), P2 1.33 (127.8, 178.5, 216.7 K); P2 bulk ratio 2.70 (23.77, 26.11, 25.24 K); P1 and P2 chip rise on `l = 2` 22% apart; V3c `2.18e-3` (`1.28e-2`, `4.5e-3`, `2.2e-3`)
-  - **Cause:** "it depends on the thermal boundary layer in the water, which these meshes do not resolve"
-  - **Next action:** not documented
+  - **Cause:** "Both point the stated way, but the gap stays above the registered 11%."
+  - **Next action:** "a documented limit (the chip rise of V6′ is not converged on these meshes)"
   - **Impact:** 3D steady conjugate heat transfer (advection–diffusion): not established: "V6′ (registered after the V6 refusal, on a geometry not run before): chip 1 mm tall, box cells `(8, 2, 2) × 2^l`, `l = 0, 1, 2`; same criteria; Criterion: as V6, and V3c on `l = 2`"
 - **Item** ([Validation](../packages/galerkin/conjugate_heat3d.md#validation)): **Not met: the slab orders and Nusselt numbers (V2a, V2b).** The registered slab meshes keep one 1 mm cell in depth while x and y refine, so the Kuhn tetrahedra become more and more stretched and lose the order. Post hoc (not part of the verdict), refining the depth with y (`dz = dy`) gives P1 1.98 and P2 2.85 on V2a. The interface orders of the P2 conjugate slab and its Nusselt number are met.
-  - **Cause:** "The registered slab meshes keep one 1 mm cell in depth while x and y refine, so the Kuhn tetrahedra become more and more stretched and lose the order."
-  - **Next action:** not documented
+  - **Cause:** "V2b's P2 nodal order is 2.66 with refined depth and 2.69 with one cell in depth, so the stretched cells do not account for it."
+  - **Next action:** "The P2 order of the conjugate slab and the Nusselt numbers are a documented limit at these mesh sizes."
   - **Impact:** 3D steady conjugate heat transfer (advection–diffusion): not established: "Not met: the slab orders and Nusselt numbers (V2a, V2b)"
 - **Item** ([Validation](../packages/galerkin/conjugate_heat3d.md#validation)): **Not met: the conjugate duct (V2e).** The peripheral wall temperature is uniform to `1e-3` K, as H1 assumes, but the registered 4 mm duct is not thermally developed with walls this conductive: Nu falls along it (5.31, 4.03, 3.74 at 1, 2, 3 mm) and the bulk gradient is 9511 K/m against 10,000 K/m developed. Post hoc, an 8 mm duct gives `+0.38%` at 5 mm and `+0.05%` at 7 mm. An independent finite-difference solve of the fully developed cross-section gives `Nu_H1 = 3.6079`, confirming the reference and the Nusselt definition.
-  - **Cause:** "the registered 4 mm duct is not thermally developed with walls this conductive"
-  - **Next action:** not documented
+  - **Cause:** "At 7 mm in the 8 mm duct the bulk gradient is within `0.06%` of the developed value and Nu is within `0.05%` of 3.608."
+  - **Next action:** "a setup change (8 mm duct) for clause (ii), met"
   - **Impact:** 3D steady conjugate heat transfer (advection–diffusion): not established: "Not met: the conjugate duct (V2e)"
 - **Item** ([Validation](../packages/galerkin/conjugate_heat3d.md#validation)): **Not met: V6 and V3c (mesh refused), and V6′.** As registered, the refused V6 is recorded and not replaced. V6′ was registered afterwards on a geometry nobody had run (a 1 mm chip, so that its faces lie on cell faces at every level of the coarser cells; the original V6 levels 0 and 1 had already been measured and are the cells of V6′'s levels 1 and 2 for the 0.5 mm chip). On it the outlet bulk temperature agrees with the energy balance (about 24 K for 4 W over `rho_c U_m A` = 0.167 W/K), but the chip temperature rise is still far from converged on cells of 0.25 mm: it depends on the thermal boundary layer in the water, which these meshes do not resolve.
-  - **Cause:** "it depends on the thermal boundary layer in the water, which these meshes do not resolve"
-  - **Next action:** "V6′ was registered afterwards on a geometry nobody had run"
+  - **Cause:** "the limit was the cause"
+  - **Next action:** "a setup change (the GMRES flow), met for the chip ratios and V3c"
   - **Impact:** 3D steady conjugate heat transfer (advection–diffusion): not established: "the chip temperature rise is still far from converged on cells of 0.25 mm"
+- **Item** ([Causes of the criteria not met](../packages/galerkin/conjugate_heat3d.md#causes-of-the-criteria-not-met)): Experiment: E1 V2a on box cells `(4n, n, n)`, `n = 4, 8, 16` (re-registered with the result known); Rule or criterion: nodal order P1 none `>= 1.85`, P2 `>= 2.8`; Nu within `2e-3` (P1) / `2e-5` (P2); Result: orders P1 1.99, P2 2.88 (none), 3.15 (SUPG): met; **registered, not met: Nu `3.2e-3` (P1), `3.4e-5` / `3.2e-5` (P2)**
+  - **Cause:** "The Nusselt numbers converge at second order (P1 `5.3e-2`, `1.3e-2`, `3.2e-3` on V2a) but are still above the bound at `n = 16`."
+  - **Next action:** "The P2 order of the conjugate slab and the Nusselt numbers are a documented limit at these mesh sizes."
+  - **Impact:** 3D steady conjugate heat transfer (advection–diffusion): not established: "registered, not met: Nu `3.2e-3` (P1), `3.4e-5` / `3.2e-5` (P2)"
+- **Item** ([Causes of the criteria not met](../packages/galerkin/conjugate_heat3d.md#causes-of-the-criteria-not-met)): Experiment: E1 V2b on the same cells; Rule or criterion: as V2a, and the interface error at the same orders; Result: P1 2.02 (interface 2.46), Nu P2 `3.7e-7`: met; **registered, not met: P2 nodal order 2.66 (none); Nu P1 `3.2e-3`**; P2 SUPG at `n = 16` not evaluated (the LU ran out of a 13 GiB limit; `n = 4, 8` give 2.21, interface 3.59)
+  - **Cause:** "V2b's P2 nodal order is 2.66 with refined depth and 2.69 with one cell in depth, so the stretched cells do not account for it."
+  - **Next action:** "The P2 order of the conjugate slab and the Nusselt numbers are a documented limit at these mesh sizes."
+  - **Impact:** 3D steady conjugate heat transfer (advection–diffusion): not established: "registered, not met: P2 nodal order 2.66 (none); Nu P1 `3.2e-3`"
+- **Item** ([Causes of the criteria not met](../packages/galerkin/conjugate_heat3d.md#causes-of-the-criteria-not-met)): Experiment: F1 V2e with an 8 mm duct, P2 on cells `(32, 8)` (re-registered with the result known); Rule or criterion: Nu at 7 mm: (i) between 3.091 and 3.608; (ii) within 3% of 3.608; Result: 3.6096 (none), 3.6097 (SUPG): (ii) met; **registered, not met: clause (i), `+0.044%` above 3.608**, as written before the run
+  - **Cause:** "Whether a conjugate duct's Nu can exceed the H1 value at this wall conductivity was not tested."
+  - **Next action:** "Clause (i)'s upper bound is a separate question, recorded here."
+  - **Impact:** 3D steady conjugate heat transfer (advection–diffusion): not established: "registered, not met: clause (i), `+0.044%` above 3.608"
+- **Item** ([Causes of the criteria not met](../packages/galerkin/conjugate_heat3d.md#causes-of-the-criteria-not-met)): Experiment: G1 V6 on `l = 0, 1, 2` with the flow of `solve_navier_stokes_3d(..., solver="gmres")`; Rule or criterion: chip rise and outlet bulk differences shrink by `>= 2` (P1) / `>= 3` (P2); Result: chip P1 84.8, 125.9, 145.5 K (2.10), P2 136.8, 149.5, 151.3 K (6.9), bulk P1 11.32, 11.91, 11.96 K (12.9): met; **registered, not met: P2 bulk ratio 0.17** (12.33, 12.28, 12.02 K)
+  - **Cause:** "P1's bulk follows the energy balance, so the P2 bulk's differences mix two contributions of opposite sign"
+  - **Next action:** not documented
+  - **Impact:** 3D steady conjugate heat transfer (advection–diffusion): not established: "registered, not met: P2 bulk ratio 0.17"
+- **Item** ([Causes of the criteria not met](../packages/galerkin/conjugate_heat3d.md#causes-of-the-criteria-not-met)): Experiment: G1, the 2% criterion; Rule or criterion: P1 and P2 chip rise within 2% on `l = 2`; Result: **registered, not met: `3.85%`**
+  - **Cause:** "The P1 chip rise converges from below (ratio 2.10)"
+  - **Next action:** not documented
+  - **Impact:** 3D steady conjugate heat transfer (advection–diffusion): not established: "registered, not met: `3.85%`"
 
 ### [contact2d.md](../packages/galerkin/contact2d.md)
 
@@ -283,6 +331,14 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "The interpolation error on the aligned mesh is much smaller than on the uniform one, while the discrete error, set by where the discrete stick boundary lands, is not."
   - **Next action:** not documented
   - **Impact:** Frictionless contact of planar elastic bodies: not established: "**Discrete over interpolation error.** The ratio is 5–13 at k ≥ 1. Expected: 1.0–1.6"
+- **Item** ([Limits of large sliding](../packages/galerkin/contact2d.md#limits-of-large-sliding)): - **The bulk and the contact measure lengths differently.** The bulk is linearised on the reference mesh, so the exact small-strain solution transmits the same traction per reference length on both sides of the interface. The pairing in the current configuration transmits the same force per current length. When the two surfaces stretch by different amounts, the two differ by the relative stretch (1 + ε_master)/(1 + ε_slave). The relative error of the transmitted traction is therefore up to |ε_t,master − ε_t,slave|, the difference of the two surfaces' tangential strains, which is of the order of the strains themselves. For the two materials of the patch test below that is 3.1e-4 (measured: multipliers 2.6e-4, displacement 3.5e-5), and the patch is not reproduced to 1e-9 (P1, registered, not met). With equal surface strains the patch is exact.
+  - **Cause:** "When the two surfaces stretch by different amounts, the two differ by the relative stretch (1 + ε_master)/(1 + ε_slave)."
+  - **Next action:** not documented
+  - **Impact:** Frictionless contact of planar elastic bodies: not established: "the patch is not reproduced to 1e-9"
+- **Item** ([Validation of large sliding](../packages/galerkin/contact2d.md#validation-of-large-sliding)): Criterion: P1 displacement, stress and multipliers exact; Registered: 1e-9 at every T, path and single step, 0° and 30°; Result: **registered, not met**: displacement 3.5e-5, stress 2.7e-4, multipliers 2.6e-4 (against P/(1 + ε_xx,slave))
+  - **Cause:** "The displacement error is at most 3.5e-5 of the largest displacement, which is below the relative stretch mismatch of the two surfaces, 3.1e-4."
+  - **Next action:** not documented
+  - **Impact:** Frictionless contact of planar elastic bodies: not established: "P1 displacement, stress and multipliers exact; Registered: 1e-9 at every T, path and single step, 0° and 30°"
 
 ### [contact3d.md](../packages/galerkin/contact3d.md)
 
@@ -322,21 +378,25 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Next action:** not documented
   - **Impact:** Garofalo creep at a material point (first step, private): not established: "B2 (a) elastic 1D reference; Reference: Timoshenko, generalized plane strain; Threshold: ≤ 1e-8"
 - **Item** ([3D creep on linear tetrahedra (`galerkin._creep3d`, private)](../packages/galerkin/creep.md#3d-creep-on-linear-tetrahedra-galerkin_creep3d-private)): Check: B2 1D reference, 200 vs 400 elements; Reference: —; Threshold: ≤ 1e-6; Result: **registered, not met**: 2.5e-5 (Garofalo), 7.1e-5 (Anand) > 1e-6
-  - **Cause:** not documented
-  - **Next action:** not documented
+  - **Cause:** "the exactness check missed, the cause is not formally confirmed by the study's own rule."
+  - **Next action:** "1e-6 between two halvings needs about 800 elements without creep and more than 1600 with it."
   - **Impact:** Garofalo creep at a material point (first step, private): not established: "B2 1D reference, 200 vs 400 elements; Reference: —; Threshold: ≤ 1e-6"
 - **Item** ([3D creep on linear tetrahedra (`galerkin._creep3d`, private)](../packages/galerkin/creep.md#3d-creep-on-linear-tetrahedra-galerkin_creep3d-private)): Check: B2 (b) quarter cylinder, nr = 8, 16, 32, thermal cycling; Reference: 1D axisymmetric reference on the same time grid; Threshold: order ≥ 0.9, ≤ 2e-2 at nr = 32; Result: **registered, not met**: 0.239, 0.155, 0.0908 (orders 0.62, 0.77) Garofalo; 0.596, 0.420, 0.275 (orders 0.51, 0.61) Anand
   - **Cause:** "So the P1 discretization on these meshes, not the creep coupling, sets the slow pre-asymptotic rate."
   - **Next action:** "A separate study was registered before its results to answer one question."
   - **Impact:** Garofalo creep at a material point (first step, private): not established: "B2 (b) quarter cylinder, nr = 8, 16, 32, thermal cycling; Reference: 1D axisymmetric reference on the same time grid; Threshold: order ≥ 0.9, ≤ 2e-2 at nr = 32"
 - **Item** ([3D creep on linear tetrahedra (`galerkin._creep3d`, private)](../packages/galerkin/creep.md#3d-creep-on-linear-tetrahedra-galerkin_creep3d-private)): Check: B3 (b, c) global Newton; Reference: last observed order; e_{k+1}/e_k²; Threshold: ≥ 1.8; ≤ 1e3; Result: Garofalo met; **Anand registered, not met**: last order 1.783 < 1.8
-  - **Cause:** not documented
+  - **Cause:** "the Anand Newton order 1.783: cause not established"
   - **Next action:** not documented
   - **Impact:** Garofalo creep at a material point (first step, private): not established: "**Anand registered, not met**: last order 1.783 < 1.8"
 - **Item** ([3D creep on linear tetrahedra (`galerkin._creep3d`, private)](../packages/galerkin/creep.md#3d-creep-on-linear-tetrahedra-galerkin_creep3d-private)): Check: B7 dissipation; energy balance under halving; Reference: work − elastic energy − dissipation; Threshold: ≥ 0 and nondecreasing; order 1 ± 0.1; Result: dissipation met; **order registered, not met**: 1.79, 1.42, 1.31, 1.20 (Garofalo), 1.12, 1.19, 1.31, 1.37 (Anand)
-  - **Cause:** not documented
+  - **Cause:** "Per step, the residual of the balance is −½ Δσ:Δε_c V, the energy defect of backward Euler"
   - **Next action:** not documented
   - **Impact:** Garofalo creep at a material point (first step, private): not established: "order 1 ± 0.1"
+- **Item** ([Causes of three B misses (study after the results)](../packages/galerkin/creep.md#causes-of-three-b-misses-study-after-the-results)): - An exactness check: with a temperature linear in r (exact u_r quadratic, which P2 represents), the reference at 100, 200 and 400 elements agrees to 1.74e-12 and 2.95e-12 (Haswell), 1.22e-12 and 4.93e-13 (SkylakeX). That check's registered bound, ≤ 1e-12, is registered, not met, by up to a factor of 3 at rounding level. Its values change with the BLAS kernel.
+  - **Cause:** "Its values change with the BLAS kernel."
+  - **Next action:** not documented
+  - **Impact:** Garofalo creep at a material point (first step, private): not established: "is registered, not met, by up to a factor of 3"
 - **Item** ([Why B2(b) converges slowly (registered study C1–C3)](../packages/galerkin/creep.md#why-b2b-converges-slowly-registered-study-c1c3)): Check: C3 B2 with Garofalo, nr = 8–64; Threshold: order ≥ 0.9 at 32 → 64; Result: **registered, not met**: errors 0.239, 0.155, 0.0908, 0.0492; orders 0.62, 0.77, 0.885
   - **Cause:** "By the reading registered with the criteria, C1 (a) and (b) both met means the cause is (i): P1's pre-asymptotic range, not a model difference."
   - **Next action:** not documented
@@ -385,6 +445,17 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** not documented
   - **Next action:** not documented
   - **Impact:** Quadratic (P2) plane elasticity, straight-sided or curved: not established: "ratio **registered, not met** for E-2 (2.7, 2.9 times) and E-3 (5.9, 4.8 times)"
+
+### [electrochemistry.md](../packages/galerkin/electrochemistry.md)
+
+- **Item** ([Validation](../packages/galerkin/electrochemistry.md#validation)): Id: j6; Case: Electroneutrality written with \|z_i\|; Gate: EC5b or EC7c fails; Measured: **both pass: registered, not met.** For any two-ion electrolyte, \|z_i\|/\|z_S\| equals −z_i/z_S, and every registered case has two ions.
+  - **Cause:** "every registered case has two ions"
+  - **Next action:** "`test_electroneutrality_with_two_anions` now guards it"
+  - **Impact:** 2D electrochemical current distributions: not established: "EC5b or EC7c fails"
+- **Item** ([Convection (CV1–CV6)](../packages/galerkin/electrochemistry.md#convection-cv1cv6)): Id: CV1; Case: Monotonicity, 0 ≤ c_h ≤ c_b at every node; Gate: exact; Measured: **registered, not met** at Pe = 50 on nx = 400: one node at c_b + 1.20e-13. Pe = 1 and 10 on every level, and Pe = 50 on nx = 50 to 200, are exactly monotone.
+  - **Cause:** "It is rounding in the assembled matrix entries"
+  - **Next action:** "None planned: the gate stays exact"
+  - **Impact:** 2D electrochemical current distributions: not established: "0 ≤ c_h ≤ c_b at every node"
 
 ### [electrostatics_3d_open.md](../packages/galerkin/electrostatics_3d_open.md)
 
@@ -556,15 +627,15 @@ workflow and fails when this page and the documentation disagree in either direc
 ### [magnetostatics_3d.md](../packages/galerkin/magnetostatics_3d.md)
 
 - **Item** ([Validation](../packages/galerkin/magnetostatics_3d.md#validation)): Case: T1 toroid, rectangular section, `J = curl(Pi T)`, Kuhn box n = 14, 28, 42; Reference: `mu0/(2 pi) F (h + 2t/3)`, exact; no box error; Finest error: -1.116e-2; Observed orders: 1.77, 1.88; Extrapolated: +1.6e-3 (p = 1.71); Criterion: final ≤ 1e-2, order ≥ 1.0, extrapolated ≤ 3e-3; Verdict: final **not met** (1.116e-2); order and extrapolation met
-  - **Cause:** not documented
+  - **Cause:** "The T1 error is an ordinary discretization error whose constant is larger than the registration assumed"
   - **Next action:** not documented
   - **Impact:** 3D magnetostatics and the inductance matrix: not established: "T1 toroid, rectangular section, `J = curl(Pi T)`, Kuhn box n = 14, 28, 42; Reference: `mu0/(2 pi) F (h + 2t/3)`, exact; no box error; Finest error: -1.116e-2"
 - **Item** ([Nonlinear B–H](../packages/galerkin/magnetostatics_3d.md#nonlinear-bh)): Case: M1, I3 = 1580259.8 A (2.5 T); Reference: as above; Meshes: as above; Finest error: Λ -6.44e-3; Observed orders: 1.14, **0.88**, 3.66; Extrapolated: **no fit** (no root of the three-point model); Criterion: as above; Verdict: final met; **order and extrapolation not met**
-  - **Cause:** not documented
+  - **Cause:** "At I3 the saturated core passes 15.7 % of I Λ to the air, which makes the anomaly visible in Λ"
   - **Next action:** not documented
   - **Impact:** 3D magnetostatics and the inductance matrix: not established: "Observed orders: 1.14, **0.88**, 3.66; Extrapolated: **no fit** (no root of the three-point model)"
 - **Item** ([Nonlinear B–H](../packages/galerkin/magnetostatics_3d.md#nonlinear-bh)): Case: M2(a) coax with Froehlich sleeve, I = 20114.2 A; Reference: exact Λ′; Meshes: clmax 0.1 → 0.025; Finest error: 3D -4.6e-4; 2D -2.4e-3; Observed orders: 3D 2.55, 0.83, 2.18; Extrapolated: no fit; Criterion: 3D final ≤ 5e-3; 3D − 2D ≤ the larger error on every mesh; Verdict: 3D final met; **3D − 2D not met at clmax 0.05** (1.73e-3 > 1.30e-3), met on the other three
-  - **Cause:** not documented
+  - **Cause:** "the anomaly sits in the iron sleeve, whose error changes sign at clmax 0.05"
   - **Next action:** not documented
   - **Impact:** 3D magnetostatics and the inductance matrix: not established: "**3D − 2D not met at clmax 0.05** (1.73e-3 > 1.30e-3)"
 - **Item** ([Nonlinear B–H](../packages/galerkin/magnetostatics_3d.md#nonlinear-bh)): Consistency (M3, every mesh): `dLambda/dI` by the tangent against a Richardson central difference (steps 1e-3 I and 5e-4 I) ≤ 7.8e-9 and `dW'/dI = Lambda` ≤ 9.0e-9 (bound 1e-6); the pointwise identity `w + w* = H B` ≤ 1.1e-15; the two-conductor incremental matrix symmetric to 1e-17 and its L21 against a difference ≤ 2.5e-12. `I Lambda = W + W'` (bound 1e-10): met except M1 I1 at s = 0.8, **1.5e-10**, where `a^T r / a^T b` is the same 1.5e-10 — the stop's residual, not the material. Newton (M4): at most 8 iterations, no damped step in any registered solve; the registered order estimate `log r_(k+1) / log r_k` on the last pair with `r_(k+1) ≥ 1e3 eps_floor` (eps_floor = 2.03e-16, measured before results) is **1.25–1.85, below the registered 1.8** except one mesh; the residual sequence is quadratic with a large constant (`r_(k+1) / r_k^2` about 2e5), which that estimate reads as a lower order. Post-hoc diagnostic only: the three-point order `log(r_(k+1)/r_k) / log(r_k/r_(k-1))` on the same pair is 1.81–2.07 (1.62–1.73 at I3). A linear curve converges in one iteration with linkage equal to stage 1 to ≤ 9.3e-13 (met); its **B differs by up to 3.6e-11, above the registered 1e-12**: the post-hoc check B difference ≤ the B of the unapplied last step (3.5e-11 to 2.8e-10) holds, both being rounding of the two solves at a 1000:1 permeability contrast. The registered judgements that were not met are asserted unchanged in `tests/galerkin/test_magnetostatics3d_nonlinear_registered.py`, kept out of batches.
@@ -572,11 +643,11 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Next action:** not documented
   - **Impact:** 3D magnetostatics and the inductance matrix: not established: "the registered order estimate `log r_(k+1) / log r_k` on the last pair with `r_(k+1) ≥ 1e3 eps_floor` (eps_floor = 2.03e-16, measured before results) is **1.25–1.85, below the registered 1.8**"
 - **Item** ([Permanent magnets and force](../packages/galerkin/magnetostatics_3d.md#permanent-magnets-and-force)): Case: P2 two spheres 0.35 m apart, force on sphere 2 (shell 0.03 / 0.06 m); Reference: dipole–dipole `grad(m2 . B1)`, -639.73 N; Finest error: -9.24e-3 / -5.96e-3; Last orders: **30.0, -25.8 / 4.41, -2.16**; Extrapolated: **-1.35e-2 / no fit**; Criterion: ≤ 2e-2, ≥ 1.0, ≤ 5e-3; Verdict: final met; **orders and extrapolation not met** (values -598, -659, -640, -634 N: not monotone)
-  - **Cause:** not documented
+  - **Cause:** "The cause is mesh-realization noise in the discrete energy"
   - **Next action:** not documented
   - **Impact:** 3D magnetostatics and the inductance matrix: not established: "Last orders: **30.0, -25.8 / 4.41, -2.16**; Extrapolated: **-1.35e-2 / no fit**"
 - **Item** ([Permanent magnets and force](../packages/galerkin/magnetostatics_3d.md#permanent-magnets-and-force)): Case: P3 sphere 0.2 m over a `mu = inf` plane (natural face), F_z; Reference: image dipole, -375.00 N; Finest error: -1.27e-3 / -3.73e-3; Last orders: 2.75, 11.6 / 4.16, 2.44; Extrapolated: **no fit / no fit**; Criterion: as P2; Verdict: final and orders met; **extrapolation not met**
-  - **Cause:** not documented
+  - **Cause:** "The cause of the P3 extrapolation failure is not identified"
   - **Next action:** not documented
   - **Impact:** 3D magnetostatics and the inductance matrix: not established: "Extrapolated: **no fit / no fit**"
 - **Item** ([Permanent magnets and force](../packages/galerkin/magnetostatics_3d.md#permanent-magnets-and-force)): Shell difference (finest mesh, criterion ≤ 2e-2): P2 3.3e-3, P3 2.5e-3, P4 8.6e-5 (met; on the coarsest meshes 2.9e-2, 1.1e-2, 1.7e-5). Components that vanish by symmetry, finest: P2 8.9e-3, P3 4.8e-3 of |F|, P4 force 1.1e-4 of |tau|/a (≤ 1e-2, met). Load against the independent surface-current path `int (M x n) . W dS` (three-point face rule): ≤ 4.3e-15 on every mesh; compatibility ≤ 3.8e-16. Virtual work (s = 1, steps 1e-4 a and 5e-5 a, Richardson, ≤ 1e-6): P2 force 2.5e-9 and moment 5.6e-8 (met), P4 moment 3.8e-10 (met), **P4 force 1.6e-6 (not met)** — a force that is zero by symmetry (|F| = 9.1 N against |tau|/a = 2e4 N), so the relative measure divides by a discretisation residue. Post hoc (after the first results): the first difference harness rotated the mesh but not the body's B_r, which is not the motion the moment is the derivative of (it gave 0.136 and 0.9994 relative); the harness now turns B_r with the body. P5 (reported only): with `n x A = 0` walls the mean-field shift is -2.3e-2, -6.8e-3, -2.9e-3 at box half-widths 0.3, 0.45, 0.6 m, exponent 3.00 in a/L (the dipole's). The registered judgements not met are asserted in `tests/galerkin/test_magnet_force3d_registered.py`, kept out of batches.
@@ -592,7 +663,7 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Next action:** "The acceptance target of that projection became the larger of the load's measure and `64 * 2**-52`."
   - **Impact:** 3D magnetostatics and the inductance matrix: not established: "the held-out T1 toroid without flux walls, n = 24, fell back"
 - **Item** ([Derivatives (JAX, PyTorch)](../packages/galerkin/magnetostatics_3d.md#derivatives-jax-pytorch)): Check: Layered boxes against their closed forms; Criterion: 1e-10, if κε·100 ≤ 1e-10; Measured: κ = 6.7e4 and 1.1e5: not decidable (errors ≤ 1.7e-15); Verdict: not decidable
-  - **Cause:** not documented
+  - **Cause:** "The registered case, contrast 50 on 6³, therefore sits 15 to 25 times above the limit"
   - **Next action:** not documented
   - **Impact:** 3D magnetostatics and the inductance matrix: not established: "Layered boxes against their closed forms; Criterion: 1e-10, if κε·100 ≤ 1e-10; Measured: κ = 6.7e4 and 1.1e5"
 
@@ -663,23 +734,23 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Next action:** not documented
   - **Impact:** 3D steady Navier–Stokes flow (Taylor–Hood tetrahedra): not established: "G4 discrimination; Case: the same ladder with `"pressure_mass"`; Gate: at Re 100, `it_lsc <= 0.5 it_pressure_mass`"
 - **Item** ([Velocity-block variants tried after the single V-cycle](../packages/galerkin/navier_stokes3d.md#velocity-block-variants-tried-after-the-single-v-cycle)): Check: K2' it(8)/it(4); Gate: `<= 1.3`, manufactured and Beltrami; Inner GMRES: **not met**: 84/29 = 2.90, 55/29 = 1.90; P2 → P1 two-level: **not met**: 30/23 = 1.304, 35/32 = 1.09
-  - **Cause:** not documented
+  - **Cause:** "The velocity approximation degrades with h, and so does LSC itself"
   - **Next action:** "Tried after the inner variant missed the gate, with the same criteria."
   - **Impact:** 3D steady Navier–Stokes flow (Taylor–Hood tetrahedra): not established: "K2' it(8)/it(4); Gate: `<= 1.3`, manufactured and Beltrami"
 - **Item** ([Velocity-block variants tried after the single V-cycle](../packages/galerkin/navier_stokes3d.md#velocity-block-variants-tried-after-the-single-v-cycle)): Check: K2' it(16)/it(8) (switch row); Gate: `<= 1.2`; Inner GMRES: not run; P2 → P1 two-level: **not met**: 49/30 = 1.63, 65/35 = 1.86
-  - **Cause:** not documented
+  - **Cause:** "The velocity approximation degrades with h, and so does LSC itself"
   - **Next action:** not documented
   - **Impact:** 3D steady Navier–Stokes flow (Taylor–Hood tetrahedra): not established: "K2' it(16)/it(8) (switch row); Gate: `<= 1.2`"
 - **Item** ([Velocity-block variants tried after the single V-cycle](../packages/galerkin/navier_stokes3d.md#velocity-block-variants-tried-after-the-single-v-cycle)): Check: K4' lid cavity Re 400, LSC against pressure mass; Gate: `it_lsc <= 0.5 it_pm`; Inner GMRES: n = 8: **not met**, 48 against 77 (0.62); P2 → P1 two-level: n = 8: met, 46 against 146 (0.32); n = 16: **not met**, 76 against 144 (0.528)
-  - **Cause:** not documented
+  - **Cause:** "the n = 16 miss of the two-level variant follows from LSC's own growth with the mesh"
   - **Next action:** not documented
   - **Impact:** 3D steady Navier–Stokes flow (Taylor–Hood tetrahedra): not established: "K4' lid cavity Re 400, LSC against pressure mass; Gate: `it_lsc <= 0.5 it_pm`"
 - **Item** ([Rows CI does not run](../packages/galerkin/navier_stokes3d.md#rows-ci-does-not-run)): Row: G2 to n = 16, `"gmres"`; Gate: `it(16)/it(8) <= 1.3`; Measured: **registered, not met**: 124.8/84.8 = 1.47 (M), 124.3/67.0 = 1.86 (B)
-  - **Cause:** not documented
+  - **Cause:** "The G2 growth to n = 16 has the same two sources"
   - **Next action:** not documented
   - **Impact:** 3D steady Navier–Stokes flow (Taylor–Hood tetrahedra): not established: "G2 to n = 16, `"gmres"`; Gate: `it(16)/it(8) <= 1.3`"
-- **Item** ([Limits](../packages/galerkin/navier_stokes3d.md#limits)): - `"direct"`: memory grows quickly with the mesh; above 300,000 unknowns the solver refuses. `"gmres"`: the iteration count grows with the mesh (the registered mesh-independence gate is not met), it is validated up to Re = 100, and it refuses above 1,000,000 unknowns.
-  - **Cause:** not documented
+- **Item** ([Limits](../packages/galerkin/navier_stokes3d.md#limits)): - `"direct"`: memory grows quickly with the mesh; above 300,000 unknowns the solver refuses. `"gmres"`: the iteration count grows with the mesh (the registered mesh-independence gate is not met), it is validated up to Re = 100, and it refuses above 1,000,000 unknowns. The growth comes from both the velocity V-cycle and LSC itself, each about 1.2 to 1.75 per halving of h (post hoc measurement, "Causes behind the missed K2', G2 and K4' gates").
+  - **Cause:** "The growth comes from both the velocity V-cycle and LSC itself, each about 1.2 to 1.75 per halving of h"
   - **Next action:** not documented
   - **Impact:** 3D steady Navier–Stokes flow (Taylor–Hood tetrahedra): not established: "the registered mesh-independence gate is not met"
 
@@ -921,7 +992,7 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Next action:** not documented
   - **Impact:** Shells in space: not established: "Cylinder R = 1, h = 0.01, length 2, ν = 0.3, internal pressure, clamped ends (quarter model); Reference: Donnell's edge solution w_∞[1 − e^(−λx)(cos λx + sin λx)], w_∞ = (1 − ν²) p R²/(E h); Verdict and first-run result: **registered, not met** at n_x = 128, n_θ = 16: centre 4.5e-2 (bound 5e-3), boundary-layer profile 1.06e-1 (bound 2e-2), order in n_x 0.01 (bound 1.5)"
 - **Item** ([Validation](../packages/galerkin/shell.md#validation)): Case: Sphere R = 1, h = 0.01, external pressure, octant on a (θ, φ) grid; Reference: membrane solution u_r = −p R² (1 − ν)/(2 E h); Verdict and first-run result: **registered, not met**: 1.11, 0.45, 1.1e-1 at n = 8, 16, 32 (bound 1e-2 at n = 32), order 2.0 (bound 1.5); Post hoc (alternating diagonals): not met: 1.10, 0.30, 7.4e-2, order 2.0
-  - **Cause:** not documented
+  - **Cause:** "So the cause is the flat-facet discretization, an error like (R/h) Δθ²"
   - **Next action:** not documented
   - **Impact:** Shells in space: not established: "Sphere R = 1, h = 0.01, external pressure, octant on a (θ, φ) grid; Reference: membrane solution u_r = −p R² (1 − ν)/(2 E h); Verdict and first-run result: **registered, not met**: 1.11, 0.45, 1.1e-1 at n = 8, 16, 32 (bound 1e-2 at n = 32)"
 - **Item** ([Validation of laminated shells](../packages/galerkin/shell.md#validation-of-laminated-shells)): Case: [0/90] simply supported (w, β·τ, u·τ held) under sine pressure, z = 0; Reference: same; Verdict and first-run result: **registered, not met: w 1.6e-5, β 1.7e-4, u 8.8e-4 (bound 1e-9)**. The plate has no drilling term; the shell's θ·n is continuous while the facets' in-plane rotation is not, so the penalty adds membrane stiffness once B couples bending to stretching. Post hoc: the difference scales with the drilling modulus (5e-11 at ×1e-6) and falls at order 3 with the mesh (8.1e-3, 1.4e-3, 2.2e-4 for u at n = 8, 16, 32)
@@ -937,15 +1008,15 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Next action:** not documented
   - **Impact:** Shells in space: not established: "Free thermal expansion of one isotropic ply (α ΔT = 1e-3, R/h = 100): cylinder, spherical patch, rotated plane; Reference: exact: u = α ΔT (x − x_A), θ = 0, N = M = Q = 0; Verdict and first-run result: **registered, not met**: u 1.7e-10 to 2.3e-9, θ 1.6e-10 to 2.1e-9 (bounds 1e-10)"
 - **Item** ([Validation of laminated shells](../packages/galerkin/shell.md#validation-of-laminated-shells)): Case: Free expansion of [0/90/90/0] with the material axis at 30° on the rotated plane; Reference: exact: u = ε_T x, ε_T = A⁻¹ N_T; Verdict and first-run result: **registered, not met**: u 4.0e-9, θ 4.3e-9 (bounds 1e-10); N, M within 9e-12
-  - **Cause:** not documented
+  - **Cause:** "The free expansion of [0/90/90/0] at 30° and the bimetal twist are limited by floating-point rounding"
   - **Next action:** not documented
   - **Impact:** Shells in space: not established: "Free expansion of [0/90/90/0] with the material axis at 30° on the rotated plane; Reference: exact: u = ε_T x, ε_T = A⁻¹ N_T; Verdict and first-run result: **registered, not met**: u 4.0e-9, θ 4.3e-9 (bounds 1e-10)"
 - **Item** ([Validation of laminated shells](../packages/galerkin/shell.md#validation-of-laminated-shells)): Case: Free bimetal curvature on the rotated plane, a/h = 100 and 10; Reference: Timoshenko (`refsol.bimetal`); Verdict and first-run result: mean curvature within 1.2e-11 and 2.2e-13 (bound 1e-10); **registered, not met: twist κ_xy 4.7e-11 and 7.5e-12 of κ (bound 1e-12)**
-  - **Cause:** not documented
+  - **Cause:** "The free expansion of [0/90/90/0] at 30° and the bimetal twist are limited by floating-point rounding"
   - **Next action:** not documented
   - **Impact:** Shells in space: not established: "twist κ_xy 4.7e-11 and 7.5e-12 of κ (bound 1e-12)"
 - **Item** ([Validation of laminated shells](../packages/galerkin/shell.md#validation-of-laminated-shells)): Case: [0/90/90/0] cylinder under internal pressure, symmetric ends (R/h = 100), n_x = 32; Reference: membrane state w = R ε_θ; Verdict and first-run result: **registered, not met: 6.3e-3 at n_θ = 32 (bound 2e-3)**; 1.6e-2, 1.1e-2 at n_θ = 8, 16. The registered ε_θ = N_θ A₁₁/(A₁₁A₂₂ − A₁₂²) is the N_x = 0 strain; with u_x held ε_x = 0 and w = pR²/A₂₂, 4e-4 away (5.9e-3 against it). Post hoc: at n_x = 64 the range is 0.998–1.0014, independent of the drilling modulus
-  - **Cause:** not documented
+  - **Cause:** "The [0/90/90/0] cylinder's cause is not established."
   - **Next action:** not documented
   - **Impact:** Shells in space: not established: "[0/90/90/0] cylinder under internal pressure, symmetric ends (R/h = 100), n_x = 32; Reference: membrane state w = R ε_θ; Verdict and first-run result: **registered, not met: 6.3e-3 at n_θ = 32 (bound 2e-3)**"
 - **Item** ([Validation of laminated shells](../packages/galerkin/shell.md#validation-of-laminated-shells)): Case: A constant temperature as a callable against the scalar path; Reference: equal; Verdict and first-run result: **registered, not met: 4.3e-9 (bound 1e-13)**, the same rounding sensitivity
@@ -971,7 +1042,7 @@ workflow and fails when this page and the documentation disagree in either direc
 ### [stokes3d.md](../packages/galerkin/stokes3d.md)
 
 - **Item** ([Limits](../packages/galerkin/stokes3d.md#limits)): - The pressure block is weakly felt: scaling `P_p` by 100 raised the count only 1.59 times (registered: at least 2 times, **not met**).
-  - **Cause:** not documented
+  - **Cause:** "Cause (post hoc, 2026-12-22): not identified."
   - **Next action:** not documented
   - **Impact:** 3D Stokes flow on Taylor–Hood tetrahedra: not established: "scaling `P_p` by 100 raised the count only 1.59 times (registered: at least 2 times, **not met**)"
 - **Item** ([Limits](../packages/galerkin/stokes3d.md#limits)): - **Iteration growth with the first factor.** With the incomplete factor first registered (drop tolerance 1e-4, fill factor 10) the count grew faster than predicted: 118, 145 and 590 iterations for D2 at n = 4, 8 and 16 (registered: n = 16 at most 3 times n = 4, **not met**). A retry at drop 1e-6, fill 30 also failed on a duct of aspect 0.75 (3.62 times; gate 3). A diagnosis found that the incomplete factor stops resembling the scalar stiffness at n = 16, and the factor without dropping, registered next, meets the gate (see Validation). It is the default now.
@@ -979,7 +1050,7 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Next action:** "the factor without dropping, registered next, meets the gate (see Validation)"
   - **Impact:** 3D Stokes flow on Taylor–Hood tetrahedra: not established: "118, 145 and 590 iterations for D2 at n = 4, 8 and 16 (registered: n = 16 at most 3 times n = 4, **not met**)"
 - **Item** ([Validation](../packages/galerkin/stokes3d.md#validation)): - **Flow rate.** At n = 16 the gate was ≤ 1e-4. The aspect-2 duct gives −1.17e-4, so **this clause is not met** (prediction about 1e-5). The failing assertion is kept in a separate commit outside the batch. The square duct at n = 16 is not evaluable, and neither is its wall-shear report.
-  - **Cause:** not documented
+  - **Cause:** "The flow-rate error converges fast but with a large constant"
   - **Next action:** not documented
   - **Impact:** 3D Stokes flow on Taylor–Hood tetrahedra: not established: "**Flow rate.** At n = 16 the gate was ≤ 1e-4. The aspect-2 duct gives −1.17e-4"
 - **Item** ([Iterative solver (MINRES)](../packages/galerkin/stokes3d.md#iterative-solver-minres)): - **Injection checks.** An identity preconditioner raises the D2 n = 8 count from 145 to 4,298 (gate: at least 5 times, met). Scaling the pressure block by 100 raises it to 230 (1.59 times; gate: at least 2 times, **not met**; kept as a failing assertion in a separate commit outside the batch). A constant scale only moves the negative eigenvalue cluster of the preconditioned system toward zero, which MINRES barely feels. An injection registered after that failure scales the pressure block by 100 on the vertices with x < 0.5 only, which widens the cluster: 145 to 901 iterations (6.21 times; gate at least 2 times, met; predicted 3–10). A pressure block built with mu = 1 on the region table mu = (1, 3) raises the count only 1.40 times (reported), so such a bug is not caught.
@@ -987,7 +1058,7 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Next action:** "An injection registered after that failure scales the pressure block by 100 on the vertices with x < 0.5 only"
   - **Impact:** 3D Stokes flow on Taylor–Hood tetrahedra: not established: "Scaling the pressure block by 100 raises it to 230 (1.59 times; gate: at least 2 times, **not met**"
 - **Item** ([Iterative solver (MINRES)](../packages/galerkin/stokes3d.md#iterative-solver-minres)): - Iteration growth: 118, 145, 590 for n = 4, 8, 16 (gate: at most 3 times from n = 4 to 16, **not met**; kept as a failing assertion in a separate commit outside the batch).
-  - **Cause:** not documented
+  - **Cause:** "The cause is the fill cap, not the drop tolerance"
   - **Next action:** "Iteration growth with the factor without dropping (registered after the two failures above)."
   - **Impact:** 3D Stokes flow on Taylor–Hood tetrahedra: not established: "Iteration growth: 118, 145, 590 for n = 4, 8, 16 (gate: at most 3 times from n = 4 to 16, **not met**"
 
@@ -1258,6 +1329,13 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Next action:** not documented
   - **Impact:** 2D transient eddy currents (`em.transient_eddy2d`): not established: "a second form of the study times"
 
+### [em_transient_eddy3d.md](../packages/simcase/em_transient_eddy3d.md)
+
+- **Item** ([Validation](../packages/simcase/em_transient_eddy3d.md#validation)): Injection: J2 the conductor's terminals swapped; Registered gate: K2 voltage error ≥ 1; Result: **registered, not met: K2 passes (3.1e-4)**. Swapping the terminals reverses both the current and the voltage of the port, so the impedance K2 compares is unchanged; K1 detects the swap (the arrays' SHA-256 differ), checked after the results
+  - **Cause:** "Swapping the terminals reverses both the current and the voltage of the port, so the impedance K2 compares is unchanged"
+  - **Next action:** not documented
+  - **Impact:** 3D transient eddy currents (`em.transient_eddy3d`): not established: "J2 the conductor's terminals swapped"
+
 ### [joule_steady3d.md](../packages/simcase/joule_steady3d.md)
 
 - **Item** ([Temperature-dependent conductivity](../packages/simcase/joule_steady3d.md#temperature-dependent-conductivity)): Gate: G-K1 meshloom route (a box); Threshold: as G-K1; Measured: 8.6e-4; orders 1.49, 1.91; **registered, not met: 1.49 < 1.8** (first order; not asserted)
@@ -1397,6 +1475,10 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Why not an item:** Introduces the outcomes listed as their own items.
 - **Line** ([Second registration R2: the tube criteria on refined cross-sections](../packages/galerkin/acoustics3d.md#second-registration-r2-the-tube-criteria-on-refined-cross-sections)): The tests are `tests/galerkin/test_acoustics3d_r2.py`, with the unmet criterion in a separate commit.
   - **Why not an item:** Says which test file holds R2 and that the unmet criterion is asserted in a separate commit; the outcome is listed as its own item.
+- **Line** ([Third registration R3: the unmet criteria with a documented next step](../packages/galerkin/acoustics3d.md#third-registration-r3-the-unmet-criteria-with-a-documented-next-step)): The criteria above that were registered as not met and named a next step were registered again, with the thresholds they had, before any of the new runs. The next steps had partly been run post hoc already. So each R3 verdict rests on a level not run before, and the values already known are not counted for or against it. The old verdicts above stand as they are; the R3 verdicts answer whether the named next step reaches the registered threshold.
+  - **Why not an item:** Introduces the R3 registration; its outcomes are listed as their own items.
+- **Line** ([Third registration R3: the unmet criteria with a documented next step](../packages/galerkin/acoustics3d.md#third-registration-r3-the-unmet-criteria-with-a-documented-next-step)): `tests/galerkin/test_acoustics3d_reregistration.py` asserts the met clauses, prints the unmet ones and pins the P1 errors and the C3 levels m = 4, 8 post hoc (not the gates). The study runs are not part of the repository. The R3 runs used OpenBLAS one thread on Linux.
+  - **Why not an item:** Says which test file holds R3 and how the unmet clauses are handled; the outcomes are listed as their own items.
 - **Line** ([Validation](../packages/galerkin/buckling3d.md#validation)): Steel, E = 200 GPa, ν = 0.3, α = 12e-6 1/K; criteria were fixed before the first run. Criteria marked "registered, not met" are measured and reported, not asserted, and stay as registered. Tests: `tests/galerkin/test_buckling3d*.py`.
   - **Why not an item:** Explains how criteria marked "registered, not met" are handled and where the tests are; the outcomes are listed as their own items.
 - **Line** ([Validation](../packages/galerkin/conjugate_heat.md#validation)): The criteria V1–V6 were registered on 2026-12-15 before any run. The scikit-fem values of V5 were stored before this engine computed that case. A criterion that was not met is recorded below with its numbers and is not asserted by the tests; no threshold was changed. Tests: `tests/galerkin/test_conjugate_heat_manufactured.py`, `_plates.py`, `_exponential.py`, `_balance.py` and `_chip.py`, and `tests/galerkin/test_crosscheck_skfem_conjugate_heat.py` (stored scikit-fem values), with the cases in `tests/galerkin/conjugate_heat_cases.py`.

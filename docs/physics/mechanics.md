@@ -63,6 +63,8 @@ Mechanics is linear and small-strain; heat-to-mechanics is one-way, with no mech
   the separate bodies of one `3d` component, or a body and a rigid plane or sphere, per-material E and ν, small strain, Coulomb friction along a load path
 - [Steady heat, then thermal stress, on a 3D component (`mechanics.thermoelastic3d`)](../packages/simcase/mechanics_thermoelastic3d.md):
   one `3d` component, per-material E, ν and α, fixed and roller supports, no loads yet
+- [Plates and shells on a rectangle document (`mechanics.plate2d`, `mechanics.shell3d`)](../packages/simcase/mechanics_shell.md):
+  isotropic Mindlin and laminated plates; isotropic and laminated shells on a plane, cylinder or sphere
 
 ## Python contracts and formulations
 
@@ -76,6 +78,7 @@ Mechanics is linear and small-strain; heat-to-mechanics is one-way, with no mech
 - [Two-dimensional steady Stokes (creeping) flow](../packages/galerkin/stokes.md); as a document: [2D flow documents (`flow.stokes2d`)](../packages/simcase/flow2d.md)
 - [Two-dimensional steady Navier–Stokes flow](../packages/galerkin/navier_stokes.md); as a document: [`flow.navier_stokes2d`](../packages/simcase/flow2d.md#navierstokes-flownavier_stokes2d)
 - [Two-dimensional RANS with the Spalart–Allmaras model](../packages/galerkin/rans.md) (experimental: the turbulent flat plate converges, but its c_f is not yet grid-converged within the registered 2 %)
+- [Steady two-dimensional fluid–structure interaction](../packages/galerkin/fsi.md) (a St. Venant–Kirchhoff solid in a laminar flow; steady only)
 - [Three-dimensional steady Stokes flow](../packages/galerkin/stokes3d.md); as a document: [3D flow documents (`flow.stokes3d`)](../packages/simcase/flow3d.md)
 - [Three-dimensional steady Navier–Stokes flow](../packages/galerkin/navier_stokes3d.md); as a document: [`flow.navier_stokes3d`](../packages/simcase/flow3d.md#navierstokes-flownavier_stokes3d)
 - [Three-dimensional transient Navier–Stokes flow](../packages/galerkin/transient_navier_stokes3d.md)
