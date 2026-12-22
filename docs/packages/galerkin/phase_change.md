@@ -323,11 +323,22 @@ across a 2 K mushy range stopped with "residual above 1e-8".
   | The same, with a stopping test built from the step's own terms | 80 | that test has a rounding floor (6.4e-8 on a 1e-9 s step), and it doubles the iterations on P1–P9 |
   | A switch of variable along the line-search path | 69 | it fails the 2 K strip itself |
   | A source-based linearization with today's line search | 0 | it stalls as today's method does |
+  | The clipped step with today's scale, stopping also on the step's heat balance (registered separately) | 81 | it met every gate but one, a case meant to test a step that starts converged, which fails at its first step under every method; it would also raise the kind's one-step D8 error to 1.5e-12 |
 
-- The Newton method and its stopping test are unchanged. A run that does not converge raises
-  `PhaseChangeConvergenceError` and returns nothing. Next action: a new registration that keeps the clipped step
-  and today's residual scale and adds only a condition on the residual's sum, or stops on the step's heat balance
-  itself.
+- The Newton method and its stopping test are unchanged (the last candidate was registered, not met). A run that
+  does not converge raises `PhaseChangeConvergenceError` and returns nothing.
+- **Where it fails.** Of the 81 strip runs, these 24 fail. Here n is the number of cells along the 0.1 m strip and
+  the steps are counted over 10 h:
+  - k = 2: n = 100 with 50 steps (isothermal and 0.5 K).
+  - k = 20: n = 50 with 50 steps; n = 100 with 50 steps; n = 100 with 200 steps (isothermal and 2 K); n = 100 with
+    800 steps (isothermal).
+  - k = 200: n = 25 with 50 steps at 2 K; n = 50 with a mushy range at every step count, except 800 steps at
+    0.5 K; n = 100 with 50 steps, and with 200 or 800 steps when there is a mushy range.
+
+  In words: fine strips under large steps, and strongly conducting strips with a mushy range.
+- **What helps, measured on those 24.** Half the cells converts 14 of them, twice the steps 7, half the steps 3,
+  and a wider mushy range (0.5 K for an isothermal run, 2 K for a 0.5 K one) 3 of 14. No change converts two thirds,
+  so the error message names no remedy. Try a coarser mesh first, then more steps.
 
 ### Several material regions (registered 2026-12-22)
 
@@ -372,8 +383,8 @@ SkylakeX kernels give the same verdicts and, except R1, the same digits.
 
 - Newton can fail when nearly every node crosses the melting range in the same step, for example a thin, highly
   conducting strip under a constant flux (registered, not met; see
-  [The conduction sum](#the-conduction-sum-and-the-newton-failures)). The step raises. In the strip runs, fewer cells
-  or fewer, longer steps avoided it, but no rule predicts which runs fail.
+  [The conduction sum](#the-conduction-sum-and-the-newton-failures)). The step raises. In the strip runs, half the
+  cells converted 14 of the 24 failures and twice the steps 7; no single change converts two thirds of them.
 - Planar 2D only (1D through a strip); no axisymmetric or 3D solve. No time-dependent flux, convection or
   source, radiation, or JAX/PyTorch inputs. One heat source density for all regions.
 - Regions share temperatures at their nodes: no contact resistance and no jump in T at an interface. No density
