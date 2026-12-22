@@ -630,11 +630,11 @@ OPENBLAS_NUM_THREADS=1. h is the slave element size.
 | B0 the 13 existing contact2d solves (348 hashed fields) | bit-identical to the base, each OpenBLAS kernel | met: default, Haswell and SkylakeX |
 | P1 displacement, stress and multipliers exact | 1e-9 at every T, path and single step, 0° and 30° | **registered, not met**: displacement 3.5e-5, stress 2.7e-4, multipliers 2.6e-4 (against P/(1 + ε_xx,slave)) |
 | P2 every slave node active; contact forces equal and opposite | 1e-12 | met: all active, 2.6e-16 |
-| H1 force at k = 4 | \|P_h/P − 1\| ≤ 0.5 % at every step | H1RESULT |
-| H2 horizontal force at k = 4 | \|F_x\| ≤ 1e-3 P | H2RESULT |
+| H1 force at k = 4 | \|P_h/P − 1\| ≤ 0.5 % at every step | met: 0.372–0.378 % |
+| H2 horizontal force at k = 4 | \|F_x\| ≤ 1e-3 P | met: ≤ 2.4e-7 P |
 | H3 pressure centroid, k ≥ 1 | \|c_h − s\| ≤ 0.25 h | met: ≤ 0.024 h |
-| H4 pressure L2 order, least squares over k = 0..4 | ≥ 0.85 at every step | H4RESULT |
-| H5 translation invariance at k = 4 | (max P_h − min P_h)/P ≤ 0.2 % | H5RESULT |
+| H4 pressure L2 order, least squares over k = 0..4 | ≥ 0.85 at every step | met: 0.939–0.981 |
+| H5 translation invariance at k = 4 | (max P_h − min P_h)/P ≤ 0.2 % | met: 0.0056 % |
 | H6 path against single step, k = 0..2, s = −2a, −0.3a, 0, 1.7a, 2a | 1e-8 | met: ≤ 1.2e-11, same active sets |
 | L0 active set at σ = 1, 0.1, 0.01, both solvers | the same | met (H and P) |
 | L1 relative difference to the small-sliding solve | ≤ 10 · max\|u\|/h | met: H 2.6e-2, 2.6e-3, 2.6e-4 (bounds 5.9, 0.59, 0.059); P 2.6e-3, 2.6e-4, 2.6e-5 (bounds 0.059, 0.0059, 0.00059) |
@@ -645,9 +645,14 @@ OPENBLAS_NUM_THREADS=1. h is the slave element size.
 | X1 geometry iterations on the H path, k = 2 and 3 | ≤ 20 | met: at most 5 |
 | X2 force change between consecutive steps | ≤ 0.5 % (k = 2), 0.2 % (k = 3) | met: 0.038 %, 0.0093 % |
 | X3 active set | one connected run of slave nodes | met at every step |
-| C every step of every run: settles, λ ≥ 0 with zeros off the set, gap ≥ −1e-12·max\|u\|, \|λg\| ≤ 1e-12·max λ·max\|u\|, geometry change ≤ 1e-10, bodies balance to 1e-9 | as stated | met: min gap −9.3e-15, \|λg\| 1.1e-14, change ≤ 9.1e-11, balance ≤ 1.1e-12 (H) |
-| K new tests, B0 and H at k = 0..2 under the Haswell and SkylakeX kernels | same verdicts; H within 1e-9, same active sets | KRESULT |
+| C every step of every run: settles, λ ≥ 0 with zeros off the set, gap ≥ −1e-12·max\|u\|, \|λg\| ≤ 1e-12·max λ·max\|u\|, geometry change ≤ 1e-10, bodies balance to 1e-9 | as stated | met: min gap −9.3e-15, \|λg\| 1.1e-14, change ≤ 9.1e-11, balance ≤ 1.6e-12 (H) |
+| K new tests, B0 and H at k = 0..2 under the Haswell and SkylakeX kernels | same verdicts; H within 1e-9, same active sets | met: same verdicts; H within 8.3e-14 (Haswell) and identical (SkylakeX), same active sets |
 | X0 stored values of another solver | optional | not done |
+
+The force error falls from 5.6 % (k = 0) to 0.75 % (k = 2), 0.45 % (k = 3) and
+0.38 % (k = 4), always above the Hertz force. The last pair shrinks it only by
+0.07 points, so it approaches an offset of roughly 0.3 %. The cause of that offset
+was not investigated: the pressure L2 error keeps falling at order 0.94–0.98.
 
 **Injected errors.** Each was applied once and reverted, and each must fail at
 least one test of `tests/galerkin/test_contact2d_large_sliding.py`:
