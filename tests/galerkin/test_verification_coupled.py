@@ -7,6 +7,7 @@ docs/packages/galerkin/verification_collection.md. The code is the example itsel
 ladder (--quick) with the coarser bounds registered for the test suite.
 """
 import verification_hot_spot as hot_spot
+import verification_thermal_crack as thermal_crack
 
 
 def test_hot_spot_short_ladder():
@@ -15,3 +16,11 @@ def test_hot_spot_short_ladder():
     print("hot spot:", values)
     assert abs(values[-1] - 50.0) <= 0.05*50.0
     assert abs(values[2] - values[1]) < abs(values[1] - values[0])
+
+
+def test_thermal_crack_short_ladder():
+    """NAFEMS fracture test 1.2 as quoted: K_I/K0 = 1.000; 3 % on the short ladder."""
+    values = [thermal_crack.solve(refinement) for refinement in thermal_crack.CI_LADDER]
+    print("thermal crack:", values)
+    assert abs(values[-1]["K_I/K0"] - 1.0) <= 0.03
+    assert values[-1]["annulus change"] <= 0.005
