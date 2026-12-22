@@ -225,6 +225,12 @@ Benchmarks Guide 2016, 2.3.7이 인용한 MacNeal·Harder(1985)와 Simo 외(1989
 | T1-a: 927 K에서 0.5 K 이내 | 0.004 K | 충족 |
 | T1-b: k (1000 − T)/L = ε σ (T⁴ − 300⁴)의 근에서 1e-6 K 이내 | 2e-12 K | 충족 |
 
+같은 문제를 `simcase` 문서로도 풀 수 있습니다. 같은 메시에서 스크립트의 온도와 10⁻⁹ 이내로 같고, 이 비교는 시험이 확인합니다.
+
+```sh
+simcase run examples/simcase/verification_radiating_bar.json
+```
+
 시험은 전체를 돌립니다.
 
 ### NAFEMS T3: 끝 온도가 진동하는 막대
