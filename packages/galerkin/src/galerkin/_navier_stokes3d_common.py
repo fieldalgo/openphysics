@@ -11,6 +11,7 @@ import numpy as np
 import scipy.sparse as sp
 from scipy.sparse.linalg import splu
 
+from . import _flow_residual
 from . import _stokes3d_adapter as adapter
 from . import _stokes3d_common as common
 from ._public import refuse_text
@@ -118,8 +119,7 @@ class System:
         if gauge:
             parts.append(np.array([problem.mean @ pressure]))
             scales.append(np.array([problem.mean @ np.abs(pressure)]))
-        bound = max(max(float(np.max(s)) if len(s) else 0.0 for s in scales), np.finfo(float).tiny)
-        return max(float(np.max(np.abs(r))) if len(r) else 0.0 for r in parts)/bound
+        return _flow_residual.normalized(parts, scales)
 
 
 def density(mesh, value):
