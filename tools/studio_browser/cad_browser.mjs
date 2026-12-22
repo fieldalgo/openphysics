@@ -40,7 +40,7 @@
 //    interface and body. Separating the pair makes the run an earlier one (changed: physics).
 // V  version 7 (cad_document_v7.md sections 3, 4, 6, 7 and 9), needing the stage 5a worker and
 //    routes: File > Export > STEP file of the two-box model saves "Two boxes.step" with two solids;
-//    File > Import STEP in a fresh tab lists both (20 x 10 x 5 and 10 x 10 x 5 mm) and imports them as
+//    File > Import CAD file in a fresh tab lists both (20 x 10 x 5 and 10 x 10 x 5 mm) and imports them as
 //    a new model "Two boxes" in one history entry (12 faces, 1500 mm3); a file with a control
 //    character is refused before any request; Pick edges then a click near an edge picks one
 //    referenced edge and draws it; a 1 mm fillet on it removes (1 - pi/4) x 1 x L of volume for its
@@ -110,11 +110,23 @@
 //    file (2 solids, 1 can be imported, 1 open single face, 47 faces on one surface with a neighbour), marks each solid's status with
 //    a symbol and a word, says the open face is a sheet to leave out, and explains under the part that the
 //    0.187 % gap between the file's stated area and the solids read is that sheet's 1612.9 mm²; in Korean too.
-//    box_vertex_off.step's solid is "Repaired on import" with a worded note, and the kernel's own test text
+//    box_vertex_off.step's solid "Needs repair (measure uncertain)" with worded notes, and the kernel's own test text
 //    is no longer shown; the surface kinds of grooved_two_bands.step are listed under its face count.
+// SO version 16 sections 4.4 and 4.5 (CAD stage 8): box_mm.step with its top lifted 0.05 mm lists as an open solid with
+//    its free edges, loops, largest gap and the worker's estimate of the sewing gap, worded as an estimate;
+//    nist_ctc_01_asme1_rd.stp is repaired on import (seam edges), with its colour and layer under its name and the
+//    reader's text behind "Reader text"; in English and Korean.
 // SR refusals of the public STEP corpus (CAD stage 8): a file with no solid (no_solid.step) says what the file may
 //    hold and to export a solid; a worker timeout while meshing (answered by the mesh route) says it was the
 //    preparation for meshing, its limit, and to export a simpler part; in English and Korean.
+// SG IGES import (CAD stage 8b; cad_document_v16.md sections 3 and 4.6): files written card by card by
+//    tests/simcase/cad_iges_cards.py (the worker track's). A 20 x 10 x 5 mm box lists as "Import IGES" with
+//    the unit read (mm), imports as a body of 1000 mm³ and meshes; the same box in inches lists "in" and is
+//    50.8 x 25.4 x 12.7 mm; a box sewn from trimmed surfaces says its faces carry the translation's numbers; a
+//    Compressed ASCII file, a model space scale of 2 and a mirroring transform are refused in words; English
+//    and Korean. A file numbered with zeros (S0000001) lists as IGES, and an assembly of 308/408/402 lists its
+//    solids under the file's products (Fixture › Plate, Fixture › Peg twice) and one outside them. A box with a
+//    vertex 0.01 mm off its edges, which the kernel's check fails, shows its volume and area as uncertain.
 // WG WebGL contexts of the results maps: with a structural and a thermo-structural run whose maps are shown, 24
 //    face clicks and 12 language changes (each a full render) create at most 8 WebGL contexts in all, and the
 //    main 3D view (cad-canvas) keeps its context and still draws; each render used to make new map viewers
@@ -126,6 +138,7 @@
 //    HTTP 200 and JSON, is worded beside the buttons and saves no file (it used to be saved as the file).
 // Writes report.json and screenshots; exits non-zero when a check fails.
 import {createRequire} from 'node:module';
+import {execFileSync} from 'node:child_process';
 import {mkdir, readFile, writeFile} from 'node:fs/promises';
 import {join} from 'node:path';
 
@@ -460,7 +473,7 @@ try {
     await tab.goto(base + '/workspace?fresh=1&lang=en'); await tab.waitForTimeout(1000);
     await tab.setInputFiles('#step-file', {name: 'control.step', mimeType: 'application/step', buffer: Buffer.from('ISO-10303-21;\u001bHEADER;')});
     await tab.waitForTimeout(500);
-    const control = {dialog: !!(await tab.$('#cad-step-dialog')), words: await tab.evaluate(() => document.body.textContent.includes('This STEP file cannot be added'))};
+    const control = {dialog: !!(await tab.$('#cad-step-dialog')), words: await tab.evaluate(() => document.body.textContent.includes('This file cannot be added'))};
     await tab.setInputFiles('#step-file', stepPath);
     await tab.waitForSelector('#cad-step-dialog', {timeout: 60000});
     const listed = await tab.evaluate(() => [...document.querySelectorAll('#cad-step-solids tr[data-solid]')].map(r => r.cells[6].textContent));
@@ -1648,8 +1661,8 @@ try {
       result.refused_en);
     check('SI an open shell in the solid list shows no volume and says why it cannot be imported, in English and Korean',
       result.open_en?.volume === '—' && result.open_en?.pickable === false
-      && result.open_en?.why === 'Open shell: its faces do not close, so it has no inside and no volume, and cannot be imported.'
-      && result.open_ko?.volume === '—' && result.open_ko?.why === '열린 셸: 면이 닫히지 않아 안쪽도 부피도 없으므로 가져올 수 없습니다.',
+      && result.open_en?.why === 'Open solid: the file gives a solid whose shell does not close: 4 free edges in 1 loop (60 mm), the largest gap 10 mm. Sewing cannot close it: its free edges do not pair up, as where a face is missing. Fix the part in its CAD program. It cannot be imported as it is.'
+      && result.open_ko?.volume === '—' && result.open_ko?.why === '열린 솔리드: 파일이 준 솔리드의 셸이 닫히지 않습니다(자유 모서리 4개, 고리 1개 60 mm, 가장 큰 틈 10 mm). 꿰매서는 닫을 수 없습니다. 면이 빠진 경우처럼 자유 모서리가 짝을 이루지 않습니다. 원래 CAD 프로그램에서 부품을 고치세요. 이대로는 가져올 수 없습니다.',
       {open_en: result.open_en, open_ko: result.open_ko});
     // every column of the solid list inside the dialog, on a wide and a narrow window (a long schema line)
     const widths = {};
@@ -1691,7 +1704,7 @@ try {
             surfaces: tr.querySelector('.cad-step-surfaces')?.textContent ?? null})),
           parts: [...d.querySelectorAll('#cad-step-part-notes > li')].map(li => li.textContent),
           warnings: [...d.querySelectorAll('#cad-step-warnings li')].map(li => li.textContent),
-          kernelText: /SmBrep|SMLib/.test(d.textContent)};
+          kernelText: /SmBrep|SMLib/.test(d.innerText), readerText: d.querySelectorAll('details.cad-step-reader').length};
       });
       await tab.locator('#cad-step-dialog').screenshot({path: join(out, `sd-${name.replace(/^.*\//, '').replace(/\.\w+$/, '')}-${lang}.png`)}).catch(() => {});
       await tab.close();
@@ -1700,15 +1713,15 @@ try {
     const nist = await listOf('en', 'nist/nist_ctc_05_asme1_rd.stp'), nistKo = await listOf('ko', 'nist/nist_ctc_05_asme1_rd.stp');
     const repaired = await listOf('en', 'box_vertex_off.step'), grooved = await listOf('ko', 'grooved_two_bands.step');
     check('SD the STEP solid list sums up the file, marks each solid, explains a stated area by an open sheet, and words the repair, in English and Korean',
-      nist?.summary === '2 solids · 1 can be imported · 1 open (1 single face) · 47 faces on one surface with a neighbour'
+      nist?.summary === '2 solids · 1 can be imported · 1 open (1 surface model) · 47 faces on one surface with a neighbour'
       && JSON.stringify(nist.rows.map(r => [r.key, r.status, r.word, r.notes])) === JSON.stringify([
         ['6535@0', 'open', '✕ Open shell', ['sheet:info']], ['6534@0', 'ok', '✓ Ready', ['mergeable:info']]])
       && nist.parts.length === 1 && nist.parts[0].includes('The difference is the area of the open sheet #6535 (1612.9 mm²), which the file counts and the bodies leave out.')
       && nist.warnings.length === 0
-      && nistKo?.summary === '솔리드 2개 · 가져올 수 있음 1개 · 열림 1개(면 하나짜리 1개) · 이웃과 같은 곡면 위의 면 47개'
+      && nistKo?.summary === '솔리드 2개 · 가져올 수 있음 1개 · 열림 1개(곡면 모델 1개) · 이웃과 같은 곡면 위의 면 47개'
       && nistKo.rows[0].word === '✕ 열린 셸' && nistKo.parts[0].includes('차이는 열린 면 #6535의 넓이(1612.9 mm²)로, 파일은 이를 세고 바디에서는 빠집니다.')
-      && repaired?.summary === '1 solid · 1 can be imported · 1 repaired on import' && repaired.rows[0].status === 'repair'
-      && JSON.stringify(repaired.rows[0].notes) === JSON.stringify(['needs_repair:repair']) && repaired.kernelText === false
+      && repaired?.summary === '1 solid · 1 can be imported · 1 needs repair (measure uncertain)' && repaired.rows[0].status === 'uncertain'
+      && JSON.stringify(repaired.rows[0].notes) === JSON.stringify(['needs_repair:repair', 'measure_unreliable:check']) && repaired.kernelText === false && repaired.readerText === 1
       && grooved?.rows[0].surfaces === '평면 4, 원기둥 3' && JSON.stringify(grooved.rows[0].notes) === JSON.stringify(['bands_split:info', 'seams_added:info']),
       {nist, nistKo, repaired, grooved});
   }
@@ -1746,6 +1759,147 @@ try {
       && /^The CAD worker did not answer in time while preparing the faces for meshing \(it may take 30 s plus 3 s per MiB of file text\), so meshing was stopped\./.test(result.mesh_en?.status ?? '')
       && /Export a simpler version of the part from its CAD program \(fewer faces\)\. The model is unchanged\.$/.test(result.mesh_en.status) && result.mesh_en.again
       && /메시를 위해 면을 준비하는 동안 제때 답하지 않아\(30 s에 파일 텍스트 MiB당 3 s까지\)/.test(result.mesh_ko?.status ?? ''),
+      result);
+  }
+
+  // ---- SG: IGES import ----
+  {
+    // the IGES files of the worker track's cards (Python), written to the output folder
+    let made = null;
+    try {
+      made = JSON.parse(execFileSync(process.env.PYTHON ?? 'python3', ['-c', [
+        'import json, sys', 'from cad_iges_cards import assembly, box, sewn_box',
+        'print(json.dumps({"box": box()[0], "inch": box(size=(2.0, 1.0, 0.5), units="in")[0], "sewn": sewn_box()[0],',
+        '  "compressed": box(first_letter="C")[0], "scale": box(scale=2.0)[0], "mirror": box(rotation=((1, 0, 0), (0, 1, 0), (0, 0, -1)))[0],',
+        '  "zeros": box(zeros=True)[0], "assembly": assembly()[0], "shift": box(vertex_shift=(0, (0.01, 0.0, 0.0)))[0]}))'].join('\n')],
+        {cwd: new URL('../../tests/simcase/', import.meta.url).pathname, encoding: 'utf8'}));
+    } catch (e) { made = null; }
+    const files = {};
+    if (made) for (const [key, text] of Object.entries(made)) { files[key] = join(out, `sg-${key}.igs`); await writeFile(files[key], text); }
+    const result = {cards: !!made};
+    const listOf = async (tab, key) => {
+      const initial = await tab.evaluate(() => document.getElementById('file-status').textContent);
+      await tab.setInputFiles('#step-file', files[key]);
+      const got = await Promise.race([tab.waitForSelector('#cad-step-dialog[open]', {timeout: 60000}).then(() => 'dialog'),
+        tab.waitForFunction(s0 => document.getElementById('file-status').textContent !== s0, initial, {timeout: 60000}).then(() => 'status')]).catch(() => 'none');
+      if (got !== 'dialog') return {status: await tab.evaluate(() => document.getElementById('file-status').textContent)};
+      return tab.evaluate(() => { const d = document.getElementById('cad-step-dialog');
+        return {title: d.querySelector('#cad-step-title').textContent, facts: d.querySelector('#cad-step-facts').textContent,
+          units: d.querySelector('.cad-step-units')?.textContent ?? null, size: d.querySelector('#cad-step-solids tr[data-solid]')?.cells[6].textContent ?? null,
+          notes: [...d.querySelectorAll('.cad-step-notes li')].map(li => li.dataset.kind),
+          placements: [...d.querySelectorAll('#cad-step-solids tr[data-solid]')].map(tr => tr.cells[2].textContent),
+          summary: d.querySelector('#cad-step-summary')?.textContent ?? null,
+          uncertain: [...d.querySelectorAll('#cad-step-solids .cad-step-uncertain')].map(c => c.textContent), status: [...d.querySelectorAll('#cad-step-solids .cad-step-status')].map(c => c.textContent), warnings: [...d.querySelectorAll('#cad-step-warnings li')].map(li => li.textContent)}; });
+    };
+    for (const lang of made ? ['en', 'ko'] : []) {
+      const tab = await browser.newPage({viewport: {width: 1440, height: 900}});
+      tab.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
+      tab.on('pageerror', e => errors.push(String(e)));
+      await tab.goto(base + `/workspace?fresh=1&lang=${lang}`); await tab.waitForTimeout(800);
+      const r = result[lang] = {};
+      r.inch = await listOf(tab, 'inch'); await tab.click('#cad-step-cancel').catch(() => {});
+      r.sewn = await listOf(tab, 'sewn'); await tab.click('#cad-step-cancel').catch(() => {});
+      if (lang === 'en') {
+        r.zeros = await listOf(tab, 'zeros'); await tab.click('#cad-step-cancel').catch(() => {});
+        r.assembly = await listOf(tab, 'assembly'); await tab.click('#cad-step-cancel').catch(() => {});
+      }
+      r.shift = await listOf(tab, 'shift'); await tab.click('#cad-step-cancel').catch(() => {});
+      for (const key of ['compressed', 'scale', 'mirror']) r[key] = (await listOf(tab, key)).status ?? null;
+      r.box = await listOf(tab, 'box');
+      await tab.click('#cad-step-import').catch(() => {});
+      await tab.waitForSelector('#cad-mesh-generate', {timeout: 60000}).catch(() => {}); await tab.waitForTimeout(2000);
+      r.imported = await tab.evaluate(() => document.getElementById('file-status').textContent);
+      if (lang === 'en') {
+        await tab.click('#cad-mesh-generate').catch(() => {});
+        await tab.waitForFunction(() => document.getElementById('cad-mesh-stats') || (document.querySelector('#cad-mesh-form p[role=status]')?.textContent ?? ''), null, {timeout: 120000}).catch(() => {});
+        r.mesh = await tab.evaluate(() => document.getElementById('cad-mesh-stats')?.textContent ?? document.querySelector('#cad-mesh-form p[role=status]')?.textContent ?? '');
+      }
+      await tab.screenshot({path: join(out, `sg-${lang}.png`)});
+      await tab.close();
+    }
+    const en = result.en ?? {}, ko = result.ko ?? {};
+    check('SG IGES files list, import and mesh as STEP files do, with the unit read and the IGES refusals in words, in English and Korean',
+      result.cards && en.box?.title === 'Import IGES' && /^sg-box\.igs · IGES · /.test(en.box.facts) && en.box.units === 'length unit read: mm, shown in mm'
+      && en.inch?.units === 'length unit read: in, shown in mm' && en.inch.size === '50.8 × 25.4 × 12.7'
+      // the unit is `unit`'s; the kernel's own units line is shown as the reader's text (the contract has no such warning)
+      && JSON.stringify(en.inch.warnings) === '[]' && JSON.stringify(ko.inch?.warnings) === '[]'
+      && JSON.stringify(en.sewn?.notes) === JSON.stringify(['translation_names'])
+      && en.compressed === 'This file cannot be added: the file is IGES in the Compressed ASCII form, which this version does not read. Save it from its CAD program as IGES in the Fixed ASCII form (the usual one), or as STEP.'
+      && en.scale === "The import cannot be made: the IGES file's model space scale is 2, so its lengths are not in the unit it states. Export it again with a model space scale of 1. The last valid model is kept."
+      && /^The import cannot be made: the transformation of the solid mirrors it \(determinant -1; column lengths 1, 1, 1\)/.test(en.mirror ?? '')
+      && en.imported === 'Imported 1 solid from sg-box.igs into the new model sg-box: body3. Each solid is one body; the file is kept in the model.'
+      && /^Nodes \d+ · Tetrahedra \d+ · Volume 1,000 mm³/.test(en.mesh ?? '')
+      && ko.box?.title === 'IGES 가져오기' && ko.inch?.units === '읽은 길이 단위: in, mm로 보임'
+      && ko.compressed === '이 파일을 더할 수 없습니다: 이 파일은 압축 ASCII 형식의 IGES로, 이 버전은 읽지 못합니다. 원래 CAD 프로그램에서 고정 ASCII 형식(보통 형식)의 IGES나 STEP으로 저장하세요.'
+      && /^sg-box\.igs에서 솔리드 1개를 가져와 새 모델 sg-box을\(를\) 만들었습니다: body3\./.test(ko.imported ?? ''),
+      result.cards ? result : {cards: false, why: 'tests/simcase/cad_iges_cards.py (the worker track\'s IGES cards) is not in this tree'});
+    // cad_document_v16.md sections 3 and 4.6: a sequence number led by zeros is IGES too, and an assembly's
+    // solids are placed along the file's own products (the translation's root is not shown)
+    check('SG an IGES file numbered S0000001 lists as IGES, and an IGES assembly shows its solids under the file\'s products',
+      result.cards && en.zeros?.title === 'Import IGES'
+      && JSON.stringify(en.assembly?.placements) === JSON.stringify(['not in a product', 'Fixture › Plate [0.0]', 'Fixture › Peg [0.1]', 'Fixture › Peg [0.2]']),
+      {zeros: en.zeros ?? null, assembly: en.assembly ?? null});
+    // cad_document_v16.md section 4.5: a solid the kernel's check fails (a vertex 0.01 mm off its edges) is
+    // listed with measure_reliable false; its volume and area show as uncertain, in English and Korean
+    check('SG a solid whose measure the kernel does not vouch for shows its volume and area as uncertain, in English and Korean',
+      result.cards && JSON.stringify(en.shift?.uncertain) === JSON.stringify(['uncertain (needs repair)', 'uncertain'])
+      && JSON.stringify(en.shift.notes) === JSON.stringify(['needs_repair', 'measure_unreliable'])
+      && en.shift.summary === '1 solid · 1 can be imported · 1 needs repair (measure uncertain)' && JSON.stringify(en.shift.status) === JSON.stringify(['⚠ Needs repair (measure uncertain)'])
+      && JSON.stringify(ko.shift?.uncertain) === JSON.stringify(['불확실(수리 필요)', '불확실'])
+      && ko.shift.summary === '솔리드 1개 · 가져올 수 있음 1개 · 수리 필요(측정 불확실) 1개' && JSON.stringify(ko.shift.status) === JSON.stringify(['⚠ 수리 필요(측정 불확실)']),
+      {en: en.shift ?? null, ko: ko.shift ?? null});
+  }
+
+  // ---- SO: version 16 sections 4.4 and 4.5, open entries, issues and presentation in the solid list ----
+  {
+    // box_mm.step with its top face lifted 0.05 mm (the worker track's open-shell test), written to the output folder
+    let lifted = null;
+    try {
+      lifted = execFileSync(process.env.PYTHON ?? 'python3', ['-c', ['import sys', 'from test_studio_cad_open_shells import lifted_top',
+        'sys.stdout.write(lifted_top(open("data/cad_step/box_mm.step").read(), 0.05))'].join('\n')],
+        {cwd: new URL('../../tests/simcase/', import.meta.url).pathname, encoding: 'utf8'});
+    } catch (e) { lifted = null; }
+    const files = {nist01: new URL('../../tests/simcase/data/cad_step/nist/nist_ctc_01_asme1_rd.stp', import.meta.url).pathname};
+    if (lifted) { files.lifted = join(out, 'so-lifted.step'); await writeFile(files.lifted, lifted); }
+    const result = {made: !!lifted};
+    for (const lang of lifted ? ['en', 'ko'] : []) {
+      const tab = await browser.newPage({viewport: {width: 1440, height: 900}});
+      tab.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
+      tab.on('pageerror', e => errors.push(String(e)));
+      await tab.goto(base + `/workspace?fresh=1&lang=${lang}`); await tab.waitForTimeout(800);
+      const r = result[lang] = {};
+      for (const key of ['lifted', 'nist01']) {
+        await tab.setInputFiles('#step-file', files[key]);
+        await tab.waitForSelector('#cad-step-dialog[open]', {timeout: 120000}).catch(() => {});
+        r[key] = await tab.evaluate(() => { const d = document.getElementById('cad-step-dialog'); if (!d) return null;
+          const tr = d.querySelector('#cad-step-solids tr[data-solid]');
+          return {summary: d.querySelector('#cad-step-summary')?.textContent ?? null, open: tr?.querySelector('.cad-step-open')?.textContent ?? null,
+            pickable: !tr?.querySelector('input')?.disabled, status: tr?.querySelector('.cad-step-status')?.textContent ?? null,
+            shown: tr?.querySelector('.cad-step-presentation')?.textContent.trim() ?? null,
+            swatch: tr?.querySelector('.cad-step-swatch') ? getComputedStyle(tr.querySelector('.cad-step-swatch')).backgroundColor : null,
+            notes: [...(tr?.querySelectorAll('.cad-step-notes li') ?? [])].map(li => `${li.dataset.kind}:${li.dataset.severity}`),
+            reader: [...(tr?.querySelectorAll('details.cad-step-reader') ?? [])].map(x => x.querySelector('summary').textContent),
+            readerHidden: !/wind around their surface/.test(d.innerText)}; });
+        if (key === 'nist01') {
+          await tab.click('#cad-step-solids details.cad-step-reader summary').catch(() => {});
+          r.opened = await tab.evaluate(() => /12 seam edges added to faces that wind around their surface/.test(document.getElementById('cad-step-dialog')?.innerText ?? ''));
+        }
+        await tab.locator('#cad-step-dialog').screenshot({path: join(out, `so-${key}-${lang}.png`)}).catch(() => {});
+        await tab.click('#cad-step-cancel').catch(() => {});
+      }
+      await tab.close();
+    }
+    const en = result.en ?? {}, ko = result.ko ?? {};
+    check('SO an open solid says what is missing and the estimated sewing gap; a repaired solid shows its colour, layer and reader text, in English and Korean',
+      result.made && en.lifted?.summary === '1 solid · 0 can be imported · 1 open (1 open solid)' && en.lifted.pickable === false
+      && en.lifted.open === 'Open solid: the file gives a solid whose shell does not close: 8 free edges in 2 loops (60 mm, 60 mm), the largest gap 0.05 mm. Sewing at a gap of about 0.05 mm looks likely to close it (an estimate). If it does not close, the import is refused. It cannot be imported as it is.'
+      && ko.lifted?.summary === '솔리드 1개 · 가져올 수 있음 0개 · 열림 1개(열린 솔리드 1개)'
+      && ko.lifted.open === '열린 솔리드: 파일이 준 솔리드의 셸이 닫히지 않습니다(자유 모서리 8개, 고리 2개 60 mm·60 mm, 가장 큰 틈 0.05 mm). 꿰매기 틈 약 0.05 mm로 닫힐 것으로 보입니다(추정). 닫히지 않으면 가져오기가 거부됩니다. 이대로는 가져올 수 없습니다.'
+      && en.nist01?.summary === '1 solid · 1 can be imported · 1 repaired on import' && en.nist01.status === '⟳ Repaired on import'
+      && en.nist01.shown === 'Colour #98aaaf · layer 1' && en.nist01.swatch === 'rgb(152, 170, 175)'
+      && JSON.stringify(en.nist01.notes) === JSON.stringify(['seams_added:info']) && JSON.stringify(en.nist01.reader) === JSON.stringify(['Reader text'])
+      && en.nist01.readerHidden === true && en.opened === true
+      && ko.nist01?.status === '⟳ 가져올 때 복구' && ko.nist01.shown === '색 #98aaaf · 레이어 1' && JSON.stringify(ko.nist01.reader) === JSON.stringify(['읽기 원문(영어)']),
       result);
   }
 

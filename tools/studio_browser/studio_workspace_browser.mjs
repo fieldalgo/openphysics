@@ -1599,9 +1599,9 @@ async function checkSession(page, base, server, startServer) {
     const apple = await page.eval("/Mac|iPhone|iPad/.test(navigator.platform||navigator.userAgent||'')");
     stage('F1 File menu', {...fileMenu, apple});
     const shown = apple ? ['⌘O', '⌘S', '⇧⌘S'] : ['Ctrl+O', 'Ctrl+S', 'Shift+Ctrl+S'];
-    assert.deepEqual(fileMenu, {open: true, expanded: 'true', role: 'menu', label: 'File', items: [['Open…', 'Control+O Meta+O', shown[0]], ['Save', 'Control+S Meta+S', shown[1]], ['Save As…', 'Control+Shift+S Meta+Shift+S', shown[2]], ['Import STEP…', null, null], ['Export', null, null], ['Browser copy', null, null]]});
+    assert.deepEqual(fileMenu, {open: true, expanded: 'true', role: 'menu', label: 'File', items: [['Open…', 'Control+O Meta+O', shown[0]], ['Save', 'Control+S Meta+S', shown[1]], ['Save As…', 'Control+Shift+S Meta+Shift+S', shown[2]], ['Import CAD file…', null, null], ['Export', null, null], ['Browser copy', null, null]]});
     assert.equal(await axNamed('menu', 'File'), 1);
-    for (const name of ['Open…', 'Save', 'Save As…', 'Import STEP…', 'Export', 'Browser copy']) assert.equal(await axNamed('menuitem', name), 1, 'menuitem ' + name);
+    for (const name of ['Open…', 'Save', 'Save As…', 'Import CAD file…', 'Export', 'Browser copy']) assert.equal(await axNamed('menuitem', name), 1, 'menuitem ' + name);
     const focusId = () => page.eval("document.activeElement.id");
     const walk = [];
     walk.push(await focusId()); await press('ArrowDown'); walk.push(await focusId()); await press('End'); walk.push(await focusId()); await press('Home'); walk.push(await focusId());

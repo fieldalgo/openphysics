@@ -56,6 +56,10 @@ const labels = new Map(Object.entries({
   Library: '라이브러리', Model: '모델', Connections: '연결', Results: '결과', Compare: '비교',
   File: '파일', Edit: '편집', 'Open…': '열기…', 'Open file…': '파일 열기…', Save: '저장',
   'Save As…': '다른 이름으로 저장…', Export: '내보내기', 'Model file…': '모델 파일…',
+  // stage 8b: one command for STEP and IGES files
+  'Import CAD file…': 'CAD 파일 가져오기…',
+  'Adds the solids of a STEP or IGES file (.step, .stp, .igs, .iges) to the open CAD model as bodies, or opens them as a new CAD model.':
+    'STEP 또는 IGES 파일(.step, .stp, .igs, .iges)의 솔리드를 열린 CAD 모델에 바디로 더하거나, 새 CAD 모델로 엽니다.',
   'Session file…': '세션 파일…', 'Reset design': '설계 초기화', 'Save draft': '초안 저장',
   Project: '프로젝트', Undo: '실행 취소', Redo: '다시 실행', Geometry: '형상', Materials: '재료',
   Mesh: '메시', Study: '해석', 'Model setup': '모델 설정', Installed: '설치 목록', Physics: '물리',
@@ -796,9 +800,35 @@ const replaceCandidates = p => {
     : ['The file was not replaced; the new file has no solid of the same name', '파일을 바꾸지 않았습니다. 새 파일에는 이름이 같은 솔리드가 없습니다'];
 };
 // CAD_IMPORT reasons (cad_document_v7.md sections 3 and 4); params.message stays in the details view
+// cad_document_v16.md sections 3, 4.2 and 4.6: a file that is neither STEP nor Fixed ASCII IGES, an IGES
+// model space scale, and a placement that is not a rigid motion
+const IGES_FORMS = {compressed: ['Compressed ASCII', '압축 ASCII'], binary: ['Binary', '바이너리']};
+const placementWords = p => {
+  const scale = Array.isArray(p.scale) ? p.scale : [], mirrors = Number(p.determinant) < 0;
+  const scales = scale.some(x => Math.abs(Number(x) - 1) > 1e-9);
+  const what = mirrors && scales ? ['mirrors and scales', '대칭하고 축척합니다'] : mirrors ? ['mirrors', '대칭합니다'] : ['scales', '축척합니다'];
+  const at = Array.isArray(p.occurrence) && p.occurrence.length ? [`the placement [${p.occurrence.join('.')}]`, `배치 [${p.occurrence.join('.')}]이(가)`]
+    : ['the transformation of the solid', '솔리드의 변환이'];
+  const detail = [Number.isFinite(Number(p.determinant)) ? `determinant ${fmt(p.determinant)}` : null, scale.length ? `column lengths ${scale.map(fmt).join(', ')}` : null].filter(Boolean).join('; ');
+  const detailKo = [Number.isFinite(Number(p.determinant)) ? `행렬식 ${fmt(p.determinant)}` : null, scale.length ? `열 길이 ${scale.map(fmt).join(', ')}` : null].filter(Boolean).join('; ');
+  return [`${at[0]} ${what[0]} it${detail ? ` (${detail})` : ''}, and a body is placed by rotations and translations only. Remove the mirror or the scale in its CAD program and export it again`,
+    `${at[1]} 솔리드를 ${what[1]}${detailKo ? `(${detailKo})` : ''}. 바디는 회전과 이동으로만 배치합니다. 원래 CAD 프로그램에서 대칭이나 축척을 없애고 다시 내보내세요`];
+};
 const IMPORT_REASONS = {
-  encoding: () => ['it is not a text file in UTF-8 with only CR, LF and TAB as control characters, as STEP files are. Studio does not convert files',
-    'STEP 파일처럼 제어 문자가 CR, LF, TAB뿐인 UTF-8 텍스트가 아닙니다. Studio는 파일을 변환하지 않습니다'],
+  format: p => p.format === 'iges'
+    ? [`the file is IGES in the ${IGES_FORMS[p.form]?.[0] ?? String(p.form ?? 'unknown')} form, which this version does not read. Save it from its CAD program as IGES in the Fixed ASCII form (the usual one), or as STEP`,
+      `이 파일은 ${IGES_FORMS[p.form]?.[1] ?? String(p.form ?? '알 수 없는')} 형식의 IGES로, 이 버전은 읽지 못합니다. 원래 CAD 프로그램에서 고정 ASCII 형식(보통 형식)의 IGES나 STEP으로 저장하세요`]
+    : [`the file is neither STEP (its first line is not ISO-10303-21;) nor IGES (its first line has no S in column 73 and 1 in column 80)${p.found ? `; its first line begins "${String(p.found)}"` : ''}`,
+      `이 파일은 STEP(첫 줄이 ISO-10303-21;)도 IGES(첫 줄 73열에 S, 80열에 1)도 아닙니다${p.found ? `. 첫 줄의 시작: "${String(p.found)}"` : ''}`],
+  units: p => [`the IGES file's model space scale is ${Number.isFinite(Number(p.scale)) ? fmt(p.scale) : 'not 1'}, so its lengths are not in the unit it states. Export it again with a model space scale of 1`,
+    `IGES 파일의 모델 공간 축척${Number.isFinite(Number(p.scale)) ? `(${fmt(p.scale)})` : ''}이 1이 아니어서, 길이가 파일이 밝힌 단위로 되어 있지 않습니다. 모델 공간 축척 1로 다시 내보내세요`],
+  placement: p => placementWords(p),
+  // cad_document_v16.md sections 4.2 and 9: version 13's limits on an assembly made from a file
+  assembly_size: p => [`the file places ${p.instances ?? '?'} instances of ${p.part_definitions ?? '?'} parts, and an assembly holds at most ${p.instance_limit ?? 64} instances and ${p.part_definition_limit ?? 32} part definitions. Import the solids you need into one part instead`,
+    `파일이 부품 ${p.part_definitions ?? '?'}개의 인스턴스 ${p.instances ?? '?'}개를 배치하는데, 조립체는 인스턴스 ${p.instance_limit ?? 64}개, 부품 정의 ${p.part_definition_limit ?? 32}개까지입니다. 필요한 솔리드만 골라 한 부품으로 가져오세요`],
+  // the text rules of cad_document_v16.md section 3 hold for STEP and IGES alike
+  encoding: () => ['it is not a text file in UTF-8 with only CR, LF and TAB as control characters, as STEP and IGES files are. Studio does not convert files',
+    'STEP·IGES 파일처럼 제어 문자가 CR, LF, TAB뿐인 UTF-8 텍스트가 아닙니다. Studio는 파일을 변환하지 않습니다'],
   size: p => [`the files of a model hold at most ${mib(p.limit ?? 10485760)} together, and this one would make ${mib(p.bytes ?? 0)}`,
     `모델의 파일은 모두 합쳐 ${mib(p.limit ?? 10485760)}까지인데, 이 파일을 더하면 ${mib(p.bytes ?? 0)}가 됩니다`],
   hash: p => [`the text of ${p.field === 'bytes' ? 'a file does not have its recorded length' : 'a file does not match its recorded SHA-256'}, so it was edited outside Studio. Open the original file again`,
@@ -815,8 +845,15 @@ const IMPORT_REASONS = {
     : [`the file has no solid ${p.item ?? ''} at that placement`.replace(/ {2,}/g, ' '), `파일의 그 배치에 솔리드 ${p.item ?? ''}이(가) 없습니다`.replace(/ {2,}/g, ' ')],
   renumbered: p => [`another solid is at number ${p.item} in the new file, not the one ${p.import} reads: it numbers its solids differently. ${replaceCandidates(p)[0]}`,
     `새 파일의 ${p.item}번은 ${p.import}이(가) 읽는 솔리드가 아닌 다른 솔리드입니다. 파일이 솔리드 번호를 다르게 매깁니다. ${replaceCandidates(p)[1]}`],
-  open: p => [`the solid is not closed${Number.isInteger(p.faces) && Number.isInteger(p.file_faces) ? ` (${p.faces} of its ${p.file_faces} faces were read)` : ''}. A surface model or a shell with gaps cannot become a body`,
-    `솔리드가 닫혀 있지 않습니다${Number.isInteger(p.faces) && Number.isInteger(p.file_faces) ? `(면 ${p.file_faces}개 중 ${p.faces}개를 읽음)` : ''}. 곡면 모델이나 틈이 있는 셸은 바디가 될 수 없습니다`],
+  open: p => {
+    // version 16 section 4.4: the refusal's params carry the listing's open_kind and measures
+    if (p.open_kind === 'surface_model' || p.open_kind === 'open_solid') {
+      const [en, ko] = openShellWords(p);
+      return [`the solid is not closed. ${en}`.replace(/\.$/, ''), `솔리드가 닫혀 있지 않습니다. ${ko}`.replace(/\.$/, '')];
+    }
+    return [`the solid is not closed${Number.isInteger(p.faces) && Number.isInteger(p.file_faces) ? ` (${p.faces} of its ${p.file_faces} faces were read)` : ''}. A surface model or a shell with gaps cannot become a body`,
+      `솔리드가 닫혀 있지 않습니다${Number.isInteger(p.faces) && Number.isInteger(p.file_faces) ? `(면 ${p.file_faces}개 중 ${p.faces}개를 읽음)` : ''}. 곡면 모델이나 틈이 있는 셸은 바디가 될 수 없습니다`];
+  },
   // the import's repair closes gaps up to 0.001 mm (version 7 section 4); the user's way out is the source file
   invalid: p => [`the solid fails the validity check${p.checks?.length ? ' (' + list(p.checks) + ')' : ''}, and the import's repair (gaps up to 0.001 mm) does not make it valid. Export it again from its CAD program, for example with a tighter tolerance or as a single solid`,
     `솔리드가 유효성 검사${p.checks?.length ? '(' + list(p.checks) + ')' : ''}를 통과하지 못하고, 가져오기 복구(0.001 mm까지의 틈)로도 유효해지지 않습니다. 원래 CAD 프로그램에서 더 엄격한 허용오차나 솔리드 하나로 다시 내보내 보세요`],
@@ -1011,12 +1048,13 @@ export function cadRefusal({code, params = {}, path = null} = {}, doc = null, {k
     case 'CAD_IMPORT': {
       const [en, ko] = IMPORT_REASONS[p.reason]?.(p, doc) ?? [`the reason is ${p.reason ?? 'unknown'}`, `이유: ${p.reason ?? '알 수 없음'}`];
       // a file that cannot be added changes nothing; an import that cannot be made keeps the last model
-      const adding = ['encoding', 'size'].includes(p.reason);
+      const adding = ['encoding', 'size', 'format'].includes(p.reason);
       // stage 7c section 1.4: a replacement refused because its imports would read other solids
       if (p.import && ['item', 'renumbered'].includes(p.reason))
         return pair(`This STEP file cannot replace the old one: ${en}.`, `이 STEP 파일로 이전 파일을 바꿀 수 없습니다: ${ko}.`, false);
-      return pair(`${adding ? 'This STEP file cannot be added' : `The import cannot be made${where[0]}`}: ${en}.`,
-        `${adding ? '이 STEP 파일을 더할 수 없습니다' : `가져오기를 할 수 없습니다${where[1]}`}: ${ko}.`, !adding);
+      // a file that cannot be added may be STEP, IGES or neither (cad_document_v16.md section 3)
+      return pair(`${adding ? 'This file cannot be added' : `The import cannot be made${where[0]}`}: ${en}.`,
+        `${adding ? '이 파일을 더할 수 없습니다' : `가져오기를 할 수 없습니다${where[1]}`}: ${ko}.`, !adding);
     }
     case 'CAD_EDGE': {
       const [en, ko] = EDGE_REASONS[p.reason]?.(p) ?? [String(p.reason ?? 'unknown reason'), String(p.reason ?? '알 수 없는 이유')];
@@ -1602,4 +1640,35 @@ export function cadText(element, text) {
   element.textContent = text.en;
   element.setAttribute('data-cad-ko', text.ko);
   return element;
+}
+
+// version 16 section 4.4: the repair feature (section 5.1) sews gaps of at most this many millimetres
+export const REPAIR_GAP_LIMIT_MM = 1;
+const mmText = x => String(Number(Number(x).toPrecision(3)));
+/**
+ * What an open solid or a face set of a listing is and what is missing, [en, ko], from its open_kind,
+ * free_edges, largest_gap_mm, loops and repairable_at_mm (contract version 16 section 4.4). The repair gap
+ * is the worker's estimate, not a sewing it tried, and is worded so (the user's decision of 2026-12-22).
+ */
+export function openShellWords(p) {
+  if (p.open_kind === 'surface_model')
+    return ['Surface model: the file gives these faces as a set of surfaces, not as a solid, so there is no shell to close and no volume. Export the part from its CAD program as a solid.',
+      '곡면 모델: 파일이 이 면들을 솔리드가 아닌 곡면 묶음으로 줍니다. 닫을 셸도 부피도 없습니다. 원래 CAD 프로그램에서 부품을 솔리드로 내보내세요.'];
+  const loops = Array.isArray(p.loops) ? p.loops.filter(l => Number.isFinite(l?.length_mm)) : [];
+  const edges = Number.isInteger(p.free_edges) ? p.free_edges : null;
+  const lens = loops.map(l => mmText(l.length_mm) + ' mm').join(', ');
+  const what = [edges === null ? '' : `${edges} free edge${edges === 1 ? '' : 's'}`, loops.length ? `${loops.length === 1 ? 'in 1 loop' : `in ${loops.length} loops`} (${lens})` : ''].filter(Boolean).join(' ');
+  const whatKo = [edges === null ? '' : `자유 모서리 ${edges}개`, loops.length ? `고리 ${loops.length}개 ${loops.map(l => mmText(l.length_mm) + ' mm').join('·')}` : ''].filter(Boolean).join(', ');
+  const gap = Number.isFinite(p.largest_gap_mm) ? mmText(p.largest_gap_mm) : null;
+  const head = [`Open solid: the file gives a solid whose shell does not close${what ? `: ${what}` : ''}${gap ? `, the largest gap ${gap} mm` : ''}.`,
+    `열린 솔리드: 파일이 준 솔리드의 셸이 닫히지 않습니다${whatKo || gap ? `(${[whatKo, gap ? `가장 큰 틈 ${gap} mm` : ''].filter(Boolean).join(', ')})` : ''}.`];
+  const r = p.repairable_at_mm;
+  if (Number.isFinite(r) && r > 0 && r <= REPAIR_GAP_LIMIT_MM)
+    return [`${head[0]} Sewing at a gap of about ${mmText(r)} mm looks likely to close it (an estimate). If it does not close, the import is refused.`,
+      `${head[1]} 꿰매기 틈 약 ${mmText(r)} mm로 닫힐 것으로 보입니다(추정). 닫히지 않으면 가져오기가 거부됩니다.`];
+  if (Number.isFinite(r) && r > 0)
+    return [`${head[0]} Sewing would need a gap of about ${mmText(r)} mm (an estimate), more than the ${REPAIR_GAP_LIMIT_MM} mm a repair sews. Fix the part in its CAD program.`,
+      `${head[1]} 꿰매려면 틈이 약 ${mmText(r)} mm 필요해(추정) 수리가 꿰매는 ${REPAIR_GAP_LIMIT_MM} mm를 넘습니다. 원래 CAD 프로그램에서 부품을 고치세요.`];
+  return [`${head[0]} Sewing cannot close it: its free edges do not pair up, as where a face is missing. Fix the part in its CAD program.`,
+    `${head[1]} 꿰매서는 닫을 수 없습니다. 면이 빠진 경우처럼 자유 모서리가 짝을 이루지 않습니다. 원래 CAD 프로그램에서 부품을 고치세요.`];
 }

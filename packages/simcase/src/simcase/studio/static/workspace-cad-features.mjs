@@ -499,6 +499,10 @@ const solidAt=(solids,item,occurrence)=>solids.find(s=>s.item===item&&sameList(s
 const kindOf=(a,b)=>sameList(a?.names,b?.names)&&a?.faces===b?.faces;
 /** Whether solid `s` meets `old`'s volume and centroid within the tolerances for other CAD systems. */
 function meets(s,old){
+ // cad_document_v16.md section 4.5: a measure the kernel's check does not vouch for confirms nothing
+ // (only the key decides: a listing from a worker older than the key, without it, matches as before, even with a
+ // needs-repair warning; every worker of this version sends it)
+ if(s?.measure_reliable===false||old?.measure_reliable===false)return false;
  const v=s?.measure?.volume,w=old?.measure?.volume,c=s?.measure?.centroid,d=old?.measure?.centroid;
  if(!Number.isFinite(v)||!Number.isFinite(w)||!Array.isArray(c)||!Array.isArray(d))return false;
  return Math.abs(v-w)<=OTHER_CAD.volume_rel*Math.abs(w)&&c.every((x,i)=>Math.abs(x-d[i])<=OTHER_CAD.box_mm);

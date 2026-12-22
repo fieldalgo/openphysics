@@ -411,9 +411,25 @@ def _run_step(request, raw, seconds):
         _slots.release()
 
 
+def is_iges(text):
+    """Whether ``text`` is an IGES file (cad_document_v16.md section 3, as the worker's ``iges::is_iges``
+    reads it): its first line has the Start section letter in column 73, ``S`` (Fixed ASCII), ``C``
+    (Compressed ASCII) or ``B`` (Binary), and the sequence number 1 right-aligned in columns 74 to 80,
+    led by blanks or zeros (``S      1`` and ``S0000001`` alike). The worker refuses the Compressed and
+    Binary forms itself (``CAD_IMPORT`` ``format``)."""
+    first = text.split("\n", 1)[0]
+    if first.endswith("\r"):
+        first = first[:-1]
+    b = first.encode("utf-8")
+    return (len(b) >= 80 and b[72:73] in (b"S", b"C", b"B") and set(b[73:79]) <= set(b" 0")
+            and b[79:80] == b"1")
+
+
 def step_list(name, text):
-    """The solids of a STEP file (section 4, ``--step-list``), with ``sha256`` and ``bytes`` of
-    ``text``; or a refusal. ``name`` is for display only and does not reach the worker."""
+    """The solids of a STEP file (section 4, ``--step-list``), or of an IGES file (stage 8b,
+    ``--iges-list``, chosen by its first line: :func:`is_iges`), with ``sha256`` and ``bytes`` of
+    ``text``; or a refusal. ``name`` is for display only and does not reach the worker: the format
+    is decided from the text, not from the file name (cad_document_v16.md section 3)."""
     del name
     try:
         text.encode("utf-8")
@@ -429,11 +445,14 @@ def step_list(name, text):
                     refused=f"A STEP file is at most {FILE_BYTES} bytes.")
     raw = reader.dumps(dict(protocol=STEP_PROTOCOL, text=text), separators=(",", ":"),
                        ensure_ascii=False).encode()
-    result = _run_step("--step-list", raw, 20 + 3 * size / (1024 * 1024))
+    iges = is_iges(text)
+    result = _run_step("--iges-list" if iges else "--step-list", raw, 20 + 3 * size / (1024 * 1024))
     if not result["ok"]:
         return result
     try:
         listed = {key: result[key] for key in ("schema", "system", "warnings", "solids")}
+        if iges:
+            listed["format"] = result["format"]
         if not isinstance(listed["solids"], list) or not isinstance(listed["warnings"], list):
             raise TypeError("solids and warnings are lists")
     except (KeyError, TypeError):
