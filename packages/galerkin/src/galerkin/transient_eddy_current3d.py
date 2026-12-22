@@ -31,7 +31,7 @@ BDF2's first difference does not span the jump at t = 0+). dA/dt in E, the curre
 is the scheme's own difference quotient. The work of the sources, ``source_work``, is the running sum over steps and
 ports of 1/2 (I_{k-1} + I_k) (psi_k - psi_{k-1}), psi the scheme's own integral of the port voltage (its step
 coefficients applied to psi): V_k dt on a backward-Euler step, the flux-linkage increment plus the resistive part for
-a coil; second order under BDF2, and exact for the jump of a linear inductance. Each distinct step coefficient is factorized once (sparse LU). Displacement current is absent;
+a coil; second order under BDF2, and exact for the jump of a linear inductance. Each distinct step coefficient is factorized once (sparse LU), and only the current one is held. Displacement current is absent;
 sigma and mu_r are real, linear and constant per tetrahedron. NumPy and SciPy only.
 """
 from __future__ import annotations
@@ -345,8 +345,12 @@ def solve_transient_eddy_current_3d(mesh: Mesh3D, *, time, electrical_conductivi
     lus = {}
 
     def factor(c):
+        """The step matrix and its LU for coefficient c. The schedule's coefficients come in runs (the backward-Euler
+        steps, then BDF2), so a new coefficient never needs an earlier one again: its factorization is released
+        before the next one is built, and at most one is held."""
         if c in lus:
             return lus[c]
+        lus.clear()
         S = (K + c * INJECT["mass"] * M).tocsr()
         Scc = S[cot][:, cot]
         blocks = [[Scc, sp.csr_matrix(Md[cot][:, cc]), sp.csr_matrix(-bw[cot][:, kv])],
@@ -469,6 +473,8 @@ def solve_transient_eddy_current_3d(mesh: Mesh3D, *, time, electrical_conductivi
     schedule = _steps(t, dt, scheme, start)
     for k, (c, (w1, w2)) in enumerate(schedule, start=1):
         tk = t[k]
+        if material is None and c not in lus:
+            S = lu = None                 # drop this loop's reference to the previous factorization first
         S, lu = factor(c) if material is None else ((K + c * INJECT["mass"] * M).tocsr(), None)
         hist = w1 * a[k - 1] + (w2 * a[k - 2] if k >= 2 and w2 else 0.0)
         x = np.zeros(E)

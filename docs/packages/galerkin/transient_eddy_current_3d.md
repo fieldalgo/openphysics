@@ -49,7 +49,8 @@ For the modified vector potential `A` (`E = -dA/dt - sum_k V_k grad phi0_k`):
   `(3 A^{n+1} - 4 A^n + A^{n-1}) / (2 dt)` after `backward_euler_steps` backward-Euler steps (the default is one;
   use two for a current step, see [A current step](#a-current-step)). `dA/dt` in `E`, the currents,
   the loss and the coil voltages is the scheme's own difference quotient. Each distinct step coefficient is factorized
-  once (sparse LU), which gives two factorizations at most.
+  once (sparse LU), which gives two factorizations at most; the backward-Euler one is released before
+  BDF2's is built, so one is held at a time.
 
 Displacement current is neglected. `sigma` and `mu_r` are real, linear and constant per tetrahedron.
 
