@@ -26,6 +26,7 @@ export const STRINGS=Object.freeze({
   balance_line:'sum of the outward flow rates {sum} {unit}; {ratio} of the largest inflow ({inflow} {unit})',
   balance_none:'sum {sum} {unit}; no inflow',
   balance_energy:'source {source} {unit} + heat in by conduction {conductive} {unit} − enthalpy out {enthalpy} {unit} = {sum} {unit}; {ratio} of the largest term',
+  balance_source:'sum of the outward flow rates {sum} {unit} − source {source} {unit} = {net} {unit}; {ratio} of the largest inflow ({inflow} {unit})',
   warnings:'Warnings',warning_at:'at {path}',history:'Convergence',values:'Values',stale:'Run {n} does not match the model',
   current:'Run {n} matches the model',refused:'Refused',estimate:'Estimate before the run: about {triangles} triangles, about {seconds} s',
   flat_field:'{field} is zero to round-off (|values| ≤ {size} {unit}, below 1e-12 of the flow\'s scale): drawn in one colour.',
@@ -47,6 +48,7 @@ export const STRINGS=Object.freeze({
   balance_line:'바깥 방향 유량의 합 {sum} {unit}; 가장 큰 유입({inflow} {unit})의 {ratio}',
   balance_none:'합 {sum} {unit}; 유입 없음',
   balance_energy:'발열 {source} {unit} + 전도로 들어온 열 {conductive} {unit} − 나간 엔탈피 {enthalpy} {unit} = {sum} {unit}; 가장 큰 항의 {ratio}',
+  balance_source:'바깥 방향 유량의 합 {sum} {unit} − 유체 원천 {source} {unit} = {net} {unit}; 가장 큰 유입({inflow} {unit})의 {ratio}',
   warnings:'경고',warning_at:'위치 {path}',history:'수렴',values:'값',stale:'실행 {n}은 모델과 맞지 않습니다',
   current:'실행 {n}은 모델과 맞습니다',refused:'거부됨',estimate:'실행 전 추정: 삼각형 약 {triangles}개, 약 {seconds}초',
   flat_field:'{field}는 반올림 오차 수준에서 0입니다(|값| ≤ {size} {unit}, 유동 척도의 1e-12 미만): 한 색으로 그립니다.',
@@ -321,13 +323,16 @@ export function boundaryTable(record){
  return {head:['Boundary',...b.columns.map(c=>`${c.title} (${c.unit.replace('^2','²').replace('^3','³')})`)],
   rows:b.rows.map(r=>[r.name,...b.columns.map(c=>shown(r[c.key]))]),depth:b.depth,note:b.note??''};
 }
-/** The balance line: the record's balance of flow (the sum of the outward flow rates, as the flow adapter gives it)
- * or of energy (balance.what 'energy': source + conductive in − enthalpy out, with its relative size). */
+/** The balance line: the record's balance of flow (the sum of the outward flow rates, as the flow adapter gives it;
+ * less a fluid source when the record gives one) or of energy (balance.what 'energy': source + conductive in −
+ * enthalpy out, with its relative size). */
 export function balanceText(record){
  const b=record.balance;if(!b)return '';
  const unit=b.unit.replace('^2','²').replace('^3','³');
  if(b.what==='energy')return words('balance_energy',{source:shown(b.source),conductive:shown(b.conductive_in),
   enthalpy:shown(b.enthalpy_outflow),sum:shown(b.sum),unit,ratio:shown(b.ratio,3)});
+ if(b.source!==undefined&&b.source!==null&&b.ratio!==null&&b.ratio!==undefined)return words('balance_source',{sum:shown(b.sum),
+  source:shown(b.source),net:shown(b.net),unit,ratio:shown(b.ratio,3),inflow:shown(b.largest_inflow)});
  return b.ratio===null||b.ratio===undefined?words('balance_none',{sum:shown(b.sum),unit})
   :words('balance_line',{sum:shown(b.sum),unit,ratio:shown(b.ratio,3),inflow:shown(b.largest_inflow)});
 }
