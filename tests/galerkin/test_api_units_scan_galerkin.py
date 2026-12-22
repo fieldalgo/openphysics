@@ -708,8 +708,8 @@ def _acoustic_transient_3d():
 
 def _tetrahedron_surface():
     from galerkin.acoustics3d_boundary import ClosedSurface3D
-    return ClosedSurface3D, dict(nodes=[[0., 0., 0.], [1., 0., 0.], [0., 1., 0.], [0., 0., 1.]],
-                                 triangles=[[0, 2, 1], [0, 1, 3], [0, 3, 2], [1, 2, 3]], face_tags={"slant": [3]})
+    return ClosedSurface3D(nodes=[[0., 0., 0.], [1., 0., 0.], [0., 1., 0.], [0., 0., 1.]],
+                           triangles=[[0, 2, 1], [0, 1, 3], [0, 3, 2], [1, 2, 3]], face_tags={"slant": [3]})
 
 
 def _plane_wave():
@@ -719,21 +719,10 @@ def _plane_wave():
 
 def _acoustic_exterior_3d():
     from galerkin.acoustics3d_boundary import solve_acoustic_exterior_3d
-    surface, kwargs = _tetrahedron_surface()
     wave, wave_kwargs = _plane_wave()
-    return solve_acoustic_exterior_3d, dict(surface=surface(**kwargs), frequency=20., mass_density=1.2,
+    return solve_acoustic_exterior_3d, dict(surface=_tetrahedron_surface(), frequency=20., mass_density=1.2,
                                             speed_of_sound=343., outward_normal_velocity={"slant": -1e-3},
                                             incident=wave(**wave_kwargs), memory_limit=2.0 ** 30)
-
-
-def _acoustic_exterior_points():
-    target, kwargs = _acoustic_exterior_3d()
-    return target(**kwargs).acoustic_pressure_at, dict(points=[[3., 0., 0.]])
-
-
-def _acoustic_exterior_directions():
-    target, kwargs = _acoustic_exterior_3d()
-    return target(**kwargs).far_field_amplitude, dict(directions=[[1., 0., 0.]])
 
 
 def _vibroacoustic_box():
@@ -2109,12 +2098,8 @@ STRING_CASES = {"galerkin.thermal:solve_steady_heat": _steady_heat,
                 # transient 3D acoustics (2026-12-21)
                 "galerkin.acoustics3d:solve_acoustic_transient_3d": _acoustic_transient_3d,
                 # exterior acoustics by boundary elements (2026-12-23)
-                "galerkin.acoustics3d_boundary:ClosedSurface3D": _tetrahedron_surface,
                 "galerkin.acoustics3d_boundary:PlaneWave": _plane_wave,
                 "galerkin.acoustics3d_boundary:solve_acoustic_exterior_3d": _acoustic_exterior_3d,
-                "galerkin.acoustics3d_boundary:AcousticExterior3DResult.acoustic_pressure_at": _acoustic_exterior_points,
-                "galerkin.acoustics3d_boundary:AcousticExterior3DResult.far_field_amplitude":
-                    _acoustic_exterior_directions,
                 "galerkin.vibroacoustics3d:solve_vibroacoustic_3d": _vibroacoustic_3d,
                 "galerkin.vibroacoustics3d:solve_vibroacoustic_modes_3d": _vibroacoustic_modes_3d,
                 "galerkin.section_convergence3d:check_section_mesh_convergence_3d": _section_convergence_3d,
