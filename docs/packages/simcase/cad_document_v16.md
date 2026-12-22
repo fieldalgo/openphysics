@@ -736,6 +736,8 @@ with its implementation; the worker does not implement it yet.
   version 15 bit for bit apart from the embedded document's `version`. A run that uses them embeds its
   document; the record versions are unchanged (the coordinator's decision, Q8).
 - **Older Studio builds** read at most version 15 and refuse version 16 with `CAD_VERSION_NEWER`.
+- **Freezing.** A document version freezes when the first release whose Studio writes it is published; a key
+  or command that lands on main after that belongs to the next version.
 - **Mesh key.** The features of sections 5 and 6 are part of the geometry, so they enter the mesh key as
   every feature does; `name` and `appearance` do not.
 

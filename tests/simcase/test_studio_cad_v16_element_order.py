@@ -111,3 +111,17 @@ def test_both_readers_accept_each_run_case(tools, case):
     assert worker["ok"], worker
     assert "error" not in mine, mine
     assert ordered(worker["document"]) == ordered(mine) == ordered(doc)
+
+
+def test_readers_take_element_order_from_one_version():
+    """Studio's reader and the worker's take ``element_order`` from the same version, each from one constant
+    (section 11): moving the key to a later version changes these two lines and the fixture's versions."""
+    import re
+
+    schema = (STATIC / "workspace-cad-schema.mjs").read_text(encoding="utf-8")
+    worker = (Path(__file__).parents[2] / "tools" / "studio_cad" / "document.rs").read_text(encoding="utf-8")
+    js = re.findall(r"export const CAD_ELEMENT_ORDER_SINCE=(\d+);", schema)
+    rs = re.findall(r"const ELEMENT_ORDER_SINCE: u64 = (\d+);", worker)
+    assert js == rs == ["16"]
+    assert "grammar>=CAD_ELEMENT_ORDER_SINCE&&CAD_ELEMENT_ORDER_KINDS" in schema
+    assert "grammar >= ELEMENT_ORDER_SINCE && ELEMENT_ORDER_KINDS" in worker
