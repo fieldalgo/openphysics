@@ -125,6 +125,7 @@ class StepSolver:
 
     def solve(self, rhs, x0=None, previous=None):
         """(x, iterations, corrections, floor) of A_c x = rhs on the free edges; SolveFailed if not accepted.
+        floor is None, or (when the solve stopped at the floor) the final residual over the full load's norm.
 
         previous (amendment 2): the previous step's solution; then the increment d = x - previous is solved,
         A_c d = rhs - A_c previous, with the absolute floor 2^-52 || |A_c| |previous| + |rhs| ||_2 on its residual;
@@ -134,7 +135,8 @@ class StepSolver:
             rhs = rhs - self.A @ np.ldexp(previous, self.matrix_exponent)
         largest = float(np.max(np.abs(rhs))) if len(rhs) else 0.0
         if largest == 0.0:
-            return (np.zeros(self.n) if previous is None else previous.copy()), 0, 0, previous is not None
+            return (np.zeros(self.n) if previous is None else previous.copy()), 0, 0, (
+                None if previous is None else 0.0)
         if not np.all(np.isfinite(rhs)):
             raise SolveFailed("a load that is not finite", dict(self.counts))
         load_exponent = _spd_solve.exponent(largest)
@@ -150,7 +152,8 @@ class StepSolver:
             if projected is None:
                 raise SolveFailed("the increment's load projection did not converge", dict(self.counts))
             if float(np.linalg.norm(projected)) <= floor:
-                return previous.copy(), 0, 0, True
+                full = float(np.linalg.norm(np.ldexp(full_load, -load_exponent)))
+                return previous.copy(), 0, 0, float(np.linalg.norm(projected)) / full if full > 0 else 0.0
         target = max(_curl_iterate.kernel_measure(self.G, b), _curl_iterate.EDDY_PROJECTION_FLOOR)
         A = _Timed(self.A, self.counts)
         at_floor = floor > _curl_iterate.CG_RTOL * float(np.linalg.norm(b))
@@ -190,7 +193,12 @@ class StepSolver:
                 out = np.ldexp(base + x, load_exponent - self.matrix_exponent)
                 if not np.all(np.isfinite(out)):
                     break
-                return out, total, corrections, at_floor
+                residual_at_floor = None
+                if at_floor:
+                    full = float(np.linalg.norm(np.ldexp(full_load, -load_exponent)))
+                    final = float(np.linalg.norm(b - A @ x))
+                    residual_at_floor = final / full if full > 0 else 0.0
+                return out, total, corrections, residual_at_floor
         raise SolveFailed(f"no correction accepted after {total} iterations ({corrections} corrections)",
                           dict(self.counts))
 
@@ -212,7 +220,8 @@ class Stepper:
         self.info = {"path": "hx-pcg", "iterations": [], "corrections": [], "schur_iterations": [],
                      "setup_seconds": [], "levels": [], "solve_seconds": 0.0, "matvec_seconds": 0.0,
                      "precondition_seconds": 0.0, "projection_seconds": 0.0, "laplacian_iterations": 0,
-                     "warm_start": WARM_START, "increment": INCREMENT, "floor_steps": []}
+                     "warm_start": WARM_START, "increment": INCREMENT, "floor_steps": [],
+                     "floor_residuals": [], "floor_residual_max": None}
 
     def _coefficient(self, c):
         if c == self.c:
@@ -255,8 +264,10 @@ class Stepper:
         x0 = self.previous if WARM_START and not INCREMENT else None
         previous = self.previous if INCREMENT else None
         a0, it, corr, at_floor = self.solver.solve(f, x0, previous)
-        if at_floor:
+        if at_floor is not None:                  # stopped at the absolute floor: its residual over the full load
             self.info["floor_steps"].append(len(self.info["iterations"]) + 1)
+            self.info["floor_residuals"].append(at_floor)
+            self.info["floor_residual_max"] = max(self.info["floor_residuals"])
         self.previous = a0
         self.info["iterations"].append(it)
         self.info["corrections"].append(corr)
