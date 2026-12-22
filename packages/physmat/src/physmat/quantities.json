@@ -2095,6 +2095,18 @@
    "symbols": ["B"],
    "description": {"en": "Magnetic flux density B (a uniform field of a reference case as input; per element as output).", "ko": "자속 밀도 B(입력은 기준 사례의 균일 자기장, 출력은 요소별 값)."}
   },
+  "applied_magnetic_flux_density": {
+   "dimension": {"M": 1, "T": -2, "I": -1},
+   "unit": "T",
+   "menu": ["mT", "T"],
+   "kind": "ordinary",
+   "rank": ["vector"],
+   "complex": true,
+   "domain": null,
+   "band": null,
+   "places": ["api"],
+   "description": {"en": "Uniform magnetic flux density applied to a model from outside: the field in the same region if it were vacuum without currents.", "ko": "모델에 밖에서 가한 균일 자속 밀도. 같은 영역이 전류 없는 진공일 때의 자기장."}
+  },
   "magnetic_coenergy": {
    "dimension": {"M": 1, "L": 2, "T": -2},
    "unit": "J",

@@ -3250,6 +3250,7 @@
   "applied_force_per_depth": "applied_force_per_depth",
   "applied_heat_rate": "applied_heat_rate",
   "applied_heat_rate_per_depth": "applied_heat_rate_per_depth",
+  "applied_magnetic_flux_density": "applied_magnetic_flux_density",
   "applied_moment": "applied_moment",
   "applied_traction_force": "applied_traction_force",
   "applied_traction_force_per_depth": "applied_traction_force_per_depth",
