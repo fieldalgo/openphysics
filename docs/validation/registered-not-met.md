@@ -1505,6 +1505,10 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "The criterion did not say how to measure the order, and the two usual ways fall on either side of the bound."
   - **Next action:** not documented
   - **Impact:** Verification collection: published problems to run yourself: not established: "T2-b: order in the mesh size at least 1.7 on the last two levels"
+- **Item** ([A skewed lid-driven cavity](../packages/galerkin/verification_collection.md#a-skewed-lid-driven-cavity)): Criterion, fixed before the run: F1-c: every change falls with the mesh size; Measured at n = 128: no: ψ at 30°, Re = 100 changes by 1.1·10⁻⁵, then 4.0·10⁻⁵; y at 30°, Re = 1000 by 1.0·10⁻⁴, then 2.1·10⁻⁴; the other ten fall; Verdict: **registered, not met**
+  - **Cause:** "the reading jumps from mesh to mesh"
+  - **Next action:** not documented
+  - **Impact:** Verification collection: published problems to run yourself: not established: "F1-c: every change falls with the mesh size"
 
 ### [vibroacoustics3d.md](../packages/galerkin/vibroacoustics3d.md)
 

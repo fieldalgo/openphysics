@@ -39,6 +39,7 @@ python examples/galerkin/verification_radiating_bar.py
 | Heat | [NAFEMS axisymmetric transient: a cylinder heated at its surface](#nafems-axisymmetric-transient-a-cylinder-heated-at-its-surface) (this page) | [`verification_cylinder_heating.py`](../../../examples/galerkin/verification_cylinder_heating.py) |
 | Heat | [NAFEMS axisymmetric steady: an annulus with a heated band](#nafems-axisymmetric-steady-an-annulus-with-a-heated-band) (this page) | [`verification_heated_annulus.py`](../../../examples/galerkin/verification_heated_annulus.py) |
 | Heat | [NAFEMS T4: conduction with convection](public_benchmarks.md) | — |
+| Flow | [A skewed lid-driven cavity](#a-skewed-lid-driven-cavity) (this page) | [`verification_skewed_cavity.py`](../../../examples/galerkin/verification_skewed_cavity.py) |
 | Flow | [Schäfer–Turek 2D-1 and 3D-1Z: flow past a cylinder](public_benchmarks.md) | — |
 | Flow | [Lid-driven cavity at Re = 1000](public_benchmarks.md) | — |
 | Electromagnetics | [Resonances of the thick L-shape](#resonances-of-the-thick-l-shape) (this page) | [`verification_l_cavity_maxwell.py`](../../../examples/galerkin/verification_l_cavity_maxwell.py) |
@@ -292,6 +293,35 @@ Conduction".**
 | T4-b: the change falls with the mesh size | 0.094, then 0.024 K | met |
 
 The test runs the full case.
+
+## Flow
+
+### A skewed lid-driven cavity
+
+The cavity is a rhombus with unit sides, leaning at 30° or 45°. Its top wall moves along itself with speed 1, and Re = 1/ν.
+**Compared with the smallest stream function and its place computed by Erturk and Dursun (2007) on 513 × 513 points**
+([arXiv:physics/0505121](https://arxiv.org/abs/physics/0505121), Table 2; read from the paper itself).
+
+| Angle | Re | ψ published | n = 32 | n = 64 | n = 128 | Difference | Place published | Place, n = 128 |
+|---|---|---|---|---|---|---|---|---|
+| 30° | 100 | −0.053139 | −0.053082 | −0.053094 | −0.053134 | −0.01 % | (1.1680, 0.3789) | (1.1683, 0.3789) |
+| 30° | 1000 | −0.038544 | −0.038460 | −0.038512 | −0.038547 | +0.01 % | (1.4562, 0.4111) | (1.4568, 0.4110) |
+| 45° | 100 | −0.070232 | −0.070334 | −0.070206 | −0.070232 | +0.00 % | (1.1119, 0.5455) | (1.1113, 0.5454) |
+| 45° | 1000 | −0.053423 | −0.053438 | −0.053470 | −0.053476 | +0.10 % | (1.3148, 0.5745) | (1.3142, 0.5744) |
+
+| Criterion, fixed before the run | Measured at n = 128 | Verdict |
+|---|---|---|
+| F1-a: ψ within 1 % at Re = 100 and 1.5 % at Re = 1000 | 0.01 % and 0.10 % at most | met |
+| F1-b: the place within 0.01 in x and y | 0.0006 at most | met |
+| F1-c: every change falls with the mesh size | no: ψ at 30°, Re = 100 changes by 1.1·10⁻⁵, then 4.0·10⁻⁵; y at 30°, Re = 1000 by 1.0·10⁻⁴, then 2.1·10⁻⁴; the other ten fall | **registered, not met** |
+
+*Post hoc*, for ψ at 30° and Re = 100: the way the script reads the minimum is uneven. It fits a parabola to the few vertices around the lowest one, and
+the reading jumps from mesh to mesh (−0.053094 at n = 64, −0.053137 at n = 72). A smooth fit over a disc of fixed radius 0.12 gives
+−0.052867, −0.053057 and −0.053117 at n = 16, 32 and 64, whose changes fall. We did not repeat it at n = 128, nor look into y at Re = 1000. The
+verdict stays with the reading of the script.
+
+`solve_navier_stokes` returns the velocity; the script finds ψ from the flow through every element edge. A solve at n = 128 needs several
+gigabytes of memory. The test runs 45°, Re = 100 at n = 16 and 32 and allows 3 %.
 
 ## Electromagnetics
 
