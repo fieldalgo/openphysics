@@ -19,10 +19,13 @@ from pathlib import Path
 
 import numpy as np
 
+import simcase
+
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent.parent
 EXAMPLES = ROOT / "examples" / "simcase"
 RUNNER = HERE / "studio_physics2d_runner.mjs"
+STATIC = Path(simcase.__file__).resolve().parent / "studio" / "static"
 
 # (k): planar Couette, the kind's F2 case
 MU, U, H, L = 1e-3, 1e-3, 2e-3, 8e-3
@@ -69,7 +72,7 @@ def case(name) -> dict:
 
 def page(request: dict):
     """One request to the page modules (studio_physics2d_runner.mjs)."""
-    out = subprocess.run(["node", str(RUNNER)], input=json.dumps(request), capture_output=True, text=True,
+    out = subprocess.run(["node", str(RUNNER), STATIC.as_uri() + "/"], input=json.dumps(request), capture_output=True, text=True,
                          check=False, timeout=600)
     if out.returncode:
         raise RuntimeError(out.stderr)

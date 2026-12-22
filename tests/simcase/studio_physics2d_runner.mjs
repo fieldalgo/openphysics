@@ -14,9 +14,10 @@
 //   units                                           -> the flow adapter's unit spellings (K1)
 //   paths       {doc, paths}                        -> the tree row each refusal path names (F5)
 //   session     {doc, runs}                         -> {text} or {error}; read {text} -> {document, runs} (K5)
+// The argument is the URL of the Studio's static folder (the installed package's; the tests run without a checkout).
 import {readFileSync} from 'node:fs';
 
-const root=new URL('../../packages/simcase/src/simcase/studio/static/',import.meta.url).href;
+const [root]=process.argv.slice(2);
 const P=await import(root+'workspace-physics2d.mjs');
 const F=await import(root+'workspace-physics2d-flow.mjs');
 P.registerAdapter(F.FLOW_ADAPTER);
