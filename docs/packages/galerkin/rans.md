@@ -174,6 +174,60 @@ Tests: `tests/galerkin/test_rans_spalart_allmaras.py`, `tests/galerkin/test_rans
 fields) and the slow `tests/galerkin/test_rans_flat_plate.py` (V3, N1, T1–T5, N2; 20 min on one thread). The slow
 plate tests have run on Linux only; the macOS and Windows platform runs cover the fast tests.
 
+#### Causes of the second stage's missed checks (study after the results)
+
+A study registered after these results, before its own experiments, tested the causes written above for V4, V5
+and T1, T2 and T4. `studies/rans_unmet_causes_ms1.py` and `studies/rans_unmet_causes_plate.py` rerun it. A cause is
+written only where an experiment's predicted signature appeared and the competing one did not. The verdicts and
+thresholds above are unchanged. Linux, one OpenBLAS thread, SkylakeX kernel only (each run once).
+
+The study's measurements reproduced the second stage first:
+- MS1 n = 8 from ν̃ = 0: 158 steps, drag 6.572e-6.
+- MS1 n = 16 from ν̃ = 0: residual 0.463 after 400 steps.
+- The plate, M1 → M2 → M3: c_f(0.97) 2.677e-3, 2.720e-3 and 2.795e-3 in 26, 10 and 15 steps (M3 720 s, 2.9 GB).
+- The post hoc T1 and T2 values above, digit for digit.
+
+**V4, V5 (MS1): the iteration from ν̃ = 0 is slow, not trapped.**
+
+- **Continued for longer.** n = 16 from ν̃ = 0 with up to 3000 steps reaches a residual of 6.1e-12 after
+  2113 steps.
+- **The state it reaches is the physical solution:** u error 3.40e-5 and drag 6.0587e-6, the same as the
+  solution started from the exact fields.
+- **The 400-step state is transient.** The residual stays between 0.1 and 0.6 for about 1800 steps, then falls.
+  The last 200 steps show no limit cycle.
+- **What this changes above.** The study found no second discrete solution, so the claim of more than one solution is
+  not supported. Neither registered signature (a second solution far from the exact one, or a stall above 1e-3)
+  appears, so the cause is not decided beyond too few steps.
+- **Mesh sequencing.** Starting each mesh from the previous mesh's solution (n = 8 → 16 → 32), n = 16 converges
+  in 7 steps (u error 3.40e-5, drag −3.2 %) and n = 32 in 8 steps (u error 7.48e-6, drag +0.09 %).
+- **Next action.** Mesh sequencing, with V4 and V5 judged again under a new registration. These values are
+  reported only and judge nothing.
+
+**T4 (c_f grid convergence): not decided.**
+
+- **Along the plate.** Refining M3 only in x (twice the x lines, 13 steps, 26 minutes, 5.7 GB) lowers c_f(0.97)
+  by 2.37 % (and by 1.13, 1.31 and 0.98 % at x = 0.5, 1.5 and 1.9). The full refinement from M2 to M3 raised it by
+  2.66 %.
+- **Across the plate.** Refining only in y did not converge within the study's cap of 3 hours: after 51 steps,
+  the residual stayed near 6e-4. Its share is unknown.
+
+**T2 (momentum integral): the slope noise accounts for part of it, the c_f error does not.**
+
+- **The slope.** With θ to the layer edge, the registered central difference over ± 0.05 gives T2 = −6.44 % at
+  x = 0.97 and −8.98 % at 1.5 on M3. A least-squares slope over x ± 0.2 (9 stations) gives −2.56 % and +0.26 %:
+  9.2 points at x = 1.5, above the study's 5-point rule, and 3.9 points at x = 0.97.
+- **The c_f error.** Against the c_f change of the x refinement, the T2 changes are 4 to 5 times larger with the
+  central difference and of the wrong sign at x = 1.5 with the fitted slope, so the c_f error does not explain
+  T2.
+- **Reading.** T2's registered value is dominated by the noise of the slope of θ at x = 1.5. At x = 0.97 the cause
+  is not decided.
+
+**T1: reported only.** With θ to the layer edge, T1 is +2.6, +5.4, +4.8 and +6.6 % on M3 and +1.5, +2.9, +3.5 and
++5.5 % on the x-refined mesh. The post hoc diagnosis above (θ over the whole height) is unchanged, and the study
+claims no other cause.
+
+The backward-facing step is still not run: its gate, T4, is unchanged.
+
 ### First stage (2026-12-20)
 
 
@@ -227,14 +281,49 @@ part, an inconsistent stabilization, is caught by V1a (orders u 1.50, v 1.60, ν
 
 The second stage re-ran these checks with its method; its results are in the section above.
 
+#### Causes of the first stage's missed checks (study after the results)
+
+A study registered after both stages, before its own experiments, separated the causes of the first stage's
+misses. `studies/rans_unmet_causes_stabilization.py` reruns it. The first-stage stabilization is rebuilt inside the
+current code by overriding the SUPG parameter and the gradient-jump coefficient in the study's process; the
+shipped code is unchanged. The verdicts above stand. Linux, one OpenBLAS thread: V1a gives the same digits with
+the Haswell and SkylakeX kernels; the plate runs used SkylakeX only.
+
+**V1a with the registered τ: the isotropic viscous length in τ.**
+- The override reproduces the first stage: u 2.585, v 2.590, ν̃ 3.114 and p 2.553 with the registered τ, and
+  2.962, 3.018, 3.368 and 2.652 with the amended τ.
+- The isotropic length h = √(2 area) with the reaction term restored still gives u 2.585 and v 2.590.
+- The amended lengths without the reaction term give u 2.962 and v 3.018.
+- The low u and v orders come from the isotropic viscous length alone; the missing reaction term changes no
+  order in the third digit.
+
+**N1 and T1–T5: the missing gradient-jump penalty, not the SUPG length scales.**
+- The override reproduces the first stage's M1, 77 steps and c_f(0.97) = 2.677e-3.
+- It also reproduces the reversed M2 flow: the smallest u below y = 1e-3 is −0.057, and c_f < 0 from x = 0.72,
+  over 4 wall points up to x = 1.63, where the first stage recorded 0.7–0.95.
+- Four M2 solves, after M1, combined the first-stage or the metric τ with the gradient-jump penalty off or on:
+
+  | τ | Penalty | Smallest u on the first P2 row | Wall points with c_f < 0 | Alternations on the row (0.5 ≤ x ≤ 1) |
+  |---|---|---|---|---|
+  | first stage | off | −0.0029 | 4 | 4 |
+  | first stage | on | +0.0134 | 0 | 0 |
+  | metric | off | −0.0033 | 9 | 4 |
+  | metric | on | +0.0134 | 0 | 0 |
+
+- With the penalty, the first-stage τ gives the physical M2 solution; without it, the metric τ reverses.
+- The M2 backflow was therefore caused by the missing penalty, and the first stage's proposed anisotropic SUPG is
+  not needed for it.
+- These checks were judged again by the second stage, above.
+
 ## Limits
 
 - **The turbulent results are not validated.** The flat plate converges on all three meshes, but c_f is not
   grid-converged within 2 % and the registered comparisons T1 and T2 fail; MS1 does not converge from ν̃ = 0
-  on its finer meshes; no separated flow has been run (see [Validation](#validation)).
-- The discrete SA problem can have more than one solution: the start matters. The solver starts ν̃ at the largest
-  prescribed value; a start from a nearby solution (`initial_velocity`, `initial_spalart_allmaras_working_variable`)
-  is more reliable.
+  within the default 400 steps on its finer meshes; no separated flow has been run (see [Validation](#validation)).
+- The start matters. On MS1, the iteration from ν̃ = 0 needs about 2100 steps on n = 16, against the default 400,
+  and then reaches the physical solution (see the study under the second stage). The solver starts ν̃ at the
+  largest prescribed value. A start from a nearby solution (`initial_velocity`,
+  `initial_spalart_allmaras_working_variable`), for example the previous mesh's solution, is more reliable.
 - Planar, steady, incompressible, fully turbulent (no trip, no transition), and SA-noft2 only. There is
   no wall function, no compressibility and no rotation or curvature correction, and no simcase document type.
 - Each Newton step factors the coupled system directly, so the cost grows quickly with the mesh.
