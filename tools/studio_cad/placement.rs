@@ -333,6 +333,9 @@ pub fn replay(doc: Document, request: Option<plc::Request>) -> Result<Value, Err
             entry["repairs"] = json!(repairs);
         }
         entry["voids"] = json!(crate::region::void_count(&p.solid.body));
+        if let Some(done) = replayed[p.part].part.defeatures.get(&replayed[p.part].part.bodies[p.body].0) {
+            entry["defeatures"] = json!(done);
+        }
         out.push(entry);
         tables.push(index);
     }
