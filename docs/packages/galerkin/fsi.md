@@ -1,22 +1,22 @@
-# Steady 2D fluid–structure interaction
+# 2D fluid–structure interaction
 
 **English** | [한국어](../../locales/ko/pages/packages/galerkin/fsi.md)
 
 [Documentation home](../../README.md)
 
-`galerkin.fsi` couples a steady incompressible flow with a large-deformation elastic solid in 2D, per metre of
-depth. The solid is a plane-strain St. Venant–Kirchhoff material. The coupling is steady: one conforming mesh with a
-fluid and a solid region, and no document type.
+`galerkin.fsi` couples an incompressible flow with a large-deformation elastic solid in 2D, per metre of depth. The
+solid is a plane-strain St. Venant–Kirchhoff material. The coupling is steady (`solve_fsi_steady_2d`) or transient
+(`solve_transient_fsi_2d`, see [Transient coupling](#transient-coupling)), on one conforming mesh with a fluid and a
+solid region. There is no document type.
 
 ```python
 from galerkin.fsi import solve_fsi_steady_2d, solve_st_venant_kirchhoff_2d, fluid_boundary_force, region_submesh
-from galerkin.fsi import solve_st_venant_kirchhoff_dynamic_2d, fluid_boundary_force_history
+from galerkin.fsi import solve_st_venant_kirchhoff_dynamic_2d, fluid_boundary_force_history, solve_transient_fsi_2d
 ```
 
 The module also holds the solid's dynamics (`solve_st_venant_kirchhoff_dynamic_2d`, see
 [Solid dynamics](#solid-dynamics)) and the force history of a transient flow (`fluid_boundary_force_history`, see
-[the moving-mesh flow](ale_navier_stokes.md)). They are the pieces that transient fluid–structure interaction will
-use; that coupling itself is a later stage.
+[the moving-mesh flow](ale_navier_stokes.md)). The transient coupling steps both of them.
 
 ## Equations
 
@@ -119,7 +119,8 @@ G1, M1, N1; about 13 min on one thread).
 ## Solid dynamics
 
 `solve_st_venant_kirchhoff_dynamic_2d(mesh, *, youngs_modulus, poisson_ratio, mass_density, time,
-prescribed_displacement, body_force_density=None, initial_displacement=None, initial_velocity=None)` adds inertia
+prescribed_displacement, body_force_density=None, initial_displacement=None, initial_velocity=None,
+spectral_radius=None)` adds inertia
 to the solid, ρ u'' − Div P = b, in the total Lagrangian form on P2 triangles.
 
 - **Time integration.** Newmark's average-acceleration rule (β = 1/4, γ = 1/2) on a uniform `time` grid. It is second
@@ -169,11 +170,192 @@ Fault injections on the final sources:
 - The density left out of one component of the mass: caught by E3 (21.5 Hz against 1.07 Hz), and the CSM3 run
   diverges.
 
+### Generalized-α
+
+`spectral_radius=None` (the default) is the Newmark step above. A number ρ∞ ∈ [0, 1] selects generalized-α
+(Chung and Hulbert 1993):
+- α_m = (2ρ∞ − 1)/(ρ∞ + 1), α_f = ρ∞/(ρ∞ + 1), γ = ½ − α_m + α_f and β = ¼(1 − α_m + α_f)².
+- Each step solves M a_(n+1−α_m) + f_int(u_(n+1−α_f)) = (1 − α_f) f^(n+1) + α_f fⁿ. The Newton tangent is
+  (1 − α_f) K + (1 − α_m)/(βΔt²) M, with the same stopping rule.
+- Prescribed degrees of freedom enter the inertia term with their acceleration at t_(n+1−α_f).
+- It is second order. A mode with ωΔt → ∞ is multiplied by about −ρ∞ per step, so the step-to-step oscillation
+  that a wrong start acceleration or a stiff mode leaves behind is damped.
+- ρ∞ = 1 damps nothing. It is not the same arithmetic as `None`: the internal forces are taken at the mid level.
+- The transient coupling takes the same argument. The fluid's force there is mixed between the two levels like any
+  external force.
+
+| Check | Registered | Measured | Verdict |
+|---|---|---|---|
+| D0, `spectral_radius=None` | the arrays without the argument, bit for bit | equal | met |
+| D1, E2 at Δt = 1/20, 1/40, 1/80 | order ≥ 1.8 at ρ∞ = 1, 0.8, 0.5, 0 | 2.006, 2.006, 2.002, 1.860 | met |
+| D2, the highest mode of a clamped bar (linear amplitude), started from rest with a wrong acceleration, ωΔt = 1000 | over 20 steps, consecutive ratios of the modal acceleration within ±0.03 of −ρ∞ at ρ∞ = 0.8 and 0.5 | from −2.24 to 1.00 (ρ∞ = 0.8) and from −1.25 to 1.00 (ρ∞ = 0.5) | **not met** |
+
+D2 misses because generalized-α places all three roots of a stiff mode near −ρ∞. At ωΔt = 1000 they are
+−0.808 ± 0.014i and −0.785 for ρ∞ = 0.8. The start's components along them nearly cancel, so the consecutive ratios
+of the scheme's own exact recurrence range from −2.24 to 1.00 over these 20 steps, the same as measured.
+- The solid's modal acceleration follows that exact recurrence to 1.4e-5 (ρ∞ = 0.8) and 2.4e-6 (ρ∞ = 0.5).
+- The spectral radius of the exact recurrence at this ωΔt is 0.808 and 0.508, within the band.
+- Newmark's ratio stays at −1.000 to −0.9997, with no damping.
+- At ωΔt = 20 the exact spectral radius is 0.89 (ρ∞ = 0.8) and 0.61 (ρ∞ = 0.5): far from ρ∞, through the finite
+  ωΔt alone. The solid follows the recurrence there to 4e-9.
+
+## Transient coupling
+
+`solve_transient_fsi_2d(mesh, *, mass_density, dynamic_viscosity, prescribed_velocity, youngs_modulus,
+poisson_ratio, solid_mass_density, prescribed_displacement, time, body_force_density=None, initial_velocity=None,
+initial_displacement=None, initial_solid_velocity=None, fluid_region="fluid", solid_region="solid",
+coupling="iqn-ils", relative_tolerance=1e-6, iteration_limit=100, reuse_steps=8, mesh_stiffness="area",
+restarts=2, spectral_radius=None)` advances the fluid and the solid together on a uniform `time` grid.
+
+**Fields.**
+- The fluid is the moving-mesh flow of [the ALE page](ale_navier_stokes.md): the non-conservative form,
+  backward Euler in the first step and BDF2 after, with matrices assembled on the new mesh.
+- The solid is the Newmark step of [Solid dynamics](#solid-dynamics).
+- Both keep their history between steps.
+
+**Coupling.** Each time step is a partitioned Dirichlet–Neumann iteration on the displacement d of the interface
+nodes:
+1. The fluid mesh follows d by the Laplace extension of the steady coupling (`mesh_stiffness`).
+2. The fluid's velocity on the interface is the mesh velocity there, the scheme's difference of the interface
+   positions. Interface nodes that do not move get exactly zero.
+3. The fluid's force on the interface is its step residual, including the scheme's inertia. It loads the solid.
+4. The solid's new interface displacement closes the loop.
+
+The prediction is d + Δt v in the first step and d + Δt(3vⁿ − vⁿ⁻¹)/2 after, from the solid's velocity.
+
+**`coupling`.**
+- `"iqn-ils"` (default) is interface quasi-Newton with an inverse least-squares Jacobian.
+  - Columns are kept from the last `reuse_steps` steps, at most as many as interface unknowns, newest first.
+  - A column whose R diagonal is below 1e-3 of the largest is dropped, oldest first.
+  - Relaxation 0.1 is used where there are no columns.
+- `"aitken"` is Aitken relaxation from 0.5 in every step.
+
+A step stops when the change of d is at most `relative_tolerance` of its size.
+
+**Restarts.** An attempt restarts the step from the prediction, with no columns and relaxation 0.1, when either:
+- the interface residual grows more than tenfold between two iterates;
+- a fluid or solid trial fails: a Newton failure, or a moved fluid mesh that inverts a triangle.
+
+At most `restarts` restarts are made per step. `coupling_restarts` gives the count of every step. When nothing
+restarts, the result is the same, bit for bit, as with `restarts=0`.
+
+**Errors.** `FsiConvergenceError` names the step, the time, the cause, the last change and the restarts when:
+- an attempt takes more than `iteration_limit` iterations;
+- a failure remains after the last restart;
+- a trial fails at the prediction itself.
+
+The fluid's or the solid's own error is chained to it; neither escapes on its own.
+
+**Refusals.** A fluid region whose boundary tags all carry a prescribed velocity is refused. With the deforming
+solid closing the rest, an incompressible fluid there has no solution when the interface moves. Leave one boundary
+without data (stress free).
+
+**Start.**
+- The fluid starts from `initial_velocity` on the mesh that the initial interface displacement gives.
+- The solid's initial acceleration is in equilibrium with its own loads only. There is no fluid force at the first
+  instant (see [Limits](#limits)).
+
+**Result.** `TransientFsi2DResult` holds:
+- `flow`: a transient flow result with the node coordinates and mesh velocity of every instant;
+- `solid`: a `StVenantKirchhoffDynamic2DResult`;
+- the node maps of both regions;
+- `coupling_iterations`, `coupling_histories` and `coupling_restarts` per step;
+- per instant, per metre of depth: `fluid_kinetic_energy` (J/m), `viscous_dissipation` (W/m),
+  `outflow_kinetic_flux` (W/m) and the interface powers on both sides, `interface_power_solid` and
+  `interface_power_fluid` (W/m).
+
+### Validation
+
+The cases are in `tests/galerkin/fsi_transient_cases.py`:
+- **E/T:** a plate (0.4 × 0.05, ρ_s = 10, E = 2e3, ν = 0.3) clamped in a unit cavity of fluid (ρ = 1, μ = 0.01),
+  open on its right side. It is released from a static tip deflection of 0.03, to 0.5 s.
+- **M:** an elastic block (ρ_s = 1, E = 1e3) at the end of a fluid column of length 10 (ρ = 1, μ = 0.047). It is
+  released from a uniform face pressure p and compared with the closed form of the oscillating channel flow: added
+  mass ρHL/(1 − tanh β/β), with β = (H/2)(iω/ν)^{1/2}. The added-mass ratio is about 100.
+- **S:** FSI1 on B1.
+
+The safeguard was added after the registered runs. Both rows are given.
+
+| Check | Registered | Registered method | With restarts |
+|---|---|---|---|
+| E, size | max over t of \|δ\|/E(0) ≤ 2e-2 at Δt = 0.01, with δ the total energy, dissipation and outflow flux minus E(0) | 2.44e-3 | the same, bit for bit (no restart) |
+| E, order | δ falls with order ≥ 1.5 over Δt = 0.01, 0.005, 0.0025 | **not met**: 2.44e-3, 2.30e-3, 2.55e-3 | **not met**, the same |
+| T | order ≥ 1.7 of the tip u_y at 0.5 s over Δt down to 0.00125 | **not decidable**: the Δt = 0.00125 run fails at t = 0.344 s (solid Newton) | **not decidable**: the same, after 2 restarts |
+| M | frequency within 2 % of Re ω at p = 1, Δt = 0.004 | **not met**: the coupling fails at t = 0.252 s | **not met**: fails at t = 0.172 s |
+| M′ | IQN-ILS converges at every step, and needs fewer iterations than Aitken | **not met**; Aitken fails at t = 0.012 s | **not met**; Aitken fails at t = 0.008 s |
+| S | FSI1 from rest with a ramped inflow, Δt = 0.5, to 30 s, equals the steady result to 1e-4 | **not met**: u_x(A) +2.0e-3, u_y(A) −2.9e-4, drag −1.6e-6, lift +1.8e-3 | — |
+| N | refusals naming the argument; reruns bit-identical | met | met |
+
+S misses because Newmark's average-acceleration rule has no numerical damping: started from rest, the bar keeps
+oscillating about the steady state (u_y(A) still changes by 5e-4 over the last step).
+
+The registered sensitivity runs of M: at Δt = 0.002 the coupling fails at t = 0.042 s; on the mesh refined once
+(2304 fluid triangles) the run completes, 5.7746 Hz against 5.8207 Hz (−0.79 %), 21.5 iterations per step.
+
+Checks added after the runs (post hoc):
+- **M at p = 0.7**, a smaller load (largest strain 0.89e-3): 5.8036 Hz against 5.8240 Hz, −0.35 %.
+- **M at p = 1 with `relative_tolerance=1e-9`:** 5.8036 Hz against 5.8230 Hz, −0.33 %, 27.5 iterations per step.
+- So the coupled frequency agrees with the closed form. The registered failures are of the coupling at its default
+  tolerance: an iterate loads the solid beyond what its Newton step converges from.
+- With restarts, M fails earlier (0.172 s) than without (0.252 s): a restart drops the reused columns, and neither
+  path survives the alternating start acceleration of [Limits](#limits).
+- **S from the steady state.** Started from the steady FSI1 state, with zero solid acceleration, 10 steps of 0.5 s
+  stay within 1.1e-9 of it.
+
+**The energy defect of E.** It does not fall with Δt. Split at Δt = 0.01, as fractions of E(0), about two thirds is
+at the interface and one third is the ALE form:
+- the two sides' interface work differ by 1.6e-3, and that difference does not fall with Δt either;
+- ½∫ρ|u|² div w, which the non-conservative ALE form does not conserve on a deforming mesh, accounts for 0.77e-3;
+- ½∫ρ|u|² div u (Taylor–Hood is divergence free only weakly) accounts for 0.06e-3.
+
+At smaller Δt the interface difference grows (6.0e-3 at Δt = 0.0025) beyond the whole defect, so the terms cancel
+there and the smaller defect is not a sign of accuracy. The solid's acceleration alternates from step to step in
+these runs (see [Limits](#limits)), and the fluid's interface velocity, a difference of the positions, does not
+follow it.
+
+FSI3 (Turek and Hron) was run on B1 from the developed flow at t = 12 s, Δt = 0.002, 1.5 s, to a developed
+oscillation:
+- every step converged, 4.4 iterations on average and 76 at most;
+- u_y(A) = 2.04e-3 ± 32.5e-3 at 5.44 Hz;
+- drag 448 ± 24, lift −9 ± 152.
+
+These are our own values on the coarsest mesh. The benchmark comparison is kept with the study records.
+
+Fault injections on the final sources. The registered detectors T, M and M′ do not hold, so each fault was judged
+by E's defect at Δt = 0.01 (bound 2e-2), S from the steady state and M at p = 0.7:
+
+| Fault | Effect | Caught |
+|---|---|---|
+| interface fluid velocity zero | the fluid feels no motion; M at p = 0.7 gives 70.6 Hz | yes (M) |
+| fluid history restarted every step | E defect 2.2e-2 | yes (E) |
+| solid acceleration re-initialised every step | E defect 0.63 | yes (E) |
+| interface force without its inertia term | E defect 1.2e-2; M −0.31 % | **no** |
+| IQN-ILS columns not reused | iterations 4.98 against 3.42 per step (E) | recorded |
+| interface mesh velocity by backward Euler | E defect 1.2e-2 | **no** (T, its detector, is not evaluated) |
+| force sign reversed | E fails at t = 0.04 s; S drifts by 11 | yes (E, S) |
+
+The added mass of M is carried by the pressure of the solved fluid column. The inertia term of the residual at the
+interface involves only the cells next to it, which is why leaving it out is not seen.
+
 ## Limits
 
-- The coupling is steady only. The solid has dynamics and the flow can run on a moving mesh
-  ([moving-mesh flow](ale_navier_stokes.md)), but the transient coupling, with the oscillating benchmarks FSI2 and
-  FSI3, is a later stage.
+- The transient coupling uses Newmark's average-acceleration rule, which has no numerical damping. A transient
+  started from rest does not settle to a steady state; use `solve_fsi_steady_2d` for that.
+- The solid's initial acceleration balances its own loads only: there is no fluid force at the first instant. Every
+  run that starts loaded or moving starts with a wrong acceleration, and Newmark's rule carries that error on as an
+  undamped step-to-step alternation. In M (added-mass ratio about 100) the face acceleration starts at 283 m/s²,
+  about 3000 times the 0.1 m/s² of the impulsively started fluid column (H p/(m_s/3 + ρHL)), and then flips sign every step. A start from a steady coupled state is
+  kicked off it. A consistent start (one coupled solve at the first instant) is a later stage.
+- The transient coupling's energy defect is about 2e-3 of the start energy on E and does not fall with Δt (see
+  [Transient coupling](#transient-coupling)).
+- Light, thin structures in a dense fluid (a large added-mass ratio) are the hard case. At a ratio of about 100 the
+  transient coupling fails at the default tolerance (M), and `restarts` does not cure it. A tighter
+  `relative_tolerance` (1e-9) or a smaller load converged in the cases tried; a smaller Δt did not (M at Δt = 0.002).
+  Start such a problem from rest, or with a small initial load, where possible.
+- Use `coupling="iqn-ils"` (the default). Aitken relaxation needs about twice as many iterations on E (6.8 against
+  3.4 per step) and the same result, and fails within three steps at an added-mass ratio of about 100 (M′). It is
+  kept for comparison and for weakly coupled problems.
+- FSI3 has been run only on B1, the coarsest mesh, for 1.5 s of developed oscillation; FSI2 has not been run.
 - Newmark's average-acceleration rule does not conserve energy exactly for St. Venant–Kirchhoff (E1 measures the
   drift). The dynamic solver has no line search and no step control.
 - CSM3 on B3 runs at Δt = 0.005, 0.01 and 0.02. With Newton started from the explicit guess u + Δt v + Δt² a/2,

@@ -26,7 +26,8 @@ export const STRINGS=Object.freeze({
   balance_line:'sum of the outward flow rates {sum} {unit}; {ratio} of the largest inflow ({inflow} {unit})',
   balance_none:'sum {sum} {unit}; no inflow',
   balance_energy:'source {source} {unit} + heat in by conduction {conductive} {unit} − enthalpy out {enthalpy} {unit} = {sum} {unit}; {ratio} of the largest term',
-  warnings:'Warnings',warning_at:'at {path}',history:'Convergence',values:'Values',stale:'Run {n} does not match the model',
+  balance_source:'sum of the outward flow rates {sum} {unit} − source {source} {unit} = {net} {unit}; {ratio} of the largest inflow ({inflow} {unit})',
+  warnings:'Warnings',warning_at:'at {path}',time:'Time',over_time:'Over time',time_label:'t = {t} {unit} (instant {k} of {n})',history:'Convergence',values:'Values',stale:'Run {n} does not match the model',
   current:'Run {n} matches the model',refused:'Refused',estimate:'Estimate before the run: about {triangles} triangles, about {seconds} s',
   flat_field:'{field} is zero to round-off (|values| ≤ {size} {unit}, below 1e-12 of the flow\'s scale): drawn in one colour.',
   zoom_in:'Zoom in',zoom_out:'Zoom out',zoom_reset:'Fit',view_help:'Arrow keys pan, + and − zoom, Enter places a streamline seed at the centre.',
@@ -47,7 +48,8 @@ export const STRINGS=Object.freeze({
   balance_line:'바깥 방향 유량의 합 {sum} {unit}; 가장 큰 유입({inflow} {unit})의 {ratio}',
   balance_none:'합 {sum} {unit}; 유입 없음',
   balance_energy:'발열 {source} {unit} + 전도로 들어온 열 {conductive} {unit} − 나간 엔탈피 {enthalpy} {unit} = {sum} {unit}; 가장 큰 항의 {ratio}',
-  warnings:'경고',warning_at:'위치 {path}',history:'수렴',values:'값',stale:'실행 {n}은 모델과 맞지 않습니다',
+  balance_source:'바깥 방향 유량의 합 {sum} {unit} − 유체 원천 {source} {unit} = {net} {unit}; 가장 큰 유입({inflow} {unit})의 {ratio}',
+  warnings:'경고',warning_at:'위치 {path}',time:'시간',over_time:'시간에 따라',time_label:'t = {t} {unit} ({n}개 중 {k}번째 순간)',history:'수렴',values:'값',stale:'실행 {n}은 모델과 맞지 않습니다',
   current:'실행 {n}은 모델과 맞습니다',refused:'거부됨',estimate:'실행 전 추정: 삼각형 약 {triangles}개, 약 {seconds}초',
   flat_field:'{field}는 반올림 오차 수준에서 0입니다(|값| ≤ {size} {unit}, 유동 척도의 1e-12 미만): 한 색으로 그립니다.',
   zoom_in:'확대',zoom_out:'축소',zoom_reset:'맞춤',view_help:'화살표 키로 이동, + 와 − 로 확대·축소, Enter로 가운데에 유선 시작점을 놓습니다.',
@@ -114,20 +116,28 @@ export function checkRecord(r,what='The record'){
  const t=u32(m.triangles);if(t.length!==3*m.triangle_count)fail(`${what}'s triangles do not match their count.`);
  for(const f of r.fields){const v=f32(f.values),want=f.where==='triangles'?m.triangle_count:n;
   if(v.length!==want)fail(`${what}'s field ${f.name} has ${v.length} values, not ${want}.`);}
- if(r.vector){const v=f32(r.vector.values),want=2*(n+(r.vector.interpolation==='p2'?m.edge_count:0));
+ if(r.vector){const p=r.vector.interpolation,v=f32(r.vector.values),want=2*(p==='p0'?m.triangle_count:n+(p==='p2'?m.edge_count:0));
   if(v.length!==want)fail(`${what}'s vector field has ${v.length} values, not ${want}.`);}
  if(r.warnings!==undefined&&r.warnings!==null){
   if(!Array.isArray(r.warnings))fail(`${what}'s warnings are a list.`);
   for(const w of r.warnings)if(!isObject(w)||WARNING_KEYS.some(k=>typeof w[k]!=='string'&&!(k==='path'&&w[k]===null)))
    fail(`${what}'s warnings each give a code, a path (or null) and a message.`);}
  if(r.balance&&r.balance.what!==undefined&&!['flow','energy'].includes(r.balance.what))fail(`${what}'s balance is of flow or energy, not ${JSON.stringify(r.balance.what)}.`);
+ if(r.time!==undefined&&r.time!==null){
+  const t=r.time.values,k=Array.isArray(t)?t.length:0;
+  if(!k||!t.every(Number.isFinite)||typeof r.time.unit!=='string')fail(`${what}'s time gives its instants (numbers) and their unit.`);
+  const s=r.steps??{},count=(list,name)=>{if(list!==undefined&&(!Array.isArray(list)||list.length!==k))fail(`${what}'s ${name} has ${Array.isArray(list)?list.length:'no'} instants, not ${k}.`);};
+  for(const [name,list] of Object.entries(s.fields??{})){count(list,`field ${name}`);if(!r.fields.some(f=>f.name===name))fail(`${what}'s steps name a field ${name} it does not have.`);}
+  count(s.vector,'vector');count(s.boundary_rows,'boundary rows');count(s.values,'values');
+  for(const f of r.fields)if(f.of_vector!==undefined&&!['magnitude','x','y'].includes(f.of_vector))fail(`${what}'s field ${f.name} is of the vector's magnitude, x or y.`);
+ }
  return r;
 }
 
 const MESHES=new WeakMap();
 /** The record's mesh, decoded once: coordinates, triangles, edges, boundary edges, a point locator. */
 export function meshOf(record){
- if(MESHES.has(record))return MESHES.get(record);
+ if(MESHES.has(record.mesh))return MESHES.get(record.mesh);
  const m=record.mesh,xy=f64(m.nodes),tri=u32(m.triangles),n=m.node_count,nt=m.triangle_count;
  const edges=m.edges?u32(m.edges):new Uint32Array(0),edgeIndex=new Map();
  for(let i=0;i<edges.length/2;i++){const a=edges[2*i],b=edges[2*i+1];edgeIndex.set(a<b?a*n+b:b*n+a,i);}
@@ -148,7 +158,7 @@ export function meshOf(record){
  }
  const segments=[];for(const pairs of Object.values(boundary))for(let i=0;i<pairs.length;i+=2)segments.push([pairs[i],pairs[i+1]]);
  const out={xy,tri,n,nt,edges,edgeIndex,boundary,segments,domain:{xmin,xmax,ymin,ymax},median,grid:{g,cw,ch,cells,cell}};
- MESHES.set(record,out);return out;
+ MESHES.set(record.mesh,out);return out;
 }
 /** Barycentric coordinates of p in triangle t. */
 export function barycentric(mesh,t,p){
@@ -176,7 +186,7 @@ export function fieldSpec(record,name){
 }
 const VALUES=new WeakMap();
 export function fieldValues(record,name){
- const f=fieldSpec(record,name);if(!VALUES.has(f))VALUES.set(f,f32(f.values));return VALUES.get(f);
+ const f=fieldSpec(record,name);if(f.array)return f.array;if(!VALUES.has(f))VALUES.set(f,f32(f.values));return VALUES.get(f);
 }
 /** The drawing model of a field: its values, range, unit and title. A field whose range is at most FLAT_OF_SCALE of
  * the scale the record gives it (exactly zero in theory: Couette's u_y and pressure) is flat: drawn in one colour,
@@ -202,19 +212,50 @@ export function requireVector(record){
 }
 const VECTORS=new WeakMap();
 const vectorValues=record=>{const v=requireVector(record);if(!VECTORS.has(v))VECTORS.set(v,f32(v.values));return VECTORS.get(v);};
-/** The vector field at p (P2: vertex and edge-midpoint values; else linear), or null outside. */
+/** The vector field at p (P2: vertex and edge-midpoint values; P0: its triangle's value, as a Darcy velocity is
+ * given; else linear), or null outside. */
 export function vectorAt(record,p,hit=null){
  const spec=requireVector(record),mesh=meshOf(record),h=hit??locate(mesh,p);if(!h)return null;
  const v=vectorValues(record),{tri,n,edgeIndex}=mesh,[l1,l2,l3]=h.lam,t=h.t;
  const a=tri[3*t],b=tri[3*t+1],c=tri[3*t+2];
  let ux,uy;
- if(spec.interpolation==='p2'){
+ if(spec.interpolation==='p0'){ux=v[2*t];uy=v[2*t+1];}
+ else if(spec.interpolation==='p2'){
   const mid=(i,j)=>n+edgeIndex.get(i<j?i*n+j:j*n+i);
   const dofs=[a,b,c,mid(a,b),mid(b,c),mid(c,a)],w=[l1*(2*l1-1),l2*(2*l2-1),l3*(2*l3-1),4*l1*l2,4*l2*l3,4*l3*l1];
   ux=0;uy=0;for(let k=0;k<6;k++){ux+=w[k]*v[2*dofs[k]];uy+=w[k]*v[2*dofs[k]+1];}
  }else{ux=l1*v[2*a]+l2*v[2*b]+l3*v[2*c];uy=l1*v[2*a+1]+l2*v[2*b+1]+l3*v[2*c+1];}
  return [ux,uy];
 }
+
+// -- time: a transient run's record gives `time` {values, unit} and `steps`, one entry per instant: steps.fields[name]
+// (base64 as the field's values), steps.vector, steps.boundary_rows and steps.values. Its top-level fields, vector,
+// boundary rows and values are the last instant's, so a reader without time shows the run's end. A field with
+// `of_vector` ('magnitude', 'x' or 'y') is computed from the vector at the instant and stores no steps.
+export const instantsOf=record=>Array.isArray(record?.time?.values)?record.time.values.length:0;
+const INSTANTS=new WeakMap();
+function ofVector(vector,which){
+ const v=f32(vector.values),m=v.length/2,out=new Float32Array(m);
+ for(let i=0;i<m;i++)out[i]=which==='x'?v[2*i]:which==='y'?v[2*i+1]:Math.hypot(v[2*i],v[2*i+1]);
+ return out;
+}
+/** The record as it was at instant k (0 the first time): its fields, vector, boundary rows and values then; a record
+ * without time is itself. Each instant is built once per record. */
+export function atInstant(record,k){
+ const n=instantsOf(record);if(!n)return record;
+ if(!Number.isInteger(k)||k<0||k>=n)fail(`An instant is a whole number from 0 to ${n-1}.`);
+ let cache=INSTANTS.get(record);if(!cache){cache=new Map();INSTANTS.set(record,cache);}
+ if(cache.has(k))return cache.get(k);
+ const s=record.steps??{};
+ const vector=record.vector&&s.vector?{...record.vector,values:s.vector[k]}:record.vector;
+ const fields=record.fields.map(f=>f.of_vector&&vector&&s.vector?{...f,values:undefined,array:ofVector(vector,f.of_vector)}:
+  s.fields?.[f.name]?{...f,values:s.fields[f.name][k]}:f);
+ const boundary=record.boundary&&s.boundary_rows?{...record.boundary,rows:s.boundary_rows[k]}:record.boundary;
+ const out={...record,fields,vector,boundary,values:s.values?s.values[k]:record.values,instant:k};
+ cache.set(k,out);return out;
+}
+/** The words of instant k: "t = … unit (instant k+1 of n)". */
+export const instantText=(record,k)=>words('time_label',{t:sig(record.time.values[k]),unit:record.time.unit,k:k+1,n:instantsOf(record)});
 
 // -- the view: world to screen and back, the aspect kept, zoom about a centre
 export function makeTransform(domain,width,height,{zoom=1,center=null,margin=12}={}){
@@ -319,22 +360,28 @@ export function boundaryTable(record){
  return {head:['Boundary',...b.columns.map(c=>`${c.title} (${c.unit.replace('^2','²').replace('^3','³')})`)],
   rows:b.rows.map(r=>[r.name,...b.columns.map(c=>shown(r[c.key]))]),depth:b.depth,note:b.note??''};
 }
-/** The balance line: the record's balance of flow (the sum of the outward flow rates, as the flow adapter gives it)
- * or of energy (balance.what 'energy': source + conductive in − enthalpy out, with its relative size). */
+/** The balance line: the record's balance of flow (the sum of the outward flow rates, as the flow adapter gives it;
+ * less a fluid source when the record gives one) or of energy (balance.what 'energy': source + conductive in −
+ * enthalpy out, with its relative size). */
 export function balanceText(record){
  const b=record.balance;if(!b)return '';
  const unit=b.unit.replace('^2','²').replace('^3','³');
  if(b.what==='energy')return words('balance_energy',{source:shown(b.source),conductive:shown(b.conductive_in),
   enthalpy:shown(b.enthalpy_outflow),sum:shown(b.sum),unit,ratio:shown(b.ratio,3)});
+ if(b.source!==undefined&&b.source!==null&&b.ratio!==null&&b.ratio!==undefined)return words('balance_source',{sum:shown(b.sum),
+  source:shown(b.source),net:shown(b.net),unit,ratio:shown(b.ratio,3),inflow:shown(b.largest_inflow)});
  return b.ratio===null||b.ratio===undefined?words('balance_none',{sum:shown(b.sum),unit})
   :words('balance_line',{sum:shown(b.sum),unit,ratio:shown(b.ratio,3),inflow:shown(b.largest_inflow)});
 }
 /** The record's warnings ({code, path, message}; an older record has none): [] when there are none. */
 export const warningsOf=record=>Array.isArray(record?.warnings)?record.warnings.map(w=>({code:w.code,path:w.path??null,message:w.message})):[];
 export const valueRows=record=>(record.values||[]).map(([label,value,unit])=>[label,unit?`${shown(value)} ${unit}`:shown(value)]);
-/** The convergence history: [[step, value]...], logarithmic when the adapter says so. */
+/** The history: [[step, value]...], logarithmic when the adapter says so; or, for a transient run, series against
+ * time ({x: {values, unit}, series: [{name, values}]}): each series as [[t, value]...]. */
 export function historyOf(record){
  const h=record.history;if(!h)return null;
+ if(Array.isArray(h.series))return {title:h.title,log:!!h.log,unit:h.unit??'',x:{unit:h.x.unit},
+  series:h.series.map(s=>({name:s.name,points:s.values.map((v,i)=>[h.x.values[i],v])}))};
  return {title:h.title,log:!!h.log,points:h.values.map((v,i)=>[i+1,v])};
 }
 

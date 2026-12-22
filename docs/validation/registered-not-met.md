@@ -211,6 +211,25 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Next action:** not documented
   - **Impact:** Cohesive-zone delamination of planar elastic bodies: not established: "C every registered run finishes"
 
+### [compressible_flow.md](../packages/galerkin/compressible_flow.md)
+
+- **Item** ([Validation](../packages/galerkin/compressible_flow.md#validation)): Id: K1; Case: Quirk's odd–even test: Mach-6 shock down a channel of 200 × 20 split squares, centreline nodes moved by ±1e-6 h; Gate: with the remedy, max \|v\| / shock speed ≤ 1e-3; Measured: **0.244 with the remedy (0.078 with pure HLLC): registered, not met**
+  - **Cause:** "On structured split-square triangles the moving Mach-6 shock drives a transverse velocity of its own near the walls"
+  - **Next action:** not documented
+  - **Impact:** 2D compressible flow: the Euler equations of an ideal gas: not established: "with the remedy, max \|v\| / shock speed ≤ 1e-3"
+- **Item** ([Validation](../packages/galerkin/compressible_flow.md#validation)): Id: X1; Case: Lax–Liu configuration 3 against stored Clawpack 5.15.0 values (HLLE, 1200 × 1200), our n = 50, 100, 200 split squares; Gate: L1 rel(ρ) difference at n = 200 ≤ 3.0e-2; decreasing over the ladder; Measured: **6.9e-2, 6.4e-2, 6.3e-2 (decreasing): registered, not met**
+  - **Cause:** "On split squares the boundary triangle's average sits h/3 along the wall from the triangle that would be across the edge, so an extrapolated ghost is not exact for a flow uniform along the inward normal"
+  - **Next action:** "Prescribe the state (`SupersonicInflow`) where gas enters."
+  - **Impact:** 2D compressible flow: the Euler equations of an ideal gas: not established: "L1 rel(ρ) difference at n = 200 ≤ 3.0e-2"
+- **Item** ([Validation](../packages/galerkin/compressible_flow.md#validation)): **K1, not met.** On structured split-square triangles the moving Mach-6 shock drives a transverse velocity of its own near the walls (the front runs ahead along the top wall, where the diagonals meet it), so the registered measure does not isolate the odd–even instability it was meant to catch. First-order HLLE gives 0.075–0.09 at nx = 100 too. *Post hoc*: the same runs without the ±1e-6 h perturbation differ from the perturbed ones by at most 2.8e-7 of the shock speed with the remedy and 9.2e-8 without, so the perturbation does not grow; the tests assert that (≤ 1e-5) as a regression guard. The hybrid flux makes the wall effect larger (0.244 against 0.078), not smaller.
+  - **Cause:** "On structured split-square triangles the moving Mach-6 shock drives a transverse velocity of its own near the walls"
+  - **Next action:** not documented
+  - **Impact:** 2D compressible flow: the Euler equations of an ideal gas: not established: "the registered measure does not isolate the odd–even instability it was meant to catch"
+- **Item** ([Validation](../packages/galerkin/compressible_flow.md#validation)): **X1, not met.** The cause was found *post hoc*. Clawpack's own solution is converged to 0.55 % (its 400 × 400 run against the stored 1200 × 1200 one), and our HLLE flux gives the same difference as HLLC (6.1e-2 at n = 200). The difference sits where gas enters through the extrapolated left and bottom sides: across y = 0.5 at x = 0.1 the exact solution is a single shock at y ≈ 0.38 (Clawpack has it), while ours has a smeared plateau over y = 0.28–0.64. On split squares the boundary triangle's average sits h/3 along the wall from the triangle that would be across the edge, so an extrapolated ghost is not exact for a flow uniform along the inward normal (on a Cartesian grid it is), and where the inflow is supersonic the flux is that ghost's. A 1D problem in y with extrapolated sides goes 2D (a spread of 2.1 across x) at first order too; with periodic sides it stays 1D to 1e-14. On the domain [−0.5, 1.5]², whose sides are too far for that disturbance to reach the unit square by t = 0.3, the difference inside [0, 1]² is 1.6e-2 (n = 50) and 8.0e-3 (n = 100). Neither a tangentially reconstructed nor a fully reconstructed ghost helped (the latter is unstable). Prescribe the state (`SupersonicInflow`) where gas enters.
+  - **Cause:** "On split squares the boundary triangle's average sits h/3 along the wall from the triangle that would be across the edge, so an extrapolated ghost is not exact for a flow uniform along the inward normal"
+  - **Next action:** "Prescribe the state (`SupersonicInflow`) where gas enters."
+  - **Impact:** 2D compressible flow: the Euler equations of an ideal gas: not established: "The difference sits where gas enters through the extrapolated left and bottom sides"
+
 ### [conjugate_heat.md](../packages/galerkin/conjugate_heat.md)
 
 - **Item** ([Validation](../packages/galerkin/conjugate_heat.md#validation)): Case: V2a uniform wall flux between plates, exact quartic profile, `ny = 8, 16, 32`; Criterion: nodal order P1 `>= 1.9`, P2 `>= 2.9`; Nusselt number at mid-length within `1e-3` (P1) / `1e-5` (P2) of 140/17; Measured: P1 none 1.97, P2 none 2.95, P2 SUPG 3.11; Nu `8.0e-4` (P1), `4.2e-6` (P2); **P1 SUPG order 1.22: not met**
@@ -583,37 +602,37 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "The registration's cost table underestimated the steps per second: C1 at n = 160 was estimated at 1–2 min."
   - **Next action:** "The next action is to run the slow cases in parallel processes, as here, or to move C3's time ladder to n = 4."
   - **Impact:** 3D explicit finite-strain dynamics (central difference, lumped mass): not established: "25.1 min of process time against 20 min"
-- **Item** ([Validation of contact](../packages/galerkin/explicit_dynamics3d.md#validation-of-contact)): K1; Check: the C1 bar at −1 m/s against a fixed wall 1 µm in front of x = 0, n = 40, 80, 160; Criterion: a: contact time within 1.5 % of 2L/c, decreasing with n; b: contact stress ρcV within 2 %; c: rebound V within 1 %; d: strain energy after release ≤ 1 %; e: energy balance ≤ 1e-3 of ½MV²; Measured: a: +2.0, +1.25, +0.75 %; b: 1.0010; c: 0.9930; d: **registered, not met**, 1.30 %; e: **registered, not met**, 1.8e-3, 2.5e-3, 4.7e-3
+- **Item** ([Validation of contact](../packages/galerkin/explicit_dynamics3d.md#validation-of-contact)): K1; Check: the C1 bar at −1 m/s against a fixed wall 1 µm in front of x = 0, n = 40, 80, 160; Criterion: a: contact time within 1.5 % of 2L/c, decreasing with n; b: contact stress ρcV within 2 %; c: rebound V within 1 %; d: strain energy after release ≤ 1 %; e: energy balance ≤ 1e-3 of ½MV²; Measured (judged): a: +2.0, +1.25, +0.75 %; b: 1.0010; c: 0.9930; d: **registered, not met**, 1.30 %; e: **registered, not met**, 1.8e-3, 2.5e-3, 4.7e-3; Default contact step cap, measured after the judgement: a: +2.25, +1.0, +0.5 %; b: 0.9956; c: 0.9921; d: 1.19 %; e: 5.6e-4, **1.5e-3**, 2.3e-4
   - **Cause:** "The end-face nodes chatter in and out of contact at the penalty frequency."
   - **Next action:** not documented
   - **Impact:** 3D explicit finite-strain dynamics (central difference, lumped mass): not established: "1.8e-3, 2.5e-3, 4.7e-3"
-- **Item** ([Validation of contact](../packages/galerkin/explicit_dynamics3d.md#validation-of-contact)): K2; Check: Hertz: a rigid sphere R = 0.1 m pressed to δ = 2.5e-4 m into a graded quarter block (E = 1e6 Pa, ν = 0.3) at h_min = a/3, a/6, a/12; Criterion: a: force at δ/2 and δ within 5 % on the finest mesh; b: decreasing with refinement; d: energy ≤ 2e-3 of W_s; Measured: a: **registered, not met**, +11.7 % and +10.5 % on the finest mesh; b: +29.6, +20.1, +11.7 % (δ/2) and +15.2, +11.4, +10.5 % (δ), decreasing; c (reported): contact radius 1.10, 0.78, 0.95 a; d: 2.9e-8
+- **Item** ([Validation of contact](../packages/galerkin/explicit_dynamics3d.md#validation-of-contact)): K2; Check: Hertz: a rigid sphere R = 0.1 m pressed to δ = 2.5e-4 m into a graded quarter block (E = 1e6 Pa, ν = 0.3) at h_min = a/3, a/6, a/12; Criterion: a: force at δ/2 and δ within 5 % on the finest mesh; b: decreasing with refinement; d: energy ≤ 2e-3 of W_s; Measured (judged): a: **registered, not met**, +11.7 % and +10.5 % on the finest mesh; b: +29.6, +20.1, +11.7 % (δ/2) and +15.2, +11.4, +10.5 % (δ), decreasing; c (reported): contact radius 1.10, 0.78, 0.95 a; d: 2.9e-8; Default contact step cap, measured after the judgement: a: +12.0 % and +10.3 % on the finest mesh; b: decreasing; d: 2.8e-9; the finest takes 40 min against 15
   - **Cause:** "The finite block gives about half: +4.6 % at δ."
   - **Next action:** not documented
   - **Impact:** 3D explicit finite-strain dynamics (central difference, lumped mass): not established: "+11.7 % and +10.5 % on the finest mesh"
-- **Item** ([Validation of contact](../packages/galerkin/explicit_dynamics3d.md#validation-of-contact)): K4; Check: a block 0.1 × 0.1 × 0.05 m (E = 1e7 Pa) sliding at 1 m/s on a plane, μ = 0.3, gravity ramped over 0.05 s; Criterion: a: stop time and distance within 1 %; b: D_f within 1 % of ½mv₀²; c: energy ≤ 1e-3; d: drift after the stop ≤ 1e-3; Measured: a: **registered, not met**, +14.5 %, +1.45 %; b: +0.42 %; c: **registered, not met**, 4.2e-3; d: 7.9e-5
+- **Item** ([Validation of contact](../packages/galerkin/explicit_dynamics3d.md#validation-of-contact)): K4; Check: a block 0.1 × 0.1 × 0.05 m (E = 1e7 Pa) sliding at 1 m/s on a plane, μ = 0.3, gravity ramped over 0.05 s; Criterion: a: stop time and distance within 1 %; b: D_f within 1 % of ½mv₀²; c: energy ≤ 1e-3; d: drift after the stop ≤ 1e-3; Measured (judged): a: **registered, not met**, +14.5 %, +1.45 %; b: +0.42 %; c: **registered, not met**, 4.2e-3; d: 7.9e-5; Default contact step cap, measured after the judgement: a: +10.1 %, +0.89 %; b: +0.004 %; c: 1.3e-4; d: 4.5e-5
   - **Cause:** "Steady Coulomb sliding of the elastic block is dynamically unstable in this model, and the integrator is not the cause."
-  - **Next action:** not documented
+  - **Next action:** "With the default contact step cap they measure 1.3e-4, +0.71 % and 5.9e-5, within their bounds."
   - **Impact:** 3D explicit finite-strain dynamics (central difference, lumped mass): not established: "+14.5 %, +1.45 %"
-- **Item** ([Validation of contact](../packages/galerkin/explicit_dynamics3d.md#validation-of-contact)): K5; Check: the block on an incline, μ = 0.3; Criterion: a: stick at tan θ = 0.2, slide ≤ 1e-3 of its size; b: slip at tan θ = 0.5, acceleration within 1 %; Measured: a: 5.6e-6; b: **registered, not met**, +1.40 %
+- **Item** ([Validation of contact](../packages/galerkin/explicit_dynamics3d.md#validation-of-contact)): K5; Check: the block on an incline, μ = 0.3; Criterion: a: stick at tan θ = 0.2, slide ≤ 1e-3 of its size; b: slip at tan θ = 0.5, acceleration within 1 %; Measured (judged): a: 5.6e-6; b: **registered, not met**, +1.40 %; Default contact step cap, measured after the judgement: a: 5.6e-6; b: +0.71 %
   - **Cause:** "Steady Coulomb sliding of the elastic block is dynamically unstable in this model, and the integrator is not the cause."
-  - **Next action:** not documented
+  - **Next action:** "With the default contact step cap they measure 1.3e-4, +0.71 % and 5.9e-5, within their bounds."
   - **Impact:** 3D explicit finite-strain dynamics (central difference, lumped mass): not established: "+1.40 %"
-- **Item** ([Validation of contact](../packages/galerkin/explicit_dynamics3d.md#validation-of-contact)): K6; Check: a plane at x = 0 driving the C1 pulse into the bar, n = 80; Criterion: a: rel against d'Alembert ≤ 1.2 × the stage-1 C1 value (0.0316); b: W_s within 2 % of the stage-1 work; c: energy ≤ 1e-3; Measured: a: **registered, not met**, 0.0480 (1.52 ×); b: −0.05 %; c: 1.9e-4
+- **Item** ([Validation of contact](../packages/galerkin/explicit_dynamics3d.md#validation-of-contact)): K6; Check: a plane at x = 0 driving the C1 pulse into the bar, n = 80; Criterion: a: rel against d'Alembert ≤ 1.2 × the stage-1 C1 value (0.0316); b: W_s within 2 % of the stage-1 work; c: energy ≤ 1e-3; Measured (judged): a: **registered, not met**, 0.0480 (1.52 ×); b: −0.05 %; c: 1.9e-4; Default contact step cap, measured after the judgement: a: 0.0490; b: −0.04 %; c: 4.7e-5
   - **Cause:** "Through the penalty compliance, the moving plane transmits the pulse as a slightly smoothed version of the prescribed one"
   - **Next action:** not documented
   - **Impact:** 3D explicit finite-strain dynamics (central difference, lumped mass): not established: "0.0480 (1.52 ×)"
-- **Item** ([Validation of contact](../packages/galerkin/explicit_dynamics3d.md#validation-of-contact)): K7; Check: the C5 bar and cube pressed onto a plane (all contact nodes closed); Criterion: a: Δt_est ≤ Δt_true of (K + C, M), ≥ 0.5 Δt_true; b: at 0.99 Δt_true the conserved energy rises ≤ 1e-4; at 1.01, as replaced post hoc (below), the top mode grows within 10 % of the scheme's rate over at least one decade with every contact node closed; c: Weyl's bound with two planes on a node; Measured: a: 0.880, 0.824; b: rise 9.1e-6, 5.3e-8, every contact node closed; 1.01: the bar 1.32713 per step against 1.32658 (rate +0.15 %) over 1.4 decades; the cube **registered, not met**: its contact nodes stay closed for 47 steps only, and the stated fit window is empty; c: 0.822, 0.838
+- **Item** ([Validation of contact](../packages/galerkin/explicit_dynamics3d.md#validation-of-contact)): K7; Check: the C5 bar and cube pressed onto a plane (all contact nodes closed); Criterion: a: Δt_est ≤ Δt_true of (K + C, M), ≥ 0.5 Δt_true; b: at 0.99 Δt_true the conserved energy rises ≤ 1e-4; at 1.01, as replaced post hoc (below), the top mode grows within 10 % of the scheme's rate over at least one decade with every contact node closed; c: Weyl's bound with two planes on a node; Measured (judged): a: 0.880, 0.824; b: rise 9.1e-6, 5.3e-8, every contact node closed; 1.01: the bar 1.32713 per step against 1.32658 (rate +0.15 %) over 1.4 decades; the cube **registered, not met**: its contact nodes stay closed for 47 steps only, and the stated fit window is empty; c: 0.822, 0.838; Default contact step cap, measured after the judgement: unchanged (fixed steps; the estimate does not include the cap)
   - **Cause:** "its contact nodes open after 47 steps, a growth of 5.8 decades"
   - **Next action:** not documented
   - **Impact:** 3D explicit finite-strain dynamics (central difference, lumped mass): not established: "the stated fit window is empty"
-- **Item** ([Validation of contact](../packages/galerkin/explicit_dynamics3d.md#validation-of-contact)): K11; Check: cost; Criterion: see below; Measured: non-slow contact tests 4 s; slow: **registered, not met**, about 33 min of process time against 20 min; K2 finest 17.1 min against 12; post hoc, with the finest K1 and K2 runs moved to a study, the three files take 8.4 min
+- **Item** ([Validation of contact](../packages/galerkin/explicit_dynamics3d.md#validation-of-contact)): K11; Check: cost; Criterion: see below; Measured (judged): non-slow contact tests 4 s; slow: **registered, not met**, about 33 min of process time against 20 min; K2 finest 17.1 min against 12; post hoc, with the finest K1 and K2 runs moved to a study, the three files take 8.4 min; Default contact step cap, measured after the judgement: the three contact files take about 10 min with the cap (fast tests 4 s, ladders 397 s, Hertz 200 s)
   - **Cause:** not documented
   - **Next action:** not documented
   - **Impact:** 3D explicit finite-strain dynamics (central difference, lumped mass): not established: "about 33 min of process time against 20 min"
-- **Item** ([Validation of contact](../packages/galerkin/explicit_dynamics3d.md#validation-of-contact)): K12; Check: the block at rest on a plane moving along x at 0.5 m/s, μ = 0.3; Criterion: a: time to reach the plane's speed and relative slide within 1 %; b: D_f within 1 % of ½mV_p²; c: W_s within 1 % of mV_p²; d: energy ≤ 1e-3; e: velocity after sticking within 1e-3; Measured: a: **registered, not met**, +20.6 %, +1.44 %; b: +0.33 %; c: −1.9e-5; d: **registered, not met**, 3.3e-3; e: 5.5e-4
+- **Item** ([Validation of contact](../packages/galerkin/explicit_dynamics3d.md#validation-of-contact)): K12; Check: the block at rest on a plane moving along x at 0.5 m/s, μ = 0.3; Criterion: a: time to reach the plane's speed and relative slide within 1 %; b: D_f within 1 % of ½mV_p²; c: W_s within 1 % of mV_p²; d: energy ≤ 1e-3; e: velocity after sticking within 1e-3; Measured (judged): a: **registered, not met**, +20.6 %, +1.44 %; b: +0.33 %; c: −1.9e-5; d: **registered, not met**, 3.3e-3; e: 5.5e-4; Default contact step cap, measured after the judgement: a: +14.5 %, +1.06 %; b: −0.003 %; c: +4.6e-5; d: 5.9e-5; e: 5.2e-4
   - **Cause:** "Steady Coulomb sliding of the elastic block is dynamically unstable in this model, and the integrator is not the cause."
-  - **Next action:** not documented
+  - **Next action:** "With the default contact step cap they measure 1.3e-4, +0.71 % and 5.9e-5, within their bounds."
   - **Impact:** 3D explicit finite-strain dynamics (central difference, lumped mass): not established: "+20.6 %, +1.44 %"
 - **Item** ([Validation of contact](../packages/galerkin/explicit_dynamics3d.md#validation-of-contact)): - **The first test, stated in advance, missed.** On the same mesh at μ = 0.1, the swing of the total normal force grows at 7.90 1/s with a floor of 0.02 mg (11 % low) and 7.32 1/s with a floor of 0.01 mg (18 % low), against 8.89 1/s. So the 10 % agreement is not met by that measure. The swing mixes many modes and the windows' floor, so it does not isolate the growing mode.
   - **Cause:** "so it does not isolate the growing mode"
@@ -685,7 +704,31 @@ workflow and fails when this page and the documentation disagree in either direc
 - **Item** ([Solid dynamics](../packages/galerkin/fsi.md#solid-dynamics)): - The frequency (bound 0.5 %) is **registered, not met**. Our frequency over the last period on B3 is 1.0911 Hz.
   - **Cause:** "The start from rest excites higher modes besides the first, so a frequency taken from one period carries that spread"
   - **Next action:** not documented
-  - **Impact:** Steady 2D fluid–structure interaction: not established: "The frequency (bound 0.5 %) is **registered, not met**"
+  - **Impact:** 2D fluid–structure interaction: not established: "The frequency (bound 0.5 %) is **registered, not met**"
+- **Item** ([Generalized-α](../packages/galerkin/fsi.md#generalized-α)): Check: D2, the highest mode of a clamped bar (linear amplitude), started from rest with a wrong acceleration, ωΔt = 1000; Registered: over 20 steps, consecutive ratios of the modal acceleration within ±0.03 of −ρ∞ at ρ∞ = 0.8 and 0.5; Measured: from −2.24 to 1.00 (ρ∞ = 0.8) and from −1.25 to 1.00 (ρ∞ = 0.5); Verdict: **not met**
+  - **Cause:** "D2 misses because generalized-α places all three roots of a stiff mode near −ρ∞"
+  - **Next action:** not documented
+  - **Impact:** 2D fluid–structure interaction: not established: "consecutive ratios of the modal acceleration within ±0.03 of −ρ∞"
+- **Item** ([Validation](../packages/galerkin/fsi.md#validation-1)): Check: E, order; Registered: δ falls with order ≥ 1.5 over Δt = 0.01, 0.005, 0.0025; Registered method: **not met**: 2.44e-3, 2.30e-3, 2.55e-3; With restarts: **not met**, the same
+  - **Cause:** "½∫ρ|u|² div w, which the non-conservative ALE form does not conserve on a deforming mesh, accounts for 0.77e-3"
+  - **Next action:** not documented
+  - **Impact:** 2D fluid–structure interaction: not established: "δ falls with order ≥ 1.5 over Δt = 0.01, 0.005, 0.0025"
+- **Item** ([Validation](../packages/galerkin/fsi.md#validation-1)): Check: T; Registered: order ≥ 1.7 of the tip u_y at 0.5 s over Δt down to 0.00125; Registered method: **not decidable**: the Δt = 0.00125 run fails at t = 0.344 s (solid Newton); With restarts: **not decidable**: the same, after 2 restarts
+  - **Cause:** "The registered failures are of the coupling at its default tolerance: an iterate loads the solid beyond what its Newton step converges from"
+  - **Next action:** not documented
+  - **Impact:** 2D fluid–structure interaction: not established: "order ≥ 1.7 of the tip u_y at 0.5 s"
+- **Item** ([Validation](../packages/galerkin/fsi.md#validation-1)): Check: M; Registered: frequency within 2 % of Re ω at p = 1, Δt = 0.004; Registered method: **not met**: the coupling fails at t = 0.252 s; With restarts: **not met**: fails at t = 0.172 s
+  - **Cause:** "The registered failures are of the coupling at its default tolerance: an iterate loads the solid beyond what its Newton step converges from"
+  - **Next action:** not documented
+  - **Impact:** 2D fluid–structure interaction: not established: "frequency within 2 % of Re ω at p = 1, Δt = 0.004"
+- **Item** ([Validation](../packages/galerkin/fsi.md#validation-1)): Check: M′; Registered: IQN-ILS converges at every step, and needs fewer iterations than Aitken; Registered method: **not met**; Aitken fails at t = 0.012 s; With restarts: **not met**; Aitken fails at t = 0.008 s
+  - **Cause:** "The registered failures are of the coupling at its default tolerance: an iterate loads the solid beyond what its Newton step converges from"
+  - **Next action:** not documented
+  - **Impact:** 2D fluid–structure interaction: not established: "IQN-ILS converges at every step, and needs fewer iterations than Aitken"
+- **Item** ([Validation](../packages/galerkin/fsi.md#validation-1)): Check: S; Registered: FSI1 from rest with a ramped inflow, Δt = 0.5, to 30 s, equals the steady result to 1e-4; Registered method: **not met**: u_x(A) +2.0e-3, u_y(A) −2.9e-4, drag −1.6e-6, lift +1.8e-3; With restarts: —
+  - **Cause:** "S misses because Newmark's average-acceleration rule has no numerical damping"
+  - **Next action:** not documented
+  - **Impact:** 2D fluid–structure interaction: not established: "equals the steady result to 1e-4"
 
 ### [homogenization.md](../packages/galerkin/homogenization.md)
 
@@ -1262,6 +1305,13 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Next action:** not documented
   - **Impact:** Shells in space: not established: "A constant temperature as a callable against the scalar path; Reference: equal; Verdict and first-run result: **registered, not met: 4.3e-9 (bound 1e-13)**"
 
+### [species_transport.md](../packages/galerkin/species_transport.md)
+
+- **Item** ([Validation](../packages/galerkin/species_transport.md#validation)): Id: V8b; Case: Outflow layer, cell Péclet 10, 50 × 1 strip of square cells; Gate: SUPG: nodal values within [0, 1] by 1e-3, nodal error ≤ 1e-2; Galerkin: a node below 0 is the expected observation; Measured: SUPG: min −0.1375, max nodal error 0.1925: **registered, not met**; Galerkin min −1.392: observed as expected
+  - **Cause:** "V8b cause: the nodal exactness of SUPG is a 1D property."
+  - **Next action:** "Next action: a crosswind or element-diagonal-aware τ, registered as a stage-2 case"
+  - **Impact:** 2D transport of diluted species with reactions: not established: "SUPG: min −0.1375, max nodal error 0.1925"
+
 ### [stokes.md](../packages/galerkin/stokes.md)
 
 - **Item** ([Axisymmetric form](../packages/galerkin/stokes.md#axisymmetric-form)): Case: Injection: the axis condition off; Criterion: must break the manufactured case; Measured: **not met**: still converges at 2.90 and 2.98
@@ -1673,6 +1723,28 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Next action:** "A check added after that result (post hoc) runs the BT4 column with a 1 K rise and a body force of −1e7 N/m³ along z together against scikit-fem"
   - **Impact:** Linear buckling of a supported 3D component (`mechanics.buckling3d`): not established: "**The mechanical loads dropped when a thermal prestress is given failed none of them**"
 
+### [mechanics_contact2d.md](../packages/simcase/mechanics_contact2d.md)
+
+- **Item** ([Validation](../packages/simcase/mechanics_contact2d.md#validation)): **D as registered is not met as worded.** The registered test row, "a cylinder translated so that its contact runs off the arc is refused", cannot be built: small sliding ignores a tangential translation, and large sliding moves the arc with the cylinder, so translating it never brings the contact to the arc's end; at this depth the contact is also less than one element wide, so a cylinder placed past the block's corner still runs at R·sin 60° − a. The test places the cylinder instead (post hoc): refused when the corner meets the arc h/20 short of its end, runs at 3a and at a. The refusal itself is met; the registered way of reaching it is not.
+  - **Cause:** "small sliding ignores a tangential translation, and large sliding moves the arc with the cylinder"
+  - **Next action:** not documented
+  - **Impact:** Contact of planar bodies, small or large sliding (`mechanics.contact2d`): not established: "D as registered is not met as worded"
+
+### [mechanics_explicit3d.md](../packages/simcase/mechanics_explicit3d.md)
+
+- **Item** ([Validation](../packages/simcase/mechanics_explicit3d.md#validation)): Check: G4; Case: a free 1000 × 50 × 50 mm steel bar at 1 m/s against a rigid wall, 12.5 mm mesh (13,704 tetrahedra); Threshold: contact time within 1.5 % of 2 L/c; rebound within 1 %; impulse over the contact within 1 % of ρcVA; Measured: +0.00 % / +0.50 % (output spacing 0.5 %); 0.9952 / 0.9993; **registered, not met**: −1.68 % / −1.96 % (below)
+  - **Cause:** "That time is longer than the contact by up to two output spacings, here 1 % of 2 L/c."
+  - **Next action:** "Post hoc, the same impulse over the measured contact duration gives −0.69 %, and −0.99 % under Haswell, which the test asserts against 1 %."
+  - **Impact:** 3D explicit dynamics (`mechanics.explicit_dynamics3d`): not established: "impulse over the contact within 1 % of ρcVA"
+- **Item** ([Validation](../packages/simcase/mechanics_explicit3d.md#validation)): **G4's impulse, registered, not met.** Amendment 1 took the impulse of the contact from the momentum change between the last output before contact and the first after it, divided by the time between those two outputs. That time is longer than the contact by up to two output spacings, here 1 % of 2 L/c. So the measure reads −1.68 % against a 1 % bound (−1.96 % under Haswell), while the contact time and the rebound are within theirs. It checks the momentum books, not the force. Post hoc, the same impulse over the measured contact duration gives −0.69 %, and −0.99 % under Haswell, which the test asserts against 1 %. The Haswell value is at the edge of that bound.
+  - **Cause:** "That time is longer than the contact by up to two output spacings, here 1 % of 2 L/c."
+  - **Next action:** "Post hoc, the same impulse over the measured contact duration gives −0.69 %, and −0.99 % under Haswell, which the test asserts against 1 %."
+  - **Impact:** 3D explicit dynamics (`mechanics.explicit_dynamics3d`): not established: "G4's impulse"
+- **Item** ([Validation](../packages/simcase/mechanics_explicit3d.md#validation)): - **Not caught, registered, not met:** K12, the step taken as 0.9 dt_est without dividing the median interval. Its step count is the same, so G3 cannot see it. The post hoc step check catches it.
+  - **Cause:** "Its step count is the same, so G3 cannot see it."
+  - **Next action:** "The post hoc step check catches it."
+  - **Impact:** 3D explicit dynamics (`mechanics.explicit_dynamics3d`): not established: "K12, the step taken as 0.9 dt_est without dividing the median interval"
+
 ### [mechanics_thermoelastic3d.md](../packages/simcase/mechanics_thermoelastic3d.md)
 
 - **Item** ([Ten-node tetrahedra (element_order 2)](../packages/simcase/mechanics_thermoelastic3d.md#ten-node-tetrahedra-element_order-2)): Check: ; Gate: slope e_σ ≥ 1.7; Measured: L1 2.08 (extrude), **1.54 (meshloom, not met)**; L3 2.08, 2.35
@@ -1766,6 +1838,21 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Next action:** not documented
   - **Impact:** Radiation exchange between surfaces in heat documents (`enclosure_radiation`): not established: "Per-boundary outward rate in the summary (the registered result)"
 
+### [thermal_phase_change2d.md](../packages/simcase/thermal_phase_change2d.md)
+
+- **Item** ([Phase change on a rectangle (`thermal.phase_change2d`)](../packages/simcase/thermal_phase_change2d.md#phase-change-on-a-rectangle-thermalphase_change2d)): - **Limits:** one material, planar 2D, constant flux, convection and source, no radiation; the engine's registered, not met items apply (below, [front error](../packages/simcase/thermal_phase_change2d.md#front-error-mesh-and-time-step)).
+  - **Cause:** not documented
+  - **Next action:** not documented
+  - **Impact:** Phase change on a rectangle (`thermal.phase_change2d`): not established: "the engine's registered, not met items apply"
+- **Item** ([Validation (2026-12-22)](../packages/simcase/thermal_phase_change2d.md#validation-2026-12-22)): Check: D8 one-step heat kept; Gate: ≤ 1e-12; Measured: 1.45e-11 (isothermal), 1.77e-11 (mushy); **registered, not met**
+  - **Cause:** "The one-step energy error is the engine's Newton stopping test over one huge step"
+  - **Next action:** not documented
+  - **Impact:** Phase change on a rectangle (`thermal.phase_change2d`): not established: "D8 one-step heat kept"
+- **Item** ([Validation (2026-12-22)](../packages/simcase/thermal_phase_change2d.md#validation-2026-12-22)): Check: D8 mushy strip in 200 steps; Gate: runs; Measured: does not converge: the step ending at 1980 s reaches 50 Newton iterations; **registered, not met**
+  - **Cause:** "a nearly uniform strip that crosses the melting range all at once"
+  - **Next action:** not documented
+  - **Impact:** Phase change on a rectangle (`thermal.phase_change2d`): not established: "D8 mushy strip in 200 steps"
+
 ### [thermal_steady3d.md](../packages/simcase/thermal_steady3d.md)
 
 - **Item** ([Independent reference: scikit-fem on the Studio 3D cards](../packages/simcase/thermal_steady3d.md#independent-reference-scikit-fem-on-the-studio-3d-cards)): Check: G1; Case: card 1 e(10 µm); Threshold: ≤ 1e-2 for q1–q4; Measured (Linux, 2026-11-29): **not met**: 3.9e-2, 4.0e-2, 1.7e-2, 3.9e-2
@@ -1791,6 +1878,10 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "The momentum rows are solved to the engine's stopping residual of 1e-10 of each row's terms, and the gate compares their sum over all rows with the largest integrated term, so it was set at the solver's own stopping level."
   - **Next action:** not documented
   - **Impact:** Transient flow documents (`flow.transient_navier_stokes2d`, `flow.transient_navier_stokes3d`): not established: "1.91e-10 (2D), 3.16e-10 (3D)"
+- **Item** ([Validation](../packages/simcase/transient_flow.md#validation)): The Schäfer–Turek 2D-2 benchmark (Re 100, flow around a cylinder) needs a parabolic inflow, which a document cannot write, so it is run through the engine API on the document mesh route, outside CI. On the registered mesh (element size 0.04 m, a 0.0125 m control on the wake, about 25 edges on the cylinder) the Strouhal number is inside its published range, but the force maxima fall below theirs (registered, not met). A post hoc run that only adds a fluid square with its own control around the cylinder (64 edges on it) brings the drag maximum inside its range and the lift maximum to within 0.004 of it:
+  - **Cause:** "A post hoc run that only adds a fluid square with its own control around the cylinder (64 edges on it) brings the drag maximum inside its range and the lift maximum to within 0.004 of it"
+  - **Next action:** "To refine near a wall, add a fluid feature around it with its own control"
+  - **Impact:** Transient flow documents (`flow.transient_navier_stokes2d`, `flow.transient_navier_stokes3d`): not established: "the force maxima fall below theirs"
 
 ### [uncertainty.md](../packages/simcase/uncertainty.md)
 
@@ -1813,6 +1904,14 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "u_y and the pressure are exactly zero in the closed form and the record holds round-off only"
   - **Next action:** not documented
   - **Impact:** Experimental model workspace: not established: "the Couette record fixture against its float32 maps within 1e-6"
+- **Item** ([3D frames](../packages/simcase/workspace.md#3d-frames)): - a space grid of 16 × 16 bays and 10 storeys split into 24 parts per member (199,920 galerkin members), four runs: the model is drawn a median 0.7 s after the check answers, and a pointer pick takes at most 3.1 ms. **Registered, not met**: the check takes a median 7.3 s, 6.8 to 9.6 s (bound 5 s), and opening to a drawn model 8.2 s (bound 5 s). On the server the check is 2.7 s of reading the document and 2.8 s of building the galerkin members; the rest is sending and reading its answer;
+  - **Cause:** "On the server the check is 2.7 s of reading the document and 2.8 s of building the galerkin members"
+  - **Next action:** not documented
+  - **Impact:** Experimental model workspace: not established: "the check takes a median 7.3 s, 6.8 to 9.6 s (bound 5 s)"
+- **Item** ([3D frames](../packages/simcase/workspace.md#3d-frames)): - at the run bound, a grid of 25 × 24 bays and 12 storeys (22,788 members), four runs: **registered, not met**, a static run from **Run** to drawn results takes a median 61.4 s, 54.2 to 62.1 s (bound 60 s), of which the solve in its child process is 54.0 s; six modes take 104.7 s (bound 120 s); the results are drawn 2.0 s (static) and 1.8 s (modes) after the record arrives (bound 5 s). The run bound was set from runs through the route without the page (23,725 members in 55.0 s); the page adds the child's start, the polling and the drawing.
+  - **Cause:** "the page adds the child's start, the polling and the drawing"
+  - **Next action:** not documented
+  - **Impact:** Experimental model workspace: not established: "a static run from **Run** to drawn results takes a median 61.4 s"
 
 ## docs
 
@@ -1847,6 +1946,8 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Why not an item:** Says which test file holds R3 and how the unmet clauses are handled; the outcomes are listed as their own items.
 - **Line** ([Validation](../packages/galerkin/buckling3d.md#validation)): Steel, E = 200 GPa, ν = 0.3, α = 12e-6 1/K; criteria were fixed before the first run. Criteria marked "registered, not met" are measured and reported, not asserted, and stay as registered. Tests: `tests/galerkin/test_buckling3d*.py`.
   - **Why not an item:** Explains how criteria marked "registered, not met" are handled and where the tests are; the outcomes are listed as their own items.
+- **Line** ([Validation](../packages/galerkin/compressible_flow.md#validation)): The tests assert the met clauses only; the assertions of the unmet ones are kept outside the test suite.
+  - **Why not an item:** Says where the met and unmet criteria are asserted; the outcomes are listed as their own items.
 - **Line** ([Validation](../packages/galerkin/conjugate_heat.md#validation)): The criteria V1–V6 were registered on 2026-12-15 before any run. The scikit-fem values of V5 were stored before this engine computed that case. A criterion that was not met is recorded below with its numbers and is not asserted by the tests; no threshold was changed. Tests: `tests/galerkin/test_conjugate_heat_manufactured.py`, `_plates.py`, `_exponential.py`, `_balance.py` and `_chip.py`, and `tests/galerkin/test_crosscheck_skfem_conjugate_heat.py` (stored scikit-fem values), with the cases in `tests/galerkin/conjugate_heat_cases.py`.
   - **Why not an item:** States how unmet criteria are recorded and where the tests are; the outcomes are listed as their own items.
 - **Line** ([Validation](../packages/galerkin/conjugate_heat3d.md#validation)): The criteria V1–V7 were registered on 2026-12-15 before any heat run; the scikit-fem values of V5 were stored before this engine computed that case. A criterion that was not met is recorded with its numbers and is not asserted by the tests; no threshold was changed. Tests: `tests/galerkin/test_conjugate_heat3d_manufactured.py`, `_channels.py`, `_duct_flow.py`, `_balance.py` and `_chip.py`, and `tests/galerkin/test_crosscheck_skfem_conjugate_heat3d.py` (stored scikit-fem values), with the cases in `tests/galerkin/conjugate_heat3d_cases.py`.

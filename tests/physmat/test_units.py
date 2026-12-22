@@ -920,10 +920,14 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # step): 83 and 24 until then.
     # E-BIAS-LENGTHS, E-CONTACT-MATERIAL, E-CONTACT-SPAN, E-HETEROJUNCTION, E-SHAPE, E-SOLVE-STOPPED, E-STATISTICS,
     # E-UNREAD, E-VALUE and W-DEGENERATE of semiconductor.steady2d: 84, 41 and 25 until then.
-    assert len(codes) == 94
-    assert sum(1 for c in codes.values() if c["severity"] == "error") == 50
-    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 26
-    assert sum(1 for c in codes.values() if c["severity"] == "info") == 18
+    # W-PHASE-STEP of thermal.phase_change2d (many nodes melting or freezing completely within one step): 94 and 26
+    # until then.
+    # I-EXPLICIT-COST, W-EXPLICIT-COST, E-EXPLICIT-COST, W-EXPLICIT-ENERGY-BALANCE and W-PENETRATION of
+    # mechanics.explicit_dynamics3d: 95, 50, 27 and 18 until then.
+    assert len(codes) == 100
+    assert sum(1 for c in codes.values() if c["severity"] == "error") == 51
+    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 30
+    assert sum(1 for c in codes.values() if c["severity"] == "info") == 19
     for code, c in codes.items():
         assert code.startswith({"error": "E-", "warning": "W-", "info": "I-"}[c["severity"]])
         assert c["en"] and c["ko"]
@@ -1270,6 +1274,7 @@ OUTPUT_AND_API = ("unnormalized_electric_field", "unnormalized_electric_field_li
                   "surface_charge_density",                     # also a boundary charge load of galerkin.piezoelectric
                   "plastic_strain",                             # also the history of galerkin.fatigue.coffin_manson_damage
                   "electrode_potential",                        # also the applied potential of galerkin.electrochemistry
+                  "pressure",                                   # also the boundary and initial pressures of galerkin.compressible_flow
                   "equivalent_plastic_strain")                  # also the strain column of an explicit TabularHardening
 # The registry addition of L3 commit 11d0 (spec rule R(3), map M3 Q18's first name): the fiber core and
 # scattering cylinder radii.
@@ -1366,7 +1371,14 @@ ELECTROCHEMISTRY_DOCUMENT_MENUS = {"stoichiometric_number": ("1",), "reaction_or
                                    "electrode_potential": ("mV", "V")}
 ELECTROCHEMISTRY_DOCUMENT_OUTPUT_ONLY = {"relative_charge_balance": "1", "relative_species_balance": "1"}
 # The registry addition of refsol.reacting_species (api input of its first-order closed forms).
-REACTING_SPECIES_MENUS = {"first_order_rate_constant": ("1/s",)}
+REACTING_SPECIES_MENUS = {"first_order_rate_constant": ("1/s",),
+                          # galerkin.species_transport (api inputs; concentration gains the bulk_ role)
+                          "mass_transfer_coefficient": ("m/s",), "reaction_enthalpy": ("J/mol",),
+                          "concentration_tolerance": ("mol/m^3",)}
+# The registry additions of galerkin.compressible_flow (api inputs; pressure and mass_density gain the initial_ role).
+COMPRESSIBLE_FLOW_MENUS = {"heat_capacity_ratio": ("1",), "specific_gas_constant": ("J/(kg K)", "kJ/(kg K)"),
+                           "total_pressure": ("Pa", "kPa"), "total_temperature": ("K", "mK", "degC"),
+                           "end_time": ("us", "ms", "s"), "courant_number": ("1",), "translation": ("mm", "m")}
 # The registry additions of galerkin.response_spectrum3d (api inputs of a design spectrum and its missing-mass term).
 RESPONSE_SPECTRUM_MENUS = {"period": ("s", "ms"), "spectral_acceleration": ("mm/s^2", "m/s^2"),
                            "spectral_displacement": ("um", "mm", "m", "in"),
@@ -1383,6 +1395,9 @@ HYPERELASTIC_DOCUMENT_MENUS = {"ogden_relative_weight": ("1",), "ogden_exponent"
 # plane (a document key); gap gains the result place.
 CONTACT_DOCUMENT_OUTPUT_ONLY = {"contact_pressure": "Pa", "contact_force": "N", "contact_area": "m^2"}
 CONTACT_DOCUMENT_MENUS = {"normal_direction": ("1",)}
+#: the outputs of simcase's mechanics.contact2d documents: the nodal contact force per depth and the friction fields
+CONTACT2D_DOCUMENT_OUTPUT_ONLY = {"contact_force_per_depth": "N/m", "tangential_traction": "Pa", "slip": "m",
+                                  "slip_increment": "m"}
 # The registry addition of simcase's mechanics.plate2d and mechanics.shell3d documents: a laminated shell's material
 # axis (a document direction); thickness, radius and shear_correction_factor gain the document place.
 SHELL_DOCUMENT_MENUS = {"material_axis": ("1",)}
@@ -1410,6 +1425,10 @@ TRANSIENT_FLOW_OUTPUT_ONLY = {"wall_force": "N", "wall_force_per_depth": "N/m"}
 #: surfaces (results) and the penalty factor (api)
 EXPLICIT_CONTACT_MENUS = {"contact_energy": ("mJ", "J", "kJ"), "frictional_dissipated_energy": ("mJ", "J", "kJ"),
                           "rigid_surface_work": ("mJ", "J", "kJ"), "contact_penalty_factor": ("1",)}
+#: simcase's mechanics.explicit_dynamics3d documents: the element-step limit of a run (document)
+EXPLICIT_DOCUMENT_MENUS = {"maximum_element_steps": ("1",)}
+#: the contact step cap of explicit dynamics: its limit (api) and the omega_c dt of the step used (result)
+EXPLICIT_CONTACT_CAP_MENUS = {"contact_step_limit": ("1",), "contact_step_product": ("1",)}
 #: the registry additions of explicit-dynamics J2 plasticity: the flow stress of a hardening table, the Voce
 #: saturation stress and rate (api) and the plastic work (result)
 EXPLICIT_PLASTICITY_MENUS = {"flow_stress": ("Pa", "kPa", "MPa", "GPa", "psi", "ksi"),
@@ -1431,6 +1450,9 @@ POROELASTICITY_OUTPUT_ONLY = {"darcy_velocity": "m/s", "effective_stress": "Pa",
                               "volumetric_strain": "1", "fluid_content": "1", "fluid_source_rate_per_depth": "m^2/s",
                               "fluid_volume_per_depth": "m^2", "balance_residual": "1", "fluid_balance_residual": "1",
                               "force_balance_residual": "1"}
+# The registry addition of galerkin.fsi's transient coupling: the solid's density and its velocity (initial_ role),
+# beside the fluid's mass_density and velocity.
+FSI_MENUS = {"solid_mass_density": ("kg/m^3",), "solid_velocity": ("m/s",), "spectral_radius": ("1",)}
 
 # The registry addition of galerkin.frame3d: section dimensions and the torsion constant, the line force density,
 # section forces and nodal moments (outputs), and the mode outputs.
@@ -1539,6 +1561,10 @@ TOPOLOGY_OUTPUT_ONLY = {"filtered_density": "1", "compliance_per_depth": "J/m",
 PHASE_CHANGE_MENUS = {"volumetric_latent_heat": ("J/m^3", "MJ/m^3"), "solidus_temperature": ("K", "mK", "degC"),
                       "liquidus_temperature": ("K", "mK", "degC")}
 PHASE_CHANGE_OUTPUT_ONLY = {"liquid_fraction": "1", "volumetric_enthalpy": "J/m^3"}
+# simcase's thermal.phase_change2d documents: the latent and sensible parts of the stored heat and the melted area
+# and its length (results).
+PHASE_CHANGE_DOCUMENT_MENUS = {"latent_heat_per_depth": ("J/m",), "sensible_heat_per_depth": ("J/m",),
+                               "melted_area": ("mm^2", "cm^2", "m^2"), "melted_length": ("um", "mm", "cm", "m")}
 
 # The registry addition of galerkin.random_vibration3d: the base-acceleration PSD (api and result), the modal
 # damping ratio (api and result) and the excitation direction (api).
@@ -1598,7 +1624,7 @@ def test_r11_every_menu_equals_the_design_table():
               PHASE_CHANGE_MENUS, PHASE_CHANGE_OUTPUT_ONLY, RANDOM_VIBRATION_MENUS, STRESS_OPTIC_MENUS,
               COHESIVE_MENUS, PLASTICITY_DOCUMENT_OUTPUT_ONLY, PLASTICITY_DOCUMENT_MENUS,
               HYPERELASTICITY_DOCUMENT_OUTPUT_ONLY, HYPERELASTICITY_DOCUMENT_MENUS, CONTACT_DOCUMENT_OUTPUT_ONLY,
-              CONTACT_DOCUMENT_MENUS, HYPERELASTIC_MODEL_MENUS, FATIGUE_MENUS, RESPONSE_SPECTRUM_MENUS,
+              CONTACT_DOCUMENT_MENUS, CONTACT2D_DOCUMENT_OUTPUT_ONLY, HYPERELASTIC_MODEL_MENUS, FATIGUE_MENUS, RESPONSE_SPECTRUM_MENUS,
               NONLINEAR_MATERIAL_MENUS, HYPERELASTIC_DOCUMENT_MENUS, PIEZO_MODES_DOCUMENT_OUTPUT_ONLY,
               PIEZO_HARMONIC_DOCUMENT_OUTPUT_ONLY, PIEZO_LOSS_MENUS, TOPOLOGY3D_OUTPUT_ONLY, RANS_MENUS,
               ROTATING_MACHINE_MENUS, LEVEL_SET_MENUS, TOPOLOGY_MMA_OUTPUT_ONLY, TOPOLOGY_MMA_MENUS,
@@ -1607,8 +1633,9 @@ def test_r11_every_menu_equals_the_design_table():
               POROELASTICITY_OUTPUT_ONLY, FRAME_MENUS, FRAME_OUTPUT_ONLY, NON_NEWTONIAN_MENUS, REACTING_SPECIES_MENUS,
               EXPLICIT_DYNAMICS_MENUS, EXPLICIT_DYNAMICS_OUTPUT_ONLY, TRANSIENT_FLOW_OUTPUT_ONLY, SEMICONDUCTOR_MENUS,
               FRAME_DOCUMENT_MENUS, FINITE_PLASTICITY_DOCUMENT_MENUS, FRAME_SPRING_MENUS, EXPLICIT_CONTACT_MENUS,
-              EXPLICIT_PLASTICITY_MENUS,
-              TRANSIENT_EDDY3D_MENUS, TRANSIENT_EDDY3D_OUTPUT_ONLY)
+              TRANSIENT_EDDY3D_MENUS, TRANSIENT_EDDY3D_OUTPUT_ONLY, PHASE_CHANGE_DOCUMENT_MENUS, FSI_MENUS,
+              EXPLICIT_DOCUMENT_MENUS, COMPRESSIBLE_FLOW_MENUS,
+              EXPLICIT_CONTACT_CAP_MENUS, EXPLICIT_PLASTICITY_MENUS)
     assert set().union(*tables) == set(BASES) and sum(len(t) for t in tables) == len(BASES)
     for base, menu in {**DESIGN_MENUS, **PHASE2_MENUS, **PHASE3_MENUS, **PHASE3_L3_MENUS,
                        **PHASE3_L3_RADIUS_MENUS, **GROUP_INDEX_MENUS, **PML_SEARCH_MENUS, **MAGNETOSTATICS_MENUS,
@@ -1629,7 +1656,9 @@ def test_r11_every_menu_equals_the_design_table():
                        **EXPLICIT_DYNAMICS_MENUS, **SEMICONDUCTOR_MENUS,
                        **FRAME_DOCUMENT_MENUS, **FINITE_PLASTICITY_DOCUMENT_MENUS,
                        **FRAME_SPRING_MENUS, **EXPLICIT_CONTACT_MENUS, **TRANSIENT_EDDY3D_MENUS,
-                       **EXPLICIT_PLASTICITY_MENUS}.items():
+                       **PHASE_CHANGE_DOCUMENT_MENUS, **FSI_MENUS,
+                       **EXPLICIT_DOCUMENT_MENUS, **COMPRESSIBLE_FLOW_MENUS,
+                       **EXPLICIT_CONTACT_CAP_MENUS, **EXPLICIT_PLASTICITY_MENUS}.items():
         want = menu + ((CANONICAL_ADDED[base],) if base in CANONICAL_ADDED else ())
         assert units.menu(base) == want, (base, units.menu(base), want)
     for base, unit in CANONICAL_ADDED.items():
@@ -1644,7 +1673,7 @@ def test_r11_every_menu_equals_the_design_table():
                        **PLATE_OUTPUT_ONLY, **ADAPTIVE_OUTPUT_ONLY, **TOPOLOGY_OUTPUT_ONLY,
                        **PHASE_CHANGE_OUTPUT_ONLY, **PLASTICITY_DOCUMENT_OUTPUT_ONLY,
                        **HYPERELASTICITY_DOCUMENT_OUTPUT_ONLY, **CONTACT_DOCUMENT_OUTPUT_ONLY,
-                       **PIEZO_MODES_DOCUMENT_OUTPUT_ONLY, **PIEZO_HARMONIC_DOCUMENT_OUTPUT_ONLY,
+                       **CONTACT2D_DOCUMENT_OUTPUT_ONLY, **PIEZO_MODES_DOCUMENT_OUTPUT_ONLY, **PIEZO_HARMONIC_DOCUMENT_OUTPUT_ONLY,
                        **TOPOLOGY3D_OUTPUT_ONLY, **TOPOLOGY_MMA_OUTPUT_ONLY, **ELECTROCHEMISTRY_OUTPUT_ONLY,
                        **ELECTROCHEMISTRY_DOCUMENT_OUTPUT_ONLY, **POROELASTICITY_OUTPUT_ONLY, **FRAME_OUTPUT_ONLY,
                        **EXPLICIT_DYNAMICS_OUTPUT_ONLY, **TRANSIENT_FLOW_OUTPUT_ONLY,
@@ -2186,10 +2215,39 @@ def test_p2_names_are_legal_with_their_unit_and_places():
     assert units.quantity("backward_euler_step_count").places == ("document",)
     assert "result" in units.quantity("maximum_magnetic_flux_density").places
     assert units.quantity("source_work").places == units.quantity("relative_energy_balance").places == ("result",)
+    # simcase's mechanics.contact2d documents add contact_force_per_depth, tangential_traction, slip and
+    # slip_increment (results): 594 and 777 until then.
+    for name, unit in (("contact_force_per_depth", "N/m"), ("tangential_traction", "Pa"), ("slip", "m"),
+                       ("slip_increment", "m")):
+        assert (units.quantity(name).unit, units.quantity(name).places) == (unit, ("result",)), name
+    # simcase's thermal.phase_change2d documents save latent_heat_per_depth, sensible_heat_per_depth, melted_area and
+    # melted_length (results): 598 and 781 until then.
+    for name in ("latent_heat_per_depth", "sensible_heat_per_depth", "melted_area", "melted_length"):
+        assert units.quantity(name).places == ("result",), name
+    # galerkin.species_transport adds mass_transfer_coefficient, reaction_enthalpy, concentration_tolerance (api)
+    # and the bulk_ role of concentration: 602 and 785 until then.
+    assert units.quantity("bulk_concentration").unit == "mol/m^3"
+    # galerkin.fsi's transient coupling adds solid_mass_density (material, api) and solid_velocity (api, with the
+    # initial_ role): 605 and 789 until then.
+    assert units.quantity("solid_mass_density").unit == "kg/m^3"
+    assert units.quantity("initial_solid_velocity").unit == "m/s"
+    # simcase's mechanics.explicit_dynamics3d documents add maximum_element_steps (document;
+    # EXPLICIT_DOCUMENT_MENUS): 607 and 792 until then.
+    # galerkin.compressible_flow adds heat_capacity_ratio, specific_gas_constant, total_pressure, total_temperature,
+    # end_time, courant_number and translation (api), the api place and initial_ role of pressure and the initial_
+    # role of mass_density: 608 and 793 until then.
+    for name in COMPRESSIBLE_FLOW_MENUS:
+        assert units.quantity(name).places == ("api",), name
+    assert units.quantity("initial_pressure").places == ("api", "result")
+    assert "api" in units.quantity("initial_mass_density").places
+    # generalized-alpha for galerkin.fsi's solid adds spectral_radius (api): 615 and 802 until then.
+    assert units.quantity("spectral_radius").unit == "1"
+    # the contact step cap of explicit dynamics adds contact_step_limit (api) and contact_step_product (result):
+    # 616 and 803 until then.
     # explicit-dynamics J2 plasticity adds the four bases of EXPLICIT_PLASTICITY_MENUS, and equivalent_plastic_strain
-    # gains the api place (the strain column of TabularHardening): 594 and 777 until then.
+    # gains the api place (the strain column of TabularHardening): 618 and 805 until then.
     assert units.quantity("equivalent_plastic_strain").places == ("api", "result")
-    assert len(units._ENTRIES) == 598 and len(names) == 781
+    assert len(units._ENTRIES) == 622 and len(names) == 809
 
 
 P3_L2_NAMES = {  # name: (canonical unit, places) for every name L2 commit 5 of the galerkin step makes legal

@@ -228,8 +228,8 @@ requirements 파일 이름은 예전 이름이며 Windows 전용이라는 뜻이
 | Job | 플랫폼 | 검사 내용 |
 |---|---|---|
 | `linux-py312` | Ubuntu 24.04 | 라이선스·release 버전·변경 기록 조각·meshloom 커널·Markdown 링크 검사; 빠른 사전 검사 묶음; 배포물 아홉 개; Studio Node 검사; 정상·과도·영역 Studio 자원 관측 각 1회 |
-| `linux-py312-tests` | Ubuntu 24.04, job 열여덟 개 | 고정 RII 데이터베이스로 전체 소스 시험을 시간이 고르게 나뉜 열여덟 부분으로 동시에 실행 |
-| `installed-tests` | Ubuntu 24.04, job 열여덟 개 | sdist에서 빌드한 wheel 아홉 개를 모든 extra와 함께 checkout 밖에 설치하고 `tests/`의 Python 시험 전체를 시간이 고르게 나뉜 열여덟 부분으로 동시에 실행 |
+| `linux-py312-tests` | Ubuntu 24.04, job 스물두 개 | 고정 RII 데이터베이스로 전체 소스 시험을 시간이 고르게 나뉜 스물두 부분으로 동시에 실행 |
+| `installed-tests` | Ubuntu 24.04, job 스물두 개 | sdist에서 빌드한 wheel 아홉 개를 모든 extra와 함께 checkout 밖에 설치하고 `tests/`의 Python 시험 전체를 시간이 고르게 나뉜 스물두 부분으로 동시에 실행 |
 | `blas-kernels` | Ubuntu 24.04, job 두 개 | 수치에 민감한 추적·고유공간·재료 공진기(복소 조밀·희소 고유값 풀이)·음향 독립 조립·광섬유 기준·길이 단위 독립성·반도체 drift-diffusion 시험을 OpenBLAS 커널 두 개로 강제해 실행 |
 | `installed-platforms` | Ubuntu 24.04, macOS 15, Windows 2022, 각 작업 세 개 | 패키지 여덟 개를 sdist에서 wheel로 빌드해 checkout 밖 새 환경에서 시험. OS마다 작업 공간 세션, 독립된 광학 브라우저 시나리오, 나머지 소비자 검사를 병렬 실행. Windows와 macOS 소비자 작업은 이어서 고정된 `gmsh` 휠을 설치하고(`--gmsh`, 검사 `installed-gmsh`) 라이선스를 다시 감사한 뒤, 휠이 PATH에 없고 임시 폴더(`%TEMP%`, `TMPDIR`)가 ASCII가 아닌 폴더 이름 아래에 있는 상태에서 gmshio의 Gmsh 사례를 실제 Gmsh로 실행. skip이 하나라도 있으면 실패 |
 | `pyodide-smoke` | Ubuntu 24.04; `tests`가 요구하지 않음 | 작은 meshine·galerkin 사례 하나를 Node의 Pyodide(wasm32용 CPython, NumPy 색인 형식이 32비트)에서 돌리고, 같은 사례를 job의 Python으로 돌린 결과와 비교(아래 브라우저 런타임 스모크 검사) |
@@ -245,7 +245,7 @@ requirements 파일 이름은 예전 이름이며 Windows 전용이라는 뜻이
 | `galerkin-order-gates` | Ubuntu 24.04; main push와 수동 dispatch에서만; 한도 180분 | pull request 부분에 넣기엔 긴 galerkin 등록 차수 시험. 각각 스위치가 있을 때만 정의됨: 2D 과도 Navier–Stokes의 공간 차수, `OPENPHYSICS_NAVIER_STOKES_ORDER_GATES=1`로 `tests/galerkin/test_transient_navier_stokes_solver.py`의 `test_spatial_orders_with_dt_tied_to_h`(`n = 8 ... 64`, 8~181 단계; 로컬 한 코어 약 58분, 거의 전부 `n = 64`); 그리고 `k(T)`와 복사를 함께 쓰는 과도 3D 열의 등록 재시도 B2′ 전 단계 행, `OPENPHYSICS_RADIATION3D_KT_GATES=1`로 `tests/galerkin/test_thermal_radiation3d_transient_conductivity_model.py`의 `test_b2_prime_uniform_refinement_all_levels`(가장 고운 단계 로컬 한 코어 약 460 s); 그리고 3D 과도 Navier–Stokes의 쌍 `4 → 8` 공간·벽 힘 차수, `OPENPHYSICS_NAVIER_STOKES3D_ORDER_GATES=1`로 `tests/galerkin/test_transient_navier_stokes3d.py`의 `test_w1_w7_orders_on_the_pair_4_to_8`(로컬 한 코어 264 s). meshloom 없이 checkout에서 실행하고, 단계가 `NODES`에 node id를 적고 정확히 그것들이 돌았는지 확인. pull request는 소스·설치 부분에서 파일들의 다른 시험을 실행([2D 과도 Navier–Stokes](packages/galerkin/transient_navier_stokes.md#검증), [열복사](packages/galerkin/thermal_radiation.md#열전도율-모델과-함께-쓰는-과도-3d)) |
 | `Validate main-only` (`validate-main-only.yml`) | Ubuntu 24.04; 수동 실행에서만 | 브랜치에 대해 `main-only.yml`의 job을 `validate.yml`의 나머지 없이 돌리고 gate `main-only-gate`; 같은 head SHA의 green pull request 실행과 함께일 때에만 증거(아래 참조) |
 
-필수 검사는 **`tests`** 하나입니다. 여섯 부분이(나뉜 부분의 job 열여덟 개씩, 설치 플랫폼 job 아홉 개, Studio 3D 면 브라우저 검사 모두 포함) 모두 성공해야 통과하며, 하나라도
+필수 검사는 **`tests`** 하나입니다. 여섯 부분이(나뉜 부분의 job 스물두 개씩, 설치 플랫폼 job 아홉 개, Studio 3D 면 브라우저 검사 모두 포함) 모두 성공해야 통과하며, 하나라도
 실패·취소·건너뜀이면 실패합니다. main push와 수동 dispatch에서는 job `main-only`도 성공해야 합니다. 이 job은
 `.github/workflows/main-only.yml`(meshloom V26 job 세 개, `geometry3d-full-*` job 열다섯 개, 풀이 관문 job 다섯 개 `heat3d-solver-gates`, `heat3d-solver-hard`, `elastic3d-solver-gates`, `elastic3d-amg-gates`, `electrostatics3d-gates`, `studio-mesh3d-w8`, `studio-stress3d-caps`, `galerkin-order-gates`)을 부르며,
 그 파일의 gate job은 그중 하나라도 성공하지 않으면 실패합니다. pull request에서는 `main-only`가 돌지 않으므로
@@ -360,11 +360,11 @@ meshloom 소스를 import해 시험을 건너뛰게 하기 때문입니다). 이
 멈춘 실행을 끊기 위한 것이며, 호스트 러너 속도가 실행마다 다르기 때문에 여유를 둡니다.
 
 **소스 시험** (`linux-py312-tests`). 루트 설정의 `python -m pytest` 전체(`tests/`와
-`tools/tests/`의 모든 시험)를 job 열여덟 개에서 동시에 돌립니다. 각 job은 전체를 수집한 뒤
+`tools/tests/`의 모든 시험)를 job 스물두 개에서 동시에 돌립니다. 각 job은 전체를 수집한 뒤
 `tools/shards/openphysics_shard.py`가 자기 부분에 배정한 시험 파일만 남깁니다. 파일은 통째로,
 큰 것부터, 그때까지 시간이 가장 적은 부분에 배정하며, 시간은
 `tools/shards/durations.json`의 파일별 초를 씁니다(표에 없는 파일은 중앙값으로 셉니다).
-모든 부분이 같은 수집 결과에서 같은 배정을 계산하므로, 열여덟 부분을 합치면 수집한 시험을
+모든 부분이 같은 수집 결과에서 같은 배정을 계산하므로, 스물두 부분을 합치면 수집한 시험을
 빠짐없이 정확히 한 번씩 돌립니다. 이름으로 고르는 시험은 없습니다. 각 로그 끝에 그 부분의
 파일 수, 시험 수, 예상 시간이 나옵니다. job 하나로 돌리던 때 전체 시험은 2026-11-20에 러너
 CPU에 따라 44~70분, 네 부분으로는 2026-11-21에 10~21분 걸렸습니다. PR #349의 실행
@@ -397,7 +397,7 @@ main 실행 세 번에서 시험 전체의 16분의 1보다 긴 23.3분이어서
 로컬에서 한 부분만 돌리려면:
 
 ```bash
-PYTHONPATH=tools/shards python -m pytest -q -p openphysics_shard --shard 2/18
+PYTHONPATH=tools/shards python -m pytest -q -p openphysics_shard --shard 2/22
 ```
 
 2026-12-04에는 main 실행 47311713729와 47315648180의 소스 18개와 설치 18개 부분에서 파일별 시간을
@@ -406,8 +406,17 @@ PYTHONPATH=tools/shards python -m pytest -q -p openphysics_shard --shard 2/18
 두 번째 실행의 시험 시간을 재배분하면 가장 긴 소스 부분은 21.0분에서 19.1분, 설치 부분은
 22.2분에서 20.4분으로 줄어듭니다. 준비 시간과 러너 대기 시간은 제외한 값입니다.
 
+2026-12-22에는 완전한 실행 두 번, main의 51037771451(`cd0bd97d3`)과 pull request 실행 51018727206(`10edb50d4`)에서
+파일마다 소스 부분과 설치 부분 합 중 가장 긴 값으로 표를 다시 만들었습니다. 그 실행들에 없던 시험 파일 65개는 이전 값을
+그대로 둡니다(1311개 파일, 1231분). 그 실행들에서 이전 표로 나눈 열여덟 부분은 소스 28.8~80.3분, 설치 29.5~76.7분 걸렸고,
+job마다 준비 시간은 2.7~5.7분이었습니다. 두 실행의 파일별 시간으로 다시 계산하면, 새 표로 열여덟 부분일 때 가장 긴 부분은
+71분, 스물두 부분일 때 소스 60분과 설치 60분, 스물네 부분일 때 56분입니다. 가장 큰 파일
+`tests/galerkin/test_stokes3d_minres.py`(50.3분)가 부분 수와 관계없이 약 55분의 바닥을 정합니다. CI는 시험이 늘어날
+여유를 두고 한 부분이 90분 한도보다 훨씬 낮은 65분 아래에 머물도록 스물두 부분으로 돌립니다. 그 실행의 job은 동시에
+52개까지 돌았고, 나뉜 job마다 스물두 부분이 되면 여덟 개가 늘어납니다.
+
 시험 시간의 균형이 어긋나면, 한 번의 완전한 실행에서 나온 JUnit 파일(artifact
-`source-tests-<k>-of-18` 열여덟 개를 한 폴더에 푼 것)로 저장소 루트에서 표를 다시 만듭니다.
+`source-tests-<k>-of-22` 스물두 개를 한 폴더에 푼 것)로 저장소 루트에서 표를 다시 만듭니다.
 
 ```bash
 python tools/shards/openphysics_shard.py --update source-tests-*.xml --source "Validate packages run <id> (main <sha>)"
@@ -415,8 +424,8 @@ python tools/shards/openphysics_shard.py --update source-tests-*.xml --source "V
 
 한 부분은 러너 하나에서 돌고, 한 실행의 시간은 빠른 러너와 느린 러너가 섞인 것이라서 그 시간으로
 나눈 부분이 느린 러너에서는 계획보다 훨씬 오래 걸릴 수 있습니다. `--slowest`는 대신 모든 부분
-전체를 여러 벌(각각 자기 폴더에 푼 한 실행의 `source-tests-<k>-of-18` artifact, 또는 그 실행의
-`installed-test-results-<k>-of-18`; 2026-12-02 전에는 `-of-16`) 받아 파일마다 가장 긴 시간을 남기며, 그러면 부분들이 지금까지 본
+전체를 여러 벌(각각 자기 폴더에 푼 한 실행의 `source-tests-<k>-of-22` artifact, 또는 그 실행의
+`installed-test-results-<k>-of-22`; 2026-12-22 전에는 `-of-18`, 2026-12-02 전에는 `-of-16`) 받아 파일마다 가장 긴 시간을 남기며, 그러면 부분들이 지금까지 본
 가장 느린 러너 기준으로 나뉩니다.
 
 ```bash
@@ -465,10 +474,10 @@ sdist에서), 압축본을 배포 검사와 같은 규칙으로 확인합니다.
 `PHYSMAT_RII_PATH`가 필요합니다. 없으면 그 시험이 건너뛰어지고, 건너뛴 시험이 있으면
 실패하기 때문입니다. Linux에서만 확인했습니다. 소스 시험은 `linux-py312-tests`에서 돕니다.
 
-CI에서는 이 job을 `--shard K/18`로 열여덟 부분, `installed-tests (1/18)`~`(18/18)`로 돌립니다.
+CI에서는 이 job을 `--shard K/22`로 스물두 부분, `installed-tests (1/22)`~`(22/22)`로 돌립니다.
 각 부분은 자기 wheel을 빌드·설치하고(약 2분), 복사한 시험 파일 전체에서
 `tools/shards/openphysics_shard.py`가 소스 시험과 같은 표로 자기에게 배정한 시험 파일을 pytest에
-넘깁니다. 결과 검사는 그 파일마다 결과가 있는지 확인합니다. 열여덟 부분을 합치면 모든 시험 파일을
+넘깁니다. 결과 검사는 그 파일마다 결과가 있는지 확인합니다. 스물두 부분을 합치면 모든 시험 파일을
 한 번씩 돌리며, 각 부분은 자기 파일과 예상 시간을 `shard.json`에 남깁니다. job 하나로 돌리던 때는
 2026-11-20에 러너 CPU에 따라 39~71분 걸렸고, 63분 실행을 여덟으로 나누면 부분마다 7.1~10.9분이며
 가장 긴 부분은 M3 판 세밀화 연구 하나입니다.
@@ -983,10 +992,14 @@ notices, slow 연구.
 (`tools/requirements-py312-linux.txt`, 백엔드 고정 버전, CPU 빌드 torch: Windows는 PyTorch CPU
 인덱스, macOS는 PyPI)을 Python 3.12.10(`platform-install.yml`이 그 두 플랫폼에서 쓰는 버전)으로
 설치하고, 고정 Rust 도구 모음으로 meshloom 커널을 빌드하며, 고정 RII 데이터베이스를 받고 레퍼런스
-도구 비교를 필수로 돌립니다. 플랫폼마다 여덟 부분이 동시에 돌고, 카나리처럼
-`tools/shards/openphysics_shard.py`가 몫을 나누며(`--shard k/8`), 각 부분은 90분에 멈춥니다. 각
-부분의 JUnit 파일은 `platform-tests-<os>-<k>-of-8` 아티팩트로, `pip freeze`는 step summary로
-갑니다. 이슈는 열지 않습니다. 실패는 읽을 보고이지 커밋에 대한 판정이 아닙니다.
+도구 비교를 필수로 돌립니다. 플랫폼마다 열 부분이 동시에 돌고, `tools/shards/openphysics_shard.py`가
+몫을 나누되(`--shard k/10`) 전체 시험 표가 아니라 이 러너들의 slow가 아닌 시간인
+`tools/shards/durations-platform.json`으로 균형을 맞추며(`--shard-durations`), 각 부분은 90분에 멈춥니다. 각
+부분의 JUnit 파일은 `platform-tests-<os>-<k>-of-10` 아티팩트로, `pip freeze`는 step summary로
+갑니다. 이 표는 실행 51031508137(`809b626c6`)에서 파일마다 `windows-2022`와 `macos-15` 중 긴 시간을 씁니다. 그 실행에서
+전체 시험 표로 나눈 여덟 부분은 Windows에서 22.5~83.5분, macOS에서 35.6~82.4분 걸렸습니다. 그 실행을 다시 계산하면 플랫폼
+표로 나눈 열 부분의 가장 긴 부분은 Windows 약 60분, macOS 약 55분입니다(추정. 이 재계산은 여덟 부분 실행의 가장 긴 부분을
+약 5분의 1 많게 예측했습니다). 이슈는 열지 않습니다. 실패는 읽을 보고이지 커밋에 대한 판정이 아닙니다.
 
 플랫폼마다 1번 부분은 보고 전용 단계 둘을 더 돌립니다(실패는 job이 아니라 그 단계에 표시). 첫째는 simcase MCP 서버 시험
 (`tests/simcase/test_mcp_server.py`)만 따로 돌리고 JUnit 파일을 `mcp-server.xml`에 둡니다. 고정 버전에 MCP SDK가 있고,
@@ -1127,7 +1140,7 @@ GB = 10^6 kB):
 
 `Full suite on newer Pythons (manual)` 워크플로(`.github/workflows/python-full-suite.yml`)는
 slow 연구를 포함한 소스 시험 전체를, 필수 job이 3.12에서 돌리는 방식 그대로 CPython 3.13.18과
-3.14.6에서 돌립니다. 18개 부분(`--shard k/18`)을 표준 `ubuntu-24.04` 러너마다 한 부분씩 돌리고,
+3.14.6에서 돌립니다. 22개 부분(`--shard k/22`)을 표준 `ubuntu-24.04` 러너마다 한 부분씩 돌리고,
 같은 고정 버전과 고정 RII 데이터베이스를 쓰며 레퍼런스 도구 비교를 필수로 돌립니다. 필수 3.12
 job이 같은 부분을 같은 종류의 러너에서 돌리므로 부분마다 필요한 메모리가 거기에 들어갑니다. 위의
 컨테이너에는 그만한 메모리가 없었습니다.
@@ -1138,7 +1151,7 @@ job이 같은 부분을 같은 종류의 러너에서 돌리므로 부분마다 
 커밋 때문에 3.12에서도 나는 실패와 구별하게 합니다. CAD 작업기는 빌드하지 않으므로 그것이 필요한
 시험은 건너뜁니다. 이름으로 고르거나 빼는 시험은 없습니다. 각 부분은 120분에 멈춥니다.
 
-부분마다 `python-full-<python>-<k>-of-18` 아티팩트에 담기는 것:
+부분마다 `python-full-<python>-<k>-of-22` 아티팩트에 담기는 것:
 - JUnit 파일;
 - 전체 로그. 버퍼 없이 써서 강제 종료된 부분의 로그는 실행 중이던 시험에서 끝납니다;
 - 기계 정보(`lscpu`, `nproc --all`, `/proc/meminfo`, `uname -a`, `tools/report_numeric_runtime.py`);
@@ -1184,9 +1197,9 @@ step summary에는 CPU, 메모리, pytest 집계가 나옵니다.
 
 - Linux: `distributions-and-test-results`. 사전 검사 묶음별 JUnit XML, 배포물 체크섬과 보고서,
   `numeric-runtime.json`이 든 `.validation/` 디렉터리입니다.
-- 소스 시험: 부분마다 `source-tests-<k>-of-18`. `source-tests-<k>.xml`, 교차 검사 기록,
+- 소스 시험: 부분마다 `source-tests-<k>-of-22`. `source-tests-<k>.xml`, 교차 검사 기록,
   `numeric-runtime.json`이 든 `.validation/` 디렉터리입니다.
-- 설치 시험: 부분마다 `installed-test-results-<k>-of-18`. 빌드한 배포물, `installed-tests.xml`,
+- 설치 시험: 부분마다 `installed-test-results-<k>-of-22`. 빌드한 배포물, `installed-tests.xml`,
   `shard.json`, `installed-origins.json`, `suite-file-hashes.json`, 라이선스 보고서, 교차 검사
   기록이 든 `.validation/` 디렉터리입니다.
 - 설치 플랫폼: OS와 shard(`workspace`, `optical-contexts`, `consumers`)마다 `installed-packages-<os>-<shard>-<run_id>`. 모든 명령의 종료 코드와 로그,

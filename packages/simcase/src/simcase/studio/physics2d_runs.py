@@ -9,13 +9,19 @@ The shell knows no physics. Each problem type is an **adapter** (``ADAPTERS``; t
 - ``ID``, ``TITLE``, ``TYPES`` (the document types it answers) and ``MAX_TRIANGLES`` (Studio's bound on its mesh);
 - ``read(doc) -> Document``: the document read and validated, ``DocumentError`` in the kind's words and path;
 - ``mesh(document) -> meshed`` and ``triangles(meshed) -> int``: the mesh the solve runs on, and its size;
+- ``bound(document, meshed) -> refusal or None`` (optional): the adapter's own bound after meshing and before the
+  solve, as ``{detail, code, path}`` (a transient record's estimated size);
 - ``solve(document, meshed) -> result``;
 - ``digests(result) -> dict`` (optional): the SHA-256 of each full-precision result array, kept in the record as
   ``result_sha256`` (the record's fields are float32);
 - ``record(result) -> dict``: the mesh (``nodes``, ``triangles``, ``boundary`` edges per name), ``fields`` (name,
   title, unit, ``where`` nodes or triangles, values), at most one ``vector`` field (values at the nodes and, for a
-  ``p2`` interpolation, the edge midpoints of ``edges``), ``values`` rows, ``boundary`` rows (``columns``, ``rows``),
-  ``balance`` (or None) and ``history`` (or None).
+  ``p2`` interpolation, the edge midpoints of ``edges``; for a ``p0`` interpolation one per triangle), ``values``
+  rows, ``boundary`` rows (``columns``, ``rows``), ``balance`` (or None: of flow, or of energy with ``what``),
+  ``history`` (or None; for a transient run ``{title, x: {values, unit}, series: [{name, values}]}``), ``warnings``
+  (optional: ``code``, ``path``, ``message``) and, for a transient run, ``time`` ``{values, unit}`` with ``steps``
+  (per instant: ``fields`` {name: [values]}, ``vector``, ``boundary_rows``, ``values``); its top-level arrays and rows
+  are the last instant's, and a field with ``of_vector`` (magnitude, x or y) is computed from the vector.
 
 A run meshes, checks the bound and solves in a **spawn child process** (``Cancel`` terminates it); the parent keeps
 the record. At most one run runs; a few finished runs are kept. The record is ``studio-physics2d-run-v1``:
@@ -47,7 +53,8 @@ router = APIRouter()
 NO_STORE = {"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff"}
 RECORD = "studio-physics2d-run-v1"
 #: adapter id -> module path (imported on first use, in the server and in the child)
-ADAPTERS = {"flow2d": "simcase.studio.physics2d_flow", "conjugate2d": "simcase.studio.physics2d_conjugate"}
+ADAPTERS = {"flow2d": "simcase.studio.physics2d_flow", "conjugate2d": "simcase.studio.physics2d_conjugate",
+           "porous2d": "simcase.studio.physics2d_porous"}
 MAX_DONE, MAX_FAILED = 4, 4
 RUN_PREFIX = "p2d-"
 RECORD_BYTES = 8_000_000
@@ -122,6 +129,11 @@ def child(module, doc, conn) -> None:
                                              f"{a.MAX_TRIANGLES} (a larger mesh.element_size, or run the document with "
                                              "simcase)", "code": "E-MESH-COUNT", "path": "mesh.element_size"}))
             return
+        if hasattr(a, "bound"):           # an adapter's own bound before the solve (a transient record's size)
+            refusal = a.bound(document, meshed)
+            if refusal:
+                conn.send(("refused", refusal))
+                return
         conn.send(("meshed", {"triangles": count}))
         result = a.solve(document, meshed)
         record = a.record(result)

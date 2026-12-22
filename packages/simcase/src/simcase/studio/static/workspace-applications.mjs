@@ -12,14 +12,15 @@ export const APPLICATIONS=Object.freeze([
 export const COUPLED_TEMPLATES=Object.freeze([
  Object.freeze({id:'heated-waveguide',title:'Heated silicon waveguide',status:'Heat → optical modes · coupled',available:true,description:'Steady heat under a heater gives n(T) to a silicon core\'s optical modes on one mesh.',scope:'500 × 220 nm core on oxide · 2 µm heater 1.1 µm above · bottom at 300 K · λ 1550 nm'})
 ]);
-// Transient magnetics (2D; workspace-magnetics2d-view.mjs), plates and shells (workspace-shell-view.mjs) and 2D physics
-// (workspace-physics2d-view.mjs): each its own page, opened from its card (not a physics selection of the workspace).
+// Transient magnetics (2D; workspace-magnetics2d-view.mjs), plates and shells (workspace-shell-view.mjs), 2D physics
+// (workspace-physics2d-view.mjs) and 3D frames (workspace-frame-view.mjs): each its own page, opened from its card (not a physics selection of the workspace).
 // From seven cards on, each card's description is short (about 90 characters, three lines at 262 px); what a page
 // can do in full is said on the page itself.
 export const VIEW_TEMPLATES=Object.freeze([
  Object.freeze({id:'transient-magnetics',title:'Transient magnetics',status:'Transient eddy currents and rotating machines · 2D',available:true,description:'Run eddy-current or machine examples, then step through their fields in time or angle.',scope:'2D planar or axisymmetric · eddy currents in time · machines turning or swept by angle · shapes edited in the document'}),
  Object.freeze({id:'plates-shells',title:'Plates and shells',status:'Static plates and shells · laminates',available:true,description:'Edit a plate\'s or shell\'s plies, edges and loads, then read deflection and forces.',scope:'Rectangular plates · cylinder, sphere or plane shells · isotropic or ply stacks · static only'}),
- Object.freeze({id:'physics2d',title:'2D physics',status:'Steady flow and conjugate heat on a 2D mesh',available:true,description:'Open a 2D flow or conjugate heat example or document, edit its values, run it, and read its fields, flows and heat rates.',scope:'Stokes or Navier–Stokes · planar or axisymmetric · conjugate heat in solids and a fluid · arrows, streamlines, boundary forces and heat rates'})
+ Object.freeze({id:'physics2d',title:'2D physics',status:'Flow, conjugate heat and Darcy flow on a 2D mesh',available:true,description:'Open a 2D flow, conjugate heat or Darcy flow example or document, edit its values, run it, and read its fields, flows and heat rates.',scope:'Stokes or Navier–Stokes · planar or axisymmetric · conjugate heat in solids and a fluid · Darcy flow in porous media, steady or in time · arrows, streamlines, boundary forces and heat rates, a time slider'}),
+ Object.freeze({id:'frames',title:'3D frames',status:'Frames and trusses · forces, modes, buckling',available:true,description:'Build or open a 3D frame, load it, run it, and read the section-force diagrams or its modes.',scope:'Straight beams and truss bars · static, modes, buckling · loads inside members, springs'})
 ]);
 export function templatePhysics(id){
  const application=APPLICATIONS.find(a=>a.id===id);
@@ -224,7 +225,8 @@ export const CHOOSER_NOTES=Object.freeze([
  'Heated silicon waveguide: a multiphysics model of steady heat and optical modes on one mesh. Add or remove physics and couplings, check them before running, and run every physics in solve order. File › Save keeps the model with its runs, their names and pins, and the without-heater results.',
  'Transient magnetics: 2D planar or axisymmetric eddy currents in time, rotating machines turning in time or swept by rotor angle; shapes are edited in the document, the page edits values.',
  'Plates and shells: static rectangular plates and cylinder, sphere or plane shells, isotropic or ply stacks, with their edges and loads.',
- '2D physics: steady Stokes or Navier–Stokes flow, planar or axisymmetric, and conjugate heat in solids cooled by a fluid, with arrows, streamlines, per-boundary flow rates, forces and heat rates, the mass or energy balance, warnings and the convergence history; Cancel ends a run.'
+ '2D physics: steady Stokes or Navier–Stokes flow, planar or axisymmetric, conjugate heat in solids cooled by a fluid, and Darcy flow in porous media, steady or in time, with arrows, streamlines, per-boundary flow rates, forces and heat rates, the mass or energy balance, warnings and the convergence or time history and a time slider; Cancel ends a run.',
+ '3D frames: straight beams and truss bars in space, static with loads inside members and springs, modes and buckling; section-force diagrams with every point-load jump marked, reactions, end forces and the largest normal stress; Cancel ends a run.'
 ]);
 export const CHOOSER_CHOICE='Choosing a model sets which physics it solves. Dimensions you entered and runs you completed are kept, and Undo takes the choice back between the optical, steady heat and Joule heating models. The heated silicon waveguide has its own Undo for its edits: to leave it, choose another model here.';
 // The restore box waits until the stored records have been read: the latest record and the

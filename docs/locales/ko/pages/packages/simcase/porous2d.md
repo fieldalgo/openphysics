@@ -12,8 +12,9 @@
 | `flow.darcy_transient2d` | 저류가 있는 과도 다르시 유동, `solve_transient_darcy` |
 | `mechanics.poroelasticity2d` | 평면 변형의 준정적 Biot 압밀, 완전 결합, [`galerkin.poroelasticity.solve_poroelasticity`](../galerkin/poroelasticity.md)(Taylor–Hood P2/P1) |
 
-명령줄과 Python API로 실행합니다. Studio는 이 종류를 실행하지 않습니다. `/api/validate`가 코드가 붙은
-헤드리스 거부로 돌려보냅니다. 예제는 다음과 같습니다.
+명령줄과 Python API로 실행합니다. Studio의 2D 물리 화면은 `flow.darcy2d`와 `flow.darcy_transient2d`를 고치고 실행합니다
+([작업 공간](workspace.md#2d-화면의-다공성-매질)). `mechanics.poroelasticity2d`는 Studio가 실행하지 않습니다.
+`/api/validate`가 코드가 붙은 헤드리스 거부로 돌려보냅니다. 예제는 다음과 같습니다.
 - [`porous_terzaghi_column.json`](../../../../../../examples/simcase/porous_terzaghi_column.json): Terzaghi 기둥.
 - [`porous_sheet_pile_seepage.json`](../../../../../../examples/simcase/porous_sheet_pile_seepage.json): 널말뚝 아래
   침투. 유량이 Harr 닫힌 해보다 3% 적은 것은 예제의 널말뚝이 두께 0.2 m이고 Harr의 널말뚝은 두께가 없기 때문이며,

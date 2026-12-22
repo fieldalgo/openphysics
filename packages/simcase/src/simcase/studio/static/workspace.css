@@ -713,3 +713,19 @@ svg.m3-triad{position:absolute;left:8px;bottom:8px;width:56px;height:56px;max-wi
 .p2d-warnings li{margin:3px 0;overflow-wrap:anywhere}
 .p2d-tree li.p2d-warned{box-shadow:inset 3px 0 0 #c98a00}
 .p2d-warn-mark{color:#a86a00}
+/* 3D frames (workspace-frame-view.mjs) */
+.frame-tree li{display:block;padding:3px 6px;margin:1px 0;cursor:pointer;border-radius:2px}
+.frame-tree li[aria-selected="true"]{font-weight:600;background:#e8eef8}
+.frame-tree li:focus{outline:2px solid #285db1;outline-offset:1px}
+.frame-tree li[data-frame-refused-row]{color:#a40e26}
+.frame-stage{display:flex;max-width:100%}
+.frame-canvas{display:block;flex:1 1 auto;min-width:0;width:100%;max-width:960px;height:460px;border:1px solid #d6dfec}
+.frame-field{display:flex;flex-wrap:wrap;gap:4px 8px;align-items:end;padding:4px 0;border-top:1px solid #e5eaf0}
+.frame-field label{flex:1 1 14em;min-width:0}
+.frame-field input,.frame-field select{width:100%;box-sizing:border-box}
+.frame-add-key{display:flex;flex-wrap:wrap;gap:4px 8px;align-items:end;padding:4px 0}
+[data-frame-end-rows] td,[data-frame-node-rows] td,[data-frame-modes] td{text-align:right;font-variant-numeric:tabular-nums;padding:1px 6px}
+[data-frame-end-rows],[data-frame-node-rows]{display:block;max-width:100%;overflow-x:auto}
+@media (max-width:520px){.frame-canvas{height:320px}}
+.p2d-time{display:inline-flex;align-items:center;gap:6px;min-width:0}
+.p2d-time input[type=range]{width:min(240px,50vw)}

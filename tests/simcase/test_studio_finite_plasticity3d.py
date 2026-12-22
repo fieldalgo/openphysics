@@ -58,6 +58,7 @@ import test_mechanics_finite_plasticity3d as kind  # noqa: E402
 
 HERE = Path(__file__).resolve().parent
 PAGE = HERE / "studio_finite_plasticity3d_page.mjs"
+STATIC = Path(model3d_api.__file__).resolve().parent / "static"
 WAIT = 600.0
 BUDGET = {"bar": 15.0, "stop": 15.0, "cavity": 90.0}
 
@@ -74,7 +75,7 @@ def client():
 def page(*calls):
     """The page's answers: each call (module, fn, *args) run under node."""
     body = {"calls": [{"module": c[0], "fn": c[1], "args": list(c[2:])} for c in calls]}
-    done = subprocess.run(["node", str(PAGE)], input=json.dumps(body), capture_output=True, text=True, timeout=120)
+    done = subprocess.run(["node", str(PAGE), STATIC.as_uri() + "/"], input=json.dumps(body), capture_output=True, text=True, timeout=120)
     assert done.returncode == 0, done.stderr
     out = json.loads(done.stdout)
     for c, o in zip(calls, out):
@@ -84,7 +85,7 @@ def page(*calls):
 
 def page_error(module, fn, *args):
     body = {"calls": [{"module": module, "fn": fn, "args": list(args)}]}
-    done = subprocess.run(["node", str(PAGE)], input=json.dumps(body), capture_output=True, text=True, timeout=120)
+    done = subprocess.run(["node", str(PAGE), STATIC.as_uri() + "/"], input=json.dumps(body), capture_output=True, text=True, timeout=120)
     return json.loads(done.stdout)[0].get("error")
 
 
@@ -394,7 +395,7 @@ def test_st_every_status_reader_knows_every_status(client):
     server = heat3d_runs.RUN_STATUSES
     assert set(server) == {"running", "done", "stopped", "error", "cancelled"}
     body = {"calls": [{"module": "N", "const": "RUN_STATUSES"}]}
-    out = subprocess.run(["node", str(PAGE)], input=json.dumps(body), capture_output=True, text=True, timeout=60)
+    out = subprocess.run(["node", str(PAGE), STATIC.as_uri() + "/"], input=json.dumps(body), capture_output=True, text=True, timeout=60)
     page_table = json.loads(out.stdout)[0]["value"]
     assert set(page_table) == set(server)
     for status in server:
@@ -514,7 +515,7 @@ NEW_KEYS = ("finite", "add_finite", "removed_finite", "from_materials_f", "run_f
 
 def test_l3_the_new_words_in_english_and_korean():
     body = {"calls": [{"module": "N", "const": "STRINGS"}]}
-    out = subprocess.run(["node", str(PAGE)], input=json.dumps(body), capture_output=True, text=True, timeout=60)
+    out = subprocess.run(["node", str(PAGE), STATIC.as_uri() + "/"], input=json.dumps(body), capture_output=True, text=True, timeout=60)
     words = json.loads(out.stdout)[0]["value"]
     assert set(words["en"]) == set(words["ko"])
     for key in NEW_KEYS:

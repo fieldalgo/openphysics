@@ -11,6 +11,7 @@ import importlib.util
 import json
 import os
 import random
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -68,12 +69,37 @@ def test_the_stored_table_balances_the_parts(parts):
     assert all(value > 0 for value in load)
 
 
+def _validate_parts():
+    """The number of parts of the source suite in .github/workflows/validate.yml."""
+    text = (ROOT / ".github" / "workflows" / "validate.yml").read_text(encoding="utf-8")
+    found = sorted(set(re.findall(r"--shard \$\{\{ matrix\.shard \}\}/(\d+)", text)))
+    assert len(found) == 1, found
+    return int(found[0])
+
+
 def test_no_file_is_much_longer_than_a_part_of_the_suite():
-    # CI runs eighteen parts (.github/workflows/validate.yml) and assigns whole files, so a
-    # file far above an eighteenth of the suite would set the run's floor; split such a file instead.
+    # CI assigns whole files to the parts of .github/workflows/validate.yml, so a file far above
+    # one part's share of the suite would set the run's floor; split such a file instead.
     seconds = shard.load_durations()
-    part = sum(seconds.values()) / 18
+    part = sum(seconds.values()) / _validate_parts()
     assert max(seconds.values()) <= 1.1 * part, max(seconds, key=seconds.get)
+
+
+def test_both_validate_matrices_and_their_names_agree():
+    text = (ROOT / ".github" / "workflows" / "validate.yml").read_text(encoding="utf-8")
+    parts = _validate_parts()
+    matrix = "[" + ", ".join(str(k) for k in range(1, parts + 1)) + "]"
+    assert text.count(f"shard: {matrix}") == 2
+    assert text.count(f"/{parts})") == 2 and text.count(f"-of-{parts}") == 2
+
+
+def test_the_platform_table_names_existing_test_files():
+    data = json.loads((PLUGIN_DIR / "durations-platform.json").read_text(encoding="utf-8"))
+    assert data["source"] and data["seconds"]
+    missing = [name for name in data["seconds"] if not (ROOT / name).is_file()]
+    assert len(missing) <= len(data["seconds"]) // 10, missing
+    workflow = (ROOT / ".github" / "workflows" / "platform-tests.yml").read_text(encoding="utf-8")
+    assert "--shard-durations tools/shards/durations-platform.json" in workflow
 
 
 def test_the_stored_table_names_existing_test_files():
@@ -126,6 +152,24 @@ def test_parts_of_a_real_collection_add_up_to_the_whole(small_suite):
     assert sorted(sum(parts, [])) == sorted(every)
     files = [{node.split("::")[0] for node in part} for part in parts]
     assert sum(len(f) for f in files) == 3
+
+
+def test_another_table_moves_the_files(small_suite):
+    # A table that makes test_two.py the heaviest file gives it part 1 alone (largest first, to the
+    # least-loaded part); the default table, which lists none of these files, would not.
+    table = small_suite / "times.json"
+    table.write_text(json.dumps({"source": "test", "seconds": {
+        "test_one.py": 1.0, "test_two.py": 100.0, "sub/test_three.py": 1.0}}), encoding="utf-8")
+    result = collect(small_suite, "--shard", "1/2", "--shard-durations", "times.json")
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert {node.split("::")[0] for node in node_ids(result.stdout)} == {"test_two.py"}
+    assert "by times.json" in result.stdout
+
+
+def test_a_missing_table_stops_the_run(small_suite):
+    result = collect(small_suite, "--shard", "1/2", "--shard-durations", "nowhere.json")
+    assert result.returncode == 4
+    assert "--shard-durations" in result.stderr
 
 
 def test_a_bad_shard_stops_the_run(small_suite):

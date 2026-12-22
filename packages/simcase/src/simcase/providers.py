@@ -369,6 +369,9 @@ _BUILTIN_MANIFEST = {
                  "ports": [_out("pore_pressure", "pore_pressure", "Pa", "node"),
                            _out("darcy_velocity", "darcy_velocity", "m/s", "element")]},
     # 2D drift-diffusion: the potential and the carrier densities per node, at each point (the equilibrium first)
+    "mechanics.explicit_dynamics3d": {"field": "structure", "engine": "galerkin", "process": "in_process",
+                                      "ports": [_out("displacement", "displacement", "m", "node"),
+                                                _out("velocity", "velocity", "m/s", "node")]},
     "semiconductor2d": {"field": "electromagnetics", "engine": "galerkin", "process": "in_process",
                         "ports": [_out("electric_potential", "electric_potential", "V", "node"),
                                   _out("electron_concentration", "electron_concentration", "1/m^3", "node"),
@@ -383,6 +386,9 @@ _BUILTIN_MANIFEST = {
     "mechanics_shell": {"field": "structure", "engine": "galerkin", "process": "in_process",
                         "ports": [_out("reaction_force", "reaction_force", "N", "node")]},
     # 3D frames: the reaction forces at the nodes (static documents)
+    # 2D phase change: the temperature and liquid fraction histories at the nodes
+    "thermal_phase_change2d": {"field": "heat", "engine": "galerkin", "process": "in_process",
+                               "ports": [*_THERMAL_PORTS, _out("liquid_fraction", "liquid_fraction", "1", "node")]},
     "frame3d": {"field": "structure", "engine": "galerkin", "process": "in_process",
                 "ports": [_out("reaction_force", "reaction_force", "N", "node")]},
     # 2D rotating machine: rotor and stator in one node set (rotor first, in its own frame)
@@ -401,6 +407,10 @@ _BUILTIN_MANIFEST = {
     "thermal.conjugate3d": {"field": "heat", "engine": "galerkin", "process": "in_process",
                             "ports": [_out("temperature", "temperature", "K", "node"),
                                       _out("velocity", "velocity", "m/s", "node")]},
+    # 2D contact: node displacement and element stress, as mechanics
+    "mechanics_contact2d": {"field": "structure", "engine": "galerkin", "process": "in_process",
+                            "ports": [_out("displacement", "displacement", "m", "node"),
+                                      _out("stress", "stress", "Pa", "element")]},
     "em.modes2d": {"field": "electromagnetics", "engine": "galerkin", "process": "in_process",
                    "ports": [_out("effective_index", "effective_index", "1", "scalar"),
                              {"name": "temperature", "direction": "input", "quantity": "temperature", "unit": "K",

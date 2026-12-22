@@ -8,6 +8,7 @@ only.
 """
 
 import importlib.util
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -74,3 +75,20 @@ def test_a_bad_shard_is_refused_before_anything_is_built(tmp_path):
     assert result.returncode == 2
     assert "--shard" in result.stderr
     assert not (tmp_path / "out").exists()
+
+
+def test_no_test_reads_a_file_the_suite_leaves_behind():
+    """The suite carries tests/, examples/ and docs/; a test that opens a studies/ file passes in the checkout only."""
+    tests = Path(__file__).resolve().parents[2] / "tests"
+    found = [str(p.relative_to(tests)) for p in sorted(tests.rglob("*.py"))
+             if re.search(r"""/\s*["']studies(["']|/)""", p.read_text(encoding="utf-8"))]
+    assert found == []
+
+
+def test_no_python_test_runs_a_page_module_from_the_source_tree():
+    """A .mjs runner that a test_*.py file starts gets the installed package's static folder as an argument."""
+    tests = Path(__file__).resolve().parents[2] / "tests"
+    python = "\n".join(p.read_text(encoding="utf-8") for p in sorted(tests.rglob("*.py")))
+    found = [p.name for p in sorted(tests.rglob("*.mjs"))
+             if f'"{p.name}"' in python and re.search(r"""\.\./packages/|["']packages["']""", p.read_text(encoding="utf-8"))]
+    assert found == []

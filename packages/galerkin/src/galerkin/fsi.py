@@ -44,7 +44,8 @@ from .navier_stokes import solve_navier_stokes
 
 __all__ = ["SolidConvergenceError", "FsiConvergenceError", "StVenantKirchhoff2DResult", "SteadyFsi2DResult",
            "StVenantKirchhoffDynamic2DResult", "solve_st_venant_kirchhoff_2d", "solve_st_venant_kirchhoff_dynamic_2d",
-           "solve_fsi_steady_2d", "fluid_boundary_force", "fluid_boundary_force_history", "region_submesh"]
+           "solve_fsi_steady_2d", "fluid_boundary_force", "fluid_boundary_force_history", "region_submesh",
+           "TransientFsi2DResult", "solve_transient_fsi_2d"]
 
 _STEP = 1e-30                       # the complex step
 _NEWTON_TOL = 1e-10                 # the solid residual relative to the load
@@ -398,9 +399,242 @@ def _time_derivatives(value, x, y, t, h, name):
     return vel, acc
 
 
+def _generalized_alpha(spectral_radius):
+    """(alpha_m, alpha_f, gamma, beta) of generalized-alpha for the high-frequency spectral radius rho_inf
+    (Chung and Hulbert 1993): second order, and the least dissipation at low frequency for that rho_inf."""
+    r = float(spectral_radius)
+    am, af = (2.0 * r - 1.0) / (r + 1.0), r / (r + 1.0)
+    gamma = 0.5 - am + af
+    return am, af, gamma, 0.25 * (1.0 - am + af) ** 2
+
+
+def _spectral_radius(value):
+    if value is None:
+        return None
+    if isinstance(value, str):
+        refuse_text("spectral_radius", value)
+    if isinstance(value, (bool, np.bool_)) or not isinstance(value, (int, float, np.integer, np.floating)):
+        raise ValueError("spectral_radius must be None (Newmark's average acceleration) or a number in [0, 1]")
+    r = float(value)
+    if not np.isfinite(r) or r < 0.0 or r > 1.0:
+        raise ValueError("spectral_radius must be None (Newmark's average acceleration) or a number in [0, 1]")
+    return r
+
+
+class _Newmark:
+    """The St. Venant–Kirchhoff Newmark (average acceleration) step with its state u, v, a kept between steps.
+    ``trial`` solves one step without changing the state; ``accept`` commits a trial. The public dynamic solver and the
+    transient coupling both step through it."""
+
+    def __init__(self, mesh, lam, mu, rho, dt, prescribed_displacement, body_force_density, t0, initial_displacement,
+                 initial_velocity, nodal_load=None, spectral_radius=None):
+        self.solid = solid = _Solid(mesh, lam, mu)
+        self.lam, self.mu, self.rho, self.dt = lam, mu, rho, dt
+        self.n2 = n2 = solid.n2
+        self.size = size = 2 * n2
+        self.tags = _held_tags(solid, prescribed_displacement)
+        held_dofs = np.array(sorted(set(np.concatenate([d for d, _v in self.tags]).tolist())), dtype=int)
+        self.held_dofs = held_dofs
+        self.held = held = np.concatenate([held_dofs, held_dofs + n2])
+        free = np.ones(size, dtype=bool)
+        free[held] = False
+        self.free = free
+        self.body_force_density = body_force_density
+        self.nodal_load = nodal_load
+        self.rows = np.repeat(solid.dofs, 12, axis=1).ravel()
+        self.cols = np.tile(solid.dofs, (1, 12)).ravel()
+        nn = rho * np.einsum("tq,qi,qj->tij", solid.w, solid.N, solid.N)
+        Me = np.zeros((len(solid.dofs), 12, 12))
+        Me[:, :6, :6] = nn
+        Me[:, 6:, 6:] = nn
+        self.M = M = sp.csr_matrix((Me.ravel(), (self.rows, self.cols)), (size, size)).tocsc()
+        self.Mff, self.Mfh = M[free][:, free], M[free][:, held]
+        self.absM = abs(M)
+        # the rounding of the internal forces: E = (F^T F - I)/2 with F of order one loses about eps in absolute
+        # terms, so the internal forces carry about eps (lambda + 2 mu) int |grad N_i| whatever the strain
+        gsum = np.einsum("tq,tqid->ti", solid.w, np.abs(solid.G))
+        self.stiff = (lam + 2.0 * mu) * np.bincount(solid.dofs.ravel(),
+                                                    weights=np.concatenate([gsum, gsum], axis=1).ravel(), minlength=size)
+        u = self._start(initial_displacement, "initial_displacement")
+        v = self._start(initial_velocity, "initial_velocity")
+        uh, vh, ah = self.held_state(t0)
+        u[held], v[held] = uh, vh
+        a = np.zeros(size)
+        a[held] = ah
+        f0 = self.external(t0, None if nodal_load is None else self.nodal_at(t0))
+        a[free] = splu(self.Mff).solve((f0 - self.internal(u)[0])[free] - self.Mfh @ ah)
+        self.u, self.v, self.a, self.t = u, v, a, t0
+        self.alpha = None if spectral_radius is None else _generalized_alpha(spectral_radius)
+        self.f_prev = f0                # the external forces of the committed state (generalized-alpha mixes them)
+
+    def _start(self, value, name):
+        if value is None:
+            return np.zeros(self.size)
+        arr = np.asarray(value, dtype=float)
+        if arr.shape != (self.n2, 2) or not np.all(np.isfinite(arr)):
+            raise ValueError(f"{name} must be a finite ({self.n2}, 2) array")
+        return np.concatenate([arr[:, 0], arr[:, 1]])
+
+    def held_state(self, tk):
+        n2, solid = self.n2, self.solid
+        u = np.zeros((n2, 2))
+        v = np.zeros((n2, 2))
+        a = np.zeros((n2, 2))
+        for dofs, value in self.tags:
+            x, y = solid.coords[dofs, 0], solid.coords[dofs, 1]
+            u[dofs] = _timed_vectors(value, x, y, tk, "prescribed_displacement")
+            v[dofs], a[dofs] = _time_derivatives(value, x, y, tk, 1e-2 * self.dt, "prescribed_displacement")
+        flat = lambda z: np.concatenate([z[:, 0], z[:, 1]])                # noqa: E731
+        return flat(u)[self.held], flat(v)[self.held], flat(a)[self.held]
+
+    def nodal_at(self, tk):
+        raw = self.nodal_load(tk)
+        if isinstance(raw, str):
+            refuse_text("force_per_depth", raw)
+        arr = np.asarray(raw, dtype=float)
+        if arr.shape != (self.n2, 2) or not np.all(np.isfinite(arr)):
+            raise ValueError(f"force_per_depth must be a finite ({self.n2}, 2) array (or a callable t returning one)")
+        return arr
+
+    def external(self, tk, nodal):
+        """Assembled external forces at time tk: the body force plus nodal loads (N + E, 2) or None."""
+        solid, size = self.solid, self.size
+        out = np.zeros(size)
+        if self.body_force_density is not None:
+            b = _timed_vectors(self.body_force_density, solid.points[..., 0], solid.points[..., 1], tk,
+                               "body_force_density")
+            local = np.einsum("tq,qi,tqc->tic", solid.w, solid.N, b)
+            out = np.bincount(solid.dofs.ravel(), weights=np.concatenate([local[..., 0], local[..., 1]], axis=1).ravel(),
+                              minlength=size)
+        if nodal is not None:
+            arr = np.asarray(nodal, dtype=float)
+            out = out + np.concatenate([arr[:, 0], arr[:, 1]])
+        return out
+
+    def internal(self, x):
+        """The assembled internal forces and the assembled sums of their element contributions' magnitudes."""
+        solid = self.solid
+        Re = solid.residual(x[solid.dofs], None).ravel()
+        return (np.bincount(solid.dofs.ravel(), weights=Re, minlength=self.size),
+                np.bincount(solid.dofs.ravel(), weights=np.abs(Re), minlength=self.size))
+
+    def strain_energy(self, x):
+        solid = self.solid
+        L = x[solid.dofs]
+        U = np.stack([L[:, :6], L[:, 6:]], axis=-1)
+        F = np.eye(2) + np.einsum("tqid,tic->tqcd", solid.G, U)
+        E = 0.5 * (np.einsum("tqki,tqkj->tqij", F, F) - np.eye(2))
+        tr = E[..., 0, 0] + E[..., 1, 1]
+        W = 0.5 * self.lam * tr ** 2 + self.mu * np.einsum("tqij,tqij->tq", E, E)
+        return float(np.sum(solid.w * W))
+
+    def kinetic(self, v):
+        return 0.5 * float(v @ (self.M @ v))
+
+    def trial(self, t_new, nodal, step):
+        """One Newmark step from the committed state to t_new with nodal loads (N + E, 2) or None; returns the new
+        state without committing it. With a spectral radius, a generalized-alpha step instead."""
+        if self.alpha is not None:
+            return self._trial_alpha(t_new, nodal, step)
+        dt, M, held, free, solid = self.dt, self.M, self.held, self.free, self.solid
+        u, v, a = self.u, self.v, self.a
+        uh, vh, ah = self.held_state(t_new)
+        f_ext = self.external(t_new, nodal)
+        predictor = u + dt * v + 0.25 * dt * dt * a
+        x = u + dt * v                  # Newton starts without the acceleration: u + dt v + dt^2 a / 2 is an explicit
+        x[held] = uh                    # step, unstable for the stiff modes (omega dt >> 1) a large step or a point load excites
+        history = []
+        for _it in range(_NEWTON_MAX):
+            acc = 4.0 / (dt * dt) * (x - predictor)                  # a^{n+1} of the Newmark rule
+            acc[held] = ah
+            fi, fi_abs = self.internal(x)
+            R = (M @ acc + fi - f_ext)[free]
+            forces = float(np.max((self.absM @ np.abs(acc) + fi_abs + np.abs(f_ext))[free]))
+            operands = 4.0 / (dt * dt) * (np.abs(x) + np.abs(predictor))       # forming a^{n+1} rounds at this size
+            rounding = _ROUNDING * float(np.max((self.absM @ operands + self.stiff)[free]))
+            largest = float(np.max(np.abs(R)))
+            norm = largest / max(forces, np.finfo(float).tiny)                    # normalized residual
+            history.append(norm)
+            if not np.isfinite(norm):
+                break
+            if largest <= max(_DYNAMIC_TOL * forces, rounding):
+                break
+            Je = solid.jacobian(x[solid.dofs])
+            K = sp.csr_matrix((Je.ravel(), (self.rows, self.cols)), (self.size, self.size)).tocsc()
+            x[free] -= splu((K[free][:, free] + 4.0 / (dt * dt) * self.Mff).tocsc()).solve(R)
+        else:
+            raise SolidConvergenceError(f"the St. Venant–Kirchhoff Newton iteration did not converge in time step {step} "
+                                        f"(t = {t_new:.6g} s, last residual {history[-1]:.3e})", history)
+        if not np.isfinite(history[-1]):
+            raise SolidConvergenceError(f"the St. Venant–Kirchhoff Newton iteration diverged in time step {step} "
+                                        f"(t = {t_new:.6g} s)", history)
+        a_new = 4.0 / (dt * dt) * (x - predictor)
+        a_new[held] = ah
+        v_new = v + 0.5 * dt * (a + a_new)
+        v_new[held] = vh
+        return {"u": x, "v": v_new, "a": a_new, "t": t_new, "newton": len(history) - 1}
+
+    def accept(self, state):
+        self.u, self.v, self.a, self.t = state["u"], state["v"], state["a"], state["t"]
+        if "f_ext" in state:
+            self.f_prev = state["f_ext"]
+
+    def _trial_alpha(self, t_new, nodal, step):
+        """One generalized-alpha step (Chung and Hulbert 1993): M a_(n+1-am) + f_int(u_(n+1-af)) = f_ext mixed
+        (1 - af) f^(n+1) + af f^n, with x_(n+1-a) = (1 - a) x_(n+1) + a x_n and Newmark's update in beta, gamma."""
+        am, af, gamma, beta = self.alpha
+        dt, M, held, free, solid = self.dt, self.M, self.held, self.free, self.solid
+        u, v, a = self.u, self.v, self.a
+        uh, vh, ah = self.held_state(t_new)
+        # the mixed inertia term stands for the acceleration at the force level t_(n+1-af): the prescribed degrees of
+        # freedom take theirs there (mixing the exact accelerations of t_n and t_(n+1) with am would be first order)
+        ah_mid = self.held_state(t_new - af * dt)[2]
+        f_new = self.external(t_new, nodal)
+        f_mix = (1.0 - af) * f_new + af * self.f_prev
+        predictor = u + dt * v + (0.5 - beta) * dt * dt * a
+        c = 1.0 / (beta * dt * dt)
+        x = u + dt * v
+        x[held] = uh
+        history = []
+        for _it in range(_NEWTON_MAX):
+            acc = c * (x - predictor)
+            mixed = (1.0 - am) * acc + am * a
+            mixed[held] = ah_mid
+            xm = (1.0 - af) * x + af * u
+            fi, fi_abs = self.internal(xm)
+            R = (M @ mixed + fi - f_mix)[free]
+            forces = float(np.max((self.absM @ np.abs(mixed) + fi_abs + np.abs(f_mix))[free]))
+            operands = (1.0 - am) * c * (np.abs(x) + np.abs(predictor)) + abs(am) * np.abs(a)
+            rounding = _ROUNDING * float(np.max((self.absM @ operands + self.stiff)[free]))
+            largest = float(np.max(np.abs(R)))
+            norm = largest / max(forces, np.finfo(float).tiny)
+            history.append(norm)
+            if not np.isfinite(norm):
+                break
+            if largest <= max(_DYNAMIC_TOL * forces, rounding):
+                break
+            Je = solid.jacobian(xm[solid.dofs])
+            K = sp.csr_matrix((Je.ravel(), (self.rows, self.cols)), (self.size, self.size)).tocsc()
+            x[free] -= splu(((1.0 - af) * K[free][:, free] + (1.0 - am) * c * self.Mff).tocsc()).solve(R)
+        else:
+            raise SolidConvergenceError(f"the St. Venant–Kirchhoff Newton iteration did not converge in time step {step} "
+                                        f"(t = {t_new:.6g} s, last residual {history[-1]:.3e})", history)
+        if not np.isfinite(history[-1]):
+            raise SolidConvergenceError(f"the St. Venant–Kirchhoff Newton iteration diverged in time step {step} "
+                                        f"(t = {t_new:.6g} s)", history)
+        a_new = c * (x - predictor)
+        a_new[held] = ah
+        v_new = v + dt * ((1.0 - gamma) * a + gamma * a_new)
+        v_new[held] = vh
+        return {"u": x, "v": v_new, "a": a_new, "t": t_new, "newton": len(history) - 1, "f_ext": f_new}
+
+    def displacement(self, x):
+        return np.stack([x[:self.n2], x[self.n2:]], axis=-1)
+
+
 def solve_st_venant_kirchhoff_dynamic_2d(mesh, *, youngs_modulus, poisson_ratio, mass_density, time,
                                          prescribed_displacement, body_force_density=None, force_per_depth=None,
-                                         initial_displacement=None, initial_velocity=None):
+                                         initial_displacement=None, initial_velocity=None, spectral_radius=None):
     """Plane-strain St. Venant–Kirchhoff elastodynamics on ``mesh`` (straight-sided triangles, m), total
     Lagrangian, P2: rho u'' - div P(F) = b. Returns a :class:`StVenantKirchhoffDynamic2DResult`.
 
@@ -421,10 +655,18 @@ def solve_st_venant_kirchhoff_dynamic_2d(mesh, *, youngs_modulus, poisson_ratio,
     (N/m^3 per reference volume): a constant 2-vector or a callable (X, Y, t) -> (..., 2). force_per_depth: nodal
     loads (N per metre of depth) at the P2 degrees of freedom, an (N + E, 2) array or a callable t -> (N + E, 2).
     initial_displacement and initial_velocity: (N + E, 2) arrays (zero by default); the initial acceleration is the
-    one in equilibrium with them."""
+    one in equilibrium with them.
+    spectral_radius: None (default) for Newmark's average acceleration as above, or rho_inf in [0, 1] for
+    generalized-alpha (Chung and Hulbert 1993; alpha_m = (2 rho_inf - 1)/(rho_inf + 1), alpha_f =
+    rho_inf/(rho_inf + 1), gamma = 1/2 - alpha_m + alpha_f, beta = (1 - alpha_m + alpha_f)^2 / 4): second order,
+    and a mode with omega dt -> infinity is multiplied by about -rho_inf per step, so the step-to-step oscillation
+    that a wrong start or a stiff mode leaves is damped; rho_inf = 1 damps nothing (it is not the same arithmetic as
+    None: the internal forces are taken at the mid level). The balance M a_(n+1-alpha_m) + f_int(u_(n+1-alpha_f)) =
+    (1 - alpha_f) f^(n+1) + alpha_f f^n is solved by Newton's method with the tangent (1 - alpha_f) K +
+    (1 - alpha_m)/(beta dt^2) M, to the stopping rule above."""
     for name, value in (("prescribed_displacement", prescribed_displacement), ("body_force_density", body_force_density),
                         ("force_per_depth", force_per_depth), ("initial_displacement", initial_displacement),
-                        ("initial_velocity", initial_velocity), ("time", time)):
+                        ("initial_velocity", initial_velocity), ("time", time), ("spectral_radius", spectral_radius)):
         refuse_text(name, value)
     if not isinstance(mesh, Mesh):
         raise ValueError("mesh must be a galerkin.mesh.Mesh")
@@ -437,138 +679,26 @@ def solve_st_venant_kirchhoff_dynamic_2d(mesh, *, youngs_modulus, poisson_ratio,
     if np.any(steps <= 0) or np.max(np.abs(steps - steps[0])) > 1e-12 * steps[0]:
         raise ValueError("time must be strictly increasing and uniformly spaced (to 1e-12 relative)")
     dt = float(steps[0])
-    solid = _Solid(mesh, lam, mu)
-    n2, size = solid.n2, 2 * solid.n2
-    tags = _held_tags(solid, prescribed_displacement)
-    held_dofs = np.array(sorted(set(np.concatenate([d for d, _v in tags]).tolist())), dtype=int)
-    held = np.concatenate([held_dofs, held_dofs + n2])
-    free = np.ones(size, dtype=bool)
-    free[held] = False
-
-    def held_state(tk, derivatives):
-        u = np.zeros((n2, 2))
-        v = np.zeros((n2, 2))
-        a = np.zeros((n2, 2))
-        for dofs, value in tags:
-            x, y = solid.coords[dofs, 0], solid.coords[dofs, 1]
-            u[dofs] = _timed_vectors(value, x, y, tk, "prescribed_displacement")
-            if derivatives:
-                v[dofs], a[dofs] = _time_derivatives(value, x, y, tk, 1e-2 * dt, "prescribed_displacement")
-        flat = lambda z: np.concatenate([z[:, 0], z[:, 1]])                # noqa: E731
-        return flat(u)[held], flat(v)[held], flat(a)[held]
-
-    def start(value, name):
-        if value is None:
-            return np.zeros(size)
-        arr = np.asarray(value, dtype=float)
-        if arr.shape != (n2, 2) or not np.all(np.isfinite(arr)):
-            raise ValueError(f"{name} must be a finite ({n2}, 2) array")
-        return np.concatenate([arr[:, 0], arr[:, 1]])
-
-    rows = np.repeat(solid.dofs, 12, axis=1).ravel()
-    cols = np.tile(solid.dofs, (1, 12)).ravel()
-    nn = rho * np.einsum("tq,qi,qj->tij", solid.w, solid.N, solid.N)
-    Me = np.zeros((len(solid.dofs), 12, 12))
-    Me[:, :6, :6] = nn
-    Me[:, 6:, 6:] = nn
-    M = sp.csr_matrix((Me.ravel(), (rows, cols)), (size, size)).tocsc()
-    Mff, Mfh = M[free][:, free], M[free][:, held]
-
-    def nodal(tk):
-        raw = force_per_depth(tk) if callable(force_per_depth) else force_per_depth
-        if isinstance(raw, str):
-            refuse_text("force_per_depth", raw)
-        arr = np.asarray(raw, dtype=float)
-        if arr.shape != (n2, 2) or not np.all(np.isfinite(arr)):
-            raise ValueError(f"force_per_depth must be a finite ({n2}, 2) array (or a callable t returning one)")
-        return np.concatenate([arr[:, 0], arr[:, 1]])
-
-    def external(tk):
-        out = np.zeros(size)
-        if body_force_density is not None:
-            b = _timed_vectors(body_force_density, solid.points[..., 0], solid.points[..., 1], tk, "body_force_density")
-            local = np.einsum("tq,qi,tqc->tic", solid.w, solid.N, b)
-            out = np.bincount(solid.dofs.ravel(), weights=np.concatenate([local[..., 0], local[..., 1]], axis=1).ravel(),
-                              minlength=size)
-        if force_per_depth is not None:
-            out = out + nodal(tk)
-        return out
-
-    def internal(x):
-        """The assembled internal forces and the assembled sums of their element contributions' magnitudes."""
-        Re = solid.residual(x[solid.dofs], None).ravel()
-        return (np.bincount(solid.dofs.ravel(), weights=Re, minlength=size),
-                np.bincount(solid.dofs.ravel(), weights=np.abs(Re), minlength=size))
-
-    def strain_energy(x):
-        L = x[solid.dofs]
-        U = np.stack([L[:, :6], L[:, 6:]], axis=-1)
-        F = np.eye(2) + np.einsum("tqid,tic->tqcd", solid.G, U)
-        E = 0.5 * (np.einsum("tqki,tqkj->tqij", F, F) - np.eye(2))
-        tr = E[..., 0, 0] + E[..., 1, 1]
-        W = 0.5 * lam * tr ** 2 + mu * np.einsum("tqij,tqij->tq", E, E)
-        return float(np.sum(solid.w * W))
-
-    u = start(initial_displacement, "initial_displacement")
-    v = start(initial_velocity, "initial_velocity")
-    uh, vh, ah = held_state(t[0], True)
-    u[held], v[held] = uh, vh
-    a = np.zeros(size)
-    a[held] = ah
-    a[free] = splu(Mff).solve((external(t[0]) - internal(u)[0])[free] - Mfh @ ah)
-    absM = abs(M)
-    # the rounding of the internal forces: E = (F^T F - I)/2 with F of order one loses about eps in absolute terms,
-    # so the internal forces carry about eps (lambda + 2 mu) int |grad N_i| whatever the strain
-    gsum = np.einsum("tq,tqid->ti", solid.w, np.abs(solid.G))
-    stiff = (lam + 2.0 * mu) * np.bincount(solid.dofs.ravel(), weights=np.concatenate([gsum, gsum], axis=1).ravel(),
-                                           minlength=size)
-    displacements, velocities = [u.copy()], [v.copy()]
-    kinetic, strain = [0.5 * float(v @ (M @ v))], [strain_energy(u)]
+    stepper = _Newmark(mesh, lam, mu, rho, dt, prescribed_displacement, body_force_density, t[0],
+                       initial_displacement, initial_velocity,
+                       None if force_per_depth is None else (lambda tk: force_per_depth(tk) if callable(force_per_depth)
+                                                             else force_per_depth),
+                       spectral_radius=_spectral_radius(spectral_radius))
+    n2 = stepper.n2
+    displacements, velocities = [stepper.u.copy()], [stepper.v.copy()]
+    kinetic, strain = [stepper.kinetic(stepper.v)], [stepper.strain_energy(stepper.u)]
     counts = []
     for step in range(1, len(t)):
-        uh, vh, ah = held_state(t[step], True)
-        f_ext = external(t[step])
-        predictor = u + dt * v + 0.25 * dt * dt * a
-        x = u + dt * v                  # Newton starts without the acceleration: u + dt v + dt^2 a / 2 is an explicit
-        x[held] = uh                    # step, unstable for the stiff modes (omega dt >> 1) a large step or a point load excites
-        history = []
-        for _it in range(_NEWTON_MAX):
-            acc = 4.0 / (dt * dt) * (x - predictor)                  # a^{n+1} of the Newmark rule
-            acc[held] = ah
-            fi, fi_abs = internal(x)
-            R = (M @ acc + fi - f_ext)[free]
-            forces = float(np.max((absM @ np.abs(acc) + fi_abs + np.abs(f_ext))[free]))
-            operands = 4.0 / (dt * dt) * (np.abs(x) + np.abs(predictor))       # forming a^{n+1} rounds at this size
-            rounding = _ROUNDING * float(np.max((absM @ operands + stiff)[free]))
-            largest = float(np.max(np.abs(R)))
-            norm = largest / max(forces, np.finfo(float).tiny)                    # normalized residual
-            history.append(norm)
-            if not np.isfinite(norm):
-                break
-            if largest <= max(_DYNAMIC_TOL * forces, rounding):
-                break
-            Je = solid.jacobian(x[solid.dofs])
-            K = sp.csr_matrix((Je.ravel(), (rows, cols)), (size, size)).tocsc()
-            x[free] -= splu((K[free][:, free] + 4.0 / (dt * dt) * Mff).tocsc()).solve(R)
-        else:
-            raise SolidConvergenceError(f"the St. Venant–Kirchhoff Newton iteration did not converge in time step {step} "
-                                        f"(t = {t[step]:.6g} s, last residual {history[-1]:.3e})", history)
-        if not np.isfinite(history[-1]):
-            raise SolidConvergenceError(f"the St. Venant–Kirchhoff Newton iteration diverged in time step {step} "
-                                        f"(t = {t[step]:.6g} s)", history)
-        a_new = 4.0 / (dt * dt) * (x - predictor)
-        a_new[held] = ah
-        v = v + 0.5 * dt * (a + a_new)
-        v[held] = vh
-        u, a = x, a_new
-        counts.append(len(history) - 1)
-        displacements.append(u.copy())
-        velocities.append(v.copy())
-        kinetic.append(0.5 * float(v @ (M @ v)))
-        strain.append(strain_energy(u))
+        state = stepper.trial(t[step], None if force_per_depth is None else stepper.nodal_at(t[step]), step)
+        stepper.accept(state)
+        counts.append(state["newton"])
+        displacements.append(stepper.u.copy())
+        velocities.append(stepper.v.copy())
+        kinetic.append(stepper.kinetic(stepper.v))
+        strain.append(stepper.strain_energy(stepper.u))
     D, V = np.array(displacements), np.array(velocities)
     return StVenantKirchhoffDynamic2DResult(
-        mesh=mesh, edges=readonly_copy(solid.space.edges), time=readonly_copy(t),
+        mesh=mesh, edges=readonly_copy(stepper.solid.space.edges), time=readonly_copy(t),
         displacement=readonly_copy(np.stack([D[:, :n2], D[:, n2:]], axis=-1)),
         velocity=readonly_copy(np.stack([V[:, :n2], V[:, n2:]], axis=-1)),
         kinetic_energy=readonly_copy(np.array(kinetic)), strain_energy=readonly_copy(np.array(strain)),
@@ -809,3 +939,464 @@ def solve_fsi_steady_2d(mesh, *, mass_density, dynamic_viscosity, prescribed_vel
     return SteadyFsi2DResult(flow=flow, solid=solid_out, fluid_node_map=readonly_copy(fmap),
                              solid_node_map=readonly_copy(smap), interface_force=readonly_copy(iface_force),
                              coupling_history=tuple(history))
+
+
+# ============================================================================= the transient coupled problem
+
+@dataclass(frozen=True, eq=False)
+class TransientFsi2DResult(ResultSurface):
+    """A transient fluid–structure interaction, per metre of depth.
+
+    time (S+1,) s. flow: a ``galerkin.transient_navier_stokes.TransientNavierStokesResult`` on the fluid region
+    (moving mesh: node_coordinates and mesh_velocity at every instant). solid: a
+    :class:`StVenantKirchhoffDynamic2DResult` on the solid region. fluid_node_map, solid_node_map: the parent mesh
+    node of every node of the two regions. coupling_iterations (S,), coupling_histories (S tuples of the relative
+    interface changes) and coupling_restarts (S,) of every step; a restarted step's iterations and history include
+    its restarted attempts. Energies and powers per metre of depth at every instant: fluid_kinetic_energy
+    (J/m), viscous_dissipation (W/m, the rate int 2 mu eps:eps), outflow_kinetic_flux (W/m, int 1/2 rho |u|^2 u.n
+    over the fluid boundaries without prescribed velocity), interface_power_solid (W/m, the fluid force on the solid's
+    interface degrees of freedom times the solid velocity) and interface_power_fluid (W/m, the same force times the
+    mesh velocity the fluid used there); zero at time[0] except the fluid's kinetic energy."""
+    time: np.ndarray
+    flow: object
+    solid: StVenantKirchhoffDynamic2DResult
+    fluid_node_map: np.ndarray
+    solid_node_map: np.ndarray
+    coupling_iterations: tuple
+    coupling_histories: tuple
+    coupling_restarts: tuple
+    fluid_kinetic_energy: np.ndarray
+    viscous_dissipation: np.ndarray
+    outflow_kinetic_flux: np.ndarray
+    interface_power_solid: np.ndarray
+    interface_power_fluid: np.ndarray
+
+    UNITS = MappingProxyType({"time": "s", "fluid_kinetic_energy": "J/m", "viscous_dissipation": "W/m",
+                              "outflow_kinetic_flux": "W/m", "interface_power_solid": "W/m",
+                              "interface_power_fluid": "W/m"})
+
+
+_IQN_FILTER = 1e-3                  # IQN-ILS: drop columns whose R diagonal is below this fraction of the largest
+_IQN_FIRST_RELAXATION = 0.1         # the update when no columns exist
+_AITKEN_START = 0.5
+_RESTART_GROWTH = 10.0              # a restart when the interface residual grows by more than this between iterates
+_RESTART_RELAXATION = 0.1           # the first update of a restarted attempt (IQN-ILS and Aitken)
+_update_hook = None                 # tests only: a callable (step, attempt, iteration, d) -> d after every update
+
+
+def _interface_maps(fluid, fmap, solid, smap):
+    """Fluid interface nodes, their solid nodes, and (fluid edge dof, solid edge dof) pairs of the interface edges."""
+    s_of = {int(g): k for k, g in enumerate(smap.tolist())}
+    iface_f = np.unique(fluid.boundary_edges["interface"])
+    iface_s = np.array([s_of[int(fmap[k])] for k in iface_f.tolist()], dtype=int)
+    fspace, sspace = _p2.space(fluid), _p2.space(solid)
+    n_f = len(fluid.nodes)
+    f_edge = {tuple(e): n_f + k for k, e in enumerate(np.asarray(fspace.edges).tolist())}
+    pairs = []
+    for a, b in np.sort(np.asarray(fluid.boundary_edges["interface"]), axis=1).tolist():
+        sa, sb = s_of[int(fmap[a])], s_of[int(fmap[b])]
+        pairs.append((f_edge[(a, b)], sspace.edge_dof[(min(sa, sb), max(sa, sb))]))
+    return iface_f, iface_s, np.array(pairs, dtype=int).reshape(-1, 2)
+
+
+def _interface_force(fstep, state, fluid, edges, rho, mu, on, iface_f, iface_s, pairs, n2s):
+    """The force (n2s, 2) the fluid of a coupled step exerts on the solid's interface degrees of freedom: the step's
+    discrete momentum residual (steady terms on the new mesh with the convecting velocity u - w, plus the scheme's
+    inertia) tested with w = e on the fluid interface degrees of freedom. Every interface force of the coupling is
+    computed here."""
+    n2 = len(state["u"]) // 2
+    U1 = np.stack([state["u"][:n2], state["u"][n2:]], axis=-1)
+    w2 = state["w"]
+    W = np.stack([w2[:n2], w2[n2:]], axis=-1)
+    rate = fstep.rate_of(state)
+    rate = np.stack([rate[:n2], rate[n2:]], axis=-1)
+    moved = Mesh(state["x"], fluid.triangles, fluid.boundary, fluid.boundary_edges)
+    R, _c = _fluid_element_residual(moved, U1, np.asarray(state["pressure"]), edges, rho, mu, on.astype(float),
+                                    advecting=U1 - W, rate=rate)
+    force_f = -R
+    nodal = np.zeros((n2s, 2))
+    nodal[iface_s] = force_f[iface_f]
+    if len(pairs):
+        nodal[pairs[:, 1]] = force_f[pairs[:, 0]]
+    return nodal
+
+
+def _open_kinetic_flux(state, fluid, edges, rho, open_tags):
+    """int 1/2 rho |u|^2 u.n over the open (traction-free) fluid boundaries of a step's mesh, 3-point Gauss."""
+    if not open_tags:
+        return 0.0
+    x = state["x"]
+    n2 = len(state["u"]) // 2
+    U = np.stack([state["u"][:n2], state["u"][n2:]], axis=-1)
+    n_f = len(fluid.nodes)
+    own = {tuple(e): n_f + k for k, e in enumerate(np.asarray(edges).tolist())}
+    tri = np.asarray(fluid.triangles)
+    total = 0.0
+    g = np.array([0.5 - np.sqrt(15) / 10, 0.5, 0.5 + np.sqrt(15) / 10])
+    gw = np.array([5, 8, 5]) / 18.0
+    for tag in open_tags:
+        for a, b in np.asarray(fluid.boundary_edges[tag]).tolist():
+            m = own[(min(a, b), max(a, b))]
+            pa, pb = x[a], x[b]
+            vec = pb - pa
+            length = float(np.hypot(*vec))
+            normal = np.array([vec[1], -vec[0]]) / length
+            k = np.nonzero(np.any(tri == a, axis=1) & np.any(tri == b, axis=1))[0][0]
+            third = [v for v in tri[k] if v not in (a, b)][0]
+            if (x[third] - pa) @ normal > 0:
+                normal = -normal                                         # outward from the fluid
+            for s, wq in zip(g, gw):
+                u = (1 - s) * (1 - 2 * s) * U[a] + s * (2 * s - 1) * U[b] + 4 * s * (1 - s) * U[m]
+                total += wq * length * 0.5 * rho * float(u @ u) * float(u @ normal)
+    return total
+
+
+class _Coupling:
+    """The state and one time step of the transient coupling (``solve_transient_fsi_2d``): both steppers, the IQN-ILS
+    columns kept over steps and the records. It holds arrays only, so a long run can be pickled between steps and
+    continued."""
+
+    def __init__(self, fluid, fmap, solid, smap, t, dt, rho, mu, prescribed_velocity, open_tags, lam, mus, rhos,
+                 prescribed_displacement, body_force_density, initial_velocity, initial_displacement,
+                 initial_solid_velocity, coupling, tol, iteration_limit, reuse_steps, mesh_stiffness, restarts=2,
+                 spectral_radius=None):
+        from . import _transient_flow as _flow
+        self.fluid, self.fmap, self.solid, self.smap = fluid, fmap, solid, smap
+        self.t, self.dt, self.rho, self.mu = t, dt, rho, mu
+        self.open_tags, self.coupling, self.tol = open_tags, coupling, tol
+        self.iteration_limit, self.reuse_steps, self.mesh_stiffness = iteration_limit, reuse_steps, mesh_stiffness
+        self.restarts = restarts
+        self.iface_f, self.iface_s, self.pairs = _interface_maps(fluid, fmap, solid, smap)
+        fixed_f = np.unique(np.concatenate([np.asarray(e).ravel() for e in fluid.boundary_edges.values()]))
+        self.other_f = np.setdiff1d(fixed_f, self.iface_f)
+        self.X0 = np.asarray(fluid.nodes, dtype=float)
+        self.tri = np.asarray(fluid.triangles, dtype=int)
+        e1 = self.X0[self.tri[:, 1]] - self.X0[self.tri[:, 0]]
+        e2 = self.X0[self.tri[:, 2]] - self.X0[self.tri[:, 0]]
+        self.orientation = np.sign(e1[:, 0] * e2[:, 1] - e1[:, 1] * e2[:, 0])
+        self.extent = float(np.max(np.ptp(self.X0, axis=0)))
+        self.edges = edges = np.asarray(_p2.space(fluid).edges)
+        self.on = _tag_dofs(fluid, edges, ("interface",))
+        self.sstep = sstep = _Newmark(solid, lam, mus, rhos, dt, prescribed_displacement, body_force_density, t[0],
+                                      initial_displacement, initial_solid_velocity, spectral_radius=spectral_radius)
+        self.n2s = sstep.n2
+        x0 = self.positions(self.d_of(sstep.u))
+        self.n2f = n2f = len(fluid.nodes) + len(edges)
+        if initial_velocity is None:
+            U0 = np.zeros((n2f, 2))
+        elif callable(initial_velocity):
+            pts = np.concatenate([x0, 0.5 * (x0[edges[:, 0]] + x0[edges[:, 1]])])
+            U0 = _vector_values(initial_velocity, pts[:, 0], pts[:, 1], "initial_velocity")
+        else:
+            U0 = np.asarray(initial_velocity, dtype=float)
+            if U0.shape != (n2f, 2) or not np.all(np.isfinite(U0)):
+                raise ValueError(f"initial_velocity must be a finite ({n2f}, 2) array at the fluid's P2 degrees of freedom")
+        self.base_bc = dict(prescribed_velocity)
+        self.fstep = fstep = _flow.AleStepper(fluid, rho, mu, self.base_bc, None, None, t[0], dt, x0,
+                                         np.concatenate([U0[:, 0], U0[:, 1]]))
+        self.ie = np.sort(np.asarray(fluid.boundary_edges["interface"]), axis=1)
+        self.pos_in_iface = {int(k): i for i, k in enumerate(self.iface_f.tolist())}
+        start_bc = dict(self.base_bc)
+        start_bc["interface"] = (0.0, 0.0)
+        M0 = _flow.Transient(_flow.moved(fluid, x0), rho, mu, start_bc, None, None, t[0]).M
+        self.velocities, self.pressures, self.finals, self.counts = [fstep.us[-1]], [], [], []
+        self.coordinates, self.mesh_vel = [x0], [np.zeros_like(x0)]
+        self.displacements, self.svel = [sstep.u.copy()], [sstep.v.copy()]
+        self.skin, self.sstrain, self.snewton = [sstep.kinetic(sstep.v)], [sstep.strain_energy(sstep.u)], []
+        self.fke = [0.5 * float(fstep.us[-1] @ (M0 @ fstep.us[-1]))]
+        self.diss, self.flux, self.p_solid, self.p_fluid = [0.0], [0.0], [0.0], [0.0]
+        self.iterations, self.histories, self.restart_counts = [], [], []
+        self.old_V, self.old_W = [], []
+        self.v_prev = None
+
+    def d_of(self, flat):
+        return np.stack([flat[:self.n2s], flat[self.n2s:]], axis=-1)[self.iface_s]
+
+    def positions(self, d):
+        motion = _extend(self.fluid, np.concatenate([self.other_f, self.iface_f]),
+                         np.concatenate([np.zeros((len(self.other_f), 2)), d]), self.mesh_stiffness)
+        return self.X0 + motion
+
+    def interface_velocity(self, x_new):
+        """The fluid's prescribed velocity on the interface: the mesh velocity there (exact zero where it does not
+        move), at the nodes and the edge midpoints of the moved interface."""
+        from scipy.spatial import cKDTree
+        iface_f, ie, pos = self.iface_f, self.ie, self.pos_in_iface
+        wn = self.fstep.mesh_velocity(x_new)[iface_f]
+        mids = 0.5 * (wn[[pos[a] for a in ie[:, 0]]] + wn[[pos[b] for b in ie[:, 1]]])
+        pts = np.concatenate([x_new[iface_f], 0.5 * (x_new[ie[:, 0]] + x_new[ie[:, 1]])])
+        vals = np.concatenate([wn, mids])
+        tree = cKDTree(pts)
+
+        def value(x, y, _t):
+            q = np.stack([np.ravel(x), np.ravel(y)], axis=-1)
+            _dist, idx = tree.query(q)
+            return vals[idx].reshape(np.shape(x) + (2,))
+        return value
+
+    def step(self, step):
+        """Advance the coupled state from time[step - 1] to time[step]. An attempt that overshoots (the interface
+        residual grows more than tenfold between iterates) or whose fluid or solid trial fails is restarted from the
+        predictor with no columns and relaxation 0.1, at most ``restarts`` times; a failure that remains, or one at
+        the predictor itself, raises FsiConvergenceError naming the step."""
+        t, dt, sstep, coupling = self.t, self.dt, self.sstep, self.coupling
+        d_of = self.d_of
+        d_n = d_of(sstep.u)
+        v_n = d_of(sstep.v)
+        d0 = d_n + dt * (v_n if self.v_prev is None else 1.5 * v_n - 0.5 * self.v_prev)
+        change_hist = []
+        restarted = 0
+        while True:
+            first = _AITKEN_START if coupling == "aitken" else _IQN_FIRST_RELAXATION
+            outcome = self._attempt(step, d0, first if restarted == 0 else _RESTART_RELAXATION, restarted,
+                                    change_hist)
+            if outcome[0] == "converged":
+                break
+            if outcome[0] == "limit":
+                raise FsiConvergenceError(
+                    f"the coupling did not converge in time step {step} (t = {t[step]:.6g} s) within "
+                    f"{self.iteration_limit} iterations (last change {change_hist[-1]:.3e}, {restarted} restart"
+                    f"{'' if restarted == 1 else 's'})", change_hist)
+            _kind, cause, at_predictor, error = outcome
+            if at_predictor or restarted >= self.restarts:
+                last = f"last change {change_hist[-1]:.3e}" if change_hist else "no interface change computed"
+                where = " at the predictor" if at_predictor else ""
+                raise FsiConvergenceError(
+                    f"the coupling failed in time step {step} (t = {t[step]:.6g} s){where}: {cause} ({last}, "
+                    f"{restarted} restart{'' if restarted == 1 else 's'} of at most {self.restarts})",
+                    change_hist) from error
+            restarted += 1
+        fs, ss, load, x_new, res_hist, out_hist = outcome[1]
+        fstep, n2s, n2f = self.fstep, self.n2s, self.n2f
+        iface_f, iface_s, pairs = self.iface_f, self.iface_s, self.pairs
+        if coupling == "iqn-ils" and self.reuse_steps > 0 and len(res_hist) > 1:
+            self.old_V = ([[res_hist[i] - res_hist[i - 1] for i in range(len(res_hist) - 1, 0, -1)]]
+                          + self.old_V)[:self.reuse_steps]
+            self.old_W = ([[out_hist[i] - out_hist[i - 1] for i in range(len(out_hist) - 1, 0, -1)]]
+                          + self.old_W)[:self.reuse_steps]
+        self.restart_counts.append(restarted)
+        self.v_prev = v_n
+        problem = fs["problem"]
+        u_new = fs["u"]
+        self.fke.append(0.5 * float(u_new @ (problem.M @ u_new)))
+        self.diss.append(float(u_new @ (problem.A @ u_new)))
+        self.flux.append(_open_kinetic_flux(fs, self.fluid, self.edges, self.rho, self.open_tags))
+        sv = np.stack([ss["v"][:n2s], ss["v"][n2s:]], axis=-1)
+        self.p_solid.append(float(np.sum(load * sv)))
+        wf = np.stack([fs["w"][:n2f], fs["w"][n2f:]], axis=-1)
+        pf = float(np.sum(load[iface_s] * wf[iface_f]))
+        if len(pairs):
+            pf += float(np.sum(load[pairs[:, 1]] * wf[pairs[:, 0]]))
+        self.p_fluid.append(pf)
+        fstep.accept(fs)
+        sstep.accept(ss)
+        self.velocities.append(u_new)
+        self.pressures.append(fs["pressure"])
+        self.finals.append(fs["residuals"][-1])
+        self.counts.append(len(fs["residuals"]))
+        self.coordinates.append(x_new)
+        self.mesh_vel.append(fs["w_nodes"])
+        self.displacements.append(sstep.u.copy())
+        self.svel.append(sstep.v.copy())
+        self.skin.append(sstep.kinetic(sstep.v))
+        self.sstrain.append(sstep.strain_energy(sstep.u))
+        self.snewton.append(ss["newton"])
+        self.iterations.append(len(change_hist))
+        self.histories.append(tuple(change_hist))
+
+    def _inverted(self, x_new):
+        """The first fluid triangle the moved positions invert or collapse, or None."""
+        tri = self.tri
+        e1, e2 = x_new[tri[:, 1]] - x_new[tri[:, 0]], x_new[tri[:, 2]] - x_new[tri[:, 0]]
+        bad = np.nonzero((e1[:, 0] * e2[:, 1] - e1[:, 1] * e2[:, 0]) * self.orientation <= 0)[0]
+        return int(bad[0]) if len(bad) else None
+
+    def _attempt(self, step, d, omega, attempt, change_hist):
+        """One attempt at a time step from the interface displacement d. Returns ("converged", states),
+        ("limit",) or ("failed", cause, at_predictor, error)."""
+        from .transient_navier_stokes import TransientNavierStokesConvergenceError as _FluidConvergenceError
+        t, sstep, fstep, coupling = self.t, self.sstep, self.fstep, self.coupling
+        d_of, n2s = self.d_of, self.n2s
+        iface_f, iface_s, pairs = self.iface_f, self.iface_s, self.pairs
+        restart = attempt > 0
+        old_V, old_W = ([], []) if restart else (self.old_V, self.old_W)
+        if restart:
+            self.old_V, self.old_W = [], []
+        res_hist, out_hist = [], []
+        prev_r = None
+        prev_norm = None
+        for k in range(self.iteration_limit + 1):
+            x_new = self.positions(d)
+            bad = self._inverted(x_new)
+            if bad is not None:
+                return ("failed", f"the moved fluid mesh inverts or collapses triangle {bad}", k == 0, None)
+            bc = dict(self.base_bc)
+            bc["interface"] = self.interface_velocity(x_new)
+            try:
+                fs = fstep.trial(t[step], x_new, step, prescribed=bc)
+            except _FluidConvergenceError as error:
+                return ("failed", f"the fluid step failed ({error})", k == 0, error)
+            load = _interface_force(fstep, fs, self.fluid, self.edges, self.rho, self.mu, self.on, iface_f, iface_s,
+                                    pairs, n2s)
+            try:
+                ss = sstep.trial(t[step], load, step)
+            except SolidConvergenceError as error:
+                return ("failed", f"the solid step failed ({error})", k == 0, error)
+            out = d_of(ss["u"])
+            r = (out - d).ravel()
+            size_ = max(float(np.linalg.norm(out)), 1e-14 * self.extent)
+            norm = float(np.linalg.norm(r))
+            change = norm / size_
+            change_hist.append(change)
+            if change <= self.tol:
+                return ("converged", (fs, ss, load, x_new, res_hist, out_hist))
+            if self.restarts and prev_norm is not None and norm > _RESTART_GROWTH * prev_norm:
+                return ("failed", f"the interface residual grew {norm / prev_norm:.3g}-fold in one iteration",
+                        False, None)
+            prev_norm = norm
+            if k == self.iteration_limit:
+                return ("limit",)
+            if coupling == "aitken":
+                if prev_r is not None:
+                    dr = r - prev_r
+                    den = float(dr @ dr)
+                    if den > 0:
+                        omega = -omega * float(prev_r @ dr) / den
+                prev_r = r
+                d = d + omega * (out - d)
+            else:
+                res_hist.append(r)
+                out_hist.append(out.ravel())
+                V_cur = [res_hist[i] - res_hist[i - 1] for i in range(len(res_hist) - 1, 0, -1)]
+                W_cur = [out_hist[i] - out_hist[i - 1] for i in range(len(out_hist) - 1, 0, -1)]
+                V_cols = V_cur + [c for block in old_V for c in block]
+                W_cols = W_cur + [c for block in old_W for c in block]
+                del V_cols[len(r):], W_cols[len(r):]                  # at most as many columns as unknowns, newest kept
+                while V_cols:
+                    Q, Rm = np.linalg.qr(np.stack(V_cols, axis=1))
+                    diag = np.abs(np.diag(Rm))
+                    bad = np.nonzero(diag < _IQN_FILTER * max(float(diag.max()), np.finfo(float).tiny))[0]
+                    if not len(bad):
+                        break
+                    drop = int(bad.max())                             # the oldest offending column
+                    del V_cols[drop]
+                    del W_cols[drop]
+                if V_cols:
+                    c = np.linalg.solve(Rm, -(Q.T @ r))
+                    d = (out.ravel() + np.stack(W_cols, axis=1) @ c).reshape(d.shape)
+                else:
+                    d = d + omega * (out - d)
+            if _update_hook is not None:
+                d = _update_hook(step, attempt, k, d)
+
+    def result(self):
+        from .transient_navier_stokes import TransientNavierStokesResult
+        fluid, n2f, n2s = self.fluid, self.n2f, self.n2s
+        steps = len(self.velocities)
+        t = self.t[:steps]
+        Vf = np.array(self.velocities)
+        flow = TransientNavierStokesResult(
+            Mesh(self.X0.copy(), np.asarray(fluid.triangles).copy(), {k: v.copy() for k, v in fluid.boundary.items()},
+                 {k: v.copy() for k, v in fluid.boundary_edges.items()}),
+            readonly_copy(t), readonly_copy(np.stack([Vf[:, :n2f], Vf[:, n2f:]], axis=-1)), readonly_copy(self.edges),
+            readonly_copy(np.array(self.pressures)), tuple(self.finals), int(sum(self.counts)),
+            readonly_copy(np.array(self.coordinates)), readonly_copy(np.array(self.mesh_vel)))
+        D, Vs = np.array(self.displacements), np.array(self.svel)
+        solid_out = StVenantKirchhoffDynamic2DResult(
+            mesh=self.solid, edges=readonly_copy(self.sstep.solid.space.edges), time=readonly_copy(t),
+            displacement=readonly_copy(np.stack([D[:, :n2s], D[:, n2s:]], axis=-1)),
+            velocity=readonly_copy(np.stack([Vs[:, :n2s], Vs[:, n2s:]], axis=-1)),
+            kinetic_energy=readonly_copy(np.array(self.skin)), strain_energy=readonly_copy(np.array(self.sstrain)),
+            newton_iterations=tuple(self.snewton))
+        return TransientFsi2DResult(
+            time=readonly_copy(t), flow=flow, solid=solid_out, fluid_node_map=readonly_copy(self.fmap),
+            solid_node_map=readonly_copy(self.smap), coupling_iterations=tuple(self.iterations),
+            coupling_histories=tuple(self.histories), coupling_restarts=tuple(self.restart_counts),
+            fluid_kinetic_energy=readonly_copy(np.array(self.fke)), viscous_dissipation=readonly_copy(np.array(self.diss)),
+            outflow_kinetic_flux=readonly_copy(np.array(self.flux)),
+            interface_power_solid=readonly_copy(np.array(self.p_solid)),
+            interface_power_fluid=readonly_copy(np.array(self.p_fluid)))
+
+
+def solve_transient_fsi_2d(mesh, *, mass_density, dynamic_viscosity, prescribed_velocity, youngs_modulus,
+                           poisson_ratio, solid_mass_density, prescribed_displacement, time, body_force_density=None,
+                           initial_velocity=None, initial_displacement=None, initial_solid_velocity=None,
+                           fluid_region="fluid", solid_region="solid", coupling="iqn-ils", relative_tolerance=1e-6,
+                           iteration_limit=100, reuse_steps=8, mesh_stiffness="area", restarts=2,
+                           spectral_radius=None):
+    """Transient fluid–structure interaction on one conforming mesh with a fluid and a solid region; returns a
+    :class:`TransientFsi2DResult`.
+
+    The fluid is the moving-mesh flow of ``galerkin.transient_navier_stokes`` (backward Euler first, BDF2 after, with
+    its history kept between steps); the solid is the St. Venant–Kirchhoff Newmark step of
+    ``solve_st_venant_kirchhoff_dynamic_2d``. Every time step is a partitioned Dirichlet–Neumann iteration on the
+    displacement d of the interface nodes: the fluid mesh follows d by the Laplace extension of the steady coupling,
+    the fluid's velocity on the interface is the mesh velocity there (the scheme's difference of the interface
+    positions), the fluid's force on the interface (its step residual) loads the solid, and the solid's new
+    interface displacement closes the loop. ``coupling`` "iqn-ils" (interface quasi-Newton with an inverse
+    least-squares Jacobian, columns kept from the last ``reuse_steps`` steps and filtered by QR; relaxation 0.1 when
+    there are none) or "aitken" (Aitken relaxation from 0.5 in every step). A step stops when the change of d is at
+    most ``relative_tolerance`` of its size (or 1e-14 of the mesh's extent). An attempt whose interface residual grows
+    more than tenfold between two iterates, or whose fluid or solid trial fails (a Newton failure, or a moved fluid
+    mesh that inverts a triangle), restarts the step from the prediction with no columns and relaxation 0.1, at most
+    ``restarts`` times per step (0: never; the step's count is in ``coupling_restarts``, and when nothing restarts
+    the result is the same, bit for bit, as with 0). ``spectral_radius`` selects the solid's time integration as in
+    ``solve_st_venant_kirchhoff_dynamic_2d`` (None, the default: Newmark's average acceleration; a number in [0, 1]:
+    generalized-alpha, the fluid's force mixed between the two levels like any external force). More than
+    ``iteration_limit`` iterations in an attempt, a
+    failure after the last restart, or one at the prediction itself raise FsiConvergenceError naming the step and
+    the cause (the fluid's or solid's own error chained); fluid and solid errors never escape on their own. The first step's prediction is d + dt v, later ones
+    d + dt (3 v^n - v^(n-1)) / 2 from the solid velocity.
+
+    mass_density, dynamic_viscosity: the fluid's constants; prescribed_velocity {tag: value or callable (x, y, t)}
+    on the fluid's exterior boundary tags (the interface is set by the coupling; a fluid boundary without data is
+    stress free). The fluid must have such a boundary: an incompressible fluid enclosed by prescribed velocities and
+    a deforming solid has no solution, and is refused. youngs_modulus, poisson_ratio, solid_mass_density,
+    prescribed_displacement {tag: value or callable (X, Y, t)} and body_force_density (the solid's, N/m^3) as in
+    ``solve_st_venant_kirchhoff_dynamic_2d``. time: (S+1,) uniform instants, s. initial_velocity: the fluid's, an
+    array at its P2 degrees of freedom or a callable (x, y) evaluated on the initial mesh (zero by default);
+    initial_displacement, initial_solid_velocity: the solid's (N + E, 2) arrays (zero by default); the fluid mesh
+    starts at the extension of the initial interface displacement. The solid's initial acceleration is in
+    equilibrium with its own loads (no fluid force at time[0]). The fluid has no body force here."""
+    for name, value in (("prescribed_velocity", prescribed_velocity), ("prescribed_displacement", prescribed_displacement),
+                        ("body_force_density", body_force_density), ("initial_velocity", initial_velocity),
+                        ("initial_displacement", initial_displacement), ("initial_solid_velocity", initial_solid_velocity),
+                        ("time", time), ("iteration_limit", iteration_limit), ("reuse_steps", reuse_steps),
+                        ("restarts", restarts), ("spectral_radius", spectral_radius)):
+        refuse_text(name, value)
+    from . import _transient_flow as _flow
+    if not isinstance(mesh, Mesh):
+        raise ValueError("mesh must be a galerkin.mesh.Mesh")
+    rho = _positive(mass_density, "mass_density")
+    mu = _positive(dynamic_viscosity, "dynamic_viscosity")
+    lam, mus = _lame(youngs_modulus, poisson_ratio)
+    rhos = _positive(solid_mass_density, "solid_mass_density")
+    tol = _positive(relative_tolerance, "relative_tolerance")
+    if coupling not in ("iqn-ils", "aitken"):
+        raise ValueError('coupling must be "iqn-ils" or "aitken"')
+    for name, value in (("iteration_limit", iteration_limit), ("reuse_steps", reuse_steps), ("restarts", restarts)):
+        if isinstance(value, bool) or not isinstance(value, (int, np.integer)) or value < (1 if name == "iteration_limit" else 0):
+            raise ValueError(f"{name} must be an integer >= {1 if name == 'iteration_limit' else 0}")
+    if mesh_stiffness not in ("area", "uniform"):
+        raise ValueError('mesh_stiffness must be "area" or "uniform"')
+    if not isinstance(prescribed_velocity, Mapping):
+        raise ValueError("prescribed_velocity must map boundary tags to velocities (m/s)")
+    t, dt = _flow.times(time)
+    fluid, fmap = region_submesh(mesh, fluid_region)
+    solid, smap = region_submesh(mesh, solid_region)
+    if "interface" not in fluid.boundary_edges:
+        raise ValueError(f"the regions {fluid_region!r} and {solid_region!r} share no interface edges")
+    exterior = [tag for tag in fluid.boundary_edges if tag != "interface"]
+    open_tags = [tag for tag in exterior if tag not in prescribed_velocity]
+    if not open_tags:
+        raise ValueError(f"the fluid region {fluid_region!r} is enclosed: every one of its boundary tags "
+                         f"{sorted(exterior)} has a prescribed velocity, and the deforming solid closes the rest; an "
+                         "incompressible fluid there has no solution for a moving interface. Leave one boundary "
+                         "without data (stress free)")
+    coupled = _Coupling(fluid, fmap, solid, smap, t, dt, rho, mu, prescribed_velocity, open_tags, lam, mus, rhos,
+                        prescribed_displacement, body_force_density, initial_velocity, initial_displacement,
+                        initial_solid_velocity, coupling, tol, iteration_limit, reuse_steps, mesh_stiffness,
+                        int(restarts), _spectral_radius(spectral_radius))
+    for step in range(1, len(t)):
+        coupled.step(step)
+    return coupled.result()
