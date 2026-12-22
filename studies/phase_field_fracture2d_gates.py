@@ -10,8 +10,15 @@ it asserts nothing (the gates and their verdicts are on the docs page). Run from
     ... g3 [--ell 0.025] [--steps 80] [--model AT2] [--first-parts 1] [--last-step N]   surfing (G3, G7)
     ... g4 [--ell-over-a 0.05] [--model AT1] [--split none]   Griffith load against the J-integral (G4, G7)
     ... g6 [--steps 2000] [--stop-step N]   single-edge-notched shear (G6), in chunks of 50 load factors
+    ... scale [--cells 112 158 224] [--model AT2] [--split none] [--displacement 1e-4] [--limit 2000] [--profile]
+        one load step of the edge-cracked plate on a uniform mesh of 4 n^2 triangles (n = --cells), time and
+        staggered iterations; --limit stops a growing crack at that many iterations (the error is caught)
 """
 import argparse
+import cProfile
+import io
+import pstats
+import warnings
 import json
 import platform
 import sys
@@ -114,11 +121,49 @@ def g6(args):
                 exit_x=exit_x, path_x=xs.tolist(), path_y=ys.tolist(), curve=log)
 
 
+def scale(args):
+    from galerkin.phase_field_fracture2d import PhaseFieldConvergenceError, solve_phase_field_fracture_2d
+    from phase_field_meshes import E, GC, NU, nodes_on, tensor_mesh
+
+    out = []
+    for n in args.cells:
+        mesh = tensor_mesh(np.linspace(0, 1, n + 1), np.linspace(-1, 1, 2 * n + 1))
+        ell = 2.5 * np.hypot(1 / n, 1 / n)
+        held = {int(k): 1.0 for k in nodes_on(mesh, 1, 0.0, hi=0.3, scale=ell)}
+        profile = cProfile.Profile() if args.profile else None
+        start, stopped = time.perf_counter(), False
+        if profile:
+            profile.enable()
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            try:
+                r = solve_phase_field_fracture_2d(
+                    mesh, youngs_modulus=E, poisson_ratio=NU, plane="strain", critical_energy_release_rate=GC,
+                    length_scale=ell, prescribed_displacement={("bottom", 0): 0.0, ("bottom", 1): 0.0,
+                                                               ("top", 1): args.displacement},
+                    load_factors=[1.0], model=args.model, split=args.split, prescribed_damage=held,
+                    staggered_iteration_limit=args.limit)
+                iterations = int(r.staggered_iterations[-1])
+            except PhaseFieldConvergenceError:
+                stopped, iterations = True, args.limit
+        if profile:
+            profile.disable()
+        wall = time.perf_counter() - start
+        entry = dict(triangles=len(mesh.triangles), nodes=len(mesh.nodes), ell=ell, wall_s=wall,
+                     staggered_iterations=iterations, per_iteration_s=wall / iterations, stopped_at_limit=stopped)
+        if profile:
+            text = io.StringIO()
+            pstats.Stats(profile, stream=text).sort_stats("cumulative").print_stats(30)
+            entry["profile_cumulative"] = text.getvalue()
+        out.append(entry)
+    return out
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("case", choices=["g2", "g2b", "g3", "g4", "g6"])
+    parser.add_argument("case", choices=["g2", "g2b", "g3", "g4", "g6", "scale"])
     parser.add_argument("--out", required=True)
-    parser.add_argument("--cells", type=int, nargs="+", default=[4, 8, 16])
+    parser.add_argument("--cells", type=int, nargs="+", default=None)
     parser.add_argument("--residual-stiffness", type=float, default=1e-6)
     parser.add_argument("--ell", type=float, default=0.025)
     parser.add_argument("--steps", type=int, default=None)
@@ -128,11 +173,16 @@ def main():
     parser.add_argument("--last-step", type=int, default=None)
     parser.add_argument("--ell-over-a", type=float, default=0.05)
     parser.add_argument("--stop-step", type=int, default=None)
+    parser.add_argument("--displacement", type=float, default=1e-4)
+    parser.add_argument("--limit", type=int, default=2000)
+    parser.add_argument("--profile", action="store_true")
     args = parser.parse_args()
+    if args.cells is None:
+        args.cells = [112, 158, 224] if args.case == "scale" else [4, 8, 16]
     if args.steps is None:
         args.steps = 2000 if args.case == "g6" else 80
     start = time.time()
-    numbers = {"g2": g2, "g2b": g2b, "g3": g3, "g4": g4, "g6": g6}[args.case](args)
+    numbers = {"g2": g2, "g2b": g2b, "g3": g3, "g4": g4, "g6": g6, "scale": scale}[args.case](args)
     record = dict(case=args.case, command=" ".join(sys.argv), date=time.strftime("%Y-%m-%d", time.gmtime()),
                   python=platform.python_version(), numpy=np.__version__, scipy=scipy.__version__,
                   wall_time_s=round(time.time() - start, 1), numbers=numbers)
