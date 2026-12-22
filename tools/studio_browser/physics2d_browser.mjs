@@ -226,7 +226,7 @@ async function chooser(browser) {
       return {cards, scroll: document.documentElement.scrollWidth - document.documentElement.clientWidth, height: innerHeight};
     });
     const reading = [...m.cards].sort((a, b) => a.top - b.top || a.left - b.left).map(c => c.id);
-    // A3.2 (post hoc): a card that takes the keyboard focus is scrolled so that its icon and title lie inside the
+    // Post hoc: a card that takes the keyboard focus is scrolled so that its icon and title lie inside the
     // visible pane (the scrolling element, the bottom panel excluded)
     const tabbed = [], reached = [];
     await page.focus('.cards [data-template]');
@@ -242,7 +242,7 @@ async function chooser(browser) {
       m.scroll <= 0 && JSON.stringify(tabbed) === JSON.stringify(reading) && icons === 7;
     record(`C7 ${lang} ${w}x${h}`, ok, {cards: m.cards.map(c => [c.id, c.width, c.iconBottom, c.titleBottom, c.description]), scroll: m.scroll, tabbed, reading, icons,
       korean: lang === 'ko' ? m.cards.map(c => c.title) : undefined});
-    record(`A3.2 ${lang} ${w}x${h} every title reachable in the visible pane`, reached.every(x => x[5]), {reached});
+    record(`C7 ${lang} ${w}x${h} every title reachable in the visible pane`, reached.every(x => x[5]), {reached});
     await page.screenshot({path: join(out, `c7-${lang}-${w}.png`)});
     await page.close();
   }
