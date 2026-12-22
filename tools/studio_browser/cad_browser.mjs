@@ -151,6 +151,11 @@
 //    route so that it waits: the bar shows what runs, its seconds and the limit for this file or model, and Stop ends
 //    the wait with nothing imported and the model unchanged (the same tree and Undo), said in words; a request that
 //    answers at once shows no bar; in English and Korean.
+// CP the customer's path with an imported part (CAD stage 8): a plate with holes, fillets and a chamfer, written to STEP by
+//    the worker, is imported with File › Import CAD file…; Clean-up and regions removes its holes to 4 mm, fillets and
+//    chamfers to 1.5 mm (5 groups, confirmed before Apply) and adds a box enclosure of air 5 mm around it; Materials
+//    adds aluminium and air, the bodies take them and the plate 1 MW/m³; the enclosure's six outer faces are held at
+//    300 K; the volume mesh is made at 3 mm; Run steady heat answers a run from 300 K up; in English and Korean.
 // WG WebGL contexts of the results maps: with a structural and a thermo-structural run whose maps are shown, 24
 //    face clicks and 12 language changes (each a full render) create at most 8 WebGL contexts in all, and the
 //    main 3D view (cad-canvas) keeps its context and still draws; each render used to make new map viewers
@@ -2452,6 +2457,103 @@ try {
       && en.before?.tree?.length === 1 && JSON.stringify(en.after?.tree) === JSON.stringify(en.before.tree) && en.after.undo === en.before.undo
       && JSON.stringify(ko.after?.tree) === JSON.stringify(ko.before?.tree) && ko.after.undo === ko.before.undo
       && en.after.said.some(t => stopped(t, 'The model is unchanged\\.', 20)),
+      result);
+  }
+
+  // ---- CP: the customer's path with an imported part: import, clean-up, air region, materials, conditions, mesh, run ----
+  {
+    let stepText = null;
+    try {
+      stepText = execFileSync(process.env.PYTHON ?? 'python3', ['-c', ['import sys', 'sys.path[:0] = [".", "../_support"]',
+        'import test_studio_cad_defeature as D', 'from simcase.studio import cad_replay',
+        'r = cad_replay.step_export(D.plate()[0])', 'sys.stdout.write(r["text"] if r.get("ok") else "")'].join('\n')],
+        {cwd: new URL('../../tests/simcase/', import.meta.url).pathname, encoding: 'utf8'});
+    } catch (e) { stepText = null; }
+    const result = {made: !!stepText};
+    for (const lang of stepText ? ['en', 'ko'] : []) {
+      const tab = await browser.newPage({viewport: {width: 1440, height: 900}});
+      tab.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
+      tab.on('pageerror', e => errors.push(String(e)));
+      await tab.goto(base + `/workspace?fresh=1&lang=${lang}`); await tab.waitForTimeout(800);
+      const r = result[lang] = {};
+      const tree = () => tab.evaluate(() => [...document.querySelectorAll('#cad-feature-tree li[data-kind] > span[translate="no"]')].map(s => s.textContent));
+      const set = async (sel, v) => { await tab.fill(sel, v).catch(() => {}); await tab.dispatchEvent(sel, 'change').catch(() => {}); };
+      const previewed = async () => { await tab.click('#cad-prep-preview').catch(() => {}); await tab.waitForTimeout(300);
+        await tab.waitForSelector('#cad-preview-bar[data-state=refused], #cad-preview-bar[data-state=shown]', {timeout: 120000}).catch(() => {}); await tab.waitForTimeout(500);
+        return tab.evaluate(() => ({state: document.getElementById('cad-preview-bar')?.dataset.state ?? null, measures: document.getElementById('cad-prep-measures')?.textContent ?? null,
+          summary: document.getElementById('cad-prep-groups-summary')?.textContent ?? null, confirm: !!document.getElementById('cad-prep-confirm')})); };
+      const apply = async () => { await tab.click('#cad-prep-confirm').catch(() => {}); await tab.click('#cad-preview-apply').catch(() => {});
+        await tab.waitForFunction(() => !document.getElementById('cad-preview-bar') || document.getElementById('cad-preview-bar').hidden || !['shown', 'pending'].includes(document.getElementById('cad-preview-bar').dataset.state), null, {timeout: 120000}).catch(() => {});
+        await tab.waitForTimeout(2500); };
+      // File › Import CAD file…
+      const file = join(out, 'cp-plate.step'); await writeFile(file, stepText);
+      await tab.setInputFiles('#step-file', file);
+      await tab.waitForSelector('#cad-step-dialog[open]', {timeout: 120000}).catch(() => {});
+      await tab.click('#cad-step-import').catch(() => {});
+      await tab.waitForSelector('#cad-prep-editor', {timeout: 120000}).catch(() => {}); await tab.waitForTimeout(1500);
+      r.imported = {tree: await tree(), message: await tab.evaluate(() => document.getElementById('file-status').textContent)};
+      // Clean-up and regions: remove small features
+      await tab.selectOption('#cad-prep-kind', 'defeature').catch(() => {});
+      await set('#cad-defeature-holes', '4'); await set('#cad-defeature-fillets', '1.5'); await set('#cad-defeature-chamfers', '1.5');
+      r.defeature = await previewed();
+      await apply();
+      r.cleaned = await tree();
+      // an air region: a box enclosure 5 mm around the part
+      await tab.selectOption('#cad-prep-kind', 'enclosure').catch(() => {});
+      await tab.selectOption('#cad-enclosure-shape', 'box').catch(() => {}); await set('#cad-enclosure-margin', '5');
+      r.enclosure = await previewed();
+      await apply();
+      r.enclosed = await tree();
+      // Materials, then each body's material and the plate's heat source
+      for (const [name, k] of [['Aluminium', 200], ['Air', 0.026]]) {
+        await tab.fill('#cad-material-add input[type=text]', name).catch(() => {}); await tab.fill('#cad-material-add input[type=number]', String(k)).catch(() => {});
+        await tab.click('#cad-material-add button').catch(() => {}); await tab.waitForTimeout(2500);
+      }
+      const materials = await tab.evaluate(() => [...document.querySelectorAll('#cad-materials li[data-material]')].map(l => [l.querySelector('input[type=text]')?.value ?? '', l.dataset.material]));
+      const enclosureBody = (r.enclosed.at(-1) ?? '').match(/new (body\d+)/)?.[1] ?? 'body6';
+      for (const [body, name, source] of [['body3', 'Aluminium', 1e6], [enclosureBody, 'Air', null]]) {
+        for (const c of await tab.$$('#cad-bodies li input[type=checkbox]')) if (await c.isChecked()) await c.uncheck();
+        await tab.check(`#cad-bodies li[data-body="${body}"] input[type=checkbox]`).catch(() => {});
+        await tab.selectOption('#cad-body-settings select', materials.find(([n]) => n === name)?.[1] ?? '').catch(() => {});
+        if (source !== null) await tab.fill('#cad-body-settings input[type=number] >> nth=0', String(source)).catch(() => {});
+        await tab.click('#cad-body-settings button').catch(() => {}); await tab.waitForTimeout(2500);
+      }
+      r.bodies = await tab.evaluate(() => [...document.querySelectorAll('#cad-bodies li')].map(l => l.textContent.trim()));
+      // 300 K on the enclosure's six outer faces
+      const outer = ['x_low', 'x_high', 'y_low', 'y_high', 'z_low', 'z_high'].map(s => (r.enclosed.at(-1) ?? '').split(' · ')[0] ? `${enclosureBody}/${(r.enclosed.at(-1) ?? '').split(' · ')[0]}/${s}` : s);
+      await tab.click(`#cad-face-list button[data-face="${outer[0]}"]`).catch(() => {});
+      for (const f of outer.slice(1)) await tab.click(`#cad-face-list button[data-face="${f}"]`, {modifiers: ['Shift']}).catch(() => {});
+      r.picked = await tab.evaluate(() => [...document.querySelectorAll('#cad-face-list button[aria-pressed="true"]')].map(b => b.dataset.face));
+      await tab.selectOption('#cad-condition-form select', 'fixed_temperature').catch(() => {});
+      await tab.fill('#cad-condition-fields input[data-field=kelvin]', '300').catch(() => {});
+      await tab.click('#cad-condition-form button >> nth=-1').catch(() => {}); await tab.waitForTimeout(2500);
+      // the volume mesh at 3 mm, then Run steady heat
+      await tab.fill('#cad-mesh-form [name=mesh-size-mm]', '3').catch(() => {});
+      await tab.click('#cad-mesh-generate').catch(() => {});
+      await tab.waitForTimeout(500);
+      await tab.waitForFunction(() => !document.getElementById('cad-mesh-generate')?.disabled, null, {timeout: 300000}).catch(() => {});
+      await tab.waitForTimeout(800);
+      r.mesh = await tab.evaluate(() => (document.querySelector('#cad-mesh-form')?.innerText.match(/(Nodes|절점)[^\n]*/) ?? [null])[0]);
+      await tab.click('#cad-heat-run').catch(() => {});
+      await tab.waitForSelector('article[data-cad-heat-result]', {timeout: 300000}).catch(() => {});
+      await tab.waitForTimeout(1000);
+      r.run = await tab.evaluate(() => ({result: document.querySelector('article[data-cad-heat-result]')?.innerText ?? null,
+        error: document.getElementById('cad-heat')?.innerText.match(/Invalid heat result\.|열해석 결과를 확인할 수 없습니다\./)?.[0] ?? null}));
+      await tab.screenshot({path: join(out, `cp-path-${lang}.png`)});
+      await tab.close();
+    }
+    const en = result.en ?? {}, ko = result.ko ?? {};
+    const range = t => { const m = (t ?? '').match(/(\d[\d.]*)–(\d[\d.]*) K/); return m ? [Number(m[1]), Number(m[2])] : null; };
+    check('CP the customer\'s path: an imported plate cleaned up, in an air region, with materials, 300 K outside, meshed and run, in English and Korean',
+      result.made && /^Imported 1 solid from cp-plate\.step into the new model cp-plate: body3\./.test(en.imported?.message ?? '')
+      && en.defeature?.state === 'shown' && en.defeature.summary === '5 groups found · 5 removed · 0 kept' && en.defeature.confirm === true
+      && /^defeature\d+ · defeature body3 · holes ⌀ ≤ 4 mm/.test(en.cleaned?.at(-1) ?? '')
+      && en.enclosure?.state === 'shown' && /Volume 40650 mm³/.test(en.enclosure.measures ?? '') && /^enclosure\d+ · new body\d+ · box around all bodies$/.test(en.enclosed?.at(-1) ?? '')
+      && en.bodies?.length === 2 && /Aluminium \(mat\d+\) · 1000000 W\/m³/.test(en.bodies[0]) && /Air \(mat\d+\)/.test(en.bodies[1])
+      && en.picked?.length === 6 && /^(Nodes|절점) \d+/.test(en.mesh ?? '')
+      && en.run?.error === null && range(en.run.result)?.[0] === 300 && range(en.run.result)[1] > 300
+      && ko.defeature?.summary === '찾은 묶음 5개 · 지움 5개 · 남김 0개' && ko.picked?.length === 6
+      && ko.run?.error === null && range(ko.run.result)?.[0] === 300 && Math.abs(range(ko.run.result)[1] - range(en.run.result)[1]) < 1e-6,
       result);
   }
 
