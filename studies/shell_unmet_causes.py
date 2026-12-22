@@ -4,7 +4,7 @@
 
 Diagnostic only: it asserts nothing and required CI never runs it. Run from the repository root:
 
-    python studies/shell_unmet_causes.py sphere    # pressurized sphere octant: R/h sweep, drilling scale, location
+    python studies/shell_unmet_causes.py sphere    # sphere octant: R/h sweep, drilling scale, location, no pole fan
     python studies/shell_unmet_causes.py cylinder  # [0/90/90/0] cylinder: n_x and n_theta sweeps, location
     python studies/shell_unmet_causes.py rounding  # [0/90/90/0] free expansion at 30 deg and the bimetal twist
 
@@ -73,6 +73,56 @@ def run_sphere():
     for lo, hi in ((0, 10), (10, 45), (45, 80), (80, 90.1)):
         band = (polar >= lo) & (polar < hi)
         print(f"sphere n 32, polar angle {lo}-{hi} deg: max error {err[band].max():.3g}")
+    for n in (16, 32):                                   # post hoc: an octant without a pole fan
+        grid_mesh, grid_err = sphere(n)
+        away = grid_err[np.degrees(np.arccos(np.clip(grid_mesh.nodes[:, 2], -1, 1))) >= 10].max()
+        octant = _cube_octant(n // 2)
+        print(f"(post hoc) n {n}: grid away from the pole {away:.4g}; octant without a pole fan "
+              + ", ".join(f"R/h {1 / h:g}: {_sphere_error(octant, h).max():.4g}" for h in (0.04, 0.01, 0.0025)))
+
+
+def _cube_octant(m):
+    """Three cube faces {x = 1}, {y = 1}, {z = 1} over [0, 1]^2 projected on the unit sphere, m cells a side."""
+    points, index, triangles = [], {}, []
+
+    def node(p):
+        q = tuple(np.round(p / np.linalg.norm(p), 14))
+        if q not in index:
+            index[q] = len(points)
+            points.append(q)
+        return index[q]
+
+    for axis in range(3):
+        u, v = [a for a in range(3) if a != axis]
+        grid = {}
+        for i in range(m + 1):
+            for j in range(m + 1):
+                p = np.zeros(3)
+                p[axis], p[u], p[v] = 1.0, i / m, j / m
+                grid[i, j] = node(p)
+        for i in range(m):
+            for j in range(m):
+                a, b, c, d = grid[i, j], grid[i + 1, j], grid[i + 1, j + 1], grid[i, j + 1]
+                triangles += [(a, b, c), (a, c, d)] if (i + j) % 2 == 0 else [(a, b, d), (b, c, d)]
+    nodes, triangles = np.array(points), np.array(triangles)
+    p = nodes[triangles]
+    inward = np.einsum("tc,tc->t", np.cross(p[:, 1] - p[:, 0], p[:, 2] - p[:, 0]), p.mean(axis=1)) < 0
+    triangles[inward] = triangles[inward][:, [0, 2, 1]]
+    count = {}
+    for t in triangles:
+        for e in ((t[0], t[1]), (t[1], t[2]), (t[2], t[0])):
+            count[tuple(sorted(e))] = count.get(tuple(sorted(e)), 0) + 1
+    boundary = np.array([e for e, k in count.items() if k == 1])
+    tags = {name: boundary[np.all(np.abs(nodes[boundary][:, :, axis]) < 1e-12, axis=1)]
+            for name, axis in (("right", 2), ("bottom", 1), ("top", 0))}
+    return ShellMesh(nodes, triangles, tags)
+
+
+def _sphere_error(mesh, h, e=1e6, nu=0.3, p=1.0):
+    res = solve_shell(mesh, youngs_modulus=e, poisson_ratio=nu, thickness=h, gauge_pressure=p, held=SPHERE_HELD)
+    ur = np.einsum("nc,nc->n", res.displacement[:len(mesh.nodes)], mesh.nodes)
+    exact = -p * (1 - nu) / (2 * e * h)
+    return np.abs(ur - exact) / abs(exact)
 
 
 # ---------------------------------------------------------------- cross-ply cylinder
@@ -96,7 +146,8 @@ def run_cylinder(h=0.01, p=1.0):
         w = np.sign(w.mean()) * w
         err = np.abs(w - held) / held
         ends = (mesh.nodes[:, 0] < 0.1) | (mesh.nodes[:, 0] > 0.9)
-        print(f"cylinder n_x {nx}, n_theta {nt}: against registered {np.abs(w - registered).max() / registered:.3g}, "
+        print(f"cylinder n_x {nx}, n_theta {nt} (R dtheta / dx {(np.pi / 2 / nt) * nx:.3g}): against registered "
+              f"{np.abs(w - registered).max() / registered:.3g}, "
               f"against u_x held {err.max():.3g} (ends {err[ends].max():.3g}, middle {err[~ends].max():.3g})")
 
 

@@ -147,6 +147,11 @@ own experiments, varied the thickness, the drilling modulus and the mesh
 So the cause is the flat-facet discretization, an error like (R/h) Δθ², largest on the pole fan of this
 grid. It is a limit of the registered mesh. The engine is not at fault.
 
+Post hoc, with its rule fixed before the run: an octant with no pole fan, made of three cube faces projected
+onto the sphere at about the same edge length, gives a maximum error of 0.242 (n = 16) and 0.049 (n = 32).
+That is more than twice the (θ, φ) grid's maximum away from the pole (0.107 and 0.0083), and it also scales
+with R/h. So the pole fan is not the whole cause, and the wording above stands.
+
 ## Laminated shells
 
 `galerkin.shell.solve_laminated_shell(mesh, *, layers, material_axis, ...)` takes the plies of
@@ -211,7 +216,8 @@ before its own experiments, reran them (`studies/shell_unmet_causes.py cylinder 
 SkylakeX give identical digits).
 
 - The free expansion of [0/90/90/0] at 30° and the bimetal twist are limited by floating-point rounding
-  of the assembled system.
+  of the assembled system. The evidence is a one-ulp perturbation of the assembled matrix (below), a check
+  whose expected result was fixed before it was run.
   - The values above were taken before compensated-residual refinement was added to the shared plate and
     shell solve (commit bea11138c). On today's code the same cases give u 5.97e-9, θ 7.72e-9 and a twist
     of 5.49e-11 and 5.38e-12 of κ.
@@ -221,7 +227,8 @@ SkylakeX give identical digits).
     range: u 7.9e-10 to 9.0e-9, and twist 8.6e-11 to 1.5e-10 (a/h = 100) and 4.5e-12 to 7.7e-12
     (a/h = 10).
   - On the plane z = 0 the twist is 5.32e-11 and 5.62e-13: it grows like (a/h)², as the rounding of the
-    near-cancelling transverse shear does.
+    near-cancelling transverse shear does. At a/h = 100 it is the same as on the rotated plane (5.49e-11),
+    so the rotation is not the cause of the twist.
   - Post hoc, a one-ulp change of the node coordinates alone, another rotation, or the centre clamped
     instead of a corner change them by up to a factor of 35.
   - The registered bounds lie below the system's rounding sensitivity.
@@ -232,6 +239,12 @@ SkylakeX give identical digits).
     the facet angle alone.
   - It is a discretization error that converges in both directions. At n_x = 128, n_θ = 64 it is 7.4e-4
     against the registered reference.
+  - Against the facet aspect ratio R Δθ / Δx (a table only, no conclusion drawn):
+
+    | n_x × n_θ | 32 × 32 | 64 × 32 | 128 × 32 | 128 × 8 | 128 × 16 | 128 × 64 |
+    |---|---|---|---|---|---|---|
+    | R Δθ / Δx | 1.57 | 3.14 | 6.28 | 25.1 | 12.6 | 3.14 |
+    | error against w = pR²/A₂₂ | 5.91e-3 | 2.05e-3 | 7.84e-4 | 5.48e-3 | 1.82e-3 | 3.75e-4 |
 
 ## Limits
 
