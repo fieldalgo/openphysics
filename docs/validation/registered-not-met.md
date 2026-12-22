@@ -1166,6 +1166,14 @@ workflow and fails when this page and the documentation disagree in either direc
 
 ### [rans.md](../packages/galerkin/rans.md)
 
+- **Item** ([Unit invariance (2026-12-22)](../packages/galerkin/rans.md#unit-invariance-2026-12-22)): Check: U1; Case: mass unit × 1e-4, 1e4 and (slow) × 1e-3, 1e3, 2^-10, 2^10 (ρ and μ scaled, ν unchanged); Registered: velocity, ν̃ and p/k within 1e-8; Measured: velocity 1.59e-8, 1.60e-8, 1.45e-8, 1.60e-8, 1.56e-8, 1.60e-8; ν̃ 7.82e-8, 7.85e-8, 7.15e-8, 7.85e-8, 7.67e-8, 7.85e-8; p/k 3.5e-9 to 3.9e-9; Verdict: registered, not met
+  - **Cause:** "The differences that remain are of the size the stopping tolerance allows"
+  - **Next action:** "The next action is a stopping test and a step control that measure each block of the residual in its own units"
+  - **Impact:** 2D RANS with the Spalart–Allmaras model: not established: "velocity, ν̃ and p/k within 1e-8"
+- **Item** ([Unit invariance (2026-12-22)](../packages/galerkin/rans.md#unit-invariance-2026-12-22)): Check: U4; Case: ρ = 998 and 1.2, the same ν; Registered: as U1; Measured: water: velocity 1.60e-8, ν̃ 7.83e-8, p/ρ 3.91e-9; air: 4.5e-10, 2.2e-9, 1.6e-10; Verdict: registered, not met (water); met (air)
+  - **Cause:** "The differences that remain are of the size the stopping tolerance allows"
+  - **Next action:** "The next action is a stopping test and a step control that measure each block of the residual in its own units"
+  - **Impact:** 2D RANS with the Spalart–Allmaras model: not established: "ρ = 998 and 1.2, the same ν"
 - **Item** ([Second stage (2026-12-21)](../packages/galerkin/rans.md#second-stage-2026-12-21)): Check: V4, MS1 (Eça et al. 2007, Re = 1e6, n × 2n cells stretched to the wall y = 0, n = 8, 16, 32): L2 orders; Registered: u, v, ν̃ ≥ 2.0; errors fall; Measured: n = 16 does not converge from ν̃ = 0 (residual 0.46 after 400 steps); n = 8 converges; Verdict: registered, not met
   - **Cause:** "Neither registered signature (a second solution far from the exact one, or a stall above 1e-3) appears, so the cause is not decided beyond too few steps."
   - **Next action:** "Mesh sequencing, with V4 and V5 judged again under a new registration."
