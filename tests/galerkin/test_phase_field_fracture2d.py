@@ -5,14 +5,12 @@
 Criteria registered before the solver existed (2026-12-22, with amendment 1; thresholds as registered):
 G1 homogeneous bar against the closed forms of AT1 and AT2 with unloading and reloading (1e-8); G2 the optimal
 damage profile and its surface energy on a strip (profile max error 2e-2 at c = l/16, L2 order >= 1.8 (AT2) and
->= 1.3 (AT1) over c = l/8 -> l/32, |Gc_eff/Gc - 1| <= 0.05 at c = l/8 and a fitted mesh exponent in [0.8, 2.2],
-the last over five meshes only with OPENPHYSICS_PHASE_FIELD_GATES=1); G5 compression with the splits; G8 the
+>= 1.3 (AT1) over c = l/8 -> l/32, |Gc_eff/Gc - 1| <= 0.05 at c = l/8; the fitted mesh exponent over five meshes,
+to c = l/64, is studies/phase_field_fracture2d_gates.py's); G5 compression with the splits; G8 the
 resolution refusal and warning; G12 the splits' stress and tangent against central differences. The opening
 crack (G2b), surfing, Griffith and shear cases are in test_phase_field_fracture2d_cracks.py;
 docs/packages/galerkin/phase_field_fracture2d.md records every measured value.
 """
-import os
-import warnings
 
 import numpy as np
 import pytest
@@ -24,7 +22,6 @@ from galerkin.phase_field_fracture2d import (PhaseFieldConvergenceError, PhaseFi
 from phase_field_meshes import C_W, E, GC, NU, affine, graded, tensor_mesh
 
 ELL = 1e-3
-GATES = os.environ.get("OPENPHYSICS_PHASE_FIELD_GATES") == "1"
 pytestmark = pytest.mark.filterwarnings("error::galerkin.phase_field_fracture2d.PhaseFieldResolutionWarning")
 TIGHT = dict(damage_tolerance=1e-12, energy_tolerance=1e-14)
 
@@ -110,16 +107,11 @@ def _strip_run(model, cells):
 
 @pytest.mark.parametrize("model", ["AT2", "AT1"])
 def test_g2_optimal_profile_and_surface_energy(model):
-    cells = [4, 8, 16, 32] + ([64] if GATES else [])
-    runs = {k: _strip_run(model, k) for k in cells}
+    runs = {k: _strip_run(model, k) for k in (8, 16, 32)}
     assert runs[16][0] <= 2e-2
     order = np.log2(runs[8][1] / runs[32][1]) / 2
     assert order >= (1.8 if model == "AT2" else 1.3), order
     assert abs(runs[8][2]) <= 0.05
-    if GATES:
-        h = np.array([1 / k for k in cells])
-        p = np.polyfit(np.log(h), np.log(np.abs([runs[k][2] for k in cells])), 1)[0]
-        assert 0.8 <= p <= 2.2, p
 
 
 # ------------------------------------------------------------------------------------------------ G5
