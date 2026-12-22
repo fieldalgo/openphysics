@@ -511,6 +511,71 @@ Next step: register the identity again on the duct with absorbing side walls.
 - very long runs, where the phase error grows with time;
 - meshes from external meshers.
 
+## Third registration R3: the unmet criteria with a documented next step
+
+The criteria above that were registered as not met and named a next step were registered again, with the
+thresholds they had, before any of the new runs. The next steps had partly been run post hoc already. So each R3
+verdict rests on a level not run before, and the values already known are not counted for or against it. The old
+verdicts above stand as they are; the R3 verdicts answer whether the named next step reaches the registered
+threshold.
+
+- **R3-C5, the narrow duct.** As C5, but on box_mesh(10, 0.4, 0.4 mm) with 25k × k × k cubic cells: P2 k = 1, 2,
+  4, 8 and P1 k = 1, 2, 4, 8, 16. The last pairs, k = 4 → 8 (P2) and 8 → 16 (P1, 614,400 tetrahedra), are new.
+  The P1 level k = 16 is run on the chunked assembly with complex coefficients (see "Fixed: wall losses on large
+  P1 meshes" above).
+- **R3-C1-a, the duct ladders.** As C1, with the drive V0 sin⁴(πt/τ), whose third derivative is continuous, and
+  one level more: P1 n = 80, 160, 320 and P2 n = 40, 80, 160.
+- **R3-C3, the box.** As C3, at dt = h/(8c), with m = 4, 8, 16. R3-C3-b is rel at m = 16 ≤ 2e-2. It asks a
+  different question from C3-b: C3-b (m = 8) stays not met, at 4.8e-2 even with the smaller step, and R3-C3-b
+  asks whether one more refinement reaches 2e-2. m = 16 is a study run, not a repository test: the factorization
+  of its step matrix alone takes about 24 minutes and 11.9 GB.
+- **R3-C5-a, the identity.** As C5-a, with Z = ρc on the four side walls as well as the end, dt = 4 µs and a
+  0.6 s record, twice the post hoc one, so that the premise "|p| < 1e-14 of its peak" can hold.
+
+| | Criterion | Bound | Measured | Verdict |
+|---|---|---|---|---|
+| R3-C5 | P2 order on k = 4 → 8; rel at k = 8 | ≥ 2.8; ≤ 1e-4 | 10 kHz: 2.99 (rigid), 2.98 (anechoic); 1 kHz: −3.94, −0.19; rel at most 1.6e-8 | **R3-C5 registered, not met** (the P2 order at 1 kHz); met at 10 kHz; the error bound met |
+| R3-C5 | P1 order on k = 8 → 16 | ≥ 1.8 | 1.74 (1 kHz rigid), 1.72 (1 kHz anechoic), 1.72 (10 kHz rigid), 1.74 (10 kHz anechoic) | **registered, not met** |
+| R3-C1-a | order of rel on the last pair | ≥ 1.8 | P1 1.91 (rel 8.59e-3 → 2.29e-3); P2 2.01 (6.98e-3 → 1.74e-3) | met |
+| R3-C3-a | order on m = 8 → 16 | ≥ 1.8 | 2.79 (4 → 8), then 1.74 (rel 0.334, 4.81e-2, 1.44e-2) | **R3-C3-a registered, not met** |
+| R3-C3-b | rel at m = 16 | ≤ 2e-2 | 1.44e-2 | met |
+| R3-C5-a | the premise; rel against the frequency solve at ω̃ | tail < 1e-14; ≤ 1e-6 | tail 2.0e-15 at 0.6 s; rel 1.1e-12 (500 Hz) … 1.7e-8 (3 kHz) | met |
+
+**R3-C5, not met.** Two clauses miss, for two different reasons.
+
+- **P2 at 1 kHz.** The error falls to 7.0e-11 (rigid) and 2.2e-10 (anechoic) at k = 4, then rises to 1.1e-9 and
+  2.5e-10 at k = 8. On those meshes the error has reached the solve's rounding floor. Post hoc evidence: solving
+  the k = 8 rigid case again with the nodes renumbered moves the field by 4.3e-10 of its peak, the size of its
+  error. The lossless solve on the same meshes rises the same way, 3.4e-10 to 4.1e-9. At 10 kHz, where the error
+  is 1.5e-8 at k = 8, the orders are 2.99 and 2.98. The 1 kHz order cannot be measured on this ladder.
+- **P1.** The max-norm orders rise along the ladder (1.59, 1.63, 1.70, 1.74 at 1 kHz, rigid) and stay below 1.8
+  at k = 16. Post hoc, rigid end: the RMS nodal error converges at order 1.94–2.02 at both frequencies, and the
+  largest error sits at a corner node of the far end, on two side walls. The lag is local to those corners, not a loss of order
+  over the duct. The lossless solve gives the same orders, 1.69–1.75, so the equivalent-fluid model is not the
+  cause.
+
+**R3-C3-a, not met.** The order falls from 2.79 (4 → 8) to 1.74 (8 → 16) while R3-C3-b is met. Post hoc
+evidence at m = 8: the largest error is at 0.5 ms, and it grows as the step shrinks, 4.81e-2 at h/(8c), 5.42e-2
+at h/(16c) and 5.83e-2 at h/(32c). At dt = h/(8c) the trapezoidal phase error and the spatial error have opposite
+signs and partly cancel, so the m = 8 value lies below its spatial part. Both parts shrink along the ladder, but at
+different rates, so the last-pair ratio is not the order of either one. An estimate of the time part at m = 16:
+the relative phase error (ωdt)²/12, with ωdt ≈ kh/8 = 0.08 for the Gaussian's k ≈ 3/σ, accumulated over ωt ≈ 17
+to 34 rad by 0.5 to 1 ms, is 0.9e-2 to 1.7e-2 rad, the size of the measured 1.44e-2. A post hoc run of m = 16 at
+h/(16c), to split the error there, was stopped by a restart of the machine and not repeated; the split at
+m = 16 is not measured.
+
+**R3-C5-a, the record.** |p| falls exponentially to 2.9e-14 of its peak at 0.3 s, passes 1e-14 at about
+0.35 s, and then stays at a rounding floor of 1.6e-15–3.5e-15 up to 0.6 s. The identity holds to 1.7e-8 at
+3 kHz; at 0.3 s, the post hoc value was 1.2e-9. The longer record adds the floor's noise to the transform, still
+below the bound.
+
+`tests/galerkin/test_acoustics3d_reregistration.py` asserts the met clauses, prints the unmet ones and pins the
+P1 errors and the C3 levels m = 4, 8 post hoc (not the gates). The study runs are not part of the repository.
+The R3 runs used OpenBLAS one thread on Linux.
+
+**Possible later step, not in R3:** factoring the transient step matrix in SuperLU's symmetric mode
+(`galerkin.core.solve.spd_splu`) took 348 s against 1,431 s for C3 at m = 16, with a similar peak (11.4 GB).
+
 ## Limits
 
 - Straight-sided geometry only: P2 on a curved boundary is limited by the O(h²)
