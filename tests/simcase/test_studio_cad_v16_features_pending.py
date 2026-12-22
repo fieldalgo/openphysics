@@ -56,8 +56,8 @@ def plate():
 
 
 #: the commands whose tracks have not landed yet; a command leaves this list when its implementation
-#: replaces the refusal (repair: track F, section 5.1)
-PENDING = [name for name in COMMANDS if COMMANDS[name]["op"] != "repair"]
+#: replaces the refusal (repair, enclosure and cavity: track F, sections 5.1, 6.1 and 6.2)
+PENDING = [name for name in COMMANDS if COMMANDS[name]["op"] not in ("repair", "enclosure", "cavity")]
 
 
 @pytest.mark.parametrize("name", PENDING)
