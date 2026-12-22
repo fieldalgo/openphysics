@@ -135,9 +135,10 @@ The types read `youngs_modulus`, `poisson_ratio`, `shear_modulus`, `mass_density
 | Key | Types | Meaning |
 |---|---|---|
 | `held` | all | `{node: ["clamped"] or ["pinned"] or components}`, held at zero |
+| `springs` | all | `{node: {"uz": "5 kN/mm", "ry": "2 kN m"}}`: elastic supports in global axes (translational N/m, rotational N m per radian); refused on a held or prescribed component |
 | `prescribed` | static, buckling | `{node: {"uz": "2 mm", "ry": "0.01 rad"}}` |
 | `nodal_loads` | static, buckling | `[{"node": n, "force": [..], "moment": [..]}]` in global axes; one entry per node |
-| `member_loads` | static, buckling | `[{"member": m, "line_force_density": [..], "axes": "global" or "local", "temperature_change": ΔT, "temperature_gradient": [dT/dy, dT/dz]}]`; line loads on one member add up |
+| `member_loads` | static, buckling | a list of loads on members, each in `axes` `"global"` (absent) or `"local"`: a line or temperature load `{"member": m, "line_force_density": [..], "temperature_change": ΔT, "temperature_gradient": [dT/dy, dT/dz]}`; a linear or partial line load `{"member": m, "from": d₁, "to": d₂, "line_force_density": [..], "line_force_density_end": [..]}` (without `from` and `to` along the whole member; without `line_force_density_end` uniform); a point load `{"member": m, "distance": d, "force": [..], "moment": [..]}` with 0 < d < L. Distances are lengths from the member's start. Loads on one member add up |
 | `gravitational_acceleration` | static, buckling | [x, y, z]: ρ A g per member in global axes |
 | `station_count` | static | the points along each galerkin member where results are reported (absent 11) |
 | `mode_count` | modes, buckling | required |
@@ -148,6 +149,8 @@ Vectors are lists of quantity strings (`["10 kN", "0 kN", "0 kN"]`) or tagged ar
 - A local line load is turned into global axes with the member's own axes (`galerkin.frame3d.member_axes`), so
   local loads, global loads and gravity may act on one member together.
 - A truss bar takes no transverse line force, so its own weight is put at its two end nodes, ρ A g L/2 each.
+- On a member split into parts, a point load goes into the part it falls in, or onto the interior node it falls on,
+  and a partial or linear load is cut at the parts' ends with its values interpolated there.
 - Natural frequencies take no loads.
 - A buckling document needs at least one load, and the engine refuses loads that put no member in compression.
 
@@ -168,7 +171,7 @@ the stations.
 | `station_displacement`, `station_rotation` | (M, S, 3) | the element's exact field at the stations, global axes |
 | `normal_force`, `shear_force`, `torsional_moment`, `bending_moment` | (M, S), (M, S, 2), (M, S), (M, S, 2) | local axes, on the +x̂ face |
 | `normal_stress`, `section_point_offsets` | (ΣP, S), (M + 1,) | σ at the section points of each member (rows `offsets[m]:offsets[m+1]`) |
-| `reaction_force`, `reaction_moment`, `applied_force`, `applied_moment` | (N, 3) | global axes |
+| `reaction_force`, `reaction_moment`, `applied_force`, `applied_moment`, `spring_force`, `spring_moment` | (N, 3) | global axes |
 
 Modes save `frequency`, `mode_displacement`, `mode_rotation`, `modal_mass` and `torsion_energy_fraction`. Buckling
 saves `load_factor`, `buckling_displacement`, `buckling_rotation`, `torsion_energy_fraction` and the prestress
@@ -184,9 +187,9 @@ saves `load_factor`, `buckling_displacement`, `buckling_rotation`, `torsion_ener
   its ends or at the vertex of σ's quadratic, not only at the stations), with its position and section point.
   `maximum_normal_stress_not_available` lists the members without points (a general section without
   `section_points`);
-- `reactions` at the held and prescribed nodes, by name;
-- `equilibrium_residual`: |Σ applied + Σ reactions + Σ distributed| over the sum of their magnitudes, for forces and
-  for moments about the origin.
+- `reactions` at the held and prescribed nodes, and `springs`, the spring forces and moments, by node name;
+- `equilibrium_residual`: |Σ applied + Σ reactions + Σ springs + Σ member loads| over the sum of their magnitudes,
+  for forces and for moments about the origin.
 
 Modes and buckling list the frequencies, modal masses or load factors and `torsion_energy_fraction`.
 
@@ -213,3 +216,6 @@ member or node they name. Every member and node index in the text is followed by
 | D1, D4 | the summary's largest displacement 5wL⁴/384EI + wL²/8κGA and largest stress (wL²/8) c/I | 1e-10, 1e-12 | met |
 
 The refusals (`R`) and the node-on-member item (`R2`) are tested with their codes and paths.
+`tests/simcase/test_mechanics_frame_loads.py` checks the loads inside members and the springs: the document equals
+the engine call (SHA-256 of every array), the same frame in mm and kN (1e-12), a split member with a load on an
+interior node against one member (1e-10), the equilibrium residual (1e-10), modes with springs, and 12 refusals.
