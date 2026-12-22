@@ -151,7 +151,8 @@ eps = 1e-6에서 약 1e-4, eps = 1e-7에서 1e-2입니다. 이런 변형의 파�
 기준은 코드보다 먼저 등록했습니다. 판정 실행 전에 쓴 수정안이 C1 펄스, C3 끝 시각과 시간 사다리 메시, C5의
 "유계"와 "증가"의 뜻, C5-d 점검, C6 구간, C7-c 실행을 바꾸고 C12와 C13을 더했습니다. 개발 중의 탐색 실행은
 수정안과 함께 공개했습니다. 시험: `tests/galerkin/test_explicit_dynamics3d.py`(사례는
-`tests/galerkin/explicit_dynamics_cases.py`). OpenBLAS 스레드 하나로 측정했습니다.
+`tests/galerkin/explicit_dynamics_cases.py`). C12는
+`tests/galerkin/test_crosscheck_skfem_explicit_dynamics3d.py`에 있습니다. OpenBLAS 스레드 하나로 측정했습니다.
 
 | | 점검 | 기준 | 측정 |
 |---|---|---|---|
