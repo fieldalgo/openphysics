@@ -267,6 +267,6 @@ plus the time series, about 8 (K + 1)(3E + 3T) bytes. This is an estimate, not a
 - A current-driven solid conductor that fills the whole domain (no air for the gauge tree) leaves the step matrix
   singular; the gauge needs air around a current-driven conductor.
 - Not offered: motion, P2 edges, adaptive time steps, or external circuits beyond one
-  resistance per coil. Losses inside the strands are not modelled.
+  resistance per coil (use [`galerkin.circuit_eddy_current3d`](circuit_eddy_current_3d.md)). Losses inside the strands are not modelled.
 - An internal module: no unit surface or registry names yet.
 - Validated on Linux. Other platforms are checked by the project's platform tests.
