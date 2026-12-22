@@ -424,6 +424,8 @@ fn read_input(raw: &mut Vec<u8>) -> Result<(), Error> {
 const NOTICES: &str = include_str!("THIRD_PARTY_NOTICES");
 
 fn main() {
+    // The request's start: the import cache keeps what it read only if it ended within the budget.
+    let started = std::time::Instant::now();
     let mut raw = Vec::new();
     // --notices: the third-party notices as plain text; no input and no option. Not part of the
     // worker protocol: Studio never asks for them.
@@ -495,6 +497,7 @@ fn main() {
                     .with_params(json!({"reason": "assembly"}))),
                 document::Kind::Part => replay(doc, None, true),
             });
+        step::commit_cache(started.elapsed());
         println!("{}", reply.unwrap_or_else(|e| e.reply()));
         return;
     }
@@ -505,6 +508,7 @@ fn main() {
             None => Ok(()),
         };
         let reply = extra.and_then(|()| read_input(&mut raw)).and_then(|()| step::list(&raw));
+        step::commit_cache(started.elapsed());
         println!("{}", reply.unwrap_or_else(|e| e.reply()));
         return;
     }
@@ -525,6 +529,7 @@ fn main() {
             document::Kind::Part => replay(doc, request, false),
         })
     });
+    step::commit_cache(started.elapsed());
     println!(
         "{}",
         result.unwrap_or_else(|e| e.reply())

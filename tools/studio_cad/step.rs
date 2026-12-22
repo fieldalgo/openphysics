@@ -236,6 +236,44 @@ pub fn export(name: &str, bodies: &[(&str, &kernel::Body, Vec<Option<String>>)])
 
 /// The cache directory of imported bodies, which the server chooses (section 4); none: no cache.
 const CACHE_ENV: &str = "OPENPHYSICS_CAD_STEP_CACHE";
+/// Seconds: the cache keeps what a request read only when the whole request took at most this long
+/// (the server passes the shortest time limit of any request on the same file text). Unset: always.
+const BUDGET_ENV: &str = "OPENPHYSICS_CAD_STEP_CACHE_BUDGET_S";
+
+/// What this request would add to the cache: kept in memory (the reads of this request see it)
+/// and written only by `commit_cache` at the end of the request. A request killed by the server's
+/// time limit, or one that ran longer than the budget, leaves the cache as it found it, so a later
+/// request reads exactly as this one did and gives the same result whether the cache holds the file
+/// or not (cad_document_v7.md section 4: no result depends on the cache).
+static PENDING: std::sync::Mutex<Vec<(std::path::PathBuf, Vec<u8>)>> = std::sync::Mutex::new(Vec::new());
+
+fn pending_read(path: &std::path::Path) -> Option<Vec<u8>> {
+    let pending = PENDING.lock().ok()?;
+    pending.iter().rev().find(|(p, _)| p == path).map(|(_, bytes)| bytes.clone())
+}
+
+fn pending_write(path: std::path::PathBuf, bytes: Vec<u8>) {
+    if let Ok(mut pending) = PENDING.lock() {
+        pending.push((path, bytes));
+    }
+}
+
+/// Write what this request read into the cache, if it took no longer than the budget (`BUDGET_ENV`);
+/// otherwise drop it. Each entry is written whole or not at all: another worker may read it meanwhile.
+pub fn commit_cache(elapsed: std::time::Duration) {
+    let Ok(mut pending) = PENDING.lock() else { return };
+    let entries = std::mem::take(&mut *pending);
+    let budget = std::env::var(BUDGET_ENV).ok().and_then(|s| s.parse::<f64>().ok());
+    if budget.is_some_and(|b| !(elapsed.as_secs_f64() <= b)) {
+        return;
+    }
+    for (path, bytes) in entries {
+        let tmp = path.with_extension(format!("{}.tmp", std::process::id()));
+        if std::fs::write(&tmp, &bytes).is_ok() {
+            let _ = std::fs::rename(&tmp, &path);
+        }
+    }
+}
 
 /// The kernel's import store in the cache directory: entries keyed by the kernel (the SHA-256 of
 /// the text, the selection, the heal preference, check mode and rigor) under this worker's
@@ -249,14 +287,12 @@ impl kernel::ImportStore for DirStore {
         &self.identity
     }
     fn read(&self, key: &str) -> Option<Vec<u8>> {
-        std::fs::read(self.dir.join(key)).ok()
+        let path = self.dir.join(key);
+        pending_read(&path).or_else(|| std::fs::read(path).ok())
     }
     fn write(&self, key: &str, bytes: &[u8]) {
-        // Written whole or not at all: another worker may read the entry meanwhile.
-        let tmp = self.dir.join(format!("{key}.{}.tmp", std::process::id()));
-        if std::fs::write(&tmp, bytes).is_ok() {
-            let _ = std::fs::rename(&tmp, self.dir.join(key));
-        }
+        // Kept until the request ends (commit_cache).
+        pending_write(self.dir.join(key), bytes.to_vec());
     }
 }
 
@@ -311,16 +347,14 @@ fn slots_name(sha: &str) -> String {
 /// Keep the slot index of a whole read in the cache, beside the kernel's entries.
 fn keep_slots(dir: &std::path::Path, sha: &str, imp: &kernel::StepImport) {
     let rows: Vec<Value> = slots(imp).into_iter().map(|(item, occurrence, slot)| json!([item, occurrence, slot])).collect();
-    let path = dir.join(slots_name(sha));
-    let tmp = dir.join(format!("{sha}.slots.{}.tmp", std::process::id()));
-    if std::fs::write(&tmp, Value::from(rows).to_string()).is_ok() {
-        let _ = std::fs::rename(&tmp, path);
-    }
+    // Kept until the request ends (commit_cache), as the kernel's entries are.
+    pending_write(dir.join(slots_name(sha)), Value::from(rows).to_string().into_bytes());
 }
 
 /// The slot of `(item, occurrence)` from the cache's slot index, if it holds the file.
 fn cached_slot(dir: &std::path::Path, sha: &str, item: u64, occurrence: &[usize]) -> Option<usize> {
-    let rows: Value = serde_json::from_slice(&std::fs::read(dir.join(slots_name(sha))).ok()?).ok()?;
+    let path = dir.join(slots_name(sha));
+    let rows: Value = serde_json::from_slice(&pending_read(&path).or_else(|| std::fs::read(&path).ok())?).ok()?;
     rows.as_array()?.iter().find_map(|row| {
         let same = row.get(0)?.as_u64()? == item
             && row.get(1)?.as_array()?.iter().map(Value::as_u64).collect::<Option<Vec<u64>>>()?

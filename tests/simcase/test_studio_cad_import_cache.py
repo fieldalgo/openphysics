@@ -1,0 +1,111 @@
+# Copyright 2026 Yongha Kim (FieldAlgo)
+# SPDX-License-Identifier: Apache-2.0
+"""The import cache never changes a result (cad_document_v7.md section 4: a missing cache only means
+reading again).
+
+Stage 8e found a public STEP file whose replay timed out with an empty cache but was refused as
+``invalid`` once the cache held it: the worker wrote the kernel's import entries while it read, so a
+replay that Studio stopped at its time limit had already filled the cache, and the next replay skipped
+the slow read. The worker now keeps what a request read in memory and writes it into the cache only at
+the end of the request, and only when the request ended within the budget Studio gives it, the shortest
+time limit of any request on the same text (``cad_replay.time_limit``). These tests use NIST CTC-05
+(tests/simcase/data/cad_step/nist), whose replay takes a few seconds: what each request leaves in the
+cache, and that a replay gives the same reply with and without it. They need the pinned CAD worker;
+without it they are skipped, not passed.
+"""
+import copy
+import json
+import os
+import shutil
+import subprocess
+from pathlib import Path
+
+import pytest
+
+from simcase.studio import cad_replay
+
+HERE = Path(__file__).parent
+ROOT = HERE.parents[1]
+FIXTURE = json.loads((HERE / "cad_part_cases.json").read_text())["fixtures"]["nist_ctc_05"]
+#: the closed solid of the file (MANIFOLD_SOLID_BREP #6534), as case X3 imports it
+ITEM = 6534
+
+
+@pytest.fixture
+def worker():
+    found = os.environ.get("OPENPHYSICS_CAD_WORKER") or shutil.which("openphysics-cad-worker")
+    if not found:
+        pytest.skip("Pinned CAD worker required")
+    return found
+
+
+@pytest.fixture
+def cache(monkeypatch, tmp_path):
+    where = tmp_path / "cache"
+    where.mkdir()
+    monkeypatch.setenv("OPENPHYSICS_CAD_CACHE", str(where))
+    return where
+
+
+def document():
+    doc = copy.deepcopy(FIXTURE)
+    entry = doc["files"][0]
+    entry["text"] = (ROOT / entry.pop("path")).read_bytes().decode()
+    doc["commands"] = [{"op": "import", "id": "import2", "file": entry["id"], "body": "body3", "item": ITEM,
+                        "occurrence": [0]}]
+    doc["next_id"] = 4
+    return doc
+
+
+def held(cache):
+    return sorted(p.name for p in cache.iterdir())
+
+
+def run_worker(worker, doc, cache, budget):
+    env = {k: v for k, v in os.environ.items() if k != cad_replay.CACHE_BUDGET_ENV}
+    env["OPENPHYSICS_CAD_STEP_CACHE"] = str(cache)
+    if budget is not None:
+        env[cad_replay.CACHE_BUDGET_ENV] = str(budget)
+    raw, refused = cad_replay._encoded(doc)
+    assert refused is None
+    reply = json.loads(subprocess.run([worker], input=raw, capture_output=True, check=True, env=env,
+                                      timeout=120).stdout)
+    assert reply["ok"] is True, reply
+    return reply
+
+
+def test_the_worker_writes_the_cache_only_at_the_end_of_a_request_within_its_budget(worker, cache):
+    doc = document()
+    # budget 0: the request reads the file (the kernel writes its entries meanwhile) but ends after
+    # its budget, so nothing reaches the cache, not even what was read before the end
+    run_worker(worker, doc, cache, budget=0)
+    assert held(cache) == []
+    # a budget it meets: the whole read and the slot index are kept
+    run_worker(worker, doc, cache, budget=600)
+    kept = held(cache)
+    assert any(name.endswith(".slots.json") for name in kept) and len(kept) >= 2, kept
+    assert not any(name.endswith(".tmp") for name in kept), kept
+
+
+def test_a_request_only_a_longer_limit_let_finish_leaves_the_cache_as_it_was(worker, cache, monkeypatch):
+    doc = document()
+    # the replay's limit (and so every request's budget) below what this file takes; the --plc replay
+    # keeps its own, longer limit and finishes
+    monkeypatch.setattr(cad_replay, "time_limit", lambda d: 0.5)
+    stopped = cad_replay.replay(copy.deepcopy(doc))
+    assert stopped["ok"] is False and stopped["code"] == "CAD_WORKER" and stopped["params"]["reason"] == "timeout"
+    assert held(cache) == []                       # stopped at its limit: nothing written
+    meshed = cad_replay.replay(copy.deepcopy(doc), for_mesh=True, h_mm=40.0)
+    assert meshed["ok"] is True, meshed
+    assert held(cache) == []                       # finished, but after the budget: nothing written
+    again = cad_replay.replay(copy.deepcopy(doc))  # so the replay reads as the first one did
+    assert again == stopped
+
+
+def test_a_replay_gives_the_same_reply_with_and_without_the_cache(worker, cache):
+    doc = document()
+    cold = cad_replay.replay(copy.deepcopy(doc))
+    assert cold["ok"] is True, cold
+    assert held(cache)                              # it ended within its limit: the read is kept
+    warm = cad_replay.replay(copy.deepcopy(doc))
+    assert warm == cold
