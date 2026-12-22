@@ -20,7 +20,7 @@ function record(extra={}){
    {name:'qy',title:'q_y',unit:'m/s',where:'triangles',of_vector:'y',values:b64(Float32Array,[-3])}],default_field:'p',
   vector:{name:'q',title:'q',unit:'m/s',interpolation:'p0',values:steps.vector[2]},
   boundary:{columns:[{key:'flow_rate',title:'flow',unit:'m^2/s'}],rows:steps.boundary_rows[2]},values:steps.values[2],
-  time:{values:[0,0.5,1],unit:'s'},steps,
+  time:{values:[0,0.5,1],unit:'s',of:5},steps,
   history:{title:'outward flow rate',unit:'m^2/s',x:{values:[0,0.5,1],unit:'s'},series:[{name:'top',values:[0,-1,-2]}]},...extra};
 }
 
@@ -65,4 +65,22 @@ test('S4: the history gives each series against time; an iteration history reads
  assert.deepEqual(h.series,[{name:'top',points:[[0,0],[0.5,-1],[1,-2]]}]);
  assert.equal(h.x.unit,'s');
  assert.deepEqual(P.historyOf(record({history:{title:'r',values:[1,0.1],log:true}})),{title:'r',log:true,points:[[1,1],[2,0.1]]});
+});
+
+test('S4: the colour range is over all kept instants by default, or the instant\'s own; the legend says which',()=>{
+ const r=record(),a=P.atInstant(r,1);
+ const all=P.fieldModel(a,'p'),one=P.fieldModel(a,'p',{range:'instant'});
+ assert.deepEqual([all.min,all.max,all.range],[0,6,'all']);
+ assert.deepEqual([one.min,one.max,one.range],[1,3,'instant']);
+ assert.equal(all.rangeNote,'Colour range over all 3 instants: 0 to 6 Pa');
+ assert.equal(one.rangeNote,'Colour range at this instant: 1 to 3 Pa');
+ const q=P.fieldModel(a,'q');assert.deepEqual([q.min,q.max],[0,3]);   // |q| over the instants' vectors
+ const plain=record({time:undefined,steps:undefined});
+ assert.equal(P.fieldModel(plain,'p').rangeNote,undefined);
+});
+
+test('S4: the kept instants are said when the run had more',()=>{
+ assert.equal(P.keptText(record()),'fields kept at 3 of 5 instants (evenly spaced); the history and the values have every instant');
+ assert.equal(P.keptText(record({time:{values:[0,0.5,1],unit:'s',of:3}})),'');
+ assert.equal(P.keptText(record({time:undefined,steps:undefined})),'');
 });
