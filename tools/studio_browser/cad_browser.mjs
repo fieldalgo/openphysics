@@ -2467,7 +2467,17 @@ try {
         message: document.getElementById('file-status').textContent,
         faces: [...document.querySelectorAll('#cad-results table')][0] ? [...[...document.querySelectorAll('#cad-results table')][0].rows].slice(1).map(tr => [tr.dataset.face, tr.cells[0].textContent, tr.cells[0].querySelector('[title]')?.title ?? null]) : [],
         error: document.getElementById('cad-heat')?.innerText.match(/Invalid heat result\.|열해석 결과를 확인할 수 없습니다\./)?.[0] ?? null}));
+      // the temperature field: all bodies (the air box's outside), then the plate alone, its own colour scale
+      await tab.evaluate(() => [...document.querySelectorAll('article[data-cad-heat-result] button')].find(b => /Show temperature field|온도장 보기/.test(b.textContent))?.click());
+      await tab.waitForSelector('#cad-temperature-legend', {timeout: 30000}).catch(() => {});
+      const field = () => tab.evaluate(() => ({legend: document.getElementById('cad-temperature-legend')?.textContent ?? null,
+        bodies: [...document.querySelectorAll('#cad-temperature-bodies input')].map(i => [i.dataset.body, i.checked]), canvas: !!document.getElementById('cad-temperature-canvas')?.isConnected}));
+      r.fieldAll = await field();
+      await tab.click(`#cad-temperature-bodies input[data-body="${enclosureBody}"]`).catch(() => {}); await tab.waitForTimeout(1200);
+      r.fieldPlate = await field();
       await tab.screenshot({path: join(out, `cp-path-${lang}.png`)});
+      await tab.click('#cad-temperature-bodies input[data-body="body3"]').catch(() => {}); await tab.waitForTimeout(600);
+      r.fieldNone = await field();
       await tab.close();
     }
     const en = result.en ?? {}, ko = result.ko ?? {};
@@ -2483,6 +2493,10 @@ try {
       && /^h = 3 mm · 300–\d{3}\.\d{1,3} K$/m.test(en.run.result) && /^Steady heat run 1 finished: 300–\d{3}\.\d{1,3} K\. It is listed under Steady heat and in Results\.$/.test(en.run.message)
       && en.run.faces.length === 6 && en.run.faces.every(([f, text, title]) => title === f && text === `${f.split('/')[0]} · Enclosure · ${f.split('/')[2].replace('_', ' ')}`)
       && /^정상 열해석 결과 1을\(를\) 마쳤습니다\. 300–\d{3}\.\d{1,3} K\. 정상 열해석과 결과에 나옵니다\.$/.test(ko.run?.message ?? '') && ko.run.faces.every(([f, text]) => /· 외곽 영역 · /.test(text))
+      && /^Blue 300 K — Red \d{3}\.\d{1,3} K · colour scale over the whole run$/.test(en.fieldAll?.legend ?? '') && en.fieldAll.canvas && JSON.stringify(en.fieldAll.bodies) === JSON.stringify([['body3', true], ['body6', true]])
+      && /^Blue 6\d\d\.\d{1,3} K — Red 6\d\d\.\d{1,3} K · colour scale over the surface of the bodies shown \(body3\); the whole run: 300–6\d\d\.\d{1,3} K$/.test(en.fieldPlate?.legend ?? '') && en.fieldPlate.canvas
+      && en.fieldNone?.legend === 'Choose at least one body to show.' && en.fieldNone.canvas === false
+      && /색 범위: 보이는 바디\(body3\)의 표면/.test(ko.fieldPlate?.legend ?? '')
       && ko.defeature?.summary === '찾은 묶음 5개 · 지움 5개 · 남김 0개' && ko.picked?.length === 6
       && ko.run?.error === null && range(ko.run.result)?.[0] === 300 && Math.abs(range(ko.run.result)[1] - range(en.run.result)[1]) < 1e-6,
       result);
