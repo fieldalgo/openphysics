@@ -83,7 +83,7 @@ def test_q3b_a_worker_that_ends_once_changes_nothing_but_one_more_run(tmp_path, 
     monkeypatch.setenv(points_runners.KILL_AT, "5")
     monkeypatch.setattr(points_module, "RUNNER", "points_runners:counting")
     assert report(tmp_path, "killed", s, model(), workers=2) == whole
-    assert kill.exists() and len(count.read_text().splitlines()) == 16 + 1
+    assert kill.exists() and points_runners.runs_counted(count) == 16 + 1
 
 
 # ----------------------------------------------------------------------------- Q4, Q4b
