@@ -5,8 +5,9 @@ process group of its own, and ``POST /api/model3d/cad/tasks/{task}/cancel`` kill
 answers CAD_WORKER ``cancelled`` at once and its slot is free again. A request without the header runs as
 before.
 
-The processes here are stand-ins (Python sleeping, a shell script as the worker), not the CAD worker: what is
-tested is the process handling, not what the worker computes. POSIX only (process groups).
+The processes here are stand-ins (Python sleeping, with a child of its own), not the CAD worker: what is tested
+is the process handling, not what the worker computes. They run on every system: POSIX ends a process group,
+Windows a process tree (taskkill /T), and the reply names which (``method``).
 """
 import os
 import subprocess
@@ -19,7 +20,27 @@ from fastapi.testclient import TestClient
 
 from simcase.studio import app, cad_replay
 
-pytestmark = pytest.mark.skipif(not hasattr(os, "killpg"), reason="process groups are POSIX")
+
+
+def alive(pid):
+    """Whether process ``pid`` still runs (a zombie, killed and not yet reaped, does not)."""
+    if os.name == "nt":
+        out = subprocess.run(["tasklist", "/FI", f"PID eq {pid}", "/NH"], capture_output=True, text=True).stdout
+        return str(pid) in out.split()
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    try:
+        with open(f"/proc/{pid}/stat") as f:
+            return f.read().split(")")[-1].split()[0] != "Z"
+    except OSError:
+        return True
+
+
+def test_this_system_ends_a_process_with_the_processes_it_started():
+    # the systems the platform workflow runs (Linux, macOS, Windows) each have a method that reaches the children
+    assert cad_replay.KILL_METHOD == ("process_tree" if os.name == "nt" else "process_group")
 
 SLEEPER = [sys.executable, "-c", "import time; time.sleep(30)"]
 
@@ -51,7 +72,7 @@ def test_a_stopped_process_ends_at_once_with_cancelled():
         cad_replay.as_task("t-1", cad_replay.run_process, SLEEPER, input=b"", timeout=30, env=os.environ.copy())
     thread.join()
     assert time.monotonic() - started < 5
-    assert replies == [{"ok": True, "stopped": True}]
+    assert replies == [{"ok": True, "stopped": True, "method": cad_replay.KILL_METHOD}]
     assert cad_replay._tasks == {} and cad_replay._cancelled_tasks == set()
     # once ended, the task is unknown
     assert cad_replay.cancel("t-1") == {"ok": True, "stopped": False}
@@ -68,22 +89,11 @@ def test_the_processes_a_stopped_process_started_are_killed_too(tmp_path):
                            env=os.environ.copy())
     thread.join()
     child = int(pid_file.read_text())
-    deadline = time.monotonic() + 5
-    while time.monotonic() < deadline:
-        try:
-            os.kill(child, 0)
-        except ProcessLookupError:
-            break
-        # a killed child not yet reaped by its (killed) parent is a zombie: gone for our purpose
-        try:
-            with open(f"/proc/{child}/stat") as f:
-                if f.read().split(")")[-1].split()[0] == "Z":
-                    break
-        except OSError:
-            break
-        time.sleep(0.05)
-    else:
-        pytest.fail("the child of the stopped process still runs")
+    deadline = time.monotonic() + 10
+    while alive(child):
+        if time.monotonic() > deadline:
+            pytest.fail("the child of the stopped process still runs")
+        time.sleep(0.1)
 
 
 def test_a_process_that_ends_by_itself_is_not_cancelled_and_its_limit_still_holds():
@@ -109,11 +119,12 @@ def test_an_unknown_or_malformed_task_stops_nothing():
     assert cad_replay.as_task("a-b", cad_replay.current_task.get) == "a-b"
 
 
-def test_a_replay_with_a_task_is_stopped_by_the_route_and_frees_its_slot(tmp_path, monkeypatch):
-    worker = tmp_path / "worker"
-    worker.write_text("#!/bin/sh\nsleep 30\n")
-    worker.chmod(0o755)
-    monkeypatch.setenv("OPENPHYSICS_CAD_WORKER", str(worker))
+def test_a_replay_with_a_task_is_stopped_by_the_route_and_frees_its_slot(monkeypatch):
+    # the worker's command is a Python sleeper, on every system; the route, the header, the slot and the process
+    # handling are Studio's own
+    monkeypatch.setattr(cad_replay, "worker_path", lambda: sys.executable)
+    real = cad_replay.run_process
+    monkeypatch.setattr(cad_replay, "run_process", lambda args, **keys: real(SLEEPER, **keys))
     doc = {"format": "openphysics-cad", "version": 16, "name": "Stop", "unit": "mm", "next_id": 1, "files": [],
            "workplanes": [], "commands": [], "materials": [], "bodies": [], "interfaces": [], "conditions": [],
            "studies": []}
@@ -134,7 +145,7 @@ def test_a_replay_with_a_task_is_stopped_by_the_route_and_frees_its_slot(tmp_pat
     thread.join()
     assert time.monotonic() - started < 5
     assert reply == {"ok": False, "code": "CAD_WORKER", "params": {"reason": "cancelled"}, "refused": "The CAD request was stopped."}
-    assert replies == [{"ok": True, "stopped": True}]
+    assert replies == [{"ok": True, "stopped": True, "method": cad_replay.KILL_METHOD}]
     # both slots are free again
     assert cad_replay._slots.acquire(blocking=False) and cad_replay._slots.acquire(blocking=False)
     cad_replay._slots.release()

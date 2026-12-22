@@ -65,14 +65,25 @@ def as_task(task, operation, *args, **kwargs):
         current_task.reset(token)
 
 
+#: how this system ends a process and the processes it started: "process_group" (POSIX: the process runs in a
+#: session of its own, killed with os.killpg), "process_tree" (Windows: ``taskkill /T``, which follows the
+#: processes it started), or "process" (the process alone; its children may outlive it)
+KILL_METHOD = ("process_group" if hasattr(os, "killpg")
+               else "process_tree" if os.name == "nt" and shutil.which("taskkill") else "process")
+
+
 def _kill(process):
-    """Kill ``process`` and every process it started (its own process group, where the system has them)."""
+    """Kill ``process`` and, where the system allows (``KILL_METHOD``), every process it started."""
     try:
-        if hasattr(os, "killpg"):
+        if KILL_METHOD == "process_group":
             os.killpg(process.pid, signal.SIGKILL)
+        elif KILL_METHOD == "process_tree":
+            subprocess.run(["taskkill", "/F", "/T", "/PID", str(process.pid)], capture_output=True, timeout=10, check=False)
+            if process.poll() is None:
+                process.kill()
         else:
             process.kill()
-    except (ProcessLookupError, PermissionError, OSError):
+    except (ProcessLookupError, PermissionError, OSError, subprocess.TimeoutExpired):
         pass
 
 
@@ -86,8 +97,10 @@ def run_process(args, *, input, timeout, env):
     task = current_task.get()
     if task is None:
         return subprocess.run(args, input=input, capture_output=True, timeout=timeout, check=True, env=env)
-    process = subprocess.Popen(args, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=env,
-                               start_new_session=True)
+    # a session of its own on POSIX (killed as a group), a process group of its own on Windows (taskkill /T)
+    own = (dict(start_new_session=True) if os.name != "nt"
+           else dict(creationflags=getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)))
+    process = subprocess.Popen(args, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=env, **own)
     with _tasks_lock:
         _tasks[task] = process
     try:
@@ -111,15 +124,16 @@ def run_process(args, *, input, timeout, env):
 
 
 def cancel(task):
-    """Stop the running process of ``task``: {ok: True, stopped: whether one was running}. The request it served
-    answers CAD_WORKER ``cancelled`` and releases its slot as it ends."""
+    """Stop the running process of ``task``: {ok: True, stopped: whether one was running, method: how it was
+    ended (``KILL_METHOD``), when it was}. The request it served answers CAD_WORKER ``cancelled`` and releases its
+    slot as it ends."""
     with _tasks_lock:
         process = _tasks.get(task) if isinstance(task, str) else None
         if process is None or process.poll() is not None:
             return dict(ok=True, stopped=False)
         _cancelled_tasks.add(task)
     _kill(process)
-    return dict(ok=True, stopped=True)
+    return dict(ok=True, stopped=True, method=KILL_METHOD)
 
 
 #: the second face of a display edge that bounds one face (cad_document_v7.md section 10)
