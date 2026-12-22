@@ -1323,8 +1323,10 @@ def solve_large_sliding_frictional_contact_2d(steps, *, plane, friction_coeffici
     The geometry is that of solve_large_sliding_contact_2d (current configuration, a fixed-point iteration in
     every step); the friction is that of solve_frictional_contact_2d (same sets, iteration and multipliers).
     The slip increment of a slave node is measured objectively: the mortar-weighted relative motion of the slave
-    and the master since the previous step's converged state (for the first step, since the contact-free
-    solution), with the coupling of the current geometry; a rigid translation of all bodies causes no slip.
+    and the master since the previous step's converged state (for the first step, since the reference
+    configuration, as in solve_frictional_contact_2d), with the coupling of the current geometry; a rigid
+    translation of all bodies causes no slip. Tangential motion before the bodies touch therefore counts as slip
+    in the first step: close a gap in a step without tangential motion first.
     Each step starts from the previous converged displacement plus the change of the contact-free solution.
     steps: a sequence of ContactLoadStep2D; plane is 'stress' or 'strain'; friction_coefficient a scalar >= 0
     or one value per pair; multipliers 'standard' or 'dual'. Returns a LargeSlidingFrictionalContact2DResult.
@@ -1370,7 +1372,9 @@ def solve_large_sliding_frictional_contact_2d(steps, *, plane, friction_coeffici
         shifts = [np.asarray(pr["rigid"].prescribed_displacement, float) if pr["mi"] is None else None
                   for pr in d["pairs"]]
         if u_prev is None:
-            u_bar, shifts_bar, u = u0, shifts, u0.copy()
+            # the first step measures slip from the reference configuration (zero displacement, rigid masters at
+            # their nodes), as solve_frictional_contact_2d does
+            u_bar, shifts_bar, u = np.zeros(size), [None if v is None else 0 * v for v in shifts], u0.copy()
         else:
             u_bar, shifts_bar, u = u_prev, shifts_prev, u_prev + (u0 - u0_prev)
         u[fixed] = values

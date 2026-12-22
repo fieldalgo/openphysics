@@ -15,7 +15,8 @@ sliding"):
 - F4: a pressed, partly stuck pair translated by three widths together: no slip, the same stick set and tractions
   (1e-10), and a single geometry iteration (the step starts at its converged geometry).
 - F6: dragged forward and back by one width, the friction reverses at every slipping node.
-- Post hoc: a moving rigid line gives the dragged block's state, and nothing slips when it stops.
+- Post hoc: a moving rigid line gives the dragged block's state, and nothing slips when it stops; the first step's
+  slip is measured from the reference configuration (a gap closed with sideways motion slips on the bound).
 - C: Coulomb admissibility, complementarity, gaps and balance in every step; the registered dissipation bound
   (-1e-15) is not met (-4e-14, round-off slip at stuck nodes) and the small-sliding tests' bound is checked; refusals.
 The Hertz sliding study (F5) and the small-sliding limit (F2) are in the documentation.
@@ -167,12 +168,12 @@ def test_drag_forward_and_back_reverses_the_friction():
     assert forces(result.steps[4])[0] < 0 < forces(result.steps[8])[0]
 
 
-def moving_line(shifts, press=1e-4):
-    """The block of dragged_block held in x, the rigid line moved by -shift instead."""
+def moving_line(shifts, presses=None):
+    """The block of dragged_block held in x, the rigid line moved by -shift instead (press per step, default 1e-4)."""
     m = rectangle_mesh(1.0, 0.5, 6, 3)
     nodes = [[-9.0, 0.0], [-4.3, 0.0], [-0.6, 0.0], [1.7, 0.0], [4.0, 0.0]]
     steps = []
-    for t in shifts:
+    for t, press in zip(shifts, presses or [1e-4] * len(shifts)):
         fixed = {}
         for i in m.boundary["top"]:
             fixed[(int(i), 0)], fixed[(int(i), 1)] = 0.0, -press
@@ -185,17 +186,44 @@ def moving_line(shifts, press=1e-4):
 def test_a_moving_rigid_line_that_stops():
     """Post hoc (added after the injected error E5, a rigid master's slip measured from its total instead of its
     step translation, passed the registered tests): moving the line instead of the block gives the same stresses
-    (1e-9), and when the line stops nothing slips."""
-    shifts = [0.0, 0.25, 0.5, 0.5]
+    (1e-9), and when the line stops and the block is pressed a little harder, the slip is only that of the press's
+    lateral expansion (6e-7 measured; bound 1e-5, set after that result, against the 0.5 of the error). A stop at the
+    same press leaves every node exactly on the bound with zero slip, a degenerate state in which the set iteration
+    can cycle; see the limits in the documentation."""
+    shifts = [0.0, 0.25, 0.5]
     moved = solve_large_sliding_frictional_contact_2d(moving_line(shifts), plane="strain", friction_coefficient=MU)
     dragged = solve_large_sliding_frictional_contact_2d(dragged_block(shifts), plane="strain", friction_coefficient=MU)
     for a, b in zip(moved.steps, dragged.steps):
         check_coulomb(a)
         assert np.abs(a.stress[0] - b.stress[0]).max() <= 1e-9 * np.abs(b.stress[0]).max()
-    # stopped: the nodes stay on the bound with zero slip (stick or slip by round-off); no slip increment
-    last = moved.steps[-1].contact[0]
-    umax = max(np.abs(u).max() for u in moved.steps[-1].displacement)
-    assert np.abs(last.slip_increment).max() <= 1e-12 * umax
+    stopped = solve_large_sliding_frictional_contact_2d(moving_line(shifts + [0.5], [1e-4] * 3 + [1.1e-4]),
+                                                        plane="strain", friction_coefficient=MU).steps[-1]
+    check_coulomb(stopped)
+    last = stopped.contact[0]
+    assert np.any(last.state == 1)
+    assert np.abs(last.slip_increment).max() <= 1e-5
+
+
+def test_first_step_slip_is_measured_from_the_reference_configuration():
+    """Post hoc (amendment 1: the first step's slip datum is the reference configuration). A block 1e-4 above a rigid
+    line is brought down and 0.1 to the side in one step: the sideways motion counts as slip, so every contact node
+    slips on the Coulomb bound against the motion (measured from the contact-free solution nothing would slip)."""
+    m = rectangle_mesh(1.0, 0.5, 6, 3)
+    fixed = {}
+    for i in m.boundary["top"]:
+        fixed[(int(i), 0)], fixed[(int(i), 1)] = 0.1, -2e-4
+    body = ElasticBody2D(m, youngs_modulus=1e9, poisson_ratio=0.3, prescribed_displacement=fixed)
+    line = RigidSurface2D([[-3.0, -1e-4], [9.0, -1e-4]])
+    step = ContactLoadStep2D(bodies=[body], contact_pairs=[ContactPair2D((0, "bottom"), line)])
+    r = solve_large_sliding_frictional_contact_2d([step], plane="strain", friction_coefficient=MU).steps[0]
+    check_coulomb(r)
+    c = r.contact[0]
+    touching = c.contact_pressure > 0
+    assert touching.sum() >= 5 and np.all(c.state[touching] == 2)
+    assert np.all(np.abs(np.abs(c.tangential_traction[touching]) - MU * c.contact_pressure[touching])
+                  <= 1e-12 * c.contact_pressure.max())                   # on the bound (the force sign: below)
+    assert np.all(np.abs(c.slip_increment[touching]) > 0.09)             # the sideways motion is the slip
+    assert forces(r)[0] < 0
 
 
 def test_refusals():
