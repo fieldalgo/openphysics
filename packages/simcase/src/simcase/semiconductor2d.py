@@ -860,7 +860,9 @@ class SemiconductorRunResult:
                 rows["inward_electron_current"].append(float(r.inward_electron_current_per_depth[tag]) * scale)
                 rows["inward_hole_current"].append(float(r.inward_hole_current_per_depth[tag]) * scale)
                 rows["rounding_bound"].append(bound)
-                rows["below_rounding"].append(bool(abs(total) <= bound))
+                # below rounding: |I| <= the bound, or every ohmic contact at the same applied voltage (the exact
+                # terminal currents are then zero, so any computed value is error)
+                rows["below_rounding"].append(bool(abs(total) <= bound or r.solver["equal_ohmic_voltages"]))
             out[cname] = rows
         return out
 

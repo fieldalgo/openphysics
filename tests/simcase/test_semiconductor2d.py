@@ -579,8 +579,22 @@ def test_s6_an_engine_value_error_keeps_its_words(monkeypatch):
     assert "the mesh is not Delaunay for the box method: 3 semiconductor node(s)" in str(caught.value)
 
 
-def test_h3_a_sweep_that_stops_names_its_points_and_returns_nothing():
-    tree = mos("1e-09 m", "2e-09 m", "1.6e-08 m", 1e-9, [0.5, 2.0])          # amendment H3: the gate at 2 V
+def test_h3_a_sweep_that_stops_names_its_points_and_returns_nothing(monkeypatch):
+    """Amendment H3. The gate at 2 V stopped the first solver; the quasi-Fermi solver reaches it (the positive test
+    below), so the trigger is now the engine limited to one Newton iteration once point 1 has its result."""
+    import galerkin._drift_diffusion as dd
+    import galerkin.semiconductor as engine
+
+    made = engine._result
+
+    def after_point_one(problem, state, volts, iterations, norms):
+        result = made(problem, state, volts, iterations, norms)
+        if any(v != 0.0 for v in volts.values()):
+            monkeypatch.setattr(dd, "NEWTON_ITERATIONS", 1)
+        return result
+
+    monkeypatch.setattr(engine, "_result", after_point_one)
+    tree = mos("1e-09 m", "2e-09 m", "1.6e-08 m", 1e-9, [0.5, 2.0])
     with pytest.raises(DocumentError) as caught:
         run(Document.from_dict(tree), verbose=False)
     words = str(caught.value)
