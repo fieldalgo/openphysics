@@ -102,7 +102,8 @@ refused, unless the element's range is below 1e-6 of the largest. At 1e-2 a deca
   gave 2.3 % and 13.1 %, and other waveforms can differ more. Read the loss of a waveform with many minor loops with that
   uncertainty, on top of that of the coefficients. Without minor loops, and in the Bertotti hysteresis part, there is none.
 - **Nearly equal peaks: a jump.** Values within 1e-12 of the range count as equal, and a peak reached twice divides the period there. When two peaks differ by more than that, the lower one belongs to a minor loop or not depending on which comes
-  first, so the loss can jump as they cross: by 8.7 % for the path 1, 0, 1, −1, 1 T with steps of 1, 1, 8 and 10 ms.
+  first, so the loss can jump as they cross: by 8.7 % for the path 1, 0, 1, −1, 1 T with steps of 1, 1, 8 and 10 ms. The same holds for any two levels inside a loop. On 300 waveforms with many equal levels, a noise of 1e-11 to 1e-10 T on levels up to 2 T
+  changed the loss by up to 5 % with even steps and up to 48 % with steps from 1e-9 to 1 s; up to 1e-12 T it changed nothing beyond 1.4e-12.
 - **Rotating fields: a convention.** A circular field loses twice the linear loss. Real rotational hysteresis loss falls near saturation.
 - **No principal axis, no unique split.** When the covariance is the same in every direction the two-axis sum depends on an arbitrary axis. Over all axis
   angles the loss changes by 0 for a circle, −2.2 % to +1.2 % for a circle with 10 % seventh harmonic, −4.3 % to +2.1 % with 20 % counter-rotating fifth harmonic
