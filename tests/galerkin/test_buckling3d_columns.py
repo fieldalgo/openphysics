@@ -60,6 +60,22 @@ def test_the_centre_line_follows_the_engesser_mode(solved, case, k):
     assert C.centre_mode(m, r.buckling_displacement[k], *case) <= 1e-2
 
 
+def test_the_clamped_columns_low_order_comes_from_poissons_ratio(solved, monkeypatch):
+    """Registered cause check of the clamped-free order: with nu = 0 the clamped face no longer holds back a lateral
+    strain. Then lambda1 converges at order >= 3 over n = 1, 2, 4 and lies at most half as far from Engesser."""
+    held = factors(solved, (20, "clamped-free"), 0)[2] / C.engesser(20, "clamped-free") - 1
+    monkeypatch.setattr(C, "NU", 0.0)
+    monkeypatch.setattr(C, "G", C.E / 2)
+    monkeypatch.setattr(C, "KAPPA", C.R.cowper_shear_correction(poisson_ratio=0.0, kind="rectangle"))
+    values = [C.column_case(20, n, "clamped-free")[1].load_factor[0] for n in (1, 2, 4)]
+    first, last = values[0] - values[1], values[1] - values[2]
+    assert first * last > 0 and min(abs(first), abs(last)) > 1e-9 * values[2]       # else the order is not decidable
+    free = values[2] / C.engesser(20, "clamped-free") - 1
+    print("nu = 0:", values, np.log2(first / last), free, "against", held)
+    assert np.log2(first / last) >= 3
+    assert abs(free) <= 0.5 * abs(held)
+
+
 def test_a_wrong_prestress_scale_is_seen(monkeypatch):
     """sigma0 x 1.01 moves lambda1 of the L/b = 20 pinned column by about 1 %, outside the 0.5 % band."""
     original = buckling3d._prestress
