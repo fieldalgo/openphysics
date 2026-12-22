@@ -39,6 +39,7 @@ python examples/galerkin/verification_radiating_bar.py
 | 열 | [NAFEMS 축대칭 정상: 일부 구간을 가열한 고리](#nafems-축대칭-정상-일부-구간을-가열한-고리) (이 쪽) | [`verification_heated_annulus.py`](../../../../../../examples/galerkin/verification_heated_annulus.py) |
 | 열 | [NAFEMS T4: 대류가 있는 전도](public_benchmarks.md) | — |
 | 유동 | [기울어진 덮개 구동 공동](#기울어진-덮개-구동-공동) (이 쪽) | [`verification_skewed_cavity.py`](../../../../../../examples/galerkin/verification_skewed_cavity.py) |
+| 유동 | [삼각형 덮개 구동 공동](#삼각형-덮개-구동-공동) (이 쪽) | [`verification_triangular_cavity.py`](../../../../../../examples/galerkin/verification_triangular_cavity.py) |
 | 유동 | [Schäfer–Turek 2D-1, 3D-1Z: 원기둥을 지나는 유동](public_benchmarks.md) | — |
 | 유동 | [Re = 1000 덮개 구동 공동](public_benchmarks.md) | — |
 | 전자기 | [두꺼운 L자 공동의 공진](#두꺼운-l자-공동의-공진) (이 쪽) | [`verification_l_cavity_maxwell.py`](../../../../../../examples/galerkin/verification_l_cavity_maxwell.py) |
@@ -312,6 +313,27 @@ NAFEMS 목표값, r = z = 0.04 m의 59.82 °C와 비교합니다.**
 
 `solve_navier_stokes`는 속도를 돌려주고, ψ는 스크립트가 요소 변마다 지나는 유량에서 구합니다. n = 128 풀이에는 메모리가 몇 기가바이트
 필요합니다. 시험은 45°, Re = 100을 n = 16과 32에서 돌리고 3 %까지 허용합니다.
+
+### 삼각형 덮개 구동 공동
+
+꼭짓점이 (−√3, 1), (√3, 1), (0, −2)인 정삼각형 공동입니다. 윗변이 속력 1로 움직이고 Re = 1/ν입니다. **Erturk과 Gokcol(2007)이
+512 × 512 격자에서 계산한 주 소용돌이와 비교합니다**([arXiv:physics/0502149](https://arxiv.org/abs/physics/0502149) 표 1,
+논문을 직접 읽었습니다).
+
+| Re | 공개된 ψ | n = 32 | n = 64 | n = 128 | 차이 | 공개된 위치 | n = 128의 위치 |
+|---|---|---|---|---|---|---|---|
+| 100 | −0.2482 | −0.24845 | −0.24843 | −0.24843 | +0.09 % | (0.3315, 0.3555) | (0.3334, 0.3573) |
+| 500 | −0.2774 | −0.28079 | −0.27791 | −0.27781 | +0.15 % | (0.1319, 0.2207) | (0.1323, 0.2177) |
+
+| 실행 전에 정한 기준 | n = 128에서 측정 | 판정 |
+|---|---|---|
+| F3-a: ψ가 1.5 % 이내 | 최대 0.15 % | 충족 |
+| F3-b: 위치가 x, y 각각 0.02 이내 | 최대 0.0030 | 충족 |
+| F3-c: 메시를 줄이면 ψ의 변화가 모두 줄어든다 | 그렇다 | 충족 |
+
+변마다 요소가 16개면 Re = 500에서 Newton 방법이 수렴하지 않습니다. 그래서 32개보다 성긴 메시는 Re = 100만 풉니다. 스크립트는 덮개의 절점을 정확히 y = 1에 놓습니다.
+경계 전체의 속도를 지정하면, 반올림 때문에 10⁻¹⁶만큼 고르지 않은 덮개도 풀이가 거부하기 때문입니다. 시험은 Re = 100을
+n = 16과 32에서 돌리고 3 %까지 허용합니다.
 
 ## 전자기
 
