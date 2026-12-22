@@ -38,6 +38,7 @@ python examples/galerkin/verification_radiating_bar.py
 | Flow | [Schäfer–Turek 2D-1 and 3D-1Z: flow past a cylinder](public_benchmarks.md) | — |
 | Flow | [Lid-driven cavity at Re = 1000](public_benchmarks.md) | — |
 | Coupled | [NAFEMS T1: thermal stress around a hot spot](#nafems-t1-thermal-stress-around-a-hot-spot) (this page) | [`verification_hot_spot.py`](../../../examples/galerkin/verification_hot_spot.py) |
+| Coupled | [NAFEMS fracture test 1.2: a crack opened by temperature](#nafems-fracture-test-12-a-crack-opened-by-temperature) (this page) | [`verification_thermal_crack.py`](../../../examples/galerkin/verification_thermal_crack.py) |
 | Coupled | [Timoshenko bimetal strip](public_benchmarks.md) | — |
 | Coupled | [NAFEMS LE11: thermal stress in a solid](public_benchmarks.md) | — |
 
@@ -196,3 +197,23 @@ of the triangles just outside.
 
 The values settle near 50.4 MPa, not at 50.0. In an unbounded plate the exact value is E ε/2 = 50 MPa; we have not checked
 whether the plate's finite size explains the 0.7 %. The test runs the first three meshes and allows 5 %.
+
+### NAFEMS fracture test 1.2: a crack opened by temperature
+
+A plate 200 mm wide and 500 mm high has a 20 mm crack at its centre and the temperature 0.01 x² (x in mm from the crack's
+centre; E = 207 GPa, ν = 0.3, α = 1.35·10⁻⁵ 1/K, plane stress). The hot edges pull the cold middle and open the crack.
+**Compared with the NAFEMS R0020 target K_I/K0 = 1.000 quoted by the Abaqus Benchmarks Guide 2016, 4.7.2**, with
+K0 = E α T0/c² (b²/3 − a²/2) √(π a), T0 = 100, c = 100 mm.
+
+| Element at the crack tip | K_I/K0 | Difference |
+|---|---|---|
+| a/20 | 1.0017 | +0.17 % |
+| a/40 | 1.0042 | +0.42 % |
+| a/80 | 1.0053 | +0.53 % |
+
+| Criterion, fixed before the run | Measured at a/80 | Verdict |
+|---|---|---|
+| C4-a: within 1.5 % | 0.53 % | met |
+| C4-b: two integration rings agree to 0.5 % | 0.001 % | met |
+
+The whole plate is refined together with the crack tip. The test runs the first two meshes and allows 3 %.
