@@ -22,7 +22,12 @@ Candidates:
 - sa_theta: smoothed aggregation with strength theta = 0.25; sa_evolution: evolution strength;
 - rootnode: PyAMG's root-node aggregation on the node blocks;
 - air: PyAMG's AIR (approximate ideal restriction) on the scalar rows;
-- rs_blockdiag: classical Ruge-Stuben per velocity component on the component-diagonal blocks of F.
+- rs_blockdiag: classical Ruge-Stuben per velocity component on the component-diagonal blocks of F;
+- pmg_line: the two-level cycle with one multiplicative Schwarz sweep over the z-lines of P2 nodes (all three
+  components of a line at once) each way; defined from the node coordinates, so for box meshes only.
+
+Cases besides those of the PCD study: "stretch<a>", the plane Poiseuille flow in the box 2 x 1 x 1/a with (n, n, n)
+cells, linearized at its exact velocity (Re 50).
 
     python studies/flow3d_velocity_block.py <case> <n> [--outer] [candidates ...]
 
@@ -50,7 +55,7 @@ from galerkin import _navier_stokes3d_krylov as kr  # noqa: E402
 ETA = 1e-6
 CAP = 1000
 CANDIDATES = ("vcycle", "vcycle2", "pmg", "pmg_gs4", "pmg2", "pmg_cheb", "pmg_schwarz", "pmg_oseen", "sa_theta",
-              "sa_evolution", "rootnode", "air", "rs_blockdiag")
+              "sa_evolution", "rootnode", "air", "rs_blockdiag", "pmg_line")
 
 
 def _mib(matrices):
@@ -164,11 +169,15 @@ def _two_level(ctx, full, smoother="gs", sweeps=2, cycles=1):
     if smoother == "schwarz":                     # PyAMG caches the patch inverses on the matrix: build them now
         params = relax.schwarz_parameters(csr)
         extra_mib = (params[2].nbytes + params[0].nbytes)/2**20
+    if smoother == "line":                        # multiplicative Schwarz over the z-lines of nodes
+        subdomain, ptr = _lines(ctx)
+        params = relax.schwarz_parameters(csr, subdomain=subdomain, subdomain_ptr=ptr)
+        extra_mib = (params[2].nbytes + params[0].nbytes)/2**20
 
     def pre(z, r):
         if smoother == "gs":
             relax.block_gauss_seidel(full, z, r, iterations=sweeps, sweep='forward', blocksize=3)
-        elif smoother == "schwarz":
+        elif smoother in ("schwarz", "line"):
             relax.schwarz(csr, z, r, iterations=1, sweep='forward')
         else:
             z[:] = cheb(z, r)
@@ -176,7 +185,7 @@ def _two_level(ctx, full, smoother="gs", sweeps=2, cycles=1):
     def post(z, r):
         if smoother == "gs":
             relax.block_gauss_seidel(full, z, r, iterations=sweeps, sweep='backward', blocksize=3)
-        elif smoother == "schwarz":
+        elif smoother in ("schwarz", "line"):
             relax.schwarz(csr, z, r, iterations=1, sweep='backward')
         else:
             z[:] = cheb(z, r)
@@ -206,6 +215,8 @@ def build_candidate(ctx, name):
         return _two_level(ctx, ctx.full, smoother="cheb")
     if name == "pmg_schwarz":
         return _two_level(ctx, ctx.full, smoother="schwarz")
+    if name == "pmg_line":
+        return _two_level(ctx, ctx.full, smoother="line")
     if name == "pmg_oseen":
         system = ctx.system
         u = getattr(ctx, "w", None)
@@ -246,6 +257,8 @@ def build_candidate(ctx, name):
 
 def build(case, n):
     """pcd_study.build, with the cavity's continuation velocity cached in $FLOW3D_CACHE (if set) as <case>_<n>.npy."""
+    if case.startswith("stretch"):
+        return _stretched(float(case.removeprefix("stretch")), n)
     cache = os.environ.get("FLOW3D_CACHE")
     if not case.startswith("cavity") or not cache:
         return pcd_study.build(case, n)
@@ -279,6 +292,41 @@ def velocity_mass(problem, density):
     cols = np.tile(tets, (1, 10)).ravel()
     scalar = sp.csr_matrix((local.ravel(), (rows, cols)), shape=(problem.n2, problem.n2))
     return sp.kron(scalar, sp.eye(3), format="csr")
+
+
+def _stretched(aspect, n):
+    """The plane Poiseuille flow in the box 2 x 1 x 1/aspect with (n, n, n) cells (y/z cell ratio aspect), mu = 0.05,
+    G = 1 (Re 50), linearized at its exact velocity."""
+    from galerkin import _stokes3d_common as common
+    from galerkin.mesh3d import box_mesh
+    from galerkin.quadratic_mesh3d import QuadraticMesh3D
+
+    def traction(sign):
+        def f(x):
+            p = 2.0 - x[:, 0]
+            shear = (1 - 2*x[:, 1])/2
+            return np.column_stack([p, -shear, 0*p]) if sign < 0 else np.column_stack([-p, shear, 0*p])
+        return f
+    mesh = QuadraticMesh3D(box_mesh(2.0, 1.0, 1.0/aspect, n, n, n))
+    walls = {"y0": (0.0, 0.0, 0.0), "y1": (0.0, 0.0, 0.0), "z0": (None, None, 0.0), "z1": (None, None, 0.0)}
+    setup = common.Setup(mesh, 0.05, walls, {"x0": traction(-1), "x1": traction(+1)}, None)
+    y = mesh.nodes[:, 1]
+    w = np.column_stack([10.0*y*(1 - y), 0*y, 0*y]).ravel()
+    system, J, rhs = pcd_study._linearized(setup, 1.0, w)
+    return system, J, rhs, w, ("x1",), tuple(walls)
+
+
+def _lines(ctx):
+    """The degrees of freedom of each z-line of P2 nodes (same x and y), all three components: Schwarz subdomains."""
+    nodes = ctx.system.problem.mesh.nodes
+    keys = np.round(nodes[:, :2], 9)
+    _, line = np.unique(keys, axis=0, return_inverse=True)
+    order = np.argsort(line, kind="stable")
+    dofs = (3*order[:, None] + np.arange(3)[None, :]).ravel()
+    counts = np.bincount(line.ravel())*3
+    ptr = np.concatenate([[0], np.cumsum(counts)])
+    subdomain = np.concatenate([np.sort(dofs[ptr[i]:ptr[i + 1]]) for i in range(len(counts))])
+    return subdomain.astype(np.int32), ptr.astype(np.int32)
 
 
 def run(case, n, names, outer):
