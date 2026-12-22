@@ -27,7 +27,7 @@ use crate::document::Error;
 use crate::step;
 use serde_json::{Value, json};
 use solidcraft_kernel as kernel;
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 
 fn refused(reason: &str, message: impl Into<String>, params: Value) -> Error {
     let mut params = params;
@@ -225,7 +225,7 @@ pub fn prepare(text: &str) -> Result<Prepared, Error> {
     let des = directory(&cards);
     let mut edits = Edits::new(&des);
     mirrored_arcs(&cards, p_start, &des, delim, rdelim, &mut edits, &mut notes);
-    split_full_circles(&cards, p_start, &des, delim, rdelim, &mut edits, &mut notes);
+    closed_pieces(&cards, p_start, &des, delim, rdelim, &mut edits, &mut notes);
     edits.apply(&mut cards, &des, delim, rdelim);
     let p_start = cards.iter().position(|l| l.as_bytes().get(72) == Some(&b'P')).unwrap_or(cards.len());
     let des = directory(&cards);
@@ -423,141 +423,21 @@ fn mirrored_arcs(cards: &[String], p_start: usize, des: &[Entry], delim: char, r
     }
 }
 
-/// The kernel turns the pieces of a boundary's model-space curve (a 142's C, a composite 102 or one
-/// curve) to run on from one another by their ends, starting where the parameter-space curve
-/// starts; a closed piece (a full circle, its one vertex both ends) has no ends to go by and keeps
-/// the direction it is written in. Where the kernel turns a loop the other way round, its arcs
-/// follow and its full circle does not: the face meets its neighbour the wrong way round there
-/// (NIST CTC-03 written by OCCT: a hole wall's full circle against the plate it bounds, SMLib's
-/// check failing the solid, the volume off). Each full circle (100) of a C is handed over as two half
-/// circles, from its start to the point opposite and back, so that every piece has two ends: two
-/// faces that share the circle share its start (the kernel joins them by it), and so the point
-/// opposite. The halves are copies of the circle (its frame kept); the C composite, or the 142 when
-/// C is the circle (then a new composite of the halves), is rewritten in place to name them.
-/// Where B gives the loop piece for piece, the paired B line (110) is halved at its midpoint with it
-/// (the angle halved on a surface of revolution), so the pieces stay paired. Halves still keep the
-/// side of the circle they are written on: a circle that [`against_b`] finds turning against the
-/// loop has its halves handed over in the other order, each then read backwards by its ends.
-fn split_full_circles(cards: &[String], p_start: usize, des: &[Entry], delim: char, rdelim: char, edits: &mut Edits, notes: &mut Vec<String>) {
-    let by_seq: HashMap<usize, &Entry> = des.iter().map(|e| (e.seq, e)).collect();
-    let rec = |e: &Entry| parameters(cards, p_start, e, delim, rdelim);
-    let num = |v: &[String], k: usize| v.get(k).and_then(|s| real(s));
-    let ptr = |v: &[String], k: usize| v.get(k).and_then(|s| s.parse::<usize>().ok()).and_then(|s| by_seq.get(&s).copied());
-    let against = against_b(cards, p_start, des, delim, rdelim);
-    for cos in des.iter().filter(|e| e.typ == 142) {
-        let p = rec(cos);
-        let Some(c) = ptr(&p, 4) else { continue };
-        let pieces: Vec<usize> = if c.typ == 102 {
-            let q = rec(c);
-            let n = num(&q, 1).unwrap_or(0.0).max(0.0) as usize;
-            (0..n.min(10_000)).filter_map(|k| q.get(2 + k).and_then(|s| s.parse().ok())).collect()
-        } else {
-            vec![c.seq]
-        };
-        // the parameter-space curve, piece for piece when it has as many pieces as C
-        let b_pieces: Option<(&Entry, Vec<usize>)> = ptr(&p, 3).filter(|b| b.typ == 102).and_then(|b| {
-            let q = rec(b);
-            let n = num(&q, 1).unwrap_or(0.0).max(0.0) as usize;
-            let v: Vec<usize> = (0..n.min(10_000)).filter_map(|k| q.get(2 + k).and_then(|s| s.parse().ok())).collect();
-            (v.len() == pieces.len()).then_some((b, v))
-        });
-        let mut b_out: Vec<usize> = Vec::new();
-        let mut out: Vec<usize> = Vec::with_capacity(pieces.len() + 1);
-        let mut split = Vec::new();
-        for (i, &k) in pieces.iter().enumerate() {
-            let b_k = b_pieces.as_ref().map(|(_, v)| v[i]);
-            let Some(ce) = by_seq.get(&k).filter(|e| e.typ == 100) else {
-                out.push(k);
-                b_out.extend(b_k);
-                continue;
-            };
-            let q = rec(ce);
-            let Some(v) = (1..8).map(|i| num(&q, i)).collect::<Option<Vec<f64>>>() else {
-                out.push(k);
-                continue;
-            };
-            let (zt, cx, cy, sx, sy, ex, ey) = (v[0], v[1], v[2], v[3], v[4], v[5], v[6]);
-            let r = (sx - cx).hypot(sy - cy);
-            if !(r > 0.0) || (ex - sx).hypot(ey - sy) > 1e-9 * (1.0 + r) {
-                out.push(k);
-                b_out.extend(b_k);
-                continue;
-            }
-            // its parameter-space piece, a line, halved at its midpoint (the angle halved)
-            match b_k.and_then(|d| by_seq.get(&d).copied()) {
-                Some(be) if be.typ == 110 => {
-                    let Some(l) = (1..7).map(|i| num(&rec(be), i)).collect::<Option<Vec<f64>>>() else {
-                        out.push(k);
-                        b_out.push(be.seq);
-                        continue;
-                    };
-                    let m = [(l[0] + l[3]) / 2.0, (l[1] + l[4]) / 2.0, (l[2] + l[5]) / 2.0];
-                    let line = |a: &[f64], b: &[f64]| -> Vec<String> {
-                        std::iter::once("110".to_string()).chain(a.iter().chain(b).map(|x| format!("{x:?}"))).collect()
-                    };
-                    b_out.push(edits.copy(be.seq, line(&l[0..3], &m), None, None));
-                    b_out.push(edits.copy(be.seq, line(&m, &l[3..6]), None, None));
-                }
-                Some(be) => {
-                    // a parameter-space piece this does not halve: the circle stays whole
-                    out.push(k);
-                    b_out.push(be.seq);
-                    continue;
-                }
-                None => {}
-            }
-            // the point opposite the start
-            let (mx, my) = (2.0 * cx - sx, 2.0 * cy - sy);
-            let half = |a: (f64, f64), b: (f64, f64)| -> Vec<String> {
-                std::iter::once("100".to_string()).chain([zt, cx, cy, a.0, a.1, b.0, b.1].map(|x| format!("{x:?}"))).collect()
-            };
-            let h1 = edits.copy(k, half((sx, sy), (mx, my)), None, None);
-            let h2 = edits.copy(k, half((mx, my), (ex, ey)), None, None);
-            // against the loop: the halves the other way round, each read backwards by its ends
-            if against.contains(&(cos.seq, i)) {
-                out.extend([h2, h1]);
-                split.push((k, h2, h1, true));
-            } else {
-                out.extend([h1, h2]);
-                split.push((k, h1, h2, false));
-            }
-        }
-        if split.is_empty() {
-            continue;
-        }
-        let mut composite = vec!["102".to_string(), out.len().to_string()];
-        composite.extend(out.iter().map(|d| d.to_string()));
-        if let Some((b, _)) = &b_pieces {
-            let mut record = vec!["102".to_string(), b_out.len().to_string()];
-            record.extend(b_out.iter().map(|d| d.to_string()));
-            edits.rewrites.push((b.seq, 102, b.form, record, None));
-        }
-        if c.typ == 102 {
-            edits.rewrites.push((c.seq, 102, c.form, composite, None));
-        } else {
-            let made = edits.copy(c.seq, composite, Some(0), Some(0));
-            let mut record = p.clone();
-            record[4] = made.to_string();
-            edits.rewrites.push((cos.seq, 142, cos.form, record, None));
-        }
-        for (k, h1, h2, back) in split {
-            notes.push(if back {
-                format!("IGES DE {}: the full circle DE {k} of its model-space curve runs against its parameter-space curve; read the other way round as two half circles (DE {h1}, {h2})", cos.seq)
-            } else {
-                format!("IGES DE {}: the full circle DE {k} of its model-space curve read as two half circles (DE {h1}, {h2})", cos.seq)
-            });
-        }
-    }
-}
-
-/// Which full circles (100) of a curve on a surface's (142) model-space curve (C) run against the
-/// loop, as `(142 DE, piece index)`: some writers (OCCT) write every piece of C in its own direction
-/// and leave the loop's direction to the parameter-space curve (B). On a surface of revolution (120)
-/// the loop's turn about the axis along a closed piece is the sign of the angle's change along its B
-/// piece, times the handedness of the surface's frame; the circle's own turn is that of its start
-/// and the point a quarter on.
-fn against_b(cards: &[String], p_start: usize, des: &[Entry], delim: char, rdelim: char) -> HashSet<(usize, usize)> {
-    let mut against = HashSet::new();
+/// A curve on a surface (142) gives its curve twice, in the surface's parameter space (B) and in
+/// model space (C), piece for piece. The kernel takes C and turns its pieces to run on from one
+/// another by their ends; a closed piece (a full circle) has no ends to go by and keeps the
+/// direction it is written in. Some writers (OCCT) write every piece of C in its own direction and
+/// leave the loop's direction to B, so a full circle the loop runs the other way round is read
+/// backwards: the face winds wrongly and is left out, or meets its neighbour the wrong way round
+/// (NIST CTC-03 written by OCCT: a hole wall's full circle, SMLib's check failing the solid).
+///
+/// On a surface of revolution (120) the loop's turn about the axis along a closed piece is the sign
+/// of the angle's change along its B piece, times the handedness of the surface's frame. A closed
+/// circular arc (100) of C that turns the other way about the axis is replaced, in that C only, by
+/// the same circle turning the other way: a copy under its frame times diag(1, -1, -1) with y and
+/// ZT negated, M' (x, -y, -ZT) = M (x, y, ZT) along the opposite turn (diag(1, -1, 1) and y alone
+/// when its frame mirrors, so that the copy's frame is proper).
+fn closed_pieces(cards: &[String], p_start: usize, des: &[Entry], delim: char, rdelim: char, edits: &mut Edits, notes: &mut Vec<String>) {
     let by_seq: HashMap<usize, &Entry> = des.iter().map(|e| (e.seq, e)).collect();
     let rec = |e: &Entry| parameters(cards, p_start, e, delim, rdelim);
     let num = |v: &[String], k: usize| v.get(k).and_then(|s| real(s));
@@ -618,6 +498,7 @@ fn against_b(cards: &[String], p_start: usize, des: &[Entry], delim: char, rdeli
         let top = apply(&axis_m, [z[0], z[1], z[2]]);
         let d = [top[0] - o[0], top[1] - o[1], top[2] - o[2]];
         let curve_m = then(&face_m, &own(cos.seq));
+        let mut replaced: Vec<(usize, usize)> = Vec::new();
         for (k, (&bk, &ck)) in bp.iter().zip(&cp).enumerate() {
             let (Some(be), Some(ce)) = (by_seq.get(&bk), by_seq.get(&ck)) else { continue };
             if ce.typ != 100 {
@@ -656,12 +537,43 @@ fn against_b(cards: &[String], p_start: usize, des: &[Entry], delim: char, rdeli
             let (w0, w1) = ([p0[0] - o[0], p0[1] - o[1], p0[2] - o[2]], [p1[0] - o[0], p1[1] - o[1], p1[2] - o[2]]);
             let cr = [w0[1] * w1[2] - w0[2] * w1[1], w0[2] * w1[0] - w0[0] * w1[2], w0[0] * w1[1] - w0[1] * w1[0]];
             let circle_turn = (cr[0] * d[0] + cr[1] * d[1] + cr[2] * d[2]).signum();
-            if circle_turn != 0.0 && circle_turn != loop_turn {
-                against.insert((cos.seq, k));
+            if circle_turn == 0.0 || circle_turn == loop_turn {
+                continue;
             }
+            // the same circle the other way round, under a proper frame: its own frame M times
+            // diag(1, -1, -1) (y and ZT negated), or diag(1, -1, 1) when M mirrors (y negated)
+            let m = own(ce.seq);
+            let zs = if det3(&m) < 0.0 { 1.0 } else { -1.0 };
+            let mut frame = vec!["124".to_string()];
+            for row in &m {
+                frame.extend([row[0], -row[1], zs * row[2], row[3]].map(|x| format!("{x:?}")));
+            }
+            let f = edits.copy(ce.seq, frame, Some(0), Some(0));
+            let tokens: Vec<String> = std::iter::once("100".to_string()).chain([zs * zt, cx, -cy, sx, -sy, ex, -ey].map(|x| format!("{x:?}"))).collect();
+            let copy = edits.copy(ce.seq, tokens, Some(f), Some(0));
+            replaced.push((k, copy));
+            notes.push(format!(
+                "IGES DE {}: the full circle DE {} of its model-space curve runs against its parameter-space curve; read the other way round (DE {copy})",
+                cos.seq, ce.seq
+            ));
+        }
+        if replaced.is_empty() {
+            continue;
+        }
+        if c.typ == 102 {
+            let mut record = rec(c);
+            for (k, copy) in replaced {
+                if let Some(slot) = record.get_mut(2 + k) {
+                    *slot = copy.to_string();
+                }
+            }
+            edits.rewrites.push((c.seq, 102, c.form, record, None));
+        } else if let Some((_, copy)) = replaced.first() {
+            let mut record = p.clone();
+            record[4] = copy.to_string();
+            edits.rewrites.push((cos.seq, 142, cos.form, record, None));
         }
     }
-    against
 }
 
 /// The kernel restates a surface of revolution (120) whose profile is a line (110) as a STEP
