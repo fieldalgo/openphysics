@@ -1393,6 +1393,13 @@ SHELL_DOCUMENT_MENUS = {"material_axis": ("1",)}
 # The registry addition of simcase's mechanics.finite_strain_plasticity3d documents: the plastic metric Cp^-1 they
 # save (a result).
 FINITE_PLASTICITY_DOCUMENT_MENUS = {"inverse_plastic_right_cauchy_green": ("1",)}
+# The registry additions of galerkin's Chaboche and Drucker-Prager solvers: the hardening constants of the first, the
+# angles and cohesion of the second (all api; the cohesion is a result as well).
+PLASTIC_MODELS_MENUS = {
+    **dict.fromkeys(("back_stress_modulus", "isotropic_saturation_stress", "cohesion", "cohesion_hardening_modulus"),
+                    ("Pa", "kPa", "MPa", "GPa", "psi", "ksi")),
+    **dict.fromkeys(("back_stress_recovery", "isotropic_saturation_rate"), ("1",)),
+    **dict.fromkeys(("friction_angle", "dilation_angle"), ("deg", "rad"))}
 #: the outputs of simcase's piezoelectric.modes3d documents: the coupling of a resonance/antiresonance pair and the
 #: modal assurance criterion of its shapes
 PIEZO_MODES_DOCUMENT_OUTPUT_ONLY = {"electromechanical_coupling_factor": "1", "modal_assurance_criterion": "1"}
@@ -1591,7 +1598,7 @@ def test_r11_every_menu_equals_the_design_table():
               POROELASTICITY_OUTPUT_ONLY, FRAME_MENUS, FRAME_OUTPUT_ONLY, NON_NEWTONIAN_MENUS, REACTING_SPECIES_MENUS,
               EXPLICIT_DYNAMICS_MENUS, EXPLICIT_DYNAMICS_OUTPUT_ONLY, SEMICONDUCTOR_MENUS,
               FRAME_DOCUMENT_MENUS, FINITE_PLASTICITY_DOCUMENT_MENUS, PARTICLE_MENUS, RAY_MENUS, RAY_OUTPUT_ONLY,
-              APPLIED_FIELD_MENUS, CORE_LOSS_MENUS, CORE_LOSS_OUTPUT_ONLY)
+              APPLIED_FIELD_MENUS, CORE_LOSS_MENUS, CORE_LOSS_OUTPUT_ONLY, PLASTIC_MODELS_MENUS)
     assert set().union(*tables) == set(BASES) and sum(len(t) for t in tables) == len(BASES)
     for base, menu in {**DESIGN_MENUS, **PHASE2_MENUS, **PHASE3_MENUS, **PHASE3_L3_MENUS,
                        **PHASE3_L3_RADIUS_MENUS, **GROUP_INDEX_MENUS, **PML_SEARCH_MENUS, **MAGNETOSTATICS_MENUS,
@@ -1611,7 +1618,7 @@ def test_r11_every_menu_equals_the_design_table():
                        **FRAME_MENUS, **NON_NEWTONIAN_MENUS, **REACTING_SPECIES_MENUS,
                        **EXPLICIT_DYNAMICS_MENUS, **SEMICONDUCTOR_MENUS,
                        **FRAME_DOCUMENT_MENUS, **FINITE_PLASTICITY_DOCUMENT_MENUS, **PARTICLE_MENUS, **RAY_MENUS,
-                       **APPLIED_FIELD_MENUS, **CORE_LOSS_MENUS}.items():
+                       **APPLIED_FIELD_MENUS, **CORE_LOSS_MENUS, **PLASTIC_MODELS_MENUS}.items():
         want = menu + ((CANONICAL_ADDED[base],) if base in CANONICAL_ADDED else ())
         assert units.menu(base) == want, (base, units.menu(base), want)
     for base, unit in CANONICAL_ADDED.items():
@@ -2170,7 +2177,10 @@ def test_p2_names_are_legal_with_their_unit_and_places():
     for name in ("core_loss_density", "reference_hysteresis_loss_density", "reference_excess_loss_density"):
         assert (units.quantity(name).unit, "api" in units.quantity(name).places) == ("W/m^3", True), name
     assert units.quantity("reference_magnetic_flux_density").unit == "T"
-    assert len(units._ENTRIES) == 597 and len(names) == 783
+    # galerkin's Chaboche and Drucker-Prager solvers take eight new quantities: 597 and 783 until then.
+    for name in PLASTIC_MODELS_MENUS:
+        assert units.quantity(name).places == (("api", "result") if name == "cohesion" else ("api",)), name
+    assert len(units._ENTRIES) == 605 and len(names) == 791
 
 
 P3_L2_NAMES = {  # name: (canonical unit, places) for every name L2 commit 5 of the galerkin step makes legal
