@@ -96,6 +96,9 @@ refused, unless the element's range is below 1e-6 of the largest. At 1e-2 a deca
 - **A small `periodicity_gap` does not prove a settled solution.** An amplitude that still grows by about 5 % per period can give a gap of 1e-2 and a loss 7 % off,
   and a period that starts at a zero crossing can give no gap at all. The first period after a circuit is switched on usually has a gap of 6e-2 or more and is refused; its
   loss would be 3 % to 29 % low. Compare the loss of two successive periods.
+- **Minor loops: an uncertainty of the method.** How a minor loop is cut out is a convention, and it shows in irregular waveforms: played backwards, the same random waveform (40 steps, exponents 1.45 and
+  2.6) gives a loss that differs by 1.7 % in the median and up to 8.6 % over 100 waveforms, although nothing physical in the law prefers a direction. Read the loss of a waveform with many minor loops with that
+  uncertainty, on top of that of the coefficients. Without minor loops, and in the Bertotti hysteresis part, there is none.
 - **Rotating fields: a convention.** A circular field loses twice the linear loss. Real rotational hysteresis loss falls near saturation.
 - **No principal axis, no unique split.** When the covariance is the same in every direction the two-axis sum depends on an arbitrary axis. Over all axis
   angles the loss changes by 0 for a circle, −2.2 % to +1.2 % for a circle with 10 % seventh harmonic, −4.3 % to +2.1 % with 20 % counter-rotating fifth harmonic
