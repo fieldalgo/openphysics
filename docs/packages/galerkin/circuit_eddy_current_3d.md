@@ -54,8 +54,13 @@ Every time derivative is the same difference quotient, so a step is one linear s
 - **Conductors that share a node are refused.** They are one body, and its conductance is no longer one number per conductor. The engine without a
   circuit accepts them.
 
-A conducting body that is not named among the `conductors` carries its eddy currents and needs no branch. It may have a hole, like a ring; the
-mesh itself may not.
+A conducting body that is not named among the `conductors` carries its eddy currents and needs no branch. It may have a hole, like a ring.
+Where such a body touches a wall that varies in time, the wall sets its electric field: it is not an insulated body there.
+
+**Holes through the mesh.** A void shaped like a ring leaves the field matrix singular. A coil whose current goes through it has no finite inductance, as around a core
+of infinite permeability, and is **refused by name with its ampere-turns** before anything is factorized. Mesh the void with its material. Other
+problems on such a mesh are solved. The test reads the faces of the mesh in integers and takes 0.7 s for 138,861 edges. As a safety net every field solve must reach a relative
+residual of 1e-8, or the run stops with `CircuitFieldSolveError`; sound models stayed below 4e-12.
 
 ## Inputs
 
@@ -93,8 +98,8 @@ A sparse LU of the field matrix dominates. Box with a conducting block, one thre
 factorizations. The two largest were measured while other jobs used the machine's remaining cores.
 
 - `factorizations="two"` keeps one LU for backward Euler and one for BDF2: diodes and switches change between them at every event.
-- `"one"` keeps the first only and uses it to precondition conjugate gradients for BDF2, to a relative residual of 1e-12. At most 12 iterations are
-  needed on any mesh. The transformer of the validation (12,755 unknowns, 200 steps) took 37 s and 0.69 GB instead of 12 s and 0.81 GB. It pays when
+- `"one"` keeps the first only and uses it to precondition conjugate gradients for BDF2, to a relative residual of 1e-12. Without rounding 12 iterations are enough
+  on any mesh. With element volumes that differ by a factor of 1e8, 13 were seen, and some steps ended in `CircuitFieldSolveError`: use `"two"` there. The transformer of the validation (12,755 unknowns, 200 steps) took 37 s and 0.69 GB instead of 12 s and 0.81 GB. It pays when
   the second factor does not fit into memory, or when a run has few steps.
 - The interruption rule's trial step is always solved that way (at most 42 iterations in the validation), so no circuit needs a third
   factorization. A solve that does not reach its tolerance stops the run with `CircuitFieldSolveError`.
@@ -134,13 +139,18 @@ times: a one-way coupling would fail.
 | V11, V12 | Identical bytes in one process and a fresh one; refusals by name | met | met |
 | V13 | Reciprocity of B's four branches: unit responses at three coefficients; currents of exchanged branches | ≤ 1e-10 | 6.5e-15; 4.8e-14 |
 
+| V14 | A ring void: a coil through it; a coil beside it and a post, unit responses against a solve without a gauge; between two trees; a conducting ring driven by walls, likewise | refused; ≤ 1e-8; ≤ 1e-10; ≤ 1e-8 | met; 1.1e-14; 2.2e-13; 5.4e-13 |
+| V14 | Number of holes of seven meshes, 0 to 2; both checks switched off | exact; ≥ 10 times wrong | met; −1.7e7 H instead of 1.1e-7 H |
+
+V14 was registered after an independent review had found that a coil through a hole gave such a value without an error.
+
 The causes of the misses were found after the result (*post hoc*); no gate was changed.
 
 - *Identity and currents (V5, V8).* The field's part of the identity holds to 2e-14. The rest is the rounding of the small circuit system. In A2 the solver
   first assumes every diode blocking, which puts the coil's current through the blocking resistance; with 1e4, 1e6 and 1e8 Ohm the identity is off by 2e-13, 3e-10 and
   2e-8. In V8 the node voltages across a resistance of 1.7e-7 Ohm round: two elements in series differ by 1.5e-10 in the run without conjugate gradients too.
 - *Ramped walls (V7).* The field counts as one group, and the walls' own field is most of its energy. **A cut of a current that varying walls drive is not
-  detected.** For a circuit with `L/R` below about 1/40 of a step the trial would miss it as well, because it holds the walls still.
+  detected.** Look at the current itself: `numerical_dissipation` holds the walls' work and does not show the cut. For a circuit with `L/R` below about 1/40 of a step the trial would miss it as well, because it holds the walls still.
 
 The registration expected a conductor with a hole to be refused; it is solved. A square ring in a field that rises by 1 T/s dissipates 3.8 % more than
 an independent 2D solution (895 W) on cells of 0.1 m, 10.6 % on 0.2 m.
@@ -149,6 +159,7 @@ an independent 2D solution (895 W) on cells of 0.1 m, 10.6 % on 0.2 m.
 
 - Everything of the [3D engine](transient_eddy_current_3d.md#limits) and the [circuit solver](circuit_eddy_current.md#limits): linear constant materials, no motion, uniform steps, a start
   from rest, switches at given instants. No saturable iron.
-- The interruption rule sees the field as one group: a small coil cut beside a large flux, or a current driven by varying walls, passes. Check `numerical_dissipation`.
+- The interruption rule sees the field as one group: a small coil cut beside a large flux, or a current driven by varying walls, passes. Check
+  `numerical_dissipation` for the first and the current itself for the second.
 - Compare the period of `sqrt(L C)` with the step before you trust a ripple.
 - macOS and Windows were not measured.
