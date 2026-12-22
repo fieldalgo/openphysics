@@ -771,6 +771,23 @@ def semiconductor2d_mesh(doc):
     return build_mesh(doc)
 
 
+def solve_semiconductor2d(doc, meshed, verbose=False):
+    """Solve a semiconductor document on ``meshed`` = ``semiconductor2d_mesh(doc)``: the engine's sweep and the
+    result, as ``run`` does on the same mesh (equal arrays and summary but for the timing)."""
+    if not isinstance(doc, Document):
+        doc = Document.from_dict(doc)
+    doc.validate()
+    mesh, g = meshed
+    start = time.perf_counter()
+    sweep, kwargs = solve(doc, mesh)
+    result = SemiconductorRunResult(doc, mesh, g, kwargs, sweep, {"mesh": 0.0, "solve": time.perf_counter() - start},
+                                    [])
+    result.log = [results_common.log_header(doc).rstrip("\n"), *result.result_lines()]
+    if verbose:
+        print("\n".join(result.log))
+    return result
+
+
 def run(doc, verbose=True):
     doc.validate()
     start = time.perf_counter()
