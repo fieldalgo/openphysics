@@ -334,8 +334,8 @@ def test_r1_a_property_that_takes_no_reference_refuses_it_by_name():
     with pytest.raises(DocumentError) as err:
         Document.from_dict(doc)
     assert ("E-CONTRACT", "materials.al.volumetric_heat_capacity") in _codes(err.value), _codes(err.value)
-    assert ('"physmat:copper": a physmat reference is taken by thermal_conductivity only (a temperature table); '
-            "volumetric_heat_capacity takes a value") in str(err.value)
+    assert ('"physmat:copper": a physmat reference is taken by thermal_conductivity and electrical_conductivity only '
+            "(a temperature table); volumetric_heat_capacity takes a value") in str(err.value)
 
 
 @pytest.mark.parametrize("example", ["joule_temperature_regions", "thermoelastic_regions"])
