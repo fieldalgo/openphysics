@@ -672,8 +672,9 @@ work.
 | `CAD_CAVITY` (new) | `none`, `void`, `kernel` |
 | `CAD_WORKER` | gains `stopped` (section 4.7) |
 | `CAD_MESH_UNSUPPORTED` | gains `gap` (below) |
-| `CAD_ELEMENT_ORDER` (new, draft) | `heat_study`, `tables`, `meshes` (section 15.3) |
-| `CAD_MESH_LIMIT`, `CAD_RESULT_LIMIT` | gain `unknowns` (section 15.6, draft) |
+| `CAD_ELEMENT_ORDER` (new) | `heat_study`, `tables`, `meshes` (section 15.3) |
+| `CAD_MESH_LIMIT`, `CAD_RESULT_LIMIT` | gain `unknowns` (section 15.6) |
+| `CAD_STRUCTURE` | gains `unsolved` (section 15.6) |
 
 **Gaps without contact (Q10).** Two bodies that do not touch but lie within a small distance of each other
 were meshed as separate bodies with empty space between them, which a run treats as a perfect insulator (no
@@ -730,7 +731,7 @@ with its implementation; the worker does not implement it yet.
   first, then upgraded: `version` becomes 16. Nothing else changes.
 - **Saving** writes version 16. An upgraded file replays with the same measures, references, conditions and
   mesh keys as the original.
-- **Second-order elements (draft).** A study without `element_order`, or with 1, runs and records as in
+- **Second-order elements.** A study without `element_order`, or with 1, runs and records as in
   version 15 bit for bit; section 15 gives the rest.
 - **Records.** A run of a version 16 document that uses none of the new features gives the records of
   version 15 bit for bit apart from the embedded document's `version`. A run that uses them embeds its
@@ -827,14 +828,17 @@ Answered:
   files written by other systems (of the NIST CTC 01–05 parts), in a later version (section 4.6). All five
   of those files read as sewn shells (`"naming": "translation"`).
 
-None of these is open; section 15.8 holds the questions of the second-order draft.
+None of these is open; section 15.8 holds the questions of second-order elements.
 
-## 15. Second-order elements in structural studies (draft)
+## 15. Second-order elements in structural studies
 
-**Status: draft for review.** The user approved second-order elements for the CAD path on 2026-12-22
-("start with second-order elements"). Nothing reads or writes the key below yet. Track C implements the
-solve, track D the screen, track E registers the cases before they run, and track H compares with an
-independent code. Version 11 section 8 ("tetrahedra are linear (P1)") still holds for every study without
+**Status: built, apart from three parts.** Studio and the CAD worker read the key (section 15.1). The server
+solves `structural` and `thermo_structural` studies at 2 on ten-node tetrahedra (sections 15.2 to 15.5),
+refuses the combinations of section 15.3 with `CAD_ELEMENT_ORDER` and applies the limits of section 15.6.
+Studio's study panel sets the order and shows its counts, notes and refusals. Not built yet: the ten-node
+VTU export (section 15.5), the summary's `element_order` pair (section 15.5) and the order 2 counts in
+Studio's estimate before a run (section 15.6). The user approved second-order elements for the CAD path on
+2026-12-22 ("start with second-order elements"). Version 11 section 8 ("tetrahedra are linear (P1)") still holds for every study without
 the key; this section changes it only where `element_order` is 2.
 
 ### 15.1 The key
@@ -954,7 +958,7 @@ to the bit:
   `temperature_k` hold every node, the N vertices first, then the E edge nodes; a new field
   `quadratic_edges` (E rows of two vertex indices, in galerkin's order of its `QuadraticMesh3D`) places edge
   node N + k and rebuilds the ten-node tetrahedra. `von_mises_pa` and `principal_stress_pa` stay per
-  tetrahedron, from the stress's volume mean. A VTU export at 2 writes ten-node tetrahedra (VTK cell type 24). `surface` keeps the vertex values only (the surface, cuts and probes
+  tetrahedron, from the stress's volume mean. A VTU export at 2 is to write ten-node tetrahedra (VTK cell type 24); it is not built yet. `surface` keeps the vertex values only (the surface, cuts and probes
   read the corner values, linear in each tetrahedron, as Studio's 3D path does at order 2).
 - **Checks.** The relations and thresholds of version 11 section 10 hold unchanged (10⁻⁹ of the force and
   work scales). Track C measures the ratios on the registered order 2 cases before they are wired; if a
@@ -974,14 +978,23 @@ refused at 2. Both are known before meshing:
 
 - **Unknowns.** The estimate of version 12 section 8 gives the tetrahedra T and the nodes N; at 2 the run
   estimates the nodes as `N + (N + T)` and the unknowns as 3 times that for the structure (and once for the
-  heat solve). Above the engine's bound at order 2, 820,000 displacement unknowns (`mechanics.thermoelastic3d`,
+  heat solve). Above 820,000 displacement unknowns, the engine's bound at order 2 (`mechanics.thermoelastic3d`,
   Limitations), the run is refused before meshing with `CAD_MESH_LIMIT` `reason` `unknowns`, `params`
   `{"reason", "estimate", "limit", "element_order"}`, and after meshing with `CAD_RESULT_LIMIT` `reason`
-  `unknowns` when the counted unknowns exceed it.
-- **Memory.** Track C fits the memory model `memory_mb = a + b × tetrahedra` of version 12 section 8
-  separately for order 2 (each study kind, each solver path), from the peak memory of registered runs, and
-  states the coefficients in version 12 section 15. The memory limit and its refusals are version 12's.
-- The estimate route answers with the order 2 counts, and Studio shows them before a run.
+  `unknowns` when the counted unknowns exceed it. The number is provisional: it is the engine's bound, and
+  the user has not decided it.
+- **Memory and time.** The models of version 12 section 8, fitted separately for order 2 by its rule (the
+  largest excess over the base per 1000 tetrahedra, over runs above 5000) from 33 measured order 2 runs
+  (`tests/simcase/data/cad_memory_calibration_p2.json`): the structure's solve 43.771 MB and 4.925 s per 1000
+  tetrahedra, a `thermo_structural` study's own heat solve 20.759 MB and 0.665 s. The order 1 coefficients
+  are unchanged. The memory limit and its refusals are version 12's.
+- **An iteration that is not accepted.** Above the factored bound of section 15.4 the solve iterates; when
+  the iteration is not accepted, the run is refused with `CAD_STRUCTURE` `reason` `unsolved`, `params`
+  `{"reason", "unknowns", "factored_limit", "element_order"}`, and the advice to use a larger mesh size or
+  element order 1.
+- The estimate route answers with the order 2 counts (`element_order`, `quadratic_nodes`, `unknowns` and
+  `limits.unknowns`). Studio's study panel shows the ratio before a mesh and the unknowns after one; its
+  estimate before a run does not show the order 2 counts yet.
 
 ### 15.7 Who changes what
 
