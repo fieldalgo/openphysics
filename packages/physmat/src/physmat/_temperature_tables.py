@@ -37,12 +37,20 @@ coefficient B referred to ``t_ref`` gives the instantaneous alpha = B + (T - t_r
 (a density D with room-temperature D_0 gives the strain (D_0/D)^(1/3) - 1 of a free isotropic solid and
 alpha = -D' D_0^(1/3) / (3 D^(4/3))). A primary equation is compared with its second source at the record's
 registered ``comparison_temperatures``; a second equation is evaluated at the primary's temperatures inside its
-own range.
+own range, and a second table must print each of those temperatures.
+
+A third kind holds a **value at a stated temperature** (``"kind": "value_at_temperature"``, registered for density
+only): the printed value and the exact scale to SI, and the source's temperature, either a number in K
+(``temperature_k``) or, when the source states none, a text (``temperature_text``) that no code path turns into a
+number. It is returned as a constant ``Property`` with that ``reference_temperature``, as the constants of
+``thermomechanical.json`` are; its temperature dependence is not represented. The primary must state a number;
+a text temperature is allowed for the second source only. The two values are compared as the constants are.
 """
 
 from __future__ import annotations
 
 import json
+import math
 from dataclasses import dataclass
 from fractions import Fraction
 from importlib import resources
@@ -72,6 +80,8 @@ ALLOY_DATA = _alloy_data()
 #: the unit string of each property key a table may hold: the constants file's, and electrical conductivity
 UNIT = {**_thermomechanical.UNIT, "electrical_conductivity": "S/m"}
 INTERPOLATIONS = ("linear", "reciprocal_of_linear")
+#: the property keys a value at a stated temperature may hold (registered for density only)
+VALUE_KEYS = ("density",)
 #: the fewest temperatures a second table must share with the primary (registered before the comparison)
 MIN_COMMON = 3
 
@@ -261,6 +271,8 @@ def _bands(entry: dict) -> list[tuple[float, float, float]]:
 
 def table_of(name: str, key: str, entry: dict) -> TemperatureTable | EquationTable:
     """The table of one stored property (points converted to SI, or a printed equation)."""
+    if entry.get("kind") not in (None, "equation"):
+        raise ValueError(f"{name}.{key}: kind {entry.get('kind')!r} is not a temperature table")
     if entry["unit"] != UNIT[key]:
         raise ValueError(f"{name}.{key}: unit {entry['unit']!r}, expected {UNIT[key]!r}")
     if entry["temperature_unit"] != "K":
@@ -327,12 +339,14 @@ def second_values(entry: dict, table) -> list[tuple[float, float]]:
                                                           second["exponent"], second.get("rho_c"))))
                 for T in table.temperature if lo <= T <= hi]
     if second.get("form") == "points":
-        # a second table: compared only at the temperatures both sources print (no interpolation of the second)
+        # a second table: compared only at the temperatures both sources print, or for a primary equation at its
+        # registered grid (no interpolation of the second)
         own = {Fraction(T) for T, _v in second["points"]}
         if len(own) != len(second["points"]):
             raise ValueError(f"{table.name}.{table.key}: the second source repeats a temperature")
+        at = comparison_temperatures(entry, table)
         common = [(float(Fraction(T)), si_value(value, second["scale"])) for T, value in second["points"]
-                  if float(Fraction(T)) in table.temperature]
+                  if float(Fraction(T)) in at]
         if len(common) < MIN_COMMON or len(common) != len(second["points"]):
             raise ValueError(f"{table.name}.{table.key}: the second source's points must be at {MIN_COMMON} or more of "
                              f"the table's own temperatures (got {len(common)} of {len(second['points'])})")
@@ -375,7 +389,68 @@ def _cross_check(entry: dict, worst: float, at: float, count: int, wide: bool) -
     return text + (" (wide: beyond the class tolerance)" if wide else "")
 
 
+def value_at_temperature(name: str, key: str, entry: dict, role: str = "primary") -> tuple[float, float | None]:
+    """``(value in SI, temperature in K or None)`` of a stored value at a stated temperature. ``role`` is
+    ``"primary"`` (must state ``temperature_k``) or ``"second"`` (may state ``temperature_text`` instead). A text
+    temperature is returned as None, never parsed."""
+    if key not in VALUE_KEYS:
+        raise ValueError(f"{name}.{key}: a value at a stated temperature is registered for {VALUE_KEYS} only")
+    if entry.get("unit") != UNIT[key]:
+        raise ValueError(f"{name}.{key}: unit {entry.get('unit')!r}, expected {UNIT[key]!r}")
+    printed = entry.get("printed")
+    if not isinstance(printed, str):
+        raise ValueError(f"{name}.{key}: no printed value")
+    try:
+        value = si_value(printed, entry["scale"])
+    except (ValueError, ZeroDivisionError) as exc:
+        raise ValueError(f"{name}.{key}: printed value {printed!r} is not a finite decimal") from exc
+    if not math.isfinite(value):
+        raise ValueError(f"{name}.{key}: printed value {printed!r} is not finite")
+    if ("temperature_k" in entry) == ("temperature_text" in entry):
+        raise ValueError(f"{name}.{key}: give exactly one of temperature_k and temperature_text")
+    if "temperature_text" in entry:
+        if role == "primary":
+            raise ValueError(f"{name}.{key}: the primary source must state temperature_k (a number)")
+        if not isinstance(entry["temperature_text"], str) or not entry["temperature_text"]:
+            raise ValueError(f"{name}.{key}: temperature_text must be a non-empty text")
+        return value, None
+    t = float(Fraction(entry["temperature_k"]))
+    if not t > 0:
+        raise ValueError(f"{name}.{key}: temperature_k {entry['temperature_k']!r} is not positive")
+    return value, t
+
+
+def _value_property(name: str, key: str, klass: str, entry: dict) -> Property:
+    """A value at a stated temperature, compared with its second source as the constants are."""
+    value, t = value_at_temperature(name, key, entry, "primary")
+    second = entry["second"]
+    other, t2 = value_at_temperature(name, key, second, "second")
+    tol = tolerance(klass, key)
+    s = _thermomechanical.spread(key, value, other)
+    if s > 2 * tol:
+        raise ValueError(f"{name}.{key}: spread {s:.4g} exceeds twice the class {klass} tolerance {tol}: not entered")
+    stated = entry.get("stated_relative_uncertainty")
+    stated = 0.0 if stated in (None, "not stated") else float(stated)
+    where = f"{t2:g} K" if t2 is not None else second["temperature_text"]
+    text = (f"{second['source']}" + (f" <{second['url']}>" if second.get("url") else "")
+            + f": {second['printed']} {second['source_unit']} = {other:g} {entry['unit']} at {where}"
+            + (f" (stated uncertainty {second['stated_uncertainty']}, not used in the decision)"
+               if second.get("stated_uncertainty") else "")
+            + f"; relative spread {s:.2%}")
+    if t2 != t:
+        text += f"; the two values are stated at different temperatures ({t:g} K and {where}), not adjusted"
+    independence = entry.get("independence", "").lower()
+    if "not independent" in independence or "partly" in independence or "aggregator" in independence:
+        text += " (possibly not independent of the primary source)"
+    text += " (wide: beyond the class tolerance)" if s > tol else ""
+    source = f"{entry['source']}" + (f" <{entry['url']}>" if entry.get("url") else "")
+    return Property(value, entry["unit"], source, reference_temperature=t, condition=entry["condition"],
+                    relative_uncertainty=max(s, stated), cross_check=text)
+
+
 def _property(name: str, key: str, klass: str, entry: dict) -> Property:
+    if entry.get("kind") == "value_at_temperature":
+        return _value_property(name, key, klass, entry)
     table = table_of(name, key, entry)
     worst, at, count, uncertainty, wide = assess(key, klass, entry, table)
     source = f"{entry['source']}" + (f" <{entry['url']}>" if entry.get("url") else "")
@@ -388,7 +463,12 @@ def _material(record: dict) -> Material:
     if unknown:
         raise ValueError(f"{record['name']}: unknown property keys {unknown}")
     props = {key: _property(record["name"], key, record["class"], entry) for key, entry in record["properties"].items()}
-    if any(entry.get("kind") == "equation" for entry in record["properties"].values()):
+    kinds = {entry.get("kind") for entry in record["properties"].values()}
+    if "value_at_temperature" in kinds:
+        source = ("temperature tables: each property the source's own points (linear between them) or its printed "
+                  "equation, refused outside the source's range, or a value stated at one temperature (a constant), "
+                  "each with an independent cross-check")
+    elif "equation" in kinds:
         source = ("temperature tables: each property the source's own points (linear between them) or its printed "
                   "equation, refused outside the source's range, with an independent cross-check")
     else:

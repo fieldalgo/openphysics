@@ -27,6 +27,13 @@ Amendment: the registration named physmat's silicon table for S2; silicon's k(T)
 single source, kept under not_entered), so S2 uses the aluminum table over 300-600 K. The change was made
 before any S2 error was seen: the exact values were computed for the aluminum table and pinned first.
 
+Follow-up (added after the structural-alloy stage 2 was accepted, not a registered check): the Inconel 718 record's
+three properties enter one galerkin transient heat run together: k(T) as a ThermalConductivityModel over the
+equation's range 298-800 K, and rho c_p as a constant volumetric heat capacity (the density is the 293 K value and
+c_p is taken at one chosen temperature, as the transient solve takes a constant capacity); an initial or prescribed
+temperature outside 298-800 K is refused with galerkin's ValueError, and c_p outside it with physmat's OutOfRange. simcase's transient heat kinds read no library
+material, so the run goes through galerkin directly.
+
 S2 errors, measured: h = 1 mm and 0.5 mm, 2D 6.19e-3 and 3.31e-3 K (order 0.90), 3D 7.82e-3 and 7.26e-3 K
 (order 0.11). Post hoc, at 0.25 mm: 2D 8.43e-4 K, 3D 1.73e-3 K (orders 0.5 -> 0.25 mm 1.97 and 2.07); a
 constant k on the same meshes is exact to about 1e-12 K, so there is no assembly or quadrature floor. The
@@ -236,3 +243,44 @@ def test_s4_constant_records_give_the_results_they_gave_before(pair):
     temperature, mean_flux = BEFORE[pair]
     assert float(r.temperature[i]) == pytest.approx(temperature, rel=1e-12)
     assert float(np.mean(r.heat_flux[:, 0])) == pytest.approx(mean_flux, rel=1e-12)
+
+
+# ---- Inconel 718 in a transient heat run (follow-up, not registered) -----------------------------------------
+
+def _inconel_transient(initial, hot, capacity_at=400.0):
+    from galerkin.mesh3d import box_mesh
+    from galerkin.thermal import ThermalConductivityModel
+    from galerkin.transient_heat3d import solve_transient_heat_3d
+    record = physmat.material("inconel_718_vs_temperature").properties
+    k, cp, rho = record["thermal_conductivity"].value, record["specific_heat"].value, record["density"]
+    model = ThermalConductivityModel(lambda t: k(t), k.range_k, derivative=lambda t: k.printed(t)[1])
+    capacity = rho(temperature=capacity_at) * float(cp(capacity_at))  # a constant: rho at 293 K, c_p at one T
+    mesh = box_mesh(0.02, 0.01, 0.01, 4, 2, 2)
+    hot_nodes = np.flatnonzero(np.isclose(mesh.nodes[:, 0], 0.0))
+    start = np.full(mesh.num_nodes, initial)
+    start[hot_nodes] = hot
+    return solve_transient_heat_3d(mesh, thermal_conductivity=model, volumetric_heat_capacity=capacity,
+                                   time=np.linspace(0.0, 20.0, 5), initial_temperature=start,
+                                   prescribed_temperature={int(n): hot for n in hot_nodes}), k.range_k
+
+
+def test_inconel_718_record_runs_in_a_transient_heat_solve():
+    result, range_k = _inconel_transient(400.0, 700.0)
+    assert range_k == (298.0, 800.0)
+    temperature = np.asarray(result.temperature)
+    assert np.all(np.isfinite(temperature))
+    assert temperature.min() >= 400.0 - 1e-9 and temperature.max() <= 700.0 + 1e-9
+    assert temperature[-1].mean() > temperature[0].mean()                   # heat flows in from the hot face
+
+
+@pytest.mark.parametrize("initial, hot, capacity_at, message", [
+    (290.0, 400.0, 400.0, r"initial_temperature: thermal conductivity model 'all': temperature \[.*290\.0.*\] K "
+                   r"outside \[298\.0, 800\.0\] K"),
+    (400.0, 850.0, 400.0, r"prescribed_temperature 850\.0 K at node \d+ lies outside the range \[298\.0, 800\.0\] K "
+                   r"of thermal conductivity model 'all'"),
+    (400.0, 700.0, 290.0, r"inconel_718_vs_temperature\.specific_heat: temperature 290 K outside the equation's "
+                          r"stated range \[298, 800\] K; it is not extrapolated"),        # physmat's own refusal
+])
+def test_inconel_718_record_outside_298_800_k_is_refused(initial, hot, capacity_at, message):
+    with pytest.raises(ValueError, match=message):
+        _inconel_transient(initial, hot, capacity_at)
