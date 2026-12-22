@@ -6,6 +6,7 @@
 //! The reader is the kernel's (SolidCore `solidcore-step` through `solidcraft_kernel`), run with
 //! the settings the contract fixes: tolerance healing on, the default validation mode and rigor.
 use crate::document::Error;
+use crate::analytic;
 use crate::snap;
 use crate::units;
 use std::collections::HashMap;
@@ -155,13 +156,17 @@ pub fn list(raw: &[u8]) -> Result<Value, Error> {
         return Err(Error::new("CAD_WORKER", "/protocol", format!("A STEP list request takes protocol {PROTOCOL}")));
     }
     let text = object.get("text").and_then(Value::as_str).ok_or_else(|| Error::new("CAD_SCHEMA", "/text", "A STEP list request needs its text"))?;
-    let imp = read_for_list(text)?;
-    let mut reply = list_reply(&imp, PROTOCOL, text);
+    let mut reply = listing(text)?;
     // the length unit the file states for each solid (v16 section 4.6), which the kernel does not keep
     if let Some(file) = units::Units::read(text) {
         units::into_listing(&mut reply, &file)?;
     }
     Ok(reply)
+}
+
+/// The listing of a STEP text, its revolved lines read as what they are (analytic.rs).
+pub fn listing(text: &str) -> Result<Value, Error> {
+    analytic::listing(text, |t| Ok(list_reply(&read_for_list(t)?, PROTOCOL, t)))
 }
 
 /// The reader's import of `text` for a listing: refused when the reader cannot read it (`read`),
@@ -596,11 +601,11 @@ fn settled(imp: &kernel::StepImport, index: usize) -> (kernel::Body, Vec<u64>) {
     }
 }
 
-/// The solids one replay has imported, by file, item, occurrence and whether an open solid was allowed: a
-/// document that imports one of them again (a package places one bump many times) takes the first result,
+/// The solids one replay has imported, by file, item, occurrence, how its surfaces are read (`surfaces`) and
+/// whether an open solid was allowed, each with the reply's `surfaces`: a document that imports one of them again (a package places one bump many times) takes the first result,
 /// which the same text gives every time, instead of reading, checking and repairing it again.
 #[derive(Default)]
-pub struct Reads(HashMap<(String, u64, Vec<usize>, bool), Imported>);
+pub struct Reads(HashMap<(String, u64, Vec<usize>, bool, bool), (Imported, Option<Value>)>);
 
 impl Reads {
     /// The solid imported before, else what `read` gives, kept unless it is a refusal (which ends the
@@ -610,11 +615,12 @@ impl Reads {
         file: &str,
         item: u64,
         occurrence: &[usize],
+        analytic: bool,
         open_ok: bool,
-        read: impl FnOnce() -> Result<Imported, Error>,
-    ) -> Result<Imported, Error> {
+        read: impl FnOnce() -> Result<(Imported, Option<Value>), Error>,
+    ) -> Result<(Imported, Option<Value>), Error> {
         use std::collections::hash_map::Entry;
-        Ok(match self.0.entry((file.to_string(), item, occurrence.to_vec(), open_ok)) {
+        Ok(match self.0.entry((file.to_string(), item, occurrence.to_vec(), analytic, open_ok)) {
             Entry::Occupied(done) => done.get().clone(),
             Entry::Vacant(empty) => empty.insert(read()?).clone(),
         })
@@ -631,12 +637,22 @@ pub struct Imported {
 
 /// [`import_with`] of a STEP file as the user gave it: refused when the length unit the file states for the
 /// solid cannot be read (`units`, v16 section 4.6), after the refusals of `import_with` itself.
-pub fn import_file(text: &str, item: u64, occurrence: &[usize], open_ok: bool) -> Result<Imported, Error> {
-    let imported = import_with(text, item, occurrence, open_ok)?;
+/// With `analytic` the reply's `surfaces` comes with it (analytic.rs).
+pub fn import_file(text: &str, item: u64, occurrence: &[usize], analytic: bool, open_ok: bool) -> Result<(Imported, Option<Value>), Error> {
+    let imported = import_read(text, item, occurrence, analytic, open_ok)?;
     match units::Units::read(text).map(|f| f.of(item)) {
         Some(units::Unit::Unreadable(why)) => Err(units::refusal(item, &why)),
         _ => Ok(imported),
     }
+}
+
+/// [`import_with`], with `analytic` its revolved lines read as what they are and the reply's `surfaces`.
+pub fn import_read(text: &str, item: u64, occurrence: &[usize], analytic: bool, open_ok: bool) -> Result<(Imported, Option<Value>), Error> {
+    if !analytic {
+        return Ok((import_with(text, item, occurrence, open_ok)?, None));
+    }
+    let (imported, surfaces) = analytic::import(text, item, open_ok, |t, open_ok| import_with(t, item, occurrence, open_ok))?;
+    Ok((imported, Some(surfaces)))
 }
 
 /// The solid `item` at `occurrence` of `text` (section 4): from the whole read when the cache holds
@@ -1009,14 +1025,18 @@ mod tests {
         let text = include_str!("../../tests/simcase/data/cad_step/nist/nist_ftc_11_asme1_rb.stp");
         let mut reads = super::Reads::default();
         let mut count = 0;
-        for (file, open_ok) in [("file1", false), ("file1", false), ("file2", false), ("file1", true), ("file1", false)] {
-            let solid = reads.import(file, 189, &[0], open_ok, || {
+        for (file, analytic, open_ok) in [
+            ("file1", false, false), ("file1", false, false), ("file2", false, false), ("file1", false, true),
+            ("file1", true, false), ("file1", false, false), ("file1", true, false),
+        ] {
+            let solid = reads.import(file, 189, &[0], analytic, open_ok, || {
                 count += 1;
-                super::import_file(text, 189, &[0], open_ok)
+                super::import_file(text, 189, &[0], analytic, open_ok)
             });
-            assert_eq!(solid.map(|s| s.face_origin.len()).ok(), Some(6));
+            let Ok((solid, surfaces)) = solid else { panic!("refused") };
+            assert_eq!((solid.face_origin.len(), surfaces.is_some()), (6, analytic));
         }
-        assert_eq!(count, 3); // one for each file and option
+        assert_eq!(count, 4); // one for each file and option
     }
 
     #[test]
