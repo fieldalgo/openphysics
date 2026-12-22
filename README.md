@@ -37,8 +37,8 @@ electrical heating and mechanical deformation do not run in this workspace's cou
 ## What you can solve
 
 <!-- capability-summary:begin -->
-- **73 capabilities** in the [capability table](docs/capabilities.md): heat, electric conduction and Joule heating, electromagnetics, structures, acoustics, piezoelectricity, fluids and electrochemistry, plus user-defined weak forms.
-- **51 JSON document types**, run from Python or the command line, cover 41 of them; the other 32 are Python engines only.
+- **76 capabilities** in the [capability table](docs/capabilities.md): heat, electric conduction and Joule heating, electromagnetics, structures, acoustics, piezoelectricity, fluids and electrochemistry, plus user-defined weak forms.
+- **51 JSON document types**, run from Python or the command line, cover 41 of them; the other 35 are Python engines only.
 - **Studio** runs 28 of the 51 document types (21 capabilities fully), besides the studies of its CAD workspace.
 - Every row names its dimension, time behaviour and linearity and links the page with its validation.
 <!-- capability-summary:end -->
@@ -99,8 +99,8 @@ Compared with commercial finite-element tools:
 - **Evidence.** Verification is against closed-form solutions, other solvers and mesh
   convergence ([validation index](docs/validation/index.md)), not against experiments.
 - **Maturity.** The packages are version 0.0.2 and classified Alpha
-  ([galerkin metadata](packages/galerkin/pyproject.toml)); they are not on PyPI, install
-  from the repository, and the project has no outside users yet.
+  ([galerkin metadata](packages/galerkin/pyproject.toml)); they are not on PyPI, so install
+  from the repository.
 
 ## Packages
 
