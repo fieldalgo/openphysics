@@ -38,7 +38,7 @@ def sums(path, files=FILES):
 def test_local_requirements_name_every_wheel_by_url(tmp_path):
     version, requirements = install.local_requirements(wheels(tmp_path / "dist"))
     assert version == "0.1.0"
-    assert len(requirements) == len(install.DISTRIBUTIONS) == 9
+    assert len(requirements) == len(install.DISTRIBUTIONS) == 8
     assert all(" @ file:" in r for r in requirements)
     # the complete product is the plain meta distribution (no extras since 2026-11-08)
     assert [r for r in requirements if r.startswith("openphysics @ ")]
@@ -46,7 +46,7 @@ def test_local_requirements_name_every_wheel_by_url(tmp_path):
 
 
 def test_pypi_install_reaches_every_distribution():
-    # The release check requires all nine at the release version, so what it installs
+    # The release check requires all eight at the release version, so what it installs
     # from PyPI (with the product's own requirements) must name each of them.
     import tomllib
     from packaging.requirements import Requirement
@@ -54,7 +54,8 @@ def test_pypi_install_reaches_every_distribution():
     product = {Requirement(r).name for r in meta["project"]["dependencies"]}
     named = {Requirement(r).name for r in install.pypi_requirements("0.0.2")}
     assert named | product == set(install.DISTRIBUTIONS)
-    assert install.pypi_requirements("0.0.2") == ["openphysics==0.0.2", "meshloom==0.0.2"]
+    assert install.pypi_requirements("0.0.2") == ["openphysics==0.0.2"]
+    assert "meshloom" not in install.DISTRIBUTIONS
 
 
 def test_local_requirements_need_every_distribution_at_one_version(tmp_path):
@@ -69,15 +70,19 @@ def test_local_requirements_need_every_distribution_at_one_version(tmp_path):
 
 def test_compiled_distribution_takes_the_wheel_this_interpreter_supports(tmp_path):
     from packaging.tags import Tag
-    directory = wheels(tmp_path / "dist", names=[n for n in install.DISTRIBUTIONS if n != "meshloom"])
+    # as tools/check_meshloom_wheels.py calls it; a release has no compiled distribution
+    names = (*install.DISTRIBUTIONS, "meshloom")
+    directory = wheels(tmp_path / "dist")
     for tag in ("manylinux_2_17_x86_64", "macosx_11_0_arm64", "win_amd64"):
         (directory / f"meshloom-0.1.0-cp312-abi3-{tag}.whl").write_bytes(b"")
     linux = [Tag("cp312", "abi3", "manylinux_2_17_x86_64"), Tag("py3", "none", "any")]
-    _, requirements = install.local_requirements(directory, supported=linux)
+    _, requirements = install.local_requirements(directory, supported=linux, distributions=names)
     assert [r for r in requirements if r.startswith("meshloom @ ") and r.endswith("manylinux_2_17_x86_64.whl")]
     with pytest.raises(SystemExit, match="exactly one meshloom wheel"):
-        install.local_requirements(directory, supported=[Tag("cp312", "abi3", "musllinux_1_2_x86_64"),
-                                                         Tag("py3", "none", "any")])
+        install.local_requirements(directory, distributions=names,
+                                   supported=[Tag("cp312", "abi3", "musllinux_1_2_x86_64"), Tag("py3", "none", "any")])
+    with pytest.raises(SystemExit, match="expected wheels for each"):
+        install.local_requirements(directory, supported=linux)          # a release refuses a meshloom wheel
 
 
 def fake_pypi(monkeypatch, listed):

@@ -613,7 +613,9 @@ macOS 11 x86_64 and arm64, and Windows x64. Elsewhere `pip` builds the sdist,
 which needs a Rust toolchain and maturin; without a kernel, `kernel_available()`
 is `False` and `generate3d` raises `KernelUnavailable`.
 
-From a checkout (repository root):
+OpenPhysics 0.0.2 does not upload meshloom to PyPI, where the name holds only the empty
+`0.0.1` reservation: `pip install meshloom` gives no mesher. Install it from a checkout
+(repository root):
 
 ```bash
 rustup toolchain install 1.97.0 --profile minimal --component rust-src

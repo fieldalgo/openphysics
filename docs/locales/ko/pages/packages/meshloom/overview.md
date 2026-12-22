@@ -469,7 +469,8 @@ macOS 11 x86_64·arm64, Windows x64용으로 만듭니다. 그 밖의 환경에�
 Rust 도구 모음과 maturin이 필요합니다. 커널이 없으면 `kernel_available()`은 `False`이고
 `generate3d`는 `KernelUnavailable`을 냅니다.
 
-checkout에서(저장소 루트):
+OpenPhysics 0.0.2는 meshloom을 PyPI에 올리지 않습니다. PyPI의 이 이름에는 빈 `0.0.1` 예약만
+있으므로 `pip install meshloom`으로는 메셔가 설치되지 않습니다. checkout에서 설치하세요(저장소 루트):
 
 ```bash
 rustup toolchain install 1.97.0 --profile minimal --component rust-src

@@ -1,9 +1,10 @@
 # V30 of the pre-registered 3D plan (docs/packages/meshine/validation3d.md): meshloom's wheels and its sdist,
 # built as a release would publish them, installed on every platform they are built for and tested there.
 #
-# build, kernel and assemble are release.yml's jobs, copied unchanged except that build does not wait for
-# release.yml's gate job (it checks that validation passed and does not change the files);
-# tools/tests/test_meshloom_wheels_workflow.py fails if the copy drifts from release.yml. Then:
+# build is release.yml's job, copied unchanged except that it does not wait for release.yml's gate job (it
+# checks that validation passed and does not change the files); tools/tests/test_meshloom_wheels_workflow.py
+# fails if the copy drifts from release.yml. kernel and assemble live only here while a release does not
+# upload meshloom (NOT_RELEASED in tools/check_distributions.py); they return to release.yml with it. Then:
 # - wheel-tests: each meshloom platform wheel on a runner of its platform, with Python 3.12 (the supported
 #   version) and 3.15 (the newest CPython the dependencies publish wheels for; the kernel is an abi3 extension,
 #   so one wheel serves both): tools/check_meshloom_wheels.py --mode wheel;

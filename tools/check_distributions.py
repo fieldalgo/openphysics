@@ -37,6 +37,9 @@ from packaging.utils import canonicalize_name, parse_sdist_filename, parse_wheel
 ROOT = Path(__file__).resolve().parents[1]
 PACKAGES = ("galerkin", "galerkin-refsol", "meshine", "meshloom", "gmshio", "physmat", "simcase", "sipi",
             "openphysics")
+# Built, checked and versioned with the others, but not uploaded to PyPI by release.yml: --select-release
+# drops their files. meshloom's wheels are built and tested by meshloom-wheels.yml.
+NOT_RELEASED = ("meshloom",)
 # packages/<name>/ holds what its distribution ships and nothing else: the import
 # package under src/ and the files below. Tests, docs, examples and tools live at
 # the repository root. Nothing here is a list of individual files.
@@ -53,7 +56,7 @@ COMPILED = {
                      sources="rust", extension=re.compile(r"meshloom/_kernel\.(abi3\.so|pyd)")),
 }
 # Platform tags of the compiled wheels a release publishes, one wheel each
-# (release.yml builds them from the sdist; --assemble checks the set).
+# (meshloom-wheels.yml builds them from the sdist; --assemble checks the set).
 RELEASE_PLATFORMS = ("manylinux_2_17_x86_64", "manylinux_2_17_aarch64", "macosx_11_0_x86_64",
                      "macosx_11_0_arm64", "win_amd64")
 # The Studio CAD worker's platform wheels (tools/studio_cad/build_wheel.py): built from tools/, not
@@ -344,6 +347,39 @@ def assemble(output, kernels):
           f"CAD worker's); artifacts: {output}")
 
 
+def select_release(output):
+    """Drop the files of the NOT_RELEASED distributions from output and rewrite SHA256SUMS.
+
+    The files kept must equal the SHA256SUMS that --build-only wrote, and be one sdist and one
+    wheel of each released distribution. The release workflow uploads exactly these files.
+    """
+    sums = {}
+    for line in (output / "SHA256SUMS").read_text(encoding="utf-8").splitlines():
+        digest, name = line.split(maxsplit=1)
+        sums[name] = digest
+    files = {p.name: p for p in [*output.glob("*.whl"), *output.glob("*.tar.gz")]}
+    if set(files) != set(sums):
+        raise RuntimeError(f"SHA256SUMS and the files differ: {sorted(set(files) ^ set(sums))}")
+    dropped = {canonicalize_name(name) for name in NOT_RELEASED}
+    kept, identities = [], []
+    for name, path in sorted(files.items()):
+        wheel = name.endswith(".whl")
+        distribution = (parse_wheel_filename(name) if wheel else parse_sdist_filename(name))[0]
+        if hashlib.sha256(path.read_bytes()).hexdigest() != sums[name]:
+            raise RuntimeError(f"{name}: SHA-256 differs from SHA256SUMS")
+        if distribution in dropped:
+            path.unlink()
+            continue
+        kept.append(name)
+        identities.append((distribution, wheel))
+    released = {canonicalize_name(name) for name in PACKAGES} - dropped
+    if sorted(identities) != sorted((name, wheel) for name in released for wheel in (False, True)):
+        raise RuntimeError(f"expected one sdist and one wheel of each of {sorted(released)}, found {kept}")
+    (output / "SHA256SUMS").write_text("".join(f"{sums[name]}  {name}\n" for name in kept), encoding="utf-8")
+    print(f"Selected {len(kept)} release files of {len(released)} distributions "
+          f"(not released: {', '.join(NOT_RELEASED)}); artifacts: {output}")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", type=Path, default=ROOT / ".validation" / "dist")
@@ -353,8 +389,14 @@ def main():
     parser.add_argument("--assemble", type=Path, metavar="KERNELS",
                         help="after a --build-only run into --output: replace the compiled wheels by the "
                              "release platform wheels found under KERNELS and rewrite SHA256SUMS")
+    parser.add_argument("--select-release", action="store_true",
+                        help="after a --build-only run into --output: drop the distributions a release does "
+                             "not upload (NOT_RELEASED) and rewrite SHA256SUMS")
     args = parser.parse_args()
     output = args.output.resolve()
+    if args.select_release:
+        select_release(output)
+        return
     if args.assemble:
         assemble(output, args.assemble.resolve())
         return

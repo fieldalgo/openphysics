@@ -93,7 +93,7 @@ OpenPhysics는 개발 중인 프로젝트입니다. [패키지 개요](overview.
 
 ## 릴리스
 
-배포판 아홉 개는 버전 하나를 함께 씁니다. 버전 변경은 모든 패키지의 버전을 바꾸고, 패키지
+배포판 아홉 개는 버전 하나를 함께 쓰고, 릴리스는 `meshloom`을 뺀 나머지를 올립니다. 버전 변경은 모든 패키지의 버전을 바꾸고, 패키지
 사이의 의존성을 그 마이너 계열 안에 두고, 변경 기록 조각을 합치고(`python tools/changelog.py --assemble`),
 [변경 기록](changelog.md)의 `[Unreleased]` 절에 날짜를 붙입니다. `tools/check_release_version.py`가
 이를 확인하고, 조각이 남아 있으면 릴리스 태그를 거부합니다. 버전 변경을 같은 PR

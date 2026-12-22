@@ -276,7 +276,7 @@ and its message gives a range in the rounding below, from two thirds of the seco
 meshloom is no simcase dependency. Without it `build_mesh3d`, and the 3D kinds that mesh through it, refuse
 by name after their pre-mesh refusals (added 2026-12-07; before, a bare `ModuleNotFoundError`), in the
 display's form: `E-CONTRACT` at `geometry.components.<name>`, “component '<name>': meshing it needs
-meshloom, which is not installed (pip install meshloom)”. `estimate_mesh3d` refuses in the same words on
+meshloom, which is not installed (build it from source: packages/meshloom of github.com/fieldalgo/openphysics)”. `estimate_mesh3d` refuses in the same words on
 the builder route and for general cylinders and spheres, whose surfaces it samples with meshloom; for
 prisms it samples nothing and still gives the count.
 

@@ -875,7 +875,7 @@ def _general_shapes(comp) -> Display3D:
         import meshloom
     except ModuleNotFoundError:
         raise GeometryError(f"component {comp.name!r}: drawing its planar faces needs meshloom, which is not "
-                            "installed (pip install meshloom)", path=f"geometry.components.{comp.name}",
+                            "installed (build it from source: packages/meshloom of github.com/fieldalgo/openphysics)", path=f"geometry.components.{comp.name}",
                             code="E-CONTRACT") from None
     if not meshloom.kernel_available():                # planar faces need meshloom's facet triangulation
         raise GeometryError(f"component {comp.name!r}: drawing its planar faces needs meshloom's compiled kernel, "

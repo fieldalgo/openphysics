@@ -1043,7 +1043,7 @@ def test_7d_without_meshloom_the_general_display_is_refused_by_name(monkeypatch)
     e = err.value
     assert (e.code, e.path) == ("E-CONTRACT", "geometry.components.c")
     assert str(e) == ("component 'c': drawing its planar faces needs meshloom, which is not installed "
-                      "(pip install meshloom)")
+                      "(build it from source: packages/meshloom of github.com/fieldalgo/openphysics)")
 
 
 def test_7f_a_section_tangent_to_a_cylinder_gives_the_one_line_it_touches():

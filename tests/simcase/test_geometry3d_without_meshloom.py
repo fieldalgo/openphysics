@@ -25,7 +25,8 @@ from simcase import Document, DocumentError, run
 from simcase.geometry_document import GeometryError
 from simcase.geometry_engine3d import build_mesh3d
 
-WORDS = "component 'c': meshing it needs meshloom, which is not installed (pip install meshloom)"
+WORDS = ("component 'c': meshing it needs meshloom, which is not installed "
+         "(build it from source: packages/meshloom of github.com/fieldalgo/openphysics)")
 VIA = {"name": "f0", "type": "cylinder", "cx": 3, "cy": 3, "r": 0.5, "zmin": 0, "zmax": 5, "material": "cu"}
 SPHERE = {"name": "f0", "type": "sphere", "cx": 3, "cy": 3, "cz": 2, "r": 0.5, "material": None}
 BOX = {"name": "b", "type": "box", "xmin": 1, "xmax": 3, "ymin": 1, "ymax": 3, "zmin": 1, "zmax": 3, "material": "cu"}

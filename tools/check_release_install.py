@@ -9,17 +9,16 @@ against the pinned validation requirements without an index, third-party
 requirements are resolved from PyPI here, as ``pip install openphysics`` would.
 
 ``--wheels DIR`` installs our wheels in DIR (built by
-``check_distributions.py --build-only`` and, for meshloom's compiled kernel, one wheel
-per platform) by file URL, so pip can only take our packages from there; of several
-wheels of one distribution it takes the one this interpreter supports.
+``check_distributions.py --build-only`` and reduced to the released distributions by
+``--select-release``) by file URL, so pip can only take our packages from there.
 ``--from-pypi VERSION --sha256sums FILE`` first waits until
 PyPI serves every distribution at VERSION, requires PyPI's SHA-256 of every
 uploaded file to equal FILE, and then installs from PyPI without a cache.
 
-Either way it installs the complete product, ``openphysics``, and ``meshloom``, which
-the product does not include yet (``--wheels`` names all nine wheels by URL), into a
-fresh venv in a temporary directory outside the checkout, runs ``pip check``, requires
-every distribution at the release version, runs tools/wheel_consumers/wheel_smoke.py
+Either way it installs the complete product, ``openphysics`` (``--wheels`` names all
+eight wheels by URL), into a fresh venv in a temporary directory outside the checkout,
+runs ``pip check``, requires every distribution at the release version and no
+``meshloom``, which a release does not upload yet, runs tools/wheel_consumers/wheel_smoke.py
 from a copy, and writes a JSON report with the resolved environment.
 """
 
@@ -39,8 +38,8 @@ import urllib.request
 import venv
 
 ROOT = Path(__file__).resolve().parents[1]
-DISTRIBUTIONS = ("galerkin", "galerkin-refsol", "meshine", "meshloom", "gmshio", "physmat", "simcase", "sipi",
-                 "openphysics")
+# What a release uploads: check_distributions.PACKAGES without NOT_RELEASED (a test compares them).
+DISTRIBUTIONS = ("galerkin", "galerkin-refsol", "meshine", "gmshio", "physmat", "simcase", "sipi", "openphysics")
 # The complete product needs no extra since 2026-11-08 (Studio, export, rii and sipi are
 # base requirements of the meta distribution); install it as a user would.
 PYPI = "https://pypi.org/pypi"
@@ -65,7 +64,7 @@ def wheel_name(path):
     return name.replace("_", "-").lower(), version
 
 
-def local_requirements(directory, supported=None):
+def local_requirements(directory, supported=None, distributions=DISTRIBUTIONS):
     """One requirement per distribution: its wheel in directory that this interpreter supports.
 
     A pure distribution has exactly one (py3-none-any) wheel; a compiled one may have one
@@ -80,8 +79,8 @@ def local_requirements(directory, supported=None):
     by_name = {}
     for w in wheels:
         by_name.setdefault(wheel_name(w)[0], []).append(w)
-    if sorted(by_name) != sorted(DISTRIBUTIONS):
-        raise SystemExit(f"expected wheels for each of {DISTRIBUTIONS} in {directory}, found "
+    if sorted(by_name) != sorted(distributions):
+        raise SystemExit(f"expected wheels for each of {distributions} in {directory}, found "
                          f"{[w.name for w in wheels]}")
     found = {}
     for name, candidates in by_name.items():
@@ -99,8 +98,8 @@ def local_requirements(directory, supported=None):
 
 
 def pypi_requirements(version):
-    """What a user installs from PyPI: the product, plus meshloom, which it does not include yet."""
-    return [f"openphysics=={version}", f"meshloom=={version}"]
+    """What a user installs from PyPI: the product, whose requirements reach every released distribution."""
+    return [f"openphysics=={version}"]
 
 
 def pypi_files(name, version):
@@ -198,10 +197,12 @@ def main(argv=None):
         wrong = {name: installed.get(name) for name in DISTRIBUTIONS if installed.get(name) != version}
         if wrong:
             raise SystemExit(f"expected every distribution at {version}, got {wrong}")
+        if "meshloom" in installed:
+            raise SystemExit(f"meshloom {installed['meshloom']} was installed, but a release does not upload it")
         smoke = work / "wheel_smoke.py"
         shutil.copy2(ROOT / "tools" / "wheel_consumers" / "wheel_smoke.py", smoke)
         report["wheel_smoke_sha256"] = hashlib.sha256(smoke.read_bytes()).hexdigest()
-        run(python, "-I", smoke, cwd=work, env=env)
+        run(python, "-I", smoke, "--without-meshloom", cwd=work, env=env)
     report["passed"] = True
     args.report.parent.mkdir(parents=True, exist_ok=True)
     args.report.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
