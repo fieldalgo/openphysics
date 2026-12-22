@@ -10,6 +10,7 @@ import numpy as np
 import pytest
 
 import verification_fichera_cavity as fichera_cavity
+import verification_induction_motor as induction_motor
 import verification_l_cavity_maxwell as l_cavity_maxwell
 import verification_sphere_shell_eddy as sphere_shell_eddy
 
@@ -52,3 +53,12 @@ def test_sphere_shell_closed_form_limits():
     weak = sphere_shell_eddy.exact(wall=False, sigma=1e4)[0]
     undisturbed = 0.5*1e4*(sphere_shell_eddy.OMEGA/2)**2*8*np.pi/3*(0.055**5 - 0.050**5)/5
     assert np.isclose(weak, undisturbed, rtol=1e-6)
+
+
+def test_induction_motor_coarse():
+    """TEAM problem 30 at standstill on 96 circle nodes: the torque within 10 % of the published one, after start-up."""
+    values = induction_motor.solve(induction_motor.CI_LADDER[-1], speeds=(0,))
+    print("induction motor:", values)
+    torque = values["torque, 0 rad/s"]
+    assert abs(torque - 3.825857) <= 0.10*3.825857
+    assert abs(torque - values["torque, 0 rad/s, one period earlier"]) <= 0.002*torque
