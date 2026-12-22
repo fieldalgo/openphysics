@@ -1444,13 +1444,14 @@ The step summary shows the CPU, the memory and the pytest tally.
 The `CAD on macOS and Windows` workflow (`.github/workflows/cad-platforms.yml`)
 builds the optional Studio CAD worker with `tools/studio_cad/build.py` from the
 pinned SolidCraft commit on `macos-15` (arm64) and `windows-2022`, then runs
-thirty-seven CAD acceptance tests there: a steady heat run and a save and reopen
+forty-eight CAD tests there: a steady heat run and a save and reopen
 (stage 4, `H2`, `B4`), a steady Joule heat run (stage 6a, `EJ2`), an elastic and
 a thermoelastic run (stage 6b, `EL1`, `TE2`), a STEP round trip and a document
 save (stage 5a, `R2`, `V2`), an electric sweep and an MSH export (stage 6c,
 `SW8`, `EX1`), the replay-time cases `X3t` (NIST CTC-05 replayed for meshing at h 8 mm within an
 absolute 16.75 s, stage 7c) and `LM5` (the F = 400 model), the stage 7c contact cases of
-`test_cad_stage7c_contacts.py` (RC1 to RC13b, 21 tests), the stage 7d transfer cases `TR1`, `TR3a`, `TR6`,
+`test_cad_stage7c_contacts.py` (RC1 to RC13b, 21 tests), the removal of flat tetrahedra
+(`test_studio_cad_flat.py`, 11 tests, one of them to the last bit), the stage 7d transfer cases `TR1`, `TR3a`, `TR6`,
 `TR7` and `TR8` of `test_cad_transfer_runner.py` (an interpolation, a conservative projection, nodes outside the
 source mesh within the limit, the `CAD_TRANSFER` refusal, version 14 records to the bit), and
 `studio_cad_worker_v8.cjs`. A skipped or

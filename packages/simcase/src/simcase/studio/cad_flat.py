@@ -18,6 +18,7 @@ Decisions use Python floats in explicit formulas and a sorted order, not LAPACK,
 platform's libraries.
 """
 import itertools
+import math
 
 #: an edge with more tetrahedra round it than this is not removed (the count of triangulations grows fast)
 MAX_RING = 8
@@ -65,7 +66,7 @@ class _Mesh:
         """The signed volume over the cube of the longest edge."""
         p = [self.x[v] for v in cell]
         longest2 = max(_dot(d, d) for d in (_sub(a, b) for a, b in itertools.combinations(p, 2)))
-        return volume6(*p) / (6.0 * longest2 * longest2 ** 0.5)
+        return volume6(*p) / (6.0 * longest2 * math.sqrt(longest2))
 
     def ring(self, a, b):
         return sorted(self.at[a] & self.at[b])
