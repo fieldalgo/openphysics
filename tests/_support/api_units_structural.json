@@ -328,6 +328,7 @@
     {"name": "stations", "category": "index or count", "source": "3D frames (2026-12-22)", "scope": ["galerkin.frame3d"], "note": "number of points along each member where section forces are reported", "reviewer_note": "3D frames: a count; carries no physical units."},
     {"name": "line_force_axes", "category": "enum", "source": "3D frames (2026-12-22)", "scope": ["galerkin.frame3d"], "note": "'global' or 'local': the axes of the line_force_density values", "reviewer_note": "3D frames: a choice of axes; no units."},
     {"name": "prestress", "category": "object", "source": "3D frames (2026-12-22)", "scope": ["galerkin.frame3d"], "note": "the static FrameResult of the loads a buckling solve linearizes about", "reviewer_note": "3D frames: a result record; not a quantity."},
-    {"name": "section_points", "category": "positional data", "source": "3D frames (2026-12-22)", "scope": ["galerkin.frame3d"], "note": "(P, 2) points (y, z) of a cross-section in its local axes, m, where normal stress is reported", "reviewer_note": "3D frames: positions on the section, like points; not a quantity."}
+    {"name": "section_points", "category": "positional data", "source": "3D frames (2026-12-22)", "scope": ["galerkin.frame3d"], "note": "(P, 2) points (y, z) of a cross-section in its local axes, m, where normal stress is reported", "reviewer_note": "3D frames: positions on the section, like points; not a quantity."},
+    {"name": "torsional_buckling", "category": "flag", "source": "3D frames (2026-12-22)", "scope": ["galerkin.frame3d"], "note": "include the axial-force torsion term N (Ip/A) theta'^2 in the buckling geometric stiffness (default True)", "reviewer_note": "3D frames: a switch; carries no physical units."}
   ]
 }

@@ -49,6 +49,11 @@ r.reaction_force[0], r.reaction_moment[0]
   - The static solve of the given loads sets each member's axial force N(x).
   - The problem is (K + λ K_G) φ = 0, with K_G = ∫ N (v'ᵀv' + w'ᵀw') dx + ∫ N (Ip/A) θx'ᵀθx' dx. The second term
     gives pure torsional buckling of a doubly symmetric column, P = G J A/Ip.
+  - That torsional factor is **repeated**: under a uniform axial force every torsional shape of a member has the
+    same λ, one per free twist unknown. On a section whose torsional load is the lower one (thin-walled open
+    sections), the first modes can then all be torsional and hide the bending load. To get the bending load,
+    either ask for more modes than the members have free twist unknowns and read `torsion_energy_fraction`
+    (≈ 1 torsional, ≈ 0 bending), or pass `torsional_buckling=False`, which leaves the torsional term out.
   - **Left out:**
     - the geometric terms of bending moments, so there is no lateral–torsional buckling;
     - warping stiffness, so pure torsional buckling of open sections such as I-sections is underestimated, where
@@ -85,6 +90,7 @@ Not taken: sections whose axes are not principal (Iyz ≠ 0), and sections whose
 | `temperature_gradient` | {member: (∂T/∂y, ∂T/∂z)} K/m across the section, in local axes. The hotter side expands, so the member bends away from it: thermal curvatures κz = −α ∂T/∂y and κy = +α ∂T/∂z |
 | `stations` | points along each member where section forces are reported (default 11) |
 | `mode_count` | modes or buckling factors wanted |
+| `torsional_buckling` | buckling only: include the axial-force torsion term (default `True`); `False` gives bending factors only |
 
 **`FrameResult` holds:**
 - `displacement`, `rotation` (N, 3) and `frame` (M, 3, 3), the rows x̂, ŷ, ẑ of each member;
@@ -149,6 +155,7 @@ Python 3.12.3, one thread; the same results under OpenBLAS Haswell and SkylakeX.
 | B1 | Euler buckling, L/h = 5000, 64 elements, four end conditions | ≤ 2.7e-7 (gate 1e-6) |
 | B2 | Engesser buckling (refsol), L/h = 5, order and Richardson between 64 and 128 elements | order 2.000; Richardson ≤ 1.0e-8 (gate 1e-5) |
 | B3 | pure torsional buckling of a thin-flanged I column, P = G J A/Ip, 4 and 32 elements; a tube whose flexural mode comes first | ≤ 1e-10; torsion_energy_fraction ≥ 0.999 and ≤ 1e-3 |
+| B3, post hoc | that I column, 16 elements: the first 15 factors are the repeated torsional one; the lowest bending load is mode 16 with the term and mode 1 with `torsional_buckling=False` | equal to 1e-10; torsion_energy_fraction ≤ 1e-3; within 1.5e-3 of Engesser (strong axis) |
 | C1 | rectangle J against Timoshenko and Goodier's β (b/h = 1, 2, 4, 10); circle and tube | printed digits; ≤ 1e-14 |
 | X1 | slender cantilever (L/h = 20) against `galerkin.elasticity3d` P2 solids (40 × 2 × 2 and 80 × 4 × 4) | beam 0.40 % above the finer solid (gate 1 %); solid change 0.15 % |
 | T1 | the S5 frame without its truss bar and temperature, against stored PyNite 3.3.0 values (Euler–Bernoulli members; κ = 1e9 here) | displacements, rotations and member end forces ≤ 1e-8 |
