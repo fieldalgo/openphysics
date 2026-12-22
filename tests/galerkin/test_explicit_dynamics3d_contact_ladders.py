@@ -81,3 +81,36 @@ def test_friction_instability_growth_matches_the_linearised_mode():
     # of the central-difference map
     row = cases.measured_swing_growth(0.1, end=2.5, v0=3.0, swing_floor=0.01)
     assert abs(row["mode_rate"]/row["predicted"]["discrete"] - 1) <= 0.1, row
+
+
+@pytest.mark.slow
+def test_k7_growth_rate_at_1_01_on_the_bar():
+    # amendment 3 (post hoc): the top mode grows at the rate of the central-difference map while every contact
+    # node is closed; the cube's window is empty (registered, not met) and is not asserted
+    row = cases.contact_step_rate("bar")
+    assert row["decades"] >= 1.0 and abs(row["rate_rel"]) <= 0.1, row
+
+
+@pytest.mark.slow
+def test_friction_instability_confirmed_on_the_coarse_block_at_mu_0_3():
+    # amendment 3, case (B), post hoc: the mode amplitude less its forced part, over at least one decade with
+    # every bottom node closed and sliding
+    row = cases.mode_growth((4, 4, 2), 0.3, 0.45)
+    assert row["decades"] >= 1.0 and abs(row["rate_rel"]) <= 0.1, row
+
+
+@pytest.mark.slow
+def test_friction_law_while_every_node_slides():
+    # amendment 3, reported: the dissipation is the Coulomb work while every node slides, and the negative
+    # per-pair dissipation is a small fraction of it (diagnostic guards)
+    row = cases.mode_growth((4, 4, 2), 0.1, 0.3)["friction"]
+    assert row["window_t"][1] - row["window_t"][0] >= 0.2 and abs(row["rel"]) <= 1e-6, row
+    assert row["negative_over_d_f"] >= -1e-3 and abs(row["recomputed_against_engine"]) <= 1e-12, row
+
+
+@pytest.mark.slow
+def test_k13_rollback_cost_reported():
+    # amendment 3, reported: a rollback changes the final contact force and reaction little (diagnostic guard)
+    row = cases.rollback_cost()[0.5]
+    assert row["adaptive"]["rollbacks"] >= 1 and row["fixed"]["rollbacks"] == 0, row
+    assert abs(row["force_rel"]) <= 2e-2 and abs(row["reaction_rel"]) <= 2e-2, row

@@ -417,9 +417,10 @@ def corner_bound(coincident=False, kappa=1.0):
 
 # -- K13: rollback with a sticking contact --------------------------------------------------------------------------
 
-def rollback_stick(kappa=0.5, strain=0.3, speed=0.05):
+def rollback_stick(kappa=0.5, strain=0.3, speed=0.05, time_step=None):
     """K13: a cube sticking on a plane (tangential body force below the slip limit), compressed fast from above so
-    that the run returns to checked states; the energy balance must hold across the returns (amendment 2)."""
+    that the run returns to checked states; the energy balance must hold across the returns (amendment 2). With
+    time_step, the same run at that fixed step (amendment 3: the cost of a rollback)."""
     mesh = box_mesh(1.0, 1.0, 1.0, 3, 3, 3)
     mesh.nodes[:, 2] += LIFT
     E, nu, rho = 1e6, 0.3, 1000.0
@@ -433,11 +434,30 @@ def rollback_stick(kappa=0.5, strain=0.3, speed=0.05):
     r = ed.solve_explicit_dynamics_3d(mesh, youngs_modulus=E, poisson_ratio=nu, mass_density=rho,
                                       time=np.linspace(0.0, end, 11), prescribed_velocity=pv, contact={"z0": plane},
                                       body_force_density=(0.1*rho*G, 0.0, -rho*G), safety_factor=1.0,
-                                      contact_penalty_factor=kappa)
+                                      contact_penalty_factor=kappa, time_step=time_step)
     scale = np.max(np.abs(r.external_work)) + np.max(r.strain_energy)
     return dict(rollbacks=r.rollback_count, steps=r.step_count,
                 energy=float(np.max(np.abs(r.energy_balance_error))/scale),
-                friction=float(r.frictional_dissipated_energy[-1]), contact_energy=float(r.contact_energy[-1]))
+                friction=float(r.frictional_dissipated_energy[-1]), contact_energy=float(r.contact_energy[-1]),
+                smallest_step=float(np.min(r.time_step[1:])),
+                contact_force_z=float(r.contact_force[-1][:, 2].sum()),
+                reaction_z=float(r.reaction_force[-1][top, 2].sum()))
+
+
+def rollback_cost():
+    """Amendment 3, section 3 (reported): the final total contact force and reaction (z) of the K13 run, and of
+    the run at kappa = 0.1, against the same runs at a fixed step just below their smallest step (no rollback)."""
+    out = {}
+    for kappa in (0.5, 0.1):
+        adaptive = rollback_stick(kappa=kappa)
+        fixed = rollback_stick(kappa=kappa, time_step=0.999*adaptive["smallest_step"])
+        out[kappa] = dict(adaptive=adaptive, fixed=fixed,
+                          force_rel=adaptive["contact_force_z"]/fixed["contact_force_z"] - 1,
+                          reaction_rel=adaptive["reaction_z"]/fixed["reaction_z"] - 1)
+    out["kappa_0.5_against_0.1_fixed"] = dict(
+        force_rel=out[0.5]["adaptive"]["contact_force_z"]/out[0.1]["fixed"]["contact_force_z"] - 1,
+        reaction_rel=out[0.5]["adaptive"]["reaction_z"]/out[0.1]["fixed"]["reaction_z"] - 1)
+    return out
 
 
 def run_all(selected):
@@ -462,6 +482,9 @@ def run_all(selected):
         out["k12"] = moving_plane()
     if "k13" in selected:
         out["k13"] = rollback_stick()
+    if "a3" in selected:
+        out["a3"] = dict(k7=[contact_step_rate(name) for name in ("bar", "cube")], k13=rollback_cost(),
+                         modes=[mode_growth((8, 8, 4), 0.1, 1.3), mode_growth((4, 4, 2), 0.3, 0.45)])
     return out
 
 
@@ -582,3 +605,156 @@ def critical_friction(dt, cells=(4, 4, 2), low=1e-4, high=0.3, tol=1e-4, floor=1
         else:
             low = mid
     return dict(critical=0.5*(low + high), rates=ends)
+
+
+# -- amendment 3 (post hoc): the growth rate of K7-b, the modal confirmation and the friction law -----------------
+
+def contact_step_rate(name, kappa=1.0, ratio=1.01, steps=5000, ramp_steps=1500):
+    """K7-b at 1.01 dt_true as replaced by amendment 3: the K7 run started at rest; the projection of each step's
+    velocity on the top eigenvector of (K + C, M), fitted while every contact node is closed between 1e3 times its
+    first value and 1e-3 times its value at the first opening, against the factor of the central-difference map."""
+    from scipy.sparse.linalg import eigsh
+    import scipy.sparse as sp
+    mesh = base.bar_mesh(40) if name == "bar" else box_mesh(1.0, 1.0, 1.0, 4, 4, 4)
+    nu = 0.0 if name == "bar" else 0.3
+    E, rho = base.E_STEEL, base.RHO_STEEL
+    body = base.body_of(mesh, E, nu, rho)
+    omega0_sq = (2/body.stable_step(np.zeros((body.n, 3))))**2
+    x0 = np.flatnonzero(np.isclose(mesh.nodes[:, 0], 0.0))
+    xl = np.flatnonzero(np.isclose(mesh.nodes[:, 0], mesh.nodes[:, 0].max()))
+    held = np.array([3*k + c for k in xl for c in (1, 2)])
+    A, m, free, _ = _contact_pencil(body, mesh, held, x0, kappa, omega0_sq, component=0)
+    lam, vec = eigsh(A, k=1, M=sp.diags(m), which="LA", tol=1e-12,
+                     v0=np.random.default_rng(20261222).standard_normal(A.shape[0]))
+    lam, phi = float(lam[0]), vec[:, 0]
+    dt = ratio*2/np.sqrt(lam)
+    trace = 2 - dt*dt*lam
+    factor = float(abs((trace - np.sqrt(trace*trace - 4 + 0j))/2))
+    push = -1e-4*E/mesh.nodes[:, 0].max()
+    ramp = ramp_steps*dt
+    record = []
+
+    def hook(t, u, v):
+        gap = mesh.nodes[x0, 0] + u.reshape(-1, 3)[x0, 0]
+        record.append((abs(float(phi @ (m*v[free]))), bool(np.all(gap < 0))))
+
+    ed._solve(mesh, youngs_modulus=E, poisson_ratio=nu, mass_density=rho, time=np.arange(0, steps + 1, 50)*dt,
+              initial_velocity=np.zeros((body.n, 3)),
+              prescribed_displacement={(int(k), c): 0.0 for k in xl for c in (1, 2)},
+              body_force_density=lambda points, t: np.array([push*float(smoothstep(t/ramp)), 0.0, 0.0]),
+              contact={"x0": ed.RigidPlane3D([0.0, 0.0, 0.0], [1.0, 0.0, 0.0])}, contact_penalty_factor=kappa,
+              time_step=dt, check_step=False, _hook=hook)
+    a = np.array([r[0] for r in record])
+    closed = np.array([r[1] for r in record])
+    n = np.arange(len(a))
+    first_closed = int(np.flatnonzero(closed[1:])[0]) + 1
+    opened = np.flatnonzero(~closed[first_closed:])
+    first_open = first_closed + int(opened[0]) if opened.size else len(a)
+    a_open = a[min(first_open, len(a) - 1)]
+    window = (n >= first_closed) & (n < first_open) & (a >= 1e3*a[first_closed]) & (a <= 1e-3*a_open)
+    out = dict(name=name, predicted_factor=factor, closed_steps=first_open - first_closed,
+               window_steps=int(window.sum()),
+               decades=float(np.log10(a[window].max()/a[window].min())) if window.sum() > 1 else 0.0)
+    if window.sum() >= 4:
+        slope = float(np.polyfit(n[window], np.log(a[window]), 1)[0])
+        out.update(factor=float(np.exp(slope)), rate_rel=slope/np.log(factor) - 1)
+    # reported: the second half of the closed phase
+    half = np.arange((first_closed + first_open)//2, first_open)
+    slope = float(np.polyfit(half, np.log(a[half]), 1)[0])
+    out["second_half"] = dict(factor=float(np.exp(slope)), rate_rel=slope/np.log(factor) - 1,
+                              decades=float(np.log10(a[half].max()/a[half].min())))
+    return out
+
+
+def mode_growth(cells=(4, 4, 2), mu=0.3, end=0.45):
+    """The fastest mode of linearised steady sliding in the explicit run of the sliding block (amendment 3, post
+    hoc): the projection of the state on its left eigenvector less the exact particular solution of the projected
+    equation p' = lambda p + beta(t) for the cubic gravity ramp, fitted over the first run of at least 0.01 s with
+    every bottom node closed and sliding, from 10 times its median over the run's first 100 steps. Also the
+    friction law: D_f against sum mu |f_N| |du_t| from the end of the ramp to the first opening, and the negative
+    per-pair dissipation over the run."""
+    import scipy.linalg as la
+    mesh = box_mesh(0.1, 0.1, 0.05, *cells)
+    mesh.nodes[:, 2] += LIFT
+    body = base.body_of(mesh, E_BLOCK, NU_BLOCK, RHO_BLOCK)
+    bottom = np.flatnonzero(np.isclose(mesh.nodes[:, 2], LIFT))
+    k_bottom = body.mass[bottom]*(2/body.stable_step(np.zeros((body.n, 3))))**2
+    _, _, B, _, _, _ = _sliding_pencil(cells, mu)
+    nd = B.shape[0]
+    values, left = la.eig(np.block([[np.zeros((nd, nd)), np.eye(nd)], [-B, np.zeros((nd, nd))]]),
+                          left=True, right=False)
+    top = int(np.argmax(values.real))
+    wl, lam = left[:, top].conj(), values[top]
+    # the constant part b of z' = F z + b: gravity on every node (times the ramp), the lift terms on the bottom
+    gravity = np.zeros(2*nd)
+    gravity[nd + 2::3] = -G
+    lift = np.zeros(2*nd)
+    lift[nd + 3*bottom + 2] = -k_bottom*LIFT/body.mass[bottom]
+    lift[nd + 3*bottom] = mu*k_bottom*LIFT/body.mass[bottom]
+    wg, wlift = wl @ gravity, wl @ lift
+    steps, times, amplitude, previous = [], [], [], {}
+    original = ed._Contact.step
+
+    def step(self, u0, u1, shift0, shift1, stick):
+        result = original(self, u0, u1, shift0, shift1, stick)
+        gap, normal = self.geometry(u1, shift1)
+        active = gap < 0
+        fn = np.where(active, -self.k*gap, 0.0)
+        slide = (u1 - u0)[self.node] - (shift1 - shift0)
+        tangential = slide - normal*np.einsum("pi,pi->p", slide, normal)[:, None]
+        trial = stick - normal*np.einsum("pi,pi->p", stick, normal)[:, None] - self.k[:, None]*tangential
+        slipping = np.sqrt(np.einsum("pi,pi->p", trial, trial)) > self.mu*fn
+        new_stick = result[1]
+        d = (-0.5*np.einsum("pi,pi->p", stick + new_stick, slide)
+             - (np.einsum("pi,pi->p", new_stick, new_stick) - np.einsum("pi,pi->p", stick, stick))/(2*self.k))
+        coulomb = self.mu*0.5*(previous.get("fn", np.zeros_like(fn)) + fn)*np.linalg.norm(tangential, axis=1)
+        previous["fn"] = fn
+        steps.append((bool(active.all()), bool(np.all(slipping[active])), float(d.sum()), float(d.min()),
+                      float(d[d < 0].sum()), float(coulomb.sum())))
+        return result
+
+    def hook(t, u, v):
+        times.append(t)
+        x, T = t/RAMP, RAMP
+        ramp = float(smoothstep(x))
+        derivatives = [6*x*(1 - x)/T, 6*(1 - 2*x)/T**2, -12/T**3] if 0.0 < x < 1.0 else [0.0, 0.0, 0.0]
+        particular = -((ramp*wg + wlift)/lam + sum(d*wg/lam**(i + 2) for i, d in enumerate(derivatives)))
+        amplitude.append(abs(wl @ np.concatenate([u, v]) - particular))
+
+    vel = np.zeros((mesh.num_nodes, 3))
+    vel[:, 0] = 1.0
+    ed._Contact.step = step
+    try:
+        r = ed._solve(mesh, youngs_modulus=E_BLOCK, poisson_ratio=NU_BLOCK, mass_density=RHO_BLOCK,
+                      time=np.arange(0.0, end + 5e-4, 1e-3), initial_velocity=vel,
+                      contact={"z0": ed.RigidPlane3D([0.0, 0.0, 0.0], [0.0, 0.0, 1.0], friction_coefficient=mu)},
+                      body_force_density=lambda points, t: _gravity(t), _hook=hook)
+    finally:
+        ed._Contact.step = original
+    t, a = np.array(times), np.array(amplitude)
+    closed = np.array([s[0] for s in steps])
+    good = closed & np.array([s[1] for s in steps])
+    dt = float(np.median(np.diff(t)))
+    out = dict(cells=cells, mu=mu, dt=dt, predicted=sliding_growth(mu, dt, cells), linear_top=float(lam.real))
+    # the first run of at least 0.01 s with every bottom node closed and sliding
+    edges = np.flatnonzero(np.diff(np.concatenate([[0], good.astype(int), [0]])))
+    runs = [(i, j) for i, j in zip(edges[::2], edges[1::2]) if t[j - 1] - t[i] >= 0.01]
+    if runs:
+        i, j = runs[0]
+        use = np.zeros(len(t), bool)
+        use[i:j] = True
+        use &= a > 10*np.median(a[i:i + 100])
+        rate = float(np.polyfit(t[use], np.log(a[use]), 1)[0]) if use.sum() > 50 else float("nan")
+        out.update(rate=rate, rate_rel=rate/out["predicted"]["discrete"] - 1, fit_t=[float(t[use].min()),
+                   float(t[use].max())], decades=float(np.log10(a[use].max()/a[use].min())))
+    # the friction law, from the end of the ramp to the first opening
+    start = int(np.flatnonzero(t >= RAMP)[0])
+    opens = np.flatnonzero((t >= RAMP) & ~closed)
+    stop = int(opens[0]) if opens.size else len(t)
+    d_f, coulomb = sum(s[2] for s in steps[start:stop]), sum(s[5] for s in steps[start:stop])
+    total = float(r.frictional_dissipated_energy[-1])
+    out["friction"] = dict(window_t=[float(t[start]), float(t[stop - 1])], d_f=d_f, coulomb=coulomb,
+                           rel=d_f/coulomb - 1 if coulomb else float("nan"),
+                           smallest=min(s[3] for s in steps), negative_over_d_f=sum(s[4] for s in steps)/total,
+                           recomputed_against_engine=sum(s[2] for s in steps) - total)
+    return out
