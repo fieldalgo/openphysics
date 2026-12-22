@@ -1623,6 +1623,11 @@ export function cadRefusal({code, params = {}, path = null} = {}, doc = null, {k
       // version 16 section 15.6: an order 2 solve above the direct solver's bound whose iteration was not accepted
       if (p.reason === 'unsolved') {
         const n = x => Number(x).toLocaleString('en-US'), nk = x => Number(x).toLocaleString('ko-KR');
+        // track C's fallback rule: the iteration was not accepted and the factorization would pass the memory
+        // limit ({unknowns, factor_mb, limit_mb, element_order}); the earlier params named the direct bound instead
+        if (Number.isFinite(p.factor_mb) && Number.isFinite(p.limit_mb))
+          return pair(`The second-order structural solve did not converge${Number.isFinite(p.unknowns) ? ` on its ${n(p.unknowns)} unknowns` : ''}: its iteration was not accepted, and factoring it would need about ${n(Math.round(p.factor_mb))} MB, over the ${n(Math.round(p.limit_mb))} MB limit. Use a larger mesh size or element order 1.`,
+            `2차 구조 해석이 ${Number.isFinite(p.unknowns) ? `미지수 ${nk(p.unknowns)}개에서 ` : ''}수렴하지 않았습니다. 반복 풀이는 받아들여지지 않았고, 직접 풀려면 메모리가 약 ${nk(Math.round(p.factor_mb))} MB 들어 한도 ${nk(Math.round(p.limit_mb))} MB를 넘습니다. 메시 크기를 키우거나 요소 차수를 1로 하세요.`, false);
         const has = Number.isFinite(p.unknowns) && Number.isFinite(p.factored_limit);
         return pair(`The second-order structural solve did not converge${has ? `: its ${n(p.unknowns)} unknowns are more than the ${n(p.factored_limit)} solved directly, and the iterative solve was not accepted` : ''}. Use a larger mesh size or element order 1.`,
           `2차 구조 해석이 수렴하지 않았습니다${has ? `. 미지수 ${nk(p.unknowns)}개가 직접 푸는 한도 ${nk(p.factored_limit)}개를 넘고, 반복 풀이는 받아들여지지 않았습니다` : ''}. 메시 크기를 키우거나 요소 차수를 1로 하세요.`, false);
