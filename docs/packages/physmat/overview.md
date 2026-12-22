@@ -344,7 +344,10 @@ temperature and polymer properties across the glass transition are not in this r
 
 A steady heat document names a table as `"physmat:copper_vs_temperature"`; simcase hands its
 points to the solver as the same [temperature table](../simcase/thermal_conductivity_table.md)
-a local record gives.
+a local record gives. In any heat document, steady or transient, a local record can also take
+one property from a table, `"thermal_conductivity": "physmat:aluminum_vs_temperature"`, and give its
+other properties itself ([one property from physmat](../simcase/thermal_conductivity_table.md#one-property-from-physmat)).
+Only printed-point tables are read this way.
 
 ### Structural alloys
 
@@ -389,7 +392,8 @@ that aged material conducts about 2 % more. The k spread of 9.12 % is close to t
 record covers 300–500 K: galerkin's transient heat solve takes k(T) as a `ThermalConductivityModel`
 over that range and refuses an initial or prescribed temperature outside it; it takes the volumetric
 heat capacity as a constant, so ρ c_p enters at one chosen temperature (the density is the 293 K
-constant). simcase's transient heat kinds read no library material.
+constant). simcase's transient heat kinds read no whole library material. A local record's property
+reference to this record is refused by name, since its k is an equation and is not sampled into a table.
 
 **Registered, not entered.** Each item keeps its numbers under `not_entered` in the data file:
 

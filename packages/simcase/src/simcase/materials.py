@@ -126,9 +126,13 @@ def resolve_reference(ref, local: dict, path: str, policy: str, keys=None) -> tu
             msg += f" Temperature tables: {' '.join(physmat.temperature_table_names())}."
             return None, [Diagnostic("E-LIBRARY-UNKNOWN", path, msg, suggestions=_ref_suggestions(hints))]
         if policy == "none":
+            hint = ""
+            if is_temperature_table(name):
+                hint = (f'; a local record may name its table for one property it reads as a table, such as '
+                        f'"thermal_conductivity": "{ref}", and give its other properties itself')
             return None, [Diagnostic("E-CONTRACT", path,
                                      f'{path}: "{ref}": library properties for this physics are not supported in '
-                                     "this release; write a local record in materials")]
+                                     f"this release; write a local record in materials{hint}")]
         if policy == "vacuum" and name != "vacuum":
             return None, [Diagnostic("E-CONTRACT", path, f'{path}: "{ref}": this physics takes constant '
                                                          'relative_permittivity only; of the library it reads '
@@ -208,6 +212,50 @@ def library_property_note(name: str, key: str) -> str:
     others = "".join(f'; "{LIBRARY_PREFIX}{n}" gives it as a constant' for n in _same_material(name, (key,))[:1])
     return (f'"{LIBRARY_PREFIX}{name}" gives {key} as a temperature model ({type(prop.value).__name__}), which '
             f"this physics does not read{others}")
+
+
+#: the properties a local record may give as a ``physmat:`` reference to a temperature table (rule of
+#: ``property_reference``), with the physics types that read each table
+PROPERTY_REFERENCE_KEYS = ("thermal_conductivity",)
+
+
+def _table_records(key: str) -> list[str]:
+    """The temperature-table records that give ``key`` as a table a property reference can name."""
+    return [n for n in physmat.temperature_table_names() if library_table(n, key) is not None]
+
+
+def property_reference(ref: str, key: str, path: str) -> tuple[dict | None, list[Diagnostic]]:
+    """A local record's property ``key`` written as ``"physmat:<record>"``: the record's own table as the
+    ``temperature_table`` a local record would give (SI points; linear between them, nothing extrapolated),
+    with ``record`` naming the physmat record; or None and the refusal, by name and with the reason. Only a
+    printed-point table is taken: a record that gives ``key`` as one constant, as an equation, or not at all is
+    refused, and an equation is never sampled into a table."""
+    name = ref[len(LIBRARY_PREFIX):]
+    if name not in library_names():
+        _target, found = resolve_reference(ref, {}, path, "any")
+        return None, found
+    tables = ", ".join(f'"{LIBRARY_PREFIX}{n}"' for n in _table_records(key))
+    table = library_table(name, key)
+    if table is not None:
+        table["record"] = f"{LIBRARY_PREFIX}{name}"
+        return table, []
+    prop = physmat.material(name).properties.get(_LIBRARY_PROPERTY[key][0])
+    if prop is None:
+        why = f"gives no {key}"
+    elif not is_temperature_table(name):
+        at = getattr(prop, "reference_temperature", None)
+        why = (f"gives {key} as one constant ({prop.value:g} {prop.unit}"
+               + (f" at {at:g} K" if isinstance(at, (int, float)) else "") + "), not a temperature table")
+    elif getattr(prop.value, "interpolation", None) is None and hasattr(prop.value, "range_k"):
+        low, high = prop.value.range_k
+        why = (f"gives {key} as its source's printed equation ({low:g} to {high:g} K), not as printed points; "
+               "an equation is not sampled into a table here")
+    else:
+        why = f"gives {key} in a form this reference does not read ({type(prop.value).__name__})"
+    return None, [Diagnostic("E-CONTRACT", path,
+                             f'{path}: "{ref}" {why}. A property written as "{LIBRARY_PREFIX}<record>" names a '
+                             f"temperature table of printed points ({tables}); otherwise write the value, with "
+                             "its source")]
 
 
 def datum_diagnostic(name: str, path: str) -> Diagnostic | None:

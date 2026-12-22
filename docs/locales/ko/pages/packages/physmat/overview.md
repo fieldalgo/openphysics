@@ -264,7 +264,10 @@ k.source, k.cross_check, k.relative_uncertainty
 폴리머 물성은 이번 판에 없습니다.
 
 정상 열 문서는 표를 `"physmat:copper_vs_temperature"`로 부릅니다. simcase는 그 점을 로컬 기록과 같은
-[온도 표](../simcase/thermal_conductivity_table.md)로 풀이기에 넘깁니다.
+[온도 표](../simcase/thermal_conductivity_table.md)로 풀이기에 넘깁니다. 정상이든 과도든 어떤 열 문서에서도 로컬 기록이
+물성 하나를 표에서 받고(`"thermal_conductivity": "physmat:aluminum_vs_temperature"`) 나머지 물성은 직접 줄 수
+있습니다([물성 하나를 physmat에서](../simcase/thermal_conductivity_table.md#물성-하나를-physmat에서)).
+이렇게 읽는 것은 인쇄 점 표뿐입니다.
 
 ### 구조용 합금
 
@@ -300,7 +303,8 @@ Inconel 718의 c_p와 k 식은 298–800 K로 밝혀져 있지만 두 번째 출
 전도한다고 적습니다. k 차이 9.12 %는 등급 허용 오차(10 %)에 가깝고, 세 온도 모두에서 두 번째 출처가 더 높습니다.
 이 레코드로 하는 과도 열 해석은 300–500 K를 다룹니다. galerkin의 과도 열 풀이는 k(T)를 그 범위의
 `ThermalConductivityModel`로 받고, 범위 밖의 초기 온도나 고정 온도는 거부합니다. 부피 열용량은 상수로 받으므로
-ρ c_p는 고른 한 온도의 값으로 들어갑니다(밀도는 293 K 상수). simcase의 과도 열 종류는 라이브러리 재료를 읽지 않습니다.
+ρ c_p는 고른 한 온도의 값으로 들어갑니다(밀도는 293 K 상수). simcase의 과도 열 종류는 라이브러리 재료 전체를 읽지 않습니다. 로컬 기록이 물성 하나로 이 기록을 부르면
+이름으로 거부합니다. k가 식이라 표로 샘플링하지 않기 때문입니다.
 
 **등록했으나 넣지 않음.** 각 항목의 수치는 데이터 파일의 `not_entered`에 남깁니다.
 
