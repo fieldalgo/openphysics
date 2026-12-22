@@ -30,6 +30,7 @@ python examples/galerkin/verification_radiating_bar.py
 | 구조 | [구리 막을 입힌 실리콘 띠의 측정 휨](public_benchmarks.md) | — |
 | 열 | [NAFEMS T2: 끝에서 복사하는 막대](#nafems-t2-끝에서-복사하는-막대) (이 쪽) | [`verification_radiating_bar.py`](../../../../../../examples/galerkin/verification_radiating_bar.py) |
 | 열 | [NAFEMS T3: 끝 온도가 진동하는 막대](#nafems-t3-끝-온도가-진동하는-막대) (이 쪽) | [`verification_transient_bar.py`](../../../../../../examples/galerkin/verification_transient_bar.py) |
+| 열 | [NAFEMS 축대칭 과도: 표면을 가열한 원통](#nafems-축대칭-과도-표면을-가열한-원통) (이 쪽) | [`verification_cylinder_heating.py`](../../../../../../examples/galerkin/verification_cylinder_heating.py) |
 | 열 | [NAFEMS T4: 대류가 있는 전도](public_benchmarks.md) | — |
 | 유동 | [Schäfer–Turek 2D-1, 3D-1Z: 원기둥을 지나는 유동](public_benchmarks.md) | — |
 | 유동 | [Re = 1000 덮개 구동 공동](public_benchmarks.md) | — |
@@ -83,3 +84,23 @@ python examples/galerkin/verification_radiating_bar.py
 
 기준에는 차수를 재는 방법이 적혀 있지 않았습니다. 급수해와 비교하면 1.62, 1.89입니다. 정확한 답 없이 세 값만으로 재면 1.50이라
 범위를 벗어납니다. 첫 단계가 그 추정을 하기에는 아직 성깁니다. 시험은 전체를 돌리고 두 기준을 모두 확인합니다.
+
+### NAFEMS 축대칭 과도: 표면을 가열한 원통
+
+반지름 0.3 m, 높이 0.4 m인 강철 원통(k = 52, ρ = 7850, c = 460)이 0 °C에서 시작하고 표면이 갑자기 1000 °C가 됩니다.
+**COMSOL 6.4 모델 문서 "Axisymmetric Transient Heat Transfer"가 인용한 NAFEMS 목표값, 190초 뒤 r = 0.1 m, z = 0.3 m의
+186.5 °C와 비교합니다.**
+
+| 요소 크기 | 시간 간격 | 온도 | 차이 |
+|---|---|---|---|
+| 20 mm | 4 s | 189.311 °C | +2.81 K |
+| 10 mm | 1 s | 187.139 °C | +0.64 K |
+| 5 mm | 0.25 s | 186.643 °C | +0.14 K |
+
+| 실행 전에 정한 기준 | 측정 | 판정 |
+|---|---|---|
+| T3-a: 1.0 K 이내 | 0.14 K | 충족 |
+| T3-b: 차수 1.5 이상 | 2.13, 외삽값 186.50 °C | 충족 |
+
+`solve_transient_heat`는 시작할 때 절점마다 온도 하나를 요구하므로 표면 절점은 1000 °C에서 시작합니다. 시험은 앞의 두 크기를 돌리고
+4 K까지 허용합니다. 가장 고운 크기는 약 40초 걸립니다. 일부러 같은 사각형을 평면 단면으로 풀면 182.9 °C가 나옵니다.
