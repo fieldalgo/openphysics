@@ -103,7 +103,8 @@ def _check_rotor_steps(shifts, pitch):
                 f"rotor_angle stands still in steps {first + 2} to {second} and turns on in the same direction: the "
                 "whole change of flux falls into the steps that turn, and currents and voltages are wrong by multiples "
                 f"of their size. The finest step of this mesh is one pitch ({pitch:.6g} rad) in every step; use more "
-                "nodes on the sliding circle for a finer one, or split a run in which the rotor really stops")
+                "nodes on the sliding circle for a finer one. A slow start from rest is refused for the same reason. A "
+                "run cannot be continued in a second one: every run starts with all winding currents 0")
     change = int(np.max(np.abs(np.diff(turned[moving[0]:moving[-1] + 1])))) if moving[-1] > moving[0] else 0
     if change:
         warnings.warn(f"the rotor turns by a number of pitches per step that changes by up to {change}: the speed is "
@@ -272,10 +273,12 @@ def solve_circuit_rotating_machine(rotor_mesh, stator_mesh, *, time, rotor_angle
     electrical_conductivity: {region: S/m}, each conducting region one solid conductor. A region named by a FieldBranch
         belongs to the circuit; EVERY OTHER ONE IS SHORTED (longitudinal field 0).
     time: (S+1,) s, uniform; Switch instants lie on it.
+        Compare the period 2 pi sqrt(L C) of a capacitor and the windings with the step before trusting a ripple.
     rotor_angle: (S+1,) rad or a callback t -> rad, whole pitches 2 pi / N. A rotor held between steps that
-        turn the same way is refused: the step cannot be finer than one pitch.
+        turn the same way is refused, a slow start from rest included: the step cannot be finer than one pitch.
     initial_state: "rest" (A = 0; with magnets their field then rises in the first step) or "magnetostatic" (the field
         of the magnets and walls at time[0] with every winding current 0: a machine at open terminals until then).
+        No run takes over the currents of another.
     time_integration: "bdf2" (one backward-Euler step, then BDF2; the default) or "backward_euler".
     """
     _machine._check_text(time=time, relative_permeability=relative_permeability, length=length,
