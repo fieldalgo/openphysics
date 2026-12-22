@@ -76,7 +76,10 @@ from galerkin.porous_flow import solve_darcy, solve_transient_darcy
 **double-double 정밀화.** 각 단계의 잔차를 double 두 개의 쌍(오차 없는 합과 곱, 약 106비트)으로 계산합니다.
 그래서 모든 플랫폼에서 비트까지 같습니다. 이전에는 `np.longdouble`을 썼는데, 이 형은 Windows와 ARM의 macOS에서
 그냥 double입니다. 거기서 다공 탄성의 비배수 관문 B3(dt = 1e-10)의 유체 수지는 한계 1e-10에 대해 5.6e-9(ARM의
-macOS)였습니다. 지금은 long double을 double로 바꾸어도 2.9e-11입니다. 한계는 바꾸지 않았습니다.
+macOS)였습니다. 오른쪽 항에 있는 지난 단계의 저장량도 쌍으로 계산합니다. double로 계산하면 그 반올림이 작은 `dt`로
+나뉘어 수지에 들어갑니다. 대칭 메시에서는 일부 컴퓨터에서만 상쇄됩니다(ARM의 macOS는 여전히 3.6e-9였고, 리눅스에서도
+B3의 번호를 무작위로 바꾸면 2.0e-9였습니다). 지금 B3은 리눅스에서 2.4e-14, 번호를 바꾸면 최대 3.8e-14입니다. 한계는
+바꾸지 않았습니다.
 
 ## 검증
 

@@ -78,8 +78,10 @@ absolute pressure level (for example 1e5 Pa) does not enter the flow rates throu
 **Double-double refinement.** The residual of each step is computed with pairs of doubles (error-free sums and
 products, about 106 bits), so it has the same bits on every platform. An earlier version used `np.longdouble`, which
 is plain double on Windows and on macOS on ARM. There the fluid balance of poroelasticity's undrained gate B3
-(dt = 1e-10) read 5.6e-9 (macOS on ARM) for its bound of 1e-10. It now reads 2.9e-11, also with long double replaced
-by double. No bound was changed.
+(dt = 1e-10) read 5.6e-9 (macOS on ARM) for its bound of 1e-10. The storage of the last step, on the right-hand side,
+is a pair too: in doubles its rounding, divided by a small `dt`, enters the balance. It cancels on a symmetric mesh on
+some machines only (macOS on ARM still read 3.6e-9; on Linux B3 renumbered at random read 2.0e-9). B3 now reads
+2.4e-14 on Linux, and at most 3.8e-14 renumbered. No bound was changed.
 
 ## Validation
 

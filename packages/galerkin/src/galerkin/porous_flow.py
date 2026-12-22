@@ -11,6 +11,7 @@ coefficient S (1/Pa; ``solve_transient_darcy`` only), the fluid source density Q
 pressures and inward volumetric fluxes are given per tag of ``mesh.boundary_edges``; untagged exterior edges are
 impermeable. NumPy only. See docs/packages/galerkin/porous_flow.md.
 """
+import math
 from collections.abc import Mapping
 from dataclasses import dataclass
 from types import MappingProxyType
@@ -319,7 +320,9 @@ def solve_transient_darcy(mesh, *, permeability, dynamic_viscosity, storage_coef
         A = (a0 / dt) * Ms + H
         src, source_rate = source_load(scalar, src_fn, times[step])
         flux, given = data.flux_load(times[step])
-        rhs = src + flux + gravity_rhs - Ms @ (a1 * previous + a2 * older) / dt
+        # The last steps' storage as a pair: at a small dt its rounding in doubles, over dt, exceeds the flow rates.
+        star = a1 * previous + a2 * older
+        rhs = dd.add(dd.scale(storage_product((star, np.zeros_like(star))), -1.0 / dt), (src + flux + gravity_rhs, 0.0))
         p, residual = pc.constrained_solve(A, rhs, data.rows.values(times[step]), cache, pc.step_key(dt, a0),
                                            "solve_transient_darcy",
                                            apply=lambda v, c=a0 / dt: dd.add(dd.scale(storage_product(v), c),
@@ -331,7 +334,8 @@ def solve_transient_darcy(mesh, *, permeability, dynamic_viscosity, storage_coef
         volume = float(np.sum(Ms @ p))
         volumes.append(volume)
         sources.append(source_rate)
-        storage = float(np.sum(Ms @ (a0 * p + a1 * previous + a2 * older))) / dt     # differenced before summing
+        combo = a0 * p + star                                                        # differenced before summing
+        storage = math.fsum(np.concatenate(storage_product((combo, np.zeros_like(combo))))) / dt
         terms = [storage, *step_flows.values(), -source_rate]
         balances.append((float(sum(terms)), sum(abs(v) for v in terms)))
     largest = max((scale for _, scale in balances[1:]), default=0.0)

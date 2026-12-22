@@ -13,6 +13,7 @@ as S -> 0). Backward Euler, or BDF2 after one backward-Euler step (the default).
 indefinite system (the flow equation multiplied by -dt). Axisymmetric and plane-stress forms are not offered.
 NumPy only. See docs/packages/galerkin/poroelasticity.md.
 """
+import math
 from collections.abc import Mapping
 from dataclasses import dataclass
 from types import MappingProxyType
@@ -202,6 +203,12 @@ def _apply(blocks, H, x, offset, a0, dt):
     return dd.concatenate([top, dd.add(storage, dd.scale(pc.level_free_product(H, p), -dt))])
 
 
+def _storage(blocks, x, offset):
+    """C^T u + Ms p of the doubles x = (u, p), as a double-double pair."""
+    _, _, CT, Ms = blocks
+    return dd.add(CT((x[:offset], np.zeros(offset))), Ms((x[offset:], np.zeros(len(x) - offset))))
+
+
 def _normalized(pairs):
     """Per-step sums over the largest sum of absolute values of the run; the initial state reads 0."""
     largest = max((scale for _, scale in pairs[1:]), default=0.0)
@@ -321,8 +328,9 @@ def solve_poroelasticity(mesh, *, youngs_modulus, poisson_ratio, biot_coefficien
         mech_load, step_applied, body = mech.loads(times[step], nu_dof)
         src, source_rate = source_load(pressure, src_fn, times[step])
         flux, given = flow.flux_load(times[step])
-        rhs = np.concatenate([mech_load, C.T @ star[:nu_dof] + Ms @ star[nu_dof:]
-                              - dt * (src + flux + gravity_rhs)])
+        # The last steps' storage as a pair: at a small dt its rounding in doubles, over dt, exceeds the flow rates.
+        stored = _storage(products, star, nu_dof)
+        rhs = dd.concatenate([(mech_load, np.zeros(nu_dof)), dd.add(stored, (-dt * (src + flux + gravity_rhs), 0.0))])
         fixed = dict(mech.rows.values(times[step]))
         fixed.update({offset + row: value for row, value in flow.rows.values(times[step]).items()})
         x, residual = pc.constrained_solve(A, rhs, fixed, cache, pc.step_key(dt, a0), "solve_poroelasticity",
@@ -346,7 +354,7 @@ def solve_poroelasticity(mesh, *, youngs_modulus, poisson_ratio, biot_coefficien
         u, p = x[:nu_dof], x[nu_dof:]
         volumes.append(float(np.sum(C.T @ u + Ms @ p)))
         combo = a0 * x + star
-        storage = float(np.sum(C.T @ combo[:nu_dof] + Ms @ combo[nu_dof:])) / dt
+        storage = math.fsum(np.concatenate(_storage(products, combo, nu_dof))) / dt
         terms = [storage, *step_flows.values(), -source_rate]
         fluid_bal.append((float(sum(terms)), sum(abs(v) for v in terms)))
         forces = [*per_tag.values(), *(np.asarray(v, float) for v in step_applied.values()), np.asarray(body, float)]
