@@ -119,14 +119,14 @@ Q6). 새 파일이 더하는 인스턴스는 `replaceCadFile`이 만들지 않�
 ### 4.4 열린 셸과 면 집합
 
 파일 목록(`--step-list`, 버전 7 10절)은 닫히지 않은 솔리드마다 그것이 무엇이고 무엇이 빠졌는지 알려, 사용자가
-고르기 전에 Studio가 까닭을 말할 수 있게 합니다.
+고르기 전에 Studio가 까닭을 말할 수 있게 합니다. 닫힌 솔리드도 같은 다섯 키를 가지며 모두 `null`입니다.
 
 | 키 | 뜻 |
 |---|---|
-| `open_kind` | 파일이 면들을 표면 모델로 밝히면(`SHELL_BASED_SURFACE_MODEL`이나 솔리드 없이 주는 다른 면 집합) `"surface_model"`, 파일이 준 솔리드의 셸이 닫히지 않으면 `"open_solid"` |
+| `open_kind` | 파일이 준 솔리드(`MANIFOLD_SOLID_BREP`, `BREP_WITH_VOIDS`, `FACETED_BREP`이나 다른 `SOLID_MODEL`)의 셸이 닫히지 않으면 `"open_solid"`, 파일이 솔리드 없이 밝힌 그 밖의 면 집합(`SHELL_BASED_SURFACE_MODEL` 같은 것)이면 `"surface_model"` |
 | `free_edges` | `open_solid`에서 한 면만 쓰는 모서리의 수. 표면 모델은 `null` |
 | `largest_gap_mm` | `open_solid`에서 자유 모서리와 그에 가장 가까운 자유 모서리 사이의, 길이를 따라 잰 가장 큰 거리. 표면 모델은 `null` |
-| `loops` | `open_solid`에서 닫힌 고리로 이은 자유 모서리. 각각 `{"edges", "length_mm", "planar"}`. 표면 모델은 `null` |
+| `loops` | `open_solid`에서 함께 쓰는 꼭짓점으로 이은 자유 모서리, 이어진 묶음마다 항목 하나. 각각 `{"edges", "length_mm", "planar"}`이며, `planar`는 묶음이 가장 맞는(Newell) 평면에서 그 크기의 1e-6 안에 있을 때 참. 표면 모델은 `null` |
 | `repairable_at_mm` | `open_solid`에서 꿰매기만으로 셸이 닫히는 5.1절의 가장 작은 `gap_mm`. 어떤 모서리 쌍으로도 설명되지 않는 고리(빠진 면)가 남으면 `null`. 표면 모델은 `null` |
 
 측정은 작업기가 읽기가 준 열린 바디에 대해 스스로 계산합니다(Q2). `open_kind`는 경고가 아니라 파일 자신의

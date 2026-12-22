@@ -133,14 +133,15 @@ measure; with several, the replacement is refused with the candidates named, so 
 ### 4.4 Open shells and face sets
 
 The file listing (`--step-list`, version 7 section 10) reports, for every solid it lists that is not
-closed, what it is and what is missing, so that Studio can say why before the user picks it:
+closed, what it is and what is missing, so that Studio can say why before the user picks it. A closed
+solid carries the same five keys, all `null`.
 
 | Key | Meaning |
 |---|---|
-| `open_kind` | `"surface_model"` when the file declares the faces as a surface model (a `SHELL_BASED_SURFACE_MODEL` or another face set it gives without a solid); `"open_solid"` when the file gives a solid whose shell does not close |
+| `open_kind` | `"open_solid"` when the file gives a solid (`MANIFOLD_SOLID_BREP`, `BREP_WITH_VOIDS`, `FACETED_BREP` or another `SOLID_MODEL`) whose shell does not close; `"surface_model"` for any other face set, such as a `SHELL_BASED_SURFACE_MODEL`, which the file declares without a solid |
 | `free_edges` | for an `open_solid`, the number of edges used by one face only; `null` for a surface model |
 | `largest_gap_mm` | for an `open_solid`, the largest distance between a free edge and the free edge nearest to it, along its length; `null` for a surface model |
-| `loops` | for an `open_solid`, the free edges joined into closed loops, each `{"edges", "length_mm", "planar"}`; `null` for a surface model |
+| `loops` | for an `open_solid`, the free edges joined through their shared vertices, one entry per connected set, each `{"edges", "length_mm", "planar"}`, `planar` when the set lies within 1e-6 of its size of its best-fit (Newell) plane; `null` for a surface model |
 | `repairable_at_mm` | for an `open_solid`, the smallest `gap_mm` of section 5.1 at which sewing alone would close the shell, or `null` when a loop no pair of edges explains remains (a missing face); `null` for a surface model |
 
 The worker computes the measures in its own pass over the reader's open body (Q2). `open_kind` is read
