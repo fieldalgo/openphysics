@@ -3141,7 +3141,7 @@
    "rank": ["scalar"],
    "domain": {"min": "0"},
    "band": null,
-   "places": ["result"],
+   "places": ["api", "result"],
    "hint": false,
    "qualifiers": {"statistic": ["maximum"]},
    "description": {"en": "Accumulated equivalent plastic strain: the integral of sqrt(2/3 d eps_p : d eps_p) along the load path.", "ko": "누적 등가 소성 변형률: 하중 경로를 따른 sqrt(2/3 d eps_p : d eps_p)의 적분."}
@@ -3788,6 +3788,50 @@
    "band": null,
    "places": ["result"],
    "description": {"en": "omega_c dt of the contact penalty springs for the step used (output).", "ko": "사용한 간격에서 접촉 벌칙 스프링의 omega_c dt(출력)."}
+  },
+  "flow_stress": {
+   "dimension": {"M": 1, "L": -1, "T": -2},
+   "unit": "Pa",
+   "menu": ["Pa", "kPa", "MPa", "GPa", "psi", "ksi"],
+   "kind": "ordinary",
+   "rank": ["scalar"],
+   "domain": {"min_exclusive": "0"},
+   "band": null,
+   "places": ["api"],
+   "description": {"en": "Flow stress of an isotropically hardening metal: the von Mises yield stress after a given equivalent plastic strain.", "ko": "등방 경화하는 금속의 유동 응력: 주어진 등가 소성 변형률 뒤의 von Mises 항복 응력."}
+  },
+  "saturation_stress": {
+   "dimension": {"M": 1, "L": -1, "T": -2},
+   "unit": "Pa",
+   "menu": ["Pa", "kPa", "MPa", "GPa", "psi", "ksi"],
+   "kind": "ordinary",
+   "rank": ["scalar"],
+   "domain": {"min": "0"},
+   "band": null,
+   "places": ["api"],
+   "description": {"en": "Saturation stress of Voce hardening: the rise of the flow stress as the plastic strain grows without bound (besides any linear part).", "ko": "Voce 경화의 포화 응력: 소성 변형률이 한없이 커질 때 유동 응력이 오르는 양(선형 부분 제외)."}
+  },
+  "saturation_rate": {
+   "dimension": {},
+   "unit": "1",
+   "menu": ["1"],
+   "kind": "ordinary",
+   "rank": ["scalar"],
+   "domain": {"min": "0"},
+   "band": null,
+   "places": ["api"],
+   "description": {"en": "Saturation rate of Voce hardening: the inverse of the equivalent plastic strain over which the saturation is approached.", "ko": "Voce 경화의 포화 속도: 포화에 다가가는 등가 소성 변형률 폭의 역수."}
+  },
+  "plastic_dissipated_energy": {
+   "dimension": {"M": 1, "L": 2, "T": -2},
+   "unit": "J",
+   "menu": ["mJ", "J", "kJ"],
+   "kind": "ordinary",
+   "rank": ["scalar"],
+   "domain": {"min": "0"},
+   "band": null,
+   "places": ["result"],
+   "description": {"en": "Plastic work accumulated by J2 plasticity, all of it counted as dissipated (output).", "ko": "J2 소성이 누적한 소성 일, 전부를 소산으로 셈(출력)."}
   },
   "contact_penalty_factor": {
    "dimension": {},
