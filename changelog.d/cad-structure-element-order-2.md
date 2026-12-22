@@ -1,0 +1,9 @@
+# Added
+
+## English
+
+- `simcase` Studio: **CAD structural and thermo-structural studies solve on ten-node tetrahedra at `element_order` 2** (CAD document version 16 section 15, draft). The run lifts its kept mesh once to straight-sided ten-node tetrahedra and holds every vertex and edge node of a support's faces. A thermo_structural study solves its own steady heat on the same ten-node mesh, with the temperature of every node. The values and the section 10 checks (1e-9 of the force and work scales) are integrated with the degree-3 rule of the engine's ten-node fields. The field gives displacement and temperature at every node, with the vertices first, and `quadratic_edges`. The record's `mesh` gains `element_order` and `quadratic_nodes`. A named heat study, coupled thermo-elasticity, a temperature table or several meshes are refused with `CAD_ELEMENT_ORDER` before meshing. At `element_order` 1, written or absent, the run is unchanged to the bit. A bar in tension and a heated bar are exact at every node. A cantilever and a bar heated through a convective face match scikit-fem's ten-node solution on the same mesh within 1e-9. The document readers do not take the key yet.
+
+## 한국어
+
+- `simcase` Studio: **CAD 구조·열-구조 해석이 `element_order` 2에서 10절점 사면체로 풉니다**(CAD 문서 버전 16 15절, 초안). 실행은 보관한 메시를 한 번 직선 변 10절점 사면체로 올리고, 지지면의 꼭짓점과 변 절점을 모두 고정합니다. thermo_structural 해석은 자체 정상 열을 같은 10절점 메시에서 풀고, 모든 절점의 온도를 씁니다. 값과 10절 검사(힘·일 척도의 1e-9)는 엔진 10절점 필드의 3차 규칙으로 적분합니다. 필드는 변위와 온도를 모든 절점에서 주며 꼭짓점이 먼저이고, `quadratic_edges`를 함께 줍니다. 기록의 `mesh`에는 `element_order`와 `quadratic_nodes`가 붙습니다. 이름 붙은 열 해석, 연성 열-탄성, 온도 표, 여러 메시는 메시 전에 `CAD_ELEMENT_ORDER`로 거부합니다. `element_order` 1은 적든 생략하든 비트까지 그대로입니다. 인장 막대와 가열 막대는 모든 절점에서 정확합니다. 외팔보와 대류면으로 가열한 막대는 같은 메시의 scikit-fem 10절점 해와 1e-9 안에서 같습니다. 문서 리더는 아직 이 키를 받지 않습니다.
