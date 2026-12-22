@@ -7,7 +7,7 @@
 //! The model is built while the command loop runs, so that a later sketch can lie on a face of
 //! it. Each body keeps the document sources of its faces from the kernel's exact history
 //! (faces.rs); references are derived from those sources only.
-use super::{Error, FixedTemperature, PROTOCOL, blend, faces, length, plc, register, require, step, sweeps};
+use super::{Error, FixedTemperature, PROTOCOL, blend, defeature, faces, length, plc, register, require, step, sweeps};
 use crate::document::{BooleanOperation, Command, Edge, FileEntry, HoleDepth, Operation, Unresolved, check};
 use crate::planes::{self, FaceLookup, FaceRole, FeatureFrame, Frames};
 use crate::sketch::{self, Curve, Entry, Sketches};
@@ -38,6 +38,8 @@ pub struct Features {
     splits: HashMap<String, [String; 2]>,
     /// The body each import made, with what the model reply says of it (version 7 section 10).
     imports: HashMap<String, Value>,
+    /// What each `defeature` on a body found and removed, in command order (version 16 section 5.2).
+    defeatures: HashMap<String, Vec<Value>>,
     /// What a pattern repeats of each extrusion, revolve or hole, with its body (version 8
     /// section 4).
     repeats: HashMap<String, (String, Repeat)>,
@@ -63,6 +65,7 @@ pub struct Part {
     pub tables: Vec<Vec<faces::ModelFace>>,
     pub unresolved_sources: Vec<String>,
     pub imports: HashMap<String, Value>,
+    pub defeatures: HashMap<String, Vec<Value>>,
 }
 
 /// The time estimate's limit on F before meshing (version 9 section 7, "Time before meshing").
@@ -299,7 +302,7 @@ impl Features {
     pub fn part(self) -> Result<Part, Error> {
         let bodies: Vec<(&str, &Solid)> = self.bodies.iter().map(|(b, s)| (b.as_str(), s)).collect();
         let (tables, unresolved_sources) = faces::model_faces(&bodies, &self.created, &self.owners, &[])?;
-        Ok(Part { bodies: self.bodies, tables, unresolved_sources, imports: self.imports })
+        Ok(Part { bodies: self.bodies, tables, unresolved_sources, imports: self.imports, defeatures: self.defeatures })
     }
 
     /// Whether any feature has made a body.
@@ -1426,6 +1429,47 @@ impl Features {
         faces::references(&bodies, &self.owners).swap_remove(at).get(face).cloned().flatten()
     }
 
+    /// A `defeature` command (version 16 section 5.2): the small holes, fillets and chamfers of
+    /// `body` that `sizes` reach found (defeature.rs), and each group that no face of `keep` holds
+    /// removed by the kernel's face deletion. Each size is above 0 and at most the body's box diagonal.
+    pub fn defeature(&mut self, ids: &mut HashSet<String>, index: usize, id: String, body: String, sizes: defeature::Sizes, keep: Vec<String>) -> Result<(), Error> {
+        let path = format!("/commands/{index}");
+        register(ids, &id)?;
+        let target = self
+            .body(&body)
+            .ok_or_else(|| Error::new("CAD_REF_UNRESOLVED", format!("{path}/body"), "Unknown body"))?
+            .clone();
+        let measured = kernel::measure(&target.body).map_err(|e| Error::coded("CAD_WORKER", e.to_string()))?;
+        let (lo, hi) = (measured.bbox.min, measured.bbox.max);
+        let diagonal = ((hi.x - lo.x).powi(2) + (hi.y - lo.y).powi(2) + (hi.z - lo.z).powi(2)).sqrt();
+        for (key, size) in [("holes_mm", sizes.holes), ("fillets_mm", sizes.fillets), ("chamfers_mm", sizes.chamfers)] {
+            if let Some(size) = size
+                && !(size > 0. && size <= diagonal)
+            {
+                return Err(Error::new("CAD_RANGE", format!("{path}/{key}"), "A defeature size is above 0 and at most the body's box diagonal.")
+                    .with_params(json!({"key": key, "value": size, "max": diagonal})));
+            }
+        }
+        let kept = self.named_faces(&path, "keep", &body, &keep, "CAD_DEFEATURE")?;
+        let groups = defeature::find(&target.body, &sizes).map_err(|e| at(&path, Error::coded("CAD_WORKER", e)))?;
+        // each face by its reference, or by its tag in the body before the defeature
+        let refs = {
+            let bodies: Vec<(&str, &Solid)> = self.bodies.iter().map(|(b, s)| (b.as_str(), s)).collect();
+            let at = bodies.iter().position(|(b, _)| *b == body).expect("the target is a body");
+            faces::references(&bodies, &self.owners).swap_remove(at)
+        };
+        let names: Vec<Value> = (0..target.body.face_count())
+            .map(|f| json!(refs.get(f).cloned().flatten().unwrap_or_else(|| format!("?{body}/{f}"))))
+            .collect();
+        let (solid, mut reply) = defeature::remove(&target, &groups, &|f| kept.contains(&f), &|f| names[f].clone()).map_err(|e| at(&path, e))?;
+        reply["id"] = json!(id);
+        self.defeatures.entry(body.clone()).or_default().push(reply);
+        self.kinds.insert(id, "defeature");
+        let slot = self.bodies.iter().position(|(b, _)| *b == body).expect("the target is a body");
+        self.bodies[slot].1 = solid;
+        Ok(())
+    }
+
     /// A `shell` command (version 8 sections 4 and 5): `body` hollowed inward to `thickness`
     /// (millimetres), open through the faces of `open`.
     #[allow(dead_code)]
@@ -1729,6 +1773,9 @@ impl Features {
             }
             if let Some(import) = self.imports.get(*id) {
                 entry["import"] = import.clone();
+            }
+            if let Some(done) = self.defeatures.get(*id) {
+                entry["defeatures"] = json!(done);
             }
             out.push(entry);
         }
