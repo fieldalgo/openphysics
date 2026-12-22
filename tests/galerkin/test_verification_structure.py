@@ -45,6 +45,14 @@ def test_skew_plate_short_ladder():
     assert abs(values[-1] - 0.802) <= 0.06*0.802
 
 
+def test_skew_plate_deflection_support_exceeds_the_thin_plate_answer():
+    """Post hoc finding of the documentation: 0.8006 MPa is the thin-plate value; the soft support adds a part that grows with the thickness."""
+    excess = [skew_plate.solve(None, thickness=t, lines=skew_plate.edge_graded(1/24, 1.6, t/20))["principal stress"] - 0.8006
+              for t in (0.0025, 0.01)]
+    print("above the thin-plate value:", excess)
+    assert excess[0] > 0.005 and 1.7 <= excess[1]/excess[0] <= 2.4
+
+
 def test_twisted_beam_short_ladder():
     """MacNeal-Harder values as quoted, thickness 0.32 in; 10 % on the short ladder."""
     for n in twisted_beam.CI_LADDER:
