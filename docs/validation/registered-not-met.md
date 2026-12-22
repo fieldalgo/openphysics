@@ -843,32 +843,32 @@ workflow and fails when this page and the documentation disagree in either direc
 ### [radiation3d.md](../packages/galerkin/radiation3d.md)
 
 - **Item** ([Validation](../packages/galerkin/radiation3d.md#validation)): Id: B1; Criterion: D, g(L) = \|P_in − P_rad\|/P_rad: max(g(1.4), g(1.8)) ≤ 0.5 max(g(0.6), g(0.8)); Gate: as stated; Result: **B1 registered, not met (2026-12-18)**: 0.0435 > 0.0370; printed, not asserted
-  - **Cause:** "g follows the phase of the first-order boundary reflection at the source, not a monotone decay."
-  - **Next action:** not documented
+  - **Cause:** "g is the reflection of the first-order condition, whose phase at the source turns with the round trip kL."
+  - **Next action:** "a boundary-distance criterion for the first-order condition samples L over at least one wavelength and bounds the envelope; the reflection itself is measured with the layer (P1)."
   - **Impact:** Radiated fields in 3D: far field, radiated power and the field at a distance: not established: "max(g(1.4), g(1.8)) ≤ 0.5 max(g(0.6), g(0.8))"
 - **Item** ([Validation](../packages/galerkin/radiation3d.md#validation)): - **B1 registered, not met (2026-12-18):** max(g(1.4), g(1.8)) = 0.0435 > 0.5·max(g(0.6), g(0.8)) = 0.0370, with g = 0.0307, 0.0741, 0.0435 and 0.0243 at L = 0.6, 0.8, 1.4 and 1.8 m. The test prints the registered inequality and does not assert it; the verdict is recorded as not met, not relaxed. It asserts the four measured g values instead, as a post hoc pin of the measured values, not the B1 gate (relative tolerance 1e-6, six orders above the rounding differences between BLAS kernels).
-  - **Cause:** "g follows the phase of the first-order boundary reflection at the source, not a monotone decay."
-  - **Next action:** not documented
+  - **Cause:** "g is the reflection of the first-order condition, whose phase at the source turns with the round trip kL."
+  - **Next action:** "a boundary-distance criterion for the first-order condition samples L over at least one wavelength and bounds the envelope; the reflection itself is measured with the layer (P1)."
   - **Impact:** Radiated fields in 3D: far field, radiated power and the field at a distance: not established: "max(g(1.4), g(1.8)) = 0.0435 > 0.5·max(g(0.6), g(0.8)) = 0.0370"
 - **Item** ([Validation](../packages/galerkin/radiation3d.md#validation)): - g follows the phase of the first-order boundary reflection at the source, not a monotone decay. Its envelope falls but it oscillates, so the registered 2:1 form was not met.
-  - **Cause:** "g follows the phase of the first-order boundary reflection at the source, not a monotone decay."
-  - **Next action:** not documented
+  - **Cause:** "g is the reflection of the first-order condition, whose phase at the source turns with the round trip kL."
+  - **Next action:** "a boundary-distance criterion for the first-order condition samples L over at least one wavelength and bounds the envelope; the reflection itself is measured with the layer (P1)."
   - **Impact:** Radiated fields in 3D: far field, radiated power and the field at a distance: not established: "the registered 2:1 form was not met"
 - **Item** ([Perfectly matched layer](../packages/galerkin/radiation3d.md#perfectly-matched-layer)): Id: P2; Criterion: spread (max − min)/mean of P_in over L = 0.6, 0.8, 1.0 m; Gate: ≤ 5e-3; Result: **P2 registered, not met (2026-12-19)**: 2.17e-2
-  - **Cause:** "At 0.1 m cells P_in carries the discretization error of the source itself, so it is a weak measure of the layer's reflection"
-  - **Next action:** not documented
+  - **Cause:** "The source's own discretization is ruled out as the cause of the spread."
+  - **Next action:** "the spread at 0.05 m cells over L = 0.6, 0.8 and 1.0 m, which needs more than 12 GB with the direct solve."
   - **Impact:** Radiated fields in 3D: far field, radiated power and the field at a distance: not established: "spread (max − min)/mean of P_in over L = 0.6, 0.8, 1.0 m; Gate: ≤ 5e-3"
 - **Item** ([Perfectly matched layer](../packages/galerkin/radiation3d.md#perfectly-matched-layer)): Id: M1p; Criterion: case M in a box with inner half side h = 0.45 m and the layer: e; Gate: ≤ 3.46e-2; Result: **M1p registered, not met (2026-12-19)**: 7.72e-2
-  - **Cause:** "the layer of three 0.1 m cells still reflects at this mesh"
-  - **Next action:** not documented
+  - **Cause:** "both the layer and the sphere mesh contribute."
+  - **Next action:** "a layer of 0.7 m with a finer sphere mesh, judged against a gate set from the sphere mesh's own convergence, not from one first-order point."
   - **Impact:** Radiated fields in 3D: far field, radiated power and the field at a distance: not established: "case M in a box with inner half side h = 0.45 m and the layer: e; Gate: ≤ 3.46e-2"
 - **Item** ([Perfectly matched layer](../packages/galerkin/radiation3d.md#perfectly-matched-layer)): Id: M2p; Criterion: σ_sca error, h = 0.45 m; Gate: ≤ 3.20e-2; Result: **M2p registered, not met**: 1.43e-1
-  - **Cause:** "the layer of three 0.1 m cells still reflects at this mesh"
-  - **Next action:** not documented
+  - **Cause:** "both the layer and the sphere mesh contribute."
+  - **Next action:** "a layer of 0.7 m with a finer sphere mesh, judged against a gate set from the sphere mesh's own convergence, not from one first-order point."
   - **Impact:** Radiated fields in 3D: far field, radiated power and the field at a distance: not established: "σ_sca error, h = 0.45 m; Gate: ≤ 3.20e-2"
 - **Item** ([Perfectly matched layer](../packages/galerkin/radiation3d.md#perfectly-matched-layer)): Id: M3p; Criterion: h = 0.6 m: e; σ_sca error; Gate: ≤ 3.46e-2; ≤ 3.20e-2; Result: **M3p registered, not met**: 6.75e-2; 5.64e-2
-  - **Cause:** "the layer of three 0.1 m cells still reflects at this mesh"
-  - **Next action:** not documented
+  - **Cause:** "both the layer and the sphere mesh contribute."
+  - **Next action:** "a layer of 0.7 m with a finer sphere mesh, judged against a gate set from the sphere mesh's own convergence, not from one first-order point."
   - **Impact:** Radiated fields in 3D: far field, radiated power and the field at a distance: not established: "h = 0.6 m: e; σ_sca error; Gate: ≤ 3.46e-2; ≤ 3.20e-2"
 
 ### [rans.md](../packages/galerkin/rans.md)
@@ -1068,32 +1068,32 @@ workflow and fails when this page and the documentation disagree in either direc
 ### [thermal_nonlinear_conductivity.md](../packages/galerkin/thermal_nonlinear_conductivity.md)
 
 - **Item** ([Validation](../packages/galerkin/thermal_nonlinear_conductivity.md#validation)): Gate: N1; Case: Kirchhoff slab 1 × 0.1 m, k = 10 (1 + 2e-3 (T − 300 K)), 300 → 600 K, (n, 2), n = 8 … 64; Threshold: finest ≤ 1e-6 ΔT and order ≥ 1.8, or ≤ 1e-9 ΔT at every n; Measured: 3.4e-6; orders 0.95, 0.92, 0.99; **registered, not met**: 3.4e-6 > 1e-6 ΔT and order 0.99 < 1.8
-  - **Cause:** "The registered meshes, not the solve, limit N1, N2 and N4."
-  - **Next action:** not documented
+  - **Cause:** "the meshes limit them, not the solve."
+  - **Next action:** "gates on a varying k use meshes refined in every direction, as M1–M3 and T2 do."
   - **Impact:** Temperature-dependent conductivity in steady heat: not established: "N1; Case: Kirchhoff slab 1 × 0.1 m, k = 10 (1 + 2e-3 (T − 300 K)), 300 → 600 K, (n, 2), n = 8 … 64; Threshold: finest ≤ 1e-6 ΔT and order ≥ 1.8, or ≤ 1e-9 ΔT at every n"
 - **Item** ([Validation](../packages/galerkin/thermal_nonlinear_conductivity.md#validation)): Gate: N2; Case: the same slab, k = 10 exp(2e-3 (T − 300 K)); Threshold: finest ≤ 1e-5 ΔT, order ≥ 1.8; Measured: 2.4e-6; orders 1.52, 1.28, 1.13; **registered, not met**: order 1.13 < 1.8 (the magnitude passes)
-  - **Cause:** "The registered meshes, not the solve, limit N1, N2 and N4."
-  - **Next action:** not documented
+  - **Cause:** "the meshes limit them, not the solve."
+  - **Next action:** "gates on a varying k use meshes refined in every direction, as M1–M3 and T2 do."
   - **Impact:** Temperature-dependent conductivity in steady heat: not established: "order 1.13 < 1.8"
 - **Item** ([Validation](../packages/galerkin/thermal_nonlinear_conductivity.md#validation)): Gate: N4; Case: axisymmetric shell r 0.5–1, z 0–0.1 m, (n, 2), the same log solution; Threshold: n = 64 ≤ 1e-3 ΔT, order ≥ 1.8; Measured: 1.06e-5; orders 1.51, 1.31, 1.17; **registered, not met**: order 1.17 < 1.8 (the magnitude passes)
   - **Cause:** "The registered meshes, not the solve, limit N1, N2 and N4."
-  - **Next action:** not documented
+  - **Next action:** "gates on a varying k use meshes refined in every direction, as M1–M3 and T2 do."
   - **Impact:** Temperature-dependent conductivity in steady heat: not established: "N4; Case: axisymmetric shell r 0.5–1, z 0–0.1 m, (n, 2), the same log solution; Threshold: n = 64 ≤ 1e-3 ΔT, order ≥ 1.8"
 - **Item** ([Validation](../packages/galerkin/thermal_nonlinear_conductivity.md#validation)): Gate: N7; Case: the same on N1, N2, N5 with radiation; Threshold: as stated; Measured: constants up to 3650 (N1), 19 (radiation); **registered, not met**: 3650 > 10 (N1), 19 > 10 (N5 with radiation)
-  - **Cause:** "the tangent matches a central difference of the residual to 1e-11, so the N7 failures are the constant in normalized residual units, not a wrong tangent"
-  - **Next action:** not documented
+  - **Cause:** "every evaluated number fits an exact tangent, with the constant set by the residual's units."
+  - **Next action:** "A quadratic-convergence gate is stated in temperature units, e_(k+1) ≤ C e_k² with C fixed in 1/ΔT."
   - **Impact:** Temperature-dependent conductivity in steady heat: not established: "N7; Case: the same on N1, N2, N5 with radiation; Threshold: as stated; Measured: constants up to 3650 (N1), 19 (radiation)"
 - **Item** ([Steady 3D](../packages/galerkin/thermal_nonlinear_conductivity.md#steady-3d)): Gate: M7; Case: the same on M1 at m = 8; Threshold: as stated; Measured: 16084; **registered, not met**: 16084 > 1e4
-  - **Cause:** "the quadratic constant grows by about 4 to 5 per halving of h in normalized residual units, faster than the factor 1/h the registered 1e4 allowed for"
-  - **Next action:** not documented
+  - **Cause:** "The tangent is exact: the Taylor slope is 2.000 on M1 at m = 1, 2, 4 and 8."
+  - **Next action:** "a quadratic-convergence gate stated in temperature units, as for N7."
   - **Impact:** Temperature-dependent conductivity in steady heat: not established: "M7; Case: the same on M1 at m = 8; Threshold: as stated; Measured: 16084"
 - **Item** ([Transient 2D](../packages/galerkin/thermal_nonlinear_conductivity.md#transient-2d)): Gate: T4; Case: the same constant model's corrections; Threshold: ≤ 2 per step; Measured: 3 in the first step (2.5e-1, 1.8e-16, 9.0e-17, 9.0e-17), 2 after; **registered, not met**: 3 > 2 in the first step
   - **Cause:** "the first step's third correction is the shared loop's stopping rule at the rounding floor"
-  - **Next action:** not documented
+  - **Next action:** "correction-count gates allow the rule's floor corrections, as X4 and X6 do."
   - **Impact:** Temperature-dependent conductivity in steady heat: not established: "T4; Case: the same constant model's corrections; Threshold: ≤ 2 per step"
 - **Item** ([Transient 3D](../packages/galerkin/thermal_nonlinear_conductivity.md#transient-3d)): Gate: X3; Case: manufactured, T = 300 + 50 sin πx sin πy sin πz (1 + sin(t / 200 s)), n = 8, Δt = 400/8 … 400/64 s, the solver's midpoint source; Threshold: self-convergence orders ≥ 0.9; Measured: 0.28, 0.74; **registered, not met**: orders 0.28, 0.74 < 0.9
   - **Cause:** "the solver samples the source at each interval's midpoint, and on this solution that error and backward Euler's nearly cancel"
-  - **Next action:** not documented
+  - **Next action:** "a time-order gate with the midpoint source takes steps in the asymptotic range (here from Δt = 400/64 s), or samples the test source at the interval's end, as X2 does."
   - **Impact:** Temperature-dependent conductivity in steady heat: not established: "X3; Case: manufactured, T = 300 + 50 sin πx sin πy sin πz (1 + sin(t / 200 s)), n = 8, Δt = 400/8 … 400/64 s, the solver's midpoint source; Threshold: self-convergence orders ≥ 0.9"
 
 ### [thermal_p2.md](../packages/galerkin/thermal_p2.md)
