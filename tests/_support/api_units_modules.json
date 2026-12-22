@@ -121,7 +121,8 @@
       "galerkin.chaboche_plasticity3d",
       "galerkin.drucker_prager3d",
       "galerkin.finite_strain_plasticity3d",
-      "galerkin.explicit_dynamics3d"
+      "galerkin.explicit_dynamics3d",
+      "galerkin.phase_field_fracture2d"
     ],
     "refsol": [
       "refsol",
