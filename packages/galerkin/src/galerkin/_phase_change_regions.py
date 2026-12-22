@@ -1,0 +1,619 @@
+# Copyright 2026 Yongha Kim (FieldAlgo)
+# SPDX-License-Identifier: Apache-2.0
+"""Phase change with several material regions (package-private; public through galerkin.phase_change).
+
+One unknown per node, the lumped mixture enthalpy Hbar_i = sum_r w_i^r H_r(T_i) / w_i, where w_i^r is the
+node's lumped weight from the triangles of region r. All regions meeting at a node share its temperature
+T_i = Tbar_i(Hbar_i), the inverse of that monotone graph (flat on each isothermal plateau, kinked at every
+solidus and liquidus). Each backward-Euler step solves
+
+    storage + sum_r C_r(u_r(T)) + Hc T - B + G - F = 0,
+
+with storage the lumped w (Hbar - Hbar_old)/dt (or, without phase change at an interface node, the
+consistent per-region mass), u_r = integral of k_r dT the region's Kirchhoff function at the nodal
+temperatures of its triangles, and C_r the edge form of region r's k = 1 P1 stiffness: one flux
+K1^r_ij (u_r(T_j) - u_r(T_i)) per edge, added to row i and subtracted from row j. Normal-flux continuity at
+an interface is the natural Galerkin condition (no contact resistance). See docs/packages/galerkin/phase_change.md.
+"""
+from collections.abc import Mapping
+
+import numpy as np
+from scipy.sparse import coo_array, diags_array
+from scipy.sparse.linalg import splu
+
+from .core import kernels
+
+__all__ = ["NodeLaw", "RegionLaw", "solve"]
+
+_TINY = np.finfo(float).tiny
+
+
+class _Conductivity:
+    """k(T) of one phase: a constant, or a table {"temperature": [...K], "value": [...W/(m K)]}, linear
+    between its points; a temperature outside the table is refused (no extrapolation)."""
+
+    def __init__(self, value, what):
+        self.what = what
+        if isinstance(value, Mapping):
+            if set(value) != {"temperature", "value"}:
+                raise ValueError(f"{what}: a table takes exactly 'temperature' and 'value'")
+            T = np.array(value["temperature"], dtype=float)
+            k = np.array(value["value"], dtype=float)
+            if T.ndim != 1 or T.shape != k.shape or len(T) < 2:
+                raise ValueError(f"{what}: 'temperature' and 'value' must be 1D of the same length >= 2")
+            if not (np.all(np.isfinite(T)) and np.all(np.isfinite(k))):
+                raise ValueError(f"{what}: table values must be finite")
+            if np.any(np.diff(T) <= 0):
+                raise ValueError(f"{what}: table temperatures must be strictly increasing")
+            if np.any(k <= 0):
+                raise ValueError(f"{what}: table conductivities must be > 0")
+            self.T, self.k = T, k
+            slope = np.diff(k) / np.diff(T)
+            self.slope = slope
+            self.cum = np.concatenate([[0.0], np.cumsum(np.diff(T) * (k[:-1] + 0.5 * slope * np.diff(T)))])
+            self.lo, self.hi = float(T[0]), float(T[-1])
+            self.max = float(k.max())
+        else:
+            k = float(value)
+            if not np.isfinite(k) or k <= 0:
+                raise ValueError(f"{what} must be a finite value > 0, got {value!r}")
+            self.T = None
+            self.k0 = k
+            self.lo, self.hi = -np.inf, np.inf
+            self.max = k
+
+    def covers(self, T):
+        T = np.asarray(T, dtype=float)
+        return bool(np.all((T >= self.lo) & (T <= self.hi)))
+
+    def value(self, T):
+        T = np.asarray(T, dtype=float)
+        if self.T is None:
+            return np.full(T.shape, self.k0)
+        j = np.clip(np.searchsorted(self.T, T, side="right") - 1, 0, len(self.T) - 2)
+        return self.k[j] + self.slope[j] * (T - self.T[j])
+
+    def integral(self, a, T):
+        """integral of k from a to T (exact for the table)."""
+        T = np.asarray(T, dtype=float)
+        if self.T is None:
+            return self.k0 * (T - a)
+        return self._prim(T) - self._prim(np.asarray(a, dtype=float))
+
+    def _prim(self, T):
+        j = np.clip(np.searchsorted(self.T, T, side="right") - 1, 0, len(self.T) - 2)
+        d = T - self.T[j]
+        return self.cum[j] + d * (self.k[j] + 0.5 * self.slope[j] * d)
+
+
+def _phases(spec, key, name, allow_phases):
+    value = spec[key]
+    if isinstance(value, Mapping) and set(value) == {"solid", "liquid"}:
+        if not allow_phases:
+            raise ValueError(f"regions[{name!r}]['{key}']: a region without solidus_temperature has one phase; "
+                             "give one value")
+        return value["solid"], value["liquid"]
+    return value, value
+
+
+def _number(value, what, positive=False, nonnegative=False):
+    if isinstance(value, bool) or isinstance(value, (str, bytes)):
+        raise ValueError(f"{what} must be a real number, got {value!r}")
+    try:
+        x = float(value)
+    except (TypeError, ValueError):
+        raise ValueError(f"{what} must be a real number, got {value!r}") from None
+    if not np.isfinite(x) or (positive and x <= 0) or (nonnegative and x < 0):
+        raise ValueError(f"{what} must be {'> 0' if positive else '>= 0' if nonnegative else 'finite'}, got {value!r}")
+    return x
+
+
+class RegionLaw:
+    """One region's laws: H(T) (zero for the solid at the solidus, or c (T - T_ref) for an inert region),
+    the Kirchhoff function u(T) = integral of k dT from the same reference, k(T) and the zone capacities."""
+
+    KEYS = {"thermal_conductivity", "volumetric_heat_capacity", "volumetric_latent_heat",
+            "solidus_temperature", "liquidus_temperature"}
+
+    def __init__(self, name, spec, reference_temperature):
+        if not isinstance(spec, Mapping):
+            raise ValueError(f"regions[{name!r}] must be a mapping of material values")
+        unknown = sorted(set(spec) - self.KEYS)
+        if unknown:
+            raise ValueError(f"regions[{name!r}]: unknown keys {unknown}; accepted {sorted(self.KEYS)}")
+        for key in ("thermal_conductivity", "volumetric_heat_capacity"):
+            if key not in spec:
+                raise ValueError(f"regions[{name!r}] needs {key}")
+        self.name = name
+        has_s, has_l = "solidus_temperature" in spec, "liquidus_temperature" in spec
+        if has_s != has_l:
+            raise ValueError(f"regions[{name!r}]: give both solidus_temperature and liquidus_temperature, or neither")
+        self.latent = _number(spec.get("volumetric_latent_heat", 0.0), f"regions[{name!r}] volumetric_latent_heat",
+                              nonnegative=True)
+        self.phase_change = has_s
+        if not has_s and self.latent > 0:
+            raise ValueError(f"regions[{name!r}]: a latent heat needs solidus_temperature and liquidus_temperature")
+        k_s, k_l = _phases(spec, "thermal_conductivity", name, has_s)
+        c_s, c_l = _phases(spec, "volumetric_heat_capacity", name, has_s)
+        self.ks = _Conductivity(k_s, f"regions[{name!r}] thermal_conductivity" + ("['solid']" if has_s else ""))
+        self.kl = _Conductivity(k_l, f"regions[{name!r}] thermal_conductivity['liquid']") if has_s else self.ks
+        self.cs = _number(c_s, f"regions[{name!r}] volumetric_heat_capacity", positive=True)
+        self.cl = _number(c_l, f"regions[{name!r}] volumetric_heat_capacity", positive=True)
+        if has_s:
+            self.Ts = _number(spec["solidus_temperature"], f"regions[{name!r}] solidus_temperature")
+            self.Tl = _number(spec["liquidus_temperature"], f"regions[{name!r}] liquidus_temperature")
+            if self.Ts > self.Tl:
+                raise ValueError(f"regions[{name!r}]: solidus_temperature {self.Ts!r} exceeds liquidus_temperature "
+                                 f"{self.Tl!r}")
+            if self.ks.hi < self.Ts:
+                raise ValueError(f"regions[{name!r}]: the solid conductivity table ends at {self.ks.hi!r} K, below "
+                                 f"the solidus {self.Ts!r} K")
+            if self.kl.lo > self.Tl:
+                raise ValueError(f"regions[{name!r}]: the liquid conductivity table starts at {self.kl.lo!r} K, above "
+                                 f"the liquidus {self.Tl!r} K")
+            self.width = self.Tl - self.Ts
+            self.cm = 0.5 * (self.cs + self.cl)
+            self.Hl = self.cm * self.width + self.latent
+            self.k_at_s = float(self.ks.value(self.Ts))
+            self.k_at_l = float(self.kl.value(self.Tl))
+            self.ul = 0.5 * (self.k_at_s + self.k_at_l) * self.width
+            self.reference = self.Ts
+        else:
+            self.reference = float(reference_temperature)
+            self.width = 0.0
+        self.max_k = max(self.ks.max, self.kl.max)
+
+    # breakpoints of H(T): (T_b, H below, H above)
+    def breakpoints(self):
+        if not self.phase_change:
+            return []
+        if self.width > 0:
+            return [(self.Ts, 0.0, 0.0), (self.Tl, self.Hl, self.Hl)]
+        return [(self.Ts, 0.0, self.latent)]
+
+    def enthalpy(self, T):
+        """H(T) off a plateau (at an isothermal melting temperature: the lower value)."""
+        T = np.asarray(T, dtype=float)
+        if not self.phase_change:
+            return self.cs * (T - self.reference)
+        H = np.where(T <= self.Ts, self.cs * (T - self.Ts), self.Hl + self.cl * (T - self.Tl))
+        if self.width > 0:
+            H = np.where((T > self.Ts) & (T < self.Tl), (self.cm + self.latent / self.width) * (T - self.Ts), H)
+        return H
+
+    def capacity(self, T):
+        """dH/dT inside a segment (T not at a breakpoint)."""
+        T = np.asarray(T, dtype=float)
+        if not self.phase_change:
+            return np.full(T.shape, self.cs)
+        c = np.where(T < self.Ts, self.cs, self.cl)
+        if self.width > 0:
+            c = np.where((T > self.Ts) & (T < self.Tl), self.cm + self.latent / self.width, c)
+        return c
+
+    def covers(self, T):
+        T = np.asarray(T, dtype=float)
+        if not self.phase_change:
+            return self.ks.covers(T)
+        return self.ks.covers(T[T <= self.Ts]) and self.kl.covers(T[T >= self.Tl])
+
+    def kirchhoff(self, T):
+        """u(T) and k(T) (one value per temperature; the solid law at the solidus, the liquid at the liquidus)."""
+        T = np.asarray(T, dtype=float)
+        if not self.phase_change:
+            return self.ks.integral(self.reference, T), self.ks.value(T)
+        solid, liquid = T <= self.Ts, T >= self.Tl
+        Tsol = np.where(solid, T, self.Ts)
+        Tliq = np.where(liquid, T, self.Tl)
+        u = np.where(solid, self.ks.integral(self.Ts, Tsol), self.ul + self.kl.integral(self.Tl, Tliq))
+        k = np.where(solid, self.ks.value(Tsol), self.kl.value(Tliq))
+        if self.width > 0:
+            mushy = ~(solid | liquid)
+            theta = T - self.Ts
+            slope = (self.k_at_l - self.k_at_s) / self.width
+            u = np.where(mushy, self.k_at_s * theta + 0.5 * slope * theta**2, u)
+            k = np.where(mushy, self.k_at_s + slope * theta, k)
+        return u, k
+
+    def fraction(self, T):
+        """liquid fraction off a plateau."""
+        T = np.asarray(T, dtype=float)
+        if not self.phase_change:
+            return np.zeros(T.shape)
+        if self.width > 0:
+            return np.clip((T - self.Ts) / self.width, 0.0, 1.0)
+        return np.where(T > self.Ts, 1.0, 0.0)
+
+
+class NodeLaw:
+    """The per-node mixture graph Hbar_i(T) and its inverse Tbar_i(Hbar), as padded breakpoint arrays."""
+
+    def __init__(self, laws, node_weights):
+        """laws: list of RegionLaw; node_weights: (R, N) lumped weights w_i^r."""
+        R, N = node_weights.shape
+        total = node_weights.sum(axis=0)
+        if np.any(total <= 0):
+            raise ValueError("every mesh node must belong to a triangle")
+        a = node_weights / total                       # (R, N) shares
+        self.share = a
+        self.laws = laws
+        lists = []
+        for i in range(N):
+            touching = [r for r in range(R) if a[r, i] > 0]
+            pts = {}
+            for r in touching:
+                for Tb, lo, hi in laws[r].breakpoints():
+                    pts.setdefault(Tb, []).append(r)
+            if not pts:                              # an inert node: anchor at the first region's reference
+                pts = {laws[touching[0]].reference: []}
+            lists.append((touching, sorted(pts.items())))
+        B = max(len(p) for _, p in lists)
+        self.B = B
+        Tb = np.full((N, B), np.inf)
+        Hlo = np.full((N, B), np.inf)
+        Hhi = np.full((N, B), np.inf)
+        slope = np.zeros((N, B + 1))
+        jump_regions = [[[] for _ in range(B)] for _ in range(N)]
+        for i, (touching, pts) in enumerate(lists):
+            temps = [t for t, _ in pts]
+            for b, (t, regs) in enumerate(pts):
+                Tb[i, b] = t
+                lo = sum(a[r, i] * float(laws[r].enthalpy(t)) for r in touching)
+                jump = sum(a[r, i] * laws[r].latent for r in regs if laws[r].width == 0)
+                Hlo[i, b], Hhi[i, b] = lo, lo + jump
+                jump_regions[i][b] = [r for r in regs if laws[r].width == 0 and laws[r].latent > 0]
+            probes = [temps[0] - 1.0] + [0.5 * (temps[b] + temps[b + 1]) for b in range(len(temps) - 1)] + \
+                [temps[-1] + 1.0]
+            for b, tp in enumerate(probes):
+                slope[i, b] = sum(a[r, i] * float(laws[r].capacity(tp)) for r in touching)
+            slope[i, len(temps) + 1:] = slope[i, len(temps)]
+        self.Tb, self.Hlo, self.Hhi, self.slope = Tb, Hlo, Hhi, slope
+        self.jump_regions = jump_regions
+        self.count = np.array([len(p) for _, p in lists])
+        self.min_slope = slope.min(axis=1)
+        self.rows = np.arange(N)
+
+    def enthalpy(self, T, refuse_plateau=None, rows=None):
+        """Hbar(T) at ``rows`` (all nodes by default); at an isothermal plateau temperature the lower value, or
+        refused naming ``refuse_plateau``."""
+        rows = self.rows if rows is None else np.asarray(rows, dtype=int)
+        T = np.asarray(T, dtype=float)
+        if T.shape != rows.shape:
+            raise ValueError("enthalpy takes one temperature per node")
+        Tb, Hlo, Hhi, slope = self.Tb[rows], self.Hlo[rows], self.Hhi[rows], self.slope[rows]
+        k = np.arange(len(rows))
+        pos = np.sum(Tb < T[:, None], axis=1)
+        p = np.minimum(pos, self.B - 1)
+        at = (pos < self.B) & (Tb[k, p] == T)
+        if refuse_plateau is not None:
+            bad = at & (Hhi[k, p] > Hlo[k, p])
+            if np.any(bad):
+                raise ValueError(f"{refuse_plateau} equals an isothermal melting temperature at node "
+                                 f"{int(rows[np.flatnonzero(bad)[0]])}: its enthalpy is not determined")
+        below = Hlo[k, 0] - slope[k, 0] * (Tb[k, 0] - T)
+        prev = np.maximum(pos - 1, 0)
+        above = Hhi[k, prev] + slope[k, pos] * (T - Tb[k, prev])
+        H = np.where(pos == 0, below, above)
+        return np.where(at, Hlo[k, p], H)
+
+    def temperature(self, H, side=None):
+        """Tbar(H) and dTbar/dH; ``side`` > 0 takes the upper side at a kink, < 0 the lower; without it the
+        lower side at the bottom of a plateau or at a plain kink, the upper side at the top of a plateau."""
+        H = np.asarray(H, dtype=float)
+        r = self.rows
+        pos = np.sum(H[:, None] > self.Hhi, axis=1)               # breakpoints wholly below H
+        p = np.minimum(pos, self.B - 1)
+        on = (pos < self.B) & (H >= self.Hlo[r, p])                # on breakpoint p (plateau or plain kink)
+        first = self.Tb[r, 0] - (self.Hlo[r, 0] - H) / self.slope[r, 0]
+        prev = np.maximum(pos - 1, 0)
+        after = self.Tb[r, prev] + (H - self.Hhi[r, prev]) / self.slope[r, pos]
+        T = np.where(on, self.Tb[r, p], np.where(pos == 0, first, after))
+        dT = 1.0 / self.slope[r, pos]
+        lo, hi = self.Hlo[r, p], self.Hhi[r, p]
+        plateau = hi > lo
+        at_lo, at_hi = on & (H == lo), on & (H == hi)
+        inside = on & plateau & ~at_lo & ~at_hi
+        up = np.zeros(len(H)) if side is None else np.asarray(side, dtype=float)
+        lower = 1.0 / self.slope[r, p]
+        upper = 1.0 / self.slope[r, np.minimum(p + 1, self.B)]
+        if side is None:
+            d_lo, d_hi_plateau, d_plain = lower, upper, lower
+        else:
+            d_lo = np.where(up > 0, 0.0, lower)                   # bottom of a plateau: up enters it
+            d_hi_plateau = np.where(up < 0, 0.0, upper)           # top of a plateau: down enters it
+            d_plain = np.where(up > 0, upper, lower)
+        dT = np.where(inside, 0.0, dT)
+        dT = np.where(at_lo & plateau & ~at_hi, d_lo, dT)
+        dT = np.where(at_hi & plateau, d_hi_plateau, dT)
+        dT = np.where(on & ~plateau, d_plain, dT)
+        return T, dT
+
+    def at_kink(self, H):
+        H = np.asarray(H, dtype=float)
+        return np.any((H[:, None] == self.Hlo) | (H[:, None] == self.Hhi), axis=1)
+
+    def fractions(self, H, T):
+        """f_r,i per region (R, N): off a plateau f_r(T_i); on region r's plateau the node's share of the jump."""
+        R = len(self.laws)
+        f = np.array([self.laws[r].fraction(T) for r in range(R)])
+        r_ = self.rows
+        pos = np.sum(H[:, None] > self.Hhi, axis=1)
+        p = np.minimum(pos, self.B - 1)
+        on = (pos < self.B) & (H >= self.Hlo[r_, p]) & (self.Hhi[r_, p] > self.Hlo[r_, p])
+        lo, hi = self.Hlo[r_, p], self.Hhi[r_, p]
+        phi = np.zeros(len(H))
+        phi[on] = (H[on] - lo[on]) / (hi[on] - lo[on])
+        for i in np.flatnonzero(on):
+            for rr in self.jump_regions[i][p[i]]:
+                f[rr, i] = phi[i]
+        return f
+
+    def region_enthalpy(self, H, T):
+        """H_r,i per region (R, N): the node's own Hbar where r is its only region; at a shared node H_r(T_i)
+        off a plateau, plus L_r f_r,i on it; zero where r does not touch i. (Rebuilding H_r from T at every node
+        would add a rounding of about eps |H| per node, which a step's change of stored heat can resolve.)"""
+        f = self.fractions(H, T)
+        out = np.zeros((len(self.laws), len(H)))
+        for r, law in enumerate(self.laws):
+            Hr = law.enthalpy(T)
+            if law.phase_change and law.width == 0:
+                Hr = np.where(T == law.Ts, law.latent * f[r], Hr)
+            Hr = np.where(self.share[r] == 1.0, H, Hr)
+            out[r] = np.where(self.share[r] > 0, Hr, 0.0)
+        return out, f
+
+
+def region_system(mesh, names, lumped):
+    """Per-region k = 1 stiffness edges, lumped node weights (R, N), and per-region consistent masses."""
+    n, tri = mesh.num_nodes, mesh.triangles
+    reg = np.asarray(mesh.regions)
+    local = np.asarray(kernels.p1_stiffness(mesh, 1.0))
+    mass_local = np.asarray(kernels.p1_mass(mesh, 1.0))
+    area = mesh.areas()
+    edges, weights, masses, offsum, cells = [], [], [], [], []
+    for r in range(len(names)):
+        sel = reg == r
+        t = tri[sel]
+        cells.append(sel)
+        rows = np.repeat(t, 3, axis=1).ravel()
+        cols = np.tile(t, (1, 3)).ravel()
+        K = coo_array((local[sel].ravel(), (rows, cols)), shape=(n, n)).tocsr().tocoo()
+        off = K.row != K.col
+        er, ec, ew = K.row[off], K.col[off], K.data[off]
+        s = np.bincount(er, weights=ew, minlength=n)
+        offsum.append(coo_array((ew, (er, ec)), shape=(n, n)) + diags_array(-s))
+        upper = er < ec
+        edges.append((er[upper], ec[upper], ew[upper]))
+        w = np.zeros(n)
+        np.add.at(w, t.ravel(), np.repeat(area[sel] / 3.0, 3))
+        weights.append(w)
+        if not lumped:
+            masses.append(coo_array((mass_local[sel].ravel(), (rows, cols)), shape=(n, n)).tocsr())
+    return edges, [k.tocsr() for k in offsum], np.array(weights), masses, cells
+
+
+def edge_conduction(edge, u, n):
+    i, j, w = edge
+    f = w * (u[j] - u[i])
+    return np.bincount(i, weights=f, minlength=n) - np.bincount(j, weights=f, minlength=n)
+
+
+#: the stopping test, as for one material: the normalized free residual <= TARGET, or <= FLOOR and no longer halving
+TARGET = 1e-12
+FLOOR = 1e-8
+
+
+def solve(mesh, regions, times, T0, dirichlet, sample, G, Hc, B, source, lumped, limits, error):
+    """The region solve (NumPy, SI). ``limits`` = (MAX_ITERATIONS, MAX_HALVINGS, RELAXATION_STEPS);
+    ``error`` = PhaseChangeConvergenceError. Returns a dict of histories."""
+    max_iterations, max_halvings, relaxation_steps = limits
+    names = list(mesh.region_names)
+    n = mesh.num_nodes
+    edges, K1r, wr, Mr, cells = region_system(mesh, names, lumped)
+    laws = []
+    for r, name in enumerate(names):
+        nodes = np.unique(mesh.triangles[cells[r]])
+        laws.append(RegionLaw(name, regions[name], float(np.mean(T0[nodes])) if len(nodes) else 0.0))
+    node = NodeLaw(laws, wr)
+    weights = wr.sum(axis=0)
+    interface = (wr > 0).sum(axis=0) > 1
+    if not lumped:
+        latent_here = np.zeros(n, dtype=bool)
+        for r, law in enumerate(laws):
+            if law.latent > 0:
+                latent_here |= wr[r] > 0
+        bad = interface & latent_here
+        if np.any(bad):
+            raise ValueError(f"lumped_mass=False is refused with regions when an interface node belongs to a region "
+                             f"with latent heat (node {int(np.flatnonzero(bad)[0])}): its region enthalpy is not "
+                             f"determined by T on a plateau")
+    member = [wr[r] > 0 for r in range(len(laws))]
+    fixed = np.array(list(dirichlet), dtype=int)
+    free = np.setdiff1d(np.arange(n), fixed)
+    F = np.zeros(n)
+    area = mesh.areas()
+    np.add.at(F, mesh.triangles.ravel(), np.repeat(source * area / 3.0, 3))
+
+    def check_range(T, where):
+        for r, law in enumerate(laws):
+            if not law.covers(T[member[r]]):
+                Tm = T[member[r]]
+                raise ValueError(f"regions[{law.name!r}]: temperature [{float(Tm.min())!r}, {float(Tm.max())!r}] K "
+                                 f"leaves its conductivity table {where}")
+
+    check_range(T0, "at time index 0")
+    H = node.enthalpy(T0)
+    d0 = sample(times[0], 0)
+
+    def fixed_enthalpy(d, index):
+        return node.enthalpy(d, refuse_plateau=f"a prescribed temperature at time index {index}", rows=fixed)
+
+    if len(fixed):
+        fixed_enthalpy(d0, 0)
+
+    def kirchhoff(T):
+        us, ks = [], []
+        for r, law in enumerate(laws):
+            u = np.zeros(n)
+            k = np.zeros(n)
+            m = member[r]
+            u[m], k[m] = law.kirchhoff(T[m])
+            us.append(u)
+            ks.append(k)
+        return us, ks
+
+    def storage_of(H, H_old, T, T_old, dt):
+        if lumped:
+            return weights * (H - H_old) / dt
+        Hr, _ = node.region_enthalpy(H, T)
+        Hr_old, _ = node.region_enthalpy(H_old, T_old)
+        return sum(Mr[r] @ (Hr[r] - Hr_old[r]) for r in range(len(laws))) / dt
+
+    def residual(H, H_old, T_old, dt, side=None):
+        T, dT = node.temperature(H, side)
+        us, ks = kirchhoff(T)
+        storage = storage_of(H, H_old, T, T_old, dt)
+        cond = sum(edge_conduction(edges[r], us[r], n) for r in range(len(laws)))
+        R = storage + cond + G - F
+        # the one-material scale: |M| |H - H_old| / dt + sum_r |K1^r| |u_r| + |G| + |F| (+ |Hc| |T| + |B|)
+        scale = abs_M @ np.abs(H - H_old) / dt + sum(abs_K1r[r] @ np.abs(us[r]) for r in range(len(laws))) + \
+            np.abs(G) + np.abs(F)
+        conv = None
+        if Hc is not None:
+            conv = Hc @ T - B
+            R = R + conv
+            scale = scale + abs_Hc @ np.abs(T) + np.abs(B)
+        return R, scale, storage, conv, T, dT, ks
+
+    def normalized(R, scale):
+        if len(free) == 0:
+            return 0.0
+        return float(np.max(np.abs(R[free])) / max(np.max(scale[free]), _TINY))
+
+    abs_K1r = [abs(K) for K in K1r]
+    abs_M = abs(diags_array(weights)) if lumped else abs(sum(Mr))
+    abs_Hc = abs(Hc) if Hc is not None else None
+
+    def jacobian(H, H_old, T_old, dt, side):
+        T, dT = node.temperature(H, side)
+        _, ks = kirchhoff(T)
+        if lumped:
+            J = diags_array(weights / dt)
+        else:
+            J = None
+            for r, law in enumerate(laws):
+                only = member[r] & ~interface
+                dHr = np.where(only, 1.0, law.capacity(T) * dT)
+                part = Mr[r] @ diags_array(dHr) / dt
+                J = part if J is None else J + part
+        for r in range(len(laws)):
+            J = J + K1r[r] @ diags_array(ks[r] * dT)
+        if Hc is not None:
+            J = J + Hc @ diags_array(dT)
+        return J
+
+    def solve_free(J, rhs):
+        delta = np.zeros(n)
+        delta[free] = splu(J.tocsc()[free][:, free].tocsc()).solve(rhs[free])
+        return delta
+
+    def newton_direction(H, H_old, T_old, dt, R):
+        side = -np.sign(R)
+        for _ in range(3):
+            delta = solve_free(jacobian(H, H_old, T_old, dt, side), -R)
+            kink = node.at_kink(H) & (delta != 0)
+            wrong = kink & (np.sign(delta) != side)
+            if not wrong.any():
+                break
+            side = np.where(wrong, np.sign(delta), side)
+        return delta
+
+    mu = max(law.max_k for law in laws) / max(float(node.min_slope.min()), _TINY)
+
+    def admissible(T):
+        return all(law.covers(T[member[r]]) for r, law in enumerate(laws))
+
+    def step(i, H_old, T_old, d):
+        dt = times[i] - times[i - 1]
+        H = H_old.copy()
+        if len(fixed):
+            H[fixed] = fixed_enthalpy(d, i)
+        R, scale, *_ = residual(H, H_old, T_old, dt)
+        r = normalized(R, scale)
+        norms, iterations, relaxing = [r], 0, 0
+        while r > TARGET and len(free):
+            if iterations >= max_iterations:
+                raise error(i, time=times[i], history=norms, reason=f"{max_iterations} iterations")
+            iterations += 1
+            if relaxing:
+                relaxing -= 1
+                Jr = (diags_array(weights) if lumped else sum(Mr)) / dt + mu * sum(K1r)
+                if Hc is not None:
+                    Jr = Jr + Hc / max(float(node.min_slope.min()), _TINY)
+                trial = H + solve_free(Jr, -R)
+                Tt, _ = node.temperature(trial)
+                if not admissible(Tt):
+                    left = [law.name for r_, law in enumerate(laws) if not law.covers(Tt[member[r_]])]
+                    Tm = Tt[member[[law.name for law in laws].index(left[0])]]
+                    raise error(i, time=times[i], history=norms,
+                                reason=f"a relaxation step took regions[{left[0]!r}] to [{float(Tm.min())!r}, "
+                                       f"{float(Tm.max())!r}] K, outside its conductivity table")
+                H = trial
+                R, scale, *_ = residual(H, H_old, T_old, dt)
+                r = normalized(R, scale)
+                norms.append(r)
+                continue
+            delta = newton_direction(H, H_old, T_old, dt, R)
+            base = float(np.linalg.norm(R[free]))
+            alpha, accepted = 1.0, False
+            for _ in range(max_halvings + 1):
+                trial = H + alpha * delta
+                Tt, _ = node.temperature(trial)
+                if admissible(Tt):
+                    R_t, scale_t, *_ = residual(trial, H_old, T_old, dt)
+                    if np.linalg.norm(R_t[free]) <= (1.0 - 1e-4 * alpha) * base:
+                        accepted = True
+                        break
+                alpha *= 0.5
+            if not accepted:
+                if r <= FLOOR:
+                    break                      # at the rounding floor: no descent left
+                relaxing = relaxation_steps
+                iterations -= 1
+                norms.append(r)
+                continue
+            r_new = normalized(R_t, scale_t)
+            H, R, scale = trial, R_t, scale_t
+            norms.append(r_new)
+            stalled = r_new <= FLOOR and r_new > 0.5 * r
+            r = r_new
+            if stalled:
+                break                          # stagnating at the rounding floor
+        if r > FLOOR:
+            raise error(i, time=times[i], history=norms, reason="residual above 1e-8")
+        return H, iterations, norms
+
+    T = node.temperature(H)[0]
+    hist = dict(T=[T], H=[H.copy()], d=[d0], its=[], res=[], storage=[], residual=[], reaction=[], C=[])
+    for i in range(1, len(times)):
+        dt = times[i] - times[i - 1]
+        H_old, T_old = H.copy(), T.copy()
+        d = sample(times[i], i)
+        H, its, norms = step(i, H_old, T_old, d)
+        R, scale, storage, conv, T, _, _ = residual(H, H_old, T_old, dt)
+        check_range(T, f"at time index {i}")
+        reaction = np.zeros(n)
+        reaction[fixed] = R[fixed]
+        out_c = conv if conv is not None else np.zeros(n)
+        imbalance = storage.sum() - (F.sum() + reaction.sum() - G.sum() - out_c.sum())
+        bound = np.abs(storage).sum() + np.abs(F).sum() + np.abs(reaction).sum() + np.abs(G).sum() + \
+            np.abs(out_c).sum() + 4 * np.finfo(float).eps * scale.sum()
+        if not abs(imbalance) <= 1e-10 * bound:
+            raise error(i, time=times[i], history=norms, reason=f"heat balance {imbalance!r} outside 1e-10 of {bound!r}")
+        for key, v in (("T", T), ("H", H.copy()), ("d", d), ("storage", storage), ("residual", R),
+                       ("reaction", reaction), ("C", out_c)):
+            hist[key].append(v)
+        hist["its"].append(its)
+        hist["res"].append(tuple(norms))
+    return dict(hist=hist, laws=laws, node=node, weights_by_region=wr, F=F, fixed=fixed, cells=cells, kirchhoff=kirchhoff,
+                interface=interface, masses=Mr)
