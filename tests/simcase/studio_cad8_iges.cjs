@@ -59,3 +59,9 @@ test('the IGES refusals say what to do, in English and Korean',()=>{
  // a STEP file's own refusals keep their words
  assert.match(R({reason:'encoding'}).en,/^This STEP file cannot be added: /);
 });
+
+test('an assembly over version 13\'s limits gives both counts and both limits, and the way round',()=>{
+ const t=K.cadRefusal({code:'CAD_IMPORT',params:{reason:'assembly_size',instances:80,instance_limit:64,part_definitions:12,part_definition_limit:32},path:null},null);
+ assert.equal(t.en,'The import cannot be made: the file places 80 instances of 12 parts, and an assembly holds at most 64 instances and 32 part definitions. Import the solids you need into one part instead. The last valid model is kept.');
+ assert.equal(t.ko,'가져오기를 할 수 없습니다: 파일이 부품 12개의 인스턴스 80개를 배치하는데, 조립체는 인스턴스 64개, 부품 정의 32개까지입니다. 필요한 솔리드만 골라 한 부품으로 가져오세요. 마지막으로 유효한 모델을 유지합니다.');
+});
