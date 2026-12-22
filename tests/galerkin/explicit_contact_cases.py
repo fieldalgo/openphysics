@@ -353,7 +353,10 @@ def contact_step(name, kappa=1.0, ratios=(0.99, 1.01), steps=5000, ramp_steps=15
     wall = ed.RigidPlane3D([0.0, 0.0, 0.0], [1.0, 0.0, 0.0])
     push = -1e-4*E/mesh.nodes[:, 0].max()                     # N/m^3: a strain of about 1e-4 at the wall
     pd = {(int(k), c): 0.0 for k in xl for c in (1, 2)}
-    est = body.stable_step(np.zeros((body.n, 3)), kappa*omega0_sq)
+    # the solver's own estimate at the start (with the contact term of its step bound)
+    est = float(ed.solve_explicit_dynamics_3d(mesh, youngs_modulus=E, poisson_ratio=nu, mass_density=rho,
+                                              time=[0.0, 1e-12], prescribed_displacement=pd, contact={"x0": wall},
+                                              contact_penalty_factor=kappa).stable_time_step[0])
     out = dict(name=name, dt_true=float(dt_true), estimate=float(est), ratio=float(est/dt_true), runs={})
     rng = np.random.default_rng(seed)
     v0 = 1e-9*rng.standard_normal((body.n, 3))

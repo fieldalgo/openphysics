@@ -124,7 +124,7 @@
 | 공간 쉘(곡면 위 평면 facet Reissner–Mindlin 삼각형: 원통, 구, 지붕), 등방 또는 적층: 압력·견인력·집중하중·온도 변화 | `galerkin.shell.solve_shell`, `solve_laminated_shell`, `planar_shell_mesh`, `galerkin.mesh.parametric_shell_mesh` | [계약, 검증, 한계](shell.md) | — |
 | 직선 Timoshenko 보와 트러스 부재로 된 3D 골조: 단면(직사각형, 원, 관, I, 일반), 끝단 해제, 절점·선 하중, 온도; 정해석, 고유진동수, 선형 좌굴, 단면력과 섬유 응력 | `galerkin.frame3d.solve_frame_3d`, `solve_frame_modes_3d`, `solve_frame_buckling_3d`, `Member`, 단면 생성자 | [계약, 검증, 한계](frame3d.md) | — |
 | 압축성 Neo-Hookean, Mooney–Rivlin, Ogden 고체의 3D 대변형 정적 해석(전체 Lagrange, P1과 곧은 변 P2 사면체, 사하중, 선 탐색과 하중 단계를 쓰는 Newton) | `galerkin.hyperelasticity3d.solve_neo_hookean_3d`, `solve_hyperelastic_3d` | [계약, 검증, 한계](hyperelasticity3d.md) | — |
-| 초탄성 고체의 3D 양해법 유한 변형 동역학(전체 Lagrange P1 사면체, 집중 질량, 요소별 안정 간격의 중앙 차분, 되돌리기, 에너지와 운동량 기록) | `galerkin.explicit_dynamics3d.solve_explicit_dynamics_3d` | [계약, 검증, 한계](explicit_dynamics3d.md) | — |
+| 초탄성 고체의 3D 양해법 유한 변형 동역학(전체 Lagrange P1 사면체, 집중 질량, 요소별 안정 간격의 중앙 차분, 되돌리기, 에너지와 운동량 기록; 강체 평면과 구에 대한 벌칙 접촉, Coulomb 마찰) | `galerkin.explicit_dynamics3d.solve_explicit_dynamics_3d` | [계약, 검증, 한계](explicit_dynamics3d.md) | — |
 | 하중 경로를 따르는 3D 고체의 소변형 J2(von Mises) 소성(선형 등방·운동 경화, 제하·역하중, P1과 곧은 변 P2 사면체) | `galerkin.plasticity3d.solve_j2_plasticity_3d` | [계약, 검증, 한계](plasticity3d.md) | — |
 | 3D 고체의 대변형 J2(von Mises) 소성(F = Fe Fp, 로그 탄성 변형률, 선형 등방 경화, 10절점 사면체의 평균 팽창) | `galerkin.finite_strain_plasticity3d.solve_finite_strain_j2_plasticity_3d` | [계약, 검증, 한계](finite_strain_plasticity3d.md) | — |
 | 3D Chaboche 반복 소성: 여러 Armstrong–Frederick 배응력, 포화하는 등방 경화·연화, 라체팅(소변형) | `galerkin.chaboche_plasticity3d.solve_chaboche_plasticity_3d` | [계약, 검증, 한계](chaboche_plasticity3d.md) | — |

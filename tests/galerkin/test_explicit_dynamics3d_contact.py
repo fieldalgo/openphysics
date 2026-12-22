@@ -6,6 +6,11 @@ contact springs, rollback, and the result fields.
 The criteria (K1 to K13) are in docs/packages/galerkin/explicit_dynamics3d.md; the cases and their references are in
 explicit_contact_cases.py. The slow ladders are in test_explicit_dynamics3d_contact_ladders.py.
 """
+import contextlib
+import io
+import re
+from pathlib import Path
+
 import numpy as np
 import pytest
 
@@ -144,3 +149,18 @@ def test_a_mesh_node_outside_every_tetrahedron_stays_refused_with_contact():
                   tagged_faces=cube.tagged_faces)
     with pytest.raises(ValueError, match="belong to no tetrahedron"):
         ed.solve_explicit_dynamics_3d(mesh, **_kwargs(contact={"z0": ed.RigidPlane3D([0, 0, -1.0], [0, 0, 1.0])}))
+
+
+def test_docs_contact_example_runs():
+    # the second python block of the English and the Korean page: the bar thrown against a rigid wall
+    pages = ["docs/packages/galerkin/explicit_dynamics3d.md",
+             "docs/locales/ko/pages/packages/galerkin/explicit_dynamics3d.md"]
+    root = Path(__file__).resolve().parents[2]
+    blocks = [re.findall(r"```python\n(.*?)```", (root/p).read_text(encoding="utf-8"), re.S)[1] for p in pages]
+    assert blocks[0] == blocks[1]
+    namespace = {}
+    with contextlib.redirect_stdout(io.StringIO()) as out:
+        exec(compile(blocks[0], "explicit_dynamics3d.md", "exec"), namespace)
+    assert "rebound" in out.getvalue()
+    result = namespace["result"]
+    assert abs(result.linear_momentum[-1, 0]/(7800.0*0.05**2) - 1.0) <= 0.05
