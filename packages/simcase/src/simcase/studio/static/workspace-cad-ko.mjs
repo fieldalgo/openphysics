@@ -1242,10 +1242,11 @@ export function cadRefusal({code, params = {}, path = null} = {}, doc = null, {k
       if (p.reason === 'invalid' && (p.checks ?? []).includes('volume'))
         return pair(`${subject[0]} closes the body but it encloses no volume${Number.isFinite(p.volume_mm3) ? ` (${fmt(p.volume_mm3)} mm³)` : ''}, so it is not a solid. The faces may not form one closed region; fix the part in the CAD program that wrote it.`,
           `${subject[1]}로 바디는 닫히지만 감싼 부피가 없어${Number.isFinite(p.volume_mm3) ? `(${fmt(p.volume_mm3)} mm³)` : ''} 솔리드가 아닙니다. 면들이 닫힌 영역 하나를 이루지 않을 수 있습니다. 부품을 쓴 CAD 프로그램에서 고치세요.`);
-      // a gap sewn wider than the body's own tolerance fails the kernel's tolerance tests in this version (Q14)
+      // the sewn body fails the kernel's check (checks, e.g. "smlib", with the kernel's message); a sewn gap's tolerance is
+      // excused only up to a bound (Q14), so a wide gap can still fail
       if (p.reason === 'invalid')
-        return pair(`${subject[0]} gives a body that fails the kernel's validity check${p.checks?.length ? ' (' + list(p.checks) + ')' : ''}. In this version a gap sewn wider than the body's own tolerance fails it; use a smaller gap or Cover missing faces, or fix the part in the CAD program that wrote it.`,
-          `${subject[1]}의 결과 바디가 커널의 유효성 검사${p.checks?.length ? '(' + list(p.checks) + ')' : ''}를 통과하지 못합니다. 이 버전에서는 바디 자체의 허용오차보다 넓은 틈을 꿰매면 통과하지 못합니다. 틈을 줄이거나 빠진 면 덮기를 쓰거나, 부품을 쓴 CAD 프로그램에서 고치세요.`);
+        return pair(`${subject[0]} gives a body that fails the kernel's validity check${p.checks?.length ? ' (' + list(p.checks) + ')' : ''}. A gap sewn this wide leaves edges the check does not accept; try a smaller gap or Cover missing faces, or fix the part in the CAD program that wrote it.`,
+          `${subject[1]}의 결과 바디가 커널의 유효성 검사${p.checks?.length ? '(' + list(p.checks) + ')' : ''}를 통과하지 못합니다. 이렇게 넓은 틈을 꿰매면 검사가 받지 않는 모서리가 남습니다. 틈을 줄이거나 빠진 면 덮기를 쓰거나, 부품을 쓴 CAD 프로그램에서 고치세요.`);
       // the kernel's own refusal (its stitch leaves the body worse, a hole it cannot meet tangent): what the user can try
       return pair(`${subject[0]} is refused: the CAD kernel cannot repair the body${p.faces?.length ? ' (at ' + list(p.faces) + ')' : ''}. Try a smaller gap or Cover missing faces, or fix the part in the CAD program that wrote it.`,
         `${subject[1]}을(를) 할 수 없습니다: CAD 커널이 바디를 고치지 못합니다${p.faces?.length ? '(' + list(p.faces) + ')' : ''}. 틈을 줄이거나 빠진 면 덮기를 쓰거나, 부품을 쓴 CAD 프로그램에서 고치세요.`);
@@ -1255,6 +1256,16 @@ export function cadRefusal({code, params = {}, path = null} = {}, doc = null, {k
       if (p.reason === 'too_many')
         return pair(`${subject[0]} would remove ${p.count ?? 'more'} faces, more than the ${p.limit ?? ''} one removal may take. Use smaller sizes, or keep some of the groups found.`.replace(/ {2,}/g, ' '),
           `${subject[1]}을(를) 하면 면 ${p.count ?? '많은 수'}개를 지우게 되어, 한 번에 지울 수 있는 ${p.limit ?? ''}개를 넘습니다. 크기를 줄이거나 찾은 묶음 일부를 남기세요.`.replace(/ {2,}/g, ' '));
+      // section 5.2: every group the kernel cannot remove, in `failed` (complete false: the search stopped at its time
+      // limit); the user keeps them and applies again
+      if (p.reason === 'kernel' && Array.isArray(p.failed) && p.failed.length) {
+        const n = p.failed.length, names = p.failed.slice(0, 5).map(g => `${({hole: ['hole', '구멍'], fillet: ['fillet', '필렛'], chamfer: ['chamfer', '모따기']}[g.kind] ?? [String(g.kind), String(g.kind)])[0]} ${Number.isInteger(g.group) ? g.group + 1 : ''}`.trim());
+        const namesKo = p.failed.slice(0, 5).map(g => `${({hole: '구멍', fillet: '필렛', chamfer: '모따기'})[g.kind] ?? String(g.kind)} ${Number.isInteger(g.group) ? g.group + 1 : ''}`.trim());
+        const more = n > 5 ? [` and ${n - 5} more`, ` 외 ${n - 5}개`] : ['', ''];
+        const partial = p.complete === false ? [' The search stopped at its time limit, so more groups may fail.', ' 검색이 시간 한도에서 멈춰 더 많은 묶음이 실패할 수 있습니다.'] : ['', ''];
+        return pair(`${subject[0]} is refused: the CAD kernel cannot remove ${n} group${n === 1 ? '' : 's'} (${names.join(', ')}${more[0]}).${partial[0]} Keep ${n === 1 ? 'it' : 'these groups'} and apply again, or use smaller sizes.`,
+          `${subject[1]}을(를) 할 수 없습니다: CAD 커널이 묶음 ${n}개(${namesKo.join(', ')}${more[1]})를 지우지 못합니다.${partial[1]} 이 묶음을 남기고 다시 적용하거나 크기를 줄이세요.`);
+      }
       if (p.reason === 'kernel') {
         const g = Number.isInteger(p.group) ? [` group ${p.group + 1}`, ` 묶음 ${p.group + 1}`] : [' a group', ' 묶음 하나'];
         return pair(`${subject[0]} is refused: the CAD kernel cannot close the gap left by${g[0]}${p.faces?.length ? ' (' + list(p.faces) + ')' : ''}. Keep that group, or use a smaller size.`,
