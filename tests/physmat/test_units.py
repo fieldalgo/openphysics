@@ -1431,6 +1431,8 @@ TRANSIENT_FLOW_OUTPUT_ONLY = {"wall_force": "N", "wall_force_per_depth": "N/m"}
 #: surfaces (results) and the penalty factor (api)
 EXPLICIT_CONTACT_MENUS = {"contact_energy": ("mJ", "J", "kJ"), "frictional_dissipated_energy": ("mJ", "J", "kJ"),
                           "rigid_surface_work": ("mJ", "J", "kJ"), "contact_penalty_factor": ("1",)}
+#: the contact step cap of explicit dynamics: its limit (api) and the omega_c dt of the step used (result)
+EXPLICIT_CONTACT_CAP_MENUS = {"contact_step_limit": ("1",), "contact_step_product": ("1",)}
 #: galerkin.piezoelectric3d's harmonic loss: the mechanical loss factor (material and api)
 PIEZO_LOSS_MENUS = {"mechanical_loss_factor": ("1",)}
 #: galerkin.topology_optimization3d: the compliance of a solid and its design derivative (output only)
@@ -1626,7 +1628,7 @@ def test_r11_every_menu_equals_the_design_table():
               FINITE_PLASTICITY_DOCUMENT_MENUS, PARTICLE_MENUS, RAY_MENUS, RAY_OUTPUT_ONLY, APPLIED_FIELD_MENUS,
               CORE_LOSS_MENUS, CORE_LOSS_OUTPUT_ONLY, PLASTIC_MODELS_MENUS, FRAME_SPRING_MENUS,
               TRANSIENT_FLOW_OUTPUT_ONLY, EXPLICIT_CONTACT_MENUS, TRANSIENT_EDDY3D_MENUS,
-              TRANSIENT_EDDY3D_OUTPUT_ONLY)
+              TRANSIENT_EDDY3D_OUTPUT_ONLY, PHASE_CHANGE_DOCUMENT_MENUS, EXPLICIT_CONTACT_CAP_MENUS)
     assert set().union(*tables) == set(BASES) and sum(len(t) for t in tables) == len(BASES)
     for base, menu in {**DESIGN_MENUS, **PHASE2_MENUS, **PHASE3_MENUS, **PHASE3_L3_MENUS,
                        **PHASE3_L3_RADIUS_MENUS, **GROUP_INDEX_MENUS, **PML_SEARCH_MENUS, **MAGNETOSTATICS_MENUS,
@@ -1647,7 +1649,8 @@ def test_r11_every_menu_equals_the_design_table():
                        **EXPLICIT_DYNAMICS_MENUS, **SEMICONDUCTOR_MENUS,
                        **FRAME_DOCUMENT_MENUS, **FINITE_PLASTICITY_DOCUMENT_MENUS, **PARTICLE_MENUS, **RAY_MENUS,
                        **APPLIED_FIELD_MENUS, **CORE_LOSS_MENUS, **PLASTIC_MODELS_MENUS, **FRAME_SPRING_MENUS,
-                       **EXPLICIT_CONTACT_MENUS, **TRANSIENT_EDDY3D_MENUS}.items():
+                       **EXPLICIT_CONTACT_MENUS, **TRANSIENT_EDDY3D_MENUS, **PHASE_CHANGE_DOCUMENT_MENUS,
+                       **EXPLICIT_CONTACT_CAP_MENUS}.items():
         want = menu + ((CANONICAL_ADDED[base],) if base in CANONICAL_ADDED else ())
         assert units.menu(base) == want, (base, units.menu(base), want)
     for base, unit in CANONICAL_ADDED.items():
@@ -2227,7 +2230,9 @@ def test_p2_names_are_legal_with_their_unit_and_places():
     assert units.quantity("backward_euler_step_count").places == ("document",)
     assert "result" in units.quantity("maximum_magnetic_flux_density").places
     assert units.quantity("source_work").places == units.quantity("relative_energy_balance").places == ("result",)
-    assert len(units._ENTRIES) == 619 and len(names) == 807
+    # the contact step cap of explicit dynamics adds contact_step_limit (api) and contact_step_product (result):
+    # 619 and 807 until then.
+    assert len(units._ENTRIES) == 621 and len(names) == 809
 
 
 P3_L2_NAMES = {  # name: (canonical unit, places) for every name L2 commit 5 of the galerkin step makes legal
