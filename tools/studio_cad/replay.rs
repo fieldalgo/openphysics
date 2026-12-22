@@ -5,6 +5,7 @@
 //! This file is the dispatcher: it reads the document (document.rs), checks the conditions and
 //! hands each command to the sketch steps (sketch.rs) or the feature steps (features.rs), which
 //! name faces through faces.rs.
+mod analytic;
 mod placement;
 mod blend;
 mod defeature;
@@ -240,10 +241,11 @@ pub fn replay_commands(
                 body,
                 item,
                 occurrence,
+                surfaces,
                 .. // version 16's name and appearance are display only
             } => {
                 let open_ok = handed.contains(&index);
-                model.import(&mut ids, files, index, id, file, body, item, occurrence, open_ok)?
+                model.import(&mut ids, files, index, id, file, body, item, occurrence, surfaces.is_some(), open_ok)?
             }
             Command::Fillet { id, body, radius, edges } => {
                 model.blend(&mut ids, index, features::Blend::Fillet, id, body, radius, edges, scale)?
@@ -562,7 +564,10 @@ fn main() {
             // the server's limit on this request, which bounds the defeature's search (defeature.rs)
             let base = if request.is_some() { 30.0 } else { 20.0 };
             let text: usize = doc.files.iter().map(|f| f.text.len()).sum();
-            defeature::set_time_limit(started, base + 3.0 * text as f64 / (1024.0 * 1024.0));
+            let limit_s = base + 3.0 * text as f64 / (1024.0 * 1024.0);
+            defeature::set_time_limit(started, limit_s);
+            // and an import's second read (analytic.rs)
+            analytic::set_time_limit(started, limit_s);
             Ok(doc)
         }).and_then(|doc| match doc.kind {
             // Version 13: an assembly document goes to protocol 9 (assembly.rs).
