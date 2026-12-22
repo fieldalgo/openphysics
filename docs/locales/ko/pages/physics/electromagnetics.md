@@ -81,6 +81,8 @@ SIPI는 [단면 템플릿·버전 JSON·목표 임피던스 설계](../packages/
 - [2D 회전기와 회로의 결합: 정류기와 구동](../packages/galerkin/circuit_rotating_machine.md)
 - [3D 과도 와전류와 회로의 결합](../packages/galerkin/circuit_eddy_current_3d.md)
 
+- [첫 전동기 해석: 자속선과 토크](../packages/galerkin/rotating_machine_tutorial.md)
+
 - [2D 회전기: 도는 회전자, 토크, 역기전력, 코깅](../packages/galerkin/rotating_machine.md); 문서로: [2D 회전기(`em.rotating_machine2d`, `em.rotating_machine_static2d`)](../packages/simcase/em_rotating_machine2d.md)
 
 - [3D 정전기와 정전 용량 행렬](../packages/galerkin/electrostatics_3d.md); 문서로: [3D 정전기 문서(`em.electrostatics3d`)](../packages/simcase/em_electrostatics3d.md)
