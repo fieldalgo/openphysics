@@ -316,6 +316,8 @@ ROWS: tuple[Row, ...] = (
         ("flow.darcy2d", "flow.darcy_transient2d"), "2D", "steady, transient", "linear", S + "porous2d.md#validation"),
     Row("fluids", "Fluid-structure interaction", "유체-구조 연성", ("fsi",), (),
         "2D", "steady", "nonlinear", G + "fsi.md#validation"),
+    Row("fluids", "Compressible inviscid flow (Euler equations)", "압축성 비점성 유동(Euler 방정식)",
+        ("compressible_flow",), (), "2D", "transient", "nonlinear", G + "compressible_flow.md#validation"),
     # Chemistry: species transport and electrochemistry
     Row("chemistry", "Transport of diluted species with reactions", "반응이 있는 희석 화학종의 수송",
         ("species_transport",), (), "2D", "steady, transient", "nonlinear", G + "species_transport.md#validation"),

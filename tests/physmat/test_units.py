@@ -1274,7 +1274,8 @@ OUTPUT_AND_API = ("unnormalized_electric_field", "unnormalized_electric_field_li
                   "surface_charge_density",                     # also a boundary charge load of galerkin.piezoelectric
                   "plastic_strain",                             # also the history of galerkin.fatigue.coffin_manson_damage
                   "electrode_potential",                        # also the applied potential of galerkin.electrochemistry
-                  "capacitance")                                # also a lumped capacitor of a circuit
+                  "capacitance",                                # also a lumped capacitor of a circuit
+                  "pressure")                                   # also the boundary and initial pressures of galerkin.compressible_flow
 # The registry addition of L3 commit 11d0 (spec rule R(3), map M3 Q18's first name): the fiber core and
 # scattering cylinder radii.
 PHASE3_L3_RADIUS_MENUS = {"radius": L_MENU}
@@ -1388,6 +1389,10 @@ REACTING_SPECIES_MENUS = {"first_order_rate_constant": ("1/s",),
                           # galerkin.species_transport (api inputs; concentration gains the bulk_ role)
                           "mass_transfer_coefficient": ("m/s",), "reaction_enthalpy": ("J/mol",),
                           "concentration_tolerance": ("mol/m^3",)}
+# The registry additions of galerkin.compressible_flow (api inputs; pressure and mass_density gain the initial_ role).
+COMPRESSIBLE_FLOW_MENUS = {"heat_capacity_ratio": ("1",), "specific_gas_constant": ("J/(kg K)", "kJ/(kg K)"),
+                           "total_pressure": ("Pa", "kPa"), "total_temperature": ("K", "mK", "degC"),
+                           "end_time": ("us", "ms", "s"), "courant_number": ("1",), "translation": ("mm", "m")}
 # The registry additions of galerkin.response_spectrum3d (api inputs of a design spectrum and its missing-mass term).
 RESPONSE_SPECTRUM_MENUS = {"period": ("s", "ms"), "spectral_acceleration": ("mm/s^2", "m/s^2"),
                            "spectral_displacement": ("um", "mm", "m", "in"),
@@ -1648,6 +1653,7 @@ def test_r11_every_menu_equals_the_design_table():
               CORE_LOSS_MENUS, CORE_LOSS_OUTPUT_ONLY, PLASTIC_MODELS_MENUS, FRAME_SPRING_MENUS,
               TRANSIENT_FLOW_OUTPUT_ONLY, EXPLICIT_CONTACT_MENUS, TRANSIENT_EDDY3D_MENUS,
               TRANSIENT_EDDY3D_OUTPUT_ONLY, PHASE_CHANGE_DOCUMENT_MENUS, FSI_MENUS, EXPLICIT_DOCUMENT_MENUS,
+              COMPRESSIBLE_FLOW_MENUS,
               EXPLICIT_CONTACT_CAP_MENUS)
     assert set().union(*tables) == set(BASES) and sum(len(t) for t in tables) == len(BASES)
     for base, menu in {**DESIGN_MENUS, **PHASE2_MENUS, **PHASE3_MENUS, **PHASE3_L3_MENUS,
@@ -1670,7 +1676,7 @@ def test_r11_every_menu_equals_the_design_table():
                        **FRAME_DOCUMENT_MENUS, **FINITE_PLASTICITY_DOCUMENT_MENUS, **PARTICLE_MENUS, **RAY_MENUS,
                        **APPLIED_FIELD_MENUS, **CORE_LOSS_MENUS, **PLASTIC_MODELS_MENUS, **FRAME_SPRING_MENUS,
                        **EXPLICIT_CONTACT_MENUS, **TRANSIENT_EDDY3D_MENUS, **PHASE_CHANGE_DOCUMENT_MENUS, **FSI_MENUS,
-                       **EXPLICIT_DOCUMENT_MENUS,
+                       **EXPLICIT_DOCUMENT_MENUS, **COMPRESSIBLE_FLOW_MENUS,
                        **EXPLICIT_CONTACT_CAP_MENUS}.items():
         want = menu + ((CANONICAL_ADDED[base],) if base in CANONICAL_ADDED else ())
         assert units.menu(base) == want, (base, units.menu(base), want)
@@ -2269,9 +2275,16 @@ def test_p2_names_are_legal_with_their_unit_and_places():
     assert units.quantity("initial_solid_velocity").unit == "m/s"
     # simcase's mechanics.explicit_dynamics3d documents add maximum_element_steps (document;
     # EXPLICIT_DOCUMENT_MENUS): 607 and 792 until then.
+    # galerkin.compressible_flow adds heat_capacity_ratio, specific_gas_constant, total_pressure, total_temperature,
+    # end_time, courant_number and translation (api), the api place and initial_ role of pressure and the initial_
+    # role of mass_density: 608 and 793 until then.
+    for name in COMPRESSIBLE_FLOW_MENUS:
+        assert units.quantity(name).places == ("api",), name
+    assert units.quantity("initial_pressure").places == ("api", "result")
+    assert "api" in units.quantity("initial_mass_density").places
     # the contact step cap of explicit dynamics adds contact_step_limit (api) and contact_step_product (result):
     # 627 and 815 until then.
-    assert len(units._ENTRIES) == 635 and len(names) == 825
+    assert len(units._ENTRIES) == 642 and len(names) == 834
 
 
 P3_L2_NAMES = {  # name: (canonical unit, places) for every name L2 commit 5 of the galerkin step makes legal
