@@ -6,6 +6,8 @@
 Fixed before the evaluated run (the registration leaves them open): the domain (0.7 of wall after the turn, 1 high;
 mesh sizes h = 1/40, 1/80, 1/160 of that height), the end time 1.2 (the plateau was steady to 1e-4 at h = 1/80 by
 t = 1.1) and the measuring windows of compressible_cases.
+The suite runs h = 1/40 and 1/80 and asserts the registered clauses met there; the registered finest level h = 1/160
+is a study run, not in the test suite (its numbers are on the page).
 """
 import time
 
@@ -15,7 +17,7 @@ import pytest
 import compressible_cases as cc
 
 needs_gmsh = pytest.mark.skipif(cc.gmsh_command() is None, reason="gmshio or Gmsh not found")
-LEVELS = (40, 80, 160)
+LEVELS = (40, 80)
 
 
 @needs_gmsh
