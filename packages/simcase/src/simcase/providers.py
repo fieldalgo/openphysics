@@ -369,6 +369,9 @@ _BUILTIN_MANIFEST = {
                  "ports": [_out("pore_pressure", "pore_pressure", "Pa", "node"),
                            _out("darcy_velocity", "darcy_velocity", "m/s", "element")]},
     # 2D drift-diffusion: the potential and the carrier densities per node, at each point (the equilibrium first)
+    "mechanics.explicit_dynamics3d": {"field": "structure", "engine": "galerkin", "process": "in_process",
+                                      "ports": [_out("displacement", "displacement", "m", "node"),
+                                                _out("velocity", "velocity", "m/s", "node")]},
     "semiconductor2d": {"field": "electromagnetics", "engine": "galerkin", "process": "in_process",
                         "ports": [_out("electric_potential", "electric_potential", "V", "node"),
                                   _out("electron_concentration", "electron_concentration", "1/m^3", "node"),

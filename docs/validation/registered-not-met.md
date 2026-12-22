@@ -1856,6 +1856,20 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "small sliding ignores a tangential translation, and large sliding moves the arc with the cylinder"
   - **Next action:** not documented
   - **Impact:** Contact of planar bodies, small or large sliding (`mechanics.contact2d`): not established: "D as registered is not met as worded"
+### [mechanics_explicit3d.md](../packages/simcase/mechanics_explicit3d.md)
+
+- **Item** ([Validation](../packages/simcase/mechanics_explicit3d.md#validation)): Check: G4; Case: a free 1000 × 50 × 50 mm steel bar at 1 m/s against a rigid wall, 12.5 mm mesh (13,704 tetrahedra); Threshold: contact time within 1.5 % of 2 L/c; rebound within 1 %; impulse over the contact within 1 % of ρcVA; Measured: +0.00 % / +0.50 % (output spacing 0.5 %); 0.9952 / 0.9993; **registered, not met**: −1.68 % / −1.96 % (below)
+  - **Cause:** "That time is longer than the contact by up to two output spacings, here 1 % of 2 L/c."
+  - **Next action:** "Post hoc, the same impulse over the measured contact duration gives −0.69 %, and −0.99 % under Haswell, which the test asserts against 1 %."
+  - **Impact:** 3D explicit dynamics (`mechanics.explicit_dynamics3d`): not established: "impulse over the contact within 1 % of ρcVA"
+- **Item** ([Validation](../packages/simcase/mechanics_explicit3d.md#validation)): **G4's impulse, registered, not met.** Amendment 1 took the impulse of the contact from the momentum change between the last output before contact and the first after it, divided by the time between those two outputs. That time is longer than the contact by up to two output spacings, here 1 % of 2 L/c. So the measure reads −1.68 % against a 1 % bound (−1.96 % under Haswell), while the contact time and the rebound are within theirs. It checks the momentum books, not the force. Post hoc, the same impulse over the measured contact duration gives −0.69 %, and −0.99 % under Haswell, which the test asserts against 1 %. The Haswell value is at the edge of that bound.
+  - **Cause:** "That time is longer than the contact by up to two output spacings, here 1 % of 2 L/c."
+  - **Next action:** "Post hoc, the same impulse over the measured contact duration gives −0.69 %, and −0.99 % under Haswell, which the test asserts against 1 %."
+  - **Impact:** 3D explicit dynamics (`mechanics.explicit_dynamics3d`): not established: "G4's impulse"
+- **Item** ([Validation](../packages/simcase/mechanics_explicit3d.md#validation)): - **Not caught, registered, not met:** K12, the step taken as 0.9 dt_est without dividing the median interval. Its step count is the same, so G3 cannot see it. The post hoc step check catches it.
+  - **Cause:** "Its step count is the same, so G3 cannot see it."
+  - **Next action:** "The post hoc step check catches it."
+  - **Impact:** 3D explicit dynamics (`mechanics.explicit_dynamics3d`): not established: "K12, the step taken as 0.9 dt_est without dividing the median interval"
 
 ### [mechanics_thermoelastic3d.md](../packages/simcase/mechanics_thermoelastic3d.md)
 

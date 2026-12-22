@@ -112,6 +112,9 @@ DOCUMENTS = {
     "semiconductor2d": lambda: __import__("json").loads(
         (__import__("pathlib").Path(__file__).resolve().parents[2] / "examples" / "simcase"
          / "semiconductor_pn_diode.json").read_text(encoding="utf-8")),
+    "mechanics.explicit_dynamics3d": lambda: __import__("json").loads(
+        (__import__("pathlib").Path(__file__).resolve().parents[2] / "examples" / "simcase"
+         / "explicit_sphere_indentation.json").read_text(encoding="utf-8")),
 }
 
 
