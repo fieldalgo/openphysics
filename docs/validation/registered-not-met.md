@@ -83,6 +83,30 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "transverse modes trapped between the rigid side walls touch the absorbing end only through its small area"
   - **Next action:** "Next step: register the identity again on the duct with absorbing side walls"
   - **Impact:** Time-harmonic 3D acoustics: not established: "the truncated record limits the identity to 5.0e-6"
+- **Item** ([Third registration R3: the unmet criteria with a documented next step](../packages/galerkin/acoustics3d.md#third-registration-r3-the-unmet-criteria-with-a-documented-next-step)): - **R3-C3, the box.** As C3, at dt = h/(8c), with m = 4, 8, 16. R3-C3-b is rel at m = 16 ≤ 2e-2. It asks a different question from C3-b: C3-b (m = 8) stays not met, at 4.8e-2 even with the smaller step, and R3-C3-b asks whether one more refinement reaches 2e-2. m = 16 is a study run, not a repository test: the factorization of its step matrix alone takes about 24 minutes and 11.9 GB.
+  - **Cause:** not documented
+  - **Next action:** "R3-C3-b asks whether one more refinement reaches 2e-2"
+  - **Impact:** Time-harmonic 3D acoustics: not established: "C3-b (m = 8) stays not met"
+- **Item** ([Third registration R3: the unmet criteria with a documented next step](../packages/galerkin/acoustics3d.md#third-registration-r3-the-unmet-criteria-with-a-documented-next-step)): R3-C5; Criterion: P2 order on k = 4 → 8; rel at k = 8; Bound: ≥ 2.8; ≤ 1e-4; Measured: 10 kHz: 2.99 (rigid), 2.98 (anechoic); 1 kHz: −3.94, −0.19; rel at most 1.6e-8; Verdict: **R3-C5 registered, not met** (the P2 order at 1 kHz); met at 10 kHz; the error bound met
+  - **Cause:** "On those meshes the error has reached the solve's rounding floor"
+  - **Next action:** not documented
+  - **Impact:** Time-harmonic 3D acoustics: not established: "P2 order on k = 4 → 8"
+- **Item** ([Third registration R3: the unmet criteria with a documented next step](../packages/galerkin/acoustics3d.md#third-registration-r3-the-unmet-criteria-with-a-documented-next-step)): R3-C5; Criterion: P1 order on k = 8 → 16; Bound: ≥ 1.8; Measured: 1.74 (1 kHz rigid), 1.72 (1 kHz anechoic), 1.72 (10 kHz rigid), 1.74 (10 kHz anechoic); Verdict: **registered, not met**
+  - **Cause:** "The lag is local to those corners, not a loss of order over the duct"
+  - **Next action:** not documented
+  - **Impact:** Time-harmonic 3D acoustics: not established: "P1 order on k = 8 → 16"
+- **Item** ([Third registration R3: the unmet criteria with a documented next step](../packages/galerkin/acoustics3d.md#third-registration-r3-the-unmet-criteria-with-a-documented-next-step)): R3-C3-a; Criterion: order on m = 8 → 16; Bound: ≥ 1.8; Measured: 2.79 (4 → 8), then 1.74 (rel 0.334, 4.81e-2, 1.44e-2); Verdict: **R3-C3-a registered, not met**
+  - **Cause:** "At dt = h/(8c) the trapezoidal phase error and the spatial error have opposite signs and partly cancel"
+  - **Next action:** not documented
+  - **Impact:** Time-harmonic 3D acoustics: not established: "order on m = 8 → 16"
+- **Item** ([Third registration R3: the unmet criteria with a documented next step](../packages/galerkin/acoustics3d.md#third-registration-r3-the-unmet-criteria-with-a-documented-next-step)): **R3-C5, not met.** Two clauses miss, for two different reasons.
+  - **Cause:** "On those meshes the error has reached the solve's rounding floor"
+  - **Next action:** not documented
+  - **Impact:** Time-harmonic 3D acoustics: not established: "Two clauses miss"
+- **Item** ([Third registration R3: the unmet criteria with a documented next step](../packages/galerkin/acoustics3d.md#third-registration-r3-the-unmet-criteria-with-a-documented-next-step)): **R3-C3-a, not met.** The order falls from 2.79 (4 → 8) to 1.74 (8 → 16) while R3-C3-b is met. Post hoc evidence at m = 8: the largest error is at 0.5 ms, and it grows as the step shrinks, 4.81e-2 at h/(8c), 5.42e-2 at h/(16c) and 5.83e-2 at h/(32c). At dt = h/(8c) the trapezoidal phase error and the spatial error have opposite signs and partly cancel, so the m = 8 value lies below its spatial part. Both parts shrink along the ladder, but at different rates, so the last-pair ratio is not the order of either one. An estimate of the time part at m = 16: the relative phase error (ωdt)²/12, with ωdt ≈ kh/8 = 0.08 for the Gaussian's k ≈ 3/σ, accumulated over ωt ≈ 17 to 34 rad by 0.5 to 1 ms, is 0.9e-2 to 1.7e-2 rad, the size of the measured 1.44e-2. A post hoc run of m = 16 at h/(16c), to split the error there, was stopped by a restart of the machine and not repeated; the split at m = 16 is not measured.
+  - **Cause:** "At dt = h/(8c) the trapezoidal phase error and the spatial error have opposite signs and partly cancel"
+  - **Next action:** not documented
+  - **Impact:** Time-harmonic 3D acoustics: not established: "The order falls from 2.79 (4 → 8) to 1.74 (8 → 16)"
 
 ### [adaptive2d.md](../packages/galerkin/adaptive2d.md)
 
@@ -1386,6 +1410,10 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Why not an item:** Introduces the outcomes listed as their own items.
 - **Line** ([Second registration R2: the tube criteria on refined cross-sections](../packages/galerkin/acoustics3d.md#second-registration-r2-the-tube-criteria-on-refined-cross-sections)): The tests are `tests/galerkin/test_acoustics3d_r2.py`, with the unmet criterion in a separate commit.
   - **Why not an item:** Says which test file holds R2 and that the unmet criterion is asserted in a separate commit; the outcome is listed as its own item.
+- **Line** ([Third registration R3: the unmet criteria with a documented next step](../packages/galerkin/acoustics3d.md#third-registration-r3-the-unmet-criteria-with-a-documented-next-step)): The criteria above that were registered as not met and named a next step were registered again, with the thresholds they had, before any of the new runs. The next steps had partly been run post hoc already. So each R3 verdict rests on a level not run before, and the values already known are not counted for or against it. The old verdicts above stand as they are; the R3 verdicts answer whether the named next step reaches the registered threshold.
+  - **Why not an item:** Introduces the R3 registration; its outcomes are listed as their own items.
+- **Line** ([Third registration R3: the unmet criteria with a documented next step](../packages/galerkin/acoustics3d.md#third-registration-r3-the-unmet-criteria-with-a-documented-next-step)): `tests/galerkin/test_acoustics3d_reregistration.py` asserts the met clauses, prints the unmet ones and pins the P1 errors and the C3 levels m = 4, 8 post hoc (not the gates). The study runs are not part of the repository. The R3 runs used OpenBLAS one thread on Linux.
+  - **Why not an item:** Says which test file holds R3 and how the unmet clauses are handled; the outcomes are listed as their own items.
 - **Line** ([Validation](../packages/galerkin/buckling3d.md#validation)): Steel, E = 200 GPa, ν = 0.3, α = 12e-6 1/K; criteria were fixed before the first run. Criteria marked "registered, not met" are measured and reported, not asserted, and stay as registered. Tests: `tests/galerkin/test_buckling3d*.py`.
   - **Why not an item:** Explains how criteria marked "registered, not met" are handled and where the tests are; the outcomes are listed as their own items.
 - **Line** ([Validation](../packages/galerkin/conjugate_heat.md#validation)): The criteria V1–V6 were registered on 2026-12-15 before any run. The scikit-fem values of V5 were stored before this engine computed that case. A criterion that was not met is recorded below with its numbers and is not asserted by the tests; no threshold was changed. Tests: `tests/galerkin/test_conjugate_heat_manufactured.py`, `_plates.py`, `_exponential.py`, `_balance.py` and `_chip.py`, and `tests/galerkin/test_crosscheck_skfem_conjugate_heat.py` (stored scikit-fem values), with the cases in `tests/galerkin/conjugate_heat_cases.py`.
