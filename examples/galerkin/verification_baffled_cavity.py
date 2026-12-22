@@ -1,6 +1,6 @@
 # Copyright 2026 Yongha Kim (FieldAlgo)
 # SPDX-License-Identifier: Apache-2.0
-"""Acoustic modes of a rigid cavity with a half-height wall (Petyt, Lea and Koopmann's cavity).
+"""Acoustic modes of a rigid cavity with a half-height wall (the cavity of Petyt, Koopman and Pinnington).
 
 The cavity is 236 mm long and 113 mm high. A rigid wall 10 mm thick stands at mid-length and reaches half the height. The
 gas has density 1 kg/m^3 and bulk modulus 0.1183 MPa. Published frequencies of the first six modes: measured 570, 1470, 1534,
