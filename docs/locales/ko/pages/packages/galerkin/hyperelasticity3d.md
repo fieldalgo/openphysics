@@ -2,6 +2,8 @@
 
 [English](../../../../../packages/galerkin/hyperelasticity3d.md)
 
+처음이라면 따라 하기 예제부터 보세요: [첫 대변형 해석: 크게 휘는 무른 띠](hyperelasticity3d_tutorial.md).
+
 `galerkin.hyperelasticity3d.solve_neo_hookean_3d`는 [선형 탄성](elasticity3d.md)으로 다루기에는 변형이 큰 고체의
 정적 평형을 풉니다. 고무, 실리콘 포팅, 가스킷, 유연 기판이 그런 예입니다. galerkin의 첫 기하 비선형 재료입니다.
 `solve_hyperelastic_3d`는 같은 인자에 선택 인자 `model`을 더 받습니다. 압축성
