@@ -54,6 +54,7 @@ BUILTIN = {
     "thermoelectric3d": {"thermoelectric.steady3d", "thermoelectric.transient3d"},
     "thermal.conjugate2d": {"thermal.conjugate2d"},
     "thermal.conjugate3d": {"thermal.conjugate3d"},
+    "transient_flow": {"flow.transient_navier_stokes2d", "flow.transient_navier_stokes3d"},
     "em.modes2d": {"em.modes2d"},
 }
 
@@ -117,6 +118,7 @@ def test_stage_refusals_keep_their_messages():
         "thermoelectric3d": "{stage} is not a stage of the thermoelectric types; use run(document)",
         "thermal.conjugate2d": "{stage} is not a conjugate heat stage; use run(document)",
         "thermal.conjugate3d": "{stage} is not a conjugate heat stage; use run(document)",
+        "transient_flow": "{stage} is not a flow stage; use run(document) for transient flow",
         "em.modes2d": None,
     }
     assert [k.name for k in registry.kinds() if k.fresh_output] == [
@@ -130,7 +132,8 @@ def test_stage_refusals_keep_their_messages():
         "piezoelectric_dynamic3d", "em_magnetic3d", "topology3d", "em.transient_eddy2d", "mechanics_shell",
         "rotating_machine2d", "electrochemistry2d", "em.transient_eddy3d", "porous2d",
         "frame3d", "structural_dynamics3d", "homogenization", "topology2d", "thermoelectric3d",
-        "thermal.conjugate2d", "thermal.conjugate3d"]
+        "thermal.conjugate2d", "thermal.conjugate3d",
+        "transient_flow"]
 
 
 @pytest.mark.parametrize("types, kind", [
@@ -196,7 +199,8 @@ def test_unknown_type_error_lists_every_registered_type():
     # 57 until mechanics.finite_strain_plasticity3d
     # 65 until the two thermoelectric types
     # 67 until the two conjugate heat types
-    assert len(listed) == 69
+    # 69 until the two transient flow types
+    assert len(listed) == 71
     with pytest.raises(DocumentError) as error:
         Document.from_dict(data)
     assert [(d.code, d.path) for d in error.value.diagnostics] == [("E-VALUE-FORM", "physics.em1.type")]

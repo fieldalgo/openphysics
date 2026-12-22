@@ -118,8 +118,8 @@ Studio runs those documents. The last column links the page that holds its valid
 | **Fluids** | | | | | | | |
 | Stokes and Navier-Stokes flow | 2D | steady | linear (Stokes); nonlinear (Navier-Stokes) | `stokes`, `navier_stokes` | `flow.stokes2d`, `flow.navier_stokes2d` | yes | [page](packages/simcase/flow2d.md#validation-2026-12-15) |
 | Stokes and Navier-Stokes flow | 3D | steady | linear (Stokes); nonlinear (Navier-Stokes) | `stokes3d`, `navier_stokes3d` | `flow.stokes3d`, `flow.navier_stokes3d` | no | [page](packages/simcase/flow3d.md#verification-2026-12-16) |
-| Transient Navier-Stokes flow | 2D | transient | nonlinear | `transient_navier_stokes` | Python only | no | [page](packages/galerkin/transient_navier_stokes.md#validation) |
-| Transient Navier-Stokes flow | 3D | transient | nonlinear | `transient_navier_stokes3d` | Python only | no | [page](packages/galerkin/transient_navier_stokes3d.md#validation) |
+| Transient Navier-Stokes flow | 2D | transient | nonlinear | `transient_navier_stokes` | `flow.transient_navier_stokes2d` | no | [page](packages/simcase/transient_flow.md#validation) |
+| Transient Navier-Stokes flow | 3D | transient | nonlinear | `transient_navier_stokes3d` | `flow.transient_navier_stokes3d` | no | [page](packages/simcase/transient_flow.md#validation) |
 | Non-Newtonian flow | 2D | steady | nonlinear | `non_newtonian` | Python only | no | [page](packages/galerkin/non_newtonian.md#validation) |
 | Turbulence (RANS, Spalart-Allmaras) | 2D | steady | nonlinear | `rans` | Python only | no | [page](packages/galerkin/rans.md#validation) |
 | Two-phase flow with surface tension (level set) | 2D | transient | nonlinear | `level_set` | Python only | no | [page](packages/galerkin/level_set.md#validation) |

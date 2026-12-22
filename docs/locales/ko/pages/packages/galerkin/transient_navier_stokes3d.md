@@ -33,6 +33,8 @@ result.velocity[-1], result.pressure[-1], result.wall_force["y0"][-1]
 네 꼭짓점이 모두 완전 지정 면에 있는 사면체는 [`solve_stokes_3d`](stokes3d.md)처럼 거부합니다.
 먼저 그런 사면체를 나누십시오. 시험은 중심 분할을 씁니다.
 
+문서로는 [과도 유동 문서(`flow.transient_navier_stokes3d`)](../simcase/transient_flow.md)에서 풉니다.
+
 ## 입력
 
 | 인자 | 뜻 |

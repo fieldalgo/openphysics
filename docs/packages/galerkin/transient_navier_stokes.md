@@ -19,6 +19,8 @@ from galerkin.transient_navier_stokes import solve_transient_navier_stokes
 
 With `mesh_displacement` the mesh moves in time; see [Flow on a moving mesh](ale_navier_stokes.md).
 
+As a document: [transient flow documents (`flow.transient_navier_stokes2d`)](../simcase/transient_flow.md).
+
 ## Inputs
 
 | Argument | Meaning |

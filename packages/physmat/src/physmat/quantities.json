@@ -3807,6 +3807,30 @@
    "sign": {"reaction_force_per_depth": {"en": "Force the constraint exerts on the body; a component is positive along its axis.", "ko": "구속이 물체에 가하는 힘. 성분은 축 방향이 양수."}},
    "description": {"en": "Reaction force per metre of depth (output).", "ko": "깊이 1 m당 반력(출력)."}
   },
+  "wall_force": {
+   "dimension": {"M": 1, "L": 1, "T": -2},
+   "unit": "N",
+   "menu": ["N"],
+   "kind": "ordinary",
+   "rank": ["vector"],
+   "domain": null,
+   "band": null,
+   "places": ["result"],
+   "sign": {"wall_force": {"en": "Force the fluid exerts on the boundary: minus the consistent reactions of its prescribed velocity; a component is positive along its axis.", "ko": "유체가 경계에 가하는 힘: 규정 속도의 일관 반력에 음수를 곱한 값. 성분은 축 방향이 양수."}},
+   "description": {"en": "Force a flow exerts on a boundary with a prescribed velocity, such as the drag and lift on a wall (output).", "ko": "규정 속도 경계에 유동이 가하는 힘, 예를 들어 벽의 항력과 양력(출력)."}
+  },
+  "wall_force_per_depth": {
+   "dimension": {"M": 1, "T": -2},
+   "unit": "N/m",
+   "menu": ["N/m"],
+   "kind": "ordinary",
+   "rank": ["vector"],
+   "domain": null,
+   "band": null,
+   "places": ["result"],
+   "sign": {"wall_force_per_depth": {"en": "Force the fluid exerts on the boundary: minus the consistent reactions of its prescribed velocity; a component is positive along its axis.", "ko": "유체가 경계에 가하는 힘: 규정 속도의 일관 반력에 음수를 곱한 값. 성분은 축 방향이 양수."}},
+   "description": {"en": "Force per metre of depth a planar flow exerts on a boundary with a prescribed velocity (output).", "ko": "평면 유동이 규정 속도 경계에 가하는 깊이 1 m당 힘(출력)."}
+  },
   "applied_force": {
    "dimension": {"M": 1, "L": 1, "T": -2},
    "unit": "N",

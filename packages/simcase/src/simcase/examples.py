@@ -308,3 +308,5 @@ from .topology2d_examples import TOPOLOGY_CANTILEVER2D
 EXAMPLES.update(topology_cantilever2d=TOPOLOGY_CANTILEVER2D)
 from .conjugate_examples import CONJUGATE_BLOCK_DUCT3D, CONJUGATE_CHIP_CHANNEL
 EXAMPLES.update(conjugate_chip_channel=CONJUGATE_CHIP_CHANNEL, conjugate_block_duct3d=CONJUGATE_BLOCK_DUCT3D)
+from .transient_flow_examples import TRANSIENT_CHANNEL_STARTUP, TRANSIENT_DUCT_STARTUP3D
+EXAMPLES.update(transient_channel_startup=TRANSIENT_CHANNEL_STARTUP, transient_duct_startup3d=TRANSIENT_DUCT_STARTUP3D)
