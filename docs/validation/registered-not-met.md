@@ -930,6 +930,17 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Next action:** "The next action is a stabilization that separates the streamwise and wall-normal lengths of the thin wall cells (anisotropic SUPG) and a fresh registration of T1–T5 and N1."
   - **Impact:** 2D RANS with the Spalart–Allmaras model: not established: "between 0.1 and 0.9 δ99"
 
+### [ray_tracing.md](../packages/galerkin/ray_tracing.md)
+
+- **Item** ([Validation](../packages/galerkin/ray_tracing.md#validation)): Check: G6 layered index: n sin θ kept; Criterion: 1e-11; Measured: rms 3.0e-6 to 5.0e-5 for steps of 0.01 to 0.04 m: registered, not met
+  - **Cause:** "because |p| = n holds only to that order"
+  - **Next action:** "A shorter step reduces the error; no change of the method is planned"
+  - **Impact:** Ray tracing through 3D regions of given index: not established: "G6 layered index: n sin θ kept; Criterion: 1e-11"
+- **Item** ([Validation](../packages/galerkin/ray_tracing.md#validation)): G6 is not met as registered. The momentum along the layers is kept to 3.3e-16, but the direction and the index at the end of a ray give n sin θ only to the second order of the step, because |p| = n holds only to that order. The order measured on 60 rays is 1.94 to 2.09. A shorter step reduces the error; no change of the method is planned.
+  - **Cause:** "because |p| = n holds only to that order"
+  - **Next action:** "A shorter step reduces the error; no change of the method is planned"
+  - **Impact:** Ray tracing through 3D regions of given index: not established: "the direction and the index at the end of a ray give n sin θ only to the second order of the step"
+
 ### [reduced_basis.md](../packages/galerkin/reduced_basis.md)
 
 - **Item** ([Validation](../packages/galerkin/reduced_basis.md#validation)): R5; Case and criterion: pyMOR 2026.2.0 (BSD-2-Clause AND BSD-3-Clause), stored values from a separate process on the R1 operators. (a) POD singular values within 1e-8 for those ≥ 1e-6 of the largest. (b) Same basis: reduced solutions within 1e-10 and bounds within 1e-6. (c) pyMOR's own greedy: N within ±3, and its test error ≤ 1e-4; Result: (a) **registered, not met**: 5.1e-6 (below). (b) 1.4e-15 and 1.2e-7. Pass. (c) N 20 against 20, 1.8e-7. Pass

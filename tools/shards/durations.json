@@ -1231,6 +1231,7 @@
     "tests/galerkin/test_electrochemistry_corners.py": 0.7,
     "tests/galerkin/test_mesh_walk.py": 3.0,
     "tests/galerkin/test_particle_tracing.py": 25.0,
-    "tests/galerkin/test_reference_particle_tracing.py": 1.0
+    "tests/galerkin/test_reference_particle_tracing.py": 1.0,
+    "tests/galerkin/test_ray_tracing.py": 27.0
   }
 }

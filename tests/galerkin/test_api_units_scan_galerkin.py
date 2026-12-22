@@ -1207,6 +1207,14 @@ def _particle_field():
     return ParticleField, dict(values=[[[0.0, 0.0, 1.0]], [[0.0, 0.0, 2.0]]], location="element", time=[0.0, 1.0])
 
 
+def _rays():
+    from galerkin.mesh3d import box_mesh
+    from galerkin.ray_tracing import trace_rays_3d
+    return trace_rays_3d, dict(mesh=box_mesh(1.0, 1.0, 1.0, 2, 2, 2), position=[[0.3, 0.4, 0.5]],
+                               ray_direction=(1.0, 0.0, 0.0), refractive_index=1.5, step_length=0.1,
+                               maximum_path_length=0.5)
+
+
 def _level_set_mesh():
     from galerkin.mesh import rectangle_mesh
     return rectangle_mesh(1.0, 1.0, 24, 24)
@@ -1827,6 +1835,7 @@ STRING_CASES = {"galerkin.thermal:solve_steady_heat": _steady_heat,
                 "galerkin.particle_tracing:trace_charged_particles_3d": _charged_particles,
                 "galerkin.particle_tracing:trace_drag_particles_3d": _drag_particles,
                 "galerkin.particle_tracing:ParticleField": _particle_field,
+                "galerkin.ray_tracing:trace_rays_3d": _rays,
                 "galerkin.fatigue:basquin_damage": _basquin_damage,
                 "galerkin.fatigue:coffin_manson_damage": _coffin_manson_damage,
                 "galerkin.fatigue:equivalent_stress": _equivalent_stress,

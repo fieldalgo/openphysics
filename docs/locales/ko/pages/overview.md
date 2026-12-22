@@ -57,6 +57,7 @@ Python API를 직접 호출하거나, 지원하는 모델을 JSON으로 실행�
 | 구속된 3D 고체의 응답 스펙트럼(지진·충격) | [모드 최대 응답, SRSS와 CQC](packages/galerkin/response_spectrum3d.md) | 미지원 | 미지원 |
 | 응력·소성 변형률 이력의 피로 손상(후처리) | [rainflow 세기와 Miner 손상](packages/galerkin/fatigue.md) | 미지원 | 미지원 |
 | 주어진 3D 장 속 전하 입자와 항력 입자 | [입자 추적](packages/galerkin/particle_tracing.md) | 미지원 | 미지원 |
+| 굴절률이 주어진 3D 영역 속 기하광학 광선 | [광선 추적](packages/galerkin/ray_tracing.md) | 미지원 | 미지원 |
 | 3D 과도 열전도와 준정적 열응력 | [히터 가열·냉각](packages/galerkin/transient_heater_3d.md) | [`mechanics.transient_thermoelastic3d`](packages/simcase/mechanics_transient_thermoelastic3d.md) | 미지원 |
 | 온도 의존 비저항을 적용한 3D 정전압 히터 | [과도 연성 예제](packages/galerkin/temperature_dependent_heater_3d.md) | [`joule.transient3d`](packages/simcase/joule_transient3d.md) | 미지원 |
 | 선형탄성 | 지원 | `mechanics.elasticity2d`: 균질 직사각형 또는 재료 영역 | 미지원 |
