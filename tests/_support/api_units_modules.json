@@ -34,6 +34,7 @@
       "galerkin.shell",
       "galerkin.eddy_current_axisymmetric",
       "galerkin.transient_eddy_current",
+      "galerkin.circuit_eddy_current",
       "galerkin.rotating_machine",
       "galerkin.level_set",
       "galerkin.electrochemistry",
