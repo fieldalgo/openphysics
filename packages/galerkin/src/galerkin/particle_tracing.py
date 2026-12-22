@@ -106,7 +106,8 @@ class ParticleTrajectories3DResult(ResultSurface):
     """Particle paths: time (S,) s, position (S, P, 3) m and velocity (S, P, 3) m/s at those times.
 
     status (P,): "completed" (followed to the last time), "stopped" or "escaped" (at a wall), or, with a
-    warning, "reflection_limit" (more than 100 reflections in one step) or "lost" (the mesh walk failed).
+    warning, "reflection_limit" (more than 100 reflections in one step), "speed_limit" (a charge about to pass a
+    tenth of the speed of light; it keeps the state before that step) or "lost" (the mesh walk failed).
     end_time (P,) s is when the particle ended; later rows repeat its last position and the velocity it had
     there. wall_tag (P,) names the wall that ended it ("" for none or an untagged face) and reflection_count
     (P,) counts its reflections. final_tetrahedron (P,) holds the last position. step_resolution (P,) tells
@@ -298,6 +299,7 @@ class _Cloud:
         left = self.active()
         self.status[left] = "completed"
         for status, why in (("reflection_limit", f"met walls more than {REFLECTION_LIMIT} times in one step"),
+                            ("speed_limit", "passed a tenth of the speed of light, where the solve does not hold,"),
                             ("lost", "could not be followed through the mesh")):
             bad = np.flatnonzero(self.status == status)
             if len(bad):
@@ -365,13 +367,6 @@ def _cross(a, b):
                      a[:, 0] * b[:, 1] - a[:, 1] * b[:, 0]], axis=1)
 
 
-def _refuse_fast(velocity, when):
-    fastest = float(np.sqrt(dot(velocity, velocity).max()))
-    if fastest > SPEED_LIMIT:
-        raise ValueError(f"a particle moves at {fastest:.6g} m/s {when}, above a tenth of the speed of light "
-                         f"({SPEED_LIMIT:.6g} m/s): the solve is not relativistic")
-
-
 def trace_charged_particles_3d(mesh, *, position, initial_velocity, particle_charge, particle_mass, time,
                                electric_field=None, magnetic_flux_density=None, steps_per_interval=1,
                                wall_actions=None, default_wall_action="escape") -> ParticleTrajectories3DResult:
@@ -381,8 +376,8 @@ def trace_charged_particles_3d(mesh, *, position, initial_velocity, particle_cha
     particle_charge (C, signed) and particle_mass (kg): a number or one per particle. time: the output times
     in s, the first being the start; every interval takes steps_per_interval equal steps. electric_field (V/m)
     and magnetic_flux_density (T): see the module; None is zero. wall_actions: {face tag: "escape", "stop" or
-    "reflect"}; other exterior faces follow default_wall_action. A speed above a tenth of that of light raises
-    ValueError.
+    "reflect"}; other exterior faces follow default_wall_action. A starting speed above a tenth of that of
+    light raises ValueError; a particle that would pass it on the way is ended there ("speed_limit").
     """
     cloud = _Cloud(mesh, position, initial_velocity, time, wall_actions, default_wall_action)
     count, walk = len(cloud.x), cloud.walk
@@ -392,7 +387,10 @@ def trace_charged_particles_3d(mesh, *, position, initial_velocity, particle_cha
     electric, magnetic = (None if value is None else _Field(value, name, walk, cloud.quadratic, span)
                           for name, value in (("electric_field", electric_field),
                                               ("magnetic_flux_density", magnetic_flux_density)))
-    _refuse_fast(cloud.v, "at the start")
+    fastest = float(np.sqrt(dot(cloud.v, cloud.v).max()))
+    if fastest > SPEED_LIMIT:
+        raise ValueError(f"a particle starts at {fastest:.6g} m/s, above a tenth of the speed of light "
+                         f"({SPEED_LIMIT:.6g} m/s): the solve is not relativistic")
     rotation = np.zeros(count)
 
     def turn(ids, clock, length):
@@ -421,13 +419,18 @@ def trace_charged_particles_3d(mesh, *, position, initial_velocity, particle_cha
         return ids[cloud.status[ids] == _ACTIVE]
 
     def step(ids, start, dt):
-        ids = drift(ids, start, 0.5 * dt, start)
-        if not len(ids):
-            return
-        middle = start + 0.5 * dt
-        rotation[ids] = np.maximum(rotation[ids], turn(ids, np.full(len(ids), middle), np.full(len(ids), dt)))
-        _refuse_fast(cloud.v[ids], f"at {middle:.6g} s")
-        drift(ids, middle, 0.5 * dt, start + dt)
+        kept = (cloud.x, cloud.v, cloud.tet, cloud.reflections, cloud.wall_tag)
+        before = [array[ids] for array in kept]
+        moving = drift(ids, start, 0.5 * dt, start)
+        if len(moving):
+            middle, count = start + 0.5 * dt, len(moving)
+            angle = turn(moving, np.full(count, middle), np.full(count, dt))
+            rotation[moving] = np.maximum(rotation[moving], angle)
+            drift(moving, middle, 0.5 * dt, start + dt)
+        fast = np.sqrt(dot(cloud.v[ids], cloud.v[ids])) > SPEED_LIMIT
+        for array, values in zip(kept, before):                    # such a particle keeps its last valid state
+            array[ids[fast]] = values[fast]
+        cloud.end(ids[fast], "speed_limit", start)
 
     rows = _run(cloud, steps_per_interval, step)
     return cloud.result(mesh, *rows, rotation, np.zeros(count))
