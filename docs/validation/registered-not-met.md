@@ -1587,6 +1587,14 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "Both come from discretising a discontinuous current drive in time: the coil's air flux jumps at t = 0⁺."
   - **Next action:** not documented
   - **Impact:** 3D transient eddy currents (time domain): not established: "DC limit (a current step) −2.87e-2"
+- **Item** ([A current or voltage step](../packages/galerkin/transient_eddy_current_3d.md#a-current-or-voltage-step)): Gate: C1; Check: energy balance with `source_work` and the trapezoid loss, `backward_euler_steps=2`; Criterion: ≤ 1e-2; Measured: RL 1.2e-14; wire −1.17e-3; **core +4.88e-2**; Verdict: **registered, not met** on the core; met on RL and the wire
+  - **Cause:** "The eddy loss of a current step into a conducting saturating core is concentrated at t = 0⁺ and is not resolved in time at 300 steps."
+  - **Next action:** not documented
+  - **Impact:** 3D transient eddy currents (time domain): not established: "core +4.88e-2"
+- **Item** ([A current or voltage step](../packages/galerkin/transient_eddy_current_3d.md#a-current-or-voltage-step)): "The voltage does not go negative" is therefore met on the linear cases and **registered, not met** on the saturating core with two start steps. There BDF2, which is not monotone, still undershoots by 2.3 % of the first voltage; C2b's tolerance was set after the probe. Where strict non-negativity matters, use `time_integration="backward_euler"` (C2c), which is first order.
+  - **Cause:** "There BDF2, which is not monotone, still undershoots by 2.3 % of the first voltage; C2b's tolerance was set after the probe."
+  - **Next action:** "Where strict non-negativity matters, use `time_integration="backward_euler"` (C2c), which is first order."
+  - **Impact:** 3D transient eddy currents (time domain): not established: "on the saturating core with two start steps"
 
 ### [transient_navier_stokes3d.md](../packages/galerkin/transient_navier_stokes3d.md)
 
