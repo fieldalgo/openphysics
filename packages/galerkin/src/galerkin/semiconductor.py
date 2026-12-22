@@ -46,9 +46,18 @@ class DriftDiffusionResult(ResultSurface):
 
     Contact currents are per metre of depth, positive when conventional current enters the device from
     the external circuit through that contact; a gate carries none. ``solver`` holds the iteration count,
-    the final scaled update norms, the rounding scale of each contact current
-    (``64 eps`` times the sum of the magnitudes of its terms before cancellation) and the recombination
-    current ``e * integral(R)``.
+    the final scaled update norms, the rounding scale of each contact current and its two parts, the
+    recombination current ``e * integral(R)``, and ``equal_ohmic_voltages``.
+
+    The rounding scale of a contact current is the sum of two parts, both kept in ``solver``:
+    ``current_flux_rounding_per_depth``, ``64 eps`` times the rounding magnitude of the contact's flux terms
+    (the relative errors of the density, the Bernoulli function and the products, and the absolute error of the
+    quasi-Fermi difference from its operands), and ``current_residual_share_per_depth``, the contact's share of the
+    residual the solve left (the free nodes' |F_n| + |F_p| weighted by the contact's harmonic weight).
+    ``equal_ohmic_voltages`` is True when every ohmic contact is held at the same applied voltage: the exact
+    terminal currents are then zero and any computed current is error, whatever its size.
+    ``weighted_current_per_depth`` is the weighted-residual estimate of each contact current, a cross-check of
+    the contact residual, with ``weighted_current_rounding_scale_per_depth``.
     """
     electrode_potential: Mapping
     electric_potential: np.ndarray
@@ -186,7 +195,7 @@ def solve_drift_diffusion(mesh, *, relative_permittivity, temperature, intrinsic
     ohmic_contacts: ``{boundary node tag: volts}``; each value is one voltage or a sequence, one per bias point.
     gate_contacts: the same for gates, whose nodes must touch insulator elements only.
     work_function_difference: ``{gate tag: phi_ms (V)}``; None is 0. The gate holds ``psi = V_g - phi_ms``.
-    method: "newton" (full Newton on psi, n, p) or "gummel".
+    method: "newton" (full Newton on psi and the quasi-Fermi potentials) or "gummel".
     bias_step: the largest change of any contact voltage per continuation step (V); None is 0.05 V. A step
         that does not converge is halved, at most 8 times, before DriftDiffusionConvergenceError.
 
@@ -299,7 +308,7 @@ def solve_drift_diffusion(mesh, *, relative_permittivity, temperature, intrinsic
     if not ok:
         raise DriftDiffusionConvergenceError(
             f"the equilibrium (all contacts at 0 V) did not converge with {method} after {iterations} iterations; "
-            f"last scaled updates (psi/V_T, dn/n, dp/p) = {_fmt(norms)}{_worst(problem)}")
+            f"last scaled updates (psi, delta_n, delta_p; V_T) = {_fmt(norms)}{_worst(problem)}")
     equilibrium = _result(problem, state, zero, iterations, norms)
     results, previous = [], zero
     for k in range(count):
@@ -330,8 +339,8 @@ def _ramp(problem, state, start, target, method, step, index, count):
     while True:
         t_new = 1.0 if 1.0 - (t + dt) < 1e-12 else t + dt
         volts = {tag: start[tag] + t_new * (target[tag] - start[tag]) for tag in target}
-        saved = (state.psi.copy(), state.n.copy(), state.p.copy())
-        problem.apply_dirichlet(state, problem.dirichlet(volts))
+        saved = state.copy()
+        problem.set_bias(state, volts)
         ok, its, norms = problem.solve(state, method)
         iterations += its
         if ok:
@@ -340,13 +349,13 @@ def _ramp(problem, state, start, target, method, step, index, count):
                 return iterations, norms
             dt = min(full, 2.0 * dt)
             continue
-        state.psi[:], state.n[:], state.p[:] = saved
+        state.assign(saved)
         if dt <= full / 2 ** _dd.HALVINGS * (1 + 1e-12):
             here = {tag: start[tag] + t * (target[tag] - start[tag]) for tag in target}
             raise DriftDiffusionConvergenceError(
                 f"bias step to point {index + 1} of {count} did not converge with {method}: from {here} V "
                 f"towards {target} V, after {_dd.HALVINGS} halvings (smallest contact step {dt * span:.3g} V); "
-                f"last scaled updates (psi/V_T, dn/n, dp/p) = {_fmt(norms)}{_worst(problem)}")
+                f"last scaled updates (psi, delta_n, delta_p; V_T) = {_fmt(norms)}{_worst(problem)}")
         dt /= 2.0
 
 
@@ -361,12 +370,12 @@ def _result(problem, state, volts, iterations, norms):
     vt, c0 = problem.vt, problem.c0
     psi = state.psi * vt
     semi = d.semi_index >= 0
-    n = np.where(semi, state.n * c0, np.nan)
-    p = np.where(semi, state.p * c0, np.nan)
-    with np.errstate(invalid="ignore", divide="ignore"):
-        phin = np.where(semi, psi - vt * np.log(n / d.ni), np.nan)
-        phip = np.where(semi, psi + vt * np.log(p / d.ni), np.nan)
-    r, _, _ = _dd.recombination(d, np.nan_to_num(n), np.nan_to_num(p), d.ni)
+    n_hat, p_hat = problem.densities(state)
+    n = np.where(semi, n_hat * c0, np.nan)
+    p = np.where(semi, p_hat * c0, np.nan)
+    phin = np.where(semi, vt * (state.ref + state.delta_n), np.nan)
+    phip = np.where(semi, vt * (state.ref + state.delta_p), np.nan)
+    r, _, _, _ = problem.recombination(state, n_hat, p_hat)
     rv = np.bincount(d.pieces["node"], d.pieces["volume"] * r, minlength=len(d.nodes))
     with np.errstate(invalid="ignore", divide="ignore"):
         rate = np.where(semi, rv / d.volume, np.nan)
@@ -381,7 +390,13 @@ def _result(problem, state, volts, iterations, norms):
         "rounding_floor": bool(info.get("rounding_floor", False)),
         "residual_ratio": float(info.get("residual_ratio", np.nan)),
         "residual_equation": info.get("residual_equation"), "residual_node": info.get("residual_node"),
-        "current_rounding_scale_per_depth": MappingProxyType({k: 64 * eps * v[2] for k, v in currents.items()}),
+        "current_rounding_scale_per_depth": MappingProxyType({k: 64 * eps * v[2] + v[5] for k, v in currents.items()}),
+        "current_flux_rounding_per_depth": MappingProxyType({k: 64 * eps * v[2] for k, v in currents.items()}),
+        "current_residual_share_per_depth": MappingProxyType({k: v[5] for k, v in currents.items()}),
+        "equal_ohmic_voltages": len({float(volts[c[0]]) for c in d.contacts if c[2] == "ohmic"}) == 1,
+        "weighted_current_per_depth": MappingProxyType({k: v[3] for k, v in currents.items()}),
+        "weighted_current_rounding_scale_per_depth": MappingProxyType({k: 64 * eps * v[4]
+                                                                       for k, v in currents.items()}),
         "recombination_current_per_depth": recombination,
         "recombination_rounding_scale_per_depth": 64 * eps * recombination_magnitude,
     })
