@@ -6,6 +6,8 @@ The plate is 10 x 10 x 1 m; E = 200 GPa, nu = 0.3, density 8000 kg/m^3. Publishe
 167.89 Hz (NAFEMS R0016, "Selected Benchmarks for Forced Vibration", 1993, test 21, as quoted by the Abaqus Benchmarks
 Guide 2016, 4.5.9). They are values of thick-plate theory, so a solid need not reproduce them exactly.
 
+The text of that guide prints a thickness of 0.05 m; its input files use 1.0 m, and only 1 m fits the frequencies.
+
 Bending is antisymmetric about the mid-surface, and each mode is symmetric or antisymmetric about the two planes through the
 centre. One quarter of the upper half with those conditions gives each mode as the lowest one of a small model.
 
