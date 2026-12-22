@@ -10,6 +10,7 @@ import numpy as np
 
 import verification_plate_cracks as plate_cracks
 import verification_skew_plate as skew_plate
+import verification_thick_plate_modes as thick_plate_modes
 import verification_twisted_beam as twisted_beam
 
 
@@ -50,3 +51,10 @@ def test_twisted_beam_short_ladder():
         print("twisted beam:", n, values)
     for name, value in values.items():
         assert abs(value - twisted_beam.REFERENCE[name][0]) <= 0.1*twisted_beam.REFERENCE[name][0]
+
+
+def test_thick_plate_modes_short_ladder():
+    """NAFEMS test 21 as quoted: the first frequency, 45.897 Hz, within 12 % on the short ladder."""
+    values = [thick_plate_modes.solve(n) for n in thick_plate_modes.CI_LADDER]
+    print("thick plate:", values)
+    assert abs(values[-1]["mode (1, 1)"] - 45.897) <= 0.12*45.897
