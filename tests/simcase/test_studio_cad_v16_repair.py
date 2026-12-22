@@ -408,3 +408,13 @@ def test_a_gap_wider_than_gap_mm_is_not_closed(worker):
     text = lifted_top((DATA / "box_mm.step").read_text(encoding="utf-8"), 0.5)
     reply = replayed(worker, text, {"gap_mm": 0.4})
     assert (reply["ok"], reply["code"], reply["params"]["reason"]) == (False, "CAD_REPAIR", "open")
+
+
+def test_a_repaired_face_the_display_cannot_draw_is_refused(worker):
+    """Section 5.1 `display`: a lid inset 0.05 mm and lifted 0.4 mm, repaired at 0.6 mm, takes the kernel's sewing
+    (the exact path does not cover a gap off both sides), whose sewn edges carry about 0.8 mm; the reply's display
+    mesh then leaves a face without a triangle, and the repair says so with the face and the widest tolerance."""
+    reply = replayed(worker, inset_lifted_top((DATA / "box_mm.step").read_text(encoding="utf-8"), 0.05, 0.4), {"gap_mm": 0.6})
+    assert (reply["ok"], reply["code"], reply["path"], reply["params"]["reason"]) == (False, "CAD_REPAIR", "/commands/1", "display")
+    assert re.fullmatch(r"\?body3/\d+", reply["params"]["face"])
+    assert reply["params"]["largest_tolerance_mm"] > 0.4
