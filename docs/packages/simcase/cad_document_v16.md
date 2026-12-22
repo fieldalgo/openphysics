@@ -555,7 +555,10 @@ search and removes nothing.
   enters no mesh key.
 - **Search.** This section's rules on the body as the replay leaves it, with each of the three sizes the body's
   bounding-box diagonal, the largest a `defeature` accepts, so every group the rules find is found; no `keep`,
-  no deletion. The same body gives the same groups in the same order.
+  no deletion. The same body gives the same groups in the same order. The search takes holes, then fillets, then
+  chamfers, and a face taken by an earlier kind is not offered to a later one, so the survey reports the groups as
+  found at those sizes: a `defeature` at smaller sizes can group a face differently (a cylindrical face taken as a
+  hole here can be a fillet there). Studio reads the sizes from it, not the groups a `defeature` will remove.
 - **Reply.** The replay's reply, unchanged, with `defeature_survey`:
   `{"body", "groups", "kinds", "complete", "params"}`, in this order. `groups` lists `[{"group", "kind", "size_mm", "faces"}]` in face order, as a
   `defeature`'s groups are listed without `kept`. `kinds` holds, for each kind found, in the order `hole`,
