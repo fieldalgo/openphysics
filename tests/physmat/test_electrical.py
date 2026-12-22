@@ -337,7 +337,8 @@ def test_n7_two_processes_dump_the_same_records():
         done = subprocess.run([sys.executable, "-c", DUMP], env=env, capture_output=True, timeout=300)
         assert done.returncode == 0, done.stderr
         dumps.append(done.stdout)
-    assert dumps[0] == dumps[1] and len(json.loads(dumps[0])) == len(RECORDS) + 3
+    # tungsten's k, c_p and sigma, and its thermal expansion (metal_tables.json)
+    assert dumps[0] == dumps[1] and len(json.loads(dumps[0])) == len(RECORDS) + 4
 
 
 # ---- N8 -----------------------------------------------------------------------------------------------------
