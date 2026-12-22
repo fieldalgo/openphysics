@@ -159,7 +159,7 @@ test('the new faces in words, by the op of the command their reference names',()
  assert.equal(B.cadFaceLabel('body12/enclosure11/side',ko,doc),'외곽 영역 · 옆면');
  assert.deepEqual(S.CAD_ENCLOSURE_FACES.box,['x_low','x_high','y_low','y_high','z_low','z_high']);
  assert.equal(T.featureText(doc,doc.commands[5]),'enclosure11 · new body12 · box around all bodies');
- assert.equal(T.featureText(doc,doc.commands[6]),'cavity13 · new body14 · void 0 of body3');
+ assert.equal(T.featureText(doc,doc.commands[6]),'cavity13 · new body14 · void 1 of body3');
  assert.equal(T.featureText(doc,doc.commands[4]),'repair10 · repair body3 · gaps up to 0.01 mm · holes patched');
 });
 
