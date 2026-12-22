@@ -1382,6 +1382,9 @@ HYPERELASTIC_DOCUMENT_MENUS = {"ogden_relative_weight": ("1",), "ogden_exponent"
 # plane (a document key); gap gains the result place.
 CONTACT_DOCUMENT_OUTPUT_ONLY = {"contact_pressure": "Pa", "contact_force": "N", "contact_area": "m^2"}
 CONTACT_DOCUMENT_MENUS = {"normal_direction": ("1",)}
+#: the outputs of simcase's mechanics.contact2d documents: the nodal contact force per depth and the friction fields
+CONTACT2D_DOCUMENT_OUTPUT_ONLY = {"contact_force_per_depth": "N/m", "tangential_traction": "Pa", "slip": "m",
+                                  "slip_increment": "m"}
 # The registry addition of simcase's mechanics.plate2d and mechanics.shell3d documents: a laminated shell's material
 # axis (a document direction); thickness, radius and shear_correction_factor gain the document place.
 SHELL_DOCUMENT_MENUS = {"material_axis": ("1",)}
@@ -1592,7 +1595,7 @@ def test_r11_every_menu_equals_the_design_table():
               PHASE_CHANGE_MENUS, PHASE_CHANGE_OUTPUT_ONLY, RANDOM_VIBRATION_MENUS, STRESS_OPTIC_MENUS,
               COHESIVE_MENUS, PLASTICITY_DOCUMENT_OUTPUT_ONLY, PLASTICITY_DOCUMENT_MENUS,
               HYPERELASTICITY_DOCUMENT_OUTPUT_ONLY, HYPERELASTICITY_DOCUMENT_MENUS, CONTACT_DOCUMENT_OUTPUT_ONLY,
-              CONTACT_DOCUMENT_MENUS, HYPERELASTIC_MODEL_MENUS, FATIGUE_MENUS, RESPONSE_SPECTRUM_MENUS,
+              CONTACT_DOCUMENT_MENUS, CONTACT2D_DOCUMENT_OUTPUT_ONLY, HYPERELASTIC_MODEL_MENUS, FATIGUE_MENUS, RESPONSE_SPECTRUM_MENUS,
               NONLINEAR_MATERIAL_MENUS, HYPERELASTIC_DOCUMENT_MENUS, PIEZO_MODES_DOCUMENT_OUTPUT_ONLY,
               PIEZO_HARMONIC_DOCUMENT_OUTPUT_ONLY, PIEZO_LOSS_MENUS, TOPOLOGY3D_OUTPUT_ONLY, RANS_MENUS,
               ROTATING_MACHINE_MENUS, LEVEL_SET_MENUS, TOPOLOGY_MMA_OUTPUT_ONLY, TOPOLOGY_MMA_MENUS,
@@ -1636,7 +1639,7 @@ def test_r11_every_menu_equals_the_design_table():
                        **PLATE_OUTPUT_ONLY, **ADAPTIVE_OUTPUT_ONLY, **TOPOLOGY_OUTPUT_ONLY,
                        **PHASE_CHANGE_OUTPUT_ONLY, **PLASTICITY_DOCUMENT_OUTPUT_ONLY,
                        **HYPERELASTICITY_DOCUMENT_OUTPUT_ONLY, **CONTACT_DOCUMENT_OUTPUT_ONLY,
-                       **PIEZO_MODES_DOCUMENT_OUTPUT_ONLY, **PIEZO_HARMONIC_DOCUMENT_OUTPUT_ONLY,
+                       **CONTACT2D_DOCUMENT_OUTPUT_ONLY, **PIEZO_MODES_DOCUMENT_OUTPUT_ONLY, **PIEZO_HARMONIC_DOCUMENT_OUTPUT_ONLY,
                        **TOPOLOGY3D_OUTPUT_ONLY, **TOPOLOGY_MMA_OUTPUT_ONLY, **ELECTROCHEMISTRY_OUTPUT_ONLY,
                        **ELECTROCHEMISTRY_DOCUMENT_OUTPUT_ONLY, **POROELASTICITY_OUTPUT_ONLY, **FRAME_OUTPUT_ONLY,
                        **EXPLICIT_DYNAMICS_OUTPUT_ONLY, **TRANSIENT_FLOW_OUTPUT_ONLY,
