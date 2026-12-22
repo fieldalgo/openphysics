@@ -41,20 +41,24 @@ function legacyFixtures(){
  return {v1,edited,v2,split,pending,metres};
 }
 
-/** A version 14 document from a version 15 one without study meshes: only the version. */
+/** A version 15 document from a version 16 one without the version 16 keys: only the version. */
+function asV15(doc){
+ return {...structuredClone(doc),version:15};
+}
+/** A version 14 document from a version 15 or 16 one without study meshes: only the version. */
 function asV14(doc){
  return {...structuredClone(doc),version:14};
 }
-/** A version 13 document from a version 14 or 15 one without tables, coupling or study meshes: only the version. */
+/** A version 13 document from a version 14 to 16 one without tables, coupling or study meshes: only the version. */
 function asV13(doc){
  return {...structuredClone(doc),version:13};
 }
-/** A version 12 document from a version 13 to 15 part document: only the version. */
+/** A version 12 document from a version 13 to 16 part document: only the version. */
 function asV12(doc){
  assert.ok(doc.kind===undefined,'asV12 takes a part document only');
  return {...structuredClone(doc),version:12};
 }
-/** A version 11 document from a version 12 to 15 one without sweeps: only the version. */
+/** A version 11 document from a version 12 to 16 one without sweeps: only the version. */
 function asV11(doc){
  const out=doc.version>=13?asV12(doc):structuredClone(doc);
  assert.ok(!out.studies.some(x=>x.kind==='sweep'),'asV11 takes version 11 content only');
@@ -118,7 +122,7 @@ test('a version 1-3 file is upgraded in memory as the contract says',()=>{
  const f=legacyFixtures();
  const v1=S.readCadDocument(f.v1);
  assert.deepEqual(Object.keys(v1),['format','version','name','unit','next_id','files','workplanes','commands','materials','bodies','interfaces','conditions','studies']);
- assert.equal(v1.version,15);assert.deepEqual(v1.studies,[]);assert.deepEqual(v1.files,[]);assert.equal(v1.next_id,2);assert.deepEqual(v1.workplanes,[]);assert.deepEqual(v1.conditions,[]);
+ assert.equal(v1.version,16);assert.deepEqual(v1.studies,[]);assert.deepEqual(v1.files,[]);assert.equal(v1.next_id,2);assert.deepEqual(v1.workplanes,[]);assert.deepEqual(v1.conditions,[]);
  assert.deepEqual([v1.materials,v1.bodies,v1.interfaces],[[],[],[]]);
  assert.equal(JSON.stringify(v1.commands),JSON.stringify(v5Commands(f.v1.commands)));
  // the last set_dimension of each target is folded into its constraint and the commands are dropped
@@ -162,9 +166,9 @@ const v10Of=doc=>({...doc,version:10,studies:[]});
 const v11Of=doc=>({...doc,version:11});
 /** The version 12 form of a version 11 document (version 12 section 12): only the version. */
 const v12Of=doc=>({...doc,version:12});
-/** The current form of a version 12 document: a part document; versions 13, 14 and 15 change only the version
+/** The current form of a version 12 document: a part document; versions 13, 14, 15 and 16 change only the version
  * (section 12 of each). */
-const currentOf=doc=>({...doc,version:15});
+const currentOf=doc=>({...doc,version:16});
 
 test('a version 4 file is upgraded to version 5, then 6, 7, 8, 9, 10 and 11, exactly as the contracts say',()=>{
  for(const doc of Object.values(legacyFixtures())){
@@ -271,10 +275,10 @@ test('a version 9 file is upgraded to version 10, then 11, exactly as the contra
   e=>e.code==='CAD_SCHEMA'&&e.path==='/materials/0/density');
 });
 
-test('a version 10 file is upgraded to version 11, then 12, 13, 14 and 15, exactly as the contracts say',()=>{
+test('a version 10 file is upgraded to version 11, then 12, 13, 14, 15 and 16, exactly as the contracts say',()=>{
  for(const doc of Object.values(legacyFixtures())){
   const v11=S.readCadDocument(doc),v10=asV10(v11),again=S.readCadDocument(v10);
-  // versions 11, 12, 13, 14 and 15: only the version changes
+  // versions 11, 12, 13, 14, 15 and 16: only the version changes
   assert.equal(JSON.stringify(again),JSON.stringify(currentOf(v12Of(v11Of(v10)))));
   assert.equal(JSON.stringify(S.upgradeCadDocument(v10)),JSON.stringify(v11));
   assert.equal(v10.version,10,'the input is left unchanged');
@@ -291,28 +295,28 @@ test('a version 10 file is upgraded to version 11, then 12, 13, 14 and 15, exact
    e=>e.code==='CAD_SCHEMA'&&e.path==='/materials/0/'+key,key);
 });
 
-test('saving writes version 15 and reopening keeps the document byte for byte',()=>{
+test('saving writes version 16 and reopening keeps the document byte for byte',()=>{
  for(const doc of Object.values(legacyFixtures())){
   const upgraded=S.readCadDocument(doc),text=M.writeModel3dSession(upgraded);
-  assert.equal(JSON.parse(text).document.version,15);
+  assert.equal(JSON.parse(text).document.version,16);
   const back=M.readModel3dSession(JSON.parse(text)).document;
   assert.equal(JSON.stringify(back),JSON.stringify(upgraded));
-  assert.deepEqual(S.readCadDocument(back),upgraded,'reading a version 15 file is the identity');
+  assert.deepEqual(S.readCadDocument(back),upgraded,'reading a version 16 file is the identity');
  }
- // a session holding a version 1-3 document opens as version 15
+ // a session holding a version 1-3 document opens as version 16
  const old={format:'openphysics-studio-session',version:1,application:'model3d',document:legacyFixtures().pending};
- assert.equal(M.readModel3dSession(old).document.version,15);
+ assert.equal(M.readModel3dSession(old).document.version,16);
  assert.throws(()=>M.writeModel3dSession(legacyFixtures().v2),e=>e.code==='CAD_VERSION'&&/unsupported CAD/.test(e.message));
- for(const older of [asV4,asV5,asV6,asV7,asV8,asV9,asV10,asV11,asV12,asV13,asV14])
-  assert.throws(()=>M.writeModel3dSession(older(S.readCadDocument(legacyFixtures().v2))),e=>e.code==='CAD_VERSION','a session saves version 15 only');
+ for(const older of [asV4,asV5,asV6,asV7,asV8,asV9,asV10,asV11,asV12,asV13,asV14,asV15])
+  assert.throws(()=>M.writeModel3dSession(older(S.readCadDocument(legacyFixtures().v2))),e=>e.code==='CAD_VERSION','a session saves version 16 only');
 });
 
 test('a newer version is refused by version and nothing is loaded',()=>{
- const newer={...S.readCadDocument(plate(1)),version:16,anything:'new'};
- assert.throws(()=>S.readCadDocument(newer),e=>e.code==='CAD_VERSION_NEWER'&&e.path==='/version'&&/version 16/.test(e.message));
+ const newer={...S.readCadDocument(plate(1)),version:17,anything:'new'};
+ assert.throws(()=>S.readCadDocument(newer),e=>e.code==='CAD_VERSION_NEWER'&&e.path==='/version'&&/version 17/.test(e.message));
  const file={format:'openphysics-studio-session',version:1,application:'model3d',document:newer};
  assert.throws(()=>M.readModel3dSession(file),e=>e.code==='CAD_VERSION_NEWER'&&/newer Studio/.test(e.message));
- for(const version of [0,'4',4.5,'5',5.5,'6',6.5,'7',7.5,'8',8.5,'9',9.5,'10',10.5,'11',11.5,'12',12.5,'13',13.5,'14',14.5,'15',15.5,null])
+ for(const version of [0,'4',4.5,'5',5.5,'6',6.5,'7',7.5,'8',8.5,'9',9.5,'10',10.5,'11',11.5,'12',12.5,'13',13.5,'14',14.5,'15',15.5,'16',16.5,null])
   assert.throws(()=>S.readCadDocument({...plate(1),version}),e=>e.code==='CAD_VERSION'&&e.path==='/version');
 });
 
@@ -1062,11 +1066,11 @@ test('the worker refuses each document error with the same code and pointer',{sk
   const r=replay(doc);assert.equal(r.ok,false,name);
   assert.deepEqual({code:r.code,path:r.path,params:r.params},{code,path,params},name);
  }
- const newer=replay({...S.readCadDocument(plate(1)),version:16});
+ const newer=replay({...S.readCadDocument(plate(1)),version:17});
  assert.deepEqual([newer.code,newer.path],['CAD_VERSION_NEWER','/version']);
- // a version 4 to 14 file and its version 15 upgrade replay identically
+ // a version 4 to 15 file and its version 16 upgrade replay identically
  for(const doc of Object.values(legacyFixtures())){const v11=S.readCadDocument(doc);
-  for(const older of [asV4,asV5,asV6,asV7,asV8,asV9,asV10,asV11,asV12,asV13,asV14])assert.deepEqual(replay(older(v11)),replay(v11),older.name);}
+  for(const older of [asV4,asV5,asV6,asV7,asV8,asV9,asV10,asV11,asV12,asV13,asV14,asV15])assert.deepEqual(replay(older(v11)),replay(v11),older.name);}
  // the page's example builds as written: the copies, the drafted pin and the shell's inner walls are
  // named as section 5 names them
  const example=contractExample();
