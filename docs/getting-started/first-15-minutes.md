@@ -12,21 +12,25 @@ from left to right and a uniform heat flux.
 
 The packages are not on PyPI yet: install them from a clone of the repository.
 
-## What was run
+## How this page is checked
 
-The Linux commands below were run on 2026-12-22 on Ubuntu 24.04 with Python 3.12.3,
-in a fresh clone and a new virtual environment, and every output shown was copied
-from that run. The macOS and Windows commands were **not run** for this page. CI
-installs and tests the packages on those systems ([platform support](../overview.md#validation-and-platform-support)),
-not these steps. Times are what this machine took: about 4 s to clone, 23 s to install
-without pip's cache, under 1 s for the run.
+`tools/first_run_check.py` runs this page's commands as written, in a fresh clone of the
+commit under test in a folder whose name holds a space and a non-ASCII letter, with a
+fresh home folder and no user site-packages, and compares what they print with the
+blocks below. On Linux it also follows sections 3 and 4 in a browser. Two CI jobs run it:
+
+<!-- first-run-evidence -->
+
+The times quoted below are from a run by hand on 2026-12-22 (Ubuntu 24.04, Python
+3.12.3): about 4 s to clone, 23 s to install without pip's cache, under 1 s for the run.
 
 ## 1. Clone and install
 
 You need Git and Python 3.12 or later.
 
-Linux (run):
+Linux and macOS:
 
+<!-- first-run: install-posix linux,macos -->
 ```bash
 git clone https://github.com/fieldalgo/openphysics.git
 cd openphysics
@@ -35,11 +39,12 @@ source .venv/bin/activate
 python -m pip install -e packages/galerkin -e packages/galerkin-refsol -e packages/meshine -e packages/gmshio -e "packages/physmat[rii]" -e "packages/simcase[studio]" -e packages/sipi
 ```
 
-macOS (not run): the same commands, with `python3` in place of `python3.12` if that
-is your Python 3.12 or later.
+If your Python 3.12 or later is called `python3` (`python3 --version`), use that name in
+the third line.
 
-Windows, PowerShell (not run):
+Windows, PowerShell:
 
+<!-- first-run: install-windows windows -->
 ```powershell
 git clone https://github.com/fieldalgo/openphysics.git
 cd openphysics
@@ -48,7 +53,8 @@ py -3.12 -m venv .venv
 python -m pip install -e packages/galerkin -e packages/galerkin-refsol -e packages/meshine -e packages/gmshio -e "packages/physmat[rii]" -e "packages/simcase[studio]" -e packages/sipi
 ```
 
-Run every command below from the repository root, with the environment active.
+Run every command below from the repository root, with the environment active. They
+are the same in bash and in PowerShell.
 Inside `packages/`, the package directories would shadow the installed packages.
 
 ## 2. Run the heat model from the command line
@@ -56,6 +62,7 @@ Inside `packages/`, the package directories would shadow the installed packages.
 The model is [`examples/simcase/thermal_slab.json`](../../examples/simcase/thermal_slab.json).
 Its physics entry reads:
 
+<!-- first-run: show -->
 ```json
 "heat1": {
   "type": "thermal.steady2d",
@@ -70,6 +77,7 @@ Its physics entry reads:
 
 Check it, then run it:
 
+<!-- first-run: run linux,macos,windows -->
 ```bash
 python -m simcase validate examples/simcase/thermal_slab.json
 python -m simcase run examples/simcase/thermal_slab.json -o heat_run
@@ -77,6 +85,7 @@ python -m simcase run examples/simcase/thermal_slab.json -o heat_run
 
 The run ends with:
 
+<!-- first-run: run-output -->
 ```text
 temperature: 280 K to 315 K
 generated_heat_rate_per_depth 0 W/m; outward_heat_rate_per_depth 3.40882877481e-12 W/m
@@ -90,16 +99,12 @@ not exist yet; choose a new one for each run.
 
 Compare the saved field with the closed form, q_x = −k ΔT / L = −12.5 × 35 / 0.030 W/m²:
 
+<!-- first-run: compare linux,macos,windows -->
 ```bash
-python -c "
-import numpy as np
-fields = np.load('heat_run/fields.npz')
-print('temperature', fields['temperature'].min(), fields['temperature'].max(), 'K')
-print('mean heat flux', fields['heat_flux'].mean(axis=0), 'W/m^2')
-print('closed form qx', -12.5 * (315 - 280) / 0.030, 'W/m^2')
-"
+python -c "import numpy as np; f = np.load('heat_run/fields.npz'); print('temperature', f['temperature'].min(), f['temperature'].max(), 'K'); print('mean heat flux', f['heat_flux'].mean(axis=0), 'W/m^2'); print('closed form qx', -12.5 * (315 - 280) / 0.030, 'W/m^2')"
 ```
 
+<!-- first-run: compare-output -->
 ```text
 temperature 280.0 315.0 K
 mean heat flux [-1.45833333e+04  1.86618299e-11] W/m^2
@@ -111,11 +116,19 @@ The fields are in SI units: `summary.json` lists each array's unit and location.
 
 ## 3. Open it in Studio
 
+<!-- first-run: studio linux -->
 ```bash
 python -m simcase.studio --no-browser
 ```
 
-It prints `simcase studio at http://127.0.0.1:8765/`. Open that address in a browser.
+It prints:
+
+<!-- first-run: studio-output -->
+```text
+simcase studio at http://127.0.0.1:8765/
+```
+
+Open that address in a browser.
 Studio is a local tool: keep it off untrusted networks.
 
 1. Click **Open…** and choose `examples/simcase/thermal_slab.json`. The status at the
@@ -136,6 +149,52 @@ Studio is a local tool: keep it off untrusted networks.
 
 **Download JSON** saves the edited document; `python -m simcase run` runs it the same
 way as in step 2. Stop Studio with Ctrl+C in its terminal.
+
+## If something fails
+
+Each message below was reproduced, on Linux unless said otherwise.
+
+- **No `venv` module (Debian, Ubuntu).** `python3.12 -m venv .venv` prints:
+
+  <!-- first-run: show -->
+  ```text
+  The virtual environment was not created successfully because ensurepip is not
+  available.  On Debian/Ubuntu systems, you need to install the python3-venv
+  package using the following command.
+
+      apt install python3.12-venv
+  ```
+
+  Install that package (with `sudo`), delete `.venv` and create it again.
+- **Python older than 3.12.** The install stops with:
+
+  <!-- first-run: show -->
+  ```text
+  ERROR: Package 'galerkin' requires a different Python: 3.11.18 not in '>=3.12'
+  ```
+
+  Create the environment with Python 3.12 or later.
+- **No compiler.** None is needed: every dependency installs from a wheel (the install
+  succeeds with `--only-binary=:all:`).
+- **A proxy pip cannot reach.** pip retries five times, then fails:
+
+  <!-- first-run: show -->
+  ```text
+  WARNING: Retrying (Retry(total=4, connect=None, read=None, redirect=None, status=None)) after connection broken by 'ProxyError('Cannot connect to proxy.', ...)'
+  ERROR: Could not find a version that satisfies the requirement setuptools>=77 (from versions: none)
+  ```
+
+  Set `HTTPS_PROXY` to your proxy, or ask whoever runs your network for its address.
+- **A folder name with spaces or non-ASCII letters** works: the check runs in such a folder.
+- **Port 8765 already in use** (a Studio still running, or another program):
+
+  <!-- first-run: show -->
+  ```text
+  ERROR:    [Errno 98] error while attempting to bind on address ('127.0.0.1', 8765): address already in use
+  ```
+
+  Stop the other Studio, or start this one with `--port 8766` and open that port.
+<!-- first-run-policy -->
 
 ## Next
 
