@@ -526,9 +526,9 @@ Studio와 CAD 작업기는 버전 16의 5절과 6절에 있는 네 명령을 같
 바디를 고치거나 가리키는 형상은 그 바디에 딸린 형상입니다. 그 바디를 만드는 형상을 지우면 `CAD_FEATURE_IN_USE`로
 거부하고, `keep`이 패치를 가리키는 repair를 지울 때도 그렇습니다. 형상을 그것이 가리키는 것보다 앞으로 옮기면
 `CAD_FEATURE_ORDER`입니다. 형상 트리는 네 명령을 보이고, 조건 편집기는 그 면(repair의 패치, enclosure의 옆면,
-cavity의 벽)을 말로 적습니다. 작업기는 아직 이 형상을 만들지 않습니다. 이런 명령을 담은 문서를 재생하면 그 명령에서
-`CAD_WORKER`, `params` `{"reason": "not_implemented", "op"}`로 거부하며, 정리 형상(트랙 B는 `defeature`, 트랙 F는
-`repair`)과 영역 형상(트랙 F)이 들어올 때까지 그렇습니다.
+cavity의 벽)을 말로 적습니다. 작업기는 네 형상을 모두 만듭니다. 각 형상이 다루지 못하는 것은
+[지원 문서](cad_support.md)에 있고, 거부 `CAD_REPAIR`, `CAD_DEFEATURE`, `CAD_ENCLOSURE`, `CAD_CAVITY`는 명령과 이유를
+함께 말합니다.
 
 ### 스터디별 메시(버전 15)
 
