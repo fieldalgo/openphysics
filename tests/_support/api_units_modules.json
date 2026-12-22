@@ -204,7 +204,8 @@
       "galerkin.mode_coordinates",
       "galerkin.mode_overlap",
       "galerkin.pml",
-      "galerkin.solver"
+      "galerkin.solver",
+      "galerkin.transient_eddy_current3d"
     ],
     "refsol": [],
     "physmat": [
