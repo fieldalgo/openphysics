@@ -575,8 +575,8 @@ def test_finished_runs_are_held_within_their_byte_cap(monkeypatch):
 
 
 def test_the_estimate_is_the_registered_fit():
-    assert math.isclose(fr.estimate(STATIC, 8330), 4.70) and fr.estimate(STATIC, 0) is None
-    assert math.isclose(fr.estimate(BUCKLING, 8330), 4.70 + 9.38)
+    assert math.isclose(fr.estimate(STATIC, 8330), 7.01) and fr.estimate(STATIC, 0) is None
+    assert math.isclose(fr.estimate(BUCKLING, 8330), 7.01 + 9.38)
 
 
 # ----------------------------------------------------------------------------- F7
