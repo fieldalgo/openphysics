@@ -217,9 +217,10 @@ the previous file or none, never half of one.
 - **Reproducibility.** The same spec and seed give a byte-identical report. Across OpenBLAS kernels
   the design is identical, and an analytic model's statistics are identical too. A document's
   statistics follow its solve's rounding, within 1e-12 here. Bit reproducibility across SciPy versions
-  is not claimed, because `scipy.stats.qmc`'s streams may change. On another operating system the last digits of
-  the samples can differ, because the C library's exp and log enter the inverse distribution functions; the tests
-  hold them within 1e-12 there.
+  is not claimed, because `scipy.stats.qmc`'s streams may change. On another operating system, or on an x86-64
+  processor without AVX-512, the last digits of the samples can differ, because the C library's or NumPy's exp and
+  log enter the inverse distribution functions (without AVX-512: lognormal and truncated normal samples, by at most
+  8.3e-16 in the test's design); the tests hold them within 1e-12 there.
 
 ## Validation
 
