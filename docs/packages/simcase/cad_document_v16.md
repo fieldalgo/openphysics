@@ -220,7 +220,8 @@ file lists the faces in), and the worker pairs the 186 solids with the restated 
 round trip of a hand-written assembly (402, 308) of several solids fixes. For a shell sewn from 144 and 143 surfaces, which faces fall into which shell is
 not given by the restatement: `item` and n are the numbers of the restated exchange, and the listing marks
 such a solid `"naming": "translation"`; matching them back to the DE numbers of the 144 and 143 entities waits
-for third-party IGES files, in a later version (Q12).
+for measurements on public IGES files written by other systems (of the NIST CTC 01–05 parts), in a later
+version (Q12).
 
 **Refusals.** As STEP's (section 4.1), and: a compressed or binary file is `CAD_IMPORT` `format` (section 3);
 a Global parameter 13 (model space scale) other than 1 is `CAD_IMPORT` `units`, `params` `{"scale"}`, since
@@ -558,8 +559,9 @@ Answered:
   own pass (section 4.4). The first part is checked on the NIST parts; open solids are checked only on
   hand-made test files, since those parts hold none.
 - **Q12 (coordinator).** In this version a shell sewn from 144 and 143 surfaces keeps the restated numbers,
-  marked `"naming": "translation"`; matching them back to DE numbers waits for third-party IGES files, in a
-  later version (section 4.6).
+  marked `"naming": "translation"`; matching them back to DE numbers waits for measurements on public IGES
+  files written by other systems (of the NIST CTC 01–05 parts), in a later version (section 4.6). All five
+  of those files read as sewn shells (`"naming": "translation"`).
 
 Open, to be decided on the reports of tracks B, C and F. Until each is answered, its section's rule
 stands as written, so this page can be implemented with them open:
@@ -576,5 +578,7 @@ stands as written, so this page can be implemented with them open:
   the free edges of a listed solid before import. **Waits for** track B's measurement of its time on the
   largest registered files; until then the request is not part of protocol 11.
 - **Q13 (IGES edge gaps).** How wide an edge gap the worker repairs when it reads an IGES file. In this
-  version a wide gap stays refused as the STEP path refuses it. **Waits for** third-party IGES files (the IGES
-  files of the tests are written card by card by the tests themselves), whose gaps decide the width.
+  version a wide gap stays refused as the STEP path refuses it. **Waits for** measurements on public IGES
+  files written by other systems (of the NIST CTC 01–05 parts): their gaps decide the width, measured after
+  track F has separated the causes of their other refusals. Those files are a report-only set, not part of
+  the registered corpus.
