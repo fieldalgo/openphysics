@@ -458,7 +458,13 @@ implementing tracks.
   so there the directory is used whoever owns it or can write it. The
   server gives it to every worker request in the environment variable `OPENPHYSICS_CAD_STEP_CACHE`
   (an absolute path), and removes that variable from the worker's environment when there is no cache,
-  so the worker uses no directory the server did not choose.
+  so the worker uses no directory the server did not choose. With a cache it also gives
+  `OPENPHYSICS_CAD_STEP_CACHE_BUDGET_S`, the shortest time limit in seconds of any request on the same
+  text (20 s + 3 s per MiB, also for the `--plc` replay, whose own limit is longer). The worker keeps what a
+  request read in memory and writes it into the cache only when the request ends within that budget, so a
+  request the server stops at its limit, or one that only a longer limit let finish, leaves the cache as it
+  was, and the next request on the text reads as it did (stage 8 found a replay that timed out with an
+  empty cache and was refused `invalid` once a stopped replay had filled it).
 - **Reader and writer (track A).** `workspace-cad-schema.mjs` (Studio) and
   `tools/studio_cad/document.rs` (worker) apply the same checks and the same upgrade, and give the same
   code, pointer and `params` for each document error (`tests/simcase/studio_cad_schema.cjs`). A version
