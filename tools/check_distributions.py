@@ -17,6 +17,7 @@ editable installs nor the root conftest can supply package code.
 """
 
 import argparse
+import base64
 import functools
 import hashlib
 import json
@@ -55,6 +56,14 @@ COMPILED = {
 # (release.yml builds them from the sdist; --assemble checks the set).
 RELEASE_PLATFORMS = ("manylinux_2_17_x86_64", "manylinux_2_17_aarch64", "macosx_11_0_x86_64",
                      "macosx_11_0_arm64", "win_amd64")
+# The Studio CAD worker's platform wheels (tools/studio_cad/build_wheel.py): built from tools/, not
+# packages/, with no sdist, one per release platform, each holding exactly the wheel package, the
+# executable and the notices. Not yet part of a release (stage 8; the project owner decides).
+CAD_WORKER = "openphysics-cad-worker"
+CAD_WORKER_PACKAGE = "openphysics_cad_worker"
+CAD_WORKER_SOURCE = ROOT / "tools" / "studio_cad"
+# the first bytes of the executable on each platform: ELF, Mach-O 64-bit (little-endian), PE
+CAD_WORKER_MAGIC = {"manylinux": b"\x7fELF", "macosx": b"\xcf\xfa\xed\xfe", "win": b"MZ"}
 
 
 def run(*args, cwd, env=None):
@@ -209,21 +218,108 @@ def check_wheel(wheel):
             for path, relative in sorted(code.items())}
 
 
+def release_version():
+    """The lockstep release version (tools/check_release_version.py checks every distribution has it)."""
+    import tomllib
+    return tomllib.loads((ROOT / "packages" / "openphysics" / "pyproject.toml").read_text(encoding="utf-8"))[
+        "project"]["version"]
+
+
+def check_cad_worker_wheel(wheel, version=None, platforms=RELEASE_PLATFORMS):
+    """An ``openphysics-cad-worker`` wheel holds exactly its package, executable, notices and dist-info.
+
+    Its package ``__init__.py`` and THIRD_PARTY_NOTICES (twice) are the checked-out files, LICENSE and
+    NOTICE the repository's; the tag is ``py3-none-<one release platform>``; the executable starts with that
+    platform's machine-code header (and is executable outside Windows); RECORD lists every other file with
+    its SHA-256 and size; on manylinux the executable needs no glibc newer than its tag. ``platforms=None``
+    accepts any manylinux, macosx or win tag (a local build). Returns {path: SHA-256} of the files compared
+    with the checkout.
+    """
+    name, found_version, _, tags = parse_wheel_filename(wheel.name)
+    version = version or release_version()
+    if name != CAD_WORKER or str(found_version) != version:
+        raise RuntimeError(f"{wheel.name}: not {CAD_WORKER} {version}")
+    allowed = platforms
+    platforms = {t.platform.replace("manylinux2014_", "manylinux_2_17_") for t in tags}
+    if {(t.interpreter, t.abi) for t in tags} != {("py3", "none")} or len(platforms) != 1 or (
+            not platforms <= set(allowed) if allowed is not None
+            else not next(iter(platforms)).startswith(tuple(CAD_WORKER_MAGIC))):
+        raise RuntimeError(f"{wheel.name}: the tag must be py3-none-<one of {allowed or tuple(CAD_WORKER_MAGIC)}>")
+    platform_tag = platforms.pop()
+    exe = "openphysics-cad-worker" + (".exe" if platform_tag.startswith("win") else "")
+    package, dist_info = CAD_WORKER_PACKAGE, f"{CAD_WORKER_PACKAGE}-{version}.dist-info"
+    notices = CAD_WORKER_SOURCE / "THIRD_PARTY_NOTICES"
+    same = {f"{package}/__init__.py": CAD_WORKER_SOURCE / "wheel" / package / "__init__.py",
+            f"{package}/THIRD_PARTY_NOTICES": notices,
+            f"{dist_info}/licenses/THIRD_PARTY_NOTICES": notices,
+            f"{dist_info}/licenses/LICENSE": ROOT / "LICENSE", f"{dist_info}/licenses/NOTICE": ROOT / "NOTICE"}
+    executable = f"{package}/bin/{exe}"
+    expected = {*same, executable, *(f"{dist_info}/{n}" for n in ("METADATA", "WHEEL", "entry_points.txt", "RECORD"))}
+    with zipfile.ZipFile(wheel) as archive:
+        names = {n for n in archive.namelist() if not n.endswith("/")}
+        if names != expected:
+            raise RuntimeError(f"{wheel.name}: files {sorted(names ^ expected)} differ from the expected set")
+        for path, source in same.items():
+            if archive.read(path) != source.read_bytes():
+                raise RuntimeError(f"{wheel.name}: {path} differs from the checked-out {source.relative_to(ROOT)}")
+        magic = next(m for prefix, m in CAD_WORKER_MAGIC.items() if platform_tag.startswith(prefix))
+        if not archive.read(executable)[:len(magic)] == magic:
+            raise RuntimeError(f"{wheel.name}: {executable} is not a {platform_tag} executable")
+        if not platform_tag.startswith("win") and not (archive.getinfo(executable).external_attr >> 16) & 0o111:
+            raise RuntimeError(f"{wheel.name}: {executable} is not executable")
+        if tagged := re.match(r"manylinux_(\d+)_(\d+)_", platform_tag):
+            # the glibc symbol versions the executable names (its .dynstr), against the tag's
+            needed = max((tuple(map(int, v)) for v in re.findall(rb"GLIBC_(\d+)\.(\d+)", archive.read(executable))),
+                         default=(2, 0))
+            if needed > tuple(map(int, tagged.groups())):
+                raise RuntimeError(f"{wheel.name}: the executable needs glibc {needed[0]}.{needed[1]}, newer "
+                                   f"than its tag {platform_tag}")
+        wheel_file = archive.read(f"{dist_info}/WHEEL").decode("utf-8")
+        if "Root-Is-Purelib: false" not in wheel_file or len(re.findall(r"^Tag: ", wheel_file, re.M)) != 1:
+            raise RuntimeError(f"{wheel.name}: WHEEL must name one tag and Root-Is-Purelib: false")
+        record = {}
+        for line in archive.read(f"{dist_info}/RECORD").decode("utf-8").splitlines():
+            path, digest, size = line.rsplit(",", 2)
+            record[path] = (digest, size)
+        for path in expected - {f"{dist_info}/RECORD"}:
+            data = archive.read(path)
+            want = ("sha256=" + base64.urlsafe_b64encode(hashlib.sha256(data).digest()).rstrip(b"=").decode(),
+                    str(len(data)))
+            if record.get(path) != want:
+                raise RuntimeError(f"{wheel.name}: RECORD does not list {path} with its SHA-256 and size")
+        if set(record) != expected:
+            raise RuntimeError(f"{wheel.name}: RECORD lists {sorted(set(record) ^ expected)}")
+    return {path: hashlib.sha256(source.read_bytes()).hexdigest() for path, source in sorted(same.items())}
+
+
 def assemble(output, kernels):
     """Replace the locally built compiled wheels in output by the release's platform wheels.
 
     Each wheel in ``kernels`` must belong to a COMPILED distribution at the version of its
     sdist in output, pass check_wheel and twine, and the platforms must be exactly
-    RELEASE_PLATFORMS for every compiled distribution. SHA256SUMS is rewritten.
+    RELEASE_PLATFORMS for every compiled distribution. ``openphysics-cad-worker`` wheels under
+    ``kernels`` (no sdist; at the release version) pass check_cad_worker_wheel and, when there is any, must
+    also cover RELEASE_PLATFORMS once each. SHA256SUMS is rewritten.
     """
     sdists = {parse_sdist_filename(p.name)[0]: parse_sdist_filename(p.name)[1] for p in output.glob("*.tar.gz")}
     for name in COMPILED:
         for local in output.glob(f"{name.replace('-', '_')}-*.whl"):
             local.unlink()
     found = {name: set() for name in COMPILED}
+    worker = set()
     copied = []
     for wheel in sorted(Path(kernels).rglob("*.whl")):
         name, version, _, tags = parse_wheel_filename(wheel.name)
+        if name == CAD_WORKER:
+            platforms = {t.platform.replace("manylinux2014_", "manylinux_2_17_") for t in tags}
+            if version != sdists.get("openphysics") or platforms & worker:
+                raise RuntimeError(f"{wheel.name}: not at the release version, or a second wheel of its platform")
+            target = output / wheel.name
+            shutil.copy2(wheel, target)
+            check_cad_worker_wheel(target, str(version))
+            worker |= platforms
+            copied.append(target)
+            continue
         if name not in found or sdists.get(name) != version:
             raise RuntimeError(f"{wheel.name}: not a compiled distribution at its sdist's version")
         # manylinux2014_<arch> is the legacy alias of manylinux_2_17_<arch> in a compressed tag set.
@@ -238,11 +334,14 @@ def assemble(output, kernels):
     for name, platforms in found.items():
         if platforms != set(RELEASE_PLATFORMS):
             raise RuntimeError(f"{name}: missing release wheels for {sorted(set(RELEASE_PLATFORMS) - platforms)}")
+    if worker and worker != set(RELEASE_PLATFORMS):
+        raise RuntimeError(f"{CAD_WORKER}: missing release wheels for {sorted(set(RELEASE_PLATFORMS) - worker)}")
     run(sys.executable, "-m", "twine", "check", "--strict", *copied, cwd=ROOT)
     artifacts = sorted(output.glob("*.whl")) + sorted(output.glob("*.tar.gz"))
     (output / "SHA256SUMS").write_text("".join(
         f"{hashlib.sha256(p.read_bytes()).hexdigest()}  {p.name}\n" for p in artifacts))
-    print(f"Assembled {len(artifacts)} release files ({len(copied)} compiled wheels); artifacts: {output}")
+    print(f"Assembled {len(artifacts)} release files ({len(copied)} compiled wheels, {len(worker)} of them the "
+          f"CAD worker's); artifacts: {output}")
 
 
 def main():

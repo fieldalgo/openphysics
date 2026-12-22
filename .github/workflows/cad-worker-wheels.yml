@@ -1,18 +1,21 @@
-# Stage 8a draft: the Studio CAD worker (openphysics-cad-worker) as platform wheels, built as a release would
+# Stage 8: the Studio CAD worker (openphysics-cad-worker) as platform wheels, built as a release would
 # build them and installed on every platform they are built for.
 #
 # - build: tools/studio_cad/build_wheel.py on each platform from SolidCraft v0.55.0 (the revision build.py
-#   pins), with the Rust toolchain build.py pins. Linux builds in the manylinux2014 container, so the
-#   executable needs glibc 2.17 at most and the wheel is tagged manylinux_2_17; macOS builds for macOS 11.
-# - install: each wheel with the OpenPhysics distributions built from this commit, into a fresh venv outside
-#   the checkout, with OPENPHYSICS_CAD_WORKER unset and nothing named openphysics-cad-worker on PATH but the
-#   wheel's own script; then tests/simcase/test_cad_worker_wheel.py (simcase finds the wheel's executable,
-#   its notices, a replay and a mesh through Studio's routes) and the Studio CAD replay tests.
+#   pins), with the Rust toolchain build.py pins. Linux builds inside the manylinux2014 image (docker run on
+#   the host, so the actions themselves run on the host's glibc), so the executable needs glibc 2.17 at most
+#   and the wheel is tagged manylinux_2_17; macOS builds for macOS 11.
+# - sums: every wheel passes check_distributions.check_cad_worker_wheel (exactly its package, executable and
+#   notices, against this commit) and SHA256SUMS is written for them.
+# - install: tools/check_cad_worker_wheels.py on every platform with Python 3.12 and 3.15: the platform's
+#   wheel from the built files only, the other distributions from this commit's sources (meshloom's kernel is
+#   compiled, so the job installs meshloom's pinned Rust toolchain first and reports how long that took), a
+#   fresh venv outside the checkout, OPENPHYSICS_CAD_WORKER unset and no other worker on PATH; then the CAD
+#   worker wheel and Studio CAD tests from a copy of the tracked tests, with no skip.
 #
 # Manual runs only (Actions -> CAD worker wheels -> Run workflow): never on a push, a draft or a feature
 # branch. Nothing is uploaded, tagged or released: no publish job, no OIDC permission. Not a required check.
-# Publishing would move into release.yml with the other distributions (stage 8a, after the first PyPI
-# release decides the publishing rules).
+# Publishing would move into release.yml with the other distributions once the project owner decides it.
 name: CAD worker wheels
 
 on:
@@ -36,13 +39,12 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {platform: manylinux_2_17_x86_64, os: ubuntu-24.04, container: "quay.io/pypa/manylinux2014_x86_64"}
-          - {platform: manylinux_2_17_aarch64, os: ubuntu-24.04-arm, container: "quay.io/pypa/manylinux2014_aarch64"}
+          - {platform: manylinux_2_17_x86_64, os: ubuntu-24.04, image: "quay.io/pypa/manylinux2014_x86_64"}
+          - {platform: manylinux_2_17_aarch64, os: ubuntu-24.04-arm, image: "quay.io/pypa/manylinux2014_aarch64"}
           - {platform: macosx_11_0_arm64, os: macos-15}
           - {platform: macosx_11_0_x86_64, os: macos-15-intel}
           - {platform: win_amd64, os: windows-2022}
     runs-on: ${{ matrix.os }}
-    container: ${{ matrix.container }}
     timeout-minutes: 90
     env:
       MACOSX_DEPLOYMENT_TARGET: "11.0"
@@ -55,36 +57,91 @@ jobs:
           repository: tangency-labs/solidcraft
           ref: ${{ env.SOLIDCRAFT_REVISION }}
           path: solidcraft
+      - name: Build the executable and the wheel in the manylinux2014 image
+        if: matrix.image
+        run: |
+          docker run --rm -v "$GITHUB_WORKSPACE:/io" -w /io -e RUST_TOOLCHAIN -e PLATFORM="${{ matrix.platform }}" \
+            "${{ matrix.image }}" bash -euo pipefail -c '
+              git config --global --add safe.directory "*"
+              start=$(date +%s)
+              curl --proto "=https" --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain none
+              export PATH="$HOME/.cargo/bin:$PATH"
+              rustup toolchain install "$RUST_TOOLCHAIN" --profile minimal --no-self-update
+              echo "Rust $RUST_TOOLCHAIN installed in $(( $(date +%s) - start )) s"
+              start=$(date +%s)
+              /opt/python/cp312-cp312/bin/python openphysics/tools/studio_cad/build_wheel.py solidcraft wheel --strip --platform "$PLATFORM"
+              echo "worker and wheel built in $(( $(date +%s) - start )) s"'
       - name: Install the Rust toolchain build.py pins
+        if: ${{ !matrix.image }}
         shell: bash
         run: |
-          if ! command -v rustup >/dev/null; then
-            curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain none
-            echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
-            export PATH="$HOME/.cargo/bin:$PATH"
-          fi
+          start=$(date +%s)
           rustup toolchain install "$RUST_TOOLCHAIN" --profile minimal --no-self-update
+          echo "Rust $RUST_TOOLCHAIN installed in $(( $(date +%s) - start )) s" | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Build the executable and the wheel
+        if: ${{ !matrix.image }}
         shell: bash
         run: |
-          PY=$(command -v python3.12 || command -v /opt/python/cp312-cp312/bin/python || command -v python)
-          "$PY" openphysics/tools/studio_cad/build_wheel.py solidcraft wheel --strip --platform "${{ matrix.platform }}"
+          start=$(date +%s)
+          python3 openphysics/tools/studio_cad/build_wheel.py solidcraft wheel --strip --platform "${{ matrix.platform }}"
+          echo "worker and wheel built in $(( $(date +%s) - start )) s" | tee -a "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: cad-worker-${{ matrix.platform }}
           path: wheel/*.whl
           if-no-files-found: error
 
+  sums:
+    name: check the wheels and write SHA256SUMS
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: "3.12.10"
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          pattern: cad-worker-*
+          path: wheels
+          merge-multiple: true
+      - name: Check every wheel against this commit
+        run: |
+          python -m pip install packaging
+          python - <<'EOF'
+          import hashlib, sys
+          from pathlib import Path
+          sys.path.insert(0, "tools")
+          import check_distributions as d
+          wheels = sorted(Path("wheels").glob("*.whl"))
+          platforms = set()
+          for wheel in wheels:
+              d.check_cad_worker_wheel(wheel)
+              platforms.add(wheel.name.rsplit("-", 1)[1].removesuffix(".whl"))
+          if platforms != set(d.RELEASE_PLATFORMS):
+              raise SystemExit(f"platforms {sorted(platforms)} are not {d.RELEASE_PLATFORMS}")
+          Path("wheels/SHA256SUMS").write_text("".join(
+              f"{hashlib.sha256(w.read_bytes()).hexdigest()}  {w.name}\n" for w in wheels))
+          print(Path("wheels/SHA256SUMS").read_text())
+          EOF
+          ls -l wheels | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: cad-worker-wheels
+          path: wheels/
+          if-no-files-found: error
+
   install:
     name: install (${{ matrix.os }}, Python ${{ matrix.python }})
-    needs: build
+    needs: sums
     strategy:
       fail-fast: false
       matrix:
         os: [ubuntu-24.04, ubuntu-24.04-arm, macos-15, macos-15-intel, windows-2022]
         python: ["3.12.10", "3.15"]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 45
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
@@ -93,26 +150,27 @@ jobs:
           allow-prereleases: true
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
-          pattern: cad-worker-*
+          name: cad-worker-wheels
           path: wheels
-          merge-multiple: true
-      - name: Install into a fresh venv outside the checkout
+      # meshloom installs from source here, so its kernel is compiled: the toolchain its
+      # packages/meshloom/rust-toolchain.toml pins. The time it takes goes to the step summary.
+      - name: Install meshloom's Rust toolchain
         shell: bash
         run: |
-          python -m venv "$RUNNER_TEMP/venv"
-          if [ -x "$RUNNER_TEMP/venv/Scripts/python.exe" ]; then PY="$RUNNER_TEMP/venv/Scripts/python.exe"; else PY="$RUNNER_TEMP/venv/bin/python"; fi
-          echo "PY=$PY" >> "$GITHUB_ENV"
-          "$PY" -m pip install --upgrade pip
-          # the wheel this platform supports; pip refuses the others by their tags
-          "$PY" -m pip install --no-index --find-links wheels openphysics-cad-worker
-          "$PY" -m pip install ./packages/meshloom ./packages/meshine ./packages/physmat ./packages/galerkin ./packages/galerkin-refsol \
-            "./packages/simcase[studio,test]"
-      - name: Test the installed worker from a copy of the tests
+          start=$(date +%s)
+          rustup toolchain install 1.97.0 --profile minimal --component rust-src --no-self-update
+          echo "Rust 1.97.0 (meshloom) installed in $(( $(date +%s) - start )) s" | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Install and test the worker wheel
         shell: bash
-        env:
-          OPENPHYSICS_CAD_WORKER: ""
         run: |
           unset OPENPHYSICS_CAD_WORKER
-          mkdir "$RUNNER_TEMP/t" && cp -r tests pyproject.toml "$RUNNER_TEMP/t/"
-          cd "$RUNNER_TEMP/t"
-          "$PY" -I -m pytest -q -p no:cacheprovider tests/simcase/test_cad_worker_wheel.py tests/simcase/test_studio_cad_replay.py
+          python -m pip install packaging
+          start=$(date +%s)
+          python tools/check_cad_worker_wheels.py --wheels wheels --report "$RUNNER_TEMP/report/cad-worker.json"
+          echo "installed and tested in $(( $(date +%s) - start )) s" | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always()
+        with:
+          name: cad-worker-report-${{ matrix.os }}-${{ matrix.python }}
+          path: ${{ runner.temp }}/report/
+          if-no-files-found: ignore

@@ -132,3 +132,20 @@ def test_release_refuses_unassembled_changelog_fragments(tmp_path):
     _, errors = release.check(tmp_path, "v0.1.0")
     assert errors == ["changelog.d still holds 1 fragment(s) (new-thing.md); "
                       "run python tools/changelog.py --assemble in the version-change PR"]
+
+
+def test_tool_built_wheel_version_must_match(tmp_path):
+    root = tree(tmp_path)
+    write(root, "tools/studio_cad/wheel/worker/__init__.py", '__version__ = "0.1.0"\n')
+    assert release.check(root)[1] == []
+    write(root, "tools/studio_cad/wheel/worker/__init__.py", '__version__ = "0.0.9"\n')
+    assert release.check(root)[1] == [
+        "tools/studio_cad/wheel/worker/__init__.py: __version__ '0.0.9' != '0.1.0'"]
+    write(root, "tools/studio_cad/wheel/worker/__init__.py", '"""No version."""\n')
+    assert release.check(root)[1] == ["tools/studio_cad/wheel/worker/__init__.py: __version__ None != '0.1.0'"]
+
+
+def test_checkout_checks_the_cad_worker_wheel_version():
+    version, _ = release.check(ROOT)
+    init = ROOT / "tools/studio_cad/wheel/openphysics_cad_worker/__init__.py"
+    assert release.source_version(init) == version
