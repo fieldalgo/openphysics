@@ -38,6 +38,7 @@ python examples/galerkin/verification_radiating_bar.py
 | 열 | [NAFEMS T4: 대류가 있는 전도](public_benchmarks.md) | — |
 | 유동 | [Schäfer–Turek 2D-1, 3D-1Z: 원기둥을 지나는 유동](public_benchmarks.md) | — |
 | 유동 | [Re = 1000 덮개 구동 공동](public_benchmarks.md) | — |
+| 음향 | [절반 높이 벽이 있는 단단한 공동](#절반-높이-벽이-있는-단단한-공동) (이 쪽) | [`verification_baffled_cavity.py`](../../../../../../examples/galerkin/verification_baffled_cavity.py) |
 | 연성 | [NAFEMS T1: 열점 둘레의 열응력](#nafems-t1-열점-둘레의-열응력) (이 쪽) | [`verification_hot_spot.py`](../../../../../../examples/galerkin/verification_hot_spot.py) |
 | 연성 | [NAFEMS 균열 시험 1.2: 온도가 여는 균열](#nafems-균열-시험-12-온도가-여는-균열) (이 쪽) | [`verification_thermal_crack.py`](../../../../../../examples/galerkin/verification_thermal_crack.py) |
 | 연성 | [Timoshenko 바이메탈 띠](public_benchmarks.md) | — |
@@ -210,6 +211,30 @@ NAFEMS 목표값, r = z = 0.04 m의 59.82 °C와 비교합니다.**
 | T4-b: 메시를 줄이면 변화가 줄어든다 | 0.094 K, 다음 0.024 K | 충족 |
 
 시험은 전체를 돌립니다.
+
+## 음향
+
+### 절반 높이 벽이 있는 단단한 공동
+
+길이 236 mm, 높이 113 mm인 공동의 한가운데에 두께 10 mm의 단단한 벽이 절반 높이까지 서 있습니다. 기체의 밀도는 1 kg/m³, 체적탄성계수는
+0.1183 MPa입니다. **Abaqus Benchmarks Guide 2016, 2.4.1이 인용한 Petyt 외(1977)의 측정 주파수와 비교합니다.** 안내서는 저자들이 계산한
+주파수도 함께 인용합니다.
+
+| 모드 | 측정(인용) | 계산(인용) | 10 mm | 5 mm | 2.5 mm | 측정값과의 차이 |
+|---|---|---|---|---|---|---|
+| 1 | 570 Hz | 577 Hz | 582.3 | 577.1 | 575.1 | +0.90 % |
+| 2 | 1470 Hz | 1450 Hz | 1481.2 | 1478.1 | 1477.1 | +0.48 % |
+| 3 | 1534 Hz | 1550 Hz | 1534.5 | 1530.9 | 1529.8 | −0.27 % |
+| 4 | 1555 Hz | 1610 Hz | 1561.6 | 1554.9 | 1552.8 | −0.14 % |
+| 5 | 1840 Hz | 1860 Hz | 1865.2 | 1853.8 | 1850.1 | +0.55 % |
+| 6 | 2120 Hz | 2160 Hz | 2145.3 | 2131.4 | 2127.3 | +0.35 % |
+
+| 실행 전에 정한 기준 | 2.5 mm에서 측정 | 판정 |
+|---|---|---|
+| A1-a: 모든 모드가 측정값의 4 % 이내 | 최대 0.90 % | 충족 |
+| A1-b: 마지막 변화가 모두 0.5 % 이하 | 최대 0.35 % | 충족 |
+
+모드가 2차원이라 `solve_acoustic_modes_3d`를 요소 한 층에서 돌립니다. 시험은 전체를 돌립니다.
 
 ## 연성
 
