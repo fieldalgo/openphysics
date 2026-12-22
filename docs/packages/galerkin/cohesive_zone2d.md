@@ -104,7 +104,7 @@ updated damage and the consistent tangent at given separations.
   its damage surface the softening tangent.
 - A step that does not converge is taken in adaptive substeps: the increment is halved,
   converged substeps are kept and the increment doubles again after a success, down to
-  1/1024 of the step. Below that the rest of the step is tried once with the damage held fixed: a
+  1/1024 of the step. Below that the rest of the step, then its half and so on down to the same limit, is tried with the damage held fixed: a
   convex problem, solved by Newton's method with a line search on its potential less the work of the
   load, for at most 200 iterations. It counts only when the law leaves every damage value unchanged
   there; otherwise nothing of it is kept or counted. It reopens faces that lie inside the closing band
@@ -226,7 +226,14 @@ and was met after that correction (post hoc). All values are the larger of OpenB
 | ENF, n_t = 4, unloaded to 0 and reloaded in 10 steps each after the peak | finishes; I1–I3 with ≤ 1e-12, 1e-6 | finishes; 6.0e-14, 3.4e-9 | met (post hoc) |
 | Reload from 0 to 0.59 mm in 1, 5 and 20 steps, DCB n_t = 4 | P equal within 1e-6 | 3.2e-11 | met |
 | That state against scikit-fem 12.0.2 (its own P1 assembly, secant springs of the reported damage) | P within 1e-6 | 7.3e-11 | met |
-| Runs that already converged (DCB n_t = 4 and 8, ENF n_t = 4, the fast tests) | every result array bit-identical | identical by SHA-256; the new solve was tried and dropped 15, 12, 0 and 3 times in them, so the ENF run does not exercise it | met |
+| Runs that already converged (DCB n_t = 4 and 8, ENF n_t = 4, the fast tests) | every result array bit-identical | identical by SHA-256; the new solve was tried and dropped 111, 89, 0 and 28 times in them (with the halving), so the ENF run does not exercise it | met |
+| One step from 0, or from 0.3 δ₁, to δ₁ (registered later the same day, after such a step was found to fail; DCB n_t = 4 and 8, ENF n_t = 4 from 0) | finishes; P within 1e-6 of the secant force, damage within 1e-12 | finishes; 7.7e-11, 2.0e-13 | met |
+| The same to 1.05 δ₁, against a run never unloaded | finishes; P within 0.5 %, dissipated energy and damage within 1e-6 | finishes; 6.0e-11, 1.5e-10, 2.8e-10 | met |
+| Work balance after 0, δ₁ and 1, 2, 4, 8 steps to 1.05 δ₁ (DCB and ENF n_t = 4) | ≤ 0.5 % of the dissipated energy at 8 steps | 0.12 % | met |
+| The same, sequence over 1, 2, 4, 8 steps | never increases | DCB falls; ENF 0.117, 0.117, 0.127, 0.117 %, as in the run never unloaded | registered, not met (ENF) |
+
+The first version of the fix tried the rest of the step only once, so a single step from 0 to δ₁ or beyond still
+failed; the halving was added for it. Any accepted substep but the last advances by at least 1/1024 of the step.
 
 Two altered solvers were run as well: without the new solve the unloading run and the ENF reload stop at their
 first reload step, and with its damage check removed a DCB's force is off by 13 % and its energy balance by
@@ -268,8 +275,10 @@ What the numbers say:
 - The dissipation-controlled fallback follows a snap-back of the controlled displacement;
   a turning point of the dissipation itself is not followed.
 - Supports are homogeneous; the load enters only through the load pattern.
-- A step that both reopens a fully unloaded crack and adds damage (from zero to beyond the largest
-  earlier displacement at once) can still fail to converge: put a step at or below that displacement.
-  The first reload step from zero is slow, since every smaller plain step is tried first.
+- `external_work_per_depth` is a trapezoidal sum over the substeps, so one large step that both reloads and adds
+  damage makes it wrong: from zero to 1.05 times the largest earlier displacement in one step, by 2.0 % to 5.6 %
+  of the dissipated energy in the runs below; from 0.3 times, by up to 8.2 %. The force, damage and dissipated energy are
+  not affected. Put a step at the earlier maximum when you need the work: the balance then closes within 0.13 %.
+- The first reload step from zero is slow, since every smaller plain step is tried first.
 - The closing band leaves a small force at zero load after unloading (1e-4 of the peak in the study).
 - NumPy values only (no JAX or PyTorch derivatives).

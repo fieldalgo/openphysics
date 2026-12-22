@@ -339,18 +339,25 @@ def test_dcb_reload_from_zero_with_a_long_crack():
     """The registered unloading run's failure on a small mesh: at delta = 0 the damaged faces lie inside the closing
     band, and plain Newton cycles at the first reload step whatever its size."""
     up = np.concatenate([UP, 0.6e-3 + 1e-5 * np.arange(1, 31)])
-    _, _, r = dcb(np.concatenate([up, up[-1] * np.array([0.5, 0.0, 0.05, 1.0])]))
+    _, _, r = dcb(np.concatenate([up, up[-1] * np.array([0.5, 0.0, 0.05, 1.0, 0.0, 1.0])]))
     same, secant, at_zero, back = _reload_defects(r, len(up) - 1, 2)
     assert same and secant <= 1e-6 and back <= 1e-6
     assert at_zero <= 2e-4                                      # the closing band's force, as above
-    assert np.max(np.abs(r.damage[-1] - r.damage[len(up) - 1])) <= 1e-12
+    # and back to the old maximum in one step from zero, where rounding alone would add damage
+    for j in (len(up) + 3, len(up) + 5):
+        assert np.max(np.abs(r.damage[j] - r.damage[len(up) - 1])) <= 1e-12
+    assert abs(r.force_per_depth[-1] / r.force_per_depth[len(up) - 1] - 1) <= 1e-6
 
 
 def test_enf_reload_from_zero_under_crack_mouth_control():
     """Mode II, load and control patterns differ, so the line search must subtract the work of the load."""
     csd_c = 1.1445e-4
     up = np.concatenate([0.8 * csd_c * np.arange(1, 6) / 5, csd_c * (0.8 + np.arange(1, 36) / 50)])
-    r = enf(np.concatenate([up, up[-1] * np.array([0.5, 0.0, 0.1, 1.0])]))
+    r = enf(np.concatenate([up, up[-1] * np.array([0.5, 0.0, 0.1, 1.0, 0.0, 1.05])]))
     assert np.argmax(r.force_per_depth) < len(up) - 1
     same, secant, at_zero, back = _reload_defects(r, len(up) - 1, 2)
     assert same and secant <= 1e-6 and back <= 1e-6 and at_zero <= 1e-6
+    # in one step from zero to 5 % past the old maximum: the crack reopens, then the damage grows
+    assert r.control_displacement[-1] > up[-1]
+    assert np.all(r.damage[-1] >= r.damage[-2]) and np.max(r.damage[-1] - r.damage[-2]) > 1e-3
+    assert r.dissipated_energy_per_depth[-1] > r.dissipated_energy_per_depth[-2]
