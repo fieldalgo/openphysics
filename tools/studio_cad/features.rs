@@ -61,6 +61,10 @@ pub struct Features {
     /// Each region body (version 16 section 6) with the bodies it was cut from: an enclosure's `around`
     /// when it subtracts them, a cavity's `from`. Their shared faces come from one kernel operation.
     regions: HashMap<String, Vec<String>>,
+    /// Per region body, the region and the bodies of its `regions` entry as they were made: the
+    /// contacts between them come from the construction while none has changed since (the same
+    /// kernel record; `plc::meeting`).
+    region_records: HashMap<String, (kernel::Body, Vec<kernel::Body>)>,
     /// What a pattern repeats of each extrusion, revolve or hole, with its body (version 8
     /// section 4).
     repeats: HashMap<String, (String, Repeat)>,
@@ -369,6 +373,10 @@ impl Features {
     /// A region body `body` made by command `id` of kind `op` (version 16 section 6: `enclosure` or
     /// `cavity`), with its own sources, a source given to several faces counted as a group.
     pub fn add_region(&mut self, op: &'static str, id: String, body: String, solid: Solid, from: Vec<String>) {
+        let then: Vec<kernel::Body> = from.iter().filter_map(|b| self.body(b).map(|s| s.body.clone())).collect();
+        if then.len() == from.len() {
+            self.region_records.insert(body.clone(), (solid.body.clone(), then));
+        }
         self.regions.insert(body.clone(), from);
         let mut count: HashMap<String, usize> = HashMap::new();
         for s in solid.sources.iter().flatten() {
@@ -383,6 +391,30 @@ impl Features {
         self.owners.ops.insert(id.clone(), op);
         self.kinds.insert(id, op);
         self.bodies.push((body, solid));
+    }
+
+    /// Per body of `bodies`, the positions of the bodies it was made from as a region (`regions`),
+    /// while the region and every one of them is the body it was then (the same kernel record: a later
+    /// feature on any of them makes a new one); else empty.
+    fn made_from_positions(&self, bodies: &[(&str, &Solid)]) -> Vec<Vec<usize>> {
+        let same = |a: &kernel::Body, b: &kernel::Body| std::ptr::eq(a.record(), b.record());
+        bodies
+            .iter()
+            .map(|(id, solid)| {
+                let (Some(from), Some((made, then))) = (self.regions.get(*id), self.region_records.get(*id)) else {
+                    return Vec::new();
+                };
+                if !same(made, &solid.body) {
+                    return Vec::new();
+                }
+                let at: Option<Vec<usize>> = from
+                    .iter()
+                    .zip(then)
+                    .map(|(b, then)| bodies.iter().position(|(x, s)| x == b && same(then, &s.body)))
+                    .collect();
+                at.unwrap_or_default()
+            })
+            .collect()
     }
 
     fn body(&self, id: &str) -> Option<&Solid> {
@@ -1849,7 +1881,7 @@ impl Features {
         // section 5). A face's `?<body>/<n>` tag is its position in its body's face table.
         let kernels: Vec<&kernel::Body> = bodies.iter().map(|(_, s)| &s.body).collect();
         let ids: Vec<&str> = bodies.iter().map(|(b, _)| *b).collect();
-        let meeting = plc::meeting(&kernels)?;
+        let meeting = plc::meeting(&kernels, &self.made_from_positions(&bodies))?;
         let name = |body: usize, face: usize| -> String {
             let n = tables[body].iter().position(|f| f.index == face);
             match n.and_then(|n| tables[body][n].reference.clone()) {
