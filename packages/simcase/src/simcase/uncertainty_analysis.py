@@ -48,6 +48,7 @@ import hashlib
 import inspect
 import json
 import math
+import os
 from dataclasses import dataclass
 from fractions import Fraction
 from pathlib import Path
@@ -556,22 +557,33 @@ def _digest(value) -> str:
 
 def _evaluate_document(model: _Model, inputs, outputs, values: dict, k: int, bound: dict):
     """(outputs {name: float}, error None) or (None, words) of design row ``k``."""
-    from .optimization import _run_point, _scalar
-    from .sweep import sweep_point
-    point = model.tree
+    from .optimization import _run_point
     try:
-        for x in inputs:
-            point = sweep_point(point, x.path, values[x.name]["text"], check=False)
-        summary = _run_point(point, model.max_nodes)
+        summary = _run_point(_document_point(model, inputs, values), model.max_nodes)
     except Exception as exc:                          # noqa: BLE001 - recorded and reported, never hidden
         return None, f"{type(exc).__name__}: {exc}"
+    return _read_outputs(summary, outputs, bound), None
+
+
+def _document_point(model: _Model, inputs, values: dict) -> dict:
+    """The model with each input's text written at its leaf."""
+    from .sweep import sweep_point
+    point = model.tree
+    for x in inputs:
+        point = sweep_point(point, x.path, values[x.name]["text"], check=False)
+    return point
+
+
+def _read_outputs(summary: dict, outputs, bound: dict) -> dict:
+    """{output: float} from a run's summary; the first run binds each output's unit."""
+    from .optimization import _scalar
     got = {}
     for o in outputs:
         value, unit = _scalar_or_refuse(_scalar, summary, o)
         if o.name not in bound:
             bound[o.name] = unit
         got[o.name] = value
-    return got, None
+    return got
 
 
 def _scalar_or_refuse(read, summary, o):
@@ -724,8 +736,13 @@ class UncertaintyResult:
     def save(self, out) -> Path:
         out = Path(out)
         out.mkdir(parents=True, exist_ok=True)
-        (out / "uncertainty.json").write_text(json.dumps(self.as_dict(), indent=1, allow_nan=False) + "\n",
-                                              encoding="utf-8")
+        text = json.dumps(self.as_dict(), indent=1, allow_nan=False) + "\n"
+        target, temporary = out / "uncertainty.json", out / "uncertainty.json.tmp"
+        try:                                          # whole or not at all: an interrupt leaves no half file
+            temporary.write_text(text, encoding="utf-8")
+            os.replace(temporary, target)
+        finally:
+            temporary.unlink(missing_ok=True)
         return out
 
     def report(self) -> str:
@@ -798,15 +815,28 @@ def _threshold(text, unit: str, name: str, result_path: str):
     raise UncertaintyError(f"analysis.exceedance.{name}", f"{text!r} is not a value in {unit}, the output's unit")
 
 
-def uncertainty(spec, model=None, out=None, resume: bool = False) -> UncertaintyResult:
+def uncertainty(spec, model=None, out=None, resume: bool = False, workers=None) -> UncertaintyResult:
     """Run the analysis ``spec`` describes (a dict, or a JSON file whose ``model`` is relative to it).
 
     ``model`` (a document dict, a ``Document``, a path or a callable) replaces the spec's ``model``.
     ``out``: a folder for ``samples.jsonl`` (written as the samples finish) and ``uncertainty.json``;
     ``resume``: continue the samples recorded there. Raises ``UncertaintyError`` for a spec it cannot
-    run, before any run (an output path the first run's summary does not hold: after that run)."""
+    run, before any run (an output path the first run's summary does not hold: after that run).
+
+    ``workers``: None runs a document's samples here, one after another; N runs them in N worker
+    processes (``simcase.run_points``), with the same report byte for byte. It is not part of the
+    spec, so a run stopped with one number of workers resumes with another. A callable model is
+    evaluated here in one call and takes no workers."""
     import numpy as np
+    from .points import check_workers
+    try:
+        workers = check_workers(workers)
+    except DocumentError as exc:
+        raise UncertaintyError("workers", str(exc).split(": ", 1)[-1]) from None
     spec, m, inputs, outputs, design, analysis, failures_mode, plan = _prepare(spec, model)
+    if workers is not None and m.function is not None:
+        raise UncertaintyError("workers", "a callable model is evaluated in this process in one call; workers run "
+                                          "document models only")
     d = len(inputs)
     spec_digest = _digest({"spec": {k: v for k, v in spec.items() if k != "model"}, "model": m.digest})
     rows, morris_rows = _units(design, analysis, d)
@@ -893,7 +923,35 @@ def uncertainty(spec, model=None, out=None, resume: bool = False) -> Uncertainty
             log.flush()
     check_thresholds(set())
     try:
-        if m.function is None:
+        if m.function is None and workers is not None:
+            todo = [k for k in range(count) if k not in done]
+            points, rows_of = [], []
+            for k in todo:
+                values = {x.name: {"text": texts[x.name][k]} for x in inputs}
+                try:
+                    points.append(_document_point(m, inputs, values))
+                    rows_of.append(k)
+                except Exception as exc:              # noqa: BLE001 - recorded and reported, never hidden
+                    record(k, None, f"{type(exc).__name__}: {exc}")
+                    if log is not None:
+                        log.write(json.dumps(sample(k), allow_nan=False) + "\n")
+                        log.flush()
+
+            def arrived(entry) -> None:
+                k = rows_of[entry["index"]]
+                if entry["status"] == "ok":
+                    record(k, _read_outputs(entry["summary"], outputs, bound), None)
+                else:
+                    record(k, None, entry["error"])
+                if log is not None:
+                    log.write(json.dumps(sample(k), allow_nan=False) + "\n")
+                    log.flush()
+                check_thresholds(None)
+                if _after_sample is not None:
+                    _after_sample(k)
+            from .points import run_points
+            run_points(points, workers=workers, max_nodes=m.max_nodes, on_result=arrived)
+        elif m.function is None:
             for k in range(count):
                 if k in done:
                     continue
