@@ -838,7 +838,8 @@ try {
     assert.match(restored.title, /^Heater study · r20-both\.json · saved \d{1,2}:\d\d(?: [AP]M)?$/);
     assert.equal(restored.page, 'Results'); assert.equal(restored.optical, 2);
     // Z3: both return cards, each naming its model; no restore offer is left
-    assert.deepEqual(after.actions, {optical: 'Return to Optical waveguide (2 runs)', heat: 'Open model', joule: 'Open model', 'heated-waveguide': 'Return to Heated silicon waveguide (1 run)'});
+    assert.deepEqual(after.actions, {optical: 'Return to Optical waveguide (2 runs)', heat: 'Open model', joule: 'Open model', 'heated-waveguide': 'Return to Heated silicon waveguide (1 run)',
+      'transient-magnetics': 'Open model'});
     assert.deepEqual(after.offers, []);
     assert.equal(new Set(after.names.filter(n => n.startsWith('Return to '))).size, 2);
     await noOverflow('R20 Library 1440');
