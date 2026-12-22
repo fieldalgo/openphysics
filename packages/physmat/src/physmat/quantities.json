@@ -3527,6 +3527,28 @@
    "places": ["result"],
    "description": {"en": "Work done on a body by the prescribed motion of rigid contact surfaces, accumulated (output).", "ko": "강체 접촉면의 지정 운동이 물체에 한 일의 누적값(출력)."}
   },
+  "contact_step_limit": {
+   "dimension": {},
+   "unit": "1",
+   "menu": ["1"],
+   "kind": "ordinary",
+   "rank": ["scalar"],
+   "domain": {"min_exclusive": "0", "max_exclusive": "2"},
+   "band": null,
+   "places": ["api"],
+   "description": {"en": "Largest omega_c dt of the contact penalty springs in an explicit time integration: a cap on the step beside the stability bound.", "ko": "양해법 시간 적분에서 접촉 벌칙 스프링의 omega_c dt 최댓값: 안정 한계 곁의 간격 상한."}
+  },
+  "contact_step_product": {
+   "dimension": {},
+   "unit": "1",
+   "menu": ["1"],
+   "kind": "ordinary",
+   "rank": ["scalar"],
+   "domain": {"min": "0"},
+   "band": null,
+   "places": ["result"],
+   "description": {"en": "omega_c dt of the contact penalty springs for the step used (output).", "ko": "사용한 간격에서 접촉 벌칙 스프링의 omega_c dt(출력)."}
+  },
   "contact_penalty_factor": {
    "dimension": {},
    "unit": "1",
