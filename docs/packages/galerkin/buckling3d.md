@@ -64,6 +64,7 @@ run. Criteria marked "registered, not met" are measured and reported, not assert
 |---|---|---|
 | Pinned square column, L/b = 20 and 40, P2, n = 1, 2, 4 cells across | Engesser shear-corrected Euler load | λ1, λ2 at n = 4 within −0.19 % and −0.05 %; order 3.5 to 3.6; tail ≤ 1.3e-5; centre-line mode within 6e-8 |
 | Clamped-free column, same meshes | Engesser | within +0.22 % and +0.12 %, tail ≤ 7.6e-5, mode within 7.4e-4; **order registered, not met: 2.138 and 2.215 (L/b = 20), 2.103 and 2.175 (L/b = 40) < 3** |
+| Cause of that order (registered 2026-12-22): the L/b = 20 clamped-free column with ν = 0, same meshes | order ≥ 3 for λ1; at n = 4 at most half as far from Engesser as with ν = 0.3 | order 3.57; −0.051 % against +0.219 % |
 | Held bar, uniform rise of 1 K, L/b = 20 and 40 | π²b²/(12αL²) times the Engesser factor | −0.19 % and −0.05 %; order 3.6 |
 | Two P2 meshes (a column and a plate) | an independent scikit-fem 12.0.2 solution | six factors agree to 7.0e-14 to 5.0e-11 relative, each within 10× the summed renumbering floors |
 | Simply supported square plate (soft support: w = 0 on the edge faces), t/b = 0.02 and 0.05, m = 8, 16, 32 | Bryan's load reduced by a Mindlin estimate | one half wave each way; **registered, not met: −1.107 % > 0.5 % and −2.945 % > 1 % in magnitude; order 2.754 and 2.214 < 3** |
@@ -87,7 +88,8 @@ run. Criteria marked "registered, not met" are measured and reported, not assert
   n = 4 factors are within 0.25 % of Engesser. Up to n = 5 (measured once, not
   a test) the order between successive meshes falls to 1.8 and the factor
   settles about 0.21 % (L/b = 20) and 0.12 % (L/b = 40) above Engesser: the 3D
-  clamped face is not the beam's clamped end.
+  clamped face is not the beam's clamped end. The cause is the lateral strain that the clamped face
+  holds back: with ν = 0 the L/b = 20 column converges at order 3.57 and lies 0.051 % below Engesser.
 - Linear buckling only: no imperfections, no post-buckling path, no follower
   loads, and σ₀ from linear statics.
 - The refusal of a prestress without a positive factor covers the searched
