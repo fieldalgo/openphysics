@@ -4,7 +4,8 @@
 
 [Documentation home](../../README.md)
 
-`em.transient_eddy3d` solves linear eddy currents in the time domain, from rest, on one `3d` component. It calls
+`em.transient_eddy3d` solves eddy currents in the time domain, from rest, on one `3d` component, in linear
+materials or in saturable iron ([Saturable iron](#saturable-iron)). It calls
 [`galerkin.transient_eddy_current3d`](../galerkin/transient_eddy_current_3d.md) on lowest-order Nédélec tetrahedra
 over the study's uniform times, with BDF2 (the default) or backward Euler. The geometry, mesh routes, boundary names,
 materials, ports and flux walls are those of [`em.eddy_current3d`](em_magnetic3d.md); the drives and the time series
@@ -41,9 +42,12 @@ built from source ([which shapes need it](../../capabilities.md#3d-shapes-that-n
 | `physics.<n>.conductors` | solid conductors `{name: {"region": r, "terminals": [inflow, outflow], "current": I}}`, or `"voltage": V` between the terminals |
 | `physics.<n>.flux_walls` | boundary names where n × A = 0; required with a conductor (its terminals lie on them). Every other outer face is natural (n × H = 0) |
 | `physics.<n>.time_integration` | `"bdf2"` (default) or `"backward_euler"` |
+| `physics.<n>.backward_euler_steps` | the backward-Euler steps before BDF2 starts, an integer from 1 (default) to the number of steps; 2 for a current step from rest (see `W-CURRENT-STEP` below) |
 | `materials.<m>.electrical_conductivity` | S/m, ≥ 0, a constant; absent: 0 S/m. A coil's region has none |
 | `materials.<m>.relative_permeability` | real, > 0; absent: 1 |
 | `study` | `{"type": "transient", "time": {"unit": "s", "values": [...]}}`, uniformly spaced ([to rounding](../galerkin/transient_eddy_current.md#time-grid)), at most 20,001 instants |
+| `materials.<m>.bh_model` | saturable iron: `{"type": "frohlich", "initial_relative_permeability", "saturation_flux_density"}` or `{"type": "table", "magnetic_flux_density", "magnetic_field"}`, as in [`em.magnetostatics3d`](em_magnetic3d.md#b-h-curves); the material then takes no `relative_permeability`. It may conduct |
+| `study` | `{"type": "transient", "time": {"unit": "s", "values": [...]}}`, uniformly spaced (to 1e-12 of the step), at most 20,001 instants |
 | `mesh.element_size` | required; a feature's `element_size` refines its region |
 
 A drive is as in `em.transient_eddy2d`: a constant (acting from the first step),
@@ -51,8 +55,8 @@ A drive is as in `em.transient_eddy2d`: a constant (acting from the first step),
 `{"waveform": "table", "time": [...], "values": [...]}` (piecewise linear, held at both ends). Every port names
 exactly one drive. There are 1 to 8 ports, conductors first, then coils, each in document order.
 
-Refused by name: `frequency` (a single frequency is `em.eddy_current3d`), `bh_model` and `remanent_flux_density`
-(linear materials only), `element_order`, `prescribed_temperature`, `initial_magnetic_vector_potential` (the run
+Refused by name: `frequency` (a single frequency is `em.eddy_current3d`), `remanent_flux_density` (no permanent
+magnets), `element_order`, `prescribed_temperature`, `initial_magnetic_vector_potential` (the run
 starts from rest), and a conductivity or permeability on the physics entry. Refused by value before meshing:
 - no port, or more than 8;
 - a port with both drives or none;
@@ -62,7 +66,10 @@ starts from rest), and a conductivity or permeability on the physics entry. Refu
 - conductors without `flux_walls`;
 - a malformed waveform (the 2D kind's messages);
 - study times that are not uniform, or more than 20,001;
-- a study that is not transient.
+- a study that is not transient;
+- a `bh_model` with `relative_permeability`, an unknown curve type, missing curve keys or a table the engine refuses
+  (`em.magnetostatics3d`'s checks and messages);
+- `backward_euler_steps` below 1 or above the number of steps (a fraction or a boolean is refused as for any count).
 
 After meshing, before the solve:
 - a terminal that does not lie on a flux wall;
@@ -88,8 +95,81 @@ After meshing, before the solve:
 | `current`, `electric_potential` (the port voltage) | (K + 1, ports) | A, V | per port and instant |
 | `joule_power`, `magnetic_energy` | (K + 1,) | W, J | the loss ∫σ\|E\|² plus the coil resistances' R I², and ½ aᵀKa |
 
-The summary gives per port its drive, the current and voltage at the last instant and their largest magnitudes, and
-the loss and energy at the last instant and the largest loss. `magnetic_field()` is B / (μ0 μr).
+The summary gives per port its drive, the current and voltage at the last instant and their largest magnitudes, the
+loss and energy at the last instant and the largest loss, `source_work_at_end` (the engine's `source_work`: the
+sources' work from rest) and `relative_energy_balance`, (source work − W(T) − ∫P dt) / max |source work| over the run, with the loss
+by the time trapezoid (null when the source work is 0 throughout). `magnetic_field()` is B / (μ0 μr), and H(|B|) of the
+curve on saturable iron.
+
+## Saturable iron
+
+A material with a `bh_model` is passed to the engine's
+[saturable iron](../galerkin/transient_eddy_current_3d.md#saturable-iron) as `magnetic_material`, per region: every
+step is a Newton solve with the consistent tangent. Any ports may drive the document, and the iron may conduct. A
+document with a `bh_model` adds three arrays (a linear document's arrays and summary are unchanged):
+
+| Array | Shape | Unit | |
+|---|---|---|---|
+| `magnetic_coenergy` | (K + 1,) | J | the coenergy ∫∫B dH |
+| `iteration_count` | (K + 1,) | 1 | Newton iterates per step, 0 at rest |
+| `maximum_magnetic_flux_density` | (K + 1,) | T | the largest \|B\| over the tetrahedra of the `bh_model` materials (not the whole mesh) |
+
+The summary adds `saturable_iron`: the regions, the coenergy at the end, the largest core \|B\| and the largest Newton
+count. The engine's [step guidance](../galerkin/transient_eddy_current_3d.md#saturable-iron) applies: around the
+saturation knee the current needs dt ≲ L_inc/(10 R).
+
+**`W-CURRENT-STEP`.** A port driven by a current whose value at the first study time is not 0 (a constant, or a sine
+or table that does not start at 0) is a current step from rest. With BDF2 started after one backward-Euler step (the
+defaults) the port voltage undershoots after the step, so the document gets this warning at the port's `current`
+path, naming `physics.<n>.backward_euler_steps: 2`. There is no warning for a voltage drive, a current that starts at
+0, `backward_euler_steps` ≥ 2, or `time_integration: "backward_euler"`. A current step into **conducting** saturating
+iron also gets it, whatever the step rule: such a step is not resolved in time unless dt falls below the diffusion
+time μ_d σ h² of the saturated surface cells (μ_d the differential permeability there), so the warning asks for a
+short ramp instead, or for the first steps' loss and the energy balance not to be read at the run's accuracy; see
+[A current step](../galerkin/transient_eddy_current_3d.md#a-current-step).
+
+[`transient_eddy3d_saturable_rod_inrush.json`](../../../examples/simcase/transient_eddy3d_saturable_rod_inrush.json)
+is the rod of `transient_eddy3d_rod_step.json` made of non-conducting iron (Frohlich, μ_i 1000, B_s 1.6 T) and the
+solenoid driven by 10 V through 0.5 Ω: 20 A steady (H = 4e4 A/m, about 1.55 T in the rod), 200 steps to
+3 τ0 = 3 L0/R = 47.5 µs, L0 the unsaturated inductance.
+
+```python
+inrush = run(Document.load("examples/simcase/transient_eddy3d_saturable_rod_inrush.json"))
+inrush.current[:, 0]              # the inrush current, A
+inrush.maximum_magnetic_flux_density  # (K + 1,) T
+inrush.iteration_count            # (K + 1,) Newton iterates per step
+```
+
+### Saturable iron: validation
+
+`tests/simcase/test_em_transient_eddy3d_saturable.py` holds the checks registered before the implementation
+(2026-12-22, with four amendments before the code). The thresholds of S2 and S3 were set after a probe of the method
+on the inrush document; the other checks are exact or blind. The reference is the circuit equation
+dλ/dt = V − R i(λ) solved by SciPy (LSODA, rtol 1e-11) with the closed form
+λ(i) = πa² B(i/h) + μ0 (i/h) [π(b² − a²) + ∫_b^c τ² 2πr dr] of the infinite solenoid (the rod is σ = 0, so the field is
+magnetostatic at every step and uniform in the rod), B(H) the Frohlich law written in the test. Measured on Linux with
+the Haswell and SkylakeX OpenBLAS kernels (one thread), equal to the digits shown:
+
+| Check | Case | Threshold | Measured |
+|---|---|---|---|
+| S1 | the example against the galerkin call made by the test (its own winding, curve and drive), and on the read-back mesh | SHA-256 equal | equal |
+| S2 | the example on L0: max over time of \|λ − λ_ODE\| / max λ_ODE at 100, 200, 400 steps | ≤ 6e-2 at 200; decreasing | 7.7e-2, 2.87e-2, 1.69e-2 |
+| S3 | λ at the end against the closed λ(i), 200 steps, L0, L1, L2 (the mesh error) | ≤ 2e-2 on L0; decreasing | −7.5e-3, −4.1e-3, −2.2e-3 |
+| S3, reported | max current error over time (the saturation knee; the engine's N3r) | — | 0.104 at 200 steps |
+| S4 | the two linear examples before and after | arrays SHA-256 equal; summary: the old keys plus two, old values unchanged | arrays equal; **registered, not met** on the summary: `defaults_applied` lists `backward_euler_steps: 1` and the rod-step example, itself a 10 A current step from rest, now carries `W-CURRENT-STEP`; every other value is unchanged |
+| S5 | the rod conducting (σ = 2e6 S/m), a constant 20 A for 30 τ_rod, two start steps, against `em.magnetostatics3d` with the same curve | B ≤ 1e-8 | 2.9e-12 (Haswell), 2.7e-12 (SkylakeX) |
+| S6 | `maximum_magnetic_flux_density` against \|B\| over the rod recomputed by the test; `iteration_count` 0 at rest, ≥ 1 after; coenergy + energy = λ i at the end | equal; as stated; ≤ 1e-8 | equal; met; 6.1e-9 (peak 1.64 T, at most 6 Newton iterates) |
+| S6b, post hoc | a case whose largest \|B\| is outside the iron (a weak curve in the outer shell, the rod air): the iron's peak against the mesh's | iron peak < 0.1 × the mesh's; `maximum_magnetic_flux_density` equal to the iron's | 2.7e-3 T against 5.2e-2 T; equal |
+| S7 | refusals (a curve with `relative_permeability`, an unknown curve type, a missing key, a table the engine refuses, a magnet) | one error each, code and path | met |
+| S8 | `W-CURRENT-STEP` for a constant current step, none for a voltage drive, a current from 0 (sine, ramp), two start steps or backward Euler | as stated | met |
+| S8b | a current step into conducting iron warns with the ramp guidance even with two start steps; non-conducting iron or a ramp does not | as stated | met |
+| S9 | `explain` and `fix` of a curve value; the fixed document runs bit-identical | met | met |
+| S10 | simcase's registry, slot, provider, result-type, Studio-unit, example-table, geometry, units and refusal tests, and `tools/capability_table.py --check` | pass | 2328 passed, 3 skipped (both kernels); the check passes |
+| S11 | injected faults (J1 the curve not passed to the engine; J2 the peak over every tetrahedron) | each detected | J1 detected (λ error 0.92); J2 **registered, not met** on S6: on the example the rod holds the largest \|B\|, so both maxima coincide; detected by S6b (post hoc) |
+| S12 | `backward_euler_steps: 2` equals the galerkin call with 2; 0 and 201 (`E-DOMAIN`), 1.5 (`E-DOMAIN`) and `true` (`E-VALUE-FORM`) refused | as stated | met; a fraction is refused by the document layer with `E-DOMAIN`, as every count, where the amendment named `E-CONTRACT` |
+| S13 | `relative_energy_balance` against the residual recomputed by the test; on the example | 1e-12; ≤ 1e-2 | met; −7.6e-4 |
+
+The new tests run in 42 s by default (one thread); S2's and S3's series and S5 are marked slow.
 
 ## Validation
 
@@ -133,8 +213,8 @@ The new tests run in 26 s by default (one thread); K3's convergence series is ma
 
 ## Limitations
 
-- Linear materials only (no B-H curve, no magnets), lowest-order Nédélec tetrahedra, from rest; the time step is
-  uniform.
+- Linear materials, or saturable iron through single-valued isotropic B-H curves (no hysteresis, no laminations);
+  no magnets. Lowest-order Nédélec tetrahedra, from rest; the time step is uniform.
 - Stranded solenoids about z-parallel axes and solid conductors between flux-wall terminals only; no applied wall
   field, no external circuit beyond one resistance per coil, no motion.
 - Conductors with a hole (a ring, a plate with an opening) cannot be solved: the engine's gauge refuses a multiply
