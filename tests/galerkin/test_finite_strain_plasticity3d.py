@@ -85,10 +85,16 @@ def test_f1_uniaxial_stress_equals_the_closed_form(kind, hardening, path):
     amplitude, factors = F1_PATHS[path]
     mesh = mesh_of(kind, box_mesh(1.0, 1.0, 1.0, 2, 2, 2))
     r = solve(mesh, kind, _rollers(mesh, amplitude), factors, hardening=hardening, relative_tolerance=1e-13)
-    exact = ref.uniaxial([1 + amplitude * s for s in factors], hardening=hardening)
+    # a load increment may be halved: near perfect plasticity Newton needs 20 or more updates on some increments
+    # (iteration_limit 25), and rounding decides which. The path keeps every requested factor, in order, and the
+    # halved ones, and each is compared at its own factor.
+    path_factors = list(r.load_factor)
+    remaining = iter(path_factors)
+    assert all(s in remaining for s in factors)
+    exact = ref.uniaxial([1 + amplitude * s for s in path_factors], hardening=hardening)
     x = mesh.nodes
     end = np.unique(np.ravel(mesh.tagged_faces["x1"]))
-    for k, (s, (lateral, tau, acc, _, _)) in enumerate(zip(factors, exact)):
+    for k, (s, (lateral, tau, acc, _, _)) in enumerate(zip(path_factors, exact, strict=True)):
         stretch = 1 + amplitude * s
         u = x * np.array([stretch - 1, lateral - 1, lateral - 1])
         assert rel(r.displacement_history[k], u) <= 1e-10, (k, path)
