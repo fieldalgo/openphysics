@@ -293,6 +293,47 @@ def _frictional_contact_3d():
     return solve_frictional_contact_3d, dict(steps=[step], friction_coefficient=0.3)
 
 
+def _core_loss_inputs():
+    import numpy as np
+    from galerkin.core_loss import SteinmetzLoss
+    law = SteinmetzLoss(reference_core_loss_density=1e4, reference_frequency=50.0, reference_magnetic_flux_density=1.0,
+                        frequency_exponent=1.4, flux_density_exponent=2.2)
+    return law, np.array([[1.0, 0.0]])
+
+
+def _steinmetz_loss():
+    from galerkin.core_loss import SteinmetzLoss
+    return SteinmetzLoss, dict(reference_core_loss_density=1e4, reference_frequency=50.0,
+                               reference_magnetic_flux_density=1.0, frequency_exponent=1.4, flux_density_exponent=2.2)
+
+
+def _bertotti_loss():
+    from galerkin.core_loss import BertottiLoss
+    return BertottiLoss, dict(reference_hysteresis_loss_density=1e4, reference_excess_loss_density=1e3,
+                              reference_frequency=50.0, reference_magnetic_flux_density=1.0, flux_density_exponent=1.8,
+                              electrical_conductivity=2e6, thickness=0.35e-3)
+
+
+def _sinusoidal_core_loss():
+    from galerkin.core_loss import sinusoidal_core_loss
+    law, b = _core_loss_inputs()
+    return sinusoidal_core_loss, dict(magnetic_flux_density=b, frequency=50.0, loss=law)
+
+
+def _waveform_core_loss():
+    from galerkin.core_loss import waveform_core_loss
+    law, b = _core_loss_inputs()
+    return waveform_core_loss, dict(magnetic_flux_density=[b, -b, b], time=[0.0, 0.01, 0.02], loss=law)
+
+
+def _core_loss_total():
+    import numpy as np
+    from galerkin.core_loss import core_loss_total
+    from galerkin.mesh import rectangle_mesh
+    mesh = rectangle_mesh(1.0, 1.0, 2, 2)
+    return core_loss_total, dict(mesh=mesh, core_loss_density=np.ones(8))
+
+
 def _basquin_damage():
     from galerkin.fatigue import basquin_damage
     return basquin_damage, dict(stress=[0.0, 2e8, -2e8, 0.0], fatigue_strength_coefficient=9e8,
@@ -1801,6 +1842,11 @@ STRING_CASES = {"galerkin.thermal:solve_steady_heat": _steady_heat,
                 "galerkin.contact3d:solve_frictional_contact_3d": _frictional_contact_3d,
                 # fatigue post-processor (2026-12-19): the damage sums and the stress reduction take quantities
                 "galerkin.fatigue:basquin_damage": _basquin_damage,
+                "galerkin.core_loss:SteinmetzLoss": _steinmetz_loss,
+                "galerkin.core_loss:BertottiLoss": _bertotti_loss,
+                "galerkin.core_loss:sinusoidal_core_loss": _sinusoidal_core_loss,
+                "galerkin.core_loss:waveform_core_loss": _waveform_core_loss,
+                "galerkin.core_loss:core_loss_total": _core_loss_total,
                 "galerkin.fatigue:coffin_manson_damage": _coffin_manson_damage,
                 "galerkin.fatigue:equivalent_stress": _equivalent_stress,
                 # response spectrum analysis (2026-12-20): the design spectrum, its lookup, CQC and the 3D solve

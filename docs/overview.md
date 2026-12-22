@@ -59,6 +59,7 @@ mesh and slab-mode checks that tell you whether to trust them.
 | Forced vibration of a supported 3D solid | [Complex displacement and stress](packages/galerkin/structural_harmonic3d.md) | [`mechanics.harmonic3d`](packages/simcase/mechanics_harmonic3d.md) | No |
 | Random base vibration of a supported 3D solid | [Response PSD, RMS and effective mass](packages/galerkin/random_vibration3d.md) | No | No |
 | Response spectrum (seismic or shock) of a supported 3D solid | [Peak modal responses, SRSS and CQC](packages/galerkin/response_spectrum3d.md) | No | No |
+| Core loss of a computed 2D or axisymmetric magnetic field (post-processing) | [Steinmetz, iGSE and Bertotti separation](packages/galerkin/core_loss.md) | No | No |
 | Fatigue damage of a stress or plastic-strain history (post-processing) | [Rainflow counting and Miner damage](packages/galerkin/fatigue.md) | No | No |
 | 3D transient heat and quasistatic thermal stress | [Switched heater](packages/galerkin/transient_heater_3d.md) | [`mechanics.transient_thermoelastic3d`](packages/simcase/mechanics_transient_thermoelastic3d.md) | No |
 | Voltage-driven 3D heater with temperature-dependent resistivity | [Coupled transient example](packages/galerkin/temperature_dependent_heater_3d.md) | [`joule.transient3d`](packages/simcase/joule_transient3d.md) | No |

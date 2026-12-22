@@ -85,6 +85,8 @@ Waveguide documents and sweeps have JSON/CLI and Studio routes; 3D cavities have
 
 - [Axisymmetric eddy currents: coil impedance over conducting plates and cylinders](../packages/galerkin/eddy_current_axisymmetric.md)
 
+- [Core loss of a computed magnetic field: Steinmetz, iGSE and Bertotti separation](../packages/galerkin/core_loss.md)
+
 - [Homogeneous Laplace boundary panels: contract and validation](../packages/galerkin/laplace_boundary.md)
 
 - [Two-ground homogeneous Laplace panels](../packages/galerkin/two-ground.md)
