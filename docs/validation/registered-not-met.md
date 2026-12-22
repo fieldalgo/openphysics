@@ -88,23 +88,23 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Next action:** "R3-C3-b asks whether one more refinement reaches 2e-2"
   - **Impact:** Time-harmonic 3D acoustics: not established: "C3-b (m = 8) stays not met"
 - **Item** ([Third registration R3: the unmet criteria with a documented next step](../packages/galerkin/acoustics3d.md#third-registration-r3-the-unmet-criteria-with-a-documented-next-step)): R3-C5; Criterion: P2 order on k = 4 → 8; rel at k = 8; Bound: ≥ 2.8; ≤ 1e-4; Measured: 10 kHz: 2.99 (rigid), 2.98 (anechoic); 1 kHz: −3.94, −0.19; rel at most 1.6e-8; Verdict: **R3-C5 registered, not met** (the P2 order at 1 kHz); met at 10 kHz; the error bound met
-  - **Cause:** "On those meshes the error has reached the solve's rounding floor"
+  - **Cause:** "Post hoc evidence points to the solve's rounding floor"
   - **Next action:** not documented
   - **Impact:** Time-harmonic 3D acoustics: not established: "P2 order on k = 4 → 8"
 - **Item** ([Third registration R3: the unmet criteria with a documented next step](../packages/galerkin/acoustics3d.md#third-registration-r3-the-unmet-criteria-with-a-documented-next-step)): R3-C5; Criterion: P1 order on k = 8 → 16; Bound: ≥ 1.8; Measured: 1.74 (1 kHz rigid), 1.72 (1 kHz anechoic), 1.72 (10 kHz rigid), 1.74 (10 kHz anechoic); Verdict: **registered, not met**
-  - **Cause:** "The lag is local to those corners, not a loss of order over the duct"
+  - **Cause:** not documented
   - **Next action:** not documented
   - **Impact:** Time-harmonic 3D acoustics: not established: "P1 order on k = 8 → 16"
 - **Item** ([Third registration R3: the unmet criteria with a documented next step](../packages/galerkin/acoustics3d.md#third-registration-r3-the-unmet-criteria-with-a-documented-next-step)): R3-C3-a; Criterion: order on m = 8 → 16; Bound: ≥ 1.8; Measured: 2.79 (4 → 8), then 1.74 (rel 0.334, 4.81e-2, 1.44e-2); Verdict: **R3-C3-a registered, not met**
-  - **Cause:** "At dt = h/(8c) the trapezoidal phase error and the spatial error have opposite signs and partly cancel"
+  - **Cause:** "The cause is therefore not established"
   - **Next action:** not documented
   - **Impact:** Time-harmonic 3D acoustics: not established: "order on m = 8 → 16"
 - **Item** ([Third registration R3: the unmet criteria with a documented next step](../packages/galerkin/acoustics3d.md#third-registration-r3-the-unmet-criteria-with-a-documented-next-step)): **R3-C5, not met.** Two clauses miss, for two different reasons.
-  - **Cause:** "On those meshes the error has reached the solve's rounding floor"
+  - **Cause:** "Post hoc evidence points to the solve's rounding floor"
   - **Next action:** not documented
   - **Impact:** Time-harmonic 3D acoustics: not established: "Two clauses miss"
-- **Item** ([Third registration R3: the unmet criteria with a documented next step](../packages/galerkin/acoustics3d.md#third-registration-r3-the-unmet-criteria-with-a-documented-next-step)): **R3-C3-a, not met.** The order falls from 2.79 (4 → 8) to 1.74 (8 → 16) while R3-C3-b is met. Post hoc evidence at m = 8: the largest error is at 0.5 ms, and it grows as the step shrinks, 4.81e-2 at h/(8c), 5.42e-2 at h/(16c) and 5.83e-2 at h/(32c). At dt = h/(8c) the trapezoidal phase error and the spatial error have opposite signs and partly cancel, so the m = 8 value lies below its spatial part. Both parts shrink along the ladder, but at different rates, so the last-pair ratio is not the order of either one. An estimate of the time part at m = 16: the relative phase error (ωdt)²/12, with ωdt ≈ kh/8 = 0.08 for the Gaussian's k ≈ 3/σ, accumulated over ωt ≈ 17 to 34 rad by 0.5 to 1 ms, is 0.9e-2 to 1.7e-2 rad, the size of the measured 1.44e-2. A post hoc run of m = 16 at h/(16c), to split the error there, was stopped by a restart of the machine and not repeated; the split at m = 16 is not measured.
-  - **Cause:** "At dt = h/(8c) the trapezoidal phase error and the spatial error have opposite signs and partly cancel"
+- **Item** ([Third registration R3: the unmet criteria with a documented next step](../packages/galerkin/acoustics3d.md#third-registration-r3-the-unmet-criteria-with-a-documented-next-step)): **R3-C3-a, not met; cause not established.** The order falls from 2.79 (4 → 8) to 1.74 (8 → 16) while R3-C3-b is met. A post hoc observation at m = 8: the largest error is at 0.5 ms, and it grows as the step shrinks, 4.81e-2 at h/(8c), 5.42e-2 at h/(16c) and 5.83e-2 at h/(32c), so there the scheme's phase error and the spatial error partly cancel. Whether that cancellation sets the m = 8 → 16 order needs the same split at m = 16. The run of m = 16 at h/(16c) that would give it was stopped by a restart of the machine at 10.4 GB; it needs more memory than this machine has (twice the stored steps of the 11.9 GB registered run) and was not repeated. The cause is therefore not established. A rough estimate of the time part at m = 16, (ωdt)²/12 with ωdt ≈ kh/8 = 0.08 for k ≈ 3/σ, accumulated over ωt ≈ 17 to 34 rad, is 0.9e-2 to 1.7e-2 rad, the size of the measured error; it is an estimate, not a measurement.
+  - **Cause:** "The cause is therefore not established"
   - **Next action:** not documented
   - **Impact:** Time-harmonic 3D acoustics: not established: "The order falls from 2.79 (4 → 8) to 1.74 (8 → 16)"
 
