@@ -56,8 +56,9 @@ Q5). 커널의 허용 오차 규모 다듬기를 넘어 형상을 옮기는 다�
 텍스트 규칙은 두 형식 모두에 적용됩니다(IGES는 고정 열 ASCII이며, 디코딩되지 않거나 TAB, LF, CR 밖의 제어
 문자를 가진 파일은 `CAD_IMPORT` `encoding`으로 거부합니다). 버전 7의 합계 10 MiB는 그대로입니다.
 
-`format`은 파일을 더할 때 이름이 아니라 첫 줄로 정합니다. 첫 줄이 `ISO-10303-21;`이면 STEP, 1행의 73열이
-`S`이고 80열이 `1`이면(고정 열 ASCII 형식) IGES입니다. 압축 IGES(73열이 `C`)나 이진 IGES(`B`)는
+`format`은 파일을 더할 때 이름이 아니라 첫 줄로 정합니다. 첫 줄이 `ISO-10303-21;`이면 STEP이고, 첫 줄이
+80자 이상이며 73열이 `S`, `C`, `B` 가운데 하나이고 74열에서 80열에 순번 1이 오른쪽 맞춤으로(앞은 공백이나 0, 곧
+`S      1`과 `S0000001` 모두) 있으면 IGES입니다. `S`는 고정 열 ASCII 형식이며, 압축 IGES(73열이 `C`)나 이진 IGES(`B`)는
 `CAD_IMPORT` `format`, `params` `{"format": "iges", "form": "compressed"}` 또는 `{"format": "iges", "form": "binary"}`로 거부합니다. 그 밖의 파일은 `CAD_IMPORT` `format`, `params` `{"format": null, "found"}`로 거부하며, `found`는 첫 80자입니다.
 
 ## 4. 가져오기
