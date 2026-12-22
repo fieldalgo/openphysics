@@ -19,7 +19,8 @@ Two examples:
 
 - [`examples/simcase/conjugate_chip_channel.json`](../../../examples/simcase/conjugate_chip_channel.json) (2D): a
   silicon chip 3 × 1 mm on the floor of a 20 × 3 mm water channel, 1e7 W/m³ in the chip, water entering on the
-  left at 5 mm/s and 300 K. 0.25 mm elements, P2, about 6 s.
+  left at 5 mm/s and 300 K. 0.25 mm elements, P2, about 6 s. Studio's 2D physics page opens, edits and runs it
+  ([Studio 2D physics](workspace.md#conjugate-heat-on-the-2d-page)).
 - [`examples/simcase/conjugate_block_duct3d.json`](../../../examples/simcase/conjugate_block_duct3d.json) (3D): a
   copper block 2 × 2 × 0.6 mm on the floor of a 10 × 2 × 2 mm water duct, 1e8 W/m³ in the block, water entering
   at 10 mm/s and 300 K. 0.4 mm elements on the meshloom route (5,489 tetrahedra), P2, under a minute. Studio's 3D
@@ -168,4 +169,5 @@ for it.
 - The fluid's ρc in a solid has no effect (K7a), so no check can detect a solid given a fluid's heat capacity; the
   kind reads ρc only for fluid regions.
 - A 3D mesh is bounded by 300,000 temperature unknowns and by the flow kinds' bound of 300,000 flow unknowns.
-- The Studio page shows and runs a 3D document but does not edit its keys; the 2D kind is headless.
+- Studio's 3D page shows and runs a 3D document but does not edit its keys. Studio's 2D physics page edits a 2D
+  document's values (not its shapes) and runs it, with a mesh of at most 20,000 triangles.
