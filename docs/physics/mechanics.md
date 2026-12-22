@@ -94,6 +94,7 @@ Mechanics is linear and small-strain; heat-to-mechanics is one-way, with no mech
 - [Independent prescribed-temperature mechanical-stage acceptance](../packages/galerkin/prescribed_temperature_thermoelasticity_independent_validation.md)
 - [Independent prescribed-temperature thermoelastic traction acceptance](../packages/galerkin/thermoelastic_traction_independent_validation.md)
 - [Independent steady heat → mechanical workflow acceptance](../packages/galerkin/thermal_mechanical_independent_validation.md)
+- [Verification collection: published problems to run yourself, by field](../packages/galerkin/verification_collection.md)
 - [Public-reference benchmarks: bimetal strip, NAFEMS T4, LE1, LE10, Schäfer–Turek 2D-1 and a measured warpage](../packages/galerkin/public_benchmarks.md)
 
 

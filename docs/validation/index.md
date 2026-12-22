@@ -16,6 +16,7 @@ the package pages in one place, with links to their sections.
 - [Independent acceptance of 2D elasticity](../packages/galerkin/elasticity2d_independent_validation.md)
 - [Independent acceptance of boundary traction](../packages/galerkin/elasticity_traction_independent_validation.md)
 - [Independent prescribed-temperature mechanical-stage acceptance](../packages/galerkin/prescribed_temperature_thermoelasticity_independent_validation.md)
+- [Verification collection: published problems to run yourself, by field](../packages/galerkin/verification_collection.md)
 - [Public-reference benchmarks: bimetal strip, NAFEMS T4, LE1, LE10, Schäfer–Turek 2D-1 and a measured warpage](../packages/galerkin/public_benchmarks.md)
 - [Independent outward-flux and Robin thermal acceptance](../packages/galerkin/thermal_flux_robin_independent_validation.md)
 - [Independent acceptance: steady heat conduction](../packages/galerkin/thermal_independent_validation.md)
