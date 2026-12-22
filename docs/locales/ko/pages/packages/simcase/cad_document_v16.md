@@ -145,7 +145,12 @@ Q6). 새 파일이 더하는 인스턴스는 `replaceCadFile`이 만들지 않�
 그런 솔리드를 가져오는 것은 그대로 `CAD_IMPORT` `open`(버전 7 4절)으로 거부하며, 그 `params`에 같은 키가
 더해집니다. `repairable_at_mm`가 `null`이 아니고 한도 안이면, Studio는 거부 옆에서 그 값의 `repair`(5.1절)로
 가져오기를 권하며, 그 값이 추정값이라고 보입니다. 셸이 닫히는지는 `repair`의 결과이고, 셸을 열린 채로 두는
-`repair`는 `open`으로 거부됩니다(2026-12-22 사용자 결정). 셸이 전혀 없는 면 집합은 `surface_model`입니다.
+`repair`는 `open`으로 거부됩니다(2026-12-22 사용자 결정). 문서에서 이것은 `import` 뒤에 같은 바디의 `repair`가
+오는 것입니다. `import` 뒤에 그 바디를 부르는 첫 명령이 `repair`이면 가져오기의 `open` 거부를 미루고 열린 바디를
+그 `repair`에 넘기며, 그 형상이 바디를 닫거나 자신의 `open`으로 거부됩니다. 다른 명령이 먼저 오면 가져오기는
+전처럼 `open`으로 거부됩니다. 이 넘기기는 `open_solid`에만 적용됩니다. `surface_model`은 솔리드를 밝히지
+않으므로, 그 가져오기는 뒤에 무엇이 오든 `open`으로 거부되며 `repair`를 권하지 않습니다. 셸이 전혀 없는 면
+집합은 `surface_model`입니다.
 
 **솔리드와 모서리를 함께 쓰는 면.** 읽기가 솔리드를 하나도 주지 않고(버전 7의 `empty`) 파일의 면에 세 면 이상이
 쓰는 모서리가 있으면, 면을 셸로 나눌 수 없어 솔리드와 그 모서리를 함께 쓰는 옆의 면(채움면이나 작도면)이 한
@@ -293,8 +298,11 @@ code에만 줍니다. 이 표에 없는 code는 나중 커널과 함께 올 수 
   `<body>/<repair>/patch/<k>`입니다.
 
 다시 만들거나 꿰맨 면은 출처를 지킵니다. 커널의 수리는 허용 오차 규모 다듬기 밖에서는 면의 곡면도 모서리의
-곡선도 옮기지 않습니다. 모델 응답은 형상이 한 일을 적습니다(버전 7의 `repaired` 키에 `patched`,
-`collapsed_edges`, `removed_slivers`).
+곡선도 옮기지 않습니다. 모델 응답은 바디의 버전 7 `import` 옆에 형상이 한 일을 적습니다: `bodies[i].repairs`는
+바디의 `repair`마다 순서대로 항목 하나, `{"id", "nothing", "method", "repaired"}`이며, `method`는 `"kernel"`(커널의
+수리)이나 `"worker"`(작업기의 평면 덧대기와 꿰매기), `repaired`는 버전 7의 `repaired` 키에 `patched`,
+`collapsed_edges`, `removed_slivers`를 더한 것이거나 `nothing`이 참이면 `null`입니다. 평면이 아니고 커널이 이웃에
+접하게 덧대지 못하는 고리는 커널의 메시지와 함께 `kernel`로 거부됩니다.
 
 거부는 `/commands/<i>`에서 `CAD_REPAIR`와 `params.reason`이며, 먼저 해당하는 것을 줍니다.
 
@@ -302,7 +310,7 @@ code에만 줍니다. 이 표에 없는 code는 나중 커널과 함께 올 수 
 |---|---|---|
 | `unsupported` | 위 | `key`, `value`, `tolerance_mm` |
 | `open` | 형상 뒤에도 바디가 열려 있음 | `free_edges`, `largest_gap_mm`, `repairable_at_mm`(4.4절) |
-| `invalid` | 결과가 유효성 검사를 통과하지 못함 | `checks`, `message` |
+| `invalid` | 결과가 유효성 검사를 통과하지 못하거나, 닫히고 유효하지만 부피를 감싸지 않음: 부피를 잴 수 없거나 경계 상자 대각선 세제곱의 1e-9 이하(이때 `checks`에 `"volume"`) | `checks`, `message`, 그리고 `"volume"`이면 `volume_mm3`(잴 수 없으면 `null`) |
 | `kernel` | 커널이 거부함 | `message`, 그리고 커널이 가리킨 `faces`와 `edges`(참조나 태그, 가리킨 것이 없으면 빈 목록) |
 
 고칠 것이 없는 바디는 거부하지 않습니다. 형상은 남고 아무것도 바꾸지 않으며 응답이 `"nothing": true`를 줍니다.
@@ -341,7 +349,8 @@ stitch가 거부함).
 찾지 않고 적지 않음):
 `[{"group", "kind", "size_mm", "faces", "kept"}]`. `group`은 첫 면의 면 순서로 본 색인, `kind`는 `hole`,
 `fillet`, `chamfer`, `size_mm`는 지름, 반지름, 너비, `faces`는 참조나 태그로 본 그 면들, `kept`는 `keep`이
-지키는 묶음이면 참입니다. 그래서 Studio는 각각을 보이고 사용자가 유지하게 할 수 있습니다.
+지키는 묶음이면 참입니다. 그래서 Studio는 각각을 보이고 사용자가 유지하게 할 수 있습니다. 이 목록은
+`bodies[i].defeatures`이며, 바디의 `defeature`마다 순서대로 항목 `{"id", "groups"}` 하나입니다.
 
 거부는 `CAD_DEFEATURE`와 `params.reason`입니다: `too_many`(7절의 한도를 넘음, `count`, `limit`),
 `kernel`(`message`, `group`과 `faces`: 지우지 못한 묶음), `disconnected`(결과가 조각으로 갈라짐, `pieces`),
@@ -376,7 +385,7 @@ Q5). `"op": "merge_faces"`를 가진 문서는 다른 모르는 명령처럼 `CA
 - `around`: 둘러쌀 경계 상자의 바디(이 부품의 ID, 조립체에서는 한정 ID), 또는 `"all"`, 곧 부품에서 둘러싼 영역
   앞의 모든 바디(앞서 만든 둘러싼 영역과 공동 포함). 바디는 한 번씩만 적으며(`/around`에서 `CAD_SCHEMA`), 빈
   목록이나 앞에 바디가 없는 `"all"`은 `CAD_ENCLOSURE` `empty`입니다. **한 부품의 바디만 구현됨:** 조립체의
-  한정 ID는 계획 중이며 이 판에서는 `CAD_ID_UNKNOWN`으로 거부합니다.
+  한정 ID는 계획 중이며(아래) 이 판에서는 `CAD_ID_UNKNOWN`으로 거부합니다.
 - `margin`: 상자는 길이 하나나 `{"x": [low, high], "y": [low, high], "z": [low, high]}`(각각 ≥ 0)로, 경계
   상자 바깥 각 쪽에 더합니다. 원통은 상자를 담는 `axis`(`"x"`, `"y"`, `"z"`, 기본 `"z"`. 원통만 가지며, `axis`를 준 상자나 구는
   `/commands/<i>/axis`에서 `CAD_SCHEMA`로 거부) 둘레의 가장 작은
@@ -397,6 +406,33 @@ Q5). `"op": "merge_faces"`를 가진 문서는 다른 모르는 명령처럼 `CA
 가리킨 `bodies`), `invalid`. 여백이 [0, 1e6] mm 밖이면 `CAD_RANGE`, `params`
 `{"value", "value_mm", "limit_mm"}`(`value`는 문서 단위)입니다.
 
+**계획 중: 조립체를 둘러싼 영역(8d단계 둘째 단계).** 아직 읽기와 작업기에 없습니다. 구현 전까지 아래 키가 있는
+조립체는 모르는 키처럼 거부합니다(`CAD_SCHEMA`). 위의 부품 수준 둘러싼 영역이 들어가 통과한 뒤에 그것을 다시
+써서 만듭니다.
+
+- **자리.** 조립체가 `constraints` 뒤에 선택 키 `regions`를 얻습니다. 위의 키와 규칙을 따르는 둘러싼 영역
+  `{"op": "enclosure", "id", "body", "shape", "around", "margin", "axis"?, "subtract"?}`의 목록입니다. 부품
+  정의는 다른 인스턴스 없이 혼자 재생되므로(버전 13 9절) 이것을 담을 수 없습니다. 공동은 한 바디 안에
+  있으므로 부품 정의에 그대로 남습니다. 문서 버전은 16 그대로입니다.
+- **이름.** `id`와 `body`는 조립체의 `next_id`에서 나오므로 조립체 안에서 유일하고 인스턴스 ID와 같을 수
+  없습니다. 영역의 바디는 조립체가 바디를 부르는 모든 곳에서 영역의 `id`를 한정자로 써서 `enclosure12:body13`로
+  부르며, 그 면은 `enclosure12:body13/enclosure12/x_low` 등(위의 이름)입니다. 예약어가 없으므로 버전 13에서 15의
+  모든 파일은 인스턴스 ID가 무엇이든 그대로 열립니다.
+- **`around`.** 인스턴스의 한정 바디 ID(`inst4:body3`), 앞에 적은 영역, 또는 `"all"`(배치된 모든 인스턴스
+  바디와 앞선 모든 영역).
+- **상자.** 작업기는 인스턴스를 저장된 배치로 놓은 뒤(버전 13 4절) 놓인 바디의 정확한 축 정렬 상자를 씁니다.
+  돌린 상자의 상자가 아닙니다. 저장된 수 덕분에 재생마다 같습니다. 구속 풀이가 배치를 바꾸면 영역은 다음
+  재생에서 따라가고 면 이름은 그대로입니다.
+- **`subtract`와 공유 면.** `subtract`이면 놓인 바디를 영역에서 뺍니다. 안쪽 면은 인스턴스의 면 위에 놓이므로
+  버전 13 7절이 그 접촉을 다른 두 바디 사이처럼 찾고(기본 결합, `interfaces`로 떼어 냄), 6.3절이 그대로
+  적용됩니다. `subtract`이 아니면 겹침은 버전 13의 간섭으로 거부합니다.
+- **바디 순서와 쌍.** 영역 바디는 모든 인스턴스 바디 뒤에(버전 13 7절) `regions` 순서로 옵니다. 버전 13이 쌍을
+  적는 곳마다 쌍은 바디 순서로 적습니다: 접촉 태그 `~inst4:body3|enclosure12:body13`, `interfaces` 항목
+  `{"bodies": ["inst4:body3", "enclosure12:body13"]}`, 그리고 거부나 응답 `contacts`의 `bodies`. 한정자가 무엇을
+  부르는지는 부품 정의와 인스턴스처럼 그것을 담은 목록이 정합니다(버전 13 7절). 영역의 `id`는 어느 쪽에도 없습니다.
+  영역은 자신의 바디 항목(재료, 열원, 메시 크기)을 가지며 부품 정의 기본값은 없습니다.
+- **편집.** 뒤의 영역이 `around`에 부르는 인스턴스나 영역을 지우면 형상처럼 `CAD_FEATURE_IN_USE`입니다.
+
 ### 6.2 `cavity`
 
 `{"op": "cavity", "id", "body", "from"}`는 바디 `from` 안의 공동에서 새 바디를 만듭니다. `from`의 안쪽
@@ -412,7 +448,8 @@ Q5). `"op": "merge_faces"`를 가진 문서는 다른 모르는 명령처럼 `CA
 미룹니다(Q7).
 
 거부는 `CAD_CAVITY`와 `params.reason`입니다: `none`(바디에 공동이 없음, `from`), `void`(그 색인의 공동이
-없음, `void`, `count`), `kernel`(`message`, `faces`).
+없음, `void`, `count`), `kernel`(`message`, `faces`). 응답은 바디마다 공동의 수 `bodies[i].voids`(공동이 없으면
+0)를 주므로, Studio는 "공동 N개 가운데 1번째"라고 말할 수 있습니다.
 
 ### 6.3 함께 쓰는 면
 

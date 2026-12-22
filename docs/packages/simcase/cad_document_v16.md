@@ -162,7 +162,12 @@ Importing such a solid stays refused with `CAD_IMPORT` `open` (version 7 section
 the same keys. Studio offers, beside the refusal, to import it with a `repair` at `repairable_at_mm`
 (section 5.1) when that is not `null` and within its limit, and says that the value is an estimate: whether
 the shell closes is the `repair`'s result, and a `repair` that leaves it open is refused with `open`
-(the user's decision of 2026-12-22). A face set with no shell at all is a
+(the user's decision of 2026-12-22). In the document this is the `import` followed by a `repair` of the
+same body: where the first command after an `import` that names its body is a `repair`, the import's
+`open` refusal is deferred and the open body is handed to that `repair`, which closes it or is refused
+with its own `open`; with any other command first, the import is refused with `open` as before. This
+hand-over is for an `open_solid` only: a `surface_model` declares no solid, so its import stays refused
+with `open` whatever follows, and no `repair` is offered for it. A face set with no shell at all is a
 `surface_model`.
 
 **Faces that share an edge with a solid.** Where the reader gives no solid at all (version 7's `empty`)
@@ -322,8 +327,12 @@ history for the step, the feature is refused with `CAD_WORKER` `history`, as ver
   kernel reports the loops, and its reference `<body>/<repair>/patch/<k>`.
 
 Faces rebuilt or sewn keep their sources: the kernel's repair does not move a face's surface or an edge's
-curve, apart from the tolerance-scale heal. The model reply lists what the feature did (version 7's
-`repaired` keys, with `patched` and `collapsed_edges`, `removed_slivers`).
+curve, apart from the tolerance-scale heal. The model reply lists what the feature did, beside version 7's
+`import` of the body: `bodies[i].repairs`, one entry per `repair` of the body in order,
+`{"id", "nothing", "method", "repaired"}`, `method` `"kernel"` (the kernel's repair) or `"worker"` (the
+worker's planar patch and stitch), `repaired` version 7's `repaired` keys with `patched`,
+`collapsed_edges` and `removed_slivers`, or `null` when `nothing` is true. A loop that is not planar and
+that the kernel cannot patch tangent to its neighbours is refused `kernel`, with the kernel's message.
 
 Refusals, `CAD_REPAIR` at `/commands/<i>` with `params.reason`, the first that applies:
 
@@ -331,7 +340,7 @@ Refusals, `CAD_REPAIR` at `/commands/<i>` with `params.reason`, the first that a
 |---|---|---|
 | `unsupported` | above | `key`, `value`, `tolerance_mm` |
 | `open` | the body is still open after the feature | `free_edges`, `largest_gap_mm`, `repairable_at_mm` (section 4.4) |
-| `invalid` | the result fails the validity check | `checks`, `message` |
+| `invalid` | the result fails the validity check, or is closed and valid but encloses no volume: its volume cannot be measured or is at most 1e-9 of the cube of its bounding-box diagonal (`checks` then holds `"volume"`) | `checks`, `message`, and `volume_mm3` (`null` when it cannot be measured) for `"volume"` |
 | `kernel` | the kernel refuses | `message`, and `faces` and `edges` the kernel names (references or tags; empty when it names none) |
 
 A body that needs nothing is not refused: the feature is kept, changes nothing and its reply says
@@ -374,7 +383,8 @@ one **group**, removed or kept whole. The reply lists the groups found at or und
 or kept (a feature larger than its size is not found and not listed):
 `[{"group", "kind", "size_mm", "faces", "kept"}]`, `group` its index in face order of its first face, `kind`
 `hole`, `fillet` or `chamfer`, `size_mm` the diameter, radius or width, `faces` its faces by reference or tag,
-`kept` true for a group `keep` holds; so Studio can show each and let the user keep it.
+`kept` true for a group `keep` holds; so Studio can show each and let the user keep it. The list is
+`bodies[i].defeatures`, one entry `{"id", "groups"}` per `defeature` of the body in order.
 
 Refusals, `CAD_DEFEATURE` with `params.reason`: `too_many` (more than the limit of section 7; `count`,
 `limit`), `kernel` (`message`, `group` and `faces`: the group that could not be removed), `disconnected`
@@ -415,7 +425,7 @@ parts:
   enclosure is built on, or `"all"`, every body before the enclosure in the part (enclosures and cavities
   made earlier included). Each body is named once (`CAD_SCHEMA` at `/around`); an empty list, or `"all"`
   with no body before it, is `CAD_ENCLOSURE` `empty`. **Implemented for the bodies of one part only:**
-  qualified IDs of an assembly are planned and refused with `CAD_ID_UNKNOWN` in this version.
+  qualified IDs of an assembly are planned (below) and refused with `CAD_ID_UNKNOWN` in this version.
 - `margin`: for a box, either one length or `{"x": [low, high], "y": [low, high], "z": [low, high]}`, each
   ≥ 0, added beyond the bounding box on each side; for a cylinder `{"radial", "axial": [low, high]}` beyond
   the smallest cylinder about `axis` (`"x"`, `"y"` or `"z"`, default `"z"`; only a cylinder has one, and a
@@ -437,6 +447,41 @@ Refusals, `CAD_ENCLOSURE` with `params.reason`: `empty` (no body in `around`), `
 `bodies` the kernel names), `invalid`, and `CAD_RANGE` for a margin outside [0, 1e6] mm, `params`
 `{"value", "value_mm", "limit_mm"}` (`value` in the document unit).
 
+**Planned: an enclosure around an assembly (stage 8d, second step).** Not in readers or the worker yet: until
+it is implemented, an assembly with the key below is refused as with any unknown key (`CAD_SCHEMA`). It is
+built after the part-level enclosure above has landed and passed, and reuses it.
+
+- **Where it lives.** An assembly gains an optional key `regions`, after `constraints`: a list of
+  enclosures `{"op": "enclosure", "id", "body", "shape", "around", "margin", "axis"?, "subtract"?}` with the
+  keys and rules above. A part definition cannot hold it, since a part definition replays on its own,
+  without the other instances (version 13 section 9). A cavity stays in its part definition, since it lies
+  within one body. The document version stays 16.
+- **Names.** `id` and `body` come from the assembly's `next_id`, so they are unique across the assembly
+  and never equal an instance ID. The region's body is named, wherever an assembly names a body, by the
+  region's `id` as qualifier: `enclosure12:body13`; its faces `enclosure12:body13/enclosure12/x_low` and
+  so on (the names above). No word is reserved, so every version 13 to 15 file, whatever its instance
+  IDs, opens unchanged.
+- **`around`.** Qualified body IDs of instances (`inst4:body3`), regions listed before it, or `"all"`
+  (every placed instance body and every earlier region).
+- **The box.** The worker places the instances by their stored placements (version 13 section 4), then
+  takes the exact axis-aligned box of the placed bodies, not the box of a turned box; the stored numbers
+  make it the same on every replay. When the constraint solve changes a placement, the region follows on
+  the next replay and its face names stay.
+- **`subtract` and shared faces.** With `subtract` the placed bodies are cut from the region. Its inner
+  faces lie on the instances' faces, so version 13 section 7 finds those contacts as between any two
+  bodies (bonded by default, `interfaces` to separate them), and section 6.3 applies unchanged. Without
+  `subtract` the overlap is refused as version 13 interference.
+- **Body order and pairs.** The region bodies come after every instance body (version 13 section 7), in
+  `regions` order. A pair is written in body order wherever version 13 writes one: a contact tag
+  `~inst4:body3|enclosure12:body13`, an `interfaces` entry
+  `{"bodies": ["inst4:body3", "enclosure12:body13"]}`, and the `bodies` of a refusal or of the reply's
+  `contacts`. Which list holds the
+  qualifier decides what it names, as for part definitions and instances (version 13 section 7): a region's
+  `id` is in neither. A region takes its own body entry (material, heat source, mesh size); it has no part
+  definition default.
+- **Editing.** Deleting an instance or region a later region names in `around` is `CAD_FEATURE_IN_USE`,
+  as for features.
+
 ### 6.2 `cavity`
 
 `{"op": "cavity", "id", "body", "from"}` makes a new body from the void inside the body `from`: the region
@@ -454,7 +499,8 @@ A region enclosed by several bodies together (the fluid inside a pipe with two f
 faces the files do not give; it is left to a later version (Q7).
 
 Refusals, `CAD_CAVITY` with `params.reason`: `none` (the body has no void; `from`), `void` (no void of that
-index; `void`, `count`), `kernel` (`message`, `faces`).
+index; `void`, `count`), `kernel` (`message`, `faces`). The reply gives each body's number of voids,
+`bodies[i].voids` (0 for a body without one), so Studio can say "void 1 of N".
 
 ### 6.3 Shared faces
 
