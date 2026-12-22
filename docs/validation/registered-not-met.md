@@ -651,6 +651,46 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "The registration's cost table underestimated the steps per second: C1 at n = 160 was estimated at 1–2 min."
   - **Next action:** "The next action is to run the slow cases in parallel processes, as here, or to move C3's time ladder to n = 4."
   - **Impact:** 3D explicit finite-strain dynamics (central difference, lumped mass): not established: "25.1 min of process time against 20 min"
+- **Item** ([Validation of contact](../packages/galerkin/explicit_dynamics3d.md#validation-of-contact)): K1; Check: the C1 bar at −1 m/s against a fixed wall 1 µm in front of x = 0, n = 40, 80, 160; Criterion: a: contact time within 1.5 % of 2L/c, decreasing with n; b: contact stress ρcV within 2 %; c: rebound V within 1 %; d: strain energy after release ≤ 1 %; e: energy balance ≤ 1e-3 of ½MV²; Measured: a: +2.0, +1.25, +0.75 %; b: 1.0010; c: 0.9930; d: **registered, not met**, 1.30 %; e: **registered, not met**, 1.8e-3, 2.5e-3, 4.7e-3
+  - **Cause:** "The end-face nodes chatter in and out of contact at the penalty frequency."
+  - **Next action:** not documented
+  - **Impact:** 3D explicit finite-strain dynamics (central difference, lumped mass): not established: "1.8e-3, 2.5e-3, 4.7e-3"
+- **Item** ([Validation of contact](../packages/galerkin/explicit_dynamics3d.md#validation-of-contact)): K2; Check: Hertz: a rigid sphere R = 0.1 m pressed to δ = 2.5e-4 m into a graded quarter block (E = 1e6 Pa, ν = 0.3) at h_min = a/3, a/6, a/12; Criterion: a: force at δ/2 and δ within 5 % on the finest mesh; b: decreasing with refinement; d: energy ≤ 2e-3 of W_s; Measured: a: **registered, not met**, +11.7 % and +10.5 % on the finest mesh; b: +29.6, +20.1, +11.7 % (δ/2) and +15.2, +11.4, +10.5 % (δ), decreasing; c (reported): contact radius 1.10, 0.78, 0.95 a; d: 2.9e-8
+  - **Cause:** "The cause is not established."
+  - **Next action:** not documented
+  - **Impact:** 3D explicit finite-strain dynamics (central difference, lumped mass): not established: "+11.7 % and +10.5 % on the finest mesh"
+- **Item** ([Validation of contact](../packages/galerkin/explicit_dynamics3d.md#validation-of-contact)): K4; Check: a block 0.1 × 0.1 × 0.05 m (E = 1e7 Pa) sliding at 1 m/s on a plane, μ = 0.3, gravity ramped over 0.05 s; Criterion: a: stop time and distance within 1 %; b: D_f within 1 % of ½mv₀²; c: energy ≤ 1e-3; d: drift after the stop ≤ 1e-3; Measured: a: **registered, not met**, +14.5 %, +1.45 %; b: +0.42 %; c: **registered, not met**, 4.2e-3; d: 7.9e-5
+  - **Cause:** "Steady Coulomb sliding of the elastic block is dynamically unstable in this model, and the integrator is not the cause."
+  - **Next action:** not documented
+  - **Impact:** 3D explicit finite-strain dynamics (central difference, lumped mass): not established: "+14.5 %, +1.45 %"
+- **Item** ([Validation of contact](../packages/galerkin/explicit_dynamics3d.md#validation-of-contact)): K5; Check: the block on an incline, μ = 0.3; Criterion: a: stick at tan θ = 0.2, slide ≤ 1e-3 of its size; b: slip at tan θ = 0.5, acceleration within 1 %; Measured: a: 5.6e-6; b: **registered, not met**, +1.40 %
+  - **Cause:** "Steady Coulomb sliding of the elastic block is dynamically unstable in this model, and the integrator is not the cause."
+  - **Next action:** not documented
+  - **Impact:** 3D explicit finite-strain dynamics (central difference, lumped mass): not established: "+1.40 %"
+- **Item** ([Validation of contact](../packages/galerkin/explicit_dynamics3d.md#validation-of-contact)): K6; Check: a plane at x = 0 driving the C1 pulse into the bar, n = 80; Criterion: a: rel against d'Alembert ≤ 1.2 × the stage-1 C1 value (0.0316); b: W_s within 2 % of the stage-1 work; c: energy ≤ 1e-3; Measured: a: **registered, not met**, 0.0480 (1.52 ×); b: −0.05 %; c: 1.9e-4
+  - **Cause:** "Through the penalty compliance, the moving plane transmits the pulse as a slightly smoothed version of the prescribed one"
+  - **Next action:** not documented
+  - **Impact:** 3D explicit finite-strain dynamics (central difference, lumped mass): not established: "0.0480 (1.52 ×)"
+- **Item** ([Validation of contact](../packages/galerkin/explicit_dynamics3d.md#validation-of-contact)): K7; Check: the C5 bar and cube pressed onto a plane (all contact nodes closed); Criterion: a: Δt_est ≤ Δt_true of (K + C, M), ≥ 0.5 Δt_true; b: at 0.99 Δt_true the conserved energy rises ≤ 1e-4, at 1.01 the run grows; c: Weyl's bound with two planes on a node; Measured: a: 0.880, 0.824; b: rise 9.1e-6, 5.3e-8; 1.01: the bar inverts an element; the cube **registered, not met**: it grows 40 times, then its contact nodes open; c: 0.822, 0.838
+  - **Cause:** not documented
+  - **Next action:** not documented
+  - **Impact:** 3D explicit finite-strain dynamics (central difference, lumped mass): not established: "grows 40 times, then its contact nodes open"
+- **Item** ([Validation of contact](../packages/galerkin/explicit_dynamics3d.md#validation-of-contact)): K11; Check: cost; Criterion: see below; Measured: non-slow contact tests 4 s; slow: **registered, not met**, about 33 min of process time against 20 min; K2 finest 17.1 min against 12
+  - **Cause:** not documented
+  - **Next action:** not documented
+  - **Impact:** 3D explicit finite-strain dynamics (central difference, lumped mass): not established: "about 33 min of process time against 20 min"
+- **Item** ([Validation of contact](../packages/galerkin/explicit_dynamics3d.md#validation-of-contact)): K12; Check: the block at rest on a plane moving along x at 0.5 m/s, μ = 0.3; Criterion: a: time to reach the plane's speed and relative slide within 1 %; b: D_f within 1 % of ½mV_p²; c: W_s within 1 % of mV_p²; d: energy ≤ 1e-3; e: velocity after sticking within 1e-3; Measured: a: **registered, not met**, +20.6 %, +1.44 %; b: +0.33 %; c: −1.9e-5; d: **registered, not met**, 3.3e-3; e: 5.5e-4
+  - **Cause:** "Steady Coulomb sliding of the elastic block is dynamically unstable in this model, and the integrator is not the cause."
+  - **Next action:** not documented
+  - **Impact:** 3D explicit finite-strain dynamics (central difference, lumped mass): not established: "+20.6 %, +1.44 %"
+- **Item** ([Validation of contact](../packages/galerkin/explicit_dynamics3d.md#validation-of-contact)): - The swing of the total normal force, the measure stated in advance, grows at 7.3 to 7.9 1/s, 11 to 18 % below it. The 10 % agreement stated in advance is therefore not met by that measure.
+  - **Cause:** not documented
+  - **Next action:** not documented
+  - **Impact:** 3D explicit finite-strain dynamics (central difference, lumped mass): not established: "11 to 18 % below it"
+- **Item** ([Validation of contact](../packages/galerkin/explicit_dynamics3d.md#validation-of-contact)): - The rigid-block closed forms of K4, K5-b and K12 therefore hold only to a few per cent. Their registered 1 % bounds stay registered, not met, with this cause.
+  - **Cause:** "Steady Coulomb sliding of the elastic block is dynamically unstable in this model, and the integrator is not the cause."
+  - **Next action:** not documented
+  - **Impact:** 3D explicit finite-strain dynamics (central difference, lumped mass): not established: "hold only to a few per cent"
 
 ### [fatigue.md](../packages/galerkin/fatigue.md)
 

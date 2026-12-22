@@ -252,6 +252,178 @@ Injection (g) passes C5: the step limit alone does not catch an unequal-step def
 | (f) the reaction work left out of W_ext | C7-a (C1 n = 40) | 1.0 | 5.9e-4 |
 | (g) only the last step of each output interval shortened (the first version's landing; added after the first judged attempt) | C2 at n = 80 (the first judged attempt); the regression case (n = 40, 8 periods, 50 outputs per period) | an element inverts at 5.88 ms (about 7.4 periods); at 4.25 ms | 3.4e-6 (judged C2-a); 1.4e-5 |
 
+## Contact with rigid surfaces
+
+Stage 2 adds contact with prescribed rigid surfaces. Its criteria K1 to K13 were registered before the contact
+code; amendments 1 and 2, written before the judged runs, changed the parts listed below.
+
+```python
+import numpy as np
+from galerkin.explicit_dynamics3d import RigidPlane3D, solve_explicit_dynamics_3d
+from galerkin.mesh3d import box_mesh
+
+# the 1 m steel bar of the first example, thrown at 1 m/s against a rigid wall just in front of x = 0
+mesh = box_mesh(1.0, 0.05, 0.05, 20, 1, 1)
+c = np.sqrt(200e9 / 7800.0)
+velocity = np.zeros((mesh.num_nodes, 3))
+velocity[:, 0] = -1.0
+wall = RigidPlane3D([-1e-6, 0.0, 0.0], [1.0, 0.0, 0.0])         # a point on the wall; the normal points into the bar
+result = solve_explicit_dynamics_3d(mesh, youngs_modulus=200e9, poisson_ratio=0.0, mass_density=7800.0,
+                                    time=np.linspace(0.0, 3.0 / c, 151), initial_velocity=velocity,
+                                    contact={"x0": wall})
+force = result.contact_force[:, :, 0].sum(axis=1)                # N, the wall's total force on the bar
+touching = result.time[force > 0]
+print(f"contact from {touching[0] * c:.2f} to {touching[-1] * c:.2f} L/c, rebound "
+      f"{result.linear_momentum[-1, 0] / (7800.0 * 0.05**2):.3f} m/s, "
+      f"energy balance {abs(result.energy_balance_error).max():.1e} J")
+```
+
+It prints `contact from 0.02 to 2.04 L/c, rebound 0.977 m/s, energy balance 4.1e-02 J`: the exact contact time is
+2 L/c and the exact rebound 1 m/s. The energy balance error is 4e-3 of the impact energy (9.75 J) on this coarse
+20-cell bar.
+
+### Surfaces and contact
+
+- `RigidPlane3D(point, normal, *, displacement=None, friction_coefficient=0.0)`: a plane through `point` (m)
+  whose `normal` points toward the body, gap `(x - p - d(t)) . n`.
+- `RigidSphere3D(center, *, radius, displacement=None, friction_coefficient=0.0)`: a sphere the body stays
+  outside of, gap `|x - c - d(t)| - R`.
+- `displacement` translates the surface: None, a vector in m, or a callable `t -> (3,)` in m.
+  `friction_coefficient` is Coulomb's mu.
+- `contact={tag: surface or [surfaces]}` names exterior face tags. Every node of those faces is checked against
+  every surface listed for its tag; one node can carry several (node, surface) pairs.
+- **Refused:**
+  - a starting state with any contact node inside a surface (the message names the nodes);
+  - a contact node whose three components are all prescribed;
+  - unknown or empty tags;
+  - zero or non-finite normals;
+  - radius ≤ 0;
+  - mu < 0;
+  - `contact_penalty_factor` ≤ 0;
+  - text and live inputs.
+
+  A node with one or two prescribed components (a symmetry plane) is allowed; the contact force on those
+  components goes into their reaction. A node that reaches the centre of a sphere stops the run.
+
+### Formulation
+
+- **Penalty.** Each pair carries a normal spring `k = kappa m_a omega_0^2`:
+  - `m_a` is the node's lumped mass;
+  - `omega_0^2` is the stage-1 element bound at the initial state;
+  - `kappa` is `contact_penalty_factor` (default 1).
+
+  The normal force is `k max(-g, 0) n`, never tensile. The penetration under a contact stress sigma is of order
+  `(sigma/E) h / kappa`; in K1 it is 1.2 (V/c) h.
+- **Coulomb friction.** A stick spring of the same stiffness holds the tangential force. Each step, the last stick
+  force is projected on the new tangent plane and loaded by the relative tangential increment. When the trial
+  force exceeds `mu |f_N|`, it is returned to the cone.
+- **Friction dissipation.** It is the work of the tangential forces on the relative motion, trapezoidal in the step
+  as the integrator applies them, less the change of the stick energy `|f_t|^2 / (2k)`. It is 0 while sticking and
+  `mu f_N |slide|` in steady sliding. It also counts the stick energy that a separating pair releases and the energy
+  that the projection drops on a curved surface (amendment 2: the registered `mu f_N x slip` closed the balance only
+  for a constant f_N).
+- **Stable step.** With `p_a` pairs on node a, the contact springs add at most `p_a k I`, so by Weyl's inequality
+
+      omega_max^2 <= max_e omega_e^2 + kappa omega_0^2 max_a p_a.
+
+  The estimate always includes this term, so a node that comes into contact never invalidates the current step.
+  kappa = 1 makes the step about 1/sqrt(2) shorter. The stage-1 step rules (the step never increases, landing,
+  interpolation, rollback) hold unchanged, and a rollback restores the contact state.
+- **Energy.** `energy_balance_error = K + W + E_c - W_ext - W_s + D + D_f - (K + W + E_c)(t0)`, where:
+  - `E_c = contact_energy` is the normal and stick spring energy;
+  - `W_s = rigid_surface_work` is the work of the moving surfaces on the body, the pair forces along the surface
+    increments;
+  - `D_f = frictional_dissipated_energy`.
+
+  `contact_force` (S, N, 3) N holds the nodal contact forces. `minimum_gap` (S,) m is the smallest gap over the
+  contact nodes; it is negative while a node penetrates, and NaN without contact.
+- **Interpolated outputs.** `contact_force` and the energies are linear between the two steps. `minimum_gap` comes
+  from the interpolated positions.
+- **Without `contact`.** The run is bit for bit the stage-1 run: C1 to C5 and C13 at reduced size against the batch
+  head 616f35a9.
+
+### Validation of contact
+
+Measured with one OpenBLAS thread. Tests:
+- `tests/galerkin/test_explicit_dynamics3d_contact.py` (fast);
+- `tests/galerkin/test_explicit_dynamics3d_contact_ladders.py` and `test_explicit_dynamics3d_contact_hertz.py` (slow);
+- cases in `tests/galerkin/explicit_contact_cases.py`.
+
+| | Check | Criterion | Measured |
+|---|---|---|---|
+| K1 | the C1 bar at −1 m/s against a fixed wall 1 µm in front of x = 0, n = 40, 80, 160 | a: contact time within 1.5 % of 2L/c, decreasing with n; b: contact stress ρcV within 2 %; c: rebound V within 1 %; d: strain energy after release ≤ 1 %; e: energy balance ≤ 1e-3 of ½MV² | a: +2.0, +1.25, +0.75 %; b: 1.0010; c: 0.9930; d: **registered, not met**, 1.30 %; e: **registered, not met**, 1.8e-3, 2.5e-3, 4.7e-3 |
+| K2 | Hertz: a rigid sphere R = 0.1 m pressed to δ = 2.5e-4 m into a graded quarter block (E = 1e6 Pa, ν = 0.3) at h_min = a/3, a/6, a/12 | a: force at δ/2 and δ within 5 % on the finest mesh; b: decreasing with refinement; d: energy ≤ 2e-3 of W_s | a: **registered, not met**, +11.7 % and +10.5 % on the finest mesh; b: +29.6, +20.1, +11.7 % (δ/2) and +15.2, +11.4, +10.5 % (δ), decreasing; c (reported): contact radius 1.10, 0.78, 0.95 a; d: 2.9e-8 |
+| K3 | K1 at n = 80 | no tensile normal force, none where g ≥ 0, none after release | 0 exactly in all three |
+| K4 | a block 0.1 × 0.1 × 0.05 m (E = 1e7 Pa) sliding at 1 m/s on a plane, μ = 0.3, gravity ramped over 0.05 s | a: stop time and distance within 1 %; b: D_f within 1 % of ½mv₀²; c: energy ≤ 1e-3; d: drift after the stop ≤ 1e-3 | a: **registered, not met**, +14.5 %, +1.45 %; b: +0.42 %; c: **registered, not met**, 4.2e-3; d: 7.9e-5 |
+| K5 | the block on an incline, μ = 0.3 | a: stick at tan θ = 0.2, slide ≤ 1e-3 of its size; b: slip at tan θ = 0.5, acceleration within 1 % | a: 5.6e-6; b: **registered, not met**, +1.40 % |
+| K6 | a plane at x = 0 driving the C1 pulse into the bar, n = 80 | a: rel against d'Alembert ≤ 1.2 × the stage-1 C1 value (0.0316); b: W_s within 2 % of the stage-1 work; c: energy ≤ 1e-3 | a: **registered, not met**, 0.0480 (1.52 ×); b: −0.05 %; c: 1.9e-4 |
+| K7 | the C5 bar and cube pressed onto a plane (all contact nodes closed) | a: Δt_est ≤ Δt_true of (K + C, M), ≥ 0.5 Δt_true; b: at 0.99 Δt_true the conserved energy rises ≤ 1e-4, at 1.01 the run grows; c: Weyl's bound with two planes on a node | a: 0.880, 0.824; b: rise 9.1e-6, 5.3e-8; 1.01: the bar inverts an element; the cube **registered, not met**: it grows 40 times, then its contact nodes open; c: 0.822, 0.838 |
+| K8 | refusals and stops | refused or stopped as listed above | all |
+| K9 | eight injected defects | each named criterion fails | all eight caught (below) |
+| K10 | determinism; no contact | bit-identical repeats; stage 1 unchanged | both |
+| K11 | cost | see below | non-slow contact tests 4 s; slow: **registered, not met**, about 33 min of process time against 20 min; K2 finest 17.1 min against 12 |
+| K12 | the block at rest on a plane moving along x at 0.5 m/s, μ = 0.3 | a: time to reach the plane's speed and relative slide within 1 %; b: D_f within 1 % of ½mV_p²; c: W_s within 1 % of mV_p²; d: energy ≤ 1e-3; e: velocity after sticking within 1e-3 | a: **registered, not met**, +20.6 %, +1.44 %; b: +0.33 %; c: −1.9e-5; d: **registered, not met**, 3.3e-3; e: 5.5e-4 |
+| K13 | a sticking cube compressed fast enough to roll back (κ = 0.5) | rollback ≥ 1; energy ≤ 1e-3 | 1 rollback; 1.1e-4 |
+
+**K1-d and K1-e, measured.**
+- K1-d: the strain energy left after release falls slowly with the mesh (2.6, 1.8, 1.3 %), as the P1 stress step
+  rings.
+- K1-e: the energy error grows during contact and stays flat after release. At n = 80 it goes from 0.8e-3 at the
+  impact to 2.3e-3 at 1.9 L/c.
+- The end-face nodes chatter in and out of contact at the penalty frequency. At n = 40, six of the nine face nodes
+  open and close 63 to 89 times during the 408 steps of contact, closed 47 to 82 % of the time; the other three
+  stay closed. Between outputs the contact energy therefore jumps by orders of magnitude (for example 7e-3, 4e-6 and
+  5.5e-3 of ½MV²).
+- With κ fixed, that frequency follows the element frequency, so each onset or release costs about as much energy
+  as the node's own kinetic energy. A finer mesh has more of these events per unit of time. This is consistent with
+  the growth of K1-e with n, but it is not yet a measured cause.
+
+**K2-a, measured.**
+- The force is too high by 11.7 % at δ/2 and 10.5 % at δ on the finest mesh (h_min = a/12, 82,944 tetrahedra). The
+  error falls with refinement, but at δ it is levelling off: 15.2, 11.4 and 10.5 %.
+- The cause is not established. The candidates stated with the registration are the finite block, with L = 20a and a
+  fixed base, which stiffens it against the half-space, the stiffness of P1 tetrahedra, Neo-Hookean against linear
+  elasticity, and the nodal penalty.
+- The energy balance closes to 3e-8 of the surface work.
+
+**K6-a, measured.** Through the penalty compliance, the moving plane transmits the pulse as a slightly smoothed
+version of the prescribed one: rel 0.149 at n = 40 and 0.048 at n = 80, against 0.109 and 0.032 for the prescribed
+velocity.
+
+**Frictional sliding (K4, K5-b, K12), post hoc.** Steady Coulomb sliding of the elastic block is dynamically
+unstable in this model, and the integrator is not the cause.
+- The total normal force swings ever more widely, until the block loses contact. On the K4 mesh the swing (peak to
+  peak over mg in 25 ms windows) stays at 0.004 with μ = 0. It grows from 0.015 to 0.48 with μ = 0.1, and reaches
+  2.3 to 5.6 with μ = 0.3.
+- None of these changes it: half the step (2.4 to 2.6), a quarter of the penalty (1.3 to 2.1), or viscous damping
+  of the normal contact (an experiment, not kept: 1.2 to 2.4).
+- Linearised steady sliding of the block at 4 × 4 × 2 cells (A = K + C, with the nonsymmetric Coulomb coupling
+  C_xz = −μk) gives these growth rates:
+  - 8.37 1/s continuous and 8.89 1/s for the central-difference map, at 1.63 kHz, with μ = 0.1;
+  - 138 1/s at 422 Hz with μ = 0.3;
+  - rounding level for μ ≤ 0.01: on this mesh growth starts near μ = 0.017.
+- **Against the explicit run on the same mesh (μ = 0.1):**
+  - The mode's amplitude, projected on its left eigenvector, grows at 8.68 1/s, within 2.3 % of the discrete rate.
+  - The swing of the total normal force, the measure stated in advance, grows at 7.3 to 7.9 1/s, 11 to 18 % below
+    it. The 10 % agreement stated in advance is therefore not met by that measure.
+- What a user sees is swings of the contact force. The total energy still closes to the same few 1e-3 as without
+  sliding, and the mean deceleration is close to μg: 0.969 μg at μ = 0.3 and 0.991 μg at μ = 0.1.
+- The rigid-block closed forms of K4, K5-b and K12 therefore hold only to a few per cent. Their registered 1 %
+  bounds stay registered, not met, with this cause.
+
+**Injections (K9).** Each was applied to a copy of the module:
+
+| Injected defect | Measure | Injected | Clean |
+|---|---|---|---|
+| (a) the penalty term left out of the step bound | K7-a, cube | Δt_est 1.166 Δt_true | 0.824 |
+| (b) a tensile normal force allowed | K3 | normal force −29,294 N, also where open and after release | 0 |
+| (c) the friction dissipation left out of the balance | K4-c, K12-d | 1.0, 1.0 | 4.2e-3, 3.3e-3 |
+| (d) the slip force not returned to the Coulomb cone | K5-b | acceleration −100 % (the block never slides) | +1.4 % |
+| (e) the surface work left out | K6-c (n = 40), K2-d (coarsest) | 1.0, unbounded | 4.3e-4, 4.9e-7 |
+| (f) the sign of the sphere's gap reversed | K2 | refused as initially penetrating | runs |
+| (g) the number of pairs on a node left out of the bound | K7-c | 1.258 (coincident planes), 1.233 (two planes) | 0.838, 0.822 |
+| (h) the contact state not restored on rollback | K13 | 1.047e-3 (above 1e-3, narrowly) | 1.1e-4 |
+
 ## Speed
 
 Post hoc, after the first review:
@@ -282,7 +454,11 @@ Post hoc, after the first review:
 - **The estimate is conservative on distorted meshes.** The element bound is 0.85 of the true limit on the
   C5 bar, 0.73 on the regular cube and 0.40 on the cube with perturbed nodes. A distorted mesh therefore
   takes more steps than it needs.
-- Dead loads only (no follower pressure), no contact, no plasticity or rate dependence, no thermal coupling,
-  no mass scaling and no subcycling. Damping is mass-proportional only.
+- Dead loads only (no follower pressure), no plasticity or rate dependence, no thermal coupling, no mass scaling
+  and no subcycling. Damping is mass-proportional only.
+- **Contact** is node-to-surface penalty contact with prescribed rigid planes and spheres. There is no contact
+  between bodies, no self-contact, no triangulated or rotating surfaces, no free rigid impactor and no adhesion.
+  The contact pressure is nodal force over nodal area, not a continuous field. Steady frictional sliding is
+  dynamically unstable in this model (above).
 - One process, one thread for the element loops (NumPy vectorised): about 0.14 s per step at 105,456
   tetrahedra on a 4-core Linux machine, including the re-estimates.
