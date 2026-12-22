@@ -151,6 +151,7 @@ Python 3.12.3, one thread; the same results under OpenBLAS Haswell and SkylakeX.
 | B3 | pure torsional buckling of a thin-flanged I column, P = G J A/Ip, 4 and 32 elements; a tube whose flexural mode comes first | ≤ 1e-10; torsion_energy_fraction ≥ 0.999 and ≤ 1e-3 |
 | C1 | rectangle J against Timoshenko and Goodier's β (b/h = 1, 2, 4, 10); circle and tube | printed digits; ≤ 1e-14 |
 | X1 | slender cantilever (L/h = 20) against `galerkin.elasticity3d` P2 solids (40 × 2 × 2 and 80 × 4 × 4) | beam 0.40 % above the finer solid (gate 1 %); solid change 0.15 % |
+| T1 | the S5 frame without its truss bar and temperature, against stored PyNite 3.3.0 values (Euler–Bernoulli members; κ = 1e9 here) | displacements, rotations and member end forces ≤ 1e-8 |
 
 **Frequency error per mesh** (relative error of the frequency, L/h = 5, rectangle 0.1 × 0.2 m bending about its weak
 axis). The error falls as the square of the element length: a mode needs roughly 30 elements per half-wave for
