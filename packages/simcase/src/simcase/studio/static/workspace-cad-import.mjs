@@ -5,6 +5,8 @@
 // and the export file name. The document operations (adding a file with its imports in one history
 // entry, reusing a file of the same SHA-256) are track A's.
 
+import {diagnoseReply,diagnosisSummary,summaryWords,surfacesText,STATUS_WORDS,SEVERITY_WORDS} from './workspace-cad-import-diagnostics.mjs';
+
 /** The files of a document hold at most this many bytes together (section 3). */
 export const FILES_LIMIT=10485760;
 
@@ -132,12 +134,27 @@ export function importNotice(fileName,before,after){
 const el=(tag,props={},...children)=>{const n=document.createElement(tag);for(const [k,v] of Object.entries(props)){if(k==='dataset')Object.assign(n.dataset,v);else if(k in n)n[k]=v;else n.setAttribute(k,v);}n.append(...children);return n;};
 const num=x=>x===null||x===undefined?'—':String(x);
 
+/** A list of diagnosis notes, each led by its severity word; a reader text that has no words of its own
+ * keeps its English, marked as the reader's. */
+function noteList(notes,word,className){
+ const ul=el('ul',className?{className}:{});
+ for(const n of notes){
+  const [en,ko]=SEVERITY_WORDS[n.severity];
+  const li=el('li',{dataset:{kind:n.kind,severity:n.severity}},el('span',{className:'cad-step-severity'},word(`${en}:`,`${ko}:`)),' ');
+  if(n.verbatim)li.append(el('span',{translate:false},n.en),el('span',{className:'muted'},word(' (reader text)',' (읽기 원문, 영어)')));
+  else li.append(word(n.en,n.ko));
+  ul.append(li);
+ }
+ return ul;
+}
+
 /**
  * Show the solid list of a --step-list reply in a modal dialog; resolves with the picked selections
  * (in listed order) or null on Cancel. A single closed solid starts picked.
  */
 export function chooseSolids(reply,fileName,word){
- const rows=solidRows(reply),head=listHeader(reply),picked=new Set();
+ // stage 8: each row carries its status and the reader's warnings about it (workspace-cad-import-diagnostics.mjs)
+ const diagnosis=diagnoseReply(reply),rows=diagnosis.rows,head=listHeader(reply),picked=new Set();
  const closed=rows.filter(r=>r.pickable);if(closed.length===1)picked.add(closed[0].key);
  const dialog=el('dialog',{id:'cad-step-dialog',className:'cad-step-dialog','aria-labelledby':'cad-step-title'});
  const go=el('button',{type:'button',id:'cad-step-import'},word('Import','가져오기'));
@@ -150,19 +167,30 @@ export function chooseSolids(reply,fileName,word){
   pick.onchange=()=>{if(pick.checked)picked.add(r.key);else picked.delete(r.key);update();};
   const where=r.occurrence.length?`${r.path.join(' › ')||'—'} [${r.occurrence.join('.')}]`:word('not in a product','제품 밖');
   const faces=r.faces===r.file_faces||r.file_faces===null?num(r.faces):word(`${num(r.faces)} of ${num(r.file_faces)}`,`${num(r.file_faces)}개 중 ${num(r.faces)}개`);
-  const nameCell=el('td',{},el('span',{translate:false},`${r.name||'—'} · #${r.item}`));
+  const [symbol,en,ko]=STATUS_WORDS[r.status];
+  const nameCell=el('td',{},el('span',{translate:false},`${r.name||'—'} · #${r.item}`),' ',
+   el('span',{className:'cad-step-status',dataset:{status:r.status}},el('span',{'aria-hidden':'true'},symbol),' ',word(en,ko)));
   const open=openShellLine(r);
   if(open)nameCell.append(el('br'),el('span',{className:'muted cad-step-open'},word(open.en,open.ko)));
-  table.append(el('tr',{dataset:{solid:r.key,closed:String(r.closed)}},el('td',{},pick),nameCell,el('td',{},where),el('td',{},faces),
+  // the row's own notes; the open shell's is the line above, a part's notes are listed once below the table
+  const notes=r.notes.filter(n=>n.kind!=='open_shell'&&!/^stated_/.test(n.kind));
+  if(notes.length)nameCell.append(noteList(notes,word,'cad-step-notes'));
+  const kinds=surfacesText(r);
+  table.append(el('tr',{dataset:{solid:r.key,closed:String(r.closed)}},el('td',{},pick),nameCell,el('td',{},where),el('td',{},faces,...(kinds?[el('br'),el('span',{className:'muted cad-step-surfaces'},word(kinds.en,kinds.ko))]:[])),
    el('td',{},num(shownVolume(r))),el('td',{},num(r.area_mm2)),el('td',{},r.size_mm?r.size_mm.join(' × '):'—')));
  }
  const facts=el('p',{id:'cad-step-facts'},el('span',{translate:false},fileName),` · ${head.schema??'—'}${head.system?' · '+head.system:''}`);
- const warnings=el('ul',{id:'cad-step-warnings','aria-label':word('Reader warnings','읽기 경고')});
- for(const w of head.warnings)warnings.append(el('li',{translate:false},w));
+ // the warnings about no solid in particular; those about a solid or a part are shown with it
+ const warnings=noteList(diagnosis.file,word,null);warnings.id='cad-step-warnings';warnings.setAttribute('aria-label',word('Reader warnings','읽기 경고'));
+ const parts=Object.entries(diagnosis.parts),partNotes=el('ul',{id:'cad-step-part-notes','aria-label':word('Notes about parts','부품 알림')});
+ for(const [part,list] of parts)partNotes.append(el('li',{},el('strong',{},word('Part ','부품 '),el('span',{translate:false},part)),noteList(list,word,null)));
+ const words=summaryWords(diagnosisSummary(diagnosis));
  const cancel=el('button',{type:'button',id:'cad-step-cancel'},word('Cancel','취소'));
  dialog.append(el('h2',{id:'cad-step-title'},word('Import STEP','STEP 가져오기')),facts,
-  head.warnings.length?el('section',{},el('h3',{},word('Warnings','경고')),warnings):'',
+  rows.length?el('p',{id:'cad-step-summary',role:'status'},word(words.en,words.ko)):'',
+  diagnosis.file.length?el('section',{},el('h3',{},word('Warnings','경고')),warnings):'',
   rows.length?table:el('p',{},word('The file holds no solid.','파일에 솔리드가 없습니다.')),
+  parts.length?partNotes:'',
   el('p',{className:'muted'},word('Each picked solid becomes one body; the file is kept in the model. What repair did shows with the import once it replays.',
    '고른 솔리드마다 바디 하나가 되고, 파일은 모델 안에 보관됩니다. 복구가 한 일은 가져온 뒤 다시 만들 때 함께 보입니다.')),
   el('div',{className:'dialog-buttons'},go,cancel));
