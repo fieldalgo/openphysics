@@ -70,6 +70,7 @@
     {"module": "galerkin.circuit_eddy_current", "class": "CircuitAxisymmetricEddyCurrentResult", "reason": "returned by solve_circuit_axisymmetric_eddy_current"},
     {"module": "galerkin.rotating_machine", "class": "RotatingMachineResult", "reason": "returned by solve_rotating_machine"},
     {"module": "galerkin.rotating_machine", "class": "RotatingMachineStaticResult", "reason": "returned by solve_rotating_machine_static"},
+    {"module": "galerkin.circuit_rotating_machine", "class": "CircuitRotatingMachineResult", "reason": "returned by solve_circuit_rotating_machine"},
     {"module": "galerkin.level_set", "class": "LevelSetAdvectionResult", "reason": "returned by advect_level_set"},
     {"module": "galerkin.level_set", "class": "TwoPhaseFlowResult", "reason": "returned by solve_two_phase_flow"},
     {"module": "galerkin.electrochemistry", "class": "CurrentDistributionResult", "reason": "returned by solve_secondary_current_distribution and solve_tertiary_current_distribution"},

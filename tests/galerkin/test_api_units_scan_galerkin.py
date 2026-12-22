@@ -1207,6 +1207,14 @@ def _rotating_machine():
                                         rotor_angle=np.arange(3)*2*np.pi/16)
 
 
+def _circuit_rotating_machine():
+    from galerkin.circuit_eddy_current import Circuit, FieldBranch, Resistor
+    from galerkin.circuit_rotating_machine import solve_circuit_rotating_machine
+    inputs = dict(_rotating_machine()[1], windings={"m": {"yoke": 1.0}})
+    return solve_circuit_rotating_machine, dict(inputs, circuit=Circuit([Resistor("r", "a", "0", resistance=1.0),
+                                                                         FieldBranch("m", "a", "0")]))
+
+
 def _rotating_machine_static():
     from galerkin.rotating_machine import solve_rotating_machine_static
     return solve_rotating_machine_static, dict(_machine_inputs(), rotor_angle=[0.0])
@@ -1943,6 +1951,7 @@ STRING_CASES = {"galerkin.thermal:solve_steady_heat": _steady_heat,
                 # 2D rotating machine (2026-12-21)
                 "galerkin.rotating_machine:solve_rotating_machine": _rotating_machine,
                 "galerkin.rotating_machine:solve_rotating_machine_static": _rotating_machine_static,
+                "galerkin.circuit_rotating_machine:solve_circuit_rotating_machine": _circuit_rotating_machine,
                 # 2D electrochemistry (2026-12-22)
                 "galerkin.electrochemistry:Species": _ec_species,
                 "galerkin.electrochemistry:ElectrodeReaction": _ec_reaction,

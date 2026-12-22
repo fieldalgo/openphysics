@@ -77,6 +77,7 @@ SIPI는 [단면 템플릿·버전 JSON·목표 임피던스 설계](../packages/
 
 - [2D 과도 와전류](../packages/galerkin/transient_eddy_current.md); 문서로: [2D 과도 와전류(`em.transient_eddy2d`)](../packages/simcase/em_transient_eddy2d.md)
 - [2D 과도 와전류와 회로의 결합](../packages/galerkin/circuit_eddy_current.md)
+- [2D 회전기와 회로의 결합: 정류기와 구동](../packages/galerkin/circuit_rotating_machine.md)
 
 - [2D 회전기: 도는 회전자, 토크, 역기전력, 코깅](../packages/galerkin/rotating_machine.md); 문서로: [2D 회전기(`em.rotating_machine2d`, `em.rotating_machine_static2d`)](../packages/simcase/em_rotating_machine2d.md)
 
