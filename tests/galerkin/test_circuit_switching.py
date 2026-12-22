@@ -6,7 +6,8 @@ circuit_switching_cases.py).
 W1, W2, W3, W13 the half-wave rectifier against its exact current, extinction angle, order and load voltage; W3, W4
 the freewheeling diode; W3, W5 a copper core; W6 the buck converter's periodic orbit; W7 the full bridge; W8 the diode
 states against enumeration; W9, W10 interrupted currents; W11, W12 energy; W14 injected faults; W15 determinism; W16
-refusals; W17 the warning about alternating states. W0, linear circuits unchanged to the byte, was judged once.
+refusals; W17 the warning about alternating states; W18 what is and what is not an interrupted current. W0, linear
+circuits unchanged to the byte, was judged once.
 
 Three registered clauses are not met (see the docs): the slope of W5 (1.69 against 1.7), the order of W9 and the sign
 clause of W11 (rounding). They are recorded here; their assertions are kept outside this file.
@@ -24,9 +25,9 @@ import circuit_eddy_cases as c
 import circuit_switching_cases as w
 import transient_eddy_cases as eddy
 from galerkin import circuit_eddy_current as cec
-from galerkin.circuit_eddy_current import (Circuit, CircuitChatterWarning, CircuitInterruptionError,
-                                           CircuitStateError, CurrentSource, Diode, FieldBranch, Resistor, Switch,
-                                           VoltageSource, solve_circuit_axisymmetric_eddy_current)
+from galerkin.circuit_eddy_current import (Capacitor, Circuit, CircuitChatterWarning, CircuitInterruptionError,
+                                           CircuitStateError, CurrentSource, Diode, FieldBranch, Inductor, Resistor,
+                                           Switch, VoltageSource, solve_circuit_axisymmetric_eddy_current)
 from test_circuit_eddy_current import _child_environment, _digest
 
 pytestmark = pytest.mark.filterwarnings("error::galerkin.circuit_eddy_current.CircuitChatterWarning")
@@ -238,6 +239,104 @@ def test_w10_loosely_coupled_windings_are_refused():
                 Switch("q", "a", "b", resistance=1e-3, blocking_resistance=w.OFF, time=[time[40]], closed=True),
                 FieldBranch("p", "b", "0"), FieldBranch("s", "s", "0"), w.diode("d", "o", "s"),
                 Resistor("load", "0", "o", resistance=1.0)]))
+
+
+# -- W18 -------------------------------------------------------------------------------------------------------------
+
+GRID = np.arange(41)*1e-4                                          # a switch opens after 20 of 40 steps
+
+
+def _gate(name, positive, negative, opens=True):
+    return Switch(name, positive, negative, resistance=w.ON, blocking_resistance=w.OFF,
+                  time=[GRID[20]] if opens else [], closed=True)
+
+
+def _step(before, after):
+    """A source that jumps in the step in which the switch opens."""
+    return lambda t: before if t < GRID[20] + 0.5e-4 else after
+
+
+def _beside_a_lamp(kind, lumped, opens=True, scheme="bdf2"):
+    """A changing current, and a lamp that shares only the ground with it and is switched off in the same step."""
+    if kind == "voltage":
+        feed = [VoltageSource("v", "a", "0", electric_potential=_step(1.0, 100.0)),
+                Resistor("r", "a", "b", resistance=1.0)]
+    else:
+        feed = [CurrentSource("i", "0", "b", current=_step(5.0, kind))]
+    lamp = [VoltageSource("v2", "e", "0", electric_potential=1.0), _gate("q", "e", "f", opens),
+            Resistor("lamp", "f", "0", resistance=1.0)]
+    load = [Inductor("l", "b", "0", inductance=0.04), FieldBranch("w", "z", "0")] if lumped \
+        else [FieldBranch("w", "b", "0")]
+    return c.solenoid(8, feed + lamp + load, GRID, scheme=scheme).current["l" if lumped else "w"]
+
+
+@pytest.mark.parametrize("lumped", [False, True])
+@pytest.mark.parametrize("kind", ["voltage", -5.0, 1.0])
+def test_w18a_an_unrelated_switch_interrupts_nothing(kind, lumped, monkeypatch, record_property):
+    _beside_a_lamp(kind, lumped)
+    cut, whole = (_beside_a_lamp(kind, lumped, opens, "backward_euler") for opens in (True, False))
+    record_property("w18a", {f"{kind} {lumped}": float(np.max(np.abs(cut - whole))/np.max(np.abs(whole)))})
+    assert np.max(np.abs(cut - whole)) <= 1e-10*np.max(np.abs(whole))
+    monkeypatch.setitem(cec.INJECT, "interruption_trial", False)                                             # h
+    with pytest.raises(CircuitInterruptionError):
+        _beside_a_lamp(kind, lumped)
+
+
+def _cut(path, gates=None, nx=8, **more):
+    """10 V through 1 Ohm and a switch into S, and a ``path`` for its current."""
+    return c.solenoid(nx, [VoltageSource("source", "a", "0", electric_potential=10.0),
+                           *(gates or [_gate("q", "a", "b")]), Resistor("r", "b", "e", resistance=1.0),
+                           FieldBranch("w", "e", "0"), *path], GRID, **more)
+
+
+def test_w18b_a_diode_that_takes_the_current_down_within_the_step(monkeypatch):
+    path = [VoltageSource("clamp", "z", "0", electric_potential=-5e3), w.diode("d", "z", "b")]
+    r = _cut(path)
+    assert r.current["w"][20] > 0.4 and abs(r.current["w"][21]) < 1e-2
+    monkeypatch.setitem(cec.INJECT, "interruption_trial", False)
+    with pytest.raises(CircuitInterruptionError):
+        _cut(path)
+
+
+def test_w18c_w18d_several_switches():
+    in_series = [_gate("q1", "a", "m"), _gate("q2", "m", "b")]
+    with pytest.raises(CircuitInterruptionError, match=r"opening \['q1', 'q2'\].*q = 1 "):
+        _cut([], in_series)
+    with pytest.raises(CircuitInterruptionError, match=r"opening \['q1', 'q2'\].*q = 1 "):
+        _cut([], [_gate("q1", "a", "b"), _gate("q2", "a", "b")])
+    r = _cut([], [_gate("q1", "a", "b"), _gate("q2", "a", "b", opens=False)])
+    assert r.current["w"][40] > r.current["w"][20] > 0.4
+
+
+def test_w18e_an_interruption_under_a_rising_current_is_refused():
+    """The field's energy grows in the step, and the first winding is cut all the same."""
+    path = [CurrentSource("i", "0", "u", current=_step(0.0, 200.0)), FieldBranch("u", "u", "0")]
+    with pytest.raises(CircuitInterruptionError, match="the field of the windings"):
+        _cut(path, windings={"w": {"winding": 100.0}, "u": {"gap": 30.0}})
+
+
+@pytest.mark.parametrize("period, accepted", [(10.0, True), (1.0, True), (0.1, True), (1e-3, False)])
+def test_w18f_snubber(period, accepted):
+    inductance = 0.0419
+    capacitance = (period*1e-4/(2*np.pi))**2/inductance
+    path = [Resistor("damp", "b", "k", resistance=2*np.sqrt(inductance/capacitance)),
+            Capacitor("snub", "k", "0", capacitance=capacitance)]
+    if accepted:
+        assert np.all(np.isfinite(_cut(path).current["w"]))
+    else:
+        with pytest.raises(CircuitInterruptionError):
+            _cut(path)
+
+
+@pytest.mark.parametrize("part, accepted", [(50, True), (1000, False)])
+def test_w18g_resistance_across_the_winding(part, accepted, record_property):
+    path = [Resistor("shunt", "e", "0", resistance=part*w.pair_inductances()[0]/1e-4)]
+    if accepted:
+        r = _cut(path, nx=64)
+        record_property("w18g", float(r.current["w"][21]/r.current["w"][20]))
+    else:
+        with pytest.raises(CircuitInterruptionError, match="at once .accepted up to 0.5 in 0.01 of a step"):
+            _cut(path, nx=64)
 
 
 # -- W11, W12 --------------------------------------------------------------------------------------------------------
