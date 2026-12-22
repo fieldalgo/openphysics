@@ -209,7 +209,8 @@ python -m pytest -q
 
 Installed acceptance is not a full macOS or Windows regression. Package metadata
 requires Python 3.12 or later, and the required CI tests only Python 3.12 (a weekly
-report-only run covers the non-slow suite on 3.13 and 3.14); `OS Independent` classifiers
+report-only run covers the non-slow suite on 3.13 and 3.14, and the full suite passed once on both on Linux
+x86_64; macOS and Windows are not tested on them); `OS Independent` classifiers
 and `py3-none-any` wheels describe metadata, not a tested platform matrix. meshloom's compiled
 wheels are built for manylinux 2.17 x86_64 and aarch64, macOS 11 x86_64 and arm64, and
 Windows x64; CI installs and tests the ones for its own runners only. A
