@@ -1,9 +1,10 @@
 # Copyright 2026 Yongha Kim (FieldAlgo)
 # SPDX-License-Identifier: Apache-2.0
 """The clean-up and region commands of CAD document version 16 (cad_document_v16.md sections 5.1, 5.2,
-6.1 and 6.2) are read by the worker and refused by name until their tracks land.
+6.1 and 6.2) are read by the worker and refused by name until their tracks land (`defeature` has
+landed: test_studio_cad_defeature.py).
 
-A version 16 part document holding `repair`, `defeature`, `enclosure` or `cavity` replays to the
+A version 16 part document holding `repair`, `enclosure` or `cavity` replays to the
 refusal `CAD_WORKER` at `/commands/<i>` with `params` `{"reason": "not_implemented", "op"}`, never to a
 silent no-op; the same command in a version 15 document is refused as an unknown command
 (`CAD_SCHEMA` at `/commands/<i>/op`, section 11), as before version 16.
@@ -55,7 +56,11 @@ def plate():
     return current
 
 
-@pytest.mark.parametrize("name", COMMANDS)
+#: the commands whose worker module has landed, tested in their own files
+LANDED = {"defeature"}
+
+
+@pytest.mark.parametrize("name", [name for name in COMMANDS if name not in LANDED])
 def test_version_16_command_is_refused_by_name(plate, name):
     doc = copy.deepcopy(plate)
     doc["commands"].append(copy.deepcopy(COMMANDS[name]))
