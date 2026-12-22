@@ -449,16 +449,37 @@ def layer_potential(geometry, k, pressure, derivative, point):
     return total
 
 
-def far_amplitude(geometry, k, pressure, derivative, directions):
+def far_amplitude(geometry, k, pressure, derivative, directions, rule=None):
     """F with p ~ F exp(i k r)/r, r measured from ``origin``, for unit ``directions`` (D, 3)."""
     g = geometry
-    rule, weights = triangle_rule(4)
-    x = g.points(rule).reshape(-1, 3)
+    points, weights = triangle_rule(4) if rule is None else rule
+    x = g.points(points).reshape(-1, 3)
     w = (g.area[:, None] * weights).ravel()
-    p = (pressure[g.triangles] @ rule.T).ravel() * w
+    p = (pressure[g.triangles] @ points.T).ravel() * w
     q = np.repeat(derivative, len(weights)) * w
-    normal = np.repeat(g.normal, len(weights), axis=0)
+    moment = p[:, None] * np.repeat(g.normal, len(weights), axis=0)
     out = np.empty(len(directions), dtype=complex)
-    for n, direction in enumerate(directions):
-        out[n] = np.sum(np.exp(-1j * k * (x @ direction)) * (-1j * k * (normal @ direction) * p - q)) / (4.0 * np.pi)
-    return out
+    for start in range(0, len(directions), 8):
+        part = directions[start:start + 8].T
+        out[start:start + 8] = np.sum(np.exp(-1j * k * (x @ part)) * (-1j * k * (moment @ part) - q[:, None]), axis=0)
+    return out / (4.0 * np.pi)
+
+
+def sphere_rule(size):
+    """Directions (D, 3) and weights summing to 4 pi that integrate |F|^2 of a body of k * radius = ``size``: exact for
+    products of two harmonics of degree L = size + 6 size^(1/3) + 4, beyond which the far field has no content."""
+    count = int(np.ceil(size + 6.0 * np.cbrt(size) + 4.0)) + 1
+    z, w = np.polynomial.legendre.leggauss(count)
+    phi = np.pi * np.arange(2 * count) / count
+    s = np.sqrt(1.0 - z * z)
+    directions = np.stack([np.outer(s, np.cos(phi)), np.outer(s, np.sin(phi)), np.repeat(z[:, None], len(phi), axis=1)],
+                          axis=2).reshape(-1, 3)
+    return directions, np.repeat(w * np.pi / count, len(phi))
+
+
+def far_intensity(geometry, k, pressure, derivative):
+    """The integral of |F|^2 over all directions, Pa^2 m^2."""
+    radius = np.sqrt(np.max(np.sum(geometry.nodes ** 2, axis=1)))
+    directions, weights = sphere_rule(k * radius)
+    amplitude = far_amplitude(geometry, k, pressure, derivative, directions, _FAR_RULES[6])
+    return float(np.sum(weights * (amplitude.real ** 2 + amplitude.imag ** 2)))
