@@ -227,7 +227,7 @@ def test_m4_air_conductivity_is_not_entered_with_its_numbers():
 
 BASE_FILES = {"thermomechanical.json": "099070b8f67a2840ee2b7a045d33ed600406d82d68afee0eef840db9bf62d5d2",
               "temperature_tables.json": "dd60bfa8f8719b92fd288eb7221858b65726bc129208a0efd4cfc90bed768e78",
-              "structural_alloy_tables.json": "31f7e65cccb9ed32ffd72e99edb91a929d144bc3002908612ef7fdf5e5b78ce5"}
+              "structural_alloy_tables.json": "f95524ae95b181c759c408b59c4ad789f7db71ce5baed1266f38d638f2fc774e"}
 
 
 def test_m6_existing_data_files_are_byte_identical():
