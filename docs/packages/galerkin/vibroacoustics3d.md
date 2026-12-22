@@ -95,6 +95,9 @@ test file.
 | V1 aluminium rod (0.5 m) + water column (1 m) in a 0.1 m square box, one cell across, lateral rollers, traction 1 Pa at x = 0, 2000 Hz, anechoic (Z = ρc) or rigid end; nx = 48, 96 | 1D closed form (below) | P1: e(96) ≤ 2e-2 | met: e_u / e_p 1.83e-3 / 1.69e-2 anechoic, 2.09e-3 / 1.52e-2 rigid |
 | V1, P1 | | order (48 → 96) ≥ 1.8 | **not met**: 1.04 / 1.26 anechoic, 1.29 / 1.15 rigid |
 | V1, P2 | | e(96) ≤ 1e-4, order ≥ 2.7 | **not met**: e_p 1.46e-4 and 1.40e-4; orders 2.09 / 2.14, 1.90 / 2.12 |
+| V1r (registered 2026-12-22 after V1): the V1 case at 1000 Hz, refined in every direction: n × n cells across, 15n along; P2 n = 1, 2, 4 | 1D closed form | P2: e(4) ≤ 1e-3, last order ≥ 2.7 | met: largest e 1.9e-5; orders (u / p) 2.80 / 2.95 anechoic, 3.43 / 2.87 rigid |
+| V1r, P1 n = 2, 4, 8 | | e(8) ≤ 2e-2 | met: largest e 1.4e-3 |
+| V1r, P1 | | last order ≥ 1.8 | **registered, not met**: 1.71 / 1.77 anechoic, 1.87 / 1.77 rigid |
 | V2 polymer shell 0.1 < r < 0.2 m in a water shell to 0.5 m, octant with symmetry planes, inner surface free, p = 1 Pa outside, 3400 Hz; (n, m) = (2s, 4s) | radial closed form (below) | P1: order (s 2 → 4) ≥ 1.7, e(4) ≤ 5e-2, tangential ≤ 5e-2 | met: orders 2.12 / 2.12, e_u 4.15e-2, tangential 1.16e-2; **not met**: e_p 5.85e-2 |
 | V2, P2 | | order (2 → 4) ≥ 1.7; errors below P1's at s = 4; tangential ≤ 5e-2 | met: u order 2.17, 2.76e-3 < 4.15e-2 and 5.59e-3 < 5.85e-2, tangential 1.93e-3; **not met**: p order 1.53 |
 | V3 independent assembly: sheared box, two solids, two fluids, non-axis-aligned interface, Rayleigh damping, complex loads, impedance, velocity and pressure faces, 900 and 2300 Hz | scikit-fem 12.0.2 (BSD-3), its own bases and facet normals | ≤ 1e-9, P1 and P2 | met: ≤ 1.9e-12 |
@@ -132,6 +135,9 @@ the tests, not asserted:
   n cells across and 15n along (P1 n = 2, 4, 8; P2 n = 1, 2, 4), the last orders are
   1.70 / 1.87 (anechoic) and 1.89 / 1.84 (rigid) for P1, and 2.96 / 2.96 and 3.45 / 2.90 for
   P2. This does not turn V1 into a pass.
+- V1r's P1 orders. V1r stands beside V1 and does not replace it. Refining the cross-section restores the
+  P2 orders. The P1 orders are 1.71 to 1.87 (V1 at 2000 Hz: 1.04 to 1.29), and three of the four stay below 1.8, as expected
+  before the run for the anechoic end; whether they reach 2 on finer meshes was not measured.
 - V2's P1 pressure error (5.85e-2 against 5e-2) and P2 pressure order (1.53). The straight
   facets bound both elements' order on the curved interface.
 - The P2 s = 4 solve of V2 takes 6.4 minutes on one thread, so it runs only with
