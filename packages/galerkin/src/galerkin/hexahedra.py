@@ -23,7 +23,8 @@ from ._elasticity3d import (_CORRECTION_LIMIT, _REACH_LIMIT, _check_constraints,
 from ._heat_balance import balance_decision
 from ._public import ResultSurface, refuse_text
 from ._tetra_materials import region_property
-from ._thermal3d import fully_prescribed_tag, prescribed_nodes
+from ._thermal3d import (conductivity_regions, cross_region_rates, fully_prescribed_tag, prescribed_nodes,
+                         reference_temperatures, regional_references, weighted_region_means)
 from .core.checks import finite_scalar, readonly_copy, real_array
 from .core.solve import scipy_solve_dirichlet
 from .mesh3d import MeshCheckError
@@ -482,20 +483,20 @@ def solve_steady_heat_hex_3d(mesh, *, thermal_conductivity, prescribed_temperatu
                     raise ValueError(f"{label} coefficient must be >= 0")
             samples.append((faces, *value))
 
-    # Solve for the rise above one reference temperature per connected component: conduction annihilates constants.
-    count, labels = solid_components(view)
-    reference, anchored = np.zeros(count), np.zeros(count, dtype=bool)
-    for node in fixed[::-1]:
-        reference[labels[node]], anchored[labels[node]] = prescribed[node], True
-    for faces, value, ambient in samples:
-        if ambient is not None and value > 0:
-            for part in np.unique(labels[faces[:, 0]]):
-                if not anchored[part]:
-                    reference[part], anchored[part] = ambient, True
+    # Solve for the rise above a reference temperature: conduction annihilates constants. One reference per connected
+    # component, refined to one per region of equal conductivity: in a good conductor beside an insulator the variation is
+    # far smaller than the temperature, and is lost in a rise that carries the temperature.
+    _, labels = solid_components(view)
+    kinds = [("inward_heat_flux" if ambient is None else "convection", faces, None, (value, ambient))
+             for faces, value, ambient in samples]
+    reference, anchored = reference_temperatures(int(labels.max()) + 1, labels, prescribed, kinds)
     if not anchored.all():
         raise ValueError("each connected component of the mesh needs a prescribed node or positive convection; "
                          f"components {np.flatnonzero(~anchored).tolist()} have neither")
-    offset = reference[labels]
+    split = conductivity_regions(n, cells, _cells.neighbours(cells, order), k)
+    refined = regional_references(split, labels, reference, prescribed, kinds)
+    if refined is not None:
+        labels, reference = refined[:2]
 
     rule = _cells.Rule(order)
     corners = linear.nodes[linear.hexes]
@@ -504,56 +505,88 @@ def solve_steady_heat_hex_3d(mesh, *, thermal_conductivity, prescribed_temperatu
     for part in _cells.chunks(len(cells), cells.shape[1], 1):
         weights = rule.geometry(corners[part])[1]
         np.add.at(generated, cells[part], source[part, None] * (weights @ rule.value))
-    outward, ambient_load, robin = np.zeros(n), np.zeros(n), sparse.csr_matrix((n, n))
+    outward, robin, exchanges = np.zeros(n), sparse.csr_matrix((n, n)), []
     for faces, value, ambient in samples:
         basis, _, _, area = _cells.face_samples(mesh.nodes, faces)
         if ambient is None:
             np.add.at(outward, faces, -value * (area @ basis))
         else:
-            np.add.at(ambient_load, faces, value * (ambient - offset[faces[:, :1]]) * (area @ basis))
-            robin = robin + _cells._assembled(faces, value * np.einsum("fq,qa,qb->fab", area, basis, basis,
-                                                                       optimize=True), 1, n)
+            local = value * np.einsum("fq,qa,qb->fab", area, basis, basis, optimize=True)
+            robin = robin + _cells._assembled(faces, local, 1, n)
+            exchanges.append((faces, local, ambient))
     stiffness = conduction + robin
-    rhs = generated - outward + ambient_load
-    if not (np.all(np.isfinite(stiffness.data)) and np.all(np.isfinite(rhs))):
+    if not (np.all(np.isfinite(stiffness.data)) and np.all(np.isfinite(generated - outward))):
         raise ValueError("assembled heat system exceeds floating-point range")
-    values = {node: prescribed[node] - offset[node] for node in fixed}
+    row = np.asarray(abs(conduction).sum(axis=1)).ravel() + np.asarray(abs(robin).sum(axis=1)).ravel()
+    last = {}
 
-    def finish(rise):
-        residual = stiffness @ rise - rhs
-        scale = abs(stiffness) @ np.abs(rise) + np.abs(rhs)
-        largest = max(float(np.max(scale)), np.finfo(float).tiny)
-        if not np.all(np.isfinite(residual)) or np.max(np.abs(residual[~is_fixed]), initial=0) > _RESIDUAL_TOLERANCE * largest:
-            raise ValueError("heat solve failed the normalized free residual tolerance")
-        reaction = np.where(is_fixed, residual, 0.0)
-        convective = robin @ rise - ambient_load
-        rates = generated, reaction, -outward, -convective
-        total = max(sum(float(np.abs(r).sum()) for r in rates), np.finfo(float).tiny)
-        imbalance = sum(float(r.sum()) for r in rates)
-        error = abs(imbalance) / total
-        if balance_decision(error, total, imbalance, float(scale.sum())) is None:
-            raise ValueError("heat solve failed the normalized heat balance tolerance")
-        temperature = rise + offset
-        temperature[fixed] = [prescribed[node] for node in fixed]
-        return temperature, residual, reaction, convective, error
+    def attempt(offset):
+        """The checked solve for the rise above the nodal references ``offset``; ``last`` keeps the temperature and the
+        heat rate of a solve that the checks refuse."""
+        last.clear()
+        cross, cross_scale = cross_region_rates(conduction, offset)
+        ambient_load = np.zeros(n)
+        for faces, local, ambient in exchanges:
+            np.add.at(ambient_load, faces, np.einsum("fab,fb->fa", local, ambient - offset[faces]))
+        rhs = generated - outward + ambient_load - cross
+        values = {node: prescribed[node] - offset[node] for node in fixed}
 
-    fields = None
-    if n - len(fixed) > _spd_solve.ITERATIVE_ABOVE:
-        rise = _spd_solve.iterate_dirichlet(stiffness, rhs, values, correction_limit=_CORRECTION_LIMIT)
-        if rise is not None:
-            try:
-                fields = finish(rise)
-            except ValueError:
-                pass                                 # the direct solve decides
-    if fields is None:
-        fields = finish(scipy_solve_dirichlet(stiffness, rhs, values, spd=True))
-    temperature, residual, reaction, convective, error = fields
+        def finish(rise):
+            temperature = rise + offset
+            temperature[fixed] = [prescribed[node] for node in fixed]
+            residual = stiffness @ rise - rhs
+            if not np.all(np.isfinite(residual)):
+                raise ValueError("nonfinite heat solution or residual")
+            scale = abs(stiffness) @ np.abs(rise) + np.abs(rhs) + cross_scale
+            reaction = np.where(is_fixed, residual, 0.0)
+            convective = robin @ rise - ambient_load
+            rates = generated, reaction, -outward, -convective
+            total = max(sum(float(np.abs(r).sum()) for r in rates), np.finfo(float).tiny)
+            last.update(temperature=temperature, total=total)
+            largest = max(float(np.max(scale)), np.finfo(float).tiny)
+            if np.max(np.abs(residual[~is_fixed]), initial=0) > _RESIDUAL_TOLERANCE * largest:
+                raise ValueError("heat solve failed the normalized free residual tolerance")
+            imbalance = sum(float(r.sum()) for r in rates)
+            error = abs(imbalance) / total
+            if balance_decision(error, total, imbalance, float(scale.sum())) is None:
+                raise ValueError("heat solve failed the normalized heat balance tolerance")
+            return temperature, rise, offset, residual, reaction, convective, error
+
+        if n - len(fixed) > _spd_solve.ITERATIVE_ABOVE:
+            rise = _spd_solve.iterate_dirichlet(stiffness, rhs, values, correction_limit=_CORRECTION_LIMIT)
+            if rise is not None:
+                try:
+                    return finish(rise)
+                except ValueError:
+                    last.clear()                         # the direct solve decides
+        return finish(scipy_solve_dirichlet(stiffness, rhs, values, spd=True))
+
+    # A region without a prescribed node has a guessed reference. When the rounding of the rise above it could reach 1e-12
+    # of the heat rate, or the solve is refused, the solve is made once more from the first one's regional means.
+    regions, region = split
+    own = np.zeros(regions, dtype=bool)
+    own[region[fixed]] = True
+    offset, refusal, fields = reference[labels], None, None
+    try:
+        fields = attempt(offset)
+    except ValueError as error:
+        if "temperature" not in last:
+            raise
+        refusal = error
+    rounding = np.finfo(float).eps * float(row @ np.abs(last["temperature"] - offset))
+    if not own.all() and (refusal is not None or rounding > 1e-12 * last["total"]):
+        means = weighted_region_means(region, last["temperature"], row, regions)
+        fields = attempt(np.where(own[region], offset, means[region]))
+    elif refusal is not None:
+        raise refusal
+    temperature, rise, offset, residual, reaction, convective, error = fields
 
     flux = np.empty((len(cells), 3))
     for part in _cells.chunks(len(cells), cells.shape[1], 1):
         gradients, weights, _ = rule.geometry(corners[part])
-        local = temperature[cells[part]]
-        slope = np.einsum("eq,eqac,ea->ec", weights, gradients, local - local[:, :1], optimize=True)
+        high, low = offset[cells[part]], rise[cells[part]]      # differences of the references are exact, then small
+        local = (high - high[:, :1]) + (low - low[:, :1])
+        slope = np.einsum("eq,eqac,ea->ec", weights, gradients, local, optimize=True)
         flux[part] = -k[part, None] * slope / weights.sum(axis=1)[:, None]
     return HexSteadyHeat3DResult(temperature=temperature, heat_flux=flux, generated_heat_rate=generated,
                                  reaction_heat_rate=reaction, residual_heat_rate=residual,

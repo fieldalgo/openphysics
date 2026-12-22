@@ -261,6 +261,41 @@ def test_layered_wall_with_convection_matches_the_series_resistance(order):
 
 
 @ORDERS
+@pytest.mark.parametrize("iterated", [False, True])
+@pytest.mark.parametrize("conductor, ratio", [(0, 1e-6), (0, 1e-9), (0, 1e-12), (2, 1e-6), (2, 1e-9), (2, 1e-12),
+                                              (1, 1e-6), (1, 1e-9)])
+@pytest.mark.parametrize("ends", ["fixed", "convection"])
+def test_heat_flux_keeps_its_digits_beside_an_insulator(order, iterated, ratio, conductor, ends, monkeypatch):
+    """Three layers, one conducting 1/ratio times better than the others, on a warped mesh: the flux of every layer
+    and the reaction against the series resistance. The conductor lies at the fixed end, at the other end (400 K or
+    convection), or between the insulators with no prescribed node of its own (there the error grows below 1e-9, as on tetrahedra: see the page's limits)."""
+    from galerkin import _spd_solve
+    if iterated:
+        monkeypatch.setattr(_spd_solve, "ITERATIVE_ABOVE", 10)
+    z = np.linspace(0, 1, 11)
+    heights = z[[0, 3, 6, 10]]
+    mesh = by_order(grid(np.linspace(0, 1, 3), np.linspace(0, 1, 3), z, warp=0.2, keep=heights,
+                         regions=np.repeat([0, 1, 2], [3, 3, 4]), names=["a", "b", "c"]), order)
+    k = np.full(3, 100.0 * ratio)
+    k[conductor] = 100.0
+    prescribed = {int(n): 300.0 for n in mesh.boundary["z0"]}
+    resistance, convection = np.sum(np.diff(heights) / k), None
+    if ends == "fixed":
+        prescribed.update({int(n): 400.0 for n in mesh.boundary["z1"]})
+    else:
+        convection = {"z1": (5.0, 400.0)}
+        resistance += 1 / 5.0
+    result = solve_steady_heat_hex_3d(mesh, thermal_conductivity=dict(zip("abc", k)), prescribed_temperature=prescribed,
+                                      convection=convection)
+    flux = -100 / resistance
+    assert np.max(np.abs(result.heat_flux - [0, 0, flux])) <= 1e-10 * abs(flux)
+    assert result.reaction_heat_rate[mesh.boundary["z0"]].sum() == pytest.approx(flux, rel=1e-10)
+    levels = 300 - flux * np.r_[0, np.cumsum(np.diff(heights) / k)]
+    assert np.max(np.abs(result.temperature - np.interp(mesh.nodes[:, 2], heights, levels))) <= 1e-10 * 400
+    assert np.all(result.temperature[mesh.boundary["z0"]] == 300.0)
+
+
+@ORDERS
 def test_forces_moments_and_heat_balance(order):
     mesh = warped(order)
     base = mesh.boundary["z0"]
