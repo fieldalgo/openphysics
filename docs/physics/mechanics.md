@@ -25,6 +25,7 @@ Choose plane stress or plane strain and define displacement constraints and load
 - [Fatigue crack growth life by the Paris law](../packages/galerkin/crack_growth.md)
 
 - [First thermal expansion calculation: heat then mechanics](../packages/galerkin/thermoelastic_tutorial.md)
+- [First layout optimization: a stiff cantilever](../packages/galerkin/topology_optimization_tutorial.md)
 
 ## Execution routes and limits
 

@@ -22,6 +22,7 @@ validation run.
 | `docs/gallery/unit_cell_laminate.png` | Drawn by `examples/galerkin/unit_cell_laminate.py --cells 20` (NumPy 2.5.5, SciPy 1.18.1, matplotlib 3.11.2); numbers in the [unit cell tutorial](packages/galerkin/unit_cell_tutorial.md). The material constants are approximate example inputs |
 | `docs/gallery/chip_cooling_channel.png` | Drawn by `examples/galerkin/chip_cooling_channel.py` (default meshes; the finest is drawn). Numbers in the [guide](packages/galerkin/conjugate_heat_tutorial.md). Material values are approximate example inputs |
 | `docs/gallery/induction_heated_rod.png` | Drawn by `examples/galerkin/induction_heated_rod.py` (default meshes; the finest is drawn). Numbers in the [guide](packages/galerkin/induction_heating_tutorial.md). Material values are approximate example inputs |
+| `docs/gallery/cantilever_layout.png` | Drawn by `examples/galerkin/cantilever_layout.py` (default meshes; the finest is drawn). Numbers in the [guide](packages/galerkin/topology_optimization_tutorial.md). Material values are approximate example inputs |
 | `tests/gmshio/data/unit_square.geo`, `unit_square.msh` | Unit-square geometry and its mesh fixture, introduced together with the reader and assertions in commit `b2fe26a`; the `.geo` supplies the points, edges and physical tags |
 | `tests/gmshio/data/meshine_utf8_names.msh` | One tetrahedron written by meshine's `write_msh` (region `공동`, boundary `é`), 365 bytes of UTF-8; read by `tests/gmshio/test_gmshio_file_encoding.py` so gmshio's tests need not import meshine |
 
