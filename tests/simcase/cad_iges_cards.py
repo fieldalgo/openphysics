@@ -8,7 +8,7 @@ and a shell (514) whose face list can be given in any order. Options: the unit f
 14, the model space scale of Global field 13, a translation (124) on the solid, the form letter of the
 first line, and conic arcs (104) of form 0 that no face uses. Each face is returned with its
 directory entry (DE) number and its outward normal, so a test can tell which 510 a face of the
-imported solid came from.
+imported solid came from. ``assembly`` writes boxes inside subfigures (308, 408) and a group (402).
 """
 
 UNITS = {"mm": (2, "MM"), "in": (1, "IN"), "m": (6, "M")}
@@ -71,8 +71,22 @@ def box(size=(20.0, 10.0, 5.0), order=None, translate=None, rotation=None, conic
     placed by a 124 of ``rotation`` (3 x 3 rows, default the identity) and ``translate`` when either is given;
     ``faces`` maps each face's 510 DE number to its outward normal. ``conics``: (A, B, C) triples
     written as unused conic arcs of form 0."""
-    a, b, c = size
     w = Writer()
+    xform = 0
+    if translate is not None or rotation is not None:
+        t = translate or (0.0, 0.0, 0.0)
+        r = rotation or ((1, 0, 0), (0, 1, 0), (0, 0, 1))
+        xform = w.add(124, [x for i in range(3) for x in (*r[i], t[i])])
+    solid, faces = _brep_box(w, size, order, xform)
+    for A, B, C in conics:
+        w.add(104, [A, B, C, 0, 0, -1.0, 0, 1.0, 0, 1.0, 0], form=0)
+    return w.text(**text_options), dict(solid=solid, faces=faces)
+
+
+def _brep_box(w, size, order=None, xform=0):
+    """The box [0, a] x [0, b] x [0, c] as a 186 in ``w``, placed by the 124 ``xform`` (0: none):
+    ``(solid DE, {510 DE: outward normal})``."""
+    a, b, c = size
     verts = [(x, y, z) for z in (0, c) for y in (0, b) for x in (0, a)]
     vl = w.add(502, [len(verts)] + [v for p in verts for v in p], form=1)
     idx = {p: i + 1 for i, p in enumerate(verts)}
@@ -123,15 +137,34 @@ def box(size=(20.0, 10.0, 5.0), order=None, translate=None, rotation=None, conic
         face_de.append(f)
     order = list(range(6)) if order is None else list(order)
     shell = w.add(514, [6] + [x for k in order for x in (face_de[k], 1)], form=1)
-    xform = 0
-    if translate is not None or rotation is not None:
-        t = translate or (0.0, 0.0, 0.0)
-        r = rotation or ((1, 0, 0), (0, 1, 0), (0, 0, 1))
-        xform = w.add(124, [x for i in range(3) for x in (*r[i], t[i])])
-    solid = w.add(186, [shell, 1, 0], xform=xform)
-    for A, B, C in conics:
-        w.add(104, [A, B, C, 0, 0, -1.0, 0, 1.0, 0, 1.0, 0], form=0)
-    return w.text(**text_options), dict(solid=solid, faces=faces)
+    return w.add(186, [shell, 1, 0], xform=xform), faces
+
+
+def assembly(**text_options):
+    """``(text, made)``: a fixture of a plate and two pegs, and one loose box outside it.
+
+    The plate (20 x 10 x 5) and the peg (4 x 4 x 4) are each a 186 inside a subfigure definition (308,
+    named "Plate" and "Peg"); singular subfigure instances (408) place the plate at the origin and the
+    peg at (2, 3, 5) and (14, 3, 5), so one peg solid is used twice; an associativity of form 7 (402)
+    named "Fixture" groups the three instances. A third box (1 x 1 x 1), placed by a 124 at (100, 0, 0),
+    belongs to no group. ``made`` gives the DE numbers and each placed solid's box ``(min, max)`` by
+    name: "plate", "peg 1", "peg 2" and "loose"."""
+    w = Writer()
+    plate, _ = _brep_box(w, (20.0, 10.0, 5.0))
+    peg, _ = _brep_box(w, (4.0, 4.0, 4.0))
+    plate_def = w.add(308, [0, _hollerith("Plate"), 1, plate])
+    peg_def = w.add(308, [0, _hollerith("Peg"), 1, peg])
+    placed = [w.add(408, [plate_def, 0.0, 0.0, 0.0, 1.0]),
+              w.add(408, [peg_def, 2.0, 3.0, 5.0, 1.0]),
+              w.add(408, [peg_def, 14.0, 3.0, 5.0, 1.0])]
+    # the group's name: a name property (406 form 15) behind its member list, no back pointers
+    name = w.add(406, [1, _hollerith("Fixture")], form=15)
+    fixture = w.add(402, [len(placed)] + placed + [0, 1, name], form=7)
+    loose_at = w.add(124, [1, 0, 0, 100.0, 0, 1, 0, 0.0, 0, 0, 1, 0.0])
+    loose, _ = _brep_box(w, (1.0, 1.0, 1.0), xform=loose_at)
+    boxes = {"plate": ((0, 0, 0), (20, 10, 5)), "peg 1": ((2, 3, 5), (6, 7, 9)), "peg 2": ((14, 3, 5), (18, 7, 9)),
+             "loose": ((100, 0, 0), (101, 1, 1))}
+    return w.text(**text_options), dict(plate=plate, peg=peg, loose=loose, fixture=fixture, boxes=boxes)
 
 
 def sewn_box(size=(20.0, 10.0, 5.0), **text_options):
