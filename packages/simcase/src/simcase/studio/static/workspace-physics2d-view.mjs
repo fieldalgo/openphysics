@@ -1,7 +1,7 @@
 // Copyright 2026 Yongha Kim (FieldAlgo)
 // SPDX-License-Identifier: Apache-2.0
 // 2D physics: its page in the workspace (the Model library's "2D physics" card). The page is a shell over the
-// registered adapters (workspace-physics2d.mjs; the flow adapter first): it opens a shipped example, a document or a
+// registered adapters (workspace-physics2d.mjs; the flow adapter first, then conjugate heat): it opens a shipped example, a document or a
 // session; edits values through the adapter's setters (refused in named words before the document changes; the
 // check's refusal shown at the row its path names); runs (POST /api/physics2d/run, a child process that Cancel
 // ends), then the run's record; draws the field map on its own canvas (zoom and pan, by pointer and keyboard), the
@@ -12,9 +12,11 @@ import {W,words,sig,registerAdapter,adapters,typesOf,adapterFor,entryOf,matches,
  makeTransform,paintField,arrowsOf,streamline,probeText,boundaryTable,balanceText,valueRows,historyOf,colourOf,warningsOf,
  ARROW_SPACING_PX} from './workspace-physics2d.mjs';
 import {FLOW_ADAPTER} from './workspace-physics2d-flow.mjs';
+import {CONJUGATE_ADAPTER} from './workspace-physics2d-conjugate.mjs';
 import {writePhysics2dSession,readPhysics2dSession,sessionFileName} from './workspace-physics2d-session.mjs';
 
 registerAdapter(FLOW_ADAPTER);
+registerAdapter(CONJUGATE_ADAPTER);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
 const POLL_MS=200,DEADLINE_MS=15*60*1000,MAX_RECORDS=4;
 
@@ -218,7 +220,11 @@ export function createPhysics2dView(ctx){
   if(doc)html+=`<p class="note" data-p2d-scope>${esc(words('page_scope',{types:typesOf().join(', ')}))}</p>`;
   if(rec)html+=results(rec);else if(doc)html+=`<p class="note">${esc(W.no_run)}</p>`;
   host.innerHTML=html;
-  host.querySelector('[data-p2d-type]')?.addEventListener('change',ev=>{if(doc)edit(x=>adapterFor(x).newType(x,ev.target.value));});
+  host.querySelector('[data-p2d-type]')?.addEventListener('change',ev=>{const type=ev.target.value;
+   if(doc&&adapter().types.includes(type)){edit(x=>adapterFor(x).newType(x,type));return;}
+   // another adapter's type: its first shipped example (an adapter's setters do not turn one problem into another)
+   const a=adapters().find(x=>x.types.includes(type)),i=(examples||[]).findIndex(x=>x.adapter===a?.id);
+   if(i>=0)open(examples[i].document,{asTitle:examples[i].title});else say(`No shipped example of ${type}.`,'error');});
   host.querySelector('[data-p2d-example]')?.addEventListener('change',ev=>{const i=ev.target.value;if(i!=='')open(examples[Number(i)].document,{asTitle:examples[Number(i)].title});});
   host.querySelector('[data-p2d-file]')?.addEventListener('change',ev=>{const f=ev.target.files?.[0];if(f)openFile(f,false);});
   host.querySelector('[data-p2d-session]')?.addEventListener('change',ev=>{const f=ev.target.files?.[0];if(f)openFile(f,true);});
