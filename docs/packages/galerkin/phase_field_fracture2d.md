@@ -136,6 +136,33 @@ Post hoc notes:
   c = l/4 (AT2). G3 and G4 use G2b's value at c = l/4.
 
 
+## Cost and practical size
+
+One load step of the edge-cracked plate ([0, 1] × [−1, 1], a = 0.3) on uniform meshes, l = 2.5 times the triangle
+diagonal, plane strain, one thread (Linux, OpenBLAS; four cores shared with two other runs, so the times may be
+high), measured on 2026-12-22 with `python studies/phase_field_fracture2d_gates.py scale`:
+
+| Triangles (nodes) | Model, split | Load | Wall time | Staggered iterations | Per iteration |
+|---|---|---|---|---|---|
+| 50,176 (25,425) | AT2, none | below cracking (top 1e-4) | 6.3 s | 9 | 0.70 s |
+| 99,856 (50,403) | AT2, none | below cracking | 15.1 s | 8 | 1.89 s |
+| 200,704 (101,025) | AT2, none | below cracking | 38.0 s | 8 | 4.76 s |
+| 200,704 | AT1, none | below cracking | 49.7 s | 12 | 4.14 s |
+| 200,704 | AT2, spectral | below cracking | 161.8 s | 9 | 18.0 s |
+| 200,704 | AT2, none | crack growing (top 4e-4), stopped at 30 iterations | 151.1 s | 30 | 5.04 s |
+| 200,704 | AT2, spectral | crack growing, stopped at 30 iterations | 1499 s | 30 | 50.0 s |
+
+Where the time goes (cProfile): the sparse factorisation of the displacement and damage matrices, 1.2 to 2.2 s
+each at 200,704 triangles, is 77 to 80 % of a step without a split (3.4 factorisations per staggered iteration
+while the crack grows); with the spectral split the per-element eigen-split of the strain takes 597 s of the
+1499 s, and the displacement Newton factorises about 11 times per iteration. The time per iteration grows faster
+than the triangle count (6.8 times from 50k to 200k).
+
+A step at a crack's onset takes hundreds to thousands of staggered iterations (up to 2041 in G4). At 2000
+iterations that is about 23 minutes at 50,000 triangles (AT2, no split), about 2.8 hours at 200,000 and about 28
+hours at 200,000 with the spectral split. **A practical size today is about 50,000 triangles on one thread;**
+spend them in the band where the crack runs (h ≤ l/2 there) and keep the rest of the body coarse.
+
 ## Limits
 
 - 2D, P1, small strain, quasi-static, one isotropic material. No dynamics, plasticity, cohesive or anisotropic
@@ -155,6 +182,7 @@ Post hoc notes:
   toughness of a structured band at c = l/4 is 1.14 Gc (AT2) and 1.11 Gc (AT1). Compare loads with Gc_eff, or
   refine the band.
 - Alternate minimisation is slow at a crack's onset (thousands of iterations); each iteration factorises the
-  displacement matrix. The registered shear case took hours on one thread.
+  displacement matrix. The registered shear case took hours on one thread; see
+  [Cost and practical size](#cost-and-practical-size).
 - Non-proportional loads (a moving boundary field) are a sequence of solves chained through `initial_damage`;
   the solver itself multiplies one load pattern by the load factors.
