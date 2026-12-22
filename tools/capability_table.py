@@ -72,6 +72,9 @@ STUDIO_NAMED_NOT_RUN = {
     "em.eddy_current_axisymmetric": "server.py refuses it on the generic 2D routes",
     "em.tm0_axisymmetric": "server.py refuses it on the generic 2D routes",
     "em.cavity3d": "server.py and thermal_api.py refuse it (Python and the CLI only)",
+    "flow.darcy2d": "server.py refuses it as a headless kind (Python and the CLI only)",
+    "flow.darcy_transient2d": "server.py refuses it as a headless kind (Python and the CLI only)",
+    "mechanics.poroelasticity2d": "server.py refuses it as a headless kind (Python and the CLI only)",
 }
 
 
@@ -235,8 +238,8 @@ ROWS: tuple[Row, ...] = (
     Row("structures", "Topology optimization (minimum compliance)", "위상 최적화(최소 컴플라이언스)",
         ("topology_optimization3d",), ("mechanics.topology3d",), "3D", "steady", "linear state",
         S + "mechanics_topology3d.md#validation"),
-    Row("structures", "Poroelasticity (Biot), quasistatic", "준정적 다공탄성(Biot)", ("poroelasticity",), (),
-        "2D", "transient", "linear", G + "poroelasticity.md#validation"),
+    Row("structures", "Poroelasticity (Biot), quasistatic", "준정적 다공탄성(Biot)", ("poroelasticity",), ("mechanics.poroelasticity2d",),
+        "2D", "transient", "linear", S + "porous2d.md#validation"),
     Row("structures", "Shape derivatives", "형상 미분", ("shape",), (),
         "2D, 3D", "steady", "linear", G + "shape_derivative.md#validation"),
     # Acoustics
@@ -268,8 +271,8 @@ ROWS: tuple[Row, ...] = (
         "2D", "steady", "nonlinear", G + "rans.md#validation"),
     Row("fluids", "Two-phase flow with surface tension (level set)", "표면장력이 있는 2상 유동(레벨셋)", ("level_set",), (),
         "2D", "transient", "nonlinear", G + "level_set.md#validation"),
-    Row("fluids", "Darcy flow in porous media", "다공성 매질의 Darcy 유동", ("porous_flow",), (),
-        "2D", "steady, transient", "linear", G + "porous_flow.md#validation"),
+    Row("fluids", "Darcy flow in porous media", "다공성 매질의 Darcy 유동", ("porous_flow",),
+        ("flow.darcy2d", "flow.darcy_transient2d"), "2D", "steady, transient", "linear", S + "porous2d.md#validation"),
     Row("fluids", "Fluid-structure interaction", "유체-구조 연성", ("fsi",), (),
         "2D", "steady", "nonlinear", G + "fsi.md#validation"),
     # Electrochemistry
