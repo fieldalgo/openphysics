@@ -1412,6 +1412,18 @@ FRAME_MENUS = {"width": ('um', 'mm', 'cm', 'm', 'in'), "height": ('um', 'mm', 'c
 FRAME_OUTPUT_ONLY = {"torsion_energy_fraction": "1", "mode_displacement": "1", "mode_rotation": "1/m",
                      "buckling_rotation": "1/m", "modal_mass": "kg"}
 
+# The registry additions of galerkin.semiconductor (drift-diffusion inputs and outputs).
+SEMICONDUCTOR_MENUS = {
+    "intrinsic_carrier_concentration": ("1/m^3", "1/cm^3"), "donor_concentration": ("1/m^3", "1/cm^3"),
+    "acceptor_concentration": ("1/m^3", "1/cm^3"), "electron_concentration": ("1/m^3", "1/cm^3"),
+    "hole_concentration": ("1/m^3", "1/cm^3"), "electron_mobility": ("m^2/(V s)", "cm^2/(V s)"),
+    "hole_mobility": ("m^2/(V s)", "cm^2/(V s)"), "electron_lifetime": ("ns", "us", "ms", "s"),
+    "hole_lifetime": ("ns", "us", "ms", "s"), "electron_auger_coefficient": ("m^6/s", "cm^6/s"),
+    "hole_auger_coefficient": ("m^6/s", "cm^6/s"), "recombination_rate": ("1/(m^3 s)", "1/(cm^3 s)"),
+    "electron_quasi_fermi_potential": ("mV", "V"), "hole_quasi_fermi_potential": ("mV", "V"),
+    "work_function_difference": ("mV", "V"), "bias_step": ("mV", "V"),
+    "electron_current_per_depth": ("A/m", "mA/mm"), "hole_current_per_depth": ("A/m", "mA/mm")}
+
 
 # The registry addition of refsol.buckling: column and plate geometry, the shear correction factor, the load ratio
 # and the critical loads (output).
@@ -1555,7 +1567,7 @@ def test_r11_every_menu_equals_the_design_table():
               ELECTROCHEMISTRY_MENUS, ELECTROCHEMISTRY_OUTPUT_ONLY, SHELL_DOCUMENT_MENUS,
               ELECTROCHEMISTRY_DOCUMENT_MENUS, ELECTROCHEMISTRY_DOCUMENT_OUTPUT_ONLY, POROELASTICITY_MENUS,
               POROELASTICITY_OUTPUT_ONLY, FRAME_MENUS, FRAME_OUTPUT_ONLY, NON_NEWTONIAN_MENUS, REACTING_SPECIES_MENUS,
-              EXPLICIT_DYNAMICS_MENUS, EXPLICIT_DYNAMICS_OUTPUT_ONLY)
+              EXPLICIT_DYNAMICS_MENUS, EXPLICIT_DYNAMICS_OUTPUT_ONLY, SEMICONDUCTOR_MENUS)
     assert set().union(*tables) == set(BASES) and sum(len(t) for t in tables) == len(BASES)
     for base, menu in {**DESIGN_MENUS, **PHASE2_MENUS, **PHASE3_MENUS, **PHASE3_L3_MENUS,
                        **PHASE3_L3_RADIUS_MENUS, **GROUP_INDEX_MENUS, **PML_SEARCH_MENUS, **MAGNETOSTATICS_MENUS,
@@ -1573,7 +1585,7 @@ def test_r11_every_menu_equals_the_design_table():
                        **RANS_MENUS, **ROTATING_MACHINE_MENUS, **LEVEL_SET_MENUS, **TOPOLOGY_MMA_MENUS,
                        **ELECTROCHEMISTRY_MENUS, **ELECTROCHEMISTRY_DOCUMENT_MENUS, **POROELASTICITY_MENUS,
                        **FRAME_MENUS, **NON_NEWTONIAN_MENUS, **REACTING_SPECIES_MENUS,
-                       **EXPLICIT_DYNAMICS_MENUS}.items():
+                       **EXPLICIT_DYNAMICS_MENUS, **SEMICONDUCTOR_MENUS}.items():
         want = menu + ((CANONICAL_ADDED[base],) if base in CANONICAL_ADDED else ())
         assert units.menu(base) == want, (base, units.menu(base), want)
     for base, unit in CANONICAL_ADDED.items():
@@ -2097,7 +2109,14 @@ def test_p2_names_are_legal_with_their_unit_and_places():
     assert units.quantity("mean_displacement").unit == "m"
     # galerkin.explicit_dynamics3d adds the six bases of EXPLICIT_DYNAMICS_MENUS and EXPLICIT_DYNAMICS_OUTPUT_ONLY:
     # 552 and 730 until then.
-    assert len(units._ENTRIES) == 558 and len(names) == 736
+    # galerkin.semiconductor adds the 18 bases of SEMICONDUCTOR_MENUS and the inward_ names of its two carrier
+    # currents: 558 and 736 until then.
+    for name in ("inward_electron_current_per_depth", "inward_hole_current_per_depth"):
+        assert units.quantity(name).places == ("result",), name
+    assert units.quantity("electron_mobility").places == ("material", "api")
+    assert units.q("1400 cm^2/(V s)", "electron_mobility") == 0.14
+    assert units.q("1e16 1/cm^3", "donor_concentration") == 1e22
+    assert len(units._ENTRIES) == 576 and len(names) == 756
 
 
 P3_L2_NAMES = {  # name: (canonical unit, places) for every name L2 commit 5 of the galerkin step makes legal
