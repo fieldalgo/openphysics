@@ -53,7 +53,9 @@ It prints `steps 90, peak far-end velocity 0.955 m/s (2 x 0.5 m/s for a free end
   gives the undamped scheme exactly.
 - **Prescribed motion.** `prescribed_velocity` sets the half-step and end-of-step velocities from its history.
   `prescribed_displacement` sets `u_(n+1)`; its velocity is the central difference
-  `(d(t + dt/2) - d(t - dt/2)) / dt` of its history (second order).
+  `(d(t + dt/2) - d(t - dt/2)) / dt` of its history (second order), one-sided and second order at the first and
+  the last output time, so the history is only evaluated inside [time[0], time[-1]].
+- **Mesh.** Every node must belong to a tetrahedron; a node without one would have no mass and is refused.
 - **Loads.** `body_force_density` (N/m^3 of reference volume) and `traction` (`{exterior tag: Pa of reference
   area}`) are vectors or callables `field(points (P, 3), t)` of the reference node positions and time. They
   are dead loads, lumped like the mass: V/4 per element node and A/3 per face node.

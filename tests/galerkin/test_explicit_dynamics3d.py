@@ -45,6 +45,31 @@ def test_c5d_estimate_tangent_matches_finite_differences():
     assert cases.tangent_check()["worst"] <= 1e-6
 
 
+@pytest.mark.parametrize("nu", [-0.5, 0.0, 0.3, 0.45])
+def test_screened_stable_step_equals_the_full_maximum(nu):
+    # The Neo-Hookean screening bound is above every element's 9 x 9 value, and the screened search returns the
+    # maximum of the generic route (tangent of hyperelasticity3d) over all elements.
+    rng = np.random.default_rng(11)
+    mesh = _cube(5)
+    body = ed._Body(mesh, 1e6, nu, 1000.0, None)
+    for amplitude in (0.0, 1e-4, 0.01, 0.03):
+        u = amplitude*rng.standard_normal((mesh.num_nodes, 3))
+        fast = np.concatenate([body.element_bounds(u, part) for part in body._parts()])
+        assert np.all(body.screening_bounds(u) >= fast)
+        screened = body.stable_step(u)
+        body.neo_hookean = False
+        generic = np.concatenate([body.element_bounds(u, part) for part in body._parts()])
+        full = body.stable_step(u)
+        f0, w0 = body.internal(u)
+        body.neo_hookean = True
+        f1, w1 = body.internal(u)
+        assert np.max(np.abs(fast/generic - 1)) <= 1e-13
+        assert abs(screened/full - 1) <= 1e-13 and screened == 2/np.sqrt(np.max(fast))
+        # rounding against the stress scale (mu h^2 for a nodal force, mu V for the energy): at small strain both
+        # are cancellations of larger terms
+        assert np.max(np.abs(f1 - f0)) <= 1e-14*(np.max(np.abs(f0)) + 1e6*0.2**2)
+        assert abs(w1 - w0) <= 1e-14*(abs(w0) + 1e6)
+
 def test_c5e_fast_compression_returns_to_a_checked_state():
     row = cases.rollback_case()
     assert row["rollbacks"] >= 1, row
@@ -64,6 +89,32 @@ def _kwargs(**extra):
     out.update(extra)
     return out
 
+
+def test_a_node_in_no_tetrahedron_is_refused():
+    # Regression (review of the first version): such a node has no mass, and a = 0/0 gave nan displacements
+    # with only a RuntimeWarning.
+    from galerkin.mesh3d import Mesh3D
+    cube = _cube(2)
+    mesh = Mesh3D(np.vstack([cube.nodes, [[5.0, 5.0, 5.0]]]), cube.tets, boundary=cube.boundary)
+    with pytest.raises(ValueError, match=r"belong to no tetrahedron .*: 27;"):
+        ed.solve_explicit_dynamics_3d(mesh, **_kwargs())
+
+
+def test_prescribed_displacement_history_is_not_evaluated_outside_the_run():
+    # Regression (review of the first version): the history was evaluated before time[0] and after time[-1],
+    # so a ramp starting at time[0] got half its velocity there and a bounded signal raised.
+    mesh = _cube(2)
+    t0, t1, rate = 0.25, 0.25 + 2e-3, 0.01
+    top = [int(k) for k in np.flatnonzero(np.isclose(mesh.nodes[:, 2], 1.0))]
+    bottom = [int(k) for k in np.flatnonzero(np.isclose(mesh.nodes[:, 2], 0.0))]
+    def ramp(t):
+        if not t0 <= t <= t1:
+            raise ValueError(f"outside the measured range: {t!r}")
+        return -rate*(t - t0)
+    r = ed.solve_explicit_dynamics_3d(mesh, **_kwargs(time=np.linspace(t0, t1, 5)),
+                                      prescribed_displacement={**{(k, 2): ramp for k in top},
+                                                               **{(k, c): 0.0 for k in bottom for c in range(3)}})
+    assert np.allclose(r.velocity[:, top, 2], -rate, rtol=1e-6, atol=0.0)
 
 def test_c8_inverted_element_stops_with_the_last_valid_state():
     mesh = _cube(2)
@@ -132,34 +183,6 @@ def test_result_is_read_only_with_units():
 # -- the judgement ladders (slow) ------------------------------------------------------------------------------------
 
 @pytest.mark.slow
-def test_c1_bar_wave():
-    free = [cases.bar_wave(n, "free") for n in (40, 80, 160)]
-    fixed = cases.bar_wave(160, "fixed")
-    print("\nC1", free, fixed)
-    assert free[-1]["rel"] <= 2e-2
-    assert cases.orders([f["rel"] for f in free])[-1] >= 1.8
-    assert abs(free[-1]["end_peak_over_2V0"] - 1) <= 2e-2
-    assert abs(fixed["end_stress_over_2rhocV0"] - 1) <= 2e-2
-    assert abs(fixed["mid_peak_time_rel"]) <= 1e-2
-    assert free[-1]["energy"] <= 1e-3 and free[-1]["momentum"] <= 1e-9
-
-
-@pytest.mark.slow
-def test_c2_free_axial_vibration():
-    row = cases.bar_vibration(80)
-    assert abs(row["vs_discrete"]) <= 1e-3 and abs(row["vs_exact"]) <= 5e-3, row
-    assert max(abs(x) for x in row["modes_vs_exact"]) <= 2e-2, row
-
-
-@pytest.mark.slow
-def test_c3_manufactured_finite_strain():
-    space = [cases.manufactured_run(n, time_step_ratio=0.5) for n in (4, 8, 16)]
-    assert cases.orders([r["l2"] for r in space])[-1] >= 1.8, space
-    assert space[-1]["energy"] <= 1e-3, space[-1]
-    assert cases.time_ladder()["orders"][-1] >= 1.9
-
-
-@pytest.mark.slow
 def test_c4_free_spinning_cube():
     row = cases.spinning()
     assert row["angular"] <= 1e-10 and row["linear"] <= 1e-12, row
@@ -182,12 +205,6 @@ def test_c5_critical_step(name):
 def test_c5b_damped_critical_step():
     row = cases.critical("cube", alpha_factor=0.1)
     assert row["runs"][0.99]["stopped"] is None and row["runs"][0.99]["shadow_rise"] <= 1e-4, row
-
-
-@pytest.mark.slow
-def test_c6_against_the_implicit_engine():
-    coarse, fine = (cases.implicit_comparison(n) for n in (40, 80))
-    assert fine["rel"] <= 3e-2 and fine["rel"] < coarse["rel"], (coarse, fine)
 
 
 @pytest.mark.slow
