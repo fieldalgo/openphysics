@@ -59,6 +59,8 @@ runs: every run, and every point of a sweep, replays its whole document.
 - A file is read once per run; the worker keeps an index of a file's solids in its cache
   (`OPENPHYSICS_CAD_STEP_CACHE`, chosen by the server), keyed by the file's SHA-256, so that a file
   with many solids reads only the chosen one again. At most 10,000 solids are listed per file.
+- **Size.** A solid the kernel cannot measure, far outside about 0.0001 mm to 1 km, is `CAD_IMPORT` `unmeasured`;
+  its unit is then usually wrong.
 - **Repair.** A closed solid that fails the validity check is repaired before it is refused: first
   each vertex that lies off its edges' curves by at most 0.001 mm is moved to the point those curves
   share, then the kernel's repair runs once with a gap of 0.001 mm (version 7 section 4). A solid still

@@ -44,3 +44,10 @@ test('the mesh refusals of the corpus keep their advice: a size or a tolerance t
   assert.match(t.en,advice,code);assert.match(t.ko,/[가-힣]/,code);assert.notEqual(t.en,t.ko,code);
  }
 });
+
+test('an imported solid too large or small to measure points at its unit, not at an extrusion',()=>{
+ const t=R('CAD_IMPORT',{reason:'unmeasured',body:'body3',message:'SMLib mass properties: nonpositive mass or volume'});
+ assert.match(t.en,/cannot be measured.*\(about 0\.0001 mm to 1 km\)\. Its unit is probably wrong/);
+ assert.match(t.ko,/단위가 잘못되었을 가능성이 큽니다/);
+ for(const words of [t.en,t.ko])assert.doesNotMatch(words,/SMLib|extrusion|돌출/);
+});

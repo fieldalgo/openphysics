@@ -21,6 +21,22 @@ use serde_json::{Value, json};
 use solidcraft_kernel as kernel;
 use std::collections::{BTreeSet, HashMap, HashSet};
 
+/// The kernel's measure of a body, by which it is shown and meshed. `import` is the body's ID when an
+/// import made it: one the kernel cannot measure is then refused as the import (`unmeasured`), since its
+/// size is the file's; a part measured in kilometres or in nanometres usually has a wrong unit.
+pub fn measured(body: &kernel::Body, import: Option<&str>) -> Result<kernel::BodyMeasure, Error> {
+    let why = match kernel::measure(body) {
+        Ok(m) if m.measured_by == "smlib" && m.volume > 0. => return Ok(m),
+        Ok(_) => "SolidCore mass properties unavailable".to_string(),
+        Err(e) => e.to_string(),
+    };
+    Err(match import {
+        Some(id) => Error::coded("CAD_IMPORT", format!("The imported solid cannot be measured, so its size may be out of range: {why}"))
+            .with_params(json!({"reason": "unmeasured", "body": id, "message": why})),
+        None => Error::coded("CAD_EXTRUDE", why),
+    })
+}
+
 /// The model the command loop builds.
 #[derive(Default)]
 pub struct Features {
@@ -1715,13 +1731,7 @@ impl Features {
             "sketches":sketches.diagnostics(),"points_mm":sketches.points_mm()});
         let mut out = Vec::with_capacity(bodies.len());
         for ((id, solid), table) in bodies.iter().zip(&tables) {
-            let measure = kernel::measure(&solid.body)
-                .map_err(|e| Error::coded("CAD_EXTRUDE", e.to_string()))?;
-            check(
-                measure.measured_by == "smlib" && measure.volume > 0.,
-                "CAD_EXTRUDE",
-                "SolidCore mass properties unavailable",
-            )?;
+            let measure = measured(&solid.body, self.imports.contains_key(*id).then_some(*id))?;
             let mut entry = json!({"id":id,"measure":measure,"face_table":table});
             // a helix's box in closed form where the kernel's bounds the wall's net (version 9)
             if let Some([lo, hi]) = faces::screw_box(&solid.body) {
