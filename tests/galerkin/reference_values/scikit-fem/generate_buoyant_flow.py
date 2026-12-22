@@ -42,7 +42,7 @@ import scipy.sparse as sp
 from scipy.sparse.linalg import splu
 import skfem
 from skfem import Basis, BilinearForm, ElementTriP1, ElementTriP2, ElementVector, LinearForm, MeshTri
-from skfem.helpers import dot, grad, div, ddot, sym_grad
+from skfem.helpers import dot, grad, div, ddot, mul, sym_grad
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[3]
@@ -140,7 +140,7 @@ def solve(case):
 
     @BilinearForm
     def conv_newton(u, v, w):
-        return RHO * dot(dot(grad(u), w.w) + dot(grad(w.w), u), v)
+        return RHO * dot(mul(grad(u), w.w) + mul(grad(w.w), u), v)
 
     @BilinearForm
     def buoy_t(T, v, w):                                          # d/dT of rho beta (T - T_ref) g . v
@@ -160,7 +160,7 @@ def solve(case):
 
         @LinearForm
         def r_u(v, w):
-            return (2 * MU * ddot(sym_grad(w.u), sym_grad(v)) + RHO * dot(dot(grad(w.u), w.u), v)
+            return (2 * MU * ddot(sym_grad(w.u), sym_grad(v)) + RHO * dot(mul(grad(w.u), w.u), v)
                     - w.p * div(v) + RHO * BETA * (w.T - T_REF) * (G[0] * v[0] + G[1] * v[1]))
 
         @LinearForm
@@ -278,7 +278,7 @@ def main(out):
         "boundary": "u = 0 on every fluid wall and the interface; T = 1 at x = 0, T = 0 at x = 1; other edges "
                     "insulated",
         "values": "velocity (n, 2) at velocity_points (the fluid triangles' P2 points), pressure at the fluid's P1 "
-                  "nodes minus int p / int 1 over the fluid, temperature at every P2 dof",
+                  "nodes minus int p over int 1 on the fluid, temperature at every P2 dof",
     }
     vsha = values_digest(arrays)
     record = {
@@ -324,7 +324,13 @@ def main(out):
                     "Taylor-Hood P2/P1 flow and P2 temperature", "plain Galerkin (no stabilization)"],
         "not_matched": ["assembly, quadrature and solves are scikit-fem's and SciPy's"],
         "reference_self_check": checks,
-        "failed_or_discarded": [],
+        "failed_or_discarded": ["a first version wrote the convection as dot(grad(u), u), which in scikit-fem's "
+                                "helpers contracts the first index and gives (grad u)^T u, not (u . grad) u. The "
+                                "comparison with the product disagreed by 6e-2 of the velocity span; evaluating each "
+                                "code's residual at the other's solution put the whole difference in the momentum "
+                                "rows, and the convection term alone matched the transposed form to 5e-15. It was "
+                                "replaced, after that comparison, by mul(grad(u), u) in the residual and its Newton "
+                                "derivative; the mesh, data, other forms and solver were not changed"],
         "not_run": ["SUPG", "macOS and Windows", "a repeated run for bitwise determinism", "finer meshes"],
         "values": [spec(name, units[name], a) for name, a in sorted(arrays.items())],
         "values_sha256": vsha,
