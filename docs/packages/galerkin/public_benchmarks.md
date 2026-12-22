@@ -2,7 +2,9 @@
 
 **English** | [한국어](../../locales/ko/pages/packages/galerkin/public_benchmarks.md)
 
-Problems whose answers are published and can be checked by anyone. The first two
+Problems whose answers are published and can be checked by anyone. The
+[verification collection](verification_collection.md) lists them by field together with further problems that
+have one script each. The first two
 (a bimetal strip and NAFEMS T4) are below; NAFEMS LE1 and LE10, the Schäfer–Turek
 2D-1 cylinder flow and a measured warpage follow in
 [Published values](#published-values-nafems-le1-nafems-le10-schäferturek-2d-1-and-a-measured-warpage),

@@ -34,7 +34,9 @@ and the package `src/` folders on `PYTHONPATH`, so plots, `.npz` files and
 result folders never land in the checkout. Scripts that read the `.npz` another
 example saves (`visualize*.py`) run after that example. The scripts with an
 output argument get a folder in the temporary directory; `gallery.py` and
-`public_benchmarks.py` run with `--quick`. `hadley_rib_mesh.py` skips without a
+`public_benchmarks.py` run with `--quick`. The `verification_*.py` scripts run
+with `--smoke`, their coarsest mesh; their short ladders run in
+`tests/galerkin/test_verification_*.py`. `hadley_rib_mesh.py` skips without a
 Gmsh executable; the examples that take more than about 20 s carry the `slow`
 marker. This is a smoke check, not a validation: the worked-tutorial tests and
 the package suites check the numbers. It runs from the source tree only;
