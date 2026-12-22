@@ -65,3 +65,11 @@ def test_roller_contact(tmp_path):
     assert values["force_per_depth"] == pytest.approx(238.0e3, rel=0.03)  # the finest mesh of the guide
     assert values["support_force_per_depth"] == pytest.approx(values["force_per_depth"], rel=1e-8)
     assert values["peak_pressure"] == pytest.approx(values["hertz_peak"], rel=0.05)
+
+
+def test_coupled_traces(tmp_path):
+    values = quick("coupled_traces", tmp_path)
+    (level,) = values["levels"]
+    assert level["self"] == pytest.approx(122.1e-12, rel=0.05)  # the finest mesh of the guide
+    assert level["mutual"] > 0 and level["to_ground"] > 0
+    assert values["coupling"][1] < 0.5 * values["coupling"][0]
