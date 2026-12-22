@@ -1247,7 +1247,7 @@
     "tools/tests/test_worked_tutorials.py": 2.3,
     "tools/tests/test_worker_notices.py": 0.0,
     "tests/galerkin/test_ale_navier_stokes.py": 13.8,
-    "tests/galerkin/test_fsi_dynamics.py": 16.9,
+    "tests/galerkin/test_fsi_dynamics.py": 17.5,
     "tests/galerkin/test_fsi_turek_hron_transient.py": 806.7
   }
 }
