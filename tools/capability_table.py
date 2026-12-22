@@ -283,6 +283,8 @@ ROWS: tuple[Row, ...] = (
         ("flow.darcy2d", "flow.darcy_transient2d"), "2D", "steady, transient", "linear", S + "porous2d.md#validation"),
     Row("fluids", "Fluid-structure interaction", "유체-구조 연성", ("fsi",), (),
         "2D", "steady", "nonlinear", G + "fsi.md#validation"),
+    Row("fluids", "Compressible inviscid flow (Euler equations)", "압축성 비점성 유동(Euler 방정식)",
+        ("compressible_flow",), (), "2D", "transient", "nonlinear", G + "compressible_flow.md#validation"),
     # Electrochemistry
     Row("chemistry", "Current distribution (dilute transport, Butler-Volmer)", "전류 분포(묽은 용액 수송, Butler-Volmer)",
         ("electrochemistry",), ("electrochemistry.secondary2d", "electrochemistry.tertiary2d"), "2D",
