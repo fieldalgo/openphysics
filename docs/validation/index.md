@@ -36,6 +36,7 @@ the package pages in one place, with links to their sections.
 - [CAD parameter sweeps, comparison and export acceptance (pre-registration)](../packages/simcase/cad_sweep_acceptance.md)
 - [CAD assembly acceptance (pre-registration)](../packages/simcase/cad_assembly_acceptance.md)
 - [CAD studies on different meshes and field transfer acceptance (pre-registration)](../packages/simcase/cad_transfer_acceptance.md)
+- [CAD clean-up and region acceptance (pre-registration)](../packages/simcase/cad_cleanup_acceptance.md)
 - [CAD partial recompute of large models acceptance (pre-registration)](../packages/simcase/cad_partial_acceptance.md)
 - [Independent steady boundary headless acceptance](../packages/simcase/steady_boundary_independent_validation.md)
 - [Independent steady thermal Studio validation](../packages/simcase/studio_thermal_independent_validation.md)
