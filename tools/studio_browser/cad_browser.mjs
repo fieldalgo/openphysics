@@ -467,7 +467,7 @@ try {
     await tab.goto(base + '/workspace?fresh=1&lang=en'); await tab.waitForTimeout(1000);
     await tab.setInputFiles('#step-file', {name: 'control.step', mimeType: 'application/step', buffer: Buffer.from('ISO-10303-21;\u001bHEADER;')});
     await tab.waitForTimeout(500);
-    const control = {dialog: !!(await tab.$('#cad-step-dialog')), words: await tab.evaluate(() => document.body.textContent.includes('This STEP file cannot be added'))};
+    const control = {dialog: !!(await tab.$('#cad-step-dialog')), words: await tab.evaluate(() => document.body.textContent.includes('This file cannot be added'))};
     await tab.setInputFiles('#step-file', stepPath);
     await tab.waitForSelector('#cad-step-dialog', {timeout: 60000});
     const listed = await tab.evaluate(() => [...document.querySelectorAll('#cad-step-solids tr[data-solid]')].map(r => r.cells[6].textContent));
