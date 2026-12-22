@@ -580,9 +580,13 @@ linearisation of the geometry.
   the same traction per reference length on both sides of the interface. The
   pairing in the current configuration transmits the same force per current
   length. When the two surfaces stretch by different amounts, the two differ by
-  the relative stretch (1 + ε_master)/(1 + ε_slave). For the two materials of the
-  patch test below that is 3.1e-4, and the patch is not reproduced to 1e-9 (P1,
-  registered, not met). With equal surface strains the patch is exact.
+  the relative stretch (1 + ε_master)/(1 + ε_slave). The relative error of the
+  transmitted traction is therefore up to |ε_t,master − ε_t,slave|, the difference
+  of the two surfaces' tangential strains, which is of the order of the strains
+  themselves. For the two materials of the patch test below that is 3.1e-4
+  (measured: multipliers 2.6e-4, displacement 3.5e-5), and the patch is not
+  reproduced to 1e-9 (P1, registered, not met). With equal surface strains the
+  patch is exact.
 - Frictionless only. Not supported: friction with large sliding, self contact,
   dynamics, 3D, axisymmetry, P2 elements, and JAX or PyTorch values.
 - Each geometry pass evaluates the mortar pieces in Python: a rigid master with
@@ -651,8 +655,26 @@ OPENBLAS_NUM_THREADS=1. h is the slave element size.
 
 The force error falls from 5.6 % (k = 0) to 0.75 % (k = 2), 0.45 % (k = 3) and
 0.38 % (k = 4), always above the Hertz force. The last pair shrinks it only by
-0.07 points, so it approaches an offset of roughly 0.3 %. The cause of that offset
-was not investigated: the pressure L2 error keeps falling at order 0.94–0.98.
+0.07 points, so it approaches an offset of roughly 0.35 %, while the pressure L2
+error keeps falling at order 0.94–0.98.
+
+**The offset is finite contact geometry (post hoc).** After review, the decision rule
+was written before the runs: H at k = 2 and 3, single steps at s = 0 and 0.73a,
+with R = 25, 50 and 100 mm at fixed a (a/R = 4, 2 and 1 %). The offset is
+extrapolated as e∞ = e₃ − (e₂ − e₃)/3, because the force error falls like h²
+between levels. If e∞ scales with (a/R)^q, q in 0.7–1.3 means first-order geometry,
+1.7–2.3 second order, and |q| ≤ 0.15 not geometry.
+
+| R | a/R | e₂ | e₃ | e∞ |
+|---|---|---|---|---|
+| 25 mm | 4 % | 1.04–1.07 % | 0.78–0.79 % | 0.69 % |
+| 50 mm | 2 % | 0.73–0.75 % | 0.45 % | 0.35 % |
+| 100 mm | 1 % | 0.57–0.59 % | 0.27–0.28 % | 0.17 % |
+
+q = 0.996: the offset is about 0.175·a/R, the first-order effect of evaluating the
+gap in the current configuration. Hertz theory uses the linear, reference-configuration
+gap, so the large-sliding force exceeds it by that amount. For a/R ≤ 2 % it stays
+below 0.4 %.
 
 **Injected errors.** Each was applied once and reverted, and each must fail at
 least one test of `tests/galerkin/test_contact2d_large_sliding.py`:
