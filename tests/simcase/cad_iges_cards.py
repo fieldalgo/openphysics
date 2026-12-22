@@ -24,6 +24,16 @@ def _free(params, delim=",", rdelim=";"):
     return delim.join(str(p) for p in params) + rdelim
 
 
+def _mirrors(rows):
+    """Whether 3 x 4 ``rows`` of a 124 mirror (the determinant of their 3 x 3 part is negative)."""
+    if rows is None:
+        return False
+    r = [row[:3] for row in rows]
+    det = (r[0][0] * (r[1][1] * r[2][2] - r[1][2] * r[2][1]) - r[0][1] * (r[1][0] * r[2][2] - r[1][2] * r[2][0])
+           + r[0][2] * (r[1][0] * r[2][1] - r[1][1] * r[2][0]))
+    return det < 0
+
+
 def _section(lines, letter, zeros=False):
     return [f"{text:<72}{letter}{k + 1:0>7}" if zeros else f"{text:<72}{letter}{k + 1:>7}" for k, text in enumerate(lines)]
 
@@ -209,7 +219,8 @@ def revolved_cylinder(radius=5.0, height=10.0, frame=None, placement=None, **tex
     of revolution (120 form 0: a line turned about the z axis) and whose ends are planes.
 
     ``frame``: 3 x 4 rows of a 124 that the 120 uses as its own transform, a definition frame of the surface
-    (a mirror in y keeps the same surface as a point set). ``placement``: 3 x 4 rows of a 124 on the solid
+    (a mirror in y keeps the same surface as a point set, its u and natural normal turned the other way, which
+    the side's loop and shell flag follow). ``placement``: 3 x 4 rows of a 124 on the solid
     itself. The edges are two full circles (100) and a seam line (110)."""
     w = Writer()
     r, h = radius, height
@@ -226,13 +237,19 @@ def revolved_cylinder(radius=5.0, height=10.0, frame=None, placement=None, **tex
     def plane(z, nz):
         return w.add(190, [w.add(116, [0.0, 0.0, z]), w.add(123, [0.0, 0.0, nz]), w.add(123, [1.0, 0.0, 0.0])], form=1)
 
-    # loops: (edge index in the list, agrees with the edge's direction)
+    # loops: (edge index in the list, agrees with the edge's direction), counter-clockwise about their
+    # surface's natural normal. A mirror frame turns the side's natural normal in (the mirror runs its u the
+    # other way), so its loop then runs the other way and the shell uses the face reversed.
+    mirrored = _mirrors(frame)
+    side_loop = [(1, 1), (3, 1), (2, 0), (3, 0)]
+    if mirrored:
+        side_loop = [(e, 1 - a) for e, a in reversed(side_loop)]
     faces = []
-    for surface, loop in ((plane(0.0, -1.0), [(1, 0)]), (plane(h, 1.0), [(2, 1)]),
-                          (side, [(1, 1), (3, 1), (2, 0), (3, 0)])):
+    for surface, loop, outward in ((plane(0.0, -1.0), [(1, 0)], 1), (plane(h, 1.0), [(2, 1)], 1),
+                                   (side, side_loop, 0 if mirrored else 1)):
         lp = w.add(508, [len(loop)] + [x for e, s in loop for x in (0, el, e, s, 0)], form=1)
-        faces.append(w.add(510, [surface, 1, 1, lp], form=1))
-    shell = w.add(514, [3] + [x for f in faces for x in (f, 1)], form=1)
+        faces.append((w.add(510, [surface, 1, 1, lp], form=1), outward))
+    shell = w.add(514, [3] + [x for f, o in faces for x in (f, o)], form=1)
     xform = w.add(124, [x for row in placement for x in row]) if placement is not None else 0
     solid = w.add(186, [shell, 1, 0], xform=xform)
     return w.text(**text_options), dict(solid=solid, side=side, volume=math.pi * r * r * h,
@@ -246,7 +263,8 @@ def revolved_cone(radius=5.0, height=10.0, apex_first=False, frame=None, **text_
 
     ``apex_first``: the profile runs from the apex down to the rim, so the surface's normal points in and the
     shell uses the side face reversed. ``frame``: 3 x 4 rows of a 124 that the 120 uses as its own
-    transform. ``made`` gives the solid's DE, the line's and the cone's volume and area."""
+    transform; a mirror runs the side's u and natural normal the other way, which its loop and shell flag
+    follow. ``made`` gives the solid's DE, the line's and the cone's volume and area."""
     w = Writer()
     r, h = radius, height
     vl = w.add(502, [1, r, 0.0, 0.0], form=1)
@@ -257,14 +275,70 @@ def revolved_cone(radius=5.0, height=10.0, apex_first=False, frame=None, **text_
     frame_de = w.add(124, [x for row in frame for x in row]) if frame is not None else 0
     side = w.add(120, [axis, line, 0.0, 2 * math.pi], xform=frame_de)
     base = w.add(190, [w.add(116, [0.0, 0.0, 0.0]), w.add(123, [0.0, 0.0, -1.0]), w.add(123, [1.0, 0.0, 0.0])], form=1)
-    # loops run counter-clockwise about their surface's normal: the base's points down, the side's out,
-    # or in when the profile starts at the apex
+    # loops run counter-clockwise about their surface's natural normal: the base's points down, the side's
+    # out, or in when the profile starts at the apex; a mirror frame turns the side's the other way again
+    inward = apex_first != _mirrors(frame)
     faces = []
-    for surface, agrees in ((base, 0), (side, 0 if apex_first else 1)):
+    for surface, agrees in ((base, 0), (side, 0 if inward else 1)):
         lp = w.add(508, [1, 0, el, 1, agrees, 0], form=1)
         faces.append(w.add(510, [surface, 1, 1, lp], form=1))
-    shell = w.add(514, [2, faces[0], 1, faces[1], 0 if apex_first else 1], form=1)
+    shell = w.add(514, [2, faces[0], 1, faces[1], 0 if inward else 1], form=1)
     solid = w.add(186, [shell, 1, 0])
     slant = math.hypot(r, h)
     return w.text(**text_options), dict(solid=solid, line=line, side=side, volume=math.pi * r * r * h / 3,
                                         area=math.pi * r * slant + math.pi * r * r)
+
+
+def half_cylinder(radius=5.0, height=10.0, mirrored=False, **text_options):
+    """``(text, made)``: a half cylinder (y >= 0, axis z, from z = 0 to ``height``) as a 186: its side a surface
+    of revolution (120) of a line turned from 0 to pi, its ends half discs, its flat side the plane y = 0.
+
+    ``mirrored``: the whole solid mirrored in y (y <= 0), written as a consistent file does: every point,
+    curve and plane mirrored, the 120 written as before under a frame (124) that mirrors in y. The mirror runs
+    every loop the other way; on the 120, whose natural normal it also turns in, the loop stays and the shell
+    uses the face reversed. ``made`` gives the solid's and the 120's DE and the volume and area."""
+    s = -1.0 if mirrored else 1.0
+    r, h = radius, height
+
+    def at(x, y, z):
+        return [x, s * y, z]
+
+    w = Writer()
+    verts = [at(r, 0, 0), at(-r, 0, 0), at(r, 0, h), at(-r, 0, h)]
+    vl = w.add(502, [4] + [c for v in verts for c in v], form=1)
+
+    def arc(z):  # through +y from (r, 0) to (-r, 0); mirrored the same points run counter-clockwise from (-r, 0)
+        return w.add(100, [z, 0.0, 0.0, -r, 0.0, r, 0.0] if mirrored else [z, 0.0, 0.0, r, 0.0, -r, 0.0])
+
+    curves = [arc(0.0), arc(h), w.add(110, at(r, 0, 0) + at(r, 0, h)), w.add(110, at(-r, 0, 0) + at(-r, 0, h)),
+              w.add(110, at(-r, 0, 0) + at(r, 0, 0)), w.add(110, at(-r, 0, h) + at(r, 0, h))]
+    ends = [(1, 2), (3, 4), (1, 3), (2, 4), (2, 1), (4, 3)]
+    if mirrored:
+        ends[0], ends[1] = (2, 1), (4, 3)
+    el = w.add(504, [6] + [x for c, (a, b) in zip(curves, ends) for x in (c, vl, a, vl, b)], form=1)
+    arc_b, arc_t, line_r, line_l, dia_b, dia_t = 1, 2, 3, 4, 5, 6
+    axis = w.add(110, [0.0, 0.0, 0.0, 0.0, 0.0, 1.0])
+    profile = w.add(110, [r, 0.0, 0.0, r, 0.0, h])
+    frame = w.add(124, [1, 0, 0, 0, 0, -1, 0, 0, 0, 0, 1, 0]) if mirrored else 0
+    side = w.add(120, [axis, profile, 0.0, math.pi], xform=frame)
+
+    def plane(p, n):
+        return w.add(190, [w.add(116, p), w.add(123, n), w.add(123, [1.0, 0.0, 0.0])], form=1)
+
+    # the unmirrored loops: (edge, runs along the edge's direction), counter-clockwise about the outward normal
+    loops = [("side", side, [(arc_b, 1), (line_l, 1), (arc_t, 0), (line_r, 0)]),
+             ("bottom", plane([0.0, 0.0, 0.0], [0.0, 0.0, -1.0]), [(dia_b, 0), (arc_b, 0)]),
+             ("top", plane([0.0, 0.0, h], [0.0, 0.0, 1.0]), [(arc_t, 1), (dia_t, 1)]),
+             ("flat", plane([0.0, 0.0, 0.0], at(0.0, -1.0, 0.0)), [(dia_b, 1), (line_r, 1), (dia_t, 0), (line_l, 0)])]
+    faces = []
+    for name, surface, loop in loops:
+        if mirrored:
+            loop = [(e, 1 - a if e in (arc_b, arc_t) else a) for e, a in loop]
+            if name != "side":
+                loop = [(e, 1 - a) for e, a in reversed(loop)]
+        lp = w.add(508, [len(loop)] + [x for e, a in loop for x in (0, el, e, a, 0)], form=1)
+        faces.append((w.add(510, [surface, 1, 1, lp], form=1), 0 if mirrored and name == "side" else 1))
+    shell = w.add(514, [len(faces)] + [x for f, o in faces for x in (f, o)], form=1)
+    solid = w.add(186, [shell, 1, 0])
+    return w.text(**text_options), dict(solid=solid, side=side, volume=math.pi * r * r * h / 2,
+                                        area=math.pi * r * h + math.pi * r * r + 2 * r * h)

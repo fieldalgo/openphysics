@@ -21,7 +21,7 @@ from pathlib import Path
 import pytest
 
 sys.path.insert(0, str(Path(__file__).parent))
-from cad_iges_cards import assembly, box, revolved_cone, revolved_cylinder, sewn_box  # noqa: E402
+from cad_iges_cards import assembly, box, half_cylinder, revolved_cone, revolved_cylinder, sewn_box  # noqa: E402
 
 from simcase.studio import cad_replay  # noqa: E402
 
@@ -282,6 +282,7 @@ def test_a_surface_framed_by_a_mirror_is_read(worker):
     assert (solid["item"], solid["closed"], solid["faces"]) == (made["solid"], True, 3)
     assert solid["measure"]["volume"] == pytest.approx(made["volume"], rel=1e-12)
     assert solid["measure"]["area"] == pytest.approx(made["area"], rel=1e-12)
+    assert not any("turned over" in w for w in reply["warnings"]), reply["warnings"]
     plain = iges_list(worker, revolved_cylinder()[0])["solids"][0]["measure"]
     assert solid["measure"]["volume"] == pytest.approx(plain["volume"], rel=1e-14)
     result = cad_replay.replay(document(text, solid["item"], solid["occurrence"], name="cylinder.igs"))
@@ -317,7 +318,7 @@ def test_a_cone_whose_line_profile_ends_on_the_axis_reads_closed(worker, apex_fi
     assert solid["measure"]["area"] == pytest.approx(made["area"], rel=1e-12)
     assert f"IGES DE {made['line']}: the line profile of the surface of revolution DE {made['side']} read as a " \
            "B-spline of degree 1 (an end on the axis)" in reply["warnings"]
-    assert not any("one bound" in w for w in reply["warnings"]), reply["warnings"]
+    assert not any("one bound" in w or "turned over" in w for w in reply["warnings"]), reply["warnings"]
     result = cad_replay.replay(document(text, solid["item"], solid["occurrence"], name="cone.igs"))
     assert result["ok"], result
     assert result["bodies"][0]["measure"]["volume"] == pytest.approx(made["volume"], rel=1e-12)
@@ -328,3 +329,26 @@ def test_a_line_profile_off_the_axis_is_left_as_a_line(worker):
     reply = iges_list(worker, revolved_cylinder()[0])
     assert reply["ok"], reply
     assert not any("line profile" in w for w in reply["warnings"]), reply["warnings"]
+
+
+@pytest.mark.parametrize("mirrored", [False, True], ids=["plain", "mirrored"])
+def test_a_half_cylinder_whose_side_is_framed_by_a_mirror_needs_no_face_turned_over(worker, mirrored):
+    """A mirror frame turns a 120's u, and its faces' sense, the other way from the kernel's restatement, which
+    turns right-handed about the mapped axis; the reader then turned such faces over by their loops ("faces
+    turned over: their loops disagree with their same_sense"), which on third-party files did not always hold
+    (NIST CTC-03 written by OCCT: 18 faces, its volume 3.3e-3 off with its area right). The worker gives such a
+    120 its axis reversed, about which the mirrored surface turns right-handed: a consistent mirrored half
+    cylinder reads closed with its volume and area and no face turned over, as the plain one."""
+    text, made = half_cylinder(mirrored=mirrored)
+    reply = iges_list(worker, text)
+    assert reply["ok"], reply
+    [solid] = reply["solids"]
+    assert (solid["item"], solid["closed"], solid["faces"]) == (made["solid"], True, 4), reply["warnings"]
+    assert solid["measure"]["volume"] == pytest.approx(made["volume"], rel=1e-12)
+    assert solid["measure"]["area"] == pytest.approx(made["area"], rel=1e-12)
+    assert not any("turned over" in w for w in reply["warnings"]), reply["warnings"]
+    reversed_note = f"IGES DE {made['side']}: a surface of revolution under a mirror frame, given its axis reversed"
+    assert any(w.startswith(reversed_note) for w in reply["warnings"]) == mirrored, reply["warnings"]
+    result = cad_replay.replay(document(text, solid["item"], solid["occurrence"], name="half.igs"))
+    assert result["ok"], result
+    assert result["bodies"][0]["measure"]["volume"] == pytest.approx(made["volume"], rel=1e-12)
