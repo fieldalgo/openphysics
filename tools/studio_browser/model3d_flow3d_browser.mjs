@@ -13,7 +13,8 @@
 //     largest in-plane speed under the legend, in m/s); the probe gives u, |u| and p; the values show each
 //     boundary's flow rate and force, the mass and force balances; no console error, no CSP violation, no horizontal
 //     scroll at 390; the tab's JS heap after each choice <= 300 MB. Save and Open give version 2, equal digests and
-//     the shipped document. The shipped Navier–Stokes duct opened and run: its five fields drawn, the Newton steps and
+//     the shipped document. The shipped Navier–Stokes duct opened and run (its estimate's slow end is above 2 minutes:
+//     Run asks once, with the estimate's range, the memory and the Newton note, focus on Solve): its five fields drawn, the Newton steps and
 //     the last residual shown, no force balance and the note why.
 //  R  a mesh over the bound (0.2 mm) is refused with the count, the element size that fits and the words for Python
 //     and the command line (after meshing, or at the check when the server keeps that mesh); Cancel of the shipped Navier–Stokes duct 3 s into its solve says
@@ -120,6 +121,15 @@ async function estimateLine(page, timeout = 120000) {
     return /estimate for [\d,]+ tetrahedra/.test(t) ? t : null; }, null, {timeout, polling: 50}).then(h => h.jsonValue(), () => null);
 }
 
+/** Run, then the one-time question of a long solve: its words, its buttons and where the focus is. */
+async function confirmStep(page) {
+  await page.click('#m3-run');
+  await page.waitForSelector('#m3-run-confirm', {timeout: 120000});
+  return page.evaluate(() => ({text: document.getElementById('m3-run-progress')?.textContent ?? '',
+    buttons: [...document.querySelectorAll('.m3-run-job button')].map(b => b.textContent),
+    focused: document.activeElement?.id === 'm3-run-confirm'}));
+}
+
 const browser = await chromium.launch();
 try {
   const shipped = await example('flow_duct_stokes3d');
@@ -176,7 +186,9 @@ try {
     const {page, seen} = await open(browser, {width: 1440, height: 900});
     await openFile(page, 'ns.json', sessionText(await example('flow_duct_navier_stokes3d'))); await checked(page);
     const t0 = Date.now();
-    await page.click('#m3-run'); await completed(page, 1);
+    const ask = await confirmStep(page);
+    await page.screenshot({path: join(out, 'navier-stokes-confirm.png')});
+    await page.click('#m3-run-confirm'); await completed(page, 1);
     const seconds = (Date.now() - t0) / 1000, states = [];
     for (const q of await quantities(page)) {
       await page.selectOption('#m3-quantity', q); await page.waitForTimeout(150);
@@ -186,8 +198,10 @@ try {
     const values = await page.evaluate(() => document.body.innerText);
     const ok = states.length === 5 && states.every(s => s.visible && s.drawn > 0) && /Newton steps/.test(values) && /Last Newton residual/.test(values)
       && !/Force balance/.test(values) && /no balance is computed for Navier–Stokes/.test(values);
-    record('B navier-stokes', ok && !seen.console.length && !seen.pageErrors.length && !(await csp(page)).length,
-      {seconds, fields: states.map(s => s.field), console: seen.console});
+    const asked = /^Waiting for you to confirm the solve · estimate for 6,144 tetrahedra: about .+ and up to [\d,]+ MB \(estimate from runs measured on one machine; more Newton steps take longer\)$/.test(ask.text)
+      && ask.focused && ask.buttons.join() === 'Solve,Not now';
+    record('B navier-stokes', ok && asked && !seen.console.length && !seen.pageErrors.length && !(await csp(page)).length,
+      {seconds, ask, fields: states.map(s => s.field), console: seen.console});
     await page.close();
   }
 
@@ -208,11 +222,12 @@ try {
     const marked = await page.evaluate(() => !!document.querySelector('[data-m3-node="mesh"].problem, [data-m3-node="mesh"] .problem, [data-m3-node="mesh"][aria-invalid="true"]'));
     await page.screenshot({path: join(out, 'refused.png')});
     const ok = /12,624 tetrahedra after the corner split; Studio solves 3D flow on at most 10,000/.test(words) && /about [\d.]+ mm/.test(words)
-      && /simcase\.run\) or the command line/.test(words);
+      && /The Python API \(simcase\.run, simcase\.solve_flow3d\) and the command line have no such bound/.test(words);
     record('R bound', ok && !seen.pageErrors.length, {atCheck: before, marked, excerpt: (words.match(/mesh\.element_size: the mesh has[^\n]*/) || [''])[0]});
     const ns = await example('flow_duct_navier_stokes3d');
     await openFile(page, 'ns.json', sessionText(ns)); await checked(page);
-    await page.click('#m3-run');
+    await confirmStep(page);
+    await page.click('#m3-run-confirm');
     await page.waitForFunction(() => /^Solving/.test(document.getElementById('m3-run-progress')?.textContent || ''), null, {timeout: 120000, polling: 50});
     await page.waitForTimeout(3000);
     const t0 = Date.now();

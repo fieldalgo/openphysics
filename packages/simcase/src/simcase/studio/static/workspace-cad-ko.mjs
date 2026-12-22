@@ -375,9 +375,11 @@ const patterns = [
   [/^Run (\d+) \(([AB])\)$/, (_, n, column) => `해석 ${n} (${column})`],
   [/^Hidden: (.+)\. Faces shown where (?:it was are|they were are) interior\.$/, (_, regions) => `숨긴 영역 · ${regions}. 새로 드러난 면은 내부 면입니다.`],
   [/^A 3D component in (.+)\. Feature numbers show the order; a later feature wins where features overlap\.$/, (_, unit) => `길이 단위가 ${unit}인 3D 구성요소입니다. 형상 번호는 생성 순서입니다. 겹치는 공간은 나중에 생성한 형상이 차지합니다.`],
-  [/^(Meshing|Solving|Running|Forming geometry|Checking the mesh) · (\d+:\d+)( · taking longer than the estimate)?(?: · estimate for ([\d,]+) tetrahedra: about (\d+) (s|min) and ([\d,]+) MB \(estimate from runs measured on one machine\))?$/,
-    (_, stage, time, slow, tets, t, unit, mb) =>
-    `${labels.get(stage)} · ${time}${slow ? ' · 예상 시간 초과' : ''}${tets ? ` · 사면체 ${tets}개의 추정: 약 ${t}${unit === 's' ? '초' : '분'}, ${mb} MB (한 컴퓨터에서 잰 실행으로 낸 추정)` : ''}`],
+  [/^(Meshing|Solving|Running|Forming geometry|Checking the mesh) · (\d+:\d+)( · taking longer than the estimate)?( · estimate for .*)?$/,
+    (_, stage, time, slow, estimate) => `${labels.get(stage)} · ${time}${slow ? ' · 예상 시간 초과' : ''}${estimate ? estimateKorean(estimate) : ''}`],
+  [/^Waiting for you to confirm the solve( · estimate for .*)$/, (_, estimate) => `풀이 확인을 기다립니다${estimateKorean(estimate)}`],
+  [/^This solve is estimated to take more than 2 minutes; confirm it to solve on the kept mesh, or make mesh\.element_size larger\.$/,
+    () => '이 풀이는 2분을 넘을 것으로 추정됩니다. 확인하면 남겨 둔 메시에서 풀고, 아니면 mesh.element_size를 키우세요.'],
   [/^Meshing \(expected about (.+?)\)(.*)$/, (_, time, rest) => `메시 생성 중 (예상 약 ${time})${rest}`],
   [/^(Run failed|Meshing failed): (.+)$/, (_, stage, reason) => (stage === 'Run failed' ? '해석 실패 · ' : '메시 생성 실패 · ') + reason],
   [/^Meshed Component 1 in (.+?): ([\d,]+) nodes, ([\d,]+) tetrahedra, (\d+) regions?\.$/, (_, time, nodes, tet, regions) =>
@@ -442,6 +444,14 @@ const patterns = [
   // Last: a header or footer of " · " parts, each translated on its own; names and file names stay as written.
   [/^[^\n]+ · [^\n]+$/, text => text.split(' · ').map(segment).join(' · ')],
 ];
+
+/** 3D flow: " · estimate for N tetrahedra: about A–B s|min and up to M MB (note[; more Newton steps take longer])". */
+function estimateKorean(text) {
+  const m = /^ · estimate for ([\d,]+) tetrahedra: about (.+?) and up to ([\d,]+) MB \(estimate from runs measured on one machine(; more Newton steps take longer)?\)$/.exec(text);
+  if (!m) return text;
+  const span = m[2].replace(/ min\b/g, '분').replace(/ s\b/g, '초').replace(/(\d+)–(\d+)(분|초)/, '$1–$2$3');
+  return ` · 사면체 ${m[1]}개의 추정: 약 ${span}, 최대 ${m[3]} MB (한 컴퓨터에서 잰 실행으로 낸 추정${m[4] ? '; 뉴턴 반복이 많으면 더 걸림' : ''})`;
+}
 
 export function korean(source) {
   const key = source.trim();
