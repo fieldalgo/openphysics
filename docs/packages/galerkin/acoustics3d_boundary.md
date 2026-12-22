@@ -50,7 +50,8 @@ echo = solve_acoustic_exterior_3d(surface, frequency=1000.0, mass_density=1.2, s
   normals point out of the bodies, into the fluid. `Mesh3D.outward_boundary_faces()` gives such triangles for a
   tetrahedral mesh of a body, after its unused nodes are dropped. Refused with a named reason: an open surface, an
   edge with more than two triangles, two sheets that touch in one node, inward or mixed winding, a degenerate
-  triangle, an unused node, and a body inside another. Faces that cut through each other are **not** detected.
+  triangle, an unused node, a body inside another, and two bodies that touch. Faces that cut through each other are
+  **not** detected.
 - **Velocity.** `outward_normal_velocity` is `{face tag: complex m/s}` or one complex value per triangle, and zero
   (rigid) where it is not given. A rigid translation with velocity U is `-(normals @ U)`, with the normals pointing
   into the fluid.
@@ -64,9 +65,10 @@ echo = solve_acoustic_exterior_3d(surface, frequency=1000.0, mass_density=1.2, s
 - **Memory.** The matrix is dense: 16 bytes per pair of nodes. The estimated peak (the matrix, factored in place, and
   the integration's temporary arrays) is compared with `memory_limit` before the matrix is allocated, and a larger
   problem raises `MemoryError`. The default, 4 GiB, admits about 16,000 nodes.
-- **Warnings.** The computation goes on, with a warning, in three cases:
+- **Warnings.** The computation goes on, with a warning, in four cases:
   - the longest edge is over 1/6 of the wavelength;
-  - two bodies are closer than the longest edge there;
+  - two bodies are closer than the longest edge there (the message names the smallest gap);
+  - facing surfaces of one body, across a thin part or a slit, are closer than half the longest edge there;
   - a field point is closer to the surface than the longest edge of its nearest triangle.
 
 Not in this version: impedance surfaces, open or thin sheets, half-spaces, point-source incidence, coupling to
@@ -95,6 +97,8 @@ integrals remain.
   velocity is the same quantity, but at low frequency the part of the pressure in phase with the velocity is far below
   the discretization error: for a sphere of 642 nodes translating at ka = 0.01 it gives 77 times the power. Only the
   work of an incident wave is integrated on the surface.
+- **Points near the surface.** Triangles are cut into pieces no longer than their distance to the point before they are
+  integrated, so the quadrature holds at any distance.
 
 The blocks of the matrix run on [worker threads](threads.md); the result is bit for bit the same at any thread count.
 
@@ -115,6 +119,7 @@ halving of the mesh.
 | optical theorem of the rigid sphere, ka = 3 | extinction = scattering | ≤ 1e-2 | 8.1e-5 |
 | power of a translating and a pulsating sphere, ka = 1e-3 to 3, 642 nodes | closed form | ≤ 3e-2; order ≥ 1.8 from 162 nodes | at most 1.7e-2 and 9.6e-3; 1.96 to 1.98 |
 | power of a sphere translating in a plane wave, ka = 0.01 to 3, four phases, 642 nodes | closed form | ≤ 3e-2 of own power + size of the wave's work | at most 1.3e-2; at most 3.0e-2 of the total, also with 1,000 times more work than own power |
+| pressure 1e-1 to 1e-6 m from a cube with a point source inside, k = 2 rad/m, 98 to 1,538 nodes | exact | ≤ 2 times the mesh's largest nodal error; quadrature ≤ 1e-6 | at most 1.15 times; 2.0e-11 |
 | interior resonances | see below | see below | met |
 | 61 frequencies, ka = 2 to 7, 162 nodes, rigid sphere | mean of the two neighbours | error ≤ 1.2 times; condition number ≤ 10 | at most 1.00 times; at most 3.94 |
 | point source inside a unit cube, k = 2, 6 rad/m, 1,538 nodes | exact | order ≥ 1.8; ≤ 1e-2 | 1.99, 2.07; 1.4e-3, 3.3e-3 |
@@ -126,8 +131,8 @@ halving of the mesh.
 | same velocity number as `solve_acoustic_pressure_3d`, pulsating sphere, ka = 1 | finite elements to r = 4 m with an absorbing face | ≤ 0.25 (a check of the sign) | 0.19 |
 | peak memory, 2,562 and 10,242 nodes | the estimate | ≤ 1.15 times | 0.47, 0.86 times |
 
-The power rows were registered on 2026-12-23, after an independent review found the low-frequency defect in the first
-version. The values are the same, to the
+The power and near-point rows, the warning for thin parts and the refusal of touching bodies were registered on
+2026-12-23, after an independent review found those defects in the first version. The values are the same, to the
 digits shown, with OpenBLAS's Haswell and SkylakeX kernels.
 
 ### Interior resonances
@@ -170,7 +175,9 @@ finest-mesh thresholds, and the rigid sphere at ka = 3 to 2,562 nodes. The rest 
 
 - Flat triangles: errors fall as h². The rigid sphere's surface error was 1.2 % with 13 longest edges per wavelength
   (ka = 3, 642 nodes) and 1.9 % with 9 (ka = 8, 2,562 nodes).
-- A thin body, or two facing surfaces closer than their elements, needs elements as small as the gap.
+- A thin body, or two facing surfaces closer than their elements, needs elements as small as the gap. On a rigid plate
+  the surface pressure was off by 0.4 % at a thickness of 0.3 edges, 12 % at 0.1 and about 87 % at 0.02, against a finer
+  quadrature. The solver warns below 0.5.
 - With an incident wave, the error of `radiated_power` is a small part of the sum of the body's own power and the size
   of the wave's work (table above), not of their total: where the two nearly cancel, or the wave's work is large and
   out of phase, the total is less accurate.
