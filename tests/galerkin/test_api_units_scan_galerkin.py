@@ -1758,6 +1758,49 @@ def _two_phase_flow():
                                       prescribed_velocity=walls)
 
 
+def _st_species():
+    from galerkin.species_transport import DilutedSpecies
+    return DilutedSpecies, dict(name="A", diffusion_coefficient=1e-9)
+
+
+def _st_arrhenius():
+    from galerkin.species_transport import ArrheniusRateConstant
+    return ArrheniusRateConstant, dict(pre_exponential_factor=2.0, activation_energy=1e4, temperature_exponent=0.0)
+
+
+def _st_reaction():
+    from galerkin.species_transport import MassActionReaction
+    return MassActionReaction, dict(stoichiometry={"A": -1}, forward_rate_constant=1.0, reaction_enthalpy=-1e4)
+
+
+def _st_transfer():
+    from galerkin.species_transport import MassTransfer
+    return MassTransfer, dict(mass_transfer_coefficient=1e-3, bulk_concentration=1.0)
+
+
+def _st_kwargs():
+    from galerkin.mesh import rectangle_mesh
+    from galerkin.species_transport import DilutedSpecies, MassActionReaction, MassTransfer
+    return dict(mesh=rectangle_mesh(1.0, 1.0, 2, 2), species=[DilutedSpecies(name="A", diffusion_coefficient=1.0)],
+                reactions=[MassActionReaction(stoichiometry={"A": -1}, forward_rate_constant=1.0)],
+                advection_velocity=(0.1, 0.0), temperature=300.0, prescribed_concentration={"left": {"A": 1.0}},
+                inward_species_flux={"top": {"A": 0.1}},
+                mass_transfer={"right": {"A": MassTransfer(mass_transfer_coefficient=0.1, bulk_concentration=0.5)}},
+                species_source_density={"A": 0.2})
+
+
+def _st_solve():
+    from galerkin.species_transport import solve_species_transport
+    return solve_species_transport, dict(_st_kwargs(), initial_concentration={"A": 0.0}, time=[0.0, 0.1],
+                                         relative_tolerance=1e-4, concentration_tolerance=1e-10)
+
+
+def _st_residual():
+    from galerkin.species_transport import species_transport_residual
+    kw = _st_kwargs()
+    return species_transport_residual, dict(kw, concentration={"A": [0.5] * kw["mesh"].nodes.shape[0]})
+
+
 def _ec_species():
     from galerkin.electrochemistry import Species
     return Species, dict(name="M", charge_number=2, diffusion_coefficient=1e-9)
@@ -2599,6 +2642,12 @@ STRING_CASES = {"galerkin.thermal:solve_steady_heat": _steady_heat,
                 "galerkin.electrochemistry:PorousMedium": _ec_medium,
                 "galerkin.electrochemistry:solve_secondary_current_distribution": _ec_secondary,
                 "galerkin.electrochemistry:solve_tertiary_current_distribution": _ec_tertiary,
+                "galerkin.species_transport:DilutedSpecies": _st_species,
+                "galerkin.species_transport:ArrheniusRateConstant": _st_arrhenius,
+                "galerkin.species_transport:MassActionReaction": _st_reaction,
+                "galerkin.species_transport:MassTransfer": _st_transfer,
+                "galerkin.species_transport:solve_species_transport": _st_solve,
+                "galerkin.species_transport:species_transport_residual": _st_residual,
                 # 2D level set and two-phase flow (2026-12-21)
                 "galerkin.level_set:advect_level_set": _advect_level_set,
                 "galerkin.level_set:redistance_level_set": _redistance_level_set,
