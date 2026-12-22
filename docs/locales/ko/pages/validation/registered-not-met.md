@@ -1388,6 +1388,13 @@
   - **다음 조치:** 문서에 없음
   - **영향:** 2D 과도 와전류(`em.transient_eddy2d`): 확립되지 않음: "연구 시각의 둘째 형식"
 
+### [em_transient_eddy3d.md](../packages/simcase/em_transient_eddy3d.md)
+
+- **항목** ([검증](../packages/simcase/em_transient_eddy3d.md#검증)): 주입: J2 도체 단자를 뒤바꿈; 등록한 판정: K2 전압 오차 ≥ 1; 결과: **등록 미달(registered, not met): K2 통과(3.1e-4)**. 단자를 뒤바꾸면 포트의 전류와 전압이 함께 뒤집혀 K2가 비교하는 임피던스가 그대로입니다. 결과 뒤에 확인하니 K1이 이 뒤바꿈을 검출합니다(배열의 SHA-256이 다름)
+  - **원인:** "단자를 뒤바꾸면 포트의 전류와 전압이 함께 뒤집혀 K2가 비교하는 임피던스가 그대로입니다"
+  - **다음 조치:** 문서에 없음
+  - **영향:** 3D 과도 와전류(`em.transient_eddy3d`): 확립되지 않음: "J2 도체 단자를 뒤바꿈"
+
 ### [joule_steady3d.md](../packages/simcase/joule_steady3d.md)
 
 - **항목** ([온도 의존 전도도](../packages/simcase/joule_steady3d.md#온도-의존-전도도)): 관문: G-K1 meshloom 경로(상자); 기준: G-K1과 같음; 측정: 8.6e-4; 차수 1.49, 1.91; **등록 미달(registered, not met): 1.49 < 1.8**(첫 차수; 단언하지 않음)
