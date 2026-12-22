@@ -1552,12 +1552,12 @@ workflow and fails when this page and the documentation disagree in either direc
 ### [uncertainty.md](../packages/simcase/uncertainty.md)
 
 - **Item** ([Validation](../packages/simcase/uncertainty.md#validation)): check: G6 Latin hypercube N = 256, R = 4; threshold: mean ≤ 0.01 σ, std ≤ 0.02, P(T > 322 K) ≤ 0.02; measured: 1.6e-3 σ; **0.0204, registered, not met**; 3.8e-3
-  - **Cause:** "The miss was not attributed: it may be the estimate's random error at N = 256, R = 4, or the Latin hypercube's O(1/N) downward bias."
-  - **Next action:** "A run with more samples or replicates would separate the two; none has been run."
+  - **Cause:** "The miss is the estimate's random error at N = 256, R = 4, not a bias"
+  - **Next action:** "This was measured after the registration; the verdict does not change, and the threshold stays."
   - **Impact:** Uncertainty and sensitivity analysis: not established: "std ≤ 0.02"
-- **Item** ([Validation](../packages/simcase/uncertainty.md#validation)): G6's standard deviation is 0.0204 against the registered 0.02: registered, not met. The exact σ_Y was checked against 2e7 Monte Carlo samples, and the registered seed is kept. The miss was not attributed: it may be the estimate's random error at N = 256, R = 4, or the Latin hypercube's O(1/N) downward bias. A run with more samples or replicates would separate the two; none has been run.
-  - **Cause:** "The miss was not attributed: it may be the estimate's random error at N = 256, R = 4, or the Latin hypercube's O(1/N) downward bias."
-  - **Next action:** "A run with more samples or replicates would separate the two; none has been run."
+- **Item** ([Validation](../packages/simcase/uncertainty.md#validation)): G6's standard deviation is 0.0204 against the registered 0.02: registered, not met. The exact σ_Y was checked against 2e7 Monte Carlo samples, and the registered seed is kept. The miss is the estimate's random error at N = 256, R = 4, not a bias: `studies/uncertainty_g6_attribution.py` ran the slab's exact output as a callable with G6's design over 400 seeds. Seed 31 reproduces −0.0204. The estimate's bias is −0.0016 ± 0.0009 and its spread is 0.018 (one replicate's: 0.036), so 31.5 % of seeds miss 0.02. This was measured after the registration; the verdict does not change, and the threshold stays.
+  - **Cause:** "The miss is the estimate's random error at N = 256, R = 4, not a bias"
+  - **Next action:** "This was measured after the registration; the verdict does not change, and the threshold stays."
   - **Impact:** Uncertainty and sensitivity analysis: not established: "G6's standard deviation is 0.0204 against the registered 0.02"
 
 ## docs
