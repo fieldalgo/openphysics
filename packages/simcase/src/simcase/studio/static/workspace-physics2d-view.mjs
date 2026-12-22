@@ -12,7 +12,7 @@
 // opens sessions.
 import {W,words,sig,registerAdapter,adapters,typesOf,adapterFor,entryOf,matches,staleLabel,meshOf,fieldSpec,fieldModel,
  makeTransform,paintField,arrowsOf,streamline,probeText,boundaryTable,balanceText,valueRows,historyOf,colourOf,warningsOf,
- instantsOf,atInstant,instantText,
+ instantsOf,atInstant,instantText,keptText,
  ARROW_SPACING_PX} from './workspace-physics2d.mjs';
 import {FLOW_ADAPTER} from './workspace-physics2d-flow.mjs';
 import {CONJUGATE_ADAPTER} from './workspace-physics2d-conjugate.mjs';
@@ -59,7 +59,7 @@ export function historySvg(h,{width=320,height=150}={}){
 export function createPhysics2dView(ctx){
  const $=ctx.$;
  let visible=false,doc=null,title='',examples=null,records=[],viewed=null,field=null,running=null,message='',refusal=null,checked=null,
-  selection='type',probe='',showArrows=true,clickMode='probe',seeds=[],lines=[],zoom=1,center=null,resize=null,instant=null;
+  selection='type',probe='',showArrows=true,clickMode='probe',seeds=[],lines=[],zoom=1,center=null,resize=null,instant=null,colourRange='all';
  const say=(text,kind='')=>{message=text;ctx.notice?.(text,kind);};
  const adapter=()=>doc?adapterFor(doc):adapters()[0];
  async function loadExamples(){
@@ -192,11 +192,11 @@ export function createPhysics2dView(ctx){
    (rec.vector?`<label><input type="checkbox" data-p2d-arrows${showArrows?' checked':''}> ${esc(W.arrows)}</label>`+
     `<fieldset class="p2d-click"><legend>${esc(W.click_mode)}</legend><label><input type="radio" name="p2d-click" value="probe" data-p2d-click${clickMode==='probe'?' checked':''}> ${esc(W.click_probe)}</label> <label><input type="radio" name="p2d-click" value="seed" data-p2d-click${clickMode==='seed'?' checked':''}> ${esc(W.click_seed)}</label></fieldset>`+
     `<button type="button" data-p2d-clear${lines.length?'':' disabled'}>${esc(W.clear_streamlines)}</button>`:'')+
-   (count?`<label class="p2d-time">${esc(W.time)} <input type="range" min="0" max="${count-1}" step="1" value="${instant}" data-p2d-time aria-valuetext="${esc(instantText(whole,instant))}"></label> <span data-p2d-time-label aria-live="polite">${esc(instantText(whole,instant))}</span>`:'')+
+   (count?`<label class="p2d-time">${esc(W.time)} <input type="range" min="0" max="${count-1}" step="1" value="${instant}" data-p2d-time aria-valuetext="${esc(instantText(whole,instant))}"></label> <span data-p2d-time-label aria-live="polite">${esc(instantText(whole,instant))}</span>`+(keptText(whole)?` <span class="note" data-p2d-kept>${esc(keptText(whole))}</span>`:'')+` <label>${esc(W.colour_range)} <select data-p2d-range><option value="all"${colourRange==='all'?' selected':''}>${esc(words('range_all',{n:count}))}</option><option value="instant"${colourRange==='instant'?' selected':''}>${esc(W.range_instant)}</option></select></label>`:'')+
    `<button type="button" data-p2d-zoom="in" aria-label="${esc(W.zoom_in)}">+</button><button type="button" data-p2d-zoom="out" aria-label="${esc(W.zoom_out)}">−</button><button type="button" data-p2d-zoom="fit">${esc(W.zoom_reset)}</button></div>`+
    (spec.note?`<p class="note">${esc(spec.note)}</p>`:'')+
    `<div class="shell-stage p2d-stage"><canvas class="shell-canvas p2d-canvas" data-p2d-canvas tabindex="0" aria-describedby="p2d-view-help"></canvas><div class="shell-bar" data-p2d-bar></div></div>`+
-   `<p class="note" data-p2d-flat hidden></p><p class="note" id="p2d-view-help">${esc(W.view_help)}</p><p class="note" data-p2d-probe aria-live="polite">${esc(probe||W.probe)}</p>`;
+   `<p class="note" data-p2d-flat hidden></p><p class="note" data-p2d-range-note hidden></p><p class="note" id="p2d-view-help">${esc(W.view_help)}</p><p class="note" data-p2d-probe aria-live="polite">${esc(probe||W.probe)}</p>`;
   const table=boundaryTable(rec);
   if(table)html+=`<h3>${esc(W.boundaries)}</h3><div class="p2d-table"><table class="mag-values" data-p2d-boundaries><thead><tr>${table.head.map(h=>`<th scope="col">${esc(h)}</th>`).join('')}</tr></thead><tbody>${table.rows.map(r=>`<tr>${r.map((v,i)=>i?`<td>${esc(v)}</td>`:`<th scope="row">${esc(v)}</th>`).join('')}</tr>`).join('')}</tbody></table></div>`+(table.note?`<p class="note" data-p2d-force-note>${esc(table.note)}</p>`:'');
   const warnings=warningsOf(rec);
@@ -213,7 +213,7 @@ export function createPhysics2dView(ctx){
   const mesh=meshOf(rec),tr=makeTransform(mesh.domain,canvas.width,canvas.height,{zoom,center,margin:12*dpr});
   const image=g.createImageData(canvas.width,canvas.height);
   for(let i=0;i<image.data.length;i+=4){image.data[i]=0xfb;image.data[i+1]=0xfc;image.data[i+2]=0xfd;image.data[i+3]=255;}
-  paintField(image,rec,field,tr);g.putImageData(image,0,0);
+  paintField(image,rec,field,tr,{range:colourRange});g.putImageData(image,0,0);
   g.strokeStyle='#1f2937';g.lineWidth=1.5*dpr;g.beginPath();
   for(const [i,j] of mesh.segments){const a=tr.toScreen([mesh.xy[2*i],mesh.xy[2*i+1]]),b=tr.toScreen([mesh.xy[2*j],mesh.xy[2*j+1]]);g.moveTo(a[0],a[1]);g.lineTo(b[0],b[1]);}
   g.stroke();
@@ -263,15 +263,17 @@ export function createPhysics2dView(ctx){
   host.querySelector('[data-p2d-time]')?.addEventListener('input',ev=>{instant=Number(ev.target.value);probe='';seeds=[];lines=[];render();
    requestAnimationFrame(()=>$('canvas').querySelector('[data-p2d-time]')?.focus());});
   host.querySelector('[data-p2d-field]')?.addEventListener('change',ev=>{field=ev.target.value;probe='';render();});
+  host.querySelector('[data-p2d-range]')?.addEventListener('change',ev=>{colourRange=ev.target.value==='instant'?'instant':'all';render();});
   host.querySelector('[data-p2d-arrows]')?.addEventListener('change',ev=>{showArrows=ev.target.checked;render();});
   host.querySelectorAll('[data-p2d-click]').forEach(r=>r.onchange=()=>{clickMode=r.value;});
   host.querySelector('[data-p2d-clear]')?.addEventListener('click',()=>{seeds=[];lines=[];render();});
   host.querySelectorAll('[data-p2d-warning-row]').forEach(b=>b.onclick=()=>{selection=b.dataset.p2dWarningRow;message='';render();
    requestAnimationFrame(()=>$('tree').querySelector(`[data-p2d-select="${CSS.escape(selection)}"]`)?.focus());});
-  const at=shownAt(rec),canvas=host.querySelector('[data-p2d-canvas]'),model=fieldModel(at,field);
+  const at=shownAt(rec),canvas=host.querySelector('[data-p2d-canvas]'),model=fieldModel(at,field,{range:colourRange});
   const unit=model.unit?` ${model.unit}`:'';   // a dimensionless field (a Peclet number) has no unit
   const top=model.flat?`0${unit}`:`${sig(model.max)}${unit}`,bottom=model.flat?`0${unit}`:`${sig(model.min)}${unit}`;
   host.querySelector('[data-p2d-bar]').innerHTML=`<span data-p2d-bar-max>${esc(top)}</span><span class="shell-gradient${model.flat?' p2d-flat':''}" aria-hidden="true"></span><span data-p2d-bar-min>${esc(bottom)}</span>`;
+  const rangeLine=host.querySelector('[data-p2d-range-note]');if(rangeLine){rangeLine.hidden=!model.rangeNote;rangeLine.textContent=model.rangeNote??'';}
   const flatLine=host.querySelector('[data-p2d-flat]');if(flatLine){flatLine.hidden=!model.flat;flatLine.textContent=model.flatNote;}
   canvas.setAttribute('aria-label',model.flat?model.flatNote:`${model.title}${model.unit?` (${model.unit})`:''} from ${sig(model.min)} to ${sig(model.max)}${unit}`);
   let view=draw(canvas,at);

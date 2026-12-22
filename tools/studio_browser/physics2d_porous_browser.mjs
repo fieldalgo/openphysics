@@ -15,7 +15,9 @@
 //  B5  the drained layer (flow.darcy_transient2d) opened from the Problem types menu, run: a time slider of 101 kept
 //      instants at the last one; Home moves it to the first instant with the keyboard (its words change, the map
 //      and the boundary row change, the history marks the instant); End returns; the history draws the top's
-//      outward flow rate against time; the probe reads p at the instant; Save and Open keep the run; no horizontal
+//      outward flow rate against time; the probe reads p at the instant; "fields kept at 101 of 401 instants" beside the
+//      slider and in the saved session; the colour range over all instants by default, at the instant when chosen,
+//      the legend saying which; Save and Open keep the run; no horizontal
 //      scroll; no console error or CSP violation.
 //  B6  Terzaghi's column (mechanics.poroelasticity2d) opened from the Problem types menu, the top traction edited
 //      through its Mechanics row, run: twelve fields, the vertical displacement and σ'yy painted; the boundary table
@@ -129,7 +131,13 @@ async function b5(browser, v) {
   const state = async () => ({label: await page.textContent('[data-p2d-time-label]'), value: await page.$eval('[data-p2d-time]', i => i.value),
     text: await page.$eval('[data-p2d-time]', i => i.getAttribute('aria-valuetext')), pixels: await pixels(page),
     row: await page.$eval('[data-p2d-boundaries] tbody tr td', td => td.textContent), at: await page.$eval('[data-p2d-history-at]', l => l.getAttribute('x1'))});
-  const d = {run: await page.textContent('[data-p2d-stale]'), last: await state()};
+  const d = {run: await page.textContent('[data-p2d-stale]'), last: await state(), kept: await page.textContent('[data-p2d-kept]').catch(() => null),
+    rangeAll: await page.textContent('[data-p2d-range-note]')};
+  await page.selectOption('[data-p2d-range]', 'instant'); await settle(page, 400);
+  d.rangeInstant = await page.textContent('[data-p2d-range-note]');
+  d.barInstant = await page.textContent('[data-p2d-bar-max]');
+  await page.selectOption('[data-p2d-range]', 'all'); await settle(page, 400);
+  d.barAll = await page.textContent('[data-p2d-bar-max]');
   await page.focus('[data-p2d-time]'); await page.keyboard.press('Home'); await settle(page, 500);
   d.first = await state();
   d.focusKept = await page.evaluate(() => document.activeElement?.matches('[data-p2d-time]') ?? false);
@@ -151,7 +159,10 @@ async function b5(browser, v) {
   await page.setInputFiles('[data-p2d-session]', file); await settle(page, 800);
   d.reopened = await page.textContent('[data-p2d-stale]');
   const csp = await page.evaluate(() => window.__csp);
-  const ok = d.run === 'Run 1 matches the model' && d.last.value === '100' && /^t = 40 s \(instant 101 of 101\)$/.test(d.last.label) &&
+  const ok = d.kept === 'fields kept at 101 of 401 instants (evenly spaced); the history and the values have every instant' &&
+    /^Colour range over all 101 instants: /.test(d.rangeAll ?? '') && /^Colour range at this instant: /.test(d.rangeInstant ?? '') &&
+    d.barInstant !== d.barAll && saved.runs[0].time.note === d.kept &&
+    d.run === 'Run 1 matches the model' && d.last.value === '100' && /^t = 40 s \(instant 101 of 101\)$/.test(d.last.label) &&
     d.first.value === '0' && /^t = 0 s \(instant 1 of 101\)$/.test(d.first.label) && d.first.text === d.first.label &&
     d.first.pixels !== d.last.pixels && d.first.row !== d.last.row && d.first.at !== d.last.at && d.focusKept &&
     /^t = 0\.4 s \(instant 2 of 101\)$/.test(d.second.label) && d.back.value === '100' && d.back.pixels === d.last.pixels &&
