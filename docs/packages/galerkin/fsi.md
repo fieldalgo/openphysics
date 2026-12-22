@@ -268,13 +268,21 @@ Checks added after the runs (post hoc):
 - **M at p = 1 with `relative_tolerance=1e-9`:** 5.8036 Hz against 5.8230 Hz, −0.33 %, 27.5 iterations per step.
 - So the coupled frequency agrees with the closed form. The registered failures are of the coupling at its default
   tolerance: an iterate loads the solid beyond what its Newton step converges from.
+- With restarts, M fails earlier (0.172 s) than without (0.252 s): a restart drops the reused columns, and neither
+  path survives the alternating start acceleration of [Limits](#limits).
 - **S from the steady state.** Started from the steady FSI1 state, with zero solid acceleration, 10 steps of 0.5 s
   stay within 1.1e-9 of it.
 
-**The energy defect of E.** It does not fall with Δt. Split at Δt = 0.01, as fractions of E(0):
+**The energy defect of E.** It does not fall with Δt. Split at Δt = 0.01, as fractions of E(0), about two thirds is
+at the interface and one third is the ALE form:
 - the two sides' interface work differ by 1.6e-3, and that difference does not fall with Δt either;
 - ½∫ρ|u|² div w, which the non-conservative ALE form does not conserve on a deforming mesh, accounts for 0.77e-3;
 - ½∫ρ|u|² div u (Taylor–Hood is divergence free only weakly) accounts for 0.06e-3.
+
+At smaller Δt the interface difference grows (6.0e-3 at Δt = 0.0025) beyond the whole defect, so the terms cancel
+there and the smaller defect is not a sign of accuracy. The solid's acceleration alternates from step to step in
+these runs (see [Limits](#limits)), and the fluid's interface velocity, a difference of the positions, does not
+follow it.
 
 FSI3 (Turek and Hron) was run on B1 from the developed flow at t = 12 s, Δt = 0.002, 1.5 s, to a developed
 oscillation:
@@ -304,12 +312,20 @@ interface involves only the cells next to it, which is why leaving it out is not
 
 - The transient coupling uses Newmark's average-acceleration rule, which has no numerical damping. A transient
   started from rest does not settle to a steady state; use `solve_fsi_steady_2d` for that.
-- A transient coupling started from a loaded state has no initial fluid force on the solid. Its initial
-  acceleration balances the solid's own loads only, so a start from a steady coupled state is kicked off it.
+- The solid's initial acceleration balances its own loads only: there is no fluid force at the first instant. Every
+  run that starts loaded or moving starts with a wrong acceleration, and Newmark's rule carries that error on as an
+  undamped step-to-step alternation. In M (added-mass ratio about 100) the face acceleration starts at 283 m/s²,
+  about 100 times the consistent value, and then flips sign every step. A start from a steady coupled state is
+  kicked off it. A consistent start (one coupled solve at the first instant) is a later stage.
 - The transient coupling's energy defect is about 2e-3 of the start energy on E and does not fall with Δt (see
   [Transient coupling](#transient-coupling)).
-- At an added-mass ratio of about 100, the transient coupling fails at the default tolerance (M). A tighter
-  `relative_tolerance` converged in the one case tried. `restarts` does not cure it.
+- Light, thin structures in a dense fluid (a large added-mass ratio) are the hard case. At a ratio of about 100 the
+  transient coupling fails at the default tolerance (M), and `restarts` does not cure it. A tighter
+  `relative_tolerance` (1e-9) or a smaller load converged in the cases tried; a smaller Δt did not (M at Δt = 0.002).
+  Start such a problem from rest, or with a small initial load, where possible.
+- Use `coupling="iqn-ils"` (the default). Aitken relaxation needs about twice as many iterations on E (6.8 against
+  3.4 per step) and the same result, and fails within three steps at an added-mass ratio of about 100 (M′). It is
+  kept for comparison and for weakly coupled problems.
 - FSI3 has been run only on B1, the coarsest mesh, for 1.5 s of developed oscillation; FSI2 has not been run.
 - Newmark's average-acceleration rule does not conserve energy exactly for St. Venant–Kirchhoff (E1 measures the
   drift). The dynamic solver has no line search and no step control.
