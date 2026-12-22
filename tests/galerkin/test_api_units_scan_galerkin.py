@@ -1527,6 +1527,40 @@ def _drift_diffusion():
                                        hole_lifetime=1e-7, electron_auger_coefficient=1e-43,
                                        hole_auger_coefficient=1e-43, ohmic_contacts={"left": 0.1, "right": 0.0},
                                        bias_step=0.05)
+def _ideal_gas():
+    from galerkin.compressible_flow import IdealGas
+    return IdealGas, dict(heat_capacity_ratio=1.4, specific_gas_constant=287.05)
+
+
+def _supersonic_inflow():
+    from galerkin.compressible_flow import SupersonicInflow
+    return SupersonicInflow, dict(mass_density=1.2, prescribed_velocity=(700.0, 0.0), pressure=1e5)
+
+
+def _subsonic_inflow():
+    from galerkin.compressible_flow import SubsonicInflow
+    return SubsonicInflow, dict(total_pressure=1.2e5, total_temperature=300.0, flow_direction=(1.0, 0.0))
+
+
+def _subsonic_outflow():
+    from galerkin.compressible_flow import SubsonicOutflow
+    return SubsonicOutflow, dict(pressure=1e5)
+
+
+def _periodic():
+    from galerkin.compressible_flow import Periodic
+    return Periodic, dict(tags=("left", "right"), translation=(1.0, 0.0))
+
+
+def _compressible_flow():
+    from galerkin.compressible_flow import AIR, SlipWall, solve_compressible_flow_2d
+    from galerkin.mesh import rectangle_mesh
+    wall = SlipWall()
+    return solve_compressible_flow_2d, dict(mesh=rectangle_mesh(1.0, 1.0, 2, 2), gas=AIR,
+                                            initial_mass_density=1.2, initial_velocity=(0.0, 0.0),
+                                            initial_pressure=1e5,
+                                            boundary_conditions={t: wall for t in ("left", "right", "bottom", "top")},
+                                            end_time=1e-6)
 
 
 def _induction_heat():
@@ -2220,6 +2254,12 @@ STRING_CASES = {"galerkin.thermal:solve_steady_heat": _steady_heat,
                 "galerkin.level_set:redistance_level_set": _redistance_level_set,
                 "galerkin.level_set:solve_two_phase_flow": _two_phase_flow,
                 "galerkin.semiconductor:solve_drift_diffusion": _drift_diffusion,
+                "galerkin.compressible_flow:solve_compressible_flow_2d": _compressible_flow,
+                "galerkin.compressible_flow:IdealGas": _ideal_gas,
+                "galerkin.compressible_flow:SupersonicInflow": _supersonic_inflow,
+                "galerkin.compressible_flow:SubsonicInflow": _subsonic_inflow,
+                "galerkin.compressible_flow:SubsonicOutflow": _subsonic_outflow,
+                "galerkin.compressible_flow:Periodic": _periodic,
                 # 3D induction heating (2026-12-19)
                 "galerkin.induction_heating3d:induction_loss_density_3d": _induction_loss_density_3d,
                 "galerkin.induction_heating3d:induction_current_density_3d": _induction_current_density_3d,
