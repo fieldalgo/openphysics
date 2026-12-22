@@ -102,13 +102,13 @@ over the speed. A converter that switches faster needs more nodes on the circle,
   what the step size and the mesh lose, and can have either sign.
 
 **Interrupted currents** are refused as [for a mesh at rest](circuit_eddy_current.md#diodes-and-switches). With a turning rotor the rule measures the
-energy of the winding currents alone, at the position at which the switch opens: the magnets neither hide an interruption nor
+energy of the winding currents alone, with the rotor standing where the switch opens: the magnets neither hide an interruption nor
 cause a refusal.
 
 ## Validation
 
-Gates were registered before the code; the interruption rule was amended twice during the work, before any judged run. Linux
-container, one BLAS thread, OpenBLAS Haswell and SkylakeX kernels; the larger value is given. Tests:
+Gates were registered before the code. The interruption rule was amended three times during the work, the last time after the
+first judged run and an independent review; M9 and M11 were then judged again, with the same verdicts. Linux container, one BLAS thread, OpenBLAS Haswell and SkylakeX kernels; the larger value is given. Tests:
 `tests/galerkin/test_circuit_rotating_machine.py`.
 
 **A slotless linear machine is a lumped one.** With a round gap and linear iron its windings obey `Psi = L i + Psi_m(angle)` with constant
