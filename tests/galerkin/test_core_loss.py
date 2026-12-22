@@ -140,6 +140,44 @@ def test_c5_flat_steps_and_equal_peaks():
     assert total(np.full(5, 0.7), np.arange(5.0)) == 0
 
 
+def _every_start(y, steps, change=lambda q: q):
+    """The loss with the period starting at each of its instants, the vector or sign of the path changed first."""
+    out = []
+    for s in range(len(steps)):
+        path, order = np.concatenate([y[s:-1], y[:s + 1]]), np.concatenate([steps[s:], steps[:s]])
+        out.append(total(change(path), np.concatenate([[0.0], np.cumsum(order)])))
+    return np.array(out)
+
+
+def test_c5_equal_extrema_do_not_depend_on_the_start():
+    """The largest value reached more than once divides the period into excursions, each closed by itself."""
+    y, steps = np.array([1.0, 0, 1, -1, 1]), np.array([1, 1, 8, 10]) * 1e-3
+    energy = lambda size, pieces: size ** (BETA - ALPHA) * sum(q ** ALPHA * h ** (1 - ALPHA) for q, h in pieces)  # noqa: E731
+    exact = k_i() * (energy(1, [(1, 1e-3), (1, 1e-3)]) + energy(2, [(2, 8e-3), (2, 10e-3)])) / 20e-3
+    assert np.abs(_every_start(y, steps) / exact - 1).max() <= 1e-12
+    cases = [np.array([1.0, 0, 1, -1, 1, 0.5, 1]), np.array([1.0, 1, 0, 1, 1, -1, 1]),       # three; flat ones
+             np.array([1.0, -1, 0, -1, 0.5, -1, 1]), np.array([0.0, 1, 0, 1, 0])]            # equal smallest values
+    for seed in range(40):                                                                   # and everything at once
+        z = np.random.default_rng(seed).integers(-2, 3, 21).astype(float)
+        z[-1] = z[0]
+        cases.append(z)
+    rotated = lambda q: np.stack([q, np.zeros_like(q)], axis=1) @ turn(np.pi / 6).T          # noqa: E731
+    for seed, z in enumerate(cases):
+        h = np.random.default_rng(seed).uniform(0.2, 1.0, len(z) - 1)
+        reference = _every_start(z, h)
+        for losses in (reference, _every_start(-z, h), _every_start(z, h, rotated)):
+            assert np.abs(losses / reference[0] - 1).max() <= 1e-11
+
+
+def test_c5_the_vectorised_path_agrees_with_the_loops():
+    for y in ([1.0, 0.2, -1, -1, 0.3, 1, 1], [0.0, 1, 1, 0, -1, 0], [-1.0, 1, -1]):
+        y, steps = np.array(y), np.random.default_rng(len(y)).uniform(0.2, 1.0, len(y) - 1)
+        loops = module._closed_loops(y, steps)
+        slow = sum(size ** (BETA - ALPHA) * sum(abs(q - p) ** ALPHA * h ** (1 - ALPHA) for p, q, h in pieces)
+                   for size, pieces in loops) / steps.sum()
+        assert abs(module._igse_mean(y[:, None], steps, ALPHA, BETA)[0] / slow - 1) <= 1e-12
+
+
 def test_c6_classical_loss_against_the_solved_lamination():
     """The eddy-current loss of part 1's lamination at delta/d = 10, against the classical term at its mean B."""
     omega, d = field_cases.omega_of(10.0), field_cases.A
