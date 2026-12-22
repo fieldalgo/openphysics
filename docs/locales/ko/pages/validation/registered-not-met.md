@@ -1434,6 +1434,17 @@
   - **다음 조치:** 문서에 없음
   - **영향:** 3D 과도 Navier–Stokes 유동(Taylor–Hood 사면체, BDF2): 확립되지 않음: "n = 4는 322배, **n = 8은 12배(등록, 미충족)**"
 
+### [verification_collection.md](../packages/galerkin/verification_collection.md)
+
+- **항목** ([NAFEMS 균열 시험 1.1, 2.1, 3: 판의 균열](../packages/galerkin/verification_collection.md#nafems-균열-시험-11-21-3-판의-균열)): 실행 전에 정한 기준: S5-a, 가장자리 균열: 1 % 이내; a/80에서 측정: 1.54 %; 판정: **등록, 미충족**
+  - **원인:** "균열 끝만 줄이면 성긴 판의 오차가 남습니다."
+  - **다음 조치:** "판 전체도 줄이면"
+  - **영향:** 검증 문제 모음: 직접 돌려 보는 공개 문제: 확립되지 않음: "S5-a, 가장자리 균열: 1 % 이내"
+- **항목** ([NAFEMS 균열 시험 1.1, 2.1, 3: 판의 균열](../packages/galerkin/verification_collection.md#nafems-균열-시험-11-21-3-판의-균열)): 실행 전에 정한 기준: S5-b, 67.5°: K_I이 0.015 이내; a/80에서 측정: 0.0202; 판정: **등록, 미충족**
+  - **원인:** "판의 아래 변이 롤러 위에 있어 두 균열 끝의 값이 다른데, 출처는 어느 끝인지 밝히지 않습니다."
+  - **다음 조치:** 문서에 없음
+  - **영향:** 검증 문제 모음: 직접 돌려 보는 공개 문제: 확립되지 않음: "S5-b, 67.5°: K_I이 0.015 이내"
+
 ### [vibroacoustics3d.md](../packages/galerkin/vibroacoustics3d.md)
 
 - **항목** ([검증](../packages/galerkin/vibroacoustics3d.md#검증)): 기준: V1, P1; 참조: ; 문턱: 차수(48 → 96) ≥ 1.8; 결과: **미충족**: 무반사 1.04 / 1.26, 강체 1.29 / 1.15
