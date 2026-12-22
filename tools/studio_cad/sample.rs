@@ -139,9 +139,10 @@ impl Surf {
                 let n = unit(p - ring)?;
                 Some((ring + n * minor, n))
             }
-            // The kernel's closest point and outward normal, each query copying the whole body for
-            // its rollback (13.6 ms a call on a 663-face part): asked once per point and face in a
-            // sampling, then read from `PROJECTED` (three in four calls on NIST CTC-02 repeat one).
+            // The kernel's closest point and outward normal, each query copying the body it asks for
+            // its rollback (13.6 ms a call on a 663-face part): asked of the face's own body
+            // (`face_body`), once per point and face in a sampling, then read from `PROJECTED`
+            // (three in four calls on NIST CTC-02 repeat one).
             Surf::Other { body, face } => {
                 let key = (body, face, [p.x.to_bits(), p.y.to_bits(), p.z.to_bits()]);
                 if let Some(known) = PROJECTED.with(|m| m.borrow().get(&key).copied()) {
@@ -149,7 +150,10 @@ impl Surf {
                 }
                 let found = (|| {
                     let cut = &cuts[body];
-                    let c = cut.closest_to_point(&[face], &[], [p.x, p.y, p.z]).ok()??;
+                    let c = match face_body(cut, face) {
+                        Some(one) => one.closest_to_point(&[0], &[], [p.x, p.y, p.z]).ok()??,
+                        None => cut.closest_to_point(&[face], &[], [p.x, p.y, p.z]).ok()??,
+                    };
                     let q = Vec3::new(c.to[0], c.to[1], c.to[2]);
                     Some((q, normal_at(cut, face, q)?))
                 })();
@@ -1445,9 +1449,104 @@ fn normal_at(cut: &kernel::Body, face: usize, q: Vec3) -> Option<Vec3> {
     if let Some(known) = NORMALS.with(|m| m.borrow().get(&key).copied()) {
         return known;
     }
-    let found = cut.face_normal_at(face, q).ok().flatten();
+    let found = match face_body(cut, face) {
+        Some(one) => one.face_normal_at(0, q).ok().flatten(),
+        None => cut.face_normal_at(face, q).ok().flatten(),
+    };
     NORMALS.with(|m| m.borrow_mut().insert(key, found));
     found
+}
+
+thread_local! {
+    /// Each free-form face asked in the current sampling, copied once into a body of its own
+    /// (`face_body`), by the cut body's address and the face; emptied when a sampling starts.
+    static FACE_BODIES: std::cell::RefCell<HashMap<(usize, usize), Option<std::rc::Rc<kernel::Body>>>> = std::cell::RefCell::new(HashMap::new());
+}
+
+/// Face `face` of `cut` alone: a body of one open shell holding that face, with its surface, its
+/// loops and their edges and vertices as `cut` has them. A kernel query copies the whole body it
+/// asks for its rollback, so the face's own body is asked in its place. `None` when the kernel
+/// refuses the copy; the whole body is asked then.
+fn face_body(cut: &kernel::Body, face: usize) -> Option<std::rc::Rc<kernel::Body>> {
+    let key = (cut as *const kernel::Body as usize, face);
+    if let Some(known) = FACE_BODIES.with(|m| m.borrow().get(&key).cloned()) {
+        return known;
+    }
+    let made = kernel::shared_brep_record(cut)
+        .ok()
+        .and_then(|r| one_face_record(&r, face))
+        .and_then(|r| kernel::Body::from_record(r).ok())
+        .map(std::rc::Rc::new);
+    FACE_BODIES.with(|m| m.borrow_mut().insert(key, made.clone()));
+    made
+}
+
+/// The record of face `face` of `r` alone (see [`face_body`]), in the record's canonical order:
+/// edges as its loops first use them (each loop walked from its last use to its first when the
+/// shell uses the face reversed), each edge used by this face only; then vertices as those edges
+/// first reach them (start, then end), then the vertex loops' vertices.
+fn one_face_record(r: &kernel::api::record::brep::Brep, face: usize) -> Option<kernel::api::record::brep::Brep> {
+    use kernel::api::record::brep::{Brep, EdgeUseRef, Loop, OrientedFace, Region, Shell};
+    let forward = r.shells.iter().find_map(|s| match s {
+        Shell::Faces { faces, .. } => faces.iter().find(|o| o.face as usize == face).map(|o| o.forward),
+        _ => None,
+    })?;
+    let mut one = r.faces.get(face)?.clone();
+    let mut edges = Vec::new();
+    let mut edge_at: HashMap<u32, u32> = HashMap::new();
+    for (l, lp) in one.loops.iter_mut().enumerate() {
+        let Loop::Edges { edges: uses } = lp else { continue };
+        let walk: Vec<usize> = if forward { (0..uses.len()).collect() } else { (0..uses.len()).rev().collect() };
+        for k in walk {
+            let used = &mut uses[k];
+            let at = match edge_at.get(&used.edge) {
+                Some(&at) => at,
+                None => {
+                    let mut e = r.edges.get(used.edge as usize)?.clone();
+                    e.uses.clear();
+                    edges.push(e);
+                    let at = u32::try_from(edges.len() - 1).ok()?;
+                    edge_at.insert(used.edge, at);
+                    at
+                }
+            };
+            edges[at as usize].uses.push(EdgeUseRef {
+                face: 0,
+                r#loop: u32::try_from(l).ok()?,
+                position: u32::try_from(k).ok()?,
+                upper: !used.forward,
+            });
+            used.edge = at;
+        }
+    }
+    let mut vertices = Vec::new();
+    let mut vertex_at: HashMap<u32, u32> = HashMap::new();
+    let mut vertex = |v: u32| -> Option<u32> {
+        if let Some(&at) = vertex_at.get(&v) {
+            return Some(at);
+        }
+        vertices.push(r.vertices.get(v as usize)?.clone());
+        let at = u32::try_from(vertices.len() - 1).ok()?;
+        vertex_at.insert(v, at);
+        Some(at)
+    };
+    for e in &mut edges {
+        e.vertices = [vertex(e.vertices[0])?, vertex(e.vertices[1])?];
+    }
+    for lp in &mut one.loops {
+        if let Loop::Vertex { vertex: v } = lp {
+            *v = vertex(*v)?;
+        }
+    }
+    Some(Brep {
+        version: r.version,
+        tolerance: r.tolerance,
+        regions: vec![Region { shells: vec![0], void: false }],
+        shells: vec![Shell::Faces { faces: vec![OrientedFace { face: 0, forward }], wires: Vec::new() }],
+        faces: vec![one],
+        edges,
+        vertices,
+    })
 }
 
 /// The PLC version 2 of the model's bodies (`ids[i]`, `bodies[i]`, each with its face names
@@ -1461,6 +1560,7 @@ pub fn build(
 ) -> Result<Result<Value, Unsampled>, Error> {
     PROJECTED.with(|m| m.borrow_mut().clear());
     NORMALS.with(|m| m.borrow_mut().clear());
+    FACE_BODIES.with(|m| m.borrow_mut().clear());
     let size = bodies.iter().map(|b| b.size()).fold(0., f64::max);
     let mut s = Sampler {
         centroids_from: 0,
@@ -2721,4 +2821,58 @@ fn rings(s: &Sampler, topo: kernel::topology::BodyTopology<'_>, lines: &[Option<
         }
     }
     (!out.is_empty()).then_some(out)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{face_body, one_face_record};
+    use kernel::api::record::Vec3;
+    use solidcraft_kernel as kernel;
+
+    /// U7's box (tests/simcase/data/cad_step/box_vertex_off.step) with its vertex where its edges meet.
+    fn u7_box() -> kernel::Body {
+        let text = include_str!("../../tests/simcase/data/cad_step/box_vertex_off.step")
+            .replace("#29=CARTESIAN_POINT('',(20.0005,10.0,5.0));", "#29=CARTESIAN_POINT('',(20.0,10.0,5.0));");
+        kernel::step_import(&text).expect("the box").bodies.remove(0).body
+    }
+
+    #[test]
+    fn a_face_alone_answers_the_kernel_queries_as_the_whole_body_does() {
+        let body = u7_box();
+        let record = kernel::shared_brep_record(&body).expect("the record");
+        let points: Vec<Vec3> = (0..27).map(|k| Vec3::new(-3. + 13. * (k % 3) as f64, -2. + 7. * (k / 3 % 3) as f64, -1. + 3.5 * (k / 9) as f64)).collect();
+        for face in 0..body.face_count() {
+            assert!(one_face_record(&record, face).is_some(), "face {face}");
+            let one = face_body(&body, face).unwrap_or_else(|| panic!("face {face} alone"));
+            assert_eq!(one.face_count(), 1);
+            for p in &points {
+                let whole = body.closest_to_point(&[face], &[], [p.x, p.y, p.z]).expect("the whole body").expect("a closest point");
+                let alone = one.closest_to_point(&[0], &[], [p.x, p.y, p.z]).expect("the face alone").expect("a closest point");
+                assert_eq!(whole.to.map(f64::to_bits), alone.to.map(f64::to_bits), "face {face} at {p:?}");
+                let q = Vec3::new(whole.to[0], whole.to[1], whole.to[2]);
+                let (nw, na) = (body.face_normal_at(face, q).expect("whole"), one.face_normal_at(0, q).expect("alone"));
+                assert_eq!(nw.map(|n| [n.x, n.y, n.z].map(f64::to_bits)), na.map(|n| [n.x, n.y, n.z].map(f64::to_bits)), "face {face} at {q:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_face_used_reversed_is_copied_in_canonical_order() {
+        // A face whose shell uses it reversed is walked from each loop's last edge to its first
+        // (the record's canonical order); `Body::from_record` refuses any other order.
+        let record = kernel::shared_brep_record(&u7_box()).expect("the record");
+        for face in 0..record.faces.len() {
+            let mut flipped = (*record).clone();
+            for s in &mut flipped.shells {
+                if let kernel::api::record::brep::Shell::Faces { faces, .. } = s {
+                    for o in faces.iter_mut().filter(|o| o.face as usize == face) {
+                        o.forward = !o.forward;
+                    }
+                }
+            }
+            let one = one_face_record(&flipped, face).unwrap_or_else(|| panic!("face {face}"));
+            assert!(one.shells.iter().all(|s| matches!(s, kernel::api::record::brep::Shell::Faces { faces, .. } if !faces[0].forward)));
+            kernel::Body::from_record(one).unwrap_or_else(|e| panic!("face {face} reversed: {e}"));
+        }
+    }
 }
