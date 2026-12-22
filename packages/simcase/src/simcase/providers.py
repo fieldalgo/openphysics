@@ -385,6 +385,10 @@ _BUILTIN_MANIFEST = {
     # 2D electrochemistry: the electrolyte potential at the nodes (concentrations are saved per species by name)
     "electrochemistry2d": {"field": "electrochemistry", "engine": "galerkin", "process": "in_process",
                            "ports": [_out("electric_potential", "electric_potential", "V", "node")]},
+    # 2D contact: node displacement and element stress, as mechanics
+    "mechanics_contact2d": {"field": "structure", "engine": "galerkin", "process": "in_process",
+                            "ports": [_out("displacement", "displacement", "m", "node"),
+                                      _out("stress", "stress", "Pa", "element")]},
     "em.modes2d": {"field": "electromagnetics", "engine": "galerkin", "process": "in_process",
                    "ports": [_out("effective_index", "effective_index", "1", "scalar"),
                              {"name": "temperature", "direction": "input", "quantity": "temperature", "unit": "K",

@@ -2138,7 +2138,12 @@ def test_p2_names_are_legal_with_their_unit_and_places():
     # simcase's mechanics.finite_strain_plasticity3d documents save the plastic metric inverse_plastic_right_cauchy_green
     # (a result): 580 and 761 until then.
     assert units.quantity("inverse_plastic_right_cauchy_green").places == ("result",)
-    assert len(units._ENTRIES) == 581 and len(names) == 762
+    # simcase's mechanics.contact2d documents add contact_force_per_depth, tangential_traction, slip and
+    # slip_increment (results): 581 and 762 until then.
+    for name, unit in (("contact_force_per_depth", "N/m"), ("tangential_traction", "Pa"), ("slip", "m"),
+                       ("slip_increment", "m")):
+        assert (units.quantity(name).unit, units.quantity(name).places) == (unit, ("result",)), name
+    assert len(units._ENTRIES) == 585 and len(names) == 766
 
 
 P3_L2_NAMES = {  # name: (canonical unit, places) for every name L2 commit 5 of the galerkin step makes legal
