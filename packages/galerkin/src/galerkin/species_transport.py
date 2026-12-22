@@ -392,6 +392,18 @@ class _Velocity:
                     np.zeros((T, 3)))
         if self.kind in ("p2", "nodal"):
             return self.mid, self.centroid, self.div
+        cache = self.__dict__.setdefault("_cache", {})
+        key = (float(time), bool(divergence))
+        if key in cache:                    # a step evaluates each stage time several times; the arrays are read-only
+            return cache[key]
+        if len(cache) >= 8:
+            cache.pop(next(iter(cache)))
+        cache[key] = self._evaluate(time, divergence)
+        return cache[key]
+
+    def _evaluate(self, time, divergence):
+        geo = self.geo
+        T = len(geo.triangles)
         mid = self.call(geo.midpoints, time)
         cen = self.call(geo.centroids, time)
         if not divergence:
@@ -608,17 +620,31 @@ class _Problem:
     def tags(self):
         return sorted(set(self.mesh.boundary_edges or {}))
 
+    def factor(self, matrix):
+        """SuperLU factors of a free-dof matrix (CSC). The last factorization is kept with a copy of its matrix and
+        reused when the next matrix is exactly equal (the same structure and the same values), as the two stage
+        matrices and the error filter M + beta J of a step are for a linear problem; the result is then the
+        same to the bit."""
+        last = getattr(self, "_last_factor", None)
+        if (last is not None and last[0].shape == matrix.shape and np.array_equal(last[0].indptr, matrix.indptr)
+                and np.array_equal(last[0].indices, matrix.indices) and np.array_equal(last[0].data, matrix.data)):
+            return last[1]
+        lu = splu(matrix, permc_spec=_ORDERING)
+        self._last_factor = (matrix.copy(), lu)
+        return lu
+
     def _advection_operators(self, time, umid, w):
         """``int (u.grad phi_b) phi_a`` per element (T, 3, 3) and ``u.grad phi_b`` at the midpoints (T, q, b);
-        they depend on the velocity only, so the last time's pair is reused."""
+        they depend on the velocity only, so the pairs of the last few times (a step's stage times) are reused."""
         key = float(time)
-        cached = getattr(self, "_advection_cache", None)
-        if cached is not None and cached[0] == key:
-            return cached[1], cached[2]
-        ug_op = (umid[:, :, None, :] * self.geo.gradients[:, None, :, :]).sum(-1)      # (T, q, b)
-        adv_op = np.matmul(p1.MIDPOINT_SHAPES.T, w[:, :, None] * ug_op)               # (T, a, b)
-        self._advection_cache = (key, adv_op, ug_op)
-        return adv_op, ug_op
+        cache = self.__dict__.setdefault("_advection_cache", {})
+        if key not in cache:
+            ug_op = (umid[:, :, None, :] * self.geo.gradients[:, None, :, :]).sum(-1)      # (T, q, b)
+            adv_op = np.matmul(p1.MIDPOINT_SHAPES.T, w[:, :, None] * ug_op)               # (T, a, b)
+            if len(cache) >= 4:
+                cache.pop(next(iter(cache)))
+            cache[key] = (adv_op, ug_op)
+        return cache[key]
 
     def residual(self, c, time, tau=None, want_jacobian=True, parts=False):
         """Spatial residual ``F(c)`` (all dofs, Dirichlet rows unchanged) and its Jacobian; with ``parts``, the
@@ -840,9 +866,15 @@ def _newton(problem, stage, c0, what):
     history = []
     zero = np.zeros_like(c)
     zero[problem.fixed] = problem.fixed_values[problem.fixed]
+    # with tau fixed (a transient stage, or no SUPG) G(0) does not change within the solve, and an accepted
+    # full-step trial evaluated with its Jacobian is exactly the next iteration's evaluation
+    steady_tau = stage.fixed_tau or not problem.supg
+    G0 = pending = None
     for iteration in range(NEWTON_MAX_ITERATIONS + 1):
-        G, J = stage(c, True)
-        G0, _ = stage(zero, False, frozen=True)
+        G, J = pending if pending is not None else stage(c, True)
+        pending = None
+        if G0 is None or not steady_tau:
+            G0, _ = stage(zero, False, frozen=True)
         scales = _species_scales(problem, J, c, G0)
         rel = _relative(scales, G)
         history.append(rel)
@@ -852,7 +884,7 @@ def _newton(problem, stage, c0, what):
             break
         Jff = J[free][:, free].tocsc()
         try:
-            delta = splu(Jff, permc_spec=_ORDERING).solve(-G[free])
+            delta = problem.factor(Jff).solve(-G[free])
         except RuntimeError as error:
             raise SpeciesTransportConvergenceError(f"{what}: singular Jacobian ({error})", history) from None
         merit = _merit(scales, G)
@@ -860,9 +892,10 @@ def _newton(problem, stage, c0, what):
         for _ in range(LINE_SEARCH_HALVINGS):
             trial = c.copy()
             trial[free] += step * delta
-            G2, _ = stage(trial, False, frozen=True)
+            G2, J2 = stage(trial, steady_tau and step == 1.0, frozen=True)
             if _merit(scales, G2) <= (1 - 1e-4 * step) * merit:      # Armijo on the scaled residual
                 c = trial
+                pending = (G2, J2) if J2 is not None else None
                 break
             step *= 0.5
         else:
@@ -1125,7 +1158,7 @@ def _tr_bdf2(problem, c_n, t, h):
     # combine into the step's balance exactly
     tau = problem.supg_tau(c_n, t)[0] if problem.supg else None
     # stage 1 (trapezoidal to t + gamma h): M (c - c_n) + beta (F(c) + F(c_n)) = 0
-    F_n = problem.residual(c_n, t, tau, want_jacobian=False)[0]
+    F_n, _, p_n = problem.residual(c_n, t, tau, want_jacobian=False, parts=True)
     s1 = _Stage(problem, t + GAMMA * h, beta, c_n, extra=beta * F_n, tau=tau)
     c_g, it1, rel1, _ = _newton(problem, s1, c_n, f"TR stage at t = {t:g} s")
     # stage 2 (BDF2 to t + h): M (c - a1 c_g + a0 c_n) + beta F(c) = 0
@@ -1133,12 +1166,11 @@ def _tr_bdf2(problem, c_n, t, h):
     s2 = _Stage(problem, t + h, beta, ref, tau=tau)
     c_1, it2, rel2, J2 = _newton(problem, s2, c_g, f"BDF2 stage at t = {t + h:g} s")
     M = problem.mass_matrix(tau, t + h)
-    F_n, _, p_n = problem.residual(c_n, t, tau, want_jacobian=False, parts=True)
     F_g, _, p_g = problem.residual(c_g, t + GAMMA * h, tau, want_jacobian=False, parts=True)
     F_1, _, p_1 = problem.residual(c_1, t + h, tau, want_jacobian=False, parts=True)
     free = problem.free
     raw = (M @ (c_1 - c_n) + h * (_W0 * F_n + _WG * F_g + _W1 * F_1))[free]
-    estimate = splu(J2[free][:, free].tocsc(), permc_spec=_ORDERING).solve(raw)            # J2 = M + beta dF/dc at c_1
+    estimate = problem.factor(J2[free][:, free].tocsc()).solve(raw)          # J2 = M + beta dF/dc at c_1
     # step balance: a1 (stage 1 rows) + (stage 2 rows) = M (c_1 - c_n) + h (wn F_n + wg F_g + w1 F_1)
     wn = wg = _A1 * GAMMA / 2
     w1 = GAMMA / 2
