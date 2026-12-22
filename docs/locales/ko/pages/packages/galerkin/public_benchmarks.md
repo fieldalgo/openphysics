@@ -2,7 +2,8 @@
 
 [English](../../../../../packages/galerkin/public_benchmarks.md) | **한국어**
 
-답이 공개되어 있어 누구나 확인할 수 있는 문제들입니다. 앞의 둘(바이메탈 띠, NAFEMS T4)은
+답이 공개되어 있어 누구나 확인할 수 있는 문제들입니다. [검증 문제 모음](verification_collection.md)은
+이 문제들과, 스크립트가 하나씩 있는 다른 문제들을 분야별로 모아 둡니다. 앞의 둘(바이메탈 띠, NAFEMS T4)은
 아래에 있고, NAFEMS LE1·LE10, Schäfer–Turek 2D-1 원기둥 유동, 측정 휨은
 [공개 값](#공개-값-nafems-le1-nafems-le10-schäferturek-2d-1-측정-휨)에, NAFEMS LE11·Schäfer–Turek
 3D-1Z 원기둥 유동·Re = 1000 덮개 구동 공동은
