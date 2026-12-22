@@ -493,6 +493,10 @@ pub enum Command {
         body: String,
         item: u64,
         occurrence: Vec<u64>,
+        /// Version 16 section 4.1: `"analytic"` reads revolved lines as cylinders, cones and planes; absent,
+        /// the file is read as before.
+        #[serde(default)]
+        surfaces: Option<String>,
         /// Version 16 section 4.1: the solid's display name; display only, the replay ignores it.
         #[serde(default)]
         name: Option<String>,
@@ -949,9 +953,17 @@ fn pattern_keys(kind: &str) -> Option<&'static [&'static str]> {
         _ => return None,
     })
 }
-/// The display keys an import may carry from version 16 on, in the writers' order after the version 7
-/// keys (version 16 section 4.1). Display only: no mesh key or record reads them.
-const IMPORT_DISPLAY_KEYS: [&str; 2] = ["name", "appearance"];
+/// The keys an import may carry after the version 7 keys, in the writers' order, each with the version
+/// that brought it: how its surfaces are read, then `name` and `appearance` (version 16 section 4.1), which
+/// are display only (no mesh key or record reads them).
+const IMPORT_OPTIONAL_KEYS: [(&str, u64); 3] = [("surfaces", SURFACES_VERSION), ("name", 16), ("appearance", 16)];
+/// The document version that brings an import's `surfaces`: a version is frozen once a release writes it,
+/// so this moves if one is published first.
+const SURFACES_VERSION: u64 = 16;
+/// The optional keys of an import in a document of `version`.
+fn import_optional(version: u64) -> Vec<&'static str> {
+    IMPORT_OPTIONAL_KEYS.iter().filter(|(_, from)| version >= *from).map(|(k, _)| *k).collect()
+}
 /// An import's appearance at `path` (version 16 section 4.1): exactly {color}, CAD_SCHEMA at the object
 /// (or at the unknown or missing key); `color` an array of 3 finite numbers, CAD_SCHEMA at `path`/color
 /// (or at `path`/color/i); then each component in [0, 1], CAD_RANGE at `path`/color/i.
@@ -1130,7 +1142,8 @@ fn check_commands(v: &Value, grammar: u64) -> Result<()> {
         grammar.min(5)
     };
     // version 16 section 4.1: an import's display keys (unknown keys before grammar 16)
-    let display: &[&str] = if grammar >= 16 { &IMPORT_DISPLAY_KEYS } else { &[] };
+    let display = import_optional(grammar);
+    let display = display.as_slice();
     let grammar = grammar.min(5);
     for (i, c) in list(v, "/commands", 128)?.iter().enumerate() {
         let path = format!("/commands/{i}");
@@ -1290,7 +1303,14 @@ fn check_commands(v: &Value, grammar: u64) -> Result<()> {
                         return Err(schema(&format!("{path}/occurrence/{k}")));
                     }
                 }
-                // version 16 section 4.1: the display name and appearance
+                // version 16 section 4.1: how the surfaces are read, the display name and appearance
+                if map.get("surfaces").is_some_and(|s| s != "analytic") {
+                    return Err(Error::new(
+                        "CAD_SCHEMA",
+                        format!("{path}/surfaces"),
+                        "An import's surfaces are \"analytic\", or the key is left out.",
+                    ));
+                }
                 if map.get("name").is_some_and(|n| !material_name(n)) {
                     return Err(Error::new(
                         "CAD_SCHEMA",
@@ -4531,7 +4551,7 @@ fn key_order(place: Place, map: &Map<String, Value>) -> Vec<&'static str> {
         // version 16 section 4.1: an import's display keys follow its version 7 keys
         Place::Command if s("op") == "import" => {
             let mut keys = op_keys("import", VERSION).unwrap_or(&[]).to_vec();
-            keys.extend_from_slice(&IMPORT_DISPLAY_KEYS);
+            keys.extend(import_optional(VERSION));
             keys
         }
         Place::Command => {

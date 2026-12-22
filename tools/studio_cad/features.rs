@@ -1034,7 +1034,8 @@ impl Features {
 
     /// An `import` command (version 7 section 4): the new body `body` from solid `item` at
     /// `occurrence` of file `file`, each face named by its STEP face; a STEP face read as several
-    /// faces is one group.
+    /// faces is one group. With `analytic` (version 16 section 4.1, `surfaces`) its revolved lines are read
+    /// as the cylinders, cones and planes they are (analytic.rs).
     #[allow(clippy::too_many_arguments)]
     pub fn import(
         &mut self,
@@ -1046,6 +1047,7 @@ impl Features {
         body: String,
         item: u64,
         occurrence: Vec<u64>,
+        analytic: bool,
         open_ok: bool,
     ) -> Result<(), Error> {
         let path = format!("/commands/{index}");
@@ -1058,10 +1060,10 @@ impl Features {
         let positions: Vec<usize> = occurrence.iter().map(|&p| p as usize).collect();
         // Stage 8b: an IGES file (its first line, as v16 section 3 decides) is read through its
         // STEP translation, its faces named by their IGES directory entries (iges.rs).
-        let imported = if crate::iges::is_iges(&entry.text) {
-            crate::iges::import_with(&entry.text, item, &positions, open_ok)
+        let (imported, surfaces) = if crate::iges::is_iges(&entry.text) {
+            crate::iges::import_with(&entry.text, item, &positions, analytic, open_ok)
         } else {
-            step::import_file(&entry.text, item, &positions, open_ok)
+            step::import_file(&entry.text, item, &positions, analytic, open_ok)
         }
         .map_err(|e| at(&path, e))?;
         let sources: Vec<Vec<String>> = imported.face_origin.iter().map(|n| vec![format!("{id}/face/{n}")]).collect();
@@ -1076,10 +1078,11 @@ impl Features {
         }
         self.created.extend(sources.iter().flatten().cloned());
         self.kinds.insert(id, "import");
-        self.imports.insert(
-            body.clone(),
-            json!({"file": file, "item": item, "occurrence": occurrence, "repaired": imported.repaired}),
-        );
+        let mut entry = json!({"file": file, "item": item, "occurrence": occurrence, "repaired": imported.repaired});
+        if let Some(s) = surfaces {
+            entry["surfaces"] = s;
+        }
+        self.imports.insert(body.clone(), entry);
         self.bodies.push((body, faces::Solid { body: imported.body, sources }));
         Ok(())
     }

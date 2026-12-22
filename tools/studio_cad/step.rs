@@ -6,6 +6,7 @@
 //! The reader is the kernel's (SolidCore `solidcore-step` through `solidcraft_kernel`), run with
 //! the settings the contract fixes: tolerance healing on, the default validation mode and rigor.
 use crate::document::Error;
+use crate::analytic;
 use crate::snap;
 use crate::units;
 use std::collections::HashMap;
@@ -155,13 +156,17 @@ pub fn list(raw: &[u8]) -> Result<Value, Error> {
         return Err(Error::new("CAD_WORKER", "/protocol", format!("A STEP list request takes protocol {PROTOCOL}")));
     }
     let text = object.get("text").and_then(Value::as_str).ok_or_else(|| Error::new("CAD_SCHEMA", "/text", "A STEP list request needs its text"))?;
-    let imp = read_for_list(text)?;
-    let mut reply = list_reply(&imp, PROTOCOL, text);
+    let mut reply = listing(text)?;
     // the length unit the file states for each solid (v16 section 4.6), which the kernel does not keep
     if let Some(file) = units::Units::read(text) {
         units::into_listing(&mut reply, &file)?;
     }
     Ok(reply)
+}
+
+/// The listing of a STEP text, its revolved lines read as what they are (analytic.rs).
+pub fn listing(text: &str) -> Result<Value, Error> {
+    analytic::listing(text, |t| Ok(list_reply(&read_for_list(t)?, PROTOCOL, t)))
 }
 
 /// The reader's import of `text` for a listing: refused when the reader cannot read it (`read`),
@@ -469,12 +474,22 @@ pub struct Imported {
 
 /// [`import_with`] of a STEP file as the user gave it: refused when the length unit the file states for the
 /// solid cannot be read (`units`, v16 section 4.6), after the refusals of `import_with` itself.
-pub fn import_file(text: &str, item: u64, occurrence: &[usize], open_ok: bool) -> Result<Imported, Error> {
-    let imported = import_with(text, item, occurrence, open_ok)?;
+/// With `analytic` the reply's `surfaces` comes with it (analytic.rs).
+pub fn import_file(text: &str, item: u64, occurrence: &[usize], analytic: bool, open_ok: bool) -> Result<(Imported, Option<Value>), Error> {
+    let imported = import_read(text, item, occurrence, analytic, open_ok)?;
     match units::Units::read(text).map(|f| f.of(item)) {
         Some(units::Unit::Unreadable(why)) => Err(units::refusal(item, &why)),
         _ => Ok(imported),
     }
+}
+
+/// [`import_with`], with `analytic` its revolved lines read as what they are and the reply's `surfaces`.
+pub fn import_read(text: &str, item: u64, occurrence: &[usize], analytic: bool, open_ok: bool) -> Result<(Imported, Option<Value>), Error> {
+    if !analytic {
+        return Ok((import_with(text, item, occurrence, open_ok)?, None));
+    }
+    let (imported, surfaces) = analytic::import(text, item, open_ok, |t, open_ok| import_with(t, item, occurrence, open_ok))?;
+    Ok((imported, Some(surfaces)))
 }
 
 /// The solid `item` at `occurrence` of `text` (section 4): read alone when the cache's slot index

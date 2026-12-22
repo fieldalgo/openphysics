@@ -5,6 +5,7 @@
 //! This file is the dispatcher: it reads the document (document.rs), checks the conditions and
 //! hands each command to the sketch steps (sketch.rs) or the feature steps (features.rs), which
 //! name faces through faces.rs.
+mod analytic;
 mod placement;
 mod blend;
 mod defeature;
@@ -240,10 +241,11 @@ pub fn replay_commands(
                 body,
                 item,
                 occurrence,
+                surfaces,
                 .. // version 16's name and appearance are display only
             } => {
                 let open_ok = handed.contains(&index);
-                model.import(&mut ids, files, index, id, file, body, item, occurrence, open_ok)?
+                model.import(&mut ids, files, index, id, file, body, item, occurrence, surfaces.is_some(), open_ok)?
             }
             Command::Fillet { id, body, radius, edges } => {
                 model.blend(&mut ids, index, features::Blend::Fillet, id, body, radius, edges, scale)?
