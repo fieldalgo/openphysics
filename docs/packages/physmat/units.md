@@ -303,6 +303,8 @@ documents, `E-PATH-STOPPED` and `W-P1-LOCKING` of `mechanics.finite_strain_plast
 `W-LAMINAR-LIMIT` and `W-PRESCRIBED-FLOW` of the flow documents. This module raises 16 of them
 documents, `E-PATH-STOPPED` and `W-P1-LOCKING` of `mechanics.finite_strain_plasticity3d`, and `W-MESHER-MISSING` of `simcase validate`. This module raises 16 of them
 documents, `E-PATH-STOPPED` and `W-P1-LOCKING` of `mechanics.finite_strain_plasticity3d`, and `W-CURRENT-STEP` of `em.transient_eddy3d`. This module raises 16 of them
+documents, `E-PATH-STOPPED` and `W-P1-LOCKING` of `mechanics.finite_strain_plasticity3d`, `W-CURRENT-STEP` of `em.transient_eddy3d`, and
+`W-PHASE-STEP` of `thermal.phase_change2d`. This module raises 16 of them
 (`E-VALUE-FORM` and `E-GAIN` from `convert_array` and `convert_complex`), and
 messages are English.
 

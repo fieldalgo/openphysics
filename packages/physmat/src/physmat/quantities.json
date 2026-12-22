@@ -257,6 +257,7 @@
   "W-GEOMETRY-SCALE": {"severity": "warning", "en": "The geometry scale looks wrong.", "ko": "형상 축척이 이상해 보임."},
   "W-DEPTH-RATIO": {"severity": "warning", "en": "Depth over in-plane size is outside the usual range.", "ko": "깊이와 면내 크기의 비가 흔한 범위를 벗어남."},
   "W-TIME-SCALE": {"severity": "warning", "en": "The time scale of a transient looks wrong.", "ko": "과도 해석의 시간 축척이 이상해 보임."},
+  "W-PHASE-STEP": {"severity": "warning", "en": "Many nodes melted or froze completely within one time step.", "ko": "한 시간 걸음 안에서 많은 절점이 완전히 녹거나 얼었음."},
   "W-CAVITY-SCALE": {"severity": "warning", "en": "The cavity size and frequency do not fit.", "ko": "공진기 크기와 주파수가 맞지 않음."},
   "W-PM-ROUNDING": {"severity": "warning", "en": "A geometry value moved by 1e-3 pm or more onto the pm grid.", "ko": "형상 값이 pm 격자로 1e-3 pm 이상 옮겨짐.", "raised_by": ["physmat.units"]},
   "W-WIEDEMANN-FRANZ": {"severity": "warning", "en": "Thermal and electrical conductivity disagree with the Wiedemann-Franz law.", "ko": "열·전기 전도도가 비데만-프란츠 법칙과 맞지 않음."},
@@ -1114,6 +1115,10 @@
    "places": ["result"],
    "description": {"en": "Heat stored in a region (output).", "ko": "영역에 저장된 열(출력)."}
   },
+  "latent_heat_per_depth": {"dimension": {"M": 1, "L": 1, "T": -2}, "unit": "J/m", "menu": ["J/m"], "kind": "ordinary", "rank": ["scalar"], "domain": null, "band": null, "places": ["result"], "description": {"en": "Latent part of the stored heat per metre of depth (output).", "ko": "깊이 1 m당 저장 열의 잠열 부분(출력)."}},
+  "sensible_heat_per_depth": {"dimension": {"M": 1, "L": 1, "T": -2}, "unit": "J/m", "menu": ["J/m"], "kind": "ordinary", "rank": ["scalar"], "domain": null, "band": null, "places": ["result"], "description": {"en": "Sensible part of the stored heat per metre of depth (output).", "ko": "깊이 1 m당 저장 열의 현열 부분(출력)."}},
+  "melted_area": {"dimension": {"L": 2}, "unit": "m^2", "menu": ["mm^2", "cm^2", "m^2"], "kind": "ordinary", "rank": ["scalar"], "domain": {"min": "0"}, "band": null, "places": ["result"], "description": {"en": "Melted part of a 2D section: the sum of nodal area weights times the liquid fraction (output).", "ko": "2D 단면의 녹은 부분: 절점 면적 가중치와 액체 비율의 곱의 합(출력)."}},
+  "melted_length": {"dimension": {"L": 1}, "unit": "m", "menu": ["um", "mm", "cm", "m"], "kind": "ordinary", "rank": ["scalar"], "domain": {"min": "0"}, "band": null, "places": ["result"], "description": {"en": "Melted area divided by the section's height (output).", "ko": "녹은 면적을 단면 높이로 나눈 값(출력)."}},
   "stored_heat_per_depth": {
    "dimension": {"M": 1, "L": 1, "T": -2},
    "unit": "J/m",

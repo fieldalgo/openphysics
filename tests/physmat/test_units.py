@@ -928,9 +928,9 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # E-UNREAD, E-VALUE and W-DEGENERATE of semiconductor.steady2d: 84, 41 and 25 until then.
     # W-PHASE-STEP of thermal.phase_change2d (many nodes melting or freezing completely within one step): 94 and 26
     # until then.
-    assert len(codes) == 99
+    assert len(codes) == 100
     assert sum(1 for c in codes.values() if c["severity"] == "error") == 50
-    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 31
+    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 32
     assert sum(1 for c in codes.values() if c["severity"] == "info") == 18
     for code, c in codes.items():
         assert code.startswith({"error": "E-", "warning": "W-", "info": "I-"}[c["severity"]])
@@ -2308,7 +2308,7 @@ def test_p2_names_are_legal_with_their_unit_and_places():
     # 621 and 809 until then.
     assert units.quantity("gate_work_function_from_midgap").places == ("document",)
     # 627 and 815 until then.
-    assert len(units._ENTRIES) == 645 and len(names) == 890
+    assert len(units._ENTRIES) == 649 and len(names) == 894
 
 
 P3_L2_NAMES = {  # name: (canonical unit, places) for every name L2 commit 5 of the galerkin step makes legal

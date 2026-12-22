@@ -386,6 +386,9 @@ _BUILTIN_MANIFEST = {
     "mechanics_shell": {"field": "structure", "engine": "galerkin", "process": "in_process",
                         "ports": [_out("reaction_force", "reaction_force", "N", "node")]},
     # 3D frames: the reaction forces at the nodes (static documents)
+    # 2D phase change: the temperature and liquid fraction histories at the nodes
+    "thermal_phase_change2d": {"field": "heat", "engine": "galerkin", "process": "in_process",
+                               "ports": [*_THERMAL_PORTS, _out("liquid_fraction", "liquid_fraction", "1", "node")]},
     "frame3d": {"field": "structure", "engine": "galerkin", "process": "in_process",
                 "ports": [_out("reaction_force", "reaction_force", "N", "node")]},
     # base excitation by modal superposition: response spectrum and random vibration
