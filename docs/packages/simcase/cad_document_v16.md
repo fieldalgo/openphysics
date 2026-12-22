@@ -7,7 +7,7 @@ first round: what a STEP file brings into a model (stage 8b), the operations tha
 built shape for analysis (stage 8c), and the regions an analysis needs beside the parts (stage 8d).
 Studio and the CAD worker do not read or write version 16 yet. The tracks of section 13 implement it, and
 the acceptance cases are registered apart from them (section 12). The user decided Q3, Q5 and Q9 on 2026-12-22
-(stay within the pinned kernel), and the coordinator Q1 and Q6 to Q8; Q2, Q4, Q10 and Q11 wait for tracks B and C
+(stay within the pinned kernel), and the coordinator Q1 and Q6 to Q8; Q2, Q4, Q10, Q11 and Q12 wait for tracks B, C and F
 (section 14). The Korean counterpart is
 written when the contract settles. A later change may amend this page. The amending change must edit this
 page, its Korean counterpart and the affected tests together.
@@ -108,7 +108,8 @@ Importing a STEP file whose product tree places parts (`NEXT_ASSEMBLY_USAGE_OCCU
 
 A placement must be a proper rigid motion. A transform that mirrors (determinant −1) or scales (a column
 not of unit length within 1e-9) is refused with `CAD_IMPORT` `placement`, `params` `{"occurrence",
-"determinant", "scale"}`: version 13 has no mirrored instance. Version 13's limits hold: more than 64
+"determinant", "scale"}`, `scale` the lengths of the three columns and `occurrence` `null` when the
+transform is the solid's own (an IGES 124 on a 186): version 13 has no mirrored instance. Version 13's limits hold: more than 64
 instances or 32 part definitions is refused with `CAD_IMPORT` `assembly_size`, `params` `{"instances",
 "instance_limit", "part_definitions", "part_definition_limit"}`, before any part is read. The user may instead import chosen solids into a
 part document as in version 7 (section 4.1).
@@ -178,12 +179,15 @@ Not read: levels (the directory entry's level number and 406 form 3 lists), so a
 A 104 conic arc of form 0 (a general conic) is restated by the worker as the conic it is before the kernel
 reads the file **(the worker's preprocessing, track B)**.
 
-**References.** `item` is the directory entry (DE) number of the solid's entity (186), or of the first
-face entity of a sewn shell; `occurrence` is the path in the product tree, as for STEP. A face of an
-imported IGES body is referenced as `<body>/<import>/face/<n>`, n the DE number of its face entity (510, or
-the 144 or 143 the face comes from), the decision on Q1. This relies on the kernel restating the entities in
-a fixed order; track F fixes that order by a test, and if the test cannot hold it, n becomes the number of
-the face's entity in the restated exchange instead, decided before implementation.
+**References.** For a solid (186), `item` is the solid's directory entry (DE) number and a face is
+referenced as `<body>/<import>/face/<n>`, n the DE number of its face entity (510), the decision on Q1. The
+kernel restates the solids in DE order and each solid's faces in the order of its shells (the outer shell,
+then the voids), leaving out a face it cannot read with the warning "face <DE>: not read", which the worker
+counts; track F's test fixes this order (each face's centroid lies on its 510's surface, whatever order the
+file lists the faces in). For a shell sewn from 144 and 143 surfaces, which faces fall into which shell is
+not given by the restatement: `item` and n are the numbers of the restated exchange, and the listing marks
+such a solid `"names": "translation"`; whether a later round matches them back to the DE numbers of the
+144 and 143 entities is question Q12.
 
 **Refusals.** As STEP's (section 4.1), and: a compressed or binary file is `CAD_IMPORT` `format` (section 3);
 a Global parameter 13 (model space scale) other than 1 is `CAD_IMPORT` `units`, `params` `{"scale"}`, since
@@ -492,5 +496,9 @@ Open, to be decided on the reports of track B and C:
 - **Q10 (gaps without contact).** Whether a small gap between two bodies that are not in contact, which a
   run now meshes silently as empty space, is refused or warned about (section 9), after track C's
   measurement on the corpus.
+- **Q12 (IGES sewn shells).** Whether the faces of a shell sewn from 144 and 143 surfaces are matched back
+  to the DE numbers of their entities, through the base surface each restated face names (proposed by track
+  F, except where two 144 entities share one base surface), or keep the restated numbers in this version
+  (section 4.6, `"names": "translation"`).
 - **Q11 (import preview).** Whether the worker adds `--step-preview` (section 10), a coarse triangulation and
   the free edges of a listed solid before import, after track B measures its time on the largest files.
