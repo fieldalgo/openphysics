@@ -1779,7 +1779,7 @@ try {
       return tab.evaluate(() => { const d = document.getElementById('cad-step-dialog');
         return {title: d.querySelector('#cad-step-title').textContent, facts: d.querySelector('#cad-step-facts').textContent,
           units: d.querySelector('.cad-step-units')?.textContent ?? null, size: d.querySelector('#cad-step-solids tr[data-solid]')?.cells[6].textContent ?? null,
-          notes: [...d.querySelectorAll('.cad-step-notes li')].map(li => li.dataset.kind), warnings: d.querySelectorAll('#cad-step-warnings li').length}; });
+          notes: [...d.querySelectorAll('.cad-step-notes li')].map(li => li.dataset.kind), warnings: [...d.querySelectorAll('#cad-step-warnings li')].map(li => li.textContent)}; });
     };
     for (const lang of made ? ['en', 'ko'] : []) {
       const tab = await browser.newPage({viewport: {width: 1440, height: 900}});
@@ -1805,7 +1805,9 @@ try {
     const en = result.en ?? {}, ko = result.ko ?? {};
     check('SG IGES files list, import and mesh as STEP files do, with the unit read and the IGES refusals in words, in English and Korean',
       result.cards && en.box?.title === 'Import IGES' && /^sg-box\.igs · IGES · /.test(en.box.facts) && en.box.units === 'length unit read: mm, shown in mm'
-      && en.inch?.units === 'length unit read: in, shown in mm' && en.inch.size === '50.8 × 25.4 × 12.7' && en.inch.warnings === 0
+      && en.inch?.units === 'length unit read: in, shown in mm' && en.inch.size === '50.8 × 25.4 × 12.7'
+      // the unit is `unit`'s; the kernel's own units line is shown as the reader's text (the contract has no such warning)
+      && JSON.stringify(en.inch.warnings) === JSON.stringify(['Note: IGES units: flag 1, label "IN", 25.4 mm per unit (reader text)'])
       && JSON.stringify(en.sewn?.notes) === JSON.stringify(['translation_names'])
       && en.compressed === 'This file cannot be added: the file is IGES in the Compressed ASCII form, which this version does not read. Save it from its CAD program as IGES in the Fixed ASCII form (the usual one), or as STEP.'
       && en.scale === "The import cannot be made: the IGES file's model space scale is 2, so its lengths are not in the unit it states. Export it again with a model space scale of 1. The last valid model is kept."
