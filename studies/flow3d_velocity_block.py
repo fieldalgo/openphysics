@@ -29,7 +29,9 @@ Candidates:
 Cases besides those of the PCD study: "stretch<a>", the plane Poiseuille flow in the box 2 x 1 x 1/a with (n, n, n)
 cells, linearized at its exact velocity (Re 50).
 
-    python studies/flow3d_velocity_block.py <case> <n> [--outer] [candidates ...]
+    python studies/flow3d_velocity_block.py <case> <n> [--outer] [--no-direct] [candidates ...]
+
+--no-direct skips the sparse LU reference (recorded as "not run").
 
 With FLOW3D_CACHE set to a directory, the lid cavity's continuation velocity is stored there and reused.
 
@@ -329,7 +331,7 @@ def _lines(ctx):
     return subdomain.astype(np.int32), ptr.astype(np.int32)
 
 
-def run(case, n, names, outer):
+def run(case, n, names, outer, no_direct=False):
     """``case`` may end in @<cfl>: the transient step's matrix J + M/dt, dt = cfl h / max|w| with h = 1/n."""
     t0 = time.perf_counter()
     base, _, cfl = case.partition("@")
@@ -344,17 +346,21 @@ def run(case, n, names, outer):
            "build_seconds": time.perf_counter() - t0}
     r_u = ctx.b[:ctx.F.shape[0]]
     F = ctx.F
-    t = time.perf_counter()
-    lu = splu(F.tocsc(), permc_spec="COLAMD")
-    row["direct"] = {"factor_seconds": time.perf_counter() - t,
-                     "factor_mib": (lu.L.nnz + lu.U.nnz)*12/2**20}
-    if outer:
+    if no_direct:
+        row["direct"] = "not run"
+    else:
+        t = time.perf_counter()
+        lu = splu(F.tocsc(), permc_spec="COLAMD")
+        row["direct"] = {"factor_seconds": time.perf_counter() - t,
+                         "factor_mib": (lu.L.nnz + lu.U.nnz)*12/2**20}
+    if outer and not no_direct:
         for schur in ("lsc", "pressure_mass"):
             krylov, _, Bf, K, b, _ = causes._blocks(system, schur, J, rhs)
             t = time.perf_counter()
             res = causes.outer(krylov, F, Bf, K, b, lu.solve)
             row["direct"][f"outer_{schur}"] = {**res, "seconds": time.perf_counter() - t}
-    del lu
+    if not no_direct:
+        del lu
     for name in names:
         out = {}
         t = time.perf_counter()
@@ -385,6 +391,7 @@ def run(case, n, names, outer):
 if __name__ == "__main__":
     args = sys.argv[1:]
     outer = "--outer" in args
-    args = [a for a in args if a != "--outer"]
+    no_direct = "--no-direct" in args
+    args = [a for a in args if a not in ("--outer", "--no-direct")]
     case, n, *names = args
-    print(json.dumps(run(case, int(n), tuple(names) or CANDIDATES, outer)), flush=True)
+    print(json.dumps(run(case, int(n), tuple(names) or CANDIDATES, outer, no_direct)), flush=True)
