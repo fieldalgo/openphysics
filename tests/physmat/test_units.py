@@ -1391,6 +1391,10 @@ PIEZO_HARMONIC_DOCUMENT_OUTPUT_ONLY = {"admittance": "S"}
 EXPLICIT_DYNAMICS_MENUS = {"stable_time_step": ("ns", "us", "ms", "s"), "energy_balance_error": ("mJ", "J", "kJ"),
                            "safety_factor": ("1",)}
 EXPLICIT_DYNAMICS_OUTPUT_ONLY = {"linear_momentum": "kg m/s", "angular_momentum": "kg m^2/s", "impulse": "N s"}
+#: the registry additions of explicit-dynamics contact: the penalty and friction energies and the work of the rigid
+#: surfaces (results) and the penalty factor (api)
+EXPLICIT_CONTACT_MENUS = {"contact_energy": ("mJ", "J", "kJ"), "frictional_dissipated_energy": ("mJ", "J", "kJ"),
+                          "rigid_surface_work": ("mJ", "J", "kJ"), "contact_penalty_factor": ("1",)}
 #: galerkin.piezoelectric3d's harmonic loss: the mechanical loss factor (material and api)
 PIEZO_LOSS_MENUS = {"mechanical_loss_factor": ("1",)}
 #: galerkin.topology_optimization3d: the compliance of a solid and its design derivative (output only)
@@ -1578,7 +1582,7 @@ def test_r11_every_menu_equals_the_design_table():
               ELECTROCHEMISTRY_DOCUMENT_MENUS, ELECTROCHEMISTRY_DOCUMENT_OUTPUT_ONLY, POROELASTICITY_MENUS,
               POROELASTICITY_OUTPUT_ONLY, FRAME_MENUS, FRAME_OUTPUT_ONLY, NON_NEWTONIAN_MENUS, REACTING_SPECIES_MENUS,
               EXPLICIT_DYNAMICS_MENUS, EXPLICIT_DYNAMICS_OUTPUT_ONLY, SEMICONDUCTOR_MENUS,
-              FRAME_DOCUMENT_MENUS, FINITE_PLASTICITY_DOCUMENT_MENUS)
+              FRAME_DOCUMENT_MENUS, FINITE_PLASTICITY_DOCUMENT_MENUS, EXPLICIT_CONTACT_MENUS)
     assert set().union(*tables) == set(BASES) and sum(len(t) for t in tables) == len(BASES)
     for base, menu in {**DESIGN_MENUS, **PHASE2_MENUS, **PHASE3_MENUS, **PHASE3_L3_MENUS,
                        **PHASE3_L3_RADIUS_MENUS, **GROUP_INDEX_MENUS, **PML_SEARCH_MENUS, **MAGNETOSTATICS_MENUS,
@@ -1597,7 +1601,8 @@ def test_r11_every_menu_equals_the_design_table():
                        **ELECTROCHEMISTRY_MENUS, **ELECTROCHEMISTRY_DOCUMENT_MENUS, **POROELASTICITY_MENUS,
                        **FRAME_MENUS, **NON_NEWTONIAN_MENUS, **REACTING_SPECIES_MENUS,
                        **EXPLICIT_DYNAMICS_MENUS, **SEMICONDUCTOR_MENUS,
-                       **FRAME_DOCUMENT_MENUS, **FINITE_PLASTICITY_DOCUMENT_MENUS}.items():
+                       **FRAME_DOCUMENT_MENUS, **FINITE_PLASTICITY_DOCUMENT_MENUS,
+                       **EXPLICIT_CONTACT_MENUS}.items():
         want = menu + ((CANONICAL_ADDED[base],) if base in CANONICAL_ADDED else ())
         assert units.menu(base) == want, (base, units.menu(base), want)
     for base, unit in CANONICAL_ADDED.items():
@@ -2138,7 +2143,9 @@ def test_p2_names_are_legal_with_their_unit_and_places():
     # simcase's mechanics.finite_strain_plasticity3d documents save the plastic metric inverse_plastic_right_cauchy_green
     # (a result): 580 and 761 until then.
     assert units.quantity("inverse_plastic_right_cauchy_green").places == ("result",)
-    assert len(units._ENTRIES) == 581 and len(names) == 762
+    # explicit-dynamics contact adds the four bases of EXPLICIT_CONTACT_MENUS and the statistic name minimum_gap:
+    # 581 and 762 until then.
+    assert len(units._ENTRIES) == 585 and len(names) == 767
 
 
 P3_L2_NAMES = {  # name: (canonical unit, places) for every name L2 commit 5 of the galerkin step makes legal
