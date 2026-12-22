@@ -31,6 +31,7 @@ python examples/galerkin/verification_radiating_bar.py
 | Structure | [Measured warpage of a silicon strip with copper](public_benchmarks.md) | — |
 | Heat | [NAFEMS T2: a bar that radiates from its end](#nafems-t2-a-bar-that-radiates-from-its-end) (this page) | [`verification_radiating_bar.py`](../../../examples/galerkin/verification_radiating_bar.py) |
 | Heat | [NAFEMS T3: a bar with an oscillating end temperature](#nafems-t3-a-bar-with-an-oscillating-end-temperature) (this page) | [`verification_transient_bar.py`](../../../examples/galerkin/verification_transient_bar.py) |
+| Heat | [NAFEMS axisymmetric transient: a cylinder heated at its surface](#nafems-axisymmetric-transient-a-cylinder-heated-at-its-surface) (this page) | [`verification_cylinder_heating.py`](../../../examples/galerkin/verification_cylinder_heating.py) |
 | Heat | [NAFEMS T4: conduction with convection](public_benchmarks.md) | — |
 | Flow | [Schäfer–Turek 2D-1 and 3D-1Z: flow past a cylinder](public_benchmarks.md) | — |
 | Flow | [Lid-driven cavity at Re = 1000](public_benchmarks.md) | — |
@@ -87,3 +88,24 @@ The series solution of the same problem gives 36.6031 °C, which rounds to the p
 The criterion did not say how to measure the order. Against the exact series it is 1.62, then 1.89. Taken from the three
 values alone, without the exact answer, it is 1.50, which would miss the bound; the first level is still too coarse for that
 estimate. The test runs the full case and asserts both criteria.
+
+### NAFEMS axisymmetric transient: a cylinder heated at its surface
+
+A steel cylinder of radius 0.3 m and height 0.4 m (k = 52, ρ = 7850, c = 460) starts at 0 °C, and its surface jumps to
+1000 °C. **Compared with the NAFEMS target 186.5 °C at r = 0.1 m, z = 0.3 m after 190 s, quoted by the COMSOL 6.4 model
+document "Axisymmetric Transient Heat Transfer".**
+
+| Element size | Time step | Temperature | Difference |
+|---|---|---|---|
+| 20 mm | 4 s | 189.311 °C | +2.81 K |
+| 10 mm | 1 s | 187.139 °C | +0.64 K |
+| 5 mm | 0.25 s | 186.643 °C | +0.14 K |
+
+| Criterion, fixed before the run | Measured | Verdict |
+|---|---|---|
+| T3-a: within 1.0 K | 0.14 K | met |
+| T3-b: order at least 1.5 | 2.13; extrapolated 186.50 °C | met |
+
+`solve_transient_heat` wants one temperature per node at the start, so the surface nodes start at 1000 °C. The test runs the
+first two sizes and allows 4 K. The finest size takes about 40 s. Solving the same rectangle as a planar section, a
+deliberate mistake, gives 182.9 °C.
