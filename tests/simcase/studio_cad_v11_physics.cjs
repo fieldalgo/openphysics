@@ -159,13 +159,13 @@ test('a saved structural run compares only what its study reads',()=>{
   same(doc,material(doc,'young_modulus',7e10),study);
   same(doc,P.applyCondition(doc,[right],'force',{fx:0,fy:-600,fz:0}),study);
  }
- // a version 10 document is read as the current version (15) first: a run saved before the upgrade compares as it was
+ // a version 10 document is read as the current version (16) first: a run saved before the upgrade compares as it was
  const {version,...rest}=P.deleteStudy(P.deleteStudy(P.deleteStudy(P.deleteStudy(doc,'study13'),'study11'),'study10'),'study12');
  const v10={...rest,version:10,materials:[{id:'mat4',name:'Aluminium',thermal_conductivity:167,density:2700,specific_heat:896}],
   conditions:rest.conditions.filter(c=>S.conditionCategory(c.kind)!=='structural')};
  const v11=S.readCadDocument(v10);
  same(v10,v11,null);
- assert.equal(v11.version,15);
+ assert.equal(v11.version,16);
 });
 
 test('a cad-structural-v1 record is read with exactly the fields of section 10',()=>{

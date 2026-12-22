@@ -94,7 +94,7 @@ class Model:
     """The case's version 13 assembly, built step by step."""
 
     def __init__(self, parts):
-        self.doc = {"format": "openphysics-cad", "version": 15, "kind": "assembly", "name": "Acceptance assembly",
+        self.doc = {"format": "openphysics-cad", "version": 16, "kind": "assembly", "name": "Acceptance assembly",
                     "unit": "mm", "next_id": 1000,
                     "parts": [dict(id=pid, name=pid, **copy.deepcopy(CORPUS["fixtures"][fx]))
                               for pid, fx in parts.items() if pid.startswith("partdef")],
@@ -766,7 +766,7 @@ process.stdout.write(JSON.stringify(seen));
 """
 
 
-def part_document_of(fixture, version=15):
+def part_document_of(fixture, version=16):
     """A fixture as a part document of the given version, without physics."""
     return {"format": "openphysics-cad", "version": version, "name": fixture, "unit": "mm",
             **copy.deepcopy(CORPUS["fixtures"][fixture]), "materials": [], "bodies": [], "interfaces": [],
@@ -844,7 +844,7 @@ def make_assembly(model, step, results):
     """makeCadAssembly of the version 13 part document runs on the same mesh: nodes, tetrahedra, regions and
     maps bit for bit, region and face names and summary names qualified by the made instance."""
     part = results[step["expect"]["same_mesh_and_field_as"]]
-    r = studio("A.makeCadAssembly", results["part_document"](15))
+    r = studio("A.makeCadAssembly", results["part_document"](16))
     assert r["ok"], r
     asm = r["value"]
     (inst,) = asm["instances"]

@@ -1,12 +1,12 @@
 # Copyright 2026 Yongha Kim (FieldAlgo)
 # SPDX-License-Identifier: Apache-2.0
-"""One upgrade to the current CAD document version (15) in Studio, the worker and the oracles
+"""One upgrade to the current CAD document version (16) in Studio, the worker and the oracles
 (section 11 of cad_document_v6.md and cad_document_v7.md and their section 13, section 9 of
 cad_document_v8.md and cad_document_v9.md, section 12 of cad_document_v10.md to cad_document_v12.md).
 
 Studio's reader (drivers/cad_document_driver.cjs over the imported package's static files), the
 worker's ``--upgrade`` (cad_replay.upgrade, which the heat route embeds in a record) and, for
-version 4 and 5 files, the independent oracle (cad_parametric_oracle.upgrade_v4 to upgrade_v14) give
+version 4 and 5 files, the independent oracle (cad_parametric_oracle.upgrade_v4 to upgrade_v15) give
 the same document: the same keys in the same order and the same values. A document error is refused
 by Studio and the worker with the same code and pointer.
 """
@@ -22,12 +22,12 @@ import cad_worker
 
 import simcase
 from simcase.studio import cad_replay
-from cad_parametric_oracle import upgrade_v4, upgrade_v5, upgrade_v6, upgrade_v7, upgrade_v8, upgrade_v9, upgrade_v10, upgrade_v11, upgrade_v12, upgrade_v13, upgrade_v14
+from cad_parametric_oracle import upgrade_v4, upgrade_v5, upgrade_v6, upgrade_v7, upgrade_v8, upgrade_v9, upgrade_v10, upgrade_v11, upgrade_v12, upgrade_v13, upgrade_v14, upgrade_v15
 
 
 def to_current(doc):
-    """A version 12 document in the current version (15): versions 13, 14 and 15 change only the version."""
-    return upgrade_v14(upgrade_v13(upgrade_v12(doc)))
+    """A version 12 document in the current version (16): versions 13 to 16 change only the version."""
+    return upgrade_v15(upgrade_v14(upgrade_v13(upgrade_v12(doc))))
 
 
 HERE = Path(__file__).parent
@@ -85,18 +85,18 @@ def test_studio_the_worker_and_the_oracle_upgrade_alike(tools, name):
     worker = cad_replay.upgrade(doc)
     assert worker["ok"], worker
     assert ordered(worker["document"]) == ordered(mine), name
-    assert mine["version"] == 15 and list(mine)[5] == "files" and list(mine)[8:11] == ["materials", "bodies", "interfaces"]
+    assert mine["version"] == 16 and list(mine)[5] == "files" and list(mine)[8:11] == ["materials", "bodies", "interfaces"]
     assert list(mine)[-2:] == ["conditions", "studies"] and mine["studies"] == []
     if doc["version"] in (4, 5):
         oracle = to_current(upgrade_v11(upgrade_v10(upgrade_v9(upgrade_v8(upgrade_v7(upgrade_v6(upgrade_v5(upgrade_v4(doc) if doc["version"] == 4 else doc))))))))
         assert ordered(oracle) == ordered(mine), name
-    # a version 15 document upgrades to itself
+    # a version 16 document upgrades to itself
     assert ordered(cad_replay.upgrade(mine)["document"]) == ordered(mine)
 
 
 def test_a_document_error_is_refused_alike(tools):
     v5 = STAGE3["fixtures"]["v5_plate_caps"]
-    bad = [dict(v5, colour="red"), dict(v5, materials=[]), dict(v5, files=[]), dict(v5, version=8), dict(v5, version=9), dict(v5, version=10), dict(v5, version=11), dict(v5, version=12), dict(v5, version=13), dict(v5, version=14), dict(v5, version=15),
+    bad = [dict(v5, colour="red"), dict(v5, materials=[]), dict(v5, files=[]), dict(v5, version=8), dict(v5, version=9), dict(v5, version=10), dict(v5, version=11), dict(v5, version=12), dict(v5, version=13), dict(v5, version=14), dict(v5, version=15), dict(v5, version=16),
            dict(v5, conditions=[dict(v5["conditions"][0], kelvin=2001)])]
     for doc in bad:
         mine, worker = studio("read", doc)["error"], cad_replay.upgrade(doc)
@@ -368,16 +368,16 @@ def test_a_version_13_assembly_reads_alike(tools):
     mine = studio("read", doc)
     worker = cad_replay.upgrade(doc)
     assert worker["ok"], worker
-    # section 12 of versions 14 and 15: a version 13 assembly upgrades by its version only
-    assert ordered(worker["document"]) == ordered(mine) == ordered({**doc, "version": 15})
+    # section 12 of versions 14 and 15, section 11 of version 16: a version 13 assembly upgrades by its version only
+    assert ordered(worker["document"]) == ordered(mine) == ordered({**doc, "version": 16})
     # a part document may write its kind as "part"; it means the same
     v12 = contract_example(12)
     part = {"format": v12["format"], "version": 13, "kind": "part", **{k: v for k, v in v12.items() if k not in ("format", "version")}}
-    assert ordered(cad_replay.upgrade(part)["document"]) == ordered(studio("read", part)) == ordered({**part, "version": 15})
+    assert ordered(cad_replay.upgrade(part)["document"]) == ordered(studio("read", part)) == ordered({**part, "version": 16})
     for angle, axis in ((180, [0, 0, 1]), (90, [1, 1, 0]), (1e-9, [0, -1, 0])):
         turned = assembly_fixture()
         turned["instances"][1]["placement"]["rotation"] = {"axis": axis, "angle": angle}
-        assert cad_replay.upgrade(turned)["ok"] and studio("read", turned) == {**turned, "version": 15}, (angle, axis)
+        assert cad_replay.upgrade(turned)["ok"] and studio("read", turned) == {**turned, "version": 16}, (angle, axis)
 
     def case(edit, code, path, params=None):
         bad = assembly_fixture()

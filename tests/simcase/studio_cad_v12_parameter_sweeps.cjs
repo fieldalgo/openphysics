@@ -97,7 +97,7 @@ test('a new sweep starts on the first length, and the kind is offered from versi
 test('a new sweep is a document track A reads',async()=>{
  const P=await import(base+'workspace-cad-physics.mjs'),C=await import(base+'workspace-cad-schema.mjs');
  const k=(id,kind,f)=>({id,kind,...f});
- const real={format:'openphysics-cad',version:15,name:'Bar',unit:'mm',next_id:20,files:[],workplanes:[],
+ const real={format:'openphysics-cad',version:16,name:'Bar',unit:'mm',next_id:20,files:[],workplanes:[],
   commands:[{op:'sketch',id:'sketch1',plane:'XY',points:[{id:'a',xy:[0,0]},{id:'b',xy:[20,0]},{id:'c',xy:[20,10]},{id:'d',xy:[0,10]}],
    lines:[{id:'bottom',start:'a',end:'b'},{id:'right',start:'b',end:'c'},{id:'top',start:'c',end:'d'},{id:'left',start:'d',end:'a'}],arcs:[],circles:[],
    constraints:[k('origin','origin',{point:'a'}),k('h1','horizontal',{line:'bottom'}),k('v1','vertical',{line:'right'}),k('h2','horizontal',{line:'top'}),
