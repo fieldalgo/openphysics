@@ -55,14 +55,15 @@ whose numbers are `int`, `float` or `Decimal` as they are written, and raises
 
 ### Which leaf: the path rule
 
-`parameter` names one leaf: a geometry parameter's value, or one quantity of a
-physics entry.
+`parameter` names one leaf: a geometry parameter's value, one quantity of a
+physics entry, or one scalar property of a material record written in the document.
 
 | Form | Leaf |
 |---|---|
 | `geometry.parameters.<name>.value` | the value of an existing geometry parameter |
 | `physics.<entry>.<key>` | a quantity written directly in a physics entry, such as `physics.heat1.thermal_conductivity` |
 | `physics.<entry>.<key>.<name>` | a quantity under a name, such as `physics.heat.prescribed_temperature.z0` |
+| `materials.<material>.<property>` | a property of a material record in the document, such as `materials.steel.thermal_conductivity` |
 
 The path is split on `.`: `physics`, the entry, the key. When the key holds an
 object, **everything after the key is one name, dots included**, and must be a key
@@ -82,6 +83,12 @@ reader's rule for `study.parameter`). The `value` of an annotated value
 `formulation`, a boundary kind), an object, a list and a key the kind does not know
 are not. A multiphysics document is judged entry by entry, like a single-physics
 one.
+
+A material leaf is a property of a record written in the document's `materials`
+block. It must be a quantity text or a number, and the slot table of one of the
+document's physics kinds must read it as a material property, so a key that no kind
+reads is not a leaf. A library reference (`"physmat:..."`), a table, a model, an
+annotated value and the record itself are refused by name (table below).
 
 A parameter that nothing uses is taken, and so is a parameter whose authored value
 is an expression: the point replaces the expression with the value. The reader
@@ -117,7 +124,11 @@ Both `check` values, before anything is read:
 |---|---|---|---|
 | `parameter` is not a string, or names nothing in the document (a typo in a geometry path included) | `E-CONTRACT` | `parameter` | `'<path>' names no value of this document; a sweep names geometry.parameters.<name>.value or one quantity of a physics entry` |
 | a geometry path that is in the document and is not a parameter's `value` (`.range`, `.kind`, a feature coordinate, `domain.zmax`) | `E-CONTRACT` | `parameter` | `'<path>' is not a value that can be swept; sweep the parameter that feeds it (geometry.parameters.<name>.value)` |
-| a path under `mesh`, `materials` or any other block | `E-CONTRACT` | `parameter` | `only a geometry parameter or a physics quantity can be swept; '<path>' is neither` |
+| a path under `mesh` or any other block that is not `geometry`, `physics` or `materials` | `E-CONTRACT` | `parameter` | `only a geometry parameter or a physics quantity can be swept; '<path>' is neither` |
+| a material path that is not `materials.<material>.<property>` (the record itself, or a path into a property) | `E-CONTRACT` | `parameter` | `'<path>' is not a property of a material record; a sweep names materials.<material>.<property>` |
+| a material property that is a library reference | `E-CONTRACT` | `parameter` | `'<path>' is a library reference (physmat:...); only a value written in the document can be swept` |
+| a material property that is an annotated value, a model, a table or another object | `E-CONTRACT` | `parameter` | `'<path>' is a table, not one scalar property; only a quantity text or a number can be swept` (and so on for each form) |
+| a material property that no physics kind of the document reads as a scalar property | `E-CONTRACT` | `parameter` | `'<path>' is not a scalar property that this document's physics reads` |
 | a physics leaf that is not a single quantity | `E-CONTRACT` | `parameter` | `'<path>' is not a single quantity` |
 | a leaf the document's study sweeps | `E-CONTRACT` | `parameter` | `'<path>' is already swept by this document's study (study.parameter); a run would use the study's values, not the point's` |
 | a number that is not an integer or a decimal (a `Fraction`) too large for a double: the reader reads such a number through its double and raises for one that has none, so it is refused before it is written; one beyond the exponent bound gets the words of the row below | `E-VALUE-FORM` | `value` | `the sweep value is beyond the largest double (about 1.8e308); a number that is not an integer or a decimal is read through its double` |
@@ -279,8 +290,11 @@ such a number in a document edited by hand as well.
 - **No nested-object leaves.** A quantity inside an object under a name, such as
   `physics.heat1.convection.right.heat_transfer_coefficient`, cannot be swept yet:
   the object "is not a single quantity" and the nested path "names no value".
-- **Geometry through parameters only.** A feature coordinate, a domain bound, a
-  mesh size and a material property in `materials` are not sweep paths.
+- **Geometry through parameters only.** A feature coordinate, a domain bound and a
+  mesh size are not sweep paths.
+- **Material properties: scalars of local records only.** A property of a library
+  material, a temperature table and a model are not sweep paths. Sweep a local
+  record's scalar instead.
 - **The reader decides validity.** `sweep_point` checks the request, not the model:
   units, ranges and every geometric consequence are checked when the point is read.
 - **The study block.** Only the `study` block at the document's top level is

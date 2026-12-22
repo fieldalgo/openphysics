@@ -194,6 +194,11 @@ def _variables(spec: dict, tree: dict) -> list[_Variable]:
         for bound in ("lower", "upper"):
             if bound not in entry:
                 raise OptimizationError(f"{where}.{bound}", "is missing: every variable needs both bounds")
+        if path.split(".")[0] == "materials":
+            # sweep_point takes material properties (for the uncertainty driver); the optimizer does not, as
+            # before: its variables are geometry parameters and physics quantities
+            raise OptimizationError(f"{where}.path", f"only a geometry parameter or a physics quantity can be "
+                                                     f"swept; {path!r} is neither")
         try:
             current = tree_value(tree, path)
         except (KeyError, IndexError, TypeError, ValueError):
