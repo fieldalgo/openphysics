@@ -24,6 +24,14 @@ def _free(params, delim=",", rdelim=";"):
     return delim.join(str(p) for p in params) + rdelim
 
 
+#: How a test file reads a surface of revolution (120) under a mirror frame, which only an outside file can
+#: settle: "kept", the side face's loop and shell flag as the surface's points and the kernel's restatement
+#: (turning right-handed about the mapped axis) give them, the form OCCT-written files read best in;
+#: "flipped", as if the mirror also turned the surface's u and natural normal, the loop running the other
+#: way and the shell using the face reversed.
+MIRROR_FORMS = ("kept", "flipped")
+
+
 def _mirrors(rows):
     """Whether 3 x 4 ``rows`` of a 124 mirror (the determinant of their 3 x 3 part is negative)."""
     if rows is None:
@@ -214,13 +222,13 @@ def sewn_box(size=(20.0, 10.0, 5.0), **text_options):
     return w.text(**text_options), surfaces
 
 
-def revolved_cylinder(radius=5.0, height=10.0, frame=None, placement=None, **text_options):
+def revolved_cylinder(radius=5.0, height=10.0, frame=None, placement=None, mirror_form="kept", **text_options):
     """``(text, made)``: a closed cylinder (axis z, from z = 0 to ``height``) as a 186, whose side is a surface
     of revolution (120 form 0: a line turned about the z axis) and whose ends are planes.
 
     ``frame``: 3 x 4 rows of a 124 that the 120 uses as its own transform, a definition frame of the surface
-    (a mirror in y keeps the same surface as a point set, its u and natural normal turned the other way, which
-    the side's loop and shell flag follow). ``placement``: 3 x 4 rows of a 124 on the solid
+    (a mirror in y keeps the same surface as a point set). ``mirror_form`` says how a mirror frame is read
+    (see ``MIRROR_FORMS``). ``placement``: 3 x 4 rows of a 124 on the solid
     itself. The edges are two full circles (100) and a seam line (110)."""
     w = Writer()
     r, h = radius, height
@@ -238,9 +246,8 @@ def revolved_cylinder(radius=5.0, height=10.0, frame=None, placement=None, **tex
         return w.add(190, [w.add(116, [0.0, 0.0, z]), w.add(123, [0.0, 0.0, nz]), w.add(123, [1.0, 0.0, 0.0])], form=1)
 
     # loops: (edge index in the list, agrees with the edge's direction), counter-clockwise about their
-    # surface's natural normal. A mirror frame turns the side's natural normal in (the mirror runs its u the
-    # other way), so its loop then runs the other way and the shell uses the face reversed.
-    mirrored = _mirrors(frame)
+    # surface's natural normal
+    mirrored = _mirrors(frame) and mirror_form == "flipped"
     side_loop = [(1, 1), (3, 1), (2, 0), (3, 0)]
     if mirrored:
         side_loop = [(e, 1 - a) for e, a in reversed(side_loop)]
@@ -256,15 +263,14 @@ def revolved_cylinder(radius=5.0, height=10.0, frame=None, placement=None, **tex
                                         area=2 * math.pi * r * h + 2 * math.pi * r * r)
 
 
-def revolved_cone(radius=5.0, height=10.0, apex_first=False, frame=None, **text_options):
+def revolved_cone(radius=5.0, height=10.0, apex_first=False, frame=None, mirror_form="kept", **text_options):
     """``(text, made)``: a closed cone (base disc at z = 0, apex at z = ``height``) as a 186 whose side is a
     surface of revolution (120 form 0) of a line (110) with one end on the axis, the apex. The side face has
     one bound, the base circle, and covers the apex.
 
     ``apex_first``: the profile runs from the apex down to the rim, so the surface's normal points in and the
     shell uses the side face reversed. ``frame``: 3 x 4 rows of a 124 that the 120 uses as its own
-    transform; a mirror runs the side's u and natural normal the other way, which its loop and shell flag
-    follow. ``made`` gives the solid's DE, the line's and the cone's volume and area."""
+    transform, read as ``mirror_form`` says (see ``MIRROR_FORMS``). ``made`` gives the solid's DE, the line's and the cone's volume and area."""
     w = Writer()
     r, h = radius, height
     vl = w.add(502, [1, r, 0.0, 0.0], form=1)
@@ -276,8 +282,8 @@ def revolved_cone(radius=5.0, height=10.0, apex_first=False, frame=None, **text_
     side = w.add(120, [axis, line, 0.0, 2 * math.pi], xform=frame_de)
     base = w.add(190, [w.add(116, [0.0, 0.0, 0.0]), w.add(123, [0.0, 0.0, -1.0]), w.add(123, [1.0, 0.0, 0.0])], form=1)
     # loops run counter-clockwise about their surface's natural normal: the base's points down, the side's
-    # out, or in when the profile starts at the apex; a mirror frame turns the side's the other way again
-    inward = apex_first != _mirrors(frame)
+    # out, or in when the profile starts at the apex
+    inward = apex_first != (_mirrors(frame) and mirror_form == "flipped")
     faces = []
     for surface, agrees in ((base, 0), (side, 0 if inward else 1)):
         lp = w.add(508, [1, 0, el, 1, agrees, 0], form=1)
@@ -289,14 +295,14 @@ def revolved_cone(radius=5.0, height=10.0, apex_first=False, frame=None, **text_
                                         area=math.pi * r * slant + math.pi * r * r)
 
 
-def half_cylinder(radius=5.0, height=10.0, mirrored=False, **text_options):
+def half_cylinder(radius=5.0, height=10.0, mirrored=False, mirror_form="kept", **text_options):
     """``(text, made)``: a half cylinder (y >= 0, axis z, from z = 0 to ``height``) as a 186: its side a surface
     of revolution (120) of a line turned from 0 to pi, its ends half discs, its flat side the plane y = 0.
 
     ``mirrored``: the whole solid mirrored in y (y <= 0), written as a consistent file does: every point,
     curve and plane mirrored, the 120 written as before under a frame (124) that mirrors in y. The mirror runs
-    every loop the other way; on the 120, whose natural normal it also turns in, the loop stays and the shell
-    uses the face reversed. ``made`` gives the solid's and the 120's DE and the volume and area."""
+    every loop the other way; the 120's side face is written as ``mirror_form`` says (see ``MIRROR_FORMS``).
+    ``made`` gives the solid's and the 120's DE and the volume and area."""
     s = -1.0 if mirrored else 1.0
     r, h = radius, height
 
@@ -334,10 +340,11 @@ def half_cylinder(radius=5.0, height=10.0, mirrored=False, **text_options):
     for name, surface, loop in loops:
         if mirrored:
             loop = [(e, 1 - a if e in (arc_b, arc_t) else a) for e, a in loop]
-            if name != "side":
+            if name != "side" or mirror_form == "kept":
                 loop = [(e, 1 - a) for e, a in reversed(loop)]
         lp = w.add(508, [len(loop)] + [x for e, a in loop for x in (0, el, e, a, 0)], form=1)
-        faces.append((w.add(510, [surface, 1, 1, lp], form=1), 0 if mirrored and name == "side" else 1))
+        flipped = mirrored and name == "side" and mirror_form == "flipped"
+        faces.append((w.add(510, [surface, 1, 1, lp], form=1), 0 if flipped else 1))
     shell = w.add(514, [len(faces)] + [x for f, o in faces for x in (f, o)], form=1)
     solid = w.add(186, [shell, 1, 0])
     return w.text(**text_options), dict(solid=solid, side=side, volume=math.pi * r * r * h / 2,

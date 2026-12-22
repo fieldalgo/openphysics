@@ -21,7 +21,7 @@ from pathlib import Path
 import pytest
 
 sys.path.insert(0, str(Path(__file__).parent))
-from cad_iges_cards import assembly, box, half_cylinder, revolved_cone, revolved_cylinder, sewn_box  # noqa: E402
+from cad_iges_cards import MIRROR_FORMS, assembly, box, half_cylinder, revolved_cone, revolved_cylinder, sewn_box  # noqa: E402
 
 from simcase.studio import cad_replay  # noqa: E402
 
@@ -271,18 +271,19 @@ def test_a_first_line_without_sequence_number_1_is_not_iges(worker, number):
 MIRROR_Y = ((1, 0, 0, 0), (0, -1, 0, 0), (0, 0, 1, 0))
 
 
-def test_a_surface_framed_by_a_mirror_is_read(worker):
+@pytest.mark.parametrize("mirror_form", MIRROR_FORMS)
+def test_a_surface_framed_by_a_mirror_is_read(worker, mirror_form):
     """A 124 that frames a surface is geometry, not a placement (coordinator's decision, 2026-12-22, on the
     OCCT-written NIST CTC files, whose surfaces of revolution are framed by mirrors): a cylinder whose side
-    is a 120 under a mirror in y lists closed, with the cylinder's volume and area, and replays."""
-    text, made = revolved_cylinder(frame=MIRROR_Y)
+    is a 120 under a mirror in y lists closed, with the cylinder's volume and area, and replays, whichever way
+    the file reads the mirror (cad_iges_cards.MIRROR_FORMS; the third-party files do not settle it)."""
+    text, made = revolved_cylinder(frame=MIRROR_Y, mirror_form=mirror_form)
     reply = iges_list(worker, text)
     assert reply["ok"], reply
     [solid] = reply["solids"]
     assert (solid["item"], solid["closed"], solid["faces"]) == (made["solid"], True, 3)
     assert solid["measure"]["volume"] == pytest.approx(made["volume"], rel=1e-12)
     assert solid["measure"]["area"] == pytest.approx(made["area"], rel=1e-12)
-    assert not any("turned over" in w for w in reply["warnings"]), reply["warnings"]
     plain = iges_list(worker, revolved_cylinder()[0])["solids"][0]["measure"]
     assert solid["measure"]["volume"] == pytest.approx(plain["volume"], rel=1e-14)
     result = cad_replay.replay(document(text, solid["item"], solid["occurrence"], name="cylinder.igs"))
@@ -301,7 +302,7 @@ def test_a_mirror_that_places_a_body_is_still_refused(worker):
 
 
 @pytest.mark.parametrize("apex_first", [False, True], ids=["rim-to-apex", "apex-to-rim"])
-@pytest.mark.parametrize("frame", [None, MIRROR_Y], ids=["plain", "mirror-frame"])
+@pytest.mark.parametrize("frame", [None, (MIRROR_Y, "kept")], ids=["plain", "mirror-frame"])
 @pytest.mark.parametrize("zeros", [False, True], ids=["blank-padded", "zero-padded"])
 def test_a_cone_whose_line_profile_ends_on_the_axis_reads_closed(worker, apex_first, frame, zeros):
     """A cone's side as a 120 of a line that ends on the axis, with one bound (the base circle): the kernel
@@ -309,7 +310,8 @@ def test_a_cone_whose_line_profile_ends_on_the_axis_reads_closed(worker, apex_fi
     out ("a face around an open surface of revolution with one bound"). The worker restates that line as the
     same segment written as a degree 1 B-spline (126) and says so; the cone reads closed with its volume and
     area, whichever way the profile runs, under a mirror frame too, and replays."""
-    text, made = revolved_cone(apex_first=apex_first, frame=frame, zeros=zeros)
+    frame, mirror_form = frame or (None, "kept")
+    text, made = revolved_cone(apex_first=apex_first, frame=frame, mirror_form=mirror_form, zeros=zeros)
     reply = iges_list(worker, text)
     assert reply["ok"], reply
     [solid] = reply["solids"]
@@ -318,7 +320,7 @@ def test_a_cone_whose_line_profile_ends_on_the_axis_reads_closed(worker, apex_fi
     assert solid["measure"]["area"] == pytest.approx(made["area"], rel=1e-12)
     assert f"IGES DE {made['line']}: the line profile of the surface of revolution DE {made['side']} read as a " \
            "B-spline of degree 1 (an end on the axis)" in reply["warnings"]
-    assert not any("one bound" in w or "turned over" in w for w in reply["warnings"]), reply["warnings"]
+    assert not any("one bound" in w for w in reply["warnings"]), reply["warnings"]
     result = cad_replay.replay(document(text, solid["item"], solid["occurrence"], name="cone.igs"))
     assert result["ok"], result
     assert result["bodies"][0]["measure"]["volume"] == pytest.approx(made["volume"], rel=1e-12)
@@ -331,24 +333,38 @@ def test_a_line_profile_off_the_axis_is_left_as_a_line(worker):
     assert not any("line profile" in w for w in reply["warnings"]), reply["warnings"]
 
 
-@pytest.mark.parametrize("mirrored", [False, True], ids=["plain", "mirrored"])
-def test_a_half_cylinder_whose_side_is_framed_by_a_mirror_needs_no_face_turned_over(worker, mirrored):
-    """A mirror frame turns a 120's u, and its faces' sense, the other way from the kernel's restatement, which
-    turns right-handed about the mapped axis; the reader then turned such faces over by their loops ("faces
-    turned over: their loops disagree with their same_sense"), which on third-party files did not always hold
-    (NIST CTC-03 written by OCCT: 18 faces, its volume 3.3e-3 off with its area right). The worker gives such a
-    120 its axis reversed, about which the mirrored surface turns right-handed: a consistent mirrored half
-    cylinder reads closed with its volume and area and no face turned over, as the plain one."""
-    text, made = half_cylinder(mirrored=mirrored)
+@pytest.mark.parametrize("form", [(False, "kept"), (True, "kept"), (True, "flipped")],
+                         ids=["plain", "mirrored-kept", "mirrored-flipped"])
+def test_a_half_cylinder_whose_side_is_framed_by_a_mirror_reads_closed(worker, form):
+    """A half cylinder (its side a 120 turned from 0 to pi), and the same mirrored in y with the 120 under a
+    mirror frame, written either way a file may read the mirror (cad_iges_cards.MIRROR_FORMS; which way OCCT
+    means it the third-party files do not settle: restating the mirrored 120 about its reversed axis left
+    their volumes unchanged and turned more faces over, so it was reverted). Each reads closed with the half
+    cylinder's volume and area and replays; the reader may turn the side over to do so."""
+    mirrored, mirror_form = form
+    text, made = half_cylinder(mirrored=mirrored, mirror_form=mirror_form)
     reply = iges_list(worker, text)
     assert reply["ok"], reply
     [solid] = reply["solids"]
     assert (solid["item"], solid["closed"], solid["faces"]) == (made["solid"], True, 4), reply["warnings"]
     assert solid["measure"]["volume"] == pytest.approx(made["volume"], rel=1e-12)
     assert solid["measure"]["area"] == pytest.approx(made["area"], rel=1e-12)
-    assert not any("turned over" in w for w in reply["warnings"]), reply["warnings"]
-    reversed_note = f"IGES DE {made['side']}: a surface of revolution under a mirror frame, given its axis reversed"
-    assert any(w.startswith(reversed_note) for w in reply["warnings"]) == mirrored, reply["warnings"]
     result = cad_replay.replay(document(text, solid["item"], solid["occurrence"], name="half.igs"))
     assert result["ok"], result
     assert result["bodies"][0]["measure"]["volume"] == pytest.approx(made["volume"], rel=1e-12)
+
+
+@pytest.mark.parametrize("apex_first", [False, True], ids=["rim-to-apex", "apex-to-rim"])
+def test_a_one_bound_cone_written_with_the_flipped_mirror_form_reads_open(worker, apex_first):
+    """A known limit, kept in view: a cone whose side is a 120 under a mirror frame, written as if the mirror
+    also turned the surface's natural normal (MIRROR_FORMS "flipped"), reads open: the reader takes the pole
+    at the profile's other end and leaves the side out ("a face around an open surface of revolution with one
+    bound"). Restating such a 120 about its reversed axis closed it, but was reverted, since on the
+    third-party CTC files it changed no volume and turned more faces over; no third-party file is known to
+    use this form. If a reader change closes it, this test says so."""
+    text, made = revolved_cone(apex_first=apex_first, frame=MIRROR_Y, mirror_form="flipped")
+    reply = iges_list(worker, text)
+    assert reply["ok"], reply
+    [solid] = reply["solids"]
+    assert (solid["closed"], solid["faces"]) == (False, 1), reply["warnings"]
+    assert any("one bound" in w for w in reply["warnings"]), reply["warnings"]
