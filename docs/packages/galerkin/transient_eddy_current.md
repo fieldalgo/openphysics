@@ -121,8 +121,9 @@ the met clauses and record the order; the assertion of the order is kept outside
 
 - P1 triangles only; uniform time steps; the run starts from rest.
 - Planar runs need flux walls; the return conductor `ground` of the time-harmonic solver is not offered yet.
-- No nonlinear (saturating) materials, motion or external circuits beyond one winding resistance per coil; winding
-  losses are not part of `joule_power`.
+- No nonlinear (saturating) materials or motion, and one winding resistance per coil at most; circuits with inductors,
+  capacitors and several sources are in [circuits coupled to 2D transient eddy currents](circuit_eddy_current.md).
+  Winding losses are not part of `joule_power`.
 - The axisymmetric maximum nodal error converges more slowly than second order, between orders 1.1 and 1.9 on the
   meshes tried (T4).
 - Backward Euler is strongly dissipative at the step sizes that suit BDF2 (T11).
