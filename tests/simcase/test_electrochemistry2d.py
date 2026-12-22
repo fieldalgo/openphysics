@@ -222,7 +222,7 @@ def k1_cases():
              "species": {"O": {"charge_number": 1, "diffusion_coefficient": "1e-9 m^2/s"}},
              "bulk": {"right": {"concentration": {"O": "10 mol/m^3"}, "electric_potential": "0 V"}},
              # on the border of a hole: a concentration tag that shares no node with the bulk's potential tag
-             # (the engine splits a shared corner's potential residual with a concentration-only tag; reported)
+             # (the corner case is its own test below)
              "prescribed_concentration": {"outer": {"O": "5 mol/m^3"}},
              "electrodes": {"left": _bv("-0.1 V", electrons=1, stoichiometry={"O": 1}, cathodic_orders={"O": 1},
                                         reference_concentration={"O": "10 mol/m^3"})}},
@@ -918,3 +918,23 @@ def test_post_hoc_the_overpotential_has_the_engine_sign(monkeypatch):
     want = 0.1 - np.asarray(result.electric_potential)[nodes] - 0.0
     eta = kind.overpotentials(kwargs, result.solved, mesh)["left"]
     assert np.array_equal(eta, want) and np.all(eta > 0)
+
+
+def test_a_concentration_tag_meeting_the_bulk_at_a_corner_balances(monkeypatch):
+    """Supporting mode, prescribed_concentration on top meeting the bulk (with a potential) on the right at a corner:
+    the reported currents and species rates balance, and the document still equals the engine's own call."""
+    doc = _strip({"type": TERTIARY, "temperature": "298.15 K", "transport": "supporting-electrolyte",
+                  "species": {"O": {"charge_number": 1, "diffusion_coefficient": "1e-9 m^2/s"}},
+                  "bulk": {"right": {"concentration": {"O": "10 mol/m^3"}, "electric_potential": "0 V"}},
+                  "prescribed_concentration": {"top": {"O": "5 mol/m^3"}},
+                  "electrodes": {"left": _bv("-0.1 V", electrons=1, stoichiometry={"O": 1}, cathodic_orders={"O": 1},
+                                             reference_concentration={"O": "10 mol/m^3"})}})
+    calls = spy_on(monkeypatch)
+    result = run(Document.from_dict(copy.deepcopy(doc)), verbose=False)
+    (fname, mesh, _kwargs), = calls
+    monkeypatch.undo()
+    direct = getattr(ec, fname)(mesh, **own_arguments(doc, mesh)[1])
+    assert sha(result.electric_potential) == sha(direct.electric_potential)
+    s = result.summary()
+    assert s["relative_charge_balance"]["value"] <= 1e-9, s["inward_current_per_depth"]
+    assert s["relative_species_balance"]["O"]["value"] <= 1e-9, s["inward_species_rate_per_depth"]

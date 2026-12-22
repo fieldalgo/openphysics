@@ -138,10 +138,9 @@ time axis (state 0 is the initial state).
 - **The distribution:** primary, secondary or tertiary with its transport.
 - **The solve:** Newton iterations and the final relative residual.
 
-The currents, rates and Faradaic currents are the engine's own numbers. The balances therefore show what the
-engine reports, including one known engine case. In the supporting mode, where a `prescribed_concentration`
-boundary shares a corner node with a potential (bulk) boundary, the reported currents do not balance. This has
-been reported for the engine.
+The currents, rates and Faradaic currents are the engine's own numbers, so the balances check what the engine
+reports. A `prescribed_concentration` boundary that meets a bulk boundary at a corner is one of the checked cases
+(`test_a_concentration_tag_meeting_the_bulk_at_a_corner_balances`).
 
 ## Validation
 
