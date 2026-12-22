@@ -523,9 +523,10 @@ In the feature tree each of the four has its own fields (the sizes, gap and heal
 a cylinder's axis, *Leave out the enclosed bodies*, the hollow body and void number, and the kept faces or enclosed
 bodies, each with **Drop**); a change to them is made only through **Preview** and the preview bar's **Apply**.
 
-Not yet checked against the worker: the features' replies (the groups, the repair's report) are read from a
-`features` list in the model reply, a shape the worker tracks have not fixed; until they do, these parts were
-built and tested on fixtures of contract sections 5 and 6.
+Not yet checked against the worker: the CAD worker reads the four commands and refuses each as not built yet,
+which the preview bar shows (Apply stays off); the features' replies (the groups, the repair's report) are read
+from a `features` list in the model reply, a shape the worker tracks have not fixed; until they do, these parts
+were built and tested on fixtures of contract sections 5 and 6.
 
 ### Imported solid names and colours (version 16)
 
