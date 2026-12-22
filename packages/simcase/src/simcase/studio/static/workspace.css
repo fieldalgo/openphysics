@@ -608,6 +608,15 @@ dialog::backdrop{background:#162a4b66}
 .m3-compare{max-width:100%;display:block;overflow-x:auto}
 .m3-compare td:last-child{white-space:nowrap}
 .m3-notice{border-left:3px solid #b7791f;background:#fdf6e7;padding:6px 8px;max-width:720px;font-size:13px}
+.m3-stopped{border-left:3px solid #a33a2c;background:#fbeeec;padding:6px 8px;max-width:720px;font-size:13px}
+.m3-stopped p{margin:2px 0}
+.m3-warning{border-left:3px solid #b7791f;background:#fdf6e7;padding:4px 8px;max-width:720px;font-size:13px}
+.m3-run-stopped #m3-run-steps li:last-child{color:#a33a2c;font-weight:600}
+.m3-curve{margin:8px 0;max-width:100%;overflow-x:auto}
+.m3-curve-axes{display:flex;flex-wrap:wrap;gap:8px}
+.m3-curve-axes select{max-width:100%}
+.m3-curve [data-m3-curve-step]{cursor:pointer}
+.m3-curve [data-m3-curve-step][aria-current="true"]{stroke:#1f2933;stroke-width:2}
 #m3-compare-inputs{font-size:13px}
 
 .card-3d-cell{display:flex;flex-direction:column;gap:6px}

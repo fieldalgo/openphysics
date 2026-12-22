@@ -16,7 +16,7 @@ import {JOULE,jouleRows,isJoule} from './workspace-model3d-joule.mjs';   // J1
 import {STRESS,STRESS_RECORD,stressRows,isStress} from './workspace-model3d-stress.mjs';   // S1
 import {ELASTIC_RECORD,solidRows,solidOf,STRINGS as SOLID_WORDS} from './workspace-model3d-structure.mjs';   // E1, M1
 import {MODES_RECORD} from './workspace-model3d-modes.mjs';   // M1
-import {NONLINEAR_RECORDS,nonlinearRows,nonlinearOf,isNonlinearRecord,runWords as nonlinearRunWords} from './workspace-model3d-nonlinear.mjs';   // N1
+import {NONLINEAR_RECORDS,nonlinearRows,nonlinearOf,isNonlinearRecord,runWords as nonlinearRunWords,stoppedOf,stoppedText} from './workspace-model3d-nonlinear.mjs';   // N1
 import {WAVE_RECORDS,waveRows,waveOf,isWaveRecord,runWords as waveRunWords} from './workspace-model3d-wave.mjs';   // W1
 import {TRANSIENT,transientRows,studyRow,windowNote,isTransient} from './workspace-model3d-transient.mjs';   // T1 (H1)
 import {extrudeFields,extrudeSummary,newExtrude,profileProblem,profileWords} from './workspace-model3d-extrude.mjs';
@@ -347,7 +347,7 @@ export function treeRows(doc,check=null,refused=null,words=null,{runs=[],checkin
  const est=!refused&&check?.mesh?.ok&&words?words.estimateText(check.mesh.estimate):'';
  if(!solidOf(doc)&&!nonlinearOf(doc)&&!waveOf(doc))rows.push(...heatRows(doc,check,refused,checking));
  rows.push(...solidRows(doc,check));             // E1, M1: Structure or Natural frequencies, in place of heat
- rows.push(...nonlinearRows(doc,check));         // N1: Contact, Plasticity or Large deformation, in place of heat
+ rows.push(...nonlinearRows(doc,check,runs[keptRunFor(doc,runs)]??null));   // N1: Contact, Plasticity or Large deformation; the kept run's warnings
  rows.push(...waveRows(doc,check));              // W1: Driven guide, Induction heating, Acoustic pressure or modes
  rows.push(...jouleRows(doc,check,failure));     // J1: Electric currents and Multiphysics
  rows.push(...stressRows(doc,check,failure));    // S1: Solid mechanics and Multiphysics
@@ -355,7 +355,7 @@ export function treeRows(doc,check=null,refused=null,words=null,{runs=[],checkin
   problem:!!meshOff&&(meshOff.feature_index===null||meshOff.feature_index===undefined)});
  const study=studyRow(doc);rows.push({key:'study',label:study.label,level:2,note:study.note,problem:false});   // T1: Steady or Time dependent
  rows.push({key:'results',label:'Results',level:2,note:runs.length?`${runs.length} ${runs.length===1?'run':'runs'}`:'no run yet',problem:false});
- runs.forEach((r,i)=>rows.push({key:`run:${i+1}`,label:isWaveRecord(r)?`Run ${i+1} · ${waveRunWords(r)}`:isNonlinearRecord(r)?`Run ${i+1} · ${nonlinearRunWords(r)}`:r?.result===STRESS_RECORD||r?.result===ELASTIC_RECORD?`Run ${i+1} · Displacement (deformed) · von Mises stress`:r?.result===MODES_RECORD?`Run ${i+1} · ${SOLID_WORDS.en.run_modes}`:`Run ${i+1} · Temperature (surfaces)`,level:3,note:'',problem:false}));   // S1: a stress run's row
+ runs.forEach((r,i)=>rows.push({key:`run:${i+1}`,label:isWaveRecord(r)?`Run ${i+1} · ${waveRunWords(r)}`:isNonlinearRecord(r)?(stoppedOf(r)?`Run ${i+1} · ${stoppedText(stoppedOf(r))}`:`Run ${i+1} · ${nonlinearRunWords(r)}`):r?.result===STRESS_RECORD||r?.result===ELASTIC_RECORD?`Run ${i+1} · Displacement (deformed) · von Mises stress`:r?.result===MODES_RECORD?`Run ${i+1} · ${SOLID_WORDS.en.run_modes}`:`Run ${i+1} · Temperature (surfaces)`,level:3,note:'',problem:false}));   // S1: a stress run's row
  return rows;
 }
 
@@ -1019,6 +1019,7 @@ export function runProgress(s){
  if(s.status==='cancelled')return 'Run cancelled; nothing kept.';
  if(s.status==='error')return 'Run failed: '+(s.error?.message||'unknown error');
  if(s.status==='done')return 'Done';
+ if(s.status==='stopped')return 'Stopped: '+(s.error?.message||'the load path stopped');   // a load path's converged part is kept
  return `${{mesh:'Meshing',solve:'Solving',done:'Done'}[s.step]||'Running'} · ${clock(s.elapsed_s||0)}`+(s.longer_than_estimate?' · taking longer than the estimate':'');
 }
 /**
