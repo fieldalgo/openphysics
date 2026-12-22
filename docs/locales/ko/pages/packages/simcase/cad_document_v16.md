@@ -147,6 +147,14 @@ Q6). 새 파일이 더하는 인스턴스는 `replaceCadFile`이 만들지 않�
 가져오기를 권하며, 그 값이 추정값이라고 보입니다. 셸이 닫히는지는 `repair`의 결과이고, 셸을 열린 채로 두는
 `repair`는 `open`으로 거부됩니다(2026-12-22 사용자 결정). 셸이 전혀 없는 면 집합은 `surface_model`입니다.
 
+**솔리드와 모서리를 함께 쓰는 면.** 읽기가 솔리드를 하나도 주지 않고(버전 7의 `empty`) 파일의 면에 세 면 이상이
+쓰는 모서리가 있으면, 면을 셸로 나눌 수 없어 솔리드와 그 모서리를 함께 쓰는 옆의 면(채움면이나 작도면)이 한
+면 집합으로 들어온 것입니다. 그런 파일은 `empty` 대신 `CAD_IMPORT` `nonmanifold`, `params`
+`{"edges_over_two", "faces"}`로 거부합니다. 그런 모서리의 수와, 그 모서리를 쓰는 면을 그 형식이 면을 부르는
+번호로(STEP은 면 엔티티 번호, IGES는 144나 143의 디렉터리 항목 번호) 많아야 20개, 오름차순으로 줍니다.
+작업기는 어떤 면을 뺄지 짐작하지 않습니다. 사용자가 파일을 쓴 CAD 시스템에서 남는 면을 지웁니다. 솔리드의
+모서리를 하나도 함께 쓰지 않는 따로 된 면 집합은 전처럼 솔리드 옆에 자신의 `surface_model`로 나열됩니다.
+
 **확인한 것.** NIST MBE PMI 시험 부품에서는 닫히지 않은 목록의 솔리드가 모두 파일이 표면 모델로 밝힌 것이므로,
 `open_kind`는 거기서 확인합니다. 그 파일들에는 열린 솔리드가 없어서, `open_solid`의 측정은 손으로 만든 시험
 파일로만 확인합니다.
@@ -441,7 +449,7 @@ Q5). `"op": "merge_faces"`를 가진 문서는 다른 모르는 명령처럼 `CA
 
 | 코드 | 이유 |
 |---|---|
-| `CAD_IMPORT` | `format`(3절과 4.6절), `units`(4.6절), `placement`와 `assembly_size`(4.2절)를 얻음. `open`은 4.4절의 키를 얻음 |
+| `CAD_IMPORT` | `format`(3절과 4.6절), `units`(4.6절), `placement`와 `assembly_size`(4.2절), `nonmanifold`(4.4절)를 얻음. `open`은 4.4절의 키를 얻음 |
 | `CAD_REPAIR`(새) | `unsupported`, `open`, `invalid`, `kernel` |
 | `CAD_DEFEATURE`(새) | `too_many`, `kernel`, `disconnected`, `invalid` |
 | `CAD_ENCLOSURE`(새) | `empty`, `kernel`, `invalid` |
