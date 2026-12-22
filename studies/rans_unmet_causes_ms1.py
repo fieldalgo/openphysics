@@ -60,7 +60,7 @@ out = {}
 which = sys.argv[1]
 if which in ("e1", "all"):
     r, hist, sec, mesh = solve(16, None, 3000)
-    out["E1"] = dict(converged=r is not None, steps=len(hist), last=hist[-1], every100=hist[::100], last200=hist[-200:],
+    out["E1"] = dict(converged=r is not None, steps=len(hist) - 1,              # history holds step 0 too last=hist[-1], every100=hist[::100], last200=hist[-200:],
                      seconds=sec, limit_cycle=limit_cycle(hist), **summary(r, mesh))
     print("E1", {k: v for k, v in out["E1"].items() if k not in ("last200", "every100")}, flush=True)
     Path("group_c_e1.json").write_text(json.dumps(out["E1"], indent=1, default=float))
@@ -68,7 +68,7 @@ if which in ("e2", "all"):
     prev, rows = None, []
     for n in (8, 16, 32):
         r, hist, sec, mesh = solve(n, prev)
-        rows.append(dict(n=n, converged=r is not None, steps=len(hist), last=hist[-1], seconds=sec, **summary(r, mesh)))
+        rows.append(dict(n=n, converged=r is not None, steps=len(hist) - 1, last=hist[-1], seconds=sec, **summary(r, mesh)))
         print("E2", rows[-1], flush=True)
         if r is None:
             break
