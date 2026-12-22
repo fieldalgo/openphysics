@@ -1395,6 +1395,16 @@ POROELASTICITY_OUTPUT_ONLY = {"darcy_velocity": "m/s", "effective_stress": "Pa",
                               "fluid_volume_per_depth": "m^2", "balance_residual": "1", "fluid_balance_residual": "1",
                               "force_balance_residual": "1"}
 
+# The registry addition of galerkin.frame3d: section dimensions and the torsion constant, the line force density,
+# section forces and nodal moments (outputs), and the mode outputs.
+FRAME_MENUS = {"width": ('um', 'mm', 'cm', 'm', 'in'), "height": ('um', 'mm', 'cm', 'm', 'in'), "tube_outer_radius": ('um', 'mm', 'cm', 'm', 'in'), "tube_inner_radius": ('um', 'mm', 'cm', 'm', 'in'), "flange_width": ('um', 'mm', 'cm', 'm', 'in'),
+               "flange_thickness": ('um', 'mm', 'cm', 'm', 'in'), "web_thickness": ('um', 'mm', 'cm', 'm', 'in'), "torsion_constant": ("mm^4", "cm^4", "m^4"),
+               "line_force_density": ("N/m", "N/mm", "kN/m"), "shear_force": ("N", "kN"),
+               "reaction_moment": ("N mm", "N m", "kN m"), "applied_moment": ("N mm", "N m", "kN m"),
+               "normal_stress": ("Pa", "kPa", "MPa", "GPa")}
+FRAME_OUTPUT_ONLY = {"torsion_energy_fraction": "1", "mode_displacement": "1", "mode_rotation": "1/m",
+                     "buckling_rotation": "1/m", "modal_mass": "kg"}
+
 
 # The registry addition of refsol.buckling: column and plate geometry, the shear correction factor, the load ratio
 # and the critical loads (output).
@@ -1528,7 +1538,7 @@ def test_r11_every_menu_equals_the_design_table():
               ROTATING_MACHINE_MENUS, LEVEL_SET_MENUS, TOPOLOGY_MMA_OUTPUT_ONLY, TOPOLOGY_MMA_MENUS,
               ELECTROCHEMISTRY_MENUS, ELECTROCHEMISTRY_OUTPUT_ONLY, SHELL_DOCUMENT_MENUS,
               ELECTROCHEMISTRY_DOCUMENT_MENUS, ELECTROCHEMISTRY_DOCUMENT_OUTPUT_ONLY, POROELASTICITY_MENUS,
-              POROELASTICITY_OUTPUT_ONLY)
+              POROELASTICITY_OUTPUT_ONLY, FRAME_MENUS, FRAME_OUTPUT_ONLY)
     assert set().union(*tables) == set(BASES) and sum(len(t) for t in tables) == len(BASES)
     for base, menu in {**DESIGN_MENUS, **PHASE2_MENUS, **PHASE3_MENUS, **PHASE3_L3_MENUS,
                        **PHASE3_L3_RADIUS_MENUS, **GROUP_INDEX_MENUS, **PML_SEARCH_MENUS, **MAGNETOSTATICS_MENUS,
@@ -1544,7 +1554,8 @@ def test_r11_every_menu_equals_the_design_table():
                        **HYPERELASTIC_MODEL_MENUS, **FATIGUE_MENUS, **RESPONSE_SPECTRUM_MENUS,
                        **NONLINEAR_MATERIAL_MENUS, **HYPERELASTIC_DOCUMENT_MENUS, **PIEZO_LOSS_MENUS,
                        **RANS_MENUS, **ROTATING_MACHINE_MENUS, **LEVEL_SET_MENUS, **TOPOLOGY_MMA_MENUS,
-                       **ELECTROCHEMISTRY_MENUS, **ELECTROCHEMISTRY_DOCUMENT_MENUS, **POROELASTICITY_MENUS}.items():
+                       **ELECTROCHEMISTRY_MENUS, **ELECTROCHEMISTRY_DOCUMENT_MENUS, **POROELASTICITY_MENUS,
+                       **FRAME_MENUS}.items():
         want = menu + ((CANONICAL_ADDED[base],) if base in CANONICAL_ADDED else ())
         assert units.menu(base) == want, (base, units.menu(base), want)
     for base, unit in CANONICAL_ADDED.items():
@@ -1561,7 +1572,8 @@ def test_r11_every_menu_equals_the_design_table():
                        **HYPERELASTICITY_DOCUMENT_OUTPUT_ONLY, **CONTACT_DOCUMENT_OUTPUT_ONLY,
                        **PIEZO_MODES_DOCUMENT_OUTPUT_ONLY, **PIEZO_HARMONIC_DOCUMENT_OUTPUT_ONLY,
                        **TOPOLOGY3D_OUTPUT_ONLY, **TOPOLOGY_MMA_OUTPUT_ONLY, **ELECTROCHEMISTRY_OUTPUT_ONLY,
-                       **ELECTROCHEMISTRY_DOCUMENT_OUTPUT_ONLY, **POROELASTICITY_OUTPUT_ONLY}.items():
+                       **ELECTROCHEMISTRY_DOCUMENT_OUTPUT_ONLY, **POROELASTICITY_OUTPUT_ONLY,
+                       **FRAME_OUTPUT_ONLY}.items():
         assert units.menu(base) == (unit,), (base, units.menu(base), unit)
         assert units.quantity(base).places == ("result",) or base in OUTPUT_AND_API, base
 
@@ -2042,7 +2054,11 @@ def test_p2_names_are_legal_with_their_unit_and_places():
     # galerkin's porous flow and poroelasticity add the bases of POROELASTICITY_MENUS and POROELASTICITY_OUTPUT_ONLY,
     # the roles prescribed_ and initial_pore_pressure and the outward_ direction of volumetric_flow_rate_per_depth:
     # 509 and 673 until then.
-    assert len(units._ENTRIES) == 522 and len(names) == 691
+    # galerkin.frame3d adds 18 entries (section dimensions, torsion_constant, line_force_density, section forces,
+    # nodal moments and the mode outputs; FRAME_MENUS, FRAME_OUTPUT_ONLY) and an api place for moment: 522 and 691
+    # until then.
+    assert units.quantity("moment").places == ("api", "result")
+    assert len(units._ENTRIES) == 540 and len(names) == 709
 
 
 P3_L2_NAMES = {  # name: (canonical unit, places) for every name L2 commit 5 of the galerkin step makes legal
