@@ -299,22 +299,21 @@ def too_deep() -> DocumentError:
 def _read(node, segments, found, active):
     if isinstance(node, (dict, list, tuple)) and len(segments) >= MAX_DEPTH:
         raise _TooDeep                  # the recursion never goes deeper than the limit
-    where = display_path(segments)
     if isinstance(node, str) and not _is_text(node):
-        found.append(Diagnostic("E-JSON", where, f"the string {_SURROGATE}"))
+        found.append(Diagnostic("E-JSON", display_path(segments), f"the string {_SURROGATE}"))
         return None
     if node is None or isinstance(node, (bool, str)):
         return node
     if isinstance(node, numbers.Integral):
         node = int(node)
         if node >= _LONGEST or node <= -(_LONGEST // 10):                   # its JSON text is over the bound
-            found.append(Diagnostic("E-DOMAIN", where, f"a number of {_characters(node)} characters is longer than "
+            found.append(Diagnostic("E-DOMAIN", display_path(segments), f"a number of {_characters(node)} characters is longer than "
                                     f"the {MAX_NUMBER_CHARS} this reader takes"))
             return None
         return node
     if isinstance(node, Decimal):
         if not node.is_finite():
-            found.append(Diagnostic("E-JSON", where, f"{node} is not JSON; a document holds finite numbers only"))
+            found.append(Diagnostic("E-JSON", display_path(segments), f"{node} is not JSON; a document holds finite numbers only"))
             return None
         return node
     if isinstance(node, numbers.Real):
@@ -322,15 +321,15 @@ def _read(node, segments, found, active):
             x = float(node)
         except OverflowError:
             largest = f"{sys.float_info.max:.1e}".replace("e+", "e")
-            found.append(Diagnostic("E-DOMAIN", where, f"the value is beyond the largest double (about {largest})"))
+            found.append(Diagnostic("E-DOMAIN", display_path(segments), f"the value is beyond the largest double (about {largest})"))
             return None
         if not math.isfinite(x):
-            found.append(Diagnostic("E-JSON", where, f"{x!r} is not JSON; a document holds finite numbers only"))
+            found.append(Diagnostic("E-JSON", display_path(segments), f"{x!r} is not JSON; a document holds finite numbers only"))
             return None
         return Decimal(float.__repr__(x))
     if isinstance(node, (dict, list, tuple)):
         if id(node) in active:
-            found.append(Diagnostic("E-JSON", where, "the object contains itself"))
+            found.append(Diagnostic("E-JSON", display_path(segments), "the object contains itself"))
             return None
         active.add(id(node))
         try:
@@ -338,17 +337,17 @@ def _read(node, segments, found, active):
                 out = {}
                 for k, v in node.items():
                     if not isinstance(k, str):
-                        found.append(Diagnostic("E-JSON", where, f"key {k!r} is not a string; JSON keys are strings"))
+                        found.append(Diagnostic("E-JSON", display_path(segments), f"key {k!r} is not a string; JSON keys are strings"))
                         continue
                     if not _is_text(k):
-                        found.append(Diagnostic("E-JSON", where, f"a key of this object {_SURROGATE}"))
+                        found.append(Diagnostic("E-JSON", display_path(segments), f"a key of this object {_SURROGATE}"))
                         continue
                     out[k] = _read(v, segments + [k], found, active)
                 return out
             return [_read(v, segments + [i], found, active) for i, v in enumerate(node)]
         finally:
             active.discard(id(node))
-    found.append(Diagnostic("E-JSON", where, f"a {type(node).__name__} is not a JSON value"))
+    found.append(Diagnostic("E-JSON", display_path(segments), f"a {type(node).__name__} is not a JSON value"))
     return None
 
 
