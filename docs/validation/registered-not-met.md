@@ -330,21 +330,25 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Next action:** not documented
   - **Impact:** Garofalo creep at a material point (first step, private): not established: "B2 (a) elastic 1D reference; Reference: Timoshenko, generalized plane strain; Threshold: ≤ 1e-8"
 - **Item** ([3D creep on linear tetrahedra (`galerkin._creep3d`, private)](../packages/galerkin/creep.md#3d-creep-on-linear-tetrahedra-galerkin_creep3d-private)): Check: B2 1D reference, 200 vs 400 elements; Reference: —; Threshold: ≤ 1e-6; Result: **registered, not met**: 2.5e-5 (Garofalo), 7.1e-5 (Anand) > 1e-6
-  - **Cause:** not documented
-  - **Next action:** not documented
+  - **Cause:** "The reference itself converges at order 2 in the compared stress."
+  - **Next action:** "1e-6 between two halvings needs about 800 elements without creep and more than 1600 with it."
   - **Impact:** Garofalo creep at a material point (first step, private): not established: "B2 1D reference, 200 vs 400 elements; Reference: —; Threshold: ≤ 1e-6"
 - **Item** ([3D creep on linear tetrahedra (`galerkin._creep3d`, private)](../packages/galerkin/creep.md#3d-creep-on-linear-tetrahedra-galerkin_creep3d-private)): Check: B2 (b) quarter cylinder, nr = 8, 16, 32, thermal cycling; Reference: 1D axisymmetric reference on the same time grid; Threshold: order ≥ 0.9, ≤ 2e-2 at nr = 32; Result: **registered, not met**: 0.239, 0.155, 0.0908 (orders 0.62, 0.77) Garofalo; 0.596, 0.420, 0.275 (orders 0.51, 0.61) Anand
   - **Cause:** "So the P1 discretization on these meshes, not the creep coupling, sets the slow pre-asymptotic rate."
   - **Next action:** "A separate study was registered before its results to answer one question."
   - **Impact:** Garofalo creep at a material point (first step, private): not established: "B2 (b) quarter cylinder, nr = 8, 16, 32, thermal cycling; Reference: 1D axisymmetric reference on the same time grid; Threshold: order ≥ 0.9, ≤ 2e-2 at nr = 32"
 - **Item** ([3D creep on linear tetrahedra (`galerkin._creep3d`, private)](../packages/galerkin/creep.md#3d-creep-on-linear-tetrahedra-galerkin_creep3d-private)): Check: B3 (b, c) global Newton; Reference: last observed order; e_{k+1}/e_k²; Threshold: ≥ 1.8; ≤ 1e3; Result: Garofalo met; **Anand registered, not met**: last order 1.783 < 1.8
-  - **Cause:** not documented
+  - **Cause:** "the Anand Newton order 1.783: cause not established"
   - **Next action:** not documented
   - **Impact:** Garofalo creep at a material point (first step, private): not established: "**Anand registered, not met**: last order 1.783 < 1.8"
 - **Item** ([3D creep on linear tetrahedra (`galerkin._creep3d`, private)](../packages/galerkin/creep.md#3d-creep-on-linear-tetrahedra-galerkin_creep3d-private)): Check: B7 dissipation; energy balance under halving; Reference: work − elastic energy − dissipation; Threshold: ≥ 0 and nondecreasing; order 1 ± 0.1; Result: dissipation met; **order registered, not met**: 1.79, 1.42, 1.31, 1.20 (Garofalo), 1.12, 1.19, 1.31, 1.37 (Anand)
-  - **Cause:** not documented
+  - **Cause:** "Per step, the residual of the balance is −½ Δσ:Δε_c V, the energy defect of backward Euler"
   - **Next action:** not documented
   - **Impact:** Garofalo creep at a material point (first step, private): not established: "order 1 ± 0.1"
+- **Item** ([Causes of three B misses (study after the results)](../packages/galerkin/creep.md#causes-of-three-b-misses-study-after-the-results)): - An exactness check: with a temperature linear in r (exact u_r quadratic, which P2 represents), the reference at 100, 200 and 400 elements agrees to 1.74e-12 and 2.95e-12 (Haswell), 1.22e-12 and 4.93e-13 (SkylakeX). That check's registered bound, ≤ 1e-12, is registered, not met. Its values change with the BLAS kernel and grow with the element count, which is rounding in the reference's dense solve.
+  - **Cause:** "which is rounding in the reference's dense solve"
+  - **Next action:** not documented
+  - **Impact:** Garofalo creep at a material point (first step, private): not established: "That check's registered bound, ≤ 1e-12, is registered, not met"
 - **Item** ([Why B2(b) converges slowly (registered study C1–C3)](../packages/galerkin/creep.md#why-b2b-converges-slowly-registered-study-c1c3)): Check: C3 B2 with Garofalo, nr = 8–64; Threshold: order ≥ 0.9 at 32 → 64; Result: **registered, not met**: errors 0.239, 0.155, 0.0908, 0.0492; orders 0.62, 0.77, 0.885
   - **Cause:** "By the reading registered with the criteria, C1 (a) and (b) both met means the cause is (i): P1's pre-asymptotic range, not a model difference."
   - **Next action:** not documented
@@ -925,7 +929,7 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Next action:** not documented
   - **Impact:** Shells in space: not established: "Cylinder R = 1, h = 0.01, length 2, ν = 0.3, internal pressure, clamped ends (quarter model); Reference: Donnell's edge solution w_∞[1 − e^(−λx)(cos λx + sin λx)], w_∞ = (1 − ν²) p R²/(E h); Verdict and first-run result: **registered, not met** at n_x = 128, n_θ = 16: centre 4.5e-2 (bound 5e-3), boundary-layer profile 1.06e-1 (bound 2e-2), order in n_x 0.01 (bound 1.5)"
 - **Item** ([Validation](../packages/galerkin/shell.md#validation)): Case: Sphere R = 1, h = 0.01, external pressure, octant on a (θ, φ) grid; Reference: membrane solution u_r = −p R² (1 − ν)/(2 E h); Verdict and first-run result: **registered, not met**: 1.11, 0.45, 1.1e-1 at n = 8, 16, 32 (bound 1e-2 at n = 32), order 2.0 (bound 1.5); Post hoc (alternating diagonals): not met: 1.10, 0.30, 7.4e-2, order 2.0
-  - **Cause:** not documented
+  - **Cause:** "So the cause is the flat-facet discretization, an error like (R/h) Δθ²"
   - **Next action:** not documented
   - **Impact:** Shells in space: not established: "Sphere R = 1, h = 0.01, external pressure, octant on a (θ, φ) grid; Reference: membrane solution u_r = −p R² (1 − ν)/(2 E h); Verdict and first-run result: **registered, not met**: 1.11, 0.45, 1.1e-1 at n = 8, 16, 32 (bound 1e-2 at n = 32)"
 - **Item** ([Validation of laminated shells](../packages/galerkin/shell.md#validation-of-laminated-shells)): Case: [0/90] simply supported (w, β·τ, u·τ held) under sine pressure, z = 0; Reference: same; Verdict and first-run result: **registered, not met: w 1.6e-5, β 1.7e-4, u 8.8e-4 (bound 1e-9)**. The plate has no drilling term; the shell's θ·n is continuous while the facets' in-plane rotation is not, so the penalty adds membrane stiffness once B couples bending to stretching. Post hoc: the difference scales with the drilling modulus (5e-11 at ×1e-6) and falls at order 3 with the mesh (8.1e-3, 1.4e-3, 2.2e-4 for u at n = 8, 16, 32)
@@ -941,15 +945,15 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Next action:** not documented
   - **Impact:** Shells in space: not established: "Free thermal expansion of one isotropic ply (α ΔT = 1e-3, R/h = 100): cylinder, spherical patch, rotated plane; Reference: exact: u = α ΔT (x − x_A), θ = 0, N = M = Q = 0; Verdict and first-run result: **registered, not met**: u 1.7e-10 to 2.3e-9, θ 1.6e-10 to 2.1e-9 (bounds 1e-10)"
 - **Item** ([Validation of laminated shells](../packages/galerkin/shell.md#validation-of-laminated-shells)): Case: Free expansion of [0/90/90/0] with the material axis at 30° on the rotated plane; Reference: exact: u = ε_T x, ε_T = A⁻¹ N_T; Verdict and first-run result: **registered, not met**: u 4.0e-9, θ 4.3e-9 (bounds 1e-10); N, M within 9e-12
-  - **Cause:** not documented
+  - **Cause:** "The free expansion of [0/90/90/0] at 30° and the bimetal twist are limited by floating-point rounding"
   - **Next action:** not documented
   - **Impact:** Shells in space: not established: "Free expansion of [0/90/90/0] with the material axis at 30° on the rotated plane; Reference: exact: u = ε_T x, ε_T = A⁻¹ N_T; Verdict and first-run result: **registered, not met**: u 4.0e-9, θ 4.3e-9 (bounds 1e-10)"
 - **Item** ([Validation of laminated shells](../packages/galerkin/shell.md#validation-of-laminated-shells)): Case: Free bimetal curvature on the rotated plane, a/h = 100 and 10; Reference: Timoshenko (`refsol.bimetal`); Verdict and first-run result: mean curvature within 1.2e-11 and 2.2e-13 (bound 1e-10); **registered, not met: twist κ_xy 4.7e-11 and 7.5e-12 of κ (bound 1e-12)**
-  - **Cause:** not documented
+  - **Cause:** "The free expansion of [0/90/90/0] at 30° and the bimetal twist are limited by floating-point rounding"
   - **Next action:** not documented
   - **Impact:** Shells in space: not established: "twist κ_xy 4.7e-11 and 7.5e-12 of κ (bound 1e-12)"
 - **Item** ([Validation of laminated shells](../packages/galerkin/shell.md#validation-of-laminated-shells)): Case: [0/90/90/0] cylinder under internal pressure, symmetric ends (R/h = 100), n_x = 32; Reference: membrane state w = R ε_θ; Verdict and first-run result: **registered, not met: 6.3e-3 at n_θ = 32 (bound 2e-3)**; 1.6e-2, 1.1e-2 at n_θ = 8, 16. The registered ε_θ = N_θ A₁₁/(A₁₁A₂₂ − A₁₂²) is the N_x = 0 strain; with u_x held ε_x = 0 and w = pR²/A₂₂, 4e-4 away (5.9e-3 against it). Post hoc: at n_x = 64 the range is 0.998–1.0014, independent of the drilling modulus
-  - **Cause:** not documented
+  - **Cause:** "The [0/90/90/0] cylinder's cause is not established."
   - **Next action:** not documented
   - **Impact:** Shells in space: not established: "[0/90/90/0] cylinder under internal pressure, symmetric ends (R/h = 100), n_x = 32; Reference: membrane state w = R ε_θ; Verdict and first-run result: **registered, not met: 6.3e-3 at n_θ = 32 (bound 2e-3)**"
 - **Item** ([Validation of laminated shells](../packages/galerkin/shell.md#validation-of-laminated-shells)): Case: A constant temperature as a callable against the scalar path; Reference: equal; Verdict and first-run result: **registered, not met: 4.3e-9 (bound 1e-13)**, the same rounding sensitivity
