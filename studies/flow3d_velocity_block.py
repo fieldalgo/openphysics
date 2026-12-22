@@ -23,6 +23,8 @@ Candidates:
 - rootnode: PyAMG's root-node aggregation on the node blocks;
 - air: PyAMG's AIR (approximate ideal restriction) on the scalar rows;
 - rs_blockdiag: classical Ruge-Stuben per velocity component on the component-diagonal blocks of F;
+- pmg_scipy: the two-level cycle with SciPy only (block sweeps as natural-order LU solves of the block-lower and
+  block-upper parts, the coarse correction by a sparse LU of P^T F P);
 - pmg_line: the two-level cycle with one multiplicative Schwarz sweep over the z-lines of P2 nodes (all three
   components of a line at once) each way; defined from the node coordinates, so for box meshes only.
 
@@ -55,7 +57,7 @@ from galerkin import _navier_stokes3d_krylov as kr  # noqa: E402
 ETA = 1e-6
 CAP = 1000
 CANDIDATES = ("vcycle", "vcycle2", "pmg", "pmg_gs4", "pmg2", "pmg_cheb", "pmg_schwarz", "pmg_oseen", "sa_theta",
-              "sa_evolution", "rootnode", "air", "rs_blockdiag", "pmg_line")
+              "sa_evolution", "rootnode", "air", "rs_blockdiag", "pmg_line", "pmg_scipy")
 
 
 def _mib(matrices):
@@ -200,6 +202,35 @@ def _two_level(ctx, full, smoother="gs", sweeps=2, cycles=1):
     return apply, _hierarchy_mib(h) + _mib([sp.csr_matrix(P)]) + extra_mib
 
 
+def _two_level_scipy(ctx, full, sweeps=2):
+    """The two-level cycle with SciPy only: block Gauss-Seidel sweeps as sparse LU solves of the 3 x 3 block-lower
+    (forward) and block-upper (backward) parts in natural order, and the coarse correction by a sparse LU of
+    P^T F P."""
+    csr = full.tocsr()
+    n = csr.shape[0]
+    coo = csr.tocoo()
+    block_row, block_col = coo.row//3, coo.col//3
+    lower = sp.csr_matrix((coo.data[block_row >= block_col], (coo.row[block_row >= block_col],
+                                                               coo.col[block_row >= block_col])), shape=(n, n))
+    upper = sp.csr_matrix((coo.data[block_row <= block_col], (coo.row[block_row <= block_col],
+                                                               coo.col[block_row <= block_col])), shape=(n, n))
+    forward = splu(lower.tocsc(), permc_spec="NATURAL", diag_pivot_thresh=0.0)
+    backward = splu(upper.tocsc(), permc_spec="NATURAL", diag_pivot_thresh=0.0)
+    P = kr.p2_to_p1_prolongation(ctx.krylov.problem)
+    coarse = splu((P.T @ csr @ P).tocsc(), permc_spec="COLAMD")
+
+    def apply(r):
+        z = np.zeros_like(r)
+        for _ in range(sweeps):
+            z = z + forward.solve(r - csr @ z)
+        z = z + P @ coarse.solve(P.T @ (r - csr @ z))
+        for _ in range(sweeps):
+            z = z + backward.solve(r - csr @ z)
+        return z
+    size = sum((f.L.nnz + f.U.nnz)*12 for f in (forward, backward, coarse))/2**20
+    return apply, size + _mib([sp.csr_matrix(P)])
+
+
 def build_candidate(ctx, name):
     pyamg = ctx.pyamg
     if name in ("vcycle", "vcycle2"):
@@ -215,6 +246,8 @@ def build_candidate(ctx, name):
         return _two_level(ctx, ctx.full, smoother="cheb")
     if name == "pmg_schwarz":
         return _two_level(ctx, ctx.full, smoother="schwarz")
+    if name == "pmg_scipy":
+        return _two_level_scipy(ctx, ctx.full)
     if name == "pmg_line":
         return _two_level(ctx, ctx.full, smoother="line")
     if name == "pmg_oseen":
