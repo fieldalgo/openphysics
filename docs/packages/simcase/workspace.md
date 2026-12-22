@@ -2394,9 +2394,10 @@ Checks:
 
 Choose **Library → 2D physics** to run a 2D problem on its own page. The page is a shell over problem types; each
 type is an adapter that gives its values, fields and boundary rows, and the page draws them the same way. This
-release has two adapters through `/api/physics2d/run`: steady flow, the two document types of [2D flow](flow2d.md),
-`flow.stokes2d` and `flow.navier_stokes2d` (planar or axisymmetric), and conjugate heat, `thermal.conjugate2d`
-([below](#conjugate-heat-on-the-2d-page)). It opens with the channel past a post.
+release has three adapters through `/api/physics2d/run`: steady flow, the two document types of [2D
+flow](flow2d.md), `flow.stokes2d` and `flow.navier_stokes2d` (planar or axisymmetric); conjugate heat,
+`thermal.conjugate2d` ([below](#conjugate-heat-on-the-2d-page)); and porous media, `flow.darcy2d`
+([below](#porous-media-on-the-2d-page)). It opens with the channel past a post.
 
 - **Open.** **Open example** lists the three shipped flow documents (the channel past a post, the axisymmetric pipe
   inlet and the lid-driven cavity at Re 100) and planar Couette flow with end tractions ±μU/H. **Open document**
@@ -2497,6 +2498,30 @@ Checks: `tests/simcase/test_studio_physics2d_conjugate.py` (the route against `s
 against the summary, the warnings, the refusals, the bound, the setters' units against the reader, sessions) and
 `tools/studio_browser/physics2d_conjugate_browser.mjs` (the chip, a warning and a refused document at 1440 and 390
 pixels wide).
+
+### Porous media on the 2D page
+
+The third adapter runs [`flow.darcy2d`](porous2d.md) on the same mesh and with the same solve as `simcase.run` (the
+page's numbers are `simcase.run`'s bit for bit; the record keeps the SHA-256 of every result array). **Problem types
+→ Darcy flow (steady)** opens the shipped seepage under a sheet pile.
+
+- **Edit.** The tree lists the medium (a region document's materials, or a rectangle's physics entry): an isotropic
+  permeability and the viscosity; each boundary name (a pore pressure, an inward volumetric flux or impermeable); the
+  fluid source of each region; gravity (shown, not edited); the pressure's element order; the element size, or a
+  rectangle's subdivision count. A name that keeps its condition keeps its place in the document's order. A tensor
+  permeability and a time table are shown and kept as written. The units are the reader's (m^2; Pa s; Pa, kPa, MPa;
+  m/s; 1/s; m, mm, cm).
+- **Run.** The check estimates the triangles (a rectangle's 2 nx ny exactly, otherwise 4 A / h²) and the time (the
+  sheet pile with one thread: 14 s at P2 for 101,387 triangles). A mesh above 100,000 triangles is refused after
+  meshing and before the solve.
+- **Results.** **Colour by** offers the pore pressure (for P2, drawn from its vertex values) and, per triangle, the
+  Darcy flux |q| and its components. The arrows and streamlines follow the Darcy flux, which is constant on each
+  triangle. The **Boundaries** table gives each named boundary's outward flow rate per metre of depth. **Balance**
+  is the sum of the outward flow rates, less the fluid source when there is one, against the largest inflow; the
+  values add the engine's balance residual.
+
+Checks: `tests/simcase/test_studio_physics2d_porous.py` and `tools/studio_browser/physics2d_porous_browser.mjs` (the
+sheet pile at 1440 and 390 pixels wide).
 
 ## Multiphysics models: heat → optical modes
 
