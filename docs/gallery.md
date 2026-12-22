@@ -91,6 +91,7 @@ limits. Each script is run on its own and writes one PNG.
 | [First contact calculation: a roller on a block](packages/galerkin/contact2d_tutorial.md) | [`roller_contact.py`](../examples/galerkin/roller_contact.py) | Shear stress under the roller, and contact pressure against Hertz |
 | [First electrostatics calculation: two traces on a circuit board](packages/galerkin/electrostatics_tutorial.md) | [`coupled_traces.py`](../examples/galerkin/coupled_traces.py) | Potential around two traces, and coupling against the gap |
 | [First flow in time: oil around a shaft that starts to turn](packages/galerkin/transient_navier_stokes_tutorial.md) | [`shaft_spin_up.py`](../examples/galerkin/shaft_spin_up.py) | Oil speed at three instants, computed and exact |
+| [First large deformation: a soft strip bent far](packages/galerkin/hyperelasticity3d_tutorial.md) | [`soft_strip_bending.py`](../examples/galerkin/soft_strip_bending.py) | Bent shapes, and tip drop against linear theory |
 
 ## Limits
 

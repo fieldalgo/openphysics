@@ -79,3 +79,10 @@ def test_shaft_spin_up(tmp_path):
     (values,) = quick("shaft_spin_up", tmp_path)
     early, _, late = values["errors"]  # shares of the shaft's speed
     assert early < 0.08 and late < 0.02
+
+
+def test_soft_strip_bending(tmp_path):
+    (values,) = quick("soft_strip_bending", tmp_path)
+    assert values["tip_drop"][-1] == pytest.approx(values["beam_tip_drop"], rel=0.02)
+    assert values["linear_tip_drop"] > 0.100  # linear theory drops the tip by more than the strip's length
+    assert values["support_force"] == pytest.approx(0.075, rel=1e-6)
