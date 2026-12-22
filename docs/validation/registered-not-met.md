@@ -1466,6 +1466,13 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Next action:** not documented
   - **Impact:** Shells in space: not established: "A constant temperature as a callable against the scalar path; Reference: equal; Verdict and first-run result: **registered, not met: 4.3e-9 (bound 1e-13)**"
 
+### [species_transport.md](../packages/galerkin/species_transport.md)
+
+- **Item** ([Validation](../packages/galerkin/species_transport.md#validation)): Id: V8b; Case: Outflow layer, cell Péclet 10, 50 × 1 strip of square cells; Gate: SUPG: nodal values within [0, 1] by 1e-3, nodal error ≤ 1e-2; Galerkin: a node below 0 is the expected observation; Measured: SUPG: min −0.1375, max nodal error 0.1925: **registered, not met**; Galerkin min −1.392: observed as expected
+  - **Cause:** "V8b cause: the nodal exactness of SUPG is a 1D property."
+  - **Next action:** "Next action: a crosswind or element-diagonal-aware τ, registered as a stage-2 case"
+  - **Impact:** 2D transport of diluted species with reactions: not established: "SUPG: min −0.1375, max nodal error 0.1925"
+
 ### [stokes.md](../packages/galerkin/stokes.md)
 
 - **Item** ([Axisymmetric form](../packages/galerkin/stokes.md#axisymmetric-form)): Case: Injection: the axis condition off; Criterion: must break the manufactured case; Measured: **not met**: still converges at 2.90 and 2.98
