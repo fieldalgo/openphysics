@@ -260,6 +260,9 @@ The safeguard was added after the registered runs. Both rows are given.
 S misses because Newmark's average-acceleration rule has no numerical damping: started from rest, the bar keeps
 oscillating about the steady state (u_y(A) still changes by 5e-4 over the last step).
 
+The registered sensitivity runs of M: at Δt = 0.002 the coupling fails at t = 0.042 s; on the mesh refined once
+(2304 fluid triangles) the run completes, 5.7746 Hz against 5.8207 Hz (−0.79 %), 21.5 iterations per step.
+
 Checks added after the runs (post hoc):
 - **M at p = 0.7**, a smaller load (largest strain 0.89e-3): 5.8036 Hz against 5.8240 Hz, −0.35 %.
 - **M at p = 1 with `relative_tolerance=1e-9`:** 5.8036 Hz against 5.8230 Hz, −0.33 %, 27.5 iterations per step.
