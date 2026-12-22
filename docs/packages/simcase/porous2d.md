@@ -1,0 +1,140 @@
+# 2D porous media: Darcy flow and Biot consolidation (`flow.darcy2d`, `flow.darcy_transient2d`, `mechanics.poroelasticity2d`)
+
+**English** | [한국어](../../locales/ko/pages/packages/simcase/porous2d.md)
+
+[Documentation home](../../README.md)
+
+Three document kinds solve flow through a saturated porous medium in 2D, per metre of depth, from a JSON file:
+
+| Type | Engine |
+|---|---|
+| `flow.darcy2d` | steady Darcy flow, [`galerkin.porous_flow.solve_darcy`](../galerkin/porous_flow.md) |
+| `flow.darcy_transient2d` | transient Darcy flow with storage, `solve_transient_darcy` |
+| `mechanics.poroelasticity2d` | quasi-static Biot consolidation in plane strain, fully coupled, [`galerkin.poroelasticity.solve_poroelasticity`](../galerkin/poroelasticity.md) (Taylor–Hood P2/P1) |
+
+The kinds run from the command line and the Python API. Studio does not run them: `/api/validate` refuses them
+with the coded headless refusal. Examples:
+- [`porous_terzaghi_column.json`](../../../examples/simcase/porous_terzaghi_column.json): Terzaghi's column;
+- [`porous_sheet_pile_seepage.json`](../../../examples/simcase/porous_sheet_pile_seepage.json): seepage under a
+  sheet pile. Its flow is 3% below Harr's closed form because the example's pile is 0.2 m thick and Harr's has
+  no thickness; this is not a solver error (see [Validation](#validation));
+- [`porous_drained_layer.json`](../../../examples/simcase/porous_drained_layer.json): a drained layer whose top
+  pressure falls along a table;
+- [`porous_drained_layer_step.json`](../../../examples/simcase/porous_drained_layer_step.json): the same layer after
+  a pressure step.
+
+## Geometry and mesh
+
+There are two forms.
+- **Rectangle:** `geometry.domain` with `mesh.subdivision_count [nx, ny]`. It is meshed by galerkin's structured
+  grid, with the sides `left`, `right`, `bottom` and `top`. The material properties are on the physics entry,
+  as every rectangle document gives them. `materials` stays empty.
+- **Version 1 `2d` component:** regions, holes (`material: null`, impermeable and traction-free) and
+  `boundary_tags`, with `mesh.element_size`. It uses the region mesher of the heat documents, and each region takes
+  its properties from `materials.<m>`. Segment features with `boundary_tags` name parts of a side, such as the
+  ground surface on either side of a sheet pile.
+
+## Keys
+
+**Material properties** (on the physics entry for a rectangle, or in `materials.<m>` for regions):
+
+| Key | Types | Form |
+|---|---|---|
+| `permeability` | all | `"1e-12 m^2"`, or a symmetric tensor `{"unit": "m^2", "values": [k_xx, k_yy, k_xy]}` (refused unless positive definite) |
+| `dynamic_viscosity` | all | `"0.001 Pa s"` |
+| `fluid_mass_density` | all, with gravity | `"1000 kg/m^3"` (every material or none) |
+| `storage_coefficient` | transient, Biot | `"2e-8 1/Pa"`, `>= 0` |
+| `youngs_modulus`, `poisson_ratio` | Biot | `"10 MPa"`, `0.25` |
+| `biot_coefficient` | Biot | a number in [0, 1] |
+
+**Physics keys:**
+
+| Key | Types | Form |
+|---|---|---|
+| `prescribed_pore_pressure` | all | `{tag: value}`: the drained boundaries |
+| `inward_volumetric_flux` | all | `{tag: value}`, positive into the body; a tag may not also have a prescribed pressure |
+| `fluid_source_density` | all | `"1e-9 1/s"`, or `{region or "background": value}` on region documents (constant in time) |
+| `gravitational_acceleration` | all | `["0 m/s^2", "-9.81 m/s^2"]`, the gravity part of the Darcy flux; needs `fluid_mass_density` |
+| `element_order` | Darcy types | `1` (default) or `2` |
+| `initial_pore_pressure` | transient, Biot | a constant, default `0 Pa` |
+| `time_integration` | transient, Biot | `"bdf2"` (default: one backward-Euler step, then BDF2, on a uniform grid) or `"backward_euler"` |
+| `prescribed_displacement` | Biot | `{tag: {"x": value, "y": value}}`, at least one component per tag; the supports must hold both shifts and the rotation |
+| `traction` | Biot | `{tag: {"x": value, "y": value}}` (global components); on a component that the same tag prescribes, only a constant 0 |
+| `body_force_density` | Biot | `["0 N/m^3", "-18 kN/m^3"]` |
+| `plane` | Biot | `"strain"` (the default; plane stress and axisymmetric forms are refused) |
+
+In the transient types a `value` is a constant or a **time table**, linear between its points and held at both
+ends:
+
+```json
+{"waveform": "table", "time": {"unit": "s", "values": [0, 20]}, "values": {"unit": "kPa", "values": [10, 0]}}
+```
+
+The steady type refuses a table. Untagged boundaries are impermeable and, in Biot, traction-free. The study is
+`{"type": "single"}` for `flow.darcy2d`, and `{"type": "transient", "time": {"unit", "values"}}` for the other two.
+The initial state is the constant `initial_pore_pressure` at every pressure dof. A prescribed boundary takes its
+value from the first step on.
+
+## Results
+
+`run(doc)` returns a result whose `arrays()` are saved in `fields.npz`. They are named by registry name, and
+index 0 is the first time:
+- `pore_pressure`: `(nt, n)` at the pressure dofs, the nodes, then for P2 the midpoints of `edges`;
+- `darcy_velocity`: `(nt, M, 2)` at the triangle centroids;
+- Biot, in addition:
+  - `displacement`: `(nt, N+E, 2)` at the P2 dofs;
+  - `effective_stress` and `total_stress`: `(nt, M, 3)` as [xx, yy, xy];
+  - `volumetric_strain` and `fluid_content`: `(nt, M)`;
+- `time`, `node_coordinates`, `triangles` and, for regions, `triangle_regions`.
+
+The steady type has no time axis.
+
+`summary.json` holds:
+- `outward_volumetric_flow_rate_per_depth`: `{tag: history}`, positive leaving the body;
+- `fluid_source_rate_per_depth` and `fluid_volume_per_depth`;
+- `fluid_balance_residual`, or `balance_residual` for the steady type;
+- for Biot:
+  - `reaction_force_per_depth` and `applied_force_per_depth`, `{tag: (nt, 2)}`;
+  - `mean_displacement`, `{tag: (nt, 2)}`: the length-weighted mean over each tag's edges, so the settlement of a
+    loaded face is minus its y component;
+  - `maximum_displacement` and `force_balance_residual` per instant.
+
+## Validation
+
+`tests/simcase/test_porous2d.py`. All gates were registered before the kinds were written (amendment 1 fixed
+K3 after a probe with the region mesher):
+
+| Gate | Check | Bound | Measured |
+|---|---|---|---|
+| K1 | document = a hand-written engine call on the same mesh: the four examples, plus region documents with two materials, a tensor permeability, gravity, a region source, tables on a pressure and a traction component, an inward flux, a body force and an initial pressure | every array within 1e-12 of its largest magnitude | met; bytes identical except the drained-layer table case (times parsed from decimals) |
+| K2 | Terzaghi document vs `refsol.poroelasticity` at T_v 0.1 and 0.5 | p ≤ 3e-3 p0; settlement from `mean_displacement` ≤ 1e-3 | 1.51e-3, 4.06e-4; 4.7e-4, 2.3e-4 |
+| K3a | sheet pile (0.2 m thick, element size 0.5 m, P2) vs Harr's ½ (κ/μ) ρ g Δh | −4% ≤ q/q_Harr − 1 ≤ −2% | −2.99% |
+| K3b | element sizes 1, 0.5, 0.25 m | changes ≤ 0.3%; 0.25 m in the K3a band | −2.86%, −2.99%, −3.08% |
+| K3c | a 0.1 m pile | \|offset\| ≤ 0.65 × that of 0.2 m | ratio 0.533 |
+| K3d | every K3 run | inflow = outflow and balance ≤ 1e-10 | met |
+| K4 | drained layer after a step vs the series at c t/L² = 0.05, 0.2 (P1, ny = 32) | ≤ 3e-3, 1.5e-3 | 3.0e-4, 2.8e-4 |
+| K5 | a table: linear, held at both ends; a constant table equals the constant | exact | met |
+| K7 | refusals: unknown key, unit off the menu or missing, bad tables, a table in the steady type, a transient study without times, BDF2 on a non-uniform grid, `element_order` in Biot, plane stress, a missing or out-of-range property, a non-positive-definite tensor, a pressure and a flux on one tag, an unknown boundary | each refused with its code | met |
+| K8 | determinism: twice in a process and in a fresh process | identical `fields.npz` and summary (apart from timing) | met |
+| K9 | balances of every example | ≤ 1e-10 | met |
+
+The pile's 0.2 m thickness accounts for almost all of K3's offset: a 0.1 m pile gives −1.6%. Doubling the width
+to 120 m moves it by 0.02%. **Only integrals converge at the pile:** its corners are re-entrant, the pressure
+gradient there is singular, and the local Darcy velocity at the tip grows with refinement. No gate reads a local
+velocity near the pile.
+
+Four injected faults each fail their gate:
+- a table read as the nearest sample (K5, K1);
+- gravity dropped in the converter (K1);
+- the off-diagonal permeability ignored (K1);
+- kPa read as Pa in a traction (K2, by 317×).
+
+## Limitations
+
+- Plane strain and planar flow only, per metre of depth. There are no axisymmetric forms and no 3D.
+- Constant properties per region, with a single saturated phase.
+- The source density is constant in time.
+- The initial state is one constant pressure. A displacement initial state is not a document key (the engine's
+  `initial_displacement` is API only).
+- The engine's limits apply. In particular, a first step much shorter than h²/(4c) next to a drained face
+  overshoots the undrained pressure: see the [poroelasticity limits](../galerkin/poroelasticity.md#limits-and-guidance).
