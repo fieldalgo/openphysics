@@ -93,6 +93,7 @@ runs: every run, and every point of a sweep, replays its whole document.
 | Case | What happens |
 |---|---|
 | A `repair` of a gap made by a face moved off its own plane on an imported body (version 16 section 5.1; stage 8c, planned) | the kernel's stitch does not sew it at any `gap_mm`, and the body stays open (`CAD_REPAIR` `open`) |
+| A `repair` of a gap of about 0.3 mm or more within a face's plane on an imported body (version 16 section 5.1; stage 8c, planned) | not sewn, even at a `gap_mm` above the listing's `repairable_at_mm`, which is an estimate; the body stays open (`CAD_REPAIR` `open`) |
 | A STEP or IGES file whose faces share edges three ways, so that the reader makes no solid (a fill or construction face sharing a solid's edges, as trimmed surfaces in one face set) | `CAD_IMPORT` `nonmanifold`, with the number of such edges and the faces using them (STEP face entity numbers; IGES 144 or 143 entry numbers); the worker does not guess which face to leave out, so the extra face is removed in the CAD system that wrote the file. A face that shares none of the solid's edges is listed beside it as a surface model |
 | A sweep or sweep point whose value breaks a sketch (a constraint that cannot be met) | `CAD_SKETCH_CONSTRAINTS` for that document or point |
 | A loft that the pinned kernel cannot skin (acceptance case T-156) | `CAD_LOFT` `kernel` |
