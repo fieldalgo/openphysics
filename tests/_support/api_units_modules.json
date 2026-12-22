@@ -101,6 +101,7 @@
       "refsol.bent_slab",
       "refsol.bimetal",
       "refsol.acoustics",
+      "refsol.beams",
       "refsol.buckling",
       "refsol.cavity",
       "refsol.eddy_current",
