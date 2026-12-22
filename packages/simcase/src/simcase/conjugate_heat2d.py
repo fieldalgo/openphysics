@@ -507,8 +507,8 @@ class ConjugateRunResult:
         return self.prepared.heat_kwargs["volumetric_heat_capacity"]
 
     def boundary_flows(self) -> dict:
-        from galerkin import _electrostatics_p2 as p2
-        edge_dof = p2.space(self.mesh).edge_dof if self.heat.element_order == 2 else None
+        from galerkin.kernels import p2_space
+        edge_dof = p2_space(self.mesh).edge_dof if self.heat.element_order == 2 else None
         return flow_boundary_values(self.flow, self.rho_c, np.asarray(self.heat.temperature), self.mesh,
                                     self.heat.element_order, edge_dof)
 
@@ -519,14 +519,14 @@ class ConjugateRunResult:
 
     def region_temperatures(self) -> dict:
         """Per region: minimum and maximum over its temperature dofs, and the area-weighted mean."""
-        from galerkin import _electrostatics_p2 as p2
+        from galerkin.kernels import p2_space
         order = self.heat.element_order
         T = np.asarray(self.heat.temperature, dtype=float)
         t = np.asarray(self.mesh.triangles, dtype=int)
         nodes = np.asarray(self.mesh.nodes, dtype=float)
         e1, e2 = nodes[t[:, 1]] - nodes[t[:, 0]], nodes[t[:, 2]] - nodes[t[:, 0]]
         area = 0.5 * np.abs(e1[:, 0] * e2[:, 1] - e1[:, 1] * e2[:, 0])
-        cells = t if order == 1 else p2.space(self.mesh).cells
+        cells = t if order == 1 else p2_space(self.mesh).cells
         # exact cell means: P1 the vertex mean; P2 the mean of the three edge midpoints
         cell_mean = T[cells].mean(axis=1) if order == 1 else T[cells[:, 3:]].mean(axis=1)
         out = {}
@@ -548,9 +548,9 @@ class ConjugateRunResult:
         for tag, q_in in (hk["inward_heat_flux"] or {}).items():
             rows = tag_edge_rows(self.mesh, tag, exterior)
             out[tag] = float(q_in * np.linalg.norm(nodes[rows[:, 1]] - nodes[rows[:, 0]], axis=1).sum())
-        from galerkin import _electrostatics_p2 as p2
+        from galerkin.kernels import p2_space
         order = self.heat.element_order
-        edge_dof = p2.space(self.mesh).edge_dof if order == 2 else None
+        edge_dof = p2_space(self.mesh).edge_dof if order == 2 else None
         T = np.asarray(self.heat.temperature, dtype=float)
         shape = _edge_shape(order, _EDGE_POINTS)
         for tag, (h, ambient) in (hk["convection"] or {}).items():

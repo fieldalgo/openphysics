@@ -62,7 +62,7 @@ SOLVERS = {"mechanics.plasticity3d": simcase.solve_plasticity3d,
            "mechanics.hyperelasticity3d": simcase.solve_hyperelasticity3d,
            "mechanics.contact3d": simcase.solve_contact3d}
 NINE = ("acoustics.modes3d, acoustics.pressure3d, em.driven3d, em.eddy_current3d, em.induction_heating3d, em.magnetostatics3d, joule.steady3d, mechanics.contact3d, mechanics.elasticity3d, mechanics.finite_strain_plasticity3d, mechanics.hyperelasticity3d, mechanics.modes3d, "
-        "mechanics.plasticity3d, mechanics.thermoelastic3d, mechanics.topology3d, piezoelectric.harmonic3d, piezoelectric.modes3d, thermal.steady3d, thermal.transient3d")
+        "mechanics.plasticity3d, mechanics.thermoelastic3d, mechanics.topology3d, piezoelectric.harmonic3d, piezoelectric.modes3d, thermal.conjugate3d, thermal.steady3d, thermal.transient3d")
 
 
 @pytest.fixture
