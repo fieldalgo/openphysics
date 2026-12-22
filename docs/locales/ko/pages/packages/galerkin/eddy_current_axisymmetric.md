@@ -2,6 +2,8 @@
 
 [English](../../../../../packages/galerkin/eddy_current_axisymmetric.md) | **한국어**
 
+처음이라면 따라 하기 예제부터 보세요: [첫 유도 가열 해석: 코일 속의 금속 봉](induction_heating_tutorial.md).
+
 `galerkin.eddy_current_axisymmetric`는 회전체의 시간 조화 와전류(고리 방향 벡터 퍼텐셜
 `A_phi(r, z)`의 자기준정적 확산 방정식)를 자오면의 등각 P1 삼각형 위에서 SI 단위, 전체 회전으로
 풀고, 도체 판·원통·고리 위 동축 코일의 임피던스를 돌려줍니다. 와전류 탐상 탐촉자, 유도 가열 코일,

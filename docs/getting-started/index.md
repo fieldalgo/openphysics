@@ -28,6 +28,7 @@ and Studio support differ; check the overview feature matrix and each workflowâ€
 - [Tutorial: stress in a bracket from a STEP file](../packages/galerkin/step_stress_tutorial.md)
 
 - [First cooling calculation: a chip in an air channel](../packages/galerkin/conjugate_heat_tutorial.md)
+- [First induction heating calculation: a rod in a coil](../packages/galerkin/induction_heating_tutorial.md)
 
 ## 3. Choose the next workflow
 

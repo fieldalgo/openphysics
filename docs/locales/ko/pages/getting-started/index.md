@@ -28,6 +28,7 @@
 - [튜토리얼: STEP 파일에서 브래킷의 응력까지](../packages/galerkin/step_stress_tutorial.md)
 
 - [첫 냉각 해석: 공기 채널 속의 칩](../packages/galerkin/conjugate_heat_tutorial.md)
+- [첫 유도 가열 해석: 코일 속의 금속 봉](../packages/galerkin/induction_heating_tutorial.md)
 
 ## 3. 다음 해석 선택
 

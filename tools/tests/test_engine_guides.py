@@ -25,3 +25,10 @@ def test_chip_cooling_channel(tmp_path):
     assert values["pressure_drop"] == pytest.approx(12 * 1.8e-5 * 0.5 * 0.060 / 0.008**2, rel=1e-8)
     assert values["chip_temperature_rise"] == pytest.approx(27.31, rel=0.01)  # the finest mesh of the guide
     assert 9.9 < values["outlet_heat_rate_per_depth"] < 10.0
+
+
+def test_induction_heated_rod(tmp_path):
+    (values,) = quick("induction_heated_rod", tmp_path)
+    assert values["outward_heat_rate"] == pytest.approx(values["joule_power"], rel=1e-9)
+    assert values["joule_power"] == pytest.approx(110.9, rel=0.02)  # the finest mesh of the guide
+    assert values["maximum_temperature"] - 300 == pytest.approx(541.6, rel=0.01)
