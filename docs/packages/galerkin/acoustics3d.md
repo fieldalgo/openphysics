@@ -365,6 +365,15 @@ run:
 - `pml` and `solver="gmres"` together with narrow regions (refused);
 - narrow regions in the mode solver.
 
+**Fixed: wall losses on large P1 meshes.** From the release that added narrow regions (commit 1e1b0c5c,
+2026-12-20) until this fix, a P1 mesh with more than 131,072 tetrahedra lost the imaginary parts of 1/ρ_eff
+and 1/K_eff: the chunked assembly used above that size (commit 7a8b738f, 2026-12-18) stored only real values,
+with a ComplexWarning as the only sign. The wall losses were then missing from the field. This affected
+`solve_acoustic_pressure_3d(..., narrow_regions=...)` and the simcase document kind `acoustics.pressure3d` with
+`narrow_ducts`, on P1 meshes of that size only; P2 meshes and smaller P1 meshes were not affected. Results of
+such runs should be recomputed. Since 7a8b738f the same applied to `galerkin.kernels.assemble_stiffness_3d`
+and `assemble_mass_3d` called with complex coefficients on meshes of that size.
+
 ## Transient waves: time domain with absorbing boundaries
 
 `solve_acoustic_transient_3d` integrates the wave equation (1/(ρc²)) ∂²p/∂t² − ∇·((1/ρ)∇p) = 0 in time on
