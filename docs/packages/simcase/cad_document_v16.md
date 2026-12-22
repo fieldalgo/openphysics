@@ -134,6 +134,11 @@ from other CAD systems), a solid listed with `measure_reliable` `false` (section
 nothing: with one candidate of the same names on the path it is remapped as before, a rule that uses no
 measure; with several, the replacement is refused with the candidates named, so the user chooses.
 
+An import's `name` and `appearance` (section 4.1) are the document's: a replacement keeps them even where
+the new file names or colours the matched solid otherwise, and the operation's notice says where the file
+differs. A key the import does not have (an import made before version 16) is filled from the new file.
+The listing's `layer` and `hidden` are shown when the user picks a solid and are not kept in the document.
+
 ### 4.4 Open shells and face sets
 
 The file listing (`--step-list`, version 7 section 10) reports, for every solid it lists that is not
