@@ -452,6 +452,10 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "every registered case has two ions"
   - **Next action:** "`test_electroneutrality_with_two_anions` now guards it"
   - **Impact:** 2D electrochemical current distributions: not established: "EC5b or EC7c fails"
+- **Item** ([Convection (CV1–CV6)](../packages/galerkin/electrochemistry.md#convection-cv1cv6)): Id: CV1; Case: Monotonicity, 0 ≤ c_h ≤ c_b at every node; Gate: exact; Measured: **registered, not met** at Pe = 50 on nx = 400: one node at c_b + 1.20e-13. Pe = 1 and 10 on every level, and Pe = 50 on nx = 50 to 200, are exactly monotone.
+  - **Cause:** "It is rounding in the assembled matrix entries"
+  - **Next action:** "None planned: the gate stays exact"
+  - **Impact:** 2D electrochemical current distributions: not established: "0 ≤ c_h ≤ c_b at every node"
 
 ### [electrostatics_3d_open.md](../packages/galerkin/electrostatics_3d_open.md)
 

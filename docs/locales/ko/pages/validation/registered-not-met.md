@@ -454,6 +454,10 @@
   - **원인:** "등록한 사례는 모두 이온이 둘입니다"
   - **다음 조치:** "이제 `test_electroneutrality_with_two_anions`가 이를 지키지만"
   - **영향:** 2D 전기화학 전류 분포: 확립되지 않음: "EC5b 또는 EC7c가 실패"
+- **항목** ([대류(CV1–CV6)](../packages/galerkin/electrochemistry.md#대류cv1cv6)): Id: CV1; 사례: 단조성, 모든 절점에서 0 ≤ c_h ≤ c_b; 기준: 정확히; 측정: **등록, 미충족**: Pe = 50, nx = 400에서 한 절점이 c_b + 1.20e-13. Pe = 1, 10의 모든 단계와 Pe = 50의 nx = 50–200은 정확히 단조입니다.
+  - **원인:** "조립한 행렬 성분의 반올림입니다"
+  - **다음 조치:** "계획 없음: 기준은 정확한 채로 둡니다"
+  - **영향:** 2D 전기화학 전류 분포: 확립되지 않음: "모든 절점에서 0 ≤ c_h ≤ c_b"
 
 ### [electrostatics_3d_open.md](../packages/galerkin/electrostatics_3d_open.md)
 

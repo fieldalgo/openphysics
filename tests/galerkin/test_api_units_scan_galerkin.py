@@ -1270,6 +1270,7 @@ def _ec_tertiary():
         mesh=_ec_porous_strip(), species=[Species(name="M", charge_number=2, diffusion_coefficient=1e-9)],
         temperature=298.15, porous_regions={"electrode": cls(**kw)}, prescribed_electrode_potential={"right": 0.0},
         inward_current_density={"bottom": 0.0}, current_source_density={"electrolyte": lambda p: np.zeros(len(p))},
+        advection_velocity=lambda p: np.zeros((len(p), 2)), outflow_boundaries=("right",),
         bulk={"right": ElectrolyteBulk(concentration={"M": 100.0}, electric_potential=0.0)}, electrodes={"left": rx},
         transport="supporting-electrolyte", electrical_conductivity=1.0, prescribed_concentration={"top": {"M": 100.0}},
         prescribed_electric_potential={"right": 0.0}, inward_species_flux={"bottom": {"M": 0.0}},
