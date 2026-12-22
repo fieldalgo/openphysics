@@ -326,6 +326,10 @@ def test_argument_and_point_refusals():
         result.acoustic_pressure_at([[2.0, 0, 0], [0.2, 0, 0]])
     with pytest.raises(ValueError, match="lies on the surface"):
         result.acoustic_pressure_at(surface.nodes[:1])
+    with pytest.raises(TypeError, match="SI numbers only"):
+        result.acoustic_pressure_at([["2 m", 0, 0]])
+    with pytest.raises(TypeError, match="SI numbers only"):
+        result.far_field_amplitude([["1", 0, 0]])
     with pytest.raises(ValueError, match="must not be zero"):
         result.far_field_amplitude([[0.0, 0, 0]])
 
