@@ -37,6 +37,28 @@ def test_the_tests_find_the_worker_as_studio_does(monkeypatch, tmp_path):
     monkeypatch.setattr(cad_replay.shutil, "which", lambda command: None)
     assert cad_worker.worker_path() is None and cad_replay.worker_path() is None
 
+
+def test_an_installed_wheel_comes_after_the_variable_and_before_path(monkeypatch, tmp_path):
+    """The wheel step of the lookup, with a stand-in ``openphysics_cad_worker`` package (no wheel needed)."""
+    import types
+    import cad_worker
+    bundled = tmp_path / "bundled-worker"
+    bundled.write_text("")
+    fake = types.ModuleType("openphysics_cad_worker")
+    fake.executable = lambda: bundled
+    monkeypatch.setitem(sys.modules, "openphysics_cad_worker", fake)
+    monkeypatch.setattr(cad_replay.shutil, "which", lambda command: "/on/path/openphysics-cad-worker")
+    monkeypatch.delenv("OPENPHYSICS_CAD_WORKER", raising=False)
+    assert cad_replay.worker_path() == cad_worker.worker_path() == str(bundled)
+    monkeypatch.setenv("OPENPHYSICS_CAD_WORKER", "/named/worker")
+    assert cad_replay.worker_path() == cad_worker.worker_path() == "/named/worker"
+    monkeypatch.delenv("OPENPHYSICS_CAD_WORKER")
+
+    def missing():
+        raise FileNotFoundError("the wheel's worker executable is missing")
+    fake.executable = missing  # a wheel whose executable is gone: PATH is next
+    assert cad_replay.worker_path() == cad_worker.worker_path() == "/on/path/openphysics-cad-worker"
+
 @pytest.mark.parametrize("body", [b"[]", b'{"doc":null}', b"x" * (cad_replay.MAX_BYTES + 1)],
                          # short ids: PYTEST_CURRENT_TEST holds the id, and Windows caps a variable at 32,767
                          ids=["list", "null-doc", "over-max-bytes"])
