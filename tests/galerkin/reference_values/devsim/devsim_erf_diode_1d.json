@@ -3253,7 +3253,8 @@
  "values_sha256": "4c4744fa3bf2b90840773a583f553304b2487c8963619a436725ca5ab8dd440d",
  "content_sha256": "9241ebaf8e76607dd57d528b1ebc0737116eea86f812b28b7313488a04990cb4",
  "consumers": [
-  "tests/galerkin/test_crosscheck_devsim_diode.py"
+  "tests/galerkin/test_crosscheck_devsim_diode.py",
+  "tests/simcase/test_crosscheck_semiconductor2d_devsim.py"
  ],
  "provenance_status": "complete",
  "not_recorded": {
