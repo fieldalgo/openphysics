@@ -1,0 +1,33 @@
+{
+  "openphysics": "0.3",
+  "name": "frame_portal_lateral_load",
+  "geometry": {
+    "frame": {
+      "version": 1,
+      "length_unit": "m",
+      "nodes": {"A": [0, 0, 0], "B": [0, 0, 4], "C": [6, 0, 4], "D": [6, 0, 0]},
+      "sections": {
+        "column": {"shape": "i", "height": "300 mm", "flange_width": "150 mm",
+                   "flange_thickness": "10.7 mm", "web_thickness": "7.1 mm"},
+        "beam": {"shape": "rectangle", "width": "200 mm", "height": "400 mm"}
+      },
+      "members": {
+        "left": {"start": "A", "end": "B", "section": "column", "material": "physmat:structural_steel",
+                 "orientation": [0, 1, 0]},
+        "top": {"start": "B", "end": "C", "section": "beam", "material": "physmat:structural_steel",
+                "orientation": [0, 1, 0]},
+        "right": {"start": "D", "end": "C", "section": "column", "material": "physmat:structural_steel",
+                  "orientation": [0, 1, 0]}
+      }
+    }
+  },
+  "physics": {
+    "frame": {
+      "type": "mechanics.frame3d",
+      "held": {"A": ["ux", "uy", "uz", "rx", "rz"], "D": ["ux", "uy", "uz", "rx", "rz"]},
+      "nodal_loads": [{"node": "B", "force": ["10 kN", "0 kN", "0 kN"]},
+                      {"node": "C", "force": ["10 kN", "0 kN", "0 kN"]}]
+    }
+  },
+  "results": {"save_fields": true}
+}

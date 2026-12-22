@@ -1,0 +1,209 @@
+# 3D 골조(`mechanics.frame3d`, `mechanics.frame_modes3d`, `mechanics.frame_buckling3d`)
+
+[English](../../../../../packages/simcase/frame3d.md) | **한국어**
+
+[문서 홈](../../../README.md)
+
+세 문서 유형은 곧은 부재로 된 3D 골조를 JSON으로 쓰고, Python 없이 [galerkin.frame3d](../galerkin/frame3d.md)로 풉니다:
+
+| 유형 | 엔진 | 해석 |
+|---|---|---|
+| `mechanics.frame3d` | `solve_frame_3d` | 선형 정적 |
+| `mechanics.frame_modes3d` | `solve_frame_modes_3d` | 고유진동수 |
+| `mechanics.frame_buckling3d` | `solve_frame_buckling_3d` | 하중의 정적 상태에 대한 선형 좌굴 |
+
+골조에는 격자를 만드는 영역이 없습니다. 기하는 이름 붙은 절점·단면·부재로 된 `geometry.frame` 블록입니다. 다른
+기하 형태(직사각형, 영역, 버전 1 구성요소, 기계 블록)는 이 유형이 읽지 않고, 다른 유형은 골조 블록을 거부합니다
+(`geometry.frame`에서 `E-CONTRACT`). 이 유형은 화면 없이 돌며 Studio는 열지 않습니다.
+
+```json
+{
+  "openphysics": "0.3",
+  "name": "frame_portal_lateral_load",
+  "geometry": {
+    "frame": {
+      "version": 1,
+      "length_unit": "m",
+      "nodes": {"A": [0, 0, 0], "B": [0, 0, 4], "C": [6, 0, 4], "D": [6, 0, 0]},
+      "sections": {
+        "column": {"shape": "i", "height": "300 mm", "flange_width": "150 mm",
+                   "flange_thickness": "10.7 mm", "web_thickness": "7.1 mm"},
+        "beam": {"shape": "rectangle", "width": "200 mm", "height": "400 mm"}
+      },
+      "members": {
+        "left": {"start": "A", "end": "B", "section": "column", "material": "physmat:structural_steel",
+                 "orientation": [0, 1, 0]},
+        "top": {"start": "B", "end": "C", "section": "beam", "material": "physmat:structural_steel",
+                "orientation": [0, 1, 0]},
+        "right": {"start": "D", "end": "C", "section": "column", "material": "physmat:structural_steel",
+                  "orientation": [0, 1, 0]}
+      }
+    }
+  },
+  "physics": {
+    "frame": {
+      "type": "mechanics.frame3d",
+      "held": {"A": ["ux", "uy", "uz", "rx", "rz"], "D": ["ux", "uy", "uz", "rx", "rz"]},
+      "nodal_loads": [{"node": "B", "force": ["10 kN", "0 kN", "0 kN"]},
+                      {"node": "C", "force": ["10 kN", "0 kN", "0 kN"]}]
+    }
+  }
+}
+```
+
+이것은 `examples/simcase/frame_portal_lateral_load.json`입니다. x–z 평면의 포털로, 밑단은 힌지이고 가로 하중
+H = 20 kN을 위쪽 두 모서리에 H/2씩 나눠 줍니다.
+
+**`held`가 잡는 것.** 절점마다 0으로 잡을 것을 적습니다:
+- `["clamped"]`는 여섯 성분 ux, uy, uz, rx, ry, rz를 모두 잡습니다;
+- `["pinned"]`는 세 병진 ux, uy, uz를 잡으므로, 절점은 여전히 모든 축으로 돌 수 있습니다;
+- 성분 목록은 정확히 그 성분들을 잡습니다.
+
+포털의 밑단은 `["ux", "uy", "uz", "rx", "rz"]`를 잡습니다. y축으로만 도는 힌지입니다. `["pinned"]`만 주면 평면 골조 전체가
+A–D 선을 축으로 돕니다. 이것은 기구이며, 엔진이 자유 운동을 밝혀 거부합니다.
+
+다른 예제:
+- `frame_cantilever_tip_load.json`: 끝에 하중을 받는 외팔보;
+- `frame_column_buckling.json`: 32개로 나눈 핀 기둥, Engesser 전단 보정을 더한 Euler 하중;
+- `frame_beam_modes.json`: `physmat:structural_steel`로 된 양단 핀 보의 고유진동수.
+
+```python
+from simcase import Document, run
+portal = run(Document.load("frame_portal_lateral_load.json"))
+portal.solved                       # galerkin의 FrameResult
+portal.arrays()["bending_moment"]   # (M, S, 2) N m, 각 부재 국소 축의 (My, Mz)
+portal.summary()["end_forces"]["left"]["end"]
+```
+
+## 골조 블록
+
+| 키 | 뜻 |
+|---|---|
+| `version` | 1 |
+| `length_unit` | 절점 좌표의 단위(모든 기하 블록과 같음) |
+| `nodes` | `{이름: [x, y, z]}`, `length_unit`의 맨 숫자. 둘 이상이어야 하고, 두 절점이 한 위치에 있으면 안 되며, 모두 어떤 부재가 써야 합니다. 이름에 `#`은 쓸 수 없습니다 |
+| `sections` | `{이름: {"shape": ..., ...}}`, 아래 참고 |
+| `members` | `{이름: {...}}`, 아래 참고 |
+| `subdivision_count` | 부재마다 이만큼 같은 길이의 galerkin 부재로 나눕니다(없으면 1). 결과가 이 값에 따라 수렴하므로 고유진동·좌굴에서는 꼭 줘야 합니다 |
+
+**단면.** 치수마다 단위가 붙은 양을 씁니다. `shape`가 galerkin 생성자를 고릅니다:
+
+| `shape` | 키 |
+|---|---|
+| `rectangle` | `width`(국소 y 방향), `height`(국소 z 방향) |
+| `circle` | `radius` |
+| `tube` | `tube_outer_radius`, `tube_inner_radius` |
+| `i` | `height`, `flange_width`, `flange_thickness`, `web_thickness` |
+| `general` | `cross_section_area`, `second_moment_of_area` [Iy, Iz], `torsion_constant`, `shear_correction_factor` [κy, κz], 선택 `section_points` [[y, z], ...] |
+
+다른 모양의 키는 그 키를 받는 모양을 밝혀 거부하고(`E-KEY-UNKNOWN`), 빠진 키는 `E-KEY-MISSING`입니다. general이 아닌
+모양은 부재 재료의 `poisson_ratio`로 κ를 계산합니다.
+
+**부재.**
+
+| 키 | 뜻 |
+|---|---|
+| `start`, `end` | 절점 이름. 국소 x̂는 start에서 end로 향합니다 |
+| `section` | 단면 이름 |
+| `material` | 지역 `materials` 레코드나 `physmat:<이름>` |
+| `orientation` | [x, y, z], 무차원. 부재를 가로지르는 부분이 국소 ŷ가 됩니다. 보에는 꼭 줘야 하고, 트러스 부재에는 거부합니다 |
+| `released` | 국소 축의 `ux`, `rx`, `ry`, `rz`로 된 `{"start": [...], "end": [...]}`: 힌지나 미끄러지는 끝 |
+| `kind` | `beam`(없으면) 또는 `truss` |
+| `subdivision_count` | 이 부재만의 분할 수 |
+
+나눈 부재의 내부 절점은 `<부재>#1` … `<부재>#(n−1)`로 이름 붙고, 결과 배열에서 문서 절점 뒤에 옵니다. 해제는 첫 조각의
+시작과 마지막 조각의 끝에 둡니다. 어떤 절점이 끝점이 아닌 부재 위에 놓여 있으면 거부하지 않고 알립니다:
+`I-NODE-ON-MEMBER`가 절점과 부재를 밝힙니다(부재는 그 절점과 이어지지 않습니다).
+
+## 재료
+
+이 유형들은 `youngs_modulus`, `poisson_ratio`, `shear_modulus`, `mass_density`, `linear_expansion_coefficient`를 지역
+레코드나 physmat 이름에서 읽습니다. physmat 이름(`physmat:structural_steel`, `physmat:aluminum_6061_t6`, ...)이면
+physmat이 상수로 주는 E, ν, 밀도, 열팽창을 씁니다.
+- G는 레코드가 `shear_modulus`를 주면 그 값, 아니면 E/(2(1 + ν))입니다.
+- 보는 G나 ν가 필요합니다. general이 아닌 단면은 ν가 필요하고, 트러스 부재는 E만 있으면 됩니다.
+- `mass_density`는 고유진동과 중력에, `linear_expansion_coefficient`는 온도 하중에 필요합니다.
+- 빠진 물성은 부재의 `material` 경로에서 거부하고(`E-PROPERTY-MISSING`), 모델이나 표로 준 물성도 거부합니다(부재는
+  상수 하나를 받음).
+- `shear_modulus`는 이 세 유형만 읽고, 다른 유형은 이름을 밝혀 거부합니다.
+
+## 물리 항목
+
+| 키 | 유형 | 뜻 |
+|---|---|---|
+| `held` | 모두 | `{절점: ["clamped"] 또는 ["pinned"] 또는 성분 목록}`, 0으로 잡음 |
+| `prescribed` | 정적, 좌굴 | `{절점: {"uz": "2 mm", "ry": "0.01 rad"}}` |
+| `nodal_loads` | 정적, 좌굴 | 전역 축의 `[{"node": n, "force": [..], "moment": [..]}]`, 절점마다 한 항목 |
+| `member_loads` | 정적, 좌굴 | `[{"member": m, "line_force_density": [..], "axes": "global" 또는 "local", "temperature_change": ΔT, "temperature_gradient": [dT/dy, dT/dz]}]`. 한 부재의 선 하중은 더해집니다 |
+| `gravitational_acceleration` | 정적, 좌굴 | [x, y, z]: 부재마다 전역 축의 ρ A g |
+| `station_count` | 정적 | galerkin 부재마다 결과를 보고하는 점 수(없으면 11) |
+| `mode_count` | 고유진동, 좌굴 | 꼭 줘야 함 |
+| `torsional_buckling` | 좌굴 | 축력 비틀림 항(없으면 `true`) |
+
+벡터는 양 문자열 목록(`["10 kN", "0 kN", "0 kN"]`)이나 태그 배열(`{"values": [10, 0, 0], "unit": "kN"}`)로 씁니다.
+- 국소 선 하중은 부재 자신의 축(`galerkin.frame3d.member_axes`)으로 전역 축으로 바꿉니다. 그래서 국소 하중, 전역 하중,
+  중력이 한 부재에 함께 걸릴 수 있습니다.
+- 트러스 부재는 가로 선 하중을 받지 않으므로, 자중은 양 끝 절점에 ρ A g L/2씩 둡니다.
+- 고유진동은 하중을 받지 않습니다.
+- 좌굴 문서에는 하중이 적어도 하나 있어야 하고, 어떤 부재도 압축하지 않는 하중은 엔진이 거부합니다.
+
+## 결과
+
+결과 형식은 `mechanics.frame3d-result-v1`, `mechanics.frame_modes3d-result-v1`,
+`mechanics.frame_buckling3d-result-v1`이고, 배치는 모두 `frame3d-member-v1`입니다. 실행하면 `summary.json`,
+`fields.npz`, `model.json`, `log.txt`를 저장합니다. N은 절점 수(문서 절점 먼저), M은 galerkin 부재 수, S는 지점
+수입니다.
+
+| 배열 | 모양 | 뜻 |
+|---|---|---|
+| `node_coordinates` | (N, 3) | m |
+| `member_connectivity`, `member_of_element` | (M, 2), (M,) | 절점 번호, 각 galerkin 부재의 문서 부재 |
+| `frame_transform` | (M, 3, 3) | 부재마다 x̂, ŷ, ẑ 행 |
+| `displacement`, `rotation` | (N, 3) | 전역 축 |
+| `position` | (M, S) | 지점이 galerkin 부재 시작에서 떨어진 거리 |
+| `station_displacement`, `station_rotation` | (M, S, 3) | 지점에서 요소의 정확한 장, 전역 축 |
+| `normal_force`, `shear_force`, `torsional_moment`, `bending_moment` | (M, S), (M, S, 2), (M, S), (M, S, 2) | 국소 축, +x̂ 면 |
+| `normal_stress`, `section_point_offsets` | (ΣP, S), (M + 1,) | 부재마다 단면점의 σ(행 `offsets[m]:offsets[m+1]`) |
+| `reaction_force`, `reaction_moment`, `applied_force`, `applied_moment` | (N, 3) | 전역 축 |
+
+고유진동은 `frequency`, `mode_displacement`, `mode_rotation`, `modal_mass`, `torsion_energy_fraction`을 저장합니다. 좌굴은
+`load_factor`, `buckling_displacement`, `buckling_rotation`, `torsion_energy_fraction`과 사전 응력 상태의 `normal_force`를
+저장합니다.
+
+정적 실행의 **요약**에 담는 것:
+- `strain_energy`;
+- `maximum_displacement`: 절점**과 지점**에서 가장 큰 |u|와 그 위치. 절점 변위만으로는 부재 안의 처짐을 놓칩니다.
+  균일 하중을 받는 단순 지지 부재 하나는 절점 처짐이 0입니다;
+- `end_forces`: 문서 부재마다 시작과 끝의 N, Vy, Vz, T, My, Mz, 국소 축;
+- `maximum_normal_stress`: 단면점이 있는 부재마다 부재를 따라 정확한 최대 |σ|와 그 위치·단면점. 지점에서만이 아니라
+  끝이나 σ 이차식의 꼭짓점에서 구합니다. `maximum_normal_stress_not_available`에는 단면점이 없는 부재(`section_points`
+  없는 general 단면)를 적습니다;
+- `reactions`: 잡거나 지정한 절점의 반력, 이름별;
+- `equilibrium_residual`: |Σ 가한 하중 + Σ 반력 + Σ 분포 하중|을 크기의 합으로 나눈 값, 힘과 원점에 대한 모멘트
+  각각.
+
+고유진동과 좌굴은 진동수·모드 질량 또는 하중 계수와 `torsion_energy_fraction`을 적습니다.
+
+**엔진의 거부**는 galerkin의 이유를 그대로 전하고, 그 이유가 가리키는 부재나 절점의 문서 경로에서 `E-CONTRACT`로
+냅니다. 글 안의 부재·절점 번호마다 뒤에 문서 이름을 붙입니다. 예: "member 0 (m): orientation is parallel to the
+member", "node 1 (tip)". 기구이면 자유 운동을 밝힙니다.
+
+## 검증
+
+`tests/simcase/test_mechanics_frame.py`에 구현 전에 등록한 기준이 있습니다:
+
+| 기준 | 확인 | 한계 | 측정 |
+|---|---|---|---|
+| I1 | 예제마다 모든 배열을 시험에서 따로 만든 `galerkin.frame3d` 호출과 비교 | SHA-256 같음 | 같음(예제 4개) |
+| I1b | 국소 선 하중을 엔진 자신의 국소 축 호출과 비교 | 1e-12 | 2.5e-13 |
+| I2 | mm, kN, GPa로 쓴 포털을 SI와 비교 | 1e-12 | 0(비트 단위) |
+| I3 | `physmat:structural_steel`을 그 숫자로 쓴 지역 레코드와 비교 | 비트 단위 | 같음 |
+| E1 | 외팔보 끝 처짐 PL³/3EI + PL/κGA, 끝 회전, 뿌리 모멘트, 반력. 두 평면, 조각 1개와 4개 | 1e-10 | 충족 |
+| E2 | 포털: 밑단 반력 H/2와 ±Hh/L, 모서리 모멘트 Hh/2, 굽힘·축력·전단 항을 넣은 단위 하중 적분과 비교한 수평 변위 | 1e-10 | 충족 |
+| E3 | 자중 wL⁴/8EI + wL²/2κGA | 1e-10 | 충족 |
+| E4 | 예제들과, 절점·국소·전역·중력 하중과 트러스 부재를 섞은 문서의 평형 잔차 | 1e-10 | ≤ 5.4e-14 |
+| E5 | 32개로 나눈 기둥을 Engesser의 P_E/(1 + P_E/κGA)와 비교 | 1e-5 | 충족 |
+| E6 | 32개로 나눈 양단 핀 보의 진동수를 `refsol.beams`와 비교 | 1e-5 | 충족 |
+| D1, D4 | 요약의 최대 변위 5wL⁴/384EI + wL²/8κGA와 최대 응력 (wL²/8) c/I | 1e-10, 1e-12 | 충족 |
+
+거부(`R`)와 부재 위 절점 정보(`R2`)는 코드와 경로까지 시험합니다.

@@ -1,0 +1,31 @@
+{
+  "openphysics": "0.3",
+  "name": "frame_column_buckling",
+  "geometry": {
+    "frame": {
+      "version": 1,
+      "length_unit": "m",
+      "subdivision_count": 32,
+      "nodes": {"base": [0, 0, 0], "top": [0, 0, 10]},
+      "sections": {
+        "square": {"shape": "rectangle", "width": "50 mm", "height": "50 mm"}
+      },
+      "members": {
+        "column": {"start": "base", "end": "top", "section": "square", "material": "steel",
+                   "orientation": [1, 0, 0]}
+      }
+    }
+  },
+  "materials": {
+    "steel": {"youngs_modulus": "210 GPa", "poisson_ratio": 0.3}
+  },
+  "physics": {
+    "frame": {
+      "type": "mechanics.frame_buckling3d",
+      "held": {"base": ["ux", "uy", "uz", "rz"], "top": ["ux", "uy"]},
+      "nodal_loads": [{"node": "top", "force": ["0 kN", "0 kN", "-1 kN"]}],
+      "mode_count": 2
+    }
+  },
+  "results": {"save_fields": true}
+}
