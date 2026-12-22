@@ -1,0 +1,975 @@
+# Copyright 2026 Yongha Kim (FieldAlgo)
+# SPDX-License-Identifier: Apache-2.0
+
+"""``mechanics.explicit_dynamics3d``: explicit finite-strain dynamics of a 3d component, with rigid contact.
+
+The run is ``galerkin.explicit_dynamics3d.solve_explicit_dynamics_3d``: central difference on linear tetrahedra with
+the lumped mass, Neo-Hookean by default (``model`` as ``mechanics.hyperelasticity3d``), rigid planes and spheres
+with Coulomb friction by penalty. The geometry, mesh routes, boundary names and supports are those of the other 3D
+mechanics kinds (``simcase.mechanics3d``).
+
+Before the solve the kind estimates the run's cost from the mesh: the stable step of the engine page's element
+bound at the reference state (with the contact term), the step the run will take, the steps and the element-steps.
+It gives them as ``I-EXPLICIT-COST``, warns above ``WARN_ELEMENT_STEPS`` (``W-EXPLICIT-COST``) and refuses above
+``maximum_element_steps`` (``E-EXPLICIT-COST``, default ``DEFAULT_MAXIMUM_ELEMENT_STEPS``). After the run it warns
+when the energy balance error passes ``ENERGY_LEVEL`` of the run's energy scale (``W-EXPLICIT-ENERGY-BALANCE``) and when a
+penetration passes ``PENETRATION_FRACTION`` of the smallest contact-face edge (``W-PENETRATION``).
+
+Physics keys: ``model``, ``supports``, ``prescribed_displacement`` and ``prescribed_velocity`` ({boundary: {"x"?,
+"y"?, "z"?: value or drive}}), ``initial_displacement`` and ``initial_velocity`` ({region: vector}), ``traction``
+({boundary: load}) and ``body_force_density`` (a load), ``mass_proportional_damping_coefficient``, ``contact``
+({name: {"boundary", "rigid_plane" | "rigid_sphere", "friction_coefficient", "displacement"}}),
+``contact_penalty_factor``, ``time_step``, ``safety_factor``, ``maximum_element_steps`` and ``accept``. A drive is
+``em.transient_eddy2d``'s: a constant, a ``sine`` or a ``table`` waveform. A load (and a contact displacement) is a
+vector, or ``{"value": vector, "factor": drive}`` with a dimensionless drive. The study is ``{"type": "transient",
+"time": ...}``, the output times.
+"""
+
+from __future__ import annotations
+
+import copy
+import math
+import time
+
+import numpy as np
+
+from . import mechanics3d as m3, mechanics_nonlinear3d as nl, thermal3d as t3, thermal3d_natural
+from .diagnostics import DocumentError
+from .em_transient_eddy2d import _check_drive, _drive_slots, waveform
+from .registry import PhysicsKind, register
+
+PHYSICS = "mechanics.explicit_dynamics3d"
+RESULT_FORMAT = "mechanics.explicit_dynamics3d-result-v1"
+FIELD_LAYOUT = "explicit-dynamics3d-p1-node-tet-regions-v1"
+MATERIAL_KEYS = ("youngs_modulus", "poisson_ratio", "mass_density")
+COMPONENTS = ("x", "y", "z")
+#: the engine refuses a Poisson ratio above this (linear tetrahedra lock volumetrically), and at or below -1
+MAX_POISSON_RATIO = 0.45
+#: the engine's default safety factor and contact penalty factor
+DEFAULT_SAFETY_FACTOR = 0.9
+DEFAULT_PENALTY_FACTOR = 1.0
+#: element-steps (steps x tetrahedra) above which a run is warned of, and the default limit above which it is refused
+WARN_ELEMENT_STEPS = 1e9
+DEFAULT_MAXIMUM_ELEMENT_STEPS = 10_000_000_000
+#: the rate the time estimate uses: 0.14 s per step at 105,456 tetrahedra on one thread, Neo-Hookean (the engine
+#: page's machine); a rough figure a reader scales to their own
+SECONDS_PER_ELEMENT_STEP = 1.4e-6
+#: the most values the stored outputs may hold: times x nodes x 12 (displacement, velocity, reaction, contact force)
+MAXIMUM_OUTPUT_VALUES = 50_000_000
+#: W-EXPLICIT-ENERGY-BALANCE: the largest |energy_balance_error| over the outputs above this fraction of the energy scale
+ENERGY_LEVEL = 1e-3
+#: W-PENETRATION: the largest penetration above this fraction of the smallest edge of the contact faces
+PENETRATION_FRACTION = 0.05
+HISTORY_FILE = "history.csv"
+_ELEMENT_CHUNK = 20_000
+
+FIELDS = {
+    "node_coordinates": ("node_coordinates", "nodes", None, ["x", "y", "z"]),
+    "tetrahedra": (None, "tetrahedron_connectivity", None, None),
+    "tetrahedron_regions": (None, "tetrahedra", None, None),
+    "time": ("time", "times", None, None),
+    "interpolated": (None, "times", None, None),
+    "displacement": ("displacement", "times_nodes", "time", ["x", "y", "z"]),
+    "velocity": ("velocity", "times_nodes", "time", ["x", "y", "z"]),
+    "reaction_force": ("reaction_force", "times_nodes", "time", ["x", "y", "z"]),
+    "contact_force": ("contact_force", "times_nodes", "time", ["x", "y", "z"]),
+}
+#: the history columns: (column, result attribute or None, unit)
+HISTORY = (("time_s", "time"), ("interpolated", "interpolated"), ("kinetic_energy_J", "kinetic_energy"),
+           ("strain_energy_J", "strain_energy"), ("external_work_J", "external_work"),
+           ("dissipated_energy_J", "dissipated_energy"), ("contact_energy_J", "contact_energy"),
+           ("frictional_dissipated_energy_J", "frictional_dissipated_energy"),
+           ("rigid_surface_work_J", "rigid_surface_work"), ("energy_balance_error_J", "energy_balance_error"))
+
+
+def _refuse(message, path=None, code="E-CONTRACT"):
+    raise DocumentError(message, path=path, code=code)
+
+
+# ----------------------------------------------------------------------------- slots
+
+def _slots():
+    p = "physics.*{" + PHYSICS + "}"
+
+    def q(key, quantity, forms=("QS", "AV"), **more):
+        return {"pattern": f"{p}.{key}", "kind": "quantity", "quantity": quantity, "forms": list(forms), **more}
+
+    def obj(key, **more):
+        return {"pattern": f"{p}.{key}", "kind": "structural", "forms": ["OBJECT"], **more}
+
+    def refused(key, message, code="E-CONTRACT"):
+        return {"pattern": f"{p}.{key}", "kind": "refused", "code": code, "message": message}
+
+    def load(key, quantity):
+        """A vector, or {"value": vector, "factor": a dimensionless drive}."""
+        return ([q(key, quantity, ("SL", "TA", "OBJECT")), q(f"{key}.value", quantity, ("SL", "TA"), required=True)]
+                + _drive_slots(f"{p}.{key}", "factor", "load_path_factor"))
+
+    out = [{"pattern": f"{p}.type", "kind": "enum", "values": [PHYSICS], "required": True},
+           obj("model"),
+           {"pattern": f"{p}.model.type", "kind": "enum", "values": list(nl.MODEL_TYPES), "required": True},
+           q("model.c01_fraction", "c01_fraction", ("BD", "AV")),
+           {"pattern": f"{p}.model.terms", "kind": "structural", "forms": ["LIST"]},
+           {"pattern": f"{p}.model.terms[]", "kind": "structural", "forms": ["OBJECT"]},
+           q("model.terms[].weight", "ogden_relative_weight", ("BD", "AV"), required=True),
+           q("model.terms[].exponent", "ogden_exponent", ("BD", "AV"), required=True),
+           obj("supports"), {"pattern": f"{p}.supports.*", "kind": "enum", "values": list(m3.SUPPORT_KINDS)}]
+    for key, quantity in (("prescribed_displacement", "displacement"), ("prescribed_velocity", "velocity")):
+        out += [obj(key), obj(f"{key}.*")]
+        for c in COMPONENTS:
+            out += _drive_slots(f"{p}.{key}.*", c, quantity)
+    for key, quantity in (("initial_displacement", "displacement"), ("initial_velocity", "velocity")):
+        out += [obj(key), q(f"{key}.*", quantity, ("SL", "TA"))]
+    out += [obj("traction")] + load("traction.*", "traction") + load("body_force_density", "body_force_density")
+    out += [q("mass_proportional_damping_coefficient", "mass_proportional_damping_coefficient", default=None,
+              default_reason="absent: no mass-proportional damping (alpha = 0)"),
+            obj("contact"), obj("contact.*"),
+            {"pattern": f"{p}.contact.*.boundary", "kind": "string", "required": True},
+            obj("contact.*.rigid_plane"),
+            q("contact.*.rigid_plane.point", "position", ("SL", "TA"), required=True),
+            q("contact.*.rigid_plane.normal", "normal_direction", ("SL",), required=True),
+            obj("contact.*.rigid_sphere"),
+            q("contact.*.rigid_sphere.center", "position", ("SL", "TA"), required=True),
+            q("contact.*.rigid_sphere.radius", "length", required=True),
+            q("contact.*.friction_coefficient", "friction_coefficient", ("BD", "AV"), default=0,
+              default_reason="absent: frictionless")]
+    out += load("contact.*.displacement", "displacement")
+    out += [q("contact_penalty_factor", "contact_penalty_factor", ("BD", "AV"), default=DEFAULT_PENALTY_FACTOR,
+              default_reason="the engine's default penalty factor"),
+            q("time_step", "time_step", default=None,
+              default_reason="absent: the automatic step (safety_factor times the stable-step estimate)"),
+            q("safety_factor", "safety_factor", ("BD", "AV"), default=DEFAULT_SAFETY_FACTOR,
+              default_reason="the engine's default safety factor"),
+            q("maximum_element_steps", "maximum_element_steps", ("BC",), default=DEFAULT_MAXIMUM_ELEMENT_STEPS,
+              default_reason="the default limit of an explicit run's work"),
+            {"pattern": f"{p}.accept", "kind": "accept"}]
+    out += [refused(key, f"{PHYSICS} takes it from materials.<m>") for key in MATERIAL_KEYS]
+    out += [refused("element_order", f"{PHYSICS} solves on linear tetrahedra; element_order is not taken"),
+            refused("gauge_pressure", "a pressure follows the deforming face, which the explicit engine does not "
+                    "model; give a nominal traction (Pa of reference area)"),
+            refused("gravitational_acceleration", "give the weight as body_force_density, rho g per unit volume "
+                    "(such as [\"0 N/m^3\", \"0 N/m^3\", \"-76500 N/m^3\"] for steel)"),
+            refused("force", "point loads are not supported; give a traction on a boundary"),
+            refused("plane", f"{PHYSICS} solves the 3d body; plane is a 2D key"),
+            refused("load_steps", f"{PHYSICS} integrates in time over study.time"),
+            refused("load_factors", f"{PHYSICS} integrates in time over study.time; a load's time history is its "
+                    "factor drive"),
+            refused("absolute_pressure", "an absolute pressure is not a load", "E-ABSOLUTE-AS-LOAD")]
+    out += [refused(key, f"{PHYSICS} has no heat; it is isothermal") for key in nl._HEAT_KEYS]
+    out += [row for row in nl._overrides({PHYSICS: list(MATERIAL_KEYS)}) if row["pattern"] != "study"]
+    return tuple(out)
+
+
+def _refuse_03(tree):
+    g = tree.get("geometry") if isinstance(tree, dict) else None
+    comps = g.get("components") if isinstance(g, dict) else None
+    if not isinstance(comps, dict) or len(comps) != 1:
+        return ("geometry", f"{PHYSICS} takes a version 1 geometry block with exactly one component, of dimension 3d")
+    (cname, comp), = comps.items()
+    if not isinstance(comp, dict) or comp.get("dimension") != "3d":
+        return (f"geometry.components.{cname}.dimension", f"{PHYSICS} takes a 3d component")
+    return None
+
+
+# ----------------------------------------------------------------------------- validation
+
+def _entry(doc):
+    name, p = next(iter(doc.si["physics"].items()))
+    return name, p, f"physics.{name}"
+
+
+def _is_load(value):
+    return isinstance(value, dict)
+
+
+def _check_load(value, where, key):
+    """A vector, or {"value": vector, "factor": drive}."""
+    if _is_load(value):
+        extra = sorted(set(value) - {"value", "factor"})
+        if extra:
+            _refuse(f"{where}.{extra[0]}: a load takes value and factor", f"{where}.{extra[0]}", "E-KEY-UNKNOWN")
+        if "factor" not in value:
+            _refuse(f"{where}.factor: a load object gives its factor (a drive); a constant load is the vector alone",
+                    f"{where}.factor", "E-KEY-MISSING")
+        m3._vector3(value["value"], f"{where}.value", key)
+        _check_drive(value["factor"], f"{where}.factor")
+    else:
+        m3._vector3(value, where, key)
+
+
+def output_times(doc) -> list:
+    from .transient_thermal_contract import study_times_03
+    try:
+        times = study_times_03(doc)
+    except DocumentError as exc:
+        raise DocumentError(str(exc), path=exc.path or "study.time", code="E-DOMAIN" if exc.code == "E-CONTRACT"
+                            else exc.code) from None
+    return [float(t) for t in times]
+
+
+def validate_explicit_dynamics3d(doc) -> None:
+    if doc.si is None:
+        _refuse(f'{PHYSICS} reads format 0.3 documents only ("openphysics": "0.3")', "openphysics", "E-FORMAT")
+    doc.sole_physics()
+    name, p, path = _entry(doc)
+    if not isinstance(name, str) or not name.isidentifier():
+        _refuse("physics: name must be an identifier", path)
+    if "element_size" not in (doc.si.get("mesh") or {}):
+        _refuse(f'mesh.element_size: required by {PHYSICS} (for example "5 mm")', "mesh.element_size",
+                "E-KEY-MISSING")
+    for key in ("subdivision_count", "minimum_angle", "grading"):
+        if key in (doc.data.get("mesh") or {}):
+            _refuse(f"mesh.{key}: {PHYSICS} does not take {key}", f"mesh.{key}", "E-KEY-UNKNOWN")
+    plan = t3._plan(doc)
+    comp = doc.component
+    m3.check_materials(doc, plan, MATERIAL_KEYS, PHYSICS)
+    materials = doc.si["materials"]
+    for mname in dict.fromkeys(plan.regions.values()):
+        spec = materials[mname]
+        nu, e, rho = float(spec["poisson_ratio"]), float(spec["youngs_modulus"]), float(spec["mass_density"])
+        where = f"materials.{mname}"
+        if not -1 < nu <= MAX_POISSON_RATIO:
+            _refuse(f"{where}.poisson_ratio: {nu:g} is outside (-1, {MAX_POISSON_RATIO}]; linear tetrahedra lock "
+                    "volumetrically as the Poisson ratio approaches 0.5, so the explicit engine takes at most "
+                    f"{MAX_POISSON_RATIO}", f"{where}.poisson_ratio", "E-DOMAIN")
+        if not (math.isfinite(e) and e > 0):
+            _refuse(f"{where}.youngs_modulus: must be positive", f"{where}.youngs_modulus", "E-DOMAIN")
+        if not (math.isfinite(rho) and rho > 0):
+            _refuse(f"{where}.mass_density: must be positive", f"{where}.mass_density", "E-DOMAIN")
+    if p.get("model") is not None:
+        nl._validate_model(doc, plan, path, p["model"])
+    for key in ("supports", "prescribed_displacement", "prescribed_velocity", "traction"):
+        for boundary in p.get(key) or {}:
+            m3._check_name(plan, comp, boundary, f"{path}.{key}.{boundary}", "A boundary condition")
+    for boundary in p.get("prescribed_displacement") or {}:
+        if boundary in (p.get("supports") or {}):
+            _refuse(f"{path}.prescribed_displacement.{boundary}: {boundary!r} also has a support; give that "
+                    "boundary one entry", f"{path}.prescribed_displacement.{boundary}")
+    for key in ("prescribed_displacement", "prescribed_velocity"):
+        for boundary, comps in (p.get(key) or {}).items():
+            where = f"{path}.{key}.{boundary}"
+            if not comps:
+                _refuse(f"{where}: give at least one of x, y and z", where, "E-KEY-MISSING")
+            for c, spec in comps.items():
+                _check_drive(spec, f"{where}.{c}")
+    regions = set(plan.regions)
+    for key in ("initial_displacement", "initial_velocity"):
+        for region, vector in (p.get(key) or {}).items():
+            where = f"{path}.{key}.{region}"
+            if region not in regions:
+                _refuse(f"{where}: {region!r} is not a region of the mesh (the regions: {sorted(regions)})", where,
+                        "E-SELECTION-UNKNOWN")
+            m3._vector3(vector, where, key)
+    for boundary, value in (p.get("traction") or {}).items():
+        _check_load(value, f"{path}.traction.{boundary}", "traction")
+    if p.get("body_force_density") is not None:
+        _check_load(p["body_force_density"], f"{path}.body_force_density", "body_force_density")
+    damping = p.get("mass_proportional_damping_coefficient")
+    if damping is not None and not (math.isfinite(damping) and damping >= 0):
+        _refuse(f"{path}.mass_proportional_damping_coefficient: finite and at least 0",
+                f"{path}.mass_proportional_damping_coefficient", "E-DOMAIN")
+    for cname, entry in (p.get("contact") or {}).items():
+        _check_contact(plan, comp, path, cname, entry)
+    kappa = float(p.get("contact_penalty_factor", DEFAULT_PENALTY_FACTOR))
+    if not (math.isfinite(kappa) and kappa > 0):
+        _refuse(f"{path}.contact_penalty_factor: must be positive", f"{path}.contact_penalty_factor", "E-DOMAIN")
+    safety = float(p.get("safety_factor", DEFAULT_SAFETY_FACTOR))
+    if not 0 < safety <= 1:
+        _refuse(f"{path}.safety_factor: must lie in (0, 1]", f"{path}.safety_factor", "E-DOMAIN")
+    if p.get("time_step") is not None and not (math.isfinite(p["time_step"]) and p["time_step"] > 0):
+        _refuse(f"{path}.time_step: a fixed step is positive", f"{path}.time_step", "E-DOMAIN")
+    if doc.si["study"].get("type") != "transient":
+        _refuse(f'study.type: {PHYSICS} takes {{"type": "transient", "time": {{"unit": "s", "values": [...]}}}}, the '
+                "output times", "study.type")
+    output_times(doc)
+    if doc.si["results"].get("plots"):
+        _refuse(f"results.plots: {PHYSICS} is headless; plots=true is not supported", "results.plots")
+    moving = [k for k in ("initial_displacement", "initial_velocity", "traction", "prescribed_displacement",
+                          "prescribed_velocity") if p.get(k)]
+    if p.get("body_force_density") is not None:
+        moving.append("body_force_density")
+    if any(e.get("displacement") is not None for e in (p.get("contact") or {}).values()):
+        moving.append("contact displacement")
+    if not moving:
+        _refuse(f"{path}: nothing would move: give an initial velocity or displacement, a load, a prescribed motion "
+                "or a moving contact surface", path)
+    named = [k for key in ("supports", "prescribed_displacement", "prescribed_velocity", "traction")
+             for k in p.get(key) or {}] + [e["boundary"] for e in (p.get("contact") or {}).values()]
+    m3.support_notes(doc, plan, comp, list(dict.fromkeys(named)), path)
+
+
+def _check_contact(plan, comp, path, cname, entry):
+    where = f"{path}.contact.{cname}"
+    m3._check_name(plan, comp, entry["boundary"], f"{where}.boundary", "A contact")
+    shapes = [s for s in ("rigid_plane", "rigid_sphere") if entry.get(s) is not None]
+    if not shapes:
+        _refuse(f"{where}: give rigid_plane {{point, normal}} or rigid_sphere {{center, radius}}", f"{where}.rigid_plane",
+                "E-KEY-MISSING")
+    if len(shapes) == 2:
+        _refuse(f"{where}: one contact entry is one surface; give rigid_plane or rigid_sphere, not both",
+                f"{where}.rigid_sphere")
+    if shapes[0] == "rigid_plane":
+        plane = entry["rigid_plane"]
+        m3._vector3(plane["point"], f"{where}.rigid_plane.point", "position")
+        normal = np.array([float(v) for v in plane["normal"]], dtype=float)
+        if normal.shape != (3,) or not np.all(np.isfinite(normal)) or not np.linalg.norm(normal) > 0:
+            _refuse(f"{where}.rigid_plane.normal: three finite components, not all zero",
+                    f"{where}.rigid_plane.normal", "E-DOMAIN")
+    else:
+        sphere = entry["rigid_sphere"]
+        m3._vector3(sphere["center"], f"{where}.rigid_sphere.center", "position")
+        if not (math.isfinite(sphere["radius"]) and sphere["radius"] > 0):
+            _refuse(f"{where}.rigid_sphere.radius: must be positive", f"{where}.rigid_sphere.radius", "E-DOMAIN")
+    mu = float(entry.get("friction_coefficient", 0))
+    if not (math.isfinite(mu) and mu >= 0):
+        _refuse(f"{where}.friction_coefficient: finite and at least 0", f"{where}.friction_coefficient", "E-DOMAIN")
+    if entry.get("displacement") is not None:
+        _check_load(entry["displacement"], f"{where}.displacement", "displacement")
+
+
+# ----------------------------------------------------------------------------- the engine's inputs
+
+def _history(spec):
+    """A drive as a number or a callable t -> value."""
+    return waveform(spec)
+
+
+def _vector_load(value):
+    """A load as the engine takes it: a list of three floats, or callable(points, t) -> (3,)."""
+    if not _is_load(value):
+        return [float(v) for v in value]
+    vector = np.array([float(v) for v in value["value"]], dtype=float)
+    factor = waveform(value["factor"])
+    if not callable(factor):
+        return [float(v) for v in vector * float(factor)]
+
+    def field(points, t, vector=vector, factor=factor):
+        return vector * factor(t)
+    return field
+
+
+def _surface_displacement(value):
+    """A rigid surface's translation: None, a list of three floats or callable(t) -> (3,)."""
+    if value is None:
+        return None
+    if not _is_load(value):
+        return [float(v) for v in value]
+    vector = np.array([float(v) for v in value["value"]], dtype=float)
+    factor = waveform(value["factor"])
+    if not callable(factor):
+        return [float(v) for v in vector * float(factor)]
+
+    def history(t, vector=vector, factor=factor):
+        return vector * factor(t)
+    return history
+
+
+def motion_inputs(doc, mesh, built):
+    """``(prescribed_displacement, prescribed_velocity, by_key, axes)``: the engine's {(node, component): value or
+    callable} maps over ``supports`` (0), ``prescribed_displacement`` and ``prescribed_velocity``, in document order.
+    A (node, component) two names hold is taken once when their specs agree and refused (``E-CONTRACT`` at the later
+    name) when they differ; one that a displacement and a velocity both hold is refused."""
+    name, p, path = _entry(doc)
+    if p.get("supports"):
+        fixed, by_key, axes = m3.support_inputs(doc, mesh, built)
+    else:
+        fixed, by_key, axes = {}, {}, {}
+    specs = {pair: 0.0 for pair in fixed}
+    owner = {pair: key for key, pairs in by_key.items() for pair in pairs}
+    maps = {"prescribed_displacement": dict(fixed), "prescribed_velocity": {}}
+    kind_of = {pair: "prescribed_displacement" for pair in fixed}
+    for key in ("prescribed_displacement", "prescribed_velocity"):
+        for boundary, comps in (p.get(key) or {}).items():
+            where = f"{path}.{key}.{boundary}"
+            faces = thermal3d_natural.selection_faces(doc, mesh, built, boundary)
+            if not len(faces):
+                _refuse("selects no mesh face", where, "E-SELECTION-UNKNOWN")
+            nodes = np.unique(faces).tolist()
+            held = tuple(sorted(COMPONENTS.index(c) for c in comps))
+            axes[boundary] = held
+            mine = []
+            for c in held:
+                spec = comps[COMPONENTS[c]]
+                value = _history(spec)
+                for node in nodes:
+                    pair = (node, c)
+                    if pair in owner:
+                        if kind_of[pair] != key:
+                            _refuse(f"{where}: holds the {COMPONENTS[c]} {key.split('_')[1]} of a node whose "
+                                    f"{kind_of[pair].split('_')[1]} {owner[pair]!r} holds; a component takes a "
+                                    "prescribed displacement or a prescribed velocity, not both", where)
+                        if specs[pair] != spec:
+                            _refuse(f"{where}: sets the {COMPONENTS[c]} {key.split('_')[1]} of a node that "
+                                    f"{owner[pair]!r} also holds, to a different value or history; the two names "
+                                    "must agree where they meet", where)
+                        continue
+                    specs[pair], owner[pair], kind_of[pair] = copy.deepcopy(spec), boundary, key
+                    maps[key][pair] = value
+                    mine.append(pair)
+            by_key[boundary] = mine
+    pd = dict(sorted(maps["prescribed_displacement"].items()))
+    pv = dict(sorted(maps["prescribed_velocity"].items()))
+    return pd, pv, by_key, axes
+
+
+def initial_state(doc, mesh, key):
+    """The (N, 3) initial array of ``key`` by region, or None when the document gives none. A node of two regions
+    with different values is refused; a region the document does not name starts at 0."""
+    name, p, path = _entry(doc)
+    given = p.get(key) or {}
+    if not given:
+        return None
+    out = np.zeros((mesh.num_nodes, 3))
+    names = list(mesh.region_names)
+    regions = np.asarray(mesh.regions)
+    tets = np.asarray(mesh.tets)
+    owner = np.full(mesh.num_nodes, -1)
+    for r, rname in enumerate(names):
+        nodes = np.unique(tets[regions == r])
+        value = np.array([float(v) for v in given.get(rname, (0.0, 0.0, 0.0))], dtype=float)
+        seen = nodes[owner[nodes] >= 0]
+        clash = seen[np.any(out[seen] != value, axis=1)]
+        if clash.size:
+            other = names[int(owner[clash[0]])]
+            at = f"{path}.{key}.{rname if rname in given else other}"
+            _refuse(f"{at}: regions {other!r} and {rname!r} share {clash.size} node(s) but start with different "
+                    f"{key.replace('_', ' ')}s (a region not named starts at 0); a shared node has one value", at)
+        out[nodes] = value
+        owner[nodes[owner[nodes] < 0]] = r
+    return out
+
+
+def _tagged(doc, mesh, built, keys):
+    """``(mesh with every key a face tag, {key: tag})``: a key that is not a face tag of the mesh is added as a tag of
+    a shallow copy (the nodes and tetrahedra are shared), as the static kinds add their load tags."""
+    extra, tags = {}, {}
+    for key in keys:
+        if key not in tags:
+            tags[key] = m3._tag(doc, mesh, built, key, extra)
+    if not extra:
+        return mesh, tags
+    out = copy.copy(mesh)
+    out.tagged_faces = m3._retagged(mesh.tagged_faces, extra)
+    out.boundary = {tag: np.unique(faces) for tag, faces in out.tagged_faces.items()}
+    return out, tags
+
+
+def explicit_inputs(doc, mesh, built):
+    """``(the mesh the engine runs on, its keyword arguments, {contact name: tag}, by_key, axes)``."""
+    from galerkin.explicit_dynamics3d import RigidPlane3D, RigidSphere3D
+    name, p, path = _entry(doc)
+    pd, pv, by_key, axes = motion_inputs(doc, mesh, built)
+    contact = p.get("contact") or {}
+    traction = p.get("traction") or {}
+    for key, entry in [(k, None) for k in traction] + [(e["boundary"], e) for e in contact.values()]:
+        where = (f"{path}.contact" if entry is not None else f"{path}.traction.{key}")
+        if not len(thermal3d_natural.selection_faces(doc, mesh, built, key)):
+            _refuse("selects no mesh face", where, "E-SELECTION-UNKNOWN")
+    run_mesh, tags = _tagged(doc, mesh, built, list(traction) + [e["boundary"] for e in contact.values()])
+    materials = doc.si["materials"]
+    table = t3._region_materials(doc, mesh)
+    kwargs = {key: {r: float(materials[m][key]) for r, m in table.items()} for key in MATERIAL_KEYS}
+    kwargs["time"] = np.array(output_times(doc), dtype=float)
+    kwargs["model"] = nl.hyperelastic_model(p)
+    kwargs["prescribed_displacement"] = pd or None
+    kwargs["prescribed_velocity"] = pv or None
+    kwargs["initial_displacement"] = initial_state(doc, mesh, "initial_displacement")
+    kwargs["initial_velocity"] = initial_state(doc, mesh, "initial_velocity")
+    kwargs["body_force_density"] = (None if p.get("body_force_density") is None
+                                    else _vector_load(p["body_force_density"]))
+    kwargs["traction"] = {tags[k]: _vector_load(v) for k, v in traction.items()} or None
+    kwargs["mass_proportional_damping_coefficient"] = p.get("mass_proportional_damping_coefficient")
+    kwargs["time_step"] = None if p.get("time_step") is None else float(p["time_step"])
+    kwargs["safety_factor"] = float(p.get("safety_factor", DEFAULT_SAFETY_FACTOR))
+    surfaces, contact_tags = {}, {}
+    for cname, entry in contact.items():
+        tag = tags[entry["boundary"]]
+        contact_tags[cname] = tag
+        mu = float(entry.get("friction_coefficient", 0))
+        moved = _surface_displacement(entry.get("displacement"))
+        if entry.get("rigid_plane") is not None:
+            plane = entry["rigid_plane"]
+            surface = RigidPlane3D([float(v) for v in plane["point"]], [float(v) for v in plane["normal"]],
+                                   displacement=moved, friction_coefficient=mu)
+        else:
+            sphere = entry["rigid_sphere"]
+            surface = RigidSphere3D([float(v) for v in sphere["center"]], radius=float(sphere["radius"]),
+                                    displacement=moved, friction_coefficient=mu)
+        surfaces.setdefault(tag, []).append(surface)
+    kwargs["contact"] = ({tag: (s[0] if len(s) == 1 else s) for tag, s in surfaces.items()} or None)
+    kwargs["contact_penalty_factor"] = float(p.get("contact_penalty_factor", DEFAULT_PENALTY_FACTOR))
+    return run_mesh, kwargs, contact_tags, by_key, axes
+
+
+# ----------------------------------------------------------------------------- the cost estimate
+
+def element_bounds(nodes, tets, mu, lam, rho):
+    """omega_e^2 of every tetrahedron at F = I: (4 / rho_e) lambda_max((I x G^1/2) A (I x G^1/2)), the engine page's
+    element bound, with the isotropic tangent A of mu and lambda per element; a batched symmetric 9 x 9 eigenvalue."""
+    out = np.empty(len(tets))
+    eye = np.eye(3)
+    for start in range(0, len(tets), _ELEMENT_CHUNK):
+        part = slice(start, start + _ELEMENT_CHUNK)
+        x = nodes[tets[part]]
+        jac = np.transpose(x[:, 1:] - x[:, :1], (0, 2, 1))           # columns: the edges from node 0
+        inv = np.linalg.inv(jac)                                       # rows: the gradients of N1, N2, N3
+        grads = np.concatenate([-inv.sum(axis=1, keepdims=True), inv], axis=1)
+        g = np.einsum("tai,taj->tij", grads, grads)
+        w, v = np.linalg.eigh(g)
+        b = np.einsum("tij,tj,tkj->tik", v, np.sqrt(np.clip(w, 0.0, None)), v)    # G^1/2
+        m, l = mu[part][:, None, None, None, None], lam[part][:, None, None, None, None]
+        # rows (i, M), columns (k, N): mu d_ik G_MN + mu B_Mk B_Ni + lambda B_Mi B_Nk, B = G^1/2 at F = I
+        a = (m * np.einsum("ik,tMN->tiMkN", eye, g) + m * np.einsum("tMk,tNi->tiMkN", b, b)
+             + l * np.einsum("tMi,tNk->tiMkN", b, b)).reshape(-1, 9, 9)
+        top = np.linalg.eigvalsh(0.5 * (a + np.transpose(a, (0, 2, 1))))[:, -1]
+        out[part] = 4.0 * top / rho[part]
+    return out
+
+
+def estimate(doc, mesh, built, kwargs=None):
+    """The kind's cost estimate of a run on ``mesh`` (a dict): dt_est, the step dt_p, the predicted steps, the
+    element-steps, the stored output values and the estimated seconds."""
+    name, p, path = _entry(doc)
+    materials = doc.si["materials"]
+    table = t3._region_materials(doc, mesh)
+    regions = np.asarray(mesh.regions)
+    props = {key: np.array([float(materials[table[r]][key]) for r in mesh.region_names])[regions]
+             for key in MATERIAL_KEYS}
+    e, nu, rho = props["youngs_modulus"], props["poisson_ratio"], props["mass_density"]
+    mu, lam = e / (2 * (1 + nu)), e * nu / ((1 + nu) * (1 - 2 * nu))
+    bound = float(element_bounds(np.asarray(mesh.nodes, dtype=float), np.asarray(mesh.tets), mu, lam, rho).max())
+    kappa = float(p.get("contact_penalty_factor", DEFAULT_PENALTY_FACTOR))
+    count = np.zeros(mesh.num_nodes, dtype=np.int64)
+    for entry in (p.get("contact") or {}).values():
+        faces = thermal3d_natural.selection_faces(doc, mesh, built, entry["boundary"])
+        count[np.unique(faces)] += 1
+    pairs = int(count.max(initial=0))
+    dt_est = 2.0 / math.sqrt(bound + kappa * bound * pairs)
+    times = np.array(output_times(doc), dtype=float)
+    gaps = np.diff(times)
+    if p.get("time_step") is not None:
+        dt_p, automatic = float(p["time_step"]), False
+    else:
+        limit = float(p.get("safety_factor", DEFAULT_SAFETY_FACTOR)) * dt_est
+        median = float(np.median(gaps))
+        dt_p, automatic = median / math.ceil(median / limit), True
+    ratio = gaps / dt_p
+    whole = np.abs(ratio - np.round(ratio)) <= 1e-9 * np.maximum(1.0, ratio)
+    steps = int(np.sum(np.where(whole, np.round(ratio), np.ceil(ratio))))
+    work = steps * int(mesh.num_tets)
+    return {"stable_time_step": dt_est, "time_step": dt_p, "automatic": automatic, "steps": steps,
+            "element_steps": work, "tetrahedra": int(mesh.num_tets), "pairs_per_node": pairs,
+            "output_values": len(times) * int(mesh.num_nodes) * 12, "outputs": len(times), "nodes": int(mesh.num_nodes), "seconds": work * SECONDS_PER_ELEMENT_STEP,
+            "span": float(times[-1] - times[0]),
+            "reference_state": initial_state(doc, mesh, "initial_displacement") is not None}
+
+
+def _cost_words(cost, model):
+    minutes = cost["seconds"] / 60
+    shown = f"{minutes:.3g} min" if minutes < 120 else f"{minutes / 60:.3g} h"
+    words = (f"stable step {cost['stable_time_step']:.6g} s, step {cost['time_step']:.6g} s "
+             f"({'automatic' if cost['automatic'] else 'fixed'}), about {cost['steps']:,} steps on "
+             f"{cost['tetrahedra']:,} tetrahedra = {cost['element_steps']:,} element-steps; roughly {shown} at "
+             f"{SECONDS_PER_ELEMENT_STEP:g} s per element-step (one thread, Neo-Hookean, the engine page's machine; "
+             "scale by your own rate)")
+    if model is not None:
+        words += "; Mooney-Rivlin and Ogden take longer per step"
+    if cost["reference_state"]:
+        words += "; the step is estimated at the reference state, not the given initial displacement"
+    return words
+
+
+def check_cost(doc, cost):
+    """The cost diagnostics and refusals, before the solve."""
+    from physmat.units import Diagnostic
+    name, p, path = _entry(doc)
+    words = _cost_words(cost, p.get("model"))
+    doc.diagnostics.append(Diagnostic("I-EXPLICIT-COST", "study.time", words))
+    if p.get("time_step") is not None and float(p["time_step"]) > cost["stable_time_step"]:
+        _refuse(f"{path}.time_step: {float(p['time_step']):.6g} s is above the stable-step estimate "
+                f"{cost['stable_time_step']:.6g} s; the central difference would grow without bound. Give a smaller "
+                "step, or leave time_step out for the automatic one", f"{path}.time_step", "E-DOMAIN")
+    limit = int(p.get("maximum_element_steps", DEFAULT_MAXIMUM_ELEMENT_STEPS))
+    if cost["element_steps"] > limit:
+        _refuse(f"study.time: the run would take {cost['element_steps']:,} element-steps ({cost['steps']:,} steps on "
+                f"{cost['tetrahedra']:,} tetrahedra), above maximum_element_steps = {limit:,}; {words}. Shorten the "
+                "run (the last output time) or coarsen mesh.element_size, or set "
+                f"physics.{name}.maximum_element_steps to at least {cost['element_steps']:,} to run it",
+                "study.time", "E-EXPLICIT-COST")
+    if cost["element_steps"] > WARN_ELEMENT_STEPS:
+        reason = (((doc.data.get("physics") or {}).get(name, {}).get("accept")) or {}).get("W-EXPLICIT-COST")
+        found = Diagnostic("W-EXPLICIT-COST", "study.time", f"a long explicit run: {words}")
+        from .diagnostics import acknowledge
+        doc.diagnostics.append(found if reason is None else acknowledge(found, reason))
+    if cost["output_values"] > MAXIMUM_OUTPUT_VALUES:
+        _refuse(f"study.time: {cost['outputs']:,} outputs × {cost['nodes']:,} nodes × 12 = {cost['output_values']:,} "
+                f"stored values, above {MAXIMUM_OUTPUT_VALUES:,}; give fewer output times or a larger "
+                "mesh.element_size", "study.time", "E-MESH-COUNT")
+
+
+def _initial_contact(doc, mesh, built, kwargs):
+    """Refuse a contact boundary that starts inside its surface or whose every node is held in all three
+    components, before the solve."""
+    name, p, path = _entry(doc)
+    held = {}
+    for node, comp in list(kwargs["prescribed_displacement"] or {}) + list(kwargs["prescribed_velocity"] or {}):
+        held[node] = held.get(node, 0) + 1
+    u0 = kwargs["initial_displacement"]
+    for cname, entry in (p.get("contact") or {}).items():
+        where = f"{path}.contact.{cname}"
+        nodes = np.unique(thermal3d_natural.selection_faces(doc, mesh, built, entry["boundary"]))
+        full = [int(n) for n in nodes if held.get(int(n)) == 3]
+        if full:
+            _refuse(f"{where}: {len(full)} node(s) of {entry['boundary']!r} have all three displacement components "
+                    "prescribed and cannot respond to contact; give the contact a boundary that can move", where)
+        x = np.asarray(mesh.nodes, dtype=float)[nodes] + (0.0 if u0 is None else u0[nodes])
+        moved = _surface_displacement(entry.get("displacement"))
+        t0 = float(output_times(doc)[0])
+        d = np.zeros(3) if moved is None else np.asarray(moved(t0) if callable(moved) else moved, dtype=float)
+        if entry.get("rigid_plane") is not None:
+            plane = entry["rigid_plane"]
+            n = np.array([float(v) for v in plane["normal"]])
+            n /= np.linalg.norm(n)
+            gap = (x - np.array([float(v) for v in plane["point"]]) - d) @ n
+        else:
+            sphere = entry["rigid_sphere"]
+            gap = np.linalg.norm(x - np.array([float(v) for v in sphere["center"]]) - d, axis=1) - float(sphere["radius"])
+        inside = gap < 0
+        if inside.any():
+            _refuse(f"{where}: {int(inside.sum())} node(s) of {entry['boundary']!r} start inside the surface (the "
+                    f"deepest by {float(-gap.min()):.6g} m); start every contact node on or outside it", where)
+
+
+def contact_edge(doc, mesh, built):
+    """The smallest edge of the contact boundaries' faces (m), or None without contact."""
+    name, p, path = _entry(doc)
+    edges = []
+    for entry in (p.get("contact") or {}).values():
+        faces = np.asarray(thermal3d_natural.selection_faces(doc, mesh, built, entry["boundary"]))
+        x = np.asarray(mesh.nodes, dtype=float)[faces]
+        edges.append(np.linalg.norm(x - np.roll(x, 1, axis=1), axis=2).min())
+    return float(min(edges)) if edges else None
+
+
+def explicit_dynamics3d_cost(document, mesh=None) -> dict:
+    """The cost estimate of a ``mechanics.explicit_dynamics3d`` document without solving: dt_est (s), the step, the
+    predicted steps, the element-steps, the stored output values and the estimated seconds (roughly, at
+    ``SECONDS_PER_ELEMENT_STEP``). ``mesh`` is ``build_thermal3d_mesh``'s result for it, or None to mesh it here."""
+    if mesh is None:
+        from .schema import Document
+        doc = document if isinstance(document, Document) else Document.from_dict(copy.deepcopy(document))
+        doc.validate()
+        doc = doc.copy()
+        doc.validate()
+        mesh, _route, built = nl._build(doc)
+    else:
+        doc, mesh, _route, built = m3._accepted(document, mesh, "explicit_dynamics3d_cost", PHYSICS)
+    out = estimate(doc, mesh, built)
+    out["words"] = _cost_words(out, _entry(doc)[1].get("model"))
+    return out
+
+
+# ----------------------------------------------------------------------------- running
+
+def run_explicit_dynamics3d(doc, verbose=True):
+    doc.validate()
+    doc = doc.copy()
+    doc.validate()
+    t0 = time.perf_counter()
+    mesh, route, built = nl._build(doc)
+    return _solve(doc, mesh, route, built, time.perf_counter() - t0, verbose)
+
+
+def solve_explicit_dynamics3d(doc, mesh, verbose=True):
+    """Solve a ``mechanics.explicit_dynamics3d`` document on an existing mesh (``build_thermal3d_mesh``'s result or
+    its ``mesh3d_from_arrays`` read-back): ``simcase.run``'s result, bit for bit, with no mesh time."""
+    doc, mesh, route, built = m3._accepted(doc, mesh, "solve_explicit_dynamics3d", PHYSICS)
+    return _solve(doc, mesh, route, built, 0.0, verbose)
+
+
+def _stopped(path, exc):
+    partial = exc.result
+    reached = float(partial.time[-1])
+    outputs = [float(t) for t in partial.time]
+    last = outputs[-2] if len(outputs) > 1 and outputs[-1] > outputs[-2] else outputs[-1]
+    element = "" if exc.element is None else f"; tetrahedron {int(exc.element)} inverted"
+    _refuse(f"{path}: the run stopped at t = {reached:.6g} s (the last output reached: {last:.6g} s){element}. "
+            f"No result is returned. The engine: {exc}", path, "E-SOLVE-STOPPED")
+
+
+def _solve(doc, mesh, route, built, t_mesh, verbose):
+    from galerkin import explicit_dynamics3d as engine
+    name, p, path = _entry(doc)
+    doc.diagnostics.extend(t3.mesh_diagnostics(doc, mesh, route, built))
+    t0 = time.perf_counter()
+    m3.check_size(mesh)
+    run_mesh, kwargs, contact_tags, by_key, axes = explicit_inputs(doc, mesh, built)
+    cost = estimate(doc, mesh, built, kwargs)
+    check_cost(doc, cost)
+    _initial_contact(doc, mesh, built, kwargs)
+    t_mesh += time.perf_counter() - t0
+    t0 = time.perf_counter()
+    try:
+        solved = engine.solve_explicit_dynamics_3d(run_mesh, **kwargs)
+    except engine.ExplicitDynamicsError as exc:
+        _stopped(path, exc)
+    except (ValueError, TypeError) as exc:
+        raise DocumentError(f"{path}: the explicit engine refused the run: {exc}", path=path, code="E-VALUE") from exc
+    t_solve = time.perf_counter() - t0
+    result = ExplicitDynamics3DRunResult(doc, mesh, solved, route, built, by_key, axes, cost,
+                                         contact_edge(doc, mesh, built), {"mesh": t_mesh, "solve": t_solve})
+    result.check_warnings()
+    printed = [doc.summary(), f"cost before the run: {_cost_words(cost, p.get('model'))}",
+               f"{solved.step_count} steps ({solved.rollback_count} rollbacks) over {len(solved.time)} outputs; "
+               f"energy balance {result.energy_ratio:.3g} of the energy scale"]
+    from .thermal import log_lines_03
+    result.log = log_lines_03(doc, printed)
+    if verbose:
+        print("\n".join(printed))
+    result.summary()
+    return result
+
+
+# ----------------------------------------------------------------------------- the result
+
+class ExplicitDynamics3DRunResult:
+    """The result of a ``mechanics.explicit_dynamics3d`` run: ``solved`` (galerkin's ``ExplicitDynamics3DResult``),
+    the mesh, the kind's ``cost`` estimate and the run's warnings in ``doc.diagnostics``."""
+
+    result_format = RESULT_FORMAT
+    field_layout = FIELD_LAYOUT
+
+    def __init__(self, doc, mesh, solved, route, built, by_key, axes, cost, edge, timings):
+        self.doc, self.mesh, self.solved, self.route, self.built = doc, mesh, solved, route, built
+        self.supports, self.axes, self.cost, self.contact_edge, self.timings = by_key, axes, cost, edge, timings
+        self.log = []
+
+    @property
+    def node_coordinates(self):
+        return self.mesh.nodes
+
+    @property
+    def tetrahedra(self):
+        return self.mesh.tets
+
+    @property
+    def time(self):
+        return self.solved.time
+
+    @property
+    def displacement(self):
+        return self.solved.displacement
+
+    @property
+    def velocity(self):
+        return self.solved.velocity
+
+    @property
+    def has_contact(self) -> bool:
+        return bool(_entry(self.doc)[1].get("contact"))
+
+    @property
+    def energy_scale(self) -> float:
+        s = self.solved
+        scale = (np.asarray(s.kinetic_energy) + np.asarray(s.strain_energy) + np.asarray(s.contact_energy)
+                 + np.abs(np.asarray(s.external_work)) + np.abs(np.asarray(s.rigid_surface_work)))
+        return float(scale.max())
+
+    @property
+    def energy_error(self) -> float:
+        return float(np.abs(np.asarray(self.solved.energy_balance_error)).max())
+
+    @property
+    def energy_ratio(self) -> float:
+        scale = self.energy_scale
+        return self.energy_error / scale if scale > 0 else 0.0
+
+    @property
+    def penetration(self) -> float:
+        """The largest penetration over the outputs (m), 0 without one."""
+        if not self.has_contact:
+            return 0.0
+        return max(0.0, float(-np.nanmin(np.asarray(self.solved.minimum_gap))))
+
+    @property
+    def penetration_ratio(self):
+        return None if self.contact_edge is None else self.penetration / self.contact_edge
+
+    def contact_force_total(self):
+        """(S, 3) N: the total contact force on the body at each output."""
+        return np.asarray(self.solved.contact_force).sum(axis=1)
+
+    def check_warnings(self):
+        from physmat.units import Diagnostic
+        from .diagnostics import acknowledge
+        name, p, path = _entry(self.doc)
+        accepted = ((self.doc.data.get("physics") or {}).get(name, {}).get("accept")) or {}
+
+        def add(code, where, words):
+            found = Diagnostic(code, where, words)
+            self.doc.diagnostics.append(found if accepted.get(code) is None else acknowledge(found, accepted[code]))
+        if self.energy_ratio > ENERGY_LEVEL:
+            k = int(np.argmax(np.abs(np.asarray(self.solved.energy_balance_error))))
+            add("W-EXPLICIT-ENERGY-BALANCE", path,
+                f"the largest |energy_balance_error| is {self.energy_error:.6g} J at t = {float(self.time[k]):.6g} s, "
+                f"{self.energy_ratio:.3g} of the energy scale {self.energy_scale:.6g} J (the largest K + W + E_c + "
+                f"|W_ext| + |W_s| over the outputs), above {ENERGY_LEVEL:g}, the engine page's level for this kind")
+        ratio = self.penetration_ratio
+        if ratio is not None and ratio > PENETRATION_FRACTION:
+            add("W-PENETRATION", f"{path}.contact",
+                f"the largest penetration is {self.penetration:.6g} m, {ratio:.3g} of the smallest contact-face edge "
+                f"{self.contact_edge:.6g} m, above {PENETRATION_FRACTION:g}; a penalty contact force is low by about "
+                "the penetration over the motion that drives the contact, so double contact_penalty_factor and "
+                "compare")
+
+    def arrays(self) -> dict:
+        s = self.solved
+        out = {"node_coordinates": np.asarray(self.mesh.nodes, dtype=float),
+               "tetrahedra": np.asarray(self.mesh.tets, dtype=np.int64),
+               "tetrahedron_regions": np.asarray(self.mesh.regions, dtype=np.int64),
+               "time": np.asarray(s.time, dtype=float), "interpolated": np.asarray(s.interpolated, dtype=bool),
+               "displacement": np.asarray(s.displacement), "velocity": np.asarray(s.velocity),
+               "reaction_force": np.asarray(s.reaction_force)}
+        if self.has_contact:
+            out["contact_force"] = np.asarray(s.contact_force)
+        return out
+
+    def history_rows(self):
+        s = self.solved
+        force = self.contact_force_total()
+        gap = np.asarray(s.minimum_gap)
+        header = [c for c, _ in HISTORY] + ["contact_force_x_N", "contact_force_y_N", "contact_force_z_N",
+                                            "minimum_gap_m", "linear_momentum_x_kg_m_per_s",
+                                            "linear_momentum_y_kg_m_per_s", "linear_momentum_z_kg_m_per_s",
+                                            "stable_time_step_s", "time_step_s"]
+        rows = []
+        for k in range(len(s.time)):
+            row = []
+            for _c, attr in HISTORY:
+                v = np.asarray(getattr(s, attr))[k]
+                row.append("true" if v is np.True_ or v is True else "false" if v is np.False_ or v is False
+                           else repr(float(v)))
+            row += [repr(float(v)) for v in force[k]]
+            row.append("" if not np.isfinite(gap[k]) else repr(float(gap[k])))
+            row += [repr(float(v)) for v in np.asarray(s.linear_momentum)[k]]
+            row += [repr(float(np.asarray(s.stable_time_step)[k])), repr(float(np.asarray(s.time_step)[k]))]
+            rows.append(row)
+        return header, rows
+
+    def history_csv(self) -> str:
+        header, rows = self.history_rows()
+        return "\n".join([",".join(header)] + [",".join(r) for r in rows]) + "\n"
+
+    def summary(self) -> dict:
+        from . import results_common
+        vo, ta = results_common.value_object, results_common.tagged_array
+        s = self.solved
+        doc = self.doc
+        name, p, path = _entry(doc)
+        arrays = self.arrays()
+        fields = {k: {"quantity": FIELDS[k][0], "location": FIELDS[k][1], "time_axis": FIELDS[k][2],
+                      "shape": list(a.shape), "components": FIELDS[k][3]} for k, a in arrays.items()}
+        table = t3._region_materials(doc, self.mesh)
+        result = {"name": doc.si["name"], "physics_name": name, "physics_type": PHYSICS,
+                  **results_common.envelope(doc, result_format=self.result_format, field_layout=self.field_layout,
+                                            timing_=results_common.timing(self.timings["mesh"],
+                                                                          self.timings["solve"])),
+                  **results_common.field_maps(fields),
+                  "mesh_route": self.route,
+                  "region_names": list(self.mesh.region_names),
+                  "regions": {r: {"material": table[r], "tetrahedra": int(np.sum(np.asarray(self.mesh.regions) == i))}
+                              for i, r in enumerate(self.mesh.region_names)},
+                  "materials": results_common.material_summary(doc.si["materials"]),
+                  "mesh": {"nodes": int(self.mesh.num_nodes), "tetrahedra": int(self.mesh.num_tets)},
+                  "model": "neo_hookean" if p.get("model") is None else p["model"]["type"]}
+        c = self.cost
+        result["cost"] = {"stable_time_step": vo(c["stable_time_step"], "stable_time_step"),
+                          "time_step": vo(c["time_step"], "time_step"), "automatic_step": c["automatic"],
+                          "predicted_steps": c["steps"], "element_steps": c["element_steps"],
+                          "pairs_per_node": c["pairs_per_node"]}
+        result["step_count"] = int(s.step_count)
+        result["rollback_count"] = int(s.rollback_count)
+        result["engine_stable_time_step"] = vo(float(np.asarray(s.stable_time_step)[0]), "stable_time_step")
+        result["outputs"] = len(s.time)
+        result["interpolated_outputs"] = int(np.sum(np.asarray(s.interpolated)))
+        result["energy"] = {"largest_balance_error": vo(self.energy_error, "energy_balance_error"),
+                            "scale": vo(self.energy_scale, "kinetic_energy"), "ratio": self.energy_ratio,
+                            "level": ENERGY_LEVEL}
+        result["final_energy"] = {key: vo(float(np.asarray(getattr(s, key))[-1]), key) for key in
+                                  ("kinetic_energy", "strain_energy", "external_work", "dissipated_energy",
+                                   "contact_energy", "frictional_dissipated_energy", "rigid_surface_work",
+                                   "energy_balance_error")}
+        result["final_linear_momentum"] = ta(np.asarray(s.linear_momentum)[-1].tolist(), "linear_momentum")
+        result["final_angular_momentum"] = ta(np.asarray(s.angular_momentum)[-1].tolist(), "angular_momentum")
+        u = np.linalg.norm(np.asarray(s.displacement), axis=2)
+        v = np.linalg.norm(np.asarray(s.velocity), axis=2)
+        result["maximum_displacement"] = vo(float(u.max()), "maximum_displacement")
+        result["maximum_velocity"] = vo(float(v.max()), "velocity")
+        if self.has_contact:
+            force = self.contact_force_total()
+            k = int(np.argmax(np.linalg.norm(force, axis=1)))
+            result["contact"] = {"peak_total_force": ta(force[k].tolist(), "contact_force"),
+                                 "peak_time": vo(float(self.time[k]), "time"),
+                                 "smallest_gap": vo(float(np.nanmin(np.asarray(s.minimum_gap))), "length"),
+                                 "largest_penetration": vo(self.penetration, "length"),
+                                 "smallest_contact_face_edge": vo(self.contact_edge, "length"),
+                                 "penetration_ratio": self.penetration_ratio,
+                                 "penetration_level": PENETRATION_FRACTION,
+                                 "note": "the sampled contact force on unstructured faces chatters at the penalty "
+                                         "frequency; its impulse (the momentum change) is the quantity to use"}
+        result["supports"] = dict(p.get("supports") or {})
+        results_common.dumps_summary(result)
+        return result
+
+    def save(self, outdir):
+        """``summary.json``, ``fields.npz``, ``history.csv``, ``model.json`` and ``log.txt``."""
+        from . import results_common
+        from .thermal import _OwnedOutput, model_bytes_03
+        owned = _OwnedOutput(outdir)
+        try:
+            owned.write(".incomplete", lambda f: f.write(b"incomplete mechanics result\n"))
+            summary = self.summary()
+            encoded = results_common.dumps_summary(summary).encode("utf-8")
+            model = model_bytes_03(self.doc)
+            owned.write("model.json", lambda f: f.write(model))
+            owned.write("log.txt", lambda f: f.write(("\n".join(self.log) + "\n").encode("utf-8")))
+            history = self.history_csv().encode("utf-8")
+            owned.write(HISTORY_FILE, lambda f: f.write(history))
+            if self.doc.si["results"]["save_fields"]:
+                arrays = dict(self.arrays(), result_format=self.result_format, field_layout=self.field_layout,
+                              metadata_json=results_common.metadata_json(summary))
+                owned.write("fields.npz", lambda f: np.savez_compressed(f, **arrays))
+            owned.write("summary.json", lambda f: f.write(encoded))
+            owned.finish()
+        except Exception:
+            owned.cleanup()
+            raise
+        finally:
+            owned.close()
+        return owned.path
+
+
+def summary_explicit_dynamics3d(doc) -> str:
+    from .thermal import _authored
+    doc.validate()
+    name, p, path = _entry(doc)
+    comp = doc.component
+    times = output_times(doc)
+    contact = p.get("contact") or {}
+    return "\n".join([
+        f'{doc.si["name"]} (openphysics 0.3)',
+        f"  physics {name}: explicit dynamics of a 3d component from {times[0]:.6g} to {times[-1]:.6g} s, "
+        f"{len(times)} outputs; {nl.model_words(p) if p.get('model') else 'Neo-Hookean'}",
+        f"  component {comp.name}: {len(comp.features)} feature(s); element_size {_authored(doc, 'mesh.element_size')}",
+        f"  supports {dict(p.get('supports') or {})}; contact {len(contact)} surface(s); the cost is estimated after "
+        "meshing, before the solve",
+        f"  result: {RESULT_FORMAT}; layout: {FIELD_LAYOUT}"])
+
+
+#: the kind this module registers
+KIND = register(PhysicsKind(
+    name=PHYSICS, types=frozenset({PHYSICS}), precedence=69,
+    validate=validate_explicit_dynamics3d, run=run_explicit_dynamics3d, summary=summary_explicit_dynamics3d,
+    result_types=(ExplicitDynamics3DRunResult,), fresh_output=True,
+    stage_refusal="{stage} is an EM 2D stage; use run(document) for mechanics.explicit_dynamics3d",
+    slots=_slots(), forms_03=frozenset({"v1"}), refuse_03=_refuse_03, geometry_3d=True))

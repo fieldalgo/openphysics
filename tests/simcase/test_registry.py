@@ -56,6 +56,7 @@ BUILTIN = {
                        "thermal.homogenization2d", "thermal.homogenization3d"},
     "topology2d": {"mechanics.topology2d"},
     "thermoelectric3d": {"thermoelectric.steady3d", "thermoelectric.transient3d"},
+    "mechanics.explicit_dynamics3d": {"mechanics.explicit_dynamics3d"},
     "mechanics_contact2d": {"mechanics.contact2d"},
     "thermal_phase_change2d": {"thermal.phase_change2d"},
     "em.modes2d": {"em.modes2d"},
@@ -125,6 +126,7 @@ def test_stage_refusals_keep_their_messages():
         "semiconductor2d": "{stage} is not a stage of the semiconductor kind; use run(document)",
         "mechanics_contact2d": "{stage} is not a stage of mechanics.contact2d; use run(document)",
         "thermal_phase_change2d": "{stage} is an EM 2D stage; use run(document) for thermal.phase_change2d",
+        "mechanics.explicit_dynamics3d": "{stage} is an EM 2D stage; use run(document) for mechanics.explicit_dynamics3d",
         "em.modes2d": None,
     }
     assert [k.name for k in registry.kinds() if k.fresh_output] == [
@@ -138,6 +140,7 @@ def test_stage_refusals_keep_their_messages():
         "thermal.conjugate3d", "transient_flow", "semiconductor2d", "thermal.conjugate2d", "homogenization",
         "topology2d", "thermoelectric3d",
         "mechanics_contact2d",
+        "mechanics.explicit_dynamics3d",
         "thermal_phase_change2d"]
 
 
@@ -208,7 +211,8 @@ def test_unknown_type_error_lists_every_registered_type():
     # 71 until semiconductor.steady2d
     # 72 until mechanics.contact2d
     # 73 until thermal.phase_change2d
-    assert len(listed) == 74
+    # 74 until mechanics.explicit_dynamics3d
+    assert len(listed) == 75
     with pytest.raises(DocumentError) as error:
         Document.from_dict(data)
     assert [(d.code, d.path) for d in error.value.diagnostics] == [("E-VALUE-FORM", "physics.em1.type")]
