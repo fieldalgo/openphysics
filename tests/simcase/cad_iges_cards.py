@@ -1,0 +1,131 @@
+# Copyright 2026 Yongha Kim (FieldAlgo)
+# SPDX-License-Identifier: Apache-2.0
+"""Small IGES 5.3 Fixed ASCII files written card by card for the stage 8b tests.
+
+An axis-aligned box as a manifold solid B-rep (type 186): a vertex list (502), lines (110), an edge
+list (504), one plane (190, with its point 116 and directions 123) and one loop (508) per face (510),
+and a shell (514) whose face list can be given in any order. Options: the unit flag of Global field
+14, the model space scale of Global field 13, a translation (124) on the solid, the form letter of the
+first line, and conic arcs (104) of form 0 that no face uses. Each face is returned with its
+directory entry (DE) number and its outward normal, so a test can tell which 510 a face of the
+imported solid came from.
+"""
+
+UNITS = {"mm": (2, "MM"), "in": (1, "IN"), "m": (6, "M")}
+
+
+def _hollerith(s):
+    return f"{len(s)}H{s}"
+
+
+def _free(params, delim=",", rdelim=";"):
+    return delim.join(str(p) for p in params) + rdelim
+
+
+def _section(lines, letter):
+    return [f"{text:<72}{letter}{k + 1:>7}" for k, text in enumerate(lines)]
+
+
+def _wrap(text, width):
+    return [text[i:i + width] for i in range(0, len(text), width)] or [""]
+
+
+class Writer:
+    def __init__(self):
+        self.entities = []                  # (type, form, params, transform DE)
+
+    def add(self, typ, params, form=0, xform=0):
+        self.entities.append((typ, form, params, xform))
+        return 2 * len(self.entities) - 1   # the DE sequence number
+
+    def text(self, units="mm", scale=1.0, first_letter="S", name="box.igs"):
+        flag, label = UNITS[units]
+        start = _section(["OpenPhysics stage 8b test file"], "S")
+        if first_letter != "S":
+            start[0] = start[0][:72] + first_letter + start[0][73:]
+        g = [_hollerith(","), _hollerith(";"), _hollerith("OpenPhysics"), _hollerith(name),
+             _hollerith("OpenPhysics"), _hollerith("test"), 32, 38, 6, 308, 15, _hollerith(name),
+             repr(float(scale)), flag, _hollerith(label), 1, 1.0, _hollerith("20261222.000000"),
+             1e-6, 1000.0, _hollerith(""), _hollerith(""), 11, 0, _hollerith("20261222.000000")]
+        glob = _section(_wrap(_free(g), 72), "G")
+        directory, parameters = [], []
+        for k, (typ, form, params, xform) in enumerate(self.entities):
+            seq = 2 * k + 1
+            data = _wrap(_free([typ] + list(params)), 64)
+            first = len(parameters) + 1
+            for line in data:
+                parameters.append(f"{line:<64}{seq:>8}")
+            d1 = f"{typ:>8}{first:>8}{0:>8}{0:>8}{0:>8}{0:>8}{xform:>8}{0:>8}{'00000000':>8}"
+            d2 = f"{typ:>8}{0:>8}{0:>8}{len(data):>8}{form:>8}{'':>8}{'':>8}{'':>8}{0:>8}"
+            directory += [d1, d2]
+        dsec = _section(directory, "D")
+        psec = [f"{line}P{k + 1:>7}" for k, line in enumerate(parameters)]
+        term = f"S{len(start):>7}G{len(glob):>7}D{len(dsec):>7}P{len(psec):>7}"
+        lines = start + glob + dsec + psec + [f"{term:<72}T{1:>7}"]
+        return "\n".join(lines) + "\n"
+
+
+def box(size=(20.0, 10.0, 5.0), order=None, translate=None, conics=(), **text_options):
+    """``(text, faces)``: the box [0, a] x [0, b] x [0, c] (before ``translate``), its shell listing
+    the faces in ``order`` (indices into the six faces: -x, +x, -y, +y, -z, +z; default as listed);
+    ``faces`` maps each face's 510 DE number to its outward normal. ``conics``: (A, B, C) triples
+    written as unused conic arcs of form 0."""
+    a, b, c = size
+    w = Writer()
+    verts = [(x, y, z) for z in (0, c) for y in (0, b) for x in (0, a)]
+    vl = w.add(502, [len(verts)] + [v for p in verts for v in p], form=1)
+    idx = {p: i + 1 for i, p in enumerate(verts)}
+    edges, lines = {}, []
+    for p in verts:
+        for d in range(3):
+            q = list(p)
+            if q[d] == 0:
+                q[d] = size[d]
+                q = tuple(q)
+                lines.append((p, q))
+    line_de = [w.add(110, list(p) + list(q)) for p, q in lines]
+    for k, (p, q) in enumerate(lines):
+        edges[frozenset((p, q))] = k + 1
+    params = [len(lines)]
+    for de, (p, q) in zip(line_de, lines):
+        params += [de, vl, idx[p], vl, idx[q]]
+    el = w.add(504, params, form=1)
+    sides = [(0, 0, -1.0), (0, size[0], 1.0), (1, 0, -1.0), (1, size[1], 1.0), (2, 0, -1.0), (2, size[2], 1.0)]
+    faces, face_de = {}, []
+    for axis, at, sign in sides:
+        normal = [0.0, 0.0, 0.0]
+        normal[axis] = sign
+        u, v = [(axis + 1) % 3, (axis + 2) % 3] if sign > 0 else [(axis + 2) % 3, (axis + 1) % 3]
+        point = [0.0, 0.0, 0.0]
+        point[axis] = at
+        ref = [0.0, 0.0, 0.0]
+        ref[u] = 1.0
+        pt = w.add(116, point)
+        nd = w.add(123, normal)
+        rd = w.add(123, ref)
+        plane = w.add(190, [pt, nd, rd], form=1)
+        corners = []
+        for du, dv in ((0, 0), (1, 0), (1, 1), (0, 1)):
+            q = list(point)
+            q[u] = size[u] * du
+            q[v] = size[v] * dv
+            corners.append(tuple(q))
+        loop = [4]
+        for k in range(4):
+            p, q = corners[k], corners[(k + 1) % 4]
+            e = edges[frozenset((p, q))]
+            forward = 1 if lines[e - 1] == (p, q) else 0
+            loop += [0, el, e, forward, 0]
+        lp = w.add(508, loop, form=1)
+        f = w.add(510, [plane, 1, 1, lp], form=1)
+        faces[f] = tuple(normal)
+        face_de.append(f)
+    order = list(range(6)) if order is None else list(order)
+    shell = w.add(514, [6] + [x for k in order for x in (face_de[k], 1)], form=1)
+    xform = 0
+    if translate is not None:
+        xform = w.add(124, [1, 0, 0, translate[0], 0, 1, 0, translate[1], 0, 0, 1, translate[2]])
+    solid = w.add(186, [shell, 1, 0], xform=xform)
+    for A, B, C in conics:
+        w.add(104, [A, B, C, 0, 0, -1.0, 0, 1.0, 0, 1.0, 0], form=0)
+    return w.text(**text_options), dict(solid=solid, faces=faces)

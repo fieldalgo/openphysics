@@ -13,6 +13,7 @@ mod features;
 mod planes;
 mod plc;
 mod sketch;
+mod iges;
 mod snap;
 mod step;
 mod sweeps;
@@ -504,6 +505,16 @@ fn main() {
             None => Ok(()),
         };
         let reply = extra.and_then(|()| read_input(&mut raw)).and_then(|()| step::list(&raw));
+        println!("{}", reply.unwrap_or_else(|e| e.reply()));
+        return;
+    }
+    // --iges-list: the solids of one IGES file (stage 8b, iges.rs); it takes no option.
+    if std::env::args().nth(1).as_deref() == Some("--iges-list") {
+        let extra = match std::env::args().nth(2) {
+            Some(arg) => Err(Error::new("CAD_WORKER", "", format!("Unknown worker option {arg}"))),
+            None => Ok(()),
+        };
+        let reply = extra.and_then(|()| read_input(&mut raw)).and_then(|()| iges::list(&raw));
         println!("{}", reply.unwrap_or_else(|e| e.reply()));
         return;
     }
