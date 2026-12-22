@@ -5655,6 +5655,208 @@
    "band": null,
    "places": ["result"],
    "description": {"en": "Number of dissipation-controlled (arc-length) substeps a load step needed (output).", "ko": "하중 단계에 필요했던 소산 제어(호장법) 하위 단계 수(출력)."}
+  },
+  "intrinsic_carrier_concentration": {
+   "dimension": {"L": -3},
+   "unit": "1/m^3",
+   "menu": ["1/m^3", "1/cm^3"],
+   "kind": "ordinary",
+   "rank": ["scalar"],
+   "domain": {"min": "0"},
+   "band": null,
+   "places": ["material", "api"],
+   "description": {"en": "Intrinsic carrier concentration ni of a semiconductor (n p = ni^2 at equilibrium).", "ko": "반도체의 진성 운반자 농도 ni(평형에서 n p = ni^2)."}
+  },
+  "donor_concentration": {
+   "dimension": {"L": -3},
+   "unit": "1/m^3",
+   "menu": ["1/m^3", "1/cm^3"],
+   "kind": "ordinary",
+   "rank": ["scalar"],
+   "domain": {"min": "0"},
+   "band": null,
+   "places": ["material", "api"],
+   "description": {"en": "Donor concentration N_D (fully ionised).", "ko": "도너 농도 N_D(완전 이온화)."}
+  },
+  "acceptor_concentration": {
+   "dimension": {"L": -3},
+   "unit": "1/m^3",
+   "menu": ["1/m^3", "1/cm^3"],
+   "kind": "ordinary",
+   "rank": ["scalar"],
+   "domain": {"min": "0"},
+   "band": null,
+   "places": ["material", "api"],
+   "description": {"en": "Acceptor concentration N_A (fully ionised).", "ko": "억셉터 농도 N_A(완전 이온화)."}
+  },
+  "electron_concentration": {
+   "dimension": {"L": -3},
+   "unit": "1/m^3",
+   "menu": ["1/m^3", "1/cm^3"],
+   "kind": "ordinary",
+   "rank": ["scalar"],
+   "domain": {"min": "0"},
+   "band": null,
+   "places": ["result"],
+   "description": {"en": "Electron concentration n (output).", "ko": "전자 농도 n(출력)."}
+  },
+  "hole_concentration": {
+   "dimension": {"L": -3},
+   "unit": "1/m^3",
+   "menu": ["1/m^3", "1/cm^3"],
+   "kind": "ordinary",
+   "rank": ["scalar"],
+   "domain": {"min": "0"},
+   "band": null,
+   "places": ["result"],
+   "description": {"en": "Hole concentration p (output).", "ko": "정공 농도 p(출력)."}
+  },
+  "electron_mobility": {
+   "dimension": {"M": -1, "T": 2, "I": 1},
+   "unit": "m^2/(V s)",
+   "menu": ["m^2/(V s)", "cm^2/(V s)"],
+   "kind": "ordinary",
+   "rank": ["scalar"],
+   "domain": {"min": "0"},
+   "band": null,
+   "places": ["material", "api"],
+   "description": {"en": "Electron mobility mu_n (drift velocity per electric field).", "ko": "전자 이동도 mu_n(전기장당 드리프트 속도)."}
+  },
+  "hole_mobility": {
+   "dimension": {"M": -1, "T": 2, "I": 1},
+   "unit": "m^2/(V s)",
+   "menu": ["m^2/(V s)", "cm^2/(V s)"],
+   "kind": "ordinary",
+   "rank": ["scalar"],
+   "domain": {"min": "0"},
+   "band": null,
+   "places": ["material", "api"],
+   "description": {"en": "Hole mobility mu_p (drift velocity per electric field).", "ko": "정공 이동도 mu_p(전기장당 드리프트 속도)."}
+  },
+  "electron_lifetime": {
+   "dimension": {"T": 1},
+   "unit": "s",
+   "menu": ["ns", "us", "ms", "s"],
+   "kind": "ordinary",
+   "rank": ["scalar"],
+   "domain": {"min": "0"},
+   "band": null,
+   "places": ["material", "api"],
+   "description": {"en": "Electron lifetime tau_n of SRH recombination.", "ko": "SRH 재결합의 전자 수명 tau_n."}
+  },
+  "hole_lifetime": {
+   "dimension": {"T": 1},
+   "unit": "s",
+   "menu": ["ns", "us", "ms", "s"],
+   "kind": "ordinary",
+   "rank": ["scalar"],
+   "domain": {"min": "0"},
+   "band": null,
+   "places": ["material", "api"],
+   "description": {"en": "Hole lifetime tau_p of SRH recombination.", "ko": "SRH 재결합의 정공 수명 tau_p."}
+  },
+  "electron_auger_coefficient": {
+   "dimension": {"L": 6, "T": -1},
+   "unit": "m^6/s",
+   "menu": ["m^6/s", "cm^6/s"],
+   "kind": "ordinary",
+   "rank": ["scalar"],
+   "domain": {"min": "0"},
+   "band": null,
+   "places": ["material", "api"],
+   "description": {"en": "Auger coefficient C_n in (C_n n + C_p p)(n p - ni^2).", "ko": "Auger 재결합 (C_n n + C_p p)(n p - ni^2)의 계수 C_n."}
+  },
+  "hole_auger_coefficient": {
+   "dimension": {"L": 6, "T": -1},
+   "unit": "m^6/s",
+   "menu": ["m^6/s", "cm^6/s"],
+   "kind": "ordinary",
+   "rank": ["scalar"],
+   "domain": {"min": "0"},
+   "band": null,
+   "places": ["material", "api"],
+   "description": {"en": "Auger coefficient C_p in (C_n n + C_p p)(n p - ni^2).", "ko": "Auger 재결합 (C_n n + C_p p)(n p - ni^2)의 계수 C_p."}
+  },
+  "recombination_rate": {
+   "dimension": {"L": -3, "T": -1},
+   "unit": "1/(m^3 s)",
+   "menu": ["1/(m^3 s)", "1/(cm^3 s)"],
+   "kind": "ordinary",
+   "rank": ["scalar"],
+   "domain": null,
+   "band": null,
+   "places": ["result"],
+   "description": {"en": "Net recombination rate R per unit volume; negative is net generation (output).", "ko": "단위 부피당 순 재결합률 R. 음수는 순 생성(출력)."}
+  },
+  "electron_quasi_fermi_potential": {
+   "dimension": {"M": 1, "L": 2, "T": -3, "I": -1},
+   "unit": "V",
+   "menu": ["mV", "V"],
+   "kind": "ordinary",
+   "rank": ["scalar"],
+   "domain": null,
+   "band": null,
+   "places": ["result"],
+   "description": {"en": "Electron quasi-Fermi potential phi_n, with n = ni exp((psi - phi_n)/V_T) (output).", "ko": "전자 준페르미 전위 phi_n, n = ni exp((psi - phi_n)/V_T)(출력)."}
+  },
+  "hole_quasi_fermi_potential": {
+   "dimension": {"M": 1, "L": 2, "T": -3, "I": -1},
+   "unit": "V",
+   "menu": ["mV", "V"],
+   "kind": "ordinary",
+   "rank": ["scalar"],
+   "domain": null,
+   "band": null,
+   "places": ["result"],
+   "description": {"en": "Hole quasi-Fermi potential phi_p, with p = ni exp((phi_p - psi)/V_T) (output).", "ko": "정공 준페르미 전위 phi_p, p = ni exp((phi_p - psi)/V_T)(출력)."}
+  },
+  "work_function_difference": {
+   "dimension": {"M": 1, "L": 2, "T": -3, "I": -1},
+   "unit": "V",
+   "menu": ["mV", "V"],
+   "kind": "ordinary",
+   "rank": ["scalar"],
+   "domain": null,
+   "band": null,
+   "places": ["api"],
+   "description": {"en": "Work-function difference phi_ms between a gate and the semiconductor; the gate holds psi = V_g - phi_ms.", "ko": "게이트와 반도체의 일함수 차 phi_ms. 게이트는 psi = V_g - phi_ms를 유지함."}
+  },
+  "bias_step": {
+   "dimension": {"M": 1, "L": 2, "T": -3, "I": -1},
+   "unit": "V",
+   "menu": ["mV", "V"],
+   "kind": "ordinary",
+   "rank": ["scalar"],
+   "domain": {"min": "0"},
+   "band": null,
+   "places": ["api"],
+   "description": {"en": "Largest change of any contact voltage in one continuation step of a bias ramp.", "ko": "바이어스 램프의 한 연속 단계에서 접촉 전압이 바뀌는 최대 크기."}
+  },
+  "electron_current_per_depth": {
+   "dimension": {"I": 1, "L": -1},
+   "unit": "A/m",
+   "menu": ["A/m", "mA/mm"],
+   "kind": "ordinary",
+   "rank": ["scalar"],
+   "domain": null,
+   "band": null,
+   "places": ["result"],
+   "qualifiers": {"direction": ["inward"]},
+   "sign": {"inward_electron_current_per_depth": {"en": "Electron part of the current through a contact; positive enters the body.", "ko": "접촉을 지나는 전류의 전자 성분. 양수는 물체로 들어감."}},
+   "description": {"en": "Electron part of a contact current per metre of depth (output).", "ko": "깊이 1 m당 접촉 전류의 전자 성분(출력)."}
+  },
+  "hole_current_per_depth": {
+   "dimension": {"I": 1, "L": -1},
+   "unit": "A/m",
+   "menu": ["A/m", "mA/mm"],
+   "kind": "ordinary",
+   "rank": ["scalar"],
+   "domain": null,
+   "band": null,
+   "places": ["result"],
+   "qualifiers": {"direction": ["inward"]},
+   "sign": {"inward_hole_current_per_depth": {"en": "Hole part of the current through a contact; positive enters the body.", "ko": "접촉을 지나는 전류의 정공 성분. 양수는 물체로 들어감."}},
+   "description": {"en": "Hole part of a contact current per metre of depth (output).", "ko": "깊이 1 m당 접촉 전류의 정공 성분(출력)."}
   }
  }
 }

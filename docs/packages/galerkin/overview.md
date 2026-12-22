@@ -45,6 +45,7 @@ references and fixed thresholds.
 | 2D transient incompressible Navier–Stokes flow on Taylor–Hood (P2–P1) triangles, per metre of depth: BDF2 after one backward Euler step, Newton with the exact Jacobian in every step, time-dependent boundary data and loads | `galerkin.transient_navier_stokes.solve_transient_navier_stokes` | [Contract and validation](transient_navier_stokes.md) | — |
 | 2D level sets and two-phase flow with surface tension: P2 level-set advection (SUPG, Crank–Nicolson), geometric redistancing with optional area correction, Taylor–Hood flow with phase-dependent density and viscosity, smoothed-delta Laplace–Beltrami surface tension, gravity and free-slip walls; bubble area, centroid, rise velocity and circularity | `galerkin.level_set.advect_level_set`, `redistance_level_set`, `solve_two_phase_flow` | [Contract and validation](level_set.md) | — |
 | 2D electrochemical current distributions in dilute electrolytes, per metre of depth: primary and secondary (Ohmic electrolyte, Butler–Volmer or linearised kinetics) and tertiary (Nernst–Planck with electroneutrality, or diffusion with a supporting electrolyte; reaction orders, bulk, concentration and flux boundaries, steady or backward Euler); porous electrodes (a solid phase with a volumetric reaction, porosity and effective transport); convection by a given velocity (cell Péclet ≤ 1, no stabilisation); P1 with Newton, currents from the residual | `galerkin.electrochemistry.solve_secondary_current_distribution`, `solve_tertiary_current_distribution` | [Contract and validation](electrochemistry.md) | — |
+| 2D steady semiconductor drift–diffusion on P1 triangles, per metre of depth: Poisson with electron and hole continuity, box method with Scharfetter–Gummel fluxes, Boltzmann statistics, SRH and Auger recombination, ohmic contacts and gates on an insulator, equilibrium then a bias ramp with Newton or Gummel; potential, carriers, quasi-Fermi potentials and contact currents. Strong inversion does not converge yet, and small reverse currents are rounding-limited | `galerkin.semiconductor.solve_drift_diffusion` | [Contract and validation](semiconductor.md) | — |
 | 2D steady conjugate heat transfer, per metre of depth: advection–diffusion of heat through solid and fluid regions together on P1 or P2 triangles, a given velocity (a Navier–Stokes or Stokes result on the fluid sub-mesh, an array or a callable), SUPG or the plain Galerkin form, enthalpy flows and the heat-rate identities | `galerkin.conjugate_heat.solve_conjugate_heat` | [Contract and validation](conjugate_heat.md) | — |
 | 2D Darcy flow in porous media, per metre of depth: steady and transient (BE, BDF2) pore pressure on P1 or P2 triangles, anisotropic permeability per region, gravity, per-tag flow rates and the fluid balance | `galerkin.porous_flow.solve_darcy`, `solve_transient_darcy` | [Contract and validation](porous_flow.md) | — |
 | 2D quasi-static poroelasticity (Biot), plane strain: Taylor–Hood P2/P1, fully coupled BE or BDF2 steps, reactions, effective and total stress, fluid and force balances; Terzaghi, Mandel–Cryer and the undrained limit | `galerkin.poroelasticity.solve_poroelasticity` | [Contract and validation](poroelasticity.md) | — |
@@ -216,6 +217,8 @@ src/galerkin/
   transient_navier_stokes.py # 2D transient Navier–Stokes flow (BDF2, Newton per step)
   level_set.py # 2D level sets, redistancing and two-phase flow with surface tension
   electrochemistry.py # 2D current distributions: Nernst–Planck with electroneutrality, Butler–Volmer
+  semiconductor.py # 2D steady drift-diffusion (box method, Scharfetter-Gummel)
+  _drift_diffusion.py # its box geometry, residuals, Newton and Gummel
   conjugate_heat.py # 2D steady conjugate heat transfer (advection–diffusion through solid and fluid, SUPG)
   porous_flow.py # 2D steady and transient Darcy flow (P1, P2)
   poroelasticity.py # 2D quasi-static Biot poroelasticity, plane strain (Taylor–Hood)
@@ -477,6 +480,7 @@ project.
 [2D level sets and two-phase flow: advection, redistancing, surface tension, rising bubble, validation](level_set.md).
 
 [2D electrochemical current distributions: transport, kinetics, porous electrodes, convection, limiting current, Cottrell, validation](electrochemistry.md).
+[2D semiconductor drift–diffusion: box method, Scharfetter–Gummel, contacts, bias ramp, limits and validation](semiconductor.md).
 
 [2D steady conjugate heat transfer: advection–diffusion, SUPG, validation](conjugate_heat.md).
 
