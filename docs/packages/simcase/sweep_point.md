@@ -283,6 +283,79 @@ An end of a range is refused at `values` in the entry's words, with `from` or `t
 in place of the index. The bound on the exponent is the reader's own: it refuses
 such a number in a document edited by hand as well.
 
+## Running points: `run_points(points, *, workers=None, max_nodes=50_000, on_result=None)`
+
+`simcase.run_points` runs a list of document trees (sweep points, for example). Each runs as the
+optimizer runs a point: read, run, and the run's `summary.json` as data. The uncertainty driver runs
+its samples through the same function.
+
+```python
+from simcase import examples, run_points, sweep_point, sweep_values
+
+tree = examples.EXAMPLES["thermal_boundary"]
+values = sweep_values({"unit": "W/(m K)", "values": [1, 2, 4, 8]}, base="2 W/(m K)")
+points = [sweep_point(tree, "physics.heat1.thermal_conductivity", v) for v in values]
+if __name__ == "__main__":                    # a script needs this guard with workers: see below
+    results = run_points(points, workers=2)
+    for r in results:
+        print(r["index"], r["status"], r["summary"]["maximum_temperature"] if r["status"] == "ok" else r["error"])
+```
+
+**The result.** One entry per point, in point order: `{"index": i, "status": "ok", "summary": {...}}`
+or `{"index": i, "status": "failed", "error": "<ExceptionType>: <message>"}`. A point that fails does
+not stop the others.
+
+**`workers`.**
+- **None** (the default) runs the points here, one after another.
+- **A positive integer N** runs them in N worker processes. Anything else is refused before a
+  process starts.
+
+**`on_result(entry)`** is called in this process as each point finishes, in the order they finish.
+An exception it raises stops the run, and every worker is ended before it propagates.
+
+### Worker processes
+
+- **The same result.** The list is the same whatever the number of workers. Byte for byte, apart
+  from each summary's `timing` block: wall times differ between any two runs, even two serial ones.
+  The uncertainty driver's `uncertainty.json` is byte-identical with and without workers, timing
+  included, because it holds no wall time.
+  - **Measured** on Linux with 4 cores, under OpenBLAS's SkylakeX and Haswell kernels. The serial
+    run was at one BLAS thread and at the parent's default of 4: no difference.
+  - **Not claimed** for other BLAS libraries or machines. A threaded BLAS may round differently from
+    the one-thread BLAS of a worker.
+- **Spawn on every OS.** Workers are started with the `spawn` start method, so Linux behaves as
+  macOS and Windows do. A worker imports the main module of the program that started it, so a
+  script must run its work under `if __name__ == "__main__":`. Without the guard the import would
+  start the work again. The run is refused at once, in words that name the guard, instead of hanging.
+  - `python -c`, an interactive interpreter and a notebook have no main file and work as they are.
+  - Code read from standard input (`python - < script.py`) is refused: a worker cannot import it.
+- **One thread each.** Each worker starts with `OPENBLAS_NUM_THREADS`, `OMP_NUM_THREADS`,
+  `MKL_NUM_THREADS` and `VECLIB_MAXIMUM_THREADS` at 1, so N workers use about N cores. This process's
+  own environment is left as it was.
+- **No state in a worker.** A worker receives one point at a time and keeps nothing between points.
+- **A worker that ends without a result** (killed, out of memory, a crash in compiled code): its
+  point runs again in a fresh worker. If that worker ends too, the point fails: "the worker process
+  ended without a result 2 times (exit code c)". On exit code −9 this adds that the out-of-memory
+  killer is the usual cause on Linux, and to run with fewer workers.
+
+**Memory.** Each worker holds its own copy of the program, so N workers take about N × (the import
+cost + the point's own peak). Measured peak RSS of one worker:
+
+| worker | peak RSS |
+|---|---|
+| imported simcase, ran nothing | 103 MiB |
+| after the 2D slab (a few hundred nodes) | 103 MiB |
+| after a 2D heat model of 48,290 nodes (near the default `max_nodes`) | 251 MiB |
+
+Four workers on the 48,290-node model therefore take about 1 GiB. A worker's peak did not grow over
+200 points.
+
+**Time.** On a 4-core Linux machine, the uncertainty report of the slab took:
+- 43.8 s in this process and 45.8 s with 1 worker (1,024 runs of 0.04 s each);
+- 25.7 s with 2 workers and 15.0 s with 4: a speed-up of 2.9.
+
+Starting a worker costs about 0.7 s, so a few short points are faster without workers.
+
 ## Limits
 
 - **One leaf.** A point changes one value. Sweeping two quantities together, or a

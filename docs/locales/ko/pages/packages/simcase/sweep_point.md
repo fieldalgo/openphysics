@@ -257,6 +257,79 @@ Studio의 메시 재사용 키와 "No need to run" 검사는 문서의 수를 �
 범위의 끝은 `values`에서 항목의 문구로 거부하며, 색인 자리에 `from`이나 `to`가 들어갑니다. 지수의
 한도는 리더의 것입니다. 리더는 손으로 고친 문서에서도 그런 수를 거부합니다.
 
+## 점 실행: `run_points(points, *, workers=None, max_nodes=50_000, on_result=None)`
+
+`simcase.run_points`는 문서 트리 목록(예: 스윕 점)을 실행합니다. 점마다 최적화기가 점을 실행하듯
+읽고, 실행하고, 실행의 `summary.json`을 데이터로 돌려줍니다. 불확도 분석기도 표본을 같은 함수로
+실행합니다.
+
+```python
+from simcase import examples, run_points, sweep_point, sweep_values
+
+tree = examples.EXAMPLES["thermal_boundary"]
+values = sweep_values({"unit": "W/(m K)", "values": [1, 2, 4, 8]}, base="2 W/(m K)")
+points = [sweep_point(tree, "physics.heat1.thermal_conductivity", v) for v in values]
+if __name__ == "__main__":                    # workers를 쓰는 스크립트에는 이 가드가 필요함: 아래 참고
+    results = run_points(points, workers=2)
+    for r in results:
+        print(r["index"], r["status"], r["summary"]["maximum_temperature"] if r["status"] == "ok" else r["error"])
+```
+
+**결과.** 점마다 항목 하나를 점 순서대로 줍니다. `{"index": i, "status": "ok", "summary": {...}}`
+또는 `{"index": i, "status": "failed", "error": "<ExceptionType>: <message>"}`입니다. 실패한 점은 다른
+점을 멈추지 않습니다.
+
+**`workers`.**
+- **None**(기본)이면 점을 이 프로세스에서 하나씩 실행합니다.
+- **양의 정수 N**이면 작업자 프로세스 N개에서 실행합니다. 그 밖의 값은 프로세스를 띄우기 전에
+  거부합니다.
+
+**`on_result(entry)`**는 점이 끝날 때마다, 끝난 순서대로 이 프로세스에서 불립니다. 여기서 예외가
+나면 실행이 멈추고, 예외가 전파되기 전에 모든 작업자를 끝냅니다.
+
+### 작업자 프로세스
+
+- **같은 결과.** 작업자 수와 상관없이 목록은 같습니다. 각 요약의 `timing` 블록만 빼면 바이트
+  단위로 같습니다. 벽시계 시간은 직렬 실행 둘 사이에서도 다르기 때문입니다. 불확도 분석기의
+  `uncertainty.json`은 벽시계 시간을 담지 않으므로, timing까지 포함해 작업자가 있든 없든 바이트 단위로
+  같습니다.
+  - **측정.** 코어 4개 Linux에서 OpenBLAS의 SkylakeX와 Haswell 커널로 쟀습니다. 직렬 실행은 BLAS
+    스레드 하나와 부모 기본값 4에서 쟀고, 차이는 없었습니다.
+  - **주장하지 않는 것.** 다른 BLAS 라이브러리나 기계에서는 주장하지 않습니다. 여러 스레드 BLAS는
+    작업자의 한 스레드 BLAS와 다르게 반올림할 수 있습니다.
+- **모든 OS에서 spawn.** 작업자는 `spawn` 시작 방식으로 띄우므로 Linux도 macOS, Windows와 같게
+  동작합니다. 작업자는 자신을 띄운 프로그램의 main 모듈을 import하므로, 스크립트는 작업을
+  `if __name__ == "__main__":` 아래에서 실행해야 합니다. 그렇지 않으면 그 import가 작업을 다시
+  시작합니다. 그때는 멈추지 않고, 그 가드를 밝힌 문구로 곧바로 거부합니다.
+  - `python -c`, 대화형 인터프리터, 노트북은 main 파일이 없어서 그대로 동작합니다.
+  - 표준 입력에서 읽은 코드(`python - < script.py`)는 작업자가 import할 수 없어서 거부합니다.
+- **작업자마다 스레드 하나.** 작업자는 `OPENBLAS_NUM_THREADS`, `OMP_NUM_THREADS`, `MKL_NUM_THREADS`,
+  `VECLIB_MAXIMUM_THREADS`를 1로 두고 시작하므로, 작업자 N개는 코어를 대략 N개 씁니다. 이
+  프로세스의 환경은 그대로 둡니다.
+- **작업자에는 상태가 없음.** 작업자는 점을 하나씩 받고, 점 사이에 아무것도 남기지 않습니다.
+- **결과 없이 끝난 작업자**(kill, 메모리 부족, 컴파일된 코드의 충돌)의 점은 새 작업자에서 한 번 더
+  실행합니다. 그 작업자도 끝나면 점은 "the worker process ended without a result 2 times (exit code c)"로
+  실패합니다. 종료 코드가 −9이면 Linux에서는 메모리 부족 킬러가 흔한 원인이니 작업자 수를 줄이라는
+  말을 덧붙입니다.
+
+**메모리.** 작업자마다 프로그램의 사본을 따로 가지므로, 작업자 N개는 대략 N × (import 비용 + 점 자체의
+최대치)를 씁니다. 작업자 하나의 최대 RSS 측정값:
+
+| 작업자 | 최대 RSS |
+|---|---|
+| simcase만 import하고 아무것도 실행하지 않음 | 103 MiB |
+| 2D 평판(절점 수백 개) 실행 뒤 | 103 MiB |
+| 절점 48,290개 2D 열 모델(기본 `max_nodes` 근처) 실행 뒤 | 251 MiB |
+
+그래서 절점 48,290개 모델에서 작업자 4개는 약 1 GiB를 씁니다. 작업자의 최대치는 점 200개 동안 늘지
+않았습니다.
+
+**시간.** 코어 4개 Linux에서 평판의 불확도 보고서에 걸린 시간:
+- 이 프로세스에서 43.8 s, 작업자 1개로 45.8 s(실행 1,024번, 번당 0.04 s);
+- 작업자 2개로 25.7 s, 4개로 15.0 s: 2.9배 빨라짐.
+
+작업자 하나를 띄우는 데 약 0.7 s가 들므로, 짧은 점 몇 개는 작업자 없이 더 빠릅니다.
+
 ## 한계
 
 - **잎 하나.** 점은 값 하나를 바꿉니다. 두 물리량을 함께 스윕하거나 여러 잎이 담은 물리량을
