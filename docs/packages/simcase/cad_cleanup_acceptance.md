@@ -63,6 +63,11 @@ one plane is patched by a plane (track F checks the kernel); G4, the reply lists
 removed or kept. Each matches the registered reading, so no expected value changed; CD1's wording now says the groups
 outside its sizes are not in the reply.
 
+**Amended against `cac40af20`** (track A's review, 2026-12-22): the reply keys moved to the contract's places
+(`bodies[i].repairs[j]` with `nothing`, `method`, `repaired.patched`, `tolerance_excused`, `largest_tolerance_mm`;
+`bodies[i].defeatures[j].groups` with `kept`, and `params` `{"tangent_deg": 0.5, "axis_point": 0.5}`; `measured_on` in
+a repair's `open`). IO4 and CR5 now judge the hole's span, 10 mm (G2). No registered value changed.
+
 ## Cases
 
 | Case | Status | Title | References | Systems | Expected | Contract gaps |
@@ -70,14 +75,14 @@ outside its sizes are not in the reply.
 | IO1 | registered | A closed cube lists the five open-shell keys as null | files | Linux, macOS, Windows | one closed solid; `open_kind`, `free_edges`, `largest_gap_mm`, `loops`, `repairable_at_mm` all null | — |
 | IO2 | registered | A top face lifted 0.01 mm: eight free edges, two planar loops, a 0.01 mm gap | files | Linux, macOS, Windows | `open_solid`; 8 free edges; 2 loops of 4 edges, 40 mm, planar; largest gap and estimate 0.01 mm (1e-6 mm); import refused `CAD_IMPORT` `open` with the same keys; import with a `repair` at the listed estimate closes: 6 faces, 1000 ≤ V ≤ 1001 mm³, 600 ≤ A ≤ 600.4 mm² | G1 |
 | IO3 | registered | A tilted top face, gap 0.02 to 0.05 mm: the largest gap is 0.05 mm | files | Linux, macOS, Windows | 8 free edges; loops of 40 and 40.00009 mm, planar; largest gap and estimate 0.05 mm; a `repair` there closes, 1000 ≤ V ≤ 1005 mm³ | G1 |
-| IO4 | registered | A missing top face: four free edges in one planar loop, no sewing estimate | files | Linux, macOS, Windows | `open_solid`; 4 free edges in one planar 40 mm loop; `repairable_at_mm` null; `largest_gap_mm` recorded (G2); import refused `open` | G2 |
+| IO4 | registered | A missing top face: four free edges in one planar loop, no sewing estimate | files | Linux, macOS, Windows | `open_solid`; 4 free edges in one planar 40 mm loop; `repairable_at_mm` null; `largest_gap_mm` 10 mm, the hole's span (G2, v16 4.4); import refused `open` | G2 |
 | IO5 | registered | Five faces declared as a surface model list as surface_model, free-edge keys null | files | Linux, macOS, Windows | `surface_model`; the four other keys null | — |
 | IO6 | registered | A top face lifted 0.5 mm: the estimate is 0.5 mm and a repair there closes | files | Linux, macOS, Windows | 8 free edges; largest gap and estimate 0.5 mm; a `repair` there closes: 1000 ≤ V ≤ 1050 mm³, 600 ≤ A ≤ 620 mm² | G1 |
 | CR1 | registered | Repair at 0.02 mm sews a 0.01 mm gap; every face keeps its file source | files, construction | Linux, macOS, Windows | closed and valid, 6 faces each keeping its file source, 1000 ≤ V ≤ 1001 mm³, 600 ≤ A ≤ 600.4 mm²; `repaired` in the reply; two replays identical | — |
 | CR2 | registered | Repair at 0.005 mm leaves the 0.01 mm gap open: refused with the listing's keys | files, construction | Linux, macOS, Windows | `CAD_REPAIR` `open` at the repair's command, `params` free edges 8, gap and estimate 0.01 mm; model editable | G1 |
 | CR3 | registered | gap_mm limits: 1 mm accepted and closes 0.5 mm; 0, above 1 mm refused | files, construction | Linux, macOS, Windows | `gap_mm` 1 closes the 0.5 mm file; 0, 1.0000001 and 1.5 refused `CAD_RANGE` | — |
 | CR4 | registered | patch_holes closes a missing planar face: volume and area exact, one patch face | files, construction | Linux, macOS, Windows | closed and valid, V 1000 mm³ and A 600 mm² (1e-9), box exact, `patched` 1; the patch's source `<repair>/patch/0`, reference `<body>/<repair>/patch/0`, plane z = 10 mm, 100 mm² | G3 |
-| CR5 | registered | Without patch_holes a missing face is refused open, with no sewing estimate | files, construction | Linux, macOS, Windows | `CAD_REPAIR` `open`, free edges 4, estimate null | — |
+| CR5 | registered | Without patch_holes a missing face is refused open, with no sewing estimate | files, construction | Linux, macOS, Windows | `CAD_REPAIR` `open`, free edges 4, largest gap 10 mm, estimate null, `measured_on` given | — |
 | CR6 | registered | A closed cube needs nothing: kept, unchanged, nothing true | files, construction | Linux, macOS, Windows | kept, `nothing` true, V 1000 mm³ (1e-12), sources unchanged; also with short edge and sliver 0 | — |
 | CR7 | registered | short_edge_mm and sliver_mm above the body's tolerance are refused unsupported | files, construction | Linux, macOS, Windows | each `CAD_REPAIR` `unsupported`, `params` key, value 1, the body's tolerance | — |
 | CR8 | registered | Heat through a patched face: 10 W across the cube, exact | files, construction, closed form | Linux, macOS, Windows | the patch held at 400 K, the bottom at 300 K, k 10 W/(m K): 10 W (1e-9); T = 300 + 10 z/mm K | — |

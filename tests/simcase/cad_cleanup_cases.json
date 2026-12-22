@@ -3,6 +3,7 @@
  "version": 1,
  "registered": "2026-12-22",
  "registered_against": "claude/cad8-batch-3 66b7e552d (docs/packages/simcase/cad_document_v16.md, sections 4.4, 5, 6, 7, 9 and 12)",
+ "amended_against": "claude/cad8-prep-grammar cac40af20 (v16 sections 4.4, 5.1 and 5.2: reply keys and their places; values unchanged)",
  "page": "docs/packages/simcase/cad_cleanup_acceptance.md",
  "about": "CAD stage 8c (repair, defeature) and 8d (enclosure, cavity) and section 4.4's open-shell listing. Registered before implementation. Every expected value comes from the construction: the hand-made STEP files of cad_cleanup_steps.py, the documents' dimensions, or a closed form; no value is fitted or taken from an implementation. The RA cases (an enclosure around an assembly) are registered against the planned text of section 6.1 at claude/cad8-prep-grammar 096093fc3.",
  "references": {
@@ -238,7 +239,11 @@
      }
     },
     "repairable_at_mm": null,
-    "largest_gap_mm": "recorded, not judged (G2)",
+    "largest_gap_mm": {
+     "value": 10.0,
+     "abs": 1e-06,
+     "note": "the hole's span (G2, v16 4.4)"
+    },
     "import": {
      "code": "CAD_IMPORT",
      "reason": "open"
@@ -362,8 +367,11 @@
      "rel_slack": 1e-09
     },
     "reply": {
+     "at": "bodies[i].repairs[0]",
+     "nothing": false,
      "repaired": "present",
-     "nothing": "absent or false"
+     "tolerance_excused": "a boolean",
+     "largest_tolerance_mm": "a number (edges were sewn)"
     },
     "deterministic": "the two replays give the same faces in the same order and equal measures"
    },
@@ -400,7 +408,8 @@
      "repairable_at_mm": {
       "value": 0.01,
       "abs": 1e-06
-     }
+     },
+     "measured_on": "\"result\" or \"import\""
     },
     "model_editable": true
    },
@@ -507,7 +516,14 @@
      "abs": 1e-09
     },
     "reply": {
-     "patched": 1
+     "at": "bodies[i].repairs[0]",
+     "nothing": false,
+     "method": "worker",
+     "repaired": {
+      "patched": 1
+     },
+     "tolerance_excused": "a boolean",
+     "largest_tolerance_mm": "a number, or null when nothing was sewn"
     },
     "patch_face": {
      "source": "<repair>/patch/0",
@@ -547,7 +563,12 @@
     "reason": "open",
     "params": {
      "free_edges": 4,
-     "repairable_at_mm": null
+     "largest_gap_mm": {
+      "value": 10.0,
+      "abs": 1e-06
+     },
+     "repairable_at_mm": null,
+     "measured_on": "\"result\" or \"import\""
     }
    },
    "platforms": [
@@ -580,7 +601,11 @@
    "expect": {
     "replays": true,
     "reply": {
-     "nothing": true
+     "at": "bodies[i].repairs[0]",
+     "nothing": true,
+     "repaired": null,
+     "tolerance_excused": false,
+     "largest_tolerance_mm": null
     },
     "faces": 6,
     "volume_mm3": {
@@ -709,6 +734,7 @@
     "pointer": "/commands/<repair>",
     "reason": "invalid",
     "checks_include": "volume",
+    "risk": "checks holds volume only if the patched body passes the kernel's other checks first (track A's review)",
     "params": {
      "volume_mm3": "null, or |volume_mm3| at most 1e-9 x diagonal^3 = 2.82842712475e-06 mm3 (the bounding-box diagonal of the square is 10 sqrt 2 mm)"
     },
@@ -775,18 +801,21 @@
     }
    },
    "expect": {
-    "groups_removed": [
+    "groups": [
      {
       "kind": "hole",
-      "size_mm": 2.0
+      "size_mm": 2.0,
+      "kept": false
      },
      {
       "kind": "hole",
-      "size_mm": 4.0
+      "size_mm": 4.0,
+      "kept": false
      },
      {
       "kind": "hole",
-      "size_mm": 3.0
+      "size_mm": 3.0,
+      "kept": false
      }
     ],
     "groups_order": "by the face order of each group's first face (recorded)",
@@ -826,21 +855,26 @@
     }
    },
    "expect": {
-    "groups_removed": [
+    "groups": [
      {
       "kind": "fillet",
-      "size_mm": 1.0
+      "size_mm": 1.0,
+      "kept": false
      },
      {
       "kind": "fillet",
-      "size_mm": 0.5
+      "size_mm": 0.5,
+      "kept": false
      }
     ],
     "volume_mm3": {
      "value": 11643.8385218,
      "rel": 1e-09
     },
-    "params": "the normals' angle tolerance reported (Q4a)"
+    "params": {
+     "tangent_deg": 0.5,
+     "axis_point": 0.5
+    }
    },
    "platforms": [
     "linux",
@@ -878,13 +912,14 @@
    },
    "expect": {
     "chamfers_mm 1.5": {
-     "groups_removed": [
+     "groups": [
       {
        "kind": "chamfer",
        "size_mm": {
         "value": 1.41421356237,
         "abs": 1e-09
-       }
+       },
+       "kept": false
       }
      ],
      "volume_mm3": {
@@ -930,10 +965,13 @@
     }
    },
    "expect": {
-    "groups_removed": {
-     "hole": 4,
-     "fillet": 3,
-     "chamfer": 1
+    "groups": {
+     "count": {
+      "hole": 4,
+      "fillet": 3,
+      "chamfer": 1
+     },
+     "kept": "none"
     },
     "faces": 6,
     "volume_mm3": {
@@ -1028,10 +1066,11 @@
     }
    },
    "expect": {
-    "groups_removed": [
+    "groups": [
      {
       "kind": "hole",
-      "size_mm": 2.0
+      "size_mm": 2.0,
+      "kept": false
      }
     ],
     "volume_mm3": {
@@ -1476,7 +1515,8 @@
     "volume_mm3": {
      "value": 963.495408494,
      "rel": 1e-09
-    }
+    },
+    "risk": "the cut leaves pieces touching along the plate's long edges; the contract says nothing of a region in pieces, so the outcome depends on track F's result (track A's review)"
    },
    "platforms": [
     "linux",
@@ -1757,7 +1797,7 @@
     "body": "a 30 x 20 x 10 mm box cut by the boxes [4,8] x [8,12] x [3,7] (64 mm3) and [16,22] x [8,12] x [3,7] (96 mm3), each wholly inside",
     "cavity": [
      {
-      "void": null
+      "void": "omitted"
      },
      {
       "void": 1
