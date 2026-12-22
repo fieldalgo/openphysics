@@ -142,8 +142,12 @@ same time as the transient solver.
 - Winding and inductor currents start at 0. Only capacitors take an initial value.
 - When symmetry leaves part of a device out of the model, adapt `length` and the turns yourself: the solver does not know the
   missing part.
-- A step applied to a loop of voltage sources and capacitors gives a first-step impulse current that grows as `1/dt`; a
-  current step into a winding or an inductor gives such a voltage. Ramp the source, or add the resistance the real
-  circuit has.
+- A voltage step on a loop of voltage sources and capacitors gives an impulse current that grows as `1/dt`; a current step
+  into a winding or an inductor gives such a voltage. **With the default `"bdf2"` a false impulse of the opposite sign follows
+  in the second step.** In units of the exact impulse over one step (`C V/dt`, `L I/dt`) the two steps are 1 and −0.5 for a
+  step at `time[0]`, constant sources included, and 1.5 and −0.5 for a later one. The `electric_power` of the second step has the
+  wrong sign, and after a step at `time[0]` the current summed over the steps gives half of the charge; the capacitor
+  voltage and the flux linkage themselves are right. `"backward_euler"` gives 1 and 0. Use it for such circuits, ramp the source over
+  several steps, or add the resistance the real circuit has.
 - An overdamped circuit has a fast start: resolve its short time constant (E2, damping ratio 3).
 - macOS and Windows were not measured.
