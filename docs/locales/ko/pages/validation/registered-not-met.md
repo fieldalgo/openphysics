@@ -1855,6 +1855,10 @@
   - **원인:** "일관성을 위해 기존 비선형 열 코드 `E-DOMAIN`을 유지"
   - **다음 조치:** 문서에 없음
   - **영향:** 열 문서의 온도 의존 열전도도(`temperature_table`): 확립되지 않음: "코드는 정상 종류와 같음(**등록했으나 미충족**)"
+- **항목** ([검증: 물성 하나를 physmat에서(2026-12-22)](../packages/simcase/thermal_conductivity_table.md#검증-물성-하나를-physmat에서2026-12-22)): 검사: R1: 과도 열의 기록 전체 참조가 `E-PROPERTY-MISSING`이 됨; 결과: **등록, 미충족**: 기존 시험을 바꾸지 않으려고 기존 `E-CONTRACT`를 유지하고 안내를 덧붙임
+  - **원인:** "기존 시험을 바꾸지 않으려고 기존 `E-CONTRACT`를 유지하고 안내를 덧붙임"
+  - **다음 조치:** 문서에 없음
+  - **영향:** 열 문서의 온도 의존 열전도도(`temperature_table`): 확립되지 않음: "과도 열의 기록 전체 참조가 `E-PROPERTY-MISSING`이 됨"
 
 ### [thermal_enclosure_radiation.md](../packages/simcase/thermal_enclosure_radiation.md)
 
