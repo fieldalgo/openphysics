@@ -298,8 +298,8 @@ of the design, 8 for the document reader (`E-FORMAT`, `E-JSON`,
 loops, `E-3D-COMBINATION`, `I-MESH-ESTIMATE`, `I-SURFACE-SAMPLED`, `E-MESH-COUNT`,
 `I-THIN-LAYER` and `I-MESH-GRADING-CAPPED` of the 3D routes, `I-STEP-SIZES` of `thermal.transient3d`, `I-NO-CURRENT` of
 `joule.steady3d` and `joule.transient3d`, `W-NEGATIVE-CONCENTRATION` of the electrochemistry documents, `I-NODE-ON-MEMBER` of the frame
-documents, `E-PATH-STOPPED` and `W-P1-LOCKING` of `mechanics.finite_strain_plasticity3d`, `W-CURRENT-STEP` of `em.transient_eddy3d`, and
-`W-PHASE-STEP` of `thermal.phase_change2d`. This module raises 16 of them
+documents, `E-PATH-STOPPED` and `W-P1-LOCKING` of `mechanics.finite_strain_plasticity3d`, `W-CURRENT-STEP` of `em.transient_eddy3d`,
+`W-PHASE-STEP` of `thermal.phase_change2d`, and `W-RESOLUTION` of `mechanics.phase_field_fracture2d`. This module raises 16 of them
 (`E-VALUE-FORM` and `E-GAIN` from `convert_array` and `convert_complex`), and
 messages are English.
 

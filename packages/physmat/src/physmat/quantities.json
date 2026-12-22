@@ -271,6 +271,7 @@
   "W-ANISOTROPY-MISSING": {"severity": "warning", "en": "Anisotropic data are missing.", "ko": "이방성 데이터가 없음."},
   "W-STRAIN-LARGE": {"severity": "warning", "en": "Strain or displacement is large for linear elasticity.", "ko": "선형 탄성에 비해 변형률이나 변위가 큼."},
   "W-TEMPERATURE-RANGE": {"severity": "warning", "en": "Solved temperatures are outside the expected range.", "ko": "풀이 온도가 예상 범위를 벗어남."},
+  "W-RESOLUTION": {"severity": "warning", "en": "A phase-field mesh has triangles longer than half the length scale (before the solve), or a load step leaves a damaged triangle that long; the damage band is not resolved there.", "ko": "상장 메시에 길이 척도의 절반보다 긴 삼각형이 있거나(풀이 전), 하중 단계가 그만큼 긴 손상 삼각형을 남김. 그곳에서는 손상 띠가 해상되지 않음."},
   "W-NEGATIVE-CONCENTRATION": {"severity": "warning", "en": "A solved species concentration falls below zero somewhere (P1 transport without upwinding can undershoot); refine the mesh where the potential or concentration changes fast.", "ko": "풀린 화학종 농도가 어딘가에서 0보다 작다(업윈딩 없는 P1 수송은 아래로 넘칠 수 있다). 전위나 농도가 빨리 변하는 곳의 메시를 촘촘히 한다."},
   "W-EFFECTIVE-INDEX-RANGE": {"severity": "warning", "en": "An effective index is outside the indices of the solved regions.", "ko": "유효 굴절률이 풀이 영역의 굴절률 범위를 벗어남."},
   "W-SHAPE-DROPPED": {"severity": "warning", "en": "A sliver shape is dropped before meshing.", "ko": "가는 조각 형상을 메시 전에 버림."},
@@ -5824,12 +5825,12 @@
   "critical_energy_release_rate": {
    "dimension": {"M": 1, "T": -2},
    "unit": "N/m",
-   "menu": ["N/m"],
+   "menu": ["N/m", "kN/m", "kJ/m^2"],
    "kind": "ordinary",
    "rank": ["scalar"],
    "domain": {"min_exclusive": "0"},
    "band": null,
-   "places": ["api"],
+   "places": ["material", "api", "result"],
    "description": {"en": "Griffith critical energy release rate (fracture toughness) Gc of a brittle material, J/m^2: the energy a crack takes per unit new crack area.", "ko": "취성 재료의 Griffith 임계 에너지 해방률(파괴 인성) Gc, J/m^2: 균열이 새 균열 면적 단위당 가져가는 에너지."}
   },
   "length_scale": {
@@ -5840,7 +5841,7 @@
    "rank": ["scalar"],
    "domain": {"min_exclusive": "0"},
    "band": null,
-   "places": ["api"],
+   "places": ["document", "api", "result"],
    "description": {"en": "Regularisation length l of a phase-field (diffuse) crack: the width of the damage band.", "ko": "상장(확산) 균열의 정규화 길이 l: 손상 띠의 폭."}
   },
   "residual_stiffness": {
@@ -5851,7 +5852,7 @@
    "rank": ["scalar"],
    "domain": {"min": "0", "max": "0.01"},
    "band": null,
-   "places": ["api"],
+   "places": ["document", "api"],
    "description": {"en": "Residual stiffness k of a phase-field damage model: a fully broken material keeps k times its stiffness, g(d) = (1 - d)^2 + k.", "ko": "상장 손상 모델의 잔류 강성 k: 완전히 부서진 재료가 강성의 k배를 남김, g(d) = (1 - d)^2 + k."}
   },
   "damage_tolerance": {
@@ -5862,7 +5863,7 @@
    "rank": ["scalar"],
    "domain": {"min_exclusive": "0"},
    "band": null,
-   "places": ["api"],
+   "places": ["document", "api"],
    "description": {"en": "Largest nodal change of the damage between two iterations at which an iteration is converged.", "ko": "두 반복 사이 절점 손상 변화가 이 값 이하이면 수렴으로 보는 최대값."}
   },
   "energy_tolerance": {
@@ -5873,7 +5874,7 @@
    "rank": ["scalar"],
    "domain": {"min_exclusive": "0"},
    "band": null,
-   "places": ["api"],
+   "places": ["document", "api"],
    "description": {"en": "Largest relative decrease of the total energy over one iteration at which an iteration is converged.", "ko": "한 반복 동안 전체 에너지의 상대 감소가 이 값 이하이면 수렴으로 보는 최대값."}
   },
   "staggered_iteration_limit": {
@@ -5884,8 +5885,20 @@
    "rank": ["scalar"],
    "domain": {"min": "1"},
    "band": null,
-   "places": ["api"],
+   "places": ["document", "api"],
    "description": {"en": "Largest number of alternate-minimisation (staggered) iterations of one load step.", "ko": "한 하중 단계의 교대 최소화(엇갈림) 반복 최대 횟수."}
+  },
+
+  "fracture_energy": {
+   "dimension": {"M": 1, "L": 2, "T": -2},
+   "unit": "J",
+   "menu": ["J"],
+   "kind": "ordinary",
+   "rank": ["scalar"],
+   "domain": {"min": "0"},
+   "band": null,
+   "places": ["result"],
+   "description": {"en": "Regularised surface energy of a phase-field crack over the component's depth (output).", "ko": "부품 깊이 전체에 걸친 상장 균열의 정규화 표면 에너지(출력)."}
   },
   "fracture_energy_per_depth": {
    "dimension": {"M": 1, "L": 1, "T": -2},
@@ -5998,7 +6011,7 @@
    "band": null,
    "places": ["api", "result"],
    "qualifiers": {"role": ["initial"], "statistic": ["mean"]},
-   "description": {"en": "Damage variable of a cohesive interface: 0 intact, 1 fully separated.", "ko": "응집 계면의 손상 변수: 0은 손상 없음, 1은 완전 분리."}
+   "description": {"en": "Damage variable: 0 intact, 1 fully broken (a cohesive interface's separation, or the damage field of a phase-field crack).", "ko": "손상 변수: 0은 손상 없음, 1은 완전 파괴(응집 계면의 분리, 또는 상장 균열의 손상장)."}
   },
   "interface_separation": {
    "dimension": {"L": 1},

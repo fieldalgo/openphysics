@@ -79,6 +79,7 @@ STUDIO_NAMED_NOT_RUN = {
     "semiconductor.steady2d": "server.py refuses it as a headless kind (Python and the CLI only)",
     "thermal.phase_change2d": "server.py refuses it as a headless kind (Python and the CLI only)",
     "mechanics.explicit_dynamics3d": "server.py refuses it as a headless kind (Python and the CLI only)",
+    "mechanics.phase_field_fracture2d": "server.py refuses it as a headless kind (Python and the CLI only)",
 }
 
 
@@ -232,7 +233,7 @@ ROWS: tuple[Row, ...] = (
     Row("structures", "Cohesive-zone delamination", "응집 영역 박리", ("cohesive_zone2d",), (),
         "2D", "steady (load steps)", "nonlinear", G + "cohesive_zone2d.md#validation"),
     Row("structures", "Phase-field brittle fracture (crack path not given)", "상장 취성 파괴(균열 경로 미지정)",
-        ("phase_field_fracture2d",), (), "2D", "steady (load steps)", "nonlinear",
+        ("phase_field_fracture2d",), ("mechanics.phase_field_fracture2d",), "2D", "steady (load steps)", "nonlinear",
         G + "phase_field_fracture2d.md#validation"),
     Row("structures", "Crack-tip J-integral and stress intensity", "균열 선단 J 적분과 응력 확대 계수", ("fracture",), (),
         "2D", "steady", "linear", G + "fracture2d.md#validation"),

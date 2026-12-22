@@ -307,3 +307,5 @@ from .phase_change2d_examples import PHASE_CHANGE_NEUMANN_STRIP
 EXAMPLES.update(phase_change_neumann_strip=PHASE_CHANGE_NEUMANN_STRIP)
 from .mechanics_explicit3d_examples import EXPLICIT_BAR_IMPACT, EXPLICIT_SPHERE_INDENTATION
 EXAMPLES.update(explicit_bar_impact=EXPLICIT_BAR_IMPACT, explicit_sphere_indentation=EXPLICIT_SPHERE_INDENTATION)
+from .mechanics_fracture2d_examples import PHASE_FIELD_EDGE_CRACK
+EXAMPLES.update(phase_field_edge_crack=PHASE_FIELD_EDGE_CRACK)

@@ -365,6 +365,10 @@ _BUILTIN_MANIFEST = {
                              _out("displacement", "displacement", "m", "node")]},
     # 2D transient eddy currents: the potential at the nodes and the flux density per triangle, at every instant
     # 2D porous media (Darcy flow and Biot consolidation): the pore pressure per node, the Darcy velocity per triangle
+    # 2D phase-field brittle fracture: the node displacement and damage at the end of the load path
+    "phase_field_fracture2d": {"field": "structure", "engine": "galerkin", "process": "in_process",
+                               "ports": [_out("displacement", "displacement", "m", "node"),
+                                         _out("damage", "damage", "1", "node")]},
     "porous2d": {"field": "flow", "engine": "galerkin", "process": "in_process",
                  "ports": [_out("pore_pressure", "pore_pressure", "Pa", "node"),
                            _out("darcy_velocity", "darcy_velocity", "m/s", "element")]},

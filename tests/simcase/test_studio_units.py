@@ -72,7 +72,9 @@ HEADLESS = {"electric.steady2d", "joule.steady2d", "joule.temperature2d", "mecha
             # the phase-change kind is a document for the command line and the API (simcase.phase_change2d)
             "thermal.phase_change2d",
             # the explicit dynamics kind is a document for the command line and the API (simcase.mechanics_explicit3d)
-            "mechanics.explicit_dynamics3d"}
+            "mechanics.explicit_dynamics3d",
+            # phase-field fracture documents are for the command line and the API (simcase.mechanics_fracture2d)
+            "mechanics.phase_field_fracture2d"}
 
 
 @pytest.fixture
