@@ -1307,6 +1307,8 @@ export function createModel3dView(ctx){
   host.querySelector('#m3-mesh-cancel')?.addEventListener('click',()=>cancelMesh());
   host.querySelector('#m3-run')?.addEventListener('click',()=>startRun());
   host.querySelector('#m3-run-cancel')?.addEventListener('click',()=>cancelRun());
+  host.querySelector('#m3-run-confirm')?.addEventListener('click',()=>{const c=heat.confirm;heat.confirm=null;heat.status=null;if(c)startRun(c.document,c.replace,true);});
+  host.querySelector('#m3-run-decline')?.addEventListener('click',()=>{heat.confirm=null;heat.status=null;lastNotice={text:'Solve not started; the mesh is kept.',undo:false};ctx.render();});
   host.querySelectorAll('[data-m3-show-run]').forEach(b=>b.onclick=()=>{selection=`run:${+b.dataset.m3ShowRun+1}`;showRun(+b.dataset.m3ShowRun);ctx.render();});
   host.querySelectorAll('[data-m3-cut-csv]').forEach(a=>a.onclick=e=>{e.preventDefault();saveCut();});
   // P1: a layer's middle sets z and the position, and applies the section as Apply does (view state, not saved)
@@ -1419,6 +1421,12 @@ export function createModel3dView(ctx){
  const RUN_STEPS=[['mesh','Meshing'],['solve','Solving'],['done','Done']];
  function runJob(){
   const s=heat.status;if(!s)return '';
+  const ask=runStatus(s.status).ask&&heat.confirm;   // 3D flow: a long solve asks once; the mesh is kept
+  if(ask&&JSON.stringify(heat.confirm.document)!==JSON.stringify(doc))   // edited since
+   return `<div class="m3-mesh-job m3-run-job" aria-live="polite"><p id="m3-run-progress">The model changed since the estimate; Run again for a new one.</p></div>`;
+  if(ask)
+   return `<div class="m3-mesh-job m3-run-job" role="group" aria-labelledby="m3-run-progress"><p id="m3-run-progress">${esc(runProgress(s))}</p>`+
+    `<div class="m3-actions"><button type="button" id="m3-run-confirm">Solve</button><button type="button" id="m3-run-decline">Not now</button></div></div>`;
   const row=runStatus(s.status),finished=row.record;     // done or stopped: every step reached
   const steps=row.stopped?[...RUN_STEPS.slice(0,2),['done',NW.stopped]]:RUN_STEPS;
   const at=steps.findIndex(([k])=>k===(finished?'done':s.step));
@@ -1444,20 +1452,21 @@ export function createModel3dView(ctx){
   if(heat.shown===i)heat.probe=null;
   lastNotice={text:runGoneText(i+1),undo:false};return true;
  }
- async function startRun(document=null,replace=null){
+ async function startRun(document=null,replace=null,confirmed=false){
   const target=document||doc;
   if(heat.run)return;
+  heat.confirm=null;
   if(!document){
    const kept=keptRunFor(doc,heat.records);
    if(kept>=0){selection=`run:${kept+1}`;showRun(kept);ctx.render();return;}
    if(runReason({drafts:drafts.size,refused,check,running:!!mesh.job,doc,failure:heat.failure},WORDS))return;
   }
   let body;
-  try{body=await ctx.request('/api/model3d/run',{doc:target,component:componentName(target)});}
+  try{body=await ctx.request('/api/model3d/run',{doc:target,component:componentName(target),...(confirmed?{confirmed:true}:{})});}
   catch(e){heat.failure={document:JSON.parse(JSON.stringify(target)),message:e.message};lastNotice={text:'Run not started: '+e.message,undo:false};ctx.render();return;}
   heat.run={id:body.run,document:JSON.parse(JSON.stringify(target)),replace};heat.failure=null;
   heat.status={status:'running',step:body.reused?'solve':'mesh',elapsed_s:0,expected_s:body.estimate.seconds};
-  ctx.render();pollRun(body.run);document===null&&globalThis.document.getElementById('m3-run-cancel')?.focus();
+  ctx.render();pollRun(body.run);(document===null||confirmed)&&globalThis.document.getElementById('m3-run-cancel')?.focus();
  }
  function pollRun(id){
   clearTimeout(heat.timer);
@@ -1473,6 +1482,8 @@ export function createModel3dView(ctx){
    if(row.record){await runDone(id);return;}
    const run=heat.run;heat.run=null;
    if(row.failure){heat.failure={document:run.document,message:s.error?.message||'unknown error'};lastNotice=null;}
+   else if(row.ask){heat.confirm={document:run.document,replace:run.replace};lastNotice={text:s.error?.message||'',undo:false};
+    ctx.render();globalThis.document.getElementById('m3-run-confirm')?.focus();return;}
    else lastNotice={text:runProgress(s),undo:false};
    ctx.render();
   },400);

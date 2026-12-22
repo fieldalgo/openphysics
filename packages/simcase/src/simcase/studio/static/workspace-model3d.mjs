@@ -1018,15 +1018,26 @@ const clock=s=>`${Math.floor(s/60)}:${String(Math.floor(s%60)).padStart(2,'0')}`
 export function runProgress(s){
  if(s.status==='cancelled')return 'Run cancelled; nothing kept.';
  if(s.status==='error')return 'Run failed: '+(s.error?.message||'unknown error');
+ if(s.status==='confirm')return 'Waiting for you to confirm the solve'+solveEstimateText(s.error?.estimate??s.solve_estimate);
  if(s.status==='done')return 'Done';
  if(s.status==='stopped')return 'Stopped: '+(s.error?.message||'the load path stopped');   // a load path's converged part is kept
  return `${{mesh:'Meshing',solve:'Solving',done:'Done'}[s.step]||'Running'} · ${clock(s.elapsed_s||0)}`+(s.longer_than_estimate?' · taking longer than the estimate':'')+solveEstimateText(s.solve_estimate);
 }
-/** 3D flow: the solve's estimate the run shows before the solve (fitted to runs on one machine), or ''. */
+/** A time for people: whole seconds below 90 s, else whole minutes. */
+const duration=t=>t<90?`${Math.max(1,Math.round(t))} s`:`${Math.round(t/60)} min`;
+/** A time range: "about 20–40 s", "about 2–9 min", "about 40 s–3 min". */
+export function durationRange(lo,hi){
+ const a=duration(lo),b=duration(hi);
+ if(a===b)return `about ${a}`;
+ const [an,au]=a.split(' '),[bn,bu]=b.split(' ');
+ return au===bu?`about ${an}–${bn} ${bu}`:`about ${a}–${b}`;
+}
+/** 3D flow: the solve's estimate (a time range from a slender duct to a compact block, and the memory of a compact
+ * one; fitted to runs on one machine), or ''. */
 export function solveEstimateText(e){
  if(!e)return '';
- const t=e.seconds<90?`${Math.max(1,Math.round(e.seconds))} s`:`${Math.round(e.seconds/60)} min`;
- return ` · estimate for ${e.tetrahedra.toLocaleString('en-US')} tetrahedra: about ${t} and ${e.memory_mb.toLocaleString('en-US')} MB (${e.note})`;
+ return ` · estimate for ${e.tetrahedra.toLocaleString('en-US')} tetrahedra: ${durationRange(e.seconds_low,e.seconds_high)} and up to `+
+  `${e.memory_mb.toLocaleString('en-US')} MB (${e.note}${e.newton?'; more Newton steps take longer':''})`;
 }
 /**
  * The boundary name "Use for → Fixed temperature" writes for a picked face: of the names that select
