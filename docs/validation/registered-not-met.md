@@ -1390,6 +1390,14 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "The plate stands on rollers along its lower edge, so the two crack tips differ, and the source does not say which one it means."
   - **Next action:** not documented
   - **Impact:** Verification collection: published problems to run yourself: not established: "S5-b, 67.5°: K_I within 0.015"
+- **Item** ([NAFEMS LE6: a skew plate under pressure](../packages/galerkin/verification_collection.md#nafems-le6-a-skew-plate-under-pressure)): Criterion, fixed before the run: S1-a: within 2 % at n = 128; Measured: 2.19 %; Verdict: **registered, not met**
+  - **Cause:** "The values have not settled, and we have not found out why."
+  - **Next action:** not documented
+  - **Impact:** Verification collection: published problems to run yourself: not established: "S1-a: within 2 % at n = 128"
+- **Item** ([NAFEMS LE6: a skew plate under pressure](../packages/galerkin/verification_collection.md#nafems-le6-a-skew-plate-under-pressure)): Criterion, fixed before the run: S1-b: last change at most 0.7 of the one before; Measured: 1.13; Verdict: **registered, not met**
+  - **Cause:** "The values have not settled, and we have not found out why."
+  - **Next action:** not documented
+  - **Impact:** Verification collection: published problems to run yourself: not established: "S1-b: last change at most 0.7 of the one before"
 
 ### [vibroacoustics3d.md](../packages/galerkin/vibroacoustics3d.md)
 
