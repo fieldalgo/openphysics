@@ -508,16 +508,22 @@ defeature removes, needs the box *I have checked this change* before **Apply**.
 - **Remove small features** (`defeature`): the largest hole diameter, fillet radius and chamfer width, each
   proposed as 0.05 × the mesh size until edited and stored as the size applied, in mm (an empty size skips that
   kind). The preview lists each group found (hole, fillet or chamfer, its size and faces) with a **Keep** box;
-  keeping one previews again with its faces in `keep`. A group whose faces have no reference cannot be kept.
+  keeping one previews again with its faces in `keep`. A group whose faces have no reference cannot be kept. When the
+  kernel cannot remove some groups, the preview is refused with their list and a button *Keep the n groups that
+  cannot be removed, and preview again*, which adds their faces to `keep`; a group without face references is
+  named as one that cannot be kept (use a smaller size). A refusal whose search stopped at its time limit says so,
+  and it is never kept: the next preview replays again.
 - **Repair** (`repair`): the sewing gap (at most 1 mm), **Cover missing faces**, and, under *Short edges and
-  slivers*, the two heal sizes, limited to the body's tolerance in this version. The preview lists what the
-  repair did, or that there was nothing to repair. In **Import CAD file…**, an open solid whose listing estimates
+  slivers*, the two heal sizes, limited to the body's tolerance in this version. The preview, and the repair's row in the
+  feature tree after Apply, list what the repair did (holes covered, how many with a flat face, pairs sewn), or
+  that there was nothing to repair; when a sewn gap passed the check only by the excused tolerance (question Q14),
+  they say how large the tolerance became: "The tolerance where it was sewn grew to 0.2 mm." In **Import CAD file…**, an open solid whose listing estimates
   a sewing gap within 1 mm offers *Import with a repair at a sewing gap of about X mm*, and one whose free edges
   form planar loops (a missing flat face) offers *Import with a repair that covers its missing face with a new
   flat face*; ticking it imports the solid followed by that repair in one history entry (the contract hands an
   open solid to a repair that follows it), and the replay decides whether the shell closes. A surface model is
-  offered no repair: its import is refused whatever follows. In this version a gap sewn wider than the body's own
-  tolerance is refused as invalid (question Q14), so covering a missing face is the case that closes today.
+  offered no repair: its import is refused whatever follows. A sewn gap passes the kernel's check when the
+  tolerance it leaves is within the bound the contract excuses (question Q14), and is refused as invalid beyond it.
 - **Enclosure** (`enclosure`): a box, cylinder or sphere around all bodies or the ones ticked, with one margin
   or, for a box, one per side, for a cylinder a radial and two axial margins about an axis; *Leave out the
   enclosed bodies* is on by default.
