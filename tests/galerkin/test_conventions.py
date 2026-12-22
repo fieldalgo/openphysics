@@ -10,7 +10,7 @@ adopts (spec D3): sipi keeps its own convention until its own step, and tests/ i
 
 - **Where conjugation may appear.** An AST scan of the package code of galerkin, refsol and
   simcase. Conjugation is a name or attribute ``conj`` or ``conjugate`` (also as a word of an
-  identifier: ``resolve_conj``, ``conj_physical``) or a sign flip of an imaginary part written
+  identifier: ``resolve_conj``, ``conj_physical``; not in ``conjugate_heat``, the heat transfer) or a sign flip of an imaginary part written
   ``0.0 - <x>.imag`` or ``-<x>.imag``. It may appear only in a ``_conventions`` module, in
   simcase's P2-15 boundary functions (``BOUNDARY`` of tests/simcase/test_units_em.py) and on the
   closed list ``conventions_allowlist.json``: mathematical conjugations (Hermitian products,
@@ -75,7 +75,11 @@ class Site:
 
 
 def _is_conj_word(name: str) -> bool:
-    return any(word in ("conj", "conjugate") for word in name.lower().split("_"))
+    """A word ``conj`` or ``conjugate`` of an identifier; ``conjugate_heat...`` names conjugate heat transfer (a solid
+    and a fluid solved together), which conjugates nothing."""
+    words = name.lower().split("_")
+    return any(word == "conj" or word == "conjugate" and not after.startswith("heat")
+               for word, after in zip(words, words[1:] + [""]))
 
 
 def _is_imag(node) -> bool:
@@ -194,6 +198,14 @@ def test_conjugation_appears_only_in_the_conversion_places_and_the_allowlist():
     assert {s.package for s in sites} == set(PACKAGES)              # the scan reads all three packages
     found = problems(sites, load_allowlist(), simcase_boundary())
     assert not found, "\n".join(found)
+
+
+@pytest.mark.parametrize("name, expected", [
+    ("conj", True), ("conjugate", True), ("resolve_conj", True), ("conj_physical", True), ("conjugate_transpose", True),
+    ("heat_conjugate", True), ("conj_heat", True), ("conjugate_heat_conj", True),
+    ("solve_conjugate_heat", False), ("solve_conjugate_heat_3d", False), ("check_conjugate_heat3d", False)])
+def test_conjugate_heat_transfer_is_not_a_conjugation(name, expected):
+    assert _is_conj_word(name) is expected
 
 
 def test_the_allowlist_is_closed_and_complete():
