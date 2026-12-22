@@ -1208,6 +1208,59 @@ export function cadRefusal({code, params = {}, path = null} = {}, doc = null, {k
       return pair(`${subject[0]} is refused: the CAD kernel cannot apply ${ce}. Change the spacing, angle or count.`,
         `${subject[1]}을(를) 할 수 없습니다: CAD 커널이 ${ck}을(를) 적용하지 못합니다. 간격·각도·개수를 바꾸세요.`);
     }
+    // version 16 sections 5 and 6 (stage 8c, 8d): clean-up and region features, at /commands/<i> with params.reason
+    case 'CAD_REPAIR': {
+      const subject = at ? [capital(at.en), at.ko] : ['The repair', '수리'];
+      if (p.reason === 'unsupported') {
+        const key = {short_edge_mm: ['the short-edge length', '짧은 모서리 길이'], sliver_mm: ['the sliver width', '얇은 면 너비']}[p.key] ?? [String(p.key ?? 'a size'), String(p.key ?? '크기')];
+        const tol = Number.isFinite(p.tolerance_mm) ? [` of ${fmt(p.tolerance_mm)} mm`, `(${fmt(p.tolerance_mm)} mm)`] : ['', ''];
+        return pair(`${subject[0]} is refused: ${key[0]}${Number.isFinite(p.value) ? ` ${fmt(p.value)} mm` : ''} is more than the body's tolerance${tol[0]}. In this version short edges and slivers are healed only at the body's own tolerance; use at most that, or leave it empty.`,
+          `${subject[1]}을(를) 할 수 없습니다: ${key[1]}${Number.isFinite(p.value) ? ` ${fmt(p.value)} mm` : ''}이(가) 바디의 허용오차${tol[1]}보다 큽니다. 이 버전에서는 짧은 모서리와 얇은 면을 바디의 허용오차 안에서만 고칩니다. 그 이하로 하거나 비워 두세요.`);
+      }
+      if (p.reason === 'open') {
+        const edges = Number.isInteger(p.free_edges) ? [` (${p.free_edges} free edge${p.free_edges === 1 ? '' : 's'}${Number.isFinite(p.largest_gap_mm) ? `, the largest gap ${fmt(p.largest_gap_mm)} mm` : ''})`, `(자유 모서리 ${p.free_edges}개${Number.isFinite(p.largest_gap_mm) ? `, 가장 큰 틈 ${fmt(p.largest_gap_mm)} mm` : ''})`] : ['', ''];
+        const est = Number.isFinite(p.repairable_at_mm) ? [` Sewing at a gap of about ${fmt(p.repairable_at_mm)} mm may close it (an estimate).`, ` 틈 약 ${fmt(p.repairable_at_mm)} mm로 꿰매면 닫힐 수 있습니다(추정).`]
+          : [' Its free edges do not pair up; turn on "Cover missing faces" to close a hole with a new face.', ' 자유 모서리가 짝을 이루지 않습니다. 구멍을 새 면으로 닫으려면 "빠진 면 덮기"를 켜세요.'];
+        return pair(`${subject[0]} leaves the body open${edges[0]}.${est[0]}`, `${subject[1]} 뒤에도 바디가 열려 있습니다${edges[1]}.${est[1]}`);
+      }
+      if (p.reason === 'invalid')
+        return pair(`${subject[0]} gives a body that fails the validity check${p.checks?.length ? ' (' + list(p.checks) + ')' : ''}. Try another gap, or fix the part in the CAD program that wrote it.`,
+          `${subject[1]}의 결과 바디가 유효성 검사${p.checks?.length ? '(' + list(p.checks) + ')' : ''}를 통과하지 못합니다. 다른 틈으로 해 보거나, 부품을 쓴 CAD 프로그램에서 고치세요.`);
+      return pair(`${subject[0]} is refused: the CAD kernel cannot repair the body${p.faces?.length ? ' (at ' + list(p.faces) + ')' : ''}.`,
+        `${subject[1]}을(를) 할 수 없습니다: CAD 커널이 바디를 고치지 못합니다${p.faces?.length ? '(' + list(p.faces) + ')' : ''}.`);
+    }
+    case 'CAD_DEFEATURE': {
+      const subject = at ? [capital(at.en), at.ko] : ['Removing small features', '작은 형상 지우기'];
+      if (p.reason === 'too_many')
+        return pair(`${subject[0]} would remove ${p.count ?? 'more'} faces, more than the ${p.limit ?? ''} one removal may take. Use smaller sizes, or keep some of the groups found.`.replace(/ {2,}/g, ' '),
+          `${subject[1]}을(를) 하면 면 ${p.count ?? '많은 수'}개를 지우게 되어, 한 번에 지울 수 있는 ${p.limit ?? ''}개를 넘습니다. 크기를 줄이거나 찾은 묶음 일부를 남기세요.`.replace(/ {2,}/g, ' '));
+      if (p.reason === 'kernel') {
+        const g = Number.isInteger(p.group) ? [` group ${p.group + 1}`, ` 묶음 ${p.group + 1}`] : [' a group', ' 묶음 하나'];
+        return pair(`${subject[0]} is refused: the CAD kernel cannot close the gap left by${g[0]}${p.faces?.length ? ' (' + list(p.faces) + ')' : ''}. Keep that group, or use a smaller size.`,
+          `${subject[1]}을(를) 할 수 없습니다: CAD 커널이${g[1]}${p.faces?.length ? '(' + list(p.faces) + ')' : ''}을(를) 지운 자리를 메우지 못합니다. 그 묶음을 남기거나 크기를 줄이세요.`);
+      }
+      if (p.reason === 'disconnected')
+        return pair(`${subject[0]} would leave the body in ${p.pieces ?? 'several'} pieces. Keep the group that joins them, or use a smaller size.`,
+          `${subject[1]}을(를) 하면 바디가 ${p.pieces ?? '여러'} 조각으로 나뉩니다. 조각을 잇는 묶음을 남기거나 크기를 줄이세요.`);
+      return pair(`${subject[0]} gives a body that fails the validity check. Keep some of the groups found, or use smaller sizes.`,
+        `${subject[1]}의 결과 바디가 유효성 검사를 통과하지 못합니다. 찾은 묶음 일부를 남기거나 크기를 줄이세요.`);
+    }
+    case 'CAD_ENCLOSURE': {
+      const subject = at ? [capital(at.en), at.ko] : ['The enclosure', '둘러싼 영역'];
+      if (p.reason === 'empty') return pair(`${subject[0]} has no body to go around. Choose the bodies it encloses, or all.`, `${subject[1]}이(가) 둘러쌀 바디가 없습니다. 둘러쌀 바디를 고르거나 전부를 고르세요.`);
+      if (p.reason === 'invalid') return pair(`${subject[0]} gives a body that fails the validity check. Change its margin or shape.`, `${subject[1]}의 결과 바디가 유효성 검사를 통과하지 못합니다. 여백이나 모양을 바꾸세요.`);
+      return pair(`${subject[0]} is refused: the CAD kernel cannot build it${p.bodies?.length ? ' around ' + list(p.bodies) : ''}. Change its margin or shape, or the bodies it encloses.`,
+        `${subject[1]}을(를) 만들 수 없습니다: CAD 커널이 ${p.bodies?.length ? list(p.bodies) + ' 둘레에 ' : ''}이를 만들지 못합니다. 여백이나 모양, 둘러쌀 바디를 바꾸세요.`);
+    }
+    case 'CAD_CAVITY': {
+      const subject = at ? [capital(at.en), at.ko] : ['The cavity', '빈 공간'];
+      if (p.reason === 'none') return pair(`${subject[0]} is refused: ${p.from ?? 'the body'} has no inner void. A cavity is the space inside a hollow body.`,
+        `${subject[1]}을(를) 만들 수 없습니다: ${p.from ?? '바디'}에 안쪽 빈 공간이 없습니다. 빈 공간은 속이 빈 바디의 안쪽입니다.`);
+      if (p.reason === 'void') return pair(`${subject[0]} is refused: there is no void ${Number.isInteger(p.void) ? p.void + 1 : ''}; the body has ${p.count ?? 'fewer'} void${p.count === 1 ? '' : 's'}.`.replace(/ {2,}/g, ' '),
+        `${subject[1]}을(를) 만들 수 없습니다: 빈 공간 ${Number.isInteger(p.void) ? p.void + 1 : ''}번이 없습니다. 바디의 빈 공간은 ${p.count ?? '그보다 적은'}개입니다.`.replace(/ {2,}/g, ' '));
+      return pair(`${subject[0]} is refused: the CAD kernel cannot make a body of the void${p.faces?.length ? ' (at ' + list(p.faces) + ')' : ''}.`,
+        `${subject[1]}을(를) 만들 수 없습니다: CAD 커널이 빈 공간으로 바디를 만들지 못합니다${p.faces?.length ? '(' + list(p.faces) + ')' : ''}.`);
+    }
     case 'CAD_DRAFT': {
       const subject = at ? [capital(at.en), at.ko] : ['The draft', '구배'];
       const face = p.face ? [` ${p.face}`, ` ${p.face}`] : ['', ''];
@@ -1518,6 +1571,15 @@ export function cadRefusal({code, params = {}, path = null} = {}, doc = null, {k
     case 'CAD_PLANE_INVALID':
       return pair(`The workplane needs nonzero, perpendicular x and normal axes${where[0]}.`, `작업 평면의 x축과 법선은 0이 아니고 서로 수직이어야 합니다${where[1]}.`);
     case 'CAD_RANGE': {
+      // version 16 sections 5 and 6: a repair's gap, a defeature's sizes, an enclosure's margin
+      const v16 = /^\/commands\/(\d+)\/(gap_mm|holes_mm|fillets_mm|chamfers_mm|margin)(\/|$)/.exec(path ?? '');
+      if (v16) {
+        const c = doc?.commands?.[Number(v16[1])], of = c?.id ? [` of ${c.id}`, `${c.id}의 `] : ['', ''];
+        if (v16[2] === 'gap_mm') return pair(`The sewing gap${of[0]} must be more than 0 and at most 1 mm.`, `${of[1]}꿰매기 틈은 0보다 크고 1 mm 이하여야 합니다.`);
+        if (v16[2] === 'margin') return pair(`The margin${of[0]} must be from 0 to 1,000,000 mm${Number.isFinite(p.value_mm) ? ` (it is ${fmt(p.value_mm)} mm)` : ''}.`, `${of[1]}여백은 0~1,000,000 mm여야 합니다${Number.isFinite(p.value_mm) ? `(지금 ${fmt(p.value_mm)} mm)` : ''}.`);
+        const k = {holes_mm: ['hole diameter', '구멍 지름은'], fillets_mm: ['fillet radius', '필렛 반지름은'], chamfers_mm: ['chamfer width', '모따기 너비는']}[v16[2]];
+        return pair(`The largest ${k[0]}${of[0]} must be more than 0 and at most the body's diagonal.`, `${of[1]}가장 큰 ${k[1]} 0보다 크고 바디의 대각선 길이 이하여야 합니다.`);
+      }
       // version 16 section 4.1: an import's colour value
       if (/\/commands\/\d+\/appearance\/color\/\d+$/.test(path ?? ''))
         return pair(`Each value of the import's colour must be from 0 to 1${where[0]}.`, `가져오기 색의 각 값은 0~1이어야 합니다${where[1]}.`);
