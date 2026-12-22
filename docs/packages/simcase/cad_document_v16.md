@@ -165,8 +165,10 @@ the shell closes is the `repair`'s result, and a `repair` that leaves it open is
 (the user's decision of 2026-12-22). In the document this is the `import` followed by a `repair` of the
 same body: where the first command after an `import` that names its body is a `repair`, the import's
 `open` refusal is deferred and the open body is handed to that `repair`, which closes it or is refused
-with its own `open`; with any other command first, the import is refused with `open` as before. A face set
-with no shell at all is a `surface_model`.
+with its own `open`; with any other command first, the import is refused with `open` as before. This
+hand-over is for an `open_solid` only: a `surface_model` declares no solid, so its import stays refused
+with `open` whatever follows, and no `repair` is offered for it. A face set with no shell at all is a
+`surface_model`.
 
 **Faces that share an edge with a solid.** Where the reader gives no solid at all (version 7's `empty`)
 and the file's faces have edges each used by three or more faces, the faces could not be split into shells,
@@ -338,7 +340,7 @@ Refusals, `CAD_REPAIR` at `/commands/<i>` with `params.reason`, the first that a
 |---|---|---|
 | `unsupported` | above | `key`, `value`, `tolerance_mm` |
 | `open` | the body is still open after the feature | `free_edges`, `largest_gap_mm`, `repairable_at_mm` (section 4.4) |
-| `invalid` | the result fails the validity check | `checks`, `message` |
+| `invalid` | the result fails the validity check, or is closed and valid but encloses no volume: its volume cannot be measured or is at most 1e-9 of the cube of its bounding-box diagonal (`checks` then holds `"volume"`) | `checks`, `message`, and `volume_mm3` (`null` when it cannot be measured) for `"volume"` |
 | `kernel` | the kernel refuses | `message`, and `faces` and `edges` the kernel names (references or tags; empty when it names none) |
 
 A body that needs nothing is not refused: the feature is kept, changes nothing and its reply says
