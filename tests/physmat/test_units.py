@@ -910,10 +910,12 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # joule.steady3d and joule.transient3d (every fixed potential equal), and
     # I-MESH-GRADING-CAPPED, a 3d distance grading meshed with a longer distance (parent + 1), and
     # W-NEGATIVE-CONCENTRATION of the electrochemistry2d kind (a solved concentration below zero).
-    # I-NODE-ON-MEMBER of simcase's frame documents, a node on a member it does not join (76 until then).
-    assert len(codes) == 77
-    assert sum(1 for c in codes.values() if c["severity"] == "error") == 40
-    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 19
+    # I-NODE-ON-MEMBER of simcase's frame documents, a node on a member it does not join (76 until then), and
+    # E-PATH-STOPPED and W-P1-LOCKING of mechanics.finite_strain_plasticity3d (a stopped load path; linear tetrahedra
+    # locking): 77 until then.
+    assert len(codes) == 79
+    assert sum(1 for c in codes.values() if c["severity"] == "error") == 41
+    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 20
     assert sum(1 for c in codes.values() if c["severity"] == "info") == 18
     for code, c in codes.items():
         assert code.startswith({"error": "E-", "warning": "W-", "info": "I-"}[c["severity"]])
@@ -1376,6 +1378,9 @@ CONTACT_DOCUMENT_MENUS = {"normal_direction": ("1",)}
 # The registry addition of simcase's mechanics.plate2d and mechanics.shell3d documents: a laminated shell's material
 # axis (a document direction); thickness, radius and shear_correction_factor gain the document place.
 SHELL_DOCUMENT_MENUS = {"material_axis": ("1",)}
+# The registry addition of simcase's mechanics.finite_strain_plasticity3d documents: the plastic metric Cp^-1 they
+# save (a result).
+FINITE_PLASTICITY_DOCUMENT_MENUS = {"inverse_plastic_right_cauchy_green": ("1",)}
 #: the outputs of simcase's piezoelectric.modes3d documents: the coupling of a resonance/antiresonance pair and the
 #: modal assurance criterion of its shapes
 PIEZO_MODES_DOCUMENT_OUTPUT_ONLY = {"electromechanical_coupling_factor": "1", "modal_assurance_criterion": "1"}
@@ -1573,7 +1578,7 @@ def test_r11_every_menu_equals_the_design_table():
               ELECTROCHEMISTRY_DOCUMENT_MENUS, ELECTROCHEMISTRY_DOCUMENT_OUTPUT_ONLY, POROELASTICITY_MENUS,
               POROELASTICITY_OUTPUT_ONLY, FRAME_MENUS, FRAME_OUTPUT_ONLY, NON_NEWTONIAN_MENUS, REACTING_SPECIES_MENUS,
               EXPLICIT_DYNAMICS_MENUS, EXPLICIT_DYNAMICS_OUTPUT_ONLY, SEMICONDUCTOR_MENUS,
-              FRAME_DOCUMENT_MENUS)
+              FRAME_DOCUMENT_MENUS, FINITE_PLASTICITY_DOCUMENT_MENUS)
     assert set().union(*tables) == set(BASES) and sum(len(t) for t in tables) == len(BASES)
     for base, menu in {**DESIGN_MENUS, **PHASE2_MENUS, **PHASE3_MENUS, **PHASE3_L3_MENUS,
                        **PHASE3_L3_RADIUS_MENUS, **GROUP_INDEX_MENUS, **PML_SEARCH_MENUS, **MAGNETOSTATICS_MENUS,
@@ -1592,7 +1597,7 @@ def test_r11_every_menu_equals_the_design_table():
                        **ELECTROCHEMISTRY_MENUS, **ELECTROCHEMISTRY_DOCUMENT_MENUS, **POROELASTICITY_MENUS,
                        **FRAME_MENUS, **NON_NEWTONIAN_MENUS, **REACTING_SPECIES_MENUS,
                        **EXPLICIT_DYNAMICS_MENUS, **SEMICONDUCTOR_MENUS,
-                       **FRAME_DOCUMENT_MENUS}.items():
+                       **FRAME_DOCUMENT_MENUS, **FINITE_PLASTICITY_DOCUMENT_MENUS}.items():
         want = menu + ((CANONICAL_ADDED[base],) if base in CANONICAL_ADDED else ())
         assert units.menu(base) == want, (base, units.menu(base), want)
     for base, unit in CANONICAL_ADDED.items():
@@ -2130,7 +2135,10 @@ def test_p2_names_are_legal_with_their_unit_and_places():
                  "line_force_density", "applied_moment"):
         assert "document" in units.quantity(name).places, name
     assert units.quantity("maximum_normal_stress").places == ("result",)
-    assert len(units._ENTRIES) == 580 and len(names) == 761
+    # simcase's mechanics.finite_strain_plasticity3d documents save the plastic metric inverse_plastic_right_cauchy_green
+    # (a result): 580 and 761 until then.
+    assert units.quantity("inverse_plastic_right_cauchy_green").places == ("result",)
+    assert len(units._ENTRIES) == 581 and len(names) == 762
 
 
 P3_L2_NAMES = {  # name: (canonical unit, places) for every name L2 commit 5 of the galerkin step makes legal
