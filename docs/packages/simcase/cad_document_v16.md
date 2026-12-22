@@ -14,7 +14,7 @@ first round: what a STEP file brings into a model (stage 8b), the operations tha
 built shape for analysis (stage 8c), and the regions an analysis needs beside the parts (stage 8d).
 The tracks of section 13 implement it, and
 the acceptance cases are registered apart from them (section 12). The user decided Q3, Q5 and Q9 on 2026-12-22
-(stay within the pinned kernel) and Q10, and the coordinator Q1, Q2, Q4, Q6 to Q8, Q11 and Q12; Q4a and Q13 wait for tracks B, C and F
+(stay within the pinned kernel), Q10 and Q13, and the coordinator Q1, Q2, Q4, Q6 to Q8, Q11 and Q12; Q4a waits for tracks B and C
 (section 14). A later change may amend this page. The amending change must edit this
 page, its Korean counterpart and the affected tests together.
 
@@ -256,7 +256,9 @@ the file's lengths would then not be in its stated unit.
 **A limit of IGES.** An IGES file states one resolution for the whole model (Global parameter 19), and the
 reader cuts it to 0.05 mm, while a STEP file states the tolerances its own system kept. So a part that closes
 only in a narrow window near its original tolerance can replay from STEP and read as needing repair from
-IGES; in this version such a part is refused as a wide gap is (Q13).
+IGES; in this version such a part is refused as a wide gap is (Q13). The worker reads an IGES file at the
+resolution the file states and does not choose a wider one; the refusal says that the same part saved as
+STEP, whose tolerances are the system's own, may read where the IGES file does not.
 
 **The unit read.** Every length the listing and the reply give is in millimetres, converted from the file's
 unit. The listing also gives the unit each solid was read in, `unit` (such as `"mm"` or `"in"`), only where
@@ -592,6 +594,13 @@ Answered:
 - **Q7 (coordinator).** `cavity` takes one void by index; regions enclosed by several bodies come in a later
   version (section 6.2).
 - **Q8 (coordinator).** The record versions are unchanged (section 11).
+- **Q13 (user, 2026-12-22, on track F's measurements of public IGES files written by other systems).** In
+  this version the worker reads an IGES file at the resolution the file states and repairs no wider gap: a
+  part that does not close there is refused as a wide gap is (section 4.6). Reading at a wider resolution
+  that the user chooses (an import key such as `tolerance_mm`, at most 0.05 mm, the kernel's limit) is a
+  candidate for stage 8c, only with the width used and the change of volume and area reported, since a wider
+  resolution can change which faces are read and so the faces conditions name. The worker never widens it on
+  its own, and no width above 0.05 mm is offered (it would need another kernel).
 - **Q10 (user, 2026-12-22).** Two bodies without contact whose outer faces face each other closer than 0.1
   times the smaller of their mesh sizes are refused before meshing with `CAD_MESH_UNSUPPORTED` `gap`
   (section 9). Models that were meshed before with such a gap are now refused; a gap meant to be there is
@@ -626,11 +635,6 @@ stands as written, so this page can be implemented with them open:
 - **Q4a (recognition tolerances).** The angle tolerance within which the worker takes two normals as equal
   (tangency of a fillet), and the position on the axis of the point given to `classify_point` (a hole or a
   boss), after tracks B and C measure them on the NIST MBE PMI test parts (section 5.2).
-- **Q13 (IGES edge gaps).** How wide an edge gap the worker repairs when it reads an IGES file. In this
-  version a wide gap stays refused as the STEP path refuses it. **Waits for** measurements on public IGES
-  files written by other systems (of the NIST CTC 01–05 parts): their gaps decide the width, measured after
-  track F has separated the causes of their other refusals. Those files are a report-only set, not part of
-  the registered corpus.
 
 Values awaiting confirmation (not questions; each is fixed before its implementation lands):
 
