@@ -60,6 +60,8 @@ Mechanics is linear and small-strain; heat-to-mechanics is one-way, with no mech
   one `3d` component, per-material E, ν, yield stress and linear hardening, supports and prescribed displacements, loading, unloading and reversal
 - [Finite-strain J2 plasticity of a 3D component (`mechanics.finite_strain_plasticity3d`)](../packages/simcase/mechanics_finite_plasticity3d.md):
   one `3d` component, F = Fe Fp with logarithmic elastic strain, per-material E, ν, yield stress and linear isotropic hardening, dead nominal traction, ten-node mean-dilatation tetrahedra, curved spherical cavities, a stopped path kept as a partial result
+- [Cyclic plasticity of a 3D metal part (Chaboche)](../packages/galerkin/chaboche_plasticity3d.md):
+  hysteresis loops, cyclic hardening or softening and ratcheting along a load path, small strain
 - [Large deformation of a hyperelastic 3D component (`mechanics.hyperelasticity3d`)](../packages/simcase/mechanics_hyperelasticity3d.md):
   one `3d` component, Neo-Hookean, Mooney–Rivlin or Ogden, per-material E and ν, supports and prescribed displacements, dead nominal traction and body force, load steps
 - [Contact of 3D bodies, frictionless or with Coulomb friction (`mechanics.contact3d`)](../packages/simcase/mechanics_contact3d.md):
