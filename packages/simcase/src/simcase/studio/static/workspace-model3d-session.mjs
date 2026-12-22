@@ -53,6 +53,8 @@ export const PLASTIC_KIND='mechanics.plasticity3d';
 export const HYPER_RECORD='mechanics-hyperelasticity3d-run-v1';
 export const HYPER_KIND='mechanics.hyperelasticity3d';
 export const FRICTION_RECORD='mechanics-contact3d-friction-run-v1';   // F1: a contact document with friction
+export const FINITE_RECORD='mechanics-finite-strain-plasticity3d-run-v1';   // large-strain plasticity
+export const FINITE_KIND='mechanics.finite_strain_plasticity3d';
 // W1: the electromagnetic and acoustic kinds
 export const DRIVEN_RECORD='em-driven3d-run-v1';
 export const DRIVEN_KIND='em.driven3d';
@@ -95,7 +97,7 @@ const KIND_TABLE=Object.freeze([
  {kind:CONTACT_KIND,record:CONTACT_RECORD,version:2,fields:['displacement','von_mises_stress','contact_pressure'],heat:false},   // N1
  {kind:PLASTIC_KIND,record:PLASTIC_RECORD,version:2,fields:['displacement','von_mises_stress','equivalent_plastic_strain'],heat:false},
  {kind:HYPER_KIND,record:HYPER_RECORD,version:2,fields:['displacement','von_mises_stress','stretch'],heat:false},
- {kind:CONTACT_KIND,record:FRICTION_RECORD,version:2,fields:['displacement','von_mises_stress','contact_pressure','contact_state'],heat:false},   // F1
+ {kind:CONTACT_KIND,record:FRICTION_RECORD,version:2,fields:['displacement','von_mises_stress','contact_pressure','contact_state'],heat:false},{kind:FINITE_KIND,record:FINITE_RECORD,version:2,fields:['displacement','von_mises_stress','equivalent_plastic_strain','volume_ratio'],heat:false},   // F1
  // W1: a driven run that saved no fields keeps its surface without port_fields, so the driven row names none
  {kind:DRIVEN_KIND,record:DRIVEN_RECORD,version:2,fields:[],heat:false},
  {kind:INDUCTION_KIND,record:INDUCTION_RECORD,version:2,fields:['magnetic_flux_density_magnitude','loss_density','heat_flux_magnitude']},

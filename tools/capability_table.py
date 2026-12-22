@@ -78,7 +78,6 @@ STUDIO_NAMED_NOT_RUN = {
     "flow.darcy2d": "server.py refuses it as a headless kind (Python and the CLI only)",
     "flow.darcy_transient2d": "server.py refuses it as a headless kind (Python and the CLI only)",
     "mechanics.poroelasticity2d": "server.py refuses it as a headless kind (Python and the CLI only)",
-    "mechanics.finite_strain_plasticity3d": "server.py refuses it as a headless kind (Python and the CLI only)",
     "thermal.conjugate2d": "server.py refuses it as a headless kind (Python and the CLI only)",
 }
 

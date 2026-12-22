@@ -2301,11 +2301,14 @@ class FinitePlasticity3DRunResult(_NonlinearResult):
         results_common.dumps_summary(result)
         return result
 
+    def force_displacement_csv(self) -> bytes:
+        """The bytes of ``force_displacement.csv`` (``table()``, floats as ``repr``), as ``save()`` writes them."""
+        return force_displacement_csv(self)
+
     def save(self, outdir):
         """``summary.json``, ``fields.npz``, ``model.json``, ``log.txt`` (as every mechanics result) and
-        ``force_displacement.csv`` (``table``). A stopped path's partial result is saved the same way."""
-        import csv
-        import io
+        ``force_displacement.csv`` (``force_displacement_csv``). A stopped path's partial result is saved the same
+        way."""
         from . import results_common
         from .thermal import _OwnedOutput, model_bytes_03
         owned = _OwnedOutput(outdir)
@@ -2324,11 +2327,7 @@ class FinitePlasticity3DRunResult(_NonlinearResult):
                     if a.dtype.kind in "iuf" and not np.isfinite(a).all():
                         raise ValueError(f"mechanics raw array {key} must be finite")
                 owned.write("fields.npz", lambda f: np.savez_compressed(f, **arrays))
-            text = io.StringIO()
-            writer = csv.writer(text, lineterminator="\n")
-            for row in self.table():
-                writer.writerow([repr(v) if isinstance(v, float) else v for v in row])
-            table = text.getvalue().encode("utf-8")
+            table = force_displacement_csv(self)
             owned.write(FORCE_DISPLACEMENT_FILE, lambda f: f.write(table))
             owned.write("summary.json", lambda f: f.write(encoded))
             owned.finish()
@@ -2338,6 +2337,18 @@ class FinitePlasticity3DRunResult(_NonlinearResult):
         finally:
             owned.close()
         return owned.path
+
+
+def force_displacement_csv(result) -> bytes:
+    """``force_displacement.csv`` of a finite-strain plasticity result (``result.table()``, floats as ``repr``): the
+    bytes ``save()`` writes and Studio's export of the run gives."""
+    import csv
+    import io
+    text = io.StringIO()
+    writer = csv.writer(text, lineterminator="\n")
+    for row in result.table():
+        writer.writerow([repr(v) if isinstance(v, float) else v for v in row])
+    return text.getvalue().encode("utf-8")
 
 
 def summary_finite_plasticity3d(doc) -> str:
