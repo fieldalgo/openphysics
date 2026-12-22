@@ -53,7 +53,7 @@ is marked so and its question is in section 14: changing the pin is the user's d
 
 The document shape of version 15, part document or assembly, with `version` 16. A part document's
 `commands` and a part definition's `commands` may hold the features of sections 5 and 6; a file entry may
-carry `format` (section 3); an `import` may carry `name` and `appearance`, and an instance of an
+carry `format` (section 3); an `import` may carry `surfaces` (section 4.8), `name` and `appearance`, and an instance of an
 assembly `source` (section 4). Nothing else changes.
 
 ## 2. Identifiers
@@ -328,6 +328,41 @@ the file are not listed.
 
 **Known limits.** A STEP file cut short that is still complete in itself, and a misspelt assembly keyword,
 still lose a solid or a placement without a warning.
+
+### 4.8 Revolved lines read as the surfaces they are (`surfaces`)
+
+IGES files, and some STEP files, write a cylinder, a cone or a flat end as a line turned about an axis (a
+`SURFACE_OF_REVOLUTION`). The kernel holds such a face as a spline, so more solids fail its checks, meshing
+takes longer and a flat end written so can be refused as open. An `import` may carry `"surfaces": "analytic"`,
+after the version 7 keys and before `name` and `appearance`; any other value is refused with `CAD_SCHEMA` at
+`/commands/<i>/surfaces`. Absent, the solid is read as written, as before.
+
+- **What is converted.** A face on a surface of revolution whose generatrix is a line (a STEP `LINE`, a degree 1
+  spline or a polyline of two points) is read as the cylinder, cone or plane it is, where it is one of them
+  to 10⁻⁹ of the solid's size. The worker rewrites the surface's definition in the STEP text (a file's own, or an
+  IGES file's restatement as STEP, section 4.6) before the kernel reads it; vertices, edges, faces and their
+  numbers stay, so face references do not change. Nothing is fitted. Any other surface stays as written, and
+  so does one that anything other than faces, colours and layers refers to.
+- **Reply.** The import's reply gains `surfaces`, `{"read", "converted", "kept"}`: `read` is `"analytic"` or
+  `"as_written"`, `converted` the number of the solid's faces read as an analytic surface, and `kept` the
+  number that stay on the surface of revolution they are written on.
+- **Fallback.** A solid refused when read with its conversions is read again as written, so that nothing
+  that reads without them is lost: `read` is then `"as_written"`, `converted` 0, `kept` counts every such face,
+  and `fallback` gives the refused reading's `{"code", "reason"}`. If the as-written reading is refused too,
+  the import is refused with that refusal, as without the key, except where the file as written has no such
+  solid (`reason` `item` or `empty`): then the converted reading's refusal stands, since the listing showed
+  the solid. The second reading starts only when at least as much of the request's time is left as the first
+  took; otherwise the first reading's refusal stands, so that a solid refused either way is refused by name
+  and not by a timeout.
+- **Listing.** The file listing (section 4.4) gives each solid that has converted faces
+  `converted_faces`, a list of `{"face", "written": "surface_of_revolution", "read"}` with `read` one of
+  `"cylinder"`, `"cone"` and `"plane"`, and an issue `repaired` (section 4.5) with `values` `{"converted": n}`.
+  A solid that does not close with its conversions is listed as written, without either. The listing reports
+  what the key would convert, whether or not an import carries it.
+- **Version.** The key is version 16's (section 11, freezing). The worker takes it from one constant
+  (`SURFACES_VERSION`), and Studio's reader is to do the same, so that it moves to a later version in one change
+  if version 16 is released without it. Studio does not read or write the key yet; since the listing shows the converted reading before an
+  import converts, Studio writing the key ships in the same release.
 
 ## 5. Clean-up features (stage 8c)
 
@@ -741,7 +776,8 @@ with its implementation; the worker does not implement it yet.
 - **Freezing.** A document version freezes when the first release whose Studio writes it is published; a key
   or command that lands on main after that belongs to the next version.
 - **Mesh key.** The features of sections 5 and 6 are part of the geometry, so they enter the mesh key as
-  every feature does; `name` and `appearance` do not.
+  every feature does, and so does an import's `surfaces` (section 4.8), which changes the geometry; `name` and
+  `appearance` do not.
 
 ## 12. Registered cases
 
