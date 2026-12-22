@@ -217,12 +217,17 @@ def mixed(steps=400, scheme="bdf2"):
 # -- identities ------------------------------------------------------------------------------------------------------
 
 def power_identity(result, energy_of, scheme, *, capacitors, dissipative):
-    """(residual of the scheme's exact power balance, smallest step dissipation), both over the largest stored energy.
+    """The scheme's exact power balance per step, over the largest stored energy E of the run: (|sum of d - q|, largest
+    |d - q|, smallest d).
+
+    d is the dissipation by subtraction, dt (sources - resistor loss - joule power) - energy change, so its sign is a
+    check; q is the same quantity from squared differences (never negative), its independent comparison. The energy
+    is counted per segment: a backward-Euler step changes E(x_n), with q = E(x_n - x_n-1); a BDF2 step changes
+    G_n = (E(x_n) + E(2 x_n - x_n-1))/2, with q = E(x_n - 2 x_n-1 + x_n-2)/2. The difference G_1 - E(x_1) at the
+    switch after the first step belongs to neither and is not dissipation.
 
     energy_of(A) is the field energy of a set of nodal potentials (S, N); capacitors names those among the
-    energy-storing elements (the others are inductors); dissipative names the sources and resistors. The quadratic
-    identities of the difference quotients: backward Euler x.(x - y) = (|x|^2 - |y|^2 + |x - y|^2)/2; BDF2
-    x.(3x - 4y + z)/2 = (|x|^2 + |2x - y|^2 - |y|^2 - |2y - z|^2 + |x - 2y + z|^2)/4."""
+    energy-storing elements (the others are inductors); dissipative names the sources and resistors."""
     dt = result.time[1] - result.time[0]
     a = result.magnetic_vector_potential
     states = []                                                    # (x, coefficient) of the energy coefficient x^2/2
@@ -234,16 +239,15 @@ def power_identity(result, energy_of, scheme, *, capacitors, dissipative):
     def energy(combine):
         return energy_of(combine(a)) + sum(0.5*c*combine(x)**2 for x, c in states)
     e = energy(lambda x: x)
-    left = -dt*(sum(result.electric_power[n] for n in dissipative) + result.joule_power)
-    if scheme == "backward_euler":
-        d = energy(lambda x: x[1:] - x[:-1])
-        change = e[-1] - e[0]
-    else:
-        g = 0.5*(e[1:] + energy(lambda x: 2*x[1:] - x[:-1]))
-        d = np.concatenate([energy(lambda x: x[1:2] - x[0:1]), 0.5*energy(lambda x: x[2:] - 2*x[1:-1] + x[:-2])])
-        change = e[1] - e[0] + g[-1] - g[0]
+    change, q = np.diff(e), energy(lambda x: x[1:] - x[:-1])       # steps 1, 2, ... as backward Euler
+    if scheme != "backward_euler":
+        g = 0.5*(e[1:] + energy(lambda x: 2*x[1:] - x[:-1]))       # G_1, G_2, ...
+        change[1:] = np.diff(g)
+        q[1:] = 0.5*energy(lambda x: x[2:] - 2*x[1:-1] + x[:-2])
+    supplied = -dt*(sum(result.electric_power[n] for n in dissipative) + result.joule_power)[1:]
+    d = supplied - change
     top = np.max(e)
-    return abs(np.sum(left[1:]) - change - np.sum(d))/top, float(np.min(d))/top
+    return abs(np.sum(d - q))/top, float(np.max(np.abs(d - q)))/top, float(np.min(d))/top
 
 
 def planar_energy(mesh):
