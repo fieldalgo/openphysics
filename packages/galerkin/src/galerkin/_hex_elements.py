@@ -199,6 +199,14 @@ class ElasticCells:
         return strain, stress + (self.lame[:, None] * dilatation)[..., None, None] * identity
 
 
+def neighbours(cells, order):
+    """(P, 2) node pairs next to each other on the reference lattice of a cell, each once."""
+    lattice = CORNERS if order == 1 else LATTICE
+    apart = np.abs(lattice[:, None] - lattice[None]).sum(axis=2)
+    a, b = np.nonzero(np.triu(apart == (2 if order == 1 else 1)))
+    return np.unique(np.sort(cells[:, np.column_stack([a, b])].reshape(-1, 2), axis=1), axis=0)
+
+
 def bending_distortion(corners):
     """(E,) the larger of ``|c_ij . J_i| / |J_j|^2`` over ordered pairs of reference directions.
 
