@@ -25,3 +25,4 @@
 유동·음향·진동음향·압전은 JSON 문서가 있지만 이 곳에는 아직 읽기 경로가 없으며, 그 표에 나와 있습니다.
 
 음향은 [첫 음향 해석: 소음기](../packages/galerkin/acoustics3d_tutorial.md)부터 보세요.
+시간에 따른 유동은 [첫 과도 유동 해석: 돌기 시작한 축 주변의 기름](../packages/galerkin/transient_navier_stokes_tutorial.md)부터 보세요.

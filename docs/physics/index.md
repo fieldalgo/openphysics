@@ -25,3 +25,4 @@ Each route links its exact inputs and rejection conditions. The suite-wide avail
 Flow, acoustics, vibroacoustics and piezoelectricity have JSON documents but no reading route here yet; they are listed there.
 
 For acoustics, start with [First acoustics calculation: a muffler](../packages/galerkin/acoustics3d_tutorial.md).
+For flow in time, start with [First flow in time: oil around a shaft that starts to turn](../packages/galerkin/transient_navier_stokes_tutorial.md).
