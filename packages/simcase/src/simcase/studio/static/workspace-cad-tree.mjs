@@ -177,7 +177,7 @@ export async function runCadEdit({history,doc,reply,request,label=null,current=(
 /** History labels of the tree operations, in both languages. */
 export const treeLabels={
  addSketch:plane=>cadLabel(`New sketch on ${plane}`,`${plane}에 새 스케치`),
- addFeature:op=>cadLabel(`Add ${({offset_faces:'face offset',delete_faces:'face delete'})[op]??op}`,`${({extrude:'돌출',revolve:'회전',hole:'구멍',boolean:'불리언',fillet:'필렛',chamfer:'모따기',offset_faces:'면 오프셋',delete_faces:'면 삭제',import:'가져오기',shell:'셸',pattern:'패턴',draft:'구배',sweep:'스윕',loft:'로프트'})[op]??op} 추가`),
+ addFeature:op=>cadLabel(`Add ${({offset_faces:'face offset',delete_faces:'face delete',defeature:'small-feature removal'})[op]??op}`,`${({extrude:'돌출',revolve:'회전',hole:'구멍',boolean:'불리언',fillet:'필렛',chamfer:'모따기',offset_faces:'면 오프셋',delete_faces:'면 삭제',import:'가져오기',shell:'셸',pattern:'패턴',draft:'구배',sweep:'스윕',loft:'로프트',defeature:'작은 형상 지우기',repair:'수리',enclosure:'둘러싼 영역',cavity:'빈 공간'})[op]??op} 추가`),
  edit:(id,keys)=>cadLabel(`Edit ${id} ${keys.join(', ')}`,`${id} ${keys.map(k=>({depth:'깊이',angle:'각도',flip:'방향',operation:'연산',diameter:'지름',axis:'축',tools:'도구',body:'바디',radius:'반지름',distance:'거리',edges:'모서리',faces:'면',item:'솔리드',occurrence:'배치',thickness:'두께',open:'열린 면',features:'형상',direction:'방향',plane:'대칭 평면',spacing:'간격',count:'개수',neutral:'중립 평면',path:'경로',sections:'단면',sketch:'스케치'})[k]??k).join(', ')} 변경`),
  move:(id,up)=>cadLabel(`Move ${id} ${up?'up':'down'}`,`${id} ${up?'위로':'아래로'} 이동`),
  remove:id=>cadLabel(`Delete ${id}`,`${id} 삭제`),

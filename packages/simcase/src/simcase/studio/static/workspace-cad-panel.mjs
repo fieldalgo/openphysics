@@ -19,6 +19,7 @@ import {mountPhysicsPanels,pairRows} from './workspace-cad-materials.mjs';
 import {mountEdgeEditor} from './workspace-cad-edges.mjs';
 import {mountStudiesPanel} from './workspace-cad-studies.mjs';
 import {changedShape,mountShapeEditor,previewCandidate,previewFaces} from './workspace-cad-shapes.mjs';
+import {mountPrepEditor,prepPreviewDetails} from './workspace-cad-prep.mjs';
 import {mountSweepEditor} from './workspace-cad-sweeps.mjs';
 import {mountAssemblyPanels} from './workspace-cad-assembly-panel.mjs';
 import {mountContactRows} from './workspace-cad-contacts.mjs';
@@ -48,9 +49,11 @@ export function createCadPanel({ops=null,physics=null,assembly=null}={}){
  const shapeState={};
  // version 9: the sweep and loft editor's state (its previews share shapeState.preview)
  const sweepState={};
+ // version 16: the clean-up and region editor's state (its previews share shapeState.preview)
+ const prepState={};
  // version 13: the assembly panels' state (the selected instance)
  const assemblyState={};
- function reset(latest){stopPull?.();pullContext=null;pullEnabled=false;mesh.reset(latest?.settings?.h_mm,latest?.settings?.curve_tolerance_mm);physicsState.bodies.clear();physicsNotice=null;for(const k of Object.keys(edgeState))delete edgeState[k];for(const k of Object.keys(studyState))delete studyState[k];for(const k of Object.keys(shapeState))delete shapeState[k];for(const k of Object.keys(sweepState))delete sweepState[k];for(const k of Object.keys(assemblyState))delete assemblyState[k];heat.reset(latest);activeViewer=null;editor=null;selection.face=null;selection.faces=[];selection.camera='iso';
+ function reset(latest){stopPull?.();pullContext=null;pullEnabled=false;mesh.reset(latest?.settings?.h_mm,latest?.settings?.curve_tolerance_mm);physicsState.bodies.clear();physicsNotice=null;for(const k of Object.keys(edgeState))delete edgeState[k];for(const k of Object.keys(studyState))delete studyState[k];for(const k of Object.keys(shapeState))delete shapeState[k];for(const k of Object.keys(sweepState))delete sweepState[k];for(const k of Object.keys(assemblyState))delete assemblyState[k];for(const k of Object.keys(prepState))delete prepState[k];heat.reset(latest);activeViewer=null;editor=null;selection.face=null;selection.faces=[];selection.camera='iso';
   Object.assign(sketching,{open:null,tool:'select',pending:[],selected:null});facePick=null;knownSketches=null;}
  function render(ctx,doc,reply,message,apply,drafts,onDraft,discard,records,isChecking,refusal=null){
   // the version 5 editor takes over once the feature list's operations are passed in; until then a
@@ -306,9 +309,18 @@ export function createCadPanel({ops=null,physics=null,assembly=null}={}){
     if(preview.refusal){const t=cadRefusal(preview.refusal,preview.doc);if(t)cadText(text,t);else text.textContent=preview.refusal.refused??'';bar.dataset.state='refused';}
     else if(preview.reply){const l=preview.label;cadText(text,{en:`Preview of ${l.en}: not recorded until Apply.`,ko:`${l.ko} 미리보기: 적용하기 전에는 기록하지 않습니다.`});bar.dataset.state='shown';}
     else{text.textContent=word('Previewing…','미리보는 중…');bar.dataset.state='pending';}
-    const ok=document.createElement('button');ok.type='button';ok.id='cad-preview-apply';ok.textContent=word('Apply','적용');ok.disabled=!preview.reply;ok.onclick=applyPreview;
+    // version 16 sections 5 and 6: a clean-up or region feature shows its measures, groups or report, and a large change
+    // waits for the user's confirmation before Apply
+    const prep=prepPreviewDetails(preview,reply,word,{
+     onKeep:keep=>{const c=preview.doc.commands.find(x=>x.op==='defeature'&&!preview.base.commands.some(y=>y.id===x.id))??preview.doc.commands.find(x=>x.op==='defeature');
+      if(!c||!ops)return;const {id,op,...rest}=c;let next;
+      try{const spec={...rest,op,id};if(keep.length)spec.keep=keep;else delete spec.keep;next=ops.addFeature(preview.base,spec);}catch(e){return;}
+      showPreview(next,preview.label);},
+     onConfirm:checked=>{preview.confirmed=checked;ctx.render();}});
+    const ok=document.createElement('button');ok.type='button';ok.id='cad-preview-apply';ok.textContent=word('Apply','적용');ok.disabled=!preview.reply||(prep.needsConfirm&&!preview.confirmed);ok.onclick=applyPreview;
     const no=document.createElement('button');no.type='button';no.id='cad-preview-cancel';no.textContent=word('Cancel','취소');no.onclick=()=>{shapeState.preview=null;ctx.render();};
     bar.append(text,' ',ok,' ',no);host.insertBefore(bar,canvas);
+    if(prep.node)host.insertBefore(prep.node,canvas);
    }
    // version 8: while a preview is shown, the measures are the preview's
    const measured=(preview?.reply&&!surface)?preview.reply:reply;
@@ -330,6 +342,7 @@ export function createCadPanel({ops=null,physics=null,assembly=null}={}){
    }else target.edgePick=null;
    if(doc.version>=8&&!surface){
     mountShapeEditor(inspector,doc,shapeState,{word,ops,selection,label:treeLabels.addFeature,preview:showPreview,apply:(next,label)=>{shapeState.preview=null;treeApply(next,label);}});
+    if(doc.version>=16)mountPrepEditor(inspector,doc,prepState,{word,ops,label:treeLabels.addFeature,preview:showPreview,meshSize:mesh.sizeMm});
     if(doc.version>=9)mountSweepEditor(inspector,doc,sweepState,{word,ops,selection,label:treeLabels.addFeature,preview:showPreview,apply:(next,label)=>{shapeState.preview=null;treeApply(next,label);}});
     // the faces of a previewed pattern's copies, shell's inner walls, or sweep or loft are lit
     const made=preview?.reply&&changedShape(preview.base,preview.doc);
