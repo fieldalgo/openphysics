@@ -71,6 +71,11 @@ jobs:
               start=$(date +%s)
               /opt/python/cp312-cp312/bin/python openphysics/tools/studio_cad/build_wheel.py solidcraft wheel --strip --platform "$PLATFORM"
               echo "worker and wheel built in $(( $(date +%s) - start )) s"'
+      # Python for build_wheel.py on the macOS and Windows runners (whose images may name it only `python`)
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        if: ${{ !matrix.image }}
+        with:
+          python-version: "3.12.10"
       - name: Install the Rust toolchain build.py pins
         if: ${{ !matrix.image }}
         shell: bash
@@ -83,7 +88,7 @@ jobs:
         shell: bash
         run: |
           start=$(date +%s)
-          python3 openphysics/tools/studio_cad/build_wheel.py solidcraft wheel --strip --platform "${{ matrix.platform }}"
+          python openphysics/tools/studio_cad/build_wheel.py solidcraft wheel --strip --platform "${{ matrix.platform }}"
           echo "worker and wheel built in $(( $(date +%s) - start )) s" | tee -a "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
