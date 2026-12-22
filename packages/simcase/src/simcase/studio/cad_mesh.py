@@ -1088,9 +1088,10 @@ def mesh(prepared, *, jobs, solve=None, fresh=False):
     try:
         started = time.perf_counter()
         # Spawn with the same package search path even when running Studio directly from a checkout.
-        job = subprocess.run([sys.executable, "-m", __spec__.name], capture_output=True, timeout=180,
-                             check=True, input=json.dumps([solid, _size_inputs(doc), settings, key]).encode(),
-                             env={**os.environ, "PYTHONPATH": os.pathsep.join(sys.path)})
+        # registered under the request's task (cad_replay.run_process), so that Stop ends meshing too
+        job = cad_replay.run_process([sys.executable, "-m", __spec__.name], timeout=180,
+                                     input=json.dumps([solid, _size_inputs(doc), settings, key]).encode(),
+                                     env={**os.environ, "PYTHONPATH": os.pathsep.join(sys.path)})
         result = json.loads(job.stdout)
         if not result["ok"]:
             log = result.pop("log", None)
@@ -1108,6 +1109,8 @@ def mesh(prepared, *, jobs, solve=None, fresh=False):
         return dict(**result, reused=False, **metadata)
     except subprocess.TimeoutExpired:
         return _refused("CAD_MESH_TIMEOUT", "CAD volume meshing timed out.")
+    except cad_replay.Cancelled:
+        return cad_replay.cancelled()
     except (ValueError, OSError, subprocess.CalledProcessError):
         return _refused("CAD_MESH", "The volume mesh worker did not finish.")
     finally:

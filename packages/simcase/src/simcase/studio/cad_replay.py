@@ -2,11 +2,13 @@
 # SPDX-License-Identifier: Apache-2.0
 """Replay the versioned Studio CAD commands in a separate, pinned native worker."""
 import base64
+import contextvars
 import hashlib
 import json
 import os
 import re
 import shutil
+import signal
 import subprocess
 import threading
 
@@ -33,6 +35,90 @@ FILE_BYTES = 10 * 1024 * 1024
 REQUEST_BYTES = MAX_BYTES + 2 * FILE_BYTES
 DOCUMENT_VERSION = 16  # docs/packages/simcase/cad_document_v16.md
 _slots = threading.BoundedSemaphore(2)
+
+# ---- stopping a request (stage 8, long CAD requests) --------------------------------------------------
+#: the task id of the CAD request being served: the ``X-CAD-Task`` header the page sends, set in the thread that
+#: serves the request (``as_task``); None when the request has none
+current_task = contextvars.ContextVar("openphysics_cad_task", default=None)
+#: a task id as the page writes it (a UUID, or any id of letters, digits and hyphens)
+TASK_ID = re.compile(r"[A-Za-z0-9-]{1,64}")
+_tasks = {}                    # task id -> its running process
+_stopped = set()               # task ids whose process ``cancel`` killed
+_tasks_lock = threading.Lock()
+
+
+class Cancelled(Exception):
+    """The request's process was killed by ``cancel``."""
+
+
+def cancelled():
+    return dict(ok=False, code="CAD_WORKER", params=dict(reason="cancelled"), refused="The CAD request was stopped.")
+
+
+def as_task(task, operation, *args, **kwargs):
+    """``operation(*args, **kwargs)`` with ``task`` (a valid id, else None) as the current task."""
+    token = current_task.set(task if isinstance(task, str) and TASK_ID.fullmatch(task) else None)
+    try:
+        return operation(*args, **kwargs)
+    finally:
+        current_task.reset(token)
+
+
+def _kill(process):
+    """Kill ``process`` and every process it started (its own process group, where the system has them)."""
+    try:
+        if hasattr(os, "killpg"):
+            os.killpg(process.pid, signal.SIGKILL)
+        else:
+            process.kill()
+    except (ProcessLookupError, PermissionError, OSError):
+        pass
+
+
+def run_process(args, *, input, timeout, env):
+    """``subprocess.run(args, input=input, capture_output=True, timeout=timeout, check=True, env=env)`` in a
+    process group of its own, registered under the current task so that ``cancel`` can kill it. Raises
+    ``subprocess.TimeoutExpired`` at the limit (the group killed), ``Cancelled`` when the task was stopped, and
+    ``subprocess.CalledProcessError`` on a non-zero exit. The caller keeps its own slot and releases it.
+
+    A request without a task (no header) runs exactly as before, through ``subprocess.run``."""
+    task = current_task.get()
+    if task is None:
+        return subprocess.run(args, input=input, capture_output=True, timeout=timeout, check=True, env=env)
+    process = subprocess.Popen(args, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=env,
+                               start_new_session=True)
+    with _tasks_lock:
+        _tasks[task] = process
+    try:
+        try:
+            out, err = process.communicate(input, timeout=timeout)
+        except subprocess.TimeoutExpired:
+            _kill(process)
+            process.communicate()
+            raise
+        with _tasks_lock:
+            if task in _stopped:
+                raise Cancelled(task)
+        if process.returncode:
+            raise subprocess.CalledProcessError(process.returncode, args, out, err)
+        return subprocess.CompletedProcess(args, 0, out, err)
+    finally:
+        with _tasks_lock:
+            if _tasks.get(task) is process:
+                del _tasks[task]
+            _stopped.discard(task)
+
+
+def cancel(task):
+    """Stop the running process of ``task``: {ok: True, stopped: whether one was running}. The request it served
+    answers CAD_WORKER ``cancelled`` and releases its slot as it ends."""
+    with _tasks_lock:
+        process = _tasks.get(task) if isinstance(task, str) else None
+        if process is None or process.poll() is not None:
+            return dict(ok=True, stopped=False)
+        _stopped.add(task)
+    _kill(process)
+    return dict(ok=True, stopped=True)
 
 
 #: the second face of a display edge that bounds one face (cad_document_v7.md section 10)
@@ -260,8 +346,7 @@ def upgrade(doc):
     if not _slots.acquire(blocking=False):
         return refused("CAD_BUSY", "The CAD worker is busy. Try again.")
     try:
-        job = subprocess.run([worker, "--upgrade"], input=raw, capture_output=True, timeout=time_limit(doc),
-                             check=True, env=worker_env(time_limit(doc)))
+        job = run_process([worker, "--upgrade"], input=raw, timeout=time_limit(doc), env=worker_env(time_limit(doc)))
         result = json.loads(job.stdout)
         if not result["ok"]:
             return result
@@ -272,6 +357,8 @@ def upgrade(doc):
         return dict(ok=True, document=result["document"])
     except subprocess.TimeoutExpired:
         return _timed_out()
+    except Cancelled:
+        return cancelled()
     except (OSError, subprocess.CalledProcessError, ValueError, KeyError, TypeError):
         return refused("CAD_WORKER", "The SolidCore worker could not return a valid body.")
     finally:
@@ -306,9 +393,8 @@ def replay(doc, *, for_mesh=False, h_mm=None, curve_tolerance_mm=None):
                 args.append(f"--h-mm={float(h_mm)!r}")
             if curve_tolerance_mm is not None:
                 args.append(f"--curve-tolerance-mm={float(curve_tolerance_mm)!r}")
-        job = subprocess.run(args, input=raw, capture_output=True,
-                             timeout=plc_time_limit(doc) if for_mesh else time_limit(doc), check=True,
-                             env=worker_env(time_limit(doc)))
+        job = run_process(args, input=raw, timeout=plc_time_limit(doc) if for_mesh else time_limit(doc),
+                          env=worker_env(time_limit(doc)))
         result = json.loads(job.stdout)
         if not result["ok"]:
             return result
@@ -326,6 +412,8 @@ def replay(doc, *, for_mesh=False, h_mm=None, curve_tolerance_mm=None):
         return result
     except subprocess.TimeoutExpired:
         return _timed_out()
+    except Cancelled:
+        return cancelled()
     except (OSError, subprocess.CalledProcessError, ValueError, KeyError, TypeError, IndexError):
         return refused("CAD_WORKER", "The SolidCore worker could not return a valid body.")
     finally:
@@ -405,8 +493,7 @@ def _run_step(request, raw, seconds):
     if not _slots.acquire(blocking=False):
         return refused("CAD_BUSY", "The CAD worker is busy. Try again.")
     try:
-        job = subprocess.run([worker, request], input=raw, capture_output=True, timeout=seconds, check=True,
-                             env=worker_env(seconds))
+        job = run_process([worker, request], input=raw, timeout=seconds, env=worker_env(seconds))
         result = json.loads(job.stdout)
         if not isinstance(result, dict) or not isinstance(result.get("ok"), bool):
             raise ValueError("not a worker reply")
@@ -417,6 +504,8 @@ def _run_step(request, raw, seconds):
         return result
     except subprocess.TimeoutExpired:
         return _timed_out()
+    except Cancelled:
+        return cancelled()
     except (OSError, subprocess.CalledProcessError, ValueError, KeyError, TypeError):
         return refused("CAD_WORKER", "The SolidCore worker could not return a valid reply.")
     finally:
