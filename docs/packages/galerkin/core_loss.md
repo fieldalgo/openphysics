@@ -101,9 +101,11 @@ refused, unless the element's range is below 1e-6 of the largest. At 1e-2 a deca
   2.6) gives a loss that differs by 1.7 % in the median and 8.6 % at most in one sample of 100 waveforms, although nothing physical in the law prefers a direction. That maximum is not a bound: an independent sample of 100 other waveforms
   gave 2.3 % and 13.1 %, and other waveforms can differ more. Read the loss of a waveform with many minor loops with that
   uncertainty, on top of that of the coefficients. Without minor loops, and in the Bertotti hysteresis part, there is none.
-- **Nearly equal peaks: a jump.** Values within 1e-12 of the range count as equal, and a peak reached twice divides the period there. When two peaks differ by more than that, the lower one belongs to a minor loop or not depending on which comes
-  first, so the loss can jump as they cross: by 8.7 % for the path 1, 0, 1, −1, 1 T with steps of 1, 1, 8 and 10 ms. The same holds for any two levels inside a loop. On 300 waveforms with many equal levels, a noise of 1e-11 to 1e-10 T on levels up to 2 T
-  changed the loss by up to 5 % with even steps and up to 48 % with steps from 1e-9 to 1 s; up to 1e-12 T it changed nothing beyond 1.4e-12.
+- **Nearly equal peaks: a jump.** Values within 1e-6 of the range count as equal, and a peak reached twice divides the period there. Peaks that symmetry makes equal therefore stay equal through the rounding of a solve (up to 1.6e-10 of the range in a linear transient solve); treating levels as equal
+  changes the loss by about 1e-6. When two peaks differ by more than that, the lower one belongs to a minor loop or not depending on which comes
+  first, so the loss can jump as they cross: by up to 0.13 %, 2.4 % and 4.3 % for the two peaks of
+  `sin wt + h sin 3wt` with `h` = 0.15, 0.3 and 0.5, and by 8.7 % for the path 1, 0, 1, −1, 1 T with steps of 1, 1, 8 and 10 ms. The same holds for any two levels inside a loop. On 300 waveforms with many equal levels, a noise of 1e-5 to 1e-4 T on levels up to 2 T
+  changed the loss by up to 5 % with even steps and up to 48 % with steps from 1e-9 to 1 s; a noise of 1e-7 T changed it by at most 1.4e-7.
 - **Rotating fields: a convention.** A circular field loses twice the linear loss. Real rotational hysteresis loss falls near saturation.
 - **No principal axis, no unique split.** When the covariance is the same in every direction the two-axis sum depends on an arbitrary axis. Over all axis
   angles the loss changes by 0 for a circle, −2.2 % to +1.2 % for a circle with 10 % seventh harmonic, −4.3 % to +2.1 % with 20 % counter-rotating fifth harmonic
@@ -147,8 +149,8 @@ and C14 had not been measured. Tests: `tests/galerkin/test_core_loss.py`. Expone
 | C15 six injected errors, each caught at ten times its bound or more | all | all |
 | C18 a linear drift removed; a switched-on first period refused | `<= 1e-12`; refused | `2.2e-16`; refused |
 
-The starting sample was first tested without equal extrema. An independent review found that a largest value reached twice made the loss depend on the start (8.7 % in its example); the division above corrects it, with identical bytes for
-waveforms without equal extrema.
+The starting sample was first tested without equal extrema. An independent review found that a largest value reached twice made the loss depend on the start (8.7 % in its example); the division above corrects it. The width of
+"equal" was then set from measurements: with 1e-12, elements of a ring core that carry the same waveform differed by up to 2.2 % after a transient solve; with 1e-6 they agree to 1e-10. No measured value in this table changed.
 
 C5 under time reversal: registered, not met. Reversing a random waveform changes its loss by up to 8.6e-2 > 1e-11 in this sample (median 1.7e-2), because a minor loop closes on the return to the value it left, so
 another piece of the reversed path closes it. The expectation was wrong and the rule was kept. Waveforms without minor loops and the Bertotti hysteresis part do not depend on the direction.
