@@ -21,7 +21,7 @@ from pathlib import Path
 import pytest
 
 sys.path.insert(0, str(Path(__file__).parent))
-from cad_iges_cards import assembly, box, sewn_box  # noqa: E402
+from cad_iges_cards import assembly, box, revolved_cylinder, sewn_box  # noqa: E402
 
 from simcase.studio import cad_replay  # noqa: E402
 
@@ -266,3 +266,34 @@ def test_a_first_line_without_sequence_number_1_is_not_iges(worker, number):
     assert (reply["ok"], reply["code"], reply["params"]["reason"], reply["params"]["format"]) == (
         False, "CAD_IMPORT", "format", None), reply
     assert reply["params"]["found"] == first[:80]
+
+
+MIRROR_Y = ((1, 0, 0, 0), (0, -1, 0, 0), (0, 0, 1, 0))
+
+
+def test_a_surface_framed_by_a_mirror_is_read(worker):
+    """A 124 that frames a surface is geometry, not a placement (coordinator's decision, 2026-12-22, on the
+    OCCT-written NIST CTC files, whose surfaces of revolution are framed by mirrors): a cylinder whose side
+    is a 120 under a mirror in y lists closed, with the cylinder's volume and area, and replays."""
+    text, made = revolved_cylinder(frame=MIRROR_Y)
+    reply = iges_list(worker, text)
+    assert reply["ok"], reply
+    [solid] = reply["solids"]
+    assert (solid["item"], solid["closed"], solid["faces"]) == (made["solid"], True, 3)
+    assert solid["measure"]["volume"] == pytest.approx(made["volume"], rel=1e-12)
+    assert solid["measure"]["area"] == pytest.approx(made["area"], rel=1e-12)
+    plain = iges_list(worker, revolved_cylinder()[0])["solids"][0]["measure"]
+    assert solid["measure"]["volume"] == pytest.approx(plain["volume"], rel=1e-14)
+    result = cad_replay.replay(document(text, solid["item"], solid["occurrence"], name="cylinder.igs"))
+    assert result["ok"], result
+    assert result["bodies"][0]["measure"]["volume"] == pytest.approx(made["volume"], rel=1e-12)
+
+
+def test_a_mirror_that_places_a_body_is_still_refused(worker):
+    """The same mirror on the solid itself (186), or on a subfigure instance (408), places a body: refused
+    with CAD_IMPORT placement, determinant -1."""
+    for text in (revolved_cylinder(placement=MIRROR_Y)[0], assembly(instance_transform=MIRROR_Y)[0]):
+        reply = iges_list(worker, text)
+        assert (reply["ok"], reply["code"]) == (False, "CAD_IMPORT"), reply
+        assert reply["params"] == {"reason": "placement", "occurrence": None, "determinant": -1.0,
+                                   "scale": [1.0, 1.0, 1.0]}
