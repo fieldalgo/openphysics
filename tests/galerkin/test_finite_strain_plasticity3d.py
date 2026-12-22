@@ -17,7 +17,8 @@ import finite_strain_plasticity3d_references as ref
 import test_plasticity3d as sphere_cases
 from galerkin import _elasticity3d
 from galerkin.finite_strain_plasticity3d import (
-    FiniteStrainJ2Plasticity3DResult, _FiniteBody, _point_update, solve_finite_strain_j2_plasticity_3d)
+    FiniteStrainJ2Plasticity3DResult, FiniteStrainPlasticityConvergenceError, _FiniteBody, _point_update,
+    solve_finite_strain_j2_plasticity_3d)
 from galerkin.mesh3d import Mesh3D, box_mesh
 from galerkin.plasticity3d import _Newton, solve_j2_plasticity_3d
 from galerkin.quadratic_mesh3d import QuadraticMesh3D
@@ -509,3 +510,28 @@ def test_mean_dilatation_changes_nothing_on_linear_tetrahedra():
                                              mean_dilatation=False)
     assert np.array_equal(a.displacement, b.displacement)
     assert np.array_equal(a.cauchy_stress, b.cauchy_stress)
+
+
+def test_x2_a_stopped_path_carries_the_converged_result():
+    """X2 (registered with the simcase kind): beyond the limit load of a perfectly plastic bar the error carries the
+    result of the converged path, equal bit for bit to a solve along those converged factors."""
+    mesh = box_mesh(1.0, 0.25, 0.25, 4, 1, 1)
+    held = {}
+    for c, tag in enumerate(("x0", "y0", "z0")):
+        held.update({(int(n), c): 0.0 for n in np.unique(np.ravel(mesh.tagged_faces[tag]))})
+    kwargs = dict(youngs_modulus=E, poisson_ratio=NU, yield_stress=SY, prescribed_displacement=held,
+                  traction={"x1": (1.2 * SY, 0.0, 0.0)})
+    with pytest.raises(FiniteStrainPlasticityConvergenceError) as caught:
+        solve_finite_strain_j2_plasticity_3d(mesh, load_factors=[0.5, 1.0], **kwargs)
+    error = caught.value
+    assert 0.5 <= error.load_factor < 5 / 6
+    partial = error.result
+    assert partial.load_factor[-1] == error.load_factor
+    again = solve_finite_strain_j2_plasticity_3d(mesh, load_factors=list(partial.load_factor), **kwargs)
+    for name in partial.__dataclass_fields__:
+        a, b = getattr(partial, name), getattr(again, name)
+        if name == "residual_history":
+            assert a == b
+        else:
+            assert np.array_equal(a, b), name
+    assert np.array_equal(error.displacement, partial.displacement)

@@ -67,7 +67,9 @@ plasticity) and `ep` the accumulated plastic strain. A small deformation gives t
 - **Solver.** Newton's method with the consistent tangent, the line search, the halving (at most 8
   in a row, `STEP_CUT_LIMIT`) and the acceptance rules of `solve_j2_plasticity_3d`. An increment
   whose iterate inverts an element (det F <= 0) is halved. A failure raises
-  `FiniteStrainPlasticityConvergenceError` with the last converged factor and displacement.
+  `FiniteStrainPlasticityConvergenceError` with the last converged factor and displacement, and
+  `result`: the result of the converged path up to that factor (None before the first), the same as
+  a solve along those converged factors.
 
 ## Result fields with the mean dilatation
 
