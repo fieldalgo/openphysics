@@ -52,6 +52,9 @@ The command exits with:
     physics entry, or a scalar property of a local material record (`materials.<m>.<key>`).
   - A library material (`physmat:…`), a table, a model and an annotated value are refused by name.
   - Inputs are independent: a `correlation` is refused.
+  - Two inputs that name one value of the model are refused by both names. The path is resolved by
+    the sweep's rule, so `physics.heat1.prescribed_temperature.left` and its quoted spelling
+    `physics.heat1.prescribed_temperature["left"]` are one value.
 - **`outputs`.** Each output has a `name` and a `result`: a dotted path to one scalar of the run's
   `summary.json`, read as the optimizer reads it. A callable names its own outputs.
 - **`design`.**
@@ -63,7 +66,8 @@ The command exits with:
   - `sobol_indices` (true or false);
   - `morris` (`{"trajectories": r, "levels": p}`, bounded inputs only);
   - `quantiles` (default 0.05, 0.5, 0.95);
-  - `exceedance` (`{output: threshold}`);
+  - `exceedance` (`{output: threshold}`). A document's output gets its unit from the first
+    successful run, so a threshold in another unit is refused then, before the other runs.
   - `confidence` (default 0.95).
 - **`failures`.** `report` (default) or `exclude`; see [Failed samples](#failed-samples).
 - **`max_runs`.** Default 20,000: a larger plan is refused before any run.
@@ -152,14 +156,33 @@ run's words.
   such statistic carries `"conditional_on_success": true` and the words "conditional on the run
   succeeding: k of n samples failed and are excluded". It describes the runs that succeeded, not the
   input distribution.
+  - **Counts.** `samples_per_replicate` gives the samples each replicate's estimate used, and
+    `blocks_per_replicate` the Sobol blocks.
+  - **Unequal replicates.** Replicates of unequal size enter the t interval with equal weight, as
+    the estimates of a full design do.
+  - **Too few left.** A replicate needs at least 2 successful samples, blocks or (in all) Morris
+    trajectories. With fewer, that statistic is withheld with the counts.
+
+A Sobol index is not defined when the output does not vary in a replicate (a constant output). The
+indices are then withheld with that reason; the moments are still given.
 
 ## Resume and the report
 
 - **`samples.jsonl`.** With `out`, each finished sample is appended to `out/samples.jsonl` and flushed.
-  Its first line holds the SHA-256 of the spec and the model.
-- **Resume.** `resume=True` (`--resume`) checks that digest and runs only the samples that are not
-  recorded. The final `uncertainty.json` is then byte-identical to an uninterrupted run's. Samples of
-  another spec in the folder are refused.
+  Its first line holds the SHA-256 of the spec and the model, and the numpy and scipy versions.
+- **A folder that holds samples.** Without resume, such a folder is refused, not overwritten: resume
+  it, or start again in another folder (or after deleting the file).
+- **Resume.** `resume=True` (`--resume`) checks the digest and runs only the samples that are not
+  recorded. The final `uncertainty.json` is then byte-identical to an uninterrupted run's.
+  - **Another spec.** Samples of another spec in the folder are refused.
+  - **Each recorded row is checked** against the present design: its place (part, replicate and
+    row, or trajectory and step) and its inputs' SI values. A row that differs is refused by its line
+    number, with the versions recorded and present, because another SciPy can draw another design
+    from the same seed.
+  - **A killed run.** A last line without its newline is dropped, and that sample runs again. A
+    broken line before the last is refused by its number.
+  - **A callable's digest** is its qualified name, not its code. Resume cannot see that a function
+    of the same name now computes something else.
 - **`uncertainty.json`.** Format `simcase-uncertainty-v1`. It holds:
   - the spec, its digest and the model's digest;
   - the plan, the inputs with their SI parameters and the outputs with their units;
@@ -196,12 +219,14 @@ thread). The analytic models are Python callables through `uncertainty()`.
 | G12 k ~ uniform(40, 60) W/(m K) in the material record | G6's thresholds | 3.8e-12; 2.3e-3 σ, 3.4e-3, 6.6e-4; S and S_T ≤ 4.8e-3 |
 
 G6's standard deviation is 0.0204 against the registered 0.02: registered, not met. The exact σ_Y was
-checked against 2e7 Monte Carlo samples, and the registered seed is kept. The miss was not attributed:
-it may be the estimate's random error at N = 256, R = 4, or the Latin hypercube's O(1/N) downward
-bias. A run with more samples or replicates would separate the two; none has been run.
+checked against 2e7 Monte Carlo samples, and the registered seed is kept. The miss is the estimate's
+random error at N = 256, R = 4, not a bias: `studies/uncertainty_g6_attribution.py` ran the slab's
+exact output as a callable with G6's design over 400 seeds. Seed 31 reproduces −0.0204. The estimate's
+bias is −0.0016 ± 0.0009 and its spread is 0.018 (one replicate's: 0.036), so 31.5 % of seeds miss
+0.02. This was measured after the registration; the verdict does not change, and the threshold stays.
 
 Tests: `tests/simcase/test_uncertainty.py`, `test_uncertainty_documents.py`,
-`test_uncertainty_salib.py`, and the material cases of `test_sweep_point.py`. SALib is not a
+`test_uncertainty_salib.py`, `test_uncertainty_edges.py` (the cases above found in review), and the material cases of `test_sweep_point.py`. SALib is not a
 dependency: `studies/uncertainty_salib_reference.py` ran it once and stored its values.
 
 ## Limits
