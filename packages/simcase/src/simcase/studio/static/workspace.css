@@ -173,6 +173,7 @@ main.choosing .workspace>.note{display:none}
 .cards button[data-template=multi]::before,.cards button[data-template=heated-waveguide]::before{content:'⇄';background:#ecedf6;color:#7973ac}
 .cards button[data-template=transient-magnetics]::before{content:'∮';background:#e7f0ee;color:#3f7d72}
 .cards button[data-template=plates-shells]::before{content:'⌓';background:#f1ecf4;color:#7a4e8f}
+.cards button[data-template=physics2d]::before{content:'≋';background:#e6f0f7;color:#2c6f9c}
 .cards strong{display:block;font-size:16px;font-weight:600;margin-bottom:10px}
 /* round 16: the description line also says the runs stay; tighter spacing keeps the card height */
 .cards p{font-size:12px;margin:8px 0}
@@ -496,7 +497,9 @@ dialog::backdrop{background:#162a4b66}
 /* one row per port: inputs on the left edge, outputs on the right, each dot on the node edge */
 .mp-stage .graph-ports.mp-ports{grid-template-columns:1fr}
 .mp-neff th:last-child{white-space:normal}
-@media (min-width:1200px){.cards{grid-template-columns:repeat(6,minmax(0,1fr))}.cards button[data-template]::before{height:88px}}
+/* seven cards: two rows of four at >= 1200 px, a 56 px icon band, so both rows' titles show without scrolling at
+   1280 x 800 and 1440 x 900 (C7); each card's description is short (workspace-applications.mjs) */
+@media (min-width:1200px){.cards{grid-template-columns:repeat(4,minmax(0,1fr))}.cards button[data-template]::before{height:56px;font-size:40px;margin-bottom:10px}}
 @media (min-width:1400px){.cards{max-width:1240px}}
 .mp-file-details{margin:8px 0;font-size:11px}.mp-file-details>summary{cursor:pointer;color:var(--accent);padding:6px 0}
 .next-run{font-weight:600;margin:8px 0}
@@ -685,3 +688,16 @@ svg.m3-triad{position:absolute;left:8px;bottom:8px;width:56px;height:56px;max-wi
 .shell-laminate table{border-collapse:collapse;font-size:11px}
 .shell-laminate td{padding:1px 6px;text-align:right;font-variant-numeric:tabular-nums}
 @media (max-width:520px){.shell-canvas{height:300px}.shell-bar{width:64px}}
+/* 2D physics (workspace-physics2d-view.mjs) */
+.p2d-tree li{display:block;padding:3px 6px;margin:1px 0;cursor:pointer;border-radius:2px}
+.p2d-tree li[aria-selected="true"]{font-weight:600;background:#e8eef8}
+.p2d-tree li:focus{outline:2px solid #285db1;outline-offset:1px}
+.p2d-canvas{cursor:crosshair;touch-action:none}
+.p2d-canvas:focus-visible{outline:2px solid #285db1;outline-offset:1px}
+.p2d-click{display:inline-flex;flex-wrap:wrap;gap:4px 10px;border:0;padding:0;margin:0}
+.p2d-click legend{float:left;margin-right:6px;padding:0}
+.p2d-run-label{margin:4px 0 8px;font-size:12px;color:#42715d}
+.p2d-run-label.p2d-stale{color:#8a4b12;font-weight:600}
+.p2d-table{max-width:100%;overflow-x:auto}
+.p2d-history{display:block;width:100%;max-width:360px;height:auto}
+.shell-gradient.p2d-flat{background:#4dba5c}

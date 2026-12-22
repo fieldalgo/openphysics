@@ -460,7 +460,7 @@ print(n)`;
   const words = {};
   for (const [width, height, tag, mobile] of [[1440, 900, 'wide', false], [390, 844, 'phone', true]]) {
     await size(width, height, mobile); await sleep(300);
-    for (const card of ['optical', 'heat', 'joule', 'transient-magnetics', 'plates-shells', 'heated-waveguide']) {
+    for (const card of ['optical', 'heat', 'joule', 'transient-magnetics', 'plates-shells', 'physics2d', 'heated-waveguide']) {
       await page.click('nav [data-page=Applications]');
       await page.until(`!!document.querySelector('[data-template="${card}"]')`, 'card ' + card);
       await page.click(`[data-template="${card}"]`);
@@ -867,7 +867,7 @@ print(n)`;
    for (const width of [1440, 390]) { assert.equal(cardLayout[width].page, 0, `G4 page overflow at ${width}`); for (const c of cardLayout[width].cards) assert.deepEqual(c.slice(1), [true, true, true, true], `G4 card ${c[0]} at ${width}`); }
    stage('R10 card actions', {cards});
    // round 18 (X10): the heated model is in this tab's project (two runs): its card reads Return to model
-   assert.deepEqual(cards, ['optical', 'heat', 'joule', 'heated-waveguide', 'transient-magnetics', 'plates-shells'].map(id => [id, id === 'heated-waveguide' ? 'Return to Heated silicon waveguide (2 runs)' : 'Open model', true, true]));}
+   assert.deepEqual(cards, ['optical', 'heat', 'joule', 'heated-waveguide', 'transient-magnetics', 'plates-shells', 'physics2d'].map(id => [id, id === 'heated-waveguide' ? 'Return to Heated silicon waveguide (2 runs)' : 'Open model', true, true]));}
   // R2: each stored session once, newest first, the file named where a record came from one
   const lists = await page.eval("({resume:[...document.querySelectorAll('.resume-actions [data-resume-earlier], #resume-newest')].map(b=>b.textContent),earlier:[...document.querySelectorAll('#earlier-sessions button')].map(b=>b.textContent)})");
   stage('R1 R2 R3 restart', {titles, offer, lists, neffBefore});
