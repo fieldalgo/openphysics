@@ -1039,6 +1039,22 @@ def _frame_general():
                                  shear_correction_factor=(5 / 6, 5 / 6))
 
 
+def _steady_heat_hex_3d():
+    from galerkin.hexahedra import box_hex_mesh, solve_steady_heat_hex_3d
+    return solve_steady_heat_hex_3d, dict(mesh=box_hex_mesh([0, 1], [0, 1], [0, 1]), thermal_conductivity=2.0,
+                                          prescribed_temperature={0: 300.0}, heat_source_density=5.0,
+                                          inward_heat_flux={"x1": 3.0}, convection={"z1": (4.0, 310.0)})
+
+
+def _elasticity_hex_3d():
+    from galerkin.hexahedra import box_hex_mesh, solve_elasticity_hex_3d
+    mesh = box_hex_mesh([0, 1], [0, 1], [0, 1])
+    return solve_elasticity_hex_3d, dict(mesh=mesh, youngs_modulus=2.0, poisson_ratio=0.3,
+                                         prescribed_displacement={(int(n), c): 0.0 for n in mesh.boundary["z0"]
+                                                                  for c in range(3)},
+                                         body_force_density=(0.0, 0.0, 1.0), traction={"z1": (1.0, 0.0, 0.0)})
+
+
 def _laminated_shell():
     import numpy as np
     from galerkin.laminated_plate import OrthotropicPly
@@ -2088,6 +2104,9 @@ STRING_CASES = {"galerkin.thermal:solve_steady_heat": _steady_heat,
                 "galerkin.laminated_plate:OrthotropicPly": _orthotropic_ply,
                 "galerkin.laminated_plate:IsotropicPly": _isotropic_ply,
                 # curved shell (2026-12-15)
+                # hexahedra (2026-12-23)
+                "galerkin.hexahedra:solve_steady_heat_hex_3d": _steady_heat_hex_3d,
+                "galerkin.hexahedra:solve_elasticity_hex_3d": _elasticity_hex_3d,
                 "galerkin.shell:solve_shell": _shell,
                 "galerkin.shell:planar_shell_mesh": _planar_shell_mesh,
                 "galerkin.shell:solve_laminated_shell": _laminated_shell,

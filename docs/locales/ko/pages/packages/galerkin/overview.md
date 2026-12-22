@@ -90,6 +90,7 @@
 | 시간 조화 3D 음향: 압력 응답(압력·법선 속도·임피던스 면, 선택적 직교 PML 상자)과 공동 모드, P1·P2 사면체 | `galerkin.acoustics3d.solve_acoustic_pressure_3d`(`PMLBox`), `solve_acoustic_modes_3d` | [계약과 검증](acoustics3d.md) | |
 | 시간 조화 3D 음향–구조 연성: 한 일치 메시에서 탄성 고체와 음향 유체를 결합(변위와 압력, 접촉면 결합, Rayleigh 감쇠, 구조·음향 면 조건)과 연성 모드, P1·P2 사면체 | `galerkin.vibroacoustics3d.solve_vibroacoustic_3d`, `solve_vibroacoustic_modes_3d` | [계약과 검증](vibroacoustics3d.md) | |
 | 3D 고체 사이의 선형 탄성 접합 | `interface_normal_stiffness`, `interface_tangential_stiffness` | [강성과 접합력](elastic_interface3d.md) | [탄성 접합 히터](../../../../../../examples/galerkin/elastic_interface_heater_3d.py) |
+| 셀마다 8 또는 27절점인 육면체 메시: 정상 열과 등방성 선형 탄성, 굽힘과 거의 비압축 재료 포함 | `galerkin.hexahedra.solve_elasticity_hex_3d`, `solve_steady_heat_hex_3d` | [메시 형식, 요소, 검증](hexahedra.md) | — |
 | 3D 고체의 2차 사면체 | `QuadraticMesh3D.from_mesh` | [변위·접합면 모멘트](quadratic_elasticity3d.md) | [히터 가열과 냉각](../../../../../../examples/galerkin/elastic_interface_heater_3d.py) |
 | 3D 고체 내부의 임의 평면 단면 | `section_resultant` | [축력·전단·굽힘·비틀림](solid_section3d.md) | [히터의 자유물체 하중](../../../../../../examples/galerkin/elastic_interface_heater_3d.py) |
 | 3D 구조 고유진동 | `galerkin.structural_modes3d.solve_structural_modes_3d` | [계약과 외팔보 검증](structural_modes3d.md) | |
@@ -188,6 +189,7 @@ src/galerkin/
   _cavity_common.py  # Box mesh, impedance-wall mass and numerical limits the cavity solvers share (package-private)
   mode_coordinates.py # Cartesian modal PML and constant-radius bend coordinates
   thermal.py      # Steady heat: Dirichlet, insulation, prescribed flux, Robin
+  hexahedra.py    # 8절점·27절점 육면체 메시와 그 위의 정상 열·선형 탄성
   thermal3d.py    # Steady heat on tetrahedral meshes: P1, Dirichlet faces, insulation
   electric.py     # Steady electric conduction
   electrostatics.py # Electrostatics with node-set conductors and the capacitance matrix
