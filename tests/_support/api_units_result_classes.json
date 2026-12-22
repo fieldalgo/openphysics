@@ -72,6 +72,8 @@
     {"module": "galerkin.eddy_current_axisymmetric", "class": "CoilImpedanceMatrix", "reason": "returned by coil_impedance_matrix"},
     {"module": "galerkin.transient_eddy_current", "class": "TransientEddyCurrentResult", "reason": "returned by solve_transient_eddy_current"},
     {"module": "galerkin.transient_eddy_current", "class": "TransientAxisymmetricEddyCurrentResult", "reason": "returned by solve_transient_axisymmetric_eddy_current"},
+    {"module": "galerkin.circuit_eddy_current", "class": "CircuitEddyCurrentResult", "reason": "returned by solve_circuit_eddy_current"},
+    {"module": "galerkin.circuit_eddy_current", "class": "CircuitAxisymmetricEddyCurrentResult", "reason": "returned by solve_circuit_axisymmetric_eddy_current"},
     {"module": "galerkin.rotating_machine", "class": "RotatingMachineResult", "reason": "returned by solve_rotating_machine"},
     {"module": "galerkin.rotating_machine", "class": "RotatingMachineStaticResult", "reason": "returned by solve_rotating_machine_static"},
     {"module": "galerkin.level_set", "class": "LevelSetAdvectionResult", "reason": "returned by advect_level_set"},
