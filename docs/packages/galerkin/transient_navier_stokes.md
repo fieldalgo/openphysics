@@ -64,6 +64,9 @@ solve and stops at a normalized residual of `1e-10`, with at most 10 solves; oth
 Because the initial velocity is not projected, the pressure of the first steps can carry an
 initial layer.
 
+The normalized residual divides momentum, continuity and the pressure gauge each by its own scale, so the stop
+does not depend on the units ([Residual scales](navier_stokes.md#residual-scales-2026-12-22)).
+
 ## Validation
 
 The cases, criteria and their risks were registered before results on 2026-12-07. The tests are

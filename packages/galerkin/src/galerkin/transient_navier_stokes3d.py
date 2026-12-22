@@ -28,6 +28,7 @@ from types import MappingProxyType
 import numpy as np
 import scipy.sparse as sp
 
+from . import _flow_residual
 from . import _navier_stokes3d_common as ns_common
 from . import _navier_stokes3d_krylov as _krylov
 from . import _stokes3d_common as common
@@ -185,8 +186,7 @@ class _Transient:
         if gauge:
             parts.append(np.array([problem.mean @ pressure]))
             scales.append(np.array([problem.mean @ np.abs(pressure)]))
-        bound = max(max(float(np.max(s)) if len(s) else 0.0 for s in scales), np.finfo(float).tiny)
-        return max(float(np.max(np.abs(r))) if len(r) else 0.0 for r in parts)/bound
+        return _flow_residual.normalized(parts, scales)
 
     def forces(self, u, pressure, coefficient, history):
         """{tag: (3,) N}: minus the sum of the consistent reactions at each tag's prescribed components."""

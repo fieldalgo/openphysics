@@ -112,6 +112,9 @@ The solvers refuse the following, each with a named error:
 
 Arrays are read-only.
 
+The normalized residual divides momentum, continuity and the pressure gauge each by its own scale, so the stop
+does not depend on the units ([Residual scales](navier_stokes.md#residual-scales-2026-12-22)).
+
 ## Validation
 
 The cases, references and gates (L1–L12) were registered before the code.
