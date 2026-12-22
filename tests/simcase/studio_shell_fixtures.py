@@ -4,6 +4,8 @@
 
 A fixture is the route's record (``shell_runs.record_of``) of a registered case solved through the public simcase API
 (``simcase.run``): (p1), (p2'), (p3), (s1) and (s2). The meshes are the kind's structured grids, so no mesh is stored.
+The roof's node coordinates come from sin and cos: they are compared bit for bit on Linux, where the fixtures were
+written, and within 1e-12 of the mesh's extent on macOS and Windows, whose C libraries round them differently.
 
     python tests/simcase/studio_shell_fixtures.py --write     # once, under OPENBLAS_CORETYPE=SkylakeX
 """
@@ -25,6 +27,7 @@ FIXTURES = HERE / "studio_session_fixtures"
 NAMES = {"p1": "plate-mindlin", "p2'": "plate-angle-ply-16", "p3": "plate-three-ply", "s1": "shell-cross-ply",
          "s2": "shell-roof"}
 F64_TOL, F32_TOL = 1e-9, 1e-6
+NODE_TOL = 1e-12          # node coordinates on macOS and Windows; exact on Linux
 
 
 def record_path(name) -> Path:
@@ -55,7 +58,12 @@ def compare(got, want):
     for k in want:
         if k in ("nodal", "triangle", "frame", "values"):
             continue
-        if got.get(k) != want[k]:
+        if k == "mesh" and sys.platform != "linux":
+            nodes, stored = (_decode(m["nodes"], "<f8") for m in (got[k], want[k]))
+            rest = [{name: v for name, v in m.items() if name != "nodes"} for m in (got[k], want[k])]
+            if rest[0] != rest[1] or nodes.shape != stored.shape or _rel(nodes, stored) > NODE_TOL:
+                problems.append(k)
+        elif got.get(k) != want[k]:
             problems.append(k)
     for group in ("nodal", "triangle"):
         if got[group].keys() != want[group].keys():
