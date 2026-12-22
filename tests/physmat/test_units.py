@@ -1284,6 +1284,11 @@ MAGNETOSTATICS_OUTPUT_ONLY = {"magnetic_energy": "J", "magnetic_energy_per_depth
 # The registry addition of 2D eddy currents: the complex series impedance per unit length Z' = R' - i omega L'.
 EDDY_CURRENT_MENUS = {"impedance_per_length": ("Ohm/m", "mOhm/mm", "Ohm/mm")}
 APPLIED_FIELD_MENUS = {"applied_magnetic_flux_density": ("mT", "T")}
+# galerkin.core_loss: the loss densities (reference_ role for the three given ones), the exponents and the output gap.
+CORE_LOSS_MENUS = {"core_loss_density": ("W/m^3", "W/cm^3"), "hysteresis_loss_density": ("W/m^3", "W/cm^3"),
+                   "excess_loss_density": ("W/m^3", "W/cm^3"), "frequency_exponent": ("1",),
+                   "flux_density_exponent": ("1",)}
+CORE_LOSS_OUTPUT_ONLY = {"classical_loss_density": "W/m^3", "periodicity_gap": "1"}
 # The registry addition of nonlinear magnetostatics: the B-H model inputs, the secant inductances and the
 # coenergies, flux linkages and Newton records (output only).
 NONLINEAR_MAGNETOSTATICS_MENUS = {"saturation_flux_density": ("mT", "T"), "initial_relative_permeability": ("1",),
@@ -1579,7 +1584,8 @@ def test_r11_every_menu_equals_the_design_table():
               ELECTROCHEMISTRY_DOCUMENT_MENUS, ELECTROCHEMISTRY_DOCUMENT_OUTPUT_ONLY, POROELASTICITY_MENUS,
               POROELASTICITY_OUTPUT_ONLY, FRAME_MENUS, FRAME_OUTPUT_ONLY, NON_NEWTONIAN_MENUS, REACTING_SPECIES_MENUS,
               EXPLICIT_DYNAMICS_MENUS, EXPLICIT_DYNAMICS_OUTPUT_ONLY, SEMICONDUCTOR_MENUS,
-              FRAME_DOCUMENT_MENUS, FINITE_PLASTICITY_DOCUMENT_MENUS, APPLIED_FIELD_MENUS)
+              FRAME_DOCUMENT_MENUS, FINITE_PLASTICITY_DOCUMENT_MENUS, APPLIED_FIELD_MENUS,
+              CORE_LOSS_MENUS, CORE_LOSS_OUTPUT_ONLY)
     assert set().union(*tables) == set(BASES) and sum(len(t) for t in tables) == len(BASES)
     for base, menu in {**DESIGN_MENUS, **PHASE2_MENUS, **PHASE3_MENUS, **PHASE3_L3_MENUS,
                        **PHASE3_L3_RADIUS_MENUS, **GROUP_INDEX_MENUS, **PML_SEARCH_MENUS, **MAGNETOSTATICS_MENUS,
@@ -1599,7 +1605,7 @@ def test_r11_every_menu_equals_the_design_table():
                        **FRAME_MENUS, **NON_NEWTONIAN_MENUS, **REACTING_SPECIES_MENUS,
                        **EXPLICIT_DYNAMICS_MENUS, **SEMICONDUCTOR_MENUS,
                        **FRAME_DOCUMENT_MENUS, **FINITE_PLASTICITY_DOCUMENT_MENUS,
-                       **APPLIED_FIELD_MENUS}.items():
+                       **APPLIED_FIELD_MENUS, **CORE_LOSS_MENUS}.items():
         want = menu + ((CANONICAL_ADDED[base],) if base in CANONICAL_ADDED else ())
         assert units.menu(base) == want, (base, units.menu(base), want)
     for base, unit in CANONICAL_ADDED.items():
@@ -2144,7 +2150,13 @@ def test_p2_names_are_legal_with_their_unit_and_places():
     # 762 until then.
     applied = units.quantity("applied_magnetic_flux_density")
     assert (applied.unit, applied.places, applied.rank, applied.complex) == ("T", ("api",), ("vector",), True)
-    assert len(units._ENTRIES) == 582 and len(names) == 763
+    # galerkin.core_loss adds core_loss_density, hysteresis_loss_density and excess_loss_density (api, result; reference_
+    # role), classical_loss_density and periodicity_gap (results), frequency_exponent and flux_density_exponent (api) and
+    # the reference_ role of magnetic_flux_density: 582 and 763 until then.
+    for name in ("core_loss_density", "reference_hysteresis_loss_density", "reference_excess_loss_density"):
+        assert (units.quantity(name).unit, "api" in units.quantity(name).places) == ("W/m^3", True), name
+    assert units.quantity("reference_magnetic_flux_density").unit == "T"
+    assert len(units._ENTRIES) == 589 and len(names) == 774
 
 
 P3_L2_NAMES = {  # name: (canonical unit, places) for every name L2 commit 5 of the galerkin step makes legal
