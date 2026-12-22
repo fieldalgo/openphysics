@@ -241,8 +241,10 @@ FEEDS = " is not a value that can be swept; sweep the parameter that feeds it (g
     # another block
     ("mesh.element_size", "only a geometry parameter or a physics quantity can be swept; 'mesh.element_size' is "
                           "neither"),
-    ("materials.Si.thermal_conductivity", "only a geometry parameter or a physics quantity can be swept; "
-                                          "'materials.Si.thermal_conductivity' is neither"),
+    # a material property is swept since the uncertainty driver (post hoc: this case refused
+    # materials.Si.thermal_conductivity before); the record itself is not a property
+    ("materials.Si", "'materials.Si' is not a property of a material record; a sweep names "
+                     "materials.<material>.<property>"),
     ("name", "only a geometry parameter or a physics quantity can be swept; 'name' is neither"),
     ("study.values", "only a geometry parameter or a physics quantity can be swept; 'study.values' is neither"),
     # a physics leaf that is an object, a list or an enum
@@ -1439,3 +1441,47 @@ def test_a_number_of_another_library_in_a_list_is_the_decimal_of_its_double():
     np = pytest.importorskip("numpy")
     assert sweep_values([np.float32(0.1), np.float16(0.1), np.float64(0.1)]) == [
         Decimal("0.10000000149011612"), Decimal("0.0999755859375"), Decimal("0.1")]
+
+
+# ----------------------------------------------------------------------------- material properties
+
+def _slab():
+    from test_optimize import SLAB
+    return copy.deepcopy(SLAB)
+
+
+def test_a_scalar_material_property_is_swept_and_read():
+    tree = _slab()
+    point = sweep_point(tree, "materials.steel.thermal_conductivity", "40 W/(m K)")
+    assert point["materials"]["steel"]["thermal_conductivity"] == "40 W/(m K)"
+    assert tree["materials"]["steel"]["thermal_conductivity"] == "50 W/(m K)"
+    assert refusal(lambda: sweep_point(tree, "materials.steel.thermal_conductivity", "-1 W/(m K)"))[0] == "E-DOMAIN"
+
+
+MATERIAL_REFUSALS = {
+    "library reference": ({"steel": {"thermal_conductivity": "physmat:Si"}},
+                          "'materials.steel.thermal_conductivity' is a library reference (physmat:Si); only a value "
+                          "written in the document can be swept"),
+    "annotated value": ({"steel": {"thermal_conductivity": {"value": "50 W/(m K)", "accept": "rounded"}}},
+                        "'materials.steel.thermal_conductivity' is an annotated value, not one scalar property; only "
+                        "a quantity text or a number can be swept"),
+    "model": ({"steel": {"thermal_conductivity": {"model": "table"}}},
+              "'materials.steel.thermal_conductivity' is a model, not one scalar property; only a quantity text or a "
+              "number can be swept"),
+    "not a record": ({"steel": "physmat:Si"},
+                     "'materials.steel.thermal_conductivity' names no value of this document; a sweep names "
+                     "geometry.parameters.<name>.value or one quantity of a physics entry"),
+    "a key no kind knows": ({"steel": {"thermal_conductivity": "50 W/(m K)", "frobnication": "2 W/(m K)"}},
+                            "'materials.steel.frobnication' is not a scalar property that this document's physics "
+                            "reads"),
+}
+
+
+@pytest.mark.parametrize("case", list(MATERIAL_REFUSALS))
+def test_material_refusals_are_named(case):
+    materials, words = MATERIAL_REFUSALS[case]
+    tree = _slab()
+    tree["materials"] = materials
+    key = "frobnication" if case == "a key no kind knows" else "thermal_conductivity"
+    assert refusal(lambda: sweep_point(tree, f"materials.steel.{key}", "40 W/(m K)", check=False)) == (
+        "E-CONTRACT", "parameter", words)
