@@ -340,7 +340,7 @@ def _steps(turned):
 
 @pytest.mark.parametrize("turned", [[1, 0, 1, 0], [-1, 0, 0, -1], [2, 2, 0, 1]])
 def test_m10_a_held_rotor_is_refused(turned):
-    with pytest.raises(ValueError, match=r"finest step.*one pitch \(0\.0654498 rad\).*split a run"):
+    with pytest.raises(ValueError, match=r"finest step.*one pitch \(0\.0654498 rad\).*slow start.*cannot be continued"):
         _steps(turned)
 
 
