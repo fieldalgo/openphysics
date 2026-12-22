@@ -85,7 +85,9 @@ The internal force is the integral of `P(F_bar) : dF_bar/du`, not of `P(F_bar) :
 differ by the coupling through J_bar. Without the mean dilatation F_bar = F. Per-element fields
 are the means of the four points (|det J|-weighted on curved elements);
 `point_inverse_plastic_right_cauchy_green` (T, Q, 3, 3) and `point_equivalent_plastic_strain`
-(T, Q) are the state at every point. Homogeneous fields cannot tell these choices apart
+(T, Q) are the state at every point. History arrays have one row per converged factor, halved increments
+included: `displacement_history`, `equivalent_plastic_strain_history`, `reaction_force_history` and
+`jacobian_history` (K, T), det F as `jacobian` (its last row is `jacobian`). Homogeneous fields cannot tell these choices apart
 (F_bar = F there); the assembled tangent against differences of the assembled force (F5b) and the
 stress-field pressure against the reaction pressure (G1p below) can.
 
