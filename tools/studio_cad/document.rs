@@ -965,6 +965,34 @@ fn check_appearance(v: &Value, path: &str) -> Result<()> {
     }
     Ok(())
 }
+/// The limits of version 16 section 7: face references in a defeature's `keep`, bodies an enclosure is
+/// built around, the largest repair gap (mm) and the largest enclosure margin (mm).
+const KEEP_LIMIT: usize = 128;
+const AROUND_LIMIT: usize = 64;
+const GAP_LIMIT_MM: f64 = 1.;
+const MARGIN_LIMIT_MM: f64 = 1e6;
+/// The sizes of a defeature, at least one of which is given (version 16 section 5.2).
+const DEFEATURE_SIZES: [&str; 3] = ["holes_mm", "fillets_mm", "chamfers_mm"];
+/// The lengths of an enclosure's margin with their pointers under `q`, in the writers' order (version 16
+/// section 6.1): one length; radial, axial low and high; or the low and high of x, y and z. The form is
+/// checked first (check_margin).
+fn margin_lengths(m: &Value, q: &str) -> Vec<(f64, String)> {
+    let at = |v: &Value| v.as_f64().unwrap_or(f64::NAN);
+    if m.is_number() {
+        return vec![(at(m), q.to_string())];
+    }
+    if m.get("radial").is_some() {
+        return vec![
+            (at(&m["radial"]), format!("{q}/radial")),
+            (at(&m["axial"][0]), format!("{q}/axial/0")),
+            (at(&m["axial"][1]), format!("{q}/axial/1")),
+        ];
+    }
+    ["x", "y", "z"]
+        .iter()
+        .flat_map(|k| [(at(&m[*k][0]), format!("{q}/{k}/0")), (at(&m[*k][1]), format!("{q}/{k}/1"))])
+        .collect()
+}
 /// The optional keys of the commands of version 16 sections 5 and 6, in the writers' order after
 /// their required keys (op_keys); none for any other command.
 fn op_optional(op: &str) -> &'static [&'static str] {
@@ -1410,7 +1438,7 @@ fn check_commands(v: &Value, grammar: u64) -> Result<()> {
             }
             "defeature" => {
                 let mut sizes = 0;
-                for k in ["holes_mm", "fillets_mm", "chamfers_mm"] {
+                for k in DEFEATURE_SIZES {
                     if let Some(x) = map.get(k) {
                         number(x, &format!("{path}/{k}"))?;
                         sizes += 1;
@@ -1424,7 +1452,7 @@ fn check_commands(v: &Value, grammar: u64) -> Result<()> {
                     ));
                 }
                 if let Some(keep) = map.get("keep") {
-                    for (k, f) in list(keep, &format!("{path}/keep"), 128)?.iter().enumerate() {
+                    for (k, f) in list(keep, &format!("{path}/keep"), KEEP_LIMIT)?.iter().enumerate() {
                         reference(f, &format!("{path}/keep/{k}"))?;
                     }
                 }
@@ -1436,8 +1464,17 @@ fn check_commands(v: &Value, grammar: u64) -> Result<()> {
                 }
                 let around = &map["around"];
                 if *around != "all" {
-                    for (k, x) in list(around, &format!("{path}/around"), 64)?.iter().enumerate() {
-                        text(x, &format!("{path}/around/{k}"))?;
+                    let around = list(around, &format!("{path}/around"), AROUND_LIMIT)?;
+                    let mut unique = HashSet::new();
+                    for (k, x) in around.iter().enumerate() {
+                        unique.insert(text(x, &format!("{path}/around/{k}"))?);
+                    }
+                    if unique.len() != around.len() {
+                        return Err(Error::new(
+                            "CAD_SCHEMA",
+                            format!("{path}/around"),
+                            "An enclosure names each body once.",
+                        ));
                     }
                 }
                 check_margin(&map["margin"], shape, &format!("{path}/margin"))?;
@@ -4152,6 +4189,68 @@ fn check_features(
                     .with_params(json!({"reason": "limit", "applications": applications, "limit": PATTERN_LIMIT})));
                 }
             }
+            // version 16 section 5: an edit of an earlier body in place
+            op @ ("repair" | "defeature") => {
+                earlier(&defs.bodies, s("body"), i, &path, "/body")?;
+                alive(&consumed, s("body"), i, &path)?;
+                if op == "repair" {
+                    let gap = c["gap_mm"].as_f64().unwrap_or(f64::NAN);
+                    if !(gap > 0. && gap <= GAP_LIMIT_MM) {
+                        return Err(range(format!("{path}/gap_mm"), "A repair gap must be above 0 and at most 1 mm."));
+                    }
+                    for k in ["short_edge_mm", "sliver_mm"] {
+                        if c.get(k).is_some_and(|v| !(v.as_f64().unwrap_or(f64::NAN) >= 0.)) {
+                            return Err(range(format!("{path}/{k}"), &format!("A repair's {k} must be at least 0 mm.")));
+                        }
+                    }
+                } else {
+                    for k in DEFEATURE_SIZES {
+                        if c.get(k).is_some_and(|v| !(v.as_f64().unwrap_or(f64::NAN) > 0.)) {
+                            return Err(range(format!("{path}/{k}"), &format!("A defeature's {k} must be above 0 mm.")));
+                        }
+                    }
+                    for r in c.get("keep").and_then(Value::as_array).into_iter().flatten() {
+                        face_order(r.as_str().unwrap_or_default(), i, &path)?;
+                    }
+                }
+            }
+            // version 16 section 6.1: the bodies before it that it is built around, and its margin's lengths
+            "enclosure" => {
+                if c["around"] == "all" {
+                    if !defs.bodies.iter().any(|(b, at)| *at < i && !consumed.contains_key(b)) {
+                        return Err(Error::new(
+                            "CAD_ENCLOSURE",
+                            path,
+                            "There is no body before the enclosure to build it around.",
+                        )
+                        .with_params(json!({"reason": "empty"})));
+                    }
+                } else {
+                    let around = c["around"].as_array().unwrap();
+                    for (k, b) in around.iter().enumerate() {
+                        let b = b.as_str().unwrap_or_default();
+                        earlier(&defs.bodies, b, i, &path, &format!("/around/{k}"))?;
+                        alive(&consumed, b, i, &path)?;
+                    }
+                    if around.is_empty() {
+                        return Err(Error::new("CAD_ENCLOSURE", path, "An enclosure is built around at least one body.")
+                            .with_params(json!({"reason": "empty"})));
+                    }
+                }
+                for (value, q) in margin_lengths(&c["margin"], &format!("{path}/margin")) {
+                    let mm = value * scale;
+                    if !(value >= 0. && mm <= MARGIN_LIMIT_MM) {
+                        return Err(range(q, "An enclosure margin must be between 0 and 1000000 mm.").with_params(
+                            json!({"value": value, "value_mm": mm, "limit_mm": if value < 0. { 0. } else { MARGIN_LIMIT_MM }}),
+                        ));
+                    }
+                }
+            }
+            // version 16 section 6.2: the void of an earlier body
+            "cavity" => {
+                earlier(&defs.bodies, s("from"), i, &path, "/from")?;
+                alive(&consumed, s("from"), i, &path)?;
+            }
             _ => {}
         }
     }
@@ -4375,6 +4474,7 @@ enum Place {
     Direction,
     Path,
     Section,
+    Margin,
     Workplane,
     Command,
     Point,
@@ -4424,6 +4524,9 @@ fn key_order(place: Place, map: &Map<String, Value>) -> Vec<&'static str> {
         Place::Path if map.contains_key("sketch") => vec!["sketch"],
         Place::Path => vec!["axis", "pitch", "turns", "hand"],
         Place::Section => vec!["sketch"],
+        // version 16 section 6.1: a cylinder's margin, or a box's per axis
+        Place::Margin if map.contains_key("radial") => vec!["radial", "axial"],
+        Place::Margin => vec!["x", "y", "z"],
         // version 16 section 4.1: an import's display keys follow its version 7 keys
         Place::Command if s("op") == "import" => {
             let mut keys = op_keys("import", VERSION).unwrap_or(&[]).to_vec();
@@ -4474,6 +4577,7 @@ fn child(place: Place, key: &str) -> Place {
         (Place::Command, "edges") => Place::Edge,
         (Place::Command, "direction" | "axis") => Place::Direction,
         (Place::Command, "path") => Place::Path,
+        (Place::Command, "margin") => Place::Margin,
         (Place::Path, "axis") => Place::Direction,
         (Place::Command, "sections") => Place::Section,
         (Place::Top, "workplanes") => Place::Workplane,

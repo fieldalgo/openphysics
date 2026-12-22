@@ -13,14 +13,14 @@
 // as dependencies, and the deletion of a workplane that nothing names. The replay, the change record
 // and the history are composed by the caller, as for dimension edits.
 import {allocateIds,cadSweepsNaming,reserveIds,validateCadDocument,referenceFeature,fileDigest,isFileText,CadDocumentError,CAD_DOCUMENT_VERSION,CAD_FILE_LIMIT,cadCreatesBody,
- CAD_PATTERN_KEYS}
+ CAD_PATTERN_KEYS,CAD_OPTIONAL_KEYS,CAD_MARGIN_KEYS}
  from './workspace-cad-schema.mjs';
 import {keepBodiesConsistent,noteRemovals,cadOperationNotice,markCadOperationNotice} from './workspace-cad-physics.mjs';
 
 /** ID prefixes of the commands (section 2 of versions 4, 5, 7 and 8). */
 export const CAD_COMMAND_PREFIXES=Object.freeze({sketch:'sketch',extrude:'extrude',revolve:'revolve',hole:'hole',boolean:'boolean',split_side:'split',
  import:'import',fillet:'fillet',chamfer:'chamfer',offset_faces:'offset',delete_faces:'delete',shell:'shell',pattern:'pattern',draft:'draft',
- sweep:'sweep',loft:'loft'});
+ sweep:'sweep',loft:'loft',repair:'repair',defeature:'defeature',enclosure:'enclosure',cavity:'cavity'});
 /** The parameters that editing a feature may change, by command (version 5 section 9, version 7 sections 4 and 7,
  * version 8 section 4: every field but `body` and `kind`; a pattern's are those of its kind). */
 export const CAD_FEATURE_PARAMETERS=Object.freeze({
@@ -37,13 +37,21 @@ export const CAD_FEATURE_PARAMETERS=Object.freeze({
  pattern:Object.freeze(['features','direction','spacing','axis','angle','count','plane']),
  draft:Object.freeze(['angle','neutral','flip','faces']),
  sweep:Object.freeze(['sketch','body','operation','path']),
- loft:Object.freeze(['body','operation','sections'])});
+ loft:Object.freeze(['body','operation','sections']),
+ // version 16 (cad_document_v16.md sections 5 and 6): every field but `body`; a region's `body` is its own
+ repair:Object.freeze(['gap_mm','short_edge_mm','sliver_mm','patch_holes']),
+ defeature:Object.freeze(['holes_mm','fillets_mm','chamfers_mm','keep']),
+ enclosure:Object.freeze(['shape','around','margin','axis','subtract']),
+ cavity:Object.freeze(['from','void'])});
 /** The keys of each feature in the order writers use (section 1 of versions 5 and 7). */
 const FEATURE_KEYS={extrude:['sketch','body','operation','depth','flip'],revolve:['sketch','body','operation','axis','angle','flip'],
  hole:['sketch','body','diameter','depth'],boolean:['body','operation','tools'],split_side:['line','children'],
  import:['file','body','item','occurrence'],fillet:['body','radius','edges'],chamfer:['body','distance','edges'],
  offset_faces:['body','distance','faces'],delete_faces:['body','faces'],shell:['body','thickness','open'],
- draft:['body','angle','neutral','flip','faces'],sweep:['sketch','body','operation','path'],loft:['body','operation','sections']};
+ draft:['body','angle','neutral','flip','faces'],sweep:['sketch','body','operation','path'],loft:['body','operation','sections'],
+ // version 16: the required keys, then the optional ones (CAD_OPTIONAL_KEYS)
+ repair:['body','gap_mm',...CAD_OPTIONAL_KEYS.repair],defeature:['body',...CAD_OPTIONAL_KEYS.defeature],
+ enclosure:['body','shape','around','margin',...CAD_OPTIONAL_KEYS.enclosure],cavity:['body','from',...CAD_OPTIONAL_KEYS.cavity]};
 /** The keys after op and id of a feature, a pattern's by its kind (version 8 section 4). */
 const featureKeys=f=>f.op==='pattern'?(CAD_PATTERN_KEYS[f.kind]??CAD_PATTERN_KEYS.linear).slice(2):FEATURE_KEYS[f.op];
 /** A direction or an axis in the writers' key order (version 8 section 3); unknown keys are kept for the reader. */
@@ -71,17 +79,24 @@ const withDirections=f=>{
   if(f.path&&typeof f.path==='object'&&Object.hasOwn(f.path,'axis'))f.path.axis=directionKeys(f.path.axis);
  }
  if(f.op==='loft'&&Array.isArray(f.sections))f.sections=f.sections.map(x=>ordered(x,['sketch']));
+ // version 16 section 6.1: a cylinder's margin {radial, axial}, a box's {x, y, z}
+ if(f.op==='enclosure'&&f.margin!==null&&typeof f.margin==='object'&&!Array.isArray(f.margin))
+  f.margin=ordered(f.margin,Object.hasOwn(f.margin,'radial')?CAD_MARGIN_KEYS.cylinder:CAD_MARGIN_KEYS.box);
  return f;
 };
 
 const createsBody=cadCreatesBody;
 const hasEdges=c=>c.op==='fillet'||c.op==='chamfer';
 /** The face references a command names: a fillet's or chamfer's edge faces, a face edit's or a
- * draft's faces, a shell's open faces, a pattern direction's or axis's face. */
+ * draft's faces, a shell's open faces, a pattern direction's or axis's face, a defeature's `keep`. */
 const namedFaces=c=>hasEdges(c)?(c.edges??[]).flatMap(e=>e.faces??[])
  :c.op==='offset_faces'||c.op==='delete_faces'||c.op==='draft'?c.faces??[]:c.op==='shell'?c.open??[]
  :c.op==='pattern'?[c.direction?.face,c.axis?.face].filter(f=>typeof f==='string')
- :c.op==='sweep'?[c.path?.axis?.face].filter(f=>typeof f==='string'):[];
+ :c.op==='sweep'?[c.path?.axis?.face].filter(f=>typeof f==='string')
+ :c.op==='defeature'&&Array.isArray(c.keep)?c.keep.filter(f=>typeof f==='string'):[];
+/** The bodies a command names besides its own `body` (version 16 section 6): an enclosure's `around`
+ * (unless "all") and a cavity's `from`. */
+const namedBodies=c=>c.op==='enclosure'&&Array.isArray(c.around)?c.around:c.op==='cavity'?[c.from]:[];
 /** The workplanes or built-in planes a command names (version 8 section 3, a helix's axis in version 9). */
 const namedPlanes=c=>c.op==='sketch'?[c.plane]:c.op==='draft'?[c.neutral]
  :c.op==='pattern'?[c.direction?.plane,c.axis?.plane,c.plane].filter(p=>typeof p==='string')
@@ -255,8 +270,9 @@ export function moveFeature(doc,id,to){
  * sections) or an entity of one, the body it creates, or a face reference whose feature part is the
  * command: a workplane's on_face, a fillet's or chamfer's edge faces, a face edit's faces (version 7
  * section 6), a shell's open faces, a draft's faces, a pattern direction's or axis's face, a helix's
- * axis face; and a pattern that repeats the command (version 8 sections 3 and 4, version 9 section 3).
- * The command and its own sketches are left out. For a workplane ID: the commands that name the
+ * axis face, a defeature's `keep`; and a pattern that repeats the command (version 8 sections 3 and 4,
+ * version 9 section 3). The body it creates counts where a repair or defeature edits it, an enclosure's
+ * `around` lists it or a cavity's `from` names it (version 16 sections 5 and 6). The command and its own sketches are left out. For a workplane ID: the commands that name the
  * workplane, a sketch's plane, a pattern's direction, axis or mirror plane, a draft's neutral plane, a
  * helix's axis.
  */
@@ -274,7 +290,7 @@ export function featureDependents(doc,id){
  for(const w of doc.workplanes)if(w.on_face!==undefined&&referenceFeature(w.on_face)===command.id)out.push(w.id);
  for(const c of doc.commands){
   if(c===command||sketches.includes(c))continue;
-  const names=[...featureSketches(c),c.line,c.plane,...(c.op==='boolean'?[c.body,...c.tools]:[]),...(c.op==='sketch'||createsBody(c)?[]:[c.body])];
+  const names=[...featureSketches(c),c.line,c.plane,...(c.op==='boolean'?[c.body,...c.tools]:[]),...(c.op==='sketch'||createsBody(c)?[]:[c.body]),...namedBodies(c)];
   if(names.some(n=>n!==undefined&&gone.has(n))||namedFaces(c).some(ref=>referenceFeature(ref)===command.id)
    ||(c.op==='pattern'&&(c.features??[]).includes(command.id)))out.push(c.id);
  }

@@ -18,7 +18,7 @@ import {cadRefusal,cadText} from './workspace-cad-ko.mjs';
 import {repairLines} from './workspace-cad-import.mjs';
 import {sketchesOf,loftSkin} from './workspace-cad-sweeps.mjs';
 
-export const FEATURE_OPS=Object.freeze(['extrude','revolve','hole','boolean','split_side','import','fillet','chamfer','offset_faces','delete_faces','shell','pattern','draft','sweep','loft']);
+export const FEATURE_OPS=Object.freeze(['extrude','revolve','hole','boolean','split_side','import','fillet','chamfer','offset_faces','delete_faces','shell','pattern','draft','sweep','loft','repair','defeature','enclosure','cavity']);
 /** Editable parameters of each feature (section 9 "edit a feature"). */
 export const FEATURE_PARAMETERS=Object.freeze({
  extrude:['depth','operation','flip','body'],revolve:['angle','axis','operation','flip','body'],
@@ -28,7 +28,10 @@ export const FEATURE_PARAMETERS=Object.freeze({
  // version 8 (cad_document_v8.md section 4): every field but body and kind
  shell:['thickness','open'],pattern:['features','direction','axis','plane','spacing','angle','count'],draft:['angle','neutral','flip','faces'],
  // version 9 (cad_document_v9.md section 4): every field
- sweep:['sketch','body','operation','path'],loft:['body','operation','sections']});
+ sweep:['sketch','body','operation','path'],loft:['body','operation','sections'],
+ // version 16 (cad_document_v16.md sections 5 and 6): every field but body
+ repair:['gap_mm','short_edge_mm','sliver_mm','patch_holes'],defeature:['holes_mm','fillets_mm','chamfers_mm','keep'],
+ enclosure:['shape','around','margin','axis','subtract'],cavity:['from','void']});
 const OPERATIONS={extrude:['new','join','cut','intersect'],revolve:['new','join','cut','intersect'],boolean:['union','cut','intersect'],sweep:['new','join','cut','intersect'],loft:['new','join','cut','intersect']};
 
 /**
@@ -90,6 +93,14 @@ export function featureText(doc,c){
   }
   case 'loft':return `${c.id} · ${c.operation} ${c.body??''} · ${(c.sections??[]).map(x=>x.sketch).join(' → ')} · ${(c.sections??[]).length<=2?'ruled':'smooth'}`.replace(/ {2,}/g,' ');
   case 'draft':return `${c.id} · draft ${c.faces.length} ${c.faces.length===1?'face':'faces'} of ${c.body} · ${c.angle}° from ${c.neutral}${c.flip?' · pull reversed':''}`;
+  // version 16 (sections 5 and 6)
+  case 'repair':return `${c.id} · repair ${c.body} · gaps up to ${c.gap_mm} mm${c.patch_holes?' · holes patched':''}`;
+  case 'defeature':{
+   const sizes=[['holes_mm','holes ⌀ ≤'],['fillets_mm','fillets r ≤'],['chamfers_mm','chamfers ≤']].filter(([k])=>typeof c[k]==='number').map(([k,w])=>`${w} ${c[k]} mm`);
+   return `${c.id} · defeature ${c.body} · ${sizes.join(' · ')}${c.keep?.length?` · ${c.keep.length} kept`:''}`;
+  }
+  case 'enclosure':return `${c.id} · new ${c.body} · ${c.shape} around ${c.around==='all'?'all bodies':(c.around??[]).join(', ')}${c.subtract===false?' · overlapping':''}`;
+  case 'cavity':return `${c.id} · new ${c.body} · void ${c.void??0} of ${c.from}`;
   default:return c.id??c.op;
  }
 }
