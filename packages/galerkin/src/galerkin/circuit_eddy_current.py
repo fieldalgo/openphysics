@@ -57,15 +57,17 @@ _RESIDUAL = 1e-9
 _ON_GRID = 1e-9
 #: opening a switch may take at most this part of an inductive group's energy (a convention, not a law) ...
 _INTERRUPTED = 0.5
-#: ... of groups that hold more than this part of the largest energy stored so far
+#: ... of groups that hold more than this part of the largest energy stored so far ...
 _NEGLIGIBLE = 1e-6
+#: ... in a trial step shorter than the step by this factor: a current without a path is gone in any step
+_TRIAL = 100.0
 #: a diode that changes state in this many consecutive steps alternates with the time step
 _ALTERNATING = 4
 
 #: test hooks for the registered injection checks (never set outside tests)
 INJECT = {"linkage_sign": 1.0, "linkage_length": True, "capacitor_history": 1.0, "inductor_history": 1.0,
           "solid_induced_current": 1.0, "restart": True, "threshold": 1.0, "leakage": 1.0, "frozen_states": False,
-          "interruption": True, "pivots": 100}
+          "interruption": True, "interruption_trial": True, "pivots": 100}
 
 
 class CircuitStateError(ValueError):
@@ -195,7 +197,8 @@ class Diode(_Element):
 
     Blocking, i = v/blocking_resistance; conducting, i = (v - electric_potential)/resistance, with v(positive) -
     v(negative) = v; the two lines meet. ``resistance`` and ``blocking_resistance`` in Ohm, 0 < resistance <
-    blocking_resistance; ``electric_potential`` is the forward threshold in V, >= 0 (None: 0)."""
+    blocking_resistance; ``electric_potential`` is the forward threshold in V, >= 0 (None: 0). Keep
+    ``blocking_resistance`` at about 1e8 Ohm or less: voltages lose digits above (see the documentation)."""
     name: str
     positive: str
     negative: str
@@ -679,8 +682,11 @@ def _march(system, t, dt, scheme, held):
     wait = 0                                                       # backward-Euler steps still due after an event
     largest = max([0.0] + [0.5*e.capacitance*volts[e.name][0]**2 for e in system.capacitors])
 
-    def advance(k, coefficient, source):
-        """One implicit step: (dA/dt coefficient, A, dA/dt, circuit unknowns, ideal diode currents, diode states)."""
+    def advance(k, coefficient, source, at=None, shut=None):
+        """One implicit step: (dA/dt coefficient, A, dA/dt, circuit unknowns, ideal diode currents, diode states).
+
+        ``at`` is the grid point of its walls and ``shut`` the states of the switches, those of step k by default."""
+        at, shut = k if at is None else at, closed[k] if shut is None else shut
         c, (w1, w2) = coefficient
         step = system.step(c)
 
@@ -688,7 +694,7 @@ def _march(system, t, dt, scheme, held):
             return w1*values[k - 1] + (w2*values[k - 2] if k >= 2 else 0.0)
         history = past(a)
         start = np.zeros(n)                                                    # the field with every drive at 0
-        start[walls] = held(t[k], walls)
+        start[walls] = held(t[at], walls)
         start[free] = step.lu.solve((system.mass @ history - step.kc @ start)[free])
         flux_rate = system.scale*(system.load.T @ (c*start - history))
         rhs = np.zeros(system.size)
@@ -704,12 +710,20 @@ def _march(system, t, dt, scheme, held):
             rhs[system.at[e.name]] = source[e.name]
         for e in system.inductors:
             rhs[system.at[e.name]] = -INJECT["inductor_history"]*e.inductance*past(x[:, system.at[e.name]])
-        small = system.circuit(step, tuple(bool(v) for v in closed[k]))
+        small = system.circuit(step, tuple(bool(v) for v in shut))
         solution, ideal, found = system.solve_circuit(small, rhs, tuple(states[k - 1]), k, t[k])
         start[free] += step.response @ (system.drive @ solution)
         if not np.all(np.isfinite(start)):
             raise ValueError(f"time step {k}: the step system is singular or the solution is not finite")
         return c, start, c*start - history, solution, ideal, found, past
+
+    def trial(k):
+        """(A, circuit unknowns) after a much shorter step from grid point k - 1 on, sources and walls as they are
+        there: with the switches of step k, and with those that open held closed."""
+        c = _TRIAL/dt
+        source = {name: signal(t[k - 1]) for name, signal in signals.items()}
+        both = [advance(k, (c, (c, 0.0)), source, k - 1, shut) for shut in (closed[k], closed[k] | closed[k - 1])]
+        return [(taken[1], taken[3]) for taken in both]
 
     for k in range(1, steps):
         source = {name: signal(t[k]) for name, signal in signals.items()}
@@ -741,7 +755,7 @@ def _march(system, t, dt, scheme, held):
         if system.switches:
             opened = [e.name for e, new, old in zip(system.switches, closed[k], closed[k - 1]) if old and not new]
             if opened and k > 1 and INJECT["interruption"]:
-                _check_interruption(system, opened, a, amps, k, t[k - 1], largest)
+                _check_interruption(system, opened, a, x, k, t[k - 1], largest, trial)
             largest = max(largest, system.field_energy(a[k])
                           + sum(0.5*e.inductance*amps[e.name][k]**2 for e in system.inductors)
                           + sum(0.5*e.capacitance*volts[e.name][k]**2 for e in system.capacitors))
@@ -754,19 +768,35 @@ def _march(system, t, dt, scheme, held):
     return a, rate, x, volts, amps, record
 
 
-def _check_interruption(system, opened, a, amps, k, instant, largest):
-    """Refuse a step whose opened switches destroyed most of an inductive group's energy."""
-    groups = [("the field of the windings", system.field_energy(a[k] - a[k - 1]), system.field_energy(a[k - 1]))]
-    groups += [(f"the inductor {e.name!r}", 0.5*e.inductance*(amps[e.name][k] - amps[e.name][k - 1])**2,
-                0.5*e.inductance*amps[e.name][k - 1]**2) for e in system.inductors]
-    for label, lost, held in groups:
-        if held > _NEGLIGIBLE*largest and lost > _INTERRUPTED*held:
-            raise CircuitInterruptionError(
-                f"opening {opened} at t = {instant:.6g} s interrupts a current that has no other path: {label} loses "
-                f"q = {lost/held:.3g} of its energy in one step (accepted up to {_INTERRUPTED}, a convention of this "
-                "solver, not a physical law). Give the current a path: a freewheeling diode, a resistance across the "
-                "winding or along the leakage path, or a snubber (a resistor and a capacitor in series); or use a "
-                "smaller step")
+def _check_interruption(system, opened, a, x, k, instant, largest, trial):
+    """Refuse a step whose opened switches left the current of an inductive group without a path.
+
+    A step in which a group's energy changes by more than half is only suspect: a source or a diode may have done it.
+    The opening is then repeated in a much shorter step, with the switches open and held closed. A current that has a
+    path, and whatever the switches have nothing to do with, is nearly the same in both; an interrupted current is gone
+    in one."""
+    def changed(field, unknowns, other_field, other_unknowns):
+        groups = [("the field of the windings", system.field_energy(field - other_field),
+                   system.field_energy(a[k - 1]))]
+        for e in system.inductors:
+            j = system.at[e.name]
+            groups.append((f"the inductor {e.name!r}", 0.5*e.inductance*(unknowns[j] - other_unknowns[j])**2,
+                           0.5*e.inductance*x[k - 1, j]**2))
+        return {label: energy/held for label, energy, held in groups
+                if held > _NEGLIGIBLE*largest and energy > _INTERRUPTED*held}
+    found = changed(a[k], x[k], a[k - 1], x[k - 1])
+    if found and INJECT["interruption_trial"]:
+        opened_step, closed_step = trial(k)
+        again = changed(*opened_step, *closed_step)
+    else:
+        again = found
+    for label in [label for label in found if label in again]:
+        raise CircuitInterruptionError(
+            f"opening {opened} at t = {instant:.6g} s interrupts a current that has no other path: {label} loses "
+            f"q = {found[label]:.3g} of its energy in the step and {again[label]:.3g} at once (accepted up to "
+            f"{_INTERRUPTED} in {1/_TRIAL:g} of a step, a convention of this solver, not a physical law). Give the "
+            "current a path: a freewheeling diode, a resistance across the winding or along the leakage path, or a "
+            "snubber (a resistor and a capacitor in series); or use a smaller step")
 
 
 def _warn_alternating(diodes, states, t):
