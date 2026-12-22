@@ -31,7 +31,9 @@ of ``thermomechanical.json`` and the optical library are unchanged.
 The structural-alloy records live in ``structural_alloy_tables.json`` (same record shape) and add a second kind
 of table: a source's **printed equation** (``EquationTable``), its coefficients stored verbatim as strings with
 the printed form (a polynomial in T), the stated range and the exact scale to SI. It is evaluated on demand,
-refused outside the stated range and never joined with another source. A closed list of exact rules turns the
+refused outside its range and never joined with another source. Only the part of the stated range that the second
+source covers is entered (``entered_range``, the span of the comparison temperatures): a value that rests on one
+source is not entered. A closed list of exact rules turns the
 printed quantity into physmat's (``RULES``): ``identity``; ``alpha_from_mean_coefficient`` (a mean expansion
 coefficient B referred to ``t_ref`` gives the instantaneous alpha = B + (T - t_ref) B'); ``alpha_from_density``
 (a density D with room-temperature D_0 gives the strain (D_0/D)^(1/3) - 1 of a free isotropic solid and
@@ -220,6 +222,8 @@ class EquationTable:
     unit: str
     rule: str = "identity"
     parameters: tuple = ()
+    #: the source's own stated range where only a part of it is entered (``range_text``), else None
+    stated_range: tuple[str, str] | None = None
 
     def __post_init__(self):
         if self.form not in EQUATION_FORMS:
@@ -231,10 +235,14 @@ class EquationTable:
         lo, hi = self.range_k
         if not 0 < lo < hi:
             raise ValueError(f"{self.name}.{self.key}: the stated range must be positive and increasing")
+        if self.stated_range is not None:
+            a, b = (float(Fraction(x)) for x in self.stated_range)
+            if not a <= lo < hi <= b:
+                raise ValueError(f"{self.name}.{self.key}: the entered range must lie inside the source's stated range")
 
     @property
     def range_k(self) -> tuple[float, float]:
-        """The source's stated range, K: the only temperatures the equation answers for."""
+        """The range the equation answers for, K: the source's stated range, or the entered part of it."""
         return (float(Fraction(self.range_text[0])), float(Fraction(self.range_text[1])))
 
     def _check(self, temperature):
@@ -244,8 +252,14 @@ class EquationTable:
         lo, hi = self.range_k
         if np.any(T < lo) or np.any(T > hi):
             outside = T[(T < lo) | (T > hi)]
-            raise OutOfRange(f"{self.name}.{self.key}: temperature {float(outside.flat[0]):g} K outside the "
-                             f"equation's stated range [{lo:g}, {hi:g}] K; it is not extrapolated")
+            if self.stated_range is None:
+                where = f"equation's stated range [{lo:g}, {hi:g}] K"
+            else:
+                a, b = (float(Fraction(x)) for x in self.stated_range)
+                where = (f"entered range [{lo:g}, {hi:g}] K (the compared part of the source's stated range "
+                         f"[{a:g}, {b:g}] K)")
+            raise OutOfRange(f"{self.name}.{self.key}: temperature {float(outside.flat[0]):g} K outside the {where}; "
+                             f"it is not extrapolated")
         return T
 
     def printed(self, temperature):
@@ -270,9 +284,14 @@ class EquationTable:
 
 
 def equation_of(name: str, key: str, equation: dict, unit: str) -> EquationTable:
-    """The ``EquationTable`` of a stored printed equation."""
+    """The ``EquationTable`` of a stored printed equation. With ``entered_range`` (the part of the source's range
+    that its second source covers) the table answers only there; the source's ``range`` is kept as stated."""
     rule = equation.get("rule", {"name": "identity"})
     parameters = tuple(sorted((k, v) for k, v in rule.items() if k != "name"))
+    if "entered_range" in equation:
+        return EquationTable(name, key, equation["form"], tuple(equation["coefficients"]),
+                             tuple(equation["entered_range"]), equation["scale"], unit, rule["name"], parameters,
+                             tuple(equation["range"]))
     return EquationTable(name, key, equation["form"], tuple(equation["coefficients"]), tuple(equation["range"]),
                          equation["scale"], unit, rule["name"], parameters)
 

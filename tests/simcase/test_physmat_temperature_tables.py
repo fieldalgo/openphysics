@@ -29,10 +29,12 @@ before any S2 error was seen: the exact values were computed for the aluminum ta
 
 Follow-up (added after the structural-alloy stage 2 was accepted, not a registered check): the Inconel 718 record's
 three properties enter one galerkin transient heat run together: k(T) as a ThermalConductivityModel over the
-equation's range 298-800 K, and rho c_p as a constant volumetric heat capacity (the density is the 293 K value and
-c_p is taken at one chosen temperature, as the transient solve takes a constant capacity); an initial or prescribed
-temperature outside 298-800 K is refused with galerkin's ValueError, and c_p outside it with physmat's OutOfRange.
-simcase's transient heat kinds read no library material, so the run goes through galerkin directly.
+record's entered range 300-500 K (the compared part of the equation's 298-800 K), and rho c_p as a constant volumetric
+heat capacity (the density is the 293 K value and c_p is taken at one chosen temperature, as the transient solve
+takes a constant capacity). A run above 500 K is refused by physmat naming the record when the inputs are built from
+it; an initial or prescribed temperature outside 300-500 K is refused by galerkin's ValueError, and c_p outside it by
+physmat's OutOfRange. simcase's transient heat kinds read no library material, so the run goes through galerkin
+directly.
 
 S2 errors, measured: h = 1 mm and 0.5 mm, 2D 6.19e-3 and 3.31e-3 K (order 0.90), 3D 7.82e-3 and 7.26e-3 K
 (order 0.11). Post hoc, at 0.25 mm: 2D 8.43e-4 K, 3D 1.73e-3 K (orders 0.5 -> 0.25 mm 1.97 and 2.07); a
@@ -54,6 +56,7 @@ import galerkin.thermal  # noqa: E402
 import galerkin.thermal3d  # noqa: E402
 
 import physmat  # noqa: E402
+from physmat.dispersion import OutOfRange  # noqa: E402
 from simcase import Document, DocumentError, examples, run  # noqa: E402
 
 CU, AL = "physmat:copper_vs_temperature", "physmat:aluminum_vs_temperature"
@@ -247,12 +250,17 @@ def test_s4_constant_records_give_the_results_they_gave_before(pair):
 
 # ---- Inconel 718 in a transient heat run (follow-up, not registered) -----------------------------------------
 
-def _inconel_transient(initial, hot, capacity_at=400.0):
+def _inconel_transient(initial, hot, capacity_at=400.0, check=True):
+    """A small galerkin transient run with the record's k(T), rho and c_p. With ``check`` the record is first evaluated
+    at the run's temperatures, as an input builder should, so a temperature outside the entered range is refused by
+    physmat naming the record; without it galerkin's own range check refuses the run."""
     from galerkin.mesh3d import box_mesh
     from galerkin.thermal import ThermalConductivityModel
     from galerkin.transient_heat3d import solve_transient_heat_3d
     record = physmat.material("inconel_718_vs_temperature").properties
     k, cp, rho = record["thermal_conductivity"].value, record["specific_heat"].value, record["density"]
+    if check:
+        k([initial, hot]), cp([initial, hot])
     model = ThermalConductivityModel(lambda t: k(t), k.range_k, derivative=lambda t: k.printed(t)[1])
     capacity = rho(temperature=capacity_at) * float(cp(capacity_at))  # a constant: rho at 293 K, c_p at one T
     mesh = box_mesh(0.02, 0.01, 0.01, 4, 2, 2)
@@ -265,22 +273,28 @@ def _inconel_transient(initial, hot, capacity_at=400.0):
 
 
 def test_inconel_718_record_runs_in_a_transient_heat_solve():
-    result, range_k = _inconel_transient(400.0, 700.0)
-    assert range_k == (298.0, 800.0)
+    result, range_k = _inconel_transient(350.0, 480.0)
+    assert range_k == (300.0, 500.0)
     temperature = np.asarray(result.temperature)
     assert np.all(np.isfinite(temperature))
-    assert temperature.min() >= 400.0 - 1e-9 and temperature.max() <= 700.0 + 1e-9
+    assert temperature.min() >= 350.0 - 1e-9 and temperature.max() <= 480.0 + 1e-9
     assert temperature[-1].mean() > temperature[0].mean()                   # heat flows in from the hot face
 
 
+def test_inconel_718_run_above_the_entered_range_is_refused_with_the_record_name():
+    with pytest.raises(OutOfRange, match=r"inconel_718_vs_temperature\.thermal_conductivity: temperature 550 K outside "
+                                         r"the entered range \[300, 500\] K"):
+        _inconel_transient(350.0, 550.0)
+
+
 @pytest.mark.parametrize("initial, hot, capacity_at, message", [
-    (290.0, 400.0, 400.0, r"initial_temperature: thermal conductivity model 'all': temperature \[290\.0, 400\.0\] K "
-                   r"outside \[298\.0, 800\.0\] K"),
-    (400.0, 850.0, 400.0, r"prescribed_temperature 850\.0 K at node \d+ lies outside the range \[298\.0, 800\.0\] K "
+    (290.0, 400.0, 400.0, r"initial_temperature: thermal conductivity model 'all': temperature \[.*290\.0.*\] K "
+                   r"outside \[300\.0, 500\.0\] K"),
+    (400.0, 550.0, 400.0, r"prescribed_temperature 550\.0 K at node \d+ lies outside the range \[300\.0, 500\.0\] K "
                    r"of thermal conductivity model 'all'"),
-    (400.0, 700.0, 290.0, r"inconel_718_vs_temperature\.specific_heat: temperature 290 K outside the equation's "
-                          r"stated range \[298, 800\] K; it is not extrapolated"),        # physmat's own refusal
+    (400.0, 480.0, 290.0, r"inconel_718_vs_temperature\.specific_heat: temperature 290 K outside the entered range "
+                          r"\[300, 500\] K"),                                       # physmat's own refusal
 ])
-def test_inconel_718_record_outside_298_800_k_is_refused(initial, hot, capacity_at, message):
+def test_inconel_718_record_outside_300_500_k_is_refused(initial, hot, capacity_at, message):
     with pytest.raises(ValueError, match=message):
-        _inconel_transient(initial, hot, capacity_at)
+        _inconel_transient(initial, hot, capacity_at, check=False)
