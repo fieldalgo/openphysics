@@ -19,7 +19,7 @@
 #
 # Results: per part, the artifact python-full-<python>-<k>-of-18 holds the JUnit file,
 # the full log (unbuffered, so a killed part's log ends at the running test), the
-# machine facts (lscpu, nproc, /proc/meminfo, uname, tools/report_numeric_runtime.py)
+# machine facts (lscpu, nproc --all, /proc/meminfo, uname, tools/report_numeric_runtime.py)
 # and pip freeze; the step summary shows the machine facts and the pytest tally.
 name: Full suite on newer Pythons (manual)
 
@@ -89,7 +89,8 @@ jobs:
           mkdir -p .validation
           {
             echo "## lscpu"; lscpu
-            echo; echo "## nproc"; nproc
+            # nproc honours OMP_NUM_THREADS (1 here); --all counts every online CPU
+            echo; echo "## nproc --all"; nproc --all
             echo; echo "## /proc/meminfo"; cat /proc/meminfo
             echo; echo "## uname -a"; uname -a
           } > .validation/machine.txt

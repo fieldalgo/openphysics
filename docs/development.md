@@ -1432,7 +1432,7 @@ out by name. Each part stops at 120 minutes.
 Per part, the `python-full-<python>-<k>-of-18` artifact holds:
 - the JUnit file;
 - the full log, unbuffered, so a killed part's log ends at the running test;
-- the machine facts (`lscpu`, `nproc`, `/proc/meminfo`, `uname -a` and
+- the machine facts (`lscpu`, `nproc --all`, `/proc/meminfo`, `uname -a` and
   `tools/report_numeric_runtime.py`);
 - `pip freeze`.
 
