@@ -71,8 +71,9 @@ def central_gradient(f, points, h):
     return out
 
 
-def rotating(nx, stabilization):
-    """V8: one revolution of the rotating, diffusing Gaussian on [-0.5, 0.5]^2 (the exact field on the boundary)."""
+def rotating(nx, stabilization, end_time=1.0):
+    """V8: the rotating, diffusing Gaussian on [-0.5, 0.5]^2 to ``end_time`` (one revolution by default; the exact
+    field on the boundary)."""
     from refsol import reacting_species as rs
     from galerkin import species_transport as st
     from galerkin.mesh import rectangle_mesh
@@ -85,7 +86,35 @@ def rotating(nx, stabilization):
         mesh, species=[st.DilutedSpecies(name="A", diffusion_coefficient=1e-4)],
         advection_velocity=lambda X, Y, T: np.stack([-2 * np.pi * Y, 2 * np.pi * X], -1),
         prescribed_concentration={tag: {"A": lambda p: ref.concentration(p, time=0.0)} for tag in tags},
-        initial_concentration={"A": lambda p: ref.concentration(p, time=0.0)}, time=[0.0, 1.0],
+        initial_concentration={"A": lambda p: ref.concentration(p, time=0.0)}, time=[0.0, end_time],
         relative_tolerance=1e-5, stabilization=stabilization)
     c = result.states[-1].concentration["A"]
-    return mesh, c, l2_error(mesh, c, lambda p: ref.concentration(p, time=1.0)), result
+    return mesh, c, l2_error(mesh, c, lambda p: ref.concentration(p, time=end_time)), result
+
+
+def taylor_aris(nx, ny, outputs):
+    """V6: Taylor-Aris dispersion between plates (gap 1 mm, D = 1e-6 m^2/s, Pe = 20) in the frame moving with the
+    mean speed, on a 0.1 m channel of nx x ny cells; returns (measured D_eff, Taylor-Aris D_eff, max cell Peclet),
+    the measured value half the fitted slope of the variance of the gap-integrated concentration over ``outputs``."""
+    from refsol import reacting_species as rs
+    h, D, Pe = 1e-3, 1e-6, 20.0
+    U = Pe * D / h
+    mesh = rectangle_mesh(0.1, h, nx, ny)
+    velocity = lambda X, Y, T: np.stack([6 * U * (Y / h) * (1 - Y / h) - U, 0 * Y], -1)  # noqa: E731
+    outputs = np.asarray(outputs, dtype=float)
+    result = st.solve_species_transport(
+        mesh, species=[st.DilutedSpecies(name="A", diffusion_coefficient=D)], advection_velocity=velocity,
+        initial_concentration={"A": lambda p: np.exp(-(p[:, 0] - 0.05) ** 2 / (2 * 2e-3 ** 2))},
+        time=np.concatenate([[0.0], outputs]), relative_tolerance=1e-6)
+    xs = np.unique(mesh.nodes[:, 0])
+    columns = [np.flatnonzero(np.isclose(mesh.nodes[:, 0], x0)) for x0 in xs]
+    columns = [col[np.argsort(mesh.nodes[col, 1])] for col in columns]
+    variances = []
+    for state in result.states[1:]:
+        c = state.concentration["A"]
+        m = np.array([np.trapezoid(c[col], mesh.nodes[col, 1]) for col in columns])   # gap-integrated, per column
+        mean = np.trapezoid(xs * m, xs) / np.trapezoid(m, xs)
+        variances.append(np.trapezoid((xs - mean) ** 2 * m, xs) / np.trapezoid(m, xs))
+    measured = np.polyfit(outputs, variances, 1)[0] / 2
+    exact = rs.taylor_aris_dispersion(gap=h, diffusion_coefficient=D, advection_velocity=(U, 0.0))
+    return measured, exact, max(s.maximum_cell_peclet_number for s in result.states[1:])
