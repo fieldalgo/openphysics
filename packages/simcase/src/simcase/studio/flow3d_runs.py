@@ -46,15 +46,28 @@ RECORDS = {STOKES: "flow-stokes3d-run-v1", NAVIER_STOKES: "flow-navier-stokes3d-
 RECORD = RECORDS[STOKES]
 HEAT = False
 ERROR_PATH = True
-MAX_TETRAHEDRA = 10_000
-#: memory estimate: MB = BASE_MB + PER_TET_MB × tetrahedra (a compact block near the bound: the largest per
-#: tetrahedron measured, rounded up)
-BASE_MB = 115.0
-PER_TET_MB = {STOKES: 0.19, NAVIER_STOKES: 0.21}
-#: time estimate: seconds = TIME_A × (tetrahedra / 1000) ** TIME_B, per type, through the slowest runs measured (the
-#: compact block at 9,216 tetrahedra: Stokes 100 s, Navier–Stokes 525 s); slender shapes take less
-TIME_A = {STOKES: 0.25, NAVIER_STOKES: 1.3}
-TIME_B = 2.7
+#: Studio's limits per solver, the one place a bound or a coefficient lives (a solver a document can choose later
+#: adds its row; the screen reads the run's estimate and refusal words, not this table). "direct" is galerkin's sparse
+#: LU, the solver every document reaches today.
+#:   max_tetrahedra: the bound after the corner split;
+#:   base_mb, per_tet_mb: memory = base_mb + per_tet_mb × tetrahedra, fitted to compact blocks near the bound (the
+#:     largest per tetrahedron measured, rounded up);
+#:   seconds: (fast, slow) power laws a × (tetrahedra / 1000) ** b per type: fast through slender ducts, slow through
+#:     compact blocks (measured alone, twice); the shown range runs from one to the other.
+LIMITS = {
+    "direct": {
+        "max_tetrahedra": 10_000,
+        "base_mb": 115.0,
+        "per_tet_mb": {STOKES: 0.19, NAVIER_STOKES: 0.21},
+        # one exponent per type (least squares over every run measured alone: ducts of 2,400 to 12,624 and compact
+        # blocks of 7,680 and 9,216 tetrahedra, the blocks twice), the coefficients the fastest and the slowest of them
+        "seconds": {STOKES: ((0.061, 2.6), (0.31, 2.6)),
+                    NAVIER_STOKES: ((0.16, 3.15), (0.49, 3.15))},
+    },
+}
+#: a run whose estimate's slow end is above this asks once before it solves
+CONFIRM_SECONDS = 120.0
+MAX_TETRAHEDRA = LIMITS["direct"]["max_tetrahedra"]
 FIELDS = {"speed": ("nodes", "m/s", "speed_m_per_s"),
           "velocity_x": ("nodes", "m/s", "velocity_x_m_per_s"),
           "velocity_y": ("nodes", "m/s", "velocity_y_m_per_s"),
@@ -86,15 +99,34 @@ def kind_of(doc) -> str:
 
 # ----------------------------------------------------------------------------- the bound and the estimate
 
-def estimate(kind: str, tetrahedra: int) -> dict:
-    """The run's estimate before the solve, from runs measured on one machine (labelled as such)."""
-    return {"tetrahedra": int(tetrahedra),
-            "memory_mb": round(BASE_MB + PER_TET_MB[kind] * tetrahedra),
-            "seconds": round(TIME_A[kind] * (tetrahedra / 1000.0) ** TIME_B, 1),
+def solver_of(doc) -> str:
+    """The solver a document asks for (``solver`` in its physics entry; "direct" when it names none)."""
+    return str(next(iter((doc.get("physics") or {}).values())).get("solver", "direct"))
+
+
+def limits_of(doc) -> dict:
+    solver = solver_of(doc)
+    if solver not in LIMITS:
+        raise ValueError(f"Studio has no bound for the {solver!r} solver yet; the document runs with Python or the "
+                         "command line")
+    return LIMITS[solver]
+
+
+def estimate(kind: str, tetrahedra: int, solver: str = "direct") -> dict:
+    """The run's estimate before the solve, from runs measured on one machine (labelled as such): memory for a
+    compact shape, and a time range from a slender duct (fast) to a compact block (slow); Navier–Stokes takes longer
+    when it needs more Newton steps."""
+    lim = LIMITS[solver]
+    (fa, fb), (sa, sb) = lim["seconds"][kind]
+    k = tetrahedra / 1000.0
+    return {"tetrahedra": int(tetrahedra), "solver": solver,
+            "memory_mb": round(lim["base_mb"] + lim["per_tet_mb"][kind] * tetrahedra),
+            "seconds_low": round(fa * k ** fb, 1), "seconds_high": round(sa * k ** sb, 1),
+            "newton": kind == NAVIER_STOKES, "confirm": sa * k ** sb > CONFIRM_SECONDS,
             "note": "estimate from runs measured on one machine"}
 
 
-def fitting_size(doc, tetrahedra: int) -> str:
+def fitting_size(doc, tetrahedra: int, bound: int = MAX_TETRAHEDRA) -> str:
     """The element size that would bring the mesh under the bound (tetrahedra scale as h⁻³), in the document's own
     unit; a suggestion, since the mesher rounds its divisions."""
     size = str((doc.get("mesh") or {}).get("element_size", ""))
@@ -103,20 +135,25 @@ def fitting_size(doc, tetrahedra: int) -> str:
         value = float(number)
     except ValueError:
         return ""
-    scaled = value * (tetrahedra / (0.9 * MAX_TETRAHEDRA)) ** (1 / 3)
+    scaled = value * (tetrahedra / (0.9 * bound)) ** (1 / 3)
     return f"{float(f'{scaled:.2g}'):g} {unit}".strip()
 
 
 def solve_check(doc: dict, mesh) -> tuple[str | None, dict | None]:
     """``(refusal words or None, estimate or None)`` on the kept mesh, before the solve child starts."""
     counts = simcase.check_flow3d(Document.from_dict(copy.deepcopy(doc)), mesh)
-    tets = counts["tetrahedra"]
-    if tets > MAX_TETRAHEDRA:
+    tets, solver = counts["tetrahedra"], solver_of(doc)
+    try:
+        bound = limits_of(doc)["max_tetrahedra"]
+    except ValueError as exc:
+        return f"physics: {exc}.", None
+    if tets > bound:
         return (f"mesh.element_size: the mesh has {tets:,} tetrahedra after the corner split; Studio solves 3D flow on "
-                f"at most {MAX_TETRAHEDRA:,}. A larger mesh.element_size (about {fitting_size(doc, tets)}) fits; "
-                "the document as it is runs outside Studio, with Python (simcase.run) or the command line, up to the "
-                f"engine's own limit ({counts['unknowns']:,} of its 300,000 unknowns here)."), None
-    return None, estimate(kind_of(doc), tets)
+                f"at most {bound:,}. A larger mesh.element_size (about {fitting_size(doc, tets, bound)}) fits. The "
+                "Python API (simcase.run, simcase.solve_flow3d) and the command line have no such bound: the document "
+                f"as it is runs there, up to the engine's own limit ({counts['unknowns']:,} of its 300,000 unknowns "
+                "here)."), None
+    return None, estimate(kind_of(doc), tets, solver)
 
 
 def check_on_mesh(doc: dict, mesh, refused) -> None:

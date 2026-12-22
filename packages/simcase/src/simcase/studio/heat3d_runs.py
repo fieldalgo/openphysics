@@ -58,6 +58,8 @@ _log = logging.getLogger("simcase.studio")
 STEPS = ("mesh", "solve", "done")
 BUSY = "Studio is already running one 3D heat model; wait for it or cancel it."
 CANCELLED = "Run cancelled; nothing kept."
+CONFIRM = ("This solve is estimated to take more than 2 minutes; confirm it to solve on the kept mesh, or make "
+           "mesh.element_size larger.")
 UNANCHORED = ("Fixed temperature is missing on the connected group of regions {regions}: each connected group "
               "of regions needs one (galerkin: each connected component of the mesh needs a Dirichlet node)")
 #: finished runs kept for their answers, counted apart: done runs (the client keeps as many run records,
@@ -121,6 +123,7 @@ class Run:
     solve_dir: str | None = None
     tri_tets: object = field(default=None, repr=False)          # J1: the tetrahedron of each surface triangle
     solve_estimate: dict | None = None                          # a kind's estimate before its solve child
+    confirmed: bool = False                                     # a long solve the person has agreed to (3D flow)
 
 
 def _unanchored(mesh, message: str) -> str | None:
@@ -234,7 +237,7 @@ class Heat3DRuns:
                                                                                     daemon=True).start())
 
     # -- start
-    def start(self, doc: dict, component: str | None = None) -> dict:
+    def start(self, doc: dict, component: str | None = None, confirmed: bool = False) -> dict:
         try:
             mesh3d_jobs.bound(doc)                 # Studio's piece bound, before the document is read
         except GeometryError as exc:
@@ -252,7 +255,7 @@ class Heat3DRuns:
             if any(r.status == "running" for r in self.runs.values()):
                 raise Refused(429, BUSY)
             run = Run(run_id, key, comp, doc, est["seconds"], unit=str(model_comp.length_unit),
-                      pm_per_unit=int(model_comp.pm_per_unit))
+                      pm_per_unit=int(model_comp.pm_per_unit), confirmed=bool(confirmed))
             kept = self.meshes.kept_for(doc, comp)
             if kept is not None and run_kinds.for_document(doc).child_solve:
                 answers = run_kinds.for_document(doc).answers
@@ -376,6 +379,11 @@ class Heat3DRuns:
                 return
             with self.lock:
                 run.solve_estimate = est
+            if est and est.get("confirm") and not run.confirmed:
+                # a long solve asks once: the run stops here with its estimate, the mesh stays kept, and Run with
+                # "confirmed": true solves on it
+                self._finish(run, confirm={"message": CONFIRM, "code": "W-CONFIRM", "estimate": est})
+                return
         else:
             over = heat3d_transient.size_refusal(run.doc, len(kept.nodes))
             if over:                                # after the mesh step, before the solve child
@@ -454,12 +462,14 @@ class Heat3DRuns:
             while len(self.dropped) > MAX_DROPPED:
                 del self.dropped[next(iter(self.dropped))]
 
-    def _finish(self, run: Run, *, result=None, values=None, error=None) -> None:
+    def _finish(self, run: Run, *, result=None, values=None, error=None, confirm=None) -> None:
         with self.lock:
             if run.cancel or run.status != "running":
                 return                                      # a cancelled run keeps nothing
             run.ended = time.monotonic()
-            if error is not None:
+            if confirm is not None:
+                run.status, run.error = "confirm", confirm
+            elif error is not None:
                 run.status, run.error, run.kept = "error", error, None
             else:
                 run.status, run.step, run.result, run.values = "done", "done", result, values
@@ -1022,17 +1032,20 @@ def _answer(fn, *args):
 @router.post("/api/model3d/run")
 async def model3d_run(request: Request):
     try:
-        tree, found = read_envelope(await request.body(), optional=("component",))
+        tree, found = read_envelope(await request.body(), optional=("component", "confirmed"))
         component = tree.get("component")
         if component is not None and not isinstance(component, str):
             raise RequestRefused("component: a component name is a string")
+        confirmed = tree.get("confirmed", False)
+        if not isinstance(confirmed, bool):
+            raise RequestRefused("confirmed: true or false")
     except RequestRefused as exc:
         return exc.reply()
     if found:
         return JSONResponse({"detail": "; ".join(f"{d.path or '<document>'}: {d.message} ({d.code})" for d in found)},
                             status_code=400, headers=NO_STORE)
     try:
-        return JSONResponse(await run_in_threadpool(runs.start, tree["doc"], component), headers=NO_STORE)
+        return JSONResponse(await run_in_threadpool(runs.start, tree["doc"], component, confirmed), headers=NO_STORE)
     except Refused as exc:
         return _refusal(exc)
 

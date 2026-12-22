@@ -164,7 +164,14 @@ test('K6: the drawn surface is the record\'s arrays; the value rows are the reco
 test('K9: equal word tables with Hangul; the progress line with the estimate reads in Korean',()=>{
  assert.deepEqual(Object.keys(V.STRINGS.en).sort(),Object.keys(V.STRINGS.ko).sort());
  for(const [k,v] of Object.entries(V.STRINGS.ko))assert.match(v,/[\uac00-\ud7a3]/,k);
- const line=M.runProgress({status:'running',step:'solve',elapsed_s:3,solve_estimate:{tetrahedra:4608,memory_mb:991,seconds:15.5,note:'estimate from runs measured on one machine'}});
- assert.equal(line,'Solving · 0:03 · estimate for 4,608 tetrahedra: about 16 s and 991 MB (estimate from runs measured on one machine)');
- assert.equal(K.korean(line),'해석 중 · 0:03 · 사면체 4,608개의 추정: 약 16초, 991 MB (한 컴퓨터에서 잰 실행으로 낸 추정)');
+ const est={tetrahedra:9216,memory_mb:2050,seconds_low:110,seconds_high:540,newton:true,note:'estimate from runs measured on one machine'};
+ const line=M.runProgress({status:'running',step:'solve',elapsed_s:3,solve_estimate:est});
+ assert.equal(line,'Solving · 0:03 · estimate for 9,216 tetrahedra: about 2–9 min and up to 2,050 MB (estimate from runs measured on one machine; more Newton steps take longer)');
+ assert.equal(K.korean(line),'해석 중 · 0:03 · 사면체 9,216개의 추정: 약 2–9분, 최대 2,050 MB (한 컴퓨터에서 잰 실행으로 낸 추정; 뉴턴 반복이 많으면 더 걸림)');
+ const ask=M.runProgress({status:'confirm',error:{estimate:{...est,seconds_low:40,seconds_high:180,newton:false}}});
+ assert.equal(ask,'Waiting for you to confirm the solve · estimate for 9,216 tetrahedra: about 40 s–3 min and up to 2,050 MB (estimate from runs measured on one machine)');
+ assert.equal(K.korean(ask),'풀이 확인을 기다립니다 · 사면체 9,216개의 추정: 약 40초–3분, 최대 2,050 MB (한 컴퓨터에서 잰 실행으로 낸 추정)');
+ assert.equal(M.durationRange(20,40),'about 20–40 s');assert.equal(M.durationRange(30,30.4),'about 30 s');
+ assert.equal(K.korean('This solve is estimated to take more than 2 minutes; confirm it to solve on the kept mesh, or make mesh.element_size larger.'),
+  '이 풀이는 2분을 넘을 것으로 추정됩니다. 확인하면 남겨 둔 메시에서 풀고, 아니면 mesh.element_size를 키우세요.');
 });
