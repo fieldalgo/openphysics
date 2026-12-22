@@ -3916,6 +3916,7 @@
   "specific_interfacial_area": "specific_interfacial_area",
   "spectral_acceleration": "spectral_acceleration",
   "spectral_displacement": "spectral_displacement",
+  "spectral_radius": "spectral_radius",
   "speed_of_sound": "speed_of_sound",
   "spring_force": "spring_force",
   "spring_moment": "spring_moment",
