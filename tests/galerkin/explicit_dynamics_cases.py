@@ -111,7 +111,8 @@ def bar_vibration(n, periods=20, per_period=50, amplitude=1.0):
     exact = [(2*k - 1)*C_BAR/(4*L_BAR) for k in range(1, 6)]
     discrete = []
     for target in exact:
-        lam = eigsh(K, k=1, M=sp.diags(m), sigma=(2*np.pi*target)**2, which="LM", return_eigenvectors=False)[0]
+        lam = eigsh(K, k=1, M=sp.diags(m), sigma=(2*np.pi*target)**2, which="LM", return_eigenvectors=False,
+                    v0=np.ones(K.shape[0]))[0]
         discrete.append(float(np.sqrt(lam)/(2*np.pi)))
     X = mesh.nodes
     v0 = np.zeros_like(X)
@@ -353,7 +354,10 @@ def critical(name, ratios=(0.99, 1.01), steps=5000, alpha_factor=0.0, seed=7):
     body = body_of(mesh, E, nu, rho)
     x0, held = face_dofs(mesh, 0, 0.0)
     K, m, free = linear_pencil(body, held)
-    lam = eigsh(K, k=1, M=sp.diags(m), which="LA", return_eigenvectors=False, tol=1e-12)[0]
+    # a fixed start vector: eigsh's default is random, and near the critical step the reported plain growth of
+    # K + W follows the last bits of dt_true (review of stage 1)
+    start = np.random.default_rng(20261222).standard_normal(K.shape[0])
+    lam = eigsh(K, k=1, M=sp.diags(m), which="LA", return_eigenvectors=False, tol=1e-12, v0=start)[0]
     dt_true = 2/np.sqrt(lam)
     est = body.stable_step(np.zeros((body.n, 3)))
     omega_bound = 2/est
