@@ -57,6 +57,11 @@ A tetrahedron whose four vertices all lie on fully prescribed faces is refused, 
   `M du/dt + A u + C(u) u + B^T p - f` at the tag's prescribed components. A node shared by two tags
   counts in both, so tags that share edges do not add up to their union; prescribe the union as one
   tag to get its force.
+- `volumetric_flow_rate` `{tag: (S+1,)}` in m³/s, for every face tag of the mesh: the outward flux
+  `∫ u · n dA` at every instant, `time[0]` included. Measured (registered 2026-12-22,
+  `tests/galerkin/test_transient_navier_stokes_boundary_fields.py`): against the exact Beltrami fluxes of the
+  faces, order 4.01 on `4 → 8` (errors `3.10e-4` → `1.92e-5`; gate `>= 2.8`), and exact within `1e-12` for a
+  velocity linear in `x`, `u = (a + b x, -b y/2, -b z/2)`.
 - `newton_residuals` `(S,)`: the final normalized residual of every step.
 - `iteration_count`: the number of Newton solves over all steps.
 

@@ -54,7 +54,11 @@ class TransientNavierStokesResult(ResultSurface):
     ``edges``), velocity[0] the initial velocity as used; pressure (S, N) Pa at the nodes, where **pressure[k]
     is the pressure at time[k+1]** (no pressure is defined at time[0]: only a velocity is given there);
     newton_residuals (S,) the final normalized residual of every step; iteration_count the number of Newton
-    solves over all steps. Arrays are read-only.
+    solves over all steps. wall_force_per_depth {tag: (S, 2)} N/m for every prescribed-velocity tag, the force the
+    fluid exerts on that boundary at time[k+1]: minus the consistent reactions (rho-mass term, viscous, convective,
+    pressure and load) summed over the velocity dofs on the tag's edges, so a dof shared by two tags counts in both.
+    volumetric_flow_rate_per_depth {tag: (S+1,)} m^2/s for every tag of mesh.boundary_edges, int u . n ds with n
+    outward (positive leaving the domain), at every instant. Arrays are read-only.
     """
     mesh: Mesh
     time: np.ndarray
@@ -63,11 +67,14 @@ class TransientNavierStokesResult(ResultSurface):
     pressure: np.ndarray
     newton_residuals: tuple
     iteration_count: int
+    wall_force_per_depth: Mapping = MappingProxyType({})
+    volumetric_flow_rate_per_depth: Mapping = MappingProxyType({})
 
     coordinate_system = "cartesian"
     BASIS = "planar"
     PER_DEPTH_KIND = "flow rates and powers"
-    UNITS = MappingProxyType({"time": "s", "velocity": "m/s", "pressure": "Pa", "iteration_count": "1"})
+    UNITS = MappingProxyType({"time": "s", "velocity": "m/s", "pressure": "Pa", "iteration_count": "1",
+                              "wall_force_per_depth": "N/m", "volumetric_flow_rate_per_depth": "m^2/s"})
 
 
 def _at(value, t):
@@ -92,6 +99,30 @@ class _Transient(_ns_common.NavierStokes):
         self.prescribed_all, self.traction_all, self.force_all = prescribed, traction, force
         nn = np.einsum("tq,qi,qj->tij", self.weights_rho, self.p2_values, self.p2_values)
         self.M = self._matrix({(0, 0): nn, (1, 1): nn})       # rho-weighted P2 mass, both components
+        self.tag_dofs = {}
+        for tag in (prescribed or {}):
+            edges = self.tag_edges(tag, "prescribed_velocity")
+            dofs = {int(d) for a, b in edges.tolist() for d in (a, b, self._edge_dof(a, b))}
+            if tag in mesh.boundary and tag not in mesh.boundary_edges:
+                dofs.update(int(d) for d in np.asarray(mesh.boundary[tag]).tolist())
+            self.tag_dofs[tag] = np.array(sorted(dofs), dtype=int)
+        self.flow_edges = {tag: self.tag_edges(tag, "boundary") for tag in mesh.boundary_edges
+                           if len(mesh.boundary_edges[tag])}
+
+    def momentum(self, u, pressure, coefficient, history):
+        """The momentum residual of a step at every row: coefficient M u + A u + C(u) u + B^T p - load - history."""
+        return (coefficient * (self.M @ u) + self.A @ u + self.oseen(u) @ u + self.B.T @ pressure - self.load
+                - history)
+
+    def forces(self, u, pressure, coefficient, history):
+        """{tag: (2,) N/m}: minus the sum of the consistent reactions at each tag's velocity dofs."""
+        momentum = self.momentum(u, pressure, coefficient, history)
+        return {tag: np.array([-momentum[dofs].sum(), -momentum[dofs + self.n2].sum()])
+                for tag, dofs in self.tag_dofs.items()}
+
+    def flows(self, u):
+        """{tag: m^2/s}: int u . n ds over each boundary tag's edges, n outward."""
+        return {tag: self.boundary_flux(u, edges) for tag, edges in self.flow_edges.items()}
 
     def at_time(self, t):
         """Set the prescribed values and the load at time t."""
@@ -137,9 +168,14 @@ def _times(time):
     return t, float(dt[0])
 
 
-def _solve(mesh, *, mass_density, dynamic_viscosity, time, initial_velocity, prescribed_velocity=None, traction=None,
-           body_force_density=None, element_order=2):
+def _solve(mesh, **kwargs):
     """The problem, time, velocities (S+1, 2 n2), pressures (S, N), final residuals and Newton counts per step."""
+    return _solve_all(mesh, **kwargs)[:6]
+
+
+def _solve_all(mesh, *, mass_density, dynamic_viscosity, time, initial_velocity, prescribed_velocity=None,
+               traction=None, body_force_density=None, element_order=2):
+    """``_solve``'s values, then the wall forces {tag: [(2,)] per step} and flow rates {tag: [per instant]}."""
     _stokes.refuse(mass_density=mass_density, dynamic_viscosity=dynamic_viscosity, time=time,
                    prescribed_velocity=prescribed_velocity, traction=traction, body_force_density=body_force_density,
                    initial_velocity=initial_velocity)
@@ -160,6 +196,8 @@ def _solve(mesh, *, mass_density, dynamic_viscosity, time, initial_velocity, pre
                          "nodes, then the edge midpoints), or a callback (x, y) -> (..., 2)")
     velocities = [np.concatenate([start[:, 0], start[:, 1]])]
     pressures, finals, counts = [], [], []
+    forces = {tag: [] for tag in problem.tag_dofs}
+    flows = {tag: [value] for tag, value in problem.flows(velocities[0]).items()}
     for step in range(1, len(t)):
         problem.at_time(t[step])
         fixed = np.concatenate([problem.fixed, problem.fixed + n2])
@@ -187,11 +225,15 @@ def _solve(mesh, *, mass_density, dynamic_viscosity, time, initial_velocity, pre
                 f"time step {step} (t = {t[step]:.6g} s): no convergence in {_NEWTON_STEPS} Newton solves "
                 f"(normalized residual {residuals[-1]:.3e} > {_TOLERANCE:g}); a smaller time step may help",
                 step, residuals)
+        for tag, force in problem.forces(u, pressure, coefficient, history).items():
+            forces[tag].append(force)
+        for tag, value in problem.flows(u).items():
+            flows[tag].append(value)
         velocities.append(u)
         pressures.append(pressure)
         finals.append(residuals[-1])
         counts.append(len(residuals))
-    return problem, t, np.array(velocities), np.array(pressures), finals, counts
+    return problem, t, np.array(velocities), np.array(pressures), finals, counts, forces, flows
 
 
 def solve_transient_navier_stokes(mesh, *, mass_density, dynamic_viscosity, time, initial_velocity,
@@ -210,7 +252,7 @@ def solve_transient_navier_stokes(mesh, *, mass_density, dynamic_viscosity, time
     The result's pressure[k] belongs to time[k+1]. Raises TransientNavierStokesConvergenceError when a step's
     Newton iteration does not reach a normalized residual of 1e-10 in 10 solves.
     """
-    problem, t, velocities, pressures, finals, counts = _solve(
+    problem, t, velocities, pressures, finals, counts, forces, flows = _solve_all(
         mesh, mass_density=mass_density, dynamic_viscosity=dynamic_viscosity, time=time,
         initial_velocity=initial_velocity, prescribed_velocity=prescribed_velocity, traction=traction,
         body_force_density=body_force_density, element_order=element_order)
@@ -220,4 +262,6 @@ def solve_transient_navier_stokes(mesh, *, mass_density, dynamic_viscosity, time
                     None if mesh.regions is None else mesh.regions.copy(), mesh.region_names)
     return TransientNavierStokesResult(
         snapshot, readonly_copy(t), readonly_copy(np.stack([velocities[:, :n2], velocities[:, n2:]], axis=-1)),
-        readonly_copy(problem.space.edges), readonly_copy(pressures), tuple(finals), int(sum(counts)))
+        readonly_copy(problem.space.edges), readonly_copy(pressures), tuple(finals), int(sum(counts)),
+        MappingProxyType({tag: readonly_copy(np.array(v).reshape(-1, 2)) for tag, v in forces.items()}),
+        MappingProxyType({tag: readonly_copy(np.array(v, dtype=float)) for tag, v in flows.items()}))
