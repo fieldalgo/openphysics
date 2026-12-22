@@ -24,10 +24,10 @@ const left='body3/extrude2/sketch1/side/left';
 /** The busbar with the sweep's parameter and values replaced. */
 const swept=(parameter,values,extra={})=>{const d=busbar();d.studies[1]={...d.studies[1],parameter,values,...extra};return d;};
 
-test('the version 12 example is read as the current version (15) with nothing else changed, and a sweep point writes one field',()=>{
+test('the version 12 example is read as the current version (16) with nothing else changed, and a sweep point writes one field',()=>{
  const example=busbar();
  assert.equal(example.version,12);
- assert.equal(text(S.readCadDocument(example)),text({...example,version:15}));
+ assert.equal(text(S.readCadDocument(example)),text({...example,version:16}));
  assert.deepEqual(Object.keys(example.studies[1]),['id','name','kind','study','parameter','values']);
  // each point: the value at the dimension, every other key unchanged, the sweep entry included
  for(const [k,value] of example.studies[1].values.entries()){
