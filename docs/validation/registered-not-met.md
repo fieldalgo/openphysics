@@ -556,15 +556,15 @@ workflow and fails when this page and the documentation disagree in either direc
 ### [magnetostatics_3d.md](../packages/galerkin/magnetostatics_3d.md)
 
 - **Item** ([Validation](../packages/galerkin/magnetostatics_3d.md#validation)): Case: T1 toroid, rectangular section, `J = curl(Pi T)`, Kuhn box n = 14, 28, 42; Reference: `mu0/(2 pi) F (h + 2t/3)`, exact; no box error; Finest error: -1.116e-2; Observed orders: 1.77, 1.88; Extrapolated: +1.6e-3 (p = 1.71); Criterion: final ≤ 1e-2, order ≥ 1.0, extrapolated ≤ 3e-3; Verdict: final **not met** (1.116e-2); order and extrapolation met
-  - **Cause:** not documented
+  - **Cause:** "The T1 error is an ordinary discretization error whose constant is larger than the registration assumed"
   - **Next action:** not documented
   - **Impact:** 3D magnetostatics and the inductance matrix: not established: "T1 toroid, rectangular section, `J = curl(Pi T)`, Kuhn box n = 14, 28, 42; Reference: `mu0/(2 pi) F (h + 2t/3)`, exact; no box error; Finest error: -1.116e-2"
 - **Item** ([Nonlinear B–H](../packages/galerkin/magnetostatics_3d.md#nonlinear-bh)): Case: M1, I3 = 1580259.8 A (2.5 T); Reference: as above; Meshes: as above; Finest error: Λ -6.44e-3; Observed orders: 1.14, **0.88**, 3.66; Extrapolated: **no fit** (no root of the three-point model); Criterion: as above; Verdict: final met; **order and extrapolation not met**
-  - **Cause:** not documented
+  - **Cause:** "At I3 the saturated core passes 15.7 % of I Λ to the air, which makes the anomaly visible in Λ"
   - **Next action:** not documented
   - **Impact:** 3D magnetostatics and the inductance matrix: not established: "Observed orders: 1.14, **0.88**, 3.66; Extrapolated: **no fit** (no root of the three-point model)"
 - **Item** ([Nonlinear B–H](../packages/galerkin/magnetostatics_3d.md#nonlinear-bh)): Case: M2(a) coax with Froehlich sleeve, I = 20114.2 A; Reference: exact Λ′; Meshes: clmax 0.1 → 0.025; Finest error: 3D -4.6e-4; 2D -2.4e-3; Observed orders: 3D 2.55, 0.83, 2.18; Extrapolated: no fit; Criterion: 3D final ≤ 5e-3; 3D − 2D ≤ the larger error on every mesh; Verdict: 3D final met; **3D − 2D not met at clmax 0.05** (1.73e-3 > 1.30e-3), met on the other three
-  - **Cause:** not documented
+  - **Cause:** "the anomaly sits in the iron sleeve, whose error changes sign at clmax 0.05"
   - **Next action:** not documented
   - **Impact:** 3D magnetostatics and the inductance matrix: not established: "**3D − 2D not met at clmax 0.05** (1.73e-3 > 1.30e-3)"
 - **Item** ([Nonlinear B–H](../packages/galerkin/magnetostatics_3d.md#nonlinear-bh)): Consistency (M3, every mesh): `dLambda/dI` by the tangent against a Richardson central difference (steps 1e-3 I and 5e-4 I) ≤ 7.8e-9 and `dW'/dI = Lambda` ≤ 9.0e-9 (bound 1e-6); the pointwise identity `w + w* = H B` ≤ 1.1e-15; the two-conductor incremental matrix symmetric to 1e-17 and its L21 against a difference ≤ 2.5e-12. `I Lambda = W + W'` (bound 1e-10): met except M1 I1 at s = 0.8, **1.5e-10**, where `a^T r / a^T b` is the same 1.5e-10 — the stop's residual, not the material. Newton (M4): at most 8 iterations, no damped step in any registered solve; the registered order estimate `log r_(k+1) / log r_k` on the last pair with `r_(k+1) ≥ 1e3 eps_floor` (eps_floor = 2.03e-16, measured before results) is **1.25–1.85, below the registered 1.8** except one mesh; the residual sequence is quadratic with a large constant (`r_(k+1) / r_k^2` about 2e5), which that estimate reads as a lower order. Post-hoc diagnostic only: the three-point order `log(r_(k+1)/r_k) / log(r_k/r_(k-1))` on the same pair is 1.81–2.07 (1.62–1.73 at I3). A linear curve converges in one iteration with linkage equal to stage 1 to ≤ 9.3e-13 (met); its **B differs by up to 3.6e-11, above the registered 1e-12**: the post-hoc check B difference ≤ the B of the unapplied last step (3.5e-11 to 2.8e-10) holds, both being rounding of the two solves at a 1000:1 permeability contrast. The registered judgements that were not met are asserted unchanged in `tests/galerkin/test_magnetostatics3d_nonlinear_registered.py`, kept out of batches.
@@ -572,7 +572,7 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Next action:** not documented
   - **Impact:** 3D magnetostatics and the inductance matrix: not established: "the registered order estimate `log r_(k+1) / log r_k` on the last pair with `r_(k+1) ≥ 1e3 eps_floor` (eps_floor = 2.03e-16, measured before results) is **1.25–1.85, below the registered 1.8**"
 - **Item** ([Permanent magnets and force](../packages/galerkin/magnetostatics_3d.md#permanent-magnets-and-force)): Case: P2 two spheres 0.35 m apart, force on sphere 2 (shell 0.03 / 0.06 m); Reference: dipole–dipole `grad(m2 . B1)`, -639.73 N; Finest error: -9.24e-3 / -5.96e-3; Last orders: **30.0, -25.8 / 4.41, -2.16**; Extrapolated: **-1.35e-2 / no fit**; Criterion: ≤ 2e-2, ≥ 1.0, ≤ 5e-3; Verdict: final met; **orders and extrapolation not met** (values -598, -659, -640, -634 N: not monotone)
-  - **Cause:** not documented
+  - **Cause:** "The cause is mesh-realization noise in the discrete energy"
   - **Next action:** not documented
   - **Impact:** 3D magnetostatics and the inductance matrix: not established: "Last orders: **30.0, -25.8 / 4.41, -2.16**; Extrapolated: **-1.35e-2 / no fit**"
 - **Item** ([Permanent magnets and force](../packages/galerkin/magnetostatics_3d.md#permanent-magnets-and-force)): Case: P3 sphere 0.2 m over a `mu = inf` plane (natural face), F_z; Reference: image dipole, -375.00 N; Finest error: -1.27e-3 / -3.73e-3; Last orders: 2.75, 11.6 / 4.16, 2.44; Extrapolated: **no fit / no fit**; Criterion: as P2; Verdict: final and orders met; **extrapolation not met**
@@ -592,7 +592,7 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Next action:** "The acceptance target of that projection became the larger of the load's measure and `64 * 2**-52`."
   - **Impact:** 3D magnetostatics and the inductance matrix: not established: "the held-out T1 toroid without flux walls, n = 24, fell back"
 - **Item** ([Derivatives (JAX, PyTorch)](../packages/galerkin/magnetostatics_3d.md#derivatives-jax-pytorch)): Check: Layered boxes against their closed forms; Criterion: 1e-10, if κε·100 ≤ 1e-10; Measured: κ = 6.7e4 and 1.1e5: not decidable (errors ≤ 1.7e-15); Verdict: not decidable
-  - **Cause:** not documented
+  - **Cause:** "The registered case, contrast 50 on 6³, therefore sits 15 to 25 times above the limit"
   - **Next action:** not documented
   - **Impact:** 3D magnetostatics and the inductance matrix: not established: "Layered boxes against their closed forms; Criterion: 1e-10, if κε·100 ≤ 1e-10; Measured: κ = 6.7e4 and 1.1e5"
 
@@ -663,23 +663,23 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Next action:** not documented
   - **Impact:** 3D steady Navier–Stokes flow (Taylor–Hood tetrahedra): not established: "G4 discrimination; Case: the same ladder with `"pressure_mass"`; Gate: at Re 100, `it_lsc <= 0.5 it_pressure_mass`"
 - **Item** ([Velocity-block variants tried after the single V-cycle](../packages/galerkin/navier_stokes3d.md#velocity-block-variants-tried-after-the-single-v-cycle)): Check: K2' it(8)/it(4); Gate: `<= 1.3`, manufactured and Beltrami; Inner GMRES: **not met**: 84/29 = 2.90, 55/29 = 1.90; P2 → P1 two-level: **not met**: 30/23 = 1.304, 35/32 = 1.09
-  - **Cause:** not documented
+  - **Cause:** "The velocity approximation degrades with h, and so does LSC itself"
   - **Next action:** "Tried after the inner variant missed the gate, with the same criteria."
   - **Impact:** 3D steady Navier–Stokes flow (Taylor–Hood tetrahedra): not established: "K2' it(8)/it(4); Gate: `<= 1.3`, manufactured and Beltrami"
 - **Item** ([Velocity-block variants tried after the single V-cycle](../packages/galerkin/navier_stokes3d.md#velocity-block-variants-tried-after-the-single-v-cycle)): Check: K2' it(16)/it(8) (switch row); Gate: `<= 1.2`; Inner GMRES: not run; P2 → P1 two-level: **not met**: 49/30 = 1.63, 65/35 = 1.86
-  - **Cause:** not documented
+  - **Cause:** "The velocity approximation degrades with h, and so does LSC itself"
   - **Next action:** not documented
   - **Impact:** 3D steady Navier–Stokes flow (Taylor–Hood tetrahedra): not established: "K2' it(16)/it(8) (switch row); Gate: `<= 1.2`"
 - **Item** ([Velocity-block variants tried after the single V-cycle](../packages/galerkin/navier_stokes3d.md#velocity-block-variants-tried-after-the-single-v-cycle)): Check: K4' lid cavity Re 400, LSC against pressure mass; Gate: `it_lsc <= 0.5 it_pm`; Inner GMRES: n = 8: **not met**, 48 against 77 (0.62); P2 → P1 two-level: n = 8: met, 46 against 146 (0.32); n = 16: **not met**, 76 against 144 (0.528)
-  - **Cause:** not documented
+  - **Cause:** "the n = 16 miss of the two-level variant follows from LSC's own growth with the mesh"
   - **Next action:** not documented
   - **Impact:** 3D steady Navier–Stokes flow (Taylor–Hood tetrahedra): not established: "K4' lid cavity Re 400, LSC against pressure mass; Gate: `it_lsc <= 0.5 it_pm`"
 - **Item** ([Rows CI does not run](../packages/galerkin/navier_stokes3d.md#rows-ci-does-not-run)): Row: G2 to n = 16, `"gmres"`; Gate: `it(16)/it(8) <= 1.3`; Measured: **registered, not met**: 124.8/84.8 = 1.47 (M), 124.3/67.0 = 1.86 (B)
-  - **Cause:** not documented
+  - **Cause:** "The G2 growth to n = 16 has the same two sources"
   - **Next action:** not documented
   - **Impact:** 3D steady Navier–Stokes flow (Taylor–Hood tetrahedra): not established: "G2 to n = 16, `"gmres"`; Gate: `it(16)/it(8) <= 1.3`"
-- **Item** ([Limits](../packages/galerkin/navier_stokes3d.md#limits)): - `"direct"`: memory grows quickly with the mesh; above 300,000 unknowns the solver refuses. `"gmres"`: the iteration count grows with the mesh (the registered mesh-independence gate is not met), it is validated up to Re = 100, and it refuses above 1,000,000 unknowns.
-  - **Cause:** not documented
+- **Item** ([Limits](../packages/galerkin/navier_stokes3d.md#limits)): - `"direct"`: memory grows quickly with the mesh; above 300,000 unknowns the solver refuses. `"gmres"`: the iteration count grows with the mesh (the registered mesh-independence gate is not met), it is validated up to Re = 100, and it refuses above 1,000,000 unknowns. The growth comes from both the velocity V-cycle and LSC itself, each about 1.2 to 1.75 per halving of h (post hoc measurement, "Causes behind the missed K2', G2 and K4' gates").
+  - **Cause:** "The growth comes from both the velocity V-cycle and LSC itself, each about 1.2 to 1.75 per halving of h"
   - **Next action:** not documented
   - **Impact:** 3D steady Navier–Stokes flow (Taylor–Hood tetrahedra): not established: "the registered mesh-independence gate is not met"
 
@@ -960,7 +960,7 @@ workflow and fails when this page and the documentation disagree in either direc
 ### [stokes3d.md](../packages/galerkin/stokes3d.md)
 
 - **Item** ([Limits](../packages/galerkin/stokes3d.md#limits)): - The pressure block is weakly felt: scaling `P_p` by 100 raised the count only 1.59 times (registered: at least 2 times, **not met**).
-  - **Cause:** not documented
+  - **Cause:** "Cause (post hoc, 2026-12-22): not identified."
   - **Next action:** not documented
   - **Impact:** 3D Stokes flow on Taylor–Hood tetrahedra: not established: "scaling `P_p` by 100 raised the count only 1.59 times (registered: at least 2 times, **not met**)"
 - **Item** ([Limits](../packages/galerkin/stokes3d.md#limits)): - **Iteration growth with the first factor.** With the incomplete factor first registered (drop tolerance 1e-4, fill factor 10) the count grew faster than predicted: 118, 145 and 590 iterations for D2 at n = 4, 8 and 16 (registered: n = 16 at most 3 times n = 4, **not met**). A retry at drop 1e-6, fill 30 also failed on a duct of aspect 0.75 (3.62 times; gate 3). A diagnosis found that the incomplete factor stops resembling the scalar stiffness at n = 16, and the factor without dropping, registered next, meets the gate (see Validation). It is the default now.
@@ -968,7 +968,7 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Next action:** "the factor without dropping, registered next, meets the gate (see Validation)"
   - **Impact:** 3D Stokes flow on Taylor–Hood tetrahedra: not established: "118, 145 and 590 iterations for D2 at n = 4, 8 and 16 (registered: n = 16 at most 3 times n = 4, **not met**)"
 - **Item** ([Validation](../packages/galerkin/stokes3d.md#validation)): - **Flow rate.** At n = 16 the gate was ≤ 1e-4. The aspect-2 duct gives −1.17e-4, so **this clause is not met** (prediction about 1e-5). The failing assertion is kept in a separate commit outside the batch. The square duct at n = 16 is not evaluable, and neither is its wall-shear report.
-  - **Cause:** not documented
+  - **Cause:** "The flow-rate error converges fast but with a large constant"
   - **Next action:** not documented
   - **Impact:** 3D Stokes flow on Taylor–Hood tetrahedra: not established: "**Flow rate.** At n = 16 the gate was ≤ 1e-4. The aspect-2 duct gives −1.17e-4"
 - **Item** ([Iterative solver (MINRES)](../packages/galerkin/stokes3d.md#iterative-solver-minres)): - **Injection checks.** An identity preconditioner raises the D2 n = 8 count from 145 to 4,298 (gate: at least 5 times, met). Scaling the pressure block by 100 raises it to 230 (1.59 times; gate: at least 2 times, **not met**; kept as a failing assertion in a separate commit outside the batch). A constant scale only moves the negative eigenvalue cluster of the preconditioned system toward zero, which MINRES barely feels. An injection registered after that failure scales the pressure block by 100 on the vertices with x < 0.5 only, which widens the cluster: 145 to 901 iterations (6.21 times; gate at least 2 times, met; predicted 3–10). A pressure block built with mu = 1 on the region table mu = (1, 3) raises the count only 1.40 times (reported), so such a bug is not caught.
@@ -976,7 +976,7 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Next action:** "An injection registered after that failure scales the pressure block by 100 on the vertices with x < 0.5 only"
   - **Impact:** 3D Stokes flow on Taylor–Hood tetrahedra: not established: "Scaling the pressure block by 100 raises it to 230 (1.59 times; gate: at least 2 times, **not met**"
 - **Item** ([Iterative solver (MINRES)](../packages/galerkin/stokes3d.md#iterative-solver-minres)): - Iteration growth: 118, 145, 590 for n = 4, 8, 16 (gate: at most 3 times from n = 4 to 16, **not met**; kept as a failing assertion in a separate commit outside the batch).
-  - **Cause:** not documented
+  - **Cause:** "The cause is the fill cap, not the drop tolerance"
   - **Next action:** "Iteration growth with the factor without dropping (registered after the two failures above)."
   - **Impact:** 3D Stokes flow on Taylor–Hood tetrahedra: not established: "Iteration growth: 118, 145, 590 for n = 4, 8, 16 (gate: at most 3 times from n = 4 to 16, **not met**"
 
