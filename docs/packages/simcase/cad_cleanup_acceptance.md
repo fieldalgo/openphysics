@@ -18,7 +18,7 @@ fitted or read from an implementation. Gaps found in the contract text are liste
 that depends on one says so.
 
 The corpus is [`tests/simcase/cad_cleanup_cases.json`](../../../tests/simcase/cad_cleanup_cases.json) with
-40 cases: IO1 to IO6, CR1 to CR8, CD1 to CD10, RE1 to RE9, RC1 to RC3, and RA1, RA1b, RA2 and RA2b.
+42 cases: IO1 to IO6, CR1 to CR10, CD1 to CD10, RE1 to RE9, RC1 to RC3, and RA1, RA1b, RA2 and RA2b.
 [`test_cad_cleanup_corpus.py`](../../../tests/simcase/test_cad_cleanup_corpus.py) checks, without any implementation,
 each case's shape, that the STEP files are the generator's bytes, the files' free edges, loops, gaps and sewing
 estimates from their own vertices, and every volume, area and heat flow by a route of its own. A runner is written when
@@ -26,7 +26,7 @@ the implementation lands.
 
 ## Files
 
-[`cad_cleanup_steps.py`](../../../tests/simcase/cad_cleanup_steps.py) writes six files of a 10 mm cube with planar faces
+[`cad_cleanup_steps.py`](../../../tests/simcase/cad_cleanup_steps.py) writes eight files of a 10 mm cube or one of its faces with planar faces
 into `tests/simcase/data/cad_step/stage8/`. Two faces share an edge only where they use the same two vertices, so a face
 given its own vertices leaves its edges free:
 
@@ -34,7 +34,8 @@ given its own vertices leaves its edges free:
 - `s8_box_shift_0p01.step`, `s8_box_shift_0p5.step`: the top face on its own vertices, lifted 0.01 and 0.5 mm;
 - `s8_box_tilt.step`: the top face at z = 10.02 + 0.003 y mm, a gap from 0.02 to 0.05 mm;
 - `s8_box_open_top.step`: the top face missing, the shell still declared closed in a `MANIFOLD_SOLID_BREP`;
-- `s8_box_surface.step`: the same five faces as an `OPEN_SHELL` of a `SHELL_BASED_SURFACE_MODEL`.
+- `s8_box_surface.step`: the same five faces as an `OPEN_SHELL` of a `SHELL_BASED_SURFACE_MODEL`;
+- `s8_square_open_solid.step`, `s8_square_surface.step`: one 10 mm square, declared as a solid and as a surface model.
 
 ## Tolerances
 
@@ -80,6 +81,8 @@ outside its sizes are not in the reply.
 | CR6 | registered | A closed cube needs nothing: kept, unchanged, nothing true | files, construction | Linux, macOS, Windows | kept, `nothing` true, V 1000 mm³ (1e-12), sources unchanged; also with short edge and sliver 0 | — |
 | CR7 | registered | short_edge_mm and sliver_mm above the body's tolerance are refused unsupported | files, construction | Linux, macOS, Windows | each `CAD_REPAIR` `unsupported`, `params` key, value 1, the body's tolerance | — |
 | CR8 | registered | Heat through a patched face: 10 W across the cube, exact | files, construction, closed form | Linux, macOS, Windows | the patch held at 400 K, the bottom at 300 K, k 10 W/(m K): 10 W (1e-9); T = 300 + 10 z/mm K | — |
+| CR9 | registered | A repair that closes a single square encloses no volume: refused invalid, checks volume | files | Linux, macOS, Windows | the square lists as `open_solid`, 4 free edges, one planar 40 mm loop, no estimate; `repair` with `patch_holes`: `CAD_REPAIR` `invalid`, `checks` holds `"volume"`, `volume_mm3` null or at most 1e-9 × (10√2)³ = 2.83e-6 mm³ (registered against `228bedd6a`) | — |
+| CR10 | registered | A surface model is not handed to a repair: its import stays refused open | files | Linux, macOS, Windows | one square and the five-face set, each as a surface model, imported then repaired: `CAD_IMPORT` `open` at the import, the repair not reached (`228bedd6a`) | — |
 | CD1 | registered | holes_mm 5 removes the holes of diameter 2, 3 (blind, with its bottom) and 4, not 8 | construction | Linux, macOS, Windows | holes of 2, 4 and 3 mm (blind, with its bottom) removed; V = V₀ + their volumes (1e-9) | G4 |
 | CD2 | registered | fillets_mm 1 removes the fillets of radius 0.5 and 1, not 3 | construction | Linux, macOS, Windows | fillets of 1 and 0.5 mm removed; V = V₀ + 5(1 − π/4)(1 + 0.25) mm³ | G4 |
 | CD3 | registered | chamfers_mm 1.5 removes the 1.414 mm chamfer; 1.4 removes nothing and is not refused | construction | Linux, macOS, Windows | 1.5: the √2 mm chamfer removed, V₀ + 2.5 mm³; 1.4: `removed` [], V₀ | — |

@@ -28,7 +28,7 @@ def generator():
 
 def test_ids_families_statuses_and_gaps():
     ids = [c["id"] for c in CORPUS["cases"]]
-    assert len(ids) == len(set(ids)) == 40
+    assert len(ids) == len(set(ids)) == 42
     assert {c["family"] for c in CORPUS["cases"]} == {"IO", "CR", "CD", "RE", "RC", "RA"}
     for c in CORPUS["cases"]:
         assert c["id"].startswith(c["family"]) and c["status"] == "registered"
@@ -42,6 +42,8 @@ def test_files_are_the_generators_bytes():
     for name, (_, text, _) in made.items():
         assert (HERE / "data" / "cad_step" / "stage8" / name).read_bytes() == text.encode("utf-8"), name
     for c in CORPUS["cases"]:
+        for f in c["setup"].get("files", []):
+            assert (ROOT / f).is_file(), c["id"]
         if "file" in c["setup"]:
             assert (ROOT / c["setup"]["file"]).is_file(), c["id"]
             name = Path(c["setup"]["file"]).name
@@ -346,3 +348,16 @@ def test_assembly_regions():
     e = CASES["RA2b"]["expect"]
     assert np.allclose(e["bbox_mm"]["value"], [lo, hi], atol=1e-9)
     assert e["volume_mm3"]["value"] == pytest.approx(np.prod(hi - lo) - plate, rel=1e-11)
+
+
+def test_thin_and_surface_repairs():
+    """CR9: one square declared as a solid has four free edges in one planar loop and no estimate; whatever
+    patches it encloses nothing. CR10: the face sets are surface models."""
+    m = measures(ROOT / CASES["CR9"]["setup"]["file"])
+    assert m["solid"] and m["free_edges"] == 4 and m["repairable_at_mm"] is None
+    assert [(n, round(length, 9), planar) for n, length, planar in m["loops"]] == [(4, 40.0, True)]
+    limit = 1e-9 * (10 * math.sqrt(2)) ** 3
+    assert f"{float(f'{limit:.12g}')}" in CASES["CR9"]["expect"]["params"]["volume_mm3"]
+    for f in CASES["CR10"]["setup"]["files"]:
+        _, shell, solid = parse(ROOT / f)
+        assert not solid and shell == "OPEN_SHELL"

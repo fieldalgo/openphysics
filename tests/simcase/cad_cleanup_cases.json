@@ -672,6 +672,90 @@
    "status": "registered"
   },
   {
+   "id": "CR9",
+   "family": "CR",
+   "title": "A repair that closes a single square encloses no volume: refused invalid, checks volume",
+   "contract": "v16 5.1 (invalid: no volume), 4.4",
+   "setup": {
+    "registered_against": "claude/cad8-prep-grammar 228bedd6a (cad_document_v16.md sections 4.4 and 5.1)",
+    "file": "tests/simcase/data/cad_step/stage8/s8_square_open_solid.step",
+    "document": "import the file's solid (version 7), then repair the body",
+    "repair": {
+     "gap_mm": 0.01,
+     "patch_holes": true
+    },
+    "face_entities": {
+     "z0": 58
+    }
+   },
+   "expect": {
+    "listing": {
+     "open_kind": "open_solid",
+     "free_edges": 4,
+     "loops": {
+      "count": 1,
+      "each": {
+       "edges": 4,
+       "length_mm": {
+        "value": 40.0,
+        "abs": 1e-06
+       },
+       "planar": true
+      }
+     },
+     "repairable_at_mm": null
+    },
+    "code": "CAD_REPAIR",
+    "pointer": "/commands/<repair>",
+    "reason": "invalid",
+    "checks_include": "volume",
+    "params": {
+     "volume_mm3": "null, or |volume_mm3| at most 1e-9 x diagonal^3 = 2.82842712475e-06 mm3 (the bounding-box diagonal of the square is 10 sqrt 2 mm)"
+    },
+    "model_editable": true
+   },
+   "platforms": [
+    "linux",
+    "macos",
+    "windows"
+   ],
+   "contract_gaps": [],
+   "status": "registered"
+  },
+  {
+   "id": "CR10",
+   "family": "CR",
+   "title": "A surface model is not handed to a repair: its import stays refused open",
+   "contract": "v16 4.4",
+   "setup": {
+    "registered_against": "claude/cad8-prep-grammar 228bedd6a (cad_document_v16.md sections 4.4 and 5.1)",
+    "files": [
+     "tests/simcase/data/cad_step/stage8/s8_square_surface.step",
+     "tests/simcase/data/cad_step/stage8/s8_box_surface.step"
+    ],
+    "document": "import the file's listed face set, then a repair of the same body (gap_mm 0.01, patch_holes true)"
+   },
+   "expect": {
+    "each": {
+     "code": "CAD_IMPORT",
+     "pointer": "/commands/<import>",
+     "reason": "open",
+     "not": "no CAD_REPAIR: the repair is not reached"
+    },
+    "listing": {
+     "open_kind": "surface_model",
+     "repairable_at_mm": null
+    }
+   },
+   "platforms": [
+    "linux",
+    "macos",
+    "windows"
+   ],
+   "contract_gaps": [],
+   "status": "registered"
+  },
+  {
    "id": "CD1",
    "family": "CD",
    "title": "holes_mm 5 removes the holes of diameter 2, 3 (blind, with its bottom) and 4, not 8",
