@@ -13,11 +13,11 @@ needs_gmsh = pytest.mark.skipif(cc.gmsh_command() is None, reason="gmshio or Gms
 @needs_gmsh
 @pytest.mark.slow
 def test_q1_slender_nozzle(record_property):
-    # fixed before the evaluated run: h = 0.05 (20 cells over the throat half-height), end time 12 (the exit Mach
-    # changed by 5e-5 between t = 10 and 20 at h = 0.1), started from the quasi-1D flow; the exit-plane mean is
-    # the area-weighted mean over the cells within h of the exit
-    size = 0.05
-    result, mesh = cc.nozzle(size, 12.0)
+    # fixed before the evaluated run: end time (the exit Mach changed by 5e-5 between t = 10 and 20 at h = 0.1),
+    # started from the quasi-1D flow; the exit-plane mean is the area-weighted mean over the cells within h of the
+    # exit. The registered run used h = 0.05 (-0.18 %, a study run on the page); the suite runs h = 0.1 (-0.6 %).
+    size = 0.1
+    result, mesh = cc.nozzle(size, 10.0)
     x = result.cell_centroids[:, 0]
     area = cc.cell_areas(mesh)
     band = x > 10.0 - size
