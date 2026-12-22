@@ -452,6 +452,10 @@ heated by its current only. Undo restores them.*라는 알림과 함께 사라�
   stress_xx is kept at the end of the load path only; ask for step 4*). 범위 밖 `step`(*step: 1 to
   4*), 하중 단계가 없는 종류의 `step`(*step: a mechanics.contact3d run has no load steps*), 이 세
   종류의 `mode`를 거부합니다.
+- **보관하는 하중 경로.** 하중 계수마다 이력이 있는 종류(소성, 대변형, 마찰 접촉)의 끝난 실행이 서버 메모리에
+  차지하는 크기는 모두 합해 512 MiB가 상한입니다(`heat3d_runs.HELD_STEP_BYTES`, 결과의 모든 배열을 셈). 가장
+  오래된 것부터 버리고 가장 새 것은 늘 남깁니다. 버린 실행은 최신 10개 밖으로 밀린 실행처럼 답합니다: 페이지는
+  기록(마지막 단계, 표)을 두고 다른 단계, 단면, 탐침, 내보내기에는 Recompute를 내놓습니다.
 - **기록.** `mechanics-contact3d-run-v1`, `mechanics-plasticity3d-run-v1`,
   `mechanics-hyperelasticity3d-run-v1`은 경로 끝에서 구조처럼 표면 절점의 `u`와 표면 삼각형의 von
   Mises 응력, 그리고 종류의 필드(표면 절점의 `contact_pressure`, 표면 삼각형의

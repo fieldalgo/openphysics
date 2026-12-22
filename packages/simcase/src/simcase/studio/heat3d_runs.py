@@ -66,6 +66,10 @@ MAX_DONE = 10
 MAX_FAILED = 8
 #: run ids whose transient results were dropped over ``heat3d_transient.HELD_BYTES``, with their times
 MAX_DROPPED = 64
+#: the bytes the finished runs of the stepped kinds (``STEPS = True``: a history per converged load factor) may
+#: hold together; the oldest are freed first, the newest is always kept. A freed run answers as a pruned one
+#: ("no such 3D heat run"): the page keeps its record and asks for a recompute.
+HELD_STEP_BYTES = heat3d_transient.HELD_BYTES
 STEADY_TIME = "time: a steady run has no study times"
 NO_MODES = "mode: a {kind} run has no modes"
 NO_STEPS = "step: a {kind} run has no load steps"
@@ -120,6 +124,30 @@ class Run:
     solve_process: object = field(default=None, repr=False)     # a transient run's solve child
     solve_dir: str | None = None
     tri_tets: object = field(default=None, repr=False)          # J1: the tetrahedron of each surface triangle
+    nbytes: int = 0                                             # the bytes of a stepped kind's held result
+
+
+def held_bytes(value, depth: int = 0, seen=None) -> int:
+    """The bytes of the numpy arrays a result holds: its own and those of the objects, mappings and sequences it
+    refers to (to depth 5), each array once."""
+    seen = set() if seen is None else seen
+    if id(value) in seen or depth > 5:
+        return 0
+    seen.add(id(value))
+    if isinstance(value, np.ndarray):
+        return int(value.nbytes)
+    if isinstance(value, (str, bytes, int, float, bool, type(None))):
+        return 0
+    if isinstance(value, dict):
+        items = value.values()
+    elif isinstance(value, (list, tuple)):
+        items = value
+    elif hasattr(value, "__dict__") or hasattr(value, "__slots__"):
+        names = list(getattr(value, "__dict__", {})) + [n for n in getattr(type(value), "__slots__", ()) or ()]
+        items = [getattr(value, n, None) for n in names]
+    else:
+        return 0
+    return sum(held_bytes(v, depth + 1, seen) for v in items)
 
 
 def _unanchored(mesh, message: str) -> str | None:
@@ -354,7 +382,11 @@ class Heat3DRuns:
                                      "code": "E-CONTRACT" if words else getattr(exc, "code", None)})
             return
         values = self._values(run, result, kept)
+        if getattr(_answers(run), "STEPS", False):
+            run.nbytes = held_bytes(result)
         self._finish(run, result=result, values=values)
+        if run.nbytes:
+            self._hold_steps()
 
     def _solve_child(self, run: Run) -> None:
         """A transient run's solve: after the size check, ``heat3d_transient.child`` in a spawn child that
@@ -417,6 +449,18 @@ class Heat3DRuns:
         self._finish(run, **finish)
         if "result" in finish:
             self._hold()
+
+    def _hold_steps(self) -> None:
+        """Keep the finished runs of the stepped kinds within ``HELD_STEP_BYTES``: the oldest are freed first;
+        the newest is always kept."""
+        with self.lock:
+            held = [r for r in self.runs.values() if r.status == "done" and r.nbytes]
+            total = sum(r.nbytes for r in held)
+            for r in held[:-1]:
+                if total <= HELD_STEP_BYTES:
+                    break
+                total -= r.nbytes
+                del self.runs[r.id]
 
     def _hold(self) -> None:
         """Keep the finished transient runs within ``heat3d_transient.HELD_BYTES``: the oldest go first
