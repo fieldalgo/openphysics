@@ -46,3 +46,14 @@ test('the suggested size scales the mesh size used by gap_mm / limit_mm, with a 
  const v=K.cadRefusal({code:'CAD_MESH_UNSUPPORTED',params},{version:16});
  assert.match(v.en,/or use a smaller target size so that the mesh resolves it/);
 });
+
+test('a face without a fixed reference is named by its body and is not offered for selection',()=>{
+ const p={...params,faces:['body3/e5/s4/end','?body8/12']};
+ const t=K.cadRefusal({code:'CAD_MESH_UNSUPPORTED',params:p},{version:16},{h_mm:2});
+ assert.match(t.en,/\(faces body3\/e5\/s4\/end, a face without a name on body8, about 600 mm²\)/);
+ assert.match(t.ko,/\(면 body3\/e5\/s4\/end, body8의 이름 없는 면, 약 600 mm²\)/);
+ const e=M.refusalError({ok:false,code:'CAD_MESH_UNSUPPORTED',refused:'x',params:p},{version:16},'Meshing failed.',word,2);
+ assert.deepEqual(e.faces,['body3/e5/s4/end']);
+ const both=K.cadRefusal({code:'CAD_MESH_UNSUPPORTED',params:{...p,faces:['?body3/1','?body8/2']}},{version:16},{h_mm:2});
+ assert.match(both.en,/\(a face without a name on body3, a face without a name on body8, about 600 mm²\)/);
+});
