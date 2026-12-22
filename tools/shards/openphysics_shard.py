@@ -6,6 +6,9 @@ As a pytest plugin (the Linux source-test jobs of validate.yml)::
 
     PYTHONPATH=tools/shards python -m pytest -p openphysics_shard --shard 2/4
 
+``--shard-durations PATH`` balances by another table of the same form, for a run whose selection
+differs from the full suite's (platform-tests.yml's non-slow parts use ``durations-platform.json``).
+
 pytest collects the whole suite as usual; this plugin then keeps the test files
 of part 2 and deselects the rest. Files are assigned whole, largest first, each
 to the part with the least time so far (ties go to the lower part), using the
@@ -79,6 +82,9 @@ def pytest_addoption(parser):
     group = parser.getgroup("openphysics shard")
     group.addoption("--shard", default=None, metavar="K/N",
                     help="run only part K of N time-balanced parts of the collected test files")
+    group.addoption("--shard-durations", default=None, metavar="PATH",
+                    help="the per-file seconds to balance by (default: durations.json beside this plugin); "
+                         "a relative path is read from the pytest root")
 
 
 def pytest_configure(config):
@@ -90,6 +96,13 @@ def pytest_configure(config):
         config._openphysics_shard = parse_shard(text)
     except ValueError as error:
         raise pytest.UsageError(str(error)) from None
+    table = config.getoption("--shard-durations")
+    path = DURATIONS if table is None else Path(table)
+    if not path.is_absolute():
+        path = Path(config.rootpath) / path
+    if not path.is_file():
+        raise pytest.UsageError(f"--shard-durations: no file {path}")
+    config._openphysics_shard_durations = path
 
 
 def _file(item, root):
@@ -106,7 +119,8 @@ def pytest_collection_modifyitems(session, config, items):
         return
     part, parts = shard
     root = Path(config.rootpath)
-    seconds = load_durations()
+    table = getattr(config, "_openphysics_shard_durations", DURATIONS)
+    seconds = load_durations(table)
     files = {_file(item, root) for item in items}
     plan = assign(files, seconds, parts)
     keep, drop = [], []
@@ -120,7 +134,7 @@ def pytest_collection_modifyitems(session, config, items):
     config._openphysics_shard_summary = (
         f"shard {part}/{parts}: {len(mine)} of {len(files)} test files, {len(keep)} of "
         f"{len(keep) + len(drop)} tests, about {sum(weight[f] for f in mine) / 60:.1f} min "
-        f"by {DURATIONS.name} ({len(files - set(seconds))} files not in it)")
+        f"by {table.name} ({len(files - set(seconds))} files not in it)")
 
 
 def pytest_terminal_summary(terminalreporter, config):
