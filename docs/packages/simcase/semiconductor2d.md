@@ -1,0 +1,205 @@
+# 2D semiconductor devices (`semiconductor.steady2d`)
+
+**English** | [한국어](../../locales/ko/pages/packages/simcase/semiconductor2d.md)
+
+[Documentation home](../../README.md)
+
+The type solves steady drift–diffusion in a planar device, per metre of depth, through the public function
+[`galerkin.semiconductor.solve_drift_diffusion`](../galerkin/semiconductor.md):
+- Poisson's equation with electron and hole continuity;
+- Boltzmann statistics, full ionisation and a constant mobility per region;
+- SRH and Auger recombination;
+- the Scharfetter–Gummel box method on P1 triangles.
+
+The kind calls only that function and reads only its result classes, so a change of the engine's internal
+variables does not change a document.
+
+```python
+from simcase import Document, run
+
+diode = run(Document.load("examples/simcase/semiconductor_pn_diode.json"))
+diode.currents()["anode"]["inward_current"]   # A/m per point, the equilibrium first; 9.59e-3 A/m at 0.6 V
+diode.summary()["contacts"]["anode"]["below_rounding"]
+diode.save("out/diode")                       # summary.json, fields.npz and iv.csv
+```
+
+Shipped examples:
+- [`semiconductor_pn_diode.json`](../../../examples/simcase/semiconductor_pn_diode.json): an abrupt silicon pn
+  diode, 2 µm × 0.1 µm, 1e16 cm⁻³ on both sides, with SRH. The anode is swept over −0.5, 0, 0.2, 0.4 and 0.6 V.
+- [`semiconductor_mos_capacitor.json`](../../../examples/simcase/semiconductor_mos_capacitor.json): a p-type
+  1e17 cm⁻³ body under a 10 nm oxide (ε_r 3.9). The gate on top (φ_ms = 0 V) is swept over −1, −0.5, 0 and
+  0.3 V against an ohmic body contact at the bottom. Its currents are all under their rounding bounds: a
+  capacitor carries no steady current.
+
+## Geometry and grid
+
+The geometry is a version 1 block with one `2d` component:
+- `domain` and a `background` material;
+- `rect` features, each with a `material` and an optional `element_size`;
+- `segment` features on a side of the domain, which become contacts through `boundary_tags`
+  (`{"tag": t, "select": {"boundary": {"feature": <segment>}}}`).
+
+The sides `left`, `right`, `bottom` and `top` are boundaries of their own. A region is the background or a rect
+by its name; a later rect wins where rects overlap. Any other feature type is refused (`E-SHAPE`), and so is a
+rect that leaves the domain.
+
+The mesh is a **tensor grid**, not simcase's region mesh:
+- **Grid lines:** the domain's sides, every rect edge and every segment end.
+- **Divisions:** between two consecutive lines there are ⌈length / h⌉ equal divisions. They are counted in
+  exact rationals from the document's numbers: 0.9 µm at 0.03 µm is 30, where doubles give
+  0.9/0.03 = 30.000000000000004 and so 31. h is the smallest `element_size` of the rects that span the
+  interval and of the background, falling back to `mesh.element_size`.
+- **Node positions:** the interval's ends land exactly on their lines, as galerkin's `layered_rectangle_mesh`
+  places them. Each cell is split along one diagonal, as `rectangle_mesh` does.
+- **Band refinement:** an `element_size` refines its rect's whole band in x and y.
+- **Size limit:** a grid of more than 50,000 nodes is refused before it is built (`E-DOMAIN` at
+  `mesh.element_size`).
+
+Why a tensor grid: the box method needs a mesh that is Delaunay for it. Right triangles on axis lines are
+Delaunay for it, and the engine refuses meshine's region meshes (galerkin's validation records them as refused).
+
+## Materials
+
+- **Every material:** `relative_permittivity`. A complex value is refused unless its imaginary part is 0: the
+  solve is static.
+- **Semiconductor:**
+  - `intrinsic_carrier_concentration` (`1/cm^3` or `1/m^3`);
+  - `electron_mobility` and `hole_mobility` (`cm^2/(V s)` or `m^2/(V s)`);
+  - for SRH, `electron_lifetime` and `hole_lifetime`;
+  - for Auger, `electron_auger_coefficient` and `hole_auger_coefficient`.
+- **Insulator:** `relative_permittivity` only. A carrier property on an insulator's material would not be read
+  and is refused (`E-UNREAD`).
+
+## Physics keys
+
+- `temperature`: required, no default.
+- `statistics`: required. Only `"boltzmann"` is taken; `"fermi_dirac"` is refused by name (`E-STATISTICS`).
+- `insulator_regions`: a list of region names.
+- `recombination`: required, in one of two forms:
+  - a list from `["srh", "auger"]` applies to every semiconductor region; `[]` means no recombination;
+  - an object `{"srh": [regions], "auger": [regions]}` names the regions of each mechanism.
+
+  Each listed mechanism needs its coefficients in the materials of its regions (`E-KEY-MISSING`). A coefficient
+  that no listed mechanism reads is refused (`E-UNREAD`).
+- **Doping** — one of these, not both (`E-CONTRACT`):
+  - `doping`: a region table `{region: {"donor_concentration", "acceptor_concentration"}}`.
+    - A semiconductor region left out is refused: no zero is assumed, so write `"0 1/cm^3"`.
+    - An insulator's doping would not be read and is refused (`E-UNREAD`).
+  - `doping_profile`: an erf junction with `type: "erf_junction"`, `peak_net_concentration`, `junction`,
+    `transition_length`, `axis` (`"x"` or `"y"`) and `donors` (`"above"` or `"below"`). The net doping is
+    N erf((s − s_j)/a), donors where it is positive.
+- `contacts: {name: {...}}`:
+  - `type`: `"ohmic"` or `"gate"`;
+  - `boundary`: a side or a tag;
+  - `voltage`: one value or a list;
+  - for a gate, `work_function_difference`: required, so write `"0 V"` for none.
+
+  The voltage lists are the bias sweep, and all of them have one length (`E-BIAS-LENGTHS`). A single value holds
+  through the sweep.
+- `method`: `"newton"` (default) or `"gummel"`. `bias_step`: default `"0.05 V"`.
+- `accept`: acknowledges a warning, as in the other kinds.
+
+**The sweep.** The engine solves the equilibrium first, with every contact at 0 V. It then ramps all the contacts
+together to each point, by steps of at most `bias_step`.
+
+**Refusals** before any solve, each by code and path:
+- **Contacts:**
+  - `E-CONTACT-MATERIAL`: an ohmic contact with a node on no semiconductor, or a gate touching a
+    semiconductor;
+  - `E-CONTACT-SPAN`: a segment that is not part of one side, or two contacts that share a node or name one
+    boundary.
+- **`E-HETEROJUNCTION`:** two semiconductor regions with different ni that share a grid node, a corner included,
+  at `materials.<m>.intrinsic_carrier_concentration`. The message names both regions and the node in
+  `length_unit`. The engine does not model heterojunctions.
+- **The engine's own `ValueError`s:** `E-VALUE`, with its words kept.
+
+**A sweep that stops.** When a bias step fails after the engine's 8 halvings, the run raises `E-SOLVE-STOPPED` at
+`physics.<entry>.contacts`. No result is returned. The words give:
+- the failing point with each contact's voltage;
+- the last point that converged ("the equilibrium" when none did);
+- the engine's message.
+
+**`W-DEGENERATE`.** It is added at `physics.<entry>.doping` when any doping is at or above 1e25 m⁻³. That is
+where Boltzmann statistics stop being valid in silicon near 300 K; the engine has no density-of-states input to
+check other materials. It is a warning, not a refusal: the threshold is silicon's.
+
+## Results
+
+`SemiconductorRunResult` holds the engine's sweep (`sweep`), the mesh and the grid. Its points are the
+equilibrium first, then each bias point.
+
+**Fields** at the nodes, one row per point:
+- `electric_potential`;
+- `electron_concentration` and `hole_concentration`;
+- `electron_quasi_fermi_potential` and `hole_quasi_fermi_potential`;
+- `recombination_rate`.
+
+The carrier fields are NaN on insulator nodes, as the engine gives them.
+
+**The summary, per contact and point:**
+- the voltage;
+- the inward electron, hole and total current (A/m, or A with a `depth`);
+- `rounding_bound`, the engine's rounding scale for that current;
+- `below_rounding`, true when |I| ≤ the bound.
+
+A current under its bound is rounding noise, not leakage: the MOS capacitor's body current of about 5e-15 A/m
+is under a bound of 2.7e-10 A/m. The summary also gives:
+- the current imbalance and its bound (the rounding scales plus 1e-12 of the largest current);
+- the potential range;
+- the Newton iterations.
+
+**`iv.csv`** has one row per point. For each contact it gives the voltage, the current, the rounding bound and
+the flag.
+
+## Validation
+
+`tests/simcase/test_semiconductor2d.py` and `tests/simcase/test_crosscheck_semiconductor2d_devsim.py` hold the
+checks registered before implementation (2026-12-22, with one amendment). Measured on Linux x86-64, Python
+3.12, one BLAS thread, 2026-12-22. Every number below is the same under `OPENBLAS_CORETYPE=SkylakeX` and
+`Haswell`, except S5's current at 0.6 V (1.46e-13 and 1.94e-13).
+
+| Check | Case | Threshold | Measured |
+|---|---|---|---|
+| S1 | the run against `solve_drift_diffusion` on a mesh the test builds: (a) an abrupt pn strip at two biases; (b) a 2D diode with a partial top contact and a 0.9 µm interval at 0.03 µm, two contacts biased with different lists; (c) a MOS capacitor, 10 nm oxide, φ_ms = −0.3 V | nodes equal; SHA-256 of every field and the bits of every current equal | equal, all three |
+| S2 | µm against m; `1/cm^3` against `1/m^3`; `cm^2/(V s)` against `m^2/(V s)`; ns against s; mV against V | byte-identical | identical, all five |
+| S3 | the current balance at every point of S1(a, b) and S4; a `depth` of 1 µm | \|Σ I\| ≤ 1e-12 max\|I\| + the rounding bound; depth × the per-depth current exactly | met at every point; exact |
+| S3 (H2) | the abrupt strip at −2 V | the flag equals \|I\| ≤ bound | \|I\|/bound 325 (anode) and 105 (cathode), not flagged; 0.0098 at the equilibrium, flagged |
+| S4(a) | G1, equilibrium at 1e22 and 1e24 m⁻³ | n p/ni² − 1 ≤ 1e-9; built-in potential ≤ 1e-12 V; currents ≤ 1e-10 I_s | met |
+| S4(b) | G2, depletion width at 1e23 m⁻³ | ≤ 1e-3 of the depletion approximation with its 2 V_T term | 2.1e-4 (0 V), 9.0e-5 (1 V), 2.8e-5 (5 V) |
+| S4(c) | G3, the long diode's ideal law, 0.10–0.30 V, SRH in the far regions only (the `recombination` object form) | I_0 within 1e-2, \|m − 1\| ≤ 5e-3 | −1.6e-3; 1.4e-4 |
+| S4(d) | G10, MOS surface potential, the galerkin test's finest mesh | ≤ 1e-3 V | 2.5e-4 V (−1 V), 6.3e-7 V (0 V), 4.3e-7 V (0.5 V) |
+| S5 | DEVSIM 2.13.1's erf-graded diode (the stored record) as a µm document, 100 µm × 0.1 µm, 10 rows | current ≤ 1e-6 relative; ψ ≤ 1e-6 V at every node | 1.0e-7 at −2 V, ≤ 1e-10 elsewhere; 3.4e-14 V |
+| S5 | the same: bottom-row x against the record's | ≤ 1 ulp | **2 ulp: registered, not met.** 303 of 601 differ |
+| S6 | every refusal by code and path with no solve started; `E-VALUE`; `E-SOLVE-STOPPED` (the MOS gate at 2 V); `W-DEGENERATE` and accepting it | all | all 20, and the three cases |
+
+S5's coordinate criterion assumed that the record's nodes come from the nearest doubles of the µm numbers.
+The record's 49 µm layer end is 4.9000000000000005e-05 m, 1 ulp above the nearest double, so the equal spacings
+inside the first layers round differently. The count is reported, not asserted. The current and potential
+criteria hold on these nodes.
+
+Injected faults, each run against its registered check. Each is caught:
+- K1, `1/cm^3` read as `1/m^3`: S2. S4(a) is written in `1/m^3` and cannot see it.
+- K2, the doping table applied by region order: S1(b), whose table is not in region order.
+- K3, the work-function difference with the wrong sign: S1(c). G10 is at φ_ms = 0 V and cannot see it.
+- K4, a contact span one grid line too long: S1(b).
+- K5, the erf profile with donors and acceptors swapped: S5.
+- K6, the heterojunction refusal removed: S6.
+- K7, the depth applied twice: S3.
+- K8, the first bias point reported as the equilibrium: S1(a).
+- K9, the division count from doubles in the document's µm numbers: S1(b). The same count from doubles in metres
+  gives 9e-7/3e-8 = 30 exactly, so that variant is right by chance.
+- K10, two contacts' voltage lists swapped: S1(b).
+
+## Limitations
+
+- **Tensor grid only.** Simcase's region mesher (meshine) is not used: the engine refuses its meshes as not
+  Delaunay for the box method. Curved shapes and polygons cannot be described, and a refinement covers its whole
+  band in x and y.
+- **No current-density fields.** The engine's public result has contact currents only; a density would have to
+  be rebuilt from its internal fluxes, which the kind does not read.
+- **No mesh-size setting.** The 50,000-node limit is fixed. A `max_nodes` setting (registered with a default of
+  50,000): registered, not met.
+- **Engine limits.** Boltzmann statistics only (`W-DEGENERATE` gives silicon's threshold); constant mobility; one
+  temperature; steady state; no heterojunctions or tunnelling.
+- **Studio:** headless only; Studio refuses the type with its coded headless refusal.
+- **No study loops.** The study is `{"type": "single"}`; the bias sweep is the contacts' voltage lists.
