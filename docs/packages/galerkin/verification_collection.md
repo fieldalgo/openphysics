@@ -43,6 +43,7 @@ python examples/galerkin/verification_radiating_bar.py
 | Flow | [Lid-driven cavity at Re = 1000](public_benchmarks.md) | — |
 | Electromagnetics | [Resonances of the thick L-shape](#resonances-of-the-thick-l-shape) (this page) | [`verification_l_cavity_maxwell.py`](../../../examples/galerkin/verification_l_cavity_maxwell.py) |
 | Electromagnetics | [Resonances of a cavity with a Fichera corner](#resonances-of-a-cavity-with-a-fichera-corner) (this page) | [`verification_fichera_cavity.py`](../../../examples/galerkin/verification_fichera_cavity.py) |
+| Electromagnetics | [Variant of TEAM problem 6: a hollow sphere in a uniform field](#variant-of-team-problem-6-a-hollow-sphere-in-a-uniform-field) (this page) | [`verification_sphere_shell_eddy.py`](../../../examples/galerkin/verification_sphere_shell_eddy.py) |
 | Acoustics | [A rigid cavity with a half-height wall](#a-rigid-cavity-with-a-half-height-wall) (this page) | [`verification_baffled_cavity.py`](../../../examples/galerkin/verification_baffled_cavity.py) |
 | Acoustics | [An L-shaped cavity with pressure-release sides](#an-l-shaped-cavity-with-pressure-release-sides) (this page) | [`verification_l_cavity_acoustics.py`](../../../examples/galerkin/verification_l_cavity_acoustics.py) |
 | Coupled | [NAFEMS T1: thermal stress around a hot spot](#nafems-t1-thermal-stress-around-a-hot-spot) (this page) | [`verification_hot_spot.py`](../../../examples/galerkin/verification_hot_spot.py) |
@@ -324,6 +325,32 @@ give the first with four reliable digits.
 | E2-c: the double values split by less than 0.1 % | to rounding | met |
 
 The first mode is the most singular and converges the slowest, from below. The test runs 4 elements per unit and allows 10 % for it.
+
+### Variant of TEAM problem 6: a hollow sphere in a uniform field
+
+A sphere shell between 50 and 55 mm with 5·10⁸ S/m stands in a field of 1 T at 50 Hz. The [TEAM workshop](https://www.compumag.org/wp/team/)
+document of problem 6 describes the problem and gives no results. **Compared with this example's own closed form, not with a published number.**
+
+**This is a variant.** The axisymmetric eddy-current solver has no input for an applied field. A thin spherical layer of current at 0.5 m, growing
+like sin θ, makes the uniform field instead, inside a flux wall at 0.55 m. The closed form includes both. In open space, as in the document, it
+gives a loss of 10 061.5 W, a current of 130 771 A and 0.054235 T at the centre.
+
+| Quantity | Closed form | 2 elements in the shell | 4 | 8 | Difference |
+|---|---|---|---|---|---|
+| loss | 10 080.0 W | 10 760.8 | 10 287.1 | 10 134.4 | +0.54 % |
+| total current | 130 892 A | 132 526 | 131 317 | 130 996 | +0.08 % |
+| phase of the current | 176.863° | 177.244° | 176.994° | 176.900° | +0.04° |
+| field at the centre | 0.054285 T | 0.060350 | 0.055770 | 0.054655 | +0.68 % |
+| phase of the field | 130.074° | 136.244° | 131.754° | 130.502° | +0.43° |
+
+| Criterion, fixed before the run | Measured with 8 | Verdict |
+|---|---|---|
+| E3-a: loss and current within 1 % | 0.54 % and 0.08 % | met |
+| E3-a: field at the centre, as a complex number, within 2 % of its size | 1.01 % | met |
+| E3-b: order at least 1.5 on the last levels | 1.93 (loss), 2.03 (current) | met |
+
+The closed form agrees with the solid sphere of `refsol.eddy_current_3d` to 10⁻⁸ when the hole shrinks. The skin depth is 3.2 mm, so the shell keeps out
+95 % of the field. The test runs the first two meshes and allows 5 %.
 
 ## Acoustics
 
