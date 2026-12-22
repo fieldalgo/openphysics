@@ -77,7 +77,9 @@ class TransientNavierStokes3DResult(ResultSurface):
     there); wall_force {tag: (S, 3) N} for every prescribed_velocity tag, the force the fluid exerts on that part
     of the boundary at time[k+1], from the consistent reactions of its prescribed velocity components (a node
     shared by two tags counts in both); newton_residuals (S,) the final normalized residual of every step;
-    iteration_count the number of Newton solves over all steps. Arrays are read-only.
+    iteration_count the number of Newton solves over all steps; volumetric_flow_rate {tag: (S+1,) m^3/s} for every
+    nonempty face tag, int u . n dS with n outward (positive leaving the domain), at every instant. Arrays are
+    read-only.
     """
 
     mesh: QuadraticMesh3D
@@ -88,11 +90,12 @@ class TransientNavierStokes3DResult(ResultSurface):
     wall_force: dict
     newton_residuals: tuple
     iteration_count: int
+    volumetric_flow_rate: Mapping = MappingProxyType({})
 
     coordinate_system = "cartesian"
     BASIS = "3d"
     UNITS = MappingProxyType({"time": "s", "velocity": "m/s", "pressure": "Pa", "wall_force": "N",
-                              "iteration_count": "1"})
+                              "iteration_count": "1", "volumetric_flow_rate": "m^3/s"})
 
 
 def _at(value, t):
@@ -318,7 +321,9 @@ def solve_transient_navier_stokes_3d(mesh, *, mass_density, dynamic_viscosity, t
         schur_complement=schur_complement)
     velocity = velocities.reshape(len(t), -1, 3)
     wall = {tag: np.array(values).reshape(-1, 3) for tag, values in forces.items()}
-    for array in (t, velocity, pressures, *wall.values()):
+    flow = {tag: np.array([common.boundary_flux(problem.system.problem, np.asarray(faces), u)[0] for u in velocities])
+            for tag, faces in mesh.tagged_faces.items() if len(faces)}
+    for array in (t, velocity, pressures, *wall.values(), *flow.values()):
         array.setflags(write=False)
     return TransientNavierStokes3DResult(mesh, t, velocity, mesh.edges, pressures, MappingProxyType(wall),
-                                         tuple(float(r) for r in finals), int(sum(counts)))
+                                         tuple(float(r) for r in finals), int(sum(counts)), MappingProxyType(flow))
