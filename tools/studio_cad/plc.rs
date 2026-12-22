@@ -403,11 +403,116 @@ fn at_once<'scope, T: Send + 'scope>(
     std::thread::Builder::new().stack_size(64 << 20).spawn_scoped(s, f).expect("a thread for a kernel call")
 }
 
+/// The contacts of region `r` (version 16 section 6: an enclosure made with `subtract`, or a cavity)
+/// with the bodies `from` it was made from (positions before `r`), from the construction: each face
+/// of such a body that lies on the region's boundary, facing it, is one piece, the whole face, with
+/// its exact area, and its counterpart on the region gets the same area. No imprint and no
+/// intersection: the region was cut from these bodies, so it overlaps none of them, and their faces
+/// are its inner faces by construction. `None` unless the construction accounts for the region side
+/// too, every region face that lies on one of these bodies covered by their faces to 10⁻⁶ of its
+/// area (a body face that another body also touches covers only part of it): the pair is then
+/// imprinted as any other.
+///
+/// The kernel's answers depend on what it was asked before in the same process (its pooled kernels share
+/// memos, and a body caches what was measured on it), so asking this route's questions first can change
+/// the bits of a later imprint of the same bodies, even where this route then hands the pair back to the
+/// imprint. What a customer relies on holds: the same document, kernel and worker ask the same questions in
+/// the same order, so a replay gives the same bytes from a fresh worker, after other replays and with the
+/// import cache on or off (tests/simcase/test_cad_region_contacts_repeat.py).
+fn construction(bodies: &[&kernel::Body], r: usize, from: &[usize]) -> Option<Vec<Contact>> {
+    // Whether two outward normals face each other; a missing one leaves it to the construction.
+    let facing = |n: Option<Vec3>, m: Option<Vec3>| match (n, m) {
+        (Some(n), Some(m)) => dot(n, m) < 0.,
+        _ => true,
+    };
+    // The outward normal of face `f` of `body` at `q`, a point within `tol` of it: at `q` itself, or
+    // at its closest point on the face where `q` lies outside the face's own tolerance.
+    let normal = |body: &kernel::Body, f: usize, q: Vec3| -> Option<Vec3> {
+        match body.face_normal_at(f, q).ok()? {
+            Some(n) => Some(n),
+            None => body.face_normal_at(f, onto_face(body, f, q).ok()?).ok()?,
+        }
+    };
+    let region = bodies[r];
+    let own = face_points_normals(region, true).ok()?;
+    let mut mapped = vec![0.0f64; region.face_count()];
+    let mut on_body = vec![false; region.face_count()];
+    let mut out = Vec::new();
+    for &i in from {
+        if i >= r {
+            return None;
+        }
+        let a = bodies[i];
+        let tol = (a.size().max(region.size()) * 1e-6).max(1e-6);
+        // which region faces lie on this body, facing it: a face of the body within `tol` of the
+        // region face's point (the face distance to the trimmed face, not a classification of the
+        // point, which can miss a small face at a small angle to its neighbour)
+        let at: Vec<(usize, Vec3, Option<Vec3>)> = own.iter().enumerate().filter_map(|(g, p)| p.map(|(q, n)| (g, q, n))).collect();
+        let near = sample::faces_at(a, &at.iter().map(|(_, q, _)| Some(*q)).collect::<Vec<_>>(), tol);
+        for ((g, q, n), f) in at.iter().zip(near) {
+            let Some(f) = f else { continue };
+            let nr = n.or_else(|| normal(region, *g, *q));
+            // A face of a body the region was cut from that the region lies on faces it: the cut put
+            // the region's material outside the body's. The normals confirm it where the kernel gives
+            // both; where it gives none (a point at a pole or an apex) the construction decides.
+            if facing(nr, normal(a, f, *q)) {
+                on_body[*g] = true;
+            }
+        }
+        // the body's faces on the region, facing it: each one piece
+        let points = face_points_normals(a, true).ok()?;
+        let at: Vec<(usize, Vec3, Option<Vec3>)> = points.iter().enumerate().filter_map(|(f, p)| p.map(|(q, n)| (f, q, n))).collect();
+        let others = sample::faces_at(region, &at.iter().map(|(_, q, _)| Some(*q)).collect::<Vec<_>>(), tol);
+        let (mut pa, mut pb, mut mesh) = (Vec::new(), Vec::new(), None);
+        for ((f, q, found), other) in at.into_iter().zip(others) {
+            let Some(g) = other else { continue };
+            let na = match found {
+                Some(n) => n,
+                None => normal(a, f, q)?,
+            };
+            if !facing(normal(region, g, q), Some(na)) {
+                continue;
+            }
+            let area = a.face_area(f).ok()??;
+            mapped[g] += area;
+            let patch = patch(a, f, na, &mut mesh).ok()?;
+            pa.push(Piece { face: f, other: g, area, patch: Some(patch) });
+            pb.push(Piece { face: g, other: f, area, patch: None });
+        }
+        if !pa.is_empty() {
+            let area = pa.iter().map(|p| p.area).sum();
+            out.push(Contact { a: i, b: r, area: Some(area), pieces_a: pa, pieces_b: pb });
+        }
+    }
+    for g in 0..region.face_count() {
+        let expected = if on_body[g] { region.face_area(g).ok()?? } else { 0. };
+        if (mapped[g] - expected).abs() > 1e-6 * expected.max(mapped[g]) {
+            return None;
+        }
+    }
+    Some(out)
+}
+
 /// The touching and overlapping pairs of `bodies` (in the order of their `new` features).
-pub fn meeting(bodies: &[&kernel::Body]) -> Result<Meeting, Error> {
+/// `made_from[j]` lists the positions of the bodies region j was made from (version 16 section 6),
+/// empty for any other body: those pairs take their contacts from the construction where it
+/// accounts for them ([`construction`]), the others, and those where it does not, are imprinted.
+pub fn meeting(bodies: &[&kernel::Body], made_from: &[Vec<usize>]) -> Result<Meeting, Error> {
     let mut found = Meeting::default();
+    let built: Vec<Option<Vec<Contact>>> = (0..bodies.len())
+        .map(|j| match made_from.get(j) {
+            Some(from) if !from.is_empty() => construction(bodies, j, from),
+            _ => None,
+        })
+        .collect();
     for i in 0..bodies.len() {
         for j in i + 1..bodies.len() {
+            if let Some(contacts) = &built[j] {
+                if made_from[j].contains(&i) {
+                    found.contacts.extend(contacts.iter().filter(|c| c.a == i).cloned());
+                    continue;
+                }
+            }
             let (a, b) = (bodies[i], bodies[j]);
             let gap = (a.size().max(b.size()) * 1e-6).max(1e-6);
             if apart(a, b, gap) {

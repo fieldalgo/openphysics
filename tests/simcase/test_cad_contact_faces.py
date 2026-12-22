@@ -18,6 +18,7 @@ from pathlib import Path
 
 import pytest
 import cad_worker
+import cad_enclosure_docs as E
 
 from simcase.studio import cad_replay
 
@@ -63,3 +64,35 @@ def test_every_contact_piece_of_ctc05_has_its_own_face_pair(worker):
     assert len(paired) == len(set(paired)) == len(contact["patches"])
     assert "body3/import2/face/4480" in paired and "body3/import2/face/4448" in paired
     assert set(paired) == part
+
+
+def plate_with(extra, workplanes=(), margin=2):
+    """The 20 x 10 x 5 mm plate of the clean-up cases (body3), more bodies, and a box enclosure around all."""
+    doc = E.doc([E.rect("s1", "XY", 0, 0, 20, 10, "A"), E.ext("e2", "s1", "body3", "new", 5), *extra], workplanes)
+    upgraded = cad_replay.upgrade(doc)
+    assert upgraded["ok"], upgraded
+    doc = upgraded["document"]
+    doc["commands"].append({"op": "enclosure", "id": "enclosure50", "body": "body51", "shape": "box", "around": "all",
+                            "margin": margin})
+    doc["next_id"] = 60
+    return doc
+
+
+def areas(reply):
+    assert reply["ok"], reply
+    return {c["tag"]: (len(c["faces"]), c["area_mm2"]) for c in reply["contacts"]}
+
+
+def test_a_face_another_body_covers_in_part_touches_the_region_on_the_rest(worker):
+    """A 5 mm cube on the plate's top: the region touches the top's 175 mm² beside the cube, not its 200."""
+    reply = cad_replay.replay(plate_with([E.rect("s4", "wp10", 2, 2, 7, 7, "B"), E.ext("e5", "s4", "body6", "new", 5)],
+                                         [E.wp(10, 5)]))
+    assert areas(reply) == {"~body3|body6": (1, pytest.approx(25.0, rel=1e-12)), "~body3|body51": (6, pytest.approx(675.0, rel=1e-12)),
+                            "~body6|body51": (5, pytest.approx(125.0, rel=1e-12))}
+
+
+def test_region_faces_spanning_two_bodies_touch_each_on_its_own_faces(worker):
+    """Two plates side by side: the region's top and sides span both; each plate touches it on its own faces."""
+    reply = cad_replay.replay(plate_with([E.rect("s4", "XY", 20, 0, 30, 10, "B"), E.ext("e5", "s4", "body6", "new", 5)]))
+    assert areas(reply) == {"~body3|body6": (1, pytest.approx(50.0, rel=1e-12)), "~body3|body51": (5, pytest.approx(650.0, rel=1e-12)),
+                            "~body6|body51": (5, pytest.approx(350.0, rel=1e-12))}

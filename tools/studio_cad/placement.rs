@@ -423,7 +423,9 @@ pub fn replay(doc: Document, request: Option<plc::Request>) -> Result<Value, Err
         }
     }
     // Contacts and overlaps among every placed body (sections 7 and 9).
-    let meeting = plc::meeting(&kernels)?;
+    // An assembly's bodies take no region route yet: regions of an assembly are planned (version 16
+    // section 6.1), and a part definition's region is placed as its instance's other bodies are.
+    let meeting = plc::meeting(&kernels, &vec![Vec::new(); kernels.len()])?;
     let mut reply = json!({"ok": true, "protocol": PROTOCOL, "kernel_commit": env!("SOLIDCRAFT_REVISION"), "kind": "assembly"});
     reply["parts"] = json!(replayed.iter().map(|r| json!({"id": r.id, "sketches": r.sketches, "points_mm": r.points_mm,
         "unresolved_sources": r.part.unresolved_sources})).collect::<Vec<_>>());
