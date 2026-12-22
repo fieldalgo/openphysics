@@ -171,6 +171,7 @@ main.choosing .workspace>.note{display:none}
 .cards button[data-template=heat]::before{content:'∿';background:#f6eee2;color:#ac7941}
 .cards button[data-template=joule]::before{content:'ϟ';background:#f8ebe6;color:#b0603f}
 .cards button[data-template=multi]::before,.cards button[data-template=heated-waveguide]::before{content:'⇄';background:#ecedf6;color:#7973ac}
+.cards button[data-template=transient-magnetics]::before{content:'∮';background:#e7f0ee;color:#3f7d72}
 .cards strong{display:block;font-size:16px;font-weight:600;margin-bottom:10px}
 /* round 16: the description line also says the runs stay; tighter spacing keeps the card height */
 .cards p{font-size:12px;margin:8px 0}
@@ -488,7 +489,7 @@ dialog::backdrop{background:#162a4b66}
 /* one row per port: inputs on the left edge, outputs on the right, each dot on the node edge */
 .mp-stage .graph-ports.mp-ports{grid-template-columns:1fr}
 .mp-neff th:last-child{white-space:normal}
-@media (min-width:1200px){.cards{grid-template-columns:repeat(4,minmax(0,1fr))}.cards button[data-template]::before{height:88px}}
+@media (min-width:1200px){.cards{grid-template-columns:repeat(5,minmax(0,1fr))}.cards button[data-template]::before{height:88px}}
 .mp-file-details{margin:8px 0;font-size:11px}.mp-file-details>summary{cursor:pointer;color:var(--accent);padding:6px 0}
 .next-run{font-weight:600;margin:8px 0}
 
@@ -648,3 +649,13 @@ svg.m3-triad{position:absolute;left:8px;bottom:8px;width:56px;height:56px;max-wi
 #cad-results th,#cad-results td:not(:first-child){white-space:nowrap}#cad-results td:first-child{overflow-wrap:anywhere}
 /* version 14 (cad_document_v14.md section 9): the time warning beside an estimate; it does not block the run */
 .cad-estimate-warning{color:var(--warning)}
+/* Transient magnetics (2D): workspace-magnetics2d-view.mjs */
+.mag-tree{list-style:none;margin:0;padding:8px}
+.mag-tree button{display:block;width:100%;text-align:left;margin:2px 0}
+.mag-tree button[aria-current="true"]{font-weight:600}
+.mag-toolbar,.mag-menus{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;margin:0 0 8px}
+.mag-canvas{display:block;width:100%;max-width:960px;height:420px}
+.mag-series{display:flex;flex-wrap:wrap;gap:8px}
+.mag-series svg{max-width:100%;height:auto}
+.mag-values{border-collapse:collapse}
+.mag-values th,.mag-values td{text-align:left;padding:2px 8px;vertical-align:top}

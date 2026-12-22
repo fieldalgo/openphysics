@@ -79,6 +79,7 @@ DOCUMENTS = {
         (__import__("pathlib").Path(__file__).resolve().parents[2] / "examples" / "simcase"
          / "induction_rod_in_solenoid.json").read_text(encoding="utf-8")),
     "em_magnetic3d": lambda: examples.EXAMPLES["magnetostatics_iron_rod_in_solenoid"],
+    "mechanics_shell": lambda: examples.EXAMPLES["plate_mindlin_square"],
     "em.modes2d": lambda: examples.EXAMPLES["soi_strip"],
     "topology3d": lambda: __import__("json").loads(
         (__import__("pathlib").Path(__file__).resolve().parents[2] / "examples" / "simcase"
@@ -86,6 +87,12 @@ DOCUMENTS = {
     "em.transient_eddy2d": lambda: __import__("json").loads(
         (__import__("pathlib").Path(__file__).resolve().parents[2] / "examples" / "simcase"
          / "transient_eddy_busbar_pair.json").read_text(encoding="utf-8")),
+    "em.transient_eddy3d": lambda: __import__("json").loads(
+        (__import__("pathlib").Path(__file__).resolve().parents[2] / "examples" / "simcase"
+         / "transient_eddy3d_rod_step.json").read_text(encoding="utf-8")),
+    "rotating_machine2d": lambda: __import__("json").loads(
+        (__import__("pathlib").Path(__file__).resolve().parents[2] / "examples" / "simcase"
+         / "machine_slotless_4pole.json").read_text(encoding="utf-8")),
 }
 
 

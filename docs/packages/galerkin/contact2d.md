@@ -94,8 +94,9 @@ It also has `contact`, one `ContactSurface2DResult` per pair, and:
   all rigid motions by its own `prescribed_displacement`. Otherwise a ValueError
   names the body. Load such a body by a prescribed displacement, for example the
   top of a punch.
-- Not supported: friction, large deformation or large sliding (the pairing is not
-  updated), self contact, dynamics, 3D, axisymmetry, P2 elements, and JAX or
+- Not supported in this function: friction (see [Coulomb friction](#coulomb-friction)),
+  large deformation, and large sliding (the pairing is not updated; see
+  [Large sliding](#large-sliding)). Not supported at all: self contact, dynamics, 3D, axisymmetry, P2 elements, and JAX or
   PyTorch values.
 - The weighted gaps are enforced at the multiplier nodes, so between nodes the
   pointwise gap can be slightly negative. A coarse mesh can also average away a
@@ -509,3 +510,216 @@ Recorded, not judged (expectations written before the results):
   1.0–1.6; not met. The interpolation error on the aligned mesh is much smaller
   than on the uniform one, while the discrete error, set by where the discrete
   stick boundary lands, is not.
+
+## Large sliding
+
+`solve_large_sliding_contact_2d(steps, *, plane)` solves frictionless contact in
+which the bodies slide over many elements. The pairing, the normals, the gaps and
+the mortar integrals are evaluated in the current configuration x = X + u and
+updated as the bodies move. The bulk stays small-strain linear elasticity on the
+reference mesh. That is exact for large rigid translations, which produce no
+strain: a rigid master translated along a path, or an elastic body whose
+prescribed displacement includes a large translation.
+
+```python
+from galerkin.contact2d import ContactLoadStep2D, solve_large_sliding_contact_2d
+
+steps = [ContactLoadStep2D(bodies=[block], contact_pairs=[ContactPair2D(
+             (0, "top"), RigidSurface2D(curve, prescribed_displacement=(s, -depth)))])
+         for s in path]                                   # the cylinder slides along the top
+result = solve_large_sliding_contact_2d(steps, plane="strain")
+result.steps[-1].contact[0].contact_pressure             # Pa, per current slave length
+result.steps[-1].geometry_iterations                     # fixed-point passes of that step
+```
+
+### Inputs and results
+
+- `steps`: `ContactLoadStep2D` load steps, as for `solve_frictional_contact_2d`.
+  Every step has the same meshes, materials, prescribed DOFs and pair structure;
+  prescribed displacements, loads and rigid translations change. Otherwise a
+  ValueError names the step. A rigid master is at its nodes plus its
+  `prescribed_displacement` in each step.
+- `plane`: `"strain"` or `"stress"`.
+- Returns `LargeSlidingContact2DResult(steps, plane)`. Each step is a
+  `LargeSlidingContactStep2DResult` with the fields of
+  `FrictionlessContact2DResult` (except `plane`) plus `geometry_iterations` and
+  `geometry_change` (the last relative change, dimensionless). The contact
+  coordinates, gaps, multipliers and forces are those of the final current
+  configuration. The multiplier is a pressure per current slave length.
+
+### Method
+
+Within each step, a fixed-point (Picard) iteration on the geometry:
+
+1. The current positions are x_k = X + u_k. The first step starts from the
+   contact-free solution; each later step starts from the previous step's u, with
+   the new prescribed values.
+2. The mortar pieces of the small-sliding solver (projection along the slave edge
+   normal, clipping, the smallest-gap master piece where several overlap) and the
+   coupling B_k are computed at x_k for slave and master.
+3. The gap is linearised: g(u) = g_k + B_k (u − u_k), with g_k the weighted gap at x_k.
+4. The frictionless active-set solve of the small-sliding solver (same c, initial
+   set and 50-iteration cap) gives u_{k+1}.
+5. The step stops when max|u_{k+1} − u_k| ≤ 1e-10 · max|u_{k+1}|
+   (`GEOMETRY_TOLERANCE`). After 50 solves (`GEOMETRY_ITERATIONS`) a
+   `ContactConvergenceError` is raised.
+
+The geometry is then rebuilt once at the converged u, and the gaps and forces are
+reported from it. The stiffness is factored once for all steps. Frictionless
+contact is path-independent: the path only provides the starting geometry. The
+fixed point converges linearly, not quadratically; there is no consistent Newton
+linearisation of the geometry.
+
+### Limits of large sliding
+
+- **Small strain, no large rotations.** Linear elasticity is not invariant under
+  rotation, and galerkin has no 2D finite-strain solid. Use the function for
+  bodies that translate far but strain and rotate little.
+- **The bulk and the contact measure lengths differently.** The bulk is
+  linearised on the reference mesh, so the exact small-strain solution transmits
+  the same traction per reference length on both sides of the interface. The
+  pairing in the current configuration transmits the same force per current
+  length. When the two surfaces stretch by different amounts, the two differ by
+  the relative stretch (1 + ε_master)/(1 + ε_slave). The relative error of the
+  transmitted traction is therefore up to |ε_t,master − ε_t,slave|, the difference
+  of the two surfaces' tangential strains, which is of the order of the strains
+  themselves. For the two materials of the patch test below that is 3.1e-4
+  (measured: multipliers 2.6e-4, displacement 3.5e-5), and the patch is not
+  reproduced to 1e-9 (P1, registered, not met). With equal surface strains the
+  patch is exact.
+- Frictionless only. Not supported: friction with large sliding, self contact,
+  dynamics, 3D, axisymmetry, P2 elements, and JAX or PyTorch values.
+- Each geometry pass evaluates the mortar pieces in Python: a rigid master with
+  20,000 nodes against 512 slave edges takes several seconds per pass.
+
+### Validation of large sliding
+
+Every criterion below was fixed before any engine value for it existed. The
+numbers are on Linux, Python 3.12, NumPy 2.5.4 and SciPy 1.18.1, with
+OPENBLAS_NUM_THREADS=1. h is the slave element size.
+
+**Cases.**
+
+- **P (patch).** Two nonmatching blocks under uniform compression σ_yy = −1 MPa,
+  plane strain. The lower block, [0, 3] × [0, 0.5] with 21 × 3 cells (E 1 GPa,
+  ν 0.3), is the master. The upper block, [0, 1] × [0.5, 1] with 5 × 4 cells
+  (E 3 GPa, ν 0.2), is the slave and is translated by T = 0, 0.37, 1.0, 1.29, 2.0
+  (at 2.0 every upper node is on a lower node). Each T is solved along the path
+  and as a single step, also with the whole case rotated by 30°. The uncovered
+  part of the lower top carries the exact consistent nodal loads of −1 MPa, with
+  the covered interval taken in the current configuration, so the uniform field
+  is an equilibrium solution.
+- **H (sliding cylinder).** A rigid parabola y = x²/(2R) (R 50 mm, 20,001 nodes
+  over ±5a) slides over a block [−8a, 8a] × [−4a, 0] (E 1 GPa, ν 0.3,
+  plane strain, a = 1 mm). The block has (32·2^k) × (8·2^k) cells, k = 0..4
+  (h = a/2 … a/32). The path is s = −2a … 2a in 41 steps of a/10. At each s the
+  exact Hertz half-plane field centred at s is prescribed on the sides and bottom.
+  The depth is the exact surface displacement at the centre. The references are
+  plane-strain Hertz contact (Johnson, *Contact Mechanics*, 1985, §4.2) and the
+  half-plane field from Gauss quadrature of the Flamant line-load solution over
+  p(x) (Johnson §2.2). Before any engine value, the reference itself was checked:
+  Navier residual 4.2e-7 and free-surface traction 4.2e-7 (registered 1e-6), force
+  resultant 1.6e-11 (1e-9), quadrature against adaptive integration ≤ 2.1e-15
+  (1e-9), surface curvature −1/R to 2.4e-10 (1e-6).
+- **M (two elastic bodies).** An upper body with a curved bottom
+  y = 0.5 + 0.1 (x − x_c)² (6 × 4 cells, E 2 GPa, ν 0.25) is pressed 2 mm into the
+  lower block of P and translated by T = 0 … 2.0 in 11 steps.
+- **L (small-sliding limit).** H at k = 2 with s = 0, and P with T = 0, against
+  `solve_frictionless_contact_2d` on the same input, with the whole problem scaled
+  by σ = 1, 0.1 and 0.01 (in H the parabola's height too, R → R/σ, so the contact
+  keeps its width).
+
+| Criterion | Registered | Result |
+|---|---|---|
+| B0 the 13 existing contact2d solves (348 hashed fields) | bit-identical to the base, each OpenBLAS kernel | met: default, Haswell and SkylakeX |
+| P1 displacement, stress and multipliers exact | 1e-9 at every T, path and single step, 0° and 30° | **registered, not met**: displacement 3.5e-5, stress 2.7e-4, multipliers 2.6e-4 (against P/(1 + ε_xx,slave)) |
+| P2 every slave node active; contact forces equal and opposite | 1e-12 | met: all active, 2.6e-16 |
+| H1 force at k = 4 | \|P_h/P − 1\| ≤ 0.5 % at every step | met: 0.372–0.378 % |
+| H2 horizontal force at k = 4 | \|F_x\| ≤ 1e-3 P | met: ≤ 2.4e-7 P |
+| H3 pressure centroid, k ≥ 1 | \|c_h − s\| ≤ 0.25 h | met: ≤ 0.024 h |
+| H4 pressure L2 order, least squares over k = 0..4 | ≥ 0.85 at every step | met: 0.939–0.981 |
+| H5 translation invariance at k = 4 | (max P_h − min P_h)/P ≤ 0.2 % | met: 0.0056 % |
+| H6 path against single step, k = 0..2, s = −2a, −0.3a, 0, 1.7a, 2a | 1e-8 | met: ≤ 1.2e-11, same active sets |
+| L0 active set at σ = 1, 0.1, 0.01, both solvers | the same | met (H and P) |
+| L1 relative difference to the small-sliding solve | ≤ 10 · max\|u\|/h | met: H 2.6e-2, 2.6e-3, 2.6e-4 (bounds 5.9, 0.59, 0.059); P 2.6e-3, 2.6e-4, 2.6e-5 (bounds 0.059, 0.0059, 0.00059) |
+| L2 fall per decade of σ | ≥ 5× | met: H 9.9, 10.0; P 10.0, 10.0 |
+| M1 contact forces of the two bodies | sum ≤ 1e-12 of Σ\|f\| | met: ≤ 2.0e-16 |
+| M2 contact moment about the origin, current configuration | ≤ 1e-12 of \|F\|·L | met: ≤ 1.8e-16 |
+| M3 each body balances | 1e-9 | met: ≤ 5.5e-12 |
+| X1 geometry iterations on the H path, k = 2 and 3 | ≤ 20 | met: at most 5 |
+| X2 force change between consecutive steps | ≤ 0.5 % (k = 2), 0.2 % (k = 3) | met: 0.038 %, 0.0093 % |
+| X3 active set | one connected run of slave nodes | met at every step |
+| C every step of every run: settles, λ ≥ 0 with zeros off the set, gap ≥ −1e-12·max\|u\|, \|λg\| ≤ 1e-12·max λ·max\|u\|, geometry change ≤ 1e-10, bodies balance to 1e-9 | as stated | met: min gap −9.3e-15, \|λg\| 1.1e-14, change ≤ 9.1e-11, balance ≤ 1.6e-12 (H) |
+| K new tests, B0 and H at k = 0..2 under the Haswell and SkylakeX kernels | same verdicts; H within 1e-9, same active sets | met: same verdicts; H within 8.3e-14 (Haswell) and identical (SkylakeX), same active sets |
+| X0 stored values of another solver | optional | not done |
+
+The force error falls from 5.6 % (k = 0) to 0.75 % (k = 2), 0.45 % (k = 3) and
+0.38 % (k = 4), always above the Hertz force. The last pair shrinks it only by
+0.07 points, so it approaches an offset of roughly 0.35 %, while the pressure L2
+error keeps falling at order 0.94–0.98.
+
+**The offset is finite contact geometry (post hoc).** After review, the decision rule
+was written before the runs: H at k = 2 and 3, single steps at s = 0 and 0.73a,
+with R = 25, 50 and 100 mm at fixed a (a/R = 4, 2 and 1 %). The offset is
+extrapolated as e∞ = e₃ − (e₂ − e₃)/3, because the force error falls like h²
+between levels. If e∞ scales with (a/R)^q, q in 0.7–1.3 means first-order geometry,
+1.7–2.3 second order, and |q| ≤ 0.15 not geometry.
+
+| R | a/R | e₂ | e₃ | e∞ |
+|---|---|---|---|---|
+| 25 mm | 4 % | 1.04–1.07 % | 0.78–0.79 % | 0.69 % |
+| 50 mm | 2 % | 0.73–0.75 % | 0.45 % | 0.35 % |
+| 100 mm | 1 % | 0.57–0.59 % | 0.27–0.28 % | 0.17 % |
+
+q = 0.996: the offset is about 0.175·a/R, the first-order effect of evaluating the
+gap in the current configuration. Hertz theory uses the linear, reference-configuration
+gap, so the large-sliding force exceeds it by that amount. For a/R ≤ 2 % it stays
+below 0.4 %.
+
+**Injected errors.** Each was applied once and reverted, and each must fail at
+least one test of `tests/galerkin/test_contact2d_large_sliding.py`:
+
+- E1, the pairing frozen in the reference configuration: 13 of 14 tests failed
+  (11 with only the master frozen).
+- E2, the rigid master's translation left out: the cylinder test failed.
+- E3, one geometry pass only: all 14 failed.
+- E4, the gap linearisation's sign flipped: 13 failed.
+- E5, projection along the master normal: 10 failed, the moment test among them.
+
+E1, E3 and E4 fail the patch tests, as registered.
+
+**The cause of P1.** Measured over every T, path and single step, 0° and 30°:
+
+- The displacement error is at most 3.5e-5 of the largest displacement, which is
+  below the relative stretch mismatch of the two surfaces, 3.1e-4.
+- The multiplier is a pressure per current slave length, 1 MPa/(1 + ε_xx,slave),
+  to 2.6e-4.
+
+Two checks were added after the result (post hoc), with the same function and
+thresholds set from the explanation above:
+
+- With equal materials on both sides, the patch is exact to 1e-9 along the path
+  at 0° and 30°.
+- With the registered materials, the displacement error stays below 3.1e-4 at
+  every T.
+
+**Post hoc additions.** The following were added after their first run, with
+thresholds set from it, and are not registered criteria:
+
+- M with a 10 mm push (three active slave nodes instead of one), the same thresholds.
+- A rigid flat translated far under a pressed block leaves the state unchanged to
+  1e-12.
+- A coarse rigid cylinder slid by about 1.8 elements per step: the centroid stays
+  within 0.25 h, F_x ≤ 1e-2 P and the force within 5 %.
+
+`tests/galerkin/test_contact2d_large_sliding.py` checks:
+
+- the patch along the path and in single steps (P2, and the post hoc bounds);
+- the equal-material patch;
+- the small-sliding limit of the patch (L0–L2);
+- force and moment balance (M1–M3);
+- the post hoc rigid flat and cylinder cases;
+- the refusals and the convergence error.
+
+The Hertz study H takes about 10 to 60 minutes per level on one thread and is not
+part of the test suite.

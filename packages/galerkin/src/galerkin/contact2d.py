@@ -28,10 +28,15 @@ nodes, load steps with slip measured from the previous step, and the two-dimensi
 Hueber-Stadler-Wohlmuth semismooth Newton method (active, stick and slip sets). The
 frictionless solve is unchanged by it.
 
+Large sliding (``solve_large_sliding_contact_2d``, frictionless): the pairing, normals, gaps
+and mortar integrals are evaluated in the current configuration and updated by a fixed-point
+iteration in every load step; the bulk stays small strain, exact for large rigid translations.
+
 First-stage limits: every body must be held against rigid motion by its own
 ``prescribed_displacement`` (a body held only through contact is refused with a
-ValueError naming it); no friction, large deformation or large sliding, self contact,
-dynamics, 3D, P2 or JAX/PyTorch values. See docs/packages/galerkin/contact2d.md.
+ValueError naming it); no large deformation or large rotations, no friction with large
+sliding, self contact, dynamics, 3D, P2 or JAX/PyTorch values. See
+docs/packages/galerkin/contact2d.md.
 """
 from __future__ import annotations
 
@@ -57,7 +62,8 @@ from ._public import ResultSurface, refuse_tagged_text, refuse_text
 __all__ = ["ElasticBody2D", "RigidSurface2D", "ContactPair2D", "ContactSurface2DResult",
            "FrictionlessContact2DResult", "ContactConvergenceError", "solve_frictionless_contact_2d",
            "ContactLoadStep2D", "FrictionalContactSurface2DResult", "FrictionalContactStep2DResult",
-           "FrictionalContact2DResult", "solve_frictional_contact_2d"]
+           "FrictionalContact2DResult", "solve_frictional_contact_2d", "LargeSlidingContactStep2DResult",
+           "LargeSlidingContact2DResult", "solve_large_sliding_contact_2d"]
 
 #: active-set iterations before ContactConvergenceError
 MAX_ITERATIONS = 50
@@ -937,3 +943,233 @@ def _use_dual_multipliers(step_data):
     for pr in step_data["pairs"]:
         g0, bn, bt, t0 = _assemble_dual(pr, step_data["offsets"], step_data["size"])
         pr.update(g0=g0, B=bn, BT=bt, T0=t0)
+
+
+# ----------------------------------------------------------------------------- large sliding
+
+#: relative change of the displacement (max norm) at which the geometry iteration of a large-sliding step stops
+GEOMETRY_TOLERANCE = 1e-10
+#: geometry iterations of one large-sliding step before ContactConvergenceError
+GEOMETRY_ITERATIONS = 50
+
+
+@dataclass(frozen=True)
+class LargeSlidingContactStep2DResult(ResultSurface):
+    """One load step of a large-sliding solve: the fields of FrictionlessContact2DResult (the contact
+    surfaces are ContactSurface2DResult, their coordinates the slave nodes' reference positions; add the
+    displacement for the current ones), plus ``geometry_iterations`` (the fixed-point iterations of the
+    geometry) and ``geometry_change`` (the last relative change of the displacement). ``active_set_history``
+    and ``iterations`` are those of the last geometry iteration."""
+    UNITS = MappingProxyType({**FrictionlessContact2DResult.UNITS, "geometry_change": "1"})
+    BASIS = "planar"
+    PER_DEPTH_KIND = "forces"
+
+    displacement: tuple
+    strain: tuple
+    stress: tuple
+    applied_force_per_depth: tuple
+    reaction_force_per_depth: tuple
+    contact_force_per_depth: tuple
+    contact: tuple
+    active_set_history: tuple
+    iterations: int
+    complementarity_residual: float
+    geometry_iterations: int
+    geometry_change: float
+
+
+@dataclass(frozen=True)
+class LargeSlidingContact2DResult(ResultSurface):
+    """The load steps of a large-sliding solve (``steps``) and the plane."""
+    UNITS = MappingProxyType({})
+    BASIS = "planar"
+
+    steps: tuple
+    plane: str
+
+
+def _current_pair(pr, d, u):
+    """The mortar data of one pair evaluated at the current positions X + u (u the full DOF vector)."""
+    sysm, offsets = d["systems"], d["offsets"]
+    si, mi = pr["si"], pr["mi"]
+    xs = sysm[si]["p"] + u[offsets[si]:offsets[si + 1]].reshape(-1, 2)
+    edges, normals = _boundary_edges(xs, sysm[si]["t"], d["bodies"][si].mesh, pr["_tags"][0], "slave")
+    if mi is None:
+        rigid = pr["rigid"]
+        nodes = rigid.nodes + rigid.prescribed_displacement
+        mpoints, mnormals = np.stack([nodes[:-1], nodes[1:]], axis=1), None
+    else:
+        xm = sysm[mi]["p"] + u[offsets[mi]:offsets[mi + 1]].reshape(-1, 2)
+        _, mnormals = _boundary_edges(xm, sysm[mi]["t"], d["bodies"][mi].mesh, pr["_tags"][1], "master")
+        mpoints = xm[pr["medges"]]
+    current = dict(si=si, mi=mi, edges=edges, normals=normals, medges=pr["medges"], rigid=None,
+                   pieces=_mortar(xs, edges, normals, mpoints, mnormals),
+                   _length=np.linalg.norm(xs[edges[:, 1]] - xs[edges[:, 0]], axis=1))
+    nodes, keep, g, weight, B = _assemble_pair(current, offsets, d["size"])
+    current.update(nodes=nodes, keep=keep, g0=g, weight=weight, B=B)
+    return current
+
+
+def _active_set_solve(lu, Bf, gap0, c, initial, describe):
+    """The frictionless active-set iteration of solve_frictionless_contact_2d for given weighted gaps.
+
+    gap0: weighted gaps of the contact-free solution; returns (lam, gap, active, history, iterations, Y, idx).
+    """
+    m = len(gap0)
+    cache = {}
+
+    def column(j):
+        if j not in cache:
+            cache[j] = lu.solve(Bf[[j], :].toarray().ravel())
+        return cache[j]
+
+    active = initial.copy()
+    history = [active.copy()]
+    for iteration in range(1, MAX_ITERATIONS + 1):
+        idx = np.flatnonzero(active)
+        lam = np.zeros(m)
+        if len(idx):
+            Y = np.column_stack([column(int(j)) for j in idx])
+            W = Bf @ Y
+            try:
+                lam_a = sla.solve(W[idx], -gap0[idx], assume_a="sym")
+            except (sla.LinAlgError, ValueError) as exc:
+                raise ValueError("singular active-set system: redundant contact constraints") from exc
+            lam[idx] = lam_a
+            gap = gap0 + W @ lam_a
+        else:
+            gap = gap0.copy()
+        new = lam - c * gap > 0
+        history.append(new.copy())
+        if np.array_equal(new, active):
+            break
+        if any(np.array_equal(new, old) for old in history[:-2]):
+            raise ContactConvergenceError("active set cycles (revisits an earlier set)", describe(history))
+        active = new
+    else:
+        raise ContactConvergenceError(f"active set did not settle within {MAX_ITERATIONS} iterations",
+                                      describe(history))
+    idx = np.flatnonzero(active)
+    shift = np.column_stack([column(int(j)) for j in idx]) @ lam[idx] if len(idx) else 0.0
+    return lam, gap, active, history, iteration, shift
+
+
+def solve_large_sliding_contact_2d(steps, *, plane):
+    """Solve frictionless small-strain contact of planar P1 elastic bodies with large sliding, over load steps.
+
+    The pairing, normals, gaps and mortar integrals are evaluated in the current configuration X + u and
+    updated by a fixed-point iteration in every step; the bulk stays linear elasticity (small strain), which is
+    exact for large rigid translations, not for large rotations. steps: a sequence of ContactLoadStep2D (same
+    meshes, materials, prescribed DOFs and pairs in every step; prescribed displacements, loads and rigid
+    translations change). plane is 'stress' or 'strain'. Returns a LargeSlidingContact2DResult. Raises
+    ContactConvergenceError when a step's geometry iteration does not settle within 50 iterations or its active
+    set does not settle, and ValueError for a body not held against rigid motion by its own
+    prescribed_displacement or for steps whose meshes, materials, prescribed DOFs or pairs differ.
+    """
+    one_of(plane, PLANES, "plane")
+    steps = tuple(steps)
+    if not steps:
+        raise ValueError("steps must hold at least one ContactLoadStep2D")
+    data = [_step_system(i, s, plane) for i, s in enumerate(steps)]
+    for i, d in enumerate(data[1:], 1):
+        _same_structure(data[0], d, i)
+    first = data[0]
+    systems, size, offsets = first["systems"], first["size"], first["offsets"]
+    for d, step in zip(data, steps):
+        for pr, pair in zip(d["pairs"], step.contact_pairs):
+            pr["_tags"] = (pair.slave[1], None if isinstance(pair.master, RigidSurface2D) else pair.master[1])
+    K = sp.block_diag([s["k"] for s in systems], format="csr")
+    fixed = np.concatenate([s["fixed"] + o for s, o in zip(systems, offsets[:-1])]).astype(int)
+    free = np.setdiff1d(np.arange(size), fixed)
+    c = max(s["e_max"] for s in systems) / min(float(pr["_length"].min()) for pr in first["pairs"])
+    try:
+        lu = spla.splu(K[free][:, free].tocsc())
+    except RuntimeError as exc:
+        raise ValueError("singular stiffness: a body is not held against rigid motion by its "
+                         "prescribed_displacement (contact-only support is not supported)") from exc
+    results, u_prev = [], None
+    for index, d in enumerate(data):
+        f = np.concatenate([s["load"] for s in d["systems"]])
+        values = np.concatenate([s["values"] for s in d["systems"]])
+        u0 = np.zeros(size)
+        u0[fixed] = values
+        u0[free] = lu.solve(f[free] - K[free][:, fixed] @ values)
+        u = u0.copy() if u_prev is None else u_prev.copy()
+        u[fixed] = values
+        change, solved = np.inf, None
+        for geometry in range(1, GEOMETRY_ITERATIONS + 2):         # at most GEOMETRY_ITERATIONS solves
+            pairs = [_current_pair(pr, d, u) for pr in d["pairs"]]
+            masks = [pr["keep"] for pr in pairs]
+            Ball = sp.vstack([pr["B"][k] for pr, k in zip(pairs, masks)], format="csr")
+            Gk = np.concatenate([pr["g0"][k] for pr, k in zip(pairs, masks)])
+            if (change <= GEOMETRY_TOLERANCE and solved is not None
+                    and all(np.array_equal(a, b) for a, b in zip(masks, solved))):
+                gap = Gk                        # the final geometry: its weighted gaps and coupling
+                break
+            # linearised gap g(v) = g_k + B_k (v - u): its value for the contact-free v = u0
+            gap0 = Gk + Ball @ (u0 - u)
+            Bf = Ball[:, free].tocsc()
+            lam, gap, active, history, iterations, shift = _active_set_solve(
+                lu, Bf, gap0, c, _initial_active(Gk), lambda h, pairs=pairs: _history(pairs, h))
+            new = u0.copy()
+            new[free] = u0[free] + shift
+            change = float(np.abs(new - u).max() / max(np.abs(new).max(), np.finfo(float).tiny))
+            u, solved = new, masks
+        else:
+            raise ContactConvergenceError(f"step {index}: the contact geometry did not settle within "
+                                          f"{GEOMETRY_ITERATIONS} iterations (last change {change:.3g})",
+                                          _history(pairs, history))
+        geometry -= 1                           # the last pass only rebuilt the final geometry
+        # forces, gaps and reactions in the final geometry (the multipliers are those of the last solve, whose
+        # geometry agrees with the final one to GEOMETRY_TOLERANCE)
+        contact_force = Ball.T @ lam
+        residual = K @ u - f - contact_force
+        scale = max(np.linalg.norm(abs(K) @ abs(u) + abs(f) + abs(contact_force), np.inf), np.finfo(float).tiny)
+        if not np.all(np.isfinite(u)) or np.linalg.norm(residual[free], np.inf) > 1e-9 * scale:
+            raise ValueError(f"step {index}: large-sliding contact solve failed its free-DOF residual tolerance")
+        reaction = np.zeros(size)
+        reaction[fixed] = residual[fixed]
+        results.append(_large_sliding_step_result(d, pairs, u, lam, gap, active, f, reaction, contact_force,
+                                                  history, iterations, geometry, change))
+        u_prev = u
+    return LargeSlidingContact2DResult(tuple(results), plane)
+
+
+def _large_sliding_step_result(d, pairs, u, lam, gap, active, f, reaction, contact_force, history, iterations,
+                               geometry, change):
+    systems, offsets = d["systems"], d["offsets"]
+    surfaces, start = [], 0
+    for pr in pairs:
+        keep = pr["keep"]
+        count = int(keep.sum())
+        lam_p, gt_p, act_p = lam[start:start + count], gap[start:start + count], active[start:start + count]
+        start += count
+        nodes = pr["nodes"][keep]
+        pressure = np.zeros(len(pr["nodes"]))
+        pressure[keep] = lam_p
+        by_node = dict(zip(pr["nodes"].tolist(), pressure))
+        paired = np.zeros(len(pr["edges"]))
+        for e, _, s0, s1, *_ in pr["pieces"]:
+            paired[e] += s1 - s0
+        width = float(sum(paired[e] for e, (i, j) in enumerate(pr["edges"])
+                          if max(by_node[int(i)], by_node[int(j)]) > 0))
+        si, so = pr["si"], offsets[pr["si"]]
+        n = 2 * len(systems[si]["p"])
+        force = contact_force[so:so + n].reshape(-1, 2).sum(axis=0)
+        surfaces.append(ContactSurface2DResult(nodes, systems[si]["p"][nodes], lam_p, gt_p,
+                                               gt_p / pr["weight"][keep], nodes[act_p], force, width))
+    disp, strain, stress, applied, react, cforce = [], [], [], [], [], []
+    for s, o in zip(systems, offsets[:-1]):
+        n = 2 * len(s["p"])
+        ub = u[o:o + n]
+        eps = np.einsum("tij,tj->ti", s["b"], ub[s["dofs"]])
+        disp.append(ub.reshape(-1, 2))
+        strain.append(eps)
+        stress.append(_stress_of(np, s["d"], eps))
+        applied.append(f[o:o + n].reshape(-1, 2))
+        react.append(reaction[o:o + n].reshape(-1, 2))
+        cforce.append(contact_force[o:o + n].reshape(-1, 2))
+    comp = float(np.max(np.abs(lam * gap), initial=0.))
+    return LargeSlidingContactStep2DResult(tuple(disp), tuple(strain), tuple(stress), tuple(applied), tuple(react),
+                                           tuple(cforce), tuple(surfaces), _history(pairs, history), iterations,
+                                           comp, geometry, change)

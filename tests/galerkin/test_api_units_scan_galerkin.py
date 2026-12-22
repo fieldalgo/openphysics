@@ -1061,6 +1061,43 @@ def _navier_stokes():
     return solve_navier_stokes, dict(arguments, mass_density=1e-6, initial_velocity=None)   # Stokes-like: converges
 
 
+def _fsi_benchmark_mesh():
+    from fsi_cases import benchmark_meshes
+    return benchmark_meshes(1)[0]
+
+
+def _st_venant_kirchhoff():
+    import numpy as np
+    from galerkin.fsi import solve_st_venant_kirchhoff_2d
+    from galerkin.mesh import rectangle_mesh
+    mesh = rectangle_mesh(1.0, 0.1, 4, 1)
+    n = len(mesh.nodes) + len(np.unique(np.sort(np.concatenate([mesh.triangles[:, [0, 1]], mesh.triangles[:, [1, 2]],
+                                                               mesh.triangles[:, [2, 0]]]), axis=1), axis=0))
+    return solve_st_venant_kirchhoff_2d, dict(
+        mesh=mesh, youngs_modulus=1e6, poisson_ratio=0.3, prescribed_displacement={"left": (0.0, 0.0)},
+        body_force_density=(0.0, -10.0), force_per_depth=np.zeros((n, 2)), initial_displacement=np.zeros((n, 2)))
+
+
+def _fsi_steady():
+    from galerkin.fsi import solve_fsi_steady_2d
+    from fsi_cases import flow_conditions
+    return solve_fsi_steady_2d, dict(
+        mesh=_fsi_benchmark_mesh(), mass_density=1000.0, dynamic_viscosity=1.0, prescribed_velocity=flow_conditions(0.2),
+        youngs_modulus=1.4e6, poisson_ratio=0.4, prescribed_displacement={"cylinder": (0.0, 0.0)},
+        relative_tolerance=1e-6)
+
+
+def _fluid_boundary_force():
+    from galerkin.fsi import fluid_boundary_force, region_submesh
+    from galerkin.navier_stokes import solve_navier_stokes
+    from fsi_cases import flow_conditions
+    fluid, _map = region_submesh(_fsi_benchmark_mesh(), "fluid")
+    bc = dict(flow_conditions(0.2), interface=(0.0, 0.0))
+    flow = solve_navier_stokes(fluid, mass_density=1000.0, dynamic_viscosity=1.0, prescribed_velocity=bc)
+    return fluid_boundary_force, dict(result=flow, tags=("cylinder", "interface"), mass_density=1000.0,
+                                      dynamic_viscosity=1.0)
+
+
 def _rans_spalart_allmaras():
     from galerkin.rans import solve_rans_spalart_allmaras_2d
     from stokes_cases import box_mesh
@@ -1239,6 +1276,72 @@ def _two_phase_flow():
                                       initial_level_set=lambda x, y: np.hypot(x - 0.5, y - 0.5) - 0.25,
                                       mass_density=(1.0, 1.0), dynamic_viscosity=(0.1, 0.1), surface_tension=1.0,
                                       prescribed_velocity=walls)
+
+
+def _ec_species():
+    from galerkin.electrochemistry import Species
+    return Species, dict(name="M", charge_number=2, diffusion_coefficient=1e-9)
+
+
+def _ec_reaction():
+    from galerkin.electrochemistry import ElectrodeReaction
+    return ElectrodeReaction, dict(electrode_potential=-0.01, exchange_current_density=1.0,
+                                   anodic_transfer_coefficient=0.5, cathodic_transfer_coefficient=0.5,
+                                   equilibrium_potential=0.0, electrons=2, stoichiometry={"M": 1.0},
+                                   cathodic_orders={"M": 1.0}, reference_concentration={"M": 100.0})
+
+
+def _ec_bulk():
+    from galerkin.electrochemistry import ElectrolyteBulk
+    return ElectrolyteBulk, dict(concentration={"M": 100.0, "X": 200.0}, electric_potential=0.0)
+
+
+def _ec_porous_strip():
+    from galerkin.mesh import layered_rectangle_mesh
+    return layered_rectangle_mesh([1e-3], 1e-4, 4, 1, region_names=["electrode"])
+
+
+def _ec_porous():
+    from galerkin.electrochemistry import ElectrodeReaction, PorousElectrode
+    return PorousElectrode, dict(specific_interfacial_area=1e5, electrical_conductivity=10.0, porosity=0.4,
+                                 effective_transport_factor=0.25,
+                                 reaction=ElectrodeReaction(exchange_current_density=1.0, kinetics="linear"))
+
+
+def _ec_medium():
+    from galerkin.electrochemistry import PorousMedium
+    return PorousMedium, dict(porosity=0.4, effective_transport_factor=0.25)
+
+
+def _ec_secondary():
+    import numpy as np
+    from galerkin.electrochemistry import ElectrodeReaction, solve_secondary_current_distribution
+    cls, kw = _ec_porous()
+    return solve_secondary_current_distribution, dict(
+        mesh=_ec_porous_strip(), electrical_conductivity=1.0, temperature=298.15,
+        prescribed_electric_potential={"right": 0.0},
+        electrodes={"left": ElectrodeReaction(electrode_potential=0.01, exchange_current_density=1.0)},
+        porous_regions={"electrode": cls(**kw)}, prescribed_electrode_potential={"right": 0.0},
+        inward_current_density={"bottom": 1.0}, current_source_density={"electrode": lambda p: np.zeros(len(p))})
+
+
+def _ec_tertiary():
+    import numpy as np
+    from galerkin.electrochemistry import (ElectrodeReaction, ElectrolyteBulk, Species,
+                                           solve_tertiary_current_distribution)
+    rx = ElectrodeReaction(electrode_potential=-0.01, exchange_current_density=1.0, electrons=2,
+                           stoichiometry={"M": 1.0}, cathodic_orders={"M": 1.0}, reference_concentration={"M": 100.0})
+    cls, kw = _ec_porous()
+    return solve_tertiary_current_distribution, dict(
+        mesh=_ec_porous_strip(), species=[Species(name="M", charge_number=2, diffusion_coefficient=1e-9)],
+        temperature=298.15, porous_regions={"electrode": cls(**kw)}, prescribed_electrode_potential={"right": 0.0},
+        inward_current_density={"bottom": 0.0}, current_source_density={"electrolyte": lambda p: np.zeros(len(p))},
+        advection_velocity=lambda p: np.zeros((len(p), 2)), outflow_boundaries=("right",),
+        bulk={"right": ElectrolyteBulk(concentration={"M": 100.0}, electric_potential=0.0)}, electrodes={"left": rx},
+        transport="supporting-electrolyte", electrical_conductivity=1.0, prescribed_concentration={"top": {"M": 100.0}},
+        prescribed_electric_potential={"right": 0.0}, inward_species_flux={"bottom": {"M": 0.0}},
+        species_source_density={"M": lambda p: np.zeros(len(p))}, initial_concentration={"M": 100.0},
+        time=np.array([0.0, 1.0]))
 
 
 def _induction_heat():
@@ -1808,6 +1911,10 @@ STRING_CASES = {"galerkin.thermal:solve_steady_heat": _steady_heat,
                 "galerkin.navier_stokes:solve_navier_stokes": _navier_stokes,
                 # 2D RANS Spalart-Allmaras (2026-12-20)
                 "galerkin.rans:solve_rans_spalart_allmaras_2d": _rans_spalart_allmaras,
+                # steady 2D FSI (2026-12-22)
+                "galerkin.fsi:solve_st_venant_kirchhoff_2d": _st_venant_kirchhoff,
+                "galerkin.fsi:solve_fsi_steady_2d": _fsi_steady,
+                "galerkin.fsi:fluid_boundary_force": _fluid_boundary_force,
                 # 3D Navier–Stokes (2026-12-15)
                 "galerkin.navier_stokes3d:solve_navier_stokes_3d": _navier_stokes_3d,
                 # 3D transient Navier–Stokes (2026-12-15)
@@ -1871,6 +1978,14 @@ STRING_CASES = {"galerkin.thermal:solve_steady_heat": _steady_heat,
                 # 2D rotating machine (2026-12-21)
                 "galerkin.rotating_machine:solve_rotating_machine": _rotating_machine,
                 "galerkin.rotating_machine:solve_rotating_machine_static": _rotating_machine_static,
+                # 2D electrochemistry (2026-12-22)
+                "galerkin.electrochemistry:Species": _ec_species,
+                "galerkin.electrochemistry:ElectrodeReaction": _ec_reaction,
+                "galerkin.electrochemistry:ElectrolyteBulk": _ec_bulk,
+                "galerkin.electrochemistry:PorousElectrode": _ec_porous,
+                "galerkin.electrochemistry:PorousMedium": _ec_medium,
+                "galerkin.electrochemistry:solve_secondary_current_distribution": _ec_secondary,
+                "galerkin.electrochemistry:solve_tertiary_current_distribution": _ec_tertiary,
                 # 2D level set and two-phase flow (2026-12-21)
                 "galerkin.level_set:advect_level_set": _advect_level_set,
                 "galerkin.level_set:redistance_level_set": _redistance_level_set,

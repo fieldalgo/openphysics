@@ -9,8 +9,8 @@ version 1 component: `2d` (the planar potential A_z per metre of depth) or `axis
 A_phi on (r, z), over the full revolution). It calls
 [`galerkin.transient_eddy_current`](../galerkin/transient_eddy_current.md) (`solve_transient_eddy_current`,
 `solve_transient_axisymmetric_eddy_current`) on P1 triangles over the study's uniform times, with BDF2 (the
-default) or backward Euler. The mesh is the region mesh of the heat documents. It is a command-line and API kind;
-Studio does not run it.
+default) or backward Euler. The mesh is the region mesh of the heat documents. Studio's
+[Transient magnetics](workspace.md#transient-magnetics-2d) page opens, edits values of and runs it.
 
 ```python
 from simcase import Document, run
@@ -27,6 +27,8 @@ coil.drive                        # (K + 1, coils) V, the terminal voltage of ea
 copper bars in a 40 mm flux-wall box carrying ±1 A at 2 kHz (sines with phases ±90°), two periods at 100 steps.
 [`transient_eddy_coil_over_plate.json`](../../../examples/simcase/transient_eddy_coil_over_plate.json) is a 20-turn
 coil over a copper plate (axisymmetric), 1 A at 1 kHz.
+
+In 3D: [3D transient eddy currents (`em.transient_eddy3d`)](em_transient_eddy3d.md).
 
 ## Keys
 
@@ -76,4 +78,4 @@ document lists its times (the examples write them out).
 ## Limitations
 
 - Linear materials only (no B-H curve), P1 triangles, from rest; the time step is uniform.
-- Studio does not run this kind: it has no 2D magnetic or time-stepping view.
+- Studio edits values, not shapes; it keeps field maps at its kept instants (every instant in the series).

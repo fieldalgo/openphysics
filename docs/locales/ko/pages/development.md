@@ -1118,7 +1118,7 @@ job이 같은 부분을 같은 종류의 러너에서 돌리므로 부분마다 
 부분마다 `python-full-<python>-<k>-of-18` 아티팩트에 담기는 것:
 - JUnit 파일;
 - 전체 로그. 버퍼 없이 써서 강제 종료된 부분의 로그는 실행 중이던 시험에서 끝납니다;
-- 기계 정보(`lscpu`, `nproc`, `/proc/meminfo`, `uname -a`, `tools/report_numeric_runtime.py`);
+- 기계 정보(`lscpu`, `nproc --all`, `/proc/meminfo`, `uname -a`, `tools/report_numeric_runtime.py`);
 - `pip freeze`.
 
 step summary에는 CPU, 메모리, pytest 집계가 나옵니다.

@@ -8,7 +8,8 @@
 `2d`(깊이 1 m당 평면 퍼텐셜 A_z) 또는 `axisymmetric`((r, z)의 원주 퍼텐셜 A_phi, 한 바퀴 전체). 연구의 균일한
 시각에서 P1 삼각형으로 [`galerkin.transient_eddy_current`](../galerkin/transient_eddy_current.md)
 (`solve_transient_eddy_current`, `solve_transient_axisymmetric_eddy_current`)를 BDF2(기본)나 후진 Euler로
-부릅니다. 메시는 열 문서의 영역 메시입니다. 명령줄과 API의 종류이고, Studio는 실행하지 않습니다.
+부릅니다. 메시는 열 문서의 영역 메시입니다. Studio의
+[과도 자기](workspace.md#과도-자기2d) 페이지가 이 종류를 열고 값을 고쳐 실행합니다.
 
 ```python
 from simcase import Document, run
@@ -25,6 +26,8 @@ coil.drive                        # (K + 1, 코일) V, 코일마다 단자 전�
 상자 속 4 × 4 mm 구리 막대 둘에 2 kHz ±1 A(위상 ±90°의 사인)를 흘리며, 두 주기를 100단계로 풉니다.
 [`transient_eddy_coil_over_plate.json`](../../../../../../examples/simcase/transient_eddy_coil_over_plate.json)은 구리판
 위의 20턴 코일(축대칭)에 1 kHz 1 A를 흘립니다.
+
+3D는 [3D 과도 와전류(`em.transient_eddy3d`)](em_transient_eddy3d.md).
 
 ## 키
 
@@ -71,4 +74,4 @@ coil.drive                        # (K + 1, 코일) V, 코일마다 단자 전�
 ## 한계
 
 - 선형 재료만(B-H 곡선 없음), P1 삼각형, 정지 상태에서 시작, 균일한 시간 간격.
-- Studio는 이 종류를 실행하지 않습니다. 2D 자기 보기나 시간 진행 보기가 없습니다.
+- Studio는 모양이 아니라 값을 고칩니다. 장은 보존 시각에서만 남깁니다(시계열은 모든 시각).

@@ -56,6 +56,8 @@
   `3d` 구성 요소 하나의 분리된 몸체들, 또는 몸체와 강체 평면·구, 재료별 E·ν, 미소 변형, 하중 경로를 따른 Coulomb 마찰
 - [3D 구성 요소의 정상 열 후 열응력(`mechanics.thermoelastic3d`)](../packages/simcase/mechanics_thermoelastic3d.md):
   `3d` 구성 요소 하나, 재료별 E·ν·α, fixed·roller 지지, 아직 하중 없음
+- [직사각형 문서의 판과 쉘(`mechanics.plate2d`, `mechanics.shell3d`)](../packages/simcase/mechanics_shell.md):
+  등방 Mindlin 판과 적층판, 평면·원통·구면의 등방·적층 쉘
 
 ## Python 계약과 수식
 
@@ -69,6 +71,7 @@
 - [2D 정상 Stokes(크리핑) 유동](../packages/galerkin/stokes.md); 문서로는 [2D 유동 문서(`flow.stokes2d`)](../packages/simcase/flow2d.md)
 - [2D 정상 Navier–Stokes 유동](../packages/galerkin/navier_stokes.md); 문서로는 [`flow.navier_stokes2d`](../packages/simcase/flow2d.md#navierstokesflownavier_stokes2d)
 - [Spalart–Allmaras 모델의 2D RANS](../packages/galerkin/rans.md)(실험적: 난류 평판은 수렴하지만 c_f가 아직 등록한 2 % 안으로 격자 수렴하지 않음)
+- [정상 2D 유체–구조 연성](../packages/galerkin/fsi.md)(층류 속 St. Venant–Kirchhoff 고체; 정상만)
 - [3D 정상 Stokes 유동](../packages/galerkin/stokes3d.md); 문서로는 [3D 유동 문서(`flow.stokes3d`)](../packages/simcase/flow3d.md)
 - [3D 정상 Navier–Stokes 유동](../packages/galerkin/navier_stokes3d.md); 문서로는 [`flow.navier_stokes3d`](../packages/simcase/flow3d.md#navierstokesflownavier_stokes3d)
 - [3D 과도 Navier–Stokes 유동](../packages/galerkin/transient_navier_stokes3d.md)

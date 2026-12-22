@@ -346,9 +346,37 @@ def solve(doc, mesh, region_materials):
         common.solver_refusal(exc, path)
 
 
+def transient_eddy2d_mesh(doc):
+    """``(mesh, {region: material})`` of an ``em.transient_eddy2d`` document: the region mesh ``run`` solves on."""
+    from .schema import Document
+    if not isinstance(doc, Document):
+        doc = Document.from_dict(doc)
+    doc.validate()
+    mesh, region_materials, _seconds = common.mesh(doc)
+    return mesh, region_materials
+
+
+def solve_transient_eddy2d(doc, meshed, verbose=False):
+    """Solve an ``em.transient_eddy2d`` document on ``meshed`` = ``transient_eddy2d_mesh(doc)``; the arrays equal
+    ``run``'s on the same mesh."""
+    from .schema import Document
+    if not isinstance(doc, Document):
+        doc = Document.from_dict(doc)
+    doc.validate()
+    _name, p, path = common.entry(doc)
+    if p["type"] != TYPE:
+        _refuse(f"solve_transient_eddy2d solves {TYPE} documents, not {p['type']}", f"{path}.type")
+    mesh, region_materials = meshed
+    return _finish(doc, mesh, region_materials, 0.0, verbose)
+
+
 def run(doc, verbose=True):
     doc.validate()
     mesh, region_materials, mesh_seconds = common.mesh(doc)
+    return _finish(doc, mesh, region_materials, mesh_seconds, verbose)
+
+
+def _finish(doc, mesh, region_materials, mesh_seconds, verbose):
     start = time.perf_counter()
     solved, kwargs = solve(doc, mesh, region_materials)
     result = TransientEddy2DRunResult(doc, mesh, region_materials, kwargs, solved,

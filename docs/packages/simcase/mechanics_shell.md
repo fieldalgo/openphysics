@@ -1,0 +1,139 @@
+# Plates and shells (`mechanics.plate2d`, `mechanics.shell3d`)
+
+**English** | [한국어](../../locales/ko/pages/packages/simcase/mechanics_shell.md)
+
+[Documentation home](../../README.md)
+
+Two document types solve static plates and shells on a rectangle document (geometry form `rect`, a structured grid
+of `mesh.subdivision_count` [nx, ny] cells):
+
+- `mechanics.plate2d`: the rectangle is the plate's mid-surface. Without `layers` it is an isotropic
+  [Reissner–Mindlin plate](../galerkin/mindlin_plate.md) (`galerkin.mindlin_plate.solve_mindlin_plate`); with
+  `layers` a [laminated plate](../galerkin/laminated_plate.md) (`galerkin.laminated_plate.solve_laminated_plate`).
+- `mechanics.shell3d`: the rectangle is the parameter domain of a `surface` (a plane, a cylinder or a sphere),
+  meshed by `galerkin.mesh.parametric_shell_mesh` with its alternating cell diagonals. Without `layers` it is an
+  isotropic [shell](../galerkin/shell.md) (`galerkin.shell.solve_shell`); with `layers` and `material_axis` a
+  laminated shell (`galerkin.shell.solve_laminated_shell`).
+
+Both types are headless; Studio does not open them. The sides of the rectangle are `left`, `right`, `bottom` and
+`top`.
+
+```json
+{
+  "openphysics": "0.3",
+  "name": "Scordelis-Lo roof under self-weight",
+  "geometry": {"length_unit": "m", "depth": null,
+               "domain": {"xmin": 0, "xmax": 25, "ymin": 0, "ymax": 17.453292519943}},
+  "materials": {},
+  "mesh": {"subdivision_count": [32, 32]},
+  "physics": {"roof": {"type": "mechanics.shell3d", "surface": {"type": "cylinder", "radius": "25 m"},
+    "youngs_modulus": "432 MPa", "poisson_ratio": 0, "thickness": "0.25 m",
+    "traction": ["0 Pa", "0 Pa", "-90 Pa"],
+    "held": {"left": ["uy", "uz"], "right": ["ux", "ry", "rz"], "bottom": ["uy", "rx", "rz"]}}}
+}
+```
+
+This is `examples/simcase/shell_scordelis_lo_roof.json`: a quarter of the Scordelis–Lo roof (radius 25 m, half length
+25 m, the arc of 40° written as its length R θ), a rigid diaphragm at the end (`left`), symmetry at the middle
+(`right`) and along the crown (`bottom`); the edge `top` is free. The other examples are
+`plate_mindlin_square.json` (an isotropic clamped plate), `plate_angle_ply_clamped.json` (a clamped [45/−45]
+laminate) and `shell_cross_ply_panel.json` (a clamped [0/90] cylindrical panel whose material axis is not along the
+cylinder's).
+
+```python
+from simcase import Document, run
+roof = run(Document.load("shell_scordelis_lo_roof.json"))
+roof.solved.displacement          # (N + E, 3) m, vertices then edge midpoints, global axes (galerkin's ShellResult)
+roof.arrays()["moment_per_width"] # (T, 3) N m/m per triangle, in its frame (frame_transform)
+roof.summary()["strain_energy"]
+```
+
+## Keys
+
+| Key | Type | Meaning |
+|---|---|---|
+| `youngs_modulus`, `poisson_ratio`, `thickness` | both | an isotropic section, on the physics entry (no `layers`) |
+| `layers` | both | `[{"material": m, "thickness": t, "rotation": θ}]`, plies bottom to top; θ (absent 0) from x (plates) or from the projected `material_axis` (shells) |
+| `shear_correction_factor` | both | k, absent 5/6 |
+| `gauge_pressure` | both | Pa, uniform. Plates: on the top face, the load −p along z. Shells: on the side the facet normals point away from, the load −p n |
+| `point_forces` | both | `[{"position": [x, y], "force": Fz}]` (plates, N along z) or `[{"position": [x, y, z], "force": [Fx, Fy, Fz]}]` (shells); each position must be a mesh vertex |
+| `temperature_change`, `temperature_gradient` | both, layers only | K at the mid-surface and K/m through the thickness, uniform |
+| `supports` | plate, required | `{side: "clamped" \| "simply_supported" \| "simply_supported_soft"}` |
+| `membrane_supports` | plate, layers only | `{side: "fixed" \| "normal" \| "tangential"}`: the in-plane displacement |
+| `surface` | shell, required | `{"type": "plane"}`, `{"type": "cylinder", "radius": R}` or `{"type": "sphere", "radius": R}` |
+| `material_axis` | shell, layers only (required there) | `[x, y, z]`, global: projected on each facet it is the fibre angle zero |
+| `traction` | shell | `[x, y, z]` Pa per unit mid-surface area, global (self-weight, snow) |
+| `held` | shell, required | `{side: ["clamped"] or components}`, components of ux, uy, uz, rx, ry, rz (global axes), held at zero on every vertex and edge midpoint of the side |
+| `materials.<m>` | layers | an isotropic ply (`youngs_modulus`, `poisson_ratio`, optional `linear_expansion_coefficient`) or `orthotropic` |
+| `materials.<m>.orthotropic` | layers | `{"youngs_modulus": [E1, E2], "poisson_ratio": ν12, "shear_modulus": [G12, G13, G23], "linear_expansion_coefficient": [α1, α2]}` (the last optional) |
+
+The surfaces map the parameters (u along x, v along y, both lengths) to space: a plane (u, v, 0); a cylinder about x,
+(u, R sin(v/R), R cos(v/R)), v the arc length from +z; a sphere, θ = u/R the colatitude and φ = v/R the longitude,
+(R sin θ cos φ, R sin θ sin φ, R cos θ). An isotropic section takes no `materials` (as every rectangle document,
+whose material is on the physics entry); the materials of a laminate are its plies. `orthotropic` is read by these
+two types only; any other physics refuses it by name.
+
+Refused before any solve, each with one error diagnostic:
+- in the section: `layers` together with `thickness`, `youngs_modulus` or `poisson_ratio`, or an empty `layers`; no
+  section; a ply whose material is unknown, gives neither isotropic properties nor `orthotropic`, or gives both; an
+  orthotropic record with the wrong counts, or one galerkin's `OrthotropicPly` refuses (its message, for example
+  ν12² E2/E1 ≥ 1);
+- in the loads and supports: temperatures or `membrane_supports` without layers; an unknown side or component;
+  `held` entries that repeat a component or mix `"clamped"` with components; a point force not at a mesh vertex
+  (within 1e-9 of the domain's size), or two at one vertex; a surface without its radius, a plane with one, or a
+  parameter range beyond the surface (a cylinder's v outside ±πR, a sphere's u outside [0, πR]); `material_axis`
+  on an isotropic shell, or a laminated shell without it;
+- other keys: the other type's keys (`supports` on shells, `held`, `traction`, `surface` on plates),
+  `element_order`, `prescribed_displacement`, `body_force_density`, `frequency`; a mesh key other than
+  `subdivision_count`.
+
+Supports that leave a rigid motion free are refused by the engine; the message comes back as `E-CONTRACT` at the
+physics entry.
+
+## Results
+
+`mechanics.plate2d-result-v1` (layout `plate2d-p2-tri-v1`) and `mechanics.shell3d-result-v1` (layout
+`shell3d-p2-facet-v1`), saved as `summary.json`, `fields.npz`, `model.json` and `log.txt`.
+
+| Array | Shape | Unit | |
+|---|---|---|---|
+| `node_coordinates`, `triangles`, `edges` | (N, 2 or 3), (T, 3), (E, 2) | m | the mesh (shells: the mapped vertices); `edges` orders the midpoints |
+| `deflection` | (N,) | m | plates |
+| `rotation`, `displacement` | (N + E, 2 or 3) | rad, m | vertices then edge midpoints; the isotropic plate solves no in-plane displacement |
+| `curvature`, `strain` | (T, 3) | 1/m, 1 | plates, at each triangle's centroid, [xx, yy, xy] (`strain` laminates only) |
+| `membrane_force_per_width`, `moment_per_width`, `shear_force_per_width`, `transverse_shear_strain` | (T, 3), (T, 3), (T, 2), (T, 2) | N/m, N m/m, N/m, 1 | per triangle (shells: in each facet's frame; no `transverse_shear_strain`) |
+| `frame_transform` | (T, 3, 3) | — | shells: each facet's frame, rows e₁, e₂, n |
+| `applied_force`, `reaction_force` | (N,) or (N, 3) | N | at the vertices |
+
+The summary adds the engine function, the mesh counts, the strain energy, the largest displacement, the summed
+reaction and, for a laminate, the plies and the laminate's A, B, D and A_s (`galerkin.laminated_plate.laminate_stiffness`).
+
+## Validation
+
+Criteria were registered before the implementation (2026-12-22, amended the same day before any result). Tests:
+`tests/simcase/test_mechanics_shell.py` (46 tests, about 70 s at one thread).
+
+| | Check | Criterion | Measured |
+|---|---|---|---|
+| I1 | each example (Mindlin plate, laminated plate, shell, laminated shell) against the engine called by the test with its own mesh, surface map, plies, supports and loads | SHA-256 of every result array equal | equal, all four |
+| V1 | Scordelis–Lo roof at 32 × 32: vertical displacement at the free-edge midpoint against 0.3024 (T. Belytschko et al., *Comput. Methods Appl. Mech. Engrg.* 51 (1985) 221–258) | ≤ 2e-2 | 0.30139, 3.3e-3 |
+| V1 (report) | the same roof built with the angle as parameter (as the engine's test) | not asserted | vertices within 2.3e-13 m; midpoint displacement within 4.5e-11 m |
+| V2 | [45/−45], E2 = 1 MPa, E1 = 25 E2, h = 0.1, clamped and held in plane, 1 Pa, 64 × 64, against the stored values of an independent scikit-fem model (the engine's [test](../galerkin/laminated_plate.md#validation)) | w ≤ 5e-3, u ≤ 1e-2 of the largest stored value | w 1.1e-3, u 7.6e-4 |
+| V3 | the summary's A, B, D of [0/90] graphite/epoxy against D. Roylance's printed values (*Laminated Composite Plates*, MIT 3.11 notes, 2000) | half a unit of the last printed digit | within 0.97 of it |
+| I2 | the isotropic plate and the laminated panel written all in metres against all in millimetres (geometry, plate thickness, ply thickness and radius) | ≤ 1e-10 | 0 (identical) |
+| post hoc | a one-ply isotropic laminate with a temperature gradient, in mm, against the engine called directly (added after an injected error in the isotropic-ply path went uncaught: no example used an isotropic ply) | SHA-256 equal | equal |
+| R | the refusals above, before any solve; an off-grid point force and an unsupported plate | one error each, its code and path | met |
+| S | `simcase fix` writes `"0.25mm"` as `"0.25 mm"`; `simcase explain` lists the plies, the surface radius, the orthotropic record and the material axis in SI; the saved arrays equal the result's | | met |
+
+The same tests pass with the Haswell and SkylakeX OpenBLAS kernels (one thread).
+
+## Limitations
+
+- Rectangles only: a plate is its rectangle, a shell the image of its rectangle on a plane, a cylinder about x or a
+  sphere. Non-rectangular plates, shells from 3D geometry and branched shells are not documents.
+- Uniform pressure, traction and temperatures; point forces at grid vertices. No prescribed displacements or
+  rotations, no non-uniform (callable) loads, no dynamics, buckling or geometric nonlinearity, no ply stresses.
+- One section for the whole plate or shell.
+- The engines' own limits apply: flat facets need small facet angles in bending boundary layers, coarse meshes of
+  very thin bending-dominated shells lock, and rounding grows like (span/thickness)²
+  ([shells](../galerkin/shell.md#limits), [laminated plates](../galerkin/laminated_plate.md#limits)).

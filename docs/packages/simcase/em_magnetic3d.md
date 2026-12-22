@@ -63,6 +63,8 @@ line.impedance()                 # (ports, ports) complex ohm, R - i omega L
 line.resistance_inductance()     # (R, L)
 ```
 
+In the time domain: [3D transient eddy currents (`em.transient_eddy3d`)](em_transient_eddy3d.md).
+
 ## Keys
 
 | Key | Type | Meaning |
