@@ -238,6 +238,9 @@ def _midpoint_integral(mesh, nodal):
     return float(np.sum(area * nodal[mesh.triangles].mean(axis=1)))
 
 
+# The velocity enters through a side with a given flux (no inlet value): the warning is expected, and this case
+# converges (test_natural_inflow_is_named checks the warning itself).
+@pytest.mark.filterwarnings("ignore::galerkin.species_transport.InflowWithoutInletValueWarning")
 @pytest.mark.parametrize("stabilization", ["none", "supg"])
 def test_v10_balances_and_reaction_heat_v11_newton_count(stabilization):
     mesh, kwargs = _v9_case(stabilization)
@@ -255,3 +258,33 @@ def test_v10_balances_and_reaction_heat_v11_newton_count(stabilization):
     assert max(closures.values()) <= 1e-10
     assert abs(heat - expected) <= 1e-12 * abs(expected)
     assert result.iteration_count <= 8
+
+
+# ---- a velocity entering where a species has no inlet value is named ------------------------------------
+
+def _inflow_case(prescribed=None, **boundary):
+    mesh = rectangle_mesh(1.0, 1.0, 6, 6)
+    return st.solve_species_transport(
+        mesh, species=[st.DilutedSpecies(name="A", diffusion_coefficient=0.1),
+                       st.DilutedSpecies(name="B", diffusion_coefficient=0.1)],
+        advection_velocity=(0.5, 0.0), prescribed_concentration=prescribed or {"right": {"A": 0.0, "B": 0.0}},
+        **boundary)
+
+
+def test_natural_inflow_is_named():
+    with pytest.warns(st.InflowWithoutInletValueWarning, match=r"'left' \(no prescribed concentration or mass "
+                                                                r"transfer for A, B\)"):
+        _inflow_case()
+    with pytest.warns(st.InflowWithoutInletValueWarning, match=r"'left' \(no prescribed concentration or mass "
+                                                                r"transfer for B\)"):
+        _inflow_case(mass_transfer={"left": {"A": st.MassTransfer(mass_transfer_coefficient=0.5,
+                                                                  bulk_concentration=1.0)}})
+
+
+def test_an_inlet_value_on_every_species_gives_no_warning():
+    import warnings
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", st.InflowWithoutInletValueWarning)
+        _inflow_case(mass_transfer={"left": {n: st.MassTransfer(mass_transfer_coefficient=0.5, bulk_concentration=1.0)
+                                             for n in "AB"}})
+        _inflow_case(prescribed={"left": {"A": 1.0, "B": 1.0}, "right": {"A": 0.0, "B": 0.0}})
