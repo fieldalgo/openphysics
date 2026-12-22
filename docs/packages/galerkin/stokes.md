@@ -157,6 +157,7 @@ and every error norm carries the measure `2 pi r`, with the hoop term in the H1 
 | The same blind comparison, retried after a new registration fixed a common hoop rule on both sides (a 12×12 Duffy rule on every triangle, collapsed at its first vertex in `(r, z)` order) | every quantity within `1e-10` (both round-off floors `<= 2.9e-14`) | met: largest difference `1.2e-14` (Stokes pressure), every other quantity `<= 9.5e-15` |
 | Injection: the axis condition off | must break the manufactured case | **not met**: still converges at 2.90 and 2.98 |
 | The same injection, registered next attempt on a new manufactured solution (`psi = r² (1 - r²) cos(2 z)`, `n = 8, 16, 32`), with a threshold on the axis values of `u_r` derived from the hoop and viscous diagonals before the run | the axis values of `u_r` or the H1 order must reveal the missing condition | **not met**: orders unchanged (L2 2.97 / 2.99, H1 1.99 / 2.00), largest axis `u_r` `6.5e-6` at `n = 32`, below its threshold |
+| The condition itself, registered 2026-12-22 after those two: the second manufactured solution at `n = 8, 16`, Stokes and Navier–Stokes (`rho = 1`) | `u_r` exactly `0.0` at every axis point; with the condition off, largest axis `u_r` `>= 1e-9` of the largest speed | met: `0.0`; with the condition off `6.8e-5` to `6.3e-4` m/s against a largest speed of 2 m/s |
 
 These diagnoses were made after results and do not replace the judgement:
 - **Sphere drag:** the drag error changes sign after the coarsest mesh. This suggests that the
@@ -181,11 +182,10 @@ These diagnoses were made after results and do not replace the judgement:
 - Planar 2D or axisymmetric without swirl, Newtonian, incompressible; no 3D form; no slip or Navier-slip
   boundaries; no stabilised equal-order elements.
 - Straight-sided triangles (no curved isoparametric edges); NumPy only, no derivatives.
-- Axisymmetric form: no test detects a missing axis condition `u_r = 0`. Two registered injections that
-  turn it off were not met: on these smooth cases the hoop term's large axis entries act as a penalty
+- Axisymmetric form: the convergence orders do not show a missing axis condition `u_r = 0`. Two registered
+  injections that turn it off were not met: on these smooth cases the hoop term's large axis entries act as a penalty
   that holds `u_r` near zero by itself, so the condition and its absence give the same orders. The
-  condition is always imposed; the tests that cover it are the refusals and the exact Hagen–Poiseuille
-  case. The registered sphere-drag order was not met on the first ladder (1.51) and met on the
+  condition is always imposed; a test that reads `u_r` on the axis detects its absence. The registered sphere-drag order was not met on the first ladder (1.51) and met on the
   registered next ladder (1.82, 1.94); the first verdict stands.
 - The S3 pressure comparison with the stored scikit-fem values is `8.0e-11`, inside the `1e-10`
   threshold but with a margin of only 1.25×. Whether it holds with another operating system's libm
