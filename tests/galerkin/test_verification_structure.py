@@ -8,6 +8,7 @@ ladder (--quick) with the coarser bounds registered for the test suite.
 """
 import numpy as np
 
+import verification_deep_beam_vibration as deep_beam_vibration
 import verification_plate_cracks as plate_cracks
 import verification_skew_plate as skew_plate
 import verification_thick_plate_modes as thick_plate_modes
@@ -58,3 +59,15 @@ def test_thick_plate_modes_short_ladder():
     values = [thick_plate_modes.solve(n) for n in thick_plate_modes.CI_LADDER]
     print("thick plate:", values)
     assert abs(values[-1]["mode (1, 1)"] - 45.897) <= 0.12*45.897
+
+
+def test_deep_beam_vibration_short_ladder():
+    """NAFEMS test 5 as quoted: 42.650 Hz within 10 % on the short ladder. The loaded cases run once, on the coarser
+    mesh, and must come out stiffer than the published ones, as linear tetrahedra are."""
+    coarse, fine = (deep_beam_vibration.solve(n, only_frequency=n > deep_beam_vibration.CI_LADDER[0])
+                    for n in deep_beam_vibration.CI_LADDER)
+    print("deep beam:", coarse, fine)
+    assert abs(fine["frequency"] - 42.650) <= 0.10*42.650
+    assert fine["frequency"] < coarse["frequency"]
+    for name in ("static", "harmonic peak", "step peak"):
+        assert 0.7*deep_beam_vibration.REFERENCE[name][0] < coarse[name] < deep_beam_vibration.REFERENCE[name][0]
