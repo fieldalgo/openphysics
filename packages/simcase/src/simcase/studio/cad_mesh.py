@@ -1045,6 +1045,14 @@ def unpack_mesh(volume_mesh):
                 volumes_mm3=volume_mesh["volumes_mm3"])
 
 
+def edge_count(tetrahedra):
+    """The distinct edges of the tetrahedra (T, 4): the edge nodes of their ten-node lift (cad_document_v16.md
+    section 15.2)."""
+    tets = np.asarray(tetrahedra, dtype=np.int64)
+    pairs = np.sort(tets[:, [[0, 1], [1, 2], [2, 0], [0, 3], [1, 3], [2, 3]]].reshape(-1, 2), axis=1)
+    return int(len(np.unique(pairs[:, 0] * (int(tets.max(initial=0)) + 1) + pairs[:, 1])))
+
+
 def limits_before_meshing(prepared, solve=None):
     """``(estimate, None)`` or ``(None, refusal)``: CAD_MESH for a PLC that cannot be estimated, then
     CAD_MESH_LIMIT ``elements`` (the expected tetrahedra against DEFAULT_ELEMENT_COUNT_LIMIT) and, with

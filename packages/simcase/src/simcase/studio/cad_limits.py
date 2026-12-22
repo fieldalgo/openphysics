@@ -30,6 +30,13 @@ BASE_MB = 145.0
 #: runs of more than 5000 tetrahedra, rounded up at the third decimal, so that every measured run is at or below
 #: its line (fitted with the first base, 115 MB; a larger base keeps every run below)
 SLOPES = {"steady_heat": 1.851, "transient_heat": 2.493, "electric": 3.262, "structural": 9.061}
+#: cad_document_v16.md section 15.6: the solves at element_order 2 (ten-node tetrahedra), MB per 1000 tetrahedra by
+#: the same rule over the order 2 runs of tests/simcase/data/cad_memory_calibration_p2.json (each run's measured MB
+#: less the smallest order 1 run measured with it, so that the base is the order 1 model's); a thermo_structural
+#: study's own steady heat is ``steady_heat_p2`` (measured as the whole thermo_structural run, its peak)
+SLOPES_P2 = {"steady_heat_p2": 20.759, "structural_p2": 43.771}
+#: section 15.6 and mechanics.thermoelastic3d (Limitations): the displacement unknowns of an order 2 solve, at most
+MAXIMUM_UNKNOWNS_P2 = 820_000
 #: the steps of the transient calibration runs, which the transient slope includes
 CALIBRATED_STEPS = 10
 #: MB per node and step of a transient solve's temperature history (8 bytes)
@@ -71,11 +78,25 @@ def solve_kinds(study, heat=None):
         return ["electric"]
     if kind == "joule":
         return ["electric", "transient_heat" if "time" in study else "steady_heat"]
+    if kind in ("structural", "thermo_structural") and int(study.get("element_order", 1)) == 2:
+        # section 15.3: an order 2 study solves its own steady heat (a named heat study is refused)
+        return ["structural_p2"] if kind == "structural" else ["steady_heat_p2", "structural_p2"]
     if kind == "structural":
         return ["structural"]
     if kind == "thermo_structural":
         return [*solve_kinds(heat), "structural"]
     raise ValueError(f"no memory model for a {kind} study")
+
+
+def second_order(kinds):
+    """Whether ``kinds`` (``solve_kinds``) are a study's solves at element_order 2."""
+    return any(k.endswith("_p2") for k in kinds)
+
+
+def unknowns_before_meshing(tetrahedra, nodes):
+    """Section 15.6: the displacement unknowns of an order 2 solve from the expected tetrahedra T and nodes N
+    (``before_meshing``), 3 (N + (N + T)): the vertices and about one edge per vertex and per tetrahedron."""
+    return 3.0 * (nodes + (nodes + tetrahedra))
 
 
 def steps_of(study, heat=None):
@@ -88,7 +109,7 @@ def memory_mb(kinds, tetrahedra, nodes, steps=0):
     """The expected peak memory in MB of a run of the solves ``kinds`` on ``tetrahedra`` and ``nodes``."""
     peak = 0.0
     for kind in kinds:
-        value = BASE_MB + SLOPES[kind] * tetrahedra / 1000.0
+        value = BASE_MB + (SLOPES_P2[kind] if kind in SLOPES_P2 else SLOPES[kind]) * tetrahedra / 1000.0
         if kind == "transient_heat":
             value += HISTORY_MB * max(0, int(steps) - CALIBRATED_STEPS) * nodes
         peak = max(peak, value)
@@ -224,8 +245,17 @@ def _refused(code, message, **params):
 
 def before_meshing_refusal(estimate, kinds, steps=0):
     """CAD_MESH_LIMIT ``memory`` (section 8): the calibrated estimate of the solve's memory over the limit,
-    from the expected tetrahedra; ``params`` ``{reason, estimate, limit}`` in MB. None when it fits."""
+    from the expected tetrahedra; ``params`` ``{reason, estimate, limit}`` in MB. None when it fits. At
+    element_order 2 (cad_document_v16.md section 15.6) CAD_MESH_LIMIT ``unknowns`` comes first: the estimated
+    displacement unknowns over ``MAXIMUM_UNKNOWNS_P2``, ``params`` ``{reason, estimate, limit, element_order}``."""
     tetrahedra, nodes = before_meshing(estimate)
+    if second_order(kinds):
+        unknowns = unknowns_before_meshing(tetrahedra, nodes)
+        if unknowns > MAXIMUM_UNKNOWNS_P2:
+            whole = math.ceil(unknowns)
+            return _refused("CAD_MESH_LIMIT", f"Second-order elements would need about {whole:,} unknowns, over "
+                            f"the {MAXIMUM_UNKNOWNS_P2:,} the solver takes; use a larger mesh size or element "
+                            "order 1.", reason="unknowns", estimate=whole, limit=MAXIMUM_UNKNOWNS_P2, element_order=2)
     expected, limit = memory_mb(kinds, tetrahedra, nodes, steps), limit_mb()
     if expected <= limit:
         return None
@@ -235,9 +265,19 @@ def before_meshing_refusal(estimate, kinds, steps=0):
                     "use a larger mesh size.", reason="memory", estimate=whole, limit=limit)
 
 
-def after_meshing_refusal(kinds, tetrahedra, nodes, steps=0):
+def after_meshing_refusal(kinds, tetrahedra, nodes, steps=0, edges=None):
     """CAD_RESULT_LIMIT ``memory`` (section 8): the model's memory from the mesh over the limit;
-    ``params`` ``{reason, values, limit}`` in MB. None when it fits."""
+    ``params`` ``{reason, values, limit}`` in MB. None when it fits. At element_order 2, with ``edges`` (the
+    split mesh's edges, its edge nodes), CAD_RESULT_LIMIT ``unknowns`` comes first: 3 (nodes + edges) over
+    ``MAXIMUM_UNKNOWNS_P2`` (cad_document_v16.md section 15.6), ``params`` ``{reason, values, limit,
+    element_order}``."""
+    if second_order(kinds) and edges is not None:
+        unknowns = 3 * (int(nodes) + int(edges))
+        if unknowns > MAXIMUM_UNKNOWNS_P2:
+            return _refused("CAD_RESULT_LIMIT", f"Second-order elements on this mesh have {unknowns:,} unknowns, "
+                            f"over the {MAXIMUM_UNKNOWNS_P2:,} the solver takes; use a larger mesh size or element "
+                            "order 1.", reason="unknowns", values=unknowns, limit=MAXIMUM_UNKNOWNS_P2,
+                            element_order=2)
     expected, limit = memory_mb(kinds, tetrahedra, nodes, steps), limit_mb()
     if expected <= limit:
         return None
@@ -251,6 +291,9 @@ TIME_BASE_S = 2.2
 #: runs of more than 5000 tetrahedra (replay, meshing and solve, one process each), rounded up at the third
 #: decimal; the structural slope is the cantilevers' (0.282), larger than the other structural runs' (0.222)
 TIME_SLOPES = {"steady_heat": 0.169, "transient_heat": 0.370, "electric": 0.281, "structural": 0.282}
+#: cad_document_v16.md section 15.6: the order 2 solves, by the same rule over the order 2 calibration runs (the
+#: heat slope the thermo_structural runs' time less the structural slope's part)
+TIME_SLOPES_P2 = {"steady_heat_p2": 0.665, "structural_p2": 4.925}
 #: s per 1000 tetrahedra and step beyond CALIBRATED_STEPS of a transient heat solve: the largest increase over the
 #: same mesh's 10-step run, measured at 40 and 100 steps (0.00052 to 0.00093), rounded up at the third decimal
 TIME_STEP_SLOPE = 0.001
@@ -296,7 +339,8 @@ def time_s(kinds, tetrahedra, steps=0):
     sum) and, for a transient heat solve, ``TIME_STEP_SLOPE`` per step beyond ``CALIBRATED_STEPS``. Data:
     tests/simcase/data/cad_memory_calibration.json and cad_time_calibration.json; every run is at or below its
     line. Not measured: more than 112 414 tetrahedra, more than 100 steps, other processors."""
-    value = TIME_BASE_S + sum(TIME_SLOPES[kind] for kind in kinds) * tetrahedra / 1000.0
+    value = TIME_BASE_S + sum(TIME_SLOPES_P2[kind] if kind in TIME_SLOPES_P2 else TIME_SLOPES[kind]
+                              for kind in kinds) * tetrahedra / 1000.0
     if "transient_heat" in kinds:
         value += TIME_STEP_SLOPE * tetrahedra / 1000.0 * max(0, int(steps) - CALIBRATED_STEPS)
     return value
