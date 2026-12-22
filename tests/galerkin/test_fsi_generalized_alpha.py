@@ -14,6 +14,12 @@ stage 4).
   (Newmark: its ratio stays at magnitude 1 +- 0.01, no damping). The registered band, consecutive ratios within
   +-0.03 of -rho_inf, is not met: the exact recurrence itself has ratios from -2.24 to 1.0 over these 20 steps,
   because generalized-alpha puts all three roots near -rho_inf (see docs/packages/galerkin/fsi.md).
+- D2 post hoc check (accepted 2026-12-22 in place of the ill-posed band, the registered verdict staying not met):
+  the solid follows the exact recurrence to 1e-4 at rho_inf = 0.8 and 0.5 and omega dt = 1000 and 20 (above), and the
+  exact spectral radius at omega dt = 1000 is within +-0.03 of rho_inf.
+- The first-order error of a first implementation (prescribed degrees of freedom in the inertia term at
+  t_(n+1-alpha_m) instead of t_(n+1-alpha_f)) is caught by D1 at rho_inf < 1, whose E2 motion is prescribed on the
+  whole boundary (orders 1.64, 1.42, 1.43 then).
 """
 import numpy as np
 import pytest
@@ -114,6 +120,12 @@ def test_d2_the_mode_follows_the_exact_recurrence(bar_mode, omega_dt, rho, recor
     assert deviation <= 1e-4, deviation
     if rho is None and omega_dt == 1000.0:
         assert np.all(np.abs(np.abs(q[2:] / q[1:-1]) - 1.0) <= 0.01)      # Newmark: no decay
+
+
+@pytest.mark.parametrize("rho", [0.8, 0.5])
+def test_d2_post_hoc_the_exact_spectral_radius_at_omega_dt_1000(rho):
+    radius = float(np.max(np.abs(np.linalg.eigvals(_amplification(1000.0, rho)))))
+    assert abs(radius - rho) <= 0.03, radius
 
 
 def test_spectral_radius_refusals():
