@@ -113,6 +113,14 @@ def _timed_out():
                 refused="The CAD worker exceeded its time limit.")
 
 
+def _stopped(error):
+    """The refusal for a worker that ended without a reply (a crash, or a kill by the system): it answers every
+    request it can judge, a refusal included, with exit code 0. ``exit`` is its exit code, negative for a signal
+    on POSIX."""
+    return dict(ok=False, code="CAD_WORKER", params=dict(reason="stopped", exit=error.returncode),
+                refused="The CAD worker stopped unexpectedly before it could answer.")
+
+
 def faces_of(result):
     """Every face of a protocol 4 reply in body order, each with the ID of its body.
 
@@ -272,7 +280,9 @@ def upgrade(doc):
         return dict(ok=True, document=result["document"])
     except subprocess.TimeoutExpired:
         return _timed_out()
-    except (OSError, subprocess.CalledProcessError, ValueError, KeyError, TypeError):
+    except subprocess.CalledProcessError as error:
+        return _stopped(error)
+    except (OSError, ValueError, KeyError, TypeError):
         return refused("CAD_WORKER", "The SolidCore worker could not return a valid body.")
     finally:
         _slots.release()
@@ -326,7 +336,9 @@ def replay(doc, *, for_mesh=False, h_mm=None, curve_tolerance_mm=None):
         return result
     except subprocess.TimeoutExpired:
         return _timed_out()
-    except (OSError, subprocess.CalledProcessError, ValueError, KeyError, TypeError, IndexError):
+    except subprocess.CalledProcessError as error:
+        return _stopped(error)
+    except (OSError, ValueError, KeyError, TypeError, IndexError):
         return refused("CAD_WORKER", "The SolidCore worker could not return a valid body.")
     finally:
         _slots.release()
@@ -417,7 +429,9 @@ def _run_step(request, raw, seconds):
         return result
     except subprocess.TimeoutExpired:
         return _timed_out()
-    except (OSError, subprocess.CalledProcessError, ValueError, KeyError, TypeError):
+    except subprocess.CalledProcessError as error:
+        return _stopped(error)
+    except (OSError, ValueError, KeyError, TypeError):
         return refused("CAD_WORKER", "The SolidCore worker could not return a valid reply.")
     finally:
         _slots.release()
