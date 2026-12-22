@@ -319,10 +319,16 @@ An exception it raises stops the run, and every worker is ended before it propag
   from each summary's `timing` block: wall times differ between any two runs, even two serial ones.
   The uncertainty driver's `uncertainty.json` is byte-identical with and without workers, timing
   included, because it holds no wall time.
-  - **Measured** on Linux with 4 cores, under OpenBLAS's SkylakeX and Haswell kernels. The serial
-    run was at one BLAS thread and at the parent's default of 4: no difference.
-  - **Not claimed** for other BLAS libraries or machines. A threaded BLAS may round differently from
-    the one-thread BLAS of a worker.
+  - **Measured** on Linux with 4 cores, under OpenBLAS's SkylakeX and Haswell kernels. For the slab's
+    uncertainty report, the serial run was at one BLAS thread and at the parent's default of 4: no
+    difference.
+  - **A threaded serial run can differ.** On a larger model, a threaded BLAS can round a solve
+    differently from the one-thread BLAS of a worker. A 20,000-node slab with 4 OpenBLAS threads
+    differed by 1.2e-10 relative; see the
+    [optimization guide](optimization.md#worker-processes). Byte identity is claimed between worker
+    counts, and against a serial run at one thread (`OPENBLAS_NUM_THREADS=1`,
+    `OMP_NUM_THREADS=1`), not against a threaded one. It is not claimed for other BLAS libraries or
+    machines.
 - **Spawn on every OS.** Workers are started with the `spawn` start method, so Linux behaves as
   macOS and Windows do. A worker imports the main module of the program that started it, so a
   script must run its work under `if __name__ == "__main__":`. Without the guard the import would
