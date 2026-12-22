@@ -488,7 +488,12 @@ engine that uses them is private to `galerkin`.
   the body"; every reported boundary sum is `outward_`.
 - **Statistic definitions.** `maximum_displacement` is the largest nodal Euclidean
   norm and `maximum_stress` the largest absolute in-plane Cartesian component over
-  elements (`Quantity.definition`); both are scalars.
+  elements (`Quantity.definition`); both are scalars. `mean_displacement` is the
+  length-weighted mean of the displacement over a boundary tag's edges, per component
+  (the settlement of a loaded face in the porous-media documents).
+- **Porous media.** `pore_pressure` (its `prescribed_` and `initial_` roles),
+  `volumetric_flux` (`inward_`) and `fluid_source_density` have the `document` place:
+  the [porous-media documents](../simcase/porous2d.md) write them.
 - **Sellmeier parameters** `constant` (A, a band of ≥ 1), `strength` (Bᵢ ≥ 0),
   `resonance_wavelength` (`nm um m`) and `resonance_wavelength_squared`
   (Cᵢ, `nm^2 um^2 m^2`) have `scope` `refractive_index` model `sellmeier` and are

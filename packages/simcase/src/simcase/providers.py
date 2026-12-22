@@ -361,6 +361,10 @@ _BUILTIN_MANIFEST = {
                    "ports": [_out("filtered_density", "filtered_density", "1", "element"),
                              _out("displacement", "displacement", "m", "node")]},
     # 2D transient eddy currents: the potential at the nodes and the flux density per triangle, at every instant
+    # 2D porous media (Darcy flow and Biot consolidation): the pore pressure per node, the Darcy velocity per triangle
+    "porous2d": {"field": "flow", "engine": "galerkin", "process": "in_process",
+                 "ports": [_out("pore_pressure", "pore_pressure", "Pa", "node"),
+                           _out("darcy_velocity", "darcy_velocity", "m/s", "element")]},
     "em.transient_eddy2d": {"field": "electromagnetics", "engine": "galerkin", "process": "in_process",
                             "ports": [_out("magnetic_vector_potential", "magnetic_vector_potential", "Wb/m", "node"),
                                       _out("magnetic_flux_density", "magnetic_flux_density", "T", "element")]},

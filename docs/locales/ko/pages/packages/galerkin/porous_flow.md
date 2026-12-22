@@ -12,7 +12,7 @@ S dp/dt + div q = Q_f,        q = -(kappa/mu)(grad p - rho_f g)
 `p`는 간극수압, `q`는 다르시 속도(단위 면적당 체적 유속)입니다. `kappa`는 투수율(스칼라 또는 대칭 양의 정부호
 텐서, 영역별)이고 `mu`는 점성계수, `S`는 저류 계수입니다. `Q_f`는 체적 원천이고 `rho_f g`는 유체 무게입니다.
 정상 해석기는 `S dp/dt`를 뺍니다. 압력은 P1 또는 P2 삼각형 위에 놓입니다. 골격이 변형하는 경우는
-[`galerkin.poroelasticity`](poroelasticity.md)를 보십시오.
+[`galerkin.poroelasticity`](poroelasticity.md)를 보십시오. 문서로는 [`flow.darcy2d`, `flow.darcy_transient2d`](../simcase/porous2d.md)입니다.
 
 ```python
 from galerkin.porous_flow import solve_darcy, solve_transient_darcy
