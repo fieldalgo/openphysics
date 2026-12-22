@@ -175,7 +175,7 @@ millimetres.
 | `empty` | the file has no solid | |
 | `item` | `item` and `occurrence` name no solid of the file | `item`, `occurrence`; from `replaceCadFile` (stage 7c) also `import` and `candidates` |
 | `renumbered` | (stage 7c, `replaceCadFile` only) the new file's solid at `item` and `occurrence` is another solid than the old file's, and no unique solid with the same names and occurrence can be remapped to | `import`, `item`, `occurrence`, `candidates` |
-| `open` | the solid read is not closed (faces left out, a shell that does not close, a surface model) | `faces` (faces read), `file_faces` (faces in the file), `message` |
+| `open` | the solid read is not closed (faces left out, a shell that does not close, a surface model) | `faces` (faces read), `file_faces` (faces in the file), `message`; from stage 8 also the listing's open-shell keys (version 16 section 4.4) |
 | `invalid` | the closed solid fails the validity check, and repair does not make it valid | `checks` (from `structure`, `geometry`, `smlib`), `message` |
 | `encoding`, `size`, `hash` | section 3 | |
 
@@ -358,9 +358,10 @@ Protocol 6 keeps the protocol 5 reply and adds:
   segment, so Studio can pick an edge and show its two faces;
 - `--step-list`: input `{"protocol": 6, "text"}`, reply `{"schema", "system", "warnings", "solids"}` as
   section 4 lists, or a `CAD_IMPORT` refusal (stage 8 adds, without changing these, each solid's `color`,
-  `layer`, `hidden`, `instance`, `face_colors` and `measure_reliable`, and `issues`, the warnings as
-  structured entries `{"code", "item", "part", "paths", "values", "message"}`: version 16 sections 4.1
-  and 4.5);
+  `layer`, `hidden`, `instance`, `face_colors` and `measure_reliable`, the open-shell keys
+  `open_kind`, `free_edges`, `largest_gap_mm`, `loops` and `repairable_at_mm` (all `null` for a closed
+  solid), and `issues`, the warnings as structured entries `{"code", "item", "part", "paths", "values",
+  "message"}`: version 16 sections 4.1, 4.4 and 4.5);
 - `--step-export`: input the document, reply `{"text", "sha256", "bytes"}` or a refusal;
 - the refusals of sections 4, 6 and 7.
 

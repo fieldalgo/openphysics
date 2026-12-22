@@ -157,7 +157,7 @@ B-spline 곡선; SI 접두사가 붙은 미터 길이 단위와 변환 단위(�
 | `empty` | 파일에 솔리드가 없음 | |
 | `item` | `item`과 `occurrence`가 파일의 어떤 솔리드도 가리키지 않음 | `item`, `occurrence`. `replaceCadFile`(7c 단계)에서는 `import`와 `candidates`도 |
 | `renumbered` | (7c 단계, `replaceCadFile`에서만) 새 파일에서 `item`과 `occurrence`에 있는 솔리드가 옛 파일의 것과 다른 솔리드이고, 이름과 occurrence가 같아 다시 맞출 유일한 솔리드가 없음 | `import`, `item`, `occurrence`, `candidates` |
-| `open` | 읽은 솔리드가 닫히지 않음(빠진 면, 닫히지 않는 셸, 곡면 모델) | `faces`(읽은 면), `file_faces`(파일의 면), `message` |
+| `open` | 읽은 솔리드가 닫히지 않음(빠진 면, 닫히지 않는 셸, 곡면 모델) | `faces`(읽은 면), `file_faces`(파일의 면), `message`; 8단계부터 목록의 열린 셸 키도(버전 16의 4.4절) |
 | `invalid` | 닫힌 솔리드가 유효성 검사를 통과하지 못하고 복구로도 올바르게 되지 않음 | `checks`(`structure`, `geometry`, `smlib` 중), `message` |
 | `encoding`, `size`, `hash` | 3절 | |
 
@@ -321,8 +321,9 @@ AP242, 밀리미터, 바디마다 바디 ID 이름의 `MANIFOLD_SOLID_BREP`을 �
   고르고 두 면을 보여 줄 수 있습니다;
 - `--step-list`: 입력 `{"protocol": 6, "text"}`, 응답은 4절대로 `{"schema", "system", "warnings",
   "solids"}` 또는 `CAD_IMPORT` 거부(8단계는 이것들을 바꾸지 않고 솔리드마다 `color`, `layer`, `hidden`,
-  `instance`, `face_colors`, `measure_reliable`을, 그리고 경고를 구조화한 항목 `{"code", "item", "part",
-  "paths", "values", "message"}`의 목록 `issues`를 더합니다. 버전 16의 4.1절과 4.5절);
+  `instance`, `face_colors`, `measure_reliable`, 열린 셸 키 `open_kind`, `free_edges`, `largest_gap_mm`,
+  `loops`, `repairable_at_mm`(닫힌 솔리드는 모두 `null`)을, 그리고 경고를 구조화한 항목 `{"code", "item",
+  "part", "paths", "values", "message"}`의 목록 `issues`를 더합니다. 버전 16의 4.1절, 4.4절, 4.5절);
 - `--step-export`: 입력은 문서, 응답은 `{"text", "sha256", "bytes"}` 또는 거부;
 - 4, 6, 7절의 거부.
 
