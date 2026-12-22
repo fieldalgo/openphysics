@@ -106,3 +106,56 @@ def test_a_sharp_wedge_stays_finite():
     plc = cad_mesh.Plc(wedge_prism(10.0))
     excess, samples = cad_mesh.thin_wall_excess(plc, "A", 2.0)
     assert samples > 0 and 0 < TETRAHEDRA_PER_VOLUME * excess < DEFAULT_ELEMENT_COUNT_LIMIT
+
+
+def _walls(n, seed=3):
+    """``n`` samples on two faces a varying distance apart, a side at right angles and a tilted one, in random
+    order, with their unit inward normals."""
+    rng = np.random.default_rng(seed)
+    kind, x = rng.integers(0, 4, n), rng.uniform(0, 4, (n, 3))
+    tilt = np.radians(rng.uniform(15, 35, n))                            # about the facing angle of 26 degrees
+    points = np.where((kind == 0)[:, None], x * [1, 1, 0], np.where((kind == 1)[:, None], x * [1, 1, 0.1] + [0, 0, 0.3], x))
+    zero = np.zeros(n)
+    normals = np.select([(kind == k)[:, None] for k in range(4)],
+                        [np.tile([0.0, 0, 1], (n, 1)), np.tile([0.0, 0, -1], (n, 1)), np.tile([1.0, 0, 0], (n, 1)),
+                         np.stack([np.sin(tilt), zero, -np.cos(tilt)], axis=1)])
+    return points, normals
+
+
+@pytest.mark.parametrize("block", [1, 700, 10**9])
+def test_the_thickness_is_that_of_every_pair_whatever_the_block(monkeypatch, block):
+    """Against the definition, pair by pair: the nearest facing sample ahead within reach."""
+    monkeypatch.setattr(cad_mesh, "PAIRS_AT_ONCE", block)
+    points, normals = _walls(400)
+    want = np.full(len(points), np.inf)
+    for i, (x, n) in enumerate(zip(points, normals)):
+        for y, m in zip(points, normals):
+            d = y - x
+            if np.dot(d, d) <= 0.81 and np.dot(n, m) < -0.9 and np.dot(d, n) > 1e-9:
+                want[i] = min(want[i], np.dot(d, n))
+    assert 50 < np.isfinite(want).sum() < 350
+    np.testing.assert_allclose(
+        cad_mesh._wall_thickness(points, normals, 0.9, 1e-9), want, rtol=0, atol=1e-14)
+
+
+def test_many_small_triangles_do_not_hold_every_pair_at_once(monkeypatch):
+    """12,000 samples all within reach of each other make 72 million pairs, 1.1 GB as they were kept; the search
+    must return blocks near PAIRS_AT_ONCE instead."""
+    import scipy.spatial
+
+    held = []
+
+    class Tree(scipy.spatial.cKDTree):
+        def query_pairs(self, *args, **kwargs):
+            pytest.fail("every pair at once")
+
+        def sparse_distance_matrix(self, *args, **kwargs):
+            out = super().sparse_distance_matrix(*args, **kwargs)
+            held.append(len(out))
+            return out
+
+    monkeypatch.setattr(scipy.spatial, "cKDTree", Tree)
+    points, normals = _walls(12_000)
+    thickness = cad_mesh._wall_thickness(points * 0.1, normals, 0.9, 1e-9)
+    assert np.isfinite(thickness).sum() > 3000
+    assert len(held) > 10 and max(held) <= cad_mesh.PAIRS_AT_ONCE
