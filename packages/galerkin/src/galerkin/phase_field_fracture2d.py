@@ -141,9 +141,25 @@ def _tensor(strain):
     return t
 
 
+def _sandwich(a, j, b):
+    """(xx, yy, xy) entries of A E_j B for symmetric 2x2 A = (a00, a01, a11), B likewise, E_j the unit strain
+    tensors of _UNIT_TENSORS (j = 0: xx, 1: yy, 2: engineering xy)."""
+    a00, a01, a11 = a
+    b00, b01, b11 = b
+    if j == 0:
+        return a00 * b00, a01 * b01, a00 * b01
+    if j == 1:
+        return a01 * b01, a11 * b11, a01 * b11
+    return (0.5 * (a00 * b01 + a01 * b00), 0.5 * (a01 * b11 + a11 * b01), 0.5 * (a00 * b11 + a01 * b01))
+
+
 def _positive_part(strain):
     """Positive part eps+ (T, 2, 2) of the in-plane strain and its derivative (T, 3, 3) in Voigt form
-    (rows xx, yy, xy of d eps+, columns d exx, d eyy, d gamma_xy)."""
+    (rows xx, yy, xy of d eps+, columns d exx, d eyy, d gamma_xy).
+
+    Both eigenvalues >= 0: eps+ = eps. Mixed signs (e1 > 0 > e2): eps+ = e1 P1 with the projection
+    P1 = (eps - e2 I) / (2 r), r = (e1 - e2) / 2, and d eps+ = P1 E P1 + e1 / (2 r) (P1 E P2 + P2 E P1), P2 = I - P1,
+    written out in the entries of the symmetric 2x2 matrices. Both <= 0: eps+ = 0."""
     eps = _tensor(strain)
     m = (strain[:, 0] + strain[:, 1]) / 2
     r = np.hypot((strain[:, 0] - strain[:, 1]) / 2, strain[:, 2] / 2)
@@ -155,17 +171,22 @@ def _positive_part(strain):
     deriv[both_pos] = np.diag([1.0, 1.0, 0.5])
     mixed = (e1 > 0) & (e2 < 0)
     if np.any(mixed):
-        em, e1m, e2m, rm = eps[mixed], e1[mixed], e2[mixed], r[mixed]
-        p1 = (em - e2m[:, None, None] * np.eye(2)) / (2 * rm)[:, None, None]
-        p2 = np.eye(2) - p1
-        plus[mixed] = e1m[:, None, None] * p1
-        ratio = e1m / (2 * rm)
+        sm, e1m, e2m, rm = strain[mixed], e1[mixed], e2[mixed], r[mixed]
+        two_r = 2 * rm
+        p1 = ((sm[:, 0] - e2m) / two_r, sm[:, 2] / 2 / two_r, (sm[:, 1] - e2m) / two_r)
+        p2 = (1.0 - p1[0], -p1[1], 1.0 - p1[2])
+        block = np.empty((len(sm), 2, 2))
+        block[:, 0, 0], block[:, 1, 1] = e1m * p1[0], e1m * p1[2]
+        block[:, 0, 1] = block[:, 1, 0] = e1m * p1[1]
+        plus[mixed] = block
+        ratio = e1m / two_r
+        out = np.empty((len(sm), 3, 3))
         for j in range(3):
-            de = _UNIT_TENSORS[j]
-            d_plus = (np.einsum("tij,jk,tkl->til", p1, de, p1)
-                      + ratio[:, None, None] * (np.einsum("tij,jk,tkl->til", p1, de, p2)
-                                                + np.einsum("tij,jk,tkl->til", p2, de, p1)))
-            deriv[mixed, :, j] = _voigt_stress(d_plus)
+            q = _sandwich(p1, j, p1)
+            s12, s21 = _sandwich(p1, j, p2), _sandwich(p2, j, p1)
+            for i in range(3):
+                out[:, i, j] = q[i] + ratio * (s12[i] + s21[i])
+        deriv[mixed] = out
     return plus, deriv
 
 
