@@ -104,7 +104,12 @@ updated damage and the consistent tangent at given separations.
   its damage surface the softening tangent.
 - A step that does not converge is taken in adaptive substeps: the increment is halved,
   converged substeps are kept and the increment doubles again after a success, down to
-  1/1024 of the step. Below that the controlled displacement itself snaps back (on a coarse
+  1/1024 of the step. Below that the rest of the step is tried once with the damage held fixed: a
+  convex problem, solved by Newton's method with a line search on its potential less the work of the
+  load, for at most 200 iterations. It counts only when the law leaves every damage value unchanged
+  there; otherwise nothing of it is kept or counted. It reopens faces that lie inside the closing band
+  of a fully unloaded state, where the plain iteration cycles. If it does not apply, the controlled
+  displacement itself snaps back (on a coarse
   interface mesh one point's failure releases more energy than the step can take), and the
   step continues under dissipation control, the arc-length method of Gutiérrez (Commun. Numer.
   Meth. Eng. 20 (2004) 19) and Verhoosel, Remmers and Gutiérrez (Int. J. Numer. Meth. Eng. 77
@@ -205,6 +210,28 @@ drop seen on the ENF n_t = 4 geometry before the registered runs.
 | I irreversibility under unloading and reloading, n_t = 8 | I1–I4 (I3: \|P(0)\| ≤ 1e-6 P_max) | the run stopped at its first reload step from δ = 0; post hoc to δ = 0: \|P(0)\| = 1.05e-4 P_max | registered, not decidable (I3's second clause would be registered, not met) |
 | C every registered run finishes | — | all but the unloading run; dissipation-controlled substeps: DCB n_t = 4/8 60/48, DCB n_t = 16 at 60 MPa 468, step-halving run 128, others 0 | registered, not met |
 
+**Judged again after the reload fix.** On 2026-12-22 the solve with the damage held fixed (above) was added, and
+the criteria I and C were judged again as registered, on the original run (n_t = 8, to δ₁ = 1.18 mm, to 0, to δ₁,
+on to 1.555 mm). The verdicts above stay as the record of the first engine. The other rows were registered before
+their runs; the ENF row failed on the first version of the fix, whose line search left out the work of the load,
+and was met after that correction (post hoc). All values are the larger of OpenBLAS's Haswell and SkylakeX kernels.
+
+| Criterion | Registered | Result | Verdict |
+|---|---|---|---|
+| C the unloading run finishes | — | finishes; the first reload step takes 38 iterations | met |
+| I1, I2 damage never decreases, unchanged through unloading and reloading | exact; 1e-12 at the return to δ₁ | exact; 6.4e-14 | met |
+| I3 linear through the origin | ≤ 1e-6 | 9.2e-11 | met |
+| I3, force at δ = 0 | ≤ 1e-6 P_max | 1.05e-4 P_max, the closing band's force | registered, not met |
+| I4 damage grows again past δ₁; P at 1.555 mm against the run without unloading | ≤ 0.5 % | grows; 5.1e-11 | met |
+| ENF, n_t = 4, unloaded to 0 and reloaded in 10 steps each after the peak | finishes; I1–I3 with ≤ 1e-12, 1e-6 | finishes; 6.0e-14, 3.4e-9 | met (post hoc) |
+| Reload from 0 to 0.59 mm in 1, 5 and 20 steps, DCB n_t = 4 | P equal within 1e-6 | 3.2e-11 | met |
+| That state against scikit-fem 12.0.2 (its own P1 assembly, secant springs of the reported damage) | P within 1e-6 | 7.3e-11 | met |
+| Runs that already converged (DCB n_t = 4 and 8, ENF n_t = 4, the fast tests) | every result array bit-identical | identical by SHA-256; the new solve was tried and dropped 15, 12, 0 and 3 times in them, so the ENF run does not exercise it | met |
+
+Two altered solvers were run as well: without the new solve the unloading run and the ENF reload stop at their
+first reload step, and with its damage check removed a DCB's force is off by 13 % and its energy balance by
+0.81 % of the dissipation (gate 0.5 %).
+
 What the numbers say:
 
 - The cohesive engine reproduces the LEFM continuum and the beam closed form on the
@@ -220,8 +247,8 @@ What the numbers say:
   registered runs and disclosed then; the threshold stayed.
 - Unloading is exactly secant and damage is unchanged in a post hoc rerun of the unloading run up
   to δ = 0 (deviation 7e-11; the force at δ = 0 is −1.05e-4 P_max, from the closing band), but the
-  reload from the fully unloaded state does not converge (see Limits). The fast tests check
-  unloading and reloading on a smaller DCB, where it converges.
+  first engine did not converge when reloading from the fully unloaded state; with the fix it does, and the
+  force then follows the run that was never unloaded. The fast tests check this on a smaller DCB and an ENF.
 - Corrected beam theory is reported only: the DCB compliance is 8.1 % below it and P_max 4.3 % below
   (the continuum itself is 6.5 % and +2.3 % from it, see the references above).
 
@@ -241,7 +268,8 @@ What the numbers say:
 - The dissipation-controlled fallback follows a snap-back of the controlled displacement;
   a turning point of the dissipation itself is not followed.
 - Supports are homogeneous; the load enters only through the load pattern.
-- Reloading from a fully unloaded state can fail to converge (the registered unloading run at
-  n_t = 8 stopped at its first reload step): many damaged faces then sit inside the closing band.
+- A step that both reopens a fully unloaded crack and adds damage (from zero to beyond the largest
+  earlier displacement at once) can still fail to converge: put a step at or below that displacement.
+  The first reload step from zero is slow, since every smaller plain step is tried first.
 - The closing band leaves a small force at zero load after unloading (1e-4 of the peak in the study).
 - NumPy values only (no JAX or PyTorch derivatives).

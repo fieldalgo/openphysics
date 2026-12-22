@@ -257,7 +257,8 @@ def test_unloading_keeps_damage_and_is_linear_through_the_origin(dcb_run):
     assert np.any(r.damage[-1] > r.damage[I1] + 1e-12)                  # I4: grows again past delta1
 
 
-def test_enf_snap_back_is_followed_under_crack_mouth_sliding_control():
+def enf(steps):
+    """End-notched flexure, n_t = 4, span 100 mm, pre-crack 30 mm, under crack-mouth sliding control."""
     mesh, interface = split_mesh_at_interface(two_arms(100e-3, 4), lower_region="lower", upper_region="upper")
     p = mesh.nodes
     left = int(np.flatnonzero((p[:, 0] == 0) & (p[:, 1] == 0))[0])
@@ -265,14 +266,18 @@ def test_enf_snap_back_is_followed_under_crack_mouth_sliding_control():
     mouth = np.flatnonzero((p[:, 0] == 0) & (np.abs(p[:, 1] - H) < 1e-12))
     upper_nodes = np.unique(mesh.triangles[mesh.regions == 1])
     lower, upper = (int(n) for n in sorted(mouth, key=lambda n: n in upper_nodes))
+    return solve_cohesive_zone_2d(mesh, youngs_modulus=E, poisson_ratio=NU, plane="strain", interface=interface,
+                                  cohesive_law=law(), prescribed_displacement={(left, 1): 0.0, (right, 0): 0.0,
+                                                                               (right, 1): 0.0},
+                                  load_pattern={("load_patch", 1): -1.0},
+                                  control_pattern={(lower, 0): 1.0, (upper, 0): -1.0},
+                                  control_displacement=steps, initial_damage=precrack(mesh, interface, 30e-3))
+
+
+def test_enf_snap_back_is_followed_under_crack_mouth_sliding_control():
     csd_c = 1.1445e-4                                                    # LEFM, n_t = 4 (the registered table)
     steps = np.concatenate([0.8 * csd_c * np.arange(1, 6) / 5, csd_c * (0.8 + np.arange(1, 51) / 50)])
-    r = solve_cohesive_zone_2d(mesh, youngs_modulus=E, poisson_ratio=NU, plane="strain", interface=interface,
-                               cohesive_law=law(), prescribed_displacement={(left, 1): 0.0, (right, 0): 0.0,
-                                                                            (right, 1): 0.0},
-                               load_pattern={("load_patch", 1): -1.0}, control_pattern={(lower, 0): 1.0,
-                                                                                         (upper, 0): -1.0},
-                               control_displacement=steps, initial_damage=precrack(mesh, interface, 30e-3))
+    r = enf(steps)
     j = int(np.argmax(r.force_per_depth))
     assert 0 < j < len(steps) - 1 and r.delaminated_length[-1] > 30e-3 + 2e-3
     assert np.all(np.diff(r.control_displacement) > 0)
@@ -316,3 +321,36 @@ def test_result_fields_are_registry_or_structural_names(dcb_run):
         value = getattr(r, f.name)
         if isinstance(value, np.ndarray):
             assert not value.flags.writeable, f.name
+
+
+# ------------------------------------------------------------------- reload from a fully unloaded state
+
+def _reload_defects(r, last_load, unload):
+    """(damage unchanged through the cycle, largest secant deviation, |P(0)| / P_max, deviation at the return)."""
+    cycle = slice(last_load, last_load + 2 * unload + 1)
+    force, control = r.force_per_depth[cycle], r.control_displacement[cycle]
+    at_zero = np.arange(2 * unload + 1) == unload
+    same = all(np.array_equal(r.damage[j], r.damage[last_load]) for j in range(last_load, last_load + 2 * unload))
+    secant = np.max(np.abs(force[~at_zero] / control[~at_zero] * control[0] / force[0] - 1))
+    return same, secant, abs(force[unload]) / r.force_per_depth.max(), abs(force[-1] / force[0] - 1)
+
+
+def test_dcb_reload_from_zero_with_a_long_crack():
+    """The registered unloading run's failure on a small mesh: at delta = 0 the damaged faces lie inside the closing
+    band, and plain Newton cycles at the first reload step whatever its size."""
+    up = np.concatenate([UP, 0.6e-3 + 1e-5 * np.arange(1, 31)])
+    _, _, r = dcb(np.concatenate([up, up[-1] * np.array([0.5, 0.0, 0.05, 1.0])]))
+    same, secant, at_zero, back = _reload_defects(r, len(up) - 1, 2)
+    assert same and secant <= 1e-6 and back <= 1e-6
+    assert at_zero <= 2e-4                                      # the closing band's force, as above
+    assert np.max(np.abs(r.damage[-1] - r.damage[len(up) - 1])) <= 1e-12
+
+
+def test_enf_reload_from_zero_under_crack_mouth_control():
+    """Mode II, load and control patterns differ, so the line search must subtract the work of the load."""
+    csd_c = 1.1445e-4
+    up = np.concatenate([0.8 * csd_c * np.arange(1, 6) / 5, csd_c * (0.8 + np.arange(1, 36) / 50)])
+    r = enf(np.concatenate([up, up[-1] * np.array([0.5, 0.0, 0.1, 1.0])]))
+    assert np.argmax(r.force_per_depth) < len(up) - 1
+    same, secant, at_zero, back = _reload_defects(r, len(up) - 1, 2)
+    assert same and secant <= 1e-6 and back <= 1e-6 and at_zero <= 1e-6
