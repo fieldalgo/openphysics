@@ -72,14 +72,16 @@ over the run. Backward Euler uses `a = (1, −1, 0)` and BDF2 uses `(3/2, −2, 
 
 Element matrices of the conductance are built with their diagonal set to minus the sum of the off-diagonal entries,
 so constants are in the kernel exactly. The step is solved after symmetric diagonal equilibration. Then it is
-refined in long double, with the conductance product in difference form `sum_j H_ij (p_j − p_i)`. That way a large
+refined in double-double arithmetic, with the conductance product in difference form `sum_j H_ij (p_j − p_i)`. That way a large
 absolute pressure level (for example 1e5 Pa) does not enter the flow rates through rounding.
 
-**Extended precision.** The refinement runs in `np.longdouble`. Where that type is plain double (Windows, and
-macOS on ARM), the refinement is plain double and the balances can be larger. Emulating that here (long double
-set to double), every gate held except the fluid balance of B3's undrained step (dt = 1e-10), which read 1.7e-9
-for its 1e-10 bound. The exact gates at 1e-12 (D1, D3, D5, B5, SH and the corner tag sums) passed in the
-emulation but are the ones nearest their bounds. The platform runs will give the numbers; no bound is changed.
+**Double-double refinement.** The residual of each step is computed with pairs of doubles (error-free sums and
+products, about 106 bits), so it has the same bits on every platform. An earlier version used `np.longdouble`, which
+is plain double on Windows and on macOS on ARM. There the fluid balance of poroelasticity's undrained gate B3
+(dt = 1e-10) read 5.6e-9 (macOS on ARM) for its bound of 1e-10. The storage of the last step, on the right-hand side,
+is a pair too: in doubles its rounding, divided by a small `dt`, enters the balance. It cancels on a symmetric mesh on
+some machines only (macOS on ARM still read 3.6e-9; on Linux B3 renumbered at random read 2.0e-9). B3 now reads
+2.4e-14 on Linux, and at most 3.8e-14 renumbered. No bound was changed.
 
 ## Validation
 
