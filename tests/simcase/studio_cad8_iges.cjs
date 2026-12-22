@@ -47,7 +47,7 @@ test('the IGES refusals say what to do, in English and Korean',()=>{
   en:'This file cannot be added: the file is IGES in the Compressed ASCII form, which this version does not read. Save it from its CAD program as IGES in the Fixed ASCII form (the usual one), or as STEP.',
   ko:'이 파일을 더할 수 없습니다: 이 파일은 압축 ASCII 형식의 IGES로, 이 버전은 읽지 못합니다. 원래 CAD 프로그램에서 고정 ASCII 형식(보통 형식)의 IGES나 STEP으로 저장하세요.'});
  assert.match(R({reason:'format',format:'iges',form:'binary'}).en,/in the Binary form/);
- assert.match(R({reason:'format',format:null,found:'hello'}).en,/^This file cannot be added: the file is neither STEP .* nor IGES .*; its first line reads "hello"\.$/);
+ assert.match(R({reason:'format',format:null,found:'hello'}).en,/^This file cannot be added: the file is neither STEP .* nor IGES .*; its first line begins "hello"\.$/);
  assert.deepEqual(R({reason:'units',scale:2}),{
   en:"The import cannot be made: the IGES file's model space scale is 2, so its lengths are not in the unit it states. Export it again with a model space scale of 1. The last valid model is kept.",
   ko:'가져오기를 할 수 없습니다: IGES 파일의 모델 공간 축척(2)이 1이 아니어서, 길이가 파일이 밝힌 단위로 되어 있지 않습니다. 모델 공간 축척 1로 다시 내보내세요. 마지막으로 유효한 모델을 유지합니다.'});
@@ -56,8 +56,9 @@ test('the IGES refusals say what to do, in English and Korean',()=>{
  assert.match(mirror.ko,/솔리드의 변환이 솔리드를 대칭합니다\(행렬식 -1; 열 길이 1, 1, 1\)/);
  assert.match(R({reason:'placement',occurrence:[0,1],determinant:8,scale:[2,2,2]}).en,/the placement \[0\.1\] scales it \(determinant 8; column lengths 2, 2, 2\)/);
  assert.match(R({reason:'placement',occurrence:[0],determinant:-8,scale:[2,2,2]}).en,/mirrors and scales it/);
- // a STEP file's own refusals keep their words
- assert.match(R({reason:'encoding'}).en,/^This STEP file cannot be added: /);
+ // the text rules hold for both formats, so a file that cannot be added is not called a STEP file
+ assert.match(R({reason:'encoding'}).en,/^This file cannot be added: it is not a text file in UTF-8 with only CR, LF and TAB as control characters, as STEP and IGES files are\./);
+ assert.match(R({reason:'encoding'}).ko,/^이 파일을 더할 수 없습니다: STEP·IGES 파일처럼/);
 });
 
 test('an assembly over version 13\'s limits gives both counts and both limits, and the way round',()=>{
