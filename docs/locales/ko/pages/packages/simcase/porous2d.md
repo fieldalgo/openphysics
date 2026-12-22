@@ -16,7 +16,8 @@
 헤드리스 거부로 돌려보냅니다. 예제는 다음과 같습니다.
 - [`porous_terzaghi_column.json`](../../../../../../examples/simcase/porous_terzaghi_column.json): Terzaghi 기둥.
 - [`porous_sheet_pile_seepage.json`](../../../../../../examples/simcase/porous_sheet_pile_seepage.json): 널말뚝 아래
-  침투.
+  침투. 유량이 Harr 닫힌 해보다 3% 적은 것은 예제의 널말뚝이 두께 0.2 m이고 Harr의 널말뚝은 두께가 없기 때문이며,
+  해석기 오류가 아닙니다([검증](#검증) 참고).
 - [`porous_drained_layer.json`](../../../../../../examples/simcase/porous_drained_layer.json): 윗면 압력이 표를 따라
   내려가는 배수층.
 - [`porous_drained_layer_step.json`](../../../../../../examples/simcase/porous_drained_layer_step.json): 같은 층의 압력
