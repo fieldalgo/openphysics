@@ -187,7 +187,7 @@ export function chooseSolids(reply,fileName,word){
  const facts=el('p',{id:'cad-step-facts'},el('span',{translate:false},fileName),` · ${iges?'IGES':head.schema??'—'}${head.system?' · '+head.system:''}`,
   ...(units?[' · ',el('span',{className:'cad-step-units'},word(units.en,units.ko))]:[]));
  // the warnings about no solid in particular; those about a solid or a part are shown with it
- const fileNotes=diagnosis.file.filter(n=>n.kind!=='units_read');      // the unit read is in the facts line
+ const fileNotes=diagnosis.file;
  const warnings=noteList(fileNotes,word,null);warnings.id='cad-step-warnings';warnings.setAttribute('aria-label',word('Reader warnings','읽기 경고'));
  const parts=Object.entries(diagnosis.parts),partNotes=el('ul',{id:'cad-step-part-notes','aria-label':word('Notes about parts','부품 알림')});
  for(const [part,list] of parts)partNotes.append(el('li',{},el('strong',{},word('Part ','부품 '),el('span',{translate:false},part)),noteList(list,word,null)));
