@@ -73,6 +73,10 @@ runs: every run, and every point of a sweep, replays its whole document.
   or bounded surfaces (144, 143) as a STEP exchange; the STEP path above then reads that exchange,
   repair included. In Studio, File › Import CAD file… reads them as it reads STEP files
   ([workspace](workspace.md)).
+- **Damaged files.** A Global section whose cards are not numbered 1, 2, 3 and so on is refused with `CAD_IMPORT`
+  `read` (`params` `section` `G`): it states the unit, and with a card missing or out of place another field is
+  read as the unit. A model space scale that is not a number is `CAD_IMPORT` `units`. A Directory section with a
+  card missing, doubled or out of place is read, and the listing says that solids may be missing or wrong.
 - **Tolerance.** An IGES file states one resolution for the whole model (Global parameter 19), and the
   reader cuts it to 0.05 mm, while a STEP file states the tolerances its own system kept. So a part that
   closes only in a narrow window near its original tolerance can replay from STEP and read as needing
