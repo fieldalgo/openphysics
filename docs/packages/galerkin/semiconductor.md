@@ -87,8 +87,8 @@ The SRH trap sits at the intrinsic level (`n1 = p1 = ni`). The outputs include t
 - **Gummel** alternates the nonlinear Poisson with frozen quasi-Fermi potentials and the two linear continuity
   solves.
 - **Convergence.** A step converges when every scaled update is at most 1e-10, or at the rounding floor. The floor
-  needs all three: updates at most 1e-7 that have not decreased for 5 iterations, and every node's residual within
-  100 eps of the sum of its terms' magnitudes. The result reports which (`solver["rounding_floor"]`) and the largest
+  needs all three: updates at most 1e-7; each update at most 1e-10 or with a running best that has not halved over
+  the last 5 iterations; and every node's residual within 100 eps of the sum of its terms' magnitudes. The result reports which (`solver["rounding_floor"]`) and the largest
   residual ratio.
 
 ## Inputs
@@ -134,7 +134,7 @@ point (indexable and iterable).
 
 The gates G1–G14 and injections J1–J6 were registered before the code; amendment 1 (before the code) fixed G3's
 `ni` and G4's rounding bound; amendment 2 (A8, the rounding floor, *post hoc*) added the floor rule and its
-evidence E1–E4. Linux container, one BLAS thread; tests in `tests/galerkin/test_semiconductor.py`,
+evidence E1–E4, and amendment 2.1 (*post hoc*) defined its flatness test on the running best. Linux container, one BLAS thread; tests in `tests/galerkin/test_semiconductor.py`,
 `test_semiconductor_bvp.py` and `test_crosscheck_devsim_diode.py`. Material numbers are test inputs.
 
 | Id | Case | Gate | Measured |
@@ -148,15 +148,15 @@ evidence E1–E4. Linux container, one BLAS thread; tests in `tests/galerkin/tes
 | G7 | Observed order, 2D diode with a smooth implant, h to h/8, 0.4 V and -2 V | ≥ 1.8 | current 2.05 and 3.09, potential 2.01 and 2.03: met |
 | G8 | scipy `solve_bvp` (tol 1e-8) on the same 1D equations, long diode (inputs chosen post hoc) | current ≤ 1e-3, psi ≤ 1e-4 V, both falling | 0.3 V: 1.9e-5 and 2.4e-6 V, falling as h^2: met. **-2, 0, 0.6 V: registered, not met (solve_bvp does not reach tol 1e-8: residuals 1.5e-6, 7.8e-4, 0.96); against those solutions the differences still fall as h^2 (current 7.1e-6 at -2 V, 2.1e-5 at 0.6 V)** |
 | G9 | Stored DEVSIM 2.13.1 values on the same nodes (see below) | current ≤ 1e-6, psi ≤ 1e-6 V | 1.1e-7 (at -2 V), 4.6e-11, 1.3e-13; 1.2e-15 V: met |
-| G10 | MOS capacitor, 10 nm oxide, eps_ox 3.9 and 11.7, phi_ms 0 and -0.9 V, against the Poisson–Boltzmann first integral; SRH lifetimes added post hoc | ≤ 1e-3 V on the finest mesh, falling | accumulation, depletion and weak inversion: 2.2e-7 to 9.6e-4 V, falling as h^2: met. **eps_ox 11.7 at -1 V: 1.6e-3 V, registered, not met. Strong inversion (gate 1 and 2 V; with phi_ms -0.9 V from 0.5 V): registered, not met (did not converge, also under A8)** |
+| G10 | MOS capacitor, 10 nm oxide, eps_ox 3.9 and 11.7, phi_ms 0 and -0.9 V, against the Poisson–Boltzmann first integral; SRH lifetimes added post hoc | ≤ 1e-3 V on the finest mesh, falling | accumulation, depletion and weak inversion: 2.2e-7 to 9.6e-4 V, falling as h^2: met. **eps_ox 11.7 at -1 V: 1.6e-3 V, registered, not met. Strong inversion (gate 1 and 2 V; with phi_ms -0.9 V from 0.5 V): registered, not met (did not converge)**. Under A8 and 2.1 (post hoc): eps_ox 3.9 at 1 V, ramped from 0 V, converges with 2.2e-3, 6.0e-4, 1.5e-4 V (the finest by the floor rule), but ramped through -1, 0 and 0.5 V the finest level fails at 0.98 V (largest residual 129 eps); 2 V still fails from 0.98–1.27 V |
 | G11 | Refusals | named errors | 28 cases: met |
 | G12 | OpenBLAS Haswell, SkylakeX (and Sandybridge) kernels | G1–G9 tests pass | 38 tests each: met. macOS and Windows: by the Platform tests run |
 | G14 | Bias step 0.05 against 0.0125 V | 1e-8 in every current, 1e-8 V_T in psi | 0.3 and 0.5 V: 1.9e-9 at most, psi 1.6e-15 V_T: met. **-1 V leakage: 7.7e-7, registered, not met (a 2.9e-15 A/m difference, 7000 times below its rounding scale)** |
 | J1–J6 | Injections | each fails its gate | J1 central differences: G9 fails (1.4e-1); J2 Einstein × 1.01: G1 fails; J3 hole recombination dropped: G4 fails; J4 log contact potential: G1 fails; J5 Delaunay check off: G11 fails. **J6 barycentric volumes: G9 passes (7.1e-7), registered, not met**; the A3 volume check catches it (post hoc) |
-| E1–E4 | A8 evidence (post hoc) | E1 1e-9 V, 1e-8; E2 1e-6; E3 refused; E4 1e-9 | E1, E3, E4: met. **E2: registered, not met (the stalled range does not converge under A8 either)** |
+| E1–E4 | A8 evidence (post hoc), with amendment 2.1 | E1 1e-9 V, 1e-8, and a common +10 V offset to 1e-8; E2 1e-6; E3 refused for its residual; E4 1e-9 | E1, E3, E4: met. E2 at 1.3 V: charge 1.7e-12, surface potential 1.3e-12 V: met. **E2 at 2.0 V: registered, not met (does not converge)** |
 
 **Causes and next steps.**
-- Strong inversion (G10, E2): the updates stall at 2e-7 to 3e-6 of V_T while every residual is at rounding, and
+- Strong inversion (G10, E2 at 2 V): the updates stall at 2e-7 to 3e-6 of V_T while every residual is at rounding, and
   the finer the mesh, the earlier it fails. Neither scaling the Newton columns by n and p nor solving for the
   quasi-Fermi updates removes it. The next step is a formulation in the quasi-Fermi potentials throughout.
 - Small currents (G14 at -1 V, the scatter at -2 V): a contact current from the contact residual cancels majority
