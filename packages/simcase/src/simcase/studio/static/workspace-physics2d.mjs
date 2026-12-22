@@ -174,7 +174,7 @@ export function fieldValues(record,name){
 export function fieldModel(record,name){
  const f=fieldSpec(record,name),values=fieldValues(record,name);
  let min=Infinity,max=-Infinity;for(const v of values){if(v<min)min=v;if(v>max)max=v;}
- const flat=Number.isFinite(f.scale)&&f.scale>0&&max-min<=FLAT_OF_SCALE*f.scale;
+ const flat=Number.isFinite(f.scale)&&f.scale>=0&&max-min<=FLAT_OF_SCALE*f.scale;   // all zero: flat as well
  const size=Math.max(Math.abs(min),Math.abs(max));
  return {name,title:f.title,unit:f.unit,where:f.where,values,min,max,note:f.note??'',flat,
   flatNote:flat?words('flat_field',{field:f.title,size:sig(size,2),unit:f.unit}):''};

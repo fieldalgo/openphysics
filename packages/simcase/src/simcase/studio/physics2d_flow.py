@@ -12,9 +12,10 @@
   It is approximate at a given mesh: for Stokes the record states how far the forces and the body force are from
   balance (``equilibrium``), and the page says so beside the table (amendment A3.1's fallback: a nodal-residual
   force balanced to rounding but did not meet its convergence gate).
-- Each field's physical scale (``scale``, amendment A3.3): the largest speed for the velocity fields, μ U / L for the
-  pressure (μ the largest viscosity, U the largest speed, L the domain's smallest extent); the page draws a field
-  whose range is at most 1e-12 of it flat, as zero to round-off.
+- Each field's physical scale (``scale``, amendment A3.3): for the velocity fields the larger of the largest speed and
+  the loads' speed f L² / μ and |t| L / μ (a fluid at rest has round-off speeds), μ U / L for the pressure (μ the
+  largest viscosity, U the largest speed, L the domain's smallest extent); the page draws a field whose range is at
+  most 1e-12 of it flat, as zero to round-off. The pressure's scale is the largest of μ U / L, |f| L and |t|.
 - The mass balance: the sum of the outward flow rates against the largest inflow.
 - The Navier–Stokes residual history (``newton_residuals``).
 - ``check_extra``: an estimated Reynolds number ρ U L / μ (U the largest prescribed speed, L the smallest extent of
@@ -185,16 +186,26 @@ def record(result) -> dict:
     comps = ["r", "z"] if axisymmetric else ["x", "y"]
     nodal = np.asarray(vel[:n], float)
     # each field's physical scale (amendment A3.3): a field whose range is round-off is drawn flat against it
-    speed = float(np.hypot(vel[:, 0], vel[:, 1]).max())
+    speed = float(np.hypot(vel[:, 0], vel[:, 1]).max()) if len(vel) else 0.0
     extent = float(min(np.ptp(x[:, 0]), np.ptp(x[:, 1])))
     mu = max(float(v) for v in result.solver_arguments["dynamic_viscosity"].values())
     stress = mu * speed / extent if extent else 0.0
+    # a fluid at rest (a body force balanced hydrostatically) has round-off speeds: the velocity's scale is also taken
+    # from the loads, f L^2 / mu and |t| L / mu, which do not come from the solution
+    body = result.solver_arguments.get("body_force_density")
+    tractions = [np.hypot(*map(float, v)) for v in (result.solver_arguments.get("traction") or {}).values()
+                 if not callable(v)]
+    loads = max([float(np.hypot(*body)) * extent ** 2 if body is not None else 0.0]
+                + [t * extent for t in tractions] + [0.0]) / mu if mu else 0.0
+    speed_scale = max(speed, loads)
+    # the pressure's scale likewise: viscous μ U / L, hydrostatic |f| L, and the tractions
+    stress = max([stress, float(np.hypot(*body)) * extent if body is not None else 0.0] + tractions)
     fields = [{"name": "speed", "title": "|u|", "unit": "m/s", "where": "nodes",
-               "values": b64(np.hypot(nodal[:, 0], nodal[:, 1]), "f4"), "scale": speed},
+               "values": b64(np.hypot(nodal[:, 0], nodal[:, 1]), "f4"), "scale": speed_scale},
               {"name": f"velocity_{comps[0]}", "title": f"u_{comps[0]}", "unit": "m/s", "where": "nodes",
-               "values": b64(nodal[:, 0], "f4"), "scale": speed},
+               "values": b64(nodal[:, 0], "f4"), "scale": speed_scale},
               {"name": f"velocity_{comps[1]}", "title": f"u_{comps[1]}", "unit": "m/s", "where": "nodes",
-               "values": b64(nodal[:, 1], "f4"), "scale": speed},
+               "values": b64(nodal[:, 1], "f4"), "scale": speed_scale},
               {"name": "pressure", "title": "p", "unit": "Pa", "where": "nodes", "values": b64(pres, "f4"),
                "note": f"pressure gauge: {s['pressure_gauge']}", "scale": stress}]
     rate_key = "volumetric_flow_rate" if axisymmetric else "volumetric_flow_rate_per_depth"
