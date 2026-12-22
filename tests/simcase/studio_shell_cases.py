@@ -27,10 +27,12 @@ from pathlib import Path
 
 import numpy as np
 
+import simcase
+
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 EXAMPLES = ROOT / "examples" / "simcase"
-STATIC = ROOT / "packages" / "simcase" / "src" / "simcase" / "studio" / "static"
+STATIC = Path(simcase.__file__).resolve().parent / "studio" / "static"
 RUNNER = HERE / "studio_shell_runner.mjs"
 NAMES = {"p1": "plate_mindlin_square", "p2": "plate_angle_ply_clamped", "s1": "shell_cross_ply_panel",
          "s2": "shell_scordelis_lo_roof"}
