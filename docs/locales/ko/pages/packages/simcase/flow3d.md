@@ -92,6 +92,9 @@ galerkin은 값이 둘인 점을 거부합니다. 뒤의 이름은 그 점에서
 `split_corner_tetrahedra`, `velocity_nodes`, `pressure_nodes`, `unknowns`를 돌려줍니다. 아무것도 풀지 않습니다. 다른 경로나
 구성 요소의 메시는 둘 다 거부합니다.
 
+Studio의 3D 보기는 두 종류를 이 두 함수로, 분할 뒤 사면체 10,000개까지, 풀이의 메모리와 시간 추정과 함께 실행합니다.
+더 큰 문서는 여기서 Python이나 명령줄로 풉니다([Studio: 정상 유동](studio_3d.md#정상-유동스토크스와-나비에스토크스)).
+
 ## 결과
 
 `flow.stokes3d-result-v1` 또는 `flow.navier_stokes3d-result-v1`, 필드 배치 `flow3d-taylor-hood-p2p1-v1`:

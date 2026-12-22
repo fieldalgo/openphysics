@@ -98,6 +98,10 @@ splits the corner tetrahedra and checks the size bound as `run` does, and its re
 the solve mesh's `tetrahedra` (after the split), `split_corner_tetrahedra`, `velocity_nodes`, `pressure_nodes` and
 `unknowns`; nothing is solved. A mesh of another route or component is refused by both.
 
+Studio's 3D view runs both kinds through these two functions, on at most 10,000 tetrahedra after the split, with an
+estimate of the solve's memory and time; a larger document runs here, with Python or the command line
+([Studio: steady flow](studio_3d.md#steady-flow-stokes-and-navierstokes)).
+
 ## Results
 
 `flow.stokes3d-result-v1` or `flow.navier_stokes3d-result-v1`, field layout `flow3d-taylor-hood-p2p1-v1`:
