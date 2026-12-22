@@ -2130,6 +2130,61 @@ Checks:
 - `studio_magnetics2d.cjs`: setters, refusals, tree, menu, rotor drawing, series, sessions and words.
 - `tools/studio_browser/magnetics2d_browser.mjs`: a local browser check.
 
+## Plates and shells
+
+Choose **Library → Plates and shells** to run static plates and shells. The page runs the two document types of
+[Plates and shells](mechanics_shell.md) through `/api/shell/run`: `mechanics.plate2d` (an isotropic Mindlin plate or
+a ply stack in its rectangle) and `mechanics.shell3d` (a plane, cylinder or sphere shell over its rectangle). It opens
+with the clamped steel plate.
+
+- **Open.** **Open example** lists the four shipped documents: the clamped steel plate, the [45/−45] angle-ply plate,
+  the cross-ply cylindrical panel and the Scordelis–Lo roof. **Open document** reads a document file; **Open session**
+  reads a session file of this page. **Save document** (on the kind row) writes the document as the shipped examples
+  are written (two-space JSON and a final newline).
+- **Edit.** The tree lists the kind, the rectangle, the grid cells, the surface, the section and its plies, the ply
+  materials, the material axis, the supports (plates: per side, and membrane supports for a ply stack) or held
+  components (shells), and the loads. A row opens its settings:
+  - the rectangle in its length unit, and the cells (nx × ny, 2 nx ny triangles);
+  - the surface and its radius;
+  - an isotropic section (E, ν, thickness) or a ply stack, and the shear correction factor;
+  - each ply's material, thickness and rotation, in the ply editor: move up or down, add after, remove, by pointer
+    or keyboard, each change announced;
+  - each ply material, isotropic or orthotropic (E1, E2, ν12, G12, G13, G23, and α1, α2 or neither);
+  - the material axis of a laminated shell;
+  - the pressure, a shell's traction, the temperature change and gradient of a ply stack, and point forces placed
+    on grid vertices (i, j).
+
+  A value outside its form is refused in named words before the document changes. The **Units** menus on the kind
+  row rewrite every value of a kind (length unit of the rectangle; E and G; thicknesses and radius; pressures;
+  forces; rotations; temperature gradient) in another unit; the case solved is the same. The check route answers
+  every edit: a refusal is shown at the field its path names, and its tree row is marked.
+- **Run.** The check gives the number of triangles and an estimated solve time from runs measured on one machine,
+  shown before the run. A grid above 8,192 triangles (64 × 64 cells) is refused before solving.
+- **Results.** The surface is drawn in a 3D view (drag to turn, wheel to zoom, arrow keys, **Top**, **Iso**),
+  deformed by the **Deformation scale** (chosen so that the largest displacement is a tenth of the size). **Colour
+  by** offers the deflection w and the displacement, the rotation, the applied and reaction forces (per vertex),
+  and per triangle the curvature, the mid-surface strain (ply-stack plates), the membrane force, moment and shear
+  force per width and the transverse shear strain; **Component** chooses a component or the magnitude. A shell's
+  per-triangle components are in each facet's frame (e1, e2), as the engine gives them; the view draws e1 of the
+  facet shown. Clicking the surface reads the value at the nearest vertex or the triangle. **Values** gives the
+  engine, the counts, the strain energy, the largest displacement and the summed reaction; a ply stack adds its A,
+  B, D and A_s tables. Every number is shown to four significant digits.
+- **Through the thickness.** Under the ply editor a sketch draws the plies to scale with their rotations. For a
+  ply-stack plate it also draws the strain ε(z) = ε⁰ + z κ at the clicked triangle and lists it at each ply
+  interface; a shell result has no mid-surface strain, so its sketch shows the plies only. No ply stresses are
+  computed.
+- **Sessions.** **Save session** writes `{format: "openphysics-studio-session", version: 1, application:
+  "plates-shells", document, runs}` with up to four runs, and **Open session** reads it back. These sessions are not
+  part of a project file in this release.
+
+Checks:
+- `tests/simcase/test_studio_shell.py`: the saved documents against the test's own edits byte for byte; the route
+  against `simcase.run`; the shown numbers, the unit switching, the drawn fields and the facet frames against
+  numpy; the refusals at their fields; the budgets.
+- `test_studio_shell_fixtures.py`: five record fixtures.
+- `studio_shell.cjs`: setters and their inverses, refusals, tree, sessions and words.
+- `tools/studio_browser/shell_browser.mjs`: a local browser check.
+
 ## Multiphysics models: heat → optical modes
 
 Choose **Library → Heated silicon waveguide** (“Heat → optical modes · coupled”) to open a

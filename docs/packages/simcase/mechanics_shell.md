@@ -15,7 +15,8 @@ of `mesh.subdivision_count` [nx, ny] cells):
   isotropic [shell](../galerkin/shell.md) (`galerkin.shell.solve_shell`); with `layers` and `material_axis` a
   laminated shell (`galerkin.shell.solve_laminated_shell`).
 
-Both types are headless; Studio does not open them. The sides of the rectangle are `left`, `right`, `bottom` and
+Studio runs both on its [Plates and shells](workspace.md#plates-and-shells) page (edit, run, deformed surface, ply
+stack); without Studio they run headless as any document. The sides of the rectangle are `left`, `right`, `bottom` and
 `top`.
 
 ```json
