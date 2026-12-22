@@ -56,12 +56,19 @@ class FrameView{
  frame(nodes){const lo=[Infinity,Infinity,Infinity],hi=[-Infinity,-Infinity,-Infinity];
   for(let i=0;i<nodes.length;i+=3)for(let c=0;c<3;c++){lo[c]=Math.min(lo[c],nodes[i+c]);hi[c]=Math.max(hi[c],nodes[i+c]);}
   this.centre=lo.map((l,c)=>(l+hi[c])/2);this.radius=Math.max(1e-30,Math.hypot(...hi.map((h,c)=>h-lo[c]))/2)*1.15;}
- lines(positions,colour,opacity=1){const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.BufferAttribute(Float32Array.from(positions),3));
+ lines(positions,colour,opacity=1){const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.BufferAttribute(positions instanceof Float32Array?positions:Float32Array.from(positions),3));
   return this.add(new THREE.LineSegments(g,new THREE.LineBasicMaterial({color:colour,transparent:opacity<1,opacity})));}
  points(positions,colour,size){const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.BufferAttribute(Float32Array.from(positions),3));
   return this.add(new THREE.Points(g,new THREE.PointsMaterial({color:colour,size,sizeAttenuation:false})));}
- arrow(at,value,length,colour){if(!(length>0))return;const d=new THREE.Vector3(...value).normalize();
-  this.add(new THREE.ArrowHelper(d,new THREE.Vector3(at[0]-d.x*length,at[1]-d.y*length,at[2]-d.z*length),length,colour,Math.min(length*0.3,this.radius*0.06),Math.min(length*0.15,this.radius*0.03)));}
+ /** arrows as one set of line segments: a shaft ending at the point and a two-stroke head (drawn length = |load| × scale) */
+ arrows(list,colour){
+  const out=new Float32Array(list.length*18);let o=0;
+  for(const a of list){const n=Math.hypot(...a.value);if(!(a.length>0&&n>0))continue;const d=a.value.map(x=>x/n),L=a.length,h=Math.min(L*0.3,this.radius*0.06);
+   const s=a.at.map((x,c)=>x-d[c]*L),side=Math.abs(d[2])<0.9?[0,0,1]:[1,0,0],w=[d[1]*side[2]-d[2]*side[1],d[2]*side[0]-d[0]*side[2],d[0]*side[1]-d[1]*side[0]],wn=Math.hypot(...w)||1;
+   const b=a.at.map((x,c)=>x-d[c]*h),off=w.map(x=>x/wn*h*0.4);
+   for(const p of [s,a.at,a.at,b.map((x,c)=>x+off[c]),a.at,b.map((x,c)=>x-off[c])])for(let c=0;c<3;c++)out[o++]=p[c];}
+  if(o)this.lines(out.subarray(0,o),colour);
+ }
  render(){
   const r=this.canvas.getBoundingClientRect(),w=Math.max(1,r.width),h=Math.max(1,r.height);
   this.renderer.setSize(w,h,false);const s=this.radius*this.zoom,a=w/h;
@@ -85,7 +92,7 @@ class FrameView{
 export function createFrameView(ctx){
  const $=ctx.$;
  let visible=false,doc=null,source=null,title='',examples=null,forms={},records=[],viewed=null,show='model',mode=0,scale=null,running=null,
-  message='',refusal=null,checked=null,selection='document',probeText='',view=null,showAxes=false,showSections=false,adding={};
+  message='',refusal=null,checked=null,selection='document',probeText='',view=null,showAxes=false,showSections=false,adding={},memberFilter='',allRows=false;
  const say=(text,kind='')=>{message=text;ctx.notice?.(text,kind);};
  const form=()=>forms[kindOf(doc)];
  async function loadExamples(){
@@ -254,7 +261,7 @@ export function createFrameView(ctx){
 
  // -- graphics
  function toolbar(){
-  const est=checked?.ok?words(checked.runnable?'estimate':'too_many',{members:checked.galerkin_members,time:`${shown(checked.estimated_seconds??0)} s`,max:29000}):'';
+  const est=checked?.ok?words(checked.runnable?'estimate':'too_many',{members:checked.galerkin_members,time:(checked.estimated_seconds??0)<1?'under 1 s':`${shown(checked.estimated_seconds)} s`,max:checked.run_bound}):'';
   return `<div class="mag-toolbar frame-toolbar"><label>${esc(words('open_example'))} <select data-frame-example><option value="">—</option>${(examples||[]).map((x,i)=>`<option value="${i}">${esc(x.title)}</option>`).join('')}</select></label>`+
    `<label>${esc(words('open_file'))} <input type="file" accept=".json,application/json" data-frame-file></label>`+
    `<label>${esc(words('open_session'))} <input type="file" accept=".json,application/json" data-frame-session></label>`+
@@ -269,6 +276,7 @@ export function createFrameView(ctx){
   if(scales.line)out.push(`<span data-frame-scale="line">${esc(scaleWords('diagram',scales.line,'N/m'))}</span>`);
   return out.length?`<p class="note" data-frame-arrow-scales>${out.join(' · ')}</p>`:'';
  }
+ const ROWS=200;
  function tables(record,dec){
   let html='';
   const rows=shownValues(record);
@@ -276,8 +284,11 @@ export function createFrameView(ctx){
   const nr=nodeRows(record);
   if(nr.length)html+=`<h3>${esc(words('reactions'))} · ${esc(words('spring_forces'))}</h3><table class="mag-values" data-frame-node-rows><tr><th></th><th>node</th><th></th><th>x</th><th>y</th><th>z</th><th></th></tr>${nr.map(r=>`<tr><td>${esc(words(r.table==='reactions'?'reactions':'spring_forces'))}</td><td>${esc(r.node)}</td><td>${esc(words(r.what))}</td>${r.texts.map(t=>`<td>${esc(t)}</td>`).join('')}<td>${esc(r.unit)}</td></tr>`).join('')}</table>`;
   if(dec.stations){
-   html+=`<h3>${esc(words('end_forces'))}</h3><table class="mag-values" data-frame-end-rows><tr><th>member</th><th></th>${DIAGRAMS.map(d=>`<th>${d.id} (${d.unit})</th>`).join('')}</tr>${endRows(dec).map(r=>`<tr><td>${esc(r.member)}</td><td>${esc(words(r.end))}</td>${r.texts.map(t=>`<td>${esc(t)}</td>`).join('')}</tr>`).join('')}</table>`;
-   html+=`<h3>${esc(words('stresses'))}</h3><table class="mag-values" data-frame-stress-rows>${stressRows(record).map(r=>`<tr><td>${esc(r.member)}</td><td>${esc(r.text)}</td><td>${esc(r.at??'')}</td><td>${r.point===undefined?'':`point ${r.point}`}</td></tr>`).join('')}</table>`;
+   const keep=r=>!memberFilter||r.member.includes(memberFilter),ends=endRows(dec).filter(keep),stresses=stressRows(record).filter(keep);
+   const cut=(list,n)=>allRows?list:list.slice(0,n);
+   html+=`<p class="note" data-frame-rows>${esc(words('rows_note',{shown:Math.min(ends.length,allRows?ends.length:ROWS),total:ends.length}))} <label>${esc(words('member_filter'))} <input data-frame-member-filter value="${esc(memberFilter)}" size="12"></label>${!allRows&&ends.length>ROWS?` <button type="button" data-frame-all-rows>${esc(words('show_all'))}</button>`:''}</p>`;
+   html+=`<h3>${esc(words('end_forces'))}</h3><table class="mag-values" data-frame-end-rows><tr><th>member</th><th></th>${DIAGRAMS.map(d=>`<th>${d.id} (${d.unit})</th>`).join('')}</tr>${cut(ends,ROWS).map(r=>`<tr><td>${esc(r.member)}</td><td>${esc(words(r.end))}</td>${r.texts.map(t=>`<td>${esc(t)}</td>`).join('')}</tr>`).join('')}</table>`;
+   html+=`<h3>${esc(words('stresses'))}</h3><table class="mag-values" data-frame-stress-rows>${cut(stresses,ROWS/2).map(r=>`<tr><td>${esc(r.member)}</td><td>${esc(r.text)}</td><td>${esc(r.at??'')}</td><td>${r.point===undefined?'':`point ${r.point}`}</td></tr>`).join('')}</table>`;
   }
   return html;
  }
@@ -303,23 +314,24 @@ export function createFrameView(ctx){
    if(s.shape==='circle'||s.shape==='tube'){const r=s.radius??s.tube_outer_radius;for(let t=0;t<24;t++){const u=2*Math.PI*t/24,w=2*Math.PI*(t+1)/24;pts.push(...at(r*Math.cos(u),r*Math.sin(u)),...at(r*Math.cos(w),r*Math.sin(w)));}}
    else{const hw=(s.width??s.flange_width??Math.sqrt(s.cross_section_area??0))/2,hh=(s.height??Math.sqrt(s.cross_section_area??0))/2,c4=[[-hw,-hh],[hw,-hh],[hw,hh],[-hw,hh]];for(let t=0;t<4;t++)pts.push(...at(...c4[t]),...at(...c4[(t+1)%4]));}
    v.lines(pts,0x7a2e1f);}
-  for(const a of loadArrows(dec,scales))v.arrow(a.at,a.value,a.length,a.what==='moment'?0x8250df:a.what==='gravity'?0x57606a:0xd1242f);
+  const arrows=loadArrows(dec,scales);for(const [what,colour] of [['force',0xd1242f],['line',0xd1242f],['moment',0x8250df],['gravity',0x57606a]])v.arrows(arrows.filter(a=>a.what===what),colour);
   if(!record)return scales;
   if(dec.stations&&show!=='model'){
    const S=dec.stations.count,n=dec.model.memberOf.length;
    if(show==='deformed'){const s=scale??scales.deformed,p=deformedGeometry(dec,s),seg=[];
-    for(let i=0;i<n;i++)for(let k=0;k+1<S;k++){const j=i*S+k;seg.push(p[3*j],p[3*j+1],p[3*j+2],p[3*j+3],p[3*j+4],p[3*j+5]);}
-    v.lines(seg,0x0969da);v.points(p,0x0969da,3);v.pickable=p;}
+    const out=new Float32Array(6*n*(S-1));let o=0;for(let i=0;i<n;i++)for(let k=0;k+1<S;k++){const j=3*(i*S+k);for(let q=0;q<6;q++)out[o++]=p[j+q];}
+    v.lines(out,0x0969da);v.points(p,0x0969da,3);v.pickable=p;}
    else{const d=DIAGRAMS.find(x=>x.id===show),s=scale??scales[d.id],g=diagramGeometry(dec,d,s),seg=[];
-    for(let i=0;i<n;i++)for(let k=0;k<S;k++){const j=i*S+k;seg.push(...g.base.slice(3*j,3*j+3),...g.tip.slice(3*j,3*j+3));if(k+1<S)seg.push(...g.tip.slice(3*j,3*j+3),...g.tip.slice(3*j+3,3*j+6));}
-    v.lines(seg,0x1a7f37);v.pickable=g.tip;
+    const out=new Float32Array(6*n*S+6*n*(S-1));let o=0;const put=(a,j)=>{out[o++]=a[3*j];out[o++]=a[3*j+1];out[o++]=a[3*j+2];};
+    for(let i=0;i<n;i++)for(let k=0;k<S;k++){const j=i*S+k;put(g.base,j);put(g.tip,j);if(k+1<S){put(g.tip,j);put(g.tip,j+1);}}
+    v.lines(out,0x1a7f37);v.pickable=g.tip;
     const marks=jumpMarkers(dec);if(marks.length)v.points(marks.flatMap(m=>m.at),0xd1242f,9);}
   }
   if(dec.modes&&show==='mode'){
    const N=nodes.length/3,key=dec.kind===MODES?'mode_displacement':'buckling_displacement',phi=dec.modes[key];let peak=0;for(let a=0;a<N;a++)peak=Math.max(peak,Math.hypot(phi[3*(mode*N+a)],phi[3*(mode*N+a)+1],phi[3*(mode*N+a)+2]));
    const s=scale??autoScale(peak,scales.extent),p=modeGeometry(dec,mode,s),seg=[];
-   for(let i=0;i<dec.model.memberOf.length;i++){const a=dec.model.connectivity[2*i],b=dec.model.connectivity[2*i+1];seg.push(p[3*a],p[3*a+1],p[3*a+2],p[3*b],p[3*b+1],p[3*b+2]);}
-   v.lines(seg,0x8250df);v.pickable=null;scales.mode=s;
+   const m=dec.model.memberOf.length,out=new Float32Array(6*m);for(let i=0;i<m;i++){const a=3*dec.model.connectivity[2*i],b=3*dec.model.connectivity[2*i+1];out.set([p[a],p[a+1],p[a+2],p[b],p[b+1],p[b+2]],6*i);}
+   v.lines(out,0x8250df);v.pickable=null;scales.mode=s;
   }
   return scales;
  }
@@ -354,6 +366,8 @@ export function createFrameView(ctx){
   host.querySelector('[data-frame-axes]')?.addEventListener('change',ev=>{showAxes=ev.target.checked;render();});
   host.querySelector('[data-frame-sections]')?.addEventListener('change',ev=>{showSections=ev.target.checked;render();});
   host.querySelectorAll('[data-frame-mode]').forEach(r=>r.onchange=()=>{mode=Number(r.value);scale=null;render();});
+  host.querySelector('[data-frame-member-filter]')?.addEventListener('change',ev=>{memberFilter=ev.target.value.trim();render();});
+  host.querySelector('[data-frame-all-rows]')?.addEventListener('click',()=>{allRows=true;render();});
   const canvas=host.querySelector('[data-frame-canvas]');
   view?.dispose();view=null;
   if(canvas&&dec){
