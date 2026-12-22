@@ -242,7 +242,7 @@ fn largest_sewn_tolerance(body: &kernel::Body, sewn: &[(usize, f64)]) -> Option<
 /// these tests itself, and no other test may fail.
 fn excusable(body: &kernel::Body, before: &kernel::Body, sewn: &[(usize, f64)]) -> bool {
     let numbers = |b: &kernel::Body| -> Option<Vec<Option<u32>>> {
-        Some(kernel::failing_check(b).ok()?.map_or_else(Vec::new, |f| f.tests.iter().map(|t| t.number).collect()))
+        Some(kernel::failing_check(b).ok()?.map_or_else(Vec::new, |f| f.tests.iter().map(|t| brep_number(&t.name, t.number)).collect()))
     };
     let (r, t) = (body.record(), before.record());
     let edges: Vec<(f64, [usize; 2])> = r.edges.iter().map(|e| (e.tolerance, [e.vertices[0] as usize, e.vertices[1] as usize])).collect();
@@ -252,6 +252,13 @@ fn excusable(body: &kernel::Body, before: &kernel::Body, sewn: &[(usize, f64)]) 
         t.vertices.iter().map(|v| v.tolerance).fold(t.tolerance, f64::max),
     );
     excuse_holds(numbers(body).as_deref(), numbers(before).as_deref(), &edges, &vertices, floors, sewn)
+}
+
+/// A failed test's number when it is one of SmBrep's tests (`SmBrep::Test #59 Tolerance: ...`), the class
+/// Q14's four belong to, else `None`: another class numbers its own tests (`SmSurface::Test #5 Bad Surf Pole
+/// Approximation` is not SmBrep's #5, the face tolerance), and such a failure is no tolerance test.
+fn brep_number(name: &str, number: Option<u32>) -> Option<u32> {
+    number.filter(|_| name.starts_with("SmBrep::"))
 }
 
 /// [`excusable`]'s decision on plain values: `result` and `before` the numbers of the tests SMLib's check
@@ -375,6 +382,17 @@ mod tests {
         // nothing fails: nothing to excuse
         let (e, v) = square(0.2, 0.2, 0.2);
         assert!(!excuse_holds(Some(&[]), Some(&[]), &e, &v, FLOORS, &[(0, 0.05)]));
+    }
+
+    #[test]
+    fn only_smbreps_tests_count_by_their_number() {
+        use super::brep_number;
+        assert_eq!(brep_number("SmBrep::Test #59 Tolerance: Edge tolerance relative to brep tolerance", Some(59)), Some(59));
+        assert_eq!(brep_number("SmBrep::Test #5 Tolerance: Face tolerance relative to brep tolerance", Some(5)), Some(5));
+        // the same number in another class is not the face tolerance test
+        assert_eq!(brep_number("SmSurface::Test #5 Bad Surf Pole Approximation: Surface is close to singular at boundary", Some(5)), None);
+        assert_eq!(brep_number("SmEdge::Test #7 Bad Edge Length: less than edge tolerance", Some(7)), None);
+        assert_eq!(brep_number("SmBrep::Test without a number", None), None);
     }
 
     #[test]
