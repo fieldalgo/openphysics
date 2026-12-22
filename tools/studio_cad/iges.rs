@@ -292,14 +292,17 @@ fn names(cards: &[String], p_start: usize, des: &[Entry], delim: char, rdelim: c
             (e.seq as u64, faces)
         })
         .collect();
-    // The translation's solids in order, each with its faces in order.
+    // The translation's solids in order, each with its faces in order. The kernel writes the 186
+    // solids first, in DE order, so their entity numbers rise in that order; the entities are a
+    // map, so they are sorted by number before they are matched.
     let entities = step_entities(step_text);
-    let solid_items: Vec<u64> = entities
+    let mut solid_items: Vec<u64> = entities
         .iter()
         .filter(|(_, t)| t.starts_with("MANIFOLD_SOLID_BREP(") || t.starts_with("BREP_WITH_VOIDS("))
         .map(|(n, _)| *n)
-        .take(expected.len())
         .collect();
+    solid_items.sort_unstable();
+    solid_items.truncate(expected.len());
     let mut out = HashMap::new();
     for (item, (de, faces)) in solid_items.into_iter().zip(expected) {
         let got = solid_faces(&entities, item);
