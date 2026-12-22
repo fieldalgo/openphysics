@@ -240,8 +240,8 @@ class _Contact:
         self.surface = np.concatenate(surface_of)
         # a node with all three components prescribed cannot respond to contact; one with some prescribed
         # components (a symmetry plane) takes the contact force on them into its reaction
-        held = np.asarray(sorted(k for k in set(prescribed_nodes) if prescribed_nodes.count(k) == 3)
-                          if isinstance(prescribed_nodes, list) else [], dtype=int)
+        nodes_held, counts = np.unique(np.asarray(prescribed_nodes, dtype=int), return_counts=True)
+        held = nodes_held[counts == 3]
         both = np.intersect1d(self.node, held)
         if both.size:
             raise ValueError(f"contact node(s) {', '.join(str(int(k)) for k in both[:10])} have all three components "
