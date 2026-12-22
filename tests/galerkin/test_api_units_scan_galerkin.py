@@ -1175,11 +1175,6 @@ def _two_phase_flow():
                                       prescribed_velocity=walls)
 
 
-def _ec_strip():
-    from galerkin.mesh import rectangle_mesh
-    return rectangle_mesh(1e-3, 1e-4, 4, 1)
-
-
 def _ec_species():
     from galerkin.electrochemistry import Species
     return Species, dict(name="M", charge_number=2, diffusion_coefficient=1e-9)
@@ -1198,11 +1193,33 @@ def _ec_bulk():
     return ElectrolyteBulk, dict(concentration={"M": 100.0, "X": 200.0}, electric_potential=0.0)
 
 
+def _ec_porous_strip():
+    from galerkin.mesh import layered_rectangle_mesh
+    return layered_rectangle_mesh([1e-3], 1e-4, 4, 1, region_names=["electrode"])
+
+
+def _ec_porous():
+    from galerkin.electrochemistry import ElectrodeReaction, PorousElectrode
+    return PorousElectrode, dict(specific_interfacial_area=1e5, electrical_conductivity=10.0, porosity=0.4,
+                                 effective_transport_factor=0.25,
+                                 reaction=ElectrodeReaction(exchange_current_density=1.0, kinetics="linear"))
+
+
+def _ec_medium():
+    from galerkin.electrochemistry import PorousMedium
+    return PorousMedium, dict(porosity=0.4, effective_transport_factor=0.25)
+
+
 def _ec_secondary():
+    import numpy as np
     from galerkin.electrochemistry import ElectrodeReaction, solve_secondary_current_distribution
+    cls, kw = _ec_porous()
     return solve_secondary_current_distribution, dict(
-        mesh=_ec_strip(), electrical_conductivity=1.0, temperature=298.15, prescribed_electric_potential={"right": 0.0},
-        electrodes={"left": ElectrodeReaction(electrode_potential=0.01, exchange_current_density=1.0)})
+        mesh=_ec_porous_strip(), electrical_conductivity=1.0, temperature=298.15,
+        prescribed_electric_potential={"right": 0.0},
+        electrodes={"left": ElectrodeReaction(electrode_potential=0.01, exchange_current_density=1.0)},
+        porous_regions={"electrode": cls(**kw)}, prescribed_electrode_potential={"right": 0.0},
+        inward_current_density={"bottom": 1.0}, current_source_density={"electrode": lambda p: np.zeros(len(p))})
 
 
 def _ec_tertiary():
@@ -1211,8 +1228,11 @@ def _ec_tertiary():
                                            solve_tertiary_current_distribution)
     rx = ElectrodeReaction(electrode_potential=-0.01, exchange_current_density=1.0, electrons=2,
                            stoichiometry={"M": 1.0}, cathodic_orders={"M": 1.0}, reference_concentration={"M": 100.0})
+    cls, kw = _ec_porous()
     return solve_tertiary_current_distribution, dict(
-        mesh=_ec_strip(), species=[Species(name="M", charge_number=2, diffusion_coefficient=1e-9)], temperature=298.15,
+        mesh=_ec_porous_strip(), species=[Species(name="M", charge_number=2, diffusion_coefficient=1e-9)],
+        temperature=298.15, porous_regions={"electrode": cls(**kw)}, prescribed_electrode_potential={"right": 0.0},
+        inward_current_density={"bottom": 0.0}, current_source_density={"electrolyte": lambda p: np.zeros(len(p))},
         bulk={"right": ElectrolyteBulk(concentration={"M": 100.0}, electric_potential=0.0)}, electrodes={"left": rx},
         transport="supporting-electrolyte", electrical_conductivity=1.0, prescribed_concentration={"top": {"M": 100.0}},
         prescribed_electric_potential={"right": 0.0}, inward_species_flux={"bottom": {"M": 0.0}},
@@ -1844,6 +1864,8 @@ STRING_CASES = {"galerkin.thermal:solve_steady_heat": _steady_heat,
                 "galerkin.electrochemistry:Species": _ec_species,
                 "galerkin.electrochemistry:ElectrodeReaction": _ec_reaction,
                 "galerkin.electrochemistry:ElectrolyteBulk": _ec_bulk,
+                "galerkin.electrochemistry:PorousElectrode": _ec_porous,
+                "galerkin.electrochemistry:PorousMedium": _ec_medium,
                 "galerkin.electrochemistry:solve_secondary_current_distribution": _ec_secondary,
                 "galerkin.electrochemistry:solve_tertiary_current_distribution": _ec_tertiary,
                 # 2D level set and two-phase flow (2026-12-21)
