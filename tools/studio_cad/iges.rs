@@ -971,7 +971,8 @@ pub fn list(raw: &[u8]) -> Result<Value, Error> {
         return Err(refused("format", "The file is not an IGES file", json!({"format": null, "found": text.chars().take(80).collect::<String>()})));
     }
     let prepared = prepare(text)?;
-    let imp = step::read_for_list(&prepared.step)?;
+    let mm = mm_per_unit(prepared.unit.as_deref());
+    let imp = step::read_for_list(&prepared.step).map_err(|e| nonmanifold_reason(e, text, &prepared.step, mm))?;
     // The STEP listing's reply (step::list_reply): the same keys, `measure_reliable` and the structured
     // `issues` included, for the translation's solids.
     let mut reply = step::list_reply(&imp, step::PROTOCOL, &prepared.step);
@@ -1065,7 +1066,8 @@ pub fn import(text: &str, item: u64, occurrence: &[usize]) -> Result<step::Impor
     };
     // The listed occurrence leaves out the restatement's root (`unroot`): put its index back.
     let rooted: Vec<usize> = std::iter::once(0).chain(occurrence.iter().copied()).collect();
-    let mut imported = step::import(&prepared.step, translated, &rooted).map_err(|mut e| {
+    let mm = mm_per_unit(prepared.unit.as_deref());
+    let mut imported = step::import(&prepared.step, translated, &rooted).map_err(|e| nonmanifold_reason(e, text, &prepared.step, mm)).map_err(|mut e| {
         if let Some(p) = e.params.as_mut().filter(|p| p.get("occurrence").is_some()) {
             p["occurrence"] = json!(occurrence);
         }
@@ -1076,6 +1078,193 @@ pub fn import(text: &str, item: u64, occurrence: &[usize]) -> Result<step::Impor
         imported.face_origin = imported.face_origin.iter().map(|f| to_de.get(f).copied().unwrap_or(*f)).collect();
     }
     Ok(imported)
+}
+
+/// v16 section 4.4: a translation with no solid whose faces share edges three ways or more is refused
+/// as `nonmanifold`, its faces named by their IGES numbers (144 or 143 directory entries): each
+/// restated face is the trimmed or bounded surface whose boundary pieces' end points cover the most of
+/// its vertices (within 0.11 mm: the reader joins a boundary's pieces across gaps up to 0.1 mm), then
+/// the most of whose end points it covers, then the lowest number. `None` when no edge is used three
+/// times or more.
+/// A STEP-path refusal of the translation, its faces renamed when it is `nonmanifold`.
+fn nonmanifold_reason(e: Error, text: &str, step_text: &str, mm: f64) -> Error {
+    let nonmanifold = e.params.as_ref().and_then(|p| p.get("reason")).and_then(Value::as_str) == Some("nonmanifold");
+    if nonmanifold { nonmanifold_des(text, step_text, mm).unwrap_or(e) } else { e }
+}
+
+fn nonmanifold_des(text: &str, step_text: &str, mm: f64) -> Option<Error> {
+    let (n, faces) = step::edges_over_two(step_text)?;
+    let entities = step_entities(step_text);
+    let point = |id: u64| -> Option<[f64; 3]> {
+        let mut t = entities.get(&id)?;
+        if t.starts_with("VERTEX_POINT") {
+            t = entities.get(refs(t).first()?)?;
+        }
+        let inner = t.rsplit_once('(')?.1.split_once(')')?.0;
+        let v: Vec<f64> = inner.split(',').filter_map(|x| x.trim().parse().ok()).collect();
+        (v.len() == 3).then(|| [v[0], v[1], v[2]])
+    };
+    let kind = |id: &u64, k: &str| entities.get(id).is_some_and(|t| t.starts_with(k));
+    let vertices = |face: u64| -> Vec<[f64; 3]> {
+        let mut out = Vec::new();
+        for b in entities.get(&face).map(|t| refs(t)).unwrap_or_default().iter().filter(|b| kind(b, "FACE_BOUND") || kind(b, "FACE_OUTER_BOUND")) {
+            let Some(l) = entities.get(b).and_then(|t| refs(t).into_iter().find(|l| kind(l, "EDGE_LOOP"))) else { continue };
+            for oe in entities.get(&l).map(|t| refs(t)).unwrap_or_default().iter().filter(|o| kind(o, "ORIENTED_EDGE")) {
+                let Some(e) = entities.get(oe).and_then(|t| refs(t).into_iter().find(|e| kind(e, "EDGE_CURVE"))) else { continue };
+                for v in entities.get(&e).map(|t| refs(t)).unwrap_or_default().into_iter().take(2) {
+                    if let Some(p) = point(v) {
+                        out.push(p);
+                    }
+                }
+            }
+        }
+        out
+    };
+    let surfaces = surface_ends(text, mm);
+    let near = |p: &[f64; 3], set: &[[f64; 3]]| set.iter().any(|q| ((p[0] - q[0]).powi(2) + (p[1] - q[1]).powi(2) + (p[2] - q[2]).powi(2)).sqrt() <= 0.11);
+    let mut des: Vec<u64> = faces
+        .iter()
+        .filter_map(|&f| {
+            let vs = vertices(f);
+            surfaces
+                .iter()
+                .map(|(de, ends)| {
+                    let covered = vs.iter().filter(|v| near(v, ends)).count();
+                    let back = ends.iter().filter(|q| near(q, &vs)).count() as f64 / ends.len().max(1) as f64;
+                    (covered, back, std::cmp::Reverse(*de))
+                })
+                .filter(|(covered, _, _)| *covered > 0)
+                .max_by(|a, b| a.0.cmp(&b.0).then(a.1.total_cmp(&b.1)).then(a.2.cmp(&b.2)))
+                .map(|(_, _, std::cmp::Reverse(de))| de)
+        })
+        .collect();
+    des.sort_unstable();
+    des.dedup();
+    des.truncate(step::MAX_NONMANIFOLD_FACES);
+    Some(step::nonmanifold(n, &des))
+}
+
+/// Each trimmed (144) or bounded (143) surface of an IGES text with the end points of its boundary
+/// curves' pieces in model space, in millimetres (`mm` per file unit): lines (110), circular arcs
+/// (100), conic arcs (104), B-splines (126, their end control points) and composites (102) of them,
+/// each under its 124 chain and its boundary's and surface's.
+fn surface_ends(text: &str, mm: f64) -> Vec<(u64, Vec<[f64; 3]>)> {
+    let cards = cards(text);
+    let p_start = cards.iter().position(|l| l.as_bytes().get(72) == Some(&b'P')).unwrap_or(cards.len());
+    let global: String = cards.iter().filter(|l| l.as_bytes().get(72) == Some(&b'G')).map(|l| l.get(0..72).unwrap_or("")).collect();
+    let g = global_fields(&global);
+    let delim = g.first().and_then(|f| f.chars().next()).unwrap_or(',');
+    let rdelim = g.get(1).and_then(|f| f.chars().next()).unwrap_or(';');
+    let des = directory(&cards);
+    let by_seq: HashMap<usize, &Entry> = des.iter().map(|e| (e.seq, e)).collect();
+    let rec = |seq: usize| by_seq.get(&seq).map(|e| parameters(&cards, p_start, e, delim, rdelim)).unwrap_or_default();
+    let own = |seq: usize| own_matrix(&cards, p_start, &by_seq, seq, delim, rdelim);
+    let then = |outer: &[[f64; 4]; 3], inner: &[[f64; 4]; 3]| -> [[f64; 4]; 3] {
+        let mut out = [[0.0; 4]; 3];
+        for i in 0..3 {
+            for j in 0..4 {
+                out[i][j] = (0..3).map(|k| outer[i][k] * inner[k][j]).sum::<f64>() + if j == 3 { outer[i][3] } else { 0.0 };
+            }
+        }
+        out
+    };
+    let num = |v: &[String], k: usize| v.get(k).and_then(|s| real(s));
+    let ptr = |v: &[String], k: usize| v.get(k).and_then(|s| s.parse::<usize>().ok()).filter(|s| by_seq.contains_key(s));
+    fn ends_of(
+        seq: usize,
+        m: [[f64; 4]; 3],
+        depth: usize,
+        out: &mut Vec<[f64; 3]>,
+        typ: &dyn Fn(usize) -> i64,
+        rec: &dyn Fn(usize) -> Vec<String>,
+        own: &dyn Fn(usize) -> [[f64; 4]; 3],
+        then: &dyn Fn(&[[f64; 4]; 3], &[[f64; 4]; 3]) -> [[f64; 4]; 3],
+    ) {
+        let v = rec(seq);
+        let m = then(&m, &own(seq));
+        let num = |k: usize| v.get(k).and_then(|s| real(s));
+        let mut put = |p: [f64; 3]| out.push(apply(&m, p));
+        match typ(seq) {
+            102 if depth < 8 => {
+                let n = num(1).unwrap_or(0.0).max(0.0) as usize;
+                for k in 0..n.min(10_000) {
+                    if let Some(c) = v.get(2 + k).and_then(|s| s.parse::<usize>().ok()) {
+                        ends_of(c, m, depth + 1, out, typ, rec, own, then);
+                    }
+                }
+            }
+            110 => {
+                if let (Some(a), Some(b), Some(c), Some(d), Some(e), Some(f)) = (num(1), num(2), num(3), num(4), num(5), num(6)) {
+                    put([a, b, c]);
+                    put([d, e, f]);
+                }
+            }
+            100 => {
+                if let (Some(z), Some(sx), Some(sy), Some(ex), Some(ey)) = (num(1), num(4), num(5), num(6), num(7)) {
+                    put([sx, sy, z]);
+                    put([ex, ey, z]);
+                }
+            }
+            104 => {
+                if let (Some(z), Some(sx), Some(sy), Some(ex), Some(ey)) = (num(7), num(8), num(9), num(10), num(11)) {
+                    put([sx, sy, z]);
+                    put([ex, ey, z]);
+                }
+            }
+            126 => {
+                let k = num(1).unwrap_or(0.0).max(0.0) as usize;
+                let mm_ = num(2).unwrap_or(0.0).max(0.0) as usize;
+                let at = 7 + (k + mm_ + 2) + (k + 1);
+                for i in [at, at + 3 * k] {
+                    if let (Some(a), Some(b), Some(c)) = (num(i), num(i + 1), num(i + 2)) {
+                        put([a, b, c]);
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+    let typ = |seq: usize| by_seq.get(&seq).map(|e| e.typ).unwrap_or(0);
+    let mut out = Vec::new();
+    for e in des.iter().filter(|e| e.typ == 144 || e.typ == 143) {
+        let p = rec(e.seq);
+        let m = own(e.seq);
+        let mut ends = Vec::new();
+        // the boundaries' model-space curves: a 144's outer and inner 142s (their C), a 143's 141s
+        let bounds: Vec<usize> = if e.typ == 144 {
+            let n2 = num(&p, 3).unwrap_or(0.0).max(0.0) as usize;
+            std::iter::once(4).chain(5..5 + n2.min(10_000)).filter_map(|k| ptr(&p, k)).collect()
+        } else {
+            let n = num(&p, 3).unwrap_or(0.0).max(0.0) as usize;
+            (4..4 + n.min(10_000)).filter_map(|k| ptr(&p, k)).collect()
+        };
+        for b in bounds {
+            let q = rec(b);
+            let mb = then(&m, &own(b));
+            match typ(b) {
+                142 => {
+                    if let Some(c) = ptr(&q, 4) {
+                        ends_of(c, mb, 0, &mut ends, &typ, &rec, &own, &then);
+                    }
+                }
+                141 => {
+                    let n = num(&q, 4).unwrap_or(0.0).max(0.0) as usize;
+                    let mut idx = 5;
+                    for _ in 0..n.min(10_000) {
+                        if let Some(c) = ptr(&q, idx) {
+                            ends_of(c, mb, 0, &mut ends, &typ, &rec, &own, &then);
+                        }
+                        let k = num(&q, idx + 2).unwrap_or(0.0).max(0.0) as usize;
+                        idx += 3 + k;
+                    }
+                }
+                _ => ends_of(b, mb, 0, &mut ends, &typ, &rec, &own, &then),
+            }
+        }
+        let ends: Vec<[f64; 3]> = ends.into_iter().map(|p| [p[0] * mm, p[1] * mm, p[2] * mm]).collect();
+        out.push((e.seq as u64, ends));
+    }
+    out
 }
 
 /// The IGES DE a note of the worker's pre-pass names ("IGES DE n: …", what it rewrote before the
