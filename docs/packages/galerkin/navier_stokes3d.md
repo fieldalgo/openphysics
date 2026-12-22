@@ -90,6 +90,9 @@ The error's advice depends on the cells. When some tetrahedron's longest edge is
 the message says so and names `solver="direct"`, since this solver is not validated on stretched cells. Otherwise it
 suggests the direct solve or raising the Reynolds number gradually through `initial_velocity`.
 
+The normalized residual divides momentum, continuity and the pressure gauge each by its own scale, so the stop
+does not depend on the units ([Residual scales](navier_stokes.md#residual-scales-2026-12-22)).
+
 ## Validation
 
 The cases, criteria and measurement definitions were registered before any code or result on 2026-12-15.
