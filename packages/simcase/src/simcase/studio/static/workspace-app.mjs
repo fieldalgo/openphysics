@@ -2620,7 +2620,7 @@ $('menu-save-as').onclick=()=>{saveProjectFile({saveAs:true});};
 $('menu-export-session').onclick=()=>{saveSessionFile({saveAs:true});};
 $('menu-open').onclick=()=>$('open-session').click();
 setupMenus([$('file-menu-button'),$('edit-menu-button')]);
-// CAD stage 5a (cad_document_v7.md sections 4 and 9): File › Import STEP… and File › Export › STEP file…
+// CAD stage 5a (cad_document_v7.md sections 4 and 9): File › Import CAD file… (STEP, and IGES from stage 8b) and File › Export › STEP file…
 {
  const word=(en,ko)=>document.documentElement.lang==='ko'?ko:en;
  const say=t=>notice(word(t.en,t.ko));

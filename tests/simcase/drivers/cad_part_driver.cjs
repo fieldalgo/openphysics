@@ -8,7 +8,7 @@
 //   read          {doc}                       Studio's version 7 copy of a version 1-7 document
 //   add_command   {doc, command}              addFeature, with the conditions transferred as Studio does
 //                                             on a geometry edit (transferRecorded on both replays)
-//   decode        {bytes_b64}                 a chosen file's bytes read as File › Import STEP… reads them
+//   decode        {bytes_b64}                 a chosen file's bytes read as File › Import CAD file… reads them
 //                                             (workspace-cad-import.mjs: decodeStepFile, the limit of one
 //                                             file): {text} or the refusal
 //   edit_feature  {doc, id, set}              editFeature: change parameters of a command, with the
