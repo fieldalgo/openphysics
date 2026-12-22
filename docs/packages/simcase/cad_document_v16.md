@@ -9,7 +9,7 @@ first round: what a STEP file brings into a model (stage 8b), the operations tha
 built shape for analysis (stage 8c), and the regions an analysis needs beside the parts (stage 8d).
 Studio and the CAD worker do not read or write version 16 yet. The tracks of section 13 implement it, and
 the acceptance cases are registered apart from them (section 12). The user decided Q3, Q5 and Q9 on 2026-12-22
-(stay within the pinned kernel) and Q10, and the coordinator Q1, Q2, Q4, Q6 to Q8 and Q12; Q4a, Q11 and Q13 wait for tracks B, C and F
+(stay within the pinned kernel) and Q10, and the coordinator Q1, Q2, Q4, Q6 to Q8, Q11 and Q12; Q4a and Q13 wait for tracks B, C and F
 (section 14). A later change may amend this page. The amending change must edit this
 page, its Korean counterpart and the affected tests together.
 
@@ -188,6 +188,11 @@ The listing also gives, per solid, `name`, `color`, `layer`, `hidden`, `instance
 `unit` (sections 4.6 and 10), and `measure_reliable`: `false` when the kernel's check fails the part
 (`needs_repair` for the solid's `item`), even for a closed solid, else `true`. The measures of such a solid,
 the volume first, are not to be trusted: Studio shows them as such and does not hand them on.
+
+`face_colors`, per solid, lists the colours the file gives its faces, `[{"face", "color", "opacity"}]`,
+`face` the number by which the format names the face (a STEP face entity number; for IGES the number its
+`naming` uses, the 510 DE number or the restated one). It is listing information only, which Studio may
+show: the document keeps no face colour, only the import's `appearance`.
 
 ### 4.6 IGES
 
@@ -493,7 +498,7 @@ its code and `params`.
 ## 10. Worker protocol 11
 
 Protocol 11 keeps protocol 10's requests ([stage 7c section 1.1](cad_stage7c.md)) and replies and adds: the features of sections 5 and 6 in a
-replay; in `--step-list` and `--iges-list` (section 4.6), per solid `name`, `color`, `instance`, `hidden`, `layer`, `unit`, `measure_reliable` and the open-shell keys
+replay; in `--step-list` and `--iges-list` (section 4.6), per solid `name`, `color`, `instance`, `hidden`, `layer`, `unit`, `measure_reliable`, `face_colors` and the open-shell keys
 of section 4.4, in `--iges-list` alone `naming` (section 4.6), the structured `issues` of section 4.5 (beside version 7's `warnings` strings), and the file's product tree (each node's name, its transform in mm and its children); and
 the replies of sections 5 and 6 (`repaired`, the groups of `defeature`, the enclosure's and cavity's faces).
 Studio and the Python side check protocol 11 and the pinned kernel, as before.
@@ -511,9 +516,11 @@ section 4.4 is replaced by `open_kind` (`"surface_model"` or `"open_solid"`), an
 `null` for a surface model. A reader of the earlier key breaks, so the worker's listing and Studio's reading
 of it change together, in one change.
 
-**Reserved: `--step-preview`.** A request for a coarse triangulation and the free edges of a listed solid,
-so Studio can show it before importing, is reserved for protocol 11; whether it is added is decided after
-track B measures its cost (Q11).
+**Import preview (planned, Q11).** No request of its own: `--step-list` and `--iges-list` take an optional
+request key `"preview": true`, off by default. With it, each listed solid also carries a coarse preview
+mesh (the kernel's triangulation at a chord tolerance of 1/200 of the solid's bounding-box diagonal) and
+`open_edge_count`, so Studio can show a solid before it is imported. The form of the preview mesh is fixed
+with its implementation; the worker does not implement it yet.
 
 ## 11. Compatibility
 
@@ -589,6 +596,10 @@ Answered:
   open solid (`open_kind`); an open solid carries its free-edge count and largest gap, from the worker's
   own pass (section 4.4). The first part is checked on the NIST parts; open solids are checked only on
   hand-made test files, since those parts hold none.
+- **Q11 (coordinator, 2026-12-22, on track B's measurement).** The import preview is an optional key
+  `"preview": true` of `--step-list` and `--iges-list`, off by default, not a request of its own: each
+  solid then carries a coarse preview mesh and `open_edge_count` (section 10). Planned; a preview costs well
+  under the listing's own time.
 - **Q12 (coordinator).** In this version a shell sewn from 144 and 143 surfaces keeps the restated numbers,
   marked `"naming": "translation"`; matching them back to DE numbers waits for measurements on public IGES
   files written by other systems (of the NIST CTC 01–05 parts), in a later version (section 4.6). All five
@@ -600,9 +611,6 @@ stands as written, so this page can be implemented with them open:
 - **Q4a (recognition tolerances).** The angle tolerance within which the worker takes two normals as equal
   (tangency of a fillet), and the position on the axis of the point given to `classify_point` (a hole or a
   boss), after tracks B and C measure them on the NIST MBE PMI test parts (section 5.2).
-- **Q11 (import preview).** Whether the worker adds `--step-preview` (section 10), a coarse triangulation and
-  the free edges of a listed solid before import. **Waits for** track B's measurement of its time on the
-  largest registered files; until then the request is not part of protocol 11.
 - **Q13 (IGES edge gaps).** How wide an edge gap the worker repairs when it reads an IGES file. In this
   version a wide gap stays refused as the STEP path refuses it. **Waits for** measurements on public IGES
   files written by other systems (of the NIST CTC 01–05 parts): their gaps decide the width, measured after
