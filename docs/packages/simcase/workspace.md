@@ -595,12 +595,13 @@ builds all four; what each does not cover is in the [support page](cad_support.m
 
 A `structural` or `thermo_structural` study of a version 16 document may carry `element_order`, the whole
 number 1 or 2, after its other keys and before `mesh`, `heat_mesh` and `coupling`
-([contract section 15](cad_document_v16.md#15-second-order-elements-in-structural-studies-draft)). Absent,
+([contract section 15](cad_document_v16.md#15-second-order-elements-in-structural-studies)). Absent,
 the study is first order, as before; writers leave out a 1, and readers accept a written 1. Studio and the
 CAD worker read and check the key alike: on another study kind, in a version 15 file, as a value that is not
 a whole number or out of order it is refused with `CAD_SCHEMA` at `/studies/<i>/element_order`, and a whole
 number other than 1 or 2 with `CAD_RANGE` there. Studio's `addStudy` and `editStudy` take it as any other
-study field; setting it to 1 removes it.
+study field; setting it to 1 removes it. At 2 the run solves on ten-node tetrahedra. The ten-node VTU export
+and the order 2 counts in the estimate before a run are not built yet.
 
 In the Studies panel, a structural or thermo-structural study of a version 16 model has **Element order**: *First
 order (4-node tetrahedra)* or *Second order (10-node tetrahedra)*; **Apply** writes 2, or removes the key for 1.
