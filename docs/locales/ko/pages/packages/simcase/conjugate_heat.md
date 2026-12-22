@@ -89,7 +89,10 @@ s["energy_balance"]["relative_energy_balance"]
 - `maximum_cell_peclet_number`(전체와 영역마다), 유동 모형, 요소 차수와 안정화, 모서리 나눔, `warnings`.
 
 엔진 문서의 페클레 한계는 경고 둘을 냅니다: `W-CELL-PECLET-UNSTABILIZED`(`stabilization: none`에서 셀 페클레 수가
-1보다 큼)와 `W-CELL-PECLET-P1-SUPG`(P1 SUPG에서 1보다 큼; 온도가 휘는 곳에서 차수 하나를 잃습니다).
+1보다 큼)와 `W-CELL-PECLET-P1-SUPG`(P1 SUPG에서 1보다 큼; 온도가 휘는 곳에서 차수 하나를 잃습니다). `relative_energy_balance`가 1e-2를 넘으면 그 값과 함께
+`W-ENERGY-BALANCE`(`mesh.element_size`에서)를 냅니다: 메시가 유동에 비해 너무 거치므로 더 고운 메시로 다시 풀어 비교해야
+합니다. 이 한계는 측정 전에 정했습니다. 1.6 mm의 3D 예제(0.232)는 이 경고를 받고, 2D 예제(2.2e-3)와 자기 크기 0.4 mm의
+3D 예제(5.25e-3)는 받지 않습니다.
 
 `fields.npz`에는 영역 메시, `temperature`, 요소마다 `heat_flux`와 `cell_peclet_number`, 그리고 부분 메시 위의 유동이
 있습니다: `flow_triangles`(2D) 또는 `flow_tetrahedra`(3D), `flow_edges`, `flow_node_to_node`(유동 절점마다 영역
