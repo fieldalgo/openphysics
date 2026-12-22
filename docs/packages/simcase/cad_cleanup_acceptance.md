@@ -18,7 +18,7 @@ fitted or read from an implementation. Gaps found in the contract text are liste
 that depends on one says so.
 
 The corpus is [`tests/simcase/cad_cleanup_cases.json`](../../../tests/simcase/cad_cleanup_cases.json) with
-42 cases: IO1 to IO6, CR1 to CR10, CD1 to CD10, RE1 to RE9, RC1 to RC3, and RA1, RA1b, RA2 and RA2b.
+43 cases: IO1 to IO6, CR1 to CR10, CD1 to CD11, RE1 to RE9, RC1 to RC3, and RA1, RA1b, RA2 and RA2b.
 [`test_cad_cleanup_corpus.py`](../../../tests/simcase/test_cad_cleanup_corpus.py) checks, without any implementation,
 each case's shape, that the STEP files are the generator's bytes, the files' free edges, loops, gaps and sewing
 estimates from their own vertices, and every volume, area and heat flow by a route of its own. A runner is written when
@@ -93,6 +93,7 @@ outside its sizes are not in the reply.
 | CD8 | registered | Refusals: no size, a size of 0, a size above the diagonal | construction | Linux, macOS, Windows | {} `CAD_SCHEMA`; 0 and 80 mm `CAD_RANGE`; 72 mm accepted (diagonal 72.284 mm) | — |
 | CD9 | registered | Steady heat of the defeatured plate is the box's closed form; the full plate conducts less | construction, closed form | Linux, macOS, Windows | both held faces resolve; defeatured: 10 × 200e-6 × 100 / 0.06 = 3.3333 W (1e-9); the full plate above 0 and below it | — |
 | CD10 | registered | Defeature is deterministic | construction | Linux, macOS, Windows | the same groups, faces and order on two replays | — |
+| CD11 | registered | A removable hole beside a countersunk one the kernel cannot close: failed lists only that group; keeping it succeeds | construction | Linux, macOS, Windows | a 20 × 20 × 5 mm plate, a 2 mm hole and a 4 mm hole countersunk 45° to 6 mm over its top 1 mm (the cone is no chamfer, being no plane); `holes_mm` 5: `CAD_DEFEATURE` `kernel`, `failed` exactly the 4 mm bore's group, `complete` true, the body unchanged; with that group's faces in `keep`: the 2 mm hole removed, the 4 mm kept, V = 2000 − 20π − 7π/3 mm³ (1e-9) (registered against `c062ae46a`; whether the kernel can close the bore is the kernel's property: a different outcome is reported, not re-registered) | — |
 | RE1 | registered | A box enclosure with a 5 mm margin: the region is 8000 mm3 | construction | Linux, macOS, Windows | region 8000 mm³; box [−5, 25] × [−5, 15] × [−5, 10]; six outer references, 2700 mm²; total area 3400 mm² | — |
 | RE2 | registered | Per-axis box margins, z low 0: the enclosure's floor is the plate's | construction | Linux, macOS, Windows | 2910 mm³; box [−1, 22] × [−3, 14] × [0, 10] | — |
 | RE3 | registered | A cylinder about z, radial 2 and axial 1 each side | construction | Linux, macOS, Windows | R = √125 + 2 mm about (10, 5), z −1 to 6; V = 7πR² − 1000 mm³; `side`, `low`, `high` | — |
