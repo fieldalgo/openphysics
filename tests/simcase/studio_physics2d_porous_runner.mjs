@@ -24,7 +24,7 @@ const S=await import(root+'workspace-physics2d-session.mjs');
 const request=JSON.parse(readFileSync(0,'utf8'));
 const SETTERS={setMedium:C.setMedium,setBoundary:C.setBoundary,setSource:C.setSource,setElementOrder:C.setElementOrder,
  setElementSize:C.setElementSize,setSubdivisions:C.setSubdivisions,setType:C.setType,setInitialPressure:C.setInitialPressure,
- setIntegration:C.setIntegration,setStudyTimes:C.setStudyTimes};
+ setIntegration:C.setIntegration,setStudyTimes:C.setStudyTimes,setSkeleton:C.setSkeleton,setMechanics:C.setMechanics};
 let answer;
 const a=request.action;
 if(a==='tables'){

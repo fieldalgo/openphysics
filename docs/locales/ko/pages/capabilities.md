@@ -85,7 +85,7 @@
 | 위상 최적화(최소 컴플라이언스) | 2D | 정상 | 선형 상태 | `topology_optimization` | Python만 | 아니요 | [문서](packages/galerkin/topology_optimization.md#검증) |
 | 위상 최적화(최소 컴플라이언스) | 3D | 정상 | 선형 상태 | `topology_optimization3d` | `mechanics.topology3d` | 예 | [문서](packages/simcase/mechanics_topology3d.md#검증) |
 | 양해법 동역학(유한 변형률) | 3D | 과도 | 비선형 | `explicit_dynamics3d` | Python만 | 아니요 | [문서](packages/galerkin/explicit_dynamics3d.md#검증) |
-| 준정적 다공탄성(Biot) | 2D | 과도 | 선형 | `poroelasticity` | `mechanics.poroelasticity2d` | 아니요 | [문서](packages/simcase/porous2d.md#검증) |
+| 준정적 다공탄성(Biot) | 2D | 과도 | 선형 | `poroelasticity` | `mechanics.poroelasticity2d` | 예 | [문서](packages/simcase/porous2d.md#검증) |
 | 형상 미분 | 2D, 3D | 정상 | 선형 | `shape` | Python만 | 아니요 | [문서](packages/galerkin/shape_derivative.md#검증) |
 | **음향** | | | | | | | |
 | 음압과 음향 모드 | 3D | 주파수, 모드 | 선형 | `acoustics3d` | `acoustics.pressure3d`, `acoustics.modes3d` | 예 | [문서](packages/simcase/acoustics3d.md#검증) |

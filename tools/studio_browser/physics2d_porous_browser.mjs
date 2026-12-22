@@ -17,6 +17,10 @@
 //      and the boundary row change, the history marks the instant); End returns; the history draws the top's
 //      outward flow rate against time; the probe reads p at the instant; Save and Open keep the run; no horizontal
 //      scroll; no console error or CSP violation.
+//  B6  Terzaghi's column (mechanics.poroelasticity2d) opened from the Problem types menu, the top traction edited
+//      through its Mechanics row, run: twelve fields, the vertical displacement and σ'yy painted; the boundary table
+//      with the reactions, applied forces and mean displacements; the slider moves to the first instant and back;
+//      Over time draws the largest displacement; Save and Open keep the run; no horizontal scroll; no console error.
 // It writes report.json and screenshots to out-dir and exits non-zero if a check fails.
 import {createRequire} from 'node:module';
 import {mkdir, readFile, writeFile} from 'node:fs/promises';
@@ -159,9 +163,51 @@ async function b5(browser, v) {
   await page.close();
 }
 
+async function b6(browser, v) {
+  const {page, seen} = await openPage(browser, v.viewport);
+  await openType(page, 'mechanics.poroelasticity2d', 'Poroelastic consolidation (Biot)');
+  await page.click('[data-p2d-select="mechanics.top"]');
+  await page.waitForSelector('[data-pm-mechanics]');
+  await page.fill('[data-pm-mechanics] [name="y"]', '-20 kPa');
+  await page.click('[data-pm-mechanics] button[type="submit"]'); await settle(page, 800);
+  const edited = await page.textContent('[data-p2d-select="mechanics.top"]');
+  await runAndWait(page);
+  await page.waitForSelector('[data-p2d-time]');
+  const d = {edited, run: await page.textContent('[data-p2d-stale]'), fields: await page.$$eval('[data-p2d-field] option', os => os.map(o => o.value))};
+  d.painted = {};
+  for (const f of ['displacement_y', 'effective_stress_yy']) { await page.selectOption('[data-p2d-field]', f); await settle(page); d.painted[f] = {n: await painted(page), bar: await page.textContent('[data-p2d-bar-min]')}; }
+  d.head = await page.$$eval('[data-p2d-boundaries] thead th', rs => rs.map(r => r.textContent));
+  d.bottom = await page.$$eval('[data-p2d-boundaries] tbody tr', rs => rs.map(r => [...r.children].map(c => c.textContent)).find(r => r[0] === 'bottom'));
+  const last = await pixels(page);
+  await page.focus('[data-p2d-time]'); await page.keyboard.press('Home'); await settle(page, 500);
+  d.first = {label: await page.textContent('[data-p2d-time-label]'), pixels: await pixels(page)};
+  await page.keyboard.press('End'); await settle(page, 400);
+  d.back = await pixels(page);
+  d.history = await page.$eval('svg.p2d-history', s => s.getAttribute('aria-label'));
+  d.heading = await page.$$eval('h3', hs => hs.map(h => h.textContent));
+  d.noScroll = await noScroll(page);
+  await page.screenshot({path: join(out, `b6-${v.name}.png`), fullPage: true});
+  const [download] = await Promise.all([page.waitForEvent('download'), page.click('[data-p2d-save]')]);
+  const file = join(out, `session-b6-${v.name}.json`);
+  await download.saveAs(file);
+  const saved = JSON.parse(await readFile(file, 'utf8'));
+  await page.setInputFiles('[data-p2d-session]', file); await settle(page, 800);
+  d.reopened = await page.textContent('[data-p2d-stale]');
+  const csp = await page.evaluate(() => window.__csp);
+  const ok = /Traction \(x 0 Pa, y -20 kPa\)/.test(d.edited) && d.run === 'Run 1 matches the model' && d.fields.length === 12 &&
+    Object.values(d.painted).every(p => p.n > 1000 && p.bar) && d.head.length === 8 && d.head.includes('reaction force y per depth (N/m)') &&
+    !!d.bottom && Math.abs(Number(d.bottom[3]) - 2500) < 1e-6 * 2500 &&
+    /^t = 0 s \(instant 1 of 101\)$/.test(d.first.label) && d.first.pixels !== last && d.back === last &&
+    /^Largest displacement \|u\|: largest \|u\| from 0 to /.test(d.history ?? '') && d.heading.includes('Over time') && d.noScroll &&
+    saved.runs.length === 1 && saved.runs[0].kind === 'mechanics.poroelasticity2d' && d.reopened === 'Run 1 matches the model' &&
+    !seen.console.length && !seen.pageErrors.length && !csp.length;
+  record(`B6 Terzaghi ${v.name}`, ok, {...d, console: seen.console, pageErrors: seen.pageErrors, csp});
+  await page.close();
+}
+
 const browser = await chromium.launch();
 try {
-  for (const v of VIEWPORTS) { await b4(browser, v); await b5(browser, v); }
+  for (const v of VIEWPORTS) { await b4(browser, v); await b5(browser, v); await b6(browser, v); }
 } finally {
   await browser.close();
 }
