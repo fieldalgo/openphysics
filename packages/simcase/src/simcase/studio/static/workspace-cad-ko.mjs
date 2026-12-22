@@ -281,6 +281,7 @@ const labels = new Map(Object.entries({
   'The CAD document exceeds 128 KiB.': 'CAD 문서가 128 KiB를 넘습니다.',
   'The CAD document, without its files\' text, exceeds 128 KiB.': 'CAD 문서가 파일 텍스트를 빼고도 128 KiB를 넘습니다.',
   'The CAD worker exceeded its time limit.': 'CAD 작업기가 제한 시간을 넘었습니다.',
+  'The CAD worker stopped unexpectedly before it could answer.': 'CAD 작업기가 답하기 전에 예기치 않게 멈췄습니다.',
   'The SolidCore worker could not return a valid reply.': 'SolidCore 작업기가 올바른 응답을 돌려주지 못했습니다.',
   'The STEP file is not valid UTF-8 text.': 'STEP 파일이 올바른 UTF-8 텍스트가 아닙니다.',
   'The STEP file holds a control character (U+0000 to U+001F) other than CR, LF and TAB.': 'STEP 파일에 CR, LF, TAB 밖의 제어 문자(U+0000–U+001F)가 들어 있습니다.',
@@ -1269,6 +1270,9 @@ export function cadRefusal({code, params = {}, path = null} = {}, doc = null, {k
           'CAD 작업기가 메시를 위해 면을 준비하는 동안 제때 답하지 않아(30 s에 파일 텍스트 MiB당 3 s까지) 메시 생성을 멈췄습니다. 그 시간 안에 준비하기에는 면이 너무 많거나 복잡합니다. 메시 크기를 키워도 늘 도움이 되지는 않습니다. 원래 CAD 프로그램에서 면이 더 적은 단순한 부품으로 내보내세요. 모델은 바뀌지 않았습니다.', false);
       if (p.reason === 'timeout') return pair('The CAD worker did not answer in time (it may take 20 s plus 3 s per MiB of file text), so the request was stopped. A large STEP file or a dense solid can take long; try a smaller file or fewer solids. The model is unchanged.',
         'CAD 작업기가 제때 답하지 않아(20 s에 파일 텍스트 MiB당 3 s까지) 요청을 멈췄습니다. 큰 STEP 파일이나 촘촘한 솔리드는 오래 걸릴 수 있습니다. 더 작은 파일이나 더 적은 솔리드로 해 보세요. 모델은 바뀌지 않았습니다.', false);
+      // the worker ended without an answer: a fault of the program, whatever the file holds
+      if (p.reason === 'stopped') return pair('The CAD worker stopped unexpectedly before it could answer. This is a fault in the program, which this model or file brought out. Please report it, with the file if you can share it. The model is unchanged.',
+        'CAD 작업기가 답하기 전에 예기치 않게 멈췄습니다. 이 모델이나 파일 때문에 드러난 프로그램의 결함입니다. 이 문제를 알려 주시고, 보낼 수 있으면 파일도 함께 보내 주세요. 모델은 바뀌지 않았습니다.', false);
       return pair('The CAD worker could not build the model.', 'CAD 작업기가 모델을 만들지 못했습니다.');
     case 'CAD_MESH_UNSUPPORTED': {
       if (V6_MESH_REASONS[p.reason]) {
