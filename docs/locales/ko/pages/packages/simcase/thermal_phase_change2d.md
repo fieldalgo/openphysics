@@ -37,7 +37,7 @@ Neumann 문제이며 0.25 s까지 칸 400개, 걸음 800개입니다.
 | `mesh.subdivision_count` | `[nx, ny]`, 엔진이 검증된 구조 격자 `galerkin.rectangle_mesh`(1D 문제는 `ny = 1`인 띠) |
 | `materials.<m>.phase_change` | `solid`와 `liquid`(각각 `thermal_conductivity`, `volumetric_heat_capacity`), `volumetric_latent_heat`(≥ 0), 그리고 `melting_temperature`(등온) 또는 `solidus_temperature`와 `liquidus_temperature`(solidus < liquidus) 중 하나. 이 종류만 읽습니다. |
 | `materials.<m>.source` | 필수: physmat에 상변화 기록이 없으므로 작성자가 값과 출처를 줍니다. `physmat:` 이름은 거부합니다. |
-| `physics.<n>.material` | 로컬 재료 |
+| `physics.<n>.material` | 로컬 재료. 재료가 여럿인 나중 판은 `thermal.transient2d`처럼 이 직사각형 형식과 나란히 `background.material`과 feature 재료를 쓰는 버전 1 영역 형식을 받으며, 이 키는 거기로 넘어가지 않습니다. |
 | `physics.<n>.initial_temperature` | 균일 |
 | `physics.<n>.prescribed_temperature` | 변마다 상수, 또는 연구 시각마다 값 하나(`{"unit": "K", "values": [...]}`) |
 | `physics.<n>.inward_heat_flux`, `convection` | 변마다 상수(`convection`: `heat_transfer_coefficient`, `ambient_temperature`) |
