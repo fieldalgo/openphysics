@@ -140,7 +140,8 @@ and rigor, fixed in the worker, so the same file gives the same body. A replay r
 solid (`step_import_selection_shared`), and the worker keeps a cache of imported bodies keyed by the
 file's SHA-256, the selection and the pinned kernel and protocol (the kernel's import store, in a
 directory the server chooses); a missing or unusable cache only means reading again, and no result
-depends on it.
+depends on it. A replay that has no cache to go by reads the whole file once; when the cache holds such a
+whole read, with the result of the reader's check, later replays take the solid from it and read nothing.
 
 **Coverage.** Version 7 supports what the kernel reads of AP203, AP214 and AP242 (editions 1–4):
 planar, cylindrical, conical, spherical and toroidal surfaces, B-spline and rational B-spline surfaces,

@@ -362,6 +362,9 @@ pub fn commit_cache(elapsed: std::time::Duration) {
 struct DirStore {
     dir: std::path::PathBuf,
     identity: String,
+    /// The text's SHA-256 while the whole file is being read (`read_whole`): the entry written then is
+    /// named in the text's whole-read marker (`whole_name`).
+    whole: Option<String>,
 }
 impl kernel::ImportStore for DirStore {
     fn identity(&self) -> &str {
@@ -372,8 +375,11 @@ impl kernel::ImportStore for DirStore {
         pending_read(&path).or_else(|| std::fs::read(path).ok())
     }
     fn write(&self, key: &str, bytes: &[u8]) {
-        // Kept until the request ends (commit_cache).
+        // Kept until the request ends (commit_cache); the entry before the marker that names it.
         pending_write(self.dir.join(key), bytes.to_vec());
+        if let Some(sha) = &self.whole {
+            pending_write(self.dir.join(whole_name(sha)), json!(key).to_string().into_bytes());
+        }
     }
 }
 
@@ -383,9 +389,47 @@ fn cache() -> Option<std::path::PathBuf> {
     if !dir.is_dir() {
         return None;
     }
-    let identity = format!("openphysics-cad-worker {} protocol {PROTOCOL}", env!("SOLIDCRAFT_REVISION"));
-    kernel::set_import_store(Some(std::sync::Arc::new(DirStore { dir: dir.clone(), identity })));
+    install_store(&dir, None);
     Some(dir)
+}
+
+/// Install the kernel's store in `dir`; `whole` is the SHA-256 of a text about to be read whole.
+fn install_store(dir: &std::path::Path, whole: Option<&str>) {
+    let identity = format!("openphysics-cad-worker {} protocol {PROTOCOL}", env!("SOLIDCRAFT_REVISION"));
+    let store = DirStore { dir: dir.to_path_buf(), identity, whole: whole.map(str::to_string) };
+    kernel::set_import_store(Some(std::sync::Arc::new(store)));
+}
+
+/// The whole-read marker's file name, under this worker's kernel and protocol as `slots_name` is.
+fn whole_name(sha: &str) -> String {
+    format!("{sha}.{}.p{PROTOCOL}.whole.json", &env!("SOLIDCRAFT_REVISION")[..12])
+}
+
+/// Whether the cache holds the whole read of the text: its marker names an entry that is there. Only a
+/// hint of which read is the shorter one: an entry the kernel then cannot use is read from the text.
+fn whole_kept(dir: &std::path::Path, sha: &str) -> bool {
+    let path = dir.join(whole_name(sha));
+    let Some(bytes) = pending_read(&path).or_else(|| std::fs::read(&path).ok()) else { return false };
+    // the kernel's key: 64 hexadecimal digits, so never a path out of the cache
+    let Ok(key) = serde_json::from_slice::<String>(&bytes) else { return false };
+    key.len() == 64 && key.bytes().all(|b| b.is_ascii_hexdigit()) && {
+        let entry = dir.join(key);
+        pending_read(&entry).is_some() || entry.is_file()
+    }
+}
+
+/// The whole file read through the kernel's import store: from the cache when it holds this read, with
+/// the result of the reader's check and the parts it healed; else from the text, and then kept with its
+/// marker. The bodies are as read: `settled` gives each with its heal.
+pub fn read_whole(text: &str, sha: &str, dir: Option<&std::path::Path>) -> Result<std::sync::Arc<kernel::StepImport>, kernel::KernelError> {
+    if let Some(dir) = dir {
+        install_store(dir, Some(sha));
+    }
+    let read = kernel::step_import_selection_shared(text, None);
+    if let Some(dir) = dir {
+        install_store(dir, None);
+    }
+    read
 }
 
 /// The reader's body slot of each solid, in its walk order: every solid of every product, read or
@@ -461,8 +505,9 @@ pub struct Imported {
     pub repaired: Value,
 }
 
-/// The solid `item` at `occurrence` of `text` (section 4): read alone when the cache's slot index
-/// knows its slot (checked against the item and the product names), else from a whole read; then
+/// The solid `item` at `occurrence` of `text` (section 4): from the whole read when the cache holds
+/// it, else read alone when the cache's slot index knows its slot (checked against the item and the
+/// product names), else from a whole read; then
 /// closed, valid, or repaired once with the fixed options. Refusals are `CAD_IMPORT` with the
 /// section 4 reasons, without a path (the caller adds `/commands/<i>`). With `open_ok` (a `repair` of
 /// its body follows, version 16 sections 4.4 and 5.1), a solid that is not closed is kept as read
@@ -480,7 +525,10 @@ pub fn import_with(text: &str, item: u64, occurrence: &[usize], open_ok: bool) -
         }
     };
     let mut chosen: Option<(std::sync::Arc<kernel::StepImport>, usize)> = None;
-    if let Some(slot) = dir.as_deref().and_then(|d| cached_slot(d, &sha, item, occurrence)) {
+    // A whole read already in the cache is used as it is; the selected read below would read the text and
+    // run the reader's check again.
+    let whole = dir.as_deref().is_some_and(|d| whole_kept(d, &sha));
+    if let Some(slot) = dir.as_deref().filter(|_| !whole).and_then(|d| cached_slot(d, &sha, item, occurrence)) {
         if let Ok(one) = kernel::step_import_selection_shared(text, Some(slot)) {
             let names = placements(&one).into_iter().next().map(|(_, names)| names);
             if one.bodies.len() == 1 && one.bodies[0].source_item == item && names.is_some() {
@@ -491,7 +539,7 @@ pub fn import_with(text: &str, item: u64, occurrence: &[usize], open_ok: bool) -
     let (imp, index) = match chosen {
         Some(found) => found,
         None => {
-            let whole = kernel::step_import_selection_shared(text, None).map_err(read_error)?;
+            let whole = read_whole(text, &sha, dir.as_deref()).map_err(read_error)?;
             if whole.bodies.is_empty() {
                 return Err(refused("empty", "The STEP file has no solid", json!({})));
             }

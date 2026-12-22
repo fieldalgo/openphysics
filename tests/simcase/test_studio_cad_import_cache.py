@@ -111,6 +111,57 @@ def test_a_replay_gives_the_same_reply_with_and_without_the_cache(worker, cache)
     assert warm == cold
 
 
+def entries(cache):
+    """The kernel's own entries in the cache: files named by a key of 64 hexadecimal digits."""
+    return [name for name in held(cache) if len(name) == 64]
+
+
+def test_a_second_replay_uses_the_whole_read_the_first_one_kept(worker, cache):
+    doc = document()
+    first = run_worker(worker, doc, cache, budget=600)
+    kept = held(cache)
+    assert len(entries(cache)) == 1 and any(name.endswith(".whole.json") for name in kept), kept
+    # read from that entry: a second read of the text would have kept an entry of its own
+    assert run_worker(worker, doc, cache, budget=600) == first
+    assert held(cache) == kept
+
+
+@pytest.mark.parametrize("damage", ["entry gone", "entry cut short", "marker of another entry", "marker not JSON",
+                                    "marker naming a path"])
+def test_a_damaged_whole_read_is_read_again_with_the_same_reply(worker, cache, damage):
+    doc = document()
+    first = run_worker(worker, doc, cache, budget=600)
+    [entry] = [cache / name for name in entries(cache)]
+    [marker] = cache.glob("*.whole.json")
+    if damage == "entry gone":
+        entry.unlink()
+    elif damage == "entry cut short":
+        entry.write_bytes(entry.read_bytes()[:1000])
+    elif damage == "marker of another entry":
+        (cache / ("0" * 64)).write_bytes(b"not an import")
+        marker.write_text(json.dumps("0" * 64))
+        entry.unlink()
+    elif damage == "marker not JSON":
+        marker.write_bytes(b"{")
+    else:
+        marker.write_text(json.dumps("../" + entry.name))
+    assert run_worker(worker, doc, cache, budget=600) == first
+
+
+def test_a_changed_file_does_not_use_the_whole_read_of_the_old_one(worker, cache):
+    doc = document()
+    run_worker(worker, doc, cache, budget=600)
+    before = entries(cache)
+    changed = copy.deepcopy(doc)
+    entry = changed["files"][0]
+    # the same model with a comment more: another text, so another SHA-256
+    entry["text"] = entry["text"].replace("DATA;", "DATA;\n/* changed */", 1)
+    entry["sha256"], entry["bytes"] = cad_replay.text_digest(entry["text"])
+    run_worker(worker, changed, cache, budget=600)
+    assert len(entries(cache)) == len(before) + 1
+    assert len(list(cache.glob("*.whole.json"))) == 2
+
+
 def test_an_iges_listing_keeps_its_read_only_within_its_budget(worker, cache):
     """--iges-list reads the file's translation as --step-list reads a STEP file: what it read reaches the
     cache only when the request ended within its budget (here 0, then a budget it meets)."""
