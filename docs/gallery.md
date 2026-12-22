@@ -88,6 +88,7 @@ limits. Each script is run on its own and writes one PNG.
 | [First motor calculation: flux lines and torque](packages/galerkin/rotating_machine_tutorial.md) | [`magnet_motor_torque.py`](../examples/galerkin/magnet_motor_torque.py) | Flux lines, and torque against rotor angle |
 | [First acoustics calculation: a muffler](packages/galerkin/acoustics3d_tutorial.md) | [`muffler_transmission_loss.py`](../examples/galerkin/muffler_transmission_loss.py) | Pressure inside a muffler, and transmission loss against the plane-wave formula |
 | [First freezing calculation: ice growing from a cold wall](packages/galerkin/phase_change_tutorial.md) | [`freezing_front.py`](../examples/galerkin/freezing_front.py) | Temperature and ice thickness, computed and exact |
+| [First contact calculation: a roller on a block](packages/galerkin/contact2d_tutorial.md) | [`roller_contact.py`](../examples/galerkin/roller_contact.py) | Shear stress under the roller, and contact pressure against Hertz |
 
 ## Limits
 
