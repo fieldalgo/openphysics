@@ -135,6 +135,11 @@ export function createCadHeatControls(){
     if(old){records[replace]=reply.record;shown=replace;}
     else{records.push(reply.record);shown=records.length-1;}
     ctx.onHistory();
+    // stage 8: Messages says that the run finished, with its range, where Run steady heat cannot be seen
+    const n=(old?replace:records.length-1)+1,span=range(reply.record.values);
+    const ranged=span.every(Number.isFinite)?` ${format(span[0])}–${format(span[1])} K.`:'';
+    ctx.notice?.(word(`Steady heat run ${n} ${old?'recomputed':'finished'}:${ranged} It is listed under Steady heat and in Results.`,
+     `정상 열해석 결과 ${n}을(를) ${old?'다시 계산했습니다':'마쳤습니다'}.${ranged} 정상 열해석과 결과에 나옵니다.`));
    }catch(e){if(ticket===generation){error=e.message;errorFaces=e.faces?{text:e.message,faces:e.faces}:null;}}
    finally{if(ticket===generation){busy=false;ctx.render();}}
   }
