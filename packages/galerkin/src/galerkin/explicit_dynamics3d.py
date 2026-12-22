@@ -46,6 +46,7 @@ _CHUNK = 4096
 #: elements per batch of the screened stable-step search
 _SCREEN = 1024
 _EYE = np.eye(3)
+_NONE = np.zeros(0)
 
 
 class ExplicitDynamicsError(RuntimeError):
@@ -73,6 +74,11 @@ class ExplicitDynamics3DResult(ResultSurface):
     time_step the step of the last step before it (s). reaction_force (S, N, 3) holds the force (N) the
     prescribed components exert at each output time (zero elsewhere): M a - (f_ext - f_int) there, a from the
     last half-step. step_count counts the steps taken and rollback_count the returns to a checked state.
+
+    With model=J2Plasticity, plastic_dissipated_energy (S,) is the accumulated plastic work (J; all of it counts
+    as dissipated), equivalent_plastic_strain (S, T) the accumulated equivalent plastic strain per tetrahedron and
+    pressure (S, T) its Cauchy mean stress (Pa, tension positive; the element's mean nodal value with
+    nodal_volume). Without plasticity they are zeros (S,) and empty (S, 0) arrays.
 
     interpolated (S,) marks the outputs that fall between two steps of the integrator: they are post-processed
     states, not states of the integrator. Their displacement and velocity are the cubic Hermite interpolation of
@@ -102,6 +108,9 @@ class ExplicitDynamics3DResult(ResultSurface):
     frictional_dissipated_energy: np.ndarray
     rigid_surface_work: np.ndarray
     minimum_gap: np.ndarray
+    plastic_dissipated_energy: np.ndarray
+    equivalent_plastic_strain: np.ndarray
+    pressure: np.ndarray
     step_count: int
     rollback_count: int
 
@@ -111,7 +120,8 @@ class ExplicitDynamics3DResult(ResultSurface):
         "external_work": "J", "dissipated_energy": "J", "energy_balance_error": "J",
         "linear_momentum": "kg m/s", "angular_momentum": "kg m^2/s", "impulse": "N s", "stable_time_step": "s",
         "time_step": "s", "reaction_force": "N", "contact_force": "N", "contact_energy": "J",
-        "frictional_dissipated_energy": "J", "rigid_surface_work": "J", "minimum_gap": "m"})
+        "frictional_dissipated_energy": "J", "rigid_surface_work": "J", "minimum_gap": "m",
+        "plastic_dissipated_energy": "J", "equivalent_plastic_strain": "1", "pressure": "Pa"})
 
 
 
@@ -623,12 +633,19 @@ class _PlasticBody(_Body):
     def energy(self, u):
         return self.internal(u, keep=False)[1]
 
+    def step_work(self):
+        """The plastic work (J) of the pending return: sum V0 int_ep^ep_new sigma_f, exact for each rule."""
+        return float(self.volumes @ self.flow.work(self.ep, self.pending[1]))
+
     def commit(self):
-        """Make the pending state the state; the plastic work of the step (J)."""
+        """Make the pending state the state."""
         deviation, ep = self.pending
-        work = float(self.volumes @ self.flow.work(self.ep, ep))
         self.deviation, self.ep, self.pending = deviation, ep, None
-        return work
+
+    def pressure(self, u):
+        """The Cauchy mean stress (Pa, tension positive) per element at u: K ln J / J, or the mean nodal value."""
+        j = 1.0 + _xp._jacobian_excess(self._gradient(u))
+        return self._volumetric(j)[2]
 
     def snapshot(self):
         return self.deviation.copy(), self.ep.copy()
@@ -896,9 +913,9 @@ def _solve(mesh, *, youngs_modulus, poisson_ratio, mass_density, time, model=Non
     f_ext = loads(t, n).ravel()
     f_int = f_int.ravel()
     record = {k: [] for k in ("time", "u", "v", "k", "w", "ext", "damp", "err", "lin", "ang", "imp", "est", "dt",
-                              "reaction", "interp", "fc", "ec", "df", "ws", "gap")}
+                              "reaction", "interp", "fc", "ec", "df", "ws", "gap", "dp", "ep", "p")}
     last_reaction = [np.zeros(3*n)]
-    acc = dict(ext=0.0, damp=0.0, imp=np.zeros(3), fric=0.0, surf=0.0)
+    acc = dict(ext=0.0, damp=0.0, imp=np.zeros(3), fric=0.0, surf=0.0, plastic=0.0)
     # the contact state at the current step: nodal contact force, pair forces, stick forces, energy, smallest gap
     cs = dict(f_c=np.zeros(3*n), pair=None, stick=None, energy=0.0, gap=np.nan)
     if touch is not None:
@@ -908,18 +925,19 @@ def _solve(mesh, *, youngs_modulus, poisson_ratio, mass_density, time, model=Non
 
     def balance(kin, energy, contact_energy):
         """K + W + E_c - W_ext - W_s + D + D_f - (K + W + E_c)(t0) of the current bookkeeping."""
-        return (kin + energy + contact_energy - acc["ext"] - acc["surf"] + acc["damp"] + acc["fric"]
+        return (kin + energy + contact_energy - acc["ext"] - acc["surf"] + acc["damp"] + acc["fric"] + acc["plastic"]
                 - start_energy)
 
     def store(t, u, v, energy, estimate, interpolated=False, books=None):
         """Append an output. books = (ext, damp, imp, err, reaction, contact force, contact energy, friction
-        dissipation, surface work, gap) overrides the current values (interpolation)."""
+        dissipation, surface work, gap, plastic work, ep, pressure) overrides the current values (interpolation)."""
         x = body.nodes + u.reshape(-1, 3)
         mv = (mass*v).reshape(-1, 3)
         kin = 0.5*float(mass @ (v*v))
-        ext, damp, imp, err, reaction, f_c, e_c, d_f, w_s, gap = books if books is not None else (
+        ext, damp, imp, err, reaction, f_c, e_c, d_f, w_s, gap, d_p, ep, pressure = books if books is not None else (
             acc["ext"], acc["damp"], acc["imp"].copy(), balance(kin, energy, cs["energy"]), last_reaction[0],
-            cs["f_c"], cs["energy"], acc["fric"], acc["surf"], cs["gap"])
+            cs["f_c"], cs["energy"], acc["fric"], acc["surf"], cs["gap"], acc["plastic"],
+            body.ep.copy() if plastic else _NONE, body.pressure(u.reshape(-1, 3)) if plastic else _NONE)
         record["time"].append(t)
         record["u"].append(u.reshape(-1, 3).copy())
         record["v"].append(v.reshape(-1, 3).copy())
@@ -940,6 +958,9 @@ def _solve(mesh, *, youngs_modulus, poisson_ratio, mass_density, time, model=Non
         record["df"].append(d_f)
         record["ws"].append(w_s)
         record["gap"].append(gap)
+        record["dp"].append(d_p)
+        record["ep"].append(ep)
+        record["p"].append(pressure)
 
     def result():
         if not record["time"]:
@@ -952,12 +973,14 @@ def _solve(mesh, *, youngs_modulus, poisson_ratio, mass_density, time, model=Non
             impulse=arrays["imp"], stable_time_step=arrays["est"], time_step=arrays["dt"],
             reaction_force=arrays["reaction"], interpolated=arrays["interp"].astype(bool),
             contact_force=arrays["fc"], contact_energy=arrays["ec"], frictional_dissipated_energy=arrays["df"],
-            rigid_surface_work=arrays["ws"], minimum_gap=arrays["gap"], step_count=steps[0],
+            rigid_surface_work=arrays["ws"], minimum_gap=arrays["gap"], plastic_dissipated_energy=arrays["dp"],
+            equivalent_plastic_strain=arrays["ep"], pressure=arrays["p"], step_count=steps[0],
             rollback_count=rollbacks_total[0])
         for name in ("time", "displacement", "velocity", "kinetic_energy", "strain_energy", "external_work",
                      "dissipated_energy", "energy_balance_error", "linear_momentum", "angular_momentum",
                      "impulse", "stable_time_step", "time_step", "reaction_force", "interpolated", "contact_force",
-                     "contact_energy", "frictional_dissipated_energy", "rigid_surface_work", "minimum_gap"):
+                     "contact_energy", "frictional_dissipated_energy", "rigid_surface_work", "minimum_gap",
+                     "plastic_dissipated_energy", "equivalent_plastic_strain", "pressure"):
             getattr(out, name).flags.writeable = False
         return out
 
@@ -1088,7 +1111,11 @@ def _solve(mesh, *, youngs_modulus, poisson_ratio, mass_density, time, model=Non
             r1 = np.where(free, 0.0, mass*(v_half - v)/(0.5*dt) - (f_ext + cs["f_c"] - f_int))
             r2 = np.where(free, 0.0, mass*(v_new - v_half)/(0.5*dt) - (f_ext_new + f_c_new - f_int_new))
         before = (acc["ext"], acc["damp"], acc["imp"].copy(), balance(0.5*float(mass @ (v*v)), energy, cs["energy"]),
-                  last_reaction[0], cs["f_c"], cs["energy"], acc["fric"], acc["surf"])
+                  last_reaction[0], cs["f_c"], cs["energy"], acc["fric"], acc["surf"], acc["plastic"])
+        if plastic:
+            # the plastic work of this step, booked with the step's other work (the state is committed below)
+            ep_before = body.ep
+            acc["plastic"] += body.step_work()
         du = u_new - u
         acc["ext"] += 0.5*float((f_ext + f_ext_new) @ du)
         acc["ext"] += 0.5*dt*float(r1 @ (0.5*(v + v_half)) + r2 @ (0.5*(v_half + v_new)))
@@ -1128,7 +1155,10 @@ def _solve(mesh, *, youngs_modulus, poisson_ratio, mass_density, time, model=Non
             books = ((1 - q)*before[0] + q*acc["ext"], (1 - q)*before[1] + q*acc["damp"],
                      (1 - q)*before[2] + q*acc["imp"], (1 - q)*before[3] + q*after_err,
                      (1 - q)*before[4] + q*r2, (1 - q)*before[5] + q*f_c_after, (1 - q)*before[6] + q*e_c_new,
-                     (1 - q)*before[7] + q*acc["fric"], (1 - q)*before[8] + q*acc["surf"], gap_i)
+                     (1 - q)*before[7] + q*acc["fric"], (1 - q)*before[8] + q*acc["surf"], gap_i,
+                     (1 - q)*before[9] + q*acc["plastic"],
+                     (1 - q)*ep_before + q*body.pending[1] if plastic else _NONE,
+                     body.pressure(u_i.reshape(-1, 3)) if plastic else _NONE)
             last_dt[0] = dt
             store(tau, u_i, v_i, w_i, estimate, interpolated=True, books=books)
             output += 1
