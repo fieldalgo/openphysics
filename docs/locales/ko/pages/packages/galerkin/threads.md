@@ -21,6 +21,7 @@ OPENPHYSICS_GALERKIN_THREADS=4 python my_heat_model.py
 - **3D 열·탄성 풀이의 공액 기울기 반복.** 자유 미지수 10,000개를 넘으면 이 풀이들은 `galerkin._spd_solve`를 씁니다. 그
   반복의 CSR 행렬-벡터 곱을 스레드마다 연속된 행 블록 하나씩으로 나눕니다. 블록은 행렬의 배열을 함께 쓰고(복사 없음), 각 행의 합은
   SciPy의 직렬 곱이 계산하는 합과 같습니다.
+- **[3D 외부 음향](acoustics3d_boundary.md)의 행렬.** 블록을 작업 스레드에서 계산하고 호출한 스레드에서 블록 순서대로 더합니다.
 - **[패널 정전기](panel_electrostatics.md#작업-스레드)의 모서리 풀이**(이 문서 이전부터).
 
 스레드로 돌지 않는 것:

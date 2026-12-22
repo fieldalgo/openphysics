@@ -268,6 +268,8 @@ ROWS: tuple[Row, ...] = (
     Row("acoustics", "Acoustic pressure and modes", "음압과 음향 모드", ("acoustics3d",),
         ("acoustics.pressure3d", "acoustics.modes3d"), "3D", "frequency, modal", "linear",
         S + "acoustics3d.md#validation"),
+    Row("acoustics", "Exterior radiation and scattering (boundary elements)", "외부 방사와 산란(경계요소)",
+        ("acoustics3d_boundary",), (), "3D", "frequency", "linear", G + "acoustics3d_boundary.md#validation"),
     Row("acoustics", "Vibroacoustics (structure and air)", "진동음향(구조와 공기)", ("vibroacoustics3d",),
         ("mechanics.vibroacoustic3d",), "3D", "frequency", "linear", S + "mechanics_vibroacoustic3d.md#validation"),
     # Piezoelectricity
