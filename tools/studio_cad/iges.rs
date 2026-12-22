@@ -359,7 +359,8 @@ fn solid_faces(entities: &HashMap<u64, String>, item: u64) -> Vec<u64> {
 /// `--iges-list`: input `{"protocol": 8, "text"}`; the reply of `--step-list` for the file's
 /// translation, with `"format": "iges"`, each solid's `item` its 186 DE number and `"naming":
 /// "de"`, or its translation's item and `"naming": "translation"` for a body sewn from surfaces.
-/// `names` stays the product names of `--step-list` (version 7 section 4).
+/// `names` stays the product names of `--step-list` (version 7 section 4), and `occurrence` and
+/// `names` leave out the restatement's own root product (`unroot`).
 pub fn list(raw: &[u8]) -> Result<Value, Error> {
     let input: Value = serde_json::from_slice(raw).map_err(|e| Error::new("CAD_SCHEMA", "", format!("Invalid IGES list request: {e}")))?;
     let object = input.as_object().ok_or_else(|| Error::new("CAD_SCHEMA", "", "An IGES list request is an object"))?;
@@ -383,6 +384,7 @@ pub fn list(raw: &[u8]) -> Result<Value, Error> {
     reply["warnings"] = json!(warnings);
     if let Some(solids) = reply["solids"].as_array_mut() {
         for s in solids {
+            unroot(s)?;
             s["unit"] = json!(prepared.unit);
             let item = s["item"].as_u64().unwrap_or(0);
             match prepared.solids.get(&item) {
@@ -397,6 +399,29 @@ pub fn list(raw: &[u8]) -> Result<Value, Error> {
     Ok(reply)
 }
 
+/// The kernel's restatement hangs everything it reads under one root product of its own, named
+/// "Import", which the IGES file does not have: every solid's occurrence starts with that root's
+/// index 0 and its names with "Import". The listing leaves the root out, so that a solid outside
+/// the file's own products (402, 308) has the occurrence `[]` and the names `[]`, as a STEP solid
+/// outside every product (version 7 section 4); `import` puts the 0 back. A path that does not
+/// start at that root would be a restatement this worker does not know, and is refused.
+fn unroot(solid: &mut Value) -> Result<(), Error> {
+    let starts = solid["occurrence"].as_array().and_then(|o| o.first()).and_then(Value::as_u64) == Some(0)
+        && solid["names"].as_array().and_then(|n| n.first()).and_then(Value::as_str) == Some(ROOT);
+    if !starts {
+        return Err(Error::new("CAD_WORKER", "", "The IGES restatement has no root product of its own"));
+    }
+    for key in ["occurrence", "names"] {
+        if let Some(a) = solid[key].as_array_mut() {
+            a.remove(0);
+        }
+    }
+    Ok(())
+}
+
+/// The name of the kernel restatement's root product (`unroot`).
+const ROOT: &str = "Import";
+
 /// The solid `item` at `occurrence` of IGES `text`: `step::import` of the translation, with its
 /// faces named by their 510 DE numbers when `item` is a 186 DE (`--iges-list`'s `"naming": "de"`),
 /// else by the translation's face numbers.
@@ -407,7 +432,14 @@ pub fn import(text: &str, item: u64, occurrence: &[usize]) -> Result<step::Impor
         Some((t, faces)) => (t, Some(faces)),
         None => (item, None),
     };
-    let mut imported = step::import(&prepared.step, translated, occurrence)?;
+    // The listed occurrence leaves out the restatement's root (`unroot`): put its index back.
+    let rooted: Vec<usize> = std::iter::once(0).chain(occurrence.iter().copied()).collect();
+    let mut imported = step::import(&prepared.step, translated, &rooted).map_err(|mut e| {
+        if let Some(p) = e.params.as_mut().filter(|p| p.get("occurrence").is_some()) {
+            p["occurrence"] = json!(occurrence);
+        }
+        e
+    })?;
     if let Some(faces) = faces {
         // The translation's face of each kernel face, renamed by the 510 it came from.
         let order: Vec<u64> = solid_faces(&step_entities(&prepared.step), translated);
