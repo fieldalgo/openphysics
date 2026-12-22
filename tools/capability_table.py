@@ -1,0 +1,478 @@
+# Copyright 2026 Yongha Kim (FieldAlgo)
+# SPDX-License-Identifier: Apache-2.0
+"""The capability table: what each physics offers in Python, as a JSON document and in Studio.
+
+ROWS below is the one hand-written list. Everything that can drift is checked against the code:
+
+* every document type registered in ``simcase.registry`` belongs to exactly one row, and every
+  type a row names is registered;
+* every public module of ``galerkin`` (``packages/galerkin/src/galerkin/*.py`` without a leading
+  underscore) is named by exactly one row or listed in INFRASTRUCTURE with a reason; private
+  modules a row names must exist;
+* the Studio column is not written by hand: it is computed from the run tables Studio dispatches
+  on (``simcase.studio.run_kinds.RUN_KINDS`` and the 2D route constants in STUDIO_SOURCES);
+* every validation link points to an existing page and heading.
+
+The rendered table sits between BEGIN and END in the English and Korean capability pages.
+
+    python tools/capability_table.py --check   # exit 1 and list every disagreement
+    python tools/capability_table.py --write   # rewrite the two tables from ROWS and the code
+
+Importing the Studio modules needs the ``simcase[studio]`` extra (FastAPI).
+"""
+
+from __future__ import annotations
+
+import argparse
+import importlib
+import os
+import sys
+from dataclasses import dataclass
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from check_markdown_links import FENCE, HEADING, anchors, slug  # noqa: E402
+
+ROOT = Path(__file__).resolve().parent.parent
+GALERKIN = ROOT / "packages" / "galerkin" / "src" / "galerkin"
+PAGES = {
+    "en": ROOT / "docs" / "capabilities.md",
+    "ko": ROOT / "docs" / "locales" / "ko" / "pages" / "capabilities.md",
+}
+BEGIN, END = "<!-- capability-table:begin -->", "<!-- capability-table:end -->"
+
+# (module, attribute, how to read it): the document types each Studio route runs.
+STUDIO_SOURCES = (
+    ("simcase.studio.run_kinds", "RUN_KINDS", "keys"),
+    ("simcase.studio.magnetics2d_runs", "TYPES", "items"),
+    ("simcase.studio.joule_regions_api", "KINDS", "items"),
+    ("simcase.studio.thermal_api", "KIND", "one"),
+    ("simcase.studio.transient_thermal_api", "KIND", "one"),
+    ("simcase.studio.multiphysics_api", "STUDIO_TYPES", "keys"),
+)
+
+
+@dataclass(frozen=True)
+class Row:
+    area: str
+    en: str
+    ko: str
+    engine: tuple[str, ...]      # galerkin modules (a leading underscore marks a private one)
+    documents: tuple[str, ...]   # simcase document types; empty for Python only
+    dimension: str
+    time: str                    # steady, transient, modal, frequency (comma separated)
+    linearity: str               # linear, nonlinear, or "linear; nonlinear <what>"
+    validation: str              # repository path with an optional #anchor
+
+
+AREAS = {
+    "heat": ("Heat", "열"),
+    "electric": ("Electric conduction and Joule heating", "전기 전도와 줄 가열"),
+    "em": ("Electromagnetics", "전자기"),
+    "structures": ("Structures", "구조"),
+    "acoustics": ("Acoustics", "음향"),
+    "piezo": ("Piezoelectricity", "압전"),
+    "fluids": ("Fluids", "유체"),
+    "chemistry": ("Electrochemistry", "전기화학"),
+    "general": ("General", "일반"),
+}
+
+G = "docs/packages/galerkin/"
+S = "docs/packages/simcase/"
+
+ROWS: tuple[Row, ...] = (
+    # Heat
+    Row("heat", "Steady heat conduction", "정상 열전도", ("thermal",), ("thermal.steady2d",),
+        "2D", "steady", "linear; nonlinear k(T)", G + "thermal_independent_validation.md"),
+    Row("heat", "Transient heat conduction", "과도 열전도", ("transient_heat",), ("thermal.transient2d",),
+        "2D", "transient", "linear; nonlinear k(T)", G + "transient_heat_validation.md"),
+    Row("heat", "Steady heat conduction", "정상 열전도", ("thermal3d",), ("thermal.steady3d",),
+        "3D", "steady", "linear; nonlinear k(T), radiation, natural convection", G + "thermal3d.md#validation"),
+    Row("heat", "Transient heat conduction", "과도 열전도", ("transient_heat3d",), ("thermal.transient3d",),
+        "3D", "transient", "linear; nonlinear k(T), radiation", S + "thermal_transient3d.md#validation"),
+    Row("heat", "Phase change (enthalpy method)", "상변화(엔탈피법)", ("phase_change",), (),
+        "2D", "transient", "nonlinear", G + "phase_change.md#validation"),
+    Row("heat", "Conjugate heat transfer in a given flow", "주어진 유동 속 복합 열전달", ("conjugate_heat",), (),
+        "2D", "steady", "linear", G + "conjugate_heat.md#validation"),
+    Row("heat", "Conjugate heat transfer in a given flow", "주어진 유동 속 복합 열전달", ("conjugate_heat3d",), (),
+        "3D", "steady", "linear", G + "conjugate_heat3d.md#validation"),
+    Row("heat", "Adaptive mesh refinement for steady heat", "정상 열전도 적응 격자 세분", ("adaptive",), (),
+        "2D", "steady", "linear", G + "adaptive2d.md#validation"),
+    Row("heat", "Adaptive mesh refinement for steady heat", "정상 열전도 적응 격자 세분", ("adaptive3d",), (),
+        "3D", "steady", "linear", G + "adaptive3d.md#validation"),
+    Row("heat", "Reduced-basis sweeps of region conductivity", "영역 전도도 축소기저 스윕", ("reduced_basis",), (),
+        "2D", "steady", "linear", G + "reduced_basis.md#validation"),
+    Row("heat", "Periodic unit cells: effective conductivity and stiffness", "주기 단위 셀: 유효 전도도와 강성",
+        ("homogenization",), (), "2D", "steady", "linear", G + "homogenization.md#validation"),
+    # Electric conduction and Joule heating
+    Row("electric", "Steady electric conduction", "정상 전기 전도", ("electric",), ("electric.steady2d",),
+        "2D", "steady", "linear", G + "electric_steady2d.md#validation-and-limits"),
+    Row("electric", "Steady Joule heating", "정상 줄 가열", ("joule_heating", "temperature_joule_heating"),
+        ("joule.steady2d", "joule.temperature2d"), "2D", "steady", "linear; nonlinear σ(T)",
+        G + "temperature_joule_heating.md#validation"),
+    Row("electric", "Steady Joule heating", "정상 줄 가열", ("steady_joule_heat3d", "electric3d"), ("joule.steady3d",),
+        "3D", "steady", "linear; nonlinear σ(T)", G + "steady_joule_heat3d.md#validation"),
+    Row("electric", "Transient Joule heating", "과도 줄 가열", ("transient_joule_heat3d",), ("joule.transient3d",),
+        "3D", "transient", "linear; nonlinear σ(T)", S + "joule_transient3d.md#validation"),
+    # Electromagnetics
+    Row("em", "Waveguide modes and wavelength sweeps", "도파로 모드와 파장 스윕", ("waveguide",), ("em.modes2d",),
+        "2D", "modal", "linear", G + "waveguide_formulation.md#8-validation-pointers-and-limitations"),
+    Row("em", "Stress-optic waveguide modes", "응력광학 도파로 모드", ("stress_optic",), (),
+        "2D", "modal", "linear", G + "stress_optic_modes.md#validation-registered-criteria-and-measured-values"),
+    Row("em", "Electrostatics and capacitance", "정전기와 정전용량", ("electrostatics",), ("em.electrostatics2d",),
+        "2D, axisymmetric", "steady", "linear", G + "electrostatics.md#validation"),
+    Row("em", "Electrostatics and capacitance", "정전기와 정전용량", ("electrostatics3d", "electrostatics3d_open"),
+        ("em.electrostatics3d",), "3D", "steady", "linear", G + "electrostatics_3d.md#validation"),
+    Row("em", "Boundary-element (panel) electrostatics", "경계요소(패널) 정전기", ("panel_electrostatics",), (),
+        "3D", "steady", "linear", G + "panel_electrostatics.md#validation"),
+    Row("em", "Magnetostatics", "정자기", ("magnetostatics",), ("em.magnetostatics2d",),
+        "2D, axisymmetric", "steady", "linear; nonlinear B-H", G + "magnetostatics.md#validation"),
+    Row("em", "Magnetostatics and eddy currents", "정자기와 와전류", ("magnetostatics3d", "eddy_current3d"),
+        ("em.magnetostatics3d", "em.eddy_current3d"), "3D", "steady, frequency", "linear; nonlinear B-H (static)",
+        S + "em_magnetic3d.md#validation"),
+    Row("em", "Eddy currents and series impedance", "와전류와 직렬 임피던스", ("eddy_current",), (),
+        "2D", "frequency", "linear", G + "eddy_current.md#validation"),
+    Row("em", "Coil impedance over bodies of revolution", "회전체 위 코일 임피던스", ("eddy_current_axisymmetric",),
+        ("em.eddy_current_axisymmetric",), "axisymmetric", "frequency", "linear",
+        G + "eddy_current_axisymmetric.md#validation"),
+    Row("em", "Inductance of a loop current", "루프 전류의 인덕턴스", ("axisymmetric_inductance",), (),
+        "axisymmetric", "steady", "linear", G + "axisymmetric_inductance.md#validation"),
+    Row("em", "Transient eddy currents", "과도 와전류", ("transient_eddy_current",), ("em.transient_eddy2d",),
+        "2D", "transient", "linear", G + "transient_eddy_current.md#validation"),
+    Row("em", "Transient eddy currents", "과도 와전류", ("transient_eddy_current3d",), ("em.transient_eddy3d",),
+        "3D", "transient", "linear", S + "em_transient_eddy3d.md#validation"),
+    Row("em", "Rotating machine with a prescribed angle", "회전각을 지정한 회전기", ("rotating_machine",),
+        ("em.rotating_machine2d", "em.rotating_machine_static2d"), "2D", "steady, transient", "linear",
+        G + "rotating_machine.md#validation"),
+    Row("em", "Induction heating", "유도 가열", ("induction_heating",), (),
+        "axisymmetric", "frequency, steady", "linear", G + "induction_heating.md#validation"),
+    Row("em", "Induction heating", "유도 가열", ("induction_heating3d",), ("em.induction_heating3d",),
+        "3D", "frequency, steady", "linear; nonlinear k(T)", G + "induction_heating_3d.md#validation"),
+    Row("em", "Driven 3D fields with ports and far field", "포트와 원거리장이 있는 3D 구동장",
+        ("maxwell3d", "radiation3d"), ("em.driven3d",), "3D", "frequency", "linear", G + "maxwell3d.md#validation"),
+    Row("em", "Cavity eigenmodes, vacuum or lossy", "공동 고유모드(진공 또는 손실)", ("cavity", "material_cavity"),
+        ("em.cavity3d",), "3D", "modal", "linear", G + "cavity3d_validation.md"),
+    Row("em", "TM0 ports on bodies of revolution", "회전체의 TM0 포트", ("axisymmetric_tm0",), ("em.tm0_axisymmetric",),
+        "axisymmetric", "frequency", "linear", G + "axisymmetric_tm0.md#validation"),
+    # Structures
+    Row("structures", "Linear elasticity", "선형 탄성", ("elasticity",), ("mechanics.elasticity2d",),
+        "2D", "steady", "linear", G + "elasticity2d_independent_validation.md"),
+    Row("structures", "Steady heat then thermal stress", "정상 열 후 열응력", ("thermal_mechanical", "thermoelasticity"),
+        ("mechanics.thermoelastic2d",), "2D", "steady", "linear", G + "thermal_mechanical_independent_validation.md"),
+    Row("structures", "Transient heat then quasistatic stress", "과도 열 후 준정적 응력", ("transient_thermal_mechanical",),
+        (), "2D", "transient", "linear", G + "transient_thermal_mechanical.md#independent-validation-and-reproduction"),
+    Row("structures", "Linear elasticity", "선형 탄성", ("elasticity3d",), ("mechanics.elasticity3d",),
+        "3D", "steady", "linear", S + "mechanics_elasticity3d.md#validation"),
+    Row("structures", "Steady heat then thermal stress", "정상 열 후 열응력", ("thermoelasticity3d",),
+        ("mechanics.thermoelastic3d",), "3D", "steady", "linear", S + "mechanics_thermoelastic3d.md#validation"),
+    Row("structures", "Transient heat then quasistatic stress", "과도 열 후 준정적 응력", ("transient_thermoelasticity3d",),
+        ("mechanics.transient_thermoelastic3d",), "3D", "transient", "linear",
+        S + "mechanics_transient_thermoelastic3d.md#validation"),
+    Row("structures", "Natural frequencies and mode shapes", "고유진동수와 모드 형상", ("structural_modes3d",),
+        ("mechanics.modes3d",), "3D", "modal", "linear", S + "mechanics_modes3d.md#validation"),
+    Row("structures", "Forced harmonic vibration", "강제 조화 진동", ("structural_harmonic3d",), ("mechanics.harmonic3d",),
+        "3D", "frequency", "linear", S + "mechanics_harmonic3d.md#validation"),
+    Row("structures", "Transient structural dynamics", "과도 구조 동역학", ("structural_transient3d",),
+        ("mechanics.transient3d",), "3D", "transient", "linear", S + "mechanics_transient3d.md#validation"),
+    Row("structures", "Response spectrum analysis", "응답 스펙트럼 해석", ("response_spectrum3d",), (),
+        "3D", "modal", "linear", G + "response_spectrum3d.md#validation"),
+    Row("structures", "Random base vibration", "랜덤 기초 진동", ("random_vibration3d",), (),
+        "3D", "frequency", "linear", G + "random_vibration3d.md#validation"),
+    Row("structures", "Linear buckling", "선형 좌굴", ("buckling3d",), ("mechanics.buckling3d",),
+        "3D", "modal", "linear", S + "mechanics_buckling3d.md#validation"),
+    Row("structures", "Plasticity", "소성", ("plasticity3d",), ("mechanics.plasticity3d",),
+        "3D", "steady (load steps)", "nonlinear", S + "mechanics_plasticity3d.md#validation"),
+    Row("structures", "Hyperelasticity, large deformation", "초탄성, 대변형", ("hyperelasticity3d",),
+        ("mechanics.hyperelasticity3d",), "3D", "steady (load steps)", "nonlinear",
+        S + "mechanics_hyperelasticity3d.md#validation"),
+    Row("structures", "Frictionless contact", "마찰 없는 접촉", ("contact3d",), ("mechanics.contact3d",),
+        "3D", "steady (load steps)", "nonlinear", S + "mechanics_contact3d.md#validation"),
+    Row("structures", "Frictionless contact", "마찰 없는 접촉", ("contact2d",), (),
+        "2D", "steady (load steps)", "nonlinear", G + "contact2d.md#validation"),
+    Row("structures", "Creep and viscoplasticity (private API)", "크리프와 점소성(비공개 API)",
+        ("_creep", "_creep3d", "_anand"), (), "3D", "transient", "nonlinear", G + "creep.md#validation"),
+    Row("structures", "Linear viscoelasticity (private API)", "선형 점탄성(비공개 API)", ("_viscoelastic3d",), (),
+        "3D", "transient", "linear", G + "viscoelastic.md#validation"),
+    Row("structures", "Cohesive-zone delamination", "응집 영역 박리", ("cohesive_zone2d",), (),
+        "2D", "steady (load steps)", "nonlinear", G + "cohesive_zone2d.md#validation"),
+    Row("structures", "Crack-tip J-integral and stress intensity", "균열 선단 J 적분과 응력 확대 계수", ("fracture",), (),
+        "2D", "steady", "linear", G + "fracture2d.md#validation"),
+    Row("structures", "Fatigue life from a load history", "하중 이력의 피로 수명", ("fatigue",), (),
+        "post-processing", "—", "—", G + "fatigue.md#validation"),
+    Row("structures", "Plates and shells", "판과 쉘", ("mindlin_plate", "laminated_plate", "shell"),
+        ("mechanics.plate2d", "mechanics.shell3d"), "2D plate, 3D shell", "steady", "linear",
+        S + "mechanics_shell.md#validation"),
+    Row("structures", "Topology optimization (minimum compliance)", "위상 최적화(최소 컴플라이언스)",
+        ("topology_optimization",), (), "2D", "steady", "linear state", G + "topology_optimization.md#validation"),
+    Row("structures", "Topology optimization (minimum compliance)", "위상 최적화(최소 컴플라이언스)",
+        ("topology_optimization3d",), ("mechanics.topology3d",), "3D", "steady", "linear state",
+        S + "mechanics_topology3d.md#validation"),
+    Row("structures", "Shape derivatives", "형상 미분", ("shape",), (),
+        "2D, 3D", "steady", "linear", G + "shape_derivative.md#validation"),
+    # Acoustics
+    Row("acoustics", "Acoustic pressure and modes", "음압과 음향 모드", ("acoustics3d",),
+        ("acoustics.pressure3d", "acoustics.modes3d"), "3D", "frequency, modal", "linear",
+        S + "acoustics3d.md#validation"),
+    Row("acoustics", "Vibroacoustics (structure and air)", "진동음향(구조와 공기)", ("vibroacoustics3d",),
+        ("mechanics.vibroacoustic3d",), "3D", "frequency", "linear", S + "mechanics_vibroacoustic3d.md#validation"),
+    # Piezoelectricity
+    Row("piezo", "Piezoelectricity", "압전", ("piezoelectric",), (),
+        "2D", "steady", "linear", G + "piezoelectric.md#validation"),
+    Row("piezo", "Piezoelectricity", "압전", ("piezoelectric3d",),
+        ("piezoelectric.static3d", "piezoelectric.modes3d", "piezoelectric.harmonic3d"), "3D",
+        "steady, modal, frequency", "linear", G + "piezoelectric3d.md#validation"),
+    # Fluids
+    Row("fluids", "Stokes and Navier-Stokes flow", "Stokes와 Navier-Stokes 유동", ("stokes", "navier_stokes"),
+        ("flow.stokes2d", "flow.navier_stokes2d"), "2D", "steady", "linear (Stokes); nonlinear (Navier-Stokes)",
+        S + "flow2d.md#validation-2026-12-15"),
+    Row("fluids", "Stokes and Navier-Stokes flow", "Stokes와 Navier-Stokes 유동", ("stokes3d", "navier_stokes3d"),
+        ("flow.stokes3d", "flow.navier_stokes3d"), "3D", "steady", "linear (Stokes); nonlinear (Navier-Stokes)",
+        S + "flow3d.md#verification-2026-12-16"),
+    Row("fluids", "Transient Navier-Stokes flow", "과도 Navier-Stokes 유동", ("transient_navier_stokes",), (),
+        "2D", "transient", "nonlinear", G + "transient_navier_stokes.md#validation"),
+    Row("fluids", "Transient Navier-Stokes flow", "과도 Navier-Stokes 유동", ("transient_navier_stokes3d",), (),
+        "3D", "transient", "nonlinear", G + "transient_navier_stokes3d.md#validation"),
+    Row("fluids", "Turbulence (RANS, Spalart-Allmaras)", "난류(RANS, Spalart-Allmaras)", ("rans",), (),
+        "2D", "steady", "nonlinear", G + "rans.md#validation"),
+    Row("fluids", "Two-phase flow with surface tension (level set)", "표면장력이 있는 2상 유동(레벨셋)", ("level_set",), (),
+        "2D", "transient", "nonlinear", G + "level_set.md#validation"),
+    Row("fluids", "Fluid-structure interaction", "유체-구조 연성", ("fsi",), (),
+        "2D", "steady", "nonlinear", G + "fsi.md#validation"),
+    # Electrochemistry
+    Row("chemistry", "Current distribution (dilute transport, Butler-Volmer)", "전류 분포(묽은 용액 수송, Butler-Volmer)",
+        ("electrochemistry",), (), "2D", "steady, transient", "nonlinear", G + "electrochemistry.md#validation"),
+    # General
+    Row("general", "User-defined PDEs as weak forms", "약형식으로 정의한 사용자 PDE", ("weak_form",), (),
+        "2D, 3D", "steady", "linear", G + "weak_form.md#validation"),
+)
+
+# Public galerkin modules that implement no physics of their own, with the reason.
+INFRASTRUCTURE = {
+    "assembly": "2D matrix assembly", "assembly3d": "3D matrix assembly",
+    "dense_residual": "dense residual helpers", "edge": "2D edge elements", "edge3d": "3D edge elements",
+    "factorizations": "linear-solver back ends", "gmsh": "Gmsh mesh reading", "heat_source": "heat-source helpers",
+    "interop": "export to other formats", "kernels": "element kernels", "materials": "material containers",
+    "mesh": "2D meshes", "mesh3d": "3D meshes", "mode_coordinates": "mode post-processing",
+    "mode_overlap": "mode post-processing", "pml": "perfectly matched layers", "postprocess": "post-processing",
+    "quadratic_mesh3d": "second-order 3D meshes", "section_convergence3d": "3D convergence helpers",
+    "solver": "linear solvers",
+}
+INFRASTRUCTURE_PREFIXES = {"laplace_": "panel-electrostatics internals (see panel_electrostatics)"}
+
+HEADERS = {
+    "en": ("Physics", "Dimension", "Time", "Linearity", "Python engine", "JSON document", "Studio", "Validation"),
+    "ko": ("물리", "차원", "시간", "선형성", "Python 엔진", "JSON 문서", "Studio", "검증"),
+}
+WORDS = {
+    "ko": {"yes": "예", "no": "아니요", "partly": "일부", "Python only": "Python만", "page": "문서",
+           "steady": "정상", "transient": "과도", "modal": "모드", "frequency": "주파수",
+           "steady (load steps)": "정상(하중 단계)", "post-processing": "후처리", "axisymmetric": "축대칭",
+           "2D plate, 3D shell": "2D 판, 3D 쉘", "linear": "선형", "nonlinear": "비선형",
+           "linear state": "선형 상태", "private": "비공개"},
+}
+
+
+def registered_types() -> dict[str, str]:
+    """Every registered document type and the name of the kind that owns it."""
+    from simcase import registry
+
+    return {t: kind.name for kind in registry.kinds() for t in kind.types}
+
+
+def studio_types() -> set[str]:
+    """The document types some Studio route runs, read from the constants it dispatches on."""
+    found: set[str] = set()
+    for module, attribute, how in STUDIO_SOURCES:
+        value = getattr(importlib.import_module(module), attribute)
+        if how == "one":
+            found.add(value)
+        else:
+            found.update(value.keys() if how == "keys" else value)
+    return found
+
+
+def public_modules() -> set[str]:
+    return {p.stem for p in GALERKIN.glob("*.py") if not p.name.startswith("_")}
+
+
+def studio_cell(row: Row, studio: set[str]) -> str:
+    if not row.documents:
+        return "no"
+    hit = [t for t in row.documents if t in studio]
+    return "yes" if len(hit) == len(row.documents) else ("partly" if hit else "no")
+
+
+def check(rows=ROWS) -> list[str]:
+    """Every disagreement between ROWS and the code or the docs, as messages."""
+    problems: list[str] = []
+    types = registered_types()
+    seen: dict[str, int] = {}
+    for index, row in enumerate(rows):
+        if row.area not in AREAS:
+            problems.append(f"row {index} ({row.en}): unknown area {row.area!r}")
+        for t in row.documents:
+            if t not in types:
+                problems.append(f"row {index} ({row.en}): {t} is not a registered document type")
+            if t in seen:
+                problems.append(f"{t} is in rows {seen[t]} and {index}")
+            seen[t] = index
+    for t in sorted(set(types) - set(seen)):
+        problems.append(f"{t} (kind {types[t]}) is registered but in no row")
+
+    named: dict[str, int] = {}
+    for index, row in enumerate(rows):
+        for module in row.engine:
+            if not (GALERKIN / f"{module}.py").is_file():
+                problems.append(f"row {index} ({row.en}): galerkin has no module {module}")
+            if module in named:
+                problems.append(f"galerkin.{module} is in rows {named[module]} and {index}")
+            named[module] = index
+    for module in sorted(public_modules()):
+        infrastructure = module in INFRASTRUCTURE or any(module.startswith(p) for p in INFRASTRUCTURE_PREFIXES)
+        if module in named and infrastructure:
+            problems.append(f"galerkin.{module} is both in a row and listed as infrastructure")
+        elif module not in named and not infrastructure:
+            problems.append(f"galerkin.{module} is in no row and not listed as infrastructure")
+    for module in sorted(set(INFRASTRUCTURE) - public_modules()):
+        problems.append(f"INFRASTRUCTURE names galerkin.{module}, which does not exist")
+
+    cache: dict[Path, set[str]] = {}
+    for index, row in enumerate(rows):
+        path, _, anchor = row.validation.partition("#")
+        page = ROOT / path
+        if not page.is_file():
+            problems.append(f"row {index} ({row.en}): validation page {path} does not exist")
+        elif anchor and anchor not in anchors(page, cache):
+            problems.append(f"row {index} ({row.en}): {path} has no heading #{anchor}")
+    return problems
+
+
+def translate(text: str, language: str) -> str:
+    words = WORDS.get(language, {})
+    if text in words:
+        return words[text]
+    return ", ".join(words.get(part, part) for part in text.split(", "))
+
+
+def render(language: str, rows=ROWS) -> str:
+    """The Markdown table for one page, with links relative to that page."""
+    page_dir = PAGES[language].parent
+    studio = studio_types()
+    cache: dict[Path, set[str]] = {}
+    headers = HEADERS[language]
+    lines = ["| " + " | ".join(headers) + " |", "|" + "---|" * len(headers)]
+    area = None
+    for row in rows:
+        if row.area != area:
+            area = row.area
+            title = AREAS[area][0 if language == "en" else 1]
+            lines.append(f"| **{title}** |" + " |" * (len(headers) - 1))
+        name = row.en if language == "en" else row.ko
+        engine = ", ".join(f"`{m}`" for m in row.engine)
+        if any(m.startswith("_") for m in row.engine):
+            engine += f" ({translate('private', language)})"
+        documents = ", ".join(f"`{t}`" for t in row.documents) or translate("Python only", language)
+        target = link(row.validation, language, page_dir, cache)
+        cells = (name, translate(row.dimension, language), translate(row.time, language),
+                 linearity(row.linearity, language), engine, documents,
+                 translate(studio_cell(row, studio), language), f"[{translate('page', language)}]({target})")
+        lines.append("| " + " | ".join(cells) + " |")
+    return "\n".join(lines)
+
+
+def headings(path: Path) -> list[str]:
+    """The anchors of a page's headings outside fenced code, in order (first occurrences only)."""
+    found, fence = [], False
+    for line in path.read_text(encoding="utf-8").splitlines():
+        if FENCE.match(line):
+            fence = not fence
+        elif not fence and (match := HEADING.match(line)):
+            found.append(slug(match.group(2)))
+    return found
+
+
+def link(validation: str, language: str, page_dir: Path, cache: dict[Path, set[str]]) -> str:
+    """The validation link for one page. A translated page is used where it exists; its anchor is
+    the heading at the same position when both pages have the same number of headings, and the
+    link goes to the top of the translated page otherwise."""
+    path, _, anchor = validation.partition("#")
+    target = ROOT / path
+    if language != "en":
+        translated = ROOT / "docs" / "locales" / language / "pages" / Path(path).relative_to("docs")
+        if translated.is_file():
+            if anchor:
+                english, other = headings(target), headings(translated)
+                anchor = other[english.index(anchor)] if len(english) == len(other) and anchor in english else ""
+                if anchor and anchor not in anchors(translated, cache):
+                    anchor = ""
+            target = translated
+    return Path(os.path.relpath(target, page_dir)).as_posix() + (f"#{anchor}" if anchor else "")
+
+
+def shown(path: Path) -> str:
+    try:
+        return path.relative_to(ROOT).as_posix()
+    except ValueError:
+        return str(path)
+
+
+def linearity(text: str, language: str) -> str:
+    if language == "en":
+        return text
+    out = text
+    for en, ko in (("nonlinear", "비선형"), ("linear state", "선형 상태"), ("linear", "선형"),
+                   ("by Newton", "(Newton)"), ("radiation", "복사"), ("natural convection", "자연 대류"),
+                   ("(static)", "(정자기)")):
+        out = out.replace(en, ko)
+    return out
+
+
+def summary(rows=ROWS) -> dict[str, int]:
+    studio = studio_types()
+    types = registered_types()
+    return {
+        "rows": len(rows),
+        "document types": len(types),
+        "rows with a JSON document": sum(1 for r in rows if r.documents),
+        "rows in Python only": sum(1 for r in rows if not r.documents),
+        "document types Studio runs": len(set(types) & studio),
+        "rows Studio runs fully": sum(1 for r in rows if studio_cell(r, studio) == "yes"),
+    }
+
+
+def replace_between(text: str, body: str) -> str:
+    start, end = text.index(BEGIN), text.index(END)
+    return text[: start + len(BEGIN)] + "\n" + body + "\n" + text[end:]
+
+
+def main(argv=None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    mode = parser.add_mutually_exclusive_group(required=True)
+    mode.add_argument("--check", action="store_true")
+    mode.add_argument("--write", action="store_true")
+    mode.add_argument("--print", choices=sorted(PAGES), help="print one table to standard output")
+    args = parser.parse_args(argv)
+    if args.print:
+        print(render(args.print))
+        return 0
+    problems = check()
+    for language, page in PAGES.items():
+        if not page.is_file():
+            problems.append(f"{shown(page)} does not exist")
+            continue
+        text = page.read_text(encoding="utf-8")
+        if BEGIN not in text or END not in text:
+            problems.append(f"{shown(page)} lacks the {BEGIN} and {END} markers")
+            continue
+        new = replace_between(text, render(language))
+        if args.write and not problems:
+            page.write_text(new, encoding="utf-8", newline="\n")
+        elif args.check and new != text:
+            problems.append(f"{shown(page)}: the table is out of date; run --write")
+    for problem in problems:
+        print(problem)
+    return 1 if problems else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
