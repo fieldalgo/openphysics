@@ -757,3 +757,16 @@ def test_the_mesh_helpers(no_solve):
     assert finite_strain_plasticity3d_supports(Document.from_dict(data), mesh) == {
         "left": ("x",), "bottom": ("y",), "z0": ("z",), "right": ("x",)}
     check_finite_strain_plasticity3d(Document.from_dict(data), mesh)
+
+
+def test_the_history_bound_counts_det_f(no_solve, monkeypatch):
+    """The history bound counts load factors x (6 x nodes + 2 x tetrahedra): u and the reactions per node, ep and
+    det F per tetrahedron. The P1 bar (129 nodes, 384 tetrahedra, 5 factors) keeps 5 x 1,542 = 7,710 values; with
+    the limit at 6,000 (above the 5,790 of the earlier count) it is refused before the solve."""
+    data = bar(element_order=1)
+    mesh = _linear(data)
+    assert (len(mesh.nodes), len(mesh.tets)) == (129, 384)
+    monkeypatch.setattr(kind, "MAXIMUM_HISTORY_VALUES", 6000)
+    error = _refusal(lambda: run(Document.from_dict(data), verbose=False))
+    assert (error.code, error.path) == ("E-MESH-COUNT", "physics.stretch.load_factors")
+    assert "7,710 values" in error.message
