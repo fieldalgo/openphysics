@@ -497,6 +497,32 @@ implemented: STEP assemblies, open-shell diagnostics and structured reader warni
 clean-up for analysis (`repair`, `defeature`) and regions (`enclosure`, `cavity`). Of these, the IGES
 listing and import are in the CAD worker and Studio; the rest is planned.
 
+### Clean-up and regions (version 16)
+
+In a version 16 model, **Clean-up and regions** in the inspector adds the four features of the
+[contract](cad_document_v16.md) sections 5 and 6, each only through its preview: **Preview** replays the model with
+the feature, and the preview bar's **Apply** records it as one history entry. Beside the bar Studio shows the body's
+volume, area and face count before and after; a change of more than 1 % of the volume or area, and any group a
+defeature removes, needs the box *I have checked this change* before **Apply**.
+
+- **Remove small features** (`defeature`): the largest hole diameter, fillet radius and chamfer width, each
+  proposed as 0.05 × the mesh size until edited and stored as the size applied, in mm (an empty size skips that
+  kind). The preview lists each group found (hole, fillet or chamfer, its size and faces) with a **Keep** box;
+  keeping one previews again with its faces in `keep`. A group whose faces have no reference cannot be kept.
+- **Repair** (`repair`): the sewing gap (at most 1 mm), **Cover missing faces**, and, under *Short edges and
+  slivers*, the two heal sizes, limited to the body's tolerance in this version. The preview lists what the
+  repair did, or that there was nothing to repair. In **Import CAD file…**, an open solid whose listing estimates
+  a sewing gap within 1 mm offers *Import with a repair at a sewing gap of about X mm*; ticking it imports the
+  solid followed by that repair in one history entry, and the replay decides whether the shell closes.
+- **Enclosure** (`enclosure`): a box, cylinder or sphere around all bodies or the ones ticked, with one margin
+  or, for a box, one per side, for a cylinder a radial and two axial margins about an axis; *Leave out the
+  enclosed bodies* is on by default.
+- **Cavity** (`cavity`): the hollow body and the void, counted from 1 (stored from 0).
+
+Not yet checked against the worker: the features' replies (the groups, the repair's report) are read from a
+`features` list in the model reply, a shape the worker tracks have not fixed; until they do, these parts were
+built and tested on fixtures of contract sections 5 and 6.
+
 ### Imported solid names and colours (version 16)
 
 CAD document version 16 (stage 8) lets an `import` carry a display `name` (1 to 80 characters, not only
