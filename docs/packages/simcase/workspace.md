@@ -618,6 +618,14 @@ body's Young's modulus or thermal expansion is a table, or the heat and the stru
 what to change. The structural results say, at either order, that the stresses listed are each tetrahedron's mean
 (not a peak at a node), and a run at second order says so with the number of edge nodes it added.
 
+**Estimate size** for a second-order study adds the server's counts (track C's estimate keys
+`element_order`, `quadratic_nodes`, `unknowns` and `limits.unknowns`): *Second-order elements: about 74,175
+unknowns on 24,725 nodes with the edge nodes (limit 820,000).* Three refusals are worded in English and Korean.
+Before meshing, `CAD_MESH_LIMIT` reason `unknowns` gives the estimated unknowns over the limit. After meshing,
+`CAD_RESULT_LIMIT` reason `unknowns` gives the mesh's count. A solve above the direct solver's bound whose
+iteration was not accepted is `CAD_STRUCTURE` reason `unsolved`, with the unknowns and the bound. Each says to
+use a larger mesh size or element order 1.
+
 ### Meshes per study (version 15)
 
 CAD document version 15 ([contract](cad_document_v15.md)) lets a study state its own mesh settings, so
