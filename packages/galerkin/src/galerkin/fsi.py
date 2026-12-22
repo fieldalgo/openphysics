@@ -976,7 +976,7 @@ class _Coupling:
     def __init__(self, fluid, fmap, solid, smap, t, dt, rho, mu, prescribed_velocity, open_tags, lam, mus, rhos,
                  prescribed_displacement, body_force_density, initial_velocity, initial_displacement,
                  initial_solid_velocity, coupling, tol, iteration_limit, reuse_steps, mesh_stiffness, restarts=2):
-        from .transient_navier_stokes import _AleStepper, _Transient, _moved
+        from . import _transient_flow as _flow
         self.fluid, self.fmap, self.solid, self.smap = fluid, fmap, solid, smap
         self.t, self.dt, self.rho, self.mu = t, dt, rho, mu
         self.open_tags, self.coupling, self.tol = open_tags, coupling, tol
@@ -1008,13 +1008,13 @@ class _Coupling:
             if U0.shape != (n2f, 2) or not np.all(np.isfinite(U0)):
                 raise ValueError(f"initial_velocity must be a finite ({n2f}, 2) array at the fluid's P2 degrees of freedom")
         self.base_bc = dict(prescribed_velocity)
-        self.fstep = fstep = _AleStepper(fluid, rho, mu, self.base_bc, None, None, t[0], dt, x0,
+        self.fstep = fstep = _flow.AleStepper(fluid, rho, mu, self.base_bc, None, None, t[0], dt, x0,
                                          np.concatenate([U0[:, 0], U0[:, 1]]))
         self.ie = np.sort(np.asarray(fluid.boundary_edges["interface"]), axis=1)
         self.pos_in_iface = {int(k): i for i, k in enumerate(self.iface_f.tolist())}
         start_bc = dict(self.base_bc)
         start_bc["interface"] = (0.0, 0.0)
-        M0 = _Transient(_moved(fluid, x0), rho, mu, start_bc, None, None, t[0]).M
+        M0 = _flow.Transient(_flow.moved(fluid, x0), rho, mu, start_bc, None, None, t[0]).M
         self.velocities, self.pressures, self.finals, self.counts = [fstep.us[-1]], [], [], []
         self.coordinates, self.mesh_vel = [x0], [np.zeros_like(x0)]
         self.displacements, self.svel = [sstep.u.copy()], [sstep.v.copy()]
@@ -1276,7 +1276,7 @@ def solve_transient_fsi_2d(mesh, *, mass_density, dynamic_viscosity, prescribed_
                         ("time", time), ("iteration_limit", iteration_limit), ("reuse_steps", reuse_steps),
                         ("restarts", restarts)):
         refuse_text(name, value)
-    from .transient_navier_stokes import (TransientNavierStokesResult, _AleStepper, _times)
+    from . import _transient_flow as _flow
     if not isinstance(mesh, Mesh):
         raise ValueError("mesh must be a galerkin.mesh.Mesh")
     rho = _positive(mass_density, "mass_density")
@@ -1293,7 +1293,7 @@ def solve_transient_fsi_2d(mesh, *, mass_density, dynamic_viscosity, prescribed_
         raise ValueError('mesh_stiffness must be "area" or "uniform"')
     if not isinstance(prescribed_velocity, Mapping):
         raise ValueError("prescribed_velocity must map boundary tags to velocities (m/s)")
-    t, dt = _times(time)
+    t, dt = _flow.times(time)
     fluid, fmap = region_submesh(mesh, fluid_region)
     solid, smap = region_submesh(mesh, solid_region)
     if "interface" not in fluid.boundary_edges:

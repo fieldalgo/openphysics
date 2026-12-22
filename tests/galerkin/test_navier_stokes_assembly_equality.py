@@ -8,7 +8,7 @@ import numpy as np
 import pytest
 
 import navier_stokes_cases as nc
-from galerkin.transient_navier_stokes import _Transient
+from galerkin._transient_flow import Transient
 
 TOL = 1e-14
 
@@ -27,7 +27,7 @@ def problem(request):
     mesh = nc.kovasznay_mesh(6) if request.param == "kovasznay" else nc.annulus(4, 16)
     tags = list(mesh.boundary_edges)
     force = lambda x, y, t: np.stack([np.sin(3 * x + y), np.cos(x - 2 * y)], axis=-1)   # noqa: E731
-    return _Transient(mesh, 1.3, 0.7, {tags[0]: (0.0, 0.0)}, None, force, 0.25)
+    return Transient(mesh, 1.3, 0.7, {tags[0]: (0.0, 0.0)}, None, force, 0.25)
 
 
 def test_stokes_blocks_equal_the_einsum_forms(problem):
