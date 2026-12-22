@@ -218,7 +218,8 @@ Quantities at the rounding floor changed by their own size: momentum 4.7e-14 to 
 2.6e-14 to 5.1e-14. The plain growth of K + W at 0.99 Δt_true in C5 (reported, not judged) went from 159–178
 to 304–366. It differs between runs of the same code: eigsh starts from a random vector, so Δt_true and the step
 change in the last bits, and near the critical step the peak of K + W follows that. The judged shadow-energy
-rise stays at 2.4e-6 or less.
+rise stays at 2.4e-6 or less. Since the stage-1 review the C5 case starts eigsh from a fixed vector, and the
+number repeats: 338.1, 311.4 and 305.4 on the bar, the cube and the perturbed cube.
 
 **C6.** The two engines share the P1 discretisation, so the comparison measures the lumped mass and the
 time scheme, not the spatial error. P1 tetrahedra are stiff in bending on these meshes: the peak tip
