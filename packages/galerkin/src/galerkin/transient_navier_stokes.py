@@ -108,7 +108,7 @@ class _Transient(_ns_common.NavierStokes):
         super().__init__(mesh, density, viscosity, _mapping_at(prescribed, t0), _mapping_at(traction, t0),
                          _at(force, t0))
         self.prescribed_all, self.traction_all, self.force_all = prescribed, traction, force
-        nn = np.einsum("tq,qi,qj->tij", self.weights_rho, self.p2_values, self.p2_values)
+        nn = np.matmul(np.swapaxes(self._weighted_values(), 1, 2), self.p2_values)  # sum_q rho w_q N_i N_j
         self.M = self._matrix({(0, 0): nn, (1, 1): nn})       # rho-weighted P2 mass, both components
 
     def at_time(self, t):
@@ -119,7 +119,7 @@ class _Transient(_ns_common.NavierStokes):
         if force is not None:
             f = _stokes.vector_field(force, self.points[..., 0], self.points[..., 1], "body_force_density")
             for d in range(2):
-                local = np.einsum("tq,qi,tq->ti", self.weights, self.p2_values, f[..., d])
+                local = np.matmul(self.weights * f[..., d], self.p2_values)
                 load += np.bincount((self.space.cells + d * self.n2).ravel(), weights=local.ravel(),
                                     minlength=2 * self.n2)
         for tag, (edges, value) in self._traction_tags(_mapping_at(self.traction_all, t)).items():
