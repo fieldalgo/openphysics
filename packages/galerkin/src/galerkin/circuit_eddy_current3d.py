@@ -50,12 +50,13 @@ _BDF2 = (1e-12, 60)
 _TRIAL = (1e-10, 500)
 #: every solve of a step must reach this relative residual; sound models stay below 4e-12, a singular matrix gives 0.3
 _RESIDUAL = 1e-8
-#: a coil links a hole when its net current through it exceeds this part of the terms it is summed from
-_LINKED = 1e-9
+#: a coil links a hole when its net current through it exceeds this part of its largest edge load: rounding stays below
+#: 3e-14, one turn through the hole gives about 6 and still 1e-6 beside 1e8 turns elsewhere
+_LINKED = 1e-8
 
 #: test hooks for the registered injection checks (never set outside tests)
 INJECT = {"coil_reaction": 1.0, "conductance": 1.0, "iterations": None, "unchecked": False, "trial_factorized": False,
-          "holes": True, "residual": True}
+          "holes": True, "residual": True, "local_scale": False}
 
 
 class CircuitFieldSolveError(ValueError):
@@ -225,13 +226,15 @@ def _regular_edges(space, gauge, conducting, loads):
     metal = np.unique(space.tet_edges[conducting])
     fields = hole_fields(space, np.concatenate([gauge.wall_edges, gauge.tree_edges, metal]))
     for name, load in loads.items():
-        net, size = net_currents(fields, load)
+        net = net_currents(fields, load)
+        size = np.abs(load) @ np.abs(fields) if INJECT["local_scale"] else np.max(np.abs(load))
         linked = np.flatnonzero(np.abs(net) > _LINKED*size)
         if len(linked):
             raise ValueError(
                 f"the coil {name!r} links a hole through the mesh: {abs(net[linked[0]]):.4g} ampere-turns per ampere "
                 "go through a void shaped like a ring, whose surface no flux wall closes. Its inductance would be "
-                "infinite, as around a core of infinite permeability. Mesh the void with its material")
+                "infinite, as around a core of infinite permeability. Mesh the void with its material; or, if coils in "
+                "series cancel there, give them as one coil with the sum of their current densities")
     return np.setdiff1d(edges, held_edges(fields, edges)) if fields.shape[1] else edges
 
 

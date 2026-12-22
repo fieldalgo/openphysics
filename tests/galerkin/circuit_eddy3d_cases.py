@@ -219,18 +219,56 @@ def without(mesh, gone):
     return Mesh3D(mesh.nodes[used], tets.reshape(-1, 4), tagged_faces=faces)
 
 
-def through(mesh):
-    """Current density per ampere of a coil whose turns pass inside the ring of ``ring`` and return outside it: the curl
-    of the edge values (angle turned)/(2 pi) around z, exactly closed on the ring, cut off inside, outside and in z."""
+def torus_mesh(size=0.12):
+    """The unit box less a tilted torus (radii 0.18 and 0.06 m) around the middle; unstructured, by Gmsh."""
+    faces = "".join(f'Physical Surface("{"xyz"[a]}{k}") = Surface In BoundingBox '
+                    f'{{{", ".join(map(str, low + high))}}};\n' for a in range(3) for k in (0, 1)
+                    for low, high in [([k - 1e-6 if i == a else -1e-6 for i in range(3)],
+                                       [k + 1e-6 if i == a else 1 + 1e-6 for i in range(3)])])
+    return g3.run_geo(f"""SetFactory("OpenCASCADE");
+Box(1) = {{0,0,0,1,1,1}}; Torus(2) = {{0.5,0.5,0.5,0.18,0.06}};
+Rotate {{{{1,0.3,0}}, {{0.5,0.5,0.5}}, 0.4}} {{ Volume{{2}}; }}
+BooleanDifference(3) = {{ Volume{{1}}; Delete; }}{{ Volume{{2}}; Delete; }};
+{faces}Physical Volume("air") = {{3}};
+Mesh.MeshSizeMax = {size}; Mesh.MeshSizeMin = {size/3};
+""", size)
+
+
+def turned(mesh, angles, factor):
+    """(the mesh turned about z, x and y and scaled, the matrix that does it)."""
+    c, s = np.cos(angles), np.sin(angles)
+    matrix = factor*np.array([[c[0], -s[0], 0], [s[0], c[0], 0], [0, 0, 1]]) \
+        @ np.array([[1, 0, 0], [0, c[1], -s[1]], [0, s[1], c[1]]]) \
+        @ np.array([[c[2], 0, s[2]], [0, 1, 0], [-s[2], 0, c[2]]])
+    return Mesh3D(mesh.nodes @ matrix.T, mesh.tets, tagged_faces=mesh.tagged_faces), matrix
+
+
+def bore(p, middle, radius):
+    """T = 1 along z within ``radius`` of the axis through ``middle``, 0 from 1.25 times that on."""
+    r = np.hypot(p[:, 0] - middle[0], p[:, 1] - middle[1])/radius
+    w = np.clip((1.25 - r)/0.25, 0, 1)*np.clip((1.75 - np.abs(p[:, 2] - middle[2])/radius)/0.25, 0, 1)
+    return np.stack([0*w, 0*w, w], axis=1)
+
+
+def linking(mesh, u, v, w, radii, heights, square=False):
+    """Current density per ampere of one turn around the section of a ring with the axis u = v = 0 (nodal coordinates):
+    the curl of the edge values (angle turned)/(2 pi), exactly closed for radii[0] < r < radii[1] and |w| < heights[0],
+    cut off towards the axis, at r = radii[2] and at |w| = heights[1]."""
     space = EdgeSpace3D(mesh)
-    x, y, z = mesh.nodes.T
-    size = np.maximum(np.abs(x), np.abs(y))
-    weight = np.clip(size/0.1, 0, 1)*np.clip((0.5 - size)/0.2, 0, 1)*np.clip(np.minimum(z, 0.6 - z)/0.2, 0, 1)
+    r = np.maximum(np.abs(u), np.abs(v)) if square else np.hypot(u, v)
+    weight = np.clip(r/radii[0], 0, 1)*np.clip((radii[2] - r)/(radii[2] - radii[1]), 0, 1) \
+        * np.clip((heights[1] - np.abs(w))/(heights[1] - heights[0]), 0, 1)
     tail, head = space.edges.T
-    turned = np.mod(np.arctan2(y, x)[head] - np.arctan2(y, x)[tail] + np.pi, 2*np.pi) - np.pi
-    values = turned/(2*np.pi)*0.5*(weight[tail] + weight[head])
+    angle = np.arctan2(v, u)
+    values = (np.mod(angle[head] - angle[tail] + np.pi, 2*np.pi) - np.pi)/(2*np.pi)*0.5*(weight[tail] + weight[head])
     g, _ = tet_gradients(mesh)
     return np.einsum("te,ted->td", values[space.tet_edges], curls(g, space.signs))
+
+
+def through(mesh):
+    """A coil whose turns pass inside the ring of ``ring`` and return outside it."""
+    x, y, z = mesh.nodes.T
+    return linking(mesh, x, y, z - 0.3, (0.1, 0.3, 0.5), (0.1, 0.3), square=True)
 
 
 def aside(p):
