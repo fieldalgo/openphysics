@@ -536,10 +536,13 @@ bodies, each with **Drop**); a change to them is made only through **Preview** a
 A defeature's row counts the faces it keeps ("keeps 2 faces"), and a cavity's row numbers its void from 1, as the
 form does ("void 1 of body3").
 
-Not yet checked against the worker: the CAD worker reads the four commands and refuses each as not built yet,
-which the preview bar shows (Apply stays off). Studio reads each feature's reply from its body's entry, as the
-contract gives it (`repairs`, `defeatures`, `voids`); until the worker builds a feature, that part is tested on
-fixtures of contract sections 5 and 6.
+Studio reads each feature's reply from its body's entry, as the contract gives it (`repairs`, `defeatures`,
+`voids`). The browser suite checks these screens against a CAD worker that builds the four commands: a plate's
+holes, fillets and chamfer listed as groups with **Keep** and a confirmation before **Apply**; a hole the kernel
+cannot remove, named in the refusal and kept by the button below it, after which the rest is removed; a box
+enclosure 5 mm around a 10 mm cube (7000 mm³); the cavity of the one void of a hollow box (1000 mm³, "of 1"); and a
+repair that sewed a box's inset top, whose tolerance line shows in the tree and in the preview. A worker that reads
+the commands and does not build them refuses each by name, and **Apply** stays off.
 
 ### Imported solid names and colours (version 16)
 

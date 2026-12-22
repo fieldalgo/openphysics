@@ -130,6 +130,11 @@
 //    box of 1,000 mm³); the repair's gap edited in the tree is previewed, applied and undone; a second repair that
 //    needs nothing says so and needs no confirmation; sewing the lifted box at its estimate (above the body's tolerance,
 //    Q14) is refused by the kernel's stitch, in words that say what to try.
+// SX version 16 sections 5.1, 5.2, 6.1 and 6.2 on a worker that builds all four: a plate's holes, fillets and chamfer
+//    found as groups, one kept and the rest applied after the confirmation; a hole the kernel cannot remove named in
+//    the refusal and kept by the button below it; a box enclosure around a cube; the cavity of a hollow box's one void
+//    ("of 1"); a repair that sewed an inset top, with its grown tolerance in the tree and in a preview; in English and
+//    Korean.
 // SR refusals of the public STEP corpus (CAD stage 8): a file with no solid (no_solid.step) says what the file may
 //    hold and to export a solid; a worker timeout while meshing (answered by the mesh route) says it was the
 //    preparation for meshing, its limit, and to export a simpler part; in English and Korean.
@@ -2203,6 +2208,141 @@ try {
       && result.added?.length === 3 && result.addUndone?.length === 2 && result.importUndone?.length === 0
       && /^Feature repair\d+ is refused: the CAD kernel cannot repair the body\. Try a smaller gap or Cover missing faces, or fix the part in the CAD program that wrote it\./.test(result.sewn_en ?? '')
       && /CAD 커널이 바디를 고치지 못합니다\. 틈을 줄이거나 빠진 면 덮기를 쓰거나/.test(result.sewn_ko ?? ''),
+      result);
+  }
+
+  // ---- SX: version 16 sections 5.1, 5.2, 6.1 and 6.2 on a worker that builds all four: defeature groups with Keep and
+  // a confirmation, the groups the kernel cannot remove kept by one button, an enclosure, a cavity of a counted void and
+  // a repair whose sewn tolerance grew ----
+  {
+    const made = {};
+    try {
+      execFileSync(process.env.PYTHON ?? 'python3', ['-c', ['import json, sys, copy', 'sys.path[:0] = [".", "../_support"]',
+        'import test_studio_cad_defeature as D, cad_enclosure_docs as E', 'from simcase.studio import cad_replay',
+        'from test_studio_cad_v16_repair import inset_top',
+        'out = {}', 'out["plate"] = D.plate()[0]',
+        'd, n = D.plate(holes=[(10, 10, 2, "through"), (20, 20, 4, "through")], fillets=[], chamfers=[], extra=[{"op": "chamfer", "id": "chamfer40", "body": "body3", "distance": 0.5, "edges": [{"id": "e41", "faces": ["body3/hole13/sketch12/wall/p12", "body3/extrude2/sketch1/end"]}]}])',
+        'd["next_id"] = 60', 'out["failed"] = d',
+        'out["cube"] = cad_replay.upgrade(E.doc([E.rect("s1", "XY", 0, 0, 10, 10, "A"), E.ext("e2", "s1", "body3", "new", 10)]))["document"]',
+        'out["hollow"] = cad_replay.upgrade(E.box_in_box_boolean())["document"]',
+        'import cad_worker', 'from test_studio_cad_v16_repair import listed',
+        'text = inset_top(open("data/cad_step/box_mm.step").read(), 0.05)', 'solid = listed(cad_worker.worker_path(), text)',
+        'sha, size = cad_replay.text_digest(text)',
+        'inset = cad_replay.upgrade({"format": "openphysics-cad", "version": 9, "name": "Inset", "unit": "mm", "next_id": 5, "files": [{"id": "file1", "name": "inset.step", "sha256": sha, "bytes": size, "text": text}], "workplanes": [], "commands": [{"op": "import", "id": "import2", "file": "file1", "body": "body3", "item": solid["item"], "occurrence": solid["occurrence"]}], "materials": [], "bodies": [], "interfaces": [], "conditions": []})["document"]',
+        'inset["commands"].append({"op": "repair", "id": "repair4", "body": "body3", "gap_mm": 0.11})', 'inset["next_id"] = 5',
+        'out["inset"] = inset',
+        'json.dump(out, sys.stdout)'].join('\n')],
+        {cwd: new URL('../../tests/simcase/', import.meta.url).pathname, encoding: 'utf8', env: {...process.env, PYTHONPATH: process.env.PYTHONPATH ?? ''}})
+        .split('\n').filter(Boolean).slice(-1).forEach(line => Object.assign(made, JSON.parse(line)));
+    } catch (e) { made.error = String(e).slice(0, 400); }
+    const result = {made: Object.keys(made).filter(k => k !== 'error'), error: made.error ?? null};
+    const open = async (tab, name, document) => {
+      await tab.setInputFiles('#session-file', {name: `${name}.json`, mimeType: 'application/json',
+        buffer: Buffer.from(JSON.stringify({format: 'openphysics-studio-session', version: 1, application: 'model3d', document}))});
+      await tab.waitForSelector('#cad-prep-editor', {timeout: 120000}).catch(() => {});
+      await tab.waitForTimeout(1500);
+    };
+    const set = async (tab, sel, v) => { await tab.fill(sel, v).catch(() => {}); await tab.dispatchEvent(sel, 'change').catch(() => {}); };
+    const preview = async (tab, click = '#cad-prep-preview') => {
+      await tab.evaluate(() => { const b = document.getElementById('cad-preview-bar'); if (b) b.dataset.state = 'pending'; });
+      await tab.click(click).catch(() => {});
+      await tab.waitForSelector('#cad-preview-bar[data-state=refused], #cad-preview-bar[data-state=shown]', {timeout: 90000}).catch(() => {});
+      await tab.waitForTimeout(500);
+      return tab.evaluate(() => ({state: document.getElementById('cad-preview-bar')?.dataset.state ?? null,
+        text: document.getElementById('cad-preview-text')?.textContent ?? null, apply: document.getElementById('cad-preview-apply')?.disabled ?? null,
+        measures: document.getElementById('cad-prep-measures')?.textContent ?? null, summary: document.getElementById('cad-prep-groups-summary')?.textContent ?? null,
+        groups: [...document.querySelectorAll('#cad-prep-groups li')].map(li => li.textContent), confirm: !!document.getElementById('cad-prep-confirm'),
+        failed: [...document.querySelectorAll('#cad-prep-failed li, #cad-prep-failed p')].map(li => li.textContent),
+        keepFailed: document.getElementById('cad-prep-keep-failed')?.textContent ?? null,
+        report: [...document.querySelectorAll('#cad-prep-repair li')].map(li => li.textContent)}));
+    };
+    const rows = tab => tab.evaluate(() => [...document.querySelectorAll('#cad-feature-tree li[data-kind] > span[translate="no"]')].map(s => s.textContent));
+    const settle = async tab => { await tab.waitForTimeout(400); await tab.waitForFunction(() => !document.querySelector('#cad-preview-bar[data-state=pending]'), null, {timeout: 120000}).catch(() => {}); await tab.waitForTimeout(800); };
+    for (const lang of made.plate ? ['en', 'ko'] : []) {
+      const tab = await browser.newPage({viewport: {width: 1440, height: 900}});
+      tab.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
+      tab.on('pageerror', e => errors.push(String(e)));
+      await tab.goto(base + `/workspace?fresh=1&lang=${lang}`); await tab.waitForTimeout(800);
+      const r = result[lang] = {};
+      // defeature of the plate: holes to 4 mm, fillets and chamfers to 1.5 mm
+      await open(tab, 'plate', made.plate);
+      await tab.selectOption('#cad-prep-kind', 'defeature').catch(() => {});
+      await set(tab, '#cad-defeature-holes', '4'); await set(tab, '#cad-defeature-fillets', '1.5'); await set(tab, '#cad-defeature-chamfers', '1.5');
+      r.defeature = await preview(tab);
+      // Keep the first group and preview again
+      await tab.evaluate(() => { const b = document.getElementById('cad-preview-bar'); if (b) b.dataset.state = 'pending'; });
+      await tab.click('#cad-prep-groups li:first-child input[type=checkbox]').catch(() => {});
+      await tab.waitForSelector('#cad-preview-bar[data-state=refused], #cad-preview-bar[data-state=shown]', {timeout: 180000}).catch(() => {});
+      await tab.waitForTimeout(500);
+      r.kept = await tab.evaluate(() => ({summary: document.getElementById('cad-prep-groups-summary')?.textContent ?? null,
+        kept: [...document.querySelectorAll('#cad-prep-groups li')].map(li => li.dataset.kept), apply: document.getElementById('cad-preview-apply')?.disabled ?? null}));
+      await tab.click('#cad-prep-confirm').catch(() => {});
+      r.confirmed = await tab.evaluate(() => document.getElementById('cad-preview-apply')?.disabled ?? null);
+      await tab.click('#cad-preview-apply').catch(() => {}); await settle(tab);
+      r.applied = await rows(tab);
+      await tab.screenshot({path: join(out, `sx-defeature-${lang}.png`)});
+      // a hole whose wall the kernel cannot remove alone: named, and kept by the button
+      await open(tab, 'failed', made.failed);
+      await tab.selectOption('#cad-prep-kind', 'defeature').catch(() => {});
+      await set(tab, '#cad-defeature-holes', '5'); await set(tab, '#cad-defeature-fillets', ''); await set(tab, '#cad-defeature-chamfers', '');
+      r.failed = await preview(tab);
+      await tab.locator('#cad-preview-bar').screenshot({path: join(out, `sx-failed-${lang}.png`)}).catch(() => {});
+      r.keptFailed = await preview(tab, '#cad-prep-keep-failed');
+      await tab.click('#cad-prep-confirm').catch(() => {});
+      await tab.click('#cad-preview-apply').catch(() => {}); await settle(tab);
+      r.failedApplied = await rows(tab);
+      // a box enclosure 5 mm around the cube
+      await open(tab, 'cube', made.cube);
+      await tab.selectOption('#cad-prep-kind', 'enclosure').catch(() => {});
+      await tab.selectOption('#cad-enclosure-shape', 'box').catch(() => {});
+      await set(tab, '#cad-enclosure-margin', '5');
+      r.enclosure = await preview(tab);
+      await tab.click('#cad-prep-confirm').catch(() => {});
+      await tab.click('#cad-preview-apply').catch(() => {}); await settle(tab);
+      r.enclosureApplied = await rows(tab);
+      // the cavity of the box with a cube-shaped void
+      await open(tab, 'hollow', made.hollow);
+      await tab.selectOption('#cad-prep-kind', 'cavity').catch(() => {});
+      await tab.selectOption('#cad-cavity-from', 'body3').catch(() => {});
+      await tab.dispatchEvent('#cad-cavity-from', 'change').catch(() => {});
+      r.voids = await tab.evaluate(() => document.getElementById('cad-cavity-voids')?.textContent ?? null);
+      r.cavity = await preview(tab);
+      await tab.click('#cad-prep-confirm').catch(() => {});
+      await tab.click('#cad-preview-apply').catch(() => {}); await settle(tab);
+      r.cavityApplied = await rows(tab);
+      await tab.close();
+    }
+    // the box whose top is inset 0.05 mm, imported and repaired at 0.11 mm: sewn with a tolerance above the gap, which the
+    // tree says (Q14); the repair's gap edited to 0.12 mm in the tree is previewed, and the bar says it too
+    if (made.inset) {
+      const tab = await browser.newPage({viewport: {width: 1440, height: 900}});
+      tab.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
+      tab.on('pageerror', e => errors.push(String(e)));
+      await tab.goto(base + '/workspace?fresh=1&lang=en'); await tab.waitForTimeout(800);
+      await open(tab, 'inset', made.inset);
+      await tab.waitForSelector('li[data-kind="repair"] ul.cad-repair-report', {timeout: 120000}).catch(() => {});
+      result.insetTree = await tab.evaluate(() => [...document.querySelectorAll('li[data-kind="repair"] ul.cad-repair-report li')].map(li => li.textContent));
+      const form = 'li[data-kind="repair"] form.cad-feature-params';
+      await tab.fill(`${form} input[type=number]`, '0.12').catch(() => {});
+      result.insetPreview = await preview(tab, `${form} .cad-feature-preview`);
+      await tab.screenshot({path: join(out, 'sx-inset.png')});
+      await tab.close();
+    }
+    const en = result.en ?? {}, ko = result.ko ?? {};
+    check('SX on the worker with all four: defeature groups with Keep and a confirmation, the groups the kernel cannot remove kept by one button, an enclosure, a cavity of a counted void, a repair whose sewn tolerance grew',
+      en.defeature?.state === 'shown' && /^5 groups found · 5 removed · 0 kept$/.test(en.defeature.summary ?? '') && en.defeature.confirm === true && en.defeature.apply === true
+      && /^body3 · Volume [\d,.]+ → [\d,.]+ mm³/.test(en.defeature.measures ?? '')
+      && /^5 groups found · 4 removed · 1 kept$/.test(en.kept?.summary ?? '') && en.confirmed === false
+      && en.applied?.some(t => /^defeature\d+/.test(t))
+      && en.failed?.state === 'refused' && /cannot remove 1 group \(hole \d+\)\. Keep it and apply again, or use smaller sizes\./.test(en.failed.text ?? '')
+      && en.failed.keepFailed === 'Keep the 1 group that cannot be removed, and preview again'
+      && ko.failed?.keepFailed === '지울 수 없는 묶음 1개를 남기고 다시 미리보기' && /CAD 커널이 묶음 1개\(구멍 \d+\)를 지우지 못합니다/.test(ko.failed.text ?? '')
+      && en.keptFailed?.state === 'shown' && /^2 groups found · 1 removed · 1 kept$/.test(en.keptFailed.summary ?? '') && en.failedApplied?.some(t => /^defeature\d+/.test(t))
+      && en.enclosure?.state === 'shown' && /Volume 7000 mm³/.test(en.enclosure.measures ?? '') && en.enclosureApplied?.some(t => /^enclosure\d+/.test(t))
+      && en.voids === 'of 1' && ko.voids === '(1개 중)'
+      && en.cavity?.state === 'shown' && /Volume 1000 mm³/.test(en.cavity.measures ?? '') && en.cavityApplied?.some(t => /^cavity\d+/.test(t))
+      && result.insetTree?.some(l => /^The tolerance where it was sewn grew to 0\.14\d* mm\.$/.test(l))
+      && result.insetPreview?.state === 'shown' && result.insetPreview.report.some(l => /^The tolerance where it was sewn grew to 0\.14\d* mm\.$/.test(l)),
       result);
   }
 
