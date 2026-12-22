@@ -1,11 +1,12 @@
 # Copyright 2026 Yongha Kim (FieldAlgo)
 # SPDX-License-Identifier: Apache-2.0
-"""References of the Chaboche tests, written without galerkin.
+"""References of the Chaboche and Drucker-Prager tests, written without galerkin.
 
 Backward Euler updates solved by general root finders, closed forms, and a one-dimensional thick sphere
 (quadratic radial elements, scalar updates) at the load factors of a 3D run.
 """
 import numpy as np
+from scipy.integrate import solve_ivp
 from scipy.linalg import solve_banded
 from scipy.optimize import brentq, root
 
@@ -108,6 +109,81 @@ class Chaboche:
         """Plastic strain gained per stress cycle with one back stress and no isotropic hardening."""
         a = self.C[0]/self.g[0]
         return np.log((a*a - (low + self.sy)**2)/(a*a - (high - self.sy)**2))/self.g[0]
+
+
+def cone(friction, dilation, kind="compression"):
+    """(eta, xi, etabar) of the Mohr-Coulomb match."""
+    if kind == "plane_strain":
+        t, u = np.tan(friction), np.tan(dilation)
+        return 3*t/np.sqrt(9 + 12*t*t), 3/np.sqrt(9 + 12*t*t), 3*u/np.sqrt(9 + 12*u*u)
+    s = -1 if kind == "compression" else 1
+    f, d = np.sqrt(3)*(3 + s*np.sin(friction)), np.sqrt(3)*(3 + s*np.sin(dilation))
+    return 6*np.sin(friction)/f, 6*np.cos(friction)/f, 6*np.sin(dilation)/d
+
+
+def drucker_prager_step(E, nu, c0, H, constants, state, strain):
+    """Stress, state (plastic strain, kappa) and branch: seven tensor unknowns on the cone, else the apex."""
+    eta, xi, etabar = constants
+    ep, kappa = state
+    G, K = E/2/(1 + nu), E/3/(1 - 2*nu)
+    pt, st = K*np.trace(strain - ep), 2*G*dev(strain - ep)
+
+    def size(s):
+        return np.sqrt(np.sum(s*s)/2)
+    if size(st) + eta*pt <= xi*(c0 + H*kappa):
+        return st + pt*I, state, "elastic"
+    scale = max(c0, size(st), abs(pt))
+
+    def equations(z):
+        sig, dl = _unpack(z[:6])*scale, z[6]*scale/G
+        s, p = dev(sig), np.trace(sig)/3
+        return np.append(_pack(sig - st - pt*I + dl*(G*s/max(size(s), 1e-300) + K*etabar*I)),
+                         size(s) + eta*p - xi*(c0 + H*(kappa + xi*dl)))/scale
+    found = root(equations, np.append(_pack(.9*st + pt*I)/scale, 0.), tol=1e-14)
+    sig, dl = _unpack(found.x[:6])*scale, found.x[6]*scale/G
+    if np.max(np.abs(found.fun)) < 1e-11 and np.sum(dev(sig)*st) >= 0 and dl >= 0:
+        return sig, (ep + dl*(dev(sig)/(2*size(dev(sig))) + etabar/3*I), kappa + xi*dl), "cone"
+    if etabar:
+        dv = brentq(lambda v: xi/eta*(c0 + H*(kappa + xi/etabar*v)) - pt + K*v, 0, 10*max(pt, c0)/K,
+                    xtol=1e-18, rtol=1e-15)
+    else:
+        dv = (pt - xi*c0/eta)/K
+    return (pt - K*dv)*I, (ep + st/(2*G) + dv/3*I, kappa + (xi/etabar*dv if etabar else 0.)), "apex"
+
+
+def oedometer(E, nu, c, constants, strain):
+    """Axial and lateral stress of uniaxial compressive strain < 0, perfect plasticity, in closed form."""
+    G, K = E/2/(1 + nu), E/3/(1 - 2*nu)
+    eta, xi, etabar = constants
+    slope = 2*G/np.sqrt(3) - eta*K
+    dl = max(0., (-slope*strain - xi*c)/(G + K*eta*etabar))
+    size, p = 2*G*abs(strain)/np.sqrt(3) - G*dl, K*strain - K*etabar*dl
+    return p - 2/np.sqrt(3)*size, p + size/np.sqrt(3)
+
+
+def drucker_prager_sphere(E, nu, c, constants, a, b, plastic_radius):
+    """Pressure, u(a) and u(b) of a thick sphere, perfect plasticity: stress in closed form, u(a) from one ODE."""
+    eta, xi, etabar = constants
+    w = np.sqrt(3)
+    d = 1/w + 2*eta/3
+    A, B = (1/w - eta/3)/d, xi*c/d                    # yield: sigma_theta = A sigma_r + B
+    r0 = plastic_radius
+    M = brentq(lambda M: 2*M/b**3 + M/r0**3 - A*(2*M/b**3 - 2*M/r0**3) - B, 0, 1e3*c*b**3, rtol=1e-15)
+    L, S, m = 2*M/b**3, B/(A - 1), 2*(A - 1)
+
+    def radial(r):
+        return (L - 2*M/r0**3 + S)*(r/r0)**m - S
+
+    def elastic(r):
+        return r*(L*(1 - 2*nu) + M/r**3*(1 + nu))/E
+    ratio = (-1/w + etabar/3)/(1/(2*w) + etabar/3)    # plastic strain, radial over hoop: constant
+
+    def rate(r, u):
+        s = radial(r)
+        t = A*s + B
+        return (s - 2*nu*t)/E + ratio*(u/r - (t - nu*(s + t))/E)
+    inner = solve_ivp(rate, (r0, a), [elastic(r0)], method="DOP853", rtol=1e-13, atol=1e-20).y[0, -1]
+    return -radial(a), inner, elastic(b)
 
 
 def chaboche_sphere(m, a, b, pressures, elements=400):

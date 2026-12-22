@@ -117,6 +117,7 @@
 | 하중 경로를 따르는 3D 고체의 소변형 J2(von Mises) 소성(선형 등방·운동 경화, 제하·역하중, P1과 곧은 변 P2 사면체) | `galerkin.plasticity3d.solve_j2_plasticity_3d` | [계약, 검증, 한계](plasticity3d.md) | — |
 | 3D 고체의 대변형 J2(von Mises) 소성(F = Fe Fp, 로그 탄성 변형률, 선형 등방 경화, 10절점 사면체의 평균 팽창) | `galerkin.finite_strain_plasticity3d.solve_finite_strain_j2_plasticity_3d` | [계약, 검증, 한계](finite_strain_plasticity3d.md) | — |
 | 3D Chaboche 반복 소성: 여러 Armstrong–Frederick 배응력, 포화하는 등방 경화·연화, 라체팅(소변형) | `galerkin.chaboche_plasticity3d.solve_chaboche_plasticity_3d` | [계약, 검증, 한계](chaboche_plasticity3d.md) | — |
+| 흙·암석·콘크리트의 3D Drucker–Prager 소성: Mohr–Coulomb 맞춤, 별도의 팽창각, 꼭짓점 복귀(소변형) | `galerkin.drucker_prager3d.solve_drucker_prager_3d` | [계약, 검증, 한계](drucker_prager3d.md) | — |
 | 2D 적응 정상 열(P1·P2, 잔차 오차 추정, Dörfler 표시, 호출자 메시 생성기로 재메시) | `galerkin.adaptive.solve_steady_heat_adaptive` | [계약, 검증, 한계](adaptive2d.md) | — |
 | 3D 적응 정상 열(P1 사면체, 잔차 오차 추정, Dörfler 표시, Kuhn 메시의 newest-vertex bisection) | `galerkin.adaptive3d.solve_steady_heat_adaptive_3d`, `kuhn_mesh` | [계약, 검증, 한계](adaptive3d.md) | — |
 | 영역별 전도도 스윕을 위한 축소 기저 정상 열(평면·3D P1, greedy 또는 POD, 엄밀한 오차 한계) | `galerkin.reduced_basis.AffineSteadyHeat`, `reduce_steady_heat` | [계약, 검증, 한계](reduced_basis.md) | — |
