@@ -87,7 +87,9 @@ shorted. A passive conducting body in a planar model is a conductor with an open
 
 **Diode.** Piecewise linear: `i = v/blocking_resistance` below the threshold and `i = (v - electric_potential)/resistance` above
 it; the two lines meet. Both resistances are finite because an ideal diode leaves circuits undetermined: with every
-diode of a bridge off, its source floats. The leakage is counted as a loss. There is no exponential law, reverse recovery or
+diode of a bridge off, its source floats. The leakage is counted as a loss. **Keep `blocking_resistance`
+at about 1e8 Ohm or less**: voltages lose digits above. The diode voltage of a full-wave rectifier was wrong by 1.8e-5 V at 1e10 Ohm and by
+1.7e-3 V at 1e12 Ohm; 1e14 Ohm was refused. There is no exponential law, reverse recovery or
 junction capacitance.
 
 **States.** In each step the diodes' currents and voltages satisfy a linear complementarity problem on the small circuit system.
@@ -101,13 +103,13 @@ step in which the diode conducts for a part. `backward_euler_step` marks these s
 `state_change_count` the number of changes. A diode that changes state in four consecutive steps follows the time step, not the
 circuit; `CircuitChatterWarning` says so once per diode.
 
-**Interrupted currents.** A switch that opens in series with a winding or inductor leaves its current without a path. When the field, or a lumped
-inductor, loses more than half of its energy in the opening step, and again in a trial step 100 times shorter,
-`CircuitInterruptionError` refuses the run. The trial tells a jump from a decay: a current that a diode, a resistor or a source drives to 0
-within one step is accepted, one without a path collapses at any step. A decay is refused only when its time constant is below about
-1/240 of the step. The half and the 100 are conventions, not
-laws; the message gives the part `q` lost in the step and the ways out: a freewheeling diode, a resistance across the winding or along the
-leakage path, a snubber, or a smaller step. A winding whose flux passes to another winding or to eddy currents is accepted. **The
+**Interrupted currents.** A switch that opens in series with a winding or inductor leaves its current without a path. `CircuitInterruptionError` refuses such a run. When
+the energy of the field, or of a lumped inductor, changes by more than half in the opening step, the opening is repeated in a trial step 100
+times shorter, once with the switches open and once with them held closed. The run is refused when the two differ by more than half of the
+energy. A source that jumps, a current that rises, and a current that a diode or resistor takes to 0 within the step are the same in
+both and are accepted; a current without a path is gone at once. A decay is refused only when its time constant is below about 1/240 of the
+step. The half and the 100 are conventions, not laws; the message gives both measured parts and the ways out: a freewheeling diode, a
+resistance across the winding or along the leakage path, a snubber, or a smaller step. A winding whose flux passes to another winding or to eddy currents is accepted. **The
 field counts as one group**, so cutting a small winding while a large flux stays is not refused. `numerical_dissipation` holds,
 per step, the supplied energy that neither a loss nor the stored energies account for: check it at every opening.
 
@@ -189,6 +191,9 @@ references are exact between events, with the events found by root finding. Test
 | W12 | Energy balance of H and F by the trapezoidal rule, `numerical_dissipation` included (weak: that field closes the balance by its definition) | ≤ 1e-3 | 8.8e-5 |
 | W13 | Load voltage two steps after every event of H | ≤ 1e-2 of the amplitude | 5.3e-5 |
 | W14 | Injected faults: no restart, threshold ignored, leakage loss dropped, states frozen, interruption rule off | all detected | all detected |
+| W18 | What interrupts a current, registered after an independent review. An unrelated switch opens while a source jumps (1 V to 100 V, 5 A to −5 A and to 1 A; winding or lumped inductor), and equals the run in which it stays closed (backward Euler) | accepted; ≤ 1e-10 | met; 7.5e-16 |
+| W18 | A diode against 5 kV takes the current to 0 within the step; one of two parallel switches opens; a snubber with a ring period of 10, 1 and 0.1 steps; a resistance with `L/R` = 1/50 step | accepted | met |
+| W18 | Two switches in series, or in parallel, open together; a winding cut while another's current rises; a snubber of 1/1000 step; `L/R` = 1/1000 step | refused | met |
 | W15, W16, W17 | Identical bytes; refusals by name; one warning for alternating states and none in H, F, K | met | met |
 
 The causes of the three misses were found after the result (*post hoc*); no gate was changed.
@@ -212,12 +217,8 @@ Reported, not gated: ngspice 42 with an exponential diode differs by at most 0.4
 - Winding and inductor currents start at 0. Only capacitors take an initial value.
 - When symmetry leaves part of a device out of the model, adapt `length` and the turns yourself: the solver does not know the
   missing part.
-- A voltage step on a loop of voltage sources and capacitors gives an impulse current that grows as `1/dt`; a current step
-  into a winding or an inductor gives such a voltage. **With the default `"bdf2"` a false impulse of the opposite sign follows
-  in the second step.** In units of the exact impulse over one step (`C V/dt`, `L I/dt`) the two steps are 1 and −0.5 for a
-  step at `time[0]`, constant sources included, and 1.5 and −0.5 for a later one. The `electric_power` of the second step has the
-  wrong sign, and after a step at `time[0]` the current summed over the steps gives half of the charge; the capacitor
-  voltage and the flux linkage themselves are right. `"backward_euler"` gives 1 and 0. Use it for such circuits, ramp the source over
-  several steps, or add the resistance the real circuit has.
+- A step applied to a loop of voltage sources and capacitors gives a first-step impulse current that grows as `1/dt`; a
+  current step into a winding or an inductor gives such a voltage. Ramp the source, or add the resistance the real
+  circuit has.
 - An overdamped circuit has a fast start: resolve its short time constant (E2, damping ratio 3).
 - macOS and Windows were not measured.

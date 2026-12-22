@@ -322,7 +322,7 @@ def test_m9_a_fast_decay_is_no_interruption(monkeypatch, record_property):
         r = _shunted(part*inductance/1e-4)
         accepted[part] = float(r.current["w"][201]/r.current["w"][200])
     record_property("m9 shunt", {"inductance": inductance, "current left": accepted})
-    with pytest.raises(CircuitInterruptionError, match="100 times shorter"):
+    with pytest.raises(CircuitInterruptionError, match="at once"):
         _shunted(1000*inductance/1e-4)
     monkeypatch.setitem(cec.INJECT, "interruption_trial", False)
     with pytest.raises(CircuitInterruptionError):

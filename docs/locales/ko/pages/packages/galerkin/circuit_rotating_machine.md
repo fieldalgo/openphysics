@@ -97,12 +97,13 @@ print(result.current["load"].max(), result.torque.min())             # A, N m
 - `numerical_dissipation`(걸음마다 J)은 공급한 에너지에서 손실, 저장 에너지의 변화, 토크 곱하기 각도를 뺀 값입니다. 시간 간격과 메시가
   잃은 몫이며 부호는 어느 쪽이든 될 수 있습니다.
 
-**끊긴 전류**는 [정지 메시에서와 같이](circuit_eddy_current.md#diodes-and-switches) 거부합니다. 회전자가 돌 때는 스위치가 열리는 위치에서 권선
+**끊긴 전류**는 [정지 메시에서와 같이](circuit_eddy_current.md#diodes-and-switches) 거부합니다. 회전자가 돌 때는 회전자를 스위치가 열리는 위치에 세워 두고 권선
 전류만의 에너지를 잽니다. 그래서 자석이 끊긴 전류를 가리지도, 거부를 일으키지도 않습니다.
 
 ## 검증
 
-기준은 코드보다 먼저 등록했습니다. 끊긴 전류의 규칙은 작업 중에, 판정하는 실행보다 앞서 두 번 개정했습니다. Linux 컨테이너, BLAS
+기준은 코드보다 먼저 등록했습니다. 끊긴 전류의 규칙은 작업 중에 세 번 개정했고, 마지막은 첫 판정과 독립 검토
+뒤였습니다. 그 뒤 M9와 M11을 다시 판정했고 결론은 같았습니다. Linux 컨테이너, BLAS
 스레드 하나, OpenBLAS Haswell과 SkylakeX 커널에서 쟀고 큰 쪽을 적었습니다. 시험은
 `tests/galerkin/test_circuit_rotating_machine.py`입니다.
 
