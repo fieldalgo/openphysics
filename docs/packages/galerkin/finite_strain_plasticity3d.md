@@ -1,0 +1,176 @@
+# 3D finite-strain J2 (von Mises) plasticity
+
+[한국어](../../locales/ko/pages/packages/galerkin/finite_strain_plasticity3d.md)
+
+`galerkin.finite_strain_plasticity3d.solve_finite_strain_j2_plasticity_3d` follows an elastoplastic
+solid through large strains and rotations along a path of load factors: stretching, bending or
+expanding a metal part well past yield, with unloading and reversal. It is the finite-strain
+counterpart of [`solve_j2_plasticity_3d`](plasticity3d.md), with the same loads, meshes and solver
+controls (no kinematic hardening; see Limits).
+
+```python
+import numpy as np
+from galerkin.mesh3d import box_mesh
+from galerkin.quadratic_mesh3d import QuadraticMesh3D
+from galerkin.finite_strain_plasticity3d import solve_finite_strain_j2_plasticity_3d
+
+mesh = QuadraticMesh3D(box_mesh(1.0, 1.0, 1.0, 2, 2, 2))
+held = {}
+for c, tag in enumerate(("x0", "y0", "z0")):                 # rollers on three faces
+    held.update({(int(n), c): 0.0 for n in np.unique(mesh.tagged_faces[tag])})
+held.update({(int(n), 0): 0.5 for n in np.unique(mesh.tagged_faces["x1"])})   # stretch to 1.5
+result = solve_finite_strain_j2_plasticity_3d(
+    mesh, youngs_modulus=200e9, poisson_ratio=0.3, yield_stress=250e6,
+    isotropic_hardening_modulus=10e9, prescribed_displacement=held,
+    load_factors=list(np.linspace(0.05, 1.0, 20)))
+result.cauchy_stress                 # (T, 3, 3) Pa
+result.equivalent_plastic_strain     # (T,) accumulated plastic strain
+result.deformation_gradient          # (T, 3, 3)
+```
+
+## Model
+
+The deformation gradient splits multiplicatively, `F = Fe Fp`, with zero plastic spin. The elastic
+energy is logarithmic (Hencky) in the elastic left stretch:
+
+    tau = lambda tr(eps_e) I + 2 mu eps_e,    eps_e = 1/2 ln(be),    be = Fe Fe^T,
+    f = |dev tau| - sqrt(2/3) (sigma_y + H ep),    -1/2 L_v be = dgamma n be,    n = dev tau / |dev tau|,
+
+with `tau` the Kirchhoff stress, `H >= 0` linear isotropic hardening (`None` or 0 is perfect
+plasticity) and `ep` the accumulated plastic strain. A small deformation gives the material of
+`solve_j2_plasticity_3d` without kinematic hardening.
+
+- **Integration.** The backward exponential map (Weber and Anand 1990; Eterovic and Bathe 1990;
+  Simo 1992): the trial state `be_tr = F Cp^-1 F^T` is returned in its principal logarithmic
+  strains by the closed-form radial return of `plasticity3d` (without back stress), and
+  `be = exp(2 eps_e)`. The flow is deviatoric, so det Cp^-1 = 1 is kept by the update itself;
+  nothing rescales the determinant (F6 measures it). The state per integration point is Cp^-1 and
+  `ep`; F - I and Cp^-1 - I are carried apart from the identity, with `log1p`/`expm1` on the
+  eigenvalues of `be_tr - I`, so small strains keep their digits.
+- **Tangent.** Total Lagrangian, `P = tau F^-T`, with the exact consistent tangent. The
+  derivative of the logarithm uses its divided differences; equal or nearly equal eigenvalues take
+  their limit (a series in the relative gap below 1e-4). The update has an incremental potential,
+  so the tangent is its Hessian and symmetric (measured to 2e-16, F5b).
+- **Elements.** Linear tetrahedra (`Mesh3D`) take one point; ten-node tetrahedra
+  (`QuadraticMesh3D`, straight or with `curved_faces` spheres as in plasticity3d) take the positive
+  four-point rule.
+- **Mean dilatation.** On ten-node tetrahedra `mean_dilatation=True` (the default) uses
+  `F_bar = (J_bar/J)^(1/3) F` at every point, with `J_bar` the element's ratio of current to
+  reference volume from the same quadrature (|det J| weights on curved elements). `F_bar` enters
+  the incremental potential, so the internal force is its gradient and the tangent stays
+  symmetric: the nonlinear counterpart of the P2–P0 mixed element (Nagtegaal; Simo, Taylor and
+  Pister). It removes the volumetric locking of isochoric plastic flow (G1, L1). On linear
+  tetrahedra `J_bar = J`, so the flag changes nothing there.
+- **Loads.** Dead loads in the reference configuration (prescribed displacements, a body force
+  density per reference volume, tractions per reference area), all scaled by the load factor; the
+  factors may rise, fall and change sign.
+- **Solver.** Newton's method with the consistent tangent, the line search, the halving (at most 8
+  in a row, `STEP_CUT_LIMIT`) and the acceptance rules of `solve_j2_plasticity_3d`. An increment
+  whose iterate inverts an element (det F <= 0) is halved. A failure raises
+  `FiniteStrainPlasticityConvergenceError` with the last converged factor and displacement.
+
+## Result fields with the mean dilatation
+
+| Field | Computed from |
+|---|---|
+| `deformation_gradient`, `jacobian` | F, the gradient of the displacement, and det F (not F_bar) |
+| `kirchhoff_stress` | tau(F_bar), the constitutive Kirchhoff stress |
+| `cauchy_stress`, `von_mises_stress` | tau(F_bar)/J_bar (det F_bar = J_bar); von Mises of the mean Cauchy stress |
+| `first_piola_kirchhoff_stress` | tau(F_bar) F_bar^-T |
+| `elastic_left_cauchy_green`, `inverse_plastic_right_cauchy_green`, `equivalent_plastic_strain` | the state of the update with F_bar |
+
+The internal force is the integral of `P(F_bar) : dF_bar/du`, not of `P(F_bar) : dF/du`; the two
+differ by the coupling through J_bar. Without the mean dilatation F_bar = F. Per-element fields
+are the means of the four points (|det J|-weighted on curved elements);
+`point_inverse_plastic_right_cauchy_green` (T, Q, 3, 3) and `point_equivalent_plastic_strain`
+(T, Q) are the state at every point. Homogeneous fields cannot tell these choices apart
+(F_bar = F there); the assembled tangent against differences of the assembled force (F5b) and the
+stress-field pressure against the reaction pressure (G1p below) can.
+
+## Validation
+
+Criteria F1–F7, G1 and L1 were registered before the solver existed, with an amendment before any
+code (E = 200 GPa, nu = 0.3, sigma_y = 250 MPa; H = 10 GPa or 0 as stated). The references are
+independent of the engine (`tests/galerkin/finite_strain_plasticity3d_references.py`): R1 a
+material point integrated on Fp (polar decomposition by SVD, the matrix exponential, a scalar root
+search), R2 uniaxial stress in closed form in the logarithmic strain, R3 the thick sphere as a
+one-dimensional total-Lagrangian problem in the reference radius (1600 P2 elements; against Lamé at
+u(a) = 1e-9 a: 1.4e-8; 400 against 1600 elements: 1.9e-8). Tests:
+`tests/galerkin/test_finite_strain_plasticity3d.py`; the rows marked gated run only with
+`OPENPHYSICS_FINITE_STRAIN_PLASTICITY3D_GATES=1`. "MD" is P2 with the mean dilatation, "full" P2
+without it. Measured on OPENBLAS_CORETYPE=SkylakeX, one thread, unless stated.
+
+| | Check | Criterion | Measured | |
+|---|---|---|---|---|
+| F1 | uniaxial stress on a 2 × 2 × 2 block, rollers, stretch 1 → 1.5 then elastic unloading, and 1 → 0.7; H = 0 and 10 GPa; P1, full, MD; against R2 | displacement, Cauchy stress, ep, Cp^-1, reaction ≤ 1e-10 | ≤ 5.0e-11 on SkylakeX; on Haswell the Cauchy stress of MD, H = 0, tension is 2.0e-10, every other value ≤ 1e-10 | **registered, not met** (one case on Haswell) |
+| F2 | homogeneous simple shear γ 0 → 1 → 0.5 (150 factors) and F = I + tA (100 factors), boundary prescribed; H = 0 and 10 GPa; P1 and MD; against R1 at the same factors | tau, ep, Cp^-1 ≤ 1e-10 | ≤ 6.4e-12 | met |
+| F3 | superposed rigid rotation: 20 material states; the F2 shear path on a block rotated 0 → 90° about (1, 2, 3) during the flow | ≤ 1e-12 (point), ≤ 1e-10 (block) | 1.9e-14; 3.6e-13 (P1), 7.6e-14 (MD) | met |
+| F4 | small-strain limit against `solve_j2_plasticity_3d` (H = 10 GPa; full P2): uniaxial block (P1), pure shear (P2), sphere n = 4 (curved P2); amplitudes 16, 8, 4, 2 εy | d ≤ 10 × the largest strain; log₂ of each consecutive ratio in [0.8, 1.2] | bound: met for every case (largest d/strain 8.5, pure-shear stress); order: met for the displacement (uniaxial 1.01–1.08, sphere 0.90–0.95) and the sphere stress (1.03–1.10); not met for the pure-shear stress (1.73–1.87) and ep (0.69–1.85), the uniaxial stress (0.63–1.33) and ep (0.41–0.89) and the sphere ep (0.55–0.85); the pure-shear displacement is identical to rounding | **registered, not met** (order clause, 5 of 9) |
+| F5a | material tangent dP/dF against central differences, 10 elastic and 10 plastic states with equal-eigenvalue states | ≤ 1e-6 | 4.3e-10 | met |
+| F5b | assembled tangent against central differences on the sphere n = 4 at u(a) = 0.05a (plastic); gated | ≤ 1e-6; symmetry ≤ 1e-11 | P1 1.9e-10, full 4.7e-10, MD 7.5e-9; symmetry ≤ 2.1e-16 | met |
+| F5c | Newton order estimates q on the sphere n = 4 G1 paths (P1, full, MD): triples of scaled residuals in (1.24e-10, 1e-1] | ≥ 90 % with q ≥ 1.8; ≥ 10 triples | 231 triples; q ≥ 1.8: full 98 %, P1 36 %, MD 53 % (pooled 60 %) | **registered, not met** (share) |
+| F6 | det Cp^-1 after F2, F3 and G1 (n = 8, MD; gated) | \|det − 1\| ≤ 1e-12; positive definite | ≤ 1.0e-14; 2.2e-15 | met |
+| F7 | patch test: 3 × 3 × 3 block, interior nodes moved up to 0.25 cell, boundary on F = I + tA, interior free; P1, full, MD | interior displacement and element state ≤ 1e-10 | displacement ≤ 2.4e-16, stress ≤ 1.4e-14 | met |
+| G1 | sphere a = 0.1 m, b = 0.2 m, H = 0, inner face displaced radially to 0.2a in 40 factors; nominal inner pressure and mean outer radial displacement at u(a)/a = 0.05, 0.1, 0.2 against R3; curved MD n = 4, 6, 8; gated | n = 8 ≤ 1e-2; each falls; fitted order ≥ 1.0 | n = 8: ≤ 8.8e-3; every error falls; orders 1.2 to 6.3 | met |
+| L1 | elastic sphere u(a) = 1e-4 a, nu = 0.3 and 0.4999, curved MD n = 8; gated | at 0.4999 ≤ 2 × at 0.3, and ≤ 1e-3 | 0.3: 1.8e-4, 4.2e-4; 0.4999: 2.4e-4, 7.8e-4 | met |
+| B | both OpenBLAS kernels, Haswell and SkylakeX | the same verdicts | F1 differs (above) | **registered, not met** |
+
+F1: with H = 0 the stress of a perfectly plastic state is deviatoric at yield plus the pressure
+`K ln J_bar`, and K/sigma_y ≈ 1300 turns the last digits of the displacement into the stress: the
+displacement agrees with R2 to 2.3e-11 (Haswell) and 5.9e-12 (SkylakeX). A tighter solver tolerance
+(1e-14) does not reduce it (2.8e-10), so it is rounding, not convergence.
+
+F4: the bound holds everywhere, but the registration assumed every difference falls at first
+order. The pure-shear stress differs at second order (the first-order term vanishes by symmetry:
+the finite-strain normal stresses are O(γ²)), and the ep differences near first yield do not
+scale (the yield point itself moves by O(ε²) while ep ∝ ε − εy). The test asserts the bound for
+every case and the order for the three pairs where it holds.
+
+F5c: Newton converges quadratically, but the triple estimate `ln(e3/e2)/ln(e2/e1)` reaches 2 only
+asymptotically; with a constant e_(k+1) ≈ C e_k², C ≈ 10, the iterates near 1e-2 give q of 0.6 to
+1.7. MD adds a few line-search updates at the start of each perfectly plastic increment (10 to 12
+updates per factor against 5 to 6 for full P2). Post hoc diagnostic over the pairs with e_k ≤ 1e-2 above the bound: the median of e_(k+1)/e_k² is
+8.3 (P1), 3.7 (full) and 13.6 (MD), the largest 26.9, 13.2 and 136.
+
+### Volumetric locking (G1r and G1p, reported)
+
+Errors of the G1 outputs (nominal inner pressure, outer radial displacement) at u(a) = 0.2a:
+
+| | n = 4 | n = 6 or 8 | n = 8 or 16 |
+|---|---|---|---|
+| MD (n = 4, 6, 8) | 5.4e-3, 7.0e-2 | 1.1e-3, 8.7e-3 | 6.6e-4, 5.0e-3 |
+| full (n = 4, 6, 8) | 6.4e-2, 1.4e-1 | 3.2e-2, 4.3e-2 | 1.7e-2, 1.7e-2 |
+| P1 (n = 4, 8, 16) | 2.3, 1.2e-2 | 0.72, 5.4e-3 | 0.20, 1.8e-3 |
+
+Linear tetrahedra lock under the isochoric plastic flow: the inner pressure is 2.3 times too
+large at n = 4 and still 20 % at n = 16 (falling at order 1.8). Full P2 is within 2 % at n = 8.
+In the elastic sphere at nu = 0.4999 (L1) the pressure error is 18.4 (P1), 3.9e-2 (full) and
+2.4e-4 (MD). G1p, the inner Cauchy pressure from the radial stress of the two innermost element
+layers extrapolated to R = a against the pressure from the reaction over the current inner area:
+MD 4.7e-2, 2.3e-2, 1.3e-2 at u(a) = 0.05a for n = 4, 6, 8 (9.4e-3 at 0.2a, n = 8); full 3.9e-1,
+1.4e-1, 6.6e-2 (1.9e-1 at 0.2a, n = 8). The mismatch falls with n for both; the mean-dilatation
+element-constant pressure is the better stress field.
+
+Fault injections (each replaced one line of the engine): the logarithmic strain replaced by
+½(be − I), the trial state Fᵀ Cp⁻¹ F, be left at the trial, the linearised update, the
+−P F⁻ᵀ tangent term dropped, the equal-eigenvalue limit set to 0, J_bar from the first point, the
+mean-dilatation tangent without its J_bar coupling, the ep increment without √(2/3), and curved
+J_bar with equal weights. Each was caught by the registered criteria.
+
+Cost (one thread): the G1 path (40 factors) at curved P2 n = 8 (7803 unknowns) takes 296 Newton
+updates and 311 s with MD and 162 s without; P1 n = 16 (7803 unknowns) 168 s.
+
+## Limits
+
+- Linear isotropic hardening only. No kinematic hardening: the small-strain Prager back stress has
+  several non-equivalent finite-strain extensions. No saturation hardening, rate dependence,
+  temperature, damage, anisotropy or plastic spin.
+- Dead loads only: no follower pressure; no contact.
+- Linear tetrahedra lock in isochoric plastic flow (above); use ten-node tetrahedra with the mean
+  dilatation. There is no F-bar for linear tetrahedra.
+- The stress of a perfectly plastic state carries the rounding of `K ln J_bar` (F1: up to 2.0e-10
+  of the stress on one OpenBLAS kernel).
+- Under perfect plasticity the mean-dilatation Newton iteration needs several line-search
+  updates before its quadratic phase (F5c).
+- One sparse LU per Newton update, as in plasticity3d. JAX and PyTorch values are refused
+  (TypeError).
