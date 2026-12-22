@@ -292,7 +292,7 @@ def run(mesh, inputs, el, report, kept):
     try:
         solved = solve(lifted, el, temperature)
     except ValueError as exc:
-        return _elastic_refusal(exc)
+        return unsolved_refusal(exc, lifted.unknowns) or _elastic_refusal(exc)
     structure, u, vm, principal = structure_values(lifted, inputs, el, solved, None)
     values = structure if inputs["kind"] == "structural" else dict(**values, structure=structure)
     out = study_runs._field_and_surface(mesh, inputs, None, None if temperature is None else [temperature], None)
@@ -300,6 +300,19 @@ def run(mesh, inputs, el, report, kept):
     out["field"]["quadratic_edges"] = cad_replay._packed(lifted.edges, "<u4")
     return dict(solver_version=solved[1], values=values, field=out["field"], surface=out["surface"],
                 mesh=dict(element_order=2, quadratic_nodes=lifted.quadratic_nodes))
+
+
+def unsolved_refusal(exc, unknowns):
+    """CAD_STRUCTURE ``unsolved``: above ``MAXIMUM_FACTORED_UNKNOWNS`` the order 2 solve iterates alone
+    (section 15.4), and an iteration galerkin does not accept leaves the system unsolved; ``params``
+    ``{reason, unknowns, factored_limit, element_order}``. None for another failure."""
+    if "direct_fallback is off" not in str(exc):
+        return None
+    return dict(ok=False, code="CAD_STRUCTURE", refused=f"The elastic system of {unknowns:,} second-order unknowns "
+                f"was not solved: above {MAXIMUM_FACTORED_UNKNOWNS:,} unknowns the solver only iterates, and its "
+                "iteration was not accepted. Use a larger mesh size or element order 1.",
+                params=dict(reason="unsolved", unknowns=int(unknowns), factored_limit=MAXIMUM_FACTORED_UNKNOWNS,
+                            element_order=2))
 
 
 def _kept_heat(lifted, heat_inputs, kept):

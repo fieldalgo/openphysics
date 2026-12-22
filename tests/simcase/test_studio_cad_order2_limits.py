@@ -120,3 +120,14 @@ def test_the_estimate_route_refuses_order_2_where_order_1_is_accepted(native, mo
         "CAD_MESH_LIMIT", "unknowns", 2)
     assert estimate(h, None)["ok"] and estimate(h, 1)["ok"]
 
+
+def test_an_iteration_not_accepted_above_the_factored_bound_has_its_own_reason():
+    from simcase.studio import cad_structure_p2
+    # galerkin's words for it, as an order 2 cantilever of 87,138 unknowns gave them
+    exc = ValueError("the elastic system of 85,983 unknowns was not solved: the iteration was not accepted (its cap, "
+                     "its correction test or a check of the solve), and direct_fallback is off, so nothing was factored")
+    refused = cad_structure_p2.unsolved_refusal(exc, 87_138)
+    assert refused["code"] == "CAD_STRUCTURE" and refused["params"] == dict(
+        reason="unsolved", unknowns=87_138, factored_limit=76_000, element_order=2)
+    assert "larger mesh size or element order 1" in refused["refused"]
+    assert cad_structure_p2.unsolved_refusal(ValueError("the supports leave 1 rigid motion free"), 10) is None
