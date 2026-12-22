@@ -284,7 +284,7 @@
   "included_angle": {"dimension": {}, "unit": "rad", "menu": ["deg", "rad"], "kind": "ordinary", "rank": ["scalar"], "domain": {"min_exclusive": "0", "max_exclusive": "180 deg"}, "band": null, "places": ["api"], "description": {"en": "Included angle between two plates with a common edge.", "ko": "공통 모서리를 가진 두 판 사이의 끼인각."}},
   "second_moment_of_area": {"dimension": {"L": 4}, "unit": "m^4", "menu": ["mm^4", "cm^4", "m^4"], "kind": "ordinary", "rank": ["scalar"], "domain": {"min_exclusive": "0"}, "band": null, "places": ["api"], "description": {"en": "Second moment of area of a cross-section about its bending axis.", "ko": "굽힘축에 대한 단면 2차 모멘트."}},
   "cross_section_area": {"dimension": {"L": 2}, "unit": "m^2", "menu": ["mm^2", "cm^2", "m^2"], "kind": "ordinary", "rank": ["scalar"], "domain": {"min_exclusive": "0"}, "band": null, "places": ["api"], "description": {"en": "Area of a member cross-section.", "ko": "부재 단면의 면적."}},
-  "shear_correction_factor": {"dimension": {}, "unit": "1", "menu": ["1"], "kind": "ordinary", "rank": ["scalar"], "domain": {"min_exclusive": "0"}, "band": null, "places": ["api", "result"], "description": {"en": "Shear correction factor kappa: the shear stiffness of a beam is kappa G A.", "ko": "전단 보정 계수 kappa: 보의 전단 강성은 kappa G A."}},
+  "shear_correction_factor": {"dimension": {}, "unit": "1", "menu": ["1"], "kind": "ordinary", "rank": ["scalar"], "domain": {"min_exclusive": "0"}, "band": null, "places": ["document", "api", "result"], "description": {"en": "Shear correction factor kappa: the shear stiffness of a beam is kappa G A.", "ko": "전단 보정 계수 kappa: 보의 전단 강성은 kappa G A."}},
   "critical_force": {"dimension": {"M": 1, "L": 1, "T": -2}, "unit": "N", "menu": ["N"], "kind": "ordinary", "rank": ["scalar"], "domain": {"min_exclusive": "0"}, "band": null, "places": ["result"], "description": {"en": "Critical (buckling) axial force of a column (output).", "ko": "기둥의 임계(좌굴) 축력(출력)."}},
   "critical_force_per_length": {"dimension": {"M": 1, "T": -2}, "unit": "N/m", "menu": ["N/m"], "kind": "ordinary", "rank": ["scalar"], "domain": {"min_exclusive": "0"}, "band": null, "places": ["result"], "description": {"en": "Critical in-plane compressive force per unit edge length of a plate (output).", "ko": "판의 모서리 길이당 임계 면내 압축력(출력)."}},
   "plate_buckling_coefficient": {"dimension": {}, "unit": "1", "menu": ["1"], "kind": "ordinary", "rank": ["scalar"], "domain": {"min_exclusive": "0"}, "band": null, "places": ["result"], "description": {"en": "Plate buckling coefficient k = N_cr b^2/(pi^2 D) (output).", "ko": "판 좌굴 계수 k = N_cr b^2/(pi^2 D)(출력)."}},
@@ -2953,6 +2953,18 @@
    "hint": false,
    "description": {"en": "A direction normal to a surface, given by its components (the reader scales it to unit length).", "ko": "면에 수직인 방향, 성분으로 줌(읽을 때 길이 1로 맞춤)."}
   },
+  "material_axis": {
+   "dimension": {},
+   "unit": "1",
+   "menu": ["1"],
+   "kind": "ordinary",
+   "rank": ["vector"],
+   "domain": null,
+   "band": null,
+   "places": ["document"],
+   "hint": false,
+   "description": {"en": "The direction of a laminated shell's material axis in global components: projected on each facet it is the fibre angle zero.", "ko": "적층 쉘 재료 축의 방향(전역 성분): 각 면에 투영하면 섬유 각 0."}
+  },
   "electromechanical_coupling_factor": {
    "dimension": {},
    "unit": "1",
@@ -4362,7 +4374,7 @@
    "rank": ["scalar"],
    "domain": {"min_exclusive": "0"},
    "band": null,
-   "places": ["api"],
+   "places": ["document", "api", "result"],
    "description": {"en": "Thickness of a layer; a stack of layers gives one value per layer.", "ko": "층의 두께. 여러 층이면 층마다 값 하나."}
   },
   "radius": {
@@ -4373,7 +4385,7 @@
    "rank": ["scalar"],
    "domain": {"min_exclusive": "0"},
    "band": null,
-   "places": ["api"],
+   "places": ["document", "api"],
    "description": {"en": "A radius: a step-index fiber's core, a cylinder's.", "ko": "반지름: 계단형 굴절률 광섬유의 코어나 원기둥의 반지름."}
   },
   "curvature": {

@@ -1345,6 +1345,9 @@ HYPERELASTIC_DOCUMENT_MENUS = {"ogden_relative_weight": ("1",), "ogden_exponent"
 # plane (a document key); gap gains the result place.
 CONTACT_DOCUMENT_OUTPUT_ONLY = {"contact_pressure": "Pa", "contact_force": "N", "contact_area": "m^2"}
 CONTACT_DOCUMENT_MENUS = {"normal_direction": ("1",)}
+# The registry addition of simcase's mechanics.plate2d and mechanics.shell3d documents: a laminated shell's material
+# axis (a document direction); thickness, radius and shear_correction_factor gain the document place.
+SHELL_DOCUMENT_MENUS = {"material_axis": ("1",)}
 #: the outputs of simcase's piezoelectric.modes3d documents: the coupling of a resonance/antiresonance pair and the
 #: modal assurance criterion of its shapes
 PIEZO_MODES_DOCUMENT_OUTPUT_ONLY = {"electromechanical_coupling_factor": "1", "modal_assurance_criterion": "1"}
@@ -1483,7 +1486,7 @@ def test_r11_every_menu_equals_the_design_table():
               CONTACT_DOCUMENT_MENUS, HYPERELASTIC_MODEL_MENUS, FATIGUE_MENUS, RESPONSE_SPECTRUM_MENUS,
               NONLINEAR_MATERIAL_MENUS, HYPERELASTIC_DOCUMENT_MENUS, PIEZO_MODES_DOCUMENT_OUTPUT_ONLY,
               PIEZO_HARMONIC_DOCUMENT_OUTPUT_ONLY, PIEZO_LOSS_MENUS, TOPOLOGY3D_OUTPUT_ONLY, RANS_MENUS,
-              ROTATING_MACHINE_MENUS, LEVEL_SET_MENUS)
+              ROTATING_MACHINE_MENUS, LEVEL_SET_MENUS, SHELL_DOCUMENT_MENUS)
     assert set().union(*tables) == set(BASES) and sum(len(t) for t in tables) == len(BASES)
     for base, menu in {**DESIGN_MENUS, **PHASE2_MENUS, **PHASE3_MENUS, **PHASE3_L3_MENUS,
                        **PHASE3_L3_RADIUS_MENUS, **GROUP_INDEX_MENUS, **PML_SEARCH_MENUS, **MAGNETOSTATICS_MENUS,
@@ -1495,7 +1498,7 @@ def test_r11_every_menu_equals_the_design_table():
                        **PLASTICITY_MENUS, **ADAPTIVE_MENUS, **TRANSFER_MENUS, **TOPOLOGY_MENUS,
                        **PHASE_CHANGE_MENUS, **RANDOM_VIBRATION_MENUS, **STRESS_OPTIC_MENUS,
                        **COHESIVE_MENUS, **PLASTICITY_DOCUMENT_MENUS,
-                       **HYPERELASTICITY_DOCUMENT_MENUS, **CONTACT_DOCUMENT_MENUS,
+                       **HYPERELASTICITY_DOCUMENT_MENUS, **CONTACT_DOCUMENT_MENUS, **SHELL_DOCUMENT_MENUS,
                        **HYPERELASTIC_MODEL_MENUS, **FATIGUE_MENUS, **RESPONSE_SPECTRUM_MENUS,
                        **NONLINEAR_MATERIAL_MENUS, **HYPERELASTIC_DOCUMENT_MENUS, **PIEZO_LOSS_MENUS,
                        **RANS_MENUS, **ROTATING_MACHINE_MENUS, **LEVEL_SET_MENUS}.items():
@@ -1949,7 +1952,12 @@ def test_p2_names_are_legal_with_their_unit_and_places():
     assert units.quantity("level_set").places == ("api", "result")
     assert units.quantity("surface_tension").places == ("api",)
     assert units.quantity("advection_velocity").places == ("api",)
-    assert len(units._ENTRIES) == 478 and len(names) == 632
+    # simcase's mechanics.plate2d and mechanics.shell3d documents add material_axis (document) and the document place
+    # of thickness, radius and shear_correction_factor (thickness also the result place): 478 and 632 until then.
+    assert units.quantity("material_axis").places == ("document",) and units.quantity("material_axis").unit == "1"
+    for name in ("thickness", "radius", "shear_correction_factor"):
+        assert "document" in units.quantity(name).places, name
+    assert len(units._ENTRIES) == 479 and len(names) == 633
 
 
 P3_L2_NAMES = {  # name: (canonical unit, places) for every name L2 commit 5 of the galerkin step makes legal
@@ -1959,7 +1967,8 @@ P3_L2_NAMES = {  # name: (canonical unit, places) for every name L2 commit 5 of 
     "angular_frequency": ("rad/s", ("api",)),
     "curvature": ("1/m", ("api", "result")),
     "decay_rate": ("1/s", ("api", "result")),
-    "thickness": ("m", ("api",)),
+    # the document and result places: simcase's plate and shell documents (their summaries echo the plies)
+    "thickness": ("m", ("document", "api", "result")),
     "displacement_gradient": ("1", ("api", "result")),
     "strain_energy_density": ("J/m^3", ("result",)),
 }
@@ -2023,7 +2032,7 @@ def test_p3_l3_names_are_legal_with_their_unit_and_places():
     assert q("1 C/m^2", "electric_flux_density") == 1.0 and convert("1 C/m2", "electric_flux_density").error.fix
 
 
-P3_L3_RADIUS = {"radius": ("m", ("api",))}  # name: (canonical unit, places), the name L3 commit 11d0 makes legal
+P3_L3_RADIUS = {"radius": ("m", ("document", "api"))}  # document place: simcase's shell surfaces  # name: (canonical unit, places), the name L3 commit 11d0 makes legal
 
 
 def test_p3_l3_radius_is_legal_with_its_unit_and_places():
