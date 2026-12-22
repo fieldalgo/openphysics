@@ -60,7 +60,7 @@ bit, with no mesh time ([on an existing mesh](thermal_steady3d.md#on-an-existing
 | `physics.<name>.prescribed_temperature` | `{boundary name: temperature}` in K |
 | `physics.<name>.inward_heat_flux` | `{boundary name: flux}` in W/m², positive into the model |
 | `physics.<name>.convection` | `{boundary name: {"heat_transfer_coefficient", "ambient_temperature"}}` |
-| `materials.<m>.electrical_conductivity` | one constant value in S/m, more than zero, for every region whose material is `m`; or a `linear_resistivity` model ([below](#temperature-dependent-conductivity)) |
+| `materials.<m>.electrical_conductivity` | one constant value in S/m, more than zero, for every region whose material is `m`; or a `linear_resistivity` model ([below](#temperature-dependent-conductivity)); or a physmat sigma(T) table, `"physmat:copper_vs_temperature"` (read as in [`joule.temperature2d`](electric_joule.md), 1/sigma linear, not extrapolated) |
 | `physics.<name>.initial_temperature` | K, where the Picard iteration starts; required with a conductivity model and taken only then |
 | `physics.<name>.iteration` | `temperature_tolerance` (required), `relative_tolerance` (1e-10), `iteration_limit` (100), `relaxation_factor` (0.5, in (0, 1]; Picard only), `method` (`"picard"` by default, or `"newton"`); required with a conductivity model and taken only then |
 | `materials.<m>.thermal_conductivity` | in W/(m K), for every region whose material is `m` |
@@ -295,7 +295,7 @@ of 1e21 (balance 1.2e-8 to 1.3e-8).
 - The heat stage above 10,000 free temperature unknowns is solved by the iteration of
   [3D steady heat](thermal_steady3d.md#limits), with the direct solve when it is not accepted; the
   electric stage keeps its direct solve.
-- σ(T) is the `linear_resistivity` model only, by Picard or Newton; thermal conductivity is
+- σ(T) is the `linear_resistivity` model or a physmat table (`"physmat:<record>"`) only, by Picard or Newton; thermal conductivity is
   constant. On the meshloom route and around a hole the measured order is below the registered 1.8
   (Validation above).
 - No terminal current or current density input: every outer face without a fixed potential

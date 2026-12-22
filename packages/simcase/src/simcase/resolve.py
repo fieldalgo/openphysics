@@ -635,6 +635,16 @@ class _Walker:
         if slot.get("model_types") is not None and not self._physics_types() & set(slot["model_types"]):
             self.error("E-CONTRACT", path, f'"{value}" names a temperature table; ' + slot["model_message"])
             return None
+        if name == "electrical_conductivity":
+            from .materials import SECOND_DEFINITION_KEYS
+            record = _lookup(self.tree, path[:-1])
+            second = [k for k in SECOND_DEFINITION_KEYS if isinstance(record, dict) and k in record]
+            if second:
+                self.error("E-CONTRACT", path, f'"{value}" defines sigma(T) by its table, and '
+                                               f"{', '.join(second)} beside it would define it a second time (a "
+                                               "linear_resistivity model); give one: the table reference or the "
+                                               "model")
+                return None
         table, found = property_reference(value, name, where)
         self.extend(found, path)
         if table is None:

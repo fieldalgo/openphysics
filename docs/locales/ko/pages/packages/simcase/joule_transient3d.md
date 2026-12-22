@@ -6,7 +6,7 @@
 
 `joule.transient3d`는 형식 0.3 문서에서 버전 1 형상 블록의 `3d` 구성 요소 하나에 대해, 직류 전도
 −∇·(σ(T)∇V) = 0으로 가열되는 과도 열전도 C ∂T/∂t − ∇·(k∇T) = J·E를 풉니다. 전기 전도도는 온도에 따라 바뀔 수
-있고([`joule.temperature2d`](electric_joule.md#재료-영역-온도-의존-joule-가열)의 `linear_resistivity` 모델), 구간마다
+있고([`joule.temperature2d`](electric_joule.md#재료-영역-온도-의존-joule-가열)의 `linear_resistivity` 모델, 또는 거기처럼 읽는 `"physmat:copper_vs_temperature"` 같은 physmat 표), 구간마다
 음함수로 풉니다. galerkin의 [`solve_transient_joule_heat_3d`](../galerkin/transient_joule_heat3d.md)가 구간 끝 온도와
 σ가 안정될 때까지 전기 풀이 하나와 열 단계 하나를 Picard 반복으로 되풀이합니다. 형상, 메시 경로, 경계 이름과 전기
 키는 [`joule.steady3d`](joule_steady3d.md)의 것이고, study와 열 이력은 `thermal.transient3d`의 것입니다. Studio는
