@@ -55,7 +55,12 @@ def plate():
     return current
 
 
-@pytest.mark.parametrize("name", COMMANDS)
+#: the commands whose tracks have not landed yet; a command leaves this list when its implementation
+#: replaces the refusal (repair: track F, section 5.1)
+PENDING = [name for name in COMMANDS if COMMANDS[name]["op"] != "repair"]
+
+
+@pytest.mark.parametrize("name", PENDING)
 def test_version_16_command_is_refused_by_name(plate, name):
     doc = copy.deepcopy(plate)
     doc["commands"].append(copy.deepcopy(COMMANDS[name]))
