@@ -104,7 +104,11 @@ export function diagnoseReply(reply){
    // in `names` as a string, which a STEP listing uses for the product names (an array)
    unit:typeof s.unit==='string'?s.unit:null,naming:typeof s.naming==='string'?s.naming:typeof s.names==='string'?s.names:null,
    mergeable:Number.isFinite(mergedFaces)&&Number.isFinite(m.faces)?Math.max(0,m.faces-mergedFaces):null,
-   sheet:!r.closed&&r.faces===1,volume_mm3:r.closed?r.volume_mm3:null,notes:[]};
+   // cad_document_v16.md section 4.5: a solid the kernel's check fails (needs_repair) is listed with
+   // measure_reliable false; its volume and area are not shown and reach nothing else (a missing key: true)
+   reliable:s.measure_reliable!==false,
+   sheet:!r.closed&&r.faces===1,volume_mm3:r.closed&&s.measure_reliable!==false?r.volume_mm3:null,
+   area_mm2:s.measure_reliable!==false?r.area_mm2:null,notes:[]};
  });
  const file=[],parts={};
  for(const text of reply?.warnings??[]){
@@ -134,6 +138,9 @@ export function diagnoseReply(reply){
  for(const r of rows){
   if(r.sheet)r.notes.push({kind:'sheet',severity:'info',en:'A single face, not a solid: often a construction or reference surface. Leave it out.',
    ko:'솔리드가 아닌 면 하나입니다. 흔히 작도·기준면이니 빼세요.'});
+  if(!r.reliable)r.notes.push({kind:'measure_unreliable',severity:'check',
+   en:'The kernel\'s check fails this solid, so its volume and area are uncertain until it is repaired; Studio does not use them.',
+   ko:'커널 검사가 이 솔리드를 통과시키지 않아, 수리하기 전에는 부피와 넓이가 불확실합니다. Studio는 이 값을 쓰지 않습니다.'});
   // an IGES body sewn from trimmed surfaces is named by the translation's numbers (cad_document_v16.md section 4.6)
   if(r.naming==='translation')r.notes.push({kind:'translation_names',severity:'info',
    en:'Sewn from trimmed surfaces: its faces are numbered by the kernel\'s translation, not by the file\'s entities, so a changed file may number them differently.',
@@ -153,6 +160,7 @@ export function diagnoseReply(reply){
 export function diagnosisSummary({rows}){
  const count=s=>rows.filter(r=>r.status===s).length;
  return {solids:rows.length,importable:rows.filter(r=>r.pickable).length,open:count('open'),repair:count('repair'),
+  uncertain:rows.filter(r=>!r.reliable).length,
   sheets:rows.filter(r=>r.sheet).length,mergeable:rows.reduce((a,r)=>a+(r.mergeable??0),0)};
 }
 
@@ -161,6 +169,7 @@ export function summaryWords(s){
  const en=[`${s.solids} solid${s.solids===1?'':'s'}`,`${s.importable} can be imported`];
  const ko=[`솔리드 ${s.solids}개`,`가져올 수 있음 ${s.importable}개`];
  if(s.repair){en.push(`${s.repair} repaired on import`);ko.push(`가져올 때 복구 ${s.repair}개`);}
+ if(s.uncertain){en.push(`${s.uncertain} with uncertain measures`);ko.push(`측정 불확실 ${s.uncertain}개`);}
  if(s.open){en.push(`${s.open} open (${s.sheets} single face${s.sheets===1?'':'s'})`);ko.push(`열림 ${s.open}개(면 하나짜리 ${s.sheets}개)`);}
  if(s.mergeable){en.push(`${s.mergeable} ${s.mergeable===1?'face':'faces'} on one surface with a neighbour`);ko.push(`이웃과 같은 곡면 위의 면 ${s.mergeable}개`);}
  return {en:en.join(' · '),ko:ko.join(' · ')};
