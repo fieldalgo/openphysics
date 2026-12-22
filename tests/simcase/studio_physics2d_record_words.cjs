@@ -5,7 +5,8 @@
 //      check refuses a malformed warning in named words.
 //  S2  the balance line reads the record's balance of energy (balance.what 'energy'); a flow balance, or one without
 //      `what` (every older record), reads as before; any other kind of balance is refused by the record check.
-//  A dimensionless field (unit '') shows no unit in the probe.
+//  A dimensionless field (unit '') shows no unit in the probe. A flow balance may give a fluid source (the porous
+//  adapter's): the line reads the sum, the source and their difference.
 const test=require('node:test');
 const assert=require('node:assert/strict');
 const root='../../packages/simcase/src/simcase/studio/static/';
@@ -49,4 +50,9 @@ test('S2: a flow balance, with or without `what`, reads as before; another kind 
 test('a dimensionless field shows no unit in the probe',()=>{
  assert.match(P.probeText(record(),'pe',[0.2,0.2]),/^Cell Peclet number = 4\.5 at x = 0\.2 m, y = 0\.2 m$/);
  assert.match(P.probeText(record(),'f',[0.2,0.2]),/^f = 1\.6 K at/);
+});
+
+test('a flow balance with a fluid source reads the sum, the source and the net against the largest inflow',()=>{
+ const r=record({balance:{what:'flow',sum:3e-4,source:1e-4,net:2e-4,largest_inflow:4e-4,ratio:0.5,unit:'m^2/s'}});
+ assert.equal(P.balanceText(r),'sum of the outward flow rates 0.0003 m²/s − source 0.0001 m²/s = 0.0002 m²/s; 0.5 of the largest inflow (0.0004 m²/s)');
 });
