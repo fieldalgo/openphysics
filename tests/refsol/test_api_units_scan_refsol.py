@@ -391,6 +391,14 @@ _STOKES = [
                                  characteristic_velocity=0.04, length=1.0, lower_corner_position=(-0.5, -0.5),
                                  upper_corner_position=(1.0, 1.5))),
 ]
+_BIOT = dict(youngs_modulus=1e7, poisson_ratio=0.25, biot_coefficient=1.0, storage_coefficient=2e-8,
+             permeability=1e-13, dynamic_viscosity=1e-3)
+_POROELASTICITY = [
+    ("poroelasticity", "terzaghi_consolidation", dict(points=[[0.0, 0.5]], time=10.0, length=1.0,
+                                                      traction=(0.0, -1e4), **_BIOT)),
+    ("poroelasticity", "mandel", dict(points=[[0.5, 0.5]], time=10.0, length=(1.0, 1.0),
+                                      force_per_depth=(0.0, -1e4), **_BIOT)),
+]
 _PZ_MAT = dict(elasticity_tensor=[[1.27e11, 8.0e10, 8.5e10, 0, 0, 0], [8.0e10, 1.27e11, 8.5e10, 0, 0, 0],
                                   [8.5e10, 8.5e10, 1.17e11, 0, 0, 0], [0, 0, 0, 2.3e10, 0, 0],
                                   [0, 0, 0, 0, 2.3e10, 0], [0, 0, 0, 0, 0, 2.35e10]],
@@ -543,7 +551,7 @@ _HOMOGENIZATION = [
 ]
 STRING_CASES = {f"refsol.{module}:{name}": _case(module, name, **kwargs)
                 for module, name, kwargs in _HEAT + _JOULE + _MECHANICS + _ELECTROSTATICS + _EM_PLANAR + _EM_FIBER
-                + _EM_SCATTERING + _EM_CAVITY + _MAGNETOSTATICS + _EDDY + _NONLINEAR + _BUCKLING + _STOKES + _PIEZO
+                + _EM_SCATTERING + _EM_CAVITY + _MAGNETOSTATICS + _EDDY + _NONLINEAR + _BUCKLING + _STOKES + _POROELASTICITY + _PIEZO
                 + _MAGNET + _ACOUSTICS + _VIEW + _ELASTICITY3D + _EDDY3D + _STOKES3D + _HOMOGENIZATION
                 + _TM0 + _EDDYAX + _MINDLIN}
 STRING_CASES.update(_LAMINATED)
