@@ -36,8 +36,8 @@ follows a snap-back of the load-point displacement. Newton's method with the con
 solves the bordered system [[K_t, -f], [c, 0]] each iteration (sparse LU). A step that does not
 converge in ``iteration_limit`` iterations is taken in smaller substeps (the increment halved, converged
 substeps kept, the increment doubled again after a success) down to 1/1024 of the step. Below that the
-rest of the step is tried once with the damage held fixed, a convex problem solved by Newton's method with a
-line search on its potential, and accepted only when the law leaves every damage value unchanged there:
+rest of the step, then its half and so on, is tried with the damage held fixed, a convex problem solved by
+Newton's method with a line search on its potential, and accepted only where the law leaves every damage value unchanged:
 reopening faces that lie inside the closing band makes the plain iteration cycle. Otherwise the
 controlled displacement itself snaps back (on a coarse interface mesh one point's failure releases more
 energy than the step can take), and the step continues under dissipation control, the arc-length
@@ -695,10 +695,15 @@ def solve_cohesive_zone_2d(mesh, *, youngs_modulus, poisson_ratio, plane, interf
             if abs(ds) >= smallest:
                 continue
             # reopening faces that lie inside the closing band: no damage grows, but plain Newton cycles
-            solved = newton_at_fixed_damage(u, lam, d_hist, target)
+            # in the rest of the step, or, when damage would grow there, in the largest halved part where none does
+            trial = target
+            solved = newton_at_fixed_damage(u, lam, d_hist, trial)
+            while solved is None and abs(trial - s_cur) / 2 >= smallest:
+                trial = s_cur + (trial - s_cur) / 2
+                solved = newton_at_fixed_damage(u, lam, d_hist, trial)
             if solved is not None:
                 accept(solved)
-                iters, subs, s_cur = iters + solved[3], subs + 1, target
+                iters, subs, s_cur, ds = iters + solved[3], subs + 1, trial, target - trial
                 continue
             # a snap-back of the controlled displacement itself: dissipation-based arc length until an
             # equilibrium at the target exists from the more damaged state
