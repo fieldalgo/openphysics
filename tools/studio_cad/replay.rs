@@ -7,11 +7,14 @@
 //! name faces through faces.rs.
 mod placement;
 mod blend;
+mod defeature;
 mod document;
 mod faces;
 mod features;
 mod planes;
 mod plc;
+mod region;
+mod repair;
 mod sketch;
 mod iges;
 mod snap;
@@ -266,6 +269,17 @@ pub fn replay_commands(
                 let neutral = named_plane(&workplanes, &model, &neutral, scale, format!("/commands/{index}/neutral"))?;
                 model.draft(&mut ids, index, id, body, angle, neutral, flip, faces)?
             }
+            // Version 16 sections 5 and 6 (defeature.rs, repair.rs, region.rs).
+            Command::Repair { id, body, gap_mm, short_edge_mm, sliver_mm, patch_holes } => {
+                repair::repair(model, &mut ids, index, id, body, gap_mm, short_edge_mm, sliver_mm, patch_holes, scale)?
+            }
+            Command::Defeature { id, body, holes_mm, fillets_mm, chamfers_mm, keep } => {
+                defeature::defeature(model, &mut ids, index, id, body, holes_mm, fillets_mm, chamfers_mm, keep, scale)?
+            }
+            Command::Enclosure { id, body, shape, around, margin, axis, subtract } => {
+                region::enclosure(model, &mut ids, index, id, body, shape, around, margin, axis, subtract, scale)?
+            }
+            Command::Cavity { id, body, from, void } => region::cavity(model, &mut ids, index, id, body, from, void, scale)?,
             Command::Pattern { id, body, features, kind, direction, spacing, axis, angle, count, plane } => {
                 let path = format!("/commands/{index}");
                 let missing = || Error::new("CAD_SCHEMA", path.clone(), "A pattern lacks a field of its kind");
