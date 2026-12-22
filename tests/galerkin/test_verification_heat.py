@@ -8,6 +8,7 @@ ladder (--quick) with the coarser bounds registered for the test suite.
 """
 import numpy as np
 
+import verification_cylinder_heating as cylinder_heating
 import verification_radiating_bar as radiating_bar
 import verification_transient_bar as transient_bar
 
@@ -42,3 +43,11 @@ def test_transient_bar():
     print("transient bar:", values, "exact", exact)
     assert abs(values[-1] - 36.60) <= 0.2
     assert np.log2(errors[-2]/errors[-1]) >= 1.7
+
+
+def test_cylinder_heating_short_ladder():
+    """NAFEMS axisymmetric transient as quoted: 186.5 degC; the registered bound of the short ladder is 4 K."""
+    values = [cylinder_heating.solve(size)["temperature"] for size in cylinder_heating.CI_LADDER]
+    print("cylinder:", values)
+    assert abs(values[-1] - 186.5) <= 4.0
+    assert abs(values[-1] - 186.5) < abs(values[0] - 186.5)
