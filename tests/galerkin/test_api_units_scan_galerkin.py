@@ -299,6 +299,12 @@ def _frictional_contact_3d():
     return solve_frictional_contact_3d, dict(steps=[step], friction_coefficient=0.3)
 
 
+def _large_sliding_frictional_contact_3d():
+    from galerkin.contact3d import solve_large_sliding_frictional_contact_3d
+    _, kwargs = _frictional_contact_3d()
+    return solve_large_sliding_frictional_contact_3d, kwargs
+
+
 def _basquin_damage():
     from galerkin.fatigue import basquin_damage
     return basquin_damage, dict(stress=[0.0, 2e8, -2e8, 0.0], fatigue_strength_coefficient=9e8,
@@ -2119,6 +2125,8 @@ STRING_CASES = {"galerkin.thermal:solve_steady_heat": _steady_heat,
                 "galerkin.contact3d:RigidSurface3D": _rigid_surface_3d,
                 # frictional contact 3D (2026-12-19): the load-path solver takes friction_coefficient
                 "galerkin.contact3d:solve_frictional_contact_3d": _frictional_contact_3d,
+                # large-sliding frictional contact 3D (2026-12-22): the load-path solver takes friction_coefficient
+                "galerkin.contact3d:solve_large_sliding_frictional_contact_3d": _large_sliding_frictional_contact_3d,
                 # fatigue post-processor (2026-12-19): the damage sums and the stress reduction take quantities
                 "galerkin.fatigue:basquin_damage": _basquin_damage,
                 "galerkin.fatigue:coffin_manson_damage": _coffin_manson_damage,
