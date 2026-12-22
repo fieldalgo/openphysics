@@ -1,0 +1,964 @@
+# Copyright 2026 Yongha Kim (FieldAlgo)
+# SPDX-License-Identifier: Apache-2.0
+
+"""``electrochemistry.secondary2d`` and ``electrochemistry.tertiary2d``: 2D electrochemical current distributions.
+
+A format 0.3 document with one version 1 component of dimension ``2d`` (planar: per metre of depth, with totals for
+its ``depth``), meshed by ``mesh.element_size`` on the region route of ``em.electrostatics2d``, is solved by
+``galerkin.electrochemistry`` on linear (P1) triangles:
+
+- ``electrochemistry.secondary2d``: ``solve_secondary_current_distribution``, an Ohmic electrolyte of uniform
+  composition. With electrodes given only as ``prescribed_electric_potential`` it is the primary distribution;
+  with Butler-Volmer or linear ``electrodes`` (or a porous electrode) the secondary one. Study ``single`` only.
+- ``electrochemistry.tertiary2d``: ``solve_tertiary_current_distribution``, dilute ``species`` transported by
+  ``transport`` ``"nernst-planck"`` (migration with electroneutrality, which eliminates ``eliminated_species``) or
+  ``"supporting-electrolyte"`` (diffusion, with an Ohmic potential). Steady (study ``single``) or backward Euler
+  at the study's times (``{"type": "transient", "time": ...}``, from ``initial_concentration``).
+
+Materials are local records per region and give the electrolyte's ``electrical_conductivity`` (S/m), the
+effective one in a porous region; it is read by secondary and by tertiary in the supporting-electrolyte mode.
+Boundary maps (each boundary in at most one): ``electrodes``, ``prescribed_electric_potential``,
+``inward_current_density``, ``prescribed_electrode_potential`` (a porous electrode's current collector), and in
+tertiary ``bulk``, ``prescribed_concentration`` and ``inward_species_flux``. A boundary no map names is insulated
+(``I-DEFAULT-BOUNDARY``). Region maps: ``porous_electrodes`` and (tertiary) ``porous_media``.
+
+Values are constants: position callbacks, volume sources, convection, axisymmetric and 3D components are not
+taken here. See docs/packages/simcase/electrochemistry2d.md.
+"""
+
+from __future__ import annotations
+
+import math
+import time
+from dataclasses import dataclass, field
+from pathlib import Path
+
+import numpy as np
+
+from . import em_axisymmetric as common
+from . import results_common
+from .registry import PhysicsKind, register
+
+SECONDARY = "electrochemistry.secondary2d"
+TERTIARY = "electrochemistry.tertiary2d"
+TYPES = (SECONDARY, TERTIARY)
+KIND_NAME = "electrochemistry2d"
+RESULT_FORMATS = {SECONDARY: "electrochemistry.secondary2d-result-v1",
+                  TERTIARY: "electrochemistry.tertiary2d-result-v1"}
+FIELD_LAYOUTS = {SECONDARY: "electrochemistry-secondary2d-p1-v1", TERTIARY: "electrochemistry-tertiary2d-p1-v1"}
+TRANSPORTS = ("nernst-planck", "supporting-electrolyte")
+KINETICS = ("butler-volmer", "linear")
+#: Faraday's constant (C/mol), exact under the 2019 SI, as the engine uses it
+FARADAY = 96485.33212
+NAME = "electrochemistry types"
+CONVECTION = ("convection with a given flow is not in this version; the engine's convective transport is being "
+              "added separately")
+ONE_REACTION = "one reaction per electrode: the engine takes one reaction per boundary or porous region"
+SOURCES = ("volume sources are not taken in documents (they exist in galerkin for manufactured solutions); use "
+           "galerkin.electrochemistry")
+_REFUSED = {"velocity": CONVECTION, "flow": CONVECTION, "convection": CONVECTION,
+            "species_source_density": SOURCES, "current_source_density": SOURCES,
+            "element_order": "electrochemistry types solve on linear (P1) triangles only",
+            "homogeneous_reactions": "homogeneous reactions are not in the engine (one reaction per electrode, given "
+                                     "sources only)"}
+#: boundary maps, in the order a summary lists them; the types that take each
+BOUNDARY_MAPS = ("electrodes", "prescribed_electric_potential", "inward_current_density",
+                 "prescribed_electrode_potential", "bulk", "prescribed_concentration", "inward_species_flux")
+TERTIARY_KEYS = ("transport", "species", "eliminated_species", "bulk", "prescribed_concentration",
+                 "inward_species_flux", "initial_concentration", "porous_media")
+REACTION_TERTIARY_KEYS = ("electrons", "stoichiometry", "anodic_orders", "cathodic_orders", "reference_concentration")
+SUPPORTING_ONLY = ("inward_current_density", "prescribed_concentration")
+
+
+def _refuse(message, path=None, code="E-CONTRACT"):
+    common.refuse(message, path, code)
+
+
+# ----------------------------------------------------------------------------- slots
+
+def _reaction_slots(r, type_name, *, on_boundary):
+    q = lambda key, quantity, **extra: {"pattern": f"{r}.{key}", "kind": "quantity", "quantity": quantity,
+                                        "forms": ["QS", "AV"], **extra}
+    d = lambda key, quantity, **extra: {"pattern": f"{r}.{key}", "kind": "quantity", "quantity": quantity,
+                                        "forms": ["BD", "AV"], **extra}
+    out = [q("exchange_current_density", "exchange_current_density", required=True),
+           d("anodic_transfer_coefficient", "anodic_transfer_coefficient", default=0.5,
+             default_reason="the engine's default anodic transfer coefficient (a symmetric barrier)"),
+           d("cathodic_transfer_coefficient", "cathodic_transfer_coefficient", default=0.5,
+             default_reason="the engine's default cathodic transfer coefficient (a symmetric barrier)"),
+           q("equilibrium_potential", "equilibrium_potential", default="0 V",
+             default_reason="the engine's default: the potentials are measured from the reaction's equilibrium"),
+           {"pattern": f"{r}.kinetics", "kind": "enum", "values": list(KINETICS), "required": True}]
+    if on_boundary:
+        out.append(q("electrode_potential", "electrode_potential", required=True))
+    else:
+        out.append({"pattern": f"{r}.electrode_potential", "kind": "refused", "code": "E-CONTRACT",
+                    "message": "a porous electrode's reaction takes no electrode_potential: the solid potential takes "
+                               "its place (give prescribed_electrode_potential on its current collector)"})
+    if type_name == TERTIARY:
+        out += [{"pattern": f"{r}.electrons", "kind": "quantity", "quantity": "electron_number", "forms": ["BC"],
+                 "default": 1, "default_reason": "the engine's default: a one-electron reaction"},
+                {"pattern": f"{r}.stoichiometry", "kind": "structural", "forms": ["OBJECT"]},
+                d("stoichiometry.*", "stoichiometric_number"),
+                {"pattern": f"{r}.anodic_orders", "kind": "structural", "forms": ["OBJECT"]},
+                d("anodic_orders.*", "reaction_order"),
+                {"pattern": f"{r}.cathodic_orders", "kind": "structural", "forms": ["OBJECT"]},
+                d("cathodic_orders.*", "reaction_order"),
+                {"pattern": f"{r}.reference_concentration", "kind": "structural", "forms": ["OBJECT"]},
+                q("reference_concentration.*", "reference_concentration")]
+    else:
+        out += [{"pattern": f"{r}.{key}", "kind": "refused", "code": "E-CONTRACT",
+                 "message": f"{key} is an {TERTIARY} key; {SECONDARY} has uniform concentrations"}
+                for key in REACTION_TERTIARY_KEYS]
+    return out
+
+
+def _type_slots(type_name):
+    p = "physics.*{" + type_name + "}"
+    obj = lambda pattern, **extra: {"pattern": pattern, "kind": "structural", "forms": ["OBJECT"], **extra}
+    q = lambda pattern, quantity, **extra: {"pattern": pattern, "kind": "quantity", "quantity": quantity,
+                                            "forms": ["QS", "AV"], **extra}
+    d = lambda pattern, quantity, **extra: {"pattern": pattern, "kind": "quantity", "quantity": quantity,
+                                            "forms": ["BD", "AV"], **extra}
+    pe = f"{p}.porous_electrodes.*"
+    out = [{"pattern": f"{p}.type", "kind": "enum", "values": [type_name], "required": True},
+           q(f"{p}.temperature", "temperature", required=True),
+           obj(f"{p}.electrodes"), obj(f"{p}.electrodes.*"),
+           *_reaction_slots(f"{p}.electrodes.*", type_name, on_boundary=True),
+           obj(f"{p}.prescribed_electric_potential"),
+           q(f"{p}.prescribed_electric_potential.*", "prescribed_electric_potential"),
+           obj(f"{p}.inward_current_density"), q(f"{p}.inward_current_density.*", "inward_current_density"),
+           obj(f"{p}.porous_electrodes"), obj(pe),
+           q(f"{pe}.specific_interfacial_area", "specific_interfacial_area", required=True),
+           q(f"{pe}.electrical_conductivity", "electrical_conductivity", required=True),
+           d(f"{pe}.porosity", "porosity", default=1,
+             default_reason="the engine's default: the electrolyte fills the region (no storage reduction)"),
+           d(f"{pe}.effective_transport_factor", "effective_transport_factor", default=1,
+             default_reason="the engine's default: transport is not reduced in the region"),
+           obj(f"{pe}.reaction", required=True),
+           *_reaction_slots(f"{pe}.reaction", type_name, on_boundary=False),
+           obj(f"{p}.prescribed_electrode_potential"),
+           q(f"{p}.prescribed_electrode_potential.*", "prescribed_electrode_potential")]
+    if type_name == TERTIARY:
+        pm = f"{p}.porous_media.*"
+        out += [{"pattern": f"{p}.transport", "kind": "enum", "values": list(TRANSPORTS), "required": True},
+                obj(f"{p}.species", required=True), obj(f"{p}.species.*"),
+                d(f"{p}.species.*.charge_number", "charge_number", required=True),
+                q(f"{p}.species.*.diffusion_coefficient", "diffusion_coefficient", required=True),
+                {"pattern": f"{p}.eliminated_species", "kind": "string"},
+                obj(f"{p}.bulk"), obj(f"{p}.bulk.*"), obj(f"{p}.bulk.*.concentration", required=True),
+                q(f"{p}.bulk.*.concentration.*", "concentration"),
+                q(f"{p}.bulk.*.electric_potential", "electric_potential"),
+                obj(f"{p}.prescribed_concentration"), obj(f"{p}.prescribed_concentration.*"),
+                q(f"{p}.prescribed_concentration.*.*", "prescribed_concentration"),
+                obj(f"{p}.inward_species_flux"), obj(f"{p}.inward_species_flux.*"),
+                q(f"{p}.inward_species_flux.*.*", "inward_species_flux"),
+                obj(f"{p}.initial_concentration"), q(f"{p}.initial_concentration.*", "initial_concentration"),
+                obj(f"{p}.porous_media"), obj(pm),
+                d(f"{pm}.porosity", "porosity", default=1,
+                  default_reason="the engine's default: the electrolyte fills the region (no storage reduction)"),
+                d(f"{pm}.effective_transport_factor", "effective_transport_factor", default=1,
+                  default_reason="the engine's default: transport is not reduced in the region")]
+    else:
+        out += [{"pattern": f"{p}.{key}", "kind": "refused", "code": "E-CONTRACT",
+                 "message": (f"porous_media scales species transport; {SECONDARY} has none (give the region's "
+                             "effective conductivity in its material)") if key == "porous_media" else
+                 f"{key} is an {TERTIARY} key; {SECONDARY} has uniform concentrations"}
+                for key in TERTIARY_KEYS]
+    out += [{"pattern": f"{p}.{key}", "kind": "refused", "code": "E-CONTRACT", "message": message}
+            for key, message in _REFUSED.items()]
+    return out
+
+
+def electrochemistry_slots():
+    """The physics slots of both types (``simcase.slots``), data only."""
+    out = _type_slots(SECONDARY) + _type_slots(TERTIARY)
+    out += [{"pattern": "materials.*", "kind": "override", "reads": {t: ["electrical_conductivity"] for t in TYPES}}]
+    return tuple(out + common.common_slots("electrochemistry documents", False))
+
+
+def _refuse_03(tree):
+    """An electrochemistry document has a version 1 block with one ``2d`` component."""
+    message = (f"{NAME} take a version 1 geometry block with exactly one component, of dimension 2d (planar; the "
+               "engine has no axisymmetric form)")
+    g = tree.get("geometry") if isinstance(tree, dict) else None
+    comps = g.get("components") if isinstance(g, dict) else None
+    if not isinstance(comps, dict) or len(comps) != 1:
+        return ("geometry", message)
+    (cname, comp), = comps.items()
+    if not isinstance(comp, dict) or comp.get("dimension") != "2d":
+        return (f"geometry.components.{cname}.dimension", message)
+    # one reaction per electrode: a list where a reaction object belongs is refused by name, before the slots
+    physics = tree.get("physics") if isinstance(tree.get("physics"), dict) else {}
+    for pname, entry in physics.items():
+        if not isinstance(entry, dict) or entry.get("type") not in TYPES:
+            continue
+        for tag, rx in (entry.get("electrodes") or {}).items() if isinstance(entry.get("electrodes"), dict) else ():
+            if isinstance(rx, list):
+                return (f"physics.{pname}.electrodes.{tag}", f"physics.{pname}.electrodes.{tag}: {ONE_REACTION}")
+        porous = entry.get("porous_electrodes")
+        for region, pe in (porous.items() if isinstance(porous, dict) else ()):
+            if isinstance(pe, dict) and isinstance(pe.get("reaction"), list):
+                at = f"physics.{pname}.porous_electrodes.{region}.reaction"
+                return (at, f"{at}: {ONE_REACTION}")
+    return None
+
+
+# ----------------------------------------------------------------------------- validation
+
+def _transport(p):
+    return p.get("transport")
+
+
+def _species_order(p):
+    """The species names in the engine's order: as written, with the eliminated species moved last."""
+    names = list(p.get("species") or {})
+    out = p.get("eliminated_species")
+    if _transport(p) == "nernst-planck" and out in names:
+        names.remove(out)
+        names.append(out)
+    return names
+
+
+def _charge(value, at):
+    """A charge number as an int (the engine takes an int)."""
+    v = float(value)
+    if not math.isfinite(v) or v != round(v):
+        _refuse(f"{at}: a charge number is an integer (got {value})", at, "E-DOMAIN")
+    return int(round(v))
+
+
+def validate(doc) -> None:
+    from .geometry import dropped_features
+    from .thermal_regions import handoff_03, mesh_controls_03, region_mesh_settings_03
+    if doc.si is None:
+        _refuse(f'{NAME} read format 0.3 documents only ("openphysics": "0.3")', "openphysics", "E-FORMAT")
+    name, p, path = common.entry(doc)
+    type_name = p["type"]
+    if not doc.is_version_1:
+        _refuse(f"{NAME} take a version 1 geometry block with exactly one component, of dimension 2d (planar; the "
+                "engine has no axisymmetric form)", "geometry")
+    comp = doc.component
+    where = f"geometry.components.{comp.name}"
+    region_mesh_settings_03(doc, f"a {type_name} document")
+    h = handoff_03(doc)
+    if h.background.get("material") is None:
+        _refuse(f"{where}.background.material: {type_name} needs a background material (the electrolyte); a hole "
+                "is a void feature", f"{where}.background.material", "E-KEY-MISSING")
+    dropped = dropped_features(h)
+    if dropped:
+        _refuse(" ".join(dropped) + f" A {type_name} document refuses a feature that contributes nothing.",
+                f"{where}.features")
+    mesh_controls_03(doc, h)
+    regions = {"background"} | {r["name"] for r in h.regions() if r["material"] is not None}
+    _check_study(doc, type_name)
+    if doc.si["results"].get("plots"):
+        _refuse(f"results.plots: {NAME} are headless; set results.plots to false", "results.plots")
+    tertiary = type_name == TERTIARY
+    transport = _transport(p) if tertiary else None
+    if tertiary:
+        _check_species(p, path, transport)
+    reads_conductivity = not tertiary or transport == "supporting-electrolyte"
+    _check_materials(doc, h, where, reads_conductivity, name)
+    _check_boundaries(doc, h, p, path, name, tertiary, transport)
+    _check_regions(p, path, regions, tertiary)
+    species = _species_order(p) if tertiary else []
+    for tag, rx in (p.get("electrodes") or {}).items():
+        _check_reaction(rx, f"{path}.electrodes.{tag}", p, species, transport)
+    for region, pe in (p.get("porous_electrodes") or {}).items():
+        _check_reaction(pe["reaction"], f"{path}.porous_electrodes.{region}.reaction", p, species, transport)
+    if tertiary:
+        _check_tertiary_values(doc, p, path, species, transport)
+
+
+def _check_study(doc, type_name):
+    from .transient_thermal_contract import study_times_03
+    study = doc.si["study"]
+    if type_name == SECONDARY and study != {"type": "single"}:
+        _refuse(f'study: {SECONDARY} supports only {{"type": "single"}}; the Ohmic potential has no time '
+                "dependence", "study.type")
+    if type_name == TERTIARY:
+        if study.get("type") == "transient":
+            study_times_03(doc)
+        elif study != {"type": "single"}:
+            _refuse(f'study: {TERTIARY} takes {{"type": "single"}} (steady) or {{"type": "transient", "time": '
+                    '...}}', "study.type")
+
+
+def _check_species(p, path, transport):
+    species = p.get("species") or {}
+    if not species:
+        _refuse(f"{path}.species: give at least one species", f"{path}.species", "E-KEY-MISSING")
+    for nm, sp in species.items():
+        _charge(sp["charge_number"], f"{path}.species.{nm}.charge_number")
+    out = p.get("eliminated_species")
+    if transport == "nernst-planck":
+        if out is None:
+            _refuse('transport "nernst-planck" eliminates one species by electroneutrality; name it in '
+                    "eliminated_species", f"{path}.eliminated_species", "E-KEY-MISSING")
+        if out not in species:
+            _refuse(f"{path}.eliminated_species: {out!r} is not a name of species (its names: {sorted(species)})",
+                    f"{path}.eliminated_species")
+        if _charge(species[out]["charge_number"], f"{path}.species.{out}.charge_number") == 0:
+            _refuse(f"{path}.eliminated_species: the eliminated species must be charged (electroneutrality solves "
+                    "for it)", f"{path}.eliminated_species")
+    elif out is not None:
+        _refuse(f'{path}.eliminated_species: eliminated_species is taken only with transport "nernst-planck"',
+                f"{path}.eliminated_species")
+
+
+def _check_materials(doc, h, where, reads_conductivity, name):
+    from physmat.units import Diagnostic
+    materials = doc.si.get("materials") or {}
+    used = [h.background.get("material")] + [r["material"] for r in h.regions()]
+    for mname in dict.fromkeys(m for m in used if m is not None):
+        if mname not in materials:
+            _refuse(f"{where}: material {mname!r} is not a name of materials (physmat's library has no electrolyte "
+                    "records; write a local record)", "materials", "E-MATERIAL-UNKNOWN")
+        at = f"materials.{mname}.electrical_conductivity"
+        record = materials[mname]
+        if reads_conductivity:
+            if isinstance(record.get("electrical_conductivity"), dict):
+                _refuse(f"{at}: {NAME} take one constant conductivity per material (a model or table is not taken)",
+                        at, "E-VALUE-FORM")
+            if "electrical_conductivity" not in record:
+                _refuse(f"{at}: the electrolyte's electrical_conductivity is required (the Ohmic potential solves "
+                        "with it)", at, "E-PROPERTY-MISSING")
+            if not float(record["electrical_conductivity"]) > 0:
+                _refuse(f"{at}: must be > 0 (got {record['electrical_conductivity']})", at, "E-DOMAIN")
+        elif "electrical_conductivity" in record:
+            found = Diagnostic("I-UNUSED-PROPERTY", at, 'with transport "nernst-planck" the conductivity follows from '
+                               "the concentrations; electrical_conductivity is checked and not used")
+            if not any(d.code == found.code and d.path == found.path for d in doc.diagnostics):
+                doc.diagnostics.append(found)
+
+
+def _check_boundaries(doc, h, p, path, name, tertiary, transport):
+    from physmat.units import Diagnostic
+    from .thermal_regions import boundary_names, exterior_sides
+    allowed, _axis = common.boundary_choices(h)
+    interior = common.interior_selections(h)
+    owner = {}
+    for key in BOUNDARY_MAPS:
+        for tag in (p.get(key) or {}):
+            at = f"{path}.{key}.{tag}"
+            common.check_boundary_name(tag, at, allowed, None, what=key, interior=interior)
+            if tag in owner:
+                _refuse(f"{at}: boundary {tag!r} is named in both {owner[tag]} and {key}; a boundary takes one "
+                        "condition", at)
+            owner[tag] = key
+            if tertiary and transport == "nernst-planck" and key in SUPPORTING_ONLY:
+                _refuse(f'{path}.{key}: {key} is taken only with transport "supporting-electrolyte" (the engine\'s '
+                        "Ohmic and diffusion-only mode)", f"{path}.{key}")
+    bulk_potential = any(isinstance(b, dict) and b.get("electric_potential") is not None
+                         for b in (p.get("bulk") or {}).values())
+    if not any(p.get(k) for k in ("electrodes", "prescribed_electric_potential", "inward_current_density",
+                                  "prescribed_electrode_potential")) and not p.get("porous_electrodes") \
+            and not bulk_potential:
+        _refuse(f"{path}: name at least one electrode condition; without one no current flows and the potential is "
+                "not fixed", f"{path}.electrodes", "E-KEY-MISSING")
+    voids = any(r["material"] is None for r in h.regions())
+    tags = sorted(t for t in boundary_names(h)[0] if t != "outer" or voids)
+    for side in [*exterior_sides(h)[1], *tags]:
+        if side not in owner:
+            where = f"physics.{name}.electrodes.{side}"
+            found = Diagnostic("I-DEFAULT-BOUNDARY", where,
+                               f"boundary {side!r} has no condition: it is insulated (no current and no species "
+                               "flux); name it in a boundary map to give it one")
+            if not any(d.code == found.code and d.path == found.path for d in doc.diagnostics):
+                doc.diagnostics.append(found)
+
+
+def _check_regions(p, path, regions, tertiary):
+    seen = {}
+    for key in ("porous_electrodes", "porous_media"):
+        for region in (p.get(key) or {}):
+            at = f"{path}.{key}.{region}"
+            if region not in regions:
+                _refuse(f"{at}: {region!r} is not a material region of the component (its regions: "
+                        f"{sorted(regions)})", at, "E-SELECTION-UNKNOWN")
+            if region in seen:
+                _refuse(f"{at}: region {region!r} is named in both {seen[region]} and {key}; a region is one kind of "
+                        "porous region", at)
+            seen[region] = key
+
+
+def _check_reaction(rx, at, p, species, transport):
+    if isinstance(rx, list):
+        _refuse(f"{at}: {ONE_REACTION}", at)
+    if rx["kinetics"] == "linear" and (rx.get("anodic_orders") or rx.get("cathodic_orders")):
+        _refuse(f"{at}: linear kinetics take no reaction orders", at)
+    for key in ("stoichiometry", "anodic_orders", "cathodic_orders", "reference_concentration"):
+        for nm in (rx.get(key) or {}):
+            if nm not in species:
+                _refuse(f"{at}.{key}.{nm}: {nm!r} is not a name of species", f"{at}.{key}.{nm}",
+                        "E-SELECTION-UNKNOWN")
+    for nm in set(rx.get("anodic_orders") or {}) | set(rx.get("cathodic_orders") or {}):
+        if nm not in (rx.get("reference_concentration") or {}):
+            _refuse(f"{at}.reference_concentration: give {nm!r}, which has a reaction order", f"{at}."
+                    "reference_concentration", "E-KEY-MISSING")
+    if transport == "nernst-planck":
+        z = {nm: _charge(sp["charge_number"], "") for nm, sp in p["species"].items()}
+        n = int(rx.get("electrons", 1))
+        balance = sum(z[nm] * float(nu) for nm, nu in (rx.get("stoichiometry") or {}).items())
+        if abs(balance - n) > 1e-12 * max(1, n):
+            _refuse(f"{at}.stoichiometry: sum z_j nu_j = {balance:g} must equal electrons = {n} (charge is "
+                    "conserved by the reaction)", f"{at}.stoichiometry")
+
+
+def _check_tertiary_values(doc, p, path, species, transport):
+    transient = doc.si["study"].get("type") == "transient"
+    bulk = p.get("bulk") or {}
+    if not transient and not bulk:
+        _refuse(f"{path}.bulk: a steady tertiary run needs at least one bulk boundary: a closed cell has no steady "
+                "solution; add bulk or run a transient study", f"{path}.bulk")
+    z = {nm: _charge(sp["charge_number"], "") for nm, sp in p["species"].items()}
+    for tag, b in bulk.items():
+        at = f"{path}.bulk.{tag}.concentration"
+        conc = b["concentration"]
+        if set(conc) != set(species):
+            _refuse(f"{at}: give every species' concentration (missing {sorted(set(species) - set(conc))}, unknown "
+                    f"{sorted(set(conc) - set(species))})", at, "E-KEY-MISSING")
+        if transport == "nernst-planck":
+            q = sum(z[nm] * float(conc[nm]) for nm in species)
+            ref = sum(abs(z[nm]) * abs(float(conc[nm])) for nm in species)
+            if abs(q) > 1e-12 * max(ref, 1e-300):
+                _refuse(f"{at}: the bulk is not electroneutral (|sum z c| = {abs(q):g} mol/m^3); with "
+                        'transport "nernst-planck" it must hold to 1e-12', at)
+    for key in ("prescribed_concentration", "inward_species_flux"):
+        for tag, per in (p.get(key) or {}).items():
+            for nm in per:
+                if nm not in species:
+                    _refuse(f"{path}.{key}.{tag}.{nm}: {nm!r} is not a name of species",
+                            f"{path}.{key}.{tag}.{nm}", "E-SELECTION-UNKNOWN")
+    initial = p.get("initial_concentration") or {}
+    for nm in initial:
+        if nm not in species:
+            _refuse(f"{path}.initial_concentration.{nm}: {nm!r} is not a name of species",
+                    f"{path}.initial_concentration.{nm}", "E-SELECTION-UNKNOWN")
+    if transient and set(initial) != set(species):
+        _refuse(f"{path}.initial_concentration: a transient run needs initial_concentration for every species (the "
+                "engine's default would depend on boundary order)", f"{path}.initial_concentration", "E-KEY-MISSING")
+    if transient and transport == "nernst-planck":
+        q = sum(z[nm] * float(initial[nm]) for nm in species)
+        ref = sum(abs(z[nm]) * abs(float(initial[nm])) for nm in species)
+        if abs(q) > 1e-12 * max(ref, 1e-300):
+            _refuse(f"{path}.initial_concentration: the initial state is not electroneutral (|sum z c| = {abs(q):g} "
+                    'mol/m^3); with transport "nernst-planck" it must hold to 1e-12',
+                    f"{path}.initial_concentration")
+
+
+# ----------------------------------------------------------------------------- solving
+
+def _reaction(rx, *, on_boundary):
+    from galerkin.electrochemistry import ElectrodeReaction
+    kw = {"exchange_current_density": float(rx["exchange_current_density"]),
+          "anodic_transfer_coefficient": float(rx["anodic_transfer_coefficient"]),
+          "cathodic_transfer_coefficient": float(rx["cathodic_transfer_coefficient"]),
+          "equilibrium_potential": float(rx["equilibrium_potential"]), "kinetics": rx["kinetics"]}
+    if on_boundary:
+        kw["electrode_potential"] = float(rx["electrode_potential"])
+    if "electrons" in rx:
+        kw["electrons"] = int(rx["electrons"])
+        kw["stoichiometry"] = {nm: float(v) for nm, v in (rx.get("stoichiometry") or {}).items()}
+        kw["anodic_orders"] = {nm: float(v) for nm, v in (rx.get("anodic_orders") or {}).items()}
+        kw["cathodic_orders"] = {nm: float(v) for nm, v in (rx.get("cathodic_orders") or {}).items()}
+        kw["reference_concentration"] = {nm: float(v) for nm, v in
+                                          (rx.get("reference_concentration") or {}).items()}
+    return ElectrodeReaction(**kw)
+
+
+def solver_arguments(doc, mesh, region_materials):
+    """``(solve function name, keyword arguments)`` of a validated document on its mesh: the engine call this
+    document makes, argument by argument."""
+    from galerkin.electrochemistry import ElectrolyteBulk, PorousElectrode, PorousMedium, Species
+    _name, p, _path = common.entry(doc)
+    tertiary = p["type"] == TERTIARY
+    transport = _transport(p) if tertiary else None
+    kw = {"temperature": float(p["temperature"])}
+    if not tertiary or transport == "supporting-electrolyte":
+        kw["electrical_conductivity"] = {r: float(common.material_value(doc, m, "electrical_conductivity", None))
+                                         for r, m in region_materials.items()}
+    if p.get("electrodes"):
+        kw["electrodes"] = {tag: _reaction(rx, on_boundary=True) for tag, rx in p["electrodes"].items()}
+    for key in ("prescribed_electric_potential", "inward_current_density", "prescribed_electrode_potential"):
+        if p.get(key):
+            kw[key] = {tag: float(v) for tag, v in p[key].items()}
+    porous = {}
+    for region, pe in (p.get("porous_electrodes") or {}).items():
+        porous[region] = PorousElectrode(specific_interfacial_area=float(pe["specific_interfacial_area"]),
+                                         electrical_conductivity=float(pe["electrical_conductivity"]),
+                                         reaction=_reaction(pe["reaction"], on_boundary=False),
+                                         porosity=float(pe["porosity"]),
+                                         effective_transport_factor=float(pe["effective_transport_factor"]))
+    for region, pm in (p.get("porous_media") or {}).items():
+        porous[region] = PorousMedium(porosity=float(pm["porosity"]),
+                                      effective_transport_factor=float(pm["effective_transport_factor"]))
+    if porous:
+        kw["porous_regions"] = porous
+    if not tertiary:
+        return "solve_secondary_current_distribution", kw
+    sp = p["species"]
+    kw["species"] = tuple(Species(name=nm, charge_number=_charge(sp[nm]["charge_number"], ""),
+                                  diffusion_coefficient=float(sp[nm]["diffusion_coefficient"]))
+                          for nm in _species_order(p))
+    kw["transport"] = transport
+    kw["bulk"] = {tag: ElectrolyteBulk(concentration={nm: float(c) for nm, c in b["concentration"].items()},
+                                       electric_potential=None if b.get("electric_potential") is None
+                                       else float(b["electric_potential"]))
+                  for tag, b in (p.get("bulk") or {}).items()}
+    for key in ("prescribed_concentration", "inward_species_flux"):
+        if p.get(key):
+            kw[key] = {tag: {nm: float(v) for nm, v in per.items()} for tag, per in p[key].items()}
+    if p.get("initial_concentration"):
+        kw["initial_concentration"] = {nm: float(v) for nm, v in p["initial_concentration"].items()}
+    if doc.si["study"].get("type") == "transient":
+        kw["time"] = np.asarray(doc.si["study"]["time"], dtype=float)
+    return "solve_tertiary_current_distribution", kw
+
+
+def _refuse_after_meshing(doc, mesh):
+    _name, p, path = common.entry(doc)
+    for key in BOUNDARY_MAPS:
+        for tag in (p.get(key) or {}):
+            at = f"{path}.{key}.{tag}"
+            if tag not in mesh.boundary_edges:
+                _refuse(f"{at}: no mesh edge lies on {tag!r} (a side that borders a void only, or a selection without "
+                        "mesh edges)", at, "E-SELECTION-UNKNOWN")
+
+
+def run(doc, verbose=True):
+    import galerkin.electrochemistry as ec
+    doc.validate()
+    _name, _p, path = common.entry(doc)
+    mesh, region_materials, mesh_seconds = common.mesh(doc)
+    _refuse_after_meshing(doc, mesh)
+    function, kwargs = solver_arguments(doc, mesh, region_materials)
+    start = time.perf_counter()
+    try:
+        solved = getattr(ec, function)(mesh, **kwargs)
+    except ValueError as exc:
+        common.solver_refusal(exc, path)
+    timings = {"mesh": mesh_seconds, "solve": time.perf_counter() - start}
+    cls = Electrochemistry2DTransientRunResult if isinstance(solved, ec.TransientCurrentDistributionResult) \
+        else Electrochemistry2DRunResult
+    result = cls(doc, mesh, region_materials, function, kwargs, solved, timings, [])
+    result.flag_negative_concentration()
+    result.log = [results_common.log_header(doc).rstrip("\n"), *result.result_lines()]
+    if verbose:
+        print("\n".join(result.log))
+    return result
+
+
+# ----------------------------------------------------------------------------- derived numbers
+
+def overpotentials(kwargs, state, mesh) -> dict:
+    """``{boundary or porous region: (N_k,) V}``: the activation overpotential eta at the nodes of each kinetic edge
+    electrode (eta = V_e - phi - U) and of each porous electrode (eta = phi_1 - phi - U), the engine's definition at
+    the reference concentrations."""
+    phi = np.asarray(state.electric_potential, dtype=float)
+    out = {}
+    for tag, rx in (kwargs.get("electrodes") or {}).items():
+        nodes = np.unique(np.asarray(mesh.boundary_edges[tag], dtype=int).ravel())
+        out[tag] = rx.electrode_potential - phi[nodes] - (rx.equilibrium_potential or 0.0)
+    solid = state.electrode_potential
+    for region, pe in (kwargs.get("porous_regions") or {}).items():
+        if not hasattr(pe, "reaction"):
+            continue
+        index = list(mesh.region_names).index(region)
+        nodes = np.unique(np.asarray(mesh.triangles)[np.asarray(mesh.regions) == index].ravel())
+        out[region] = np.asarray(solid, dtype=float)[nodes] - phi[nodes] - (pe.reaction.equilibrium_potential or 0.0)
+    return out
+
+
+def maximum_overpotential(kwargs, state, mesh) -> dict:
+    """``{boundary or porous region: largest |eta| (V)}``."""
+    return {k: float(np.max(np.abs(v))) for k, v in overpotentials(kwargs, state, mesh).items()}
+
+
+def charge_balance(state) -> float:
+    """|sum of the inward currents| / max |inward current| over the boundaries (0 with no current)."""
+    currents = [float(v) for v in state.inward_current_per_depth.values()]
+    scale = max((abs(c) for c in currents), default=0.0)
+    return abs(math.fsum(currents)) / scale if scale > 0 else 0.0
+
+
+def reaction_rates(kwargs, state) -> dict:
+    """``{species: mol/(m s)}`` entering the electrolyte from the porous electrodes' reactions:
+    nu ∫ a i_n / (n F) per region, summed."""
+    out = {}
+    for region, pe in (kwargs.get("porous_regions") or {}).items():
+        if not hasattr(pe, "reaction"):
+            continue
+        rx = pe.reaction
+        current = float(state.faradaic_current_per_depth[region])
+        for nm, nu in rx.stoichiometry.items():
+            out[nm] = out.get(nm, 0.0) + nu * current / (rx.electrons * FARADAY)
+    return out
+
+
+def _amount(mesh, kwargs, concentration):
+    """∫ eps c over the domain (mol/m), P1 exactly: area x mean of the three nodes per triangle, eps per region."""
+    nodes = np.asarray(mesh.nodes, dtype=float)
+    tri = np.asarray(mesh.triangles, dtype=int)
+    a, b, c = nodes[tri[:, 0]], nodes[tri[:, 1]], nodes[tri[:, 2]]
+    area = 0.5 * np.abs((b[:, 0] - a[:, 0]) * (c[:, 1] - a[:, 1]) - (b[:, 1] - a[:, 1]) * (c[:, 0] - a[:, 0]))
+    eps = np.ones(len(tri))
+    for region, pr in (kwargs.get("porous_regions") or {}).items():
+        eps[np.asarray(mesh.regions) == list(mesh.region_names).index(region)] = pr.porosity
+    return float(np.sum(eps * area * np.asarray(concentration, dtype=float)[tri].mean(axis=1)))
+
+
+def species_balance(kwargs, state, mesh=None, previous=None, dt=None) -> dict:
+    """``{species: relative imbalance}``. Steady: |sum of the species' inward rates + reaction rates| / the largest
+    rate of any species in the run (an inert species has no rate scale of its own). A transient step:
+    |∫eps c - ∫eps c_prev - dt (inward + reaction)| / ∫eps c."""
+    rates = {}
+    for per in state.inward_species_rate_per_depth.values():
+        for nm, v in per.items():
+            rates.setdefault(nm, []).append(float(v))
+    for nm, v in reaction_rates(kwargs, state).items():
+        rates.setdefault(nm, []).append(float(v))
+    out = {}
+    scale = max((abs(t) for terms in rates.values() for t in terms), default=0.0)
+    for sp in kwargs["species"]:
+        terms = rates.get(sp.name, [])
+        if previous is None:
+            out[sp.name] = abs(math.fsum(terms)) / scale if scale > 0 else 0.0
+        else:
+            now = _amount(mesh, kwargs, state.concentration[sp.name])
+            before = _amount(mesh, kwargs, previous.concentration[sp.name])
+            out[sp.name] = abs(now - before - dt * math.fsum(terms)) / abs(now) if now else 0.0
+    return out
+
+
+def distribution(kwargs) -> str:
+    """The distribution a run computes: primary, secondary or tertiary (with its transport)."""
+    if "species" in kwargs:
+        return f"tertiary ({kwargs['transport']})"
+    kinetic = bool(kwargs.get("electrodes")) or any(hasattr(pr, "reaction") for pr in
+                                                    (kwargs.get("porous_regions") or {}).values())
+    return "secondary" if kinetic else "primary"
+
+
+# ----------------------------------------------------------------------------- results
+
+FIELD_UNITS = {"node_coordinates": "m", "electric_potential": "V", "electrode_potential": "V",
+               "concentration": "mol/m^3", "inward_current_per_depth": "A/m", "inward_current": "A",
+               "inward_species_rate_per_depth": "mol/(m s)", "inward_current_density": "A/m^2",
+               "faradaic_current_per_depth": "A/m", "maximum_overpotential": "V", "time": "s"}
+
+
+@dataclass
+class Electrochemistry2DRunResult:
+    """A steady electrochemistry result in SI. ``solved`` is galerkin's ``CurrentDistributionResult`` (planar: per
+    metre of depth); the summary adds totals for the component's ``depth``. ``solver_arguments`` is the engine call,
+    argument by argument."""
+    doc: object
+    mesh: object
+    region_materials: dict
+    function: str
+    solver_arguments: dict
+    solved: object
+    timings: dict
+    log: list
+    diagnostics: list = field(default_factory=list)
+
+    transient = False
+
+    @property
+    def type_name(self) -> str:
+        return common.entry(self.doc)[1]["type"]
+
+    @property
+    def result_format(self) -> str:
+        return RESULT_FORMATS[self.type_name]
+
+    @property
+    def field_layout(self) -> str:
+        return FIELD_LAYOUTS[self.type_name]
+
+    @property
+    def units(self) -> dict:
+        """The unit of each field and number of the result (canonical SI)."""
+        return dict(FIELD_UNITS)
+
+    @property
+    def final(self):
+        return self.solved
+
+    @property
+    def node_coordinates(self) -> np.ndarray:
+        return np.asarray(self.mesh.nodes, dtype=float)
+
+    @property
+    def electric_potential(self) -> np.ndarray:
+        return np.asarray(self.final.electric_potential)
+
+    @property
+    def electrode_potential(self):
+        v = self.final.electrode_potential
+        return None if v is None else np.asarray(v)
+
+    @property
+    def concentration(self) -> dict:
+        return {nm: np.asarray(c) for nm, c in self.final.concentration.items()}
+
+    @property
+    def depth(self):
+        from .thermal_regions import depth_03
+        return depth_03(self.doc)
+
+    def inward_current_per_depth(self, state=None) -> dict:
+        return {t: float(v) for t, v in (state or self.final).inward_current_per_depth.items()}
+
+    def maximum_overpotential(self, state=None) -> dict:
+        return maximum_overpotential(self.solver_arguments, state or self.final, self.mesh)
+
+    def charge_balance(self, state=None) -> float:
+        return charge_balance(state or self.final)
+
+    def species_balance(self) -> dict:
+        if "species" not in self.solver_arguments:
+            return {}
+        return species_balance(self.solver_arguments, self.final)
+
+    def flag_negative_concentration(self):
+        from physmat.units import Diagnostic
+        states = self.solved.states if self.transient else (self.solved,)
+        low = {}
+        for state in states:
+            for nm, c in state.concentration.items():
+                low[nm] = min(low.get(nm, math.inf), float(np.min(c)))
+        name = common.entry(self.doc)[0]
+        for nm, value in low.items():
+            if value < 0:
+                found = Diagnostic("W-NEGATIVE-CONCENTRATION", f"physics.{name}.species.{nm}",
+                                   f"the solved concentration of {nm!r} falls to {value:.6g} mol/m^3 (below zero); P1 "
+                                   "transport without upwinding can undershoot: refine the mesh where the potential "
+                                   "or the concentration changes fast")
+                self.doc.diagnostics.append(found)
+                self.diagnostics.append(found)
+
+    def result_lines(self) -> list:
+        phi = self.electric_potential
+        lines = [f"mesh: {len(self.mesh.nodes)} nodes, {len(self.mesh.triangles)} triangles (P1); "
+                 f"{distribution(self.solver_arguments)} current distribution",
+                 f"electrolyte potential {float(phi.min()):.8g} to {float(phi.max()):.8g} V",
+                 "inward current per depth: " + ", ".join(f"{t} {v:.8g} A/m" for t, v in
+                                                          self.inward_current_per_depth().items())]
+        for nm, c in self.concentration.items():
+            lines.append(f"concentration {nm}: {float(c.min()):.8g} to {float(c.max()):.8g} mol/m^3")
+        lines.append(f"Newton: {self.final.iteration_count} iterations, relative residual "
+                     f"{self.final.relative_residual:.3g}")
+        return lines
+
+    def arrays(self) -> dict:
+        out = {"node_coordinates": self.node_coordinates,
+               "triangles": np.asarray(self.mesh.triangles, dtype=np.int64),
+               "triangle_regions": np.asarray(self.mesh.regions, dtype=np.int64),
+               "electric_potential": self.electric_potential}
+        if self.electrode_potential is not None:
+            out["electrode_potential"] = self.electrode_potential
+        if self.concentration:
+            out["concentration"] = np.array(list(self.concentration.values()))
+        return out
+
+    def field_specs(self) -> dict:
+        n, m = len(self.mesh.nodes), len(self.mesh.triangles)
+        out = {"node_coordinates": {"quantity": "node_coordinates", "location": "nodes", "shape": [n, 2],
+                                    "components": ["x", "y"]},
+               "triangles": {"quantity": None, "location": "triangle_connectivity", "shape": [m, 3]},
+               "triangle_regions": {"quantity": None, "location": "triangles", "shape": [m]},
+               "electric_potential": {"quantity": "electric_potential", "location": "nodes", "shape": [n]}}
+        if self.electrode_potential is not None:
+            out["electrode_potential"] = {"quantity": "electrode_potential", "location": "nodes", "shape": [n]}
+        if self.concentration:
+            out["concentration"] = {"quantity": "concentration", "location": "nodes",
+                                    "shape": [len(self.concentration), n], "components": list(self.concentration)}
+        return out
+
+    def _state_summary(self, state, previous=None, dt=None) -> dict:
+        vo = results_common.value_object
+        depth = self.depth
+        current = self.inward_current_per_depth(state)
+        out = {"inward_current_per_depth": {t: vo(v, "inward_current_per_depth") for t, v in current.items()}}
+        if depth is not None:
+            out["inward_current"] = {t: vo(v * depth, "inward_current") for t, v in current.items()}
+        out["relative_charge_balance"] = vo(charge_balance(state), "relative_charge_balance")
+        if state.faradaic_current_per_depth:
+            far = {r: float(v) for r, v in state.faradaic_current_per_depth.items()}
+            out["faradaic_current_per_depth"] = {r: vo(v, "faradaic_current_per_depth") for r, v in far.items()}
+            if depth is not None:
+                out["faradaic_current"] = {r: vo(v * depth, "current") for r, v in far.items()}
+        out["maximum_overpotential"] = {k: vo(v, "maximum_overpotential") for k, v in
+                                        maximum_overpotential(self.solver_arguments, state, self.mesh).items()}
+        if "species" in self.solver_arguments:
+            out["inward_species_rate_per_depth"] = {
+                t: {nm: vo(float(v), "inward_species_rate_per_depth") for nm, v in per.items()}
+                for t, per in state.inward_species_rate_per_depth.items()}
+            out["relative_species_balance"] = {
+                nm: vo(v, "relative_species_balance") for nm, v in
+                species_balance(self.solver_arguments, state, self.mesh, previous, dt).items()}
+            out["minimum_concentration"] = {nm: vo(float(np.min(c)), "minimum_concentration")
+                                            for nm, c in state.concentration.items()}
+            out["maximum_concentration"] = {nm: vo(float(np.max(c)), "maximum_concentration")
+                                            for nm, c in state.concentration.items()}
+        out["iteration_count"] = int(state.iteration_count)
+        out["relative_residual"] = vo(float(state.relative_residual), "relative_residual")
+        return out
+
+    def _envelope(self) -> dict:
+        doc = self.doc
+        name, _p, _path = common.entry(doc)
+        out = {"name": doc.si["name"], "physics_name": name, "physics_type": self.type_name,
+               **results_common.envelope(doc, result_format=self.result_format, field_layout=self.field_layout,
+                                         timing_=results_common.timing(self.timings["mesh"], self.timings["solve"])),
+               **results_common.field_maps(self.field_specs()),
+               "distribution": distribution(self.solver_arguments),
+               "region_names": list(self.mesh.region_names),
+               "regions": {r: {"material": self.region_materials[r],
+                               "triangles": int(np.sum(np.asarray(self.mesh.regions) == i))}
+                           for i, r in enumerate(self.mesh.region_names)},
+               "mesh": {"nodes": int(len(self.mesh.nodes)), "triangles": int(len(self.mesh.triangles)),
+                        "boundary_tags": sorted(self.mesh.boundary_edges)},
+               "sign_convention": "inward currents are positive entering the electrolyte domain; an electrode's "
+                                  "anodic current is positive",
+               "other_boundaries": "insulated (no current, no species flux)"}
+        if "species" in self.solver_arguments:
+            out["species"] = [s.name for s in self.solver_arguments["species"]]
+        return out
+
+    def summary(self) -> dict:
+        out = self._envelope()
+        out.update(self._state_summary(self.final))
+        out["save_fields"] = self.doc.si["results"]["save_fields"]
+        results_common.dumps_summary(out)
+        return out
+
+    def save(self, outdir) -> Path:
+        """Write a result without overwriting or mixing earlier result files."""
+        outdir = Path(outdir)
+        reserved = ("summary.json", "model.json", "log.txt", "fields.npz")
+        existing = [n for n in reserved if (outdir / n).exists() or (outdir / n).is_symlink()]
+        if existing:
+            raise FileExistsError(f"{self.type_name} output already contains result paths: {', '.join(existing)}; "
+                                  "choose a fresh output directory")
+        outdir.mkdir(parents=True, exist_ok=True)
+        summary = self.summary()
+        (outdir / "summary.json").write_text(results_common.dumps_summary(summary), encoding="utf-8")
+        (outdir / "log.txt").write_text("\n".join(self.log) + "\n", encoding="utf-8")
+        results_common.write_model_json(self.doc, outdir / "model.json")
+        if self.doc.si["results"]["save_fields"]:
+            np.savez_compressed(outdir / "fields.npz", **self.arrays(), result_format=np.array(self.result_format),
+                                field_layout=np.array(self.field_layout),
+                                metadata_json=results_common.metadata_json(summary))
+        return outdir
+
+
+@dataclass
+class Electrochemistry2DTransientRunResult(Electrochemistry2DRunResult):
+    """A transient tertiary result: ``solved`` is galerkin's ``TransientCurrentDistributionResult`` (state 0 is the
+    initial state); the fields of the last time are the result's fields, and the summary gives every time."""
+
+    transient = True
+
+    @property
+    def final(self):
+        return self.solved.states[-1]
+
+    @property
+    def time(self) -> np.ndarray:
+        return np.asarray(self.solved.time)
+
+    def species_balance(self) -> dict:
+        """The largest per-step imbalance of each species over the run."""
+        out = {}
+        states, times = self.solved.states, self.time
+        for k in range(1, len(states)):
+            step = species_balance(self.solver_arguments, states[k], self.mesh, states[k - 1],
+                                   float(times[k] - times[k - 1]))
+            for nm, v in step.items():
+                out[nm] = max(out.get(nm, 0.0), v)
+        return out
+
+    def arrays(self) -> dict:
+        """The mesh and, at every time (state 0 is the initial state), the potentials and the concentrations:
+        ``electric_potential`` (K, N), ``electrode_potential`` (K, N) with porous electrodes, ``concentration``
+        (K, species, N)."""
+        states = self.solved.states
+        out = {"node_coordinates": self.node_coordinates,
+               "triangles": np.asarray(self.mesh.triangles, dtype=np.int64),
+               "triangle_regions": np.asarray(self.mesh.regions, dtype=np.int64), "time": self.time,
+               "electric_potential": np.array([s.electric_potential for s in states])}
+        if self.electrode_potential is not None:
+            out["electrode_potential"] = np.array([s.electrode_potential for s in states])
+        out["concentration"] = np.array([[s.concentration[nm] for nm in self.concentration] for s in states])
+        return out
+
+    def field_specs(self) -> dict:
+        n, m, k = len(self.mesh.nodes), len(self.mesh.triangles), len(self.time)
+        out = {"node_coordinates": {"quantity": "node_coordinates", "location": "nodes", "shape": [n, 2],
+                                    "components": ["x", "y"]},
+               "triangles": {"quantity": None, "location": "triangle_connectivity", "shape": [m, 3]},
+               "triangle_regions": {"quantity": None, "location": "triangles", "shape": [m]},
+               "time": {"quantity": "time", "location": "times", "shape": [k]},
+               "electric_potential": {"quantity": "electric_potential", "location": "times_nodes", "shape": [k, n]}}
+        if self.electrode_potential is not None:
+            out["electrode_potential"] = {"quantity": "electrode_potential", "location": "times_nodes",
+                                          "shape": [k, n]}
+        out["concentration"] = {"quantity": "concentration", "location": "times_nodes",
+                                "shape": [k, len(self.concentration), n], "components": list(self.concentration)}
+        return out
+
+    def summary(self) -> dict:
+        vo = results_common.value_object
+        out = self._envelope()
+        times, states = self.time, self.solved.states
+        out["time"] = results_common.tagged_array(times, "time")
+        out["steps"] = [{"time": vo(float(times[k]), "time"),
+                         **self._state_summary(states[k], states[k - 1], float(times[k] - times[k - 1]))}
+                        for k in range(1, len(states))]
+        out.update(self._state_summary(states[-1], states[-2], float(times[-1] - times[-2])))
+        out["save_fields"] = self.doc.si["results"]["save_fields"]
+        results_common.dumps_summary(out)
+        return out
+
+
+def summary_text(doc) -> str:
+    shown = common.shown
+    doc.validate()
+    name, p, path = common.entry(doc)
+    type_name = p["type"]
+    lines = [f"{doc.si['name']} (openphysics 0.3)"]
+    if type_name == SECONDARY:
+        kinetic = bool(p.get("electrodes")) or bool(p.get("porous_electrodes"))
+        lines.append(f"  physics {name}: {SECONDARY}, {'secondary' if kinetic else 'primary'} current distribution "
+                     "in an Ohmic electrolyte (planar, per depth), P1")
+    else:
+        transient = doc.si["study"].get("type") == "transient"
+        lines.append(f"  physics {name}: {TERTIARY}, tertiary current distribution, transport {p['transport']} "
+                     f"({'transient, backward Euler' if transient else 'steady'}; planar, per depth), P1")
+        lines.append("  species: " + ", ".join(_species_order(p)) +
+                     (f" (eliminated: {p['eliminated_species']})" if p.get("eliminated_species") else ""))
+    lines.append(f"  temperature {shown(doc, f'{path}.temperature')}")
+    for key in BOUNDARY_MAPS:
+        if p.get(key):
+            lines.append(f"  {key}: " + ", ".join(p[key]))
+    for key in ("porous_electrodes", "porous_media"):
+        if p.get(key):
+            lines.append(f"  {key}: " + ", ".join(p[key]))
+    lines.append("  other boundaries insulated (no current, no species flux)")
+    lines.append(f"  element_size {shown(doc, 'mesh.element_size')}")
+    lines.append("  output: potentials (V), concentrations (mol/m^3), current per boundary (A/m, totals over depth), "
+                 "charge and species balances, maximum |overpotential| per electrode")
+    return "\n".join(lines)
+
+
+#: the kind this module registers; the built-in provider openphysics-fem reads it here
+KIND = register(PhysicsKind(
+    name=KIND_NAME, types=frozenset(TYPES), precedence=61,
+    validate=validate, run=run, summary=summary_text,
+    result_types=(Electrochemistry2DRunResult, Electrochemistry2DTransientRunResult), fresh_output=True,
+    stage_refusal="{stage} is not a stage of the electrochemistry types; use run(document)",
+    slots=electrochemistry_slots(), forms_03=frozenset({"v1"}), refuse_03=_refuse_03))

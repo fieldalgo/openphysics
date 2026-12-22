@@ -90,6 +90,7 @@ SYMBOLS.update({"Angstrom": (F("1e-10"), "L", 0), "in": (INCH, "L", 0), "mil": (
                 "meV": (EV / 1000, "J", 0), "eV": (EV, "J", 0), "mJ": (F("1e-3"), "J", 0), "J": (F(1), "J", 0),
                 "kJ": (F(1000), "J", 0), "MJ": (F(10**6), "J", 0), "1": (F(1), "1", 0), "%": (F(1, 100), "1", 0),
                 "ppm": (F(1, 10**6), "1", 0), "dB": (F(1), "dB", 0), "mol": (F(1), "mol", 0),
+                "mmol": (F(1, 1000), "mol", 0),
                 "mT": (F("1e-3"), "Tesla", 0), "T": (F(1), "Tesla", 0), "Wb": (F(1), "Wb", 0)})
 for _base, _key, _prefixes in (("W", "W", "p n u m _ k"), ("V", "V", "u m _ k"), ("Ohm", "Ohm", "n u m _ k"),
                                ("S", "S", "u m _ k M"), ("F", "F", "f p n u _"), ("H", "H", "p n u m _"),
@@ -907,10 +908,11 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # count of a built 3D mesh over mesh.element_count_limit, I-THIN-LAYER, a 3d region with fewer
     # than two elements through its thickness, I-STEP-SIZES of thermal.transient3d, I-NO-CURRENT of
     # joule.steady3d and joule.transient3d (every fixed potential equal), and
-    # I-MESH-GRADING-CAPPED, a 3d distance grading meshed with a longer distance (parent + 1).
-    assert len(codes) == 75
+    # I-MESH-GRADING-CAPPED, a 3d distance grading meshed with a longer distance (parent + 1), and
+    # W-NEGATIVE-CONCENTRATION of the electrochemistry2d kind (a solved concentration below zero).
+    assert len(codes) == 76
     assert sum(1 for c in codes.values() if c["severity"] == "error") == 40
-    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 18
+    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 19
     assert sum(1 for c in codes.values() if c["severity"] == "info") == 17
     for code, c in codes.items():
         assert code.startswith({"error": "E-", "warning": "W-", "info": "I-"}[c["severity"]])
@@ -1334,16 +1336,24 @@ ROTATING_MACHINE_MENUS = {"rotor_angle": ("deg", "rad"),
 LEVEL_SET_MENUS = {"level_set": ("mm", "m"), "surface_tension": ("mN/m", "N/m"), "advection_velocity": ("mm/s", "m/s")}
 # The registry additions of galerkin.electrochemistry (api inputs; concentration is also a result, with initial_,
 # prescribed_ and reference_ roles; species_flux has the inward_ direction) and its output species_rate_per_depth.
-ELECTROCHEMISTRY_MENUS = {"concentration": ("mol/m^3",), "diffusion_coefficient": ("m^2/s",),
-                          "species_flux": ("mol/(m^2 s)",), "species_source_density": ("mol/(m^3 s)",),
+# simcase's electrochemistry2d kind adds a second unit to concentration (mmol/cm^3, which is mol/L), the diffusion
+# coefficient, the species flux and the interfacial area.
+ELECTROCHEMISTRY_MENUS = {"concentration": ("mol/m^3", "mmol/cm^3"), "diffusion_coefficient": ("cm^2/s", "m^2/s"),
+                          "species_flux": ("mol/(m^2 s)", "mol/(cm^2 s)"), "species_source_density": ("mol/(m^3 s)",),
                           "exchange_current_density": ("A/m^2", "mA/cm^2", "A/cm^2"),
                           "anodic_transfer_coefficient": ("1",), "cathodic_transfer_coefficient": ("1",),
                           "charge_number": ("1",), "equilibrium_potential": ("mV", "V"),
                           # porous electrodes
                           "porosity": ("1",), "effective_transport_factor": ("1",),
-                          "specific_interfacial_area": ("1/m",), "current_source_density": ("A/m^3",)}
+                          "specific_interfacial_area": ("1/m", "1/cm"), "current_source_density": ("A/m^3",)}
 ELECTROCHEMISTRY_OUTPUT_ONLY = {"species_rate_per_depth": "mol/(m s)", "faradaic_current_per_depth": "A/m",
-                               "cell_peclet_number": "1"}
+                                "cell_peclet_number": "1"}
+# The registry additions of simcase's electrochemistry2d kind: the document inputs of an electrode reaction and the
+# overpotential and balance results.
+ELECTROCHEMISTRY_DOCUMENT_MENUS = {"stoichiometric_number": ("1",), "reaction_order": ("1",),
+                                   "electron_number": ("1",), "overpotential": ("mV", "V"),
+                                   "electrode_potential": ("mV", "V")}
+ELECTROCHEMISTRY_DOCUMENT_OUTPUT_ONLY = {"relative_charge_balance": "1", "relative_species_balance": "1"}
 # The registry additions of galerkin.response_spectrum3d (api inputs of a design spectrum and its missing-mass term).
 RESPONSE_SPECTRUM_MENUS = {"period": ("s", "ms"), "spectral_acceleration": ("mm/s^2", "m/s^2"),
                            "spectral_displacement": ("um", "mm", "m", "in"),
@@ -1407,7 +1417,9 @@ PIEZO_MENUS = {"piezoelectric_stress_coefficient": ("C/m^2",), "piezoelectric_st
 PIEZO_OUTPUT_ONLY = {"surface_charge_density": "C/m^2", "electromechanical_coupling_squared": "1",
                      "antiresonant_frequency": "Hz"}
 # The registry addition of galerkin.piezoelectric: the electrode potential (output; a floating electrode's is solved).
-GALERKIN_PIEZO_OUTPUT_ONLY = {"electrode_potential": "V"}
+# (electrode_potential moved to ELECTROCHEMISTRY_DOCUMENT_MENUS when simcase's electrochemistry2d kind gave it mV
+# and a document place)
+GALERKIN_PIEZO_OUTPUT_ONLY = {}
 
 # The registry addition of refsol.permanent_magnet_3d: the linear recoil magnet's constants and its moment output.
 PERMANENT_MAGNET_MENUS = {"remanent_flux_density": ("mT", "T"), "recoil_relative_permeability": ("1",)}
@@ -1505,7 +1517,8 @@ def test_r11_every_menu_equals_the_design_table():
               NONLINEAR_MATERIAL_MENUS, HYPERELASTIC_DOCUMENT_MENUS, PIEZO_MODES_DOCUMENT_OUTPUT_ONLY,
               PIEZO_HARMONIC_DOCUMENT_OUTPUT_ONLY, PIEZO_LOSS_MENUS, TOPOLOGY3D_OUTPUT_ONLY, RANS_MENUS,
               ROTATING_MACHINE_MENUS, LEVEL_SET_MENUS, TOPOLOGY_MMA_OUTPUT_ONLY, TOPOLOGY_MMA_MENUS,
-              ELECTROCHEMISTRY_MENUS, ELECTROCHEMISTRY_OUTPUT_ONLY, SHELL_DOCUMENT_MENUS)
+              ELECTROCHEMISTRY_MENUS, ELECTROCHEMISTRY_OUTPUT_ONLY, SHELL_DOCUMENT_MENUS,
+              ELECTROCHEMISTRY_DOCUMENT_MENUS, ELECTROCHEMISTRY_DOCUMENT_OUTPUT_ONLY)
     assert set().union(*tables) == set(BASES) and sum(len(t) for t in tables) == len(BASES)
     for base, menu in {**DESIGN_MENUS, **PHASE2_MENUS, **PHASE3_MENUS, **PHASE3_L3_MENUS,
                        **PHASE3_L3_RADIUS_MENUS, **GROUP_INDEX_MENUS, **PML_SEARCH_MENUS, **MAGNETOSTATICS_MENUS,
@@ -1521,7 +1534,7 @@ def test_r11_every_menu_equals_the_design_table():
                        **HYPERELASTIC_MODEL_MENUS, **FATIGUE_MENUS, **RESPONSE_SPECTRUM_MENUS,
                        **NONLINEAR_MATERIAL_MENUS, **HYPERELASTIC_DOCUMENT_MENUS, **PIEZO_LOSS_MENUS,
                        **RANS_MENUS, **ROTATING_MACHINE_MENUS, **LEVEL_SET_MENUS, **TOPOLOGY_MMA_MENUS,
-                       **ELECTROCHEMISTRY_MENUS}.items():
+                       **ELECTROCHEMISTRY_MENUS, **ELECTROCHEMISTRY_DOCUMENT_MENUS}.items():
         want = menu + ((CANONICAL_ADDED[base],) if base in CANONICAL_ADDED else ())
         assert units.menu(base) == want, (base, units.menu(base), want)
     for base, unit in CANONICAL_ADDED.items():
@@ -1537,7 +1550,8 @@ def test_r11_every_menu_equals_the_design_table():
                        **PHASE_CHANGE_OUTPUT_ONLY, **PLASTICITY_DOCUMENT_OUTPUT_ONLY,
                        **HYPERELASTICITY_DOCUMENT_OUTPUT_ONLY, **CONTACT_DOCUMENT_OUTPUT_ONLY,
                        **PIEZO_MODES_DOCUMENT_OUTPUT_ONLY, **PIEZO_HARMONIC_DOCUMENT_OUTPUT_ONLY,
-                       **TOPOLOGY3D_OUTPUT_ONLY, **TOPOLOGY_MMA_OUTPUT_ONLY, **ELECTROCHEMISTRY_OUTPUT_ONLY}.items():
+                       **TOPOLOGY3D_OUTPUT_ONLY, **TOPOLOGY_MMA_OUTPUT_ONLY, **ELECTROCHEMISTRY_OUTPUT_ONLY,
+                       **ELECTROCHEMISTRY_DOCUMENT_OUTPUT_ONLY}.items():
         assert units.menu(base) == (unit,), (base, units.menu(base), unit)
         assert units.quantity(base).places == ("result",) or base in OUTPUT_AND_API, base
 
@@ -1977,13 +1991,14 @@ def test_p2_names_are_legal_with_their_unit_and_places():
     # diffusion_coefficient, species_flux (inward_), species_source_density, exchange_current_density, the anodic and
     # cathodic transfer coefficients, charge_number, equilibrium_potential (api), species_rate_per_depth (result,
     # inward_) and the api place of electrode_potential: 480 and 634 until then.
-    assert units.quantity("prescribed_concentration").places == ("api", "result")
+    # (simcase's electrochemistry2d kind later adds the document place, below)
+    assert units.quantity("prescribed_concentration").places == ("document", "api", "result")
     assert units.quantity("inward_species_flux").unit == "mol/(m^2 s)"
-    assert units.quantity("electrode_potential").places == ("api", "result")
+    assert units.quantity("electrode_potential").places == ("document", "api", "result")
     # its porous electrodes add porosity, effective_transport_factor, specific_interfacial_area,
     # current_source_density (api), faradaic_current_per_depth (result) and the prescribed_ role of
     # electrode_potential: 490 and 649 until then.
-    assert units.quantity("prescribed_electrode_potential").places == ("api", "result")
+    assert units.quantity("prescribed_electrode_potential").places == ("document", "api", "result")
     assert units.quantity("faradaic_current_per_depth").places == ("result",)
     # simcase's mechanics.plate2d and mechanics.shell3d documents add material_axis (document) and the document place
     # of thickness, radius and shear_correction_factor (thickness also the result place): 495 and 655 until then.
@@ -1999,7 +2014,20 @@ def test_p2_names_are_legal_with_their_unit_and_places():
     assert units.quantity("torque").places == ("result",) and units.quantity("induced_voltage").places == ("result",)
     # its convection adds cell_peclet_number (result, with the maximum_ statistic): 498 and 658 until then.
     assert units.quantity("maximum_cell_peclet_number").places == ("result",)
-    assert len(units._ENTRIES) == 499 and len(names) == 660
+    # simcase's electrochemistry2d kind gives the document place to the engine's inputs and to electrical_conductivity
+    # (a porous electrode's solid phase in a physics entry), the minimum_ and maximum_ statistics to concentration,
+    # and adds stoichiometric_number, reaction_order, electron_number (document), overpotential (result, maximum_),
+    # relative_charge_balance and relative_species_balance (results): 499 and 660 until then.
+    for name in ("concentration", "diffusion_coefficient", "species_flux", "exchange_current_density",
+                 "anodic_transfer_coefficient", "cathodic_transfer_coefficient", "charge_number",
+                 "equilibrium_potential", "electrode_potential", "porosity", "effective_transport_factor",
+                 "specific_interfacial_area", "electrical_conductivity", "stoichiometric_number", "reaction_order",
+                 "electron_number"):
+        assert "document" in units.quantity(name).places, name
+    assert units.quantity("electron_number").kind == "count"
+    assert units.quantity("maximum_overpotential").places == ("result",)
+    assert {"minimum_concentration", "maximum_concentration"} <= names
+    assert len(units._ENTRIES) == 505 and len(names) == 669
 
 
 P3_L2_NAMES = {  # name: (canonical unit, places) for every name L2 commit 5 of the galerkin step makes legal
