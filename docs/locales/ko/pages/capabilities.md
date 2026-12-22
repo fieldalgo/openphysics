@@ -94,7 +94,7 @@
 | 압전 | 2D | 정상 | 선형 | `piezoelectric` | Python만 | 아니요 | [문서](packages/galerkin/piezoelectric.md#검증) |
 | 압전 | 3D | 정상, 모드, 주파수 | 선형 | `piezoelectric3d` | `piezoelectric.static3d`, `piezoelectric.modes3d`, `piezoelectric.harmonic3d` | 일부 | [문서](packages/galerkin/piezoelectric3d.md#검증) |
 | **유체** | | | | | | | |
-| Stokes와 Navier-Stokes 유동 | 2D | 정상 | 선형 (Stokes); 비선형 (Navier-Stokes) | `stokes`, `navier_stokes` | `flow.stokes2d`, `flow.navier_stokes2d` | 아니요 | [문서](packages/simcase/flow2d.md#검증2026-12-15) |
+| Stokes와 Navier-Stokes 유동 | 2D | 정상 | 선형 (Stokes); 비선형 (Navier-Stokes) | `stokes`, `navier_stokes` | `flow.stokes2d`, `flow.navier_stokes2d` | 예 | [문서](packages/simcase/flow2d.md#검증2026-12-15) |
 | Stokes와 Navier-Stokes 유동 | 3D | 정상 | 선형 (Stokes); 비선형 (Navier-Stokes) | `stokes3d`, `navier_stokes3d` | `flow.stokes3d`, `flow.navier_stokes3d` | 아니요 | [문서](packages/simcase/flow3d.md#검증2026-12-16) |
 | 과도 Navier-Stokes 유동 | 2D | 과도 | 비선형 | `transient_navier_stokes` | Python만 | 아니요 | [문서](packages/galerkin/transient_navier_stokes.md#검증) |
 | 과도 Navier-Stokes 유동 | 3D | 과도 | 비선형 | `transient_navier_stokes3d` | Python만 | 아니요 | [문서](packages/galerkin/transient_navier_stokes3d.md#검증) |
