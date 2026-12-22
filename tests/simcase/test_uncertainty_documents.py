@@ -272,7 +272,8 @@ def test_the_report_and_samples_file_are_written(tmp_path):
     data = json.loads((tmp_path / "uncertainty.json").read_text(encoding="utf-8"))
     assert data["format"] == "simcase-uncertainty-v1" and data["status"] == "complete"
     lines = (tmp_path / "samples.jsonl").read_text(encoding="utf-8").splitlines()
-    assert json.loads(lines[0]) == {"format": "simcase-uncertainty-samples-v1", "spec_sha256": data["spec_sha256"]}
+    assert json.loads(lines[0]) == {"format": "simcase-uncertainty-samples-v1", "spec_sha256": data["spec_sha256"],
+                                    "numpy": data["versions"]["numpy"], "scipy": data["versions"]["scipy"]}
     assert [json.loads(line) for line in lines[1:]] == data["samples"] == r.samples
 
 
