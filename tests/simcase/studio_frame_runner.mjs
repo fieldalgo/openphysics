@@ -15,10 +15,9 @@
 //   session {doc, records, source}          -> the records as a saved session gives them back (F3, downloads)
 //   info    {check, language}               -> the information lines of a check (I-NODE-ON-MEMBER, one-part members)
 import {readFileSync} from 'node:fs';
-import {pathToFileURL} from 'node:url';
 
-const [moduleUrl]=process.argv.slice(2);
-const M=await import(moduleUrl??pathToFileURL(new URL('../../packages/simcase/src/simcase/studio/static/workspace-frame.mjs',import.meta.url).pathname).href);
+const [root]=process.argv.slice(2);  // the installed package's studio/static folder, as a file URL ending in /
+const M=await import(new URL('workspace-frame.mjs',root).href);
 const request=JSON.parse(readFileSync(0,'utf8'));
 const list=a=>Array.from(a);
 let answer;
@@ -62,7 +61,7 @@ if(request.action==='edit'){
  const shown=M.shownPaths(request.doc);
  answer={field:M.fieldForRefusal(request.path,shown),group:M.groupOfPath(request.doc,M.parsePath(request.path??'')),shown};
 }else if(request.action==='session'){
- const S=await import(new URL('workspace-frame-session.mjs',moduleUrl??pathToFileURL(new URL('../../packages/simcase/src/simcase/studio/static/workspace-frame.mjs',import.meta.url).pathname).href).href);
+ const S=await import(new URL('workspace-frame-session.mjs',root).href);
  const text=S.writeFrameSession(request.doc,request.records,request.source??null),back=S.readFrameSession(JSON.parse(text));
  answer={text_bytes:text.length,records:back.runs,document:back.document};
 }else if(request.action==='info'){
