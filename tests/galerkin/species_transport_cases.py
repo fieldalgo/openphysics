@@ -69,3 +69,23 @@ def central_gradient(f, points, h):
         e[..., axis] = h
         out[..., axis] = (f(points + e) - f(points - e)) / (2 * h)
     return out
+
+
+def rotating(nx, stabilization):
+    """V8: one revolution of the rotating, diffusing Gaussian on [-0.5, 0.5]^2 (the exact field on the boundary)."""
+    from refsol import reacting_species as rs
+    from galerkin import species_transport as st
+    from galerkin.mesh import rectangle_mesh
+    ref = rs.rotating_gaussian(angular_velocity=2 * np.pi, diffusion_coefficient=1e-4, length=0.05,
+                               position=(0.25, 0.0), reference_concentration=1.0)
+    mesh = rectangle_mesh(1.0, 1.0, nx, nx)
+    mesh.nodes[:] -= 0.5                                                 # the domain [-0.5, 0.5]^2
+    tags = list(mesh.boundary)
+    result = st.solve_species_transport(
+        mesh, species=[st.DilutedSpecies(name="A", diffusion_coefficient=1e-4)],
+        advection_velocity=lambda X, Y, T: np.stack([-2 * np.pi * Y, 2 * np.pi * X], -1),
+        prescribed_concentration={tag: {"A": lambda p: ref.concentration(p, time=0.0)} for tag in tags},
+        initial_concentration={"A": lambda p: ref.concentration(p, time=0.0)}, time=[0.0, 1.0],
+        relative_tolerance=1e-5, stabilization=stabilization)
+    c = result.states[-1].concentration["A"]
+    return mesh, c, l2_error(mesh, c, lambda p: ref.concentration(p, time=1.0)), result

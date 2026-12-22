@@ -33,6 +33,7 @@ the tests in `tests/` and the checks in `tools/` are.
 | `shell_unmet_causes.py` | The causes of four shell criteria recorded as registered, not met: the pressurized sphere's flat-facet error, the cross-ply cylinder's convergence, and the rounding sensitivity of the laminated free expansion and the bimetal twist ([sphere](../docs/packages/galerkin/shell.md#validation), [laminated shells](../docs/packages/galerkin/shell.md#validation-of-laminated-shells)) |
 | `plate_shell_modes.py` | The registered checks of `galerkin.plate_shell_modes`, one table per case ([natural frequencies of plates and shells](../docs/packages/galerkin/plate_shell_modes.md#validation)) |
 | `plate_shell_buckling.py` | The registered checks of `galerkin.plate_shell_buckling`, one table per case ([linear buckling of plates and shells](../docs/packages/galerkin/plate_shell_buckling.md#validation)) |
+| `species_transport_long_runs.py` | The long registered runs of 2D diluted-species transport outside required CI: V7's temporal order, the V8 SUPG ladder and its Galerkin report, and V8b's τ on a 1D line ([validation](../docs/packages/galerkin/species_transport.md#validation)) |
 
 Run a study from the repository root in the pinned environment of the
 [development guide](../docs/development.md), for example
