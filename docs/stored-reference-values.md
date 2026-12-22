@@ -67,7 +67,7 @@ A payload has `file` (relative to the record), `format` (`npz` or `json`),
 NPZ files contain only numeric arrays and are loaded without pickle.
 
 Limits: record 1 MiB, payload (also expanded NPZ) and total array bytes 1 MiB,
-repository total 10 MiB. Paths cannot escape their directory. Strings must not
+repository total 20 MiB. Paths cannot escape their directory. Strings must not
 contain absolute/home/drive paths, private coordination paths, session URLs or
 private research repository names. Use `private research repository` instead.
 `gate` and `tolerance` keys are forbidden at every depth. AGPL references must
