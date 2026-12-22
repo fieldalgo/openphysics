@@ -481,3 +481,59 @@ def holed_plate(top_outer="ccw", top_hole="circle", bottom_outer="ccw", bottom_h
     made["volume"] = (2 * a) ** 2 * h - math.pi * r * r * h
     made["area"] = 2 * ((2 * a) ** 2 - math.pi * r * r) + 4 * (2 * a) * h + 2 * math.pi * r * h
     return w.text(**text_options), made
+
+
+def d_plate(noisy=None, line_first=False, radius=12.0, offset=-5.0, hole=3.0, height=5.0, **text_options):
+    """``(text, made)``: a D-shaped plate (a half disc of ``radius`` about (0, ``offset``), y >= ``offset``,
+    ``height`` thick) with a round hole of radius ``hole`` on the z axis, as trimmed surfaces (144): the
+    curved side a surface of revolution (120) of a line turned from 0 to pi, bounded with B and C; the flat side
+    the plane y = ``offset``; the hole wall bounded as ``holed_plate``'s. Each end plate is bounded by its D in
+    model space alone (a 142 with no B: the arc counter-clockwise about +z and its chord, the arc first unless
+    ``line_first``) and its hole (top: a full circle; bottom: the wall's two arcs).
+
+    The arc's end at angle pi comes out of the kernel's cosine and sine about 1e-15 off the chord's start, its
+    start at angle 0 exactly on the chord's end: as written, each D is read with its arc backwards. ``noisy``
+    (``"top"`` or ``"bottom"``): that plate's chord ends 1e-9 short of the arc's start, so its D comes out the
+    other way from the other plate's. ``made`` gives each plate's outer 142 and pieces, the volume and area."""
+    w = Writer()
+    big_r, cy, r, h = radius, offset, hole, height
+    tau = 2 * math.pi
+
+    def arc(z, s, e, c=(0.0, 0.0), rad=None):
+        rad = r if rad is None else rad
+        return w.add(100, [z, c[0], c[1], c[0] + rad * math.cos(s), c[1] + rad * math.sin(s),
+                           c[0] + rad * math.cos(e), c[1] + rad * math.sin(e)])
+
+    axis = w.add(110, [0.0, 0.0, 0.0, 0.0, 0.0, 1.0])
+    wall = w.add(120, [axis, w.add(110, [r, 0.0, 0.0, r, 0.0, h]), 0.0, tau])
+    b_pieces = [((0, math.pi), (0, 0)), ((0, 0), (1, 0)), ((1, 0), (1, tau)), ((1, tau), (0, tau)),
+                ((0, tau), (0, math.pi))]
+    b = w.add(102, [5] + [w.add(110, [p[0], p[1], 0.0, q[0], q[1], 0.0]) for p, q in b_pieces])
+    up, down = arc(0.0, 0.0, math.pi), arc(0.0, math.pi, tau)
+    c = w.add(102, [5, up, w.add(110, [r, 0.0, 0.0, r, 0.0, h]), arc(h, 0.0, 0.0), w.add(110, [r, 0.0, h, r, 0.0, 0.0]),
+                    down])
+    w.add(144, [wall, 1, 0, w.add(142, [0, wall, b, c, 3])])
+    side_axis = w.add(110, [0.0, cy, 0.0, 0.0, cy, 1.0])
+    side = w.add(120, [side_axis, w.add(110, [big_r, cy, 0.0, big_r, cy, h]), 0.0, math.pi])
+    b_side = [((0, math.pi), (0, 0)), ((0, 0), (1, 0)), ((1, 0), (1, math.pi)), ((1, math.pi), (0, math.pi))]
+    b2 = w.add(102, [4] + [w.add(110, [p[0], p[1], 0.0, q[0], q[1], 0.0]) for p, q in b_side])
+    arcs = {z: arc(z, 0.0, math.pi, (0.0, cy), big_r) for z in (0.0, h)}
+    c2 = w.add(102, [4, arcs[0.0], w.add(110, [big_r, cy, 0.0, big_r, cy, h]), arcs[h],
+                     w.add(110, [-big_r, cy, h, -big_r, cy, 0.0])])
+    w.add(144, [side, 1, 0, w.add(142, [0, side, b2, c2, 3])])
+    flat = w.add(108, [0.0, -1.0, 0.0, -cy, 0, 0.0, 0.0, 0.0, 0.0])
+    loop = w.add(102, [4, w.add(110, [-big_r, cy, 0.0, big_r, cy, 0.0]), w.add(110, [big_r, cy, 0.0, big_r, cy, h]),
+                       w.add(110, [big_r, cy, h, -big_r, cy, h]), w.add(110, [-big_r, cy, h, -big_r, cy, 0.0])])
+    w.add(144, [flat, 1, 0, w.add(142, [0, flat, 0, loop, 2])])
+    made = {}
+    for z, n, which in ((0.0, -1.0, "bottom"), (h, 1.0, "top")):
+        plane = w.add(108, [0.0, 0.0, n, n * z, 0, 0.0, 0.0, 0.0, 0.0])
+        chord = w.add(110, [-big_r, cy, z, big_r - (1e-9 if noisy == which else 0.0), cy, z])
+        pieces = [chord, arcs[z]] if line_first else [arcs[z], chord]
+        outer = w.add(142, [0, plane, 0, w.add(102, [2] + pieces), 2])
+        inner = w.add(142, [0, plane, 0, w.add(102, [2, up, down]) if z == 0.0 else arc(h, 0.0, 0.0), 2])
+        made[which] = {"outer": outer, "pieces": pieces}
+        w.add(144, [plane, 1, 1, outer, inner])
+    made["volume"] = (math.pi * big_r ** 2 / 2 - math.pi * r * r) * h
+    made["area"] = 2 * (math.pi * big_r ** 2 / 2 - math.pi * r * r) + math.pi * big_r * h + 2 * big_r * h + 2 * math.pi * r * h
+    return w.text(**text_options), made

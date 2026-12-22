@@ -226,7 +226,7 @@ pub fn prepare(text: &str) -> Result<Prepared, Error> {
     let mut edits = Edits::new(&des);
     mirrored_arcs(&cards, p_start, &des, delim, rdelim, &mut edits, &mut notes);
     closed_pieces(&cards, p_start, &des, delim, rdelim, &mut edits, &mut notes);
-    two_arc_loops(&cards, p_start, &des, delim, rdelim, mm_per_unit(unit.as_deref()), &mut edits, &mut notes);
+    two_piece_loops(&cards, p_start, &des, delim, rdelim, mm_per_unit(unit.as_deref()), &mut edits, &mut notes);
     edits.apply(&mut cards, &des, delim, rdelim);
     let p_start = cards.iter().position(|l| l.as_bytes().get(72) == Some(&b'P')).unwrap_or(cards.len());
     let des = directory(&cards);
@@ -593,8 +593,9 @@ fn mm_per_unit(unit: Option<&str>) -> f64 {
     }
 }
 
-/// A loop of two circular arcs (100) sharing both ends, given in model space alone (a curve on a
-/// surface, 142, with no parameter-space curve), has its direction decided by rounding. The kernel
+/// A loop of two pieces sharing both ends, each a circular arc (100) or a line (110), given in model
+/// space alone (a curve on a surface, 142, with no parameter-space curve), has its direction decided
+/// by rounding. The kernel
 /// turns a loop's pieces to run on by their ends; with no parameter-space curve to start from, it
 /// starts the first piece at its end away from the second, and with two pieces sharing both ends it
 /// compares two distances that are both rounding noise: where the first piece's start comes out the
@@ -603,12 +604,13 @@ fn mm_per_unit(unit: Option<&str>) -> f64 {
 /// against it; the kernel's orientation pass turns whole faces only, so one edge was used the same
 /// way by both of its faces (NIST CTC-02, 03 and 04 written by OCCT: SMLib's Test #98).
 ///
-/// The second arc's end at the first arc's start is moved back along its circle by 1e-7 mm (plus four
-/// times the gap at the arcs' other shared end, up to 1e-6 mm; the kernel sews ends within at least
-/// 1e-5 mm), in a copy the 102 is rewritten to name: the first arc's start is then the farther end, and
-/// the kernel keeps the loop as the file writes it, its first arc forward. Arcs under a mirror frame
-/// are left to [`mirrored_arcs`].
-fn two_arc_loops(cards: &[String], p_start: usize, des: &[Entry], delim: char, rdelim: char, mm: f64, edits: &mut Edits, notes: &mut Vec<String>) {
+/// The second piece's end at the first piece's start is moved back along it (an arc along its circle,
+/// a line along itself) by 1e-7 mm (plus four times the gap at the pieces' other shared end, up to
+/// 1e-6 mm; the kernel sews ends within at least 1e-5 mm), in a copy the 102 is rewritten to name: the
+/// first piece's start is then the farther end, and the kernel keeps the loop as the file writes it,
+/// its first piece forward. An arc and its chord (a D-shaped loop, NIST CTC-02) come down to rounding
+/// the same way. Pieces under a mirror frame are left to [`mirrored_arcs`].
+fn two_piece_loops(cards: &[String], p_start: usize, des: &[Entry], delim: char, rdelim: char, mm: f64, edits: &mut Edits, notes: &mut Vec<String>) {
     let by_seq: HashMap<usize, &Entry> = des.iter().map(|e| (e.seq, e)).collect();
     let rec = |e: &Entry| parameters(cards, p_start, e, delim, rdelim);
     let num = |v: &[String], k: usize| v.get(k).and_then(|s| real(s));
@@ -633,29 +635,32 @@ fn two_arc_loops(cards: &[String], p_start: usize, des: &[Entry], delim: char, r
             continue;
         }
         let (Some(a), Some(b)) = (ptr(&q, 2), ptr(&q, 3)) else { continue };
-        if a.typ != 100 || b.typ != 100 {
+        if !matches!(a.typ, 100 | 110) || !matches!(b.typ, 100 | 110) {
             continue;
         }
-        // each arc's centre, radius and ends, in the 102's frame
-        let arc = |e: &Entry| -> Option<([f64; 7], [[f64; 4]; 3])> {
+        // each piece's parameters and frame; its ends in the 102's frame
+        let piece = |e: &Entry| -> Option<(Vec<f64>, [[f64; 4]; 3])> {
             let v = rec(e);
-            let mut x = [0.0; 7];
-            for (i, slot) in x.iter_mut().enumerate() {
-                *slot = num(&v, 1 + i)?;
-            }
+            let n = if e.typ == 100 { 7 } else { 6 };
+            let x = (1..=n).map(|i| num(&v, i)).collect::<Option<Vec<f64>>>()?;
             Some((x, own_matrix(cards, p_start, &by_seq, e.seq, delim, rdelim)))
         };
-        let (Some((va, ma)), Some((vb, mb))) = (arc(a), arc(b)) else { continue };
+        let (Some((va, ma)), Some((vb, mb))) = (piece(a), piece(b)) else { continue };
         if det3(&ma) < 0.0 || det3(&mb) < 0.0 {
             continue;
         }
-        let ends = |v: &[f64; 7], m: &[[f64; 4]; 3]| (apply(m, [v[3], v[4], v[0]]), apply(m, [v[5], v[6], v[0]]));
-        let ((sa, ea), (sb, eb)) = (ends(&va, &ma), ends(&vb, &mb));
-        let rb = (vb[3] - vb[1]).hypot(vb[4] - vb[2]);
-        if !(rb > 0.0) || dist(sa, ea) * mm <= 1e-6 || dist(sb, eb) * mm <= 1e-6 {
-            continue; // a full circle is not one of two pieces
+        let ends = |e: &Entry, v: &[f64], m: &[[f64; 4]; 3]| {
+            if e.typ == 100 {
+                (apply(m, [v[3], v[4], v[0]]), apply(m, [v[5], v[6], v[0]]))
+            } else {
+                (apply(m, [v[0], v[1], v[2]]), apply(m, [v[3], v[4], v[5]]))
+            }
+        };
+        let ((sa, ea), (sb, eb)) = (ends(a, &va, &ma), ends(b, &vb, &mb));
+        if dist(sa, ea) * mm <= 1e-6 || dist(sb, eb) * mm <= 1e-6 {
+            continue; // a closed piece (a full circle) is not one of two pieces
         }
-        // which end of the second arc meets the first arc's start, and the gap at the other shared end
+        // which end of the second piece meets the first piece's start, and the gap at the other shared end
         let (at_start, gap_s, gap_m) = if dist(sa, eb) + dist(ea, sb) <= dist(sa, sb) + dist(ea, eb) {
             (false, dist(sa, eb), dist(ea, sb))
         } else {
@@ -665,23 +670,47 @@ fn two_arc_loops(cards: &[String], p_start: usize, des: &[Entry], delim: char, r
         if gap_s * mm > 1e-6 || delta > 1e-6 {
             continue; // not one loop, or its ends too far apart to settle
         }
-        // move that end back along the second arc by delta (in the file's unit)
-        let turn = (delta / mm) / rb * if at_start { 1.0 } else { -1.0 };
-        let (k, cx, cy) = (if at_start { 3 } else { 5 }, vb[1], vb[2]);
-        let (x, y) = (vb[k] - cx, vb[k + 1] - cy);
-        let (sn, cs) = turn.sin_cos();
+        // move that end back along the second piece by delta (in the file's unit)
         let mut tokens = rec(b);
-        tokens[k + 1] = format!("{:?}", cx + x * cs - y * sn);
-        tokens[k + 2] = format!("{:?}", cy + x * sn + y * cs);
+        if b.typ == 100 {
+            let rb = (vb[3] - vb[1]).hypot(vb[4] - vb[2]);
+            if !(rb > 0.0) {
+                continue;
+            }
+            let turn = (delta / mm) / rb * if at_start { 1.0 } else { -1.0 };
+            let (k, cx, cy) = (if at_start { 3 } else { 5 }, vb[1], vb[2]);
+            let (x, y) = (vb[k] - cx, vb[k + 1] - cy);
+            let (sn, cs) = turn.sin_cos();
+            tokens[k + 1] = format!("{:?}", cx + x * cs - y * sn);
+            tokens[k + 2] = format!("{:?}", cy + x * sn + y * cs);
+        } else {
+            let (from, to) = if at_start { (0, 3) } else { (3, 0) };
+            let d: Vec<f64> = (0..3).map(|i| vb[to + i] - vb[from + i]).collect();
+            let len = (d[0] * d[0] + d[1] * d[1] + d[2] * d[2]).sqrt();
+            if !(len * mm > 10.0 * delta) {
+                continue;
+            }
+            for i in 0..3 {
+                tokens[from + i + 1] = format!("{:?}", vb[from + i] + d[i] / len * (delta / mm));
+            }
+        }
         let copy = edits.copy(b.seq, tokens, None, None);
         let mut record = q.clone();
         record[3] = copy.to_string();
         edits.rewrites.push((c.seq, 102, c.form, record, None));
         done.push(c.seq);
-        notes.push(format!(
-            "IGES DE {}: the loop of two arcs DE {} and {} read as written, the second arc's end at the first's start moved back {:.1e} mm (DE {copy})",
-            cos.seq, a.seq, b.seq, delta
-        ));
+        let kind = |e: &Entry| if e.typ == 100 { "an arc" } else { "a line" };
+        notes.push(if a.typ == 100 && b.typ == 100 {
+            format!(
+                "IGES DE {}: the loop of two arcs DE {} and {} read as written, the second arc's end at the first's start moved back {:.1e} mm (DE {copy})",
+                cos.seq, a.seq, b.seq, delta
+            )
+        } else {
+            format!(
+                "IGES DE {}: the loop of {} and {} DE {} and {} read as written, the second piece's end at the first's start moved back {:.1e} mm (DE {copy})",
+                cos.seq, kind(a), kind(b), a.seq, b.seq, delta
+            )
+        });
     }
 }
 
