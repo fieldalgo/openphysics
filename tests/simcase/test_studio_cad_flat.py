@@ -1,0 +1,186 @@
+# Copyright 2026 Yongha Kim (FieldAlgo)
+# SPDX-License-Identifier: Apache-2.0
+"""Flat tetrahedra removed from a mesh that would be refused for them (cad_document_v9.md section 7, cad_flat).
+
+The first tests need numpy only. Those taking ``native`` mesh drawn stacks through the CAD worker and meshloom, and are
+skipped, not passed, without them."""
+import itertools
+import random
+
+import numpy as np
+import pytest
+
+from simcase.studio import cad_flat, cad_mesh
+
+import cad_worker
+
+FLOOR = 1e-12
+
+
+def flat(points, region):
+    return not cad_flat.volume6(*points) / 6 >= FLOOR
+
+
+def oriented(nodes, cells):
+    out = []
+    for c in cells:
+        v = cad_flat.volume6(*(nodes[i] for i in c))
+        out.append(list(c) if v >= 0 else [c[1], c[0], c[2], c[3]])
+    return out
+
+
+def faces(cells):
+    count = {}
+    for c in cells:
+        for f in itertools.combinations(sorted(c), 3):
+            count[f] = count.get(f, 0) + 1
+    return count
+
+
+def volume(nodes, cells):
+    return sum(cad_flat.volume6(*(nodes[i] for i in c)) for c in cells) / 6
+
+
+# a square a rounding step off flat, as a mesher leaves it: the diagonal 0-2 on top, 1-3 below, so that a tetrahedron on
+# its four corners has a positive volume of about 1e-15
+SQUARE = [(0.0, 0.0, 1e-15), (1.0, 0.0, 0.0), (1.0, 1.0, 1e-15), (0.0, 1.0, 0.0)]
+
+
+def check(nodes, cells, out):
+    x, got, regions, counts = out
+    assert x[:len(nodes)] == [tuple(p) for p in nodes] and len(x) == len(nodes) + counts["nodes"]
+    assert not any(flat([x[i] for i in c], 0) for c in got)
+    assert volume(x, got) == pytest.approx(volume(nodes, cells), rel=1e-13)
+    before, after = faces(cells), faces(got)
+    assert max(after.values()) <= 2
+    assert {f for f, n in before.items() if n == 1} == {f for f, n in after.items() if n == 1}
+
+
+def test_a_flat_tetrahedron_between_two_apexes_goes_with_one_flip():
+    """A square between an apex above and one below, cut along different diagonals: the flat tetrahedron between."""
+    nodes = SQUARE + [(0.5, 0.5, 1.0), (0.5, 0.5, -1.0)]
+    cells = oriented(nodes, [(0, 1, 2, 4), (0, 2, 3, 4), (0, 1, 3, 5), (1, 2, 3, 5), (0, 1, 2, 3)])
+    out = cad_flat.remove(nodes, cells, [0] * 5, [], flat)
+    assert out[3] == {"flips": 1, "nodes": 0} and len(out[1]) == 4
+    check(nodes, cells, out)
+
+
+def two_sided():
+    """The same square with two apexes on each side, whose tetrahedra no flip can rearrange: each side's two apexes are
+    joined, so both diagonals have four tetrahedra round them."""
+    nodes = SQUARE + [(0.9, 0.1, 1.0), (0.1, 0.9, 1.0), (0.1, 0.1, -1.0), (0.9, 0.9, -1.0)]
+    cells = oriented(nodes, [(0, 1, 2, 4), (0, 2, 3, 5), (0, 2, 4, 5), (0, 1, 3, 6), (1, 2, 3, 7), (1, 3, 6, 7), (0, 1, 2, 3)])
+    return nodes, cells
+
+
+def test_a_node_where_the_diagonals_cross_removes_what_no_flip_does(monkeypatch):
+    nodes, cells = two_sided()
+    monkeypatch.setattr(cad_flat._Mesh, "removal", lambda self, a, b: None)
+    out = cad_flat.remove(nodes, cells, [0] * 7, [], flat)
+    assert out[3] == {"flips": 0, "nodes": 1} and out[0][-1] == pytest.approx((0.5, 0.5, 0.0), abs=2e-15) and len(out[1]) == 12
+    check(nodes, cells, out)
+
+
+def test_an_edge_on_a_facet_is_neither_removed_nor_cut():
+    nodes, cells = two_sided()
+    assert cad_flat.remove(nodes, cells, [0] * 7, [(0, 1, 2), (0, 2, 3), (0, 1, 3)], flat) is None
+
+
+def test_a_flat_tetrahedron_with_a_node_inside_its_triangle_is_left_for_refusal(monkeypatch):
+    nodes = [(0.0, 0.0, 0.0), (3.0, 0.0, 0.0), (0.0, 3.0, 0.0), (1.0, 1.0, 0.0), (1.0, 1.0, 1.0), (1.0, 1.0, -1.0)]
+    cells = oriented(nodes, [(0, 1, 2, 5), (0, 1, 3, 4), (1, 2, 3, 4), (0, 2, 3, 4), (0, 1, 2, 3)])
+    monkeypatch.setattr(cad_flat._Mesh, "removal", lambda self, a, b: None)
+    assert cad_flat.remove(nodes, cells, [0] * 5, [], flat) is None
+
+
+def test_bodies_are_not_mixed():
+    """The four tetrahedra above and below belong to two bodies: the square is a contact, its edges are on facets."""
+    nodes = SQUARE + [(0.5, 0.5, 1.0), (0.5, 0.5, -1.0)]
+    cells = oriented(nodes, [(0, 1, 2, 4), (0, 2, 3, 4), (0, 1, 3, 5), (1, 2, 3, 5), (0, 1, 2, 3)])
+    assert cad_flat.remove(nodes, cells, [0, 0, 1, 1, 0], [], flat)[3]["flips"] == 1           # inside body 0
+    assert cad_flat.remove(nodes, cells, [0, 0, 1, 1, 0], [(0, 1, 3), (1, 2, 3), (0, 1, 2), (0, 2, 3)], flat) is None
+
+
+def test_random_rings_keep_volume_boundary_and_orientation():
+    """Edge removal round an edge with 3 to 8 tetrahedra, on random loops: the best triangulation fills the same space."""
+    rng = random.Random(5)
+    done = 0
+    for _ in range(300):
+        n = rng.randint(3, 8)
+        loop = [(rng.uniform(0.6, 1.4) * np.cos(2 * np.pi * i / n), rng.uniform(0.6, 1.4) * np.sin(2 * np.pi * i / n), rng.uniform(-0.2, 0.2))
+                for i in range(n)]
+        nodes = [tuple(map(float, p)) for p in loop] + [(0.0, 0.0, -1.0), (0.0, 0.0, 1.0)]
+        cells = [(i, (i + 1) % n, n, n + 1) for i in range(n)]
+        if any(cad_flat.volume6(*(nodes[v] for v in c)) <= 0 for c in cells):
+            continue
+        found = cad_flat._Mesh(nodes, cells, [0] * n, set()).removal(n, n + 1)
+        if found is None or found[0] <= 0:
+            continue
+        done += 1
+        assert volume(nodes, found[2]) == pytest.approx(volume(nodes, cells), rel=1e-12)
+        a, b = faces(cells), faces(found[2])
+        assert {f for f, k in a.items() if k == 1} == {f for f, k in b.items() if k == 1} and max(b.values()) <= 2
+    assert done > 100
+
+
+# ---- through the worker and the mesher -----------------------------------------------------------------
+
+@pytest.fixture
+def native():
+    if not cad_worker.worker_path() or not pytest.importorskip("meshloom").kernel_available():
+        pytest.skip("Pinned CAD worker and compiled mesher required")
+
+
+def stack(layers, side):
+    """Square layers drawn on one another: (thickness mm, ...) from z = 0."""
+    commands, planes, z, corners = [], [], 0.0, [("a", 0, 0), ("b", side, 0), ("c", side, side), ("d", 0, side)]
+    for i, t in enumerate(layers):
+        n = lambda k: f"s{i}-{k}"
+        if z:
+            planes.append(dict(id=f"wp{i}", origin=[0, 0, z], x_axis=[1, 0, 0], normal=[0, 0, 1]))
+        commands.append(dict(op="sketch", id=f"sketch{i}", plane=f"wp{i}" if z else "XY",
+                             points=[dict(id=n(p), xy=[x, y]) for p, x, y in corners],
+                             lines=[dict(id=n(p + q), start=n(p), end=n(q)) for p, q in ("ab", "bc", "cd", "da")], arcs=[], circles=[],
+                             constraints=[dict(id=n(p + ax), kind="coordinate", point=n(p), axis=ax, value=v)
+                                          for p, x, y in corners for ax, v in (("x", x), ("y", y))]))
+        commands.append(dict(op="extrude", id=f"extrude{i}", sketch=f"sketch{i}", body=f"body{i}", operation="new", depth=t, flip=False))
+        z = round(z + t, 9)
+    return {"format": "openphysics-cad", "version": 15, "name": "Stack", "unit": "mm", "next_id": 50, "files": [], "workplanes": planes,
+            "commands": commands, "materials": [], "bodies": [], "interfaces": [], "conditions": [], "studies": []}
+
+
+def built(doc, h_mm):
+    prepared, refusal = cad_mesh.prepare(doc, h_mm=h_mm)
+    assert refusal is None, refusal
+    return cad_mesh.build(prepared["solid"], doc, prepared["settings"])
+
+
+@pytest.mark.parametrize("layers, h_mm", [((1, 0.1), 0.8), ((1, 0.1, 0.5), 1.0), ((1, 0.1, 0.5), 0.8)])
+def test_a_stack_with_a_thin_layer_meshes_and_keeps_its_faces(native, monkeypatch, layers, h_mm):
+    doc = stack(layers, 5)
+    mesh = built(doc, h_mm)
+    if "flat_removed" not in mesh:
+        pytest.fail("the mesher left no flat tetrahedron here: choose another stack for this test")
+    x, cells = mesh["nodes_m"] * 1e3, mesh["tetrahedra"]
+    v = np.linalg.det(x[cells][:, 1:] - x[cells][:, :1]) / 6
+    assert v.min() / h_mm ** 3 >= cad_mesh.SLIVER_RATIO
+    for i, t in enumerate(layers):
+        assert v[mesh["regions"] == mesh["bodies"].index(f"body{i}")].sum() == pytest.approx(25 * t, rel=1e-9)
+    f = np.sort(cells[:, [[1, 2, 3], [0, 2, 3], [0, 1, 3], [0, 1, 2]]].reshape(-1, 3), axis=1)
+    tri, count = np.unique(f, axis=0, return_counts=True)
+    shared = dict(zip(map(tuple, tri.tolist()), count.tolist()))
+    for tag, triangles in mesh["faces"].items():
+        assert {shared[tuple(sorted(t))] for t in triangles.tolist()} == {2 if tag.startswith("~") else 1}, tag
+    assert sum(c == 1 for c in count) == sum(len(t) for tag, t in mesh["faces"].items() if not tag.startswith("~"))
+    # the mesher's own nodes and facet triangles are untouched, and a second build gives the same mesh
+    again = built(doc, h_mm)
+    assert np.array_equal(again["nodes_m"], mesh["nodes_m"]) and np.array_equal(again["tetrahedra"], cells)
+    monkeypatch.setattr(cad_mesh, "_without_flat", lambda *a: None)
+    with pytest.raises(cad_mesh.Quality) as refused:
+        built(doc, h_mm)
+    assert refused.value.params["reason"] == "sliver"
+
+
+def test_a_mesh_that_passes_is_not_touched(native, monkeypatch):
+    monkeypatch.setattr(cad_mesh, "_without_flat", lambda *a: pytest.fail("a good mesh was cleaned"))
+    assert "flat_removed" not in built(stack((1, 0.1, 0.5), 5), 0.5)

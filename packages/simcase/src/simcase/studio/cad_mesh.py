@@ -682,6 +682,61 @@ def build(solid, doc, settings):
         # a valid PLC the mesher could not mesh: named by stage, and by body when there is one body
         raise Quality("mesher", plc.bodies[0] if len(plc.bodies) == 1 else None, stage=stage,
                       log=f"{kind}: {exc}") from None
+    try:
+        return _checked(solid, plc, sizes, raw)
+    except Quality as exc:
+        # version 9 section 7: only a mesh refused for flat tetrahedra has them removed, and it is then
+        # checked again from the start; one that cannot be cleaned, or fails a check, is refused as it was
+        cleaned = _without_flat(plc, sizes, raw) if exc.params["reason"] == "sliver" else None
+        if cleaned is None:
+            raise
+        try:
+            return dict(_checked(solid, plc, sizes, cleaned[0]), flat_removed=cleaned[1])
+        except Quality:
+            raise exc from None
+
+
+def _without_flat(plc, sizes, raw):
+    """``(raw, counts)``: the mesher's answer with the tetrahedra below SLIVER_RATIO removed (cad_flat), or None."""
+    from . import cad_flat
+
+    names = list(raw["region_names"])
+
+    def flat(points, region):
+        volume = cad_flat.volume6(*points) / 6
+        if volume / sizes.body_size(names[region]) ** 3 >= SLIVER_RATIO:       # the size is at most the body's
+            return False
+        centre = [[sum(p[i] for p in points) / 4 for i in range(3)]]
+        size = float(sizes.at(centre, names[region])[0])
+        return not volume / size ** 3 >= SLIVER_RATIO
+
+    facets = [f for faces in raw["facet_faces"] for f in np.asarray(faces, dtype=np.int64).reshape(-1, 3).tolist()]
+    found = cad_flat.remove(np.asarray(raw["nodes"], dtype=float).tolist(), np.asarray(raw["tetrahedra"]).tolist(),
+                            np.asarray(raw["regions"]).tolist(), facets, flat)
+    if found is None:
+        return None
+    nodes, cells, regions, counts = found
+    cells = np.asarray(cells, dtype=np.int64)
+    if not _same_boundary(np.asarray(raw["tetrahedra"], dtype=np.int64), cells, facets):
+        return None
+    return dict(raw, nodes=np.asarray(nodes, dtype=float), tetrahedra=cells, regions=np.asarray(regions)), counts
+
+
+def _same_boundary(before, after, facets):
+    """Whether every triangle of ``after`` lies in one or two tetrahedra, those in one are the same as in
+    ``before``, and every facet triangle is still a triangle of the mesh."""
+    def triangles(cells):
+        f = np.sort(cells[:, [[1, 2, 3], [0, 2, 3], [0, 1, 3], [0, 1, 2]]].reshape(-1, 3), axis=1)
+        return np.unique(f, axis=0, return_counts=True)
+    (was, old), (faces, new) = triangles(before), triangles(after)
+    outer = was[old == 1]
+    known = set(map(tuple, faces.tolist()))
+    return bool(new.max() <= 2 and np.array_equal(outer, faces[new == 1])
+                and all(tuple(sorted(f)) in known for f in facets))
+
+
+def _checked(solid, plc, sizes, raw):
+    """The mesh of ``build`` from the mesher's answer, after the checks of version 6 section 8."""
     nodes_mm, cells = np.asarray(raw["nodes"], dtype=float), np.asarray(raw["tetrahedra"], dtype=np.int64)
     nodes = nodes_mm * 1e-3
     regions, names = np.asarray(raw["regions"]), list(raw["region_names"])
@@ -1023,6 +1078,8 @@ def _pack_mesh(mesh, solid, key):
                  bodies={b: dict(tetrahedra=int(np.count_nonzero(mesh["regions"] == i)),
                                  volume_mm3=mesh["volumes_mm3"][b], cad_volume_mm3=cad[b])
                          for i, b in enumerate(bodies)})
+    if "flat_removed" in mesh:               # only a mesh that would have been refused has them (version 9 section 7)
+        stats["flat_removed"] = dict(mesh["flat_removed"])
     display = mesh3d_jobs.pack_surface_view(view, arrays, dict(region_names=bodies, stats=stats,
                                                               diagnostics=[], estimate=None), key)
     exact = {t: _exact_area(solid, t) for t in mesh["faces"]}
