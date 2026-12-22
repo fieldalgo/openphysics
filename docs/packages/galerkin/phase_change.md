@@ -71,7 +71,10 @@ nodal H.
 M (H_n - H_{n-1})/dt_n + K1 u(H_n) + Hc T(H_n) - B + G - F = 0
 ```
 
-- K1 is the P1 stiffness of k = 1.
+- K1 is the P1 stiffness of k = 1. The residual evaluates K1 u edge by edge: each edge (i, j) gives one flux
+  K1_ij (u_j − u_i), added to row i and subtracted from row j. That is K1 u in exact arithmetic, but the node sum is
+  exactly zero and rounding sees differences of u, not u. The tangent uses K1 with each diagonal set to minus its
+  row's off-diagonal sum. See [The conduction sum](#the-conduction-sum-and-the-newton-failures).
 - M is the P1 mass of density 1: lumped (`lumped_mass=True`, the default) or consistent.
 - Hc and B are the convection edge mass and ambient load; G is the outward flux load
   (g = 0.0 − q_in); F is the source load. All are exact for the constant data accepted here.
@@ -164,7 +167,7 @@ registered. With the uncorrected root, P2 stayed at 13–14 % on every mesh.
 | P1 | one phase, k = c = 1, L = 10 (St = 1), n = 25 … 400 | finest e_s, L2 ≤ 5e-3, max ≤ 2e-2; orders ≥ 0.8 | e_s 3.1e-7, L2 1.3e-4, max 2.3e-4; e_s orders 1.56, 2.04, 0.789, 9.76; L2 orders 1.79, 0.38, −0.15, 1.41 | **registered, not met**: orders 0.789 (e_s) and −0.154 (L2); the magnitudes pass |
 | P2 | two phase, k_s 2, c_s 1.5, T_i 263.15 K, X = 4 m, n = 50 … 800 | as P1; wall heat within 1e-2 | e_s 2.0e-3 (orders 1.21, 1.39), L2 1.8e-4 (orders 0.882, 0.789), max 2.1e-3, wall heat 1.2e-3 | **registered, not met**: L2 order 0.789; the rest passes |
 | P3 | P2 at n = 200, 50 … 1600 steps (self-convergence) | orders ≥ 0.8 | melted length 0.98, 1.00; temperature 1.01, 1.01 | passed |
-| P4 | heat balance: P2 n = 200; 2D rectangle with convection, flux, source, lumped and consistent | step ≤ 1e-12, cumulative ≤ 1e-10 | 3.5e-16, 5.3e-14 | passed |
+| P4 | heat balance: P2 n = 200; 2D rectangle with convection, flux, source, lumped and consistent | step ≤ 1e-12, cumulative ≤ 1e-10 | 4.6e-16, 6.9e-17 (re-recorded with the edge form; the earlier form gives 4.6e-16, 5.3e-14 on the same script) | passed |
 | P5 | L = 0, k 2, c 3, 4 × 4 square, moving Dirichlet, convection, flux, source | consistent mass vs `solve_transient_heat` ≤ 1e-10; lumped vs a dense backward Euler ≤ 1e-12; ≤ 2 corrections | 5.1e-15 (not bit for bit), 2.1e-14, 1 | passed |
 | P6 | P2, n = 400, mushy width δ = 0 … 1.6 K | converges in ≤ 20; δ = 1e-9 within 1e-6 of δ = 0; D(δ) ≤ 1e-2 for δ ≤ 0.4 K | ≤ 5 corrections; 4.7e-7, 2.9e-11; D 2.6e-3, 4.9e-3, 8.2e-3, **1.32e-2** at 0.05, 0.1, 0.2, 0.4 K | **registered, not met** at 0.4 K |
 | P7 | P2 on a distorted 4 × 0.25 m strip (interior nodes moved up to 0.2 h), n_x = 64, 128, 256 | finest e_s, L2 ≤ 1e-2; orders ≥ 0.8 | e_s 6.1e-3 (orders 3.16, −0.242), L2 3.1e-4 (orders 0.89, 2.19) | **registered, not met**: e_s order −0.242 |
@@ -236,8 +239,54 @@ The study's measurements reproduced the gates first: P1 e_s 3.06e-7, P2 2.05e-3,
 - Its log–log slope over the six registered widths is 0.76, so D is not proportional to δ either.
 - The guidance on δ above comes from the n = 400 values.
 
+### The conduction sum and the Newton failures
+
+This section covers a study registered on 2026-12-22, after a document kind built on this engine showed two
+problems. In a uniform strip heated by a constant flux, a one-step run lost 1.45e-11 of the heat. A run of 200 steps
+across a 2 K mushy range stopped with "residual above 1e-8".
+
+**The conduction sum (adopted post hoc).**
+- The lost heat is the rounding of K1 u. The column sums of K1 are not exactly zero in floating point (up to
+  1.8e-15 against entries of 10), and u, measured from the solidus, is about 2000 W/m there. The sum of K1 u is
+  1.39e-11 and 1.75e-11 of the step's rate, which is nearly all of the loss; the residual's own sum is 6e-13.
+- Neither one more Newton step nor a tighter stopping test can remove it (registered, not met), and setting the
+  diagonal to minus the off-diagonal sum does not either (1.4e-11 to 2.0e-11).
+- The edge form above brings the loss to 6.6e-14 on both OpenBLAS kernels. It was adopted after the registered
+  options failed (post hoc). On 81 strip runs and P1–P9 it changes results by at most 1.2e-10 relative, gives the
+  same P1–P9 verdicts and needs the same iterations.
+- Re-recorded with it, every P1–P3 and P5–P7 number in the table is unchanged to four digits; only P4's cumulative
+  balance moves (5.3e-14 to 6.9e-17).
+
+**Newton failures on nearly uniform strips (registered, not met).**
+- The case is a 0.1 × 0.01 m strip with k = 200, cs 2e6, cl 4e6 and L = 3e8, heated by a constant flux. The
+  temperature spread across the strip is about 0.25 K, so nearly every node crosses the melting range in the same
+  step. The smallest failing case is n = 50 cells and 50 steps with a 0.01 K mushy range.
+- Over 81 strip runs (k 2, 20 and 200; n 25, 50 and 100; 50, 200 and 800 steps; isothermal, 0.5 K and 2 K), 57
+  converge. The failures include isothermal runs.
+- The cause, by rules fixed before the runs: the full Newton step moves almost every node across the solidus kink,
+  then the line search creeps (alpha down to 2e-6) without the phases changing. In the smallest case 40 of 42
+  iterations cut alpha to 1/8 or below, and every rejected trial crossed a kink. There is no two-cycle, and the
+  residual is far above rounding.
+- The candidates tried:
+
+  | Candidate | Runs converged of 81 | Why it was not adopted |
+  |---|---|---|
+  | Each node's step clipped at the first kink it crosses | 65 | 10 runs that converge today fail the heat-balance check |
+  | The same, with a stopping test built from the step's own terms | 80 | that test has a rounding floor (6.4e-8 on a 1e-9 s step), and it doubles the iterations on P1–P9 |
+  | A switch of variable along the line-search path | 69 | it fails the 2 K strip itself |
+  | A source-based linearization with today's line search | 0 | it stalls as today's method does |
+
+- The Newton method and its stopping test are unchanged. A run that does not converge raises
+  `PhaseChangeConvergenceError` and returns nothing. Next action: a new registration that keeps the clipped step
+  and today's residual scale and adds only a condition on the residual's sum, or stops on the step's heat balance
+  itself.
+
 ## Limitations
 
+- Newton can fail when nearly every node crosses the melting range in the same step, for example a thin, highly
+  conducting strip under a constant flux (registered, not met; see
+  [The conduction sum](#the-conduction-sum-and-the-newton-failures)). The step raises. In the strip runs, fewer cells
+  or fewer, longer steps avoided it, but no rule predicts which runs fail.
 - Planar 2D only (1D through a strip); no axisymmetric or 3D solve. No region tables, time-dependent
   flux, convection or source, radiation, or JAX/PyTorch inputs.
 - One material: no density change, flow in the melt, supercooling or nucleation.
