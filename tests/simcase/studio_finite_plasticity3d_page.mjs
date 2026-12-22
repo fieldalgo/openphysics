@@ -6,15 +6,13 @@
 // workspace-model3d.mjs, "S" workspace-model3d-session.mjs, "R" workspace-model3d-recovery.mjs. A value
 // {"$const": name} reads a module constant instead of calling.
 import {readFileSync} from 'node:fs';
-import {fileURLToPath} from 'node:url';
-import path from 'node:path';
 
-const HERE = path.dirname(fileURLToPath(import.meta.url));
-const STATIC = path.join(HERE, '..', '..', 'packages', 'simcase', 'src', 'simcase', 'studio', 'static');
+// The argument is the URL of the Studio's static folder (the installed package's; the tests run without a checkout).
+const [STATIC] = process.argv.slice(2);
 const MODULES = {N: 'workspace-model3d-nonlinear.mjs', M: 'workspace-model3d.mjs', S: 'workspace-model3d-session.mjs',
                  R: 'workspace-model3d-recovery.mjs'};
 const loaded = {};
-for (const [key, file] of Object.entries(MODULES)) loaded[key] = await import(path.join(STATIC, file));
+for (const [key, file] of Object.entries(MODULES)) loaded[key] = await import(STATIC + file);
 const request = JSON.parse(readFileSync(0, 'utf8'));
 const out = [];
 for (const call of request.calls) {
