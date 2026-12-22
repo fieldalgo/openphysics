@@ -236,6 +236,14 @@ Criteria were registered before the implementation (2026-12-22). Tests: `tests/s
 | X3 | two elastic bodies, friction 0.3, load factors [0.25, 0.5, 1, 0.5], against `solve_frictional_contact_2d` on steps built by the test | bit-identical | identical |
 | C | the warning on both sides of the limit | ratio ≤ 1: none; > 1: `W-CONTACT-LARGE-SLIDING` | Hertz as written 0.088, none; cylinder moved 0.5 and 2 spacings: 0.59 none, 2.09 warning; elastic master moved 0.5 and 2 edges: 0.50 none, 2.00 warning |
 | D | a cylinder placed beyond the block's corner so that the corner meets the arc h/20 short of its end: refused; 3a short: runs; an elastic master 6 mm long against a 10 mm slave | refused / runs; unpaired count | refused at h/20 (`E-DOMAIN`); runs at 3a (1 active node) and at a; 12 unpaired slave nodes, as counted by the test |
+
+**D as registered is not met as worded.** The registered test row, "a cylinder translated so that its contact
+runs off the arc is refused", cannot be built: small sliding ignores a tangential translation, and large sliding moves
+the arc with the cylinder, so translating it never brings the contact to the arc's end; at this depth the contact is
+also less than one element wide, so a cylinder placed past the block's corner still runs at R·sin 60° − a. The test
+places the cylinder instead (post hoc): refused when the corner meets the arc h/20 short of its end, runs at 3a and
+at a. The refusal itself is met; the registered way of reaching it is not.
+
 | E | the coarse Hertz block with depth 2 mm against none | fields bit-identical; totals = per depth × 0.002 exactly | met |
 | R | every refused key and contract rule, with message and code; mesh-level refusals; an engine `ValueError` (two pairs on one surface) and `ContactConvergenceError` keep the engine's reason | as stated | met |
 | S | save and read back; `simcase run`, `validate`, `explain` (pinned rows: 23 and 44) and `fix` on both examples | bit-identical | met |
