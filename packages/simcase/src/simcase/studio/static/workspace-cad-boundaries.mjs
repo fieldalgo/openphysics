@@ -9,7 +9,11 @@ import {conditionCategory} from './workspace-cad-schema.mjs';
 const textNode=(tag,text)=>{const el=document.createElement(tag);el.textContent=text;return el;};
 /** The command op an ID prefix stands for, where no document is at hand. */
 const PREFIX_OPS=[['extrude','extrude'],['revolve','revolve'],['hole','hole'],['import','import'],['fillet','fillet'],
- ['chamfer','chamfer'],['pattern','pattern'],['shell','shell'],['sweep','sweep'],['loft','loft']];
+ ['chamfer','chamfer'],['pattern','pattern'],['shell','shell'],['sweep','sweep'],['loft','loft'],
+ ['repair','repair'],['enclosure','enclosure'],['cavity','cavity']];
+/** The words of an enclosure's outer faces (version 16 section 6.1). */
+const ENCLOSURE_WORDS={x_low:['x low','x 아래'],x_high:['x high','x 위'],y_low:['y low','y 아래'],y_high:['y high','y 위'],
+ z_low:['z low','z 아래'],z_high:['z high','z 위'],side:['side','옆면'],low:['low end','아래 끝면'],high:['high end','위 끝면'],surface:['surface','표면']};
 const prefixOp=id=>PREFIX_OPS.find(([prefix])=>new RegExp('^'+prefix+'\\d+$').test(id))?.[1]??null;
 /**
  * A face reference in words (version 5 section 7, version 7 section 5, version 8 section 5), by the
@@ -34,6 +38,10 @@ export function cadFaceLabel(ref,word,doc=null){
   return words===outer?String(ref):word('Inner wall','안쪽 벽')+' · '+words;
  }
  if(parts.length===4&&parts[2]==='face'&&op==='import')return word('Face','면')+' '+parts[3];
+ // version 16 sections 5.1, 6.1 and 6.2: a repair's patch, an enclosure's outer face, a cavity's wall
+ if(parts.length===4&&parts[2]==='patch'&&op==='repair')return word('Repair patch','보수 패치')+' '+parts[3];
+ if(parts.length===3&&op==='enclosure'&&Object.hasOwn(ENCLOSURE_WORDS,parts[2]))return word('Enclosure','외곽 영역')+' · '+word(...ENCLOSURE_WORDS[parts[2]]);
+ if(parts.length===4&&parts[2]==='wall'&&op==='cavity')return word('Cavity wall','공동 벽')+' '+parts[3];
  if(parts.length===4&&parts[2]==='round'&&op==='fillet')return word('Round','라운드')+' '+parts[3];
  if(parts.length===4&&parts[2]==='bevel'&&op==='chamfer')return word('Bevel','모따기')+' '+parts[3];
  if(parts.length===5&&parts[3]==='side'&&(op==='extrude'||op==='revolve'))return word('Side','옆면')+' · '+parts[4];

@@ -306,6 +306,13 @@ pub fn renamed(solid: &Solid, moved: Body, prefix: &str) -> Result<Solid, Error>
     Ok(Solid { body: moved, sources })
 }
 
+/// The outer faces of an enclosure (version 16 section 6.1): a box's, a cylinder's and a sphere's.
+pub const ENCLOSURE_FACES: [&str; 10] =
+    ["x_low", "x_high", "y_low", "y_high", "z_low", "z_high", "side", "low", "high", "surface"];
+/// A 0-based index as a source writes it: decimal digits without a leading zero.
+fn is_index(text: &str) -> bool {
+    !text.is_empty() && text.bytes().all(|b| b.is_ascii_digit()) && (text == "0" || !text.starts_with('0'))
+}
 /// Which feature made each sketch's faces, and which sketch each feature used.
 #[derive(Default)]
 pub struct Owners {
@@ -350,6 +357,18 @@ impl Owners {
                         }
                         _ => None,
                     };
+                }
+                // Version 16 sections 5.1, 6.1 and 6.2: a repair's patch `<repair>/patch/<k>`, an
+                // enclosure's outer face `<enclosure>/<face>` and a cavity's wall `<cavity>/wall/<n>` are
+                // `<body>/<source>`.
+                Some(&"repair") if *second == "patch" && matches!(rest, [k] if is_index(k)) => {
+                    return Some(format!("{body}/{source}"));
+                }
+                Some(&"enclosure") if rest.is_empty() && ENCLOSURE_FACES.contains(second) => {
+                    return Some(format!("{body}/{source}"));
+                }
+                Some(&"cavity") if *second == "wall" && matches!(rest, [n] if is_index(n)) => {
+                    return Some(format!("{body}/{source}"));
                 }
                 Some(_) => return None,
                 None => {}
