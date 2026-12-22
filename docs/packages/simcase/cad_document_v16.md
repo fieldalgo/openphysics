@@ -397,7 +397,8 @@ body's bounding-box diagonal (`CAD_RANGE`):
 - **fillets**: a blend face, a cylinder or torus face (`face_surface`) of radius (a torus's minor radius)
   ≤ `fillets_mm` tangent to exactly two faces that are not blends, along the edges it shares with each;
   its end faces need not be tangent. The corner faces (a sphere or torus) that join it to other blends are
-  in its group. Tangency is the kernel's test on the body's mesh (`Body::tangent_joins`: the normals of
+  in its group, and so is every blend face that touches it (a fillet meeting another fillet, tangent or
+  not, goes with it). Tangency is the kernel's test on the body's mesh (`Body::tangent_joins`: the normals of
   the two faces compared at stations along each shared edge, splines included) within 0.5 degrees.
   The half-cylinder end of a slot is not a fillet.
 - **chamfers**: a planar face between two planar neighbours that are not parallel, leaning toward both,
@@ -410,8 +411,12 @@ body's bounding-box diagonal (`CAD_RANGE`):
 The faces are chosen at replay, from the body as it is, in face order: the same body and sizes give the
 same choice. Each hole, fillet (with its corner faces) or chamfer found is one **group**, removed or kept
 whole. All the groups not kept are removed together by the kernel's face deletion (`delete_faces`), which
-closes each gap by extending the neighbours. Where the kernel refuses, the worker finds every group that
-cannot be removed and refuses the feature with `kernel`, naming them all; nothing is skipped silently. The
+closes each gap by extending the neighbours. Where the kernel refuses, the worker halves: it tries each half
+of the set, in face order, on the body as it is after each accepted deletion, and halves again where a half is
+refused, down to the groups refused alone. Each accepted deletion is checked: one piece, valid, and every
+source carried by the kernel's history. The groups removed therefore depend only on the body and the sizes,
+never on time; time only separates a result from a named refusal. Where groups remain that cannot be
+removed, the worker refuses the feature with `kernel`, naming them all; nothing is skipped silently. The
 user then adds those groups to `keep` and applies the feature again. The neighbours keep their sources
 (modified); the removed faces lose theirs, and a face without a reference is named `?<body>/<n>`, n its
 index before the removal (version 5 section 10).
@@ -426,9 +431,12 @@ and let the user keep it. The list is `bodies[i].defeatures`, one entry `{"id", 
 
 Refusals, `CAD_DEFEATURE` with `params.reason`: `too_many` (more than the limit of section 7; `count`,
 `limit`), `kernel` (`message`, and `failed`: every group that cannot be removed,
-`[{"group", "kind", "size_mm", "faces", "message"}]`, and `complete`, always given: `true` when every group
-was tried, `false` when the search stopped at the worker's time budget before trying every group), `disconnected` (the result falls into pieces;
-`pieces`), `invalid`. Nothing found is not refused: `"groups": []`.
+`[{"group", "kind", "size_mm", "faces", "message"}]`, each group the kernel refuses alone or whose deletion
+leaves the body in pieces or not valid, the message saying which, and `complete`, always given: `true` when
+every group was tried, `false` when the search stopped at its time budget before trying every group). The
+budget is the request's time left (section 7's worker time, derived as the server derives it) less 2 s, or
+18 s where the request records no limit. A refusal with `"complete": false` can differ between machines, so
+neither the server nor Studio stores or reuses it. Nothing found is not refused: `"groups": []`.
 
 **Recognition (Q4, Q4a).** The pinned kernel has no public feature recognition. The rules above are the
 worker's, on the kernel's public face classification, adjacency and tangency (`face_surface`,
@@ -614,7 +622,7 @@ work. Until then it says the stage is planned.
 |---|---|
 | `CAD_IMPORT` | gains `format` (sections 3 and 4.6), `units` (section 4.6), `placement` and `assembly_size` (section 4.2), and `nonmanifold` (section 4.4); `open` gains the keys of section 4.4 |
 | `CAD_REPAIR` (new) | `unsupported`, `open`, `invalid`, `display`, `kernel` |
-| `CAD_DEFEATURE` (new) | `too_many`, `kernel`, `disconnected`, `invalid` |
+| `CAD_DEFEATURE` (new) | `too_many`, `kernel` (a group that leaves the body in pieces or not valid is in its `failed`) |
 | `CAD_ENCLOSURE` (new) | `empty`, `pieces`, `kernel`, `invalid` |
 | `CAD_CAVITY` (new) | `none`, `void`, `kernel` |
 | `CAD_MESH_UNSUPPORTED` | gains `gap` (below) |
