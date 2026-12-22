@@ -12,7 +12,7 @@
   **Registered, not met:**
   - K1-d and K1-e: the strain energy left after release is 1.3 % and the energy balance 4.7e-3, because the face nodes chatter at the penalty frequency;
   - K2-a: the Hertz force is 11 % high on the finest mesh; a static solve on the same mesh gives the same error, about half of which is the finite block and the rest the mesh;
-  - K4, K5-b and K12, the rigid-block friction closed forms (off by 1.4–21 %): steady Coulomb sliding of the elastic block is dynamically unstable in this model; a linearised analysis predicts its growth rate to 0.2 % on two cases fixed before they were run, the instability grows with mesh refinement, and the mean deceleration stays within 3 % of μg;
+  - K4, K5-b and K12, the rigid-block friction closed forms (off by 1.4–21 %): steady Coulomb sliding of the elastic block is dynamically unstable in this model; a linearised analysis gives its growth rate (the measures stated in advance did not confirm it; a measure completed after the first run agrees within 0.2 % on two cases), and the mean deceleration stays within 3 % of μg;
   - K6-a: a moving plane transmits a pulse 1.5 times less accurately than a prescribed velocity;
   - K7-b: the cube's contact opens too soon for the growth-rate fit; the bar's rate is within 0.2 % of the scheme's;
   - K11: cost.
@@ -31,7 +31,7 @@
   **등록, 미충족:**
   - K1-d와 K1-e: 끝면 절점이 벌칙 진동수로 들락거려 떨어진 뒤 남는 변형 에너지가 1.3 %, 에너지 수지가 4.7e-3입니다;
   - K2-a: 가장 고운 메시에서 Hertz 힘이 11 % 큽니다. 같은 메시의 정적 풀이도 같은 오차를 주며, 그 약 절반은 유한 블록, 나머지는 메시에서 옵니다;
-  - K4, K5-b, K12, 강체 블록 마찰의 닫힌 꼴(1.4–21 % 어긋남): 이 모델에서 탄성 블록의 정상 Coulomb 미끄럼은 동역학적으로 불안정하며, 선형화 해석은 실행 전에 정한 두 사례에서 성장률을 0.2 %까지 예측하고, 불안정은 메시를 세분할수록 커지며, 평균 감속도는 μg의 3 % 안에 머뭅니다;
+  - K4, K5-b, K12, 강체 블록 마찰의 닫힌 꼴(1.4–21 % 어긋남): 이 모델에서 탄성 블록의 정상 Coulomb 미끄럼은 동역학적으로 불안정하며, 선형화 해석이 성장률을 주며(미리 정한 척도들은 확인하지 못했고, 첫 실행 뒤에 완성한 척도는 두 사례에서 0.2 % 안에서 맞습니다), 평균 감속도는 μg의 3 % 안에 머뭅니다;
   - K6-a: 움직이는 평면은 지정 속도보다 펄스를 1.5배 덜 정확하게 전달합니다;
   - K7-b: 정육면체는 접촉이 너무 일찍 열려 성장률을 맞출 수 없습니다. 막대의 성장률은 기법의 값과 0.2 % 안에서 맞습니다;
   - K11: 비용.

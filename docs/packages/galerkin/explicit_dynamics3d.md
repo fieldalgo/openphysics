@@ -315,6 +315,13 @@ It prints `contact from 0.02 to 2.04 L/c, rebound 0.977 m/s, energy balance 4.1e
 
   The normal force is `k max(-g, 0) n`, never tensile. The penetration under a contact stress sigma is of order
   `(sigma/E) h / kappa`; in K1 it is 1.2 (V/c) h.
+- **Choosing and checking κ.** The penalty makes the contact compliant. A contact force or stress comes out too
+  low by about the penetration (`-minimum_gap`) over the displacement that drives the contact (the imposed motion
+  or the indentation).
+  - Check that ratio after a run. If it is above the accuracy you need, double κ and compare.
+  - Each doubling about halves the force error. The stable step falls by up to √2 per doubling once the penalty
+    dominates the bound: K13 takes 60, 70 and 90 steps at κ = 1, 2 and 4.
+  - In the 30 % compression of K13, the default κ = 1 leaves the force 9 % low (below, after K13).
 - **Coulomb friction.** A stick spring of the same stiffness holds the tangential force. Each step, the last stick
   force is projected on the new tangent plane and loaded by the relative tangential increment. When the trial
   force exceeds `mu |f_N|`, it is returned to the cone.
@@ -394,6 +401,25 @@ roll back:
 - κ = 0.5 against κ = 0.1 without rollback: +41 % and +31 %. That difference comes from the penalty, not from the
   rollback.
 
+**The contact force and κ (reported, post hoc).** In K13 the contact force rises steadily with the compression. It
+does not oscillate, so its peak is its final value. The time average is the impulse over the run time:
+
+| κ | Largest penetration | Final (= peak) force | Time-averaged force | Steps |
+|---|---|---|---|---|
+| 0.1 | 0.131 m | 258 kN | 131 kN | 46 |
+| 0.5 | 0.048 m | 365 kN | 175 kN | 51 |
+| 1 (default) | 0.027 m | 390 kN | 184 kN | 60 |
+| 2 | 0.015 m | 409 kN | 189 kN | 70 |
+| 4 | 0.008 m | 419 kN | 192 kN | 90 |
+
+- The force converges at first order in 1/κ: each doubling about halves the change. Extrapolated from κ = 2 and
+  4, the final force is 429 kN and the average 195 kN.
+- At the default κ = 1 the final force is 9.1 % low and the average 5.6 % low. The final error is about the
+  penetration over the imposed compression: 0.027/0.3 = 9 %.
+- K13 compresses the cube by 30 % at 0.05 c_d, so its contact stress is far above K1's, where the penetration stays
+  below 2.4e-4 h. In K2 the explicit force agrees with the static mortar solution within 0.3 points, so the
+  penalty has no visible effect there.
+
 **K1-d and K1-e, measured.**
 - K1-d: the strain energy left after release falls slowly with the mesh (2.6, 1.8, 1.3 %), as the P1 stress step
   rings.
@@ -455,19 +481,19 @@ unstable in this model, and the integrator is not the cause.
   force grows at 7.90 1/s with a floor of 0.02 mg (11 % low) and 7.32 1/s with a floor of 0.01 mg (18 % low),
   against 8.89 1/s. So the 10 % agreement is not met by that measure. The swing mixes many modes and the
   windows' floor, so it does not isolate the growing mode.
-- **Confirmation on two cases stated before they were run (post hoc).** The measure is the amplitude of the
-  fastest linear mode: the projection of the state on its left eigenvector, less its forced part. The forced part
-  is the exact particular solution of the projected equation for the cubic gravity ramp. The fit runs over at
-  least one decade, with every bottom node closed and sliding.
-  - (A) 8 × 8 × 4 cells, μ = 0.1: 47.61 1/s against 47.53 1/s (+0.16 %), over 1.9 decades.
-  - (B) 4 × 4 × 2 cells, μ = 0.3: 138.89 1/s against 138.83 1/s (+0.04 %), over 1.3 decades.
-  - The cause is supported by a confirmation on two cases fixed beforehand; the first pre-stated measure (the
-    swing) missed. Two points of the measure were set after the first run of (B), which had no fit window: the forced part is removed, and the fit starts at 10 times the window's first
-    value. The plain projection is dominated by the forced response to gravity. With only the quasi-static part
-    removed, (A) gives +0.16 % over 1.4 decades and (B) −3.3 % over 1.0 decade.
-- **Refinement makes the instability stronger.** The discrete rate at μ = 0.1, each at its own step:
-  0.85 1/s (2 × 2 × 1 cells), 8.89 (4 × 4 × 2), 47.5 (8 × 8 × 4) and 44.5 (16 × 16 × 8, at 441 Hz). From 8 × 8 × 4 to
-  16 × 16 × 8 it stays at the same level rather than rising further.
+- **Two cases stated before they were run (post hoc): registered, not met.** The cases are (A) 8 × 8 × 4 cells
+  at μ = 0.1, predicted 47.53 1/s, and (B) 4 × 4 × 2 cells at μ = 0.3, predicted 138.83 1/s. The measure stated
+  before the runs was the projection of the state on the left eigenvector of the fastest mode. It gave no fit
+  window in either case, because the forced response to gravity dominates it until the first node opens.
+  - The pre-stated measures did not confirm it. A measure completed after the first run agrees with the linear
+    theory within 0.2 % in both cases.
+  - That measure subtracts the forced part, the exact particular solution of the projected equation for the cubic
+    gravity ramp. It fits from 10 times the window's first value, over at least one decade with every bottom node
+    closed and sliding: (A) 47.61 1/s (+0.16 %, 1.9 decades) and (B) 138.89 1/s (+0.04 %, 1.3 decades).
+  - With only the quasi-static part removed, (A) gives +0.16 % over 1.4 decades and (B) −3.3 % over 1.0 decade.
+- **The rate across meshes.** At μ = 0.1, each mesh at its own step, the discrete rate rises from 0.85 to 47.5 1/s
+  up to 8 × 8 × 4 and is 44.5 1/s at 16 × 16 × 8: 0.85 1/s (2 × 2 × 1 cells), 8.89 (4 × 4 × 2), 47.5 (8 × 8 × 4) and
+  44.5 (16 × 16 × 8, at 441 Hz).
 - **The friction law itself is right.** On K4 at μ = 0.1 (8 × 8 × 4), from the end of the ramp to the first opening
   (0.05 to 0.143 s), D_f equals Σ μ |f_N| |Δu_t| to 1.7e-8 relative. The negative per-pair dissipations sum to
   6.1e-5 of D_f over the run (the smallest −1.6e-7 J).
@@ -526,7 +552,7 @@ Post hoc, after the first review:
 - **Contact** is node-to-surface penalty contact with prescribed rigid planes and spheres. There is no contact
   between bodies, no self-contact, no triangulated or rotating surfaces, no free rigid impactor and no adhesion.
   The contact pressure is nodal force over nodal area, not a continuous field. Steady frictional sliding is
-  dynamically unstable in this model, more so on finer meshes (above). The mean friction force is right to 1 to 3 %,
+  dynamically unstable in this model (above). The mean friction force is right to 1 to 3 %,
   but the local contact pressure history in long sliding is not.
 - One process, one thread for the element loops (NumPy vectorised): about 0.14 s per step at 105,456
   tetrahedra on a 4-core Linux machine, including the re-estimates.
