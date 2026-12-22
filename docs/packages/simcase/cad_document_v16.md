@@ -1096,8 +1096,15 @@ solve does not change, and neither does the record: the server states, beside it
 amount applied.
 
 - **Where.** The server computes `amounts` from the document, the mesh and the exact areas and volumes, and
-  returns it beside the record, in the finished run's reply and in the results view. It is never stored in the
-  record, so a record's bytes, kind and version are as before (section 11, Q8). Its shape is
+  returns it beside the record; it is never stored in the record, so a record's bytes, kind and version are as
+  before (section 11, Q8). A finished run answers `GET /api/model3d/cad/runs/<id>` with
+  `{"ok", "status": "done", "record", "amounts"}`, and the direct route `POST /api/model3d/cad/heat` with
+  `{"ok", "record", "amounts"}`. A stored record is asked at `POST /api/model3d/cad/amounts` with
+  `{"record"}`, answered `{"ok": true, "amounts"}`: the server replays the record's document for the exact
+  areas, passes on that replay's refusal, refuses a record that is not a CAD record with `CAD_EXPORT` `kind`,
+  and answers `null` for a record without its mesh (`maps` `"not kept"`) and for a sweep. Both ways compute
+  alike. Where the computation fails, the server logs it and answers without `amounts`, so a finished solve
+  is never lost. Its shape is
   `{"conditions": {<id>: entry}, "bodies": {<id>: entry}}`, each
   entry `{"quantity", "asked", "applied", "differs"}`. `asked` is the amount the condition gives on the exact
   geometry, `applied` the amount the mesh applies, and `differs` is true where they differ by more than 1 % of
@@ -1110,8 +1117,9 @@ amount applied.
   is not there: a pressure on plane and curved faces lists the counted faces in `"faces"`, and one on curved
   faces only has no entry. A total force, a fixed temperature, a displacement and a potential have no entry.
 - **Faces in a contact.** Where a condition's face is partly covered by a touching body, the amount meant is
-  taken over the face's exact exposed area (`exposed_area_mm2`, version 6). Only where that exact area is not
-  known are `asked` and `differs` `null`, with `"reason": "partly_covered"`.
+  taken over the face's exact exposed area (`exposed_area_mm2`, version 6). Only where the worker could not
+  compute the contact of the touching pair (its `area_mm2` is `null`) are `asked` and `differs` `null`, with
+  `"reason": "partly_covered"`; such a pair is refused for meshing (`contact`), so this is rare.
 - **Several meshes** (version 15): a thermal condition is counted on the heat mesh and a load on the structure's
   mesh, in one table.
-- **Nothing to count.** A run with no entry has no `amounts`.
+- **Nothing to count.** A run with no entry has no `amounts` key.
