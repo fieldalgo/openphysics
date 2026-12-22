@@ -1,0 +1,132 @@
+# OpenPhysics로 풀 수 있는 문제
+
+[English](../../../capabilities.md) | **한국어**
+
+[문서 홈](index.md)
+
+기능마다 한 행입니다. 한 차원의 물리 하나에 대해, 그것을 푸는 `galerkin`의 Python 엔진 모듈,
+그것을 실행하는 `simcase` JSON 문서 유형, Studio가 그 문서를 실행하는지를 적습니다. 마지막 열은
+검증이 실린 문서로 연결합니다.
+
+| 열 | 뜻 |
+|---|---|
+| 차원 | 2D(평면, 단위 깊이당), 축대칭 또는 3D. 구조의 판과 쉘 모델은 "2D 판, 3D 쉘" |
+| 시간 | 정상, 과도(시간 적분), 모드(고유값: 모드, 고유진동수, 좌굴), 주파수(시간 조화 응답). "정상(하중 단계)"는 증분으로 푸는 준정적 비선형 해석 |
+| 선형성 | 선형, 비선형, 또는 "선형; 비선형 X": 기본은 선형이고 X를 쓸 때만 비선형. 예: k(T), σ(T), 복사, B-H 곡선 |
+| Python 엔진 | `galerkin`의 모듈. "(비공개)"는 이름이 밑줄로 시작해 예고 없이 바뀔 수 있는 모듈 |
+| JSON 문서 | `python -m simcase run`과 `simcase.run`의 문서 유형. "Python만"은 이를 실행하는 문서가 없다는 뜻 |
+| Studio | 행의 문서 유형을 Studio가 모두 실행하면 "예", 일부만이면 "일부", 아니면 "아니요" |
+
+<!-- capability-table:begin -->
+| 물리 | 차원 | 시간 | 선형성 | Python 엔진 | JSON 문서 | Studio | 검증 |
+|---|---|---|---|---|---|---|---|
+| **열** | | | | | | | |
+| 정상 열전도 | 2D | 정상 | 선형; 비선형 k(T) | `thermal` | `thermal.steady2d` | 예 | [문서](packages/galerkin/thermal_independent_validation.md) |
+| 과도 열전도 | 2D | 과도 | 선형; 비선형 k(T) | `transient_heat` | `thermal.transient2d` | 예 | [문서](packages/galerkin/transient_heat_validation.md) |
+| 정상 열전도 | 3D | 정상 | 선형; 비선형 k(T), 복사, 자연 대류 | `thermal3d` | `thermal.steady3d` | 예 | [문서](packages/galerkin/thermal3d.md#검증) |
+| 과도 열전도 | 3D | 과도 | 선형; 비선형 k(T), 복사 | `transient_heat3d` | `thermal.transient3d` | 예 | [문서](packages/simcase/thermal_transient3d.md#검증) |
+| 상변화(엔탈피법) | 2D | 과도 | 비선형 | `phase_change` | Python만 | 아니요 | [문서](packages/galerkin/phase_change.md#검증) |
+| 주어진 유동 속 복합 열전달 | 2D | 정상 | 선형 | `conjugate_heat` | Python만 | 아니요 | [문서](packages/galerkin/conjugate_heat.md#검증) |
+| 주어진 유동 속 복합 열전달 | 3D | 정상 | 선형 | `conjugate_heat3d` | Python만 | 아니요 | [문서](packages/galerkin/conjugate_heat3d.md#검증) |
+| 정상 열전도 적응 격자 세분 | 2D | 정상 | 선형 | `adaptive` | Python만 | 아니요 | [문서](packages/galerkin/adaptive2d.md#검증) |
+| 정상 열전도 적응 격자 세분 | 3D | 정상 | 선형 | `adaptive3d` | Python만 | 아니요 | [문서](packages/galerkin/adaptive3d.md#검증) |
+| 영역 전도도 축소기저 스윕 | 2D | 정상 | 선형 | `reduced_basis` | Python만 | 아니요 | [문서](packages/galerkin/reduced_basis.md#검증) |
+| 주기 단위 셀: 유효 전도도와 강성 | 2D | 정상 | 선형 | `homogenization` | Python만 | 아니요 | [문서](packages/galerkin/homogenization.md#검증) |
+| **전기 전도와 줄 가열** | | | | | | | |
+| 정상 전기 전도 | 2D | 정상 | 선형 | `electric` | `electric.steady2d` | 아니요 | [문서](packages/galerkin/electric_steady2d.md#검증과-한계) |
+| 정상 줄 가열 | 2D | 정상 | 선형; 비선형 σ(T) | `joule_heating`, `temperature_joule_heating` | `joule.steady2d`, `joule.temperature2d` | 예 | [문서](packages/galerkin/temperature_joule_heating.md) |
+| 정상 줄 가열 | 3D | 정상 | 선형; 비선형 σ(T) | `steady_joule_heat3d`, `electric3d` | `joule.steady3d` | 예 | [문서](packages/galerkin/steady_joule_heat3d.md#검증) |
+| 과도 줄 가열 | 3D | 과도 | 선형; 비선형 σ(T) | `transient_joule_heat3d` | `joule.transient3d` | 아니요 | [문서](packages/simcase/joule_transient3d.md#검증) |
+| **전자기** | | | | | | | |
+| 도파로 모드와 파장 스윕 | 2D | 모드 | 선형 | `waveguide` | `em.modes2d` | 예 | [문서](packages/galerkin/waveguide_formulation.md#8-검증-포인터와-한계) |
+| 응력광학 도파로 모드 | 2D | 모드 | 선형 | `stress_optic` | Python만 | 아니요 | [문서](packages/galerkin/stress_optic_modes.md#검증등록한-기준과-측정값) |
+| 정전기와 정전용량 | 2D, 축대칭 | 정상 | 선형 | `electrostatics` | `em.electrostatics2d` | 아니요 | [문서](packages/galerkin/electrostatics.md#검증) |
+| 정전기와 정전용량 | 3D | 정상 | 선형 | `electrostatics3d`, `electrostatics3d_open` | `em.electrostatics3d` | 아니요 | [문서](packages/galerkin/electrostatics_3d.md#검증) |
+| 경계요소(패널) 정전기 | 3D | 정상 | 선형 | `panel_electrostatics` | Python만 | 아니요 | [문서](packages/galerkin/panel_electrostatics.md#검증) |
+| 정자기 | 2D, 축대칭 | 정상 | 선형; 비선형 B-H | `magnetostatics` | `em.magnetostatics2d` | 아니요 | [문서](packages/galerkin/magnetostatics.md#검증) |
+| 정자기와 와전류 | 3D | 정상, 주파수 | 선형; 비선형 B-H (정자기) | `magnetostatics3d`, `eddy_current3d` | `em.magnetostatics3d`, `em.eddy_current3d` | 예 | [문서](packages/simcase/em_magnetic3d.md#검증) |
+| 와전류와 직렬 임피던스 | 2D | 주파수 | 선형 | `eddy_current` | Python만 | 아니요 | [문서](packages/galerkin/eddy_current.md#검증) |
+| 회전체 위 코일 임피던스 | 축대칭 | 주파수 | 선형 | `eddy_current_axisymmetric` | `em.eddy_current_axisymmetric` | 아니요 | [문서](packages/galerkin/eddy_current_axisymmetric.md#검증) |
+| 루프 전류의 인덕턴스 | 축대칭 | 정상 | 선형 | `axisymmetric_inductance` | Python만 | 아니요 | [문서](packages/galerkin/axisymmetric_inductance.md#검증) |
+| 과도 와전류 | 2D | 과도 | 선형 | `transient_eddy_current` | `em.transient_eddy2d` | 예 | [문서](packages/galerkin/transient_eddy_current.md#검증) |
+| 과도 와전류 | 3D | 과도 | 선형 | `transient_eddy_current3d` | `em.transient_eddy3d` | 아니요 | [문서](packages/simcase/em_transient_eddy3d.md#검증) |
+| 회전각을 지정한 회전기 | 2D | 정상, 과도 | 선형 | `rotating_machine` | `em.rotating_machine2d`, `em.rotating_machine_static2d` | 예 | [문서](packages/galerkin/rotating_machine.md#검증) |
+| 유도 가열 | 축대칭 | 주파수, 정상 | 선형 | `induction_heating` | Python만 | 아니요 | [문서](packages/galerkin/induction_heating.md#검증) |
+| 유도 가열 | 3D | 주파수, 정상 | 선형; 비선형 k(T) | `induction_heating3d` | `em.induction_heating3d` | 예 | [문서](packages/galerkin/induction_heating_3d.md#검증) |
+| 포트와 원거리장이 있는 3D 구동장 | 3D | 주파수 | 선형 | `maxwell3d`, `radiation3d` | `em.driven3d` | 예 | [문서](packages/galerkin/maxwell3d.md#검증) |
+| 공동 고유모드(진공 또는 손실) | 3D | 모드 | 선형 | `cavity`, `material_cavity` | `em.cavity3d` | 아니요 | [문서](packages/galerkin/cavity3d_validation.md) |
+| 회전체의 TM0 포트 | 축대칭 | 주파수 | 선형 | `axisymmetric_tm0` | `em.tm0_axisymmetric` | 아니요 | [문서](packages/galerkin/axisymmetric_tm0.md#검증) |
+| **구조** | | | | | | | |
+| 선형 탄성 | 2D | 정상 | 선형 | `elasticity` | `mechanics.elasticity2d` | 아니요 | [문서](packages/galerkin/elasticity2d_independent_validation.md) |
+| 정상 열 후 열응력 | 2D | 정상 | 선형 | `thermal_mechanical`, `thermoelasticity` | `mechanics.thermoelastic2d` | 아니요 | [문서](packages/galerkin/thermal_mechanical_independent_validation.md) |
+| 과도 열 후 준정적 응력 | 2D | 과도 | 선형 | `transient_thermal_mechanical` | Python만 | 아니요 | [문서](packages/galerkin/transient_thermal_mechanical.md#독립-검증-및-재현) |
+| 선형 탄성 | 3D | 정상 | 선형 | `elasticity3d` | `mechanics.elasticity3d` | 예 | [문서](packages/simcase/mechanics_elasticity3d.md#검증) |
+| 정상 열 후 열응력 | 3D | 정상 | 선형 | `thermoelasticity3d` | `mechanics.thermoelastic3d` | 예 | [문서](packages/simcase/mechanics_thermoelastic3d.md#검증) |
+| 과도 열 후 준정적 응력 | 3D | 과도 | 선형 | `transient_thermoelasticity3d` | `mechanics.transient_thermoelastic3d` | 아니요 | [문서](packages/simcase/mechanics_transient_thermoelastic3d.md#검증) |
+| 고유진동수와 모드 형상 | 3D | 모드 | 선형 | `structural_modes3d` | `mechanics.modes3d` | 예 | [문서](packages/simcase/mechanics_modes3d.md#검증) |
+| 강제 조화 진동 | 3D | 주파수 | 선형 | `structural_harmonic3d` | `mechanics.harmonic3d` | 아니요 | [문서](packages/simcase/mechanics_harmonic3d.md#검증) |
+| 과도 구조 동역학 | 3D | 과도 | 선형 | `structural_transient3d` | `mechanics.transient3d` | 아니요 | [문서](packages/simcase/mechanics_transient3d.md#검증) |
+| 응답 스펙트럼 해석 | 3D | 모드 | 선형 | `response_spectrum3d` | Python만 | 아니요 | [문서](packages/galerkin/response_spectrum3d.md#검증) |
+| 랜덤 기초 진동 | 3D | 주파수 | 선형 | `random_vibration3d` | Python만 | 아니요 | [문서](packages/galerkin/random_vibration3d.md#검증) |
+| 선형 좌굴 | 3D | 모드 | 선형 | `buckling3d` | `mechanics.buckling3d` | 아니요 | [문서](packages/simcase/mechanics_buckling3d.md#검증) |
+| 소성 | 3D | 정상(하중 단계) | 비선형 | `plasticity3d` | `mechanics.plasticity3d` | 예 | [문서](packages/simcase/mechanics_plasticity3d.md#검증) |
+| 초탄성, 대변형 | 3D | 정상(하중 단계) | 비선형 | `hyperelasticity3d` | `mechanics.hyperelasticity3d` | 예 | [문서](packages/simcase/mechanics_hyperelasticity3d.md#검증) |
+| 마찰 없는 접촉 | 3D | 정상(하중 단계) | 비선형 | `contact3d` | `mechanics.contact3d` | 예 | [문서](packages/simcase/mechanics_contact3d.md#검증) |
+| 마찰 없는 접촉 | 2D | 정상(하중 단계) | 비선형 | `contact2d` | Python만 | 아니요 | [문서](packages/galerkin/contact2d.md#검증) |
+| 크리프와 점소성(비공개 API) | 3D | 과도 | 비선형 | `_creep`, `_creep3d`, `_anand` (비공개) | Python만 | 아니요 | [문서](packages/galerkin/creep.md#검증) |
+| 선형 점탄성(비공개 API) | 3D | 과도 | 선형 | `_viscoelastic3d` (비공개) | Python만 | 아니요 | [문서](packages/galerkin/viscoelastic.md#검증) |
+| 응집 영역 박리 | 2D | 정상(하중 단계) | 비선형 | `cohesive_zone2d` | Python만 | 아니요 | [문서](packages/galerkin/cohesive_zone2d.md#검증) |
+| 균열 선단 J 적분과 응력 확대 계수 | 2D | 정상 | 선형 | `fracture` | Python만 | 아니요 | [문서](packages/galerkin/fracture2d.md#검증) |
+| 하중 이력의 피로 수명 | 후처리 | — | — | `fatigue` | Python만 | 아니요 | [문서](packages/galerkin/fatigue.md#검증) |
+| 판과 쉘 | 2D 판, 3D 쉘 | 정상 | 선형 | `mindlin_plate`, `laminated_plate`, `shell` | `mechanics.plate2d`, `mechanics.shell3d` | 예 | [문서](packages/simcase/mechanics_shell.md#검증) |
+| 위상 최적화(최소 컴플라이언스) | 2D | 정상 | 선형 상태 | `topology_optimization` | Python만 | 아니요 | [문서](packages/galerkin/topology_optimization.md#검증) |
+| 위상 최적화(최소 컴플라이언스) | 3D | 정상 | 선형 상태 | `topology_optimization3d` | `mechanics.topology3d` | 예 | [문서](packages/simcase/mechanics_topology3d.md#검증) |
+| 준정적 다공탄성(Biot) | 2D | 과도 | 선형 | `poroelasticity` | Python만 | 아니요 | [문서](packages/galerkin/poroelasticity.md#검증) |
+| 형상 미분 | 2D, 3D | 정상 | 선형 | `shape` | Python만 | 아니요 | [문서](packages/galerkin/shape_derivative.md#검증) |
+| **음향** | | | | | | | |
+| 음압과 음향 모드 | 3D | 주파수, 모드 | 선형 | `acoustics3d` | `acoustics.pressure3d`, `acoustics.modes3d` | 예 | [문서](packages/simcase/acoustics3d.md#검증) |
+| 진동음향(구조와 공기) | 3D | 주파수 | 선형 | `vibroacoustics3d` | `mechanics.vibroacoustic3d` | 아니요 | [문서](packages/simcase/mechanics_vibroacoustic3d.md#검증) |
+| **압전** | | | | | | | |
+| 압전 | 2D | 정상 | 선형 | `piezoelectric` | Python만 | 아니요 | [문서](packages/galerkin/piezoelectric.md#검증) |
+| 압전 | 3D | 정상, 모드, 주파수 | 선형 | `piezoelectric3d` | `piezoelectric.static3d`, `piezoelectric.modes3d`, `piezoelectric.harmonic3d` | 일부 | [문서](packages/galerkin/piezoelectric3d.md#검증) |
+| **유체** | | | | | | | |
+| Stokes와 Navier-Stokes 유동 | 2D | 정상 | 선형 (Stokes); 비선형 (Navier-Stokes) | `stokes`, `navier_stokes` | `flow.stokes2d`, `flow.navier_stokes2d` | 아니요 | [문서](packages/simcase/flow2d.md#검증2026-12-15) |
+| Stokes와 Navier-Stokes 유동 | 3D | 정상 | 선형 (Stokes); 비선형 (Navier-Stokes) | `stokes3d`, `navier_stokes3d` | `flow.stokes3d`, `flow.navier_stokes3d` | 아니요 | [문서](packages/simcase/flow3d.md#검증2026-12-16) |
+| 과도 Navier-Stokes 유동 | 2D | 과도 | 비선형 | `transient_navier_stokes` | Python만 | 아니요 | [문서](packages/galerkin/transient_navier_stokes.md#검증) |
+| 과도 Navier-Stokes 유동 | 3D | 과도 | 비선형 | `transient_navier_stokes3d` | Python만 | 아니요 | [문서](packages/galerkin/transient_navier_stokes3d.md#검증) |
+| 난류(RANS, Spalart-Allmaras) | 2D | 정상 | 비선형 | `rans` | Python만 | 아니요 | [문서](packages/galerkin/rans.md#검증) |
+| 표면장력이 있는 2상 유동(레벨셋) | 2D | 과도 | 비선형 | `level_set` | Python만 | 아니요 | [문서](packages/galerkin/level_set.md#검증) |
+| 다공성 매질의 Darcy 유동 | 2D | 정상, 과도 | 선형 | `porous_flow` | Python만 | 아니요 | [문서](packages/galerkin/porous_flow.md#검증) |
+| 유체-구조 연성 | 2D | 정상 | 비선형 | `fsi` | Python만 | 아니요 | [문서](packages/galerkin/fsi.md#검증) |
+| **전기화학** | | | | | | | |
+| 전류 분포(묽은 용액 수송, Butler-Volmer) | 2D | 정상, 과도 | 비선형 | `electrochemistry` | `electrochemistry.secondary2d`, `electrochemistry.tertiary2d` | 아니요 | [문서](packages/galerkin/electrochemistry.md#검증) |
+| **일반** | | | | | | | |
+| 약형식으로 정의한 사용자 PDE | 2D, 3D | 정상 | 선형 | `weak_form` | Python만 | 아니요 | [문서](packages/galerkin/weak_form.md#검증) |
+<!-- capability-table:end -->
+
+## 표에 없는 것
+
+- Studio CAD 작업 공간의 study(치수 부품과 조립체의 정상·과도 열, 전기, 줄 가열, 구조, 열-구조,
+  매개변수 스윕)는 여기가 아니라 [CAD 지원](packages/simcase/cad_support.md)에 있습니다.
+  Studio 열은 JSON 문서를 실행하는 경로만 셉니다.
+- 각 기능에는 경계 조건, 재료, 메시 크기 같은 한계가 더 있습니다. 행에 연결된 문서와, 문서
+  유형이라면 [simcase가 지원하는 문서](packages/simcase/overview.md#지원하는-문서)의 항목을 읽으세요.
+- 내보내기 형식은 [ParaView에서 보기](packages/simcase/overview.md#paraview로-보기)에 있습니다.
+
+## 표를 최신으로 유지하는 방법
+
+행은 `tools/capability_table.py`에 있습니다. 차원, 시간, 선형성 열은 손으로 적고, 나머지는 모두
+코드와 대조합니다.
+
+- `simcase.registry`에 등록된 문서 유형은 정확히 한 행에 있습니다.
+- `galerkin`의 공개 모듈은 한 행에 있거나, 이유를 적은 기반 모듈 목록(메시, 조립, 해석기)에 있습니다.
+- Studio 열은 Studio가 분기하는 실행 표에서 계산하며, Studio 소스에 이름이 나오지만 어느 실행 표에도
+  없는 등록 문서 유형은 보고합니다.
+- 검증 링크는 있는 문서와 제목을 가리킵니다.
+
+```sh
+python tools/capability_table.py --check   # 어긋남을 모두 나열하고, 있으면 종료 코드 1
+python tools/capability_table.py --write   # 이 표와 요약을 다시 생성
+```
+
+CI가 점검을 실행합니다. 메시지마다 문서 유형이나 모듈, 그리고 고칠 `tools/capability_table.py`의 줄을 밝힙니다.

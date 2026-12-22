@@ -36,28 +36,35 @@ def test_the_pages_hold_the_rendered_tables():
 
 def test_a_registered_type_in_no_row_is_reported():
     i = _index(lambda r: r.documents == ("thermal.transient2d",))
-    assert "thermal.transient2d (kind thermal.transient2d) is registered but in no row" in table.check(
-        _with(i, documents=()))
+    problems = table.check(_with(i, documents=()))
+    assert len(problems) == 1
+    assert problems[0].startswith("document type thermal.transient2d (simcase kind thermal.transient2d) is "
+                                  "registered but in no row: add a Row(...) naming it to ROWS (tools/capability_table.py:")
 
 
 def test_a_type_in_two_rows_and_an_unknown_type_are_reported():
     i = _index(lambda r: r.documents == ("thermal.steady3d",))
     problems = table.check(_with(i, documents=("thermal.steady3d", "thermal.transient2d", "thermal.steady4d")))
-    assert any(p.startswith("thermal.transient2d is in rows") for p in problems)
-    assert any("thermal.steady4d is not a registered document type" in p for p in problems)
+    line = table.source_lines()["rows"][i]
+    assert any(p.startswith(f"tools/capability_table.py:{line}: row \"Steady heat conduction\" (3D) names document "
+                            "type thermal.transient2d, which tools/capability_table.py:") for p in problems)
+    assert any("names document type thermal.steady4d, which simcase.registry does not register" in p
+               for p in problems)
 
 
 def test_an_unclassified_or_missing_galerkin_module_is_reported():
     i = _index(lambda r: r.engine == ("weak_form",))
     problems = table.check(_with(i, engine=("weak_form_missing",)))
-    assert "galerkin.weak_form is in no row and not listed as infrastructure" in problems
-    assert any("galerkin has no module weak_form_missing" in p for p in problems)
+    assert any(p.startswith("public module galerkin.weak_form (packages/galerkin/src/galerkin/weak_form.py) is in no "
+                            "row") and "INFRASTRUCTURE (tools/capability_table.py:" in p for p in problems)
+    assert any("names galerkin.weak_form_missing, but packages/galerkin/src/galerkin/weak_form_missing.py does not "
+               "exist" in p for p in problems)
 
 
 def test_a_module_both_in_a_row_and_infrastructure_is_reported():
     i = _index(lambda r: r.engine == ("weak_form",))
     problems = table.check(_with(i, engine=("weak_form", "solver")))
-    assert "galerkin.solver is both in a row and listed as infrastructure" in problems
+    assert any("names galerkin.solver, which INFRASTRUCTURE (tools/capability_table.py:" in p for p in problems)
 
 
 def test_a_missing_validation_page_or_heading_is_reported():
@@ -77,6 +84,15 @@ def test_the_studio_column_follows_the_run_tables():
         expected = sum(t in studio for t in row.documents)
         cell = table.studio_cell(row, studio)
         assert cell == ("no" if expected == 0 else "yes" if expected == len(row.documents) else "partly")
+
+
+def test_a_studio_route_missing_from_the_run_tables_is_reported(monkeypatch):
+    sources = tuple(s for s in table.STUDIO_SOURCES if s[0] != "simcase.studio.shell_runs")
+    monkeypatch.setattr(table, "STUDIO_SOURCES", sources)
+    problems = table.check()
+    for t in ("mechanics.plate2d", "mechanics.shell3d"):
+        assert any(p.startswith(f"packages/simcase/src/simcase/studio/shell_runs.py names document type {t}, which "
+                                "no run table in STUDIO_SOURCES") for p in problems), t
 
 
 def test_a_stale_page_is_reported(tmp_path, monkeypatch):
