@@ -134,10 +134,14 @@ fn encloses_volume(body: &kernel::Body) -> Result<(), Option<f64>> {
 
 /// Whether the reply's display mesh (chord 0.01, as the model reply's) gives every face a triangle.
 fn drawn(body: &kernel::Body) -> bool {
-    body.mesh(&kernel::MeshTolerance::chord(0.01)).is_ok_and(|m| {
-        let faces: HashSet<usize> = m.tri_face.iter().map(|&f| f as usize).collect();
-        (0..body.face_count()).all(|f| faces.contains(&f))
-    })
+    undrawn(body).is_none()
+}
+
+/// The first face the reply's display mesh (chord 0.01) gives no triangle; face 0 when it cannot be made.
+fn undrawn(body: &kernel::Body) -> Option<usize> {
+    let Ok(m) = body.mesh(&kernel::MeshTolerance::chord(0.01)) else { return Some(0) };
+    let faces: HashSet<usize> = m.tri_face.iter().map(|&f| f as usize).collect();
+    (0..body.face_count()).find(|f| !faces.contains(f))
 }
 
 fn no_history(message: String) -> Error {
@@ -447,7 +451,7 @@ pub fn repair(
         .solid(&body)
         .ok_or_else(|| Error::new("CAD_ID_UNKNOWN", format!("{path}/body"), "Unknown body"))?
         .clone();
-    let (solid, made, reply) = repaired(&target, &id, gap_mm, short_edge_mm, sliver_mm, patch_holes).map_err(|e| at(&path, e))?;
+    let (solid, made, reply) = repaired(&target, &id, &body, gap_mm, short_edge_mm, sliver_mm, patch_holes).map_err(|e| at(&path, e))?;
     model.replace_solid(&body, solid);
     model.record_repair(id, &body, made, reply);
     Ok(())
@@ -457,6 +461,7 @@ pub fn repair(
 fn repaired(
     target: &Solid,
     id: &str,
+    body_id: &str,
     gap_mm: f64,
     short_edge_mm: Option<f64>,
     sliver_mm: Option<f64>,
@@ -607,6 +612,16 @@ fn repaired(
     if let Err(volume_mm3) = encloses_volume(&body) {
         let message = "The repaired body encloses no volume";
         return Err(refused("invalid", message, json!({"checks": ["volume"], "message": message, "volume_mm3": volume_mm3})));
+    }
+    // Section 5.1 `display`: a face the display mesh (the reply's chord, 0.01) leaves without a triangle, as a
+    // sewn edge's tolerance far wider than the face allows does, is the repair's refusal rather than a later
+    // CAD_WORKER display.
+    if let Some(face) = undrawn(&body) {
+        let r = body.record();
+        let largest = r.edges.iter().map(|e| e.tolerance).chain(r.vertices.iter().map(|v| v.tolerance)).fold(r.tolerance, f64::max);
+        let tag = format!("?{body_id}/{face}");
+        let message = format!("The repaired body's face {tag} cannot be drawn: its edges carry tolerances up to {largest} mm");
+        return Err(refused("display", message.clone(), json!({"face": tag, "largest_tolerance_mm": largest, "message": message})));
     }
     let made: Vec<String> = (0..patched).map(|k| format!("{id}/patch/{k}")).collect();
     let mut sources: Vec<Vec<String>> = kept.iter().map(|&f| target.sources.get(f).cloned().unwrap_or_default()).collect();
