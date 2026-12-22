@@ -370,7 +370,7 @@ def half_cylinder(radius=5.0, height=10.0, mirrored=False, mirror_form="kept", a
                                         area=math.pi * r * h + math.pi * r * r + 2 * r * h)
 
 
-def sewn_cylinder(radius=5.0, height=10.0, bottom_with_loop=False, side_mirrored=False, **text_options):
+def sewn_cylinder(radius=5.0, height=10.0, bottom_with_loop=False, **text_options):
     """``(text, made)``: a closed cylinder (axis z, from z = 0 to ``height``) as three trimmed surfaces (144)
     and no B-rep, as OCCT writes them: the side a surface of revolution (120) of a line, bounded by a curve on
     the surface (142) given in its parameter space (B: u along the profile, v the angle) and in model space
@@ -379,18 +379,13 @@ def sewn_cylinder(radius=5.0, height=10.0, bottom_with_loop=False, side_mirrored
     bottom circle runs against the side's loop in C, which its B piece (v decreasing) gives.
 
     ``bottom_with_loop``: the side's bottom circle written the way the loop runs (clockwise about +z, under a
-    frame turning it over, diag(1, -1, -1)), as a writer that orders C itself would.
-
-    ``side_mirrored``: the side's surface under a mirror frame, diag(1, -1, 1), so that its angle v runs
-    clockwise about +z and its normal (along u x v) points into the cylinder, as on the hole walls of NIST
-    CTC-03; B is kept, and the top circle is written clockwise (under diag(1, -1, -1)) so that both circles of
-    C run the way the loop runs. ``made`` gives the side's 142, its bottom circle's DE and the volume and area."""
+    frame turning it over, diag(1, -1, -1)), as a writer that orders C itself would. ``made`` gives the side's
+    142, its bottom circle's DE and the volume and area."""
     w = Writer()
     r, h = radius, height
     tau = 2 * math.pi
     axis = w.add(110, [0.0, 0.0, 0.0, 0.0, 0.0, 1.0])
-    mirror = w.add(124, [1, 0, 0, 0, 0, -1, 0, 0, 0, 0, 1, 0]) if side_mirrored else 0
-    side = w.add(120, [axis, w.add(110, [r, 0.0, 0.0, r, 0.0, h]), 0.0, tau], xform=mirror)
+    side = w.add(120, [axis, w.add(110, [r, 0.0, 0.0, r, 0.0, h]), 0.0, tau])
     # B, counter-clockwise in (u, v): down u = 0, along v = 0, up u = 1, back along v = 2 pi
     b_pieces = [((0, tau), (0, 0)), ((0, 0), (1, 0)), ((1, 0), (1, tau)), ((1, tau), (0, tau))]
     b = w.add(102, [4] + [w.add(110, [p[0], p[1], 0.0, q[0], q[1], 0.0]) for p, q in b_pieces])
@@ -403,12 +398,7 @@ def sewn_cylinder(radius=5.0, height=10.0, bottom_with_loop=False, side_mirrored
         bottom = w.add(100, [0.0, 0.0, 0.0, r, 0.0, r, 0.0], xform=turned)
     else:
         bottom = circle(0.0)
-    if side_mirrored:
-        turned = w.add(124, [1, 0, 0, 0, 0, -1, 0, 0, 0, 0, -1, 0])
-        top = w.add(100, [-h, 0.0, 0.0, r, 0.0, r, 0.0], xform=turned)
-    else:
-        top = circle(h)
-    c = w.add(102, [4, bottom, w.add(110, [r, 0.0, 0.0, r, 0.0, h]), top, w.add(110, [r, 0.0, h, r, 0.0, 0.0])])
+    c = w.add(102, [4, bottom, w.add(110, [r, 0.0, 0.0, r, 0.0, h]), circle(h), w.add(110, [r, 0.0, h, r, 0.0, 0.0])])
     side_cos = w.add(142, [0, side, b, c, 3])
     w.add(144, [side, 1, 0, side_cos])
     for z, n in ((0.0, -1.0), (h, 1.0)):
