@@ -178,7 +178,7 @@ ROWS: tuple[Row, ...] = (
     Row("em", "Transient eddy currents", "과도 와전류", ("transient_eddy_current",), ("em.transient_eddy2d",),
         "2D", "transient", "linear", G + "transient_eddy_current.md#validation"),
     Row("em", "Transient eddy currents", "과도 와전류", ("transient_eddy_current3d",), ("em.transient_eddy3d",),
-        "3D", "transient", "linear; nonlinear B-H (Python)", S + "em_transient_eddy3d.md#validation"),
+        "3D", "transient", "linear; nonlinear B-H", S + "em_transient_eddy3d.md#validation"),
     Row("em", "Transient eddy currents with an electric circuit", "전기 회로와 결합한 과도 와전류", ("circuit_eddy_current",),
         (), "2D, axisymmetric", "transient", "linear", G + "circuit_eddy_current.md#validation"),
     Row("em", "Transient eddy currents with an electric circuit", "전기 회로와 결합한 과도 와전류", ("circuit_eddy_current3d",),

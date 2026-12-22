@@ -6,7 +6,8 @@
 On the mesh of ``thermal.steady3d`` (``simcase.thermal3d``: the same routes, boundary names and selectors, as
 ``em.eddy_current3d``) the kind integrates ``galerkin.transient_eddy_current3d.solve_transient_eddy_current_3d``
 from rest over the study's uniform times (``study: {"type": "transient", "time": ...}``), with ``time_integration``
-``"bdf2"`` (the default) or ``"backward_euler"``.
+``"bdf2"`` (the default) or ``"backward_euler"``; ``backward_euler_steps`` (default 1) backward-Euler steps start BDF2
+(2 for a current step from rest).
 
 Ports, at most 8, conductors first then coils, each in document order:
 
@@ -18,7 +19,8 @@ Ports, at most 8, conductors first then coils, each in document order:
 
 A drive is as in ``em.transient_eddy2d``: a constant (acting from the first step), a ``sine`` or a ``table`` waveform.
 Every port names exactly one drive. Materials give ``electrical_conductivity`` (default 0 S/m) and a real
-``relative_permeability`` (default 1). Outer faces named in ``flux_walls`` carry n x A = 0; every other outer face is
+``relative_permeability`` (default 1), or a ``bh_model`` (saturable iron, as ``em.magnetostatics3d`` takes it: the
+engine's ``magnetic_material``; the iron may conduct). Outer faces named in ``flux_walls`` carry n x A = 0; every other outer face is
 natural (n x H = 0). See ``docs/packages/simcase/em_transient_eddy3d.md``.
 """
 
@@ -46,10 +48,10 @@ DRIVES = ("current", "voltage")
 MAXIMUM_TIMES = 20001
 #: the time series held in memory, 8 (K + 1)(3 E + 6 T) bytes, may not exceed this
 MAXIMUM_BYTES = 2 * 1024 ** 3
-ENTRY_KEYS = frozenset({"type", "coils", "conductors", "flux_walls", "time_integration"})
+ENTRY_KEYS = frozenset({"type", "coils", "conductors", "flux_walls", "time_integration", "backward_euler_steps"})
 _REFUSED = {
     "frequency": "a transient run takes the study's times; a single frequency is em.eddy_current3d",
-    "bh_model": "nonlinear B-H materials are not taken (the engine is linear)",
+    "bh_model": f"{TYPE} takes bh_model from materials.<m>",
     "remanent_flux_density": "permanent magnets are not taken (em.magnetostatics3d solves them at DC)",
     "element_order": f"{TYPE} solves on linear tetrahedra (lowest-order Nedelec edges); element_order is not taken",
     "prescribed_temperature": f"{TYPE} has no heat; induction heating is em.induction_heating3d",
@@ -72,6 +74,12 @@ FIELDS = {
     "joule_power": ("joule_power", "times", None),
     "magnetic_energy": ("magnetic_energy", "times", None),
 }
+#: the arrays a document with a bh_model adds
+NONLINEAR_FIELDS = {
+    "magnetic_coenergy": ("magnetic_coenergy", "times", None),
+    "iteration_count": ("iteration_count", "times", None),
+    "maximum_magnetic_flux_density": ("maximum_magnetic_flux_density", "times", None),
+}
 
 
 def _refuse(message, path=None, code="E-CONTRACT"):
@@ -88,6 +96,9 @@ def all_slots():
     out = [{"pattern": f"{p}.type", "kind": "enum", "values": [TYPE], "required": True},
            {"pattern": f"{p}.time_integration", "kind": "enum", "values": list(SCHEMES), "default": "bdf2",
             "default_reason": "second-order backward differences (one backward Euler step first)"},
+           {"pattern": f"{p}.backward_euler_steps", "kind": "quantity", "quantity": "backward_euler_step_count",
+            "forms": ["BC"], "default": 1,
+            "default_reason": "BDF2 after one backward Euler step (2 for a current step from rest)"},
            *coils,
            {"pattern": f"{k}.resistance", "kind": "quantity", "quantity": "resistance", "forms": ["QS", "AV"]},
            {"pattern": f"{p}.conductors", "kind": "structural", "forms": ["OBJECT"]},
@@ -103,7 +114,7 @@ def all_slots():
     out += [{"pattern": f"{p}.{key}", "kind": "refused", "code": "E-CONTRACT", "message": message}
             for key, message in _REFUSED.items()]
     out += [{"pattern": "materials.*", "kind": "override", "library": "none",
-             "reads": {TYPE: ["electrical_conductivity", "relative_permeability"]}},
+             "reads": {TYPE: ["electrical_conductivity", "relative_permeability", "bh_model"]}},
             {"pattern": "name", "kind": "override", "default": "untitled",
              "default_reason": "structural default: the document has no name"},
             {"pattern": "results", "kind": "override", "default": {"save_fields": True, "plots": False},
@@ -167,9 +178,14 @@ def validate(doc) -> None:
             _refuse(f"region {region} names material {mname}, which materials does not give", where,
                     "E-MATERIAL-UNKNOWN")
         m = materials[mname]
-        for key in ("bh_model", "remanent_flux_density"):
-            if key in m:
-                _refuse(f"{TYPE} takes linear materials only: {_REFUSED[key]}", f"{where}.{key}")
+        if "remanent_flux_density" in m:
+            _refuse(f"{TYPE} does not take permanent magnets: {_REFUSED['remanent_flux_density']}",
+                    f"{where}.remanent_flux_density")
+        if "bh_model" in m:
+            if "relative_permeability" in m:
+                _refuse("a material with a bh_model takes its permeability from the curve; remove "
+                        "relative_permeability", f"{where}.relative_permeability")
+            em3._bh_model(TYPE, f"{where}.bh_model", m["bh_model"])
         mu = complex(m.get("relative_permeability", 1.0))
         if mu.imag != 0:
             _refuse(f"{TYPE} takes a real relative_permeability; a magnetic loss is not taken",
@@ -228,8 +244,54 @@ def validate(doc) -> None:
         uniform_step(np.asarray(times, dtype=float))
     except ValueError as error:
         _refuse(f"study.{error}; the engine steps at one fixed time step", "study.time", "E-DOMAIN")
+    start = p.get("backward_euler_steps", 1)              # a count: the document layer refuses a fraction
+    if not 1 <= int(start) <= len(times) - 1:
+        _refuse(f"backward_euler_steps is from 1 to the number of steps ({len(times) - 1})",
+                f"{path}.backward_euler_steps", "E-DOMAIN")
     if doc.si["results"].get("plots"):
         _refuse(f"results.plots: {TYPE} is headless; set results.plots to false", "results.plots")
+    _current_steps(doc, path, p, conductors, coils, float(times[0]), int(start))
+
+
+def _conducting_iron(doc):
+    """The materials with a bh_model and a conductivity above 0 that a region of the component uses."""
+    materials = doc.si["materials"]
+    used = set(t3._plan(doc, TYPE).regions.values())
+    return sorted(m for m in used if m in materials and "bh_model" in materials[m]
+                  and float(materials[m].get("electrical_conductivity", 0.0)) > 0)
+
+
+def _current_steps(doc, path, p, conductors, coils, t0, start):
+    """``W-CURRENT-STEP`` at each current-driven port whose drive is not 0 at the first time (a step from rest): when
+    BDF2 starts after a single backward-Euler step (the defaults), naming backward_euler_steps; and, whatever the step
+    rule, when a bh_model material conducts, with the guidance for a step into conducting saturating iron."""
+    from physmat.units import Diagnostic
+    undershoot = p.get("time_integration", "bdf2") == "bdf2" and start == 1
+    iron = _conducting_iron(doc)
+    if not undershoot and not iron:
+        return
+    for kind, ports in (("conductors", conductors), ("coils", coils)):
+        for pname, spec in ports:
+            if "current" not in spec:
+                continue
+            drive = waveform(spec["current"])
+            value = float(drive(t0) if callable(drive) else drive)
+            if value == 0:
+                continue
+            where = f"{path}.{kind}.{pname}.current"
+            text = [f"a current step from rest ({value:.6g} A at the first time)"]
+            if undershoot:
+                text.append("with BDF2 started after one backward-Euler step the voltage after the step undershoots; "
+                            f"set {path}.backward_euler_steps to 2")
+            if iron:
+                text.append(f"the step into conducting saturating iron ({t3.plain(iron)}) is not resolved in time "
+                            "unless the time step falls below the diffusion time mu_d sigma h^2 of the saturated "
+                            "surface cells (mu_d the differential permeability there); drive a short ramp instead, or "
+                            "do not read the first steps' loss and the energy balance at the run's accuracy")
+            found = Diagnostic("W-CURRENT-STEP", where, "; ".join(text[:2]) + (f". Also, {text[2]}"
+                                                                                 if len(text) == 3 else ""))
+            if not any(d.code == found.code and d.path == found.path for d in doc.diagnostics):
+                doc.diagnostics.append(found)
 
 
 # ----------------------------------------------------------------------------- solver inputs
@@ -246,10 +308,15 @@ def solver_inputs(doc, mesh, built) -> SimpleNamespace:
     regions = np.asarray(mesh.regions)
     sigma = np.zeros(mesh.num_tets)
     mur = np.ones(mesh.num_tets)
+    curves = {}
+    iron = np.zeros(mesh.num_tets, dtype=bool)
     for i, r in enumerate(mesh.region_names):
         m = materials[table[r]]
         mur[regions == i] = complex(m.get("relative_permeability", 1.0)).real
         sigma[regions == i] = float(m.get("electrical_conductivity", 0.0))
+        if "bh_model" in m:
+            curves[r] = em3._bh_model(TYPE, f"materials.{table[r]}.bh_model", m["bh_model"])
+            iron[regions == i] = True
     densities, space = coil_current_densities(doc, mesh, sigma)
     walls = {key: thermal3d_natural.selection_faces(doc, mesh, built, key) for key in p.get("flux_walls") or []}
     for key, faces in walls.items():
@@ -286,7 +353,9 @@ def solver_inputs(doc, mesh, built) -> SimpleNamespace:
                            electrical_conductivity=sigma, conductors=entries, stranded_coils=stranded,
                            port_names=port_names, drives=drives, space=space if smesh is mesh else None,
                            time=np.asarray(doc.si["study"]["time"], dtype=float),
-                           time_integration=p.get("time_integration", "bdf2"))
+                           time_integration=p.get("time_integration", "bdf2"),
+                           backward_euler_steps=int(p.get("backward_euler_steps", 1)),
+                           curves=curves, iron=iron)
 
 
 def _size_guard(doc, inputs):
@@ -313,7 +382,8 @@ def solve_engine(inputs):
         conductors=inputs.conductors, stranded_coils=inputs.stranded_coils,
         conductor_current=d["conductor_current"] or None, conductor_voltage=d["conductor_voltage"] or None,
         coil_current=d["coil_current"] or None, coil_voltage=d["coil_voltage"] or None,
-        time_integration=inputs.time_integration, space=inputs.space)
+        time_integration=inputs.time_integration, space=inputs.space,
+        backward_euler_steps=inputs.backward_euler_steps, magnetic_material=inputs.curves or None)
 
 
 # ----------------------------------------------------------------------------- running
@@ -446,10 +516,42 @@ class TransientEddy3DRunResult:
     def magnetic_energy(self) -> np.ndarray:
         return np.asarray(self.solved.magnetic_energy)
 
+    @property
+    def nonlinear(self) -> bool:
+        """True for a document with a bh_model (saturable iron)."""
+        return bool(self.inputs.curves)
+
+    @property
+    def magnetic_coenergy(self) -> np.ndarray | None:
+        """(K + 1,) J, with a bh_model; None for a linear document."""
+        return None if not self.nonlinear else np.asarray(self.solved.magnetic_coenergy)
+
+    @property
+    def iteration_count(self) -> np.ndarray | None:
+        """(K + 1,) Newton iterates per step (0 at rest), with a bh_model; None for a linear document."""
+        return None if not self.nonlinear else np.asarray(self.solved.newton_iterations)
+
+    @property
+    def maximum_magnetic_flux_density(self) -> np.ndarray | None:
+        """(K + 1,) T: the largest |B| over the tetrahedra of the bh_model materials; None for a linear document."""
+        if not self.nonlinear:
+            return None
+        return np.linalg.norm(self.magnetic_flux_density[:, self.inputs.iron], axis=2).max(axis=1)
+
     def magnetic_field(self) -> np.ndarray:
-        """(K + 1, T, 3) A/m: B / (mu0 mu_r)."""
+        """(K + 1, T, 3) A/m: B / (mu0 mu_r), and H(|B|) of the curve on the bh_model materials."""
         from scipy.constants import mu_0
-        return self.magnetic_flux_density / (mu_0 * self.inputs.relative_permeability[None, :, None])
+        H = self.magnetic_flux_density / (mu_0 * self.inputs.relative_permeability[None, :, None])
+        if self.nonlinear:
+            from galerkin import _bh_laws
+            regions = np.asarray(self.mesh.regions)
+            for r, curve in self.inputs.curves.items():
+                mask = regions == list(self.mesh.region_names).index(r)
+                B = self.magnetic_flux_density[:, mask]
+                b = np.linalg.norm(B, axis=2)
+                h = _bh_laws.material_law(curve).h(b)
+                H[:, mask] = np.where(b[..., None] > 0, B * (h / np.where(b > 0, b, 1.0))[..., None], 0.0)
+        return H
 
     def arrays(self) -> dict:
         return {"node_coordinates": np.asarray(self.mesh.nodes, dtype=float),
@@ -463,7 +565,11 @@ class TransientEddy3DRunResult:
                 "current": np.ascontiguousarray(self.current, dtype=float),
                 "electric_potential": np.ascontiguousarray(self.voltage, dtype=float),
                 "joule_power": np.asarray(self.joule_power, dtype=float),
-                "magnetic_energy": np.asarray(self.magnetic_energy, dtype=float)}
+                "magnetic_energy": np.asarray(self.magnetic_energy, dtype=float),
+                **({"magnetic_coenergy": np.asarray(self.magnetic_coenergy, dtype=float),
+                    "iteration_count": np.asarray(self.iteration_count, dtype=np.int64),
+                    "maximum_magnetic_flux_density": np.asarray(self.maximum_magnetic_flux_density, dtype=float)}
+                   if self.nonlinear else {})}
 
     def result_lines(self) -> list:
         lines = [(f"mesh: {self.mesh.num_nodes} nodes, {self.mesh.num_tets} tetrahedra, "
@@ -474,6 +580,10 @@ class TransientEddy3DRunResult:
                          f"V at the last time; largest current {float(np.abs(self.current[:, j]).max()):.8g} A")
         lines.append(f"Joule loss {float(self.joule_power[-1]):.8g} W at the last time, largest "
                      f"{float(self.joule_power.max()):.8g} W")
+        if self.nonlinear:
+            lines.append(f"saturable iron: largest |B| {float(self.maximum_magnetic_flux_density.max()):.8g} T; at most "
+                         f"{int(self.iteration_count.max())} Newton iterates per step; coenergy "
+                         f"{float(self.magnetic_coenergy[-1]):.8g} J at the last time")
         return lines
 
     def summary(self) -> dict:
@@ -482,9 +592,10 @@ class TransientEddy3DRunResult:
         doc = self.doc
         name, p = next(iter(doc.si["physics"].items()))
         arrays = self.arrays()
-        fields = {k: {"quantity": FIELDS[k][0], "location": FIELDS[k][1], "shape": list(a.shape),
-                      "components": FIELDS[k][2],
-                      "time_axis": "time" if FIELDS[k][1].startswith("times") and k != "time" else None}
+        spec = {**FIELDS, **NONLINEAR_FIELDS}
+        fields = {k: {"quantity": spec[k][0], "location": spec[k][1], "shape": list(a.shape),
+                      "components": spec[k][2],
+                      "time_axis": "time" if spec[k][1].startswith("times") and k != "time" else None}
                   for k, a in arrays.items()}
         maps = results_common.field_maps(fields)
         table = t3._region_materials(doc, self.mesh)
@@ -524,6 +635,19 @@ class TransientEddy3DRunResult:
                "largest_joule_power": vo(float(self.joule_power.max()), "joule_power"),
                "magnetic_energy_at_end": vo(float(self.magnetic_energy[-1]), "magnetic_energy"),
                "save_fields": doc.si["results"]["save_fields"]}
+        work = float(self.solved.source_work[-1])
+        balance = None if work == 0 else float(
+            (work - self.magnetic_energy[-1] - np.trapezoid(self.joule_power, self.time)) / work)
+        out["source_work_at_end"] = vo(work, "source_work")
+        out["relative_energy_balance"] = vo(balance, "relative_energy_balance")
+        if self.inputs.backward_euler_steps != 1:
+            out["backward_euler_steps"] = self.inputs.backward_euler_steps
+        if self.nonlinear:
+            out["saturable_iron"] = {
+                "regions": sorted(self.inputs.curves),
+                "magnetic_coenergy_at_end": vo(float(self.magnetic_coenergy[-1]), "magnetic_coenergy"),
+                "maximum_magnetic_flux_density": vo(float(self.maximum_magnetic_flux_density.max()), "magnetic_flux_density"),
+                "largest_iteration_count": int(self.iteration_count.max())}
         results_common.dumps_summary(out)
         return out
 
@@ -552,8 +676,12 @@ def summary_text(doc) -> str:
         text = (_authored(doc, f"{where}.{kind}.{pname}.{key}") if not isinstance(value, dict)
                 else f"{value['waveform']} waveform")
         return f"{key} {text}"
+    nonlinear = sorted(m for m in doc.si["materials"] if "bh_model" in doc.si["materials"][m])
     out = [f'{doc.si["name"]} (openphysics 0.3)',
-           f"  physics {name}: 3D transient eddy currents ({p.get('time_integration', 'bdf2')}), on a 3d component",
+           f"  physics {name}: 3D transient eddy currents ({p.get('time_integration', 'bdf2')}"
+           + (f", BDF2 after {int(p['backward_euler_steps'])} backward Euler steps"
+              if int(p.get("backward_euler_steps", 1)) != 1 else "")
+           + (f"; bh_model {t3.plain(nonlinear)}" if nonlinear else "") + "), on a 3d component",
            (f"  component {comp.name}: {len(comp.features)} feature(s), mesh route {route}; element_size "
             f"{_authored(doc, 'mesh.element_size')}"),
            f"  study: {len(times)} times from {float(times[0]):.6g} s to {float(times[-1]):.6g} s"]
