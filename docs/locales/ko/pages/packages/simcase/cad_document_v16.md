@@ -477,7 +477,8 @@ Q5). `"op": "merge_faces"`를 가진 문서는 다른 모르는 명령처럼 `CA
 `<body>/<enclosure>/…`입니다. `subtract`가 남긴 안쪽 면은 둘러싸인 바디의 면 위에 놓이며, 따로 참조를 갖지
 않습니다. 어떻게 고르는지는 6.3절이 말합니다.
 
-거부는 `CAD_ENCLOSURE`와 `params.reason`입니다: `empty`(`around`에 바디가 없음), `pieces`(위), `kernel`(`message`,
+거부는 `CAD_ENCLOSURE`와 `params.reason`입니다: `empty`(`around`에 바디가 없거나, 상자를 여백 0의 상자로 두를 때처럼
+`subtract`가 영역을 남기지 않음, `bodies`는 `around`의 바디), `pieces`(위), `kernel`(`message`,
 커널이 가리킨 `bodies`), `invalid`. 여백이 [0, 1e6] mm 밖이면 `CAD_RANGE`, `params`
 `{"value", "value_mm", "limit_mm"}`(`value`는 문서 단위, `limit_mm`은 넘은 한계: 아래로 넘으면 0, 위로 넘으면
 1e6)입니다.
