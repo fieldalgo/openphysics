@@ -32,6 +32,26 @@ def richardson(coarse, middle, fine, ratio=2.0):
     return fine + second/(ratio**order - 1), order
 
 
+def carved_box(x, y, z, keep):
+    """A Mesh3D of the boxes of the grid x, y, z (increasing coordinates) whose centres satisfy ``keep((M, 3) points)``,
+    six tetrahedra to a box, without face tags."""
+    import numpy as np
+    from itertools import permutations
+    from galerkin.mesh3d import Mesh3D
+    x, y, z = (np.asarray(v, dtype=float) for v in (x, y, z))
+    shape = (len(x) - 1, len(y) - 1, len(z) - 1)
+    i, j, k = (v.ravel() for v in np.meshgrid(*(np.arange(n) for n in shape), indexing='ij'))
+    centre = np.column_stack([(v[a] + v[a + 1])/2 for v, a in ((x, i), (y, j), (z, k))])
+    kept = np.asarray(keep(centre), dtype=bool)
+    stride = np.array([len(y)*len(z), len(z), 1])
+    first = (np.column_stack([i, j, k])[kept] @ stride)
+    tets = np.vstack([np.column_stack([first, *(first + s for s in np.cumsum(stride[list(order)]))])
+                      for order in permutations(range(3))])
+    nodes = np.stack(np.meshgrid(x, y, z, indexing='ij'), axis=-1).reshape(-1, 3)
+    used, tets = np.unique(tets, return_inverse=True)
+    return Mesh3D(nodes[used], tets.reshape(-1, 4))
+
+
 def table(case, results, seconds=None):
     """The rows of ``results`` ({level: {quantity: value}}) beside the published values."""
     lines = [case['TITLE'], '']
