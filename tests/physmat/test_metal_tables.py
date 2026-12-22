@@ -11,6 +11,7 @@ Checks registered before the differences between the sources were computed, neve
 - R4: each point is the exact conversion of the printed value; five values per table typed again from the sources.
 - R5: a table refuses a temperature outside its points, an array with one outside, and NaN; each table spans exactly
   the temperatures compared, so no phase change or Curie point lies inside one.
+- R6: the rule ``alpha_from_length_polynomial`` equals a central difference of the printed length equation.
 - R8: agreement with the constant records at room temperature, where one exists.
 """
 import hashlib
@@ -49,6 +50,12 @@ TABLES = {
     ("aluminum_vs_temperature", "specific_heat"): (
         (298.15, 900.0), 8, "26.981539",
         {"298.15": "24.200", "400": "25.735", "600": "28.043", "800": "31.006", "900": "33.210"}, 0.0275, 900.0),
+    ("copper_vs_temperature", "thermal_expansion"): (
+        (293.0, 560.0), 15, None,
+        {"293": "16.64", "340": "17.07", "400": "17.53", "480": "18.11", "560": "18.67"}, 0.0176, 560.0),
+    ("tungsten_vs_temperature", "thermal_expansion"): (
+        (180.0, 750.0), 17, None,
+        {"180": "3.97", "240": "4.27", "293": "4.42", "480": "4.66", "750": "4.86"}, 0.0496, 180.0),
 }
 
 
@@ -100,6 +107,14 @@ def test_r1_additions_only_append():
         assert material.description == f"{record['description']} {addition['description']}"
         for key, entry in record["properties"].items():
             assert material.properties[key] == tables._property(addition["name"], key, record["class"], entry)
+
+
+def test_r1_only_copper_expansion_resolves_an_earlier_not_entered_item():
+    earlier = {(e["name"], e["property"]) for e in _raw("temperature_tables.json")["not_entered"]}
+    data = _raw()
+    entered = {(r["name"], k): e for r in data["materials"] + data["additions"] for k, e in r["properties"].items()}
+    resolved = {pair for pair, entry in entered.items() if entry.get("resolves_not_entered")}
+    assert resolved == earlier & set(entered) == {("copper_vs_temperature", "thermal_expansion")}
 
 
 def test_r1_an_addition_may_not_replace_repeat_or_name_an_unknown_record():
@@ -213,9 +228,29 @@ def test_r5_refuses_outside_and_spans_only_the_compared_range(name, key):
         table(float("nan"))
 
 
+@pytest.mark.parametrize("name, a, b, lo, hi", [("copper_vs_temperature", 16.23, 0.00483, 16.0, 300.0),
+                                                ("tungsten_vs_temperature", 4.28, 0.00058, -105.0, 502.0)])
+def test_r6_length_polynomial_rule(name, a, b, lo, hi):
+    """The printed L = L0 (1 + a t + b t^2), t in deg C, typed again, against the stored second equation."""
+    model = tables.equation_of(name, "thermal_expansion", _entry(name, "thermal_expansion")["second"]["equation"], "1/K")
+    assert model.range_k == pytest.approx((lo + 273.15, hi + 273.15), abs=1e-9)
+    h = 1e-3
+    for t in [lo + 1 + (hi - lo - 2) * i / 20 for i in range(21)]:
+        T = t + 273.15
+        difference = (float(model.strain(T + h)) - float(model.strain(T - h))) / (2 * h)
+        assert float(model(T)) == pytest.approx(difference, rel=1e-7)
+        assert float(model(T)) == pytest.approx((a + 2 * b * t) * 1e-6, rel=1e-12)
+        assert float(model.strain(T)) == pytest.approx((a * t + b * t * t) * 1e-6, rel=1e-9, abs=1e-15)
+    for T in (lo + 273.15 - 0.01, hi + 273.15 + 0.01):
+        with pytest.raises(OutOfRange):
+            model(T)
+
+
 @pytest.mark.parametrize("table, constant, key, T", [
     ("aluminum_vs_temperature", "aluminum", "specific_heat", 298.15),
-    ("molybdenum_vs_temperature", "molybdenum", "specific_heat", 300.0)])
+    ("molybdenum_vs_temperature", "molybdenum", "specific_heat", 300.0),
+    ("copper_vs_temperature", "copper", "thermal_expansion", 293.15),
+    ("tungsten_vs_temperature", "tungsten", "thermal_expansion", 293.15)])
 def test_r8_agrees_with_the_constant_record(table, constant, key, T):
     a = float(physmat.material(table).property(key, temperature=T))
     b = float(physmat.material(constant).property(key, temperature=293.15))
