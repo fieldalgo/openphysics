@@ -64,6 +64,7 @@ def test_the_frozen_table_equals_its_generator():
                               "piezoelectric_dynamic3d": ["piezoelectric.harmonic3d", "piezoelectric.modes3d"],
                               "em_magnetic3d": ["em.eddy_current3d", "em.magnetostatics3d"],
                               "topology3d": ["mechanics.topology3d"],
+                              "mechanics_shell": ["mechanics.plate2d", "mechanics.shell3d"],
                               "em.transient_eddy2d": ["em.transient_eddy2d"],
                               "mechanics_nonlinear3d": ["mechanics.contact3d", "mechanics.hyperelasticity3d",
                                                         "mechanics.plasticity3d"],
