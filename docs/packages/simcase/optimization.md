@@ -43,9 +43,10 @@ The [MCP server](mcp_server.md) offers the same as the tool `simcase_optimize`.
 | `objective` | `{"variable": name}`, `{"result": path}` or `{"result": path, "target": quantity}`, with `goal` `minimize` (default) or `maximize` |
 | `constraints` | optional: a list of `{"result": path, "lower" and/or "upper": quantity}` |
 | `method` | `COBYLA` (default), `SLSQP` or `Nelder-Mead` (no constraints) |
-| `max_evaluations` | the most runs (default 100) |
+| `max_evaluations` | the most runs (default 100); with `starts`, the most runs of each start |
 | `tolerance` | the stopping tolerance in scaled coordinates (default 1e-6) |
 | `max_nodes` | the node limit each design point of a region model meshes under (default 50,000; `null` for none) |
+| `starts` | optional: `{"count": k, "seed": s}`, a multi-start of k searches (1 to 64); see [Multi-start](#multi-start) |
 
 - **A variable's `path`** is what [`sweep_point`](sweep_point.md) takes: a version 1 geometry
   parameter (`geometry.parameters.<name>.value`) or one quantity of a physics entry
@@ -96,6 +97,79 @@ penalty value replaces it. `OptimizationError` (a `DocumentError`) refuses, befo
 
 At the first run it refuses a result path that is missing from `summary.json` or is not one
 scalar (`mesh`, `field_shapes.temperature`), and a bound in another unit.
+
+## Worker processes
+
+`optimize(spec, workers=N)` and `simcase optimize spec.json --workers N` run points in N worker
+processes. The workers are those of
+[`run_points`](sweep_point.md#running-points-run_pointspoints--workersnone-max_nodes50_000-on_resultnone):
+spawned on every OS, one BLAS thread each, and a script needs the `if __name__ == "__main__":` guard.
+What runs in parallel:
+
+- **SLSQP's gradient points.** SciPy asks for all the difference points of one gradient at once.
+  The pool runs those it has not run before, and SciPy then gets their values in its own order.
+  - **The same result.** Each point is recorded at the moment SciPy asks for it, so the history, the
+    budget, a stop at a failed run and SciPy's arithmetic are those of the serial search.
+    `optimization.json` is byte-identical with any number of workers.
+  - **Version.** This needs SciPy 1.16 or later (SLSQP's `workers` option). With an older SciPy the
+    run warns once and runs the points one at a time, with the same result.
+- **The starts of a multi-start**, one search per worker (see below).
+- **Nothing else.** COBYLA and Nelder–Mead ask for one point at a time, so with one start `workers`
+  starts no process.
+
+**The pool.** One pool serves the whole call, so each worker starts once (about 0.7 s), not once per
+gradient. It never holds more workers than one gradient has points. It ends when the search ends, on
+any exception too. Its workers are daemon processes and end when their pipe closes, so none outlives
+the program.
+
+**The budget and unasked runs.** `max_evaluations` bounds the recorded runs. Some points can be run
+in the pool and never asked for: when a gradient point fails, SciPy stops there, and the gradient's
+later points have already run. These runs:
+- are not in the history and not in the budget;
+- are counted in the result's `unrecorded_runs`, its text report and the command line's output;
+- are at most one gradient's points (d − 1 for d variables);
+- are not in `optimization.json`.
+
+**Identity and threads.** The bytes are the same between any numbers of workers, and against a serial
+run at one BLAS thread. A serial run with a threaded BLAS can round a large model's solve differently
+from a worker's one-thread solve. Measured on a 20,000-node slab with 4 OpenBLAS threads: a 4-start
+run's objective differs by 1.2e-10 relative at its 13th evaluation, and the later iterates move with
+it. At one thread the two reports are byte-identical. Set `OPENBLAS_NUM_THREADS=1` (and
+`OMP_NUM_THREADS=1`) for a serial run that must match a parallel one bit for bit.
+
+**Time.** Measured on 4 cores, with the flat slab meshed 200 × 100 (about 20,000 nodes, about 0.45 s a
+run) and an SLSQP target (`studies/parallel_optimize_measurements.py`):
+
+| case | serial | 2 workers | 4 workers |
+|---|---|---|---|
+| 3 variables, 28 runs | 12.6 s | 10.2 s | 8.6 s |
+| 4 variables, 35 runs | 15.3 s | 12.2 s | 9.6 s |
+| 4 starts of the 3-variable case, 125 runs | 63.6 s | — | 21.9 s |
+
+A single search gains less than a multi-start. Each iterate's own run stays serial, and only its
+gradient's points run together.
+
+## Multi-start
+
+`"starts": {"count": k, "seed": s}` runs k searches.
+
+- **Where they start.** Start 0 starts at the variables' `start`. Starts 1 to k − 1 start at the
+  points of a scrambled Latin hypercube in the scaled box, drawn from `s`, so the same seed gives the
+  same starts.
+- **Each start is a whole search** with its own history and its own `max_evaluations`. The whole
+  run is bounded by k × `max_evaluations`. The result says so (`starts.budget`, "budget: k starts × M
+  = T runs"), and the command line prints it before the first run.
+- **The result** is the best feasible point over all starts.
+  - **A tie** goes to the lower start, then the earlier evaluation.
+  - **`status` and `message`** are those of the start that holds the optimum (the message prefixed
+    with "start s: ").
+  - **No start has a feasible point:** `infeasible`.
+  - **Every start failed:** `run_failed`, naming start 0's failure.
+  - **`starts.starts`** gives each start's point, status, message, evaluations and best index.
+  - **Each history record** carries its `start`, and the `optimum` its start.
+- **Failures and workers.** A start whose run fails ends `run_failed` alone; the others go on. With
+  `workers`, each start runs in a worker; the report does not depend on which finishes first.
+- **Without `starts`** the result is as before, with no added key.
 
 ## Validation
 
