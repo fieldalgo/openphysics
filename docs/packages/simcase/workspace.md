@@ -2523,6 +2523,84 @@ page's numbers are `simcase.run`'s bit for bit; the record keeps the SHA-256 of 
 Checks: `tests/simcase/test_studio_physics2d_porous.py` and `tools/studio_browser/physics2d_porous_browser.mjs` (the
 sheet pile at 1440 and 390 pixels wide).
 
+## 3D frames
+
+Choose **Library → 3D frames** to build, load and run frames of straight beams and truss bars. The page runs the
+three document types of [3D frames](frame3d.md), `mechanics.frame3d` (statics), `mechanics.frame_modes3d` and
+`mechanics.frame_buckling3d`, through `/api/frame/run`. It opens with the portal frame under a lateral load.
+
+- **Open.** **Open example** lists the four shipped documents: the portal frame, the cantilever with a tip load, the
+  beam's modes and the column's buckling. **Open document** reads a document file; **Open session** reads a session
+  file of this page. **Save document** (on the document row) writes the file's own text while the document is
+  unedited, and two-space JSON with a final newline after an edit.
+- **Fields from the slot table.** The page has no rules of its own about values. `GET /api/form/{type}` answers, for
+  any registered physics type, the slots that apply to its documents: each path pattern, its slot kind, value forms,
+  enum values, requirement and default, and for a quantity its SI unit, unit menu (`physmat.units.menu`) and
+  description. The frames page is its first user: each field shows its quantity and menu; a value is written into
+  the document as typed (a number and its unit) and `POST /api/frame/check` answers every edit. The page itself
+  checks only that a field is filled and the structure it adds or removes: a node, a member, a section, a nodal or
+  member load, a spring, a held list, a release, or a key the slot table offers there.
+- **Edit.** The tree lists the document, the nodes, sections, members, supports (held components, springs and
+  prescribed values), loads (static and buckling), the study values (length unit, subdivision, station count, mode
+  count, torsional buckling) and the units. A refusal is shown in the kind's words at the field its path names, or
+  at the object it names (a member, a section, a load, the physics entry) when no field holds the path, and its tree
+  row is marked. `I-NODE-ON-MEMBER` is shown as information on its node. A modes or buckling document with a member
+  solved in one part shows a line recommending at least 16 parts for it, since that member's own modes are not
+  resolved (the first bending frequency of a pinned beam is within 4e-5 of its closed form at 16 parts).
+- **Units.** The **Units** row offers one menu per group of quantities that share an SI unit and a menu. A choice
+  sends every text of that group to `POST /api/form/convert`, which rewrites it in the chosen unit with
+  `physmat.units` (the SI value is kept exactly); the solved case is the same.
+- **Run.** The check gives the number of galerkin members and an estimated solve time from runs measured on one
+  machine. The run reads, solves and writes the record in a child process: **Cancel** ends it and keeps nothing.
+  Studio runs at most 23,000 galerkin members: through this route a static run of 23,725 members took 55.0 s and
+  one of 27,729 took 80.0 s, on one thread, and a record of 64 MB holds about 30,000 members (2.1 kB each), so time
+  sets the bound. A larger document is refused before solving, in Studio's words, at
+  `geometry.frame.subdivision_count`; the kind's own bound is 200,000.
+- **Model view.** A three.js view (drag to turn, wheel to zoom, arrow keys) draws the nodes (interior split nodes
+  smaller), the members, and the loads as arrows of |load| × a stated scale ("1 kN = x m", "1 kN m = x m",
+  "1 kN/m = x m"); gravity is one arrow at the frame's centroid. **Local axes** draws each member's x̂, ŷ and ẑ at
+  mid-length from `galerkin.frame3d.member_axes`; **Sections** draws each section's outline to scale.
+- **Results.** **Show** chooses the deformed shape (x + s u at every station, scale "× s") or a diagram of N, Vy, Vz,
+  T, My or Mz drawn off each member in its local plane (Vy, Mz, N and T along ŷ; Vz and My along ẑ) at a stated
+  scale; each automatic scale draws the largest value at a tenth of the model's size, and **Scale** overrides it.
+  Diagrams and shapes are polylines through the stations, and the page says that nothing between stations is
+  computed. Every point load inside a member is marked on the diagrams, with "jump at this load; stations are x m
+  apart"; at a point load a station holds the value after the load. Pointing at a member reads the nearest
+  station: its member, part, distance from the document member's start and value, said to be a station value. The
+  tables give the strain energy, the largest displacement, the equilibrium residual, reactions and spring forces by
+  node, end forces (the first 200 member ends, a member filter and **Show all rows**) and the largest normal stress
+  per member (or "not available" for a section without section points). A modes or buckling run lists its
+  frequencies (Hz) with modal mass, or its load factors, and the torsion energy fraction; choosing one draws its
+  nodal shape at a stated scale. After an edit the results are marked out of date. Every number is shown to four
+  significant digits.
+- **Sessions.** **Save session** writes `{format: "openphysics-studio-session", version: 1, application: "frames",
+  document, source, runs}` with up to four runs (`studio-frame-run-v1` records), and **Open session** reads it back.
+
+The record `studio-frame-run-v1` holds the document, the summary's values, the galerkin nodes and members, each
+document member's axes, every station array the page shows or draws in float64, the nodal arrays, and for modes and
+buckling the factors (float64) and shapes (float32, drawn only), with the SHA-256 of every result array. Finished runs
+are kept within 256 MB of records, the oldest freed first.
+
+Large documents, measured in headless Chromium with software-rendered WebGL (SwiftShader) and a one-thread server
+(`tools/studio_browser/frame_large_browser.mjs`):
+- a space grid of 16 × 16 bays and 10 storeys split into 24 parts per member (199,920 galerkin members), four runs:
+  the model is drawn a median 0.7 s after the check answers, and a pointer pick takes at most 3.1 ms. **Registered,
+  not met**: the check takes a median 7.3 s, 6.8 to 9.6 s (bound 5 s), and opening to a drawn model 8.2 s (bound
+  5 s). On the server the check is 2.7 s of reading the document and 2.8 s of building the galerkin members; the rest
+  is sending and reading its answer;
+- at the run bound, a grid of 25 × 24 bays and 12 storeys (22,788 members), four runs: **registered, not met**, a
+  static run from **Run** to drawn results takes a median 61.4 s, 54.2 to 62.1 s (bound 60 s), of which the solve in
+  its child process is 54.0 s; six modes take 104.7 s (bound 120 s); the results are drawn 2.0 s (static) and 1.8 s
+  (modes) after the record arrives (bound 5 s). The run bound was set from runs through the route without the page
+  (23,725 members in 55.0 s); the page adds the child's start, the polling and the drawing.
+
+Checks:
+- `tests/simcase/test_studio_frame.py`: the saved documents against the test's own edits byte for byte; the route
+  against `simcase.run` (SHA-256 of every array, the record's float64 arrays bit for bit); every shown number against
+  its record value; every unit of every menu; the drawn geometry against numpy; 27 refusals and the run's at their
+  fields; the form and convert routes; Cancel; five record fixtures on two OpenBLAS kernels.
+- `tools/studio_browser/frame_browser.mjs`: a local browser check at 1440 × 900 and 390 × 844.
+
 ## Multiphysics models: heat → optical modes
 
 Choose **Library → Heated silicon waveguide** (“Heat → optical modes · coupled”) to open a
