@@ -123,6 +123,7 @@
       "refsol.laminated_plate",
       "refsol.scattering",
       "refsol.slab",
+      "refsol.poroelasticity",
       "refsol.stokes",
       "refsol.stokes3d",
       "refsol.thermal",
