@@ -68,3 +68,16 @@ test('a finished import says which bodies it made, in a new model or the open on
   en:'Imported 1 solid from box_mm.step into two_solids: body8. Each solid is one body; the file is kept in the model.',
   ko:'box_mm.step에서 솔리드 1개를 two_solids(으)로 가져왔습니다: body8. 솔리드마다 바디 하나이고, 파일은 모델 안에 보관됩니다.'});
 });
+
+test('an open solid shows no volume and says why it cannot be imported',()=>{
+ const rows=I.solidRows({solids:[
+  {item:156,occurrence:[0],names:['box'],name:'box',closed:false,faces:5,file_faces:5,measure:{volume:0,area:500,bbox:{min:[0,0,0],max:[20,10,5]}},validation:null},
+  {item:402,occurrence:[],names:[],name:'Skin',closed:false,faces:8,file_faces:9,measure:null,validation:null},
+  {item:168,occurrence:[0],names:['part'],name:'box',closed:true,faces:6,file_faces:6,measure:{volume:1000,area:700,bbox:{min:[0,0,0],max:[20,10,5]}},validation:null}]});
+ assert.deepEqual(rows.map(I.shownVolume),[null,null,1000]);
+ assert.deepEqual(I.openShellLine(rows[0]),{en:'Open shell: its faces do not close, so it has no inside and no volume, and cannot be imported.',
+  ko:'열린 셸: 면이 닫히지 않아 안쪽도 부피도 없으므로 가져올 수 없습니다.'});
+ assert.deepEqual(I.openShellLine(rows[1]),{en:'Open shell: its faces do not close, so it has no inside and no volume, and cannot be imported. 8 of its 9 faces were read.',
+  ko:'열린 셸: 면이 닫히지 않아 안쪽도 부피도 없으므로 가져올 수 없습니다. 면 9개 중 8개를 읽었습니다.'});
+ assert.equal(I.openShellLine(rows[2]),null);
+});

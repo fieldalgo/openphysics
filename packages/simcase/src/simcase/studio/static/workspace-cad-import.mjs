@@ -95,6 +95,21 @@ export function repairLines(repaired){
 }
 
 /**
+ * The volume a row shows: an open solid has no inside, so none (null, shown as "—"), whatever the reader
+ * measured for it.
+ */
+export const shownVolume=row=>row.closed?row.volume_mm3:null;
+
+/** Why a row cannot be picked, {en, ko}, or null for a closed solid: its shell does not close, and how
+ * many of the file's faces were read when some were left out. */
+export function openShellLine(row){
+ if(row.closed)return null;
+ const left=Number.isFinite(row.file_faces)&&Number.isFinite(row.faces)&&row.faces<row.file_faces;
+ return {en:`Open shell: its faces do not close, so it has no inside and no volume, and cannot be imported.${left?` ${row.faces} of its ${row.file_faces} faces were read.`:''}`,
+  ko:`열린 셸: 면이 닫히지 않아 안쪽도 부피도 없으므로 가져올 수 없습니다.${left?` 면 ${row.file_faces}개 중 ${row.faces}개를 읽었습니다.`:''}`};
+}
+
+/**
  * The notice of a finished import, {en, ko}: the file, the bodies its picked solids became (the import
  * commands of `after` that `before` does not have), and, for a new model, its name. `before` is null when
  * the import made a new model.
@@ -136,9 +151,10 @@ export function chooseSolids(reply,fileName,word){
   const where=r.occurrence.length?`${r.path.join(' › ')||'—'} [${r.occurrence.join('.')}]`:word('not in a product','제품 밖');
   const faces=r.faces===r.file_faces||r.file_faces===null?num(r.faces):word(`${num(r.faces)} of ${num(r.file_faces)}`,`${num(r.file_faces)}개 중 ${num(r.faces)}개`);
   const nameCell=el('td',{},el('span',{translate:false},`${r.name||'—'} · #${r.item}`));
-  if(!r.closed)nameCell.append(el('br'),el('span',{className:'muted'},word('not closed: cannot be imported','닫히지 않음: 가져올 수 없음')));
+  const open=openShellLine(r);
+  if(open)nameCell.append(el('br'),el('span',{className:'muted cad-step-open'},word(open.en,open.ko)));
   table.append(el('tr',{dataset:{solid:r.key,closed:String(r.closed)}},el('td',{},pick),nameCell,el('td',{},where),el('td',{},faces),
-   el('td',{},num(r.volume_mm3)),el('td',{},num(r.area_mm2)),el('td',{},r.size_mm?r.size_mm.join(' × '):'—')));
+   el('td',{},num(shownVolume(r))),el('td',{},num(r.area_mm2)),el('td',{},r.size_mm?r.size_mm.join(' × '):'—')));
  }
  const facts=el('p',{id:'cad-step-facts'},el('span',{translate:false},fileName),` · ${head.schema??'—'}${head.system?' · '+head.system:''}`);
  const warnings=el('ul',{id:'cad-step-warnings','aria-label':word('Reader warnings','읽기 경고')});
