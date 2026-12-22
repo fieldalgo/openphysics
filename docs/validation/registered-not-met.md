@@ -1269,21 +1269,25 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "solve_bvp's collocation does not reach tol 1e-8 at -2, 0 and 0.6 V"
   - **Next action:** "A graded 1D finite-volume"
   - **Impact:** 2D semiconductor drift–diffusion (steady): not established: "current ≤ 1e-3, psi ≤ 1e-4 V, both falling"
-- **Item** ([Validation](../packages/galerkin/semiconductor.md#validation)): Id: G10; Case: MOS capacitor, 10 nm oxide, eps_ox 3.9 and 11.7, phi_ms 0 and -0.9 V, against the Poisson–Boltzmann first integral; SRH lifetimes added post hoc; Gate: ≤ 1e-3 V on the finest mesh, falling; Measured: accumulation, depletion and weak inversion: 2.2e-7 to 9.6e-4 V, falling as h^2: met. **eps_ox 11.7 at -1 V: 1.6e-3 V, registered, not met. Strong inversion (gate 1 and 2 V; with phi_ms -0.9 V from 0.5 V): registered, not met (did not converge)**. Under A8 and 2.1 (post hoc): eps_ox 3.9 at 1 V, ramped from 0 V, converges with 2.2e-3, 6.0e-4, 1.5e-4 V (the finest by the floor rule), but ramped through -1, 0 and 0.5 V the finest level fails at 0.98 V (largest residual 129 eps); 2 V still fails from 0.98–1.27 V
-  - **Cause:** "the updates stall at 2e-7 to 3e-6 of V_T while every residual is at rounding"
-  - **Next action:** "The next step is a formulation in the quasi-Fermi potentials throughout"
+- **Item** ([Validation](../packages/galerkin/semiconductor.md#validation)): Id: G10; Case: MOS capacitor, 10 nm oxide, eps_ox 3.9 and 11.7, phi_ms 0 and -0.9 V, against the Poisson–Boltzmann first integral; SRH lifetimes added post hoc; Gate: ≤ 1e-3 V on the finest mesh, falling; Measured: accumulation, depletion and weak inversion: 2.2e-7 to 9.6e-4 V, falling as h^2: met. **eps_ox 11.7 at -1 V: 1.6e-3 V, registered, not met. Strong inversion (gate 1 and 2 V; with phi_ms -0.9 V from 0.5 V): registered, not met (did not converge), also with the quasi-Fermi unknowns (Q1)**. Under A8 and 2.1 (post hoc): eps_ox 3.9 at 1 V, ramped from 0 V, converges with 2.2e-3, 6.0e-4, 1.5e-4 V (the finest by the floor rule), but ramped through -1, 0 and 0.5 V the finest level fails at 0.98 V (largest residual 129 eps); 2 V still fails from 0.98–1.27 V
+  - **Cause:** "is tied to the body only through the depletion region, so it is nearly free"
+  - **Next action:** "The next step is a stopping rule on the predicted change of the reported quantities"
   - **Impact:** 2D semiconductor drift–diffusion (steady): not established: "≤ 1e-3 V on the finest mesh, falling"
-- **Item** ([Validation](../packages/galerkin/semiconductor.md#validation)): Id: G14; Case: Bias step 0.05 against 0.0125 V; Gate: 1e-8 in every current, 1e-8 V_T in psi; Measured: 0.3 and 0.5 V: 1.9e-9 at most, psi 1.6e-15 V_T: met. **-1 V leakage: 7.7e-7, registered, not met (a 2.9e-15 A/m difference, 7000 times below its rounding scale)**
-  - **Cause:** "a contact current from the contact residual cancels majority"
-  - **Next action:** "A weighted-residual current over the whole device is the"
-  - **Impact:** 2D semiconductor drift–diffusion (steady): not established: "1e-8 in every current, 1e-8 V_T in psi"
 - **Item** ([Validation](../packages/galerkin/semiconductor.md#validation)): Id: J1–J6; Case: Injections; Gate: each fails its gate; Measured: J1 central differences: G9 fails (1.4e-1); J2 Einstein × 1.01: G1 fails; J3 hole recombination dropped: G4 fails; J4 log contact potential: G1 fails; J5 Delaunay check off: G11 fails. **J6 barycentric volumes: G9 passes (7.1e-7), registered, not met**; the A3 volume check catches it (post hoc)
   - **Cause:** "on the stored strip the barycentric and Voronoi volumes differ only per row"
   - **Next action:** "A strip with a spacing ratio of 1.5 in each layer would show the difference"
   - **Impact:** 2D semiconductor drift–diffusion (steady): not established: "each fails its gate"
+- **Item** ([Validation](../packages/galerkin/semiconductor.md#validation)): Id: Q1, Q2; Case: Strong inversion (G10 at gate 1 and 2 V) and E2 at 2 V with the quasi-Fermi unknowns; Gate: as G10 and E2; Measured: **registered, not met**: the ramps stop at the same biases as before (eps_ox 3.9, phi_ms 0: 1.25, 1.03, 0.97 V [1.36, 1.05, 1.00 V])
+  - **Cause:** "is tied to the body only through the depletion region, so it is nearly free"
+  - **Next action:** "The next step is a stopping rule on the predicted change of the reported quantities"
+  - **Impact:** 2D semiconductor drift–diffusion (steady): not established: "as G10 and E2"
+- **Item** ([Validation](../packages/galerkin/semiconductor.md#validation)): Id: Q8; Case: Injections: (i) the two-product flux; (ii) delta replaced by plain phi; (iii) one weight × 1.01; Gate: (i), (ii) fail Q4; (iii) fails Q7; Measured: (i) spread 4.0e-2 and (iii): met. **(ii) registered, not met**: plain phi errs by 2.0e-2 at the biased contact, alike in every run, so the spread stays 3e-16. Its rounding scale catches it (post hoc): the current falls below its scale (0.07 of it, against 2e11 with delta)
+  - **Cause:** "plain phi errs by 2.0e-2 at the biased contact, alike in every run, so the spread stays 3e-16"
+  - **Next action:** "Its rounding scale catches it (post hoc)"
+  - **Impact:** 2D semiconductor drift–diffusion (steady): not established: "(i), (ii) fail Q4; (iii) fails Q7"
 - **Item** ([Validation](../packages/galerkin/semiconductor.md#validation)): Id: E1–E4; Case: A8 evidence (post hoc), with amendment 2.1; Gate: E1 1e-9 V, 1e-8, and a common +10 V offset to 1e-8; E2 1e-6; E3 refused for its residual; E4 1e-9; Measured: E1, E3, E4: met. E2 at 1.3 V: charge 1.7e-12, surface potential 1.3e-12 V: met. **E2 at 2.0 V: registered, not met (does not converge)**
-  - **Cause:** "the updates stall at 2e-7 to 3e-6 of V_T while every residual is at rounding"
-  - **Next action:** "The next step is a formulation in the quasi-Fermi potentials throughout"
+  - **Cause:** "is tied to the body only through the depletion region, so it is nearly free"
+  - **Next action:** "The next step is a stopping rule on the predicted change of the reported quantities"
   - **Impact:** 2D semiconductor drift–diffusion (steady): not established: "E2 1e-6"
 
 ### [shape_derivative.md](../packages/galerkin/shape_derivative.md)
