@@ -59,6 +59,7 @@ def test_a_box_lists_as_one_solid_named_by_its_186(worker):
     assert reply["ok"] and reply["format"] == "iges", reply
     [solid] = reply["solids"]
     assert (solid["item"], solid["names"], solid["faces"], solid["closed"]) == (made["solid"], "de", 6, True)
+    assert solid["unit"] == "mm"
     assert solid["measure"]["volume"] == pytest.approx(20 * 10 * 5, rel=1e-12)
     assert solid["measure"]["area"] == pytest.approx(2 * (20 * 10 + 10 * 5 + 5 * 20), rel=1e-12)
 
@@ -86,7 +87,34 @@ def test_a_model_space_scale_other_than_1_is_refused(worker):
 def test_a_compressed_ascii_file_is_refused(worker):
     text, _ = box(first_letter="C")
     reply = iges_list(worker, text)
-    assert (reply["ok"], reply["code"], reply["params"]) == (False, "CAD_IMPORT", {"reason": "format", "found": "iges_compressed"})
+    assert (reply["ok"], reply["code"], reply["params"]) == (False, "CAD_IMPORT", {"reason": "format", "format": "iges", "form": "compressed"})
+
+
+def test_a_mirroring_or_scaling_transform_is_refused(worker):
+    """v16 section 4.6: placements are proper rigid motions; a 124 that mirrors (determinant -1) or scales is
+    CAD_IMPORT placement, as section 4.2's."""
+    for rotation, det, scale in [(((-1, 0, 0), (0, 1, 0), (0, 0, 1)), -1.0, [1.0, 1.0, 1.0]),
+                                 (((2, 0, 0), (0, 1, 0), (0, 0, 1)), 2.0, [2.0, 1.0, 1.0])]:
+        text, _ = box(rotation=rotation)
+        reply = iges_list(worker, text)
+        assert (reply["ok"], reply["code"]) == (False, "CAD_IMPORT"), reply
+        assert reply["params"] == {"reason": "placement", "occurrence": None, "determinant": det, "scale": scale}
+
+
+def test_a_rotated_box_keeps_its_measures(worker):
+    """A quarter turn about z (a proper rigid motion) is read: the box's extent turns with it."""
+    text, _ = box(rotation=((0, -1, 0), (1, 0, 0), (0, 0, 1)))
+    [solid] = iges_list(worker, text)["solids"]
+    assert solid["measure"]["volume"] == pytest.approx(1000.0, rel=1e-12)
+    assert solid["measure"]["bbox"]["min"] == pytest.approx([-10.0, 0.0, 0.0], abs=1e-9)
+    assert solid["measure"]["bbox"]["max"] == pytest.approx([0.0, 20.0, 5.0], abs=1e-9)
+
+
+@pytest.mark.parametrize("units, name", [("mm", "mm"), ("in", "in"), ("m", "m")])
+def test_each_solid_gives_the_unit_it_was_read_in(worker, units, name):
+    text, _ = box(units=units)
+    [solid] = iges_list(worker, text)["solids"]
+    assert solid["unit"] == name
 
 
 def test_conic_arcs_of_form_0_take_the_form_of_their_coefficients(worker):
