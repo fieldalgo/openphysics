@@ -350,6 +350,12 @@ Measured with one OpenBLAS thread. Tests:
 - `tests/galerkin/test_explicit_dynamics3d_contact_ladders.py` and `test_explicit_dynamics3d_contact_hertz.py` (slow);
 - cases in `tests/galerkin/explicit_contact_cases.py`.
 
+The finest K1 run (n = 160) and the finest K2 run (h_min = a/12) are not in the suite, so that its three contact
+files take at most 15 minutes. They were run by hand, one JSON line each:
+`OPENBLAS_NUM_THREADS=1 python studies/explicit_contact3d_unmet.py k1` (about 7 minutes) and `... k2` (about
+17 minutes). On the coarser meshes, the suite asserts K2's forces against their own judged values, as regression
+bounds.
+
 | | Check | Criterion | Measured |
 |---|---|---|---|
 | K1 | the C1 bar at −1 m/s against a fixed wall 1 µm in front of x = 0, n = 40, 80, 160 | a: contact time within 1.5 % of 2L/c, decreasing with n; b: contact stress ρcV within 2 %; c: rebound V within 1 %; d: strain energy after release ≤ 1 %; e: energy balance ≤ 1e-3 of ½MV² | a: +2.0, +1.25, +0.75 %; b: 1.0010; c: 0.9930; d: **registered, not met**, 1.30 %; e: **registered, not met**, 1.8e-3, 2.5e-3, 4.7e-3 |
@@ -362,7 +368,7 @@ Measured with one OpenBLAS thread. Tests:
 | K8 | refusals and stops | refused or stopped as listed above | all |
 | K9 | eight injected defects | each named criterion fails | all eight caught (below) |
 | K10 | determinism; no contact | bit-identical repeats; stage 1 unchanged | both |
-| K11 | cost | see below | non-slow contact tests 4 s; slow: **registered, not met**, about 33 min of process time against 20 min; K2 finest 17.1 min against 12 |
+| K11 | cost | see below | non-slow contact tests 4 s; slow: **registered, not met**, about 33 min of process time against 20 min; K2 finest 17.1 min against 12; post hoc, with the finest K1 and K2 runs moved to a study, the three files take 8.4 min |
 | K12 | the block at rest on a plane moving along x at 0.5 m/s, μ = 0.3 | a: time to reach the plane's speed and relative slide within 1 %; b: D_f within 1 % of ½mV_p²; c: W_s within 1 % of mV_p²; d: energy ≤ 1e-3; e: velocity after sticking within 1e-3 | a: **registered, not met**, +20.6 %, +1.44 %; b: +0.33 %; c: −1.9e-5; d: **registered, not met**, 3.3e-3; e: 5.5e-4 |
 | K13 | a sticking cube compressed fast enough to roll back (κ = 0.5) | rollback ≥ 1; energy ≤ 1e-3 | 1 rollback; 1.1e-4; reported (below): the final contact force within 0.5 % of a run without rollback |
 
@@ -401,13 +407,33 @@ roll back:
   as the node's own kinetic energy. A finer mesh has more of these events per unit of time. This is consistent with
   the growth of K1-e with n, but it is not yet a measured cause.
 
-**K2-a, measured.**
+**K2-a, measured, and its cause (post hoc).**
 - The force is too high by 11.7 % at δ/2 and 10.5 % at δ on the finest mesh (h_min = a/12, 82,944 tetrahedra). The
   error falls with refinement, but at δ it is levelling off: 15.2, 11.4 and 10.5 %.
-- The cause is not established. The candidates stated with the registration are the finite block, with L = 20a and a
-  fixed base, which stiffens it against the half-space, the stiffness of P1 tetrahedra, Neo-Hookean against linear
-  elasticity, and the nodal penalty.
+- **The explicit part is not the source.** On the same meshes, `galerkin.contact3d` solves the same sphere and block
+  quasi-statically with linear elasticity (mortar, active set). The sphere is a height field with 0.1 mm spacing.
+  - At δ/2: +31.6, +13.0 and +11.6 %. At δ: +29.9, +20.4 and +10.2 %.
+  - On the finest mesh this is within 0.3 points of the explicit run. So the dynamics, the nodal penalty and the
+    Neo-Hookean law do not cause the error.
+  - On the coarser meshes, both answers depend mostly on which nodes carry the contact.
+- **The finite block gives about half: +4.6 % at δ.**
+  - The estimate: a layer of thickness h bonded to a rigid base raises the Hertz force by about 1 + 0.88χ + 0.78χ²,
+    with χ = a/h (Dimitriadis et al. 2002, bonded case). The ν = 0.3 coefficients come from that paper's
+    Poisson-ratio form; the paper's ν = 0.5 values, 1.133 and 1.283, check it, but the ν = 0.3 form itself was
+    not checked against the paper.
+  - At L = 20a (χ = 0.05) the estimate is +4.6 % at δ and +3.2 % at δ/2; at 2L it is +2.3 and +1.6 %.
+  - The measurement: a block of 2L with 36 cells instead of 24 keeps the same grading power, so the nodes near the
+    contact barely move. On it the static force falls by 2.3 points at δ and 1.9 at δ/2, against 2.3 and 1.6 from
+    the estimate (+7.9 % and +9.7 %).
+  - The explicit run on a 2L block at h_min = a/3 (18 cells) falls by 5.1 and 0.5 points. At that resolution the
+    contact nodes dominate.
+- **The rest, about 6 points, is the mesh.** On the finest mesh, removing the finite-block estimate leaves about
+  +6 % at δ and +8 % at δ/2. That comes from P1 tetrahedra resolving the contact patch with h_min = a/12.
+- **What a 5 % force needs.** The block alone cannot give it. A block of 20a already adds 4.6 %, and the mesh error
+  is larger than the block's. A 5 % force needs a block of at least 40a (+2.3 %) and a contact mesh finer than
+  h_min = a/12.
 - The energy balance closes to 3e-8 of the surface work.
+- The checks are in `studies/explicit_contact3d_unmet.py` (`static`, about 30 minutes; `block`, about 5 minutes).
 
 **K6-a, measured.** Through the penalty compliance, the moving plane transmits the pulse as a slightly smoothed
 version of the prescribed one: rel 0.149 at n = 40 and 0.048 at n = 80, against 0.109 and 0.032 for the prescribed
@@ -435,8 +461,8 @@ unstable in this model, and the integrator is not the cause.
   least one decade, with every bottom node closed and sliding.
   - (A) 8 × 8 × 4 cells, μ = 0.1: 47.61 1/s against 47.53 1/s (+0.16 %), over 1.9 decades.
   - (B) 4 × 4 × 2 cells, μ = 0.3: 138.89 1/s against 138.83 1/s (+0.04 %), over 1.3 decades.
-  - The cause is established by this confirmation. Two points of the measure were set after the first run of
-    (B), which had no fit window: the forced part is removed, and the fit starts at 10 times the window's first
+  - The cause is supported by a confirmation on two cases fixed beforehand; the first pre-stated measure (the
+    swing) missed. Two points of the measure were set after the first run of (B), which had no fit window: the forced part is removed, and the fit starts at 10 times the window's first
     value. The plain projection is dominated by the forced response to gravity. With only the quasi-static part
     removed, (A) gives +0.16 % over 1.4 decades and (B) −3.3 % over 1.0 decade.
 - **Refinement makes the instability stronger.** The discrete rate at μ = 0.1, each at its own step:
