@@ -1232,6 +1232,7 @@
     "tests/galerkin/test_mesh_walk.py": 3.0,
     "tests/galerkin/test_particle_tracing.py": 25.0,
     "tests/galerkin/test_reference_particle_tracing.py": 1.0,
-    "tests/galerkin/test_ray_tracing.py": 27.0
+    "tests/galerkin/test_ray_tracing.py": 25.0,
+    "tests/galerkin/test_reference_ray_tracing.py": 3.0
   }
 }

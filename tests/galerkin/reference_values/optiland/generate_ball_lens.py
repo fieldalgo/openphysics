@@ -30,7 +30,7 @@ from optiland.rays import RealRays
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[3]
 GENERATOR = HERE.relative_to(ROOT).as_posix() + "/generate_ball_lens.py"
-CONSUMER = "tests/galerkin/test_ray_tracing.py"
+CONSUMER = "tests/galerkin/test_reference_ray_tracing.py"
 
 RADIUS, GLASS, COUNT, SEED = 0.5, 1.5, 40, 7
 FOCUS = GLASS * RADIUS / (2 * (GLASS - 1))
@@ -45,7 +45,7 @@ def bundle():
 
 
 def trace(x, d):
-    """The points on the plane x = FOCUS and the directions there."""
+    """The points on the plane x = FOCUS."""
     lens = Optic()
     lens.add_surface(index=0, radius=np.inf, thickness=1.0)
     lens.add_surface(index=1, radius=RADIUS, thickness=2 * RADIUS, material=IdealMaterial(n=GLASS), is_stop=True)
@@ -58,8 +58,7 @@ def trace(x, d):
     # the first surface's vertex is Optiland's origin: the ball's centre lies at z = RADIUS
     rays = RealRays(x[:, 1], x[:, 2], x[:, 0] + RADIUS, d[:, 1], d[:, 2], d[:, 0], np.ones(COUNT), np.full(COUNT, 0.55))
     lens.surface_group.trace(rays)
-    end = np.column_stack([rays.z - RADIUS, rays.x, rays.y])
-    return end, np.column_stack([rays.N, rays.L, rays.M])
+    return np.column_stack([rays.z - RADIUS, rays.x, rays.y])
 
 
 # --- records (the v1 rules of ../scikit-fem/generate_acoustics3d.py) -------------------------------------------------
@@ -86,21 +85,20 @@ def main(out):
     out.mkdir(parents=True, exist_ok=True)
     began = time.time()
     x, d = bundle()
-    end, direction = trace(x, d)
+    end = trace(x, d)
     if not np.allclose(end[:, 0], FOCUS, rtol=0, atol=1e-12):
         raise RuntimeError("the rays did not end on the focal plane")
-    arrays = {"focal_plane_position": np.ascontiguousarray(end), "ray_direction": np.ascontiguousarray(direction)}
-    units = {"focal_plane_position": "m", "ray_direction": "1"}
+    arrays = {"focal_plane_yz": np.ascontiguousarray(end[:, 1:])}
+    units = {"focal_plane_yz": "m"}
     inputs = {"radius": RADIUS, "refractive_index": GLASS, "focal_plane": FOCUS, "ray_count": COUNT, "seed": SEED,
-              "start": x.tolist(), "direction": d.tolist(),
-              "values": "points on the plane x = focal_plane, the ball's centre being the origin, and directions there"}
+              "rays": "bundle() of the generator", "values": "y and z on the plane x = focal_plane; the ball's centre is 0"}
     digest = values_digest(arrays)
     version = metadata.version("optiland")
     record = {
         "schema": "openphysics.reference-values/1", "case": "ball_lens",
         "physics": "geometrical rays through a glass ball in air",
         "comparison": "different-discretization",
-        "role": "independent code-to-code reference: Optiland intersects exact spheres, without a mesh",
+        "role": "independent code-to-code reference: exact spheres, no mesh",
         "references": [{
             "tool": "optiland", "version": version, "build": f"PyPI wheel optiland-{version}",
             "modified": {"value": False, "description": "unmodified PyPI wheel"},

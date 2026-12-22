@@ -1,11 +1,10 @@
 # Copyright 2026 Yongha Kim (FieldAlgo)
 # SPDX-License-Identifier: Apache-2.0
-"""galerkin.ray_tracing against closed forms, exact lens traces and stored Optiland values.
+"""galerkin.ray_tracing against closed forms and exact lens traces.
 
-The checks are the registered G1 to G16; thresholds and the way orders are measured were fixed before the code was
-written. G8 to G10 and G12 run on coarser meshes here than in the validation table (docs), whose finest needs 5 GB."""
+The checks are the registered G1 to G16, G12 (Optiland) being in test_reference_ray_tracing.py; thresholds and the way orders are measured were fixed before the code was
+written. G8 to G10 run on coarser meshes here than in the validation table (docs), whose finest needs 5 GB."""
 import itertools
-from pathlib import Path
 
 import numpy as np
 import pytest
@@ -14,7 +13,6 @@ import ray_lens_cases as lens
 from galerkin import ray_tracing as R
 from galerkin.mesh3d import Mesh3D, box_mesh
 from galerkin.ray_tracing import trace_rays_3d
-from reference_loader import load_reference
 
 LENS = ("air", "glass")
 
@@ -469,19 +467,3 @@ def test_refusals():
     paths = [trace_rays_3d(mesh, **(good | dict(ray_direction=(1.0, 0.3, 0), surface_normals={
         pair: lambda p, s=s: np.tile([s, 0.0, 0.0], (len(p), 1))}))).position for s in (1.0, -4.0)]
     np.testing.assert_array_equal(paths[0], paths[1])
-
-
-# ---- G12: Optiland -------------------------------------------------------------------------------------------------------------------
-
-def test_sphere_lens_against_optiland(record_property):
-    ref = load_reference(Path(__file__).parent / "reference_values" / "optiland" / "ball_lens.json")
-    x, d = lens.bundle()
-    np.testing.assert_allclose(np.asarray(ref.inputs["start"]), x, rtol=0, atol=1e-14)
-    theirs, gaps = np.asarray(ref.arrays["focal_plane_position"]), []
-    for n in (8, 16, 32):
-        r = trace_rays_3d(lens.lens_mesh(n), position=x, ray_direction=d, surface_normals={LENS: lens.surface_normal()},
-                          refractive_index={"air": 1.0, "glass": lens.GLASS})
-        ours = lens.at_plane(r.position, r.ray_direction)
-        gaps.append(float(np.sqrt(np.sum((ours - theirs) ** 2, axis=1).mean())))
-    record_property("ball_lens_optiland", gaps)
-    assert gaps[0] > gaps[1] > gaps[2] and gaps[2] <= 1e-3 * lens.FOCUS, gaps
