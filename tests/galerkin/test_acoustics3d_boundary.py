@@ -338,6 +338,10 @@ def test_surface_refusals():
     with pytest.raises(ValueError, match="touch in a single node"):
         ClosedSurface3D(np.concatenate([nodes, np.delete(other, top, axis=0)]),
                         np.concatenate([triangles, renumber[triangles][:, ::-1]]))
+    cube, faces = cases.cube_mesh(2)
+    for shift in ([1.0, 0.0, 0.0], [1.0, 0.13, 0.07]):                                      # face to face, gap 0
+        with pytest.raises(ValueError, match="two bodies touch"):
+            ClosedSurface3D(np.concatenate([cube, cube + shift]), np.concatenate([faces, faces + len(cube)]))
     with pytest.raises(ValueError, match="distinct triangle ids"):
         ClosedSurface3D(nodes, triangles, face_tags={"a": [0, 0]})
     with pytest.raises(TypeError, match="SI numbers only"):
@@ -407,6 +411,80 @@ def test_warnings_name_the_coarse_place():
     assert "1 of 2 points" in messages(lambda: result.acoustic_pressure_at([[2.0, 0, 0], [1.2, 0, 0]]))[1][0]
     assert messages(solve(ClosedSurface3D(*cases.two_spheres_mesh(3, 2.6)), 1.0))[1] == []
     assert "two bodies are" in messages(solve(ClosedSurface3D(*cases.two_spheres_mesh(3, 2.1)), 1.0))[1][0]
+
+
+def _convex(points, m):
+    from scipy.spatial import ConvexHull
+    points = np.array(points, dtype=float)
+    faces = ConvexHull(points).simplices
+    corner = points[faces]
+    outward = np.einsum("ti,ti->t", np.cross(corner[:, 1] - corner[:, 0], corner[:, 2] - corner[:, 0]),
+                        corner[:, 0] - points.mean(axis=0)) > 0
+    return cases._split(points, np.where(outward[:, None], faces, faces[:, ::-1]), m)
+
+
+def _plate(thickness):
+    from galerkin.mesh3d import box_mesh
+    mesh = box_mesh(1.0, 1.0, thickness, 3, 3, 1)
+    used, faces = np.unique(mesh.outward_boundary_faces(), return_inverse=True)
+    return mesh.nodes[used], faces.reshape(-1, 3)
+
+
+def _narrow(mesh):
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        module._warn_resolution(ClosedSurface3D(*mesh), 0.1, cases.C)
+    return [str(w.message) for w in caught]
+
+
+def test_thin_bodies_warn_and_ordinary_edges_do_not():
+    edge = 2 ** 0.5 / 3
+    for ratio in (0.3, 0.1, 0.02):
+        message, = _narrow(_plate(ratio * edge))
+        assert "facing surfaces of one body" in message
+        assert float(re.search(r"are (\S+) m apart", message).group(1)) == pytest.approx(ratio * edge, rel=1e-2)
+    wedges = [[[0, 0, z] for z in (0, 1)] + [[1, 0, z] for z in (0, 1)]
+              + [[np.cos(a), np.sin(a), z] for z in (0, 1)] for a in np.radians([90, 60, 45])]
+    tetrahedron = [[1, 1, 1], [1, -1, -1], [-1, 1, -1], [-1, -1, 1]]
+    ell_nodes, ell_faces = _ell()
+    for mesh in (cases.sphere_mesh(4), cases.cube_mesh(4), _plate(edge), (ell_nodes, ell_faces),
+                 *(_convex(points, 5) for points in (*wedges, tetrahedron))):
+        assert _narrow(mesh) == []
+
+
+def _ell():
+    """An L-shaped body of unit cubes, three cells per edge."""
+    from galerkin.mesh3d import Mesh3D, box_mesh
+    block = box_mesh(2.0, 2.0, 1.0, 6, 6, 3)
+    centre = block.nodes[block.tets].mean(axis=1)
+    tets = block.tets[~((centre[:, 0] > 1) & (centre[:, 1] > 1))]
+    used, tets = np.unique(tets, return_inverse=True)
+    mesh = Mesh3D(block.nodes[used], tets.reshape(-1, 4))
+    used, faces = np.unique(mesh.outward_boundary_faces(), return_inverse=True)
+    return mesh.nodes[used], faces.reshape(-1, 3)
+
+
+@pytest.mark.parametrize("gap", [0.1, 1e-3, 1e-9])
+def test_the_smallest_gap_between_bodies_is_named(gap):
+    nodes, faces = cases.cube_mesh(4)
+    message, = _narrow((np.concatenate([nodes, nodes + [0.13, 0.07, 1.0 + gap]]),
+                        np.concatenate([faces, faces + len(nodes)])))
+    assert "two bodies" in message
+    assert float(re.search(r"are (\S+) m apart", message).group(1)) == pytest.approx(gap, rel=1e-3, abs=0)
+
+
+def test_pressure_very_close_to_the_surface():
+    k, source = 2.0, np.array([0.1, 0.05, -0.08])
+    mesh = cases.cube_mesh(8)
+    result = _solve(ClosedSurface3D(*mesh), k, outward_normal_velocity=_outward(cases.mean_flux(k, *mesh, [source]), k))
+    nodal = np.abs(result.acoustic_pressure / cases.monopole(k, mesh[0], source)[0] - 1).max()
+    distance = np.array([1e-1, 1e-3, 1e-6])[:, None]
+    points = np.concatenate([[0.5, 0.13, 0.21] + distance * [1, 0, 0], [0.5, 0.49, 0.21] + distance * [1, 0, 0],
+                             [0.5, 0.5, 0.1] + distance * [0.5 ** 0.5, 0.5 ** 0.5, 0]])
+    with pytest.warns(UserWarning, match="closer to the surface"):
+        error = np.abs(result.acoustic_pressure_at(points) / cases.monopole(k, points, source)[0] - 1)
+    print("near the surface:", error, "largest nodal error", nodal)
+    assert error.max() <= 2.0 * nodal
 
 
 def test_documented_example_runs_in_both_languages():
