@@ -145,7 +145,12 @@ Q6). 새 파일이 더하는 인스턴스는 `replaceCadFile`이 만들지 않�
 그런 솔리드를 가져오는 것은 그대로 `CAD_IMPORT` `open`(버전 7 4절)으로 거부하며, 그 `params`에 같은 키가
 더해집니다. `repairable_at_mm`가 `null`이 아니고 한도 안이면, Studio는 거부 옆에서 그 값의 `repair`(5.1절)로
 가져오기를 권하며, 그 값이 추정값이라고 보입니다. 셸이 닫히는지는 `repair`의 결과이고, 셸을 열린 채로 두는
-`repair`는 `open`으로 거부됩니다(2026-12-22 사용자 결정). 셸이 전혀 없는 면 집합은 `surface_model`입니다.
+`repair`는 `open`으로 거부됩니다(2026-12-22 사용자 결정). 문서에서 이것은 `import` 뒤에 같은 바디의 `repair`가
+오는 것입니다. `import` 뒤에 그 바디를 부르는 첫 명령이 `repair`이면 가져오기의 `open` 거부를 미루고 열린 바디를
+그 `repair`에 넘기며, 그 형상이 바디를 닫거나 자신의 `open`으로 거부됩니다. 다른 명령이 먼저 오면 가져오기는
+전처럼 `open`으로 거부됩니다. 이 넘기기는 `open_solid`에만 적용됩니다. `surface_model`은 솔리드를 밝히지
+않으므로, 그 가져오기는 뒤에 무엇이 오든 `open`으로 거부되며 `repair`를 권하지 않습니다. 셸이 전혀 없는 면
+집합은 `surface_model`입니다.
 
 **솔리드와 모서리를 함께 쓰는 면.** 읽기가 솔리드를 하나도 주지 않고(버전 7의 `empty`) 파일의 면에 세 면 이상이
 쓰는 모서리가 있으면, 면을 셸로 나눌 수 없어 솔리드와 그 모서리를 함께 쓰는 옆의 면(채움면이나 작도면)이 한
@@ -293,8 +298,11 @@ code에만 줍니다. 이 표에 없는 code는 나중 커널과 함께 올 수 
   `<body>/<repair>/patch/<k>`입니다.
 
 다시 만들거나 꿰맨 면은 출처를 지킵니다. 커널의 수리는 허용 오차 규모 다듬기 밖에서는 면의 곡면도 모서리의
-곡선도 옮기지 않습니다. 모델 응답은 형상이 한 일을 적습니다(버전 7의 `repaired` 키에 `patched`,
-`collapsed_edges`, `removed_slivers`).
+곡선도 옮기지 않습니다. 모델 응답은 바디의 버전 7 `import` 옆에 형상이 한 일을 적습니다: `bodies[i].repairs`는
+바디의 `repair`마다 순서대로 항목 하나, `{"id", "nothing", "method", "repaired"}`이며, `method`는 `"kernel"`(커널의
+수리)이나 `"worker"`(작업기의 평면 덧대기와 꿰매기), `repaired`는 버전 7의 `repaired` 키에 `patched`,
+`collapsed_edges`, `removed_slivers`를 더한 것이거나 `nothing`이 참이면 `null`입니다. 평면이 아니고 커널이 이웃에
+접하게 덧대지 못하는 고리는 커널의 메시지와 함께 `kernel`로 거부됩니다.
 
 거부는 `/commands/<i>`에서 `CAD_REPAIR`와 `params.reason`이며, 먼저 해당하는 것을 줍니다.
 
@@ -302,7 +310,7 @@ code에만 줍니다. 이 표에 없는 code는 나중 커널과 함께 올 수 
 |---|---|---|
 | `unsupported` | 위 | `key`, `value`, `tolerance_mm` |
 | `open` | 형상 뒤에도 바디가 열려 있음 | `free_edges`, `largest_gap_mm`, `repairable_at_mm`(4.4절) |
-| `invalid` | 결과가 유효성 검사를 통과하지 못함 | `checks`, `message` |
+| `invalid` | 결과가 유효성 검사를 통과하지 못하거나, 닫히고 유효하지만 부피를 감싸지 않음: 부피를 잴 수 없거나 경계 상자 대각선 세제곱의 1e-9 이하(이때 `checks`에 `"volume"`) | `checks`, `message`, 그리고 `"volume"`이면 `volume_mm3`(잴 수 없으면 `null`) |
 | `kernel` | 커널이 거부함 | `message`, 그리고 커널이 가리킨 `faces`와 `edges`(참조나 태그, 가리킨 것이 없으면 빈 목록) |
 
 고칠 것이 없는 바디는 거부하지 않습니다. 형상은 남고 아무것도 바꾸지 않으며 응답이 `"nothing": true`를 줍니다.
@@ -341,7 +349,8 @@ stitch가 거부함).
 찾지 않고 적지 않음):
 `[{"group", "kind", "size_mm", "faces", "kept"}]`. `group`은 첫 면의 면 순서로 본 색인, `kind`는 `hole`,
 `fillet`, `chamfer`, `size_mm`는 지름, 반지름, 너비, `faces`는 참조나 태그로 본 그 면들, `kept`는 `keep`이
-지키는 묶음이면 참입니다. 그래서 Studio는 각각을 보이고 사용자가 유지하게 할 수 있습니다.
+지키는 묶음이면 참입니다. 그래서 Studio는 각각을 보이고 사용자가 유지하게 할 수 있습니다. 이 목록은
+`bodies[i].defeatures`이며, 바디의 `defeature`마다 순서대로 항목 `{"id", "groups"}` 하나입니다.
 
 거부는 `CAD_DEFEATURE`와 `params.reason`입니다: `too_many`(7절의 한도를 넘음, `count`, `limit`),
 `kernel`(`message`, `group`과 `faces`: 지우지 못한 묶음), `disconnected`(결과가 조각으로 갈라짐, `pieces`),
@@ -439,7 +448,8 @@ Q5). `"op": "merge_faces"`를 가진 문서는 다른 모르는 명령처럼 `CA
 미룹니다(Q7).
 
 거부는 `CAD_CAVITY`와 `params.reason`입니다: `none`(바디에 공동이 없음, `from`), `void`(그 색인의 공동이
-없음, `void`, `count`), `kernel`(`message`, `faces`).
+없음, `void`, `count`), `kernel`(`message`, `faces`). 응답은 바디마다 공동의 수 `bodies[i].voids`(공동이 없으면
+0)를 주므로, Studio는 "공동 N개 가운데 1번째"라고 말할 수 있습니다.
 
 ### 6.3 함께 쓰는 면
 

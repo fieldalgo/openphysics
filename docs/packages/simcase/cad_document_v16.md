@@ -162,7 +162,12 @@ Importing such a solid stays refused with `CAD_IMPORT` `open` (version 7 section
 the same keys. Studio offers, beside the refusal, to import it with a `repair` at `repairable_at_mm`
 (section 5.1) when that is not `null` and within its limit, and says that the value is an estimate: whether
 the shell closes is the `repair`'s result, and a `repair` that leaves it open is refused with `open`
-(the user's decision of 2026-12-22). A face set with no shell at all is a
+(the user's decision of 2026-12-22). In the document this is the `import` followed by a `repair` of the
+same body: where the first command after an `import` that names its body is a `repair`, the import's
+`open` refusal is deferred and the open body is handed to that `repair`, which closes it or is refused
+with its own `open`; with any other command first, the import is refused with `open` as before. This
+hand-over is for an `open_solid` only: a `surface_model` declares no solid, so its import stays refused
+with `open` whatever follows, and no `repair` is offered for it. A face set with no shell at all is a
 `surface_model`.
 
 **Faces that share an edge with a solid.** Where the reader gives no solid at all (version 7's `empty`)
@@ -322,8 +327,12 @@ history for the step, the feature is refused with `CAD_WORKER` `history`, as ver
   kernel reports the loops, and its reference `<body>/<repair>/patch/<k>`.
 
 Faces rebuilt or sewn keep their sources: the kernel's repair does not move a face's surface or an edge's
-curve, apart from the tolerance-scale heal. The model reply lists what the feature did (version 7's
-`repaired` keys, with `patched` and `collapsed_edges`, `removed_slivers`).
+curve, apart from the tolerance-scale heal. The model reply lists what the feature did, beside version 7's
+`import` of the body: `bodies[i].repairs`, one entry per `repair` of the body in order,
+`{"id", "nothing", "method", "repaired"}`, `method` `"kernel"` (the kernel's repair) or `"worker"` (the
+worker's planar patch and stitch), `repaired` version 7's `repaired` keys with `patched`,
+`collapsed_edges` and `removed_slivers`, or `null` when `nothing` is true. A loop that is not planar and
+that the kernel cannot patch tangent to its neighbours is refused `kernel`, with the kernel's message.
 
 Refusals, `CAD_REPAIR` at `/commands/<i>` with `params.reason`, the first that applies:
 
@@ -331,7 +340,7 @@ Refusals, `CAD_REPAIR` at `/commands/<i>` with `params.reason`, the first that a
 |---|---|---|
 | `unsupported` | above | `key`, `value`, `tolerance_mm` |
 | `open` | the body is still open after the feature | `free_edges`, `largest_gap_mm`, `repairable_at_mm` (section 4.4) |
-| `invalid` | the result fails the validity check | `checks`, `message` |
+| `invalid` | the result fails the validity check, or is closed and valid but encloses no volume: its volume cannot be measured or is at most 1e-9 of the cube of its bounding-box diagonal (`checks` then holds `"volume"`) | `checks`, `message`, and `volume_mm3` (`null` when it cannot be measured) for `"volume"` |
 | `kernel` | the kernel refuses | `message`, and `faces` and `edges` the kernel names (references or tags; empty when it names none) |
 
 A body that needs nothing is not refused: the feature is kept, changes nothing and its reply says
@@ -374,7 +383,8 @@ one **group**, removed or kept whole. The reply lists the groups found at or und
 or kept (a feature larger than its size is not found and not listed):
 `[{"group", "kind", "size_mm", "faces", "kept"}]`, `group` its index in face order of its first face, `kind`
 `hole`, `fillet` or `chamfer`, `size_mm` the diameter, radius or width, `faces` its faces by reference or tag,
-`kept` true for a group `keep` holds; so Studio can show each and let the user keep it.
+`kept` true for a group `keep` holds; so Studio can show each and let the user keep it. The list is
+`bodies[i].defeatures`, one entry `{"id", "groups"}` per `defeature` of the body in order.
 
 Refusals, `CAD_DEFEATURE` with `params.reason`: `too_many` (more than the limit of section 7; `count`,
 `limit`), `kernel` (`message`, `group` and `faces`: the group that could not be removed), `disconnected`
@@ -489,7 +499,8 @@ A region enclosed by several bodies together (the fluid inside a pipe with two f
 faces the files do not give; it is left to a later version (Q7).
 
 Refusals, `CAD_CAVITY` with `params.reason`: `none` (the body has no void; `from`), `void` (no void of that
-index; `void`, `count`), `kernel` (`message`, `faces`).
+index; `void`, `count`), `kernel` (`message`, `faces`). The reply gives each body's number of voids,
+`bodies[i].voids` (0 for a body without one), so Studio can say "void 1 of N".
 
 ### 6.3 Shared faces
 
