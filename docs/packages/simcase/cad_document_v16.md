@@ -8,7 +8,8 @@
 and 4.6) in the CAD worker and Studio; the reader's structured `issues` and the per-solid keys of section 4.5
 (`color`, `layer`, `hidden`, `instance`, `face_colors`, `measure_reliable`) and the open-shell keys of
 section 4.4 (`open_kind`, the free-edge measures and the estimate `repairable_at_mm`) in the CAD worker's
-listing; the other sections are planned, and Studio and the worker do not read or write them yet. This page is the contract for stage 8 of Studio CAD, its
+listing, which Studio reads and shows when the user picks solids (the `repair` command of section 5.1 is
+not there yet); the other sections are planned, and Studio and the worker do not read or write them yet. This page is the contract for stage 8 of Studio CAD, its
 first round: what a STEP file brings into a model (stage 8b), the operations that prepare an imported or
 built shape for analysis (stage 8c), and the regions an analysis needs beside the parts (stage 8d).
 The tracks of section 13 implement it, and
