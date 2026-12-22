@@ -54,6 +54,8 @@ pub struct Features {
     splits: HashMap<String, [String; 2]>,
     /// The body each import made, with what the model reply says of it (version 7 section 10).
     imports: HashMap<String, Value>,
+    /// The solids imported so far, for a document that imports one of them again.
+    imported: step::Reads,
     /// What each `repair` on a body did, in command order (version 16 section 5.1), for its reply entry.
     repairs: HashMap<String, Vec<Value>>,
     /// What each `defeature` on a body found and removed, in command order (version 16 section 5.2).
@@ -1090,12 +1092,16 @@ impl Features {
         let positions: Vec<usize> = occurrence.iter().map(|&p| p as usize).collect();
         // Stage 8b: an IGES file (its first line, as v16 section 3 decides) is read through its
         // STEP translation, its faces named by their IGES directory entries (iges.rs).
-        let imported = if crate::iges::is_iges(&entry.text) {
-            crate::iges::import_with(&entry.text, item, &positions, open_ok)
-        } else {
-            step::import_file(&entry.text, item, &positions, open_ok)
-        }
-        .map_err(|e| at(&path, e))?;
+        let imported = self
+            .imported
+            .import(&file, item, &positions, open_ok, || {
+                if crate::iges::is_iges(&entry.text) {
+                    crate::iges::import_with(&entry.text, item, &positions, open_ok)
+                } else {
+                    step::import_file(&entry.text, item, &positions, open_ok)
+                }
+            })
+            .map_err(|e| at(&path, e))?;
         let sources: Vec<Vec<String>> = imported.face_origin.iter().map(|n| vec![format!("{id}/face/{n}")]).collect();
         let mut count: HashMap<&str, usize> = HashMap::new();
         for s in sources.iter().flatten() {
