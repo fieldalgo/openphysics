@@ -314,7 +314,7 @@
      ],
      "source": "Desai, P.D., 'Thermodynamic Properties of Manganese and Molybdenum', J. Phys. Chem. Ref. Data 16, 91 (1987), doi:10.1063/1.555794, Table 14 (condensed phase, Cp)",
      "url": "https://srd.nist.gov/jpcrdreprint/1.555794.pdf",
-     "where": "Table 14, p. 106, solid, T = 298.15-2800 K",
+     "where": "Table 14, p. 105, solid, T = 298.15-2800 K",
      "condition": "solid",
      "stated_relative_uncertainty": [
       [
