@@ -17,6 +17,7 @@ import copy
 import hashlib
 import json
 import os
+import signal
 import subprocess
 from pathlib import Path
 
@@ -229,6 +230,34 @@ def test_the_first_replay_after_a_listing_uses_the_listings_read(worker, cache, 
     empty = cache / "empty"
     empty.mkdir()
     assert run_worker(worker, doc, empty, budget=600) == after
+
+
+def test_a_cache_directory_nobody_can_write_changes_only_the_time(worker, cache):
+    """/proc is a directory in which no user, root included, can make a file."""
+    if not Path("/proc/self").is_dir():
+        pytest.skip("Needs a directory that root cannot write either (/proc)")
+    doc = small_document()
+    text = doc["files"][0]["text"]
+    assert list_solids(worker, text, "/proc") == list_solids(worker, text)
+    assert run_worker(worker, doc, "/proc", budget=600) == run_worker(worker, doc, cache, budget=600)
+
+
+def test_a_full_disk_changes_only_the_time_and_leaves_nothing_behind(worker, cache):
+    """A full disk is a write that fails part way: here at a file size limit of 4 KiB, less than the entry."""
+    resource = pytest.importorskip("resource")
+    doc = small_document()
+    raw, _ = cad_replay._encoded(doc)
+    env = {**os.environ, "OPENPHYSICS_CAD_STEP_CACHE": str(cache), cad_replay.CACHE_BUDGET_ENV: "600"}
+
+    def full():
+        signal.signal(signal.SIGXFSZ, signal.SIG_IGN)
+        resource.setrlimit(resource.RLIMIT_FSIZE, (4096, 4096))
+
+    out = subprocess.run([worker], input=raw, capture_output=True, check=True, env=env, timeout=120, preexec_fn=full).stdout
+    assert entries(cache) == [] and not any(name.endswith(".tmp") for name in held(cache)), held(cache)
+    # what little was written (a marker without its entry) does not mislead the next request
+    assert run_worker(worker, doc, cache, budget=600) == json.loads(out)
+    assert len(entries(cache)) == 1
 
 
 def test_an_iges_listing_keeps_its_read_only_within_its_budget(worker, cache):

@@ -143,6 +143,8 @@ directory the server chooses); a missing or unusable cache only means reading ag
 depends on it. A listing, or a replay that finds nothing in the cache, reads the whole file and keeps it
 with the result of the reader's check; later listings and replays take the solids from there and do not
 read the file again.
+The cache holds at most 1 GiB: the files written longest ago are removed first. A directory that cannot be
+written, or a full disk, only means reading again.
 
 **Coverage.** Version 7 supports what the kernel reads of AP203, AP214 and AP242 (editions 1–4):
 planar, cylindrical, conical, spherical and toroidal surfaces, B-spline and rational B-spline surfaces,
