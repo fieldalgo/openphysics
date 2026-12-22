@@ -19,7 +19,14 @@ commit under test in a folder whose name holds a space and a non-ASCII letter, w
 fresh home folder and no user site-packages, and compares what they print with the
 blocks below. On Linux it also follows sections 3 and 4 in a browser. Two CI jobs run it:
 
-<!-- first-run-evidence -->
+- **Platform installed packages / first-run**, with the pinned versions, part of every
+  validation run: passed on Ubuntu 24.04 (with the Studio steps), macOS 15 and Windows
+  Server 2022 (Windows PowerShell 5.1) on 2026-12-22.
+- **Latest dependencies / first-run**, with the newest versions pip finds, daily and
+  report-only, on Ubuntu 24.04 (with the Studio steps) and Windows Server 2022: no run yet
+  on 2026-12-22.
+
+The Studio steps (sections 3 and 4) are checked on Linux only.
 
 The times quoted below are from a run by hand on 2026-12-22 (Ubuntu 24.04, Python
 3.12.3): about 4 s to clone, 23 s to install without pip's cache, under 1 s for the run.
@@ -194,7 +201,18 @@ Each message below was reproduced, on Linux unless said otherwise.
   ```
 
   Stop the other Studio, or start this one with `--port 8766` and open that port.
-<!-- first-run-policy -->
+- **Windows: running scripts is disabled.** Under the Restricted execution policy (the
+  default on Windows client editions), `.venv\Scripts\Activate.ps1` is refused. Captured
+  on the CI runner with a test script:
+
+  <!-- first-run: show -->
+  ```text
+  File D:\a\_temp\probe.ps1 cannot be loaded because running scripts is disabled on this system. For more information, 
+  see about_Execution_Policies at https:/go.microsoft.com/fwlink/?LinkID=135170.
+  ```
+
+  The check runs the page under the RemoteSigned policy, which allows it:
+  `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned`, then open a new PowerShell.
 
 ## Next
 
