@@ -31,7 +31,7 @@ FILE_BYTES = 10 * 1024 * 1024
 #: section 10: a CAD request body, refused with HTTP 413 before it is parsed (the files' text as JSON
 #: strings, whose escapes at most double it, plus the document)
 REQUEST_BYTES = MAX_BYTES + 2 * FILE_BYTES
-DOCUMENT_VERSION = 15  # docs/packages/simcase/cad_document_v15.md
+DOCUMENT_VERSION = 16  # docs/packages/simcase/cad_document_v16.md
 _slots = threading.BoundedSemaphore(2)
 
 
