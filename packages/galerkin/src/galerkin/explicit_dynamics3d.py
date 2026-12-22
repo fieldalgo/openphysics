@@ -1,0 +1,530 @@
+# Copyright 2026 Yongha Kim (FieldAlgo)
+# SPDX-License-Identifier: Apache-2.0
+"""Explicit finite-strain dynamics of a compressible hyperelastic solid on linear tetrahedra, in SI units.
+
+Total Lagrangian central difference (velocity Verlet) with the row-sum lumped mass, one integration point per
+linear tetrahedron and the hyperelastic laws of ``galerkin.hyperelasticity3d`` (Neo-Hookean by default,
+Mooney-Rivlin, Ogden). With r(u, t) = f_ext(t) - f_int(u) and mass-proportional damping alpha:
+
+    (1 + alpha dt/4) v_{n+1/2} = (1 - alpha dt/4) v_n       + dt/2 M^-1 r(u_n, t_n)
+    u_{n+1} = u_n + dt v_{n+1/2}
+    (1 + alpha dt/4) v_{n+1}   = (1 - alpha dt/4) v_{n+1/2} + dt/2 M^-1 r(u_{n+1}, t_{n+1})
+
+The stable step is estimated from the element eigenvalue bound: omega^2 <= max_e lambda_max(K_e(u), M_e) with
+K_e the element's current tangent (material and geometric) and M_e its lumped mass, dt_est = 2/omega. See
+docs/packages/galerkin/explicit_dynamics3d.md.
+"""
+from collections.abc import Mapping
+from dataclasses import dataclass
+from types import MappingProxyType
+
+import numpy as np
+from scipy import sparse
+
+from . import _elasticity3d
+from ._public import ResultSurface, refuse_text
+from ._tetra_materials import region_property
+from .core.checks import optional_nonnegative_scalar, real_array, refuse_live
+from .hyperelasticity3d import (MooneyRivlin, NeoHookean, Ogden, mooney_rivlin_stress, neo_hookean_stress,
+                                ogden_stress)
+from .mesh3d import Mesh3D
+
+__all__ = ["ExplicitDynamics3DResult", "ExplicitDynamicsError", "solve_explicit_dynamics_3d"]
+
+#: largest supported Poisson ratio (linear tetrahedra lock volumetrically as nu -> 0.5)
+MAX_POISSON_RATIO = 0.45
+#: steps between re-estimations of the stable step (also at every output time)
+ESTIMATE_INTERVAL = 20
+#: rollbacks allowed in a row when the step used exceeded a later estimate
+ROLLBACK_LIMIT = 8
+_CHUNK = 4096
+_EYE = np.eye(3)
+
+
+class ExplicitDynamicsError(RuntimeError):
+    """An explicit run that cannot continue: an inverted element, or a step above the stable estimate.
+
+    result is the ExplicitDynamics3DResult of the output times reached, with the last valid state appended as
+    its final entry when that state is later than the last output time (result.time[-1] is then the time of the
+    last valid state); element is the inverted tetrahedron, or None when the step was refused.
+    """
+
+    def __init__(self, message, *, result, element=None):
+        super().__init__(message)
+        self.result, self.element = result, element
+
+
+@dataclass(frozen=True, eq=False)
+class ExplicitDynamics3DResult(ResultSurface):
+    """The state at each output time, with the energy and momentum records.
+
+    displacement and velocity are (S, N, 3). Energies (J) are (S,): kinetic_energy (1/2 v^T M v), strain_energy
+    (sum V W(F)), external_work (applied loads and reactions on prescribed components, trapezoidal in time),
+    dissipated_energy and energy_balance_error = K + W - W_ext + D - (K + W)(t0). linear_momentum (kg m/s) and
+    angular_momentum (kg m^2/s, about the origin, in the current configuration) are (S, 3); impulse (N s) is the
+    accumulated impulse of the applied and reaction forces. stable_time_step is the estimate at each output and
+    time_step the step of the last step before it (s). reaction_force (S, N, 3) holds the force (N) the
+    prescribed components exert at each output time (zero elsewhere): M a - (f_ext - f_int) there, a from the
+    last half-step. step_count counts the steps taken and rollback_count the returns to a checked state.
+    """
+
+    time: np.ndarray
+    displacement: np.ndarray
+    velocity: np.ndarray
+    kinetic_energy: np.ndarray
+    strain_energy: np.ndarray
+    external_work: np.ndarray
+    dissipated_energy: np.ndarray
+    energy_balance_error: np.ndarray
+    linear_momentum: np.ndarray
+    angular_momentum: np.ndarray
+    impulse: np.ndarray
+    stable_time_step: np.ndarray
+    time_step: np.ndarray
+    reaction_force: np.ndarray
+    step_count: int
+    rollback_count: int
+
+    BASIS = "3d"
+    UNITS = MappingProxyType({
+        "time": "s", "displacement": "m", "velocity": "m/s", "kinetic_energy": "J", "strain_energy": "J",
+        "external_work": "J", "dissipated_energy": "J", "energy_balance_error": "J",
+        "linear_momentum": "kg m/s", "angular_momentum": "kg m^2/s", "impulse": "N s", "stable_time_step": "s",
+        "time_step": "s", "reaction_force": "N"})
+
+
+
+def _stress_function(model):
+    """The first Piola stress function of a hyperelastic model (None is neo-Hookean)."""
+    if model is None or type(model) is NeoHookean:
+        return neo_hookean_stress
+    if isinstance(model, MooneyRivlin):
+        r = model.c01_fraction
+        return lambda f, mu, lam, *, tangent=False: mooney_rivlin_stress(f, mu, lam, r, tangent=tangent)
+    if isinstance(model, Ogden):
+        return lambda f, mu, lam, *, tangent=False: ogden_stress(f, mu, lam, model, tangent=tangent)
+    raise TypeError("model must be None, NeoHookean(), MooneyRivlin(...) or Ogden(...)")
+
+
+class _Body:
+    """Reference geometry, material, lumped mass and the element force, energy and stable-step bound."""
+
+    def __init__(self, mesh, youngs_modulus, poisson_ratio, mass_density, model):
+        self.gradients, self.volumes = _elasticity3d.element_geometry(mesh)
+        _, poisson, shear, lame = _elasticity3d.elastic_moduli(mesh, youngs_modulus, poisson_ratio)
+        if np.any(poisson > MAX_POISSON_RATIO):
+            raise ValueError(f"poisson_ratio above {MAX_POISSON_RATIO} is not supported: linear tetrahedra lock "
+                             "volumetrically as the material approaches incompressibility")
+        self.shear = np.broadcast_to(np.asarray(shear, dtype=float), (mesh.num_tets,)).copy()
+        self.lame = np.broadcast_to(np.asarray(lame, dtype=float), (mesh.num_tets,)).copy()
+        self.density = region_property(mesh, mass_density, "mass_density", positive=True)
+        self.stress = _stress_function(model)
+        self.tets = mesh.tets
+        self.nodes = mesh.nodes
+        self.n = mesh.num_nodes
+        # scatter of the (4 T) element-node forces onto the nodes, one sparse product per force evaluation
+        count = 4*len(self.tets)
+        self.scatter = sparse.csr_matrix((np.ones(count), (self.tets.ravel(), np.arange(count))),
+                                         shape=(self.n, count))
+        element_mass = self.density*self.volumes
+        self.mass = np.zeros(self.n)
+        np.add.at(self.mass, self.tets, np.repeat(element_mass[:, None]/4, 4, axis=1))
+        # the square root of G = sum_a g_a g_a^T per element, for the 9 x 9 stable-step bound
+        g = np.einsum("taj,tak->tjk", self.gradients, self.gradients)
+        w, q = np.linalg.eigh(g)
+        self.g_half = np.einsum("tjk,tk,tlk->tjl", q, np.sqrt(np.maximum(w, 0.0)), q)
+
+    def deformation(self, u, part):
+        return _EYE + np.einsum("tai,taj->tij", u[self.tets[part]], self.gradients[part])
+
+    def _parts(self):
+        for first in range(0, len(self.tets), _CHUNK):
+            yield slice(first, first + _CHUNK)
+
+    def internal(self, u):
+        """(N, 3) internal force, strain energy (J); raises _Inverted with the first inverted element."""
+        f = _EYE + np.einsum("tai,taj->tij", u[self.tets], self.gradients)
+        j = np.linalg.det(f)
+        bad = np.flatnonzero(~(j > 0))
+        if bad.size:
+            raise _Inverted(int(bad[0]))
+        w, p = self.stress(f, self.shear, self.lame)
+        energy = float(self.volumes @ w)
+        local = np.einsum("t,tiJ,taJ->tai", self.volumes, p, self.gradients)
+        return self.scatter @ local.reshape(-1, 3), energy
+
+    def element_bounds(self, u, part=slice(None)):
+        """omega_e^2 = lambda_max(K_e(u), M_e) of the elements ``part`` by the 9 x 9 route of the estimate."""
+        f = self.deformation(u, part)
+        a = self.stress(f, self.shear[part], self.lame[part], tangent=True)[2]
+        s = self.g_half[part]
+        c = np.einsum("tLN,tiMkL->tiMkN", s, np.einsum("tMJ,tiJkL->tiMkL", s, a)).reshape(-1, 9, 9)
+        c = 0.5*(c + np.swapaxes(c, 1, 2))
+        return np.linalg.eigvalsh(c)[:, -1]*4.0/self.density[part]
+
+    def element_force(self, u_element, element):
+        """The (4, 3) internal force of one element for its (4, 3) nodal displacements (for checks)."""
+        f = _EYE + np.einsum("ai,aj->ij", u_element, self.gradients[element])
+        _, p = self.stress(f[None], self.shear[element:element + 1], self.lame[element:element + 1])
+        return self.volumes[element]*np.einsum("iJ,aJ->ai", p[0], self.gradients[element])
+
+    def stable_step(self, u):
+        """dt_est = 2/omega_bound, omega_bound^2 = max_e (4/rho) lambda_max((I x G^1/2) A (I x G^1/2))."""
+        largest = 0.0
+        for part in self._parts():
+            j = np.linalg.det(self.deformation(u, part))
+            if not np.all(j > 0):
+                raise _Inverted(int(part.start + np.flatnonzero(~(j > 0))[0]))
+            largest = max(largest, float(np.max(self.element_bounds(u, part))))
+        if not largest > 0:
+            return np.inf
+        return 2.0/np.sqrt(largest)
+
+    def element_tangent(self, u, element):
+        """The 12 x 12 tangent of one element at u (for checks): V g_aJ A_iJkL g_bL."""
+        f = self.deformation(u, slice(element, element + 1))
+        a = self.stress(f, self.shear[element:element + 1], self.lame[element:element + 1], tangent=True)[2][0]
+        g = self.gradients[element]
+        k = self.volumes[element]*np.einsum("aJ,iJkL,bL->aibk", g, a, g)
+        return k.reshape(12, 12)
+
+
+class _Inverted(Exception):
+    def __init__(self, element):
+        super().__init__(element)
+        self.element = element
+
+
+def _field_history(value, name, points):
+    """A function t -> (P, 3) at the reference points: a constant vector, or callable(points (P, 3), t) returning a
+    (P, 3) array or a (3,) vector."""
+    if callable(value):
+        def history(t, value=value, points=points):
+            out = real_array(value(points.copy(), float(t)), name)
+            if out.shape == (3,):
+                return np.broadcast_to(out, points.shape)
+            if out.shape != points.shape:
+                raise ValueError(f"{name} must return a ({len(points)}, 3) array or a vector of three components")
+            return out
+        return history
+    vector = _elasticity3d.load_vector(value, name)
+    return lambda t, vector=vector, points=points: np.broadcast_to(vector, points.shape)
+
+
+def _scalar_history(value, name):
+    if callable(value):
+        def history(t, value=value):
+            v = value(float(t))
+            refuse_text(name, v)
+            refuse_live(v, name)
+            if isinstance(v, (bool, np.bool_)) or np.ndim(v) != 0 or np.iscomplexobj(v) or not np.isfinite(v):
+                raise ValueError(f"{name} must return a finite real number")
+            return float(v)
+        return history
+    refuse_text(name, value)
+    if isinstance(value, (bool, np.bool_)) or not isinstance(value, (int, float, np.integer, np.floating)) \
+            or not np.isfinite(value):
+        raise ValueError(f"{name} values must be finite real numbers or callables of time")
+    return lambda t, value=float(value): value
+
+
+def _prescribed(mapping, name, n):
+    if mapping is None:
+        return {}
+    refuse_text(name, mapping)
+    if not isinstance(mapping, Mapping):
+        raise ValueError(f"{name} must map (node, component) to a value or a callable of time")
+    out = {}
+    for key, value in mapping.items():
+        if (not isinstance(key, tuple) or len(key) != 2
+                or not all(isinstance(k, (int, np.integer)) and not isinstance(k, (bool, np.bool_)) for k in key)):
+            raise ValueError(f"{name} keys must be (node, component) pairs of integers")
+        node, comp = int(key[0]), int(key[1])
+        if not 0 <= node < n or comp not in (0, 1, 2):
+            raise ValueError(f"{name} key {key} is outside the mesh's nodes or the components 0, 1, 2")
+        out[3*node + comp] = _scalar_history(value, f"{name}[{key}]")
+    return out
+
+
+class _Loads:
+    """Nodal loads lumped like the mass: a body force at the nodes times V/4 per element node, a traction at the
+    face nodes times A/3 per face node (both on the reference configuration)."""
+
+    def __init__(self, mesh, body, body_force_density, traction):
+        self.terms = []
+        if body_force_density is not None:
+            weights = np.zeros(mesh.num_nodes)
+            np.add.at(weights, mesh.tets, np.repeat(body.volumes[:, None]/4, 4, axis=1))
+            nodes = np.flatnonzero(weights > 0)
+            self.terms.append((nodes, weights[nodes], _field_history(body_force_density, "body_force_density",
+                                                                     mesh.nodes[nodes])))
+        if traction is not None:
+            if not isinstance(traction, Mapping):
+                raise ValueError("traction must map exterior face tags to vectors or callables of (points, t)")
+            for tag, value in traction.items():
+                faces, area = _elasticity3d.traction_geometry(mesh, tag)
+                weights = np.zeros(mesh.num_nodes)
+                np.add.at(weights, faces, np.repeat(area[:, None]/3, 3, axis=1))
+                nodes = np.flatnonzero(weights > 0)
+                self.terms.append((nodes, weights[nodes], _field_history(value, f"traction[{tag!r}]",
+                                                                         mesh.nodes[nodes])))
+
+    def __call__(self, t, n):
+        out = np.zeros((n, 3))
+        for nodes, weights, history in self.terms:
+            out[nodes] += weights[:, None]*history(t)
+        return out
+
+
+def _initial(value, name, n):
+    if value is None:
+        return np.zeros((n, 3))
+    refuse_live(value, name)
+    array = real_array(value, name)
+    if array.shape != (n, 3):
+        raise ValueError(f"{name} must be an ({n}, 3) array")
+    return array.astype(float).copy()
+
+
+def solve_explicit_dynamics_3d(mesh, *, youngs_modulus, poisson_ratio, mass_density, time, model=None,
+                               prescribed_displacement=None, prescribed_velocity=None, initial_displacement=None,
+                               initial_velocity=None, body_force_density=None, traction=None,
+                               mass_proportional_damping_coefficient=None, time_step=None, safety_factor=0.9):
+    """Explicit finite-strain dynamics on linear tetrahedra (Mesh3D), in SI units.
+
+    youngs_modulus (Pa), poisson_ratio (-1 < nu <= 0.45; above is refused: linear tetrahedra lock) and
+    mass_density (kg/m^3): scalars or {region name: value}. model: None (Neo-Hookean), NeoHookean(),
+    MooneyRivlin(...) or Ogden(...) of galerkin.hyperelasticity3d. time (s): strictly increasing output times;
+    the run goes from time[0] to time[-1] and lands on each output time.
+
+    prescribed_displacement (m) and prescribed_velocity (m/s): {(node, component): number or callable(t)}; a
+    component in at most one of them; the velocity of a prescribed displacement is the central difference of its
+    history. initial_displacement (m) and initial_velocity (m/s): (N, 3) arrays, zero by default (a prescribed
+    component takes its prescribed value). body_force_density (N/m^3 of reference volume) and traction ({exterior tag: Pa of reference area}):
+    vectors or callables field(points, t) of the reference node positions (P, 3) and the time, returning (P, 3)
+    or a vector; dead loads on the reference configuration, lumped to the nodes like the mass (V/4 per element
+    node, A/3 per face node). mass_proportional_damping_coefficient
+    alpha (1/s): the force -alpha M v on the free components.
+
+    time_step: None (automatic, safety_factor times the stable-step estimate, re-estimated every
+    ESTIMATE_INTERVAL steps and at each output) or a fixed step in s, refused if above the estimate. Each output
+    interval is divided into equal steps no larger than that step (an output interval that is not a multiple of a
+    fixed step shortens all of its steps alike, never only the last). If a later
+    estimate falls below the automatic step just used, the run returns to the last checked state and continues
+    with the new estimate (at most ROLLBACK_LIMIT times in a row); a fixed step above a later estimate stops the
+    run. An element with det F <= 0 stops the run. Both stops raise ExplicitDynamicsError.
+    """
+    return _solve(mesh, youngs_modulus=youngs_modulus, poisson_ratio=poisson_ratio, mass_density=mass_density,
+                  time=time, model=model, prescribed_displacement=prescribed_displacement,
+                  prescribed_velocity=prescribed_velocity, initial_displacement=initial_displacement,
+                  initial_velocity=initial_velocity, body_force_density=body_force_density, traction=traction,
+                  mass_proportional_damping_coefficient=mass_proportional_damping_coefficient, time_step=time_step,
+                  safety_factor=safety_factor, check_step=True)
+
+
+def _solve(mesh, *, youngs_modulus, poisson_ratio, mass_density, time, model=None, prescribed_displacement=None,
+           prescribed_velocity=None, initial_displacement=None, initial_velocity=None, body_force_density=None,
+           traction=None, mass_proportional_damping_coefficient=None, time_step=None, safety_factor=0.9,
+           check_step=True, _hook=None):
+    """The integrator; check_step=False (tests only) runs a fixed step without the stable-step check."""
+    for name, value in (("youngs_modulus", youngs_modulus), ("poisson_ratio", poisson_ratio),
+                        ("mass_density", mass_density), ("time", time), ("initial_displacement", initial_displacement),
+                        ("initial_velocity", initial_velocity), ("body_force_density", body_force_density),
+                        ("traction", traction), ("time_step", time_step), ("safety_factor", safety_factor),
+                        ("mass_proportional_damping_coefficient", mass_proportional_damping_coefficient)):
+        refuse_text(name, value)
+    if not isinstance(mesh, Mesh3D):
+        raise TypeError("explicit dynamics takes a galerkin.Mesh3D (linear tetrahedra)")
+    refuse_live(time, "time")
+    times = real_array(time, "time")
+    if times.ndim != 1 or times.size < 2 or not np.all(np.isfinite(times)) or not np.all(np.diff(times) > 0):
+        raise ValueError("time must hold at least two strictly increasing finite output times in s")
+    if isinstance(safety_factor, (bool, np.bool_)) or not isinstance(safety_factor, (int, float, np.floating)) \
+            or not 0 < safety_factor <= 1:
+        raise ValueError("safety_factor must be a number in (0, 1]")
+    fixed_step = None
+    if time_step is not None:
+        if isinstance(time_step, (bool, np.bool_)) or not isinstance(time_step, (int, float, np.floating)) \
+                or not np.isfinite(time_step) or not time_step > 0:
+            raise ValueError("time_step must be None or a positive finite step in s")
+        fixed_step = float(time_step)
+    alpha = optional_nonnegative_scalar(mass_proportional_damping_coefficient, "mass_proportional_damping_coefficient")
+    body = _Body(mesh, youngs_modulus, poisson_ratio, mass_density, model)
+    n = body.n
+    pd = _prescribed(prescribed_displacement, "prescribed_displacement", n)
+    pv = _prescribed(prescribed_velocity, "prescribed_velocity", n)
+    both = set(pd) & set(pv)
+    if both:
+        node, comp = divmod(min(both), 3)
+        raise ValueError(f"component ({node}, {comp}) is in both prescribed_displacement and prescribed_velocity")
+    loads = _Loads(mesh, body, body_force_density, traction)
+    u = _initial(initial_displacement, "initial_displacement", n).ravel()
+    v = _initial(initial_velocity, "initial_velocity", n).ravel()
+    mass = np.repeat(body.mass, 3)
+    free = np.ones(3*n, dtype=bool)
+    free[list(pd) + list(pv)] = False
+    pd_keys, pv_keys = np.array(sorted(pd), dtype=int), np.array(sorted(pv), dtype=int)
+
+    t = float(times[0])
+    scale = max(float(np.ptp(times)), np.finfo(float).tiny)*1e-6
+    for k in pd_keys:
+        u[k] = pd[k](t)
+        v[k] = (pd[k](t + scale) - pd[k](t - scale))/(2*scale)
+    for k in pv_keys:
+        v[k] = pv[k](t)
+    try:
+        f_int, energy = body.internal(u.reshape(-1, 3))
+        estimate = body.stable_step(u.reshape(-1, 3))
+    except _Inverted as exc:
+        raise ValueError(f"the initial state has an inverted element ({exc.element})") from None
+    if check_step and fixed_step is not None and fixed_step > estimate:
+        raise ValueError(f"time_step {fixed_step:.6g} s is above the stable-step estimate {estimate:.6g} s")
+    f_ext = loads(t, n).ravel()
+    f_int = f_int.ravel()
+    record = {k: [] for k in ("time", "u", "v", "k", "w", "ext", "damp", "err", "lin", "ang", "imp", "est", "dt",
+                              "reaction")}
+    last_reaction = [np.zeros(3*n)]
+    acc = dict(ext=0.0, damp=0.0, imp=np.zeros(3))
+    start_energy = 0.5*float(mass @ (v*v)) + energy
+    last_dt = [0.0]
+
+    def store(t, u, v, energy, estimate):
+        x = body.nodes + u.reshape(-1, 3)
+        mv = (mass*v).reshape(-1, 3)
+        kin = 0.5*float(mass @ (v*v))
+        record["time"].append(t)
+        record["u"].append(u.reshape(-1, 3).copy())
+        record["v"].append(v.reshape(-1, 3).copy())
+        record["k"].append(kin)
+        record["w"].append(energy)
+        record["ext"].append(acc["ext"])
+        record["damp"].append(acc["damp"])
+        record["err"].append(kin + energy - acc["ext"] + acc["damp"] - start_energy)
+        record["lin"].append(mv.sum(axis=0))
+        record["ang"].append(np.cross(x, mv).sum(axis=0))
+        record["imp"].append(acc["imp"].copy())
+        record["est"].append(estimate)
+        record["dt"].append(last_dt[0])
+        record["reaction"].append(last_reaction[0].reshape(-1, 3).copy())
+
+    def result():
+        if not record["time"]:
+            return None
+        arrays = {k: np.array(v) for k, v in record.items()}
+        out = ExplicitDynamics3DResult(
+            time=arrays["time"], displacement=arrays["u"], velocity=arrays["v"], kinetic_energy=arrays["k"],
+            strain_energy=arrays["w"], external_work=arrays["ext"], dissipated_energy=arrays["damp"],
+            energy_balance_error=arrays["err"], linear_momentum=arrays["lin"], angular_momentum=arrays["ang"],
+            impulse=arrays["imp"], stable_time_step=arrays["est"], time_step=arrays["dt"],
+            reaction_force=arrays["reaction"], step_count=steps[0], rollback_count=rollbacks_total[0])
+        for name in ("time", "displacement", "velocity", "kinetic_energy", "strain_energy", "external_work",
+                     "dissipated_energy", "energy_balance_error", "linear_momentum", "angular_momentum",
+                     "impulse", "stable_time_step", "time_step", "reaction_force"):
+            getattr(out, name).flags.writeable = False
+        return out
+
+    def failed(t, u, v, energy, estimate):
+        """The partial result with the last valid state (t, u, v) appended after the outputs reached."""
+        if t > record["time"][-1]:
+            store(t, u, v, energy, np.nan if estimate is None else estimate)
+        return result()
+
+    steps = [0]
+    rollbacks_total = [0]
+    store(t, u, v, energy, estimate)
+    checkpoint = None
+    since_check = 0
+    rollbacks = 0
+    max_used = 0.0
+    output = 1
+    while output < len(times):
+        target = float(times[output])
+        if checkpoint is None:
+            checkpoint = (t, u.copy(), v.copy(), f_int.copy(), f_ext.copy(), energy, dict(acc, imp=acc["imp"].copy()),
+                          steps[0], output, {k: len(x) for k, x in record.items()})
+            max_used = 0.0
+        cap = fixed_step if fixed_step is not None else safety_factor*estimate
+        remaining = target - t
+        # equal steps up to the next output: a short landing step next to full ones excites the highest mode
+        # (the products of maps with different steps are not stable near the limit)
+        count = max(1, int(np.ceil(remaining/cap*(1 - 1e-12))))
+        dt = remaining/count
+        landing = count == 1
+        # first half-step
+        a = (f_ext - f_int)/mass
+        damp = alpha*dt/4
+        v_half = np.where(free, ((1 - damp)*v + 0.5*dt*a)/(1 + damp), v + 0.5*dt*a)
+        u_new = u + dt*v_half
+        t_new = t + dt if not landing else target
+        t_mid = 0.5*(t + t_new)
+        for k in pv_keys:
+            v_half[k] = pv[k](t_mid)
+            u_new[k] = u[k] + dt*v_half[k]
+        for k in pd_keys:
+            u_new[k] = pd[k](t_new)
+            v_half[k] = (u_new[k] - u[k])/dt
+        try:
+            f_int_new, energy_new = body.internal(u_new.reshape(-1, 3))
+        except _Inverted as exc:
+            raise ExplicitDynamicsError(
+                f"element {exc.element} inverted (det F <= 0) in the step from t = {t:.9g} s",
+                result=failed(t, u, v, energy, estimate), element=exc.element) from None
+        f_int_new = f_int_new.ravel()
+        f_ext_new = loads(t_new, n).ravel()
+        a_new = (f_ext_new - f_int_new)/mass
+        v_new = np.where(free, ((1 - damp)*v_half + 0.5*dt*a_new)/(1 + damp), v_half + 0.5*dt*a_new)
+        for k in pv_keys:
+            v_new[k] = pv[k](t_new)
+        for k in pd_keys:
+            # the velocity of a prescribed displacement: a central difference of its history (second order)
+            v_new[k] = (pd[k](t_new + 0.5*dt) - pd[k](t_new - 0.5*dt))/dt
+        # reaction forces on prescribed components over each half-step, and the bookkeeping
+        r1 = np.where(free, 0.0, mass*(v_half - v)/(0.5*dt) - (f_ext - f_int))
+        r2 = np.where(free, 0.0, mass*(v_new - v_half)/(0.5*dt) - (f_ext_new - f_int_new))
+        du = u_new - u
+        acc["ext"] += 0.5*float((f_ext + f_ext_new) @ du)
+        acc["ext"] += 0.5*dt*float(r1 @ (0.5*(v + v_half)) + r2 @ (0.5*(v_half + v_new)))
+        if alpha:
+            m_free = np.where(free, mass, 0.0)
+            acc["damp"] += alpha*0.5*dt*float(m_free @ (0.25*(v + v_half)**2 + 0.25*(v_half + v_new)**2))
+        acc["imp"] += (0.5*dt*(f_ext + f_ext_new + r1 + r2)).reshape(-1, 3).sum(axis=0)
+        if _hook is not None:
+            _hook(t_new, u_new, v_new)
+        t, u, v, f_int, f_ext, energy = t_new, u_new, v_new, f_int_new, f_ext_new, energy_new
+        last_reaction[0] = r2
+        steps[0] += 1
+        last_dt[0] = dt
+        max_used = max(max_used, dt)
+        since_check += 1
+        reached = landing
+        if since_check >= ESTIMATE_INTERVAL or reached:
+            since_check = 0
+            try:
+                estimate = body.stable_step(u.reshape(-1, 3))
+            except _Inverted as exc:
+                raise ExplicitDynamicsError(f"element {exc.element} inverted (det F <= 0) at t = {t:.9g} s",
+                                            result=failed(t, u, v, energy, None), element=exc.element) from None
+            if check_step and max_used > estimate*(1 + 1e-12):
+                if fixed_step is not None:
+                    raise ExplicitDynamicsError(
+                        f"time_step {fixed_step:.6g} s is above the stable-step estimate {estimate:.6g} s at "
+                        f"t = {t:.9g} s", result=failed(t, u, v, energy, estimate))
+                rollbacks += 1
+                rollbacks_total[0] += 1
+                if rollbacks > ROLLBACK_LIMIT:
+                    raise ExplicitDynamicsError(
+                        f"the stable step kept falling below the step used ({ROLLBACK_LIMIT} returns in a row) at "
+                        f"t = {t:.9g} s", result=failed(t, u, v, energy, estimate))
+                (t, u, v, f_int, f_ext, energy, acc_saved, steps[0], output, lengths) = checkpoint
+                u, v, f_int, f_ext = u.copy(), v.copy(), f_int.copy(), f_ext.copy()
+                acc.update(acc_saved, imp=acc_saved["imp"].copy())
+                for key, length in lengths.items():
+                    del record[key][length:]
+                checkpoint = None
+                continue
+            rollbacks = 0
+            checkpoint = None
+        if reached:
+            store(t, u, v, energy, estimate)
+            output += 1
+    return result()
