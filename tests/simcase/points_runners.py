@@ -12,7 +12,8 @@ import sys
 from simcase.optimization import _run_point
 from simcase.points import BLAS_VARIABLES
 
-#: an environment variable naming a file; when set, each run appends a line to it first
+#: an environment variable naming a directory; when set, each run first claims the next number there, as a file
+#: created exclusively (two processes appending to one file can lose a line on Windows)
 COUNT_FILE = "SIMCASE_POINTS_TEST_COUNT"
 #: an environment variable naming a file; the run that creates it ends its own worker
 KILL_FILE = "SIMCASE_POINTS_TEST_KILL_ONCE"
@@ -24,10 +25,19 @@ def _count() -> int:
     path = os.environ.get(COUNT_FILE)
     if not path:
         return 0
-    with open(path, "a", encoding="utf-8") as f:
-        f.write(f"{os.getpid()}\n")
-    with open(path, encoding="utf-8") as f:
-        return sum(1 for _ in f)
+    os.makedirs(path, exist_ok=True)
+    n = 1
+    while True:
+        try:
+            os.close(os.open(os.path.join(path, str(n)), os.O_CREAT | os.O_EXCL | os.O_WRONLY))
+            return n
+        except FileExistsError:
+            n += 1
+
+
+def runs_counted(path) -> int:
+    """The number of runs counted in the directory COUNT_FILE names."""
+    return len(os.listdir(path))
 
 
 def _end_self(code: int = 9) -> None:

@@ -67,8 +67,8 @@ from galerkin.poroelasticity import solve_poroelasticity
 - 평면 변형, 선형 등방 골격, 작은 변형, 포화된 단상만 다룹니다.
 - 물성은 영역마다 상수입니다.
 - 강체 운동 검사는 메시를 한 몸체로 봅니다.
-- 단계 정밀화는 `np.longdouble`을 씁니다. 이것이 그냥 double인 곳(Windows, ARM의 macOS)에서는 수지가 더 클 수
-  있습니다. [확장 정밀도 설명](porous_flow.md#수치-방법)을 보십시오.
+- 단계 잔차는 double 두 개의 쌍으로 정밀화하며 모든 플랫폼에서 같습니다.
+  [정밀화 설명](porous_flow.md#수치-방법)을 보십시오.
 
 **초기 과도 초과.** Taylor–Hood는 inf-sup 안정이지만 단조는 아닙니다. 배수면 옆에서 경계층 `sqrt(c dt)`가 한
 셀보다 얇을 수 있습니다. 그러면 아주 작은 첫 단계가 비배수 압력을 넘어섭니다. 이 해석기에서 측정한 값입니다
