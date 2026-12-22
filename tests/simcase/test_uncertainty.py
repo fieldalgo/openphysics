@@ -187,7 +187,9 @@ def _g7_run():
     r = uncertainty(s, model=M.linear)
     data = r.as_dict()
     design = np.array([[v["si"] for v in x["inputs"].values()] for x in data["samples"]], dtype="<f8")
+    exact = np.ascontiguousarray(design[:, [0, 2, 3]])                  # normal, uniform, triangular
     return {"design_sha256": hashlib.sha256(design.tobytes()).hexdigest(), "design_shape": list(design.shape),
+            "design_x1_x3_x4_sha256": hashlib.sha256(exact.tobytes()).hexdigest(),
             "design_every_64th_row": design[::64].tolist(),
             "statistics": data["statistics"], "sobol_indices": data["sobol_indices"]}
 
@@ -208,10 +210,25 @@ def _numbers(a, b, path=""):
         assert a == b, path
 
 
+def _avx512_exp_and_log():
+    """Whether NumPy runs its AVX-512 float64 exp and log, as on the reference's machine (None: NumPy does not say)."""
+    try:
+        from numpy.lib.introspect import opt_func_info
+    except ImportError:
+        return None
+    current = [loop["current"] for name in ("exp", "log")
+               for loop in opt_func_info(func_name=f"^{name}$", signature="float64")[name].values()]
+    return bool(current) and all(c.startswith(("X86_V4", "AVX512")) for c in current)
+
+
 def test_g7_the_design_and_statistics_equal_the_stored_reference():
     """The reference was written on Linux x86_64 with OpenBLAS's SkylakeX kernel; on another kernel the design
-    must be identical and every statistic within 1e-12 relative (G7). Another C library changes the design's last
-    digits, so elsewhere its stored rows are compared, within 1e-12 of max(1, |value|)."""
+    must be identical and every statistic within 1e-12 relative (G7).
+
+    Another C library changes the design's last digits, and so do NumPy's exp and log loops on a CPU without
+    AVX-512: there the lognormal and truncated normal samples differ by at most 8.3e-16. So the stored rows are
+    compared everywhere, within 1e-12 of max(1, |value|); on Linux x86_64 the three other inputs must be identical,
+    and the whole design where NumPy runs the reference's loops."""
     got = _g7_run()
     ref = json.loads(REFERENCE_G1.read_text(encoding="utf-8"))
     assert got["design_shape"] == ref["design_shape"]
@@ -220,7 +237,9 @@ def test_g7_the_design_and_statistics_equal_the_stored_reference():
     print(f"G7: design rows within {spread:.3g} of the stored ones")
     assert rows.shape == stored.shape == (112, 5) and spread <= 1e-12
     if platform.system() == "Linux" and platform.machine() == "x86_64":
-        assert got["design_sha256"] == ref["design_sha256"]
+        assert got["design_x1_x3_x4_sha256"] == ref["design_x1_x3_x4_sha256"]
+        if _avx512_exp_and_log():
+            assert got["design_sha256"] == ref["design_sha256"]
     worst = 0.0
     for path, x, z in _numbers(got["statistics"], ref["statistics"]):
         worst = max(worst, abs(x - z) / max(abs(z), 1e-300) if x != z else 0.0)
