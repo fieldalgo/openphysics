@@ -5006,6 +5006,50 @@
    "places": ["result"],
    "description": {"en": "Rotation at the stations along a member, from the element's exact field, Cartesian components (output).", "ko": "부재를 따라 놓인 계산점의 회전, 요소의 정확한 장에서 구함, 직교 좌표 성분(출력)."}
   },
+  "spring_force": {
+   "dimension": {"M": 1, "L": 1, "T": -2},
+   "unit": "N",
+   "menu": ["N", "kN"],
+   "kind": "ordinary",
+   "rank": ["vector"],
+   "domain": null,
+   "band": null,
+   "places": ["result"],
+   "description": {"en": "Force of the elastic springs at a node on the frame, -k u per component, Cartesian components (output).", "ko": "절점의 탄성 스프링이 골조에 주는 힘, 성분마다 -k u, 직교 좌표 성분(출력)."}
+  },
+  "spring_moment": {
+   "dimension": {"M": 1, "L": 2, "T": -2},
+   "unit": "N m",
+   "menu": ["N mm", "N m", "kN m"],
+   "kind": "ordinary",
+   "rank": ["vector"],
+   "domain": null,
+   "band": null,
+   "places": ["result"],
+   "description": {"en": "Moment of the elastic rotational springs at a node on the frame, -k θ per component, Cartesian components (output).", "ko": "절점의 탄성 회전 스프링이 골조에 주는 모멘트, 성분마다 -k θ, 직교 좌표 성분(출력)."}
+  },
+  "translational_spring_stiffness": {
+   "dimension": {"M": 1, "T": -2},
+   "unit": "N/m",
+   "menu": ["N/m", "N/mm", "kN/m", "kN/mm"],
+   "kind": "ordinary",
+   "rank": ["scalar"],
+   "domain": {"min": "0"},
+   "band": null,
+   "places": ["document", "api"],
+   "description": {"en": "Stiffness of an elastic support on one translation of a node, in global axes: force per metre of displacement.", "ko": "절점 병진 한 성분에 둔 탄성 지지의 강성(전역 축): 변위 1 m당 힘."}
+  },
+  "rotational_spring_stiffness": {
+   "dimension": {"M": 1, "L": 2, "T": -2},
+   "unit": "N m",
+   "menu": ["N m", "kN m"],
+   "kind": "ordinary",
+   "rank": ["scalar"],
+   "domain": {"min": "0"},
+   "band": null,
+   "places": ["document", "api"],
+   "description": {"en": "Stiffness of an elastic support on one rotation of a node, in global axes: moment per radian of rotation.", "ko": "절점 회전 한 성분에 둔 탄성 지지의 강성(전역 축): 회전 1 rad당 모멘트."}
+  },
   "mode_rotation": {
    "dimension": {"L": -1},
    "unit": "1/m",
