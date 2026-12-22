@@ -555,14 +555,18 @@ workflow and fails when this page and the documentation disagree in either direc
 
 ### [explicit_dynamics3d.md](../packages/galerkin/explicit_dynamics3d.md)
 
-- **Item** ([Validation](../packages/galerkin/explicit_dynamics3d.md#validation)): C11; Check: cost; Criterion: non-slow tests ≤ 60 s; slow ladders ≤ 20 min in total; one step at 10⁵ tetrahedra ≤ 0.5 s; Measured: non-slow 13 s; one step 0.34 s at 105,456 tetrahedra; slow: **registered, not met**, 43.5 min of process time (below)
+- **Item** ([Validation](../packages/galerkin/explicit_dynamics3d.md#validation)): C11; Check: cost; Criterion: non-slow tests ≤ 60 s; slow ladders ≤ 20 min in total; one step at 10⁵ tetrahedra ≤ 0.5 s; Measured: non-slow 13 s; one step 0.34 s at 105,456 tetrahedra; slow: **registered, not met**, 43.5 min of process time; post hoc, after the speed-up, 25.1 min and 0.14 s (below)
   - **Cause:** "The registration's cost table underestimated the steps per second: C1 at n = 160 was estimated at 1–2 min."
   - **Next action:** "The next action is to run the slow cases in parallel processes, as here, or to move C3's time ladder to n = 4."
-  - **Impact:** 3D explicit finite-strain dynamics (central difference, lumped mass): not established: "43.5 min of process time"
+  - **Impact:** 3D explicit finite-strain dynamics (central difference, lumped mass): not established: "43.5 min of process time; post hoc, after the speed-up, 25.1 min"
 - **Item** ([Validation](../packages/galerkin/explicit_dynamics3d.md#validation)): **C11, registered, not met.** The judged slow runs took 43.5 min of process time in total, against 20 min: C3 17.2 min (the space ladder at n = 16, 8.0 min, and the time ladder at n = 8, 7.4 min), C1 8.8 min (n = 160, 4.6 and 3.9 min), C6 with C7-c 8.7 min (n = 80, 5.2 min explicit and 2.9 min implicit) and C2, C4, C5, C12 and C13 8.5 min (C2 at n = 80, 6.1 min). In four processes they took 17.2 min of wall time. The registration's cost table underestimated the steps per second: C1 at n = 160 was estimated at 1–2 min. The next action is to run the slow cases in parallel processes, as here, or to move C3's time ladder to n = 4.
   - **Cause:** "The registration's cost table underestimated the steps per second: C1 at n = 160 was estimated at 1–2 min."
   - **Next action:** "The next action is to run the slow cases in parallel processes, as here, or to move C3's time ladder to n = 4."
   - **Impact:** 3D explicit finite-strain dynamics (central difference, lumped mass): not established: "43.5 min of process time"
+- **Item** ([Validation](../packages/galerkin/explicit_dynamics3d.md#validation)): **C11 after the speed-up (post hoc).** The review asked for a faster force kernel and step estimate. They are described under [Speed](../packages/galerkin/explicit_dynamics3d.md#speed). With them, the single judged rerun took 25.1 min of process time against 20 min, so C11 stays registered, not met. The groups took: C3 13.2 min (space ladder at n = 16, 5.0 min; time ladder at n = 8, 7.3 min), C1 4.5 min, C6 with C7-c 4.3 min, and C2, C4, C5, C12 and C13 3.2 min. In four processes the rerun took 13.2 min of wall time. One step at 105,456 tetrahedra took 0.14 s, with three other test processes running on the 4-core machine.
+  - **Cause:** "The registration's cost table underestimated the steps per second: C1 at n = 160 was estimated at 1–2 min."
+  - **Next action:** "The next action is to run the slow cases in parallel processes, as here, or to move C3's time ladder to n = 4."
+  - **Impact:** 3D explicit finite-strain dynamics (central difference, lumped mass): not established: "25.1 min of process time against 20 min"
 
 ### [fatigue.md](../packages/galerkin/fatigue.md)
 

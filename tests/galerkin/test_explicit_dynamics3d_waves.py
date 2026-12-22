@@ -1,6 +1,7 @@
 # Copyright 2026 Yongha Kim (FieldAlgo)
 # SPDX-License-Identifier: Apache-2.0
-"""Explicit finite-strain dynamics on linear tetrahedra: C1 bar wave, C2 bar vibration and C6 against the implicit engine (slow judgement ladders).
+"""Explicit finite-strain dynamics on linear tetrahedra: C1 bar wave, C2 bar vibration and C6 against the implicit
+engine (slow judgement ladders).
 
 Split from test_explicit_dynamics3d.py so that the slow ladders spread over the CI parts; the criteria are in
 docs/packages/galerkin/explicit_dynamics3d.md and the cases in explicit_dynamics_cases.py.
