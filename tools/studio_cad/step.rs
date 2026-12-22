@@ -464,8 +464,10 @@ pub struct Imported {
 /// The solid `item` at `occurrence` of `text` (section 4): read alone when the cache's slot index
 /// knows its slot (checked against the item and the product names), else from a whole read; then
 /// closed, valid, or repaired once with the fixed options. Refusals are `CAD_IMPORT` with the
-/// section 4 reasons, without a path (the caller adds `/commands/<i>`).
-pub fn import(text: &str, item: u64, occurrence: &[usize]) -> Result<Imported, Error> {
+/// section 4 reasons, without a path (the caller adds `/commands/<i>`). With `open_ok` (a `repair` of
+/// its body follows, version 16 sections 4.4 and 5.1), a solid that is not closed is kept as read
+/// rather than refused `open`; the repair answers for it.
+pub fn import_with(text: &str, item: u64, occurrence: &[usize], open_ok: bool) -> Result<Imported, Error> {
     pin_reader();
     let sha = sha256_hex(text.as_bytes());
     let dir = cache();
@@ -506,6 +508,9 @@ pub fn import(text: &str, item: u64, occurrence: &[usize]) -> Result<Imported, E
     };
     let read = &imp.bodies[index];
     let (body, face_origin) = settled(&imp, index);
+    if !read.closed && open_ok {
+        return Ok(Imported { body, face_origin, repaired: Value::Null });
+    }
     if !read.closed {
         let message = read.refused.clone().unwrap_or_else(|| "The solid read is not closed".into());
         let mut params = json!({"faces": body.face_count(), "file_faces": read.file_faces, "message": message});
@@ -614,7 +619,7 @@ fn open_kind(text: &str, item: u64) -> &'static str {
     }
 }
 
-type P3 = [f64; 3];
+pub type P3 = [f64; 3];
 
 fn dist_point_segment(p: P3, a: P3, b: P3) -> f64 {
     let ab = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
@@ -654,7 +659,7 @@ fn length(line: &[P3]) -> f64 {
 
 /// Whether the points lie in one plane: the plane through their centroid normal to the loop's Newell
 /// normal, within 1e-6 of the loop's size.
-fn planar(points: &[P3]) -> bool {
+pub fn planar(points: &[P3]) -> bool {
     let n = points.len();
     if n < 4 {
         return true;

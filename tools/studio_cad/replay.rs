@@ -129,6 +129,9 @@ pub fn replay_commands(
     sketches: &mut sketch::Sketches,
 ) -> Result<(), Error> {
     let mut ids = HashSet::new();
+    // Version 16 section 4.4: an import whose solid is not closed is refused `open`, unless a `repair`
+    // of its body follows, which then answers for it (section 5.1).
+    let repaired: HashSet<String> = commands.iter().filter_map(|c| match c { Command::Repair { body, .. } => Some(body.clone()), _ => None }).collect();
     for (index, cmd) in commands.into_iter().enumerate() {
         match cmd {
             Command::Sketch {
@@ -226,7 +229,10 @@ pub fn replay_commands(
                 item,
                 occurrence,
                 .. // version 16's name and appearance are display only
-            } => model.import(&mut ids, files, index, id, file, body, item, occurrence)?,
+            } => {
+                let open_ok = repaired.contains(&body);
+                model.import(&mut ids, files, index, id, file, body, item, occurrence, open_ok)?
+            }
             Command::Fillet { id, body, radius, edges } => {
                 model.blend(&mut ids, index, features::Blend::Fillet, id, body, radius, edges, scale)?
             }

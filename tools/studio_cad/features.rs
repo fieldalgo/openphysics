@@ -38,6 +38,8 @@ pub struct Features {
     splits: HashMap<String, [String; 2]>,
     /// The body each import made, with what the model reply says of it (version 7 section 10).
     imports: HashMap<String, Value>,
+    /// What each `repair` on a body did, in command order (version 16 section 5.1), for its reply entry.
+    repairs: HashMap<String, Vec<Value>>,
     /// What a pattern repeats of each extrusion, revolve or hole, with its body (version 8
     /// section 4).
     repeats: HashMap<String, (String, Repeat)>,
@@ -63,6 +65,7 @@ pub struct Part {
     pub tables: Vec<Vec<faces::ModelFace>>,
     pub unresolved_sources: Vec<String>,
     pub imports: HashMap<String, Value>,
+    pub repairs: HashMap<String, Vec<Value>>,
 }
 
 /// The time estimate's limit on F before meshing (version 9 section 7, "Time before meshing").
@@ -299,7 +302,7 @@ impl Features {
     pub fn part(self) -> Result<Part, Error> {
         let bodies: Vec<(&str, &Solid)> = self.bodies.iter().map(|(b, s)| (b.as_str(), s)).collect();
         let (tables, unresolved_sources) = faces::model_faces(&bodies, &self.created, &self.owners, &[])?;
-        Ok(Part { bodies: self.bodies, tables, unresolved_sources, imports: self.imports })
+        Ok(Part { bodies: self.bodies, tables, unresolved_sources, imports: self.imports, repairs: self.repairs })
     }
 
     /// Whether any feature has made a body.
@@ -313,6 +316,27 @@ impl Features {
         let bodies: Vec<(&str, &Solid)> = self.bodies.iter().map(|(b, s)| (b.as_str(), s)).collect();
         let refs = faces::references(&bodies, &self.owners);
         bodies.iter().zip(refs).map(|((id, solid), r)| (*id, &solid.body, r)).collect()
+    }
+
+    /// The solid of body `id`, for the features of other modules (repair.rs, region.rs).
+    pub fn solid(&self, id: &str) -> Option<&Solid> {
+        self.body(id)
+    }
+
+    /// Body `id` replaced by `solid`, in its place (a feature that changes a body in place).
+    pub fn replace_solid(&mut self, id: &str, solid: Solid) {
+        if let Some(slot) = self.bodies.iter_mut().find(|(b, _)| b == id) {
+            slot.1 = solid;
+        }
+    }
+
+    /// A `repair` command `id` done on `body` (version 16 section 5.1): its kind for references, the
+    /// sources it made (its patches), and what its reply entry says.
+    pub fn record_repair(&mut self, id: String, body: &str, made: impl IntoIterator<Item = String>, reply: Value) {
+        self.created.extend(made);
+        self.owners.ops.insert(id.clone(), "repair");
+        self.kinds.insert(id, "repair");
+        self.repairs.entry(body.to_string()).or_default().push(reply);
     }
 
     fn body(&self, id: &str) -> Option<&Solid> {
@@ -976,6 +1000,7 @@ impl Features {
         body: String,
         item: u64,
         occurrence: Vec<u64>,
+        open_ok: bool,
     ) -> Result<(), Error> {
         let path = format!("/commands/{index}");
         register(ids, &id)?;
@@ -988,9 +1013,9 @@ impl Features {
         // Stage 8b: an IGES file (its first line, as v16 section 3 decides) is read through its
         // STEP translation, its faces named by their IGES directory entries (iges.rs).
         let imported = if crate::iges::is_iges(&entry.text) {
-            crate::iges::import(&entry.text, item, &positions)
+            crate::iges::import_with(&entry.text, item, &positions, open_ok)
         } else {
-            step::import(&entry.text, item, &positions)
+            step::import_with(&entry.text, item, &positions, open_ok)
         }
         .map_err(|e| at(&path, e))?;
         let sources: Vec<Vec<String>> = imported.face_origin.iter().map(|n| vec![format!("{id}/face/{n}")]).collect();
@@ -1729,6 +1754,9 @@ impl Features {
             }
             if let Some(import) = self.imports.get(*id) {
                 entry["import"] = import.clone();
+            }
+            if let Some(repairs) = self.repairs.get(*id) {
+                entry["repairs"] = json!(repairs);
             }
             out.push(entry);
         }
