@@ -2881,7 +2881,7 @@ try {
       && /^Solved at second order: ten-node tetrahedra, [\d,]+ edge nodes added to the mesh's 122\.$/.test(en.second?.order ?? '')
       && unknowns(en.after.notes[0].text) === 3 * (122 + edgeNodes(en.second.order))
       && /^Stresses are each tetrahedron's mean/.test(en.second.means ?? '')
-      && en.first?.panel?.order === '1' && en.first.panel.notes.length === 0 && en.first.run?.count === 2 && en.first.run.order === null && /^Stresses are each/.test(en.first.run.means ?? '')
+      && en.first?.panel?.order === '1' && JSON.stringify(en.first.panel.notes.map(n => n.key)) === '["bending"]' && en.first.run?.count === 2 && en.first.run.order === null && /^Stresses are each/.test(en.first.run.means ?? '')
       && /^Study study15 \(Plate\) cannot be solved at second order yet: body body3 has a material whose Young's modulus is a table against temperature/.test(en.tables ?? '')
       && /^2차로 풀었습니다: 10절점 사면체/.test(ko.second?.order ?? '') && unknowns(ko.after?.notes?.[0]?.text) === unknowns(en.after.notes[0].text)
       && ko.first?.run?.order === null && /^스터디 study15\(Plate\): 아직 2차로 풀 수 없습니다/.test(ko.tables ?? ''),
