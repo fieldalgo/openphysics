@@ -2,7 +2,9 @@
 // SPDX-License-Identifier: Apache-2.0
 // 2D physics, the porous-media adapter (server side physics2d_porous.py): flow.darcy2d, steady Darcy flow, and
 // flow.darcy_transient2d, Darcy flow with storage in time (its storage coefficient, initial pore pressure, time
-// integration and study times; a type is opened from its shipped example, not converted). Its
+// integration and study times; a type is opened from its shipped example, not converted), and
+// mechanics.poroelasticity2d, Biot consolidation in plane strain (the skeleton's Young's modulus, Poisson's ratio and
+// Biot coefficient; each boundary's support, a displacement per component, or traction). Its
 // setters change values only (shapes are edited in the document) and refuse in named words before the document
 // changes. A document has one of two forms: named regions (geometry.components), whose properties are in
 // materials.<m>, or a rectangle (geometry.domain with mesh.subdivision_count), whose properties are on the physics
@@ -13,13 +15,15 @@
 // own (each is checked against Document.validate by the tests).
 
 export const ID='porous2d';
-export const DARCY='flow.darcy2d',TRANSIENT='flow.darcy_transient2d';
-export const TYPES=Object.freeze([DARCY,TRANSIENT]);
+export const DARCY='flow.darcy2d',TRANSIENT='flow.darcy_transient2d',BIOT='mechanics.poroelasticity2d';
+export const TYPES=Object.freeze([DARCY,TRANSIENT,BIOT]);
 export const SCHEMES=Object.freeze(['bdf2','backward_euler']);
 export const EXAMPLES_URL='/static/physics2d-porous-examples.json';
 
 export const STRINGS=Object.freeze({
- en:Object.freeze({title:'Porous media (Darcy flow)',kind_darcy:'Darcy flow (steady)',kind_transient:'Darcy flow in time (storage)',
+ en:Object.freeze({title:'Porous media (Darcy flow, consolidation)',kind_darcy:'Darcy flow (steady)',kind_transient:'Darcy flow in time (storage)',
+  kind_biot:'Poroelastic consolidation (Biot)',youngs_modulus:'Young\'s modulus E',poisson_ratio:'Poisson\'s ratio ν',biot_coefficient:'Biot coefficient α',
+  skeleton:'Skeleton',support:'Support',traction:'Traction',free:'Traction-free',mechanics:'Mechanics',component_free:'blank: free',
   storage:'Storage coefficient S',initial:'Initial pore pressure',integration:'Time integration',bdf2:'BDF2',backward_euler:'Backward Euler',
   times:'Study times',end_time:'End time',time_steps:'Time steps',uneven:'uneven times are edited in the document',
   materials:'Materials',medium:'Medium',permeability:'Permeability k',dynamic_viscosity:'Dynamic viscosity μ',
@@ -27,7 +31,9 @@ export const STRINGS=Object.freeze({
   source:'Fluid source',gravity:'Gravity',none:'none',element_order:'Pressure element order',element_size:'Element size',
   subdivisions:'Subdivisions (nx, ny)',tensor:'a tensor permeability is edited in the document',
   table:'a time table is edited in the document',value:'Value'}),
- ko:Object.freeze({title:'다공성 매질(다르시 유동)',kind_darcy:'다르시 유동(정상)',kind_transient:'시간에 따른 다르시 유동(저류)',
+ ko:Object.freeze({title:'다공성 매질(다르시 유동, 압밀)',kind_darcy:'다르시 유동(정상)',kind_transient:'시간에 따른 다르시 유동(저류)',
+  kind_biot:'다공탄성 압밀(Biot)',youngs_modulus:'영률 E',poisson_ratio:'푸아송 비 ν',biot_coefficient:'Biot 계수 α',
+  skeleton:'골격',support:'지지',traction:'견인력',free:'견인력 없음',mechanics:'역학',component_free:'비우면 자유',
   storage:'저류 계수 S',initial:'초기 간극 수압',integration:'시간 적분',bdf2:'BDF2',backward_euler:'후진 오일러',
   times:'해석 시간',end_time:'끝 시간',time_steps:'시간 걸음 수',uneven:'고르지 않은 시간은 문서에서 고칩니다',
   materials:'재료',medium:'매질',permeability:'투과도 k',dynamic_viscosity:'점성 계수 μ',
@@ -47,8 +53,9 @@ export function entryOf(doc){
  if(!isObject(e)||!TYPES.includes(e.type))fail(`The porous-media adapter runs ${TYPES.join(', ')}; this entry's type is ${JSON.stringify(e?.type)}.`);
  return {name,e};
 }
-export const kindWords=kind=>({[DARCY]:W.kind_darcy,[TRANSIENT]:W.kind_transient})[kind]??kind;
-const isTransient=e=>e.type===TRANSIENT;
+export const kindWords=kind=>({[DARCY]:W.kind_darcy,[TRANSIENT]:W.kind_transient,[BIOT]:W.kind_biot})[kind]??kind;
+const isTransient=e=>e.type===TRANSIENT||e.type===BIOT;
+const isBiot=e=>e.type===BIOT;
 /** Whether the document is a rectangle (properties on the entry) rather than named regions. */
 export const isRectangle=doc=>!isObject(doc?.geometry?.components);
 const componentOf=doc=>{const c=Object.values(doc.geometry.components);if(c.length!==1)fail('A 2D porous-media document has one geometry component.');return c[0];};
@@ -56,7 +63,8 @@ const componentOf=doc=>{const c=Object.values(doc.geometry.components);if(c.leng
 // the reader's spellings, the first the default
 export const UNITS=Object.freeze({
  permeability:{'m^2':1},viscosity:{'Pa s':1,'Pa*s':1},pressure:{Pa:1,kPa:1e3,MPa:1e6},flux:{'m/s':1},
- source:{'1/s':1},length:{m:1,mm:1e-3,cm:1e-2},storage:{'1/Pa':1},time:{s:1}});
+ source:{'1/s':1},length:{m:1,mm:1e-3,cm:1e-2},storage:{'1/Pa':1},time:{s:1},modulus:{Pa:1,kPa:1e3,MPa:1e6,GPa:1e9},
+ displacement:{m:1,mm:1e-3},traction:{Pa:1,kPa:1e3,MPa:1e6}});
 const QNUM=/^\s*([-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?)\s*(\S.*)?$/;
 /** "<number> <unit>" of a kind: {text, si}; refused in named words. */
 export function quantity(raw,kind,what,{sign='any'}={}){
@@ -117,6 +125,41 @@ export function setSource(doc,region,raw){
  (e.fluid_source_density??={})[region]=quantity(raw,'source','the fluid source density').text;
  return out;
 }
+const number=(raw,what)=>{const v=Number(String(raw??'').trim());
+ if(String(raw??'').trim()===''||!Number.isFinite(v))fail(`Enter ${what} as a number.`);return v;};
+/** The skeleton of a poroelastic medium: Young's modulus, Poisson's ratio (0 to 0.5) and the Biot coefficient (0 to 1). */
+export function setSkeleton(doc,key,{youngs_modulus,poisson_ratio,biot_coefficient}){
+ const out=copy(doc);if(!isBiot(entryOf(out).e))fail('Only a poroelastic document has a skeleton.');
+ const h=holderOf(out,key);
+ h.youngs_modulus=quantity(youngs_modulus,'modulus','Young\'s modulus',{sign:'positive'}).text;
+ const nu=number(poisson_ratio,'Poisson\'s ratio');if(!(nu>=0&&nu<0.5))fail('Poisson\'s ratio is from 0 up to (not including) 0.5.');
+ const alpha=number(biot_coefficient,'the Biot coefficient');if(!(alpha>0&&alpha<=1))fail('The Biot coefficient is above 0 and at most 1.');
+ h.poisson_ratio=nu;h.biot_coefficient=alpha;
+ return out;
+}
+const MECH_KEYS=['prescribed_displacement','traction'];
+/** A boundary's mechanics: {condition: 'support', x, y} (a displacement per component; blank leaves it free),
+ * {condition: 'traction', x, y} or {condition: 'free'}. A time table stays as written. */
+export function setMechanics(doc,name,{condition,x='',y=''}){
+ if(typeof name!=='string'||!name)fail('Name the boundary.');
+ const out=copy(doc),{e}=entryOf(out);if(!isBiot(e))fail('Only a poroelastic document has a skeleton\'s boundaries.');
+ for(const k of MECH_KEYS)if(e[k]?.[name]&&Object.values(e[k][name]).some(isObject))fail(`${name}: ${W.table}.`);
+ if(condition==='free'){for(const k of MECH_KEYS)dropKey(e,k,name);return out;}
+ if(condition==='support'){
+  const v={};for(const [c,raw] of [['x',x],['y',y]])if(!blank(raw))v[c]=quantity(raw,'displacement',`the ${c} displacement`).text;
+  if(!Object.keys(v).length)fail('A support fixes x, y or both; leave the boundary traction-free otherwise.');
+  dropKey(e,'traction',name);(e.prescribed_displacement??={})[name]=v;return out;}
+ if(condition==='traction'){
+  const v={x:quantity(blank(x)?'0 Pa':x,'traction','the x traction').text,y:quantity(blank(y)?'0 Pa':y,'traction','the y traction').text};
+  dropKey(e,'prescribed_displacement',name);(e.traction??={})[name]=v;return out;}
+ fail('A boundary\'s skeleton has a support, a traction or neither (traction-free).');
+}
+export function mechanicsOf(doc,name){
+ const {e}=entryOf(doc);
+ if(e.prescribed_displacement&&name in e.prescribed_displacement)return {condition:'support',...e.prescribed_displacement[name]};
+ if(e.traction&&name in e.traction)return {condition:'traction',...e.traction[name]};
+ return {condition:'free'};
+}
 /** In time: the initial pore pressure (blank: 0 Pa at the first time), the time integration and the study times. */
 export function setInitialPressure(doc,raw){
  const out=copy(doc),{e}=entryOf(out);if(!isTransient(e))fail('A steady Darcy document has no initial state.');
@@ -142,6 +185,7 @@ export function evenTimes(doc){
  return {end:`${v.at(-1)} ${t.unit}`,steps:v.length-1};
 }
 export function setElementOrder(doc,order){
+ if(isBiot(entryOf(doc).e))fail('A poroelastic document is Taylor–Hood (P2 displacement, P1 pressure); it takes no element order.');
  const k=Number(order);if(k!==1&&k!==2)fail('The element order is 1 or 2.');
  const out=copy(doc),{e}=entryOf(out);e.element_order=k;return out;
 }
@@ -190,9 +234,15 @@ export function treeRows(doc,refusal=null,record=null){
   rows.push([`media.${m.key}`,m.key==='entry'?W.medium:`${W.materials}: ${m.name}`,
    `k ${shownValue(h.permeability)}, μ ${shownValue(h.dynamic_viscosity)}`+(isTransient(e)?`, S ${shownValue(h.storage_coefficient)}`:'')+mark(m.key==='entry'?`physics.${name}.permeability`:`materials.${m.key}`)+
    (m.key==='entry'?mark(`physics.${name}.dynamic_viscosity`):'')]);}
+ if(isBiot(e))for(const m of media(doc)){const h=holderOf(doc,m.key);
+  rows.push([`skeleton.${m.key}`,m.key==='entry'?W.skeleton:`${W.skeleton}: ${m.name}`,`E ${shownValue(h.youngs_modulus)}, ν ${shownValue(h.poisson_ratio)}, α ${shownValue(h.biot_coefficient)}`+
+   mark(m.key==='entry'?`physics.${name}.youngs_modulus`:`materials.${m.key}.youngs_modulus`)]);}
  for(const b of boundaryNames(doc,record)){const s=conditionOf(doc,b);
   rows.push([`boundaries.${b}`,`${W.boundaries}: ${b}`,(s.condition==='impermeable'?W.impermeable:`${s.condition==='pressure'?W.pressure:W.flux} ${shownValue(s.value)}`)+
-   mark(`physics.${name}.prescribed_pore_pressure.${b}`)+mark(`physics.${name}.inward_volumetric_flux.${b}`)]);}
+   mark(`physics.${name}.prescribed_pore_pressure.${b}`)+mark(`physics.${name}.inward_volumetric_flux.${b}`)]);
+  if(isBiot(e)){const m=mechanicsOf(doc,b),comp=c=>m[c]===undefined?'free':shownValue(m[c]);
+   rows.push([`mechanics.${b}`,`${W.mechanics}: ${b}`,(m.condition==='free'?W.free:`${m.condition==='support'?W.support:W.traction} (x ${comp('x')}, y ${comp('y')})`)+
+    MECH_KEYS.map(k=>mark(`physics.${name}.${k}.${b}`)).join('')]);}}
  if(isRectangle(doc))rows.push(['source.domain',W.source,String(sourceOf(e,null)??W.none)+mark(`physics.${name}.fluid_source_density`)]);
  else for(const r of regionNames(doc))rows.push([`source.${r}`,`${W.source}: ${r}`,String(sourceOf(e,r)??W.none)+mark(`physics.${name}.fluid_source_density`)]);
  rows.push(['gravity',W.gravity,e.gravitational_acceleration?`(${e.gravitational_acceleration.join(', ')})`:W.none]);
@@ -202,7 +252,7 @@ export function treeRows(doc,refusal=null,record=null){
   const t=doc.study?.time?.values??[],even=evenTimes(doc);
   rows.push(['times',W.times,(t.length?`${t.length} times, ${t[0]} to ${t.at(-1)} ${doc.study.time.unit}${even?'':` (${W.uneven})`}`:'—')+mark('study')]);
  }
- rows.push(['element_order',W.element_order,`P${e.element_order??1}`]);
+ if(!isBiot(e))rows.push(['element_order',W.element_order,`P${e.element_order??1}`]);
  if(isRectangle(doc))rows.push(['mesh',W.subdivisions,`${(doc.mesh?.subdivision_count??['—','—']).join(' × ')}`+mark('mesh')]);
  else rows.push(['mesh',W.element_size,String(doc.mesh?.element_size??'—')+mark('mesh')]);
  return rows;
@@ -211,13 +261,15 @@ export function treeRows(doc,refusal=null,record=null){
 /** The tree row a refusal's path names (the refusal is shown at that row's settings). */
 export function rowOfPath(doc,path){
  const parts=String(path??'').split('.').map(x=>x.replace(/\[.*$/,''));
- if(parts[0]==='materials'&&parts[1])return `media.${parts[1]}`;
+ if(parts[0]==='materials'&&parts[1])return ['youngs_modulus','poisson_ratio','biot_coefficient'].includes(parts[2])?`skeleton.${parts[1]}`:`media.${parts[1]}`;
  if(parts[0]==='mesh')return 'mesh';
  if(parts[0]==='study')return 'times';
  if(parts[0]==='physics'){
   const key=parts[2]??'';
   if(['permeability','dynamic_viscosity','fluid_mass_density','storage_coefficient'].includes(key))return isRectangle(doc)?'media.entry':'type';
   if(key==='initial_pore_pressure')return 'initial';
+  if(['youngs_modulus','poisson_ratio','biot_coefficient'].includes(key))return isRectangle(doc)?'skeleton.entry':'type';
+  if(MECH_KEYS.includes(key)&&parts[3])return `mechanics.${parts[3]}`;
   if(key==='time_integration')return 'integration';
   if(BOUNDARY_KEYS.includes(key)&&parts[3])return `boundaries.${parts[3]}`;
   if(key==='fluid_source_density'){if(isRectangle(doc))return 'source.domain';const r=parts[3]??regionNames(doc)[0];return r?`source.${r}`:'type';}
@@ -244,6 +296,12 @@ export function settingsOf(doc,selection,h){
   if(isRectangle(doc)){const n=doc.mesh?.subdivision_count??['',''];out.push(h.form('data-pm-subdivisions',W.subdivisions,h.input('nx','nx',n[0])+h.input('ny','ny',n[1]))+h.refusedAt('mesh'));}
   else out.push(h.form('data-pm-size',W.element_size,h.input('element_size',W.element_size,doc.mesh?.element_size??''))+h.refusedAt('mesh'));
  }
+ else if(group==='skeleton'){const m=holderOf(doc,key);
+  out.push(h.form(`data-pm-skeleton="${h.esc(key)}"`,key==='entry'?W.skeleton:`${W.skeleton}: ${key}`,h.input('youngs_modulus',W.youngs_modulus,m.youngs_modulus??'')+
+   h.input('poisson_ratio',W.poisson_ratio,m.poisson_ratio??'')+h.input('biot_coefficient',W.biot_coefficient,m.biot_coefficient??''))+h.refusedAt(`skeleton.${key}`));}
+ else if(group==='mechanics'){const m=mechanicsOf(doc,key),tab=['x','y'].some(c=>isObject(m[c]));
+  out.push(h.form(`data-pm-mechanics="${h.esc(key)}"`,`${W.mechanics}: ${key}`,h.select('condition',W.condition,[['support',W.support],['traction',W.traction],['free',W.free]],m.condition)+
+   h.input('x',`x (${W.component_free})`,tab&&isObject(m.x)?W.table:m.x??'',tab?' readonly':'')+h.input('y',`y (${W.component_free})`,tab&&isObject(m.y)?W.table:m.y??'',tab?' readonly':''))+h.refusedAt(`mechanics.${key}`));}
  else if(group==='initial')out.push(h.form('data-pm-initial',W.initial,h.input('initial',W.initial,e.initial_pore_pressure??''))+h.refusedAt('initial'));
  else if(group==='integration')out.push(h.form('data-pm-integration',W.integration,h.select('scheme',W.integration,SCHEMES.map(s=>[s,W[s]]),e.time_integration??'bdf2'))+h.refusedAt('integration'));
  else if(group==='times'){const even=evenTimes(doc);
@@ -257,6 +315,8 @@ export function bindSettingsOf(host,edit){
  on('[data-pm-medium]',(f,d)=>edit(x=>setMedium(x,f.dataset.pmMedium,{permeability:d.get('permeability'),dynamic_viscosity:d.get('dynamic_viscosity'),
   ...(d.has('storage_coefficient')?{storage_coefficient:d.get('storage_coefficient')}:{})})));
  on('[data-pm-initial]',(f,d)=>edit(x=>setInitialPressure(x,d.get('initial'))));
+ on('[data-pm-skeleton]',(f,d)=>edit(x=>setSkeleton(x,f.dataset.pmSkeleton,{youngs_modulus:d.get('youngs_modulus'),poisson_ratio:d.get('poisson_ratio'),biot_coefficient:d.get('biot_coefficient')})));
+ on('[data-pm-mechanics]',(f,d)=>edit(x=>setMechanics(x,f.dataset.pmMechanics,{condition:d.get('condition'),x:d.get('x'),y:d.get('y')})));
  on('[data-pm-integration]',(f,d)=>edit(x=>setIntegration(x,d.get('scheme'))));
  on('[data-pm-times]',(f,d)=>edit(x=>setStudyTimes(x,d.get('end'),d.get('steps'))));
  on('[data-pm-boundary]',(f,d)=>edit(x=>setBoundary(x,f.dataset.pmBoundary,{condition:d.get('condition'),value:d.get('value')})));
