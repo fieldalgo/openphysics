@@ -107,6 +107,28 @@ def inset_top(text, gap):
     return f"{head}DATA;\n" + "".join(f"#{i}={b};\n" for i, b in sorted(ents.items())) + tail
 
 
+def inset_lifted_top(text, gap, lift):
+    """inset_top's box with the top's own vertices, lines and plane also moved `lift` mm up: each top edge `gap` in
+    from the wall's top edge and `lift` above it."""
+    inset = inset_top(text, gap)
+    base = max(int(m.group(1)) for m in re.finditer(r"#(\d+)=", text))
+    ents = {int(m.group(1)): m.group(2) for m in re.finditer(r"#(\d+)=(.*?);\s*$", inset, re.M)}
+    for i, b in list(ents.items()):
+        if i > base and b.startswith("CARTESIAN_POINT"):
+            x, y, z = map(float, re.search(r"\(([^()]*)\)\)", b).group(1).split(","))
+            ents[i] = f"CARTESIAN_POINT('',({x!r},{y!r},{z + lift!r}))"
+    top = next(i for i, b in ents.items() if b.startswith("ADVANCED_FACE('z1'"))
+    plane = int(re.findall(r"#(\d+)", ents[top])[-1])
+    frame = int(re.findall(r"#(\d+)", ents[plane])[0])
+    point = int(re.findall(r"#(\d+)", ents[frame])[0])
+    x, y, z = map(float, re.search(r"\(([^()]*)\)\)", ents[point]).group(1).split(","))
+    n = max(ents) + 1
+    ents[n] = f"CARTESIAN_POINT('',({x!r},{y!r},{z + lift!r}))"
+    ents[frame] = ents[frame].replace(f"#{point}", f"#{n}", 1)
+    head, _, rest = inset.partition("DATA;")
+    return f"{head}DATA;\n" + "".join(f"#{i}={b};\n" for i, b in sorted(ents.items())) + rest[rest.index("ENDSEC;"):]
+
+
 def entry(reply):
     assert reply["ok"], reply
     (body,) = reply["bodies"]
@@ -172,14 +194,15 @@ def test_an_open_body_without_patches_is_still_open(worker):
 
 
 def test_an_unmeasurable_result_reports_the_imported_body(worker):
-    """The box with its top inset 0.45 mm, repaired at 1 mm: the kernel's result is not sewn and its open edges
+    """The box with its top inset 0.45 mm and lifted 0.3 mm, repaired at 1 mm: the lid and the walls both lie off
+    each other's surfaces, so the exact path does not apply; the kernel's result is not sewn and its open edges
     cannot be counted, so the open refusal gives the imported body's measures and says so (`measured_on`
-    `import`, section 5.1): eight free edges in two planar loops, the widest gap 0.45 sqrt 2 at the corners."""
-    reply = replayed(worker, inset_top((DATA / "box_mm.step").read_text(encoding="utf-8"), 0.45), {"gap_mm": 1.0})
+    `import`, section 5.1): eight free edges in two planar loops, the widest gap at the corners."""
+    reply = replayed(worker, inset_lifted_top((DATA / "box_mm.step").read_text(encoding="utf-8"), 0.45, 0.3), {"gap_mm": 1.0})
     assert (reply["ok"], reply["code"], reply["path"], reply["params"]["reason"]) == (False, "CAD_REPAIR", "/commands/1", "open")
     assert reply["params"]["measured_on"] == "import"
     assert reply["params"]["free_edges"] == 8
-    assert reply["params"]["largest_gap_mm"] == pytest.approx(0.45 * math.sqrt(2), rel=1e-9)
+    assert reply["params"]["largest_gap_mm"] == pytest.approx(math.sqrt(2 * 0.45 ** 2 + 0.3 ** 2), rel=1e-9)
     assert sorted(loop["edges"] for loop in reply["params"]["loops"]) == [4, 4]
 
 
@@ -261,21 +284,39 @@ def top_face(body, z):
     return next(f for f in body["face_table"] if abs(f["centroid_mm"][2] - z) < 1e-9)
 
 
-def test_a_gap_sewn_above_the_body_tolerance_is_excused_within_four_point_one_times(worker):
-    """The box whose top lies 0.05 mm inside the walls' edges, repaired at 0.11 mm: the kernel sews the four
-    pairs (each 0.05 sqrt 2 at its corner), and each sewn edge carries twice its gap (on the widened domains). The
-    kernel's check fails only its tolerance tests #59 and #82 there, which section 5.1 excuses (Q14): the box is
-    kept, 1000 mm3, and the reply says so. The top keeps its own source through the kernel's reordering."""
+def test_an_in_plane_gap_is_closed_exactly(worker):
+    """The box whose top lies 0.05 mm inside the walls' edges, repaired at 0.11 mm: the exact path (section 5.1)
+    extends the top on its own plane until it meets the walls, so the box is closed with its exact shape, 1000 mm3
+    and 700 mm2, at the body's own tolerance, nothing excused (`method` `extend`). Each face keeps its source."""
     text = inset_top((DATA / "box_mm.step").read_text(encoding="utf-8"), 0.05)
     body, rep = sewn_entry(replayed(worker, text, {"gap_mm": 0.11}))
+    assert rep["method"] == "extend"
     assert body["measure"]["volume"] == pytest.approx(1000.0, rel=1e-12)
-    assert rep["tolerance_excused"] is True
-    assert rep["repaired"]["sewn"] == 4
-    assert rep["repaired"]["largest_gap_mm"] == pytest.approx(0.05 * math.sqrt(2), rel=1e-9)
-    assert rep["largest_tolerance_mm"] == pytest.approx(2 * 0.05 * math.sqrt(2), rel=1e-6)
-    assert rep["largest_tolerance_mm"] <= 4.1 * rep["repaired"]["largest_gap_mm"]
+    assert body["measure"]["area"] == pytest.approx(700.0, rel=1e-12)
+    assert rep["tolerance_excused"] is False
+    # the exact path measures each free edge's gap at its middle, 0.05 here (the kernel's sewing, at a corner)
+    assert rep["repaired"]["largest_gap_mm"] == pytest.approx(0.05, rel=1e-9)
+    assert rep["largest_tolerance_mm"] < 1e-6
     assert top_face(body, 5.0)["reference"] == "body3/import2/face/166"
     assert top_face(body, 0.0)["reference"] == "body3/import2/face/154"
+
+
+def test_a_gap_sewn_above_the_body_tolerance_is_excused_within_four_point_one_times(worker):
+    """The box whose top lies 0.05 mm inside the walls' edges and 0.02 mm above them, repaired at 0.12 mm: lid and
+    walls both lie off each other's surfaces, so the exact path does not apply and the kernel sews the four pairs,
+    each sewn edge carrying twice its gap. The kernel's check fails only its tolerance tests #59 and #82 there,
+    which section 5.1 excuses (Q14): kept, `method` `kernel`, the reply saying so. Its measures are those of a body
+    closed within that tolerance: the volume of the lid at 5.02 mm, the area of walls 5 mm high."""
+    text = inset_lifted_top((DATA / "box_mm.step").read_text(encoding="utf-8"), 0.05, 0.02)
+    body, rep = sewn_entry(replayed(worker, text, {"gap_mm": 0.12}))
+    assert rep["method"] == "kernel"
+    assert rep["tolerance_excused"] is True
+    assert rep["repaired"]["sewn"] == 4
+    assert rep["repaired"]["largest_gap_mm"] == pytest.approx(math.sqrt(2 * 0.05 ** 2 + 0.02 ** 2), rel=1e-9)
+    assert rep["largest_tolerance_mm"] == pytest.approx(2 * rep["repaired"]["largest_gap_mm"], rel=1e-6)
+    assert body["measure"]["volume"] == pytest.approx(200 * 5.02, rel=1e-12)
+    assert body["measure"]["area"] == pytest.approx(700.0, rel=1e-12)
+    assert top_face(body, 5.0)["reference"] == "body3/import2/face/166"
 
 
 def inset_cylinder(worker, g, r=5.0, h=10.0):
@@ -301,23 +342,24 @@ def inset_cylinder(worker, g, r=5.0, h=10.0):
     return f"{head}DATA;\n" + "".join(f"#{i}={b};\n" for i, b in sorted(ents.items())) + rest[rest.index("ENDSEC;"):]
 
 
-def test_a_sewn_curved_edge_is_excused(worker):
-    """The cylinder r 5 with its top circle 0.05 mm short: the sewn circle carries 4 times its gap, within 4.1;
-    excused, 250 pi mm3, the top at z = 10 still the export's end face."""
+def test_a_curved_gap_is_closed_exactly(worker):
+    """The cylinder r 5 with its top circle 0.05 mm short: the top is extended on its plane until it meets the
+    cylinder, 250 pi mm3, the area of the whole cylinder, nothing excused (the curved edges the kernel sews carry
+    4 times their gap; section 5.1's excuse of them is covered by the worker's unit tests)."""
     body, rep = sewn_entry(replayed(worker, inset_cylinder(worker, 0.05), {"gap_mm": 0.11}))
+    assert rep["method"] == "extend"
     assert body["measure"]["volume"] == pytest.approx(250 * math.pi, rel=1e-12)
-    assert rep["tolerance_excused"] is True
-    assert rep["repaired"]["largest_gap_mm"] == pytest.approx(0.05, rel=1e-9)
-    assert rep["largest_tolerance_mm"] == pytest.approx(4 * 0.05, rel=1e-9)
-    assert rep["largest_tolerance_mm"] <= 4.1 * 0.05
+    assert body["measure"]["area"] == pytest.approx(2 * math.pi * 5 * 10 + 2 * math.pi * 25, rel=1e-9)
+    assert rep["tolerance_excused"] is False
+    assert rep["largest_tolerance_mm"] < 1e-4
     assert top_face(body, 10.0)["area_mm2"] == pytest.approx(25 * math.pi, rel=1e-9)
 
 
 def test_an_excused_body_takes_later_features_exactly(worker):
-    """After the excused repair of the inset box, a 2 mm hole cut through it by an extrusion and by a boolean
-    leaves 1000 - 5 pi exactly, and the box exported as STEP reads back at 1000 mm3."""
+    """After the excused repair of the inset and lifted box, a 2 mm hole 5 mm deep cut by an extrusion and by a
+    boolean removes 5 pi exactly, and the box exported as STEP reads back with the same volume."""
     import cad_enclosure_docs as E
-    text = inset_top((DATA / "box_mm.step").read_text(encoding="utf-8"), 0.05)
+    text = inset_lifted_top((DATA / "box_mm.step").read_text(encoding="utf-8"), 0.05, 0.02)
     solid = listed(worker, text)
     sha256, size = cad_replay.text_digest(text)
     base = cad_replay.upgrade({"format": "openphysics-cad", "version": 9, "name": "Repair", "unit": "mm", "next_id": 4,
@@ -325,31 +367,44 @@ def test_an_excused_body_takes_later_features_exactly(worker):
                                "workplanes": [], "commands": [{"op": "import", "id": "import2", "file": "file1", "body": "body3",
                                                                "item": solid["item"], "occurrence": solid["occurrence"]}],
                                "materials": [], "bodies": [], "interfaces": [], "conditions": []})["document"]
-    base["commands"].append({"op": "repair", "id": "repair4", "body": "body3", "gap_mm": 0.11})
+    base["commands"].append({"op": "repair", "id": "repair4", "body": "body3", "gap_mm": 0.12})
     base["next_id"] = 30
+    repaired = entry(cad_replay.replay(base))
+    assert repaired["repairs"][0]["tolerance_excused"] is True
+    volume = repaired["measure"]["volume"]
     for extra in ([E.circle("sketch11", "XY", 5, 5, 1, "H"), E.ext("e12", "sketch11", "body3", "cut", 5)],
                   [E.circle("sketch11", "XY", 5, 5, 1, "H"), E.ext("e12", "sketch11", "body13", "new", 5),
                    {"op": "boolean", "id": "b14", "body": "body3", "operation": "cut", "tools": ["body13"]}]):
         doc = copy.deepcopy(base)
         doc["commands"] += extra
         body = next(b for b in cad_replay.replay(doc)["bodies"] if b["id"] == "body3")
-        assert body["measure"]["volume"] == pytest.approx(1000 - 5 * math.pi, rel=1e-12)
+        assert body["measure"]["volume"] == pytest.approx(volume - 5 * math.pi, rel=1e-12)
     exported = cad_replay.step_export(base)
     assert exported["ok"], exported
-    assert entry(replayed(worker, exported["text"]))["measure"]["volume"] == pytest.approx(1000.0, rel=1e-12)
+    assert entry(replayed(worker, exported["text"]))["measure"]["volume"] == pytest.approx(volume, rel=1e-12)
 
 
-@pytest.mark.parametrize("lift", [0.01, 0.05, 0.1])
-def test_a_lid_lifted_off_its_walls_is_sewn(worker, lift):
-    """The box with its top lifted `lift` mm off the walls' edges, repaired at 1.5 x the lift: the walls'
-    parameter ranges are widened before the kernel sews (section 5.1), so the sewn edges lie inside them and
-    SMLib's face-domain tests pass; the walls meet the lid, 20 x 10 x (5 + lift), and the tolerance tests on the
-    sewn edges are excused (2 x the gap). The lid keeps its source."""
+@pytest.mark.parametrize("lift", [0.01, 0.05, 0.1, 0.5, 1.0])
+def test_a_lid_lifted_off_its_walls_is_closed_exactly(worker, lift):
+    """The box with its top lifted `lift` mm off the walls' edges, repaired at the lift (at most 1 mm): the exact
+    path extends the walls on their planes up to the lid, 20 x 10 x (5 + lift) to the bit, at the body's own
+    tolerance, nothing excused. The lid keeps its source."""
     from test_studio_cad_open_shells import lifted_top
     text = lifted_top((DATA / "box_mm.step").read_text(encoding="utf-8"), lift)
-    body, rep = sewn_entry(replayed(worker, text, {"gap_mm": 1.5 * lift}))
+    body, rep = sewn_entry(replayed(worker, text, {"gap_mm": min(1.0, 1.5 * lift)}))
+    assert rep["method"] == "extend"
     assert body["measure"]["volume"] == pytest.approx(200 * (5 + lift), rel=1e-12)
-    assert rep["tolerance_excused"] is True
+    assert body["measure"]["area"] == pytest.approx(400 + 60 * (5 + lift), rel=1e-12)
+    assert rep["tolerance_excused"] is False
     assert rep["repaired"]["largest_gap_mm"] == pytest.approx(lift, rel=1e-9)
-    assert rep["largest_tolerance_mm"] <= 4.1 * rep["repaired"]["largest_gap_mm"]
+    assert rep["largest_tolerance_mm"] < 1e-4
     assert top_face(body, 5 + lift)["reference"] == "body3/import2/face/166"
+
+
+def test_a_gap_wider_than_gap_mm_is_not_closed(worker):
+    """gap_mm stays the user's bound on the exact path too: the lid lifted 0.5 mm, repaired at 0.4 mm, is not
+    closed."""
+    from test_studio_cad_open_shells import lifted_top
+    text = lifted_top((DATA / "box_mm.step").read_text(encoding="utf-8"), 0.5)
+    reply = replayed(worker, text, {"gap_mm": 0.4})
+    assert (reply["ok"], reply["code"], reply["params"]["reason"]) == (False, "CAD_REPAIR", "open")
