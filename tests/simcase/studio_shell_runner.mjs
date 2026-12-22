@@ -8,10 +8,9 @@
 //   drawn  {record, doc, scale, triangle} -> the drawn values, deformed positions, A1 facet frame, ε(z) (P5)
 //   paths  {doc, paths}                -> the field each refusal path names (P6)
 import {readFileSync} from 'node:fs';
-import {pathToFileURL} from 'node:url';
 
 const [moduleUrl]=process.argv.slice(2);
-const M=await import(moduleUrl??pathToFileURL(new URL('../../packages/simcase/src/simcase/studio/static/workspace-shell.mjs',import.meta.url).pathname).href);
+const M=await import(moduleUrl);
 const request=JSON.parse(readFileSync(0,'utf8'));
 const SETTERS={setPlanform:M.setPlanform,setCells:M.setCells,setQuantity:M.setQuantity,setPoissonRatio:M.setPoissonRatio,
  setShearCorrection:M.setShearCorrection,setSurface:M.setSurface,setSectionKind:M.setSectionKind,setLayer:M.setLayer,addLayer:M.addLayer,
