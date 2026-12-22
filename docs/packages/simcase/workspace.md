@@ -629,6 +629,9 @@ and the order 2 counts in the estimate before a run are not built yet.
 
 In the Studies panel, a structural or thermo-structural study of a version 16 model has **Element order**: *First
 order (4-node tetrahedra)* or *Second order (10-node tetrahedra)*; **Apply** writes 2, or removes the key for 1.
+At first order the panel says, in one line, that first-order elements can give much too small a bending deflection
+(on public parts it came out 21–73 % below second order) and recommends second order where the part bends; the
+default order stays first.
 At second order the panel says what the study costs on the mesh shown: about how many unknowns instead of the
 first-order count (three per node; the edge nodes from Euler's relation, the mesh's nodes plus its tetrahedra plus
 half its boundary triangles less one, exact for one body), and, for a
