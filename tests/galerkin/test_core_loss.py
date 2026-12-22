@@ -191,10 +191,35 @@ def test_c5_levels_that_differ_by_rounding():
             for size in 10.0 ** np.arange(-16, -9):
                 loss = total(y + size * noise, t)
                 assert np.isfinite(loss) and loss > 0
-                if size <= 1e-12:                                                    # above, the levels are no longer equal
-                    assert abs(loss / exact - 1) <= 1e-11
+                assert abs(loss / exact - 1) <= 1e-11 + 10 * size
                 pieces = [h for _, loop in module._closed_loops(y + size * noise, np.diff(t)) for *_, h in loop]
                 assert min(pieces) > 0
+
+
+@pytest.mark.parametrize("third", [0.15, 0.3, 0.5])
+def test_c5_two_symmetric_peaks_with_noise(third):
+    """sin + h sin 3wt has two equal peaks per half period: the noise must not decide which of them cuts the loop."""
+    x = np.linspace(0, 1, 401)
+    y = np.sin(2 * np.pi * x) + third * np.sin(6 * np.pi * x)
+    exact = total(y, x / F)
+    for size in (1e-13, 1e-11, 1e-9, 1e-7):
+        for seed in range(10):
+            z = y + size * np.random.default_rng(seed).uniform(-1, 1, 401)
+            z[-1] = z[0]
+            assert abs(total(z, x / F) / exact - 1) <= 1e-12 + 10 * size
+
+
+def test_c5_two_symmetric_peaks_in_a_transient_solve():
+    """The same current in the ring core: B has the shape of the current in every element, up to the solver's rounding."""
+    x = np.linspace(0, 1, 41)
+    current = 5 * (np.sin(2 * np.pi * x) + 0.5 * np.sin(6 * np.pi * x))
+    mesh = planar_cases.coax_mesh(1e-3, 2e-3, 3e-3, 1e-3, 0)
+    core = np.asarray(mesh.regions) == 2
+    field = solve_transient_eddy_current(mesh, time=x / F, current={"wire": lambda s: float(np.interp(s * F, x, current))},
+                                         **RING).magnetic_flux_density[:, core]
+    loss = waveform_core_loss(magnetic_flux_density=field, time=x / F, loss=LAW).core_loss_density
+    span = np.linalg.norm(np.ptp(field, axis=0), axis=1)
+    assert np.abs(loss / span ** BETA / (total(current, x / F) / np.ptp(current) ** BETA) - 1).max() <= 1e-8
 
 
 def test_c5_the_vectorised_path_agrees_with_the_loops():

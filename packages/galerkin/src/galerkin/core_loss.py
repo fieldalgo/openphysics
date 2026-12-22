@@ -45,9 +45,11 @@ __all__ = ["SteinmetzLoss", "BertottiLoss", "CoreLossResult", "sinusoidal_core_l
 # NEGLIGIBLE_RANGE of the largest one are exempt.
 PERIODICITY_TOLERANCE = 1e-2
 NEGLIGIBLE_RANGE = 1e-6
-# Two levels of a waveform closer than this fraction of its range are the same level when its loops are closed: the
-# rounding of a drift removal or a change of axes (1e-16 to 1e-15) must not decide how a minor loop is cut out.
-EQUAL_LEVELS = 1e-12
+# Two levels of a waveform closer than this fraction of its range are the same level when its loops are closed. Peaks that
+# are equal by symmetry, such as those of sin(wt) + h sin(3wt), come out of a solve with its rounding (1e-10 of the range
+# in a linear transient solve) or its iteration tolerance (1e-10 in A), and which of them is the higher must not decide
+# how the loops are cut: that changes the loss by several per cent. Treating levels as equal changes it by about 1e-6.
+EQUAL_LEVELS = 1e-6
 
 
 def _exponent(value, name, least):
