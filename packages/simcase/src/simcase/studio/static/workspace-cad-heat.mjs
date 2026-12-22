@@ -14,7 +14,8 @@ import {studyText} from './workspace-cad-studies.mjs';
 import {cadContacts,cadContactWarning,cadContactWarningText} from './workspace-cad-contacts.mjs';
 
 const element=(tag,text)=>{const el=document.createElement(tag);el.textContent=text;return el;};
-const format=n=>Number(n.toPrecision(9)).toString();
+// six significant digits, as the Results tables write a value (stage 8: nine gave "300–610.383131 K")
+const format=n=>Number(n.toPrecision(6)).toString();
 function depth(doc){const e=doc.commands.find(c=>c.op==='extrude');return e?e.depth*CAD_UNITS[doc.unit]:null;}
 const isV3=r=>cadResultName(r?.result)==='cad-steady-heat-v4';
 /** The temperature range of a record: version 4 and 5 values carry it, -v3 per body. */
