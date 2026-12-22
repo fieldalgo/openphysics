@@ -36,6 +36,7 @@ __all__ = ["Document", "DocumentError", "FORMAT", "examples", "__version__",
            "solve_conjugate_heat3d", "check_conjugate_heat3d",
            "conjugate_heat2d_mesh", "solve_conjugate_heat2d",
            "solve_flow3d", "check_flow3d",
+           "porous2d_mesh", "solve_porous2d",
            "providers", "multiphysics", "result_types", "sweep_point", "sweep_values", "export",
            "optimize", "OptimizationResult", "OptimizationError",
            "uncertainty", "uncertainty_plan", "UncertaintyResult", "UncertaintyError",
@@ -123,6 +124,7 @@ def _import_runner() -> None:
     from .topology3d import check_topology3d, solve_topology3d, topology3d_supports
     from .conjugate_heat3d import check_conjugate_heat3d, solve_conjugate_heat3d
     from .conjugate_heat2d import conjugate_heat2d_mesh, solve_conjugate_heat2d
+    from .porous2d import porous2d_mesh, solve_porous2d
     from .em_rotating_machine2d import machine_meshes, solve_rotating_machine2d
     from .em_transient_eddy2d import solve_transient_eddy2d, transient_eddy2d_mesh
     from .flow2d import flow2d_mesh, solve_flow2d
