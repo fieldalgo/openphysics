@@ -10,6 +10,8 @@ fictitious NAME  the mesh's own interior resonance near NAME (pi, j1, 2pi, cube3
 sweep PART       61 frequencies, ka = 2 to 7, of the rigid sphere, 162 nodes (PART 0-3: a quarter of them)
 monopoles NAME K cube or two spheres with point sources inside (exact outside), three meshes
 quadrature K     the default against the refined quadrature, 642 nodes
+power            radiated power of the translating and the pulsating sphere, ka = 1e-3 to 3, 162 and 642 nodes, and of
+                 the sphere translating in a plane wave, against closed forms
 cost M           time and peak memory of one public solve on the sphere mesh M (10 M^2 + 2 nodes)
 
 Results and thresholds: docs/packages/galerkin/acoustics3d_boundary.md. Prints one line per value; asserts nothing.
@@ -17,6 +19,7 @@ Results and thresholds: docs/packages/galerkin/acoustics3d_boundary.md. Prints o
 from pathlib import Path
 import sys
 import time
+import warnings
 
 import numpy as np
 from scipy.optimize import minimize_scalar
@@ -194,6 +197,39 @@ def quadrature(k):
               f"ratio {change / error:.4f}", flush=True)
 
 
+def _public(surface, k, velocity, wave=None):
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", UserWarning)                                    # coarse meshes on purpose
+        return module.solve_acoustic_exterior_3d(surface, frequency=cases.frequency(k), mass_density=cases.RHO,
+                                                 speed_of_sound=cases.C, outward_normal_velocity=velocity,
+                                                 incident=wave)
+
+
+def power():
+    meshes = [cases.sphere_mesh(m) for m in (4, 8)]
+    surfaces = [_surface(mesh) for mesh in meshes]
+    tilts = [cases.normals(*mesh)[:, 2] for mesh in meshes]
+    for k in (1e-3, 1e-2, 3e-2, 0.1, 0.3, 1.0, 3.0):
+        for name, exact, shape in (("translating", cases.oscillating_power(k), tilts),
+                                   ("pulsating", cases.pulsating_power(k), [np.ones(len(t)) for t in tilts])):
+            coarse, fine = (abs(_public(s, k, -v).radiated_power / exact - 1) for s, v in zip(surfaces, shape))
+            print(f"ka={k:g} {name}: {fine:.3e} order {np.log2(coarse / fine):.2f}", flush=True)
+    for k in (1e-2, 0.1, 1.0, 3.0):
+        for ratio in (1.0, 1000.0):                         # the wave's work over the power of the sphere's own sound
+            scaled, total = [], []
+            for degrees in (0, 45, 90, 135):
+                speed = 1e-3 * np.exp(1j * np.radians(degrees))
+                own, work = cases.translating_power_in_wave(k, speed, 1.0)
+                amplitude = ratio * own / abs(work)
+                own, work = cases.translating_power_in_wave(k, speed, amplitude)
+                got = _public(surfaces[1], k, -speed * tilts[1],
+                              module.PlaneWave(direction=(0, 0, 1), acoustic_pressure=amplitude)).radiated_power
+                scaled.append(abs(got - own - work.real) / (own + abs(work)))
+                total.append(abs(got / (own + work.real) - 1))
+            print(f"in a wave, ka={k:g}, work/own power {ratio:g}: worst of four phases {max(scaled):.3e} of own + |work|, "
+                  f"{max(total):.3e} of the total", flush=True)
+
+
 def _status(name):
     with open("/proc/self/status", encoding="ascii") as handle:                                    # Linux only
         return next(int(line.split()[1]) * 1024 for line in handle if line.startswith(name))
@@ -204,16 +240,25 @@ def cost(m):
     surface = _surface(mesh)
     estimate = elements.workspace_bytes(surface.num_triangles, surface.num_nodes)
     before = _status("VmRSS")
+    spent = []
+    integrate = elements.far_intensity
+
+    def timed(*arguments):
+        begin = time.perf_counter()
+        value = integrate(*arguments)
+        spent.append(time.perf_counter() - begin)
+        return value
+    elements.far_intensity = timed
     start = time.perf_counter()
     result = module.solve_acoustic_exterior_3d(surface, frequency=cases.frequency(3.0), mass_density=cases.RHO,
                                                speed_of_sound=cases.C, incident=WAVE,
                                                outward_normal_velocity=1e-3 * cases.normals(*mesh)[:, 2])
     seconds = time.perf_counter() - start
     rise = _status("VmHWM") - before
-    print(f"nodes={surface.num_nodes}: {seconds:.1f} s, peak rise {rise / 2 ** 20:.0f} MiB, "
+    print(f"nodes={surface.num_nodes}: {seconds:.1f} s, power integral {sum(spent):.1f} s, peak rise {rise / 2 ** 20:.0f} MiB, "
           f"estimate {estimate / 2 ** 20:.0f} MiB, ratio {rise / estimate:.3f}, |p| max {abs(result.acoustic_pressure).max():.4f}")
 
 
 if __name__ == "__main__":
     {"spheres": spheres, "fictitious": fictitious, "sweep": sweep, "monopoles": monopoles, "quadrature": quadrature,
-     "cost": cost}[sys.argv[1]](*sys.argv[2:])
+     "power": power, "cost": cost}[sys.argv[1]](*sys.argv[2:])
