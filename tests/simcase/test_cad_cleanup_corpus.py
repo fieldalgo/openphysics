@@ -160,7 +160,10 @@ def test_open_solid_measures_follow_from_the_files(cid):
     if e["repairable_at_mm"] is None:
         assert m["repairable_at_mm"] is None
     else:
-        assert m["repairable_at_mm"] == pytest.approx(e["repairable_at_mm"]["value"], abs=1e-9)
+        want = e["repairable_at_mm"]
+        assert want["max"] - want["min"] == pytest.approx(1e-6, abs=1e-15) and want["float_slack"] == 1e-12
+        # the files' exact gaps are the lower end: an estimate below the gap would not repair
+        assert m["repairable_at_mm"] == pytest.approx(want["min"], abs=1e-9)
     if "loops" in e:
         got = sorted(m["loops"], key=lambda x: x[1])
         assert len(got) == e["loops"]["count"]
