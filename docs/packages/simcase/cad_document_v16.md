@@ -4,10 +4,12 @@
 
 [Documentation home](../../README.md) · [Experimental workspace](workspace.md#dimensioned-cad-documents) · [Version 15](cad_document_v15.md) · [Version 13](cad_document_v13.md) · [Version 7](cad_document_v7.md) · [Support](cad_support.md)
 
-**Status: planned contract (draft for review).** This page is the contract for stage 8 of Studio CAD, its
+**Status: partly implemented.** Version 16 is partly implemented: the IGES listing and import (sections 3
+and 4.6) in the CAD worker and Studio; the other sections are planned, and Studio and the worker do not read
+or write them yet. This page is the contract for stage 8 of Studio CAD, its
 first round: what a STEP file brings into a model (stage 8b), the operations that prepare an imported or
 built shape for analysis (stage 8c), and the regions an analysis needs beside the parts (stage 8d).
-Studio and the CAD worker do not read or write version 16 yet. The tracks of section 13 implement it, and
+The tracks of section 13 implement it, and
 the acceptance cases are registered apart from them (section 12). The user decided Q3, Q5 and Q9 on 2026-12-22
 (stay within the pinned kernel) and Q10, and the coordinator Q1, Q2, Q4, Q6 to Q8 and Q12; Q4a, Q11 and Q13 wait for tracks B, C and F
 (section 14). A later change may amend this page. The amending change must edit this
@@ -592,3 +594,9 @@ stands as written, so this page can be implemented with them open:
   files written by other systems (of the NIST CTC 01–05 parts): their gaps decide the width, measured after
   track F has separated the causes of their other refusals. Those files are a report-only set, not part of
   the registered corpus.
+
+Values awaiting confirmation (not questions; each is fixed before its implementation lands):
+
+- The most faces one `defeature` removes, 500 in section 7, is provisional until track B measures it.
+- The `cavity` row of section 8 (a solid from an inner shell on the pinned kernel) waits for track B's
+  confirmation.
