@@ -1458,6 +1458,14 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "Table 7 was computed from densities and Eq. (24) fitted to it"
   - **Next action:** not documented
   - **Impact:** physmat — material properties for physics solvers: not established: "Pichler's Table 6 V/V0 is not D₀/D to 5×10⁻⁴"
+- **Item** ([Further metals](../packages/physmat/overview.md#further-metals)): - Titanium c_p (alpha phase), 298.15–1100 K: NASA/TP-3287/REV1 Table III.46 against NIST-JANAF is registered, not met. The largest spread is 13.29 % at 1100 K, beyond twice the class tolerance (6 %); it is 3.28 % at 800 K and at most 1.91 % at the other eight temperatures. The registered range is not shortened after the comparison.
+  - **Cause:** not documented
+  - **Next action:** not documented
+  - **Impact:** physmat — material properties for physics solvers: not established: "The largest spread is 13.29 % at 1100 K, beyond twice the class tolerance (6 %)"
+- **Item** ([Further metals](../packages/physmat/overview.md#further-metals)): - Iron thermal conductivity: registered, not met. The second source's equation (Hust & Lankford 1984) had to reproduce its report's own Table 4.4.1 within 0.5 W/(m K) at 30 points before any comparison; one misses (78.48 against 79 at 300 K, RRR 100). The pair with Ho, Powell & Liley was not compared.
+  - **Cause:** not documented
+  - **Next action:** not documented
+  - **Impact:** physmat — material properties for physics solvers: not established: "one misses (78.48 against 79 at 300 K, RRR 100)"
 - **Item** ([Fluids at 1 atm](../packages/physmat/overview.md#fluids-at-1-atm)): - Air thermal conductivity, 200–600 K: Circular 564 Table 2-9 against TP-1906 is registered, not met. The largest spread is 4.85 % at 500 K, beyond twice the class tolerance (4 %) at 400–600 K; Circular 564 states its conductivity "within 4 percent".
   - **Cause:** not documented
   - **Next action:** not documented

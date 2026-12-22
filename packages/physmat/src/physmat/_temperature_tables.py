@@ -47,6 +47,10 @@ have several second sources (``second`` a list): each is assessed by the same ru
 the cross-check names each with its own spread. A second source may be a single printed point at a stated
 temperature (``"form": "point"``), compared at that temperature only, where the registration says so.
 
+Further metal records live in ``metal_tables.json`` (same record shape). Its ``materials`` are new records; its
+``additions`` give further property keys to a record of ``temperature_tables.json``, whose file is unchanged. An
+addition never replaces a property, and its description is appended to the record's.
+
 A third kind holds a **value at a stated temperature** (``"kind": "value_at_temperature"``, registered for density
 only): the printed value and the exact scale to SI, and the source's temperature, either a number in K
 (``temperature_k``) or, when the source states none, a text (``temperature_text``) that no code path turns into a
@@ -92,6 +96,14 @@ def _fluid_data() -> dict:
 
 
 FLUID_DATA = _fluid_data()
+
+
+def _metal_data() -> dict:
+    text = resources.files(__package__).joinpath("metal_tables.json").read_text(encoding="utf-8")
+    return json.loads(text)
+
+
+METAL_DATA = _metal_data()
 
 #: the unit string of each property key a table may hold: the constants file's, and electrical conductivity
 UNIT = {**_thermomechanical.UNIT, "electrical_conductivity": "S/m", "dynamic_viscosity": "Pa s"}
@@ -555,7 +567,28 @@ def _material(record: dict) -> Material:
     return Material(record["name"], None, source, properties=props, description=record["description"])
 
 
-MATERIALS: list[Material] = [_material(r) for r in DATA["materials"] + ALLOY_DATA["materials"] + FLUID_DATA["materials"]]
+def with_additions(records: list[dict], additions: list[dict]) -> list[dict]:
+    """``records`` with each addition's property keys appended to the record it names. ValueError for an unknown or
+    repeated name and for a key the record already has: an addition never replaces a value."""
+    names = [a["name"] for a in additions]
+    if len(set(names)) != len(names) or not set(names) <= {r["name"] for r in records}:
+        raise ValueError(f"additions must each name one existing record: {names}")
+    by_name = {a["name"]: a for a in additions}
+    out = []
+    for record in records:
+        added = by_name.get(record["name"])
+        if added is not None:
+            both = sorted(set(record["properties"]) & set(added["properties"]))
+            if both:
+                raise ValueError(f"{record['name']}: an addition may not replace {both}")
+            record = dict(record, properties={**record["properties"], **added["properties"]},
+                          description=f"{record['description']} {added['description']}")
+        out.append(record)
+    return out
+
+
+MATERIALS: list[Material] = [_material(r) for r in with_additions(DATA["materials"], METAL_DATA["additions"])
+                             + ALLOY_DATA["materials"] + METAL_DATA["materials"] + FLUID_DATA["materials"]]
 BY_NAME: dict[str, Material] = {m.name: m for m in MATERIALS}
 
 
