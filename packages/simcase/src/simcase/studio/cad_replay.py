@@ -57,7 +57,11 @@ def cancelled():
 
 
 def as_task(task, operation, *args, **kwargs):
-    """``operation(*args, **kwargs)`` with ``task`` (a valid id, else None) as the current task."""
+    """``operation(*args, **kwargs)`` with ``task`` (a valid id, else None) as the current task.
+
+    One request per task id: the page sends a fresh id with each request. Two requests running at once under
+    the same id share one registration (the second replaces the first's process, and the first's end clears a
+    stop meant for the second)."""
     token = current_task.set(task if isinstance(task, str) and TASK_ID.fullmatch(task) else None)
     try:
         return operation(*args, **kwargs)
@@ -126,7 +130,8 @@ def run_process(args, *, input, timeout, env):
 def cancel(task):
     """Stop the running process of ``task``: {ok: True, stopped: whether one was running, method: how it was
     ended (``KILL_METHOD``), when it was}. The request it served answers CAD_WORKER ``cancelled`` and releases its
-    slot as it ends."""
+    slot as it ends. A cancel that arrives before the request has started its process (between the request's
+    arrival and its Popen) finds nothing and answers stopped false; that request then runs to its end or limit."""
     with _tasks_lock:
         process = _tasks.get(task) if isinstance(task, str) else None
         if process is None or process.poll() is not None:
