@@ -508,7 +508,8 @@ pub fn import_with(text: &str, item: u64, occurrence: &[usize], open_ok: bool) -
     };
     let read = &imp.bodies[index];
     let (body, face_origin) = settled(&imp, index);
-    if !read.closed && open_ok {
+    // Handed to a repair (v16 section 4.4) only for an open solid: a surface model stays refused.
+    if !read.closed && open_ok && open_kind(text, item) == "open_solid" {
         return Ok(Imported { body, face_origin, repaired: Value::Null });
     }
     if !read.closed {
