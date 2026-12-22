@@ -6,8 +6,9 @@
 // after, the groups a defeature found (each can be kept), what a repair did, and asks for a confirmation before a
 // large change is applied. The commands are built here; adding them is track A's addFeature.
 //
-// The place of a feature's own reply in the model reply is not yet fixed by the worker tracks; featureReply reads
-// `reply.features[]` ({id, op, ...}), the shape this module assumes until they say otherwise.
+// A feature's own reply is on its body's entry (contract version 16 sections 5.1, 5.2 and 6.2): `bodies[i].repairs`
+// [{id, nothing, method, repaired}], `bodies[i].defeatures` [{id, groups}], and each body's number of voids
+// `bodies[i].voids`.
 import {cadText} from './workspace-cad-ko.mjs';
 import {repairLines} from './workspace-cad-import.mjs';
 
@@ -79,8 +80,18 @@ export function cavitySpec({from,voidNumber=1}){
  return {op:'cavity',from,...(voidNumber>1?{void:voidNumber-1}:{})};
 }
 
-/** A feature's own reply ({id, op, ...}) in a model reply, or null (see the head of this module). */
-export const featureReply=(reply,id)=>(Array.isArray(reply?.features)?reply.features.find(f=>f?.id===id):null)??null;
+/** A clean-up feature's own reply in a model reply, {op, body, ...the entry}, or null: a repair's from its body's
+ * `repairs`, a defeature's from its body's `defeatures` (sections 5.1 and 5.2). */
+export function featureReply(reply,id){
+ for(const b of Array.isArray(reply?.bodies)?reply.bodies:[])
+  for(const [key,op] of [['repairs','repair'],['defeatures','defeature']]){
+   const e=Array.isArray(b?.[key])?b[key].find(x=>x?.id===id):null;
+   if(e)return {...e,op,body:b.id};
+  }
+ return null;
+}
+/** A body's number of voids in a model reply (section 6.2), or null when the reply does not say. */
+export const voidCount=(reply,body)=>{const v=reply?.bodies?.find(b=>b.id===body)?.voids;return Number.isInteger(v)&&v>=0?v:null;};
 
 /** The clean-up or region command a candidate adds or changes against its base document, or null. */
 export function changedPrep(base,candidate){
@@ -135,6 +146,8 @@ export function repairReport(feature){
  if(feature.nothing===true)return [{en:'Nothing to repair: the body was closed and valid. The repair is kept and changes nothing, so the model replays the same when the file is fixed.',
   ko:'고칠 것이 없습니다. 바디가 닫혀 있고 유효했습니다. 수리는 남아 있지만 아무것도 바꾸지 않으므로, 파일을 고친 뒤에도 모델이 똑같이 다시 만들어집니다.'}];
  const r=feature.repaired??{},out=repairLines(r);
+ // method "worker": the worker's planar patch and stitch, not the kernel's repair (section 5.1)
+ if(feature.method==='worker')out.unshift({en:'Covered by the worker\'s planar patch and stitch',ko:'작업기의 평면 덮기와 꿰매기로 고침'});
  const n=(k,en,ko)=>{if(Number.isFinite(r[k])&&r[k]>0)out.push({en:`${en}: ${r[k]}`,ko:`${ko}: ${r[k]}`});};
  n('patched','Holes covered with new faces','새 면으로 덮은 구멍');n('collapsed_edges','Short edges collapsed','줄인 짧은 모서리');n('removed_slivers','Sliver faces removed','지운 얇은 면');
  return out.length?out:[{en:'The repair ran; the worker reported no change.',ko:'수리를 했습니다. 작업기는 바뀐 것을 알리지 않았습니다.'}];
@@ -147,7 +160,7 @@ const el=(tag,props={},...children)=>{const n=document.createElement(tag);for(co
  * (mm), for the proposed defeature sizes; preview(candidate, label): replays the candidate and shows the preview
  * bar, the only way to add the feature (Apply there). estimate: an open solid's repairable_at_mm, proposed as the gap.
  */
-export function mountPrepEditor(host,doc,state,{word,ops,label,preview,meshSize=()=>null,estimate=null}){
+export function mountPrepEditor(host,doc,state,{word,ops,label,preview,meshSize=()=>null,estimate=null,reply=null}){
  state.kind??='defeature';state.fields??={};
  const F=state.fields,bodies=[...new Set((doc.commands??[]).filter(c=>typeof c.body==='string').map(c=>c.body))];
  const select=(id,options,value,aria)=>{const s=el('select',{id,'aria-label':aria});for(const [v,t] of options)s.add(new Option(t,v));if(options.some(([v])=>v===value))s.value=value;return s;};
@@ -206,7 +219,12 @@ export function mountPrepEditor(host,doc,state,{word,ops,label,preview,meshSize=
  F.from=bodies.includes(F.from)?F.from:bodies[0];
  const from=select('cad-cavity-from',bodies.map(b=>[b,b]),F.from,word('Hollow body','속이 빈 바디'));from.translate=false;
  const voidN=number('cad-cavity-void',F.voidNumber??1,word('Void number','빈 공간 번호'));voidN.step='1';voidN.min='1';
- const cavity=el('div',{dataset:{kind:'cavity'}},labelled(word('Hollow body','속이 빈 바디'),from),' ',labelled(word('Void number (from 1)','빈 공간 번호 (1부터)'),voidN),
+ // section 6.2: the hollow body's number of voids, from the model reply
+ const voids=el('span',{id:'cad-cavity-voids',className:'muted'});
+ const showVoids=()=>{const n=voidCount(reply,from.value);if(n!==null&&n>0)voidN.max=String(n);else voidN.removeAttribute('max');
+  voids.textContent=n===null?'':n===0?word(`${from.value} has no void.`,`${from.value}에는 빈 공간이 없습니다.`):word(`of ${n}`,`(${n}개 중)`);};
+ showVoids();from.addEventListener('change',showVoids);
+ const cavity=el('div',{dataset:{kind:'cavity'}},labelled(word('Hollow body','속이 빈 바디'),from),' ',labelled(word('Void number (from 1)','빈 공간 번호 (1부터)'),voidN),' ',voids,
   el('p',{className:'cad-shape-hint'},word('A new body filling a void inside the hollow body; that body is unchanged.','속이 빈 바디 안의 빈 공간을 채우는 새 바디입니다. 원래 바디는 바뀌지 않습니다.')));
  const bodyRow=el('p',{},labelled(word('Body','바디'),body));
  const read=()=>{
