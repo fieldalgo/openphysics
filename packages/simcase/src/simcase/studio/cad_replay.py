@@ -416,6 +416,11 @@ def step_list(name, text):
         listed = {key: result[key] for key in ("schema", "system", "warnings", "solids")}
         if not isinstance(listed["solids"], list) or not isinstance(listed["warnings"], list):
             raise TypeError("solids and warnings are lists")
+        # cad_document_v16.md section 4.5: the warnings as structured issues, beside version 7's strings
+        if "issues" in result:
+            if not isinstance(result["issues"], list):
+                raise TypeError("issues are a list")
+            listed["issues"] = result["issues"]
     except (KeyError, TypeError):
         return dict(ok=False, code="CAD_WORKER", refused="The SolidCore worker could not return a valid reply.")
     return dict(ok=True, **listed, sha256=sha256, bytes=size)

@@ -95,7 +95,13 @@ pub fn list(raw: &[u8]) -> Result<Value, Error> {
     if let Some(dir) = cache() {
         keep_slots(&dir, &sha256_hex(text.as_bytes()), &imp);
     }
-    let places = placements(&imp);
+    Ok(list_reply(&imp))
+}
+
+/// The listing's reply for a read file (version 7 section 4, version 16 sections 4.4 and 4.5): its schema,
+/// originating system, the reader's warnings and its solids in reader order. Shared with the IGES listing.
+pub fn list_reply(imp: &kernel::StepImport) -> Value {
+    let places = placements(imp);
     let solids: Vec<Value> = imp
         .bodies
         .iter()
@@ -105,13 +111,57 @@ pub fn list(raw: &[u8]) -> Result<Value, Error> {
             // its faces, edges and vertices (SMLib's tight box); none for a body the kernel cannot
             // measure.
             let measure = kernel::measure(&b.body).ok();
+            // The faces' own colours, each by its STEP face (the reference's last part), in face order.
+            let face_colors: Vec<Value> = b
+                .body
+                .paint()
+                .map(|p| p.faces.iter().filter_map(|f| {
+                    let face = *b.face_origin.get(f.face)?;
+                    Some(json!({"face": face, "color": rgb(f.color), "opacity": short(f.opacity)}))
+                }).collect())
+                .unwrap_or_default();
+            // cad_document_v16.md section 4.5: the kernel's check fails the part, so its measures are not to
+            // be trusted, closed or not.
+            let measure_reliable = !imp.report.issues.iter()
+                .any(|i| i.kind == kernel::IssueKind::NeedsRepair && i.item == Some(b.source_item));
             json!({"item": b.source_item, "occurrence": occurrence, "names": names, "name": b.name,
                    "closed": b.closed, "faces": b.body.face_count(), "file_faces": b.file_faces,
-                   "measure": measure, "validation": Value::Null})
+                   "measure": measure, "validation": Value::Null,
+                   "color": b.color.map(rgb), "layer": b.layer, "hidden": b.hidden, "instance": b.instance,
+                   "face_colors": face_colors, "measure_reliable": measure_reliable})
         })
         .collect();
-    Ok(json!({"ok": true, "protocol": PROTOCOL, "kernel_commit": env!("SOLIDCRAFT_REVISION"),
-              "schema": imp.schema, "system": imp.system, "warnings": imp.warnings, "solids": solids}))
+    json!({"ok": true, "protocol": PROTOCOL, "kernel_commit": env!("SOLIDCRAFT_REVISION"),
+              "schema": imp.schema, "system": imp.system, "warnings": imp.warnings, "issues": issues(&imp.report),
+           "solids": solids})
+}
+
+/// A colour component as the shortest decimal that reads back as the same `f32` (0.8, not 0.800000011920929).
+fn short(c: f32) -> f64 {
+    format!("{c}").parse().unwrap_or(c as f64)
+}
+
+fn rgb(c: [f32; 3]) -> [f64; 3] {
+    c.map(short)
+}
+
+/// The reader's warnings as cad_document_v16.md section 4.5 gives them, one per issue of the kernel's
+/// import report, in its order: `{"code", "item", "part", "paths", "values", "message"}`. The listing keeps
+/// version 7's `warnings` strings beside them until Studio reads these (protocol 11 makes them `warnings`).
+fn issues(report: &kernel::ImportReport) -> Vec<Value> {
+    report
+        .issues
+        .iter()
+        .map(|i| {
+            let code = serde_json::to_value(i.kind).unwrap_or(Value::Null);
+            let mut values = json!({"times": i.times});
+            if matches!(i.kind, kernel::IssueKind::FaceLeftOut | kernel::IssueKind::FacesNotShown) {
+                values["faces"] = json!(i.faces);
+            }
+            json!({"code": code, "item": i.item, "part": if i.part.is_empty() { Value::Null } else { json!(i.part) },
+                   "paths": i.paths, "values": values, "message": i.detail})
+        })
+        .collect()
 }
 
 /// The lowercase hexadecimal SHA-256 of `bytes`.
