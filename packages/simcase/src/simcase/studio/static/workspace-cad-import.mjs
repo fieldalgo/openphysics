@@ -75,10 +75,10 @@ export const listHeader=reply=>({schema:reply?.schema??null,system:reply?.system
  * section 4.1: each also gives the name the import is filled with (the solid's label, else its part's name, cut to
  * 80 characters at a character boundary; none when that is empty or only spaces) and, when the file colours the
  * solid, its appearance; the operation writes them into a version 16 document only. */
-export const pickedSelections=(rows,picked)=>rows.filter(r=>(r.pickable||r.repairGap)&&picked.has(r.key)).map(r=>{
+export const pickedSelections=(rows,picked)=>rows.filter(r=>(r.pickable||r.repairWith)&&picked.has(r.key)).map(r=>{
  const name=importName(r),color=Array.isArray(r.color)?[...r.color]:null;
  // version 16 section 4.4: an open solid the user chose to import with a repair at the listing's estimate
- return {item:r.item,occurrence:[...r.occurrence],...(name?{name}:{}),...(color?{appearance:{color}}:{}),...(r.repairGap?{repair:{gap_mm:r.repairGap}}:{})};
+ return {item:r.item,occurrence:[...r.occurrence],...(name?{name}:{}),...(color?{appearance:{color}}:{}),...(r.repairWith?{repair:{...r.repairWith}}:{})};
 });
 /** The display name an import of a listed solid starts with (version 16 section 4.1), or null. */
 export function importName(r){
@@ -188,11 +188,19 @@ function noteList(notes,word,className){
  * Show the solid list of a --step-list reply in a modal dialog; resolves with the picked selections
  * (in listed order) or null on Cancel. A single closed solid starts picked.
  */
-/** The sewing gap Studio offers to import an open solid with (version 16 section 4.4): the listing's estimate
- * repairable_at_mm, to 3 significant digits, when it is within the repair's 1 mm; else null. */
+/** The gap Studio's offer to cover missing faces sews at: only the patch matters, so a small gap (as track F's tests use). */
+export const PATCH_OFFER_GAP_MM=0.01;
+/** The repair Studio offers to import an open solid with (version 16 section 4.4), {gap_mm, patch_holes, holes?}, or
+ * null: sewing at the listing's estimate repairable_at_mm (3 significant digits) when it is within the repair's 1 mm;
+ * else, when every loop of free edges is planar, covering those holes with new faces. A surface model is never offered
+ * a repair (the import refuses it whatever follows). */
 export function repairOffer(row){
- const r=row?.repairable_at_mm;
- return row?.open_kind==='open_solid'&&Number.isFinite(r)&&r>0&&r<=1?Number(r.toPrecision(3)):null;
+ if(row?.open_kind!=='open_solid')return null;
+ const r=row.repairable_at_mm;
+ if(Number.isFinite(r)&&r>0&&r<=1)return {gap_mm:Number(r.toPrecision(3)),patch_holes:false};
+ const loops=Array.isArray(row.loops)?row.loops:[];
+ if(loops.length&&loops.every(l=>l?.planar===true))return {gap_mm:PATCH_OFFER_GAP_MM,patch_holes:true,holes:loops.length};
+ return null;
 }
 
 export function chooseSolids(reply,fileName,word,{repair=false}={}){
@@ -228,9 +236,13 @@ export function chooseSolids(reply,fileName,word,{repair=false}={}){
   const offer=repair?repairOffer(r):null;
   if(offer){
    const box=el('input',{type:'checkbox',className:'cad-step-repair'});box.dataset.solid=r.key;
-   box.onchange=()=>{r.repairGap=box.checked?offer:null;pick.disabled=!box.checked;pick.checked=box.checked;if(box.checked)picked.add(r.key);else picked.delete(r.key);update();};
-   nameCell.append(el('br'),el('label',{className:'cad-step-repair-offer'},box,' ',word(`Import with a repair at a sewing gap of about ${offer} mm (an estimate; if the shell does not close, the import is refused)`,
-    `틈 약 ${offer} mm로 꿰매는 수리와 함께 가져오기(추정값이며, 셸이 닫히지 않으면 가져오기가 거부됩니다)`)));
+   box.onchange=()=>{r.repairWith=box.checked?{gap_mm:offer.gap_mm,...(offer.patch_holes?{patch_holes:true}:{})}:null;pick.disabled=!box.checked;pick.checked=box.checked;if(box.checked)picked.add(r.key);else picked.delete(r.key);update();};
+   const n=offer.holes;
+   nameCell.append(el('br'),el('label',{className:'cad-step-repair-offer'},box,' ',offer.patch_holes
+    ?word(`Import with a repair that covers its ${n===1?'missing face':`${n} holes`} with new flat ${n===1?'face':'faces'} (if the shell does not close, the import is refused)`,
+     `빠진 면 ${n}곳을 새 평면으로 덮는 수리와 함께 가져오기(셸이 닫히지 않으면 가져오기가 거부됩니다)`)
+    :word(`Import with a repair at a sewing gap of about ${offer.gap_mm} mm (an estimate; if the shell does not close, the import is refused)`,
+     `틈 약 ${offer.gap_mm} mm로 꿰매는 수리와 함께 가져오기(추정값이며, 셸이 닫히지 않으면 가져오기가 거부됩니다)`)));
   }
   // the row's own notes (a part's are listed once below the table); the open shell's is the line above
   const notes=r.notes.filter(n=>n.kind!=='open_shell');
@@ -293,7 +305,7 @@ export async function importStepFile(file,{into,ops,request,word,apply,openNew,s
  try{
   const made=ops.addImport(base,{name:file.name,text,solids});next=made.doc;
   // each import with a repair is followed by that repair, in the same history entry
-  solids.forEach((s,i)=>{if(s.repair&&made.bodies?.[i])next=ops.addFeature(next,{op:'repair',body:made.bodies[i],gap_mm:s.repair.gap_mm}).doc;});
+  solids.forEach((s,i)=>{if(s.repair&&made.bodies?.[i])next=ops.addFeature(next,{op:'repair',body:made.bodies[i],...s.repair}).doc;});
  }
  catch(e){return say(refusal(e,base));}
  // the notice once the model replays: a refused replay (a worker timeout, an invalid solid) shows its own
