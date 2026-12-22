@@ -2,6 +2,8 @@
 
 [English](../../../../../packages/galerkin/transient_navier_stokes.md) | **한국어**
 
+처음이라면 따라 하기 예제부터 보세요: [첫 과도 유동 해석: 돌기 시작한 축 주변의 기름](transient_navier_stokes_tutorial.md).
+
 `galerkin.transient_navier_stokes`는 과도 비압축성 Navier–Stokes 유동을 2D, 깊이 1 m당, SI 단위로 풉니다. 공간
 이산은 [`galerkin.navier_stokes`](navier_stokes.md)와 같습니다. Taylor–Hood P2 속도와 P1 압력, 대류 형식, Stokes의
 경계 조건과 압력 게이지를 씁니다.
