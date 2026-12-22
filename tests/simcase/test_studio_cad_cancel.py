@@ -150,3 +150,23 @@ def test_a_replay_with_a_task_is_stopped_by_the_route_and_frees_its_slot(monkeyp
     assert cad_replay._slots.acquire(blocking=False) and cad_replay._slots.acquire(blocking=False)
     cad_replay._slots.release()
     cad_replay._slots.release()
+
+
+def test_a_request_past_its_limit_is_ended_with_its_children_and_answers_timeout(monkeypatch):
+    # the limit made short for the test (20 s plus 3 s per MiB in use); the worker's command a sleeper
+    monkeypatch.setattr(cad_replay, "worker_path", lambda: sys.executable)
+    monkeypatch.setattr(cad_replay, "time_limit", lambda doc: 0.5)
+    real = cad_replay.run_process
+    monkeypatch.setattr(cad_replay, "run_process", lambda args, **keys: real(SLEEPER, **keys))
+    doc = {"format": "openphysics-cad", "version": 16, "name": "Limit", "unit": "mm", "next_id": 1, "files": [],
+           "workplanes": [], "commands": [], "materials": [], "bodies": [], "interfaces": [], "conditions": [],
+           "studies": []}
+    started = time.monotonic()
+    reply = TestClient(app).post("/api/model3d/cad/replay", json={"doc": doc}, headers={"X-CAD-Task": "l-1"}).json()
+    assert time.monotonic() - started < 10
+    assert reply == {"ok": False, "code": "CAD_WORKER", "params": {"reason": "timeout"},
+                     "refused": "The CAD worker exceeded its time limit."}
+    assert cad_replay._tasks == {} and cad_replay._cancelled_tasks == set()
+    assert cad_replay._slots.acquire(blocking=False) and cad_replay._slots.acquire(blocking=False)
+    cad_replay._slots.release()
+    cad_replay._slots.release()

@@ -12,9 +12,9 @@ name: CAD on macOS and Windows
 # TR8 (test_cad_transfer_runner.py: an interpolation, a conservative projection, nodes outside the source mesh
 # within the limit, its CAD_TRANSFER refusal, version 14 records to the bit), the broken STEP and IGES files
 # (test_studio_cad_broken_files.py, 172 files in 4 tests, with the answers recorded on Linux), the import's
-# unit and size tests (18 and 5) and the stop of a CAD request (test_studio_cad_cancel.py, 6 tests: the
+# unit and size tests (18 and 5) and the stop of a CAD request (test_studio_cad_cancel.py, 7 tests: the
 # system's way to end a process with the ones it started, a process group on macOS and a process tree on
-# Windows, and that a stopped request's child process ends too), plus the worker's own Node
+# Windows, that a stopped request's child process ends too, and a request past its limit), plus the worker's own Node
 # checks. It runs on manual dispatch and on main pushes that
 # change the worker, the Studio server or the CAD cases. It is not a pull request check and is not in
 # the required tests gate; it has no concurrency group, so the main validation queue is unchanged.
@@ -132,7 +132,7 @@ jobs:
           suite = suite if suite.tag == "testsuite" else suite.find("testsuite")
           counts = {k: int(suite.get(k, 0)) for k in ("tests", "failures", "errors", "skipped")}
           print(counts)
-          assert counts == {"tests": 81, "failures": 0, "errors": 0, "skipped": 0}, "every CAD case must run and pass"
+          assert counts == {"tests": 82, "failures": 0, "errors": 0, "skipped": 0}, "every CAD case must run and pass"
           PY
       - name: Run the worker's Node checks
         run: node --test tests/simcase/studio_cad_worker_v8.cjs
