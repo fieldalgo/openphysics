@@ -867,8 +867,9 @@ class TransientFsi2DResult(ResultSurface):
     time (S+1,) s. flow: a ``galerkin.transient_navier_stokes.TransientNavierStokesResult`` on the fluid region
     (moving mesh: node_coordinates and mesh_velocity at every instant). solid: a
     :class:`StVenantKirchhoffDynamic2DResult` on the solid region. fluid_node_map, solid_node_map: the parent mesh
-    node of every node of the two regions. coupling_iterations (S,) and coupling_histories (S tuples of the relative
-    interface changes) of every step. Energies and powers per metre of depth at every instant: fluid_kinetic_energy
+    node of every node of the two regions. coupling_iterations (S,), coupling_histories (S tuples of the relative
+    interface changes) and coupling_restarts (S,) of every step; a restarted step's iterations and history include
+    its restarted attempts. Energies and powers per metre of depth at every instant: fluid_kinetic_energy
     (J/m), viscous_dissipation (W/m, the rate int 2 mu eps:eps), outflow_kinetic_flux (W/m, int 1/2 rho |u|^2 u.n
     over the fluid boundaries without prescribed velocity), interface_power_solid (W/m, the fluid force on the solid's
     interface degrees of freedom times the solid velocity) and interface_power_fluid (W/m, the same force times the
@@ -880,6 +881,7 @@ class TransientFsi2DResult(ResultSurface):
     solid_node_map: np.ndarray
     coupling_iterations: tuple
     coupling_histories: tuple
+    coupling_restarts: tuple
     fluid_kinetic_energy: np.ndarray
     viscous_dissipation: np.ndarray
     outflow_kinetic_flux: np.ndarray
@@ -894,6 +896,9 @@ class TransientFsi2DResult(ResultSurface):
 _IQN_FILTER = 1e-3                  # IQN-ILS: drop columns whose R diagonal is below this fraction of the largest
 _IQN_FIRST_RELAXATION = 0.1         # the update when no columns exist
 _AITKEN_START = 0.5
+_RESTART_GROWTH = 10.0              # a restart when the interface residual grows by more than this between iterates
+_RESTART_RELAXATION = 0.1           # the first update of a restarted attempt (IQN-ILS and Aitken)
+_update_hook = None                 # tests only: a callable (step, attempt, iteration, d) -> d after every update
 
 
 def _interface_maps(fluid, fmap, solid, smap):
@@ -970,16 +975,21 @@ class _Coupling:
 
     def __init__(self, fluid, fmap, solid, smap, t, dt, rho, mu, prescribed_velocity, open_tags, lam, mus, rhos,
                  prescribed_displacement, body_force_density, initial_velocity, initial_displacement,
-                 initial_solid_velocity, coupling, tol, iteration_limit, reuse_steps, mesh_stiffness):
+                 initial_solid_velocity, coupling, tol, iteration_limit, reuse_steps, mesh_stiffness, restarts=2):
         from .transient_navier_stokes import _AleStepper, _Transient, _moved
         self.fluid, self.fmap, self.solid, self.smap = fluid, fmap, solid, smap
         self.t, self.dt, self.rho, self.mu = t, dt, rho, mu
         self.open_tags, self.coupling, self.tol = open_tags, coupling, tol
         self.iteration_limit, self.reuse_steps, self.mesh_stiffness = iteration_limit, reuse_steps, mesh_stiffness
+        self.restarts = restarts
         self.iface_f, self.iface_s, self.pairs = _interface_maps(fluid, fmap, solid, smap)
         fixed_f = np.unique(np.concatenate([np.asarray(e).ravel() for e in fluid.boundary_edges.values()]))
         self.other_f = np.setdiff1d(fixed_f, self.iface_f)
         self.X0 = np.asarray(fluid.nodes, dtype=float)
+        self.tri = np.asarray(fluid.triangles, dtype=int)
+        e1 = self.X0[self.tri[:, 1]] - self.X0[self.tri[:, 0]]
+        e2 = self.X0[self.tri[:, 2]] - self.X0[self.tri[:, 0]]
+        self.orientation = np.sign(e1[:, 0] * e2[:, 1] - e1[:, 1] * e2[:, 0])
         self.extent = float(np.max(np.ptp(self.X0, axis=0)))
         self.edges = edges = np.asarray(_p2.space(fluid).edges)
         self.on = _tag_dofs(fluid, edges, ("interface",))
@@ -1011,7 +1021,7 @@ class _Coupling:
         self.skin, self.sstrain, self.snewton = [sstep.kinetic(sstep.v)], [sstep.strain_energy(sstep.u)], []
         self.fke = [0.5 * float(fstep.us[-1] @ (M0 @ fstep.us[-1]))]
         self.diss, self.flux, self.p_solid, self.p_fluid = [0.0], [0.0], [0.0], [0.0]
-        self.iterations, self.histories = [], []
+        self.iterations, self.histories, self.restart_counts = [], [], []
         self.old_V, self.old_W = [], []
         self.v_prev = None
 
@@ -1041,74 +1051,46 @@ class _Coupling:
         return value
 
     def step(self, step):
-        """Advance the coupled state from time[step - 1] to time[step]."""
-        t, dt, sstep, fstep, coupling = self.t, self.dt, self.sstep, self.fstep, self.coupling
-        d_of, n2s, n2f = self.d_of, self.n2s, self.n2f
-        iface_f, iface_s, pairs = self.iface_f, self.iface_s, self.pairs
+        """Advance the coupled state from time[step - 1] to time[step]. An attempt that overshoots (the interface
+        residual grows more than tenfold between iterates) or whose fluid or solid trial fails is restarted from the
+        predictor with no columns and relaxation 0.1, at most ``restarts`` times; a failure that remains, or one at
+        the predictor itself, raises FsiConvergenceError naming the step."""
+        t, dt, sstep, coupling = self.t, self.dt, self.sstep, self.coupling
+        d_of = self.d_of
         d_n = d_of(sstep.u)
         v_n = d_of(sstep.v)
-        d = d_n + dt * (v_n if self.v_prev is None else 1.5 * v_n - 0.5 * self.v_prev)
-        res_hist, out_hist, change_hist = [], [], []
-        omega = _AITKEN_START if coupling == "aitken" else _IQN_FIRST_RELAXATION
-        prev_r = None
-        converged = False
-        for k in range(self.iteration_limit + 1):
-            x_new = self.positions(d)
-            bc = dict(self.base_bc)
-            bc["interface"] = self.interface_velocity(x_new)
-            fs = fstep.trial(t[step], x_new, step, prescribed=bc)
-            load = _interface_force(fstep, fs, self.fluid, self.edges, self.rho, self.mu, self.on, iface_f, iface_s,
-                                    pairs, n2s)
-            ss = sstep.trial(t[step], load, step)
-            out = d_of(ss["u"])
-            r = (out - d).ravel()
-            size_ = max(float(np.linalg.norm(out)), 1e-14 * self.extent)
-            change = float(np.linalg.norm(r)) / size_
-            change_hist.append(change)
-            if change <= self.tol:
-                converged = True
+        d0 = d_n + dt * (v_n if self.v_prev is None else 1.5 * v_n - 0.5 * self.v_prev)
+        change_hist = []
+        restarted = 0
+        while True:
+            first = _AITKEN_START if coupling == "aitken" else _IQN_FIRST_RELAXATION
+            outcome = self._attempt(step, d0, first if restarted == 0 else _RESTART_RELAXATION, restarted,
+                                    change_hist)
+            if outcome[0] == "converged":
                 break
-            if k == self.iteration_limit:
-                break
-            if coupling == "aitken":
-                if prev_r is not None:
-                    dr = r - prev_r
-                    den = float(dr @ dr)
-                    if den > 0:
-                        omega = -omega * float(prev_r @ dr) / den
-                prev_r = r
-                d = d + omega * (out - d)
-                continue
-            res_hist.append(r)
-            out_hist.append(out.ravel())
-            V_cur = [res_hist[i] - res_hist[i - 1] for i in range(len(res_hist) - 1, 0, -1)]
-            W_cur = [out_hist[i] - out_hist[i - 1] for i in range(len(out_hist) - 1, 0, -1)]
-            V_cols = V_cur + [c for block in self.old_V for c in block]
-            W_cols = W_cur + [c for block in self.old_W for c in block]
-            del V_cols[len(r):], W_cols[len(r):]                      # at most as many columns as unknowns, newest kept
-            while V_cols:
-                Q, Rm = np.linalg.qr(np.stack(V_cols, axis=1))
-                diag = np.abs(np.diag(Rm))
-                bad = np.nonzero(diag < _IQN_FILTER * max(float(diag.max()), np.finfo(float).tiny))[0]
-                if not len(bad):
-                    break
-                drop = int(bad.max())                                 # the oldest offending column
-                del V_cols[drop]
-                del W_cols[drop]
-            if V_cols:
-                c = np.linalg.solve(Rm, -(Q.T @ r))
-                d = (out.ravel() + np.stack(W_cols, axis=1) @ c).reshape(d.shape)
-            else:
-                d = d + omega * (out - d)
-        if not converged:
-            raise FsiConvergenceError(f"the coupling did not converge in time step {step} (t = {t[step]:.6g} s) within "
-                                      f"{self.iteration_limit} iterations (last change {change_hist[-1]:.3e})",
-                                      change_hist)
+            if outcome[0] == "limit":
+                raise FsiConvergenceError(
+                    f"the coupling did not converge in time step {step} (t = {t[step]:.6g} s) within "
+                    f"{self.iteration_limit} iterations (last change {change_hist[-1]:.3e}, {restarted} restart"
+                    f"{'' if restarted == 1 else 's'})", change_hist)
+            _kind, cause, at_predictor, error = outcome
+            if at_predictor or restarted >= self.restarts:
+                last = f"last change {change_hist[-1]:.3e}" if change_hist else "no interface change computed"
+                where = " at the predictor" if at_predictor else ""
+                raise FsiConvergenceError(
+                    f"the coupling failed in time step {step} (t = {t[step]:.6g} s){where}: {cause} ({last}, "
+                    f"{restarted} restart{'' if restarted == 1 else 's'} of at most {self.restarts})",
+                    change_hist) from error
+            restarted += 1
+        fs, ss, load, x_new, res_hist, out_hist = outcome[1]
+        fstep, n2s, n2f = self.fstep, self.n2s, self.n2f
+        iface_f, iface_s, pairs = self.iface_f, self.iface_s, self.pairs
         if coupling == "iqn-ils" and self.reuse_steps > 0 and len(res_hist) > 1:
             self.old_V = ([[res_hist[i] - res_hist[i - 1] for i in range(len(res_hist) - 1, 0, -1)]]
                           + self.old_V)[:self.reuse_steps]
             self.old_W = ([[out_hist[i] - out_hist[i - 1] for i in range(len(out_hist) - 1, 0, -1)]]
                           + self.old_W)[:self.reuse_steps]
+        self.restart_counts.append(restarted)
         self.v_prev = v_n
         problem = fs["problem"]
         u_new = fs["u"]
@@ -1138,6 +1120,91 @@ class _Coupling:
         self.iterations.append(len(change_hist))
         self.histories.append(tuple(change_hist))
 
+    def _inverted(self, x_new):
+        """The first fluid triangle the moved positions invert or collapse, or None."""
+        tri = self.tri
+        e1, e2 = x_new[tri[:, 1]] - x_new[tri[:, 0]], x_new[tri[:, 2]] - x_new[tri[:, 0]]
+        bad = np.nonzero((e1[:, 0] * e2[:, 1] - e1[:, 1] * e2[:, 0]) * self.orientation <= 0)[0]
+        return int(bad[0]) if len(bad) else None
+
+    def _attempt(self, step, d, omega, attempt, change_hist):
+        """One attempt at a time step from the interface displacement d. Returns ("converged", states),
+        ("limit",) or ("failed", cause, at_predictor, error)."""
+        from .transient_navier_stokes import TransientNavierStokesConvergenceError as _FluidConvergenceError
+        t, sstep, fstep, coupling = self.t, self.sstep, self.fstep, self.coupling
+        d_of, n2s = self.d_of, self.n2s
+        iface_f, iface_s, pairs = self.iface_f, self.iface_s, self.pairs
+        restart = attempt > 0
+        old_V, old_W = ([], []) if restart else (self.old_V, self.old_W)
+        if restart:
+            self.old_V, self.old_W = [], []
+        res_hist, out_hist = [], []
+        prev_r = None
+        prev_norm = None
+        for k in range(self.iteration_limit + 1):
+            x_new = self.positions(d)
+            bad = self._inverted(x_new)
+            if bad is not None:
+                return ("failed", f"the moved fluid mesh inverts or collapses triangle {bad}", k == 0, None)
+            bc = dict(self.base_bc)
+            bc["interface"] = self.interface_velocity(x_new)
+            try:
+                fs = fstep.trial(t[step], x_new, step, prescribed=bc)
+            except _FluidConvergenceError as error:
+                return ("failed", f"the fluid step failed ({error})", k == 0, error)
+            load = _interface_force(fstep, fs, self.fluid, self.edges, self.rho, self.mu, self.on, iface_f, iface_s,
+                                    pairs, n2s)
+            try:
+                ss = sstep.trial(t[step], load, step)
+            except SolidConvergenceError as error:
+                return ("failed", f"the solid step failed ({error})", k == 0, error)
+            out = d_of(ss["u"])
+            r = (out - d).ravel()
+            size_ = max(float(np.linalg.norm(out)), 1e-14 * self.extent)
+            norm = float(np.linalg.norm(r))
+            change = norm / size_
+            change_hist.append(change)
+            if change <= self.tol:
+                return ("converged", (fs, ss, load, x_new, res_hist, out_hist))
+            if self.restarts and prev_norm is not None and norm > _RESTART_GROWTH * prev_norm:
+                return ("failed", f"the interface residual grew {norm / prev_norm:.3g}-fold in one iteration",
+                        False, None)
+            prev_norm = norm
+            if k == self.iteration_limit:
+                return ("limit",)
+            if coupling == "aitken":
+                if prev_r is not None:
+                    dr = r - prev_r
+                    den = float(dr @ dr)
+                    if den > 0:
+                        omega = -omega * float(prev_r @ dr) / den
+                prev_r = r
+                d = d + omega * (out - d)
+            else:
+                res_hist.append(r)
+                out_hist.append(out.ravel())
+                V_cur = [res_hist[i] - res_hist[i - 1] for i in range(len(res_hist) - 1, 0, -1)]
+                W_cur = [out_hist[i] - out_hist[i - 1] for i in range(len(out_hist) - 1, 0, -1)]
+                V_cols = V_cur + [c for block in old_V for c in block]
+                W_cols = W_cur + [c for block in old_W for c in block]
+                del V_cols[len(r):], W_cols[len(r):]                  # at most as many columns as unknowns, newest kept
+                while V_cols:
+                    Q, Rm = np.linalg.qr(np.stack(V_cols, axis=1))
+                    diag = np.abs(np.diag(Rm))
+                    bad = np.nonzero(diag < _IQN_FILTER * max(float(diag.max()), np.finfo(float).tiny))[0]
+                    if not len(bad):
+                        break
+                    drop = int(bad.max())                             # the oldest offending column
+                    del V_cols[drop]
+                    del W_cols[drop]
+                if V_cols:
+                    c = np.linalg.solve(Rm, -(Q.T @ r))
+                    d = (out.ravel() + np.stack(W_cols, axis=1) @ c).reshape(d.shape)
+                else:
+                    d = d + omega * (out - d)
+            if _update_hook is not None:
+                d = _update_hook(step, attempt, k, d)
+
     def result(self):
         from .transient_navier_stokes import TransientNavierStokesResult
         fluid, n2f, n2s = self.fluid, self.n2f, self.n2s
@@ -1160,7 +1227,7 @@ class _Coupling:
         return TransientFsi2DResult(
             time=readonly_copy(t), flow=flow, solid=solid_out, fluid_node_map=readonly_copy(self.fmap),
             solid_node_map=readonly_copy(self.smap), coupling_iterations=tuple(self.iterations),
-            coupling_histories=tuple(self.histories),
+            coupling_histories=tuple(self.histories), coupling_restarts=tuple(self.restart_counts),
             fluid_kinetic_energy=readonly_copy(np.array(self.fke)), viscous_dissipation=readonly_copy(np.array(self.diss)),
             outflow_kinetic_flux=readonly_copy(np.array(self.flux)),
             interface_power_solid=readonly_copy(np.array(self.p_solid)),
@@ -1171,7 +1238,7 @@ def solve_transient_fsi_2d(mesh, *, mass_density, dynamic_viscosity, prescribed_
                            poisson_ratio, solid_mass_density, prescribed_displacement, time, body_force_density=None,
                            initial_velocity=None, initial_displacement=None, initial_solid_velocity=None,
                            fluid_region="fluid", solid_region="solid", coupling="iqn-ils", relative_tolerance=1e-6,
-                           iteration_limit=100, reuse_steps=8, mesh_stiffness="area"):
+                           iteration_limit=100, reuse_steps=8, mesh_stiffness="area", restarts=2):
     """Transient fluid–structure interaction on one conforming mesh with a fluid and a solid region; returns a
     :class:`TransientFsi2DResult`.
 
@@ -1184,8 +1251,13 @@ def solve_transient_fsi_2d(mesh, *, mass_density, dynamic_viscosity, prescribed_
     interface displacement closes the loop. ``coupling`` "iqn-ils" (interface quasi-Newton with an inverse
     least-squares Jacobian, columns kept from the last ``reuse_steps`` steps and filtered by QR; relaxation 0.1 when
     there are none) or "aitken" (Aitken relaxation from 0.5 in every step). A step stops when the change of d is at
-    most ``relative_tolerance`` of its size (or 1e-14 of the mesh's extent); more than ``iteration_limit`` iterations
-    raise FsiConvergenceError naming the step. The first step's prediction is d + dt v, later ones
+    most ``relative_tolerance`` of its size (or 1e-14 of the mesh's extent). An attempt whose interface residual grows
+    more than tenfold between two iterates, or whose fluid or solid trial fails (a Newton failure, or a moved fluid
+    mesh that inverts a triangle), restarts the step from the prediction with no columns and relaxation 0.1, at most
+    ``restarts`` times per step (0: never; the step's count is in ``coupling_restarts``, and when nothing restarts
+    the result is the same, bit for bit, as with 0). More than ``iteration_limit`` iterations in an attempt, a
+    failure after the last restart, or one at the prediction itself raise FsiConvergenceError naming the step and
+    the cause (the fluid's or solid's own error chained); fluid and solid errors never escape on their own. The first step's prediction is d + dt v, later ones
     d + dt (3 v^n - v^(n-1)) / 2 from the solid velocity.
 
     mass_density, dynamic_viscosity: the fluid's constants; prescribed_velocity {tag: value or callable (x, y, t)}
@@ -1201,7 +1273,8 @@ def solve_transient_fsi_2d(mesh, *, mass_density, dynamic_viscosity, prescribed_
     for name, value in (("prescribed_velocity", prescribed_velocity), ("prescribed_displacement", prescribed_displacement),
                         ("body_force_density", body_force_density), ("initial_velocity", initial_velocity),
                         ("initial_displacement", initial_displacement), ("initial_solid_velocity", initial_solid_velocity),
-                        ("time", time), ("iteration_limit", iteration_limit), ("reuse_steps", reuse_steps)):
+                        ("time", time), ("iteration_limit", iteration_limit), ("reuse_steps", reuse_steps),
+                        ("restarts", restarts)):
         refuse_text(name, value)
     from .transient_navier_stokes import (TransientNavierStokesResult, _AleStepper, _times)
     if not isinstance(mesh, Mesh):
@@ -1213,7 +1286,7 @@ def solve_transient_fsi_2d(mesh, *, mass_density, dynamic_viscosity, prescribed_
     tol = _positive(relative_tolerance, "relative_tolerance")
     if coupling not in ("iqn-ils", "aitken"):
         raise ValueError('coupling must be "iqn-ils" or "aitken"')
-    for name, value in (("iteration_limit", iteration_limit), ("reuse_steps", reuse_steps)):
+    for name, value in (("iteration_limit", iteration_limit), ("reuse_steps", reuse_steps), ("restarts", restarts)):
         if isinstance(value, bool) or not isinstance(value, (int, np.integer)) or value < (1 if name == "iteration_limit" else 0):
             raise ValueError(f"{name} must be an integer >= {1 if name == 'iteration_limit' else 0}")
     if mesh_stiffness not in ("area", "uniform"):
@@ -1234,7 +1307,8 @@ def solve_transient_fsi_2d(mesh, *, mass_density, dynamic_viscosity, prescribed_
                          "without data (stress free)")
     coupled = _Coupling(fluid, fmap, solid, smap, t, dt, rho, mu, prescribed_velocity, open_tags, lam, mus, rhos,
                         prescribed_displacement, body_force_density, initial_velocity, initial_displacement,
-                        initial_solid_velocity, coupling, tol, iteration_limit, reuse_steps, mesh_stiffness)
+                        initial_solid_velocity, coupling, tol, iteration_limit, reuse_steps, mesh_stiffness,
+                        int(restarts))
     for step in range(1, len(t)):
         coupled.step(step)
     return coupled.result()
