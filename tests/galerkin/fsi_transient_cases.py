@@ -106,3 +106,33 @@ def block_channel(refine=1):
             return "outlet"
         return "wall"
     return tensor_mesh(xs, ys, (-0.1, 0.0, 0.0, 1.0), tag)
+
+
+def block_start(mesh, pressure):
+    """The block's static displacement (P2 dofs of the solid region) under a uniform pressure on its face x = 0, and
+    the face's mean x-displacement as a function of a (..., N + E, 2) displacement array."""
+    solid, _map = region_submesh(mesh, "solid")
+    from galerkin import _p2_geometry as p2
+    space = p2.space(solid)
+    nodes = np.asarray(solid.nodes)
+    face = [e for e in np.asarray(solid.boundary_edges["interface"]).tolist()
+            if abs(nodes[e[0], 0]) < 1e-12 and abs(nodes[e[1], 0]) < 1e-12]
+    f = np.zeros((space.size, 2))
+    for a, b in face:
+        L = abs(nodes[b, 1] - nodes[a, 1])
+        mid = space.edge_dof[(min(a, b), max(a, b))]
+        f[a, 0] -= pressure * L / 6
+        f[b, 0] -= pressure * L / 6
+        f[mid, 0] -= pressure * L * 2 / 3
+
+    def face_mean(U):
+        U = np.asarray(U)
+        s = 0.0
+        for a, b in face:
+            L = abs(nodes[b, 1] - nodes[a, 1])
+            mid = space.edge_dof[(min(a, b), max(a, b))]
+            s = s + L * (U[..., a, 0] + 4 * U[..., mid, 0] + U[..., b, 0]) / 6
+        return s / CHANNEL["H"]
+    r = solve_st_venant_kirchhoff_2d(solid, force_per_depth=f, youngs_modulus=E_B, poisson_ratio=NU_B,
+                                     prescribed_displacement={"clamp": (0.0, 0.0)})
+    return solid, np.asarray(r.displacement), face_mean
