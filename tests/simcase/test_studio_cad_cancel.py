@@ -52,7 +52,7 @@ def test_a_stopped_process_ends_at_once_with_cancelled():
     thread.join()
     assert time.monotonic() - started < 5
     assert replies == [{"ok": True, "stopped": True}]
-    assert cad_replay._tasks == {} and cad_replay._stopped == set()
+    assert cad_replay._tasks == {} and cad_replay._cancelled_tasks == set()
     # once ended, the task is unknown
     assert cad_replay.cancel("t-1") == {"ok": True, "stopped": False}
 
