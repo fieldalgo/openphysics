@@ -516,7 +516,8 @@ defeature removes, needs the box *I have checked this change* before **Apply**.
 - **Repair** (`repair`): the sewing gap (at most 1 mm), **Cover missing faces**, and, under *Short edges and
   slivers*, the two heal sizes, limited to the body's tolerance in this version. The preview, and the repair's row in the
   feature tree after Apply, list what the repair did (holes covered, how many with a flat face, pairs sewn), or
-  that there was nothing to repair; when a sewn gap passed the check only by the excused tolerance (question Q14),
+  that there was nothing to repair. A gap closed exactly, by extending the faces beside it on their own surfaces
+  until they meet (`method` `extend`), says so and that the tolerance did not grow; when a sewn gap passed the check only by the excused tolerance (question Q14),
   they say how large the tolerance became: "The tolerance where it was sewn grew to 0.2 mm." In **Import CAD file…**, an open solid whose listing estimates
   a sewing gap within 1 mm offers *Import with a repair at a sewing gap of about X mm*, and one whose free edges
   form planar loops (a missing flat face) offers *Import with a repair that covers its missing face with a new

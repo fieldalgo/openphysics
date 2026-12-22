@@ -157,6 +157,10 @@ export function repairReport(feature){
  const r=feature.repaired??{},out=repairLines(r);
  // method "worker": the worker's planar patch and stitch, not the kernel's repair (section 5.1)
  if(feature.method==='worker')out.unshift({en:'Covered by the worker\'s planar patch and stitch',ko:'작업기의 평면 덮기와 꿰매기로 고침'});
+ // method "extend": the exact path, the faces beside each gap extended on their own surfaces until they met, nothing
+ // excused (section 5.1)
+ if(feature.method==='extend')out.unshift({en:'Closed exactly: the faces beside each gap were extended on their own surfaces until they met, and the tolerance did not grow.',
+  ko:'정확히 닫았습니다. 틈 옆의 면을 제 곡면 위로 늘려 서로 만나게 했고, 공차는 커지지 않았습니다.'});
  const n=(k,en,ko)=>{if(Number.isFinite(r[k])&&r[k]>0)out.push({en:`${en}: ${r[k]}`,ko:`${ko}: ${r[k]}`});};
  // planar_patches: of the patched holes, how many got a flat face rather than one meeting its neighbours tangent
  if(Number.isFinite(r.patched)&&r.patched>0){const flat=Number.isFinite(r.planar_patches)?r.planar_patches:null;
