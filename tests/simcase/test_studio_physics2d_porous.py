@@ -45,7 +45,7 @@ TIME_BOUND = 20.0
 
 
 def page(request: dict):
-    out = subprocess.run(["node", str(RUNNER)], input=json.dumps(request), capture_output=True, text=True,
+    out = subprocess.run(["node", str(RUNNER), STATIC.as_uri() + "/"], input=json.dumps(request), capture_output=True, text=True,
                          timeout=120)
     assert out.returncode == 0, out.stderr
     return json.loads(out.stdout)
