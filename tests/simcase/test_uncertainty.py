@@ -38,7 +38,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-import simcase.uncertainty as driver
+import simcase.uncertainty_analysis as driver
 from simcase import UncertaintyError, uncertainty, uncertainty_plan
 
 sys.path.insert(0, str(Path(__file__).parent))
@@ -357,3 +357,16 @@ def test_refusals_name_the_rule_before_any_run(case):
     with pytest.raises(UncertaintyError):
         uncertainty(s, model=lambda x: calls.append(1) or M.linear(x))
     assert calls == []
+
+
+def test_the_function_and_its_module_do_not_shadow_each_other():
+    """simcase.uncertainty is the function, whatever was imported first; the driver module has its own
+    name, so ``import simcase.uncertainty_analysis`` gives the module after the function is loaded."""
+    import importlib
+    import types
+
+    import simcase
+    assert callable(simcase.uncertainty) and not isinstance(simcase.uncertainty, types.ModuleType)
+    module = importlib.import_module("simcase.uncertainty_analysis")
+    assert isinstance(module, types.ModuleType) and module.uncertainty is simcase.uncertainty
+    assert callable(simcase.uncertainty)

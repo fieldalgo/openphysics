@@ -36,7 +36,7 @@ import numpy as np
 import pytest
 from scipy import integrate, stats
 
-import simcase.uncertainty as driver
+import simcase.uncertainty_analysis as driver
 from simcase import UncertaintyError, uncertainty
 from physmat import units
 
