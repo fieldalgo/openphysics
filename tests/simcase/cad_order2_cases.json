@@ -1,0 +1,397 @@
+{
+ "format": "openphysics-cad-order2-acceptance",
+ "version": 1,
+ "registered": "2026-12-22",
+ "registered_against": "claude/cad8-prep-grammar 9eb6d7d8b (docs/packages/simcase/cad_document_v16.md section 15)",
+ "page": "docs/packages/simcase/cad_order2_acceptance.md",
+ "about": "Second-order elements (element_order 2) on the CAD path, registered before implementation, on the stage 6b structural corpus's fixtures and registered references (cad_structure_cases.json): exact cases where P2 holds the solution, bounds against 6b's registered P1 errors and quadratic limits where it does not, the curved-face limit of straight edges, contacts, bit identity at order 1 and the refusals. Each bound states its reason; none is set from an order 2 run.",
+ "cases": [
+  {
+   "id": "EO1",
+   "title": "A bar in tension at order 2: every node exact, as at order 1",
+   "based_on": "EL1",
+   "setup": {
+    "element_order": 2,
+    "h_mm": 2
+   },
+   "expect": {
+    "as_EL1": "every expectation of EL1, at the same tolerances (1e-9 relative where P1 is exact)",
+    "face_mean_displacement_mm": {
+     "value": 0.02,
+     "rel": 1e-09
+    },
+    "edge_nodes_exact": "the displacement at every edge node equals the bar field within 1e-9 of its largest value",
+    "mesh": {
+     "element_order": 2,
+     "quadratic_nodes": "the number of distinct edges of the kept mesh"
+    },
+    "values_identities": "stress_work_j = load_work_j = 2 x strain_energy_j within 1e-9; reactions sum to minus the loads"
+   },
+   "contract": "v16 15.1, 15.2, 15.4, 15.5",
+   "why": "A linear field is in the P2 space, so it is exact; the edge nodes add points where the field is still linear.",
+   "platforms": [
+    "linux"
+   ],
+   "status": "registered"
+  },
+  {
+   "id": "EO2",
+   "title": "The patch test at order 2: the linear field with shear and an offset, exact",
+   "based_on": "EL2",
+   "setup": {
+    "element_order": 2,
+    "h_mm": 2
+   },
+   "expect": {
+    "as_EL2": "every expectation of EL2 at its tolerances, edge nodes included"
+   },
+   "contract": "v16 15.4",
+   "why": "A linear field is in the P2 space.",
+   "platforms": [
+    "linux"
+   ],
+   "status": "registered"
+  },
+  {
+   "id": "EO3",
+   "title": "Heated bars at order 2: free expansion and a held bar, exact",
+   "based_on": "TE1, TE2",
+   "setup": {
+    "element_order": 2,
+    "h_mm": 2,
+    "study": "thermo_structural without heat (its own steady heat, second order)"
+   },
+   "expect": {
+    "as_TE1_TE2": "every expectation of TE1 and TE2 at their tolerances",
+    "temperature_k": "every node, edge nodes included, at the held temperature within 1e-9"
+   },
+   "contract": "v16 15.1, 15.3, 15.4",
+   "why": "A uniform temperature and a linear displacement are in the P2 space.",
+   "platforms": [
+    "linux"
+   ],
+   "status": "registered"
+  },
+  {
+   "id": "EO4",
+   "title": "A cantilever at order 2: within a fifth of the linear run's error at every mesh",
+   "based_on": "EL3",
+   "setup": {
+    "element_order": 2,
+    "h_mm": [
+     4,
+     2,
+     1
+    ],
+    "quantity": {
+     "quantity": "face_mean_displacement_mm",
+     "faces": [
+      "body3/extrude2/sketch1/side/right"
+     ],
+     "axis": "y"
+    }
+   },
+   "expect": {
+    "target_mm": -0.20019363002373963,
+    "p2_error_rel_max": [
+     0.040656,
+     0.016391,
+     0.004734
+    ],
+    "p1_error_rel_recorded": [
+     0.203278,
+     0.081957,
+     0.023672
+    ],
+    "target_uncertainty_rel": 0.00043,
+    "also_recorded": "the order-1 run on the same mesh (EL3's values), to show what it misses"
+   },
+   "contract": "v16 15.2, 15.4",
+   "why": "The engine's registered rule for its own bending cases, e(P2) <= e(P1) / 5 at the same mesh (mechanics_thermoelastic3d.md, TQ2 and TQ3), applied to EL3's registered P1 errors. The target is 6b's quadratic limit (converged_values.cantilever), whose own uncertainty (|last level - limit| = 4.3e-4 relative) is below every bound. No decrease is required: a P2 error can fall below that uncertainty.",
+   "platforms": [
+    "linux"
+   ],
+   "status": "registered"
+  },
+  {
+   "id": "EO5",
+   "title": "The bimetal strip at order 2: within half the linear run's error at every mesh",
+   "based_on": "TE4",
+   "setup": {
+    "element_order": 2,
+    "h_mm": [
+     2,
+     1,
+     0.5
+    ],
+    "quantity": {
+     "quantity": "face_mean_displacement_mm",
+     "faces": [
+      "body3/extrude2/sketch1/side/right",
+      "body7/extrude6/sketch5/side/r-right"
+     ],
+     "axis": "z"
+    },
+    "study": "thermo_structural without heat, reference 300 K"
+   },
+   "expect": {
+    "target_mm": -0.692143750120132,
+    "p2_error_rel_max": [
+     0.156507,
+     0.050996,
+     0.01317
+    ],
+    "p1_error_rel_recorded": [
+     0.313014,
+     0.101992,
+     0.02634
+    ],
+    "target_uncertainty_rel": 0.0013
+   },
+   "contract": "v16 15.3, 15.4",
+   "why": "The engine's registered rule for its strip case, the P2 curvature error at most half the P1 error (mechanics_thermoelastic3d.md, TQ8), applied to TE4's registered P1 errors. Half, not a fifth: the strip's thermal strain is quadratic per tetrahedron at order 2 and layers meet inside a tetrahedron's reach. The target is 6b's quadratic limit (converged_values.bimetal), uncertain by 1.3e-3 relative; no decrease is required.",
+   "platforms": [
+    "linux"
+   ],
+   "status": "registered"
+  },
+  {
+   "id": "EO6",
+   "title": "Lame at order 2: straight edges keep the faceted geometry's h^2 error",
+   "based_on": "EL5",
+   "setup": {
+    "element_order": 2,
+    "h_mm": [
+     2,
+     1,
+     0.5
+    ],
+    "quantity": {
+     "quantity": "radial_displacement_mean_mm",
+     "faces": [
+      "body3/revolve2/sketch1/side/inner"
+     ],
+     "axis": "y"
+    }
+   },
+   "expect": {
+    "target_mm": 0.0145,
+    "p2_error_rel_max": [
+     0.023556,
+     0.006007,
+     0.001506
+    ],
+    "order_min": 1.5,
+    "finest_error_rel_max": 0.003012,
+    "not_expected": "no fivefold gain: the bound is the linear run's own error, not a fraction of it"
+   },
+   "contract": "v16 15.2 (curved faces)",
+   "why": "Section 15.2: the edge nodes lie on the chords, so the inner face stays the faceted one and its O(h^2) geometric error stays; only the field inside improves. So the order 2 error is bounded by the linear run's registered error at each mesh (EL5's predicted errors, which are the same order) and must converge at order >= 1.5 (three quarters of 2), finest within EL5's own bound.",
+   "platforms": [
+    "linux"
+   ],
+   "status": "registered"
+  },
+  {
+   "id": "EO7",
+   "title": "One bonded and one separated contact at order 2: the pulled pair exact, the separated block still",
+   "based_on": "new (stacked_bond's material)",
+   "setup": {
+    "element_order": 2,
+    "h_mm": 2.5,
+    "bodies": "A x 0..20, B x 20..40, both y 0..10; C x 20..40, y 10..20; all z 0..5 mm; E 2e11 Pa, nu 0.3",
+    "interfaces": {
+     "A|B (x = 20)": "bonded (the default)",
+     "B|C (y = 10)": "separated"
+    },
+    "conditions": {
+     "symmetry": [
+      "A x = 0",
+      "A and B y = 0",
+      "A, B and C z = 0"
+     ],
+     "support (fixed)": [
+      "C x = 40"
+     ],
+     "force": {
+      "B x = 40": [
+       10000.0,
+       0,
+       0
+      ]
+     }
+    }
+   },
+   "expect": {
+    "face_mean_displacement_mm": {
+     "faces": "B x = 40",
+     "axis": "x",
+     "value": 0.04,
+     "rel": 1e-09
+    },
+    "C_max_displacement_mm": {
+     "value": 0.0,
+     "abs": 4.0000000000000004e-11
+    },
+    "contacts": {
+     "~A|B": "bonded: one node per edge node on the shared face",
+     "~B|C": "separated: each side's corner and edge nodes its own"
+    },
+    "reactions_n": {
+     "A x = 0 (symmetry)": [
+      -10000.0,
+      0,
+      0
+     ],
+     "C x = 40": [
+      0,
+      0,
+      0
+     ],
+     "abs": 1e-05
+    }
+   },
+   "contract": "v16 15.2, 15.3; version 11 (separated contacts)",
+   "why": "A and B carry uniaxial stress F / (w t) (a linear field, exact in P2) through the bonded face; the separated face carries nothing, so C, held and unloaded, stays at zero. B contracts in y away from C, which a separated pair allows.",
+   "platforms": [
+    "linux"
+   ],
+   "status": "registered"
+  },
+  {
+   "id": "EO8",
+   "title": "Order 1 written or absent: the record identical to the bit",
+   "based_on": "EL1, TE4, EL5",
+   "setup": {
+    "runs": "each of EL1 (h 2), TE4 (h 1) and EL5 (h 1) with element_order absent and with element_order 1 written"
+   },
+   "expect": {
+    "identical": "fields.npz and the record's values, mesh and key bit for bit; only the summary echoes the written key",
+    "absent_is_v15": "with the key absent, the record equals the same document's record before this section (TQ0's rule)"
+   },
+   "contract": "v16 15.1, 15.5",
+   "why": null,
+   "platforms": [
+    "linux"
+   ],
+   "status": "registered"
+  },
+  {
+   "id": "EO9",
+   "title": "The key's reader refusals",
+   "based_on": "EL1",
+   "setup": {
+    "values": {
+     "0": "CAD_RANGE",
+     "3": "CAD_RANGE",
+     "1.5": "CAD_SCHEMA",
+     "\"2\"": "CAD_SCHEMA",
+     "true": "CAD_SCHEMA"
+    },
+    "elsewhere": {
+     "on a heat study": "CAD_SCHEMA",
+     "on a version 15 document": "CAD_SCHEMA",
+     "out of order (after mesh)": "CAD_SCHEMA"
+    }
+   },
+   "expect": {
+    "path": "/studies/<i>/element_order",
+    "studio_and_worker_agree": true
+   },
+   "contract": "v16 15.1",
+   "why": null,
+   "platforms": [
+    "linux"
+   ],
+   "status": "registered"
+  },
+  {
+   "id": "EO10",
+   "title": "CAD_ELEMENT_ORDER: heat_study, tables, meshes, and the first that applies",
+   "based_on": "TE4, the 7b and 7d studies",
+   "setup": {
+    "documents": {
+     "heat_study": "a thermo_structural study at 2 naming a transient_heat study as heat",
+     "coupling": "coupling.thermoelastic true at 2",
+     "tables": "E(T) on the body at 2",
+     "meshes": "heat_mesh differing from mesh at 2",
+     "two_apply": "heat_study and tables together"
+    }
+   },
+   "expect": {
+    "heat_study": {
+     "code": "CAD_ELEMENT_ORDER",
+     "params": {
+      "reason": "heat_study",
+      "element_order": 2,
+      "study": "the named heat study's id"
+     }
+    },
+    "coupling": {
+     "code": "CAD_ELEMENT_ORDER",
+     "params": {
+      "reason": "heat_study"
+     }
+    },
+    "tables": {
+     "code": "CAD_ELEMENT_ORDER",
+     "params": {
+      "reason": "tables",
+      "element_order": 2,
+      "bodies": "the body",
+      "properties": [
+       "young_modulus"
+      ]
+     }
+    },
+    "meshes": {
+     "code": "CAD_ELEMENT_ORDER",
+     "params": {
+      "reason": "meshes",
+      "element_order": 2
+     }
+    },
+    "two_apply": {
+     "params": {
+      "reason": "heat_study"
+     }
+    },
+    "path": "/studies/<i>/element_order",
+    "before_meshing": true
+   },
+   "contract": "v16 15.3",
+   "why": null,
+   "platforms": [
+    "linux"
+   ],
+   "status": "registered"
+  },
+  {
+   "id": "EO11",
+   "title": "CAD_MESH_LIMIT unknowns: refused at 2 before meshing where 1 is accepted",
+   "based_on": "EL1 (its plate)",
+   "setup": {
+    "h_mm": "the largest h at which the estimate route's order 2 unknowns, 3 (N + (N + T)), exceed 820 000 while the order 1 unknowns, 3 N, do not"
+   },
+   "expect": {
+    "order_2": {
+     "code": "CAD_MESH_LIMIT",
+     "params": {
+      "reason": "unknowns",
+      "element_order": 2,
+      "limit": 820000,
+      "estimate": "above 820 000"
+     },
+     "before_meshing": true
+    },
+    "order_1": "the same document at 1 passes the estimate"
+   },
+   "contract": "v16 15.6",
+   "why": null,
+   "platforms": [
+    "linux"
+   ],
+   "status": "registered"
+  }
+ ]
+}
