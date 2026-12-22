@@ -420,6 +420,76 @@ their numbers. Agazhanov et al.: CC BY 3.0 (attribution to the authors, title, j
 DOI). ORNL/TM-9616: a report of a US Department of Energy contractor laboratory whose notice claims no
 copyright.
 
+### Fluids at 1 atm
+
+`fluid_tables.json` holds air and liquid water at 1 atm, read by the same loader and listed after the alloy
+records. Each property is the source's printed points (linear between them, refused outside them), entered only
+with an independent second source compared at the temperatures both print. A property may have several second
+sources, each judged by the same rule; a second source may be one printed point at a stated temperature, compared
+there only. The key `dynamic_viscosity` (Pa s) is new, with a class R tolerance of 2 %, stored in that file. Class R
+tolerances otherwise: density 0.5 %, thermal conductivity 2 %, specific heat 1 %. Nothing reads these tables
+automatically: the flow engines take constant properties (see the example below). The 293.15 K constants
+`dry_air` and `liquid_water` are unchanged.
+
+| name | property | source | range | second source, largest spread | stated uncertainty |
+|---|---|---|---|---|---|
+| `dry_air_vs_temperature` | density | NBS Circular 564 (Hilsenrath et al. 1955), Table 2-2, 1 atm | 200–1000 K (10 K to 800 K, then 50 K) | NASA TP-1906 (Gordon 1982) Table 1A, the ideal-gas law with NASA's molar mass: 0.23 % at 200 K | not stated (0.5 % shown) |
+| `dry_air_vs_temperature` | c_p | Circular 564, Table 2-3, 1 atm | 200–1000 K | TP-1906 (JANAF 1977 ideal gas): 0.16 % at 310 K | not stated (1 % shown) |
+| `dry_air_vs_temperature` | dynamic viscosity | Circular 564, Table 2-8 | 200–1000 K | TP-1906 (Hanley & Ely 1973 via a mixture rule): 3.02 % at 1000 K, *wide* | "within 2 percent" (spread shown) |
+| `liquid_water_vs_temperature` | density | Thiesen 1904, NBS Circular 19 (1924), Table 31 | 273.15–314.15 K | Chappuis 1907, same Circular, Table 32: 0.001 % | not stated (0.5 % shown) |
+| `liquid_water_vs_temperature` | dynamic viscosity | Bingham & Jackson 1918, Table 6 (1 °C steps) | 278.15–368.15 K | Hardy & Cottington 1949: 0.30 % at 95 °C (possibly not independent: their scale is set to Bingham & Jackson's 1.0050 cP at 20 °C, which is not compared); Swindells, Coe & Godfrey 1952, an absolute measurement at 20 °C: 0.31 % | not stated (2 % shown) |
+| `liquid_water_vs_temperature` | c_p | Osborne, Stimson & Ginnings 1939, Table 6 | 278.15–368.15 K | Barnes 1909 (as printed in the same paper, Table 9): 0.28 % at 95 °C | not stated (1 % shown) |
+
+For the air density, the second source is the ideal-gas law with NASA's molar mass (28.9651 g/mol), so this pair
+checks only Circular 564's molar mass and its small non-ideality at 1 atm. The air c_p is compared with ideal-gas
+values; the real-gas part at 1 atm is not corrected for. Temperatures are the sources' own (hydrogen scale, ITS-27,
+IPTS-48) and are not converted to ITS-90. The water densities are in grams per millilitre of the 1901 litre
+(1 ml = 1.000028 cm³) and converted exactly.
+
+**Registered, not entered.** Each item keeps its reason, and its numbers where there are any, under `not_entered`:
+
+- Air thermal conductivity, 200–600 K: Circular 564 Table 2-9 against TP-1906 is registered, not met. The
+  largest spread is 4.85 % at 500 K, beyond twice the class tolerance (4 %) at 400–600 K; Circular 564 states its
+  conductivity "within 4 percent".
+- Water thermal conductivity: no pair under the rules (NSRDS-NBS 8, a 1966 contractor compilation in the NSRDS
+  series, is not used; Jakob 1920 could not be fetched).
+- Water density above 41 °C: one source (Thiesen); the steam-table values of 1939 are a refit of the same data.
+- A MIL-PRF-23699 turbine oil and glycol-water: no usable pair (one usable property, or one open source).
+
+Four checks of the sources against their own equations are registered, not met. None changes an entered value:
+Circular 564's viscosity equation misses its table by more than half the last printed digit at 20 of 65 entered
+temperatures (worst 1.3 digits at 780 K), its conductivity equation at 6 of 41 (worst 0.87 digit at 230 K);
+Bingham & Jackson's Eq. (10), in the form they print, misses their Table 6 at 42 of 91 entered points (worst
+4.8 digits at 6 °C, 0.03 %); Osborne et al.'s equation misses their Table 6 at 3 of 91 points (by 0.51 digit).
+
+Terms. NBS and NIST publications by employees are not subject to copyright in the United States, and NIST grants
+reprinting of its technical series; Circular 19 (1924) and the 1918 Bulletin are also in the US public domain by
+age. NASA TP-1906: NASA's copyright determination is "public use permitted". NIST Standard Reference Data (the
+Chemistry WebBook) is copyrighted and is not used here.
+
+Example: the engines take constants, so evaluate the tables at a film temperature and pass the numbers. Thermal
+conductivity of air and water is not entered: give it from your own source.
+
+```python
+import physmat
+
+air = physmat.material("dry_air_vs_temperature").properties
+T_film = 0.5 * (400.0 + 300.0)                                   # wall and free stream, K
+mu = float(air["dynamic_viscosity"](temperature=T_film))         # Pa s
+rho = float(air["density"](temperature=T_film))                  # kg/m^3
+cp = float(air["specific_heat"](temperature=T_film))             # J/(kg K)
+
+# flow2d (flow.navier_stokes2d): a document material of constants
+materials = {"air": {"dynamic_viscosity": f"{mu!r} Pa s", "mass_density": f"{rho!r} kg/m^3",
+                     "source": "physmat dry_air_vs_temperature at 350 K"}}
+
+# conjugate heat (galerkin.conjugate_heat.solve_conjugate_heat): rho c_p per region
+volumetric_heat_capacity = {"fluid": rho * cp, "solid": 0.0}
+
+water = physmat.material("liquid_water_vs_temperature").properties
+water["density"](temperature=320.0)     # OutOfRange: the water density table ends at 314.15 K
+```
+
 ## Nonlinear material data (sourced, refused outside the source's range)
 
 `physmat.nonlinear_names()` lists records whose properties are nonlinear material data: 16
