@@ -1398,6 +1398,20 @@
     "tests/galerkin/test_species_transport_kinetics.py": 32.1,
     "tests/galerkin/test_fsi_transient_inputs.py": 13.0,
     "tests/galerkin/test_fsi_transient_safeguard.py": 11.1,
-    "tests/galerkin/test_fsi_transient_regression.py": 413.0
+    "tests/galerkin/test_fsi_transient_regression.py": 413.0,
+    "tests/galerkin/test_species_transport_manufactured.py": 58.2,
+    "tests/galerkin/test_species_transport_rotation.py": 49.4,
+    "tests/galerkin/test_species_transport_transport.py": 195.9,
+    "tests/galerkin/test_compressible_flow_riemann.py": 597.5,
+    "tests/galerkin/test_compressible_flow_properties.py": 210.4,
+    "tests/galerkin/test_compressible_flow_vortex.py": 486.3,
+    "tests/galerkin/test_compressible_flow_vortex_limited.py": 220.8,
+    "tests/galerkin/test_compressible_flow_carbuncle.py": 128.7,
+    "tests/galerkin/test_compressible_flow_unstructured.py": 358.4,
+    "tests/galerkin/test_compressible_flow_wedge.py": 183.9,
+    "tests/galerkin/test_compressible_flow_corner.py": 188.9,
+    "tests/galerkin/test_compressible_flow_nozzle.py": 42.3,
+    "tests/galerkin/test_compressible_flow_clawpack.py": 55.2,
+    "tests/galerkin/test_compressible_flow_injections.py": 25.9
   }
 }

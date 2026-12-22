@@ -61,13 +61,6 @@ def test_r1_transverse_spread_with_periodic_sides(record_property):
 
 
 @pytest.mark.slow
-def test_r1_slip_walls_transverse_reported(record_property):
-    result, mesh, _ = cc.shock_tube(1, 400)
-    record_property("spread", cc.column_spread(mesh, result.density[-1]))
-    record_property("max_abs_v", float(np.abs(result.velocity[-1][:, 1]).max()))
-
-
-@pytest.mark.slow
 def test_r2_strong_shock_ladder(record_property):
     errors, order, _ = _ladder(3, record_property)
     assert errors[-1] <= 5.0e-2
