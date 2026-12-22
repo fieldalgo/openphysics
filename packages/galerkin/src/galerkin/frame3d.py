@@ -30,6 +30,7 @@ import scipy.linalg as la
 import scipy.sparse as sp
 
 from .core.checks import contains_live
+from .core.eigen import arpack_rng
 from ._public import ResultSurface, refuse_text
 from ._plate_common import refine
 from ._structural_eigen import lowest_modes
@@ -704,7 +705,7 @@ def _mechanism(ks, free_index, model):
     else:
         bound = min(12, n - 2)
         w, v = sp.linalg.eigsh(ks.tocsc(), k=bound, sigma=-1e-3, which="LM",
-                               v0=np.random.default_rng(0).standard_normal(n))
+                               v0=np.random.default_rng(0).standard_normal(n), **arpack_rng("eigsh"))
         order = np.argsort(w)
         w, v = w[order], v[:, order]
     norm = max(float(abs(ks).sum(axis=1).max()), np.finfo(float).tiny)
@@ -1158,7 +1159,8 @@ def solve_frame_buckling_3d(nodes, members, *, held=None, prescribed=None, force
     if n <= 3000:
         mu, vec = la.eigh(-gs.toarray(), ks.toarray())
     else:
-        mu, vec = sp.linalg.eigsh(-gs, k=min(n - 1, count + 6), M=ks.tocsc(), which="LA")
+        mu, vec = sp.linalg.eigsh(-gs, k=min(n - 1, count + 6), M=ks.tocsc(), which="LA",
+                                  v0=np.random.default_rng(0).standard_normal(n), **arpack_rng("eigsh"))
     vec = sc[:, None] * vec
     scale = max(float(np.max(np.abs(mu))), np.finfo(float).tiny)
     positive = np.flatnonzero(mu > 1e-12 * scale)
