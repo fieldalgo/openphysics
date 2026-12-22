@@ -25,9 +25,13 @@ Equation, for the modified vector potential A (E = -dA/dt - sum_k V_k grad phi0_
   border it with one row and column each. A coil through a hole of the mesh is refused (_mesh_holes3d).
 
 Time integration on a uniform grid from rest (A = 0 at time[0]; sources and wall values act from the first step):
-backward Euler, or BDF2 (3 A^{n+1} - 4 A^n + A^{n-1}) / (2 dt) after one backward-Euler step (the default), as
-galerkin.transient_eddy_current. dA/dt in E, the currents, the loss and the coil voltages is the scheme's own
-difference quotient. Each distinct step coefficient is factorized once (sparse LU). Displacement current is absent;
+backward Euler, or BDF2 (3 A^{n+1} - 4 A^n + A^{n-1}) / (2 dt) after ``backward_euler_steps`` backward-Euler steps
+(the default: BDF2 after one, as galerkin.transient_eddy_current; 2 for a current or voltage step from rest, so that
+BDF2's first difference does not span the jump at t = 0+). dA/dt in E, the currents, the loss and the coil voltages
+is the scheme's own difference quotient. The work of the sources, ``source_work``, is the running sum over steps and
+ports of 1/2 (I_{k-1} + I_k) (psi_k - psi_{k-1}), psi the scheme's own integral of the port voltage (its step
+coefficients applied to psi): V_k dt on a backward-Euler step, the flux-linkage increment plus the resistive part for
+a coil; second order under BDF2, and exact for the jump of a linear inductance. Each distinct step coefficient is factorized once (sparse LU). Displacement current is absent;
 sigma and mu_r are real, linear and constant per tetrahedron. NumPy and SciPy only.
 """
 from __future__ import annotations
@@ -62,7 +66,8 @@ _SCHEMES = ("bdf2", "backward_euler")
 
 #: test hooks for the registered injection checks (never set outside tests)
 INJECT = {"mass": 1.0, "bdf2": 1.5, "current_sign": 1.0, "resistance": 1.0, "wall_time": True, "merge": True,
-          "secant_tangent": False, "nonlinear_mass": 1.0, "linear_energy": False, "coil_term": 1.0}
+          "secant_tangent": False, "nonlinear_mass": 1.0, "linear_energy": False, "coil_term": 1.0,
+          "start_steps": True, "work_current": "trapezoid", "work_voltage": "scheme"}
 
 #: saturable iron: Newton also stops when the free residual is at most this (the round-off floor; see the docs)
 NEWTON_FLOOR = 1e-13
@@ -78,7 +83,8 @@ class TransientEddyCurrent3DResult:
     time (S+1,) s; vector_potential (S+1, E) edge dofs of A in Wb; magnetic_flux_density (S+1, T, 3) T per
     tetrahedron; electric_field (S+1, E) edge dofs of E in V; conductor_voltage, conductor_current (S+1, n) V and A
     of the solid conductors; coil_current, coil_voltage (S+1, m) A and V of the stranded coils; joule_power (S+1,) W,
-    int sigma |E|^2 plus sum R_c I_c^2; magnetic_energy (S+1,) J, 1/2 a^T K a. potentials (N, n) the unit DC
+    int sigma |E|^2 plus sum R_c I_c^2; magnetic_energy (S+1,) J, 1/2 a^T K a; source_work (S+1,) J, the work of
+    the conductor and coil sources from rest (see the module docstring). potentials (N, n) the unit DC
     potentials, coil_load (E, m) the coil loads b_c, conductance (E, E) the sigma edge mass and stiffness K (for
     post-processing). Arrays are read-only.
     """
@@ -101,6 +107,8 @@ class TransientEddyCurrent3DResult:
     conductance: sp.csr_array
     stiffness: sp.csr_array
     time_integration: str
+    source_work: np.ndarray
+    backward_euler_steps: int
     magnetic_coenergy: np.ndarray | None = None
     newton_iterations: np.ndarray | None = None
     newton_stop: np.ndarray | None = None
@@ -205,11 +213,20 @@ def wall_dof_values(space, edges, field, t):
 
 # -- the solve -----------------------------------------------------------------------------------------------------
 
-def _steps(t, dt, scheme):
+def _start_steps(value, steps):
+    if isinstance(value, bool) or not isinstance(value, (int, np.integer)):
+        raise TypeError(f"backward_euler_steps must be an integer, not {value!r}")
+    if not 1 <= value <= steps:
+        raise ValueError(f"backward_euler_steps must be between 1 and the number of steps ({steps}), not {value}")
+    return int(value)
+
+
+def _steps(t, dt, scheme, backward_euler_steps=1):
     """Per step: (coefficient c, weights (w1, w2) of A^n, A^{n-1}) so that dA/dt ~ c A^{n+1} - (w1 A^n + w2 A^{n-1})."""
+    start = backward_euler_steps if INJECT["start_steps"] else 1
     out = []
     for k in range(1, len(t)):
-        if scheme == "backward_euler" or k == 1:
+        if scheme == "backward_euler" or k <= start:
             out.append((1.0 / dt, (1.0 / dt, 0.0)))
         else:
             out.append((INJECT["bdf2"] / dt, (2.0 / dt, -0.5 / dt)))
@@ -221,7 +238,7 @@ def solve_transient_eddy_current_3d(mesh: Mesh3D, *, time, electrical_conductivi
                                     stranded_coils=(), coil_current=None, coil_voltage=None,
                                     wall_vector_potential=None, time_integration="bdf2", tree="bfs",
                                     space: EdgeSpace3D | None = None, magnetic_material=None,
-                                    iteration_limit=50) -> TransientEddyCurrent3DResult:
+                                    iteration_limit=50, backward_euler_steps=1) -> TransientEddyCurrent3DResult:
     """3D transient eddy currents from rest; see the module docstring.
 
     conductors: galerkin.eddy_current3d.Conductor entries; conductor_voltage / conductor_current map their indices to
@@ -235,11 +252,17 @@ def solve_transient_eddy_current_3d(mesh: Mesh3D, *, time, electrical_conductivi
     a Newton solve with the consistent tangent and magnetostatics3d's line search, at most ``iteration_limit``
     iterates (a step that does not converge raises ValueError naming it). None (the default) is the linear engine,
     unchanged.
+
+    backward_euler_steps: under BDF2, the number of backward-Euler steps before BDF2 starts (an integer from 1, the
+    default, to the number of steps). Use 2 for a current or voltage step from rest: with 1, BDF2's second step
+    differences across the jump at t = 0+ and the port voltage undershoots. Ignored by time_integration =
+    "backward_euler".
     """
     if not isinstance(mesh, Mesh3D):
         raise TypeError("mesh must be a galerkin Mesh3D")
     t, dt = _times(time)
     scheme = scheme_name(time_integration)
+    start = _start_steps(backward_euler_steps, len(t) - 1)
     sigma = checked_conductivity(mesh, electrical_conductivity)
     refuse_text_value("relative_permeability", relative_permeability)
     mur, nu = _nu(mesh, relative_permeability)
@@ -443,7 +466,8 @@ def solve_transient_eddy_current_3d(mesh: Mesh3D, *, time, electrical_conductivi
     I = np.zeros((S_steps, n))
     Ic = np.zeros((S_steps, m))
     Vc = np.zeros((S_steps, m))
-    for k, (c, (w1, w2)) in enumerate(_steps(t, dt, scheme), start=1):
+    schedule = _steps(t, dt, scheme, start)
+    for k, (c, (w1, w2)) in enumerate(schedule, start=1):
         tk = t[k]
         S, lu, system = factor(c) if material is None else ((K + c * INJECT["mass"] * M).tocsr(), None, None)
         hist = w1 * a[k - 1] + (w2 * a[k - 2] if k >= 2 and w2 else 0.0)
@@ -485,6 +509,7 @@ def solve_transient_eddy_current_3d(mesh: Mesh3D, *, time, electrical_conductivi
         dadt[k] = c * x - hist
         I[k, vc] = Md[:, vc].T @ dadt[k] + G[np.ix_(vc, range(n))] @ V[k]
         Vc[k, kc] = res[kc] * Ic[k, kc] + bw[:, kc].T @ dadt[k]
+    work = _source_work(schedule, np.hstack([V, Vc]), np.hstack([I, Ic]))
     e = -dadt - V @ d.T
     power = np.einsum("se,se->s", e, (M @ e.T).T) + (Ic ** 2) @ res
     energy = 0.5 * np.einsum("se,se->s", a, (K @ a.T).T)
@@ -507,7 +532,21 @@ def solve_transient_eddy_current_3d(mesh: Mesh3D, *, time, electrical_conductivi
         extra = {"magnetic_coenergy": co, "newton_iterations": newton, "newton_stop": stop, "post_stop_change": post}
         for arr in extra.values():
             arr.flags.writeable = False
-    for arr in (t, a, B, e, V, I, Ic, Vc, power, energy, phi, bw):
+    for arr in (t, a, B, e, V, I, Ic, Vc, power, energy, phi, bw, work):
         arr.flags.writeable = False
     return TransientEddyCurrent3DResult(mesh, space, gauge, t, a, B, e, V, I, Ic, Vc, power, energy, phi, bw, M, K,
-                                        scheme, **extra)
+                                        scheme, work, start, **extra)
+
+
+def _source_work(schedule, V, I):
+    """Running sum of sum_ports 1/2 (I_{k-1} + I_k) (psi_k - psi_{k-1}), with c psi_k - w1 psi_{k-1} - w2 psi_{k-2}
+    = V_k the scheme's own integral of the port voltages (psi_0 = 0)."""
+    psi = np.zeros_like(V)
+    work = np.zeros(len(V))
+    for k, (c, (w1, w2)) in enumerate(schedule, start=1):
+        psi[k] = (V[k] + w1 * psi[k - 1] + (w2 * psi[k - 2] if k >= 2 and w2 else 0.0)) / c
+        # (the injection "point": V_k dt, a right-end rule on BDF2 steps; schedule[0][0] = 1/dt, a backward-Euler step)
+        dpsi = psi[k] - psi[k - 1] if INJECT["work_voltage"] == "scheme" else V[k] / schedule[0][0]
+        current = 0.5 * (I[k - 1] + I[k]) if INJECT["work_current"] == "trapezoid" else I[k]
+        work[k] = work[k - 1] + float(np.sum(current * dpsi))
+    return work
