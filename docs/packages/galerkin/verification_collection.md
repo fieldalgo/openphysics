@@ -47,6 +47,7 @@ python examples/galerkin/verification_radiating_bar.py
 | Electromagnetics | [Resonances of the thick L-shape](#resonances-of-the-thick-l-shape) (this page) | [`verification_l_cavity_maxwell.py`](../../../examples/galerkin/verification_l_cavity_maxwell.py) |
 | Electromagnetics | [Resonances of a cavity with a Fichera corner](#resonances-of-a-cavity-with-a-fichera-corner) (this page) | [`verification_fichera_cavity.py`](../../../examples/galerkin/verification_fichera_cavity.py) |
 | Electromagnetics | [Variant of TEAM problem 6: a hollow sphere in a uniform field](#variant-of-team-problem-6-a-hollow-sphere-in-a-uniform-field) (this page) | [`verification_sphere_shell_eddy.py`](../../../examples/galerkin/verification_sphere_shell_eddy.py) |
+| Electromagnetics | [TEAM problem 30: a three-phase induction motor](#team-problem-30-a-three-phase-induction-motor) (this page) | [`verification_induction_motor.py`](../../../examples/galerkin/verification_induction_motor.py) |
 | Acoustics | [A rigid cavity with a half-height wall](#a-rigid-cavity-with-a-half-height-wall) (this page) | [`verification_baffled_cavity.py`](../../../examples/galerkin/verification_baffled_cavity.py) |
 | Acoustics | [An L-shaped cavity with pressure-release sides](#an-l-shaped-cavity-with-pressure-release-sides) (this page) | [`verification_l_cavity_acoustics.py`](../../../examples/galerkin/verification_l_cavity_acoustics.py) |
 | Acoustics | [End correction of a flanged pipe](#end-correction-of-a-flanged-pipe) (this page) | [`verification_flanged_pipe.py`](../../../examples/galerkin/verification_flanged_pipe.py) |
@@ -440,6 +441,35 @@ gives a loss of 10 061.5 W, a current of 130 771 A and 0.054235 T at the centre.
 
 The closed form agrees with the solid sphere of `refsol.eddy_current_3d` to 10⁻⁸ when the hole shrinks. The skin depth is 3.2 mm, so the shell keeps out
 95 % of the field. The test runs the first two meshes and allows 5 %.
+
+### TEAM problem 30: a three-phase induction motor
+
+A steel rotor core in an aluminium sleeve turns in a stator with six 45° coil sides carrying 310 A/cm² at 60 Hz; the steels have μ_r = 30.
+**Compared with Table I of K. Davey, "Induction Motor Analyses", [TEAM workshop](https://www.compumag.org/wp/team/) problem 30**, read from the document. Values are per
+metre of length.
+
+**The current is our reading.** The document does not say whether 310 A/cm² is a peak or an rms value. We took it as rms because the closed form of the
+layered motor, computed without `galerkin`, then gives the published table to about 3·10⁻⁴; as a peak value it gives half of it.
+
+| Speed | Quantity | Published | 96 nodes on the air-gap circle | 192 | 384 | Difference |
+|---|---|---|---|---|---|---|
+| 0 rad/s | torque | 3.82586 N m | 3.8184 | 3.8223 | 3.8232 | −0.07 % |
+| 0 rad/s | rotor loss | 1455.64 W | 1461.2 | 1456 | 1454.7 | −0.07 % |
+| 0 rad/s | steel loss | 17.4054 W | 17.532 | 17.426 | 17.399 | −0.04 % |
+| 200 rad/s | torque | 6.50501 N m | 6.5033 | 6.5002 | 6.4996 | −0.08 % |
+| 200 rad/s | rotor loss | 1179.54 W | 1183.5 | 1179.7 | 1178.7 | −0.07 % |
+| 200 rad/s | steel loss | 16.9861 W | 17.005 | 16.977 | 16.97 | −0.10 % |
+
+| Criterion, fixed before the run | Measured with 384 | Verdict |
+|---|---|---|
+| E4-a: torque and rotor loss within 2 % at both speeds | 0.08 % at most | met |
+| E4-b: steel loss within 5 % | 0.10 % at most | met |
+| E4-c: every change falls with the mesh size | yes | met |
+
+`solve_rotating_machine` steps in time from rest. The script runs six periods and averages over the last; the period before differs by
+0.12 % at most. The motor stands in open space. Our first model had its outer wall, A = 0, at 0.12 m, and the torque came out 2 % low; the
+closed form with the same wall is low by the same amount. The wall is now at 0.6 m, where the closed form loses 0.1 %. The test runs 96 nodes at
+standstill and allows 10 %.
 
 ## Acoustics
 
