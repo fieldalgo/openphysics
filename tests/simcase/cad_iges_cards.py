@@ -366,3 +366,41 @@ def half_cylinder(radius=5.0, height=10.0, mirrored=False, mirror_form="kept", a
     solid = w.add(186, [shell, 1, 0])
     return w.text(**text_options), dict(solid=solid, side=side, volume=math.pi * r * r * h / 2,
                                         area=math.pi * r * h + math.pi * r * r + 2 * r * h)
+
+
+def sewn_cylinder(radius=5.0, height=10.0, bottom_with_loop=False, **text_options):
+    """``(text, made)``: a closed cylinder (axis z, from z = 0 to ``height``) as three trimmed surfaces (144)
+    and no B-rep, as OCCT writes them: the side a surface of revolution (120) of a line, bounded by a curve on
+    the surface (142) given in its parameter space (B: u along the profile, v the angle) and in model space
+    (C), piece for piece (bottom circle, seam, top circle, seam back); the ends planes (108) bounded by their
+    circles. Every full circle (100) is written counter-clockwise about +z, its own direction, so the side's
+    bottom circle runs against the side's loop in C, which its B piece (v decreasing) gives.
+
+    ``bottom_with_loop``: the side's bottom circle written the way the loop runs (clockwise about +z, under a
+    frame turning it over, diag(1, -1, -1)), as a writer that orders C itself would. ``made`` gives the side's
+    142, its bottom circle's DE and the volume and area."""
+    w = Writer()
+    r, h = radius, height
+    tau = 2 * math.pi
+    axis = w.add(110, [0.0, 0.0, 0.0, 0.0, 0.0, 1.0])
+    side = w.add(120, [axis, w.add(110, [r, 0.0, 0.0, r, 0.0, h]), 0.0, tau])
+    # B, counter-clockwise in (u, v): down u = 0, along v = 0, up u = 1, back along v = 2 pi
+    b_pieces = [((0, tau), (0, 0)), ((0, 0), (1, 0)), ((1, 0), (1, tau)), ((1, tau), (0, tau))]
+    b = w.add(102, [4] + [w.add(110, [p[0], p[1], 0.0, q[0], q[1], 0.0]) for p, q in b_pieces])
+
+    def circle(z):
+        return w.add(100, [z, 0.0, 0.0, r, 0.0, r, 0.0])
+
+    if bottom_with_loop:
+        turned = w.add(124, [1, 0, 0, 0, 0, -1, 0, 0, 0, 0, -1, 0])
+        bottom = w.add(100, [0.0, 0.0, 0.0, r, 0.0, r, 0.0], xform=turned)
+    else:
+        bottom = circle(0.0)
+    c = w.add(102, [4, bottom, w.add(110, [r, 0.0, 0.0, r, 0.0, h]), circle(h), w.add(110, [r, 0.0, h, r, 0.0, 0.0])])
+    side_cos = w.add(142, [0, side, b, c, 3])
+    w.add(144, [side, 1, 0, side_cos])
+    for z, n in ((0.0, -1.0), (h, 1.0)):
+        plane = w.add(108, [0.0, 0.0, n, n * z, 0, 0.0, 0.0, 0.0, 0.0])
+        w.add(144, [plane, 1, 0, w.add(142, [0, plane, 0, circle(z), 2])])
+    return w.text(**text_options), dict(cos=side_cos, bottom=bottom, volume=math.pi * r * r * h,
+                                        area=2 * math.pi * r * h + 2 * math.pi * r * r)
