@@ -881,7 +881,8 @@ def _impedance_matrix():
 
 def _eddy_current():
     from galerkin.eddy_current import solve_eddy_current
-    return solve_eddy_current, dict(_eddy_current_inputs(), current={"wire": 1.0})
+    return solve_eddy_current, dict(_eddy_current_inputs(), current={"wire": 1.0},
+                                    applied_magnetic_flux_density=(0.0, 0.1))
 
 
 def _frohlich():
@@ -1307,7 +1308,7 @@ def _coil_impedance():
 def _axisymmetric_eddy():
     from galerkin.eddy_current_axisymmetric import solve_axisymmetric_eddy_current
     return solve_axisymmetric_eddy_current, dict(_axisymmetric_eddy_inputs(), current={"coil": 1.0},
-                                                 current_density=2.0)
+                                                 current_density=2.0, applied_magnetic_flux_density=(0.0, 0.1))
 
 
 def _transient_eddy():
