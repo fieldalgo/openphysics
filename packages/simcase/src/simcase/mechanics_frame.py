@@ -40,9 +40,12 @@ ON_MEMBER_PAIRS = 10_000_000
 MATERIAL_KEYS = ["youngs_modulus", "poisson_ratio", "shear_modulus", "mass_density", "linear_expansion_coefficient"]
 LOAD_KEYS = ("prescribed", "nodal_loads", "member_loads", "gravitational_acceleration")
 ENTRY_KEYS = {
-    STATIC: frozenset({"type", "held", *LOAD_KEYS, "station_count"}),
-    MODES: frozenset({"type", "held", "mode_count"}),
-    BUCKLING: frozenset({"type", "held", *LOAD_KEYS, "mode_count", "torsional_buckling"})}
+    STATIC: frozenset({"type", "held", "springs", *LOAD_KEYS, "station_count"}),
+    MODES: frozenset({"type", "held", "springs", "mode_count"}),
+    BUCKLING: frozenset({"type", "held", "springs", *LOAD_KEYS, "mode_count", "torsional_buckling"})}
+#: the keys of the three kinds of member load
+POINT_KEYS = frozenset({"member", "distance", "force", "moment", "axes"})
+SEGMENT_KEYS = frozenset({"member", "from", "to", "line_force_density", "line_force_density_end", "axes"})
 
 
 def _refuse(message, path=None, code="E-CONTRACT"):
@@ -76,7 +79,10 @@ def _slots(kind):
         return {"pattern": f"{p}.{key}", "kind": "refused", "code": code, "message": message}
 
     out = [leaf("type", "enum", values=[kind], required=True),
-           obj("held"), lst("held.*"), leaf("held.*[]", "enum", values=[*COMPONENTS, "clamped", "pinned"])]
+           obj("held"), lst("held.*"), leaf("held.*[]", "enum", values=[*COMPONENTS, "clamped", "pinned"]),
+           obj("springs"), obj("springs.*")]
+    out += [q(f"springs.*.{c}", "translational_spring_stiffness") for c in COMPONENTS[:3]]
+    out += [q(f"springs.*.{c}", "rotational_spring_stiffness") for c in COMPONENTS[3:]]
     if kind == MODES:
         why = f"{MODES} finds natural frequencies and takes no loads; loads belong to {STATIC} and {BUCKLING}"
         out += [refused(k, why) for k in LOAD_KEYS]
@@ -93,7 +99,12 @@ def _slots(kind):
                 lst("member_loads"), obj("member_loads[]"), leaf("member_loads[].member", "id", required=True),
                 q("member_loads[].line_force_density", "line_force_density", ("SL", "TA")),
                 leaf("member_loads[].axes", "enum", values=["global", "local"], default="global",
-                     default_reason="structural default: a line force in global axes"),
+                     default_reason="structural default: a member load in global axes"),
+                q("member_loads[].line_force_density_end", "line_force_density", ("SL", "TA")),
+                q("member_loads[].from", "length"), q("member_loads[].to", "length"),
+                q("member_loads[].distance", "length"),
+                q("member_loads[].force", "force", ("SL", "TA")),
+                q("member_loads[].moment", "applied_moment", ("SL", "TA")),
                 q("member_loads[].temperature_change", "temperature_change"),
                 q("member_loads[].temperature_gradient", "temperature_gradient", ("SL", "TA")),
                 q("gravitational_acceleration", "gravitational_acceleration", ("SL", "TA"))]
@@ -293,6 +304,9 @@ def solver_inputs(doc, model):
     from galerkin.frame3d import member_axes
     name, p, path, kind = _entry(doc)
     kw = {"held": _held(p, model)}
+    if p.get("springs"):
+        kw["springs"] = {model.node_index[node]: {c: float(v) for c, v in comps.items()}
+                         for node, comps in p["springs"].items()}
     if kind == MODES:
         kw["mode_count"] = int(p["mode_count"])
         return ENGINES[kind], kw
@@ -311,8 +325,50 @@ def solver_inputs(doc, model):
     loaded = np.zeros(count, bool)
     axes = None
     d_t, grad = {}, {}
+    points, couples, segments = {}, {}, {}
+    block = _block(doc)
+
+    def to_global(i, value, load):
+        nonlocal axes
+        value = np.asarray(value, dtype=float)
+        if load.get("axes", "global") == "local":
+            if axes is None:
+                axes = member_axes(model.nodes, model.members)
+            value = axes[i].T @ value
+        return value
+
     for load in p.get("member_loads") or []:
-        for i in model.elements_of[load["member"]]:
+        parts = model.elements_of[load["member"]]
+        total = _doc_length(block, load["member"])
+        part = total / len(parts)
+        if "distance" in load:                   # a point load: inside a part, or on an interior node
+            k = min(int(load["distance"] // part), len(parts) - 1)
+            a = load["distance"] - k * part
+            i = parts[k]
+            on_node = k > 0 and a <= 1e-12 * total
+            for key, inside, nodal in (("force", points, force), ("moment", couples, moment)):
+                if key not in load:
+                    continue
+                value = to_global(i, load[key], load)
+                if on_node:
+                    node = model.members[i].start
+                    nodal[node] = nodal.get(node, np.zeros(3)) + value
+                else:
+                    inside.setdefault(i, []).append((a, value))
+            continue
+        if "from" in load or "line_force_density_end" in load:   # a linear load on [from, to] (or the member)
+            f0, f1 = (load["from"], load["to"]) if "from" in load else (0.0, total)
+            qa = np.asarray(load["line_force_density"], dtype=float)
+            qb = np.asarray(load.get("line_force_density_end", load["line_force_density"]), dtype=float)
+            for k, i in enumerate(parts):
+                lo, hi = max(f0, k * part), min(f1, (k + 1) * part)
+                if not hi > lo:
+                    continue
+                at = [qa + (qb - qa) * ((x - f0) / (f1 - f0)) for x in (lo, hi)]
+                segments.setdefault(i, []).append((lo - k * part, hi - k * part, to_global(i, at[0], load),
+                                                   to_global(i, at[1], load)))
+            continue
+        for i in parts:
             if "line_force_density" in load:
                 value = np.asarray(load["line_force_density"], dtype=float)
                 if load.get("axes", "global") == "local":
@@ -343,6 +399,12 @@ def solver_inputs(doc, model):
         kw["moment"] = moment
     if loaded.any():
         kw["line_force_density"] = {i: q[i] for i in np.flatnonzero(loaded).tolist()}
+    if segments:
+        kw["line_loads"] = segments
+    if points:
+        kw["point_forces"] = points
+    if couples:
+        kw["point_moments"] = couples
     if d_t:
         kw["temperature_change"] = d_t
     if grad:
@@ -498,15 +560,50 @@ def _check_entry(doc, block, kind, p, path):
             if key in load and len(load[key]) != 3:
                 _refuse("give [x, y, z] in global axes", f"{where}.{key}")
     temperatures = {}
+    raw_loads = doc.data["physics"][path.split(".", 1)[1]].get("member_loads") or []
     for i, load in enumerate(p.get("member_loads") or []):
         where = f"{path}.member_loads[{i}]"
         if load["member"] not in members:
             _unknown("member", load["member"], members, f"{where}.member")
+        length = _doc_length(block, load["member"])
+        authored = set(raw_loads[i]) if i < len(raw_loads) else set(load)
+        if "distance" in load:                                   # a point load inside the member
+            extra = sorted(authored - POINT_KEYS)
+            if extra:
+                _refuse(f"a point load (distance) takes force, moment and axes; {extra[0]} belongs to a line or "
+                        "temperature load", f"{where}.{extra[0]}", "E-KEY-UNKNOWN")
+            if "force" not in load and "moment" not in load:
+                _refuse("a point load gives force, moment or both", where, "E-KEY-MISSING")
+            if not 0.0 < load["distance"] < length:
+                _refuse(f"a point load lies strictly inside the member (0 < distance < {length:.9g} m); a load at an "
+                        "end goes on the node (nodal_loads)", f"{where}.distance", "E-DOMAIN")
+            for key in ("force", "moment"):
+                if key in load and len(load[key]) != 3:
+                    _refuse("give [x, y, z] in the load's axes", f"{where}.{key}")
+            continue
+        for key in ("force", "moment"):
+            if key in load:
+                _refuse(f"{key} inside a member is a point load: give its distance from the member's start",
+                        f"{where}.distance", "E-KEY-MISSING")
+        if "from" in load or "to" in load or "line_force_density_end" in load:
+            extra = sorted(authored - SEGMENT_KEYS)
+            if extra:
+                _refuse(f"a line load on part of a member (from, to, line_force_density_end) takes no {extra[0]}; "
+                        "give temperature loads in their own entry", f"{where}.{extra[0]}", "E-KEY-UNKNOWN")
+            if "line_force_density" not in load:
+                _refuse("give line_force_density (the value at from, or at the start)", where, "E-KEY-MISSING")
+            if ("from" in load) != ("to" in load):
+                missing = "to" if "from" in load else "from"
+                _refuse("a segment gives both from and to", f"{where}.{missing}", "E-KEY-MISSING")
+            if "from" in load and not 0.0 <= load["from"] < load["to"] <= length:
+                _refuse(f"a segment needs 0 <= from < to <= {length:.9g} m (the member's length)", f"{where}.to",
+                        "E-DOMAIN")
         if not {"line_force_density", "temperature_change", "temperature_gradient"} & set(load):
-            _refuse("a member load gives line_force_density, temperature_change or temperature_gradient", where,
-                    "E-KEY-MISSING")
-        if "line_force_density" in load and len(load["line_force_density"]) != 3:
-            _refuse("give [x, y, z] in the load's axes", f"{where}.line_force_density")
+            _refuse("a member load gives line_force_density, temperature_change or temperature_gradient, or a "
+                    "distance with force or moment", where, "E-KEY-MISSING")
+        for key in ("line_force_density", "line_force_density_end"):
+            if key in load and len(load[key]) != 3:
+                _refuse("give [x, y, z] in the load's axes", f"{where}.{key}")
         if "temperature_gradient" in load and len(load["temperature_gradient"]) != 2:
             _refuse("give [dT/dy, dT/dz] across the section, in local axes", f"{where}.temperature_gradient")
         for key in ("temperature_change", "temperature_gradient"):
@@ -514,14 +611,29 @@ def _check_entry(doc, block, kind, p, path):
                 if (load["member"], key) in temperatures:
                     _refuse(f"member {load['member']} has two {key} loads; give one", f"{where}.{key}")
                 temperatures[(load["member"], key)] = where
-        if "axes" in doc.data["physics"][path.split(".", 1)[1]].get("member_loads", [{}] * (i + 1))[i] \
-                and "line_force_density" not in load:
-            _refuse("axes applies to a line_force_density", f"{where}.axes")
+        if "axes" in authored and "line_force_density" not in load:
+            _refuse("axes applies to a line_force_density, force or moment", f"{where}.axes")
+    held = {n: set(c) for n, c in (p.get("held") or {}).items()}
+    for node, comps in (p.get("springs") or {}).items():
+        if node not in nodes:
+            _unknown("node", node, nodes, f"{path}.springs.{node}")
+        for comp, value in comps.items():
+            spot = f"{path}.springs.{node}.{comp}"
+            on = held.get(node, set())
+            if comp in on or "clamped" in on or ("pinned" in on and comp in COMPONENTS[:3]):
+                _refuse(f"{node} {comp} is held and has a spring; give one or the other", spot)
+            if comp in (p.get("prescribed") or {}).get(node, {}):
+                _refuse(f"{node} {comp} is prescribed and has a spring; give one or the other", spot)
     if "gravitational_acceleration" in p and len(p["gravitational_acceleration"]) != 3:
         _refuse("give [x, y, z] in global axes", f"{path}.gravitational_acceleration")
     if kind == BUCKLING and not any(p.get(k) for k in LOAD_KEYS):
         _refuse(f"{BUCKLING} buckles the frame under its loads; give nodal_loads, member_loads, "
                 "gravitational_acceleration or prescribed", path, "E-KEY-MISSING")
+
+
+def _doc_length(block, mname):
+    rec = block["members"][mname]
+    return float(np.linalg.norm(np.subtract(block["nodes"][rec["end"]], block["nodes"][rec["start"]], dtype=float)))
 
 
 def _node_on_member(doc, block):
@@ -576,8 +688,8 @@ def validate_frame(doc) -> None:
     if total > MAX_ELEMENTS:
         _refuse(f"at most {MAX_ELEMENTS} galerkin members per document ({total} here)", f"{BLOCK}.subdivision_count",
                 "E-DOMAIN")
-    _check_materials(doc, block, kind, p, path)
     _check_entry(doc, block, kind, p, path)
+    _check_materials(doc, block, kind, p, path)
     if doc.si["study"] != {"type": "single"}:
         _refuse(f'study: {kind} supports only {{"type": "single"}}', "study.type")
     if doc.si["results"].get("plots"):
@@ -676,6 +788,8 @@ FIELDS = {
     "reaction_moment": ("reaction_moment", "nodes", None),
     "applied_force": ("applied_force", "nodes", None),
     "applied_moment": ("applied_moment", "nodes", None),
+    "spring_force": ("spring_force", "nodes", None),
+    "spring_moment": ("spring_moment", "nodes", None),
     "frequency": ("frequency", "modes", None),
     "mode_displacement": ("mode_displacement", "modes", None),
     "mode_rotation": ("mode_rotation", "modes", None),
@@ -735,7 +849,8 @@ class FrameRunResult:
             stations = s.position.shape[1]
             out["normal_stress"] = np.vstack(rows) if rows else np.zeros((0, stations))
             out["section_point_offsets"] = np.asarray(offsets, dtype=np.int64)
-            for key in ("reaction_force", "reaction_moment", "applied_force", "applied_moment"):
+            for key in ("reaction_force", "reaction_moment", "applied_force", "applied_moment", "spring_force",
+                        "spring_moment"):
                 out[key] = np.asarray(getattr(s, key), dtype=float)
         elif self.physics_type == MODES:
             for key in ("frequency", "mode_displacement", "mode_rotation", "modal_mass", "torsion_energy_fraction"):
@@ -810,12 +925,41 @@ class FrameRunResult:
         s, m = self.static, self.model
         x = m.nodes
         q = self.inputs.get("line_force_density") or {}
-        force = s.applied_force.sum(0) + s.reaction_force.sum(0)
-        moment = (np.cross(x, s.applied_force + s.reaction_force).sum(0) + s.applied_moment.sum(0)
-                  + s.reaction_moment.sum(0))
-        f_scale = np.abs(s.applied_force).sum() + np.abs(s.reaction_force).sum()
-        m_scale = (np.linalg.norm(x, axis=1)[:, None] * np.abs(s.applied_force + s.reaction_force)).sum() \
-            + np.abs(s.applied_moment).sum() + np.abs(s.reaction_moment).sum()
+        nodal = s.applied_force + s.reaction_force + s.spring_force
+        force = nodal.sum(0)
+        moment = (np.cross(x, nodal).sum(0) + s.applied_moment.sum(0) + s.reaction_moment.sum(0)
+                  + s.spring_moment.sum(0))
+        f_scale = np.abs(s.applied_force).sum() + np.abs(s.reaction_force).sum() + np.abs(s.spring_force).sum()
+        m_scale = (np.linalg.norm(x, axis=1)[:, None] * (np.abs(s.applied_force) + np.abs(s.reaction_force)
+                                                          + np.abs(s.spring_force))).sum() \
+            + np.abs(s.applied_moment).sum() + np.abs(s.reaction_moment).sum() + np.abs(s.spring_moment).sum()
+
+        def along(i, a):
+            member = m.members[i]
+            d = x[member.end] - x[member.start]
+            return x[member.start] + d * (a / np.linalg.norm(d))
+
+        for i, items in (self.inputs.get("point_forces") or {}).items():
+            for a, value in items:
+                at = along(i, a)
+                force = force + value
+                moment = moment + np.cross(at, value)
+                f_scale += np.abs(value).sum()
+                m_scale += np.linalg.norm(at) * np.abs(value).sum()
+        for i, items in (self.inputs.get("point_moments") or {}).items():
+            for a, value in items:
+                moment = moment + value
+                m_scale += np.abs(value).sum()
+        for i, items in (self.inputs.get("line_loads") or {}).items():
+            for a, b, qa, qb in items:          # Simpson's rule is exact for the linear q and the quadratic x q
+                pts = [(a, qa), ((a + b) / 2.0, (qa + qb) / 2.0), (b, qb)]
+                weights = ((b - a) / 6.0, 4.0 * (b - a) / 6.0, (b - a) / 6.0)
+                for (t, value), w in zip(pts, weights):
+                    at = along(i, t)
+                    force = force + w * value
+                    moment = moment + w * np.cross(at, value)
+                    f_scale += w * np.abs(value).sum()
+                    m_scale += w * np.linalg.norm(at) * np.abs(value).sum()
         for i, value in q.items():
             member = m.members[i]
             length = float(np.linalg.norm(x[member.end] - x[member.start]))
@@ -890,6 +1034,10 @@ class FrameRunResult:
                 reactions[node] = {"force": ta(st.reaction_force[a], "reaction_force"),
                                    "moment": ta(st.reaction_moment[a], "reaction_moment")}
             result["reactions"] = reactions
+            if p.get("springs"):
+                result["springs"] = {node: {"force": ta(st.spring_force[m.node_index[node]], "spring_force"),
+                                            "moment": ta(st.spring_moment[m.node_index[node]], "spring_moment")}
+                                     for node in p["springs"]}
             rf, rm = self.residual()
             result["equilibrium_residual"] = {"force": rf, "moment": rm}
         results_common.dumps_summary(result)

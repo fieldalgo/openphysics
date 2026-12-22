@@ -189,6 +189,20 @@ Python 3.12.3, one thread; the same results under OpenBLAS Haswell and SkylakeX.
 | C1 | rectangle J against Timoshenko and Goodier's β (b/h = 1, 2, 4, 10); circle and tube | printed digits; ≤ 1e-14 |
 | X1 | slender cantilever (L/h = 20) against `galerkin.elasticity3d` P2 solids (40 × 2 × 2 and 80 × 4 × 4) | beam 0.40 % above the finer solid (gate 1 %); solid change 0.15 % |
 | T1 | the S5 frame without its truss bar and temperature, against stored PyNite 3.3.0 values (Euler–Bernoulli members; κ = 1e9 here) | displacements, rotations and member end forces ≤ 1e-8 |
+| X | three frames with point forces and moments, partial linear loads (global and local axes) and support springs, against stored PyNite 3.3.0 values (`tests/galerkin/test_crosscheck_pynite_frame3d_loads.py`) | displacements, rotations and member end forces ≤ 1e-9 |
+
+**Loads inside members and springs** (`tests/galerkin/test_frame3d_loads.py`), one member unless noted:
+- point forces on cantilevers and simply supported beams, at the load and along the member, against
+  P a²(3L − a)/6EI + P a/κGA and P a²b²/3EIL + P a b/κGA L (≤ 1e-10), and the largest stress (P a b/L) c/I with no
+  station at a (≤ 1e-12); point moments, axial and torsional point loads, and a station on a point load;
+- a triangular load's largest moment w₀L²/9√3 at L/√3 (≤ 1e-12), triangular cantilever loads, a partial load,
+  coincident and overlapping loads, and a member split at its loads with and without a hinge (≤ 1e-10);
+- a rotational root spring PL³/3EI + PL/κGA + PL²/k and a beam on two springs (≤ 1e-10); springs of zero bitwise
+  equal to none; the held limit converging at order 1 (the error falls by 10 from 1e7 to 1e8 times the member's
+  stiffness); a column on a rotational base spring and a beam on a spring end against their characteristic
+  equations at 32 parts (≤ 1e-5); a frame on springs alone at lengths 1e-5 to 1e3 m (≤ 1e-9);
+- a column with an axial point force at mid-height against the two-segment buckling determinant (≤ 1e-5);
+- the equilibrium of a space frame with every kind of load and springs (≤ 1e-10).
 
 **Frequency error per mesh** (relative error of the frequency, L/h = 5, rectangle 0.1 × 0.2 m bending about its weak
 axis). The error falls as the square of the element length: a mode needs roughly 30 elements per half-wave for
@@ -208,9 +222,9 @@ Not covered:
 - warping torsion and bimoments;
 - unsymmetric and non-principal sections, and shear-centre offsets;
 - tapered or curved members, and rigid end offsets;
-- point loads inside a member (place a node there);
+- point masses and Winkler foundations; springs in skewed axes; tension-only or gap springs;
 - nonlinear analysis, lateral–torsional buckling and transient dynamics;
 - shear stresses;
-- simcase documents and Studio.
+- Studio (the [frame documents](../simcase/frame3d.md) run without it).
 
 macOS and Windows are checked by CI, not here.
