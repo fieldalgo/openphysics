@@ -322,3 +322,36 @@ def test_i8_a_failed_solve_and_the_three_fallbacks(small, monkeypatch):
 def test_i8_the_memory_available(monkeypatch, files, expected):
     monkeypatch.setattr(T, "_read_text", files.get)
     assert T._available_memory() == expected
+
+
+def test_i8_an_increment_whose_corrections_never_meet_the_full_field_b_is_refused(small, monkeypatch):
+    """Amendment 2: with the B acceptance impossible (0), every correction round fails on the full field's B and the
+    step is not accepted, also on the increment steps after the first."""
+    import galerkin._curl_iterate as ci
+    import galerkin._transient_eddy3d_iterative as H
+    mesh, kw = small
+    assert H.INCREMENT
+    calls = []
+    original = H.StepSolver.solve
+
+    def counted(self, rhs, x0=None, previous=None):
+        calls.append(previous is not None)
+        return original(self, rhs, x0, previous)
+    monkeypatch.setattr(H.StepSolver, "solve", counted)
+    monkeypatch.setattr(ci, "ACCEPT_B", 0.0)
+    with pytest.raises(T.TransientEddyCurrent3DConvergenceError, match="no correction accepted after"):
+        solve_transient_eddy_current_3d(mesh, solver="hx-pcg", fallback="raise", **kw)
+    monkeypatch.setattr(ci, "ACCEPT_B", 1e-12)
+    calls.clear()
+    real = H.StepSolver.solve
+
+    def increment_only(self, rhs, x0=None, previous=None):              # accept the first step, refuse an increment
+        if previous is not None:
+            ci.ACCEPT_B = 0.0
+        try:
+            return real(self, rhs, x0, previous)
+        finally:
+            ci.ACCEPT_B = 1e-12
+    monkeypatch.setattr(H.StepSolver, "solve", increment_only)
+    with pytest.raises(T.TransientEddyCurrent3DConvergenceError, match=r"step 2 .*no correction accepted"):
+        solve_transient_eddy_current_3d(mesh, solver="hx-pcg", fallback="raise", **kw)
