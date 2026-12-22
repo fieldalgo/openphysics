@@ -151,6 +151,7 @@ bonded contact at an edge or a corner.
 | Memory: the solve's calibrated peak memory before meshing | at most the memory limit | `CAD_MESH_LIMIT` `reason` `memory` |
 | Mesh quality: positive volumes, every body and face present, face areas within 10⁻⁶ and body volumes within 10⁻⁶ plus the curved faces' deviation, no sliver (`V / h³` at least 10⁻¹²), a cone face sampled on its lattice with no angle below 15 degrees | as versions 6 and 9 state | `CAD_MESH_QUALITY` `reason` `orientation`, `missing`, `area`, `volume`, `sliver`, `angle`, `mesher` |
 | A worker replay longer than its limit | 20 s | `CAD_WORKER` `timeout` |
+| A worker that ends without an answer (a fault of the program), in any request | — | `CAD_WORKER` `stopped`, `params` `{exit}`; its output is in the server's log |
 
 The checks before meshing come in the order time (in the worker, during the replay), elements,
 memory. A mesh is kept by its key (the document's geometry and mesh settings, the versions and the
