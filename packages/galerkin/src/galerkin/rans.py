@@ -362,9 +362,10 @@ class _Problem:
         self.cip_basis_a = np.stack(vert + edge, axis=2)                     # (E, 3, 6)
 
     def cip_residual(self, Le):
-        """Edge residuals (E, 36) of the gradient-jump penalty gamma int_e nu_eff h_perp [d_n phi][d_n psi] over the
-        interior edges, for phi = u, v and nt; h_perp is the mean height of the two triangles across the edge and
-        nu_eff = nu + nt f_v1 (nt >= 0) on the edge. Le (E, 36): u, v, nt of both triangles."""
+        """Edge residuals (E, 36) of the gradient-jump penalty gamma int_e c nu_eff h_perp [d_n phi][d_n psi] over the
+        interior edges, for phi = u, v and nt; h_perp is the mean height of the two triangles across the edge,
+        nu_eff = nu + nt f_v1 (nt >= 0) on the edge, and c = rho for u and v (the momentum rows carry the units of
+        rho) and 1 for nt. Le (E, 36): u, v, nt of both triangles."""
         dA, dB = self.cip_dn
         nta = np.einsum("eqi,ei->eq", self.cip_basis_a, Le[:, 12:18])
         with np.errstate(all="ignore"):
@@ -376,8 +377,9 @@ class _Problem:
         for f in range(3):
             phiA, phiB = Le[:, 6 * f:6 * f + 6], Le[:, 18 + 6 * f:18 + 6 * f + 6]
             jump = np.einsum("eqi,ei->eq", dA, phiA) - np.einsum("eqi,ei->eq", dB, phiB)
-            partsA.append(np.einsum("eq,eq,eqi->ei", weight, jump, dA))
-            partsB.append(-np.einsum("eq,eq,eqi->ei", weight, jump, dB))
+            wf = weight * self.rho if f < 2 else weight                     # momentum rows: rho nu_eff = mu_eff
+            partsA.append(np.einsum("eq,eq,eqi->ei", wf, jump, dA))
+            partsB.append(-np.einsum("eq,eq,eqi->ei", wf, jump, dB))
         return np.concatenate(partsA + partsB, axis=1)
 
     def cip_jacobian(self, Le):
