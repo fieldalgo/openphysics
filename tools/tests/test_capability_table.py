@@ -100,3 +100,11 @@ def test_a_stale_page_is_reported(tmp_path, monkeypatch):
     page.write_text(f"# Capabilities\n\n{table.BEGIN}\n| stale |\n{table.END}\n", encoding="utf-8")
     monkeypatch.setitem(table.PAGES, "en", page)
     assert table.main(["--check"]) == 1
+
+
+def test_a_page_on_another_windows_drive_gets_a_full_path(monkeypatch):
+    def relpath(path, start):
+        raise ValueError("path is on mount 'D:', start on mount 'C:'")
+    monkeypatch.setattr(table.os.path, "relpath", relpath)
+    target = table.ROOT / "docs" / "capabilities.md"
+    assert table.relative(target, table.ROOT) == target.as_posix()
