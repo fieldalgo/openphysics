@@ -22,8 +22,8 @@ def _free(params, delim=",", rdelim=";"):
     return delim.join(str(p) for p in params) + rdelim
 
 
-def _section(lines, letter):
-    return [f"{text:<72}{letter}{k + 1:>7}" for k, text in enumerate(lines)]
+def _section(lines, letter, zeros=False):
+    return [f"{text:<72}{letter}{k + 1:0>7}" if zeros else f"{text:<72}{letter}{k + 1:>7}" for k, text in enumerate(lines)]
 
 
 def _wrap(text, width):
@@ -38,16 +38,18 @@ class Writer:
         self.entities.append((typ, form, params, xform))
         return 2 * len(self.entities) - 1   # the DE sequence number
 
-    def text(self, units="mm", scale=1.0, first_letter="S", name="box.igs"):
+    def text(self, units="mm", scale=1.0, first_letter="S", name="box.igs", zeros=False):
+        """The file's cards; ``zeros`` writes the sequence numbers of columns 74 to 80 with leading zeros
+        (``S0000001``) instead of blanks (``S      1``), as many writers do."""
         flag, label = UNITS[units]
-        start = _section(["OpenPhysics stage 8b test file"], "S")
+        start = _section(["OpenPhysics stage 8b test file"], "S", zeros)
         if first_letter != "S":
             start[0] = start[0][:72] + first_letter + start[0][73:]
         g = [_hollerith(","), _hollerith(";"), _hollerith("OpenPhysics"), _hollerith(name),
              _hollerith("OpenPhysics"), _hollerith("test"), 32, 38, 6, 308, 15, _hollerith(name),
              repr(float(scale)), flag, _hollerith(label), 1, 1.0, _hollerith("20261222.000000"),
              1e-6, 1000.0, _hollerith(""), _hollerith(""), 11, 0, _hollerith("20261222.000000")]
-        glob = _section(_wrap(_free(g), 72), "G")
+        glob = _section(_wrap(_free(g), 72), "G", zeros)
         directory, parameters = [], []
         for k, (typ, form, params, xform) in enumerate(self.entities):
             seq = 2 * k + 1
@@ -58,10 +60,11 @@ class Writer:
             d1 = f"{typ:>8}{first:>8}{0:>8}{0:>8}{0:>8}{0:>8}{xform:>8}{0:>8}{'00000000':>8}"
             d2 = f"{typ:>8}{0:>8}{0:>8}{len(data):>8}{form:>8}{'':>8}{'':>8}{'':>8}{0:>8}"
             directory += [d1, d2]
-        dsec = _section(directory, "D")
-        psec = [f"{line}P{k + 1:>7}" for k, line in enumerate(parameters)]
-        term = f"S{len(start):>7}G{len(glob):>7}D{len(dsec):>7}P{len(psec):>7}"
-        lines = start + glob + dsec + psec + [f"{term:<72}T{1:>7}"]
+        dsec = _section(directory, "D", zeros)
+        psec = [f"{line}P{k + 1:0>7}" if zeros else f"{line}P{k + 1:>7}" for k, line in enumerate(parameters)]
+        n = "0>7" if zeros else ">7"
+        term = f"S{len(start):{n}}G{len(glob):{n}}D{len(dsec):{n}}P{len(psec):{n}}"
+        lines = start + glob + dsec + psec + [f"{term:<72}T{1:{n}}"]
         return "\n".join(lines) + "\n"
 
 
