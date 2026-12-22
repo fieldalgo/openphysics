@@ -857,8 +857,8 @@ if (HARNESS / "compare.py").is_file():
     #: 131 until the three electrochemistry examples, 134 until the four porous-media ones, 138 until the four frame
     #: ones, 142 until the two finite-strain plasticity ones, 144 until the two conjugate heat ones,
     #: 146 until the two transient flow ones, 148 until the saturable em.transient_eddy3d one,
-    #: 149 until the two semiconductor ones
-    PHASE3_CORPUS_SIZE = 151
+    #: 149 until the two semiconductor ones, 151 until the two explicit dynamics ones
+    PHASE3_CORPUS_SIZE = 153
 
     def test_the_phase3_corpus_size_matches_its_documents():
         """P3-1's corpus count, checked on every run without solving (P3-1 itself runs only on manual

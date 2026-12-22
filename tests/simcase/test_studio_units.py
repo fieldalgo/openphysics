@@ -68,7 +68,9 @@ HEADLESS = {"electric.steady2d", "joule.steady2d", "joule.temperature2d", "mecha
             # the transient flow kinds are documents for the command line and the API (simcase.transient_flow)
             "flow.transient_navier_stokes2d", "flow.transient_navier_stokes3d",
             # the semiconductor kind is a document for the command line and the API (simcase.semiconductor2d)
-            "semiconductor.steady2d"}
+            "semiconductor.steady2d",
+            # the explicit dynamics kind is a document for the command line and the API (simcase.mechanics_explicit3d)
+            "mechanics.explicit_dynamics3d"}
 
 
 @pytest.fixture
