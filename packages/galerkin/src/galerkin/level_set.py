@@ -48,7 +48,12 @@ _TOLERANCE = 1e-10
 _THICKNESS = 1.5                  # eps = 1.5 h
 
 #: test hooks for the registered injection checks (never set outside tests)
-INJECT = {"surface_tension_sign": 1.0, "delta_scale": 1.0, "crank_nicolson": True, "redistance_shift": 0.0}
+INJECT = {"surface_tension_sign": 1.0, "delta_scale": 1.0, "crank_nicolson": True, "redistance_shift": 0.0,
+          "semi_implicit_sign": 1.0, "reused_single_solve": False, "preserve_interface": True}
+
+_SURFACE_TENSION_SCHEMES = ("explicit", "semi_implicit")
+_REDISTANCING = ("geometric", "interface_preserving")
+_NEWTON_JACOBIANS = ("exact", "reused")
 
 # the 4 sub-triangles of a P2 triangle, as local dofs (vertices 0-2, then edges (0 1), (1 2), (2 0))
 _SUB = np.array([[0, 3, 5], [3, 1, 4], [5, 4, 2], [3, 4, 5]])
@@ -303,10 +308,22 @@ def _distance(points, segments, chunk=4096):
     return out
 
 
-def _redistance(space, phi):
+def _redistance(space, phi, method="geometric"):
     d = _distance(space.coords, space.segments(phi))
     out = np.where(phi < 0, -d, d)
+    if method == "interface_preserving" and INJECT["preserve_interface"]:
+        # keep every dof of the sub-triangles the zero contour cuts: the piecewise-linear contour is then unchanged
+        vals = phi[space.sub_dofs]
+        neg = (vals < 0).sum(axis=1)
+        cut = space.sub_dofs[(neg > 0) & (neg < 3)]
+        out[cut] = phi[cut]
     return out + INJECT["redistance_shift"]*space.h
+
+
+def _choice(value, name, options):
+    if not isinstance(value, str) or value not in options:
+        raise ValueError(f"{name} must be one of {options}, not {value!r}")
+    return value
 
 
 def _correct_area(space, phi, target):
@@ -378,18 +395,21 @@ def _velocity_callback(velocity, space):
 
 
 def advect_level_set(mesh, *, time, advection_velocity, initial_level_set, reinitialization_interval=0,
-                     area_correction=False) -> LevelSetAdvectionResult:
+                     area_correction=False, redistancing="geometric") -> LevelSetAdvectionResult:
     """Advect a P2 level set in a given velocity, in SI; returns a LevelSetAdvectionResult.
 
     time: (S+1,) instants in s, uniformly spaced. advection_velocity: a callback (x, y, t) -> (..., 2) m/s, read at the
     middle of each step (Crank–Nicolson). initial_level_set: (N+E,) m at the P2 dofs or a callback (x, y) -> m; both
     phases present. reinitialization_interval: redistance every that many steps (0: never). area_correction: after
-    each redistancing, restore the initial inside area by a constant shift.
+    each redistancing, restore the initial inside area by a constant shift. redistancing: "geometric" (every dof gets
+    the signed distance; the default) or "interface_preserving" (the dofs of the sub-triangles that the zero contour
+    cuts keep their values, so redistancing leaves the contour and the area unchanged).
     """
     _refuse(time=time, advection_velocity=advection_velocity, initial_level_set=initial_level_set)
     t, dt = _times(time)
     every = _count(reinitialization_interval, "reinitialization_interval")
     correct = _flag(area_correction, "area_correction")
+    method = _choice(redistancing, "redistancing", _REDISTANCING)
     space = _Space(mesh)
     phi = _initial_level_set(space, initial_level_set)
     at = _velocity_callback(advection_velocity, space)
@@ -398,7 +418,7 @@ def advect_level_set(mesh, *, time, advection_velocity, initial_level_set, reini
     for step in range(1, len(t)):
         phi = _advection_step(space, phi, at(0.5*(t[step - 1] + t[step])), dt)
         if every and step % every == 0:
-            phi = _redistance(space, phi)
+            phi = _redistance(space, phi, method)
             if correct:
                 phi = _correct_area(space, phi, target)
         out.append(phi)
@@ -407,13 +427,14 @@ def advect_level_set(mesh, *, time, advection_velocity, initial_level_set, reini
                                    readonly_copy(space.space.edges), readonly_copy(np.array(areas)))
 
 
-def redistance_level_set(mesh, *, level_set) -> np.ndarray:
+def redistance_level_set(mesh, *, level_set, redistancing="geometric") -> np.ndarray:
     """The signed distance (N+E,) m to the zero contour of a P2 level set's piecewise-linear interpolant on the
     4 sub-triangles of each triangle, at the P2 dofs, with the level set's sign kept. Read-only."""
     _refuse(level_set=level_set)
+    method = _choice(redistancing, "redistancing", _REDISTANCING)
     space = _Space(mesh)
     phi = _initial_level_set(space, level_set)
-    return readonly_copy(_redistance(space, phi))
+    return readonly_copy(_redistance(space, phi, method))
 
 
 # -- two-phase flow ------------------------------------------------------------------------------------------------
@@ -522,6 +543,48 @@ class _TwoPhase(_ns_common.NavierStokes):
                 out += np.bincount((cells + d*self.n2).ravel(), weights=local.ravel(), minlength=2*self.n2)
         return out
 
+    def surface_matrix(self, scale, delta_q, normal_q):
+        """scale int delta (grad N_j)^T P grad N_i, P = I - n n, on both velocity components (block diagonal)."""
+        w = (self.weights*delta_q*scale)[:, :, None]
+        g = self.gradients
+        tangent = np.stack([-normal_q[..., 1], normal_q[..., 0]], axis=-1)                # P = t t^T in 2D
+        gt = np.einsum("tqid,tqd->tqi", g, tangent)                                         # (T, Q, 6)
+        local = np.swapaxes(w*gt, 1, 2) @ gt
+        return self._matrix({(0, 0): local, (1, 1): local})
+
+    def held_velocity(self):
+        n2 = self.n2
+        u = np.zeros(2*n2)
+        u[self.fixed_x] = [self.held[0][d] for d in self.fixed_x.tolist()]
+        u[self.fixed_y + n2] = [self.held[1][d] for d in self.fixed_y.tolist()]
+        free = np.setdiff1d(np.arange(2*n2), np.concatenate([self.fixed_x, self.fixed_y + n2]))
+        return u, free
+
+    def factor(self, matrix):
+        """The LU of the saddle-point system on the free dofs (pressure pinned at node 0 in a closed domain)."""
+        _u, free = self.held_velocity()
+        rows = np.arange(self.n1)[1:] if self.closed else np.arange(self.n1)
+        bp = self.B[rows]
+        system = sp.bmat([[matrix[free][:, free], bp[:, free].T], [bp[:, free], None]], format="csc")
+        return system, splu(system), free, rows
+
+    def correct(self, factored, u, pressure, coefficient, load, history):
+        """One Newton correction with a given factorization: solve J [du; dp] = -R(u, p) on the free dofs."""
+        system, lu, free, rows = factored
+        C = self.oseen(u)
+        momentum = coefficient*(self.M @ u) + self.A @ u + C @ u + self.B.T @ pressure - load - history
+        b = -np.concatenate([momentum[free], (self.B @ u)[rows]])
+        x = lu.solve(b)
+        for _ in range(2):
+            x += lu.solve(b - system @ x)
+        u = u.copy()
+        u[free] += x[:len(free)]
+        p = pressure.copy()
+        p[rows] += x[len(free):]
+        if self.closed:
+            p -= (self.mean @ p)/self.mean.sum()
+        return u, p
+
     def solve_step(self, matrix, rhs):
         n2, n1 = self.n2, self.n1
         fixed = np.concatenate([self.fixed_x, self.fixed_y + n2])
@@ -565,7 +628,8 @@ class _TwoPhase(_ns_common.NavierStokes):
 def solve_two_phase_flow(mesh, *, time, initial_level_set, mass_density, dynamic_viscosity, surface_tension,
                          gravitational_acceleration=None, prescribed_velocity=None, slip_walls=None,
                          initial_velocity=None, reinitialization_interval=1,
-                         area_correction=False) -> TwoPhaseFlowResult:
+                         area_correction=False, surface_tension_scheme="explicit", redistancing="geometric",
+                         newton_jacobian="exact") -> TwoPhaseFlowResult:
     """Two-phase incompressible flow with a level-set interface and surface tension, in SI; returns a
     TwoPhaseFlowResult.
 
@@ -579,6 +643,14 @@ def solve_two_phase_flow(mesh, *, time, initial_level_set, mass_density, dynamic
     initial_velocity: (N+E, 2) m/s or a callback (x, y) -> (..., 2); default 0.
     reinitialization_interval: redistance every that many steps (0: never; default 1). area_correction: restore the
         initial inside area after each redistancing.
+    surface_tension_scheme: "explicit" (the default) or "semi_implicit", which adds
+        ``dt sigma int delta_eps (grad(u - u*) P) : (grad v P)`` (P = I - n n, u* the extrapolated velocity that
+        moved the interface): the implicit part of the interface displaced by the new velocity, so that steps above
+        the explicit capillary bound stay stable; it vanishes when u = u*.
+    redistancing: "geometric" (the default) or "interface_preserving", as in advect_level_set.
+    newton_jacobian: "exact" (a new Jacobian every Newton solve; the default) or "reused" (one factorization per step
+        at the step's first iterate, Newton corrections with it, a fresh factorization if a correction does not reduce
+        the residual tenfold); both stop at the same residual within the same 10 solves.
     Raises TwoPhaseFlowConvergenceError when a step's Newton iteration does not reach 1e-10 in 10 solves.
     """
     _refuse(time=time, initial_level_set=initial_level_set, mass_density=mass_density,
@@ -595,6 +667,9 @@ def solve_two_phase_flow(mesh, *, time, initial_level_set, mass_density, dynamic
     g = g.astype(float)
     every = _count(reinitialization_interval, "reinitialization_interval")
     correct = _flag(area_correction, "area_correction")
+    scheme = _choice(surface_tension_scheme, "surface_tension_scheme", _SURFACE_TENSION_SCHEMES)
+    method = _choice(redistancing, "redistancing", _REDISTANCING)
+    jacobian = _choice(newton_jacobian, "newton_jacobian", _NEWTON_JACOBIANS)
     if prescribed_velocity is not None and not isinstance(prescribed_velocity, Mapping):
         raise ValueError("prescribed_velocity must map boundary tags to velocities (m/s)")
     if slip_walls is not None and (isinstance(slip_walls, str) or not isinstance(slip_walls, Sequence)):
@@ -632,7 +707,7 @@ def solve_two_phase_flow(mesh, *, time, initial_level_set, mass_density, dynamic
                         np.einsum("qi,ti->tq", space.values, u_star[n2:][space.space.cells])], axis=-1)
         phi = _advection_step(space, phi, u_q, dt)
         if every and step % every == 0:
-            phi = _redistance(space, phi)
+            phi = _redistance(space, phi, method)
             if correct:
                 phi = _correct_area(space, phi, target)
         # 2. the flow with the new phase
@@ -645,6 +720,10 @@ def solve_two_phase_flow(mesh, *, time, initial_level_set, mass_density, dynamic
         norm = np.linalg.norm(grad, axis=2)
         normal = grad/np.maximum(norm, np.finfo(float).tiny)[..., None]
         load = flow.loads(rho_q, g, sigma, delta, normal)
+        if scheme == "semi_implicit" and sigma:
+            implicit = flow.surface_matrix(INJECT["semi_implicit_sign"]*dt*sigma, delta, normal)
+            flow.A = flow.A + implicit                    # + dt sigma S u in the system ...
+            load = load + implicit @ u_star               # ... - dt sigma S u* moved to the right side
         if step == 1:
             coefficient, history = 1.0/dt, flow.M @ velocities[-1]/dt
             u = velocities[-1].copy()
@@ -653,15 +732,36 @@ def solve_two_phase_flow(mesh, *, time, initial_level_set, mass_density, dynamic
             history = flow.M @ (2.0*velocities[-1] - 0.5*velocities[-2])/dt
             u = 2.0*velocities[-1] - velocities[-2]
         residuals = []
-        for _ in range(_NEWTON_STEPS):
-            C = flow.oseen(u)
-            matrix = coefficient*flow.M + flow.A + C + flow.newton_part(u)
-            u, pressure, multiplier, free = flow.solve_step(matrix, load + history + C @ u)
-            r = flow.residual(u, pressure, multiplier, free, coefficient, load, history)
-            residuals.append(r)
-            if r <= _TOLERANCE:
-                break
+        if jacobian == "exact":
+            for _ in range(_NEWTON_STEPS):
+                C = flow.oseen(u)
+                matrix = coefficient*flow.M + flow.A + C + flow.newton_part(u)
+                u, pressure, multiplier, free = flow.solve_step(matrix, load + history + C @ u)
+                r = flow.residual(u, pressure, multiplier, free, coefficient, load, history)
+                residuals.append(r)
+                if r <= _TOLERANCE:
+                    break
+            converged = residuals[-1] <= _TOLERANCE
         else:
+            # Newton corrections from the extrapolated iterate (with its walls' values) and the last pressure, all with
+            # the Jacobian factorized at that iterate; a fresh factorization if a correction contracts less than 10x
+            held, free = flow.held_velocity()
+            fixed = np.setdiff1d(np.arange(2*n2), free)
+            u = u.copy()
+            u[fixed] = held[fixed]
+            pressure = pressures[-1].copy() if pressures else np.zeros(flow.n1)
+            factored = flow.factor(coefficient*flow.M + flow.A + flow.oseen(u) + flow.newton_part(u))
+            previous = np.inf
+            while len(residuals) < _NEWTON_STEPS:
+                u, pressure = flow.correct(factored, u, pressure, coefficient, load, history)
+                residuals.append(flow.residual(u, pressure, 0.0, free, coefficient, load, history))
+                if residuals[-1] <= _TOLERANCE or INJECT["reused_single_solve"]:
+                    break
+                if residuals[-1] > 0.1*previous:          # slow contraction: a fresh Jacobian at this iterate
+                    factored = flow.factor(coefficient*flow.M + flow.A + flow.oseen(u) + flow.newton_part(u))
+                previous = residuals[-1]
+            converged = residuals[-1] <= _TOLERANCE or INJECT["reused_single_solve"]
+        if not converged:
             raise TwoPhaseFlowConvergenceError(
                 f"time step {step} (t = {t[step]:.6g} s): no convergence in {_NEWTON_STEPS} Newton solves (normalized "
                 f"residual {residuals[-1]:.3e}); a smaller time step may help", step, residuals)

@@ -1381,6 +1381,8 @@
     "tools/tests/test_validate_gate.py": 0.3,
     "tools/tests/test_worked_tutorials.py": 2.3,
     "tools/tests/test_worker_notices.py": 0.0,
-    "tests/galerkin/test_navier_stokes_assembly_equality.py": 0.1
+    "tests/galerkin/test_navier_stokes_assembly_equality.py": 0.1,
+    "tests/galerkin/test_level_set_stage2.py": 71.5,
+    "tests/galerkin/test_level_set_stage2_bubble.py": 98.5
   }
 }
