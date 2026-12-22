@@ -386,6 +386,13 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Next action:** not documented
   - **Impact:** Quadratic (P2) plane elasticity, straight-sided or curved: not established: "ratio **registered, not met** for E-2 (2.7, 2.9 times) and E-3 (5.9, 4.8 times)"
 
+### [electrochemistry.md](../packages/galerkin/electrochemistry.md)
+
+- **Item** ([Validation](../packages/galerkin/electrochemistry.md#validation)): Id: j6; Case: Electroneutrality written with \|z_i\|; Gate: EC5b or EC7c fails; Measured: **both pass: registered, not met.** For any two-ion electrolyte, \|z_i\|/\|z_S\| equals −z_i/z_S, and every registered case has two ions.
+  - **Cause:** "every registered case has two ions"
+  - **Next action:** "`test_electroneutrality_with_two_anions` now guards it"
+  - **Impact:** 2D electrochemical current distributions: not established: "EC5b or EC7c fails"
+
 ### [electrostatics_3d_open.md](../packages/galerkin/electrostatics_3d_open.md)
 
 - **Item** ([Validation](../packages/galerkin/electrostatics_3d_open.md#validation)): Id: K7; Case: disk a = 0.5 (zero thickness) in R = 1, h = 0.1, 0.07, 0.05, vs 8 eps0 a; Criterion: h = 0.1 < 5e-2; decreasing; order > 0.5; Measured: 7.26e-2, 4.96e-2, 3.50e-2; order 1.04 (0.07 to 0.05); Verdict: h = 0.1: registered, not met; decreasing and order: met
