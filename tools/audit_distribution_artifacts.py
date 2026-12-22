@@ -26,7 +26,10 @@ def audit(source_root, artifacts):
     if checker.ROOT != source_root:
         raise RuntimeError("checker source root mismatch")
     sdists = sorted(artifacts.glob("*.tar.gz"))
-    wheels = sorted(artifacts.glob("*.whl"))
+    every_wheel = sorted(artifacts.glob("*.whl"))
+    # The CAD worker's platform wheels have no sdist (checker.check_cad_worker_wheel checks them).
+    worker = [p for p in every_wheel if checker.parse_wheel_filename(p.name)[0] == checker.CAD_WORKER]
+    wheels = [p for p in every_wheel if p not in worker]
     expected = {checker.canonicalize_name(name) for name in checker.PACKAGES}
     wheel_ids = [checker.parse_wheel_filename(p.name)[:2] for p in wheels]
     sdist_ids = [checker.parse_sdist_filename(p.name) for p in sdists]
@@ -39,7 +42,7 @@ def audit(source_root, artifacts):
             or set(wheel_ids) != set(sdist_ids)
             or {name for name, _ in wheel_ids} != expected):
         raise RuntimeError(f"expected matching wheel/sdist pairs for all {len(expected)} packages")
-    actual = {p.name: hashlib.sha256(p.read_bytes()).hexdigest() for p in wheels + sdists}
+    actual = {p.name: hashlib.sha256(p.read_bytes()).hexdigest() for p in every_wheel + sdists}
     recorded = {}
     for line in (artifacts / "SHA256SUMS").read_text(encoding="utf-8").splitlines():
         fields = line.split()
@@ -59,12 +62,16 @@ def audit(source_root, artifacts):
         package = checker.parse_wheel_filename(wheel.name)[0]
         for relative, digest in checker.check_wheel(wheel).items():
             shipped[f"{package}/{relative}"] = digest
+    for wheel in worker:
+        for relative, digest in checker.check_cad_worker_wheel(wheel).items():
+            shipped[f"{wheel.name}/{relative}"] = digest
     return {
         "scope": "retained checksums; exact sdist and wheel contents against the checkout",
         "source_root": str(source_root),
         "checker_sha256": hashlib.sha256(checker_path.read_bytes()).hexdigest(),
         "artifact_sha256": actual,
         "sdist_files": sum(map(len, sdist_files.values())),
+        "cad_worker_wheels": [p.name for p in worker],
         "shipped_sha256": shipped,
         "not_performed": ["build", "twine strict", "installed consumer", "numerical test",
                           "platform execution", "source Git provenance authentication"],

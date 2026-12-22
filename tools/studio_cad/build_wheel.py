@@ -11,8 +11,10 @@ serves every Python 3.12 or later on its platform (tag ``py3-none``). ``--strip`
 from the copy in the wheel (the executable that build.py wrote is not changed). The platform tag is the running
 platform's: on Linux ``manylinux_2_<m>_<arch>`` with m the newest glibc symbol version the executable needs
 (``objdump -T``), which a release build in a manylinux2014 container keeps at 2.17; ``--platform`` sets it.
-The version is the OpenPhysics release version (packages/openphysics/pyproject.toml)."""
+The version is the package's ``__version__``, the OpenPhysics release version
+(tools/check_release_version.py keeps it in lockstep)."""
 import argparse
+import ast
 import base64
 import hashlib
 import io
@@ -38,8 +40,15 @@ EPOCH = (1980, 1, 1, 0, 0, 0)
 
 
 def version() -> str:
+    """The wheel package's ``__version__``, which must be the OpenPhysics release version."""
+    init = HERE / "wheel" / PACKAGE / "__init__.py"
+    found = next((n.value.value for n in ast.parse(init.read_text(encoding="utf-8")).body
+                  if isinstance(n, ast.Assign) and getattr(n.targets[0], "id", None) == "__version__"), None)
     with open(ROOT / "packages/openphysics/pyproject.toml", "rb") as f:
-        return tomllib.load(f)["project"]["version"]
+        release = tomllib.load(f)["project"]["version"]
+    if found != release:
+        raise SystemExit(f"{init}: __version__ {found!r} is not the release version {release!r}")
+    return found
 
 
 def platform_tag(executable: Path) -> str:
@@ -93,7 +102,7 @@ def write_wheel(executable: Path, out: Path, tag: str, strip: bool) -> Path:
     with tempfile.TemporaryDirectory() as tmp:
         exe = Path(tmp) / EXE
         shutil.copy2(executable, exe)
-        if strip:
+        if strip and sys.platform != "win32":  # on Windows rustc keeps debug information in a .pdb beside it
             subprocess.run(["strip", "-S", str(exe)] if sys.platform == "darwin" else ["strip", "--strip-debug", str(exe)],
                            check=True)
         notices = (HERE / "THIRD_PARTY_NOTICES").read_bytes()

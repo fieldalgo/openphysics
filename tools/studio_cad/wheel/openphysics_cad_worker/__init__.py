@@ -12,6 +12,9 @@ import subprocess
 import sys
 from pathlib import Path
 
+#: the OpenPhysics release this wheel belongs to (tools/check_release_version.py keeps it in lockstep)
+__version__ = "0.0.2"
+
 #: the SolidCraft revision the executable was built from (its replies carry it as ``kernel_commit``)
 SOLIDCRAFT_REVISION = "021f71592a29056834e713a49926b41980b15825"
 

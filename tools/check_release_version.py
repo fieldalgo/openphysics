@@ -9,6 +9,8 @@ All distributions under packages/ release in lockstep. This check fails unless
 - every import package's ``__version__`` (read from its source, not imported)
   equals that version,
 - every packages/<name>/Cargo.toml (a compiled kernel) declares that version,
+- every wheel built from tools/ (tools/<dir>/wheel/<package>/__init__.py, the CAD worker's
+  ``openphysics-cad-worker``) has that ``__version__``,
 - every requirement between our own distributions, runtime or extra, admits
   that version and stops before the next minor series, and
 - CHANGELOG.md has a ``## [Unreleased]`` section or a section for that version.
@@ -84,6 +86,13 @@ def check(root=ROOT, tag=None):
         found = tomllib.loads(cargo.read_text(encoding="utf-8")).get("package", {}).get("version")
         if found != version:
             errors.append(f"{cargo.relative_to(root).as_posix()}: package version {found!r} != {version!r}")
+
+    # Wheels built outside packages/ (tools/studio_cad/build_wheel.py) take their version from here.
+    for init in sorted(root.glob("tools/*/wheel/*/__init__.py")):
+        found = source_version(init)
+        relative = init.relative_to(root).as_posix()
+        if found != version:
+            errors.append(f"{relative}: __version__ {found!r} != {version!r}")
 
     ours = {canonicalize_name(name) for name in projects}
     for name, data in projects.items():

@@ -39,8 +39,9 @@ is an ``external_process`` tool, a GPL term must offer another option
 (``FTL OR GPL-2.0-or-later``) or carry a runtime exception listed under
 ``runtime_exceptions`` (``WITH GCC-exception-3.1``). Statically linked code is
 not visible this way and is reviewed by hand. First-party distributions must
-contain no native files, except the extension modules listed under
-``first_party_compiled``, which must also ship their ``THIRD_PARTY_NOTICES``.
+contain no native files (by name, or by the machine-code header of any file), except the extension
+modules and executables listed under ``first_party_compiled``, which must also ship their
+``THIRD_PARTY_NOTICES``.
 
 Browser-served files (``browser_served``): third-party files that a first-party
 package ships and Studio sends to a browser. They do not depend on the installed
@@ -79,7 +80,11 @@ TOKEN = re.compile(r"\(|\)|[A-Za-z0-9.+:-]+")
 # Shared libraries, and the Python extension modules that are not counted as bundled libraries.
 SHARED_LIBRARY = re.compile(r"\.(so(\.[0-9]+)*|dylib|dll)$", re.IGNORECASE)
 EXTENSION_MODULE = re.compile(r"(\.cpython-[^/]*\.so|\.abi3\.so|\.pyd)$", re.IGNORECASE)
-COMPILED = re.compile(r"\.(so(\.[0-9]+)*|dylib|dll|pyd)$", re.IGNORECASE)
+COMPILED = re.compile(r"\.(so(\.[0-9]+)*|dylib|dll|pyd|exe)$", re.IGNORECASE)
+#: The first bytes of machine code (ELF; Mach-O of either byte order and width, and universal; PE), so a
+#: first-party executable without a file extension (the CAD worker on Linux and macOS) is found too.
+NATIVE_MAGIC = (b"\x7fELF", b"\xfe\xed\xfa\xce", b"\xfe\xed\xfa\xcf", b"\xce\xfa\xed\xfe", b"\xcf\xfa\xed\xfe",
+                b"\xca\xfe\xba\xbe", b"MZ")
 PLATFORMS = ("linux", "macos", "windows")
 BUNDLED_FIELDS = {"glob", "spdx", "linkage", "platforms"}
 
@@ -298,6 +303,20 @@ def native_files(dist, pattern):
     return sorted(f.as_posix() for f in dist.files or () if pattern.search(f.name))
 
 
+def first_party_native(dist):
+    """A first-party distribution's native files: named as one (COMPILED) or starting with machine code."""
+    found = set(native_files(dist, COMPILED))
+    for f in dist.files or ():
+        try:
+            with open(dist.locate_file(f), "rb") as stream:
+                head = stream.read(4)
+        except OSError:
+            continue
+        if head.startswith(NATIVE_MAGIC):
+            found.add(f.as_posix())
+    return sorted(found)
+
+
 def bundled_libraries(dist):
     """Shared libraries a distribution installed, other than its own Python extension modules."""
     return [path for path in native_files(dist, SHARED_LIBRARY) if not EXTENSION_MODULE.search(path)]
@@ -416,8 +435,9 @@ def check(paths, inventory, check_docs=True, platform=None):
             if declared != "Apache-2.0":
                 errors.append(f"{name}: first-party metadata must declare Apache-2.0, found {declared!r}")
             allowed = compiled_allowed.get(name, {})
-            compiled = native_files(dist, COMPILED)
-            if unlisted := [f for f in compiled if f not in allowed.get("extension", ())]:
+            compiled = first_party_native(dist)
+            listed = (*allowed.get("extension", ()), *allowed.get("executable", ()))
+            if unlisted := [f for f in compiled if f not in listed]:
                 errors.append(f"{name}: first-party distribution contains native files {unlisted}; "
                               "compiled code needs a license review first")
             if compiled and not unlisted:

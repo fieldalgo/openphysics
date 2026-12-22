@@ -478,3 +478,31 @@ def test_the_docs_must_list_browser_served_entries(tmp_path, monkeypatch):
     monkeypatch.setattr(check_licenses, "ROOT", tmp_path)
     errors, _ = check_licenses.check([str(tmp_path / "site")], INVENTORY, check_docs=True)
     assert any("does not list" in e and "three" in e for e in errors)
+
+
+WORKER = ["openphysics_cad_worker/__init__.py", "openphysics_cad_worker/bin/openphysics-cad-worker",
+          "openphysics_cad_worker-1.0.dist-info/licenses/THIRD_PARTY_NOTICES"]
+
+
+@pytest.mark.parametrize("magic", [b"\x7fELF", b"\xcf\xfa\xed\xfe", b"\xca\xfe\xba\xbe", b"MZ\x90\x00"])
+def test_first_party_executable_without_extension_is_found_by_its_header(tmp_path, magic):
+    files = ["galerkin/__init__.py", "galerkin/bin/helper"]
+    install(tmp_path, "galerkin", license="Apache-2.0", files=files)
+    assert check_licenses.check([str(tmp_path)], inventory(), check_docs=False, platform="linux")[0] == []
+    (tmp_path / "galerkin/bin/helper").write_bytes(magic + b"\0" * 60)
+    errors, _ = check_licenses.check([str(tmp_path)], inventory(), check_docs=False, platform="linux")
+    assert any("first-party distribution contains native files ['galerkin/bin/helper']" in e for e in errors)
+
+
+def test_listed_cad_worker_executable_passes_with_its_notices(tmp_path):
+    install(tmp_path, "openphysics-cad-worker", license="Apache-2.0", files=WORKER)
+    (tmp_path / WORKER[1]).write_bytes(b"\x7fELF" + b"\0" * 60)
+    errors, report = check_licenses.check([str(tmp_path)], inventory(), check_docs=False, platform="linux")
+    assert errors == [] and report["openphysics-cad-worker"]["use"] == "first-party"
+
+
+def test_cad_worker_executable_needs_its_notices(tmp_path):
+    install(tmp_path, "openphysics-cad-worker", license="Apache-2.0", files=WORKER[:2])
+    (tmp_path / WORKER[1]).write_bytes(b"\x7fELF" + b"\0" * 60)
+    errors, _ = check_licenses.check([str(tmp_path)], inventory(), check_docs=False, platform="linux")
+    assert any("openphysics-cad-worker: a compiled first-party distribution must ship" in e for e in errors)
