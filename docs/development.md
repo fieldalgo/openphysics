@@ -1461,7 +1461,9 @@ missing case fails the job. It runs on manual dispatch and on `main` pushes that
 change the worker, the Studio server, meshloom or the CAD cases. Like the canary
 it is **not** part of the required `tests` check and has no concurrency group,
 so the main validation queue is unchanged. `validate.yml` still builds the worker
-and runs the CAD cases on Ubuntu only.
+and runs the CAD cases on Ubuntu only. Both workflows also build and run the worker's Rust unit tests
+(`build.py --test`) right after the worker; in `validate.yml` only when the worker is rebuilt, since the
+cache key covers the same sources.
 
 ## Reading results
 
