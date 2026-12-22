@@ -76,6 +76,7 @@ STUDIO_NAMED_NOT_RUN = {
     "flow.darcy2d": "server.py refuses it as a headless kind (Python and the CLI only)",
     "flow.darcy_transient2d": "server.py refuses it as a headless kind (Python and the CLI only)",
     "mechanics.poroelasticity2d": "server.py refuses it as a headless kind (Python and the CLI only)",
+    "mechanics.finite_strain_plasticity3d": "server.py refuses it as a headless kind (Python and the CLI only)",
 }
 
 
@@ -211,8 +212,9 @@ ROWS: tuple[Row, ...] = (
         "3D", "modal", "linear", S + "mechanics_buckling3d.md#validation"),
     Row("structures", "Plasticity", "소성", ("plasticity3d",), ("mechanics.plasticity3d",),
         "3D", "steady (load steps)", "nonlinear", S + "mechanics_plasticity3d.md#validation"),
-    Row("structures", "Finite-strain plasticity (J2)", "유한 변형 소성(J2)", ("finite_strain_plasticity3d",), (),
-        "3D", "steady (load steps)", "nonlinear", G + "finite_strain_plasticity3d.md#validation"),
+    Row("structures", "Finite-strain plasticity (J2)", "유한 변형 소성(J2)", ("finite_strain_plasticity3d",),
+        ("mechanics.finite_strain_plasticity3d",), "3D", "steady (load steps)", "nonlinear",
+        S + "mechanics_finite_plasticity3d.md#validation"),
     Row("structures", "Hyperelasticity, large deformation", "초탄성, 대변형", ("hyperelasticity3d",),
         ("mechanics.hyperelasticity3d",), "3D", "steady (load steps)", "nonlinear",
         S + "mechanics_hyperelasticity3d.md#validation"),
