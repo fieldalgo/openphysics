@@ -355,13 +355,34 @@ states no uncertainty, the class tolerance is shown, labelled as such. A pair en
 independent second source; one that takes its values from the primary, or appears in the
 primary's own reference list, is shared and does not count.
 
+A density may also be a **value at a stated temperature**: the printed value, the exact scale and
+the source's temperature. It is returned as a constant with that `reference_temperature`, like the
+constant records above; its temperature dependence is not represented. A source that gives no number
+for its temperature (for example "room temperature") keeps that text, which is never turned into a
+number. Such a source may be the second source only. The two values are compared as the constants
+are, with no correction for the different temperatures.
+
 | name | property | source | range | second source, largest spread | stated uncertainty |
 |---|---|---|---|---|---|
 | `stainless_steel_316l_vs_temperature` | c_p | Pichler, Simonds, Sowards & Pottlacher 2020 (NIST SRM 1155a, AISI 316L, DSC), Table 7 (CC BY 4.0) | 473–1253 K, 40 points | Kim 1975, ANL-75-55, Eq. (7) (an estimate fitted to older data, thermochemical calorie): 3.47 % at 893 K, *wide* (independent) | ±2.1 % (largest printed k = 2 value relative to its point) |
+| `inconel_718_vs_temperature` | c_p | Agazhanov, Samoshkin & Kozlovskii 2019, Eq. (1), printed equation (bar, heat treatment not stated; DSC) (CC BY 3.0) | 298–800 K | Pawel & Williams 1985, ORNL/TM-9616, Table 5 (aged condition), compared at 300, 400, 500 K: 2.43 % at 300 K (independent) | 2–3 % (3 % shown) |
+| `inconel_718_vs_temperature` | k | same paper, Eq. (9), calculated by the authors from their measured diffusivity, c_p and density | 298–800 K | same table, at 300, 400, 500 K: 9.12 % at 400 K (independent) | 3–5 % (spread shown) |
+| `inconel_718_vs_temperature` | density | Pawel & Williams 1985, Table 5: 8.24 Mg/m³ at 293 K (aged condition), a value at a stated temperature | 293 K only | Agazhanov et al. 2019: 8.17 ± 0.08 g/cm³ at an unstated room temperature: 0.85 % (temperatures differ, not adjusted) | not stated (spread shown) |
 
 Kim recommends the same values for Type 316 and 316L, so the table also stands for 316 within its
 spread. Kim's values are estimates: least-squares fits to older measurements, extrapolated to the
 melting range.
+
+For Inconel 718, from 500 K to 800 K the c_p and k values rest on one source (Agazhanov et al.
+2019); the second source covers only 300-500 K. The equations cover the low-temperature phase only.
+The paper places the onset of a phase transformation at 760 K on heating and the first DSC peak at
+823.15 K, and its equations end at 800 K. The second source is the aged condition, and it notes
+that aged material conducts about 2 % more. The k spread of 9.12 % is close to the class tolerance
+(10 %), and the second source is higher at all three temperatures. A transient heat run with this
+record covers 298-800 K: galerkin's transient heat solve takes k(T) as a `ThermalConductivityModel`
+over that range and refuses an initial or prescribed temperature outside it; it takes the volumetric
+heat capacity as a constant, so ρ c_p enters at one chosen temperature (the density is the 293 K
+constant). simcase's transient heat kinds read no library material.
 
 **Registered, not entered.** Each item keeps its numbers under `not_entered` in the data file:
 
@@ -374,8 +395,17 @@ melting range.
   (the NIST cryogenic material pages, fit equations kept verbatim): the second sources found
   (NBS Monograph 29, NIST Monograph 177, *LNG Materials and Fluids*, the Battelle superconducting
   machinery handbook, TPRC) are in those pages' own reference lists.
-- Carbon steel, aluminium 5083 and 6061, Ti-6Al-4V, Inconel 718, Invar and copper above 300 K: no
-  printed table from a US-government or openly licensed source; producer data sheets are not used.
+- Carbon steel, aluminium 5083 and 6061, Ti-6Al-4V, Invar and copper above 300 K: no printed table
+  from a US-government or openly licensed source; producer data sheets are not used.
+- Inconel 718 thermal expansion: the second source prints strain (% expansion) at three
+  temperatures, not α; an α from it would be a derivative of a table. The high-temperature phase
+  (Agazhanov et al. Eqs. (3), (5), (10), 1070-1473 K) has no second source.
+- E(T) of Inconel 718, Ti-6Al-4V and 316L: one openly licensed source each (Rehmer et al. 2023,
+  Sci. Data, CC BY 4.0, data workbooks); no independent second source found.
+- 304 c_p and k from Tuli, Dutta & Mukherjee 2026 (CC BY 4.0): fitted model output whose form is
+  printed only as an image, and whose independence from Kim cannot be decided.
+- Ti-6Al-4V (the openly licensed papers are on additively manufactured material), 6061, carbon
+  steel, copper E and α: no pair under the rules.
 
 Two checks of the sources against their own printed values are registered, not met. Neither
 changes an entered value: Kim's Eq. (24) reproduces his Table 7 within half the last printed digit
@@ -386,7 +416,9 @@ densities and Eq. (24) fitted to it), and Pichler's Table 6 V/V0 is not D₀/D t
 Terms. Pichler et al.: an official NIST contribution, not subject to copyright in the United States,
 and CC BY 4.0. ANL-75-55: a contractor report whose notice claims no copyright. The NIST cryogenic
 pages are not Standard Reference Data; NIST's statement for non-SRD data (17 U.S.C. §105) is kept with
-their numbers.
+their numbers. Agazhanov et al.: CC BY 3.0 (attribution to the authors, title, journal citation and
+DOI). ORNL/TM-9616: a report of a US Department of Energy contractor laboratory whose notice claims no
+copyright.
 
 ## Nonlinear material data (sourced, refused outside the source's range)
 
