@@ -44,7 +44,7 @@ current_task = contextvars.ContextVar("openphysics_cad_task", default=None)
 #: a task id as the page writes it (a UUID, or any id of letters, digits and hyphens)
 TASK_ID = re.compile(r"[A-Za-z0-9-]{1,64}")
 _tasks = {}                    # task id -> its running process
-_stopped = set()               # task ids whose process ``cancel`` killed
+_cancelled_tasks = set()       # task ids whose process ``cancel`` killed
 _tasks_lock = threading.Lock()
 
 
@@ -98,7 +98,7 @@ def run_process(args, *, input, timeout, env):
             process.communicate()
             raise
         with _tasks_lock:
-            if task in _stopped:
+            if task in _cancelled_tasks:
                 raise Cancelled(task)
         if process.returncode:
             raise subprocess.CalledProcessError(process.returncode, args, out, err)
@@ -107,7 +107,7 @@ def run_process(args, *, input, timeout, env):
         with _tasks_lock:
             if _tasks.get(task) is process:
                 del _tasks[task]
-            _stopped.discard(task)
+            _cancelled_tasks.discard(task)
 
 
 def cancel(task):
@@ -117,7 +117,7 @@ def cancel(task):
         process = _tasks.get(task) if isinstance(task, str) else None
         if process is None or process.poll() is not None:
             return dict(ok=True, stopped=False)
-        _stopped.add(task)
+        _cancelled_tasks.add(task)
     _kill(process)
     return dict(ok=True, stopped=True)
 
