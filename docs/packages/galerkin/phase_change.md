@@ -346,7 +346,7 @@ SkylakeX kernels give the same verdicts and, except R1, the same digits.
 |---|---|---|---|---|
 | R1 | one region against the one-material solve: the P1, P2 and P4 cases | ≤ 1e-12 relative | at most 1.9e-13 (P1, heat flux; SkylakeX 1.3e-13) | met |
 | R2 | contact melting, 400 cells per half, 800 steps | front e_s ≤ 1e-2; T_c within 1e-2 of T_w − T_m; L2 ≤ 5e-3, max ≤ 2e-2 of T_w − T_i | e_s 2.6e-3, T_c 1.2e-3, L2 3.3e-4, max 1.4e-3 | met |
-| R2, reported | 100 and 200 cells | – | e_s 2.1e-2 and 4.0e-4; T_c 5.4e-3 and 2.4e-3; L2 1.6e-3 and 6.1e-4; max 1.4e-2 and 4.4e-3 | – |
+| R2, reported | 100 and 200 cells | – | e_s 2.1e-2 and 4.0e-4; T_c 5.4e-3 and 2.4e-3; L2 1.6e-3 and 6.1e-4; max 1.4e-2 and 4.4e-3. Pairwise orders to 400 cells: e_s 5.69, −2.70 (not monotone, as in P2); T_c 1.16, 1.01; L2 1.43, 0.90; max 1.71, 1.61 | – |
 | R2, reported | one shared node's law written out by hand; a node between two regions with different T_m | inverse and fractions exact | met | – |
 | R3 | each step: the heat entering the substrate and the PCM sums to zero (100 cells, 200 steps) | ≤ 1e-12 of the step's largest region rate | first, from differences of the regions' stored-heat totals: 2.09e-12, **registered, not met** in that form; post hoc, from each region's per-node storage: 7.1e-14 | see below |
 | R4 | two inert layers with three-point k(T) tables between fixed walls, steady | nodal max ≤ 1e-4 of the wall difference at n = 200; orders ≥ 1.8 at n = 50, 100, 200 | 2.9e-10 at every n; orders −8.8e-5 and 8.1e-5 | magnitude met; orders **registered, not met** |
