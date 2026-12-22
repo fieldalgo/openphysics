@@ -221,3 +221,18 @@ def test_mode_shapes_and_orthonormality():
     free = solve_assembled_modes_3d(reduced_pair(4, 5, False), connections=JOINT, mode_count=6)
     fields = [field.reshape(12, -1).T for field in free.mass_normalized_displacement]
     np.testing.assert_allclose(sum(u.T @ (m @ u) for u, (_, m) in zip(fields, mats)), np.eye(12), atol=1e-9)
+
+
+def test_a_part_with_a_hinge_inside_equals_the_full_model():
+    """Two solids of one mesh that share an edge, held as interfaces at both ends, every mode kept."""
+    one = box_mesh(.04, .02, .02, 2, 1, 1)
+    points = np.vstack([one.nodes, one.nodes + [.04, 0, .02]])
+    _, first, index = np.unique(np.round(points*1e9).astype(int), axis=0, return_index=True, return_inverse=True)
+    mesh = Mesh3D(points[first], index.ravel()[np.vstack([one.tets, one.tets + one.num_nodes])])
+    ends = {name: np.flatnonzero(np.abs(mesh.nodes[:, 0] - x) < 1e-9) for name, x in (("left", 0.), ("right", .08))}
+    interior = 3*(mesh.num_nodes - sum(map(len, ends.values())))
+    part = reduce_substructure_3d(mesh, **ALUMINIUM, interface_nodes=ends, mode_count=interior)
+    reference = full_model([mesh], [matrices(mesh, **ALUMINIUM)], False)[0]
+    ours = solve_assembled_modes_3d([part], connections=[], mode_count=reference.size - 7)
+    assert ours.rigid_mode_count == 7 and reference[6] < 1. < 100. < reference[7]
+    np.testing.assert_allclose(ours.frequency[7:], reference[7:], rtol=1e-9)

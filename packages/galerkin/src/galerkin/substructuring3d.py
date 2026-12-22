@@ -13,7 +13,7 @@ from types import MappingProxyType
 
 import numpy as np
 from scipy import linalg, sparse
-from scipy.sparse.linalg import LinearOperator, eigsh, splu
+from scipy.sparse.linalg import LinearOperator, eigsh, onenormest, splu
 from scipy.spatial import cKDTree
 
 from . import _elasticity3d
@@ -21,7 +21,7 @@ from ._public import ResultSurface, refuse_text
 from ._tetra_materials import region_property
 from .core.checks import positive_integer, real_array
 from .core.eigen import arpack_rng
-from .mesh3d import Mesh3D
+from .mesh3d import Mesh3D, face_keys_and_parity
 
 __all__ = ["AssembledModes3DResult", "ReducedSubstructure3D", "reduce_substructure_3d", "solve_assembled_modes_3d"]
 
@@ -83,11 +83,52 @@ class AssembledModes3DResult(ResultSurface):
                               "retained_frequency_limit": "Hz", "relative_residual": "1"})
 
 
-def _rigid_rows(points, axes, origin, length):
-    """Displacement component ``axes[i]`` at ``points[i]`` of three translations and three scaled rotations."""
-    offsets = (points - origin) / length
-    turned = np.cross(np.eye(3)[None, :, :], offsets[:, None, :])       # (point, rotation, xyz)
-    return np.hstack((np.eye(3)[axes], turned[np.arange(len(axes)), :, axes]))
+class _Solids:
+    """The solids of a placed part and the rows that express their rigid motions.
+
+    Elements belong to one solid when they are joined through faces. Solids that share only a node, an
+    edge or any other set of nodes keep a rigid motion each, tied together at the shared nodes
+    (``ties``). A hinge inside a mesh is thus a motion these ties leave free, which the connectivity of
+    the nodes does not show. Each solid has six columns: translations and rotations about its own centre,
+    scaled by its own size.
+    """
+
+    def __init__(self, mesh, points):
+        tets = mesh.tets
+        faces = np.concatenate([tets[:, [1, 2, 3]], tets[:, [0, 2, 3]], tets[:, [0, 1, 3]], tets[:, [0, 1, 2]]])
+        _, face = np.unique(face_keys_and_parity(faces)[0], axis=0, return_inverse=True)
+        element = np.tile(np.arange(len(tets)), 4)
+        # Elements and faces are the two sides of one graph.
+        graph = sparse.coo_matrix((np.ones(face.size), (element, len(tets) + face.ravel())),
+                                  shape=(len(tets) + face.size,) * 2)
+        solid = sparse.csgraph.connected_components(graph, directed=False)[1][:len(tets)]
+        self.count, solid = len(np.unique(solid)), np.unique(solid, return_inverse=True)[1].ravel()
+        pairs = np.unique(np.column_stack((tets.ravel(), np.repeat(solid, 4))), axis=0)
+        first = np.unique(pairs[:, 0], return_index=True)[1]
+        #: one solid of each node, and the further (node, solid) pairs of the shared ones
+        self.of_node = pairs[first, 1]
+        self.shared = np.delete(pairs, first, axis=0)
+        self.points = points
+        low, high = np.full((self.count, 3), np.inf), np.full((self.count, 3), -np.inf)
+        np.minimum.at(low, pairs[:, 1], points[pairs[:, 0]])
+        np.maximum.at(high, pairs[:, 1], points[pairs[:, 0]])
+        self.origin, self.length = (low + high) / 2, np.max(high - low, axis=1)
+
+    def rows(self, points, axes, solid, total, start=0):
+        """Displacement component ``axes[i]`` of ``solid[i]`` at ``points[i]``, in ``total`` solids' columns."""
+        offsets = (points - self.origin[solid]) / self.length[solid, None]
+        turned = np.cross(np.eye(3)[None, :, :], offsets[:, None, :])       # (point, rotation, xyz)
+        local = np.hstack((np.eye(3)[axes], turned[np.arange(len(axes)), :, axes]))
+        rows = np.zeros((len(axes), 6 * total))
+        np.put_along_axis(rows, 6 * (start + solid)[:, None] + np.arange(6), local, axis=1)
+        return rows
+
+    def ties(self, total, start=0):
+        """Equal displacement of all solids at every node they share."""
+        nodes, solid = np.repeat(self.shared, 3, axis=0).T
+        axes = np.tile(np.arange(3), len(self.shared))
+        return (self.rows(self.points[nodes], axes, solid, total, start)
+                - self.rows(self.points[nodes], axes, self.of_node[nodes], total, start))
 
 
 def _null_space(rows, count):
@@ -129,32 +170,65 @@ def _interfaces(mesh, interface_nodes):
 
 
 def _check_held(mesh, held):
-    """Refuse a solid that can still move as a rigid body with its interface and supports held."""
-    count, labels = _elasticity3d.solid_components(mesh)
+    """Refuse a part of which something still moves as a rigid body with its interface and supports held."""
+    solids = _Solids(mesh, mesh.nodes)
     nodes, axes = np.divmod(held, 3)
-    for label in range(count):
-        points = mesh.nodes[labels == label]
-        origin = points.mean(axis=0)
-        mine = labels[nodes] == label
-        rows = _rigid_rows(mesh.nodes[nodes[mine]], axes[mine], origin, np.max(np.abs(points - origin)))
-        if _null_space(rows, 6).shape[1]:
-            raise ValueError(f"component {label} keeps a rigid-body motion with its interface and supports held; "
-                             "an interface needs three nodes that are not on one line, or more supports")
+    conditions = np.vstack((solids.ties(solids.count),
+                            solids.rows(mesh.nodes[nodes], axes, solids.of_node[nodes], solids.count)))
+    free = _null_space(conditions, 6 * solids.count)
+    if free.shape[1]:
+        moving = int(np.argmax(np.max(np.abs(free.reshape(solids.count, -1)), axis=1)))
+        inside = " or a hinge between solids that share only a node or an edge" if solids.count > 1 else ""
+        raise ValueError(f"solid {moving} of {solids.count} (elements joined through faces) keeps a rigid-body motion "
+                         "with the interface and supports held; hold each solid at three nodes that are not on one "
+                         f"line, or add supports. Causes: an interface on one line{inside}")
+
+
+def _inverse_norm(factor):
+    """One-norm estimate of the inverse of a real symmetric matrix from its LU factor."""
+    size = factor.shape[0]
+    if size <= 32:
+        return linalg.norm(factor.solve(np.eye(size)), 1)
+    # The one-column estimator starts from ones, which an antisymmetric motion does not feel. Fixed random
+    # signs on the columns leave the norm unchanged.
+    signs = np.where(np.random.default_rng(0).random(size) < .5, -1., 1.)
+    inverse = LinearOperator((size, size), dtype=float, matvec=lambda x: factor.solve(signs * np.ravel(x)),
+                             rmatvec=lambda x: signs * factor.solve(np.ravel(x)))
+    return onenormest(inverse, t=1)
 
 
 def _interior_block(stiffness, mass, coupling, count):
     """Static shapes and the lowest ``count`` fixed-interface modes of one uncoupled interior block."""
     size = stiffness.shape[0]
-    lower = splu(stiffness.tocsc(), permc_spec="MMD_AT_PLUS_A", diag_pivot_thresh=0.,
-                 options={"SymmetricMode": True})
-    static = -lower.solve(coupling.toarray())
+    scale = 1 / np.sqrt(stiffness.diagonal())
+    # Scale the values in place: a product with diagonal matrices would drop the stored zeros, and the
+    # changed pattern gave the ordering half as much fill again.
+    scaled = stiffness.tocsc(copy=True)
+    scaled.data *= scale[scaled.indices] * np.repeat(scale, np.diff(scaled.indptr))
+    try:
+        factor = splu(scaled, permc_spec="MMD_AT_PLUS_A", diag_pivot_thresh=0., options={"SymmetricMode": True})
+        # An independent check of the solve itself, whatever left the stiffness singular.
+        singular = not (_inverse_norm(factor) * 64 * np.finfo(float).eps < 1)      # true for NaN too
+    except RuntimeError:
+        singular = True
+    if singular:
+        raise ValueError("the stiffness of the part is numerically singular with its interface and supports held; "
+                         "check for parts of the mesh that can still move and for degenerate elements")
+
+    def solve(load):
+        return scale * factor.solve(scale * np.ravel(load))
+    # In place, column-major: the static shapes are the largest array of a reduction.
+    static = coupling.toarray(order="F")
+    static *= -scale[:, None]
+    static = factor.solve(static)
+    static *= scale[:, None]
     if not count:
         return static, np.empty(0), np.empty((size, 0))
     if size <= _DENSE_BLOCK or 2 * count >= size:
         values, vectors = linalg.eigh(stiffness.toarray(), mass.toarray(), subset_by_index=(0, count - 1))
     else:
         values, vectors = eigsh(stiffness, k=count, M=mass, sigma=0., which="LM",
-                                OPinv=LinearOperator((size, size), matvec=lower.solve, dtype=float),
+                                OPinv=LinearOperator((size, size), matvec=solve, dtype=float),
                                 v0=np.random.default_rng(0).standard_normal(size), **arpack_rng("eigsh"))
         order = np.argsort(values)
         values, vectors = values[order], vectors[:, order]
@@ -312,41 +386,29 @@ def _joined_nodes(parts, positions, connections):
 
 def _zero_energy(parts, frames, positions, retained, groups, joint, held):
     """Displacements (3 per joint node) of every motion that strains no part, from geometry alone."""
-    corner = np.vstack([p.min(axis=0) for p in positions] + [p.max(axis=0) for p in positions])
-    origin, length = corner.mean(axis=0), np.max(np.ptp(corner, axis=0))
-    solids = [_elasticity3d.solid_components(part.mesh) for part in parts]
-    start = np.concatenate(([0], np.cumsum([count for count, _ in solids])))
-    size = 6 * start[-1]
-    # Displacement of each joint node seen from every solid that owns it.
-    owner_node = np.concatenate(groups)
-    owner_solid = np.concatenate([start[p] + solids[p][1][nodes] for p, nodes in enumerate(retained)])
-    order = np.lexsort((owner_solid, owner_node))
-    owner_node, owner_solid = owner_node[order], owner_solid[order]
-    leader = np.unique(owner_node, return_index=True)[1]
-
-    def block(nodes, solid):
-        rows = np.zeros((3 * len(nodes), size))
-        local = _rigid_rows(np.repeat(joint[nodes], 3, axis=0), np.tile(np.arange(3), len(nodes)), origin, length)
-        columns = (6 * np.repeat(solid, 3)[:, None] + np.arange(6))
-        np.put_along_axis(rows, columns, local, axis=1)
-        return rows
-
-    lead = block(np.arange(len(joint)), owner_solid[leader])
-    follower = np.setdiff1d(np.arange(owner_node.size), leader)
-    conditions = [lead[held]]
-    if follower.size:
-        same = (3 * owner_node[follower][:, None] + np.arange(3)).ravel()
-        conditions.append(block(owner_node[follower], owner_solid[follower]) - lead[same])
-    for p, part in enumerate(parts):
-        nodes, axes = part.supported_component.T
-        if nodes.size:
-            # The component along the part's own axis: rotate the three assembly components back.
-            rows = np.zeros((nodes.size, size))
-            local = sum(frames[p][axis, axes][:, None] * _rigid_rows(
-                positions[p][nodes], np.full(nodes.size, axis), origin, length) for axis in range(3))
-            np.put_along_axis(rows, 6 * (start[p] + solids[p][1][nodes])[:, None] + np.arange(6), local, axis=1)
-            conditions.append(rows)
-    return lead @ _null_space(np.vstack(conditions), size)
+    solids = [_Solids(part.mesh, points) for part, points in zip(parts, positions)]
+    start = np.concatenate(([0], np.cumsum([own.count for own in solids])))
+    total = start[-1]
+    axes = np.arange(3)
+    lead = np.zeros((3 * len(joint), 6 * total))
+    known = np.zeros(len(joint), dtype=bool)
+    conditions = []
+    for p, (part, own) in enumerate(zip(parts, solids)):
+        nodes = retained[p]
+        # Each joint node as this part sees it: the first part gives its displacement, the others agree.
+        seen = own.rows(np.repeat(joint[groups[p]], 3, axis=0), np.tile(axes, len(nodes)),
+                        np.repeat(own.of_node[nodes], 3), total, start[p])
+        new = ~known[groups[p]]
+        lead[(3 * groups[p][new][:, None] + axes).ravel()] = seen[np.repeat(new, 3)]
+        known[groups[p]] = True
+        conditions.append((seen - lead[(3 * groups[p][:, None] + axes).ravel()])[np.repeat(~new, 3)])
+        conditions.append(own.ties(total, start[p]))
+        nodes, components = part.supported_component.T
+        # The component along the part's own axis: rotate the three assembly components back.
+        conditions.append(sum(frames[p][axis, components][:, None] * own.rows(
+            positions[p][nodes], np.full(nodes.size, axis), own.of_node[nodes], total, start[p]) for axis in axes))
+    conditions.append(lead[held])
+    return lead @ _null_space(np.vstack(conditions), 6 * total)
 
 
 def solve_assembled_modes_3d(parts, *, connections, mode_count, placements=None):
