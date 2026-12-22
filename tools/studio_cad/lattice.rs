@@ -17,6 +17,13 @@ use solidcraft_kernel as kernel;
 use spade::{ConstrainedDelaunayTriangulation, Point2, Triangulation};
 use std::f64::consts::PI;
 
+/// A plane coordinate the triangulation takes: a value it refuses for being too small (not 0 and below
+/// `spade::MIN_ALLOWED_VALUE`, 2^-142, in magnitude; a rounding residue at 0, -4.2e-47 on public STEP
+/// parts) is 0. Every value it takes is passed on unchanged.
+fn level(v: f64) -> f64 {
+    if v != 0.0 && v.abs() < spade::MIN_ALLOWED_VALUE { 0.0 } else { v }
+}
+
 fn dot(a: Vec3, b: Vec3) -> f64 {
     a.x * b.x + a.y * b.y + a.z * b.z
 }
@@ -491,7 +498,7 @@ pub fn fill(
     let mut cdt: ConstrainedDelaunayTriangulation<Point2<f64>> = ConstrainedDelaunayTriangulation::new();
     let mut vertex_of: Vec<u32> = Vec::new();
     let put = |cdt: &mut ConstrainedDelaunayTriangulation<Point2<f64>>, vertex_of: &mut Vec<u32>, x: f64, y: f64, v: u32| {
-        let handle = cdt.insert(Point2::new(x, y)).map_err(|_| NotLattice::Boundary)?;
+        let handle = cdt.insert(Point2::new(level(x), level(y))).map_err(|_| NotLattice::Boundary)?;
         if handle.index() >= vertex_of.len() {
             vertex_of.resize(handle.index() + 1, v);
         }
@@ -855,7 +862,7 @@ fn fill_torus(
     let mut cdt: ConstrainedDelaunayTriangulation<Point2<f64>> = ConstrainedDelaunayTriangulation::new();
     let mut vertex_of: Vec<u32> = Vec::new();
     let put = |cdt: &mut ConstrainedDelaunayTriangulation<Point2<f64>>, vertex_of: &mut Vec<u32>, x: f64, y: f64, v: u32| {
-        let handle = cdt.insert(Point2::new(x, y)).map_err(|_| NotLattice::Boundary)?;
+        let handle = cdt.insert(Point2::new(level(x), level(y))).map_err(|_| NotLattice::Boundary)?;
         if handle.index() >= vertex_of.len() {
             vertex_of.resize(handle.index() + 1, v);
         }
@@ -1228,7 +1235,7 @@ fn fill_cap(st: &Stereo, ploops: &[Vec<(u32, f64, f64)>], step: f64, add: &mut d
     let mut cdt: ConstrainedDelaunayTriangulation<Point2<f64>> = ConstrainedDelaunayTriangulation::new();
     let mut vertex_of: Vec<u32> = Vec::new();
     let put = |cdt: &mut ConstrainedDelaunayTriangulation<Point2<f64>>, vertex_of: &mut Vec<u32>, x: f64, y: f64, v: u32| {
-        let handle = cdt.insert(Point2::new(x, y)).map_err(|_| NotLattice::Boundary)?;
+        let handle = cdt.insert(Point2::new(level(x), level(y))).map_err(|_| NotLattice::Boundary)?;
         if handle.index() >= vertex_of.len() {
             vertex_of.resize(handle.index() + 1, v);
         }
@@ -1389,7 +1396,7 @@ pub fn fill_plane(
     let mut cdt: ConstrainedDelaunayTriangulation<Point2<f64>> = ConstrainedDelaunayTriangulation::new();
     let mut vertex_of: Vec<u32> = Vec::new();
     let put = |cdt: &mut ConstrainedDelaunayTriangulation<Point2<f64>>, vertex_of: &mut Vec<u32>, x: f64, y: f64, v: u32| {
-        let handle = cdt.insert(Point2::new(x, y)).map_err(|_| NotLattice::Boundary)?;
+        let handle = cdt.insert(Point2::new(level(x), level(y))).map_err(|_| NotLattice::Boundary)?;
         if handle.index() >= vertex_of.len() {
             vertex_of.resize(handle.index() + 1, v);
         }
@@ -1432,4 +1439,23 @@ pub fn fill_plane(
         }
     }
     finish(&cdt, &polys, &vertex_of, boundary_count)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::level;
+    use spade::{ConstrainedDelaunayTriangulation, Point2, Triangulation};
+
+    #[test]
+    fn a_residue_below_the_triangulations_minimum_is_zero() {
+        assert_eq!(level(-4.2e-47), 0.0);
+        assert_eq!(level(1.0e-43), 0.0);
+        // values the triangulation takes are unchanged, to the bit
+        for v in [0.0, -0.0, spade::MIN_ALLOWED_VALUE, -spade::MIN_ALLOWED_VALUE, 1e-40, 1e-30, -3.5, 12.25] {
+            assert_eq!(level(v).to_bits(), v.to_bits(), "{v}");
+        }
+        let mut cdt: ConstrainedDelaunayTriangulation<Point2<f64>> = ConstrainedDelaunayTriangulation::new();
+        assert!(cdt.insert(Point2::new(-4.2e-47, 1.0)).is_err());
+        assert!(cdt.insert(Point2::new(level(-4.2e-47), 1.0)).is_ok());
+    }
 }
