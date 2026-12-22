@@ -110,6 +110,7 @@ moved at random by up to 20 % of the spacing.
 | scikit-fem on the same discrete problem: heat with both orders; 27-node elasticity as a mixed form with discontinuous pressure; 8-node elasticity with the internal modes as unknowns, on parallelepipeds | 1e-10 | met |
 | 8-node stiffness on warped cells against a second implementation in plain loops | 1e-12 | met |
 | Layered wall with convection on both sides against the series resistance | 1e-10 | met |
+| Three layers, one conducting far better: 1e6 to 1e12 times at either end, 1e6 and 1e9 in the middle; flux, reaction and temperature (added after the review of the first version, whose flux lost digits in the conductor) | 1e-10 | met |
 | Force, moment and heat balance; the same model in micrometres | 1e-10 | met |
 | One cell through a plate of length 50 times its thickness: 12 × 12 cells (8 nodes), 6 × 6 (27 nodes) on a quarter | displacement within 1 % in L2 | 0.46 %, 0.12 % |
 | Tapered cantilever above, 27 nodes | 0.95 to 1.02 of Timoshenko | 0.980, 0.976 |
@@ -192,7 +193,16 @@ thickness. The comparison is a record, not an acceptance criterion.
 - Curved boundaries are approximated by straight-sided cells for both orders.
 - Mean stresses are cell averages; near a Poisson ratio of 0.5 only the thick cylinder's mean stress was checked (within
   5.5e-4 of the pressure with 8 nodes, 1.0e-5 with 27).
-- Heat on regions of very different conductivity is solved with one reference temperature per connected body. The
-  tetrahedral solve uses one per region, so it accepts higher contrasts; the ratio at which the balance check
-  refuses a hexahedral model was not measured.
+- Heat on regions of very different conductivity: a good conductor that holds a prescribed node or faces convection keeps the
+  digits of its flux (within 1e-10 at a conductivity ratio of 1e-12, tested; within 2e-11 at 1e-16). A conductor between two
+  insulators, with no prescribed node or convection of its own, loses them: its flux was off by up to 5e-13 at 1e-9, 4e-10 at 1e-10,
+  3e-8 at 1e-11 and 3e-6 at 1e-12, without a warning, and the heat balance refused 1e-13. The tetrahedral solve gives errors of
+  the same size on the same grid.
+- In heat, two bodies that touch only along an edge or at a corner are solved as one body through their shared nodes, as on
+  tetrahedra. The heat rate through such a contact depends on the mesh and the element order and has no limit to
+  rely on: for two cubes with a common edge, 0.31, 0.24 and 0.20 W with 1, 2 and 4 cells a side (8 nodes). Elasticity refuses
+  a body held only by such a contact.
+- On 27-node cells 100 times as wide as thick at a Poisson ratio of 0.49999, the smallest elastic eigenvalue of a warped cell's
+  stiffness is of the size of rounding (2e-14 of the largest, and 3e-15 in a second sample), so it cannot be told from a zero
+  mode in double precision. At 0.4999 it is 2e-13, at 0.3 2.5e-10.
 - Measured on Linux x86_64 only.
