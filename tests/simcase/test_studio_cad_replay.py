@@ -1,6 +1,8 @@
 # Copyright 2026 Yongha Kim (FieldAlgo)
 # SPDX-License-Identifier: Apache-2.0
 """Malformed CAD requests fail before launching a worker; the worker is optional."""
+import sys
+
 import pytest
 
 pytest.importorskip("fastapi")
@@ -14,6 +16,7 @@ URL = "/api/model3d/cad/replay"
 def test_missing_worker_explained(monkeypatch):
     monkeypatch.delenv("OPENPHYSICS_CAD_WORKER", raising=False)
     monkeypatch.setattr(cad_replay.shutil, "which", lambda command: None)
+    monkeypatch.setitem(sys.modules, "openphysics_cad_worker", None)  # hide an installed worker wheel too
     result = TestClient(app).post(URL, json={"doc": {"format": "openphysics-cad"}})
     assert result.json()["code"] == "CAD_WORKER"
     assert result.json()["ok"] is False

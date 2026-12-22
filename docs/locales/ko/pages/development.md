@@ -1014,6 +1014,14 @@ V30을 판정합니다. 수동 실행으로만 돕니다. `release.yml`의 `buil
 합니다. 아무것도 올리거나 태그하거나 릴리스하지 않으며, 필수 검사가 아닙니다. 지원 버전은 3.12이고 3.15는 의존성이 휠을 내는
 최신 CPython입니다. 3.13과 3.14는 시험하지 않습니다.
 
+`CAD worker wheels` 워크플로(`.github/workflows/cad-worker-wheels.yml`)는 초안입니다. 수동 실행으로만 돌고, 아무것도
+배포하지 않으며, 필수 검사가 아닙니다. 고정 리비전의 SolidCraft로 `tools/studio_cad/build_wheel.py`를 실행해 플랫폼마다
+`openphysics-cad-worker` 휠 하나를 만듭니다(manylinux2014 컨테이너의 `manylinux_2_17` x86_64와 aarch64,
+`macosx_11_0` arm64와 x86_64, `win_amd64`). 그다음 각 플랫폼의 러너에서 Python 3.12와 3.15로, 새 venv에 빌드한 파일만으로
+그 휠을 설치하고 패키지는 소스에서 설치한 뒤, `OPENPHYSICS_CAD_WORKER`를 지운 채 시험 사본에서
+`tests/simcase/test_cad_worker_wheel.py`와 `tests/simcase/test_studio_cad_replay.py`를 실행합니다. 아직 실행 결과를 읽지
+않았으므로 macOS, Windows, Linux aarch64의 휠은 **미검증**입니다.
+
 #### Linux 해시로 고정한 시험
 
 어떤 시험은 메시나 그림을 Linux가 만든 배열의 SHA-256으로 고정합니다. Linux(`sys.platform ==
