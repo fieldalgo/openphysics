@@ -169,6 +169,34 @@ def test_c5_equal_extrema_do_not_depend_on_the_start():
             assert np.abs(losses / reference[0] - 1).max() <= 1e-11
 
 
+def test_c5_levels_that_differ_by_rounding():
+    """Equal levels a few units in the last place apart: a cut must not leave a piece of time 0 (ZeroDivisionError) or,
+    by rounding, below 0 (a complex power, TypeError)."""
+    examples = [([0.19999999999999996, -0.09999999999999999, 0.1, -0.1, -0.20000000000000007, 0.19999999999999996],
+                 np.arange(6) * 1e-3),
+                ([2.0, 0.8507898539506994, -0.3612115822287819, 0.8507898539506994, -0.361211582228782, -2.0, 2.0],
+                 [0.0, 0.7803447774014615, 1.2722409351900108, 2.25672848586476, 2.7425829096010848, 3.596059623614276,
+                  3.7091470918391938])]
+    for y, t in examples:
+        assert abs(total(y, t) / total(np.round(y, 12), t) - 1) <= 1e-11
+    for uneven in (False, True):
+        for seed in range(60):
+            rng = np.random.default_rng(seed)
+            steps = 10 ** rng.uniform(-9, 0, 24) if uneven else np.full(24, 1e-3)
+            t = np.concatenate([[0.0], np.cumsum(steps)])
+            y = rng.integers(-2, 3, 25).astype(float)
+            y[-1] = y[0]
+            exact, noise = total(y, t), rng.uniform(-1, 1, 25)
+            noise[-1] = noise[0]
+            for size in 10.0 ** np.arange(-16, -9):
+                loss = total(y + size * noise, t)
+                assert np.isfinite(loss) and loss > 0
+                if size <= 1e-12:                                                    # above, the levels are no longer equal
+                    assert abs(loss / exact - 1) <= 1e-11
+                pieces = [h for _, loop in module._closed_loops(y + size * noise, np.diff(t)) for *_, h in loop]
+                assert min(pieces) > 0
+
+
 def test_c5_the_vectorised_path_agrees_with_the_loops():
     for y in ([1.0, 0.2, -1, -1, 0.3, 1, 1], [0.0, 1, 1, 0, -1, 0], [-1.0, 1, -1]):
         y, steps = np.array(y), np.random.default_rng(len(y)).uniform(0.2, 1.0, len(y) - 1)
