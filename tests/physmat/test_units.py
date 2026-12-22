@@ -1426,6 +1426,10 @@ EXPLICIT_DYNAMICS_OUTPUT_ONLY = {"linear_momentum": "kg m/s", "angular_momentum"
 #: the outputs of galerkin's transient Navier-Stokes engines and simcase's transient flow documents: the force a
 #: flow exerts on a boundary with a prescribed velocity, per depth in 2D
 TRANSIENT_FLOW_OUTPUT_ONLY = {"wall_force": "N", "wall_force_per_depth": "N/m"}
+#: the registry additions of explicit-dynamics contact: the penalty and friction energies and the work of the rigid
+#: surfaces (results) and the penalty factor (api)
+EXPLICIT_CONTACT_MENUS = {"contact_energy": ("mJ", "J", "kJ"), "frictional_dissipated_energy": ("mJ", "J", "kJ"),
+                          "rigid_surface_work": ("mJ", "J", "kJ"), "contact_penalty_factor": ("1",)}
 #: galerkin.piezoelectric3d's harmonic loss: the mechanical loss factor (material and api)
 PIEZO_LOSS_MENUS = {"mechanical_loss_factor": ("1",)}
 #: galerkin.topology_optimization3d: the compliance of a solid and its design derivative (output only)
@@ -1620,7 +1624,7 @@ def test_r11_every_menu_equals_the_design_table():
               EXPLICIT_DYNAMICS_MENUS, EXPLICIT_DYNAMICS_OUTPUT_ONLY, SEMICONDUCTOR_MENUS, FRAME_DOCUMENT_MENUS,
               FINITE_PLASTICITY_DOCUMENT_MENUS, PARTICLE_MENUS, RAY_MENUS, RAY_OUTPUT_ONLY, APPLIED_FIELD_MENUS,
               CORE_LOSS_MENUS, CORE_LOSS_OUTPUT_ONLY, PLASTIC_MODELS_MENUS, FRAME_SPRING_MENUS,
-              TRANSIENT_FLOW_OUTPUT_ONLY)
+              TRANSIENT_FLOW_OUTPUT_ONLY, EXPLICIT_CONTACT_MENUS)
     assert set().union(*tables) == set(BASES) and sum(len(t) for t in tables) == len(BASES)
     for base, menu in {**DESIGN_MENUS, **PHASE2_MENUS, **PHASE3_MENUS, **PHASE3_L3_MENUS,
                        **PHASE3_L3_RADIUS_MENUS, **GROUP_INDEX_MENUS, **PML_SEARCH_MENUS, **MAGNETOSTATICS_MENUS,
@@ -1640,8 +1644,8 @@ def test_r11_every_menu_equals_the_design_table():
                        **FRAME_MENUS, **NON_NEWTONIAN_MENUS, **REACTING_SPECIES_MENUS,
                        **EXPLICIT_DYNAMICS_MENUS, **SEMICONDUCTOR_MENUS,
                        **FRAME_DOCUMENT_MENUS, **FINITE_PLASTICITY_DOCUMENT_MENUS, **PARTICLE_MENUS, **RAY_MENUS,
-                       **APPLIED_FIELD_MENUS, **CORE_LOSS_MENUS, **PLASTIC_MODELS_MENUS,
-                       **FRAME_SPRING_MENUS}.items():
+                       **APPLIED_FIELD_MENUS, **CORE_LOSS_MENUS, **PLASTIC_MODELS_MENUS, **FRAME_SPRING_MENUS,
+                       **EXPLICIT_CONTACT_MENUS}.items():
         want = menu + ((CANONICAL_ADDED[base],) if base in CANONICAL_ADDED else ())
         assert units.menu(base) == want, (base, units.menu(base), want)
     for base, unit in CANONICAL_ADDED.items():
@@ -2212,7 +2216,9 @@ def test_p2_names_are_legal_with_their_unit_and_places():
     # wall_force_per_depth (results): 585 and 766 until then.
     assert units.quantity("wall_force").places == ("result",) and units.quantity("wall_force").unit == "N"
     assert units.quantity("wall_force_per_depth").unit == "N/m"
-    assert len(units._ENTRIES) == 612 and len(names) == 798
+    # explicit-dynamics contact adds the four bases of EXPLICIT_CONTACT_MENUS and the statistic name minimum_gap:
+    # 587 and 768 until then.
+    assert len(units._ENTRIES) == 616 and len(names) == 803
 
 
 P3_L2_NAMES = {  # name: (canonical unit, places) for every name L2 commit 5 of the galerkin step makes legal
