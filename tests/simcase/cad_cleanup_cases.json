@@ -25,6 +25,14 @@
   "G3": "Section 5.1's patch is 'planar where its neighbours are that plane, else meeting them tangent'. The open cube's loop is planar but its neighbours are perpendicular to it. Registered: a planar patch in the loop's plane (section 12: 'patch_holes on a missing planar face (exact volume)').",
   "G4": "Section 5.2's reply lists the groups 'found, removed and kept': registered as the groups within the sizes given; whether a group larger than the sizes is also listed is left open."
  },
+ "gap_decisions": {
+  "date": "2026-12-22",
+  "by": "the coordinator, pending track A's contract text",
+  "G1": "the largest distance measured along the edge (the registered reading); to be judged again if the implementation differs",
+  "G2": "the contract states what follows from G1's definition",
+  "G3": "a loop on one plane is patched by a plane (the registered expectation); the kernel's behaviour is checked by track F",
+  "G4": "the reply lists only the groups within the sizes given, removed or kept (the registered reading)"
+ },
  "cases": [
   {
    "id": "IO1",
@@ -702,7 +710,7 @@
      "value": 11735.1742436,
      "rel": 1e-09
     },
-    "kept": "the 8 mm hole, the fillets and the chamfer"
+    "not_listed": "the 8 mm hole, the fillets and the chamfer stay in the body and are not in the reply's groups (larger than the sizes given or of another kind, G4)"
    },
    "platforms": [
     "linux",
