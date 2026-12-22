@@ -1743,6 +1743,13 @@
   - **다음 조치:** "그 결과 뒤에 더한 검사(사후)는 BT4 기둥에 1 K 상승과 z 방향 체적력 −1e7 N/m³를 함께 주어 scikit-fem과 비교합니다"
   - **영향:** 지지된 3D 구성 요소의 선형 좌굴(`mechanics.buckling3d`): 확립되지 않음: "**열 예응력을 주면 기계 하중을 버리는 결함은 어느 판정도 잡지 못했습니다**"
 
+### [mechanics_contact2d.md](../packages/simcase/mechanics_contact2d.md)
+
+- **항목** ([검증](../packages/simcase/mechanics_contact2d.md#검증)): **D는 등록한 문구대로는 충족하지 못했습니다.** 등록한 시험 "접촉이 호를 벗어나도록 원기둥을 옮기면 거절"은 만들 수 없습니다. 소미끄러짐은 접선 병진을 무시하고 대미끄러짐은 호가 원기둥과 함께 움직이므로, 옮겨서는 접촉이 호의 끝에 닿지 않습니다. 또 이 깊이에서 접촉 폭은 요소 하나보다 좁아, 블록 모서리 너머에 둔 원기둥도 R·sin 60° − a에서 실행됩니다. 그래서 시험은 원기둥을 옮기지 않고 놓습니다(post hoc): 모서리가 호의 끝에서 h/20 앞에 닿으면 거절, 3a와 a에서는 실행. 거절 자체는 충족하고, 등록한 방법으로 거기에 이르는 것은 충족하지 못했습니다.
+  - **원인:** "소미끄러짐은 접선 병진을 무시하고 대미끄러짐은 호가 원기둥과 함께 움직이므로"
+  - **다음 조치:** 문서에 없음
+  - **영향:** 평면 몸체의 접촉, 작은 미끄러짐 또는 대미끄러짐(`mechanics.contact2d`): 확립되지 않음: "D는 등록한 문구대로는 충족하지 못했습니다"
+
 ### [mechanics_thermoelastic3d.md](../packages/simcase/mechanics_thermoelastic3d.md)
 
 - **항목** ([10절점 사면체(element_order 2)](../packages/simcase/mechanics_thermoelastic3d.md#10절점-사면체element_order-2)): 검사: ; 기준: e_σ 기울기 ≥ 1.7; 측정: L1 2.08(extrude), **1.54(meshloom, 미충족)**; L3 2.08, 2.35

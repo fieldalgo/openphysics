@@ -1673,6 +1673,13 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Next action:** "A check added after that result (post hoc) runs the BT4 column with a 1 K rise and a body force of −1e7 N/m³ along z together against scikit-fem"
   - **Impact:** Linear buckling of a supported 3D component (`mechanics.buckling3d`): not established: "**The mechanical loads dropped when a thermal prestress is given failed none of them**"
 
+### [mechanics_contact2d.md](../packages/simcase/mechanics_contact2d.md)
+
+- **Item** ([Validation](../packages/simcase/mechanics_contact2d.md#validation)): **D as registered is not met as worded.** The registered test row, "a cylinder translated so that its contact runs off the arc is refused", cannot be built: small sliding ignores a tangential translation, and large sliding moves the arc with the cylinder, so translating it never brings the contact to the arc's end; at this depth the contact is also less than one element wide, so a cylinder placed past the block's corner still runs at R·sin 60° − a. The test places the cylinder instead (post hoc): refused when the corner meets the arc h/20 short of its end, runs at 3a and at a. The refusal itself is met; the registered way of reaching it is not.
+  - **Cause:** "small sliding ignores a tangential translation, and large sliding moves the arc with the cylinder"
+  - **Next action:** not documented
+  - **Impact:** Contact of planar bodies, small or large sliding (`mechanics.contact2d`): not established: "D as registered is not met as worded"
+
 ### [mechanics_thermoelastic3d.md](../packages/simcase/mechanics_thermoelastic3d.md)
 
 - **Item** ([Ten-node tetrahedra (element_order 2)](../packages/simcase/mechanics_thermoelastic3d.md#ten-node-tetrahedra-element_order-2)): Check: ; Gate: slope e_σ ≥ 1.7; Measured: L1 2.08 (extrude), **1.54 (meshloom, not met)**; L3 2.08, 2.35
