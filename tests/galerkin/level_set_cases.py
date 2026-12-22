@@ -157,3 +157,62 @@ def symmetric_difference(space, a, b):
         return float(np.sum(space.area[space.sub_parent[parent]]/4*np.abs(d1[:, 0]*d2[:, 1] - d1[:, 1]*d2[:, 0])))
     both = area(parent_ab, tri_ab)
     return space.measures(a)[0] + space.measures(b)[0] - 2*both
+
+
+#: Hysing et al. (2009), test case 2: Table XIII (TP2D, 1/h = 640), Table XV (MooNMD) and Table XVI.
+HYSING_2 = {"first_max_rise_velocity": 0.2524, "first_max_rise_velocity_time": 0.7332, "final_centroid_y": 1.1380}
+
+
+def hysing2(n, duration, dt=1/400, **kw):
+    mesh = crossed_mesh(n, 2*n, 1.0, 2.0)
+    steps = int(round(duration/dt))
+    t = dt*np.arange(steps + 1)
+    return mesh, solve_two_phase_flow(
+        mesh, time=t, initial_level_set=circle(0.5, 0.5, 0.25), mass_density=(1.0, 1000.0),
+        dynamic_viscosity=(0.1, 10.0), surface_tension=1.96, gravitational_acceleration=(0.0, -0.98),
+        prescribed_velocity={"bottom": (0.0, 0.0), "top": (0.0, 0.0)}, slip_walls=["left", "right"],
+        reinitialization_interval=1, area_correction=True, **kw)
+
+
+#: the viscous mode-2 period of case O (R = 0.25, rho = 1, mu = 1e-2 in both fluids, sigma = 1), from the linear
+#: normal mode with both fluids viscous (stream function r^n + I_n(q r) inside, r^-n + K_n(q r) outside)
+OSCILLATION_PERIOD = 0.49084801660915767
+OSCILLATION_DECAY = -1.213718570243896          # Re lambda, 1/s
+
+
+def oscillation_drop(x, y, radius=0.25, amplitude=0.02, centre=(1.0, 1.0)):
+    """A drop r = R (1 + a cos 2 theta), as a function with that zero set (redistanced before use)."""
+    r, th = np.hypot(x - centre[0], y - centre[1]), np.arctan2(y - centre[1], x - centre[0])
+    return r - radius*(1 + amplitude*np.cos(2*th))
+
+
+def oscillation(periods=1.5, steps_per_period=100, sigma=1.0, n=80, **kw):
+    from galerkin.level_set import redistance_level_set
+    mesh = crossed_mesh(n, n, 2.0, 2.0)
+    start = redistance_level_set(mesh, level_set=oscillation_drop)
+    dt = OSCILLATION_PERIOD/steps_per_period
+    t = dt*np.arange(int(round(periods*steps_per_period)) + 1)
+    return mesh, solve_two_phase_flow(
+        mesh, time=t, initial_level_set=start, mass_density=(1.0, 1.0), dynamic_viscosity=(1e-2, 1e-2),
+        surface_tension=sigma, slip_walls=["left", "right", "bottom", "top"], reinitialization_interval=1, **kw)
+
+
+def second_moment(mesh, phi):
+    """int_inside (x - x_c)^2 - (y - y_c)^2 of the piecewise-linear inside phase (exact: degree-2 rule)."""
+    from galerkin import level_set as ls
+    space = ls._Space(mesh)
+    parent, tri, _, _ = space.pieces(phi)
+    lam = tri[:, :, 1:]
+    d1, d2 = lam[:, 1] - lam[:, 0], lam[:, 2] - lam[:, 0]
+    area = space.area[parent]*np.abs(d1[:, 0]*d2[:, 1] - d1[:, 1]*d2[:, 0])
+    mids = space.physical(parent, 0.5*(tri + np.roll(tri, -1, axis=1)))          # (K, 3, 2)
+    centroid = (area[:, None]*space.physical(parent, tri).mean(axis=1)).sum(axis=0)/area.sum()
+    d = mids - centroid
+    return float(np.sum(area*np.mean(d[..., 0]**2 - d[..., 1]**2, axis=1)))
+
+
+def zero_crossings(t, values):
+    """Times where values changes sign, by linear interpolation between steps."""
+    v = np.asarray(values)
+    k = np.flatnonzero(np.sign(v[1:]) != np.sign(v[:-1]))
+    return t[k] - v[k]*(t[k + 1] - t[k])/(v[k + 1] - v[k])
