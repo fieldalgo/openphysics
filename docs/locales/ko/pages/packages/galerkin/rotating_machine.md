@@ -2,6 +2,8 @@
 
 [English](../../../../../packages/galerkin/rotating_machine.md) | **한국어**
 
+처음이라면 따라 하기 예제부터 보세요: [첫 전동기 해석: 자속선과 토크](rotating_machine_tutorial.md).
+
 `galerkin.rotating_machine`은 회전자가 도는 평면 자기 문제를 등각 P1 삼각형에서 SI 단위로 풉니다. 축 길이 `L`인 기계의
 토크, 쇄교 자속, 역기전력, 코깅 토크 시계열을 냅니다. [2D 과도 와전류](transient_eddy_current.md)와
 [정자기](magnetostatics.md)의 영구 자석을 바탕으로 합니다. 문서로는

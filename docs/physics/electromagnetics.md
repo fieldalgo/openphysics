@@ -75,6 +75,8 @@ Waveguide documents and sweeps have JSON/CLI and Studio routes; 3D cavities have
 
 - [2D transient eddy currents](../packages/galerkin/transient_eddy_current.md); as a document: [2D transient eddy currents (`em.transient_eddy2d`)](../packages/simcase/em_transient_eddy2d.md)
 
+- [First motor calculation: flux lines and torque](../packages/galerkin/rotating_machine_tutorial.md)
+
 - [2D rotating machines: a turning rotor, torque, back-EMF and cogging](../packages/galerkin/rotating_machine.md); as a document: [2D rotating machines (`em.rotating_machine2d`, `em.rotating_machine_static2d`)](../packages/simcase/em_rotating_machine2d.md)
 
 - [3D electrostatics and the capacitance matrix](../packages/galerkin/electrostatics_3d.md); as a document: [3D electrostatics documents (`em.electrostatics3d`)](../packages/simcase/em_electrostatics3d.md)
