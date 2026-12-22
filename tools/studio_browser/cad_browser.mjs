@@ -1663,7 +1663,7 @@ try {
           body: JSON.stringify({ok: false, code: 'CAD_WORKER', refused: 'The CAD worker took longer than 20 s', params: {reason: 'timeout'}})}));
         await importInto(fresh, 'box_mm.step');
         result.refused_en = {messages: await fresh.evaluate(() => document.getElementById('file-status').textContent), before,
-          shown: await fresh.evaluate(() => document.body.innerText.includes('The CAD worker did not answer in time'))};
+          shown: await fresh.evaluate(() => document.body.innerText.includes('The CAD worker did not finish rebuilding the model within its limit for this model (20 s: 20 s plus 3 s per MiB of file text)'))};
         await fresh.close();
       }
       // an open shell in the solid list: no volume, and why it cannot be imported
