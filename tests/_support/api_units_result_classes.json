@@ -43,6 +43,8 @@
     {"module": "galerkin.stokes", "class": "AxisymmetricStokesResult", "reason": "returned by solve_stokes (axisymmetric)"},
     {"module": "galerkin.navier_stokes", "class": "NavierStokesResult", "reason": "returned by solve_navier_stokes"},
     {"module": "galerkin.navier_stokes", "class": "AxisymmetricNavierStokesResult", "reason": "returned by solve_navier_stokes (axisymmetric)"},
+    {"module": "galerkin.non_newtonian", "class": "NonNewtonianFlowResult", "reason": "returned by solve_non_newtonian_flow"},
+    {"module": "galerkin.non_newtonian", "class": "NonNewtonianConvergenceError", "reason": "raised by solve_non_newtonian_flow with its residual history and stages"},
     {"module": "galerkin.navier_stokes3d", "class": "NavierStokes3DResult", "reason": "returned by solve_navier_stokes_3d"},
     {"module": "galerkin.rans", "class": "RansSpalartAllmarasResult", "reason": "returned by solve_rans_spalart_allmaras_2d"},
     {"module": "galerkin.fsi", "class": "StVenantKirchhoff2DResult", "reason": "returned by solve_st_venant_kirchhoff_2d"},
