@@ -6,7 +6,8 @@
 [3D 시간 조화 와전류 엔진](eddy_current_3d.md)과 같은 미지수·게이지·단자·연선 코일을 쓰고, `j omega` 자리에 시간 걸음의
 계수를 넣습니다. 스위칭 과도, 펄스, 비정현 구동에 씁니다. 주파수 하나라면 시간 조화 엔진이 더 쌉니다. 그 엔진처럼
 **내부 모듈**입니다(일관된 단위, `galerkin`의 공개 API 아님). 두 3D 엔진의 공개 표면은 다음 단계입니다. 2D 짝은
-[2D 과도 와전류](transient_eddy_current.md)입니다.
+[2D 과도 와전류](transient_eddy_current.md)입니다. 문서로는
+[`em.transient_eddy3d`](../simcase/em_transient_eddy3d.md).
 
 ```python
 import numpy as np

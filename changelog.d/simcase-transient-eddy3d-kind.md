@@ -1,0 +1,9 @@
+# Added
+
+## English
+
+- `simcase`: **`em.transient_eddy3d` document kind**, 3D eddy currents in the time domain on one `3d` component through `galerkin.transient_eddy_current3d`. The geometry, mesh, materials, flux walls and ports are those of `em.eddy_current3d`: stranded solenoids and solid conductors between flux-wall terminals. Each port is driven by a current or a voltage (a coil through its resistance), with the constant, sine and table drives of `em.transient_eddy2d`. Results are the flux and current densities per tetrahedron and instant, port currents and voltages, loss and energy; `simcase.solve_transient_eddy3d` solves on a given mesh. Two examples: a coaxial line with a sinusoidal current and a copper rod in a solenoid after a current step. Eleven checks were registered before the code; two had their thresholds set after a probe. They cover direct engine calls, the time-harmonic kind, a Bessel series, the DC limit, an RL step, the drives, units, energy balance, refusals and four injected faults. All are met except one injection: swapping a conductor's terminals is not seen by the sinusoidal check it was registered against (registered, not met; the bit comparison with the engine catches it). [3D transient eddy currents](docs/packages/simcase/em_transient_eddy3d.md#validation).
+
+## 한국어
+
+- `simcase`: **`em.transient_eddy3d` 문서 종류**, `3d` 구성 요소 하나의 시간 영역 3D 와전류를 `galerkin.transient_eddy_current3d`로 풉니다. 기하·메시·재료·자속벽·포트는 `em.eddy_current3d`와 같습니다: 다발 솔레노이드와 자속벽 단자 사이의 고체 도체. 포트마다 전류나 전압(코일은 저항을 거쳐)으로, `em.transient_eddy2d`의 상수·사인·표 구동을 씁니다. 결과는 사면체·시각마다의 자속 밀도와 전류 밀도, 포트 전류·전압, 손실, 에너지이며, `simcase.solve_transient_eddy3d`가 주어진 메시에서 풉니다. 예제 둘: 정현 전류를 흘린 동축선과 전류 계단 뒤 솔레노이드 속 구리 막대. 코드보다 먼저 확인 11개를 등록했고, 둘은 탐침 뒤에 기준을 정했습니다. 엔진 직접 호출, 시간 조화 종류, Bessel 급수, DC 극한, RL 계단, 구동, 단위, 에너지 수지, 거부, 주입 결함 넷을 봅니다. 주입 하나를 빼고 모두 충족합니다: 도체 단자를 뒤바꾼 결함은 등록한 정현 확인이 보지 못합니다(등록했으나 미충족; 엔진과의 비트 비교는 잡아냄). [3D 과도 와전류](packages/simcase/em_transient_eddy3d.md#검증).
