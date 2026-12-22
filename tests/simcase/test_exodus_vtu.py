@@ -6,7 +6,8 @@
 The independent references are stored readings: VTK 9.5.2 (vtkExodusIIReader, vtkXMLUnstructuredGridReader)
 and meshio 5.3.5 with netCDF4 1.7.2, run once by a study on the files written here and on the fixtures in
 tests/simcase/data/exodus and data/vtu (readings.json, readings_ours.json). Those libraries are not imported
-here. meshio, the simcase[export] extra, is also read live for the VTU exports.
+here. meshio, the simcase[export] extra, is also read live for the VTU exports and for the VTU fixtures
+without an AppendedData section (MESHIO_LIVE_FIXTURES).
 """
 
 import copy
@@ -31,6 +32,11 @@ DATA = Path(__file__).parent / "data"
 EXODUS = DATA / "exodus"
 VTU = DATA / "vtu"
 VTU_FIXTURES = sorted(p.name for p in VTU.glob("*.vtu"))
+#: the fixtures meshio 5.3.5 reads on every supported Python. For a file with an AppendedData section it
+#: decodes base64 from each array's offset to the section's end with one non-strict base64.b64decode, which
+#: CPython 3.13.13 and 3.14.4 no longer stop at the first padded quad (gh-145264); every fixture's meshio
+#: reading, those included, is checked against stored values in test_reference_exodus_vtu.py
+MESHIO_LIVE_FIXTURES = [n for n in VTU_FIXTURES if b"<AppendedData" not in (VTU / n).read_bytes()]
 #: Exodus TETRA sides as 1-based node positions, from the Exodus II manual's side table; typed here, not imported
 EXODUS_TETRA_SIDES = {1: (1, 2, 4), 2: (2, 3, 4), 3: (1, 4, 3), 4: (1, 3, 2)}
 
@@ -278,10 +284,10 @@ def test_read_vtu_reads_every_export_as_meshio_does_and_write_vtu_gives_its_byte
         assert again.read_bytes() == path.read_bytes(), path.name
 
 
-# ---- V3 (meshio, live) and V2 on the files VTK wrote; VTK's own readings are compared in
-# test_reference_exodus_vtu.py ----------------------------------------------------------------------------
+# ---- V3 (meshio, live) and V2 on the files VTK wrote; VTK's own readings and meshio's stored readings of
+# every fixture are compared in test_reference_exodus_vtu.py ---------------------------------------------
 
-@pytest.mark.parametrize("name", VTU_FIXTURES)
+@pytest.mark.parametrize("name", MESHIO_LIVE_FIXTURES)
 def test_vtk_written_vtu_files_read_as_meshio_reads_them(name):
     meshio = pytest.importorskip("meshio", reason="install the export extra: pip install 'simcase[export]'")
     data = export.read_vtu(VTU / name)
