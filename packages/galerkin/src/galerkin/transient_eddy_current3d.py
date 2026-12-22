@@ -39,6 +39,7 @@ import numpy as np
 import scipy.sparse as sp
 from scipy.sparse.linalg import splu
 
+from . import _magnetostatics3d_common as _common
 from ._magnetostatics3d_common import curls as _curls
 from ._magnetostatics3d_common import current_load as _load
 from ._magnetostatics3d_common import gauge as _gauge
@@ -60,7 +61,14 @@ _UNIFORM = 1e-12
 _SCHEMES = ("bdf2", "backward_euler")
 
 #: test hooks for the registered injection checks (never set outside tests)
-INJECT = {"mass": 1.0, "bdf2": 1.5, "current_sign": 1.0, "resistance": 1.0, "wall_time": True, "merge": True}
+INJECT = {"mass": 1.0, "bdf2": 1.5, "current_sign": 1.0, "resistance": 1.0, "wall_time": True, "merge": True,
+          "secant_tangent": False, "nonlinear_mass": 1.0, "linear_energy": False, "coil_term": 1.0}
+
+#: saturable iron: Newton also stops when the free residual is at most this (the round-off floor; see the docs)
+NEWTON_FLOOR = 1e-13
+#: diagnostics for the registered check N5b (never set outside tests): after a step stopped by the floor clause,
+#: this many further full Newton iterates are taken and the largest relative change of B is recorded
+POST_STOP_ITERATIONS = 0
 
 
 @dataclass(frozen=True, eq=False)
@@ -93,6 +101,10 @@ class TransientEddyCurrent3DResult:
     conductance: sp.csr_array
     stiffness: sp.csr_array
     time_integration: str
+    magnetic_coenergy: np.ndarray | None = None
+    newton_iterations: np.ndarray | None = None
+    newton_stop: np.ndarray | None = None
+    post_stop_change: np.ndarray | None = None
 
 
 # -- inputs --------------------------------------------------------------------------------------------------------
@@ -211,7 +223,8 @@ def solve_transient_eddy_current_3d(mesh: Mesh3D, *, time, electrical_conductivi
                                     flux_walls=(), conductors=(), conductor_voltage=None, conductor_current=None,
                                     stranded_coils=(), coil_current=None, coil_voltage=None,
                                     wall_vector_potential=None, time_integration="bdf2", tree="bfs",
-                                    space: EdgeSpace3D | None = None) -> TransientEddyCurrent3DResult:
+                                    space: EdgeSpace3D | None = None, magnetic_material=None,
+                                    iteration_limit=50) -> TransientEddyCurrent3DResult:
     """3D transient eddy currents from rest; see the module docstring.
 
     conductors: galerkin.eddy_current3d.Conductor entries; conductor_voltage / conductor_current map their indices to
@@ -219,6 +232,12 @@ def solve_transient_eddy_current_3d(mesh: Mesh3D, *, time, electrical_conductivi
     StrandedCoil entries (current density per ampere, winding resistance); coil_current / coil_voltage likewise, a coil
     named in neither carries 0 A; a voltage-driven coil needs a resistance > 0. wall_vector_potential: callable
     (points (P, 3), t) -> (P, 3) Wb/m imposed (tangentially) on the flux walls, or None for zero.
+
+    magnetic_material: {region: galerkin.magnetostatics.FrohlichBH or BHCurve}, saturable iron as
+    galerkin.magnetostatics3d takes it (the same laws; a curve region keeps relative_permeability 1); each step is then
+    a Newton solve with the consistent tangent and magnetostatics3d's line search, at most ``iteration_limit``
+    iterates (a step that does not converge raises ValueError naming it). None (the default) is the linear engine,
+    unchanged.
     """
     if not isinstance(mesh, Mesh3D):
         raise TypeError("mesh must be a galerkin Mesh3D")
@@ -226,7 +245,10 @@ def solve_transient_eddy_current_3d(mesh: Mesh3D, *, time, electrical_conductivi
     scheme = _scheme(time_integration)
     sigma = _conductivity(mesh, electrical_conductivity)
     _refuse_text("relative_permeability", relative_permeability)
-    _, nu = _nu(mesh, relative_permeability)
+    mur, nu = _nu(mesh, relative_permeability)
+    if magnetic_material is not None and (isinstance(iteration_limit, bool) or
+                                          not isinstance(iteration_limit, (int, np.integer)) or iteration_limit < 1):
+        raise ValueError("iteration_limit must be a positive integer")
     conductors, stranded = list(conductors), list(stranded_coils)
     if wall_vector_potential is not None and not callable(wall_vector_potential):
         raise TypeError("wall_vector_potential must be a callable (points, t) -> (P, 3), or None")
@@ -279,6 +301,14 @@ def solve_transient_eddy_current_3d(mesh: Mesh3D, *, time, electrical_conductivi
         raise ValueError(f"a stranded coil's current density is not divergence free on the mesh "
                          f"(compatibility {compat:.2e})")
 
+    material = None
+    if magnetic_material is not None:
+        curves, iron = _common.material_tets(mesh, magnetic_material, mur)
+        g0, vol0 = tet_gradients(mesh)
+        material_curls = _curls(g0, space.signs)
+        material = _common.NonlinearMaterial3D(space, curves, iron, vol0, material_curls)
+        nu = nu.copy()
+        nu[iron] = material.nu0                                   # K0: the curves' initial reluctivity on iron
     K = assemble_curlcurl_3d(space, nu).tocsr()
     M = assemble_edge_mass_3d(space, sigma).tocsr()
     cot, we = gauge.cotree_edges, gauge.wall_edges
@@ -312,6 +342,101 @@ def solve_transient_eddy_current_3d(mesh: Mesh3D, *, time, electrical_conductivi
 
     S_steps = len(t)
     E = space.num_edges
+    newton = np.zeros(S_steps, dtype=int)
+    stop = np.zeros(S_steps, dtype=int)
+    post = np.full(S_steps, np.nan)
+    Gcc_inv = np.linalg.inv(G[np.ix_(cc, cc)]) if cc else np.zeros((0, 0))
+
+    def nonlinear_step(k, tk, c, hist, x, start, Vk, Ick, Vck, Ik):
+        """(a, V on cc, I on kv, iterates, stop clause 1 or 2, post-stop change) of step k: Newton on the convex
+        step functional (the circuit unknowns eliminated) with the bordered consistent tangent."""
+        A = (K + c * INJECT["mass"] * INJECT["nonlinear_mass"] * M).tocsr()
+        absA = abs(A)
+        rc = res[kv] * INJECT["resistance"]
+        kb = c / rc if kv else np.zeros(0)                      # (c/R) per voltage-driven coil
+        # the terms of the step equations that do not depend on a (the conductor voltages through G^-1)
+        lin = M @ hist - Md[:, vc] @ Vk[vc] + bw[:, kc] @ Ick[kc]
+        rhs0 = Ik[cc] + Md[:, cc].T @ hist - G[np.ix_(cc, vc)] @ Vk[vc] if cc else np.zeros(0)
+        coil0 = (Vck[kv] + bw[:, kv].T @ hist) / rc if kv else np.zeros(0)
+        P = Md[:, cc] @ Gcc_inv if cc else np.zeros((E, 0))      # M d G^-1
+        load = lin - P @ rhs0 + (bw[:, kv] @ coil0 if kv else 0.0)
+        history_scale = float(np.max(np.abs(M @ hist), initial=0.0))
+
+        def gradient(y, st):
+            out = A @ y + material.force(st) - load
+            if cc:
+                out = out - c * (P @ (Md[:, cc].T @ y))
+            if kv:
+                out = out + bw[:, kv] @ (kb * (bw[:, kv].T @ y))
+            return out
+
+        def functional(y, st):
+            v = 0.5 * float(y @ (A @ y)) + material.energy(st) - float(load @ y)
+            if cc:
+                q = Md[:, cc].T @ y
+                v -= 0.5 * c * float(q @ (Gcc_inv @ q))
+            if kv:
+                q = bw[:, kv].T @ y
+                v += 0.5 * float(np.sum(kb * q * q))
+            return v
+
+        def scale_of(y, st):
+            fnl = material.force(st)
+            return max(float(np.max(absA @ np.abs(y) + np.abs(fnl))), float(np.max(np.abs(load), initial=0.0)),
+                       history_scale, np.finfo(float).tiny)
+
+        def bordered(st):
+            T = material.tangent(st if not INJECT["secant_tangent"] else (*st[:3], st[5], *st[4:]))
+            Tc = (A + T).tocsr()[cot][:, cot]
+            blocks = [[Tc, sp.csr_matrix(Md[cot][:, cc]), sp.csr_matrix(-bw[cot][:, kv])],
+                      [sp.csr_matrix(c * Md[cot][:, cc].T), sp.csr_matrix(G[np.ix_(cc, cc)]), None],
+                      [sp.csr_matrix(c * INJECT["coil_term"] * bw[cot][:, kv].T), None,
+                       sp.diags(rc) if kv else None]]
+            rows = [b for b, keep in zip(blocks, (True, bool(cc), bool(kv))) if keep]
+            rows = [[b for b, keep in zip(r, (True, bool(cc), bool(kv))) if keep] for r in rows]
+            return splu(sp.bmat(rows, format="csc") if (cc or kv) else Tc.tocsc(), permc_spec="MMD_AT_PLUS_A")
+
+        y = start.copy()
+        y[we] = x[we]
+        tiny = np.finfo(float).tiny
+        for count in range(1, iteration_limit + 1):
+            st = material.state(y)
+            grad = gradient(y, st)
+            scale = scale_of(y, st)
+            relative = float(np.max(np.abs(grad[cot])) / scale) if len(cot) else 0.0
+            if not np.isfinite(relative):
+                raise ValueError(f"step {k} (t = {tk:.6g} s): nonfinite residual at Newton iteration {count}")
+            lu = bordered(st)
+            sol = lu.solve(np.concatenate([-grad[cot], np.zeros(len(cc) + len(kv))]))
+            step = np.zeros(E)
+            step[cot] = sol[:len(cot)]
+            update = float(np.max(np.abs(step)) / max(float(np.max(np.abs(y))), tiny))
+            clause = 1 if relative <= _common.NEWTON_TOLERANCE and update <= _common.NEWTON_TOLERANCE else (
+                2 if relative <= NEWTON_FLOOR else 0)
+            if clause:
+                change = np.nan
+                if clause == 2 and POST_STOP_ITERATIONS:
+                    z = y.copy()
+                    for _ in range(POST_STOP_ITERATIONS):
+                        sz = material.state(z)
+                        dz = bordered(sz).solve(np.concatenate([-gradient(z, sz)[cot], np.zeros(len(cc) + len(kv))]))
+                        z[cot] += dz[:len(cot)]
+                    B0 = np.einsum("te,ted->td", y[space.tet_edges], material_curls)
+                    B1 = np.einsum("te,ted->td", z[space.tet_edges], material_curls)
+                    change = float(np.max(np.abs(B1 - B0)) / max(float(np.max(np.abs(B0))), tiny))
+                Vcc = Gcc_inv @ (rhs0 - c * (Md[:, cc].T @ y)) if cc else np.zeros(0)
+                Ikv = coil0 - kb * (bw[:, kv].T @ y) if kv else np.zeros(0)
+                return y, Vcc, Ikv, count, clause, change
+            current = functional(y, st)
+            y, _fraction = _common.line_search(
+                y, step, slope=float(grad @ step), current=current, relative=relative, count=count,
+                energy=lambda z: functional(z, material.state(z)),
+                free_residual=lambda z, s=scale: float(np.max(np.abs(gradient(z, material.state(z))[cot])) / s),
+                scale=lambda y=y, st=st: abs(0.5 * float(y @ (A @ y))) + abs(material.energy(st)) + abs(float(load @ y)))
+        raise ValueError(f"step {k} (t = {tk:.6g} s): Newton did not reach a free residual of "
+                         f"{_common.NEWTON_TOLERANCE:g} (with a correction of {_common.NEWTON_TOLERANCE:g}) or of "
+                         f"{NEWTON_FLOOR:g} within iteration_limit = {iteration_limit} iterates (last residual "
+                         f"{relative:.3e}, correction {update:.3e})")
     a = np.zeros((S_steps, E))
     dadt = np.zeros((S_steps, E))
     V = np.zeros((S_steps, n))
@@ -320,7 +445,7 @@ def solve_transient_eddy_current_3d(mesh: Mesh3D, *, time, electrical_conductivi
     Vc = np.zeros((S_steps, m))
     for k, (c, (w1, w2)) in enumerate(_steps(t, dt, scheme), start=1):
         tk = t[k]
-        S, lu = factor(c)
+        S, lu = factor(c) if material is None else ((K + c * INJECT["mass"] * M).tocsr(), None)
         hist = w1 * a[k - 1] + (w2 * a[k - 2] if k >= 2 and w2 else 0.0)
         x = np.zeros(E)
         if wall_vector_potential is not None and len(we):
@@ -342,14 +467,18 @@ def solve_transient_eddy_current_3d(mesh: Mesh3D, *, time, electrical_conductivi
             rhs.append(r)
         if kv:
             rhs.append(Vc[k, kv] + bw[:, kv].T @ hist - c * (bw[we][:, kv].T @ x[we]))
-        sol = lu.solve(np.concatenate(rhs))
-        if not np.all(np.isfinite(sol)):
-            raise ValueError("the cotree block is singular: the domain is not topologically trivial")
-        x[cot] = sol[:len(cot)]
-        if cc:
-            V[k, cc] = sol[len(cot):len(cot) + len(cc)]
-        if kv:
-            Ic[k, kv] = sol[len(cot) + len(cc):]
+        if material is not None:          # saturable iron: Newton from the previous state
+            x, V[k, cc], Ic[k, kv], newton[k], stop[k], post[k] = nonlinear_step(
+                k, tk, c, hist, x, a[k - 1], V[k], Ic[k], Vc[k], I[k])
+        else:
+            sol = lu.solve(np.concatenate(rhs))
+            if not np.all(np.isfinite(sol)):
+                raise ValueError("the cotree block is singular: the domain is not topologically trivial")
+            x[cot] = sol[:len(cot)]
+            if cc:
+                V[k, cc] = sol[len(cot):len(cot) + len(cc)]
+            if kv:
+                Ic[k, kv] = sol[len(cot) + len(cc):]
         a[k] = x
         dadt[k] = c * x - hist
         I[k, vc] = Md[:, vc].T @ dadt[k] + G[np.ix_(vc, range(n))] @ V[k]
@@ -357,9 +486,26 @@ def solve_transient_eddy_current_3d(mesh: Mesh3D, *, time, electrical_conductivi
     e = -dadt - V @ d.T
     power = np.einsum("se,se->s", e, (M @ e.T).T) + (Ic ** 2) @ res
     energy = 0.5 * np.einsum("se,se->s", a, (K @ a.T).T)
-    g, _ = tet_gradients(mesh)
+    g, vol = tet_gradients(mesh)
     B = np.einsum("ste,ted->std", a[:, space.tet_edges], _curls(g, space.signs))
+    extra = {}
+    if material is not None:
+        # W = 1/2 a.K0 a + sum_iron V (w(|B|) - nu0 |B|^2/2): int H dB on iron, 1/2 nu |B|^2 elsewhere
+        lin = np.ones(mesh.num_tets, dtype=bool)
+        lin[material.tets] = False
+        nu_lin = nu[lin]
+        co = np.zeros(S_steps)
+        for k in range(S_steps):
+            st = material.state(a[k])
+            if not INJECT["linear_energy"]:
+                energy[k] += material.energy(st)
+            else:                         # injection: 1/2 nu |B|^2 with the secant nu instead of int H dB
+                energy[k] += float(np.sum(material.vol * 0.5 * (st[5] - material.nu0) * st[1] ** 2))
+            co[k] = material.coenergy(st) + 0.5 * float(np.sum(vol[lin] * nu_lin * np.sum(B[k][lin] ** 2, axis=1)))
+        extra = {"magnetic_coenergy": co, "newton_iterations": newton, "newton_stop": stop, "post_stop_change": post}
+        for arr in extra.values():
+            arr.flags.writeable = False
     for arr in (t, a, B, e, V, I, Ic, Vc, power, energy, phi, bw):
         arr.flags.writeable = False
     return TransientEddyCurrent3DResult(mesh, space, gauge, t, a, B, e, V, I, Ic, Vc, power, energy, phi, bw, M, K,
-                                        scheme)
+                                        scheme, **extra)
