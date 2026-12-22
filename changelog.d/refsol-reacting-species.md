@@ -6,7 +6,7 @@
   - the Danckwerts axial-dispersion reactor with a first-order reaction;
   - Thiele effectiveness factors for a slab and a cylinder;
   - first-order linear networks in a slab;
-  - the Fisher–KPP front speed with Bramson's correction;
+  - the Fisher–KPP front speed and position to three terms (Bramson; Ebert and van Saarloos);
   - Taylor–Aris dispersion between plates;
   - a rotating, diffusing Gaussian;
   - a steep outflow layer.
@@ -19,7 +19,7 @@
   - 1차 반응의 Danckwerts 축 분산 반응기;
   - 평판·원기둥의 Thiele 효율 인자;
   - 평판 속 1차 선형 반응망;
-  - Bramson 보정을 넣은 Fisher–KPP 전선 속도;
+  - 세 항까지의 Fisher–KPP 전선 속도와 위치(Bramson; Ebert, van Saarloos);
   - 평판 사이 Taylor–Aris 분산;
   - 돌면서 확산하는 가우스;
   - 가파른 유출 경계층.

@@ -5,8 +5,8 @@
 The boundary-value references are checked against SciPy's ``solve_bvp`` (tol 1e-10, on the dimensionless problem) and ``quad``.
 The rotating Gaussian is checked symbolically by SymPy (the PDE residual simplifies to zero). The
 Taylor-Aris coefficient is checked against the exact polynomial integral ``1/210`` of its cell problem.
-The Fisher-KPP speed is an asymptotic formula: it is checked against its published leading term and
-correction, not against a numerical front.
+The Fisher-KPP speed and position are an asymptotic expansion: they are checked against the published three
+terms (and the position against the speed by differencing), not against a numerical front.
 """
 from fractions import Fraction
 
@@ -146,12 +146,19 @@ def test_rotating_gaussian_satisfies_the_pde_symbolically():
     assert np.max(np.abs(ref.concentration(point, time=0.7) / expected - 1)) <= BOUND
 
 
-def test_fisher_kpp_speed_is_the_published_asymptote_and_correction():
+def test_fisher_kpp_speed_and_position_are_the_published_three_term_expansion():
     D, k = 1e-4, 1.0
-    assert rs.fisher_kpp_front_speed(diffusion_coefficient=D, first_order_rate_constant=k, time=1e12) == pytest.approx(
-        2 * np.sqrt(D * k), rel=1e-12)
-    v30 = rs.fisher_kpp_front_speed(diffusion_coefficient=D, first_order_rate_constant=k, time=30.0)
-    assert v30 == pytest.approx(0.02 - 1.5 * 0.01 / 30, rel=1e-15)
+    v = lambda t: rs.fisher_kpp_front_speed(diffusion_coefficient=D, first_order_rate_constant=k, time=t)  # noqa: E731
+    assert v(1e12) == pytest.approx(2 * np.sqrt(D * k), rel=1e-12)
+    # Ebert and van Saarloos 2000: v = 2 - 3/(2t) + 3 sqrt(pi)/(2 t^1.5) in units sqrt(Dk), 1/k
+    assert v(30.0) == pytest.approx(np.sqrt(D * k) * (2 - 3 / 60 + 3 * np.sqrt(np.pi) / (2 * 30 ** 1.5)), rel=1e-15)
+    assert 3 * np.sqrt(np.pi) / (2 * 30 ** 1.5) / 2 == pytest.approx(0.0081, abs=1e-4)   # 0.8 % of 2 at t = 30
+    # the position is the speed's integral: its central difference gives the speed
+    t, dt = np.array([20.0, 30.0, 40.0]), 1e-3
+    x = lambda t: rs.fisher_kpp_front_position(diffusion_coefficient=D, first_order_rate_constant=k, time=t)  # noqa: E731
+    assert np.max(np.abs((x(t + dt) - x(t - dt)) / (2 * dt) / np.array([v(s) for s in t]) - 1)) <= 1e-8
+    with pytest.raises(ValueError):
+        rs.fisher_kpp_front_position(diffusion_coefficient=D, first_order_rate_constant=k, time=[1.0, 0.0])
 
 
 @pytest.mark.parametrize("peclet", [0.5, 10.0, 400.0])

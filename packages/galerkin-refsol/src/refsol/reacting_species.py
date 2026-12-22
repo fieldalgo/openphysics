@@ -16,9 +16,10 @@ first-order reaction, in 1/s. A str for a quantity raises TypeError.
   and zero flux at ``x = L``, under first-order reactions between the species (any linear network, such
   as A -> B -> C or A <=> B), each species with its own diffusion coefficient. The solution is a sum of
   ``cosh`` modes, one per positive eigenvalue of ``diag(1/D) K``, plus a constant for a zero eigenvalue.
-- ``fisher_kpp_front_speed``: the speed of a pulled front of ``c_t = D c_xx + k c (1 - c/c_ref)`` from a
-  step, with Bramson's logarithmic correction, ``v(t) = 2 sqrt(D k) - (3/2) sqrt(D/k) / t`` (Fisher 1937;
-  Kolmogorov, Petrovsky and Piskunov 1937; Bramson 1983; Ebert and van Saarloos 2000). It is asymptotic
+- ``fisher_kpp_front_speed``, ``fisher_kpp_front_position``: the speed and position of a pulled front of
+  ``c_t = D c_xx + k c (1 - c/c_ref)`` from a step, to three terms,
+  ``v = sqrt(D k) [2 - 3/(2 kt) + 3 sqrt(pi) / (2 (kt)^{3/2})]`` (Fisher 1937; Kolmogorov, Petrovsky and
+  Piskunov 1937; Bramson 1983 for the second term; Ebert and van Saarloos 2000 for the third). Asymptotic
   in time, valid for ``k t >> 1``.
 - ``taylor_aris_dispersion``: the effective axial dispersion of plane Poiseuille flow between two plates
   ``gap`` apart, ``D (1 + Pe^2/210)`` with ``Pe = U_mean gap / D`` (Taylor 1953; Aris 1956; Wooding 1960),
@@ -36,6 +37,7 @@ from ._checks import pair, refuse_text
 
 __all__ = ["DanckwertsReactor", "danckwerts_reactor", "ThieleSlab", "thiele_slab", "ThieleCylinder",
            "thiele_cylinder", "LinearNetworkSlab", "linear_network_slab", "fisher_kpp_front_speed",
+           "fisher_kpp_front_position",
            "taylor_aris_dispersion", "RotatingGaussian", "rotating_gaussian", "outflow_layer"]
 
 
@@ -217,12 +219,29 @@ def linear_network_slab(*, length, diffusion_coefficient, first_order_rate_const
 
 
 def fisher_kpp_front_speed(*, diffusion_coefficient, first_order_rate_constant, time):
-    """``v(t) = 2 sqrt(D k) - (3/2) sqrt(D / k) / t`` in m/s (asymptotic, ``k t >> 1``)."""
-    refuse_text(diffusion_coefficient=diffusion_coefficient, first_order_rate_constant=first_order_rate_constant, time=time)
+    """``v(t) = sqrt(D k) [2 - 3/(2 kt) + 3 sqrt(pi) / (2 (kt)^{3/2})]`` in m/s: the pulled front's speed to
+    three terms (Ebert and van Saarloos 2000), asymptotic for ``k t >> 1``."""
+    refuse_text(diffusion_coefficient=diffusion_coefficient, first_order_rate_constant=first_order_rate_constant,
+                time=time)
     D = _scalar("diffusion_coefficient", diffusion_coefficient)
     k = _scalar("first_order_rate_constant", first_order_rate_constant)
-    t = _scalar("time", time)
-    return float(2 * np.sqrt(D * k) - 1.5 * np.sqrt(D / k) / t)
+    s = k * _scalar("time", time)
+    return float(np.sqrt(D * k) * (2 - 1.5 / s + 1.5 * np.sqrt(np.pi) / s ** 1.5))
+
+
+def fisher_kpp_front_position(*, diffusion_coefficient, first_order_rate_constant, time):
+    """``X(t) = sqrt(D/k) [2 kt - (3/2) ln(kt) - 3 sqrt(pi) (kt)^{-1/2}]`` in m, up to a constant: the time
+    integral of ``fisher_kpp_front_speed``. ``time`` may be an array; a least-squares slope of X over the
+    measured output times is the reference for a measured front speed."""
+    refuse_text(diffusion_coefficient=diffusion_coefficient, first_order_rate_constant=first_order_rate_constant,
+                time=time)
+    D = _scalar("diffusion_coefficient", diffusion_coefficient)
+    k = _scalar("first_order_rate_constant", first_order_rate_constant)
+    t = np.asarray(time, dtype=float)
+    if t.dtype.kind != "f" or not np.all(np.isfinite(t)) or np.any(t <= 0):
+        raise ValueError("time must hold finite positive values")
+    s = k * t
+    return np.sqrt(D / k) * (2 * s - 1.5 * np.log(s) - 3 * np.sqrt(np.pi) / np.sqrt(s))
 
 
 def taylor_aris_dispersion(*, gap, diffusion_coefficient, advection_velocity):

@@ -17,7 +17,8 @@ references take `advection_velocity = (u, 0)`, along x.
 | `thiele_slab(thickness, diffusion_coefficient, first_order_rate_constant, prescribed_concentration)` | `ThieleSlab`: `concentration(points)`, `thiele_modulus` φ, `effectiveness_factor` tanh φ / φ |
 | `thiele_cylinder(radius, diffusion_coefficient, first_order_rate_constant, prescribed_concentration)` | `ThieleCylinder`: `concentration(points)` on the disk cross-section, `effectiveness_factor` 2 I₁(φ) / (φ I₀(φ)) |
 | `linear_network_slab(length, diffusion_coefficient=(D_i), first_order_rate_constant=(k_ij), prescribed_concentration=(c_i))` | `LinearNetworkSlab`: `concentration(points)`, one row per species |
-| `fisher_kpp_front_speed(diffusion_coefficient, first_order_rate_constant, time)` | 2√(Dk) − (3/2)√(D/k)/t, in m/s |
+| `fisher_kpp_front_speed(diffusion_coefficient, first_order_rate_constant, time)` | √(Dk) [2 − 3/(2kt) + 3√π/(2(kt)^{3/2})], in m/s |
+| `fisher_kpp_front_position(diffusion_coefficient, first_order_rate_constant, time)` | √(D/k) [2kt − (3/2) ln(kt) − 3√π (kt)^{−1/2}], in m, up to a constant; `time` may be an array |
 | `taylor_aris_dispersion(gap, diffusion_coefficient, advection_velocity=(U_mean, 0))` | D (1 + Pe²/210), with Pe = U_mean · gap / D |
 | `rotating_gaussian(angular_velocity, diffusion_coefficient, length, position, reference_concentration)` | `RotatingGaussian`: `concentration(points, time=)` and `centre(time=)` |
 | `outflow_layer(points, length, advection_velocity, diffusion_coefficient, prescribed_concentration=(c_0, c_L))` | the steady profile of u c′ = D c″ |
@@ -40,9 +41,11 @@ references take `advection_velocity = (u, 0)`, along x.
   - A network without a real, nonnegative eigen-decomposition is refused.
 - **Fisher–KPP** (Fisher 1937; Kolmogorov, Petrovsky and Piskunov 1937; Bramson 1983; Ebert and van
   Saarloos 2000).
-  - The pulled front of c_t = D c_xx + k c(1 − c/c_ref) moves at 2√(Dk), with Bramson's correction
-    −(3/2)√(D/k)/t.
-  - The formula is asymptotic, valid for k t ≫ 1.
+  - The pulled front of c_t = D c_xx + k c(1 − c/c_ref) moves at 2√(Dk). Bramson's correction is
+    −(3/2)√(D/k)/t, and Ebert and van Saarloos give the next term, +(3√π/2)√(D/k)/(k^{1/2} t^{3/2}).
+  - The position is the speed's time integral. A least-squares slope of it over the output times of a
+    measured front is the reference for that front's measured speed.
+  - The expansion is asymptotic, valid for k t ≫ 1.
 - **Taylor–Aris** (Taylor 1953; Aris 1956; Wooding 1960). The cell problem of plane Poiseuille flow gives
   D_eff − D = U²h²/D ∫₀¹ F² dη, with F(η) = 3η² − 2η³ − η, and ∫₀¹ F² dη = 1/210 exactly.
 - **Rotating Gaussian.**
@@ -62,6 +65,6 @@ references take `advection_velocity = (u, 0)`, along x.
 - The rotating Gaussian's PDE residual simplifies to zero in SymPy, and its values match the SymPy formula
   near the moving centre to ≤ 1e-10 relative.
 - Taylor–Aris's 1/210 is the exact integral of its cell problem.
-- The Fisher–KPP speed is checked against its published asymptote and correction only: it is not compared
-  with a numerical front.
+- The Fisher–KPP speed is checked against its published three terms, and the position against the speed by
+  differencing. Neither is compared with a numerical front.
 - Strings for any quantity raise `TypeError`, and a velocity not along x is refused.

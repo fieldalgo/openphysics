@@ -556,6 +556,8 @@ _SPECIES = [
                                                      prescribed_concentration=[1.0, 0.0])),
     ("reacting_species", "fisher_kpp_front_speed", dict(diffusion_coefficient=1e-4, first_order_rate_constant=1.0,
                                                         time=30.0)),
+    ("reacting_species", "fisher_kpp_front_position", dict(diffusion_coefficient=1e-4, first_order_rate_constant=1.0,
+                                                           time=[20.0, 30.0])),
     ("reacting_species", "taylor_aris_dispersion", dict(gap=1e-3, diffusion_coefficient=1e-6,
                                                         advection_velocity=(0.02, 0.0))),
     ("reacting_species", "rotating_gaussian", dict(angular_velocity=6.283185307179586, diffusion_coefficient=1e-4,
