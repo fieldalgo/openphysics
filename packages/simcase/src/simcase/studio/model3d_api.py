@@ -1407,7 +1407,18 @@ async def model3d_cad_step_list(request: Request):
         return RequestRefused("name: the file name is a string of 1 to 255 characters").reply()
     if not isinstance(text, str):
         return RequestRefused("text: the file's text is a string").reply()
-    return exact_json(await run_in_threadpool(cad_replay.step_list, name, text))
+    return exact_json(await run_in_threadpool(cad_replay.as_task, request.headers.get("x-cad-task"), cad_replay.step_list,
+                                              name, text))
+
+
+@router.post("/api/model3d/cad/tasks/{task}/cancel")
+async def model3d_cad_task_cancel(task: str):
+    """Stop the CAD worker of the request the page sent with ``X-CAD-Task: task`` (stage 8, long CAD requests):
+    ``{"ok": true, "stopped": bool}``; that request answers CAD_WORKER ``cancelled``."""
+    from . import cad_replay
+    if not cad_replay.TASK_ID.fullmatch(task):
+        return dict(ok=True, stopped=False)
+    return cad_replay.cancel(task)
 
 
 @router.post("/api/model3d/cad/step-export")
@@ -1445,7 +1456,9 @@ async def _cad_request(request, operation, optional=()):
         return exc.reply()
     if found:
         return exact_json(_found(found))
-    return exact_json(await run_in_threadpool(operation, **tree))
+    from . import cad_replay
+    # stage 8: the page's id of this request, so that its Stop can end the worker (cad_replay.cancel)
+    return exact_json(await run_in_threadpool(cad_replay.as_task, request.headers.get("x-cad-task"), operation, **tree))
 
 
 @router.post("/api/model3d/check")
