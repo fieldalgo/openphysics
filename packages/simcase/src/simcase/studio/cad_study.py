@@ -1538,7 +1538,8 @@ def run(doc, study_id, h_mm=None, curve_tolerance_mm=None, *, jobs, reuse=True):
         out = record(run_id, doc, study, built, solved, prepared["solid"], meshed["meshes"])
         out["measured"] = cad_measured.measured(t0, child_start, child)
         out["measured"]["reuse"] = reused
-        return dict(ok=True, record=out)
+        from . import cad_amounts
+        return cad_amounts.beside(dict(ok=True, record=out), prepared["solid"])
     except subprocess.TimeoutExpired:
         return _refused("CAD_RUN_TIMEOUT", "The study run exceeded its time limit.")
     except (OSError, ValueError, subprocess.CalledProcessError) as exc:
