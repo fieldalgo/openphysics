@@ -86,6 +86,7 @@ limits. Each script is run on its own and writes one PNG.
 | [First induction heating calculation: a rod in a coil](packages/galerkin/induction_heating_tutorial.md) | [`induction_heated_rod.py`](../examples/galerkin/induction_heated_rod.py) | Eddy-current loss density in the rod, and the steady temperature |
 | [First layout optimization: a stiff cantilever](packages/galerkin/topology_optimization_tutorial.md) | [`cantilever_layout.py`](../examples/galerkin/cantilever_layout.py) | Optimized material layout, and compliance per update |
 | [First motor calculation: flux lines and torque](packages/galerkin/rotating_machine_tutorial.md) | [`magnet_motor_torque.py`](../examples/galerkin/magnet_motor_torque.py) | Flux lines, and torque against rotor angle |
+| [First acoustics calculation: a muffler](packages/galerkin/acoustics3d_tutorial.md) | [`muffler_transmission_loss.py`](../examples/galerkin/muffler_transmission_loss.py) | Pressure inside a muffler, and transmission loss against the plane-wave formula |
 
 ## Limits
 

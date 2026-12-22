@@ -2,6 +2,8 @@
 
 [English original](../../../../../packages/galerkin/acoustics3d.md)
 
+처음이라면 따라 하기 예제부터 보세요: [첫 음향 해석: 소음기](acoustics3d_tutorial.md).
+
 `galerkin.acoustics3d`는 선형 사면체(`Mesh3D`) 또는 10절점 사면체(`QuadraticMesh3D`)에서
 복소 음압 진폭 p(Pa)에 대한 스칼라 Helmholtz 방정식을 풉니다.
 
