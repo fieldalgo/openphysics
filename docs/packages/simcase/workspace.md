@@ -2315,10 +2315,14 @@ three document types of [3D frames](frame3d.md), `mechanics.frame3d` (statics), 
   `physmat.units` (the SI value is kept exactly); the solved case is the same.
 - **Run.** The check gives the number of galerkin members and an estimated solve time from runs measured on one
   machine. The run reads, solves and writes the record in a child process: **Cancel** ends it and keeps nothing.
-  Studio runs at most 23,000 galerkin members: through this route a static run of 23,725 members took 55.0 s and
-  one of 27,729 took 80.0 s, on one thread, and a record of 64 MB holds about 30,000 members (2.1 kB each), so time
+  Studio runs at most 21,000 galerkin members. The bound comes from the page's own static run, from **Run** to drawn
+  results, at most 60 s with a one-thread server: 21,900 members took a median 57.0 s and 22,788 members 61.4 s. For
+  comparison, the engine alone solved 29,862 members in 51.1 s, and the run route without the page took 55.0 s for
+  23,725 members; reading the document, the summary and the record make up the route's difference, and the page adds
+  the child's start, the polling and the drawing. A record of 64 MB holds about 30,000 members (2.1 kB each), so time
   sets the bound. A larger document is refused before solving, in Studio's words, at
-  `geometry.frame.subdivision_count`; the kind's own bound is 200,000.
+  `geometry.frame.subdivision_count`, saying what still runs it: `simcase.run` or `python -m simcase run`, where a
+  static frame of 34,510 members ran in about 2 minutes on one thread. The kind's own bound is 200,000.
 - **Model view.** A three.js view (drag to turn, wheel to zoom, arrow keys) draws the nodes (interior split nodes
   smaller), the members, and the loads as arrows of |load| × a stated scale ("1 kN = x m", "1 kN m = x m",
   "1 kN/m = x m"); gravity is one arrow at the frame's centroid. **Local axes** draws each member's x̂, ŷ and ẑ at
@@ -2346,16 +2350,14 @@ are kept within 256 MB of records, the oldest freed first.
 
 Large documents, measured in headless Chromium with software-rendered WebGL (SwiftShader) and a one-thread server
 (`tools/studio_browser/frame_large_browser.mjs`):
-- a space grid of 16 × 16 bays and 10 storeys split into 24 parts per member (199,920 galerkin members), four runs:
-  the model is drawn a median 0.7 s after the check answers, and a pointer pick takes at most 3.1 ms. **Registered,
-  not met**: the check takes a median 7.3 s, 6.8 to 9.6 s (bound 5 s), and opening to a drawn model 8.2 s (bound
+- a space grid of 16 × 16 bays and 10 storeys split into 24 parts per member (199,920 galerkin members), three runs:
+  the model is drawn a median 0.7 s after the check answers, and a pointer pick takes at most 2.2 ms. **Registered,
+  not met**: the check takes a median 8.4 s, 8.2 to 10.8 s (bound 5 s), and opening to a drawn model 9.3 s (bound
   5 s). On the server the check is 2.7 s of reading the document and 2.8 s of building the galerkin members; the rest
   is sending and reading its answer;
-- at the run bound, a grid of 25 × 24 bays and 12 storeys (22,788 members), four runs: **registered, not met**, a
-  static run from **Run** to drawn results takes a median 61.4 s, 54.2 to 62.1 s (bound 60 s), of which the solve in
-  its child process is 54.0 s; six modes take 104.7 s (bound 120 s); the results are drawn 2.0 s (static) and 1.8 s
-  (modes) after the record arrives (bound 5 s). The run bound was set from runs through the route without the page
-  (23,725 members in 55.0 s); the page adds the child's start, the polling and the drawing.
+- at the run bound, a grid of 24 × 22 bays and 12 storeys (20,124 members), three runs: a static run from **Run** to
+  drawn results takes a median 50.7 s, 48.3 to 53.0 s (bound 60 s); six modes take 86.7 s, 82.5 to 91.8 s (bound
+  120 s); the results are drawn 2.1 s (static) and 1.9 s (modes) after the record arrives (bound 5 s).
 
 Checks:
 - `tests/simcase/test_studio_frame.py`: the saved documents against the test's own edits byte for byte; the route
