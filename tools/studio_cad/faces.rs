@@ -436,6 +436,55 @@ pub fn exact_measure(body: &Body, face: usize) -> Result<(f64, [f64; 3]), Error>
     Ok((c.area, c.centroid))
 }
 
+/// The most threads [`exact_measures`] uses (each holds a copy of the body), and the fewest faces it
+/// starts one for.
+const MEASURE_THREADS: usize = 4;
+const FACES_PER_THREAD: usize = 16;
+
+/// [`exact_measure`] of the first `n` faces of `body`, in face order, on several threads. The faces are
+/// independent integrals of some milliseconds each, but the kernel holds the body locked during each one, so
+/// every further thread measures its own body made from the same record: the form the kernel integrates is
+/// made from the record, so the numbers are the same to the bit whichever thread measures a face. The error,
+/// if any, is the first failing face's, as when the faces are measured one after another.
+/// `tests/simcase/test_studio_cad_face_threads.py` compares whole replies on 1, 2 and 4 CPUs.
+pub fn exact_measures(body: &Body, n: usize) -> Result<Vec<(f64, [f64; 3])>, Error> {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    let threads = std::thread::available_parallelism().map_or(1, usize::from).min(MEASURE_THREADS).min(n / FACES_PER_THREAD);
+    let record = if threads > 1 { kernel::shared_brep_record(body).ok() } else { None };
+    let Some(record) = record else {
+        return (0..n).map(|face| exact_measure(body, face)).collect();
+    };
+    let next = AtomicUsize::new(0);
+    let work = |body: &Body| {
+        let mut out = Vec::new();
+        loop {
+            let face = next.fetch_add(1, Ordering::Relaxed);
+            if face >= n {
+                return out;
+            }
+            out.push((face, exact_measure(body, face)));
+        }
+    };
+    let mut measured: Vec<(usize, Result<(f64, [f64; 3]), Error>)> = std::thread::scope(|scope| {
+        let others: Vec<_> = (1..threads)
+            .filter_map(|_| {
+                // A thread that cannot start, or a copy the kernel refuses, leaves its share to the others.
+                std::thread::Builder::new()
+                    .stack_size(8 << 20)
+                    .spawn_scoped(scope, || Body::from_record((*record).clone()).map_or_else(|_| Vec::new(), |copy| work(&copy)))
+                    .ok()
+            })
+            .collect();
+        let mut all = work(body);
+        for other in others {
+            all.extend(other.join().unwrap_or_else(|panic| std::panic::resume_unwind(panic)));
+        }
+        all
+    });
+    measured.sort_by_key(|&(face, _)| face);
+    measured.into_iter().map(|(_, m)| m).collect()
+}
+
 /// A clamped B-spline curve in homogeneous coordinates (`[x w, y w, z w, w]`; w = 1 for a
 /// polynomial one) at `t`: its point and first derivative.
 fn nurbs_point(knots: &[f64], ctrl: &[[f64; 4]], t: f64) -> Option<([f64; 3], [f64; 3])> {
@@ -962,11 +1011,11 @@ pub fn model_faces(
     let mut tables = Vec::with_capacity(bodies.len());
     for ((_, solid), refs) in bodies.iter().zip(refs) {
         let mut table = Vec::with_capacity(solid.sources.len());
-        for (index, (sources, reference)) in solid.sources.iter().zip(refs).enumerate() {
+        let measures = exact_measures(&solid.body, solid.sources.len())?;
+        for (index, ((sources, reference), (area_mm2, centroid_mm))) in solid.sources.iter().zip(refs).zip(measures).enumerate() {
             if reference.is_some() {
                 resolved.insert(sources[0].clone());
             }
-            let (area_mm2, centroid_mm) = exact_measure(&solid.body, index)?;
             table.push(ModelFace {
                 index,
                 reference,
