@@ -32,9 +32,11 @@ docs/packages/simcase/optimization.md has the rules.
 from __future__ import annotations
 
 import copy
+import inspect
 import json
 import math
 import tempfile
+import warnings
 from dataclasses import dataclass, field
 from decimal import Decimal, localcontext
 from fractions import Fraction
@@ -63,7 +65,7 @@ CONSTRAINT_TOLERANCE = 1e-9
 #: boundary vertices and Delaunay time per refinement round; the limit ends such a point with MeshLimitError.
 MAX_NODES = 50_000
 
-_SPEC_KEYS = {"model", "variables", "objective", "constraints", "method", "max_evaluations", "tolerance",
+_SPEC_KEYS = {"model", "variables", "objective", "constraints", "method", "max_evaluations", "tolerance", "starts",
               "max_nodes"}
 _VARIABLE_KEYS = {"name", "path", "lower", "upper", "start"}
 _OBJECTIVE_KEYS = {"variable", "result", "target", "goal", "quantity"}
@@ -361,6 +363,15 @@ class OptimizationResult:
     history: list[dict]
     scipy: dict
     model: dict = field(repr=False, default_factory=dict)
+    #: the multi-start block ({"count", "seed", "budget", "starts": [...]}), or None for one start
+    starts: dict | None = None
+    #: runs the worker pool made that the search never asked for (after a failed gradient point, or
+    #: where the search stopped): not in the history, not in the budget, not in optimization.json
+    unrecorded_runs: int = field(default=0, compare=False)
+    #: worker processes started (0 when nothing ran in parallel)
+    workers_started: int = field(default=0, compare=False)
+    #: the history indices whose runs the worker pool made (SLSQP's gradient points)
+    from_pool: list = field(default_factory=list, compare=False, repr=False)
 
     @property
     def evaluations(self) -> int:
@@ -371,9 +382,12 @@ class OptimizationResult:
         return self.status == "converged"
 
     def as_dict(self) -> dict:
-        return {"status": self.status, "message": self.message, "method": self.method, "goal": self.goal,
-                "evaluations": self.evaluations, "optimum": self.optimum, "history": self.history,
-                "scipy": self.scipy}
+        out = {"status": self.status, "message": self.message, "method": self.method, "goal": self.goal,
+               "evaluations": self.evaluations, "optimum": self.optimum, "history": self.history,
+               "scipy": self.scipy}
+        if self.starts is not None:
+            out["starts"] = self.starts
+        return out
 
     def save(self, out) -> Path:
         """Write optimization.json and, when there is an optimum, its document as model.json."""
@@ -396,9 +410,18 @@ class OptimizationResult:
                 lines.append(f"  objective = {self.optimum['objective']!r}")
             for label, value in self.optimum.get("constraints", {}).items():
                 lines.append(f"  {label} = {value!r}")
+        if self.starts is not None:
+            lines.append(f"  {self.starts['budget']}")
+            for st in self.starts["starts"]:
+                lines.append(f"  start {st['start']}: {st['status']} after {st['evaluations']} evaluation(s): "
+                             f"{st['message']}")
         failed = [h for h in self.history if h["status"] == "failed"]
         for h in failed:
-            lines.append(f"  evaluation {h['index']} failed: {h['error']}")
+            where = f"start {h['start']} " if "start" in h else ""
+            lines.append(f"  {where}evaluation {h['index']} failed: {h['error']}")
+        if self.unrecorded_runs:
+            lines.append(f"  {self.unrecorded_runs} run(s) of a gradient's points were made in the worker pool "
+                         "and not asked for (not in the history or the budget)")
         return "\n".join(lines)
 
 
@@ -434,17 +457,8 @@ def _load(spec, model) -> tuple[dict, dict]:
     return spec, copy.deepcopy(model)
 
 
-def optimize(spec, model=None) -> OptimizationResult:
-    """Run the optimization ``spec`` describes (a dict, or a JSON file whose ``model`` is relative to it).
-
-    ``model`` (a document dict, a ``Document`` or a path) replaces the spec's ``model``. Raises
-    ``OptimizationError`` (a ``DocumentError``) for a spec it cannot run, before any run, and for
-    an objective or constraint path that the first run's summary does not hold as a scalar."""
-    import numpy as np
-    from scipy import optimize as scipy_optimize
-    from .sweep import sweep_point
-
-    spec, tree = _load(spec, model)
+def _settings(spec: dict, tree: dict) -> dict:
+    """The spec read and checked: everything a search needs besides its start (refused by name)."""
     method = spec.get("method", "COBYLA")
     if method not in METHODS:
         raise OptimizationError("method", f"{method!r} is not one of {list(METHODS)}")
@@ -462,32 +476,73 @@ def optimize(spec, model=None) -> OptimizationResult:
     constraints = _constraints(spec)
     if method == "Nelder-Mead" and constraints:
         raise OptimizationError("method", "Nelder-Mead takes no constraints; use COBYLA or SLSQP")
+    return {"method": method, "budget": budget, "tolerance": tolerance, "max_nodes": max_nodes,
+            "variables": variables, "objective": objective, "goal": goal, "constraints": constraints}
+
+
+def _slsqp_takes_workers() -> bool:
+    """Whether this SciPy's SLSQP evaluates its difference points through a ``workers`` option (1.16+)."""
+    try:
+        from scipy.optimize._slsqp_py import _minimize_slsqp
+    except ImportError:                               # pragma: no cover - a SciPy that moved it
+        return False
+    return "workers" in inspect.signature(_minimize_slsqp).parameters
+
+
+def _search(tree: dict, s: dict, start, workers=None) -> dict:
+    """One search from ``start`` (scaled): {"status", "message", "history", "scipy", "best",
+    "unrecorded_runs"}. With ``workers`` (SLSQP), the difference points of each gradient run in a
+    worker pool, and each is recorded when SciPy asks for it: the serial search, run for run."""
+    import numpy as np
+    from scipy import optimize as scipy_optimize
+    from .sweep import sweep_point
+
+    method, budget, tolerance, max_nodes = s["method"], s["budget"], s["tolerance"], s["max_nodes"]
+    variables, objective, goal, constraints = s["variables"], s["objective"], s["goal"], s["constraints"]
     sign = -1.0 if goal == "maximize" else 1.0
     history: list[dict] = []
     cache: dict[tuple, dict] = {}
+    pooled: dict[tuple, dict] = {}                    # gradient points the pool ran, not yet asked for
+    from_pool: list[int] = []                         # history indices recorded from the pool
     bound = [False]
 
+    def key_of(u) -> tuple:
+        return tuple(float(x) for x in np.clip(np.asarray(u, dtype=float), 0.0, 1.0))
+
+    def point_of(key: tuple):
+        si = [v.si(x) for v, x in zip(variables, key)]
+        texts = {v.name: v.text(s_) for v, s_ in zip(variables, si)}
+        point = tree
+        for v in variables:
+            point = sweep_point(point, v.path, texts[v.name], check=False)
+        return si, texts, point
+
     def evaluate(u) -> dict:
-        key = tuple(float(x) for x in np.clip(np.asarray(u, dtype=float), 0.0, 1.0))
+        key = key_of(u)
         if key in cache:
             return cache[key]
         if len(history) >= budget:
             raise _Stop("not_converged", f"the evaluation budget of {budget} runs was spent")
-        si = [v.si(x) for v, x in zip(variables, key)]
-        texts = {v.name: v.text(s) for v, s in zip(variables, si)}
-        point = tree
-        for v in variables:
-            point = sweep_point(point, v.path, texts[v.name], check=False)
-        record = {"index": len(history), "scaled": list(key), "variables": {v.name: float(s) for v, s in
+        si, texts, point = point_of(key)
+        record = {"index": len(history), "scaled": list(key), "variables": {v.name: float(s_) for v, s_ in
                                                                             zip(variables, si)},
                   "texts": texts, "objective": None, "constraints": {}, "feasible": None, "status": "ok",
                   "error": None}
         history.append(record)
-        try:
-            summary = _run_point(point, max_nodes)
-        except Exception as exc:                       # noqa: BLE001 - recorded and reported, never hidden
-            record["status"], record["error"] = "failed", f"{type(exc).__name__}: {exc}"
-            raise _Stop("run_failed", f"evaluation {record['index']} failed: {record['error']}") from exc
+        ran = pooled.pop(key, None)
+        if ran is not None:
+            from_pool.append(record["index"])
+        if ran is None:
+            try:
+                summary = _run_point(point, max_nodes)
+            except Exception as exc:                   # noqa: BLE001 - recorded and reported, never hidden
+                record["status"], record["error"] = "failed", f"{type(exc).__name__}: {exc}"
+                raise _Stop("run_failed", f"evaluation {record['index']} failed: {record['error']}") from exc
+        elif ran["status"] == "ok":
+            summary = ran["summary"]
+        else:
+            record["status"], record["error"] = "failed", ran["error"]
+            raise _Stop("run_failed", f"evaluation {record['index']} failed: {record['error']}")
         if not bound[0]:
             for m in [objective, *constraints]:
                 if m.result is not None:
@@ -534,7 +589,27 @@ def optimize(spec, model=None) -> OptimizationResult:
                 out.append({"type": "ineq", "fun": g})
         return out
 
-    start = np.array([v.scaled(v.start) for v in variables])
+    pool_box: list = []
+
+    def gradient_points(f, points):
+        """SciPy's ``workers``: run the points of one gradient that are new in the pool (no more than the
+        budget has left), then answer SciPy in its own order, each recorded as it is asked for."""
+        points = [np.array(x, dtype=float, copy=True) for x in points]
+        new: list[tuple] = []
+        for x in points:
+            k = key_of(x)
+            if k not in cache and k not in pooled and k not in new:
+                new.append(k)
+        new = new[:max(0, budget - len(history))]
+        if new:
+            from .points import WorkerPool
+            if not pool_box:
+                pool_box.append(WorkerPool(workers))
+            batch = [point_of(k)[2] for k in new]
+            pool_box[0].run(batch, max_nodes, lambda e: pooled.__setitem__(new[e["index"]], e))
+        return [f(x) for x in points]
+
+    start = np.asarray(start, dtype=float)
     bounds = [(0.0, 1.0)] * len(variables)
     # the run budget is counted here (``evaluate`` stops at it); scipy's own limits, which also count
     # repeated points the cache answers, are set well above it so that they do not end the search first
@@ -545,6 +620,14 @@ def optimize(spec, model=None) -> OptimizationResult:
     elif method == "SLSQP":
         kwargs = {"constraints": constraint_functions(), "bounds": bounds,
                   "options": {"maxiter": calls, "ftol": tolerance * 1e-4}}
+        if workers is not None:
+            if _slsqp_takes_workers():
+                kwargs["options"]["workers"] = gradient_points
+            else:
+                import scipy
+                warnings.warn(f"workers={workers}: SciPy {scipy.__version__}'s SLSQP has no workers option "
+                              "(SciPy 1.16 and later have it), so the gradient points run one at a time",
+                              UserWarning, stacklevel=3)
     else:
         kwargs = {"bounds": bounds, "options": {"maxfev": calls, "maxiter": calls, "xatol": tolerance,
                                                 "fatol": tolerance * 1e-4}}
@@ -556,6 +639,9 @@ def optimize(spec, model=None) -> OptimizationResult:
                       "nit": int(getattr(found, "nit", 0) or 0)}
     except _Stop as stop:
         stopped = stop
+    finally:
+        for pool in pool_box:
+            pool.close()
 
     feasible = [h for h in history if h["status"] == "ok" and h["feasible"]]
     best = min(feasible, key=lambda h: (sign * h["objective"], h["index"])) if feasible else None
@@ -567,12 +653,134 @@ def optimize(spec, model=None) -> OptimizationResult:
         status, message = "not_converged", f"scipy {method}: {scipy_info['message']}"
     else:
         status, message = "converged", f"scipy {method}: {scipy_info['message']}"
-    optimum = None
-    if best is not None:
-        point = tree
-        for v in variables:
-            point = sweep_point(point, v.path, best["texts"][v.name], check=False)
-        optimum = {"index": best["index"], "variables": dict(best["variables"]), "texts": dict(best["texts"]),
-                   "objective": best.get("result_objective"), "constraints": dict(best["constraints"]),
-                   "document": point}
-    return OptimizationResult(status, message, method, goal, optimum, history, scipy_info, model=tree)
+    return {"status": status, "message": message, "history": history, "scipy": scipy_info,
+            "best": None if best is None else best["index"], "unrecorded_runs": len(pooled),
+            "workers_started": sum(p.started for p in pool_box), "from_pool": from_pool}
+
+
+def _optimum(tree: dict, variables, best: dict) -> dict:
+    from .sweep import sweep_point
+    point = tree
+    for v in variables:
+        point = sweep_point(point, v.path, best["texts"][v.name], check=False)
+    return {"index": best["index"], "variables": dict(best["variables"]), "texts": dict(best["texts"]),
+            "objective": best.get("result_objective"), "constraints": dict(best["constraints"]),
+            "document": point}
+
+
+def optimize(spec, model=None, workers=None) -> OptimizationResult:
+    """Run the optimization ``spec`` describes (a dict, or a JSON file whose ``model`` is relative to it).
+
+    ``model`` (a document dict, a ``Document`` or a path) replaces the spec's ``model``. Raises
+    ``OptimizationError`` (a ``DocumentError``) for a spec it cannot run, before any run, and for
+    an objective or constraint path that the first run's summary does not hold as a scalar.
+
+    ``workers``: None runs every point here, one after another. N runs SLSQP's gradient points, or
+    with ``starts`` each start's search, in N worker processes (``simcase.run_points``), with the same
+    result run for run; COBYLA and Nelder-Mead with one start have nothing to run in parallel."""
+    import numpy as np
+    from .points import check_workers
+    try:
+        workers = check_workers(workers)
+    except DocumentError as exc:
+        raise OptimizationError("workers", str(exc).split(": ", 1)[-1]) from None
+    spec, tree = _load(spec, model)
+    s = _settings(spec, tree)
+    starts = _starts(spec, len(s["variables"]))
+    first = np.array([v.scaled(v.start) for v in s["variables"]])
+    if starts is None:
+        found = _search(tree, s, first, workers)
+        best = None if found["best"] is None else found["history"][found["best"]]
+        result = OptimizationResult(found["status"], found["message"], s["method"], s["goal"],
+                                    None if best is None else _optimum(tree, s["variables"], best),
+                                    found["history"], found["scipy"], model=tree)
+        result.unrecorded_runs = found["unrecorded_runs"]
+        result.workers_started = found["workers_started"]
+        result.from_pool = found["from_pool"]
+        return result
+    return _multi_start(spec, tree, s, starts, first, workers)
+
+
+
+#: the most starts a multi-start takes
+MAX_STARTS = 64
+#: the runner a worker calls on each start of a multi-start, as "module:function"
+START_RUNNER = "simcase.optimization:_start_job"
+_STARTS_KEYS = {"count", "seed"}
+
+
+def _starts(spec: dict, d: int):
+    """``spec["starts"]`` read: None, or (count, seed, [scaled start of each start after the first])."""
+    if "starts" not in spec:
+        return None
+    entry = spec["starts"]
+    _require(entry, dict, "starts", "an object {\"count\": k, \"seed\": s}")
+    _keys(entry, _STARTS_KEYS, "starts")
+    count, seed = entry.get("count"), entry.get("seed")
+    if isinstance(count, bool) or not isinstance(count, int) or not 1 <= count <= MAX_STARTS:
+        raise OptimizationError("starts.count", f"must be an integer from 1 to {MAX_STARTS}; got {count!r}")
+    if isinstance(seed, bool) or not isinstance(seed, int) or seed < 0:
+        raise OptimizationError("starts.seed", f"must be a non-negative integer; got {seed!r}")
+    if count == 1:
+        return count, seed, []
+    import numpy as np
+    from scipy.stats import qmc
+    rng = np.random.default_rng(np.random.SeedSequence(seed))
+    arg = "rng" if "rng" in inspect.signature(qmc.LatinHypercube.__init__).parameters else "seed"
+    others = qmc.LatinHypercube(d, **{arg: rng}).random(count - 1)
+    return count, seed, [list(map(float, row)) for row in others]
+
+
+def _start_job(job: dict, _max_nodes=None) -> dict:
+    """One start of a multi-start, as a worker (or this process) runs it: a whole serial search."""
+    tree = job["tree"]
+    found = _search(tree, _settings(job["spec"], tree), job["start"], None)
+    return {k: found[k] for k in ("status", "message", "history", "scipy", "best")}
+
+
+def _multi_start(spec: dict, tree: dict, s: dict, starts, first, workers) -> OptimizationResult:
+    count, seed, others = starts
+    spec_ = {k: v for k, v in spec.items() if k != "model"}
+    jobs = [{"index": i, "spec": spec_, "tree": tree, "start": list(map(float, u))}
+            for i, u in enumerate([list(first), *others])]
+    found: list = [None] * count
+    started = 0
+    if workers is None:
+        for i, job in enumerate(jobs):
+            found[i] = _start_job(copy.deepcopy(job))
+    else:
+        from .points import WorkerPool
+
+        def arrived(entry):
+            found[entry["index"]] = entry["summary"] if entry["status"] == "ok" else {"failed": entry["error"]}
+        with WorkerPool(workers, START_RUNNER) as pool:
+            pool.run(jobs, None, arrived)
+            started = pool.started
+    sign = -1.0 if s["goal"] == "maximize" else 1.0
+    history, summaries, candidates = [], [], []
+    for i, f in enumerate(found):
+        if "failed" in f:                            # the worker running this start ended twice
+            f = {"status": "run_failed", "message": f["failed"], "history": [], "scipy": {}, "best": None}
+        for h in f["history"]:
+            history.append({"start": i, **h})
+        if f["best"] is not None:
+            b = f["history"][f["best"]]
+            candidates.append((sign * b["objective"], i, b["index"], b))
+        summaries.append({"start": i, "point": jobs[i]["start"], "status": f["status"], "message": f["message"],
+                          "evaluations": len(f["history"]), "best": f["best"], "scipy": f["scipy"]})
+    budget = s["budget"]
+    block = {"count": count, "seed": seed,
+             "budget": f"budget: {count} starts x {budget} = {count * budget} runs", "starts": summaries}
+    if candidates:
+        _, i, _, b = min(candidates, key=lambda c: c[:3])
+        status, message = summaries[i]["status"], f"start {i}: {summaries[i]['message']}"
+        optimum = {"start": i, **_optimum(tree, s["variables"], b)}
+    elif all(x["status"] == "run_failed" for x in summaries):
+        status, message, optimum = "run_failed", f"start 0: {summaries[0]['message']}", None
+    else:
+        status, message, optimum = "infeasible", "no evaluated point of any start meets the constraints", None
+    chosen = optimum["start"] if optimum is not None else 0
+    result = OptimizationResult(status, message, s["method"], s["goal"], optimum, history,
+                                summaries[chosen]["scipy"], model=tree, starts=block)
+    result.workers_started = started
+    return result
