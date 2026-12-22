@@ -13,6 +13,7 @@ Choose steady or transient heat, then rectangular or material-region geometry. B
 - [Transient heat tutorial: where the input energy goes](../packages/galerkin/transient_tutorial.md)
 
 - [First cooling calculation: a chip in an air channel](../packages/galerkin/conjugate_heat_tutorial.md)
+- [First freezing calculation: ice growing from a cold wall](../packages/galerkin/phase_change_tutorial.md)
 
 ## Execution routes and limits
 
