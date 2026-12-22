@@ -90,7 +90,8 @@ const worst=notes=>SEVERITIES.find(s=>notes.some(n=>n.severity===s))??null;
  * The diagnostic rows of a --step-list reply: solidRows' rows with
  * {shells, edges, vertices, surfaces ({kind: count}), mergeable (faces that share a surface with
  * another face: faces − merged faces), sheet (an open solid of one face), status ('ok' | 'repair' |
- * 'open' | 'unmeasured'), severity, notes}, plus {file: notes about no solid, parts: {name: notes}}.
+ * 'uncertain' (needs repair: the measure stays unreliable; never counted as repaired) | 'open' |
+ * 'unmeasured'), severity, notes}, plus {file: notes about no solid, parts: {name: notes}}.
  * An open solid's volume is null (it has no inside), not 0.
  */
 export function diagnoseReply(reply){
@@ -150,7 +151,8 @@ export function diagnoseReply(reply){
    en:`${r.mergeable} face${r.mergeable===1?' lies':'s lie'} on one surface with a neighbour.`,
    ko:`면 ${r.mergeable}개가 이웃과 같은 곡면 위에 있습니다.`});
   r.notes.sort((a,b)=>SEVERITIES.indexOf(a.severity)-SEVERITIES.indexOf(b.severity));
-  r.status=!r.closed?'open':!r.measured?'unmeasured':r.notes.some(n=>n.kind==='needs_repair')?'repair':'ok';
+  // a solid whose measure stays unreliable still needs repair: it is not counted as repaired on import
+  r.status=!r.closed?'open':!r.measured?'unmeasured':!r.reliable?'uncertain':r.notes.some(n=>n.kind==='needs_repair')?'repair':'ok';
   r.severity=worst(r.notes);
  }
  return {rows,file,parts};
@@ -160,7 +162,7 @@ export function diagnoseReply(reply){
 export function diagnosisSummary({rows}){
  const count=s=>rows.filter(r=>r.status===s).length;
  return {solids:rows.length,importable:rows.filter(r=>r.pickable).length,open:count('open'),repair:count('repair'),
-  uncertain:rows.filter(r=>!r.reliable).length,
+  uncertain:count('uncertain'),
   sheets:rows.filter(r=>r.sheet).length,mergeable:rows.reduce((a,r)=>a+(r.mergeable??0),0)};
 }
 
@@ -169,7 +171,7 @@ export function summaryWords(s){
  const en=[`${s.solids} solid${s.solids===1?'':'s'}`,`${s.importable} can be imported`];
  const ko=[`솔리드 ${s.solids}개`,`가져올 수 있음 ${s.importable}개`];
  if(s.repair){en.push(`${s.repair} repaired on import`);ko.push(`가져올 때 복구 ${s.repair}개`);}
- if(s.uncertain){en.push(`${s.uncertain} with uncertain measures`);ko.push(`측정 불확실 ${s.uncertain}개`);}
+ if(s.uncertain){en.push(`${s.uncertain} ${s.uncertain===1?'needs':'need'} repair (measure uncertain)`);ko.push(`수리 필요(측정 불확실) ${s.uncertain}개`);}
  if(s.open){en.push(`${s.open} open (${s.sheets} single face${s.sheets===1?'':'s'})`);ko.push(`열림 ${s.open}개(면 하나짜리 ${s.sheets}개)`);}
  if(s.mergeable){en.push(`${s.mergeable} ${s.mergeable===1?'face':'faces'} on one surface with a neighbour`);ko.push(`이웃과 같은 곡면 위의 면 ${s.mergeable}개`);}
  return {en:en.join(' · '),ko:ko.join(' · ')};
@@ -178,6 +180,7 @@ export function summaryWords(s){
 /** The words of a row's status, a note's severity and a surface kind, [en, ko]; a status's symbol is
  * shown beside its word, never alone. */
 export const STATUS_WORDS=Object.freeze({ok:['✓','Ready','가져올 수 있음'],repair:['⟳','Repaired on import','가져올 때 복구'],
+ uncertain:['⚠','Needs repair (measure uncertain)','수리 필요(측정 불확실)'],
  open:['✕','Open shell','열린 셸'],unmeasured:['?','Not measured','측정 안 됨']});
 export const SEVERITY_WORDS=Object.freeze({blocks:['Blocks','막음'],repair:['Repair','복구'],check:['Check','확인'],info:['Note','참고']});
 const SURFACE_WORDS={plane:['plane','planes','평면'],cylinder:['cylinder','cylinders','원기둥'],cone:['cone','cones','원뿔'],
