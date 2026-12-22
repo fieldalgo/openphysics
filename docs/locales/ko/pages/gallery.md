@@ -70,6 +70,15 @@ V = ln(3/r)/ln 3입니다. 스크립트는 P1 요소로 메시 네 개에서 풀
   [탐색 의미](packages/simcase/cavity3d.md) 참고).
 - 검증: [공진기 API, 단위, 수렴](packages/galerkin/cavity_solver.md).
 
+## 따라 하기 예제
+
+안내마다 스크립트 하나, 그 스크립트가 계산한 그림, 입력·결과·한계를 설명하는 쪽이 있습니다. 스크립트는 따로 실행하며
+PNG 하나를 씁니다.
+
+| 안내 | 스크립트 | 그림에 담긴 것 |
+|---|---|---|
+| [첫 냉각 해석: 공기 채널 속의 칩](packages/galerkin/conjugate_heat_tutorial.md) | [`chip_cooling_channel.py`](../../../../examples/galerkin/chip_cooling_channel.py) | 공기 속력, 공기·기판·칩의 온도 |
+
 ## 한계
 
 - 스크립트의 확인은 그림이 망가지지 않았는지를 막는 것입니다. 판이 데워져야 하고,
