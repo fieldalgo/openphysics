@@ -48,13 +48,16 @@ class FiniteStrainPlasticityConvergenceError(RuntimeError):
 
     load_factor is the last converged load factor (0 before the first), displacement its (N, 3)
     displacement in m, and residual_history the free-residual norms (N) of the failed attempt.
+    result is the FiniteStrainJ2Plasticity3DResult of the converged path up to load_factor (every
+    converged factor, its histories and the state there), None before the first.
     """
 
-    def __init__(self, message, *, load_factor, displacement, residual_history):
+    def __init__(self, message, *, load_factor, displacement, residual_history, result=None):
         super().__init__(message)
         self.load_factor = load_factor
         self.displacement = displacement
         self.residual_history = residual_history
+        self.result = result
 
 
 @dataclass(frozen=True, eq=False)
@@ -440,9 +443,12 @@ def solve_finite_strain_j2_plasticity_3d(mesh, *, youngs_modulus, poisson_ratio,
             if new is None:
                 cuts += 1
                 if cuts > STEP_CUT_LIMIT:
+                    path = None if not factors else _result(body, fixed, u, state, s_done, factors, displacements,
+                                                            plastic, reactions, residuals)
                     raise FiniteStrainPlasticityConvergenceError(
                         f"no convergence from load factor {s_done:.6g} towards {target:.6g}",
-                        load_factor=s_done, displacement=u.reshape(-1, 3).copy(), residual_history=tuple(history))
+                        load_factor=s_done, displacement=u.reshape(-1, 3).copy(), residual_history=tuple(history),
+                        result=path)
                 continue
             (u, state), s_done, cuts = new, s, 0
             force, _, _ = body.internal(u, state)
@@ -453,6 +459,11 @@ def solve_finite_strain_j2_plasticity_3d(mesh, *, youngs_modulus, poisson_ratio,
             plastic.append(body.mean(state.equivalent))
             reactions.append(reaction.reshape(-1, 3))
             residuals.append(tuple(history))
+    return _result(body, fixed, u, state, s_done, factors, displacements, plastic, reactions, residuals)
+
+
+def _result(body, fixed, u, state, s_done, factors, displacements, plastic, reactions, residuals):
+    """The result of the converged path: the state at s_done and the histories of every converged factor."""
     force, _, _ = body.internal(u, state)
     residual = force - s_done * body.applied
     reaction = np.zeros(body.size)
