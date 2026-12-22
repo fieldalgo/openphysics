@@ -1,0 +1,71 @@
+{
+  "openphysics": "0.3",
+  "name": "Rigid cylinder pressed on an elastic block (Hertz line contact)",
+  "geometry": {
+    "version": 1,
+    "components": {
+      "block": {
+        "dimension": "2d",
+        "length_unit": "mm",
+        "depth": null,
+        "domain": {
+          "xmin": -8.0,
+          "xmax": 8.0,
+          "ymin": -4.0,
+          "ymax": 0.0
+        },
+        "background": {
+          "material": "block"
+        },
+        "features": [],
+        "finalize": "later_wins",
+        "boundary_tags": []
+      }
+    }
+  },
+  "materials": {
+    "block": {
+      "youngs_modulus": "1 GPa",
+      "poisson_ratio": 0.3,
+      "source": "document value"
+    }
+  },
+  "mesh": {
+    "element_size": "0.125 mm"
+  },
+  "study": {
+    "type": "single"
+  },
+  "results": {
+    "save_fields": true,
+    "plots": false
+  },
+  "physics": {
+    "indent": {
+      "type": "mechanics.contact2d",
+      "plane": "strain",
+      "prescribed_displacement": {
+        "bottom": {
+          "x": "0 mm",
+          "y": "0 mm"
+        }
+      },
+      "contact": {
+        "top": {
+          "slave": "top",
+          "rigid_cylinder": {
+            "center": [
+              "0 mm",
+              "50 mm"
+            ],
+            "radius": "50 mm",
+            "displacement": [
+              "0 mm",
+              "-0.02 mm"
+            ]
+          }
+        }
+      }
+    }
+  }
+}
