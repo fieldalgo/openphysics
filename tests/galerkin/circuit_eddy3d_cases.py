@@ -11,13 +11,18 @@ stepped by circuit_machine_cases.Lumped, which uses no code of the circuit modul
 import circuit_machine_cases as q
 import magnetostatics3d_cases as g3
 import numpy as np
+import scipy.sparse as sp
 import transient_eddy_current3d_cases as t3
+from galerkin._magnetostatics3d_common import curls
 from galerkin.circuit_eddy_current import Capacitor, Circuit, FieldBranch, Resistor, VoltageSource
 from galerkin.circuit_eddy_current3d import solve_circuit_eddy_current_3d
+from galerkin.core.spaces import EdgeSpace3D
+from galerkin.core.tets import tet_gradients
 from galerkin.eddy_current3d import Conductor, StrandedCoil, region_conductivity
 from galerkin.magnetostatics3d import curl_current_density, inductance_matrix_3d
 from galerkin.mesh3d import Mesh3D
 from scipy.constants import mu_0
+from scipy.sparse.linalg import cg
 
 
 def off(new, old, scale=None):
@@ -193,6 +198,58 @@ def core():
 def ramp(rate):
     """A = (-y, x, 0) rate t / 2 on the walls: a uniform field rate t along z."""
     return lambda p, t: 0.5*rate*t*np.stack([-p[:, 1], p[:, 0], 0*p[:, 0]], axis=1)
+
+
+# -- holes through the mesh ----------------------------------------------------------------------------------------
+
+def ring(mesh, low=0.2, high=0.4):
+    """The tetrahedra of a square ring around z, 0.1 to 0.3 m from the axis."""
+    x, y, z = mesh.nodes[mesh.tets].mean(axis=1).T
+    size = np.maximum(np.abs(x), np.abs(y))
+    return (size > 0.1) & (size < 0.3) & (z > low) & (z < high)
+
+
+def without(mesh, gone):
+    """The mesh less the tetrahedra ``gone``; the new surface has no tag, so it is natural (n x H = 0)."""
+    kept = mesh.tets[~gone]
+    used, tets = np.unique(kept, return_inverse=True)
+    number = np.full(mesh.num_nodes, -1)
+    number[used] = np.arange(len(used))
+    faces = {name: number[f][np.all(number[f] >= 0, axis=1)] for name, f in mesh.tagged_faces.items()}
+    return Mesh3D(mesh.nodes[used], tets.reshape(-1, 4), tagged_faces=faces)
+
+
+def through(mesh):
+    """Current density per ampere of a coil whose turns pass inside the ring of ``ring`` and return outside it: the curl
+    of the edge values (angle turned)/(2 pi) around z, exactly closed on the ring, cut off inside, outside and in z."""
+    space = EdgeSpace3D(mesh)
+    x, y, z = mesh.nodes.T
+    size = np.maximum(np.abs(x), np.abs(y))
+    weight = np.clip(size/0.1, 0, 1)*np.clip((0.5 - size)/0.2, 0, 1)*np.clip(np.minimum(z, 0.6 - z)/0.2, 0, 1)
+    tail, head = space.edges.T
+    turned = np.mod(np.arctan2(y, x)[head] - np.arctan2(y, x)[tail] + np.pi, 2*np.pi) - np.pi
+    values = turned/(2*np.pi)*0.5*(weight[tail] + weight[head])
+    g, _ = tet_gradients(mesh)
+    return np.einsum("te,ted->td", values[space.tet_edges], curls(g, space.signs))
+
+
+def aside(p):
+    """T of a flat coil above the ring."""
+    x, y, z = p.T
+    w = np.clip(np.minimum(0.5 - np.maximum(np.abs(x), np.abs(y)), np.minimum(z - 0.4, 0.8 - z))/0.1, 0, 1)
+    return np.stack([0*x, 0*x, w], axis=1)
+
+
+def solve_without_gauge(stiffness, mass, c, free, b):
+    """A solution of the singular, consistent (K + c M) x = b on the edges ``free``: conjugate gradients, no tree."""
+    matrix = (stiffness + c*mass).tocsr()[free][:, free]
+    scale = sp.diags(1/matrix.diagonal())
+    out = np.zeros(b.shape)
+    for k in range(b.shape[1]):
+        x, failed = cg(matrix, b[free, k], rtol=1e-12, atol=0.0, maxiter=20000, M=scale)
+        assert not failed
+        out[free, k] = x
+    return out
 
 
 # -- identity ------------------------------------------------------------------------------------------------------
