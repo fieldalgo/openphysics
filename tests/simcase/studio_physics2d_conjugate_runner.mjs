@@ -11,9 +11,10 @@
 //   paths    {doc, paths}        -> the tree row each refusal or warning path names
 //   session  {doc, runs}         -> {text} or {error}; read {text} -> {document, runs}
 //   probe    {record, field, points} -> the probe texts
+// The argument is the URL of the Studio's static folder (the installed package's; the tests run without a checkout).
 import {readFileSync} from 'node:fs';
 
-const root=new URL('../../packages/simcase/src/simcase/studio/static/',import.meta.url).href;
+const [root]=process.argv.slice(2);
 const P=await import(root+'workspace-physics2d.mjs');
 const F=await import(root+'workspace-physics2d-flow.mjs');
 const C=await import(root+'workspace-physics2d-conjugate.mjs');
