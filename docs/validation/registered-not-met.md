@@ -27,6 +27,15 @@ workflow and fails when this page and the documentation disagree in either direc
 
 <!-- register:begin -->
 
+## docs
+
+### [development.md](../development.md)
+
+- **Item** ([Full suite on newer Pythons (manual)](../development.md#full-suite-on-newer-pythons-manual)): Run: 50966776324; Commit: `6d1eb8ba3`; 3.12.14: 28,575 passed, 0 failed, 814 skipped; 3.13.18: 28,571 passed, 4 failed, 814 skipped; 3.14.6: 28,571 passed, 4 failed, 814 skipped; Verdict: **registered, not met** on 3.13 and 3.14
+  - **Cause:** "which meshio 5.3.5 cannot read from CPython 3.13.13 and 3.14.4 (gh-145264)"
+  - **Next action:** "Those readings became stored values made on CPython 3.12"
+  - **Impact:** Development and validation: not established: "3.13.18: 28,571 passed, 4 failed, 814 skipped"
+
 ## galerkin
 
 ### [acoustics3d.md](../packages/galerkin/acoustics3d.md)
