@@ -99,7 +99,8 @@ The columns give the element size at the crack tip. The rest of the plate keeps 
   tips differ, and the source does not say which one it means. The table gives the upper tip. The lower tip gives
   K_I 1.0275 and K_II 0.3920 on the refined plate, so there K_II is the one outside 0.015.
 - **Corrected after the first run.** Our first model of test 3 pulled the lower edge instead of holding it on rollers, as the source
-  states. It gave 1.0585 and 0.3978 at 67.5°. The table is the corrected model on the same meshes.
+  states. It gave 1.0585 and 0.3978 at 67.5°. The table is the corrected model on the same meshes. The correction
+  turned K_II at 67.5° from outside its bound (0.028 against 0.015) to inside it; K_I stays outside.
 
 The test runs the centre crack at a/20 and a/40 and allows 3 %.
 
@@ -164,7 +165,7 @@ solid need not reproduce them exactly.
 | Criterion, fixed before the run | Measured | Verdict |
 |---|---|---|
 | S3-a: extrapolated values within 1 % | 0.26 % at most | met |
-| S3-b: order at least 1.5 | 1.70 at least | met |
+| S3-b: order at least 1.5 | 1.70 at least from the three values, 1.71 at least from the errors against the quoted values | met |
 | S3-c: the finest mesh within 4 % | 3.00 % at most | met |
 
 Linear tetrahedra are too stiff in bending, so every frequency comes from above; look at the extrapolated column, not at one mesh. The model is a
@@ -232,11 +233,12 @@ The series solution of the same problem gives 36.6031 °C, which rounds to the p
 | Criterion, fixed before the run | Measured | Verdict |
 |---|---|---|
 | T2-a: within 0.2 K | 0.0024 K | met |
-| T2-b: order in the mesh size at least 1.7 on the last two levels | 1.89 against the exact series | met |
+| T2-b: order in the mesh size at least 1.7 on the last two levels | 1.89 against the exact series, 1.50 from the three values alone | **not decidable as registered** |
 
-The criterion did not say how to measure the order. Against the exact series it is 1.62, then 1.89. Taken from the three
-values alone, without the exact answer, it is 1.50, which would miss the bound; the first level is still too coarse for that
-estimate. The test runs the full case and asserts both criteria.
+The criterion did not say how to measure the order, and the two usual ways fall on either side of the bound. The errors against the
+exact series give 1.62, then 1.89. The three values alone, without the exact answer, give 1.50. Choosing one after seeing the results
+would not be a judgement, so there is no verdict. The test runs the full case and asserts T2-a. It also checks the order against the
+series, as a guard against later changes, not as a verdict.
 
 ### NAFEMS axisymmetric transient: a cylinder heated at its surface
 
@@ -253,7 +255,7 @@ document "Axisymmetric Transient Heat Transfer".**
 | Criterion, fixed before the run | Measured | Verdict |
 |---|---|---|
 | T3-a: within 1.0 K | 0.14 K | met |
-| T3-b: order at least 1.5 | 2.13; extrapolated 186.50 °C | met |
+| T3-b: order at least 1.5 | 2.13 from the three values, 2.16 from the errors against 186.5 °C | met |
 
 `solve_transient_heat` wants one temperature per node at the start, so the surface nodes start at 1000 °C. The test runs the
 first two sizes and allows 4 K. The finest size takes about 40 s. Solving the same rectangle as a planar section, a
@@ -348,7 +350,7 @@ gives a loss of 10 061.5 W, a current of 130 771 A and 0.054235 T at the centre.
 |---|---|---|
 | E3-a: loss and current within 1 % | 0.54 % and 0.08 % | met |
 | E3-a: field at the centre, as a complex number, within 2 % of its size | 1.01 % | met |
-| E3-b: order at least 1.5 on the last levels | 1.93 (loss), 2.03 (current) | met |
+| E3-b: order at least 1.5 on the last levels | loss 1.93, current 2.03 from the errors against the closed form; 1.63 and 1.91 from the three values | met |
 
 The closed form agrees with the solid sphere of `refsol.eddy_current_3d` to 10⁻⁸ when the hole shrinks. The skin depth is 3.2 mm, so the shell keeps out
 95 % of the field. The test runs the first two meshes and allows 5 %.
@@ -394,7 +396,7 @@ singular at the inner corner.
 |---|---|---|
 | A3-a: every value within 1 % | 0.35 % at most | met |
 | A3-b: every error falls with the mesh size | yes | met |
-| A3-c: order of the third, smooth mode at least 1.8 | 2.00 | met |
+| A3-c: order of the third, smooth mode at least 1.8 | 2.00 from the errors against 2π², 1.99 from the three values | met |
 
 The first mode converges with order 1.6, as expected at the corner. The test runs the first two meshes and allows 5 %.
 
