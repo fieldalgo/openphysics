@@ -293,7 +293,8 @@ export async function importStepFile(file,{into,ops,request,word,apply,openNew,s
  catch(e){return say(refusal(e,into));}
  let reply;
  try{reply=await request('/api/model3d/cad/step-list',{name:file.name,text});}
- catch(e){return say({en:e.message,ko:e.message});}
+ // a stopped wait (CAD_CANCELLED) is worded as a refusal; any other failure keeps its message
+ catch(e){return say(e?.code?refusal(e,into):{en:e.message,ko:e.message});}
  if(!reply?.ok)return say(refusal({code:reply?.code,params:reply?.params,path:reply?.path,message:reply?.refused},into));
  const base0=into??null;
  // version 16: an open solid may be imported with a repair, offered only where the model can hold one
@@ -324,7 +325,7 @@ export async function exportStepFile(doc,{request,save,say,refusal}){
  if(doc?.kind==='assembly')return say(refusal({code:'CAD_EXPORT',params:{reason:'assembly'},path:'/kind'},doc));
  let reply;
  try{reply=await request('/api/model3d/cad/step-export',{doc});}
- catch(e){return say({en:e.message,ko:e.message});}
+ catch(e){return say(e?.code?refusal(e,doc):{en:e.message,ko:e.message});}
  if(!reply?.ok)return say(refusal({code:reply?.code,params:reply?.params,path:reply?.path,message:reply?.refused},doc));
  save(exportFileName(doc),reply.text);
 }

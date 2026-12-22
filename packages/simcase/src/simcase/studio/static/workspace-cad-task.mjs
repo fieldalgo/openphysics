@@ -1,0 +1,104 @@
+// Copyright 2026 Yongha Kim (FieldAlgo)
+// SPDX-License-Identifier: Apache-2.0
+// Long CAD requests (stage 8): what the page shows while the CAD worker works. Four routes wait on the worker in one
+// request: a replay, a file's solid list, a STEP export and a mesh (whose faces the worker prepares first). Each
+// can take tens of seconds on a large file. A request that has not answered within SHOW_AFTER_MS is shown in a
+// status bar with what it is doing, the seconds it has taken and the longest it may take for this document (the
+// server's limits, which this module does not change), and a Stop button. Stop ends the wait: the caller gets a
+// CAD_CANCELLED error and, as for any refused request, changes nothing.
+
+export const SHOW_AFTER_MS=800;
+const MIB=1024*1024;
+/** The server's limits (cad_replay.py and cad_mesh.py): the worker 20 s plus 3 s per MiB of file text; its
+ * replay for meshing 30 s plus 3 s per MiB, then meshing itself at most 180 s. */
+export const WORKER_BASE_S=20,PLC_BASE_S=30,PER_MIB_S=3,MESHING_S=180;
+
+const ROUTES={
+ '/api/model3d/cad/replay':'replay','/api/model3d/cad/step-list':'list','/api/model3d/cad/step-export':'export','/api/model3d/cad/mesh':'mesh'};
+/** The kind of a CAD request that waits on the worker ('replay' | 'list' | 'export' | 'mesh'), or null. */
+export const cadTaskKind=url=>ROUTES[String(url).split('?')[0]]??null;
+
+const utf8=s=>new TextEncoder().encode(s).length;
+/** The bytes of file text a request carries: the document's files, or the listed file's own text. */
+export function cadTaskBytes(body){
+ if(typeof body?.text==='string')return utf8(body.text);
+ return (Array.isArray(body?.doc?.files)?body.doc.files:[]).reduce((a,f)=>a+(typeof f?.text==='string'?utf8(f.text):0),0);
+}
+/** The longest the server lets a request of this kind wait on the worker, to the nearest second. */
+export function cadTaskLimit(kind,bytes){
+ const mib=PER_MIB_S*bytes/MIB;
+ return Math.round(kind==='mesh'?PLC_BASE_S+mib+MESHING_S:WORKER_BASE_S+mib);
+}
+
+/** What a request is doing, {en, ko}. */
+export function cadTaskWords(kind,body){
+ const name=typeof body?.name==='string'&&body.name?body.name:null;
+ switch(kind){
+  case 'list':return name?{en:`Reading ${name}`,ko:`${name} 읽는 중`}:{en:'Reading the file',ko:'파일 읽는 중'};
+  case 'export':return {en:'Writing the STEP file',ko:'STEP 파일 쓰는 중'};
+  case 'mesh':return {en:'Preparing the faces and meshing',ko:'면을 준비하고 메시를 만드는 중'};
+  default:return {en:'Rebuilding the model',ko:'모델을 다시 만드는 중'};
+ }
+}
+/** The status line of a running request: what it does, its seconds so far, and its limit. */
+export function cadTaskLine(kind,body,elapsed_s,limit_s){
+ const w=cadTaskWords(kind,body),s=Math.floor(elapsed_s);
+ return {en:`${w.en}… ${s} s (the CAD worker may take up to ${limit_s} s for this ${kind==='list'?'file':'model'}).`,
+  ko:`${w.ko}… ${s} s (CAD 작업기는 이 ${kind==='list'?'파일':'모델'}에 ${limit_s} s까지 걸릴 수 있습니다).`};
+}
+
+/** The error a stopped request ends with: code CAD_CANCELLED, params {kind, limit_s, elapsed_s}. */
+export function cancelledError(kind,limit_s,elapsed_s){
+ return Object.assign(new Error('Stopped waiting for the CAD worker.'),{code:'CAD_CANCELLED',params:{kind,limit_s,elapsed_s:Math.floor(elapsed_s)}});
+}
+
+/**
+ * The running CAD requests of a page and their status bar. send(method, url, body, {signal}) makes the request;
+ * word(en, ko) picks the language; host is the element the bar goes in (document.body by default). Returns
+ * {request(url, body), running(), stop()}: request is send's POST, shown and stoppable when it is a CAD request
+ * that waits on the worker; stop() ends every one shown.
+ */
+export function createCadTasks({send,word,host=null,now=()=>performance.now(),every=(f,ms)=>setInterval(f,ms),clear=id=>clearInterval(id),later=(f,ms)=>setTimeout(f,ms),cancelLater=id=>clearTimeout(id)}){
+ const tasks=new Set();let bar=null,tick=null;
+ const ensure=()=>{
+  if(bar?.isConnected)return bar;
+  bar=document.createElement('div');bar.id='cad-task';bar.className='cad-task';bar.setAttribute('role','status');bar.hidden=true;
+  const text=document.createElement('span');text.id='cad-task-text';
+  const stop=document.createElement('button');stop.type='button';stop.id='cad-task-stop';stop.onclick=()=>api.stop();
+  bar.append(text,' ',stop);(host??document.body).append(bar);return bar;
+ };
+ const shown=()=>[...tasks].filter(t=>t.shown);
+ const draw=()=>{
+  const list=shown();
+  if(!list.length){if(bar)bar.hidden=true;if(tick!==null){clear(tick);tick=null;}return;}
+  ensure();bar.hidden=false;
+  // the latest request is the one the user is waiting on; more than one is counted
+  const t=list.at(-1),line=cadTaskLine(t.kind,t.body,(now()-t.started)/1000,t.limit);
+  bar.querySelector('#cad-task-text').textContent=word(line.en,line.ko)+(list.length>1?word(` ${list.length} CAD requests are running.`,` CAD 요청 ${list.length}개가 진행 중입니다.`):'');
+  bar.querySelector('#cad-task-stop').textContent=word('Stop','멈추기');
+  if(tick===null)tick=every(draw,1000);
+ };
+ const api={
+  async request(url,body){
+   const kind=cadTaskKind(url);
+   if(!kind)return send('POST',url,body);
+   const controller=new AbortController(),t={kind,body,limit:cadTaskLimit(kind,cadTaskBytes(body)),started:now(),shown:false,controller,stopped:false};
+   tasks.add(t);
+   const timer=later(()=>{t.shown=true;draw();},SHOW_AFTER_MS);
+   try{
+    const reply=await send('POST',url,body,{signal:controller.signal});
+    if(t.stopped)throw cancelledError(kind,t.limit,(now()-t.started)/1000);
+    // a worker timeout: the limit it reached, so that the refusal can say it (the server gives only the reason)
+    if(reply&&reply.ok===false&&reply.code==='CAD_WORKER'&&reply.params?.reason==='timeout')
+     return {...reply,params:{...reply.params,limit_s:t.limit,kind}};
+    return reply;
+   }catch(e){
+    if(t.stopped||e?.name==='AbortError')throw cancelledError(kind,t.limit,(now()-t.started)/1000);
+    throw e;
+   }finally{cancelLater(timer);tasks.delete(t);draw();}
+  },
+  running:()=>shown().map(t=>({kind:t.kind,limit_s:t.limit,elapsed_s:(now()-t.started)/1000})),
+  stop(){for(const t of shown()){t.stopped=true;t.controller.abort();}}
+ };
+ return api;
+}
