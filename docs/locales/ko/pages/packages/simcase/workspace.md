@@ -1907,8 +1907,8 @@ Joule 애플리케이션에서 기다립니다. 실행 취소는 진행 중인 �
 **Library → 2D physics**(2D 물리)를 고르면 2D 문제를 전용 화면에서 풉니다. 이 화면은 문제 종류 위의 틀입니다. 종류마다
 어댑터가 값, 장, 경계 행을 주고, 화면은 그것을 같은 방식으로 그립니다. 이번 릴리스의 어댑터는 `/api/physics2d/run`으로
 실행하는 셋입니다: 정상 유동, 곧 [2D 유동](flow2d.md)의 두 문서 형식 `flow.stokes2d`와 `flow.navier_stokes2d`(평면 또는
-축대칭); 공액 열전달 `thermal.conjugate2d`([아래](#2d-화면의-공액-열전달)); 다공성 매질 `flow.darcy2d`와
-`flow.darcy_transient2d`([아래](#2d-화면의-다공성-매질)). 처음에는 기둥이 있는 채널 예제가 열립니다.
+축대칭); 공액 열전달 `thermal.conjugate2d`([아래](#2d-화면의-공액-열전달)); 다공성 매질 `flow.darcy2d`,
+`flow.darcy_transient2d`, `mechanics.poroelasticity2d`([아래](#2d-화면의-다공성-매질)). 처음에는 기둥이 있는 채널 예제가 열립니다.
 
 - **열기.** **Open example**에는 배포 유동 문서 셋(기둥이 있는 채널, 축대칭 관 입구, Re 100의 덮개 구동 공동)과 끝
   견인력 ±μU/H를 준 평면 쿠에트 유동이 있습니다. **Open document**는 문서 파일을, **Open session**은 이 화면의 세션
@@ -2017,8 +2017,15 @@ Haswell, Sandybridge, Nehalem, Prescott 커널에서 맞지 않습니다(최대 
 전에 `study.time.values`에서 추정 크기와 함께 거부합니다. 시간에 따른 실행에는 수지 줄이 없습니다. 저류가 유체 부피를
 바꾸므로, 값이 순간마다 유체 부피와 엔진의 유체 수지 잔차를 줍니다.
 
-검사: `tests/simcase/test_studio_physics2d_porous.py`와 `tools/studio_browser/physics2d_porous_browser.mjs`(널말뚝과
-배수층을 너비 1440과 390 픽셀에서).
+**압밀**(`mechanics.poroelasticity2d`, 평면 변형의 Biot, Taylor–Hood; **Problem types → Poroelastic consolidation
+(Biot)**를 고르면 Terzaghi 기둥이 열립니다). 트리에 골격(영률, 0 이상 0.5 미만의 푸아송 비, 0 초과 1 이하의 Biot 계수)과
+경계마다 역학 조건(성분마다 변위를 주는 지지, 견인력, 또는 견인력 없음)이 더해지고, 요소 차수는 없습니다. **Colour by**에는
+|u|와 변위 성분(P2 변위의 꼭짓점 값), 체적 변형률, 유체 함량, 유효 응력 σ'xx, σ'yy, σ'xy가 더해지고, **Boundaries** 표에는
+그 순간의 이름마다 반력, 가한 힘, 평균 변위가 더해지며, **Over time**은 가장 큰 변위를 그리고, 값에는 엔진의 힘 수지 잔차가
+더해집니다.
+
+검사: `tests/simcase/test_studio_physics2d_porous.py`와 `tools/studio_browser/physics2d_porous_browser.mjs`(널말뚝,
+배수층, Terzaghi 기둥을 너비 1440과 390 픽셀에서).
 
 ## 3D 골조
 
