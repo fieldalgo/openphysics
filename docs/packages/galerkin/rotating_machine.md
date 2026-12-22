@@ -224,7 +224,12 @@ The tests assert the met clauses only; the assertions of the unmet ones are kept
 
 ## Limits
 
-- **Angles.** Whole pitches only (locked step); no interpolation (mortar or moving band) between pitches.
+- **Angles.** Whole pitches only (locked step); no interpolation (mortar or moving band) between pitches. **Do not hold the
+  rotor for some steps to make the time step finer than a pitch:** the whole change of flux then falls into the steps in which it
+  turns, and the solver does not refuse it. Holding it for 2, 4 or 8 steps per pitch made the peak back-EMF of SL, its
+  winding shorted through 1 Ω, 2.4, 4.5 and 7.4 times too large and put its current wrong by 1.4, 3.6 and 6.4 times the peak
+  (N = 96, alternating meshes, BDF2). Turn the rotor by the same number of pitches in every step; for a finer step, use more nodes on the
+  circle.
 - **Current steps.** A current step into a winding gives an impulse in `induced_voltage`, and with BDF2 a false one of the opposite
   sign in the second step: 1 and −0.5 of `L I/dt` after a step at `time[0]`, 1.5 and −0.5 after a later one (checked on SL at rest);
   backward Euler gives 1 and 0. See the [transient solver's limits](transient_eddy_current.md#limits).
