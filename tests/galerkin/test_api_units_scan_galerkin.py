@@ -995,6 +995,43 @@ def _navier_stokes():
     return solve_navier_stokes, dict(arguments, mass_density=1e-6, initial_velocity=None)   # Stokes-like: converges
 
 
+def _fsi_benchmark_mesh():
+    from fsi_cases import benchmark_meshes
+    return benchmark_meshes(1)[0]
+
+
+def _st_venant_kirchhoff():
+    import numpy as np
+    from galerkin.fsi import solve_st_venant_kirchhoff_2d
+    from galerkin.mesh import rectangle_mesh
+    mesh = rectangle_mesh(1.0, 0.1, 4, 1)
+    n = len(mesh.nodes) + len(np.unique(np.sort(np.concatenate([mesh.triangles[:, [0, 1]], mesh.triangles[:, [1, 2]],
+                                                               mesh.triangles[:, [2, 0]]]), axis=1), axis=0))
+    return solve_st_venant_kirchhoff_2d, dict(
+        mesh=mesh, youngs_modulus=1e6, poisson_ratio=0.3, prescribed_displacement={"left": (0.0, 0.0)},
+        body_force_density=(0.0, -10.0), force_per_depth=np.zeros((n, 2)), initial_displacement=np.zeros((n, 2)))
+
+
+def _fsi_steady():
+    from galerkin.fsi import solve_fsi_steady_2d
+    from fsi_cases import flow_conditions
+    return solve_fsi_steady_2d, dict(
+        mesh=_fsi_benchmark_mesh(), mass_density=1000.0, dynamic_viscosity=1.0, prescribed_velocity=flow_conditions(0.2),
+        youngs_modulus=1.4e6, poisson_ratio=0.4, prescribed_displacement={"cylinder": (0.0, 0.0)},
+        relative_tolerance=1e-6)
+
+
+def _fluid_boundary_force():
+    from galerkin.fsi import fluid_boundary_force, region_submesh
+    from galerkin.navier_stokes import solve_navier_stokes
+    from fsi_cases import flow_conditions
+    fluid, _map = region_submesh(_fsi_benchmark_mesh(), "fluid")
+    bc = dict(flow_conditions(0.2), interface=(0.0, 0.0))
+    flow = solve_navier_stokes(fluid, mass_density=1000.0, dynamic_viscosity=1.0, prescribed_velocity=bc)
+    return fluid_boundary_force, dict(result=flow, tags=("cylinder", "interface"), mass_density=1000.0,
+                                      dynamic_viscosity=1.0)
+
+
 def _rans_spalart_allmaras():
     from galerkin.rans import solve_rans_spalart_allmaras_2d
     from stokes_cases import box_mesh
@@ -1742,6 +1779,10 @@ STRING_CASES = {"galerkin.thermal:solve_steady_heat": _steady_heat,
                 "galerkin.navier_stokes:solve_navier_stokes": _navier_stokes,
                 # 2D RANS Spalart-Allmaras (2026-12-20)
                 "galerkin.rans:solve_rans_spalart_allmaras_2d": _rans_spalart_allmaras,
+                # steady 2D FSI (2026-12-22)
+                "galerkin.fsi:solve_st_venant_kirchhoff_2d": _st_venant_kirchhoff,
+                "galerkin.fsi:solve_fsi_steady_2d": _fsi_steady,
+                "galerkin.fsi:fluid_boundary_force": _fluid_boundary_force,
                 # 3D Navier–Stokes (2026-12-15)
                 "galerkin.navier_stokes3d:solve_navier_stokes_3d": _navier_stokes_3d,
                 # 3D transient Navier–Stokes (2026-12-15)
