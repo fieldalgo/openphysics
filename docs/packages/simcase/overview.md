@@ -20,6 +20,7 @@ python -m simcase run model.json                          # -> model_results/
 python -m simcase geometry model.json                     # the region complex of a version 1 geometry block
 python -m simcase derive model_results requests.json      # derived values of a saved result
 python -m simcase optimize spec.json                      # a design optimization (optimization.md)
+python -m simcase uncertainty spec.json -o uq             # uncertainty and sensitivity (uncertainty.md)
 ```
 
 The package and CLI are named `simcase`. The JSON version field is `"openphysics": "0.3"`; it is
@@ -955,6 +956,7 @@ script / CLI  ->  runs the document      simcase.run
 | Physics providers | [Contract](providers.md) | [한국어](../../locales/ko/pages/packages/simcase/providers.md) |
 | MCP server for AI agents | [Guide](mcp_server.md) | [한국어](../../locales/ko/pages/packages/simcase/mcp_server.md) |
 | Design optimization | [Guide](optimization.md) | [한국어](../../locales/ko/pages/packages/simcase/optimization.md) |
+| Uncertainty and sensitivity analysis | [Guide](uncertainty.md) | [한국어](../../locales/ko/pages/packages/simcase/uncertainty.md) |
 | Multiphysics documents | [Contract](multiphysics_document.md) | [한국어](../../locales/ko/pages/packages/simcase/multiphysics_document.md) |
 | Layer stack and material values for other programs | [Contract](stack.md) | [한국어](../../locales/ko/pages/packages/simcase/stack.md) |
 | One point of a parametric sweep | [Contract](sweep_point.md) | [한국어](../../locales/ko/pages/packages/simcase/sweep_point.md) |
