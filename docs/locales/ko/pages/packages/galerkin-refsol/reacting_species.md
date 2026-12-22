@@ -17,7 +17,8 @@ x 방향 속도를 받습니다.
 | `thiele_slab(thickness, diffusion_coefficient, first_order_rate_constant, prescribed_concentration)` | `ThieleSlab`: `concentration(points)`, `thiele_modulus` φ, `effectiveness_factor` tanh φ / φ |
 | `thiele_cylinder(radius, diffusion_coefficient, first_order_rate_constant, prescribed_concentration)` | `ThieleCylinder`: 원판 단면의 `concentration(points)`, `effectiveness_factor` 2 I₁(φ) / (φ I₀(φ)) |
 | `linear_network_slab(length, diffusion_coefficient=(D_i), first_order_rate_constant=(k_ij), prescribed_concentration=(c_i))` | `LinearNetworkSlab`: `concentration(points)`, 화학종마다 한 행 |
-| `fisher_kpp_front_speed(diffusion_coefficient, first_order_rate_constant, time)` | 2√(Dk) − (3/2)√(D/k)/t, 단위 m/s |
+| `fisher_kpp_front_speed(diffusion_coefficient, first_order_rate_constant, time)` | √(Dk) [2 − 3/(2kt) + 3√π/(2(kt)^{3/2})], 단위 m/s |
+| `fisher_kpp_front_position(diffusion_coefficient, first_order_rate_constant, time)` | √(D/k) [2kt − (3/2) ln(kt) − 3√π (kt)^{−1/2}], 단위 m, 상수 차이 무시; `time`은 배열도 됨 |
 | `taylor_aris_dispersion(gap, diffusion_coefficient, advection_velocity=(U_mean, 0))` | D (1 + Pe²/210), 여기서 Pe = U_mean · gap / D |
 | `rotating_gaussian(angular_velocity, diffusion_coefficient, length, position, reference_concentration)` | `RotatingGaussian`: `concentration(points, time=)`와 `centre(time=)` |
 | `outflow_layer(points, length, advection_velocity, diffusion_coefficient, prescribed_concentration=(c_0, c_L))` | u c′ = D c″의 정상 분포 |
@@ -37,9 +38,11 @@ x 방향 속도를 받습니다.
   - 해는 diag(1/D) K의 양의 고윳값 λ마다 cosh(√λ (L − x)) 모드 하나, 영 고윳값에는 상수입니다.
   - 실수이고 음이 아닌 고유 분해가 없는 반응망은 거절합니다.
 - **Fisher–KPP**(Fisher 1937; Kolmogorov, Petrovsky, Piskunov 1937; Bramson 1983; Ebert, van Saarloos 2000).
-  - c_t = D c_xx + k c(1 − c/c_ref)의 끌려가는 전선은 2√(Dk)로 움직이고, Bramson 보정은
-    −(3/2)√(D/k)/t입니다.
-  - 점근식이므로 k t ≫ 1에서 성립합니다.
+  - c_t = D c_xx + k c(1 − c/c_ref)의 끌려가는 전선은 2√(Dk)로 움직입니다. Bramson 보정은
+    −(3/2)√(D/k)/t이고, Ebert와 van Saarloos는 다음 항 +(3√π/2)√(D/k)/(k^{1/2} t^{3/2})를 줍니다.
+  - 위치는 속도의 시간 적분입니다. 측정한 전선의 출력 시각에 대해 위치를 최소제곱으로 맞춘 기울기가
+    그 전선 속도의 레퍼런스입니다.
+  - 점근 전개이므로 k t ≫ 1에서 성립합니다.
 - **Taylor–Aris**(Taylor 1953; Aris 1956; Wooding 1960). 평면 Poiseuille 흐름의 세포 문제에서
   D_eff − D = U²h²/D ∫₀¹ F² dη이고, F(η) = 3η² − 2η³ − η이며 ∫₀¹ F² dη = 1/210은 정확한 값입니다.
 - **회전 가우스.**
@@ -59,5 +62,6 @@ x 방향 속도를 받습니다.
 - 회전 가우스의 PDE 잔차는 SymPy에서 0으로 단순화되고, 움직이는 중심 근처의 값은 SymPy 식과 상대
   1e-10 이내로 일치합니다.
 - Taylor–Aris의 1/210은 세포 문제의 정확한 적분입니다.
-- Fisher–KPP 속도는 발표된 점근값과 보정항으로만 검사합니다. 수치로 구한 전선과는 비교하지 않습니다.
+- Fisher–KPP 속도는 발표된 세 항으로, 위치는 차분해서 속도와 맞는지로 검사합니다. 둘 다 수치로 구한 전선과는
+  비교하지 않습니다.
 - 물리량에 문자열을 주면 `TypeError`이고, x 방향이 아닌 속도는 거절합니다.
