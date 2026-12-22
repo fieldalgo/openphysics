@@ -122,3 +122,41 @@ def stopped(point, max_nodes):
         exc.partial = {"lock": threading.Lock(), "field": bytearray(50_000_000)}
         raise exc
     return _run_point(point, max_nodes)
+
+
+#: an environment variable: JSON [[path, text], ...]; a point whose leaves all hold those texts fails
+FAIL_AT = "SIMCASE_POINTS_TEST_FAIL_AT"
+#: "raise" (default) or "exit3": how a point FAIL_AT names fails
+FAIL_MODE = "SIMCASE_POINTS_TEST_FAIL_MODE"
+
+
+def _named(point) -> bool:
+    import json
+    from simcase.optimization import tree_value
+    wanted = os.environ.get(FAIL_AT)
+    return bool(wanted) and all(tree_value(point, path) == text for path, text in json.loads(wanted))
+
+
+def fail_at(point, max_nodes=None):
+    """The default runner, but the point FAIL_AT names raises (or, with FAIL_MODE exit3, ends its worker)."""
+    if _named(point):
+        if os.environ.get(FAIL_MODE) == "exit3":
+            os._exit(3)
+        raise RuntimeError("this point fails")
+    return _run_point(point, max_nodes)
+
+
+def start_job_failing(job, max_nodes=None):
+    """A multi-start job whose runs go through ``fail_at``."""
+    import simcase.optimization as opt
+    opt._run_point = fail_at
+    return opt._start_job(job, max_nodes)
+
+
+def start_job_reversed(job, max_nodes=None):
+    """A multi-start job that waits (count - index) x 2 s first, so with enough workers the starts finish
+    in reverse order (a start's own search takes well under 2 s on the slab)."""
+    import time
+    time.sleep((int(os.environ.get("SIMCASE_POINTS_TEST_STARTS", "4")) - job["index"]) * 2.0)
+    from simcase.optimization import _start_job
+    return _start_job(job, max_nodes)
