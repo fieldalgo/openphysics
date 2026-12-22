@@ -175,6 +175,10 @@ jobs:
         run: |
           python -m pytest -q -ra tools/tests/test_markdown_links.py tools/tests/test_readme_links.py
           python tools/check_markdown_links.py
+      - name: Check the capability table against the registry, galerkin, Studio and the docs
+        run: |
+          python -m pytest -q -ra -p no:cacheprovider tools/tests/test_capability_table.py
+          python tools/capability_table.py --check
       - name: Check the register of criteria not met against the docs
         run: |
           python -m pytest -q -ra -p no:cacheprovider tools/tests/test_registered_not_met.py
