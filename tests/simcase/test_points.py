@@ -105,7 +105,7 @@ def test_q3_a_worker_that_ends_once_is_replaced_and_its_point_runs_again(tmp_pat
     got = run_points(points, workers=2, _runner="points_runners:counting")
     assert kill.exists()
     assert without_timing(got) == without_timing(run_points(points))
-    assert len(count.read_text().splitlines()) == 8 + 1          # the ended run, then the 8 that finished
+    assert points_runners.runs_counted(count) == 8 + 1          # the ended run, then the 8 that finished
 
 
 # ----------------------------------------------------------------------------- Q4 / C4: on_result
