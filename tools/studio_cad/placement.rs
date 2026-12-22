@@ -323,8 +323,8 @@ pub fn replay(doc: Document, request: Option<plc::Request>) -> Result<Value, Err
             rows.push(row);
             index.push((f.index, r, f.area_mm2));
         }
-        let measure = kernel::measure(&p.solid.body).map_err(|e| Error::coded("CAD_EXTRUDE", e.to_string()))?;
-        document::check(measure.measured_by == "smlib" && measure.volume > 0., "CAD_EXTRUDE", "SolidCore mass properties unavailable")?;
+        let own = replayed[p.part].part.bodies[p.body].0.as_str();
+        let measure = features::measured(&p.solid.body, replayed[p.part].part.imports.contains_key(own).then_some(own))?;
         let mut entry = json!({"id": p.id, "instance": p.instance, "part": replayed[p.part].id, "measure": measure, "face_table": rows});
         if let Some(import) = replayed[p.part].part.imports.get(&replayed[p.part].part.bodies[p.body].0) {
             entry["import"] = import.clone();
