@@ -57,7 +57,7 @@ WAIT = 600.0
 ELASTIC = "mechanics.elasticity3d"
 MODES = "mechanics.modes3d"
 SIX = ("acoustics.modes3d, acoustics.pressure3d, em.driven3d, em.eddy_current3d, em.induction_heating3d, em.magnetostatics3d, joule.steady3d, mechanics.contact3d, mechanics.elasticity3d, mechanics.finite_strain_plasticity3d, mechanics.hyperelasticity3d, mechanics.modes3d, "
-       "mechanics.plasticity3d, mechanics.thermoelastic3d, mechanics.topology3d, piezoelectric.harmonic3d, piezoelectric.modes3d, thermal.steady3d, thermal.transient3d")   # N1: nine kinds; W1: thirteen
+       "mechanics.plasticity3d, mechanics.thermoelastic3d, mechanics.topology3d, piezoelectric.harmonic3d, piezoelectric.modes3d, thermal.conjugate3d, thermal.steady3d, thermal.transient3d")   # N1: nine kinds; W1: thirteen
 
 
 def rigid(k):
