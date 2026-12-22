@@ -281,6 +281,54 @@ joule_temperature_regions`): a 2 x 1 mm strip in mm, a `linear_resistivity` meta
 500 S/m resistor on the right, 0.2 V across the ends held at 300 and 320 K, element size
 0.125 mm (288 nodes; 30 Picard iterations).
 
+### A physmat sigma(T) table
+
+A material can take its `electrical_conductivity` from one of physmat's conductivity tables
+(copper, aluminum, tungsten) and give its constant `thermal_conductivity` itself:
+
+```json
+"materials": {"cu": {"electrical_conductivity": "physmat:copper_vs_temperature",
+                     "thermal_conductivity": "400 W/(m K)"}}
+```
+
+- **Where.** `joule.temperature2d` region documents, `joule.steady3d` and `joule.transient3d`: the kinds
+  that evaluate sigma at a temperature. Every other kind refuses it by name (*"physmat:…" names a
+  temperature table; a conductivity model needs an evaluation temperature, …*).
+- **What.** The record's printed points, read as physmat gives them: the resistivity 1/sigma is linear
+  between the points, sigma is its reciprocal, and nothing is extrapolated. galerkin receives a
+  `ConductivityModel` on the table's range that equals physmat's own evaluation. Its derivative is
+  -sigma^2 times the resistivity slope, which Newton uses.
+- **Refused, with the reason.**
+  - A record without such a table: `"physmat:copper"` (no sigma), or a record whose table lacks the
+    property.
+  - A `linear_resistivity` key beside the reference (`reference_conductivity`,
+    `resistivity_temperature_coefficient`, `valid`, …): two definitions of sigma(T) (`E-CONTRACT`).
+- **Ranges as entered.**
+  - An initial, prescribed or ambient temperature outside the table is `E-DOMAIN` at that value
+    before the solve: *initial_temperature: 100.0 K lies outside the electrical conductivity table
+    physmat:copper_vs_temperature (materials.cu, as entered), which covers 150.0 to 1357.6 K and is
+    not extrapolated*.
+  - A solve that leaves the table is `E-DOMAIN` at `materials.<m>.electrical_conductivity`, naming the
+    record, its range and the temperatures reached. In `joule.steady3d` it also names the iteration, and
+    in `joule.transient3d` the time step.
+- **Results.** The summary's `regions.<r>.electrical_conductivity` is `{model: "temperature_table",
+  record, points, interpolation, temperature_range, minimum, maximum, relative_uncertainty, source}`.
+  The text summary prints the table note.
+
+Validation (`tests/simcase/test_physmat_sigma_reference.py`; registered, amendments 4 and 5 before the
+engine run):
+
+| Check | Result |
+|---|---|
+| J1: a 2D strip and a 3D bar, written once in mm and degC, against galerkin with the test's own model of the table | ≤ 1e-12 relative, temperature and current/potential (met) |
+| J2: a 20 × 10 mm copper strip, 7.5 V/m, 300 K on the long sides, k = 400 W/(m K), against the exact first integral (T_max = 380.7444630125283 K, pinned before the run) | 2.35e-1 K at h = 1 mm, 5.54e-2 K at h = 0.5 mm (gate 8.07e-2 K, met), order 2.09 |
+| Refusals above, summary fields, save and load | met |
+
+J2's reference integrates (k/2) T'^2 = E^2 ∫σ dT exactly on each resistivity-linear piece. Its own
+error is below 1e-6 K: the quadrature at two tolerances agrees, and solve_bvp agrees to 7.5e-7 K.
+Amendment 4 had pinned a T_max for sigma linear in T (381.0855 K). It was withdrawn before any engine
+result, because physmat's tables are linear in resistivity.
+
 ### Newton iteration on documents
 
 Independent checks (`tests/simcase/test_joule_temperature_newton.py`, pre-registered N1 to

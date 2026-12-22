@@ -210,6 +210,9 @@ def electric_slots():
 def conductivity_model_03(spec):
     """galerkin's ``ConductivityModel`` of a validated ``linear_resistivity`` model (SI values):
     sigma(T) = reference_conductivity / (1 + coefficient (T - reference_temperature))."""
+    from .electrical_conductivity_table import is_table, model
+    if is_table(spec):                      # a local record's "physmat:<record>" sigma(T) table
+        return model(spec)
     from galerkin.temperature_joule_heating import ConductivityModel
     sigma, reference = spec['reference_conductivity'], spec['reference_temperature']
     alpha = spec['resistivity_temperature_coefficient']
@@ -232,7 +235,11 @@ def constant_conductivity_model_03(sigma):
 
 def _model_checks(spec, path):
     """The checks of today's conductivity model on SI values: a positive reference conductivity,
-    the reference temperature inside the valid range and a positive conductivity at both ends."""
+    the reference temperature inside the valid range and a positive conductivity at both ends. A physmat table
+    (``"physmat:<record>"``) was checked by physmat and the reader."""
+    from .electrical_conductivity_table import is_table
+    if is_table(spec):
+        return
     where = f'{path}.electrical_conductivity'
     sigma, reference = spec['reference_conductivity'], spec['reference_temperature']
     alpha = spec['resistivity_temperature_coefficient']
@@ -360,6 +367,9 @@ def temperatures_in_range_03(p, path, lo, hi, owner):
                for tag, c in p.get('convection', {}).items())]
     for where, t in given:
         if not lo <= t <= hi:
+            if owner.startswith('the electrical conductivity table'):     # a physmat table, named
+                _refuse(f'{where}: {t!r} K lies outside {owner}, which covers {lo!r} to {hi!r} K and is not '
+                        'extrapolated', f'{path}.{where}', 'E-DOMAIN')
             _refuse(f'{where}: {t!r} K lies outside {owner} valid.temperature [{lo!r}, {hi!r}] K',
                     f'{path}.{where}', 'E-OUTSIDE-VALID')
 

@@ -153,7 +153,11 @@ def resolve_reference(ref, local: dict, path: str, policy: str, keys=None) -> tu
 _LIBRARY_PROPERTY = {"thermal_conductivity": ("thermal_conductivity", "W/(m K)"),
                      "youngs_modulus": ("youngs_modulus", "Pa"), "poisson_ratio": ("poisson_ratio", "-"),
                      "mass_density": ("density", "kg/m^3"),
-                     "linear_expansion_coefficient": ("thermal_expansion", "1/K")}
+                     "linear_expansion_coefficient": ("thermal_expansion", "1/K"),
+                     "electrical_conductivity": ("electrical_conductivity", "S/m")}
+#: the interpolations of physmat's tables each key's engine model reproduces (k linear in T; sigma as physmat
+#: gives it, the reciprocal of a resistivity linear in T); a key not listed takes linear tables only
+_INTERPOLATIONS = {"thermal_conductivity": ("linear",), "electrical_conductivity": ("reciprocal_of_linear",)}
 
 
 def library_constant(name: str, key: str) -> float | None:
@@ -177,10 +181,13 @@ def library_table(name: str, key: str) -> dict | None:
         return None
     prop = physmat.material(name).properties.get(prop_name)
     table = getattr(prop, "value", None)
-    if prop is None or prop.unit != unit or getattr(table, "interpolation", None) != "linear":
+    if prop is None or prop.unit != unit or getattr(table, "interpolation", None) not in _INTERPOLATIONS.get(key, ("linear",)):
         return None
-    return {"model": "temperature_table", "temperature": [float(t) for t in table.temperature],
-            "values": [float(v) for v in table.values]}
+    out = {"model": "temperature_table", "temperature": [float(t) for t in table.temperature],
+           "values": [float(v) for v in table.values]}
+    if table.interpolation != "linear":
+        out["interpolation"] = table.interpolation       # sigma(T) = 1 / rho(T), rho linear between the points
+    return out
 
 
 def library_value_note(name: str, key: str) -> str:
@@ -197,7 +204,8 @@ def library_table_note(name: str, key: str, record: dict) -> str:
     """How the summary describes a library temperature table: its points, range and source."""
     prop = physmat.material(name).properties[_LIBRARY_PROPERTY[key][0]]
     t = record["temperature"]
-    return (f"{key} temperature table, {len(t)} points, {t[0]:g} to {t[-1]:g} K, linear, not extrapolated "
+    how = ("1/sigma linear" if record.get("interpolation") == "reciprocal_of_linear" else "linear")
+    return (f"{key} temperature table, {len(t)} points, {t[0]:g} to {t[-1]:g} K, {how}, not extrapolated "
             f"(physmat, relative uncertainty {prop.relative_uncertainty:.1%}; {prop.source})")
 
 
@@ -216,7 +224,10 @@ def library_property_note(name: str, key: str) -> str:
 
 #: the properties a local record may give as a ``physmat:`` reference to a temperature table (rule of
 #: ``property_reference``), with the physics types that read each table
-PROPERTY_REFERENCE_KEYS = ("thermal_conductivity",)
+PROPERTY_REFERENCE_KEYS = ("thermal_conductivity", "electrical_conductivity")
+#: keys beside an electrical_conductivity reference that would define sigma(T) a second time
+SECOND_DEFINITION_KEYS = ("reference_conductivity", "reference_temperature", "resistivity_temperature_coefficient",
+                          "temperature_coefficient", "reference_resistivity", "valid")
 
 
 def _table_records(key: str) -> list[str]:

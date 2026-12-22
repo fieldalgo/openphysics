@@ -49,7 +49,8 @@ the record states it.
 }
 ```
 
-- **Where.** `thermal_conductivity` only, wherever a table of it is read: `thermal.steady2d` and
+- **Where.** In heat documents `thermal_conductivity` only (the Joule kinds take
+  `electrical_conductivity` the same way: [Joule heating](electric_joule.md)), wherever a table of it is read: `thermal.steady2d` and
   `thermal.transient2d` region documents, `thermal.steady3d` and `thermal.transient3d`. In a steady
   document the form means what the whole-record reference means (equal results, relative 1e-12).
   Any other kind refuses it by name with the list of kinds that read the table. A property that

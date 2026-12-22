@@ -330,11 +330,16 @@ def _validate_steady_model(p, path, plan, materials, doc=None):
     temperatures += [(f"{path}.prescribed_temperature.{k}", v) for k, v in (p.get("prescribed_temperature") or {}).items()]
     temperatures += [(f"{path}.convection.{k}.ambient_temperature", c["ambient_temperature"])
                      for k, c in (p.get("convection") or {}).items()]
+    from .electrical_conductivity_table import is_table, temperature_range
     for mname, spec in models.items():
         _model_checks(spec, f"materials.{mname}")
-        lo, hi = spec["valid"]["temperature"]
+        lo, hi = temperature_range(spec)
         for where, t in temperatures:
             if not lo <= t <= hi:
+                if is_table(spec):                       # a physmat table, named with its range
+                    _refuse(f"{t:g} K lies outside the electrical conductivity table {spec['record']} of material "
+                            f"{mname}, which covers {lo:g} to {hi:g} K as entered and is not extrapolated",
+                            where, "E-DOMAIN")
                 _refuse(f"{t:g} K lies outside the valid.temperature range [{lo:g}, {hi:g}] K of material {mname}",
                         where, "E-OUTSIDE-VALID")
 
@@ -356,8 +361,13 @@ def _validate_transient(doc, p, path, plan, materials):
         if isinstance(spec, dict):
             where = f"materials.{mname}"
             _model_checks(spec, where)
-            lo, hi = spec["valid"]["temperature"]
+            from .electrical_conductivity_table import is_table, temperature_range
+            lo, hi = temperature_range(spec)
             if not lo <= t0 <= hi:
+                if is_table(spec):                       # a physmat table, named with its range
+                    _refuse(f"{t0:g} K lies outside the electrical conductivity table {spec['record']} of material "
+                            f"{mname}, which covers {lo:g} to {hi:g} K as entered and is not extrapolated",
+                            f"{path}.initial_temperature", "E-DOMAIN")
                 _refuse(f"{t0:g} K lies outside the valid.temperature range "
                         f"[{lo:g}, {hi:g}] K of material {mname}", f"{path}.initial_temperature",
                         "E-OUTSIDE-VALID")
@@ -616,6 +626,18 @@ def range_refusal(doc, mesh, exc):
     low, high, lo, hi = (float(v) for v in (low, high, lo, hi))
     material = t3._region_materials(doc, mesh).get(region, region)
     reached = high if high > hi else low
+    spec = doc.si["materials"].get(material, {}).get("electrical_conductivity")
+    from .electrical_conductivity_table import covers, is_table, remedy
+    if is_table(spec):                                   # a physmat table, named with its range and the step
+        times = [float(t) for t in (doc.si.get("study") or {}).get("time", ())] if isinstance(
+            (doc.si.get("study") or {}).get("time"), list) else []
+        i = int(interval)
+        step = (f"during the time step from {times[i]:.6g} s to {times[i + 1]:.6g} s" if i + 1 < len(times)
+                else f"on interval {interval} (midpoint {midpoint} s)")
+        return DocumentError(
+            f"materials.{material}.electrical_conductivity: {covers(spec)}; {step} the temperature of material "
+            f"{material} reached {reached:.4g} K; {remedy(spec)}",
+            path=f"materials.{material}.electrical_conductivity", code="E-DOMAIN")
     return DocumentError(
         f"On interval {interval} (midpoint {midpoint} s) the temperature of material {material} reached {reached:.4g} K, "
         f"outside the conductivity model's valid range [{lo:g}, {hi:g}] K; widen valid.temperature where the model "
@@ -654,6 +676,15 @@ def _solve_model(doc, mesh, emesh, ekw, hmesh, hkw):
             low, high, lo, hi = (float(v) for v in (low, high, lo, hi))
             material = t3._region_materials(doc, mesh).get(region, region)
             reached = high if high > hi else low
+            spec = doc.si["materials"].get(material, {}).get("electrical_conductivity")
+            from .electrical_conductivity_table import covers, is_table, remedy
+            if is_table(spec):                           # a physmat table, named with its range
+                step = "Newton state" if iteration_method(p) == "newton" else "Picard iteration"
+                raise DocumentError(
+                    f"materials.{material}.electrical_conductivity: {covers(spec)}; in {step} {len(exc.history) + 1} "
+                    f"the temperature of material {material} reached {reached:.4g} K ({low:.6g} to {high:.6g} K in "
+                    f"region {region!r}); {remedy(spec)}",
+                    path=f"materials.{material}.electrical_conductivity", code="E-DOMAIN") from exc
             raise DocumentError(
                 f"In {'Newton state' if iteration_method(p) == 'newton' else 'Picard iteration'} "
                 f"{len(exc.history) + 1} the temperature of material {material} reached "
@@ -717,6 +748,9 @@ def _solve(doc, mesh, route, built, t_mesh, verbose):
 def _conductivity_value(spec):
     """A region's conductivity in the summary: a value object, or the model record as written (SI)."""
     from . import results_common
+    from .electrical_conductivity_table import describe, is_table
+    if is_table(spec):                       # a physmat table: its record, points, range and source
+        return describe(spec)
     return copy.deepcopy(spec) if isinstance(spec, dict) else results_common.value_object(spec,
                                                                                         "electrical_conductivity")
 
@@ -1343,6 +1377,9 @@ class TransientJoule3DRunResult:
         vol = self.mesh.volumes()
 
         def material_value(spec, key):
+            from .electrical_conductivity_table import describe, is_table
+            if key == "electrical_conductivity" and is_table(spec):
+                return describe(spec)
             if isinstance(spec, dict) and spec.get("model") is not None:      # as joule.temperature2d writes it
                 from .joule_temperature_regions import _MODEL_KEYS
                 return {"model": spec["model"], **{k: vo(spec[k], k) for k in _MODEL_KEYS},
