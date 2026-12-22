@@ -530,9 +530,23 @@ def porous2d_mesh(doc):
     return mesh, region_materials
 
 
+def solve_porous2d(doc, meshed, verbose=False):
+    """Solve a porous-media document on ``meshed`` = ``porous2d_mesh(doc)``: the engine's solve and the result, as
+    ``run`` does on the same mesh (equal arrays)."""
+    if not isinstance(doc, Document):
+        doc = Document.from_dict(doc)
+    doc.validate()
+    mesh, region_materials = meshed
+    return _finish(doc, mesh, region_materials, 0.0, verbose)
+
+
 def run(doc, verbose=True):
     doc.validate()
     mesh, region_materials, mesh_seconds = build_mesh(doc)
+    return _finish(doc, mesh, region_materials, mesh_seconds, verbose)
+
+
+def _finish(doc, mesh, region_materials, mesh_seconds, verbose):
     start = time.perf_counter()
     solved, kwargs = solve(doc, mesh, region_materials)
     result = PorousRunResult(doc, mesh, region_materials, kwargs, solved,
