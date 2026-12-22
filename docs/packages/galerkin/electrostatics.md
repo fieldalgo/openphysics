@@ -2,6 +2,8 @@
 
 **English** | [한국어](../../locales/ko/pages/packages/galerkin/electrostatics.md)
 
+New here? Start with the guided example: [First electrostatics calculation: two traces on a circuit board](electrostatics_tutorial.md).
+
 ## Formulation and conventions
 
 `galerkin.electrostatics` solves, on a conforming P1 triangle mesh in metres and
