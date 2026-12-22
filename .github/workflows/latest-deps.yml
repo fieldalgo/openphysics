@@ -301,6 +301,7 @@ jobs:
         with:
           name: latest-deps-first-run-${{ matrix.system }}
           path: .validation-first-run/
+          include-hidden-files: true
           if-no-files-found: warn
 
   report:
