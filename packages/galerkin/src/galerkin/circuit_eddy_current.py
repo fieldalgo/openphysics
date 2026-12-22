@@ -57,15 +57,17 @@ _RESIDUAL = 1e-9
 _ON_GRID = 1e-9
 #: opening a switch may take at most this part of an inductive group's energy (a convention, not a law) ...
 _INTERRUPTED = 0.5
-#: ... of groups that hold more than this part of the largest energy stored so far
+#: ... of groups that hold more than this part of the largest energy stored so far ...
 _NEGLIGIBLE = 1e-6
+#: ... in the step itself and again in a trial step shorter by this factor, which a decay survives and a jump does not
+_TRIAL = 100.0
 #: a diode that changes state in this many consecutive steps alternates with the time step
 _ALTERNATING = 4
 
 #: test hooks for the registered injection checks (never set outside tests)
 INJECT = {"linkage_sign": 1.0, "linkage_length": True, "capacitor_history": 1.0, "inductor_history": 1.0,
           "solid_induced_current": 1.0, "restart": True, "threshold": 1.0, "leakage": 1.0, "frozen_states": False,
-          "interruption": True, "pivots": 100}
+          "interruption": True, "interruption_trial": True, "pivots": 100}
 
 
 class CircuitStateError(ValueError):
@@ -459,12 +461,67 @@ def _times(time):
         return t, float(steps[0])
 
 
+class _FixedField:
+    """The field operations of the time loop for a mesh that does not move: K A + c M A = M h + load drive.
+
+    The loop and the circuit know a field only through this interface (galerkin.circuit_rotating_machine has the other
+    implementation): ``size``; ``position(k)``, a key of what the branch responses of step k depend on; ``initial()``
+    nodal values at time[0]; ``rates(c, k)`` the flux rate of each branch per unit drive; ``begin(c, k, t, history)``
+    the field with every drive at 0, as (state, flux rates); ``finish(c, state, k, drive)`` the nodal values; and
+    ``interruption(k, before, after, earlier, now, largest)``: at the position of step k, the energy of the change, the
+    energies before and after, and the energy they are small against."""
+
+    def __init__(self, stiffness, mass, free, load, scale, depth, held):
+        self.stiffness, self.mass, self.free, self.depth, self.held = stiffness, mass, free, depth, held
+        self.load, self.scale = load, scale
+        self.size = stiffness.shape[0]
+        self.walls = np.setdiff1d(np.arange(self.size), free)
+        self.factors = {}
+
+    def position(self, k):
+        return 0
+
+    def initial(self):
+        return np.zeros(self.size)
+
+    def _factor(self, c):
+        if c not in self.factors:
+            free = self.free
+            kc = (self.stiffness + c*self.mass).tocsr()
+            block = kc[free][:, free].tocsc()
+            if not np.all(np.isfinite(block.data)):
+                raise ValueError("transient eddy-current step matrix exceeds floating-point range")
+            lu = splu(block)
+            response = lu.solve(np.ascontiguousarray(self.load[free]))          # A per unit drive of each branch
+            self.factors[c] = SimpleNamespace(kc=kc, lu=lu, response=response)
+        return self.factors[c]
+
+    def rates(self, c, k):
+        return c*self.scale[:, None]*(self.load[self.free].T @ self._factor(c).response)
+
+    def begin(self, c, k, t, history):
+        factor = self._factor(c)
+        start = np.zeros(self.size)
+        start[self.walls] = self.held(t, self.walls)
+        start[self.free] = factor.lu.solve((self.mass @ history - factor.kc @ start)[self.free])
+        return start, self.scale*(self.load.T @ (c*start - history))
+
+    def finish(self, c, start, k, drive):
+        start[self.free] += self._factor(c).response @ drive
+        return start
+
+    def energy(self, a):
+        return 0.5*self.depth*float(a @ (self.stiffness @ a))
+
+    def interruption(self, k, before, after, earlier, now, largest):
+        return self.energy(after - before), self.energy(before), self.energy(after), largest
+
+
 class _System:
     """The unknowns of the circuit (node potentials, then the currents of field branches, voltage sources and
-    inductors) and, per step coefficient, the factorized field and the small dense matrix."""
+    inductors) and, per step coefficient and position of the field, the small dense matrix."""
 
-    def __init__(self, circuit, branches, stiffness, mass, free, depth):
-        self.stiffness, self.mass, self.free, self.depth = stiffness, mass, free, depth
+    def __init__(self, circuit, branches, make_field):
         self.elements, self.ground = circuit.elements, circuit.ground
         self.nodes = [n for n in circuit.nodes if n != circuit.ground]
         row = {n: k for k, n in enumerate(self.nodes)}
@@ -485,8 +542,8 @@ class _System:
                 d[row[e.negative]] -= 1.0
             self.incidence[e.name] = d
         self.branches = [branches[e.name] for e in self.field]
-        self.load = np.stack([b.load for b in self.branches], axis=1)
-        self.scale = np.array([b.scale for b in self.branches])
+        self.model = make_field(np.stack([b.load for b in self.branches], axis=1),
+                                np.array([b.scale for b in self.branches]))
         # drive of each branch as a row on the unknowns: its current (stranded) or its voltage (solid)
         self.drive = np.zeros((len(self.field), self.size))
         for k, (e, b) in enumerate(zip(self.field, self.branches)):
@@ -504,23 +561,13 @@ class _System:
         self.extra = on*off/(off - on)
         self.ports = np.array([self.incidence[e.name] for e in self.diodes]).reshape(len(self.diodes), self.size)
 
-    def field_energy(self, a):
-        return 0.5*self.depth*float(a @ (self.stiffness @ a))
+    def step(self, c, k):
+        key = (c, self.model.position(k))
+        if key not in self.steps:
+            self.steps[key] = self._matrix(c, self.model.rates(c, k))
+        return self.steps[key]
 
-    def step(self, c):
-        if c not in self.steps:
-            self.steps[c] = self._factorize(c)
-        return self.steps[c]
-
-    def _factorize(self, c):
-        free = self.free
-        kc = (self.stiffness + c*self.mass).tocsr()
-        block = kc[free][:, free].tocsc()
-        if not np.all(np.isfinite(block.data)):
-            raise ValueError("transient eddy-current step matrix exceeds floating-point range")
-        lu = splu(block)
-        response = lu.solve(np.ascontiguousarray(self.load[free]))              # A per unit drive of each branch
-        rate = c*self.scale[:, None]*(self.load[free].T @ response)             # flux rate per unit drive
+    def _matrix(self, c, rate):
         s = np.zeros((self.size, self.size))
         for e in self.elements:
             d = self.incidence[e.name]
@@ -544,7 +591,7 @@ class _System:
             else:                                                              # i - G v + d(q^T A)/dt = 0
                 s[j, j] += 1.0
                 s[j] += INJECT["solid_induced_current"]*(rate[k] @ self.drive) - b.conductance*self.incidence[e.name]
-        return SimpleNamespace(kc=kc, lu=lu, response=response, matrix=s, circuits={})
+        return SimpleNamespace(matrix=s, circuits={})
 
     def circuit(self, step, closed):
         """The equilibrated circuit system of a step coefficient for the states ``closed`` of the switches, with the
@@ -656,13 +703,13 @@ def _wall_values(mesh, walls, walls_at, axisymmetric):
     return held
 
 
-def _march(system, t, dt, scheme, held):
+def _march(system, t, dt, scheme):
     """The time loop; returns the field, its rate, the circuit unknowns, the element voltages and currents and the
     record of the states."""
     steps = len(t)
-    n = system.stiffness.shape[0]
-    free, walls = system.free, np.setdiff1d(np.arange(n), system.free)
-    a, rate = np.zeros((steps, n)), np.zeros((steps, n))
+    model = system.model
+    a, rate = np.zeros((steps, model.size)), np.zeros((steps, model.size))
+    a[0] = model.initial()
     x = np.zeros((steps, system.size))
     volts = {e.name: np.zeros(steps) for e in system.elements}
     amps = {e.name: np.zeros(steps) for e in system.elements}
@@ -679,18 +726,18 @@ def _march(system, t, dt, scheme, held):
     wait = 0                                                       # backward-Euler steps still due after an event
     largest = max([0.0] + [0.5*e.capacitance*volts[e.name][0]**2 for e in system.capacitors])
 
-    def advance(k, coefficient, source):
-        """One implicit step: (dA/dt coefficient, A, dA/dt, circuit unknowns, ideal diode currents, diode states)."""
+    def advance(k, coefficient, source, at=None):
+        """One implicit step: (dA/dt coefficient, A, dA/dt, circuit unknowns, ideal diode currents, diode states).
+
+        ``at`` is the grid point whose walls and rotor position it takes, k by default."""
         c, (w1, w2) = coefficient
-        step = system.step(c)
+        at = k if at is None else at
+        step = system.step(c, at)
 
         def past(values):
             return w1*values[k - 1] + (w2*values[k - 2] if k >= 2 else 0.0)
         history = past(a)
-        start = np.zeros(n)                                                    # the field with every drive at 0
-        start[walls] = held(t[k], walls)
-        start[free] = step.lu.solve((system.mass @ history - step.kc @ start)[free])
-        flux_rate = system.scale*(system.load.T @ (c*start - history))
+        start, flux_rate = model.begin(c, at, t[at], history)
         rhs = np.zeros(system.size)
         for e in system.capacitors:
             rhs += INJECT["capacitor_history"]*e.capacitance*past(volts[e.name])*system.incidence[e.name]
@@ -706,10 +753,16 @@ def _march(system, t, dt, scheme, held):
             rhs[system.at[e.name]] = -INJECT["inductor_history"]*e.inductance*past(x[:, system.at[e.name]])
         small = system.circuit(step, tuple(bool(v) for v in closed[k]))
         solution, ideal, found = system.solve_circuit(small, rhs, tuple(states[k - 1]), k, t[k])
-        start[free] += step.response @ (system.drive @ solution)
+        start = model.finish(c, start, at, system.drive @ solution)
         if not np.all(np.isfinite(start)):
             raise ValueError(f"time step {k}: the step system is singular or the solution is not finite")
         return c, start, c*start - history, solution, ideal, found, past
+
+    def trial(k):
+        """(A, circuit unknowns) of a much shorter step from grid point k - 1 on, with the switches of step k."""
+        c = _TRIAL/dt
+        taken = advance(k, (c, (c, 0.0)), {name: signal(t[k - 1]) for name, signal in signals.items()}, k - 1)
+        return taken[1], taken[3]
 
     for k in range(1, steps):
         source = {name: signal(t[k]) for name, signal in signals.items()}
@@ -741,8 +794,8 @@ def _march(system, t, dt, scheme, held):
         if system.switches:
             opened = [e.name for e, new, old in zip(system.switches, closed[k], closed[k - 1]) if old and not new]
             if opened and k > 1 and INJECT["interruption"]:
-                _check_interruption(system, opened, a, amps, k, t[k - 1], largest)
-            largest = max(largest, system.field_energy(a[k])
+                _check_interruption(system, opened, a, x, k, t[k - 1], largest, trial)
+            largest = max(largest, model.energy(a[k])
                           + sum(0.5*e.inductance*amps[e.name][k]**2 for e in system.inductors)
                           + sum(0.5*e.capacitance*volts[e.name][k]**2 for e in system.capacitors))
     if system.switches:
@@ -754,19 +807,45 @@ def _march(system, t, dt, scheme, held):
     return a, rate, x, volts, amps, record
 
 
-def _check_interruption(system, opened, a, amps, k, instant, largest):
-    """Refuse a step whose opened switches destroyed most of an inductive group's energy."""
-    groups = [("the field of the windings", system.field_energy(a[k] - a[k - 1]), system.field_energy(a[k - 1]))]
-    groups += [(f"the inductor {e.name!r}", 0.5*e.inductance*(amps[e.name][k] - amps[e.name][k - 1])**2,
-                0.5*e.inductance*amps[e.name][k - 1]**2) for e in system.inductors]
-    for label, lost, held in groups:
-        if held > _NEGLIGIBLE*largest and lost > _INTERRUPTED*held:
-            raise CircuitInterruptionError(
-                f"opening {opened} at t = {instant:.6g} s interrupts a current that has no other path: {label} loses "
-                f"q = {lost/held:.3g} of its energy in one step (accepted up to {_INTERRUPTED}, a convention of this "
-                "solver, not a physical law). Give the current a path: a freewheeling diode, a resistance across the "
-                "winding or along the leakage path, or a snubber (a resistor and a capacitor in series); or use a "
-                "smaller step")
+def _inductive_groups(system, k, a, x, field, unknowns, largest):
+    """Per inductive group what the step from grid point k - 1 to the state (field, unknowns) did to it, at the position
+    of step k: (label, energy of the change, energy before, energy after, energy they are small against)."""
+    def current(values, e):
+        return values[..., system.at[e.name]]
+
+    def stranded(values):
+        return np.array([current(values, e) if b.conductance is None else 0.0*current(values, e)
+                         for e, b in zip(system.field, system.branches)])
+    before = len(x) - 1
+    *energies, reference = system.model.interruption(k, a[before], field, stranded(x), stranded(unknowns), largest)
+    groups = [("the field of the windings", *energies, reference)]
+    for e in system.inductors:
+        old, new = current(x[before], e), current(unknowns, e)
+        groups.append((f"the inductor {e.name!r}", *(0.5*e.inductance*i**2 for i in (new - old, old, new)),
+                       max(largest, reference)))
+    return groups
+
+
+def _check_interruption(system, opened, a, x, k, instant, largest, trial):
+    """Refuse a step whose opened switches left an inductive group's current without a path.
+
+    The group loses more than half of its energy in the step (the energy of the change alone does not tell a loss from a
+    gain), and it does so again in a much shorter step: a decay through some path does not."""
+    def collapsed(at, field, unknowns):
+        return {label: change/held for label, change, held, left, reference
+                in _inductive_groups(system, at, a[:k], x[:k], field, unknowns, largest)
+                if held > _NEGLIGIBLE*reference and min(change, held - left) > _INTERRUPTED*held}
+    found = collapsed(k, a[k], x[k])
+    if found and INJECT["interruption_trial"]:
+        again = collapsed(k - 1, *trial(k))
+        found = {label: q for label, q in found.items() if label in again}
+    for label, q in found.items():
+        raise CircuitInterruptionError(
+            f"opening {opened} at t = {instant:.6g} s interrupts a current that has no other path: {label} loses "
+            f"q = {q:.3g} of its energy in one step, and most of it even in a step {_TRIAL:g} times shorter (accepted "
+            f"up to {_INTERRUPTED}, a convention of this solver, not a physical law). Give the current a path: a "
+            "freewheeling diode, a resistance across the winding or along the leakage path, or a snubber (a resistor "
+            "and a capacitor in series); or use a smaller step")
 
 
 def _warn_alternating(diodes, states, t):
@@ -784,8 +863,8 @@ def _warn_alternating(diodes, states, t):
                           CircuitChatterWarning, stacklevel=4)
 
 
-def _circuit_fields(system, t, a, x, volts, amps, record, joule_power, magnetic_energy):
-    """The circuit part of a result and the step energies, read-only."""
+def _circuit_fields(system, t, a, x, volts, amps, record, joule_power, magnetic_energy, work=None):
+    """The circuit part of a result and the step energies, read-only; a turning rotor takes ``work`` (S+1,) J out."""
     def frozen(table):
         return MappingProxyType({name: readonly_copy(values) for name, values in table.items()})
     nodes = {system.ground: np.zeros(len(x))} | {n: x[:, k] for k, n in enumerate(system.nodes)}
@@ -798,6 +877,8 @@ def _circuit_fields(system, t, a, x, volts, amps, record, joule_power, magnetic_
     stored = magnetic_energy + sum(energy.values(), np.zeros(len(t)))
     dissipation = np.zeros(len(t))
     dissipation[1:] = -(t[1] - t[0])*absorbed[1:] - np.diff(stored)
+    if work is not None:
+        dissipation -= work
     return dict(current=frozen(amps), electric_potential=frozen(volts), node_electric_potential=frozen(nodes),
                 flux_linkage=frozen(linkage), electric_power=frozen(power), stored_energy=frozen(energy),
                 numerical_dissipation=readonly_copy(dissipation), conducting=frozen(record.conducting),
@@ -922,9 +1003,10 @@ def solve_circuit_eddy_current(mesh, *, time, length, circuit, windings=None, co
                 for name, density in densities.items()}
     for k, name in enumerate(problem.names):
         branches[name] = _Branch(problem.load[:, k]/length, length, problem.conductance[k]/length)
-    system = _System(circuit, branches, problem.stiffness, problem.mass, problem.free, length)
-    a, rate, x, volts, amps, record = _march(system, t, dt, scheme,
-                                             _wall_values(mesh, prescribed_magnetic_vector_potential, walls_at, False))
+    held = _wall_values(mesh, prescribed_magnetic_vector_potential, walls_at, False)
+    system = _System(circuit, branches, lambda load, scale: _FixedField(
+        problem.stiffness, problem.mass, problem.free, load, scale, length, held))
+    a, rate, x, volts, amps, record = _march(system, t, dt, scheme)
     shape = (len(t), len(problem.names))
     field = np.stack([volts[n] for n in problem.names], axis=1)/length if problem.names else np.zeros(shape)
     current = np.stack([amps[n] for n in problem.names], axis=1) if problem.names else np.zeros(shape)
@@ -962,13 +1044,14 @@ def solve_circuit_axisymmetric_eddy_current(mesh, *, time, electrical_conductivi
     problem = _axisymmetric.Problem(mesh, electrical_conductivity, relative_permeability, coils, zero)
     _check_branches(circuit, problem.names)
     branches = {name: _Branch(problem.loads[:, k], 1.0) for k, name in enumerate(problem.names)}
-    system = _System(circuit, branches, problem.system.K, problem.mass, problem.free, 1.0)
     radius = problem.system.nodes[:, 0]
     walls = _wall_values(mesh, prescribed_magnetic_vector_potential, walls_at, True)
 
     def held(at, dofs):
         return np.where(radius[dofs] == 0, 0.0, walls(at, dofs))
-    a, rate, x, volts, amps, record = _march(system, t, dt, scheme, held)
+    system = _System(circuit, branches, lambda load, scale: _FixedField(
+        problem.system.K, problem.mass, problem.free, load, scale, 1.0, held))
+    a, rate, x, volts, amps, record = _march(system, t, dt, scheme)
     current = np.stack([amps[n] for n in problem.names], axis=1)
     ring = _transient._axisymmetric_result(problem, t, a, current, np.zeros_like(current), rate)
     return CircuitAxisymmetricEddyCurrentResult(

@@ -39,6 +39,7 @@
       "galerkin.transient_eddy_current",
       "galerkin.circuit_eddy_current",
       "galerkin.rotating_machine",
+      "galerkin.circuit_rotating_machine",
       "galerkin.level_set",
       "galerkin.electrochemistry",
       "galerkin.induction_heating",

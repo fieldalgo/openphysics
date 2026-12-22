@@ -238,6 +238,6 @@ The tests assert the met clauses only; the assertions of the unmet ones are kept
   symmetric about a node line; for a skewed or asymmetric design the alternating split removes the mesh's chirality,
   but no exact cancellation is claimed.
 - **Not modelled.** Nonlinear iron, mechanical dynamics (the angle is prescribed), skew, end effects, external
-  circuits beyond one resistance per winding, P2 elements and axisymmetric machines.
+  circuits beyond one resistance per winding (use [`galerkin.circuit_rotating_machine`](circuit_rotating_machine.md)), P2 elements and axisymmetric machines.
 - **Not validated against outside tools.** No commercial or third-party machine tool has been compared. The
   absolute cogging torque of a slotted machine has no external reference here.
