@@ -1,0 +1,166 @@
+# Copyright 2026 Yongha Kim (FieldAlgo)
+# SPDX-License-Identifier: Apache-2.0
+
+"""What thermal.conjugate2d and thermal.conjugate3d share: the heat balance of each solid region.
+
+For each solid region S the engine itself is called again on S alone (``region_submesh`` /
+``region_submesh_3d``), with every temperature dof of S fixed at the solved temperature, S's conductivity and the
+document's source, no velocity: its reactions are then the residuals of S's own cells, R_S = K_S T - F_S, with
+(R') or without (R) the inward flux and convection of S's exterior. The heat S gives at a dof is -R'. A dof S shares
+with fluid cells counts to the fluid (also where it lies on the exterior); one it shares only with other solids to
+the first of them by name; at a prescribed dof of S's exterior only, R' is the heat the prescribed temperature
+injects. The intake through the flux and convection data is sum(R - R'). Then
+
+    source + intake + prescribed - to_fluid - to_other_solids = - sum of R' over S's other dofs,
+
+which vanishes only where the solved temperature satisfies S's equations with the document's data (the interior
+and free exterior dofs of S): the balance (amendment A2) checks the solve against the document, not an identity.
+"""
+
+from __future__ import annotations
+
+import numpy as np
+
+
+def _dof_coordinates(mesh, order, dimension):
+    """(n_dof, d) coordinates of the temperature dofs the engine numbers on ``mesh``: the vertices, then (P2) the
+    edge midpoints in its order."""
+    nodes = np.asarray(mesh.nodes, dtype=float)
+    if order == 1:
+        return nodes
+    if dimension == 2:
+        from galerkin import _electrostatics_p2 as p2
+        edges = np.asarray(p2.space(mesh).edges, dtype=int)
+        return np.concatenate([nodes, 0.5 * (nodes[edges[:, 0]] + nodes[edges[:, 1]])])
+    from galerkin import QuadraticMesh3D
+    return np.asarray(QuadraticMesh3D(mesh).nodes, dtype=float)
+
+
+def _dof_cells(mesh, order, dimension):
+    """(cells, nb) the temperature dofs of every cell, as the engine numbers them."""
+    if dimension == 2:
+        if order == 1:
+            return np.asarray(mesh.triangles, dtype=int)
+        from galerkin import _electrostatics_p2 as p2
+        return np.asarray(p2.space(mesh).cells, dtype=int)
+    if order == 1:
+        return np.asarray(mesh.tets, dtype=int)
+    from galerkin import QuadraticMesh3D
+    return np.asarray(QuadraticMesh3D(mesh).tets, dtype=int)
+
+
+def fixed_dofs(mesh, order, dimension, tags) -> set:
+    """The temperature dofs of the exterior edges (2D) or faces (3D) of ``tags``."""
+    out = set()
+    if dimension == 2:
+        from .conjugate_heat2d import _exterior_edges, tag_edge_rows
+        exterior = _exterior_edges(mesh.triangles)
+        edge_dof = None
+        if order == 2:
+            from galerkin import _electrostatics_p2 as p2
+            edge_dof = p2.space(mesh).edge_dof
+        for tag in tags:
+            for a, b, _k in tag_edge_rows(mesh, tag, exterior).tolist():
+                out.update([a, b] + ([edge_dof[(min(a, b), max(a, b))]] if order == 2 else []))
+        return out
+    quad = None
+    if order == 2:
+        from galerkin import QuadraticMesh3D
+        quad = QuadraticMesh3D(mesh)
+    for tag in tags:
+        faces = np.asarray(mesh.tagged_faces[tag], dtype=int)
+        dofs = quad.lift_faces(faces) if order == 2 else faces
+        out.update(np.unique(dofs).tolist())
+    return out
+
+
+def solid_balances(mesh, temperature, order, heat_kwargs, fluid_regions, dimension) -> dict:
+    """``{solid region: {source, inward_flux, convective_in, prescribed_in, exterior_intake, to_fluid,
+    to_other_solids, relative_balance}}`` (W per metre of depth in 2D, W in 3D)."""
+    from scipy.spatial import cKDTree
+    if dimension == 2:
+        from galerkin.conjugate_heat import region_submesh as submesh, solve_conjugate_heat as solve
+        zero = (0.0, 0.0)
+        tags_of = (lambda m: m.boundary_edges)                                      # noqa: E731
+    else:
+        from galerkin.conjugate_heat3d import region_submesh_3d as submesh, solve_conjugate_heat_3d as solve
+        zero = (0.0, 0.0, 0.0)
+        tags_of = (lambda m: m.tagged_faces)                                        # noqa: E731
+    T = np.asarray(temperature, dtype=float)
+    names = list(mesh.region_names)
+    regions = np.asarray(mesh.regions)
+    parent_xyz = _dof_coordinates(mesh, order, dimension)
+    tree = cKDTree(parent_xyz)
+    cells = _dof_cells(mesh, order, dimension)
+    dof_regions = [set() for _ in range(len(T))]
+    for cell, r in zip(cells.tolist(), regions.tolist()):
+        for d in cell:
+            dof_regions[d].add(names[r])
+    fixed = fixed_dofs(mesh, order, dimension, heat_kwargs["prescribed_temperature"])
+    fluid = set(fluid_regions)
+    source = heat_kwargs["heat_source_density"]
+    out = {}
+    for rname in names:
+        if rname in fluid:
+            continue
+        sub = submesh(mesh, [rname], "interface")
+        sub_xyz = _dof_coordinates(sub, order, dimension)
+        distance, parent = tree.query(sub_xyz)
+        if np.any(distance > 1e-12 * max(float(np.ptp(parent_xyz, axis=0).max()), 1e-300)):
+            raise ValueError(f"the dofs of region {rname!r} do not match the mesh's")
+        q = (0.0 if source is None else float(source[rname]) if isinstance(source, dict) else float(source))
+        sub_tags = tags_of(sub)
+        flux = {t: v for t, v in (heat_kwargs["inward_heat_flux"] or {}).items() if t in sub_tags}
+        convection = {t: v for t, v in (heat_kwargs["convection"] or {}).items() if t in sub_tags}
+        common_args = dict(thermal_conductivity=float(heat_kwargs["thermal_conductivity"][rname]),
+                           volumetric_heat_capacity=0.0, prescribed_velocity=zero,
+                           prescribed_temperature={int(i): float(T[p]) for i, p in enumerate(parent.tolist())},
+                           heat_source_density=q, element_order=order, stabilization="none")
+        bare = solve(sub, **common_args)
+        bare = np.asarray(bare.reaction_heat_rate_per_depth if dimension == 2 else bare.reaction_heat_rate, dtype=float)
+        loaded = solve(sub, **common_args, inward_heat_flux=flux or None, convection=convection or None)
+        loaded = np.asarray(loaded.reaction_heat_rate_per_depth if dimension == 2 else loaded.reaction_heat_rate,
+                            dtype=float)
+        to_fluid, to_other, prescribed_in = 0.0, {}, 0.0
+        for i, p in enumerate(parent.tolist()):
+            others = dof_regions[p] - {rname}
+            if others & fluid:
+                to_fluid -= loaded[i]
+            elif others:
+                other = sorted(others)[0]
+                to_other[other] = to_other.get(other, 0.0) - loaded[i]
+            elif p in fixed:
+                prescribed_in += loaded[i]
+        volume = _measure(sub, dimension)
+        source_rate = q * volume
+        intake = float(np.sum(bare - loaded))
+        flux_in = sum(float(v) * _tag_measure(sub, t, dimension) for t, v in flux.items())
+        terms = [source_rate, intake, prescribed_in, to_fluid, *to_other.values()]
+        scale = max(max(abs(x) for x in terms), np.finfo(float).tiny)
+        out[rname] = {"source": source_rate, "inward_flux": flux_in, "convective_in": intake - flux_in,
+                      "prescribed_in": prescribed_in, "exterior_intake": intake + prescribed_in,
+                      "to_fluid": to_fluid, "to_other_solids": to_other,
+                      "relative_balance": abs(source_rate + intake + prescribed_in - to_fluid
+                                              - sum(to_other.values())) / scale}
+    return out
+
+
+def _measure(mesh, dimension) -> float:
+    nodes = np.asarray(mesh.nodes, dtype=float)
+    if dimension == 2:
+        t = np.asarray(mesh.triangles, dtype=int)
+        e1, e2 = nodes[t[:, 1]] - nodes[t[:, 0]], nodes[t[:, 2]] - nodes[t[:, 0]]
+        return float(np.sum(0.5 * np.abs(e1[:, 0] * e2[:, 1] - e1[:, 1] * e2[:, 0])))
+    t = np.asarray(mesh.tets, dtype=int)
+    a, b, c, d = (nodes[t[:, k]] for k in range(4))
+    return float(np.sum(np.abs(np.einsum("ij,ij->i", b - a, np.cross(c - a, d - a))) / 6.0))
+
+
+def _tag_measure(mesh, tag, dimension) -> float:
+    nodes = np.asarray(mesh.nodes, dtype=float)
+    if dimension == 2:
+        e = np.asarray(mesh.boundary_edges[tag], dtype=int).reshape(-1, 2)
+        return float(np.linalg.norm(nodes[e[:, 1]] - nodes[e[:, 0]], axis=1).sum())
+    f = np.asarray(mesh.tagged_faces[tag], dtype=int).reshape(-1, 3)
+    return float(0.5 * np.linalg.norm(np.cross(nodes[f[:, 1]] - nodes[f[:, 0]], nodes[f[:, 2]] - nodes[f[:, 0]]),
+                                      axis=1).sum())
