@@ -61,3 +61,21 @@ test('a worker that stopped is told apart from a model it could not build, and a
  }
  assert.match(R('CAD_WORKER',{}).en,/^The CAD worker could not build the model\./);
 });
+
+test('a STEP unit that cannot be read is not worded as an IGES scale, and the entity stays in the details',()=>{
+ const t=R('CAD_IMPORT',{reason:'units',format:'step',item:24,message:'#3 has an SI prefix that does not exist'});
+ assert.match(t.en,/states a length unit that cannot be read, so the size of the part is not known\. Export it again/);
+ assert.match(t.ko,/길이 단위를 읽을 수 없어 부품의 크기를 알 수 없습니다/);
+ for(const words of [t.en,t.ko])assert.ok(!words.includes('IGES')&&!words.includes('#3'),words);
+ assert.match(R('CAD_IMPORT',{reason:'units',scale:2}).en,/IGES file's model space scale is 2/);
+});
+
+test('the listing words a missing or unreadable STEP unit and a solid outside the products',async()=>{
+ const D=await import(base+'workspace-cad-import-diagnostics.mjs');
+ for(const [code,severity,en,ko] of [['unit_missing','check',/read as millimetres/,/밀리미터로 읽었습니다/],
+  ['unit_unreadable','blocks',/cannot be imported/,/가져올 수 없습니다/],['outside_products','check',/none of the file's products/,/어느 제품에도 속하지 않아/]]){
+  const {solid,note}=D.warningNote({code,item:24,part:null,paths:[],values:{times:1},message:'the text'});
+  assert.deepEqual(solid,{item:24});assert.equal(note.kind,code);assert.equal(note.severity,severity);
+  assert.match(note.en,en);assert.match(note.ko,ko);assert.equal(note.text,'the text');
+ }
+});

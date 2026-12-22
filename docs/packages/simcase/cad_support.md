@@ -61,6 +61,11 @@ runs: every run, and every point of a sweep, replays its whole document.
   with many solids reads only the chosen one again. At most 10,000 solids are listed per file.
 - **Size.** A solid the kernel cannot measure, far outside about 0.0001 mm to 1 km, is `CAD_IMPORT` `unmeasured`;
   its unit is then usually wrong.
+- **Length unit.** Lengths are converted to millimetres from the unit the file states for each solid, which the
+  listing names. A unit that is stated and cannot be read (an SI prefix or a unit name that does not exist, a
+  conversion factor that is missing or not positive, two different length units) is `CAD_IMPORT` `units`; the
+  worker does not guess it. A solid for which the file states no length unit is read in millimetres, and a solid
+  that belongs to none of an assembly's products is read once, where it is drawn; the listing says so for both.
 - **Repair.** A closed solid that fails the validity check is repaired before it is refused: first
   each vertex that lies off its edges' curves by at most 0.001 mm is moved to the point those curves
   share, then the kernel's repair runs once with a gap of 0.001 mm (version 7 section 4). A solid still

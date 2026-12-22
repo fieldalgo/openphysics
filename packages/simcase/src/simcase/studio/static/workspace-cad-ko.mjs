@@ -852,7 +852,10 @@ const IMPORT_REASONS = {
       `이 파일은 ${IGES_FORMS[p.form]?.[1] ?? String(p.form ?? '알 수 없는')} 형식의 IGES로, 이 버전은 읽지 못합니다. 원래 CAD 프로그램에서 고정 ASCII 형식(보통 형식)의 IGES나 STEP으로 저장하세요`]
     : [`the file is neither STEP (its first line is not ISO-10303-21;) nor IGES (its first line has no S in column 73 and 1 in column 80)${p.found ? `; its first line begins "${String(p.found)}"` : ''}`,
       `이 파일은 STEP(첫 줄이 ISO-10303-21;)도 IGES(첫 줄 73열에 S, 80열에 1)도 아닙니다${p.found ? `. 첫 줄의 시작: "${String(p.found)}"` : ''}`],
-  units: p => [`the IGES file's model space scale is ${Number.isFinite(Number(p.scale)) ? fmt(p.scale) : 'not 1'}, so its lengths are not in the unit it states. Export it again with a model space scale of 1`,
+  // cad_document_v16.md section 4.6: a STEP file's length unit that is stated and cannot be read (params.message
+  // names the entity, for the details view), or an IGES file's model space scale
+  units: p => p.format === 'step' ? ['the file states a length unit that cannot be read, so the size of the part is not known. Export it again from its CAD program with its unit set, for example millimetres',
+    '파일에 적힌 길이 단위를 읽을 수 없어 부품의 크기를 알 수 없습니다. 원래 CAD 프로그램에서 단위(예: 밀리미터)를 정해 다시 내보내세요'] : [`the IGES file's model space scale is ${Number.isFinite(Number(p.scale)) ? fmt(p.scale) : 'not 1'}, so its lengths are not in the unit it states. Export it again with a model space scale of 1`,
     `IGES 파일의 모델 공간 축척${Number.isFinite(Number(p.scale)) ? `(${fmt(p.scale)})` : ''}이 1이 아니어서, 길이가 파일이 밝힌 단위로 되어 있지 않습니다. 모델 공간 축척 1로 다시 내보내세요`],
   placement: p => placementWords(p),
   // cad_document_v16.md sections 4.2 and 9: version 13's limits on an assembly made from a file

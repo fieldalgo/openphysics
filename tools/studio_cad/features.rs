@@ -1006,7 +1006,7 @@ impl Features {
         let imported = if crate::iges::is_iges(&entry.text) {
             crate::iges::import(&entry.text, item, &positions)
         } else {
-            step::import(&entry.text, item, &positions)
+            step::import_file(&entry.text, item, &positions)
         }
         .map_err(|e| at(&path, e))?;
         let sources: Vec<Vec<String>> = imported.face_origin.iter().map(|n| vec![format!("{id}/face/{n}")]).collect();

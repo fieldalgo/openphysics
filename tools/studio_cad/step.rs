@@ -7,6 +7,7 @@
 //! the settings the contract fixes: tolerance healing on, the default validation mode and rigor.
 use crate::document::Error;
 use crate::snap;
+use crate::units;
 use std::collections::HashMap;
 use serde_json::{Value, json};
 use solidcraft_kernel as kernel;
@@ -155,7 +156,12 @@ pub fn list(raw: &[u8]) -> Result<Value, Error> {
     }
     let text = object.get("text").and_then(Value::as_str).ok_or_else(|| Error::new("CAD_SCHEMA", "/text", "A STEP list request needs its text"))?;
     let imp = read_for_list(text)?;
-    Ok(list_reply(&imp, PROTOCOL, text))
+    let mut reply = list_reply(&imp, PROTOCOL, text);
+    // the length unit the file states for each solid (v16 section 4.6), which the kernel does not keep
+    if let Some(file) = units::Units::read(text) {
+        units::into_listing(&mut reply, &file)?;
+    }
+    Ok(reply)
 }
 
 /// The reader's import of `text` for a listing: refused when the reader cannot read it (`read`),
@@ -459,6 +465,16 @@ pub struct Imported {
     pub body: kernel::Body,
     pub face_origin: Vec<u64>,
     pub repaired: Value,
+}
+
+/// [`import`] of a STEP file as the user gave it: refused when the length unit the file states for the
+/// solid cannot be read (`units`, v16 section 4.6), after the refusals of `import` itself.
+pub fn import_file(text: &str, item: u64, occurrence: &[usize]) -> Result<Imported, Error> {
+    let imported = import(text, item, occurrence)?;
+    match units::Units::read(text).map(|f| f.of(item)) {
+        Some(units::Unit::Unreadable(why)) => Err(units::refusal(item, &why)),
+        _ => Ok(imported),
+    }
 }
 
 /// The solid `item` at `occurrence` of `text` (section 4): read alone when the cache's slot index
