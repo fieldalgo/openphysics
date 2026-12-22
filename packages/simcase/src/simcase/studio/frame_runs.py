@@ -10,11 +10,11 @@ from ``GET /api/form/{type}`` (``form_api``).
   the information items (``I-NODE-ON-MEMBER``, shown on the node its path names), the model the page draws (nodes in
   metres, the document members' ends and each document member's local axes from ``galerkin.frame3d.member_axes``),
   the members of a modes or buckling document that are solved in one part, and an estimated solve time.
-- Studio runs at most ``N_RUN`` galerkin members: the smaller of the size whose static run through this route (read,
-  solve, summary and record, one thread) took at most 60 s (23,725 members took 55.0 s and 27,729 took 80.0 s;
-  rounded down to a thousand) and what a record of ``RECORD_BYTES`` holds (2.1 kB per member: 27,729 members wrote
-  59.5 MB, 29,862 more than 64 MB). Time binds. A larger document is refused in Studio's words before solving; the
-  kind's own bound is 200,000.
+- Studio runs at most ``N_RUN`` galerkin members: the smaller of the size whose static run through the page (Run to
+  drawn results, headless Chromium, a one-thread server) takes at most 60 s, rounded down to a thousand (21,900
+  members: a median of 57.0 s; 22,788 members: 61.4 s), and what a record of ``RECORD_BYTES`` holds (2.1 kB per
+  member: 27,729 members wrote 59.5 MB, 29,862 more than 64 MB). Time binds. A larger document is refused in Studio's
+  words before solving, with what still runs it; the kind's own bound is 200,000.
 - A run solves in a **spawn child process** (``Cancel`` terminates it); the parent keeps the record. At most one run
   runs; finished runs are kept up to ``HELD_BYTES`` of records, the oldest freed first (the newest always kept).
 
@@ -53,7 +53,7 @@ STATIC, MODES, BUCKLING = "mechanics.frame3d", "mechanics.frame_modes3d", "mecha
 TYPES = (STATIC, MODES, BUCKLING)
 BLOCK = "geometry.frame"
 #: Studio's run bound in galerkin members (time binds; see the module docstring)
-N_RUN = 23_000
+N_RUN = 21_000
 RECORD_BYTES = 64_000_000
 HELD_BYTES = 256_000_000
 MAX_DONE, MAX_FAILED = 8, 4
@@ -121,12 +121,17 @@ def read(doc: dict) -> Document:
     return d
 
 
+#: what still runs a frame over Studio's bound: measured with ``python -m simcase run`` on one thread
+LARGER_RUN = "a static frame of 34,510 galerkin members ran there in about 2 minutes on one thread"
+
+
 def size_refusal(count) -> Refused | None:
     if count is None or count <= N_RUN:
         return None
     return Refused(400, f"the frame has {count} galerkin members; Studio runs at most {N_RUN} (a static run of that "
-                        "size takes about a minute on one thread). Use fewer parts per member, or run the document "
-                        "with simcase.", code="E-DOMAIN", path=f"{BLOCK}.subdivision_count")
+                        "size takes about a minute here). The same document runs from Python (simcase.run) or the "
+                        f"command line (python -m simcase run <document>): {LARGER_RUN}. Or use fewer parts per "
+                        "member.", code="E-DOMAIN", path=f"{BLOCK}.subdivision_count")
 
 
 def model_of(document):
