@@ -399,6 +399,17 @@ def _hyperelastic_3d():
                                        body_force_density=(0., -1e3, 0.), traction={"x1": (1e3, 0., 0.)}, load_steps=1)
 
 
+def _explicit_dynamics_3d():
+    from galerkin.explicit_dynamics3d import solve_explicit_dynamics_3d
+    from galerkin.mesh3d import box_mesh
+    mesh = box_mesh(1, 1, 1, 1, 1, 1)
+    fixed = {(int(node), axis): 0.0 for node in mesh.boundary["x0"] for axis in range(3)}
+    return solve_explicit_dynamics_3d, dict(mesh=mesh, youngs_modulus=1e6, poisson_ratio=0.3, mass_density=1000.0,
+                                            time=[0.0, 1e-3], prescribed_displacement=fixed,
+                                            body_force_density=(0., -1e3, 0.), traction={"x1": (1e3, 0., 0.)},
+                                            mass_proportional_damping_coefficient=1.0, safety_factor=0.9)
+
+
 def _mooney_rivlin():
     from galerkin.hyperelasticity3d import MooneyRivlin
     return MooneyRivlin, dict(c01_fraction=0.5)
@@ -1940,6 +1951,8 @@ STRING_CASES = {"galerkin.thermal:solve_steady_heat": _steady_heat,
                 "galerkin.hyperelasticity3d:solve_neo_hookean_3d": _neo_hookean_3d,
                 # compressible Mooney-Rivlin and Ogden models (2026-12-19)
                 "galerkin.hyperelasticity3d:solve_hyperelastic_3d": _hyperelastic_3d,
+                # explicit finite-strain dynamics on linear tetrahedra (2026-12-22)
+                "galerkin.explicit_dynamics3d:solve_explicit_dynamics_3d": _explicit_dynamics_3d,
                 "galerkin.hyperelasticity3d:MooneyRivlin": _mooney_rivlin,
                 # 2D non-Newtonian flow (2026-12-22): the solve, the laws and the Arrhenius shift
                 "galerkin.non_newtonian:solve_non_newtonian_flow": _non_newtonian_flow,

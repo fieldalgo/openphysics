@@ -95,7 +95,8 @@
       "galerkin.contact3d",
       "galerkin.hyperelasticity3d",
       "galerkin.plasticity3d",
-      "galerkin.finite_strain_plasticity3d"
+      "galerkin.finite_strain_plasticity3d",
+      "galerkin.explicit_dynamics3d"
     ],
     "refsol": [
       "refsol",

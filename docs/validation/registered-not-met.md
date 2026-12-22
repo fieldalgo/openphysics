@@ -553,6 +553,17 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Next action:** "With level 3 (`OPENPHYSICS_ENCLOSURE3D_GATES=1`) W14's finest error, 6.15e-3, is within the gate"
   - **Impact:** Radiation exchange between surfaces (3D enclosures): not established: "W14; Case and reference: W11 with k = 3 exp(1e-3 (T − 300 K)) against the Kirchhoff-transform solution; Measured: 9.08e-2, **2.42e-2 at level 2, NOT MET**"
 
+### [explicit_dynamics3d.md](../packages/galerkin/explicit_dynamics3d.md)
+
+- **Item** ([Validation](../packages/galerkin/explicit_dynamics3d.md#validation)): C11; Check: cost; Criterion: non-slow tests ≤ 60 s; slow ladders ≤ 20 min in total; one step at 10⁵ tetrahedra ≤ 0.5 s; Measured: non-slow 13 s; one step 0.34 s at 105,456 tetrahedra; slow: **registered, not met**, 43.5 min of process time (below)
+  - **Cause:** "The registration's cost table underestimated the steps per second: C1 at n = 160 was estimated at 1–2 min."
+  - **Next action:** "The next action is to run the slow cases in parallel processes, as here, or to move C3's time ladder to n = 4."
+  - **Impact:** 3D explicit finite-strain dynamics (central difference, lumped mass): not established: "43.5 min of process time"
+- **Item** ([Validation](../packages/galerkin/explicit_dynamics3d.md#validation)): **C11, registered, not met.** The judged slow runs took 43.5 min of process time in total, against 20 min: C3 17.2 min (the space ladder at n = 16, 8.0 min, and the time ladder at n = 8, 7.4 min), C1 8.8 min (n = 160, 4.6 and 3.9 min), C6 with C7-c 8.7 min (n = 80, 5.2 min explicit and 2.9 min implicit) and C2, C4, C5, C12 and C13 8.5 min (C2 at n = 80, 6.1 min). In four processes they took 17.2 min of wall time. The registration's cost table underestimated the steps per second: C1 at n = 160 was estimated at 1–2 min. The next action is to run the slow cases in parallel processes, as here, or to move C3's time ladder to n = 4.
+  - **Cause:** "The registration's cost table underestimated the steps per second: C1 at n = 160 was estimated at 1–2 min."
+  - **Next action:** "The next action is to run the slow cases in parallel processes, as here, or to move C3's time ladder to n = 4."
+  - **Impact:** 3D explicit finite-strain dynamics (central difference, lumped mass): not established: "43.5 min of process time"
+
 ### [fatigue.md](../packages/galerkin/fatigue.md)
 
 - **Item** ([Validation](../packages/galerkin/fatigue.md#validation)): Registered, not met: the 1e-14 relative criterion for a shifted map a·x + c. Rounding the mapped input gives a range error of up to 9.9e-13 (relative) on a nearly cancelling range at a = 3.7, c = −40. The counted reversal pairs and counts stay identical. Every range and mean stays within 2.1e-16 × (|a| max|x| + |c|), and a post hoc test bounds this at 1e-15.
