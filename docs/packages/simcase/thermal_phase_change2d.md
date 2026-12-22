@@ -147,8 +147,8 @@ Amendment 3 records two post hoc changes, made after a first run:
 
 ## Limits
 
-- One material on one rectangle. A phase-change material beside ordinary solids (a container, fins) needs galerkin's
-  phase change with region tables, which does not exist yet.
+- One material on one rectangle. A phase-change material beside ordinary solids (a container, fins) needs several
+  regions. galerkin now solves that (`solve_phase_change_heat_regions`), but this kind does not take regions yet.
 - Planar only. Constant flux, convection and source; the prescribed temperature may be sampled per study time.
 - No radiation, density change, flow in the melt, supercooling, or a partly melted initial state.
 - The front error is not monotone in h (above). The consistent mass oscillates at sharp fronts.
