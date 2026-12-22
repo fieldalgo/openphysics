@@ -102,8 +102,11 @@ step in which the diode conducts for a part. `backward_euler_step` marks these s
 circuit; `CircuitChatterWarning` says so once per diode.
 
 **Interrupted currents.** A switch that opens in series with a winding or inductor leaves its current without a path. When the field, or a lumped
-inductor, loses more than half of its energy in the opening step, `CircuitInterruptionError` refuses the run. The half is a convention, not
-a law; the message gives the measured part `q` and the ways out: a freewheeling diode, a resistance across the winding or along the
+inductor, loses more than half of its energy in the opening step, and again in a trial step 100 times shorter,
+`CircuitInterruptionError` refuses the run. The trial tells a jump from a decay: a current that a diode, a resistor or a source drives to 0
+within one step is accepted, one without a path collapses at any step. A decay is refused only when its time constant is below about
+1/240 of the step. The half and the 100 are conventions, not
+laws; the message gives the part `q` lost in the step and the ways out: a freewheeling diode, a resistance across the winding or along the
 leakage path, a snubber, or a smaller step. A winding whose flux passes to another winding or to eddy currents is accepted. **The
 field counts as one group**, so cutting a small winding while a large flux stays is not refused. `numerical_dissipation` holds,
 per step, the supplied energy that neither a loss nor the stored energies account for: check it at every opening.
@@ -204,7 +207,8 @@ Reported, not gated: ngspice 42 with an exponential diode differs by at most 0.4
 
 - Diodes and switches are piecewise linear; switches follow given instants, not a voltage or current. No transistors, controlled
   sources or mutual inductance between lumped inductors. No SPICE netlists.
-- P1 triangles, linear constant materials, uniform time steps; no motion, and no 3D.
+- P1 triangles, linear constant materials, uniform time steps; no 3D. For a turning rotor see
+  [circuits coupled to a 2D rotating machine](circuit_rotating_machine.md).
 - Winding and inductor currents start at 0. Only capacitors take an initial value.
 - When symmetry leaves part of a device out of the model, adapt `length` and the turns yourself: the solver does not know the
   missing part.
