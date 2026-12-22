@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Presentation strings for the model library and the 3D CAD workspace.
 import {koreanLabel} from './workspace-cad-history.mjs';
-import {CAD_UNITS} from './workspace-cad-schema.mjs';
+import {CAD_UNITS,CAD_SURFACES_VERSION} from './workspace-cad-schema.mjs';
 import {faceRole, PATTERN_LIMIT} from './workspace-cad-v8.mjs';
 const labels = new Map(Object.entries({
   Material: '재료', 'Waiting for a solid': '입체 생성 대기 중',
@@ -1727,7 +1727,10 @@ export function cadRefusal({code, params = {}, path = null} = {}, doc = null, {k
       return pair(`Two entities have the same ID${where[0]}.`, `두 항목의 ID가 같습니다${where[1]}.`);
     case 'CAD_SCHEMA':
     {
-      // version 16 section 4.1: an import's display name and colour
+      // version 16 section 4.1: how an import's surfaces are read, its display name and colour
+      if (/\/commands\/\d+\/surfaces$/.test(path ?? ''))
+        return pair(`An import's surfaces are "analytic" (revolved lines read as the cylinders, cones and planes they are) or left out, from document version ${CAD_SURFACES_VERSION} on${where[0]}.`,
+          `가져오기의 surfaces는 "analytic"(회전 직선을 원래의 원기둥·원뿔·평면으로 읽음)이거나 비워 두며, 문서 버전 ${CAD_SURFACES_VERSION}부터 씁니다${where[1]}.`);
       if (/\/commands\/\d+\/name$/.test(path ?? ''))
         return pair(`The import's name must be 1 to 80 characters, not only spaces${where[0]}.`, `가져오기 이름은 공백만이 아닌 1~80자여야 합니다${where[1]}.`);
       if (/\/commands\/\d+\/appearance(\/.*)?$/.test(path ?? ''))
