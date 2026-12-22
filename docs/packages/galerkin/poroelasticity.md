@@ -20,6 +20,8 @@ no pressure oscillation (gate B3). Each step solves the coupled system in one bl
 from galerkin.poroelasticity import solve_poroelasticity
 ```
 
+As a document: [`mechanics.poroelasticity2d`](../simcase/porous2d.md).
+
 ## Inputs
 
 | Argument | Meaning |

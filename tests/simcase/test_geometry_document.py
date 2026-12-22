@@ -72,8 +72,9 @@ def plate(features, **extra):
 # ----------------------------------------------------------------- S1-1: flat block round trip
 
 def test_all_current_documents_are_walked():
-    # 51 until the plate and shell documents came (four built-in examples and their four files)
-    assert len(DOCS) == 59
+    # 51 until the plate and shell documents came (four built-in examples and their four files); 59 until the
+    # three porous-media rectangle examples came (the sheet-pile example is a version 1 component)
+    assert len(DOCS) == 62
 
 
 @pytest.mark.parametrize("name", sorted(DOCS))

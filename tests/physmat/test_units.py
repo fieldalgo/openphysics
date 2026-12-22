@@ -2015,7 +2015,13 @@ def test_p2_names_are_legal_with_their_unit_and_places():
     # (output); galerkin's porous flow and poroelasticity add the bases of POROELASTICITY_MENUS and
     # POROELASTICITY_OUTPUT_ONLY, the roles prescribed_ and initial_pore_pressure and the outward_ direction of
     # volumetric_flow_rate_per_depth: 499 and 660 until then, 516 and 682 with them (counted on the merged registry).
-    assert len(units._ENTRIES) == 516 and len(names) == 682
+    # simcase's porous kinds add the document place of pore_pressure, volumetric_flux and fluid_source_density
+    # and the mean_ statistic of displacement (mean_displacement and its components, results): 516 and 682 until
+    # then.
+    for name in ("prescribed_pore_pressure", "initial_pore_pressure", "inward_volumetric_flux", "fluid_source_density"):
+        assert "document" in units.quantity(name).places, name
+    assert units.quantity("mean_displacement").unit == "m"
+    assert len(units._ENTRIES) == 516 and len(names) == 687
 
 
 P3_L2_NAMES = {  # name: (canonical unit, places) for every name L2 commit 5 of the galerkin step makes legal

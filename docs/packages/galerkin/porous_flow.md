@@ -13,7 +13,7 @@ S dp/dt + div q = Q_f,        q = -(kappa/mu)(grad p - rho_f g)
 scalar or a symmetric positive definite tensor, per region), `mu` the dynamic viscosity, `S` the storage
 coefficient, `Q_f` a volumetric source and `rho_f g` the fluid weight. The steady solver drops `S dp/dt`. The
 pressure lives on P1 or P2 triangles. For a deforming skeleton, see
-[`galerkin.poroelasticity`](poroelasticity.md).
+[`galerkin.poroelasticity`](poroelasticity.md). As a document: [`flow.darcy2d`, `flow.darcy_transient2d`](../simcase/porous2d.md).
 
 ```python
 from galerkin.porous_flow import solve_darcy, solve_transient_darcy
