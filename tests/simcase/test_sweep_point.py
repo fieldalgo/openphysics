@@ -1136,7 +1136,7 @@ def test_the_code_blocks_of_the_page_run_as_written(page):
     if not page.is_file():
         pytest.skip("the documentation tree is not beside the tests")
     blocks = re.findall(r"```python\n(.*?)```", page.read_text(encoding="utf-8"), flags=re.S)
-    assert len(blocks) == 2
+    assert len(blocks) == 3
     first, second = {}, {"sweep_values": sweep_values}
     exec(blocks[0], first)
     assert first["values"] == ["1 W/(m K)", "2 W/(m K)", "4 W/(m K)"] and first["base"] == "2 W/(m K)"
@@ -1145,7 +1145,11 @@ def test_the_code_blocks_of_the_page_run_as_written(page):
     assert differences(first["tree"], first["point"]) == [("physics", "heat1", "thermal_conductivity")]
     assert "from simcase import" not in blocks[1]              # one line: the function of the block above
     assert eval(blocks[1].split("\n#")[0], second) == ["1e12 W/m^3", "2000000000000 W/m^3"]
-    for block in blocks:                                       # every commented result is the value above it
+    third = {"__name__": "__main__"}                           # run_points with workers, as a guarded script
+    exec(blocks[2], third)
+    assert [r["status"] for r in third["results"]] == ["ok"] * 4
+    assert [r["index"] for r in third["results"]] == [0, 1, 2, 3]
+    for block in blocks[:2]:                                   # every commented result is the value above it
         for call, shown in re.findall(r"^([^#\n][^\n]*)\n# (\[.*\])$", block, flags=re.M):
             assert json.loads(shown) == eval(call.split("=", 1)[1] if call.startswith("values") else call,
                                              dict(first, **second))
