@@ -71,6 +71,8 @@ At low frequency the skin depth approaches the rod radius, and the rod takes up 
 
 - **One way.** The conductivity does not change with temperature. A real steel rod at 840 K has a different
   conductivity from a cold one, so this example shows the method and does not predict a heater.
+- **Constant thermal conductivities.** The air and lining values are constants close to those at room temperature.
+  Air conducts more than twice as well near 840 K, so the real temperatures around the rod would differ.
 - **No radiation or convection.** Heat crosses the air by conduction only. At these temperatures radiation from the
   open lining ends would matter.
 - **The coil's own loss is not included,** nor is hysteresis in magnetic steel.
