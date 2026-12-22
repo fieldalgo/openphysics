@@ -472,7 +472,8 @@ Studio와 CAD 작업기는 버전 16의 5절과 6절에 있는 네 명령을 같
   `{"op", "id", "body", "from", "void"?}`는 새 바디를 만듭니다. `around`는 `"all"`이거나 앞선 바디를 64개까지
   한 번씩 적은 목록입니다(`CAD_SCHEMA`, 없는 바디는 `around/<k>`에서 `CAD_ID_UNKNOWN`). 둘러쌀 바디가 없는
   외곽 영역은 `CAD_ENCLOSURE` `empty`입니다. 상자는 여유 하나 또는 `[low, high]`로 된 `{"x", "y", "z"}`, 원기둥은
-  `axis`(`x`, `y`, `z`, 기본값 `z`)에 대한 `{"radial", "axial"}`, 구는 여유 하나를 받습니다. 여유는 문서 단위이며
+  `axis`(`x`, `y`, `z`, 기본값 `z`. `axis`를 준 상자나 구는 `axis`에서 `CAD_SCHEMA`이며, 상자나 구로 바꾸면 축을
+  뺌)에 대한 `{"radial", "axial"}`, 구는 여유 하나를 받습니다. 여유는 문서 단위이며
   0부터 10^6 mm까지이고(`value`, `value_mm`, `limit_mm`와 함께 `CAD_RANGE`), 단위를 바꾸면 함께 바뀝니다.
   `from`은 앞선 바디를 가리키고 `void`는 0부터의 정수입니다.
 

@@ -1478,7 +1478,8 @@ fn check_commands(v: &Value, grammar: u64) -> Result<()> {
                     }
                 }
                 check_margin(&map["margin"], shape, &format!("{path}/margin"))?;
-                if map.get("axis").is_some_and(|a| !matches!(a.as_str(), Some("x" | "y" | "z"))) {
+                // version 16 section 6.1: only a cylinder has an axis; a box's or sphere's would have no effect
+                if map.get("axis").is_some_and(|a| shape != "cylinder" || !matches!(a.as_str(), Some("x" | "y" | "z"))) {
                     return Err(schema(&format!("{path}/axis")));
                 }
                 if map.get("subtract").is_some_and(|x| !x.is_boolean()) {

@@ -417,7 +417,8 @@ function checkCommands(commands,grammar){
     if(new Set(around).size!==around.length)fail('CAD_SCHEMA',path+'/around','An enclosure names each body once.');
    }
    margin(c.margin,c.shape,path+'/margin');
-   if(Object.hasOwn(c,'axis')&&!CAD_ENCLOSURE_AXES.includes(c.axis))fail('CAD_SCHEMA',path+'/axis');
+   // version 16 section 6.1: only a cylinder has an axis; a box's or sphere's would have no effect
+   if(Object.hasOwn(c,'axis')&&(c.shape!=='cylinder'||!CAD_ENCLOSURE_AXES.includes(c.axis)))fail('CAD_SCHEMA',path+'/axis');
    if(Object.hasOwn(c,'subtract')&&typeof c.subtract!=='boolean')fail('CAD_SCHEMA',path+'/subtract');
   }
   if(c.op==='cavity'){
