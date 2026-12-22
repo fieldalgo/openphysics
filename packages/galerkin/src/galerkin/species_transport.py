@@ -34,6 +34,7 @@ from dataclasses import dataclass
 from collections.abc import Mapping
 import inspect
 from types import MappingProxyType
+import warnings
 
 import numpy as np
 import scipy.sparse as sp
@@ -49,7 +50,7 @@ def _einsum(*operands):
     """``numpy.einsum``, with contraction-order optimisation for three or more operands."""
     return np.einsum(*operands, optimize=len(operands) > 3)
 
-__all__ = ["SpeciesTransportConvergenceError", "DilutedSpecies", "ArrheniusRateConstant", "MassActionReaction",
+__all__ = ["InflowWithoutInletValueWarning", "SpeciesTransportConvergenceError", "DilutedSpecies", "ArrheniusRateConstant", "MassActionReaction",
            "MassTransfer", "SpeciesTransportResult", "TransientSpeciesTransportResult", "solve_species_transport",
            "species_transport_residual"]
 
@@ -74,6 +75,11 @@ def _refuse(**values):
     """``TypeError`` naming the first argument that is or holds a ``str`` (SI numbers only)."""
     for name, value in values.items():
         refuse_text(name, value)
+
+
+class InflowWithoutInletValueWarning(UserWarning):
+    """A tagged boundary where the velocity enters has, for some species, no prescribed concentration and no mass
+    transfer (see ``solve_species_transport``)."""
 
 
 class SpeciesTransportConvergenceError(RuntimeError):
@@ -620,6 +626,27 @@ class _Problem:
     def tags(self):
         return sorted(set(self.mesh.boundary_edges or {}))
 
+    def natural_inflow(self, time):
+        """``{tag: [species]}`` of the tagged edges where the velocity enters (u . n < 0 at an edge quadrature point,
+        beyond 1e-12 of the largest boundary speed) and a species has neither a prescribed concentration nor a mass
+        transfer there: its inflow value is then not given."""
+        if self.velocity.kind == "none":
+            return {}
+        speeds = {}
+        for tag in self.tags():
+            edges, pts, shape, wq, normal = self._edge_geo(tag)
+            u = self._boundary_velocity(edges, pts, shape, time)
+            speeds[tag] = (_einsum("eqi,ei->eq", u, normal), np.abs(u).max(initial=0.0))
+        top = max((v[1] for v in speeds.values()), default=0.0)
+        out = {}
+        for tag, (un, _) in speeds.items():
+            if top > 0 and np.any(un < -1e-12 * top):
+                missing = [n for i, n in enumerate(self.names) if (i, tag) not in self.dirichlet
+                           and (i, tag) not in self.transfer]
+                if missing:
+                    out[tag] = missing
+        return out
+
     def factor(self, matrix):
         """SuperLU factors of a free-dof matrix (CSC). The last factorization is kept with a copy of its matrix and
         reused when the next matrix is exactly equal (the same structure and the same values), as the two stage
@@ -1068,6 +1095,14 @@ def solve_species_transport(mesh, *, species, reactions=(), advection_velocity=N
     problem = _Problem(mesh, list(species), list(reactions), advection_velocity, temperature,
                        prescribed_concentration, inward_species_flux, mass_transfer, surface_reactions,
                        species_source_density, stabilization, transient)
+    entering = problem.natural_inflow(0.0 if time is None else float(np.asarray(time, dtype=float).ravel()[0]))
+    if entering:
+        warnings.warn("advection_velocity enters through "
+                      + "; ".join(f"{tag!r} (no prescribed concentration or mass transfer for {', '.join(names)})"
+                                  for tag, names in sorted(entering.items()))
+                      + ": an inflow boundary needs its inlet value in the advective form; give "
+                        "prescribed_concentration, or mass_transfer with k_m = u.n for a Danckwerts inlet, "
+                        "or Newton can stall there", InflowWithoutInletValueWarning, stacklevel=2)
     if not transient:
         if initial_concentration is not None:
             raise ValueError("initial_concentration belongs to a transient run (give time)")
