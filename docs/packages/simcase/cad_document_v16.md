@@ -567,8 +567,10 @@ search and removes nothing.
   18 s without a limit); `complete` is then `false`, `groups` and `kinds` hold what was found so far, and
   neither the server nor Studio stores the reply. Section 7's limit of 500 removed faces does not apply: nothing
   is removed.
-- **Refusals.** The replay's refusals come first. A `<body>` that the document does not make is `CAD_ID_UNKNOWN`
-  at `defeature_survey`; a body the search cannot read (the kernel refuses its faces' classification) is
+- **Refusals.** A value that is not of a body ID's form (1 to 64 letters, digits, `_`, `.` or `-`) is refused by the
+  server with `CAD_SCHEMA` at `/defeature_survey` before the worker runs. The replay's refusals come next. A
+  `<body>` that the document does not make is `CAD_ID_UNKNOWN`
+  at `/defeature_survey`; a body the search cannot read (the kernel refuses its faces' classification) is
   `CAD_DEFEATURE` `kernel` with `message`, without `failed`.
 - **Same bytes.** The rest of the reply is byte for byte the reply of the same replay without the option.
 
