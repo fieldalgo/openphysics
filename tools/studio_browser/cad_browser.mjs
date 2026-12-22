@@ -1707,12 +1707,12 @@ try {
     const nist = await listOf('en', 'nist/nist_ctc_05_asme1_rd.stp'), nistKo = await listOf('ko', 'nist/nist_ctc_05_asme1_rd.stp');
     const repaired = await listOf('en', 'box_vertex_off.step'), grooved = await listOf('ko', 'grooved_two_bands.step');
     check('SD the STEP solid list sums up the file, marks each solid, explains a stated area by an open sheet, and words the repair, in English and Korean',
-      nist?.summary === '2 solids · 1 can be imported · 1 open (1 single face) · 47 faces to merge'
+      nist?.summary === '2 solids · 1 can be imported · 1 open (1 single face) · 47 faces on one surface with a neighbour'
       && JSON.stringify(nist.rows.map(r => [r.key, r.status, r.word, r.notes])) === JSON.stringify([
         ['6535@0', 'open', '✕ Open shell', ['sheet:info']], ['6534@0', 'ok', '✓ Ready', ['mergeable:info']]])
       && nist.parts.length === 1 && nist.parts[0].includes('The difference is the area of the open sheet #6535 (1612.9 mm²), which the file counts and the bodies leave out.')
       && nist.warnings.length === 0
-      && nistKo?.summary === '솔리드 2개 · 가져올 수 있음 1개 · 열림 1개(면 하나짜리 1개) · 합칠 면 47개'
+      && nistKo?.summary === '솔리드 2개 · 가져올 수 있음 1개 · 열림 1개(면 하나짜리 1개) · 이웃과 같은 곡면 위의 면 47개'
       && nistKo.rows[0].word === '✕ 열린 셸' && nistKo.parts[0].includes('차이는 열린 면 #6535의 넓이(1612.9 mm²)로, 파일은 이를 세고 바디에서는 빠집니다.')
       && repaired?.summary === '1 solid · 1 can be imported · 1 repaired on import' && repaired.rows[0].status === 'repair'
       && JSON.stringify(repaired.rows[0].notes) === JSON.stringify(['needs_repair:repair']) && repaired.kernelText === false
