@@ -87,6 +87,7 @@
       "galerkin.fatigue",
       "galerkin.particle_tracing",
       "galerkin.ray_tracing",
+      "galerkin.core_loss",
       "galerkin.cavity",
       "galerkin.material_cavity",
       "galerkin.panel_electrostatics",

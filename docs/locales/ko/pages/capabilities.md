@@ -51,6 +51,7 @@
 | 와전류와 직렬 임피던스 | 2D | 주파수 | 선형 | `eddy_current` | Python만 | 아니요 | [문서](packages/galerkin/eddy_current.md#검증) |
 | 회전체 위 코일 임피던스 | 축대칭 | 주파수 | 선형 | `eddy_current_axisymmetric` | `em.eddy_current_axisymmetric` | 아니요 | [문서](packages/galerkin/eddy_current_axisymmetric.md#검증) |
 | 루프 전류의 인덕턴스 | 축대칭 | 정상 | 선형 | `axisymmetric_inductance` | Python만 | 아니요 | [문서](packages/galerkin/axisymmetric_inductance.md#검증) |
+| 이미 구한 자기장의 철손 | 2D, 축대칭 | 후처리 | — | `core_loss` | Python만 | 아니요 | [문서](packages/galerkin/core_loss.md#검증) |
 | 과도 와전류 | 2D | 과도 | 선형 | `transient_eddy_current` | `em.transient_eddy2d` | 예 | [문서](packages/galerkin/transient_eddy_current.md#검증) |
 | 과도 와전류 | 3D | 과도 | 선형; 비선형 B-H (Python) | `transient_eddy_current3d` | `em.transient_eddy3d` | 아니요 | [문서](packages/simcase/em_transient_eddy3d.md#검증) |
 | 회전각을 지정한 회전기 | 2D | 정상, 과도 | 선형 | `rotating_machine` | `em.rotating_machine2d`, `em.rotating_machine_static2d` | 예 | [문서](packages/galerkin/rotating_machine.md#검증) |
