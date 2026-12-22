@@ -13,6 +13,10 @@ docs/packages/galerkin/electrochemistry.md.
   ``transport="supporting-electrolyte"``, diffusion of every species with an Ohmic potential. Steady, or backward
   Euler over given times.
 
+- Porous electrodes (``porous_regions``): a mesh region with a PorousElectrode carries a solid phase of potential
+  phi_1 on its nodes and a volumetric reaction a i_n with eta = phi_1 - phi - U; a PorousMedium region only scales
+  transport (porosity in the storage term, the effective-transport factor on every diffusivity).
+
 Every unknown is P1. One Newton solve with the exact Jacobian and a backtracking line search on the residual norm
 (the step halves, at most 30 times) runs from the bulk state; there is no continuation in the applied potential.
 Boundary currents and species fluxes are read from the residual (a consistent flux), not from element gradients.
@@ -36,6 +40,7 @@ from .mesh import Mesh
 from ._public import ResultSurface, refuse_text
 
 __all__ = ["FARADAY_CONSTANT", "MOLAR_GAS_CONSTANT", "Species", "ElectrodeReaction", "ElectrolyteBulk",
+           "PorousElectrode", "PorousMedium",
            "CurrentDistributionResult", "TransientCurrentDistributionResult", "ElectrochemistryConvergenceError",
            "solve_secondary_current_distribution", "solve_tertiary_current_distribution"]
 
@@ -52,6 +57,8 @@ LINE_SEARCH_HALVINGS = 30
 
 _G = np.array([0.5 - math.sqrt(0.15), 0.5, 0.5 + math.sqrt(0.15)])  # 3-point Gauss on [0, 1]
 _GW = np.array([5.0, 8.0, 5.0]) / 18.0
+# edge-midpoint rule on a triangle (degree 2): basis values at the three midpoints, weight area/3 each
+_MID = np.array([[0.5, 0.5, 0.0], [0.0, 0.5, 0.5], [0.5, 0.0, 0.5]])
 
 
 class ElectrochemistryConvergenceError(RuntimeError):
@@ -82,13 +89,15 @@ class Species:
 
 @dataclass(frozen=True, kw_only=True)
 class ElectrodeReaction:
-    """One electrode reaction on an exterior edge tag.
+    """One electrode reaction, on an exterior edge tag or in a porous electrode.
 
     i_n = i_0 [prod_j (c_j/c_j,ref)^p_j exp(alpha_a f eta) - prod_j (c_j/c_j,ref)^q_j exp(-alpha_c f eta)],
-    eta = electrode_potential - phi - equilibrium_potential, f = F/(R T); with ``kinetics="linear"``,
+    eta = electrode_potential - phi - equilibrium_potential (in a porous electrode the solid potential phi_1 takes
+    the place of electrode_potential), f = F/(R T); with ``kinetics="linear"``,
     i_n = i_0 (alpha_a + alpha_c) f eta. i_n is anodic (positive leaving the electrode into the electrolyte).
 
-    electrode_potential: the applied electrode potential V_e in V. exchange_current_density: i_0 in A/m^2 at the
+    electrode_potential: the applied electrode potential V_e in V; required on an edge tag, None in a porous
+    electrode. exchange_current_density: i_0 in A/m^2 at the
     reference concentrations. equilibrium_potential: U in V (None: 0 V). electrons: n. stoichiometry: species name
     -> nu_j, the moles of j produced per n electrons of anodic reaction (negative when consumed); the flux of j into
     the electrolyte is nu_j i_n/(n F), and sum z_j nu_j must equal n. anodic_orders / cathodic_orders: species name
@@ -98,8 +107,8 @@ class ElectrodeReaction:
     With order 1 on the reacting species, the zero-current potential is f eta = ln(c/c_ref)/(alpha_a + alpha_c); it
     agrees with the Nernst equation for an n-electron step only if alpha_a + alpha_c = n.
     """
-    electrode_potential: float
     exchange_current_density: float
+    electrode_potential: float | None = None
     anodic_transfer_coefficient: float = 0.5
     cathodic_transfer_coefficient: float = 0.5
     equilibrium_potential: float | None = None
@@ -114,7 +123,8 @@ class ElectrodeReaction:
         for nm in ("electrode_potential", "exchange_current_density", "anodic_transfer_coefficient",
                    "cathodic_transfer_coefficient", "equilibrium_potential", "reference_concentration"):
             refuse_text(nm, getattr(self, nm))
-        _real(self.electrode_potential, "electrode_potential")
+        if self.electrode_potential is not None:
+            _real(self.electrode_potential, "electrode_potential")
         if self.equilibrium_potential is not None:
             _real(self.equilibrium_potential, "equilibrium_potential")
         _positive(self.exchange_current_density, "exchange_current_density")
@@ -150,6 +160,57 @@ class ElectrolyteBulk:
         object.__setattr__(self, "concentration", MappingProxyType(dict(self.concentration)))
 
 
+def _fraction(value, name):
+    v = _real(value, name)
+    if not 0.0 < v <= 1.0:
+        raise ValueError(f"{name} must lie in (0, 1], got {value!r}")
+    return v
+
+
+@dataclass(frozen=True, kw_only=True)
+class PorousMedium:
+    """An inert porous region (a separator matrix): the porosity eps multiplies the storage term and the
+    effective-transport factor eps/tau (a number in (0, 1], so that no Bruggeman exponent is built in) multiplies
+    every species' diffusivity there. Transport only: give a porous region's effective electrolyte conductivity
+    in ``electrical_conductivity``."""
+    porosity: float = 1.0
+    effective_transport_factor: float = 1.0
+
+    def __post_init__(self):
+        for nm in ("porosity", "effective_transport_factor"):
+            refuse_text(nm, getattr(self, nm))
+            _fraction(getattr(self, nm), nm)
+
+
+@dataclass(frozen=True, kw_only=True)
+class PorousElectrode:
+    """A porous electrode region: an electronically conducting solid phase interpenetrating the electrolyte.
+
+    specific_interfacial_area: a in 1/m (interface area per volume). electrical_conductivity: the solid's effective
+    conductivity sigma in S/m. reaction: an ElectrodeReaction with electrode_potential None; the overpotential is
+    eta = phi_1 - phi - U with phi_1 the solid potential, and a i_n is the current per volume passing from the solid
+    into the electrolyte. porosity, effective_transport_factor: as in PorousMedium.
+    """
+    specific_interfacial_area: float
+    electrical_conductivity: float
+    reaction: ElectrodeReaction
+    porosity: float = 1.0
+    effective_transport_factor: float = 1.0
+
+    def __post_init__(self):
+        for nm in ("specific_interfacial_area", "electrical_conductivity", "porosity", "effective_transport_factor"):
+            refuse_text(nm, getattr(self, nm))
+        _positive(self.specific_interfacial_area, "specific_interfacial_area")
+        _positive(self.electrical_conductivity, "electrical_conductivity")
+        _fraction(self.porosity, "porosity")
+        _fraction(self.effective_transport_factor, "effective_transport_factor")
+        if not isinstance(self.reaction, ElectrodeReaction):
+            raise TypeError("PorousElectrode.reaction must be an ElectrodeReaction")
+        if self.reaction.electrode_potential is not None:
+            raise ValueError("a porous electrode's reaction takes no electrode_potential: the solid potential "
+                             "takes its place")
+
+
 def _ro(a, dtype=float):
     a = np.array(a, dtype=dtype)
     a.setflags(write=False)
@@ -160,27 +221,34 @@ def _ro(a, dtype=float):
 class CurrentDistributionResult(ResultSurface):
     """A steady (or one time level's) solution, per metre of depth.
 
-    electric_potential: (N,) electrolyte potential in V. concentration: species name -> (N,) mol/m^3 (the
-    eliminated species included). inward_current_per_depth: edge tag -> the current entering the electrolyte
-    through it, A/m. inward_species_rate_per_depth: edge tag -> {species name -> mol/(m s) entering the
-    electrolyte}. inward_current_density: edge tag -> (node ids, A/m^2 entering the electrolyte): i_n at the nodes
-    of a kinetic electrode, the residual over the lumped edge measure on a prescribed-potential tag.
-    iteration_count, relative_residual: the Newton solve's. Arrays are read-only.
+    electric_potential: (N,) electrolyte potential in V. electrode_potential: (N,) solid potential phi_1 of the
+    porous electrodes in V, NaN at nodes outside them (None without porous electrodes). concentration: species name
+    -> (N,) mol/m^3 (the eliminated species included). inward_current_per_depth: edge tag -> the current entering
+    the domain through it, A/m: into the electrolyte, plus into a porous electrode's solid on a tag where the solid
+    potential is prescribed (a current collector); on an inward_current_density tag, the prescribed total.
+    inward_species_rate_per_depth: edge tag -> {species name -> mol/(m s) entering the electrolyte}.
+    inward_current_density: edge tag -> (node ids, A/m^2 entering the domain): i_n at the nodes of a kinetic
+    electrode, the residual over the lumped edge measure on a prescribed-potential tag. faradaic_current_per_depth:
+    porous electrode region -> the integral of a i_n, A/m, the current passing from the solid into the electrolyte
+    (anodic positive). iteration_count, relative_residual: the Newton solve's. Arrays are read-only.
     """
     electric_potential: np.ndarray
+    electrode_potential: np.ndarray | None
     concentration: Mapping
     inward_current_per_depth: Mapping
     inward_species_rate_per_depth: Mapping
     inward_current_density: Mapping
+    faradaic_current_per_depth: Mapping
     iteration_count: int
     relative_residual: float
 
     coordinate_system = "cartesian"
     BASIS = "planar"
     PER_DEPTH_KIND = "currents and species rates"
-    UNITS = MappingProxyType({"electric_potential": "V", "concentration": "mol/m^3",
+    UNITS = MappingProxyType({"electric_potential": "V", "electrode_potential": "V", "concentration": "mol/m^3",
                               "inward_current_per_depth": "A/m", "inward_species_rate_per_depth": "mol/(m s)",
-                              "inward_current_density": "A/m^2", "iteration_count": "1", "relative_residual": "1"})
+                              "inward_current_density": "A/m^2", "faradaic_current_per_depth": "A/m",
+                              "iteration_count": "1", "relative_residual": "1"})
 
 
 @dataclass(frozen=True, eq=False)
@@ -217,6 +285,12 @@ class _Geometry:
             g[:, k, 1] = (b[:, 0] - a[:, 0]) / det
         self.grad = g
         self.kk = np.einsum("tad,tbd->tab", g, g) * self.area[:, None, None]  # stiffness, unit coefficient
+        # the same with rows summing to exactly zero, applied to differences: K phi without the rounding of a
+        # potential offset (identical in exact arithmetic)
+        k0 = self.kk.copy()
+        k0[:, [0, 1, 2], [0, 1, 2]] = 0.0
+        k0[:, [0, 1, 2], [0, 1, 2]] = -k0.sum(2)
+        self.kk0 = k0
         self.mass = self.area[:, None, None] / 12.0 * (np.ones((3, 3)) + np.eye(3))
         self.rows = np.repeat(t, 3, axis=1)
         self.cols = np.tile(t, (1, 3))
@@ -249,15 +323,63 @@ class _Geometry:
         return self._edges[tag]
 
 
+def _stiff(k0, v):
+    """K v for element matrices with exactly zero row sums, evaluated on differences from the first vertex."""
+    return np.einsum("tab,tb->ta", k0, v - v[:, :1])
+
+
+def _stiff_size(k0, v):
+    """The term sizes of _stiff before cancellation."""
+    return np.einsum("tab,tb->ta", np.abs(k0), np.abs(v - v[:, :1]))
+
+
+def _volume_load(geo, g):
+    """Nodal load of a callback(points) -> per-volume density, by the edge-midpoint rule (degree 2)."""
+    x = geo.nodes[geo.tris]
+    q = np.einsum("qk,tkd->tqd", _MID, x)
+    vals = np.asarray(g(q.reshape(-1, 2)), dtype=float).reshape(-1, 3)
+    load = np.einsum("tq,qa->ta", vals, _MID) * geo.area[:, None] / 3
+    v = np.zeros(len(geo.nodes))
+    np.add.at(v, geo.tris, load)
+    return v
+
+
+def _edge_load(geo, tag, g):
+    """Nodal load of a number or callback(points, outward_normals) -> per-area density on an edge tag (3-point
+    Gauss)."""
+    e, length, n = geo.edges(tag)
+    xa, xb = geo.nodes[e[:, 0]], geo.nodes[e[:, 1]]
+    pts = xa[:, None, :] + _G[None, :, None] * (xb - xa)[:, None, :]
+    if callable(g):
+        vals = np.asarray(g(pts.reshape(-1, 2), np.repeat(n, 3, axis=0)), dtype=float).reshape(-1, 3)
+    else:
+        vals = np.full((len(e), 3), float(g))
+    v = np.zeros(len(geo.nodes))
+    np.add.at(v, e[:, 0], length * (vals * _GW * (1 - _G)).sum(1))
+    np.add.at(v, e[:, 1], length * (vals * _GW * _G).sum(1))
+    return v
+
+
 class _Assembler:
     """Residual, Jacobian and scales of the coupled system."""
 
-    def __init__(self, geo, species, mode, kappa, temperature, electrodes, sources, fluxes):
+    def __init__(self, geo, species, mode, kappa, temperature, electrodes, sources, fluxes, porous=None,
+                 current_sources=None, current_fluxes=None):
         self.geo = geo
         self.N = len(geo.nodes)
+        T = len(geo.tris)
         self.species = list(species)
         self.mode = mode  # "ohmic", "nernst-planck" or "supporting-electrolyte"
-        self.kappa = kappa
+        # per-triangle electrolyte conductivity (Ohmic modes), porosity and effective-transport factor
+        self.kappa = None if kappa is None else np.broadcast_to(np.asarray(kappa, dtype=float), (T,))
+        self.porosity = np.ones(T)
+        self.transport_factor = np.ones(T)
+        self.porous = []  # (region name, triangle ids, PorousElectrode)
+        for name, (tris, medium) in (porous or {}).items():
+            self.porosity[tris] = medium.porosity
+            self.transport_factor[tris] = medium.effective_transport_factor
+            if isinstance(medium, PorousElectrode):
+                self.porous.append((name, tris, medium))
         self.f = FARADAY_CONSTANT / (MOLAR_GAS_CONSTANT * temperature)
         self.electrodes = electrodes
         names = [s.name for s in self.species]
@@ -272,37 +394,24 @@ class _Assembler:
             self.weights = None
         self.fields = self.unknown_species + 1  # + potential
         self.phi = self.unknown_species  # field index of the potential
-        self.sources = {}
-        tri_q = None
-        for name, s in (sources or {}).items():
-            if tri_q is None:
-                x = geo.nodes[geo.tris]
-                tri_q = np.stack([(x[:, 0] + x[:, 1]) / 2, (x[:, 1] + x[:, 2]) / 2, (x[:, 2] + x[:, 0]) / 2], 1)
-            vals = np.asarray(s(tri_q.reshape(-1, 2)), dtype=float).reshape(-1, 3)
-            # midpoint rule (degree 2): basis k is 1/2 at the two midpoints of its edges
-            load = np.empty((len(geo.tris), 3))
-            load[:, 0] = (vals[:, 0] + vals[:, 2]) / 2
-            load[:, 1] = (vals[:, 0] + vals[:, 1]) / 2
-            load[:, 2] = (vals[:, 1] + vals[:, 2]) / 2
-            load *= geo.area[:, None] / 3
-            v = np.zeros(self.N)
-            np.add.at(v, geo.tris, load)
-            self.sources[self.index[name]] = v
+        self.solid = None  # field index of the solid potential phi_1, defined on the porous electrodes' nodes
+        self.solid_nodes = np.zeros(0, dtype=int)
+        if self.porous:
+            self.solid = self.fields
+            self.fields += 1
+            self.solid_nodes = np.unique(geo.tris[np.concatenate([tr for _, tr, _ in self.porous])])
+        self.current_sources = {}  # "electrolyte" / "electrode" -> nodal load of a volumetric current source
+        for phase, g in (current_sources or {}).items():
+            self.current_sources[phase] = _volume_load(geo, g)
+        # nodal load of a prescribed inward electrolyte current density, per tag and in total
+        self.current_flux_loads = {tag: _edge_load(geo, tag, g) for tag, g in (current_fluxes or {}).items()}
+        self.current_fluxes = sum(self.current_flux_loads.values(), np.zeros(self.N))
+        self.sources = {self.index[name]: _volume_load(geo, g) for name, g in (sources or {}).items()}
         self.fluxes = {}  # species index -> nodal load of a prescribed inward flux
         for tag, per in (fluxes or {}).items():
-            e, length, n = geo.edges(tag)
-            xa, xb = geo.nodes[e[:, 0]], geo.nodes[e[:, 1]]
-            pts = xa[:, None, :] + _G[None, :, None] * (xb - xa)[:, None, :]
             for name, g in per.items():
-                if callable(g):
-                    vals = np.asarray(g(pts.reshape(-1, 2), np.repeat(n, 3, axis=0)), dtype=float).reshape(-1, 3)
-                else:
-                    vals = np.full((len(e), 3), float(g))
-                v = np.zeros(self.N)
-                np.add.at(v, e[:, 0], length * (vals * _GW * (1 - _G)).sum(1))
-                np.add.at(v, e[:, 1], length * (vals * _GW * _G).sum(1))
                 i = self.index[name]
-                self.fluxes[i] = self.fluxes.get(i, 0.0) + v
+                self.fluxes[i] = self.fluxes.get(i, 0.0) + _edge_load(geo, tag, g)
 
     # -- fields ---------------------------------------------------------------------------------------------
     def split(self, u):
@@ -337,35 +446,37 @@ class _Assembler:
 
         ph = phi[t]
         gp = np.einsum("tk,tkd->td", ph, geo.grad)
+        mass = self.porosity[:, None, None] * geo.mass
         for s, sp in enumerate(self.species):
             cs = c[s][t]
-            D = sp.diffusion_coefficient
+            D = sp.diffusion_coefficient * self.transport_factor  # (T,) effective diffusivity
+            D2, D3 = D[:, None], D[:, None, None]
             gc = np.einsum("tk,tkd->td", cs, geo.grad)
             gv = geo.grad
             absk = np.abs(geo.kk)
             if self.mode == "nernst-planck":
                 cbar = cs.mean(1)
                 drift = sp.charge_number * f * cbar[:, None] * gp
-                flux_term = D * geo.area[:, None] * np.einsum("td,tad->ta", gc + drift, gv)
+                flux_term = D2 * geo.area[:, None] * np.einsum("td,tad->ta", gc + drift, gv)
                 # term sizes before cancellation: |K| |c| and |z f cbar grad(phi).grad(v)|
-                size = D * (np.einsum("tab,tb->ta", absk, np.abs(cs))
-                            + geo.area[:, None] * np.abs(np.einsum("td,tad->ta", drift, gv)))
-                jc = D * (geo.kk + sp.charge_number * f / 3.0 * geo.area[:, None, None]
-                          * np.einsum("td,tad->ta", gp, gv)[:, :, None])
-                jp = D * sp.charge_number * f * cbar[:, None, None] * geo.kk
+                size = D2 * (np.einsum("tab,tb->ta", absk, np.abs(cs))
+                             + geo.area[:, None] * np.abs(np.einsum("td,tad->ta", drift, gv)))
+                jc = D3 * (geo.kk + sp.charge_number * f / 3.0 * geo.area[:, None, None]
+                           * np.einsum("td,tad->ta", gp, gv)[:, :, None])
+                jp = D3 * sp.charge_number * f * cbar[:, None, None] * geo.kk
             else:
-                flux_term = D * np.einsum("tab,tb->ta", geo.kk, cs)
-                size = D * np.einsum("tab,tb->ta", absk, np.abs(cs))
-                jc = D * geo.kk
+                flux_term = D2 * np.einsum("tab,tb->ta", geo.kk, cs)
+                size = D2 * np.einsum("tab,tb->ta", absk, np.abs(cs))
+                jc = D3 * geo.kk
                 jp = None
             elem = flux_term
             absel = size
             if dt is not None:
                 cp = u_prev[s][t]
-                mterm = np.einsum("tab,tb->ta", geo.mass, cs - cp) / dt
+                mterm = np.einsum("tab,tb->ta", mass, cs - cp) / dt
                 elem = elem + mterm
-                absel = absel + np.einsum("tab,tb->ta", geo.mass, np.abs(cs) + np.abs(cp)) / dt
-                jc = jc + geo.mass / dt
+                absel = absel + np.einsum("tab,tb->ta", mass, np.abs(cs) + np.abs(cp)) / dt
+                jc = jc + mass / dt
             np.add.at(Rs[s], t, elem)
             np.add.at(As[s], t, absel)
             for j, w in self.dspecies(s).items():
@@ -379,10 +490,16 @@ class _Assembler:
                 Rs[s] -= self.fluxes[s]
                 As[s] += np.abs(self.fluxes[s])
         if self.mode != "nernst-planck":
-            term = self.kappa * np.einsum("tab,tb->ta", geo.kk, ph)
+            k2, k3 = self.kappa[:, None], self.kappa[:, None, None]
+            term = k2 * _stiff(geo.kk0, ph)
             np.add.at(Rp, t, term)
-            np.add.at(Ap, t, self.kappa * np.einsum("tab,tb->ta", np.abs(geo.kk), np.abs(ph)))
-            add("p", self.phi, geo.rows, geo.cols, self.kappa * geo.kk)
+            np.add.at(Ap, t, k2 * _stiff_size(geo.kk0, ph))
+            add("p", self.phi, geo.rows, geo.cols, k3 * geo.kk)
+            for load in (self.current_sources.get("electrolyte"), self.current_fluxes):
+                if load is not None:
+                    Rp -= load
+                    Ap += np.abs(load)
+        R1, A1 = self._porous(u, c, phi, Rs, As, Rp, Ap, add)
         # electrodes
         self.electrode_nodal = {}
         for tag, rx in self.electrodes.items():
@@ -421,7 +538,73 @@ class _Assembler:
                     jcm = np.einsum("eq,eq,qa,qb->eab", w, dic, psi, psi)
                     for j, wj in self.dspecies(self.index[nm2]).items():
                         add("p", j, rows, cols, -wj * jcm)
-        return Rs, As, Rp, Ap, trip
+        return Rs, As, Rp, Ap, trip, (R1, A1)
+
+    def solid_potential(self, u):
+        return None if self.solid is None else u[self.solid * self.N:(self.solid + 1) * self.N]
+
+    def faradaic(self, u):
+        """Region -> (per-triangle midpoint values of a i_n, its derivatives, the quadrature weights)."""
+        geo = self.geo
+        c, phi = self.split(u)
+        p1 = self.solid_potential(u)
+        out = {}
+        for name, tris, pe in self.porous:
+            t = geo.tris[tris]
+            rx = pe.reaction
+            phq = phi[t] @ _MID.T  # (T, q)
+            sq = p1[t] @ _MID.T
+            cq = {nm: c[self.index[nm]][t] @ _MID.T for nm in self._kinetic_species(rx)}
+            i_n, di_dphi, di_dc = self.kinetics(rx, phq, cq, solid=sq)
+            w = pe.specific_interfacial_area * geo.area[tris][:, None] / 3.0 * np.ones((1, 3))
+            out[name] = (t, rx, i_n, di_dphi, di_dc, w)
+        return out
+
+    def _porous(self, u, c, phi, Rs, As, Rp, Ap, add):
+        """Solid conduction and the volumetric reaction of the porous electrodes; returns the solid residual and
+        its contribution sizes."""
+        N, geo = self.N, self.geo
+        R1, A1 = np.zeros(N), np.zeros(N)
+        if self.solid is None:
+            return R1, A1
+        p1 = self.solid_potential(u)
+        for (name, tris, pe), (t, rx, i_n, di_dphi, di_dc, w) in zip(self.porous, self.faradaic(u).values()):
+            sig = pe.electrical_conductivity
+            kk = geo.kk[tris]
+            ps = p1[t]
+            np.add.at(R1, t, sig * _stiff(geo.kk0[tris], ps))
+            np.add.at(A1, t, sig * _stiff_size(geo.kk0[tris], ps))
+            rows, cols = geo.rows[tris], geo.cols[tris]
+            add("q", self.solid, rows, cols, sig * kk)
+            load = np.einsum("tq,tq,qa->ta", w, i_n, _MID)  # ∫ a i_n psi_a
+            jphi = np.einsum("tq,tq,qa,qb->tab", w, di_dphi, _MID, _MID)  # d/d phi (electrolyte); d/d phi_1 = -
+            jcs = {nm: np.einsum("tq,tq,qa,qb->tab", w, d, _MID, _MID) for nm, d in di_dc.items()}
+            # solid: + ∫ a i_n v (the reaction takes current out of the solid)
+            np.add.at(R1, t, load)
+            np.add.at(A1, t, np.abs(load))
+            add("q", self.phi, rows, cols, jphi)
+            add("q", self.solid, rows, cols, -jphi)
+            for nm, jcm in jcs.items():
+                for j, wj in self.dspecies(self.index[nm]).items():
+                    add("q", j, rows, cols, wj * jcm)
+            # electrolyte: species sources nu a i_n/(nF), or - ∫ a i_n v in the Ohmic potential equation
+            targets = [(("s", self.index[nm]), Rs[self.index[nm]], As[self.index[nm]],
+                        nu / (rx.electrons * FARADAY_CONSTANT)) for nm, nu in rx.stoichiometry.items()]
+            if self.mode != "nernst-planck":
+                targets.append(("p", Rp, Ap, 1.0))
+            for rb, R, A, coef in targets:
+                np.add.at(R, t, -coef * load)
+                np.add.at(A, t, np.abs(coef * load))
+                add(rb, self.phi, rows, cols, -coef * jphi)
+                add(rb, self.solid, rows, cols, coef * jphi)
+                for nm, jcm in jcs.items():
+                    for j, wj in self.dspecies(self.index[nm]).items():
+                        add(rb, j, rows, cols, -coef * wj * jcm)
+        load = self.current_sources.get("electrode")
+        if load is not None:
+            R1 -= load
+            A1 += np.abs(load)
+        return R1, A1
 
     def _fields_of_potential(self):
         return {self.phi: 1.0}
@@ -430,10 +613,11 @@ class _Assembler:
     def _kinetic_species(rx):
         return set(rx.anodic_orders) | set(rx.cathodic_orders)
 
-    def kinetics(self, rx, phi, conc):
+    def kinetics(self, rx, phi, conc, solid=None):
+        """i_n, d i_n/d phi (electrolyte; d/d phi_1 is its negative) and d i_n/d c_j at given values."""
         f = self.f
         i0, aa, ac = rx.exchange_current_density, rx.anodic_transfer_coefficient, rx.cathodic_transfer_coefficient
-        eta = rx.electrode_potential - phi - _equilibrium(rx)
+        eta = (rx.electrode_potential if solid is None else solid) - phi - _equilibrium(rx)
         if rx.kinetics == "linear":
             return i0 * (aa + ac) * f * eta, np.full_like(eta, -i0 * (aa + ac) * f), {}
         with np.errstate(over="ignore", invalid="ignore", divide="ignore"):
@@ -471,7 +655,7 @@ class _Solver:
 
     def system(self, u, prev, dt):
         asm, N = self.asm, self.asm.N
-        Rs, As, Rp, Ap, trip = asm.assemble(u, prev, dt)
+        Rs, As, Rp, Ap, trip, (R1, A1) = asm.assemble(u, prev, dt)
         # rows: species blocks for the unknown species, then the potential/charge block
         R = np.zeros(asm.fields * N)
         A = np.zeros(asm.fields * N)
@@ -483,13 +667,18 @@ class _Solver:
             Aq = FARADAY_CONSTANT * sum(abs(sp.charge_number) * a for sp, a in zip(asm.species, As))
         else:
             Rq, Aq = Rp, Ap
-        R[asm.phi * N:] = Rq
-        A[asm.phi * N:] = Aq
+        R[asm.phi * N:(asm.phi + 1) * N] = Rq
+        A[asm.phi * N:(asm.phi + 1) * N] = Aq
+        if asm.solid is not None:
+            R[asm.solid * N:] = R1
+            A[asm.solid * N:] = A1
         rows, cols, vals = [], [], []
         for key, parts in trip.items():
             rb, cf = key
             if rb == "p":
                 blocks = [(asm.phi, 1.0)]
+            elif rb == "q":
+                blocks = [(asm.solid, 1.0)]
             else:
                 s = rb[1]
                 blocks = []
@@ -512,6 +701,14 @@ class _Solver:
         for b in range(self.asm.fields):
             blk = A[b * N:(b + 1) * N][~self.fixed[b * N:(b + 1) * N]]
             out.append(float(blk.max()) if blk.size else 0.0)
+        # the solid and the electrolyte charge rows are both current balances (A/m): while one has no terms yet
+        # (the solid at a zero start), it takes the other's scale
+        sol, phi = self.asm.solid, self.asm.phi
+        if sol is not None:
+            if out[sol] == 0.0:
+                out[sol] = out[phi]
+            elif out[phi] == 0.0:
+                out[phi] = out[sol]
         return out
 
     def measure(self, R, sc):
@@ -526,7 +723,8 @@ class _Solver:
             m = float(np.abs(r).max())
             if s > 0:
                 rel = max(rel, m / s)
-                merit += float(r @ r) / (s * s)
+                with np.errstate(over="ignore"):  # a rejected line-search trial may overflow to inf
+                    merit += float(r @ r) / (s * s)
             elif m > 0:
                 return math.inf, math.inf
         return rel, merit
@@ -624,9 +822,11 @@ def _mapping(value, name):
     return dict(value)
 
 
-def _check_reaction(tag, rx, names, species, mode):
+def _check_reaction(tag, rx, names, species, mode, porous=False):
     if not isinstance(rx, ElectrodeReaction):
         raise TypeError(f"electrode {tag!r} must be an ElectrodeReaction")
+    if not porous and rx.electrode_potential is None:
+        raise ValueError(f"electrodes[{tag!r}] needs an electrode_potential")
     if rx.kinetics not in ("butler-volmer", "linear"):
         raise ValueError(f"electrodes[{tag!r}].kinetics must be 'butler-volmer' or 'linear'")
     if rx.kinetics == "linear" and (rx.anodic_orders or rx.cathodic_orders):
@@ -647,7 +847,8 @@ def _check_reaction(tag, rx, names, species, mode):
             raise ValueError(f"electrodes[{tag!r}]: sum z_j nu_j = {balance} must equal electrons = {rx.electrons}")
 
 
-def _result(asm, solver, u, it, rel, prev=None, dt=None, potential_tags=(), bulk_tags=(), conc_tags=()):
+def _result(asm, solver, u, it, rel, prev=None, dt=None, potential_tags=(), bulk_tags=(), conc_tags=(),
+            solid_tags=()):
     N = asm.N
     Rs, R, A, J = solver.system(u, prev, dt)
     c, phi = asm.split(u)
@@ -657,26 +858,39 @@ def _result(asm, solver, u, it, rel, prev=None, dt=None, potential_tags=(), bulk
     if asm.mode == "nernst-planck":
         Rq = FARADAY_CONSTANT * sum(sp.charge_number * r for sp, r in zip(asm.species, Rs))
     else:
-        Rq = R[asm.phi * N:]
-    # lumped edge measure per node and tag, to share a node between Dirichlet tags
-    dtags = sorted(set(potential_tags) | set(bulk_tags) | set(conc_tags))
-    lumped = {}
-    for tag in dtags:
-        e, length, _ = geo.edges(tag)
-        m = np.zeros(N)
-        np.add.at(m, e[:, 0], length / 2)
-        np.add.at(m, e[:, 1], length / 2)
-        lumped[tag] = m
-    total = sum(lumped.values()) if lumped else np.zeros(N)
-    for tag in dtags:
-        e, _, _ = geo.edges(tag)
-        nodes = np.unique(e)
-        share = lumped[tag][nodes] / total[nodes]
-        if tag in potential_tags or tag in bulk_tags:
+        Rq = R[asm.phi * N:(asm.phi + 1) * N]
+    R1 = None if asm.solid is None else R[asm.solid * N:]
+    # lumped edge measure per node and tag, to share a node between Dirichlet tags of one field
+    def shares(tags):
+        lumped = {}
+        for tag in tags:
+            e, length, _ = geo.edges(tag)
+            m = np.zeros(N)
+            np.add.at(m, e[:, 0], length / 2)
+            np.add.at(m, e[:, 1], length / 2)
+            lumped[tag] = m
+        total = sum(lumped.values()) if lumped else np.zeros(N)
+        out = {}
+        for tag in tags:
+            nodes = _nodes_of(geo, tag)
+            out[tag] = (nodes, lumped[tag][nodes] / total[nodes], lumped[tag][nodes])
+        return out
+
+    ptags = set(potential_tags) | set(bulk_tags)
+    electrolyte = shares(sorted(ptags | set(conc_tags)))
+    for tag, (nodes, share, lump) in electrolyte.items():
+        if tag in ptags:
             current[tag] = float((Rq[nodes] * share).sum())
-            density[tag] = (_ro(nodes, int), _ro(Rq[nodes] * share / lumped[tag][nodes]))
+            density[tag] = Rq[nodes] * share / lump
         sflux[tag] = MappingProxyType({sp.name: float((Rs[i][nodes] * share).sum())
                                        for i, sp in enumerate(asm.species)})
+    for tag, (nodes, share, lump) in shares(sorted(solid_tags)).items():
+        current[tag] = current.get(tag, 0.0) + float((R1[nodes] * share).sum())
+        density[tag] = density.get(tag, 0.0) + R1[nodes] * share / lump
+    for tag in list(density):
+        density[tag] = (_ro(_nodes_of(geo, tag), int), _ro(density[tag]))
+    for tag, load in asm.current_flux_loads.items():
+        current[tag] = current.get(tag, 0.0) + float(load.sum())
     for tag, rx in asm.electrodes.items():
         e, length, _ = geo.edges(tag)
         psi = np.stack([1 - _G, _G], axis=1)
@@ -690,10 +904,18 @@ def _result(asm, solver, u, it, rel, prev=None, dt=None, potential_tags=(), bulk
         nodes = np.unique(e)
         ni, _, _ = asm.kinetics(rx, phi[nodes], {nm: c[asm.index[nm]][nodes] for nm in cq})
         density[tag] = (_ro(nodes, int), _ro(ni))
-    return CurrentDistributionResult(electric_potential=_ro(phi), concentration=MappingProxyType(conc),
+    faradaic = {name: float((w * i_n).sum()) for name, (_, _, i_n, _, _, w) in asm.faradaic(u).items()}
+    solid = None
+    if asm.solid is not None:
+        solid = np.full(N, np.nan)
+        solid[asm.solid_nodes] = asm.solid_potential(u)[asm.solid_nodes]
+        solid = _ro(solid)
+    return CurrentDistributionResult(electric_potential=_ro(phi), electrode_potential=solid,
+                                     concentration=MappingProxyType(conc),
                                      inward_current_per_depth=MappingProxyType(current),
                                      inward_species_rate_per_depth=MappingProxyType(sflux),
                                      inward_current_density=MappingProxyType(density),
+                                     faradaic_current_per_depth=MappingProxyType(faradaic),
                                      iteration_count=int(it), relative_residual=float(rel))
 
 
@@ -715,40 +937,123 @@ def _nodes_of(geo, tag):
     return np.unique(e)
 
 
+def _conductivity(geo, value):
+    """A positive scalar, or region name -> positive S/m, as a per-triangle array."""
+    refuse_text("electrical_conductivity", value)
+    if isinstance(value, Mapping):
+        for nm, v in value.items():
+            refuse_text("electrical_conductivity", v)
+            _positive(v, f"electrical_conductivity[{nm!r}]")
+        try:
+            return np.asarray(geo.mesh.by_region(dict(value)), dtype=float)
+        except KeyError as exc:
+            raise ValueError(f"electrical_conductivity: {exc.args[0]}") from None
+    return _positive(value, "electrical_conductivity")
+
+
+def _porous_regions(geo, porous_regions, names, species, mode):
+    """region name -> (triangle ids, PorousElectrode or PorousMedium)."""
+    regions = _mapping(porous_regions, "porous_regions")
+    if not regions:
+        return {}
+    mesh = geo.mesh
+    if mesh.regions is None or mesh.region_names is None:
+        raise ValueError("porous_regions needs a mesh with named regions")
+    out = {}
+    for name, medium in regions.items():
+        if name not in mesh.region_names:
+            raise ValueError(f"porous_regions names unknown region {name!r}; the mesh has {mesh.region_names}")
+        if isinstance(medium, PorousElectrode):
+            _check_reaction(name, medium.reaction, names, species, mode, porous=True)
+        elif not isinstance(medium, PorousMedium):
+            raise TypeError(f"porous_regions[{name!r}] must be a PorousElectrode or a PorousMedium")
+        elif mode == "ohmic":
+            raise ValueError(f"porous_regions[{name!r}]: a PorousMedium only scales species transport; in the "
+                             "secondary distribution give the region's conductivity in electrical_conductivity")
+        out[name] = (np.flatnonzero(mesh.regions == mesh.region_names.index(name)), medium)
+    return out
+
+
+def _solid_dirichlet(asm, geo, prescribed):
+    """Dirichlet entries of the solid potential: the prescribed tags, and 0 off the porous electrodes."""
+    out = {}
+    if asm.solid is None:
+        if prescribed:
+            raise ValueError("prescribed_electrode_potential needs a porous electrode")
+        return out
+    off = np.setdiff1d(np.arange(asm.N), asm.solid_nodes)
+    if off.size:
+        out[(asm.solid, tuple(off))] = 0.0
+    for tag, v in prescribed.items():
+        nodes = _nodes_of(geo, tag)
+        if not np.all(np.isin(nodes, asm.solid_nodes)):
+            raise ValueError(f"prescribed_electrode_potential[{tag!r}]: the tag must lie on a porous electrode")
+        out[(asm.solid, tuple(nodes))] = _at(v, geo.nodes[nodes], f"prescribed_electrode_potential[{tag!r}]")
+    return out
+
+
+def _current_sources(value):
+    sources = _mapping(value, "current_source_density")
+    for phase, g in sources.items():
+        if phase not in ("electrolyte", "electrode"):
+            raise ValueError("current_source_density keys are 'electrolyte' and 'electrode'")
+        if not callable(g):
+            raise TypeError(f"current_source_density[{phase!r}] must be a callback(points) -> A/m^3")
+    return sources
+
+
 def solve_secondary_current_distribution(mesh, *, electrical_conductivity, temperature, electrodes=None,
-                                         prescribed_electric_potential=None):
+                                         prescribed_electric_potential=None, porous_regions=None,
+                                         prescribed_electrode_potential=None, inward_current_density=None,
+                                         current_source_density=None):
     """Primary or secondary current distribution in an Ohmic electrolyte, per metre of depth.
 
-    electrical_conductivity: the electrolyte's kappa in S/m (a positive scalar). temperature: T in K (enters
-    f = F/(R T)). electrodes: edge tag -> ElectrodeReaction (no reaction orders or stoichiometry: the concentrations
-    are uniform). prescribed_electric_potential: edge tag -> the electrolyte potential in V there (a
-    primary-distribution electrode, or a reference). Other exterior edges are insulated. Returns a
+    electrical_conductivity: the electrolyte's kappa in S/m, a positive scalar or region name -> S/m (in a porous
+    region, the effective conductivity). temperature: T in K (enters f = F/(R T)). electrodes: edge tag ->
+    ElectrodeReaction (no reaction orders or stoichiometry: the concentrations are uniform).
+    prescribed_electric_potential: edge tag -> the electrolyte potential in V there, a number or callback(points)
+    (a primary-distribution electrode, or a reference). porous_regions: region name -> PorousElectrode.
+    prescribed_electrode_potential: edge tag -> the solid potential in V on a porous electrode's current collector
+    (a number or callback(points)); the solid is insulated elsewhere. inward_current_density: edge tag -> the
+    current density entering the electrolyte in A/m^2, a number or callback(points, outward_normals).
+    current_source_density: {"electrolyte" or "electrode": callback(points) -> A/m^3}, a volumetric current source
+    (div i = s) in the electrolyte or a porous electrode's solid. Other exterior edges are insulated. Returns a
     CurrentDistributionResult. A str for a quantity raises TypeError.
     """
-    for name, value in (("electrical_conductivity", electrical_conductivity), ("temperature", temperature)):
-        refuse_text(name, value)
+    refuse_text("temperature", temperature)
     potential = _mapping(prescribed_electric_potential, "prescribed_electric_potential")
+    solid_potential = _mapping(prescribed_electrode_potential, "prescribed_electrode_potential")
+    current_flux = _mapping(inward_current_density, "inward_current_density")
+    sources = _current_sources(current_source_density)
     electrodes = dict(electrodes or {})
     geo = _Geometry(mesh)
-    kappa = _positive(electrical_conductivity, "electrical_conductivity")
+    kappa = _conductivity(geo, electrical_conductivity)
     T = _positive(temperature, "temperature")
     for tag, rx in electrodes.items():
         _check_reaction(tag, rx, set(), (), "ohmic")
-    if not potential and not electrodes:
-        raise ValueError("give at least one electrode or prescribed electric potential")
-    asm = _Assembler(geo, (), "ohmic", kappa, T, electrodes, None, None)
-    dirichlet = {(asm.phi, tuple(_nodes_of(geo, tag))): _real(v, f"prescribed_electric_potential[{tag!r}]")
-                 for tag, v in potential.items()}
+    porous = _porous_regions(geo, porous_regions, set(), (), "ohmic")
+    if not potential and not electrodes and not solid_potential:
+        raise ValueError("give at least one electrode, prescribed electric potential or prescribed electrode "
+                         "potential")
+    asm = _Assembler(geo, (), "ohmic", kappa, T, electrodes, None, None, porous, sources, current_flux)
+    dirichlet = {}
+    for tag, v in potential.items():
+        nodes = _nodes_of(geo, tag)
+        dirichlet[(asm.phi, tuple(nodes))] = _at(v, geo.nodes[nodes], f"prescribed_electric_potential[{tag!r}]")
+    dirichlet.update(_solid_dirichlet(asm, geo, solid_potential))
     solver = _Solver(asm, dirichlet)
-    u, it, rel = solver.solve(np.zeros(asm.fields * asm.N))
-    return _result(asm, solver, u, it, rel, potential_tags=tuple(potential))
+    u0 = np.zeros(asm.fields * asm.N)
+    u, it, rel = solver.solve(u0)
+    return _result(asm, solver, u, it, rel, potential_tags=tuple(potential), solid_tags=tuple(solid_potential))
 
 
 def solve_tertiary_current_distribution(mesh, *, species, temperature, bulk, electrodes=None,
                                         transport="nernst-planck", electrical_conductivity=None,
                                         prescribed_concentration=None, prescribed_electric_potential=None,
                                         inward_species_flux=None, species_source_density=None,
-                                        initial_concentration=None, time=None):
+                                        initial_concentration=None, time=None, porous_regions=None,
+                                        prescribed_electrode_potential=None, inward_current_density=None,
+                                        current_source_density=None):
     """Tertiary current distribution with dilute species transport, per metre of depth.
 
     species: sequence of Species (with ``transport="nernst-planck"`` the last one is eliminated by
@@ -762,7 +1067,11 @@ def solve_tertiary_current_distribution(mesh, *, species, temperature, bulk, ele
     callback(points, outward_normals)}. species_source_density: species name -> callback(points) -> mol/(m^3 s).
     initial_concentration: species name -> a scalar or (N,) array, the initial state and the Newton start
     (default: the first bulk tag's values). time: None for steady state, or increasing times in s for backward
-    Euler from time[0].
+    Euler from time[0]. porous_regions: region name -> PorousElectrode or PorousMedium (porosity in the storage
+    term, the effective-transport factor on every diffusivity; in the supporting-electrolyte mode the region's
+    effective conductivity comes from ``electrical_conductivity``, a scalar or region name -> S/m).
+    prescribed_electrode_potential, current_source_density: as in solve_secondary_current_distribution (the
+    "electrolyte" source and inward_current_density only in the supporting-electrolyte mode).
 
     Returns a CurrentDistributionResult (steady) or a TransientCurrentDistributionResult. A str for a quantity
     raises TypeError.
@@ -775,6 +1084,9 @@ def solve_tertiary_current_distribution(mesh, *, species, temperature, bulk, ele
     inward_species_flux = _mapping(inward_species_flux, "inward_species_flux")
     species_source_density = _mapping(species_source_density, "species_source_density")
     initial_concentration = _mapping(initial_concentration, "initial_concentration")
+    solid_potential = _mapping(prescribed_electrode_potential, "prescribed_electrode_potential")
+    current_flux = _mapping(inward_current_density, "inward_current_density")
+    sources = _current_sources(current_source_density)
     geo = _Geometry(mesh)
     T = _positive(temperature, "temperature")
     species = tuple(species)
@@ -792,12 +1104,16 @@ def solve_tertiary_current_distribution(mesh, *, species, temperature, bulk, ele
             raise ValueError("with Nernst-Planck transport the conductivity follows from the concentrations")
         if prescribed_concentration:
             raise ValueError("prescribed_concentration is for the supporting-electrolyte mode; use bulk")
+        if current_flux or "electrolyte" in sources:
+            raise ValueError("with Nernst-Planck transport the electrolyte current is carried by the species: give "
+                             "inward_species_flux or species_source_density")
         kappa = None
     else:
-        kappa = _positive(electrical_conductivity, "electrical_conductivity")
+        kappa = _conductivity(geo, electrical_conductivity)
     electrodes = dict(electrodes or {})
     for tag, rx in electrodes.items():
         _check_reaction(tag, rx, set(names), species, transport)
+    porous = _porous_regions(geo, porous_regions, set(names), species, transport)
     for group, label in ((inward_species_flux, "inward_species_flux"),):
         for tag, per in group.items():
             for nm in per:
@@ -823,7 +1139,8 @@ def solve_tertiary_current_distribution(mesh, *, species, temperature, bulk, ele
             if np.any(np.abs(q) > 1e-12 * np.maximum(ref, 1e-300)):
                 raise ValueError(f"bulk[{tag!r}] is not electroneutral (max |sum z c| = {np.abs(q).max()})")
         bulk_values[tag] = (nodes, vals, pot)
-    asm = _Assembler(geo, species, transport, kappa, T, electrodes, species_source_density, inward_species_flux)
+    asm = _Assembler(geo, species, transport, kappa, T, electrodes, species_source_density, inward_species_flux,
+                     porous, sources, current_flux)
     N = asm.N
     dirichlet = {}
     for tag, (nodes, vals, pot) in bulk_values.items():
@@ -839,7 +1156,9 @@ def solve_tertiary_current_distribution(mesh, *, species, temperature, bulk, ele
                 raise ValueError(f"prescribed_concentration[{tag!r}] names unknown species {nm!r}")
             dirichlet[(asm.index[nm], nodes)] = _real(v, f"prescribed_concentration[{tag!r}][{nm!r}]")
     for tag, v in potential.items():
-        dirichlet[(asm.phi, tuple(_nodes_of(geo, tag)))] = _real(v, f"prescribed_electric_potential[{tag!r}]")
+        nodes = _nodes_of(geo, tag)
+        dirichlet[(asm.phi, tuple(nodes))] = _at(v, geo.nodes[nodes], f"prescribed_electric_potential[{tag!r}]")
+    dirichlet.update(_solid_dirichlet(asm, geo, solid_potential))
     solver = _Solver(asm, dirichlet)
     first = next(iter(bulk.values()), None)
     u0 = np.zeros(asm.fields * N)
@@ -852,28 +1171,36 @@ def solve_tertiary_current_distribution(mesh, *, species, temperature, bulk, ele
         else:
             raise ValueError(f"no initial or bulk concentration for {nm}")
     if first is not None and first.electric_potential is not None:
-        u0[asm.phi * N:] = _at(first.electric_potential, geo.nodes, "bulk electric_potential")
+        u0[asm.phi * N:(asm.phi + 1) * N] = _at(first.electric_potential, geo.nodes, "bulk electric_potential")
     ptags = tuple(potential) + tuple(t for t, b in bulk.items() if b.electric_potential is not None)
     btags = tuple(bulk)
     ctags = tuple(prescribed_concentration)
+    stags = tuple(solid_potential)
     if time is None:
         u, it, rel = solver.solve(u0)
-        return _result(asm, solver, u, it, rel, potential_tags=ptags, bulk_tags=btags, conc_tags=ctags)
+        return _result(asm, solver, u, it, rel, potential_tags=ptags, bulk_tags=btags, conc_tags=ctags,
+                       solid_tags=stags)
     times = np.asarray(time, dtype=float)
     if times.ndim != 1 or len(times) < 2 or not np.all(np.diff(times) > 0):
         raise ValueError("time must be an increasing sequence of at least two values")
     # state 0 records the initial concentrations and the start potential (the potential is algebraic)
     c0, p0 = asm.split(u0)
+    s0 = None
+    if asm.solid is not None:
+        s0 = np.full(N, np.nan)
+        s0[asm.solid_nodes] = asm.solid_potential(u0)[asm.solid_nodes]
+        s0 = _ro(s0)
     states = [CurrentDistributionResult(
-        electric_potential=_ro(p0), concentration=MappingProxyType({sp.name: _ro(c0[i])
-                                                                   for i, sp in enumerate(species)}),
+        electric_potential=_ro(p0), electrode_potential=s0,
+        concentration=MappingProxyType({sp.name: _ro(c0[i]) for i, sp in enumerate(species)}),
         inward_current_per_depth=MappingProxyType({}), inward_species_rate_per_depth=MappingProxyType({}),
-        inward_current_density=MappingProxyType({}), iteration_count=0, relative_residual=0.0)]
+        inward_current_density=MappingProxyType({}), faradaic_current_per_depth=MappingProxyType({}),
+        iteration_count=0, relative_residual=0.0)]
     u = u0
     for k in range(1, len(times)):
         dt = times[k] - times[k - 1]
         prev, _ = asm.split(u)
         prev = [p.copy() for p in prev]
         u, it, rel = solver.solve(u, prev, dt)
-        states.append(_result(asm, solver, u, it, rel, prev, dt, ptags, btags, ctags))
+        states.append(_result(asm, solver, u, it, rel, prev, dt, ptags, btags, ctags, stags))
     return TransientCurrentDistributionResult(time=_ro(times), states=tuple(states))
