@@ -4,13 +4,14 @@
 
 `galerkin.electrochemistry` computes primary, secondary and tertiary current distributions in a dilute electrolyte.
 It solves dilute species transport (Nernst–Planck with electroneutrality, or diffusion with a supporting electrolyte)
-and Butler–Volmer electrode kinetics on P1 triangles. Inputs are SI, and planar results are per metre of depth.
+and Butler–Volmer electrode kinetics on P1 triangles, with electrodes on boundary edges or porous electrodes in mesh
+regions. Inputs are SI, and planar results are per metre of depth.
 
 ```python
 from galerkin import electrochemistry as ec
 ```
 
-Battery cells, porous electrodes, flow, concentrated solutions, double layers (Poisson–Nernst–Planck), homogeneous
+Battery cells (solid-phase diffusion, P2D), flow, concentrated solutions, double layers (Poisson–Nernst–Planck), homogeneous
 reactions, temperature dependence, more than one reaction per electrode, axisymmetric models and 3D are outside this
 module.
 
@@ -31,7 +32,26 @@ f = F/(R T), with T the `temperature`.
 - **Supporting-electrolyte mode.** With `transport="supporting-electrolyte"`, every species diffuses (N_i = −D_i ∇c_i)
   and the potential solves ∇·(−κ ∇φ) = 0, with κ the `electrical_conductivity`.
 
-**Ohmic electrolyte** (`solve_secondary_current_distribution`): ∇·(−κ ∇φ) = 0 with uniform concentrations.
+**Ohmic electrolyte** (`solve_secondary_current_distribution`): ∇·(−κ ∇φ) = 0 with uniform concentrations. κ is a
+scalar, or one value per mesh region (`{region name: S/m}`), which is how a porous region's effective conductivity
+enters.
+
+**Porous electrodes** (`porous_regions={region name: PorousElectrode(...)}`):
+- **Phases.** The region holds a solid phase of potential φ₁ (the `electrode_potential` of the result) besides the
+  electrolyte potential φ. φ₁ is a P1 field on the region's nodes only. Free-electrolyte regions carry φ alone; across
+  a porous/free interface φ and the electrolyte current are continuous, and the solid is insulated there.
+- **Equations.** With a the `specific_interfacial_area` and σ the solid's effective `electrical_conductivity`:
+  - solid: ∇·(−σ ∇φ₁) = −a i_n + s₁;
+  - electrolyte, Ohmic: ∇·(−κ ∇φ) = a i_n + s₂;
+  - with transport, each species: ε ∂c_i/∂t + ∇·N_i = a ν_i i_n/(n F) + s_i, with D_i replaced by (ε/τ) D_i.
+- **Kinetics.** i_n is the region's `reaction`, an `ElectrodeReaction` without `electrode_potential`:
+  η = φ₁ − φ − U.
+- **Transport factors.** ε is the `porosity` (it multiplies the storage term; ε = 1 in free electrolyte). ε/τ is the
+  `effective_transport_factor`, given directly as a number in (0, 1], so no Bruggeman exponent is built in.
+- **Sources.** s₁ and s₂ are `current_source_density` (`{"electrode": …, "electrolyte": …}`, A/m³, div i = s), zero
+  unless given; they exist for manufactured solutions.
+- **Inert porous regions.** `PorousMedium(porosity, effective_transport_factor)` scales transport in a separator
+  matrix without a solid phase.
 
 **Electrode kinetics** (`ElectrodeReaction` on an exterior edge tag). The current density i_n is anodic: positive when
 the current leaves the electrode into the electrolyte.
@@ -54,16 +74,25 @@ the current leaves the electrode into the electrolyte.
   values are numbers or callbacks of the points). With Nernst–Planck the values must be electroneutral to 1e-12;
 - a prescribed concentration (`prescribed_concentration`, supporting-electrolyte mode only);
 - a prescribed potential (`prescribed_electric_potential`), which is a primary-distribution electrode or a reference;
-- a prescribed species flux (`inward_species_flux`, positive into the electrolyte).
+- a prescribed species flux (`inward_species_flux`, positive into the electrolyte);
+- a prescribed current density into the electrolyte (`inward_current_density`, in the Ohmic modes);
+- a porous electrode's current collector (`prescribed_electrode_potential`: the solid potential on a tag of the
+  region's nodes). The solid is insulated on every other edge.
+
+Prescribed potentials and current densities are numbers or callbacks of the points (and, for current densities, of
+the outward normals).
 
 **Discretisation.**
-- **Fields:** every unknown is P1. Electrode terms use 3-point Gauss quadrature per edge, and sources the edge-midpoint
-  rule.
+- **Fields:** every unknown is P1. Electrode terms use 3-point Gauss quadrature per edge. Sources and the porous
+  reaction a i_n use the edge-midpoint rule (degree 2) per triangle, with its exact derivatives in the Jacobian.
 - **Newton:** one monolithic Newton solve with the exact Jacobian and a sparse LU. A backtracking line search halves
   the step until the residual norm falls, at most 30 times. The start is the bulk state, or the previous step's state
   in time; there is no continuation in the applied potential.
 - **Convergence:** a solve is accepted when the residual of every equation block is at most 1e-10 relative to the size
-  of its terms before cancellation (|K||c|, the migration and storage terms). It iterates on towards 1e-13 while
+  of its terms before cancellation (|K||c|, the migration and storage terms). The potential and solid-potential
+  rows evaluate K φ on differences within each element (element matrices with exactly zero row sums), so their
+  term sizes are |K||Δφ| and an offset in φ does not hide the residual in rounding. While one of these two current
+  rows has no terms yet (the solid at a zero start), it takes the other's size. It iterates on towards 1e-13 while
   that still gains a factor of 10, within 50 iterations. Otherwise it raises `ElectrochemistryConvergenceError` with
   the residual history.
 - **Time:** backward Euler; the potential is algebraic.
@@ -74,27 +103,37 @@ the current leaves the electrode into the electrolyte.
 
 | Name | What it is |
 |---|---|
-| `solve_secondary_current_distribution(mesh, *, electrical_conductivity, temperature, electrodes=None, prescribed_electric_potential=None)` | primary and secondary distributions |
-| `solve_tertiary_current_distribution(mesh, *, species, temperature, bulk, electrodes=None, transport="nernst-planck", electrical_conductivity=None, prescribed_concentration=None, prescribed_electric_potential=None, inward_species_flux=None, species_source_density=None, initial_concentration=None, time=None)` | tertiary distribution; steady, or backward Euler over `time` |
+| `solve_secondary_current_distribution(mesh, *, electrical_conductivity, temperature, electrodes=None, prescribed_electric_potential=None, porous_regions=None, prescribed_electrode_potential=None, inward_current_density=None, current_source_density=None)` | primary and secondary distributions |
+| `solve_tertiary_current_distribution(mesh, *, species, temperature, bulk, electrodes=None, transport="nernst-planck", electrical_conductivity=None, prescribed_concentration=None, prescribed_electric_potential=None, inward_species_flux=None, species_source_density=None, initial_concentration=None, time=None, porous_regions=None, prescribed_electrode_potential=None, inward_current_density=None, current_source_density=None)` | tertiary distribution; steady, or backward Euler over `time` (`inward_current_density` and the `"electrolyte"` source only in the supporting-electrolyte mode) |
 | `Species(name, charge_number, diffusion_coefficient)` | a dissolved species (keyword-only) |
-| `ElectrodeReaction(electrode_potential, exchange_current_density, anodic_transfer_coefficient=0.5, cathodic_transfer_coefficient=0.5, equilibrium_potential=None, electrons=1, stoichiometry, anodic_orders, cathodic_orders, reference_concentration, kinetics="butler-volmer")` | one electrode reaction (keyword-only) |
+| `ElectrodeReaction(exchange_current_density, electrode_potential=None, anodic_transfer_coefficient=0.5, cathodic_transfer_coefficient=0.5, equilibrium_potential=None, electrons=1, stoichiometry, anodic_orders, cathodic_orders, reference_concentration, kinetics="butler-volmer")` | one electrode reaction (keyword-only); `electrode_potential` is required on an edge tag and absent in a porous electrode |
+| `PorousElectrode(specific_interfacial_area, electrical_conductivity, reaction, porosity=1.0, effective_transport_factor=1.0)` | a porous electrode region (keyword-only) |
+| `PorousMedium(porosity=1.0, effective_transport_factor=1.0)` | an inert porous region, transport only (keyword-only) |
 | `ElectrolyteBulk(concentration, electric_potential=None)` | a bulk boundary (keyword-only) |
 | `CurrentDistributionResult` | the fields below |
 | `TransientCurrentDistributionResult` | `time` and one `CurrentDistributionResult` per time in `states`; index 0 is the initial state |
 
 `CurrentDistributionResult` fields:
 - `electric_potential`: (N,) V.
+- `electrode_potential`: (N,) V, the solid potential φ₁; NaN outside the porous electrodes, and `None` without
+  them.
 - `concentration`: species name → (N,) mol/m³, the eliminated species included.
-- `inward_current_per_depth`: edge tag → A/m entering the electrolyte.
+- `inward_current_per_depth`: edge tag → A/m entering the domain. That is the electrolyte current, plus the solid
+  current on a current collector; on an `inward_current_density` tag it is the prescribed total.
 - `inward_species_rate_per_depth`: edge tag → {species name → mol/(m s) entering the electrolyte}.
 - `inward_current_density`: edge tag → (node ids, A/m²). It is i_n at the nodes of a kinetic electrode, and the
   residual over the lumped edge measure on a prescribed-potential tag.
+- `faradaic_current_per_depth`: porous electrode region → A/m, the integral of a i_n (anodic positive: from the solid
+  into the electrolyte).
 - `iteration_count` and `relative_residual`.
 
 Arrays are read-only, `.units` gives each field's unit, and a `str` for any quantity raises `TypeError`.
 
 **1D problems** run on one-element-high strips (`rectangle_mesh(L, h, nx, 1)`). With insulated top and bottom, the
 solution does not depend on y, so the strip's error is the 1D discretisation error; there is no separate 1D solver.
+With a volumetric reaction, keep the cells square (h = L/nx). On a strip of fixed height, the cells become taller
+than wide as nx grows. The diagonals then made the bottom and top nodes differ, and in EP1 the η error converged at
+first order.
 
 ## Validation
 
@@ -157,6 +196,49 @@ nx = 128 is 2.1e-8, 2.4e-10 and 2.0e-10, order 2.00 (`test_three_ion_nernst_laye
 - **Newton:** 4, 5 and 7 iterations.
 - **Current density** peaks at the cathode's ends; edge over centre is 1.06, 1.14 and 1.53 at the three potentials.
 
+### Porous electrodes (EP1–EP6)
+
+The cases, references and thresholds were registered before the porous-electrode code.
+
+**References.** They are derived for this validation and coded in `tests/galerkin/porous_electrode_cases.py`. Each
+was checked against `scipy.integrate.solve_bvp` before the code. The linear case is the classical Newman–Tobias
+porous electrode, and the Tafel case is a tan-type distribution.
+
+**The 1D electrode** on x ∈ [0, L]:
+- x = 0 is the separator side: the electrolyte takes the current I in, and the solid is insulated;
+- x = L is the current collector: φ₁ = 0, and the electrolyte is insulated.
+
+**Runs.** `tests/galerkin/test_porous_electrode.py` asserts every threshold; none is marked slow. The results were
+measured on 2026-12-22 on the code that adds them, Linux x86-64, Python 3.12, under `OPENBLAS_CORETYPE=Haswell` and
+`SkylakeX`; every gate holds under both, and the numbers below are Haswell's. The 1D cases run on one row of square
+cells, nx = 16 … 256; the 2D cases on the unit square, 8² … 128².
+
+| Id | Case | Gate | Measured |
+|---|---|---|---|
+| EP1 | Linear kinetics, η = A cosh(νx/L) + B sinh(νx/L); ν = 0.5, 2, 10 × σ/κ = 0.1, 1, 10 | η max ≤ 1e-3 of max\|η\|, order ≥ 1.8; φ₂(0) ≤ 1e-4, order ≥ 1.8; ∫ a i_n = −I to 1e-9 | at most 1.5e-4, orders ≥ 1.97; at most 3.2e-5, orders ≥ 1.98; 3.7e-12: met |
+| EP2 | Tafel limit (σ/κ = 1e8, f η ≤ −20.9), i₂ = K tan(βK(L − x)); δ = 1, 10 | f max\|η_h − η\| ≤ 1e-3, order ≥ 1.8; i₂ ≤ 1e-3 of I | 5.1e-6 and 1.6e-4, orders 2.00 and 1.97; 8.6e-7 and 3.3e-5: met |
+| EP3 | Separator (κ_s = 3κ, L_s = L) and the EP1 electrode at ν = 2, σ/κ = 1 | as EP1; φ₂ at the interface ≤ 1e-4 | 6.2e-6, order 2.00; 1.7e-6, order 2.00; 2.2e-6: met |
+| EP4 | Current split and conservation (EP1 to EP3, EP5) | collector current from the residual and ∫ a i_n each equal I to 1e-9; EP5's two phase balances to 1e-9 | 1.4e-11; 2.3e-16: met |
+| EP5 | 2D manufactured, secondary, Butler–Volmer (α_a = 0.4, α_c = 0.6, f\|η\| up to about 4) | φ₁, φ₂ L2 ≤ 1e-3, order ≥ 1.8; H1 order ≥ 0.9 | 5.1e-5 and 8.5e-6, orders 2.00; 1.00 and 1.00: met |
+| EP6a | Diffusion through a free and a porous layer in series, ε/τ = 0.1, 0.5 | flux ≤ 1e-9 | 9.1e-13, 2.7e-13: met |
+| EP6b | 2D manufactured Nernst–Planck, three ions (z = +2 reacting, −1, −1 eliminated), ε = 0.4, ε/τ = 0.25, Butler–Volmer coupled to φ₁ | every unknown L2 ≤ 1e-3, order ≥ 1.8; H1 order ≥ 0.9 | at most 1.4e-4 (φ₂), orders 2.00; 1.00: met |
+| EP6c | Transient porous electrode with the EP6b ions, collector stepped to −50 mV, 128 steps | per step, Δ∫ε c_i − dt (inflow + reaction source) ≤ 1e-10 of ∫ε c_i | 4.6e-16 (c_M falls by 10 %): met |
+| EP6d | Electroneutrality in every EP6 run | max\|Σ z c\| ≤ 1e-12 max c | 0: met |
+
+**EP5 and EP6b setup.** φ₁ is chosen with zero normal derivative on the two sides where the solid is insulated. Its
+manufactured flux there is zero, and the other two sides prescribe φ₁. The electrolyte has Dirichlet data on two
+sides and the manufactured fluxes on the others. EP4 for EP5 integrates the given sources with the solver's
+documented rules: the edge-midpoint rule per triangle and 3-point Gauss per edge.
+
+**Injected faults.** Each was made on a scratch copy of the solver, and each is caught by its registered check:
+- the reaction source in the solid equation with the wrong sign (EP4; the balance is off by 2.0 of I);
+- 1/σ dropped, the solid equipotential while σ is finite (EP1 at σ/κ = 0.1; η errors 0.07 to 0.97);
+- ε/τ not applied to the diffusivity (EP6a);
+- ε left out of the storage term (EP6c);
+- the solid field on every node, with the solid equation and reaction assembled in the separator (EP3; η error 0.94);
+- electroneutrality written with \|z_i\| (EP6b and EP6d). It fails here because the eliminated ion shares its sign
+  with another.
+
 ## Limits
 
 - **Dilute solutions only:** no activity coefficients, no concentrated-solution transport and no double layer.
@@ -164,4 +246,9 @@ nx = 128 is 2.1e-8, 2.4e-10 and 2.0e-10, order 2.00 (`test_three_ion_nernst_laye
 - **Discretisation:** P1 Galerkin with no upwinding. Migration-dominated cases, with large potential drops per element
   over f⁻¹, may need fine meshes.
 - **Closed cells:** a cell with no bulk boundary has no steady solution here. Use a bulk boundary or a transient run.
+- **Porous electrodes:**
+  - one reaction per region;
+  - no solid-phase diffusion inside particles (no P2D battery model);
+  - the effective conductivities and ε/τ are given, not derived from a microstructure;
+  - the solid is insulated wherever no current collector is prescribed.
 - **Planar 2D only.**
