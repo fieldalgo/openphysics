@@ -409,7 +409,7 @@ def sewn_cylinder(radius=5.0, height=10.0, bottom_with_loop=False, **text_option
 
 
 def holed_plate(top_outer="ccw", top_hole="circle", bottom_outer="ccw", bottom_hole="arcs", radius=3.0, height=5.0,
-                half=10.0, **text_options):
+                half=10.0, extra_ring=None, **text_options):
     """``(text, made)``: a square plate (``2 half`` square, ``height`` thick, z from 0) with a round hole of
     ``radius`` through it on the z axis, as nine trimmed surfaces (144) and no B-rep, as OCCT writes them: four
     side planes; the hole wall a surface of revolution (120) of a line, bounded by a curve on the surface (142)
@@ -424,17 +424,24 @@ def holed_plate(top_outer="ccw", top_hole="circle", bottom_outer="ccw", bottom_h
     (``"arcs_cw"``), or counter-clockwise arcs of their own whose second starts 1e-9 past where the first ends
     (``"arcs_noisy"``: two shared ends at rounding distances, the farther at the second arc's start).
 
+    ``extra_ring``: one more trimmed surface, not part of the solid, as some files carry (a fill or a construction
+    face): a flat ring on the bottom plate's plane, from the hole's circle out to twice its radius, each circle two
+    arcs in model space alone. ``"shared"``: its inner arcs meet where the wall's do, so it shares the hole's two
+    edges with the solid (each then used by three faces); ``"apart"``: its inner arcs meet a quarter turn on, so
+    its edges are its own. ``made["ring"]`` gives its 144.
+
     ``made`` gives the bottom plate's hole 142 and its two arcs, the volume and the area."""
     w = Writer()
     r, h, a = radius, height, half
     tau = 2 * math.pi
     turned = w.add(124, [1, 0, 0, 0, 0, -1, 0, 0, 0, 0, -1, 0])
 
-    def arc(z, s, e, cw=False):
+    def arc(z, s, e, cw=False, rad=None):
+        q = r if rad is None else rad
         if cw:
-            return w.add(100, [-z, 0.0, 0.0, r * math.cos(s), -r * math.sin(s), r * math.cos(e), -r * math.sin(e)],
+            return w.add(100, [-z, 0.0, 0.0, q * math.cos(s), -q * math.sin(s), q * math.cos(e), -q * math.sin(e)],
                          xform=turned)
-        return w.add(100, [z, 0.0, 0.0, r * math.cos(s), r * math.sin(s), r * math.cos(e), r * math.sin(e)])
+        return w.add(100, [z, 0.0, 0.0, q * math.cos(s), q * math.sin(s), q * math.cos(e), q * math.sin(e)])
 
     axis = w.add(110, [0.0, 0.0, 0.0, 0.0, 0.0, 1.0])
     wall = w.add(120, [axis, w.add(110, [r, 0.0, 0.0, r, 0.0, h]), 0.0, tau])
@@ -478,6 +485,12 @@ def holed_plate(top_outer="ccw", top_hole="circle", bottom_outer="ccw", bottom_h
         if z == 0.0:
             made["hole"] = inner
         w.add(144, [plane, 1, 1, outer, inner])
+    if extra_ring:
+        turn = 0.0 if extra_ring == "shared" else math.pi / 2
+        ring = w.add(108, [0.0, 0.0, -1.0, 0.0, 0, 0.0, 0.0, 0.0, 0.0])
+        outer = w.add(102, [2, arc(0.0, 0.0, math.pi, rad=2 * r), arc(0.0, math.pi, tau, rad=2 * r)])
+        inner = w.add(102, [2, arc(0.0, turn, turn + math.pi), arc(0.0, turn + math.pi, turn + tau)])
+        made["ring"] = w.add(144, [ring, 1, 1, w.add(142, [0, ring, 0, outer, 2]), w.add(142, [0, ring, 0, inner, 2])])
     made["volume"] = (2 * a) ** 2 * h - math.pi * r * r * h
     made["area"] = 2 * ((2 * a) ** 2 - math.pi * r * r) + 4 * (2 * a) * h + 2 * math.pi * r * h
     return w.text(**text_options), made

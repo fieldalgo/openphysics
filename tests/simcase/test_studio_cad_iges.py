@@ -590,3 +590,26 @@ def test_a_loop_of_an_arc_and_its_chord_is_read_the_way_the_file_writes_it(worke
         note = f"IGES DE {made[plate]['outer']}: the loop of {kinds} DE {a} and {b} read as written"
         assert sum(w.startswith(note) for w in reply["warnings"]) == 1, reply["warnings"]
     assert not any("SmBrep" in w for w in reply["warnings"]), reply["warnings"]
+
+
+def test_an_extra_face_with_edges_of_its_own_is_listed_apart_from_the_solid(worker):
+    """Some files carry a face that is no part of the solid (a fill or a construction face; NIST CTC-02, 04 and 05
+    written by OCCT each have one, which their STEP files hold in an open shell of its own). As trimmed surfaces
+    with no shell, IGES leaves it to the reader to sew: an extra ring on the holed plate's bottom plane whose
+    edges are its own is listed as a surface model of its own, and the plate stays closed with its volume."""
+    text, made = holed_plate(extra_ring="apart")
+    reply = iges_list(worker, text)
+    assert reply["ok"], reply
+    solid, extra = sorted(reply["solids"], key=lambda s: -s["faces"])
+    assert (solid["closed"], solid["faces"], solid["measure_reliable"]) == (True, 7, True), reply["warnings"]
+    assert solid["measure"]["volume"] == pytest.approx(made["volume"], rel=1e-12)
+    assert (extra["closed"], extra["faces"], extra["open_kind"]) == (False, 1, "surface_model")
+
+
+def test_an_extra_face_sharing_the_solids_edges_empties_the_listing(worker):
+    """A known limit, kept as it reads: the extra ring sharing the hole's two edges with the plate (each edge then
+    used by three faces). The kernel sews every face into one shell that does not close, the solid is lost with
+    it, and the listing is refused as having no solid (CAD_IMPORT empty)."""
+    text, _ = holed_plate(extra_ring="shared")
+    reply = iges_list(worker, text)
+    assert (reply["ok"], reply["code"], reply["params"]["reason"]) == (False, "CAD_IMPORT", "empty"), reply
