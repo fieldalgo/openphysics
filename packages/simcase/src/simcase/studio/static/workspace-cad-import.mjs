@@ -94,6 +94,21 @@ export function repairLines(repaired){
  return out;
 }
 
+/**
+ * The notice of a finished import, {en, ko}: the file, the bodies its picked solids became (the import
+ * commands of `after` that `before` does not have), and, for a new model, its name. `before` is null when
+ * the import made a new model.
+ */
+export function importNotice(fileName,before,after){
+ const had=new Set((before?.commands??[]).map(c=>c.id));
+ const bodies=(after?.commands??[]).filter(c=>c.op==='import'&&!had.has(c.id)).map(c=>c.body);
+ const n=bodies.length,list=bodies.join(', ');
+ if(!before)return {en:`Imported ${n===1?'1 solid':n+' solids'} from ${fileName} into the new model ${after.name}: ${list}. Each solid is one body; the file is kept in the model.`,
+  ko:`${fileName}에서 솔리드 ${n}개를 가져와 새 모델 ${after.name}을(를) 만들었습니다: ${list}. 솔리드마다 바디 하나이고, 파일은 모델 안에 보관됩니다.`};
+ return {en:`Imported ${n===1?'1 solid':n+' solids'} from ${fileName} into ${after.name}: ${list}. Each solid is one body; the file is kept in the model.`,
+  ko:`${fileName}에서 솔리드 ${n}개를 ${after.name}(으)로 가져왔습니다: ${list}. 솔리드마다 바디 하나이고, 파일은 모델 안에 보관됩니다.`};
+}
+
 // ---- the File menu flows ---------------------------------------------------------------------------
 // Studio's DOM: a dialog listing the solids of a chosen file, then one history entry that adds the
 // file with an import per picked solid (track A's addImport). Refusals are worded from code and
@@ -166,6 +181,8 @@ export async function importStepFile(file,{into,ops,request,word,apply,openNew,s
  let next;
  try{next=ops.addImport(base,{name:file.name,text,solids}).doc;}
  catch(e){return say(refusal(e,base));}
+ // the notice first: a replay that then refuses the model words its refusal over it
+ say(importNotice(file.name,into,next));
  if(into)apply(next,label(file.name,solids.length));else openNew(next);
 }
 

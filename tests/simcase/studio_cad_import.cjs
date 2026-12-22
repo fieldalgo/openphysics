@@ -56,3 +56,15 @@ test('a new model is named after the file; an export after the model; repair lin
  assert.deepEqual(I.repairLines({rebuilt:2,refused:0,sewn:5,healed:true,moved_vertices:0,grown_vertices:0,grown_edges:3,largest_gap_mm:null}).map(l=>l.ko),
   ['허용오차 규모의 결함을 먼저 고침','다시 만든 면: 2','꿰맨 열린 모서리 쌍: 5','허용오차를 늘린 모서리: 3']);
 });
+
+test('a finished import says which bodies it made, in a new model or the open one',()=>{
+ const imp=(id,body)=>({op:'import',id,file:'file1',body,item:168,occurrence:[0]});
+ const made={name:'two_solids',commands:[imp('import2','body3'),imp('import4','body5')]};
+ assert.deepEqual(I.importNotice('two_solids.step',null,made),{
+  en:'Imported 2 solids from two_solids.step into the new model two_solids: body3, body5. Each solid is one body; the file is kept in the model.',
+  ko:'two_solids.step에서 솔리드 2개를 가져와 새 모델 two_solids을(를) 만들었습니다: body3, body5. 솔리드마다 바디 하나이고, 파일은 모델 안에 보관됩니다.'});
+ const more={...made,commands:[...made.commands,{op:'sketch',id:'sketch6'},imp('import7','body8')]};
+ assert.deepEqual(I.importNotice('box_mm.step',made,more),{
+  en:'Imported 1 solid from box_mm.step into two_solids: body8. Each solid is one body; the file is kept in the model.',
+  ko:'box_mm.step에서 솔리드 1개를 two_solids(으)로 가져왔습니다: body8. 솔리드마다 바디 하나이고, 파일은 모델 안에 보관됩니다.'});
+});
