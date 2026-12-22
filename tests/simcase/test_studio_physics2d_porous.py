@@ -1,6 +1,7 @@
 # Copyright 2026 Yongha Kim (FieldAlgo)
 # SPDX-License-Identifier: Apache-2.0
-"""Studio's 2D physics page, the porous-media adapter (``physics2d_porous`` and its page module): ``flow.darcy2d``.
+"""Studio's 2D physics page, the porous-media adapter (``physics2d_porous`` and its page module): ``flow.darcy2d``
+and (the T tests) ``flow.darcy_transient2d``.
 
 Pre-registered (2026-12-22, before implementation; thresholds never loosened). Cases: the shipped sheet-pile seepage
 (regions, gravity, P2), the same at P1, and a rectangle built in the test (properties on the entry, a pressure, an
@@ -131,15 +132,16 @@ def f32(b64):
 
 def test_the_types_route_names_the_porous_adapter(client):
     got = client.get("/api/physics2d/types").json()["adapters"]
-    assert {"adapter": "porous2d", "title": physics2d_porous.TITLE, "types": ["flow.darcy2d"],
+    assert {"adapter": "porous2d", "title": physics2d_porous.TITLE, "types": ["flow.darcy2d", "flow.darcy_transient2d"],
             "max_triangles": 100_000} in got
     assert physics2d_runs.ADAPTERS["porous2d"] == "simcase.studio.physics2d_porous"
 
 
 def test_the_shipped_example_is_the_example_file():
     shipped = json.loads((STATIC / "physics2d-porous-examples.json").read_text(encoding="utf-8"))
-    assert [x["name"] for x in shipped][:1] == ["porous_sheet_pile_seepage"]
+    assert [x["name"] for x in shipped][:2] == ["porous_sheet_pile_seepage", "porous_drained_layer"]
     assert shipped[0]["document"] == sheet()
+    assert shipped[1]["document"] == example("porous_drained_layer")
 
 
 # --------------------------------------------------------------------------- N1, N2, P
@@ -336,8 +338,10 @@ def test_k_every_unit_the_setters_accept_is_the_readers():
            "flux": lambda d, u: entry(d).update({"inward_volumetric_flux": {"left": f"1e-6 {u}"}}),
            "source": lambda d, u: entry(d).update({"fluid_source_density": {"background": f"1e-6 {u}"}}),
            "length": lambda d, u: d["mesh"].update({"element_size": f"{ {'m': 0.5, 'mm': 500, 'cm': 50}[u]} {u}"})}
-    assert set(units) == set(put)
+    assert set(units) == set(put) | {"storage", "time"}       # those two in test_t_k_the_time_units_are_the_readers
     for kind, spellings in units.items():
+        if kind not in put:
+            continue
         for u in spellings:
             d = sheet()
             put[kind](d, u)
@@ -412,3 +416,175 @@ def test_a_session_keeps_a_porous_run(client):
     text = page({"action": "session", "doc": doc, "runs": [record]})["text"]
     back = page({"action": "read", "text": text})
     assert back["document"] == doc and back["runs"] == [record]
+
+
+# --------------------------------------------------------------------------- T: flow.darcy_transient2d
+# Cases: the shipped drained layer (a rectangle, a falling top pressure as a time table, 400 steps: 101 of its 401
+# instants kept), the same at P2 with backward Euler and 40 steps (every instant kept), and a refined layer that the
+# record's size refuses before the solve.
+
+def layer() -> dict:
+    return example("porous_drained_layer")
+
+
+def layer_short() -> dict:
+    d = with_entry(layer(), element_order=2, time_integration="backward_euler")
+    d["study"]["time"]["values"] = [0.5 * k for k in range(41)]
+    return d
+
+
+CASES.update(layer=layer, layer_short=layer_short)
+
+
+def test_t_the_kept_instants():
+    assert physics2d_porous.kept_instants(41) == list(range(41))
+    kept = physics2d_porous.kept_instants(401)
+    assert len(kept) == 101 and kept[0] == 0 and kept[-1] == 400 and kept == sorted(set(kept))
+    assert kept == [4 * i for i in range(101)]
+
+
+@pytest.mark.parametrize("name", ["layer", "layer_short"])
+def test_t_n1_the_route_solves_what_simcase_run_solves(client, name):
+    _doc, status, record, seconds = routed(client, name)
+    assert status["status"] == "done", status
+    assert record["result_sha256"] == {k: sha(v) for k, v in sorted(direct(name).arrays().items())}
+    assert record["kind"] == "flow.darcy_transient2d" and record["balance"] is None
+    if name == "layer":
+        print(f"P layer: {seconds:.1f} s")
+        assert seconds <= TIME_BOUND
+
+
+@pytest.mark.parametrize("name", ["layer", "layer_short"])
+def test_t_n2_every_kept_instant_is_the_results(client, name):
+    _doc, _status, record, _ = routed(client, name)
+    result = direct(name)
+    s, a = result.summary(), result.arrays()
+    n = len(a["node_coordinates"])
+    times = a["time"]
+    kept = physics2d_porous.kept_instants(len(times))
+    assert record["time"] == {"values": [float(times[k]) for k in kept], "unit": "s"}
+    steps = record["steps"]
+    rates = s["outward_volumetric_flow_rate_per_depth"]
+    for j, k in enumerate(kept):
+        assert np.array_equal(f32(steps["fields"]["pore_pressure"][j]), a["pore_pressure"][k][:n].astype(np.float32))
+        q = a["darcy_velocity"][k]
+        assert np.array_equal(f32(steps["vector"][j]).reshape(-1, 2), q.astype(np.float32))
+        assert steps["boundary_rows"][j] == [{"name": t, "flow_rate": v["values"][k]} for t, v in rates.items()]
+        got = {label: value for label, value, _u in steps["values"][j] if isinstance(value, float)}
+        assert got == {"Pore pressure minimum": float(a["pore_pressure"][k][:n].min()),
+                       "Pore pressure maximum": float(a["pore_pressure"][k][:n].max()),
+                       "Largest Darcy flux |q|": float(np.hypot(q[:, 0], q[:, 1]).max()),
+                       "Fluid source rate per depth": s["fluid_source_rate_per_depth"]["values"][k],
+                       "Fluid volume per depth": s["fluid_volume_per_depth"]["values"][k],
+                       "Fluid balance residual (engine)": s["fluid_balance_residual"]["values"][k]}
+    assert record["values"] == steps["values"][-1] and record["boundary"]["rows"] == steps["boundary_rows"][-1]
+    assert record["fields"][0]["values"] == steps["fields"]["pore_pressure"][-1]
+    assert record["vector"]["values"] == steps["vector"][-1]
+    assert [f.get("of_vector") for f in record["fields"]] == [None, "magnitude", "x", "y"]
+    h = record["history"]
+    assert h["x"] == {"values": [float(t) for t in times], "unit": "s"}
+    assert h["series"] == [{"name": t, "values": v["values"]} for t, v in rates.items()]
+    shown = dict((r[0], r[1]) for r in record["values"])
+    assert shown["Instants"] == (f"Instants shown: all {len(times)}" if len(kept) == len(times) else
+                                 f"Instants shown: {len(kept)} of {len(times)}, evenly spaced (the history has every instant)")
+
+
+def test_t_n3_the_page_shows_an_instant(client):
+    _doc, _status, record, _ = routed(client, "layer")
+    assert page({"action": "check", "record": record}) == {"ok": True}
+    k = 37
+    got = page({"action": "tables", "record": record, "instant": k})
+    assert got["instants"] == 101
+    t = record["time"]["values"][k]
+    assert got["time"] == f"t = {_six(t)} s (instant {k + 1} of 101)"
+    rows = {r[0]: r[1:] for r in got["boundary"]["rows"]}
+    for r in record["steps"]["boundary_rows"][k]:
+        assert float(rows[r["name"]][0]) == float(f"{r['flow_rate']:.6g}")
+    shown = dict(got["values"])
+    for label, value, unit in record["steps"]["values"][k]:
+        if isinstance(value, float):
+            number = shown[label].removesuffix(f" {unit}") if unit else shown[label]
+            assert float(number) == float(f"{value:.6g}"), (label, shown[label], value)
+    # |q| at the instant is computed from the instant's vector, bit for bit the float32 of the arrays' magnitude
+    q = f32(record["steps"]["vector"][k]).reshape(-1, 2).astype(np.float64)
+    bars = {name: (lo, hi) for name, lo, hi, _flat in got["bars"]}
+    p_k = f32(record["steps"]["fields"]["pore_pressure"][k])
+    assert bars["pore_pressure"] == (float(p_k.min()), float(p_k.max()))
+    assert bars["pore_pressure"] != (float(f32(record["fields"][0]["values"]).min()), float(f32(record["fields"][0]["values"]).max()))
+    size = np.hypot(q[:, 0], q[:, 1]).astype(np.float32)
+    assert bars["darcy_flux"] == (float(size.min()), float(size.max()))
+    assert bars["darcy_flux_y"] == (float(q[:, 1].astype(np.float32).min()), float(q[:, 1].astype(np.float32).max()))
+    assert got["history"]["series"][0]["points"][:3] == [[t_, v] for t_, v in zip(record["history"]["x"]["values"][:3],
+                                                                                    record["history"]["series"][0]["values"][:3])]
+
+
+def test_t_l_the_records_size_refuses_before_solving(client):
+    doc = layer()
+    doc["mesh"]["subdivision_count"] = [16, 256]
+    status, record, seconds = route(client, doc)
+    assert status["status"] == "failed" and record is None
+    assert status["error"]["code"] == "E-MESH-COUNT" and status["error"]["path"] == "study.time.values"
+    assert "the record of 101 instants on this mesh (8192 triangles) would hold about" in status["error"]["detail"]
+    assert "triangles" not in status
+    print(f"L record refused in {seconds:.1f} s")
+    assert seconds < 30.0
+
+
+def test_t_l_the_estimate_is_never_below_the_record(client):
+    from simcase.studio.physics2d_runs import text_of
+    for name in ("layer", "layer_short"):
+        doc, _status, record, _ = routed(client, name)
+        result = direct(name)
+        estimate = physics2d_porous.record_bytes(len(result.mesh.nodes), len(result.mesh.triangles),
+                                                 len(record["time"]["values"]))
+        assert len(text_of(record)) <= estimate <= 1.1 * len(text_of(record)), name
+
+
+def test_t_the_estimate_is_given_before_the_run(client):
+    got = _check(client, layer())
+    assert got["estimated_triangles"] == 2 * 2 * 32
+    assert got["estimated_seconds"] == pytest.approx(physics2d_porous.SECONDS_PER_TRIANGLE_STEP[1] * 128 * 400)
+
+
+def test_t_k_the_setters_in_time():
+    ops = [["setMedium", "entry", {"permeability": "2e-13 m^2", "dynamic_viscosity": "0.001 Pa s",
+                                   "storage_coefficient": "3e-8 1/Pa"}],
+           ["setInitialPressure", "5 kPa"], ["setIntegration", "backward_euler"], ["setStudyTimes", "8 s", 16]]
+    d = page({"action": "edit", "doc": layer(), "ops": ops})["doc"]
+    Document.from_dict(d).validate()
+    e = entry(d)
+    assert e["storage_coefficient"] == "3e-8 1/Pa" and e["initial_pore_pressure"] == "5 kPa"
+    assert e["time_integration"] == "backward_euler"
+    assert d["study"] == {"type": "transient", "time": {"unit": "s", "values": [0.5 * k for k in range(17)]}}
+    assert isinstance(e["prescribed_pore_pressure"]["top"], dict)            # the time table kept as written
+    rows = dict((r[0], r[2]) for r in page({"action": "rows", "doc": d}))
+    assert rows["times"] == "17 times, 0 to 8 s" and rows["integration"] == "Backward Euler"
+    assert rows["boundaries.top"] == "Pore pressure a time table is edited in the document"
+
+
+@pytest.mark.parametrize("ops, words", [
+    ([["setBoundary", "top", {"condition": "pressure", "value": "1 kPa"}]], "top: a time table is edited in the document."),
+    ([["setStudyTimes", "8 s", 0]], "The time steps are a whole number from 1 to 20000."),
+    ([["setStudyTimes", "8 min", 4]], "min is not a unit of the end time"),
+    ([["setIntegration", "rk4"]], "The time integration is bdf2 or backward_euler."),
+    ([["setType", "flow.darcy2d"]], "opens from its shipped example")])
+def test_t_k_the_setters_refuse_in_named_words(ops, words):
+    got = page({"action": "edit", "doc": layer(), "ops": ops})
+    assert words in got["error"], got
+
+
+def test_t_k_a_steady_document_has_no_time():
+    for ops in ([["setInitialPressure", "1 kPa"]], [["setIntegration", "bdf2"]], [["setStudyTimes", "1 s", 2]],
+                [["setMedium", "sand", {"permeability": "1e-11 m^2", "dynamic_viscosity": "1e-3 Pa s",
+                                        "storage_coefficient": "1e-9 1/Pa"}]]):
+        assert "A steady Darcy document has no" in page({"action": "edit", "doc": sheet(), "ops": ops})["error"]
+
+
+def test_t_k_the_time_units_are_the_readers():
+    units = page({"action": "units"})
+    for u in units["storage"]:
+        Document.from_dict(with_entry(layer(), storage_coefficient=f"2e-8 {u}")).validate()
+    for u in units["time"]:
+        d = layer()
+        d["study"]["time"]["unit"] = u
+        Document.from_dict(d).validate()
