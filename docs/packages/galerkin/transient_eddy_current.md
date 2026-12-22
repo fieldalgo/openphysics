@@ -127,3 +127,9 @@ the met clauses and record the order; the assertion of the order is kept outside
 - The axisymmetric maximum nodal error converges more slowly than second order, between orders 1.1 and 1.9 on the
   meshes tried (T4).
 - Backward Euler is strongly dissipative at the step sizes that suit BDF2 (T11).
+- **A current step into a coil gives an impulse in its terminal voltage,** which grows as `1/dt`. With BDF2 a false impulse
+  of the opposite sign follows in the second step. In units of the exact impulse over one step (`L I/dt`) the induced voltage is 1 and −0.5 after a step at `time[0]`, constant currents included, and 1.5 and −0.5 after a later one; backward
+  Euler gives 1 and 0. The flux linkage is right in both. Voltage times current of the second step has the wrong sign, and after a
+  step at `time[0]` the voltage summed over the steps gives half of the linkage. A solid conductor's `electric_field` shows the same:
+  −0.42 of the first step's value in the second, against +0.05 with backward Euler (T6's bars, 1 µs steps). Use `"backward_euler"`
+  for such drives or ramp the current over several steps.
