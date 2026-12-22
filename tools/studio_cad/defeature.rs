@@ -377,7 +377,9 @@ fn rings(view: &View, diameter: f64) -> Vec<Ring> {
 /// Blend faces: cylinders and tori of radius (minor radius) at most `radius`, each tangent along its
 /// edges to exactly two faces that are not blends themselves, and turning less than half a circle
 /// between them (a slot's half-round end, between two parallel walls, is not a fillet); with the
-/// sphere and torus corners that join them. Faces joined across tangent edges are one group.
+/// sphere and torus corners that join them. Blend faces that touch are one group: a fillet meeting
+/// another goes with it, since the kernel removes such a chain whole and refuses one of its rounds
+/// alone.
 fn fillets(view: &View, radius: f64, taken: &[bool]) -> Vec<Group> {
     let n = view.body.face_count();
     let small = |f: usize| !taken[f] && view.blend_radius(f).is_some_and(|r| r <= radius * (1.0 + 1e-12));
@@ -418,7 +420,7 @@ fn fillets(view: &View, radius: f64, taken: &[bool]) -> Vec<Group> {
         let mut k = 0;
         while k < members.len() {
             for g in kernel::face_neighbours(view.body, members[k]) {
-                if blend[g] && !seen[g] && tangent_to(members[k], g) {
+                if blend[g] && !seen[g] {
                     seen[g] = true;
                     members.push(g);
                 }
@@ -542,11 +544,11 @@ fn refuse(reason: &str, message: impl Into<String>, params: Value) -> Error {
     Error::coded("CAD_DEFEATURE", message).with_params(params)
 }
 
-/// How long the search for the groups the kernel cannot remove may take: well inside the replay's 20 s
-/// limit, so that a refusal names what it found (`"complete": false`) rather than ending in a timeout.
-pub const SEARCH_BUDGET: std::time::Duration = std::time::Duration::from_secs(8);
-/// What the search leaves of the request's time limit for the rest of the request and its reply.
-const AFTER_SEARCH: std::time::Duration = std::time::Duration::from_secs(2);
+/// What the removal leaves of the request's time limit for the rest of the request and its reply.
+const AFTER_REMOVAL: std::time::Duration = std::time::Duration::from_secs(2);
+/// The removal's time where the request records no limit (the STEP export's replay): the replay's 20 s
+/// limit less `AFTER_REMOVAL`.
+const UNLIMITED_BUDGET: std::time::Duration = std::time::Duration::from_secs(18);
 
 /// When the server stops this request (its time limit from the request's start), once the replay has
 /// read its document; unset outside a replay.
@@ -559,17 +561,17 @@ pub fn set_time_limit(started: std::time::Instant, limit_s: f64) {
     let _ = DEADLINE.set(started + std::time::Duration::from_secs_f64(limit_s.max(0.0)));
 }
 
-/// The search's budget now: `SEARCH_BUDGET`, or less where the request has less time left (an import
-/// that took 15 s of a 20 s limit leaves the search 3 s, then `"complete": false`, not a timeout).
-fn search_budget() -> std::time::Duration {
+/// The removal's budget now: the request's time left less `AFTER_REMOVAL`, so that a removal that does
+/// not finish is refused by name (`"complete": false`) rather than ending in a timeout.
+fn removal_budget() -> std::time::Duration {
     budget_left(DEADLINE.get().map(|d| d.saturating_duration_since(std::time::Instant::now())))
 }
 
-/// The search's budget with `left` of the request's time still to run (`None`: no limit known).
+/// The removal's budget with `left` of the request's time still to run (`None`: no limit known).
 fn budget_left(left: Option<std::time::Duration>) -> std::time::Duration {
     match left {
-        Some(left) => SEARCH_BUDGET.min(left.saturating_sub(AFTER_SEARCH)),
-        None => SEARCH_BUDGET,
+        Some(left) => left.saturating_sub(AFTER_REMOVAL),
+        None => UNLIMITED_BUDGET,
     }
 }
 
@@ -579,24 +581,147 @@ mod tests {
     use std::time::Duration;
 
     #[test]
-    fn the_search_never_outlasts_the_request() {
-        assert_eq!(budget_left(None), SEARCH_BUDGET);
-        // a fresh 20 s replay: the whole 8 s
-        assert_eq!(budget_left(Some(Duration::from_secs(20))), Duration::from_secs(8));
-        // an import that took 15 s of 20: 5 s left, 3 s for the search, 2 s for the rest
+    fn the_removal_never_outlasts_the_request() {
+        assert_eq!(budget_left(None), UNLIMITED_BUDGET);
+        // a fresh 20 s replay: 18 s
+        assert_eq!(budget_left(Some(Duration::from_secs(20))), Duration::from_secs(18));
+        // an import that took 15 s of 20: 5 s left, 3 s for the removal, 2 s for the rest
         assert_eq!(budget_left(Some(Duration::from_secs(5))), Duration::from_secs(3));
-        // past the margin or the limit: no search, `"complete": false` at once
+        // past the margin or the limit: nothing tried, `"complete": false` at once
         assert_eq!(budget_left(Some(Duration::from_secs(1))), Duration::ZERO);
         assert_eq!(budget_left(Some(Duration::ZERO)), Duration::ZERO);
     }
 }
 
-/// Remove the groups of `target` that `keep` does not hold, all in one kernel face deletion (on a plate
+/// When the kernel refuses all the groups in one face deletion, they go by halving, on the body as it is
+/// after each deletion, in face order: the groups in one deletion, halved where the kernel refuses,
+/// down to the groups it refuses alone. So the groups removed and the groups named follow from the body
+/// and the sizes alone; time decides only whether the removal finishes (a result, or a refusal naming
+/// every group that fails) or not (a refusal with `"complete": false`). On the NIST MBE PMI parts at
+/// 5 mm, halving removes as many groups as one deletion per group (109 of 129) in 51 s against 86 s,
+/// at most 17.6 s on one part; batches of groups apart from one another took 73 s.
+/// A removal under way: the body as it is, where each face of the target is in it, what went and what
+/// the kernel refused.
+pub(crate) struct Run<'a> {
+    groups: &'a [Group],
+    pub solid: Solid,
+    now: Vec<Option<usize>>,
+    pub removed: Vec<usize>,
+    pub failed: Vec<(usize, String)>,
+    pub calls: usize,
+    started: std::time::Instant,
+    budget: std::time::Duration,
+    pub out_of_time: bool,
+}
+
+fn no_history() -> Error {
+    Error::coded("CAD_WORKER", "The CAD kernel's history does not carry a defeature group's faces.").with_params(json!({"reason": "history"}))
+}
+
+impl Run<'_> {
+    fn timed_out(&mut self) -> bool {
+        if self.started.elapsed() > self.budget {
+            self.out_of_time = true;
+        }
+        self.out_of_time
+    }
+
+    /// Delete the groups `set` from the body as it is: `None` when they went (the body one piece and
+    /// valid, the faces carried by the kernel's history), else the reason.
+    fn attempt(&mut self, set: &[usize]) -> Result<Option<String>, Error> {
+        let faces: Vec<usize> = set
+            .iter()
+            .flat_map(|&i| self.groups[i].faces.iter().map(|&f| self.now[f]))
+            .collect::<Option<Vec<usize>>>()
+            .ok_or_else(no_history)?;
+        self.calls += 1;
+        let made = match kernel::delete_faces(&self.solid.body, &faces) {
+            Ok(made) => made,
+            Err(e) => return Ok(Some(e.to_string())),
+        };
+        let pieces = made.material_region_count();
+        if pieces != 1 {
+            return Ok(Some(format!("the result falls into {pieces} pieces")));
+        }
+        let invalid = made.validity();
+        if !invalid.is_empty() {
+            return Ok(Some(format!("the result is not valid: {}", invalid.join("; "))));
+        }
+        // each face of the body before this deletion, where it is after it
+        let history = made.history().ok_or_else(no_history)?;
+        let mut moved: std::collections::HashMap<usize, Vec<usize>> = std::collections::HashMap::new();
+        for (j, face) in history.faces.iter().enumerate() {
+            for origin in &face.origins {
+                if let kernel::history::FaceOrigin::Face { operand: 0, face: old } = *origin {
+                    moved.entry(old).or_default().push(j);
+                }
+            }
+        }
+        for slot in self.now.iter_mut() {
+            *slot = slot.and_then(|old| match moved.get(&old).map(Vec::as_slice) {
+                Some([one]) => Some(*one),
+                _ => None,
+            });
+        }
+        self.solid = faces::modified(&self.solid, made, &|_| None)?;
+        self.removed.extend_from_slice(set);
+        Ok(None)
+    }
+
+    /// `set` in one deletion, or, where the kernel refuses, each half in turn, down to single groups.
+    fn halving(&mut self, set: &[usize]) -> Result<(), Error> {
+        if set.is_empty() || self.timed_out() {
+            return Ok(());
+        }
+        match self.attempt(set)? {
+            None => Ok(()),
+            Some(reason) if set.len() == 1 => {
+                self.failed.push((set[0], reason));
+                Ok(())
+            }
+            Some(_) => self.halves(set),
+        }
+    }
+
+    fn halves(&mut self, set: &[usize]) -> Result<(), Error> {
+        let half = set.len() / 2;
+        self.halving(&set[..half])?;
+        self.halving(&set[half..])
+    }
+}
+
+/// The groups `todo` of `target` removed by halving within `budget`, after the kernel refused them all
+/// in one deletion.
+pub(crate) fn run_plan<'a>(target: &Solid, groups: &'a [Group], todo: &[usize], budget: std::time::Duration) -> Result<Run<'a>, Error> {
+    let mut run = Run {
+        groups,
+        solid: target.clone(),
+        now: (0..target.body.face_count()).map(Some).collect(),
+        removed: Vec::new(),
+        failed: Vec::new(),
+        calls: 0,
+        started: std::time::Instant::now(),
+        budget,
+        out_of_time: false,
+    };
+    if todo.len() > 1 {
+        // the whole set was refused already: its halves first
+        run.halves(todo)?;
+    } else {
+        // a single group the kernel refused: tried again for its reason
+        run.halving(todo)?;
+    }
+    run.failed.sort_by_key(|(i, _)| *i);
+    Ok(run)
+}
+
+/// Remove the groups of `target` that `keep` does not hold: all in one kernel face deletion (on a plate
 /// of 100 holes it takes 3 ms, where one deletion per group takes 29 s, each costing in proportion to
-/// the body). `name` writes a face of `target` (a reference or tag) for the reply. The reply's `groups`
-/// lists every group found. Refusals: `too_many`; `kernel` with every group the kernel cannot remove
-/// (`failed`, found by [`failing`]) and whether every group was tried (`complete`); `disconnected`;
-/// `invalid`; and `CAD_WORKER` `history` when the kernel gives no exact history.
+/// the body), or where the kernel refuses that, by halving on the body as it is after each deletion.
+/// `name` writes a face of `target` (a reference or tag) for the reply. The reply's `groups` lists every
+/// group found. Refusals: `too_many`; `kernel` with every group the kernel cannot remove (`failed`:
+/// refused, or leaving the body in pieces or not valid) and whether every group was tried within the
+/// request's time (`complete`); and `CAD_WORKER` `history` when the kernel gives no exact history.
 pub fn remove(target: &Solid, groups: &[Group], keep: &dyn Fn(usize) -> bool, name: &dyn Fn(usize) -> Value) -> Result<(Solid, Value), Error> {
     let kept: Vec<bool> = groups.iter().map(|g| g.faces.iter().any(|&f| keep(f))).collect();
     let count: usize = groups.iter().zip(&kept).filter(|(_, k)| !**k).map(|(g, _)| g.faces.len()).sum();
@@ -619,71 +744,37 @@ pub fn remove(target: &Solid, groups: &[Group], keep: &dyn Fn(usize) -> bool, na
     if todo.is_empty() {
         return Ok((target.clone(), json!({"groups": listed, "params": params})));
     }
-    let made = kernel::delete_faces(&target.body, &faces_of(groups, &todo)).map_err(|e| {
-        let (failed, complete) = failing(&target.body, groups, &todo, e.to_string(), search_budget());
-        let failed: Vec<Value> = failed
-            .iter()
-            .map(|(i, message)| {
-                let g = &groups[*i];
-                json!({"group": i, "kind": g.kind.name(), "size_mm": g.size, "faces": names(g), "message": message})
-            })
-            .collect();
-        let n = failed.len();
-        refuse(
-            "kernel",
-            format!("The CAD kernel cannot remove {n} of the defeature's groups{}: {e}", if complete { "" } else { " found so far" }),
-            json!({"message": e.to_string(), "failed": failed, "complete": complete}),
-        )
-    })?;
-    let pieces = made.material_region_count();
-    if pieces != 1 {
-        return Err(refuse("disconnected", "The defeature leaves the body in pieces.", json!({"pieces": pieces})));
+    let first = match kernel::delete_faces(&target.body, &faces_of(groups, &todo)) {
+        Ok(made) if made.material_region_count() == 1 && made.validity().is_empty() => {
+            let solid = faces::modified(target, made, &|_| None)?;
+            return Ok((solid, json!({"groups": listed, "params": params})));
+        }
+        Ok(made) if made.material_region_count() != 1 => format!("the result falls into {} pieces", made.material_region_count()),
+        Ok(made) => format!("the result is not valid: {}", made.validity().join("; ")),
+        Err(e) => e.to_string(),
+    };
+    let run = run_plan(target, groups, &todo, removal_budget())?;
+    if run.failed.is_empty() && !run.out_of_time {
+        return Ok((run.solid, json!({"groups": listed, "params": params})));
     }
-    let invalid = made.validity();
-    if !invalid.is_empty() {
-        return Err(refuse("invalid", format!("The defeatured body is not valid: {}", invalid.join("; ")), json!({"message": invalid.join("; ")})));
-    }
-    let solid = faces::modified(target, made, &|_| None)?;
-    Ok((solid, json!({"groups": listed, "params": params})))
+    let complete = !run.out_of_time;
+    let failed: Vec<Value> = run
+        .failed
+        .iter()
+        .map(|(i, message)| {
+            let g = &groups[*i];
+            json!({"group": i, "kind": g.kind.name(), "size_mm": g.size, "faces": names(g), "message": message})
+        })
+        .collect();
+    let n = failed.len();
+    Err(refuse(
+        "kernel",
+        format!("The CAD kernel cannot remove {n} of the defeature's groups{}: {first}", if complete { "" } else { " found before the time ran out" }),
+        json!({"message": first, "failed": failed, "complete": complete}),
+    ))
 }
 
 /// The faces of the groups `set`.
 fn faces_of(groups: &[Group], set: &[usize]) -> Vec<usize> {
     set.iter().flat_map(|&i| groups[i].faces.iter().copied()).collect()
-}
-
-/// The groups of `todo` (whose deletion together the kernel refused with `refused`) that the kernel
-/// cannot remove, each with the kernel's message, and whether every group was tried within `budget`.
-/// The search grows a set of groups that the kernel deletes together: it tries the set with a run of
-/// candidates, takes the run when the kernel accepts it, and otherwise halves the run, down to the one
-/// group that fails with the set. A group that the kernel refuses only beside others is named, so the
-/// groups not named delete together in one call; the calls number about the failing groups times the
-/// logarithm of the groups, each on the body before the defeature.
-fn failing(body: &kernel::Body, groups: &[Group], todo: &[usize], refused: String, budget: std::time::Duration) -> (Vec<(usize, String)>, bool) {
-    let start = std::time::Instant::now();
-    if todo.len() == 1 {
-        return (vec![(todo[0], refused)], true);
-    }
-    let mut accepted: Vec<usize> = Vec::new();
-    let mut failed = Vec::new();
-    let half = todo.len() / 2;
-    let mut runs: Vec<Vec<usize>> = vec![todo[half..].to_vec(), todo[..half].to_vec()];
-    while let Some(run) = runs.pop() {
-        if start.elapsed() > budget {
-            failed.sort_by_key(|(i, _)| *i);
-            return (failed, false);
-        }
-        let trial: Vec<usize> = accepted.iter().chain(&run).copied().collect();
-        match kernel::delete_faces(body, &faces_of(groups, &trial)) {
-            Ok(_) => accepted.extend(run),
-            Err(e) if run.len() == 1 => failed.push((run[0], e.to_string())),
-            Err(_) => {
-                let half = run.len() / 2;
-                runs.push(run[half..].to_vec());
-                runs.push(run[..half].to_vec());
-            }
-        }
-    }
-    failed.sort_by_key(|(i, _)| *i);
-    (failed, true)
 }

@@ -179,9 +179,11 @@ def test_a_boss_is_not_a_hole(built):
 
 
 def test_every_group_the_kernel_cannot_remove_is_named_and_keeping_them_lets_the_rest_go(built):
-    # a plain 2 mm through hole, and a 4 mm one with a 0.5 mm chamfer at its mouth, whose wall alone
-    # cannot be deleted (the kernel will not close a gap beside the cone)
-    doc, n = plate(holes=[(10, 10, 2, "through"), (20, 20, 4, "through")], fillets=[], chamfers=[], extra=[
+    # plain through holes of 2, 2.5 and 3 mm, and a 4 mm one with a 0.5 mm chamfer at its mouth, whose
+    # wall alone cannot be deleted (the kernel will not close a gap beside the cone): the four together
+    # are refused, so the worker halves them on the body as it goes and names the one that fails
+    doc, n = plate(holes=[(10, 10, 2, "through"), (20, 20, 4, "through"), (35, 10, 2.5, "through"), (45, 30, 3, "through")],
+                   fillets=[], chamfers=[], extra=[
         {"op": "chamfer", "id": "chamfer40", "body": "body3", "distance": 0.5,
          "edges": [{"id": "e41", "faces": ["body3/hole13/sketch12/wall/p12", "body3/extrude2/sketch1/end"]}]}])
     doc["next_id"] = 60
@@ -193,12 +195,14 @@ def test_every_group_the_kernel_cannot_remove_is_named_and_keeping_them_lets_the
     (failed,) = params["failed"]
     assert (failed["kind"], failed["size_mm"], failed["faces"]) == ("hole", 4.0, ["body3/hole13/sketch12/wall/p12"])
     assert failed["message"] and isinstance(failed["group"], int)
-    # the failed group kept, the rest goes in one deletion: the 2 mm hole's volume comes back exactly
+    # the failed group kept, the rest goes: the three plain holes' volume comes back exactly
     before = body(cad_replay.replay(doc))["measure"]["volume"]
     b = body(defeature(doc, 50, holes_mm=5, keep=["body3/hole13/sketch12/wall/p12"]))
     (done,) = b["defeatures"]
-    assert [(g["size_mm"], g["kept"]) for g in sorted(done["groups"], key=lambda g: g["size_mm"])] == [(2.0, False), (4.0, True)]
-    assert b["measure"]["volume"] == pytest.approx(before + math.pi * 1 ** 2 * T, abs=EXACT)
+    assert [(g["size_mm"], g["kept"]) for g in sorted(done["groups"], key=lambda g: g["size_mm"])] == [
+        (2.0, False), (2.5, False), (3.0, False), (4.0, True)]
+    assert b["measure"]["volume"] == pytest.approx(before + math.pi * (1 ** 2 + 1.25 ** 2 + 1.5 ** 2) * T, abs=EXACT)
+    assert "body3/hole13/sketch12/wall/p12" in references(b)
 
 
 def test_the_outer_wall_of_a_ring_part_is_not_a_hole(built):
