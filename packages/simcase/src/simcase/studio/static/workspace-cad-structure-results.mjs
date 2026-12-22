@@ -10,6 +10,7 @@ import {keptMapViewer,dropMapViewer} from './workspace-cad-map-viewers.mjs';
 import {cadText,STRUCTURAL_KINDS} from './workspace-cad-ko.mjs';
 import {timeText} from './workspace-cad-studies.mjs';
 import {cadResultName} from './workspace-cad-heat-record.mjs';
+import {ELEMENT_MEANS,recordOrderText} from './workspace-cad-element-order.mjs';
 
 export const STRUCTURAL_RECORD='cad-structural-v2';
 // cad-structural-v1 and, version 14, cad-structural-v3 too
@@ -197,6 +198,9 @@ export function mountStructureResults(host,record,state,{word}){
  const kindWord=kind=>{const w=STRUCTURAL_KINDS[kind];return w?word(w[0],w[1]):String(kind??'');};
  const key=record.run??'run';
  const box=el('div',{className:'cad-structure-results',dataset:{run:key}});
+ // version 16 section 15.5: a run at second order says so
+ const order=recordOrderText(record);
+ if(order){const p=el('p',{className:'cad-structure-order'});cadText(p,order);box.append(p);}
  const load=loadTimeText(record);
  if(load){const p=el('p',{className:'cad-structure-load'});cadText(p,load);box.append(p);}
  const {reactions,loads}=forceRows(record);
@@ -215,6 +219,8 @@ export function mountStructureResults(host,record,state,{word}){
  box.append(table(word('Bodies','바디'),[word('Body','바디'),word('Largest displacement','최대 변위'),word('Largest von Mises','최대 폰 미제스'),
   word('Principal stress range','주응력 범위'),...energy?[word('Strain energy','변형 에너지')]:[]],
   bodies.map(b=>[b.body,lengthMm(b.max_displacement_mm),stressText(b.max_von_mises_pa),`${stressText(b.min_principal_pa)} — ${stressText(b.max_principal_pa)}`,...energy?[`${g(b.strain_energy_j)} J`]:[]])));
+ // section 15.5 (Q15): the stresses listed are element means, at either order
+ {const p=el('p',{className:'cad-structure-means'});cadText(p,ELEMENT_MEANS);box.append(p);}
  const overlaps=overlapRows(record);
  if(overlaps.length){
   const over=overlaps.filter(o=>o.max_overlap_mm>0);

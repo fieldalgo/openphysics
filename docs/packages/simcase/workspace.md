@@ -598,8 +598,22 @@ the study is first order, as before; writers leave out a 1, and readers accept a
 CAD worker read and check the key alike: on another study kind, in a version 15 file, as a value that is not
 a whole number or out of order it is refused with `CAD_SCHEMA` at `/studies/<i>/element_order`, and a whole
 number other than 1 or 2 with `CAD_RANGE` there. Studio's `addStudy` and `editStudy` take it as any other
-study field; setting it to 1 removes it. The second-order solve and the study panel's setting are being
-built; until they land, a run solves at first order whatever the key says.
+study field; setting it to 1 removes it. Where the server does not yet solve at second order, a run solves at
+first order whatever the key says.
+
+In the Studies panel, a structural or thermo-structural study of a version 16 model has **Element order**: *First
+order (4-node tetrahedra)* or *Second order (10-node tetrahedra)*; **Apply** writes 2, or removes the key for 1.
+At second order the panel says what the study costs on the mesh shown: about how many unknowns instead of the
+first-order count (three per node; the edge nodes estimated as the mesh's nodes plus its tetrahedra), and, for a
+thermo-structural study, its heat solve's; that the direct solver's time and memory grow much faster than the count
+(a measured solve of about 70,000 second-order unknowns took 283 s and 4.8 GB); and that above 76,000 unknowns only
+the iterative solver runs, which can fail to converge. Without a mesh it gives the ratio (about seven to eight
+times). It also names the curved faces that carry conditions: their elements stay flat-sided at second order, so the
+stress near them converges no faster than the mesh follows the surface. A run refused with `CAD_ELEMENT_ORDER` says
+why, by its reason: the temperature comes from a transient heat or Joule study (or Thermoelastic heat is on), a
+body's Young's modulus or thermal expansion is a table, or the heat and the structure have different meshes, with
+what to change. The structural results say, at either order, that the stresses listed are each tetrahedron's mean
+(not a peak at a node), and a run at second order says so with the number of edge nodes it added.
 
 ### Meshes per study (version 15)
 

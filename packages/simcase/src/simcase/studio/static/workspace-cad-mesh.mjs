@@ -77,7 +77,9 @@ export function createCadMeshControls(){
  }
  /** The run settings shown (section 9): h_mm, and curve_tolerance_mm when given. */
  const settings=()=>({h_mm:Number(size),...(tolerance!==''&&Number(tolerance)>0?{curve_tolerance_mm:Number(tolerance)}:{})});
- return {documentChanged,render,reset,sizeMm:()=>Number(size),settings};
+ // version 16 section 15: the counts of the mesh shown ({nodes, tetrahedra}), or null, for the study editor
+ const stats=()=>result?.stats?{nodes:result.stats.nodes,tetrahedra:result.stats.tetrahedra}:null;
+ return {documentChanged,render,reset,sizeMm:()=>Number(size),settings,stats};
 }
 
 /** A button that selects the faces a refusal names (the gap refusal's two faces), or null without them. */

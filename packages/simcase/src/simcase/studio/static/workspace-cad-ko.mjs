@@ -1456,6 +1456,33 @@ export function cadRefusal({code, params = {}, path = null} = {}, doc = null, {k
       return pair(`Moving the ${we} from the ${fe} mesh to the ${te} mesh failed: a node${body}${at} lies${dist} outside the ${fe} mesh, beyond the limit${lim}. Give both parts the same mesh settings, or a finer curve tolerance on the coarser one. Nothing was saved.`,
         `${fk} 메시에서 ${tk} 메시로 ${wk}${wk.endsWith('도') ? '를' : '을'} 옮기지 못했습니다. ${bodyk}절점${atk}이 ${fk} 메시 밖으로${dist} 떨어져 한도${limk}를 넘습니다. 두 부분에 같은 메시 설정을 주거나, 더 성긴 쪽의 곡선 허용 오차를 줄이세요. 아무것도 저장하지 않았습니다.`, false);
     }
+    // version 16 section 15.3: a study at element_order 2 that this version solves at first order only; one reason,
+    // the first that applies (heat_study, tables, meshes)
+    case 'CAD_ELEMENT_ORDER': {
+      const sid = (path ?? '').match(/^\/studies\/(\d+)/)?.[1], st = sid === undefined ? null : doc?.studies?.[Number(sid)];
+      const who = st ? [`Study ${st.id}${st.name ? ` (${st.name})` : ''}`, `스터디 ${st.id}${st.name ? `(${st.name})` : ''}`] : ['The study', '스터디'];
+      const first = ['Set its element order to first order, or ', '요소 차수를 1차로 바꾸거나 '];
+      if (p.reason === 'heat_study') {
+        if (p.study) {
+          const h = (doc?.studies ?? []).find(x => x.id === p.study), hn = h?.name ? [` (${h.name})`, `(${h.name})`] : ['', ''];
+          return pair(`${who[0]} cannot be solved at second order: its temperature comes from study ${p.study}${hn[0]}, which is solved at first order, and the transient thermo-elasticity takes first order only. ${first[0]}take the temperature from the study's own steady heat (Temperature from: Steady heat of the thermal conditions).`,
+            `${who[1]}: 2차로 풀 수 없습니다. 온도를 스터디 ${p.study}${hn[1]}에서 받는데, 그 스터디는 1차로 풀며 과도 열탄성은 1차만 받습니다. ${first[1]}온도 출처를 이 스터디의 정상 열(열 조건의 정상 열)로 바꾸세요.`, false);
+        }
+        return pair(`${who[0]} cannot be solved at second order: its thermoelastic heat needs a transient heat study, which is solved at first order. ${first[0]}clear Thermoelastic heat.`,
+          `${who[1]}: 2차로 풀 수 없습니다. 열탄성 발열에는 과도 열 스터디가 필요한데, 그 스터디는 1차로 풉니다. ${first[1]}열탄성 발열을 끄세요.`, false);
+      }
+      if (p.reason === 'tables') {
+        const props = Array.isArray(p.properties) && p.properties.length ? p.properties : [];
+        const pe = props.map(k => (PROPERTIES[k] ?? [k, k])[0]).join(', '), pk = props.map(k => (PROPERTIES[k] ?? [k, k])[1]).join(', ');
+        const bodies = Array.isArray(p.bodies) && p.bodies.length ? p.bodies.join(', ') : null;
+        return pair(`${who[0]} cannot be solved at second order yet: ${bodies ? `bodies ${bodies} have` : 'a body has'} a material whose ${pe || 'properties'} ${props.length === 1 ? 'is a table' : 'are tables'} against temperature, which this version takes at first order only. ${first[0]}give ${props.length === 1 ? 'this property' : 'these properties'} a single value.`,
+          `${who[1]}: 아직 2차로 풀 수 없습니다. ${bodies ? `바디 ${bodies}의` : '어느 바디의'} 재료에서 ${pk || '속성'}이 온도에 대한 표인데, 이 버전은 표를 1차로만 받습니다. ${first[1]}이 속성을 값 하나로 주세요.`, false);
+      }
+      if (p.reason === 'meshes')
+        return pair(`${who[0]} cannot be solved at second order: its heat and its structure are on different meshes, and the transfer between them is first order only. ${first[0]}give the heat and the structure the same mesh settings.`,
+          `${who[1]}: 2차로 풀 수 없습니다. 열과 구조가 서로 다른 메시에 있는데, 두 메시 사이의 전달은 1차뿐입니다. ${first[1]}열과 구조의 메시 설정을 같게 하세요.`, false);
+      return pair(`${who[0]} cannot be solved at second order in this version. Set its element order to first order.`, `${who[1]}: 이 버전에서 2차로 풀 수 없습니다. 요소 차수를 1차로 바꾸세요.`, false);
+    }
     case 'CAD_COUPLING': {
       const n = Number.isInteger(p.iterations) ? p.iterations : null;
       const parts = [[p.temperature_change_k, x => `temperature change ${fmt(x)} K`, x => `온도 변화 ${fmt(x)} K`],
