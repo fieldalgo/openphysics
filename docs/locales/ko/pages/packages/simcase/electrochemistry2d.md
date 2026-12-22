@@ -1,0 +1,183 @@
+# 2D 전기화학 (`electrochemistry.secondary2d`, `electrochemistry.tertiary2d`)
+
+[English](../../../../../packages/simcase/electrochemistry2d.md) | **한국어**
+
+[문서 홈](../../index.md)
+
+두 형식은 평면 전기화학 셀의 전류 분포를 [`galerkin.electrochemistry`](../galerkin/electrochemistry.md)로 P1
+삼각형 위에서, 깊이 1 m당으로 풉니다.
+
+- `electrochemistry.secondary2d`는 조성이 균일한 옴 전해질입니다. 모든 전극이 전위 고정이면 **1차** 분포이고,
+  Butler–Volmer나 선형 전극, 또는 다공성 전극이 있으면 **2차** 분포입니다.
+- `electrochemistry.tertiary2d`는 희박 화학종을 정상 상태나 시간에 따라 수송합니다(**3차** 분포). 수송은
+  전기적 중성을 쓰는 Nernst–Planck이거나, 지지 전해질 속 확산과 옴 전위입니다.
+
+기하는 `2d` 성분 하나인 version 1 블록이고, [`em.electrostatics2d`](em_electrostatics2d.md)의 영역 경로로
+`mesh.element_size`에 따라 메시를 만듭니다. 빈 특징은 절연된 구멍이고, 그 경계는 `outer`입니다.
+
+```python
+from simcase import Document, run
+
+cell = run(Document.load("examples/simcase/electrochemistry_secondary_cell.json"))
+cell.inward_current_per_depth()   # {"left": 2.88e-3, "right": -2.88e-3} A/m, 전해질로 들어가면 양수
+layer = run(Document.load("examples/simcase/electrochemistry_binary_layer.json"))
+layer.concentration["M"]          # 절점마다 (N,) mol/m^3
+layer.summary()["relative_species_balance"]
+```
+
+제공되는 예제:
+- [`electrochemistry_secondary_cell.json`](../../../../../../examples/simcase/electrochemistry_secondary_cell.json):
+  - 절연 막대가 있는 2 mm × 1 mm 셀;
+  - 왼쪽의 Butler–Volmer 양극(α_a = 0.3, α_c = 0.7, 0.1 V)과 0 V로 고정한 상대 전극.
+- [`electrochemistry_binary_layer.json`](../../../../../../examples/simcase/electrochemistry_binary_layer.json):
+  양이온을 1 mm Nernst 층을 지나 석출하는 이원 전해질(z₊ = 2, z₋ = −1).
+- [`electrochemistry_porous_transient.json`](../../../../../../examples/simcase/electrochemistry_porous_transient.json):
+  - 다공성 분리막 뒤의 다공성 전극. 분리막 바깥 면에 이원 전해질을 고정합니다;
+  - 집전체를 1초 동안 −50 mV로 바꿉니다.
+
+## 재료
+
+영역의 재료는 로컬 레코드입니다. 그 `electrical_conductivity`(S/m)는 전해질의 전도도이고, 다공성 영역에서는
+그곳의 유효 전도도입니다.
+
+- **읽는 경우:** `electrochemistry.secondary2d`, 그리고 `"transport": "supporting-electrolyte"`인
+  `electrochemistry.tertiary2d`.
+- **Nernst–Planck:** 전도도는 농도에서 나옵니다. 주어진 값은 `I-UNUSED-PROPERTY`로 알립니다.
+- **라이브러리 레코드 없음:** physmat 라이브러리에는 전해질 레코드가 없습니다.
+
+## 물리 키
+
+**두 형식 공통:**
+- `temperature`: 필수(f = F/(R T)를 정함).
+- `electrodes: {boundary: reaction}`: 경계마다 반응 하나. 반응은 다음을 받습니다:
+  - `exchange_current_density`: 필수;
+  - `electrode_potential`: 경계에서 필수;
+  - `kinetics`: `"butler-volmer"` 또는 `"linear"`, 필수;
+  - `anodic_transfer_coefficient`와 `cathodic_transfer_coefficient`: 기본값 0.5;
+  - `equilibrium_potential`: 기본값 0 V.
+- `prescribed_electric_potential: {boundary: V}`: 1차 전극이나 기준.
+- `inward_current_density: {boundary: A/m^2}`: 2차, 그리고 3차의 지지 전해질 모드.
+- `porous_electrodes: {region: {...}}`:
+  - `specific_interfacial_area`;
+  - `electrical_conductivity`: 고체의 유효 전도도;
+  - `porosity`와 `effective_transport_factor`: 기본값 1;
+  - `reaction`: `electrode_potential`을 뺀 전극 키.
+- `prescribed_electrode_potential: {boundary: V}`: 다공성 전극의 집전체.
+
+**`electrochemistry.tertiary2d`에 더해지는 키:**
+- `transport`: `"nernst-planck"` 또는 `"supporting-electrolyte"`, 필수.
+- `species: {name: {charge_number, diffusion_coefficient}}`.
+- `eliminated_species`: Nernst–Planck에서 필수. 전기적 중성이 이 화학종을 풀고, 적힌 위치와 상관없이 엔진에
+  마지막으로 넘어갑니다(엔진은 마지막 화학종을 소거하며, 여기서는 JSON 키 순서가 물리를 나르지 않습니다).
+- 각 반응에: `electrons`(기본값 1), `stoichiometry`, `anodic_orders`, `cathodic_orders`,
+  `reference_concentration`. 화학종을 키로 씁니다. Nernst–Planck에서는 Σ z ν가 `electrons`와 같아야 합니다.
+- `bulk: {boundary: {"concentration": {species: c}, "electric_potential": V}}`: 모든 화학종. Nernst–Planck에서는
+  1e-12까지 전기적으로 중성이어야 합니다.
+- `prescribed_concentration`(지지 전해질 모드만)과 `inward_species_flux`.
+- `initial_concentration: {species: c}`: 과도 해석에서 필수. 없으면 엔진은 첫 bulk 경계의 값에서 시작하는데,
+  그것은 키 순서에 달려 있습니다.
+- `porous_media: {region: {porosity, effective_transport_factor}}`: 반응 없는 다공성 영역(분리막).
+
+**경계.** 경계 하나는 조건을 하나까지 받습니다. 어떤 키도 이름 짓지 않은 경계는 절연되며(전류와 화학종 유속
+없음), `I-DEFAULT-BOUNDARY`로 알립니다.
+
+**스터디.**
+- 2차: `{"type": "single"}`.
+- 3차: `{"type": "single"}`(정상), 또는 `{"type": "transient", "time": ...}`(`initial_concentration`에서
+  출발해 그 시각들에서 후진 Euler). 정상 3차 해석에는 bulk 경계가 필요합니다. 닫힌 셀에는 정상 해가 없습니다.
+
+**단위.**
+- **농도:** mol/m^3 또는 `mmol/cm^3`. `mmol/cm^3`는 mol/L와 같으며, physmat에는 리터 기호가 없습니다.
+- **확산 계수:** m^2/s 또는 cm^2/s.
+- **화학종 유속:** mol/(m^2 s) 또는 mol/(cm^2 s).
+- **전극 전위:** V 또는 mV.
+- **비계면적:** 1/m 또는 1/cm.
+- **교환 전류 밀도:** A/m^2, mA/cm^2 또는 A/cm^2.
+
+**받지 않는 것.** 각각 이름으로 거부합니다:
+- 주어진 유동에 의한 대류(엔진의 대류 수송은 따로 추가되는 중);
+- 체적 원천(제조해용으로 galerkin에만 있음);
+- 균일 반응;
+- `element_order`;
+- 전극당 둘 이상의 반응;
+- 축대칭이나 3D 성분;
+- format 0.2 문서;
+- `results.plots`.
+
+## 결과
+
+`Electrochemistry2DRunResult`(정상)와 `Electrochemistry2DTransientRunResult`(필드는 마지막 시각의 것이고,
+`solved.states`에 모든 시각이 있음)는 다음을 줍니다:
+- `electric_potential`;
+- `electrode_potential`(다공성 전극만);
+- 화학종마다 `concentration`;
+- `inward_current_per_depth()`;
+- `units`: 각 필드와 수의 단위.
+
+`fields.npz`에는 메시, `electric_potential`, `electrode_potential`(다공성 전극), `concentration`(화학종 × 절점,
+요약의 `species` 순서)이 있습니다. 과도 해석은 `time`을 더하고, 각 필드의 맨 앞에 시간 축이 붙습니다(상태 0은
+초기 상태).
+
+**요약이 경계와 영역마다 주는 것:**
+- **전류.** 깊이당 유입 전류와 `depth`에 대한 합계. 전해질로 들어가면 양수이며, 전극의 양극 전류가 양수입니다.
+  다공성 영역마다의 Faraday 전류.
+- **전하 균형.** `relative_charge_balance` = |유입 전류의 합| / 그중 가장 큰 값.
+- **화학종 균형.** 화학종마다 `relative_species_balance`:
+  - 정상: |유입·반응 속도의 합| / 모든 화학종 속도 중 가장 큰 값;
+  - 과도: 마지막 단계의 |Δ∫ε c − Δt Σ 속도| / ∫ε c. `steps`에는 단계마다의 값.
+- **과전압.** `maximum_overpotential`: 각 운동론 전극 절점(η = V_e − φ − U)과 각 다공성 전극 절점
+  (η = φ₁ − φ − U)에서 가장 큰 |η|. 기준 농도에서 엔진의 활성화 과전압이며, 농도 과전압이 아닙니다.
+- **농도.** 화학종마다 최솟값과 최댓값. 0보다 작아지면 `W-NEGATIVE-CONCENTRATION`을 더합니다. 업윈딩 없는 P1
+  수송은 아래로 넘칠 수 있습니다.
+- **분포:** 1차, 2차, 또는 수송 방식과 함께 3차.
+- **풀이:** Newton 반복 수와 마지막 상대 잔차.
+
+전류, 속도, Faraday 전류는 엔진이 낸 수이므로, 균형은 엔진이 보고하는 수를 검사합니다. `prescribed_concentration`
+경계가 bulk 경계와 모서리에서 만나는 경우도 검사하는 사례 하나입니다
+(`test_a_concentration_tag_meeting_the_bulk_at_a_corner_balances`).
+
+## 검증
+
+`tests/simcase/test_electrochemistry2d.py`에는 구현 전에 등록한 검사가 있습니다(2026-12-22. 수정 하나가 전달
+계수 뒤바꿈을 잡아야 할 검사를 정하고, 입력을 슬롯마다 먼저 비교하게 했습니다). 2026-12-22 Linux x86-64,
+Python 3.12, `OPENBLAS_CORETYPE=Haswell`에서 측정했습니다. `SkylakeX`에서도 모든 기준이 성립하며, 거기서 T1은 6.9e-16과 7.1e-16, T4 집전체는 3.4e-14, T5는 1.3e-15이고 나머지 수는 보인 자릿수까지 같습니다.
+
+| 검사 | 사례 | 기준 | 측정 |
+|---|---|---|---|
+| K1 | `simcase.run`과, simcase의 메시에 문서 JSON에서 시험이 자기 단위 표로 만든 인수로 부른 엔진. 사례: 1차; Butler–Volmer(0.3/0.7); 선형; 분리막·집전체·유입 전류가 있는 다공성; 이원 Nernst–Planck; 소거 화학종을 먼저 적은 세 이온; 지지 전해질 모드; 다공성 전극과 다공성 분리막이 있는 과도 Nernst–Planck(5개 시각); 예제 3개 | 모든 필드와 경계별 수가 비트 단위로 같음; 요약의 합계·균형·최대 \|η\|가 시험 자체 계산과 같음 | 같음, 11개 모두 |
+| K2 | 표준 단위 문서와, 단위 있는 모든 값을 둘째 단위로 쓴 문서(2차, 정상·과도 3차) | SI 입력이 슬롯마다 같고, 이어서 결과가 비트 단위로 같음; 두 형식의 단위 있는 슬롯이 모두 두 단위로 쓰임 | 같음; 같음; 모두 포함 |
+| T1 | 지지 전해질 Nernst 층, f V = −40, 닫힌 해와 비교 | 0.999 ≤ i/i_lim ≤ 1 + 1e-6; 분포 ≤ c_b의 1e-4 | 0.9999999998(근과 3.5e-16 차이); 5.3e-16 |
+| T2 | 이원 전해질(z₊ = 2 반응, z₋ = −1), f V = −2, Newman 이원 층과 비교, h = 0.1, 0.05, 0.025 mm | 가장 고운 메시에서 ≤ 1e-3, 차수 ≥ 1.8 | 2.8e-6, 7.4e-7, 1.8e-7; 차수 2.01 |
+| T3 | Cottrell(농도 계단), dt ∝ h² | 고운 수준에서 T에서 ≤ 1e-3, T와 T/4에서 차수 ≥ 1.8 | **처음 고른 수준(h = 0.02, 0.01 mm)에서 1.19e-3: registered, not met**; 차수 2.13, 2.09. 사후로 h = 0.005 mm: 3.0e-4, 차수 1.99, 2.00 |
+| T4 | Newman–Tobias 다공성 전극, 선형 운동론, ν = 2, σ/κ = 1, h = 0.1, 0.05, 0.025 mm | η ≤ max\|η\|의 1e-3, 차수 ≥ 1.8; 집전체 전류 = I(1e-9까지) | 1.5e-3, 4.2e-4, 1.1e-4; 차수 1.94; 3.0e-14 |
+| T5 | 선형 운동론 평행판 | ≤ 1e-9 | 2.9e-15 |
+| K4 | 등록한 거부를 코드·경로·문구로; `I-DEFAULT-BOUNDARY`, `I-UNUSED-PROPERTY`; 메시 생성 뒤 엔진 거부 | 모두 | 23개 모두 |
+| K7 | 예제 3개를 PYTHONHASHSEED 0과 1의 두 프로세스에서 | 요약이 같음 | 같음 |
+
+문서 경로를 지나는 2D 닫힌 해는 없습니다. 영역 경로는 특징이 있는 직사각형을 메시하고, 엔진의 2D 기준(편심
+원통, 고리)은 원형 바깥 경계가 필요합니다. 2D 동작은 K1, 곧 엔진과의 비트 일치에 기대며, 엔진 자체의
+[검증](../galerkin/electrochemistry.md#검증)이 2D를 다룹니다.
+
+주입한 결함(각각 저장소 사본에서, 새 모듈과 이름 목록 고정 시험을 돌림):
+G6을 빼고 모두 등록한 검사가 잡습니다.
+- **잡힌 결함:**
+  - G1, 유입 전류의 부호 반대: K1과 T1, T2, T4, T5;
+  - G2, 배율 1인 `mmol/cm^3`: K2와 physmat 단위 시험;
+  - G3, 둘째 단위 문서에서 빠진 단위 있는 슬롯: 포함 검사;
+  - G4, 적힌 자리에 남은 소거 화학종: K1;
+  - G5, 깊이를 곱하지 않은 합계: K1;
+  - G7, 저장 항이 빠진 과도 화학종 균형: K1의 과도 사례;
+  - G8, 양극·음극 전달 계수 뒤바꿈: K1의 Butler–Volmer 사례(한계 전류에서 도는 T1은 잡을 것으로 기대하지 않음);
+  - G9, 모든 영역에 배경의 전도도: K1의 다공성 사례;
+  - G10, 두 맵에 이름이 오른 경계를 받아들임: K4.
+- **G6, φ − V_e + U로 쓴 과전압: registered, not met.** 요약은 가장 큰 |η|를 주므로 부호가 어떤 출력도 바꾸지
+  않고, K1의 검사는 이를 보지 못합니다. 사후로 `overpotentials`의 절점별 η를 보는 시험을 더했고, 그 시험이 G6을
+  잡습니다.
+
+## 한계
+
+- **엔진의 한계:** 평면 2D, P1, 희박 용액, 전극당 반응 하나 등 엔진의 한계.
+- **상수만:** 값은 상수입니다. 위치 함수와 체적 원천은 galerkin에만 있습니다.
+- **대류 없음:** 주어진 유동에 의한 대류는 없습니다.
+- **Studio:** 페이지가 없습니다.
+- **다중물리:** 결합이 없습니다.
