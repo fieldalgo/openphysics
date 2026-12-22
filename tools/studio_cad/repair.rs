@@ -60,6 +60,52 @@ fn checks(body: &kernel::Body) -> (Vec<&'static str>, String) {
     (names, message.join("; "))
 }
 
+/// How far each face's parameter range is widened before the kernel sews, in multiples of `gap_mm`.
+const WIDEN_FACTOR: f64 = 2.0;
+
+/// `body` with the parameter range of every plane (both directions) and cylinder (along its axis) widened by
+/// `margin` mm on each side, on the same surfaces: a face's own loops, and so its shape, measures and
+/// order, are unchanged; only the rectangle SMLib checks edge ends against grows. A gap made by a face
+/// moved off its own plane (a lid lifted or tilted) is sewn at the moved face's edges, beyond the walls'
+/// old ranges: SMLib's tests #70 to #72 (edge endpoints within the face domain) failed there. Faces held
+/// on another parameterisation (`nurbs`) and other surfaces are left as they are. `None` when nothing is
+/// widened or the record does not rebuild.
+fn widened(body: &kernel::Body, margin: f64) -> Option<kernel::Body> {
+    use kernel::api::record::brep::Surface;
+    if body.is_mesh() || !(margin.is_finite() && margin > 0.0) {
+        return None;
+    }
+    let mut record = body.record().clone();
+    let len = |a: [f64; 3]| (a[0] * a[0] + a[1] * a[1] + a[2] * a[2]).sqrt();
+    let mut changed = false;
+    for face in &mut record.faces {
+        if face.nurbs.is_some() {
+            continue;
+        }
+        let (du, dv) = match &face.surface {
+            Surface::Plane { u_axis, v_axis, .. } => (margin / len(*u_axis), margin / len(*v_axis)),
+            Surface::PlaneThrough { origin, u_point, v_point } => {
+                let d = |p: [f64; 3]| len([p[0] - origin[0], p[1] - origin[1], p[2] - origin[2]]);
+                (margin / d(*u_point), margin / d(*v_point))
+            }
+            Surface::Cylinder { .. } => (0.0, margin),
+            _ => continue,
+        };
+        if !(du.is_finite() && dv.is_finite()) {
+            continue;
+        }
+        face.domain[0][0] -= du;
+        face.domain[0][1] += du;
+        face.domain[1][0] -= dv;
+        face.domain[1][1] += dv;
+        changed = true;
+    }
+    if !changed {
+        return None;
+    }
+    kernel::Body::from_record(record).ok().filter(|b| b.face_count() == body.face_count())
+}
+
 fn no_history(message: String) -> Error {
     Error::coded("CAD_WORKER", message).with_params(json!({"reason": "history"}))
 }
@@ -401,7 +447,10 @@ fn repaired(
     }
     // The kernel's repair, its own patches off: heal, gap repair, faces rebuilt, edges sewn.
     let options = kernel::RepairOptions { gap: gap_mm, patch_holes: false, heal_first: true };
-    let (sewn, report) = match kernel::repair(&target.body, &options) {
+    // The faces' parameter ranges widened (same surfaces, same faces in the same order), so that an edge
+    // sewn a gap away still lies in the domain of each face beside it; else the result is used as read.
+    let input = widened(&target.body, WIDEN_FACTOR * gap_mm).unwrap_or_else(|| target.body.clone());
+    let (sewn, report) = match kernel::repair(&input, &options) {
         Ok((body, report)) => (body, report),
         Err(kernel::KernelError::Repair(kernel::RepairRefusal::NothingToRepair)) => {
             let reply = json!({"id": id, "nothing": true, "method": "kernel", "repaired": null,
