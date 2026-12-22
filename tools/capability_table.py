@@ -61,6 +61,7 @@ STUDIO_SOURCES = (
     ("simcase.studio.multiphysics_api", "STUDIO_TYPES", "keys"),
     ("simcase.studio.shell_runs", "TYPES", "items"),
     ("simcase.studio.physics2d_flow", "TYPES", "items"),
+    ("simcase.studio.physics2d_conjugate", "TYPES", "items"),
 )
 STUDIO_DIR = ROOT / "packages" / "simcase" / "src" / "simcase" / "studio"
 # Registered types that Studio's source names without running them, with where and why. Any other
@@ -77,7 +78,6 @@ STUDIO_NAMED_NOT_RUN = {
     "flow.darcy_transient2d": "server.py refuses it as a headless kind (Python and the CLI only)",
     "mechanics.poroelasticity2d": "server.py refuses it as a headless kind (Python and the CLI only)",
     "mechanics.finite_strain_plasticity3d": "server.py refuses it as a headless kind (Python and the CLI only)",
-    "thermal.conjugate2d": "server.py refuses it as a headless kind (Python and the CLI only)",
 }
 
 
