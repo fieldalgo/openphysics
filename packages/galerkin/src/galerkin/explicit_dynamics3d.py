@@ -38,6 +38,8 @@ ESTIMATE_INTERVAL = 20
 #: rollbacks allowed in a row when the step used exceeded a later estimate
 ROLLBACK_LIMIT = 8
 _CHUNK = 4096
+#: elements per batch of the screened stable-step search
+_SCREEN = 1024
 _EYE = np.eye(3)
 
 
@@ -119,9 +121,17 @@ class _Body:
         self.lame = np.broadcast_to(np.asarray(lame, dtype=float), (mesh.num_tets,)).copy()
         self.density = region_property(mesh, mass_density, "mass_density", positive=True)
         self.stress = _stress_function(model)
+        # the default law has a componentwise force kernel and a cheap screening bound for the stable step
+        self.neo_hookean = self.stress is neo_hookean_stress
         self.tets = mesh.tets
         self.nodes = mesh.nodes
         self.n = mesh.num_nodes
+        unused = np.flatnonzero(np.bincount(self.tets.ravel(), minlength=self.n) == 0)
+        if unused.size:
+            shown = ", ".join(str(int(k)) for k in unused[:10]) + (", ..." if unused.size > 10 else "")
+            raise ValueError(f"{unused.size} mesh node(s) belong to no tetrahedron and would have no mass: {shown}; "
+                             "remove them from the mesh")
+        self.gradients_t = np.ascontiguousarray(np.swapaxes(self.gradients, 1, 2))
         # scatter of the (4 T) element-node forces onto the nodes, one sparse product per force evaluation
         count = 4*len(self.tets)
         self.scatter = sparse.csr_matrix((np.ones(count), (self.tets.ravel(), np.arange(count))),
@@ -133,6 +143,8 @@ class _Body:
         g = np.einsum("taj,tak->tjk", self.gradients, self.gradients)
         w, q = np.linalg.eigh(g)
         self.g_half = np.einsum("tjk,tk,tlk->tjl", q, np.sqrt(np.maximum(w, 0.0)), q)
+        self.g_max = np.maximum(w[:, -1], 0.0)
+        self.g = g
 
     def deformation(self, u, part):
         return _EYE + np.einsum("tai,taj->tij", u[self.tets[part]], self.gradients[part])
@@ -143,24 +155,62 @@ class _Body:
 
     def internal(self, u):
         """(N, 3) internal force, strain energy (J); raises _Inverted with the first inverted element."""
-        f = _EYE + np.einsum("tai,taj->tij", u[self.tets], self.gradients)
-        j = np.linalg.det(f)
-        bad = np.flatnonzero(~(j > 0))
-        if bad.size:
-            raise _Inverted(int(bad[0]))
-        w, p = self.stress(f, self.shear, self.lame)
+        f = np.matmul(np.swapaxes(u[self.tets], 1, 2), self.gradients)
+        f[:, 0, 0] += 1.0
+        f[:, 1, 1] += 1.0
+        f[:, 2, 2] += 1.0
+        if self.neo_hookean:
+            cof, j = _cofactor(f)
+            bad = np.flatnonzero(~(j > 0))
+            if bad.size:
+                raise _Inverted(int(bad[0]))
+            # W = mu/2 (F:F - 3) - mu ln J + lambda/2 ln^2 J and P = mu (F - F^-T) + lambda ln J F^-T, F^-T = cof/J
+            log_j = np.log(j)
+            mu, lam = self.shear, self.lame
+            w = 0.5*mu*(np.einsum("tij,tij->t", f, f) - 3.0) - mu*log_j + 0.5*lam*log_j*log_j
+            p = mu[:, None, None]*f + ((lam*log_j - mu)/j)[:, None, None]*cof
+        else:
+            j = np.linalg.det(f)
+            bad = np.flatnonzero(~(j > 0))
+            if bad.size:
+                raise _Inverted(int(bad[0]))
+            w, p = self.stress(f, self.shear, self.lame)
         energy = float(self.volumes @ w)
-        local = np.einsum("t,tiJ,taJ->tai", self.volumes, p, self.gradients)
-        return self.scatter @ local.reshape(-1, 3), energy
+        local = np.matmul(p*self.volumes[:, None, None], self.gradients_t)      # (T, 3, 4): V P g_a
+        return self.scatter @ np.swapaxes(local, 1, 2).reshape(-1, 3), energy
 
     def element_bounds(self, u, part=slice(None)):
         """omega_e^2 = lambda_max(K_e(u), M_e) of the elements ``part`` by the 9 x 9 route of the estimate."""
         f = self.deformation(u, part)
-        a = self.stress(f, self.shear[part], self.lame[part], tangent=True)[2]
-        s = self.g_half[part]
-        c = np.einsum("tLN,tiMkL->tiMkN", s, np.einsum("tMJ,tiJkL->tiMkL", s, a)).reshape(-1, 9, 9)
+        if self.neo_hookean:
+            c = self._neo_hookean_bound_matrix(f, part)
+        else:
+            a = self.stress(f, self.shear[part], self.lame[part], tangent=True)[2]
+            s = self.g_half[part]
+            c = np.einsum("tLN,tiMkL->tiMkN", s, np.einsum("tMJ,tiJkL->tiMkL", s, a)).reshape(-1, 9, 9)
         c = 0.5*(c + np.swapaxes(c, 1, 2))
         return np.linalg.eigvalsh(c)[:, -1]*4.0/self.density[part]
+
+    def _bound_factors(self, f, part):
+        """B = G^1/2 F^-1 and c2 = mu - lambda ln J of the Neo-Hookean tangent A = mu I + c2 T + lambda a a^T."""
+        cof, j = _cofactor(f)
+        bad = np.flatnonzero(~(j > 0))
+        if bad.size:
+            raise _Inverted(int(np.arange(len(self.tets))[part][bad[0]]))
+        b = np.matmul(self.g_half[part], np.swapaxes(cof, 1, 2)/j[:, None, None])
+        return b, self.shear[part] - self.lame[part]*np.log(j)
+
+    def _neo_hookean_bound_matrix(self, f, part):
+        """(I x G^1/2) A (I x G^1/2) in closed form: mu d_ik G_MN + c2 B_Mk B_Ni + lambda B_Mi B_Nk."""
+        b, c2 = self._bound_factors(f, part)
+        mu, lam = self.shear[part], self.lame[part]
+        bt = np.swapaxes(b, 1, 2)                                           # bt[t, i, M] = B[t, M, i]
+        c = c2[:, None, None, None, None]*(b[:, None, :, :, None]*bt[:, :, None, None, :])
+        c += lam[:, None, None, None, None]*(bt[:, :, :, None, None]*bt[:, None, None, :, :])
+        g = mu[:, None, None]*self.g[part]
+        for i in range(3):
+            c[:, i, :, i, :] += g
+        return c.reshape(-1, 9, 9)
 
     def element_force(self, u_element, element):
         """The (4, 3) internal force of one element for its (4, 3) nodal displacements (for checks)."""
@@ -169,16 +219,48 @@ class _Body:
         return self.volumes[element]*np.einsum("iJ,aJ->ai", p[0], self.gradients[element])
 
     def stable_step(self, u):
-        """dt_est = 2/omega_bound, omega_bound^2 = max_e (4/rho) lambda_max((I x G^1/2) A (I x G^1/2))."""
-        largest = 0.0
-        for part in self._parts():
-            j = np.linalg.det(self.deformation(u, part))
-            if not np.all(j > 0):
-                raise _Inverted(int(part.start + np.flatnonzero(~(j > 0))[0]))
-            largest = max(largest, float(np.max(self.element_bounds(u, part))))
+        """dt_est = 2/omega_bound, omega_bound^2 = max_e (4/rho) lambda_max((I x G^1/2) A (I x G^1/2)).
+
+        For the default law the maximum is found without evaluating every element: a cheap upper bound of each
+        element's value (``screening_bounds``) orders the elements, and the 9 x 9 bound is evaluated in that order
+        until the next cheap bound is below the largest value found. Every element left out has a value at most
+        its cheap bound, hence at most that largest value, so the result is the maximum over all elements.
+        """
+        if self.neo_hookean:
+            cheap = self.screening_bounds(u)
+            order = np.argsort(-cheap, kind="stable")
+            largest = 0.0
+            for first in range(0, len(order), _SCREEN):
+                if first and cheap[order[first]] <= largest:
+                    break
+                part = np.sort(order[first:first + _SCREEN])
+                largest = max(largest, float(np.max(self.element_bounds(u, part))))
+        else:
+            largest = 0.0
+            for part in self._parts():
+                j = np.linalg.det(self.deformation(u, part))
+                if not np.all(j > 0):
+                    raise _Inverted(int(part.start + np.flatnonzero(~(j > 0))[0]))
+                largest = max(largest, float(np.max(self.element_bounds(u, part))))
         if not largest > 0:
             return np.inf
         return 2.0/np.sqrt(largest)
+
+    def screening_bounds(self, u):
+        """An upper bound of each element's omega_e^2 for the Neo-Hookean law (raises _Inverted).
+
+        The 9 x 9 matrix is mu (I x G) + c2 P + lambda b b^T with B = G^1/2 F^-1, c2 = mu - lambda ln J,
+        P X = B^T X^T B^T in the index pairs (iM), (kN) (norm at most sigma_max(B)^2) and b = vec B^T, so
+        lambda_max <= mu lambda_max(G) + |c2| sigma_max(B)^2 + max(lambda, 0) |B|_F^2. sigma_max(B)^2 =
+        lambda_max(B^T B) is bounded by its largest absolute row sum (Gershgorin). A relative margin of 1e-9
+        covers the rounding of this bound against the 9 x 9 eigenvalue.
+        """
+        b, c2 = self._bound_factors(self.deformation(u, slice(None)), slice(None))
+        btb = np.matmul(np.swapaxes(b, 1, 2), b)
+        sigma2 = np.max(np.sum(np.abs(btb), axis=2), axis=1)
+        frob2 = np.einsum("tij,tij->t", b, b)
+        top = self.shear*self.g_max + np.abs(c2)*sigma2 + np.maximum(self.lame, 0.0)*frob2
+        return (1.0 + 1e-9)*4.0/self.density*top
 
     def element_tangent(self, u, element):
         """The 12 x 12 tangent of one element at u (for checks): V g_aJ A_iJkL g_bL."""
@@ -187,6 +269,21 @@ class _Body:
         g = self.gradients[element]
         k = self.volumes[element]*np.einsum("aJ,iJkL,bL->aibk", g, a, g)
         return k.reshape(12, 12)
+
+
+def _cofactor(f):
+    """The cofactor matrix det(F) F^-T and det F of (T, 3, 3) deformation gradients, written out."""
+    cof = np.empty_like(f)
+    cof[:, 0, 0] = f[:, 1, 1]*f[:, 2, 2] - f[:, 1, 2]*f[:, 2, 1]
+    cof[:, 0, 1] = f[:, 1, 2]*f[:, 2, 0] - f[:, 1, 0]*f[:, 2, 2]
+    cof[:, 0, 2] = f[:, 1, 0]*f[:, 2, 1] - f[:, 1, 1]*f[:, 2, 0]
+    cof[:, 1, 0] = f[:, 0, 2]*f[:, 2, 1] - f[:, 0, 1]*f[:, 2, 2]
+    cof[:, 1, 1] = f[:, 0, 0]*f[:, 2, 2] - f[:, 0, 2]*f[:, 2, 0]
+    cof[:, 1, 2] = f[:, 0, 1]*f[:, 2, 0] - f[:, 0, 0]*f[:, 2, 1]
+    cof[:, 2, 0] = f[:, 0, 1]*f[:, 1, 2] - f[:, 0, 2]*f[:, 1, 1]
+    cof[:, 2, 1] = f[:, 0, 2]*f[:, 1, 0] - f[:, 0, 0]*f[:, 1, 2]
+    cof[:, 2, 2] = f[:, 0, 0]*f[:, 1, 1] - f[:, 0, 1]*f[:, 1, 0]
+    return cof, np.einsum("tij,tij->t", f, cof)/3.0
 
 
 class _Inverted(Exception):
@@ -369,7 +466,8 @@ def _solve(mesh, *, youngs_modulus, poisson_ratio, mass_density, time, model=Non
     scale = max(float(np.ptp(times)), np.finfo(float).tiny)*1e-6
     for k in pd_keys:
         u[k] = pd[k](t)
-        v[k] = (pd[k](t + scale) - pd[k](t - scale))/(2*scale)
+        # one-sided, second order: the history is never evaluated before time[0]
+        v[k] = (4*pd[k](t + scale) - pd[k](t + 2*scale) - 3*u[k])/(2*scale)
     for k in pv_keys:
         v[k] = pv[k](t)
     try:
@@ -450,6 +548,7 @@ def _solve(mesh, *, youngs_modulus, poisson_ratio, mass_density, time, model=Non
         count = max(1, int(np.ceil(remaining/cap*(1 - 1e-12))))
         dt = remaining/count
         landing = count == 1
+        final = landing and output == len(times) - 1
         # first half-step
         a = (f_ext - f_int)/mass
         damp = alpha*dt/4
@@ -477,7 +576,11 @@ def _solve(mesh, *, youngs_modulus, poisson_ratio, mass_density, time, model=Non
             v_new[k] = pv[k](t_new)
         for k in pd_keys:
             # the velocity of a prescribed displacement: a central difference of its history (second order)
-            v_new[k] = (pd[k](t_new + 0.5*dt) - pd[k](t_new - 0.5*dt))/dt
+            if final:
+                # one-sided, second order at the last output: the history is never evaluated after time[-1]
+                v_new[k] = (3*u_new[k] - 4*pd[k](t_new - 0.5*dt) + pd[k](t_new - dt))/dt
+            else:
+                v_new[k] = (pd[k](t_new + 0.5*dt) - pd[k](t_new - 0.5*dt))/dt
         # reaction forces on prescribed components over each half-step, and the bookkeeping
         r1 = np.where(free, 0.0, mass*(v_half - v)/(0.5*dt) - (f_ext - f_int))
         r2 = np.where(free, 0.0, mass*(v_new - v_half)/(0.5*dt) - (f_ext_new - f_int_new))

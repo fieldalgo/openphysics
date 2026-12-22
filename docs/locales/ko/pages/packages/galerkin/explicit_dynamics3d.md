@@ -49,7 +49,9 @@ print(f"steps {result.step_count}, peak far-end velocity {result.velocity[:, far
   기법과 정확히 같습니다.
 - **지정 운동.** `prescribed_velocity`는 그 이력에서 반 단계와 단계 끝의 속도를 정합니다.
   `prescribed_displacement`는 `u_(n+1)`을 정하고, 그 속도는 이력의 중앙 차분
-  `(d(t + dt/2) - d(t - dt/2)) / dt`(2차)입니다.
+  `(d(t + dt/2) - d(t - dt/2)) / dt`(2차)입니다. 첫 출력 시각과 마지막 출력 시각에서는 한쪽 2차 차분을 써서, 이력은
+  [time[0], time[-1]] 안에서만 계산합니다.
+- **메시.** 모든 절점은 사면체에 속해야 합니다. 속하지 않은 절점은 질량이 없으므로 거부합니다.
 - **하중.** `body_force_density`(기준 부피 m^3당 N)와 `traction`(`{외부 면 태그: 기준 면적당 Pa}`)은 벡터이거나
   기준 절점 위치와 시간의 함수 `field(points (P, 3), t)`입니다. 사하중이며 질량처럼 집중합니다. 요소 절점마다
   V/4, 면 절점마다 A/3입니다.
