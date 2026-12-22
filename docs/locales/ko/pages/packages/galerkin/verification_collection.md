@@ -46,6 +46,7 @@ python examples/galerkin/verification_radiating_bar.py
 | 전자기 | [두꺼운 L자 공동의 공진](#두꺼운-l자-공동의-공진) (이 쪽) | [`verification_l_cavity_maxwell.py`](../../../../../../examples/galerkin/verification_l_cavity_maxwell.py) |
 | 전자기 | [Fichera 모서리가 있는 공동의 공진](#fichera-모서리가-있는-공동의-공진) (이 쪽) | [`verification_fichera_cavity.py`](../../../../../../examples/galerkin/verification_fichera_cavity.py) |
 | 전자기 | [TEAM 문제 6의 변형: 균일한 자기장 속의 속 빈 구](#team-문제-6의-변형-균일한-자기장-속의-속-빈-구) (이 쪽) | [`verification_sphere_shell_eddy.py`](../../../../../../examples/galerkin/verification_sphere_shell_eddy.py) |
+| 전자기 | [TEAM 문제 30: 3상 유도전동기](#team-문제-30-3상-유도전동기) (이 쪽) | [`verification_induction_motor.py`](../../../../../../examples/galerkin/verification_induction_motor.py) |
 | 음향 | [절반 높이 벽이 있는 단단한 공동](#절반-높이-벽이-있는-단단한-공동) (이 쪽) | [`verification_baffled_cavity.py`](../../../../../../examples/galerkin/verification_baffled_cavity.py) |
 | 음향 | [옆면의 압력이 0인 L자 공동](#옆면의-압력이-0인-l자-공동) (이 쪽) | [`verification_l_cavity_acoustics.py`](../../../../../../examples/galerkin/verification_l_cavity_acoustics.py) |
 | 음향 | [플랜지가 있는 관의 끝 보정](#플랜지가-있는-관의-끝-보정) (이 쪽) | [`verification_flanged_pipe.py`](../../../../../../examples/galerkin/verification_flanged_pipe.py) |
@@ -430,6 +431,33 @@ n = 16과 32에서 돌리고 3 %까지 허용합니다.
 
 구멍을 줄이면 닫힌식은 `refsol.eddy_current_3d`의 속이 찬 구와 10⁻⁸까지 같습니다. 침투 깊이가 3.2 mm라 껍질이 자기장의 95 %를 막습니다. 시험은
 앞의 두 메시를 돌리고 5 %까지 허용합니다.
+
+### TEAM 문제 30: 3상 유도전동기
+
+알루미늄 슬리브를 씌운 강철 회전자가, 45° 코일 변 여섯 개에 60 Hz로 310 A/cm²가 흐르는 고정자 안에서 돕니다. 강철의 μ_r은 30입니다.
+**K. Davey, "Induction Motor Analyses", [TEAM 워크숍](https://www.compumag.org/wp/team/) 문제 30의 표 I과 비교합니다**(문서를 직접 읽었습니다). 값은 길이 1 m당입니다.
+
+**전류의 해석은 우리의 추정입니다.** 문서에는 310 A/cm²가 진폭인지 실효값인지 적혀 있지 않습니다. `galerkin` 없이 계산한 층별 닫힌식이 실효값일 때 공개된 표와
+약 3·10⁻⁴까지 맞고, 진폭으로 보면 절반이 됩니다. 그래서 실효값으로 보았습니다.
+
+| 속도 | 양 | 공개된 값 | 공극 원의 절점 96개 | 192개 | 384개 | 차이 |
+|---|---|---|---|---|---|---|
+| 0 rad/s | 토크 | 3.82586 N m | 3.8184 | 3.8223 | 3.8232 | −0.07 % |
+| 0 rad/s | 회전자 손실 | 1455.64 W | 1461.2 | 1456 | 1454.7 | −0.07 % |
+| 0 rad/s | 그중 철 손실 | 17.4054 W | 17.532 | 17.426 | 17.399 | −0.04 % |
+| 200 rad/s | 토크 | 6.50501 N m | 6.5033 | 6.5002 | 6.4996 | −0.08 % |
+| 200 rad/s | 회전자 손실 | 1179.54 W | 1183.5 | 1179.7 | 1178.7 | −0.07 % |
+| 200 rad/s | 그중 철 손실 | 16.9861 W | 17.005 | 16.977 | 16.97 | −0.10 % |
+
+| 실행 전에 정한 기준 | 384개에서 측정 | 판정 |
+|---|---|---|
+| E4-a: 두 속도에서 토크와 회전자 손실이 2 % 이내 | 최대 0.08 % | 충족 |
+| E4-b: 철 손실이 5 % 이내 | 최대 0.10 % | 충족 |
+| E4-c: 메시를 줄이면 변화가 모두 줄어든다 | 그렇다 | 충족 |
+
+`solve_rotating_machine`은 정지 상태에서 시간을 따라 풉니다. 스크립트는 여섯 주기를 돌리고 마지막 주기를 평균하며, 그 앞 주기와의 차이는 최대
+0.12 %입니다. 전동기는 열린 공간에 있습니다. 첫 모델은 바깥 벽(A = 0)을 0.12 m에 두어 토크가 2 % 작았고, 같은 벽을 넣은 닫힌식도 그만큼
+작았습니다. 지금은 벽이 0.6 m에 있고, 이때 닫힌식의 감소는 0.1 %입니다. 시험은 정지 상태를 절점 96개로 돌리고 10 %까지 허용합니다.
 
 ## 음향
 
