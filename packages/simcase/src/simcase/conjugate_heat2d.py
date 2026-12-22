@@ -73,7 +73,7 @@ REFUSED = {
 
 # ----------------------------------------------------------------------------- slots
 
-def conjugate_slots(type_name=TYPE, dimension_quantities=("velocity", "traction", "body_force_density")):
+def conjugate_heat_slots(type_name=TYPE, dimension_quantities=("velocity", "traction", "body_force_density")):
     """The physics slots of the conjugate heat entry (``simcase.slots``), data only."""
     p = "physics.*{" + type_name + "}"
 
@@ -828,5 +828,5 @@ def summary_text(doc) -> str:
 KIND = register(PhysicsKind(
     name="thermal.conjugate2d", types=frozenset({TYPE}), precedence=65,
     validate=validate, run=run, summary=summary_text, result_types=(ConjugateRunResult,), fresh_output=True,
-    stage_refusal="{stage} is not a conjugate heat stage; use run(document)", slots=conjugate_slots(),
+    stage_refusal="{stage} is not a conjugate heat stage; use run(document)", slots=conjugate_heat_slots(),
     forms_03=frozenset({"v1"}), refuse_03=_refuse_03))

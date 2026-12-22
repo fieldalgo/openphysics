@@ -5,7 +5,7 @@
 The walls are written before the inlet, so the corners where they meet keep the walls' zero velocity (the
 shared-point rule of the flow kinds); the fluid–solid interface is a no-slip wall the kinds add by themselves."""
 
-CONJUGATE_CHIP_CHANNEL = {'openphysics': '0.3',
+CONJUGATE_HEAT_CHIP_CHANNEL = {'openphysics': '0.3',
  'name': 'Chip cooled by water in a channel (2D conjugate heat)',
  'geometry': {'version': 1,
               'components': {'channel': {'dimension': '2d',
@@ -39,7 +39,7 @@ CONJUGATE_CHIP_CHANNEL = {'openphysics': '0.3',
  'study': {'type': 'single'},
  'results': {'save_fields': True, 'plots': False}}
 
-CONJUGATE_BLOCK_DUCT3D = {'openphysics': '0.3',
+CONJUGATE_HEAT_BLOCK_DUCT3D = {'openphysics': '0.3',
  'name': 'Heated copper block cooled by water in a duct (3D conjugate heat)',
  'geometry': {'version': 1,
               'components': {'duct': {'dimension': '3d',
