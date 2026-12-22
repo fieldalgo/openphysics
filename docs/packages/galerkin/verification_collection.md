@@ -28,6 +28,7 @@ python examples/galerkin/verification_radiating_bar.py
 |---|---|---|
 | Structure | [NAFEMS fracture tests 1.1, 2.1 and 3: cracks in plates](#nafems-fracture-tests-11-21-and-3-cracks-in-plates) (this page) | [`verification_plate_cracks.py`](../../../examples/galerkin/verification_plate_cracks.py) |
 | Structure | [NAFEMS LE6: a skew plate under pressure](#nafems-le6-a-skew-plate-under-pressure) (this page) | [`verification_skew_plate.py`](../../../examples/galerkin/verification_skew_plate.py) |
+| Structure | [MacNeal–Harder twisted beam](#macnealharder-twisted-beam) (this page) | [`verification_twisted_beam.py`](../../../examples/galerkin/verification_twisted_beam.py) |
 | Structure | [NAFEMS LE1: elliptic membrane](public_benchmarks.md) | — |
 | Structure | [NAFEMS LE10: thick plate](public_benchmarks.md) | — |
 | Structure | [Measured warpage of a silicon strip with copper](public_benchmarks.md) | — |
@@ -118,6 +119,26 @@ The values have not settled, and we have not found out why. The moments are sing
 mesh sequence of this plate. The support matters as much: *post hoc*, holding also the rotation along the edges
 (`solve(n, 'simply_supported')`) gives 0.7750, 0.7895, 0.7962 and 0.7996 MPa, 0.30 % below the target at n = 128. The source holds
 the deflection only, so the verdict stays with that model. The test runs n = 16 and 32 and allows 6 %.
+
+### MacNeal–Harder twisted beam
+
+A beam 12 in long and 1.1 in wide twists by 90° from its clamped root to its tip (E = 29·10⁶ psi, ν = 0.22). A load of 1 lb acts at
+the centre of the tip, along the tip's width (in plane) or across it (out of plane). `solve_shell` works in SI; the script converts.
+**Compared with the values of MacNeal and Harder (1985) and Simo et al. (1989) quoted by the Abaqus Benchmarks Guide 2016, 2.3.7.**
+
+| Tip displacement | Quoted | 2 × 12 | 4 × 24 | 8 × 48 | 16 × 96 | Difference |
+|---|---|---|---|---|---|---|
+| h = 0.32 in, in plane | 5.424·10⁻³ in | 5.4140 | 5.4255 | 5.4266 | 5.4275 | +0.06 % |
+| h = 0.32 in, out of plane | 1.754·10⁻³ in | 1.7422 | 1.7529 | 1.7550 | 1.7556 | +0.09 % |
+| h = 0.05 in, in plane | 1.390 in | 1.2222 | 1.3774 | 1.3871 | 1.3875 | −0.18 % |
+| h = 0.05 in, out of plane | 0.3431 in | 0.3052 | 0.3397 | 0.3426 | 0.3429 | −0.07 % |
+
+| Criterion, fixed before the run | Measured | Verdict |
+|---|---|---|
+| S2-a: all four within 2 % on 16 × 96 | 0.18 % at most | met |
+| S2-b: the last change is smaller than the one before, for all four | yes | met |
+
+The test runs the thick beam on the first two meshes and allows 10 %.
 
 ## Heat
 
