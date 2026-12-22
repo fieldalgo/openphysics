@@ -414,13 +414,15 @@ def _run_step(request, raw, seconds):
 def is_iges(text):
     """Whether ``text`` is an IGES file (cad_document_v16.md section 3, as the worker's ``iges::is_iges``
     reads it): its first line has the Start section letter in column 73, ``S`` (Fixed ASCII), ``C``
-    (Compressed ASCII) or ``B`` (Binary), and the sequence number 1 right-aligned in columns 74 to 80.
-    The worker refuses the Compressed and Binary forms itself (``CAD_IMPORT`` ``format``)."""
+    (Compressed ASCII) or ``B`` (Binary), and the sequence number 1 right-aligned in columns 74 to 80,
+    led by blanks or zeros (``S      1`` and ``S0000001`` alike). The worker refuses the Compressed and
+    Binary forms itself (``CAD_IMPORT`` ``format``)."""
     first = text.split("\n", 1)[0]
     if first.endswith("\r"):
         first = first[:-1]
     b = first.encode("utf-8")
-    return len(b) >= 80 and b[73:80] == b"      1" and b[72:73] in (b"S", b"C", b"B")
+    return (len(b) >= 80 and b[72:73] in (b"S", b"C", b"B") and set(b[73:79]) <= set(b" 0")
+            and b[79:80] == b"1")
 
 
 def step_list(name, text):
