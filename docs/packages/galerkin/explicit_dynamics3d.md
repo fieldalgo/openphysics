@@ -444,9 +444,9 @@ does not oscillate, so its peak is its final value. The time average is the impu
   - On the coarser meshes, both answers depend mostly on which nodes carry the contact.
 - **The finite block gives about half: +4.6 % at δ.**
   - The estimate: a layer of thickness h bonded to a rigid base raises the Hertz force by about 1 + 0.88χ + 0.78χ²,
-    with χ = a/h (Dimitriadis et al. 2002, bonded case). The ν = 0.3 coefficients come from that paper's
-    Poisson-ratio form; the paper's ν = 0.5 values, 1.133 and 1.283, check it, but the ν = 0.3 form itself was
-    not checked against the paper.
+    with χ = a/h. The bonded-case coefficients of Dimitriadis et al. (2002) for ν = 0.5 are 1.133 and 1.283; that
+    is the only sourced statement. The ν = 0.3 coefficients are our own evaluation of the recalled
+    Poisson-ratio form, which reproduces the ν = 0.5 values.
   - At L = 20a (χ = 0.05) the estimate is +4.6 % at δ and +3.2 % at δ/2; at 2L it is +2.3 and +1.6 %.
   - The measurement: a block of 2L with 36 cells instead of 24 keeps the same grading power, so the nodes near the
     contact barely move. On it the static force falls by 2.3 points at δ and 1.9 at δ/2, against 2.3 and 1.6 from
@@ -491,6 +491,9 @@ unstable in this model, and the integrator is not the cause.
     gravity ramp. It fits from 10 times the window's first value, over at least one decade with every bottom node
     closed and sliding: (A) 47.61 1/s (+0.16 %, 1.9 decades) and (B) 138.89 1/s (+0.04 %, 1.3 decades).
   - With only the quasi-static part removed, (A) gives +0.16 % over 1.4 decades and (B) −3.3 % over 1.0 decade.
+- **Confirmed on a case fixed beforehand.** Case (C) is 6 × 6 × 3 cells at μ = 0.2. Its prediction (100.95 1/s), the
+  window rule and the 10 % bound were stored before the run, and the measure above was used unchanged. It gives
+  101.11 1/s (+0.16 %) over 1.7 decades. (A) and (B) stay recorded as above.
 - **The rate across meshes.** At μ = 0.1, each mesh at its own step, the discrete rate rises from 0.85 to 47.5 1/s
   up to 8 × 8 × 4 and is 44.5 1/s at 16 × 16 × 8: 0.85 1/s (2 × 2 × 1 cells), 8.89 (4 × 4 × 2), 47.5 (8 × 8 × 4) and
   44.5 (16 × 16 × 8, at 441 Hz).
