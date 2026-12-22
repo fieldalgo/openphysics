@@ -1367,6 +1367,11 @@ SHELL_DOCUMENT_MENUS = {"material_axis": ("1",)}
 PIEZO_MODES_DOCUMENT_OUTPUT_ONLY = {"electromechanical_coupling_factor": "1", "modal_assurance_criterion": "1"}
 #: the output of simcase's piezoelectric.harmonic3d documents: the admittance of the driven electrode
 PIEZO_HARMONIC_DOCUMENT_OUTPUT_ONLY = {"admittance": "S"}
+#: the registry additions of galerkin.explicit_dynamics3d: the stable-step estimate and the energy balance error
+#: (results), the step safety factor (api) and the momentum and impulse vectors (output-only)
+EXPLICIT_DYNAMICS_MENUS = {"stable_time_step": ("ns", "us", "ms", "s"), "energy_balance_error": ("mJ", "J", "kJ"),
+                           "safety_factor": ("1",)}
+EXPLICIT_DYNAMICS_OUTPUT_ONLY = {"linear_momentum": "kg m/s", "angular_momentum": "kg m^2/s", "impulse": "N s"}
 #: galerkin.piezoelectric3d's harmonic loss: the mechanical loss factor (material and api)
 PIEZO_LOSS_MENUS = {"mechanical_loss_factor": ("1",)}
 #: galerkin.topology_optimization3d: the compliance of a solid and its design derivative (output only)
@@ -1504,7 +1509,8 @@ def test_r11_every_menu_equals_the_design_table():
               NONLINEAR_MATERIAL_MENUS, HYPERELASTIC_DOCUMENT_MENUS, PIEZO_MODES_DOCUMENT_OUTPUT_ONLY,
               PIEZO_HARMONIC_DOCUMENT_OUTPUT_ONLY, PIEZO_LOSS_MENUS, TOPOLOGY3D_OUTPUT_ONLY, RANS_MENUS,
               ROTATING_MACHINE_MENUS, LEVEL_SET_MENUS, TOPOLOGY_MMA_OUTPUT_ONLY, TOPOLOGY_MMA_MENUS,
-              ELECTROCHEMISTRY_MENUS, ELECTROCHEMISTRY_OUTPUT_ONLY, SHELL_DOCUMENT_MENUS)
+              ELECTROCHEMISTRY_MENUS, ELECTROCHEMISTRY_OUTPUT_ONLY, SHELL_DOCUMENT_MENUS,
+              EXPLICIT_DYNAMICS_MENUS, EXPLICIT_DYNAMICS_OUTPUT_ONLY)
     assert set().union(*tables) == set(BASES) and sum(len(t) for t in tables) == len(BASES)
     for base, menu in {**DESIGN_MENUS, **PHASE2_MENUS, **PHASE3_MENUS, **PHASE3_L3_MENUS,
                        **PHASE3_L3_RADIUS_MENUS, **GROUP_INDEX_MENUS, **PML_SEARCH_MENUS, **MAGNETOSTATICS_MENUS,
@@ -1520,7 +1526,7 @@ def test_r11_every_menu_equals_the_design_table():
                        **HYPERELASTIC_MODEL_MENUS, **FATIGUE_MENUS, **RESPONSE_SPECTRUM_MENUS,
                        **NONLINEAR_MATERIAL_MENUS, **HYPERELASTIC_DOCUMENT_MENUS, **PIEZO_LOSS_MENUS,
                        **RANS_MENUS, **ROTATING_MACHINE_MENUS, **LEVEL_SET_MENUS, **TOPOLOGY_MMA_MENUS,
-                       **ELECTROCHEMISTRY_MENUS}.items():
+                       **ELECTROCHEMISTRY_MENUS, **EXPLICIT_DYNAMICS_MENUS}.items():
         want = menu + ((CANONICAL_ADDED[base],) if base in CANONICAL_ADDED else ())
         assert units.menu(base) == want, (base, units.menu(base), want)
     for base, unit in CANONICAL_ADDED.items():
@@ -1536,7 +1542,8 @@ def test_r11_every_menu_equals_the_design_table():
                        **PHASE_CHANGE_OUTPUT_ONLY, **PLASTICITY_DOCUMENT_OUTPUT_ONLY,
                        **HYPERELASTICITY_DOCUMENT_OUTPUT_ONLY, **CONTACT_DOCUMENT_OUTPUT_ONLY,
                        **PIEZO_MODES_DOCUMENT_OUTPUT_ONLY, **PIEZO_HARMONIC_DOCUMENT_OUTPUT_ONLY,
-                       **TOPOLOGY3D_OUTPUT_ONLY, **TOPOLOGY_MMA_OUTPUT_ONLY, **ELECTROCHEMISTRY_OUTPUT_ONLY}.items():
+                       **TOPOLOGY3D_OUTPUT_ONLY, **TOPOLOGY_MMA_OUTPUT_ONLY, **ELECTROCHEMISTRY_OUTPUT_ONLY,
+                       **EXPLICIT_DYNAMICS_OUTPUT_ONLY}.items():
         assert units.menu(base) == (unit,), (base, units.menu(base), unit)
         assert units.quantity(base).places == ("result",) or base in OUTPUT_AND_API, base
 
@@ -1996,7 +2003,9 @@ def test_p2_names_are_legal_with_their_unit_and_places():
     for name in ("arc_angle", "angular_velocity", "radius"):
         assert units.quantity(name).places == ("document", "api"), name
     assert units.quantity("torque").places == ("result",) and units.quantity("induced_voltage").places == ("result",)
-    assert len(units._ENTRIES) == 498 and len(names) == 658
+    # galerkin.explicit_dynamics3d adds the six bases of EXPLICIT_DYNAMICS_MENUS and EXPLICIT_DYNAMICS_OUTPUT_ONLY:
+    # 498 and 658 until then.
+    assert len(units._ENTRIES) == 504 and len(names) == 664
 
 
 P3_L2_NAMES = {  # name: (canonical unit, places) for every name L2 commit 5 of the galerkin step makes legal
