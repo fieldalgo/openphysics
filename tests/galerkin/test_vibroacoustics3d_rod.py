@@ -92,17 +92,17 @@ def test_v1_p2_measured_registered_not_met(end, record_property):
     assert np.all(np.isfinite(observed))                                      # reported only
 
 
-def refined_rod_errors(n, order, end):
+def refined_rod_errors(n, order, end, frequency=FREQUENCY):
     """Post hoc: the rod box with n cells across and 15 n along (cubic cells)."""
     linear = two_region_box(LENGTH, 0.1, 0.1, 15 * n, n, n, ROD_LENGTH)
     mesh = linear if order == 1 else QuadraticMesh3D(linear)
     impedance = {"x1_fluid": RHO_C} if end == "anechoic" else None
-    result = solve_vibroacoustic_3d(mesh, frequency=FREQUENCY, **MATERIAL, prescribed_displacement=rollers(mesh),
+    result = solve_vibroacoustic_3d(mesh, frequency=frequency, **MATERIAL, prescribed_displacement=rollers(mesh),
                                     traction={"x0_solid": (1.0, 0.0, 0.0)}, specific_acoustic_impedance=impedance)
     regions = np.asarray(linear.regions)
     solid = np.zeros(linear.num_nodes, dtype=bool)
     solid[np.unique(linear.tets[regions == 0])] = True
-    u_ex, p_ex = rod_column(linear.nodes[:, 0], frequency=FREQUENCY, end=end)
+    u_ex, p_ex = rod_column(linear.nodes[:, 0], frequency=frequency, end=end)
     u = result.displacement[0, :linear.num_nodes, 0]
     p = result.acoustic_pressure[0, :linear.num_nodes]
     fluid = ~solid | (np.abs(linear.nodes[:, 0] - ROD_LENGTH) <= 1e-12)
@@ -120,6 +120,21 @@ def test_v1_post_hoc_cross_section_refined(end, order, levels, record_property):
     print(f"V1 post hoc {end} P{order}: errors {errors.tolist()}, orders {observed.tolist()}")
     record_property("v1_post_hoc", {"errors": errors.tolist(), "orders": observed.tolist()})
     assert np.all(np.isfinite(observed))
+
+
+@pytest.mark.parametrize("end", ["anechoic", "rigid"])
+@pytest.mark.parametrize("order, levels, bound", [(1, (2, 4, 8), 2e-2), (2, (1, 2, 4), 1e-3)])
+def test_v1r_refined_in_all_directions_at_1000_hz(end, order, levels, bound, record_property):
+    """V1 registered again on boxes refined in every direction, at a frequency not run before (1000 Hz). Met: both
+    bounds and P2's last order >= 2.7. Registered, not met (measured, not asserted): P1's last order >= 1.8, 1.71 /
+    1.77 anechoic and 1.87 / 1.77 rigid (e_u / e_p)."""
+    errors = np.array([refined_rod_errors(n, order, end, 1000.0) for n in levels])
+    observed = np.log2(errors[-2] / errors[-1])
+    print(f"V1r {end} P{order}: errors {errors.tolist()}, last orders {observed.tolist()}")
+    record_property("v1r", {"errors": errors.tolist(), "last_orders": observed.tolist()})
+    assert errors[-1].max() <= bound
+    if order == 2:
+        assert observed.min() >= 2.7
 
 
 def _p2_face_shape(points):
