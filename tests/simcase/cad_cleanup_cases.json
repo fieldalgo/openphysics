@@ -1134,6 +1134,69 @@
    "status": "registered"
   },
   {
+   "id": "CD11",
+   "family": "CD",
+   "title": "A removable hole beside a countersunk one the kernel cannot close: failed lists only that group; keeping it succeeds",
+   "contract": "v16 5.2 (kernel refusal: failed, complete; keep)",
+   "setup": {
+    "registered_against": "claude/cad8-prep-grammar c062ae46a (cad_document_v16.md section 5.2, the kernel refusal)",
+    "body": {
+     "construction": "a 20 x 20 x 5 mm box (z 0 to 5); a through hole of diameter 2 at (5,5); a through hole of diameter 4 at (10,10) whose top entry is countersunk: a revolve cut about the hole's axis of the triangle (r 2, z 5) (r 3, z 5) (r 2, z 4), a 45 degree cone from r 3 at the top to r 2 at z 4",
+     "volume_mm3": 1914.1298008,
+     "countersink_volume_mm3": 7.33038285838
+    },
+    "defeature": [
+     {
+      "holes_mm": 5
+     },
+     {
+      "holes_mm": 5,
+      "keep": "the faces of every group in the first refusal's failed"
+     }
+    ]
+   },
+   "expect": {
+    "holes_mm 5": {
+     "code": "CAD_DEFEATURE",
+     "reason": "kernel",
+     "pointer": "/commands/<defeature>",
+     "params": {
+      "failed": "exactly one group: kind hole, size_mm 4.0 (the countersunk bore's cylindrical wall; the cone is not a chamfer, being no plane), with its faces and the kernel's message; the 2 mm hole is not in it",
+      "complete": true
+     },
+     "model_editable": true,
+     "body_unchanged": true
+    },
+    "holes_mm 5, keep the failed faces": {
+     "replays": true,
+     "groups": [
+      {
+       "kind": "hole",
+       "size_mm": 2.0,
+       "kept": false
+      },
+      {
+       "kind": "hole",
+       "size_mm": 4.0,
+       "kept": true
+      }
+     ],
+     "volume_mm3": {
+      "value": 1929.83776407,
+      "rel": 1e-09
+     }
+    },
+    "if_the_kernel_removes_the_countersunk_bore": "a property of the kernel, not of the contract: reported as measured, the expectation not changed"
+   },
+   "platforms": [
+    "linux",
+    "macos",
+    "windows"
+   ],
+   "contract_gaps": [],
+   "status": "registered"
+  },
+  {
    "id": "CD9",
    "family": "CD",
    "title": "Steady heat of the defeatured plate is the box's closed form; the full plate conducts less",
