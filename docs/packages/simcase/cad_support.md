@@ -59,6 +59,9 @@ runs: every run, and every point of a sweep, replays its whole document.
 - A file is read once per run; the worker keeps an index of a file's solids in its cache
   (`OPENPHYSICS_CAD_STEP_CACHE`, chosen by the server), keyed by the file's SHA-256, so that a file
   with many solids reads only the chosen one again. At most 10,000 solids are listed per file.
+- **Damaged files.** The listing says when the file refers to entities it does not hold, and which of its solids are
+  not listed. Two losses it cannot tell: a file cut short that is complete in itself, and a misspelt keyword of an
+  assembly's occurrence, whose placement is then missing. Compare the listed solids with the part.
 - **Size.** A solid the kernel cannot measure, far outside about 0.0001 mm to 1 km, is `CAD_IMPORT` `unmeasured`;
   its unit is then usually wrong.
 - **Length unit.** Lengths are converted to millimetres from the unit the file states for each solid, which the
@@ -148,6 +151,7 @@ bonded contact at an edge or a corner.
 | Memory: the solve's calibrated peak memory before meshing | at most the memory limit | `CAD_MESH_LIMIT` `reason` `memory` |
 | Mesh quality: positive volumes, every body and face present, face areas within 10⁻⁶ and body volumes within 10⁻⁶ plus the curved faces' deviation, no sliver (`V / h³` at least 10⁻¹²), a cone face sampled on its lattice with no angle below 15 degrees | as versions 6 and 9 state | `CAD_MESH_QUALITY` `reason` `orientation`, `missing`, `area`, `volume`, `sliver`, `angle`, `mesher` |
 | A worker replay longer than its limit | 20 s | `CAD_WORKER` `timeout` |
+| A worker that ends without an answer (a fault of the program), in any request | — | `CAD_WORKER` `stopped`, `params` `{exit}`; its output is in the server's log |
 
 The checks before meshing come in the order time (in the worker, during the replay), elements,
 memory. A mesh is kept by its key (the document's geometry and mesh settings, the versions and the
