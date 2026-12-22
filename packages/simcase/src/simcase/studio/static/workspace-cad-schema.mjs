@@ -95,6 +95,17 @@ const OPS7={...OPS5,import:['op','id','file','body','item','occurrence'],
  * (version 16 section 4.1): `name` and `appearance`. Display only: no mesh key or record reads them.
  */
 export const CAD_IMPORT_DISPLAY_KEYS=Object.freeze(['name','appearance']);
+/**
+ * The document version that brings an import's `surfaces` (version 16 section 4.1): `"analytic"` reads
+ * the file's revolved lines as the cylinders, cones and planes they are; absent, the file is read as
+ * written. One constant, as in the worker: a version is frozen once a release writes it, so this moves
+ * if one is published first.
+ */
+export const CAD_SURFACES_VERSION=16;
+/** The keys an import may carry after the version 7 keys, in the writers' order, each with the version
+ * that brought it: how its surfaces are read, then the display keys. */
+export const CAD_IMPORT_OPTIONAL_KEYS=Object.freeze([['surfaces',CAD_SURFACES_VERSION],['name',16],['appearance',16]]);
+const importOptional=grammar=>CAD_IMPORT_OPTIONAL_KEYS.filter(([,from])=>grammar>=from).map(([k])=>k);
 /** The keys of an import's appearance (version 16 section 4.1). */
 export const CAD_APPEARANCE_KEYS=Object.freeze(['color']);
 /** The keys of a pattern by kind (version 8 section 4). */
@@ -314,7 +325,7 @@ function checkCommands(commands,grammar){
   const path='/commands/'+i;
   if(!isObject(c)||!Object.hasOwn(ops,c.op))fail('CAD_SCHEMA',path+'/op',`Unknown CAD command ${JSON.stringify(c?.op)}.`);
   if(c.op==='pattern'&&!Object.hasOwn(CAD_PATTERN_KEYS,c.kind))fail('CAD_SCHEMA',path+'/kind',`Unknown CAD pattern kind ${JSON.stringify(c.kind)}.`);
-  shape(c,path,c.op==='pattern'?CAD_PATTERN_KEYS[c.kind]:ops[c.op],c.op==='import'&&grammar>=16?CAD_IMPORT_DISPLAY_KEYS:CAD_OPTIONAL_KEYS[c.op]??[]);
+  shape(c,path,c.op==='pattern'?CAD_PATTERN_KEYS[c.kind]:ops[c.op],c.op==='import'&&grammar>=16?importOptional(grammar):CAD_OPTIONAL_KEYS[c.op]??[]);
   // a pattern's axis is an object (version 8 section 3); every other of these keys is text
   for(const key of ['id','plane','sketch','body','line','target','axis','neutral'])
    if(Object.hasOwn(c,key)&&!(c.op==='pattern'&&key==='axis'))text(c[key],pointer(path,key));
@@ -354,7 +365,9 @@ function checkCommands(commands,grammar){
    text(c.file,path+'/file');
    if(!Number.isSafeInteger(c.item)||c.item<1)fail('CAD_SCHEMA',path+'/item','A STEP item is a positive entity number.');
    list(c.occurrence,path+'/occurrence',64).forEach((x,k)=>{if(!Number.isSafeInteger(x)||x<0)fail('CAD_SCHEMA',`${path}/occurrence/${k}`);});
-   // version 16 section 4.1: the display name and appearance (the keys are unknown before grammar 16)
+   // version 16 section 4.1: how the surfaces are read, then the display name and appearance (the keys
+   // are unknown before their version)
+   if(Object.hasOwn(c,'surfaces')&&c.surfaces!=='analytic')fail('CAD_SCHEMA',path+'/surfaces','An import\'s surfaces are "analytic", or the key is left out.');
    if(Object.hasOwn(c,'name')&&!materialName(c.name))fail('CAD_SCHEMA',path+'/name','An import name is 1 to 80 characters, not only spaces.');
    if(Object.hasOwn(c,'appearance'))appearance(c.appearance,path+'/appearance');
   }

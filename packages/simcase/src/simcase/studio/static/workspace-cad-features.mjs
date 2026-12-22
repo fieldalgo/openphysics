@@ -12,7 +12,7 @@
 // sections 3 and 4) adds shells, patterns and drafts, the features, faces and workplanes they name
 // as dependencies, and the deletion of a workplane that nothing names. The replay, the change record
 // and the history are composed by the caller, as for dimension edits.
-import {allocateIds,cadSweepsNaming,reserveIds,validateCadDocument,referenceFeature,fileDigest,isFileText,CadDocumentError,CAD_DOCUMENT_VERSION,CAD_FILE_LIMIT,cadCreatesBody,
+import {allocateIds,cadSweepsNaming,reserveIds,validateCadDocument,referenceFeature,fileDigest,isFileText,CadDocumentError,CAD_DOCUMENT_VERSION,CAD_FILE_LIMIT,CAD_SURFACES_VERSION,cadCreatesBody,
  CAD_PATTERN_KEYS,CAD_OPTIONAL_KEYS,CAD_MARGIN_KEYS}
  from './workspace-cad-schema.mjs';
 import {keepBodiesConsistent,noteRemovals,cadOperationNotice,markCadOperationNotice} from './workspace-cad-physics.mjs';
@@ -453,7 +453,9 @@ export function addImport(doc,{name,text,solids}){
   const [id,body]=made.ids;ids.push(id);bodies.push(body);
   // version 16 section 4.1: the display name and colour the reader gives, in a version 16 document only
   const shown=doc.version>=16?importShown({name:label,color:appearance?.color}):{};
-  commands.push({op:'import',id,file,body,item,occurrence:structuredClone(occurrence),...shown});
+  // version 16 section 4.1: a new import reads revolved lines as the surfaces they are
+  const surfaces=doc.version>=CAD_SURFACES_VERSION?{surfaces:'analytic'}:{};
+  commands.push({op:'import',id,file,body,item,occurrence:structuredClone(occurrence),...surfaces,...shown});
  }
  return {doc:checked(doc,{...next,commands:[...next.commands,...commands]}),file,ids,bodies};
 }
@@ -499,7 +501,7 @@ export function replaceCadFile(doc,file,{name,text,listed=null}={}){
     :'Another solid is at an import\'s number in the new file: it numbers its solids differently.',refused);
   // a remap rewrites the import's item and occurrence in this same history entry
   const by=new Map(remaps.map(r=>[r.import,r]));
-  let commands=doc.commands.map(c=>by.has(c.id)?{...c,item:by.get(c.id).to,occurrence:[...by.get(c.id).occurrence]}:c);
+  let commands=analytic(doc,file,doc.commands.map(c=>by.has(c.id)?{...c,item:by.get(c.id).to,occurrence:[...by.get(c.id).occurrence]}:c));
   // version 16 section 4.3: names and colours are kept, missing ones filled from the new file, differences named
   const shown=doc.version>=16?keepShown(commands,listed.after.solids,new Set(imports.map(c=>c.id))):{commands,filled:[],differs:[]};
   commands=shown.commands;
@@ -512,7 +514,19 @@ export function replaceCadFile(doc,file,{name,text,listed=null}={}){
   }
  }
  const files=[...doc.files];files[at]={id:f.id,name,sha256,bytes,text};
- return validateCadDocument({...doc,files});
+ return validateCadDocument({...doc,commands:f.sha256===sha256?doc.commands:analytic(doc,file,doc.commands),files});
+}
+
+/** Version 16 section 4.1: a replaced file's imports read its revolved lines as the surfaces they are, as a
+ * new import does; the key goes after the version 7 keys, in the writers' order. Before the version that
+ * brings the key, the commands are returned as they are. */
+function analytic(doc,file,commands){
+ if(doc.version<CAD_SURFACES_VERSION)return commands;
+ return commands.map(c=>{
+  if(c.op!=='import'||c.file!==file||c.surfaces==='analytic')return c;
+  const {op,id,file:f,body,item,occurrence,...rest}=c;
+  return {op,id,file:f,body,item,occurrence,surfaces:'analytic',...rest};
+ });
 }
 
 /** The section 4.1 keys {name?, appearance?} of an import from a reader's name and colour, each only when valid
