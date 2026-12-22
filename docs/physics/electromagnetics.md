@@ -4,7 +4,7 @@
 
 [Documentation home](../README.md)
 
-Start with a waveguide cross-section, then choose scalar/vector modes, a wavelength sweep or a rectangular cavity. 2D scattering uses the Python engine only; electrostatics, magnetostatics, axisymmetric and driven 3D documents are listed in the [availability table](../overview.md#where-each-feature-is-available). PML/leaky modes are candidates requiring independent mesh and PML checks, not certified physical poles.
+Start with a waveguide cross-section, then choose scalar/vector modes, a wavelength sweep or a rectangular cavity. 2D scattering uses the Python engine only; electrostatics, magnetostatics, axisymmetric and driven 3D documents are listed in the [capability table](../capabilities.md). PML/leaky modes are candidates requiring independent mesh and PML checks, not certified physical poles.
 
 ## Execution routes and limits
 

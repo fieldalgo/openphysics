@@ -12,7 +12,7 @@ OpenPhysics는 유한요소 엔진, 메시, 물성, 모델 실행기와 독립 �
 
 | 단계 | 읽을 문서 |
 |---|---|
-| 1 | [설치·첫 예제](getting-started/index.md) |
+| 1 | [설치·첫 예제](getting-started/index.md): [처음 15분](getting-started/first-15-minutes.md) |
 | 2 | [형상·재료·메시](modeling/index.md) |
 | 3 | [물리 문제·연계 방향](physics/index.md) |
 | 4 | [Python·JSON/CLI·Studio 실행](guide/index.md) |
@@ -20,6 +20,9 @@ OpenPhysics는 유한요소 엔진, 메시, 물성, 모델 실행기와 독립 �
 
 
 ## 물리 문제로 찾기
+
+[OpenPhysics로 풀 수 있는 문제](capabilities.md): 모든 기능과 그 차원, 시간 거동, Python·JSON·Studio
+지원, 검증.
 
 - [전자기](physics/electromagnetics.md)
 - [열전도](physics/heat.md)

@@ -13,7 +13,7 @@ and formulations/evidence by physical problem.
 
 | Step | Read |
 |---|---|
-| 1 | [Install and run a first example](getting-started/index.md) |
+| 1 | [Install and run a first example](getting-started/index.md): [the first 15 minutes](getting-started/first-15-minutes.md) |
 | 2 | [Geometry, materials and mesh](modeling/index.md) |
 | 3 | [Physical problem and coupling direction](physics/index.md) |
 | 4 | [Python, JSON/CLI or Studio execution](guide/index.md) |
@@ -21,6 +21,9 @@ and formulations/evidence by physical problem.
 
 
 ## Browse by physics
+
+[What OpenPhysics can solve](capabilities.md): every capability, with its dimension,
+time behaviour, Python, JSON and Studio availability and validation.
 
 - [Electromagnetics](physics/electromagnetics.md)
 - [Heat conduction](physics/heat.md)
