@@ -57,7 +57,8 @@ result.deformation_gradient          # (T, 3, 3)
   계수는 오르고 내리고 부호가 바뀌어도 됩니다.
 - **풀이.** 일관 접선의 Newton 방법에 `solve_j2_plasticity_3d`의 선 탐색, 반분(연속 8번까지, `STEP_CUT_LIMIT`),
   수락 규칙을 씁니다. 반복이 요소를 뒤집으면(det F <= 0) 그 증분을 반으로 줄입니다. 실패하면 마지막으로 수렴한
-  계수와 변위를 담아 `FiniteStrainPlasticityConvergenceError`를 냅니다.
+  계수와 변위, 그리고 그 계수까지 수렴한 경로의 결과 `result`(첫 계수 전이면 None, 수렴한 계수 열로 푼 결과와 같음)를 담아
+  `FiniteStrainPlasticityConvergenceError`를 냅니다.
 
 ## 평균 팽창일 때의 결과 필드
 
