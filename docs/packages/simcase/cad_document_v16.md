@@ -127,6 +127,11 @@ instance and its placement; an instance whose `source.occurrence` the new file n
 in the operation's notice and kept with its last placement and its old part definition's geometry
 (the coordinator's decision, Q6). Instances the new file adds are not created by `replaceCadFile`; the user imports them.
 
+Where stage 7c confirms a solid of the new file by its volume and centroid (within the tolerances for files
+from other CAD systems), a solid listed with `measure_reliable` `false` (section 4.5), old or new, confirms
+nothing: with one candidate of the same names on the path it is remapped as before, a rule that uses no
+measure; with several, the replacement is refused with the candidates named, so the user chooses.
+
 ### 4.4 Open shells and face sets
 
 The file listing (`--step-list`, version 7 section 10) reports, for every solid it lists that is not
