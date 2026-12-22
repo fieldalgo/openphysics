@@ -291,11 +291,39 @@ def convergence_refusal(exc, path):
                         "the density, or raise the viscosity", path=path, code="E-DOMAIN") from exc
 
 
+def flow2d_mesh(doc):
+    """``(mesh, {region: material})`` of a ``flow.stokes2d`` or ``flow.navier_stokes2d`` document: the region mesh
+    ``run`` meshes (before its corner split) and the region materials; a name without mesh edges is refused."""
+    from .schema import Document
+    if not isinstance(doc, Document):
+        doc = Document.from_dict(doc)
+    doc.validate()
+    region_mesh, region_materials, _seconds = common.mesh(doc)
+    _refuse_missing_edges(doc, region_mesh)
+    return region_mesh, region_materials
+
+
+def solve_flow2d(doc, meshed, verbose=False):
+    """Solve a 2D flow document on ``meshed`` = ``flow2d_mesh(doc)``: the corner split, galerkin's solve and the
+    result, as ``run`` does on the same mesh (equal arrays)."""
+    from .schema import Document
+    if not isinstance(doc, Document):
+        doc = Document.from_dict(doc)
+    doc.validate()
+    region_mesh, region_materials = meshed
+    _refuse_missing_edges(doc, region_mesh)
+    return _finish(doc, region_mesh, region_materials, 0.0, verbose)
+
+
 def run(doc, verbose=True):
     doc.validate()
-    _name, p, path = common.entry(doc)
     region_mesh, region_materials, mesh_seconds = common.mesh(doc)
     _refuse_missing_edges(doc, region_mesh)
+    return _finish(doc, region_mesh, region_materials, mesh_seconds, verbose)
+
+
+def _finish(doc, region_mesh, region_materials, mesh_seconds, verbose):
+    _name, p, path = common.entry(doc)
     # this kind's solve only: the document's region mesh, which other kinds read, is not changed
     mesh, split = split_corner_triangles(region_mesh, list(p["prescribed_velocity"]))
     kwargs, taken = solver_arguments(doc, mesh, region_materials)
