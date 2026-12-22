@@ -12,18 +12,18 @@ the seam's sample nearest the equator, sampled as a row of the sphere lattice (i
 per turn, one point the seam sample), and each side is a cap about its own pole as the ball cup's
 contact is: 1,340 and 604 triangles at h 2, smallest angles 25.0 and 25.1 degrees.
 
-The tests need OPENPHYSICS_CAD_WORKER (the meshing test also the compiled mesher); without them they
+The tests need the CAD worker (the meshing test also the compiled mesher); without them they
 are skipped, not passed.
 """
 import copy
 import json
-import os
-import shutil
 from collections import Counter
 from pathlib import Path
 
 import numpy as np
 import pytest
+import cad_worker
+
 
 from simcase.studio import cad_mesh
 
@@ -52,7 +52,7 @@ def shell():
 
 @pytest.fixture
 def worker():
-    if not (os.environ.get("OPENPHYSICS_CAD_WORKER") or shutil.which("openphysics-cad-worker")):
+    if not cad_worker.worker_path():
         pytest.skip("Pinned CAD worker required")
 
 

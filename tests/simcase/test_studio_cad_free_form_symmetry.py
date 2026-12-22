@@ -12,18 +12,18 @@ last bits by 3e-14 mm; before it the same PLC meshed with 8.79e-4 and 2.88e-4. E
 free-form face now moves along it by 1 % of its shortest side, on its chart.
 
 The document is in data/loft_smooth_squares_2_1_2.json (the probe's STEP text and its import).
-The tests need OPENPHYSICS_CAD_WORKER and the compiled mesher; without them they are skipped, not
+The tests need the CAD worker and the compiled mesher; without them they are skipped, not
 passed.
 """
 import copy
 import json
-import os
-import shutil
 from collections import Counter
 from pathlib import Path
 
 import numpy as np
 import pytest
+import cad_worker
+
 
 from simcase.studio import cad_mesh
 
@@ -42,7 +42,7 @@ class Jobs:
 
 @pytest.fixture
 def native():
-    worker = os.environ.get("OPENPHYSICS_CAD_WORKER") or shutil.which("openphysics-cad-worker")
+    worker = cad_worker.worker_path()
     if not worker or not pytest.importorskip("meshloom").kernel_available():
         pytest.skip("Pinned CAD worker and compiled mesher required")
 

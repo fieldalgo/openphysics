@@ -10,20 +10,20 @@ given the version 11 keys the corpus's steps set: materials, bodies, interfaces,
 of one run. Every run's record is also held to section 10's own relations (force balance, work, reactions
 and loads naming the document's supports and loads).
 
-Tests need OPENPHYSICS_CAD_WORKER and the compiled mesher; without them they are skipped, and a skip is
+Tests need the CAD worker and the compiled mesher; without them they are skipped, and a skip is
 not a pass. Registered cases are not run.
 """
 import base64
 import copy
 import json
 import math
-import os
-import shutil
 import sys
 from pathlib import Path
 
 import numpy as np
 import pytest
+import cad_worker
+
 
 HERE = Path(__file__).parent
 sys.path.insert(0, str(HERE))
@@ -50,7 +50,7 @@ class Jobs:
 
 @pytest.fixture
 def native():
-    worker = os.environ.get("OPENPHYSICS_CAD_WORKER") or shutil.which("openphysics-cad-worker")
+    worker = cad_worker.worker_path()
     if not worker or not pytest.importorskip("meshloom").kernel_available():
         pytest.skip("Pinned CAD worker and compiled mesher required")
 

@@ -14,18 +14,18 @@ The volume of each mesh lies between that of the exact solid and that of the pla
 hole's volume removed: an inscribed polygon of at least four points per turn on each rim keeps more
 than half of the circle's area (a square keeps 2 / pi).
 
-The tests need OPENPHYSICS_CAD_WORKER and the compiled mesher; without them they are skipped, not
+The tests need the CAD worker and the compiled mesher; without them they are skipped, not
 passed.
 """
 import copy
 import json
 import math
-import os
-import shutil
 from pathlib import Path
 
 import numpy as np
 import pytest
+import cad_worker
+
 
 from simcase.studio import cad_mesh
 
@@ -48,7 +48,7 @@ class Jobs:
 
 @pytest.fixture
 def native():
-    worker = os.environ.get("OPENPHYSICS_CAD_WORKER") or shutil.which("openphysics-cad-worker")
+    worker = cad_worker.worker_path()
     if not worker or not pytest.importorskip("meshloom").kernel_available():
         pytest.skip("Pinned CAD worker and compiled mesher required")
 

@@ -7,7 +7,7 @@ as the summary and time-series tables, VTU (a ZIP of one file per saved time, ev
 the reproduction bundle, which opens to the same record. The files are read back with the independent readers
 of ``cad_export_readers.py`` and compared with the record's arrays.
 
-The tests need OPENPHYSICS_CAD_WORKER and the compiled mesher; without them they are skipped, not passed."""
+The tests need the CAD worker and the compiled mesher; without them they are skipped, not passed."""
 import base64
 import functools
 import hashlib

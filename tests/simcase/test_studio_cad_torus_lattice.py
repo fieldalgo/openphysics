@@ -16,17 +16,17 @@ SW2's swept band (c9_sweep_arc) 17.37, 17.47 and 16.92; on the lattice 26.05, 27
 28.7, 26.1. A sweep whose side runs along lines and an arc (c9_sweep_bend, c9_sweep_hook) has its
 torus face on the lattice and its tube faces as before.
 
-The tests need OPENPHYSICS_CAD_WORKER (the meshing tests also the compiled mesher); without them
+The tests need the CAD worker (the meshing tests also the compiled mesher); without them
 they are skipped, not passed.
 """
 import copy
 import json
-import os
-import shutil
 from pathlib import Path
 
 import numpy as np
 import pytest
+import cad_worker
+
 
 from simcase.studio import cad_mesh
 
@@ -50,7 +50,7 @@ class Jobs:
 
 @pytest.fixture
 def worker():
-    if not (os.environ.get("OPENPHYSICS_CAD_WORKER") or shutil.which("openphysics-cad-worker")):
+    if not cad_worker.worker_path():
         pytest.skip("Pinned CAD worker required")
 
 

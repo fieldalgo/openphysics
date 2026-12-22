@@ -6,10 +6,10 @@ above 400 before the boolean; the server answers that refusal unchanged, before 
 estimate, study and job routes, and it comes before the element check. Needs the pinned CAD worker (with
 the time estimate) and the compiled mesher."""
 import copy
-import os
-import shutil
 
 import pytest
+import cad_worker
+
 
 from simcase.studio import cad_mesh, cad_study
 
@@ -19,7 +19,7 @@ TIME = {"reason": "time", "estimate": 401, "limit": 400}
 
 @pytest.fixture(autouse=True)
 def native():
-    if not (os.environ.get("OPENPHYSICS_CAD_WORKER") or shutil.which("openphysics-cad-worker")):
+    if not cad_worker.worker_path():
         pytest.skip("Pinned CAD worker required")
     if not pytest.importorskip("meshloom").kernel_available():
         pytest.skip("Compiled mesher required")

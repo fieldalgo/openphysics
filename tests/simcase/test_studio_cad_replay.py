@@ -22,6 +22,21 @@ def test_missing_worker_explained(monkeypatch):
     assert result.json()["ok"] is False
 
 
+
+def test_the_tests_find_the_worker_as_studio_does(monkeypatch, tmp_path):
+    """tests/_support/cad_worker.py repeats cad_replay.worker_path's lookup; the two must agree."""
+    import cad_worker
+    monkeypatch.setenv("OPENPHYSICS_CAD_WORKER", "/named/worker")
+    assert cad_worker.worker_path() == cad_replay.worker_path() == "/named/worker"
+    monkeypatch.delenv("OPENPHYSICS_CAD_WORKER")
+    assert cad_worker.worker_path() == cad_replay.worker_path()  # the wheel when installed, else PATH
+    monkeypatch.setitem(sys.modules, "openphysics_cad_worker", None)
+    on_path = tmp_path / "openphysics-cad-worker"
+    monkeypatch.setattr(cad_replay.shutil, "which", lambda command: str(on_path))
+    assert cad_worker.worker_path() == cad_replay.worker_path() == str(on_path)
+    monkeypatch.setattr(cad_replay.shutil, "which", lambda command: None)
+    assert cad_worker.worker_path() is None and cad_replay.worker_path() is None
+
 @pytest.mark.parametrize("body", [b"[]", b'{"doc":null}', b"x" * (cad_replay.MAX_BYTES + 1)],
                          # short ids: PYTEST_CURRENT_TEST holds the id, and Windows caps a variable at 32,767
                          ids=["list", "null-doc", "over-max-bytes"])

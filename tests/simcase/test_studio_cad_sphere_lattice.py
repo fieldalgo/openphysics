@@ -12,17 +12,17 @@ the triangulation is the Delaunay one in the stereographic plane about the pole,
 sphere's circles circles. The step is at most √(4 R tol): a sphere curves both ways, so a
 triangle's middle lies farther from it than its sides.
 
-The tests need OPENPHYSICS_CAD_WORKER and the compiled mesher; without them they are skipped, not
+The tests need the CAD worker and the compiled mesher; without them they are skipped, not
 passed.
 """
 import copy
-import os
-import shutil
 import sys
 from pathlib import Path
 
 import numpy as np
 import pytest
+import cad_worker
+
 
 sys.path.insert(0, str(Path(__file__).parent / "lib"))
 from cad_curved_models import ball_cup  # noqa: E402
@@ -46,7 +46,7 @@ class Jobs:
 
 @pytest.fixture
 def native():
-    worker = os.environ.get("OPENPHYSICS_CAD_WORKER") or shutil.which("openphysics-cad-worker")
+    worker = cad_worker.worker_path()
     if not worker or not pytest.importorskip("meshloom").kernel_available():
         pytest.skip("Pinned CAD worker and compiled mesher required")
 

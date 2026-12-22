@@ -19,14 +19,14 @@ across the corpus at h 2 and 1 (the tilted planes of a drafted box, 9.95 degrees
 5d2 graded a line's samples beside a much shorter edge, are at 24.3 or more); they are not refused
 either.
 
-The first tests need no worker. The last needs OPENPHYSICS_CAD_WORKER; without it, it is skipped,
+The first tests need no worker. The last needs the CAD worker; without it, it is skipped,
 not passed.
 """
 import copy
-import os
-import shutil
 
 import pytest
+import cad_worker
+
 
 from simcase.studio import cad_mesh
 
@@ -69,7 +69,7 @@ def test_a_plc_without_the_new_keys_is_not_refused():
 
 @pytest.fixture
 def native():
-    worker = os.environ.get("OPENPHYSICS_CAD_WORKER") or shutil.which("openphysics-cad-worker")
+    worker = cad_worker.worker_path()
     if not worker or not pytest.importorskip("meshloom").kernel_available():
         pytest.skip("Pinned CAD worker and compiled mesher required")
 

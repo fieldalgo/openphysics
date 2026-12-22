@@ -27,7 +27,7 @@ What each check reads (the corpus's ``steps`` say what it means):
   file, so the comparison holds against the oracle by transitivity.
 
 Not run here: the cases on curved geometry, which stay registered until the sampling of curved
-faces has its quality refusals (B4-3), and X1. Tests need OPENPHYSICS_CAD_WORKER, the compiled
+faces has its quality refusals (B4-3), and X1. Tests need the CAD worker, the compiled
 meshloom kernel and Node.js; without them they are skipped, and a skip is not a pass.
 """
 import base64
@@ -45,6 +45,8 @@ from pathlib import Path
 
 import numpy as np
 import pytest
+import cad_worker
+
 
 pytest.importorskip("fastapi")
 from fastapi.testclient import TestClient  # noqa: E402
@@ -70,7 +72,7 @@ DOCUMENT_STEPS = {"set_material", "set_source", "set_interface", "set_condition"
 
 @pytest.fixture
 def native():
-    if not os.environ.get("OPENPHYSICS_CAD_WORKER") or not pytest.importorskip("meshloom").kernel_available():
+    if not cad_worker.worker_path() or not pytest.importorskip("meshloom").kernel_available():
         pytest.skip("Pinned CAD worker and compiled mesher required")
     pytest.importorskip("galerkin")
     if not shutil.which("node"):

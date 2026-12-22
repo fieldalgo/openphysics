@@ -6,7 +6,7 @@ gives the record of a full recompute, byte for byte apart from ``run`` and ``mea
 Each case runs a document, edits it, runs the edited document (reusing what the edit left valid), then runs it
 again asking for a full recompute (``reuse`` False, section 6), and compares the two records; it also checks
 ``measured.reuse`` (section 5): the stages reused and recomputed and why. The model is the stage 6a plate of
-test_studio_cad_study. The tests need OPENPHYSICS_CAD_WORKER and the compiled mesher; without them they are
+test_studio_cad_study. The tests need the CAD worker and the compiled mesher; without them they are
 skipped, not passed.
 """
 import copy

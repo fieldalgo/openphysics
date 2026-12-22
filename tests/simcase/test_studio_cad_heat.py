@@ -3,12 +3,13 @@
 """A real CAD mesh, its named fixed temperatures and the actual 3D conduction solver."""
 import base64
 import math
-import os
 import sys
 from pathlib import Path
 
 import numpy as np
 import pytest
+import cad_worker
+
 
 pytest.importorskip("fastapi")
 from fastapi.testclient import TestClient
@@ -40,7 +41,7 @@ def run(doc, size=2, k=10):
 
 @pytest.fixture
 def native():
-    if not os.environ.get("OPENPHYSICS_CAD_WORKER") or not pytest.importorskip("meshloom").kernel_available():
+    if not cad_worker.worker_path() or not pytest.importorskip("meshloom").kernel_available():
         pytest.skip("Pinned CAD worker and compiled mesher required")
 
 

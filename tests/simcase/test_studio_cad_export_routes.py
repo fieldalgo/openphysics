@@ -6,7 +6,6 @@ import copy
 import hashlib
 import io
 import json
-import os
 import shutil
 import subprocess
 import zipfile
@@ -14,6 +13,8 @@ from pathlib import Path
 
 import numpy as np
 import pytest
+import cad_worker
+
 
 from simcase.studio import cad_export, cad_sweep
 
@@ -194,7 +195,7 @@ def test_the_routes_answer_files_with_their_names():
 
 def test_msh_of_a_document_is_the_msh_of_its_run():
     """{doc, study, h_mm} meshes as the run does: the same bytes as the MSH of the run's record."""
-    if not (os.environ.get("OPENPHYSICS_CAD_WORKER") or shutil.which("openphysics-cad-worker")):
+    if not cad_worker.worker_path():
         pytest.skip("Pinned CAD worker required")
     if not pytest.importorskip("meshloom").kernel_available():
         pytest.skip("Compiled mesher required")

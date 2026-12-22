@@ -11,17 +11,17 @@ trapezoids); it is expected to be refused as a sliver, before any solve, with it
 floor. The cone in its seat was refused the same way until cones were sampled on the lattice
 (cad_document_v8.md section 7); it now meshes and is held to the same floor as the other models. On a worker before the sampling fix
 (track B, e59116d and earlier) the cylinder and the shaft at h 2 and 0.01 were refused here as
-slivers (8.8e-18 and 8.3e-18), so this test fails there. It needs OPENPHYSICS_CAD_WORKER, the
+slivers (8.8e-18 and 8.3e-18), so this test fails there. It needs the CAD worker, the
 compiled mesher and a worker that samples curved faces; without them it is skipped, not passed.
 """
 import copy
-import os
-import shutil
 import sys
 from pathlib import Path
 
 import numpy as np
 import pytest
+import cad_worker
+
 
 sys.path.insert(0, str(Path(__file__).parent / "lib"))
 from cad_curved_models import ball_cup, cone_seat, shaft_in_hole  # noqa: E402
@@ -50,8 +50,8 @@ class Jobs:
 
 @pytest.fixture
 def native():
-    # the worker as cad_replay finds it: OPENPHYSICS_CAD_WORKER, else openphysics-cad-worker on PATH
-    worker = os.environ.get("OPENPHYSICS_CAD_WORKER") or shutil.which("openphysics-cad-worker")
+    # the worker as cad_replay finds it (tests/_support/cad_worker.py)
+    worker = cad_worker.worker_path()
     if not worker or not pytest.importorskip("meshloom").kernel_available():
         pytest.skip("Pinned CAD worker and compiled mesher required")
 

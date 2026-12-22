@@ -14,17 +14,17 @@ to the spacing. Across the part corpus at h 2 and 1 this changes the samples of 
 one edge of the kernel shell (its chamfer face's smallest angle goes from 29.5 to 23.9 degrees);
 the other 207 PLCs are unchanged.
 
-The tests need OPENPHYSICS_CAD_WORKER (the last also the compiled mesher); without them they are
+The tests need the CAD worker (the last also the compiled mesher); without them they are
 skipped, not passed.
 """
 import copy
 import json
-import os
-import shutil
 from pathlib import Path
 
 import numpy as np
 import pytest
+import cad_worker
+
 
 from simcase.studio import cad_mesh
 
@@ -52,7 +52,7 @@ def drafted_box():
 
 @pytest.fixture
 def worker():
-    if not (os.environ.get("OPENPHYSICS_CAD_WORKER") or shutil.which("openphysics-cad-worker")):
+    if not cad_worker.worker_path():
         pytest.skip("Pinned CAD worker required")
 
 
