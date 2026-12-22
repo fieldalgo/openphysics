@@ -1629,6 +1629,54 @@ try {
       {downloaded: refusedDownload?.suggestedFilename() ?? null, refusal});
   }
 
+  // ---- RL: a part whose cone and flat ends are written as revolved lines, imported through the File menu ----
+  {
+    const file = join(out, 'rl-frustum.step');
+    let written = true;
+    try {
+      await writeFile(file, execFileSync(process.env.PYTHON ?? 'python3', ['-c',
+        'import sys; from cad_revolved_lines import frustum; sys.stdout.write(frustum(side="line", ends="line")[0])'],
+        {cwd: new URL('../../tests/simcase/', import.meta.url).pathname, encoding: 'utf8'}));
+    } catch (e) { written = String(e).slice(0, 300); }
+    const said = {};
+    for (const lang of ['en', 'ko']) {
+      const tab = await browser.newPage({viewport: {width: 1440, height: 900}});
+      tab.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
+      tab.on('pageerror', e => errors.push(String(e)));
+      await tab.goto(base + `/workspace?fresh=1&lang=${lang}`); await tab.waitForTimeout(1000);
+      if (written === true) {
+        await tab.setInputFiles('#step-file', file);
+        if (await tab.waitForSelector('#cad-step-dialog[open]', {timeout: 60000}).then(() => true).catch(() => false)) {
+          for (const box of await tab.$$('#cad-step-solids input[type=checkbox]:not([disabled])')) await box.check();
+          await tab.click('#cad-step-import');
+          await tab.waitForSelector('#cad-canvas', {timeout: 60000}).catch(() => {}); await tab.waitForTimeout(2500);
+          said[lang] = await tab.evaluate(() => document.getElementById('file-status').textContent);
+          // the saved model: its import carries the key
+          if (lang === 'en') {
+            // the saved model (Export › Model with runs, through the Save As dialog): its import carries the key
+            await tab.waitForSelector('li[data-kind="import"]', {timeout: 60000}).catch(() => {});
+            const done = tab.waitForEvent('download', {timeout: 60000}).catch(() => null);
+            await tab.click('#file-menu-button'); await tab.click('#menu-export'); await tab.click('#menu-export-session');
+            const asked = await tab.waitForSelector('#save-name-dialog[open], #download-again[open]', {timeout: 3000}).then(h => h.evaluate(d => d.id), () => null);
+            if (asked) await tab.click(asked === 'save-name-dialog' ? '#save-name-download' : '#download-again-confirm');
+            const d = await done;
+            const doc = d ? JSON.parse(await readFile(await d.path(), 'utf8')).document : null;
+            said.imports = doc?.commands.filter(c => c.op === 'import') ?? null;
+          }
+        }
+        if (lang === 'en') await tab.screenshot({path: join(out, 'rl-import.png')});
+      }
+      await tab.close();
+    }
+    check('RL an import reads revolved lines as the cone and planes they are, writes the key, and says how many faces',
+      written === true
+      && said.en === 'Imported 1 solid from rl-frustum.step into the new model rl-frustum: body3. Each solid is one body; the file is kept in the model. 3 faces written as revolved lines were read as the cylinders, cones and planes they are (body3).'
+      && said.ko === 'rl-frustum.step에서 솔리드 1개를 가져와 새 모델 rl-frustum을(를) 만들었습니다: body3. 솔리드마다 바디 하나이고, 파일은 모델 안에 보관됩니다. 회전 직선으로 적힌 면 3개를 원래의 원기둥·원뿔·평면으로 읽었습니다(body3).'
+      && said.imports?.length === 1 && JSON.stringify(Object.keys(said.imports[0]).slice(0, 7)) === '["op","id","file","body","item","occurrence","surfaces"]'
+      && said.imports[0].surfaces === 'analytic',
+      {written, said});
+  }
+
   // ---- SI: STEP import messages and dialog ----
   {
     const stepFile = name => new URL(`../../tests/simcase/data/cad_step/${name}`, import.meta.url).pathname;
