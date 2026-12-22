@@ -380,6 +380,95 @@ def thin_wall_excess(plc, body, size):
     return excess, int(thin.sum())
 
 
+#: stage 8 (prototype): two bodies whose facing faces are closer than this fraction of the smaller body size,
+#: with no contact between them, are refused (``gap``). Measured on a cube in an air box 0.1 mm larger on
+#: each side at h 2 mm: the gap is meshed as an empty cavity (368,119 tetrahedra in 113 s at 0.1 mm,
+#: 92,275 in 26 s at 0.2 mm, the point cap at 0.05 mm), and heat does not cross it.
+GAP_FRACTION = 0.1
+#: the most surface samples near_contact_gap takes for one pair of bodies (both sides together); about
+#: 50 bytes each in the neighbour query.
+GAP_SAMPLES = 200_000
+
+
+
+def _triangle_areas(tri):
+    return 0.5 * np.linalg.norm(np.cross(tri[:, 1] - tri[:, 0], tri[:, 2] - tri[:, 0]), axis=1)
+
+
+def near_contact_gap(plc, sizes):
+    """The first pair of bodies whose outer faces face each other (outward normals within about 26 degrees
+    of opposite) less than GAP_FRACTION times the smaller body size apart without touching, as ``(bodies,
+    gap_mm, limit_mm, area_mm2, faces)``, or None. Each body's boundary outside its contacts is sampled
+    about the limit apart, or wider when that would take more than GAP_SAMPLES points for the pair (a small
+    size: h 0.01 mm on a 20 mm part); a sample of one body pairs with a sample of the other that lies ahead
+    along its outward normal by more than 1e-9 of the size and at most the limit (exact at any spacing),
+    within the spacing across. ``area_mm2`` sums the weights of the first body's samples that pair."""
+    from scipy.spatial import cKDTree
+
+    bodies = list(plc.bodies)
+    if len(bodies) < 2:
+        return None
+    surf = {}
+    for b in bodies:
+        tri, inward, names, owner = _inward_surface(plc, b)
+        keep = np.array([not names[k].startswith("~") for k in owner], dtype=bool) if len(owner) else np.zeros(0, bool)
+        surf[b] = (tri[keep], -inward[keep], [names[k] for k in owner[keep]])
+    for i, a in enumerate(bodies):
+        for b in bodies[i + 1:]:
+            limit = GAP_FRACTION * min(sizes.body_size(a), sizes.body_size(b))
+            ta, na, ga = surf[a]
+            tb, nb, gb = surf[b]
+            if not len(ta) or not len(tb):
+                continue
+            lo_b, hi_b = tb.reshape(-1, 3).min(0) - limit, tb.reshape(-1, 3).max(0) + limit
+            near_a = np.all((ta.max(1) >= lo_b) & (ta.min(1) <= hi_b), axis=1)
+            lo_a, hi_a = ta.reshape(-1, 3).min(0) - limit, ta.reshape(-1, 3).max(0) + limit
+            near_b = np.all((tb.max(1) >= lo_a) & (tb.min(1) <= hi_a), axis=1)
+            if not near_a.any() or not near_b.any():
+                continue
+            ia, ib = np.flatnonzero(near_a), np.flatnonzero(near_b)
+            spacing = max(limit, math.sqrt((_triangle_areas(ta[ia]).sum() + _triangle_areas(tb[ib]).sum())
+                                           / GAP_SAMPLES))
+            pa, wa, oa = _surface_samples(ta[ia], spacing)
+            pb, _, ob = _surface_samples(tb[ib], spacing)
+            oa, ob = ia[oa], ib[ob]
+            hits = cKDTree(pb).query_ball_point(pa, limit + spacing)
+            best, area, faces = math.inf, 0.0, None
+            tiny = 1e-9 * sizes.h
+            for k, js in enumerate(hits):
+                if not js:
+                    continue
+                js = np.asarray(js)
+                n = na[oa[k]]
+                facing = nb[ob[js]] @ n < -0.9
+                d = pb[js] - pa[k]
+                ahead = d @ n
+                across = np.linalg.norm(d - ahead[:, None] * n, axis=1)
+                ok = facing & (ahead > tiny) & (ahead <= limit) & (across <= spacing)
+                if ok.any():
+                    area += wa[k]
+                    m = int(np.argmin(np.where(ok, ahead, np.inf)))
+                    if ahead[m] < best:
+                        best, faces = float(ahead[m]), [ga[oa[k]], gb[ob[js[m]]]]
+            if faces is not None:
+                return [a, b], best, limit, float(area), faces
+    return None
+
+
+def gap_refusal(doc, solid):
+    """CAD_MESH_UNSUPPORTED ``gap`` (stage 8 prototype): see near_contact_gap."""
+    plc = Plc(solid)
+    if len(plc.bodies) < 2:
+        return None
+    found = near_contact_gap(plc, SizeField(doc, plc, solid.get("h_mm") or 0))
+    if found is None:
+        return None
+    pair, gap, limit, area, faces = found
+    return _refused("CAD_MESH_UNSUPPORTED", f"Bodies {pair[0]} and {pair[1]} face each other {gap:.3g} mm apart without "
+                    "touching, closer than the mesh can resolve: close the gap so that they touch, or widen it.",
+                    reason="gap", bodies=pair, gap_mm=gap, limit_mm=limit, area_mm2=area, faces=faces)
+
+
 #: cad_stage7c.md section 3.1: tetrahedra per unit of the surface grading G (surface_grading). A face
 #: sampled finer than the size (a curved face at the curve tolerance) keeps its boundary triangles, and
 #: the mesher grades the volume from them up to the size. Measured on X3 (NIST CTC-05) at h 8 to 20 mm:
@@ -877,6 +966,9 @@ def prepare(doc, h_mm=None, curve_tolerance_mm=None, model=None):
     if not solid["ok"]:
         return None, solid
     refusal = interface_refusal(model, solid)
+    if refusal:
+        return None, refusal
+    refusal = gap_refusal(model, dict(solid, h_mm=settings["h_mm"]))
     if refusal:
         return None, refusal
     settings.update(quality="practical", alpha=meshloom.ALPHA)
