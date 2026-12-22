@@ -893,7 +893,7 @@
      }
     },
     "chamfers_mm 1.4": {
-     "removed": [],
+     "groups": [],
      "volume_mm3": {
       "value": 11642.4972603,
       "rel": 1e-09
@@ -1051,7 +1051,7 @@
   {
    "id": "CD7",
    "family": "CD",
-   "title": "Sizes below every feature find nothing: removed [], unchanged, not refused",
+   "title": "Sizes below every feature find nothing: groups [], unchanged, not refused",
    "contract": "v16 5.2",
    "setup": {
     "body": {
@@ -1068,7 +1068,7 @@
     }
    },
    "expect": {
-    "removed": [],
+    "groups": [],
     "volume_mm3": {
      "value": 11642.4972603,
      "rel": 1e-09

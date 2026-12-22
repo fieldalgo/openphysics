@@ -79,11 +79,11 @@
 | CR10 | 등록 | 표면 모델은 repair로 넘어가지 않는다: 가져오기가 `open`으로 거부 | 파일 | Linux, macOS, Windows | 정사각형 하나와 다섯 면 집합을 각각 표면 모델로 가져온 뒤 repair: 가져오기 위치에 `CAD_IMPORT` `open`, repair에 닿지 않음(`228bedd6a`) | — |
 | CD1 | 등록 | `holes_mm` 5는 지름 2·3(막힌 구멍, 바닥 포함)·4 구멍을 지우고 8은 남김 | 구성 | Linux, macOS, Windows | 지름 2·4·3 mm(막힌 구멍과 바닥) 제거, V = V₀ + 그 부피(1e-9) | G4 |
 | CD2 | 등록 | `fillets_mm` 1은 반지름 0.5·1 필렛을 지움 | 구성 | Linux, macOS, Windows | 반지름 1·0.5 mm 필렛 제거, V = V₀ + 5(1 − π/4)(1 + 0.25) mm³ | G4 |
-| CD3 | 등록 | `chamfers_mm` 1.5는 1.414 mm 모따기를 지우고 1.4는 아무것도 | 구성 | Linux, macOS, Windows | 1.5: √2 mm 모따기 제거, V₀ + 2.5 mm³; 1.4: `removed` [], V₀ | — |
+| CD3 | 등록 | `chamfers_mm` 1.5는 1.414 mm 모따기를 지우고 1.4는 아무것도 | 구성 | Linux, macOS, Windows | 1.5: √2 mm 모따기 제거, V₀ + 2.5 mm³; 1.4: `groups` [], V₀ | — |
 | CD4 | 등록 | 모두 지우면 60 × 40 × 5 상자: 부피·면적·면 6이 정확 | 구성 | Linux, macOS, Windows | 구멍 4·필렛 3·모따기 1 제거, 면 6, V 12000 mm³, A 5800 mm², 상자 정확 | — |
 | CD5 | 등록 | `keep`이 4 mm 구멍을 통째로 남김 | 구성 | Linux, macOS, Windows | 4 mm 구멍 묶음 `kept` true, V = 12000 − 20π mm³ | — |
 | CD6 | 등록 | 지름 3 보스는 구멍이 아니다: 2 mm 구멍만 지움 | 구성 | Linux, macOS, Windows | 2 mm 구멍만 제거, 보스 유지, V = 2000 + 4.5π mm³ | — |
-| CD7 | 등록 | 어떤 특징보다 작은 크기는 아무것도 찾지 않음 | 구성 | Linux, macOS, Windows | `removed` [], V₀, 거부 아님 | — |
+| CD7 | 등록 | 어떤 특징보다 작은 크기는 아무것도 찾지 않음 | 구성 | Linux, macOS, Windows | `groups` [], V₀, 거부 아님 | — |
 | CD8 | 등록 | 거부: 크기 없음, 0, 대각선 초과 | 구성 | Linux, macOS, Windows | {}는 `CAD_SCHEMA`, 0과 80 mm는 `CAD_RANGE`, 72 mm는 받음(대각선 72.284 mm) | — |
 | CD9 | 등록 | 형상 단순화한 판의 정상 열은 상자의 닫힌 꼴, 원래 판은 덜 전도 | 구성, 닫힌 꼴 | Linux, macOS, Windows | 두 고정 면이 해석됨, 단순화 판 3.3333 W(1e-9), 원래 판은 0보다 크고 그보다 작음 | — |
 | CD10 | 등록 | 형상 단순화는 결정적 | 구성 | Linux, macOS, Windows | 두 재생에서 같은 묶음·면·순서 | — |
