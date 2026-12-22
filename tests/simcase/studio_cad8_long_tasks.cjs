@@ -98,3 +98,8 @@ test('an edit whose transfer request is stopped is a refusal that keeps its code
  const at=await H.replayAt(async()=>{throw e;},{},7);
  assert.deepEqual(at,{revision:7,ok:false,refused:'Stopped waiting for the CAD worker.',code:'CAD_CANCELLED',path:null,params:{kind:'replay',limit_s:20,elapsed_s:2,stopped:false}});
 });
+
+test('a cancelled reply from the server is worded too',()=>{
+ assert.deepEqual(K.cadRefusal({code:'CAD_WORKER',params:{reason:'cancelled'}}),{en:'The CAD request was stopped, and the CAD worker serving it was ended. The model is unchanged.',
+  ko:'CAD 요청을 멈추고 그 요청의 CAD 작업기를 끝냈습니다. 모델은 바뀌지 않았습니다.'});
+});

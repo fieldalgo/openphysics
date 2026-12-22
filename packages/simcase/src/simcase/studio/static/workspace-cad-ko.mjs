@@ -281,6 +281,7 @@ const labels = new Map(Object.entries({
   'The CAD document exceeds 128 KiB.': 'CAD 문서가 128 KiB를 넘습니다.',
   'The CAD document, without its files\' text, exceeds 128 KiB.': 'CAD 문서가 파일 텍스트를 빼고도 128 KiB를 넘습니다.',
   'The CAD worker exceeded its time limit.': 'CAD 작업기가 제한 시간을 넘었습니다.',
+  'The CAD request was stopped.': 'CAD 요청을 멈췄습니다.',
   'The SolidCore worker could not return a valid reply.': 'SolidCore 작업기가 올바른 응답을 돌려주지 못했습니다.',
   'The STEP file is not valid UTF-8 text.': 'STEP 파일이 올바른 UTF-8 텍스트가 아닙니다.',
   'The STEP file holds a control character (U+0000 to U+001F) other than CR, LF and TAB.': 'STEP 파일에 CR, LF, TAB 밖의 제어 문자(U+0000–U+001F)가 들어 있습니다.',
@@ -1264,6 +1265,9 @@ export function cadRefusal({code, params = {}, path = null} = {}, doc = null, {k
         if (p.kind === 'replay') return pair(`The CAD worker did not finish rebuilding the model within its limit for this model (${s} s: 20 s plus 3 s per MiB of file text), so the request was stopped. A large imported file or a dense solid takes long: import a simpler version of the part (fewer faces), or its solids from separate files. The model is unchanged.`,
           `CAD 작업기가 이 모델에 대한 한도(${s} s: 20 s에 파일 텍스트 MiB당 3 s) 안에 모델을 다시 만들지 못해 요청을 멈췄습니다. 큰 가져온 파일이나 촘촘한 솔리드는 오래 걸립니다. 면이 더 적은 단순한 부품을 가져오거나, 솔리드를 파일 여러 개로 나눠 가져오세요. 모델은 바뀌지 않았습니다.`, false);
       }
+      // stage 8: the request's worker ended by its Stop (cad_replay.cancel); the page words its own CAD_CANCELLED
+      if (p.reason === 'cancelled') return pair('The CAD request was stopped, and the CAD worker serving it was ended. The model is unchanged.',
+        'CAD 요청을 멈추고 그 요청의 CAD 작업기를 끝냈습니다. 모델은 바뀌지 않았습니다.', false);
       if (p.reason === 'timeout') return pair('The CAD worker did not answer in time (it may take 20 s plus 3 s per MiB of file text), so the request was stopped. A large STEP file or a dense solid can take long; try a smaller file or fewer solids. The model is unchanged.',
         'CAD 작업기가 제때 답하지 않아(20 s에 파일 텍스트 MiB당 3 s까지) 요청을 멈췄습니다. 큰 STEP 파일이나 촘촘한 솔리드는 오래 걸릴 수 있습니다. 더 작은 파일이나 더 적은 솔리드로 해 보세요. 모델은 바뀌지 않았습니다.', false);
       return pair('The CAD worker could not build the model.', 'CAD 작업기가 모델을 만들지 못했습니다.');
