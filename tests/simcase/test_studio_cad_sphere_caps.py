@@ -16,8 +16,10 @@ import math
 import subprocess
 from pathlib import Path
 
+import numpy as np
 import pytest
 import cad_worker
+import cad_enclosure_docs as E
 
 from simcase.studio import cad_replay
 
@@ -84,6 +86,22 @@ END-ISO-10303-21;
     return HEAD + body
 
 
+def imported(worker, text, *commands, workplanes=()):
+    listing = json.loads(subprocess.run([worker, "--step-list"], input=json.dumps({"protocol": 8, "text": text}).encode(),
+                                        capture_output=True, timeout=600, check=True).stdout)
+    assert listing["ok"], listing
+    solid = listing["solids"][0]
+    sha256, size = cad_replay.text_digest(text)
+    upgraded = cad_replay.upgrade({"format": "openphysics-cad", "version": 9, "name": "Cap", "unit": "mm", "next_id": 10,
+                                   "files": [{"id": "file1", "name": "part.step", "sha256": sha256, "bytes": size, "text": text}],
+                                   "workplanes": list(workplanes),
+                                   "commands": [{"op": "import", "id": "import2", "file": "file1", "body": "body3",
+                                                 "item": solid["item"], "occurrence": solid["occurrence"]}, *commands],
+                                   "materials": [], "bodies": [], "interfaces": [], "conditions": []})
+    assert upgraded["ok"], upgraded
+    return upgraded["document"]
+
+
 def meshed(worker, text, h):
     from fastapi.testclient import TestClient
     from simcase.studio import app
@@ -124,6 +142,35 @@ def test_a_sphere_cap_bounded_by_one_circle_meshes(worker, name):
     for h in (1.0, 0.5):
         stats = meshed(worker, text, h).get("stats")
         assert stats, (name, h)
+        assert stats["cad_volume_mm3"] == pytest.approx(exact, rel=1e-9)
+        assert stats["volume_mm3"] < exact
+        errors.append((exact - stats["volume_mm3"]) / exact)
+    assert errors[0] < 3e-3, errors
+    assert errors[0] / errors[1] > 3, errors
+
+
+def test_a_cap_with_a_hole_beside_its_pole_meshes(worker):
+    """The FTC-06 layout (sphere axis in the cut plane) with a hole of radius 2 drilled along y at x = 5, beside the
+    cap's pole: the hole's edge on the sphere is no circle about the axis, so the cap keeps the projection, and
+    meshes. The reference is the hemisphere less the drilled part, the integral over the hole's disc of the
+    cap's height sqrt(R^2 - x^2 - z^2), by 200 x 200 Gauss-Legendre points in polar coordinates about the hole.
+    (A hole about the pole instead leaves a band between two circles about the axis, refused CAD_MESH_QUALITY
+    `angle` at 2.84 degrees at h 1; a later item.)"""
+    from fastapi.testclient import TestClient
+    from simcase.studio import app
+    g, wg = np.polynomial.legendre.leggauss(200)
+    rr, wr, th, wt = (g + 1) / 2 * 2.0, wg * 2.0 / 2, (g + 1) * math.pi, wg * math.pi
+    radii, angles = np.meshgrid(rr, th, indexing="ij")
+    x, z = 5.0 + radii * np.cos(angles), radii * np.sin(angles)
+    exact = 2 / 3 * math.pi * R ** 3 - float(np.sum(np.outer(wr, wt) * radii * np.sqrt(R * R - x * x - z * z)))
+    doc = imported(worker, cap_step([0.0, 0.0, -1.0], 0.0, [0.0, 0.0, -1.0]),
+                   E.circle("sketch5", "wp4", 5.0, -CENTER[2], 2.0, "H"),
+                   {"op": "extrude", "id": "extrude6", "sketch": "sketch5", "body": "body3", "operation": "cut", "depth": 40, "flip": False},
+                   workplanes=[{"id": "wp4", "origin": [0, 90, 0], "x_axis": [1, 0, 0], "normal": [0, 1, 0]}])
+    errors = []
+    for h in (1.0, 0.5):
+        stats = TestClient(app).post("/api/model3d/cad/mesh", json={"doc": doc, "h_mm": h}).json().get("stats")
+        assert stats, h
         assert stats["cad_volume_mm3"] == pytest.approx(exact, rel=1e-9)
         assert stats["volume_mm3"] < exact
         errors.append((exact - stats["volume_mm3"]) / exact)
