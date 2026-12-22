@@ -6,8 +6,9 @@
 first round: what a STEP file brings into a model (stage 8b), the operations that prepare an imported or
 built shape for analysis (stage 8c), and the regions an analysis needs beside the parts (stage 8d).
 Studio and the CAD worker do not read or write version 16 yet. The tracks of section 13 implement it, and
-the acceptance cases are registered apart from them (section 12). The questions of section 14 need
-answers before implementation; those marked **(user)** need the user's decision. The Korean counterpart is
+the acceptance cases are registered apart from them (section 12). The user decided Q3, Q5 and Q9 on 2026-12-22
+(stay within the pinned kernel), and the coordinator Q6 to Q8; Q1, Q2 and Q4 wait for tracks F and B
+(section 14). The Korean counterpart is
 written when the contract settles. A later change may amend this page. The amending change must edit this
 page, its Korean counterpart and the affected tests together.
 
@@ -18,17 +19,20 @@ version 15 section applies unchanged, and through it versions 14 to 4. Version 1
   definition, each placement an instance; names and colours kept for display (section 4);
 - **diagnostics of open shells and face sets** in the file listing and in the `open` refusal, with what a
   repair would close (section 4.4);
-- a reserved place for **IGES** files, closed until its coverage is surveyed (section 4.5);
-- three **clean-up features**: `repair` (gaps, short edges, sliver faces), `defeature` (small holes,
-  fillets and chamfers removed by size) and `merge_faces` (section 5);
+- a reserved place for **IGES** files, closed until its coverage is surveyed (section 4.6);
+- two **clean-up features**: `repair` (gaps, and short edges and sliver faces at the kernel's tolerance
+  scale) and `defeature` (small holes, fillets and chamfers removed by size) (section 5);
 - two **region features**: `enclosure` (a box, cylinder or sphere around bodies, with a margin) and
   `cavity` (the void inside a body as a body of its own), and the rule for faces two bodies share
   (section 6);
 - the **limits** of each operation and their refusals (sections 7 and 9).
 
-Not in this version (section 14): healing that moves geometry beyond the kernel's tolerance-scale heal,
-recognition of features by anything but face kind and size (such as bosses, ribs and slots), mid-surface
-extraction for shells, IGES export, Parasolid, ACIS and native formats, and mirrored or scaled placements.
+Not in this version (section 14): merging faces (`merge_faces`), for a later version once the kernel
+exposes it (the pin stays v0.55.0, Q5); healing that moves geometry beyond the kernel's tolerance-scale
+heal (Q3); mid-surface extraction for shells, virtual topology beyond merging faces, and parametric links
+to other CAD systems (Q9); regions enclosed by several bodies together (Q7); recognition of features by
+anything but face kind and size (such as bosses, ribs and slots); IGES export, Parasolid, ACIS and native
+formats; and mirrored or scaled placements.
 
 **Why a new version.** The clean-up and region features are commands that a version 15 reader refuses
 (`CAD_SCHEMA`, an unknown `op`), and the import's new keys (`format`, `name`, `appearance`) are unknown
@@ -64,7 +68,7 @@ does not decode, or holds a control character other than TAB, LF and CR, is refu
 `format` is chosen when the file is added, from its first line and not from its name: a file whose first
 line is `ISO-10303-21;` is STEP; a file whose line 1 ends with `S      1` in columns 73 to 80 is IGES.
 Any other file is refused with `CAD_IMPORT` `format`, `params` `{"found"}` (the first 80 characters). In
-this version an IGES file is refused at import (section 4.5); it may still be added, so that a later
+this version an IGES file is refused at import (section 4.6); it may still be added, so that a later
 version reads the same entry.
 
 ## 4. Import
@@ -118,7 +122,7 @@ Stage 7c's `replaceCadFile` applies to every part definition that names the file
 section 4.2, a new file whose product tree places the same products along the same paths keeps every
 instance and its placement; an instance whose `source.occurrence` the new file no longer has is reported
 in the operation's notice and kept with its last placement and its old part definition's geometry
-**(question Q6)**. Instances the new file adds are not created by `replaceCadFile`; the user imports them.
+(the coordinator's decision, Q6). Instances the new file adds are not created by `replaceCadFile`; the user imports them.
 
 ### 4.4 Open shells and face sets
 
@@ -138,7 +142,20 @@ the same keys. Studio offers, beside the refusal, to import it with a `repair` a
 (section 5.1) when that is not `null` and within its limit. A face set with no shell at all
 (`surface_model` with faces that share no edge) is `open` with `free_edges` equal to every edge.
 
-### 4.5 IGES (reserved)
+### 4.5 The reader's warnings
+
+The listing's `warnings` (version 7 section 4) become structured, one entry per issue the kernel's import
+report gives: `{"code", "item", "part", "paths", "values", "message"}`. `code` is the kind of the kernel's
+issue, written as a lowercase identifier; `item` the STEP entity number it concerns, or `null`; `part` the
+product name, or `null`; `paths` the occurrence paths (version 7 section 4) of the solids it touches;
+`values` the numbers the issue gives (such as a gap or a tolerance, in mm), as an object; `message` the
+kernel's English text. Studio words an issue from `code` and `values` and shows `message` beside it. The
+list of codes is the kernel's and is given with the worker (track B); a code Studio does not know is shown
+by its message. The listing also gives, per solid, `name`, `color`, `layer`, `hidden` and `instance`
+(section 10). This section follows track B's implementation and is checked against it before the contract
+settles.
+
+### 4.6 IGES (reserved)
 
 **Placeholder.** The pinned kernel reads IGES 5.3 by restating manifold solid B-reps (type 186) and
 trimmed or bounded surfaces (types 144 and 143, sewn into shells by their shared edges) as an equivalent
@@ -168,12 +185,13 @@ history for the step, the feature is refused with `CAD_WORKER` `history`, as ver
 - `gap_mm` (> 0, at most 1 mm, `CAD_RANGE` otherwise): free edges that pair within it are sewn, as the
   kernel's repair does (each sewn edge takes a tolerance from its pair's gap). Version 7's import repair
   (0.001 mm, `patch_holes` off) still runs first, unchanged, so a `repair` sees what an import gives today.
-- `short_edge_mm` and `sliver_mm` (optional, ≥ 0, at most 0.1 mm): edges shorter than `short_edge_mm` are
+- `short_edge_mm` and `sliver_mm` (optional, ≥ 0): edges shorter than `short_edge_mm` are
   collapsed into a vertex, and faces whose width (the largest distance across, measured between their two
   long edges) is below `sliver_mm` are removed, their neighbours meeting along one edge. The pinned kernel
-  heals both only at the scale of the body's own tolerances (`heal_tolerance_defects`); above it this needs a
-  kernel call the pin does not have publicly **(question Q3)**. Until that is answered, a value above the
-  body's tolerance is refused with `CAD_REPAIR` `unsupported`, `params` `{"key", "value", "tolerance_mm"}`.
+  heals both only at the scale of the body's own tolerances (`heal_tolerance_defects`), so in this version
+  each value is limited to the body's tolerance (the user's decision of 2026-12-22, Q3): a value above it
+  is refused with `CAD_REPAIR` `unsupported`, `params` `{"key", "value", "tolerance_mm"}`. The keys stay so
+  that a later kernel can widen the limit without a new grammar.
 - `patch_holes` (default false): a loop of free edges no pair explains is closed by a new face (planar where
   its neighbours are that plane, else meeting them tangent). Off, such a loop leaves the body open and the
   feature is refused (`open`). A patch is a new face: its source is `<repair>/patch/<k>`, k in the order the
@@ -225,23 +243,12 @@ stated so the worker can find these faces from the face kinds, radii and adjacen
 Whether the kernel's hole and blend recognition (if any is public) should be used instead, and how a hole
 that meets a fillet is counted, is **question Q4**.
 
-### 5.3 `merge_faces`
+### 5.3 Merging faces (not in this version)
 
-`{"op": "merge_faces", "id", "body", "faces"}`: `faces` is a list of 2 to 64 face references of the body,
-each pair joined by an edge chain, all on one surface (one plane, or one cylinder, cone, sphere or torus by
-axis and radius within the kernel's tolerance). The edges between them are removed and the faces become one.
-
-The merged face is new: its source is `<merge>/face`, its reference `<body>/<merge>/face`. A condition on
-every one of the merged faces with the same values moves to it; one on some of them only becomes pending
-(`merged`), listed in the feature's notice. Faces split by the kernel along a seam (version 7's face groups)
-may be merged back by naming the group.
-
-Refusals, `CAD_MERGE` with `params.reason`: `surface` (the faces are not on one surface; `faces`),
-`disconnected` (they do not form one connected set; `faces`), `kernel`, `invalid`.
-
-**Kernel.** The pinned kernel joins faces internally (its planar regularization and its SMLib merge) but
-has no public call for this operation. `merge_faces` is therefore not implementable on the pin
-**(question Q5, user)**.
+Joining faces on one surface into one face (`merge_faces`) is left to a later version: the pinned kernel
+joins faces only internally (its planar regularization and its SMLib merge) and has no public call for it,
+and the pin stays v0.55.0 (the user's decision of 2026-12-22, Q5). A document with `"op": "merge_faces"` is
+refused with `CAD_SCHEMA`, as any unknown command is.
 
 ## 6. Regions (stage 8d)
 
@@ -278,7 +285,8 @@ Refusals, `CAD_ENCLOSURE` with `params.reason`: `empty` (no body in `around`), `
 `{"op": "cavity", "id", "body", "from"}` makes a new body from the void inside the body `from`: the region
 bounded by an inner shell of `from` (a `BREP_WITH_VOIDS` void, or the inside of a closed shell left by a
 Boolean). It is a `new` feature; `from` is unchanged. A body with several voids gives the first by the
-kernel's shell order; `"void"` (0-based) chooses another **(question Q7)**.
+kernel's shell order; `"void"` (0-based) chooses another (the coordinator's decision, Q7: one void per
+feature).
 
 The cavity's faces lie on `from`'s inner faces. They have the cavity's own source `<cavity>/wall/<n>`, n
 the index of `from`'s inner face it lies on, in `from`'s face order, and a reference
@@ -286,7 +294,7 @@ the index of `from`'s inner face it lies on, in `from`'s face order, and a refer
 (section 6.3).
 
 A region enclosed by several bodies together (the fluid inside a pipe with two flanges) needs capping
-faces the files do not give; it is not in this version **(question Q7)**.
+faces the files do not give; it is left to a later version (Q7).
 
 Refusals, `CAD_CAVITY` with `params.reason`: `none` (the body has no void; `from`), `void` (no void of that
 index), `kernel`.
@@ -312,9 +320,8 @@ faces two bodies share one surface of the mesh, imprinted on both (version 6 sec
 | Limit | Value | Refusal |
 |---|---|---|
 | `repair` `gap_mm` | at most 1 mm | `CAD_RANGE` |
-| `repair` `short_edge_mm`, `sliver_mm` | at most 0.1 mm, and the body's tolerance until Q3 | `CAD_RANGE`, `CAD_REPAIR` `unsupported` |
+| `repair` `short_edge_mm`, `sliver_mm` | at most the body's tolerance (Q3) | `CAD_REPAIR` `unsupported` |
 | faces one `defeature` removes | 500 **(to be measured)** | `CAD_DEFEATURE` `too_many` |
-| faces one `merge_faces` joins | 64 | `CAD_SCHEMA` |
 | bodies an `enclosure` is built around | 64 (version 13's instances) | `CAD_SCHEMA` |
 | features of sections 5 and 6 in one part | counted with every feature in version 8's feature limit | version 8's |
 | worker time | version 7's 20 s plus 3 s per MiB, the replay for meshing 30 s ([stage 7c section 3.6](cad_stage7c.md#36-the-replay-for-meshing-waits-30-s)); a clean-up feature counts toward the replay that holds it | `CAD_WORKER` `timeout` |
@@ -331,11 +338,11 @@ time one operation takes on the largest registered case, with the margin [stage 
 | open-shell diagnostics | the reader's `closed`, `file_faces`, `refused`; free-edge pairing as the repair does | partly: the free-edge measures need the worker's own pass **(Q2)** |
 | IGES | `iges_import` (restated as STEP) | yes, coverage to survey **(Q1)** |
 | `repair` gaps, patches | `repair` (`gap`, `patch_holes`, `heal_first`) | yes |
-| `repair` short edges, slivers above tolerance | none | no **(Q3)** |
+| `repair` short edges, slivers above tolerance | none | no: limited to tolerance (Q3) |
 | `defeature` | `delete_faces` (gap closed by extending neighbours) | yes; recognition by the worker **(Q4)** |
-| `merge_faces` | internal only | no **(Q5)** |
+| merging faces | internal only | no: not in this version (Q5) |
 | `enclosure` | box, cylinder and sphere builders; Boolean cut | yes |
-| `cavity` | the body's shells; a solid from an inner shell | to confirm **(Q7)** |
+| `cavity` | the body's shells; a solid from an inner shell | to confirm by track B |
 | shared faces | `imprint` (as the PLC does today) | yes |
 
 The [support page](cad_support.md) gains a table for stage 8, filled from the registered cases when they
@@ -346,12 +353,17 @@ work. Until then it says the stage is planned.
 
 | Code | Reasons |
 |---|---|
-| `CAD_IMPORT` | gains `format` (section 3, 4.5), `placement` and `assembly_size` (section 4.2); `open` gains the keys of section 4.4 |
+| `CAD_IMPORT` | gains `format` (section 3, 4.6), `placement` and `assembly_size` (section 4.2); `open` gains the keys of section 4.4 |
 | `CAD_REPAIR` (new) | `unsupported`, `open`, `invalid`, `kernel` |
 | `CAD_DEFEATURE` (new) | `too_many`, `kernel`, `disconnected`, `invalid` |
-| `CAD_MERGE` (new) | `surface`, `disconnected`, `kernel`, `invalid` |
 | `CAD_ENCLOSURE` (new) | `empty`, `kernel`, `invalid` |
 | `CAD_CAVITY` (new) | `none`, `void`, `kernel` |
+
+**Reserved: gaps without contact (Q10).** Two bodies that do not touch but lie within a small distance of
+each other are meshed today as separate bodies with empty space between them, and a run treats that space as
+a perfect insulator (no condition crosses it). Whether such a gap is refused before meshing, warned about in
+the run's notices, or left as it is, and at what distance, is decided after track C's measurement on the
+registered corpus; the code and its `params` (`bodies`, `gap_mm`, `limit_mm`) are reserved here.
 
 Every new refusal is at `/commands/<i>` of the part (or part definition) that holds the feature, with
 `params.reason`, and leaves the model editable, as version 7's feature refusals do. Studio words each from
@@ -361,7 +373,7 @@ its code and `params`.
 
 Protocol 11 keeps protocol 10's requests ([stage 7c section 1.1](cad_stage7c.md)) and replies and adds: the features of sections 5 and 6 in a
 replay; in `--step-list`, per solid `name`, `color`, `instance`, `hidden`, `layer` and the open-shell keys
-of section 4.4, and the file's product tree (each node's name, its transform in mm and its children); and
+of section 4.4, the structured `warnings` of section 4.5, and the file's product tree (each node's name, its transform in mm and its children); and
 the replies of sections 5 and 6 (`repaired`, `removed`, the merged face, the enclosure's and cavity's faces).
 Studio and the Python side check protocol 11 and the pinned kernel, as before.
 
@@ -373,7 +385,7 @@ Studio and the Python side check protocol 11 and the pinned kernel, as before.
   mesh keys as the original.
 - **Records.** A run of a version 16 document that uses none of the new features gives the records of
   version 15 bit for bit apart from the embedded document's `version`. A run that uses them embeds its
-  document; the record versions are unchanged **(question Q8)**.
+  document; the record versions are unchanged (the coordinator's decision, Q8).
 - **Older Studio builds** read at most version 15 and refuse version 16 with `CAD_VERSION_NEWER`.
 - **Mesh key.** The features of sections 5 and 6 are part of the geometry, so they enter the mesh key as
   every feature does; `name` and `appearance` do not.
@@ -392,7 +404,6 @@ acceptance track:
 - **CR**: `repair` on gaps of known width; `patch_holes` on a missing planar face (exact volume);
 - **CD**: `defeature` on a plate with holes of several diameters and fillets of several radii: the faces
   removed, the volume after (exact), and the steady heat of the defeatured plate against the full one;
-- **CM**: `merge_faces` (after Q5);
 - **RE**: `enclosure` box, cylinder and sphere: the region's volume exact (enclosure minus bodies), its
   outer face references, a heat or electric run through a bonded region;
 - **RC**: `cavity` of a hollow sphere and of a body with two voids (exact volumes).
@@ -406,31 +417,34 @@ acceptance track:
 | C — server | the protocol 11 check; meshing of region bodies and shared faces; the limits |
 | D — Studio | the import dialog for assemblies and open solids; the clean-up and region features' forms, their replies and notices |
 | E — acceptance | the corpus of section 12 |
-| F — survey | IGES coverage (section 4.5) |
+| F — survey | IGES coverage (section 4.6) |
 
 ## 14. Questions for review
 
+Answered:
+
+- **Q3 (user, 2026-12-22).** Short edges and sliver faces are healed only at the kernel's tolerance scale in
+  this version: `short_edge_mm` and `sliver_mm` stay, limited to the body's tolerance (section 5.1).
+- **Q5 (user, 2026-12-22).** `merge_faces` is not in this version; it waits for a kernel that exposes a
+  face merge, and the pin stays v0.55.0 (section 5.3).
+- **Q6 (coordinator).** An instance whose occurrence a new file no longer has is kept with its old geometry
+  and reported (section 4.3).
+- **Q7 (coordinator).** `cavity` takes one void by index; regions enclosed by several bodies come in a later
+  version (section 6.2).
+- **Q8 (coordinator).** The record versions are unchanged (section 11).
+- **Q9 (user, 2026-12-22).** Mid-surfaces, virtual topology beyond merging faces, and parametric links to
+  other CAD systems are out of scope.
+
+Open, to be decided on the reports of tracks F and B:
+
 - **Q1 (IGES).** Which IGES entities are accepted, how an IGES face is referenced (the directory entry
-  number is proposed), and how units and placements are read. Track F's survey answers it; until then IGES
-  import is refused (section 4.5).
+  number is proposed), and how units and placements are read (track F's survey; until then IGES import is
+  refused, section 4.6).
 - **Q2 (open-shell diagnostics).** Whether the free-edge measures of section 4.4 come from the worker's own
-  pass over the reader's open body (proposed) or wait for a kernel call; and whether `repairable_at_mm` is
+  pass over the reader's open body (proposed) or wait for a kernel call, and whether `repairable_at_mm` is
   worth its cost on files with many free edges (the kernel pairs at most 20 000).
-- **Q3 (user: short edges and slivers above tolerance).** The pinned kernel heals short edges and sliver
-  faces only at tolerance scale. Proposed: keep `short_edge_mm` and `sliver_mm` limited to the body's
-  tolerance in this version, or remove the two keys, rather than move geometry by the worker's own code.
 - **Q4 (recognition).** Whether holes, fillets and chamfers are found by the worker's rules of section 5.2
   (proposed) or by a kernel recognizer, and how a hole that meets a fillet is counted.
-- **Q5 (user: `merge_faces`).** The pinned kernel has no public face merge. Options: leave `merge_faces`
-  out of this version; or change the kernel pin to a revision that exposes it (the user's decision, with
-  the full corpus re-run).
-- **Q6 (re-import).** What happens to an instance whose occurrence a new file no longer has: kept with its
-  old geometry and reported (proposed), or removed with its conditions pending.
-- **Q7 (cavities).** Whether `cavity` takes one void by index (proposed) or every void as separate bodies,
-  and whether regions enclosed by several bodies (with capping faces) come in a later version.
-- **Q8 (records).** Whether a run that uses clean-up or region features needs a new record version
-  (proposed: no; the document embedded says which features ran).
-- **Q9 (user: scope).** This round compares with what COMSOL's and Ansys's CAD import and preparation
-  offer for analysis: assemblies with names, repair, defeaturing by size, face merging, enclosures and
-  cavities. Mid-surfaces, virtual topology beyond face merging, and parametric links to other CAD systems
-  are left out; the user confirms that scope.
+- **Q10 (gaps without contact).** Whether a small gap between two bodies that are not in contact, which a
+  run now meshes silently as empty space, is refused or warned about (section 9), after track C's
+  measurement on the corpus.
