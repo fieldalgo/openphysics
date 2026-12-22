@@ -845,8 +845,15 @@ const IMPORT_REASONS = {
     : [`the file has no solid ${p.item ?? ''} at that placement`.replace(/ {2,}/g, ' '), `파일의 그 배치에 솔리드 ${p.item ?? ''}이(가) 없습니다`.replace(/ {2,}/g, ' ')],
   renumbered: p => [`another solid is at number ${p.item} in the new file, not the one ${p.import} reads: it numbers its solids differently. ${replaceCandidates(p)[0]}`,
     `새 파일의 ${p.item}번은 ${p.import}이(가) 읽는 솔리드가 아닌 다른 솔리드입니다. 파일이 솔리드 번호를 다르게 매깁니다. ${replaceCandidates(p)[1]}`],
-  open: p => [`the solid is not closed${Number.isInteger(p.faces) && Number.isInteger(p.file_faces) ? ` (${p.faces} of its ${p.file_faces} faces were read)` : ''}. A surface model or a shell with gaps cannot become a body`,
-    `솔리드가 닫혀 있지 않습니다${Number.isInteger(p.faces) && Number.isInteger(p.file_faces) ? `(면 ${p.file_faces}개 중 ${p.faces}개를 읽음)` : ''}. 곡면 모델이나 틈이 있는 셸은 바디가 될 수 없습니다`],
+  open: p => {
+    // version 16 section 4.4: the refusal's params carry the listing's open_kind and measures
+    if (p.open_kind === 'surface_model' || p.open_kind === 'open_solid') {
+      const [en, ko] = openShellWords(p);
+      return [`the solid is not closed. ${en}`.replace(/\.$/, ''), `솔리드가 닫혀 있지 않습니다. ${ko}`.replace(/\.$/, '')];
+    }
+    return [`the solid is not closed${Number.isInteger(p.faces) && Number.isInteger(p.file_faces) ? ` (${p.faces} of its ${p.file_faces} faces were read)` : ''}. A surface model or a shell with gaps cannot become a body`,
+      `솔리드가 닫혀 있지 않습니다${Number.isInteger(p.faces) && Number.isInteger(p.file_faces) ? `(면 ${p.file_faces}개 중 ${p.faces}개를 읽음)` : ''}. 곡면 모델이나 틈이 있는 셸은 바디가 될 수 없습니다`];
+  },
   // the import's repair closes gaps up to 0.001 mm (version 7 section 4); the user's way out is the source file
   invalid: p => [`the solid fails the validity check${p.checks?.length ? ' (' + list(p.checks) + ')' : ''}, and the import's repair (gaps up to 0.001 mm) does not make it valid. Export it again from its CAD program, for example with a tighter tolerance or as a single solid`,
     `솔리드가 유효성 검사${p.checks?.length ? '(' + list(p.checks) + ')' : ''}를 통과하지 못하고, 가져오기 복구(0.001 mm까지의 틈)로도 유효해지지 않습니다. 원래 CAD 프로그램에서 더 엄격한 허용오차나 솔리드 하나로 다시 내보내 보세요`],
@@ -1633,4 +1640,35 @@ export function cadText(element, text) {
   element.textContent = text.en;
   element.setAttribute('data-cad-ko', text.ko);
   return element;
+}
+
+// version 16 section 4.4: the repair feature (section 5.1) sews gaps of at most this many millimetres
+export const REPAIR_GAP_LIMIT_MM = 1;
+const mmText = x => String(Number(Number(x).toPrecision(3)));
+/**
+ * What an open solid or a face set of a listing is and what is missing, [en, ko], from its open_kind,
+ * free_edges, largest_gap_mm, loops and repairable_at_mm (contract version 16 section 4.4). The repair gap
+ * is the worker's estimate, not a sewing it tried, and is worded so (the user's decision of 2026-12-22).
+ */
+export function openShellWords(p) {
+  if (p.open_kind === 'surface_model')
+    return ['Surface model: the file gives these faces as a set of surfaces, not as a solid, so there is no shell to close and no volume. Export the part from its CAD program as a solid.',
+      '곡면 모델: 파일이 이 면들을 솔리드가 아닌 곡면 묶음으로 줍니다. 닫을 셸도 부피도 없습니다. 원래 CAD 프로그램에서 부품을 솔리드로 내보내세요.'];
+  const loops = Array.isArray(p.loops) ? p.loops.filter(l => Number.isFinite(l?.length_mm)) : [];
+  const edges = Number.isInteger(p.free_edges) ? p.free_edges : null;
+  const lens = loops.map(l => mmText(l.length_mm) + ' mm').join(', ');
+  const what = [edges === null ? '' : `${edges} free edge${edges === 1 ? '' : 's'}`, loops.length ? `${loops.length === 1 ? 'in 1 loop' : `in ${loops.length} loops`} (${lens})` : ''].filter(Boolean).join(' ');
+  const whatKo = [edges === null ? '' : `자유 모서리 ${edges}개`, loops.length ? `고리 ${loops.length}개 ${loops.map(l => mmText(l.length_mm) + ' mm').join('·')}` : ''].filter(Boolean).join(', ');
+  const gap = Number.isFinite(p.largest_gap_mm) ? mmText(p.largest_gap_mm) : null;
+  const head = [`Open solid: the file gives a solid whose shell does not close${what ? `: ${what}` : ''}${gap ? `, the largest gap ${gap} mm` : ''}.`,
+    `열린 솔리드: 파일이 준 솔리드의 셸이 닫히지 않습니다${whatKo || gap ? `(${[whatKo, gap ? `가장 큰 틈 ${gap} mm` : ''].filter(Boolean).join(', ')})` : ''}.`];
+  const r = p.repairable_at_mm;
+  if (Number.isFinite(r) && r > 0 && r <= REPAIR_GAP_LIMIT_MM)
+    return [`${head[0]} Sewing at a gap of about ${mmText(r)} mm looks likely to close it (an estimate). If it does not close, the import is refused.`,
+      `${head[1]} 꿰매기 틈 약 ${mmText(r)} mm로 닫힐 것으로 보입니다(추정). 닫히지 않으면 가져오기가 거부됩니다.`];
+  if (Number.isFinite(r) && r > 0)
+    return [`${head[0]} Sewing would need a gap of about ${mmText(r)} mm (an estimate), more than the ${REPAIR_GAP_LIMIT_MM} mm a repair sews. Fix the part in its CAD program.`,
+      `${head[1]} 꿰매려면 틈이 약 ${mmText(r)} mm 필요해(추정) 수리가 꿰매는 ${REPAIR_GAP_LIMIT_MM} mm를 넘습니다. 원래 CAD 프로그램에서 부품을 고치세요.`];
+  return [`${head[0]} Sewing cannot close it: its free edges do not pair up, as where a face is missing. Fix the part in its CAD program.`,
+    `${head[1]} 꿰매서는 닫을 수 없습니다. 면이 빠진 경우처럼 자유 모서리가 짝을 이루지 않습니다. 원래 CAD 프로그램에서 부품을 고치세요.`];
 }
