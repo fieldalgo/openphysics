@@ -2212,8 +2212,9 @@ release has one adapter, steady flow: the two document types of [2D flow](flow2d
   summary's) and the force on the fluid through that boundary, ∫ (−p n + μ (∇u + ∇uᵀ) n) ds on its edges (per depth
   in a planar run; the axial component over the revolution in an axisymmetric one). **Balance** is the sum of the
   outward flow rates and its ratio to the largest inflow; **Convergence** draws a Navier–Stokes run's residuals on a
-  log axis. Every number is shown to six significant digits. A field whose range is at most 1e-12 of its scale (the
-  largest speed for a velocity field, μ U / L for the pressure) is round-off, as u_y and p are in Couette flow: it
+  log axis. Every number is shown to six significant digits. A field whose range is at most 1e-12 of its scale (for a
+  velocity field the larger of the largest speed and the loads' speed f L² / μ or |t| L / μ, so that a fluid at rest
+  counts; for the pressure the largest of μ U / L, |f| L and |t|) is round-off, as u_y and p are in Couette flow: it
   is drawn in one colour, its colour bar reads 0 and a note gives the round-off's size. After any edit, the results
   are labelled "Run n does not match the model" until a run of the edited document.
 - **Sessions.** **Save session** writes `{format: "openphysics-studio-session", version: 1, application:

@@ -772,3 +772,56 @@ def test_a3_3_a_field_that_is_round_off_is_drawn_flat_and_says_so(client):
         assert got["pressure"] is flat, (factor, got)
     print(f"A3.3: u_y and p flat ({models['pressure']['flatNote']})")
 
+
+def test_a3_1_post_hoc_the_residual_quadrature_is_exact_for_navier_stokes(client):
+    """The coordinator's addition to A3.1: the collapsed 6 × 6 rule (degree 10) against 7 × 7 (degree 12) on the
+    Navier–Stokes channel (e), whose convective integrand is P2 · P1 · P2 (degree 5): equal within 1e-13."""
+    result = direct(c.case("e"))
+    six = c.a3_nodal_residuals(result)
+    seven = c.a3_nodal_residuals(result, rule=c.triangle_rule(7))
+    a = np.array(list(six.values()))
+    b = np.array(list(seven.values()))
+    rel = float(np.abs(a - b).max() / np.abs(b).max())
+    print(f"A3.1 quadrature (Navier–Stokes, 6 × 6 against 7 × 7): {rel:.1e}")
+    assert rel <= 1e-13
+
+
+def _box_with_gravity():
+    box = c.couette()
+    flow = box["physics"]["flow"]
+    flow["prescribed_velocity"] = {k: ["0 mm/s", "0 mm/s"] for k in ("bottom", "top", "left", "right")}
+    flow.pop("traction")
+    flow["body_force_density"] = ["0 N/m^3", "-9810 N/m^3"]
+    return box
+
+
+def test_a3_3_a_fluid_at_rest_has_flat_speeds_and_an_ordinary_hydrostatic_pressure(client):
+    """The coordinator's addition to A3.3: in a closed box under gravity the speeds are round-off; the velocity's
+    scale from the loads (f L² / μ) flattens them, and the hydrostatic pressure is drawn as a map."""
+    status, record, _ = route(client, _box_with_gravity())
+    assert status["status"] == "done"
+    models = {m["name"]: m for m in c.page({"action": "models", "record": record})}
+    assert all(models[n]["flat"] for n in ("speed", "velocity_x", "velocity_y")), models
+    assert not models["pressure"]["flat"]
+    drawn = c.page({"action": "drawn", "record": record, "field": "pressure", "width": 160, "height": 110})
+    assert drawn["colours"] > 20
+    print(f"A3.3 box: speed {models['speed']['flatNote']}; pressure {models['pressure']['min']:.4g} to "
+          f"{models['pressure']['max']:.4g} Pa")
+
+
+def test_a3_3_a_record_of_zeros_draws_without_a_division_by_zero(client):
+    _doc, _status, record, _ = routed(client, "k")
+    zero = copy.deepcopy(record)
+    for f in zero["fields"]:
+        f["values"] = base64.b64encode(np.zeros(len(c.f32(f["values"])), "<f4").tobytes()).decode("ascii")
+        f["scale"] = 0.0
+    zero["vector"]["values"] = base64.b64encode(np.zeros(len(c.f32(zero["vector"]["values"])), "<f4").tobytes()).decode("ascii")
+    models = c.page({"action": "models", "record": zero})
+    assert all(m["flat"] for m in models), models
+    for f in zero["fields"]:
+        drawn = c.page({"action": "drawn", "record": zero, "field": f["name"], "width": 80, "height": 60})
+        assert drawn["colours"] == 1 and all(v == 0 for v in drawn["values"] if v is not None)
+    assert c.page({"action": "arrows", "record": zero, "width": 200, "height": 100, "spacing": 28})["arrows"] == []
+    line = c.page({"action": "streamlines", "record": zero, "seeds": [[4e-3, 1e-3]]})[0]
+    assert line["stopped"] == "stagnation" and line["steps"] == 0
+
