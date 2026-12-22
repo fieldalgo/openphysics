@@ -913,9 +913,9 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # I-NODE-ON-MEMBER of simcase's frame documents, a node on a member it does not join (76 until then), and
     # E-PATH-STOPPED and W-P1-LOCKING of mechanics.finite_strain_plasticity3d (a stopped load path; linear tetrahedra
     # locking): 77 until then. W-MESHER-MISSING of simcase validate (a 3d component that needs meshloom, not installed).
-    assert len(codes) == 85
-    assert sum(1 for c in codes.values() if c["severity"] == "error") == 41
-    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 26
+    assert len(codes) == 95
+    assert sum(1 for c in codes.values() if c["severity"] == "error") == 50
+    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 27
     # locking): 77 until then.
     # The conjugate heat kinds add W-CELL-PECLET-UNSTABILIZED, W-CELL-PECLET-P1-SUPG (the engine's documented
     # Peclet limits) and W-BACKFLOW-TEMPERATURE (fluid entering where no temperature is given): 79 and 20 until then.
@@ -925,9 +925,11 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # W-ENERGY-BALANCE (a relative energy balance above 1e-2): 82 and 23 until then;
     # W-CURRENT-STEP of em.transient_eddy3d (a current step from rest under BDF2 started after one backward-Euler
     # step): 83 and 24 until then.
-    assert len(codes) == 84
-    assert sum(1 for c in codes.values() if c["severity"] == "error") == 41
-    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 25
+    # E-BIAS-LENGTHS, E-CONTACT-MATERIAL, E-CONTACT-SPAN, E-HETEROJUNCTION, E-SHAPE, E-SOLVE-STOPPED, E-STATISTICS,
+    # E-UNREAD, E-VALUE and W-DEGENERATE of semiconductor.steady2d: 84, 41 and 25 until then.
+    assert len(codes) == 94
+    assert sum(1 for c in codes.values() if c["severity"] == "error") == 50
+    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 26
     assert sum(1 for c in codes.values() if c["severity"] == "info") == 18
     for code, c in codes.items():
         assert code.startswith({"error": "E-", "warning": "W-", "info": "I-"}[c["severity"]])
