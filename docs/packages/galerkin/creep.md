@@ -245,7 +245,7 @@ cause only when its predicted signature appears and the competing one does not. 
 thresholds above are unchanged. Measurements on Linux, one OpenBLAS thread, Haswell and SkylakeX kernels:
 both give the same verdicts and, except where stated, the same digits.
 
-**B2, the 1D reference at 200 against 400 elements: a limit of the reference.**
+**B2, the 1D reference at 200 against 400 elements: consistent with a limit of the reference, not formally confirmed.**
 - The reference itself converges at order 2 in the compared stress. Successive differences at
   100/200/400/800/1600 elements are:
   - Garofalo: 1.01e-4, 2.51e-5, 6.39e-6, 1.59e-6 (orders 2.02, 1.97, 2.01);
@@ -259,8 +259,14 @@ both give the same verdicts and, except where stated, the same digits.
   Anand sequence stops there.
 - An exactness check: with a temperature linear in r (exact u_r quadratic, which P2 represents), the
   reference at 100, 200 and 400 elements agrees to 1.74e-12 and 2.95e-12 (Haswell), 1.22e-12 and
-  4.93e-13 (SkylakeX). That check's registered bound, ≤ 1e-12, is registered, not met. Its values change
-  with the BLAS kernel and grow with the element count, which is rounding in the reference's dense solve.
+  4.93e-13 (SkylakeX). That check's registered bound, ≤ 1e-12, is registered, not met, by up to a factor of 3
+  at rounding level. Its values change with the BLAS kernel.
+- Post hoc, with its rule fixed before the run: against the exact stress of that temperature, the reference
+  is within 1.22e-12, 2.95e-12 and 3.2e-13 to 5.3e-13 at 100, 200 and 400 elements (Haswell; the last varies
+  between runs) and 1.22e-12, 2.01e-13 and 5.63e-13 (SkylakeX). The rule needed the error to grow with the
+  element count, and it does not, so the miss is not attributed by it.
+- So the measured order and the Richardson prediction agree with the 200-against-400 difference, but with
+  the exactness check missed, the cause is not formally confirmed by the study's own rule.
 
 **B3 (b), the Anand Newton order 1.783: cause not established.**
 - Ruled out: the tangent (B3 (a), central differences within 1e-8). Also the material-point stopping
