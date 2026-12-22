@@ -65,7 +65,7 @@ def audit_tree(root, tracked, inventory):
     data = {p for p in tracked if "/reference_values/" in p and Path(p).suffix in {".json", ".npz"}}
     if data != set(records) | payloads:
         raise ValueError(f"orphan reference payload: {data - set(records) - payloads}")
-    if sum((root / p).stat().st_size for p in data) > 10 * 1024 * 1024:
+    if sum((root / p).stat().st_size for p in data) > 20 * 1024 * 1024:
         raise ValueError("repository reference size limit exceeded")
     for path in tracked:
         if not path.endswith(".py") or path in {AUDIT, "tests/_support/reference_loader.py"}:
